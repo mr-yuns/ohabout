@@ -107,9 +107,8 @@ test('"고르지 않음"의 이름: 잘리지 않게 모든 플랫폼·메뉴·�
   assert.match(src('../mobile/src/ui/HomeAi.jsx'), /<option value="">\{followLabel\(/);
 });
 
-test('처음 기본 AI 를 고르는 곳(설정 › 에이전트 연결 › 기본 AI)은 연결한 모든 대화용 에이전트를 보여 줌(DefaultAiDialog 는 띄우지 않는 창)', () => {
+test('처음 기본 AI 를 고르는 곳(설정 › 에이전트 연결 › 기본 AI)은 연결한 모든 대화용 에이전트를 보여 줌', () => {
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /\.\.\.chatAgents\(\)\.filter\(\(a\) => \(check \? check\[a\.id\]\?\.connected : a\.id === defaultChoice\)\)/);
-  assert.doesNotMatch(src('src/App.jsx'), /<DefaultAiDialog/);
-  assert.match(readFileSync(new URL('../../docs/ACP.md', import.meta.url), 'utf8'), /DefaultAiDialog`?는 띄우지 않는/);
+  assert.match(readFileSync(new URL('../../docs/ACP.md', import.meta.url), 'utf8'), /처음 연결한 대화용 에이전트가 기본 AI/);
 });

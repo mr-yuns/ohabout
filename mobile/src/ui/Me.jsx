@@ -126,7 +126,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
         </div>
       ) : null}
       {user?.features?.botPlatform === true ? (
-        <Section title="플랫폼" footer={`${BOT_PLATFORM_HELP} 봇은 Mac에서 답하므로 Mac에서 연결한 플랫폼을 선택해 주세요.`}>
+        <Section title="플랫폼" footer={`${BOT_PLATFORM_HELP} 봇은 Mac에서 답하므로 Mac에서 연결한 플랫폼을 선택해 주세요.${bot && !platform ? ' 아직 고르지 않았다면 Mac에서 에이전트를 연결할 때 자동으로 정해져요.' : ''}`}>
           <NavRow icon="Bot" tone="t1" title={BOT_PLATFORM} value={platformName(platform)} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
           {platformOpen ? [...CHAT_PLATFORM_IDS, 'none'].map((id) => (
             <Choice key={id} name="bot-platform" checked={platform === id} label={platformName(id)} onChange={() => { if (platform !== id) void setPlatform(id); }} />

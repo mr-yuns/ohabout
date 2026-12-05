@@ -112,11 +112,7 @@ test('기본 AI 맞추기: 방마다 한 번, 저장에 실패했을 때만 다�
 
 test('화면: 기본 AI는 에이전트 화면을 열었을 때만 묻고, 대화에서 메시지를 시작하는 것을 막지 않음', () => {
   const app = read('src/App.jsx');
-  assert.doesNotMatch(app, /<DefaultAiDialog/);
   assert.match(app, /\{whatsNew && NOTES && !overlay && !approval && !invitePending && <WhatsNewDialog/);
-  const dlg = read('src/dialogs/DefaultAiDialog.jsx');
-  // 말씨 기준(docs/glossary.md): '쓰다' → '사용', '고르다' → '선택'
-  for (const t of ['새 채널과 다이렉트 메시지에서 봇이 사용할 플랫폼을 선택해 주세요.', '설정에서 언제든 바꿀 수 있어요.', '봇 없이 시작', '다시 확인']) assert.ok(dlg.includes(t), t);
   const rooms = read('src/dialogs/RoomDialogs.jsx');
   assert.match(rooms, /ai: startAi\(defaultAi\), invite/);
   assert.match(rooms, /role: roleText\(myRole\)/);
@@ -129,9 +125,3 @@ test('화면: 기본 AI는 에이전트 화면을 열었을 때만 묻고, 대�
   assert.match(roomView, /local && !local\.ready && \(local\.folderState !== 'none' \|\| local\.aiDown\);/);
 });
 
-test('기본 AI 창은 AI 확인 결과가 온 뒤(늦으면 1.5초 뒤) 띄워, 결과가 와서 창이 커지며 단추가 밀리지 않음', () => {
-  const dlg = read('src/dialogs/DefaultAiDialog.jsx');
-  assert.match(dlg, /useEffect\(\(\) => \{ const t = setTimeout\(\(\) => setReady\(true\), 1500\); return \(\) => clearTimeout\(t\); \}, \[\]\);/);
-  assert.match(dlg, /useEffect\(\(\) => \{ if \(check\) setReady\(true\); \}, \[check\]\);/);
-  assert.match(dlg, /if \(!ready\) return null;\n  return \(\n    <Modal lockOutside size="sm" title="기본 플랫폼 선택"/);
-});

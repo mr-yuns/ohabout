@@ -23,7 +23,7 @@ import { svcRunFromUrl } from '../core/serviceBotText.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
 import { Orchestrator } from './orchestrator.mjs';
 import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, claudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
-import { LOCAL_AGENTS, localAgentIds, readyLocalAgents } from './localAgentConnections.mjs';
+import { LOCAL_AGENTS, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
 import { codexAvailable, codexTools, codexInfo, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
@@ -2798,6 +2798,17 @@ const defaultFolderDetails = (folder) => {
   return real ? { real, risk: folderRiskReal(folder) } : null;
 };
 handle('ai:check', (refresh) => checkAi(!!refresh));
+const defaultOnFirstConnect = async (found, existing, epoch, owner) => {
+  const defaultAi = defaultAiOf(store.scopedPrefs());
+  if (defaultAi) return '';
+  const { bot } = await secureConn.api('GET', '/api/me/bot');
+  const picked = firstDefaultPick({ found, existing, defaultAi, botPlatform: bot?.platform || '' });
+  if (!picked || epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) return '';
+  await secureConn.api('PUT', '/api/me/bot', { platform: picked });
+  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) return '';
+  store.setScopedPrefs({ defaultAi: picked });
+  return picked;
+};
 handle('ai:connectLocal', async (requested = 'all') => {
   needUser();
   if (requested !== 'all' && !LOCAL_AGENTS.includes(requested)) throw new Error('이 Mac 계정으로 연결할 수 없는 에이전트예요.');
@@ -2811,6 +2822,13 @@ handle('ai:connectLocal', async (requested = 'all') => {
     store.setScopedPrefs({ localAgents: localAgentIds([...existing, ...found]) });
     aiChanged();
     orchestrator.emit('soloList', { cached: false });
+  }
+  // 처음 연결한 대화용 에이전트는 기본 플랫폼(이 Mac 의 기본 AI + 봇 기본 플랫폼)으로 정해요. 이미 고른 값은 덮지 않아요.
+  if (found.length) {
+    try {
+      const picked = await defaultOnFirstConnect(found, existing, epoch, owner);
+      if (picked) { send('prefs:changed', prefsNow()); send('ai:defaultSet', { ai: picked, label: platformName(picked) }); }
+    } catch (e) { appLog.info('agents', '첫 기본 플랫폼을 정하지 못했어요', e); }
   }
   // 새로 연결한 ACP 에이전트: 대화 전에도 모델·모드를 고를 수 있게 목록을 바로 받아 둡니다(기다리지 않음).
   for (const id of found.filter((x) => isAcpPlatform(x) && !existing.includes(x))) { acpWarmed.add(id); void probeAcp(id, { force: true }).catch(() => null); }
@@ -4775,7 +4793,7 @@ const prefsNow = () => {
   const saved = withoutRetiredPrefs(store.get('prefs') || {}); // 없앤 키(옛 "남의 글 다루기" 스위치)는 읽고 버려요(3a-2)
   const personal = store.scopedPrefs();
   const preferredAi = defaultAiOf(personal);
-  // defaultAi: 기본 AI('claude'·'codex'·'none'). 아직 고르지 않았으면 빈 글자(화면이 로그인 뒤 한 번 고르게 함).
+  // defaultAi: 기본 AI(대화용 에이전트 id·'none'). 아직 고르지 않았거나 연결이 없으면 'none'으로 보여요(처음 연결할 때 ai:connectLocal 이 정함).
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;

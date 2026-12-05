@@ -9,6 +9,9 @@ import { systemText } from '../../core/systemText.mjs';
 import { countsUnread } from '../../electron/notifyRules.mjs';
 import { isGone, lockedText } from './locked.js';
 
+/** 첫 로그인 안내: 연결 확인(window.room.checkAi 결과)이 끝났고 연결한 에이전트가 하나도 없을 때만(확인 전에는 깜빡이지 않게 false) */
+export const needsAgentConnect = (check) => !!check && !Object.values(check).some((s) => s?.connected);
+
 /** 섹션마다 보이는 줄 수: 폰은 한 줄로 길게 내려가 5개(+ 더 보기), Mac 카드는 20개까지 카드 안에서 스크롤(2026-12-03 사용자 결정) */
 export const BOARD_MAX = 5;
 export const BOARD_SHOWN = 20;

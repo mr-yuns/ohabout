@@ -61,7 +61,6 @@ test('내 AI 로그인 단추가 실패하면 알림, 일하는 중에는 이어
   // ⋯ 메뉴는 꼭 필요한 것만: 외부 앱·터미널에서 이어 가기와 주간 정리 초안은 뺐습니다.
   assert.doesNotMatch(panel, /resumeIn\(|aiWeekly\(/);
   assert.match(read('src/components/AiSetup.jsx'), /onLoginError=\{\(m\) => onToast\(m, null, 'error'\)\}/);
-  assert.match(read('src/dialogs/DefaultAiDialog.jsx'), /onChecked=\{\(\) => runCheck\(true\)\} onError=\{setError\}/);
   assert.match(read('src/dialogs/Settings.jsx'), /<AiLoginButton ai=\{ai\} label="이 Mac에서 연결" onChecked=\{onChecked\} onError=\{setLoginError\} \/>/);
 });
 

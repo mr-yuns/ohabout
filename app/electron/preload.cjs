@@ -202,6 +202,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   getPrefs: () => call('prefs:get'),
   onPrefs: (fn) => on('prefs:changed', fn),
   onAiChanged: (fn) => on('ai:changed', fn),
+  onDefaultAiSet: (fn) => on('ai:defaultSet', fn),
   reminderList: () => call('reminders:list'),
   reminderSet: (roomId, messageId, threadId, at) => call('reminders:set', roomId, messageId, threadId, at),
   onReminders: (fn) => on('reminders:changed', fn),
