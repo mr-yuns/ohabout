@@ -7,6 +7,7 @@
 //   대화 사본   MemoryStore(메모리) + IndexedDB, 보관소 열쇠는 기기 보관소에. 첨부는 열 때만 받음(keepFiles 'open')
 //   뒤로 감     { type: 'view', roomId: null, background: true } 를 보내고, 앞에 오면 보던 방으로 view 를 다시 보냄
 //   아이콘 배지 로그인·앞에 옴·방을 읽음·다른 기기에서 읽음·새 알림 때 서버의 안 읽은 수로 맞추고, 끝·계정 전환 때 0 (badge.js)
+import { createBookmarks } from './bookmarks.js';
 import { Connection, Content, Emitter, KeyVault, MemoryStore, ROOM_PROTO, account, checkApi, e2ee } from '@core/index.mjs';
 import { DEFAULT_SERVER } from './csp.js';
 import { RemoteAi } from './remote.js';
@@ -99,6 +100,8 @@ export class MobileRoom extends Emitter {
       onChange: (roomId, doc) => this.emit('botMemory', { roomId, lines: liveLines(doc) }),
       onRestored: () => this.emit('notice', botMemoryRestored(null)), // 서버가 예전 판으로 돌아가 이 폰의 기억으로 다시 맞춤(다리는 방 종류를 몰라 "봇 기억")
     });
+    // 북마크(app/electron/bookmarks.mjs 와 같은 규칙): 서버·계정별 글 번호만 이 폰에 두고, 본문은 목록을 열 때 서버에서 받아 풀어요.
+    this.bookmarks = createBookmarks({ prefs: this.prefs, api: (m, p, b) => this.api(m, p, b), scope: () => (this.user ? accountKey(this.serverUrl, this.user.id) : '') });
     this.conn.on('state', (s) => this.emit('state', s));
     this.conn.on('status', (s) => {
       if (s === 'connected') {
@@ -423,6 +426,7 @@ export class MobileRoom extends Emitter {
     await store?.wipe().catch(() => {});
     for (const b of backends) b.close?.();
     const userId = saved?.userId ?? null;
+    if (userId) this.prefs.set(`bookmarks:${accountKey(saved.serverUrl || this.serverUrl, userId)}`, ''); // 이 계정의 북마크(글 번호)도 기기에서 지움
     const jobs = userId ? this.#dropAccountBackends(userId) : [];
     jobs.push(this.secure.remove(SESSION_KEY));
     const outcomes = await Promise.allSettled(jobs);
@@ -543,6 +547,7 @@ export class MobileRoom extends Emitter {
       this.#close();
       await this.#wipe(record, true);
     } else {
+      this.prefs.set(`bookmarks:${accountKey(record.serverUrl || this.serverUrl, record.userId)}`, '');
       const outcomes = await Promise.allSettled(this.#dropAccountBackends(record.userId));
       if (outcomes.some((entry) => entry.status === 'rejected')) throw err('deletion_cleanup', '이 기기의 자료를 마저 지워야 해요. 삭제 결과를 다시 확인해 주세요.');
     }

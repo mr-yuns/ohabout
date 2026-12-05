@@ -6,6 +6,7 @@ import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { Avatar, Choice, Icon, LoadingLine, NavRow, Sheet, Switch, errorText, haptic } from './parts.jsx';
 import { RoomSvcSection } from './ServiceBots.jsx';
+import RoomInvite from './RoomInvite.jsx';
 import './roomDetails.css';
 
 function roomPrefs(value) {
@@ -78,7 +79,7 @@ function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
 // bot: 이곳에서 다른 사람이 내 봇 부르기 { value, fallback, busy, onChange }. 서비스 봇·볼 수 없을 때는 없음.
 // platform: 이곳의 봇 플랫폼 { value, def, busy, onChange }, chain: 봇끼리 서로 부르기 { on, busy, onChange }, onMemory: 이곳의 기억 화면으로
 // info: 방(서버 방 줄, kind·dm 으로 종류를 앎). 없으면 줄 이름이 종류 없는 말(core/roomTerms.mjs).
-export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, bot = null, platform = null, chain = null, onMemory = null, userId = null }) {
+export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, bot = null, platform = null, chain = null, onMemory = null, onInvite = null, userId = null }) {
   const place = roomKind(info);
   return (
     <>
@@ -88,6 +89,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           {info.description ? <p>{info.description}</p> : null}
         </div>
       ) : null}
+      {onInvite ? <div className="room-details-prefs"><NavRow icon="PersonAdd" tone="accent" title="초대" sub="사람을 찾아 초대하거나 초대 링크를 만들어요" onClick={onInvite} /></div> : null}
       {prefs && !noSettings ? (
         <div className="room-details-prefs" aria-busy={busy}>
           <Switch label="즐겨찾기" checked={prefs.favorite} disabled={busy} onChange={(value) => onChange('favorite', value)} />
@@ -208,6 +210,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const [writeError, setWriteError] = useState('');
   const [busy, setBusy] = useState(false);
   const [noSettings, setNoSettings] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [denied, setDenied] = useState(false);
   const writing = useRef(false);
   const gone = useRef(false);
@@ -392,14 +395,17 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const platformRow = mine && !mine.bot && 'aiPinned' in mine && !info?.archived
     ? { value: mine.aiPinned === false && mine.ai !== 'none' ? 'follow' : mine.ai, def: botPlatform, busy: botBusy || loading, onChange: changePlatform } : null;
   const chainRow = mine && !mine.bot && info && !info.dm && 'botChain' in info && !info.archived ? { on: info.botChain !== false, busy: botBusy || loading, onChange: changeChain } : null;
+  // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
+  const canInvite = !!mine && !!info && !info.dm && !info.archived;
   return (
-    <Sheet open={open} onClose={onClose} title={denied || !info?.title ? `${noun} 정보` : `${info.title} ${noun} 정보`}>
+    <>
+    <Sheet open={open && !inviteOpen} onClose={onClose} title={denied || !info?.title ? `${noun} 정보` : `${info.title} ${noun} 정보`}>
       {readError ? <p className="room-details-error" role="alert">{readError} <button type="button" className="link-btn" onClick={load}>다시 시도</button></p> : null}
       {writeError && !denied ? <p className="room-details-error" role="alert">{writeError}</p> : null}
       {!denied ? (
         <>
           {loading ? <p className="sheet-note" role="status">{noun} 정보를 불러오고 있어요.</p> : null}
-          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} bot={botRow} platform={platformRow} chain={chainRow} onMemory={mine ? onMemory : null} userId={userId}
+          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} bot={botRow} platform={platformRow} chain={chainRow} onMemory={mine ? onMemory : null} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
             loading={loading || !!readError} busy={busy || loading} noSettings={noSettings} onChange={change}
             onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
           {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[내 봇 두기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}
@@ -409,5 +415,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
         </>
       ) : null}
     </Sheet>
+    {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
+    </>
   );
 }
