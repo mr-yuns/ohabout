@@ -1,4 +1,4 @@
-// 채널·DM 본문에서 내가 보낸 글을 오른쪽에 두는지(이슈 #3). 글자 정렬은 바꾸지 않고, 내 AI 글과 스레드 창은 왼쪽 그대로입니다.
+// 채널·DM 본문에서 내가 보낸 글을 오른쪽에 두는지(이슈 #3). 글자 정렬은 바꾸지 않고, 내 봇 글과 스레드 창은 왼쪽입니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,11 +6,10 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
-test('내 글과 내 AI 글(스레드 창·AI 답변 초안 제외)에 mine 을 붙이고, 내 AI 글은 이름 행을 남깁니다', () => {
-  assert.match(src, /const right = mine && !svcMeta && !ctx\.inThread && !\(m\.authorIsAi && m\.kind === 'ai_draft'\);/);
-  assert.match(src, /const rightAi = right && m\.authorIsAi;/);
-  assert.match(src, /\{!grouped && !svcBot && \(!right \|\| rightAi\) && \(/);
-  assert.match(css, /\.msg\.mine\.mine-ai \.msg-clip \{[^}]*background/);
+test('내가 쓴 글(스레드 창 제외)에만 mine 을 붙이고, 내 봇이 쓴 글(넘기기 카드 포함)은 왼쪽 봇 글입니다(시안 chat.room)', () => {
+  assert.match(src, /const right = mine && !m\.authorIsAi && !svcMeta && !ctx\.inThread;/);
+  assert.match(src, /\{!grouped && !svcBot && !right && \(/);
+  assert.doesNotMatch(src, /rightAi|mine-ai/);
   assert.match(src, /className=\{`msg\$\{right \? ' mine' : ''\}/);
 });
 

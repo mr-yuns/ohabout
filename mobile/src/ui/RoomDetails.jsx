@@ -24,7 +24,7 @@ export function RoomDetailsButton({ info, sub, open, onClick }) {
     <button type="button" className="room-details-trigger" aria-label={[title, sub, `${dm ? '다이렉트 메시지' : '채널'} 정보`].filter(Boolean).join(', ')}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => { haptic('tap'); onClick(); }}>
       <span className="room-details-trigger-title">
-        {dm ? <Avatar id={dm.userId} name={title} tone={dm.tone} photoV={dm.photoV} size="xs" /> : <span className="room-hash" aria-hidden="true">#</span>}
+        {dm ? <Avatar id={dm.userId} name={title} tone={dm.tone} photoV={dm.photoV} size="xs" /> : null}
         <span className="room-details-trigger-name">{title}</span>
         <Icon.Down size={14} />
       </span>

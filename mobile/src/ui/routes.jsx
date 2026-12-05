@@ -21,6 +21,8 @@ import { svcEnabled } from './serviceBots.js';
 
 // 새로 만든 대화로 넘어갈 때는 고르던 화면(프로필·새 대화) 자리에 끼웁니다(뒤로 가면 탭으로).
 // 목록이 알려 주는 방 종류(모르면 null)
+// 방 화면 뒤로 단추 옆 수: 지금 방을 뺀 다른 방의 안 읽은 글(알림을 끈 방 제외)
+const otherUnread = (c, id) => (c.rooms || []).reduce((n, r) => (r.id !== id && r.joined && !r.muted && !r.archived ? n + (r.unread || 0) : n), 0);
 const roomDm = (c, id) => { const r = c.rooms.find((x) => x.id === id); return r ? !!r.dm : null; };
 
 const toRoom = (c) => (roomId) => { c.refreshAll(); c.go('room', { roomId }, { replace: true }); };
@@ -35,7 +37,7 @@ export const ROUTES = {
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
   room: (p, c) => (
     <RoomScreen
-      room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
+      room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
       botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={() => c.go('channelAi.room', { roomId: p.roomId })} onProfile={(person) => c.go('profile', { userId: person.id, person })}

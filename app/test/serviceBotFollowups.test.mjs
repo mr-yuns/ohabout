@@ -58,7 +58,7 @@ test('조사: 봇 이름 받침에 맞춰 이/가·을/를·은/는(“이(가)�
 
 test('방 머리 줄: 구성원 얼굴 옆 서비스 봇 수 칩, 누르면 ⋯ › 서비스 봇 창(둔 봇이 없으면 없음)', () => {
   const room = read('src/components/Room.jsx');
-  assert.match(room, /svcCount > 0 && fit\.people && !room\.archived && <button type="button" className="svc-head-chip"/);
+  assert.match(room, /svcCount > 0 && !room\.archived && <button type="button" className="svc-head-chip"/);
   assert.match(room, /onClick=\{\(\) => onRoomAction\(room\.id, 'svcBots'\)\}/);
   assert.match(room, /svcCount=\{svcRoom\.bots\.length\}/);
   // 칩이 여는 창은 ⋯ 메뉴의 [서비스 봇]과 같은 창

@@ -57,6 +57,7 @@ try {
   ok('답이 나올 때까지 서버의 메시지 수는 그대로(' + before + ')');
 
   // 4. 참고한 곳 열기 → 답 창이 닫히고 그 채널이 열림
+  // 참고한 곳은 실행마다 달라서(견본 자료의 검색 순서), 첫 곳을 열고 아래에서 그 채널로 공유해 올린 글이 열린 채널에 보이게 해요.
   const first = refs[0];
   await ui.clickCss('.ak-src');
   await ui.gone('.ak-panel, .ask-panel');
@@ -70,7 +71,7 @@ try {
   await ui.key('Enter', 'Enter', 13);
   await ui.has('.ak-src', 30000);
   await ui.click('채널에 공유', '.ak-acts button');
-  await ui.click('배포 준비', '.menu button', true);
+  await ui.click(first, '.menu button', true);
   await ui.has('[role=dialog][aria-label="에이전트 답변 공유"], .modal', 15000);
   if (count() !== before) throw new Error('공유 확인 전에 서버에 글이 올라갔어요');
   ok('공유 확인 창이 떠 있는 동안 서버의 메시지 수는 그대로');

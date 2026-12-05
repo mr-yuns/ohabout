@@ -51,14 +51,12 @@ function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
   return (
     <div className={`notice-bar${open ? ' open' : ''}`} role="region" aria-label="공지">
       <div className="notice-row">
+        <span className="notice-ic" aria-hidden="true"><Icon.Megaphone size={13} /></span>
         <button type="button" className="notice-head" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>
-          <Icon.Megaphone size={16} />
           <b className="notice-label">공지</b>
-          <span className="notice-line">{noticeLine(cur)}</span>
-          <span className="notice-who">{noticeWho(cur)}</span>
-          <span className="notice-toggle">{open ? '닫기' : '열기'}</span>
-          <span className="notice-chev" aria-hidden="true"><Icon.Down size={14} /></span>
+          <span className="notice-line">{[noticeLine(cur), noticeWho(cur)].filter(Boolean).join(' · ')}</span>
         </button>
+        <button type="button" className="btn text sm notice-toggle" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>{open ? '닫기' : '열기'}</button>
       </div>
       <div className="notice-panel" id="notice-body" aria-hidden={!open} inert={!open}>
         <div className="notice-panel-in">
@@ -144,7 +142,9 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
     }
   };
   const stage = stageOf(room);
-  const shown = members.slice(0, 4);
+  // 얼굴 묶음 순서: 다른 구성원 뒤에 '나'가 맨 끝(시안 chat.room who 순서)
+  const ordered = [...members.filter((m) => m.userId !== user.id), ...members.filter((m) => m.userId === user.id)];
+  const shown = ordered.slice(0, 4);
   const letters = distinctInitials(shown.map((m) => m.name)); // 얼굴 묶음에서 첫 글자가 겹치면 구분되는 글자로
   // 머리글이 좁으면(내 AI·방 정보를 연 최소 창) 제목이 "…"만 남지 않게 덜 급한 것부터 줄입니다(lib/layout.js headerFit).
   const head = useRef(null);
@@ -170,31 +170,35 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
             {room.dm ? <span className="avatar-wrap room-head-face" aria-hidden="true"><Avatar id={room.dm.userId} name={room.dm.name || room.title} />{online?.has(room.dm.userId) && <i className="presence" />}</span>
               : <span className="room-head-face"><RoomTile id={room.id} title={room.title} size={30} /></span>}
             <span className="room-ttl">
-              <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
+              {/* 제목 줄: 이름 · 이름 바꾸기(마우스를 올릴 때) · 즐겨찾기(윤곽선 별) · 표시 · 진행 단계 칩이 제목 바로 뒤에 이어져요(시안 chat.room) */}
+              <span className="room-nrow">
+                <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
+                {canRename && fit.rename && <IconButton className="room-title-edit" label="채널 이름 바꾸기" onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
+                {info.favorite && !room.dm && <span className="head-meta fav" aria-label="즐겨찾기"><Icon.Star size={14} /></span>}
+                {room.questionContext && <span className="head-meta" title="질문 조사 때 최근 메시지를 참고하는 채널이에요."><Icon.Bot size={14} /></span>}
+                {info.muted && <span className="head-meta" title="알림 꺼짐 · 멘션과 질문은 알려요"><Icon.BellOff size={14} /></span>}
+                {room.kind === 'feature' && (
+                  <button className="stage-chip" onClick={(e) => setStageMenu(e.currentTarget)} title="진행 단계 보기" aria-haspopup="menu" aria-expanded={!!stageMenu}>
+                    <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stage.label}</span>}<Icon.Down size={11} />
+                  </button>
+                )}
+                {room.archived && <span className="chip">보관됨</span>}
+              </span>
               <span className="room-sub">{headSub(room, members, online)}</span>
             </span>
-            {canRename && fit.rename && <IconButton className="room-title-edit" label="채널 이름 바꾸기" onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
           </>
         )}
         {spaceName && fit.spaceTag && <span className="space-tag">{spaceName}</span>}
-        {info.favorite && <span className="head-meta fav" aria-label="즐겨찾기"><Icon.Star size={14} filled /></span>}
-        {room.questionContext && <span className="head-meta" title="질문 조사 때 최근 메시지를 참고하는 채널이에요."><Icon.Bot size={14} /></span>}
-        {info.muted && <span className="head-meta" title="알림 꺼짐 · 멘션과 질문은 알려요"><Icon.BellOff size={14} /></span>}
-        {room.kind === 'feature' && (
-          <button className="stage-chip" onClick={(e) => setStageMenu(e.currentTarget)} title="진행 단계 보기" aria-haspopup="menu" aria-expanded={!!stageMenu}>
-            <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stage.label}</span>}<Icon.Down size={11} />
-          </button>
-        )}
-        {room.archived && <span className="chip">보관됨</span>}
       </div>
       <div className="room-tools no-drag">
-        {fit.people && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={`구성원 ${activeCount(members)}명 보기`} title={`구성원 ${activeCount(members)}명`} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
+        {fit.people && !room.dm && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={`구성원 ${activeCount(members)}명 보기`} title={`구성원 ${activeCount(members)}명`} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
           {shown.map((m) => <Avatar key={m.userId} id={m.userId} name={m.name} letter={letters.get(String(m.name || '').trim())} size="sm" />)}
-          {members.length > shown.length && <span className="stack-more">+{members.length - shown.length}</span>}
+          {ordered.length > shown.length && <span className="stack-more">+{members.length - shown.length}</span>}
+          {headBots(members) > 0 && <Avatar ai id={0} name="봇" size="sm" />}
         </button>}
-        {/* 서비스 봇 수 칩(설계안 7.5 끝): 구성원 얼굴 옆, 누르면 ⋯ › 서비스 봇 창. 둔 봇이 없거나 서비스 봇을 끈 계정이면 없음 */}
-        {svcCount > 0 && fit.people && !room.archived && <button type="button" className="svc-head-chip" aria-label={`서비스 봇 ${svcCount}개 보기`} title={`${thisRoom(room, '의')} 서비스 봇 ${svcCount}개`} onClick={() => onRoomAction(room.id, 'svcBots')}>
-          <Icon.ServiceBot size={14} /><span>{svcCount}</span>
+        {/* 서비스 봇 수 칩(설계안 7.5 끝): 구성원 얼굴 옆 플러그 아이콘, 누르면 ⋯ › 서비스 봇 창. 스레드·방 정보를 열어 머리가 좁아져도 남아요. 둔 봇이 없거나 서비스 봇을 끈 계정이면 없음 */}
+        {svcCount > 0 && !room.archived && <button type="button" className="svc-head-chip" aria-label={`서비스 봇 ${svcCount}개 보기`} title={`${thisRoom(room, '의')} 서비스 봇 ${svcCount}개`} onClick={() => onRoomAction(room.id, 'svcBots')}>
+          <Icon.Plug size={14} /><span>{svcCount}</span>
         </button>}
         {/* 도구 묶음: 테두리 있는 한 덩어리(얼굴 묶음은 밖에) */}
         <div className="room-tool-group">
@@ -202,11 +206,11 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {onSearch && fit.search && <IconButton label="메시지 찾기" shortcut="⌘F" onClick={onSearch}><Icon.Search size={16} /></IconButton>}
         {/* 내 AI·대화 정보는 오른쪽 칸 하나의 두 탭이라 단추도 하나예요(2026-11 사용자 결정). 누르면 내 AI 탭으로 열고, 열려 있으면 칸을 닫아요.
             확인할 답이 있으면(예전 [내 AI] 단추의 점) 내 AI 탭이 보이지 않는 동안 이 단추에 점을 찍어요. */}
+        {fit.extraIcons && onShowBookmarks && <IconButton label="북마크" onClick={onShowBookmarks}><Icon.Bookmark size={16} /></IconButton>}
+        {fit.extraIcons && onPopout && <IconButton label="새 창에서 열기" onClick={onPopout}><Icon.Out size={16} /></IconButton>}
         <IconButton data-pane-keep={preview || undefined} className="side-pane-btn" label={`작업 공간·${infoTitle(snap.room)}`} shortcut={me ? '⌘J' : ''} active={aiOn || infoOn} aria-pressed={aiOn || infoOn} onClick={() => onPanel('side')}>
           <Icon.PanelRight size={16} />{me && aiDot && !aiOn && <i className="head-dot" aria-hidden="true" />}
         </IconButton>
-        {fit.extraIcons && onShowBookmarks && <IconButton label="북마크" onClick={onShowBookmarks}><Icon.Bookmark size={16} /></IconButton>}
-        {fit.extraIcons && onPopout && <IconButton label="새 창에서 열기" onClick={onPopout}><Icon.Out size={16} /></IconButton>}
         <IconButton label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
         </div>
       </div>
@@ -235,12 +239,14 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
   );
 }
 
+const headBots = (members) => (members || []).filter((m) => !m.disabled && m.ai && m.ai !== 'none').length;
+
 // 머리 줄 제목 아래 한 줄: 그룹 대화는 "구성원 N명 · 봇 M"(이 대화에서 쉬지 않는 봇만), 다이렉트 메시지는 상대의 접속 상태
 function headSub(room, members, online) {
   if (room.dm) return online?.has(room.dm.userId) ? '접속 중' : '접속하지 않음';
   const active = (members || []).filter((m) => !m.disabled);
   const bots = active.filter((m) => m.ai && m.ai !== 'none').length;
-  return `구성원 ${active.length}명${bots ? ` · 봇 ${bots}` : ''}`;
+  return `구성원 ${active.length}명${bots ? ` · 봇 ${bots}` : ''}${room.description ? ` · ${room.description}` : ''}`;
 }
 
 // 처음 여는 방을 받는 동안의 자리표시: 빈 화면 대신 머리글(방 이름)과 글 자리, 입력칸 자리를 한 번 보입니다.

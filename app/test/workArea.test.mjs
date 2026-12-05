@@ -249,7 +249,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   // 홈·채널·다이렉트 메시지·알림은 한 요소(Sidebar)가 목록 이름(list)을 kind 로 씀: 다섯 목록 모두 머리·찾기 칸이 제자리, 글자만 흐림
   assert.match(side, /useListSwap\(list, headTitle, '검색'\)/);
   assert.match(home, /useListSwap\('agent', '에이전트', '작업 검색', shown\)/);
-  for (const s of [side, home]) assert.match(s, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort size=\{15\} \/><\/IconButton>/);
+  for (const s of [side, home]) assert.match(s, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort2 size=\{15\} \/><\/IconButton>/);
   const swap = src('src/lib/listSwap.js');
   assert.match(swap, /prev\.kind !== kind && performance\.now\(\) - prev\.at < SWAP_MS && !reduced\(\)/);
   // 같은 요소에서 kind 가 바뀌면 남길 글자는 그려졌던 값(shown)에서: 정리 함수 뒤에 도는 효과가 shown 을 새 글자로
@@ -550,8 +550,8 @@ test('네 번째 검토: 겹쳐 뜨는 칸은 하나(옆 칸을 잠깐 열면 �
 test('마무리: 미리보기 입력 상자는 실제 입력칸이 접히는 너비(274 이하)에서 같은 114px. 칸을 나누지 않은 한 책상·별도 창은 예전 규칙(함께 줄이기)', () => {
   const css = src('src/shell.css');
   assert.match(css, /\.chat-preview \.dock \{ container-type: inline-size; container-name: preview-dock; \}\n@container preview-dock \(max-width: 274\.9px\) \{ \.chat-preview \.dock \.chat-preview-composer \{ height: calc\(90px \+ max\(var\(--cmp-minh\), var\(--fs-reading\) \* 1\.55\)\); \} \}/);
-  // 실제 입력칸 접힘 경계: styles.css 의 540px 규칙(글 단추는 아이콘만) 아래에서 도구 줄 단추 합이 254 — 바뀌면 위 값도 같이
-  assert.match(src('src/styles.css'), /@container composer \(max-width: 540px\) \{\n  \.composer-row \.tool-btn:not\(\.icon\) \{ width: 28px;/);
+  // 실제 입력칸 접힘 경계: styles.css 의 468px 규칙(글 단추는 아이콘만) 아래에서 도구 줄 단추 합이 254 — 바뀌면 위 값도 같이
+  assert.match(src('src/styles.css'), /@container composer \(max-width: 468px\) \{\n  \.composer-row \.tool-btn:not\(\.icon\) \{ width: 28px;/);
   const app = src('src/App.jsx');
   assert.doesNotMatch(app, /foldRoom/); // 다섯 번째 검토: 한 책상까지 넓힌 결정은 거둠(깜빡임·스레드 나란히 회귀)
   assert.match(app, /squeeze: !paneRule, overWidth: paneRule \? chatDeskW : 0/);

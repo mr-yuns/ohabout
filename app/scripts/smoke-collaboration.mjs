@@ -149,10 +149,14 @@ try {
     });
     await author.api('PATCH', path + '/tasks/' + task.id, {status:'waiting', questionId:messages[0].id, expectedRevision:task.revision});
   } else {
-    await author.orch.flow.runWork(room.id, task.id, {signal:cutoff, from:'todo'});
+    // 참고 링크나 다른 사람의 글이 든 차례는 [시작]의 확인 카드를 거쳐야 실행해요. 이 검사는 카드에서 [그대로 실행]을 누른 것(gated)으로 이어 가요.
+    await author.orch.flow.runWork(room.id, task.id, {signal:cutoff, from:'todo', gated:true});
+    // 참고 링크가 든 차례의 질문은 담당자가 확인 카드에서 [보내기]를 눌러야 올라가요. 이 검사는 그 카드를 열어 보내기로 이어 가요.
+    const held = author.orch.flowState(room.id).results.find(result => result.outcome === 'blocked');
+    if (held) await author.orch.resolveResult(room.id, held.id, 'share');
   }
   const waiting = (await snapshot()).tasks.find(t => t.id === task.id);
-  assert.equal(waiting.status, 'waiting', '자료가 없는 담당자가 한 번 질문하고 답을 기다려야 합니다.');
+  assert.equal(waiting.status, 'waiting', '자료가 없는 담당자가 한 번 질문하고 답을 기다려야 합니다. 마지막 기록: ' + JSON.stringify(author.orch.logs.readLog(room.id).slice(-3).map(row => row.text)));
   const {message} = await policy.api('GET', path + '/messages/' + waiting.questionId);
   assert.equal(message.targetUserId, peerId);
   console.log(material === 'folder' ? '작성 AI가 정책 담당자를 찾아 질문했습니다.' : '정책 담당자에게 Markdown을 첨부한 질문을 보냈습니다.');
@@ -169,7 +173,7 @@ try {
     const posted = incoming.answers.flatMap(group => group.replies).map(reply => reply.body).join(' ');
     throw new Error(`원문 값을 담은 자동 답을 확인하지 못했습니다. ${draft?.reason || posted || '조사 실패'}`);
   }
-  await author.orch.flow.runWork(room.id, task.id, {signal:cutoff, from:'waiting', answers:incoming});
+  await author.orch.flow.runWork(room.id, task.id, {signal:cutoff, from:'waiting', answers:incoming, gated:true}); // 동료의 답이 든 차례도 같은 확인 카드를 거친 것으로
   const [review] = author.orch.flowState(room.id).results;
   if (review?.outcome !== 'done') {
     const last = author.orch.logs.readLog(room.id).at(-1);
@@ -197,5 +201,6 @@ try {
   for (const orch of apps) orch.stop();
   stopCodex();
   await server.close();
-  rmSync(root, {recursive:true, force:true});
+  // 끝난 AI 도구가 작업 폴더에 늦게 파일을 쓰는 경우가 있어 지우기를 다시 시도하고, 끝내 못 지워도 검사 결과를 가리지 않아요.
+  try { rmSync(root, {recursive:true, force:true, maxRetries:5, retryDelay:300}); } catch (error) { console.warn('임시 폴더를 다 지우지 못했어요:', error.code); }
 }
