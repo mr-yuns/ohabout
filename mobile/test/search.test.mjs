@@ -13,14 +13,15 @@ async function withServer(run) {
   try { await run(server); } finally { await server.close(); }
 }
 
-test('입력 전: AI 줄(꺼짐)·방 묶음·할 수 있는 일 모두 숨김, 막대는 입력칸과 취소', async () => {
+test('입력 전: Mac 연결이 없으면 묻기 줄·방 묶음·할 수 있는 일은 숨기고 "Mac이 켜져 있을 때" 안내만, 막대는 입력칸과 취소', async () => {
   await withServer(async (server) => {
     const { default: Search } = await server.ssrLoadModule('/src/ui/Search.jsx');
     const c = { rooms: [{ id: 1, title: '배포 준비', joined: true }], space: null, go() {}, openRoom() {} };
     const html = renderToStaticMarkup(React.createElement(Search, { c, onClose() {}, onTab() {} }));
     assert.match(html, /placeholder="무엇이든 묻거나 찾기"/);
     assert.match(html, />취소</);
-    assert.doesNotMatch(html, /배포 준비|할 수 있는 일|AI에게/);
+    assert.match(html, /Mac이 켜져 있을 때 AI에게 물어볼 수 있어요/);
+    assert.doesNotMatch(html, /배포 준비|할 수 있는 일|이렇게 물어볼|AI에게 묻기/);
   });
 });
 

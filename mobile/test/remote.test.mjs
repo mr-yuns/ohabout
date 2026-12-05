@@ -276,3 +276,28 @@ test('Mac 정보는 Claude·Codex·ACP 에이전트를 남기고 llm·internal �
   remote.request = async () => ({ device: 'MacBook' });
   assert.deepEqual((await RemoteAi.prototype.info.call(remote)).ais, []);
 });
+
+// AI에게 묻기(ask.*): 폰은 질문·워크스페이스·앞선 쌍만 보내고, 답은 요청을 받은 Mac 의 ask 이벤트로만 받아요.
+test('ask: status·start·stop·find 가 정해진 요청으로 나가고, ask 이벤트는 보낼 Mac 이 보낸 것만 받음', async () => {
+  const t = setup();
+  const seen = [];
+  t.remote.ask.on((e) => seen.push(e));
+  const s = t.remote.ask.status();
+  t.answer(t.opened(t.sent[0]) && t.sent[0], { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex' }, acpOnly: false });
+  assert.equal((await s).agent.name, 'Codex');
+  assert.deepEqual(t.opened(t.sent[0]), { op: 'ask.status', args: {} });
+  const st = t.remote.ask.start({ question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], roomIds: [1] });
+  t.answer(t.sent[1], { id: 'run1', agent: { id: 'codex', name: 'Codex' } });
+  assert.deepEqual((await st).id, 'run1');
+  assert.deepEqual(t.opened(t.sent[1]), { op: 'ask.start', args: { question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }] } }, '그 밖의 값은 실리지 않음');
+  const f = t.remote.ask.find('배포', null);
+  t.answer(t.sent[2], { hits: [{ id: 1, roomId: 2, roomTitle: '배포 준비', authorName: '가온', createdAt: 'c', preview: '배포', threadId: null }] });
+  assert.equal((await f).length, 1);
+  assert.deepEqual(t.opened(t.sent[2]), { op: 'ask.find', args: { query: '배포', spaceId: null } });
+  const stop = t.remote.ask.stop('run1');
+  t.answer(t.sent[3], { stopped: true });
+  assert.deepEqual(await stop, { stopped: true });
+  t.fromMac({ t: 'event', ev: 'ask', id: 'run1', state: 'answer', text: '답', refs: [], sent: 0, scope: 'space' });
+  t.fromMac({ t: 'event', ev: 'ask', id: 'run1', state: 'answer', text: '엉뚱한 Mac', refs: [] }, MAC2);
+  assert.deepEqual(seen.map((e) => e.text), ['답'], '보낼 Mac 이 아닌 곳의 ask 이벤트는 버림');
+});

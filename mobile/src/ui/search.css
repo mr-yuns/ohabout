@@ -16,3 +16,8 @@
 .ms-act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-tile { flex: none; width: 32px; height: 32px; border-radius: var(--r-ctl); display: grid; place-items: center; background: var(--chip); color: var(--sub); }
 .ms-tile.ask { background: var(--accent-soft); color: var(--accent-ink); }
+.ms-note { display: flex; gap: 8px; align-items: flex-start; margin: 12px var(--gut) 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--field); color: var(--sub); font-size: var(--fs-base); line-height: 1.5; }
+.ms-note > svg { flex: none; margin-top: 2px; color: var(--muted); }
+.ms-note-act { padding: 0 var(--gut) 8px; }
+.ms-cap { margin: 6px var(--gut) 8px; padding: 0 2px; color: var(--sub); font-size: var(--fs-md); line-height: 1.4; }
+.ms-hit mark { background: var(--found-bg); color: inherit; border-radius: 3px; }

@@ -11,6 +11,8 @@
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
 //   remote.approvals.list()/respond(id, answer, expectedMacSid)
+//   remote.ask.status()/start({ question, spaceId, turns })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
+//     폰이 보낼 수 있는 값은 질문·워크스페이스·앞선 질문과 답뿐이에요(읽을 방·글은 Mac 이 정함).
 //   remote.on('macs' | 'stream' | 'activity' | 'entry' | 'error' | 'approval' | 'approval_closed' | 'settings', fn)
 //   remote.solo.on(ev, fn) · remote.room.on(ev, fn): 그 종류의 범위 이벤트만 · remote.approvals.on('request' | 'closed', fn)
 //   StreamView: watch() 결과와 stream 이벤트로 지금 진행의 조각 목록을 유지하는 도우미(화면이 씀)
@@ -43,7 +45,7 @@ export function imageData(src) {
   return src;
 }
 const RECONNECTING = 'Mac과 다시 연결하고 있어요. 잠시 뒤 다시 시도해 주세요.';
-const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
+const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
 const soloScope = (key) => ({ kind: 'solo', key });
 const roomScope = (roomId) => ({ kind: 'room', roomId });
 
@@ -114,6 +116,15 @@ export class RemoteAi extends Emitter {
     this.svcBots = {
       runLog: (macSid, botId, runId, part = 0) => this.requestTo(macSid, 'svcBots.runLog', { botId, runId, part }),
       revertUpkeep: (macSid, botId, runId, force = false) => this.requestTo(macSid, 'svcBots.revertUpkeep', { botId, runId, force }),
+    };
+    // AI에게 묻기(R6 의 Mac 묻기를 원격으로): 상태·시작·멈춤은 요청, 답은 ask 이벤트. 메시지 찾기(find)는 Mac 의 찾기 색인에서 미리보기·방·시각만 받아요.
+    this.ask = {
+      status: () => this.request('ask.status'),
+      start: ({ question, spaceId = null, turns = [] }) => this.request('ask.start', { question, spaceId, turns }),
+      stop: (id) => this.request('ask.stop', { id }),
+      find: (query, spaceId = null) => this.request('ask.find', { query, spaceId }).then((v) => v.hits || []),
+      on: (fn) => this.on('ask', fn),
+      off: (fn) => this.off('ask', fn),
     };
     this.approvals = {
       list: () => this.request('approval.list').then((v) => v.items),
@@ -250,7 +261,7 @@ export class RemoteAi extends Emitter {
       return true;
     }
     if (value.t === 'event' && EVENTS.has(value.ev)) {
-      if ((value.ev === 'approval' || value.ev === 'approval_closed') && (!this.mac || msg.fromSid !== this.mac.sid)) return true;
+      if ((value.ev === 'approval' || value.ev === 'approval_closed' || value.ev === 'ask') && (!this.mac || msg.fromSid !== this.mac.sid)) return true;
       const { t, ev, ...data } = value;
       this.emit(ev, data);
     }

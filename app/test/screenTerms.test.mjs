@@ -235,7 +235,10 @@ const AI_EXCEPTIONS = new Map([
   ['src/dialogs/Settings.jsx', /AI에게 묻기/],
   ['src/App.jsx', /AI에게 물은 답/],
   ['src/lib/askHandoff.js', /AI에게 묻기/],
-  ['../mobile/src/ui/Search.jsx', /AI에게 묻기/],
+  ['../mobile/src/ui/Search.jsx', /AI에게 (묻기|물어)/],
+  // 폰 묻기 화면(Mac 의 AskPanel 과 같은 이름)과 그 글 계산(공유 글·작업 첫 글·안내)
+  ['../mobile/src/ui/Ask.jsx', /AI에게 묻기/],
+  ['../mobile/src/ui/ask.js', /AI에게 (묻기|물)/],
 ]);
 const aiHits = (file, src) => noComments(src).split('\n').flatMap((line, i) => {
   if (!AI_WORD.test(line) || !/[가-힣]/.test(line)) return [];
