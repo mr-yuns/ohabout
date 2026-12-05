@@ -7,4 +7,4 @@
 .account-delete-check { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-sm); color: var(--ink-2); }
 .account-delete-block { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--r-md); background: var(--danger-bg); color: var(--danger-ink); }
 .account-delete-block > b { font-weight: 600; }
-.account-delete-block ul { margin: 0; padding-left: 18px; }
+.account-delete-block ul { margin: 0; padding: 0; list-style: none; }
