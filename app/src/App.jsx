@@ -58,6 +58,7 @@ import { approvalBannerText, approvalPlacement, approvalRoomName, approvalsAfter
 import { PlanDialog } from './components/AiParts.jsx';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from './lib/roomNav.js';
 import { useAgentUnread, useThreads } from './lib/useAlertSources.js';
+import { readAllAlerts, readAllNotice } from './lib/readAlerts.js';
 import { alertsCount, groupsForList, kindIndex, mergeGroupRooms, pushRecent, railCounts, readRecent, recentStorageKey, roomKind, writeRecent } from './lib/navLists.js';
 import { WAIT_TIP } from './lib/soloList.js';
 import InfoPanel from './components/InfoPanel.jsx';
@@ -270,6 +271,8 @@ export default function App() {
   if (recentKeyNow.current !== recentKey) { recentKeyNow.current = recentKey; setRecentRooms(readRecent(recentKey)); }
   const showAgentListRef = useRef(null);
   const showSvcListRef = useRef(null);
+  const newTaskRef = useRef(null);
+  const toggleLookRef = useRef(null);
   const svcRoomFns = useRef({ key: null, ok: null, rooms: null, archived: null, title: null }); // 서비스 봇 화면·홈 카드에 넘길 roomOk·roomTitle(내용이 바뀔 때만 새 함수, 아래)
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
@@ -828,6 +831,8 @@ export default function App() {
   const alertsOn = !!user && !config.windowRoomId;
   const alertThreads = useThreads({ active: alertsOn, key: user?.id, canSee: (id) => roomsRef.current.some((r) => r.id === id), onToast: notify });
   const alertAgents = useAgentUnread({ active: alertsOn, key: user?.id });
+  const [readingAll, setReadingAll] = useState(false);
+  const readingAllRef = useRef(false);
   // 알림에 마우스를 올리거나 포커스한 동안은 사라지지 않고, 떠나면 잠깐 뒤에 사라집니다(읽는 중에 사라지지 않게).
   const holdToast = useCallback(() => { toastHeld.current = true; clearTimeout(timers.current.toast); }, []);
   const releaseToast = useCallback(() => {
@@ -2445,6 +2450,8 @@ export default function App() {
         if (cmd === 'svcBots') showSvcListRef.current?.(); // ⌘⇧B: 막대의 서비스 봇 단추와 같음(서비스 봇을 끈 계정이면 아무것도 안 함)
         if (cmd === 'newRoom') setOverlay({ type: 'new' });
         if (cmd === 'newDm') setOverlay({ type: 'dm' });
+        if (cmd === 'newTask') newTaskRef.current?.();
+        if (cmd === 'theme') toggleLookRef.current?.();
         if (cmd === 'search') setOverlay((o) => (o?.type === 'search' && !o.threadScope && !o.roomScope ? null : { type: 'search' }));
         if (cmd === 'settings') setOverlay({ type: 'settings' });
         if (cmd === 'users') setOverlay({ type: 'settings', tab: 'users' });
@@ -3046,6 +3053,14 @@ export default function App() {
     setFocus({ messageId: id, nonce: Date.now() });
   }
   const searchThread = openThreadNow && snap.me ? () => setOverlay({ type: 'search', threadScope: {roomId, rootId: openThreadNow.rootId} }) : undefined;
+  // 밝게·어둡게 바꾸기(⌘⇧L·찾기 창): 지금 보이는 밝기의 반대로 고정
+  const toggleLook = () => savePrefs({ theme: { mode: 'system', accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } });
+  toggleLookRef.current = toggleLook;
+  // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
+  const searchActions = {
+    newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
+    theme: () => { close(); toggleLook(); },
+  };
   function openSearchResult(id, messageId, rootId) {
     const scope = overlay?.threadScope;
     if (!scope) return openRoom(id, messageId, rootId);
@@ -3559,6 +3574,12 @@ export default function App() {
     ...[...waitingKeys].map(([key, why]) => { const req = soloRequests.find((a) => a.roomId === key); return { key, req, title: approvalRoomName(req) || '에이전트 작업', ai: parseSolo(key)?.ai || req?.ai || '', wait: WAIT_TIP[why] || WAIT_TIP.approval }; }),
     ...desk.tabs.filter((t) => t?.kind === 'terminal' && termStatus[t.id]?.phase === 'waiting' && !(t.resumeKey && waitingKeys.has(t.resumeKey))).map((t) => ({ key: t.id, tab: t, title: t.title || '터미널', ai: '', wait: '입력을 기다려요' })),
   ];
+  // 홈 숫자 카드: 질문은 알림(내 차례), 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
+  const boardStat = (key) => {
+    if (key === 'ask') showList('alerts');
+    else if (key === 'unread') document.querySelector('.home-board [data-board="unread"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else showList('agent');
+  };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
   async function openBoardAgent(r) {
     if (r.channel && !r.channel.workspace) return openAi(r.channel.roomId);
@@ -3573,11 +3594,29 @@ export default function App() {
     goHome();
     homeNewRef.current?.();
   }
+  newTaskRef.current = newBoardAgent;
   function openAgentWaiting(item) {
     if (item.req) return viewRequest(item.req);
     goHome();
     return dispatchDesk({ type: 'select', id: item.tab.id });
   }
+  // 알림 판의 모두 읽음(lib/readAlerts.js): 새 답글 스레드는 방 서버의 읽음 API(스레드를 열었을 때와 같은 것), 에이전트 새 답변은 이 Mac 의 읽음 기록(soloReadReply, 작업을 봤을 때와 같은 것).
+  // 하는 동안(readingAll)에는 단추를 꺼 두어 같은 요청이 겹치지 않아요. 목록은 읽음 사건(스레드)·목록 바뀜(에이전트)으로 다시 받아요.
+  const readAllAlertsNow = async () => {
+    if (readingAllRef.current) return;
+    readingAllRef.current = true;
+    setReadingAll(true);
+    const gen = sessionGen.current;
+    try {
+      const result = await readAllAlerts({ threads: alertThreads, agents: alertAgents, alive: () => gen === sessionGen.current,
+        readThread: (t) => api('POST', `/api/rooms/${t.roomId}/threads/${t.threadId}/read`, { lastId: t.lastId }), readAgent: (r) => window.room.soloReadReply(r.key, r.unreadReply) });
+      const notice = readAllNotice(result);
+      if (notice) notify(notice.text, null, notice.tone);
+    } finally { readingAllRef.current = false; setReadingAll(false); }
+  };
+  // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
+  const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnLoad.error, turnError: turnLoad.error, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
+    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll } : null;
   return (
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
       shown={config.windowRoomId ? !!homeShown : view.agent} onCollapse={view.show === 'both' ? () => workCtl.hide('agent') : null}>
@@ -3585,10 +3624,11 @@ export default function App() {
       '--work-rows': `minmax(0, ${workRatio(workDrag ?? view.ratio, ...workSize(view))}fr) 0px minmax(0, ${1 - workRatio(workDrag ?? view.ratio, ...workSize(view))}fr)` }} ref={appRefCb}>
       {/* 위 막대: 워크스페이스 칸 + 입력창 칸(누르면 ⌘K 찾기 창). 칸 자리는 목록 칸 너비(sideColW)와 창 너비로(lib/topBar.js). 별도 창에는 없어요. */}
       {!config.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW={sideColW} winW={winW} onSearch={() => setOverlay({ type: 'search' })}
+        alerts={alertsProps} alertsCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
         onCreate={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })} /></ErrorBoundary>}
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space}
-        list={list} counts={railCounts(rooms)} turnCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
+        list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={startUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
@@ -3600,8 +3640,7 @@ export default function App() {
         onSelect={(id) => openRoom(id)} onNew={() => setOverlay({ type: 'new' })}
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
-        alerts={list === 'alerts' ? { turn: turns, turnLoading: !turn && !turnLoad.error, turnError: turnLoad.error, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
-          threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId) } : null}
+        alerts={list === 'alerts' ? alertsProps : null}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
@@ -3614,7 +3653,7 @@ export default function App() {
         listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} onOpenSettings={() => setOverlay({ type: 'settings', tab: 'connections' })} /></ErrorBoundary>}
       {/* 홈 대시보드: 둘째 칸 목록 없이 오른쪽 전체. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). */}
       {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? '전체 워크스페이스' : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} online={connected ? online : null}
-        approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)}
+        approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat}
         memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} onToast={notify} />}
         svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onExtAct={svcExtAct} onToast={notify} /> : null}
         onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
@@ -3717,7 +3756,8 @@ export default function App() {
       </Suspense>}
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
-      {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult} />}
+      {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
+        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} />}
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}
       {advanceCta && (

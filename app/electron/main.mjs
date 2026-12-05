@@ -5557,6 +5557,7 @@ function buildMenu() {
         { label: '서비스 봇', accelerator: 'CmdOrCtrl+Shift+B', click: () => send('menu:command', 'svcBots') },
         { label: '새 채널', accelerator: 'CmdOrCtrl+N', click: () => send('menu:command', 'newRoom') },
         { label: '새 다이렉트 메시지', click: () => send('menu:command', 'newDm') },
+        { label: '작업 맡기기', accelerator: 'CmdOrCtrl+Shift+N', click: () => send('menu:command', 'newTask') },
         { label: '검색', accelerator: 'CmdOrCtrl+K', click: () => send('menu:command', 'search') },
         { label: '작업 공간 열기·닫기', accelerator: 'CmdOrCtrl+J', click: () => send('menu:command', 'aiPanel') },
         { type: 'separator' },
@@ -5584,6 +5585,7 @@ function buildMenu() {
     {
       label: '보기',
       submenu: [
+        { label: '밝게·어둡게 바꾸기', accelerator: 'CmdOrCtrl+Shift+L', click: () => send('menu:command', 'theme') },
         { label: '사이드바 숨기기·보이기', accelerator: 'CmdOrCtrl+\\', click: () => send('menu:command', 'sidebar') },
         { label: '정보 칸 열기·닫기', accelerator: 'CmdOrCtrl+I', click: () => send('menu:command', 'sessionInfo') },
         { type: 'separator' },

@@ -1,0 +1,18 @@
+/* 찾기 화면(Search.jsx): 홈 위에 덮임. 입력칸 높이 40, 왼쪽 16, 취소와 12, 막대 높이 56, 막대 아래 가는 선 */
+.search-screen { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--tray-img), var(--tray); }
+.ms-bar { flex: none; display: flex; align-items: center; gap: 12px; height: calc(56px + var(--top)); padding: var(--top) 26px 0 calc(16px + var(--left)); border-bottom: .5px solid var(--sep); }
+.ms-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 12px; border-radius: var(--r-md); background: var(--field); color: var(--sub); }
+.ms-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ms-field input { flex: 1; min-width: 0; height: 100%; padding: 0; margin: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--ink); font-size: max(16px, var(--fs-lg)); }
+.ms-field input:focus, .ms-field input:focus-visible { outline: 0; box-shadow: none; }
+.ms-field input::placeholder { color: var(--sub); }
+.ms-cancel { flex: none; min-width: 44px; height: 40px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 16px; text-align: right; }
+.ms-group h2 { margin: 0; padding: 14px var(--gut) 4px; color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
+.ms-group h2:empty { display: none; }
+.ms-actions { list-style: none; margin: 0 var(--gut); padding: 0; border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.ms-actions > li + li { border-top: .5px solid var(--sep); }
+.ms-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 16px; border: 0; background: none; color: var(--ink); font-size: var(--fs-lg); text-align: left; }
+.ms-act > svg:last-child:not(:first-child) { flex: none; color: var(--muted); }
+.ms-act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-tile { flex: none; width: 32px; height: 32px; border-radius: var(--r-ctl); display: grid; place-items: center; background: var(--chip); color: var(--sub); }
+.ms-tile.ask { background: var(--accent-soft); color: var(--accent-ink); }

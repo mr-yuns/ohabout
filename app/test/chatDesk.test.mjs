@@ -287,7 +287,7 @@ test('탭 줄: 두 화면 같은 40px·여백, 빈 곳은 창 끌기(두 번 누
 test('막대와 옆 칸: 막대는 위 막대 아래에서 시작하는 떠 있는 유리 면(칸 76, 목록을 접어도 같은 너비), 옆 칸은 바탕 위', () => {
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const home = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
-  assert.match(styles, /\.rail \{ position: relative; isolation: isolate; width: var\(--rail-col\); flex: none; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 6px 8px 14px 16px; \}/);
+  assert.match(styles, /\.rail \{ position: relative; isolation: isolate; width: var\(--rail-col\); flex: none; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 9px 8px 14px 16px; \}/);
   assert.doesNotMatch(styles.match(/\.rail \{[^}]*\}/)[0], /border-right/);
   // 막대·목록 바탕은 불투명(밝게 #ebe4d9, 어둡게 #24201c), 그 사이 선은 글자색 10%. 값은 theme/tokens.css 에만 있음
   const tokens = readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8');

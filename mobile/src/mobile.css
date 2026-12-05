@@ -916,32 +916,34 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 /* ---------- 아래 탭(대화 · 사람 · 작업 · 활동)과 탭 화면. 모든 줄은 폭에 맞추고 가로로 밀리지 않습니다. */
 .tabs { background: var(--bg); }
 .tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tab-screen .scroll { padding-bottom: 1rem; }
+.tabs .tab-screen .scroll { padding-bottom: calc(96px + var(--bottom)); } /* 떠 있는 탭 막대 아래까지 스크롤 */
 .tab-pane { min-height: 0; flex: 1; display: flex; flex-direction: column; }
 .tab-pane-hidden { display: none; }
+.tabs { position: relative; }
 .tabbar {
-  flex: none;
+  position: absolute; z-index: 20; left: calc(12px + var(--left)); right: calc(12px + var(--right)); bottom: max(calc(var(--bottom) - 6px), 12px);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr)); /* 탭 수에 맞춰 Tabs.jsx 가 덮어씀 */
-  min-height: calc(var(--tab-row) + var(--bottom));
-  padding: 0 var(--right) var(--bottom) var(--left);
-  border-top: .5px solid var(--sep);
-  background: var(--bar-bg); -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material); /* 반투명 한 겹(머리줄·입력창과 같은 재질) */
+  height: 64px; padding: 6px;
+  border-radius: var(--r-pill); /* 떠 있는 알약 */
+  background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: var(--shadow-chrome), inset 0 0 0 1px var(--glass-line);
 }
+@media (prefers-reduced-transparency: reduce) { .tabbar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .kb .tabbar { display: none; }
 /* 탭: 고른 탭은 채운 아이콘 + 진한 글자로만 구분(회색 알약은 안드로이드 표식이라 없앰) */
 .tab {
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-  gap: 2px; min-width: 0; min-height: var(--tab-row); padding: 5px 0 0;
-  color: var(--sub); border: 0; background: transparent;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-width: 0; min-height: 52px; padding: 0;
+  color: var(--sub); border: 0; background: transparent; border-radius: var(--r-pill);
 }
-.tab.on { color: var(--ink); }
+.tab.on { color: var(--on-accent); background: var(--accent); }
 .tab-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; }
 .tab-label { font-size: var(--fs-xs); font-weight: 500; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab.on .tab-label { font-weight: 600; }
 .tab-badge {
   position: absolute; top: -4px; left: 17px; min-width: 18px; height: 18px; padding: 0 5px;
-  border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--bg);
+  border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--tray);
   background: var(--badge); color: var(--badge-ink); /* 탭 배지는 빨강, 승인 대기는 '내 차례' 주황(.turn) */
   font-size: var(--fs-xs); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 18px; text-align: center;
 }

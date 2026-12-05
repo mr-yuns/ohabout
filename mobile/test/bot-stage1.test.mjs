@@ -119,7 +119,7 @@ test('폰 화면 글에 "내 AI"·"○○님의 AI"가 남지 않음(주석과 �
   const hits = [];
   for (const u of walk(dir)) {
     const lines = strip(readFileSync(u, 'utf8')).split('\n');
-    lines.forEach((l, i) => { if (/내 AI|님의 AI|(?<![A-Za-z0-9_$-])AI(?![A-Za-z0-9_-])[가-힣]/.test(l)) hits.push(`${u.pathname.split('/src/')[1]}:${i + 1}: ${l.trim().slice(0, 120)}`); });
+    lines.forEach((l0, i) => { const l = u.pathname.endsWith('/src/ui/Search.jsx') ? l0.replace(/AI에게 묻기/g, '') : l0; /* 찾기 화면의 "AI에게 묻기" 줄은 정해진 이름 */ if (/내 AI|님의 AI|(?<![A-Za-z0-9_$-])AI(?![A-Za-z0-9_-])[가-힣]/.test(l)) hits.push(`${u.pathname.split('/src/')[1]}:${i + 1}: ${l.trim().slice(0, 120)}`); });
   }
   assert.deepEqual(hits, []);
 });

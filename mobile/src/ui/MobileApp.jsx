@@ -317,6 +317,8 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
     App.addListener('backButton', () => {
       const modal = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => !el.closest('[inert]')).at(-1);
       if (modal) { modal.querySelector('.sheet-cancel, button[aria-label="닫기"]')?.click(); return; }
+      const searchCancel = document.querySelector('.search-screen .ms-cancel'); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
+      if (searchCancel) { searchCancel.click(); return; }
       const authBack = document.querySelector('.auth [data-back]');
       if (authBack) { authBack.click(); return; }
       if (stackRef.current.length > 1) back();

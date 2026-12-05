@@ -92,11 +92,11 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.doesNotMatch(oldServer, /aria-label="새 메모"/);
     const html = draw({ user: { id: 1, features: { memos: true } } });
     assert.match(html, /<h1 class="big-title">홈<\/h1>/);
-    const at = (t) => html.indexOf(`<h2>${t}`);
-    assert.ok(at('내 메모') >= 0 && at('내 메모') < at('안 읽은 것'), '맨 위는 내 메모(Mac 과 같은 메모)');
+    const at = (t) => html.indexOf(`<h2><span class="home-group-t">${t}`);
+    assert.ok(at('내 메모') >= 0 && at('내 메모') < at('에이전트'), '숫자 카드 다음은 내 메모(Mac 과 같은 메모)');
     assert.match(html, /aria-label="새 메모"/);
-    assert.ok(at('안 읽은 것') < at('채널') && at('채널') < at('다이렉트 메시지') && at('다이렉트 메시지') < at('에이전트'), '섹션 차례');
-    assert.match(html, /<h2>안 읽은 것<span>2<\/span><\/h2>/, '알림을 끈 방은 빼요');
+    assert.ok(at('에이전트') < at('안 읽은 것') && at('안 읽은 것') < at('채널') && at('채널') < at('다이렉트 메시지'), '섹션 차례(Mac 과 같게)');
+    assert.match(html, /<h2><span class="home-group-t">안 읽은 것<\/span><span class="home-group-n">2<\/span>/, '알림을 끈 방은 빼요');
     const unread = html.slice(at('안 읽은 것'), at('채널'));
     assert.ok(unread.indexOf('마에스트로') < unread.indexOf('제품-개발'), '채널·다이렉트 메시지를 섞어 최근 순');
     assert.doesNotMatch(unread, /조용한-방/);
@@ -104,8 +104,9 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.equal((channels.match(/class="room-row/g) || []).length, 5, '채널은 최근 5개');
     assert.match(channels, /조용한-방/);
     assert.doesNotMatch(channels, /옛-채널-1|옛-채널-2|마에스트로/, '오래된 채널·다이렉트 메시지는 빼요');
-    assert.match(html.slice(at('다이렉트 메시지'), at('에이전트')), /마에스트로/);
-    assert.match(html, /<h2>에이전트<span>1<\/span><button type="button" class="home-group-link" aria-label="에이전트 더 보기">더 보기/);
+    assert.match(html.slice(at('다이렉트 메시지')), /마에스트로/);
+    assert.match(html, /<h2><span class="home-group-t">답을 기다리는 작업<\/span><span class="home-group-n">1<\/span><\/h2>/, '승인 요청은 숫자 카드 아래 따로 모아요');
+    assert.match(html, /<h2><span class="home-group-t">에이전트<\/span><button type="button" class="home-group-link" aria-label="에이전트 더 보기">더 보기/);
     assert.match(html, /마에스트로 님과의 다이렉트 메시지/, '승인 요청이 온 곳은 그 방의 종류로');
     assert.match(html, /aria-label="알림, 120개"/);
     const empty = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: noop } },
@@ -121,10 +122,13 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     const teamHome = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: requests, open: noop } },
       React.createElement(Home, { c: team, active: false, onOpenTask: noop })));
     assert.doesNotMatch(teamHome, /다른 팀 방/);
-    const unreadCard = teamHome.split('<h2>안 읽은 것')[1].split('<h2>채널')[0];
+    const unreadCard = teamHome.split('<h2><span class="home-group-t">안 읽은 것')[1].split('<h2><span class="home-group-t">채널')[0];
     assert.equal((unreadCard.match(/class="room-row/g) || []).length, 5);
     assert.match(unreadCard, /더 보기/);
-    assert.equal((teamHome.match(/class="task-approval"/g) || []).length, 5);
+    assert.equal((teamHome.match(/class="home-ask"/g) || []).length, 2, '답을 기다리는 작업 카드는 승인 2개까지');
+    assert.match(teamHome, /home-ask-allow/, '[허용] 단추');
+    assert.match(teamHome, /허용 7개, 질문 0개/);
+    assert.match(teamHome, /채널 \d개, DM \d개/);
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
     const allRoute = ROUTES.homeUnread({ active: true }, team);
     assert.equal(allRoute.props.active, true);

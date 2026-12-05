@@ -22,7 +22,7 @@ test('font-size 는 토큰으로만 쓰고, 예외는 아바타·이모지·모�
         const val = v[1].trim();
         if (val.startsWith('var(--fs-') || val === 'inherit') continue;
         const sel = m[1].trim();
-        const exempt = /\.avatar|\.emoji-btn|\.mono|\.home-head h1/.test(sel) && FONT_OK.test(val);
+        const exempt = (/\.avatar|\.emoji-btn|\.mono|\.home-head h1/.test(sel) && FONT_OK.test(val));
         if (!exempt) bad.push(`${f}: ${sel.slice(-60)} { font-size: ${val} }`);
       }
     }

@@ -93,6 +93,8 @@ const ACTIVITY_OTHER = /className="part-label">활동</;
 // "1:1 대화"·한글 글 속 "DM" 대신 "다이렉트 메시지". 폰 아래 탭 이름만 "DM"(탭 칸이 좁음)
 const DM_WORD = /1:1 대화|(^|[^A-Za-z])DM([^A-Za-z]|$)/;
 const DM_ALLOWED = /label: 'DM', name: '다이렉트 메시지'/;
+// 폰 홈 숫자 카드 "채널 N개, DM N개"만 예외(카드 글을 두 줄 안에 두려는 짧은 말, 사용자 결정)
+const DM_STAT = /채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개/;
 // 공유 단추·칩은 방 종류로 갈려 core/roomTerms.mjs 의 shareLabel·sharedChip 으로 지어요(코드에 '채널에 공유' 같은 글을 직접 쓰지 않음)
 const SHARE_LITERAL = /['"`](채널|다이렉트 메시지)에 공유['"`]/;
 const screenLines = (f) => noComments(read(f)).split('\n').map((line) => line.replace(/(^|\s)--\s.*$/, '')).filter((line) => !/appLog\.|logLine\(|console\./.test(line) && !AGENT_LINE.test(line));
@@ -103,7 +105,7 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
     const lines = screenLines(f);
     assert.deepEqual(lines.filter((l) => CHAT_WORD.test(l)), [], `${f}: 채팅`);
     assert.deepEqual(lines.filter((l) => ACTIVITY_TAB.test(l) && !ACTIVITY_OTHER.test(l)), [], `${f}: 탭 이름 활동`);
-    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l)), [], `${f}: 1:1 대화·DM`);
+    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l) && !DM_STAT.test(l)), [], `${f}: 1:1 대화·DM`);
     assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
   }
   // 옛 문구 표는 그 파일의 LEGACY_SYSTEM_TEXT 안에만 "채팅"이 있어요(표 밖 글에는 없음)
@@ -225,6 +227,9 @@ const AI_WORD = /내 AI|님의 AI|(?<![A-Za-z0-9_$-])AI(?![A-Za-z0-9_-])/;
 const AI_EXCEPTIONS = new Map([
   // 옛 서버가 보내던 거절 문구를 알아보는 상수(서버가 바뀌기 전 응답을 새 문구로 바꿔 보이려고 견줌, 화면에 그대로 내지 않음)
   ['src/lib/outbox.js', /const OLD_NOT_READY = /],
+  // 찾기 창 맨 위 "AI에게 묻기" 줄(사용자가 정한 이름, askAvailable() 이 참일 때만 보임)
+  ['src/dialogs/SearchPalette.jsx', /AI에게 (묻기|이렇게)/],
+  ['../mobile/src/ui/Search.jsx', /AI에게 묻기/],
 ]);
 const aiHits = (file, src) => noComments(src).split('\n').flatMap((line, i) => {
   if (!AI_WORD.test(line) || !/[가-힣]/.test(line)) return [];

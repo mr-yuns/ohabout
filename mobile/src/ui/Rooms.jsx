@@ -23,7 +23,8 @@ function preview(r) {
 const when = roomWhen;
 export { byRecent };
 
-export function RoomRow({ r, onOpen, onLong = null, enter = null }) {
+// plain: 찾기 결과 줄(시각·배지·표시 없이 이름과 미리보기만)
+export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false }) {
   const unread = r.unread || 0;
   const press = useLongPress(() => onLong?.(r), { onTap: () => { haptic('tap'); onOpen(r.id); } }); // onLong 이 있으면 길게 눌러 메뉴(그룹에 넣기)
   const label = [
@@ -43,14 +44,14 @@ export function RoomRow({ r, onOpen, onLong = null, enter = null }) {
         <span className="room-main" aria-hidden="true">
           <span className="room-line">
             <span className="room-name">{r.title}</span>
-            {r.favorite ? <Icon.Star size={13} filled className="room-flag star" /> : null}
-            {r.muted ? <Icon.BellOff size={13} className="room-flag" /> : null}
-            <span className="room-when">{shortWhen(when(r))}</span>
+            {!plain && r.favorite ? <Icon.Star size={13} filled className="room-flag star" /> : null}
+            {!plain && r.muted ? <Icon.BellOff size={13} className="room-flag" /> : null}
+            {!plain && <span className="room-when">{shortWhen(when(r))}</span>}
           </span>
           <span className="room-line">
             <span className="room-preview">{preview(r)}</span>
-            {r.mentions > 0 ? <span className="badge danger at">@{r.mentions > 9 ? '9+' : r.mentions}</span> : null}
-            {unread > 0 ? <Badge n={unread} tone={r.muted ? 'quiet' : ''} /> : null}
+            {!plain && r.mentions > 0 ? <span className="badge danger at">@{r.mentions > 9 ? '9+' : r.mentions}</span> : null}
+            {!plain && unread > 0 ? <Badge n={unread} tone={r.muted ? 'quiet' : ''} /> : null}
           </span>
         </span>
       </button>
