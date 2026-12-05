@@ -66,3 +66,4 @@
 .activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before { left: 68px; right: 20px; }
 .activity-work + .activity-work::before { left: 20px; right: 20px; }
 .activity-feed .big-title { margin-bottom: 8px; }
+.turn-when { display: inline-flex; align-items: center; gap: 4px; }

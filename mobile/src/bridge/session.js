@@ -426,6 +426,7 @@ export class MobileRoom extends Emitter {
     await store?.wipe().catch(() => {});
     for (const b of backends) b.close?.();
     const userId = saved?.userId ?? null;
+    if (userId) this.prefs.set(`bookmarks:${accountKey(saved.serverUrl || this.serverUrl, userId)}`, ''); // 이 계정의 북마크(글 번호)도 기기에서 지움
     const jobs = userId ? this.#dropAccountBackends(userId) : [];
     jobs.push(this.secure.remove(SESSION_KEY));
     const outcomes = await Promise.allSettled(jobs);
@@ -546,6 +547,7 @@ export class MobileRoom extends Emitter {
       this.#close();
       await this.#wipe(record, true);
     } else {
+      this.prefs.set(`bookmarks:${accountKey(record.serverUrl || this.serverUrl, record.userId)}`, '');
       const outcomes = await Promise.allSettled(this.#dropAccountBackends(record.userId));
       if (outcomes.some((entry) => entry.status === 'rejected')) throw err('deletion_cleanup', '이 기기의 자료를 마저 지워야 해요. 삭제 결과를 다시 확인해 주세요.');
     }

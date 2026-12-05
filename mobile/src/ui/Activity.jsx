@@ -106,7 +106,7 @@ export default function Activity({ c, active = true, onBack = null }) {
         {/* 관리 묶음이 함께 있으면 큰 빈 화면 대신 그 자리 한 줄만(빈 화면이 묶음을 밀어내지 않게) */}
         {!hasWork && !turnLoading && !turnError && !disconnected ? <div aria-live="polite">{admin ? <p className="sec-empty activity-none">처리할 일이 없어요</p> : <Empty icon="CheckAll" title="처리할 일이 없어요">새 요청과 알림이 생기면 여기에서 바로 처리할 수 있어요.</Empty>}</div> : null}
         {admin ? <Section title="관리" className="activity-manage"><NavRow icon="Building" tone="t2" title="회사 관리" sub="가입 승인 · 관리자" onClick={() => c.go('org')} /></Section> : null}
-        <TurnEntry decisions={decisions.length} questions={questions.length} bookmarks={c.room.bookmarks ? c.room.bookmarks.refs().length : null} onOpen={(kind) => c.go(kind === 'question' ? 'questions' : kind === 'bookmark' ? 'bookmarks' : 'decisions')} />
+        <TurnEntry decisions={decisions.length} questions={questions.length} onOpen={(kind) => c.go(kind === 'question' ? 'questions' : 'decisions')} />
       </div>
     </div>
   );

@@ -303,10 +303,10 @@ export function GamePickerSheet({ open, room, roomId, dm = false, onPick, onClos
           <div className="game-pick-grid">
             {GAME_CATALOG.filter((e) => e.group === group.id).map((entry, i) => {
               const st = catalogState(entry, { dm, live: live ?? 0 });
+              // 사다리 만들기는 아직 폰에 없어 Mac 에서 해요(폰은 사다리 카드도 없음). 칸이 좁아 "Mac에서만"으로 줄여 써요.
               // 진행 중인 게임 수를 받기 전에도 바로 고를 수 있어요(Mac 고르기 창과 같음). 가득 찼으면 받은 뒤 흐리게 바뀌고 서버도 막아요.
-              // 사다리는 게임 수에 세지 않는 글이라 고르면 사다리 만들기 시트가 열려요(Ladder.jsx).
-              const enabled = st.enabled;
-              const reason = st.reason;
+              const enabled = st.enabled && !entry.legacy;
+              const reason = entry.legacy ? 'Mac에서만' : st.reason;
               return (
                 <button key={entry.type} type="button" className={`game-tile${enabled ? '' : ' dim'}`} disabled={!enabled} onClick={() => { haptic('tap'); onPick(entry.type); }}>
                   <span className={`game-tile-icon t${i % 6}`}><GameIcon type={entry.type} size={18} /></span>

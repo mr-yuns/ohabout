@@ -37,11 +37,11 @@ test('판정 목록: 카드마다 [열어서 판정하기], 질문 목록: [직�
     const none = ctx({ turn: { list: { decisions: [], questions: [] } } });
     assert.match(renderToStaticMarkup(React.createElement(TurnList, { c: none, kind: 'decision' })), /기다리는 판정이 없어요/);
     assert.match(renderToStaticMarkup(React.createElement(TurnList, { c: none, kind: 'question' })), /답할 질문이 없어요/);
-    const entry = renderToStaticMarkup(React.createElement(TurnEntry, { decisions: 1, questions: 0, bookmarks: 3, onOpen: noop }));
+    const entry = renderToStaticMarkup(React.createElement(TurnEntry, { decisions: 1, questions: 0, onOpen: noop }));
     assert.match(entry, /목록으로 보기/);
     assert.match(entry, /판정<\/span><span class="note-sub">1건 기다림/);
     assert.match(entry, /답할 질문이 없어요/);
-    assert.match(entry, /북마크<\/span><span class="note-sub">3개/);
+    assert.doesNotMatch(entry, /북마크/, '목록으로 보기에는 판정·질문 두 줄뿐');
   } finally { await server.close(); }
 });
 
@@ -82,6 +82,7 @@ test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 �
     assert.match(html, /value="회의 중"/);
     assert.match(html, /maxLength="60"|maxlength="60"/i);
     assert.match(html, /<input[^>]*disabled=""[^>]*value="me@example.com"/);
-    assert.ok(html.indexOf('이메일') < html.indexOf('>저장<'), '저장 단추는 칸들 아래');
+    assert.ok(html.indexOf('이메일') < html.indexOf('상태 메시지') && html.indexOf('상태 메시지') < html.indexOf('>저장<'), '이메일 아래 상태 메시지, 그 아래 저장');
+    assert.match(html, />4\/60</);
   } finally { await server.close(); }
 });

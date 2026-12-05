@@ -46,15 +46,21 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
   // 같은 화면의 .scroll 을 찾지 못하면(스크롤 영역이 다른 모양) 늘 재질을 둬서 글자가 겹쳐 읽기 어렵지 않게 해요.
   const ref = useRef(null);
   const [solid, setSolid] = useState(false);
+  const bound = useRef(null);
+  // 화면이 다시 그려져 스크롤 칸이 바뀌면 새 칸을 다시 찾아 붙여요(매번 같은 칸이면 그대로).
   useEffect(() => {
     const screen = ref.current?.closest('.screen');
     const scroll = screen && [...screen.children].find((el) => el.classList.contains('scroll'));
-    if (!scroll) { setSolid(true); return undefined; }
+    if (scroll === bound.current?.el) return;
+    bound.current?.off();
+    bound.current = null;
+    if (!scroll) { setSolid(true); return; }
     const check = () => setSolid(scroll.scrollTop > 4);
     check();
     scroll.addEventListener('scroll', check, { passive: true });
-    return () => scroll.removeEventListener('scroll', check);
-  }, []);
+    bound.current = { el: scroll, off: () => scroll.removeEventListener('scroll', check) };
+  });
+  useEffect(() => () => bound.current?.off(), []);
   return (
     <>
       <header ref={ref} className={`bar${wide ? ' bar-wide' : ''}${solid ? ' solid' : ''}`}>
@@ -497,10 +503,11 @@ export function useToast() {
     <div key={toast.at} className={`toast ${toast.tone || ''}${leaving ? ' leaving' : ''}`} role="status" onClick={dismiss}>
       {toast.tone === 'bad' ? <Icon.Info size={18} /> : toast.tone === 'info' ? <Icon.Bell size={18} /> : <Icon.Check size={18} />}
       <span>{toast.text}</span>
+      {toast.action ? <button type="button" className="toast-action" onClick={(e) => { e.stopPropagation(); toast.action.onClick(); dismiss(); }}>{toast.action.label}</button> : null}
     </div>
   ) : null;
   // 띄우는 함수는 늘 같은 함수입니다(효과의 의존값으로 써도 그릴 때마다 다시 돌지 않게).
-  const show = useCallback((text, tone = '', ms) => setToast({ text, tone, ms, at: Date.now() }), []);
+  const show = useCallback((text, tone = '', ms, action = null) => setToast({ text, tone, ms: action && !ms ? 5000 : ms, action, at: Date.now() }), []);
   return [node, show];
 }
 

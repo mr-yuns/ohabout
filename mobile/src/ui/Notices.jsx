@@ -72,14 +72,13 @@ export function NoticeSections({ room, rooms = [], asks, toast }) {
 }
 
 const TURN_TEXT = {
-  decision: { title: '판정', count: (n) => `${n}건 기다림`, icon: 'CheckAll', chip: '판정', tone: 'warn', emptyTitle: '기다리는 판정이 없어요', emptyText: '누군가 내 판정을 요청하면 여기에 모여요. 판정은 그 글을 열어 확정·조건부·반려로 해요.' },
-  question: { title: '나에게 온 질문', count: (n) => `${n}건`, icon: 'Question', chip: '질문', tone: 'accent', emptyTitle: '답할 질문이 없어요', emptyText: '채널이나 다이렉트 메시지에서 누군가 나에게 질문하면 여기에 모여요.' },
-  bookmark: { title: '북마크', count: (n) => `${n}개`, icon: 'Bookmark', tone: 'violet' },
+  decision: { title: '판정', count: (n) => `${n}건 기다림`, icon: 'CheckAll', chipIcon: 'Check', chip: '판정', tone: 'warn', emptyTitle: '기다리는 판정이 없어요', emptyText: '누군가 내 판정을 요청하면 여기에 모여요. 판정은 그 글을 열어 확정·조건부·반려로 해요.' },
+  question: { title: '나에게 온 질문', count: (n) => `${n}건`, icon: 'Question', chipIcon: 'Question', chip: '질문', tone: 'accent', emptyTitle: '답할 질문이 없어요', emptyText: '채널이나 다이렉트 메시지에서 누군가 나에게 질문하면 여기에 모여요.' },
 };
 
 /** 알림 화면 맨 아래 "목록으로 보기": 판정·나에게 온 질문 전체 목록으로 가는 길 */
-export function TurnEntry({ decisions, questions, bookmarks = null, onOpen }) {
-  const rows = [['decision', decisions, '기다리는 판정이 없어요'], ['question', questions, '답할 질문이 없어요'], ...(bookmarks === null ? [] : [['bookmark', bookmarks, '저장한 메시지가 없어요']])];
+export function TurnEntry({ decisions, questions, onOpen }) {
+  const rows = [['decision', decisions, '기다리는 판정이 없어요'], ['question', questions, '답할 질문이 없어요']];
   return (
     <Section title="목록으로 보기">
       {rows.map(([kind, n, none]) => (
@@ -104,10 +103,19 @@ export function TurnList({ c, kind }) {
   const T = TURN_TEXT[kind];
   const question = kind === 'question';
   const items = question ? c.turn.list.questions : c.turn.list.decisions;
-  const Glyph = Icon[T.icon];
+  const Glyph = Icon[T.chipIcon];
   const open = (item, answer = false) => c.openRoom(item.roomId, { focusId: item.messageId, ...(answer ? { threadId: item.messageId, answering: true } : {}) });
   const close = async (item) => {
     const { message } = await c.room.api('GET', `/api/rooms/${item.roomId}/messages/${item.messageId}`);
+    // 목록에 보이던 질문과 지금 질문이 같은지 견줘요(그 사이 고쳐졌으면 닫지 않고 다시 불러와요). 글을 못 받았으면 닫지 않아요.
+    const body = typeof message?.body === 'string' ? message.body.trim() : '';
+    if (!body || message.locked) throw new Error('질문을 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요.');
+    const shown = String(item.title || '').trim();
+    if (shown && !body.startsWith(shown) && body.split('\n')[0].trim() !== shown) {
+      c.toast('질문이 수정됐어요. 목록을 다시 불러왔어요.', 'bad');
+      c.loadTurn();
+      return;
+    }
     await c.room.api('POST', `/api/rooms/${item.roomId}/messages/${item.messageId}/close`, { expectedQuestionRev: message?.bodyRev });
     c.toast('답하지 않기로 했어요.');
     c.loadTurn();
@@ -121,12 +129,12 @@ export function TurnList({ c, kind }) {
           const title = item.locked ? '메시지를 기다리는 중' : item.title || (question ? '질문' : '판정 요청');
           const dm = c.rooms.some((r) => r.id === item.roomId && r.dm);
           const sender = [item.roomTitle && (dm ? item.roomTitle : `# ${item.roomTitle}`), item.from || item.authorName].filter(Boolean).join(' · ');
-          const when = question ? clock(item.createdAt) : dueInfo(item.dueAt)?.label;
+          const when = question ? clock(item.createdAt) : item.dueAt && dueInfo(item.dueAt) ? `기한 ${clock(item.dueAt)}` : '';
           return (
             <article key={`${kind}:${item.messageId}`} className="turn-card">
               <div className="turn-card-head">
                 <span className={`kind-chip ${T.tone}`}><Glyph size={13} sw={1.9} />{T.chip}</span>
-                {when ? <time className="turn-when">{when}</time> : null}
+                {when ? <time className="turn-when">{!question ? <Icon.Clock size={13} /> : null}{when}</time> : null}
               </div>
               <button type="button" className="turn-open" onClick={() => { haptic('tap'); open(item); }}>
                 <strong>{title}</strong>

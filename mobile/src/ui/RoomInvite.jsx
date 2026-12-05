@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { makeInviteLink } from '@core/inviteLinks.mjs';
 import { roleText, STAGE_ROLE_MAX } from '@app/lib/stages.js';
 import { copyText } from '@app/lib/copy.js';
-import { Busy, Icon, LoadingLine, Sheet, errorText, haptic } from './parts.jsx';
+import { Busy, Icon, LoadingLine, Sheet, SheetAction, errorText, haptic } from './parts.jsx';
 import { PickList, usePeople } from './PeoplePick.jsx';
 
 const STATUS_LABEL = { active: '사용 가능', expired: '만료됨', revoked: '회수됨', accepted: '참여 완료' };
@@ -19,12 +19,19 @@ function LinkPane({ room, roomId, toast, onBack }) {
   const [role, setRole] = useState('');
   const [invites, setInvites] = useState(null);
   const [problem, setProblem] = useState('');
+  const [noLinks, setNoLinks] = useState(false); // 이 채널에서는 링크를 쓸 수 없음(서버 답)
+  const [confirm, setConfirm] = useState(null); // 회수 확인을 기다리는 링크
   const [issued, setIssued] = useState(() => new Map()); // 이 시트에서 만든 링크(번호 → 주소)
   const submitting = useRef(false);
   const load = () => room.api('GET', path).then(({ invites: list }) => {
-    if (!Array.isArray(list)) { setProblem('이 채널에서는 초대 링크를 사용할 수 없어요. 사람 검색으로 초대하세요.'); setInvites([]); return; }
-    setProblem(''); setInvites(list);
-  }).catch((e) => { setProblem(unavailable(e) ? '이 채널에서는 초대 링크를 사용할 수 없어요. 사람 검색으로 초대하세요.' : '초대 링크를 불러오지 못했어요.'); setInvites((x) => x || []); });
+    if (!Array.isArray(list)) { setNoLinks(true); setProblem('이 채널에서는 초대 링크를 사용할 수 없어요. 사람 검색으로 초대하세요.'); setInvites([]); return; }
+    setNoLinks(false); setProblem(''); setInvites(list);
+  }).catch((e) => {
+    const none = unavailable(e);
+    setNoLinks(none);
+    setProblem(none ? '이 채널에서는 초대 링크를 사용할 수 없어요. 사람 검색으로 초대하세요.' : '초대 링크를 불러오지 못했어요. 연결을 확인하고 다시 열어 주세요.');
+    setInvites((x) => x || []);
+  });
   useEffect(() => { load(); }, [roomId]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = Date.now();
   const issue = async () => {
@@ -57,15 +64,19 @@ function LinkPane({ room, roomId, toast, onBack }) {
       if (final?.id === invite.id) setInvites((cur) => cur.map((i) => (i.id === final.id ? final : i)));
       else await load();
       toast(final?.status === 'accepted' ? '이미 참여했어요. 구성원 목록에서 관리해 주세요.' : '초대 링크를 회수했어요.');
-    } catch { toast('회수 결과를 확인하지 못했어요. 잠시 뒤 다시 열어 확인해 주세요.', 'bad'); }
+    } catch (e) {
+      if (e?.status === 404 || e?.code === 'no_invite') { toast('이미 없어진 링크예요. 목록을 새로 읽었어요.', 'bad'); load(); }
+      else if (e?.status === 403) toast('이 링크를 회수할 권한이 없어요.', 'bad');
+      else toast('서버에 닿지 못해 회수 결과를 확인하지 못했어요. 연결을 확인한 뒤 다시 열어 확인해 주세요.', 'bad');
+    }
   };
   return (
     <div className="invite-pane">
       <button type="button" className="link-btn invite-back" onClick={onBack}><Icon.Left size={14} />사람 검색으로</button>
-      <label className="invite-field"><span>받는 사람 이메일</span><input type="email" autoComplete="off" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      <label className="invite-field"><span>받는 사람 이메일</span><input type="email" autoComplete="off" placeholder="name@company.com" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="invite-field"><span>담당 역할(선택)</span><input type="text" maxLength={STAGE_ROLE_MAX} value={role} onChange={(e) => setRole(e.target.value)} /></label>
-      <p className="sheet-note">지정한 이메일 계정만 참여할 수 있어요. 링크는 만든 뒤 이 시트에서만 복사할 수 있어요.</p>
-      <Busy className="btn primary wide" disabled={!email.trim() || !!problem && !invites?.length && /사용할 수 없어요/.test(problem)} onClick={issue}>초대 링크 만들기</Busy>
+      <p className="sheet-note">지정한 이메일 계정만 참여할 수 있어요. 링크는 만든 뒤 이 시트에서만 복사할 수 있어요. 사람 검색으로 넘어가면 만든 링크는 다시 복사할 수 없어요.</p>
+      <Busy className="btn primary wide" disabled={!email.trim() || noLinks} onClick={issue}>초대 링크 만들기</Busy>
       {problem ? <p className="room-details-error" role="alert">{problem}</p> : null}
       <h3 className="invite-h">링크 상태</h3>
       {invites === null ? <p className="sheet-note" role="status"><LoadingLine active text="초대 링크를 불러오는 중" /></p> : null}
@@ -81,11 +92,15 @@ function LinkPane({ room, roomId, toast, onBack }) {
                 <small>{STATUS_LABEL[status]}{invite.role ? ` · ${invite.role}` : ''}{at ? ` · ${when.format(new Date(at))}${status === 'active' ? ' 만료' : ''}` : ''}</small>
               </span>
               {status === 'active' && issued.has(invite.id) ? <Busy className="btn small" onClick={() => copy(invite.id)}>링크 복사</Busy> : null}
-              {status === 'active' ? <button type="button" className="btn small" onClick={() => { haptic('tap'); revoke(invite); }}>회수</button> : null}
+              {status === 'active' ? <button type="button" className="btn small" onClick={() => { haptic('tap'); setConfirm(invite); }}>회수</button> : null}
             </li>
           );
         })}
       </ul>
+      <Sheet open={!!confirm} onClose={() => setConfirm(null)} title="이 초대 링크를 회수할까요?">
+        <p className="sheet-note">아직 참여하지 않은 사람은 들어올 수 없어요.</p>
+        <SheetAction icon="Trash" danger onClick={() => { const invite = confirm; setConfirm(null); revoke(invite); }}>링크 회수</SheetAction>
+      </Sheet>
     </div>
   );
 }
@@ -127,7 +142,7 @@ export default function RoomInvite({ room, roomId, info, members = [], user, ope
     <Sheet open={open} onClose={onClose} head={head} title="초대하기">
       {mode === 'people' ? (
         <>
-          <PickList people={shown} query={query} onQuery={setQuery} favorites={[]} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={toggle} />
+          <PickList people={shown} query={query} onQuery={setQuery} favorites={[]} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={toggle} subOf={(u) => [u.title, u.email].filter(Boolean).join(' · ')} boxed />
           <button type="button" className="nav-row invite-link-row" onClick={() => { haptic('tap'); setMode('link'); }}>
             <span className="nav-icon tone-accent" aria-hidden="true"><Icon.Link size={18} /></span>
             <span className="nav-text"><span className="nav-title">초대 링크 만들기</span><span className="nav-sub">이메일을 정해 링크로 초대해요</span></span>

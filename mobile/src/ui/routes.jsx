@@ -37,8 +37,9 @@ export const ROUTES = {
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
   // 알림 화면의 "목록으로 보기": 판정·나에게 온 질문 전체 목록
-  decisions: (p, c) => <TurnList c={c} kind="decision" />,
-  questions: (p, c) => <TurnList c={c} kind="question" />,
+  // 판정·질문 목록은 홈 탭에서 온 화면이라 아래 탭 막대(홈 선택)를 남겨요. 알림 화면은 탭 막대 없이 둬요.
+  decisions: (p, c) => <><TurnList c={c} kind="decision" /><TabBar tab="home" counts={c.counts} onTab={c.showTab} /></>,
+  questions: (p, c) => <><TurnList c={c} kind="question" /><TabBar tab="home" counts={c.counts} onTab={c.showTab} /></>,
   bookmarks: (p, c) => <BookmarkList c={c} />,
   room: (p, c) => (
     <RoomScreen
@@ -47,13 +48,13 @@ export const ROUTES = {
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={() => c.go('channelAi.room', { roomId: p.roomId })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
-      svcOn={svcEnabled(c.user)}
+      svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')}
     />
   ),
   thread: (p, c) => (
     <RoomScreen
       room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
-      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)}
+      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')}
     />
   ),
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,

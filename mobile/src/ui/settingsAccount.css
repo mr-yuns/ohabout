@@ -5,3 +5,5 @@
 .account-card .field { gap: 8px; }
 .account-card .field-label { font-size: 14px; font-weight: 400; color: var(--ink); }
 .account-card .form-card > .btn { margin-top: 0; min-height: 48px; border-radius: var(--r-md); }
+.account-card .field input:disabled { color: var(--sub); -webkit-text-fill-color: var(--sub); opacity: 1; }
+.account-card .field-hint { text-align: right; }

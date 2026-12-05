@@ -382,7 +382,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
     room.health().then((health) => { if (active) setCanDelete(health.accountDeletion === true); }).catch(() => {});
     return () => { active = false; };
   }, [room]);
-  const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || ''));
+  const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim());
   const save = async () => {
     const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim() });
     onUser(out.user);
@@ -398,8 +398,8 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
         <div className="form-card">
           <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
           <Field label="직함(선택)"><input value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
-          <Field label="상태 메시지(선택)"><input value={statusText} maxLength={60} placeholder="예: 회의 중 · 15시 이후 답해요" onChange={(e) => setStatusText(e.target.value)} /></Field>
           <Field label="이메일"><input value={user.email || ''} readOnly disabled autoComplete="email" /></Field>
+          <Field label="상태 메시지(선택)" hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder="예: 회의 중 · 15시 이후 답해요" onChange={(e) => setStatusText(e.target.value)} /></Field>
           <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>저장</Busy>
         </div>
       </Section>

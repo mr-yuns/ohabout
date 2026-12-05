@@ -1327,3 +1327,5 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 .ai-tool-count.error { color: var(--danger-ink, var(--danger)); }
 /* 설정 안쪽 화면(routes.jsx)에도 떠 있는 탭 막대가 있어, 목록이 그 아래까지 스크롤돼요 */
 .layer:has(> .tabbar) .scroll { padding-bottom: calc(96px + var(--bottom)); }
+/* 알림 줄의 단추(북마크한 뒤 [보기]) */
+.toast-action { margin-left: .25rem; padding: 0 .25rem; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; min-height: 32px; }

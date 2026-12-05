@@ -76,3 +76,7 @@
 .sheet:has(.invite-head) .sheet-items { flex: 1; }
 .sheet:has(.invite-head) .invite-foot { margin-top: auto; }
 .sheet:has(.invite-head) .sheet-items { display: flex; flex-direction: column; }
+/* 초대 사람 줄은 카드로 묶고 찾기 칸은 시트 폭을 채워요 */
+.sheet:has(.invite-head) .search { margin: 0 0 12px; width: 100%; }
+.sheet:has(.invite-head) .pick-rows { margin: 0; padding: 0; list-style: none; background: var(--chip); border-radius: var(--r-lg); overflow: hidden; }
+.sheet:has(.invite-head) .pick-box { max-height: none; overflow: visible; margin: 0; border: 0; background: transparent; }

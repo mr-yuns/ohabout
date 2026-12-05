@@ -11,6 +11,7 @@ export function createBookmarks({ prefs, api, scope }) {
     return `bookmarks:${s}`;
   };
   const refs = () => {
+    if (!scope()) return []; // 로그인 전(로그아웃 중)에는 화면이 부르는 읽기가 예외 없이 빈 목록
     const saved = prefs.get(key());
     let list;
     try { list = JSON.parse(saved || '[]'); } catch { list = []; }
@@ -42,17 +43,24 @@ export function createBookmarks({ prefs, api, scope }) {
       const [active, archived] = await Promise.all([api('GET', '/api/rooms'), api('GET', '/api/rooms?archived=1')]);
       const rooms = [...(active.rooms || []), ...(archived.rooms || [])];
       const joined = new Map(rooms.filter((r) => r.joined).map((r) => [r.id, r]));
-      return Promise.all(list.map(async (ref) => {
+      const one = async (ref) => {
         const room = joined.get(ref.roomId);
         if (!room) return { ...ref, roomTitle: rooms.find((r) => r.id === ref.roomId)?.title || '', dm: !!rooms.find((r) => r.id === ref.roomId)?.dm, unavailable: true };
         try {
           const { message } = await api('GET', `/api/rooms/${ref.roomId}/messages/${ref.messageId}`);
           if (!message || message.deleted || message.locked) return { ...ref, roomTitle: room.title, dm: !!room.dm, unavailable: true };
-          return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, dm: !!room.dm, body: message.body || message.meta?.title || '첨부 메시지', authorName: message.authorName || '', svcName: message.svcName || '', createdAt: message.createdAt || '' };
+          return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, dm: !!room.dm, body: message.body || message.meta?.title || (message.meta?.ladder ? '사다리 게임' : message.meta?.poll ? '투표' : message.meta?.game ? '게임' : '첨부 메시지'), authorName: message.authorName || '', svcName: message.svcName || '', createdAt: message.createdAt || '' };
         } catch {
           return { ...ref, roomTitle: room.title, dm: !!room.dm, unavailable: true };
         }
+      };
+      // 최대 500개를 한꺼번에 묻지 않고 5개씩 나눠 받아요.
+      const out = new Array(list.length);
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(5, list.length) }, async () => {
+        while (next < list.length) { const i = next++; out[i] = await one(list[i]); }
       }));
+      return out;
     },
     /** 글이 지워졌을 때 등으로 목록에서만 빼기 */
     drop(roomId, messageId) { return write(refs().filter((r) => r.roomId !== roomId || r.messageId !== messageId)); },

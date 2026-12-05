@@ -48,7 +48,9 @@ test('북마크는 서버·계정마다 따로이고 새로 넣은 글이 맨 �
   state.scope = 'https://s#8';
   assert.deepEqual(b.refs(), []);
   state.scope = '';
-  assert.throws(() => b.refs(), /로그인한 뒤/);
+  assert.deepEqual(b.refs(), [], '로그인 전 읽기는 예외 없이 빈 목록');
+  assert.equal(b.has(1, 5), false);
+  await assert.rejects(b.set(1, 5, true), /로그인한 뒤/);
 });
 
 test('목록은 본문·방 이름을 채우고 나간 방·못 읽는 글은 unavailable 로 보여요', async () => {
