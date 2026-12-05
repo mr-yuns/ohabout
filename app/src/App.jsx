@@ -2477,6 +2477,7 @@ export default function App() {
         }
       }) || (() => {}),
       window.room.onPrefs?.(setPrefs) || (() => {}),
+      window.room.onVibrancy?.((v) => setPrefs((cur) => ({ ...cur, ...v }))) || (() => {}),
       // 처음 연결한 에이전트를 기본 플랫폼으로 정했을 때(메인이 정함): 알리고 [바꾸기]로 설정 › 에이전트 연결을 엽니다.
       window.room.onDefaultAiSet?.((d) => { if (d?.label) notify(`기본 플랫폼을 ${withJosa(d.label, '으로로')} 정했어요.`, null, 'info', 'agents'); }) || (() => {}),
       // 이 Mac 의 방별 상태가 메인 프로세스에서 바뀜(바로 쓰기를 켠 기준 번호가 정해짐): 보고 있는 방이면 반영합니다.

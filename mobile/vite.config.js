@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import { debugRoomUrl } from './scripts/debugRoomUrl.mjs';
 import react from '@vitejs/plugin-react';
 import { BASE_CSP } from './src/bridge/csp.js';
@@ -34,8 +34,8 @@ export default defineConfig(({ mode }) => ({
   },
   define: {
     // Android 는 google-services.json 을 넣고 빌드했을 때만 폰 알림을 씁니다(npm run android:services 가 복사).
-    // 시뮬레이터 촬영용 서버 주소: --mode debug 일 때만(src/bridge/debugServer.js). 일반 빌드는 ''.
-    __DEBUG_ROOM_URL__: JSON.stringify(debugRoomUrl(mode, { ...loadEnv(mode, here('.'), 'VITE_'), ...process.env })),
+    // 시뮬레이터 촬영용 서버 주소: --mode debug 일 때만(src/bridge/debugServer.js). 일반 빌드는 ''. 환경 변수(process.env)만 읽고 .env 파일은 읽지 않음.
+    __DEBUG_ROOM_URL__: JSON.stringify(debugRoomUrl(mode, process.env)),
     __ANDROID_PUSH__: JSON.stringify(existsSync(here('./android/app/google-services.json'))),
   },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', modulePreload: { polyfill: false } },

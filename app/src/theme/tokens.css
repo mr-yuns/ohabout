@@ -218,9 +218,9 @@
 }
 
 /* 창 뒤 비침(설정 › 화면, <html data-vibrancy="on">): 창 바탕(--tray · --tray-img 빛 번짐)만 반투명으로, 카드·목록·입력창은 불투명 그대로.
-   바탕 뒤에 흰·검은 바탕화면이 와도 글자(--ink · --sub)가 4.5:1 이상 남는 정도(밝게 88% · 어둡게 85%)로 test/contrast.test.mjs 가 봅니다. */
-:root[data-vibrancy="on"] { --tray: rgba(239,233,224,.88); --tray-img: radial-gradient(60% 70% at 12% 18%, rgba(248,243,235,.88), transparent 70%), radial-gradient(55% 60% at 88% 85%, rgba(228,218,205,.88), transparent 70%), radial-gradient(40% 40% at 70% 8%, rgba(227,232,240,.88), transparent 70%); }
-:root[data-theme="dark"][data-vibrancy="on"] { --tray: rgba(20,17,15,.85); --tray-img: radial-gradient(60% 70% at 12% 18%, rgba(74,51,36,.85), transparent 70%), radial-gradient(55% 60% at 88% 85%, rgba(46,36,29,.85), transparent 70%), radial-gradient(40% 40% at 70% 8%, rgba(29,39,56,.85), transparent 70%); }
+   바탕 뒤에 흰·검은 바탕화면이 와도 글자(--ink · --sub · --muted)가 4.5:1 이상 남는 정도(밝게 92% · 어둡게 86%)로 test/contrast.test.mjs 가 봅니다. */
+:root[data-vibrancy="on"] { --tray: rgba(239,233,224,.92); --tray-img: radial-gradient(60% 70% at 12% 18%, rgba(248,243,235,.92), transparent 70%), radial-gradient(55% 60% at 88% 85%, rgba(228,218,205,.92), transparent 70%), radial-gradient(40% 40% at 70% 8%, rgba(227,232,240,.92), transparent 70%); }
+:root[data-theme="dark"][data-vibrancy="on"] { --tray: rgba(20,17,15,.86); --tray-img: radial-gradient(60% 70% at 12% 18%, rgba(74,51,36,.86), transparent 70%), radial-gradient(55% 60% at 88% 85%, rgba(46,36,29,.86), transparent 70%), radial-gradient(40% 40% at 70% 8%, rgba(29,39,56,.86), transparent 70%); }
 
 /* 강조색 9종(파랑은 :root 기본값): 채움(--accent) · 글자로 쓸 때(--accent-ink, 카드 위 4.5:1 이상) · 채움 위 글자(--on-accent, 4.5:1 이상) 셋만 정하고 나머지는 위에서 섞어 만듦 */
 :root[data-accent="indigo"] { --accent: #3b4fc4; --accent-ink: #3444ad; --on-accent: #f6f7ff; }

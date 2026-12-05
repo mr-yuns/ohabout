@@ -23,8 +23,12 @@ test('메인: 실행 중 setVibrancy 로 켜고(sidebar)·끄고(null), 투명�
   assert.match(main, /const windowBackground = \(\) => \(vibrancyOn\(\) \? '#00000000' : nativeTheme\.shouldUseDarkColors \? WINDOW_BG_DARK : WINDOW_BG_LIGHT\)/, '끄면 바탕색, 켜면 투명');
   assert.match(main, /\.\.\.\(vibrancyOn\(\) \? \{ vibrancy: 'sidebar' \} : \{\}\),\s*\n\s*backgroundColor: windowBackground\(\)/, '새 창도 같은 상태로 엶');
   assert.match(main, /if \('windowVibrancy' in clean\) applyVibrancy\(\);/);
-  assert.match(main, /nativeTheme\.on\('updated', \(\) => \{ applyVibrancy\(\); send\('prefs:changed', prefsNow\(\)\); \}\)/);
-  assert.match(main, /windowVibrancy: saved\.windowVibrancy === true, windowVibrancyBlocked: nativeTheme\.prefersReducedTransparency === true/, '기본은 끔');
+  assert.match(main, /function vibrancyChanged\(\) \{ applyVibrancy\(\); send\('ui:vibrancy', vibrancyState\(\)\); \}/, '비침 관련 두 값만 알림(prefs:changed 로 전체를 보내지 않음)');
+  assert.match(main, /nativeTheme\.on\('updated', vibrancyChanged\)/);
+  assert.match(main, /systemPreferences\.subscribeWorkspaceNotification\('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', vibrancyChanged\)/, '투명도 줄이기가 실행 중 바뀌어도 반영');
+  assert.match(main, /windowVibrancy: \(store\.get\('prefs'\) \|\| \{\}\)\.windowVibrancy === true, windowVibrancyBlocked: nativeTheme\.prefersReducedTransparency === true/, '기본은 끔');
+  assert.match(read('../electron/preload.cjs'), /onVibrancy: fn => on\('ui:vibrancy', fn\)/);
+  assert.match(read('../src/App.jsx'), /window\.room\.onVibrancy\?\.\(\(v\) => setPrefs\(\(cur\) => \(\{ \.\.\.cur, \.\.\.v \}\)\)\)/);
   assert.doesNotMatch(main, /systemPreferences\.accessibilityDisplayShouldReduceTransparency/, '옛(deprecated) API 를 쓰지 않음');
 });
 

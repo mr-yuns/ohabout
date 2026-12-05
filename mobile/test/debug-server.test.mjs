@@ -8,11 +8,16 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { pickServer } from '../src/bridge/debugServer.js';
 import { debugRoomUrl } from '../scripts/debugRoomUrl.mjs';
+import { findLocalServer } from '../scripts/check-release-bundle.mjs';
 import { DEFAULT_SERVER } from '../src/bridge/csp.js';
 import { PUBLIC_SITE_ORIGIN } from '../../app/core/brand.mjs';
 
 const FALLBACK = 'https://www.example.com';
 const LOCAL = 'https://localhost:5443';
+
+test('pickServer: 로컬(localhost·127.0.0.1·[::1])만', () => {
+  for (const host of ['localhost:5443', '127.0.0.1:5443', '[::1]:5443']) assert.equal(pickServer({ debugUrl: `https://${host}`, nativeDebug: true, fallback: FALLBACK }), `https://${host}`);
+});
 
 test('pickServer: 빌드 상수와 네이티브 Debug 가 모두 맞을 때만 그 https 주소, 그 밖에는 평소 서버', () => {
   assert.equal(pickServer({ debugUrl: LOCAL, nativeDebug: true, fallback: FALLBACK }), LOCAL);
@@ -20,7 +25,7 @@ test('pickServer: 빌드 상수와 네이티브 Debug 가 모두 맞을 때만 �
   assert.equal(pickServer({ debugUrl: LOCAL, nativeDebug: false, fallback: FALLBACK }), FALLBACK, '네이티브 Release 면 무시');
   assert.equal(pickServer({ debugUrl: LOCAL, nativeDebug: undefined, fallback: FALLBACK }), FALLBACK);
   assert.equal(pickServer({ debugUrl: '', nativeDebug: true, fallback: FALLBACK }), FALLBACK);
-  for (const bad of ['http://127.0.0.1:5000', 'ftp://x', 'not a url', 'https://u:p@h.test', 'https://h.test/path', 'https://h.test/?a=1', null, 5]) {
+  for (const bad of ['http://127.0.0.1:5000', 'ftp://x', 'not a url', 'https://u:p@h.test', 'https://h.test/path', 'https://example.com', 'https://localhost.evil.test', 'https://h.test/?a=1', null, 5]) {
     assert.equal(pickServer({ debugUrl: bad, nativeDebug: true, fallback: FALLBACK }), FALLBACK, String(bad));
   }
 });
@@ -43,7 +48,7 @@ async function bundle(mode) {
   process.env.VITE_ROOM_URL = LOCAL;
   try {
     await build({ root, mode, logLevel: 'silent', build: { outDir, emptyOutDir: true } });
-    return readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(outDir, 'assets', f), 'utf8')).join('\n');
+    return { js: readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(outDir, 'assets', f), 'utf8')).join('\n'), hits: findLocalServer(outDir) };
   } finally {
     if (before === undefined) delete process.env.VITE_ROOM_URL; else process.env.VITE_ROOM_URL = before;
     rmSync(outDir, { recursive: true, force: true });
@@ -51,11 +56,13 @@ async function bundle(mode) {
 }
 
 test('일반 빌드(Release·TestFlight)는 VITE_ROOM_URL 이 있어도 묶음에 그 주소가 없고, --mode debug 빌드만 들어감', { timeout: 180000 }, async () => {
-  const release = await bundle('production');
+  const { js: release, hits: releaseHits } = await bundle('production');
+  assert.deepEqual(releaseHits, [], 'Release 묶음 검사(check-release-bundle)가 통과해야 함');
   assert.ok(!release.includes('localhost:5443'), '일반 빌드에 디버그 주소가 들어감');
   assert.ok(!release.includes('__DEBUG_ROOM_URL__'), '빌드 상수가 치환되지 않고 남음');
   assert.ok(release.includes(PUBLIC_SITE_ORIGIN));
-  const debug = await bundle('debug');
+  const { js: debug, hits: debugHits } = await bundle('debug');
+  assert.ok(debugHits.length > 0, '디버그 묶음은 Release 묶음 검사에 걸려야 함');
   assert.ok(debug.includes('localhost:5443'), '디버그 빌드에는 주소가 들어가야 촬영할 수 있음');
 });
 
@@ -63,6 +70,7 @@ test('iOS 설정은 건드리지 않음: 앱 정보(Info.plist)에 http 허용(A
   const plist = readFileSync(new URL('../ios/App/App/Info.plist', import.meta.url), 'utf8');
   assert.doesNotMatch(plist, /NSAppTransportSecurity|NSAllowsArbitraryLoads|NSAllowsLocalNetworking/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.scripts['ios:sync'], 'vite build && cap sync ios');
+  assert.equal(pkg.scripts['ios:sync'], 'vite build && node scripts/check-release-bundle.mjs && cap sync ios');
+  assert.match(pkg.scripts['android:sync'], /vite build && node scripts\/check-release-bundle\.mjs && cap sync android/);
   assert.equal(pkg.scripts['ios:sync:debug'], 'vite build --mode debug && cap sync ios');
 });

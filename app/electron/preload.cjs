@@ -21,6 +21,7 @@ function on(channel, fn) {
 
 contextBridge.exposeInMainWorld('roomBridge', {
   config: () => call('config:get'),
+  onVibrancy: fn => on('ui:vibrancy', fn),
   onChatFontSize: fn => on('ui:chatFontSize', fn),
   onChatFontFeedback: fn => on('ui:chatFontFeedback', fn),
   restore: () => call('auth:restore'),

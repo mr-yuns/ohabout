@@ -107,7 +107,7 @@ test('@supports not (color-mix) 고정색이 color-mix 계산값과 같음(iOS 1
 });
 
 // ---------- 창 뒤 비침(data-vibrancy="on"): 창 바탕만 반투명, 흰·검은 바탕화면 위에서도 글자가 읽힘 ----------
-test('창 뒤 비침: 반투명 바탕(--tray) 위 글자(--ink·--sub)가 흰·검은 바탕화면 모두에서 4.5:1 이상(밝게·어둡게)', () => {
+test('창 뒤 비침: 반투명 바탕(--tray) 위 글자(--ink·--sub·--muted)가 흰·검은 바탕화면 모두에서 4.5:1 이상(밝게·어둡게)', () => {
   for (const [name, head, base] of [['밝게', ':root[data-vibrancy="on"]', lightAll], ['어둡게', ':root[data-theme="dark"][data-vibrancy="on"]', darkAll]]) {
     const own = allDecls(head);
     assert.deepEqual(Object.keys(own).sort(), ['--tray', '--tray-img'], `${name}: 창 바탕 두 값만 바꿈(카드·목록·입력창은 불투명 그대로)`);
@@ -117,7 +117,7 @@ test('창 뒤 비침: 반투명 바탕(--tray) 위 글자(--ink·--sub)가 흰·
     assert.ok(alpha >= 0.75 && alpha < 1, `${name} 투명도 ${alpha}`);
     for (const wallpaper of [[255, 255, 255], [0, 0, 0]]) {
       const tray = [1, 2, 3].map((i, k) => Number(m[i]) * alpha + wallpaper[k] * (1 - alpha));
-      for (const fg of ['--ink', '--sub']) {
+      for (const fg of ['--ink', '--sub', '--muted']) {
         const r = ratioRgb(get(base, fg), tray);
         assert.ok(r >= 4.5, `${name} ${fg} / 바탕화면 ${wallpaper[0] ? '흰' : '검은'} = ${r.toFixed(2)}`);
       }

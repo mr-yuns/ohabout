@@ -92,7 +92,7 @@ export function customAccentVars(input) {
 export function applyAccent(root, accent, custom) {
   if (!root) return;
   const useCustom = accent === 'custom' && isHexColor(custom);
-  const name = useCustom ? 'custom' : accent;
+  const name = accent === 'custom' && !useCustom ? 'blue' : accent; // 색이 없거나 틀린 custom 은 파랑(core/settings.mjs cleanTheme 과 같음)
   if (name && name !== 'blue') root.dataset.accent = name; else delete root.dataset.accent;
   const vars = useCustom ? customAccentVars(custom) : {};
   for (const k of CUSTOM_ACCENT_VARS) { if (vars[k]) root.style.setProperty(k, vars[k]); else root.style.removeProperty(k); }

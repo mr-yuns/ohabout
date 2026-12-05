@@ -4789,7 +4789,7 @@ const prefsNow = () => {
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), windowVibrancy: saved.windowVibrancy === true, windowVibrancyBlocked: nativeTheme.prefersReducedTransparency === true };
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
 };
 handle('prefs:get', () => prefsNow());
 handle('prefs:defaultWorkFolder', () => { needUser(); return defaultWorkFolderNow(); });
@@ -5154,12 +5154,15 @@ const WINDOW_BG_DARK = '#14110f'; // --tray 어둡게
 // macOS 손쉬운 사용 "투명도 줄이기"(nativeTheme.prefersReducedTransparency)가 켜져 있으면 켜 둬도 쓰지 않습니다. 실행 중에도 setVibrancy 로 바로 바뀝니다.
 const vibrancyOn = () => process.platform === 'darwin' && (store.get('prefs') || {}).windowVibrancy === true && !nativeTheme.prefersReducedTransparency;
 const windowBackground = () => (vibrancyOn() ? '#00000000' : nativeTheme.shouldUseDarkColors ? WINDOW_BG_DARK : WINDOW_BG_LIGHT);
+const vibrancyState = () => ({ windowVibrancy: (store.get('prefs') || {}).windowVibrancy === true, windowVibrancyBlocked: nativeTheme.prefersReducedTransparency === true });
 function applyVibrancy() {
   for (const w of BrowserWindow.getAllWindows()) {
     if (process.platform === 'darwin') w.setVibrancy(vibrancyOn() ? 'sidebar' : null);
     w.setBackgroundColor(windowBackground());
   }
 }
+// 투명도 줄이기는 실행 중에도 바뀝니다: 창을 다시 맞추고 화면에는 비침 관련 두 값만 알립니다(다른 설정은 건드리지 않음).
+function vibrancyChanged() { applyVibrancy(); send('ui:vibrancy', vibrancyState()); }
 
 function createWindow(popoutRoomId = null) {
   applyThemeMode();
@@ -5468,7 +5471,8 @@ conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);
-  nativeTheme.on('updated', () => { applyVibrancy(); send('prefs:changed', prefsNow()); }); // 실행 중 밝기가 바뀌어도 창 바탕색(창 크기를 줄일 때 잠깐 보임)을 맞춤
+  nativeTheme.on('updated', vibrancyChanged);
+  if (process.platform === 'darwin') systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', vibrancyChanged); // 실행 중 밝기가 바뀌어도 창 바탕색(창 크기를 줄일 때 잠깐 보임)을 맞춤
   // 0.5.0·0.5.1 이 키체인으로 잠가 둔 열쇠 파일을 옮깁니다(한 번만). 열쇠만 다시 잠그면 그때 받아 둔 대화는 그대로 읽힙니다.
   // 로그인을 되살리거나 보관소를 열기 전(창을 열기 전)에 합니다.
   try {

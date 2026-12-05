@@ -59,7 +59,7 @@ test('막대·대화 목록은 바탕 위에 선 없이, 칸 하나(본문 + 옆
 
 test('실행 중 밝기가 바뀌면 모든 창의 바탕색(backgroundColor)도 현재 밝기의 --tray 색으로 바꿈', () => {
   const main = read('electron/main.mjs');
-  assert.match(main, /nativeTheme\.on\('updated', \(\) => \{ applyVibrancy\(\); send\('prefs:changed', prefsNow\(\)\); \}\);/);
+  assert.match(main, /nativeTheme\.on\('updated', vibrancyChanged\);/);
   assert.match(main, /function applyVibrancy\(\) \{\s*\n\s*for \(const w of BrowserWindow\.getAllWindows\(\)\) \{[\s\S]*?w\.setBackgroundColor\(windowBackground\(\)\);/); // 모든 창의 바탕색(켬이면 투명, 끔이면 현재 밝기의 --tray)
   assert.match(main, /const WINDOW_BG_LIGHT = '#efe9e0';/);
   assert.match(main, /const WINDOW_BG_DARK = '#14110f';/);

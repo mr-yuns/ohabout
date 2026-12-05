@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ACCENT_BASE, ACCENT_PRESETS, CUSTOM_ACCENT_VARS, DEFAULT_CUSTOM_ACCENT, accentDerived, applyAccent, contrast, customAccent, customAccentVars, isHexColor } from '../core/accent.mjs';
 import { THEME_ACCENTS, cleanTheme } from '../core/settings.mjs';
+import * as oldSettings from './fixtures/settings.before-accent.mjs';
 
 const css = readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const body = (head, from = 0) => { const i = css.indexOf(`${head} {`, from); assert.ok(i >= 0, `${head} 없음`); return css.slice(css.indexOf('{', i) + 1, css.indexOf('}', i)); };
@@ -80,7 +81,7 @@ test('직접 고른 색: 경계값에서도 채움 위 글자 4.5:1, 채움은 �
   for (let r = 0; r < 256; r += 51) for (let g = 0; g < 256; g += 51) for (let b = 0; b < 256; b += 51) check(`#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`);
 });
 
-test('직접 고른 색: adjusted(읽기 쉽게 조정했는지)는 이미 읽히는 색이면 false, 너무 밝거나 어두운 색이면 true(시안과 같은 결과)', () => {
+test('직접 고른 색: adjusted(읽기 쉽게 조정했는지)는 이미 읽히는 색이면 false, 너무 밝거나 어두운 색이면 true(기준 계산과 같은 결과)', () => {
   for (const hex of ['#2563d9', '#1a7a4f', '#0e6e77', '#8a5a2b', '#777777']) assert.equal(customAccent(hex).adjusted, false, hex);
   for (const hex of ['#ffff00', '#f5e663', '#ffffff', '#000000', '#e0527a']) assert.equal(customAccent(hex).adjusted, true, hex);
   assert.equal(customAccent('#2563D9').hex, '#2563d9', '대문자는 소문자로');
@@ -123,16 +124,37 @@ test('applyAccent: 파랑은 속성을 지우고, 정해 둔 색은 속성만, �
   applyAccent(root, 'blue');
   assert.equal(root.dataset.accent, undefined);
   assert.equal(styles.size, 0);
+  applyAccent(root, 'custom', 'e0527a');
+  assert.equal(root.dataset.accent, undefined, '색이 틀린 custom 은 파랑');
+  assert.equal(styles.size, 0);
   assert.doesNotThrow(() => applyAccent(null, 'green'));
 });
 
 test('옛 앱 호환: 옛 앱의 정리 규칙(5종)은 새 강조색·직접 고른 색을 파랑으로 보고, 새 앱은 옛 값(violet 등)을 그대로 읽음', () => {
-  const OLD = ['blue', 'violet', 'green', 'teal', 'mono'];
-  const oldClean = (v) => ({ mode: 'system', accent: OLD.includes(v.accent) ? v.accent : 'blue' });
-  for (const accent of ['indigo', 'pink', 'red', 'orange', 'custom']) assert.equal(oldClean({ accent }).accent, 'blue', accent);
+  // test/fixtures/settings.before-accent.mjs: 강조색 9종을 넣기 전 main 의 실제 core/settings.mjs
+  const oldClean = oldSettings.cleanTheme;
+  assert.deepEqual(oldSettings.THEME_ACCENTS, ['blue', 'violet', 'green', 'teal', 'mono']);
+  for (const accent of ['indigo', 'pink', 'red', 'orange', 'custom']) assert.deepEqual(oldClean({ mode: 'dark', accent, custom: '#e0527a' }), { mode: 'dark', accent: 'blue' }, accent);
+  const OLD = oldSettings.THEME_ACCENTS;
   for (const accent of OLD) assert.equal(cleanTheme({ accent }).accent, accent);
   // 옛 앱이 저장한 { mode, accent } 는 custom 없이 와도 깨지지 않음
   assert.deepEqual(cleanTheme({ mode: 'dark', accent: 'teal' }), { mode: 'dark', accent: 'teal' });
   // 알지 못하는 속성값은 CSS 에 규칙이 없어 기본(파랑) 변수가 그대로 보임
   assert.ok(!css.includes('[data-accent="chartreuse"]'));
+});
+
+test('색 고르개·16진 입력: 끄는 동안은 미리보기(applyAccent)만, 저장(onChange/set)은 확정 때만(서버 설정 저장 분당 한도)', () => {
+  for (const [file, save] of [['../src/components/ThemePicker.jsx', 'onChange({ accent'], ['../../mobile/src/ui/Me.jsx', 'set({ accent']]) {
+    const src = readFileSync(new URL(file, import.meta.url), 'utf8');
+    // 색 고르개의 React onChange 는 미리보기만 부름
+    assert.match(src, /<input ref=\{pickerRef\} type="color"[^>]*onChange=\{\(e\) => preview\(e\.target\.value\.toLowerCase\(\)\)\}/, file);
+    // 확정은 네이티브 change 이벤트
+    assert.match(src, /el\.addEventListener\('change', done\)/, file);
+    // 미리보기 함수는 저장을 부르지 않음
+    const body = /const preview = \(hex\) => \{([^\n]*)\};/.exec(src)?.[1] || '';
+    assert.match(body, /applyAccent\(document\.documentElement, 'custom', hex\)/, file);
+    assert.ok(!body.includes(save) && !/pick|set\(\{/.test(body.replace('setLive', '')), `${file} 미리보기가 저장을 부름`);
+    // 16진 입력은 입력 중 미리보기, Enter·blur 에서 확정
+    assert.match(src, /if \(h\) preview\(h\); \}\} onBlur=\{commitText\} onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter'\)/, file);
+  }
 });

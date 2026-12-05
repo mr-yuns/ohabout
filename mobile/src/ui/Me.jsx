@@ -1,6 +1,6 @@
 // 설정 탭(나): 계정(이름·직함), 비밀번호 바꾸기, 폰 알림, 내 기기 목록과 끝내기, 회사 정보와 가입 승인(회사 관리자),
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
 import { Avatar, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
 import { shortWhen } from '@app/lib/format.js';
@@ -13,7 +13,7 @@ import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_A
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 import { botOthersOf, cleanTheme } from '@core/settings.mjs';
-import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, customAccent, isHexColor } from '@core/accent.mjs';
+import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
 
 const PUSH_STATE = {
   off: '이 빌드에서는 폰 알림을 사용하지 않아요.',
@@ -182,11 +182,25 @@ const hexOf = (text) => { const t = String(text || '').trim().replace(/^#/, '');
 export function DisplayPage({ theme, onTheme, onBack }) {
   const now = cleanTheme(theme);
   const set = (patch) => onTheme({ ...now, ...patch });
-  const color = isHexColor(now.custom) ? now.custom : DEFAULT_CUSTOM_ACCENT;
+  const saved = isHexColor(now.custom) ? now.custom : DEFAULT_CUSTOM_ACCENT;
+  // 색 고르개를 끄는 동안과 16진 값을 쓰는 동안은 화면에만 미리 보여 주고, 저장은 확정할 때 한 번만 합니다(서버 설정 저장에 분당 한도가 있음).
+  const [live, setLive] = useState('');
+  const color = live || saved;
   const result = customAccent(color);
-  const [text, setText] = useState(color.slice(1));
-  useEffect(() => { setText(color.slice(1)); }, [color]);
-  const pickCustom = (hex) => set({ accent: 'custom', custom: hex });
+  const [text, setText] = useState(saved.slice(1));
+  useEffect(() => { setText(saved.slice(1)); setLive(''); }, [saved]);
+  const pickCustom = (hex) => { setLive(''); if (hex === saved && now.accent === 'custom') return; set({ accent: 'custom', custom: hex }); };
+  const preview = (hex) => { setLive(hex); applyAccent(document.documentElement, 'custom', hex); };
+  const commitText = () => { const h = hexOf(text); if (h) pickCustom(h); else { setText(saved.slice(1)); setLive(''); applyAccent(document.documentElement, now.accent, saved); } };
+  // 색 고르개의 확정은 네이티브 change 이벤트입니다(React 의 onChange 는 끄는 내내 불림).
+  const pickerRef = useRef(null);
+  useEffect(() => {
+    const el = pickerRef.current;
+    if (!el) return undefined;
+    const done = () => pickCustom(el.value.toLowerCase());
+    el.addEventListener('change', done);
+    return () => el.removeEventListener('change', done);
+  });
   return (
     <Page title="테마" onBack={onBack}>
       <Section title="밝기">
@@ -211,10 +225,10 @@ export function DisplayPage({ theme, onTheme, onBack }) {
         </div>
         {now.accent === 'custom' ? (
           <div className="accent-edit">
-            <label className="accent-pick"><input type="color" value={color} aria-label="색 선택" onChange={(e) => pickCustom(e.target.value.toLowerCase())} /></label>
+            <label className="accent-pick"><input ref={pickerRef} type="color" value={color} aria-label="색 선택" onChange={(e) => preview(e.target.value.toLowerCase())} /></label>
             <span className="accent-hash" aria-hidden="true">#</span>
             <input className={`accent-hex${text && !hexOf(text) ? ' bad' : ''}`} type="text" inputMode="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={7} value={text} aria-label="16진 색 값" aria-invalid={!!text && !hexOf(text)} placeholder="e0527a"
-              onChange={(e) => { setText(e.target.value); const h = hexOf(e.target.value); if (h) pickCustom(h); }} onBlur={() => setText(color.slice(1))} />
+              onChange={(e) => { setText(e.target.value); const h = hexOf(e.target.value); if (h) preview(h); }} onBlur={commitText} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitText(); } }} />
             <span className="accent-preview" aria-hidden="true"><i style={{ background: result.light }} /><i style={{ background: result.dark }} /></span>
             {result.adjusted ? <span className="accent-note" role="status">{ACCENT_ADJUSTED_NOTE}</span> : null}
           </div>
