@@ -148,7 +148,7 @@ const AUDIT = [
   ['components/AiSetup.jsx', /<BusyButton type="button" className="btn text sm" onClick=\{\(\) => setAuto\(null\)\}>기본값 따르기<\/BusyButton>/],
   ['components/InfoPanel.jsx', /<IconButton className="member-dm" label=\{`\$\{m\.name\} 님에게 메시지 보내기`\} busyLabel="다이렉트 메시지를 여는 중"/],
   ['dialogs/BookmarksDialog.jsx', /<IconButton label="북마크 해제" busyLabel="해제하는 중" onClick=\{\(\) => remove\(item\)\}>/],
-  ['components/Auth.jsx', /<BusyButton className="btn primary lg" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
+  ['components/Auth.jsx', /<BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
   ['components/Auth.jsx', /return window\.room\.adoptOldData\(\)/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>저장<\/BusyButton>/],
   // 지운 자료는 되살릴 수 없어 위험 단추(btn danger)로 둡니다(docs/design/screens/settings.md).
@@ -161,7 +161,7 @@ const AUDIT = [
   ['components/RoomLink.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중"/],
   ['components/ShareBox.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText=\{asking \|\| personal \? '보내는 중' : '[^']+'\}/],
   ['components/FlowPanel.jsx', /<BusyButton className="btn primary sm" busy=\{bulkBusy\} busyText="[^"]+"/],
-  ['components/Auth.jsx', /<BusyButton className="btn primary lg" type="submit" busy=\{busy\} busyText=\{signup \? '가입하는 중' : '로그인하는 중'\}>/],
+  ['components/Auth.jsx', /<BusyButton type="submit" className="btn primary lg au-go" busy=\{busy\} busyText=\{busyText\}/],
   ['components/WorkspacePanel.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="추가하는 중"/],
   ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="만드는 중"/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="만드는 중"/],

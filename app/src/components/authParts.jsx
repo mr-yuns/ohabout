@@ -29,7 +29,7 @@ const PATH = {
   "device": "M4 5h16v11H4zM9 20h6M12 16v4"
 };
 
-export function AI({ n, s = 16 }) {
+export function Ico({ n, s = 16 }) {
   return <svg className="i" width={s} height={s} viewBox="0 0 24 24" aria-hidden="true"><path d={PATH[n]} /></svg>;
 }
 
@@ -58,8 +58,8 @@ export function Meter({ pw, min }) {
 }
 export function Match({ a, b }) {
   if (!b) return null;
-  if (a === b) return <small className="au-match ok"><AI n="check" s={12} />두 칸이 같아요</small>;
-  return b.length >= a.length ? <small className="au-match no"><AI n="x" s={12} />두 칸이 서로 달라요</small> : null;
+  if (a === b) return <small className="au-match ok"><Ico n="check" s={12} />두 칸이 같아요</small>;
+  return b.length >= a.length ? <small className="au-match no"><Ico n="x" s={12} />두 칸이 서로 달라요</small> : null;
 }
 
 // 인증번호 칸(6자리·8자리): 한 칸에 한 글자, 자동으로 다음 칸, 붙여 넣기 지원
@@ -90,7 +90,7 @@ export function Steps({ items }) {
     <ol className="au-steps">
       {items.map(([st, t, sub]) => (
         <li key={t} className={`au-st ${st}`}>
-          <span className="au-stm">{st === 'done' ? <AI n="check" s={11} /> : st === 'now' ? <i /> : st === 'bad' ? <AI n="x" s={11} /> : null}</span>
+          <span className="au-stm">{st === 'done' ? <Ico n="check" s={11} /> : st === 'now' ? <i /> : st === 'bad' ? <Ico n="x" s={11} /> : null}</span>
           <div><b>{t}</b>{sub && <small>{sub}</small>}</div>
         </li>
       ))}

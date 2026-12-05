@@ -2,7 +2,7 @@
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Auth, { MBrand, MSpin } from './Auth.jsx';
-import { AI } from '@app/components/authParts.jsx';
+import { Ico } from '@app/components/authParts.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
 import { forgetRoomDrafts } from './roomDraft.js';
@@ -342,7 +342,7 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   if (phase === 'offline') {
     return (
       <main className="m-center" role="alert">
-        <span className="ring warn"><AI n="wave" s={30} /></span>
+        <span className="ring warn"><Ico n="wave" s={30} /></span>
         <b>서버에 연결할 수 없어요</b>
         <p>네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.</p>
         {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}

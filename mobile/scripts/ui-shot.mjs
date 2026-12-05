@@ -1,7 +1,8 @@
 // 폰 앱(웹 묶음)의 로그인 뒤 화면을 headless Chrome(390×844, 배율 2, 모바일 흉내)으로 띄워 장면 목록대로 눌러 png 로 저장합니다.
 // 운영 서버·운영 계정은 쓰지 않아요: 임시 서버(가상 메일 @example.invalid) + 임시 https 인증서 + 임시 프로필만 쓰고, 끝나면 모두 지웁니다.
 // macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
-//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open]
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1]
+//   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
 // 장면 파일(JSON 배열): { "name": "home", "size": [390, 844], "theme": "light" | "dark", "steps": [ ... ] }
@@ -36,7 +37,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false };
+const opt = { scenes: '', out: '', only: '', keepOpen: false, auth: '' };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
@@ -239,6 +240,7 @@ try {
       else if (step.eval) await read(step.eval);
       else if (step.has) await has(step.has);
       else if (step.wait) await delay(step.wait);
+      else if (step.stop) { await room.close().catch(() => {}); }
       else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
       await delay(SETTLE);
     }
@@ -247,6 +249,7 @@ try {
   // 4) 첫 계정(관리자) 가입 → 로그인 → 견본 자료
   await call('Page.navigate', { url: origin + '/' });
   await has('main');
+  if (!opt.auth) {
   await steps([{ click: '가입 신청' }]);
   await steps([{ fill: ['input[type=email]', 'haneul@example.invalid'] }, { click: '다음' }]);
   await steps([{ fill: ['input[autocomplete=name]', '김하늘'] }, { fill: ['input[autocomplete=new-password]', randomUUID(), 0] }]);
@@ -257,11 +260,13 @@ try {
   console.log('견본 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   await delay(2500); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
+  }
 
   // 5) 장면마다 찍기
   for (const scene of picked) {
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
+    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await delay(SETTLE); }
     await steps(scene.steps || []);
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);

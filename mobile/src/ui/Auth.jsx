@@ -2,28 +2,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Busy, errorText, haptic } from './parts.jsx';
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
-import { AI } from '@app/components/authParts.jsx';
+import { Ico } from '@app/components/authParts.jsx';
 import ServiceLinks from '@app/components/ServiceLinks.jsx';
 import './authm.css';
 
 const SWITCH_FAIL = { expired: '그 계정의 로그인이 끝났어요. 다시 로그인해 주세요.', locked: '그 계정은 다시 로그인해야 해요.', offline: '서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
 const BRAND = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a3 3 0 013-3h7a3 3 0 013 3v4a3 3 0 01-3 3H9l-4.5 3.5V7zM19.5 9.6A2.6 2.6 0 0121 12v7.5L18 17h-5a2.6 2.6 0 01-2.4-1.6" /></svg>;
 export const MBrand = ({ sm }) => <span className={`m-brand${sm ? ' sm' : ''}`}>{BRAND}</span>;
-export const MSpin = () => <span className="spin" />;
+export const MSpin = () => <i className="spin md" aria-hidden="true" />;
 const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) % 6, 0);
 
 // 로그인 전 한 화면의 틀: 위 뒤로 단추 줄(선택) + 내용
 function Scr({ back, onBack, backDisabled, children }) {
   return (
     <main className="m-auth">
-      {back ? <div className="top"><button type="button" className="m-ib m-backb" data-back aria-label="뒤로" disabled={backDisabled} onClick={onBack}><AI n="back" s={24} /></button></div> : null}
+      {back ? <div className="top"><button type="button" className="m-ib m-backb" data-back aria-label="뒤로" disabled={backDisabled} onClick={onBack}><Ico n="back" s={24} /></button></div> : null}
       {children}
     </main>
   );
 }
 const Fld = ({ label, children }) => <label className="m-fld"><span>{label}</span>{children}</label>;
 const Step = ({ k, n, t }) => <div className="step"><span className="bars">{Array.from({ length: n }, (_, i) => <i key={i} className={i < k ? 'on' : ''} />)}</span>{t}</div>;
-const Err = ({ children }) => <p className="m-err" role="alert"><AI n="info" s={16} />{children}</p>;
+const Err = ({ children }) => <p className="m-err" role="alert"><Ico n="info" s={16} />{children}</p>;
 const Go = ({ busy, busyText, children, ...rest }) => <button type="submit" className={`m-btn${busy ? ' busy' : ''}`} {...rest}>{busy ? <><MSpin />{busyText}</> : children}</button>;
 // 메일로 받은 번호 칸: 보이는 칸(.m-code6)과 겹쳐 둔 숨은 입력(붙여 넣기·키보드)
 function Code({ n, value, onChange, label }) {
@@ -56,9 +56,9 @@ function SavedAccounts({ room, setProblem, setEmail }) {
             <Busy className="saved-account-pick" onClick={() => pick(a)} onError={(e) => setProblem(errorText(e))} aria-label={`${a.name || a.email}(으)로 전환`}>
               <span className={`avatar tone${a.tone ?? toneOf(a.userId ?? a.key)}`}>{String(a.name || a.email)[0]}</span>
               <span className="tx"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
-              <AI n="chev" s={16} />
+              <Ico n="chev" s={16} />
             </Busy>
-            <Busy className="m-savedx saved-account-remove" onClick={async () => { await room.forgetParked(a.key); await load(); }} aria-label={`${a.name || a.email} 계정을 이 폰에서 빼기`}><AI n="x" s={16} /></Busy>
+            <Busy className="m-savedx saved-account-remove" onClick={async () => { await room.forgetParked(a.key); await load(); }} aria-label={`${a.name || a.email} 계정을 이 폰에서 빼기`}><Ico n="x" s={16} /></Busy>
           </div>
         ))}
       </div>
@@ -99,7 +99,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   if (mode === 'signup') return <Signup room={room} health={health} email={email} setEmail={setEmail} problem={problem} setProblem={setProblem} onPending={() => go('pending')} onBack={() => go('login')} open={open} />;
   if (mode === 'pending') {
     return (
-      <main className="m-center" role="status"><span className="ring acc"><AI n="clock" s={30} /></span><b>가입 승인을 기다리고 있어요</b><p>관리자가 승인하면 이 메일과 비밀번호로 로그인할 수 있어요.</p>
+      <main className="m-center" role="status"><span className="ring acc"><Ico n="clock" s={30} /></span><b>가입 승인을 기다리고 있어요</b><p>관리자가 승인하면 이 메일과 비밀번호로 로그인할 수 있어요.</p>
         {email ? <div className="m-saved" style={{ width: '100%', marginTop: 18, textAlign: 'left' }}><button type="button" style={{ pointerEvents: 'none' }}><span className={`avatar tone${toneOf(email)}`}>{email[0]}</span><span className="tx"><b>{email.split('@')[0]}</b><small>{email}</small></span><span className="m-pill warn">승인 대기</span></button></div> : null}
         <div className="acts2"><button type="button" className="m-btn text" onClick={() => go('login')}>로그인으로 돌아가기</button></div>
       </main>
@@ -138,7 +138,7 @@ function Login({ room, email, setEmail, problem, setProblem, forgot, onForgot, o
       <Go busy={busy} busyText="로그인하는 중" disabled={busy || !email || !password}>로그인</Go>
       {busy ? <p className="m-note" style={{ textAlign: 'center', margin: '-4px 0 0' }}>로그인하는 데 몇 초 걸릴 수 있어요.</p> : null}
       <button type="button" className="m-link" style={{ alignSelf: 'center' }} onClick={onForgot}>비밀번호를 잊었나요?</button>
-      {forgot ? <p className="m-authinfo" role="status" style={{ margin: 0 }}><AI n="info" s={16} /><span>비밀번호는 회사 관리자가 다시 정해 줄 수 있어요. 관리자에게 재설정을 부탁해 주세요.</span></p> : null}
+      {forgot ? <p className="m-authinfo" role="status" style={{ margin: 0 }}><Ico n="info" s={16} /><span>비밀번호는 회사 관리자가 다시 정해 줄 수 있어요. 관리자에게 재설정을 부탁해 주세요.</span></p> : null}
     </form>
   );
 }
@@ -168,7 +168,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   };
   const mail = (e) => { e.preventDefault(); if (needCode) send(2); else { setProblem(''); setStep(3); } };
   const codeNext = () => {
-    if (!/^\d{6}$/.test(code)) { setProblem('메일로 받은 인증번호 6자리를 입력해 주세요.'); return; }
+    if (!/^\d{6}$/.test(code)) { setProblem('이메일로 받은 인증번호 6자리를 입력해 주세요.'); return; }
     setProblem('');
     setStep(3);
   };
@@ -203,9 +203,9 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   );
   if (step === 2) return (
     <Scr back onBack={() => { setStep(1); setProblem(''); }}>
-      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h2>인증번호</h2><p className="lead">메일로 보낸 6자리 번호를 10분 안에 입력해 주세요. <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{email}</b></p>
-      <Code n={6} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label="메일로 받은 인증번호 6자리" />
-      {problem ? <p className="m-err" role="alert" style={{ marginTop: 10 }}><AI n="info" s={16} />{problem}</p> : <p className="m-note" style={{ margin: '10px 0 18px' }}>메일이 오지 않으면 스팸함을 확인하거나 번호를 다시 받아 보세요.</p>}
+      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h2>인증번호</h2><p className="lead">이메일로 보낸 6자리 번호를 10분 안에 입력해 주세요. <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{email}</b></p>
+      <Code n={6} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label="이메일로 받은 인증번호 6자리" />
+      {problem ? <p className="m-err" role="alert" style={{ marginTop: 10 }}><Ico n="info" s={16} />{problem}</p> : <p className="m-note" style={{ margin: '10px 0 18px' }}>이메일이 오지 않으면 스팸함을 확인하거나 번호를 다시 받아 보세요.</p>}
       <button type="button" className="m-btn" disabled={code.length < 6 && !problem} style={problem ? { marginTop: 14 } : undefined} onClick={codeNext}>다음</button>
       <div style={{ display: 'flex', justifyContent: 'center', gap: 18, marginTop: 6 }}>
         <Busy className="m-link" onClick={() => send(2)} onError={(e) => setProblem(errorText(e))}>인증번호 다시 보내기</Busy>
@@ -327,8 +327,8 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
   if (step === 2) return (
     <Scr back onBack={restart}>
       <h2>인증번호</h2><p className="lead">이 주소로 계정을 찾을 수 있으면 8자리 번호를 보내요. 번호는 10분 동안 사용할 수 있어요. <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{sentTo}</b></p>
-      <Code n={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label="메일로 받은 인증번호 8자리" />
-      {problem ? <p className="m-err" role="alert" style={{ marginTop: 10 }}><AI n="info" s={16} />{problem}</p> : <p className="m-note" style={{ margin: '10px 0 18px' }}>메일이 오지 않으면 스팸함을 확인하거나 번호를 다시 받아 보세요.</p>}
+      <Code n={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label="이메일로 받은 인증번호 8자리" />
+      {problem ? <p className="m-err" role="alert" style={{ marginTop: 10 }}><Ico n="info" s={16} />{problem}</p> : <p className="m-note" style={{ margin: '10px 0 18px' }}>이메일이 오지 않으면 스팸함을 확인하거나 번호를 다시 받아 보세요.</p>}
       <button type="button" className="m-btn" disabled={code.length < 8} onClick={() => { setProblem(''); setStep(3); }}>다음</button>
       <div style={{ display: 'flex', justifyContent: 'center', gap: 18, marginTop: 6 }}>
         <button type="button" className="m-link" disabled={busy || !!resendAt} onClick={() => request()}>번호 다시 받기</button>

@@ -7,7 +7,7 @@ import { whenText } from '../lib/format.js';
 import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { SIGNUP_CODE_RESEND_SEC, signupCodeError, waitingText } from '../lib/org.js';
-import { AI, Mark, Meter, Match, Otp, Steps } from './authParts.jsx';
+import { Ico, Mark, Meter, Match, Otp, Steps } from './authParts.jsx';
 import '../auth.css';
 
 const PAGES = [['/support', '고객 지원'], ['/privacy', '개인정보처리방침'], ['/terms', '이용약관']];
@@ -20,11 +20,11 @@ const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) 
 const Lines = ({ text }) => String(sentenceLines(text) ?? '').split('\n').flatMap((line, i) => (i ? [<br key={`b${i}`} />, line] : [line]));
 const Head = ({ title, sub }) => <div className="au-head"><h2>{title}</h2>{sub ? <p><Lines text={sub} /></p> : null}</div>;
 const Note = ({ tone = 'info', icon = 'info', children, onClose }) => (
-  <div className={`au-note ${tone}`} role="status"><AI n={icon} s={15} /><span>{children}</span>
-    {onClose && <button type="button" className="icon-btn" aria-label="안내 닫기" title="안내 닫기" onClick={onClose}><AI n="x" s={13} /></button>}
+  <div className={`au-note ${tone}`} role="status"><Ico n={icon} s={15} /><span>{children}</span>
+    {onClose && <button type="button" className="icon-btn" aria-label="안내 닫기" title="안내 닫기" onClick={onClose}><Ico n="x" s={13} /></button>}
   </div>
 );
-const Err = ({ children }) => <div className="au-err" role="alert"><AI n="alert" s={14} /><span>{children}</span></div>;
+const Err = ({ children }) => <div className="au-err" role="alert"><Ico n="alert" s={14} /><span>{children}</span></div>;
 function Fld({ label, htmlFor, optional, aside, bad, children }) {
   return (
     <div className={`au-fld${bad ? ' au-bad' : ''}`}>
@@ -38,7 +38,7 @@ function PwInput({ id, value, onChange, show, onToggle, autoComplete, placeholde
     <div className="au-pw">
       <input id={id} className="input au-in" type={show ? 'text' : 'password'} autoComplete={autoComplete} placeholder={placeholder} autoFocus={autoFocus}
         value={value} onChange={onChange} disabled={disabled} minLength={minLength} spellCheck="false" />
-      <button type="button" className="icon-btn au-eye" title={show ? '비밀번호 숨기기' : '비밀번호 보기'} aria-label="비밀번호 보기" aria-pressed={show} disabled={disabled} onClick={onToggle}><AI n={show ? 'eyeoff' : 'eye'} s={15} /></button>
+      <button type="button" className="icon-btn au-eye" title={show ? '비밀번호 숨기기' : '비밀번호 보기'} aria-label="비밀번호 보기" aria-pressed={show} disabled={disabled} onClick={onToggle}><Ico n={show ? 'eyeoff' : 'eye'} s={15} /></button>
     </div>
   );
 }
@@ -54,7 +54,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
     const rec = info.kind === 'recovery', digits = rec ? 8 : 6;
     stage = (
       <>
-        <p className="au-bcap"><AI n="mail" s={13} />메일함에 이렇게 와요</p>
+        <p className="au-bcap"><Ico n="mail" s={13} />이메일함에 이렇게 와요</p>
         <div className="au-mc au-mail" style={{ '--k': 0 }}>
           <div className="au-mailtop"><Mark size={20} /><b>ohabout</b><small>방금</small></div>
           <b className="au-mailsub">{rec ? '[ohabout] 비밀번호 재설정 인증번호' : '[ohabout] 가입 인증번호'}</b>
@@ -69,24 +69,24 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
     const who = info.byOrg === false ? '관리자' : '회사 관리자';
     stage = (
       <>
-        <p className="au-bcap"><AI n="shield" s={13} />{who}의 ohabout에는 이렇게 보여요</p>
+        <p className="au-bcap"><Ico n="shield" s={13} />{who}의 ohabout에는 이렇게 보여요</p>
         <div className="au-mc au-adm" style={{ '--k': 0 }}>
-          <div className="au-admh"><AI n="userplus" s={14} /><b>가입 승인</b><small>1명 대기</small></div>
+          <div className="au-admh"><Ico n="userplus" s={14} /><b>가입 승인</b><small>1명 대기</small></div>
           <div className="au-admrow"><span className={`avatar tone${info.tone ?? 3}`} style={{ width: 30, height: 30, fontSize: 12.6 }}>{(info.name || '?')[0]}</span>
             <div className="grow"><b>{info.name}</b><small>{info.email}{info.title ? ` · ${info.title}` : ''}</small></div>
             <span className="btn sm" aria-hidden="true">거절</span><span className="btn sm primary" aria-hidden="true">승인</span></div>
-          {info.cand && <div className="au-admnote"><AI n="info" s={13} /><span>승인하면 {String(info.email || '').split('@')[1]}의 회사 관리자가 돼요.</span></div>}
+          {info.cand && <div className="au-admnote"><Ico n="info" s={13} /><span>승인하면 {String(info.email || '').split('@')[1]}의 회사 관리자가 돼요.</span></div>}
         </div>
-        <div className="au-mc au-ghost au-g2" style={{ '--k': 1 }}><div className="au-admh"><AI n="users" s={14} /><b>사용자 관리</b><small>구성원 5명</small></div></div>
+        <div className="au-mc au-ghost au-g2" style={{ '--k': 1 }}><div className="au-admh"><Ico n="users" s={14} /><b>사용자 관리</b><small>구성원 5명</small></div></div>
       </>
     );
   } else if (scene === 'device') {
     stage = (
       <>
-        <p className="au-bcap"><AI n="device" s={13} />로그인된 기기에서는 이렇게 보여요</p>
+        <p className="au-bcap"><Ico n="device" s={13} />로그인된 기기에서는 이렇게 보여요</p>
         <div className="au-mc au-dev" style={{ '--k': 0 }}>
           <div className="au-devbar"><span className="au-dots"><i /><i /><i /></span><span>설정 › 계정과 기기</span></div>
-          <div className="au-devin"><span className="au-devic"><AI n="lock" s={17} /></span><div><b>새 기기 로그인 요청</b><small>방금 · {info.email}</small><p>새 Mac에서 이 계정으로 로그인했어요. 내가 한 요청일 때만 승인해 주세요.</p></div></div>
+          <div className="au-devin"><span className="au-devic"><Ico n="lock" s={17} /></span><div><b>새 기기 로그인 요청</b><small>방금 · {info.email}</small><p>새 Mac에서 이 계정으로 로그인했어요. 내가 한 요청일 때만 승인해 주세요.</p></div></div>
           <div className="au-devact"><span className="btn sm" aria-hidden="true">거절</span><span className="btn sm primary" aria-hidden="true">승인</span></div>
         </div>
       </>
@@ -96,24 +96,24 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
     stage = (
       <>
         <div className={`au-net${off ? ' off' : ''}`}>
-          <div className="au-nn"><AI n="laptop" s={20} /><b>이 Mac</b><small>인터넷</small></div><i className="au-nl" />
-          <div className="au-nn mid"><AI n="shield" s={20} /><b>회사 VPN</b><small>{off ? '확인해 주세요' : '지나는 중'}</small></div><i className="au-nl two"><em><AI n="x" s={11} /></em></i>
-          <div className="au-nn"><AI n="server" s={20} /><b>서버</b><small>{host}</small></div>
+          <div className="au-nn"><Ico n="laptop" s={20} /><b>이 Mac</b><small>인터넷</small></div><i className="au-nl" />
+          <div className="au-nn mid"><Ico n="shield" s={20} /><b>회사 VPN</b><small>{off ? '확인해 주세요' : '지나는 중'}</small></div><i className="au-nl two"><em><Ico n="x" s={11} /></em></i>
+          <div className="au-nn"><Ico n="server" s={20} /><b>서버</b><small>{host}</small></div>
         </div>
-        <div className="au-mc au-netcard" style={{ '--k': 1 }}><AI n="lock" s={14} /><span>저장된 로그인은 이 Mac에 그대로 있어요. 연결되면 로그인 없이 이어서 열려요.</span></div>
+        <div className="au-mc au-netcard" style={{ '--k': 1 }}><Ico n="lock" s={14} /><span>저장된 로그인은 이 Mac에 그대로 있어요. 연결되면 로그인 없이 이어서 열려요.</span></div>
       </>
     );
   } else {
     stage = (
       <>
-        <div className="au-mc au-c1" style={{ '--k': 0 }}><span className="au-lab"><AI n="chat" s={13} />채널 · 주말 모임</span>
+        <div className="au-mc au-c1" style={{ '--k': 0 }}><span className="au-lab"><Ico n="chat" s={13} />채널 · 주말 모임</span>
           <div className="pv-msg"><span className="avatar tone2" style={{ width: 26, height: 26, fontSize: 11 }}>이</span><div><b>이동료</b><p>만날 시간을 정해요. <span className="mention">@나주인</span> 님 어때요?</p></div></div>
           <div className="pv-msg au-la"><span className="avatar tone1" style={{ width: 26, height: 26, fontSize: 11 }}>나</span><div><b>나주인</b><p>토요일 오후가 좋아요. 봇에게 지난 이야기를 물어볼게요.</p></div></div></div>
-        <div className="au-mc au-c2" style={{ '--k': 1 }}><span className="au-lab"><AI n="bot" s={13} />봇 · 나주인님의 봇</span>
-          <div className="pv-msg"><span className="avatar bot" style={{ width: 26, height: 26 }}><AI n="bot" s={13} /></span><div><b>나주인님의 봇</b><div className="au-swap"><p className="au-typing"><i /><i /><i /></p><p className="au-lb">지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p></div></div></div></div>
-        <div className="au-mc au-c3" style={{ '--k': 2 }}><span className="au-lab"><AI n="spark" s={13} />작업 공간</span>
-          <div className="stepl done"><span className="mk"><AI n="check" s={13} /></span>장소 후보 읽기</div>
-          <div className="stepl au-lc"><span className="mk"><span className="spin acc" /><AI n="check" s={13} /></span>메모 쓰기</div>
+        <div className="au-mc au-c2" style={{ '--k': 1 }}><span className="au-lab"><Ico n="bot" s={13} />봇 · 나주인님의 봇</span>
+          <div className="pv-msg"><span className="avatar bot" style={{ width: 26, height: 26 }}><Ico n="bot" s={13} /></span><div><b>나주인님의 봇</b><div className="au-swap"><p className="au-typing"><i /><i /><i /></p><p className="au-lb">지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p></div></div></div></div>
+        <div className="au-mc au-c3" style={{ '--k': 2 }}><span className="au-lab"><Ico n="spark" s={13} />작업 공간</span>
+          <div className="stepl done"><span className="mk"><Ico n="check" s={13} /></span>장소 후보 읽기</div>
+          <div className="stepl au-lc"><span className="mk"><i className="spin sm accent" aria-hidden="true" /></span>메모 쓰기</div>
           <div className="stepl todo"><span className="mk" />승인 요청 보내기</div></div>
       </>
     );
@@ -123,7 +123,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
       <div className="au-bhead"><Mark size={28} /><b>ohabout</b></div>
       <div className="au-bstage" data-k={scene}>{stage}</div>
       <div className="au-btxt"><p className="au-bline">사람과 각자의 봇이<br />한 채널에서 함께 일해요</p>
-        <div className="au-bfeat"><span><AI n="chat" s={13} />채널</span><span><AI n="bot" s={13} />봇</span><span><AI n="spark" s={13} />작업 공간</span></div></div>
+        <div className="au-bfeat"><span><Ico n="chat" s={13} />채널</span><span><Ico n="bot" s={13} />봇</span><span><Ico n="spark" s={13} />작업 공간</span></div></div>
       <div className="au-bfoot">{scene === 'net'
         ? <><span className={`au-dot ${info.offline ? 'warn' : 'busy'}`} />{host}에 {info.offline ? '닿지 않아요' : '연결하는 중'}</>
         : <><span className="au-dot ok" />{host}</>}</div>
@@ -166,9 +166,9 @@ function SavedAccounts({ onSwitch }) {
           <BusyButton className="au-accpick saved-account-pick" onClick={() => onSwitch(a.id)} aria-label={`${a.name || a.email}(으)로 전환`}>
             <span className={`avatar tone${a.tone ?? toneOf(a.id)}`} style={{ width: 28, height: 28, fontSize: 12 }}>{String(a.name || a.email)[0]}</span>
             <span className="grow"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
-            <span className="au-gohint">바꾸기<AI n="chev" s={12} /></span>
+            <span className="au-gohint">바꾸기<Ico n="chev" s={12} /></span>
           </BusyButton>
-          <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={`${a.name || a.email} 계정을 이 Mac에서 빼기`} title="이 Mac에서 빼기" onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><AI n="x" s={13} /></BusyButton>
+          <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={`${a.name || a.email} 계정을 이 Mac에서 빼기`} title="이 Mac에서 빼기" onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><Ico n="x" s={13} /></BusyButton>
         </div>
       ))}
     </div>
@@ -272,7 +272,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
             </>
           ) : (
             <>
-              <div className="au-ro mono" aria-label="인증번호를 받을 이메일"><AI n="mail" s={14} />{sentTo}</div>
+              <div className="au-ro mono" aria-label="인증번호를 받을 이메일"><Ico n="mail" s={14} />{sentTo}</div>
               <div className="au-fld">
                 <div className="au-lbl"><label>인증번호</label>
                   <span className="au-lacts">
@@ -297,10 +297,10 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
             </>
           )}
           {device.notice && <Note tone={approved ? 'ok' : 'info'} icon={approved ? 'check' : 'device'}>{device.notice}</Note>}
-          {accountOnly && !locked && <div className="au-note warn" role="note"><AI n="alert" s={15} /><span><Lines text="로그인된 기기 없이 재설정하면 다른 기기에서 모두 로그아웃되고, 이전 메시지는 볼 수 없을 수 있어요." /></span></div>}
+          {accountOnly && !locked && <div className="au-note warn" role="note"><Ico n="alert" s={15} /><span><Lines text="로그인된 기기 없이 재설정하면 다른 기기에서 모두 로그아웃되고, 이전 메시지는 볼 수 없을 수 있어요." /></span></div>}
           {problem && <Err><Lines text={problem} /></Err>}
           {device.state === 'waiting'
-            ? <button type="submit" className="btn primary lg au-go" disabled><span className="spin" />로그인된 기기의 승인을 기다리는 중</button>
+            ? <button type="submit" className="btn primary lg au-go" disabled><i className="spin sm" aria-hidden="true" />로그인된 기기의 승인을 기다리는 중</button>
             : <Go busy={pending === 'finish'} busyText="처리하는 중"
               disabled={!!pending || (!locked && (code.length !== 8 || password.length < pwMin || !repeat))}>{label}</Go>}
           {locked ? <button type="button" className="au-link sm c" disabled={!!pending} onClick={() => { device.clear(); setProblem(''); }}>새 기기 로그인 요청 취소</button>
@@ -496,10 +496,10 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
 
   const under = oldData && !recovering ? (
     <div className="au-under no-drag">
-      <div className="au-old old-data-note" role="note"><AI n="archive" s={16} />
+      <div className="au-old old-data-note" role="note"><Ico n="archive" s={16} />
         <span className="grow">예전 이름으로 쓰던 로그인과 기록이 남아 있어요.</span>
         <BusyButton className="btn sm" onClick={() => { setAdoptError(''); return window.room.adoptOldData().catch((e) => setAdoptError(e.message)); }}>예전 자료 가져오기</BusyButton>
-        {adoptError && <span className="au-olderr" role="alert"><AI n="alert" s={13} /><Lines text={adoptError} /></span>}
+        {adoptError && <span className="au-olderr" role="alert"><Ico n="alert" s={13} /><Lines text={adoptError} /></span>}
       </div>
     </div>
   ) : null;
@@ -513,9 +513,9 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     return (
       <Shell {...base} scene="admin" info={{ name: form.name || form.email.split('@')[0], email: waitEmail, title: form.title, cand, byOrg: who === '회사 관리자', tone: toneOf(waitEmail) }}>
         <Head title="승인을 기다리고 있어요" sub={waitingText({ ...waitInfo, email: waitEmail })} />
-        <div className="au-wait" role="status"><span className="au-pulse" /><b>{waitEmail}</b><small>5초마다 확인해요</small></div>
+        <div className="au-wait" role="status"><span className="au-live" /><b>{waitEmail}</b><small>5초마다 확인해요</small></div>
         <div className="au-stepw"><Steps items={[['done', '가입 신청을 보냈어요', `오늘 ${clock(new Date(waitSince || Date.now()))}`],
-          ...(needCode ? [['done', '메일을 확인했어요', waitEmail]] : []),
+          ...(needCode ? [['done', '이메일을 확인했어요', waitEmail]] : []),
           ['now', `${who} 승인`, `${who}가 확인하면 바로 이어져요`], ['todo', 'ohabout 시작', '승인되면 바로 들어가요']]} /></div>
         <button type="button" className="btn lg au-full" onClick={() => switchMode('login')}>로그인 화면으로</button>
       </Shell>
@@ -558,8 +558,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     <Shell {...base} scene={codeStep ? 'mail' : 'intro'} info={{ kind: 'signup', email: codeSent?.email }}>
       {codeStep ? (
         <>
-          <button type="button" className="au-back" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}><AI n="back" s={14} />가입 정보</button>
-          <Head title="메일을 확인해 주세요" sub={`${codeSent.email}로 보냈어요.\n${codeSent.minutes}분 안에 입력해 주세요.`} />
+          <button type="button" className="au-back" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}><Ico n="back" s={14} />가입 정보</button>
+          <Head title="이메일을 확인해 주세요" sub={`${codeSent.email}로 보냈어요.\n${codeSent.minutes}분 안에 입력해 주세요.`} />
           <form className="au-form" noValidate onSubmit={submit}>
             <div className="au-fld"><div className="au-lbl"><label>인증번호</label><small className="au-muted">붙여 넣어도 돼요</small></div>
               <Otp len={6} value={code} onChange={(v) => { setCode(v); setError(null); }} bad={bad('code')} autoFocus disabled={busy} label="인증번호 6자리" /></div>
@@ -598,7 +598,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
             <Go busy={busy || sending} busyText={signup ? (needCode ? '보내는 중' : '가입하는 중') : '로그인하는 중'} enter={!signup}>
               {signup ? (needCode ? '인증번호 받기' : approval ? '가입 신청하기' : '가입하기') : '로그인'}
             </Go>
-            {signup && needCode && <small className="au-hint c"><AI n="mail" s={12} />다음 단계에서 메일로 받은 6자리 번호를 넣어요.</small>}
+            {signup && needCode && <small className="au-hint c"><Ico n="mail" s={12} />다음 단계에서 이메일로 받은 6자리 번호를 넣어요.</small>}
           </form>
           <div className="au-foot">
             {signup
@@ -617,8 +617,8 @@ export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount })
   return (
     <Shell scene="net" serverUrl={serverUrl} info={{ offline: false }} links={false}>
       <Head title="서버에 연결하고 있어요" />
-      <p className="au-status" role="status"><span className="spin acc" aria-hidden="true" />네트워크나 VPN을 확인해 주세요.</p>
-      <div className="au-tries"><AI n="refresh" s={13} /><span className="au-trytxt">3초마다 다시 시도해요 · {tries}번째</span></div>
+      <p className="au-status" role="status"><i className="spin sm accent" aria-hidden="true" />네트워크나 VPN을 확인해 주세요.</p>
+      <div className="au-tries"><Ico n="refresh" s={13} /><span className="au-trytxt">3초마다 다시 시도해요 · {tries}번째</span></div>
       <BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick={() => onRetry()}>지금 다시 시도</BusyButton>
       <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>다른 계정으로 로그인</BusyButton></div>
     </Shell>
