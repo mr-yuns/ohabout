@@ -113,7 +113,7 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   const side = read('src/components/Sidebar.jsx');
   // 머리는 에이전트 목록과 같은 부품(ListHead): 제목 자리 + 오른쪽 단추 자리
   assert.match(side, /<ListHead title=\{headTitle\} label=\{list === 'home' \? '홈' : LIST_TITLE\[list\]\} tip=\{list === 'home' \? space\?\.name : undefined\} from=\{swapFrom\}>/);
-  assert.match(side, /const LIST_TITLE = \{ channel: '채널', dm: '다이렉트 메시지', alerts: '알림' \};/);
+  assert.match(side, /const LIST_TITLE = \{ channel: '채널과 다이렉트 메시지', dm: '다이렉트 메시지', alerts: '알림' \};/);
   assert.match(read('src/components/ListHead.jsx'), /<h2 className="side-title" aria-label=\{label\}>/);
   assert.match(side, /space\.isDefault \? '전체 워크스페이스' : space\.name/);
   assert.doesNotMatch(side, /<SpaceSwitcher/);
@@ -135,7 +135,7 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(read('src/shell.css'), /\.app\.side-hidden \.chat-pane\[data-corner\] \.chat-tabbar \{ padding-left: 42px; \}/);
   assert.match(read('src/shell.css'), /\.solo-body:is\(\.list-closed, \.narrow\) \.session-desk-toolbar \{ padding-left: 42px; \}/);
   // 바로 가기(내 차례·스레드·북마크)는 홈에 두지 않고 알림 목록으로(북마크는 알림 목록 맨 위 줄, components/AlertsList.jsx)
-  assert.doesNotMatch(side, /side-jumps|onTurn|onThreads|onBookmarks/);
+  assert.doesNotMatch(side, /side-jumps/);
   assert.match(read('src/components/AlertsList.jsx'), /<span className="room-title">북마크<\/span>/);
   assert.match(side, /<AgentFoot onOpen=\{onAgentSettings\} \/>/);
   assert.match(read('src/App.jsx'), /onAgentSettings=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'ai' \}\)\}/);
@@ -143,9 +143,9 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(side, /<GroupRows kind=\{groupKind\} groups=\{shownGroups\}/);
   assert.ok(!side.includes('GroupChips') && !side.includes('chat-chip'));
   for (const gone of ['side-actions', 'people-row', 'AccountMenu', 'side-action']) assert.ok(!side.includes(gone), gone);
-  for (const label of ['즐겨찾기', '안 읽은 것', '에이전트가 기다려요', '최근에 본 것', '>채널<', '>다이렉트 메시지<', '보관한 채널']) assert.ok(side.includes(label), label);
+  for (const label of ['즐겨찾기', '안 읽은 것', '에이전트가 기다려요', '최근에 본 것', 'label="채널"', 'label="다이렉트 메시지"', '보관한 채널']) assert.ok(side.includes(label), label);
   // 채널 줄은 채널 아이콘 대신 색 타일, 다이렉트 메시지는 상대 아바타 + 접속 점(채널 아이콘(네 칸)은 막대와 새로 만들기 메뉴의 '새 채널'에만)
-  assert.match(side, /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{20\} \/>/);
+  assert.match(side, /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{18\} \/>/);
   assert.equal((side.match(/Icon\.Channels/g) || []).length, 1);
   assert.ok(!side.includes('Icon.Hash'));
 });

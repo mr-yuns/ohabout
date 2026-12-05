@@ -65,7 +65,7 @@ const MESSAGE_FIELDS = ['kind', 'asAi', 'files', 'parentId', 'threadId', 'target
 // botHandoff(넘기기 카드)는 아래에서 따로 다뤄요: 제목·요약은 잠긴 덩어리(handoff)에만, 서버로는 상태 { state:'ask', open? }만 가요.
 // svcMentions·svcBot·svcAskedBy: 서비스 봇 부르기와 봇 결과 글 표지(서버가 확인하는 번호만, server/src/svcBots.js)
 const MESSAGE_META_FIELDS = ['replyTo', 'decisionMessageId', 'error', 'shared', 'needsDecision', 'dueAt', 'decisionKind', 'redraft', 'mentionAll', 'questionChanged', 'botRequestBy', 'botHop', 'botHandoffOf',
-  'svcMentions', 'svcBot', 'svcAskedBy'];
+  'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles']; // fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만)
 // 서버가 준 meta 가운데 내용이 들어갈 수 있는 칸. 풀기 전에 지워, 잠긴 덩어리에서 나온 값만 화면·찾기·AI 로 가게 합니다.
 const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder'];
 // 서비스 봇 글의 봇 이름 칸(core/botName.mjs svcNameField 와 같은 규칙. 이 파일은 server/test/support 에 사본이 있어 다른 핵심 모듈을 더 들이지 않아요)

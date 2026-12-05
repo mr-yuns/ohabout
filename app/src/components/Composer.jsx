@@ -128,6 +128,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [pick, setPick] = useState(0);
   const [anchor, setAnchor] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [alsoChannel, setAlsoChannel] = useState(false); // 스레드 입력칸: 답글을 채널에도 함께 올리기
   const timers = useTimers(); // 입력칸이 사라지면 함께 지워지는 타이머(포커스를 잃은 뒤 목록 닫기)
   const [slash, setSlash] = useState(null); // 맨 앞에서 "/명령" 을 치는 중이면 { query }
   const [rewriteOpen, setRewriteOpen] = useState(false);
@@ -638,7 +639,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         // 고른 글은 질문 본문과 함께 잠가 보냅니다(content.mjs). 서버로는 평문이 나가지 않습니다.
         ...(quotes.length ? { quotes } : {}),
       }
-      : { kind: 'chat', body: wireBody, mentions, files: files.map((f) => f.id),
+      : { kind: 'chat', body: wireBody, mentions, files: files.map((f) => f.id), ...(threadMode && alsoChannel ? { alsoChannel: true } : {}),
         ...(threadMode ? directReplyBasis(threadRoot, user.id) : reply?.basis),
         meta: { ...(mentionAll ? { mentionAll: true } : {}), ...(aiMentions.length ? { aiMentions: [...new Set(aiMentions)] } : {}), ...(svc.ids.length ? { svcMentions: svc.ids } : {}), ...(reply ? { replyTo: reply.id } : {}) } };
     if (asking) composerMemo.save(draftKey, { asking, targets, due, needsDecision, decisionKind, picked: picked.current, pickedAi: pickedAi.current, quotes, replyTo: reply, questionClientId: payload.clientId });
@@ -655,6 +656,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       // 일반 글은 화면에 그릴 글자·첨부 이름도 함께 넘깁니다(App 이 보낼 줄에 넣고 곧바로 돌아옴). 질문은 지금처럼 서버가 받을 때까지 기다립니다.
       if (scheduleAt) await window.room.scheduledAdd(roomId, payload, scheduleAt);
       else await onSend(payload, asking ? undefined : { text: wireBody, files: files.map(({ id, name, size, image }) => ({ id, name, size, image })) }, retryQuestion);
+      setAlsoChannel(false); // "채널에도 보내기"는 보낸 글마다 다시 골라요
       // 보낸 글의 초안을 지웁니다. 보내는 사이 새로 쓰기 시작한 글이 있으면 그 글을 초안으로 저장합니다
       // (보내는 동안에는 초안 저장을 건너뛰므로, 여기서 저장하지 않으면 다음 글자를 칠 때까지 저장되지 않습니다).
       const sameEditor = input.current && draftKeyRef.current === draftKey;
@@ -935,7 +937,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {scheduledHere.length > 0 && (
           <button type="button" className="link-btn" onClick={() => setScheduledOpen(true)}><Icon.Clock size={12} />{scheduledLine(scheduledHere)}</button>
         )}
-        <AutoTextarea ref={input} className="composer-input" aria-label="메시지" role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list value={text} min={24} max={200} placeholder={placeholder}
+        <AutoTextarea ref={input} className="composer-input" aria-label="메시지" role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list value={text} min={36} max={200} placeholder={placeholder}
           onPaste={attach.onPaste}
           onBeforeInput={e => { beforeEdit.current = { start: e.target.selectionStart, end: e.target.selectionEnd }; }}
           onChange={(e) => {
@@ -984,6 +986,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           </>}
           <span className="grow" />
           {/* 글쇠 안내: 입력칸이 넉넉할 때만 보여요(shell.css 의 @container composer) */}
+          {threadMode && <label className="c-also"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />채널에도 보내기</label>}
           <span className="composer-keys" aria-hidden="true"><Kbd keys="↵" />보내기<Kbd keys="⇧↵" />줄바꿈</span>
           {!threadMode && <ToolIcon label="예약 전송" disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{num(body.length)} / {num(MSG_LIMIT)}자</span>}

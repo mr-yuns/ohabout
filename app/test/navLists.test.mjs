@@ -139,20 +139,25 @@ test('키보드 순서(sidebarOrder)는 지금 보이는 목록의 순서: 홈·
   assert.deepEqual(sidebarOrder(rooms, { list: 'agent' }), [1, 11, 2, 3, 4, 10]);
   // 홈: 안 읽은 것 → 최근에 본 것
   assert.deepEqual(sidebarOrder(rooms, { list: 'home', recent: [4, 2, 11] }), [1, 2, 10, 4, 11]);
-  // 채널: 즐겨찾기(채널만) → 채널
-  assert.deepEqual(sidebarOrder(rooms, { list: 'channel' }), [1, 2, 3, 4]);
+  // 채널(채널과 다이렉트 메시지 한 목록): 별표한 채널 → 채널 → 다이렉트 메시지(별표 상관없이 모두, ⌥↑↓·⌘숫자가 다이렉트 메시지도 지나가요)
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel' }), [1, 2, 3, 4, 10, 11]);
+  // 접은 묶음(secFold)의 방은 건너뜀
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', secFold: { dm: true } }), [1, 2, 3, 4]);
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', secFold: { ch: true } }), [1, 10, 11]);
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', secFold: { fav: true } }), [2, 3, 4, 10, 11]);
   // 다이렉트 메시지: 즐겨찾기(다이렉트 메시지만) → 다이렉트 메시지
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm' }), [11, 10]);
   // 고른 그룹: 그 목록의 종류만, 목록 순서대로
   const groups = [{ id: 'g2', name: '디자인', roomIds: [10, 4, 2] }];
-  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups, groupSel: 'g2' }), [2, 4]);
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups, groupSel: 'g2' }), [2, 4, 10]); // 합친 목록은 섞인 그룹의 다이렉트 메시지도 보여요
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups: [{ id: 'd-g1', name: '자주', roomIds: [10, 11] }], groupSel: 'd-g1' }), [10, 11]); // 다이렉트 메시지 전용 그룹 칩
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm', groups, groupSel: 'g2' }), [10]);
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm', groups, groupSel: 'gone' }), [11, 10]);
   // 전체 워크스페이스: 채널은 워크스페이스 묶음 순서, 접은 묶음은 뺌
   const spaces = [{ id: 1, isDefault: true, name: '전체' }, { id: 2, name: 'A' }, { id: 3, name: 'B' }];
   const spaced = [{ id: 1, joined: true, spaceId: 3 }, { id: 2, joined: true, spaceId: 2 }, { id: 5, joined: true, spaceId: 1 }, { id: 6, joined: true, dm: {}, spaceId: 1 }];
-  assert.deepEqual(sidebarOrder(spaced, { list: 'channel', space: spaces[0], spaces }), [5, 2, 1]); // 전체 → A → B(이름순)
-  assert.deepEqual(sidebarOrder(spaced, { list: 'channel', space: spaces[0], spaces, folded: (id) => id === 2 }), [5, 1]);
+  assert.deepEqual(sidebarOrder(spaced, { list: 'channel', space: spaces[0], spaces }), [5, 2, 1, 6]); // 전체 → A → B(이름순)
+  assert.deepEqual(sidebarOrder(spaced, { list: 'channel', space: spaces[0], spaces, folded: (id) => id === 2 }), [5, 1, 6]);
   assert.deepEqual(sidebarOrder(spaced, { list: 'dm', space: spaces[0], spaces }), [6]);
 });
 

@@ -541,7 +541,7 @@ function SessionList({ shown = true, beside = false, motion = null, onMotionEnd 
           보기(최근순·에이전트별·폴더별)를 고르고, 구분선 아래 여러 작업 선택(선택 중이면 끝내기). 목록 새로 고침은 맨 위에서 당겨서 합니다(PullRefresh). */}
       <ListHead title="에이전트" label="에이전트" onTitle={() => { scrollTo(0); setFocusId(''); }} from={swapFrom}>
         <Select value={historyView} aria-label="정렬과 보기" menuWidth={280}
-          trigger={({ expanded, toggle }) => <IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort size={15} /></IconButton>}
+          trigger={({ expanded, toggle }) => <IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort2 size={15} /></IconButton>}
           footer={(close) => <MenuItem icon={<Icon.Select size={16} />} disabled={!picking && (busyAll || !filtered.length)} onClick={() => { close(); setPicking(picking ? null : pickStart()); }}>{picking ? '선택 끝내기' : '여러 작업 선택'}</MenuItem>}
           options={[{ value: 'recent', label: '최근순' }, { value: 'agent', label: '에이전트별' }, { value: 'folder', label: '폴더별' }]}
           onChange={(value) => {

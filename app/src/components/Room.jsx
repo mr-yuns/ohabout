@@ -188,9 +188,10 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {room.archived && <span className="chip">보관됨</span>}
       </div>
       <div className="room-tools no-drag">
-        {fit.people && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={`구성원 ${activeCount(members)}명 보기`} title={`구성원 ${activeCount(members)}명`} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
+        {fit.people && !room.dm && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={`구성원 ${activeCount(members)}명 보기`} title={`구성원 ${activeCount(members)}명`} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
           {shown.map((m) => <Avatar key={m.userId} id={m.userId} name={m.name} letter={letters.get(String(m.name || '').trim())} size="sm" />)}
           {members.length > shown.length && <span className="stack-more">+{members.length - shown.length}</span>}
+          {headBots(members) > 0 && <Avatar ai id={0} name="봇" size="sm" />}
         </button>}
         {/* 서비스 봇 수 칩(설계안 7.5 끝): 구성원 얼굴 옆, 누르면 ⋯ › 서비스 봇 창. 둔 봇이 없거나 서비스 봇을 끈 계정이면 없음 */}
         {svcCount > 0 && fit.people && !room.archived && <button type="button" className="svc-head-chip" aria-label={`서비스 봇 ${svcCount}개 보기`} title={`${thisRoom(room, '의')} 서비스 봇 ${svcCount}개`} onClick={() => onRoomAction(room.id, 'svcBots')}>
@@ -202,11 +203,11 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {onSearch && fit.search && <IconButton label="메시지 찾기" shortcut="⌘F" onClick={onSearch}><Icon.Search size={16} /></IconButton>}
         {/* 내 AI·대화 정보는 오른쪽 칸 하나의 두 탭이라 단추도 하나예요(2026-11 사용자 결정). 누르면 내 AI 탭으로 열고, 열려 있으면 칸을 닫아요.
             확인할 답이 있으면(예전 [내 AI] 단추의 점) 내 AI 탭이 보이지 않는 동안 이 단추에 점을 찍어요. */}
+        {fit.extraIcons && onShowBookmarks && <IconButton label="북마크" onClick={onShowBookmarks}><Icon.Bookmark size={16} /></IconButton>}
+        {fit.extraIcons && onPopout && <IconButton label="새 창에서 열기" onClick={onPopout}><Icon.Out size={16} /></IconButton>}
         <IconButton data-pane-keep={preview || undefined} className="side-pane-btn" label={`작업 공간·${infoTitle(snap.room)}`} shortcut={me ? '⌘J' : ''} active={aiOn || infoOn} aria-pressed={aiOn || infoOn} onClick={() => onPanel('side')}>
           <Icon.PanelRight size={16} />{me && aiDot && !aiOn && <i className="head-dot" aria-hidden="true" />}
         </IconButton>
-        {fit.extraIcons && onShowBookmarks && <IconButton label="북마크" onClick={onShowBookmarks}><Icon.Bookmark size={16} /></IconButton>}
-        {fit.extraIcons && onPopout && <IconButton label="새 창에서 열기" onClick={onPopout}><Icon.Out size={16} /></IconButton>}
         <IconButton label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
         </div>
       </div>
@@ -235,12 +236,14 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
   );
 }
 
+const headBots = (members) => (members || []).filter((m) => !m.disabled && m.ai && m.ai !== 'none').length;
+
 // 머리 줄 제목 아래 한 줄: 그룹 대화는 "구성원 N명 · 봇 M"(이 대화에서 쉬지 않는 봇만), 다이렉트 메시지는 상대의 접속 상태
 function headSub(room, members, online) {
   if (room.dm) return online?.has(room.dm.userId) ? '접속 중' : '접속하지 않음';
   const active = (members || []).filter((m) => !m.disabled);
   const bots = active.filter((m) => m.ai && m.ai !== 'none').length;
-  return `구성원 ${active.length}명${bots ? ` · 봇 ${bots}` : ''}`;
+  return `구성원 ${active.length}명${bots ? ` · 봇 ${bots}` : ''}${room.description ? ` · ${room.description}` : ''}`;
 }
 
 // 처음 여는 방을 받는 동안의 자리표시: 빈 화면 대신 머리글(방 이름)과 글 자리, 입력칸 자리를 한 번 보입니다.

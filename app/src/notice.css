@@ -1,7 +1,7 @@
 /* 방 상단 공지 줄(방에 고정된 글)과 입력칸 위 안내 줄. 새 색 없이 기존 토큰만 씁니다. */
 
 /* ---------- 공지 줄 ---------- */
-.notice-bar { flex: none; position: relative; z-index: 4; margin-top: 52px; /* 머리글(.room-header)은 위에 겹쳐 떠 있어 그 아래로 내립니다. */ background: var(--surface); border-bottom: 1px solid var(--line-soft); }
+.notice-bar { flex: none; position: relative; z-index: 4; margin-top: var(--head-h); /* 머리글(.room-header)은 위에 겹쳐 떠 있어 그 아래로 내립니다. */ background: var(--surface); border-bottom: 1px solid var(--line-soft); }
 .notice-row, .notice-inner { max-width: calc(var(--col) + 48px); margin: 0 auto; padding: 0 var(--cmp-gutter); }
 .notice-head { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 0; font-size: var(--fs-sm); color: var(--ink-2); text-align: left; border-radius: var(--r-sm); }
 .notice-head:hover .notice-chev { background: var(--hover); color: var(--ink); }
