@@ -498,13 +498,14 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
 
   // 일반 글(낙관적 보내기, Mac 과 같음): 누르면 입력칸을 비우고 글을 바로 목록 끝에 흐리게 그립니다(roomDraft.js 의 post).
   // 서버 답이 오면 같은 자리에서 진짜 글로 바뀌고, 실패하면 그 글 아래 빨간 안내와 [다시 보내기]·[삭제]가 붙어요.
-  const deliver = async (item, also = false) => {
+  const deliver = async (item) => {
     const out = await room.api('POST', `/api/rooms/${roomId}/messages`, item.body);
     await receiveSent(out, item.cid);
-    // 채널에도 올리기: 같은 글을 채널 본문에 한 번 더 보내요(서버는 meta.fromThread 만 보고 내용은 몰라요). 실패해도 스레드 답글은 그대로예요.
-    if (also && item.body?.threadId) {
-      const { threadId: root, clientId, ...rest } = item.body;
-      try { await room.api('POST', `/api/rooms/${roomId}/messages`, { ...rest, meta: { ...(rest.meta || {}), fromThread: Number(root) } }); } catch (e) { toast(errorText(e), 'bad'); }
+    // 채널에도 올리기: 스레드 답글이 서버에 닿은 뒤에만, 같은 글을 채널 본문에 한 번 더 보내요(Mac 과 같음: 멘션·봇 호출·첨부 없이 meta 를 새로 만듦, 첨부는 "파일 N개" 표시만).
+    // 그 줄(item.also)에 붙어 있어 [다시 보내기]에도 이어져요. 실패해도 스레드 답글은 그대로예요.
+    if (item.also) {
+      const { rootId, body, files } = item.also;
+      try { await room.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body, meta: { fromThread: rootId, ...(files ? { fromThreadFiles: files } : {}) } }); } catch (e) { toast(errorText(e), 'bad'); }
     }
     after();
   };
@@ -517,7 +518,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     const svc = svcBotsIn(draft.snapshot(), svcRoom?.bots, snap?.members, threadId);
     if (svc.error) { haptic('bad'); draft.update({ error: svc.error }); return null; }
     if (newer.current) { draft.position = null; initialPosition.current = null; load(true); } // 예전 범위를 보던 중이면 최신으로 가서 보낸 글이 보이게
-    return draft.post((fields, cid) => outItem({ roomId, threadId, body: requestBody({ ...fields, clientId: cid }), text: fields.text, files: fields.files, me, cid }), (item) => deliver(item, alsoRef.current));
+    const withCopy = alsoRef.current && !!threadId;
+    if (withCopy) setAlsoChannel(false); // 보낸 글마다 다시 골라요
+    return draft.post((fields, cid) => {
+      const body = requestBody({ ...fields, clientId: cid });
+      return outItem({ roomId, threadId, body, text: fields.text, files: fields.files, me, cid, also: withCopy ? { rootId: Number(threadId), body: body.body, files: (body.files || []).length } : null });
+    }, deliver);
   };
   const deliverRef = useRef(deliver);
   deliverRef.current = deliver;

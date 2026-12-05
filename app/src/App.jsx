@@ -2761,7 +2761,13 @@ export default function App() {
       setThread((cur) => (cur && !cur.hasNewer && cur.roomId === it.roomId && cur.rootId === it.threadId && cur.replies ? { ...cur, replies: tagCid(cur.replies.some((x) => x.id === real.id) ? cur.replies : [...cur.replies, reply], real.id, it.cid) } : cur));
       setSnap((s) => applyThreadPost(s, it.roomId, real, messages));
     }
+    if (real && it.also) sendThreadCopy(it.roomId, it.also);
     updateOutbox((list) => list.filter((x) => x.cid !== it.cid));
+  }
+  // "채널에도 보내기" 사본: 멘션·봇 호출 없이 meta 를 새로 만들어 채널 본문에 한 번. 실패해도 스레드 답글은 그대로예요.
+  async function sendThreadCopy(toRoom, also) {
+    try { await api('POST', `/api/rooms/${toRoom}/messages`, { kind: 'chat', body: also.body, meta: { fromThread: also.rootId, ...(also.files ? { fromThreadFiles: also.files } : {}) } }); }
+    catch (e) { notify(e.message || '채널에는 올리지 못했어요.', null, 'error'); }
   }
   async function sendOne(cid) {
     const it = outboxRef.current.find((x) => x.cid === cid);
@@ -2795,8 +2801,8 @@ export default function App() {
     sendChains.current.set(key, run.catch(() => {}));
   }
   // 입력칸에서 보낸 일반 글을 줄에 넣고 곧바로 돌아갑니다(입력칸은 바로 비고, 글은 방에 "보내는 중"으로 보임).
-  function enqueue(toRoom, threadId, body, view) {
-    const it = outItem({ roomId: toRoom, threadId, body, text: view.text, files: view.files, me: userRef.current, connected: connectedRef.current });
+  function enqueue(toRoom, threadId, body, view, also = null) {
+    const it = outItem({ roomId: toRoom, threadId, body, text: view.text, files: view.files, me: userRef.current, connected: connectedRef.current, also });
     updateOutbox((list) => [...list, it]);
     // 옛 글을 보던 중이면 최신 쪽으로 돌아와 내 글을 보여 줍니다.
     if (!threadId && snapRef.current?.room.id === toRoom && snapRef.current.hasNewer) loadRoom(toRoom, { keepMarker: true, latest: true }).catch(() => {});
@@ -2950,21 +2956,19 @@ export default function App() {
         if (generation === sessionGen.current) notify(e.message, null, 'error');
       }
     },
-    // 스레드 답글을 채널에도 함께 올리기: 답글은 스레드에 그대로 남기고, 같은 글을 채널 본문에 한 번 더 보내요(서버는 meta.fromThread 만 보고 내용은 몰라요).
-    postThread: async (body, view) => {
+    // 스레드 답글을 채널에도 함께 올리기: 답글이 서버에 닿은 뒤에 같은 글을 채널 본문에 한 번 더 보내요(답글이 실패하면 사본도 보내지 않음).
+    // 사본에는 멘션·봇 호출·첨부를 넣지 않아요(알림·봇 호출이 두 번 가지 않게, 이미 답글에 붙은 파일은 서버가 다시 붙이지 못함). 첨부는 "파일 N개" 표시만(meta.fromThreadFiles).
+    postThread: (body, view) => {
       const { alsoChannel, ...rest } = body;
       const rootId = threadRef.current?.rootId;
-      const done = await actions.postThreadOnly(rest, view);
-      if (alsoChannel && rootId != null && body.kind === 'chat') {
-        try { await api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: body.body, mentions: body.mentions, files: body.files, meta: { fromThread: rootId } }); }
-        catch (e) { notify(e.message || '채널에는 올리지 못했어요.', null, 'error'); }
-      }
-      return done;
+      const also = alsoChannel && rootId != null && body.kind === 'chat' ? { rootId, body: body.body, files: (body.files || []).length } : null;
+      return actions.postThreadOnly(rest, view, also);
     },
-    postThreadOnly: (body, view) => (view && body.kind === 'chat' && threadRef.current ? enqueue(roomId, threadRef.current.rootId, body, view) : act(async () => {
+    postThreadOnly: (body, view, also = null) => (view && body.kind === 'chat' && threadRef.current ? enqueue(roomId, threadRef.current.rootId, body, view, also) : act(async () => {
       const t = threadRef.current;
       const { messages } = await api('POST', `/api/rooms/${roomId}/messages`, { ...body, threadId: t.rootId });
       const reply = messages[0];
+      if (also) sendThreadCopy(roomId, also);
       if (t.hasNewer && t.viewId === threadRef.current?.viewId) readThreadPage(t, 'latest');
       setThread((cur) => (cur && !cur.hasNewer && cur.roomId === roomId && cur.rootId === t.rootId && cur.replies && !cur.replies.some((x) => x.id === reply.id) ? { ...cur, replies: [...cur.replies, reply] } : cur));
       setSnap((s) => applyThreadPost(s, roomId, reply, messages));

@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { appClient } from './support/client.js';
+import { appClient, fileTransport } from './support/client.js';
 import { createRoomServer } from '../src/server.js';
 
 let srv, base;
@@ -27,7 +27,7 @@ before(async () => {
 });
 after(() => srv.close());
 
-const call = appClient(rawCall);
+const call = appClient(rawCall, { files: fileTransport(() => base) });
 async function rawCall(method, path, body, token) {
   const res = await fetch(base + path, {
     method,
@@ -56,7 +56,6 @@ test('스레드 답글을 채널에도: 채널 글에 fromThread 표시가 남�
   const reply = (await post(room, T.b, '답글', null, { threadId: root.id })).messages[0];
   assert.equal(reply.threadId, root.id);
   const copy = (await post(room, T.b, '답글', { fromThread: root.id })).messages[0];
-  console.log('RAW', JSON.stringify(await rawCall('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: 'q', meta: { fromThread: root.id } }, T.b)).slice(0,500));
   assert.equal(copy.meta.fromThread, root.id);
   assert.equal(copy.threadId, null); // 채널 본문에 보임
   const timeline = (await call('GET', `/api/rooms/${room}`, null, T.a)).messages || [];
@@ -68,4 +67,26 @@ test('스레드 답글을 채널에도: 채널 글에 fromThread 표시가 남�
   const other = await newRoom([]);
   const cross = await rawCall('POST', `/api/rooms/${other}/messages`, { kind: 'chat', body: 'x', meta: { fromThread: root.id } }, T.a);
   assert.equal(cross.status, 400);
+});
+
+test('스레드 답글에 첨부가 있으면: 같은 파일을 사본에 다시 붙이면 거절, 사본에는 파일 수(fromThreadFiles)만 표시', async () => {
+  const room = await newRoom([ID.b]);
+  const root = (await post(room, T.a, '원글')).messages[0];
+  const fileId = (await call.content(T.b).uploadFile(room, Buffer.from('첨부 내용'), { name: '표.txt', mime: 'text/plain' })).id;
+  const reply = (await post(room, T.b, '파일을 올려요', null, { threadId: root.id, files: [fileId] })).messages[0];
+  assert.equal(reply.threadId, root.id);
+  // 이미 답글에 붙은 파일은 사본에 다시 붙일 수 없어요.
+  const again = await rawCall('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: 'x', files: [fileId], meta: { fromThread: root.id } }, T.b);
+  assert.equal(again.status, 400);
+  assert.equal(again.error?.code, 'bad_file');
+  const copy = (await post(room, T.b, '파일을 올려요', { fromThread: root.id, fromThreadFiles: 1 })).messages[0];
+  assert.equal(copy.meta.fromThread, root.id);
+  assert.equal(copy.meta.fromThreadFiles, 1);
+  assert.equal(copy.meta.files, undefined);
+  for (const bad of [0, -1, 99, 1.5, '2']) {
+    const r = await rawCall('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: 'x', meta: { fromThread: root.id, fromThreadFiles: bad } }, T.b);
+    assert.equal(r.status, 400, `fromThreadFiles ${bad}`);
+  }
+  const lone = await rawCall('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: 'x', meta: { fromThreadFiles: 1 } }, T.b);
+  assert.equal(lone.status, 400); // 원글 표시 없이는 받지 않음
 });
