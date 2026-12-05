@@ -298,12 +298,7 @@ input[type="checkbox"], input[type="radio"] {
 .callout { padding: 10px 12px; border-radius: var(--r-md); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; }
 .callout.ok { background: var(--ok-bg); color: var(--ok-ink); }
 
-/* ---------- 로그인 ---------- */
-/* 폼은 세로 가운데가 아니라 위에서 같은 거리에 둡니다: 로그인·가입·안내를 오가도 로고와 제목이 같은 자리에 있게(점검: 화면을 오가면 제목이 덜컥 움직임). */
-/* 로그인 전 화면(docs/design/screens/login.md): 가운데 한 줄 폼. 머리(로고·제목·설명)는 가운데, 입력칸 이름표는 왼쪽, 아래 안내는 가운데. */
 .ohabout-mark { background: currentColor; mask: url("./assets/ohabout-mark.svg") center / contain no-repeat; }
-/* 비밀번호 이름표 줄 오른쪽 끝의 '비밀번호를 잊었나요?' */
-/* 고객 지원·정책 링크: 창 맨 아래 가운데. 폼이 길면(인증번호 칸 등) 겹치지 않고 그 아래로 밀립니다. */
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 

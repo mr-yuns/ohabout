@@ -3,11 +3,11 @@
   --m-bg: var(--tray); --m-field: color-mix(in srgb, var(--chip) 80%, var(--tray)); --m-sep: color-mix(in srgb, var(--ink) 15%, transparent); --m-press: color-mix(in srgb, var(--ink) 7%, transparent);
   --m-danger-t: var(--danger);
 }
-:root[data-theme="dark"] .m-auth, :root[data-theme="dark"] .m-splash, :root[data-theme="dark"] .m-center { --m-bg: var(--bg); --m-field: color-mix(in srgb, var(--surface) 70%, var(--ink-2)); --m-danger-t: var(--danger-ink); }
+:root[data-theme="dark"] .m-auth, :root[data-theme="dark"] .m-splash, :root[data-theme="dark"] .m-center { --m-bg: var(--bg); --m-field: var(--field); --m-danger-t: var(--danger-ink); }
 .m-auth, .m-splash, .m-center { position: absolute; inset: 0; background: var(--m-bg); color: var(--ink); font-size: 16px; line-height: 1.5; }
 .m-auth { overflow-y: auto; padding: calc(var(--top) + 8px) 24px calc(var(--bottom) + 20px); display: flex; flex-direction: column; scrollbar-width: none; }
 .m-auth .top { height: 44px; display: flex; align-items: center; margin: 0 -16px 4px; }
-.m-auth h2 { font-size: 28px; font-weight: 600; margin: 8px 0 8px; letter-spacing: -.01em; line-height: 1.2; } .m-auth .lead { font-size: 15px; color: var(--sub); margin: 0 0 24px; text-wrap: balance; }
+.m-auth h1 { font-size: 28px; font-weight: 600; margin: 8px 0 8px; letter-spacing: -.01em; line-height: 1.2; } .m-auth .lead { font-size: 15px; color: var(--sub); margin: 0 0 24px; text-wrap: balance; }
 .m-auth .step { font-size: 13px; color: var(--accent-ink); font-weight: 600; display: flex; align-items: center; gap: 8px; } .m-auth .step .bars { display: flex; gap: 4px; } .m-auth .step .bars i { width: 18px; height: 4px; border-radius: 2px; background: var(--m-field); } .m-auth .step .bars i.on { background: var(--accent); }
 .m-auth form, .m-auth .flds { display: flex; flex-direction: column; gap: 16px; margin: 0; }
 .m-auth .grow { flex: 1; min-height: 20px; } .m-auth .alt { text-align: center; font-size: 14.5px; color: var(--sub); margin: 0; } .m-auth .alt .m-link { margin-left: 4px; }
@@ -15,7 +15,8 @@
 .m-brand svg { width: 40px; height: 40px; } .m-brand svg path { stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .m-brand.sm { width: 52px; height: 52px; border-radius: var(--m-brand-r-sm); } .m-brand.sm svg { width: 28px; height: 28px; }
 .m-splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
-.m-splash .wm { font-size: 22px; font-weight: 600; letter-spacing: -.01em; } .m-splash .wait { position: absolute; top: calc(50% + 84px); display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 13px; } .m-splash .wait .m-center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 60px 32px 40px; gap: 8px; }
+.m-splash .wm { font-size: 22px; font-weight: 600; letter-spacing: -.01em; } .m-splash .wait { position: absolute; top: calc(50% + 84px); display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 13px; }
+.m-center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 60px 32px 40px; gap: 8px; }
 .m-center .ring { width: 72px; height: 72px; border-radius: 50%; background: var(--m-field); display: grid; place-items: center; color: var(--sub); margin-bottom: 12px; } .m-center .ring.warn { background: var(--warn-bg); color: var(--warn-ink); } .m-center .ring.acc { background: var(--accent-soft); color: var(--accent-ink); }
 .m-center b { font-size: 20px; font-weight: 600; } .m-center p { margin: 0; font-size: 15px; color: var(--sub); text-wrap: balance; max-width: 280px; } .m-center .acts2 { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 24px; }
 .m-auth svg.i, .m-center svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -40,3 +41,9 @@
 .m-auth .tone3, .m-center .tone3 { background: var(--t3-bg); color: var(--t3-ink); } .m-auth .tone4, .m-center .tone4 { background: var(--t4-bg); color: var(--t4-ink); } .m-auth .tone5, .m-center .tone5 { background: var(--t5-bg); color: var(--t5-ink); }
 .m-authinfo { display: flex; gap: 8px; align-items: flex-start; padding: 12px 16px; border-radius: var(--r-md); background: var(--m-field); font-size: 14.5px; line-height: 1.5; margin: 8px 0 0; }
 .m-auth .links { display: flex; justify-content: center; gap: 14px; padding-top: 14px; } .m-auth .links a { color: var(--muted); font-size: 12px; text-decoration: none; }
+
+.m-auth .m-link, .m-center .m-link, .m-auth .m-ib, .m-center .m-btn.text { background: transparent; box-shadow: none; min-height: 0; }
+.m-auth .m-in { background: var(--m-field); }
+
+/* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 그만큼 아래를 비워, 입력칸과 단추가 키보드 위로 함께 올라옵니다. */
+html.kb .m-auth { padding-bottom: calc(var(--bottom) + 20px + var(--kb, 0px)); }

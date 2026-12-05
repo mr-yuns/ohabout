@@ -63,7 +63,7 @@ export function Match({ a, b }) {
 }
 
 // 인증번호 칸(6자리·8자리): 한 칸에 한 글자, 자동으로 다음 칸, 붙여 넣기 지원
-export function Otp({ len, value, onChange, bad, disabled, autoFocus, label }) {
+export function Otp({ len, value, onChange, bad, disabled, autoFocus, label, describedBy }) {
   const refs = useRef([]);
   useEffect(() => { if (autoFocus) refs.current[0]?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const put = (digits, from) => {
@@ -76,9 +76,9 @@ export function Otp({ len, value, onChange, bad, disabled, autoFocus, label }) {
     if (len === 8 && i === 4) cells.push(<i key="dash" className="au-dash" aria-hidden="true" />);
     cells.push(
       <input key={i} ref={(el) => { refs.current[i] = el; }} className={`au-cell${value[i] ? ' filled' : ''}`} inputMode="numeric"
-        autoComplete={i ? 'off' : 'one-time-code'} maxLength={1} value={value[i] || ''} aria-label={`${i + 1}번째 자리`} disabled={disabled}
+        autoComplete={i ? 'off' : 'one-time-code'} maxLength={1} value={value[i] || ''} aria-label={`${i + 1}번째 자리`} aria-describedby={describedBy} disabled={disabled}
         onChange={(e) => { const d = e.target.value.replace(/\D/g, ''); if (d) put(d, i); }}
-        onKeyDown={(e) => { if (e.key === 'Backspace' && !value[i] && i) { onChange(value.slice(0, i - 1)); refs.current[i - 1]?.focus(); } else if (e.key === 'Backspace') onChange(value.slice(0, i)); }}
+        onKeyDown={(e) => { if (/^\d$/.test(e.key) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); put(e.key, i); return; } if (e.key === 'ArrowLeft' && i) { e.preventDefault(); refs.current[i - 1]?.focus(); return; } if (e.key === 'ArrowRight' && i < len - 1) { e.preventDefault(); refs.current[i + 1]?.focus(); return; } if (e.key === 'Backspace' && !value[i] && i) { onChange(value.slice(0, i - 1)); refs.current[i - 1]?.focus(); } else if (e.key === 'Backspace') onChange(value.slice(0, i)); }}
         onPaste={(e) => { const d = e.clipboardData.getData('text').replace(/\D/g, ''); if (d) { e.preventDefault(); put(d, 0); } }} />,
     );
   }

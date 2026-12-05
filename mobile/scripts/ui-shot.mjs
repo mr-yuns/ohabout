@@ -230,7 +230,28 @@ try {
     for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back')}.pop()`, '뒤로'); await delay(SETTLE); }
     await tap(label('홈', '.tabbar button'), '홈 탭');
   };
-  const steps = async (list) => {
+  // 로그인 전 화면의 React 상태를 직접 지정합니다: { "fiber": { "match": [앞쪽 상태 값들("*" 는 아무 값)], "set": { "자리": 값 } } }.
+// 앞쪽 상태 값들이 모두 맞는 첫 함수 컴포넌트를 찾아 그 자리의 useState 를 바꿉니다(맞는 곳이 없으면 멈춰서, 상태 순서가 바뀐 것을 알려 줍니다).
+const SET_FIBER = (spec) => `(() => {
+  const host = document.getElementById('root'); const key = Object.keys(host).find((k) => k.startsWith('__reactContainer$')); if (!key) return 'no react root';
+  const match = ${JSON.stringify(spec.match)}; const set = ${JSON.stringify(spec.set)};
+  for (const top of [host[key], host[key].alternate]) {
+  const stack = [top];
+  while (stack.length) {
+    const f = stack.pop(); if (!f) continue;
+    if (typeof f.type === 'function' && f.memoizedState) {
+      const hs = []; for (let s = f.memoizedState; s && hs.length < match.length; s = s.next) if (s.queue && s.queue.dispatch) hs.push(s);
+      if (hs.length === match.length && match.every((m, i) => m === '*' || JSON.stringify(hs[i].memoizedState) === JSON.stringify(m))) {
+        for (const [i, v] of Object.entries(set)) hs[+i].queue.dispatch(v);
+        return 'ok';
+      }
+    }
+    if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child);
+  }
+  }
+  return '맞는 컴포넌트가 없어요: ' + JSON.stringify(match);
+})()`;
+const steps = async (list) => {
     for (const step of list) {
       if (step.click) await tap(label(step.click, step.scope || 'button', step.includes), step.click);
       else if (step.clickCss) await tap(`document.querySelectorAll(${css(step.clickCss)})[${step.nth || 0}]`, step.clickCss);
@@ -240,6 +261,7 @@ try {
       else if (step.eval) await read(step.eval);
       else if (step.has) await has(step.has);
       else if (step.wait) await delay(step.wait);
+      else if (step.fiber) { const r = await read(SET_FIBER(step.fiber)); if (r !== 'ok') throw new Error('상태 지정 실패: ' + r); }
       else if (step.stop) { await room.close().catch(() => {}); }
       else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
       await delay(SETTLE);

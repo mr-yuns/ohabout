@@ -40,14 +40,13 @@
 
 /* ---------- 로그인 전 화면의 틀: 왼쪽 브랜드 면 + 오른쪽 양식 카드 ---------- */
 .auth.au-shell { display: grid; grid-template-columns: minmax(0, 432px) minmax(0, 1fr); gap: 8px; padding: 8px; font-size: var(--fs-md); line-height: 1.5; }
-.au-auth.au-enter .au-card {  } .au-auth.au-enter .au-brand {  }
+
 .au-brand { position: relative; overflow: hidden; border-radius: var(--r-card); border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); display: flex; flex-direction: column; padding: 40px 30px 20px; min-width: 0;  }
 .au-brand::before { content: none; }
 .au-brand > * { position: relative; }
 .au-bhead { display: flex; align-items: center; gap: 10px; font-size: var(--fs-xl); letter-spacing: -.01em; } .au-bhead b { font-weight: 600; }
 .au-bstage { flex: 1; min-height: 0; margin: 22px -4px 18px; position: relative; }
-.au-bstage.au-scene-in > * {   }
-.au-bstage.au-still > * {  }
+
 .au-btxt { display: flex; flex-direction: column; gap: 12px; }
 .au-bline { font-size: var(--fs-xxl); line-height: 1.3; letter-spacing: -.022em; font-weight: 600; text-wrap: balance; color: var(--ink); }
 .au-bfeat { display: flex; gap: 6px; flex-wrap: wrap; } .au-bfeat span { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line); font-size: var(--fs-sm); color: var(--sub); } .au-bfeat .i { color: var(--accent-ink); }
@@ -62,14 +61,14 @@
 .au-c1 { left: 4px; top: 0; width: 84%;  }
 .au-c2 { right: 4px; top: 41%; width: 76%;  }
 .au-c3 { left: 6%; bottom: 0; width: 66%;  }
-.au-bstage.au-scene-in .au-c1, .au-bstage.au-scene-in .au-c2, .au-bstage.au-scene-in .au-c3 {   }
+
 /* 9초마다 되풀이: 내 답 올라옴 → 봇 입력 중 → 봇 답 → 작업 공간 한 단계 끝남 */
-.au-la {  }
+
 .au-swap { display: grid; } .au-swap > * { grid-area: 1 / 1; }
-.au-typing { display: inline-flex; gap: 3px; align-items: center; height: 18px; } .au-typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted);  } .au-typing i:nth-child(2) {  } .au-typing i:nth-child(3) {  }
-.au-brand .au-typing {  } .au-brand .au-lb {  }
+.au-typing { display: inline-flex; gap: 3px; align-items: center; height: 18px; } .au-typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted);  }
+
 .au-lc .mk { display: grid; } .au-lc .mk > * { grid-area: 1 / 1; } .au-lc .mk .i { color: var(--ok); }
-.au-brand .au-lc .mk .spin {  } .au-brand .au-lc .mk .i {  } .au-brand .au-lc {  }
+
 /* 메일 */
 .au-mail { left: 4px; right: 4px; top: 26px; padding: 14px 16px 14px; gap: 6px; }
 .au-mailtop { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); } .au-mailtop small { margin-left: auto; color: var(--muted); }
@@ -101,16 +100,16 @@
 .au-net.off .au-nl {  background-image: linear-gradient(90deg, var(--line-strong) 50%, transparent 50%); }
 .au-net.off .au-nl.two em { transform: translate(-50%, -50%); display: grid; place-items: center; position: absolute; left: 50%; top: 50%;  width: 20px; height: 20px; border-radius: 50%; background: var(--warn-bg); color: var(--warn-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, var(--panel)); font-style: normal;  }
 .au-net.off .au-nn.mid .i { border-color: color-mix(in srgb, var(--warn-ink) 40%, var(--line)); color: var(--warn-ink); background: var(--warn-bg); }
-.au-bstage.au-ping .au-nn:first-child .i {  } .au-netcard { left: 4px; right: 4px; top: 190px; flex-direction: row; align-items: flex-start; gap: 9px; color: var(--sub); line-height: 1.5; word-break: keep-all; } .au-netcard .i { color: var(--ok); margin-top: 2px; }
+.au-netcard { left: 4px; right: 4px; top: 190px; flex-direction: row; align-items: flex-start; gap: 9px; color: var(--sub); line-height: 1.5; word-break: keep-all; } .au-netcard .i { color: var(--ok); margin-top: 2px; }
 
 /* ---------- 오른쪽: 양식 카드 ---------- */
 .au-main { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 42px 24px 10px; overflow-y: auto; scrollbar-width: thin; }
 .au-close { position: absolute; right: 10px; top: 10px; }
 .au-card { width: 384px; max-width: 100%; display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 26px 28px 24px; box-shadow: var(--shadow-auth);   flex: none; }
 .au-card.au-anim { overflow: hidden; }
-.au-card.au-nudge {  } .au-pane { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 15px; min-width: 0; }
-.au-pane.au-in[data-dir="next"] {  } .au-pane.au-in[data-dir="back"] {  } .au-pane.au-in[data-dir="fade"] {  }
-.au-pane.au-out { pointer-events: none; } .au-pane.au-out[data-dir="next"] {  } .au-pane.au-out[data-dir="back"] {  } .au-pane.au-out[data-dir="fade"] {  }
+.au-pane { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 15px; min-width: 0; }
+
+.au-pane.au-out { pointer-events: none; }
 .au-pane.au-busy .input, .au-pane.au-busy .au-cell, .au-pane.au-busy .ck { opacity: .6; }
 .au-head h1 { margin: 0; font-size: var(--fs-xxl); line-height: 1.25; font-weight: 600; letter-spacing: -.022em; text-wrap: balance; }
 .au-head p { margin-top: 5px; color: var(--sub); font-size: var(--fs-md2); line-height: 1.5; word-break: keep-all; text-wrap: pretty; }
@@ -149,15 +148,15 @@
 .au-meter[data-s="3"] i:nth-child(-n+3) { background: var(--ok); }
 .au-meter[data-s="4"] i { background: var(--ok); } .au-meter[data-s="3"] small, .au-meter[data-s="4"] small { color: var(--ok-ink); }
 .au-match { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs2); min-height: 0; } .au-match:empty { display: none; } .au-match.ok { color: var(--ok-ink); } .au-match.no { color: var(--danger); }
-/* 확인 번호 칸 */
+/* 인증번호 칸 */
 .au-otp { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
 .au-cell { width: 46px; height: 54px; min-width: 0; flex: 1 1 0; text-align: center; font: 600 22px/1 var(--mono); color: var(--ink); border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--surface); outline: none; caret-color: var(--accent); padding: 0;  }
 .au-cell:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
 .au-cell.filled { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); background: var(--accent-bg); }
-.au-cell.pop {  } .au-cell:disabled { background: var(--panel); opacity: .6; }
+.au-cell:disabled { background: var(--panel); opacity: .6; }
 .au-otp.long { gap: 6px; } .au-otp.long .au-cell { height: 46px; font-size: var(--fs-xl); border-radius: var(--r-ctl); }
 .au-dash { width: 8px; height: 2px; border-radius: 2px; background: var(--line-strong); flex: none; }
-.au-otp.bad .au-cell { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); } .au-otp.bad {  }
+.au-otp.bad .au-cell { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
 .au-resend { min-width: 92px; } .au-resend:disabled { opacity: .6; font-variant-numeric: tabular-nums; }
 /* 잠시 막힘 */
 .au-lockbox { display: flex; gap: 11px; padding: 12px; border-radius: var(--r-ctl); background: var(--warn-bg); border: 1px solid color-mix(in srgb, var(--warn-ink) 18%, transparent);  }
@@ -218,7 +217,7 @@
 /* ---------- 시작(불러오는 중) ---------- */
 .hcover.au-boot { display: grid; place-items: center; }
 .au-bootc { display: flex; flex-direction: column; align-items: center; gap: 12px;  }
-.au-bootc .au-mark {  } .au-bootc b { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.015em; }
+.au-bootc b { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.015em; }
 .au-bootbar { width: 120px; height: 3px; border-radius: 3px; background: var(--chip); overflow: hidden; margin-top: 4px; } .au-bootbar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent);  }
 .au-bootc small { color: var(--sub); font-size: var(--fs-sm); opacity: 0;  }
 

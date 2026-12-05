@@ -199,38 +199,18 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 /* 내 AI 의 플랫폼 로고 칸(AiParts 의 AiAvatar): 색 칸 대신 옅은 테두리 칸 위에 로고. 글자색을 쓰는 로고(OpenAI)는 본문 색 */
 
 /* ---------- 시작·연결 안 됨·로그인 */
-.splash { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: calc(1.5rem + var(--top)) calc(1.5rem + var(--right)) calc(1.5rem + var(--bottom)) calc(1.5rem + var(--left)); text-align: center; }
-.splash-note { color: var(--sub); max-width: 20rem; }
-.splash-note p { margin: .25rem 0; font-size: var(--fs-base); }
-.splash-title { color: var(--ink); font-weight: 600; font-size: var(--fs-xl) !important; }
 .brand { display: block; flex: none; }
 .brand img { display: block; width: 100%; height: 100%; }
 .brand .brand-dark, :root[data-theme="dark"] .brand .brand-light { display: none; }
 :root[data-theme="dark"] .brand .brand-dark { display: block; }
 .brand.lg { width: 6.5rem; height: 6.5rem; }
 .brand.md { width: 5rem; height: 5rem; }
-/* 시작 화면 로고는 iOS 시작 그림처럼 멈춰 있어요. 1초가 지나도 시작 중이면 아래에 스피너(.splash-wait)가 나와요. */
 /* 스피너 자리는 흐름 밖에 둬 로고가 iOS 시작 그림과 같은 가운데에 그대로 있어요(스피너가 나와도 로고가 움직이지 않음). */
-.splash:has(> .splash-wait) { position: relative; }
-.splash-wait { position: absolute; left: 0; right: 0; top: calc(50% + (var(--top) - var(--bottom)) / 2 + 4.25rem); display: grid; place-items: center; height: 1.5rem; color: var(--sub); }
 
-.auth { min-height: 100%; overflow-y: auto; display: flex; justify-content: center; padding: calc(1.5rem + var(--top)) calc(var(--gut) + var(--right)) calc(1.5rem + var(--bottom)) calc(var(--gut) + var(--left)); }
 /* 로그인 화면을 올려 볼 때 글이 상태 표시줄(시계) 밑으로 겹쳐 보이지 않게 위쪽 안전 영역을 가립니다. */
-.auth::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--top); background: var(--bg); z-index: 5; }
-.auth-card { width: 100%; max-width: 24rem; margin: auto 0; display: flex; flex-direction: column; gap: 1rem; animation: rise .5s var(--ease) both; }
-.auth-brand { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: .5rem; }
-.auth-brand .brand.lg { width: 5rem; height: 5rem; }
-.auth-title { font-size: var(--fs-hero); font-weight: 600; letter-spacing: -.025em; margin: .35rem 0 .15rem; }
-.auth-lead { margin: 0; color: var(--sub); font-size: var(--fs-base); }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--chip); }
 .seg button { min-height: 2.6rem; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-weight: 600; font-size: var(--fs-base); transition: background-color .2s, color .2s, box-shadow .2s; }
 .seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-soft), 0 0 0 .5px var(--line); }
-.auth-error { display: flex; gap: .5rem; align-items: flex-start; margin: 0; padding: .7rem .85rem; border-radius: var(--r-md); background: var(--danger-bg); color: var(--danger-ink); font-size: var(--fs-md); animation: shake .35s ease; }
-.auth-error svg { flex: none; margin-top: .1rem; }
-.auth-note { text-align: center; padding: 1.5rem 1rem; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card); color: var(--sub); }
-.auth-note p { margin: .25rem 0; font-size: var(--fs-base); }
-.auth-note-icon { display: inline-flex; width: 3rem; height: 3rem; border-radius: 50%; align-items: center; justify-content: center; background: var(--warn-bg); color: var(--warn-ink); margin-bottom: .4rem; }
-.auth-note-title { color: var(--ink); font-weight: 600; font-size: var(--fs-lg) !important; }
 .form { display: flex; flex-direction: column; gap: .85rem; }
 .signup-step { gap: .72rem; }
 .signup-progress { display: flex; align-items: center; gap: .45rem; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; }
@@ -239,7 +219,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .signup-progress .muted { color: var(--muted); font-weight: 500; }
 .progress-back { display: inline-flex; align-items: center; justify-content: center; width: 1.65rem; height: 1.65rem; margin-right: -.1rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--sub); }
 .signup-email { margin: -.25rem 0 .1rem; padding: .6rem .75rem; border-radius: var(--r-md); background: var(--chip); color: var(--ink-2); font-size: var(--fs-md); overflow-wrap: anywhere; }
-.auth-hint { margin: -.1rem 0 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.4; }
 .signup-resend { align-self: flex-start; min-height: 2rem; padding: 0; font-size: var(--fs-sm); }
 .field { display: flex; flex-direction: column; gap: .35rem; }
 .field-label { font-size: var(--fs-md); color: var(--sub); font-weight: 600; }
@@ -1051,16 +1030,6 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .note-go { margin-left: auto; color: var(--muted); flex: none; }
 
 /* 로그인 화면의 이 폰에 로그인한 계정(계정 전환으로 세워 둔 계정) */
-.saved-accounts { display: flex; flex-direction: column; gap: .4rem; padding-top: .75rem; border-top: .5px solid var(--line); }
-.saved-accounts .field-label { margin: 0 0 .1rem; }
-.saved-account { position: relative; display: flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
-.saved-account-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: .65rem; min-height: 3.25rem; padding: .45rem 3rem .45rem .7rem; border: 0; border-radius: inherit; background: none; text-align: left; }
-.saved-account-pick:active { background: var(--press); }
-.saved-account-remove { position: absolute; right: .2rem; top: 50%; transform: translateY(-50%); width: var(--tap); height: var(--tap); display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: none; color: var(--sub); }
-.saved-account-remove:active { background: var(--press); }
-.saved-account-text { min-width: 0; display: flex; flex-direction: column; }
-.saved-account-name { font-weight: 600; font-size: var(--fs-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.saved-account-sub { font-size: var(--fs-sm); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-field { display: flex; flex-direction: column; gap: .35rem; margin: .15rem 0 .7rem; }
 .task-field > span { color: var(--sub); font-size: var(--fs-md); font-weight: 600; } /* 라벨 한 가지(--fs-md 600 --sub) */
 .task-field select, .task-field textarea { width: 100%; min-height: 3rem; padding: .6rem .8rem; border: 1px solid transparent; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: 16px; } /* 시트 안 칸은 --field(어두운 화면에서 패여 보이지 않게) */

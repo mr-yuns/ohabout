@@ -86,7 +86,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   if (mode === 'login') {
     return (
       <Scr>
-        <MBrand sm /><h2>ohabout에 로그인</h2><p className="lead">팀과 각자의 봇이 함께 일하는 곳이에요.</p>
+        <MBrand sm /><h1>ohabout에 로그인</h1><p className="lead">팀과 각자의 봇이 함께 일하는 곳이에요.</p>
         {deletion}
         <SavedAccounts room={room} setProblem={setProblem} setEmail={setEmail} />
         <Login room={room} email={email} setEmail={setEmail} problem={problem} setProblem={setProblem} forgot={forgot}
@@ -194,7 +194,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   const total = 2;
   if (step === 1) return (
     <Scr back onBack={onBack}>
-      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h2>이메일 확인</h2><p className="lead">회사 이메일로 가입해요. 입력한 주소로 인증번호를 보내요.</p>
+      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h1>이메일 확인</h1><p className="lead">회사 이메일로 가입해요. 입력한 주소로 인증번호를 보내요.</p>
       <form className="flds" noValidate onSubmit={mail}>
         <Fld label="이메일"><input className="m-in" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></Fld>
         {problem ? <Err>{problem}</Err> : null}
@@ -205,7 +205,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   );
   if (step === 2) return (
     <Scr back onBack={() => { setStep(1); setProblem(''); }}>
-      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h2>인증번호</h2><p className="lead">이메일로 보낸 6자리 번호를 10분 안에 입력해 주세요. <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{email}</b></p>
+      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h1>인증번호</h1><p className="lead">이메일로 보낸 6자리 번호를 10분 안에 입력해 주세요. <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{email}</b></p>
       <Code n={6} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label="이메일로 받은 인증번호 6자리" />
       {problem ? <p className="m-err" role="alert" style={{ marginTop: 10 }}><Ico n="info" s={16} />{problem}</p> : <p className="m-note" style={{ margin: '10px 0 18px' }}>이메일이 오지 않으면 스팸함을 확인하거나 번호를 다시 받아 보세요.</p>}
       <button type="button" className="m-btn" disabled={code.length < 6 && !problem} style={problem ? { marginTop: 14 } : undefined} onClick={codeNext}>다음</button>
@@ -217,7 +217,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   );
   return (
     <Scr back onBack={() => { setStep(needCode ? 2 : 1); setProblem(''); }}>
-      <Step k={2} n={total} t="가입 2단계 중 2단계" /><h2>계정 완성</h2><p className="lead">이메일을 확인했어요. 이름과 비밀번호를 정하면 끝나요.</p>
+      <Step k={2} n={total} t="가입 2단계 중 2단계" /><h1>계정 완성</h1><p className="lead">이메일을 확인했어요. 이름과 비밀번호를 정하면 끝나요.</p>
       <form className="flds" noValidate onSubmit={submit}>
         <Fld label="이메일"><input className="m-in" value={email} disabled readOnly style={{ color: 'var(--sub)' }} /></Fld>
         <Fld label="이름"><input className="m-in" autoComplete="name" placeholder="이름" value={name} onChange={(e) => setName(e.target.value)} required /></Fld>
@@ -248,7 +248,7 @@ function Reset({ room, email: initial, health, problem, setProblem, onBack }) {
   };
   return (
     <Scr back onBack={onBack}>
-      <h2>새 비밀번호 정하기</h2><p className="lead">관리자가 비밀번호를 재설정했어요. 받은 임시 비밀번호로 확인하고 새 비밀번호를 정해 주세요. 이전 메시지는 다른 구성원이 Mac에서 승인하면 다시 보여요.</p>
+      <h1>새 비밀번호 정하기</h1><p className="lead">관리자가 비밀번호를 재설정했어요. 받은 임시 비밀번호로 확인하고 새 비밀번호를 정해 주세요. 이전 메시지는 다른 구성원이 Mac에서 승인하면 다시 보여요.</p>
       <form className="flds" noValidate onSubmit={submit}>
         <Fld label="이메일"><input className="m-in" type="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} /></Fld>
         <Fld label="임시 비밀번호"><input className="m-in" type="password" autoComplete="current-password" value={temp} onChange={(e) => setTemp(e.target.value)} /></Fld>
@@ -317,7 +317,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
   const restart = () => { setStep(1); setSentTo(''); setCode(''); setNext(''); setAgain(''); setResendAt(0); setProblem(''); };
   if (step === 1) return (
     <Scr back onBack={onBack} backDisabled={busy}>
-      <h2>비밀번호 재설정</h2><p className="lead">가입한 이메일로 인증번호를 보내 드려요.</p>
+      <h1>비밀번호 재설정</h1><p className="lead">가입한 이메일로 인증번호를 보내 드려요.</p>
       <form className="flds" noValidate onSubmit={request} aria-busy={busy}>
         <Fld label="가입한 이메일"><input className="m-in" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} required /></Fld>
         {problem ? <Err>{problem}</Err> : null}
@@ -328,7 +328,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
   );
   if (step === 2) return (
     <Scr back onBack={restart}>
-      <h2>인증번호</h2><p className="lead">이 주소로 계정을 찾을 수 있으면 8자리 번호를 보내요. 번호는 10분 동안 사용할 수 있어요. <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{sentTo}</b></p>
+      <h1>인증번호</h1><p className="lead">이 주소로 계정을 찾을 수 있으면 8자리 번호를 보내요. 번호는 10분 동안 사용할 수 있어요. <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{sentTo}</b></p>
       <Code n={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label="이메일로 받은 인증번호 8자리" />
       {problem ? <p className="m-err" role="alert" style={{ marginTop: 10 }}><Ico n="info" s={16} />{problem}</p> : <p className="m-note" style={{ margin: '10px 0 18px' }}>이메일이 오지 않으면 스팸함을 확인하거나 번호를 다시 받아 보세요.</p>}
       <button type="button" className="m-btn" disabled={code.length < 8} onClick={() => { setProblem(''); setStep(3); }}>다음</button>
@@ -340,7 +340,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
   );
   return (
     <Scr back onBack={() => { setStep(2); setProblem(''); }}>
-      <h2>새 비밀번호 정하기</h2><p className="lead">새 비밀번호를 정하면 다른 기기는 다시 로그인해야 해요.</p>
+      <h1>새 비밀번호 정하기</h1><p className="lead">새 비밀번호를 정하면 다른 기기는 다시 로그인해야 해요.</p>
       <form className="flds" noValidate onSubmit={submit} aria-busy={busy}>
         <Fld label="새 비밀번호"><input className={`m-in${problem ? ' bad' : ''}`} type="password" autoComplete="new-password" minLength={min} placeholder={`${min}자 이상`} value={next} onChange={(e) => setNext(e.target.value)} disabled={fieldsLocked} required /></Fld>
         <Fld label="새 비밀번호 확인"><input className={`m-in${problem ? ' bad' : ''}`} type="password" autoComplete="new-password" placeholder="한 번 더 입력" value={again} onChange={(e) => setAgain(e.target.value)} disabled={fieldsLocked} required /></Fld>

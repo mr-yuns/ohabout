@@ -122,7 +122,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
   return (
     <aside className="au-brand" aria-label="ohabout 소개">
       <div className="au-bhead"><Mark size={28} /><b>ohabout</b></div>
-      <div className="au-bstage" data-k={scene}>{stage}</div>
+      <div className="au-bstage" data-k={scene} aria-hidden="true">{stage}</div>
       <div className="au-btxt"><p className="au-bline">사람과 각자의 봇이<br />한 채널에서 함께 일해요</p>
         <div className="au-bfeat"><span><Ico n="chat" s={13} />채널</span><span><Ico n="bot" s={13} />봇</span><span><Ico n="spark" s={13} />작업 공간</span></div></div>
       <div className="au-bfoot">{scene === 'net'
@@ -286,7 +286,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
                     <button type="button" className="btn sm au-resend" disabled={fieldsLocked || !!resendAfter} onClick={() => request()}>{wait > 0 ? `번호 다시 받기 ${wait}초` : '번호 다시 받기'}</button>
                     <button type="button" className="au-link sm" disabled={fieldsLocked} onClick={changeEmail}>이메일 바꾸기</button>
                   </span></div>
-                <Otp len={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} autoFocus disabled={fieldsLocked} />
+                <Otp len={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} autoFocus disabled={fieldsLocked} describedBy="recovery-code-help" />
                 <small className="au-hint" id="recovery-code-help"><Lines text="이 주소로 계정을 찾을 수 있으면 8자리 번호를 보내요. 번호는 10분 동안 사용할 수 있어요." /></small>
               </div>
               <div className="au-two">
