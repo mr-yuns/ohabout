@@ -769,15 +769,15 @@ function Appearance({ prefs, onPrefs }) {
   );
 }
 
-// 방 서버가 스스로 알려 주는 상태(/api/health): 암호화 여부, 서버 경고(저장 공간·백업 등), 마지막 DB 사본 날짜
+// 방 서버가 앱 관리자에게만 알려 주는 상태(/api/admin/health): 암호화 여부, 서버 경고(저장 공간·백업 등), 마지막 DB 사본 날짜
 function ServerHealth({ serverUrl }) {
   const [info, setInfo] = useState(null);
   useEffect(() => {
     let alive = true;
-    window.room.serverInfo().then((h) => { if (alive) setInfo(h); }).catch(() => { if (alive) setInfo({ failed: true }); });
+    window.room.serverAdminHealth().then((h) => { if (alive) setInfo(h); }).catch(() => { if (alive) setInfo({ failed: true }); });
     return () => { alive = false; };
   }, [serverUrl]);
-  if (!info) return null;
+  if (!info || info.unavailable) return null;
   if (info.failed) return <p className="hint">{sentenceLines('서버 상태를 읽지 못했어요. 연결을 확인해 주세요.')}</p>;
   const warnings = Array.isArray(info.warnings) ? info.warnings.filter((w) => w && w.message) : [];
   return (

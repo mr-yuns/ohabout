@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   logout: () => call('auth:logout'),
   forgetLogin: () => call('auth:forget'),
   serverInfo: () => call('server:info'),
+  serverAdminHealth: () => call('server:adminHealth'),
   resetFinish: (email, tempPassword, newPassword) => call('auth:resetFinish', { email, tempPassword, newPassword }),
   recoveryStart: (serverUrl, email) => call('auth:recoveryStart', { serverUrl, email }),
   recoveryFinish: (serverUrl, email, code, newPassword) => call('auth:recoveryFinish', { serverUrl, email, code, newPassword }),

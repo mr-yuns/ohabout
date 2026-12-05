@@ -56,7 +56,7 @@ test('DB 사본: 잠긴 본문이 들어 있고 무결성 확인을 통과하며
   const bytes = readFileSync(file);
   for (const plain of ['백업에 잠긴 채 들어갈 글', '첫 첨부의 내용', '첫째.txt']) assert.ok(!bytes.includes(Buffer.from(plain)), plain);
   const health = await rawCall('GET', '/api/health');
-  assert.deepEqual([health.lastBackupOk, health.keeps, health.problems.includes('backup_failed')], [true, true, false]);
+  assert.deepEqual([(await rawCall('GET', '/api/admin/health', null, T.token)).lastBackupOk, health.keeps, health.problems.includes('backup_failed')], [true, true, false]);
 });
 
 test('첨부 백업: 서버의 잠긴 바이트 그대로 복사하고, 다음 날에는 새 파일만 복사', async () => {

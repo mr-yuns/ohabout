@@ -154,7 +154,7 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
 | `ALLOWED_HOSTS` | (없음) | 받아 줄 `Host` 목록(쉼표, 포트까지). 정하면 다른 이름으로 온 요청은 421 로 거절해요 |
 | `TRUST_PROXY` | (없음) | 앞에 둔 프록시 수. `1` 이면 `X-Forwarded-For` 의 오른쪽 첫 값을 접속 주소로 봐요. 프록시 뒤에서는 꼭 켜요(로그인 잠금과 가입 횟수 제한이 사람별로 걸리도록). **프록시 없이 포트를 바로 열 때는 켜지 마세요** |
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,::1` | 믿을 프록시의 접속 주소(쉼표). 목록에 없는 상대는 직접 연결로 보고 `X-Forwarded-*` 를 무시해요 |
-| `ROOM_TLS_CERT`·`ROOM_TLS_KEY` | (없음) | 인증서와 키 파일(PEM). 둘 다 있으면 서버가 HTTPS 로 직접 떠요. 없으면 HTTP 로 뜨고 앱이 "연결이 암호화되지 않았어요"를 보여 줘요 |
+| `ROOM_TLS_CERT`·`ROOM_TLS_KEY` | (없음) | 인증서와 키 파일(PEM). 둘 다 있으면 서버가 HTTPS 로 직접 떠요. 없으면 HTTP 로 뜨고 앱이 "보안 연결이 아니에요(HTTP)"를 보여 줘요 |
 | `ROOM_SUPPORT_EMAIL` | (없음) | `/support`·`/privacy`·`/terms` 에 보일 문의 주소. 공개 모드에서 비면 `/api/health` 에 `support_email_missing` 이 떠요 |
 | `ROOM_LOG_REQUESTS` | `changes` | 요청 로그 범위. `changes`: 5xx·느린 요청·바꾸는 요청·4xx, `errors`: 5xx·느린 요청만, `all`: 모두 |
 
@@ -224,7 +224,7 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
 
 ## 상태 확인과 로그
 
-- **`/api/health`**: `ok` 는 "이 주소가 ohabout 서버"라는 표시라 늘 `true` 예요. 서버가 제대로 도는지는 `healthy`(DB 에 실제로 쓰고 다시 읽어 봄)와 `problems`(이유 코드)로 봐요.
+- **`/api/health`**: `ok` 는 "이 주소가 ohabout 서버"라는 표시라 늘 `true` 예요. 서버가 제대로 도는지는 `healthy`(DB 에 실제로 쓰고 다시 읽어 봄)와 `problems`(이유 코드)로 봐요. 로그인 없이 읽는 응답이라 경고 문장·`lastBackup`·`lastBackupOk` 는 싣지 않아요.
 
   | 코드 | 뜻 | `healthy` |
   |---|---|---|
@@ -235,7 +235,7 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
   | `event_loop_slow` | 최근 1분 사이 서버가 2초 넘게 멈춤 | 그대로 |
   | `no_tls` | HTTPS 가 아님 | 그대로 |
 
-  `lastBackup` 은 가장 최근 사본의 날짜, `lastBackupOk` 는 마지막 백업이 무결성 확인을 통과했는지예요. `keeps: true` 는 이 서버가 대화를 보관한다는 표시예요.
+  경고 문장(`warnings`), `lastBackup`(가장 최근 사본의 날짜), `lastBackupOk`(마지막 백업이 무결성 확인을 통과했는지)는 **앱 관리자만** `GET /api/admin/health` 로 읽어요(관리자 로그인 토큰 필요, 앱의 설정 › 사용자 관리 › 서버 상태가 이 값을 보여요). 외부 감시는 `/api/health` 의 `healthy`·`problems` 만 보면 돼요. `keeps: true` 는 이 서버가 대화를 보관한다는 표시예요.
 - **스스로 끝내기:** 30초마다 DB 쓰기를 확인해 5번 연달아 실패하거나, 처리하지 못한 오류가 1분 안에 5번 나면 `fatal_exit` 를 남기고 끝나요. 재시작 정책이 다시 띄워요.
 - **로그:** 한 줄에 JSON 하나예요(`docker logs ohabout | grep '"level":"error"'`). 요청 줄에는 방법·경로(번호는 가림)·상태·걸린 시간·사용자 번호가 있고, 1초 넘는 요청은 `"slow":true` 예요. 비밀값·글 내용·토큰·메일 주소는 남기지 않아요(`MAIL_TRANSPORT=log` 개발 서버의 `mail_log` 만 예외).
 - **배포 때 로그 보존:** 배포 스크립트는 컨테이너를 지우기 전에 그 로그를 `data/logs/<시각>-old.log`·`<시각>-failed-new.log` 로 남겨요(뒤쪽 20MB, 최근 10개).
