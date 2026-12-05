@@ -7,6 +7,7 @@
 //   대화 사본   MemoryStore(메모리) + IndexedDB, 보관소 열쇠는 기기 보관소에. 첨부는 열 때만 받음(keepFiles 'open')
 //   뒤로 감     { type: 'view', roomId: null, background: true } 를 보내고, 앞에 오면 보던 방으로 view 를 다시 보냄
 //   아이콘 배지 로그인·앞에 옴·방을 읽음·다른 기기에서 읽음·새 알림 때 서버의 안 읽은 수로 맞추고, 끝·계정 전환 때 0 (badge.js)
+import { createBookmarks } from './bookmarks.js';
 import { Connection, Content, Emitter, KeyVault, MemoryStore, ROOM_PROTO, account, checkApi, e2ee } from '@core/index.mjs';
 import { DEFAULT_SERVER } from './csp.js';
 import { RemoteAi } from './remote.js';
@@ -99,6 +100,8 @@ export class MobileRoom extends Emitter {
       onChange: (roomId, doc) => this.emit('botMemory', { roomId, lines: liveLines(doc) }),
       onRestored: () => this.emit('notice', botMemoryRestored(null)), // 서버가 예전 판으로 돌아가 이 폰의 기억으로 다시 맞춤(다리는 방 종류를 몰라 "봇 기억")
     });
+    // 북마크(app/electron/bookmarks.mjs 와 같은 규칙): 서버·계정별 글 번호만 이 폰에 두고, 본문은 목록을 열 때 서버에서 받아 풀어요.
+    this.bookmarks = createBookmarks({ prefs: this.prefs, api: (m, p, b) => this.api(m, p, b), scope: () => (this.user ? accountKey(this.serverUrl, this.user.id) : '') });
     this.conn.on('state', (s) => this.emit('state', s));
     this.conn.on('status', (s) => {
       if (s === 'connected') {

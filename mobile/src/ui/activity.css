@@ -38,3 +38,21 @@
 
 /* 알림 화면은 탭 머리줄(BigHead)을 쓰지만 쌓이는 화면이라 왼쪽에 뒤로 단추가 있어요. 큰 제목이 접혀도 뒤로 단추는 숨기지 않아요(탭의 왼쪽 칩만 숨김). */
 .tab-top.collapsed .toolbar-lead:has(> .bar-back) { opacity: 1; pointer-events: auto; }
+
+/* 판정·나에게 온 질문 전체 목록(Notices.jsx TurnList): 알림 화면의 "목록으로 보기"로 들어가는 카드 목록 */
+.turn-list { padding-top: 4px; }
+.turn-lead { margin: 4px calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); }
+.turn-card { margin: 0 calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); padding: 16px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); }
+.turn-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.turn-card .kind-chip { padding: 2px 8px; font-size: var(--fs-sm); }
+.turn-when { color: var(--warn-ink, var(--sub)); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.turn-open { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; }
+.turn-open strong { font-size: 17px; font-weight: 600; line-height: 1.35; }
+.turn-open small { color: var(--sub); font-size: var(--fs-md); }
+.turn-go { display: inline-flex; align-items: center; gap: 2px; margin-top: 8px; color: var(--accent-ink); font-size: var(--fs-base); }
+.turn-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.turn-actions .btn { width: 100%; }
+.bookmark-card { position: relative; padding-right: 56px; }
+.bookmark-card .turn-open strong { font-weight: 500; font-size: var(--fs-base); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bookmark-head b { color: var(--ink); font-weight: 600; }
+.bookmark-off { position: absolute; top: 8px; right: 8px; color: var(--accent-ink); }

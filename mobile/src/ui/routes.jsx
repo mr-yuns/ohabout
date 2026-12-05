@@ -14,6 +14,7 @@ import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, Devic
 import { SoloChat } from './HomeAi.jsx';
 import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
+import { BookmarkList, TurnList } from './Notices.jsx';
 import { WorkspaceScreen } from './WorkspaceScreen.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
 import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
@@ -35,6 +36,10 @@ export const ROUTES = {
   groupPick: (p, c) => <GroupPick c={c} />,
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
+  // 알림 화면의 "목록으로 보기": 판정·나에게 온 질문 전체 목록
+  decisions: (p, c) => <TurnList c={c} kind="decision" />,
+  questions: (p, c) => <TurnList c={c} kind="question" />,
+  bookmarks: (p, c) => <BookmarkList c={c} />,
   room: (p, c) => (
     <RoomScreen
       room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
