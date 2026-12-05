@@ -77,6 +77,17 @@ npm run test:remote-integration
 
 서버는 `APP_ORIGINS` 의 출처(`capacitor://localhost`, `https://localhost`)에만 CORS 를 줍니다. 개발 화면도 `app/core/brand.mjs` 의 `PUBLIC_SITE_ORIGIN` 서버에 붙습니다. 내 개발 서버로 시험하려면 이 값을 개발 서버 주소로 바꾸고, 그 서버의 `APP_ORIGINS` 에 `http://localhost:5299` 를 더합니다(운영 서버에는 더하지 않음).
 
+### 로그인 뒤 화면 찍기(개발용)
+
+```bash
+# server 의 npm ci 도 필요합니다(임시 방 서버를 띄움). macOS 의 Google Chrome 을 씁니다(다른 경로는 CHROME_BIN).
+node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room]
+```
+
+`vite build --mode debug` 로 임시 묶음을 만들고, 임시 서버(가상 메일 `@example.invalid`)·임시 https 인증서·임시 프로필로 headless Chrome(390×844, 배율 2, 모바일 흉내)을 띄워 가입·로그인·견본 자료까지 자동으로 하고 장면(JSON, 쓰는 법은 파일 머리말)대로 눌러 png 로 저장합니다. 밝게·어둡게는 `prefers-color-scheme` 으로 흉내 냅니다. 운영 서버·운영 계정은 쓰지 않아요.
+
+서버 주소를 바꾸는 길은 `--mode debug` 묶음에서만 열립니다(`src/bridge/debugServer.js`): 네이티브 Debug 앱이거나, 네이티브가 아닌 브라우저가 그 임시 서버와 같은 출처(포트까지)로 화면을 열었을 때만입니다. 일반 빌드(Release·TestFlight)에서는 빌드 상수가 늘 빈 값이라 평소 서버로만 붙고, 견본 자료 통로(`window.ohaboutShotSeed`)도 묶음에 남지 않습니다(`test/debug-server.test.mjs`). 디버그 묶음은 `check-release-bundle.mjs` 가 Release 에 못 들어가게 막습니다.
+
 ## iOS
 
 Xcode 와 iOS 시뮬레이터가 필요합니다. 플러그인은 Swift Package Manager 로 들어갑니다(CocoaPods 필요 없음).

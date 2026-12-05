@@ -8,7 +8,7 @@ import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '@app/ErrorBoundary.jsx';
-import { applyServerCsp, DEFAULT_SERVER } from './bridge/csp.js';
+import { applyServerCsp, BROWSER_SHOT, DEFAULT_SERVER } from './bridge/csp.js';
 import { createRoom } from './bridge/platform.js';
 import MobileApp from './ui/MobileApp.jsx';
 import { followMotionPreference } from './ui/motion.js';
@@ -34,6 +34,8 @@ const opener = {
 };
 const { room, push, prefs, App } = createRoom({ onPushOpen: (t) => opener.open(t) });
 push.listen().catch(() => {});
+// 브라우저에서 촬영용 임시 서버로 연 화면(scripts/ui-shot.mjs)에서만: 견본 자료를 넣을 통로. 일반 빌드에서는 BROWSER_SHOT 이 늘 false 라 이 줄은 묶음에 남지 않아요.
+if (BROWSER_SHOT) window.ohaboutShotSeed = { api: (method, path, body) => room.api(method, path, body), memoAdd: (text) => room.memoAdd(text, false) };
 
 createRoot(document.getElementById('root')).render(
   <ErrorBoundary where="mobile" fallback="app">

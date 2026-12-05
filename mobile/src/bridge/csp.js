@@ -5,10 +5,16 @@
 //     통신은 그 서버로만 됩니다. 서버 주소를 바꾸면 앱을 다시 엽니다(줄인 정책은 넓힐 수 없음).
 
 import { PUBLIC_SITE_ORIGIN } from '../../../app/core/brand.mjs';
-import { pickServer } from './debugServer.js';
+import { Capacitor } from '@capacitor/core';
+import { browserDebugServer, pickServer } from './debugServer.js';
 
 // __DEBUG_ROOM_URL__: 디버그 빌드(--mode debug)에서만 값이 들어가는 빌드 상수(vite.config.js). 그 밖에는 ''.
-export const DEFAULT_SERVER = pickServer({ debugUrl: typeof __DEBUG_ROOM_URL__ === 'string' ? __DEBUG_ROOM_URL__ : '', nativeDebug: globalThis.Capacitor?.DEBUG === true, fallback: PUBLIC_SITE_ORIGIN });
+const DEBUG_URL = typeof __DEBUG_ROOM_URL__ === 'string' ? __DEBUG_ROOM_URL__ : '';
+const NATIVE = Capacitor.isNativePlatform() !== false; // 확실히 브라우저일 때만 false
+const PAGE_ORIGIN = globalThis.location?.origin ?? '';
+export const DEFAULT_SERVER = pickServer({ debugUrl: DEBUG_URL, nativeDebug: globalThis.Capacitor?.DEBUG === true, native: NATIVE, pageOrigin: PAGE_ORIGIN, fallback: PUBLIC_SITE_ORIGIN });
+/** 브라우저에서 촬영용 임시 서버로 연 화면인지(scripts/ui-shot.mjs). 일반 빌드에서는 늘 false. */
+export const BROWSER_SHOT = DEBUG_URL !== '' && browserDebugServer({ debugUrl: DEBUG_URL, native: NATIVE, pageOrigin: PAGE_ORIGIN }) !== '';
 
 export const BASE_CSP = [
   "default-src 'none'",

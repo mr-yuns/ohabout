@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { pickServer } from '../src/bridge/debugServer.js';
+import { browserDebugServer, pickServer } from '../src/bridge/debugServer.js';
 import { debugRoomUrl } from '../scripts/debugRoomUrl.mjs';
 import { findLocalServer } from '../scripts/check-release-bundle.mjs';
 import { DEFAULT_SERVER } from '../src/bridge/csp.js';
@@ -28,6 +28,26 @@ test('pickServer: 빌드 상수와 네이티브 Debug 가 모두 맞을 때만 �
   for (const bad of ['http://127.0.0.1:5000', 'ftp://x', 'not a url', 'https://u:p@h.test', 'https://h.test/path', 'https://example.com', 'https://localhost.evil.test', 'https://h.test/?a=1', null, 5]) {
     assert.equal(pickServer({ debugUrl: bad, nativeDebug: true, fallback: FALLBACK }), FALLBACK, String(bad));
   }
+});
+
+const SHOT = 'https://localhost:5443';
+test('브라우저 길(촬영 도구): 네이티브가 아니고 화면을 연 출처가 그 임시 서버와 같을 때만', () => {
+  const ok = { debugUrl: SHOT, nativeDebug: false, native: false, pageOrigin: SHOT, fallback: FALLBACK };
+  assert.equal(pickServer(ok), SHOT);
+  assert.equal(browserDebugServer({ debugUrl: SHOT, native: false, pageOrigin: SHOT }), SHOT);
+  // 폰 앱 안(native 가 true·알 수 없음)에서는 화면 출처가 같아 보여도 쓰지 않음
+  for (const native of [true, undefined, null]) assert.equal(pickServer({ ...ok, native }), FALLBACK, String(native));
+  // 화면을 연 출처가 다르면(운영 사이트·다른 포트·앱 출처) 쓰지 않음
+  for (const pageOrigin of ['', 'https://www.example.com', 'https://localhost:5444', 'https://localhost', 'capacitor://localhost', 'http://localhost:5443']) assert.equal(pickServer({ ...ok, pageOrigin }), FALLBACK, pageOrigin);
+  // 포트가 없는 주소(Android 앱 출처 https://localhost 와 같아짐)는 브라우저 길에서 거절
+  assert.equal(pickServer({ ...ok, debugUrl: 'https://localhost', pageOrigin: 'https://localhost' }), FALLBACK);
+  // 주소 모양 규칙은 그대로
+  for (const bad of ['', 'http://localhost:5443', 'https://example.com:5443', 'https://localhost.evil.test:5443', 'https://u:p@localhost:5443', 'https://localhost:5443/x']) {
+    assert.equal(pickServer({ ...ok, debugUrl: bad, pageOrigin: bad }), FALLBACK, bad);
+  }
+  // 빌드 상수가 비어 있으면(일반 빌드) 어떤 출처에서도 쓰지 않음
+  assert.equal(pickServer({ ...ok, debugUrl: '' }), FALLBACK);
+  assert.equal(browserDebugServer({ debugUrl: '', native: false, pageOrigin: SHOT }), '');
 });
 
 test('debugRoomUrl: --mode debug 에서만 환경 변수를 읽음(production 등 다른 모드는 늘 빈 값)', () => {
@@ -60,10 +80,12 @@ test('일반 빌드(Release·TestFlight)는 VITE_ROOM_URL 이 있어도 묶음�
   assert.deepEqual(releaseHits, [], 'Release 묶음 검사(check-release-bundle)가 통과해야 함');
   assert.ok(!release.includes('localhost:5443'), '일반 빌드에 디버그 주소가 들어감');
   assert.ok(!release.includes('__DEBUG_ROOM_URL__'), '빌드 상수가 치환되지 않고 남음');
+  assert.ok(!release.includes('ohaboutShotSeed'), '일반 빌드에 촬영용 견본 자료 통로가 들어감');
   assert.ok(release.includes(PUBLIC_SITE_ORIGIN));
   const { js: debug, hits: debugHits } = await bundle('debug');
   assert.ok(debugHits.length > 0, '디버그 묶음은 Release 묶음 검사에 걸려야 함');
   assert.ok(debug.includes('localhost:5443'), '디버그 빌드에는 주소가 들어가야 촬영할 수 있음');
+  assert.ok(debug.includes('ohaboutShotSeed'), '디버그 빌드에는 브라우저 촬영의 견본 자료 통로가 있어야 함');
 });
 
 test('iOS 설정은 건드리지 않음: 앱 정보(Info.plist)에 http 허용(ATS 예외)이 없음, 디버그 동기화 스크립트는 따로', () => {
