@@ -59,7 +59,7 @@ test('구성원 확인 창: "~할까요?" 질문 한 줄, 방의 대화를 볼 �
   assert.equal(keyAskText({ ...base, type: 'grant', reason: 'new', name: '다‮솜'.padEnd(200, '가') }).message.length < 140, true);
   assert.ok(!keyAskText({ ...base, type: 'grant', reason: 'new', name: '다‮솜' }).message.includes('‮'));
   // 알림 줄: 첫 줄에 무슨 일인지, 다음 줄에 할 일
-  assert.equal(keyChangedNotice('다솜'), '다솜 님이 비밀번호를 다시 정했어요.\n설정 › 계정 › 구성원 확인 요청에서 확인해 주세요.'); // 알림 문장은 마침표로 끝냄(용어집 문장 모양)
+  assert.equal(keyChangedNotice('다솜'), '다솜 님이 새 기기에서 다시 로그인했어요.\n지난 메시지는 다솜 님이 원래 쓰던 기기에서 확인을 마치면 다시 볼 수 있어요.'); // 알림 문장은 마침표로 끝냄(용어집 문장 모양)
 });
 
 test('폴더 연결 확인 창: 마지막 폴더 이름만 묻고, 보조 문장이 이어진다', () => {
