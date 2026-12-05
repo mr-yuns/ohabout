@@ -102,11 +102,11 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
       </>}
       {key === 'look' && <>
         <h1>화면</h1>
-        <p className="lead">밝기와 강조색을 골라요. Mac 앱에도 같이 적용돼요.</p>
+        <p className="lead">밝기와 강조색을 선택해요. Mac 앱에도 같이 적용돼요.</p>
         <div className="m-fld"><span>밝기</span>
           <div className="m-modes" role="radiogroup" aria-label="밝기">{MODES.map(([v, l, c]) => <button key={v} type="button" role="radio" aria-checked={theme.mode === v} className={theme.mode === v ? 'on' : ''} onClick={() => setTheme({ mode: v })}><span className={`m-pv ${c}`}><i /><i /><i style={{ width: '70%' }} /><i style={{ width: '40%' }} /></span>{l}</button>)}</div></div>
         <div className="m-fld" style={{ marginTop: 20 }}><span>강조색</span>
-          <div className="m-grp"><div className="m-swatch" role="radiogroup" aria-label="강조색">{swatches.map((a) => <button key={a.value} type="button" role="radio" aria-checked={theme.accent === a.value} className={theme.accent === a.value ? 'on' : ''} aria-label={a.label} onClick={() => setTheme({ accent: a.value })}><span className={`dot${a.value === 'custom' ? ' custom' : ''}`} data-accent={a.value === 'custom' ? undefined : a.value} style={a.value === 'custom' ? { '--c': theme.custom || DEFAULT_CUSTOM_ACCENT } : undefined}><Ico n="check" s={16} /></span>{a.label}</button>)}</div></div>
+          <div className="m-grp"><div className="m-swatch" role="radiogroup" aria-label="강조색">{swatches.map((a) => <button key={a.value} type="button" role="radio" aria-checked={theme.accent === a.value} className={theme.accent === a.value ? 'on' : ''} aria-label={a.label} onClick={() => setTheme({ accent: a.value })}><span className={`dot${a.value === 'custom' ? ' custom' : ''}`} style={a.value === 'custom' ? { '--c': theme.custom || DEFAULT_CUSTOM_ACCENT } : { background: `var(--sw-${a.value})` }}><Ico n="check" s={16} /></span>{a.label}</button>)}</div></div>
           <p className="m-note" style={{ margin: '4px 2px 0' }}>주 단추, 선택한 항목, 멘션, 링크 색이 바뀌어요.</p></div>
       </>}
       {key === 'notify' && <>

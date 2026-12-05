@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { Mark } from './authParts.jsx';
-import { Avatar, Menu, MenuItem, Modal } from '../ui.jsx';
+import { Avatar, BusyButton, Menu, MenuItem, Modal } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
-import { cropPhoto, loadPhoto } from '../lib/profiles.js';
+import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
 import { ACCENT_PRESETS } from '../../core/accent.mjs';
 import { MAC_FLOWS } from '../../core/onboarding.mjs';
@@ -19,17 +19,17 @@ import '../onboarding.css';
 const STEPS = {
   welcome: { t: 'ohabout에 오신 걸 환영해요', s: '사람과 각자의 봇이 한 채널에서 함께 일해요. 준비는 2분이면 끝나요.', cap: '', label: '환영' },
   profile: { t: '어떻게 보이고 싶으세요?', s: '채널에서 다른 사람에게 보이는 내 모습이에요.', cap: '이름을 누르면 뜨는 프로필 카드예요.', label: '프로필' },
-  look: { t: '내 화면처럼 꾸며 보세요', s: '고르는 즉시 뒤의 앱까지 바뀌어요. 설정 › 화면에서 언제든 바꿀 수 있어요.', cap: '밝기와 강조색이 앱 전체에 적용돼요.', label: '화면' },
-  agents: { t: '이 Mac의 에이전트를 연결해요', s: 'ohabout은 각자 쓰는 에이전트를 그대로 써요. 로그인도 사용량도 내 것 그대로예요.', cap: '연결한 에이전트는 채널과 에이전트 화면에서 바로 써요.', label: '에이전트 연결' },
+  look: { t: '내 화면처럼 꾸며 보세요', s: '선택하는 즉시 뒤의 앱까지 바뀌어요. 설정 › 화면에서 언제든 바꿀 수 있어요.', cap: '밝기와 강조색이 앱 전체에 적용돼요.', label: '화면' },
+  agents: { t: '이 Mac의 에이전트를 연결해요', s: 'ohabout은 각자 사용하는 에이전트를 그대로 사용해요. 로그인도 사용량도 내 것 그대로예요.', cap: '연결한 에이전트는 채널과 에이전트 화면에서 바로 사용해요.', label: '에이전트 연결' },
   bot: { t: '내 봇을 준비해요', s: '채널에서 @로 부르는 봇이에요. 내 Mac에서 답해요.', cap: '동료가 채널에서 내 봇을 부르면 이렇게 보여요.', label: '내 봇' },
   notify: { t: '놓치지 않게 알려 드릴까요?', s: '나에게 온 질문, 멘션, 승인 요청을 Mac 알림으로 알려요.', cap: '알림과 Dock 숫자가 이렇게 보여요.', label: '알림' },
-  done: { t: '준비가 끝났어요', s: '고른 것은 모두 설정에서 다시 바꿀 수 있어요.', cap: '이 모습 그대로 ohabout이 열려요.', label: '준비 끝' },
+  done: { t: '준비가 끝났어요', s: '선택한 것은 모두 설정에서 다시 바꿀 수 있어요.', cap: '이 모습 그대로 ohabout이 열려요.', label: '준비 끝' },
 };
 const MODES = [['system', 'Mac 설정 따르기'], ['light', '밝게'], ['dark', '어둡게']];
 const HOURS = [['off', '항상'], ['weekdays', '평일만'], ['daily', '시간 정하기']];
 const HOURS_TEXT = { off: '항상', weekdays: '평일만', daily: '정한 시간' };
-const accName = (v) => (v === 'custom' ? '직접 고른 색' : ACCENT_PRESETS.find((a) => a.value === v)?.label || '파랑');
-const DESC = { on: '사용 가능', off: '연결 안 됨', login: '로그인 필요', none: '설치 필요', term: '터미널 탭에서 실행' };
+const accName = (v) => (v === 'custom' ? '직접 선택한 색' : ACCENT_PRESETS.find((a) => a.value === v)?.label || '파랑');
+const DESC = { on: '사용 가능', off: '사용 가능', login: '로그인 필요', none: '설치 필요', term: '터미널 탭에서 실행' };
 const TONE_AUTO = (id) => ((Number(id) || 0) % 6);
 
 /** 처음 설정이 열릴 때의 상태. user: 내 계정, prefs: 이 Mac 설정 */
@@ -42,7 +42,7 @@ export function initialState({ flow = 'full', step = '', user, prefs, resumed = 
     name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: false,
     mode: theme.mode || 'system', accent: theme.accent || 'blue', dense: prefs?.compactChat === true,
     scan: 'idle', scanN: 0, found: 0, check: null, q: '', open: {}, busy: {}, ready: {}, note: {},
-    alias: '', plat: prefs?.bot?.platform || '', others: prefs?.bot?.others !== 'off',
+    alias: '', plat: null, others: prefs?.bot?.others !== 'off',
     notify: false, perm: '', banner: 0, hours: hours.mode || 'off', start: hours.start || '09:00', end: hours.end || '18:00', dock: prefs?.dockBadge !== false,
     quit: false, how: null, platMenu: null,
   };
@@ -111,9 +111,9 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
   const catalog = useMemo(() => chatAgents(), []);
   const terms = useMemo(() => terminalAgents(), []);
   const statusOf = (a) => {
+    if (a.connect === 'terminal') return 'term';
     const info = st.check?.[a.id];
     if (!info) return 'none';
-    if (a.connect === 'terminal') return 'term';
     if (info.connected) return 'on';
     if (!info.available) return 'none';
     return info.login === 'needed' && !st.ready[a.id] ? 'login' : 'off';
@@ -166,7 +166,9 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
     patch({ plat: id, platMenu: null }); setTick((n) => n + 1);
     try { if (id) { if (botPlatformOk(id)) await window.room.api('PUT', '/api/me/bot', { platform: id }); onPrefs?.({ defaultAi: id }); } } catch (e) { onToast?.(e.message || '기본 플랫폼을 바꾸지 못했어요.', null, 'error'); }
   };
-  const platNow = connected.find((a) => a.id === st.plat) || null;
+  // 고르지 않았으면(null) 이 Mac 의 기본 플랫폼을 보여요: 처음 연결한 에이전트가 기본 플랫폼으로 정해지기 때문입니다(감사 기록의 "첫 연결 때 기본 플랫폼").
+  const platId = st.plat === null ? (prefs?.bot?.platform || prefs?.defaultAi || '') : st.plat;
+  const platNow = connected.find((a) => a.id === platId) || null;
   const setOthers = (v) => { patch({ others: v }); setTick((n) => n + 1); onPrefs?.({ bot: { others: v ? 'members' : 'off' } }); };
 
   // ---- 알림: 켜면 시험 알림을 띄워 macOS 가 허용을 묻게 합니다.
@@ -225,22 +227,22 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
           </div>
         </div>
         <div className="ob-right">
-          <span className="cap">{key === 'welcome' ? 'ohabout에서는' : '미리보기 · 고르면 바로 바뀌어요'}</span>
+          <span className="cap">{key === 'welcome' ? 'ohabout에서는' : '미리보기 · 선택하면 바로 바뀌어요'}</span>
           <div className="pvwrap"><Preview k={key} st={st} name={name} botName={botName} toneNow={toneNow} user={user} connected={connected} platNow={platNow} replay={tick} /></div>
           <span className="cap">{STEPS[key].cap}</span>
         </div>
       </div>
-      <div className={`ob-banner glass${st.banner ? ' show' : ''}`} key={`b${st.banner}`} role="status"><span className="app">o</span><div><b>이동료</b><span>회의실 예약했어요. 4시에 봬요.</span></div><small>지금</small></div>
+      <div className={`ob-banner glass${st.banner ? ' show' : ''}`} key={`b${st.banner}`} role="status"><span className="ob-app">o</span><div><b>이동료</b><span>회의실 예약했어요. 4시에 봬요.</span></div><small>지금</small></div>
       {cropping && <PhotoCrop img={cropping} onClose={() => setCropping(null)} onApply={(area) => { patch({ photo: cropPhoto(cropping, area), hasPhoto: true }); setCropping(null); }} />}
       {st.platMenu && (
         <Menu anchor={st.platMenu} align="left" onClose={() => patch({ platMenu: null })} width={Math.max(240, st.platMenu.offsetWidth || 240)}>
-          {connected.map((a) => <MenuItem key={a.id} icon={<AgentIcon icon={a.icon} label={a.label} size={16} />} checked={st.plat === a.id} hint={a.cmd} onClick={() => setPlat(a.id)}>{a.label}</MenuItem>)}
+          {connected.map((a) => <MenuItem key={a.id} icon={<AgentIcon icon={a.icon} label={a.label} size={16} />} checked={platNow?.id === a.id} hint={a.cmd} onClick={() => setPlat(a.id)}>{a.label}</MenuItem>)}
           <div className="menu-sep" role="separator" />
-          <MenuItem icon={<Icon.Clock size={15} />} checked={!st.plat} onClick={() => setPlat('')}>나중에 고르기</MenuItem>
+          <MenuItem icon={<Icon.Clock size={15} />} checked={!platNow} onClick={() => setPlat('')}>나중에 선택하기</MenuItem>
         </Menu>
       )}
       {st.quit && (
-        <Modal size="confirm" title="처음 설정을 그만둘까요?" desc="지금까지 고른 것은 저장돼요. 남은 단계는 다음에 ohabout을 열 때 이어서 할 수 있어요." onClose={() => patch({ quit: false })} foot={<>
+        <Modal size="confirm" title="처음 설정을 그만둘까요?" desc="지금까지 선택한 것은 저장돼요. 남은 단계는 다음에 ohabout을 열 때 이어서 할 수 있어요." onClose={() => patch({ quit: false })} foot={<>
           <button type="button" className="btn" onClick={() => patch({ quit: false })}>계속 설정하기</button>
           <button type="button" className="btn primary" onClick={() => onQuit?.(key)}>그만두기</button>
         </>} />
@@ -264,7 +266,7 @@ function ProfileStep({ st, patch, name, onPhoto, user, toneNow }) {
         <div className="fld"><label htmlFor="obName">이름</label><input className="input" id="obName" value={st.name} maxLength={20} data-autofocus onChange={(e) => patch({ name: e.target.value })} /></div>
         <div className="fld"><label htmlFor="obTitle">직함 <small>(선택)</small></label><input className="input" id="obTitle" value={st.title} maxLength={24} placeholder="예: 백엔드 개발" onChange={(e) => patch({ title: e.target.value })} /></div>
       </div>
-      {!st.name.trim() && <small className="ob-warn">이름을 비워 두면 지금 쓰는 이름을 그대로 써요.</small>}
+      {!st.name.trim() && <small className="ob-warn">이름을 비워 두면 지금 이름을 그대로 사용해요.</small>}
       <div className="fld"><span className="lbl">프로필 사진</span>
         <div className="swatches ob-tones" role="radiogroup" aria-label="아바타 색">
           {[0, 1, 2, 3, 4, 5].map((t) => <button key={t} type="button" role="radio" aria-checked={!st.hasPhoto && toneNow === t} className={`sw tone${t}${!st.hasPhoto && toneNow === t ? ' on' : ''}`} title={`색 ${t + 1}`} aria-label={`색 ${t + 1}`} onClick={() => patch({ tone: t, photo: st.hasPhoto ? '' : undefined, hasPhoto: false })}>{name[0]}</button>)}
@@ -272,7 +274,7 @@ function ProfileStep({ st, patch, name, onPhoto, user, toneNow }) {
           <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
           <button type="button" className={`sw ob-swphoto${st.hasPhoto ? ' on' : ''}`} title={st.hasPhoto ? '사진 바꾸기' : '사진 올리기'} aria-label="사진 올리기" onClick={() => input.current?.click()}>{st.hasPhoto ? <Avatar id={user?.id} name={name} tone={st.tone ?? undefined} photo={shownPhoto ?? undefined} size="md" /> : <Icon.Image size={15} />}</button>
         </div>
-        <small>사진이 없으면 이름 첫 글자와 고른 색으로 보여요.</small>
+        <small>사진이 없으면 이름 첫 글자와 선택한 색으로 보여요.</small>
       </div>
     </>
   );
@@ -285,7 +287,7 @@ function LookStep({ st, setLook }) {
         <div className="ttiles">{MODES.map(([v, l]) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{l}</button>)}</div>
       </div>
       <div className="fld"><span className="lbl">강조색 <small>{accName(st.accent)}</small></span>
-        <div className="swatches" role="radiogroup" aria-label="강조색">{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} data-accent={a.value} style={{ background: 'var(--accent)' }} title={a.label} aria-label={a.label} onClick={() => setLook({ accent: a.value })} />)}</div>
+        <div className="swatches" role="radiogroup" aria-label="강조색">{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} style={{ background: `var(--sw-${a.value})` }} title={a.label} aria-label={a.label} onClick={() => setLook({ accent: a.value })} />)}</div>
       </div>
       <div className="fld"><span className="lbl">메시지 간격</span>
         <div className="seg" role="radiogroup">{[[false, '넉넉하게'], [true, '촘촘하게']].map(([v, l]) => <button key={l} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</div>
@@ -296,7 +298,7 @@ function LookStep({ st, setLook }) {
 function AgentRow({ a, status, st, connect, disconnect, login, patch, k }) {
   const busy = st.busy[a.id];
   const info = st.check?.[a.id];
-  const descLine = status === 'on' ? '연결됨 · 채널과 에이전트 화면에서 써요' : status === 'login' && busy === 'login' ? '터미널에서 로그인하는 중' : st.ready[a.id] && status === 'off' ? '로그인했어요 · 연결할 수 있어요' : DESC[status];
+  const descLine = status === 'on' ? '연결됨 · 채널과 에이전트 화면에서 사용해요' : status === 'login' && busy === 'login' ? '터미널에서 로그인하는 중' : st.ready[a.id] && status === 'off' ? '로그인했어요 · 연결할 수 있어요' : DESC[status];
   let slot;
   if (status === 'on') slot = <button type="button" className="pill ok ob-conn" title="연결 끊기" onClick={() => disconnect(a.id)}><Icon.Check size={12} /><span>연결됨</span></button>;
   else if (busy === true) slot = <span className="pill"><span className="spin" />연결하는 중</span>;
@@ -348,11 +350,11 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
         <button type="button" className="icon-btn" title="다시 찾기" aria-label="다시 찾기" onClick={onRescan}><Icon.Refresh size={15} /></button>
         <button type="button" className="btn sm ob-all" disabled={!canAll.length} onClick={connectAll}>{canAll.length ? <>찾은 것 모두 연결 <span className="ob-n">{canAll.length}</span></> : haveAll ? <><Icon.Check size={13} />모두 연결했어요</> : '찾은 것 모두 연결'}</button>
       </div>
-      <small className="ob-agsum">{haveAll ? `${haveAll}개를 찾았어요. 어느 것도 미리 골라 두지 않았어요.` : '이 Mac에서 쓸 수 있는 에이전트를 찾지 못했어요.'}</small>
+      <small className="ob-agsum">{haveAll ? `${haveAll}개를 찾았어요. 어느 것도 미리 선택해 두지 않았어요.` : '이 Mac에서 사용할 수 있는 에이전트를 찾지 못했어요.'}</small>
       <div className="ob-ags">
         {!haveAll && !q && <div className="ob-agemp"><Icon.Laptop size={22} /><b>이 Mac에서 찾지 못했어요</b><small>에이전트를 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.</small><button type="button" className="btn sm" onClick={onRescan}><Icon.Refresh size={13} />다시 확인</button></div>}
         {q && !have.length && !none.length && !term.length ? <div className="ob-agemp"><Icon.Search size={20} /><b>“{st.q}”에 맞는 플랫폼이 없어요</b><small>목록에 없는 플랫폼도 ACP로 연결할 수 있어요.<br />설정 › 에이전트 연결에서 명령을 직접 넣어 더해요.</small></div> : <>
-          {group('have', '이 Mac에 있어요', have, false)}{group('none', '설치되지 않은 플랫폼', none, true)}{group('term', '터미널에서 쓰는 에이전트', term, true)}</>}
+          {group('have', '이 Mac에 있어요', have, false)}{group('none', '설치되지 않은 플랫폼', none, true)}{group('term', '터미널에서 사용하는 에이전트', term, true)}</>}
       </div>
       <small className="ob-agnote2"><Icon.Plug size={12} />목록에 없는 플랫폼도 ACP로 연결돼요. 설정 › 에이전트 연결에서 더할 수 있어요.</small>
       {st.how && <HowPop how={st.how} onClose={() => patch({ how: null })} onRescan={onRescan} />}
@@ -382,22 +384,22 @@ function BotStep({ st, patch, connected, platNow, name, onOthers, onGoAgents, ha
     <>
       <div className="fld"><label htmlFor="obAlias">별칭 <small>(선택)</small></label>
         <div className="ob-alias"><span>@</span><input className="input" id="obAlias" value={st.alias} maxLength={16} placeholder={`${name}님의 봇`} onChange={(e) => patch({ alias: e.target.value.replace(/\s/g, ''), err: '' })} /></div>
-        <small>비워 두면 기본 이름을 써요. 다른 사람이 @별칭으로 내 봇을 불러요.</small></div>
+        <small>비워 두면 기본 이름을 사용해요. 다른 사람이 @별칭으로 내 봇을 불러요.</small></div>
       <div className="fld"><span className="lbl">봇이 답할 플랫폼</span>
         {connected.length
-          ? <><button type="button" className="btn ob-plat" onClick={(e) => patch({ platMenu: e.currentTarget })}>{platNow ? <><AgentIcon icon={platNow.icon} label={platNow.label} size={18} /><span>{platNow.label}</span></> : <span className="ob-platn"><Icon.Bot size={15} />나중에 고르기</span>}<span className="grow" /><Icon.Down size={14} /></button><small>연결한 {connected.length}개 가운데서 골라요.</small></>
-          : <div className="ob-nobot"><Icon.Plug size={16} /><span className="grow">연결한 에이전트가 아직 없어요. 앞 단계에서 연결하거나, 나중에 설정 › 봇에서 골라도 돼요.</span>{hasAgents && <button type="button" className="btn sm" onClick={onGoAgents}>연결하러 가기</button>}</div>}
+          ? <><button type="button" className="btn ob-plat" onClick={(e) => patch({ platMenu: e.currentTarget })}>{platNow ? <><AgentIcon icon={platNow.icon} label={platNow.label} size={18} /><span>{platNow.label}</span></> : <span className="ob-platn"><Icon.Bot size={15} />나중에 선택하기</span>}<span className="grow" /><Icon.Down size={14} /></button><small>연결한 {connected.length}개 가운데서 선택해요.</small></>
+          : <div className="ob-nobot"><Icon.Plug size={16} /><span className="grow">연결한 에이전트가 아직 없어요. 앞 단계에서 연결하거나, 나중에 설정 › 봇에서 선택해도 돼요.</span>{hasAgents && <button type="button" className="btn sm" onClick={onGoAgents}>연결하러 가기</button>}</div>}
       </div>
       <div className="fld-row"><div><b>다른 사람이 내 봇 부르기</b><small>채널 구성원이 @로 부르면 내 Mac에서 읽기 전용으로 답해요. 사용량은 내 몫이에요.</small></div><Toggle on={st.others} onChange={onOthers} label="다른 사람이 내 봇 부르기" /></div>
     </>
   );
 }
 function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
-  const sub = st.perm === 'denied' ? 'macOS 설정 › 알림에서 ohabout을 허용해야 받을 수 있어요.' : st.perm === 'ask' ? 'macOS가 허용할지 묻고 있어요. 오른쪽 창에서 골라 주세요.' : '켜면 macOS가 알림을 허용할지 한 번 물어요.';
+  const sub = st.perm === 'denied' ? 'macOS 설정 › 알림에서 ohabout을 허용해야 받을 수 있어요.' : st.perm === 'ask' ? 'macOS가 허용할지 묻고 있어요. 오른쪽 창에서 선택해 주세요.' : '켜면 macOS가 알림을 허용할지 한 번 물어요.';
   return (
     <>
       <div className="fld-row"><div><b>Mac 알림 받기</b><small>{sub}</small></div><button type="button" className="btn sm text" onClick={() => (st.notify ? test() : patch({ nudge: Date.now() }))}>시험 알림 보내기</button><Toggle on={st.notify || st.perm === 'ask'} onChange={toggle} label="Mac 알림 받기" /></div>
-      {st.perm === 'denied' && <div className="ob-note warn"><Icon.Alert size={15} /><span>알림을 허용하지 않았어요. 시스템 설정 › 알림 › ohabout에서 켤 수 있어요.</span><button type="button" className="btn sm" onClick={() => window.room.setupOpenNotifySettings().catch(() => {})}>시스템 설정 열기</button></div>}
+      {st.perm === 'denied' && <div className="ob-note warn"><Icon.Alert size={15} /><span>알림을 허용하지 않았어요. 시스템 설정 › 알림 › ohabout에서 켤 수 있어요.</span><BusyButton className="btn sm" onClick={() => window.room.setupOpenNotifySettings().catch(() => {})}>시스템 설정 열기</BusyButton></div>}
       <div className="fld-row"><div><b>알림 받는 시간</b><small>이 시간 밖에는 조용히 쌓아 둬요.</small></div>
         <div className="seg" role="radiogroup">{HOURS.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{l}</button>)}</div></div>
       {st.hours === 'daily' && <div className="ob-hours"><span>매일</span><input className="input" value={st.start} aria-label="시작 시각" onChange={(e) => patch({ start: e.target.value })} onBlur={(e) => setHours('daily', { start: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : '09:00' })} /><span>부터</span><input className="input" value={st.end} aria-label="끝 시각" onChange={(e) => patch({ end: e.target.value })} onBlur={(e) => setHours('daily', { end: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : '18:00' })} /><span>까지 알려요</span></div>}
@@ -414,7 +416,7 @@ function DoneStep({ st, F, go, connected, platNow, name, botName }) {
   const list = [];
   if (st.flow === 'full') { list.push(line(true, `${st.name.trim() || '이름 없음'}${st.title.trim() ? ` · ${st.title.trim()}` : ''}`, 'profile')); list.push(line(true, `화면 ${MODES.find((m) => m[0] === st.mode)?.[1]} · ${accName(st.accent)}${st.dense ? ' · 촘촘하게' : ''}`, 'look')); }
   list.push(line(connected.length > 0, connected.length ? `에이전트 ${connected.slice(0, 3).map((a) => a.label).join(', ')}${connected.length > 3 ? ` 외 ${connected.length - 3}개` : ''} 연결` : '에이전트는 나중에 연결', 'agents'));
-  if (st.flow === 'full') list.push(line(!!platNow, platNow ? `${botName} · ${platNow.label}` : `${botName} · 플랫폼은 나중에 고르기`, 'bot'));
+  if (st.flow === 'full') list.push(line(!!platNow, platNow ? `${botName} · ${platNow.label}` : `${botName} · 플랫폼은 나중에 선택하기`, 'bot'));
   list.push(line(st.notify, st.notify ? `Mac 알림 켬 · ${HOURS_TEXT[st.hours]}${st.dock ? ' · Dock 숫자' : ''}` : 'Mac 알림은 나중에 켜기', 'notify'));
   void name;
   return (
@@ -427,27 +429,32 @@ function DoneStep({ st, F, go, connected, platNow, name, botName }) {
 }
 
 // ---------- 오른쪽 미리보기
-const Av = ({ ch, tone, size = 26, bot = false, photo = false }) => (
-  <span className={`ob-av ${bot ? 'bot' : `tone${tone}`}${photo ? ' photo' : ''}`} style={{ width: size, height: size, fontSize: Math.round(size * (bot ? 0.5 : 0.42)) }}>{bot ? <Icon.Bot size={Math.round(size * 0.5)} /> : photo ? '' : ch}</span>
+const Av = ({ ch, tone, size = 26, bot = false }) => (
+  <span className={`ob-av ${bot ? 'bot' : `tone${tone}`}`} style={{ width: size, height: size, fontSize: Math.round(size * (bot ? 0.5 : 0.42)) }}>{bot ? <Icon.Bot size={Math.round(size * 0.5)} /> : ch}</span>
 );
+// 내 아바타: 새로 고른 사진 → 서버에 저장된 사진 → 이름 첫 글자와 색
+function MeAv({ st, user, toneNow, name, size = 26, big = false }) {
+  const fetched = usePhoto(user?.id, st.photo === undefined && st.hasPhoto ? (user?.photoV || 0) : 0);
+  const src = st.photo ? st.photo : st.photo === '' ? '' : fetched;
+  return <span className={`ob-av tone${toneNow}${big ? ' big' : ''}${src ? ' photo' : ''}`} style={big ? undefined : { width: size, height: size, fontSize: Math.round(size * 0.42) }}>{src ? <img src={src} alt="" /> : name[0]}</span>;
+}
 const Tile = ({ ch, tone, size = 14 }) => <span className={`ob-tile tone${tone}`} style={{ width: size, height: size, borderRadius: Math.round(size * 0.3), fontSize: Math.round(size * 0.6) }}>{ch}</span>;
 function Preview({ k, st, name, botName, toneNow, user, connected, platNow, replay }) {
-  const photo = st.photo || st.hasPhoto;
-  const me = <Av ch={name[0]} tone={toneNow} photo={photo && st.photo !== ''} />;
+  const me = <MeAv st={st} user={user} toneNow={toneNow} name={name} />;
   const bot = (s = 26) => <Av bot size={s} />;
   if (k === 'welcome') return (
     <div className="hero">
       <div className="h1" style={{ '--k': 0 }}><span className="lbl"><Icon.Chat size={13} />채널</span><div className="pv-msg"><Av ch="이" tone={3} /><div><b>이동료</b><p>만날 시간을 정해요. <span className="mention">@{name}</span> 님 어때요?</p></div></div></div>
       <div className="h2" style={{ '--k': 1 }}><span className="lbl"><Icon.Bot size={13} />봇</span><div className="pv-msg">{bot()}<div><b>{name}님의 봇</b><div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><p className="ob-lb">지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p></div></div></div></div>
-      <div className="h3" style={{ '--k': 2 }}><span className="lbl"><Icon.Sparkle size={13} />작업 공간</span><div className="stepl done"><span className="mk"><Icon.Check size={13} /></span>장소 후보 읽기</div><div className="stepl ob-lc"><span className="mk"><span className="spin acc" /><Icon.Check size={13} /></span>메모 쓰기</div></div>
+      <div className="h3" style={{ '--k': 2 }}><span className="lbl"><Icon.Sparkle size={13} />작업 공간</span><div className="stepl done"><span className="mk"><Icon.Check size={13} /></span>장소 후보 읽기</div><div className="stepl ob-lc"><span className="mk"><span className="ob-lcspin"><span className="spin acc" /></span><Icon.Check size={13} /></span>메모 쓰기</div></div>
     </div>
   );
   if (k === 'profile') return (
-    <div className="ob-pvp"><div className="pcard"><div className={`cover tone${toneNow}`} /><div className="in"><span className={`ob-av big tone${toneNow}${photo ? ' photo' : ''}`}>{photo ? '' : name[0]}</span><b>{name}</b><span>{st.title.trim() || '직함 없음'}</span><div className="st"><i />접속 중</div><div className="ob-pcact"><span><Icon.Chat size={13} />메시지</span><span><Icon.At size={13} />부르기</span></div></div></div>
+    <div className="ob-pvp"><div className="pcard"><div className={`cover tone${toneNow}`} /><div className="in"><MeAv st={st} user={user} toneNow={toneNow} name={name} big /><b>{name}</b><span>{st.title.trim() || '직함 없음'}</span><div className="st"><i />접속 중</div><div className="ob-pcact"><span><Icon.Chat size={13} />메시지</span><span><Icon.At size={13} />부르기</span></div></div></div>
       <div className="ob-pvline"><small>채널에서는</small><div className="pv-msg">{me}<div><b>{name}</b><span className="meta">{st.title.trim()}</span><p>배포 일정 공유드려요.</p></div></div></div></div>
   );
   if (k === 'agents') return (
-    <div className="aglist ob-aglist">{connected.length ? <><div className="ob-aghd"><b>연결한 에이전트</b><small>{connected.length}개</small></div>{connected.slice(0, 5).map((a) => <div className="agcard" key={a.id}><AgentIcon icon={a.icon} label={a.label} size={18} tile /><div><b>{a.label}</b><small>채널에서 쓸 수 있어요</small></div><Icon.Check size={15} /></div>)}{connected.length > 5 && <div className="ob-agmore">외 {connected.length - 5}개 더</div>}</> : <div className="emp"><Icon.Plug size={20} /><span>연결한 에이전트가 여기에 모여요.<br />왼쪽에서 [연결]을 눌러 보세요.</span></div>}</div>
+    <div className="aglist ob-aglist">{connected.length ? <><div className="ob-aghd"><b>연결한 에이전트</b><small>{connected.length}개</small></div>{connected.slice(0, 5).map((a) => <div className="agcard" key={a.id}><AgentIcon icon={a.icon} label={a.label} size={18} tile /><div><b>{a.label}</b><small>채널에서 사용할 수 있어요</small></div><Icon.Check size={15} /></div>)}{connected.length > 5 && <div className="ob-agmore">외 {connected.length - 5}개 더</div>}</> : <div className="emp"><Icon.Plug size={20} /><span>연결한 에이전트가 여기에 모여요.<br />왼쪽에서 [연결]을 눌러 보세요.</span></div>}</div>
   );
   if (k === 'bot') return (
     <div className="chat ob-chat" key={`${replay}-${st.others}`}><div className="ob-chath"><Tile ch="주" tone={0} size={18} /><b>주말 모임</b><small>구성원 4명 · 봇 1</small></div>
@@ -457,9 +464,9 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
   );
   if (k === 'notify') return (
     <div className="desk ob-desk">
-      {st.perm === 'ask' && <div className="ob-perm glass" role="alertdialog" aria-label="알림 허용"><span className="app">o</span><b>“ohabout”에서 알림을 보내려고 해요</b><small>알림에는 경고, 사운드, 아이콘 배지가 포함될 수 있어요. 시스템 설정에서 바꿀 수 있어요.</small><div><span className="btn sm">허용 안 함</span><span className="btn sm primary">허용</span></div></div>}
-      <div className={`mnote glass ob-pvnote${st.notify ? '' : ' off'}`}><span className="app">o</span><div><b>{st.notify ? '이동료' : 'ohabout'}</b><span>{st.notify ? '회의실 예약했어요. 4시에 봬요.' : '알림을 켜면 이렇게 보여요'}</span></div></div>
-      <div className="dock glass"><span /><span className="app">o{st.dock && <span className="ob-dockbadge">3</span>}</span><span /><span /></div>
+      {st.perm === 'ask' && <div className="ob-perm glass" role="alertdialog" aria-label="알림 허용"><span className="ob-app">o</span><b>“ohabout”에서 알림을 보내려고 해요</b><small>알림에는 경고, 사운드, 아이콘 배지가 포함될 수 있어요. 시스템 설정에서 바꿀 수 있어요.</small><div><span className="btn sm">허용 안 함</span><span className="btn sm primary">허용</span></div></div>}
+      <div className={`mnote glass ob-pvnote${st.notify ? '' : ' off'}`}><span className="ob-app">o</span><div><b>{st.notify ? '이동료' : 'ohabout'}</b><span>{st.notify ? '회의실 예약했어요. 4시에 봬요.' : '알림을 켜면 이렇게 보여요'}</span></div></div>
+      <div className="dock glass"><span /><span className="ob-app">o{st.dock && <span className="ob-dockbadge">3</span>}</span><span /><span /></div>
     </div>
   );
   // look · done
