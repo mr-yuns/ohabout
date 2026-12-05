@@ -1405,14 +1405,18 @@ export default function App() {
   }, [userId, config.windowRoomId]);
   const writeSetupMac = useCallback((patch) => window.room.setupWrite(patch).then((v) => { setSetupMac(v); return v; }).catch(() => null), []);
   const saveOnboarding = useCallback((patch) => savePrefs({ onboarding: accountAfter(prefs.onboarding, patch, new Date()) }), [savePrefs, prefs.onboarding]);
+  // 이 계정을 "새 계정"으로 본 적이 있으면(방·사진·직함이 아직 없을 때 한 번 판단함) 그 뒤에 초대로 방이 생겨도 기존 계정으로 바꿔 보지 않아요.
+  const sawNewAccount = useRef(null);
   const setupDecision = useMemo(() => {
     if (!userId || config.windowRoomId || roomsLoad !== 'ready' || sharedFor !== userId || setupMac === undefined) return null;
+    const usedNow = accountUsed({ rooms: rooms.filter((r) => r.joined).length, theme: prefs.theme, photo: (user?.photoV || 0) > 0, title: user?.title || '' });
+    if (!prefs.onboarding && !usedNow) sawNewAccount.current = userId;
     return decideSetup({
       where: 'mac', account: prefs.onboarding, device: setupMac, loaded: true,
-      used: accountUsed({ rooms: rooms.length, theme: prefs.theme, photo: (user?.photoV || 0) > 0, title: user?.title || '' }),
+      used: usedNow && sawNewAccount.current !== userId,
       busy: invitePending ? 'invite' : accountsOpen ? 'accounts' : overlay ? 'overlay' : false, now: new Date(),
     });
-  }, [userId, config.windowRoomId, roomsLoad, sharedFor, setupMac, prefs.onboarding, prefs.theme, rooms.length, user?.photoV, user?.title, invitePending, accountsOpen, overlay]);
+  }, [userId, config.windowRoomId, roomsLoad, sharedFor, setupMac, prefs.onboarding, prefs.theme, rooms, user?.photoV, user?.title, invitePending, accountsOpen, overlay]);
   const setupSaved = useRef('');
   useEffect(() => {
     if (!setupDecision) return;

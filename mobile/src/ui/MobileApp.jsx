@@ -126,14 +126,17 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   // 계정이 바뀌거나 로그아웃하면 게임 상태와 본인 몫의 비밀(화면 메모리에만 있음)을 지워요.
   useEffect(() => () => resetGames(), [user?.id]);
 
+  const sawNewAccount = useRef(null); // 새 계정으로 본 적이 있으면 그 뒤에 초대로 방이 생겨도 기존 계정으로 바꿔 보지 않아요
   const setupDecision = useMemo(() => {
     if (phase !== 'main' || !user || !shared.ready || !shared.loaded || listState.loading) return null;
+    const usedNow = accountUsed({ rooms: rooms.filter((r) => r.joined).length, theme: shared.values.theme, photo: (user.photoV || 0) > 0, title: user.title || '' });
+    if (!shared.values.onboarding && !usedNow) sawNewAccount.current = user.id;
     return decideSetup({
       where: 'phone', account: shared.values.onboarding, device: setupRec, loaded: true, permission: pushPerm,
-      used: accountUsed({ rooms: rooms.length, theme: shared.values.theme, photo: (user.photoV || 0) > 0, title: user.title || '' }),
+      used: usedNow && sawNewAccount.current !== user.id,
       busy: inviteState.pending ? 'invite' : false, now: new Date(),
     });
-  }, [phase, user, shared.ready, shared.loaded, shared.values.onboarding, shared.values.theme, listState.loading, rooms.length, setupRec, pushPerm, inviteState.pending]);
+  }, [phase, user, shared.ready, shared.loaded, shared.values.onboarding, shared.values.theme, listState.loading, rooms, setupRec, pushPerm, inviteState.pending]);
   const savedMark = useRef('');
   useEffect(() => {
     if (!setupDecision || !user) return;
