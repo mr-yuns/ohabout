@@ -29,14 +29,6 @@ export function keyAskDetail(ask) {
   return email ? `${email}.` : '';
 }
 
-/** 거절한 요청 한 줄(설정 › 계정): 무엇을 거절했는지. */
-export function keyDeniedText(d) {
-  const name = shown(d.name) || '이름을 알 수 없는 사람';
-  if (d.type === 'trust') return `새 기기에서 다시 로그인한 ${name} 님을 승인하지 않았어요.`;
-  const target = shown(d.targetName) || (d.kind === 'space' ? '워크스페이스' : '채널');
-  return `${name} 님이 ‘${target}’의 메시지를 볼 수 있게 하지 않았어요.`;
-}
-
 /** 기억과 다른 열쇠를 방 서버가 준 사람이 있을 때 화면에 띄우는 알림: 첫 줄에 무슨 일인지, 다음 줄에 어떻게 되는지(앱에서 승인하는 길은 없고, 그 사람의 확인된 기기에서 복구를 마쳐야 함). */
 export const keyChangedNotice = (name) => { const who = shown(name) || '어느 구성원'; return `${who} 님이 새 기기에서 다시 로그인했어요.\n지난 메시지는 ${who} 님이 원래 쓰던 기기에서 확인을 마치면 다시 볼 수 있어요.`; };
 

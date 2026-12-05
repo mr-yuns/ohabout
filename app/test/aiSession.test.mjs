@@ -826,32 +826,6 @@ test('최근 판정 20건이 있는 채널에서 새 판정과 재시도는 바�
   assert.doesNotMatch(calls.at(-1).prompt, /기존 판정 20|잠시 보인 판정/);
 });
 
-test('주간 정리의 조회 범위를 넘긴 경우 사용하지 않을 쪽을 요청하지 않고, 모델과 초안에 범위를 알린다', async () => {
-  const { orch, server, disk } = startOrch({});
-  const base = await server.connect(me).api('GET', '/api/rooms/1');
-  let reads = 0, prompt = '';
-  orch.conn.api = async () => {
-    const id = 100 - reads++;
-    return { ...base, hasMore: true, messages: [{ id, kind: 'chat', authorId: 1, authorName: me.name, body: '읽은 업무 ' + id, createdAt: new Date().toISOString() }] };
-  };
-  orch.runAi = async (_roomId, text) => { prompt = text; return { text: '확인한 업무' }; };
-  await orch.weekly(1);
-  await until(() => disk.logs.readLog(1).some(e => e.weekly), '주간 초안');
-  assert.equal(reads, 5);
-  assert.match(prompt, /더 앞선 메시지/);
-  const draft = disk.logs.readLog(1).find(e => e.weekly).text;
-  assert.match(draft, /확인한 글 5개/);
-  assert.match(draft, /더 앞선 메시지/);
-});
-
-test('주간 메시지를 읽는 중 로그아웃하면 이전 계정의 초안을 쓰거나 AI에 보내지 않는다', async () => {
-  const { orch, server, disk } = startOrch({});
-  const base = await server.connect(me).api('GET','/api/rooms/1');
-  orch.conn.api = async () => { orch.setUser(null); return { ...base, messages: [], hasMore: false }; };
-  await assert.rejects(orch.weekly(1), /주간 정리/);
-  assert.equal(disk.logs.readLog(1).length, 0);
-});
-
 test('채널 내보내기용 원문은 실행 중·보충·실패에서도 같은 세션에 연결하고 새 세션에는 이어 붙이지 않는다', async () => {
   for (const ai of ['claude','codex']) {
     let unblock;

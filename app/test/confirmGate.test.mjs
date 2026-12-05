@@ -130,12 +130,6 @@ test('메인 프로세스: 확인 답은 보낸 곳 확인을 거치는 통로 �
   assert.equal((main.match(/confirmGate\.answer\(/g) || []).length, 1);
 });
 
-test('거절한 열쇠 요청을 되돌리면 사용자가 직접 연 확인으로 다시 표시함', () => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const main = readFileSync(join(here, '../electron/main.mjs'), 'utf8');
-  assert.match(main, /if \(again\) openKeyAsk\(id, true\)\.catch/);
-});
-
 test('보고 있던 구성원 확인이 같은 사람의 새 요청으로 바뀌어 거둬지면 새 요청 창을 이어서 띄움', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const main = readFileSync(join(here, '../electron/main.mjs'), 'utf8');

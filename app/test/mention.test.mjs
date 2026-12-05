@@ -1,7 +1,7 @@
 // 내 AI 입력칸의 @파일·@폴더 멘션: gitignore 판정, 폴더 훑기(상한·비밀값 제외·링크 안 따라감), 순위, 입력칸 글 고치기
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitignoreRules, scanFolder, mentionScore, rankMentions, mentionAt, insertMention, MentionIndex } from '../electron/mentionIndex.mjs';
@@ -138,11 +138,18 @@ test('큰 .gitignore(8,000줄)와 파일 2만 개 폴더 하나: 규칙은 2,000
     const rules = gitignoreRules();
     rules.add(Array.from({ length: 8000 }, (_, i) => `n${i}`).join('\n'));
     assert.equal(rules.size, 2000);
+    // 훑기가 한 번에 이어서 처리할 수밖에 없는 일(폴더 읽기·이름 정렬·.gitignore 읽기)을 이 기계에서 한 번 재어 둡니다.
+    // 느린 CI(macOS 러너에서 막힘 266ms 가 난 적 있음)에서는 이 한 덩어리가 그대로 늘어나므로, 막힘 기준은 고정 250ms 와
+    // "이 덩어리의 몇 배" 중 큰 값입니다. 양보 없이 계속 돌면 이 덩어리보다 훨씬 오래 막히므로 그 결함은 여전히 잡힙니다.
+    const c0 = performance.now();
+    readdirSync(root, { withFileTypes: true }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    gitignoreRules().add(readFileSync(join(root, '.gitignore'), 'utf8'));
+    const inherent = performance.now() - c0;
     const t0 = Date.now();
     const { r, lag } = await withLag(() => scanFolder(root, { timeMs: 400 }));
     const took = Date.now() - t0;
     assert.ok(took < 1500, `${took}ms`);
-    assert.ok(lag() < 250, `막힘 ${lag()}ms`);
+    assert.ok(lag() < Math.max(250, 5 * inherent + 100), `막힘 ${lag()}ms (기준 ${Math.round(Math.max(250, 5 * inherent + 100))}ms, 한 덩어리 ${Math.round(inherent)}ms)`);
     assert.ok(r.entries.length > 0);
     if (r.entries.length < 20001) assert.equal(r.partial, true);
   } finally {

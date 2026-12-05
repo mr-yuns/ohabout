@@ -35,12 +35,8 @@ test('짝 맞춤: main 의 IPC 처리와 preload 의 부르기가 하나씩 짝�
   const src = ['src', '../mobile/src'].flatMap((d) => fs.readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true }).filter((f) => /\.(jsx?|mjs)$/.test(f)).map((f) => read(`${d}/${f}`))).join('\n');
   const keys = [...pre.matchAll(/^\s{2}([A-Za-z0-9_]+):\s*(?:\(|[A-Za-z_]\w*\s*=>)/gm)].map((m) => m[1]);
   assert.ok(keys.length > 150, 'preload 항목을 모두 읽음');
-  // 화면이 부르지 않지만 남기기로 한 것(5단계 1차 검토 M1·M2, 계획 9절 "열린 결정"). 봇 개편이 아니라 디자인 정리(#22)에서 진입이 빠진 것이라 지울지 정하지 않았어요.
+  // 화면이 부르지 않지만 남기기로 한 것(시험 도구 전용).
   const KEPT = {
-    orgSettings: '회사 가입 승인 설정(설정 화면의 진입이 #22 에서 빠짐)',
-    aiWeekly: '주간 정리 초안(작업 공간 ⋯ 메뉴가 #22 에서 빠짐, 옛 초안 줄은 기록에 남음)',
-    keyDenied: '거절한 열쇠 요청 목록(설정 화면의 진입이 #22 에서 빠짐)',
-    keyUndeny: '거절한 열쇠 요청 되돌리기(같은 까닭)',
     devPresence: '개발 실행에서 접속 표시를 확인할 때 시험 도구가 부르는 것(잠자기·잠금·입력 없음 흉내, 설치본에는 처리기가 없음)',
   };
   const unused = keys.filter((k) => !new RegExp(`\\b${k}\\b`).test(src));

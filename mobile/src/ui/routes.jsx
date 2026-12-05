@@ -10,7 +10,6 @@ import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
 import RoomScreen from './RoomScreen.jsx';
 import { botOthersOf } from '@core/settings.mjs';
-import { Decisions, Questions } from './Notices.jsx';
 import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, OrgPage, PasswordPage, PushPage, ReportsPage } from './Me.jsx';
 import { SoloChat } from './HomeAi.jsx';
 import Activity from './Activity.jsx';
@@ -49,8 +48,6 @@ export const ROUTES = {
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)}
     />
   ),
-  decisions: (p, c) => <Decisions turn={c.turn} onOpen={c.openRoom} onRefresh={c.refreshAll} onBack={c.back} />,
-  questions: (p, c) => <Questions room={c.room} turn={c.turn} onOpen={c.openRoom} onRefresh={c.refreshAll} onBack={c.back} toast={c.toast} />,
   org: (p, c) => <OrgPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
   'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} />,

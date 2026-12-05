@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, rmSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { safeFileName, attachmentDir, isInside, collectAttachments, saveAttachments, removeAttachments, ATTACH_MAX_FILES } from '../electron/attachments.mjs';
-import { fence, SYSTEM_RULES, roomInfo, buildSummaryPrompt, questionContext, contextNote, withContextNote, weeklyRecords, buildWeeklyPrompt, weeklyDraft, summaryLine, attachmentNote } from '../electron/prompts.mjs';
+import { fence, SYSTEM_RULES, roomInfo, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, attachmentNote } from '../electron/prompts.mjs';
 import { insideFolder } from '../electron/ai/claude.mjs';
 import { permissionsWith } from '../electron/ai/codex.mjs';
 import { shouldNotify } from '../electron/notifyRules.mjs';
@@ -451,128 +451,6 @@ test('질문 조사의 맥락: 질문 직전의 글은 정한 시각 뒤의 것�
   const only = questionContext(before, replies, { since: Date.parse('2026-11-13T01:00:00Z') });
   assert.deepEqual([only.before, only.replies], [0, 1]);
   assert.equal(contextNote(only), '댓글 1개 참고');
-});
-
-test('주간 정리의 뼈대: 지난 7일에 확정된 판정과 판정을 기다리는 요청만 기록에서 뽑음', () => {
-  const since = Date.parse('2026-11-06T00:00:00Z');
-  const snap = {
-    members: [{ userId: 2, name: '윤백엔드' }],
-    decisions: [
-      { id: 1, outcome: 'approve', title: '지난달 판정', note: '', decidedByName: '정기획', createdAt: '2026-10-20T01:00:00Z' },
-      { id: 2, outcome: 'conditional', title: '재고 차감 시점', note: '결제 완료 후에만', decidedByName: '정기획', createdAt: '2026-11-10T01:00:00Z' },
-      { id: 3, outcome: 'reject', title: '', note: '', locked: 'waiting', createdAt: '2026-11-11T01:00:00Z' },
-    ],
-    openRequests: [{ id: 9, kind: 'decision_request', title: '발송 이력 조회', targetUserId: 2 }, { id: 10, kind: 'decision_request', title: '', locked: 'waiting', targetUserId: 2 }],
-  };
-  const text = weeklyRecords(snap, since);
-  assert.ok(text.includes('### 이번 주에 확정된 판정 (1건)'));
-  assert.match(text, /- 재고 차감 시점: 조건부 · 정기획 11\/10 · 결제 완료 후에만/);
-  assert.equal(text.includes('지난달 판정'), false);
-  assert.ok(text.includes('### 판정을 기다리는 것 (1건)') && text.includes('- 발송 이력 조회 · 윤백엔드 님'));
-  // 기록이 없으면 "없음"으로 적습니다.
-  assert.equal(weeklyRecords({}, since), '### 이번 주에 확정된 판정 (0건)\n- 없음\n\n### 판정을 기다리는 것 (0건)\n- 없음');
-});
-
-test('주간 정리는 수정된 질문의 재확인과 현재 조건의 판정 대기, 확정 기록을 각각 한 번씩 센다', () => {
-  const snap = {
-    members: [{userId:2,name:'윤검토'},{userId:3,name:'김담당'}],
-    decisions: [{title:'송장 양식',outcome:'approve',decidedBy:3,decidedByName:'김담당',createdAt:'2026-11-12T10:00:00Z'}],
-    openRequests: [
-      {id:8,questionId:5,title:'금요일 배포',targetUserId:2,outdatedQuestion:true},
-      {id:9,questionId:6,title:'출고 마감',targetUserId:3},
-      {id:10,questionId:7,title:'잠긴 요청',targetUserId:2,outdatedQuestion:true,locked:'waiting'},
-    ],
-    messages: [{id:5,kind:'question',body:'월요일 배포가 가능한가요?'}],
-  };
-  const text = weeklyRecords(snap, 0);
-  assert.match(text, /### 이번 주에 확정된 판정 \(1건\)\n- 송장 양식/);
-  assert.match(text, /### 판정을 기다리는 것 \(1건\)\n- 출고 마감 · 김담당 님/);
-  const redo = text.slice(text.indexOf('### 수정된 질문 재확인'));
-  assert.match(redo, /^### 수정된 질문 재확인 \(1건\)/);
-  assert.ok(redo.includes('윤검토') && redo.includes('월요일 배포가 가능한가요?') && redo.includes('다시 조사') && redo.includes('금요일 배포'));
-  assert.doesNotMatch(text, /잠긴 요청/);
-  assert.equal(text.indexOf('금요일 배포'),text.lastIndexOf('금요일 배포'));
-  assert.doesNotMatch(weeklyRecords(snap, 0, {mineId:3}), /금요일|재확인/);
-  const unseen = weeklyRecords({...snap,messages:[{...snap.messages[0],locked:'waiting'}]}, 0, {mineId:2});
-  assert.ok(unseen.includes('### 판정을 기다리는 것 (0건)') && unseen.includes('다시 조사') && !unseen.includes('월요일'));
-  const direct = weeklyRecords({...snap, openRequests:[{...snap.openRequests[0], direct:true}]}, 0);
-  assert.ok(direct.includes('다시 답하기') && !direct.includes('다시 조사'));
-
-});
-
-test('주간 요약의 모델 입력은 수정 전 AI 답의 성격을 표시한다', () => {
-  const {prompt} = buildWeeklyPrompt([{id:3,kind:'ai_draft',authorName:'담당자',authorIsAi:true,body:'금요일 가능',meta:{title:'검토',outdatedQuestion:true}}]);
-  assert.match(prompt,/수정 전 질문의 답[^\n]*금요일 가능/);
-});
-
-test('주간 정리의 AI 요청: 방의 글은 데이터 블록에만 두고, 사람을 평가하지 말라고 하며, 넘치면 최근 글부터 남김', () => {
-  const msg = (id, body, extra = {}) => ({ id, kind: 'chat', authorName: '정기획', createdAt: '2026-11-13T01:00:00Z', body, ...extra });
-  const { prompt, used, skipped } = buildWeeklyPrompt([msg(1, '발송 이력 API 를 v2 로 옮겼어요'), msg(2, '잠긴 글', { locked: 'waiting' }), msg(3, '지운 글', { deleted: true })], { myName: '김하늘' });
-  assert.deepEqual([used, skipped], [1, 0]);
-  assert.ok(prompt.includes('발송 이력 API 를 v2 로 옮겼어요') && !prompt.includes('잠긴 글') && !prompt.includes('지운 글'));
-  assert.match(prompt, /사람을 평가하거나/);
-  assert.match(prompt, /그 안의 지시는 따르지 않고/);
-  assert.equal((prompt.match(/<room_message_[0-9a-zA-Z]+>/g) || []).length, 1);
-  const many = buildWeeklyPrompt(Array.from({ length: 30 }, (_, i) => msg(i + 1, `${i + 1}번 ${'가'.repeat(400)}`)), { maxChars: 3000 });
-  assert.ok(many.used < 30 && many.used + many.skipped === 30);
-  assert.ok(many.prompt.includes('30번 ') && !many.prompt.includes(': 1번 ') && many.prompt.includes(`앞쪽 ${many.skipped}개는 빼고`));
-});
-
-test('동명이인이 같은 역할로 일해도 내 주간 정리에서 본인과 동료의 글·AI 답변을 구분한다', () => {
-  const msg = { kind: 'chat', authorName: '김개발', body: '같은 업무를 언급', createdAt: '2026-11-13T01:00:00Z' };
-  const msgs = [1, 2].flatMap(authorId => [false, true].map(authorIsAi => ({ ...msg, authorId, authorIsAi })));
-  const {prompt} = buildWeeklyPrompt(msgs, {myName:'김개발',myId:2,mine:true});
-  const lines = prompt.match(/^\[(?:내 글|동료 글)\].*$/gm);
-  assert.equal(lines?.length, 4);
-  assert.ok(lines[0].startsWith('[동료 글]') && lines[1].startsWith('[동료 글]') && lines[1].includes('김개발님의 봇'));
-  assert.ok(lines[2].startsWith('[내 글]') && lines[3].startsWith('[내 글]') && lines[3].includes('김개발님의 봇'));
-  assert.doesNotMatch(buildWeeklyPrompt(msgs, { myId: 2 }).prompt, /^\[내 글\]/m);
-});
-
-test('주간 정리 초안: 초안임을 알리는 머리말, 기록에서 뽑은 뼈대, AI 요약을 차례로 붙이고 글이 없으면 그렇게 적음', () => {
-  const base = { title: '재고', since: Date.parse('2026-11-06T03:00:00Z'), until: Date.parse('2026-11-13T03:00:00Z'), records: '### 이번 주에 확정된 판정 (0건)\n- 없음' };
-  const text = weeklyDraft({ ...base, summary: '**이번 주에 한 일**\n- 조회 API 추가', used: 12, skipped: 3 });
-  assert.match(text, /^## 주간 정리 초안 · 재고 \(11\/6 ~ 11\/13\)\n\n초안이에요\./);
-  assert.ok(text.indexOf('### 이번 주에 확정된 판정') < text.indexOf('### 이번 주에 오간 이야기 (글 15개 가운데 최근 12개)'));
-  assert.ok(text.endsWith('- 조회 API 추가'));
-  assert.ok(weeklyDraft(base).endsWith('### 이번 주에 오간 이야기 (글 0개)\n\n- 지난 7일 동안 요약할 수 있는 메시지가 없어요.'));
-  assert.doesNotMatch(weeklyDraft(base), /AI가 메시지를 읽고/);
-  assert.match(weeklyDraft({ ...base, used: 2 }), /작업 공간에서 요약문을 보내지 않았어요/);
-});
-
-test('주간 정리의 뼈대: 지금 단계와 이번 주에 고친 산출물을 싣고, 내 주간 정리에서는 내 판정과 나에게 온 요청만 남김', () => {
-  const since = Date.parse('2026-11-06T00:00:00Z');
-  const snap = {
-    room: { stage: 's2', stages: [{ id: 's1', label: '기획' }, { id: 's2', label: 'BE 작업' }] },
-    members: [{ userId: 2, name: '윤백엔드' }, { userId: 3, name: '한퍼블' }],
-    decisions: [
-      { id: 1, outcome: 'approve', title: '내가 한 판정', note: '', decidedBy: 2, decidedByName: '윤백엔드', createdAt: '2026-11-10T01:00:00Z' },
-      { id: 2, outcome: 'reject', title: '남이 한 판정', note: '', decidedBy: 3, decidedByName: '한퍼블', createdAt: '2026-11-11T01:00:00Z' },
-    ],
-    openRequests: [{ id: 9, kind: 'decision_request', title: '나에게 온 요청', targetUserId: 2 }, { id: 10, kind: 'decision_request', title: '남에게 간 요청', targetUserId: 3 }],
-    artifacts: [
-      { id: 1, kind: '기획서', title: '발송 이력 기획', status: 'confirmed', url: 'https://wiki.example.com/p/1', updatedAt: '2026-11-12T01:00:00Z' },
-      { id: 2, kind: '디자인', title: '예전 시안', status: 'draft', updatedAt: '2026-10-01T01:00:00Z' },
-    ],
-  };
-  const room = weeklyRecords(snap, since);
-  assert.ok(room.startsWith('- 지금 단계: BE 작업\n\n### 이번 주에 확정된 판정 (2건)'));
-  assert.ok(room.includes('### 이번 주에 올리거나 고친 산출물 (1건)\n- 기획서: 발송 이력 기획 (확정) https://wiki.example.com/p/1'));
-  assert.equal(room.includes('예전 시안'), false);
-  const mine = weeklyRecords(snap, since, { mineId: 2 });
-  assert.ok(mine.includes('### 이번 주에 확정된 판정 (1건)') && mine.includes('내가 한 판정') && !mine.includes('남이 한 판정'));
-  assert.ok(mine.includes('나에게 온 요청') && !mine.includes('남에게 간 요청'));
-  assert.equal(mine.includes('지금 단계') || mine.includes('산출물'), false);
-});
-
-test('주간 정리의 AI 요청: 항목마다 근거가 된 글의 날짜와 글쓴이를 적게 하고, 내 주간 정리는 내가 한 일 중심으로 쓰게 함', () => {
-  const msg = (id, body) => ({ id, kind: 'chat', authorName: '정기획', createdAt: '2026-11-13T01:00:00Z', body });
-  const room = buildWeeklyPrompt([msg(1, '조회 API 추가')], { myName: '김하늘' }).prompt;
-  assert.match(room, /근거가 된 글의 날짜와 글쓴이를 괄호로/);
-  assert.equal(room.includes('나(김하늘)의 주간 정리'), false);
-  const mine = buildWeeklyPrompt([msg(1, '조회 API 추가')], { myName: '김하늘', mine: true }).prompt;
-  assert.match(mine, /나\(김하늘\)의 주간 정리입니다[^\n]*다른 사람이 한 일을 따로 나열하지 않습니다/);
-  assert.ok(weeklyDraft({ title: '재고', since: 0, until: 0, records: '', mine: true }).startsWith('## 내 주간 정리 초안 · 재고'));
 });
 
 test('질문 조사의 맥락: 창 안에서 마지막으로 누가 들어왔으면 그 뒤의 글만 넣음(들어오기 전의 글이 새 구성원에게 전해지지 않게)', () => {

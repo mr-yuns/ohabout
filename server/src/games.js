@@ -16,7 +16,6 @@
 //   POST /api/rooms/:r/games/:g/move { turnSeq, kind, data?, clientId? }  수 두기(turnSeq 가 지금 값과 달라야 409 stale_turn)
 //   POST /api/rooms/:r/games/:g/cancel             취소(만든 사람·방을 만든 사람). 씨앗 공개
 //   POST /api/rooms/:r/games/:g/end                여기서 끝내기(만든 사람·심판, 진행·멈춤 중)
-//   GET  /api/me/games/turns                       내 차례인 게임 목록(배지·활동)
 //   GET  /api/games/clock                          서버 시각(구슬 경주 재생을 모든 화면이 같은 순간에 맞추는 시간 맞추기, 앱이 여러 번 재서 가장 짧은 왕복을 씀)
 // AI 심판(5단계 말놀이, app/core/games/judge.mjs). 심판 = games.referee_id 의 사람(그 사람의 Mac 이 AI 를 돌려요)
 //   GET  /api/rooms/:r/games/:g/job                심판만: 지금 기다리는 일 { job: { id, task, input } | null }. input 에는 정답 같은 서버만 아는 내용이 들어가요
@@ -703,8 +702,6 @@ export function createGames(d) {
       return { commit, seedHash: seedHashOf(seed), expiresAt: new Date(until).toISOString() };
     }),
     R('GET', '/api/me/games/jobs', (req) => ({ jobs: jobsFor(auth(req).id) })),
-    // 내 차례인 게임(볼 수 있는 방의 것만): 대화 목록의 주황 점, 활동의 "게임 · 내 차례". /api/my-turn 의 games 와 같은 목록이에요.
-    R('GET', '/api/me/games/turns', (req) => ({ games: turnsFor(auth(req).id) })),
     R('GET', '/api/games/clock', (req) => { auth(req); return { now: Date.now() }; }),
   ];
   // 심판의 판정·출제: 이 게임의 심판이고, 진행·멈춤 중이고, 지금 기다리는 일 번호와 같아야 해요.

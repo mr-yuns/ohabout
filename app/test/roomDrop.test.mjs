@@ -54,22 +54,20 @@ test('조사 자리가 날 때까지 기다리던 질문은 빠른 재초대 뒤
   orch.stop();
 });
 
-test('이전 참여 중 조회한 주간 메시지와 단계 설정은 재초대된 채널에서 AI 실행을 시작하지 않는다', async () => {
-  for (const kind of ['weekly','plan']) {
-    const { orch, logs } = startOrch();
-    const snapshot = await orch.conn.api('GET', '/api/rooms/1');
-    let finish;
-    orch.conn.api = async () => new Promise(done => { finish = done; });
-    const request = kind === 'weekly' ? orch.weekly(1) : orch.flow.plan(1);
-    await until(() => !!finish);
-    await orch.revokeRoomAccess(1);
-    orch.restoreRoomAccess(1);
-    finish(snapshot);
-    await assert.rejects(request, /바뀌어|바뀌었/);
-    assert.ok(!orch.workRoomIds().has(1));
-    assert.deepEqual(logs, []);
-    orch.stop();
-  }
+test('이전 참여 중 조회한 단계 설정은 재초대된 채널에서 AI 실행을 시작하지 않는다', async () => {
+  const { orch, logs } = startOrch();
+  const snapshot = await orch.conn.api('GET', '/api/rooms/1');
+  let finish;
+  orch.conn.api = async () => new Promise(done => { finish = done; });
+  const request = orch.flow.plan(1);
+  await until(() => !!finish);
+  await orch.revokeRoomAccess(1);
+  orch.restoreRoomAccess(1);
+  finish(snapshot);
+  await assert.rejects(request, /바뀌어|바뀌었/);
+  assert.ok(!orch.workRoomIds().has(1));
+  assert.deepEqual(logs, []);
+  orch.stop();
 });
 
 test('삭제된 방: 도는 작업을 멈추고 줄 선 일을 버림(멈췄다는 기록도 남기지 않음). 다른 방의 작업과 줄은 그대로', async () => {

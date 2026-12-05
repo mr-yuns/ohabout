@@ -17,7 +17,6 @@ import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as appLog from './appLog.mjs';
-import { exportFileName } from './exportChat.mjs';
 import { bindTranscript } from './exportScope.mjs';
 import { QuestionLimiter, Slots, normalizeLimits } from './limits.mjs';
 import { bodyWithoutAiMentions, botCallsIn } from './aiMentionText.mjs';
@@ -27,7 +26,7 @@ import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
 import { botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 import { botOthersOf } from '../core/settings.mjs';
-import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, SYSTEM_RULES, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, weeklyRecords, buildWeeklyPrompt, weeklyDraft, WEEK_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
+import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, SYSTEM_RULES, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
@@ -4299,54 +4298,6 @@ export class Orchestrator extends EventEmitter {
     const count = undoRestore(this.undoDir, entry.undo.id);
     this.emit('log', roomId, this.logs.updateLog(roomId, entryId, { undo: { ...entry.undo, done: true } }));
     return { count };
-  }
-
-  // 주간 정리 초안: 지난 7일의 판정·열린 요청은 방의 기록에서 뽑고, 그동안 오간 글은 내 AI 가 요약합니다.
-  // 내가 눌렀을 때만 만들고, 결과는 "내 AI" 창(이 Mac 의 비공개 기록)에만 남깁니다. 방에는 아무것도 올리지 않습니다.
-  // mine: 방 전체가 아니라 내가 한 일(내 글, 내 AI 의 답, 내 판정)을 중심으로 정리합니다.
-  async weekly(roomId, mine = false) {
-    const reason = this.notReadyReason(roomId, this.roomAi?.get(roomId)); // 주간 정리는 봇 플랫폼의 일회용 실행
-    if (reason) throw new Error(`${reason} 지금은 주간 정리를 만들 수 없어요.`);
-    const currentAccess = this.roomGuard(roomId), userId = this.me?.id;
-    if (!userId) throw friendly('로그인한 뒤 주간 정리를 만들어 주세요.');
-    const checkRoom = () => {
-      if (!currentAccess() || this.me?.id !== userId) throw friendly(`${roomWord(this.roomDm(roomId), '이나/나')} 계정이 바뀌어 주간 정리를 멈췄어요.`);
-    };
-    const until = Date.now();
-    const since = until - WEEK_MS;
-    const snap = await this.conn.api('GET', `/api/rooms/${roomId}?latest=1`);
-    checkRoom();
-    // 최신 글부터 거꾸로, 7일 안의 글을 모읍니다(많아야 5쪽).
-    let page = snap;
-    let messages = [];
-    let partial = false;
-    for (let n = 1; page?.messages?.length; n++) {
-      messages = [...page.messages.filter((m) => !m.locked && Date.parse(m.createdAt) >= since), ...messages];
-      if (!page.hasMore || Date.parse(page.messages[0].createdAt) < since) break;
-      if (n === 5) { partial = true; break; }
-      page = await this.conn.api('GET', `/api/rooms/${roomId}?before=${page.messages[0].id}`);
-      checkRoom();
-    }
-    const records = weeklyRecords(snap, since, { mineId: mine ? this.me?.id : null });
-    const { prompt, used, skipped } = buildWeeklyPrompt(messages, { myName: this.me.name, myId: userId, mine, partial });
-    const draft = (summary) => weeklyDraft({ title: snap.room.title, since, until, records, summary, used, skipped, mine, partial });
-    const weekly = { summary: true, weekly: true, weeklyFileName: exportFileName(`${mine ? '내 주간정리' : `${roomKindName(snap.room)} 주간정리`}-${snap.room.title}`, until) };
-    const ask = `${mine ? '내 주간 정리' : '이번 주 정리'} 초안 만들어 줘 (${partial ? '최근 확인한' : '지난 7일의'} 메시지 ${used + skipped}개)`;
-    this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'me', text: ask }));
-    // 오간 글이 없으면 AI 를 부르지 않고 기록에서 뽑은 것만 보여 줍니다.
-    if (!used) {
-      this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text: draft(''), ...weekly }));
-      return { count: 0 };
-    }
-    const streamId = `w${until}`;
-    this.enqueue(roomId, '이번 주를 정리하고 있어요', async (signal) => {
-      // 방 글은 내 비공개 대화 세션에 넣지 않습니다. 도구가 없고 이어 가지 않는 일회용 세션에서 정리만 받습니다.
-      const answer = await this.runAi(roomId, prompt, { streamId, mode: 'summary', signal });
-      checkRoom();
-      const summary = this.screenPrivate(roomId, withoutActivity(answer.text), '주간 정리');
-      this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text: draft(summary), streamId, ...weekly, ...(answer.usage ? { usage: answer.usage } : {}) }));
-    }, { private: true, queued: { kind: 'summary', text: ask } });
-    return { count: used + skipped };
   }
 
   // 입력한 글의 사실·이름·멘션을 유지한 채, 선택한 말투로만 다듬습니다. 결과는 방이나 비공개 기록에 남기지 않습니다.
