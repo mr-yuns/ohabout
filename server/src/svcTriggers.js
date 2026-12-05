@@ -220,9 +220,9 @@ export function createSvcTriggers(d) {
     const baseRev = b.baseRev;
     if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
     const sealed = b.sealed;
-    if (typeof sealed !== 'string' || !sealed || sealed.length > 256 * 1024) throw new HttpError(400, 'bad_sealed', '잠긴 값이 없거나 너무 커요.');
+    if (typeof sealed !== 'string' || !sealed || sealed.length > 256 * 1024) throw new HttpError(400, 'bad_sealed', '저장할 값이 없거나 너무 커요.');
     const head = sealed.split('.', 3);
-    if (head[0] !== 's1' || head[1] !== 'svctrig' || head[2] !== String(baseRev + 1) || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 값의 모양이 맞지 않아요.');
+    if (head[0] !== 's1' || head[1] !== 'svctrig' || head[2] !== String(baseRev + 1) || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
     if (t.rev !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', { rev: t.rev, sealed: t.sealed });
     return { sealed, rev: baseRev + 1 };
   }

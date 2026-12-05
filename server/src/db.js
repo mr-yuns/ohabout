@@ -467,7 +467,7 @@ CREATE TABLE IF NOT EXISTS stage_presets (
   updated_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS stage_presets_name ON stage_presets(user_id, name_key);
--- 가입 확인 번호(server/deploy.md "회사와 가입 확인"). 메일 주소 대신 그 해시(email_key)로 찾고, 번호도 해시(code_hash)로만 둡니다.
+-- 가입 인증번호(server/deploy.md "회사와 가입 확인"). 메일 주소 대신 그 해시(email_key)로 찾고, 번호도 해시(code_hash)로만 둡니다.
 -- tries 는 틀린 횟수(5번이면 그 번호는 무효), expires_at 은 보낸 때에서 10분 뒤입니다.
 CREATE TABLE IF NOT EXISTS signup_codes (
   email_key TEXT PRIMARY KEY,
@@ -476,7 +476,7 @@ CREATE TABLE IF NOT EXISTS signup_codes (
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
--- 확인 번호를 보낸 기록(횟수 제한용): 메일 해시와 접속 주소, 보낸 때. 하루가 지난 줄은 지웁니다.
+-- 인증번호를 보낸 기록(횟수 제한용): 메일 해시와 접속 주소, 보낸 때. 하루가 지난 줄은 지웁니다.
 CREATE TABLE IF NOT EXISTS signup_code_log (
   email_key TEXT NOT NULL,
   ip TEXT NOT NULL DEFAULT '',
@@ -491,7 +491,7 @@ CREATE TABLE IF NOT EXISTS user_lookups (
   at TEXT NOT NULL,
   PRIMARY KEY (user_id, target_id)
 );
--- 회사별 설정: auto_approve 가 1 이면 회사 관리자가 있는 회사의 가입자 중 이메일 확인 번호를 거친 사람은 승인 없이 바로 들어옵니다(기본 0).
+-- 회사별 설정: auto_approve 가 1 이면 회사 관리자가 있는 회사의 가입자 중 이메일 인증번호를 거친 사람은 승인 없이 바로 들어옵니다(기본 0).
 -- 폰 알림을 받을 기기: 로그인 세션 하나에 하나. session_key 는 세션 토큰의 SHA-256(sessions.token 과 같은 값, 원문은 두지 않음)이라
 -- 로그아웃·만료 정리·기기별 로그아웃·계정 중지로 세션 줄이 지워지면 함께 지워집니다(ON DELETE CASCADE).
 CREATE TABLE IF NOT EXISTS push_devices (

@@ -16,7 +16,7 @@ export const FAVORITE_PEOPLE_MAX = 500;
 export const ALL_GROUP = '전체';
 export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot'];
 // 상태 키(사람이 고르는 설정이 아니라 Mac 이 알려 주는 상태, 폰이 읽기만 함). Mac 의 설정 맞추기(settingsSync)에는 넣지 않아요.
-//   botIsolation  이 Mac 의 격리 상태 표 { at, platforms: [{ id, state, version, at, why }] }(docs/ACP.md "격리 실행")
+//   botIsolation  이 Mac 의 안전 실행 상태 표 { at, platforms: [{ id, state, version, at, why }] }(docs/ACP.md "안전 실행")
 export const STATUS_KEYS = ['botIsolation'];
 export const ISOLATION_STATES = ['ok', 'stale', 'failed', 'unknown', 'missing'];
 export const GAME_REFEREE_HOURLY = [60, 120, 300];
@@ -93,7 +93,7 @@ export function botOthersOf(room, bot, referee) {
  * 서버·화면이 같이 쓰는 한 키의 값 검사.
  * @returns {{ ok: true, value: any } | { ok: false, message: string }} 맞는 값(정리해서)이거나 거절 까닭
  */
-/** 격리 상태 표 정리: 플랫폼 id·정해 둔 상태만, 글은 길이를 자름(64줄까지) */
+/** 안전 실행 상태 표 정리: 플랫폼 id·정해 둔 상태만, 글은 길이를 자름(64줄까지) */
 export function cleanIsolation(value) {
   const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const text = (x, n) => (typeof x === 'string' ? x.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '');

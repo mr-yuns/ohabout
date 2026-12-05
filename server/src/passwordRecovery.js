@@ -6,7 +6,7 @@ const HOUR_MS = 3600e3;
 const MAX_TRACKED = 20_000;
 const MAX_TRIES = 5;
 
-// 확인 번호는 이 서버 프로세스의 메모리에서만 유효합니다. 백업이나 이전 빌드를 불러오면 번호를 다시 받아야 합니다.
+// 인증번호는 이 서버 프로세스의 메모리에서만 유효합니다. 백업이나 이전 빌드를 불러오면 번호를 다시 받아야 합니다.
 export function createPasswordRecovery(clock) {
   const secret = randomBytes(32);
   const addresses = new Map();
