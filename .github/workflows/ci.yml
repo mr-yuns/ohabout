@@ -1,30 +1,14 @@
-# PR과 main에서는 호스트 러너로 시험합니다. main의 서버 변경은 러너 안에서 별도 시험 배포를 거칩니다.
-# 운영 승격은 main의 수동 실행과 production 환경을 사용합니다. 자세한 설명: docs/ci.md
+# PR 과 main 에서는 GitHub 호스트 러너로 시험하고, main 의 서버 변경은 ARM64 이미지 빌드와 격리 컨테이너 시험을 한 번 더 거칩니다.
+# 이 워크플로에는 운영 배포 경로가 없습니다. 자세한 설명: docs/ci.md
 name: CI
 
 on:
-  # PR(main 대상)과 main push 에서는 시험(과 main 의 서버 시험 배포)만 돌고, 운영 승격은 아래 수동 실행(destination: production)으로만 합니다.
+  # PR(main 대상), main push, 수동 실행에서 시험을 돌립니다.
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      destination:
-        description: "로컬 시험 배포 또는 운영 승격"
-        type: choice
-        options:
-          - test
-          - production
-        default: test
-      publish_mac:
-        description: "운영 승격 후 Mac 앱을 내보냅니다"
-        type: boolean
-        default: false
-      reset_database:
-        description: "운영 DB 를 한 번 초기화합니다(백업을 확인한 뒤에만 비우고, 이미 초기화한 서버에서는 멈춤: server/deploy.md)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -32,7 +16,6 @@ permissions:
 jobs:
   # 바뀐 파일을 보고 어떤 작업을 돌릴지 정합니다. 수동 실행이거나 이전 커밋을 알 수 없으면 모두 돕니다.
   changes:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.destination == 'test')
     runs-on: ubuntu-latest
     outputs:
       server: ${{ steps.diff.outputs.server }}
@@ -57,9 +40,9 @@ jobs:
           echo "$FILES"
           # 서버 시험은 러너 연동 및 업데이트 확인에 쓰는 앱 코드와 의존성이 바뀔 때도 돌립니다.
           if echo "$FILES" | grep -Eq '^(server/|app/(core/|electron/|package(-lock)?\.json$)|ci/server-(test\.sh|test-app-lock\.mjs|stage\.sh|candidate\.mjs)$|\.github/workflows/)'; then echo "server=true" >> "$GITHUB_OUTPUT"; else echo "server=false" >> "$GITHUB_OUTPUT"; fi
-          # 서버 배포: 서버 이미지에 들어가는 파일과 배포 스크립트가 바뀔 때만(시험·문서만 바뀌면 배포하지 않음)
+          # 서버 이미지 시험: 서버 이미지에 들어가는 파일과 배포 스크립트가 바뀔 때만(시험·문서만 바뀌면 이미지를 만들지 않음)
           if echo "$FILES" | grep -Eq '^(server/(Dockerfile|\.dockerignore|package\.json|package-lock\.json|deploy\.sh)$|server/src/|ci/server-(stage\.sh|candidate\.mjs)$|\.github/workflows/)'; then echo "server_deploy=true" >> "$GITHUB_OUTPUT"; else echo "server_deploy=false" >> "$GITHUB_OUTPUT"; fi
-          # Mac 앱 릴리스: app/ 와 릴리스 스크립트만(mobile/ 만 바뀐 push 는 Mac 앱을 내보내지 않음)
+          # Mac 앱 시험: app/ 와 앱 시험 스크립트가 바뀔 때
           if echo "$FILES" | grep -Eq '^(app/|ci/app-release\.sh$)'; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
           # 폰 앱 시험: 모바일 번들·공유 코드와 연동 시험이 사용하는 서버 또는 워크플로가 바뀔 때
           if echo "$FILES" | grep -Eq '^(mobile/|server/|app/core/|app/src/|app/electron/|app/scripts/dependencyNotices\.mjs$|\.github/workflows/)'; then echo "mobile=true" >> "$GITHUB_OUTPUT"; else echo "mobile=false" >> "$GITHUB_OUTPUT"; fi
@@ -71,13 +54,11 @@ jobs:
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      SERVER_TEST_REQUIRE_FIRST_PASS: ${{ github.event_name == 'workflow_dispatch' && inputs.destination == 'production' && '1' || '0' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      # 일반 실행은 재시험을 허용하고 운영 승격에서는 첫 실패로 중단합니다.
+      # 첫 시험이 실패하면 간헐 실패인지 보려고 한 번 더 돕니다.
       - run: sh ci/server-test.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -90,7 +71,7 @@ jobs:
 
   server-stage:
     needs: [changes, server-test]
-    if: (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.destination == 'test')) && needs.changes.outputs.server_deploy == 'true' && needs.server-test.result == 'success'
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.server_deploy == 'true' && needs.server-test.result == 'success'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -116,100 +97,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
-
-  production-preflight:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.destination == 'production'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: read
-    steps:
-      - name: 운영 환경의 필수 검토자와 배포 브랜치 제한 확인
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/environments/production" | jq -e '
-            .name == "production" and (.protection_rules | type == "array") and
-            any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | type == "array" and length > 0)) and
-            .deployment_branch_policy != null
-          ' >/dev/null || {
-            echo '::error::production 환경에 필수 검토자와 배포 브랜치 제한(main 만)이 모두 설정돼 있어야 합니다.'
-            exit 1
-          }
-
-  server-deploy:
-    needs: [production-preflight, server-stage, mobile-test, mobile-ios-native, app-test]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.destination == 'production' && needs.production-preflight.result == 'success' && needs.server-stage.result == 'success' && needs.mobile-test.result == 'success' && needs.mobile-ios-native.result == 'success' && needs.app-test.result == 'success'
-    environment: production
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    # 배포끼리 겹치지 않게 합니다(진행 중인 배포는 끊지 않고 기다립니다).
-    concurrency:
-      group: room-server
-      cancel-in-progress: false
-    steps:
-      - name: 운영 승격 승인 기록 확인
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" | jq -e '
-            type == "array" and any(.[];
-              .state == "approved" and (.environments | type == "array") and any(.environments[]; .name == "production"))
-          ' >/dev/null || {
-            echo '::error::이 워크플로 실행에 production 승인 기록이 필요합니다.'
-            exit 1
-          }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: tested-server-${{ github.sha }}-${{ github.run_attempt }}
-          path: tested-server/
-      - name: 시험 아카이브 확인
-        run: |
-          image=$(node ci/server-candidate.mjs verify tested-server "$GITHUB_SHA")
-          printf 'ROOM_CANDIDATE_IMAGE_ID=%s\n' "$image" >> "$GITHUB_ENV"
-          printf 'ROOM_CANDIDATE_COMMIT=%s\n' "$GITHUB_SHA" >> "$GITHUB_ENV"
-          printf 'ROOM_CANDIDATE_ARCHIVE=%s/tested-server/server-image.tar.gz\n' "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-      - name: SSH 설정
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.PROD_DEPLOY_SSH_KEY }}
-          DEPLOY_HOST: ${{ secrets.PROD_DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.PROD_DEPLOY_USER }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.PROD_DEPLOY_KNOWN_HOSTS }}
-        run: |
-          set -eu
-          : "${DEPLOY_SSH_KEY:?운영 SSH 키가 필요해요.}"
-          : "${DEPLOY_HOST:?운영 서버 설정이 필요해요.}"
-          : "${DEPLOY_USER:?운영 SSH 사용자 설정이 필요해요.}"
-          : "${DEPLOY_KNOWN_HOSTS:?운영 SSH 호스트 지문이 필요해요.}"
-          umask 077
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          cat > ~/.ssh/config <<CONF
-          Host ohabout-production
-            HostName $DEPLOY_HOST
-            User $DEPLOY_USER
-            IdentityFile ~/.ssh/deploy_key
-            IdentitiesOnly yes
-            UserKnownHostsFile ~/.ssh/known_hosts
-            StrictHostKeyChecking yes
-          CONF
-          chmod 600 ~/.ssh/config
-      - name: 배포
-        env:
-          DEPLOY_HOST: ${{ secrets.PROD_DEPLOY_HOST }}
-          ROOM_RESET_FOR_OHABOUT: ${{ inputs.reset_database && '1' || '0' }}
-        run: |
-          echo "배포 커밋 ${GITHUB_SHA::7}"
-          ROOM_HOST=ohabout-production ROOM_URL=https://www.ohabout.com server/deploy.sh
 
   # ---------- 폰 앱 (시험과 화면 빌드만. iOS·Android 빌드와 배포는 아직 CI 에서 하지 않음: mobile/README.md)
 
@@ -273,7 +160,7 @@ jobs:
           node --import ./test/support/register.mjs --test \
             --test-name-pattern='iOS 네이티브' test/notificationPreviewNative.test.mjs
 
-  # ---------- 데스크톱 앱 (시험은 호스트 러너, 서명은 승인된 Mac 러너)
+  # ---------- 데스크톱 앱 (시험은 호스트 러너)
 
   app-test:
     needs: changes
@@ -289,24 +176,3 @@ jobs:
         with:
           node-version: 22
       - run: ci/app-release.sh test
-
-  app-release:
-    needs: [server-deploy]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.destination == 'production' && inputs.publish_mac && needs.server-deploy.result == 'success'
-    environment: production
-    runs-on: [self-hosted, macOS, ohabout-mac]
-    permissions:
-      contents: write # v<버전> 태그와 GitHub 릴리스를 만듦
-    concurrency:
-      group: app-release
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0 # 변경 내역을 지난 버전 태그부터 만들려고 전체 기록과 태그를 받음
-          persist-credentials: false
-      - run: ci/app-release.sh release
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ROOM_HOST: ohabout-production
-          ROOM_URL: https://www.ohabout.com
