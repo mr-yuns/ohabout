@@ -68,7 +68,7 @@ test('실행 중 밝기가 바뀌면 모든 창의 바탕색(backgroundColor)도
 test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대화 번호), 둥글기는 크기의 30%. 목록·탭·머리 줄·검색이 같이 씀', () => {
   const ui = read('src/ui.jsx');
   assert.match(ui, /export function RoomTile\(\{ id, title, size = 20 \}\) \{\n\s+return <span className=\{`room-tile \$\{toneOf\(id\)\}`\} style=\{\{ width: size, height: size, borderRadius: Math\.round\(size \* 0\.3\)/);
-  assert.match(read('src/components/ChatDesk.jsx'), /: <RoomTile id=\{room\} title=\{name\} size=\{18\} \/>\}/);
+  assert.match(read('src/components/ChatDesk.jsx'), /: <RoomTile id=\{room\} title=\{name\} size=\{16\} \/>\}/);
   assert.doesNotMatch(read('src/components/ChatDesk.jsx'), /aria-hidden="true">#<\/span>/);
   const room = read('src/components/Room.jsx');
   assert.match(room, /<RoomTile id=\{room\.id\} title=\{room\.title\} size=\{30\} \/>/);

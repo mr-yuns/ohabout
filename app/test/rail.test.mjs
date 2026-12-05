@@ -143,9 +143,9 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(side, /<GroupRows kind=\{groupKind\} groups=\{shownGroups\}/);
   assert.ok(!side.includes('GroupChips') && !side.includes('chat-chip'));
   for (const gone of ['side-actions', 'people-row', 'AccountMenu', 'side-action']) assert.ok(!side.includes(gone), gone);
-  for (const label of ['즐겨찾기', '안 읽은 것', '에이전트가 기다려요', '최근에 본 것', '>채널<', '>다이렉트 메시지<', '보관한 채널']) assert.ok(side.includes(label), label);
+  for (const label of ['즐겨찾기', '안 읽은 것', '에이전트가 기다려요', '최근에 본 것', 'label="채널"', 'label="다이렉트 메시지"', '보관한 채널']) assert.ok(side.includes(label), label);
   // 채널 줄은 채널 아이콘 대신 색 타일, 다이렉트 메시지는 상대 아바타 + 접속 점(채널 아이콘(네 칸)은 막대와 새로 만들기 메뉴의 '새 채널'에만)
-  assert.match(side, /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{20\} \/>/);
+  assert.match(side, /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{18\} \/>/);
   assert.equal((side.match(/Icon\.Channels/g) || []).length, 1);
   assert.ok(!side.includes('Icon.Hash'));
 });

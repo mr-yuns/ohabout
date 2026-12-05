@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
-import { BusyButton, Icon, IconButton } from '../ui.jsx';
+import { BusyButton, Icon, IconButton, RoomTile } from '../ui.jsx';
 import { dayLabel, dupNameSet, supportsAgentWork } from '../lib/format.js';
 import Message from './Message.jsx';
 import { buildReplyItems, shownMessages } from '../lib/roomItems.js';
@@ -178,7 +178,7 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
         <IconButton label="스레드 닫기" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>
       {/* 둘째 머리 줄(52px): 옆 대화 칸의 대화 머리 줄과 같은 높이라 세 칸의 아래 선이 한 줄로 이어집니다(docs/design/screens/chat.md). */}
-      <div className="panel-subhead"><span className="panel-subhead-title">{room.dm ? `${room.title} 님과의 다이렉트 메시지` : room.title}</span>{replies && <span className="panel-subhead-meta">답글 {totalCount}개</span>}</div>
+      <div className="panel-subhead">{!room.dm && <RoomTile id={room.id} title={room.title} size={16} />}<span className="panel-subhead-title">{room.dm ? `${room.title} 님과의 다이렉트 메시지` : room.title}</span>{replies && <span className="panel-subhead-meta">답글 {totalCount}개</span>}</div>
         {thread.legacyTruncated && <p className="hint">나머지 답글을 보려면 서버 업데이트가 필요해요.</p>}
         {replies && (thread.hasMore || thread.hasNewer || pageError) && <div className="thread-page-controls" role="group" aria-label="스레드 페이지 이동">
           <BusyButton className="btn text sm" busy={pageBusy === 'before'} busyText="이전 답글을 불러오는 중" disabled={(!!pageBusy && pageBusy !== 'before') || !thread.hasMore} onClick={() => page('before')}>

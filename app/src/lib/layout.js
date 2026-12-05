@@ -28,7 +28,7 @@ export const INFO_DEFAULT = 320;
 export const AI_DEFAULT = 372;
 export const KEY_STEP = 24;
 export const THREAD_MIN = 320;
-export const THREAD_DEFAULT = 360; // 내 AI 와 함께 놓일 때 스레드 너비(자리가 모자라면 THREAD_MIN 까지 줄어듦)
+export const THREAD_DEFAULT = 320; // 내 AI 와 함께 놓일 때 스레드 너비(자리가 모자라면 THREAD_MIN 까지 줄어듦)
 const OVERLAY_GAP = 32; // 겹쳐 뜰 때 왼쪽에 남기는 여백(창 밖으로 넘치지 않게)
 // 칸 너비에서 본문과 옆 칸이 못 쓰는 너비: 칸 오른쪽 여백(shell.css 의 --gap-card 8) + 카드 좌우 테두리(1 × 2). 본문과 옆 칸은 한 카드라 사이 틈이 없고,
 // 사이 세로 선(1)은 옆 칸 너비 안이에요. 별도 창은 창 양쪽 여백 8 + 테두리 1 씩(18). 배치 계산에는 이 값을 뺀 카드 안 너비(paneArea)를 넘겨요.
@@ -76,6 +76,7 @@ export function computeLayout({ width, sidebar = SIDEBAR_W, ai = false, info = f
   const sq = !!squeeze;
   const aiFloor = sq ? AI_MIN : PANE_SIDE_MIN;
   const want = Math.max(AI_MIN, num(aiWidth) || AI_DEFAULT);
+  const tWant = Math.max(THREAD_MIN, num(aiWidth) || THREAD_DEFAULT); // 스레드가 혼자 놓일 때: 끌어 바꾼 너비가 없으면 스레드 기본 너비
   const room = Math.max(0, avail - OVERLAY_GAP);
   const roomOver = Math.max(room, num(overWidth) - OVERLAY_GAP); // 겹쳐 띄울 자리(칸보다 책상이 넓으면 책상 기준)
   const threadRoomy = thread && avail >= CHAT_MIN + THREAD_MIN;
@@ -94,11 +95,11 @@ export function computeLayout({ width, sidebar = SIDEBAR_W, ai = false, info = f
   // 줄이지 않는 칸(sq false)에서 옆 칸이 겹쳐 뜨면 스레드는 혼자 놓인 것과 같아요: 잠깐 연 옆 칸이 떠도 스레드 너비·자리가 그대로(여섯 번째 검토)
   const threadAlone = thread && (!aiOn || (!sq && !aiDock));
   let threadPx = 0;
-  if (thread && !threadDock) threadPx = Math.min(want, roomOver);
+  if (thread && !threadDock) threadPx = Math.min(tWant, roomOver);
   // 좁은 창: 내 AI 칸이 혼자 놓일 때(아래 compactAi)와 같은 계산 — 채팅은 CHAT_MIN(아주 좁으면 CHAT_COMPACT_MIN)을 남기고 나머지를 스레드가 씀.
   // 960px 창·사이드바 264px 이면 채팅 360 | 스레드 288.
-  else if (threadSnug) threadPx = Math.min(want, Math.max(0, avail - (avail < CHAT_MIN + PANEL_COMPACT_MIN ? CHAT_COMPACT_MIN : CHAT_MIN)));
-  else if (threadAlone) threadPx = Math.min(want, Math.max(THREAD_MIN, avail - CHAT_MIN - infoUsed));
+  else if (threadSnug) threadPx = Math.min(tWant, Math.max(0, avail - (avail < CHAT_MIN + PANEL_COMPACT_MIN ? CHAT_COMPACT_MIN : CHAT_MIN)));
+  else if (threadAlone) threadPx = Math.min(tWant, Math.max(THREAD_MIN, avail - CHAT_MIN - infoUsed));
   else if (thread) threadPx = Math.max(THREAD_MIN, Math.min(THREAD_DEFAULT, avail - CHAT_MIN - infoUsed - (aiDock ? aiFloor : 0)));
   const compactPanelCount = (aiOn ? 1 : 0) + (infoOn ? 1 : 0);
   const chatFloor = compactPanels && avail < CHAT_MIN + compactPanelCount * PANEL_COMPACT_MIN ? CHAT_COMPACT_MIN : CHAT_MIN;

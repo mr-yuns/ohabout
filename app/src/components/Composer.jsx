@@ -935,7 +935,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {scheduledHere.length > 0 && (
           <button type="button" className="link-btn" onClick={() => setScheduledOpen(true)}><Icon.Clock size={12} />{scheduledLine(scheduledHere)}</button>
         )}
-        <AutoTextarea ref={input} className="composer-input" aria-label="메시지" role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list value={text} min={24} max={200} placeholder={placeholder}
+        <AutoTextarea ref={input} min={36} className="composer-input" aria-label="메시지" role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list value={text} min={24} max={200} placeholder={placeholder}
           onPaste={attach.onPaste}
           onBeforeInput={e => { beforeEdit.current = { start: e.target.selectionStart, end: e.target.selectionEnd }; }}
           onChange={(e) => {

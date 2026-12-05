@@ -4,35 +4,35 @@
 .sidebar { padding: 0 8px 4px 2px; box-sizing: border-box; }
 .sidebar-top { height: 43px; align-items: flex-start; padding: 6px 29px 0 8px; gap: 1px; }
 .sidebar-top .side-title { min-height: 28px; padding-left: 0; }
-.sidebar-top .side-space-name { font-size: 14px; }
+.sidebar-top .side-space-name { font-size: var(--fs-lg); }
 .side-top-btn { gap: 1px; }
 .sidebar .room-list { margin: 0; padding: 2px 0 12px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.sidebar .room-row { padding: 0 9px; border-radius: 7px; }
+.sidebar .room-row { padding: 0 9px; border-radius: var(--r-md); }
 .sidebar .room-row .room-icon { width: 18px; height: 18px; display: grid; place-items: center; }
-.sidebar .room-row .room-tile { font-weight: 600; font-size: 11px; }
-.sidebar .room-title { font-size: 13px; }
+.sidebar .room-row .room-tile { font-weight: 600; font-size: var(--fs-xs); }
+.sidebar .room-title { font-size: var(--fs-md); }
 .sidebar .room-badges { gap: 4px; }
-.sidebar .room-badges .badge, .sidebar .room-row .badge { min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 5px; }
+.sidebar .room-badges .badge, .sidebar .room-row .badge { min-width: 17px; height: 17px; line-height: 17px; font-size: var(--fs-xs); padding: 0 5px; }
 .sidebar .room-row .badge.accent { padding: 0 8px; }
-.sidebar .room-mark { height: 17px; min-width: 17px; padding: 0 4px; border-radius: 5px; font-size: 10.5px; gap: 2px; }
+.sidebar .room-mark { height: 17px; min-width: 17px; padding: 0 4px; border-radius: var(--r-chip); font-size: var(--fs-xs); gap: 2px; }
 .sidebar .room-mark.wait { background: var(--warn-bg); color: var(--warn-ink); }
 .sidebar .room-mark.mention { background: var(--accent-soft); color: var(--accent-ink); }
 .sidebar .room-mark.busy { padding: 0 2px; }
-.sidebar .room-list > .slide-thumb.row { background: var(--surface); border-radius: 7px; box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
+.sidebar .room-list > .slide-thumb.row { background: var(--surface); border-radius: var(--r-md); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
 
 /* 즐겨찾는 그룹 칩 */
-.c-groups, .side-groups.c-groups { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 2px; margin: 2px 0 4px; border-radius: 10px; }
-.c-gchip { position: relative; height: 24px; padding: 0 8px; border: 0; background: transparent; border-radius: 7px; font-size: var(--fs-chip); color: var(--sub); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
+.c-groups, .side-groups.c-groups { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 2px; margin: 2px 0 4px; border-radius: var(--r-ctl); }
+.c-gchip { position: relative; height: 24px; padding: 0 8px; border: 0; background: transparent; border-radius: var(--r-md); font-size: var(--fs-chip); color: var(--sub); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
 .c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
 .c-gchip.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
 .c-gchip.on svg { color: var(--warn); fill: currentColor; }
-.c-gchip b { font-size: 10px; font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 999px; min-width: 15px; height: 15px; padding: 0 4px; display: inline-grid; place-items: center; }
+.c-gchip b { font-size: var(--fs-xs); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: var(--r-pill); min-width: 15px; height: 15px; padding: 0 4px; display: inline-grid; place-items: center; }
 .c-gchip.add { width: 24px; padding: 0; justify-content: center; color: var(--muted); }
 .c-groups .side-group-add { width: 24px; height: 24px; padding: 0; margin: 0; }
 
 /* 묶음 머리 */
 .sidebar .c-lab { padding: 12px 2px 4px 4px; gap: 2px; min-height: 20px; font-size: var(--fs-chip); }
-.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; margin-left: -2px; border-radius: 6px; font-size: var(--fs-chip); color: var(--sub); }
+.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; margin-left: -2px; border-radius: var(--r-chip); font-size: var(--fs-chip); color: var(--sub); }
 .sidebar .c-labb:hover { background: var(--side-hover); color: var(--ink); }
 .sidebar .c-labb > .chev { color: var(--muted); }
 .sidebar .c-labb svg[width="11"]:not(.chev) { color: var(--warn); fill: currentColor; }
@@ -40,12 +40,12 @@
 .sidebar .c-archb { width: 100%; text-align: left; margin-top: 0; border-radius: 0; padding-top: 12px; }
 
 /* 맨 아래 에이전트 연결 카드 */
-.sidebar .side-foot { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; }
+.sidebar .side-foot { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--r-ctl); }
 
 /* ---------- 탭 줄 · 머리 ---------- */
-.chat-tabs .desk-tab-group button[role="tab"] { font-size: 12.5px; }
+.chat-tabs .desk-tab-group button[role="tab"] { font-size: var(--fs-aux); }
 .chat-tabs .desk-tab-group.current button[role="tab"] { font-weight: 550; }
-.room-ttl h1 { font-size: 15px; }
+.room-ttl h1 { font-size: var(--fs-lg); }
 .room-sub { font-size: var(--fs-chip); }
 .room-header { padding: 0 12px 0 16px; }
 
@@ -53,7 +53,7 @@
 .thread-inner { max-width: none; margin: 0; padding: 12px 16px 16px; }
 .msg { padding: 4px 8px; margin: 8px 0 0; column-gap: 10px; }
 .msg.grouped { margin-top: 0; padding-top: 2px; padding-bottom: 2px; }
-.msg-body { font-size: 13px; line-height: 1.6; }
+.msg-body { font-size: var(--fs-md); line-height: 1.6; }
 .msg.theirs .msg-clip { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
 .msg-head { gap: 6px; margin-bottom: 0; }
 .thread { scrollbar-gutter: stable; }
@@ -64,3 +64,19 @@
 .dock .composer-input { min-height: 36px; font-size: var(--fs-body); line-height: 1.4; }
 .dock .composer-row { margin: 2px 0 0; min-height: 28px; }
 .dock .composer-row .send { width: 28px; height: 28px; }
+
+/* ---------- 스레드 옆 칸 ---------- */
+.thread-panel .panel-head, :is(.chat-pane, .app.popout) > .pane-thread > .thread-panel > .panel-head { height: 44px; padding: 0 8px 0 12px; border-bottom: 0; }
+.thread-panel .panel-title h2 { font-size: var(--fs-md); }
+.thread-panel .panel-subhead { height: 29px; gap: 8px; padding: 0 12px; border-bottom: 0; }
+.thread-panel .panel-subhead-title { font-size: var(--fs-aux); font-weight: 500; color: var(--ink); }
+.thread-panel .panel-subhead-meta { font-size: var(--fs-aux); }
+.thread-panel .panel-subhead-meta::before { content: none; }
+.thread-panel .thread-body { padding: 12px 8px 8px; }
+.thread-panel .thread-root { margin-bottom: 8px; padding: 12px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-soft); }
+.thread-panel .thread-root .msg { margin-top: 0; padding: 0 8px; }
+.thread-panel .thread-count { margin: 16px 4px 8px; font-size: var(--fs-chip); font-weight: 500; }
+.thread-panel .thread-count::after { content: none; }
+.thread-panel .msg { grid-template-columns: 28px minmax(0, 1fr); padding: 4px 8px; margin: 0; }
+.thread-panel .msg .avatar.md { width: 28px; height: 28px; font-size: var(--fs-sm); }
+.thread-panel .thread-dock { padding: 0 12px 12px; }

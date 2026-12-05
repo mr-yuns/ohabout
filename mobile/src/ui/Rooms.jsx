@@ -44,7 +44,7 @@ export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false 
         <span className="room-main" aria-hidden="true">
           <span className="room-line">
             <span className="room-name">{r.title}</span>
-            {!plain && r.favorite ? <Icon.Star size={13} filled className="room-flag star" /> : null}
+            {!plain && r.favorite ? <Icon.Star size={13} className="room-flag star" /> : null}
             {!plain && r.muted ? <Icon.BellOff size={13} className="room-flag" /> : null}
             {!plain && <span className="room-when">{shortWhen(when(r))}</span>}
           </span>

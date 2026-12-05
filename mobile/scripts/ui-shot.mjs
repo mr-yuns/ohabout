@@ -261,7 +261,7 @@ try {
   console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(room.db);
-  await steps([{ click: '채널', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  await steps([{ click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
   await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
 
   // 5) 장면마다 찍기

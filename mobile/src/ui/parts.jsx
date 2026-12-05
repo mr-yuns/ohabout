@@ -162,7 +162,7 @@ export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, ch
   const cls = `avatar ${size} tone-${t}${ai ? ' ai' : ''}${channel ? ' channel' : ''}${src ? ' photo' : ''}`;
   return (
     <span className={cls} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'}>
-      {src ? <img src={src} alt="" /> : ai ? '봇' : channel ? <span className="avatar-hash">#</span> : letter || initial(name)}
+      {src ? <img src={src} alt="" /> : ai ? '봇' : letter || initial(name)}
     </span>
   );
 }

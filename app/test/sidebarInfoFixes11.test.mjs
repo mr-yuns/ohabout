@@ -73,7 +73,7 @@ test('8. 대화 링크를 저장하거나 취소하면 연필 단추로 포커�
 test('9. 채널·다이렉트 메시지 묶음 수는 즐겨찾기를 빼고 세고, 빈 상태 판정은 그 종류 전체 수로', () => {
   assert.match(sidebar, /const plain = ofKind\.filter\(\(r\) => !r\.favorite\);/);
   assert.match(sidebar, /\{roomsLoad === 'ready' && ofKind\.length === 0 && \(/);
-  assert.match(sidebar, /<span>다이렉트 메시지<\/span><span className="side-label-n">\{plain\.length\}<\/span>/);
+  assert.match(sidebar, /label="다이렉트 메시지" n=\{plain\.length\}/);
 });
 
 test('10. 사이드바가 내려가면(숨김) 키보드 대화 이동이 쓰는 검색어·고정 순서를 비움', () => {
@@ -83,7 +83,7 @@ test('10. 사이드바가 내려가면(숨김) 키보드 대화 이동이 쓰는
 test('11. 사이드바 묶음 제목의 금색은 즐겨찾기 별(바로 아래 svg)에만', () => {
   assert.doesNotMatch(css, /\.side-label svg \{ color: var\(--star\)/);
   assert.match(css, /\.side-label > svg \{ color: var\(--star\); margin-right: 1px; \}/);
-  assert.match(sidebar, /<div className="side-label"><Icon\.Star size=\{11\} filled \/>즐겨찾기/);
+  assert.match(sidebar, /<SecLabel star label="즐겨찾기"/);
 });
 
 test('12. 구역 바로 가기 단추가 많으면 다음 줄로 넘기고 알약 글자는 한 줄로', () => {

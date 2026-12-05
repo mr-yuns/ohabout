@@ -128,7 +128,7 @@ test('입력칸 연결: 메시지·AI 요청 입력칸만 목록 서식을 켜�
   assert.match(ui, /list = false/); // 기본은 꺼짐(한 줄·설정 칸은 그대로)
   assert.match(ui, /useListInput\(list\)/);
   const composer = read('../src/components/Composer.jsx');
-  assert.match(composer, /<AutoTextarea ref=\{input\} className="composer-input"[^\n]* list /);
+  assert.match(composer, /<AutoTextarea ref=\{input\} min=\{36\} className="composer-input"[^\n]* list /);
   assert.match(composer, /const wireBody = toWire\(text\)\.trim\(\)/);
   assert.match(composer, /kind: 'chat', body: wireBody/);
   assert.match(composer, /kind: 'question', body: wireBody/);
