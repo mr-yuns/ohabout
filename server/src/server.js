@@ -1020,6 +1020,8 @@ export function createRoomServer({
     deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
     deleteUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
     failures: db.prepare('SELECT COUNT(*) AS n FROM login_failures WHERE email = ? AND ip = ? AND at > ?'),
+    failureAt: db.prepare('SELECT at FROM login_failures WHERE email = ? AND ip = ? AND at > ? ORDER BY at LIMIT 1 OFFSET ?'),
+    accountFailureAt: db.prepare('SELECT at FROM login_failures WHERE email = ? AND at > ? ORDER BY at LIMIT 1 OFFSET ?'),
     addFailure: db.prepare('INSERT INTO login_failures (email, ip, at) VALUES (?, ?, ?)'),
     deleteOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?'),
     sessionAlive: db.prepare('SELECT u.status, s.expires_at, s.client, s.created_at, s.last_seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
@@ -2271,17 +2273,21 @@ export function createRoomServer({
   // 계정 단위 잠금은 남이 여러 주소에서 일부러 틀려 본인의 로그인을 막는 데 쓰일 수 있어서,
   // 그 계정으로 로그인에 성공한 적이 있는 접속 주소는 계정 단위 잠금에서 빼 줍니다(그 주소도 10분에 8번 제한은 그대로).
   const lockNoted = new Map(); // email -> 감사 기록에 남긴 마지막 시각
+  // 막힘이 풀리기까지 남은 초: 막힘 기준 아래로 내려가려면 가장 오래된 실패들이 10분 창에서 빠져야 해요(화면의 남은 시간 막대).
+  const lockSeconds = (row) => Math.max(1, Math.min(600, Math.ceil((new Date(row?.at || Date.now()).getTime() + 10 * 60e3 - Date.now()) / 1000)));
   function requireNotLocked(email, ip, message) {
     const since = new Date(Date.now() - 10 * 60e3).toISOString();
-    if (q.failures.get(email, ip, since).n >= 8) throw new HttpError(429, 'locked', message);
-    if (q.accountFailures.get(email, since).n >= LIM.accountFailures && !q.knownLogin.get(email, ip)) {
+    const own = q.failures.get(email, ip, since).n;
+    if (own >= 8) throw new HttpError(429, 'locked', message, { retryAfter: lockSeconds(q.failureAt.get(email, ip, since, own - 8)) });
+    const acct = q.accountFailures.get(email, since).n;
+    if (acct >= LIM.accountFailures && !q.knownLogin.get(email, ip)) {
       // 관리자가 알 수 있게 감사 기록에 남깁니다(계정마다 10분에 한 번, 있는 계정만).
       const target = q.userByEmail.get(email);
       if (target && Date.now() - (lockNoted.get(email) || 0) > 10 * 60e3) {
         lockNoted.set(email, Date.now());
         audit(null, 'login.account_locked', { target, detail: email });
       }
-      throw new HttpError(429, 'locked', '로그인 시도가 많아 잠시 막았어요. 10분 뒤 다시 시도해 주세요.');
+      throw new HttpError(429, 'locked', '로그인 시도가 많아 잠시 막았어요. 10분 뒤 다시 시도해 주세요.', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailures)) });
     }
   }
   // 비밀번호가 맞았을 때: 이 접속 주소에서 센 실패만 지우고(다른 주소에서 틀린 횟수는 그대로 둠), 이 주소를 기억합니다.

@@ -413,7 +413,7 @@ test('M2·M3·L1: 칸이 좁아도 책상 기준으로 겹쳐 띄우고, 잠깐 
   // 칸보다 넓게 겹쳐 뜬 옆 칸은 그 칸을 이웃 칸 위로 올리고 잘리지 않게
   assert.match(src('src/workspace-layout.css'), /\.chat-desk \.desk-canvas > \.chat-pane:has\(> \.pane\.float\) \{ z-index: 25; overflow: visible; \}/);
   // 파일·이미지 미리보기 창은 가운데
-  assert.match(src('src/shell.css'), /\.overlay:not\(\.confirm\):not\(\.top\):not\(:has\(> \.modal\.preview, > \.modal\.image\)\)/);
+  assert.match(src('src/shell.css'), /\.overlay:not\(\.confirm\):not\(\.top\):not\(\.center\):not\(:has\(> \.modal\.preview, > \.modal\.image\)\)/);
 });
 
 test('터미널 탭 머리 줄: 대화형과 같은 틀(solo-head·room-heading·room-tool-group)이 터미널 바깥·위 형제로, [대화형으로 보기]가 [터미널로 보기] 자리에', () => {

@@ -284,7 +284,7 @@ test('가입은 됐는데 로그인만 실패: 로그인 화면으로 바꾸고 
   const auth = src('src/components/Auth.jsx');
   const submit = auth.slice(auth.indexOf('async function submit('), auth.indexOf('async function finishReset('));
   assert.ok(submit.indexOf('signedUp = true;') > submit.indexOf('await window.room.signup('), '가입 응답을 받은 뒤 표시');
-  assert.match(submit, /else if \(signedUp\) \{ setMode\('login'\); setError\(\{ message: '가입은 됐어요\. 로그인해 주세요\.', code: err\.code \}\); \}/);
+  assert.match(submit, /else if \(signedUp\) \{ setMode\('login'\); setCodeSent\(null\); setError\(\{ message: '가입은 됐어요\. 로그인해 주세요\.', code: err\.code \}\); \}/);
   // 승인 대기·임시 비밀번호는 그대로 먼저 처리
   assert.ok(submit.indexOf("err.code === 'pending'") < submit.indexOf('else if (signedUp)'));
   assert.ok(submit.indexOf("err.code === 'must_change'") < submit.indexOf('else if (signedUp)'));
