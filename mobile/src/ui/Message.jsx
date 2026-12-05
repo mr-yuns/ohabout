@@ -292,8 +292,8 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const avatar = svcMeta ? <SvcFace bot={{ id: svcMeta.id, name: svcMeta.name }} size={36} /> : <Avatar id={m.authorId} name={m.authorName} tone={person?.tone} photoV={person?.photoV} ai={!!m.authorIsAi} size="md" letter={letters?.get(String(m.authorName || '').trim())} />;
   const avatarNode = m.authorId && onProfile && !svcMeta ? <button type="button" className="avatar-btn" aria-label={`${m.authorName} 프로필 보기`} onClick={() => onProfile(profilePerson)}>{avatar}</button> : avatar;
   const decided = m.kind === 'decision' ? OUTCOME_TONE[m.meta?.outcome] : '';
-  // 판정 요청 카드는 같은 글쓴이(봇)의 답 바로 뒤에서 머리 없이 이어 쓴 글 안의 카드로 그려요(시안 m.room). 그 밖의 카드는 늘 머리가 있어요.
-  const solo = !cont || (card && m.kind !== 'decision_request') || root;
+  // 판정 요청 카드는 바로 위 봇 답에 이어 머리(아바타·이름·시각) 없이 그 글 안의 카드처럼 그려요(시안 m.room). 판정 요청은 봇 답을 쓴 사람이 아니라 판정할 사람 이름으로 올라와 글쓴이가 달라도 같아요. 그 밖의 카드는 늘 머리가 있어요.
+  const solo = root || (m.kind === 'decision_request' ? false : !cont || card);
   // 내가 직접 쓴 일반 글(카드가 아닌 글)은 오른쪽 말풍선. 스레드 화면은 Mac 처럼 모두 왼쪽 그대로 둡니다.
   // 대화방 게임 카드(본문 대신 카드, Mac 과 같은 틀). 내 글이어도 말풍선이 아닌 카드라 왼쪽 줄로 그려요.
   const game = m.kind === 'chat' && !m.deleted && !m.locked && m.meta?.game?.type ? m.meta.game : null;
