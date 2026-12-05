@@ -22,3 +22,4 @@
 .also-row { display: flex; align-items: center; gap: 8px; padding: 6px calc(var(--gut) + var(--left)) 0; font-size: var(--fs-sm); color: var(--sub); }
 .also-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .from-thread { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; }
+
