@@ -1,6 +1,6 @@
 // 실제 개발용 Electron 창을 임시 서버·임시 프로필에 견본 자료를 넣어 띄우고, 장면 목록대로 눌러 화면을 png 로 저장합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤에 실행합니다. 새 패키지 없이 Electron 의 CDP(Page.captureScreenshot)만 씁니다.
-//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open]
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open] [--server-options '{"accountDeletionEnabled":true}']
 // 장면 파일(JSON 배열):
 //   { "name": "home", "size": [1176, 744], "theme": "light" | "dark", "steps": [ ... ] }
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
@@ -19,7 +19,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false };
+const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '' };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
@@ -36,7 +36,7 @@ await mkdir(resolve(opt.out), { recursive: true });
 
 const SETTLE = 450;
 const password = randomUUID();
-const h = await createHarness({ prefix: 'ohabout-ui-shot-' });
+const h = await createHarness({ prefix: 'ohabout-ui-shot-', serverOptions: opt['server-options'] ? JSON.parse(opt['server-options']) : {} }); // 임시 서버 설정(예: 계정 삭제를 켠 서버 화면)
 
 // 견본 자료: 가상 이름과 example.invalid 메일만 씁니다. 화면(렌더러)의 roomBridge.api 로 넣어서 앱이 직접 잠가 보냅니다.
 const SEED = `(async () => {

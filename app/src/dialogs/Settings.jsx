@@ -30,6 +30,7 @@ import AgentIcon from '../components/AgentIcon.jsx';
 import { chatAgents, terminalAgents } from '../lib/agentCatalog.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import LeftoverWorkspaces from '../components/LeftoverWorkspaces.jsx';
+import DeleteAccount from './AccountDelete.jsx';
 
 const TONES = [0, 1, 2, 3, 4, 5]; // 아바타 색(styles.css 의 tone-0 … tone-5)
 
@@ -139,6 +140,8 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty }) {
 
       <KeyAsks />
       <ReplacementRequests />
+
+      <DeleteAccount />
 
       <div className="set-foot"><BusyButton className="btn text danger-text" onClick={onLogout}><Icon.Exit size={14} />로그아웃</BusyButton></div>
     </>

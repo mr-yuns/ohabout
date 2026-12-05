@@ -198,6 +198,11 @@ export function resultEdit(edited) {
 // 방 서버 요청 주소 확인은 방 핵심(app/core/apiPath.mjs)에 있습니다(폰 앱과 같이 씀). 여기서는 그대로 다시 내보냅니다.
 export { checkApi, sameOrigin } from '../core/apiPath.mjs';
 
+/** 화면이 일반 API 통로로 계정 삭제 요청(조회 말고 보내기)을 직접 보내지 못하게 합니다. 삭제는 account:delete 로만 합니다. */
+export function isAccountDeletionSend(method, path) {
+  return String(method).toUpperCase() !== 'GET' && String(path).split('?')[0] === '/api/me/account-deletion';
+}
+
 /** Claude·Codex 의 CLI 파일·명령을 직접 쓰는 기능(지침 파일·MCP·다른 앱 대화 가져오기 등)의 AI 이름: claude·codex 만. ACP 에이전트는 그 기능이 없어(플랫폼 차이) 받지 않아요. */
 export function aiNo(value) {
   if (value !== 'claude' && value !== 'codex') throw bad('플랫폼 이름이 맞지 않아요.');
