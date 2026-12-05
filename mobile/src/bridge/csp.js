@@ -5,8 +5,10 @@
 //     통신은 그 서버로만 됩니다. 서버 주소를 바꾸면 앱을 다시 엽니다(줄인 정책은 넓힐 수 없음).
 
 import { PUBLIC_SITE_ORIGIN } from '../../../app/core/brand.mjs';
+import { pickServer } from './debugServer.js';
 
-export const DEFAULT_SERVER = PUBLIC_SITE_ORIGIN;
+// __DEBUG_ROOM_URL__: 디버그 빌드(--mode debug)에서만 값이 들어가는 빌드 상수(vite.config.js). 그 밖에는 ''.
+export const DEFAULT_SERVER = pickServer({ debugUrl: typeof __DEBUG_ROOM_URL__ === 'string' ? __DEBUG_ROOM_URL__ : '', nativeDebug: globalThis.Capacitor?.DEBUG === true, fallback: PUBLIC_SITE_ORIGIN });
 
 export const BASE_CSP = [
   "default-src 'none'",

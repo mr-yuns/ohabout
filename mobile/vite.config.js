@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+import { debugRoomUrl } from './scripts/debugRoomUrl.mjs';
 import react from '@vitejs/plugin-react';
 import { BASE_CSP } from './src/bridge/csp.js';
 import { dependencyNotices } from '../app/scripts/dependencyNotices.mjs';
@@ -22,7 +23,7 @@ const csp = {
   transformIndexHtml: (html) => html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${BASE_CSP}" />`),
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), csp, dependencyNotices({ native: nativeNotices, nativePackages })],
   base: './',
   resolve: {
@@ -33,8 +34,10 @@ export default defineConfig({
   },
   define: {
     // Android 는 google-services.json 을 넣고 빌드했을 때만 폰 알림을 씁니다(npm run android:services 가 복사).
+    // 시뮬레이터 촬영용 서버 주소: --mode debug 일 때만(src/bridge/debugServer.js). 일반 빌드는 ''.
+    __DEBUG_ROOM_URL__: JSON.stringify(debugRoomUrl(mode, { ...loadEnv(mode, here('.'), 'VITE_'), ...process.env })),
     __ANDROID_PUSH__: JSON.stringify(existsSync(here('./android/app/google-services.json'))),
   },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', modulePreload: { polyfill: false } },
   server: { port: 5299, strictPort: true, fs: { allow: [here('..')] } },
-});
+}));
