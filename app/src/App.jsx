@@ -6,6 +6,7 @@ import { defaultAiTries, saveMine, shouldApplyDefaultAi } from './lib/roomAi.js'
 import { aiNeedBlock, createAiGate } from './lib/aiFirst.js';
 import { sentenceLines } from './lib/lines.js';
 import BookmarksDialog from './dialogs/BookmarksDialog.jsx';
+import ThreadsDialog from './dialogs/ThreadsDialog.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearProfiles, rememberProfiles } from './lib/profiles.js';
@@ -22,6 +23,8 @@ import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
+import { MAC_FLOWS, accountAfter, accountChanged, decideSetup, resumeProgress } from '../core/onboarding.mjs';
+import Onboarding, { ResumeCard, StartList } from './components/Onboarding.jsx';
 import { createKeyedWriter } from '../core/settingsWriter.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
 import { openProfile } from './lib/profileCard.js';
@@ -535,6 +538,11 @@ export default function App() {
   const [accountsOpen, setAccountsOpen] = useState(false); // 계정 바꾸기 화면(앱 위에 덮어 열림)
   const [whatsNew, setWhatsNew] = useState(false);
   const [whatsNewDot, setWhatsNewDot] = useState(false);
+  // 처음 설정(core/onboarding.mjs): 서버 설정(prefs.onboarding)을 받았는지, 이 Mac 의 기록(undefined 읽는 중 · null 이 Mac 에서 시작 안 함), 지금 열려 있는 처음 설정, 이어 하기 카드를 이번 실행에서 닫았는지
+  const [sharedFor, setSharedFor] = useState(null);
+  const [setupMac, setSetupMac] = useState(undefined);
+  const [setupOpen, setSetupOpen] = useState(null); // { flow, step, resumed, replay }
+  const [setupLater, setSetupLater] = useState(false);
   const userId = user?.id;
   useEffect(() => {
     if (config.windowRoomId) return undefined;
@@ -1353,6 +1361,7 @@ export default function App() {
       const apply = idle(plan.apply);
       if (Object.keys(apply).length) applyShared(apply);
       for (const [key, value] of Object.entries(idle(plan.upload))) putShared(key, value); // 서버에 없던 값(처음 한 번)·올리지 못했던 값(합친 값)
+      setSharedFor(owner); // 처음 설정을 판단해도 되는 때(서버 설정을 받음)
       // 봇 기본 플랫폼 옮기기: 서버에 아직 없으면 이 Mac 의 옛 기본 AI 를 올리고,
       // 그 플랫폼을 쓰는 대화의 고정을 풀어 기본 따르기로 옮겨요(서버 이전에서 지금까지의 대화는 모두 고정으로 채워 둠).
       if (userRef.current?.features?.botPlatform === true && !settings?.bot?.value?.platform && isChatPlatform(local.defaultAi)) {
@@ -1388,6 +1397,76 @@ export default function App() {
       window.room.getPrefs().then(setPrefs).catch(() => {});
     }
   }, [notify, putSharedFrom]);
+  // ---- 처음 설정(docs/features.md "처음 설정"): 판단은 core/onboarding.mjs. 서버 설정을 받고(sharedFor)·방 목록을 받고·이 Mac 기록을 읽은 뒤에만 판단해요.
+  useEffect(() => {
+    if (!userId || config.windowRoomId) return undefined;
+    let alive = true;
+    setSetupMac(undefined);
+    window.room.setupRead().then((v) => { if (alive) setSetupMac(v); }).catch(() => { if (alive) setSetupMac(null); });
+    return () => { alive = false; };
+  }, [userId, config.windowRoomId]);
+  // 로그아웃·계정 바뀜: 처음 설정 상태를 비웁니다(다음 계정이 이전 계정의 상태로 판단되지 않게).
+  // 계정을 바로 바꾸면(switchAccount: resetSession·setUser 가 묶여 userId 가 null 을 거치지 않음) 이전 userId 와 달라지는 것으로 알아채요.
+  const setupUserRef = useRef(null);
+  useEffect(() => {
+    const prev = setupUserRef.current;
+    setupUserRef.current = userId || null;
+    if (accountChanged(prev, userId)) { setSetupOpen(null); setSetupLater(false); if (!userId) { setSharedFor(null); setSetupMac(undefined); } }
+  }, [userId]);
+  const writeSetupMac = useCallback((patch) => window.room.setupWrite(patch).then((v) => { setSetupMac(v); return v; }).catch(() => null), []);
+  const saveOnboarding = useCallback((patch) => savePrefs({ onboarding: accountAfter(prefs.onboarding, patch, new Date()) }), [savePrefs, prefs.onboarding]);
+  const setupDecision = useMemo(() => {
+    if (!userId || config.windowRoomId || roomsLoad !== 'ready' || sharedFor !== userId || setupMac === undefined) return null;
+    return decideSetup({
+      where: 'mac', account: prefs.onboarding, device: setupMac, loaded: true,
+      busy: invitePending ? 'invite' : accountsOpen ? 'accounts' : whatsNew ? 'whatsNew' : overlay ? 'overlay' : false, now: new Date(),
+    });
+  }, [userId, config.windowRoomId, roomsLoad, sharedFor, setupMac, prefs.onboarding, invitePending, accountsOpen, whatsNew, overlay]);
+  const setupSaved = useRef('');
+  useEffect(() => {
+    if (!setupDecision) return;
+    // 키가 없는 기존 계정은 조용히 끝남으로 적어 둡니다(계정마다 한 번). 이 Mac 기록을 먼저 적고 계정을 적어야, 그 사이에 "새 Mac" 처음 설정이 잠깐 뜨지 않아요.
+    if ((setupDecision.saveAccount || setupDecision.saveDevice) && setupSaved.current !== userId) {
+      setupSaved.current = userId;
+      (async () => {
+        if (setupDecision.saveDevice) await writeSetupMac(setupDecision.saveDevice);
+        if (setupDecision.saveAccount) await savePrefs({ onboarding: setupDecision.saveAccount });
+      })();
+    }
+    if (setupDecision.kind === 'full' || setupDecision.kind === 'device') {
+      setSetupOpen((cur) => cur || { flow: setupDecision.flow, step: MAC_FLOWS[setupDecision.flow][0], resumed: false, replay: false });
+    }
+  }, [setupDecision]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setupResume = setupDecision?.kind === 'resume' && !setupOpen && !setupLater ? setupDecision : null;
+  const startListShown = !!setupMac?.done && !setupMac.list.closed && !setupOpen && !setupResume && !!userId && !config.windowRoomId;
+  const setupProgress = useCallback(({ step, done }) => {
+    if (setupOpen?.replay) return;
+    const rec = {};
+    if (step) { rec.flow = setupOpen?.flow; rec.step = step; rec.quit = false; }
+    if (done === 'agents') rec.agents = true;
+    if (done === 'notify') rec.notify = true;
+    writeSetupMac(rec);
+    if (done === 'profile' || done === 'look') saveOnboarding({ [done]: true });
+  }, [setupOpen, writeSetupMac, saveOnboarding]);
+  const finishing = useRef(false);
+  const setupFinish = useCallback(async (skipped) => {
+    if (finishing.current) return;
+    finishing.current = true;
+    const flow = setupOpen?.flow;
+    // 이 Mac 기록을 먼저 끝남으로 적고 계정을 적어요(순서가 거꾸로면 그 사이에 이 Mac 처음 설정이 다시 뜸).
+    if (!setupOpen?.replay) {
+      await writeSetupMac({ flow, step: '', quit: false, done: true, list: { done: [], closed: flow !== 'full' } });
+      if (flow === 'full') await saveOnboarding({ done: true });
+    }
+    finishing.current = false;
+    setSetupOpen(null);
+    if (skipped) notify('남은 설정은 설정에서 언제든 할 수 있어요.', null, 'info');
+  }, [setupOpen, saveOnboarding, writeSetupMac, notify]);
+  // 그만두기: 이 Mac 기록(quit)을 먼저 적고 닫아요(거꾸로면 기록이 오기 전 한순간에 처음 설정이 다시 열림).
+  const setupQuit = useCallback(async (step) => {
+    if (!setupOpen?.replay) await writeSetupMac({ flow: setupOpen?.flow, step, quit: true });
+    setSetupOpen(null);
+  }, [setupOpen, writeSetupMac]);
   // 강조색 테마(설정 › 화면, 계정에 저장해 폰과 함께 씀): 파랑이 기본이라 속성을 두지 않습니다. 밝기는 메인 프로세스가 nativeTheme 로 바꿉니다.
   // 로그인한 뒤의 강조색은 이 Mac 에도 남겨, 다음에 켤 때 계정 설정을 받기 전부터 같은 색으로 그립니다(main.jsx).
   const accent = user ? prefs.theme?.accent : undefined;
@@ -1916,7 +1995,7 @@ export default function App() {
       const shown = withShownDms(nav.key ? listed.filter((r) => r.title.toLowerCase().includes(nav.key)) : listed, currentRef.current);
       const folded = (id) => { try { return !!localStorage.getItem(foldKey(id)); } catch { return false; } };
       // 지금 보이는 목록(홈·채널·다이렉트 메시지)의 순서. 목록이 접혔거나 에이전트·알림 목록이면 nav.list 가 비어 전체 순서를 따라요.
-      const order = sidebarOrder(shown, { space: sp, spaces: spacesRef.current, folded, list: nav.list, recent: nav.recent, groups: nav.groups, groupSel: nav.groupSel });
+      const order = sidebarOrder(shown, { space: sp, spaces: spacesRef.current, folded, list: nav.list, recent: nav.recent, groups: nav.groups, groupSel: nav.groupSel, secFold: nav.secFold });
       let id = null;
       if (cmd.kind === 'step') id = stepRoom(order, shown, currentRef.current, cmd.dir, { unread: cmd.unread });
       else {
@@ -2762,7 +2841,13 @@ export default function App() {
       setThread((cur) => (cur && !cur.hasNewer && cur.roomId === it.roomId && cur.rootId === it.threadId && cur.replies ? { ...cur, replies: tagCid(cur.replies.some((x) => x.id === real.id) ? cur.replies : [...cur.replies, reply], real.id, it.cid) } : cur));
       setSnap((s) => applyThreadPost(s, it.roomId, real, messages));
     }
+    if (real && it.also) sendThreadCopy(it.roomId, it.also);
     updateOutbox((list) => list.filter((x) => x.cid !== it.cid));
+  }
+  // "채널에도 보내기" 사본: 멘션·봇 호출 없이 meta 를 새로 만들어 채널 본문에 한 번. 실패해도 스레드 답글은 그대로예요.
+  async function sendThreadCopy(toRoom, also) {
+    try { await api('POST', `/api/rooms/${toRoom}/messages`, { kind: 'chat', body: also.body, meta: { fromThread: also.rootId, ...(also.files ? { fromThreadFiles: also.files } : {}) } }); }
+    catch (e) { notify(e.message || '채널에는 올리지 못했어요.', null, 'error'); }
   }
   async function sendOne(cid) {
     const it = outboxRef.current.find((x) => x.cid === cid);
@@ -2796,8 +2881,8 @@ export default function App() {
     sendChains.current.set(key, run.catch(() => {}));
   }
   // 입력칸에서 보낸 일반 글을 줄에 넣고 곧바로 돌아갑니다(입력칸은 바로 비고, 글은 방에 "보내는 중"으로 보임).
-  function enqueue(toRoom, threadId, body, view) {
-    const it = outItem({ roomId: toRoom, threadId, body, text: view.text, files: view.files, me: userRef.current, connected: connectedRef.current });
+  function enqueue(toRoom, threadId, body, view, also = null) {
+    const it = outItem({ roomId: toRoom, threadId, body, text: view.text, files: view.files, me: userRef.current, connected: connectedRef.current, also });
     updateOutbox((list) => [...list, it]);
     // 옛 글을 보던 중이면 최신 쪽으로 돌아와 내 글을 보여 줍니다.
     if (!threadId && snapRef.current?.room.id === toRoom && snapRef.current.hasNewer) loadRoom(toRoom, { keepMarker: true, latest: true }).catch(() => {});
@@ -2951,10 +3036,19 @@ export default function App() {
         if (generation === sessionGen.current) notify(e.message, null, 'error');
       }
     },
-    postThread: (body, view) => (view && body.kind === 'chat' && threadRef.current ? enqueue(roomId, threadRef.current.rootId, body, view) : act(async () => {
+    // 스레드 답글을 채널에도 함께 올리기: 답글이 서버에 닿은 뒤에 같은 글을 채널 본문에 한 번 더 보내요(답글이 실패하면 사본도 보내지 않음).
+    // 사본에는 멘션·봇 호출·첨부를 넣지 않아요(알림·봇 호출이 두 번 가지 않게, 이미 답글에 붙은 파일은 서버가 다시 붙이지 못함). 첨부는 "파일 N개" 표시만(meta.fromThreadFiles).
+    postThread: (body, view) => {
+      const { alsoChannel, ...rest } = body;
+      const rootId = threadRef.current?.rootId;
+      const also = alsoChannel && rootId != null && body.kind === 'chat' ? { rootId, body: body.body, files: (body.files || []).length } : null;
+      return actions.postThreadOnly(rest, view, also);
+    },
+    postThreadOnly: (body, view, also = null) => (view && body.kind === 'chat' && threadRef.current ? enqueue(roomId, threadRef.current.rootId, body, view, also) : act(async () => {
       const t = threadRef.current;
       const { messages } = await api('POST', `/api/rooms/${roomId}/messages`, { ...body, threadId: t.rootId });
       const reply = messages[0];
+      if (also) sendThreadCopy(roomId, also);
       if (t.hasNewer && t.viewId === threadRef.current?.viewId) readThreadPage(t, 'latest');
       setThread((cur) => (cur && !cur.hasNewer && cur.roomId === roomId && cur.rootId === t.rootId && cur.replies && !cur.replies.some((x) => x.id === reply.id) ? { ...cur, replies: [...cur.replies, reply] } : cur));
       setSnap((s) => applyThreadPost(s, roomId, reply, messages));
@@ -3320,7 +3414,7 @@ export default function App() {
   if (fns.rooms !== rooms || fns.archived !== archived) {
     const all = rooms;
     const arch = archived;
-    Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.title || '알 수 없는 곳'; } });
+    Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.dm?.name || r?.title || '알 수 없는 곳'; } });
   }
   const okKey = `${space?.id ?? ''}|${space?.isDefault ? 1 : 0}|${spaceRooms.map((r) => r.id).join(',')}`;
   if (fns.key !== okKey) {
@@ -3663,6 +3757,7 @@ export default function App() {
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}
+        quick={{ turnN: turns.count || 0, threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, bookmarkN: bookmarkRefs.length, onTurn: () => { loadTurnNow(); setOverlay({ type: 'myTurn' }); }, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
@@ -3778,6 +3873,7 @@ export default function App() {
       </Suspense>}
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
+      {overlay?.type === 'threads' && <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
       {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
         sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
@@ -3810,6 +3906,23 @@ export default function App() {
       )}
       {accountsOpen && <AccountsScreen serverUrl={config.serverUrl} onClose={() => setAccountsOpen(false)} onSwitch={(id) => { setAccountsOpen(false); switchAccount(id); }} onAdd={() => { setAccountsOpen(false); switchAccount(null); }} />}
       {whatsNew && NOTES && !overlay && !approval && !invitePending && <WhatsNewDialog releases={RELEASES} onClose={closeWhatsNew} />}
+      {/* 처음 설정(components/Onboarding.jsx): 새 계정은 전체, 새 Mac 은 이 Mac 에서 할 것만. 그만두면 이어 하기 카드, 끝내면 시작 목록이 앱 왼쪽 아래에 떠요. */}
+      {setupOpen && !approval && <Onboarding flow={setupOpen.flow} step={setupOpen.step} resumed={setupOpen.resumed} user={user} prefs={prefs} onPrefs={savePrefs} onUser={setUser} onProgress={setupProgress} onFinish={setupFinish} onQuit={setupQuit} onToast={notify} />}
+      {setupResume && !approval && !overlay && <ResumeCard progress={resumeProgress(setupResume.flow, setupMac?.step)}
+        onGo={() => { writeSetupMac({ quit: false }); setSetupOpen({ flow: setupResume.flow, step: setupMac?.step || MAC_FLOWS[setupResume.flow][0], resumed: true, replay: false }); }}
+        onLater={() => { setSetupLater(true); notify('다음에 ohabout을 열 때 다시 물어볼게요.', null, 'info'); }} onClose={() => setSetupLater(true)} />}
+      {startListShown && !approval && !overlay && <StartList done={setupMac.list.done} folded={setupMac.list.folded}
+        onToggle={(i) => writeSetupMac({ list: { ...setupMac.list, done: setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i] } })}
+        onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
+        onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify('시작 목록을 닫았어요. 설정 › 앱 정보에서 처음 설정을 다시 볼 수 있어요.', null, 'info'); }}
+        onDo={(i) => {
+          const markDone = () => writeSetupMac({ list: { ...setupMac.list, done: [...new Set([...setupMac.list.done, i])] } });
+          if (i === 0) setOverlay({ type: 'new' });
+          else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify('채널을 연 뒤 다시 눌러 주세요.', null, 'info'); return; } }
+          else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify('채널 입력칸에 @를 입력해 봇을 불러 보세요.', null, 'info'); }
+          else newBoardAgent();
+          setTimeout(markDone, 350);
+        }} />}
       {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnLoad.error)} error={turnLoad.error} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {
         setReminderRefs(await window.room.reminderSet(overlay.roomId, overlay.messageId, overlay.threadId, at));
@@ -3984,7 +4097,7 @@ export default function App() {
       )}
       {overlay?.type === 'feedback' && <FeedbackDialog onClose={close} onToast={notify} />}
       {overlay?.type === 'settings' && (
-        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify}
+        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify}
           onUser={setUser} onUsersChanged={() => { loadRooms().catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {
             // 저장에 실패하면 스위치·입력칸은 저장된 값 그대로이고(반환값 없음), 메인이 준 이유를 짧게 알립니다.

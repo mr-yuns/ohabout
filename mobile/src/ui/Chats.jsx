@@ -2,17 +2,17 @@
 // 큰 제목, 채운 찾기 칸, 거르기 칩 한 줄([전체][안 읽음] + 그 탭의 종류가 든 즐겨찾는 그룹, ChatGroups.jsx), 그 아래 최근 순 한 목록(즐겨찾기는 맨 위),
 // 채널 탭 끝의 '보관한 채널' 줄(다이렉트 메시지는 보관이 없어요).
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Empty, ErrorState, Icon, IconButton, Skeleton, usePull } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell, SearchField } from './tabParts.jsx';
 import { GroupChips, RoomGroupSheet } from './ChatGroups.jsx';
-import { SpaceSwitch } from './Workspace.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { ALL_GROUP, filterByGroup, validSelection } from '@app/lib/chatGroups.js';
 import { groupsForKind, roomsOfKind } from './navLists.js';
 import './conversations.css';
+import './chatsFidelity.css';
 
 // 탭마다 다른 글(한 방을 가리키는 글은 그 방의 종류로, 2026-12 명칭)
 export const KIND_TEXT = {
@@ -32,12 +32,6 @@ export const KIND_TEXT = {
 
 export default function Chats({ c, kind = 'channel', rooms, loading, problem, problemCode, conn, onOpen, onRefresh }) {
   const T = KIND_TEXT[kind];
-  const workspaceApi = useCallback((method, path, body) => c.room.api(method, path, body), [c.room]);
-  const workspaceCreated = async (_space, failures) => {
-    await c.refreshAll();
-    if (failures.length) c.toast(`워크스페이스를 만들었어요. ${failures.length}명은 추가하지 못했어요.`, 'bad');
-    else c.toast('워크스페이스를 만들었어요.');
-  };
   const [query, setQuery] = useState('');
   const [longRoom, setLongRoom] = useState(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -60,6 +54,12 @@ export default function Chats({ c, kind = 'channel', rooms, loading, problem, pr
   const byFilter = (list) => (filter === 'unread' ? list.filter((r) => (r.unread || 0) > 0) : list);
   const list = inGroup || byFilter(shown);
   const ordered = [...list.filter((r) => r.favorite), ...list.filter((r) => !r.favorite)]; // 즐겨찾기는 맨 위
+  // 카드로 묶기: 거르지 않았을 때는 [즐겨찾기] 카드 + [모든 채널] 카드, 거르거나 그룹을 골랐을 때는 그 이름의 카드 하나
+  const filtered = inGroup || filter !== 'all' || !!q;
+  const favs = ordered.filter((r) => r.favorite);
+  const cards = filtered
+    ? [{ key: 'one', title: inGroup ? groups.find((g) => g.id === selected)?.name || T.title : filter === 'unread' ? '안 읽음' : '검색 결과', n: ordered.length, rows: ordered }]
+    : [...(favs.length ? [{ key: 'fav', title: '즐겨찾기', n: 0, rows: favs }] : []), { key: 'all', title: `모든 ${T.title}`, n: ordered.length - favs.length, rows: ordered.filter((r) => !r.favorite) }].filter((g) => g.rows.length);
   const unreadN = joined.filter((r) => (r.unread || 0) > 0).length;
   // 소켓이 재연결 중일 때 목록 요청의 일시적인 연결 오류를 중복해서 보여주지 않습니다.
   const reconnecting = conn?.status === 'waiting' || conn?.status === 'connecting';
@@ -74,10 +74,9 @@ export default function Chats({ c, kind = 'channel', rooms, loading, problem, pr
   const enter = useArrivals(rooms.map((r) => r.id), !(loading && !rooms.length));
   const row = (r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={setLongRoom} enter={enter(r.id)} />;
 
-  const switcher = (showSwitcher(c.spaces) || !!c.org?.me?.orgAdmin) ? <SpaceSwitch spaces={c.spaces} space={space} rooms={rooms} onSelect={c.setSpace} canCreate={!!c.org?.me?.orgAdmin} userId={c.user?.id} api={workspaceApi} onCreated={workspaceCreated} /> : null;
   return (
-    <div className={`screen tab-screen chats-screen ${kind}-screen`}>
-      <BigHead title={T.title} lead={switcher} right={<><IconButton icon="Compose" label={T.compose} onClick={compose} size={22} /><NoticeBell c={c} /></>} />
+    <div className={`screen tab-screen home-screen chats-screen ${kind}-screen`}>
+      <BigHead title={T.title} right={<><IconButton icon="Compose" label={T.compose} onClick={compose} size={22} /><NoticeBell c={c} /></>} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title={T.title} />
@@ -91,7 +90,12 @@ export default function Chats({ c, kind = 'channel', rooms, loading, problem, pr
         {!loading && !(problem && !rooms.length) && !joined.length ? (
           <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<button type="button" className="btn primary" onClick={compose}><Icon.Plus size={18} /> {T.compose}</button>}>{T.noneHint}</Empty>
         ) : null}
-        {joined.length ? (ordered.length ? <ul className="rows list-swap" key={`${filter}:${selected}`}>{ordered.map(row)}</ul> : (
+        {joined.length ? (ordered.length ? <div className="list-swap" key={`${filter}:${selected}`}>{cards.map((g) => (
+          <section key={g.key} className="task-group home-group">
+            <h2><span className="home-group-t">{g.title}</span>{g.n ? <span className="home-group-n">{g.n}</span> : null}</h2>
+            <ul className="rows">{g.rows.map(row)}</ul>
+          </section>
+        ))}</div> : (
           inGroup && !q
             ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} action={<button type="button" className="btn" onClick={() => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind })}>{T.pick}</button>} />
             : <p className="sec-empty">{q ? T.match(query.trim()) : filter === 'unread' ? T.unread : T.empty}</p>

@@ -18,11 +18,12 @@ import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUST
 const PUSH_STATE = {
   off: '이 빌드에서는 폰 알림을 사용하지 않아요.',
   denied: '알림 권한이 꺼져 있어요. 설정 앱에서 ohabout 알림을 켜 주세요.',
+  ask: '알림을 아직 켜지 않았어요. 아래 [알림 켜기]를 누르면 이 폰이 알림 권한을 물어요.',
   waiting: '알림을 등록하는 중이에요.',
   registered: '이 폰에 알림이 등록됐어요.',
   failed: '알림을 등록하지 못했어요. 메시지는 그대로 주고받을 수 있어요.',
 };
-const PUSH_SHORT = { off: '꺼짐', denied: '꺼짐', waiting: '등록 중', registered: '켜짐', failed: '등록 실패' };
+const PUSH_SHORT = { off: '꺼짐', ask: '꺼짐', denied: '꺼짐', waiting: '등록 중', registered: '켜짐', failed: '등록 실패' };
 
 function Page({ title, onBack, children, right, tab = false }) {
   // 설정 탭의 첫 화면: 큰 제목, 뒤로 가기 없음(탭 막대로 오고 감). 안쪽 화면(계정·비밀번호 등)은 한 장씩 쌓입니다.
@@ -238,7 +239,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   );
 }
 
-export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null }) {
+export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null, onReplaySetup = null }) {
   const [out, setOut] = useState(false);
   const [state, setState] = useState(push?.state || 'off');
   useEffect(() => {
@@ -285,6 +286,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       ) : null}
       <Section title="앱">
         <NavRow icon="Info" tone="t5" title="앱 정보" value={`${pkg.version}`} onClick={() => onGo('settings.about')} />
+        {onReplaySetup ? <NavRow icon="Sparkle" tone="t3" title="처음 설정 다시 보기" onClick={onReplaySetup} /> : null}
       </Section>
       <Section className="logout-section" footer="로그아웃하면 이 폰의 로그인 정보와 받아 둔 메시지가 지워져요. 메시지는 서버에 있어 다시 로그인하면 다시 받아요.">
         <NavRow title="로그아웃" danger onClick={() => setOut(true)} />
@@ -552,6 +554,7 @@ export function PushPage({ room, push, toast, onBack }) {
         <Icon.Megaphone size={20} />
         <span>{PUSH_STATE[state] || ''}</span>
       </div>
+      {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>알림 켜기</Busy></div> : null}
       {problem && !prefs ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
       {!prefs && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {prefs ? (

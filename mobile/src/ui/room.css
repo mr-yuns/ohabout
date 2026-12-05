@@ -37,8 +37,9 @@
 .room-screen .day span { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: inherit; font-size: inherit; }
 
 /* 새 메시지: 강조색 1px 선 + 오른쪽 '새 메시지'(12/700 --accent-ink) */
-.room-screen .unread-line { gap: 8px; margin: 12px var(--gut) 0; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; }
-.room-screen .unread-line::before { height: 0; border-top: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: none; opacity: 1; }
+.room-screen .unread-line { gap: 12px; margin: 12px var(--gut) 0; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; }
+.room-screen .unread-line::before { flex: 0 0 0; height: 0; border: 0; background: none; opacity: 1; } /* 글자는 왼쪽, 선은 그 오른쪽(시안 m-new) */
+.room-screen .unread-line::after { content: ''; flex: 1; height: 0; border-top: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
 
 /* 답장 머리: 본문 위 왼쪽 2px 선 + "○○에게 답장"(600 --ink-2) + 원문 한 줄(--sub). 누르면 원문으로 갑니다. */
 .room-screen .reply-head { display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; min-width: 0; max-width: 100%; margin: 3px 0 6px; padding: 1px 0 1px 10px; border: 0; border-left: 2px solid var(--line-strong); border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
@@ -178,3 +179,12 @@
 .room-screen .handoff-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .room-screen .bot-chain-line { display: flex; align-items: center; gap: 8px; margin: 10px var(--gut) 4px; color: var(--sub); font-size: var(--fs-md); }
 .room-screen .bot-chain-line > span { flex: 1; min-width: 0; }
+
+/* 판정 요청 카드(시안 m.room): 머리 줄 = 깃발 + 판정 요청 + 오른쪽 기한(바탕 없는 글), 당시 질문은 회색 상자, 기다림 줄은 시계 + 회색, 단추는 중립색 */
+.room-screen .msg-card.warn .kind-chip { padding: 0; margin-bottom: 6px; background: transparent; color: var(--accent-ink); font-size: var(--fs-sm); display: flex; width: auto; }
+.room-screen .msg-card .kind-due { margin-left: auto; color: var(--sub); font-weight: 400; font-variant-numeric: tabular-nums; }
+.room-screen .basis-box { margin: 6px 0; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--fill); color: var(--sub); font-size: var(--fs-md); line-height: 1.4; }
+.room-screen .basis-box b { font-weight: 600; color: var(--ink-2); }
+.room-screen .decide { border-top: 0; margin-top: 8px; padding-top: 0; }
+.room-screen .decide-lead { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 400; color: var(--sub); }
+.room-screen .decide-btn { min-height: 40px; background: var(--fill); color: var(--ink); font-weight: 500; border: 0; }

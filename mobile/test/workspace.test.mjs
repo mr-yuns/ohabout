@@ -113,22 +113,19 @@ test('채널 탭·DM 탭: 워크스페이스가 둘 이상이면 전환기, 하�
     const { default: Chats } = await server.ssrLoadModule('/src/ui/Chats.jsx');
     const draw = (c, kind = 'channel') => renderToStaticMarkup(React.createElement(Chats, { c, kind, rooms: c.rooms, loading: false, problem: '', problemCode: '', conn: c.conn, onOpen: noop, onRefresh: noop }));
     const all = draw(base({ space: home }));
-    assert.match(all, /aria-label="워크스페이스 바꾸기, 지금은 전체 워크스페이스"/);
+    assert.doesNotMatch(all, /워크스페이스 바꾸기/, '워크스페이스 바꾸기는 홈 탭 한 곳(채널·DM 탭에는 없음)');
     assert.match(all, /전체-공지/);
     assert.match(all, /나래-기획/);
     const a = draw(base({ space: teamA }));
-    assert.match(a, /aria-label="워크스페이스 바꾸기, 지금은 가온"/);
     assert.match(a, /가온-개발/);
     assert.doesNotMatch(a, /전체-공지|나래-기획|라온|다은/, '채널 탭에는 다이렉트 메시지가 없음');
     // '안 읽음' 칩 개수는 고른 워크스페이스·그 탭의 종류 안에서만 셉니다(가온-개발·가온-조용)
     assert.match(a, /<span class="chat-chip-name">안 읽음<\/span><span class="chat-chip-count">2<\/span>/, '안 읽음 개수는 걸러진 목록');
     const aDm = draw(base({ space: teamA }), 'dm');
-    assert.match(aDm, /aria-label="워크스페이스 바꾸기, 지금은 가온"/, 'DM 탭도 같은 전환기');
     assert.match(aDm, /다은/, '상대가 구성원인 DM');
     assert.doesNotMatch(aDm, /가온-개발|라온/);
     assert.match(aDm, /<span class="chat-chip-name">안 읽음<\/span><span class="chat-chip-count">1<\/span>/);
     const one = draw(base({ spaces: [home], space: home }));
-    assert.doesNotMatch(one, /워크스페이스 바꾸기/, '워크스페이스가 하나면 전환기 없음');
     assert.match(one, /전체-공지/);
     const none = draw(base({ space: { id: 9, name: '빈 공간', memberIds: [] }, spaces: [home, { id: 9, name: '빈 공간', memberIds: [] }] }));
     assert.match(none, /이 워크스페이스에는 아직 채널이 없어요/);
@@ -155,8 +152,9 @@ test('전환기 시트: 전체 워크스페이스가 먼저, 지금 것에 체�
 
 test('회사 관리자는 공간 하나여도 전환기에 들어가 새 공간을 만들고, 직원·앱 관리자는 만들기 권한이 없음', () => {
   const workspace = read('src/ui/Workspace.jsx');
-  const chats = read('src/ui/Chats.jsx');
-  assert.match(chats, /showSwitcher\(c\.spaces\) \|\| !!c\.org\?\.me\?\.orgAdmin/);
+  const home = read('src/ui/Home.jsx');
+  assert.match(home, /showSwitcher\(c\.spaces\) \|\| !!c\.org\?\.me\?\.orgAdmin/);
+  assert.match(home, /canCreate=\{!!c\.org\?\.me\?\.orgAdmin\}/);
   assert.match(workspace, /canCreate = false/);
   assert.match(workspace, /parentOptions = \(spaces \|\| \[\]\)\.filter\(\(item\) => !item\.isDefault && item\.canManage\)/);
   assert.match(workspace, /project: !!parent && project/);

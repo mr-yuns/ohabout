@@ -14,14 +14,14 @@ const here = fileURLToPath(new URL('..', import.meta.url));
 const SVC = { svcBot: { id: 4, name: 'CI 지킴이' } };
 const svcMsg = { id: 30, kind: 'chat', authorId: 1, authorName: '나주인', authorIsAi: true, body: '원인을 찾았어요', meta: SVC };
 
-test('홈 안 읽은 것·최근 줄과 대화 목록: 줄인 마지막 글(svcName)이면 봇 이름, 별칭이 실려 와도 봇 이름', async () => {
+test('홈 안 읽은 것·최근 줄과 대화 목록: 줄인 마지막 글(svcName)이면 "서비스 봇:"(시안), 별칭이 실려 와도 봇 이름 대신', async () => {
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { RoomRow } = await server.ssrLoadModule('/src/ui/Rooms.jsx');
     const draw = (last) => renderToStaticMarkup(React.createElement(RoomRow, { r: { id: 3, title: '개발', unread: 1, last: { id: 9, kind: 'chat', authorName: '나주인', authorIsAi: true, body: '빌드를 고쳤어요', ...last } }, onOpen() {} }));
     const row = draw({ svcName: 'CI 지킴이', authorBotAlias: '도우미' });
-    assert.match(row, /CI 지킴이: 빌드를 고쳤어요/);
-    assert.doesNotMatch(row, /나주인님의 봇|도우미:/);
+    assert.match(row, /서비스 봇: 빌드를 고쳤어요/);
+    assert.doesNotMatch(row, /나주인님의 봇|도우미:|CI 지킴이:/);
     assert.match(draw({ authorBotAlias: '도우미' }), /도우미: 빌드를 고쳤어요/, '사람의 봇 글은 그대로 별칭');
     assert.match(draw({}), /나주인님의 봇: 빌드를 고쳤어요/);
     // 홈은 같은 줄(RoomRow)을 씀

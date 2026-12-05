@@ -7,7 +7,7 @@ import HiddenDesk, { WorkMenuItems } from './HiddenDesk.jsx';
 import { chatDropPreview, chatDropZone, chatGeometry, chatLeaves } from '../lib/chatDesk.js';
 import { splitRatio } from '../lib/sessionTree.js';
 import { deskCompact } from '../lib/sessionGeometry.js';
-import { PANE_GAPS } from '../lib/layout.js';
+import { NARROW_CARD, PANE_GAPS } from '../lib/layout.js';
 import { useSessionDrag } from '../lib/useSessionDrag.js';
 import { useArrivals } from '../lib/arrivals.js';
 import { useFlip } from '../lib/listMotion.js';
@@ -188,6 +188,16 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
     if (focused) return livePanels;
     return entryOf(pane.active)?.snap ? previewPanels(pane.active, width) : null;
   }
+  // 좁은 칸(data-narrow)에서 옆 칸이 본문을 덮는 동안은 뒤 본문에 탭 이동·화면 읽기가 닿지 않게 합니다(inert + aria-hidden). 옆 칸을 닫으면 풀어요.
+  useLayoutEffect(() => {
+    content.current?.querySelectorAll('.chat-pane').forEach((paneEl) => {
+      const main = paneEl.querySelector(':scope > .chat-pane-main');
+      if (!main) return;
+      const covered = paneEl.hasAttribute('data-narrow') && !!paneEl.querySelector(':scope > .pane');
+      main.toggleAttribute('inert', covered);
+      if (covered) main.setAttribute('aria-hidden', 'true'); else main.removeAttribute('aria-hidden');
+    });
+  });
 
   return (
     <section className="chat-desk" aria-label="채널과 다이렉트 메시지" hidden={hidden || undefined}>
@@ -202,7 +212,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
             const inner = Math.max(0, rect.width - PANE_GAPS); // 옆 칸 배치를 정할 카드 안 너비(칸 여백·테두리를 뺌, lib/layout.js paneArea 와 같음)
             return (
               <div key={pid} className={`chat-pane${focused && (split || work?.both) ? ' focused' : ''}`} data-chat-pane={index} data-current={focused}
-                data-top={rect.y === 0 || undefined} data-corner={(rect.x === 0 && rect.y === 0) || undefined}
+                data-narrow={inner <= NARROW_CARD || undefined} data-top={rect.y === 0 || undefined} data-corner={(rect.x === 0 && rect.y === 0) || undefined}
                 style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, '--ovl-w': `${focused ? liveOverlay : 0}px`, '--pane-x': `${rect.x - scrollX}px`, '--pane-w': `${rect.width}px` }}
                 onPointerDownCapture={(e) => { if (!keepsFocus(e)) focusPane(pid); }} onFocusCapture={(e) => { if (!keepsFocus(e)) focusPane(pid); }}>
                 <div className="chat-pane-main">
@@ -223,7 +233,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
                               onClick={() => { act({ type: 'select', pane: pid, room }); focusChatInput(); }} onKeyDown={(e) => tabKey(e, pid, i)}>
                               {row?.dm || entryOf(room)?.snap?.room?.dm
                                 ? <Avatar id={(row?.dm || entryOf(room).snap.room.dm).userId} name={name} size="xs" />
-                                : <RoomTile id={room} title={name} size={18} />}
+                                : <RoomTile id={room} title={name} size={16} />}
                               <span className="desk-tab-name">{name}</span>
                               {unread > 0 && <small className="chat-tab-badge" aria-label={`안 읽은 메시지 ${unread}개`}>{unread > 99 ? '99+' : unread}</small>}
                             </button>

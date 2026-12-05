@@ -86,8 +86,8 @@
 .toast.leaving { animation: toast-out var(--dur-leave) var(--ease-in) forwards; pointer-events: none; }
 /* 스위치: 손잡이가 미끄러지고, 누르는 동안 iOS 처럼 살짝 넓어집니다. */
 .switch::after { transition: transform var(--dur) var(--ease-out), width var(--dur-fast) var(--ease-soft); }
-.switch:not(:disabled):active::after { width: calc(1.95rem + 2px); }
-.switch:checked:not(:disabled):active::after { transform: translateX(calc(1.25rem - 6px)); }
+.switch:not(:disabled):active::after { width: 1.3125rem; }
+.switch:checked:not(:disabled):active::after { transform: translateX(calc(.9375rem - 4px)); }
 
 /* ---------- 대화방 ---------- */
 /* 방금 오간 글만 아래에서 살짝 떠오릅니다(Message.jsx 의 fresh: 방을 연 뒤 0.8초가 지나 도착한 6초 안의 글). */

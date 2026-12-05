@@ -1,15 +1,14 @@
 /* 방 상단 공지 줄(방에 고정된 글)과 입력칸 위 안내 줄. 새 색 없이 기존 토큰만 씁니다. */
 
 /* ---------- 공지 줄 ---------- */
-.notice-bar { flex: none; position: relative; z-index: 4; margin-top: 52px; /* 머리글(.room-header)은 위에 겹쳐 떠 있어 그 아래로 내립니다. */ background: var(--surface); border-bottom: 1px solid var(--line-soft); }
+.notice-bar { flex: none; position: relative; z-index: 4; margin-top: var(--head-h); /* 머리글(.room-header)은 위에 겹쳐 떠 있어 그 아래로 내립니다. */ background: color-mix(in srgb, var(--accent) 4%, var(--surface)); border-bottom: 1px solid var(--line-soft); }
 .notice-row, .notice-inner { max-width: calc(var(--col) + 48px); margin: 0 auto; padding: 0 var(--cmp-gutter); }
-.notice-head { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 0; font-size: var(--fs-sm); color: var(--ink-2); text-align: left; border-radius: var(--r-sm); }
-.notice-head:hover .notice-chev { background: var(--hover); color: var(--ink); }
+.notice-row { display: flex; align-items: center; gap: 8px; } /* 공지 줄(시안 chat.room): 아이콘 타일 · 공지 + "본문 · 글쓴이" 한 줄 · [열기] */
+.notice-ic { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
+.notice-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 0; font-size: var(--fs-sm); color: var(--ink-2); text-align: left; border-radius: var(--r-sm); }
 .notice-head > svg { flex: none; color: var(--accent-ink); }
 .notice-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .notice-who { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--sub); }
-.notice-chev { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--muted); transition: transform var(--dur-fast) var(--ease-soft), background var(--dur-fast); }
-.notice-bar.open .notice-chev { transform: rotate(180deg); }
 
 /* 펼침·접힘: 높이를 0fr ↔ 1fr 로 바꿉니다. 닫힌 동안은 보이지 않아 키보드로도 닿지 않습니다. */
 .notice-panel { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--dur-fast) var(--ease-soft), visibility 0s linear var(--dur-fast); }
@@ -37,7 +36,7 @@
 .notice.slim .banner-x:hover { color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) {
-  .notice-panel, .notice-bar.open .notice-panel, .notice-chev { transition: none; }
+  .notice-panel, .notice-bar.open .notice-panel { transition: none; }
 }
 .notice-label { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--accent-ink); }
 .notice-toggle { flex: none; font-size: var(--fs-xs); color: var(--sub); }

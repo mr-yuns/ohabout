@@ -25,8 +25,8 @@ export function Avatar({ id, name, ai, size = 'md', tone, photo, letter }) {
   const src = ai ? '' : photo ?? fetched;
   const picked = ai ? null : tone !== undefined ? tone : profile?.tone;
   return (
-    <span className={`avatar ${size} ${Number.isInteger(picked) ? `tone-${picked}` : toneOf(id)}${ai ? ' ai' : ''}${src ? ' photo' : ''}`} aria-hidden="true">
-      {src ? <img src={src} alt="" /> : ai ? '봇' : letter || initial(name)}
+    <span className={`avatar ${size} ${ai ? 'ai' : Number.isInteger(picked) ? `tone-${picked}` : toneOf(id)}${src ? ' photo' : ''}`} aria-hidden="true">
+      {src ? <img src={src} alt="" /> : ai ? <Icon.Bot size={size === 'sm' || size === 'xs' ? 12 : 16} /> : letter || initial(name)}
     </span>
   );
 }
@@ -225,7 +225,7 @@ export function useDialogOpen() {
 // 창 안에서 연 메뉴(Select 목록·이모지 등)가 떠 있을 때 배경을 누르면 메뉴만 닫습니다(맨 위 하나만).
 // onClose 가 없는 창(저장 중이라 닫기를 뗀 창)은 바깥 누르기·Esc 에 흔들어 알립니다.
 // size 는 창의 클래스(.modal.<size>)가 되므로 다른 화면의 클래스 이름(예: 사이드바 단추 .profile)과 겹치지 않는 이름을 씁니다(test/overlayLayers.test.mjs).
-export function Modal({ title, desc, icon, size = 'md', centered = false, onClose, foot, children, bare, lockOutside = false, lockEscape = false, containFocus = false, dirty }) {
+export function Modal({ title, desc, icon, size = 'md', centered = false, onClose, foot, footLine = false, children, bare, lockOutside = false, lockEscape = false, containFocus = false, dirty }) {
   const box = useRef(null);
   const [asking, setAsking] = useState(false);
   const [nudged, setNudged] = useState(0);
@@ -282,7 +282,7 @@ export function Modal({ title, desc, icon, size = 'md', centered = false, onClos
               {onClose && <button type="button" className="icon-btn modal-x" aria-label="닫기" title="닫기" tabIndex={-1} onClick={onClose}><Icon.Close size={16} /></button>}
             </div>
             {children && <div className="modal-body">{children}</div>}
-            {foot && <div className="modal-foot">{foot}</div>}
+            {foot && <div className={`modal-foot${footLine ? ' line' : ''}`}>{foot}</div>}
           </>
         )}
       </div>
