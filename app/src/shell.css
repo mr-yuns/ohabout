@@ -457,7 +457,7 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 
 /* ---------- 창(대화상자) ---------- 위쪽을 고정해 내용이 늘거나 줄어도 머리·닫기가 제자리에(짧은 확인 창만 가운데) */
 /* 파일·이미지 미리보기(.modal.preview·.modal.image, 확대 보기)는 예전처럼 가운데·전체 높이 */
-.overlay:not(.confirm):not(.top):not(:has(> .modal.preview, > .modal.image)) { align-items: flex-start; padding-top: max(24px, 10vh); }
+.overlay:not(.confirm):not(.top):not(.center):not(:has(> .modal.preview, > .modal.image)) { align-items: flex-start; padding-top: max(24px, 10vh); }
 
 /* ---------- 방 여는 중(뼈대) ---------- 불러온 뒤와 같은 치수: 도구 묶음 자리(단추 28 셋), 입력칸 높이 84 */
 .room-skel .skel-tools > i { display: block; width: 28px; height: 28px; }

@@ -289,3 +289,18 @@ test('계정 전환: 지금 계정을 서버 로그아웃 없이 세워 두고, 
   assert.equal(room.user, null, '로그인 화면으로');
   assert.deepEqual((await room.accounts()).map((x) => [x.email, x.current]), [['b@example.com', false]], '끝난 a 는 빠지고, 전환 전에 세워 둔 b 는 남음');
 });
+
+test('세워 둔 계정의 로그인이 끝났는지 저장된 토큰으로 가볍게 확인하고, 토큰은 밖으로 내지 않음', async () => {
+  const { room, server } = await setup();
+  await server.addUser('b@example.com', 'correct-horse-2');
+  await room.login('a@example.com', 'correct-horse-1');
+  await room.park();
+  await room.login('b@example.com', 'correct-horse-2');
+  const aKey = (await room.accounts()).find((x) => !x.current).key;
+  assert.deepEqual(await room.accountsExpired(), {}, '로그인이 살아 있으면 표시하지 않음');
+  server.sessions.delete([...server.sessions.keys()][0]); // 먼저 만든 a 의 세션만 끝냄
+  const out = await room.accountsExpired();
+  assert.deepEqual(out, { [aKey]: true });
+  assert.equal(JSON.stringify(out).includes('token'), false);
+  assert.ok((await room.accounts()).some((x) => x.key === aKey), '표시만 하고 목록에서는 빼지 않음');
+});

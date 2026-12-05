@@ -18,7 +18,7 @@
 //   · 내가 참여한 방의 글만 둡니다. 방에서 빠지면(방 목록에서 사라지면) 그 방의 글을 지웁니다.
 //   · 한도: 글 100,000건 또는 4천만 자. 넘으면 오래된 글부터 버리고, 그보다 오래된 글은 더 받지 않습니다.
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as e2ee from './e2ee.mjs';
@@ -186,6 +186,22 @@ export class SearchIndex {
   wipeAll() {
     this.close();
     try { rmSync(this.dir, { recursive: true, force: true }); } catch {}
+  }
+
+  /** 로그인이 없는 채로 남은 색인 중 keep(계정 목록: { base, userId }) 에 없는 계정의 색인만 지웁니다. 저장된 다른 계정의 색인은 그대로 둡니다. */
+  wipeExcept(keep = []) {
+    this.close();
+    const wanted = new Set(keep.filter((a) => a && Number.isInteger(a.userId)).map((a) => `${createHash('sha256').update(String(a.base || '')).digest('hex').slice(0, 16)}/${a.userId}`));
+    let servers = [];
+    try { servers = readdirSync(this.dir); } catch { return; }
+    for (const server of servers) {
+      let users = [];
+      try { users = readdirSync(join(this.dir, server)); } catch { continue; }
+      for (const user of users) {
+        if (!wanted.has(`${server}/${user}`)) { try { rmSync(join(this.dir, server, user), { recursive: true, force: true }); } catch {} }
+      }
+      try { if (!readdirSync(join(this.dir, server)).length) rmSync(join(this.dir, server), { recursive: true, force: true }); } catch {}
+    }
   }
 
   // 디스크에 둘 수 없을 때: 파일을 지우고 메모리에만 둡니다.

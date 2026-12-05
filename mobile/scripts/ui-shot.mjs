@@ -1,7 +1,8 @@
 // 폰 앱(웹 묶음)의 로그인 뒤 화면을 headless Chrome(390×844, 배율 2, 모바일 흉내)으로 띄워 장면 목록대로 눌러 png 로 저장합니다.
 // 운영 서버·운영 계정은 쓰지 않아요: 임시 서버(가상 메일 @example.invalid) + 임시 https 인증서 + 임시 프로필만 쓰고, 끝나면 모두 지웁니다.
 // macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
-//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open]
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1]
+//   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
 // 장면 파일(JSON 배열): { "name": "home", "size": [390, 844], "theme": "light" | "dark", "steps": [ ... ] }
@@ -38,7 +39,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false, world: '' }; // world: empty = 채널·다이렉트 메시지가 없는 계정(메모는 그대로)
+const opt = { scenes: '', out: '', only: '', keepOpen: false, auth: '', world: '' }; // world: empty = 채널·다이렉트 메시지가 없는 계정(메모는 그대로)
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
@@ -112,8 +113,11 @@ try {
   const before = process.env.VITE_ROOM_URL;
   process.env.VITE_ROOM_URL = origin;
   try { await build({ root: mobileDir, mode: 'debug', logLevel: 'silent', build: { outDir: dist, emptyOutDir: true } }); } finally { if (before === undefined) delete process.env.VITE_ROOM_URL; else process.env.VITE_ROOM_URL = before; }
+  // --server-options: 임시 서버에 더 넘길 설정(JSON). 공개 모드(비밀번호 10자 이상)로 찍을 때 씁니다.
+  const extra = opt['server-options'] ? JSON.parse(opt['server-options']) : {};
+  if (extra.mailer) extra.mailer = { ...extra.mailer, send: async () => {} };
   const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜에서 이어서 흐름
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true });
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, ...extra });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {
@@ -229,7 +233,28 @@ try {
     for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back, .ms-cancel')}.pop()`, '뒤로'); await delay(SETTLE); }
     await tap(label('홈', '.tabbar button', true), '홈 탭');
   };
-  const steps = async (list) => {
+  // 로그인 전 화면의 React 상태를 직접 지정합니다: { "fiber": { "match": [앞쪽 상태 값들("*" 는 아무 값)], "set": { "자리": 값 } } }.
+// 앞쪽 상태 값들이 모두 맞는 첫 함수 컴포넌트를 찾아 그 자리의 useState 를 바꿉니다(맞는 곳이 없으면 멈춰서, 상태 순서가 바뀐 것을 알려 줍니다).
+const SET_FIBER = (spec) => `(() => {
+  const host = document.getElementById('root'); const key = Object.keys(host).find((k) => k.startsWith('__reactContainer$')); if (!key) return 'no react root';
+  const match = ${JSON.stringify(spec.match)}; const set = ${JSON.stringify(spec.set)};
+  for (const top of [host[key], host[key].alternate]) {
+  const stack = [top];
+  while (stack.length) {
+    const f = stack.pop(); if (!f) continue;
+    if (typeof f.type === 'function' && f.memoizedState) {
+      const hs = []; for (let s = f.memoizedState; s && hs.length < match.length; s = s.next) if (s.queue && s.queue.dispatch) hs.push(s);
+      if (hs.length === match.length && match.every((m, i) => m === '*' || JSON.stringify(hs[i].memoizedState) === JSON.stringify(m))) {
+        for (const [i, v] of Object.entries(set)) hs[+i].queue.dispatch(v);
+        return 'ok';
+      }
+    }
+    if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child);
+  }
+  }
+  return '맞는 컴포넌트가 없어요: ' + JSON.stringify(match);
+})()`;
+const steps = async (list) => {
     for (const step of list) {
       if (step.click) await tap(label(step.click, step.scope || 'button', step.includes), step.click);
       else if (step.clickIf) { // 있을 때만 탭(앞 장면이 남긴 모양을 닫는 용도)
@@ -243,6 +268,8 @@ try {
       else if (step.eval) { const value = await read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), '=>', JSON.stringify(value)); }
       else if (step.has) await has(step.has);
       else if (step.wait) await delay(step.wait);
+      else if (step.fiber) { const r = await read(SET_FIBER(step.fiber)); if (r !== 'ok') throw new Error('상태 지정 실패: ' + r); }
+      else if (step.stop) { await room.close().catch(() => {}); }
       else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
       await delay(SETTLE);
     }
@@ -255,6 +282,7 @@ try {
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   await call('Page.navigate', { url: origin + '/' });
   await has('main');
+  if (!opt.auth) {
   await steps([{ fill: ['input[type=email]', world.me.email] }, { fill: ['input[type=password]', password] }, { click: '로그인', scope: 'form button' }]);
   await has('.tabbar');
   const seeded = await read(SEED);
@@ -263,12 +291,14 @@ try {
   fixMemoTimes(room.db);
   await steps([{ click: '채널', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
   await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
+  }
 
   // 5) 장면마다 찍기
   let failed = 0;
   for (const scene of picked) {
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
+    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '47px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '21px')"); await delay(SETTLE); }
     try { await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);

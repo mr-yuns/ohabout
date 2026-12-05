@@ -140,7 +140,6 @@
 @keyframes m-list-close { from { margin-right: 0; clip-path: inset(0 0 0 0); } to { margin-right: calc(-1 * var(--side-w)); clip-path: inset(0 100% 0 0); } }
 @keyframes m-list-out { to { opacity: 0; } }
 /* 로그인 화면은 아래에서 살짝 떠오릅니다. */
-.auth-box { animation: m-rise var(--dur-slow) var(--ease-out) both; }
 
 /* 오른쪽 칸(내 AI·스레드·채널 정보)은 옆에서 미끄러져 들어옵니다. 왼쪽에 둔 내 AI 는 왼쪽에서. */
 .pane { animation: m-pane-r var(--dur-slow) var(--ease-out) both; }

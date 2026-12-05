@@ -125,7 +125,7 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.match(settings, /<p className="hint warn">\{sentenceLines\('켜면 질문에 든 지시가 내 MCP 도구/);
   // 비밀번호 규칙은 칸 아래 글 대신 자리 글(서버가 알려 준 최소 길이, 기본 6자 이상)
   const auth = read('components/Auth.jsx');
-  assert.match(auth, /<Field label="새 비밀번호" htmlFor="new-pw">/);
+  assert.match(auth, /<Fld label="새 비밀번호" htmlFor="new-pw"/);
   assert.match(auth, /id="new-pw"[^>]*placeholder=\{`\$\{pwMin\}자 이상`\}/);
   assert.match(auth, /placeholder=\{signup \? `\$\{pwMin\}자 이상` : undefined\}/);
   assert.doesNotMatch(auth, /잊으면 관리자에게 알려 주세요/);
@@ -138,7 +138,7 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
 test('가입·재설정·복구 입력칸의 최소 길이는 서버가 알려 준 비밀번호 길이와 일치한다', () => {
   const auth = read('components/Auth.jsx');
   for (const field of ['new-pw', 'new-pw2', 'recovery-password', 'recovery-repeat']) {
-    assert.match(auth, new RegExp(`<input id="${field}"[^>]*minLength=\\{pwMin\\}`));
+    assert.match(auth, new RegExp(`<PwInput id="${field}"[^>]*minLength=\\{pwMin\\}`));
   }
   assert.match(auth, /minLength=\{signup \? pwMin : undefined\}/);
   assert.doesNotMatch(auth, /minLength=\{(?:signup \? )?\d+/);

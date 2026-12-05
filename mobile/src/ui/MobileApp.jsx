@@ -1,11 +1,11 @@
 // 폰 앱의 최상위 화면(데스크톱 App.jsx 와 따로): 로그인 → 아래 탭(홈 · 채널 · DM · 에이전트 · 설정, Tabs.jsx) → 방 → 스레드로 한 화면씩 쌓입니다.
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Auth from './Auth.jsx';
+import Auth, { MBrand, MSpin } from './Auth.jsx';
+import { Ico } from '@app/components/authParts.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
 import { forgetRoomDrafts } from './roomDraft.js';
-import { Brand } from './brand.jsx';
 import Nav from './Nav.jsx';
 import { followKeyboard } from './keyboard.js';
 import { ROUTES } from './routes.jsx';
@@ -340,18 +340,18 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
-  if (phase === 'boot') return <main className="splash" aria-busy="true"><Brand /><div className="splash-wait">{bootSlow ? <Spinner label="시작하는 중" /> : null}</div></main>;
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">ohabout</span>{bootSlow ? <div className="wait"><MSpin />시작하는 중</div> : null}</main>;
   if (phase === 'offline') {
     return (
-      <main className="splash">
-        <Brand />
-        <div className="splash-note" role="alert">
-          <p className="splash-title">서버에 연결할 수 없어요</p>
-          <p>네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.</p>
+      <main className="m-center" role="alert">
+        <span className="ring warn"><Ico n="wave" s={30} /></span>
+        <b>서버에 연결할 수 없어요</b>
+        <p>네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.</p>
+        {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
+        <div className="acts2">
+          <Busy className="m-btn" onClick={boot}>지금 다시 시도</Busy>
+          <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>로그아웃</button>
         </div>
-        {/* 누른 동안만 처리 중(스피너가 아이콘 자리를 대신함). 누르지 않은 단추는 돌지 않아요. */}
-        <Busy className="btn primary" onClick={boot}><Icon.Refresh size={16} /> 지금 다시 시도</Busy>
-        <button type="button" className="link-btn" onClick={() => room.logout().then(() => setPhase('auth'))}>로그아웃</button>
       </main>
     );
   }
