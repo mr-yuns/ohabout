@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, Tip, useEscape } from '../ui.jsx';
+import { Icon, IconButton, Tip, useEscape } from '../ui.jsx';
 import { listenForMenuDismissal } from '../lib/menuNav.js';
 import AlertsList from './AlertsList.jsx';
 
@@ -13,9 +13,12 @@ const ALERTS_GAP = 8;
 function Panel({ anchor, alerts, count, onClose, onAll }) {
   const ref = useRef(null);
   const [fresh] = useState(() => anchor.getBoundingClientRect());
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [filter, setFilter] = useState(false); // 거르기 메뉴(판 안에 펼침: 판 밖에 그리면 누를 때 판이 바깥 누르기로 닫혀요)
+  const readable = (alerts.threads?.items?.length || 0) + (alerts.agents?.length || 0); // 읽음으로 표시할 수 있는 줄(스레드·에이전트 새 답변)
   const close = (after) => (...args) => { onClose(); return after?.(...args); };
   // 판 안의 줄·바로 가기를 누르면 판을 닫고 그 동작을 해요. 서비스 봇 확인 줄의 [무시]·[이번만 실행]·[늘 허용]과 스레드 숨기기는 판을 연 채로 둡니다.
-  const list = { ...alerts, onTurn: close(alerts.onTurn), onThread: close(alerts.onThread), onAgent: close(alerts.onAgent), onSvcAsk: close(alerts.onSvcAsk), onBookmarks: alerts.onBookmarks ? close(alerts.onBookmarks) : undefined };
+  const list = { ...alerts, unreadOnly, onTurn: close(alerts.onTurn), onThread: close(alerts.onThread), onAgent: close(alerts.onAgent), onSvcAsk: close(alerts.onSvcAsk), onBookmarks: alerts.onBookmarks ? close(alerts.onBookmarks) : undefined };
   useEscape(() => { onClose(); anchor.focus?.({ preventScroll: true }); }, true, 1);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -27,7 +30,19 @@ function Panel({ anchor, alerts, count, onClose, onAll }) {
   }, [anchor, onClose]);
   return createPortal(
     <div className="menu alerts-pop" ref={ref} role="dialog" aria-label="알림" style={{ top: Math.round(fresh.bottom + ALERTS_GAP), right: Math.round(window.innerWidth - fresh.right), width: ALERTS_W }}>
-      <div className="alerts-head"><b>알림</b>{count > 0 && <span className="side-label-n">{count > 99 ? '99+' : count}</span>}</div>
+      <div className="alerts-head"><b>알림</b>{count > 0 && <span className="side-label-n">{count > 99 ? '99+' : count}</span>}<span className="grow" />
+        <IconButton label="모두 읽음으로 표시" disabled={!readable} onClick={() => alerts.onReadAll?.()}><Icon.CheckAll size={15} /></IconButton>
+        <IconButton label="거르기" aria-haspopup="menu" aria-expanded={filter} active={filter} onClick={() => setFilter(!filter)}><Icon.Sort size={15} /></IconButton>
+      </div>
+      {filter && (
+        <div className="alerts-filter" role="menu" aria-label="거르기">
+          <div className="menu-label">보기</div>
+          <button type="button" role="menuitemcheckbox" aria-checked={!unreadOnly} className="menu-item" onClick={() => { setUnreadOnly(false); setFilter(false); }}><span className="mi-icon"><Icon.Bell size={16} /></span><span className="mi-label">모두</span>{!unreadOnly && <Icon.Check size={14} className="mi-check" />}</button>
+          <button type="button" role="menuitemcheckbox" aria-checked={unreadOnly} className="menu-item" onClick={() => { setUnreadOnly(true); setFilter(false); }}><span className="mi-icon"><Icon.CheckAll size={16} /></span><span className="mi-label">안 읽은 것만</span>{unreadOnly && <Icon.Check size={14} className="mi-check" />}</button>
+          <hr />
+          <button type="button" role="menuitem" className="menu-item" disabled={!readable} onClick={() => { setFilter(false); alerts.onReadAll?.(); }}><span className="mi-icon"><Icon.CheckAll size={16} /></span><span className="mi-label">모두 읽음으로 표시</span></button>
+        </div>
+      )}
       <div className="alerts-scroll"><AlertsList {...list} /></div>
       <div className="alerts-foot"><button type="button" className="link-btn alerts-all" onClick={() => { onClose(); onAll(); }}>모두 보기<Icon.Right size={13} /></button></div>
     </div>,

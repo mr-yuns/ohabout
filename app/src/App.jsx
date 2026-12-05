@@ -3576,9 +3576,23 @@ export default function App() {
     goHome();
     return dispatchDesk({ type: 'select', id: item.tab.id });
   }
+  // 알림 판의 모두 읽음: 새 답글이 있는 스레드는 방 서버의 읽음 API(스레드를 열었을 때와 같은 것), 에이전트 새 답변은 이 Mac 의 읽음 기록(soloReadReply, 작업을 봤을 때와 같은 것)으로 표시해요.
+  // 내 차례·서비스 봇 확인 줄은 읽음 표시가 아니라 처리해야 빠지는 일이라 그대로 둬요. 목록은 읽음 사건(스레드)·목록 바뀜(에이전트)으로 다시 받아요.
+  const readAllAlerts = async () => {
+    const gen = sessionGen.current;
+    const jobs = [
+      ...(alertThreads.items || []).filter((t) => t.lastId).map((t) => api('POST', `/api/rooms/${t.roomId}/threads/${t.threadId}/read`, { lastId: t.lastId })),
+      ...alertAgents.filter((r) => r.unreadReply).map((r) => window.room.soloReadReply(r.key, r.unreadReply)),
+    ];
+    const done = await Promise.allSettled(jobs);
+    if (gen !== sessionGen.current) return;
+    const failed = done.filter((d) => d.status === 'rejected').length;
+    if (failed) notify('일부는 읽음으로 표시하지 못했어요. 다시 시도해 주세요.', null, 'error');
+    else notify('모두 읽음으로 표시했어요.');
+  };
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnLoad.error, turnError: turnLoad.error, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
-    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId) } : null;
+    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlerts } : null;
   return (
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
       shown={config.windowRoomId ? !!homeShown : view.agent} onCollapse={view.show === 'both' ? () => workCtl.hide('agent') : null}>

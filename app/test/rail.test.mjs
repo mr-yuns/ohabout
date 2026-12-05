@@ -8,12 +8,12 @@ import { RAIL_W, SIDEBAR_W, TOP_H } from '../src/lib/layout.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 서비스 봇 · 에이전트 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
+test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
   const rail = read('src/components/Rail.jsx');
-  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'svcbot', 'agent', 'update', 'approval', 'online', 'theme', 'me']);
+  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me']);
   // 목록 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
   const lists = rail.slice(rail.indexOf('export const RAIL_LISTS'), rail.indexOf('export default function Rail'));
-  const at = ["list: 'home', label: '홈', Glyph: Icon.Home", "list: 'channel', label: '채널', Glyph: Icon.Channels", "list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm", "list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'", "list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H'"].map((t) => lists.indexOf(t));
+  const at = ["list: 'home', label: '홈', Glyph: Icon.Home", "list: 'channel', label: '채널', Glyph: Icon.Channels", "list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm", "list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'"].map((t) => lists.indexOf(t));
   assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `목록 단추 순서 ${at}`);
   assert.doesNotMatch(rail, /ActivityButton|label="활동"|label="채팅"/);
   const order = ['RAIL_LISTS.filter', '<UpdateButton', '<ApprovalButton', '<OnlineButton', '<ThemeButton', '<AccountButton'].map((t) => rail.indexOf(t, rail.indexOf('export default function Rail')));
