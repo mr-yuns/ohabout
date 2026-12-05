@@ -20,6 +20,9 @@ import { needCount } from './serviceBots.js';
 import './tasks.css';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
 
+// 찾기 화면의 [작업 맡기기]: 에이전트 탭으로 옮긴 뒤 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에 오지 않으면 열지 않음).
+export const newTaskAsk = { pending: false, at: 0 };
+
 // Orca처럼 기록은 하나로 모으고, 필요하면 에이전트별로 좁혀 봅니다.
 const PLATFORM_PREF = 'taskPlatform';
 const GROUP_PREF = 'taskGroupByAgent';
@@ -361,6 +364,7 @@ function StartBox({ remote, sid, info, platform, onStarted, starter }) {
   const firstAvailable = available.find(entry => entry.id === platform)?.id || available[0]?.id || '';
   useEffect(() => { if (open && !connection && firstAvailable) changeAgent(firstAvailable); }, [open, connection, firstAvailable]); // eslint-disable-line react-hooks/exhaustive-deps
   if (starter) starter.current = begin;
+  useEffect(() => { if (!newTaskAsk.pending || !info) return; newTaskAsk.pending = false; if (Date.now() - newTaskAsk.at < 15e3) begin(); }); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <IconButton icon="Compose" label="새 작업" onClick={begin} />
