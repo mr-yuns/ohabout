@@ -148,7 +148,7 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty }) {
   );
 }
 // 정보: 앱 버전·릴리스 노트·서비스 링크와, 이 Mac 에 남은 내 자료 지우기(계정 탭에서 옮김 — 자주 쓰지 않는 것을 한곳에).
-function About({ whatsNewDot = false, onWhatsNew, onWiped }) {
+function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped }) {
   const [appVersion, setAppVersion] = useState('');
   const [wiped, setWiped] = useState(false);
   const [error, setError] = useState('');
@@ -162,6 +162,7 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped }) {
         <div className="set-actions left">
           <span className="set-app-version">ohabout {appVersion || ''}</span>
           {onWhatsNew && <button type="button" className="btn" onClick={onWhatsNew}>{whatsNewDot && <Dot tone="accent" />}릴리스 노트</button>}
+          {onReplaySetup && <button type="button" className="btn" onClick={onReplaySetup}>처음 설정 다시 보기</button>}
         </div>
         <ServiceLinks />
       </div>
@@ -1213,7 +1214,7 @@ function OrgSpaces({ onToast }) {
 
 // 설정(⌘,): 왼쪽에서 항목을 고르고 오른쪽에서 바꿉니다.
 // org: 방 서버의 회사 정보(GET /api/org, 옛 서버면 null, 아직 읽기 전이면 undefined). orgPending: 회사 관리자에게 온 가입 승인 대기 수.
-export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped }) {
+export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped }) {
   const [tab, setTab] = useState(initialTab);
   const [accountDirty, setAccountDirty] = useState(false); // 계정 탭에 저장하지 않은 내용이 있음
   const [aiSeen, setAiSeen] = useState(initialTab === 'ai'); // AI 탭을 한 번 열었으면 다른 탭으로 옮겨도 내리지 않습니다.
@@ -1292,7 +1293,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} />}
-          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onWiped={onWiped} />}
+          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}

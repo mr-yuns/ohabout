@@ -74,6 +74,9 @@ test('폰: 새 계정 → 전체, 끝낸 계정은 알림 안내만, 이미 정�
     assert.equal(r.saveDevice.push, permission === 'granted');
   }
   assert.equal(decideSetup({ where: 'phone', account: done, device: { done: true }, permission: 'prompt' }).kind, null);
+  // 권한을 아직 모르면(로그인 직후 확인 전) 기다림
+  assert.equal(decideSetup({ where: 'phone', account: done, device: null, permission: '' }).kind, null);
+  assert.equal(decideSetup({ where: 'phone', account: null, device: null, permission: '' }).kind, null);
   // 키 없는 기존 계정: 계정은 끝남으로 적고, 이 폰이 권한을 아직 묻지 않았다면 알림 안내만
   const r = decideSetup({ where: 'phone', account: null, device: null, used: true, permission: 'prompt', now });
   assert.equal(r.kind, 'device');
@@ -91,7 +94,7 @@ test('계정 전환: 계정마다 따로 판단해요(입력이 그 계정의 �
 });
 
 test('이 기기 기록 정리와 이어 하기 진행', () => {
-  assert.deepEqual(cleanSetupMac({ flow: 'x', step: 'nope', quit: 1, list: { done: [0, 0, 9, 'a', 2], closed: true } }), { v: 1, flow: 'full', step: '', quit: false, agents: false, notify: false, done: false, list: { done: [0, 2], closed: true } });
+  assert.deepEqual(cleanSetupMac({ flow: 'x', step: 'nope', quit: 1, list: { done: [0, 0, 9, 'a', 2], closed: true } }), { v: 1, flow: 'full', step: '', quit: false, agents: false, notify: false, done: false, list: { done: [0, 2], closed: true, folded: false } });
   assert.deepEqual(cleanSetupPhone({ flow: 'device', step: 'push', quit: true, push: true }), { v: 1, flow: 'device', step: 'push', quit: true, push: true, done: false });
   assert.deepEqual(resumeProgress('full', 'agents'), { total: 5, done: 2, next: 'agents' });
   assert.deepEqual(resumeProgress('device', 'notify'), { total: 2, done: 1, next: 'notify' });

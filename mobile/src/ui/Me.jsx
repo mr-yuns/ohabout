@@ -238,7 +238,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   );
 }
 
-export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null }) {
+export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null, onReplaySetup = null }) {
   const [out, setOut] = useState(false);
   const [state, setState] = useState(push?.state || 'off');
   useEffect(() => {
@@ -285,6 +285,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       ) : null}
       <Section title="앱">
         <NavRow icon="Info" tone="t5" title="앱 정보" value={`${pkg.version}`} onClick={() => onGo('settings.about')} />
+        {onReplaySetup ? <NavRow icon="Sparkle" tone="t3" title="처음 설정 다시 보기" onClick={onReplaySetup} /> : null}
       </Section>
       <Section className="logout-section" footer="로그아웃하면 이 폰의 로그인 정보와 받아 둔 메시지가 지워져요. 메시지는 서버에 있어 다시 로그인하면 다시 받아요.">
         <NavRow title="로그아웃" danger onClick={() => setOut(true)} />

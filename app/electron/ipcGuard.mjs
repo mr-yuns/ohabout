@@ -364,6 +364,8 @@ export function cleanPrefs(patch) {
   // 옛 게임 심판 허용(gameReferee)과 봇 설정(bot: "다른 사람이 내 봇 부르기"의 기본값): 계정에 저장해 Mac·폰·방 서버가 함께 봐요(core/settings.mjs).
   if (patch.gameReferee && typeof patch.gameReferee === 'object' && !Array.isArray(patch.gameReferee)) out.gameReferee = cleanSetting('gameReferee', patch.gameReferee).value;
   if (patch.bot && typeof patch.bot === 'object' && !Array.isArray(patch.bot)) out.bot = cleanSetting('bot', patch.bot).value;
+  // 처음 설정 진행(onboarding): 계정에 저장해 Mac·폰이 함께 봐요(core/settings.mjs, core/onboarding.mjs).
+  if (patch.onboarding && typeof patch.onboarding === 'object' && !Array.isArray(patch.onboarding)) out.onboarding = cleanSetting('onboarding', patch.onboarding).value;
   if (patch.defaultFolder === '' || (typeof patch.defaultFolder === 'string' && patch.defaultFolder.startsWith('/') && !/[\u0000-\u001f]/.test(patch.defaultFolder))) out.defaultFolder = patch.defaultFolder;
   if (patch.limits && typeof patch.limits === 'object') out.limits = normalizeLimits(patch.limits);
   // 내 AI 사용량 경고를 시작하는 구간(%): 숫자만 받고 범위로 맞춥니다(usage.mjs).

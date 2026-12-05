@@ -27,7 +27,7 @@ export const PHONE_FLOWS = Object.freeze({
 
 const stamp = (now) => (now instanceof Date ? now : new Date()).toISOString();
 
-/** 이 Mac 기록(setupMac) 정리: { v, flow, step, quit, agents, notify, done, list: { done: [0~3], closed } } */
+/** 이 Mac 기록(setupMac) 정리: { v, flow, step, quit, agents, notify, done, list: { done: [0~3], closed, folded } } */
 export function cleanSetupMac(value) {
   const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const flow = v.flow === 'device' ? 'device' : 'full';
@@ -36,7 +36,7 @@ export function cleanSetupMac(value) {
   return {
     v: ONBOARDING_VERSION, flow, step, quit: v.quit === true,
     agents: v.agents === true, notify: v.notify === true, done: v.done === true,
-    list: { done: [...new Set((Array.isArray(list.done) ? list.done : []).filter((n) => Number.isInteger(n) && n >= 0 && n < 4))].sort(), closed: list.closed === true },
+    list: { done: [...new Set((Array.isArray(list.done) ? list.done : []).filter((n) => Number.isInteger(n) && n >= 0 && n < 4))].sort(), closed: list.closed === true, folded: list.folded === true },
   };
 }
 
@@ -84,13 +84,15 @@ export function decideSetup({ where = 'mac', account = null, device = null, load
     // 폰은 알림 권한을 아직 묻지 않았을 때(폰을 새로 깐 경우)만 알림 안내를 물어요.
     saveAccount = { ...cleanOnboarding({ profile: true, look: true, done: true }), at: stamp(now) };
     acc = cleanOnboarding(saveAccount);
-    if (!phone) return { ...none, saveAccount, saveDevice: dev?.done ? null : { ...clean({ done: true }), done: true } };
+    if (!phone) return { ...none, saveAccount, saveDevice: dev?.done ? null : { ...cleanSetupMac({ done: true, list: { closed: true } }) } };
   }
   if (!acc) acc = cleanOnboarding({});
   const flow = acc.done ? 'device' : 'full';
   if (dev?.done) return none;
   // 폰: 알림 권한이 이미 정해졌으면(허용·거절·지원 안 함) 이 폰에서 묻을 것이 없어요. 계정이 끝났으면 조용히 끝낸 것으로 적어요.
   if (phone && acc.done && permission && permission !== 'prompt') return { ...none, saveAccount, saveDevice: { ...cleanSetupPhone({ done: true, push: permission === 'granted' }), done: true } };
+  // 폰: 알림 권한을 아직 모르면(로그인 직후 확인 전) 기다려요.
+  if (phone && !permission) return { ...none, saveAccount };
   if (busy) return { ...none, saveAccount };
   // 중간에 그만둔 것은 이어 하기(그 흐름 그대로). 계정이 그 사이 끝났으면(다른 기기에서) 이 기기 할 것만 이어요.
   if (dev?.quit) return { kind: 'resume', flow: acc.done && dev.flow === 'full' ? 'device' : dev.flow, saveAccount, saveDevice: null };
