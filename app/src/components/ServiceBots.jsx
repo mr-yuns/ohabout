@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
 import ListHead from './ListHead.jsx';
 import ListFind from './ListFind.jsx';
@@ -6,6 +6,9 @@ import HomeSvc from './HomeSvc.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcGlyph, SvcRoomChip } from './ServiceBotParts.jsx';
 import ServiceBotHome from './ServiceBotHome.jsx';
+import SvcDesk from './SvcDesk.jsx';
+import { useSvcDesk } from '../lib/useSvcDesk.js';
+import { svcActiveBot, svcBots as svcBotsOpen } from '../lib/svcDesk.js';
 import ServiceBotChat from './ServiceBotChat.jsx';
 import { ServiceBotConnections, ServiceBotMemory } from './ServiceBotTabs.jsx';
 import ServiceBotTriggers from './ServiceBotTriggers.jsx';
@@ -57,6 +60,7 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
               const places = b.places?.length || 0;
               return (
                 <button key={b.id} type="button" className={`svc-row${sel === b.id ? ' on' : ''}${b.state === 'paused' ? ' dim' : ''}`} aria-current={sel === b.id ? 'true' : undefined}
+                  data-drag-source="list" data-drag-id={b.id} data-drag-kind="svcbot" data-drag-label={b.name}
                   onClick={() => onSel(b.id)} onContextMenu={(e) => { e.preventDefault(); setMenu({ anchor: e.currentTarget, bot: b }); }}>
                   <SvcAvatar bot={b} size={32} />
                   <span className="svc-row-text">
@@ -249,70 +253,107 @@ function EmptyDesk({ onCreate, onTemplate }) {
   );
 }
 
+/** 책상의 칸 하나: 그 칸에 보이는 봇의 머리 줄·탭 줄·본문(칸마다 자기 탭을 가져요) */
+function BotPane({ bot, tab, onTab, svc, now, common }) {
+  const tabId = useId();
+  const [deleting, setDeleting] = useState(null);
+  const status = useMemo(() => statusFor(svc, bot, now), [svc, bot, now]);
+  const { roomTitle, onToast: toast } = common;
+  return (
+    <div className="svc-botview">
+      <DetailHead bot={bot} svc={svc} status={status} roomTitle={roomTitle} onTab={onTab} onDelete={() => setDeleting(bot)} toast={toast} />
+      <Tabs tab={tab} onTab={onTab} bot={bot} svc={svc} id={tabId} />
+      {bot.thisMac === false && (
+        <div className="svc-other-mac" role="note">
+          <Icon.Laptop size={15} />
+          <span><b>다른 Mac에서 실행하는 봇이에요.</b> 여기서는 보고 고칠 수 있고, 실행·승인·기억은 실행 Mac에서 해요.</span>
+          <button type="button" className="btn sm" onClick={() => moveHere(bot, svc, toast)}>이 Mac에서 실행하기</button>
+        </div>
+      )}
+      {TABS.filter((t) => t.id !== tab).map((t) => <div hidden role="tabpanel" id={`${tabId}-pane-${t.id}`} aria-labelledby={`${tabId}-tab-${t.id}`} key={t.id} />)}
+      <div className={`svc-body svc-body-${tab}`} role="tabpanel" id={`${tabId}-pane-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} key={`${bot.id}:${tab}`}>
+        {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} />}
+        {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} />}
+        {tab === 'connections' && <ServiceBotConnections {...common} bot={bot} onTab={onTab} />}
+        {tab === 'triggers' && <ServiceBotTriggers {...common} bot={bot} onTab={onTab} now={now} />}
+        {tab === 'memory' && <ServiceBotMemory {...common} bot={bot} onTab={onTab} now={now} />}
+        {tab === 'settings' && <ServiceBotSettings {...common} bot={bot} onTab={onTab} />}
+      </div>
+      {deleting && <DeleteBot bot={deleting} svc={svc} toast={toast} onClose={() => setDeleting(null)} />}
+    </div>
+  );
+}
+
 /**
  * @param {object} p
  * @param {ReturnType<import('../lib/useServiceBots.js').default>} p.svc
  * @param {{ botId:number|null, tab:string }} p.view @param {(v:object) => void} p.onView
  * @param {(id:number) => string} p.roomTitle @param {Array} p.rooms 내 방 목록(둘 곳·결과 올릴 곳 고르기)
+ * @param {string} p.deskKey 탭 책상 배치를 저장하는 키(이 Mac·이 계정) @param {{current:HTMLElement|null}} p.appRef 끌어 놓기를 받는 뿌리
  */
-export default function ServiceBots({ svc, user, view, onView, rooms = [], roomTitle, roomOk, onExtAct, listHidden = false, listResize = null, onOpenRoom, onToast, onOpenSettings = () => {} }) {
+export default function ServiceBots({ svc, user, view, onView, rooms = [], roomTitle, roomOk, onExtAct, listHidden = false, listResize = null, onOpenRoom, onToast, onOpenSettings = () => {}, deskKey = '', appRef = null }) {
   const toast = onToast || (() => {});
   const [create, setCreate] = useState(null); // { template? }
-  const [deleting, setDeleting] = useState(null);
   const [now, setNow] = useState(Date.now());
-  const tabId = useId();
+  const [desk, act] = useSvcDesk(deskKey);
+  const [tabs, setTabs] = useState({}); // 봇마다 보던 탭(칸에서 포커스가 옮겨 가도 남김)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30e3); return () => clearInterval(t); }, []);
   const bots = svc.bots || [];
-  const bot = bots.find((b) => b.id === view.botId) || null;
+  const byId = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
+  const activeId = svcActiveBot(desk);
   const queue = view.queueKind != null;
-  // 고른 봇이 없으면 첫 봇(확인 필요가 있는 것 먼저)
+  const prevActive = useRef(activeId);
+  const picked = useRef(false);
+  // 알림·막대에서 봇을 열면(view) 책상의 탭으로 열고, 책상에서 탭·칸을 바꾸면 view 가 따라와요(안에서 쓰는 곳: 알림의 확인 필요 줄 등).
   useEffect(() => {
-    if (!svc.bots?.length || bot || queue) return;
+    if (view.botId != null && byId.has(view.botId) && !queue && activeId !== view.botId) act({ type: 'open', room: view.botId });
+  }, [view, byId.size]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const was = prevActive.current;
+    prevActive.current = activeId;
+    if (activeId == null) { if (was != null && view.botId != null) onView({ botId: null, tab: 'home' }); return; }
+    if (activeId !== view.botId && !queue) onView({ botId: activeId, tab: tabs[activeId] || 'home' });
+  }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (view.botId != null && view.tab) setTabs((t) => (t[view.botId] === view.tab ? t : { ...t, [view.botId]: view.tab })); }, [view.botId, view.tab]);
+  // 지워졌거나 볼 수 없는 봇의 탭은 닫아요(목록을 받은 뒤)
+  useEffect(() => { if (svc.bots) act({ type: 'prune', keep: (id) => byId.has(id) }); }, [svc.bots]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 처음 열었는데 탭이 하나도 없으면 첫 봇(확인 필요가 있는 것 먼저). 탭을 모두 닫은 뒤에는 다시 열지 않아요.
+  useEffect(() => {
+    if (picked.current || !svc.bots?.length || queue) return;
+    picked.current = true;
+    if (svcBotsOpen(desk).length || (view.botId != null && byId.has(view.botId))) return;
     const first = groupBots(svc.bots, svc.askCount)[0]?.bots[0];
     if (first) onView({ botId: first.id, tab: 'home' });
-  }, [svc.bots, bot, queue]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tab = TABS.some((t) => t.id === view.tab) ? view.tab : 'home';
-  const setTab = (t, extra = {}) => onView({ botId: bot?.id ?? null, tab: t, ...extra });
-  const status = useMemo(() => (bot ? statusFor(svc, bot, now) : null), [svc, bot, now]);
-  const common = { bot, svc, rooms, roomTitle, onToast: toast, onTab: setTab, onOpenRoom, view, user, onOpenSettings };
+  }, [svc.bots, queue]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tabOf = (id) => (view.botId === id && TABS.some((t) => t.id === view.tab) ? view.tab : TABS.some((t) => t.id === tabs[id]) ? tabs[id] : 'home');
+  const setTab = (id, t, extra = {}) => {
+    setTabs((cur) => ({ ...cur, [id]: t }));
+    if (id === view.botId || id === activeId) onView({ botId: id, tab: t, ...extra });
+  };
+  const common = { svc, rooms, roomTitle, onToast: toast, onOpenRoom, user, onOpenSettings };
+  const renderBot = (id) => {
+    const bot = byId.get(id);
+    if (!bot) return null;
+    const paneView = view.botId === id ? view : { botId: id, tab: tabOf(id) };
+    return <BotPane bot={bot} tab={tabOf(id)} onTab={(t, extra) => setTab(id, t, extra)} svc={svc} now={now} common={{ ...common, view: paneView }} />;
+  };
+  const emptyBody = svc.bots && bots.length > 0 ? <EmptyState icon={<SvcGlyph size={22} />} title="서비스 봇을 선택해 주세요">왼쪽 목록에서 봇을 선택하거나 끌어 오면 여기에 자세히 보여요.</EmptyState> : null;
+  const bot = byId.get(activeId) || null;
   return (
     <>
-      <BotList svc={svc} sel={bot?.id ?? null} onSel={(id, t = 'home') => onView({ botId: id, tab: t })} onCreate={() => setCreate({})} onTemplate={() => setCreate({ template: TEMPLATES[0].id, mode: 'template' })}
+      <BotList svc={svc} sel={queue ? null : bot?.id ?? null} onSel={(id, t = 'home') => onView({ botId: id, tab: t })} onCreate={() => setCreate({})} onTemplate={() => setCreate({ template: TEMPLATES[0].id, mode: 'template' })}
         roomTitle={roomTitle} hidden={listHidden} resize={listResize} now={now} toast={toast} />
-      <main className="svc-main" aria-label={bot ? `${bot.name} · ${SERVICE_BOT}` : SERVICE_BOT}>
+      <main className={`svc-main${svc.bots && !queue && bots.length ? ' is-desk' : ''}`} aria-label={bot ? `${bot.name} · ${SERVICE_BOT}` : SERVICE_BOT}>
         <div className="svc-main-top drag" />
         {svc.bots === null && <div className="svc-loading" role="status"><LoadingText text="서비스 봇을 불러오는 중" /></div>}
         {queue && svc.bots && <div className="svc-scroll svc-queue">
           <HomeSvc full svc={svc} kind={view.queueKind} onKind={(queueKind) => onView({ queueKind })} roomTitle={roomTitle} roomOk={roomOk}
             onOpenSvc={onView} onExtAct={onExtAct} onToast={toast} />
         </div>}
-        {svc.bots && !queue && !bot && !bots.length && <EmptyDesk onCreate={() => setCreate({})} onTemplate={(id) => setCreate({ template: id, mode: 'template' })} />}
-        {svc.bots && !queue && !bot && bots.length > 0 && <EmptyState icon={<SvcGlyph size={22} />} title="서비스 봇을 선택해 주세요">왼쪽 목록에서 봇을 선택하면 여기에 자세히 보여요.</EmptyState>}
-        {bot && (
-          <>
-            <DetailHead bot={bot} svc={svc} status={status} roomTitle={roomTitle} onTab={setTab} onDelete={() => setDeleting(bot)} toast={toast} />
-            <Tabs tab={tab} onTab={setTab} bot={bot} svc={svc} id={tabId} />
-            {bot.thisMac === false && (
-              <div className="svc-other-mac" role="note">
-                <Icon.Laptop size={15} />
-                <span><b>다른 Mac에서 실행하는 봇이에요.</b> 여기서는 보고 고칠 수 있고, 실행·승인·기억은 실행 Mac에서 해요.</span>
-                <button type="button" className="btn sm" onClick={() => moveHere(bot, svc, toast)}>이 Mac에서 실행하기</button>
-              </div>
-            )}
-            {TABS.filter((t) => t.id !== tab).map((t) => <div hidden role="tabpanel" id={`${tabId}-pane-${t.id}`} aria-labelledby={`${tabId}-tab-${t.id}`} key={t.id} />)}
-            <div className={`svc-body svc-body-${tab}`} role="tabpanel" id={`${tabId}-pane-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} key={`${bot.id}:${tab}`}>
-              {tab === 'home' && <ServiceBotHome {...common} now={now} />}
-              {tab === 'chat' && <ServiceBotChat {...common} />}
-              {tab === 'connections' && <ServiceBotConnections {...common} />}
-              {tab === 'triggers' && <ServiceBotTriggers {...common} now={now} />}
-              {tab === 'memory' && <ServiceBotMemory {...common} now={now} />}
-              {tab === 'settings' && <ServiceBotSettings {...common} />}
-            </div>
-          </>
-        )}
+        {svc.bots && !queue && !bots.length && <EmptyDesk onCreate={() => setCreate({})} onTemplate={(id) => setCreate({ template: id, mode: 'template' })} />}
+        {svc.bots && !queue && bots.length > 0 && <SvcDesk desk={desk} act={act} appRef={appRef} botOf={(id) => byId.get(id)} renderBot={renderBot} emptyBody={emptyBody} />}
       </main>
       {create && <ServiceBotCreate svc={svc} start={create} onClose={() => setCreate(null)} onToast={toast} onCreated={(b, tab = 'chat') => { setCreate(null); onView({ botId: b.id, tab, fresh: tab === 'chat' }); }} />}
-      {deleting && <DeleteBot bot={deleting} svc={svc} toast={toast} onClose={() => setDeleting(null)} onDone={() => onView({ botId: null, tab: 'home' })} />}
     </>
   );
 }

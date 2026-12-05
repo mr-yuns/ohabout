@@ -9,7 +9,12 @@
   box-shadow: var(--shadow-card); overflow: hidden; word-break: keep-all; overflow-wrap: anywhere;
 }
 .svc-main-top { position: absolute; top: 0; left: 0; right: 0; height: 10px; }
-.app.side-hidden .svc-main .svc-hd { padding-left: 52px; } /* 목록을 접으면 신호등 옆 접기 단추(.list-toggle) 자리를 비워요 */
+/* 봇을 볼 때는 칸마다 카드(.chat-pane, shell.css)가 틀을 그리므로 바깥 틀은 투명하게 두고, 탭 줄이 목록 접기 단추 자리를 비워요(shell.css .chat-pane[data-corner]) */
+.svc-main.is-desk { margin: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+.svc-desk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; word-break: keep-all; overflow-wrap: anywhere; }
+.svc-desk .desk-content { overflow: hidden; }
+.svc-botview { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.svc-pane .chat-pane-body > .empty { flex: 1; }
 .svc-main .empty { flex: 1; }
 .svc-loading { padding: 24px; color: var(--sub); }
 

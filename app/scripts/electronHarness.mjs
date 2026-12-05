@@ -156,8 +156,30 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
       await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: keyCode });
       await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: keyCode });
     };
+    // 실제 마우스 끌기: 출발 요소 가운데에서 눌러 도착 칸(to.css 안쪽 비율 fx·fy)까지 여러 걸음으로 움직입니다. hold 면 놓지 않고 그 자리에서 멈춰요(release() 로 놓음).
+    const centerOf = (selector, fx = 0.5, fy = 0.5) => until(async () => {
+      const hit = await read(`(() => { const el = ${css(selector)}; if (!el) return false; const r = el.getBoundingClientRect(); return r.width && r.height ? { x: r.left + r.width * ${fx}, y: r.top + r.height * ${fy} } : false; })()`);
+      return Number.isFinite(hit?.x) ? hit : false;
+    }, selector);
+    const mouse = (type, point, extra = {}) => call('Input.dispatchMouseEvent', { type, ...point, ...extra });
+    async function drag(from, to, { hold = false, steps = 14 } = {}) {
+      await call('Page.bringToFront');
+      const a = await centerOf(from);
+      await mouse('mouseMoved', a);
+      await mouse('mousePressed', a, { button: 'left', buttons: 1, clickCount: 1 });
+      const b = await centerOf(to.css, to.fx ?? 0.5, to.fy ?? 0.5);
+      for (let i = 1; i <= steps; i++) {
+        await mouse('mouseMoved', { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps }, { button: 'left', buttons: 1 });
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      await new Promise((r) => setTimeout(r, 120));
+      if (hold) return b;
+      await mouse('mouseReleased', b, { button: 'left', buttons: 0, clickCount: 1 });
+      return b;
+    }
+    const release = (point) => mouse('mouseReleased', point, { button: 'left', buttons: 0, clickCount: 1 });
     return {
-      port, stop: () => stopClient(child), read, call, fill, key,
+      port, stop: () => stopClient(child), read, call, fill, key, drag, release,
       click: (text, scope, includes) => click(button(text, scope, includes), text), clickCss: (selector) => click(css(selector), selector),
       clickInRow: (selector, value) => click(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.innerText.includes(${JSON.stringify(value)}))?.querySelector('button:not(:disabled)')`, '번호가 일치한 메시지 보기 요청'),
       has: (selector, ms) => until(async () => (await read(`!!${css(selector)}?.getBoundingClientRect().width`)) === true, selector, ms),

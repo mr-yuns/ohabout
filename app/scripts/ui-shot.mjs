@@ -80,6 +80,7 @@ async function openSession(port) {
   return { send, close: () => ws.close() };
 }
 
+let held = null; // 끌기 도중(step.drag.hold)에 멈춘 마우스 자리
 const steps = async (ui, list) => {
   for (const step of list) {
     if (step.click) await ui.click(step.click, step.scope, step.includes);
@@ -89,6 +90,8 @@ const steps = async (ui, list) => {
       const there = await ui.read(`[...document.querySelectorAll(${JSON.stringify(step.scope || 'button')})].some(el => el.getBoundingClientRect().width && [el.innerText.trim(), el.ariaLabel, el.title].some(s => typeof s === 'string' && s.includes(${JSON.stringify(step.clickIf)})))`);
       if (there) await ui.click(step.clickIf, step.scope, true);
     }
+    else if (step.drag) { held = await ui.drag(step.drag.from, step.drag.to, { hold: !!step.drag.hold }); }
+    else if (step.release) { if (held) await ui.release(held); held = null; }
     else if (step.key) await ui.key(step.key, step.key.length === 1 ? 'Key' + step.key.toUpperCase() : step.key, { Escape: 27, Enter: 13, Tab: 9 }[step.key] || 0);
     else if (step.eval) { const value = await ui.read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), "=>", JSON.stringify(value)); }
     else if (step.has) await ui.has(step.has);
