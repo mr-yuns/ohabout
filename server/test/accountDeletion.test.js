@@ -675,10 +675,12 @@ test('계정 삭제 도중 DB 쓰기가 실패하면 로그인과 설정을 비�
   db.exec(`CREATE TRIGGER fail_erasure BEFORE UPDATE OF status ON users
     WHEN NEW.status = 'deleted' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END;`);
   const at = '2026-11-27T10:00:00.000Z';
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM user_settings WHERE user_id = ?').get(user.user.id).n;
+  const signedUp = count(); // 가입할 때 서버가 적은 onboarding 도 설정 한 줄
   db.prepare("INSERT INTO user_settings(user_id, key, value, updated_at) VALUES (?, 'people', '{}', ?)").run(user.user.id, at);
   assert.throws(() => server.eraseAccount(user.user.id, at), /fixture failure/);
   assert.equal((await raw('GET', '/api/me', undefined, user.token)).status, 200);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM user_settings WHERE user_id = ?').get(user.user.id).n, 1);
+  assert.equal(count(), signedUp + 1);
 });
 
 test('처음 열쇠를 받는 기존 구성원도 탈퇴 전에 받은 열쇠를 열고 탈퇴 계정 없이 다음 열쇠를 만든다', async (t) => {

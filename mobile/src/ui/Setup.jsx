@@ -13,12 +13,15 @@ import './setupm.css';
 const MODES = [['system', '시스템 따르기', 's'], ['light', '밝게', 'l'], ['dark', '어둡게', 'd']];
 const DEMO = [['점심방', '이동료: @나주인 오늘 점심 같이 가요?', '3분 전'], ['배포 준비', '판정 요청 · 결제 재시도 3회로 충분한지', '1분 전'], ['Claude Code', '명령을 실행해도 될까요? · ‘배포 스크립트 점검’', '지금']];
 const BULLETS = [['at', 't0', '멘션·질문·판정·답·차례', '나를 부른 글과 내가 답해야 하는 것'], ['shield', 't2', '에이전트 승인 요청', 'Mac의 에이전트가 기다릴 때 폰에서 바로 허용해요'], ['laptop', 't1', 'Mac을 사용 중이면 2분 미루기', 'Mac에서 먼저 보면 폰에는 알리지 않아요']];
+const PERM_SUB = { prompt: '켜면 iOS가 알림을 허용할지 한 번 물어요', denied: '알림 권한이 꺼져 있어요. 설정 앱에서 켤 수 있어요' };
 const accountTone = (id) => (Number(id) || 0) % 6;
 
 export default function Setup({ room, push, user, shared, setShared, flow, step, onUser, onProgress, onFinish, toast }) {
   const list = PHONE_FLOWS[flow] || PHONE_FLOWS.full;
   const [state, setState] = useState(() => ({ i: Math.max(0, list.indexOf(step)), name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, busy: '', error: '', prefs: null }));
   const patch = (p) => setState((c) => ({ ...c, ...p }));
+  const [perm, setPerm] = useState(push?.permission || '');
+  useEffect(() => { setPerm(push?.permission || ''); return push?.watch?.((_, p) => setPerm(p || '')); }, [push]);
   const key = list[state.i] || list[0];
   const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3
   const theme = cleanTheme(shared?.theme);
@@ -55,6 +58,18 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
     room.api('GET', '/api/me/push-prefs').then((r) => { if (alive) patch({ prefs: r.prefs }); }).catch((e) => { if (alive) patch({ error: errorText(e) }); });
     return () => { alive = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 폰 알림 받기: 아직 권한을 묻지 않은 폰(알림 안내에서 [나중에])은 켤 때 iOS 권한 창을 처음 띄우고, 허용했을 때만 켜진 채로 둬요.
+  const toggleEnabled = async (v) => {
+    if (v && push?.permission === 'prompt') {
+      patch({ busy: 'allow' });
+      let granted = false;
+      try { granted = (await push.allow()) === 'granted'; } catch { granted = false; }
+      patch({ busy: '' });
+      toast?.(granted ? '이 폰에 알림이 등록됐어요.' : '알림 권한이 꺼져 있어요. 설정 앱에서 켤 수 있어요.', granted ? 'ok' : 'bad');
+      return savePrefs({ enabled: granted });
+    }
+    return savePrefs({ enabled: v });
+  };
   const savePrefs = async (p) => {
     const before = state.prefs;
     patch({ prefs: { ...before, ...p } });
@@ -115,7 +130,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
         {!state.prefs && !state.error && <div className="m-wait"><MSpin />불러오는 중</div>}
         {state.error && !state.prefs && <p className="m-err" role="alert"><Ico n="info" s={16} />{state.error}</p>}
         {state.prefs && <>
-          <div className="m-grp" style={{ marginBottom: 6 }}><Row title="폰 알림 받기" on={state.prefs.enabled} onChange={(v) => savePrefs({ enabled: v })} /></div>
+          <div className="m-grp" style={{ marginBottom: 6 }}><Row title="폰 알림 받기" sub={PERM_SUB[perm]} on={state.prefs.enabled} disabled={state.busy === 'allow'} onChange={toggleEnabled} /></div>
           <div className="m-grph">무엇을 알릴까요</div>
           <div className="m-grp"><Pick title="중요한 것만" sub="멘션·질문·판정·답·차례, 다이렉트 메시지" on={state.prefs.scope !== 'all'} onPick={() => savePrefs({ scope: 'important' })} /><Pick title="모든 새 메시지" on={state.prefs.scope === 'all'} onPick={() => savePrefs({ scope: 'all' })} /></div>
           <div className="m-grp" style={{ marginTop: 14 }}><Row title="Mac을 사용 중이면 2분 미루기" sub="Mac에서 먼저 보면 폰에는 알리지 않아요" on={state.prefs.deferToMac} onChange={(v) => savePrefs({ deferToMac: v })} /></div>
@@ -127,9 +142,9 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
   );
 }
 
-const Row = ({ title, sub, on, onChange }) => (
+const Row = ({ title, sub, on, onChange, disabled = false }) => (
   <label className="m-row"><span className="tx">{title}{sub ? <small>{sub}</small> : null}</span>
-    <input type="checkbox" role="switch" className="switch" checked={!!on} onChange={(e) => { haptic('select'); onChange(e.target.checked); }} /></label>
+    <input type="checkbox" role="switch" className="switch" checked={!!on} disabled={disabled} onChange={(e) => { haptic('select'); onChange(e.target.checked); }} /></label>
 );
 const Pick = ({ title, sub, on, onPick }) => (
   <button type="button" role="radio" aria-checked={on} className="m-row m-pick" onClick={() => { haptic('select'); onPick(); }}><span className="tx">{title}{sub ? <small>{sub}</small> : null}</span>{on ? <span className="ck"><Ico n="check" s={18} /></span> : null}</button>

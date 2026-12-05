@@ -1,9 +1,13 @@
 /* ohabout 화면 스타일. 색은 theme/tokens.css 의 변수로만 쓰고, 어두운 화면은 <html data-theme="dark"> 가 변수만 바꿉니다. */
 :root {
-  --fs-xs: 11px; --fs-xs2: 11.5px; --fs-sm: 12px; --fs-sm2: 12.5px; --fs-md: 13px; --fs-md2: 13.5px; --fs-lg: 14px; --fs-xl: 16px; --fs-xxl: 22px;
+  --fs-2xs: 10.5px; --fs-xs: 11px; --fs-xs2: 11.5px; --fs-sm: 12px; --fs-sm2: 12.5px; --fs-md: 13px; --fs-md2: 13.5px; --fs-lg: 14px; --fs-xl: 16px; --fs-xxl: 22px;
   --fs-reading: var(--fs-lg);
-  --fs-ob: 27px; /* 처음 설정 제목 */
-  --fs-display: 26px; --fs-stat: 34px; --fs-body: 13.5px; --fs-aux: 12.5px; --fs-chip: 11.5px; /* 홈 대시보드의 큰 제목·숫자와 반 단계 글자(공용 6단계 사이) */
+  /* 반 단계 이름은 xs2·sm2·md2 하나씩. 아래 chip·aux·body 는 다른 작업 가지가 아직 부르고 있어 같은 단계의 별칭으로만 남겨요(새 코드는 xs2·sm2·md2 를 써요). */
+  --fs-chip: var(--fs-xs2); --fs-aux: var(--fs-sm2); --fs-body: var(--fs-md2);
+  --fs-ob: 27px; /* 처음 설정 단계 제목(공용 단계 사이의 값이라 따로 둠) */
+  --fs-display: 26px; --fs-stat: 34px; /* 홈 대시보드의 큰 제목(26)·숫자(34), 처음 설정 환영 제목(34) */
+  --fs-avatar: 24px; /* 프로필 카드의 큰 아바타 글자(처음 설정 미리보기) */
+  --fs-glyph: 17px; /* 아이콘 칸 속 글자(알림 허용 창·Dock 미리보기 앱 타일, 이모지 단추) */
   --fs-reading-code: calc(var(--fs-reading) - 1.5px);
   --r-sm: var(--r-chip); --r-md: var(--r-ctl); --r-lg: var(--r-card); --r-xl: var(--r-card); --r-xxl: var(--r-panel); --r-pill: 999px; /* 옛 이름은 공용 둥글기(theme/tokens.css)의 별칭 */
   --h-xs: 24px; --h-sm: 28px; --h-md: 32px; --h-lg: 40px;
@@ -152,8 +156,8 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
   width: 32px; height: 32px; border-radius: 50%;
   font-size: var(--fs-md); font-weight: 600; letter-spacing: -.01em;
 }
-.avatar.ai { border-radius: var(--r-md); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
-.avatar.sm { width: 22px; height: 22px; font-size: 10.5px; }
+.avatar.ai { border-radius: var(--r-md); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .02em; }
+.avatar.sm { width: 22px; height: 22px; font-size: var(--fs-2xs); }
 .avatar.sm.ai { border-radius: var(--r-sm); font-size: 8.5px; }
 .avatar.xs { width: 16px; height: 16px; font-size: 9px; }
 .avatar.xl { width: 64px; height: 64px; font-size: var(--fs-xxl); }
@@ -1016,6 +1020,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .modal-body:last-child { padding-bottom: 20px; }
 .modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 18px 24px 20px; flex: none; }
 .modal-foot .btn { height: var(--h-md); padding: 0 14px; border-radius: var(--r-md); }
+.modal-foot.line { border-top: 1px solid var(--line-soft); } /* 단추 줄 위 구분선(Modal footLine) */
 
 .user-search { display: flex; flex-direction: column; gap: 6px; }
 .user-list { max-height: 232px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
@@ -1572,7 +1577,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .emoji-group { padding: 3px 0 7px; }
 .emoji-group-title { padding: 4px 4px 3px; color: var(--sub); font-size: var(--fs-xs); font-weight: 600; }
 .emoji-row, .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 2px; }
-.emoji-btn { width: 30px; height: 30px; border-radius: var(--r-md); font-size: 17px; line-height: 1; }
+.emoji-btn { width: 30px; height: 30px; border-radius: var(--r-md); font-size: var(--fs-glyph); line-height: 1; }
 .emoji-btn:hover { background: var(--hover); }
 .emoji-btn.on { background: var(--accent-soft); }
 .msg.menu-open .msg-actions { opacity: 1; pointer-events: auto; }

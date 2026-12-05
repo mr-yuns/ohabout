@@ -1,12 +1,16 @@
 /* 폰의 처음 설정: 알림 안내 + 프로필·화면·알림. 로그인 전 화면(authm.css)의 틀을 그대로 쓰고, 색은 공용 토큰만 씁니다. */
 .m-setup { --m-card: var(--surface); --m-gut: 0px; z-index: 70; }
-.m-setup .m-grp { margin: 0 0 6px; background: var(--m-field); border-radius: var(--r-md); overflow: hidden; box-shadow: var(--shadow-soft); }
+/* 묶음은 떠 있는 카드(테두리·그림자). 바탕은 페이지보다 한 톤 밝게. 아래 단추 글자는 400. */
+.m-setup { --m-grp-bg: color-mix(in srgb, var(--chip) 80%, #fff); }
+:root[data-theme="dark"] .m-setup { --m-grp-bg: color-mix(in srgb, var(--surface) 70%, #4a4945); }
+.m-setup .m-grp { margin: 0 0 6px; background: var(--m-grp-bg); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; box-shadow: var(--shadow-card); }
+.m-setup .m-btn:not(.text) { font-weight: 400; }
 .m-setup .m-grph { font-size: 13px; color: var(--sub); font-weight: 600; padding: 18px 4px 7px; }
 .m-setup .m-note { font-size: 13px; color: var(--sub); line-height: 1.45; margin: 0; }
 .m-setup .m-wait { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 14px; }
-.m-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 14px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; position: relative; }
+.m-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 16px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; position: relative; }
 .m-row + .m-row::before { content: ""; position: absolute; left: 14px; right: 0; top: 0; height: .5px; background: var(--m-sep); }
-.m-row .tx { flex: 1; min-width: 0; font-size: 15.5px; line-height: 1.35; } .m-row small { display: block; color: var(--sub); font-size: 12.5px; margin-top: 1px; }
+.m-row .tx { flex: 1; min-width: 0; font-size: 15.5px; line-height: 1.35; } .m-row small { display: block; color: var(--sub); font-size: 13px; line-height: 1.35; margin-top: 1px; }
 .m-pick .ck { color: var(--accent); flex: none; }
 .m-pushdemo { position: relative; height: 190px; margin: 8px 0 24px; flex: none; }
 .m-pushdemo .pn { position: absolute; left: 0; right: 0; border-radius: var(--r-lg); padding: 12px; display: grid; grid-template-columns: 34px 1fr auto; gap: 1px 12px; align-items: center; box-shadow: var(--shadow-menu); background: var(--m-card); animation: m-drop .5s var(--ease-out) both; animation-delay: calc(var(--k) * 120ms); }

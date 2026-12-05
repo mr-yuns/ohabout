@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { Mark } from './authParts.jsx';
-import { Avatar, BusyButton, Menu, MenuItem, Modal } from '../ui.jsx';
+import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
 import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
@@ -173,7 +173,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
 
   // ---- 알림: 켜면 시험 알림을 띄워 macOS 가 허용을 묻게 합니다.
   const sendTest = async () => {
-    try { const r = await window.room.setupTestNotify(); patch({ perm: r.shown ? 'granted' : 'denied' }); if (r.shown) patch((c) => ({ banner: c.banner + 1 })); } catch { patch({ perm: 'denied' }); }
+    try { const r = await window.room.setupTestNotify(); patch(r.shown ? { perm: 'granted' } : { perm: 'denied', notify: false }); if (r.shown) patch((c) => ({ banner: c.banner + 1 })); } catch { patch({ perm: 'denied', notify: false }); }
   };
   const toggleNotify = async (on) => {
     if (!on) { patch({ notify: false, perm: '' }); onPrefs?.({ notifications: false }); return; }
@@ -185,6 +185,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
   // ---- 그만두기
   const askQuit = () => { if (!st.quit) patch({ quit: true }); };
   const onKey = (e) => {
+    if (st.quit) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onQuit?.(key); } return; } // 그만두기 확인 창이 떠 있으면 ⌘↵ 는 [그만두기]
     if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (e.target?.dataset?.o === 'q' && st.q) { patch({ q: '' }); return; } askQuit(); }
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); next(); }
   };
@@ -242,9 +243,9 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
         </Menu>
       )}
       {st.quit && (
-        <Modal size="confirm" title="처음 설정을 그만둘까요?" desc="지금까지 선택한 것은 저장돼요. 남은 단계는 다음에 ohabout을 열 때 이어서 할 수 있어요." onClose={() => patch({ quit: false })} foot={<>
+        <Modal size="confirm" footLine title="처음 설정을 그만둘까요?" desc="지금까지 선택한 것은 저장돼요. 남은 단계는 다음에 ohabout을 열 때 이어서 할 수 있어요." onClose={() => patch({ quit: false })} foot={<>
           <button type="button" className="btn" onClick={() => patch({ quit: false })}>계속 설정하기</button>
-          <button type="button" className="btn primary" onClick={() => onQuit?.(key)}>그만두기</button>
+          <button type="button" className="btn primary" onClick={() => onQuit?.(key)}>그만두기<Kbd keys="⌘↵" /></button>
         </>} />
       )}
     </div>
@@ -254,7 +255,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
 // ---------- 왼쪽 단계 본문
 function Welcome() {
   const rows = [['chat', '채널', '질문하면 받은 사람의 봇이 먼저 조사해서 답을 올려요.'], ['bot', '봇', '@로 부르면 내 Mac의 에이전트가 답해요. 결정은 사람이 내려요.'], ['spark', '작업 공간', '맡긴 일의 진행과 승인 요청을 한곳에서 봐요.']];
-  const I = { chat: Icon.Chat, bot: Icon.Bot, spark: Icon.Sparkle };
+  const I = { chat: Icon.Chat, bot: Icon.Bot, spark: Icon.Spark };
   return <div className="feat">{rows.map(([ic, t, d], k) => { const C = I[ic]; return <div key={t} style={{ '--k': k }}><span className="fi"><C size={18} /></span><span><b>{t}</b><small>{d}</small></span></div>; })}</div>;
 }
 function ProfileStep({ st, patch, name, onPhoto, user, toneNow }) {
@@ -272,7 +273,7 @@ function ProfileStep({ st, patch, name, onPhoto, user, toneNow }) {
           {[0, 1, 2, 3, 4, 5].map((t) => <button key={t} type="button" role="radio" aria-checked={!st.hasPhoto && toneNow === t} className={`sw tone${t}${!st.hasPhoto && toneNow === t ? ' on' : ''}`} title={`색 ${t + 1}`} aria-label={`색 ${t + 1}`} onClick={() => patch({ tone: t, photo: st.hasPhoto ? '' : undefined, hasPhoto: false })}>{name[0]}</button>)}
           <span className="ob-swsep" />
           <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className={`sw ob-swphoto${st.hasPhoto ? ' on' : ''}`} title={st.hasPhoto ? '사진 바꾸기' : '사진 올리기'} aria-label="사진 올리기" onClick={() => input.current?.click()}>{st.hasPhoto ? <Avatar id={user?.id} name={name} tone={st.tone ?? undefined} photo={shownPhoto ?? undefined} size="md" /> : <Icon.Image size={15} />}</button>
+          <button type="button" className={`sw ob-swphoto${st.hasPhoto ? ' on' : ''}`} title={st.hasPhoto ? '사진 바꾸기' : '사진 올리기'} aria-label="사진 올리기" onClick={() => input.current?.click()}>{st.hasPhoto ? <Avatar id={user?.id} name={name} tone={st.tone ?? undefined} photo={shownPhoto ?? undefined} size="md" /> : <Icon.Camera size={15} />}</button>
         </div>
         <small>사진이 없으면 이름 첫 글자와 선택한 색으로 보여요.</small>
       </div>
@@ -438,7 +439,8 @@ function MeAv({ st, user, toneNow, name, size = 26, big = false }) {
   const src = st.photo ? st.photo : st.photo === '' ? '' : fetched;
   return <span className={`ob-av tone${toneNow}${big ? ' big' : ''}${src ? ' photo' : ''}`} style={big ? undefined : { width: size, height: size, fontSize: Math.round(size * 0.42) }}>{src ? <img src={src} alt="" /> : name[0]}</span>;
 }
-const Tile = ({ ch, tone, size = 14 }) => <span className={`ob-tile tone${tone}`} style={{ width: size, height: size, borderRadius: Math.round(size * 0.3), fontSize: Math.round(size * 0.6) }}>{ch}</span>;
+// 방 타일(글자 크기는 앱의 방 타일과 같게 11px 이상). dm: 다이렉트 메시지는 동그란 아바타에 접속 점.
+const Tile = ({ ch, tone, size = 14, dm = false }) => <span className={`ob-tile tone${tone}${dm ? ' ob-pres' : ''}`} style={{ width: size, height: size, borderRadius: dm ? '50%' : Math.round(size * 0.3), fontSize: Math.max(11, Math.round(size * 0.52)) }}>{ch}</span>;
 function Preview({ k, st, name, botName, toneNow, user, connected, platNow, replay }) {
   const me = <MeAv st={st} user={user} toneNow={toneNow} name={name} />;
   const bot = (s = 26) => <Av bot size={s} />;
@@ -446,7 +448,7 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
     <div className="hero">
       <div className="h1" style={{ '--k': 0 }}><span className="lbl"><Icon.Chat size={13} />채널</span><div className="pv-msg"><Av ch="이" tone={3} /><div><b>이동료</b><p>만날 시간을 정해요. <span className="mention">@{name}</span> 님 어때요?</p></div></div></div>
       <div className="h2" style={{ '--k': 1 }}><span className="lbl"><Icon.Bot size={13} />봇</span><div className="pv-msg">{bot()}<div><b>{name}님의 봇</b><div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><p className="ob-lb">지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p></div></div></div></div>
-      <div className="h3" style={{ '--k': 2 }}><span className="lbl"><Icon.Sparkle size={13} />작업 공간</span><div className="stepl done"><span className="mk"><Icon.Check size={13} /></span>장소 후보 읽기</div><div className="stepl ob-lc"><span className="mk"><span className="ob-lcspin"><span className="spin acc" /></span><Icon.Check size={13} /></span>메모 쓰기</div></div>
+      <div className="h3" style={{ '--k': 2 }}><span className="lbl"><Icon.Spark size={13} />작업 공간</span><div className="stepl done"><span className="mk"><Icon.Check size={13} /></span>장소 후보 읽기</div><div className="stepl ob-lc"><span className="mk"><span className="ob-lcspin"><span className="spin acc" /></span><Icon.Check size={13} /></span>메모 쓰기</div></div>
     </div>
   );
   if (k === 'profile') return (
@@ -462,16 +464,16 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
       {st.others ? <div className="pv-msg ob-m2">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><div className="ob-lb"><p>결제 모듈 캐시가 늦게 비워졌어요. 이번에는 배포 전에 비우면 돼요.</p><span className="chipx">이동료님의 요청 · 읽기 전용</span></div></div></div></div>
         : <div className="pv-msg ob-m2 ob-off">{bot()}<div><p>{name} 님이 다른 사람의 호출을 받지 않게 해 두었어요.</p></div></div>}</div>
   );
-  if (k === 'notify') return (
+  if (k === 'notify') { const on = st.notify && st.perm !== 'ask'; return ( // 허용을 묻는 동안·거절했을 때는 흐린 안내 알림
     <div className="desk ob-desk">
       {st.perm === 'ask' && <div className="ob-perm glass" role="alertdialog" aria-label="알림 허용"><span className="ob-app">o</span><b>“ohabout”에서 알림을 보내려고 해요</b><small>알림에는 경고, 사운드, 아이콘 배지가 포함될 수 있어요. 시스템 설정에서 바꿀 수 있어요.</small><div><span className="btn sm">허용 안 함</span><span className="btn sm primary">허용</span></div></div>}
-      <div className={`mnote glass ob-pvnote${st.notify ? '' : ' off'}`}><span className="ob-app">o</span><div><b>{st.notify ? '이동료' : 'ohabout'}</b><span>{st.notify ? '회의실 예약했어요. 4시에 봬요.' : '알림을 켜면 이렇게 보여요'}</span></div></div>
-      <div className="dock glass"><span /><span className="ob-app">o{st.dock && <span className="ob-dockbadge">3</span>}</span><span /><span /></div>
+      <div className={`mnote glass ob-pvnote${on ? '' : ' off'}`}><span className="ob-app">o</span><div><b>{on ? '이동료' : 'ohabout'}</b><span>{on ? '회의실 예약했어요. 4시에 봬요.' : '알림을 켜면 이렇게 보여요'}</span></div></div>
+      <div className="ob-dock glass"><span /><span className="ob-app">o{st.dock && <span className="ob-dockbadge">3</span>}</span><span /><span /></div>
     </div>
-  );
+  ); }
   // look · done
   return (
-    <div className="pv"><div className="pv-side"><div className="on"><Tile ch="주" tone={0} />주말 모임</div><div><Tile ch="점" tone={1} />점심방</div><div><Tile ch="가" tone={2} />가족 사진방</div><div><Tile ch="이" tone={4} />이동료</div></div>
+    <div className="pv"><div className="pv-side"><div className="on"><Tile ch="주" tone={0} />주말 모임</div><div><Tile ch="점" tone={1} />점심방</div><div><Tile ch="가" tone={2} />가족 사진방</div><div><Tile ch="이" tone={4} dm />이동료</div></div>
       <div className="pv-main" style={{ '--pv-gap': `${st.dense ? 6 : 12}px` }}><div className="pv-msg"><Av ch="이" tone={3} /><div><b>이동료</b><span className="meta">기획</span><p>배포는 목요일 오후로 해요.</p></div></div>
         <div className="pv-msg">{me}<div><b>{name}</b><span className="meta">{st.title.trim()}</span><p>좋아요. <span className="mention">@{botName}</span> 체크리스트 정리해 줘</p></div></div>
         <div className="pv-msg">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<p>체크리스트 세 개로 정리했어요.</p></div></div><span className="pv-btn">체크리스트 보기</span></div></div>
@@ -483,7 +485,7 @@ export function ResumeCard({ progress, onGo, onLater, onClose }) {
   const { total, done, next } = progress;
   return (
     <div className="ob-float ob-resume glass" role="region" aria-label="처음 설정 이어 하기">
-      <div className="ob-rsh"><Mark size={24} /><div className="grow"><b>처음 설정을 이어서 할까요?</b><small>{total}단계 가운데 {done}단계까지 했어요{next ? ` · 다음은 ${STEPS[next]?.label || ''}` : ''}</small></div><button type="button" className="icon-btn" title="닫기" aria-label="닫기" onClick={onClose}><Icon.Close size={13} /></button></div>
+      <div className="ob-rsh"><Mark size={24} /><div className="grow"><b>처음 설정을 이어서 할까요?</b><small>{done === 0 ? `${total}단계 가운데 아직 시작하지 않았어요` : `${total}단계 가운데 ${done}단계까지 했어요`}{next ? ` · 다음은 ${STEPS[next]?.label || ''}` : ''}</small></div><button type="button" className="icon-btn" title="닫기" aria-label="닫기" onClick={onClose}><Icon.Close size={13} /></button></div>
       <div className="ob-rsbar">{Array.from({ length: total }, (_, j) => <i key={j} className={j < done ? 'done' : j === done ? 'now' : ''} />)}</div>
       <div className="ob-rsact"><button type="button" className="btn sm text" onClick={onLater}>다음에</button><button type="button" className="btn sm primary" onClick={onGo}>이어 하기</button></div>
     </div>

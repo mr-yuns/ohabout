@@ -22,7 +22,7 @@ import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
-import { MAC_FLOWS, accountAfter, accountUsed, decideSetup, resumeProgress } from '../core/onboarding.mjs';
+import { MAC_FLOWS, accountAfter, accountChanged, decideSetup, resumeProgress } from '../core/onboarding.mjs';
 import Onboarding, { ResumeCard, StartList } from './components/Onboarding.jsx';
 import { createKeyedWriter } from '../core/settingsWriter.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
@@ -1404,21 +1404,22 @@ export default function App() {
     return () => { alive = false; };
   }, [userId, config.windowRoomId]);
   // 로그아웃·계정 바뀜: 처음 설정 상태를 비웁니다(다음 계정이 이전 계정의 상태로 판단되지 않게).
-  useEffect(() => { if (!userId) { setSharedFor(null); setSetupMac(undefined); setSetupOpen(null); setSetupLater(false); } }, [userId]);
+  // 계정을 바로 바꾸면(switchAccount: resetSession·setUser 가 묶여 userId 가 null 을 거치지 않음) 이전 userId 와 달라지는 것으로 알아채요.
+  const setupUserRef = useRef(null);
+  useEffect(() => {
+    const prev = setupUserRef.current;
+    setupUserRef.current = userId || null;
+    if (accountChanged(prev, userId)) { setSetupOpen(null); setSetupLater(false); if (!userId) { setSharedFor(null); setSetupMac(undefined); } }
+  }, [userId]);
   const writeSetupMac = useCallback((patch) => window.room.setupWrite(patch).then((v) => { setSetupMac(v); return v; }).catch(() => null), []);
   const saveOnboarding = useCallback((patch) => savePrefs({ onboarding: accountAfter(prefs.onboarding, patch, new Date()) }), [savePrefs, prefs.onboarding]);
-  // 이 계정을 "새 계정"으로 본 적이 있으면(방·사진·직함이 아직 없을 때 한 번 판단함) 그 뒤에 초대로 방이 생겨도 기존 계정으로 바꿔 보지 않아요.
-  const sawNewAccount = useRef(null);
   const setupDecision = useMemo(() => {
     if (!userId || config.windowRoomId || roomsLoad !== 'ready' || sharedFor !== userId || setupMac === undefined) return null;
-    const usedNow = accountUsed({ rooms: rooms.filter((r) => r.joined).length, theme: prefs.theme, photo: (user?.photoV || 0) > 0, title: user?.title || '' });
-    if (!prefs.onboarding && !usedNow) sawNewAccount.current = userId;
     return decideSetup({
       where: 'mac', account: prefs.onboarding, device: setupMac, loaded: true,
-      used: usedNow && sawNewAccount.current !== userId,
-      busy: invitePending ? 'invite' : accountsOpen ? 'accounts' : overlay ? 'overlay' : false, now: new Date(),
+      busy: invitePending ? 'invite' : accountsOpen ? 'accounts' : whatsNew ? 'whatsNew' : overlay ? 'overlay' : false, now: new Date(),
     });
-  }, [userId, config.windowRoomId, roomsLoad, sharedFor, setupMac, prefs.onboarding, prefs.theme, rooms, user?.photoV, user?.title, invitePending, accountsOpen, overlay]);
+  }, [userId, config.windowRoomId, roomsLoad, sharedFor, setupMac, prefs.onboarding, invitePending, accountsOpen, whatsNew, overlay]);
   const setupSaved = useRef('');
   useEffect(() => {
     if (!setupDecision) return;
@@ -1444,8 +1445,7 @@ export default function App() {
     if (done === 'notify') rec.notify = true;
     writeSetupMac(rec);
     if (done === 'profile' || done === 'look') saveOnboarding({ [done]: true });
-    else if (setupOpen?.flow === 'full' && !prefs.onboarding) saveOnboarding({}); // 시작하면 계정 기록을 만들어 둠(도중에 테마를 바꿔도 기존 계정으로 오해하지 않게)
-  }, [setupOpen, writeSetupMac, saveOnboarding, prefs.onboarding]);
+  }, [setupOpen, writeSetupMac, saveOnboarding]);
   const finishing = useRef(false);
   const setupFinish = useCallback(async (skipped) => {
     if (finishing.current) return;
@@ -1460,8 +1460,9 @@ export default function App() {
     setSetupOpen(null);
     if (skipped) notify('남은 설정은 설정에서 언제든 할 수 있어요.', null, 'info');
   }, [setupOpen, saveOnboarding, writeSetupMac, notify]);
-  const setupQuit = useCallback((step) => {
-    if (!setupOpen?.replay) writeSetupMac({ flow: setupOpen?.flow, step, quit: true });
+  // 그만두기: 이 Mac 기록(quit)을 먼저 적고 닫아요(거꾸로면 기록이 오기 전 한순간에 처음 설정이 다시 열림).
+  const setupQuit = useCallback(async (step) => {
+    if (!setupOpen?.replay) await writeSetupMac({ flow: setupOpen?.flow, step, quit: true });
     setSetupOpen(null);
   }, [setupOpen, writeSetupMac]);
   // 강조색 테마(설정 › 화면, 계정에 저장해 폰과 함께 씀): 파랑이 기본이라 속성을 두지 않습니다. 밝기는 메인 프로세스가 nativeTheme 로 바꿉니다.

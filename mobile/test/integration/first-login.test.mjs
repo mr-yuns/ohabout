@@ -8,7 +8,7 @@ import { appClient, PROTO_HEADER, TEST_KDF_N } from '../../../server/test/suppor
 import { DEFAULT_SERVER } from '../../src/bridge/csp.js';
 import { MobileRoom } from '../../src/bridge/session.js';
 import { PushFlow } from '../../src/bridge/push.js';
-import { accountAfter, accountUsed, decideSetup } from '../../../app/core/onboarding.mjs';
+import { accountAfter, decideSetup } from '../../../app/core/onboarding.mjs';
 import { memoryBackends, memoryPrefs, memorySecure } from '../support/fakes.mjs';
 
 const require = createRequire(new URL('../../../server/package.json', import.meta.url));
@@ -33,6 +33,8 @@ async function setup(t) {
     const made = await app('POST', '/api/signup', { email, password, name });
     assert.equal((await app('POST', `/api/admin/users/${made.user.id}`, { status: 'active', orgAdmin: false }, adminLogin.token)).status, 200);
     people[key] = email;
+    // 예전 사용자: 처음 설정 기능이 생기기 전에 만든 계정이라 서버에 onboarding 키가 없어요(가입하면 서버가 키를 적으므로 지워서 흉내).
+    if (key === 'legacy') srv.db.prepare("DELETE FROM user_settings WHERE user_id = ? AND key = 'onboarding'").run(made.user.id);
   }
   const phones = [];
   const requests = [];
@@ -59,9 +61,9 @@ async function setup(t) {
   return { people, phone, requests, srv };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
-const decide = async (room, push, used = false) => {
+const decide = async (room, push) => {
   const { settings } = await room.api('GET', '/api/me/settings');
-  return decideSetup({ where: 'phone', account: settings.onboarding?.value ?? null, device: null, loaded: true, permission: push.permission, used, now: new Date('2026-12-06T00:00:00Z') });
+  return decideSetup({ where: 'phone', account: settings.onboarding?.value ?? null, device: null, loaded: true, permission: push.permission, now: new Date('2026-12-06T00:00:00Z') });
 };
 
 test('폰 처음 로그인: 로그인만으로는 권한을 묻지 않고 등록하지 않으며, 새 계정은 처음 설정 전체가 뜬다', async (t) => {
@@ -73,7 +75,7 @@ test('폰 처음 로그인: 로그인만으로는 권한을 묻지 않고 등록
   assert.equal(push.state, 'ask');
   assert.equal(requests.some((r) => r === 'POST /api/me/push'), false);
   const first = await decide(room, push);
-  assert.equal(first.kind, 'full');
+  assert.equal(first.kind, 'full'); // 서버가 가입 때 적은 onboarding { done: false } 가 있는 새 계정
   // 알림 안내에서 [알림 켜기]: 이때 처음 묻고 등록
   assert.equal(await push.allow(), 'granted');
   await settle();
@@ -99,11 +101,11 @@ test('끝낸 계정이 새 폰에서 로그인하면 알림 안내만, 이미 �
   const done = await decide(c.room, c.push);
   assert.equal(done.kind, null);
   assert.equal(done.saveDevice.done, true);
-  // 키 없는 기존 계정(방·사진·직함 같은 흔적이 있음): 계정을 끝남으로 저장하라고 하고 안 뜬다
+  // 키 없는 기존 계정(서버에 onboarding 이 없음): 계정을 끝남으로 저장하라고 하고 안 뜬다
   const d = phone({ permission: 'granted' });
   await d.room.login(people.legacy, password);
   await settle();
-  const legacy = await decide(d.room, d.push, accountUsed({ rooms: 2 }));
+  const legacy = await decide(d.room, d.push);
   assert.equal(legacy.kind, null);
   assert.equal(legacy.saveAccount.done, true);
 });

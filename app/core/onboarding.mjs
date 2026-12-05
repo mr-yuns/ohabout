@@ -9,8 +9,9 @@
 //   'resume'  중간에 그만둔 것을 이어 하기(flow 가 이어 할 흐름)
 //   null      띄우지 않음
 //
-// 배포 직후 기존 사용자에게 처음 설정이 잘못 뜨지 않게: 서버에 onboarding 이 아직 없는 계정이라도 이미 쓴 흔적
-// (방이 하나라도 있음, 또는 테마·프로필 사진·직함이 저장됨)이 있으면 계정과 이 기기를 조용히 끝낸 것으로 적어요(saveAccount·saveDevice).
+// 기존 계정 판정: 서버는 가입할 때(users 행을 만들 때) 사용자 설정 onboarding({ done: false })을 함께 저장해요.
+// 그래서 서버에 onboarding 키가 없는 계정은 처음 설정 기능이 생기기 전에 만든 기존 계정이고, 계정과 이 기기를 조용히 끝낸 것으로 적어요(saveAccount·saveDevice).
+// 방 수·테마·사진·직함 같은 흔적으로 짐작하지 않아요.
 import { ONBOARDING_VERSION, cleanOnboarding } from './settings.mjs';
 
 /** 기능 표지: false 로 바꾸면 처음 설정이 어디서도 뜨지 않아요(되돌리기용 한 줄). */
@@ -49,27 +50,17 @@ export function cleanSetupPhone(value) {
 }
 
 /**
- * 이 계정이 이미 쓰인 흔적이 있는지(키가 없는 기존 계정을 알아보는 기준).
- * @param {{ rooms?: number, theme?: { mode?: string, accent?: string }, photo?: boolean, title?: string }} o
- */
-export function accountUsed({ rooms = 0, theme = null, photo = false, title = '' } = {}) {
-  const themed = !!theme && typeof theme === 'object' && ((theme.mode ?? 'system') !== 'system' || (theme.accent ?? 'blue') !== 'blue');
-  return rooms > 0 || themed || photo === true || (typeof title === 'string' && title.trim() !== '');
-}
-
-/**
  * @param {object} o
  * @param {'mac'|'phone'} o.where 어디서 묻는지
  * @param {object|null|undefined} o.account 서버 설정 onboarding(아직 없으면 null·undefined)
  * @param {object|null|undefined} o.device 이 기기 기록(setupMac·setupPhone, 없으면 null)
  * @param {boolean} [o.loaded] 서버 설정을 이번 로그인에 받았는지(받기 전에는 판단하지 않음)
- * @param {boolean} [o.used] 계정이 이미 쓰인 흔적(accountUsed)
  * @param {string|false} [o.busy] 지금 띄우면 안 되는 까닭(별도 창·초대 수락·승인 창·승인 대기 …). 있으면 뒤로 미룸
  * @param {'prompt'|'granted'|'denied'|'unsupported'|string} [o.permission] 폰: 알림 권한 상태. 이미 정해졌으면(묻지 않아도 되면) 폰 알림 안내는 필요 없어요.
  * @param {Date} [o.now]
  * @returns {{ kind: 'full'|'device'|'resume'|null, flow: 'full'|'device'|null, saveAccount: object|null, saveDevice: object|null }}
  */
-export function decideSetup({ where = 'mac', account = null, device = null, loaded = true, used = false, busy = false, permission = '', now = null } = {}) {
+export function decideSetup({ where = 'mac', account = null, device = null, loaded = true, busy = false, permission = '', now = null } = {}) {
   const none = { kind: null, flow: null, saveAccount: null, saveDevice: null };
   if (!ONBOARDING_ENABLED || !loaded) return none;
   const phone = where === 'phone';
@@ -79,14 +70,13 @@ export function decideSetup({ where = 'mac', account = null, device = null, load
   let acc = known ? cleanOnboarding(account) : null;
   let saveAccount = null;
   let saveDevice = null;
-  if (!known && used) {
+  if (!known) {
     // 키가 없는 기존 계정: 계정을 조용히 끝낸 것으로 적어 둡니다. 이 Mac 도 이미 쓰던 곳이라 함께 끝낸 것으로 적고 아무것도 띄우지 않아요.
     // 폰은 알림 권한을 아직 묻지 않았을 때(폰을 새로 깐 경우)만 알림 안내를 물어요.
     saveAccount = { ...cleanOnboarding({ profile: true, look: true, done: true }), at: stamp(now) };
     acc = cleanOnboarding(saveAccount);
     if (!phone) return { ...none, saveAccount, saveDevice: dev?.done ? null : { ...cleanSetupMac({ done: true, list: { closed: true } }) } };
   }
-  if (!acc) acc = cleanOnboarding({});
   const flow = acc.done ? 'device' : 'full';
   if (dev?.done) return none;
   // 폰: 알림 권한이 이미 정해졌으면(허용·거절·지원 안 함) 이 폰에서 묻을 것이 없어요. 계정이 끝났으면 조용히 끝낸 것으로 적어요.
@@ -106,6 +96,12 @@ export function resumeProgress(flow, step, steps = MAC_FLOWS) {
   const at = Math.max(0, pills.indexOf(step));
   return { total: pills.length, done: at, next: pills[at] || '' };
 }
+
+/**
+ * 열려 있던 처음 설정 상태를 비워야 하나: 로그아웃(next 없음)이거나, userId 가 null 을 거치지 않고 바로 다른 계정으로 바뀐 때
+ * (switchAccount 는 resetSession·setUser 가 묶여 일어나요). 처음 로그인(prev 없음)은 비우지 않아요.
+ */
+export const accountChanged = (prev, next) => !next || (!!prev && prev !== next);
 
 /** 단계를 마치거나 그만둘 때 이 기기 기록에 적을 값(Mac) */
 export function macAfter(record, patch) { return { ...cleanSetupMac({ ...record, ...patch }) }; }

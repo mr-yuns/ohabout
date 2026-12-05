@@ -2,7 +2,7 @@
 // 실제 Electron 창과 임시 로컬 서버에서 처음 설정을 확인한다.
 //   ① 새 계정 가입 → 처음 설정이 뜸 → 끝까지 → 홈 → 로그아웃·재로그인하면 안 뜸
 //   ② 같은 계정을 새 프로필 폴더(= 새 Mac)로 로그인 → 이 Mac 에서 할 것(에이전트·알림)만 → 중간에 그만둠 → 앱을 다시 켜면 이어 하기 → 끝냄
-//   ③ onboarding 키가 없는 기존 계정(이미 쓴 흔적이 있음) → 안 뜸 + 키가 저장됨
+//   ③ 서버에 onboarding 키가 없는 기존 계정(서버는 가입 때 키를 적으므로 키가 없으면 기존 계정) → 안 뜸 + 키가 저장됨
 //   ④ 가입 승인을 기다리던 계정 → 승인 뒤 로그인하면 뜸
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -100,7 +100,7 @@ try {
   if (await mac2b.read(`!!document.querySelector('.ob-check')`)) throw new Error('새 Mac 에서는 시작 목록이 뜨지 않아야 해요(계정 설정을 이미 끝냈음)');
   console.log('② 새 Mac: 에이전트·알림만 → 그만둠 → 재시작 이어 하기 → 끝 확인');
 
-  // ③ 키가 없는 기존 계정: 프로필·화면은 이미 저장돼 있어요(직함·강조색). 서버의 onboarding 키만 지우고 새 Mac 에서 로그인
+  // ③ 키가 없는 기존 계정: 서버의 onboarding 키만 지우고(처음 설정 기능이 생기기 전에 만든 계정처럼) 새 Mac 에서 로그인
   h.server.db.prepare(`DELETE FROM user_settings WHERE key = 'onboarding'`).run();
   const mac3 = await openClient('mac3');
   await h.signin(mac3, OWNER, password);

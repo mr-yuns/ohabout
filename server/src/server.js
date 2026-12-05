@@ -2425,6 +2425,8 @@ export function createRoomServer({
     q.insertUser.run(email, name, cleanTitle(b.title), login.hash, login.salt, login.n, pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, active ? 'active' : 'pending', first ? 1 : 0, now());
     if (codeKey) q.dropSignupCode.run(codeKey);
     let user = q.userByEmail.get(email);
+    // 새 계정 표시: 처음 설정을 아직 끝내지 않은 계정으로 적어 둡니다. 이 키가 없는 계정은 앱이 기존 계정으로 보고 처음 설정을 띄우지 않아요(app/core/onboarding.mjs).
+    q.putUserSetting.run(user.id, 'onboarding', JSON.stringify(cleanSetting('onboarding', { done: false }).value), now());
     // 누가 승인하는지: 공개 메일 도메인은 앱 관리자, 회사 관리자가 없는 회사의 신청자도 앱 관리자(승인하면 그 사람이 회사 관리자가 됨),
     // 회사 관리자가 있는 회사의 추가 가입은 그 회사에서 승인합니다.
     const org = orgOf(user);

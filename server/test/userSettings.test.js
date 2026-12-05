@@ -37,10 +37,17 @@ const ws = (token) => new Promise((resolve) => {
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('로그인한 사람만 읽고 쓰고, 처음에는 비어 있음', async () => {
+test('로그인한 사람만 읽고 쓰고, 처음에는 가입할 때 적은 onboarding 말고는 비어 있음', async () => {
   assert.equal((await call('GET', '/api/me/settings')).status, 401);
   assert.equal((await call('PUT', '/api/me/settings/favoritePeople', { value: [] })).status, 401);
-  assert.deepEqual((await call('GET', '/api/me/settings', null, T.a)).settings, {});
+  assert.deepEqual(Object.keys((await call('GET', '/api/me/settings', null, T.a)).settings), ['onboarding']);
+});
+
+test('가입하면 onboarding { v: 1, done: false } 가 함께 저장돼요(키가 없는 계정은 앱이 기존 계정으로 봄)', async () => {
+  const got = (await call('GET', '/api/me/settings', null, T.a)).settings.onboarding;
+  assert.deepEqual(got.value, { v: 1, profile: false, look: false, done: false, at: '' });
+  assert.ok(got.updatedAt);
+  assert.deepEqual((await call('GET', '/api/me/settings', null, T.b)).settings.onboarding.value.done, false);
 });
 
 test('허용한 키(favoritePeople·chatGroups)만 받고 모르는 키는 404', async () => {
@@ -91,7 +98,7 @@ test('마지막에 쓴 것이 이김: updatedAt 이 늘 늦어지고, 읽으면 
 
 test('본인만: 다른 사람의 설정은 보이지도 바뀌지도 않음', async () => {
   await call('PUT', '/api/me/settings/favoritePeople', { value: [5] }, T.a);
-  assert.deepEqual((await call('GET', '/api/me/settings', null, T.b)).settings, {});
+  assert.deepEqual(Object.keys((await call('GET', '/api/me/settings', null, T.b)).settings), ['onboarding']); // 가입 때 적은 것뿐
   await call('PUT', '/api/me/settings/favoritePeople', { value: [9] }, T.b);
   assert.deepEqual((await call('GET', '/api/me/settings', null, T.a)).settings.favoritePeople.value, [5]);
   assert.deepEqual((await call('GET', '/api/me/settings', null, T.b)).settings.favoritePeople.value, [9]);
@@ -137,6 +144,6 @@ test('onboarding(처음 설정 진행): 정리해 저장하고 다른 기기에 
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.value, { v: 1, profile: true, look: false, done: true, at: '2026-12-06T01:02:03.000Z' });
   assert.deepEqual((await call('GET', '/api/me/settings', null, T.b)).settings.onboarding.value, ok.value);
-  // 본인만: 다른 사람은 이 키를 쓴 적이 없음
-  assert.equal((await call('GET', '/api/me/settings', null, T.a)).settings.onboarding, undefined);
+  // 본인만: 다른 사람의 값은 바뀌지 않음(가입 때 적은 그대로)
+  assert.equal((await call('GET', '/api/me/settings', null, T.a)).settings.onboarding.value.done, false);
 });
