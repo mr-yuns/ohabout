@@ -149,7 +149,7 @@ try {
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
     await delay(SETTLE);
     try { await steps(ui, scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
-    await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
+    if (!held) await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 끌기를 쥔 채 찍는 장면(hold)은 마우스를 그 자리에 둬요 // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await session.send('Page.captureScreenshot', { format: 'png' });

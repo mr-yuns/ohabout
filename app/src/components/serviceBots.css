@@ -27,6 +27,7 @@
 
 /* ---------- 둘째 칸: 봇 목록 ---------- */
 .svc-side { word-break: keep-all; }
+.svc-side > .list-head { margin-top: 33px; } /* 시안 svc.list: 제목 줄이 에이전트 목록(y≈82)보다 아래 y≈113 */
 .svc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 1px; }
 .svc-list .side-label.warn { color: var(--warn-ink); }
 .svc-row {

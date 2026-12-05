@@ -113,6 +113,7 @@ export const SESSIONS = [
   { ai: 'claude', title: '결제 모듈 캐시 비우는 순서 정리', cwd: '/Users/me/real-shop', ago: 1 },
   { ai: 'claude', title: '만날 장소 비교하기', cwd: '/Users/me/memo', ago: 60 },
   { ai: 'claude', title: '움직임 토큰 이름 정리', cwd: '/Users/me/ohabout', ago: 24 * 60 },
+  { ai: 'claude', title: '배포 체크리스트 작성', cwd: '/Users/me/real-shop', ago: 90 }, // 끌어 놓기 장면(채널 줄을 에이전트 책상 위로)에서 열어 두는 작업
 ];
 // 서비스 봇 7개(기준 이름·상태): st = 실행 상태 표지. 봇은 API 로 만들고, 실행 기록은 sqlite 에 직접 넣어요(fixSvcRuns).
 export const SVC_BOTS = [
@@ -307,3 +308,40 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
   return { password, me: { email: PEOPLE.me.mail, name: PEOPLE.me.name }, ids, gaps, live: () => clock.live() };
 }
 
+
+// 지어낸 세션의 대화 기록(Claude: SDK 세션 메시지, Codex: turns). 작업을 열면 진행 표시·할 일·바뀐 파일이 보이게 시안(ag.session)의 내용과 맞춰요.
+// id 는 harness.writeFakes 가 목록에 넣은 번호(Claude 00000000-…0001부터 순서대로, Codex …00a1부터).
+const iso = (min) => new Date(NOW - min * 60e3).toISOString();
+const claudeUser = (sid, n, text, min) => ({ type: 'user', uuid: `${sid.slice(-4)}-u${n}`, session_id: sid, parent_tool_use_id: null, timestamp: iso(min), message: { role: 'user', content: [{ type: 'text', text }] } });
+const claudeAsk = (sid, n, blocks, min) => ({ type: 'assistant', uuid: `${sid.slice(-4)}-a${n}`, session_id: sid, parent_tool_use_id: null, timestamp: iso(min), message: { role: 'assistant', content: blocks } });
+const claudeResult = (sid, n, id, content, min) => ({ type: 'user', uuid: `${sid.slice(-4)}-r${n}`, session_id: sid, parent_tool_use_id: null, timestamp: iso(min), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+export function claudeTranscript(session, sid) {
+  const ask = session.ask || `${session.title}을(를) 정리해 줘`;
+  const ago = session.ago;
+  if (session.title === '배포 체크리스트 작성') {
+    return [
+      claudeUser(sid, 1, "'배포 준비' 채널에서 정한 대로 목요일 정기 배포 체크리스트를 써 줘. 결제 회귀 시험 결과와 롤백 담당(박서준 님)도 넣어 줘.", ago + 8),
+      claudeAsk(sid, 1, [{ type: 'thinking', thinking: '채널에서 정한 순서와 지난 배포 기록을 먼저 읽어야 해요.' }, { type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'docs/release-notes.md' } }, { type: 'tool_use', id: 't2', name: 'Read', input: { file_path: 'scripts/rollback.sh' } }], ago + 7),
+      claudeResult(sid, 1, 't1', '# 릴리스 노트\n- 1.0.41 결제 모듈 캐시 정리', ago + 7),
+      claudeResult(sid, 2, 't2', '#!/bin/sh\ngit revert --no-edit "$1"', ago + 7),
+      claudeAsk(sid, 2, [{ type: 'tool_use', id: 't3', name: 'TodoWrite', input: { todos: [
+        { content: '배포 문서와 지난 기록 읽기', status: 'completed', activeForm: '배포 문서와 지난 기록 읽는 중' },
+        { content: '결제 회귀 시험 결과 붙이기', status: 'completed', activeForm: '결제 회귀 시험 결과 붙이는 중' },
+        { content: '롤백 절차와 담당 적기', status: 'in_progress', activeForm: '롤백 절차와 담당 적는 중' },
+        { content: '체크리스트 파일 쓰기', status: 'pending', activeForm: '체크리스트 파일 쓰는 중' }] } }], ago + 6),
+      claudeResult(sid, 3, 't3', 'Todos have been modified successfully', ago + 6),
+      claudeAsk(sid, 3, [{ type: 'text', text: '체크리스트 초안을 정리했어요. 롤백 담당은 박서준 님으로 적고, 결제 회귀 시험은 통과로 표시했어요.' }], ago + 5),
+    ];
+  }
+  return [
+    claudeUser(sid, 1, ask, ago + 4),
+    claudeAsk(sid, 1, [{ type: 'text', text: `${session.title}을(를) 확인했어요. 바꿀 곳과 이유를 짧게 정리해 두었어요.` }], ago + 3),
+  ];
+}
+export function codexTurns(session) {
+  const started = Math.floor((NOW - (session.ago + 4) * 60e3) / 1000);
+  return [{ id: 'turn-1', status: 'completed', startedAt: started, items: [
+    { type: 'userMessage', id: 'u1', content: [{ type: 'text', text: session.ask || `${session.title}을(를) 정리해 줘`, text_elements: [] }] },
+    { type: 'agentMessage', id: 'm1', text: `${session.title}을(를) 확인했어요. 배포 전에 볼 항목을 정리해 두었어요.` },
+  ] }];
+}

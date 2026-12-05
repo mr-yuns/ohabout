@@ -146,7 +146,6 @@ function DeleteBot({ bot, svc, onClose, onDone, toast }) {
 function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
   const [menu, setMenu] = useState(null);
   const places = bot.places || [];
-  const usage = weekUsage(svc.runs[bot.id] || []);
   const plat = bot.settings?.platform || '';
   const paused = bot.state === 'paused';
   return (
@@ -165,7 +164,6 @@ function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
           {plat ? <span className="svc-hd-plat"><AgentIcon icon={agentIconOf(plat)} label={aiLabelOf(plat)} size={13} />{aiLabelOf(plat) || plat}</span> : <span>에이전트 선택 안 함</span>}
           <i>·</i><span>{places.length ? (places.length === 1 ? `${roomTitle(places[0].roomId)}에 둠` : `${roomTitle(places[0].roomId)} 외 ${places.length - 1}곳에 둠`) : '아직 둔 곳 없음'}</span>
           <i>·</i><span>{bot.thisMac === false ? '다른 Mac에서 실행' : '이 Mac에서 실행'}</span>
-          <i>·</i><span>{usage.text}</span>
         </small>
       </div>
       <div className="svc-hd-actions">

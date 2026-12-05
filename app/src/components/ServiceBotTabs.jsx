@@ -184,6 +184,7 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
   const [audit, setAudit] = useState([]);
   const [pick, setPick] = useState('');
   const [menu, setMenu] = useState(null);
+  const [ohMenu, setOhMenu] = useState(null);
   const [busy, run] = useBusy();
   const [flow, setFlow] = useState(view?.connect || null); // 그 자리에서 이어 가는 공급자 연결 흐름(GitHub·GitLab·Jira)
   const ext = useBotConnectors(bot, user);
@@ -233,7 +234,7 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
       <div className="svc-conn-top">
         <span className="svc-mut">연결 {count}개 · 끊으면 그 연결을 쓰는 트리거가 함께 멈춰요</span>
         <span className="grow" />
-        {ext.on && <button type="button" className="link-btn" onClick={onOpenSettings}>설정 › 연결 열기</button>}
+        <button type="button" className="link-btn" onClick={onOpenSettings}>설정 › 연결 열기</button>
         <button type="button" className="btn sm primary" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.Plus size={13} />연결 더하기</button>
         {menu && (
           <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={240} label="연결 더하기">
@@ -246,7 +247,17 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
       </div>
       <ConnCard icon={<SvcGlyph size={17} />} title="ohabout 채널·다이렉트 메시지" status={mentionOn || places.length ? 'ok' : 'off'} sub={`둔 곳 ${places.length} · 누가 부를 수 있나: ${whoLabel(bot.whoCanAsk)}`}
         how={mentionOn ? <Copyable text={`@${bot.name} 할 말`} onToast={onToast} /> : <span className="svc-mut">멘션으로 부르기를 꺼 두었어요</span>}
-        manage={<label className="svc-inline"><span>멘션으로 부르기</span><Toggle checked={mentionOn} label="멘션으로 부르기" disabled={!!busy} onChange={setMention} /></label>}>
+        manage={(
+          <>
+            <button type="button" className="btn sm" aria-haspopup="menu" aria-expanded={!!ohMenu} onClick={(e) => setOhMenu(ohMenu ? null : e.currentTarget)}>관리<Icon.Down size={12} /></button>
+            {ohMenu && (
+              <Menu anchor={ohMenu} align="right" onClose={() => setOhMenu(null)} width={220} label="ohabout 채널·다이렉트 메시지 관리">
+                <MenuItem icon={mentionOn ? <Icon.Pause size={14} /> : <Icon.Play size={14} />} disabled={!!busy} onClick={() => { setOhMenu(null); setMention(!mentionOn); }}>{mentionOn ? '멘션으로 부르기 끄기' : '멘션으로 부르기 켜기'}</MenuItem>
+                <MenuItem icon={<Icon.Gear size={14} />} onClick={() => { setOhMenu(null); onTab('settings'); }}>봇 설정 열기</MenuItem>
+              </Menu>
+            )}
+          </>
+        )}>
         <div className="svc-conn-list">
           {places.map((p) => (
             <div key={p.roomId} className="svc-conn-row">
@@ -262,6 +273,8 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
               options={placeable.map((r) => ({ value: String(r.id), label: r.title || '(이름 없음)', group: r.dm ? '다이렉트 메시지' : '채널' }))} />
             <button type="button" className="btn sm" disabled={!pick || !!busy} onClick={place}><Icon.Plus size={12} />채널에 두기</button>
             <small className="svc-mut">채널·다이렉트 메시지마다 내 서비스 봇은 하나까지예요. 이미 있으면 바꿔요.</small>
+            <span className="grow" />
+            <label className="svc-inline"><span>멘션으로 부르기</span><Toggle checked={mentionOn} label="멘션으로 부르기" disabled={!!busy} onChange={setMention} /></label>
           </div>
         </div>
       </ConnCard>

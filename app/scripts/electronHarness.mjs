@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createRoomServer } from '../../server/src/server.js';
-import { NOW, SESSIONS } from './shotWorld.mjs';
+import { NOW, SESSIONS, claudeTranscript, codexTurns } from './shotWorld.mjs';
 
 // 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
 const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
@@ -52,7 +52,13 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
     for (const x of list) await mkdir(x.cwd, { recursive: true });
     const claude = list.filter((x) => x.ai === 'claude').map((x, i) => ({ sessionId: `00000000-0000-4000-8000-00000000000${i + 1}`, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
     const codex = list.filter((x) => x.ai === 'codex').map((x, i) => ({ id: `00000000-0000-4000-8000-0000000000a${i + 1}`, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
-    await writeFile(join(root, 'sessions.mjs'), `export const api = { listClaude: async()=>${JSON.stringify(claude)}, listCodex: async()=>${JSON.stringify(codex)}, listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };`);
+    // 작업을 열면 보이는 대화 기록(shotWorld.mjs 의 claudeTranscript·codexTurns)
+    const claudeMsgs = Object.fromEntries(claude.map((c, i) => [c.sessionId, claudeTranscript(list.filter((x) => x.ai === 'claude')[i], c.sessionId)]));
+    const codexTurnsBy = Object.fromEntries(codex.map((c, i) => [c.id, codexTurns(list.filter((x) => x.ai === 'codex')[i])]));
+    await writeFile(join(root, 'sessions.mjs'), `const claude = ${JSON.stringify(claude)}; const codex = ${JSON.stringify(codex)}; const msgs = ${JSON.stringify(claudeMsgs)}; const turns = ${JSON.stringify(codexTurnsBy)};
+export const api = { listClaude: async()=>claude, listCodex: async()=>codex, listCodexArchived: async()=>[], claudeElsewhere: async()=>[],
+  claudeInfo: async(id)=>claude.find((c)=>c.sessionId===id)||null, claudeMessages: async(id)=>msgs[id]||[],
+  codexThread: async(id)=>codex.find((c)=>c.id===id)||null, codexTurns: async(id)=>({ turns: turns[id]||[], cursor: null }), codexAllTurns: async(id)=>turns[id]||[] };`);
     // 지어낸 에이전트: 글에 [승인]·[질문]이 있으면 그 요청을 띄우고 답할 때까지(또는 멈출 때까지) 기다려요(홈의 "답을 기다리는 작업" 촬영용). 그 밖에는 실행하지 않음.
     await writeFile(join(root, 'ai.mjs'), `export async function run(o) {
   const p = String(o.prompt || '');
