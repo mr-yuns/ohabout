@@ -107,7 +107,7 @@ import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } f
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
 import { createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
-import { keyAskText, keyAskDetail, keyChangedNotice, keyDeniedText, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
+import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, keyDeniedText, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { FLOW_START_TEXT, foreignTitleOf } from '../core/flowStart.mjs';
 import { QUIT_EXIT_MS, aiBusy, quitPlan } from './quitPlan.mjs';
@@ -649,14 +649,13 @@ const trustAccount = () => ({ userId: vault.me?.userId, serverUrl: store.get('se
 vault.on('trust-broken', async (info = {}) => {
   // 왜 멈췄는지(missing: 서버에 없음, rollback: 이 Mac 이 확인한 번호보다 낮음, unreadable: 풀리지 않음)를 앱 로그에 남깁니다. 화면 문구는 그대로입니다.
   appLog.warn('keys', `열쇠 기억 확인이 필요해요: ${info.reason || ''}${info.local ? ' (이 Mac 사본과 다름)' : ''}`);
-  // 이 Mac 에 둔 기록이 있으면 묻지 않고 그것으로 이어 갑니다(서버의 값으로 덮지 않음). 위험한 쪽(새로 만들기)만 사람에게 묻습니다.
-  if (info.local) { vault.resetTrust(); return; }
+  // 이 Mac 에 사본이 있어도 조용히 이어 가지 않고 사람이 정할 때까지 멈춥니다(취소하면 멈춘 채로 두고 다음 로그인에서 다시 묻습니다).
   if (trustAsk) return;
   const asked = { controller: new AbortController(), ...trustAccount() };
   trustAsk = asked;
   let answer = { ok: false };
   try {
-    answer = await confirmBox({ message: '서버에서 이 계정의 이전 정보를 불러오지 못했어요. 새로 시작할까요? 이전 메시지를 볼 수 없을 수 있어요.', signal: asked.controller.signal });
+    answer = await confirmBox({ ...trustBrokenText(info), signal: asked.controller.signal });
   } catch { /* 로그아웃으로 닫힘 */ } finally {
     if (trustAsk === asked) trustAsk = null;
   }
@@ -701,7 +700,10 @@ async function reconcileDeletedAuthors() {
   if (generation !== vault.generation) return;
   const result = await content.reconcileDeletedAuthors(health.serverId, search.cachedAuthorIds());
   if (generation !== vault.generation) return;
-  if (result.unverified?.length) send('server:event', { type: 'account.cache.unverified' });
+  if (result.unverified?.length) {
+    appLog.info('account', `삭제된 계정의 글을 확인하지 못한 작성자가 ${result.unverified.length}명 있어요(알림은 띄우지 않음)`);
+    send('server:event', { type: 'account.cache.unverified' });
+  }
   if (!result.authors.length) return;
   await search.removeAuthors(result.authors);
   if (generation !== vault.generation) return;
