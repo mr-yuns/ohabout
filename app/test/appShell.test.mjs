@@ -106,7 +106,7 @@ test('떠 있는 면(메뉴·말풍선·알림 줄·도구 막대·검색)은 �
 test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 동작 줄은 ↵ 로 일어나는 일만(없는 "다른 동작"은 두지 않음)', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
   assert.match(pal, /useSlideThumb\(listRef, \{ item: '\.palette-item\.on', variant: 'pal' \}\);/);
-  assert.match(pal, /const actionOf = \(it\) => \(it\.type === 'room' \? \(it\.r\.dm \? '다이렉트 메시지 열기' : '채널 열기'\) : it\.m\.threadId \? '스레드에서 보기' : '메시지로 이동'\);/);
+  assert.match(pal, /const actionOf = \(it\) => \(it\.type === 'ask' \? 'AI에게 묻기' : it\.type === 'act' \? '실행' : it\.type === 'room' \? \(it\.r\.dm \? '다이렉트 메시지 열기' : '채널 열기'\) : it\.m\.threadId \? '스레드에서 보기' : '메시지로 이동'\);/);
   assert.match(pal, /<span className="palette-act"><b>\{actionOf\(items\[pick\]\)\}<\/b><Kbd keys="↵" \/><\/span>/);
   assert.doesNotMatch(pal, /다른 동작/);
   assert.match(css, /\.palette-list:has\(> \.slide-thumb\.on\) > \.palette-item\.on \{ background: transparent; \}/);

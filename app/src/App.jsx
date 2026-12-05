@@ -3023,6 +3023,11 @@ export default function App() {
     setFocus({ messageId: id, nonce: Date.now() });
   }
   const searchThread = openThreadNow && snap.me ? () => setOverlay({ type: 'search', threadScope: {roomId, rootId: openThreadNow.rootId} }) : undefined;
+  // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
+  const searchActions = {
+    newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
+    theme: () => { close(); savePrefs({ theme: { mode: 'system', accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } }); },
+  };
   function openSearchResult(id, messageId, rootId) {
     const scope = overlay?.threadScope;
     if (!scope) return openRoom(id, messageId, rootId);
@@ -3694,7 +3699,8 @@ export default function App() {
       </Suspense>}
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
-      {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult} />}
+      {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
+        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} />}
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}
       {advanceCta && (

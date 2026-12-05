@@ -18,6 +18,7 @@ import { svcApprovals, svcEnabled } from './serviceBots.js';
 import { roomsInSpace } from './workspace.js';
 import './conversations.css';
 import './tasks.css';
+import './search.css';
 
 /** 내 Mac 의 에이전트 작업 목록(에이전트 탭과 같은 기억을 함께 씀). 홈·알림 화면을 보고 있을 때만 다시 받아요. */
 export function useTasks(room, active) {
@@ -105,6 +106,7 @@ export default function Home({ c, onOpenTask, onTab = () => {} }) {
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title="홈" />
+        <button type="button" className="m-find" onClick={() => { haptic('tap'); c.go('search'); }}><Icon.Search size={18} /><span>무엇이든 묻거나 찾기</span></button>
         {c.user?.features?.memos === true && <HomeMemo key={c.room.epoch} room={c.room} toast={c.toast} Group={Group} />}
         <Group title="안 읽은 것" n={unread.length} link={unread.length > BOARD_MAX ? '더 보기' : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), '안 읽은 것이 없어요.')}</Group>
         <Group title="채널" link="더 보기" onLink={() => onTab('channels')}>{rooms(channels, '참여한 채널이 없어요.')}</Group>

@@ -370,6 +370,12 @@
 .palette-item.two { min-height: 48px; }
 .palette-list > .slide-thumb.pal { background: var(--active); border-radius: var(--r-md); }
 .palette-list:has(> .slide-thumb.on) > .palette-item.on { background: transparent; }
+/* 위 막대 입력창 칸이 있는 창: 찾기 창은 그 칸의 왼쪽·위에서 이어 펼침(left·top·width 는 SearchPalette 가 lib/topBar.js paletteBox 로 정함) */
+.overlay.top.pinned { padding: 0; justify-content: flex-start; }
+.overlay.top.pinned > .palette { position: absolute; max-width: calc(100% - 16px); max-height: calc(100% - 16px); transform-origin: 50% 0; }
+.palette-tile { flex: none; width: 24px; height: 24px; border-radius: var(--r-ctl); display: inline-grid; place-items: center; background: var(--chip); color: var(--sub); }
+.palette-tile.ask { width: 26px; height: 26px; background: var(--accent-soft); color: var(--accent-ink); }
+.palette-item > .kbds { margin-left: auto; flex: none; }
 .palette-face { flex: none; display: inline-flex; }
 .palette-face .avatar.sm { width: 24px; height: 24px; }
 .palette-foot { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 10px 0 14px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 70%, transparent); font-size: var(--fs-sm); color: var(--sub); }

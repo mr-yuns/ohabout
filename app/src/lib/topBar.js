@@ -15,3 +15,11 @@ export function topBarCols(sideW, winW) {
   const cmdLeft = TB_LEFT + wsWidth + TB_GAP;
   return { wsLeft: TB_LEFT, wsWidth, cmdLeft, cmdWidth: winW - TB_RIGHT - cmdLeft };
 }
+
+export const PALETTE_MAX = 900; // ⌘K 찾기 창 최대 너비
+export const PALETTE_TOP = 8; // 위 막대 칸과 같은 위쪽 자리
+
+/** 찾기 창 자리: 입력창 칸의 왼쪽·위에서 펼치고 너비는 칸 너비(최대 900). cmdLeft·cmdWidth 는 topBarCols 의 값. → { left, top, width } (창 왼쪽·위 기준 px) */
+export function paletteBox(cmdLeft, cmdWidth) {
+  return { left: cmdLeft, top: PALETTE_TOP, width: Math.min(PALETTE_MAX, cmdWidth) };
+}

@@ -1,0 +1,19 @@
+/* 찾기 화면(Search.jsx) · 홈 맨 위 찾기창(.m-find) */
+.m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut)); min-height: 40px; margin: 0 var(--gut) 14px; padding: 0 12px; border: 0; border-radius: var(--r-md); background: var(--fill); color: var(--sub); font-size: max(16px, var(--fs-lg)); text-align: left; }
+.m-find > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 검색 막대: 입력칸 높이 40, 왼쪽 16, 취소와 12, 막대 높이 56 */
+.ms-bar { flex: none; display: flex; align-items: center; gap: 12px; height: calc(56px + var(--top)); padding: var(--top) calc(var(--gut) + var(--right)) 0 calc(16px + var(--left)); background: var(--bar-bg); -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material); }
+.ms-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 12px; border-radius: var(--r-md); background: var(--fill); color: var(--sub); }
+.ms-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ms-field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: max(16px, var(--fs-lg)); }
+.ms-field input::placeholder { color: var(--sub); }
+.ms-cancel { flex: none; height: 40px; padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: 16px; }
+.ms-group h2 { margin: 0; padding: 14px calc(var(--gut) + var(--right)) 4px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
+.ms-actions { list-style: none; margin: 0 var(--gut); padding: 0; border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.ms-actions > li + li { border-top: .5px solid var(--sep); }
+.ms-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px 0 12px; border: 0; background: none; color: var(--ink); font-size: var(--fs-lg); text-align: left; }
+.ms-act > svg:last-child { flex: none; color: var(--muted); }
+.ms-act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-tile { flex: none; width: 32px; height: 32px; border-radius: var(--r-ctl); display: grid; place-items: center; background: var(--chip); color: var(--sub); }
+.ms-tile.ask { background: var(--accent-soft); color: var(--accent-ink); }
+.ms-none { padding-top: 14px; }

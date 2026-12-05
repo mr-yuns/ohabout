@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { topBarCols, TB_CMD_MIN } from '../src/lib/topBar.js';
+import { topBarCols, paletteBox, PALETTE_MAX, PALETTE_TOP, TB_CMD_MIN } from '../src/lib/topBar.js';
 import { SIDEBAR_W, RAIL_W, TOP_H } from '../src/lib/layout.js';
 import { canPair } from '../src/lib/workspace.js';
 
@@ -58,4 +58,29 @@ test('칸이 놓이는 높이는 위 막대 자리를 뺀 값: 창 높이 820 �
   const app = read('src/App.jsx');
   assert.match(app, /setAppH\(Math\.round\(entries\[0\]\?\.contentRect\.height \?\? 0\)\)/);
   assert.match(app, /const workH = appH \|\| winH - TOP_H;/);
+});
+
+test('찾기 창 자리: 입력창 칸의 왼쪽·위에서 이어 펼치고 너비는 칸 너비(최대 900)', () => {
+  const c = topBarCols(SIDEBAR_W, 1176);
+  assert.deepEqual(paletteBox(c.cmdLeft, c.cmdWidth), { left: 312, top: PALETTE_TOP, width: 856 });
+  assert.equal(PALETTE_TOP, 8);
+  const wide = topBarCols(SIDEBAR_W, 1600); // 칸이 900 보다 넓으면 900 에서 멈춤
+  assert.ok(wide.cmdWidth > PALETTE_MAX);
+  assert.deepEqual(paletteBox(wide.cmdLeft, wide.cmdWidth), { left: wide.cmdLeft, top: 8, width: 900 });
+  const drag = topBarCols(344, 1176); // 목록을 끌어 넓히면 찾기 창도 따라 움직임
+  assert.equal(paletteBox(drag.cmdLeft, drag.cmdWidth).left, 420);
+  const narrow = topBarCols(420, 700);
+  assert.equal(paletteBox(narrow.cmdLeft, narrow.cmdWidth).width, TB_CMD_MIN);
+});
+
+test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailable 이 참일 때만·할 수 있는 일은 맨 아래·App 은 칸 정보와 동작만 넘김', () => {
+  const pal = read('src/dialogs/SearchPalette.jsx');
+  assert.match(pal, /paletteBox\(c\.cmdLeft, c\.cmdWidth\)/);
+  assert.match(pal, /const asks = global && askAvailable\(\)/);
+  assert.match(pal, /placeholder=\{threadScope \? '이 스레드에서 원문 또는 답글 검색' : inRoom \? '메시지 검색' : '무엇이든 묻거나 찾기'\}/);
+  assert.ok(pal.indexOf('>할 수 있는 일<') > pal.indexOf('{hits.map('), '할 수 있는 일 묶음이 메시지 묶음 뒤에 와요');
+  assert.match(read('src/lib/askAvailable.js'), /export const askAvailable = \(\) => false;/); // 답을 만드는 쪽이 생기기 전까지 줄을 숨김
+  const app = read('src/App.jsx');
+  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} \/>/);
+  assert.match(read('src/shell.css'), /\.overlay\.top\.pinned > \.palette \{ position: absolute;/);
 });
