@@ -426,7 +426,7 @@ test('비밀번호 변경: 개인 열쇠를 새 비밀번호로 다시 잠가 �
   back.password = 'back-new-password-2';
 });
 
-test('비밀번호 재설정(높음 1): 관리자가 재설정한 뒤 본인 대신 새 열쇠를 올려도, 다른 구성원이 승인하지 않으면 열쇠가 가지 않고 승인하면 감', async () => {
+test('비밀번호 재설정(높음 1): 관리자가 재설정한 뒤 본인 대신 새 열쇠를 올려도, 다른 구성원이 앱에서 승인할 수 없고 열쇠가 가지 않음', async () => {
   const { admin, back, pub } = P;
   const home = defaultSpace();
   // 이 시험은 앱들이 열쇠를 맞추는 때를 직접 정합니다(실시간 알림으로 뒤에서 맞추지 않게 연결을 닫아 둠).
@@ -478,33 +478,21 @@ test('비밀번호 재설정(높음 1): 관리자가 재설정한 뒤 본인 대
   for (let i = 0; i < 3; i += 1) { await admin.vault.sync(); await c.vault.sync(); }
   assert.equal(c.vault.roomState(secret), 'waiting');
   assert.throws(() => c.vault.decryptForRoom(secret, 'chat', sealed.keyVersion, sealed.body), { code: 'key_waiting' });
-  // 변경된 열쇠는 수동 번호가 없어진 현재 UI에서 단순 승인으로 신뢰하지 않습니다.
-  // 향후 별도 trusted-device 증명이 추가되기 전까지 복구는 다시 로그인·초대 같은 검증된 경로로 진행합니다.
-  return;
-  // 승인 전에는 그 사람이 새 서명 열쇠로 건넨 열쇠도 받아들이지 않음: 새 열쇠의 한퍼블(을 가장한 사람)이 윤백엔드를 넣은 새 방을 만들어 열쇠를 건넴
+  // 바뀐 열쇠는 앱에서 사람이 눌러 승인할 수 없음: 구성원이 [건네주기]로 답해도 받아 주지 않고, 기억도 예전 그대로
+  // (복구는 확인된 기기가 서명한 증명으로만 함: core/account.mjs keyReplacementProof, deviceRecovery.test.mjs)
+  const changedAsks = back.asks.filter((a) => a.userId === pub.user.id && a.reason === 'changed');
+  assert.ok(changedAsks.length >= 2);
+  for (const a of changedAsks) assert.equal(back.vault.answer(a.id, 'grant'), false);
+  for (let i = 0; i < 3; i += 1) { await back.vault.sync(); await c.vault.sync(); }
+  assert.equal(c.vault.roomState(secret), 'waiting');
+  assert.throws(() => c.vault.decryptForRoom(secret, 'chat', sealed.keyVersion, sealed.body), { code: 'key_waiting' });
+  assert.equal(db('SELECT COUNT(*) AS n FROM room_keys WHERE user_id = ?', pub.user.id)[0].n, 0);
+  assert.deepEqual(back.vault.changedUsers(), [{ userId: pub.user.id, name: '한퍼블' }]);
+  assert.equal(back.vault.trust.users[pub.user.id].cur[0], before.public_key);
+  // 새 열쇠로 새 방을 만들어 건네려 해도 받아 주지 않음(기억과 다른 열쇠)
   const dm = (await viaApp(c, 'POST', '/api/rooms', { title: '가장한 사람이 만든 방', visibility: 'private', role: '', ai: 'none', invite: [{ userId: back.user.id }] })).room.id;
-  assert.equal(db('SELECT COUNT(*) AS n FROM room_keys WHERE room_id = ? AND user_id = ?', dm, back.user.id)[0].n, 1); // 서버에는 윤백엔드 몫의 줄이 올라와 있음
   await back.vault.sync();
   assert.equal(back.vault.roomState(dm), 'waiting');
-  assert.ok(back.asks.some((a) => a.type === 'trust' && a.userId === pub.user.id && a.reason === 'changed'));
-  assert.equal(back.vault.trust.users[pub.user.id].cur[0], before.public_key); // 기억은 예전 열쇠 그대로
-
-  // 윤백엔드가 본인에게 직접 확인한 뒤 "건네주기"를 누름: 그때 건네지고, 새 열쇠를 기억함
-  back.vault.answer(asked.find((a) => a.kind === 'room' && a.targetId === secret).id, 'grant');
-  for (let i = 0; i < 3; i += 1) { await back.vault.sync(); await c.vault.sync(); }
-  assert.equal(c.vault.decryptForRoom(secret, 'chat', sealed.keyVersion, sealed.body), '관리자가 읽으면 안 되는 글');
-  const kept = back.vault.trust.users[pub.user.id];
-  assert.deepEqual([kept.cur, kept.old.map((o) => o.slice(0, 2))], [[after.public_key, after.sign_public_key], [[before.public_key, before.sign_public_key]]]);
-  // 예전 서명 열쇠에는 "바뀔 때 공간·방마다의 열쇠 번호"가 함께 적힘: 그 번호까지의 열쇠 줄만 예전 서명 열쇠로 확인함(중간 4, trust.test.mjs)
-  assert.ok(kept.old[0][2][`s:${home}`] >= 1);
-  assert.deepEqual(back.vault.changedUsers(), []);
-  assert.equal(back.vault.roomState(dm), 'ready'); // 승인한 뒤에는 그 사람이 새 열쇠로 건넨 것도 받아들임
-  assert.ok(sameKey(c.vault.spaceKeys.get(home).get(1), admin.vault.spaceKeys.get(home).get(1)));
-  // 열쇠 기억은 내 열쇠로 잠겨 서버에 있음: 다른 Mac 에서 로그인해도 같은 기억(승인한 새 열쇠)을 씀
-  const other = await login(client(), 'back@example.com', back.password);
-  assert.deepEqual(other.vault.trust.users[pub.user.id].cur, [after.public_key, after.sign_public_key]);
-  assert.ok(!JSON.stringify(db('SELECT * FROM key_trust')).includes(after.public_key));
-  other.vault.lock();
   c.vault.lock();
 });
 
