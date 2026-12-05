@@ -227,6 +227,9 @@ const AI_WORD = /내 AI|님의 AI|(?<![A-Za-z0-9_$-])AI(?![A-Za-z0-9_-])/;
 const AI_EXCEPTIONS = new Map([
   // 옛 서버가 보내던 거절 문구를 알아보는 상수(서버가 바뀌기 전 응답을 새 문구로 바꿔 보이려고 견줌, 화면에 그대로 내지 않음)
   ['src/lib/outbox.js', /const OLD_NOT_READY = /],
+  // 찾기 창 맨 위 "AI에게 묻기" 줄(사용자가 정한 이름, askAvailable() 이 참일 때만 보임)
+  ['src/dialogs/SearchPalette.jsx', /AI에게 (묻기|이렇게)/],
+  ['../mobile/src/ui/Search.jsx', /AI에게 묻기/],
 ]);
 const aiHits = (file, src) => noComments(src).split('\n').flatMap((line, i) => {
   if (!AI_WORD.test(line) || !/[가-힣]/.test(line)) return [];

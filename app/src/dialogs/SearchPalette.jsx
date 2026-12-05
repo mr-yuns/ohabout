@@ -13,10 +13,21 @@ import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel, filterPayload, hasFilter } f
 import { UserSearch } from './RoomDialogs.jsx';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { thisRoom } from '../../core/roomTerms.mjs';
+import { topBarCols, paletteBox } from '../lib/topBar.js';
+import { askAvailable, ASK_EXAMPLES } from '../lib/askAvailable.js';
 
 // ↵ 로 일어나는 일(아래 동작 줄): 대화는 열고, 메시지는 그 자리로(스레드 댓글이면 스레드를 엶)
 const ROOM_GROUP_MAX = 8; // ⌘K 방 묶음(채널·다이렉트 메시지)마다 보이는 줄 수
-const actionOf = (it) => (it.type === 'room' ? (it.r.dm ? '다이렉트 메시지 열기' : '채널 열기') : it.m.threadId ? '스레드에서 보기' : '메시지로 이동');
+const ROOM_IDLE_MAX = { channel: 4, dm: 3 }; // 입력 전에는 묶음마다 이만큼만(찾을 말을 쓰면 위 값까지)
+// 맨 아래 "할 수 있는 일": 입력이 없으면 앞의 3개, 있으면 이름·낱말이 맞는 4개까지(onAction 의 키와 같음)
+const ACTIONS = [
+  { id: 'newRoom', label: '새 채널 만들기', kw: '채널 만들기 새', Ic: Icon.Plus, keys: '⌘N' },
+  { id: 'newTask', label: '작업 맡기기', kw: '에이전트 작업 맡기 새 작업', Ic: Icon.Bot, keys: '⌘⇧N' },
+  { id: 'dm', label: '다이렉트 메시지 보내기', kw: '메시지 사람 dm', Ic: Icon.Dm },
+  { id: 'theme', label: '밝게·어둡게 바꾸기', kw: '테마 밝기 어둡게 다크', Ic: Icon.Moon, keys: '⌘⇧L' },
+  { id: 'settings', label: '설정 열기', kw: '설정', Ic: Icon.Gear, keys: '⌘,' },
+];
+const actionOf = (it) => (it.type === 'ask' ? 'AI에게 묻기' : it.type === 'act' ? '실행' : it.type === 'room' ? (it.r.dm ? '다이렉트 메시지 열기' : '채널 열기') : it.m.threadId ? '스레드에서 보기' : '메시지로 이동');
 
 function highlight(text, q) {
   const match = findQueryMatch(text, q);
@@ -41,7 +52,8 @@ function around(body, q) {
 // 결과 한 줄의 모양: { id, roomId, threadId, authorName, authorIsAi, roomTitle, body, createdAt } (body 는 찾은 말 앞뒤만 잘라 온 것)
 // 거르기 칩(Slack 의 from:·before:/after:·has: 에 해당, lib/searchFilters.js): 보낸 사람·기간·종류를 칩으로 고르고, 칩만 골라도(검색어 없이) 메시지를 찾습니다.
 // 거르기도 메인 프로세스가 이 Mac 의 색인에서 합니다. 스레드에서 찾기에는 칩이 없습니다.
-export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null }) {
+// 위 막대의 입력창 칸이 있는 창(sideW·winW 를 받음)에서는 그 칸의 왼쪽·위에서 이어 펼칩니다(lib/topBar.js paletteBox).
+export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null }) {
   const [q, setQ] = useState('');
   // 채널에서 찾기(⌘F): 그 채널의 메시지만 찾습니다. 입력칸 앞의 채널 칩을 지우면(× 또는 빈 칸에서 Backspace) 전체 검색으로 넓힙니다.
   const [inRoom, setInRoom] = useState(!!roomScope);
@@ -141,16 +153,23 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     return [
       { id: 'channel', label: '채널', what: '채널이', all: list.filter((r) => !r.dm) },
       { id: 'dm', label: '다이렉트 메시지', what: '다이렉트 메시지가', all: list.filter((r) => r.dm) },
-    ].map((g) => ({ ...g, hits: g.all.slice(0, ROOM_GROUP_MAX), extra: query ? Math.max(0, g.all.length - ROOM_GROUP_MAX) : 0 }))
+    ].map((g) => ({ ...g, hits: g.all.slice(0, query ? ROOM_GROUP_MAX : ROOM_IDLE_MAX[g.id]), extra: query ? Math.max(0, g.all.length - ROOM_GROUP_MAX) : 0 }))
       .filter((g) => g.hits.length);
   }, [rooms, query, threadScope, inRoom, filtered]);
   const roomHits = roomGroups.flatMap((g) => g.hits);
 
+  // AI 줄(켜져 있을 때만, 맨 위·기본 선택) → 채널·다이렉트 메시지 → 메시지 → 할 수 있는 일. 줄을 고르는 순서도 이 차례예요.
+  const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
+  const global = !threadScope && !inRoom;
+  const asks = global && askAvailable() ? (query ? [query] : ASK_EXAMPLES) : [];
+  const acts = global && onAction && !filtered ? ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.includes(query) || a.kw.includes(query))).slice(0, query ? 4 : 3) : [];
   const items = [
+    ...asks.map((text) => ({ key: `a${text}`, type: 'ask', text })),
     ...roomHits.map((r) => ({ key: `r${r.id}`, type: 'room', r })),
     ...selectableHits.map((m) => ({ key: `m${m.id}`, type: 'msg', m })),
+    ...acts.map((a) => ({ key: `x${a.id}`, type: 'act', a })),
   ];
-  useEffect(() => setPick(0), [key, hits.length]);
+  useEffect(() => setPick(0), [key, hits.length, query]);
   // 고른 줄 바탕은 줄마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, shell.css 의 .slide-thumb.pal).
   useSlideThumb(listRef, { item: '.palette-item.on', variant: 'pal' });
   useEffect(() => {
@@ -159,26 +178,29 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
 
   function choose(it) {
     if (!it) return;
-    if (it.type === 'room') onOpen(it.r.id);
+    if (it.type === 'ask') onAsk?.(it.text);
+    else if (it.type === 'act') onAction?.[it.a.id]?.();
+    else if (it.type === 'room') onOpen(it.r.id);
     else onOpen(it.m.roomId, it.m.id, it.m.threadId); // 스레드 댓글이면 원글로 가서 스레드를 엽니다.
   }
 
   function onKeyDown(e) {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Backspace' && inRoom && !q) { e.preventDefault(); widen(); return; }
-    if (e.key === 'ArrowDown') { e.preventDefault(); setPick((i) => Math.max(0, Math.min(items.length - 1, i + 1))); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setPick((i) => Math.max(0, i - 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (items.length) setPick((i) => (i + 1) % items.length); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); if (items.length) setPick((i) => (i - 1 + items.length) % items.length); }
     if (e.key === 'Enter') { e.preventDefault(); choose(items[pick]); }
   }
 
-  let index = -1;
+  const loadingNow = searching || pending || (rootId && connected && !prepared);
+  let index = asks.length - 1;
   return (
-    <div className="overlay top" onMouseDown={(e) => { if (e.target === e.currentTarget && !menuDismissedBy(e.nativeEvent)) onClose(); }}>
-      <div className={`palette${threadScope ? ' thread-search-palette' : ''}`} ref={box} role="dialog" aria-modal="true" aria-label={threadScope ? '스레드에서 찾기' : inRoom ? '메시지 찾기' : '검색'}>
+    <div className={`overlay top${box0 ? ' pinned' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget && !menuDismissedBy(e.nativeEvent)) onClose(); }}>
+      <div className={`palette${threadScope ? ' thread-search-palette' : ''}`} style={box0 ? { left: box0.left, top: box0.top, width: box0.width } : undefined} ref={box} role="dialog" aria-modal="true" aria-label={threadScope ? '스레드에서 찾기' : inRoom ? '메시지 찾기' : '검색'}>
         <div className="palette-input">
-          <Icon.Search size={16} />
+          <Icon.Search size={18} />
           {inRoom && <span className="scope-chip">{roomScope.title}<button type="button" aria-label="전체에서 검색" title="전체에서 검색" onClick={widen}><Icon.Close size={12} /></button></span>}
-          <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId} aria-activedescendant={items.length && !picking ? `${listId}-${pick}` : undefined} value={q} placeholder={threadScope ? '이 스레드에서 원문 또는 답글 검색' : inRoom ? '메시지 검색' : '검색'} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} aria-label={threadScope ? '스레드 검색어' : inRoom ? '메시지 검색어' : '검색어'} />
+          <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId} aria-activedescendant={items.length && !picking ? `${listId}-${pick}` : undefined} value={q} placeholder={threadScope ? '이 스레드에서 원문 또는 답글 검색' : inRoom ? '메시지 검색' : '무엇이든 묻거나 찾기'} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} aria-label={threadScope ? '스레드 검색어' : inRoom ? '메시지 검색어' : '검색어'} />
           {!threadScope && !inRoom && space && !space.isDefault && <span className="space-tag">{space.name}</span>}
           <kbd>esc</kbd>
         </div>
@@ -187,7 +209,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           <div className="palette-more chip-choice" role="group" aria-label="검색 필터">
             {person
               ? <button type="button" className="choice on" aria-pressed="true" title="보낸 사람 필터 지우기" aria-label={`보낸 사람 ${person.name} 필터 지우기`} onClick={() => setPerson(null)}>{`${person.name} ×`}</button>
-              : <button type="button" className={`choice dashed${picking ? ' on' : ''}`} aria-expanded={picking} onClick={() => setPicking((v) => !v)}>보낸 사람</button>}
+              : <button type="button" className={`choice dashed${picking ? ' on' : ''}`} aria-expanded={picking} onClick={() => setPicking((v) => !v)}>{<Icon.Person size={13} />}보낸 사람<Icon.Down size={11} /></button>}
             {SEARCH_PERIODS.map((p) => <button key={p.id} type="button" className={`choice${period === p.id ? ' on' : ''}`} aria-pressed={period === p.id} onClick={() => setPeriod(period === p.id ? '' : p.id)}>{p.label}</button>)}
             {SEARCH_KINDS.map((k) => <button key={k.id} type="button" className={`choice${kind === k.id ? ' on' : ''}`} aria-pressed={kind === k.id} onClick={() => setKind(kind === k.id ? '' : k.id)}>{k.label}</button>)}
           </div>
@@ -200,6 +222,13 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           </div>
         )}
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label="검색 결과" hidden={picking}>
+          {asks.length > 0 && <div className="palette-label">{query ? 'AI에게 묻기' : 'AI에게 이렇게 물어볼 수 있어요'}</div>}
+          {asks.map((text, i) => (
+            <button key={text} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'ask', text })}>
+              <span className="palette-tile ask" aria-hidden="true"><Icon.Sparkle size={15} /></span>
+              <span className="palette-main"><span className="palette-title">{query ? `AI에게 묻기 · ‘${text}’` : text}</span></span>
+            </button>
+          ))}
           {roomGroups.map((g) => (
             <React.Fragment key={g.id}>
               <div className="palette-label">{g.label}</div>
@@ -208,9 +237,9 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
                 const i = index;
                 return (
                   <button key={r.id} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'room', r })}>
-                    {r.dm ? <span className="palette-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name || r.title} size="sm" /></span> : <span className="palette-face"><RoomTile id={r.id} title={r.title} size={24} /></span>}
+                    {r.dm ? <span className="palette-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name || r.title} size="sm" /></span> : <span className="palette-face"><RoomTile id={r.id} title={r.title} size={26} /></span>}
                     <span className="palette-main"><span className="palette-title">{highlight(r.title, query)}{tagOf(r) && <span className="space-tag">{tagOf(r)}</span>}</span></span>
-                    <span className="palette-meta">{`${r.memberCount}명`}</span>
+                    {!r.dm && <span className="palette-meta">{`${r.memberCount}명`}</span>}
                   </button>
                 );
               })}
@@ -226,27 +255,38 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
               <button key={m.id} role="option" id={`${listId}-${i}`} disabled={pending} aria-selected={!pending && pick === i} tabIndex={-1} className={`palette-item two${!pending && pick === i ? ' on' : ''}`} onMouseMove={pending ? undefined : () => setPick(i)} onClick={() => choose({ type: 'msg', m })}>
                 <span className="palette-face" aria-hidden="true">{m.authorIsAi ? <Avatar ai size="sm" /> : <Avatar id={m.authorId} name={m.authorName} size="sm" />}</span>
                 <span className="palette-main">
-                  <span className="palette-title">{threadScope ? <span className="palette-reply">{m.threadId ? '답글' : '원문'}</span> : m.threadId ? <span className="palette-reply">↳ 스레드</span> : null}{authorLabelOf(m)}{!threadScope && !inRoom && <><span className="palette-room">{m.roomTitle}</span>{tagOf(rooms.find((r) => r.id === m.roomId)) && <span className="space-tag">{tagOf(rooms.find((r) => r.id === m.roomId))}</span>}</>}</span>
+                  <span className="palette-meta-line"><b>{authorLabelOf(m)}</b>{!threadScope && !inRoom && <><span className="palette-room"><RoomTile id={m.roomId} title={m.roomTitle} size={12} />{m.roomTitle}</span>{tagOf(rooms.find((r) => r.id === m.roomId)) && <span className="space-tag">{tagOf(rooms.find((r) => r.id === m.roomId))}</span>}</>}{threadScope ? <span className="palette-reply">{m.threadId ? '답글' : '원문'}</span> : m.threadId ? <span className="palette-reply">↳ 스레드</span> : null}<time>{shortWhen(m.createdAt)}</time></span>
                   <span className="palette-snippet">{highlight(around(m.body, text), text)}</span>
-                  {!threadScope && m.threadId && m.rootText ? <span className="palette-root">{`원본 메시지 · ${m.rootText}`}</span> : null}
                 </span>
-                <span className="palette-meta">{shortWhen(m.createdAt)}</span>
               </button>
             );
           })}
           {hits.length >= 40 && <div className="palette-more">{sentenceLines(threadScope ? '최근 결과 40건만 보여요. 검색어를 더 자세히 입력해 주세요.' : '최근 40건만 보여요. 검색어를 더 자세히 입력해 주세요.')}</div>}
-          {items.length === 0 && !failed && !prepared?.denied && <div className="palette-empty" role="status">{!searchable ? (inRoom ? `두 글자 이상 입력하면 ${thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의')} 메시지를 검색해요.` : '두 글자 이상 입력하면 메시지 내용도 검색해요.') : searching || pending || (rootId && connected && !prepared) ? <LoadingText text="검색하는 중" /> : sentenceLines(`‘${[text, filterLabel(filters)].filter(Boolean).join(' · ')}’에 맞는 결과가 없어요.${!threadScope && status && !status.saved ? ' 앱을 켠 뒤 받은 메시지만 검색해요.' : ''}`)}</div>}
+          {!searchable && !prepared?.denied && <div className="palette-more hint" role="status"><Icon.Info size={13} />{inRoom ? `두 글자 이상 입력하면 ${thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의')} 메시지를 검색해요.` : '두 글자 이상 입력하면 메시지 내용도 검색해요.'}</div>}
+          {searchable && loadingNow && items.length === acts.length && !failed && !prepared?.denied && <div className="palette-empty" role="status"><LoadingText text="검색하는 중" /></div>}
+          {searchable && !loadingNow && hits.length === 0 && !failed && !prepared?.denied && <div className="palette-empty none" role="status"><Icon.Search size={20} />{sentenceLines(`‘${[text, filterLabel(filters)].filter(Boolean).join(' · ')}’에 맞는 결과가 없어요.${!threadScope && status && !status.saved ? ' 앱을 켠 뒤 받은 메시지만 검색해요.' : ''}`)}</div>}
           {rootId && connected && !prepared && <div className="palette-more" role="status"><LoadingText text="이 스레드의 이전 답글을 확인하는 중" /></div>}
           {rootId && !connected && <div className="palette-more" role="status">오프라인이에요. 이 Mac에 받은 내용에서 찾아요.</div>}
           {rootId && prepared?.partial && <div className="palette-more" role="status">이 Mac에서 읽을 수 있는 원문과 답글만 검색했어요.</div>}
           {rootId && prepared?.error && <div className="palette-more warn" role="alert">{sentenceLines(prepared.error)} <button type="button" className="link-btn" onClick={() => setPrepareAttempt(n => n + 1)}>답글 다시 확인</button></div>}
           {!rootId && status?.filling && <div className="palette-more" role="status">{sentenceLines(HISTORY_FILLING)}</div>}
+          {acts.length > 0 && <div className="palette-label">할 수 있는 일</div>}
+          {acts.map((a, n) => {
+            const i = items.length - acts.length + n; // 메시지를 찾는 중(줄이 있어도 고를 수 없음)에도 고르는 순서가 어긋나지 않게
+            return (
+              <button key={a.id} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'act', a })}>
+                <span className="palette-tile" aria-hidden="true"><a.Ic size={14} /></span>
+                <span className="palette-main"><span className="palette-title">{a.label}</span></span>
+                {a.keys && <Kbd keys={a.keys} />}
+              </button>
+            );
+          })}
         </div>
         {/* 아래 동작 줄: 왼쪽은 ohabout 표시, 오른쪽은 지금 고른 줄에서 ↵ 를 누르면 일어나는 일 */}
         <div className="palette-foot">
-          <span className="palette-brand"><i className="ohabout-mark palette-mark" aria-hidden="true" />ohabout</span>
-          <span className="grow" />
-          <span><Kbd keys="↑↓" />이동</span>
+          <span className="palette-brand"><i className="palette-mark" aria-hidden="true" />ohabout</span>
+          {text && hits.length > 0 && <span className="palette-count">{`메시지 ${hits.length}건`}</span>}
+          <span><Kbd keys="↑" /><Kbd keys="↓" />이동</span>
           {items[pick] && !picking && <><i className="palette-sep" aria-hidden="true" /><span className="palette-act"><b>{actionOf(items[pick])}</b><Kbd keys="↵" /></span></>}
         </div>
       </div>

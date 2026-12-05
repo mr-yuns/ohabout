@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { topBarCols, TB_CMD_MIN, TB_BELL } from '../src/lib/topBar.js';
+import { topBarCols, paletteBox, PALETTE_MAX, PALETTE_TOP, TB_CMD_MIN, TB_BELL } from '../src/lib/topBar.js';
 import { SIDEBAR_W, RAIL_W, TOP_H } from '../src/lib/layout.js';
 import { canPair } from '../src/lib/workspace.js';
 
@@ -65,6 +65,31 @@ test('칸이 놓이는 높이는 위 막대 자리를 뺀 값: 창 높이 820 �
   assert.match(app, /const workH = appH \|\| winH - TOP_H;/);
 });
 
+test('찾기 창 자리: 입력창 칸의 왼쪽·위에서 이어 펼치고 너비는 칸 너비(최대 900)', () => {
+  const c = topBarCols(SIDEBAR_W, 1176);
+  assert.deepEqual(paletteBox(c.cmdLeft, c.cmdWidth), { left: 312, top: PALETTE_TOP, width: 802 });
+  assert.equal(PALETTE_TOP, 8);
+  const wide = topBarCols(SIDEBAR_W, 1600); // 칸이 900 보다 넓으면 900 에서 멈춤
+  assert.ok(wide.cmdWidth > PALETTE_MAX);
+  assert.deepEqual(paletteBox(wide.cmdLeft, wide.cmdWidth), { left: wide.cmdLeft, top: 8, width: 900 });
+  const drag = topBarCols(344, 1176); // 목록을 끌어 넓히면 찾기 창도 따라 움직임
+  assert.equal(paletteBox(drag.cmdLeft, drag.cmdWidth).left, 420);
+  const narrow = topBarCols(420, 700);
+  assert.equal(paletteBox(narrow.cmdLeft, narrow.cmdWidth).width, TB_CMD_MIN);
+});
+
+test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailable 이 참일 때만·할 수 있는 일은 맨 아래·App 은 칸 정보와 동작만 넘김', () => {
+  const pal = read('src/dialogs/SearchPalette.jsx');
+  assert.match(pal, /paletteBox\(c\.cmdLeft, c\.cmdWidth\)/);
+  assert.match(pal, /const asks = global && askAvailable\(\)/);
+  assert.match(pal, /placeholder=\{threadScope \? '이 스레드에서 원문 또는 답글 검색' : inRoom \? '메시지 검색' : '무엇이든 묻거나 찾기'\}/);
+  assert.ok(pal.indexOf('>할 수 있는 일<') > pal.indexOf('{hits.map('), '할 수 있는 일 묶음이 메시지 묶음 뒤에 와요');
+  assert.match(read('src/lib/askAvailable.js'), /export const askAvailable = \(\) => false;/); // 답을 만드는 쪽이 생기기 전까지 줄을 숨김
+  const app = read('src/App.jsx');
+  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} \/>/);
+  assert.match(read('src/shell.css'), /\.overlay\.top\.pinned > \.palette \{ position: absolute;/);
+});
+
 test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 맞춤·너비 400·창 높이 70% 이내, 알림 목록을 그대로 쓰고 줄을 누르면 닫힘, 맨 아래 모두 보기', () => {
   const bell = read('src/components/AlertsBell.jsx');
   assert.match(bell, /export const ALERTS_W = 400;/);
@@ -95,4 +120,21 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   assert.match(app, /alerts=\{alertsProps\} alertsCount=\{alertsCount\(/);
   assert.match(app, /onAlertsAll=\{\(\) => showList\('alerts'\)\}/); // 모두 보기 = 알림 목록 화면(둘째 칸)
   assert.match(app, /alerts=\{list === 'alerts' \? alertsProps : null\}/);
+});
+
+test('찾기 창 할 수 있는 일: ACTIONS 의 키와 App 의 searchActions 가 짝이고, 키캡은 실제 메뉴 단축키와 같음(⌘N·⌘⇧N·⌘,·⌘⇧L)', () => {
+  const pal = read('src/dialogs/SearchPalette.jsx');
+  const ids = [...pal.matchAll(/\{ id: '(\w+)', label: '[^']+', kw: '[^']+', Ic: Icon\.\w+(?:, keys: '([^']+)')? \}/g)];
+  assert.deepEqual(ids.map((m) => m[1]), ['newRoom', 'newTask', 'dm', 'theme', 'settings']);
+  const app = read('src/App.jsx');
+  const block = app.slice(app.indexOf('const searchActions = {'), app.indexOf('function openSearchResult'));
+  for (const [, id] of ids) assert.match(block, new RegExp(`\\b${id}:`), `searchActions.${id}`);
+  const menu = read('electron/main.mjs');
+  const accel = { '⌘N': 'CmdOrCtrl+N', '⌘⇧N': 'CmdOrCtrl+Shift+N', '⌘,': 'CmdOrCtrl+,', '⌘⇧L': 'CmdOrCtrl+Shift+L' };
+  for (const [, , keys] of ids) if (keys) assert.ok(menu.includes(`accelerator: '${accel[keys]}'`), keys);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N', click: \(\) => send\('menu:command', 'newTask'\)/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+L', click: \(\) => send\('menu:command', 'theme'\)/);
+  assert.equal(menu.match(/accelerator: 'CmdOrCtrl\+Shift\+[NL]'/g).length, 2); // 다른 단축키와 겹치지 않음
+  assert.match(app, /if \(cmd === 'newTask'\) newTaskRef\.current\?\.\(\);/);
+  assert.match(app, /if \(cmd === 'theme'\) toggleLookRef\.current\?\.\(\);/);
 });

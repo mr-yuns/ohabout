@@ -14,6 +14,7 @@ import { aiName, approvalQuestion, approvalRoomName, approvalSummary } from './a
 import { SERVICE_BOT } from '@core/botName.mjs';
 import { HomeSvcSection } from './ServiceBots.jsx';
 import HomeMemo from './HomeMemo.jsx';
+import Search from './Search.jsx';
 import { svcApprovals, svcEnabled } from './serviceBots.js';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { SpaceSwitch } from './Workspace.jsx';
@@ -82,7 +83,9 @@ export function HomeUnread({ c, active }) {
   );
 }
 
-export default function Home({ c, onOpenTask, onTab = () => {} }) {
+export default function Home({ c, active = true, onOpenTask, onTab = () => {} }) {
+  const [searching, setSearching] = useState(false); // 맨 위 찾기창을 누르면 홈 위에 찾기 화면이 덮여요(아래 탭 막대는 그대로)
+  useEffect(() => { if (!active) setSearching(false); }, [active]); // 다른 탭으로 가거나 다른 화면이 덮이면 찾기 덮개를 닫아요
   const approvals = useContext(ApprovalContext);
   const { bind, indicator } = usePull(c.refreshAll);
   const loading = c.listState.loading && !c.rooms.length;
@@ -119,12 +122,13 @@ export default function Home({ c, onOpenTask, onTab = () => {} }) {
   };
   return (
     <div className="screen tab-screen home-screen">
+      {searching && <Search c={c} onClose={() => setSearching(false)} onTab={(t) => { setSearching(false); onTab(t); }} />}
       <BigHead title="홈" right={<NoticeBell c={c} />} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title="홈" />
         {switcher && <div className="home-wsrow">{switcher}</div>}
-        <button type="button" className="m-find" onClick={() => { haptic('tap'); c.go('search'); }}><Icon.Search size={18} /><span>무엇이든 묻거나 찾기</span></button>
+        <button type="button" className="m-find" onClick={() => { haptic('tap'); setSearching(true); }}><Icon.Search size={18} /><span>무엇이든 묻거나 찾기</span></button>
         <div className="home-stat">
           <div className="home-stat-c"><small>기다리는 작업</small><b className="acc">{waitN}</b><span>{`허용 ${asks.length}개, 질문 ${questions.length}개`}</span></div>
           {/* 이 카드만 "DM": 숫자 카드 글은 두 줄을 넘지 않게 짧은 말(screenTerms 시험의 예외) */}
