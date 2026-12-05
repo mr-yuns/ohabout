@@ -44,7 +44,7 @@
 .ob-prog button.done i { background: var(--accent-line); } .ob-prog button.on { width: 40px; } .ob-prog button.on i { background: var(--accent); }
 .ob-prog span { margin-left: 6px; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .ob-eyebrow { font-size: var(--fs-sm); color: var(--accent-ink); font-weight: 600; margin-bottom: 6px; }
-.ob-title { font-size: var(--fs-display); line-height: 1.2; letter-spacing: -.022em; font-weight: 600; text-wrap: balance; }
+.ob-title { font-size: var(--fs-ob); line-height: 1.2; letter-spacing: -.022em; font-weight: 600; text-wrap: balance; }
 .ob-title.big { font-size: var(--fs-stat); }
 .ob-sub { color: var(--sub); font-size: var(--fs-lg); margin-top: 7px; max-width: 480px; word-break: keep-all; text-wrap: balance; }
 .ob-body { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; gap: 8px; }
@@ -206,3 +206,4 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 @media (prefers-reduced-motion: reduce) { .ob *, .ob-float { animation-duration: .01ms !important; animation-delay: 0s !important; } }
 .ob-foot .btn.primary { min-width: 170px; justify-content: center; }
 .ob .fld > .seg { align-self: flex-start; }
+.ob .fld > .seg { width: 220px; }

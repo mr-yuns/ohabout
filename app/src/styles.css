@@ -2,6 +2,7 @@
 :root {
   --fs-xs: 11px; --fs-xs2: 11.5px; --fs-sm: 12px; --fs-sm2: 12.5px; --fs-md: 13px; --fs-md2: 13.5px; --fs-lg: 14px; --fs-xl: 16px; --fs-xxl: 22px;
   --fs-reading: var(--fs-lg);
+  --fs-ob: 27px; /* 처음 설정 제목 */
   --fs-display: 26px; --fs-stat: 34px; --fs-body: 13.5px; --fs-aux: 12.5px; --fs-chip: 11.5px; /* 홈 대시보드의 큰 제목·숫자와 반 단계 글자(공용 6단계 사이) */
   --fs-reading-code: calc(var(--fs-reading) - 1.5px);
   --r-sm: var(--r-chip); --r-md: var(--r-ctl); --r-lg: var(--r-card); --r-xl: var(--r-card); --r-xxl: var(--r-panel); --r-pill: 999px; /* 옛 이름은 공용 둥글기(theme/tokens.css)의 별칭 */

@@ -1,5 +1,5 @@
 /* 폰의 처음 설정: 알림 안내 + 프로필·화면·알림. 로그인 전 화면(authm.css)의 틀을 그대로 쓰고, 색은 공용 토큰만 씁니다. */
-.m-setup { --m-card: var(--surface); --m-gut: 0px; }
+.m-setup { --m-card: var(--surface); --m-gut: 0px; z-index: 70; }
 .m-setup .m-grp { margin: 0 0 6px; background: var(--m-card); border-radius: var(--r-md); overflow: hidden; box-shadow: var(--shadow-soft); }
 .m-setup .m-grph { font-size: 13px; color: var(--sub); font-weight: 600; padding: 18px 4px 7px; }
 .m-setup .m-note { font-size: 13px; color: var(--sub); line-height: 1.45; margin: 0; }

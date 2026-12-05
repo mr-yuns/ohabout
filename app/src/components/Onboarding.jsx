@@ -20,7 +20,7 @@ const STEPS = {
   welcome: { t: 'ohabout에 오신 걸 환영해요', s: '사람과 각자의 봇이 한 채널에서 함께 일해요. 준비는 2분이면 끝나요.', cap: '', label: '환영' },
   profile: { t: '어떻게 보이고 싶으세요?', s: '채널에서 다른 사람에게 보이는 내 모습이에요.', cap: '이름을 누르면 뜨는 프로필 카드예요.', label: '프로필' },
   look: { t: '내 화면처럼 꾸며 보세요', s: '선택하는 즉시 뒤의 앱까지 바뀌어요. 설정 › 화면에서 언제든 바꿀 수 있어요.', cap: '밝기와 강조색이 앱 전체에 적용돼요.', label: '화면' },
-  agents: { t: '이 Mac의 에이전트를 연결해요', s: 'ohabout은 각자 사용하는 에이전트를 그대로 사용해요. 로그인도 사용량도 내 것 그대로예요.', cap: '연결한 에이전트는 채널과 에이전트 화면에서 바로 사용해요.', label: '에이전트 연결' },
+  agents: { t: '이 Mac의 에이전트를 연결해요', s: 'ohabout은 각자 쓰는 에이전트를 그대로 써요. 로그인도 사용량도 내 것 그대로예요.', cap: '연결한 에이전트는 채널과 에이전트 화면에서 바로 써요.', label: '에이전트 연결' },
   bot: { t: '내 봇을 준비해요', s: '채널에서 @로 부르는 봇이에요. 내 Mac에서 답해요.', cap: '동료가 채널에서 내 봇을 부르면 이렇게 보여요.', label: '내 봇' },
   notify: { t: '놓치지 않게 알려 드릴까요?', s: '나에게 온 질문, 멘션, 승인 요청을 Mac 알림으로 알려요.', cap: '알림과 Dock 숫자가 이렇게 보여요.', label: '알림' },
   done: { t: '준비가 끝났어요', s: '선택한 것은 모두 설정에서 다시 바꿀 수 있어요.', cap: '이 모습 그대로 ohabout이 열려요.', label: '준비 끝' },
@@ -266,7 +266,7 @@ function ProfileStep({ st, patch, name, onPhoto, user, toneNow }) {
         <div className="fld"><label htmlFor="obName">이름</label><input className="input" id="obName" value={st.name} maxLength={20} data-autofocus onChange={(e) => patch({ name: e.target.value })} /></div>
         <div className="fld"><label htmlFor="obTitle">직함 <small>(선택)</small></label><input className="input" id="obTitle" value={st.title} maxLength={24} placeholder="예: 백엔드 개발" onChange={(e) => patch({ title: e.target.value })} /></div>
       </div>
-      {!st.name.trim() && <small className="ob-warn">이름을 비워 두면 지금 이름을 그대로 사용해요.</small>}
+      {!st.name.trim() && <small className="ob-warn">이름을 비워 두면 지금 쓰는 이름을 그대로 써요.</small>}
       <div className="fld"><span className="lbl">프로필 사진</span>
         <div className="swatches ob-tones" role="radiogroup" aria-label="아바타 색">
           {[0, 1, 2, 3, 4, 5].map((t) => <button key={t} type="button" role="radio" aria-checked={!st.hasPhoto && toneNow === t} className={`sw tone${t}${!st.hasPhoto && toneNow === t ? ' on' : ''}`} title={`색 ${t + 1}`} aria-label={`색 ${t + 1}`} onClick={() => patch({ tone: t, photo: st.hasPhoto ? '' : undefined, hasPhoto: false })}>{name[0]}</button>)}
@@ -298,7 +298,7 @@ function LookStep({ st, setLook }) {
 function AgentRow({ a, status, st, connect, disconnect, login, patch, k }) {
   const busy = st.busy[a.id];
   const info = st.check?.[a.id];
-  const descLine = status === 'on' ? '연결됨 · 채널과 에이전트 화면에서 사용해요' : status === 'login' && busy === 'login' ? '터미널에서 로그인하는 중' : st.ready[a.id] && status === 'off' ? '로그인했어요 · 연결할 수 있어요' : DESC[status];
+  const descLine = status === 'on' ? '연결됨 · 채널과 에이전트 화면에서 써요' : status === 'login' && busy === 'login' ? '터미널에서 로그인하는 중' : st.ready[a.id] && status === 'off' ? '로그인했어요 · 연결할 수 있어요' : DESC[status];
   let slot;
   if (status === 'on') slot = <button type="button" className="pill ok ob-conn" title="연결 끊기" onClick={() => disconnect(a.id)}><Icon.Check size={12} /><span>연결됨</span></button>;
   else if (busy === true) slot = <span className="pill"><span className="spin" />연결하는 중</span>;
@@ -354,7 +354,7 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
       <div className="ob-ags">
         {!haveAll && !q && <div className="ob-agemp"><Icon.Laptop size={22} /><b>이 Mac에서 찾지 못했어요</b><small>에이전트를 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.</small><button type="button" className="btn sm" onClick={onRescan}><Icon.Refresh size={13} />다시 확인</button></div>}
         {q && !have.length && !none.length && !term.length ? <div className="ob-agemp"><Icon.Search size={20} /><b>“{st.q}”에 맞는 플랫폼이 없어요</b><small>목록에 없는 플랫폼도 ACP로 연결할 수 있어요.<br />설정 › 에이전트 연결에서 명령을 직접 넣어 더해요.</small></div> : <>
-          {group('have', '이 Mac에 있어요', have, false)}{group('none', '설치되지 않은 플랫폼', none, true)}{group('term', '터미널에서 사용하는 에이전트', term, true)}</>}
+          {group('have', '이 Mac에 있어요', have, false)}{group('none', '설치되지 않은 플랫폼', none, true)}{group('term', '터미널에서 쓰는 에이전트', term, true)}</>}
       </div>
       <small className="ob-agnote2"><Icon.Plug size={12} />목록에 없는 플랫폼도 ACP로 연결돼요. 설정 › 에이전트 연결에서 더할 수 있어요.</small>
       {st.how && <HowPop how={st.how} onClose={() => patch({ how: null })} onRescan={onRescan} />}
@@ -384,7 +384,7 @@ function BotStep({ st, patch, connected, platNow, name, onOthers, onGoAgents, ha
     <>
       <div className="fld"><label htmlFor="obAlias">별칭 <small>(선택)</small></label>
         <div className="ob-alias"><span>@</span><input className="input" id="obAlias" value={st.alias} maxLength={16} placeholder={`${name}님의 봇`} onChange={(e) => patch({ alias: e.target.value.replace(/\s/g, ''), err: '' })} /></div>
-        <small>비워 두면 기본 이름을 사용해요. 다른 사람이 @별칭으로 내 봇을 불러요.</small></div>
+        <small>비워 두면 기본 이름을 써요. 다른 사람이 @별칭으로 내 봇을 불러요.</small></div>
       <div className="fld"><span className="lbl">봇이 답할 플랫폼</span>
         {connected.length
           ? <><button type="button" className="btn ob-plat" onClick={(e) => patch({ platMenu: e.currentTarget })}>{platNow ? <><AgentIcon icon={platNow.icon} label={platNow.label} size={18} /><span>{platNow.label}</span></> : <span className="ob-platn"><Icon.Bot size={15} />나중에 선택하기</span>}<span className="grow" /><Icon.Down size={14} /></button><small>연결한 {connected.length}개 가운데서 선택해요.</small></>
