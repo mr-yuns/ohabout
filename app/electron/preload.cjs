@@ -74,6 +74,10 @@ contextBridge.exposeInMainWorld('roomBridge', {
   // 이전 서버(옛 주소 기준)의 이 Mac 자료: 목록과 가져오기(가져오면 앱을 다시 엶)
   pickFolder: () => call('dialog:pickFolder'),
   defaultWorkFolder: () => call('prefs:defaultWorkFolder'),
+  setupRead: () => call('setup:read'),
+  setupWrite: (patch) => call('setup:write', patch),
+  setupTestNotify: () => call('setup:testNotify'),
+  setupOpenNotifySettings: () => call('setup:openNotifySettings'),
   checkAi: (refresh) => call('ai:check', refresh),
   connectLocalAgents: (requested) => call('ai:connectLocal', requested),
   disconnectLocalAgent: (id) => call('ai:disconnectLocal', id),

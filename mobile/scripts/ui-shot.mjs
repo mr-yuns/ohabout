@@ -319,6 +319,8 @@ const steps = async (list) => {
   const password = randomUUID();
   const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
   fixSvcRuns(room.db);
+  // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
+  room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   await call('Page.navigate', { url: origin + '/' });
   await has('main');

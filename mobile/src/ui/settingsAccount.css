@@ -1,0 +1,9 @@
+/* 설정 › 계정(Me.jsx AccountPage): 큰 아바타 아래 한 카드에 칸 넷과 저장 단추 */
+.profile-hero { padding-top: 20px; padding-bottom: 14px; }
+.profile-hero .avatar.xl { width: 84px; height: 84px; font-size: 34px; }
+.account-card .form-card { gap: 16px; padding: 16px; }
+.account-card .field { gap: 8px; }
+.account-card .field-label { font-size: 14px; font-weight: 400; color: var(--ink); }
+.account-card .form-card > .btn { margin-top: 0; min-height: 48px; border-radius: var(--r-md); }
+.account-card .field input:disabled { color: var(--sub); -webkit-text-fill-color: var(--sub); opacity: 1; }
+.account-card .field-hint { text-align: right; }

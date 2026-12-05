@@ -12,17 +12,19 @@ import { BlockedUsers } from '@app/components/UserBlocks.jsx';
 import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
+import './settingsAccount.css';
 import { botOthersOf, cleanTheme } from '@core/settings.mjs';
 import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
 
 const PUSH_STATE = {
   off: '이 빌드에서는 폰 알림을 사용하지 않아요.',
   denied: '알림 권한이 꺼져 있어요. 설정 앱에서 ohabout 알림을 켜 주세요.',
+  ask: '알림을 아직 켜지 않았어요. 아래 [알림 켜기]를 누르면 이 폰이 알림 권한을 물어요.',
   waiting: '알림을 등록하는 중이에요.',
   registered: '이 폰에 알림이 등록됐어요.',
   failed: '알림을 등록하지 못했어요. 메시지는 그대로 주고받을 수 있어요.',
 };
-const PUSH_SHORT = { off: '꺼짐', denied: '꺼짐', waiting: '등록 중', registered: '켜짐', failed: '등록 실패' };
+const PUSH_SHORT = { off: '꺼짐', ask: '꺼짐', denied: '꺼짐', waiting: '등록 중', registered: '켜짐', failed: '등록 실패' };
 
 function Page({ title, onBack, children, right, tab = false }) {
   // 설정 탭의 첫 화면: 큰 제목, 뒤로 가기 없음(탭 막대로 오고 감). 안쪽 화면(계정·비밀번호 등)은 한 장씩 쌓입니다.
@@ -238,7 +240,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   );
 }
 
-export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null }) {
+export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null, onReplaySetup = null }) {
   const [out, setOut] = useState(false);
   const [state, setState] = useState(push?.state || 'off');
   useEffect(() => {
@@ -285,6 +287,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       ) : null}
       <Section title="앱">
         <NavRow icon="Info" tone="t5" title="앱 정보" value={`${pkg.version}`} onClick={() => onGo('settings.about')} />
+        {onReplaySetup ? <NavRow icon="Sparkle" tone="t3" title="처음 설정 다시 보기" onClick={onReplaySetup} /> : null}
       </Section>
       <Section className="logout-section" footer="로그아웃하면 이 폰의 로그인 정보와 받아 둔 메시지가 지워져요. 메시지는 서버에 있어 다시 로그인하면 다시 받아요.">
         <NavRow title="로그아웃" danger onClick={() => setOut(true)} />
@@ -372,15 +375,16 @@ function AccountSwitch({ room, toast }) {
 export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   const [name, setName] = useState(user.name || '');
   const [title, setTitle] = useState(user.title || '');
+  const [statusText, setStatusText] = useState(user.statusText || '');
   const [canDelete, setCanDelete] = useState(false);
   useEffect(() => {
     let active = true;
     room.health().then((health) => { if (active) setCanDelete(health.accountDeletion === true); }).catch(() => {});
     return () => { active = false; };
   }, [room]);
-  const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || ''));
+  const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim());
   const save = async () => {
-    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim() });
+    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim() });
     onUser(out.user);
     haptic('ok');
     toast('저장했어요.');
@@ -389,17 +393,16 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
     <Page title="계정" onBack={onBack}>
       <div className="profile-hero">
         <Avatar id={user.id} name={name || user.name} tone={user.tone} photoV={user.photoV} size="xl" />
-        <p className="profile-email">{user.email}</p>
       </div>
-      <Section footer="사진과 아바타 색은 Mac 앱의 설정에서 바꿔요.">
+      <Section className="account-card" footer="사진과 아바타 색은 Mac 앱의 설정에서 바꿔요.">
         <div className="form-card">
           <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
           <Field label="직함(선택)"><input value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
+          <Field label="이메일"><input value={user.email || ''} readOnly disabled autoComplete="email" /></Field>
+          <Field label="상태 메시지(선택)" hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder="예: 회의 중 · 15시 이후 답해요" onChange={(e) => setStatusText(e.target.value)} /></Field>
+          <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>저장</Busy>
         </div>
       </Section>
-      <div className="page-actions">
-        <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>저장</Busy>
-      </div>
       {canDelete ? <Section><NavRow icon="Trash" tone="danger" title="계정 삭제" danger onClick={onDelete} /></Section> : null}
     </Page>
   );
@@ -552,6 +555,7 @@ export function PushPage({ room, push, toast, onBack }) {
         <Icon.Megaphone size={20} />
         <span>{PUSH_STATE[state] || ''}</span>
       </div>
+      {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>알림 켜기</Busy></div> : null}
       {problem && !prefs ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
       {!prefs && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {prefs ? (

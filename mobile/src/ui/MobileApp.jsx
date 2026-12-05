@@ -28,6 +28,8 @@ import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.j
 import { pushRoute, svcAskFor } from './pushRoute.js';
 import { ImageOpener } from '@app/lib/markdown.jsx';
 import ImageViewer from './ImageViewer.jsx';
+import Setup from './Setup.jsx';
+import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
 
 const EXPIRED = {
   unauthorized: '로그인이 끝났어요. 다시 로그인해 주세요.',
@@ -100,9 +102,69 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   const setSpace = useCallback((id) => { setSpaceSelId(id); writeSpaceSel(room.prefs, user?.id, id); }, [room, user?.id]);
   const botMovedNotice = useCallback(() => toast(BOT_OTHERS_MOVED, 'info'), [toast]);
   const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id, onNotice: botMovedNotice });
+  // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
+  const setupKey = user?.id ? `setupPhone.${user.id}` : '';
+  const [setupRec, setSetupRec] = useState(null);
+  const [setupOpen, setSetupOpen] = useState(null); // { flow, step, replay }
+  const [pushPerm, setPushPerm] = useState(push?.permission || '');
+  useEffect(() => {
+    if (!push?.watch) return undefined;
+    setPushPerm(push.permission || '');
+    return push.watch((state, perm) => setPushPerm(perm || ''));
+  }, [push, user?.id]);
+  useEffect(() => {
+    if (!setupKey) { setSetupRec(null); return; }
+    try { const v = room.prefs?.get(setupKey); setSetupRec(v ? cleanSetupPhone(JSON.parse(v)) : null); } catch { setSetupRec(null); }
+  }, [room, setupKey]);
+  const writeSetup = useCallback((p) => {
+    setSetupRec((cur) => {
+      const next = cleanSetupPhone({ ...(cur || {}), ...p });
+      try { room.prefs?.set(setupKey, JSON.stringify(next)); } catch { /* 적지 못해도 이번 실행에서는 그대로 */ }
+      return next;
+    });
+  }, [room, setupKey]);
   // 계정이 바뀌거나 로그아웃하면 게임 상태와 본인 몫의 비밀(화면 메모리에만 있음)을 지워요.
   useEffect(() => () => resetGames(), [user?.id]);
 
+  const setupDecision = useMemo(() => {
+    if (phase !== 'main' || !user || !shared.ready || !shared.loaded || listState.loading) return null;
+    return decideSetup({
+      where: 'phone', account: shared.values.onboarding, device: setupRec, loaded: true, permission: pushPerm,
+      busy: inviteState.pending ? 'invite' : false, now: new Date(),
+    });
+  }, [phase, user, shared.ready, shared.loaded, shared.values.onboarding, listState.loading, setupRec, pushPerm, inviteState.pending]);
+  const savedMark = useRef('');
+  useEffect(() => {
+    if (!setupDecision || !user) return;
+    const mark = `${user.id}:${setupDecision.saveAccount ? 'a' : ''}${setupDecision.saveDevice ? 'd' : ''}`;
+    if ((setupDecision.saveAccount || setupDecision.saveDevice) && savedMark.current !== mark) {
+      savedMark.current = mark;
+      if (setupDecision.saveAccount) shared.set('onboarding', setupDecision.saveAccount);
+      if (setupDecision.saveDevice) writeSetup(setupDecision.saveDevice);
+    }
+    if (setupDecision.kind === 'full' || setupDecision.kind === 'device') {
+      const first = setupDecision.flow === 'full' && pushPerm !== 'prompt' ? 'profile' : PHONE_FLOWS[setupDecision.flow][0];
+      const step = setupRec?.step && PHONE_FLOWS[setupDecision.flow].includes(setupRec.step) ? setupRec.step : first;
+      setSetupOpen((cur) => cur || { flow: setupDecision.flow, step, replay: false });
+    }
+  }, [setupDecision]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!user) setSetupOpen(null); }, [user]);
+  const setupProgress = ({ step, done: finished, info }) => {
+    if (setupOpen?.replay) return;
+    if (step) writeSetup({ flow: setupOpen?.flow, step });
+    if (finished === 'push') writeSetup({ push: info?.push === true });
+    if (finished === 'profile' || finished === 'look') shared.set('onboarding', accountAfter(shared.values.onboarding, { [finished]: true }, new Date()));
+    else if (setupOpen?.flow === 'full' && !shared.values.onboarding) shared.set('onboarding', accountAfter(null, {}, new Date())); // 시작하면 계정 기록을 만들어 둠
+  };
+  const setupFinish = (skipped, finished, info) => {
+    if (!setupOpen?.replay) {
+      if (setupOpen?.flow === 'full') shared.set('onboarding', accountAfter(shared.values.onboarding, { done: true }, new Date()));
+      writeSetup({ flow: setupOpen?.flow, step: '', done: true, ...(finished === 'push' ? { push: info?.push === true } : {}) });
+    }
+    setSetupOpen(null);
+    if (skipped || setupOpen?.flow === 'full') toast(skipped ? '남은 설정은 설정 탭에서 언제든 할 수 있어요.' : '설정을 저장했어요. Mac 앱에도 같이 적용돼요.', 'ok');
+  };
+  const replaySetup = () => setSetupOpen({ flow: 'full', step: pushPerm === 'prompt' ? 'push' : 'profile', replay: true });
   // ---------- 시작과 로그인 상태
   const boot = useCallback(async () => {
     const r = await room.restore().catch(() => ({ status: 'offline' }));
@@ -241,6 +303,8 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
     if (!ROUTES[kind]) return;
     setStack((s) => (replace && s.length > 1 ? [...s.slice(0, -1), entry(kind, params)] : [...s, entry(kind, params)]));
   }, []);
+  // 설정 안쪽 화면의 아래 탭 막대: 탭을 누르면 쌓인 화면을 걷고 그 탭으로 가요.
+  const showTab = useCallback((tab) => { setStack([HOME]); setTabReq((q) => ({ tab, n: (q?.n || 0) + 1 })); }, []);
   const back = useCallback(() => {
     setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
     loadList();
@@ -366,8 +430,8 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   const ctx = {
     room, push, user, org, spaces, rooms, listState, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports },
-    go, back, openRoom, refreshAll, loadTurn, setUser,
-    shared: shared.values, setShared: shared.set, groupSel, setGroupSel, recent, space, setSpace, tabReq,
+    go, back, showTab, openRoom, refreshAll, loadTurn, setUser,
+    shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.
   const headerStatus = <>
@@ -398,6 +462,7 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
               openRoom(roomId, { spaceId, fresh: true });
             })}
           />
+          {setupOpen ? <Setup key={`${setupOpen.flow}-${setupOpen.replay}`} room={room} push={push} user={user} shared={shared.values} setShared={shared.set} flow={setupOpen.flow} step={setupOpen.step} onUser={setUser} onProgress={(p) => setupProgress({ ...p, info: p.info })} onFinish={setupFinish} toast={toast} /> : null}
           {toastNode}
           {mdImage ? <ImageViewer src={mdImage.src} alt={mdImage.name} onClose={closeImage} /> : null}
         </div>

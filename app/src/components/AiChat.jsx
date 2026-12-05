@@ -4,6 +4,7 @@
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activityRequest.mjs';
 import './activity.css';
+import { createPortal } from 'react-dom';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, Toggle, escOpen } from '../ui.jsx';
@@ -889,7 +890,7 @@ function QueuedRequest({ q, running, onAction }) {
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true,
-  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, idleText = '작업 공간에 요청하기', offText = '지금은 사용할 수 없어요', actions = null, composer = null, onToast }) {
+  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = '작업 공간에 요청하기', offText = '지금은 사용할 수 없어요', actions = null, composer = null, onToast }) {
   const [optionsSaving, setOptionsSavingState] = useState(false);
   const optionsSavingRef = useRef(false);
   const setOptionsSaving = useCallback((saving) => {
@@ -1029,6 +1030,11 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const nextRequest = queued.find(q => !q.held);
   // 보일 말이 하나도 없음: 기록을 다 받았으면 빈 화면 안내(empty), 아직이면 300ms 뒤부터 글 모양 뼈대(빨리 오면 아무것도 안 보여요).
   const blank = entries.length === 0 && !streaming && !queued.length;
+  useEffect(() => { onBlank?.(blank); }, [blank]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 새 작업 시작 화면(start)에서는 모델·승인 방식 칩을 입력칸 밖 칩 줄(start 안의 [data-start-opts])로 옮겨 그립니다(시안 ag.new). 같은 부품을 그 자리에 포털로 그려요.
+  const startRef = useRef(null);
+  const [optsEl, setOptsEl] = useState(null);
+  useLayoutEffect(() => { const el = blank && start ? startRef.current?.querySelector('[data-start-opts]') || null : null; setOptsEl((cur) => (cur === el ? cur : el)); });
   const skelShown = useShownWhile(blank && !loaded, { min: 0 });
   useEffect(() => {
     if (!working || nextRequest || enqueuePending.current?.scopeKey !== scopeKey) enqueuePending.current = null;
@@ -1768,14 +1774,18 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             <div className="composer-row">
               {shellMode ? <span className="composer-note shell-note">! 셸 모드</span> : <AttachButton attach={attach} disabled={!ready} onDone={() => input.current?.focus()} />}
               {/* ACP 대화도 같은 줄: 첨부 · 모델 · 승인 방식 · (에이전트 모드) … 컨텍스트 링 · 보내기 */}
-              <AiMeter key={`${scopeKey}:${ai}`} inline ai={ai} busy={working} warnAt={usageWarnAt} openReq={meterReq} scope={api.scope || null} context={ring} onNotice={setLimitNote} onSaving={setOptionsSaving}
-                middle={attach.error ? <span className="composer-note warn grow">{attach.error}</span> : optionsSaving ? <span className="composer-note grow" role="status">모델·승인 방식 설정을 저장하고 있어요.</span> : <span className="grow" />}
-                onToast={onToast} />
+              {(() => {
+                const meter = <AiMeter key={`${scopeKey}:${ai}`} inline ai={ai} busy={working} warnAt={usageWarnAt} openReq={meterReq} scope={api.scope || null} context={ring} onNotice={setLimitNote} onSaving={setOptionsSaving}
+                  middle={attach.error ? <span className="composer-note warn grow">{attach.error}</span> : optionsSaving ? <span className="composer-note grow" role="status">모델·승인 방식 설정을 저장하고 있어요.</span> : <span className="grow" />}
+                onToast={onToast} />;
+                return optsEl ? <>{createPortal(React.cloneElement(meter, { middle: null }), optsEl)}<span className="composer-hint grow"><kbd>↵</kbd> 보내기 · <kbd>⇧</kbd><kbd>↵</kbd> 줄바꿈</span></> : meter;
+              })()}
               <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? '명령 실행' : working ? '지금 이어서 보내기' : '보내기'} title={shellMode ? (working ? '지금 하는 일이 끝난 뒤 실행해요.' : undefined) : working ? '지금 하는 일에 이어서 보내요. Enter로 보내면 대기열에 들어가요.' : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
             </div>
           </div>
         </div>
         </>}
+        {blank && start && <div ref={startRef} className="ai-start-slot">{start}</div>}
       </div>
     </>
   );

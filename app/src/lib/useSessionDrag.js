@@ -38,7 +38,7 @@ export function dropSlot(tabs, cursor) {
 // accepts(source): 이 화면이 맡을 출발점인지(채팅 책상과 에이전트 책상이 같은 뿌리 .app 에 함께 걸려도 끌기 하나를 한 화면만 맡게, data-drag-kind).
 // 끄는 동안 뿌리에 data-drag-kind 를 적어 둡니다(다른 종류 책상 위에 놓을 수 없음을 CSS 로 알림).
 const anySource = () => true;
-export function useSessionDrag({ rootRef, desk, onDrop, onReorder, zone = '[data-session-drop-zone]', geometry = deskGeometry, preview = deskPreview, zoneOf = sameZone, anyTabBar = false, accepts = anySource }) {
+export function useSessionDrag({ rootRef, desk, onDrop, onReorder, zone = '[data-session-drop-zone]', geometry = deskGeometry, preview = deskPreview, zoneOf = sameZone, anyTabBar = false, accepts = anySource, listBar = '' }) {
   const latest = useRef(null);
   useLayoutEffect(() => { latest.current = { desk, onDrop, onReorder, geometry, preview, zoneOf, accepts }; });
   useEffect(() => {
@@ -68,7 +68,8 @@ export function useSessionDrag({ rootRef, desk, onDrop, onReorder, zone = '[data
       if (!source || e.defaultPrevented || !root.contains(source) || !latest.current.accepts(source)) return;
       const content = root.querySelector(zone);
       if (!content) return;
-      const tabBar = !anyTabBar && source.dataset.dragSource === 'tab' ? source.closest('[data-tab-drop-zone]') : null;
+      // listBar: 목록 줄도 그 탭 줄에 놓아 그 자리의 탭으로 열 수 있게(탭 줄이 본문 밖 도구 줄에 있는 에이전트 책상)
+      const tabBar = !anyTabBar && source.dataset.dragSource === 'tab' ? source.closest('[data-tab-drop-zone]') : !anyTabBar && listBar && source.dataset.dragSource === 'list' ? root.querySelector(listBar) : null;
       drag = { pointerId: e.pointerId, source, id: source.dataset.dragId, type: source.dataset.dragSource,
         startX: e.clientX, startY: e.clientY, content, tabBar };
     }
@@ -233,5 +234,5 @@ export function useSessionDrag({ rootRef, desk, onDrop, onReorder, zone = '[data
       window.removeEventListener('blur', finish);
       window.removeEventListener('keydown', cancelKey, true);
     };
-  }, [rootRef, desk.visible, zone, anyTabBar]);
+  }, [rootRef, desk.visible, zone, anyTabBar, listBar]);
 }
