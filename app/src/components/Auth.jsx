@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BusyButton, Modal } from '../ui.jsx';
+import { BusyButton, Kbd, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { PUBLIC_SITE_ORIGIN } from '../../core/brand.mjs';
@@ -8,6 +8,7 @@ import { whenText } from '../lib/format.js';
 import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { SIGNUP_CODE_RESEND_SEC, signupCodeError, waitingText } from '../lib/org.js';
+import { checkWaiting } from '../lib/authWait.js';
 import { Ico, Mark, Meter, Match, Otp, Steps } from './authParts.jsx';
 import '../auth.css';
 
@@ -178,7 +179,7 @@ function SavedAccounts({ onSwitch }) {
   );
 }
 
-function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecovery, onBack, onLoggedIn, onScene }) {
+function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecovery, keep = true, onBack, onLoggedIn, onScene }) {
   const [email, setEmail] = useState(initialEmail);
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
@@ -224,6 +225,14 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     finally { setPending(''); }
   }
 
+  // 확인 창이 열려 있고 알고 있다고 체크했으면 ⌘↵ 로도 재설정합니다.
+  useEffect(() => {
+    if (!ask || !acked) return undefined;
+    const onKey = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setAsk(false); finish(null, true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function finish(event, confirmed = false) {
     event?.preventDefault();
     if (pending || device.state === 'waiting') return;
@@ -234,12 +243,12 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     setPending('finish');
     try {
       if (device.state === 'approved') {
-        const user = await window.room.deviceRecoveryFinish();
+        const user = await window.room.deviceRecoveryFinish(keep);
         device.completed();
         onLoggedIn(user);
       } else if (trustedDeviceRecovery && !accountOnly) {
         await device.request({ email: sentTo, code, newPassword: password });
-      } else onLoggedIn(await window.room.recoveryFinish(serverUrl, sentTo, code, password));
+      } else onLoggedIn(await window.room.recoveryFinish(serverUrl, sentTo, code, password, keep));
     } catch (error) { setProblem(error.message); }
     finally { setPending(''); }
   }
@@ -303,7 +312,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
               </div>
             </>
           )}
-          {device.notice && <Note tone={approved ? 'ok' : 'info'} icon={approved ? 'check' : 'device'}>{device.notice}</Note>}
+          {device.notice && (() => { const [tone, icon] = { approved: ['ok', 'check'], rejected: ['danger', 'x'], expired: ['warn', 'clock'] }[device.state] || ['info', 'device']; return <Note tone={tone} icon={icon}>{device.notice}</Note>; })()}
           {accountOnly && !locked && <div className="au-note warn" role="note"><Ico n="alert" s={15} /><span><Lines text="로그인된 기기 없이 재설정하면 다른 기기에서 모두 로그아웃되고, 이전 메시지는 볼 수 없을 수 있어요." /></span></div>}
           {problem && <Err><Lines text={problem} /></Err>}
           {device.state === 'waiting'
@@ -316,9 +325,9 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
       )}
       <div className="au-foot"><button type="button" className="au-link" disabled={!!pending} onClick={onBack}>로그인 화면으로</button></div>
       {ask && (
-        <Modal size="sm" icon={<Icon.Info size={18} />} title="로그인된 기기 없이 재설정할까요?" desc={`${sentTo} · 로그인된 기기 없이`} onClose={() => setAsk(false)}
+        <Modal size="sm" centered icon={<Icon.Alert size={18} />} title="로그인된 기기 없이 재설정할까요?" desc={`${sentTo} · 로그인된 기기 없이`} onClose={() => setAsk(false)}
           foot={<><span className="grow" /><button type="button" className="btn" onClick={() => setAsk(false)}>취소</button>
-            <button type="button" className="btn danger-solid" disabled={!acked} onClick={() => { setAsk(false); finish(null, true); }}>재설정하기</button></>}>
+            <button type="button" className="btn danger-solid" disabled={!acked} onClick={() => { setAsk(false); finish(null, true); }}>재설정하기 <Kbd keys="⌘↵" /></button></>}>
           <ul className="au-warn">
             <li><Icon.Exit size={15} /><span>로그인된 기기에서는 모두 로그아웃돼요.</span></li>
             <li><Icon.Lock size={15} /><span>이전 메시지는 볼 수 없을 수 있어요.</span></li>
@@ -404,6 +413,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     const t = setInterval(() => { setNow(Date.now()); if (Date.now() >= locked.until) setLocked(null); }, 1000);
     return () => clearInterval(t);
   }, [locked]);
+  // 막힘은 그 이메일에 대한 것: 이메일이 달라지면 남은 시간 표시를 지웁니다.
+  useEffect(() => { if (locked && form.email.trim().toLowerCase() !== locked.email) setLocked(null); }, [form.email, locked]);
   // 다시 받기까지 남은 초: 기다리는 동안만 1초마다 다시 셉니다.
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   useEffect(() => {
@@ -468,7 +479,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
       // 인증번호가 틀렸거나 너무 자주 받음: 남은 횟수·기다릴 안내를 보여 줍니다.
       else if (!signedUp && ['bad_code', 'too_many_codes'].includes(err.code)) setError({ message: signupCodeError(err), code: err.code, field: 'code' });
       // 관리자가 재설정한 임시 비밀번호로 들어왔으면 새 비밀번호를 정하는 화면으로 바꿉니다.
-      else if (err.code === 'locked' && Number(err.detail?.retryAfter) > 0 && !signup) { const span = Number(err.detail.retryAfter) * 1000; setNow(Date.now()); setLocked({ until: Date.now() + span, span }); }
+      else if (err.code === 'locked' && Number(err.detail?.retryAfter) > 0 && !signup) { const span = Number(err.detail.retryAfter) * 1000; setNow(Date.now()); setLocked({ until: Date.now() + span, span, email: form.email.trim().toLowerCase() }); }
       else if (err.code === 'must_change') { setNewPw(''); setNewPw2(''); setResetInfo(err.detail || null); setMode('reset'); }
       // 가입은 됐는데 이어서 한 로그인만 실패했으면 로그인 화면으로 바꿉니다(가입 화면에서 다시 누르면 "이미 가입한 이메일"이 뜨므로).
       else if (signedUp) { setMode('login'); setCodeSent(null); setError({ message: '가입은 됐어요. 로그인해 주세요.', code: err.code }); }
@@ -487,7 +498,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     setError(null);
     setBusy(true);
     try {
-      onLoggedIn(await window.room.resetFinish(form.email, form.password, newPw));
+      onLoggedIn(await window.room.resetFinish(form.email, form.password, newPw, keep));
     } catch (err) {
       setError({ message: err.message, code: err.code });
     } finally {
@@ -499,13 +510,9 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   useEffect(() => {
     if (!waiting) return undefined;
     const t = setInterval(async () => {
-      try {
-        onLoggedIn(await window.room.login(creds.current.email, creds.current.password));
-      } catch (err) {
-        if (['pending', 'offline', 'server_busy'].includes(err.code)) return; // 잠깐 끊긴 것은 기다립니다.
-        setMode('login');
-        setError({ message: err.code === 'disabled' ? '관리자가 가입 신청을 받지 않았어요. 관리자에게 문의해 주세요.' : err.message, code: err.code });
-      }
+      const r = await checkWaiting(window.room, creds.current, keep);
+      if (r.user) onLoggedIn(r.user);
+      else if (r.error) { setMode('login'); setError(r.error); }
     }, 5000);
     return () => clearInterval(t);
   }, [waiting]);
@@ -577,7 +584,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   if (recovering) {
     return (
       <Shell {...base} scene={recScene.scene} info={recScene.info} recovery>
-        <PasswordRecovery serverUrl={serverUrl} initialEmail={form.email} pwMin={pwMin} trustedDeviceRecovery={trustedDeviceRecovery}
+        <PasswordRecovery serverUrl={serverUrl} initialEmail={form.email} pwMin={pwMin} trustedDeviceRecovery={trustedDeviceRecovery} keep={keep}
           onBack={() => switchMode('login')} onLoggedIn={onLoggedIn} onScene={(scene, info) => setRecScene({ scene, info })} />
       </Shell>
     );
@@ -614,17 +621,17 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
               </div>
             )}
             <Fld label="회사 이메일" htmlFor="email" bad={bad('email')}>
-              <input id="email" className="input au-in" type="email" autoComplete="email" autoFocus={!signup && !form.email} value={form.email} onChange={set('email')} placeholder="name@company.com" spellCheck="false" required />
+              <input id="email" className="input au-in" type="email" autoComplete="email" autoFocus={!signup && !form.email} value={form.email} onChange={set('email')} placeholder="name@company.com" spellCheck="false" required disabled={!signup && !!locked} />
             </Fld>
             <Fld label="비밀번호" htmlFor="password" bad={bad('password')}
               aside={!signup && <button type="button" className="au-link sm" disabled={busy} onClick={openRecovery}>비밀번호를 잊었나요?</button>}>
               <PwInput id="password" autoComplete={signup ? 'new-password' : 'current-password'} autoFocus={!signup && !!form.email} value={form.password} onChange={set('password')}
-                minLength={signup ? pwMin : undefined} placeholder={signup ? `${pwMin}자 이상` : undefined} show={showPw} onToggle={() => setShowPw(!showPw)} disabled={busy} />
+                minLength={signup ? pwMin : undefined} placeholder={signup ? `${pwMin}자 이상` : undefined} show={showPw} onToggle={() => setShowPw(!showPw)} disabled={busy || (!signup && !!locked)} />
               {signup && <Meter pw={form.password} min={pwMin} />}
             </Fld>
             {!signup && (
               <div className="au-row">
-                <button type="button" className={`ck au-keep${keep ? ' on' : ''}`} aria-pressed={keep} disabled={busy} onClick={() => setKeep(!keep)}>
+                <button type="button" className={`ck au-keep${keep ? ' on' : ''}`} aria-pressed={keep} disabled={busy || !!locked} onClick={() => setKeep(!keep)}>
                   <span className="box"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" /></svg></span><span>로그인 유지</span></button>
                 <small className="au-muted grow">{keep ? '이 Mac에서 다음에도 바로 열려요' : '앱을 끄면 로그아웃돼요'}</small>
               </div>

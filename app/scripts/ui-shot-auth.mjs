@@ -38,7 +38,7 @@ const SET_AUTH = (patch) => `(() => {
   // 대표 값 확인: 훅 순서가 어긋났으면(상태를 더하거나 뺐으면) 엉뚱한 칸을 바꾸지 않고 멈춥니다.
   const val = (n) => hooks[names.indexOf(n)]?.memoizedState;
   if (typeof val('mode') !== 'string' || typeof val('form') !== 'object' || typeof val('approval') !== 'boolean' || typeof val('pwMin') !== 'number') return 'Auth 상태 순서가 달라요(AUTH_STATE 를 고쳐 주세요)';
-  for (const [k, v] of Object.entries(patch)) { const i = names.indexOf(k); if (i < 0 || !hooks[i]) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__merge ? (old) => ({ ...old, ...v.__merge }) : typeof v === 'object' && v && v.__future ? Date.now() + v.__future : typeof v === 'object' && v && v.__lock ? { until: Date.now() + v.__lock, span: 600000 } : v); }
+  for (const [k, v] of Object.entries(patch)) { const i = names.indexOf(k); if (i < 0 || !hooks[i]) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__merge ? (old) => ({ ...old, ...v.__merge }) : typeof v === 'object' && v && v.__future ? Date.now() + v.__future : typeof v === 'object' && v && v.__lock ? { until: Date.now() + v.__lock, span: 600000, email: v.email || 'me@example.com' } : typeof v === 'object' && v && v.__tomorrow ? (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(v.__tomorrow[0], v.__tomorrow[1], 0, 0); return { ...v.info, expiresAt: d.toISOString() }; })() : v); }
   return 'ok';
 })()`;
 
@@ -99,7 +99,7 @@ const stepsRun = async (ui, list) => {
     else if (step.savedAccounts) { const r = await ui.read(SET_SAVED(step.savedAccounts)); if (r !== 'ok') throw new Error('저장된 계정 지정 실패: ' + r); }
     else if (step.stopServer) await h.stopServer();
     else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
-    await delay(SETTLE);
+    await delay(step.settle ?? SETTLE);
   }
 };
 const reload = async (ui) => { await ui.call('Page.reload'); await delay(1200); await ui.has('.auth', 20000).catch(() => {}); await delay(SETTLE); };
@@ -122,7 +122,7 @@ try {
     if (!h.server) { await h.startServer(); }
     await reload(ui);
     await stepsRun(ui, scene.steps || []);
-    await delay(SETTLE);
+    if (!scene.quick) await delay(SETTLE); // quick: 마지막 단계가 곧 바뀌는 상태(승인 기다림 확인은 1초 뒤)라 바로 찍음
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(file, Buffer.from(shot.result.data, 'base64'));

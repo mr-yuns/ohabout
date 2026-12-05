@@ -44,7 +44,7 @@ test('⌘Q 흐름: 한 번만 묻고(끝내기 = 0, 취소 = 1), 끄기로 하�
   assert.doesNotMatch(confirm, /hasLeftovers|leftoverQuitText|whenIdle/, '남은 것만 있을 때 따로 묻거나 일이 끝나기를 기다리지 않음');
   const quit = main.slice(main.indexOf("app.on('before-quit'"), main.indexOf('// 메인 프로세스가 다른 길로 끝날 때'));
   assert.match(quit, /if \(quitChecking\) return;/);
-  assert.match(quit, /if \(!go && !quitDecided\) return;[^\n]*\n\s*quitDecided = true;\n\s*quitNow\?\.\('cancel'\);[^\n]*\n\s*armQuitDeadline\(\);\n\s*await orchestrator\.stopForQuit\(\);\n\s*quitReady = true;\n\s*quitAgain\(\);/);
+  assert.match(quit, /if \(!go && !quitDecided\) return;[^\n]*\n\s*quitDecided = true;\n\s*quitNow\?\.\('cancel'\);[^\n]*\n\s*armQuitDeadline\(\);\n\s*await orchestrator\.stopForQuit\(\);\n\s*await keepPurge\.logoutAll\(\)[^\n]*\n\s*quitReady = true;\n\s*quitAgain\(\);/);
   assert.match(quit, /\.catch\(\(e\) => \{[^\n]*armQuitDeadline\(\); quitReady = true; quitAgain\(\); \}\)/);
   // 실제 ⌘Q 는 macOS 의 끝내기 확인 중에 before-quit 이 불리므로, 다시 끄기는 그 호출이 끝난 다음 차례에(겹친 끄기가 무시되지 않게)
   assert.match(main, /function quitAgain\(\) \{\n  setTimeout\(\(\) => app\.quit\(\), 0\);\n\}/);

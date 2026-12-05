@@ -116,7 +116,10 @@ try {
   const before = process.env.VITE_ROOM_URL;
   process.env.VITE_ROOM_URL = origin;
   try { await build({ root: mobileDir, mode: 'debug', logLevel: 'silent', build: { outDir: dist, emptyOutDir: true } }); } finally { if (before === undefined) delete process.env.VITE_ROOM_URL; else process.env.VITE_ROOM_URL = before; }
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`] });
+  // --server-options: 임시 서버에 더 넘길 설정(JSON). 공개 모드(비밀번호 10자 이상)로 찍을 때 씁니다.
+  const extra = opt['server-options'] ? JSON.parse(opt['server-options']) : {};
+  if (extra.mailer) extra.mailer = { ...extra.mailer, send: async () => {} };
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`], ...extra });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {

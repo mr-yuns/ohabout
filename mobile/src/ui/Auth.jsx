@@ -40,8 +40,9 @@ function Code({ n, value, onChange, label }) {
 /** 이 폰에 로그인해 둔 다른 계정(계정 전환으로 세워 둔 것): 누르면 비밀번호 없이 그 계정으로 */
 function SavedAccounts({ room, setProblem, setEmail }) {
   const [list, setList] = useState([]);
+  const [expired, setExpired] = useState({}); // 로그인이 끝난 저장된 계정 { [key]: true }
   const load = () => room.accounts().then((l) => setList(l.filter((a) => !a.current))).catch(() => setList([]));
-  useEffect(() => { load(); }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {}); }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list.length) return null;
   const pick = async (a) => {
     setProblem('');
@@ -55,7 +56,7 @@ function SavedAccounts({ room, setProblem, setEmail }) {
           <div key={a.key} className="m-savedrow saved-account">
             <Busy className="saved-account-pick" onClick={() => pick(a)} onError={(e) => setProblem(errorText(e))} aria-label={`${a.name || a.email}(으)로 전환`}>
               <span className={`avatar tone${a.tone ?? toneOf(a.userId ?? a.key)}`}>{String(a.name || a.email)[0]}</span>
-              <span className="tx"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
+              <span className="tx"><b className="saved-account-name">{a.name || a.email}</b><small className={`saved-account-sub${expired[a.key] ? ' warnt' : ''}`}>{expired[a.key] ? '그 계정은 다시 로그인해야 해요.' : a.email}</small></span>
               <Ico n="chev" s={16} />
             </Busy>
             <Busy className="m-savedx saved-account-remove" onClick={async () => { await room.forgetParked(a.key); await load(); }} aria-label={`${a.name || a.email} 계정을 이 폰에서 빼기`}><Ico n="x" s={16} /></Busy>
@@ -301,6 +302,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
   const submit = async (event) => {
     event.preventDefault();
     if (busy || device.state === 'waiting') return;
+    if (!device.pending && (!next || !again)) { setProblem('새 비밀번호를 입력해 주세요.'); return; }
     if (next !== again && !device.pending) { setProblem('새 비밀번호 두 칸이 서로 달라요.'); return; }
     setBusy(true);
     setProblem('');
@@ -347,12 +349,13 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         {device.notice && <p className="m-note" role="status">{device.notice}</p>}
         {accountOnly && <p className="m-note">로그인된 기기 없이 재설정하면 다른 기기에서 모두 로그아웃되고, 이전 메시지는 볼 수 없을 수 있어요.</p>}
         {problem ? <Err>{problem}</Err> : null}
-        <Go busy={busy} busyText="처리하는 중" disabled={busy || device.state === 'waiting' || (!device.pending && (!next || !again))}>
+        <Go busy={busy} busyText="처리하는 중" disabled={busy || device.state === 'waiting'}>
           {device.state === 'approved' || accountOnly || !trustedDeviceRecovery ? '새 비밀번호로 로그인' : '로그인된 기기로 확인 요청'}
         </Go>
         {device.pending ? <button type="button" className="m-link" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => { device.clear(); setProblem(''); }}>새 기기 로그인 요청 취소</button>
           : trustedDeviceRecovery && <button type="button" className="m-link" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => setAccountOnly(!accountOnly)}>{accountOnly ? '로그인된 기기로 확인' : '로그인된 기기가 없어요'}</button>}
       </form>
+      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 8 }} disabled={busy || device.pending} onClick={() => { setStep(2); setProblem(''); }}>이메일 확인으로 돌아가기</button>
     </Scr>
   );
 }
