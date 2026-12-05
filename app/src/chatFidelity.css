@@ -76,15 +76,14 @@
 .thread-panel .thread-root { margin-bottom: 8px; padding: 12px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-soft); }
 .thread-panel .thread-root .msg { margin-top: 0; padding: 0 8px; }
 .thread-panel .thread-count { margin: 16px 4px 8px; font-size: var(--fs-chip); font-weight: 500; }
-.thread-panel .thread-count::after { content: none; }
 .thread-panel .msg { grid-template-columns: 28px minmax(0, 1fr); padding: 4px 8px; margin: 0; }
 .thread-panel .msg .avatar.md { width: 28px; height: 28px; font-size: var(--fs-sm); }
 .thread-panel .thread-dock { padding: 0 12px 12px; }
 
 /* ---------- 좁은 창: 본문 카드 700px 이하면 옆 칸이 카드 전체를 덮고 머리에 ‹ 채널 이름 ---------- */
-.c-pback { display: none; flex: none; align-items: center; gap: 2px; max-width: 45%; height: 28px; padding: 0 8px 0 4px; margin-right: 4px; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
+.c-pback { display: none; flex: none; align-items: center; gap: 2px; max-width: 45%; height: 28px; padding: 0 8px 0 4px; margin-right: 4px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 500; }
 .c-pback span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.c-pback:hover { background: var(--hover); }
+.c-pback:hover { background: var(--accent-soft); }
 .chat-pane[data-narrow] .c-pback { display: inline-flex; }
 .chat-pane[data-narrow] > .pane, .chat-pane[data-narrow] > .pane.float { position: absolute; top: 0 !important; right: calc(var(--gap-card) + 1px) !important; bottom: calc(var(--gap-card) + 1px) !important; left: 1px !important; width: auto !important; max-width: none; z-index: 8; border-radius: 0 0 var(--r-in) var(--r-in); box-shadow: none; background: var(--bg); }
 .chat-pane[data-narrow] > .pane > .split-handle { display: none; }
@@ -100,8 +99,16 @@
 
 /* 스레드 입력칸 '채널에도 보내기' */
 .c-also { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-size: var(--fs-chip); color: var(--sub); white-space: nowrap; cursor: pointer; }
-.c-also input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.c-also input { appearance: none; position: relative; flex: none; width: 15px; height: 15px; margin: 0; border: 1.5px solid var(--muted); border-radius: var(--r-key); background: transparent; cursor: pointer; transition: background var(--dur-fast), border-color var(--dur-fast); }
+.c-also input:checked { background: var(--accent); border-color: var(--accent); }
+.c-also input:checked::after { content: ""; position: absolute; left: 3.5px; top: .5px; width: 3.5px; height: 7px; border: solid var(--on-accent); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.c-also input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .thread-panel .composer-keys { display: none; }
 .from-thread { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; }
 .from-thread:hover { color: var(--ink); }
 .msg.mine > .from-thread { align-self: flex-end; margin-right: 8px; }
+
+/* 에이전트 연결 카드의 초록 점(연결한 에이전트가 있을 때)·막대 내 아바타의 접속 점(시안 c-live·rb-me .pres) */
+.side-foot { position: relative; }
+.side-foot-live { position: absolute; right: 10px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.rail-me .presence { border-color: var(--surface); }

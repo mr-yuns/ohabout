@@ -44,7 +44,7 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
   return (
     <>
       <RailButton label={`${user.name} 계정`} className="rail-me" active={!!anchor} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
-        <Avatar id={user.id} name={user.name} size="sm" />
+        <span className="avatar-wrap"><Avatar id={user.id} name={user.name} size="sm" /><i className="presence" /></span>{/* 내 계정은 늘 접속 중(시안 rb-me) */}
       </RailButton>
       {/* 사용법(한 번·두 번 누르기)은 목록 위 글 대신 줄 말풍선으로 둬요(Slack 처럼 목록만, 최종 디자인 검토 취향 2) */}
       {anchor && (

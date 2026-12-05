@@ -550,8 +550,8 @@ test('네 번째 검토: 겹쳐 뜨는 칸은 하나(옆 칸을 잠깐 열면 �
 test('마무리: 미리보기 입력 상자는 실제 입력칸이 접히는 너비(274 이하)에서 같은 114px. 칸을 나누지 않은 한 책상·별도 창은 예전 규칙(함께 줄이기)', () => {
   const css = src('src/shell.css');
   assert.match(css, /\.chat-preview \.dock \{ container-type: inline-size; container-name: preview-dock; \}\n@container preview-dock \(max-width: 274\.9px\) \{ \.chat-preview \.dock \.chat-preview-composer \{ height: calc\(90px \+ max\(var\(--cmp-minh\), var\(--fs-reading\) \* 1\.55\)\); \} \}/);
-  // 실제 입력칸 접힘 경계: styles.css 의 540px 규칙(글 단추는 아이콘만) 아래에서 도구 줄 단추 합이 254 — 바뀌면 위 값도 같이
-  assert.match(src('src/styles.css'), /@container composer \(max-width: 540px\) \{\n  \.composer-row \.tool-btn:not\(\.icon\) \{ width: 28px;/);
+  // 실제 입력칸 접힘 경계: styles.css 의 468px 규칙(글 단추는 아이콘만) 아래에서 도구 줄 단추 합이 254 — 바뀌면 위 값도 같이
+  assert.match(src('src/styles.css'), /@container composer \(max-width: 468px\) \{\n  \.composer-row \.tool-btn:not\(\.icon\) \{ width: 28px;/);
   const app = src('src/App.jsx');
   assert.doesNotMatch(app, /foldRoom/); // 다섯 번째 검토: 한 책상까지 넓힌 결정은 거둠(깜빡임·스레드 나란히 회귀)
   assert.match(app, /squeeze: !paneRule, overWidth: paneRule \? chatDeskW : 0/);

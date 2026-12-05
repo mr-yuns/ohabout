@@ -117,7 +117,7 @@ export const PHONE_DMS = [
   { key: 'park', with: 'park', msgs: [[[11, 26, 17, 0], 'park', '테스트 결과 공유드려요. 결제 2건이 실패했어요']] },
 ];
 export const DMS = [
-  { key: 'lee', with: 'lee', msgs: [
+  { key: 'lee', with: 'lee', favorite: true, msgs: [
     [D(15, 38), 'lee', '나주인 님, 배포 공지 초안 봐 주실 수 있어요?'],
     [D(15, 39), 'lee', '회의실 예약했어요. 4시에 봬요.'],
     [D(15, 41), 'me', '네, 지금 볼게요'],
@@ -191,7 +191,7 @@ export const FLOW = {
 };
 // 서비스 봇 글을 올리는 봇(주인: lee). 채널에 붙여 두고 글을 올려요.
 export const SVC_POSTERS = { 'deploy-note': { name: '배포 알리미', handle: 'deploy-alert', owner: 'lee', rooms: ['deploy', 'ops'] } };
-export const GROUPS = [['출시', ['deploy', 'ops']], ['디자인', ['design', 'dm-choi']]]; // dm- 으로 시작하는 것은 다이렉트 메시지
+export const GROUPS = [['출시', ['deploy', 'ops']], ['디자인', ['design', 'dm-choi']], ['자주 연락', ['dm-lee', 'dm-kim']]]; // dm- 으로 시작하는 것은 다이렉트 메시지
 // 기준에는 있지만 앱에서 만들 수 없어 넣지 못한 것(보고용)
 export const GAPS = [
   '봇 글은 봇 주인 계정이 올리고 호출 상태는 서버 표에 직접 적었어요(AI 를 실행하지 않음). 봇이 "생각 중"인 줄은 앱이 봇을 부른 글 아래에 보이는 "조사하고 있어요" 줄로 나옴',
@@ -414,6 +414,8 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     if (dm.muted) await soft('알림 끔', () => me.api('PATCH', `/api/rooms/${roomId}/prefs`, { muted: true }));
     if (dm.favorite) await soft('즐겨찾기', () => me.api('PATCH', `/api/rooms/${roomId}/prefs`, { favorite: true }));
     roomTimes.set(roomId, { created: at(11, 20, 8, 0), last: 0, key: 'dm-' + dm.key, unread: dm.unread ?? 0, sent: [] });
+    // 다이렉트 메시지 구성원의 역할(글 머리의 "역할 · 시각"): 채널은 입장할 때 정해지지만 다이렉트는 비어 있어 프로필 직함으로 채워요
+    for (const k of ['me', dm.with]) db.prepare('UPDATE members SET role = ? WHERE room_id = ? AND user_id = ?').run(PEOPLE[k].title, roomId, P[k].id);
     await P[dm.with].c.vault.sync();
     await me.vault.sync();
     await sendAll(roomId, dm.msgs, dm.key + ' 다이렉트', ['me', dm.with], 'dm-' + dm.key);

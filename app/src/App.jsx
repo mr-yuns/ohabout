@@ -6,6 +6,7 @@ import { defaultAiTries, saveMine, shouldApplyDefaultAi } from './lib/roomAi.js'
 import { aiNeedBlock, createAiGate } from './lib/aiFirst.js';
 import { sentenceLines } from './lib/lines.js';
 import BookmarksDialog from './dialogs/BookmarksDialog.jsx';
+import ThreadsDialog from './dialogs/ThreadsDialog.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearProfiles, rememberProfiles } from './lib/profiles.js';
@@ -3334,7 +3335,7 @@ export default function App() {
   if (fns.rooms !== rooms || fns.archived !== archived) {
     const all = rooms;
     const arch = archived;
-    Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.title || '알 수 없는 곳'; } });
+    Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.dm?.name || r?.title || '알 수 없는 곳'; } });
   }
   const okKey = `${space?.id ?? ''}|${space?.isDefault ? 1 : 0}|${spaceRooms.map((r) => r.id).join(',')}`;
   if (fns.key !== okKey) {
@@ -3677,7 +3678,7 @@ export default function App() {
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}
-        quick={{ turnN: turns.count || 0, threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, bookmarkN: bookmarkRefs.length, onTurn: () => { loadTurnNow(); setOverlay({ type: 'myTurn' }); }, onThreads: () => showList('alerts'), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
+        quick={{ turnN: turns.count || 0, threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, bookmarkN: bookmarkRefs.length, onTurn: () => { loadTurnNow(); setOverlay({ type: 'myTurn' }); }, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
@@ -3793,6 +3794,7 @@ export default function App() {
       </Suspense>}
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
+      {overlay?.type === 'threads' && <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
       {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
         sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}

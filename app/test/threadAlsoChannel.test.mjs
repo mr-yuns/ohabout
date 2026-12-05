@@ -15,7 +15,7 @@ test('스레드 답글을 채널에도: 입력칸 체크 → postThread 가 채�
   assert.doesNotMatch(app, /meta: \{ fromThread: also\.rootId[^}]*aiMentions/);
   assert.match(read('../src/components/Composer.jsx'), /setAlsoChannel\(false\);/); // 보낸 뒤 체크를 끔
   assert.match(app, /const \{ alsoChannel, \.\.\.rest \} = body;/); // 서버로는 alsoChannel 을 보내지 않음
-  assert.match(read('../core/content.mjs'), /'fromThread', 'fromThreadFiles'\]/);
+  assert.match(read('../core/content.mjs'), /'fromThread', 'fromThreadFiles', 'draftId'\]/);
   assert.match(read('../src/components/Message.jsx'), /m\.meta\?\.fromThread != null && !m\.threadId/);
   assert.match(read('../../server/src/server.js'), /meta\.fromThread = from\.id;/);
   const phone = read('../../mobile/src/ui/RoomScreen.jsx');

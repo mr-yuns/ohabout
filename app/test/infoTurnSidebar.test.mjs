@@ -36,7 +36,7 @@ test('다른 방에서 안 읽은 글이 지워지거나 고쳐지면 방 목록
 test('키보드 방 이동은 사이드바에 보이는 순서(고정·정렬)를 따르고, 보이지 않는 다이렉트 메시지로는 뒤로 가지 않음', () => {
   assert.match(app, /const listed = freezeOrder\(sp \? roomsRef\.current\.filter\(\(r\) => visibleInSpace\(r, sp\)\) : roomsRef\.current, nav\.frozen\);/);
   // 지금 목록(홈·채널·다이렉트 메시지)과 그 목록의 묶음(최근에 본 것·고른 그룹)도 넘겨 sidebarOrder 가 화면과 같은 순서를 계산해요.
-  assert.match(read('src/components/Sidebar.jsx'), /if \(navRef\) navRef\.current = \{ frozen: frozen \|\| \(sort === 'recent' \? null : sorted\.map\(\(r\) => r\.id\)\), key: '', list, recent, groups: chatGroups, groupSel, secFold \};/);
+  assert.match(read('src/components/Sidebar.jsx'), /if \(navRef\) navRef\.current = \{ frozen: frozen \|\| \(sort === 'recent' \? null : sorted\.map\(\(r\) => r\.id\)\), key: '', list, recent, groups: chatGroups, groupSel, secFold: \{ fav: !!secFold\[`\$\{list\}:fav`\], ch: !!secFold\[`\$\{list\}:ch`\], dm: !!secFold\[`\$\{list\}:dm`\] \} \};/);
   assert.match(app, /const order = sidebarOrder\(shown, \{ space: sp, spaces: spacesRef\.current, folded, list: nav\.list, recent: nav\.recent, groups: nav\.groups, groupSel: nav\.groupSel, secFold: nav\.secFold \}\);/);
   assert.match(app, /const known = \(x\) => x != null && roomsRef\.current\.some\(\(r\) => r\.id === x && dmShown\(r\)\);/);
 });

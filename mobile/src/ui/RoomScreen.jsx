@@ -519,11 +519,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     if (svc.error) { haptic('bad'); draft.update({ error: svc.error }); return null; }
     if (newer.current) { draft.position = null; initialPosition.current = null; load(true); } // 예전 범위를 보던 중이면 최신으로 가서 보낸 글이 보이게
     const withCopy = alsoRef.current && !!threadId;
-    if (withCopy) setAlsoChannel(false); // 보낸 글마다 다시 골라요
-    return draft.post((fields, cid) => {
+    const posted = draft.post((fields, cid) => {
       const body = requestBody({ ...fields, clientId: cid });
       return outItem({ roomId, threadId, body, text: fields.text, files: fields.files, me, cid, also: withCopy ? { rootId: Number(threadId), body: body.body, files: (body.files || []).length } : null });
     }, deliver);
+    if (posted && withCopy) setAlsoChannel(false); // 보낸 글마다 다시 골라요(첨부를 올리는 중이라 보내지 못했으면(null) 체크를 그대로 둬요)
+    return posted;
   };
   const deliverRef = useRef(deliver);
   deliverRef.current = deliver;
@@ -693,6 +694,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
                 <Message
                   m={m} room={room} roomId={roomId} place={roomKind(snap.room)} canPublishActivity={canWrite && !snap.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={names} byId={byId} people={people} letters={letters} inThread={!!threadId}
                   cont={!newDay && !unread && continues(prev, m)} root={!!threadId && i === 0}
+                  afterDraft={!newDay && !unread && !!prev && m.meta?.draftId != null && prev.id === m.meta.draftId}
                   replyAbove={!!prev && m.meta?.replyTo === prev.id}
                   stamp={stampOf(m, rendered[i + 1])}
                   openedAt={openedAt.current}
