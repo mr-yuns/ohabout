@@ -4001,7 +4001,8 @@ export default function App() {
       )}
       {overlay?.type === 'feedback' && <FeedbackDialog onClose={close} onToast={notify} />}
       {overlay?.type === 'settings' && (
-        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify}
+        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms}
+          onRoomMute={async (id, muted) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { muted }); applyPrefs(id, p); } catch (e) { notify(e.message, null, 'error'); } }}
           onUser={setUser} onUsersChanged={() => { loadRooms().catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {
             // 저장에 실패하면 스위치·입력칸은 저장된 값 그대로이고(반환값 없음), 메인이 준 이유를 짧게 알립니다.

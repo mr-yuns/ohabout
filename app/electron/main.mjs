@@ -5015,6 +5015,19 @@ const prefsNow = () => {
   return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
 };
 handle('prefs:get', () => prefsNow());
+// 설정 › 알림 › 시험 알림: 알림이 이 Mac 에서 어떻게 보이는지 바로 띄워 봅니다. 받는 시간·방해 금지와 상관없이 띄우고, 알림 읽기 권한은 macOS 가 정해요(앱이 읽을 수 없음).
+handle('notify:test', () => {
+  if (!Notification.isSupported()) return { shown: false };
+  new Notification({ title: '시험 알림', body: '알림이 이렇게 보여요.' }).show();
+  return { shown: true };
+});
+// 설정 › 화면 › 글자 크기: 메뉴의 보기·⌘− ⌘+ ⌘0 과 같은 값(chatFontSize)을 읽고 바꿔요. 바꾸면 모든 창에 알려요(ui:chatFontSize).
+handle('chatFont:get', () => chatFontSize(store.get('chatFontSize')));
+handle('chatFont:step', (command) => {
+  if (!['chatFontUp', 'chatFontDown', 'chatFontReset'].includes(command)) throw new Error('알 수 없는 글자 크기 동작이에요.');
+  changeChatFont(command, null);
+  return chatFontSize(store.get('chatFontSize'));
+});
 handle('prefs:defaultWorkFolder', () => { needUser(); return defaultWorkFolderNow(); });
 // 링크 미리보기: 설정에서 꺼 두었으면 가져오지 않습니다. 실패하면 null(카드 없이 둠).
 handle('link:preview', (url) => ((store.get('prefs') || {}).linkPreview === false ? null : cachedPreview(cleanText(url, 2000, '주소'))));

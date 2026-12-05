@@ -70,3 +70,49 @@
 .page.settings .set-profile-text b { font-size: var(--fs-md2); }
 .page.settings .set-profile-text span { font-size: var(--fs-xs2); }
 .page.settings .set-search { height: 32px; }
+
+/* 알림: 시험 알림 단추 줄, 채널별 알림 예외 */
+.set-gdesc { margin: -12px 0 -4px; max-width: none; }
+.set-mute { gap: 12px; justify-content: flex-start; }
+.set-mute .set-title-wrap { flex: 1; min-width: 0; }
+.set-mute-face { flex: none; display: grid; place-items: center; }
+.set-pick { height: 30px; flex: none; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--shadow-soft); padding: 0 8px 0 10px; display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-sm2); color: var(--ink); white-space: nowrap; }
+.set-pick:hover:not(:disabled) { border-color: var(--muted); background: var(--panel); }
+.set-pick[aria-expanded="true"] { border-color: var(--accent); box-shadow: var(--ring); }
+.set-pick:disabled { opacity: .5; }
+.set-pick > svg { color: var(--muted); }
+.set-addline { width: 100%; border: 0; border-top: 1px solid var(--line-soft); background: transparent; height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 16px; color: var(--accent-ink); font-size: var(--fs-sm2); font-weight: 500; text-align: left; }
+.set-addline:first-child { border-top: 0; }
+.set-addline:hover:not(:disabled) { background: var(--accent-soft); }
+.set-addline:disabled { opacity: .5; }
+
+/* 화면: 글자 크기 줄, 오른쪽 미리보기 칸 */
+.set-look { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px 20px; align-items: start; }
+.set-look > h2, .set-look > .set-sub { grid-column: 1 / -1; }
+.set-look-c { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.set-look-pv { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; }
+.set-cap { font-size: var(--fs-xs2); color: var(--sub); display: inline-flex; gap: 6px; align-items: center; }
+.set-step { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); padding: 2px; background: var(--surface); box-shadow: var(--shadow-soft); }
+.set-step .icon-btn { width: 26px; height: 26px; }
+.set-step .icon-btn:disabled { opacity: .35; }
+.set-stepv { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--fs-sm2); }
+.set-pv { border-radius: var(--r-card); border: 1px solid var(--line-strong); background: var(--bg); box-shadow: var(--shadow-menu); overflow: hidden; font-size: var(--pv-f); line-height: 1.5; transition: font-size .25s var(--ease-out); }
+.set-pv-head { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.set-pv-head b { font-weight: 600; }
+.set-pv-head span:last-child { color: var(--sub); font-size: var(--fs-xs2); margin-left: auto; }
+.set-pv-msgs { padding: 12px; display: flex; flex-direction: column; gap: var(--pv-gap); transition: gap .3s var(--ease-out); }
+.set-pv-msg { display: flex; gap: 8px; min-width: 0; }
+.set-pv-msg > div { min-width: 0; }
+.set-pv-msg b { font-weight: 600; }
+.set-pv-msg .m { color: var(--sub); font-size: .85em; margin-left: 5px; }
+.set-pv-msg p { margin: 0; overflow-wrap: anywhere; }
+.set-pv-msg .avatar { flex: none; width: 26px; height: 26px; font-size: var(--fs-xs); }
+.set-pv-msg.me { justify-content: flex-end; }
+.set-pv-bub { background: var(--accent-soft); padding: 5px 10px; border-radius: 12px 12px 4px 12px; }
+.set-pv-at { color: var(--accent-ink); background: var(--accent-soft); border-radius: var(--r-chip); padding: 0 3px; }
+.set-pv-link { display: flex; gap: 8px; margin-top: 5px; border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 6px; background: var(--surface); }
+.set-pv-link i { width: 34px; height: 34px; border-radius: var(--r-chip); background: var(--accent-soft); flex: none; }
+.set-pv-link b { display: block; font-size: .92em; }
+.set-pv-link small { color: var(--sub); font-size: .8em; }
+.set-pv-url { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 1180px) { .set-look { grid-template-columns: minmax(0, 1fr); } .set-look-pv { position: static; } }

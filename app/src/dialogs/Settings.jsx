@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
-import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_MEMORY_HELP, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
+import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
 import { roomWord, unnamed } from '../../core/roomTerms.mjs';
 import { pairedSettings } from '../../core/settingsSync.mjs';
@@ -722,7 +723,52 @@ function KeywordRow({ keywords, onPrefs }) {
 }
 
 // 설정 › 알림: 알림·방해 금지·알림 받는 시간·키워드, Dock.
-function Notify({ prefs, onPrefs }) {
+// 채널별 알림 예외: 알림을 끈 대화를 한곳에 모아 바꿉니다(대화 메뉴의 "알림 끄기"와 같은 값). 끈 대화도 멘션·질문·키워드는 알려요.
+function MuteExceptions({ rooms, onRoomMute }) {
+  const list = mutedRooms(rooms);
+  const options = muteCandidates(rooms);
+  const [menu, setMenu] = useState(null); // { el, id } 줄 메뉴 / { el } 더하기 메뉴
+  const [busy, setBusy] = useState(false);
+  const run = async (id, muted) => { setMenu(null); setBusy(true); try { await onRoomMute(id, muted); } finally { setBusy(false); } };
+  return (
+    <>
+      <h3>채널별 알림 예외{list.length > 0 && <span className="set-count">{list.length}</span>}</h3>
+      <p className="set-row-desc set-gdesc">채널 정보나 사이드바 메뉴에서 알림을 끈 채널이 여기에 모여요.</p>
+      <div className="set-rows" data-k="mutes">
+        {list.length === 0 && <div className="set-row"><span className="hint">모든 채널에서 위 설정대로 알려요.</span></div>}
+        {list.map((r) => (
+          <div key={r.id} className="set-row set-mute">
+            <span className="set-mute-face" aria-hidden="true">{r.dm ? <Avatar id={r.dm.userId} name={r.dm.name} size="xs" /> : <RoomTile id={r.id} title={r.title} size={24} />}</span>
+            <SetTitle title={r.title} desc="나를 부른 글과 질문, 키워드만 알려요." />
+            <button type="button" className="set-pick" disabled={busy} aria-haspopup="menu" aria-label={`${r.title} 알림 방식`} onClick={(e) => setMenu({ el: e.currentTarget, id: r.id })}><Icon.At size={13} />멘션만<Icon.Down size={12} /></button>
+          </div>
+        ))}
+        <button type="button" className="set-addline" disabled={busy || !options.length} aria-haspopup="menu" onClick={(e) => setMenu({ el: e.currentTarget })}><Icon.Plus size={14} />채널 더하기</button>
+      </div>
+      {menu?.id && (
+        <Menu anchor={menu.el} align="right" width={200} onClose={() => setMenu(null)}>
+          <MenuItem icon={<Icon.Bell size={15} />} onClick={() => run(menu.id, false)}>모든 글</MenuItem>
+          <MenuItem icon={<Icon.At size={15} />} checked onClick={() => setMenu(null)}>멘션만</MenuItem>
+        </Menu>
+      )}
+      {menu && !menu.id && (
+        <Menu anchor={menu.el} width={240} onClose={() => setMenu(null)}>
+          {options.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={18} />} onClick={() => run(r.id, true)}>{r.title}</MenuItem>)}
+        </Menu>
+      )}
+    </>
+  );
+}
+
+function Notify({ prefs, onPrefs, rooms, onRoomMute, onToast }) {
+  const [testing, setTesting] = useState(false);
+  const sendTest = async () => {
+    setTesting(true);
+    try {
+      const r = await window.room.notifyTest();
+      onToast?.(r?.shown ? '시험 알림을 보냈어요. 안 보이면 macOS 시스템 설정의 알림에서 ohabout 을 켜 주세요.' : '이 Mac에서는 알림을 띄울 수 없어요.', null, r?.shown ? undefined : 'error');
+    } catch (e) { onToast?.(e.message || '시험 알림을 보내지 못했어요.', null, 'error'); } finally { setTesting(false); }
+  };
   const hours = prefs.notifyHours || { mode: 'off', start: '09:00', end: '18:00' };
   const setHours = (patch) => onPrefs({ notifyHours: { ...hours, ...patch } });
   return (
@@ -733,7 +779,7 @@ function Notify({ prefs, onPrefs }) {
       <div className="set-rows">
         <div className="set-row">
           <SetTitle title="알림" desc="새 메시지·멘션·질문을 macOS 알림으로 받아요." />
-          <Toggle checked={prefs.notifications !== false} onChange={(v) => onPrefs({ notifications: v })} label="알림" />
+          <span className="set-ctl"><button type="button" className="btn sm text" disabled={testing} onClick={sendTest}>시험 알림</button><Toggle checked={prefs.notifications !== false} onChange={(v) => onPrefs({ notifications: v })} label="알림" /></span>
         </div>
         <div className="set-row">
           <SetTitle title="방해 금지" desc="켜 두는 동안은 알림을 표시하지 않아요. 작업 공간 승인 요청 알림도 오지 않아요." />
@@ -758,6 +804,7 @@ function Notify({ prefs, onPrefs }) {
         )}
         <KeywordRow keywords={prefs.notifyKeywords} onPrefs={onPrefs} />
       </div>
+      <MuteExceptions rooms={rooms} onRoomMute={onRoomMute} />
       <h3>Dock</h3>
       <div className="set-rows">
         <div className="set-row">
@@ -773,13 +820,44 @@ function Notify({ prefs, onPrefs }) {
   );
 }
 
+// 설정 › 화면의 글자 크기: 메시지 글자 크기(10~28, 기본 14). 메뉴의 보기와 ⌘− ⌘+ ⌘0 이 바꾸는 값과 같아요(이 Mac에만 저장).
+const CHAT_FONT = { min: 10, max: 28, base: 14 };
+function useChatFont() {
+  const [size, setSize] = useState(CHAT_FONT.base);
+  useEffect(() => {
+    let alive = true;
+    window.room.chatFontGet().then((n) => alive && setSize(n)).catch(() => {});
+    const off = window.room.onChatFontSize((n) => alive && setSize(n));
+    return () => { alive = false; off(); };
+  }, []);
+  const step = (command) => window.room.chatFontStep(command).then(setSize).catch(() => {});
+  return [size, step];
+}
+
+// 미리보기: 간격·링크 카드·글자 크기가 바로 바뀌는 작은 채널 화면
+function LookPreview({ compact, link, size }) {
+  return (
+    <div className="set-pv" aria-hidden="true" style={{ '--pv-gap': `${compact ? 3 : 11}px`, '--pv-f': `${(12.5 * size / CHAT_FONT.base).toFixed(2)}px` }}>
+      <div className="set-pv-head"><RoomTile id={1} title="배포 준비" size={18} /><b>배포 준비</b><span>구성원 4명</span></div>
+      <div className="set-pv-msgs">
+        <div className="set-pv-msg"><Avatar id={0} name="이동료" tone={1} photo={null} size="sm" /><div><b>이동료</b><span className="m">오후 2:10</span><p>배포 시각 정해요. <span className="set-pv-at">@나</span> 님 어때요?</p>
+          {link ? <div className="set-pv-link"><i /><div><b>배포 체크리스트</b><small>wiki.example.com</small></div></div> : <p><span className="set-pv-url">wiki.example.com/deploy</span></p>}</div></div>
+        <div className="set-pv-msg me"><div><p className="set-pv-bub">목요일 오후 2시 좋아요</p></div></div>
+        <div className="set-pv-msg"><Avatar id={0} name="봇" ai size="sm" /><div><b>내 봇</b><span className="m">Claude Code</span><p>지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p></div></div>
+      </div>
+    </div>
+  );
+}
+
 function Appearance({ prefs, onPrefs }) {
+  const [fontSize, fontStep] = useChatFont();
   // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
   const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
   return (
-    <>
+    <div className="set-look">
       <h2>화면</h2>
       <p className="set-sub">메시지가 보이는 모양을 내게 맞춰요. 테마는 휴대폰 앱과 함께 바뀌어요.</p>
+      <div className="set-look-c">
       <div className="set-rows">
         <div className="set-row">
           <SetTitle title="밝기" />
@@ -803,8 +881,24 @@ function Appearance({ prefs, onPrefs }) {
           <SetTitle title="메시지 간격 줄이기" desc="메시지 사이 여백을 줄여 한 화면에 더 많이 보여요." />
           <Toggle checked={prefs.compactChat === true} onChange={(v) => onPrefs({ compactChat: v })} label="메시지 간격 줄이기" />
         </div>
+        <div className="set-row">
+          <SetTitle title="글자 크기" desc={`메시지 글자 크기 ${fontSize} (${CHAT_FONT.min}~${CHAT_FONT.max}, 기본 ${CHAT_FONT.base}). 메뉴의 보기와 ⌘− ⌘+ ⌘0 으로도 바꿔요. 이 Mac에만 적용돼요.`} />
+          <span className="set-ctl">
+            <span className="set-step" role="group" aria-label="글자 크기">
+              <button type="button" className="icon-btn" aria-label="작게" title="작게" disabled={fontSize <= CHAT_FONT.min} onClick={() => fontStep('chatFontDown')}><Icon.Minus size={14} /></button>
+              <span className="set-stepv" aria-live="polite">{fontSize}</span>
+              <button type="button" className="icon-btn" aria-label="크게" title="크게" disabled={fontSize >= CHAT_FONT.max} onClick={() => fontStep('chatFontUp')}><Icon.Plus size={14} /></button>
+            </span>
+            {fontSize !== CHAT_FONT.base && <button type="button" className="btn sm text" onClick={() => fontStep('chatFontReset')}>기본으로</button>}
+          </span>
+        </div>
       </div>
-    </>
+      </div>
+      <aside className="set-look-pv" aria-label="미리보기">
+        <span className="set-cap"><Icon.Eye size={13} />미리보기 · 고르면 바로 바뀌어요</span>
+        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} />
+      </aside>
+    </div>
   );
 }
 
@@ -1241,7 +1335,7 @@ function OrgSpaces({ onToast }) {
 
 // 설정(⌘,): 왼쪽에서 항목을 고르고 오른쪽에서 바꿉니다.
 // org: 방 서버의 회사 정보(GET /api/org, 옛 서버면 null, 아직 읽기 전이면 undefined). orgPending: 회사 관리자에게 온 가입 승인 대기 수.
-export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped }) {
+export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute }) {
   const [tab, setTab] = useState(initialTab);
   const [accountDirty, setAccountDirty] = useState(false); // 계정 탭에 저장하지 않은 내용이 있음
   const [aiSeen, setAiSeen] = useState(initialTab === 'ai'); // AI 탭을 한 번 열었으면 다른 탭으로 옮겨도 내리지 않습니다.
@@ -1260,8 +1354,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   const tabs = [
     { id: 'account', group: '개인', label: '계정', icon: <Icon.Person size={16} />, keys: '이름 직함 이메일 상태 메시지 프로필 사진 색 비밀번호 로그아웃 새 기기 로그인' },
     ...(connOn ? [{ id: 'connections', group: '개인', label: '연결', icon: <Icon.Link size={16} />, keys: '외부 연결 GitHub GitLab Jira Slack 서버 공개 주소 외부 계정 잇기 끊기' }] : []),
-    { id: 'notify', group: '개인', label: '알림', icon: <Icon.Bell size={16} />, keys: '방해 금지 알림 받는 시간 키워드 Dock 숫자 흔들기' },
-    { id: 'appearance', group: '개인', label: '화면', icon: <Icon.Panel size={16} />, keys: '링크 미리보기 메시지 간격' },
+    { id: 'notify', group: '개인', label: '알림', icon: <Icon.Bell size={16} />, keys: '방해 금지 알림 받는 시간 키워드 시험 알림 채널별 알림 예외 알림 끈 채널 Dock 숫자 흔들기' },
+    { id: 'appearance', group: '개인', label: '화면', icon: <Icon.Panel size={16} />, keys: '밝기 강조색 링크 미리보기 메시지 간격 글자 크기 미리보기' },
     { id: 'bot', group: '봇과 에이전트', label: '봇', icon: <Icon.Bot size={16} />, keys: '봇 이름 별칭 다른 사람이 내 봇 부르기 호출 사용 기록 게임 심판' },
     { id: 'rules', group: '봇과 에이전트', label: '작업 공간', icon: <Icon.Sparkle size={16} />, keys: '공유 전 확인 자동 조사 작업 흐름 자동 참여 폰 승인 질문 조사 한도 사용량 경고 에이전트 설정 ACP 남의 글' },
     { id: 'ai', group: '봇과 에이전트', label: '에이전트 연결', icon: <Icon.Plug size={16} />, keys: 'Claude Codex Kiro 기본 플랫폼 모델 승인 방식 작업 폴더 MCP 도구' },
@@ -1322,7 +1416,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onWiped={onWiped} />}
-          {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} />}
+          {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}
           {tab === 'reports' && user.moderationReports === true && <><h2>내 신고</h2><p className="set-sub">내가 신고한 메시지·사용자와 처리 결과를 봐요.</p><ReportHistory api={window.room.api} /></>}
