@@ -15,9 +15,9 @@ export function writeSidebarHidden(storage, hidden) {
 }
 
 /**
- * 사이드바를 숨긴 동안 펼치기 단추에 보일 신호(없으면 ''): 승인 대기 > 업데이트 실패 > 내 차례 > 구성원 확인 요청 > 가입 승인 대기
+ * 사이드바를 숨긴 동안 펼치기 단추에 보일 신호(없으면 ''): 승인 대기 > 업데이트 실패 > 내 차례 > 메시지 보기 요청 > 가입 승인 대기
  * > 안 읽은 메시지·판정 요청(알림을 끈 채널은 빼고 셈, Dock 배지와 같은 규칙) > 업데이트 중 > 새 버전 > 새 릴리스 노트.
- * 사이드바 아래쪽에만 보이는 줄(업데이트·가입 승인 대기·구성원 확인 요청)과 계정 메뉴의 릴리스 노트 점도 여기서 알립니다.
+ * 사이드바 아래쪽에만 보이는 줄(업데이트·가입 승인 대기·메시지 보기 요청)과 계정 메뉴의 릴리스 노트 점도 여기서 알립니다.
  * Dock 배지를 꺼 두었거나 방해 금지여도 화면 안의 점은 보입니다.
  * 말풍선에 쓸 짧은 글을 돌려줍니다.
  * @param {{ update?: { version?: string }|null, updateStage?: string, pendingUsers?: number, keyAsks?: number, whatsNew?: boolean }} more
@@ -27,7 +27,7 @@ export function sidebarAttention({ rooms = [], turnCount = 0, approvals = 0, upd
   if (approvals > 0) return '승인을 기다리는 요청이 있어요.';
   if (updateStage === 'failed') return '업데이트하지 못했어요.';
   if (turnCount > 0) return '내 차례가 있어요.';
-  if (keyAsks > 0) return '구성원 확인 요청이 있어요.';
+  if (keyAsks > 0) return '메시지 보기 요청이 있어요.';
   if (pendingUsers > 0) return '가입 승인을 기다리는 사람이 있어요.';
   if (badgeCount(rooms) > 0) return '안 읽은 메시지가 있어요.';
   if (updateStage) return '업데이트하고 있어요.';

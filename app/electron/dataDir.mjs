@@ -108,7 +108,7 @@ export function prepareDataDir(appData, { oldName = OLD_DATA_DIR_NAME, newName =
   }
   if (existsSync(next)) throw new DataDirError(`데이터 폴더 자리에 폴더가 아닌 것이 있어요: ${next}`);
   if (!isDir(old)) return { path: next, state: 'fresh' };
-  if (oldAppRunning()) throw new DataDirError('Collab Room 앱을 끈 뒤 ohabout을 다시 열어 주세요.');
+  if (oldAppRunning()) throw new DataDirError('이전 앱을 끈 뒤 ohabout을 다시 열어 주세요.');
   // 복사하다 멈춘 흔적이 있으면 지우고 다시 합니다.
   for (const name of readdirSync(appData)) {
     if (name.startsWith(`${newName}.moving-`)) { try { rmSync(join(appData, name), { recursive: true, force: true }); } catch {} }

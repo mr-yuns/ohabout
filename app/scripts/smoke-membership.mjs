@@ -124,7 +124,7 @@ async function openClient(name) {
   return {
     stop: () => stopClient(child), read, fill, click: (text, scope) => click(button(text, scope), text),
     clickCss: (selector) => click(css(selector), selector),
-    clickInRow: (selector, value) => click(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.innerText.includes(${JSON.stringify(value)}))?.querySelector('button:not(:disabled)')`, '번호가 일치한 구성원 확인 요청'),
+    clickInRow: (selector, value) => click(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.innerText.includes(${JSON.stringify(value)}))?.querySelector('button:not(:disabled)')`, '번호가 일치한 메시지 보기 요청'),
     has: (selector) => until(async () => (await read(`!!${css(selector)}?.getBoundingClientRect().width`)) === true, selector),
     gone: (selector) => until(async () => (await read(`!${css(selector)}`)) === true, selector + ' 닫힘'),
     shows: (selector, text) => until(async () => (await read(`[...document.querySelectorAll(${JSON.stringify(selector)})].some(el => el.innerText.includes(${JSON.stringify(text)}))`)) === true, text),

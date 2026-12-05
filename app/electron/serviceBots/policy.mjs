@@ -54,7 +54,7 @@ export function cleanSettings(raw) {
 /**
  * 이 요청을 어떤 실행으로 시작할지(설계안 3절 "격리", 6.1·6.2).
  *   주인이 부른 멘션 · 예약 · 봇 대화 · [지금 실행] → owner(봇 폴더 + 주인이 고른 권한 방식)
- *   남이 부른 멘션 · 웹훅          → safe(격리 실행, 읽기 전용). PC 를 쓰는 일은 주인 승인 뒤 일반 실행으로 이어 가고, 그때 권한은 편집 자동 수락까지(foreign)
+ *   남이 부른 멘션 · 웹훅          → safe(안전 실행, 읽기 전용). PC 를 쓰는 일은 주인 승인 뒤 일반 실행으로 이어 가고, 그때 권한은 편집 자동 수락까지(foreign)
  * 모르는 종류는 안전 쪽(safe·foreign)이에요.
  */
 //   외부 출처(ext: GitHub·GitLab·Jira·Slack, PR 8): 주인(이은 외부 계정)이 직접 부른 것만 주인 방식이고 그때도 권한은 편집 자동 수락까지(foreign, 6.1).
@@ -93,7 +93,7 @@ export function platformAccess(platform, permission) {
  * 봇 폴더의 진입 파일을 플랫폼이 스스로 읽는지(설계안 5절, agentPlatforms.mjs memoryEntry).
  *   parent(Claude·CodeBuddy): cwd 에서 위로 올라가며 읽어요 → 봇 폴더 안(worktree 포함)에서 도는 주인 방식 실행이면 읽음
  *   exclude(Codex 등): 프로젝트 루트(.git)~cwd 만 읽어요 → cwd 가 봇 폴더 자체일 때만(worktree 는 그 저장소가 루트라 못 읽음)
- *   prompt·안전 모드(격리 실행은 설정 파일을 읽지 않음) → 읽지 않음. 이때는 SOUL.md·MEMORY.md 를 프롬프트에 넣어요.
+ *   prompt·안전 모드(안전 실행은 설정 파일을 읽지 않음) → 읽지 않음. 이때는 SOUL.md·MEMORY.md 를 프롬프트에 넣어요.
  */
 export function entryAutoRead(platform, { mode, inHome }) {
   if (mode !== 'owner') return false;

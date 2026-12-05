@@ -479,7 +479,7 @@ input[type="checkbox"], input[type="radio"] {
 .auth-forgot > svg { flex: none; margin-top: 2px; color: var(--accent-ink); }
 .auth-forgot > span { flex: 1; min-width: 0; }
 .auth-forgot > .icon-btn { width: var(--h-xs); height: var(--h-xs); margin: -3px -4px 0 0; flex: none; }
-/* 고객 지원·정책 링크: 창 맨 아래 가운데. 폼이 길면(확인 번호 칸 등) 겹치지 않고 그 아래로 밀립니다. */
+/* 고객 지원·정책 링크: 창 맨 아래 가운데. 폼이 길면(인증번호 칸 등) 겹치지 않고 그 아래로 밀립니다. */
 .auth > .service-links { flex: none; margin-top: auto; padding-top: var(--sp-5); justify-content: center; }
 
 .auth.recovery-screen .auth-box { flex: none; max-width: 100%; gap: 14px; }
@@ -1368,7 +1368,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .user-actions:empty { display: none; }
 .org-domain, .org-admin { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .org-admin { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
-/* 가입 화면의 메일 확인 번호: 번호 칸과 "확인 번호 받기" 단추를 한 줄에 */
+/* 가입 화면의 메일 인증번호: 번호 칸과 "인증번호 받기" 단추를 한 줄에 */
 .code-field { display: flex; gap: 8px; }
 .code-field .input { flex: 1; min-width: 0; letter-spacing: .12em; }
 .code-field .btn { flex: none; align-self: stretch; height: auto; white-space: nowrap; }
@@ -2021,7 +2021,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .bot-alias-edit .input { width: 200px; }
 .bot-usage-sub { margin: -4px 0 4px; }
 .bot-usage-n { flex: none; font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* 격리 상태 표(설정 › 봇 › 격리 상태): 플랫폼 · 상태 · [격리 확인] */
+/* 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태): 플랫폼 · 상태 · [안전 실행 확인] */
 .isolation-row .set-title-wrap, .isolation-row > .set-title { flex: 1; min-width: 0; }
 .isolation-state { flex: none; font-size: var(--fs-sm); color: var(--sub); white-space: nowrap; }
 .isolation-state.ok { color: var(--ok-ink, var(--sub)); font-weight: 600; }

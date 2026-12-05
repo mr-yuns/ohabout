@@ -427,7 +427,7 @@ function cliWhat(prog, rest) {
   if (noun === 'release' && ['create', 'delete', 'edit', 'upload', 'delete-asset'].includes(verb)) return { what: `${prog} release ${verb}(릴리스 바꾸기)` };
   if (noun === 'repo' && ['delete', 'archive', 'rename', 'edit', 'sync', 'transfer', 'unarchive'].includes(verb)) return { what: `${prog} repo ${verb}(저장소 바꾸기)` };
   if (['workflow', 'ci', 'schedule'].includes(noun) && ['run', 'enable', 'disable', 'trigger', 'retry', 'create'].includes(verb)) return { what: `${prog} ${noun} ${verb}(CI 실행)` };
-  if (['secret', 'variable', 'securefile', 'deploy-key', 'ssh-key', 'gpg-key', 'token'].includes(noun) && ['set', 'delete', 'remove', 'update', 'add', 'create', 'revoke', 'rotate'].includes(verb)) return { what: `${prog} ${noun} ${verb}(비밀값·열쇠 바꾸기)` };
+  if (['secret', 'variable', 'securefile', 'deploy-key', 'ssh-key', 'gpg-key', 'token'].includes(noun) && ['set', 'delete', 'remove', 'update', 'add', 'create', 'revoke', 'rotate'].includes(verb)) return { what: `${prog} ${noun} ${verb}(비밀값·로그인 정보 바꾸기)` };
   if (noun === 'alias' && verb !== 'list') return unsure(`${prog} alias`);
   if (noun === 'extension' && !['list', 'search', 'browse'].includes(verb)) return unsure(`${prog} extension`);
   if (noun === 'config' && verb === 'set') return { what: `${prog} config set(명령·편집기 설정)` };

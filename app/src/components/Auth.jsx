@@ -18,7 +18,7 @@ function AuthHead({ title, sub }) {
   );
 }
 
-// 비밀번호 복구를 쓰지 않는 서버에서 '비밀번호를 잊었나요?'를 누르면: 누구에게 부탁하면 되는지 안내 상자로 알려 줍니다.
+// 비밀번호 재설정를 쓰지 않는 서버에서 '비밀번호를 잊었나요?'를 누르면: 누구에게 부탁하면 되는지 안내 상자로 알려 줍니다.
 function ForgotNote({ onClose }) {
   return (
     <div className="callout auth-forgot" role="status">
@@ -121,7 +121,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
 
   return (
     <>
-      <AuthHead title="비밀번호 복구" sub={!sentTo ? '가입한 이메일로 확인 번호를 보내 드려요.' : ''} />
+      <AuthHead title="비밀번호 재설정" sub={!sentTo ? '가입한 이메일로 인증번호를 보내 드려요.' : ''} />
       {!sentTo ? (
         <form noValidate onSubmit={request}>
           <Field label="가입한 이메일" htmlFor="recovery-email">
@@ -129,12 +129,12 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
               value={email} onChange={(event) => { setEmail(event.target.value); setProblem(''); }} disabled={!!pending} required />
           </Field>
           {problem && <div className="error-text" role="alert">{sentenceLines(problem)}</div>}
-          <BusyButton type="submit" className="btn primary lg" busy={pending === 'send'} busyText="보내는 중" disabled={!!pending || !email.trim()}>확인 번호 받기</BusyButton>
+          <BusyButton type="submit" className="btn primary lg" busy={pending === 'send'} busyText="보내는 중" disabled={!!pending || !email.trim()}>인증번호 받기</BusyButton>
         </form>
       ) : (
         <form noValidate onSubmit={finish}>
-          <div className="readonly mono" aria-label="확인 번호를 받을 이메일">{sentTo}</div>
-          <Field label="확인 번호" htmlFor="recovery-code">
+          <div className="readonly mono" aria-label="인증번호를 받을 이메일">{sentTo}</div>
+          <Field label="인증번호" htmlFor="recovery-code">
             <input id="recovery-code" className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={8} autoFocus
               value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, '')); setProblem(''); }}
               aria-describedby="recovery-code-help" disabled={fieldsLocked} required />
@@ -154,15 +154,15 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
               value={repeat} onChange={(event) => { setRepeat(event.target.value); setProblem(''); }} disabled={fieldsLocked} required />
           </Field>
           {device.notice && <div className="callout" role="status">{device.notice}</div>}
-          {accountOnly && <div className="callout" role="note">계정만 복구하면 기존 기기에서 로그아웃되고, 보호된 이전 메시지는 이 기기에서 바로 열 수 없어요.</div>}
+          {accountOnly && <div className="callout" role="note">로그인된 기기 없이 재설정하면 다른 기기에서 모두 로그아웃되고, 이전 메시지는 볼 수 없을 수 있어요.</div>}
           {problem && <div className="error-text" role="alert">{sentenceLines(problem)}</div>}
           <BusyButton type="submit" className="btn primary lg" busy={pending === 'finish'} busyText="처리하는 중"
             disabled={!!pending || device.state === 'waiting' || (!device.pending && (code.length !== 8 || password.length < pwMin || !repeat))}>
-            {device.state === 'approved' || accountOnly || !trustedDeviceRecovery ? '새 비밀번호로 로그인' : '기존 기기로 승인 요청'}
+            {device.state === 'approved' || accountOnly || !trustedDeviceRecovery ? '새 비밀번호로 로그인' : '로그인된 기기로 확인 요청'}
           </BusyButton>
-          {device.pending ? <button type="button" className="link" disabled={!!pending} onClick={() => { device.clear(); setProblem(''); }}>기기 복구 요청 취소</button>
+          {device.pending ? <button type="button" className="link" disabled={!!pending} onClick={() => { device.clear(); setProblem(''); }}>새 기기 로그인 요청 취소</button>
             : trustedDeviceRecovery && <button type="button" className="link" disabled={!!pending} onClick={() => setAccountOnly(!accountOnly)}>
-              {accountOnly ? '기존 기기로 복구' : '기존 기기 없이 계정만 복구'}
+              {accountOnly ? '로그인된 기기로 확인' : '로그인된 기기가 없어요'}
             </button>}
         </form>
       )}
@@ -181,7 +181,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   const [approval, setApproval] = useState(true);
   // 새로 정하는 비밀번호의 최소 길이(방 서버가 알려 줌. 인터넷에 열린 서버는 더 김). 메인 프로세스도 같은 값으로 한 번 더 확인합니다.
   const [pwMin, setPwMin] = useState(PASSWORD_MIN);
-  // 가입할 때 메일 확인 번호가 필요한지(서버의 signupCode). 필요하면 "확인 번호 받기"로 메일에 번호를 받아 가입 요청에 함께 보냅니다.
+  // 가입할 때 메일 인증번호가 필요한지(서버의 signupCode). 필요하면 "인증번호 받기"로 메일에 번호를 받아 가입 요청에 함께 보냅니다.
   const [needCode, setNeedCode] = useState(false);
   const [canRecover, setCanRecover] = useState(false);
   const [trustedDeviceRecovery, setTrustedDeviceRecovery] = useState(false);
@@ -246,7 +246,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
   async function sendCode() {
     if (sending || wait > 0) return;
-    if (!emailOk) return setError({ message: '확인 번호를 받을 이메일을 먼저 입력해 주세요.' });
+    if (!emailOk) return setError({ message: '인증번호를 받을 이메일을 먼저 입력해 주세요.' });
     setError(null);
     setSending(true);
     try {
@@ -270,7 +270,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     if (!form.email?.trim() || !form.password) return setError({ message: '이메일과 비밀번호를 입력해 주세요.' });
     if (signup && !form.name?.trim()) return setError({ message: '이름을 입력해 주세요.' });
     if (signup && form.password.length < pwMin) return setError({ message: `비밀번호는 ${pwMin}자 이상이어야 해요.` });
-    if (signup && needCode && !/^\d{6}$/.test(code.trim())) return setError({ message: codeSent ? '이메일로 받은 확인 번호 6자리를 입력해 주세요.' : '‘확인 번호 받기’를 눌러 이메일로 받은 번호를 입력해 주세요.' });
+    if (signup && needCode && !/^\d{6}$/.test(code.trim())) return setError({ message: codeSent ? '이메일로 받은 인증번호 6자리를 입력해 주세요.' : '‘인증번호 받기’를 눌러 이메일로 받은 번호를 입력해 주세요.' });
     setError(null);
     setBusy(true);
     let signedUp = false;
@@ -287,7 +287,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     } catch (err) {
       // 승인 전에 로그인하면 오류로 두지 않고, 승인을 기다리는 화면으로 바꿉니다.
       if (err.code === 'pending') { if (err.detail?.approvalBy) setWaitInfo({ approvalBy: err.detail.approvalBy, orgAdminCandidate: err.detail.orgAdminCandidate === true }); setMode('waiting'); }
-      // 확인 번호가 틀렸거나 너무 자주 받음: 남은 횟수·기다릴 안내를 보여 줍니다.
+      // 인증번호가 틀렸거나 너무 자주 받음: 남은 횟수·기다릴 안내를 보여 줍니다.
       else if (!signedUp && ['bad_code', 'too_many_codes'].includes(err.code)) setError({ message: signupCodeError(err), code: err.code });
       // 관리자가 재설정한 임시 비밀번호로 들어왔으면 새 비밀번호를 정하는 화면으로 바꿉니다.
       else if (err.code === 'must_change') { setNewPw(''); setNewPw2(''); setResetInfo(err.detail || null); setMode('reset'); }
@@ -402,10 +402,10 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
                 </div>
               </Field>
               {signup && needCode && (
-                <Field label="이메일 확인 번호" htmlFor="signup-code">
+                <Field label="이메일 인증번호" htmlFor="signup-code">
                   <div className="code-field">
                     <input id="signup-code" className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} placeholder="6자리" onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(null); }} />
-                    <BusyButton type="button" className="btn" busy={sending} busyText="보내는 중" disabled={wait > 0} onClick={sendCode}>{wait > 0 ? `다시 받기 ${wait}초` : codeSent ? '다시 받기' : '확인 번호 받기'}</BusyButton>
+                    <BusyButton type="button" className="btn" busy={sending} busyText="보내는 중" disabled={wait > 0} onClick={sendCode}>{wait > 0 ? `다시 받기 ${wait}초` : codeSent ? '다시 받기' : '인증번호 받기'}</BusyButton>
                   </div>
                   {codeSent && <span className="hint" role="status">{`${codeSent.email}로 보냈어요. ${codeSent.minutes}분 안에 입력해 주세요.`}</span>}
                 </Field>

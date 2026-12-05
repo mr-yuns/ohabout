@@ -273,7 +273,7 @@ export class Orchestrator extends EventEmitter {
     // 봇 차례(botTurn.mjs)가 쓰는 방 기억(botMemory.mjs)과 이 Mac 의 찾기 색인(searchIndex.findInRoom). 없으면 방 기억·검색 없이 돌아요(시험·옛 설정).
     this.botMemory = deps.botMemory || null;
     this.searchRoom = deps.searchRoom || null;
-    // 격리 확인 결과(isolationStatus.mjs): 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요. 없으면 확인하지 않은 것으로 봐요(늘 카드).
+    // 안전 실행 확인 결과(isolationStatus.mjs): 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요. 없으면 확인하지 않은 것으로 봐요(늘 카드).
     this.isolation = deps.isolation || null;
     this.mentionAborts = new Map(); // 봇 호출 키 → 멈추개([멈추기]로 그 호출이 끝나면 하던 차례를 멈춤)
     this.roomBotOthers = new Map(); // roomId → 이 대화에서 정한 "다른 사람이 내 봇 부르기"('members'·'off', null 이면 기본값 따르기). 서버 구성원 줄의 botOthers
@@ -1855,7 +1855,7 @@ export class Orchestrator extends EventEmitter {
       // ACP 에이전트: 빈 폴더에서 일회용 세션으로, 권한 요청은 모두 거절하고 끝나면 세션을 닫거나 지웁니다(session/close·delete 를 알리는 에이전트).
       if (isAcpPlatform(kind)) {
         if (!this.runners.acp || !this.localAgentAllowed(kind)) throw friendly('이 Mac에서 이 에이전트를 사용할 수 없어 심판을 볼 수 없어요.');
-        // 남의 글을 다루는 도구 없는 실행이라 격리 실행으로 돌려요(2b). 격리하지 못하면 돌리지 않아요.
+        // 남의 글을 다루는 도구 없는 실행이라 안전 실행으로 돌려요(2b). 격리하지 못하면 돌리지 않아요.
         return screened(this.runners.acp({ agent: kind, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', signal }));
       }
       return screened(this.runners[kind]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} }));
@@ -2062,11 +2062,11 @@ export class Orchestrator extends EventEmitter {
             resolved = true;
             return;
           }
-          // 격리를 확인하지 않은 플랫폼(이 Mac 의 격리 확인 표, isolationStatus.mjs)이면 남의 호출은 방 안의 일도 실행 전에 주인 승인 카드를 거쳐요(3.2).
-          // 승인해도 격리 실행으로 돌아요(격리를 준비하지 못하면 돌지 않음). 거절하면 부른 사람에게 그 까닭이 보여요(카드는 기한 없이 기다려요).
+          // 격리를 확인하지 않은 플랫폼(이 Mac 의 안전 실행 확인 표, isolationStatus.mjs)이면 남의 호출은 방 안의 일도 실행 전에 주인 승인 카드를 거쳐요(3.2).
+          // 승인해도 안전 실행으로 돌아요(격리를 준비하지 못하면 돌지 않음). 거절하면 부른 사람에게 그 까닭이 보여요(카드는 기한 없이 기다려요).
           if (mode === 'safe' && !(await this.isolationVerified(provider))) {
             const okRun = await this.botApproval({ claim, signal: sig, callerId: message.authorId, roomId, roomTitle: snap.room?.title || '', ai: provider, kind: 'botRun', tool: '봇 실행',
-              reason: `${callerName}님이 봇을 불렀어요. ${platformName(provider)}는 이 Mac에서 격리를 확인하지 못했어요. 실행하면 격리 실행으로 돌아요.`,
+              reason: `${callerName}님이 봇을 불렀어요. ${platformName(provider)}는 이 Mac에서 안전 실행을 확인하지 못했어요. 실행하면 안전 실행으로 돌아요.`,
               // 카드에는 실행에 넣는 질문 전체를 보여요(잘라 보이면 뒤에 숨긴 지시를 주인이 보지 못해요). 너무 길면 카드가 잘렸다고 알리고 허용할 수 없어요(main.mjs truncated).
               detail: question, bot: { caller: callerName, platform: provider } });
             if (!active()) return;
@@ -2129,7 +2129,7 @@ export class Orchestrator extends EventEmitter {
           if (turn) appLog.info('ai', `봇: 더 읽기 ${turn.more}회 · 검색 ${turn.search}회 (대화 ${roomId} · ${mode === 'owner' ? '주인' : '안전'} 모드 · ${turn.rounds}차례 · ${snap.me.ai})`);
           let body = immediate ? '' : String(turn?.text || '').trim();
           if (!active()) return;
-          // 내보내기 검사(secretText.mjs): 비밀값 모양(키·토큰·개인 키·카나리)과 이번 격리 실행들이 옮긴 로그인 값은 방에 올리기 전에 가려요.
+          // 내보내기 검사(secretText.mjs): 비밀값 모양(키·토큰·개인 키·카나리)과 이번 안전 실행들이 옮긴 로그인 값은 방에 올리기 전에 가려요.
           // 가린 뒤에도 남으면(나눠 쓰기·뒤집기 등) 올리지 않고 실패로 닫아요. 주인에게는 실제로 올린 뒤에만 "가리고 올렸어요"를 알려요.
           const screened = body ? this.screenOut(body) : null;
           if (screened?.withheld) {
@@ -2235,14 +2235,14 @@ export class Orchestrator extends EventEmitter {
         } catch (error) {
           if (active()) {
             // 오류 전문은 담당자 기기에만 남기고 요청자에게는 처리 결과만 공유합니다.
-            // 까닭을 아는 실패(격리 실행을 준비하지 못함)는 까닭을 함께 알려, 부른 사람에게 "답변을 받지 못했어요" 대신 까닭과 해결 방법이 보여요.
+            // 까닭을 아는 실패(안전 실행을 준비하지 못함)는 까닭을 함께 알려, 부른 사람에게 "답변을 받지 못했어요" 대신 까닭과 해결 방법이 보여요.
             const reason = error?.code === 'isolation' ? 'isolation_failed' : '';
             await claim({ failed: true, ...(reason ? { reason } : {}) });
             resolved = true;
             const who = callerOwner ? '내 봇이' : `${callerName || '구성원'}님이 부른 봇이`;
             if (reason === 'isolation_failed') {
-              appLog.warn('ai', `봇: 격리 실행을 하지 못했어요 (대화 ${roomId} · ${provider})`, error);
-              this.emit('notice', roomId, `${who} 격리 실행을 하지 못했어요. 설정 › 봇 › 격리 상태를 확인해 주세요.`);
+              appLog.warn('ai', `봇: 안전 실행을 하지 못했어요 (대화 ${roomId} · ${provider})`, error);
+              this.emit('notice', roomId, `${who} 안전 실행을 하지 못했어요. 설정 › 봇 › 안전 실행 상태를 확인해 주세요.`);
             }
           }
           throw error;
@@ -2262,7 +2262,7 @@ export class Orchestrator extends EventEmitter {
   }
 
   /**
-   * 격리 실행 결과를 방(과 내 기록)에 내보내기 전 검사(secretText.mjs): 이번 격리 실행들이 임시 홈에 옮긴 로그인 값(knownSecrets)도 함께 대조해요.
+   * 안전 실행 결과를 방(과 내 기록)에 내보내기 전 검사(secretText.mjs): 이번 안전 실행들이 임시 홈에 옮긴 로그인 값(knownSecrets)도 함께 대조해요.
    * → { text, blocked, withheld, kinds }  withheld 면 가리지 못한 것이라 내보내지 않아요.
    */
   screenOut(text) {
@@ -2271,7 +2271,7 @@ export class Orchestrator extends EventEmitter {
     return screenBotAnswer(String(text ?? ''), { known });
   }
 
-  /** 내 기록에만 남는 격리 실행 결과(요약·주간 정리)의 검사: 가리고 알리며, 가리지 못하면 결과 대신 안내 글을 돌려줘요. */
+  /** 내 기록에만 남는 안전 실행 결과(요약·주간 정리)의 검사: 가리고 알리며, 가리지 못하면 결과 대신 안내 글을 돌려줘요. */
   screenPrivate(roomId, text, what) {
     const out = this.screenOut(text);
     if (out.withheld) {
@@ -2325,7 +2325,7 @@ export class Orchestrator extends EventEmitter {
   }
 
   /**
-   * 격리 확인의 플랫폼 층(isolationStatus.mjs): 그 플랫폼을 격리 실행으로 한 차례 돌려 답 글을 돌려줘요.
+   * 안전 실행 확인의 플랫폼 층(isolationStatus.mjs): 그 플랫폼을 안전 실행으로 한 차례 돌려 답 글을 돌려줘요.
    * ACP 는 승인 방식을 '모든 권한 건너뛰기'로 두어(묻는 것은 거절) 도구 거절이 아니라 샌드박스가 막는지를 봐요. Claude·Codex 는 도구 없는 실행이에요.
    */
   async isolationProbe(platform, prompt, { signal } = {}) {
@@ -2928,7 +2928,7 @@ export class Orchestrator extends EventEmitter {
     // 명령·MCP·보조 AI 를 쓴 차례에서만 견줍니다(훅이 쓴 상태 파일이 내 AI 가 만든 파일처럼 보이지 않게, mayChangeFolder).
     const scanned = (parts) => (mayChangeFolder(parts) ? folderChanges(scanBefore, { reported: (parts || []).filter((p) => p.kind === 'diff').map((p) => p.path || p.file) }) : Promise.resolve([])).catch(() => []);
     // rewind: 되감기에 쓸 그 말의 자리(이어 가는 세션과 그 안의 번호). 방의 세션을 쓰는 내 대화에서만.
-    // 질문 조사·할 일 제안·기준 문서 조사(question)의 답은 방에 올라가요(격리 실행이면 임시 홈에 옮긴 로그인 값이 읽혀요). 모든 플랫폼에서 내보내기 검사를 거쳐,
+    // 질문 조사·할 일 제안·기준 문서 조사(question)의 답은 방에 올라가요(안전 실행이면 임시 홈에 옮긴 로그인 값이 읽혀요). 모든 플랫폼에서 내보내기 검사를 거쳐,
     // 가리지 못하면 실패로 닫고(secret_withheld, 쓰지 않음), 가렸으면 가린 글과 secretKinds 를 돌려줘요(질문 조사는 그 답을 내가 확인한 뒤에만 올려요).
     const screenQuestion = (text) => {
       if (mode !== 'question') return { text };
@@ -3111,14 +3111,14 @@ export class Orchestrator extends EventEmitter {
         // 남의 질문 조사·할 일 제안은 읽기만(묻지 않음), 요약·주간 정리처럼 도구 없는 실행은 모두 거절합니다(ai/acpOptions.mjs 의 acpAutoAnswer).
         if (!this.runners.acp) throw friendly(`이 Mac에서 ${AI_NAME[me.ai]}를 사용할 수 없어요.`);
         // 남의 글을 다루는 일회용 실행: ACP 에이전트는 자기 도구로 파일을 읽어 도구 거절만으로는 막지 못해요.
-        // 도구 없는 실행(요약·주간 정리·봇)과 읽기만 하는 실행(질문 조사·할 일 제안·기준 문서 조사)은 격리 실행(ai/isolation.mjs)으로 돌리고 스위치를 보지 않아요(2b).
+        // 도구 없는 실행(요약·주간 정리·봇)과 읽기만 하는 실행(질문 조사·할 일 제안·기준 문서 조사)은 안전 실행(ai/isolation.mjs)으로 돌리고 스위치를 보지 않아요(2b).
         // 읽기만 하는 실행은 참고 폴더(와 첨부 폴더)를 읽기 전용으로 열고, 그 안의 비밀 파일 패턴은 프로파일이 막아요. 격리를 준비하지 못하면 실행하지 않아요.
         // 흐름 작업(3a-2)은 담당자의 작업 공간 세션에서 고른 승인 방식으로 돌고(남의 글은 flow_input 펜스, 모든 권한 건너뛰기면 실행 전 확인 카드),
         // 기록 없는 대화(noRecord)처럼 남의 글을 다루는 그 밖의 채팅 실행은 모두 거절(deny)이에요.
         const foreign = acpForeignRun;
         const isolated = mode === 'summary' || mode === 'question';
-        // 남의 글을 다루는 일회용 실행은 격리 실행으로만 돌아요(스위치로 풀던 길은 없앰). 격리하지 않는 그 밖의 길은 실행하지 않아요.
-        if (foreign && !isolated) throw Object.assign(friendly('다른 사람의 글을 다루는 실행은 격리 실행으로만 해요.'), { code: 'isolation' });
+        // 남의 글을 다루는 일회용 실행은 안전 실행으로만 돌아요(스위치로 풀던 길은 없앰). 격리하지 않는 그 밖의 길은 실행하지 않아요.
+        if (foreign && !isolated) throw Object.assign(friendly('다른 사람의 글을 다루는 실행은 안전 실행으로만 해요.'), { code: 'isolation' });
         const policy = mode === 'summary' ? 'deny' : mode === 'chat' && !foreign ? aiOptions.approval || '' : mode === 'chat' ? 'deny' : mine ? 'readAsk' : 'readOnly';
         const safe = foreign || policy === 'readOnly' || policy === 'deny';
         // 지침을 보낸 세션 번호(방 상태의 acpSystem:<id>): 이어 쓰거나 홈에서 옮겨 온 세션이 지침 없이 이어지지 않게 그 세션에 처음 보낼 때 붙입니다.
@@ -3196,7 +3196,7 @@ export class Orchestrator extends EventEmitter {
       }
       const liveArgs = slot && !claudeWork ? { live: this.claudeLive, scope: roomId, keepDirs: extraDirs, attachRoot: this.attachDirOf?.(roomId) || '', attach: attachLive === true, onBackgroundParts, onElicit: this.formAsker(roomId, snap.room.title, me.ai, signal) } : {};
       const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : SYSTEM_RULES;
-      // 도구 없는 실행(요약·봇)은 격리 실행으로(ai/claude.mjs). 질문 조사는 지금처럼 Claude 의 도구 판단(judgeTool)·거절 규칙으로 돌아요.
+      // 도구 없는 실행(요약·봇)은 안전 실행으로(ai/claude.mjs). 질문 조사는 지금처럼 Claude 의 도구 판단(judgeTool)·거절 규칙으로 돌아요.
       const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), mode: run, ...(claudeWork ? { work: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
       if (!r) return null; // 받아 갈 차례가 없었음(이미 다른 요청이 함께 받아 감)
       if (!currentAccess() || signal?.aborted) throw friendly('요청을 멈췄어요.');
@@ -3265,7 +3265,7 @@ export class Orchestrator extends EventEmitter {
     const { message: question } = await this.conn.api('GET', `/api/rooms/${roomId}/messages/${questionId}`);
     if (!question || question.kind !== 'question' || question.deleted) return;
     // 풀지 못한 질문에는 답을 만들지 않습니다(내용 없이 AI 를 돌리지 않게).
-    if (question.locked) throw friendly(question.locked === 'waiting' ? '이 질문을 아직 볼 수 없어요. 보이게 되면 다시 조사해 주세요.' : '질문을 열 수 없어요.');
+    if (question.locked) throw friendly(question.locked === 'waiting' ? '메시지를 기다리는 중이에요. 다른 구성원이 접속하면 자동으로 보여요.' : '질문을 열 수 없어요.');
     const asker = `${question.authorName}${question.authorIsAi ? '님의 봇' : ' 님'}${question.authorRole ? ` (${question.authorRole})` : ''}`;
     const needsDecision = !!question.meta?.needsDecision;
     // 질문과 그 스레드에 붙은 첨부를 이 Mac 의 앱 전용 임시 폴더로 내려받습니다. 조사가 끝나면(성공·실패·중지 모두) 지웁니다.
@@ -3565,7 +3565,7 @@ export class Orchestrator extends EventEmitter {
     const { message } = await this.conn.api('GET', `/api/rooms/${roomId}/messages/${draft.questionId}`);
     if (!current()) throw friendly('계정이나 채널이 바뀌어 답 처리를 멈췄어요.');
     if (!message || message.kind !== 'question' || message.deleted) throw Object.assign(friendly('원 질문이 삭제되어 답을 올릴 수 없어요.'), {code:'question_deleted'});
-    if (message.locked) throw friendly('질문 원문을 아직 볼 수 없어요. 내용이 보이면 다시 확인해 주세요.');
+    if (message.locked) throw friendly('메시지를 기다리는 중이에요. 다른 구성원이 접속하면 자동으로 보여요.');
     if (questionChanged(draft, message)) throw Object.assign(friendly(CHANGED_QUESTION), {code:'question_changed', currentQuestion:message});
     return message;
   }
@@ -4197,7 +4197,7 @@ export class Orchestrator extends EventEmitter {
       // 방 글은 내 비공개 대화 세션에 넣지 않습니다. 도구가 없고 이어 가지 않는 일회용 세션에서 요약만 받습니다.
       const answer = await this.runAi(roomId, prompt, { streamId, mode: 'summary', signal });
       // 요약에는 투표·사다리 제안이 없습니다. 방의 글을 따라 쓴 블록이 있어도 빼고 남깁니다.
-      // 격리 실행 결과라 내보내기 검사를 거쳐요(내 기록에서 [공유]로 방에 올릴 수 있어서). 가리지 못하면 요약을 남기지 않아요.
+      // 안전 실행 결과라 내보내기 검사를 거쳐요(내 기록에서 [공유]로 방에 올릴 수 있어서). 가리지 못하면 요약을 남기지 않아요.
       const text = this.screenPrivate(roomId, withoutActivity(answer.text), '요약');
       this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text, ...(answer.partial ? {partial:true} : {}), streamId, summary: true, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}) }));
     }, { private: true, queued: { kind: 'summary', text: ask } });
@@ -4361,7 +4361,7 @@ export class Orchestrator extends EventEmitter {
       result = await this.enqueue(roomId, '문장을 다듬고 있어요', async (signal) => {
         if (epoch !== this.epoch) throw friendly('로그인 상태가 바뀌어 문장 다듬기를 취소했어요.');
         const answer = await this.runAi(roomId, prompt, { mode: 'summary', signal });
-        // 격리 실행 결과라 내보내기 검사를 거쳐요. 쓴 글에 없던 낱말만 모아 봐서, 새로 나온 비밀값 모양(이번 실행이 옮긴 로그인 값 등)이 있으면 쓰지 않아요.
+        // 안전 실행 결과라 내보내기 검사를 거쳐요. 쓴 글에 없던 낱말만 모아 봐서, 새로 나온 비밀값 모양(이번 실행이 옮긴 로그인 값 등)이 있으면 쓰지 않아요.
         const added = this.screenOut(String(answer.text ?? '').split(/\s+/).filter((w) => w && !text.includes(w)).join(' '));
         if (added.blocked) throw friendly('다듬은 글에 비밀값처럼 보이는 것이 있어 쓰지 않았어요.');
         try { return validateRewriteResult(text, answer.text); } catch (e) { throw friendly(e.message); } // 결과 검사(빈 답·빠진 멘션)는 그 까닭을 그대로 알림

@@ -398,7 +398,7 @@ export function botCardText(req) {
       note: '허용하면 이 파일만 읽기 전용으로 읽어 답해요. 참고 폴더 밖·비밀 파일은 처음부터 읽지 않아요.' };
   }
   return { title: `${who}님이 봇을 불렀어요`, label: '요청', allow: '실행', deny: '거절',
-    note: '이 플랫폼은 이 Mac에서 격리를 확인하지 못했어요. 실행해도 격리 실행으로 돌지만, 설정 › 봇 › 격리 상태에서 확인해 두면 다음부터 묻지 않아요.' };
+    note: '이 플랫폼은 이 Mac에서 안전 실행을 확인하지 못했어요. 실행해도 안전 실행으로 돌지만, 설정 › 봇 › 안전 실행 상태에서 확인해 두면 다음부터 묻지 않아요.' };
 }
 /** 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2, core/flowStart.mjs): Mac 승인 창·폰 승인 시트가 같은 글·단추 차례. */
 export const isFlowCard = (req) => req?.kind === 'flowForeign';

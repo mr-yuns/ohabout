@@ -464,7 +464,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
         ]} />
       </Field>
       {kind === 'feature' && linkKnown && (
-        <Field label="링크" htmlFor="rs-link" optional help={LINK_HINT} hint={!canGuide ? '링크는 이 채널의 구성원만 고칠 수 있어요.' : linkField.base === null ? '링크를 아직 볼 수 없어요.' : room.linkLocked ? '지금 링크를 열 수 없어요. 새로 넣으면 바뀌어요.' : undefined}>
+        <Field label="링크" htmlFor="rs-link" optional help={LINK_HINT} hint={!canGuide ? '링크는 이 채널의 구성원만 고칠 수 있어요.' : linkField.base === null ? '링크를 기다리는 중이에요.' : room.linkLocked ? '지금 링크를 열 수 없어요. 새로 넣으면 바뀌어요.' : undefined}>
           <LinkInput id="rs-link" value={link} onChange={setLink} disabled={!linkEditable} />
         </Field>
       )}

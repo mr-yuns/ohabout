@@ -238,8 +238,8 @@ export function botFailureText(reason, { owner = null, platform = '', mine = fal
   if (reason === 'secret_withheld') return mine ? '답에 비밀값처럼 보이는 것을 다 가리지 못해 올리지 않았어요.' : '답에 비밀값처럼 보이는 것이 있어 올리지 않았어요.';
   if (reason === 'isolation_failed') {
     const p = platform || '이 플랫폼';
-    return mine ? `내 봇이 ${p}를 격리 실행으로 돌리지 못해 답하지 못했어요. 설정 › 봇 › 격리 상태에서 확인해 주세요.`
-      : `${withJosa(botNameOf(owner || {}), '이가')} ${p}를 격리 실행으로 돌리지 못해 답하지 못했어요.`;
+    return mine ? `내 봇이 ${p}를 안전 실행으로 돌리지 못해 답하지 못했어요. 설정 › 봇 › 안전 실행 상태에서 확인해 주세요.`
+      : `${withJosa(botNameOf(owner || {}), '이가')} ${p}를 안전 실행으로 돌리지 못해 답하지 못했어요.`;
   }
   // 예전 판의 주인 Mac 이 남긴 까닭(ACP 가 남의 글을 다루지 않던 때, 3a-2 에서 그 스위치를 없앰): 옛 글에서만 보여요.
   if (reason !== 'acp_others_off') return '';
@@ -249,11 +249,11 @@ export function botFailureText(reason, { owner = null, platform = '', mine = fal
   return `${withJosa(botNameOf(owner || {}), '이가')} 예전 판의 ${p} 설정 때문에 답하지 못했어요. ${who}이 앱을 업데이트하면 답할 수 있어요.`;
 }
 
-// ── 격리 상태 표(설정 › 봇 › 격리 상태, Mac·폰 같은 글, docs/ACP.md "격리 실행")
-export const ISOLATION_TITLE = '격리 상태';
-export const ISOLATION_HELP = '봇은 플랫폼마다 격리 실행(홈·설정·비밀 파일을 읽지 못하고, 셸을 실행하지 못하고, 443으로만 나감)으로 돌아요. 이 Mac에서 격리를 확인한 플랫폼만 다른 사람의 호출을 바로 처리하고, 확인하지 않은 플랫폼은 실행 전에 내 확인을 받아요.';
+// ── 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태, Mac·폰 같은 글, docs/ACP.md "안전 실행")
+export const ISOLATION_TITLE = '안전 실행 상태';
+export const ISOLATION_HELP = '봇은 플랫폼마다 안전 실행(홈·설정·비밀 파일을 읽지 못하고 셸을 실행하지 못함)으로 돌아요. 이 Mac에서 안전 실행을 확인한 플랫폼만 다른 사람의 호출을 바로 처리하고, 확인하지 않은 플랫폼은 실행 전에 내 확인을 받아요.';
 export const ISOLATION_LABEL = { ok: '확인함', stale: '다시 확인 필요', failed: '실패', unknown: '확인 전', missing: '확인 전', checking: '확인하는 중' };
-export const ISOLATION_MISSING = '이 Mac에 설치되어 있지 않아요. 설치한 뒤 [격리 확인]을 눌러 주세요.';
+export const ISOLATION_MISSING = '이 Mac에 설치되어 있지 않아요. 설치한 뒤 [안전 실행 확인]을 눌러 주세요.';
 /** 표 줄 차례: 확인함·다시 확인 필요·실패·확인 전을 먼저, 설치 안 됨은 뒤에(설치된 것이 위로) */
 export function isolationRows(rows) {
   const rank = { ok: 0, checking: 1, stale: 1, failed: 2, unknown: 3, missing: 4 };

@@ -184,7 +184,7 @@ export function LinkLine({ room, canEdit, onToast }) {
     return (
       <div className="room-link">
         <Icon.Link size={14} />
-        <span className="room-link-locked">{room.linkLocked === 'waiting' ? '링크를 아직 볼 수 없어요.' : '링크를 열 수 없어요.'}</span>
+        <span className="room-link-locked">{room.linkLocked === 'waiting' ? '링크를 기다리는 중이에요.' : '링크를 열 수 없어요.'}</span>
         {room.linkLocked !== 'waiting' && canEdit && !room.archived && <button ref={editBtn} type="button" className="room-link-edit" aria-label="링크 새로 넣기" title="링크 새로 넣기" onClick={begin}><Icon.Edit size={14} /></button>}
       </div>
     );

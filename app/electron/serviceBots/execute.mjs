@@ -1,6 +1,6 @@
 // 서비스 봇 실행의 플랫폼 층(서비스 봇 설계안 3절 "플랫폼·격리"). 지금의 실행부(오케스트레이터의 runners: ai/claude.mjs·ai/codex.mjs·ai/acp.mjs)를 그대로 써요.
-//   안전 모드(남이 부른 멘션·웹훅으로 시작): 묻지 않음(승인 요청은 모두 거절), 사람의 봇(A)의 남이 부른 호출과 같은 격리 실행
-//     Claude·Codex  mode 'summary' + 격리 실행(ai/isolation.mjs: 임시 홈·로그인 정보만, 도구 없음). 봇 파일·자료는 프롬프트로 넣어요
+//   안전 모드(남이 부른 멘션·웹훅으로 시작): 묻지 않음(승인 요청은 모두 거절), 사람의 봇(A)의 남이 부른 호출과 같은 안전 실행
+//     Claude·Codex  mode 'summary' + 안전 실행(ai/isolation.mjs: 임시 홈·로그인 정보만, 도구 없음). 봇 파일·자료는 프롬프트로 넣어요
 //     ACP           일회용 safe 실행 + 격리(once·safe·isolation, 봇 폴더·읽을 폴더는 읽기만)
 //   주인 방식(주인이 부름·예약, 또는 안전 모드에서 주인이 PC 작업을 허용함): 봇 폴더(또는 새 worktree)에서 정한 권한 방식(policy.platformAccess)
 //     Claude  mode 'chat' 일회용(noRecord) · Codex mode 'chat' 일회용 스레드 · ACP 일회용 실행
@@ -21,7 +21,7 @@
 //           개인 설정의 자동 허용(Gemini autoAccept·tools.allowed 등)은 권한 요청 없이 셸을 돌려 강제 승인이 끼어들 자리가 없어요(보안 리뷰 M5).
 //           그래서 남의 글로 시작한 주인 방식 실행(foreign)은 ACP 로 돌리지 않아요(acp_foreign, 실행기는 안전 모드로 낮춰요).
 //           격리 홈(sandbox-exec)은 셸·쓰기를 막아 주인 방식의 코드 일을 할 수 없어 고르지 않았어요.
-//   안전 모드는 원래 격리 실행(임시 홈)이라 어느 플랫폼이든 개인 설정이 실리지 않아요.
+//   안전 모드는 원래 안전 실행(임시 홈)이라 어느 플랫폼이든 개인 설정이 실리지 않아요.
 // 시험: test/serviceBotPolicy.test.mjs(가짜 실행부)
 import { isAcpPlatform } from '../agentPlatforms.mjs';
 import { platformAccess } from './policy.mjs';

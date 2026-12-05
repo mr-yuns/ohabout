@@ -28,16 +28,16 @@ export function waitingText({ approvalBy, orgAdminCandidate, email } = {}) {
   return lines.join('\n');
 }
 
-/** 가입 확인 번호 오류를 화면 문구로: 틀리면 남은 횟수, 너무 자주 받으면 기다리라는 안내. */
+/** 가입 인증번호 오류를 화면 문구로: 틀리면 남은 횟수, 너무 자주 받으면 기다리라는 안내. */
 export function signupCodeError(err) {
   if (err?.code === 'bad_code') {
     const left = Number(err.detail?.left);
-    if (Number.isFinite(left) && left <= 0) return '확인 번호를 너무 많이 틀렸어요. 번호를 다시 받아 주세요.';
-    return Number.isFinite(left) ? `확인 번호가 맞지 않아요. ${left}번 더 입력할 수 있어요.` : '확인 번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.';
+    if (Number.isFinite(left) && left <= 0) return '인증번호를 너무 많이 틀렸어요. 번호를 다시 받아 주세요.';
+    return Number.isFinite(left) ? `인증번호가 맞지 않아요. ${left}번 더 입력할 수 있어요.` : '인증번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.';
   }
-  if (err?.code === 'too_many_codes') return '확인 번호를 너무 자주 받았어요. 잠시 뒤 다시 받아 주세요.';
-  return err?.message || '확인 번호를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+  if (err?.code === 'too_many_codes') return '인증번호를 너무 자주 받았어요. 잠시 뒤 다시 받아 주세요.';
+  return err?.message || '인증번호를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.';
 }
 
-// 확인 번호를 다시 받기까지 기다리는 시간(서버: 같은 메일 1분에 1번)
+// 인증번호를 다시 받기까지 기다리는 시간(서버: 같은 메일 1분에 1번)
 export const SIGNUP_CODE_RESEND_SEC = 60;

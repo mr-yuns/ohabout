@@ -50,7 +50,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
   const [alias, setAlias] = useState('');
   const [aliasError, setAliasError] = useState('');
   const [usage, setUsage] = useState(null); // null 불러오는 중 · { error } · 서버 묶음
-  // 격리 상태 표(Mac 설정 › 봇 › 격리 상태와 같은 표, 2b): Mac 이 계정 상태 botIsolation 에 올린 것을 읽기만 해요. 확인은 Mac 에서 해요.
+  // 안전 실행 상태 표(Mac 설정 › 봇 › 안전 실행 상태와 같은 표, 2b): Mac 이 계정 상태 botIsolation 에 올린 것을 읽기만 해요. 확인은 Mac 에서 해요.
   const [isolation, setIsolation] = useState(null);
   useEffect(() => {
     let live = true;
@@ -154,11 +154,11 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
         </Section>
       ) : null}
       <Section title={ISOLATION_TITLE} footer={ISOLATION_HELP}>
-        {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">격리 상태를 불러오는 중…</span></span></div>
+        {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">안전 실행 상태를 불러오는 중…</span></span></div>
           : isolationRows(isolation.platforms).map((r) => (
             <NavRow key={r.id} chevron={false} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? 'Mac에 설치되어 있지 않아요' : r.why || r.version || undefined} value={ISOLATION_LABEL[r.state] || ISOLATION_LABEL.unknown} />
           ))}
-        {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">Mac에서 아직 격리 상태를 올리지 않았어요. Mac 설정 › 봇 › 격리 상태를 열어 주세요.</span></span></div> : null}
+        {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">Mac에서 아직 안전 실행 상태를 올리지 않았어요. Mac 설정 › 봇 › 안전 실행 상태를 열어 주세요.</span></span></div> : null}
       </Section>
       {user?.features?.sealed === true && onMemory ? (
         <Section title={BOT_MEMORY_ALL} footer="봇이 채널·다이렉트 메시지에서 정한 것·진행 중인 일을 적어 둔 것이에요. Mac과 같은 값이고, 서버는 내용을 읽지 못해요.">
@@ -275,23 +275,23 @@ function ReplacementRequests({ room, toast }) {
   if (!requests.length) return null;
   const approve = async () => {
     setBusy(true);
-    try { await room.approveKeyReplacement(selected.requestId); toast('복구를 승인했어요.'); setSelected(null); await load(); }
+    try { await room.approveKeyReplacement(selected.requestId); toast('로그인을 승인했어요. 새 기기에서 이어서 진행해 주세요.'); setSelected(null); await load(); }
     catch (error) { toast(errorText(error), 'bad'); }
     finally { setBusy(false); }
   };
   const reject = async () => {
     setBusy(true);
-    try { await room.rejectKeyReplacement(selected.requestId); toast('복구 요청을 거절했어요.'); setSelected(null); await load(); }
+    try { await room.rejectKeyReplacement(selected.requestId); toast('로그인 요청을 거절했어요.'); setSelected(null); await load(); }
     catch (error) { toast(errorText(error), 'bad'); }
     finally { setBusy(false); }
   };
   return <>
-    <NavRow icon="Shield" tone="warn" title="새 기기 복구 요청" value={requests.length + '개'} onClick={() => setSelected(requests[0])} />
-    <Sheet open={!!selected} onClose={() => { if (!busy) setSelected(null); }} title="새 기기 복구 요청">
+    <NavRow icon="Shield" tone="warn" title="새 기기 로그인 요청" value={requests.length + '개'} onClick={() => setSelected(requests[0])} />
+    <Sheet open={!!selected} onClose={() => { if (!busy) setSelected(null); }} title="새 기기 로그인 요청">
       {selected && <>
-        <p className="sheet-note">본인이 직접 시작한 경우에만 승인하세요. 승인한 뒤에는 새 기기에서 복구를 마칠 수 있어요.</p>
+        <p className="sheet-note">본인이 직접 시작한 경우에만 승인하세요. 승인하면 새 기기에서 로그인을 이어 갈 수 있어요.</p>
         <p className="sheet-note">기기: {selected.device || '알 수 없는 기기'}</p>
-        <Busy className="sheet-item strong" disabled={busy} onClick={approve}><Icon.Check size={20} /><span>복구 승인</span></Busy>
+        <Busy className="sheet-item strong" disabled={busy} onClick={approve}><Icon.Check size={20} /><span>승인</span></Busy>
         <Busy className="sheet-item danger strong" disabled={busy} onClick={reject}><Icon.Close size={20} /><span>거절</span></Busy>
       </>}
     </Sheet>

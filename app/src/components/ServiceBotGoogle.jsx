@@ -242,7 +242,7 @@ export function GoogleWizard({ g, onClose, onToast, start }) {
   const [step, setStep] = useState(start || loadWiz().step || (g.st?.hasClient ? 'login' : 'project'));
   return (
     <Modal title="Google 처음 연결" desc="Gmail·Google Calendar · 내 Google Cloud 앱으로" icon={<Icon.Mail size={18} />} size="lg gg-wizard" onClose={onClose}
-      foot={<><span className="svc-mut gg-lock"><Icon.Lock size={12} />토큰은 이 Mac 키체인에만 두고 서버로 보내지 않아요. Mac이 1분마다 새 이메일·곧 시작할 일정을 확인해요.</span><button type="button" className="btn text" onClick={onClose}>닫기</button></>}>
+      foot={<><span className="svc-mut gg-lock"><Icon.Lock size={12} />로그인 정보는 이 Mac의 키체인에만 저장하고 서버로 보내지 않아요. Mac이 1분마다 새 이메일·곧 시작할 일정을 확인해요.</span><button type="button" className="btn text" onClick={onClose}>닫기</button></>}>
       <GoogleSteps g={g} onToast={onToast} step={step} onStep={setStep} onConnected={() => onClose()} />
     </Modal>
   );

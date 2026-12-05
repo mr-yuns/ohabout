@@ -16,7 +16,7 @@ export const shown = (value, max = 80) => stripBidi(String(value || '')).replace
 export function keyAskText(ask) {
   const name = shown(ask.name) || '이름을 알 수 없는 사람';
   if (ask.reason === 'seen' || ask.reason === 'changed') {
-    return { title: `${name} 님의 보안 확인이 필요해요.`, message: '확인된 기기에서 복구가 끝날 때까지 이 앱에서 승인할 수 없어요.' };
+    return { title: `${name} 님이 새 기기에서 다시 로그인했어요.`, message: `${name} 님이 계정 확인을 마치면 자동으로 처리돼요.` };
   }
   const target = shown(ask.targetName) || (ask.kind === 'space' ? '이 워크스페이스' : '이 채널');
   const title = `${name} 님이 ‘${target}’의 메시지를 볼 수 있게 할까요?`;
@@ -32,7 +32,7 @@ export function keyAskDetail(ask) {
 /** 거절한 요청 한 줄(설정 › 계정): 무엇을 거절했는지. */
 export function keyDeniedText(d) {
   const name = shown(d.name) || '이름을 알 수 없는 사람';
-  if (d.type === 'trust') return `비밀번호를 다시 정한 ${name} 님을 승인하지 않았어요.`;
+  if (d.type === 'trust') return `새 기기에서 다시 로그인한 ${name} 님을 승인하지 않았어요.`;
   const target = shown(d.targetName) || (d.kind === 'space' ? '워크스페이스' : '채널');
   return `${name} 님이 ‘${target}’의 메시지를 볼 수 있게 하지 않았어요.`;
 }

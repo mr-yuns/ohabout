@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 const notices = {
-  waiting: '기존 기기에서 같은 계정의 설정을 열고 ‘새 기기 복구 요청’을 승인해 주세요.',
-  approved: '기존 기기에서 승인했어요. 새 비밀번호로 로그인할 수 있어요.',
-  rejected: '기존 기기에서 요청을 거절했어요. 필요한 경우 다시 요청해 주세요.',
-  expired: '기기 복구 요청이 끝났어요. 필요한 경우 다시 요청해 주세요.',
+  waiting: '로그인된 기기에서 같은 계정의 설정을 열고 ‘새 기기 로그인 요청’을 승인해 주세요.',
+  approved: '로그인된 기기에서 승인했어요. 새 비밀번호로 로그인할 수 있어요.',
+  rejected: '로그인된 기기에서 요청을 거절했어요. 필요한 경우 다시 요청해 주세요.',
+  expired: '새 기기 로그인 요청이 끝났어요. 필요한 경우 다시 요청해 주세요.',
 };
 
 export function useDeviceRecovery({ start, status, cancel }) {

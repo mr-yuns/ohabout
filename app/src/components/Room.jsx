@@ -877,7 +877,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
               {keyWait && !keyWait.making && keyWait.names.length === 0 ? (
                 <div className="notice-text"><b>{thisRoom(room, '은/는')} 더 이상 사용할 수 없어요.</b></div>
               ) : (
-                <div className="notice-text"><b>아직 볼 수 없어요.</b><span>{keyWaitText(keyWait)}</span></div>
+                <div className="notice-text"><b>메시지를 기다리는 중이에요.</b><span>{keyWaitText(keyWait)}</span></div>
               )}
             </div>
           );

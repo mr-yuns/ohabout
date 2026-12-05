@@ -119,7 +119,7 @@ export class MobileRoom extends Emitter {
     this.vault.on('ask-cancelled', () => this.emit('asks', this.keyAsks()));
     // 열쇠 기억이 서버와 맞지 않음: 이어 갈지는 사람이 Mac에서 정합니다(폰은 보호를 낮추는 확인을 하지 않음, 4.4).
     this.vault.on('trust-broken', () => this.emit('trust-broken'));
-    this.vault.on('key-changed', ({ name }) => this.emit('notice', `${name || '어느 구성원'} 님이 비밀번호를 다시 정했어요. Mac의 설정 › 계정 › 구성원 확인 요청에서 확인해 주세요.`));
+    this.vault.on('key-changed', ({ name }) => this.emit('notice', `${name || '어느 구성원'} 님이 새 기기에서 다시 로그인했어요. 본인이 맞으면 Mac의 설정 › 계정 › 메시지 보기 요청에서 승인해 주세요.`));
   }
 
   /** 운영 서버 하나만 씁니다(서버 주소를 고르는 화면은 없음). */
@@ -136,7 +136,7 @@ export class MobileRoom extends Emitter {
       && target?.notificationSession === this.notificationSession;
   }
 
-  /** 로그인 전에도 읽는 서버 정보(가입 확인 번호가 필요한지, 비밀번호 최소 길이 등). */
+  /** 로그인 전에도 읽는 서버 정보(가입 인증번호가 필요한지, 비밀번호 최소 길이 등). */
   health() {
     return this.conn.api('GET', '/api/health', undefined, { timeout: 8000 });
   }
@@ -183,7 +183,7 @@ export class MobileRoom extends Emitter {
   #recoveryApi(epoch, device) {
     const api = this.#authApi(device);
     return (method, path, body) => {
-      if (epoch !== this.epoch || this.user) throw err('session_changed', '계정이 바뀌어 복구 요청을 취소했어요.');
+      if (epoch !== this.epoch || this.user) throw err('session_changed', '계정이 바뀌어 요청을 취소했어요.');
       return api(method, path, body);
     };
   }
@@ -221,7 +221,7 @@ export class MobileRoom extends Emitter {
       }, { passwordMin: await this.#passwordMin(), ...this.kdf });
       if (this.#deviceRecovery !== entry || entry.epoch !== this.epoch) {
         ticket.cancel();
-        throw err('session_changed', '기기 복구 요청이 취소됐어요.');
+        throw err('session_changed', '새 기기 로그인 요청이 취소됐어요.');
       }
       entry.ticket = ticket;
       entry.timer = setTimeout(() => {
@@ -240,12 +240,12 @@ export class MobileRoom extends Emitter {
 
   async deviceRecoveryFinish() {
     const entry = this.#deviceRecovery;
-    if (!entry?.ticket) throw err('recovery_device_expired', '기기 복구 요청이 끝났어요. 다시 요청해 주세요.');
+    if (!entry?.ticket) throw err('recovery_device_expired', '새 기기 로그인 요청이 끝났어요. 다시 요청해 주세요.');
     const out = await entry.ticket.finish();
     if (this.#deviceRecovery !== entry) {
       out.privateKey.fill(0);
       out.signKey.fill(0);
-      throw err('session_changed', '복구 화면이 닫혔어요. 새 비밀번호로 로그인해 주세요.');
+      throw err('session_changed', '화면이 닫혔어요. 새 비밀번호로 로그인해 주세요.');
     }
     this.deviceRecoveryCancel();
     return this.#completeRecovery(out, entry.epoch);
@@ -264,7 +264,7 @@ export class MobileRoom extends Emitter {
 
   async signup({ email, name, title = '', password, code }) {
     const c = String(code ?? '').replace(/\s+/g, '');
-    if (code !== undefined && !/^\d{6}$/.test(c)) throw err('bad_code', '확인 번호 6자리를 입력해 주세요.');
+    if (code !== undefined && !/^\d{6}$/.test(c)) throw err('bad_code', '인증번호 6자리를 입력해 주세요.');
     this.conn.configure({ serverUrl: this.serverUrl, token: '' });
     return account.signup((m, p, b) => this.conn.api(m, p, b), { email: String(email || '').trim(), name: String(name || '').trim(), title, password, ...(c ? { code: c } : {}) }, { passwordMin: await this.#passwordMin(), ...(this.kdf.N ? { N: this.kdf.N } : {}) });
   }
@@ -826,7 +826,7 @@ export class MobileRoom extends Emitter {
     if (content !== this.content) return;
     const result = await content.reconcileDeletedAuthors(health.serverId);
     if (content !== this.content) return;
-    if (result.unverified?.length) this.emit('notice', '작성자의 서명 정보가 바뀌어 이 기기의 일부 메시지 사본 삭제를 확인하지 못했어요.');
+    // result.unverified(작성자 서명 확인 실패)는 사용자가 할 일이 없어 알리지 않습니다.
     if (result.authors.length) this.emit('event', { type: 'account.cache.removed', authors: result.authors });
   }
 
@@ -875,7 +875,7 @@ export class MobileRoom extends Emitter {
 
   async approveKeyReplacement(requestId) {
     if (typeof requestId !== 'string' || !this.user || !this.vault.unlocked || !this.vault.me?.signKey) {
-      throw err('locked', '현재 기기에서 복구 증명을 만들 수 없어요.');
+      throw err('locked', '이 기기에서는 승인할 수 없어요.');
     }
     const epoch = this.epoch, me = this.vault.me;
     const health = this.conn.health?.serverId ? this.conn.health : await this.health();
@@ -883,14 +883,14 @@ export class MobileRoom extends Emitter {
     const request = out?.requests?.find(row => row.requestId === requestId);
     if (epoch !== this.epoch || me !== this.vault.me || !request || request.userId !== me.userId ||
         request.serverId !== health?.serverId || Date.parse(request.expiresAt) <= Date.now()) {
-      throw err('recovery_device_expired', '현재 계정의 유효한 복구 요청을 찾지 못했어요.');
+      throw err('recovery_device_expired', '현재 계정의 유효한 로그인 요청을 찾지 못했어요.');
     }
     await account.keyReplacementProof(this.conn.api.bind(this.conn), { ...request, signKey: me.signKey });
     return { approved: true };
   }
 
   rejectKeyReplacement(requestId) {
-    if (typeof requestId !== 'string' || !this.user) throw err('bad_request', '복구 요청을 확인해 주세요.');
+    if (typeof requestId !== 'string' || !this.user) throw err('bad_request', '요청을 확인해 주세요.');
     return this.conn.api('POST', '/api/me/key-replacement-reject', { requestId });
   }
 

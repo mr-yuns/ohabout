@@ -8,10 +8,10 @@
 // launch 는 터미널로 열 때의 명령(없으면 cmd). 아이콘은 화면(src/lib/agentCatalog.js)이 붙입니다.
 
 const acp = (args, env = {}) => ({ args, env });
-// 격리 실행(ai/isolation.mjs) 칸: auth(임시 홈에 복사할 로그인 정보), read(더 읽을 경로), link(임시 홈 같은 자리에 둘 읽기 전용 링크), exec(더 실행할 파일), env(덮어쓸 변수, $HOME 은 임시 홈·$TMP 는 임시 폴더), pass(바깥에서 넘길 변수 이름, 끝 * 는 앞부분), mach(더 열 서비스, 'keychain' 은 키체인), net(더 열 연결, 'localhost')
+// 안전 실행(ai/isolation.mjs) 칸: auth(임시 홈에 복사할 로그인 정보), read(더 읽을 경로), link(임시 홈 같은 자리에 둘 읽기 전용 링크), exec(더 실행할 파일), env(덮어쓸 변수, $HOME 은 임시 홈·$TMP 는 임시 폴더), pass(바깥에서 넘길 변수 이름, 끝 * 는 앞부분), mach(더 열 서비스, 'keychain' 은 키체인), net(더 열 연결, 'localhost')
 const iso = ({ auth = [], read = [], link = [], exec = [], env = {}, pass = [], mach = [], net = [] } = {}) => ({ auth, read, link, exec, env, pass, mach, net });
 // 로그인 파일 하나(없어도 실행은 해 보고, 플랫폼이 로그인이 필요하다고 알림). 이 Mac 에서 확인하지 않은 플랫폼은 공개 자료의 기본 위치예요.
-// 터미널로 여는 CLI 는 봇·일회용 실행에 쓰이지 않아 격리 칸이 비어 있어요(격리 실행으로 띄우지 않음).
+// 터미널로 여는 CLI 는 봇·일회용 실행에 쓰이지 않아 격리 칸이 비어 있어요(안전 실행으로 띄우지 않음).
 const TERMINAL_ISO = Object.freeze({ auth: [], read: [], link: [], exec: [], env: {}, pass: [], mach: [], net: [], none: true });
 const file = (from, more = {}) => ({ from, optional: true, ...more });
 
