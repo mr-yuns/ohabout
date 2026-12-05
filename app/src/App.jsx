@@ -3773,7 +3773,7 @@ export default function App() {
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
       {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
-        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} />}
+        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
         onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
         onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={() => savePrefs({ askAiNoticed: true })} />}

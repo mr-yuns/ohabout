@@ -23,7 +23,7 @@ function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
   }
   return (
     <div className="ak-a">
-      <div className="ak-ah"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={18} tile /><b>{agent.name}</b><small>방금</small></div>
+      <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={14} /></span><b>{agent.name}</b><small>방금</small></div>
       {blocks.map((b, i) => (b.list ? <ul key={i}>{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul> : <p key={i}>{b.p}</p>))}
       {turn.refs.length > 0 && <>
         <div className="ak-sh">참고한 곳<span>{turn.refs.length}</span></div>
@@ -41,7 +41,7 @@ function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
         <button ref={share} type="button" className="btn" aria-haspopup="menu" onClick={() => setMenu(true)}><Icon.Share size={15} />채널에 공유</button>
         <button type="button" className="btn" onClick={() => onTask(turn)}><Icon.Bot size={15} />작업으로 맡기기</button>
       </div>
-      {menu && <Menu anchor={share.current} onClose={() => setMenu(false)} width={240} up label="공유할 채널">
+      {menu && <Menu anchor={share.current} onClose={() => setMenu(false)} width={240} up focusOnOpen label="공유할 채널">
         <div className="menu-label">공유할 채널</div>
         {onShare.rooms.length ? onShare.rooms.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={20} />} onClick={() => { setMenu(false); onShare.pick(r.id, turn); }}>{r.title}</MenuItem>)
           : <div className="menu-label">공유할 수 있는 채널이 없어요</div>}
@@ -132,7 +132,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
               )}
               {t.st === 'loading' && (
                 <div className="ak-a ak-load" role="status">
-                  <div className="ak-ah"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={18} tile /><b>{agent.name}</b><small><LoadingText text="대화를 읽고 있어요" /></small></div>
+                  <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={14} /></span><b>{agent.name}</b><small><LoadingText text="대화를 읽고 있어요" /></small></div>
                   <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
                   <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(t.key)}>그만두기</button></div>
                 </div>
@@ -150,8 +150,8 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
         </div>
         <p className="ak-cap"><Icon.Info size={13} /><span>{CAP}</span></p>
         <form className="ak-form" onSubmit={submit}>
-          <input ref={input} className="input" placeholder="이어서 묻기" aria-label="이어서 묻기" autoComplete="off" maxLength={500} value={value} onChange={(e) => setValue(e.target.value)} disabled={!noticed} />
-          <button type="submit" className="send icon-btn" title="보내기" aria-label="보내기" disabled={!noticed || !value.trim()}><Icon.Up size={15} /></button>
+          <input ref={input} className="input" placeholder="이어서 묻기" aria-label="이어서 묻기" data-autofocus autoComplete="off" maxLength={500} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) submit(e); }} disabled={!noticed} />
+          <button type="submit" className="send icon-btn" title="보내기" aria-label="보내기" disabled={!noticed}><Icon.Up size={15} /></button>
         </form>
       </div>
     </div>

@@ -12,10 +12,11 @@
 .ak-qav .avatar.sm { width: 24px; height: 24px; }
 .ak-a { display: flex; flex-direction: column; gap: 10px; padding: 0 0 6px 34px; font-size: var(--fs-lg); line-height: 1.6; }
 .ak-ah { display: flex; align-items: center; gap: 8px; margin-left: -34px; }
+.ak-ag { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; background: var(--chip); }
 .ak-ah b { font-weight: 600; font-size: var(--fs-md); }
 .ak-ah small { color: var(--sub); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 6px; }
 .ak-a p { margin: 0; user-select: text; }
-.ak-a ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; user-select: text; }
+.ak-a ul { margin: 0; padding-left: 18px; list-style: disc; display: flex; flex-direction: column; gap: 4px; user-select: text; }
 .ak-a li::marker { color: var(--muted); }
 .ak-sh { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); margin-top: 4px; }
 .ak-sh span { background: var(--chip); border-radius: var(--r-pill); padding: 0 6px; font-weight: 500; font-size: var(--fs-chip); }
@@ -39,11 +40,11 @@
 .ak-form .input { flex: 1; height: 38px; border-radius: var(--r-chrome); padding: 0 14px; }
 .ak-form .send { width: 34px; height: 34px; margin-left: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .ak-form .send:not(:disabled):hover { background: var(--accent-hover); }
-.ak-form .send:disabled, .ak-form .input:disabled { opacity: .5; }
+.ak-form .input:disabled { opacity: .5; }
 
 /* 찾기 창 안의 AI 줄(SearchPalette): 입력했을 때 맨 위 줄의 둘째 줄, 연결한 에이전트가 없을 때의 안내 */
 .palette-asksub { color: var(--sub); font-size: var(--fs-sm); font-weight: 400; }
-.overlay.top.pinned .palette-item:has(.palette-asksub) { min-height: 48px; }
+.overlay.top.pinned .palette-item:has(.palette-asksub) { min-height: 52px; }
 .palette-askno { display: flex; align-items: center; gap: 10px; margin: 2px 4px 6px; padding: 9px 10px; border-radius: var(--r-md); background: var(--panel); color: var(--sub); font-size: var(--fs-md); box-shadow: inset 0 0 0 1px var(--line); }
 .palette-askno > svg { flex: none; }
 .palette-askno .grow { flex: 1; min-width: 0; }

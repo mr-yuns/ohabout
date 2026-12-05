@@ -1,6 +1,6 @@
 // 실제 개발용 Electron 창을 임시 서버·임시 프로필에 견본 자료를 넣어 띄우고, 장면 목록대로 눌러 화면을 png 로 저장합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤에 실행합니다. 새 패키지 없이 Electron 의 CDP(Page.captureScreenshot)만 씁니다.
-//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open] [--server-options '{"accountDeletionEnabled":true}'] [--world empty|noagent|norows]
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open] [--server-options '{"accountDeletionEnabled":true}'] [--world empty|noagent|norows] [--env KEY=VAL]
 //   --world: empty = 채널·메모·에이전트 작업이 모두 없는 계정 · noagent = 에이전트를 연결하지 않은 계정 · norows = 연결은 했지만 에이전트 작업이 없는 계정(기본은 견본 자료 전부)
 // 장면 파일(JSON 배열):
 //   { "name": "home", "size": [1176, 744], "theme": "light" | "dark", "steps": [ ... ] }
@@ -22,7 +22,7 @@ import { createHarness } from './electronHarness.mjs';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from './shotWorld.mjs';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '', world: '' };
+const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '', world: '', env: '' };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
@@ -104,7 +104,9 @@ try {
   const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
   fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
-  const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000 });
+  // --env KEY=VAL,KEY=VAL: 앱 프로세스에 더 넘길 환경 값(예: ROOM_FAKE_ASK=hang 지어낸 에이전트가 답하지 않고 기다림)
+  const extraEnv = Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('=')));
+  const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000, extraEnv });
   await h.signin(ui, world.me.email, password);
   await h.onboarding(ui);
   const seeded = await ui.read(SEED);

@@ -87,7 +87,7 @@ test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailab
   assert.ok(pal.indexOf('>할 수 있는 일<') > pal.indexOf('{hits.map('), '할 수 있는 일 묶음이 메시지 묶음 뒤에 와요');
   assert.match(read('src/lib/askAvailable.js'), /export const askState = \(status\) => \(!status \|\| status\.enabled === false \? 'off' : status\.agent \? 'on' : 'noagent'\);/); // 연결한 에이전트가 있고 설정이 켜져 있을 때만 줄이 보임
   const app = read('src/App.jsx');
-  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} onAsk=\{openAsk\} onAgents=\{[^\n]*\} \/>/);
+  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} onAsk=\{config\.windowRoomId \? null : openAsk\} onAgents=\{[^\n]*\} \/>/);
   assert.match(read('src/shell.css'), /\.overlay\.top\.pinned > \.palette \{ position: absolute;/);
 });
 

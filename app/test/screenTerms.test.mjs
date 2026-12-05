@@ -146,7 +146,7 @@ const SITE_TALK_COPY = new Set(['content.mjs', 'home-content.mjs', 'documentatio
 const siteTalkRemainder = line => line
   .replace(/일상 대화(?=[,"'])|대화와 협업|대화하고,|대화를 시작한 뒤|채널에서 대화하기|대화를 이어가고/g, '')
   .replace(/대화형으로 (?:연결된|사용하는) 에이전트|대화형으로 연결된 ACP 에이전트|대화형 에이전트|‘대화만’|대화 봇[을은]/g, '');
-const TALK_PROMPT_FILES = new Set([LEGACY_TEXT_FILE, 'electron/prompts.mjs', 'electron/aiTask.mjs', 'electron/flow.mjs', 'electron/botContext.mjs', 'electron/botTurn.mjs', 'electron/gameReferee.mjs', 'electron/exportChat.mjs', 'src/lib/ticket.js', 'src/lib/reflectCheck.js']);
+const TALK_PROMPT_FILES = new Set([LEGACY_TEXT_FILE, 'electron/prompts.mjs', 'electron/askRun.mjs', 'electron/aiTask.mjs', 'electron/flow.mjs', 'electron/botContext.mjs', 'electron/botTurn.mjs', 'electron/gameReferee.mjs', 'electron/exportChat.mjs', 'src/lib/ticket.js', 'src/lib/reflectCheck.js']);
 // AI 에게 보내는 지침 줄(곁 질문·세션 이름 짓기·봇 호출 머리말·셸 기록)은 화면 글이 아니에요.
 const TALK_PROMPT_LINE = /이 대화는 봇 주인이|서비스 봇 화면의 대화에서 말했어요|앞 대화|봇 주인과의 대화|대화하듯|'봇 대화' :|곁 질문|대화의 첫 요청|이 대화를 목록에서 알아볼|대화 구성원 \$\{|이 대화에서 부르는 이름|대화체로|아래 대화·채널 기억|'다이렉트 메시지\(채널이 아닌 1:1 대화\)'|\[참고한 대화\]|이 대화의 작업 폴더에서 직접 실행한/;
 test('화면 글: 에이전트 세션의 옛 이름(새 대화·대화 정보·백그라운드 작업·예약 작업·대화 길이 등)을 쓰지 않고, 남은 "대화"는 허용 목록의 행위뿐', () => {

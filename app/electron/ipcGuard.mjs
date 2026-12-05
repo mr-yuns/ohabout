@@ -505,7 +505,7 @@ export function askRequest(raw) {
   if (!question) throw bad('물어볼 내용을 입력해 주세요.');
   const spaceId = raw.spaceId === undefined || raw.spaceId === null ? null : idNo(raw.spaceId, '워크스페이스 번호');
   const list = raw.turns === undefined || raw.turns === null ? [] : raw.turns;
-  if (!Array.isArray(list) || list.length > 8) throw bad('앞선 대화를 확인해 주세요.');
+  if (!Array.isArray(list) || list.length > 8) throw bad('앞선 질문과 답을 확인해 주세요.');
   const turns = list.slice(-4).map((t) => ({ q: text(t?.q, 500, '앞선 질문').trim(), a: text(t?.a, 8000, '앞선 답').trim() }));
   return { question, spaceId, turns };
 }
