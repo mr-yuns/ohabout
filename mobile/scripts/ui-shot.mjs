@@ -1,4 +1,4 @@
-// 폰 앱(웹 묶음)의 로그인 뒤 화면을 headless Chrome(390×844, 배율 2, 모바일 흉내)으로 띄워 장면 목록대로 눌러 png 로 저장합니다(AI 는 실행하지 않음).
+// 폰 앱(웹 묶음)의 로그인 뒤 화면을 headless Chrome(390×844, 배율 2, 모바일 흉내)으로 띄워 장면 목록대로 눌러 png 로 저장합니다.
 // 운영 서버·운영 계정은 쓰지 않아요: 임시 서버(가상 메일 @example.invalid) + 임시 https 인증서 + 임시 프로필만 쓰고, 끝나면 모두 지웁니다.
 // macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
 //   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open]
@@ -58,7 +58,7 @@ const SEED = `(async () => {
   try {
     try { out.space = (await seed.api('POST', '/api/spaces', { name: '가나다 팀' })).space; } catch (e) { out.spaceError = String(e.message || e); } // 회사 관리자가 아니면 새로 못 만들어요(기본 워크스페이스에 만듦)
     const spaceId = out.space?.id;
-    const rooms = [['배포 준비', ['이번 주 금요일에 배포해도 될까요?', '태그와 릴리스 노트는 제가 맡을게요']], ['점심방', ['오늘 점심 뭐 드실래요?']], ['디자인 고도화', ['시안 2안 올렸어요. 아이콘 굵기만 봐 주세요']], ['주간 회의', ['오늘 회의는 4시로 옮겨요']]];
+    const rooms = [['배포 준비', ['이번 주 금요일에 배포해도 될까요?', '태그와 릴리스 노트는 제가 맡을게요']], ['점심방', ['오늘 점심 뭐 드실래요?']], ['주말 산책', ['사진 올렸어요. 어느 길이 좋을지 봐 주세요']], ['주간 회의', ['오늘 회의는 4시로 옮겨요']]];
     out.rooms = [];
     for (const [title, lines] of rooms) {
       const { room } = await seed.api('POST', '/api/rooms', { title, kind: 'discussion', ai: 'none', ...(spaceId ? { spaceId } : {}) });
@@ -85,17 +85,23 @@ const sh = (...a) => execFileSync(a[0], a.slice(1), { cwd: dir, stdio: 'pipe' })
 const children = [];
 let room = null;
 let front = null;
-let ws = null;
-async function cleanup() {
-  try { ws?.close(); } catch {}
+let cdpIn = null;
+// 어떤 이유로 끝나든(예외·신호 포함) Chrome 을 죽이고 임시 폴더를 지웁니다.
+function cleanupSync() {
   for (const child of children) if (child.exitCode === null) child.kill('SIGKILL');
+  rmSync(dir, { recursive: true, force: true });
+}
+async function cleanup() {
+  try { cdpIn?.destroy(); } catch {}
   front?.close();
   front?.closeAllConnections?.();
   await room?.close().catch(() => {});
-  rmSync(dir, { recursive: true, force: true });
+  cleanupSync();
 }
-process.on('SIGINT', () => cleanup().finally(() => process.exit(130)));
-process.on('SIGTERM', () => cleanup().finally(() => process.exit(143)));
+process.on('exit', cleanupSync);
+process.on('uncaughtException', (err) => { console.error(err); process.exit(1); });
+process.on('SIGINT', () => process.exit(130));
+process.on('SIGTERM', () => process.exit(143));
 
 try {
   // 1) 빈 포트와 임시 https 인증서(1일). Chrome 은 이 인증서의 공개 키 해시 하나만 믿어요(다른 인증서 오류는 그대로 막힘).
@@ -109,21 +115,23 @@ try {
   const before = process.env.VITE_ROOM_URL;
   process.env.VITE_ROOM_URL = origin;
   try { await build({ root: mobileDir, mode: 'debug', logLevel: 'silent', build: { outDir: dist, emptyOutDir: true } }); } finally { if (before === undefined) delete process.env.VITE_ROOM_URL; else process.env.VITE_ROOM_URL = before; }
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin] });
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`] });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {
-    const url = new URL(req.url, origin);
-    if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/hooks/')) {
-      const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, '');
-      const file = resolve(dist, rel);
-      if (!file.startsWith(dist + '/')) { res.writeHead(403).end(); return; }
-      try { const body = readFileSync(file); res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' }).end(body); } catch { res.writeHead(404).end(); }
-      return;
-    }
-    const out = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
-    out.on('error', () => res.destroy());
-    req.pipe(out);
+    try {
+      const url = new URL(req.url, origin);
+      if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/hooks/')) {
+        const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, '');
+        const file = resolve(dist, rel);
+        if (!file.startsWith(dist + '/')) { res.writeHead(403).end(); return; }
+        try { const body = readFileSync(file); res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' }).end(body); } catch { res.writeHead(404).end(); }
+        return;
+      }
+      const out = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+      out.on('error', () => res.destroy());
+      req.pipe(out);
+    } catch { if (!res.headersSent) res.writeHead(400); res.end(); }
   });
   front.on('upgrade', (req, socket, head) => {
     const out = net.connect(upstream, '127.0.0.1', () => {
@@ -134,29 +142,35 @@ try {
     out.on('error', () => socket.destroy());
     socket.on('error', () => out.destroy());
   });
-  await new Promise((ok) => front.listen(port, '127.0.0.1', ok));
+  await new Promise((ok, fail) => { front.once('error', fail); front.listen(port, '127.0.0.1', ok); });
 
-  // 3) headless Chrome(임시 프로필)
+  // 3) headless Chrome(임시 프로필). 디버깅 통로는 네트워크 포트가 아니라 파이프(fd 3·4)라 다른 프로그램이 붙을 수 없어요.
   const profile = join(dir, 'chrome');
-  const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--ignore-certificate-errors-spki-list=${spki}`,
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-pipe', `--user-data-dir=${profile}`, `--ignore-certificate-errors-spki-list=${spki}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   children.push(chrome);
-  const cdpPort = await until(() => { const n = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]); return n || false; }, 'Chrome 시작');
-  const targets = await until(async () => { const t = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json(); return t.find((x) => x.type === 'page') || false; }, 'Chrome 창');
-  ws = new WebSocket(targets.webSocketDebuggerUrl);
-  await new Promise((ok, fail) => { ws.addEventListener('open', ok); ws.addEventListener('error', fail); });
+  cdpIn = chrome.stdio[3];
   let id = 0;
+  let sessionId = '';
   const pending = new Map();
-  ws.addEventListener('message', (e) => {
-    const msg = JSON.parse(e.data);
-    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-    else if (msg.method === 'Runtime.exceptionThrown') console.error('화면 오류:', msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+  let buffer = '';
+  chrome.stdio[4].on('data', (chunk) => {
+    buffer += chunk.toString('utf8');
+    for (let end = buffer.indexOf('\0'); end >= 0; end = buffer.indexOf('\0')) {
+      const msg = JSON.parse(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+      else if (msg.method === 'Runtime.exceptionThrown') console.error('화면 오류:', msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+    }
   });
+  const send = (method, params = {}, session = sessionId) => new Promise((ok) => { const i = ++id; pending.set(i, ok); cdpIn.write(JSON.stringify({ id: i, method, params, ...(session ? { sessionId: session } : {}) }) + '\0'); });
   const call = async (method, params = {}) => {
-    const msg = await new Promise((ok) => { const i = ++id; pending.set(i, ok); ws.send(JSON.stringify({ id: i, method, params })); });
+    const msg = await send(method, params);
     if (msg.error) throw new Error(`${method}: ${msg.error.message}`);
     return msg.result;
   };
+  const page = await until(async () => (await send('Target.getTargets', {}, '')).result?.targetInfos?.find((t) => t.type === 'page'), 'Chrome 창');
+  sessionId = (await send('Target.attachToTarget', { targetId: page.targetId, flatten: true }, '')).result.sessionId;
   const read = async (expression) => {
     const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

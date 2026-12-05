@@ -9,7 +9,7 @@ import { build } from 'vite';
 import { browserDebugServer, pickServer } from '../src/bridge/debugServer.js';
 import { debugRoomUrl } from '../scripts/debugRoomUrl.mjs';
 import { findLocalServer } from '../scripts/check-release-bundle.mjs';
-import { DEFAULT_SERVER } from '../src/bridge/csp.js';
+import { DEFAULT_SERVER, serverChoice } from '../src/bridge/csp.js';
 import { PUBLIC_SITE_ORIGIN } from '../../app/core/brand.mjs';
 
 const FALLBACK = 'https://www.example.com';
@@ -50,6 +50,19 @@ test('브라우저 길(촬영 도구): 네이티브가 아니고 화면을 연 �
   assert.equal(browserDebugServer({ debugUrl: '', native: false, pageOrigin: SHOT }), '');
 });
 
+test('serverChoice: 폰 앱 껍데기(Android·iOS)가 보이면 화면 출처가 임시 서버와 같아도 평소 서버', () => {
+  const browser = { isNativePlatform: () => false };
+  const web = { Capacitor: browser, location: { origin: SHOT } };
+  assert.deepEqual(serverChoice(web, SHOT), { server: SHOT, browserShot: true });
+  for (const shell of [{ androidBridge: {} }, { webkit: { messageHandlers: { bridge: {} } } }]) {
+    assert.deepEqual(serverChoice({ ...web, ...shell }, SHOT), { server: PUBLIC_SITE_ORIGIN, browserShot: false });
+  }
+  assert.deepEqual(serverChoice({ ...web, Capacitor: { isNativePlatform: () => true } }, SHOT), { server: PUBLIC_SITE_ORIGIN, browserShot: false });
+  assert.deepEqual(serverChoice({ location: { origin: SHOT } }, SHOT), { server: PUBLIC_SITE_ORIGIN, browserShot: false }, 'Capacitor 를 알 수 없으면 앱 안으로 침');
+  assert.deepEqual(serverChoice(web, ''), { server: PUBLIC_SITE_ORIGIN, browserShot: false });
+  assert.deepEqual(serverChoice({ Capacitor: { DEBUG: true, isNativePlatform: () => true }, location: { origin: 'capacitor://localhost' } }, SHOT), { server: SHOT, browserShot: false }, '시뮬레이터 Debug 앱 길은 그대로');
+});
+
 test('debugRoomUrl: --mode debug 에서만 환경 변수를 읽음(production 등 다른 모드는 늘 빈 값)', () => {
   const env = { VITE_ROOM_URL: LOCAL };
   assert.equal(debugRoomUrl('debug', env), LOCAL);
@@ -61,11 +74,11 @@ test('시험 실행(빌드 상수 없음)의 서버는 늘 공개 서버', () =>
   assert.equal(DEFAULT_SERVER, PUBLIC_SITE_ORIGIN);
 });
 
-async function bundle(mode) {
+async function bundle(mode, roomUrl = LOCAL) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const outDir = mkdtempSync(join(tmpdir(), 'ohabout-mobile-debugsrv-'));
   const before = process.env.VITE_ROOM_URL;
-  process.env.VITE_ROOM_URL = LOCAL;
+  process.env.VITE_ROOM_URL = roomUrl;
   try {
     await build({ root, mode, logLevel: 'silent', build: { outDir, emptyOutDir: true } });
     return { js: readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(outDir, 'assets', f), 'utf8')).join('\n'), hits: findLocalServer(outDir) };
@@ -88,9 +101,17 @@ test('일반 빌드(Release·TestFlight)는 VITE_ROOM_URL 이 있어도 묶음�
   assert.ok(debug.includes('ohaboutShotSeed'), '디버그 빌드에는 브라우저 촬영의 견본 자료 통로가 있어야 함');
 });
 
+test('127.0.0.1 로 만든 디버그 묶음도 Release 묶음 검사에 걸림', { timeout: 180000 }, async () => {
+  const { hits } = await bundle('debug', 'https://127.0.0.1:5443');
+  assert.ok(hits.length > 0);
+});
+
 test('iOS 설정은 건드리지 않음: 앱 정보(Info.plist)에 http 허용(ATS 예외)이 없음, 디버그 동기화 스크립트는 따로', () => {
   const plist = readFileSync(new URL('../ios/App/App/Info.plist', import.meta.url), 'utf8');
   assert.doesNotMatch(plist, /NSAppTransportSecurity|NSAllowsArbitraryLoads|NSAllowsLocalNetworking/);
+  const pbx = readFileSync(new URL('../ios/App/App.xcodeproj/project.pbxproj', import.meta.url), 'utf8');
+  const phase = pbx.split('\n').find((line) => line.includes('PBXShellScriptBuildPhase'));
+  assert.ok(phase?.includes('\\"$CONFIGURATION\\" = \\"Release\\"') && phase.includes('check-release-bundle.mjs'), 'Release 구성의 Run Script 가 묶음 검사를 함');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.scripts['ios:sync'], 'vite build && node scripts/check-release-bundle.mjs && cap sync ios');
   assert.match(pkg.scripts['android:sync'], /vite build && node scripts\/check-release-bundle\.mjs && cap sync android/);
