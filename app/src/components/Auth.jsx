@@ -171,7 +171,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
   );
 }
 
-export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn, onSwitchAccount }) {
+export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn, onSwitchAccount, onDeletionCheck }) {
   const [adoptError, setAdoptError] = useState('');
   const [mode, setMode] = useState('login'); // login | signup | waiting(승인 대기) | reset(임시 비밀번호로 들어와 새 비밀번호 정하기)
   const [newPw, setNewPw] = useState('');
@@ -380,6 +380,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
             <AuthHead title={signup ? (approval ? '가입 신청' : '가입하기') : 'ohabout에 로그인'}
               sub={signup ? (approval ? '회사 관리자가 승인하면 바로 사용할 수 있어요.' : '회사 이메일로 가입해요.') : '팀과 각자의 봇이 함께 일하는 곳이에요.'} />
             {!signup && notice && <div className="callout" role="status">{sentenceLines(notice)}</div>}
+            {!signup && onDeletionCheck && <BusyButton className="btn wide" onClick={onDeletionCheck}>삭제 결과 확인</BusyButton>}
             <form noValidate onSubmit={submit}>
               {signup && (
                 <div className="field-row">

@@ -6,23 +6,23 @@ import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 
-// 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · (서비스 봇) · 에이전트 · 알림 과 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
+// 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
 // 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
-// countDot: 수를 큰 배지 대신 작은 점으로만 알리고(알림), 수는 말풍선과 읽어 주는 이름에 둡니다(countName: 수 앞에 붙는 이름, "알림 · 내 차례 5").
-function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, countDot = false, countName = '', children, className = '', ...rest }) {
+// 알림(종) 단추는 위 막대 맨 오른쪽으로 옮겼어요(TopBar › AlertsBell).
+function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, countName = '', children, className = '', ...rest }) {
   const count = badge > 99 ? '99+' : badge;
   // 배지: 그린 뒤에 생기면 톡 나타나고(.pop), 수가 바뀌면 숫자가 아래에서 올라와요(.num.tick, interact.css). 처음 그릴 때는 그대로.
   const firstBadge = useRef(badge);
   const moved = useRef(false);
   if (badge !== firstBadge.current) moved.current = true; // 한 번 바뀐 뒤에는 처음 수로 돌아와도 움직임
   const tick = moved.current;
-  const named = badge > 0 ? (countName ? `${label} · ${countName} ${count}` : `${label} ${count}`) : label;
+  const named = badge > 0 ? (countName ? `${label} · ${countName} ${count}` : `${label} ${count}`) : label; // countName: 수 앞에 붙는 이름("서비스 봇 · 확인 필요 2")
   return (
-    <Tip text={countDot ? named : label} kbd={shortcut} className="rail-tip">
+    <Tip text={label} kbd={shortcut} className="rail-tip">
       {(id) => (
         <button type="button" className={`rail-btn${active ? ' on' : ''}${className ? ` ${className}` : ''}`} aria-label={named} aria-describedby={id} aria-current={active && !rest['aria-haspopup'] ? 'page' : undefined} {...rest}>
           {children}
-          {badge > 0 && (countDot ? <i className="rail-dot count" aria-hidden="true" /> : <span className={`rail-badge${tone ? ` ${tone}` : ''}${firstBadge.current ? '' : ' pop'}`} aria-hidden="true"><span key={tick ? count : 'n'} className={`num${tick ? ' tick' : ''}`}>{count}</span></span>)}
+          {badge > 0 && <span className={`rail-badge${tone ? ` ${tone}` : ''}${firstBadge.current ? '' : ' pop'}`} aria-hidden="true"><span key={tick ? count : 'n'} className={`num${tick ? ' tick' : ''}`}>{count}</span></span>}
           {dot && badge === 0 && <i className="rail-dot" aria-hidden="true" />}
         </button>
       )}
@@ -281,33 +281,32 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
 
 /**
  * list: 둘째 칸에 보이는 목록(lib/workspace.js LISTS). 다섯 단추는 그 목록만 바꾸고 오른쪽 작업 공간은 그대로예요.
- * counts: 막대 배지(lib/navLists.js railCounts: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만), agentTurns: 답을 기다리는 에이전트 작업 수,
- * turnCount: 알림 목록에 보이는 줄 수(내 차례·서비스 봇 확인 필요·새 답글 스레드·새 답변 작업, lib/navLists.js alertsCount). 알림 단추의 점과 말풍선.
- * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · (서비스 봇) · 에이전트 · 알림 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마(밝기·강조색) · 내 프로필(설정…·의견 보내기·계정 전환·로그아웃).
+ * counts: 막대 배지(lib/navLists.js railCounts: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만), agentTurns: 답을 기다리는 에이전트 작업 수.
+ * 알림 목록(list 'alerts')은 막대에 단추가 없고 위 막대 종 단추의 알림 판 '모두 보기'로 열려요(그때는 막대에 고른 표시가 없음).
+ * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마(밝기·강조색) · 내 프로필(설정…·의견 보내기·계정 전환·로그아웃).
  * 워크스페이스 바꾸기와 찾기(⌘K)는 위 막대(TopBar)에 있어요.
  */
-export const RAIL_ITEMS = ['home', 'channel', 'dm', 'svcbot', 'agent', 'alerts', 'update', 'approval', 'online', 'theme', 'me'];
+export const RAIL_ITEMS = ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me'];
 export const RAIL_LISTS = [
   { list: 'home', label: '홈', Glyph: Icon.Home },
   { list: 'channel', label: '채널', Glyph: Icon.Channels },
   { list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm },
+  { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
-  { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
-  { list: 'alerts', label: '알림', Glyph: Icon.Bell },
 ];
-export default function Rail({ user, space, list = 'home', counts = {}, turnCount = 0, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
-  const badgeOf = (k) => (k === 'agent' ? agentTurns : k === 'alerts' ? turnCount : k === 'svcbot' ? svcBots?.asks || 0 : counts[k] || 0);
+  const badgeOf = (k) => (k === 'agent' ? agentTurns : k === 'svcbot' ? svcBots?.asks || 0 : counts[k] || 0);
   return (
     <nav className="rail drag" aria-label="주 메뉴">
       <div ref={views} className="rail-group" data-rail={RAIL_ITEMS.join(' ')}>
-        {/* 배지: 에이전트 = 내 차례(승인·질문·계획 확인을 기다리는) 에이전트 작업 수(주황), 알림 = 내 차례가 있거나 새 알림이 있으면 점 */}
+        {/* 배지: 에이전트 = 내 차례(승인·질문·계획 확인을 기다리는) 에이전트 작업 수(주황) */}
         {RAIL_LISTS.filter(({ list: k }) => k !== 'svcbot' || svcBots).map(({ list: k, label, Glyph, shortcut = '' }) => (
           <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? `${label}, 일하는 중` : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} tone={k === 'agent' || k === 'svcbot' ? 'warn' : ''}
-            countDot={k === 'alerts'} countName={k === 'alerts' ? '처리할 알림' : k === 'svcbot' ? '확인 필요' : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
+            countName={k === 'svcbot' ? '확인 필요' : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
             <Glyph size={18} />
           </RailButton>
         ))}

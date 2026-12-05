@@ -72,7 +72,7 @@ test('알림 목록의 스레드: 숨기기는 이 Mac의 목록에만 적용되
   // 처리하거나 읽을 것만: 최근 알림 묶음은 없고, 스레드는 새 답글이 있는 것만, 내 차례는 남을 기다리는 것(waiting) 없이
   assert.doesNotMatch(src, /최근 알림/);
   assert.match(src, /const threadRows = threads\.items \|\| \[\];/, '방 서버가 새 답글이 있는 것만 줌(lib/useAlertSources.js)');
-  assert.match(src, /const turnRows = turn\?\.mine \|\| \[\];/);
+  assert.match(src, /const turnRows = unreadOnly \? \[\] : \(turn\?\.mine \|\| \[\]\);/);
   assert.match(src, /<div className="side-label">에이전트/);
 });
 

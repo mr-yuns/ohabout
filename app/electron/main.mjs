@@ -1,6 +1,6 @@
 // ohabout 데스크톱 앱의 메인 프로세스
 import { gameName } from '../core/games/index.mjs';
-import { app, BrowserWindow, ipcMain, dialog, shell, Notification, nativeTheme, Menu, powerMonitor, screen, clipboard, ClipboardItem, nativeImage, session, systemPreferences, safeStorage as keychainStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, Notification as ElectronNotification, nativeTheme, Menu, powerMonitor, screen, clipboard, ClipboardItem, nativeImage, session, systemPreferences, safeStorage as keychainStorage } from 'electron';
 import { applyTitleDoubleClick } from './titleBar.mjs';
 import { chatFontPercent, chatFontSize, chatFontShortcut, nextChatFont } from './chatFont.mjs';
 import { plainStorage, adoptKeychainFiles } from './plainStorage.mjs';
@@ -54,7 +54,9 @@ import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme, THEME_MODES } from '../core/settings.mjs';
 import { alertPlace, botMemoryRestored, messageAlert, senderOwner, senderSubject } from '../core/botName.mjs';
 import { roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
-import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS } from './ipcGuard.mjs';
+import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend } from './ipcGuard.mjs';
+import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
+import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
 import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
@@ -127,6 +129,26 @@ import { googleEndpoints } from './serviceBots/google/oauth.mjs';
 import { createGcloud } from './serviceBots/google/gcloud.mjs';
 import { trafficLights, trafficLightsArg, trafficLightsCss } from './trafficLights.mjs';
 import { memoAddBody, memoEditBody, memoRevGuard, sortMemos } from '../core/memos.mjs';
+
+// 앱이 띄운 macOS 알림을 계정별로 기억해 두었다가, 그 계정이 삭제되거나 로그아웃·로그인이 끝나면 알림 센터에서 거둡니다(남의 메시지 미리보기가 남지 않게).
+const shownNotifications = new Set();
+class Notification extends ElectronNotification {
+  constructor(options) {
+    super(options);
+    try { this.ohAccount = activeAccountId(); } catch { this.ohAccount = null; }
+    shownNotifications.add(this);
+    if (shownNotifications.size > 300) shownNotifications.delete(shownNotifications.values().next().value);
+    for (const event of ['close', 'click', 'failed']) this.once(event, () => shownNotifications.delete(this));
+  }
+}
+function closeNotifications(accountId) {
+  if (!accountId) return; // 계정이 정해지지 않았으면 다른 계정의 알림까지 닫지 않습니다.
+  for (const n of [...shownNotifications]) {
+    if (n.ohAccount && n.ohAccount !== accountId) continue;
+    shownNotifications.delete(n);
+    try { n.close(); } catch { /* 이미 사라진 알림 */ }
+  }
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 // 처리하지 못한 예외·거부: 영어 오류 창을 띄우거나 흔적 없이 지나가지 않게 기록(logs/main.log)에 남기고 앱은 이어 갑니다.
@@ -1527,6 +1549,7 @@ conn.on('status', (status) => {
   send('conn:status', status);
   if (status === 'connected') {
     appLog.info('conn', '방 서버에 연결됐어요');
+    later(() => { void accountDeletion.checkAll(); }, 2000, 8000); // 다른 계정의 남은 삭제 요청 결과도 뒤에서 확인
     later(() => { void reconcileWorkspaces().catch((e) => appLog.warn('workspace', '작업 공간 상태를 맞추지 못했어요', e)); }, 1500, 6000);
     if (primaryClosed() && orchestrator.me) refreshRoomStates(0); // 끊긴 사이 놓친 방 변화(초대·보관)를 창 없이도 맞춤
     if (currentRoom || [...viewedRooms.values()].some(Boolean)) sendView(); // 다시 연결되면 보고 있던 방을 다시 알립니다.
@@ -1556,6 +1579,8 @@ function later(fn, min, max) {
 }
 // 로그인이 끝났을 때(만료, 다른 곳에서 비밀번호 변경, 관리자의 재설정·중지): 하던 일을 멈추고 열쇠를 지운 뒤 로그인 화면으로 보냅니다.
 async function expireSession(reason = 'expired') {
+  const ended = sessionBase && orchestrator.me ? { base: sessionBase, userId: orchestrator.me.id } : null;
+  closeNotifications(activeAccountId());
   dropAccount(activeAccountId());
   sessionBase = null;
   bookmarks.invalidate();
@@ -1582,9 +1607,15 @@ async function expireSession(reason = 'expired') {
   conn.disconnect();
   store.set('token', '');
   conn.configure({ token: '' });
+  // 다른 기기에서 이 계정이 삭제됐으면 이 Mac 에 남은 그 계정의 자료도 그 계정 범위만 지웁니다.
+  if (reason === 'account_deleted' && ended) await wipeAccountDisk(ended.base, ended.userId).catch((e) => appLog.warn('account', '삭제된 계정의 자료를 마저 지우지 못했어요', e));
   send('auth:expired', { reason });
 }
-conn.on('unauthorized', (reason) => expireSession(reason));
+conn.on('unauthorized', (reason) => {
+  // 이 계정의 삭제를 서버에 보내는 중에 서버가 먼저 보내는 "계정 삭제됨"은 응답을 받은 뒤 한 번에 처리합니다(endDeletedAccount).
+  if (deferUnauthorized(reason, deletingKey, activeAccountId())) { deferredDeleted = deletingKey; return; }
+  expireSession(reason);
+});
 // 같은 계정으로 다른 기기·창에서 이미 너무 많이 열려 있어 서버가 이 앱의 연결을 받지 않은 경우: 바로 다시 붙지 않고 알려 줍니다.
 // 연결은 간격을 늘려 가며 천천히 다시 붙어 봅니다. 같은 안내를 되풀이해 띄우지 않습니다.
 let limitedNoticeAt = 0;
@@ -2206,6 +2237,20 @@ handle('auth:restore', async (event) => {
   if (store.get('token') && vault.unlocked && orchestrator.me) {
     return { status: 'ok', user: orchestrator.me, reviewDrafts: reviewDrafts.restore(windowRoom(event.sender)) };
   }
+  later(() => { void accountDeletion.checkAll(); }, 3000, 9000); // 로그인이 없어도 다른 계정의 남은 삭제 요청 결과를 뒤에서 확인
+  // 삭제 요청을 보낸 뒤 응답을 받지 못한 채 앱이 꺼졌다면 먼저 결과를 확인합니다. 다른 계정의 저장된 로그인이 있으면 그 계정은 평소처럼 되살립니다.
+  const records = await accountDeletion.peek();
+  const sent = records.find((r) => r.token === store.get('token')) || records[0]; // 저장된 로그인과 맞는 요청을 먼저
+  if (shouldCheckOnStart(sent, store.get('token'))) {
+    try {
+      const r = await accountDeletion.check(accountKey(sent));
+      if (r?.state === 'server_removed') return { status: 'deletion_removed' };
+      if (r?.state === 'processing') return { status: 'deletion_processing' };
+    } catch {
+      // 결과를 아직 몰라도 기록은 남아 [삭제 결과 확인]을 누를 수 있습니다. 로그인이 없으면 그 단추가 있는 안내를 보여 줍니다.
+      if (!store.get('token')) return { status: 'deletion_unconfirmed' };
+    }
+  }
   if (!store.get('token')) {
     keyStore.clear();
     search.wipeAll(); // 로그인이 없으면 이 Mac에 남은 찾기 색인도 두지 않습니다.
@@ -2393,6 +2438,7 @@ function signupCode(raw) {
 }
 // park: 계정 전환으로 세워 둠(서버에서 로그아웃하지 않고, 계정 목록과 그 계정의 열쇠 파일은 남김. 화면은 부른 쪽이 정리).
 async function endSession({ park = false } = {}) {
+  if (!park) closeNotifications(activeAccountId());
   if (!park) dropAccount(activeAccountId());
   sessionBase = null;
   bookmarks.invalidate();
@@ -2502,11 +2548,89 @@ handle('auth:logout', async () => {
   await endSession();
   return true;
 });
+// 계정 삭제(설정 › 계정): 비밀번호 확인 → 서명 → 요청 기록 → 서버 요청(accountDeletion.mjs). 서버가 받았거나 지웠으면 이 Mac 의 그 계정 자료와 로그인을 정리합니다.
+// 삭제된 계정은 지금 로그인한 계정이 아니라 기록의 base·userId 로 가려내 그 계정 범위만 지웁니다(accountScope.mjs). 다른 계정의 자료는 건드리지 않습니다.
+let deletingKey = null; // 삭제를 서버에 보내는 중인 계정(accountKey)
+let deferredDeleted = null; // 보내는 중에 미뤄 둔 "계정 삭제됨" 알림이 온 계정
+// 그 계정의 디스크 자료·설정 칸·Google 연결 토큰·계정 목록 항목을 지웁니다. 지우지 못한 것이 있으면 던져서 요청 기록을 남깁니다(다시 확인하면 이어서 지움).
+async function wipeAccountDisk(base, userId, chatKeys = soloChatKeys(app.getPath('userData'), base, userId, chatKey)) {
+  // ACP 대화 기록(agent-chats)은 세션 이름으로만 파일을 가려서, 홈 세션 정보 파일을 지우기 전에 읽어 둔 목록으로 지웁니다.
+  // 홈 세션 정보가 500개를 넘어 이미 빠진 옛 세션의 기록은 이 방법으로 찾을 수 없습니다(계정 표시가 없음).
+  const failed = [];
+  for (const key of chatKeys) { try { agentChats.remove(key); } catch { failed.push('agent-chat'); } }
+  failed.push(...wipeAccountFiles(app.getPath('userData'), base, userId));
+  dropAccountStore(store, base, userId);
+  await googleStore.update(googleKeyOf(base, userId), () => null).catch((e) => { failed.push('google'); appLog.warn('account', '삭제된 계정의 Google 연결을 지우지 못했어요', e); });
+  dropAccount(accountIdOf(base, userId));
+  if (failed.length) throw Object.assign(new Error('이 기기의 자료를 마저 지워야 해요. 삭제 결과를 다시 확인해 주세요.'), { code: 'deletion_cleanup' });
+}
+async function endDeletedAccount(rec, result) {
+  const id = accountIdOf(rec.base, rec.userId);
+  const reason = result.state === 'server_removed' ? 'deletion_removed' : 'deletion_processing';
+  const live = activeAccountId() === id;
+  const chatKeys = soloChatKeys(app.getPath('userData'), rec.base, rec.userId, chatKey); // 아래 정리가 홈 세션 정보 파일을 지우기 전에 읽음
+  if (live) {
+    await wipeLiveAccount(); // 열려 있는 계정이면 도는 일과 메모리부터 멈추고 지움(다시 열지 않음)
+    store.set('lastEmail', '');
+    await endSession({ park: true }); // 서버에 계정이 없으니 로그아웃 요청 없이 닫음. 기록 파일을 마저 쓰는 것도 여기서 끝남
+  }
+  // 세션을 닫은 뒤에 디스크를 지웁니다(닫으면서 내 AI 기록을 다시 쓰는 일이 지운 폴더를 되살리지 않게).
+  let failure = null;
+  try { await wipeAccountDisk(rec.base, rec.userId, chatKeys); } catch (e) { failure = e; }
+  closeNotifications(id);
+  if (live) send('auth:expired', { reason });
+  else if (!orchestrator.me && store.get('token') === rec.token) {
+    keyStore.clear();
+    search.wipeAll();
+    store.set('token', '');
+    store.set('lastEmail', '');
+    conn.configure({ token: '' });
+    send('auth:expired', { reason });
+  }
+  if (failure) throw failure;
+}
+const accountDeletion = createAccountDeletion({
+  record: new DeletionRecord({ dir: join(app.getPath('userData'), 'account-deletion'), safeStorage }),
+  session: () => {
+    const me = orchestrator.me;
+    const token = store.get('token');
+    if (!me || !token || !sessionBase || !vault.unlocked) return null;
+    return { user: me, token, serverUrl: store.get('serverUrl'), base: sessionBase, epoch: `${orchestrator.epoch}:${vault.generation}` };
+  },
+  connect: ({ token, serverUrl }) => { const c = new Connection(); c.configure({ token, serverUrl }); return c; },
+  proof: (api, input) => account.accountDeletionProof(api, input),
+  sign: (text) => vault.sign(text),
+  endLocal: endDeletedAccount,
+  sending: (rec) => { deletingKey = accountIdOf(rec.base, rec.userId); },
+  // 결과 확인이 401 이면 그 요청을 보낸 로그인이 끝난 것: 지금 저장된 로그인이 그 로그인일 때만 로그인을 끝냅니다(다른 토큰으로 다시 로그인했으면 건드리지 않음).
+  expired: async (rec) => {
+    if (store.get('token') !== rec.token) return;
+    if (orchestrator.me) await expireSession('expired');
+    else { keyStore.clear(); search.wipeAll(); store.set('token', ''); conn.configure({ token: '' }); }
+  },
+  settled: (rec) => {
+    const key = accountIdOf(rec.base, rec.userId);
+    deletingKey = null;
+    // 보내는 중에 미뤄 둔 "계정 삭제됨" 알림이 왔는데 결과를 적용하지 못했다면(응답이 끊김) 지금 로그인 끝남으로 처리합니다.
+    if (deferredDeleted === key) {
+      deferredDeleted = null;
+      if (activeAccountId() === key) void expireSession('account_deleted');
+    }
+  },
+});
+handle('account:delete', async (password) => ({ state: (await accountDeletion.delete(cleanText(password, 1000, '비밀번호'))).state }));
+handle('account:deletionCheck', async () => { const r = await accountDeletion.check(); return r ? { state: r.state } : null; });
+// 지금 로그인한 계정의 삭제 요청만 봅니다(로그인 화면에서는 남은 요청이 있는지).
+handle('account:deletionPending', async () => { await accountDeletion.load(); return accountDeletion.pending(); });
 // 이 Mac 에서 내 자료 지우기: 이 계정의 내 AI 기록·붙인 파일·방별 폴더와 세션 번호·처리한 질문 목록·마지막 이메일을 지웁니다.
 // 화면에 쓰던 글(입력칸 초안)은 화면 쪽이 함께 지우고, 들고 있던 방·스레드도 비운 뒤 다시 읽습니다. Claude·Codex 가 따로 보관하는 세션 기록은 지우지 않습니다.
 handle('local:wipe', async () => {
   const answer = await confirmBox({ message: '로그아웃해도 이 Mac에 남는 메시지와 작업 공간 기록을 삭제할까요? 작업 공간 기록은 되살릴 수 없어요.' });
   if (!answer.ok) return { wiped: false };
+  return wipeLocalData();
+});
+// 열려 있는 계정의 도는 일·메모리·자료를 멈추고 지웁니다(다시 열거나 다시 받지 않음). 이 Mac 에서 내 자료 지우기와 계정 삭제가 같이 씁니다.
+async function wipeLiveAccount() {
   reviewDrafts.drop();
   closeTerminals();
   for (const roomId of [...orchestrator.jobs.keys()]) orchestrator.cancel(roomId);
@@ -2517,46 +2641,50 @@ handle('local:wipe', async () => {
   soloSlots.clear();
   mentions.clear();
   acpPool.closeAll();
-  try { rmSync(join(app.getPath('userData'), 'agent-chats'), { recursive: true, force: true }); } catch {} // ACP 대화 기록
   orchestrator.solo.wipe(); // 도는 홈 작업을 멈추고 메모리를 비운 뒤 홈 세션의 이름·폴더 정보를 지움(Claude·Codex 의 세션 자체는 그 앱의 것이라 지우지 않음)
   planRoutines(); // 예약 작업도 홈 세션 정보와 함께 지워졌으니 타이머를 멈춤
-  // 찾기 색인(이 Mac 에 풀어 둔 글)도 지우고 빈 색인으로 다시 시작합니다. 지난 글은 뒤에서 다시 받습니다.
   if (orchestrator.me) {
     searchFill.stop();
-    search.close({ wipe: true });
+    search.close({ wipe: true }); // 찾기 색인(이 Mac 에 풀어 둔 글)
+    chats.wipe(); // 이 Mac 에 받아 둔 대화와 첨부(사본)
+    trustStore.wipe(store.scopeBase(), orchestrator.me.id); // 열쇠 기억의 사본(열쇠 보관소가 지금 가진 기억은 다음에 열쇠를 맞출 때 다시 씀)
+    bookmarks.clear(); reminders.clear(); threads.clear();
+  }
+  scheduled.wipe(); // 보내지 않은 예약 메시지도 지웁니다(본문이 이 Mac 에만 있음).
+  scheduledLate = [];
+  store.clearScope();
+  store.setScopedPrefs({ defaultFolder: '', defaultFolderApproval: null });
+  pickedFolders().clear();
+  const handled = store.get('handled') || {};
+  if (orchestrator.me) delete handled[orchestrator.handledKey()];
+  store.set('handled', handled);
+  orchestrator.handled = new Set();
+}
+// 이 Mac 에서 내 자료 지우기: 위를 지운 뒤 이 Mac 의 공용 기록(ACP 대화·이어 가기 정보·임시 파일)도 지우고, 계속 쓰는 계정이면 빈 색인·보관소로 다시 시작합니다.
+async function wipeLocalData() {
+  await wipeLiveAccount();
+  try { rmSync(join(app.getPath('userData'), 'agent-chats'), { recursive: true, force: true }); } catch {} // ACP 대화 기록
+  if (orchestrator.me) {
     search.open(store.scopeBase(), orchestrator.me.id);
-    // 이 Mac 에 받아 둔 대화와 첨부(사본)도 지웁니다. 방 서버에 있는 대화는 다시 받습니다.
-    chats.wipe();
-    // 이 Mac 에 둔 열쇠 기억의 사본도 지웁니다. 열쇠 보관소가 지금 가진 기억을 곧 다시 써 둡니다(다음에 열쇠를 맞출 때).
-    trustStore.wipe(store.scopeBase(), orchestrator.me.id);
     await chats.open(store.scopeBase(), orchestrator.me.id).catch(() => {});
     if (conn.connected) searchFill.start('connected');
   }
-  if (orchestrator.me) { bookmarks.clear(); reminders.clear(); threads.clear(); }
   send('bookmarks:changed', []);
   send('threads:changed');
   scheduleReminders();
   send('reminders:changed', []);
-  scheduled.wipe(); // 보내지 않은 예약 메시지도 지웁니다(본문이 이 Mac 에만 있음).
-  scheduledLate = [];
   onScheduled();
-  store.clearScope();
-  store.setScopedPrefs({ defaultFolder: '', defaultFolderApproval: null });
-  pickedFolders().clear();
   send('prefs:changed', prefsNow());
-  const handled = store.get('handled') || {};
-  if (orchestrator.me) delete handled[orchestrator.handledKey()];
-  store.set('handled', handled);
   store.set('lastEmail', '');
-  orchestrator.handled = new Set();
   for (const dir of ['resume', 'attachments', 'preview-tmp']) { try { rmSync(join(app.getPath('userData'), dir), { recursive: true, force: true }); } catch {} }
   orchestrator.sync().catch(() => {});
   return { wiped: true };
-});
+}
 // 화면이 방 서버 API 를 부르는 통로: 정해진 메서드와 /api/ 로 시작하는 경로만 받습니다(다른 호스트로 토큰이 가지 않게).
 handle('api', async (rawMethod, rawPath, body) => {
   const { method, path } = checkApi(rawMethod, rawPath);
   if (isServiceBotControlApi(method, path, body)) throw new Error('서비스 봇 화면에서 이 항목을 직접 처리해 주세요.');
+  if (isAccountDeletionSend(method, path)) throw new Error('계정 삭제는 설정 › 계정에서 해 주세요.');
   const generation = vault.generation;
   const assertSession = () => {
     if (generation !== vault.generation) {

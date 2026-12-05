@@ -3,22 +3,23 @@
 // ④ 에이전트(승인 요청을 맨 위에, 그다음 손이 가야 할 작업 → 최근 작업으로 5개까지) ⑤ 서비스 봇(내 확인 필요 → 진행 중·기다리는 중 → 다가오는 예정 → 최근 결과, 보일 것이 없으면 숨김, ServiceBots.jsx HomeSvcSection). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
 // 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Header, Icon, Skeleton, haptic, usePull } from './parts.jsx';
+import { Busy, Header, Icon, Skeleton, haptic, usePull } from './parts.jsx';
 import { RoomRow } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell } from './tabParts.jsx';
-import { ApprovalContext, Remain } from './Approvals.jsx';
+import { ApprovalContext } from './Approvals.jsx';
 import { useMacs } from './AiParts.jsx';
 import { TaskRow, keepTasks, seenTasks } from './HomeAi.jsx';
-import { BOARD_MAX, boardAgents, boardRecent, boardUnread } from '@app/lib/homeBoard.js';
-import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
+import { BOARD_MAX, HOME_ORDER, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
+import { aiName, approvalQuestion, approvalRoomName, approvalSummary } from './aiState.js';
 import { SERVICE_BOT } from '@core/botName.mjs';
 import { HomeSvcSection } from './ServiceBots.jsx';
 import HomeMemo from './HomeMemo.jsx';
 import { svcApprovals, svcEnabled } from './serviceBots.js';
-import { roomsInSpace } from './workspace.js';
+import { roomsInSpace, showSwitcher } from './workspace.js';
+import { SpaceSwitch } from './Workspace.jsx';
 import './conversations.css';
 import './tasks.css';
-import './search.css';
+import './home.css';
 
 /** 내 Mac 의 에이전트 작업 목록(에이전트 탭과 같은 기억을 함께 씀). 홈·알림 화면을 보고 있을 때만 다시 받아요. */
 export function useTasks(room, active) {
@@ -46,7 +47,7 @@ export function useTasks(room, active) {
 function Group({ title, n, link = '', onLink = null, children }) {
   return (
     <section className="task-group home-group">
-      <h2>{title}{n ? <span>{n}</span> : null}{link && onLink ? <button type="button" className="home-group-link" aria-label={`${title} ${link}`} onClick={() => { haptic('tap'); onLink(); }}>{link}<Icon.Right size={13} /></button> : null}</h2>
+      <h2><span className="home-group-t">{title}</span>{n ? <span className="home-group-n">{n}</span> : null}{link && onLink ? <button type="button" className="home-group-link" aria-label={`${title} ${link}`} onClick={() => { haptic('tap'); onLink(); }}>{link}<Icon.Right size={13} /></button> : null}</h2>
       {children}
     </section>
   );
@@ -94,40 +95,70 @@ export default function Home({ c, onOpenTask, onTab = () => {} }) {
   const svcAsks = new Set(svcOn ? svcApprovals(approvals?.list).map((a) => a.id) : []);
   const asks = (approvals?.list || []).filter((a) => !svcAsks.has(a.id));
   // 작업 목록은 MobileApp 이 한 번만 받아 c.alertTasks 로 줘요(solo 사건마다 remote.solo.list 가 두 번 가지 않게).
-  const tasks = boardAgents(c.alertTasks || [], { max: Math.max(0, BOARD_MAX - asks.length) });
-  const agentN = asks.length + tasks.filter((x) => x.need).length;
+  const tasks = boardAgents(c.alertTasks || [], { max: BOARD_MAX });
+  const agentN = tasks.filter((x) => x.need).length;
+  const stats = boardStats({ unread });
+  const questions = c.turn?.list?.questions || [];
+  const waitN = asks.length + questions.length;
+  const switcher = (showSwitcher(c.spaces) || !!c.org?.me?.orgAdmin) && c.space ? <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} userId={c.user?.id} /> : null;
   const open = (id) => c.openRoom(id);
   const rooms = (list, empty) => (loading ? <Skeleton rows={3} /> : list.length
     ? <ul className="rows">{list.map((r) => <RoomRow key={r.id} r={r} onOpen={open} />)}</ul>
     : <p className="sec-empty">{empty}</p>);
+  const sections = {
+    memo: c.user?.features?.memos === true ? <HomeMemo key={c.room.epoch} room={c.room} toast={c.toast} Group={Group} /> : null,
+    agent: (
+      <Group title="에이전트" n={agentN} link="더 보기" onLink={() => onTab('ai')}>
+        {tasks.length ? <ul>{tasks.map(({ row }) => <TaskRow key={`t:${row.key}`} row={row} onOpen={onOpenTask} />)}</ul> : <p className="sec-empty">최근 작업이 없어요.</p>}
+      </Group>
+    ),
+    unread: <Group title="안 읽은 것" n={unread.length} link={unread.length > BOARD_MAX ? '더 보기' : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), '안 읽은 것이 없어요.')}</Group>,
+    channel: <Group title="채널" link="더 보기" onLink={() => onTab('channels')}>{rooms(channels, '참여한 채널이 없어요.')}</Group>,
+    dm: <Group title="다이렉트 메시지" link="더 보기" onLink={() => onTab('dms')}>{rooms(dms, '다이렉트 메시지가 없어요.')}</Group>,
+    svcbot: svcOn ? <HomeSvcSection room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} Group={Group} onMore={(kind) => c.go('svcQueue', { kind })} onBot={(botId) => c.go('svcBot', { botId })} /> : null,
+  };
   return (
     <div className="screen tab-screen home-screen">
       <BigHead title="홈" right={<NoticeBell c={c} />} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title="홈" />
+        {switcher && <div className="home-wsrow">{switcher}</div>}
         <button type="button" className="m-find" onClick={() => { haptic('tap'); c.go('search'); }}><Icon.Search size={18} /><span>무엇이든 묻거나 찾기</span></button>
-        {c.user?.features?.memos === true && <HomeMemo key={c.room.epoch} room={c.room} toast={c.toast} Group={Group} />}
-        <Group title="안 읽은 것" n={unread.length} link={unread.length > BOARD_MAX ? '더 보기' : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), '안 읽은 것이 없어요.')}</Group>
-        <Group title="채널" link="더 보기" onLink={() => onTab('channels')}>{rooms(channels, '참여한 채널이 없어요.')}</Group>
-        <Group title="다이렉트 메시지" link="더 보기" onLink={() => onTab('dms')}>{rooms(dms, '다이렉트 메시지가 없어요.')}</Group>
-        <Group title="에이전트" n={agentN} link="더 보기" onLink={() => onTab('ai')}>
-          {asks.length || tasks.length ? (
+        <div className="home-stat">
+          <div className="home-stat-c"><small>기다리는 작업</small><b className="acc">{waitN}</b><span>{`허용 ${asks.length}개, 질문 ${questions.length}개`}</span></div>
+          {/* 이 카드만 "DM": 숫자 카드 글은 두 줄을 넘지 않게 짧은 말(screenTerms 시험의 예외) */}
+          <div className="home-stat-c"><small>안 읽은 메시지</small><b>{stats.msgs}</b><span>{`채널 ${stats.channels}개, DM ${stats.dms}개`}</span></div>
+        </div>
+        {waitN > 0 && (
+          <Group title="답을 기다리는 작업" n={waitN}>
             <ul>
-              {asks.slice(0, BOARD_MAX).map((a) => (
-                <li key={`a:${a.id}`}>
-                  <button type="button" className="task-approval" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
-                    <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
-                    <span className="task-text"><strong>{approvalQuestion(a)}</strong><small>{[a.svcBot ? `${a.svcBot.botName || SERVICE_BOT} · ${SERVICE_BOT}` : aiName(a.ai), a.roomTitle ? approvalWhere(a, c.rooms) : a.summary || a.tool].filter(Boolean).join(' · ')}</small></span>
-                    <Remain expiresAt={a.expiresAt} />
+              {asks.slice(0, 2).map((a) => {
+                const plain = !a.kind || a.kind === 'tool';
+                const detail = approvalSummary(a);
+                return (
+                  <li key={`a:${a.id}`} className="home-ask">
+                    <button type="button" className="home-ask-main" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
+                      <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={20} /></span>
+                      <span className="task-text"><strong>{`${approvalRoomName(a) || '에이전트'} 작업 공간`}</strong><small>{[approvalQuestion(a), detail].filter(Boolean).join(' · ')}</small></span>
+                    </button>
+                    {plain && <Busy className="btn primary small home-ask-allow" onClick={() => approvals.respond(a, 'once')}>허용</Busy>}
+                  </li>
+                );
+              })}
+              {questions.slice(0, 3).map((q) => (
+                <li key={`q:${q.messageId}`}>
+                  <button type="button" className="home-ask-main home-ask-q" onClick={() => { haptic('tap'); c.openRoom(q.roomId); }}>
+                    <span className="task-approval-icon q" aria-hidden="true"><b className="home-q-mark">?</b></span>
+                    <span className="task-text"><strong>{q.title || q.body || q.preview || '질문'}</strong><small>질문 · {q.roomTitle || '채널'}</small></span>
+                    <Icon.Right size={14} />
                   </button>
                 </li>
               ))}
-              {tasks.map(({ row }) => <TaskRow key={`t:${row.key}`} row={row} onOpen={onOpenTask} />)}
             </ul>
-          ) : <p className="sec-empty">최근 작업이 없어요.</p>}
-        </Group>
-        {svcOn ? <HomeSvcSection room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} Group={Group} onMore={(kind) => c.go('svcQueue', { kind })} onBot={(botId) => c.go('svcBot', { botId })} /> : null}
+          </Group>
+        )}
+        {HOME_ORDER.map((id) => <React.Fragment key={id}>{sections[id]}</React.Fragment>)}
       </div>
     </div>
   );

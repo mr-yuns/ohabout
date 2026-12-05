@@ -32,13 +32,14 @@ function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false
  */
 // svcAsks: 이 Mac 의 서비스 봇 실행기가 기다리는 "내 확인 필요"(설계안 7.7). 내 차례 묶음 맨 위에 두고, 누르면 그 봇의 홈 탭(onSvcAsk).
 // svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 그 자리에서 [무시]·[이번만 실행]·⋯[늘 허용](onSvcExtAct).
-export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExtAct, svcRoomTitle = () => '', onSvcAsk, bookmarkCount = 0, onBookmarks, onThread }) {
-  const turnRows = turn?.mine || [];
+export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExtAct, svcRoomTitle = () => '', onSvcAsk, bookmarkCount = 0, onBookmarks, onThread, unreadOnly = false }) {
+  // unreadOnly: 안 읽은 것만 보기(알림 판의 거르기). 내 차례 줄은 읽음 표시가 없는 처리할 일이라 빠지고, 새 점이 있는 줄(서비스 봇 확인·스레드·에이전트)만 남아요.
+  const turnRows = unreadOnly ? [] : (turn?.mine || []);
   const svcRows = svcAsks.map((a) => ({ a, row: askRow(a, a.roomId ? svcRoomTitle(a.roomId) : '') }));
   const extRows = (svcExtAsks || []).filter((a) => a.state === 'pending');
   // 스레드는 새 답글이 있는 것만(방 서버가 그런 것만 줌, 읽으면 빠짐, 다른 기기에서 읽은 것도 같은 서버 기록이라 함께 빠짐)
   const threadRows = threads.items || [];
-  const loading = turnLoading || threads.items === null;
+  const loading = (!unreadOnly && turnLoading) || threads.items === null; // 안 읽은 것만 볼 때 내 차례는 숨기니 그것을 읽는 중이어도 기다림 글을 보이지 않아요
   const empty = !loading && !turnRows.length && !svcRows.length && !extRows.length && !threadRows.length && !agents.length && !turnError && !threads.error;
   return (
     <>

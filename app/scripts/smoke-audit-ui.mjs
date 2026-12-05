@@ -1,7 +1,7 @@
 // 2026-11-21 전수 점검에서 고친 화면을 실제 개발용 Electron 창에서 눌러 확인합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤 node scripts/smoke-audit-ui.mjs 로 실행합니다. 임시 로컬 서버와 임시 프로필만 씁니다.
 //   - 설정 › 작업 공간의 "작업 흐름에 봇 자동 참여"(기본 켜짐)
-//   - 알림 목록이 "불러오는 중"에 머물지 않음
+//   - 알림 판(위 막대 종 단추)이 "불러오는 중"에 머물지 않음
 //   - 채널 설정에서 이름을 고친 뒤 Esc 로 닫히지 않음(쓰던 내용 보존), 고치지 않았으면 Esc 로 닫힘
 //   - 새 채널 창의 AI 지침에 파일을 붙이면 쓰던 지침 뒤에 이어 붙음
 //   - 앱 관리자 지정은 확인 창을 거침(취소하면 그대로)
@@ -34,10 +34,14 @@ try {
   ok('설정 › 작업 공간의 작업 흐름 자동 참여 스위치가 기본으로 켜져 있음');
   await admin.click('앱으로 돌아가기', '.settings button');
 
-  // 2) 알림 목록: 열면 바로 읽어 "불러오는 중"에 머물지 않음
-  await admin.click('알림', '.rail button');
-  await admin.shows('.alert-empty', '처리할 일이 없어요');
-  ok('알림 목록이 바로 읽혀 "처리할 일이 없어요"를 보임');
+  // 2) 알림 판: 위 막대 종 단추를 누르면 바로 읽어 "불러오는 중"에 머물지 않고, 모두 보기는 알림 목록 화면을 엶
+  await admin.clickCss('.tb-bell');
+  await admin.shows('.alerts-pop .alert-empty', '처리할 일이 없어요');
+  ok('알림 판이 바로 읽혀 "처리할 일이 없어요"를 보임');
+  await admin.click('모두 보기', '.alerts-pop button', true);
+  await admin.gone('.alerts-pop');
+  await admin.shows('.sidebar[data-nav="alerts"] .alert-empty', '처리할 일이 없어요');
+  ok('모두 보기가 둘째 칸 알림 목록을 엶');
 
   // 3) 새 채널 창: AI 지침을 쓴 뒤 파일을 붙이면 뒤에 이어 붙음
   await admin.click('채널 만들기', '.empty-actions button');

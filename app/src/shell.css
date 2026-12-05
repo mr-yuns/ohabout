@@ -44,6 +44,19 @@
 .tb-cmd > svg { flex: none; }
 .tb-cmd-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-cmd .kbds { margin-left: 0; flex: none; }
+.tb-bell-tip { flex: none; display: inline-flex; }
+.tb-bell { position: relative; flex: none; width: 46px; height: 46px; box-sizing: border-box; display: grid; place-items: center; border-radius: var(--r-chrome); color: var(--sub); transition: background var(--dur-fast), color var(--dur-fast); }
+.tb-bell:hover, .tb-bell.open { background: var(--surface); color: var(--ink); }
+.tb-bell .rail-badge { top: 6px; right: 6px; }
+/* 알림 판: 종 아래로 펼쳐지는 떠 있는 창. 오른쪽 끝은 종 오른쪽 끝(본문 카드 오른쪽 끝), 높이는 창의 70% 이내라 넘치면 안쪽만 스크롤 */
+.alerts-pop { position: fixed; z-index: 60; min-width: 160px; animation: menu-in .1s ease-out; display: flex; flex-direction: column; padding: 0; max-height: 70vh; overflow: hidden; border-radius: var(--r-xl); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-chrome); }
+.alerts-head { flex: none; display: flex; align-items: center; padding: 12px 16px 4px; }
+.alerts-head { gap: 2px; }
+.alerts-head .grow { flex: 1; }
+.alerts-head b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
+.alerts-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 8px; scrollbar-width: thin; }
+.alerts-foot { flex: none; display: flex; padding: 4px 8px 8px; border-top: 1px solid var(--line-soft, var(--line)); }
+.alerts-all { width: 100%; justify-content: center; color: var(--accent-ink); }
 
 /* ---------- 왼쪽 막대 ---------- */
 /* 막대 면: 칸(76) 안 x 16~68, 위 막대 바로 아래부터 창 아래 8px 위까지. 유리 + 둘레 + 옅은 그림자 */

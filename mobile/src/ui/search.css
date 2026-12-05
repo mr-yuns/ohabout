@@ -1,6 +1,4 @@
-/* 찾기 화면(Search.jsx) · 홈 맨 위 찾기창(.m-find) */
-.m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut)); min-height: 40px; margin: 0 var(--gut) 14px; padding: 0 12px; border: 0; border-radius: var(--r-md); background: var(--fill); color: var(--sub); font-size: max(16px, var(--fs-lg)); text-align: left; }
-.m-find > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 찾기 화면(Search.jsx) */
 /* 검색 막대: 입력칸 높이 40, 왼쪽 16, 취소와 12, 막대 높이 56 */
 .ms-bar { flex: none; display: flex; align-items: center; gap: 12px; height: calc(56px + var(--top)); padding: var(--top) calc(var(--gut) + var(--right)) 0 calc(16px + var(--left)); background: var(--bar-bg); -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material); }
 .ms-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 12px; border-radius: var(--r-md); background: var(--fill); color: var(--sub); }
