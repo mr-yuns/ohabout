@@ -15,15 +15,12 @@ test('노트가 없는 버전: feat 커밋만 새 기능 항목, 나머지는 "�
   assert.match(releaseNotes('1.0.2', '', []), /재배포했습니다/);
 });
 
-test('배포 스크립트: 앱을 올린 뒤 토큰으로 v<버전> 태그·릴리스를 만들고, 실패하면 작업을 실패로 남김. 워크플로는 전체 기록을 받음', () => {
+test('배포 스크립트: 앱을 올린 뒤 토큰으로 v<버전> 태그·릴리스를 만들고, 실패하면 작업을 실패로 남김', () => {
   const sh = readFileSync(new URL('../../ci/app-release.sh', import.meta.url), 'utf8');
   assert.ok(sh.indexOf('server/deploy.sh app') < sh.indexOf('/releases"'), '올린 뒤에 만듦');
   assert.match(sh, /-H "Authorization: Bearer \$GITHUB_TOKEN"/);
   assert.match(sh, /tag_name: `v\$\{process\.argv\[1\]\}`, target_commitish: process\.argv\[2\]/);
   assert.match(sh, /태그·릴리스\(v\$VERSION\)를 만들지 못했어요[\s\S]{0,200}exit 1/);
-  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  assert.match(ci.slice(ci.indexOf('  app-release:')), /fetch-depth: 0/);
-  assert.match(ci.slice(ci.indexOf('  app-release:')), /contents: write/);
 });
 
 // 노트 모양이 바뀌어(제목·본문 → 새 기능 목록 + 고친 것 한 줄) 기록 예시도 새 모양으로 바꿨습니다.

@@ -1,12 +1,12 @@
 #!/bin/bash
-# 데스크톱 앱을 시험하고(test), 버전을 올려 묶고 서명한 뒤 방 서버에 올립니다(release). 앱을 묶는 Mac 의 GitHub Actions self-hosted 러너(라벨 ohabout-mac)가 실행합니다.
+# 데스크톱 앱을 시험하고(test), 버전을 올려 묶고 서명한 뒤 방 서버에 올립니다(release). test 는 공개 CI 의 app-test 가 쓰고, release 는 서명 키를 가진 메인테이너의 Mac 에서만 실행합니다.
 #   ci/app-release.sh test      의존성 설치 + 앱 시험 + 화면 빌드
 #   ci/app-release.sh release   버전 정하기 → 묶기·서명(npm run release) → 방 서버에 올리기(server/deploy.sh app) → 태그·릴리스
 # 버전: 주·부 번호(예: 1.0)는 app/package.json 에서, 끝자리는 방 서버가 지금 알리는 버전 + 1(1.0.4 → 1.0.5). 주·부 번호를 올리면 그 .0 부터.
 # 방 서버가 정상인데 올라간 앱이 아직 없으면(새 서버의 첫 배포) package.json 의 주·부 번호의 .0 부터 시작합니다(1.0.0).
 # 서버를 읽지 못하면 짐작하지 않고 멈춥니다(app/scripts/next-version.mjs). 올린 버전은 저장소에 되적지 않습니다.
-# 필요한 것(이 Mac): Node 22, 배포 서명 키(~/.config/ohabout/release-key.pem), 방 서버에 붙는 ssh 전용 설정(~/.config/ohabout/ssh/config 의 ohabout-production. docs/ci.md 의 "앱 릴리스 Mac 준비").
-# ~/.ssh/config 는 쓰지 않습니다(러너는 백그라운드 서비스라 ~/.ssh 가 데스크톱 폴더를 가리키면 ssh 가 멈춤).
+# 필요한 것(이 Mac): Node 22, 배포 서명 키(~/.config/ohabout/release-key.pem), 방 서버에 붙는 ssh 전용 설정(~/.config/ohabout/ssh/config 의 ohabout-production.).
+# ~/.ssh/config 는 쓰지 않습니다(백그라운드 서비스에서 ~/.ssh 가 데스크톱 폴더를 가리키면 ssh 가 멈출 수 있음).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # 러너는 로그인 셸이 아니라서 node 를 못 찾을 수 있습니다. 흔한 설치 위치를 PATH 에 더합니다.

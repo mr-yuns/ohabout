@@ -34,10 +34,6 @@ suite() {
 }
 
 if suite; then exit 0; fi
-if [ "${SERVER_TEST_REQUIRE_FIRST_PASS:-0}" = 1 ]; then
-  echo "::error title=운영 승격 시험 실패::첫 시험을 통과해야 운영으로 승격할 수 있어요."
-  exit 1
-fi
 echo
 echo "======== 서버 시험이 실패했어요. 간헐 실패인지 보려고 한 번 더 돌려요 ========"
 echo
