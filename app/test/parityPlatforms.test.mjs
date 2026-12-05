@@ -169,10 +169,10 @@ test('지난 봇 글의 플랫폼 표시(Mac 화면): 그 글을 쓴 플랫폼(m
     const bot = (extra = {}) => ({ id: 51, roomId: 7, kind: 'chat', authorId: 8, authorName: '박밥', authorIsAi: true, body: '점심 후보예요.', createdAt: '2026-11-29T09:00:00Z', reactions: [], meta: { botPlatform: 'claude' }, ...extra });
     // 지금은 Kiro 로 바꾼 사람의 지난 Claude 답: Claude 그대로
     const html = render(bot(), [{ userId: 8, name: '박밥', ai: 'kiro' }, { userId: 3, name: '나', ai: 'claude' }]);
-    assert.match(html, /<span class="msg-role msg-platform">Claude<\/span>/);
-    assert.doesNotMatch(html, /<span class="msg-role msg-platform">Kiro<\/span>/);
+    assert.match(html, /<span class="msg-role msg-platform"><i class="plat-tile tone-[0-5]" aria-hidden="true">C<\/i>Claude<\/span>/);
+    assert.doesNotMatch(html, /<span class="msg-role msg-platform"><i class="plat-tile tone-[0-5]" aria-hidden="true">K<\/i>Kiro<\/span>/);
     // 쓴 플랫폼 기록이 없는 옛 글은 지금 플랫폼으로 꾸며 보이지 않아요
-    assert.doesNotMatch(render(bot({ id: 52, meta: {} }), [{ userId: 8, name: '박밥', ai: 'kiro' }]), /<span class="msg-role msg-platform">Kiro<\/span>/);
+    assert.doesNotMatch(render(bot({ id: 52, meta: {} }), [{ userId: 8, name: '박밥', ai: 'kiro' }]), /<span class="msg-role msg-platform"><i class="plat-tile tone-[0-5]" aria-hidden="true">K<\/i>Kiro<\/span>/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

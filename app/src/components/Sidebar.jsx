@@ -71,12 +71,14 @@ function QuickRows({ quick }) {
 }
 
 // 묶음 머리: 펼침 화살표 · (별) · 이름 · 개수. 누르면 그 묶음을 접고 펴요.
-function SecLabel({ star = false, label, n, open, onToggle }) {
+// onAdd: 목록 머리에서 뺀 새로 만들기(+)가 이 묶음 머리 오른쪽에 와요(시안: 머리 단추는 정렬·접기 둘뿐). addLabel·addKeys 는 그 단추 이름과 단축키 안내.
+function SecLabel({ star = false, label, n, open, onToggle, onAdd = null, addLabel = '', addKeys = '' }) {
   return (
     <div className={`side-label c-lab${open ? '' : ' folded'}`}>
       <button type="button" className="c-labb" aria-expanded={open} onClick={onToggle}>
         <Icon.Chevron open={open} size={11} />{star && <Icon.Star size={11} filled />}<span>{label}</span>{n != null && <span className="c-labn">{n}</span>}
       </button>
+      {onAdd && <button type="button" className="side-label-add" aria-label={addLabel} title={addKeys ? `${addLabel} ${addKeys}` : addLabel} {...(addKeys ? { 'aria-keyshortcuts': 'Meta+N' } : {})} onClick={onAdd}><Icon.Plus size={14} /></button>}
     </div>
   );
 }
@@ -97,9 +99,9 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
       {/* 끌어서 대화 화면의 칸에 놓으면 그 칸에 열거나 칸을 나눠 엽니다(components/ChatDesk.jsx). */}
       <button className={`room-row${active ? ' active' : ''}${unread ? ' unread' : ''}${r.muted ? ' muted' : ''}`} onClick={() => onSelect(r.id)}
         data-drag-source="list" data-drag-id={r.id} data-drag-kind="chat" data-drag-dm={r.dm ? '1' : '0'} data-drag-label={r.title} title={r.title} aria-current={active ? 'page' : undefined}>
-        {/* 줄 앞 표시: 다이렉트 메시지는 상대의 작은 아바타(+ 접속 점), 채널은 채널 이름 첫 글자의 색 타일(ui.jsx RoomTile) */}
+        {/* 줄 앞 표시: 다이렉트 메시지는 상대의 작은 아바타(+ 접속 점: 접속 중이면 초록, 접속하지 않으면 회색, 연결이 끊긴 동안은 없음), 채널은 채널 이름 첫 글자의 색 타일(ui.jsx RoomTile) */}
         {r.dm ? (
-          <span className="avatar-wrap room-dm" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name} size="xs" />{online?.has(r.dm.userId) && <i className="presence" />}</span>
+          <span className="avatar-wrap room-dm" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name} size="xs" />{online && <i className={`presence${online.has(r.dm.userId) ? '' : ' off'}`} />}</span>
         ) : <span className="room-icon" aria-hidden="true"><RoomTile id={r.id} title={r.title} size={18} /></span>}
         <span className="room-title">{r.title}</span>
         {r.muted && <span className="room-muted" title={r.dm ? '알림을 끈 다이렉트 메시지예요.' : '알림을 끈 채널이에요.'}><Icon.BellOff size={12} /></span>}
@@ -287,7 +289,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            {plain.length > 0 && <SecLabel label="채널" n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} />}
+            {plain.length > 0 && <SecLabel label="채널" n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} onAdd={onNew} addLabel="새 채널" addKeys="⌘N" />}
             {!secOpen('ch') ? null : grouped ? groups.filter((g) => g.rooms.length > 0).map((g) => {
               const folded = isFolded(g.space.id);
               const name = g.space.isDefault ? '전체 워크스페이스' : g.space.name;
@@ -306,7 +308,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
                 </React.Fragment>
               );
             }) : plain.map(row)}
-            {plainDms.length > 0 && <SecLabel label="다이렉트 메시지" n={plainDms.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} />}
+            {plainDms.length > 0 && <SecLabel label="다이렉트 메시지" n={plainDms.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />}
             {secOpen('dm') && plainDms.map(row)}
             {/* 방 목록을 받는 중이거나 받지 못했으면 "참여한 채널이 없어요" 대신 그 상태를 보입니다. */}
             {/* 불러오는 중: 줄 모양의 뼈대예요. 300ms 뒤부터 빛이 위에서 아래로 지나가요(loading.css 의 .sk). 화면 읽기에는 글로 알려요. */}
@@ -334,7 +336,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            {plain.length > 0 && <SecLabel label="다이렉트 메시지" n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} />}
+            {plain.length > 0 && <SecLabel label="다이렉트 메시지" n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />}
             {secOpen('dm') && plain.map(row)}
             {loadingRows && skeleton}
             {failedRows && failed}
@@ -361,8 +363,6 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
           새로 만들기(+)는 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
       <ListHead title={headTitle} label={list === 'home' ? '홈' : LIST_TITLE[list]} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
         {list === 'home' && <IconButton label="새로 만들기" aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
-        {list === 'channel' && <IconButton label="새 채널" shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}
-        {list === 'dm' && <IconButton label="새 다이렉트 메시지" onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
         {list !== 'alerts' && sortButton}
       </ListHead>
       {newMenu && (

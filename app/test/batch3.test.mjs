@@ -252,7 +252,7 @@ test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 �
   const side = read('src/components/Sidebar.jsx');
   // 채널 목록의 빈 상태(시안 nav.ch.empty): 참여한 채널이 없어요 + [새 채널]. 새 채널은 머리의 + 와 ⌘N 으로도
   for (const t of ['label="채널"', '참여한 채널이 없어요.', '새 채널</button>', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
-  assert.match(side, /label="새 채널" shortcut="⌘N"/);
+  assert.match(side, /addLabel="새 채널" addKeys="⌘N"/);
   assert.doesNotMatch(side, /그룹 채팅|새 채팅/);
   assert.ok(!side.includes('둘러보기') && !side.includes('onBrowse') && !side.includes('room-lock'));
   assert.ok(!read('src/home.css').includes('.home-actions'));
