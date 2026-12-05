@@ -1594,7 +1594,8 @@ export function createRoomServer({
   function memoSealed(body, rev) {
     if (typeof body !== 'string' || !body || body.length > MEMO_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '메모가 없거나 너무 길어요.');
     const head = body.split('.', 3);
-    if (head[0] !== 's1' || head[1] !== 'memo' || head[2] !== String(rev) || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+    if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+    if (head[1] !== 'memo' || head[2] !== String(rev)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   }
   function sendTo(userId, payload) {
     const set = sockets.get(userId);
@@ -5765,7 +5766,8 @@ export function createRoomServer({
       const body = b?.body;
       if (typeof body !== 'string' || !body || body.length > SEALED_BODY_MAX) throw new HttpError(400, 'bad_sealed', `저장할 값이 없거나 너무 커요(${SEALED_BODY_MAX / 1024}KB까지).`);
       const head = body.split('.', 3);
-      if (head[0] !== 's1' || head[1] !== m[1] || head[2] !== String(baseRev + 1) || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+      if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+      if (head[1] !== m[1] || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       const row = q.sealedGet.get(user.id, key);
       const cur = row?.rev || 0;
       if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요. 합친 뒤 다시 저장해 주세요.', { key, rev: cur, body: row?.body ?? null, updatedAt: row?.updated_at ?? null });
@@ -5854,7 +5856,8 @@ export function createRoomServer({
       const sealed = b?.sealed;
       if (typeof sealed !== 'string' || !sealed || sealed.length > WORKSPACE_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '저장할 값이 없거나 너무 커요.');
       const head = sealed.split('.', 3);
-      if (head[0] !== 's1' || head[1] !== 'ws' || head[2] !== String(baseRev + 1) || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+      if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+      if (head[1] !== 'ws' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       const row = q.wsGet.get(roomId, user.id);
       const cur = row?.rev || 0;
       if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', row ? { exists: true, state: row.state, platform: row.platform, rev: row.rev, sealed: row.sealed, updatedAt: row.updated_at } : { exists: false, rev: 0 });
@@ -6107,7 +6110,7 @@ export function createRoomServer({
       const target = q.userById.get(Number(id));
       if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
       if (target.id === admin.id) throw new HttpError(400, 'self', '내 비밀번호는 설정 › 계정에서 바꿔 주세요.');
-      if (orgOf(target)) throw new HttpError(403, 'org_owned', '회사 계정은 본인이 비밀번호 재설정를 진행해 주세요.');
+      if (orgOf(target)) throw new HttpError(403, 'org_owned', '회사 계정은 본인이 비밀번호 재설정을 진행해 주세요.');
       // 쓰고 있는 계정만 재설정합니다. 승인 대기 계정을 재설정하면 본인이 정한 비밀번호가 덮여, 승인된 뒤에도 못 들어오게 됩니다.
       if (target.status !== 'active') {
         throw new HttpError(400, 'not_active', target.status === 'pending' ? '승인 대기 중인 계정이에요. 먼저 승인해 주세요.' : '사용이 중지된 계정이에요. 먼저 다시 쓰게 해 주세요.');

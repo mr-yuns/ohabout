@@ -18,7 +18,7 @@ function AuthHead({ title, sub }) {
   );
 }
 
-// 비밀번호 재설정를 쓰지 않는 서버에서 '비밀번호를 잊었나요?'를 누르면: 누구에게 부탁하면 되는지 안내 상자로 알려 줍니다.
+// 이메일로 비밀번호를 되찾는 기능을 쓰지 않는 서버에서 '비밀번호를 잊었나요?'를 누르면: 누구에게 부탁하면 되는지 안내 상자로 알려 줍니다.
 function ForgotNote({ onClose }) {
   return (
     <div className="callout auth-forgot" role="status">
