@@ -38,13 +38,13 @@ test('막대 배지: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메�
   assert.equal(roomKind({}), 'channel');
 });
 
-test('알림 단추의 수: 알림 목록에 보이는 줄과 같은 것(내 차례 + 서비스 봇 확인 필요 + 새 답글 스레드 + 새 답변 작업)', () => {
+test('알림 종 단추의 수: 알림 목록에 보이는 줄과 같은 것(내 차례 + 서비스 봇 확인 필요 + 새 답글 스레드 + 새 답변 작업)', () => {
   assert.equal(alertsCount({}), 0);
   assert.equal(alertsCount({ turn: 2, svcAsks: 1, threads: [{}, {}], agents: [{}] }), 6);
   assert.equal(alertsCount({ turn: 1, threads: null }), 1, '처음 읽는 중(null)은 0');
   // App: 막대의 수는 목록과 같은 자료(lib/useAlertSources.js)로 세요. 최근 알림의 새 알림 점은 없어요.
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /turnCount=\{alertsCount\(\{ turn: turns\.count, svcAsks: svc\.enabled \? svc\.counts\.asks : 0, threads: alertThreads\.items, agents: alertAgents \}\)\}/);
+  assert.match(app, /alertsCount=\{alertsCount\(\{ turn: turns\.count, svcAsks: svc\.enabled \? svc\.counts\.asks : 0, threads: alertThreads\.items, agents: alertAgents \}\)\}/); // 위 막대 종 단추의 배지
   assert.match(app, /threads: alertThreads, agents: alertAgents, onAgent:/);
   assert.doesNotMatch(app, /setNotices|alertsDot|noticeSeen/);
 });

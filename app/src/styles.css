@@ -2576,7 +2576,6 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .menu-empty { padding: 6px 12px 10px; font-size: var(--fs-sm); color: var(--sub); }
 .rail-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
 /* 활동처럼 수를 점으로만 알리는 단추: 아이콘 오른쪽 위의 작은 점(수는 말풍선·읽어 주는 이름에) */
-.rail-dot.count { top: 6px; right: 6px; width: 6px; height: 6px; background: var(--ink); box-shadow: none; }
 .space-tile.lg { width: 32px; height: 32px; border-radius: var(--r-md); font-size: var(--fs-lg); }
 .space-menu-row { display: flex; align-items: center; }
 .space-menu-row .menu-item { flex: 1; width: auto; min-width: 0; }
