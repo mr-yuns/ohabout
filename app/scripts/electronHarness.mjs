@@ -47,11 +47,20 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
 
   h.writeFakes = async ({ sessions = true } = {}) => {
     // 촬영용 지어낸 세션(shotWorld.mjs SESSIONS): Claude·Codex 목록에 나눠 넣어 에이전트 목록이 비지 않게 함(시각은 기준 날짜 NOW 에서 거꾸로)
-    const list = sessions ? SESSIONS : [];
+    // 작업 폴더는 실제로 있어야 글을 보낼 수 있어서 임시 폴더 아래에 같은 이름으로 만듦(화면에는 폴더 이름만 보임)
+    const list = (sessions ? SESSIONS : []).map((x) => ({ ...x, cwd: join(root, 'work', x.cwd.split('/').pop()) }));
+    for (const x of list) await mkdir(x.cwd, { recursive: true });
     const claude = list.filter((x) => x.ai === 'claude').map((x, i) => ({ sessionId: `00000000-0000-4000-8000-00000000000${i + 1}`, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
     const codex = list.filter((x) => x.ai === 'codex').map((x, i) => ({ id: `00000000-0000-4000-8000-0000000000a${i + 1}`, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
     await writeFile(join(root, 'sessions.mjs'), `export const api = { listClaude: async()=>${JSON.stringify(claude)}, listCodex: async()=>${JSON.stringify(codex)}, listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };`);
-    await writeFile(join(root, 'ai.mjs'), 'export async function run() { throw new Error("이 검사는 AI를 실행하지 않습니다."); }');
+    // 지어낸 에이전트: 글에 [승인]·[질문]이 있으면 그 요청을 띄우고 답할 때까지(또는 멈출 때까지) 기다려요(홈의 "답을 기다리는 작업" 촬영용). 그 밖에는 실행하지 않음.
+    await writeFile(join(root, 'ai.mjs'), `export async function run(o) {
+  const p = String(o.prompt || '');
+  const hold = (ask) => new Promise((resolve) => { const done = () => resolve({ text: '', sessionId: o.sessionId, threadId: o.threadId }); ask().then(done, done); o.signal?.addEventListener?.('abort', done); });
+  if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
+  if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
+  throw new Error('이 검사는 AI를 실행하지 않습니다.');
+}`);
   };
 
   h.startServer = async (port = 0) => {
