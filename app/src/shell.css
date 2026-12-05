@@ -301,6 +301,8 @@
 /* 봇 글의 플랫폼 칩 */
 .msg-head > .msg-platform { display: inline-flex; align-items: center; align-self: center; height: 18px; padding: 0 6px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); }
 .msg-head > .msg-platform::after { content: none; }
+.msg-head > .msg-platform { gap: 4px; padding-left: 3px; }
+.plat-tile { display: inline-grid; place-items: center; flex: none; width: 12px; height: 12px; border-radius: 4px; font-size: 8px; font-style: normal; font-weight: 600; line-height: 1; }
 /* 마우스를 올리면 뜨는 도구 막대: 유리 면 */
 .msg-actions { top: -16px; border-radius: var(--r-md); }
 /* 스레드 요약: 겹친 얼굴 + 답글 수 */

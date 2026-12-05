@@ -494,6 +494,7 @@ button.reply-elbow:hover, button.reply-elbow:focus-visible { color: var(--accent
 .msg.mine.stamp .msg-gutter-time { opacity: 1; } /* 같은 분에 이어 보낸 글은 맨 아래 글에만 시각을 늘 보이고(lib/roomItems.js markStamps, 이슈 #7), 나머지는 마우스를 올렸을 때만 */
 .msg.mine .msg-gutter .msg-pending-mark { width: auto; }
 .msg.mine > .msg-gutter:empty { display: none; }
+.msg.mine .mine-head { justify-content: flex-end; } /* 내 글 시각: 말풍선 위 오른쪽 */
 .msg.mine .mine-line { display: flex; align-items: flex-end; justify-content: flex-end; column-gap: 8px; max-width: 100%; } /* 시각을 말풍선 바로 왼쪽에 붙입니다 */
 .msg.mine .mine-line > .msg-gutter-time, .msg.mine .mine-line > .msg-pending-mark { flex: none; padding-bottom: 4px; }
 .msg.mine .mine-line > .msg-clip { min-width: 0; }
@@ -504,7 +505,6 @@ button.reply-elbow:hover, button.reply-elbow:focus-visible { color: var(--accent
 .msg.reply-card > .msg-main > .quote:hover { border-left-color: var(--accent); background: var(--panel-hover-soft); }
 /* 오른쪽 글은 카카오톡처럼 말풍선 안 머리에 "○○에게 답장"·원문 한 줄을 두고 가는 선으로 내 답장과 나눕니다. 원문 너비는 말풍선을 따르고 넘치면 줄입니다(…). */
 .msg.mine .msg-clip > .quote { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 0; min-width: 100%; margin: 2px 0 7px; padding: 0 0 7px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 0; background: none; text-align: left; }
-.msg.mine.mine-ai .msg-clip > .quote { border-bottom-color: var(--line); }
 .msg.mine .msg-clip > .quote:hover { background: none; }
 .msg.mine .msg-clip > .quote:hover .quote-text { color: var(--ink-2); }
 .msg.mine .msg-clip > .quote .quote-who { max-width: 100%; color: var(--ink); font-weight: 600; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -524,8 +524,6 @@ button.reply-elbow:hover, button.reply-elbow:focus-visible { color: var(--accent
 .msg.theirs .msg-clip > .quote > svg { display: none; }
 .msg.theirs .msg-clip:has(> .quote) { min-width: min(240px, 40vw); }
 /* 내 AI 글: 이름 행을 오른쪽에 남기고, 말풍선은 테두리만 둔 바탕으로 내가 쓴 글과 구분합니다. */
-.msg.mine-ai > .msg-main > .msg-head { justify-content: flex-end; }
-.msg.mine.mine-ai .msg-clip { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .msg.mine > .msg-main:has(> .edit-box) { flex-grow: 1; } /* 고치는 중에는 입력칸이 좁아지지 않게 오른쪽 칸을 다 씁니다 */
 .msg.mine .edit-box { align-self: stretch; }
 .msg.mine .msg-clip { padding: 6px 12px; border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg); background: var(--accent-soft); }
@@ -684,10 +682,10 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .tool-btn { display: inline-flex; align-items: center; gap: 5px; height: var(--h-sm); padding: 0 8px; border-radius: var(--r-md); color: var(--sub); font-size: var(--fs-sm); font-weight: 500; transition: background var(--dur-fast), color var(--dur-fast); }
 .tool-btn.icon { width: 28px; padding: 0; justify-content: center; }
 .tool-btn > svg { flex: none; }
-/* 입력칸이 좁으면(내 AI·대화 정보 칸을 함께 열었을 때) 글 단추를 아이콘만 남겨 도구 줄이 한 줄을 지킵니다.
-   글은 화면 밖으로 숨길 뿐이라 읽기 프로그램은 그대로 읽고, 이름은 title 말풍선으로 보입니다. */
+/* 입력칸이 좁으면(내 AI·대화 정보 칸을 함께 열었을 때) 글 단추를 아이콘만 남겨 도구 줄이 한 줄을 지킵니다. 시안 mod-chat.css 는 본문 카드가 500px 이하일 때 접고,
+   입력칸은 카드보다 좌우 16px씩 좁아서 468px 이하예요. 글은 화면 밖으로 숨길 뿐이라 읽기 프로그램은 그대로 읽고, 이름은 title 말풍선으로 보입니다. */
 .composer { container-type: inline-size; container-name: composer; }
-@container composer (max-width: 540px) {
+@container composer (max-width: 468px) {
   .composer-row .tool-btn:not(.icon) { width: 28px; padding: 0; justify-content: center; }
   .composer-row .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

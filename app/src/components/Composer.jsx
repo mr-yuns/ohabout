@@ -972,17 +972,17 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           <ToolIcon label="이모지" aria-haspopup="menu" aria-expanded={!!emojiAnchor}
             onClick={event => setEmojiAnchor(emojiAnchor ? null : event.currentTarget)}><Icon.Smile size={16} /></ToolIcon>
           <ToolIcon label="멘션" kbd="@" onClick={insertAt}><Icon.At size={16} /></ToolIcon>
-          <span className="tool-sep" aria-hidden="true" />
+          {!threadMode && <span className="tool-sep" aria-hidden="true" />}
           {!threadMode && (
             <button type="button" className={`tool-btn${asking ? ' on' : ''}`} onClick={toggleAsking} aria-pressed={asking}
               title="담당자를 선택해요. 담당자나 담당자의 봇이 답해요. (/질문)"><Icon.Question size={16} /><span className="tool-label">사람에게 질문</span></button>
           )}
-          {/* 문장 다듬기는 펜 모양 */}
+          {/* 문장 다듬기는 지팡이 모양(시안 c-wand). 스레드 답글 입력칸에는 두지 않아요(시안: + · 이모지 · @ · 채널에도 보내기). */}
           {/* 봇이 쉬고 있을 때도 보이고(onNeedAi), 누르면 봇 플랫폼 선택 창부터 연 뒤 고르면 다듬는 방식 메뉴가 이어서 열립니다. */}
-          {(rewriteEnabled || onNeedAi) && <>
+          {!threadMode && (rewriteEnabled || onNeedAi) && <>
             <button ref={rewriteAnchor} className="tool-btn" disabled={!canRewrite(body, true, rewriteBusy)} aria-haspopup="menu" aria-expanded={rewriteOpen}
               onClick={() => { if (rewriteEnabled) setRewriteOpen(!rewriteOpen); else onNeedAi?.('ai', () => setRewriteOpen(true)); }}
-              title={!body.trim() ? '메시지를 작성하면 다듬을 수 있어요.' : rewriteEnabled ? '작성한 메시지를 자연스럽게 다듬어요.' : `${thisRoom(dm, '에서는')} 봇이 쉬고 있어요.\n누르면 봇 플랫폼부터 선택해요. 쓰던 글은 그대로예요.`}><Icon.Edit size={15} /><span className="tool-label">{rewriteBusy ? '다듬는 중' : '문장 다듬기'}</span></button>
+              title={!body.trim() ? '메시지를 작성하면 다듬을 수 있어요.' : rewriteEnabled ? '작성한 메시지를 자연스럽게 다듬어요.' : `${thisRoom(dm, '에서는')} 봇이 쉬고 있어요.\n누르면 봇 플랫폼부터 선택해요. 쓰던 글은 그대로예요.`}><Icon.Wand size={15} /><span className="tool-label">{rewriteBusy ? '다듬는 중' : '문장 다듬기'}</span></button>
           </>}
           <span className="grow" />
           {/* 글쇠 안내: 입력칸이 넉넉할 때만 보여요(shell.css 의 @container composer) */}
