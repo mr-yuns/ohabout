@@ -69,6 +69,9 @@ export const CHANNELS = [
     [D(12, 8), 'choi', '정하기 어려우면 돌림판으로 정해요!'],
     [D(12, 10), 'lee', '@나주인 계산은 사다리로 해요 😄'],
     [D(12, 11), 'me', '좋아요, 저 지금 내려가요'],
+  ], phoneUnread: 2, phoneMsgs: [
+    [D(11, 40), 'lee', '@나주인 기다리는 동안 오목 한 판 해요'],
+    [D(11, 48), 'choi', '오늘 점심 후보를 선택지로 정해 주세요.', { bot: {} }],
   ] },
   { key: 'design', title: '디자인 고도화', tone: 3, who: ['choi', 'kim', 'park', 'me'], msgs: [
     [Y(10, 20), 'choi', '버튼 눌림 크기 확인 부탁해요.', { thread: [['kim', '배포 전에 버튼 눌림 크기만 한 번 더 봐 주세요.']] }],
@@ -79,6 +82,9 @@ export const CHANNELS = [
     [D(9, 41), 'choi', '@나주인님의 봇 어제 시안에서 바뀐 점을 세 줄로 정리해 줄래요?', { calls: ['me'], callState: 'working' }],
     [D(9, 50), 'kim', '앗 이 메시지는 잘못 올렸어요.', { del: true }],
     [D(9, 52), 'kim', '어두운 화면에서 탭 표시 대비가 조금 낮아요. 3:1 은 넘는지 봐야 해요.', { reply: 0, edit: '어두운 화면에서 탭 표시 대비가 조금 낮아요. 3:1 은 넘는지 봐야 해요.' }],
+  ], phoneMsgs: [
+    [Y(10, 20), 'choi', '버튼 눌림 크기 확인 부탁해요.'],
+    [D(10, 20), 'kim', '사진 1장'],
   ] },
   { key: 'weekly', title: '주간 회의', tone: 4, who: ['lee', 'kim', 'park', 'choi', 'me'], msgs: [
     [[11, 27, 16, 0], 'choi', '다음 주 배포 창은 화요일 오후 2시로 잡을게요.'],
@@ -91,13 +97,24 @@ export const CHANNELS = [
     [D(10, 14), 'park', '@김하늘 알림 묶기 설계안 금요일까지 볼 수 있을까요?', { ask: { to: ['kim'], judge: false } }],
     [D(10, 20), 'lee', '판정·승인 알림을 묶지 않는 쪽으로 바꿔도 될까요?', { ask: { to: ['me', 'park'], judge: true } }],
     [D(9, 30), 'choi', '오늘 회의는 4시로 옮겨요. 회의실은 그대로예요.', { rx: [['👌', ['lee', 'park']]] }],
+  ], phoneMuted: true, phoneUnread: 4, phoneMsgs: [
+    [Y(10, 0), 'lee', '주간 회의 자료 올렸어요.'],
+    [Y(10, 5), 'kim', '확인했어요'],
+    [Y(10, 10), 'choi', '저도 확인했어요'],
+    [Y(18, 30), 'park', '다음 주 회의는 목요일로 옮겨요.'],
   ] },
   { key: 'ops', title: '운영 장애 대응', tone: 1, who: ['lee', 'park', 'me'], muted: true, msgs: [
     [[11, 30, 3, 12], 'lee', '**경보** · 결제 API 응답 시간이 2초를 넘었어요(5분 평균 2.4초).', { svc: 'deploy-note' }],
     [[11, 30, 3, 20], 'park', '@이동료님의 봇 최근 배포 중에 결제 쪽 바뀐 것 찾아 줘', { calls: ['lee'], callState: 'failed' }],
     [[12, 5, 9, 5], 'lee', '새벽 경보는 DB 연결 풀 문제였어요. 정리해서 공유할게요.'],
-  ] },
-  { key: 'infra', title: '인프라 점검', tone: 5, who: ['lee', 'park', 'me'], msgs: [] },
+  ], phoneMsgs: [[[11, 26, 3, 20], 'park', '새벽에 결제 API 응답이 느렸어요.']] },
+  { key: 'infra', title: '인프라 점검', tone: 5, who: ['lee', 'park', 'me'], msgs: [], phoneTitle: '인프라 알림', phoneMsgs: [[[11, 27, 18, 2], 'lee', '배포 파이프라인이 끝났어요 · 3분 12초']] },
+];
+// 폰 기준 화면의 다이렉트 메시지: 세 사람만, 마지막 글이 다름
+export const PHONE_DMS = [
+  { key: 'lee', with: 'lee', unread: 1, msgs: [[D(14, 58), 'lee', '오늘 배포 끝나고 시간 괜찮아요?'], [D(15, 0), 'me', '네, 5시 이후면 괜찮아요'], [D(15, 2), 'lee', '내일 오전에 잠깐 얘기할 수 있어요?']] },
+  { key: 'kim', with: 'kim', msgs: [[[11, 30, 9, 50], 'kim', '시안 파일 올렸어요'], [[11, 30, 10, 0], 'me', '확인했어요, 고마워요']] },
+  { key: 'park', with: 'park', msgs: [[[11, 26, 17, 0], 'park', '테스트 결과 공유드려요. 결제 2건이 실패했어요']] },
 ];
 export const DMS = [
   { key: 'lee', with: 'lee', msgs: [
@@ -160,7 +177,7 @@ export function fixSvcRuns(db) {
 }
 // 채널마다 봇을 켠 사람과 그 플랫폼(사람의 봇은 방에서 고른 플랫폼으로 일해요). 이 밖의 사람·채널은 봇을 쓰지 않음.
 export const BOT_AI = { deploy: { me: 'claude', lee: 'kiro', kim: 'codex' }, design: { me: 'claude' }, ops: { lee: 'kiro' } };
-export const BOT_AI_PHONE = { deploy: { me: 'claude', lee: 'claude' } }; // 폰 기준 화면의 채널은 이동료님의 봇이 Claude 로 일해요
+export const BOT_AI_PHONE = { deploy: { me: 'claude', lee: 'claude' }, lunch: { choi: 'codex' } }; // 폰 기준 화면의 채널은 이동료님의 봇이 Claude 로 일해요
 export const BOT_ALIAS = { kim: '하늘봇' };
 // 접속 표시: 이 사람들만 앱을 켠 것처럼 임시 서버에 접속해 둡니다(김하늘은 자리 비움, 박서준은 접속하지 않음). 봇을 부를 때만 잠깐 접속했다가 끊어요.
 export const ONLINE = ['lee', 'choi'];
@@ -361,7 +378,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     }
     const flow = FLOW[ch.key];
     const botAi = (k) => BOTS[ch.key]?.[k] || 'none';
-    const room = (await P[owner].c.req('POST', '/api/rooms', { title: ch.title, kind: flow ? 'feature' : 'discussion', ...(ch.description ? { description: ch.description } : {}), ...(flow ? { stages: flow.stages.map((label) => ({ label })) } : {}), ai: botAi(owner), spaceId: space.id, role: PEOPLE[owner].title, invite: rest.map((k) => ({ userId: P[k].id })) })).room;
+    const room = (await P[owner].c.req('POST', '/api/rooms', { title: (phone && ch.phoneTitle) || ch.title, kind: flow ? 'feature' : 'discussion', ...(ch.description ? { description: ch.description } : {}), ...(flow ? { stages: flow.stages.map((label) => ({ label })) } : {}), ai: botAi(owner), spaceId: space.id, role: PEOPLE[owner].title, invite: rest.map((k) => ({ userId: P[k].id })) })).room;
     ids.rooms[ch.key] = room.id;
     roomTimes.set(room.id, { created: at(11, 25, 9, 0) + CHANNELS.indexOf(ch) * 60e3, last: 0, key: ch.key, unread: (phone && ch.phoneUnread !== undefined ? ch.phoneUnread : ch.unread) ?? 0, sent: [] });
     for (const k of rest) await P[k].c.vault.sync();
@@ -386,9 +403,9 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
       }
     });
     if (ch.favorite) await soft('즐겨찾기', () => me.api('PATCH', `/api/rooms/${room.id}/prefs`, { favorite: true }));
-    if (ch.muted) await soft('알림 끔', () => me.api('PATCH', `/api/rooms/${room.id}/prefs`, { muted: true }));
+    if (ch.muted || (phone && ch.phoneMuted)) await soft('알림 끔', () => me.api('PATCH', `/api/rooms/${room.id}/prefs`, { muted: true }));
   }
-  for (const dm of empty ? [] : DMS) {
+  for (const dm of empty ? [] : phone ? PHONE_DMS : DMS) {
     clock.set(at(11, 20, 8, 0));
     const snap = await soft(`${dm.key} 다이렉트`, () => me.req('POST', '/api/dm', { userId: P[dm.with].id }));
     const roomId = snap?.room?.id;
