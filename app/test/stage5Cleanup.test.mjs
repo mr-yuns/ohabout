@@ -33,7 +33,7 @@ test('짝 맞춤: main 의 IPC 처리와 preload 의 부르기가 하나씩 짝�
   assert.doesNotMatch(read('electron/taskWorktree.mjs'), /async ensure\(|commonDir\(/);
   // 화면(Mac·폰)에서 쓰는지: 봇 개편에서 생긴 작업 공간·넘기기·옛 맡긴 일 항목은 모두 쓰여요
   const src = ['src', '../mobile/src'].flatMap((d) => fs.readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true }).filter((f) => /\.(jsx?|mjs)$/.test(f)).map((f) => read(`${d}/${f}`))).join('\n');
-  const keys = [...pre.matchAll(/^\s{2}([A-Za-z0-9_]+):\s*\(/gm)].map((m) => m[1]);
+  const keys = [...pre.matchAll(/^\s{2}([A-Za-z0-9_]+):\s*(?:\(|[A-Za-z_]\w*\s*=>)/gm)].map((m) => m[1]);
   assert.ok(keys.length > 150, 'preload 항목을 모두 읽음');
   // 화면이 부르지 않지만 남기기로 한 것(5단계 1차 검토 M1·M2, 계획 9절 "열린 결정"). 봇 개편이 아니라 디자인 정리(#22)에서 진입이 빠진 것이라 지울지 정하지 않았어요.
   const KEPT = {

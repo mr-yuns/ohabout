@@ -489,9 +489,9 @@ export class SvcRunner extends EventEmitter {
       const v = this.home.verify(snap, { foreign: plan.foreign });
       if (v.restored.length) {
         this.log.warn('svc', `서비스 봇 실행이 진입 파일(${v.restored.join(', ')})을 고쳐 되돌렸어요 (봇 ${bot.id})`);
-        this.emit('notice', { botId: bot.id, text: `‘${bot.name}’ 실행이 ${v.restored.join(', ')}${josa(v.restored.at(-1), '을/를')} 고쳐 되돌렸어요.` });
+        this.emit('notice', { botId: bot.id, text: `‘${bot.name}’ 실행이 ${v.restored.join(', ')}${josa(v.restored.at(-1), '을/를')} 고쳐 되돌렸어요.`, kind: 'security' });
       }
-      if (v.memoryChanged && plan.foreign) this.emit('notice', { botId: bot.id, text: `‘${bot.name}’ 기억이 남이 부른 실행 뒤 바뀌었어요. 기억 탭에서 확인해 주세요.` });
+      if (v.memoryChanged && plan.foreign) this.emit('notice', { botId: bot.id, kind: 'security', text: `‘${bot.name}’ 기억이 남이 부른 실행 뒤 바뀌었어요. 기억 탭에서 확인해 주세요.` });
     }
     const s = this.screen(text);
     if (s.withheld) throw failure('secret_withheld');
@@ -541,7 +541,7 @@ export class SvcRunner extends EventEmitter {
     }
     const s = this.screen(p.text);
     const text = (s.withheld ? '' : s.text) || (suggestions.length ? `제안 ${suggestions.length}개를 남겼어요.` : '제안할 것이 없어요.');
-    if (suggestions.length) this.emit('notice', { botId: bot.id, text: `‘${bot.name}’${josa(bot.name, '이/가')} 둘러보고 제안 ${suggestions.length}개를 남겼어요. 봇 홈에서 확인해 주세요.` });
+    if (suggestions.length) this.emit('notice', { botId: bot.id, text: `‘${bot.name}’${josa(bot.name, '이/가')} 둘러보고 제안 ${suggestions.length}개를 남겼어요. 봇 홈에서 확인해 주세요.`, kind: 'info' });
     return { result: 'done', text, look: { suggestions, checked: g.checked, notes: g.notes.slice(0, 10) } };
   }
 
@@ -585,7 +585,7 @@ export class SvcRunner extends EventEmitter {
       };
     } finally {
       const v = this.home.verify(snap, { foreign: false });
-      if (v.restored.length) this.emit('notice', { botId: bot.id, text: `‘${bot.name}’ 기억 정리가 ${v.restored.join(', ')}${josa(v.restored.at(-1), '을/를')} 고쳐 되돌렸어요.` });
+      if (v.restored.length) this.emit('notice', { botId: bot.id, text: `‘${bot.name}’ 기억 정리가 ${v.restored.join(', ')}${josa(v.restored.at(-1), '을/를')} 고쳐 되돌렸어요.`, kind: 'security' });
     }
   }
 

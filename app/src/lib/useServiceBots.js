@@ -1,13 +1,13 @@
 // 서비스 봇 화면·막대 배지·알림 "내 확인 필요"가 함께 쓰는 자료(서비스 봇 설계안 7.1·7.2·7.7).
 // 봇 목록·트리거·최근 실행은 서버에서(잠긴 설정·요약은 메인 프로세스가 풀어 줌, electron/serviceBots/ipc.mjs),
-// 이 Mac 에서 도는 실행(active)·확인 필요(asks)는 실행기 이벤트로 받아요.
+// 이 Mac 에서 도는 실행(active)·확인 필요(asks)·실행기 안내(notice)는 실행기 이벤트로 받아요.
 // 실시간: svc.changed(봇이 바뀜) → 그 봇 다시 읽기, svc.run(실행 상태) → 그 봇의 실행 줄 고치기, 방 이벤트 svc.placed → 그 방에 둔 내 봇 다시 읽기.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const RUNS_LIMIT = 50;
 const room = () => window.room;
 
-export default function useServiceBots(user, serverUrl, sessionGen) {
+export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
   const enabled = user?.features?.serviceBots === true;
   const [bots, setBots] = useState(null); // null: 처음 읽는 중
   const [error, setError] = useState('');
@@ -39,6 +39,8 @@ export default function useServiceBots(user, serverUrl, sessionGen) {
     session.version++;
     session.botReads.set(id, session.version);
   }, [session]);
+  const noticeRef = useRef(onNotice);
+  noticeRef.current = onNotice;
   const botsRef = useRef(null);
   botsRef.current = bots;
 
@@ -117,6 +119,8 @@ export default function useServiceBots(user, serverUrl, sessionGen) {
     const offs = [
       room().onSvcBotsAsks?.((a) => isCurrent() && setAsks(Array.isArray(a) ? a : [])),
       room().onSvcBotsActive?.((a) => isCurrent() && setActive(Array.isArray(a) ? a : [])),
+      // 실행기 안내(기억이 바뀜·진입 파일을 되돌림·제안을 남김): 이 창(주 창)에서만 받아 알림 줄로 보여요.
+      room().onSvcBotsNotice?.((n) => { if (isCurrent()) noticeRef.current?.(n); }),
       room().onEvent?.((msg) => {
         if (!isCurrent()) return;
         if (msg?.type === 'svc.changed' && Number.isSafeInteger(msg.botId)) void reloadBot(msg.botId);

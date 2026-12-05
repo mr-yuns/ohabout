@@ -15,7 +15,7 @@ test('App: 묻기(switchAccountAsk)를 먼저, 바꾸기로 한 뒤에만 setSwi
   assert.ok(ask > 0 && mark > ask && go > mark, '묻기 → 표시 → 바꾸기 차례');
   assert.match(fn, /if \(!go\) return;\n\s+setSwitchingAccount\(true\);/);
   // svc 는 바꾸는 중에만 꺼져요(묻는 동안은 그대로)
-  assert.match(app, /useServiceBots\(config\.windowRoomId \|\| switchingAccount \? null : user, config\.serverUrl, sessionGen\)/);
+  assert.match(app, /useServiceBots\(config\.windowRoomId \|\| switchingAccount \? null : user, config\.serverUrl, sessionGen, /);
 });
 
 test('메인: account:switchAsk 는 일하는 중일 때만 묻고, asked 로 부른 account:switch 는 다시 묻지 않아요', () => {

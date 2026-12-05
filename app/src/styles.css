@@ -1384,6 +1384,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
    no-drag 로 덮지 않으면 그대로 남아, 실제 마우스로는 그 자리(알림의 [메시지 보기], 위쪽 메뉴 항목 등)가 눌리지 않고 창 끌기가 돼요. */
 .toast, .menu, .overlay, .marble-win { -webkit-app-region: no-drag; }
 .toast.error { background: var(--danger-bg); color: var(--danger-ink); box-shadow: 0 0 0 1px var(--danger), var(--shadow-menu); }
+.toast.toast.warning { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn); box-shadow: var(--shadow-menu); } /* 유리 면 규칙(shell.css)보다 앞서요 */
 .toast-body { flex: 1; min-width: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; line-height: 1.55; padding: 0; }
 .toast-x { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); color: inherit; opacity: .7; }
 .toast-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }

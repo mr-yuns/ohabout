@@ -126,6 +126,7 @@ import { openFlowResult } from './components/FlowStartRow.jsx'; // 진행 줄 [�
 import { FLOW_START_TEXT } from '../core/flowStart.mjs';
 import { activityPlainText } from '../core/activityRequest.mjs';
 import useServiceBots from './lib/useServiceBots.js';
+import { svcNoticeToast } from './lib/svcNotice.js';
 import ServiceBots from './components/ServiceBots.jsx';
 import HomeBoard from './components/HomeBoard.jsx';
 import HomeSvc from './components/HomeSvc.jsx';
@@ -245,7 +246,7 @@ export default function App() {
   const [work, actWork] = useWorkspace(config.windowRoomId ? '' : workspaceStorageKey(config.serverUrl, user?.id));
   // 서비스 봇(서비스 봇 설계안 7절): 서버가 서비스 봇을 켠 계정만 막대 단추·화면이 있어요. 끈 계정에 저장돼 있던 목록이면 홈으로 봐요.
   const sessionGen = useRef(0); // 로그아웃·계정 바꿈마다 올림: 옛 계정으로 보낸 요청의 응답이 지금 상태를 바꾸지 않게 합니다.
-  const svc = useServiceBots(config.windowRoomId || switchingAccount ? null : user, config.serverUrl, sessionGen);
+  const svc = useServiceBots(config.windowRoomId || switchingAccount ? null : user, config.serverUrl, sessionGen, (n) => { const t = svcNoticeToast(n); if (t) notify(t.text, null, t.tone, t.action); });
   const [svcView, setSvcView] = useState({ botId: null, tab: 'home' });
   const list = config.windowRoomId ? 'home' : work.list === 'svcbot' && !svc.enabled ? 'home' : work.list;
   // 홈 대시보드(components/HomeBoard.jsx): 막대의 홈을 고르면 둘째 칸 목록 없이 오른쪽 화면 전체에 섹션으로 보여요(별도 창은 쓰지 않음).
@@ -3954,6 +3955,7 @@ export default function App() {
           <button key={toast.id} className={`toast-body${toast.slot !== toast.id ? ' swap' : ''}`} title={toast.action?.messageId ? '보낸 메시지 보기' : undefined} onClick={() => {
             const t = toast;
             endToast();
+            if (t.action?.svc) return openSvc(t.action.svc);
             if (!t.roomId) return;
             viaNotice(() => {
               if (typeof t.roomId === 'string') { goHome(); setSoloKey(t.roomId); }
@@ -3962,7 +3964,7 @@ export default function App() {
               else if (t.action === 'ai') openAi(t.roomId);
               else openRoom(t.roomId);
             });
-          }}>{sentenceLines(toast.text)}{toast.action?.messageId && <span className="toast-link">메시지 보기</span>}</button>
+          }}>{sentenceLines(toast.text)}{toast.action?.messageId && <span className="toast-link">메시지 보기</span>}{toast.action?.svc && <span className="toast-link">{toast.action.label}</span>}</button>
           <button className="toast-x" aria-label="알림 닫기" title="닫기" onClick={endToast}><Icon.Close size={14} /></button>
         </Leave>
       )}
