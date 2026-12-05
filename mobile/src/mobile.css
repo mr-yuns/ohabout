@@ -144,7 +144,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .icon-btn { position: relative; width: var(--tap); height: var(--tap); flex: none; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: var(--r-md); color: var(--ink); padding: 0; transition: background-color .15s, transform .15s; }
 .icon-btn:active { background: var(--press); transform: scale(.94); }
 .icon-btn.small { width: 2.25rem; height: 2.25rem; }
-.icon-badge { position: absolute; top: .2rem; right: .1rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: var(--r-pill); background: var(--danger); color: var(--on-danger); font-size: .625rem; font-weight: 600; line-height: 1.15rem; text-align: center; box-shadow: 0 0 0 2px var(--bg); font-variant-numeric: tabular-nums; }
+.icon-badge { position: absolute; top: .2rem; right: .1rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: var(--r-pill); background: var(--badge); color: var(--badge-ink); font-size: .625rem; font-weight: 600; line-height: 1.15rem; text-align: center; box-shadow: 0 0 0 2px var(--bg); font-variant-numeric: tabular-nums; }
 .icon-dot { position: absolute; top: .55rem; right: .55rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
 
 /* 오래 붙지 못할 때만 보이는 차분한 띠(connNotice.js). 더 길어지면(.long) 주의 색으로 바꿉니다. 나타날 때는 천천히 번집니다. */
@@ -171,9 +171,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .btn[aria-busy="true"] > svg { display: none; }
 .btn[aria-busy="true"]:disabled { opacity: 1; }
 
-.badge { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 1.3rem; height: 1.3rem; padding: 0 .4rem; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.badge { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 1.3rem; height: 1.3rem; padding: 0 .4rem; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; } /* 개수는 무채색. 빨강은 탭·종·@ 배지만 */
 .badge.danger { background: var(--danger); color: var(--on-danger); }
-.badge.quiet { background: var(--chip); color: var(--sub); }
+.badge.quiet { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); } /* 알림 끈 방의 개수는 흐리게 */
+.badge.accent { background: var(--accent-soft); color: var(--accent-ink); } /* 내가 처리할 일: 강조색 연한 바탕 + 강조 글자 */
+.room-line .badge:not(.quiet):not(.accent):not(.at) { color: var(--ink); } /* 알림 켠 방의 안 읽은 수는 글자 진하게 */
 .badge.at { letter-spacing: -.02em; }
 
 .chev { transition: transform .2s var(--ease); flex: none; }
@@ -285,12 +287,14 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .page-error { margin-top: 1rem; }
 
 /* 빈 화면·불러오는 중 */
-.empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 3rem 2rem; gap: .35rem; animation: fade .3s ease both; }
-.empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; border-radius: 50%; background: var(--chip); color: var(--muted); margin-bottom: .5rem; }
-.empty-icon.bad { background: var(--danger-bg); color: var(--danger-ink); }
-.empty-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; }
-.empty-text { margin: 0; max-width: 20rem; color: var(--sub); font-size: var(--fs-base); }
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 4rem 2rem 1.5rem; gap: .25rem; animation: fade .3s ease both; }
+.empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; color: var(--muted); margin-bottom: .5rem; } /* 빈 화면 아이콘은 32, 바탕 타일 없음 */
+.empty-icon.bad { color: var(--danger-ink); }
+.empty-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.empty-text { margin: 0; max-width: 20rem; color: var(--sub); font-size: var(--fs-base); line-height: 1.5; }
 .empty .btn { margin-top: .75rem; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .75rem; }
+.empty-actions .btn { margin-top: 0; }
 .section .empty { padding: 1.75rem 1.25rem; }
 /* 뼈대(parts.jsx Skeleton): 모양만 여기서 정하고, 바탕·빛 물결(300ms 뒤, 줄마다 110ms 늦게)은 공용 @app/loading.css 의 .sk 가 맡아요. */
 .skeleton { padding: .5rem 0; }
@@ -959,7 +963,7 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .tab-badge {
   position: absolute; top: -4px; left: 17px; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--bg);
-  background: var(--accent); color: var(--on-accent); /* 개수 배지는 강조색, 승인 대기는 '내 차례' 주황(.turn) */
+  background: var(--badge); color: var(--badge-ink); /* 탭 배지는 빨강, 승인 대기는 '내 차례' 주황(.turn) */
   font-size: var(--fs-xs); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 18px; text-align: center;
 }
 .tab-badge.turn { background: var(--warn); color: var(--on-warn); }
@@ -1172,7 +1176,7 @@ ul.picked { margin: 0; list-style: none; }
 .room-row.unread .room-preview { color: var(--sub); }
 .room-line .badge { margin-top: 2px; }
 .badge { min-width: 20px; height: 20px; padding: 0 6px; font-size: var(--fs-sm); font-weight: 600; line-height: 20px; }
-.badge.danger.at { background: var(--accent); color: var(--on-accent); } /* 나를 부른 글: 빨강 대신 강조색 */
+.badge.danger.at { background: var(--accent-soft); color: var(--accent-ink); } /* 나를 부른 글(@): 강조색 연한 바탕(Mac 과 같음) */
 .large-text .room-preview { -webkit-line-clamp: 1; }
 /* 보관한 대화: 목록 끝 한 줄 */
 .archive-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); border: 0; border-top: .5px solid var(--sep); background: none; color: var(--ink); text-align: left; font-size: var(--fs-base); }

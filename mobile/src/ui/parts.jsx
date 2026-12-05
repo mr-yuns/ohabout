@@ -203,7 +203,7 @@ export function NavRow({ icon, tone = 'accent', title, sub, value, onClick, badg
         {sub ? <span className="nav-sub">{sub}</span> : null}
       </span>
       {value ? <span className="nav-value">{value}</span> : null}
-      <Badge n={badge} tone="danger" />
+      <Badge n={badge} tone="accent" />
       {chevron && !danger ? <Icon.Right size={16} className="nav-chev" /> : null}
     </button>
   );
@@ -248,13 +248,24 @@ export function Field({ label, children, hint }) {
 
 // ---------- 빈 화면·불러오는 중·오류
 
-export function Empty({ icon = 'Chat', title, children, action }) {
+// 빈 화면 한 가지 모양: 아이콘 32, 제목(끝 마침표 없음), 한 줄 설명, 주 단추 1 + 보조 단추 1(선택).
+// 설명은 children(또는 desc), 단추는 action(직접 그림) 또는 primary·secondary({ label, onClick }).
+export function Empty({ icon = 'Chat', title, children, desc, action, primary, secondary }) {
   const Glyph = Icon[icon] || Icon.Chat;
+  const ttl = title ? String(title).replace(/[.。]\s*$/, '') : '';
+  const btn = (b, cls) => {
+    if (!b) return null;
+    const { label, className: extra, ...rest } = b;
+    return <button key={cls} type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
+  };
+  const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
+  const text = children || desc;
   return (
     <div className="empty">
-      <span className="empty-icon" aria-hidden="true"><Glyph size={28} /></span>
-      {title ? <p className="empty-title">{title}</p> : null}
-      {children ? <p className="empty-text">{children}</p> : null}
+      <span className="empty-icon" aria-hidden="true"><Glyph size={32} /></span>
+      {ttl ? <h2 className="empty-title">{ttl}</h2> : null}
+      {text ? <p className="empty-text">{text}</p> : null}
+      {acts.length ? <div className="empty-actions">{acts}</div> : null}
       {action || null}
     </div>
   );
@@ -263,8 +274,8 @@ export function Empty({ icon = 'Chat', title, children, action }) {
 export function ErrorState({ text, onRetry }) {
   return (
     <div className="empty error-state" role="alert">
-      <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={28} /></span>
-      <p className="empty-title">불러오지 못했어요</p>
+      <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={32} /></span>
+      <h2 className="empty-title">불러오지 못했어요</h2>
       <p className="empty-text">{text}</p>
       {onRetry ? <button type="button" className="btn small" onClick={onRetry}><Icon.Refresh size={16} /> 다시 시도</button> : null}
     </div>

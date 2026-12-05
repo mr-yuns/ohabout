@@ -21,10 +21,17 @@
 .seg, .compact-pane-switch, .rail-group, .room-list, .solo-rows, .set-nav { position: relative; isolation: isolate; }
 .chat-tabs, .desk-tabs { isolation: isolate; }
 
-/* Seg(고르는 칸): 칸마다 테두리가 있어 고른 칸의 강조색 테두리만 칸들 위로 미끄러지고, 옅은 강조 바탕은 칸에서 번지듯 바뀝니다. */
-.slide-thumb.ring { z-index: 1; border: 1px solid var(--accent); border-radius: var(--r-md); }
-.seg:has(> .slide-thumb.on) > .seg-item.on, .seg:has(> .slide-thumb.on) > .seg-item.on:hover { border-color: var(--line-strong); }
-.seg:has(> .seg-item.on:disabled) > .slide-thumb.ring { opacity: .55; } /* 쓸 수 없는 칸이 골라져 있으면 고리도 흐리게(칸의 흐림과 같이) */
+/* Seg(둘 중 고르기): 바탕 --panel + 안쪽 선의 길 위로, 카드 색 받침(--seg-on + --shadow-thumb + 1px 선) 하나가 고른 칸으로 미끄러집니다.
+   칸 자체는 테두리·바탕이 없고 글자색만 바뀝니다(고른 칸 --ink, 나머지 --sub). 진행 방식 카드(.preset-card)는 .seg 밖에서 .seg-item 을 카드로 써서 그대로입니다. */
+.seg { gap: 2px; padding: 3px; border-radius: var(--r-ctl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.seg > .seg-item { min-height: 30px; padding: 4px 12px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--sub); }
+.seg > .seg-item.tall { padding: 8px 12px; }
+.seg > .seg-item:enabled:hover { border: 0; color: var(--ink); }
+.seg > .seg-item.on, .seg > .seg-item.on:hover { border: 0; background: var(--seg-on); color: var(--ink); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
+.seg > .seg-item.on .seg-label { color: var(--ink); font-weight: 600; }
+.slide-thumb.seat { background: var(--seg-on); border-radius: var(--r-chip); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
+.seg:has(> .slide-thumb.on) > .seg-item.on, .seg:has(> .slide-thumb.on) > .seg-item.on:hover { background: transparent; box-shadow: none; } /* 받침이 켜진 묶음은 고른 칸의 바탕을 지워 두 번 그리지 않음 */
+.seg:has(> .seg-item.on:disabled) > .slide-thumb.seat { opacity: .55; } /* 쓸 수 없는 칸이 골라져 있으면 받침도 흐리게(칸의 흐림과 같이) */
 
 /* 옆 칸 위 [작업 공간 | 대화 정보] 탭 */
 .slide-thumb.chip { background: var(--chip); border-radius: var(--r-sm); }
@@ -118,7 +125,8 @@ input[type="checkbox"]:disabled { opacity: .5; }
 
 /* 단축키 글쇠(ui.jsx 의 Kbd): 키마다 작은 칸, 색은 둘러싼 글자색을 옅게 써서 주 단추·말풍선 어디서나 맞아요. */
 .kbds { display: inline-flex; gap: 2px; margin-left: 4px; }
-.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--r-sm); font: inherit; font-size: var(--fs-xs); font-weight: 500; line-height: 1; border: 1px solid color-mix(in srgb, currentColor 26%, transparent); background: color-mix(in srgb, currentColor 7%, transparent); }
+.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-key); font: inherit; font-size: var(--fs-xs); font-weight: 500; line-height: 1; border: 0; background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 24%, transparent); } /* 키캡: 둥글기 4, 아래 1px 안쪽 그림자, 글자색을 따라 옅게 칠함 */
+.btn.primary .kbd, .btn.danger-solid .kbd { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent); } /* 채운 단추 위에서는 선만 */
 .tip-kbd.kbds { margin-left: 6px; color: var(--sub); }
 
 /* ---------- 말풍선 ---------- 연달아 옆으로 옮기면 기다림·움직임 없이 바로(ui.jsx 의 Tip, lib/tip.js 의 tipWarm). */

@@ -101,14 +101,14 @@
 .alert-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 12px; text-align: center; color: var(--sub); }
 .alert-empty b { color: var(--ink); font-weight: 600; }
 .alert-empty small { font-size: var(--fs-xs); }
-.badge.quiet { background: var(--chip); color: var(--sub); }
+.badge.quiet { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); } /* 알림 끈 방의 개수는 흐리게(켠 방은 .room-row.unread 에서 글자 진하게) */
 .room-icon:has(> .room-tile) { width: 20px; }
 .sidebar .room-dm { width: 20px; }
 .sidebar .room-dm .avatar.xs { width: 20px; height: 20px; font-size: 9px; }
 .sidebar .room-dm .presence { border-color: var(--tray); }
 .room-row.active .room-icon { color: var(--accent-ink); }
 .room-row.unread .room-title { color: var(--ink); font-weight: 600; }
-.room-row:not(.muted) .room-badges .badge:not(.accent):not(.quiet) { background: var(--accent); color: var(--on-accent); }
+.room-row.unread:not(.muted) .room-badges .badge { color: var(--ink); } /* 안 읽은 줄의 개수: 무채색 그대로 글자만 진하게 */
 .side-label { padding: 12px 9px 4px; }
 
 /* 맨 아래 에이전트 연결 카드 */

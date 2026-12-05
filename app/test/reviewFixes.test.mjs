@@ -80,7 +80,7 @@ test('[낮음] 작은 반응: 처음 그릴 때는 그대로, 끝난 뒤 값을 
   // 반응 수가 알약 밖으로 비치지 않게 같이 잘림
   assert.match(css, /@keyframes i-num-clip \{ from \{ transform: translateY\(70%\); opacity: 0; clip-path: inset\(0 0 70% 0\); \} \}/);
   // 꺼진 Seg 칸이 골라져 있으면 고리도 흐리게
-  assert.match(css, /\.seg:has\(> \.seg-item\.on:disabled\) > \.slide-thumb\.ring \{ opacity: \.55; \}/);
+  assert.match(css, /\.seg:has\(> \.seg-item\.on:disabled\) > \.slide-thumb\.seat \{ opacity: \.55; \}/);
 });
 
 test('[낮음] 알림 줄은 종류가 바뀌면 새 줄, 단추 안 끝남 표시는 화면 읽기에도', () => {

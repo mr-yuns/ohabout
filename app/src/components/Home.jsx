@@ -993,7 +993,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         // 기록(이 Mac 의 지난 대화 hist·이 앱의 기록 log)을 다 받기 전에는 빈 화면 대신 뼈대를 보여요(AiChat 의 loaded).
         loaded={log.logLoaded && !!hist}
         empty={hist?.error ? <EmptyState title="이전 기록을 읽지 못했어요">{hist.error}</EmptyState>
-          : <EmptyState icon={<AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={26} />} title={`${agentName(ai)}에게 일을 맡겨 보세요`}>{folder.name ? `‘${folder.name}’ 폴더에서 일해요.${folderFree ? ' 폴더는 첫 요청을 보내기 전까지 위에서 바꿀 수 있어요.' : ''}` : '아래 입력칸에 할 일을 입력해 주세요.'}</EmptyState>}
+          : <EmptyState icon={<AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={32} />} title={`${agentName(ai)}에게 일을 맡겨 보세요`}>{folder.name ? `‘${folder.name}’ 폴더에서 일해요.${folderFree ? ' 폴더는 첫 요청을 보내기 전까지 위에서 바꿀 수 있어요.' : ''}` : '아래 입력칸에 할 일을 입력해 주세요.'}</EmptyState>}
         composer={info?.locked && !info.channel ? (
           // 쓸 수 없는 폴더(디스크 전체·시스템 폴더 등): 지난 대화는 읽기만, 입력칸 자리에 짧은 안내와 새 세션 단추
           <div className="solo-locked" role="status">

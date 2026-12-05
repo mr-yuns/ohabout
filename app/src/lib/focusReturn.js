@@ -43,3 +43,8 @@ export function takeOpener(active, body, inBox = () => false) {
 export function returnsMenuFocus(active, body, menu) {
   return !active || active === body || !!menu?.contains?.(active);
 }
+
+/** 메뉴를 여는 단추인지(aria-haspopup 이 있는 단추). 이런 단추에만 열린 동안 aria-expanded 를 붙입니다. */
+export function opensMenu(el) {
+  return !!el?.matches?.('button[aria-haspopup], [role="button"][aria-haspopup]');
+}
