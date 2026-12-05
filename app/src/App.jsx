@@ -1386,6 +1386,14 @@ export default function App() {
       if (customAccent) localStorage.setItem('ohabout.accent.custom', customAccent); else localStorage.removeItem('ohabout.accent.custom');
     } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
   }, [accent, customAccent]);
+  // 창 뒤 비침(설정 › 화면, 이 Mac 에만 저장): 켜져 있고 macOS 의 투명도 줄이기가 꺼져 있을 때만 <html data-vibrancy="on"> 로 창 바탕을 반투명하게 칠합니다(theme/tokens.css).
+  // 설정을 받기 전에는 건드리지 않고(처음 그릴 때는 main.jsx 가 마지막 값으로 그림), 받은 값은 다음에 켤 때를 위해 남깁니다. 창 자체의 vibrancy 는 메인 프로세스가 겁니다.
+  const vibrancy = prefs.windowVibrancy === undefined ? undefined : prefs.windowVibrancy === true && prefs.windowVibrancyBlocked !== true;
+  useEffect(() => {
+    if (vibrancy === undefined) return;
+    if (vibrancy) document.documentElement.dataset.vibrancy = 'on'; else delete document.documentElement.dataset.vibrancy;
+    try { if (vibrancy) localStorage.setItem('ohabout.vibrancy.last', 'on'); else localStorage.removeItem('ohabout.vibrancy.last'); } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
+  }, [vibrancy]);
   // 홈: 보고 있는 방 없음. 방 보기(스레드·방 정보·내 AI)는 방에 묶여 있어 방을 닫으면 함께 닫히고,
   // 메인 프로세스에는 currentId 가 null 이 되면서(setCurrentRoom) "보고 있는 방 없음"이 알려집니다.
   const goHome = useCallback(() => {
