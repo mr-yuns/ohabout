@@ -181,6 +181,8 @@ try {
     await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await call('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' });
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+    // 기기 안전 영역 흉내(노치·홈 막대): headless 는 0 이라 실제 폰과 머리줄·아래 탭 자리가 달라 보임
+    await call('Runtime.evaluate', { expression: "document.documentElement.style.setProperty('--safe-area-inset-top', '47px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '21px');" });
   };
   await emulate([390, 844], 'light');
 
