@@ -8,26 +8,26 @@ import { RAIL_W, SIDEBAR_W, TOP_H } from '../src/lib/layout.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 서비스 봇 · 에이전트 · 알림 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
+test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
   const rail = read('src/components/Rail.jsx');
-  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'svcbot', 'agent', 'alerts', 'update', 'approval', 'online', 'theme', 'me']);
-  // 다섯 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
+  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me']);
+  // 목록 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
   const lists = rail.slice(rail.indexOf('export const RAIL_LISTS'), rail.indexOf('export default function Rail'));
-  const at = ["list: 'home', label: '홈', Glyph: Icon.Home", "list: 'channel', label: '채널', Glyph: Icon.Channels", "list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm", "list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'", "list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'alerts', label: '알림', Glyph: Icon.Bell"].map((t) => lists.indexOf(t));
+  const at = ["list: 'home', label: '홈', Glyph: Icon.Home", "list: 'channel', label: '채널', Glyph: Icon.Channels", "list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm", "list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'"].map((t) => lists.indexOf(t));
   assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `목록 단추 순서 ${at}`);
   assert.doesNotMatch(rail, /ActivityButton|label="활동"|label="채팅"/);
   const order = ['RAIL_LISTS.filter', '<UpdateButton', '<ApprovalButton', '<OnlineButton', '<ThemeButton', '<AccountButton'].map((t) => rail.indexOf(t, rail.indexOf('export default function Rail')));
   assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), `순서 ${order}`);
   assert.ok(!/BETA|labsWork|작업 \(베타\)/.test(rail));
   assert.doesNotMatch(rail, /SpaceSwitcher|rail-sep|label="검색"|rail-space"|rail-top/); // 워크스페이스·검색은 위 막대(TopBar)로
-  // 알림의 내 차례 수는 큰 배지 대신 작은 점(수는 말풍선·읽어 주는 이름에 "알림 · 내 차례 5"), 새 최근 알림도 점
-  assert.match(rail, /countDot=\{k === 'alerts'\} countName=\{k === 'alerts' \? '처리할 알림' : k === 'svcbot' \? '확인 필요' : ''\} dot=\{k === 'svcbot' && !!svcBots\?\.running\}/);
-  assert.match(rail, /const named = badge > 0 \? \(countName \? `\$\{label\} · \$\{countName\} \$\{count\}` : `\$\{label\} \$\{count\}`\) : label;/);
-  assert.match(rail, /countDot \? <i className="rail-dot count" aria-hidden="true" \/> : <span className=\{`rail-badge/);
-  assert.match(rail, /<Tip text=\{countDot \? named : label\}/);
+  // 알림(종) 단추는 막대에 없음(위 막대 맨 오른쪽 AlertsBell, test/topBar.test.mjs)
+  assert.doesNotMatch(rail, /list: 'alerts'|Icon\.Bell|countDot|turnCount/);
+  assert.match(rail, /dot=\{k === 'svcbot' && !!svcBots\?\.running\}/);
+  assert.match(rail, /const named = badge > 0 \? `\$\{label\} \$\{count\}` : label;/);
+  assert.match(rail, /<Tip text=\{label\}/);
   // 에이전트 단추에는 내 차례인 세션 수를 주황 배지로 더했습니다(세션 상태 네 가지 통일, docs/design/screens/agents-home.md "세션 상태").
   // 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만(lib/navLists.js railCounts)
-  assert.match(rail, /const badgeOf = \(k\) => \(k === 'agent' \? agentTurns : k === 'alerts' \? turnCount : k === 'svcbot' \? svcBots\?\.asks \|\| 0 : counts\[k\] \|\| 0\);/);
+  assert.match(rail, /const badgeOf = \(k\) => \(k === 'agent' \? agentTurns : k === 'svcbot' \? svcBots\?\.asks \|\| 0 : counts\[k\] \|\| 0\);/);
   assert.match(rail, /active=\{list === k\} badge=\{badgeOf\(k\)\} tone=\{k === 'agent' \|\| k === 'svcbot' \? 'warn' : ''\}/);
   // 서비스 봇 단추는 서버가 서비스 봇을 켠 계정(svcBots)에서만 보여요
   assert.match(rail, /RAIL_LISTS\.filter\(\(\{ list: k \}\) => k !== 'svcbot' \|\| svcBots\)/);
@@ -84,12 +84,12 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
 test('막대: 항목마다 이름표(aria-label)와 말풍선, 사이드바를 접어도 막대는 남음', () => {
   const rail = read('src/components/Rail.jsx');
   assert.doesNotMatch(rail, /label="검색"/); // 검색은 위 막대 입력창 칸
-  for (const label of ['홈', '채널', '다이렉트 메시지', '에이전트', '알림']) assert.match(rail, new RegExp(`label: '${label}'`));
+  for (const label of ['홈', '채널', '다이렉트 메시지', '에이전트']) assert.match(rail, new RegExp(`label: '${label}'`));
   assert.match(rail, /label=\{`현재 접속자 \$\{count\}명`\}/);
   assert.doesNotMatch(rail, /<RailButton label="설정"/); // 설정은 프로필 메뉴 안으로
   assert.match(rail, /label: '에이전트', Glyph: Icon\.Bot/); // 공간 타일(전체 공간 = 겹친 판)과 헷갈리지 않게 다른 아이콘
   assert.match(rail, /aria-label=\{named\}/);
-  assert.match(rail, /<Tip text=\{countDot \? named : label\} kbd=\{shortcut\}/);
+  assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\}/);
   assert.match(rail, /className="rail drag"/);
   // 프로필 메뉴: 이름 줄 · 설정…(⌘,, 맨 위 묶음 첫 줄) · 의견 보내기 · 계정 전환 · 다른 계정 추가 · 로그아웃(프로필·릴리스 노트는 설정 안에)
   const acct = rail.slice(rail.indexOf('function AccountButton'), rail.indexOf('function UpdateButton') > 0 ? rail.length : rail.length);
