@@ -123,7 +123,7 @@ test('9 주 창이 없으면 메인이 message.created 를 직접 판단(화면�
   assert.equal(states.get(8), null);
   // 메인: 창이 없을 때만 판단하고, 창이 있으면 주 창의 ui:newMessage 만 받습니다(두 번 뜨지 않게).
   assert.match(main, /const primaryClosed = \(\) => !win \|\| win\.isDestroyed\(\);/);
-  assert.match(main, /function watchRoomEvent\(msg\) \{\n  if \(msg\.type === 'room\.prefs'\) roomStates\.patch\(Number\(msg\.roomId\), \{ muted: !!msg\.muted \}\);\n  if \(!primaryClosed\(\) \|\| !orchestrator\.me\) return;/);
+  assert.match(main, /function watchRoomEvent\(msg\) \{\n  if \(msg\.type === 'room\.prefs'\) roomStates\.patch\(Number\(msg\.roomId\), \{ muted: !!msg\.muted, mute: msg\.mute === 'off' \? 'off' : msg\.muted \? 'mention' : 'on' \}\);\n  if \(!primaryClosed\(\) \|\| !orchestrator\.me\) return;/);
   // 키워드 알림: 주 창이 없을 때도 지금 설정의 키워드 목록을 같은 함수에 넘깁니다.
   assert.match(main, /const tell = shouldTellMain\(msg\.data, room, me, \(store\.get\('prefs'\) \|\| \{\}\)\.notifyKeywords\);\n  if \(tell\) notify\(\{ kind: 'chat', \.\.\.tell \}\);/);
   assert.match(main, /send\('server:event', msg\);\n  watchRoomEvent\(msg\);/);
