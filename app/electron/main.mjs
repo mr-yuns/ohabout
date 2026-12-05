@@ -4551,7 +4551,7 @@ handle('solo:context', async (rawKey) => {
 const needUser = () => { if (!orchestrator.me) throw new Error('로그인한 뒤 사용해 주세요.'); };
 // home: 폴더 경로를 ~ 로 줄여 보이는 데 씁니다.
 handle('solo:unread', () => { needUser(); return orchestrator.solo.unreadRows(); });
-handle('solo:list', async (force, cached) => { needUser(); return { ...(await orchestrator.solo.list({ force: force === true, cached: cached === true && force !== true })), home: app.getPath('home') }; });
+handle('solo:list', async (force, cached) => { needUser(); return { ...(await orchestrator.solo.list({ force: force === true, cached: cached === true && force !== true })), home: orchestrator.solo.home || app.getPath('home') }; });
 // 빈 문자열은 해당 계정의 기본 폴더를 뜻합니다.
 function homeSessionFolder(requested) {
   if (requested === '') {

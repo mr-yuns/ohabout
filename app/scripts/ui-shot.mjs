@@ -16,6 +16,7 @@
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
@@ -118,7 +119,9 @@ try {
   fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   // --env KEY=VAL,KEY=VAL: 앱 프로세스에 더 넘길 환경 값(예: ROOM_FAKE_ASK=hang 지어낸 에이전트가 답하지 않고 기다림)
-  const extraEnv = { ROOM_TEST_PICK_FOLDER: h.root + '/work/real-shop', ...Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('='))) };
+  const shotHome = realpathSync(h.root);
+  const extraEnv = { HOME: shotHome, CFFIXED_USER_HOME: shotHome, ROOM_TEST_PICK_FOLDER: shotHome + '/work/real-shop', // HOME 도 촬영 폴더로: 경로가 시안처럼 ~/work/real-shop 으로 줄어 보여요
+    ...Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('='))) };
   const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000, extraEnv });
   await h.signin(ui, world.me.email, password);
   await h.onboarding(ui);
