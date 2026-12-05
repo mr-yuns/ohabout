@@ -1,7 +1,7 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, IconButton, Tip, useEscape } from '../ui.jsx';
-import { listenForMenuDismissal } from '../lib/menuNav.js';
+import { Icon, IconButton, Menu, MenuItem, Tip, useEscape, useFocusTrap } from '../ui.jsx';
+import { freshCount, readableCount } from '../lib/readAlerts.js';
 import AlertsList from './AlertsList.jsx';
 
 // 위 막대 맨 오른쪽 종 단추와 알림 판. 어느 화면에서든 눌러 알림을 보고, 누르면 종 아래로 판이 펼쳐져요(오른쪽 끝 맞춤, 너비 400, 창 높이 70% 이내, 안쪽 스크롤).
@@ -14,34 +14,36 @@ function Panel({ anchor, alerts, count, onClose, onAll }) {
   const ref = useRef(null);
   const [fresh] = useState(() => anchor.getBoundingClientRect());
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [filter, setFilter] = useState(false); // 거르기 메뉴(판 안에 펼침: 판 밖에 그리면 누를 때 판이 바깥 누르기로 닫혀요)
-  const readable = (alerts.threads?.items?.length || 0) + (alerts.agents?.length || 0); // 읽음으로 표시할 수 있는 줄(스레드·에이전트 새 답변)
+  const [filterBtn, setFilterBtn] = useState(null); // 거르기 메뉴를 연 단추(Menu 는 body 에 그려요: 판의 바깥 누르기가 메뉴 안 누르기를 바깥으로 보지 않게 아래에서 거름)
+  const readable = readableCount(alerts); // 읽음으로 표시할 수 있는 줄(스레드·에이전트 새 답변)
+  const busy = !!alerts.readingAll;
   const close = (after) => (...args) => { onClose(); return after?.(...args); };
   // 판 안의 줄·바로 가기를 누르면 판을 닫고 그 동작을 해요. 서비스 봇 확인 줄의 [무시]·[이번만 실행]·[늘 허용]과 스레드 숨기기는 판을 연 채로 둡니다.
   const list = { ...alerts, unreadOnly, onTurn: close(alerts.onTurn), onThread: close(alerts.onThread), onAgent: close(alerts.onAgent), onSvcAsk: close(alerts.onSvcAsk), onBookmarks: alerts.onBookmarks ? close(alerts.onBookmarks) : undefined };
+  const shown = unreadOnly ? freshCount(alerts) : count; // 안 읽은 것만 볼 때 머리 숫자는 거른 수
   useEscape(() => { onClose(); anchor.focus?.({ preventScroll: true }); }, true, 1);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const stop = listenForMenuDismissal(el, anchor, onClose);
+  useFocusTrap(ref, false); // 열면 첫 단추로 포커스(마우스로 열어도), Tab 은 판 안에서만 돌고, 닫으면 연 단추로 돌려줘요
+  useEffect(() => {
+    const outside = (e) => { if (!ref.current.contains(e.target) && !anchor.contains(e.target) && !e.target.closest?.('.menu')) onClose(); };
+    window.addEventListener('mousedown', outside, true);
     window.addEventListener('resize', onClose);
-    // 키보드로 열었으면 첫 줄로 포커스를 옮겨요(판은 body 끝에 그려져 Tab 으로는 종 다음에 닿지 않음).
-    if (document.documentElement.dataset.input === 'key') el.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
-    return () => { stop(); window.removeEventListener('resize', onClose); };
+    return () => { window.removeEventListener('mousedown', outside, true); window.removeEventListener('resize', onClose); };
   }, [anchor, onClose]);
+  const pick = (only) => () => { setUnreadOnly(only); setFilterBtn(null); };
   return createPortal(
-    <div className="menu alerts-pop" ref={ref} role="dialog" aria-label="알림" style={{ top: Math.round(fresh.bottom + ALERTS_GAP), right: Math.round(window.innerWidth - fresh.right), width: ALERTS_W }}>
-      <div className="alerts-head"><b>알림</b>{count > 0 && <span className="side-label-n">{count > 99 ? '99+' : count}</span>}<span className="grow" />
-        <IconButton label="모두 읽음으로 표시" disabled={!readable} onClick={() => alerts.onReadAll?.()}><Icon.CheckAll size={15} /></IconButton>
-        <IconButton label="거르기" aria-haspopup="menu" aria-expanded={filter} active={filter} onClick={() => setFilter(!filter)}><Icon.Sort size={15} /></IconButton>
+    <div className="alerts-pop" ref={ref} role="dialog" aria-label="알림" style={{ top: Math.round(fresh.bottom + ALERTS_GAP), right: Math.round(window.innerWidth - fresh.right), width: ALERTS_W }}>
+      <div className="alerts-head"><b>알림</b>{shown > 0 && <span className="side-label-n">{shown > 99 ? '99+' : shown}</span>}<span className="grow" />
+        <IconButton label="모두 읽음으로 표시" disabled={!readable || busy} busy={busy} busyLabel="읽음으로 표시하는 중" onClick={() => alerts.onReadAll?.()}><Icon.CheckAll size={15} /></IconButton>
+        <IconButton label="거르기" aria-haspopup="menu" aria-expanded={!!filterBtn} active={!!filterBtn} onClick={(e) => setFilterBtn(filterBtn ? null : e.currentTarget)}><Icon.Sort size={15} /></IconButton>
       </div>
-      {filter && (
-        <div className="alerts-filter" role="menu" aria-label="거르기">
+      {filterBtn && (
+        <Menu anchor={filterBtn} align="right" focusOnOpen onClose={() => setFilterBtn(null)} width={232} label="거르기">
           <div className="menu-label">보기</div>
-          <button type="button" role="menuitemcheckbox" aria-checked={!unreadOnly} className="menu-item" onClick={() => { setUnreadOnly(false); setFilter(false); }}><span className="mi-icon"><Icon.Bell size={16} /></span><span className="mi-label">모두</span>{!unreadOnly && <Icon.Check size={14} className="mi-check" />}</button>
-          <button type="button" role="menuitemcheckbox" aria-checked={unreadOnly} className="menu-item" onClick={() => { setUnreadOnly(true); setFilter(false); }}><span className="mi-icon"><Icon.CheckAll size={16} /></span><span className="mi-label">안 읽은 것만</span>{unreadOnly && <Icon.Check size={14} className="mi-check" />}</button>
+          <MenuItem icon={<Icon.Bell size={16} />} checked={!unreadOnly} onClick={pick(false)}>모두</MenuItem>
+          <MenuItem icon={<Icon.CheckAll size={16} />} checked={unreadOnly} onClick={pick(true)}>안 읽은 것만</MenuItem>
           <hr />
-          <button type="button" role="menuitem" className="menu-item" disabled={!readable} onClick={() => { setFilter(false); alerts.onReadAll?.(); }}><span className="mi-icon"><Icon.CheckAll size={16} /></span><span className="mi-label">모두 읽음으로 표시</span></button>
-        </div>
+          <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!readable || busy} onClick={() => { setFilterBtn(null); alerts.onReadAll?.(); }}>모두 읽음으로 표시</MenuItem>
+        </Menu>
       )}
       <div className="alerts-scroll"><AlertsList {...list} /></div>
       <div className="alerts-foot"><button type="button" className="link-btn alerts-all" onClick={() => { onClose(); onAll(); }}>모두 보기<Icon.Right size={13} /></button></div>
