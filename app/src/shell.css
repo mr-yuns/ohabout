@@ -386,6 +386,19 @@
 /* 위 막대 입력창 칸이 있는 창: 찾기 창은 그 칸의 왼쪽·위에서 이어 펼침(left·top·width 는 SearchPalette 가 lib/topBar.js paletteBox 로 정함) */
 .overlay.top.pinned { padding: 0; justify-content: flex-start; }
 .overlay.top.pinned > .palette { position: absolute; max-width: calc(100% - 16px); max-height: calc(100% - 16px); transform-origin: 50% 0; }
+/* 입력줄과 거르기 칩은 한 머리(입력 아래 선 없이 칩, 칩 아래에 선). 칩은 키 26 */
+.overlay.top.pinned .palette-input { height: 54px; padding: 0 16px; gap: 10px; border-bottom: 0; }
+.overlay.top.pinned .palette-input .space-tag { display: none; }
+.overlay.top.pinned > .palette { max-height: min(504px, calc(100% - 16px)); }
+.overlay.top.pinned .palette-list { min-height: 120px; }
+.overlay.top.pinned .palette-item { min-height: 42px; }
+.overlay.top.pinned .palette-item.two { min-height: 52px; }
+.palette-empty.none { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.palette-empty.none > svg { color: var(--muted); }
+.overlay.top.pinned .palette-more.chip-choice { margin-top: -4px; padding: 0 16px 10px; border-bottom: 1px solid var(--line-soft); }
+.overlay.top.pinned .palette-more.chip-choice .choice { height: 26px; min-height: 0; padding: 0 10px; border-radius: var(--r-chrome); border: 1px solid var(--line); background: var(--surface); color: var(--sub); font-size: var(--fs-sm); font-weight: 400; }
+.overlay.top.pinned .palette-more.chip-choice .choice:hover { background: var(--panel); color: var(--ink); }
+.overlay.top.pinned .palette-more.chip-choice .choice.on { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); font-weight: 400; }
 .palette-tile { flex: none; width: 24px; height: 24px; border-radius: var(--r-ctl); display: inline-grid; place-items: center; background: var(--chip); color: var(--sub); }
 .palette-tile.ask { width: 26px; height: 26px; background: var(--accent-soft); color: var(--accent-ink); }
 .palette-item > .kbds { margin-left: auto; flex: none; }

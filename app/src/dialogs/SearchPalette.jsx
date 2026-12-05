@@ -238,7 +238,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
                   <button key={r.id} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'room', r })}>
                     {r.dm ? <span className="palette-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name || r.title} size="sm" /></span> : <span className="palette-face"><RoomTile id={r.id} title={r.title} size={24} /></span>}
                     <span className="palette-main"><span className="palette-title">{highlight(r.title, query)}{tagOf(r) && <span className="space-tag">{tagOf(r)}</span>}</span></span>
-                    <span className="palette-meta">{`${r.memberCount}명`}</span>
+                    {!r.dm && <span className="palette-meta">{`${r.memberCount}명`}</span>}
                   </button>
                 );
               })}
@@ -263,7 +263,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
             );
           })}
           {hits.length >= 40 && <div className="palette-more">{sentenceLines(threadScope ? '최근 결과 40건만 보여요. 검색어를 더 자세히 입력해 주세요.' : '최근 40건만 보여요. 검색어를 더 자세히 입력해 주세요.')}</div>}
-          {(items.length === acts.length || !searchable) && !failed && !prepared?.denied && <div className={items.length > acts.length ? 'palette-more' : 'palette-empty'} role="status">{!searchable ? (inRoom ? `두 글자 이상 입력하면 ${thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의')} 메시지를 검색해요.` : '두 글자 이상 입력하면 메시지 내용도 검색해요.') : searching || pending || (rootId && connected && !prepared) ? <LoadingText text="검색하는 중" /> : sentenceLines(`‘${[text, filterLabel(filters)].filter(Boolean).join(' · ')}’에 맞는 결과가 없어요.${!threadScope && status && !status.saved ? ' 앱을 켠 뒤 받은 메시지만 검색해요.' : ''}`)}</div>}
+          {(items.length === acts.length || !searchable) && !failed && !prepared?.denied && <div className={items.length > acts.length ? 'palette-more' : `palette-empty${searchable && !(searching || pending || (rootId && connected && !prepared)) ? ' none' : ''}`} role="status">{searchable && items.length === acts.length && !(searching || pending || (rootId && connected && !prepared)) && <Icon.Search size={20} />}{!searchable ? (inRoom ? `두 글자 이상 입력하면 ${thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의')} 메시지를 검색해요.` : '두 글자 이상 입력하면 메시지 내용도 검색해요.') : searching || pending || (rootId && connected && !prepared) ? <LoadingText text="검색하는 중" /> : sentenceLines(`‘${[text, filterLabel(filters)].filter(Boolean).join(' · ')}’에 맞는 결과가 없어요.${!threadScope && status && !status.saved ? ' 앱을 켠 뒤 받은 메시지만 검색해요.' : ''}`)}</div>}
           {rootId && connected && !prepared && <div className="palette-more" role="status"><LoadingText text="이 스레드의 이전 답글을 확인하는 중" /></div>}
           {rootId && !connected && <div className="palette-more" role="status">오프라인이에요. 이 Mac에 받은 내용에서 찾아요.</div>}
           {rootId && prepared?.partial && <div className="palette-more" role="status">이 Mac에서 읽을 수 있는 원문과 답글만 검색했어요.</div>}
