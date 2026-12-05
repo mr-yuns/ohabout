@@ -118,9 +118,9 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
 
 ### 운영 DB 한 번 초기화(`ROOM_RESET_FOR_OHABOUT`)
 
-`ROOM_RESET_FOR_OHABOUT=1` 은 운영 DB 를 한 번만 비우고 새로 시작하는 선택 사항이에요. 백업을 먼저 만들어 원본과 같은지 확인한 뒤에만 `data` 를 비우고, 확인하지 못하면 아무것도 지우지 않고 멈춰요. 새 서버가 정상이 아니면 그 백업으로 되돌리고, 한 번 성공하면 `<서버 폴더>/.ohabout-reset-done` 을 남겨 다시 초기화하지 않아요. 평소 배포에는 쓰지 않아요. GitHub Actions 에서는 수동 실행의 `reset_database` 로 켜요([CI와 배포](../docs/ci.md)).
+`ROOM_RESET_FOR_OHABOUT=1` 은 운영 DB 를 한 번만 비우고 새로 시작하는 선택 사항이에요. 백업을 먼저 만들어 원본과 같은지 확인한 뒤에만 `data` 를 비우고, 확인하지 못하면 아무것도 지우지 않고 멈춰요. 새 서버가 정상이 아니면 그 백업으로 되돌리고, 한 번 성공하면 `<서버 폴더>/.ohabout-reset-done` 을 남겨 다시 초기화하지 않아요. 평소 배포에는 쓰지 않아요.
 
-`server/deploy.sh app` 은 Mac 앱 파일만 올려요(아래 "팀원 설치용 앱 올리기"). GitHub Actions 로 배포하는 방법은 [CI와 배포](../docs/ci.md)에 있어요.
+`server/deploy.sh app` 은 Mac 앱 파일만 올려요(아래 "팀원 설치용 앱 올리기"). 공개 CI 는 시험만 하고 운영 배포는 하지 않아요([CI](../docs/ci.md)).
 
 ### 배포 스크립트가 하는 순서
 

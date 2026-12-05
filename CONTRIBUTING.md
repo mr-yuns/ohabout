@@ -27,7 +27,7 @@ cd mobile && npm ci && npm run dev
 
 ## 시험
 
-바꾼 폴더에서 `npm test` 를 돌려요. PR 을 올리면 GitHub Actions 가 바뀐 범위의 시험을 다시 돌려요([CI와 배포](docs/ci.md)).
+바꾼 폴더에서 `npm test` 를 돌려요. PR 을 올리면 GitHub Actions 가 바뀐 범위의 시험을 다시 돌려요([CI](docs/ci.md)).
 
 ```sh
 cd server && npm test
