@@ -170,6 +170,8 @@ const settleHeldDrafts = (serverUrl, userId) => {
 const HELD_NOTE = '다시 로그인하면 쓰던 글을 되살려요.';
 const hasHeldDrafts = () => { try { return !!readHeld() && Object.keys(localStorage).some((k) => k.startsWith('draft:')); } catch { return false; } };
 // 로그인이 끝난 안내에, 남겨 둔 쓰던 글이 있으면 되살린다는 말을 붙입니다(계정 사용 중지는 다시 로그인할 수 없어 붙이지 않음).
+// 계정이 삭제돼 로그인이 끝난 까닭(서버가 지웠거나 처리 중, 다른 기기에서 삭제)
+const DELETED_REASONS = ['deletion_removed', 'deletion_processing', 'account_deleted'];
 const withHeldNote = (text, reason) => (text && reason !== 'disabled' && hasHeldDrafts() ? `${text} ${HELD_NOTE}` : text);
 // 목록 순서: 안내 줄이 아닌 마지막 메시지 시각(activeAt, 서버와 같은 규칙). 예전 서버는 updatedAt.
 const recentAt = (r) => String(r.activeAt ?? r.updatedAt ?? '');
@@ -1528,7 +1530,7 @@ export default function App() {
       // 이어 갈 로그인이 없으면(로그아웃한 채 꺼졌거나, 꺼져 있던 동안 로그인이 끝남) 남아 있던 쓰던 글도 지웁니다.
       // 로그인 만료로 남겨 둔 글(주인이 적혀 있음)은 남겨 두었다가 다시 로그인할 때 주인인지 봅니다.
       if (r.status !== 'ok') clearSessionKeys(readHeld());
-      if (r.status === 'expired' || r.status === 'locked') setAuthNotice(withHeldNote(expiredNotice(r.status), r.status));
+      if (['expired', 'locked', ...DELETED_REASONS].includes(r.status)) setAuthNotice(withHeldNote(expiredNotice(r.status), r.status));
     } catch {}
     setBoot('ready');
   }, []);
@@ -2426,8 +2428,12 @@ export default function App() {
       window.room.onAuthExpired(({ reason } = {}) => {
         // 내가 직접 로그아웃했거나 서버 주소를 바꾼 것(logout)이면 쓰던 글도 지우고 안내를 띄우지 않습니다(expiredNotice 가 빈 글자를 돌려줌).
         // 그 밖의 만료는 쓰던 글·보내지 못한 글을 남기고, 다시 로그인하면 되살린다고 알립니다.
-        resetSession(!['logout', 'disabled'].includes(reason)); // 사용 중지된 계정은 다시 로그인할 수 없으니 쓰던 글을 남기지 않습니다
+        resetSession(!['logout', 'disabled', ...DELETED_REASONS].includes(reason)); // 사용 중지·삭제된 계정은 다시 로그인할 수 없으니 쓰던 글을 남기지 않습니다
         setAuthNotice(withHeldNote(expiredNotice(reason), reason));
+        // 계정이 삭제됐으면 이 Mac 에 남은 다른 계정이 있을 때 그 계정으로 바로 옮겨 갑니다(없으면 로그인 화면).
+        if (DELETED_REASONS.includes(reason)) {
+          window.room.accounts().then((list) => { const next = (list || []).find((a) => !a.current); if (next) switchAccountRef.current?.(next.id); }).catch(() => {});
+        }
       }),
       window.room.onMenu((cmd) => {
         if (cmd === 'home') showAgentListRef.current?.(); // ⌘⇧H: 막대의 에이전트 단추와 같게 둘째 칸 목록만 바꿈
@@ -2944,6 +2950,7 @@ export default function App() {
   // 일하는 중이라 묻는 창이 떠 있는 동안은 아직 바꾸는 중이 아니에요: 서비스 봇 화면·메모를 그대로 두어 취소하면 고치던 글이 남아요.
   // 사용자가 바꾸기로 한 뒤에야 "바꾸는 중"(옛 계정 요청을 막고 그 응답은 버림)으로 표시해요.
   const switchAsking = useRef(false);
+  const switchAccountRef = useRef(null);
   async function switchAccount(id) {
     if (switchingAccount || switchAsking.current) return;
     switchAsking.current = true;
@@ -2967,6 +2974,8 @@ export default function App() {
     if (r.email) setConfig((c) => ({ ...c, serverUrl: r.serverUrl || c.serverUrl, lastEmail: r.email }));
     setAuthNotice(r.status === 'offline' ? '그 계정의 서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.' : r.status === 'none' ? '' : '그 계정의 로그인이 끝났어요. 다시 로그인해 주세요.');
   }
+
+  switchAccountRef.current = switchAccount;
 
   async function logout() {
     // 일하는 중이라 묻는 창에서 취소하면(false) 그대로 둡니다.

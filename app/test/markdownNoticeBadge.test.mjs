@@ -244,7 +244,7 @@ test('17 로그인 만료 뒤 같은 서버·같은 사용자면 쓰던 글을 �
   assert.equal(heldBy(null, 'https://s', 1), false);
   assert.equal(HELD_DRAFTS, 'heldDrafts');
   // 만료(logout 이 아님)일 때만 남기고, 직접 로그아웃은 지웁니다.
-  assert.match(app, /resetSession\(!\['logout', 'disabled'\]\.includes\(reason\)\);[^\n]*\n\s+setAuthNotice\(withHeldNote\(expiredNotice\(reason\), reason\)\);/);
+  assert.match(app, /resetSession\(!\['logout', 'disabled', \.\.\.DELETED_REASONS\]\.includes\(reason\)\);[^\n]*\n\s+setAuthNotice\(withHeldNote\(expiredNotice\(reason\), reason\)\);/);
   assert.match(app, /resetSession\(false\); \/\/ 직접 로그아웃/);
   assert.match(app, /const HELD_NOTE = '다시 로그인하면 쓰던 글을 되살려요\.';/);
   // 다른 계정이 로그인하면 화면에 올리기 전에 지웁니다(로그인 화면과 저장된 로그인으로 이어 가기 모두).

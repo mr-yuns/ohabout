@@ -1,0 +1,10 @@
+/* 설정 › 계정의 위험 영역(계정 삭제 카드와 확인 창). 설정 화면에서만 쓰는 규칙이라 공통 파일과 따로 둬요. */
+.account-delete-text { display: flex; flex-direction: column; gap: 4px; }
+.account-delete-text > b { font-weight: 600; color: var(--ink); }
+.account-delete-text .set-row-desc { margin: 0; }
+.account-delete .error-text, .account-delete-body .error-text { display: flex; gap: 6px; align-items: flex-start; }
+.account-delete-body { display: flex; flex-direction: column; gap: 12px; }
+.account-delete-check { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-sm); color: var(--ink-2); }
+.account-delete-block { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--r-md); background: var(--danger-bg); color: var(--danger-ink); }
+.account-delete-block > b { font-weight: 600; }
+.account-delete-block ul { margin: 0; padding-left: 18px; }

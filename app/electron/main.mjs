@@ -54,7 +54,8 @@ import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme, THEME_MODES } from '../core/settings.mjs';
 import { alertPlace, botMemoryRestored, messageAlert, senderOwner, senderSubject } from '../core/botName.mjs';
 import { roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
-import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS } from './ipcGuard.mjs';
+import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend } from './ipcGuard.mjs';
+import { DeletionRecord, createAccountDeletion } from './accountDeletion.mjs';
 import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
@@ -2206,6 +2207,14 @@ handle('auth:restore', async (event) => {
   if (store.get('token') && vault.unlocked && orchestrator.me) {
     return { status: 'ok', user: orchestrator.me, reviewDrafts: reviewDrafts.restore(windowRoom(event.sender)) };
   }
+  // 삭제 요청을 보낸 뒤 응답을 받지 못한 채 앱이 꺼졌다면 먼저 결과를 확인합니다(서버에 닿지 못하면 평소처럼 이어 감).
+  if (await accountDeletion.load()) {
+    try {
+      const r = await accountDeletion.check();
+      if (r?.state === 'server_removed') return { status: 'deletion_removed' };
+      if (r?.state === 'processing') return { status: 'deletion_processing' };
+    } catch { /* 결과를 아직 몰라도 기록은 남아 설정에서 [삭제 결과 확인]을 누를 수 있습니다. */ }
+  }
   if (!store.get('token')) {
     keyStore.clear();
     search.wipeAll(); // 로그인이 없으면 이 Mac에 남은 찾기 색인도 두지 않습니다.
@@ -2502,11 +2511,56 @@ handle('auth:logout', async () => {
   await endSession();
   return true;
 });
+// 계정 삭제(설정 › 계정): 비밀번호 확인 → 서명 → 요청 기록 → 서버 요청(accountDeletion.mjs). 서버가 받았거나 지웠으면 이 Mac 의 그 계정 자료와 로그인을 정리합니다.
+// 지금 계정이면 자료를 지우고 로그아웃 없이(서버에 계정이 없음) 세션을 닫은 뒤 화면에 알립니다. 화면은 다른 계정이 남아 있으면 그 계정으로 옮겨 가요.
+async function endDeletedAccount(rec, result) {
+  const id = accountIdOf(rec.base, rec.userId);
+  const reason = result.state === 'server_removed' ? 'deletion_removed' : 'deletion_processing';
+  const current = activeAccountId() === id;
+  if (current) {
+    await wipeLocalData();
+    chats.wipe(rec.base, rec.userId);
+    trustStore.wipe(rec.base, rec.userId);
+    dropAccount(id);
+    await endSession({ park: true });
+    send('auth:expired', { reason });
+    return;
+  }
+  chats.wipe(rec.base, rec.userId);
+  trustStore.wipe(rec.base, rec.userId);
+  dropAccount(id);
+  if (!orchestrator.me && store.get('token') === rec.token) {
+    keyStore.clear();
+    search.wipeAll();
+    store.set('token', '');
+    store.set('lastEmail', '');
+    conn.configure({ token: '' });
+  }
+}
+const accountDeletion = createAccountDeletion({
+  record: new DeletionRecord({ file: join(app.getPath('userData'), 'account-deletion.bin'), safeStorage }),
+  session: () => {
+    const me = orchestrator.me;
+    const token = store.get('token');
+    if (!me || !token || !sessionBase || !vault.unlocked) return null;
+    return { user: me, token, serverUrl: store.get('serverUrl'), base: sessionBase, epoch: `${orchestrator.epoch}:${vault.generation}` };
+  },
+  connect: ({ token, serverUrl }) => { const c = new Connection(); c.configure({ token, serverUrl }); return c; },
+  proof: (api, input) => account.accountDeletionProof(api, input),
+  sign: (text) => vault.sign(text),
+  endLocal: endDeletedAccount,
+});
+handle('account:delete', async (password) => ({ state: (await accountDeletion.delete(cleanText(password, 1000, '비밀번호'))).state }));
+handle('account:deletionCheck', async () => { const r = await accountDeletion.check(); return r ? { state: r.state } : null; });
+handle('account:deletionPending', async () => { await accountDeletion.load(); return accountDeletion.pending(); });
 // 이 Mac 에서 내 자료 지우기: 이 계정의 내 AI 기록·붙인 파일·방별 폴더와 세션 번호·처리한 질문 목록·마지막 이메일을 지웁니다.
 // 화면에 쓰던 글(입력칸 초안)은 화면 쪽이 함께 지우고, 들고 있던 방·스레드도 비운 뒤 다시 읽습니다. Claude·Codex 가 따로 보관하는 세션 기록은 지우지 않습니다.
 handle('local:wipe', async () => {
   const answer = await confirmBox({ message: '로그아웃해도 이 Mac에 남는 메시지와 작업 공간 기록을 삭제할까요? 작업 공간 기록은 되살릴 수 없어요.' });
   if (!answer.ok) return { wiped: false };
+  return wipeLocalData();
+});
+async function wipeLocalData() {
   reviewDrafts.drop();
   closeTerminals();
   for (const roomId of [...orchestrator.jobs.keys()]) orchestrator.cancel(roomId);
@@ -2552,11 +2606,12 @@ handle('local:wipe', async () => {
   for (const dir of ['resume', 'attachments', 'preview-tmp']) { try { rmSync(join(app.getPath('userData'), dir), { recursive: true, force: true }); } catch {} }
   orchestrator.sync().catch(() => {});
   return { wiped: true };
-});
+}
 // 화면이 방 서버 API 를 부르는 통로: 정해진 메서드와 /api/ 로 시작하는 경로만 받습니다(다른 호스트로 토큰이 가지 않게).
 handle('api', async (rawMethod, rawPath, body) => {
   const { method, path } = checkApi(rawMethod, rawPath);
   if (isServiceBotControlApi(method, path, body)) throw new Error('서비스 봇 화면에서 이 항목을 직접 처리해 주세요.');
+  if (isAccountDeletionSend(method, path)) throw new Error('계정 삭제는 설정 › 계정에서 해 주세요.');
   const generation = vault.generation;
   const assertSession = () => {
     if (generation !== vault.generation) {
