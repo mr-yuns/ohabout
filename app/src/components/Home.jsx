@@ -252,13 +252,14 @@ function agentName(agent) {
   return localAgentOf(agent)?.label || aiLabelOf(agent) || '에이전트';
 }
 
-function SessionList({ shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
+function SessionList({ shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const [query, setQueryState] = useState(memo.query);
   const [agent, setAgent] = useState(memo.historyFilter);
   const [historyView, setHistoryView] = useState(memo.historyView);
   // 막대로 채팅 목록에서 바꿔 왔으면 머리·찾기 칸 글자만 겹쳐 흐리고 아래 내용이 올라와요(lib/listSwap.js).
   const swapFrom = useListSwap('agent', '에이전트', '작업 검색', shown);
   const tab = isChatPlatform(agent) ? agent : '';
+  const pickAgent = (value) => { memo.historyFilter = value; setAgent(value); setPicking(null); scrollTo(0); };
   // 세션 내용 찾기(#5b): 두 글자 이상이면 이 Mac 메모리의 색인에서도 찾습니다(메인이 뒤에서 차례로 읽음, 서버로 보내지 않음).
   // { q, hits: Map(세션 키 → { entryId, snippet }), busy, done, total }. 읽는 중이면 조금 뒤 다시 묻습니다.
   const [content, setContent] = useState(null);
@@ -305,6 +306,9 @@ function SessionList({ shown = true, beside = false, motion = null, onMotionEnd 
   const barShown = useShownWhile(indicator === 'bar') && indicator !== 'pull';
   const setQuery = (v) => { memo.query = v; setQueryState(v); };
   const rows = data?.rows || [];
+  // 필터 칩: 연결한 에이전트 먼저, 연결은 끊겼어도 지난 작업이 남은 에이전트(흐리게). 새 작업 단추의 도착은 고른 에이전트, 없으면 마지막에 쓴 것(없으면 첫 칩).
+  const chips = useMemo(() => agentChoices(check, rows, agent), [check, rows, agent]);
+  const newTarget = agent || (chips.some((c) => c.id === lastAi && !c.off) ? lastAi : chips.find((c) => !c.off)?.id || '');
   const filtered = useMemo(() => {
     const base = filterSessions(rows, { query, agent });
     if (!hits?.size) return base;
@@ -559,19 +563,33 @@ function SessionList({ shown = true, beside = false, motion = null, onMotionEnd 
         onKeyDown={(e) => { if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || !query) return; e.stopPropagation(); setQuery(''); }} />
       {/* 새 대화: 대화 칸의 '새 대화' 줄과 같은 모양(앞에 연필). 아래 거르기로 플랫폼을 골라 두면 창 없이 그 플랫폼으로 바로 시작하므로(Home 의 newChat)
           어디로 가는지 줄에 '새 작업 · 플랫폼 이름'으로 보입니다. '전체 에이전트'면 새 작업 창에서 고릅니다. */}
-      <div className="solo-actions">
-        <button type="button" className="room-row side-new solo-new" onClick={(e) => onNew(e.currentTarget)}><span className="room-icon" aria-hidden="true"><Icon.Edit size={16} /></span><span className="room-title">새 작업{agent && <span className="solo-new-agent"> · {agentName(agent)}</span>}</span></button>
+      <div className="solo-new2" role="group" aria-label="새 작업">
+        <button type="button" className="solo-new2-main" onClick={(e) => onNew(e.currentTarget)} title={`${agentName(newTarget)}로 새 작업${agent ? '' : ' · 마지막에 쓴 에이전트'}`}>
+          <Icon.Edit size={15} />
+          <span className="solo-new2-text"><b>새 작업</b><span className="solo-new2-to">{newTarget ? <><AgentIcon icon={agentIconOf(newTarget)} label={agentName(newTarget)} size={13} />{agentName(newTarget)}</> : '에이전트 선택'}</span></span>
+          <span className="kbds" aria-hidden="true"><kbd>⌘</kbd><kbd>N</kbd></span>
+        </button>
+        <button type="button" className="solo-new2-more" aria-label="다른 에이전트로 새 작업" title="이번만 다른 에이전트로 새 작업" onClick={() => onNewMore(agent)}><Icon.Down size={13} /></button>
       </div>
-      <div className="solo-history-controls">
-        <Select variant="quiet" size="sm" aria-label="에이전트 필터" value={agent} className="solo-filter" menuWidth={240}
-          // 연결된 에이전트 먼저, 그다음 연결은 끊겼어도 지난 대화가 남은 에이전트(흐리게 + "연결 안 됨"). 폰의 에이전트 칩과 같은 기준(lib/soloList.js agentChoices).
-          options={[{ value: '', label: '전체 에이전트', icon: <Icon.Bot size={14} /> }, ...agentChoices(check, rows, agent).map(({ id, off }) => ({ value: id, label: agentName(id), icon: <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={14} />, muted: off, hint: off ? '연결 안 됨' : undefined }))]}
-          onChange={(value) => {
-            memo.historyFilter = value;
-            setAgent(value);
-            setPicking(null);
-            scrollTo(0);
-          }} />
+      <div className="solo-strip" role="group" aria-label="에이전트 필터">
+        <div className="solo-strip-sc" data-strip>
+          <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} title={`모든 에이전트의 작업 · ${rows.length}개`} onClick={() => pickAgent('')}><span className="solo-chip-nm">전체</span></button>
+          {chips.map(({ id, off }) => {
+            const n = rows.filter((r) => historyAgent(r) === id).length;
+            const waits = rows.some((r) => historyAgent(r) === id && waiting.has(r.key));
+            return (
+              <button key={id} type="button" className={`solo-chip${agent === id ? ' on' : ''}${off ? ' dim' : ''}`} aria-pressed={agent === id} aria-label={`${agentName(id)} · 작업 ${n}개`} title={`${agentName(id)}${off ? ' · 연결 안 됨' : ''} · 작업 ${n}개`} onClick={() => pickAgent(agent === id ? '' : id)}>
+                <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={16} />
+                {waits && <i className="solo-chip-st" aria-hidden="true" />}
+                <span className="solo-chip-nm">{agentName(id)}<small>{n}</small></span>
+              </button>
+            );
+          })}
+        </div>
+        <Select variant="quiet" size="sm" aria-label="모든 에이전트 보기" value={agent} menuWidth={240}
+          trigger={({ expanded, toggle }) => <IconButton className="solo-all" label="모든 에이전트 보기" aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Grid size={14} /></IconButton>}
+          options={[{ value: '', label: '전체 에이전트', icon: <Icon.Bot size={14} /> }, ...chips.map(({ id, off }) => ({ value: id, label: agentName(id), icon: <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={14} />, muted: off, hint: off ? '연결 안 됨' : undefined }))]}
+          onChange={pickAgent} />
       </div>
       {picking && !job && <PickBar rows={picked} allState={pickAllState(picking, picked.length)} onAll={(on) => setPicking((cur) => pickAll(cur, on))} onCancel={() => setPicking(null)} onAction={pickAction} />}
       <div className={`solo-rows${picking ? ' picking' : ''}`} ref={box} onKeyDown={onKeyDown} onScroll={onScroll} onFocus={(e) => { const id = e.target.closest?.('[data-vid]')?.dataset.vid; if (id && id !== focusId) setFocusId(id); }}>
@@ -1172,7 +1190,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   // 바로 시작하는 동안 다시 누르면 받지 않습니다(한 번 누르면 대화 하나만 만들어 엶). 누른 순간 도는 다른 시작은 멈춥니다(요청 번호).
   const quickStarting = useRef(false);
   async function newChat() {
-    const plan = quickStartPlan(check, memo.historyFilter);
+    const plan = quickStartPlan(check, memo.historyFilter, readLastAi());
     if (plan.dialog) {
       if (plan.note) onToast(plan.note);
       setNewAt({ ai: memo.historyFilter });
@@ -1412,7 +1430,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const stop = () => { setJob((cur) => (cur ? { ...cur, stopping: true } : cur)); window.room.soloManageStop().catch(() => {}); };
 
   // 에이전트 목록: 주 창은 둘째 칸 자리(listSlot)에 portal 로, 별도 창·자리가 없을 때는 예전처럼 이 화면 안 왼쪽에.
-  const listEl = (listOpen || listMotion === 'closing') && <SessionList shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onJump={setJump} onNew={newChat} onRefresh={() => Promise.all([readCheck(true), load(true, false, true)])} resize={narrow ? null : listResize}
+  const listEl = (listOpen || listMotion === 'closing') && <SessionList shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi()} onRefresh={() => Promise.all([readCheck(true), load(true, false, true)])} resize={narrow ? null : listResize}
     onManage={manage} onStop={stop} onSessionAct={sessionAct} onSettings={onSettings} onToast={onToast} />;
 
   return (

@@ -126,8 +126,9 @@ test('Home: 모든 새 대화 입구가 newChat 으로, 플랫폼을 쓸 수 없
   for (const entry of ['onNew={newChat}', 'onNewChat={newChat}']) assert.ok(home.includes(entry), entry);
   // 쓸 수 없는 폴더의 [다른 폴더에서 새 대화]는 늘 창(기본 폴더로 바로 시작하지 않음)
   assert.match(home, /onNewAt=\{\(\) => setNewAt\(\{ ai: '' \}\)\}/);
-  // 거르기를 고르면 '새 대화' 줄에 갈 곳
-  assert.match(home, /새 작업\{agent && <span className="solo-new-agent"> · \{agentName\(agent\)\}<\/span>\}/);
+  // '새 작업' 단추에는 갈 곳(고른 에이전트, 없으면 마지막에 쓴 것)
+  assert.match(home, /<b>새 작업<\/b><span className="solo-new2-to">/);
+  assert.match(home, /const newTarget = agent \|\| /);
 });
 
 test('빈 새 대화: 첫 요청 전에는 머리 줄의 폴더를 눌러 바꾸고, 보낸 뒤에는 바꿀 수 없다고 알림', () => {

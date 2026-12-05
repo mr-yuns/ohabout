@@ -63,6 +63,14 @@ const SEED = `(async () => {
         send('로그인 화면 접근성 점검', '[질문] 접근성');
       }
     } catch (e) { out.soloError = String(e.message || e); }
+    // 서비스 봇은 이 Mac 에서 실행하는 것으로(기준의 "배포 알림 봇"만 다른 Mac): 기본으로 만든 봇은 가짜 기기(shot-mac)라 모두 "다른 Mac" 으로 보이기 때문
+    try {
+      if (${opt.world !== 'empty' && opt.world !== 'noagent'}) {
+        const { device } = await window.room.svcBotsDevice();
+        const listed = (await window.room.api('GET', '/api/svc-bots')).bots || [];
+        for (const b of listed) if (b.handle !== 'deploy-note') await window.room.api('PATCH', '/api/svc-bots/' + b.id, { hostDevice: device });
+      }
+    } catch (e) { out.svcHostError = String(e.message || e); }
     for (const m of ${JSON.stringify(opt.world === 'empty' ? [] : MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }

@@ -35,6 +35,7 @@ export const Icon = {
   Home: (p) => <I {...p} d="M4 11l8-6.5 8 6.5M6 9.5V19a1 1 0 0 0 1 1h3.5v-5.5h3V20H17a1 1 0 0 0 1-1V9.5" />,
   Plus: (p) => <I {...p} d="M12 5v14M5 12h14" />,
   Minus: (p) => <I {...p} d="M5 12h14" />,
+  Grid: (p) => <I {...p}><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" /></I>,
   Layers: (p) => <I {...p} d="M12 4l8.5 4.5L12 13 3.5 8.5zM3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5" />,
   Sort: (p) => <I {...p} d="M4 7h16M7 12h10M10 17h4" />, // 정렬과 보기(대화 목록 머리)
   UpDown: (p) => <I sw={1.8} {...p} d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4" />,

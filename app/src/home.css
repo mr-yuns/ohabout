@@ -415,3 +415,31 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .agent-import-skeleton { padding: 4px 0; }
 /* 가져오기 줄(이름 · 폴더·시각 | 가져오기)과 같은 모양: 아이콘 칸 없이 글 두 줄과 오른쪽 짧은 덩어리 */
 .agent-import-skeleton .solo-skeleton-row { grid-template-columns: minmax(0, 1fr) 44px; padding: 0 10px; }
+
+/* ---------- 에이전트 목록 맨 위: 새 작업 갈라진 단추 · 에이전트 필터 칩 ---------- */
+.solo-new2 { flex: none; display: flex; height: 34px; margin: 0 8px 10px; border-radius: var(--r-md); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); overflow: hidden; box-shadow: var(--shadow-soft); }
+.solo-new2 > button { border: 0; background: transparent; color: inherit; display: flex; align-items: center; transition: background var(--dur-fast), transform var(--dur-press) var(--ease-soft); }
+.solo-new2 > button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.solo-new2 > button:active { transform: scale(.97); }
+.solo-new2-main { flex: 1; min-width: 0; gap: 7px; padding: 0 8px 0 9px; font-size: var(--fs-sm); text-align: left; }
+.solo-new2-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; }
+.solo-new2-text b { font-weight: 600; font-size: var(--fs-sm); }
+.solo-new2-to { min-width: 0; overflow: hidden; white-space: nowrap; color: color-mix(in srgb, var(--accent-ink) 72%, var(--sub)); font-size: var(--fs-xs); display: inline-flex; align-items: center; gap: 4px; }
+.solo-new2 .kbds { flex: none; display: inline-flex; gap: 3px; opacity: .8; }
+.solo-new2 .kbds kbd { min-width: 17px; height: 17px; padding: 0 3px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); border: 1px solid var(--accent-line); font: 500 var(--fs-xs)/15px var(--font); text-align: center; color: inherit; }
+.solo-new2-more { width: 28px; justify-content: center; border-left: 1px solid var(--accent-line) !important; flex: none; }
+.solo-strip { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 8px 6px; }
+.solo-strip-sc { flex: 1; min-width: 0; display: flex; gap: 3px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 3px 2px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.solo-strip-sc::-webkit-scrollbar { display: none; }
+.solo-chip { position: relative; flex: none; height: 28px; min-width: 28px; padding: 0 5px; border: 0; background: transparent; border-radius: var(--r-md); display: inline-flex; align-items: center; gap: 0; color: var(--sub); font-size: var(--fs-xs); transition: color var(--dur-fast), background var(--dur-fast), gap .26s var(--ease-out), padding .26s var(--ease-out); }
+.solo-chip:hover:not(.on) { background: var(--side-hover); }
+.solo-chip.dim .agent-icon { filter: grayscale(1); opacity: .55; }
+.solo-chip-nm { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; transition: max-width .3s var(--ease-out), opacity .2s; }
+.solo-chip-nm small { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.solo-chip.on { color: var(--ink); font-weight: 550; gap: 6px; padding: 0 8px 0 5px; background: var(--surface); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
+.solo-chip.on .solo-chip-nm { max-width: 150px; opacity: 1; }
+.solo-chip.all { padding: 0 9px; font-size: var(--fs-xs); }
+.solo-chip.all .solo-chip-nm { max-width: none; opacity: 1; }
+.solo-chip-st { position: absolute; left: 17px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--tray, var(--bg)); }
+.solo-all { flex: none; width: 28px; height: 28px; border-radius: var(--r-md); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--sub); }
+.solo-all:hover, .solo-all[aria-expanded="true"] { background: var(--surface); color: var(--ink); }

@@ -287,7 +287,8 @@ test('에이전트 고르기 메뉴: 항목마다 플랫폼 아이콘, 끊긴 �
   const { readFileSync } = await import('node:fs');
   const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
-  assert.match(home, /agentChoices\(check, rows, agent\)\.map\(\(\{ id, off \}\) => \(\{ value: id, label: agentName\(id\), icon: <AgentIcon icon=\{agentIconOf\(id\)\} label=\{agentName\(id\)\} size=\{14\} \/>, muted: off, hint: off \? '연결 안 됨' : undefined \}\)\)/);
+  assert.match(home, /chips\.map\(\(\{ id, off \}\) => \(\{ value: id, label: agentName\(id\), icon: <AgentIcon icon=\{agentIconOf\(id\)\} label=\{agentName\(id\)\} size=\{14\} \/>, muted: off, hint: off \? '연결 안 됨' : undefined \}\)\)/);
+  assert.match(home, /const chips = useMemo\(\(\) => agentChoices\(check, rows, agent\), \[check, rows, agent\]\);/);
   // icon·muted 는 선택: 주지 않은 다른 Select 는 예전 그대로
   assert.match(ui, /<MenuItem checked=\{o\.value === value\} disabled=\{o\.disabled\} hint=\{o\.hint\} icon=\{o\.icon\} muted=\{o\.muted\} onClick=\{\(\) => pick\(o\)\}>/);
   assert.match(ui, /\{\(icon \|\| current\?\.icon\) && <span className="select-icon" aria-hidden="true">\{icon \|\| current\.icon\}<\/span>\}/);

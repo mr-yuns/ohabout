@@ -86,11 +86,16 @@ export function quickStartFolder(defaultFolder = '', recent = []) {
 
 /**
  * 에이전트 목록에서 '새 대화'를 눌렀을 때 창 없이 바로 시작할지.
- * filter: 목록 거르기('' = 전체 에이전트), check: window.room.checkAi() 결과.
+ * filter: 목록 거르기('' = 전체 에이전트), check: window.room.checkAi() 결과, last: 마지막에 쓴 에이전트(거르기가 전체일 때만 씀).
  * → { dialog: true, note } 새 대화 창을 띄움(note 가 있으면 까닭을 알림) | { start: 'chat'|'terminal', ai } 바로 시작
  * 폴더는 메인에 물어야 해서(기본 폴더가 지워졌을 수 있음) 부른 쪽이 시작 직전에 quickStartFolder 로 정합니다.
  */
-export function quickStartPlan(check, filter = '') {
+export function quickStartPlan(check, filter = '', last = '') {
+  // 거르기가 '전체'면 마지막에 쓴 에이전트로 바로 시작합니다(그 에이전트를 지금 쓸 수 있을 때만. 아니면 고르는 창).
+  if (!filter && last && check) {
+    const { chat, terminal } = newSessionChoices(check);
+    if ([...chat, ...terminal].some((r) => r.id === last && r.ok)) return quickStartPlan(check, last);
+  }
   if (!filter) return { dialog: true, note: '' };
   const platform = AGENT_PLATFORMS.find((p) => p.id === filter);
   const label = platform?.label || filter;
