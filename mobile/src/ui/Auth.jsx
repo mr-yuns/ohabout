@@ -175,6 +175,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   };
   const submit = async (e) => {
     e.preventDefault();
+    if (!name.trim() || !password) { haptic('bad'); setProblem(name.trim() ? '비밀번호를 입력해 주세요.' : '이름을 입력해 주세요.'); return; }
     if (password !== again) { haptic('bad'); setProblem('비밀번호 두 칸이 서로 달라요.'); return; }
     setBusy(true);
     setProblem('');
@@ -190,10 +191,10 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
       setBusy(false);
     }
   };
-  const total = needCode ? 2 : 2;
+  const total = 2;
   if (step === 1) return (
     <Scr back onBack={onBack}>
-      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h2>이메일 확인</h2><p className="lead">{open ? '회사 이메일로 가입해요.' : '회사 이메일로 가입해요.'} 입력한 주소로 인증번호를 보내요.</p>
+      <Step k={1} n={total} t="가입 2단계 중 1단계" /><h2>이메일 확인</h2><p className="lead">회사 이메일로 가입해요. 입력한 주소로 인증번호를 보내요.</p>
       <form className="flds" noValidate onSubmit={mail}>
         <Fld label="이메일"><input className="m-in" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></Fld>
         {problem ? <Err>{problem}</Err> : null}
@@ -223,7 +224,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
         <Fld label="비밀번호"><input className={`m-in${problem ? ' bad' : ''}`} type="password" autoComplete="new-password" minLength={min} placeholder={`${min}자 이상`} value={password} onChange={(e) => setPassword(e.target.value)} required /></Fld>
         <Fld label="비밀번호 확인"><input className={`m-in${problem ? ' bad' : ''}`} type="password" autoComplete="new-password" placeholder="한 번 더 입력" value={again} onChange={(e) => setAgain(e.target.value)} required /></Fld>
         {problem ? <Err>{problem}</Err> : null}
-        <Go busy={busy} busyText="가입하는 중" disabled={busy || !email || !name || !password}>{health?.signupApproval === false ? '가입하기' : '가입 신청하기'}</Go>
+        <Go busy={busy} busyText="가입하는 중" disabled={busy}>{health?.signupApproval === false ? '가입하기' : '가입 신청하기'}</Go>
       </form>
     </Scr>
   );
@@ -310,7 +311,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
       } else if (trustedDeviceRecovery && !accountOnly) {
         await device.request({ email: sentTo, code, newPassword: next });
       } else await room.finishPasswordRecovery({ email: sentTo, code, newPassword: next });
-    } catch (error) { setProblem(errorText(error)); }
+    } catch (error) { if (error?.code === 'bad_code') { setStep(2); setCode(''); } setProblem(errorText(error)); }
     finally { setBusy(false); }
   };
   const restart = () => { setStep(1); setSentTo(''); setCode(''); setNext(''); setAgain(''); setResendAt(0); setProblem(''); };

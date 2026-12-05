@@ -46,10 +46,10 @@ test('border-radius 는 토큰으로만 쓰고, 3px 이하 막대·표시선만 
   assert.deepEqual(bad, []);
 });
 
-test(':root 에 글자 6단계·단추 높이 3단계가 정의되고, 옛 둥글기 이름은 공용 둥글기의 별칭', () => {
+test(':root 에 글자 6단계(+로그인 전 화면의 반 단계 3개)·단추 높이 3단계가 정의되고, 옛 둥글기 이름은 공용 둥글기의 별칭', () => {
   const root = css['styles.css'];
   const want = {
-    '--fs-xs': '11px', '--fs-sm': '12px', '--fs-md': '13px', '--fs-lg': '14px', '--fs-xl': '16px', '--fs-xxl': '22px',
+    '--fs-xs': '11px', '--fs-xs2': '11.5px', '--fs-sm': '12px', '--fs-sm2': '12.5px', '--fs-md': '13px', '--fs-md2': '13.5px', '--fs-lg': '14px', '--fs-xl': '16px', '--fs-xxl': '22px',
     '--r-pill': '999px', '--h-sm': '28px', '--h-md': '32px', '--h-lg': '40px',
   };
   for (const [k, v] of Object.entries(want)) assert.match(root, new RegExp(`${k}:\\s*${v}\\b`));

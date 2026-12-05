@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   onChatFontSize: fn => on('ui:chatFontSize', fn),
   onChatFontFeedback: fn => on('ui:chatFontFeedback', fn),
   restore: () => call('auth:restore'),
-  login: (email, password) => call('auth:login', { email, password }),
+  login: (email, password, keep = true) => call('auth:login', { email, password, keep }),
   signup: (email, name, password, title, code) => call('auth:signup', { email, name, password, title, code }),
   signupCode: (email) => call('auth:signupCode', email),
   logout: () => call('auth:logout'),

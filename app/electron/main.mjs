@@ -2281,11 +2281,12 @@ const authApi = (method, path, body) => conn.api(method, path, body);
 async function passwordMin() {
   try { return passwordMinOf(await conn.api('GET', '/api/health', undefined, { timeout: 5000 })); } catch { return passwordMinOf(conn.health); }
 }
-handle('auth:login', async ({ email, password } = {}) => {
+handle('auth:login', async ({ email, password, keep } = {}) => {
   conn.configure({ token: '' });
   const { token, user, ...keys } = await account.login(authApi, { email: cleanText(email, 320, '이메일'), password: cleanText(password, 1000, '비밀번호') });
   store.set('lastEmail', user.email);
   await startSession(token, user, keys);
+  store.set('keepLogin', keep !== false); // 로그인 유지를 끄면 앱을 끌 때 이 Mac 의 로그인(토큰·열쇠 파일·계정 목록)을 지웁니다(finishQuit)
   return user;
 });
 // 관리자가 재설정한 뒤: 임시 비밀번호를 확인하고 새 비밀번호를 정하면 바로 로그인됩니다.
@@ -5658,6 +5659,10 @@ let quitFinished = false;
 function finishQuit() {
   if (quitFinished) return;
   quitFinished = true;
+  // 로그인 유지를 끄고 들어왔으면 다음에 열 때 비밀번호를 다시 묻도록 이 Mac 의 로그인을 지웁니다(서버 로그인은 그대로 두고 이 기기의 저장분만).
+  if (store.get('keepLogin') === false && store.get('token')) {
+    try { const id = activeAccountId(); keyStore.clear(); if (id) dropAccount(id); store.set('token', ''); } catch (e) { appLog.warn('app', '로그인 유지를 끈 로그인을 지우지 못했어요', e); }
+  }
   searchFill.stop();
   search.close(); // 아직 쓰지 않은 찾기 색인의 변경을 잠가서 씁니다.
   chats.close(); // 아직 쓰지 않은 대화 내용을 잠가서 씁니다.

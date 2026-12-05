@@ -1,6 +1,6 @@
 /* ohabout 화면 스타일. 색은 theme/tokens.css 의 변수로만 쓰고, 어두운 화면은 <html data-theme="dark"> 가 변수만 바꿉니다. */
 :root {
-  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 14px; --fs-xl: 16px; --fs-xxl: 22px;
+  --fs-xs: 11px; --fs-xs2: 11.5px; --fs-sm: 12px; --fs-sm2: 12.5px; --fs-md: 13px; --fs-md2: 13.5px; --fs-lg: 14px; --fs-xl: 16px; --fs-xxl: 22px;
   --fs-reading: var(--fs-lg);
   --fs-reading-code: calc(var(--fs-reading) - 1.5px);
   --r-sm: var(--r-chip); --r-md: var(--r-ctl); --r-lg: var(--r-card); --r-xl: var(--r-card); --r-xxl: var(--r-panel); --r-pill: 999px; /* 옛 이름은 공용 둥글기(theme/tokens.css)의 별칭 */

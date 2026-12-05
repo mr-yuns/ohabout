@@ -265,7 +265,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
         <form className="au-form" noValidate onSubmit={finish}>
           {locked ? (
             <>
-              <div className="au-ro2"><div><small>계정</small><b className="mono">{sentTo}</b></div><div><small>새 비밀번호</small><b>{'•'.repeat(Math.min(14, password.length || 10))}</b></div></div>
+              <div className="au-ro2"><div><small>계정</small><b className="mono">{sentTo}</b></div><div><small>새 비밀번호</small><b>{'•'.repeat(10)}</b></div></div>
               <Steps items={[['done', '로그인 요청을 보냈어요', '방금'],
                 [approved ? 'done' : 'now', approved ? '로그인된 기기에서 승인했어요' : '로그인된 기기에서 승인', approved ? '방금' : '같은 계정으로 로그인한 Mac이나 폰'],
                 [approved ? 'now' : 'todo', '새 비밀번호로 로그인', '이전 메시지도 이 Mac에서 그대로 열려요']]} />
@@ -337,6 +337,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   const [error, setError] = useState(null); // { message, code, field }
   const [showPw, setShowPw] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [keep, setKeep] = useState(true); // 로그인 유지(끄면 앱을 끌 때 이 Mac 의 로그인을 지움)
   const [recScene, setRecScene] = useState({ scene: 'intro', info: {} }); // 비밀번호 재설정 화면이 왼쪽 면에 알리는 장면
   const [waitSince, setWaitSince] = useState(0);
   useEffect(() => {
@@ -433,7 +434,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
           return setMode('waiting');
         }
       }
-      onLoggedIn(await window.room.login(form.email, form.password));
+      onLoggedIn(await window.room.login(form.email, form.password, keep));
     } catch (err) {
       // 승인 전에 로그인하면 오류로 두지 않고, 승인을 기다리는 화면으로 바꿉니다.
       if (err.code === 'pending') { if (err.detail?.approvalBy) setWaitInfo({ approvalBy: err.detail.approvalBy, orgAdminCandidate: err.detail.orgAdminCandidate === true }); setWaitSince(Date.now()); setMode('waiting'); }
@@ -443,7 +444,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
       else if (err.code === 'must_change') { setNewPw(''); setNewPw2(''); setResetInfo(err.detail || null); setMode('reset'); }
       // 가입은 됐는데 이어서 한 로그인만 실패했으면 로그인 화면으로 바꿉니다(가입 화면에서 다시 누르면 "이미 가입한 이메일"이 뜨므로).
       else if (signedUp) { setMode('login'); setCodeSent(null); setError({ message: '가입은 됐어요. 로그인해 주세요.', code: err.code }); }
-      else setError({ message: err.message, code: err.code, field: signup ? undefined : 'password' });
+      else setError({ message: err.message, code: err.code, field: !signup && ['bad_login', 'reset_expired'].includes(err.code) ? 'password' : undefined });
     } finally {
       setBusy(false);
     }
@@ -511,7 +512,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   if (waiting) {
     const cand = waitInfo?.orgAdminCandidate === true;
     return (
-      <Shell {...base} scene="admin" info={{ name: form.name || form.email.split('@')[0], email: waitEmail, title: form.title, cand, byOrg: who === '회사 관리자', tone: toneOf(waitEmail) }}>
+      <Shell {...base} scene="admin" info={{ name: form.name || form.email.split('@')[0], email: waitEmail, title: form.title, cand, byOrg: who === '회사 관리자', tone: 3 }}>
         <Head title="승인을 기다리고 있어요" sub={waitingText({ ...waitInfo, email: waitEmail })} />
         <div className="au-wait" role="status"><span className="au-live" /><b>{waitEmail}</b><small>5초마다 확인해요</small></div>
         <div className="au-stepw"><Steps items={[['done', '가입 신청을 보냈어요', `오늘 ${clock(new Date(waitSince || Date.now()))}`],
@@ -539,7 +540,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
             <Match a={newPw} b={newPw2} />
           </Fld>
           {error && <Err><Lines text={error.message} /></Err>}
-          <Go busy={busy} busyText="바꾸는 중" disabled={newPw.length < 6 || !newPw2}>비밀번호 바꾸고 로그인</Go>
+          <Go busy={busy} busyText="바꾸는 중" disabled={newPw.length < pwMin || !newPw2}>비밀번호 바꾸고 로그인</Go>
         </form>
         <div className="au-foot"><button type="button" className="au-link" onClick={() => switchMode('login')}>로그인 화면으로</button></div>
       </Shell>
@@ -561,7 +562,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
           <button type="button" className="au-back" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}><Ico n="back" s={14} />가입 정보</button>
           <Head title="이메일을 확인해 주세요" sub={`${codeSent.email}로 보냈어요.\n${codeSent.minutes}분 안에 입력해 주세요.`} />
           <form className="au-form" noValidate onSubmit={submit}>
-            <div className="au-fld"><div className="au-lbl"><label>인증번호</label><small className="au-muted">붙여 넣어도 돼요</small></div>
+            <div className="au-fld"><div className="au-lbl"><label>이메일 인증번호</label><small className="au-muted">붙여 넣어도 돼요</small></div>
               <Otp len={6} value={code} onChange={(v) => { setCode(v); setError(null); }} bad={bad('code')} autoFocus disabled={busy} label="인증번호 6자리" /></div>
             {error && <Err><Lines text={error.message} /></Err>}
             <div className="au-row">
@@ -593,6 +594,13 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
                 minLength={signup ? pwMin : undefined} placeholder={signup ? `${pwMin}자 이상` : undefined} show={showPw} onToggle={() => setShowPw(!showPw)} disabled={busy} />
               {signup && <Meter pw={form.password} min={pwMin} />}
             </Fld>
+            {!signup && (
+              <div className="au-row">
+                <button type="button" className={`ck au-keep${keep ? ' on' : ''}`} aria-pressed={keep} disabled={busy} onClick={() => setKeep(!keep)}>
+                  <span className="box"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" /></svg></span><span>로그인 유지</span></button>
+                <small className="au-muted grow">{keep ? '이 Mac에서 다음에도 바로 열려요' : '앱을 끄면 로그아웃돼요'}</small>
+              </div>
+            )}
             {!signup && forgot && <Note onClose={() => setForgot(false)}><Lines text="비밀번호는 회사 관리자가 다시 정해 줄 수 있어요. 관리자에게 재설정을 부탁해 주세요." /></Note>}
             {error && <Err><Lines text={error.message} /></Err>}
             <Go busy={busy || sending} busyText={signup ? (needCode ? '보내는 중' : '가입하는 중') : '로그인하는 중'} enter={!signup}>
@@ -612,13 +620,48 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   );
 }
 
-// 저장된 로그인이 있는데 방 서버에 닿지 못할 때: 로그인 화면으로 보내지 않고, 연결될 때까지 기다립니다.
-export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount }) {
+// 앱을 켜고 저장된 로그인을 확인하는 동안: 로고와 이름, 1초가 넘으면 안내 글. 창 끌기 영역과 바탕은 로그인 화면과 같아요.
+export function BootScreen() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 1200); return () => clearTimeout(t); }, []);
   return (
-    <Shell scene="net" serverUrl={serverUrl} info={{ offline: false }} links={false}>
-      <Head title="서버에 연결하고 있어요" />
-      <p className="au-status" role="status"><i className="spin sm accent" aria-hidden="true" />네트워크나 VPN을 확인해 주세요.</p>
-      <div className="au-tries"><Ico n="refresh" s={13} /><span className="au-trytxt">3초마다 다시 시도해요 · {tries}번째</span></div>
+    <div className="auth au-boot drag" aria-busy="true">
+      <div className="au-bootc" role="status">
+        <Mark size={64} /><b>ohabout</b>
+        <div className="au-bootbar"><i /></div>
+        {slow ? <small><i className="spin sm" aria-hidden="true" />저장된 로그인을 확인하는 중</small> : <small aria-hidden="true">&nbsp;</small>}
+      </div>
+    </div>
+  );
+}
+
+// 저장된 로그인이 있는데 방 서버에 닿지 못할 때: 로그인 화면으로 보내지 않고, 연결될 때까지 기다립니다.
+// 세 번 넘게 실패하면 까닭을 알려 주는 안내로 바뀝니다.
+export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount }) {
+  const off = tries > 3;
+  const [last, setLast] = useState(() => new Date());
+  useEffect(() => { setLast(new Date()); }, [tries]);
+  const host = hostOf(serverUrl);
+  const clockSec = `${clock(last)}:${String(last.getSeconds()).padStart(2, '0')}`;
+  return (
+    <Shell scene="net" serverUrl={serverUrl} info={{ offline: off }} links={false}>
+      {off ? (
+        <>
+          <Head title="서버에 닿지 않아요" sub="저장된 로그인은 그대로예요. 연결되면 바로 이어서 열려요." />
+          <ul className="au-why">
+            <li><Ico n="wifi" s={16} /><div><b>인터넷 연결</b><small>Wi-Fi나 유선 연결이 살아 있는지 확인해 주세요.</small></div></li>
+            <li className="hl"><Ico n="shield" s={16} /><div><b>회사 VPN</b><small>회사 서버는 VPN을 거쳐야 닿을 수 있어요. VPN이 켜져 있는지 확인해 주세요.</small></div></li>
+            <li><Ico n="server" s={16} /><div><b>서버 점검</b><small>{host}이 점검 중일 수 있어요.<br />관리자에게 물어봐 주세요.</small></div></li>
+          </ul>
+          <div className="au-tries"><Ico n="clock" s={13} /><span className="au-trytxt">{tries}번 시도 · 마지막 {clockSec}</span></div>
+        </>
+      ) : (
+        <>
+          <Head title="서버에 연결하고 있어요" />
+          <p className="au-status" role="status"><i className="spin sm accent" aria-hidden="true" />네트워크나 VPN을 확인해 주세요.</p>
+          <div className="au-tries"><Ico n="refresh" s={13} /><span className="au-trytxt">3초마다 다시 시도해요 · {tries}번째</span></div>
+        </>
+      )}
       <BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick={() => onRetry()}>지금 다시 시도</BusyButton>
       <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>다른 계정으로 로그인</BusyButton></div>
     </Shell>

@@ -9,7 +9,7 @@ import BookmarksDialog from './dialogs/BookmarksDialog.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearProfiles, rememberProfiles } from './lib/profiles.js';
-import Auth, { ConnectScreen } from './components/Auth.jsx';
+import Auth, { BootScreen, ConnectScreen } from './components/Auth.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Rail from './components/Rail.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -1542,7 +1542,7 @@ export default function App() {
     window.room.config().then(setConfig).catch(() => {}).then(tryRestore);
   }, [tryRestore]);
   useEffect(() => {
-    if (boot !== 'offline') return undefined;
+    if (boot !== 'offline') { setConnectTries(1); return undefined; }
     const t = setInterval(() => { setConnectTries((n) => n + 1); tryRestore(); }, 3000);
     return () => clearInterval(t);
   }, [boot, tryRestore]);
@@ -2996,7 +2996,7 @@ export default function App() {
     resetSession(false); // 직접 로그아웃: 쓰던 글도 지웁니다.
   }
 
-  if (boot === 'loading') return <div className="auth drag" />;
+  if (boot === 'loading') return <BootScreen />;
   if (boot === 'offline') {
     return (
       <ConnectScreen serverUrl={config.serverUrl} tries={connectTries} onRetry={tryRestore}
