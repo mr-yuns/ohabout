@@ -90,3 +90,10 @@
 .chat-pane[data-narrow] > .pane > .split-handle { display: none; }
 .chat-pane[data-narrow] .pane-thread .panel-head .panel-title { flex: 1; }
 .sidebar .room-tile, .chat-tab .room-tile, .chat-tab-tile { font-size: var(--fs-xs) !important; }
+
+/* 목록 맨 위 바로 가기(내 차례 · 스레드 · 북마크) */
+.sidebar .c-quick { display: flex; flex-direction: column; gap: 1px; margin-bottom: 8px; }
+.sidebar .c-quick .room-row { height: 30px; }
+.sidebar .c-quick .c-qi { color: var(--muted); }
+.sidebar .c-qn { font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--surface) 70%, transparent); border-radius: var(--r-pill); padding: 0 8px; min-width: 18px; text-align: center; }
+.sidebar .c-qdot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; }

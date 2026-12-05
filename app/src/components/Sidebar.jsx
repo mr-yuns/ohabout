@@ -52,6 +52,24 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
   );
 }
 
+// 목록 맨 위 빠른 줄: 내 차례(개수) · 스레드(새 답글 점) · 북마크(개수). 누르면 그 목록이 열려요(App 의 quick).
+function QuickRows({ quick }) {
+  const row = (icon, label, onClick, n, dot) => (
+    <button type="button" className="row c-qr room-row" onClick={onClick}>
+      <span className="room-icon c-qi" aria-hidden="true">{icon}</span><span className="room-title grow">{label}</span>
+      {n > 0 && <span className="c-qn">{n > 99 ? '99+' : n}</span>}
+      {dot && <i className="c-qdot" title="새 답글이 있어요" />}
+    </button>
+  );
+  return (
+    <div className="c-quick" role="group" aria-label="바로 가기">
+      {row(<Icon.Hand size={15} />, '내 차례', quick.onTurn, quick.turnN)}
+      {row(<Icon.Reply size={15} />, '스레드', quick.onThreads, 0, quick.threadN > 0)}
+      {row(<Icon.Bookmark size={15} />, '북마크', quick.onBookmarks, quick.bookmarkN)}
+    </div>
+  );
+}
+
 // 묶음 머리: 펼침 화살표 · (별) · 이름 · 개수. 누르면 그 묶음을 접고 펴요.
 function SecLabel({ star = false, label, n, open, onToggle }) {
   return (
@@ -105,7 +123,7 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
 const readFold = (id) => { try { return !!localStorage.getItem(foldKey(id)); } catch { return false; } };
 
 // 목록 머리 제목·찾기 칸 글(목록마다). 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스')이에요.
-const LIST_TITLE = { channel: '채널', dm: '다이렉트 메시지', alerts: '알림' };
+const LIST_TITLE = { channel: '채널과 다이렉트 메시지', dm: '다이렉트 메시지', alerts: '알림' };
 
 // 홈의 '에이전트가 기다려요' 한 줄: 에이전트 아이콘 · 작업 이름 · 기다리는 까닭(주황). 끌어서 작업 공간에 놓으면 그 작업을 열어요(Home 의 끌기).
 function AgentWaitRow({ item, onOpen }) {
@@ -128,7 +146,7 @@ function AgentWaitRow({ item, onOpen }) {
  */
 export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onSettings, onLoadArchived, onNewInSpace,
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
-  recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null }) {
+  recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null, quick = null }) {
   const [showArchived, setShowArchived] = useState(false);
   const [secFold, setSecFold] = useState({}); // 즐겨찾기·채널·다이렉트 메시지 묶음의 접힘(이 화면에서만)
   const secOpen = (k) => !secFold[k];
@@ -160,7 +178,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 즐겨찾는 그룹은 목록마다 따로(lib/navLists.js): 채널 목록은 채널만 담긴 것으로, 다이렉트 메시지 목록은 다이렉트 메시지만 담긴 것으로 보여요.
   const kindOf = kindIndex([...(roomList || []), ...(archived || [])]);
   const groupKind = list === 'dm' ? 'dm' : 'channel';
-  const shownGroups = list === 'channel' || list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : [];
+  const shownGroups = list === 'channel' ? chatGroups : list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : []; // 채널 단추의 목록은 섞인 그룹도 모두
   const groupSel = listGroupSel(shownGroups, list === 'dm' ? dmGroupSel : chatGroupSel);
   const selectGroup = list === 'dm' ? onDmGroupSel : onChatGroupSel;
   // ⌥↑↓ 가 화면에 보이는 순서(지금 목록·고정·정렬 반영)로 옮기게 App 에 알립니다. 이름순이면 그 순서를 고정 순서로 넘겨요.
@@ -190,9 +208,10 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
 
   // 목록마다의 방: 홈은 안 읽은 것·최근에 본 것, 채널·다이렉트 메시지는 즐겨찾기(별표한 그 종류)·나머지, 고른 그룹이 있으면 그 그룹의 그 종류만.
   const home = list === 'home' ? homeSections(joined, recent) : null;
-  const ofKind = joined.filter((r) => roomKind(r) === groupKind);
+  const ofKind = list === 'channel' ? joined : joined.filter((r) => roomKind(r) === groupKind); // 채널 단추의 목록은 채널과 다이렉트 메시지를 한 목록에
   const favorites = ofKind.filter((r) => r.favorite);
-  const plain = ofKind.filter((r) => !r.favorite);
+  const plain = ofKind.filter((r) => !r.favorite && !(list === 'channel' && r.dm));
+  const plainDms = list === 'channel' ? ofKind.filter((r) => !r.favorite && r.dm) : [];
   const inGroupRooms = groupSel ? filterByGroup(ofKind, shownGroups, groupSel) : [];
   // 전체 워크스페이스를 보는 중에는 채널을 워크스페이스별 묶음으로 보여 줍니다(팀 워크스페이스를 보는 중에는 그 워크스페이스의 채널뿐이라 묶지 않음).
   const { grouped, groups } = list === 'channel' && space?.isDefault ? spaceGroups(plain, spaces) : { grouped: false, groups: [] };
@@ -262,6 +281,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   } else if (list === 'channel') {
     body = (
       <>
+        {quick && <QuickRows quick={quick} />}
         {groupRows}
         {inGroup || (
           <>
@@ -285,6 +305,8 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
                 </React.Fragment>
               );
             }) : plain.map(row)}
+            {plainDms.length > 0 && <SecLabel label="다이렉트 메시지" n={plainDms.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} />}
+            {secOpen('dm') && plainDms.map(row)}
             {/* 방 목록을 받는 중이거나 받지 못했으면 "참여한 채널이 없어요" 대신 그 상태를 보입니다. */}
             {/* 불러오는 중: 줄 모양의 뼈대예요. 300ms 뒤부터 빛이 위에서 아래로 지나가요(loading.css 의 .sk). 화면 읽기에는 글로 알려요. */}
             {loadingRows && skeleton}

@@ -71,7 +71,7 @@ test('8. 대화 링크를 저장하거나 취소하면 연필 단추로 포커�
 });
 
 test('9. 채널·다이렉트 메시지 묶음 수는 즐겨찾기를 빼고 세고, 빈 상태 판정은 그 종류 전체 수로', () => {
-  assert.match(sidebar, /const plain = ofKind\.filter\(\(r\) => !r\.favorite\);/);
+  assert.match(sidebar, /const plain = ofKind\.filter\(\(r\) => !r\.favorite && !\(list === 'channel' && r\.dm\)\);/);
   assert.match(sidebar, /\{roomsLoad === 'ready' && ofKind\.length === 0 && \(/);
   assert.match(sidebar, /label="다이렉트 메시지" n=\{plain\.length\}/);
 });
