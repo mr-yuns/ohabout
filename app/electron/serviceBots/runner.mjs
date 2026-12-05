@@ -379,7 +379,7 @@ export class SvcRunner extends EventEmitter {
   async #work(job) {
     const { item } = job;
     const me = this.me();
-    if (!me) throw failure('no_settings', '내 열쇠가 없어요.');
+    if (!me) throw failure('no_settings', '아직 준비 중이에요. 잠시 뒤 다시 시도해 주세요.');
     const { bot } = await this.api('GET', `/api/svc-bots/${item.botId}`);
     job.botName = bot.name;
     job.bot = bot;

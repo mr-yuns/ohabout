@@ -44,7 +44,7 @@ const pageOf = ({ before, limit } = {}) => {
 export function createSvcIpc(d) {
   const me = () => {
     const k = d.me();
-    if (!k) throw Object.assign(new Error('열쇠를 맞추는 중이에요. 잠시 뒤에 다시 시도해 주세요.'), { code: 'keys_waiting' });
+    if (!k) throw Object.assign(new Error('아직 준비 중이에요. 잠시 뒤 다시 시도해 주세요.'), { code: 'keys_waiting' });
     return k;
   };
   const google = () => {

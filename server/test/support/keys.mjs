@@ -180,8 +180,8 @@ export class KeyVault extends Emitter {
     // local: 이 Mac 에 둔 열쇠 기억의 사본을 읽고 쓰는 손잡이(trustStore.mjs 의 scope). 없으면(시험, 잠가 둘 수 없는 Mac) 서버의 기억만 씁니다.
     this.local = local;
     this.localData = undefined; // 아직 읽지 않음
-    if (e2ee.publicKeyOf(privateKey) !== publicKey) throw new e2ee.E2eeError('decrypt_failed', '이 계정의 로그인 정보가 서버에 있는 것과 맞지 않아요.');
-    if (!signKey || e2ee.signPublicKeyOf(signKey) !== signPublicKey) throw new e2ee.E2eeError('decrypt_failed', '이 계정의 서명 정보가 서버에 있는 것과 맞지 않아요.');
+    if (e2ee.publicKeyOf(privateKey) !== publicKey) throw new e2ee.E2eeError('decrypt_failed', 'private key does not match the server copy');
+    if (!signKey || e2ee.signPublicKeyOf(signKey) !== signPublicKey) throw new e2ee.E2eeError('decrypt_failed', 'sign key does not match the server copy');
     this.me = { userId, publicKey, privateKey, signPublicKey, signKey };
     this.serverId = typeof serverId === 'string' ? serverId : '';
     this.emit('changed');
@@ -691,7 +691,7 @@ export class KeyVault extends Emitter {
         // 이번 실행에서 이미 읽어 둔 기억이 있으면 그것을 믿고, 풀리지 않는 서버의 값은 덮어씁니다.
         this.trustVersion = there.version;
         this.trustDirty = true;
-        this.emit('problem', new e2ee.E2eeError('trust_broken', '서버에 맡겨 둔 열쇠 기억이 풀리지 않아, 이 앱이 가진 기억으로 다시 올려요.'));
+        this.emit('problem', new e2ee.E2eeError('trust_broken', 'server trust record cannot be opened; re-uploading the local copy'));
         return true;
       }
       return stop('unreadable', !!this.localData?.trust && this.localData.publicKey === this.me.publicKey);
@@ -732,7 +732,7 @@ export class KeyVault extends Emitter {
       const blob = e2ee.sealTrust(this.me.privateKey, this.me.userId, base + 1, this.trust);
       const out = await this.api('POST', '/api/keys/trust', { base, blob });
       if (!Number.isSafeInteger(out?.version) || out.version !== base + 1) {
-        throw new e2ee.E2eeError('trust_version', '서버가 구성원 확인 기록의 새 순서를 확인하지 않았어요.');
+        throw new e2ee.E2eeError('trust_version', 'server did not confirm the new trust record sequence');
       }
       if (generation === this.generation) {
         // 올린 것이 서버에 그 번호로 들어갔습니다. 확인한 번호는 올리기만 합니다(resetTrust 만 내림). 세션 중 서버가 지워 낮은 번호로
@@ -841,7 +841,7 @@ export class KeyVault extends Emitter {
         if (acc[row.version] === e2ee.keyFingerprint(key)) take(row, key, false);
         else {
           refuse(row);
-          this.emit('problem', new e2ee.E2eeError('key_mismatch', '전에 받은 것과 다른 열쇠가 같은 번호로 왔어요. 쓰지 않았어요.'));
+          this.emit('problem', new e2ee.E2eeError('key_mismatch', 'a different key arrived for a known version; ignored'));
         }
         continue;
       }
@@ -862,7 +862,7 @@ export class KeyVault extends Emitter {
         progress = true;
         if (verdict === 'bad') {
           refuse(item.row);
-          this.emit('problem', new e2ee.E2eeError('key_unlinked', '앞 번호의 열쇠와 이어지지 않는 열쇠가 왔어요. 쓰지 않았어요.'));
+          this.emit('problem', new e2ee.E2eeError('key_unlinked', 'a key not chained to the previous version arrived; ignored'));
         } else take(item.row, item.key, !item.historical);
       }
     }

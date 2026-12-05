@@ -24,11 +24,11 @@ export const sealedKind = (key) => (isSealedKey(key) ? key.split(':')[0] : '');
 
 const bad = (message) => new E2eeError('bad_format', message);
 const userOf = (me) => {
-  if (!me || !Number.isSafeInteger(me.userId) || me.userId <= 0 || typeof me.publicKey !== 'string') throw new E2eeError('bad_key', '내 열쇠가 없어요.');
+  if (!me || !Number.isSafeInteger(me.userId) || me.userId <= 0 || typeof me.publicKey !== 'string') throw new E2eeError('bad_key', 'no own key');
   return me.userId;
 };
 const checkArgs = (key, rev) => {
-  if (!isSealedKey(key)) throw bad('키가 맞지 않아요.');
+  if (!isSealedKey(key)) throw bad('bad key name');
   if (!Number.isSafeInteger(rev) || rev <= 0) throw bad('판 번호가 맞지 않아요.');
 };
 const context = (kind, userId, key, rev) => `sealed/v1|kind=${kind}|user=${userId}|key=${key}|rev=${rev}`;
@@ -73,14 +73,14 @@ export function openAtRest(body, me, { key, rev } = {}) {
   const userId = userOf(me);
   checkArgs(key, rev);
   const head = sealedHead(body);
-  if (!head) throw bad('잠긴 값의 모양이 맞지 않아요.');
+  if (!head) throw bad('sealed value has a bad shape');
   const kind = sealedKind(key);
-  if (head.kind !== kind || head.rev !== rev) throw new E2eeError('swapped', '다른 키나 판의 값이에요.');
+  if (head.kind !== kind || head.rev !== rev) throw new E2eeError('swapped', 'value belongs to another key or revision');
   const p = body.split('.');
   const k = openKey(p.slice(3, 7).join('.'), me.privateKey, context(kind, userId, key, rev));
   try {
     const inner = JSON.parse(decryptText(k, p.slice(7).join('.'), about(kind, userId, rev)));
-    if (!inner || inner.key !== key || inner.rev !== rev) throw new E2eeError('swapped', '다른 키나 판의 값이에요.');
+    if (!inner || inner.key !== key || inner.rev !== rev) throw new E2eeError('swapped', 'value belongs to another key or revision');
     return inner.value;
   } finally {
     k.fill(0);
@@ -99,7 +99,7 @@ export const revAcceptable = (rev, seenMax = 0) => Number.isSafeInteger(rev) && 
  * @returns {Promise<{ rev:number, value:any, updatedAt:string|null }>}
  */
 export async function loadSealed(api, me, key, { seenMax = 0 } = {}) {
-  if (!isSealedKey(key)) throw bad('키가 맞지 않아요.');
+  if (!isSealedKey(key)) throw bad('bad key name');
   const r = await api('GET', `/api/me/sealed/${key}`);
   const rev = Number(r?.rev) || 0;
   if (!revAcceptable(rev, seenMax)) throw new E2eeError('rollback', '서버의 값이 이 기기가 본 것보다 오래됐어요.');

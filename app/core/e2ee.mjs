@@ -35,13 +35,28 @@ const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 const LABEL = 'ohabout/e2ee/v1';
 
+// 암호 처리 오류가 화면에 닿아도 사용자는 알 수 없는 말을 보지 않게, 기술 오류는 코드별 일반 문장으로 바꿉니다.
+// 원래 문구는 detail 에 남겨 앱 기록(appLog)에만 적습니다.
+const OPEN_FAIL = '메시지를 열지 못했어요. 앱을 업데이트하거나 잠시 뒤 다시 시도해 주세요.';
+const PLAIN = {
+  bad_format: OPEN_FAIL,
+  bad_key: OPEN_FAIL,
+  decrypt_failed: OPEN_FAIL,
+  swapped: OPEN_FAIL,
+  key_mismatch: OPEN_FAIL,
+  key_unlinked: OPEN_FAIL,
+  trust_broken: OPEN_FAIL,
+  trust_version: OPEN_FAIL,
+  bad_replacement_proof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.',
+};
 export class E2eeError extends Error {
   constructor(code, message) {
-    super(message);
+    super(PLAIN[code] ?? message);
     this.code = code;
+    this.detail = message;
   }
 }
-const cannotOpen = (what) => new E2eeError('decrypt_failed', `${what} 풀 수 없어요. 내용이 바뀌었거나 이 계정으로는 풀 수 없는 것이에요.`);
+const cannotOpen = (what) => new E2eeError('decrypt_failed', `cannot open ${what}`);
 
 // ---------- 바이트 도우미(Buffer 없이)
 
@@ -143,9 +158,9 @@ export async function sha256HexAsync(value) {
 
 // base64url 글자만 받고, 길이를 주면 푼 길이도 확인합니다(모양이 다른 값은 풀기 전에 거절).
 function unb64(text, bytes = null) {
-  if (typeof text !== 'string' || !/^[A-Za-z0-9_-]+$/.test(text)) throw new E2eeError('bad_format', '잠긴 값의 모양이 맞지 않아요.');
+  if (typeof text !== 'string' || !/^[A-Za-z0-9_-]+$/.test(text)) throw new E2eeError('bad_format', 'sealed value has a bad shape');
   const buf = fromBase64url(text);
-  if (bytes !== null && buf.length !== bytes) throw new E2eeError('bad_format', '잠긴 값의 길이가 맞지 않아요.');
+  if (bytes !== null && buf.length !== bytes) throw new E2eeError('bad_format', 'sealed value has a bad length');
   return buf;
 }
 const b64 = toBase64url;
@@ -242,12 +257,12 @@ const WEAK_SIGN_KEYS = new Set([
 ]);
 function signPublicBytes(text) {
   const raw = unb64(text, KEY_BYTES);
-  if (WEAK_SIGN_KEYS.has(hexOf(raw))) throw new E2eeError('bad_key', '사용할 수 없는 서명 정보예요.');
+  if (WEAK_SIGN_KEYS.has(hexOf(raw))) throw new E2eeError('bad_key', 'weak sign key');
   return raw;
 }
 
 /** 서명 열쇠(32바이트)에서 공개 서명 열쇠(base64url)를 냅니다. */
-export const signPublicKeyOf = (signKey) => b64(ed25519.getPublicKey(keyBytes(signKey, '서명 정보')));
+export const signPublicKeyOf = (signKey) => b64(ed25519.getPublicKey(keyBytes(signKey, 'sign key')));
 
 /** 쓸 수 있는 공개 서명 열쇠인지(모양이 맞고, 차수가 낮은 점이 아닌지). */
 export function isSignPublicKey(text) {
@@ -266,7 +281,7 @@ export function generateSignKeyPair() {
 }
 
 /** 글(문자열)에 서명합니다. 결과는 base64url(64바이트)입니다. */
-export const sign = (signKey, message) => b64(ed25519.sign(utf8(message), keyBytes(signKey, '서명 정보')));
+export const sign = (signKey, message) => b64(ed25519.sign(utf8(message), keyBytes(signKey, 'sign key')));
 
 // Node(OpenSSL)와 같은 범위로 받습니다. noble 의 확인은 zip215: false(RFC 8032 의 엄격한 모양: S < L, 점 표기는 정식 표기만,
 // 차수가 낮은 공개 열쇠 거절)로 고정하고, 그 위에 OpenSSL 처럼 cofactor 를 곱하지 않은 식 [S]B = R + [k]A 도 맞아야 받습니다
@@ -379,7 +394,7 @@ function gcmSeal(key, plain, aad, nonce = randomBytes(NONCE_BYTES)) {
 }
 // 열쇠의 길이가 맞지 않아도(node:crypto 판처럼) 풀 수 없는 값으로 봅니다.
 function gcmOpen(key, nonce, sealed, aad, what) {
-  if (nonce.length !== NONCE_BYTES || sealed.length < TAG_BYTES) throw new E2eeError('bad_format', '잠긴 값의 길이가 맞지 않아요.');
+  if (nonce.length !== NONCE_BYTES || sealed.length < TAG_BYTES) throw new E2eeError('bad_format', 'sealed value has a bad length');
   try {
     return gcm(keyBytes(key), nonce, utf8(aad)).decrypt(sealed);
   } catch {
@@ -388,7 +403,7 @@ function gcmOpen(key, nonce, sealed, aad, what) {
 }
 function parts(text, count) {
   const list = typeof text === 'string' ? text.split('.') : [];
-  if (list.length !== count + 1 || list[0] !== 'v1') throw new E2eeError('bad_format', '잠긴 값의 모양이 맞지 않아요.');
+  if (list.length !== count + 1 || list[0] !== 'v1') throw new E2eeError('bad_format', 'sealed value has a bad shape');
   return list.slice(1);
 }
 
@@ -410,14 +425,14 @@ export function unlockPrivateKey(locked, unlockKey, publicKey) {
 
 /** 서명 열쇠를 열쇠 푸는 값으로 잠급니다(개인 열쇠와 같은 방식. 공개 서명 열쇠를 함께 묶습니다). */
 export function lockSignKey(signKey, unlockKey, signPublicKey, { nonce } = {}) {
-  const out = gcmSeal(unlockKey, keyBytes(signKey, '서명 정보'), `${LABEL}/sign-key|${signPublicKey}`, nonce);
+  const out = gcmSeal(unlockKey, keyBytes(signKey, 'sign key'), `${LABEL}/sign-key|${signPublicKey}`, nonce);
   return `v1.${b64(out.nonce)}.${b64(out.sealed)}`;
 }
 
 export function unlockSignKey(locked, unlockKey, signPublicKey) {
   const [nonce, sealed] = parts(locked, 2);
-  const signKey = gcmOpen(unlockKey, unb64(nonce), unb64(sealed), `${LABEL}/sign-key|${signPublicKey}`, '내 서명 정보를');
-  if (signKey.length !== KEY_BYTES || signPublicKeyOf(signKey) !== signPublicKey) throw cannotOpen('내 서명 정보를');
+  const signKey = gcmOpen(unlockKey, unb64(nonce), unb64(sealed), `${LABEL}/sign-key|${signPublicKey}`, 'sign key');
+  if (signKey.length !== KEY_BYTES || signPublicKeyOf(signKey) !== signPublicKey) throw cannotOpen('sign key');
   return signKey;
 }
 
@@ -435,7 +450,7 @@ export function sealTrust(privateKey, userId, seq, value, { nonce } = {}) {
 }
 export function openTrust(privateKey, userId, seq, sealedText) {
   const [nonce, sealed] = parts(sealedText, 2);
-  return JSON.parse(decoder.decode(gcmOpen(trustKey(privateKey), unb64(nonce), unb64(sealed), trustAad(userId, seq), '구성원 확인 기록을')));
+  return JSON.parse(decoder.decode(gcmOpen(trustKey(privateKey), unb64(nonce), unb64(sealed), trustAad(userId, seq), 'trust record')));
 }
 
 // ---------- 열쇠를 다른 사람용으로 잠그기(일회용 X25519 + HKDF + AES-256-GCM)
@@ -514,7 +529,7 @@ export function encryptBytes(key, bytes, about, { nonce } = {}) {
 }
 export function decryptBytes(key, blob, about) {
   const buf = bytesOf(blob);
-  if (buf.length < NONCE_BYTES + TAG_BYTES) throw new E2eeError('bad_format', '잠긴 값의 길이가 맞지 않아요.');
+  if (buf.length < NONCE_BYTES + TAG_BYTES) throw new E2eeError('bad_format', 'sealed value has a bad length');
   return gcmOpen(key, buf.subarray(0, NONCE_BYTES), buf.subarray(NONCE_BYTES), contentAad(about), '내용을');
 }
 
@@ -539,7 +554,7 @@ export async function decryptBytesAsync(key, blob, about) {
   const s = subtle();
   if (!s) return decryptBytes(key, blob, about);
   const buf = bytesOf(blob);
-  if (buf.length < NONCE_BYTES + TAG_BYTES) throw new E2eeError('bad_format', '잠긴 값의 길이가 맞지 않아요.');
+  if (buf.length < NONCE_BYTES + TAG_BYTES) throw new E2eeError('bad_format', 'sealed value has a bad length');
   const aad = utf8(contentAad(about));
   if (!isBytes(key) || key.length !== KEY_BYTES) throw cannotOpen('내용을');
   const k = gcmKey(s, key);
@@ -568,7 +583,7 @@ export function decryptText(key, sealedText, about) {
  * 돌려주는 upload 는 서버로 보내는 값이고, privateKey·signKey 는 이 기기의 메모리에만 둡니다.
  */
 export async function passwordBundle(password, { privateKey = null, signKey = null, N = KDF_N } = {}) {
-  if (!!privateKey !== !!signKey) throw new E2eeError('bad_key', '로그인 정보와 서명 정보는 함께 주어야 해요.');
+  if (!!privateKey !== !!signKey) throw new E2eeError('bad_key', 'private key and sign key must be given together');
   const pair = privateKey ? { privateKey, publicKey: publicKeyOf(privateKey) } : generateKeyPair();
   const signPair = signKey ? { signKey, signPublicKey: signPublicKeyOf(signKey) } : generateSignKeyPair();
   const kdfSalt = newSalt();
