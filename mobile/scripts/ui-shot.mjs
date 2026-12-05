@@ -2,6 +2,7 @@
 // 운영 서버·운영 계정은 쓰지 않아요: 임시 서버(가상 메일 @example.invalid) + 임시 https 인증서 + 임시 프로필만 쓰고, 끝나면 모두 지웁니다.
 // macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
 //   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1]
+//   --env FAKE_MAC=1: 켜진 Mac 이 있는 것처럼 폰 다리(room.remote)의 AI에게 묻기·메시지 찾기 요청(ask.*)을 가짜로 받아요(디버그 묶음 전용). 장면 칸의 eval 로 window.__fake({ mac, agent, ask: 'answer'|'loading'|'error' }) 를 바꾸면 그 상태를 그려요.
 //   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
@@ -66,6 +67,45 @@ const SEED = `(async () => {
     for (const m of ${JSON.stringify(MEMOS)}) { try { await seed.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
+})()`;
+
+
+// 켜진 Mac 이 있는 것처럼(--env FAKE_MAC=1): 디버그 묶음이 열어 준 room.remote 의 요청 함수만 바꿔 ask.* 에 정해진 답을 줘요(다른 요청은 offline). 배포 묶음에는 이 통로가 없어요(src/main.jsx 의 BROWSER_SHOT).
+const FAKE_MAC = `(async () => {
+  const remote = window.ohaboutShotSeed.remote;
+  const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
+  const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
+  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer' };
+  const sid = 'f'.repeat(24);
+  const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook', online: F.mac, lastSeen: new Date().toISOString() }] });
+  window.__fake = (patch) => { Object.assign(F, patch); sync(); return F; };
+  const at = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const agent = { id: 'codex', name: 'Codex', maker: 'OpenAI' };
+  const answer = { state: 'answer', text: '이번 주 배포는 금요일 오후 4시로 잡혀 있어요. 아직 정해야 할 것은 두 가지예요.\\n- 롤백 담당은 박서준 님으로 확인됐어요.\\n- 배포 체크리스트 5개 중 3개를 마쳤고, 시험 서버 확인과 알림 문구가 남았어요.\\n- 디자인 고도화에서 버튼 눌림 크기 확인이 배포 전에 남아 있어요.', sent: 12, scope: 'space', refs: [
+    { id: 11, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(14, 16), preview: '롤백 담당은 박서준 님으로 확인했어요' },
+    { id: 12, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(14, 2), preview: '배포 체크리스트 5개 중 3개를 마쳤어요' },
+    { id: 13, roomId: roomId('디자인 고도화'), threadId: 5, roomTitle: '디자인 고도화', authorName: '김하늘', createdAt: at(10, 4, 1), preview: '배포 전에 버튼 눌림 크기만 한 번 더 봐 주세요' }] };
+  const hits = [
+    { id: 21, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(14, 20), preview: '오늘 배포 순서 정리해 볼게요. 체크리스트는 위키에 올려 두었어요.' },
+    { id: 22, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '나주인', createdAt: at(14, 10), preview: '@이동료님의 봇 오늘 배포 전 확인할 것 정리해 줘' },
+    { id: 23, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료님의 봇', createdAt: at(14, 11), preview: '배포 전에 확인할 것을 정리했어요.1. 결제 재시도 3회가 스테이징에 올라갔는지2....' },
+    { id: 24, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(13, 50), preview: '배포 체크리스트 3번까지 끝났어요. 4번은 @김하늘님이 봐 주세요' },
+    { id: 25, roomId: roomId('디자인 고도화'), threadId: null, roomTitle: '디자인 고도화', authorName: '김하늘', createdAt: at(10, 4, 1), preview: '배포 전에 버튼 눌림 크기만 한 번 더 봐 주세요' }];
+  const err = (code, message) => Object.assign(new Error(message), { code });
+  remote.request = async (op, args) => {
+    if (!F.mac) throw err('offline', '켜져 있는 내 Mac이 없어요.');
+    if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, acpOnly: false };
+    if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
+    if (op === 'ask.stop') return { stopped: true };
+    if (op === 'ask.start') {
+      const id = 'fake' + Math.random().toString(16).slice(2, 8);
+      setTimeout(() => { if (F.ask === 'answer') remote.emit('ask', { id, ...answer }); else if (F.ask === 'error') remote.emit('ask', { id, state: 'error', code: 'error', message: '이 Mac의 에이전트와 연결이 끊겨 있어요. 에이전트가 켜져 있는지 확인한 뒤 다시 시도해 주세요.' }); }, 30);
+      return { id, agent };
+    }
+    throw err('offline', '켜져 있는 내 Mac이 없어요.');
+  };
+  sync();
+  return 'fake mac';
 })()`;
 
 async function until(check, description, ms = 25000) {
@@ -286,6 +326,7 @@ const steps = async (list) => {
   await steps([{ fill: ['input[type=email]', world.me.email] }, { fill: ['input[type=password]', password] }, { click: '로그인', scope: 'form button' }]);
   await has('.tabbar');
   const seeded = await read(SEED);
+  if (opt.env === 'FAKE_MAC=1') console.log('가짜 Mac:', await read(FAKE_MAC));
   console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(room.db);

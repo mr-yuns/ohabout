@@ -72,6 +72,10 @@
 | `unwatch` | `{ scope:{kind:'solo',key}|{kind:'room',roomId} }` | `{ ok }` | — |
 | `ai.image` | `{ ref }` · `{ ref, size:'full', part }` ref: 보관한 이미지 참조(`<64 hex>.png` 등) | `{ src }` 답 카드의 작은 JPEG(긴 변 640px부터, 180K 글자 안 한 조각) · `{ src, part, parts, total }` 크게 볼 선명한 그림의 part 번째 조각(긴 변 2560px, 작은 원본은 그대로, 전체 1M 글자 안, 180K 글자씩 최대 6조각). 폰이 0번 조각의 `parts`·`total` 을 보고 나머지를 차례로 받아 이어 붙여요 | `remoteImage.mjs`(머리 크기 8000px 넘으면 풀지 않음, 한 번에 하나씩, 작은·선명한 그림 따로 기억) |
 | `approval.list` | — | `{ items:[승인 모양] }` 승인 모양에 만든 시각 `createdAt`(폰 "3분 전") | Mac 의 대기 목록 |
+| `ask.status` | `{}` | `{ enabled, noticed, agent: { id, name, maker }\|null, acpOnly }` 화면의 `ask:status` 와 같은 값. 켜진 Mac 이 없으면 폰에는 응답이 없어 offline(폰은 "Mac이 켜져 있을 때 AI에게 물어볼 수 있어요") | `main.mjs askStatusNow` |
+| `ask.start` | `{ question, spaceId?, turns? }` 폰이 넘길 수 있는 값은 이 셋뿐(`askRequest` 가 질문 500자·워크스페이스 번호·앞선 질문과 답 4쌍으로 걸러 그 밖의 값은 버림). 보낸 폰을 알아야 함 | `{ id, agent }` 뒤에 답·실패가 `ask` 이벤트로 그 폰 하나에 옴. 거절: `off`(Mac 설정에서 AI에게 묻기 꺼짐)·`noagent`(Claude·Codex 가 없음, ACP 만 연결한 경우 포함)·`notice`(Mac 에서 처음 안내를 보지 않음)·`busy`(폰 묻기는 동시에 1개, 화면 묻기 2개와 따로)·`bad_request`·`remote_off` | `askRun.mjs startAskRun`(Mac 화면의 `ask:start` 와 같은 함수, owner `remote`) |
+| `ask.stop` | `{ id }` | `{ stopped }` 폰이 시작한 묻기만 멈춤(Mac 화면이 시작한 것·다른 폰이 시작한 것은 `false`) | `main.mjs` `remoteAsk.stop` |
+| `ask.find` | `{ query, spaceId? }` | `{ hits: [{ id, roomId, threadId, roomTitle, authorName, createdAt, preview }] }` 20건까지, 글 전문·작성자 번호는 보내지 않음 | `searchIndex.find`(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외). 보낸 폰을 알아야 함. 폰 메시지 찾기는 전체 보기에서 다이렉트 메시지도 포함(내 폰으로 잠겨 오는 내 글, 묻기와 달리 에이전트에게 가지 않음) |
 | `svcBots.runLog` | `{ botId, runId, part? }` 폰이 켜진 Mac 마다 `toSid` 로 차례로 보냄 | part 0: `{ log:{ steps(100개까지), result·시각·플랫폼·error·note·pr·branch, textLength, cut? }, parts }`, part n: `{ text, part, parts }`(결과 글 4만 자씩, 40만 자까지). 기록이 없고 실행 Mac 도 아니면 `not_host`, 실행 Mac 인데 기록이 없으면 `{ log:null }` | 서비스 봇 `runs/<실행>.bin`(`svcHome.readRunLog`), 실행 Mac 판단은 봇의 `hostDevice` |
 | `approval.respond` | `{ id, answer }` | `{ answered:true }` | Mac 의 승인 창 [승인]·[거절]과 같은 `finish` |
 
@@ -85,6 +89,8 @@
 ## 5. 이벤트(Mac → 폰)
 
 잠긴 본문: `{ t:'event', ev, ...data }`. 진행 이벤트는 그 범위를 보는 폰(그 범위로 요청했거나 watch 한 폰, 30분)에만, 승인·설정 이벤트는 그 사용자의 모든 폰에 갑니다.
+
+`ask` 이벤트(`ask.start` 를 보낸 폰 하나에만): `{ id, state:'answer', text, refs:[{ id, roomId, threadId, roomTitle, authorName, createdAt, preview }], sent, scope }` 또는 `{ id, state:'error', code, message }`. 참고한 곳은 Mac 이 넘긴 글만이고, 폰에서 쓰기(`remoteAi`)를 끄면 이벤트를 보내지 않고 돌던 묻기를 멈춥니다. 질문·읽은 글·답은 서버로 가지 않고, 이 요청·이벤트도 잠겨서 오가요(`mobile/test/integration/remote-ask.test.mjs` 가 서버 틀과 DB 에 평문이 없음을 확인). 옛 Mac 은 모르는 종류로 거절해 폰이 "Mac 앱을 업데이트해 주세요"로 안내합니다.
 
 | ev | data |
 |---|---|

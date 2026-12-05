@@ -100,7 +100,7 @@ import { Content, FILE_MAX, TEXT_MAX } from './content.mjs';
 import { KeyStore, restoreSaved } from './keyStore.mjs';
 import { TrustStore } from './trustStore.mjs';
 import { SearchIndex, searchFilter } from './searchIndex.mjs';
-import { answerAsk } from './askRun.mjs';
+import { startAskRun } from './askRun.mjs';
 import { BotMemory } from './botMemory.mjs';
 import { liveLines } from '../core/botMemoryMerge.mjs';
 import { shelf } from './roomShelf.mjs';
@@ -1354,6 +1354,12 @@ const remoteAi = new RemoteAi({
     soloSend: remoteSoloSend,
     soloStop: (key) => { needUser(); return orchestrator.cancel(soloNo(key)); },
     roomAsk: remoteRoomAsk,
+    // AI에게 묻기·메시지 찾기(폰): 화면과 같은 검사·같은 실행(startAsk), 폰이 정하는 값은 질문·워크스페이스·앞선 쌍뿐
+    askStatus: () => remoteAsk.status(),
+    askStart: (req, emit, sid) => remoteAsk.start(req, emit, sid),
+    askStop: (id, sid) => remoteAsk.stop(id, sid),
+    askAbort: () => remoteAsk.abortAll(),
+    askFind: (query, spaceId) => remoteAsk.find(query, spaceId),
     roomLog: (roomId) => { needUser(); return orchestrator.shellAttachmentLog(roomNo(roomId)); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
@@ -3896,9 +3902,7 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
 }, { sender: true });
 // AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 아무것도 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
 // 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
-const askRuns = new Map(); // askId → { ac, sender }
-const ASK_RUN_MS = 3 * 60e3;
-const ASK_MAX_RUNS = 2; // 동시에 돌 수 있는 묻기
+const askRuns = new Map(); // askId → { ac, owner('window'|'remote:<폰 세션>') }
 // 묻기는 도구를 막아 둔 Claude·Codex 만 씁니다(ACP 에이전트는 자동으로 쓰는 네트워크 도구가 있는지 이 앱이 확인할 수 없어 쓰지 않아요).
 const ASK_MAKERS = { claude: 'Anthropic', codex: 'OpenAI' };
 const askAgent = () => {
@@ -3910,44 +3914,43 @@ function abortAsks() {
   for (const run of askRuns.values()) run.ac.abort('stopped');
   askRuns.clear();
 }
-handle('ask:status', () => {
-  needUser();
+// 상태: 화면(ask:status)과 폰(원격 ask.status)이 같은 값을 받아요. noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내),
+// acpOnly: 기본 에이전트가 ACP 라서 묻기를 쓸 수 없는 경우(찾기 창이 사실대로 안내)
+function askStatusNow() {
   const p = prefsNow();
   const agent = askAgent();
-  // noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내)
   const ai = defaultAiOf(p);
-  // acpOnly: 기본 에이전트가 ACP 라서 묻기를 쓸 수 없는 경우(찾기 창이 사실대로 안내)
   return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent, acpOnly: !agent && !!ai && ai !== 'none' && isAcpPlatform(ai) };
+}
+handle('ask:status', () => {
+  needUser();
+  return askStatusNow();
 });
+// 묻기 한 번 시작: 주 창(ask:start)과 폰(원격 ask.start, remoteAi.mjs)이 같은 검사·같은 실행을 써요. 폰이 넘기는 값은 askRequest 가 걸러 낸 질문·워크스페이스·앞선 쌍뿐이고,
+// 읽는 범위(색인의 내가 참여한 방, 차단한 사람·지운 글 제외, 전체 보기는 다이렉트 메시지 제외)·발췌 한도·비밀값 가리기·도구 없는 실행·처음 안내 확인·동시 2개는 모두 이 Mac 에서 정해요.
+function startAsk(req, { emit, owner }) {
+  const prefs = prefsNow();
+  const agent = askAgent();
+  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
+  const screen = (text) => { const out = orchestrator.screenOut(text); return out.withheld ? null : out.text; };
+  return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === agent.id, agent, index: search, screen,
+    run: (o) => orchestrator.runAsk(agent.id, o), log: appLog });
+}
 handle('ask:start', (e, raw) => {
   needUser();
   if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 물어봐 주세요.');
   const req = askRequest(raw);
-  const prefs = prefsNow();
-  if (prefs.askAi === false) throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' });
-  const agent = askAgent();
-  if (!agent) throw Object.assign(new Error('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
-  if (prefs.askAiNoticed !== agent.id) throw Object.assign(new Error('처음 묻기 전의 안내를 먼저 확인해 주세요.'), { code: 'notice' });
-  if (askRuns.size >= ASK_MAX_RUNS) throw Object.assign(new Error('이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.'), { code: 'busy' });
-  const id = randomUUID();
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort('timeout'), ASK_RUN_MS);
-  askRuns.set(id, { ac, sender: e.sender });
-  const emit = (payload) => { if (!ac.signal.aborted || ac.signal.reason === 'timeout') if (!e.sender.isDestroyed()) e.sender.send('ask:event', { id, ...payload }); };
-  appLog.info('ask', `AI에게 묻기 시작 (${req.turns.length ? '이어서' : '처음'})`);
-  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
-  const screen = (text) => { const out = orchestrator.screenOut(text); return out.withheld ? null : out.text; };
-  answerAsk({ index: search, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal, screen,
-    run: (o) => orchestrator.runAsk(agent.id, o) })
-    .then((r) => emit({ state: 'answer', text: r.text, refs: r.refs, sent: r.sent, scope: req.spaceId === null ? 'all' : 'space' }))
-    .catch((err) => {
-      if (ac.signal.aborted && ac.signal.reason !== 'timeout') return;
-      appLog.warn('ask', `AI에게 묻기 실패: ${err?.code || 'error'}`);
-      emit({ state: 'error', code: ac.signal.reason === 'timeout' ? 'timeout' : err?.code || 'error', message: ac.signal.reason === 'timeout' ? '답이 너무 오래 걸려 멈췄어요.' : err?.friendly ? err.message : '' });
-    })
-    .finally(() => { clearTimeout(timer); if (askRuns.get(id)?.ac === ac) askRuns.delete(id); });
-  return { id, agent };
+  return startAsk(req, { owner: 'window', emit: (payload) => { if (!e.sender.isDestroyed()) e.sender.send('ask:event', payload); } });
 }, { sender: true });
+// 폰의 원격 묻기(remoteAi.mjs ask.*): 폰은 자기가 시작한 묻기만 멈출 수 있고(이 Mac 의 화면이 시작한 것은 못 멈춤), 끄거나 계정이 바뀌면 모두 멈춰요.
+const remoteAsk = {
+  status: () => { needUser(); return askStatusNow(); },
+  start: (req, emit, sid) => { needUser(); return startAsk(req, { owner: `remote:${sid}`, emit }); },
+  stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, '질문 번호')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
+  abortAll: () => { for (const run of askRuns.values()) if (String(run.owner).startsWith('remote:')) run.ac.abort('stopped'); },
+  // 폰의 메시지 찾기: 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글)에서만. 결과는 줄여서 줘요(remoteAi.mjs slimHit).
+  find: (query, spaceId) => { needUser(); return search.find(cleanText(query, 200, '찾을 말'), spaceId == null ? null : idNo(spaceId, '워크스페이스 번호'), 20); },
+};
 handle('ask:stop', (rawId) => {
   needUser();
   const run = askRuns.get(uuid(rawId, '질문 번호'));
@@ -5099,6 +5102,7 @@ handle('prefs:set', async (patch) => {
   }
   send('prefs:changed', next);
   if ('remoteAi' in clean || 'remoteApprovals' in clean) remoteAi.settingsChanged();
+  if (clean.askAi === false) abortAsks(); // AI에게 묻기를 끄면 돌고 있던 묻기(화면·폰)를 멈춰요
   // 거절은 실패와 다르게 알립니다(code: folder_declined). 나머지는 이미 저장했고, 화면은 prefs:changed 로 새 설정을 받습니다.
   if (folderDeclined) throw Object.assign(new Error('폴더 확인을 거절해서 기본 작업 폴더는 저장하지 않았어요.'), { code: 'folder_declined' });
   return next;
