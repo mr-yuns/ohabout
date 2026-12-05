@@ -2346,6 +2346,17 @@ handle('auth:deviceRecoveryFinish', async ({ sender }) => {
 handle('auth:deviceRecoveryCancel', ({ sender }) => dropDeviceRecovery(sender), { sender: true });
 // 로그인 전에도 읽을 수 있는 서버 정보(가입할 때 관리자 승인이 필요한지 등). 가입 화면의 안내 문구를 맞추는 데 씁니다.
 handle('server:info', () => conn.api('GET', '/api/health', undefined, { timeout: 5000 }));
+// 설정 › 사용자 관리의 "서버 상태": 경고 메시지·마지막 백업은 앱 관리자 전용(/api/admin/health)입니다.
+// 이 API 가 없는 옛 서버(404)는 공개 /api/health 가 아직 같은 내용을 주므로 그것을 그대로 쓰고, 관리자가 아니면(403) 아무것도 주지 않습니다.
+handle('server:adminHealth', async () => {
+  try {
+    return await conn.api('GET', '/api/admin/health', undefined, { timeout: 5000 });
+  } catch (e) {
+    if (e?.status === 403) return { unavailable: 'not_admin' };
+    if (e?.status === 404) return conn.api('GET', '/api/health', undefined, { timeout: 5000 });
+    throw e;
+  }
+});
 handle('auth:forget', () => {
   closeTerminals();
   keyStore.clear();

@@ -224,7 +224,7 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
 
 ## 상태 확인과 로그
 
-- **`/api/health`**: `ok` 는 "이 주소가 ohabout 서버"라는 표시라 늘 `true` 예요. 서버가 제대로 도는지는 `healthy`(DB 에 실제로 쓰고 다시 읽어 봄)와 `problems`(이유 코드)로 봐요.
+- **`/api/health`**: `ok` 는 "이 주소가 ohabout 서버"라는 표시라 늘 `true` 예요. 서버가 제대로 도는지는 `healthy`(DB 에 실제로 쓰고 다시 읽어 봄)와 `problems`(이유 코드)로 봐요. 로그인 없이 읽는 응답이라 경고 문장·`lastBackup`·`lastBackupOk` 는 싣지 않아요.
 
   | 코드 | 뜻 | `healthy` |
   |---|---|---|
@@ -235,7 +235,7 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
   | `event_loop_slow` | 최근 1분 사이 서버가 2초 넘게 멈춤 | 그대로 |
   | `no_tls` | HTTPS 가 아님 | 그대로 |
 
-  `lastBackup` 은 가장 최근 사본의 날짜, `lastBackupOk` 는 마지막 백업이 무결성 확인을 통과했는지예요. `keeps: true` 는 이 서버가 대화를 보관한다는 표시예요.
+  경고 문장(`warnings`), `lastBackup`(가장 최근 사본의 날짜), `lastBackupOk`(마지막 백업이 무결성 확인을 통과했는지)는 **앱 관리자만** `GET /api/admin/health` 로 읽어요(관리자 로그인 토큰 필요, 앱의 설정 › 사용자 관리 › 서버 상태가 이 값을 보여요). 외부 감시는 `/api/health` 의 `healthy`·`problems` 만 보면 돼요. `keeps: true` 는 이 서버가 대화를 보관한다는 표시예요.
 - **스스로 끝내기:** 30초마다 DB 쓰기를 확인해 5번 연달아 실패하거나, 처리하지 못한 오류가 1분 안에 5번 나면 `fatal_exit` 를 남기고 끝나요. 재시작 정책이 다시 띄워요.
 - **로그:** 한 줄에 JSON 하나예요(`docker logs ohabout | grep '"level":"error"'`). 요청 줄에는 방법·경로(번호는 가림)·상태·걸린 시간·사용자 번호가 있고, 1초 넘는 요청은 `"slow":true` 예요. 비밀값·글 내용·토큰·메일 주소는 남기지 않아요(`MAIL_TRANSPORT=log` 개발 서버의 `mail_log` 만 예외).
 - **배포 때 로그 보존:** 배포 스크립트는 컨테이너를 지우기 전에 그 로그를 `data/logs/<시각>-old.log`·`<시각>-failed-new.log` 로 남겨요(뒤쪽 20MB, 최근 10개).

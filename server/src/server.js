@@ -5144,7 +5144,7 @@ export function createRoomServer({
       },
     };
   }
-  // 운영자가 알아야 할 상태. /api/health 에 함께 내보냅니다(로그인 전에도 보이므로 자세한 숫자는 넣지 않음).
+  // 운영자가 알아야 할 상태. /api/health 에는 이유 코드만, GET /api/admin/health 에는 메시지까지 내보냅니다(자세한 숫자는 넣지 않음).
   // lastAt: 가장 최근 사본의 날짜 이름, error: 마지막 백업이 실패한 이유, check: 마지막으로 만든 사본의 무결성 확인 결과('ok'·'failed', 아직 없으면 null).
   const backupState = { lastAt: null, error: '', check: null };
   // DB 에 실제로 쓰고 다시 읽어 봅니다(health_probe 한 줄). 디스크가 차거나 파일이 잠겨 쓰기가 막힌 것을 알아챕니다.
@@ -5169,7 +5169,7 @@ export function createRoomServer({
   }, 10e3);
   loopTimer.unref();
   const loopDelayMs = () => Math.round(Math.max(loopDelay.max / 1e6, ...loopWindows));
-  // 운영자가 알아야 할 상태. /api/health 에 함께 내보냅니다(로그인 전에도 보이므로 자세한 숫자는 넣지 않음).
+  // 운영자가 알아야 할 상태. /api/health 에는 이유 코드만, GET /api/admin/health 에는 메시지까지 내보냅니다(자세한 숫자는 넣지 않음).
   // level: 'error' 는 서버가 제대로 돌지 못하는 상태(healthy 가 false), 'warn' 은 사람이 손봐야 하는 상태.
   function healthWarnings(db = probeDb()) {
     const list = [];
@@ -5395,6 +5395,7 @@ export function createRoomServer({
     // ok는 이 방 서버의 응답인지, healthy는 DB를 읽고 쓸 수 있는지 나타냅니다.
     // keeps: 서버가 잠긴 대화와 첨부를 방이 삭제될 때까지 보관한다는 표시(운영 점검용. 앱은 이 값을 읽지 않고, 받았다는 확인은 어느 서버에도 보내지 않습니다).
     // 서버가 제대로 도는지는 healthy(DB 에 쓸 수 있는지)와 problems(warnings 의 이유 코드)로 봅니다. 컨테이너의 HEALTHCHECK·배포 확인은 healthy 를 봅니다.
+    // 로그인 없이 읽는 공개 응답이라 warnings(메시지)·lastBackup 같은 운영 상세는 싣지 않습니다. 그 상세는 GET /api/admin/health(앱 관리자 전용)에서 읽습니다.
     R('GET', '/api/health', (req) => {
       const info = release()?.info;
       const hidden = info && isLegacy(req) && /^ohabout-/.test(info.file);
@@ -5409,7 +5410,6 @@ export function createRoomServer({
         ...(passwordRecovery ? { accountRecovery: true, trustedDeviceRecovery: true } : {}),
         moderationReports: true,
         ...(deletionJournal ? { accountDeletionProofs: true } : {}),
-        warnings, lastBackup: backupState.lastAt, lastBackupOk: backupState.lastAt ? !backupState.error && backupState.check !== 'failed' : null,
         // signupCode: 가입에 메일 인증번호가 필요한지(POST /api/signup/code). orgs: 회사(메일 도메인)·회사 관리자를 아는 서버.
         signupCode, orgs: true,
         // draftFiles: AI 답(ai_draft)에 첨부를 붙일 수 있음. decisionFiles: 판정(POST /decisions)에 첨부를 붙일 수 있음. 옛 서버는 두 값이 없어 앱이 첨부 칸을 숨깁니다.
@@ -5418,6 +5418,15 @@ export function createRoomServer({
         games: 1,
         // push: 폰 알림을 보낼 수 있는지(발송부 키가 있는지). 둘 다 false 면 등록은 받지만 알림은 가지 않습니다.
         push: { ios: !!push?.ios, android: !!push?.android },
+      };
+    }),
+    // 운영 상세(앱 관리자 전용): 서버 경고 메시지와 마지막 백업. 앱의 설정 › 사용자 관리 › 서버 상태가 읽습니다.
+    R('GET', '/api/admin/health', (req) => {
+      adminOnly(req);
+      const warnings = healthWarnings();
+      return {
+        healthy: !warnings.some((w) => w.level === 'error'), encrypted, warnings,
+        lastBackup: backupState.lastAt, lastBackupOk: backupState.lastAt ? !backupState.error && backupState.check !== 'failed' : null,
       };
     }),
     ...games.routes(R),

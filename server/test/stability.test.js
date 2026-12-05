@@ -94,7 +94,7 @@ test('S3 상태 확인: DB 에 쓰지 못하면 healthy:false 와 이유 코드(
   assert.equal(h.ok, true, '앱이 방 서버로 알아보는 값은 그대로');
   assert.equal(h.healthy, false);
   assert.ok(h.problems.includes('db_write_failed'));
-  assert.equal(h.warnings.find((w) => w.code === 'db_write_failed').level, 'error');
+  assert.equal((await t.raw('GET', '/api/admin/health', null, t.P.a.token)).warnings.find((w) => w.code === 'db_write_failed').level, 'error');
   const r = await runHealthcheck(t.port);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /db_write_failed/);

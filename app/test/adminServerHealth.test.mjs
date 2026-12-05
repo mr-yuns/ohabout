@@ -18,9 +18,20 @@ test('설정 검색의 "서버 상태"는 관리자에게만 있는 사용자 �
   assert.doesNotMatch(settings.replace(m[0], ''), /keys: '[^']*서버 상태/);
 });
 
-test('서버 상태 읽기는 /api/health 한 곳(server:info)이고, 경고·마지막 백업 칸을 그림', () => {
+test('서버 상태 읽기는 관리자 전용 /api/admin/health(server:adminHealth)이고, 경고·마지막 백업 칸을 그림', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /handle\('server:info', \(\) => conn\.api\('GET', '\/api\/health'/);
-  assert.match(settings, /window\.room\.serverInfo\(\)/);
+  const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
+  assert.match(main, /handle\('server:adminHealth', async \(\) => \{\s*try \{\s*return await conn\.api\('GET', '\/api\/admin\/health'/);
+  assert.match(preload, /serverAdminHealth: \(\) => call\('server:adminHealth'\)/);
+  assert.match(settings, /window\.room\.serverAdminHealth\(\)/);
+  assert.doesNotMatch(settings.match(/function ServerHealth[\s\S]*?\n\}\n/)[0], /serverInfo/);
   assert.match(settings, /info\.lastBackup && <p className="hint">마지막 백업/);
+});
+
+test('server:adminHealth: 관리자가 아니면(403) 칸을 숨기고, API 가 없는 옛 서버(404)는 공개 /api/health 로 대신 읽음', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const body = main.match(/handle\('server:adminHealth'[\s\S]*?\n\}\);/)[0];
+  assert.match(body, /e\?\.status === 403\) return \{ unavailable: 'not_admin' \}/);
+  assert.match(body, /e\?\.status === 404\) return conn\.api\('GET', '\/api\/health'/);
+  assert.match(settings, /!info \|\| info\.unavailable\) return null/);
 });

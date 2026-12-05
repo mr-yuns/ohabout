@@ -187,7 +187,7 @@ test('M1 서버 전체 첨부 상한: 넘으면 507 로 거절하고 /api/health
   const t = await start({ limits: { filesTotalBytes: 5000 } });
   const roomId = await t.room(t.people.admin.token);
   assert.equal((await t.upload(roomId, t.people.admin.token, 4800)).status, 200);
-  assert.deepEqual((await t.call('GET', '/api/health')).warnings.map((w) => w.code).filter((c) => c.startsWith('files')), ['files_nearly_full']);
+  assert.deepEqual((await t.call('GET', '/api/admin/health', null, t.people.admin.token)).warnings.map((w) => w.code).filter((c) => c.startsWith('files')), ['files_nearly_full']);
   const logged = [];
   const original = console.error;
   console.error = (...a) => logged.push(a.join(' '));
@@ -322,7 +322,7 @@ test('M5 백업: 하루에 한 번 온전한 DB 사본을 날짜 이름으로 �
   await t.srv.backupNow();
   const left = readdirSync(backups).filter((n) => n !== 'files').sort(); // files 는 첨부 백업 폴더
   assert.deepEqual(left, [date(13), date(1), today].map((day) => `rooms-${day}.db`));
-  const health = await t.call('GET', '/api/health');
+  const health = await t.call('GET', '/api/admin/health', null, t.people.admin.token);
   assert.equal(health.lastBackup, today);
   assert.equal(health.lastBackupOk, true);
   await t.srv.close();
@@ -362,7 +362,8 @@ test('H1 HTTPS: 인증서와 키를 주면 HTTPS 로 뜨고(소켓 포함), 없�
   const plain = await start();
   const health = await plain.call('GET', '/api/health');
   assert.equal(health.encrypted, false);
-  assert.ok(health.warnings.some((w) => w.code === 'no_tls' && w.message === '보안 연결이 아니에요(HTTP). 로그인 정보가 노출될 수 있어요.'));
+  const detail = await plain.call('GET', '/api/admin/health', null, plain.people.admin.token);
+  assert.ok(detail.warnings.some((w) => w.code === 'no_tls' && w.message === '보안 연결이 아니에요(HTTP). 로그인 정보가 노출될 수 있어요.'));
   await plain.srv.close();
   // 앞단 프록시가 HTTPS 로 내주는 경우(PUBLIC_URL 이 https)는 암호화된 것으로 봄
   const proxied = await start({ publicUrl: 'https://room.example.com' });
@@ -390,9 +391,9 @@ test('H1 HTTPS: 인증서와 키를 주면 HTTPS 로 뜨고(소켓 포함), 없�
   }));
   const h = await request('GET', '/api/health');
   assert.equal(h.encrypted, true);
-  assert.deepEqual(h.warnings.filter((w) => w.code === 'no_tls'), []);
   await request('POST', '/api/signup', { email: 'tls@example.com', name: '보안', password: 'password-test-1' });
   const { token } = await request('POST', '/api/login', { email: 'tls@example.com', password: 'password-test-1' });
+  assert.deepEqual((await request('GET', '/api/admin/health', null, token)).warnings.filter((w) => w.code === 'no_tls'), []); // 첫 가입자는 관리자
   const s = new WebSocket(`wss://127.0.0.1:${port}/ws`, { rejectUnauthorized: false });
   const hello = await new Promise((resolve, reject) => {
     s.on('open', () => s.send(JSON.stringify({ type: 'auth', token, proto: '3' })));
@@ -877,7 +878,14 @@ test('검토 낮음5 백업 실패: 만들다 만 사본을 지우고, 디스크
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   await srv.backupIdle();
   console.error = original;
-  const health = await (await fetch(`http://127.0.0.1:${srv.server.address().port}/api/health`)).json();
+  const failBase = `http://127.0.0.1:${srv.server.address().port}`;
+  const failCall = appClient(async (method, path, body, token) => {
+    const res = await fetch(failBase + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, ...(await res.json().catch(() => ({}))) };
+  });
+  await failCall('POST', '/api/signup', { email: 'admin@example.com', name: '관리자', password: 'password-test-1' });
+  const failToken = (await failCall('POST', '/api/login', { email: 'admin@example.com', password: 'password-test-1' })).token;
+  const health = await failCall('GET', '/api/admin/health', null, failToken);
   assert.ok(health.warnings.some((w) => w.code === 'backup_failed'));
   assert.equal(health.lastBackup, null);
   assert.deepEqual(readdirSync(join(dir2, 'backups')), []);
@@ -940,4 +948,29 @@ test('검토 낮음6 잘못 적은 환경 변수: 조용히 꺼지지 않고 시
   assert.match(check.out, /설정 확인: 문제없어요/);
   assert.ok(!existsSync(join(dir, 'c.db')), '--check 는 DB 를 열지 않음');
   assert.equal((await run({ ROOM_DB: join(dir, 'd.db'), ROOM_TLS_CERT: join(dir, 'none.pem'), ROOM_TLS_KEY: join(dir, 'none.key') }, ['--check'])).code, 1);
+});
+
+test('/api/health 는 로그인 없이 읽는 공개 응답이라 서버 경고 메시지·백업 정보가 없고, /api/admin/health 는 앱 관리자만 읽음', async () => {
+  const dir = tmp('health-admin');
+  const t = await start({ dbPath: join(dir, 'rooms.db'), limits: { filesTotalBytes: 5000 } });
+  const roomId = await t.room(t.people.admin.token);
+  assert.equal((await t.upload(roomId, t.people.admin.token, 4800)).status, 200);
+  await t.srv.backupIdle();
+  await t.join('member');
+  const pub = await t.call('GET', '/api/health');
+  assert.equal(pub.healthy, true);
+  assert.ok(pub.problems.includes('files_nearly_full'), '이유 코드는 외부 감시가 쓰므로 남음');
+  for (const key of ['warnings', 'lastBackup', 'lastBackupOk']) assert.equal(key in pub, false, key);
+  assert.equal(JSON.stringify(pub).includes('첨부 저장 공간'), false, '경고 문장은 공개 응답에 없음');
+  assert.equal((await t.call('GET', '/api/admin/health')).status, 401);
+  const member = await t.call('GET', '/api/admin/health', null, t.people.member.token);
+  assert.equal(member.status, 403);
+  assert.equal(member.error.code, 'not_admin');
+  const admin = await t.call('GET', '/api/admin/health', null, t.people.admin.token);
+  assert.equal(admin.status, 200);
+  assert.equal(admin.healthy, true);
+  assert.ok(admin.warnings.some((w) => w.code === 'files_nearly_full' && w.message));
+  assert.match(admin.lastBackup, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(admin.lastBackupOk, true);
+  await t.srv.close();
 });
