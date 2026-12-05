@@ -68,7 +68,7 @@ export function DecisionForm({ m, onDecide }) {
   return (
     <div className="decide">
       <p className="decide-lead">내 판정을 기다리고 있어요</p>
-      <textarea className="decide-note" rows={2} maxLength={500} placeholder="메모(선택)" aria-label="판정 메모(선택)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <textarea className="decide-note" rows={2} maxLength={500} placeholder="메모(선택, 500자까지)" aria-label="판정 메모(선택)" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="decide-btns">
         {OUTCOMES.map(([outcome, label]) => (
           <Busy key={outcome} className={`btn decide-btn ${OUTCOME_TONE[outcome]}`} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>

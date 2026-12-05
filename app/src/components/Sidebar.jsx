@@ -227,7 +227,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const [newMenu, setNewMenu] = useState(null);
   const sortButton = (
     <Select value={sort} options={ROOM_SORTS} aria-label="정렬과 보기" menuWidth={280} onChange={(v) => { writeRoomSort(v); setSort(v); }}
-      trigger={({ expanded, toggle }) => <IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.UpDown size={15} /></IconButton>}
+      trigger={({ expanded, toggle }) => <IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort2 size={15} /></IconButton>}
       footer={(close) => onReadAll && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!unreadIds.length} hint={unreadIds.length ? undefined : '안 읽은 것이 없어요'} onClick={() => { close(); onReadAll(unreadIds); }}>모두 읽음으로 표시</MenuItem>} />
   );
   const skeleton = <div className="side-skeleton" role="status" aria-label="목록을 불러오고 있어요">{[0, 1, 2, 3].map((i) => <span key={i} className="side-skeleton-row" style={{ '--sk-i': i }}><i className="sk" /><b className="sk" /></span>)}</div>;

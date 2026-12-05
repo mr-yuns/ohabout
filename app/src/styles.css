@@ -151,9 +151,9 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
   width: 32px; height: 32px; border-radius: 50%;
   font-size: var(--fs-md); font-weight: 600; letter-spacing: -.01em;
 }
-.avatar.ai { border-radius: var(--r-md); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+.avatar.ai { border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
 .avatar.sm { width: 22px; height: 22px; font-size: 10.5px; }
-.avatar.sm.ai { border-radius: var(--r-sm); font-size: 8.5px; }
+.avatar.sm.ai { border-radius: var(--r-chip); font-size: 8.5px; }
 .avatar.xs { width: 16px; height: 16px; font-size: 9px; }
 .avatar.xl { width: 64px; height: 64px; font-size: var(--fs-xxl); }
 .avatar.photo { padding: 0; overflow: hidden; background: none; }
@@ -385,7 +385,8 @@ input[type="checkbox"], input[type="radio"] {
 .room-heading h1 { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 대화 이름 옆 ✎(이름 바꾸기): 옅게 두고 마우스를 올리면 진하게. 누르면 같은 자리에서 입력칸으로 고칩니다. */
 .room-title-edit { flex: none; width: var(--h-xs); height: var(--h-xs); margin-left: -4px; color: var(--muted); }
-.room-title-edit:hover, .room-title-edit:focus-visible { color: var(--ink-2); }
+.room-title-edit { opacity: 0; transition: opacity var(--dur-fast, .12s); }
+.room-header:hover .room-title-edit, .room-title-edit:hover, .room-title-edit:focus-visible { opacity: 1; color: var(--ink-2); }
 .room-title-input { flex: 0 1 320px; min-width: 120px; height: var(--h-sm); font-size: var(--fs-lg); font-weight: 600; }
 .head-meta { color: var(--muted); display: inline-flex; }
 .stage-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; flex: 0 1 auto; min-width: 88px; max-width: 220px; white-space: nowrap; transition: background var(--dur-fast); }

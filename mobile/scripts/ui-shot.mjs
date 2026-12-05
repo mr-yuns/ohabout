@@ -277,7 +277,7 @@ const steps = async (list) => {
 
   // 4) 견본 자료를 서버에 넣고(사람마다 따로 가입·로그인), 나주인 계정으로 로그인 → 화면 자료(메모)
   const password = randomUUID();
-  const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty' });
+  const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
   fixSvcRuns(room.db);
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   await call('Page.navigate', { url: origin + '/' });

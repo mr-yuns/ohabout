@@ -239,7 +239,6 @@
 .flow-bar-cta { flex: none; margin-right: var(--cmp-gutter); }
 .flow-bar-cta2 { flex: none; margin-right: 4px; }
 .flow-bar.compact .flow-bar-btn { min-height: 28px; font-size: var(--fs-xs); }
-.flow-bar.compact .flow-bar-count { display: none; }
 /* 진행 단계: 할 일의 "답 기다림", 응답 줄의 이유 펼치기 */
 .flow-tag.wait { background: var(--warn-bg); color: var(--warn-ink); }
 .flow-why { display: inline-flex; align-items: center; gap: 4px; padding: 0; text-align: left; }

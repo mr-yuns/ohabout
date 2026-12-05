@@ -72,7 +72,7 @@ test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대�
   assert.doesNotMatch(read('src/components/ChatDesk.jsx'), /aria-hidden="true">#<\/span>/);
   const room = read('src/components/Room.jsx');
   assert.match(room, /<RoomTile id=\{room\.id\} title=\{room\.title\} size=\{30\} \/>/);
-  assert.match(room, /return `구성원 \$\{active\.length\}명\$\{bots \? ` · 봇 \$\{bots\}` : ''\}`;/);
+  assert.match(room, /return `구성원 \$\{active\.length\}명\$\{bots \? ` · 봇 \$\{bots\}` : ''\}\$\{room\.description \? ` · \$\{room\.description\}` : ''\}`;/);
   assert.match(read('src/dialogs/SearchPalette.jsx'), /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{26\} \/>/);
 });
 
