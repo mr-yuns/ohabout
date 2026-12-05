@@ -76,18 +76,20 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   assert.match(bell, /onTurn: close\(alerts\.onTurn\), onThread: close\(alerts\.onThread\), onAgent: close\(alerts\.onAgent\), onSvcAsk: close\(alerts\.onSvcAsk\)/);
   assert.match(bell, /모두 보기/);
   // 머리: 모두 읽음 · 거르기(보기: 모두 / 안 읽은 것만 · 모두 읽음으로 표시). 읽음 표시는 스레드(방 서버 읽음 API)와 에이전트 새 답변(soloReadReply)에 이어져 있음
-  assert.match(bell, /label="모두 읽음으로 표시" disabled=\{!readable\} onClick=\{\(\) => alerts\.onReadAll\?\.\(\)\}/);
+  assert.match(bell, /label="모두 읽음으로 표시" disabled=\{!readable \|\| busy\} busy=\{busy\}/);
   assert.match(bell, /label="거르기" aria-haspopup="menu"/);
   assert.match(bell, /안 읽은 것만/);
   assert.match(read('src/components/AlertsList.jsx'), /const turnRows = unreadOnly \? \[\] : \(turn\?\.mine \|\| \[\]\);/);
   const appSrc = read('src/App.jsx');
-  assert.match(appSrc, /\/api\/rooms\/\$\{t\.roomId\}\/threads\/\$\{t\.threadId\}\/read`, \{ lastId: t\.lastId \}/);
-  assert.match(appSrc, /window\.room\.soloReadReply\(r\.key, r\.unreadReply\)/);
-  assert.match(appSrc, /onReadAll: readAllAlerts/);
+  assert.match(appSrc, /readThread: \(t\) => api\('POST', `\/api\/rooms\/\$\{t\.roomId\}\/threads\/\$\{t\.threadId\}\/read`, \{ lastId: t\.lastId \}\)/);
+  assert.match(appSrc, /readAgent: \(r\) => window\.room\.soloReadReply\(r\.key, r\.unreadReply\)/);
+  assert.match(appSrc, /onReadAll: readAllAlertsNow, readingAll/);
   assert.match(bell, /useEscape\(/);
-  assert.match(bell, /listenForMenuDismissal\(/);
+  assert.match(bell, /useFocusTrap\(ref, false\)/); // 마우스로 열어도 첫 단추로 포커스, Tab 은 판 안에서만
+  assert.match(bell, /<Menu anchor=\{filterBtn\} align="right" focusOnOpen/); // 거르기 메뉴는 기존 Menu(Esc 는 메뉴만, 방향키 이동)
+  assert.match(bell, /e\.target\.closest\?\.\('\.menu'\)/); // 메뉴 안 누르기는 판의 바깥 누르기가 아님
   const css = read('src/shell.css');
-  assert.match(css, /\.menu\.alerts-pop \{[^}]*max-height: 70vh;/);
+  assert.match(css, /\.alerts-pop \{[^}]*max-height: 70vh;/);
   assert.match(css, /\.tb-bell \{[^}]*width: 46px; height: 46px;/);
   const app = read('src/App.jsx');
   assert.match(app, /alerts=\{alertsProps\} alertsCount=\{alertsCount\(/);

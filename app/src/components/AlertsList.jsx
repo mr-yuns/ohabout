@@ -39,7 +39,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
   const extRows = (svcExtAsks || []).filter((a) => a.state === 'pending');
   // 스레드는 새 답글이 있는 것만(방 서버가 그런 것만 줌, 읽으면 빠짐, 다른 기기에서 읽은 것도 같은 서버 기록이라 함께 빠짐)
   const threadRows = threads.items || [];
-  const loading = turnLoading || threads.items === null;
+  const loading = (!unreadOnly && turnLoading) || threads.items === null; // 안 읽은 것만 볼 때 내 차례는 숨기니 그것을 읽는 중이어도 기다림 글을 보이지 않아요
   const empty = !loading && !turnRows.length && !svcRows.length && !extRows.length && !threadRows.length && !agents.length && !turnError && !threads.error;
   return (
     <>
