@@ -1289,7 +1289,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'blocked' && user.userBlocks === true && <><h2>차단한 사용자</h2><p className="set-sub">차단한 사람의 메시지와 알림은 내게 보이지 않아요.</p><BlockedUsers api={window.room.api} /></>}
           {tab === 'moderation' && user.isAdmin && user.moderationReports === true && <><h2>신고 관리</h2><p className="set-sub">들어온 신고를 확인하고 처리 상태를 바꿔요.</p><ReportHistory api={window.room.api} admin /></>}
           {tab === 'users' && <Users me={user} pendingUsers={pendingUsers} onToast={onToast} onChanged={onUsersChanged} />}
-          {/* 서버 상태(경고·마지막 DB 사본)는 서버 관리자가 보는 사용자 관리 아래에 둡니다(주소는 보여 주지 않음). */}
+          {/* 서버 상태(경고·마지막 DB 사본)는 서버 관리자가 보는 사용자 관리 아래에 둡니다(주소는 보여 주지 않음). 설정 검색의 "서버 상태"가 이 탭으로 와요. */}
+          {tab === 'users' && user.isAdmin && <ServerHealth serverUrl={serverUrl} />}
         </div>
       </div>
     </FullPage>
