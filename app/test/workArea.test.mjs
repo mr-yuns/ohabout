@@ -249,7 +249,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   // 홈·채널·다이렉트 메시지·알림은 한 요소(Sidebar)가 목록 이름(list)을 kind 로 씀: 다섯 목록 모두 머리·찾기 칸이 제자리, 글자만 흐림
   assert.match(side, /useListSwap\(list, headTitle, '검색'\)/);
   assert.match(home, /useListSwap\('agent', '에이전트', '작업 검색', shown\)/);
-  for (const s of [side, home]) assert.match(s, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort size=\{15\} \/><\/IconButton>/);
+  for (const s of [side, home]) assert.match(s, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.UpDown size=\{15\} \/><\/IconButton>/);
   const swap = src('src/lib/listSwap.js');
   assert.match(swap, /prev\.kind !== kind && performance\.now\(\) - prev\.at < SWAP_MS && !reduced\(\)/);
   // 같은 요소에서 kind 가 바뀌면 남길 글자는 그려졌던 값(shown)에서: 정리 함수 뒤에 도는 효과가 shown 을 새 글자로

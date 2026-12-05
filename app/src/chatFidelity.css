@@ -89,3 +89,4 @@
 .chat-pane[data-narrow] > .pane, .chat-pane[data-narrow] > .pane.float { position: absolute; top: 0 !important; right: calc(var(--gap-card) + 1px) !important; bottom: calc(var(--gap-card) + 1px) !important; left: 1px !important; width: auto !important; max-width: none; z-index: 8; border-radius: 0 0 var(--r-in) var(--r-in); box-shadow: none; background: var(--bg); }
 .chat-pane[data-narrow] > .pane > .split-handle { display: none; }
 .chat-pane[data-narrow] .pane-thread .panel-head .panel-title { flex: 1; }
+.sidebar .room-tile, .chat-tab .room-tile, .chat-tab-tile { font-size: var(--fs-xs) !important; }

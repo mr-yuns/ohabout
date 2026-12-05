@@ -65,7 +65,7 @@ test('2. 다듬기: 결과를 버리면 까닭을 보이고, 글을 고치거나
 });
 
 test('3. @멘션·/명령 목록: 입력칸은 콤보 상자, 후보마다 id, 사람 목록 이름', () => {
-  assert.match(composer, /<AutoTextarea ref=\{input\} min=\{36\} className="composer-input" aria-label="메시지" role="combobox" aria-autocomplete="list" aria-expanded=\{listOpen\} aria-controls=\{listOpen \? listId : undefined\} aria-activedescendant=\{activeOption\}/);
+  assert.match(composer, /<AutoTextarea ref=\{input\} className="composer-input" aria-label="메시지" role="combobox" aria-autocomplete="list" aria-expanded=\{listOpen\} aria-controls=\{listOpen \? listId : undefined\} aria-activedescendant=\{activeOption\}/);
   assert.match(composer, /const listId = useId\(\);/);
   assert.match(composer, /<div className="mention-list slash-list" id=\{listId\} role="listbox" aria-label="명령">/);
   assert.match(composer, /<div className="mention-list" id=\{listId\} role="listbox" aria-label="멘션할 사람">/);

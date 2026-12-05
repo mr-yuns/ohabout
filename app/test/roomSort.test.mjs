@@ -58,7 +58,7 @@ test('대화 목록 머리: 정렬과 보기 메뉴(같은 Select 부품) 아래
   assert.match(ui, /\{trigger \? trigger\(\{ expanded: !!anchor, toggle: \(el\) => \(anchor \? setAnchor\(null\) : open\(el\)\) \}\) : <button type="button" id=\{id\} className=\{`select/);
   assert.match(ui, /\{footer && <><div className="menu-sep" role="separator" \/>\{footer\(\(\) => setAnchor\(null\)\)\}<\/>\}/);
   // 에이전트 목록도 같은 자리·같은 단추(머리의 정렬과 보기, 공통 머리 ListHead)
-  assert.match(read('src/components/Home.jsx'), /<Select value=\{historyView\} aria-label="정렬과 보기" menuWidth=\{280\}\n\s+trigger=\{\(\{ expanded, toggle \}\) => <IconButton label="정렬과 보기"[^\n]*<Icon\.Sort size=\{15\} \/>/);
+  assert.match(read('src/components/Home.jsx'), /<Select value=\{historyView\} aria-label="정렬과 보기" menuWidth=\{280\}\n\s+trigger=\{\(\{ expanded, toggle \}\) => <IconButton label="정렬과 보기"[^\n]*<Icon\.UpDown size=\{15\} \/>/);
   const app = read('src/App.jsx');
   assert.match(app, /if \(type === 'readAll'\) return void await readRoomAll\(id\);/);
   assert.match(app, /const results = await Promise\.allSettled\(ids\.map\(\(id\) => readRoomAll\(id\)\)\);/);
