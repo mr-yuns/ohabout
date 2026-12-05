@@ -180,8 +180,8 @@ export class KeyVault extends Emitter {
     // local: 이 Mac 에 둔 열쇠 기억의 사본을 읽고 쓰는 손잡이(trustStore.mjs 의 scope). 없으면(시험, 잠가 둘 수 없는 Mac) 서버의 기억만 씁니다.
     this.local = local;
     this.localData = undefined; // 아직 읽지 않음
-    if (e2ee.publicKeyOf(privateKey) !== publicKey) throw new e2ee.E2eeError('decrypt_failed', 'private key does not match the server copy');
-    if (!signKey || e2ee.signPublicKeyOf(signKey) !== signPublicKey) throw new e2ee.E2eeError('decrypt_failed', 'sign key does not match the server copy');
+    if (e2ee.publicKeyOf(privateKey) !== publicKey) throw new e2ee.E2eeError('login_mismatch', 'private key does not match the server copy');
+    if (!signKey || e2ee.signPublicKeyOf(signKey) !== signPublicKey) throw new e2ee.E2eeError('login_mismatch', 'sign key does not match the server copy');
     this.me = { userId, publicKey, privateKey, signPublicKey, signKey };
     this.serverId = typeof serverId === 'string' ? serverId : '';
     this.emit('changed');

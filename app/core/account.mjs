@@ -28,10 +28,12 @@ export async function signup(api, { email, name, title, password, code }, { N = 
 export async function login(api, { email, password }, { minN = KDF_N } = {}) {
   const keys = await passwordKeys(api, email, password, minN);
   const out = await api('POST', '/api/login', { email, loginKey: keys.loginKey });
+  // 풀지 못하면(저장된 로그인 정보가 맞지 않음) "메시지를 열지 못했어요"가 아니라 로그인 문장으로 알립니다. 원래 문구는 logDetail(앱 기록)에 남습니다.
+  const unlocked = (open) => { try { return open(); } catch (e) { throw new E2eeError('login_mismatch', e?.logDetail ?? e?.message ?? 'unlock failed'); } };
   return {
     token: out.token, user: out.user,
-    publicKey: out.keys.publicKey, privateKey: unlockPrivateKey(out.keys.encPrivateKey, keys.unlockKey, out.keys.publicKey),
-    signPublicKey: out.keys.signPublicKey, signKey: unlockSignKey(out.keys.encSignKey, keys.unlockKey, out.keys.signPublicKey),
+    publicKey: out.keys.publicKey, privateKey: unlocked(() => unlockPrivateKey(out.keys.encPrivateKey, keys.unlockKey, out.keys.publicKey)),
+    signPublicKey: out.keys.signPublicKey, signKey: unlocked(() => unlockSignKey(out.keys.encSignKey, keys.unlockKey, out.keys.signPublicKey)),
   };
 }
 

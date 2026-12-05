@@ -36,24 +36,27 @@ const TAG_BYTES = 16;
 const LABEL = 'ohabout/e2ee/v1';
 
 // 암호 처리 오류가 화면에 닿아도 사용자는 알 수 없는 말을 보지 않게, 기술 오류는 코드별 일반 문장으로 바꿉니다.
-// 원래 문구는 detail 에 남겨 앱 기록(appLog)에만 적습니다.
+// 원래 문구는 logDetail 에 남겨 앱 기록(appLog)에만 적습니다.
 const OPEN_FAIL = '메시지를 열지 못했어요. 앱을 업데이트하거나 잠시 뒤 다시 시도해 주세요.';
+// 메시지가 아닌 곳(로그인·보관소·확인 기록)에서 나는 오류는 "메시지"라고 말하지 않습니다.
+const OTHER_FAIL = '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
 const PLAIN = {
   bad_format: OPEN_FAIL,
-  bad_key: OPEN_FAIL,
+  bad_key: OTHER_FAIL,
   decrypt_failed: OPEN_FAIL,
   swapped: OPEN_FAIL,
-  key_mismatch: OPEN_FAIL,
-  key_unlinked: OPEN_FAIL,
-  trust_broken: OPEN_FAIL,
-  trust_version: OPEN_FAIL,
+  key_mismatch: OTHER_FAIL,
+  key_unlinked: OTHER_FAIL,
+  trust_broken: OTHER_FAIL,
+  trust_version: OTHER_FAIL,
+  login_mismatch: '로그인 정보를 확인하지 못했어요. 비밀번호를 다시 입력해 주세요.',
   bad_replacement_proof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.',
 };
 export class E2eeError extends Error {
   constructor(code, message) {
     super(PLAIN[code] ?? message);
     this.code = code;
-    this.detail = message;
+    this.logDetail = message;
   }
 }
 const cannotOpen = (what) => new E2eeError('decrypt_failed', `cannot open ${what}`);
