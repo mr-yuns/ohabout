@@ -22,8 +22,8 @@ test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 
   assert.doesNotMatch(rail, /SpaceSwitcher|rail-sep|label="검색"|rail-space"|rail-top/); // 워크스페이스·검색은 위 막대(TopBar)로
   // 알림(종) 단추는 막대에 없음(위 막대 맨 오른쪽 AlertsBell, test/topBar.test.mjs)
   assert.doesNotMatch(rail, /list: 'alerts'|Icon\.Bell|countDot|turnCount/);
-  assert.match(rail, /dot=\{k === 'svcbot' && !!svcBots\?\.running\}/);
-  assert.match(rail, /const named = badge > 0 \? `\$\{label\} \$\{count\}` : label;/);
+  assert.match(rail, /countName=\{k === 'svcbot' \? '확인 필요' : ''\} dot=\{k === 'svcbot' && !!svcBots\?\.running\}/);
+  assert.match(rail, /const named = badge > 0 \? \(countName \? `\$\{label\} · \$\{countName\} \$\{count\}` : `\$\{label\} \$\{count\}`\) : label;/);
   assert.match(rail, /<Tip text=\{label\}/);
   // 에이전트 단추에는 내 차례인 세션 수를 주황 배지로 더했습니다(세션 상태 네 가지 통일, docs/design/screens/agents-home.md "세션 상태").
   // 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만(lib/navLists.js railCounts)

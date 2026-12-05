@@ -9,14 +9,14 @@ import { useSlideThumb } from '../lib/slideThumb.js';
 // 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
 // 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
 // 알림(종) 단추는 위 막대 맨 오른쪽으로 옮겼어요(TopBar › AlertsBell).
-function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, children, className = '', ...rest }) {
+function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, countName = '', children, className = '', ...rest }) {
   const count = badge > 99 ? '99+' : badge;
   // 배지: 그린 뒤에 생기면 톡 나타나고(.pop), 수가 바뀌면 숫자가 아래에서 올라와요(.num.tick, interact.css). 처음 그릴 때는 그대로.
   const firstBadge = useRef(badge);
   const moved = useRef(false);
   if (badge !== firstBadge.current) moved.current = true; // 한 번 바뀐 뒤에는 처음 수로 돌아와도 움직임
   const tick = moved.current;
-  const named = badge > 0 ? `${label} ${count}` : label;
+  const named = badge > 0 ? (countName ? `${label} · ${countName} ${count}` : `${label} ${count}`) : label; // countName: 수 앞에 붙는 이름("서비스 봇 · 확인 필요 2")
   return (
     <Tip text={label} kbd={shortcut} className="rail-tip">
       {(id) => (
@@ -306,7 +306,7 @@ export default function Rail({ user, space, list = 'home', counts = {}, agentTur
         {/* 배지: 에이전트 = 내 차례(승인·질문·계획 확인을 기다리는) 에이전트 작업 수(주황) */}
         {RAIL_LISTS.filter(({ list: k }) => k !== 'svcbot' || svcBots).map(({ list: k, label, Glyph, shortcut = '' }) => (
           <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? `${label}, 일하는 중` : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} tone={k === 'agent' || k === 'svcbot' ? 'warn' : ''}
-            dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
+            countName={k === 'svcbot' ? '확인 필요' : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
             <Glyph size={18} />
           </RailButton>
         ))}
