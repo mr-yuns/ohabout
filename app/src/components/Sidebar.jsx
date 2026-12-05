@@ -182,7 +182,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const groupSel = listGroupSel(shownGroups, list === 'dm' ? dmGroupSel : chatGroupSel);
   const selectGroup = list === 'dm' ? onDmGroupSel : onChatGroupSel;
   // ⌥↑↓ 가 화면에 보이는 순서(지금 목록·고정·정렬 반영)로 옮기게 App 에 알립니다. 이름순이면 그 순서를 고정 순서로 넘겨요.
-  if (navRef) navRef.current = { frozen: frozen || (sort === 'recent' ? null : sorted.map((r) => r.id)), key: '', list, recent, groups: chatGroups, groupSel };
+  if (navRef) navRef.current = { frozen: frozen || (sort === 'recent' ? null : sorted.map((r) => r.id)), key: '', list, recent, groups: chatGroups, groupSel, secFold };
   // 사이드바를 숨기면(내려감) 숨기기 전 고정 순서를 지웁니다. 숨긴 동안 키보드 이동은 기본 순서를 따릅니다.
   useEffect(() => () => { if (navRef) navRef.current = { frozen: null, key: '' }; }, [navRef]);
   const isFolded = (id) => (id in folds ? folds[id] : readFold(id));
@@ -209,9 +209,10 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 목록마다의 방: 홈은 안 읽은 것·최근에 본 것, 채널·다이렉트 메시지는 즐겨찾기(별표한 그 종류)·나머지, 고른 그룹이 있으면 그 그룹의 그 종류만.
   const home = list === 'home' ? homeSections(joined, recent) : null;
   const ofKind = list === 'channel' ? joined : joined.filter((r) => roomKind(r) === groupKind); // 채널 단추의 목록은 채널과 다이렉트 메시지를 한 목록에
-  const favorites = ofKind.filter((r) => r.favorite);
+  // 합친 목록의 즐겨찾기는 별표한 채널만이고, 다이렉트 메시지는 별표와 상관없이 다이렉트 메시지 묶음에 모두 둬요(시안 chat.room).
+  const favorites = ofKind.filter((r) => r.favorite && !(list === 'channel' && r.dm));
   const plain = ofKind.filter((r) => !r.favorite && !(list === 'channel' && r.dm));
-  const plainDms = list === 'channel' ? ofKind.filter((r) => !r.favorite && r.dm) : [];
+  const plainDms = list === 'channel' ? ofKind.filter((r) => r.dm) : [];
   const inGroupRooms = groupSel ? filterByGroup(ofKind, shownGroups, groupSel) : [];
   // 전체 워크스페이스를 보는 중에는 채널을 워크스페이스별 묶음으로 보여 줍니다(팀 워크스페이스를 보는 중에는 그 워크스페이스의 채널뿐이라 묶지 않음).
   const { grouped, groups } = list === 'channel' && space?.isDefault ? spaceGroups(plain, spaces) : { grouped: false, groups: [] };

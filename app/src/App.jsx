@@ -1915,7 +1915,7 @@ export default function App() {
       const shown = withShownDms(nav.key ? listed.filter((r) => r.title.toLowerCase().includes(nav.key)) : listed, currentRef.current);
       const folded = (id) => { try { return !!localStorage.getItem(foldKey(id)); } catch { return false; } };
       // 지금 보이는 목록(홈·채널·다이렉트 메시지)의 순서. 목록이 접혔거나 에이전트·알림 목록이면 nav.list 가 비어 전체 순서를 따라요.
-      const order = sidebarOrder(shown, { space: sp, spaces: spacesRef.current, folded, list: nav.list, recent: nav.recent, groups: nav.groups, groupSel: nav.groupSel });
+      const order = sidebarOrder(shown, { space: sp, spaces: spacesRef.current, folded, list: nav.list, recent: nav.recent, groups: nav.groups, groupSel: nav.groupSel, secFold: nav.secFold });
       let id = null;
       if (cmd.kind === 'step') id = stepRoom(order, shown, currentRef.current, cmd.dir, { unread: cmd.unread });
       else {

@@ -5,12 +5,13 @@ import { groupsForList, homeSections, kindIndex } from './navLists.js';
 /**
  * 사이드바에 보이는 순서의 방 번호. list 는 지금 둘째 칸 목록(lib/workspace.js LISTS)이고, components/Sidebar.jsx 의 묶음 순서와 같아요.
  * - 'home': 안 읽은 것 → 최근에 본 것(recent: 이 Mac 에서 연 방 번호, 최근 순)
- * - 'channel': (고른 즐겨찾는 그룹이 있으면 그 그룹의 채널만) 즐겨찾기 → 채널(전체 워크스페이스면 워크스페이스 묶음 순서, 접은 묶음은 뺌)
+ * - 'channel': 채널과 다이렉트 메시지를 한 목록에(components/Sidebar.jsx). (고른 즐겨찾는 그룹이 있으면 그 그룹의 방만, 섞인 그룹·다이렉트 메시지 전용 그룹 포함)
+ *   별표한 채널 → 채널(전체 워크스페이스면 워크스페이스 묶음 순서, 접은 묶음은 뺌) → 다이렉트 메시지(별표와 상관없이 모두). 접은 묶음(secFold: fav·ch·dm)의 방은 뺌
  * - 'dm': (고른 그룹이 있으면 그 그룹의 다이렉트 메시지만) 즐겨찾기 → 다이렉트 메시지
  * - 그 밖(에이전트·알림 목록, 목록을 접음): 방 목록이 보이지 않으니 즐겨찾기 → 채널 → 다이렉트 메시지 전체 순서
- * groups·groupSel: 즐겨찾는 그룹과 그 목록에서 고른 그룹 번호(lib/navLists.js groupsForList 로 그 목록에 보이는 것)
+ * groups·groupSel: 즐겨찾는 그룹과 그 목록에서 고른 그룹 번호(다이렉트 메시지 목록은 lib/navLists.js groupsForList 로 그 목록에 보이는 것)
  */
-export function sidebarOrder(rooms, { space = null, spaces = [], folded = () => false, list = '', recent = [], groups = [], groupSel = '' } = {}) {
+export function sidebarOrder(rooms, { space = null, spaces = [], folded = () => false, list = '', recent = [], groups = [], groupSel = '', secFold = {} } = {}) {
   const joined = (rooms || []).filter((r) => r.joined);
   const channels = (favorite) => {
     const plain = joined.filter((r) => !r.dm && !!r.favorite === favorite);
@@ -22,13 +23,20 @@ export function sidebarOrder(rooms, { space = null, spaces = [], folded = () => 
     const { unread, recent: seen } = homeSections(joined, recent);
     return [...unread, ...seen].map((r) => r.id);
   }
-  if (list === 'channel' || list === 'dm') {
+  if (list === 'channel') {
+    const group = groupSel ? groups.find((g) => g.id === groupSel) : null;
+    if (group) {
+      const set = new Set(group.roomIds);
+      return joined.filter((r) => set.has(r.id)).map((r) => r.id);
+    }
+    return [...(secFold.fav ? [] : channels(true)), ...(secFold.ch ? [] : channels(false)), ...(secFold.dm ? [] : joined.filter((r) => r.dm))].map((r) => r.id);
+  }
+  if (list === 'dm') {
     const group = groupSel ? groupsForList(groups, list, kindIndex(rooms)).find((g) => g.id === groupSel) : null;
     if (group) {
       const set = new Set(group.roomIds);
       return joined.filter((r) => set.has(r.id)).map((r) => r.id);
     }
-    if (list === 'channel') return [...channels(true), ...channels(false)].map((r) => r.id);
     return [...joined.filter((r) => r.dm && r.favorite), ...joined.filter((r) => r.dm && !r.favorite)].map((r) => r.id);
   }
   const favorites = (rooms || []).filter((r) => r.favorite);
