@@ -73,6 +73,27 @@ const check = {
   aider: { connected: true, available: true, login: 'local' },
 };
 
+test('바로 시작 판단: 전체 에이전트가 고른 거르기면 마지막에 쓴 에이전트로 바로(쓸 수 있을 때만)', () => {
+  assert.deepEqual(quickStartPlan(check, '', 'claude'), { start: 'chat', ai: 'claude', native: true });
+  assert.deepEqual(quickStartPlan(check, '', 'aider'), { start: 'terminal', ai: 'aider', native: false });
+  assert.deepEqual(quickStartPlan(check, '', 'codex'), { dialog: true, note: '' }, '로그인이 필요한 에이전트는 바로 시작하지 않고 고르는 창');
+  assert.deepEqual(quickStartPlan(check, '', 'gemini'), { dialog: true, note: '' }, '연결이 없는 에이전트도 같게');
+  assert.deepEqual(quickStartPlan(null, '', 'claude'), { dialog: true, note: '' }, '연결을 확인하는 중이면 창');
+  assert.deepEqual(quickStartPlan(check, 'copilot', 'claude'), { start: 'chat', ai: 'copilot', native: false }, '거르기를 골랐으면 그 에이전트가 먼저');
+});
+
+test('새 작업 시작 화면: 보내기 전 새 탭만, 최근 폴더·바로 하기 카드, 보낸 뒤에는 보통 작업 화면', async () => {
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  assert.match(home, /const startPage = folderFree && !hist\?\.error && entries\.length === 0;/);
+  assert.match(home, /solo-chat ai-panel\$\{startPage \? ' is-start' : ''\}/);
+  assert.match(home, /<h2>무엇을 맡길까요\?<\/h2>/);
+  assert.match(home, /최근 작업에서 이어 하기/);
+  assert.match(home, /<h3>최근 폴더<\/h3>/);
+  assert.match(chat, /\{blank && start\}/, '입력칸 아래에 놓는 자리');
+});
+
 test('바로 시작 판단: 전체 에이전트·확인 중이면 창, 쓸 수 없으면 까닭과 함께 창, 쓸 수 있으면 그 플랫폼으로 바로', () => {
   assert.deepEqual(quickStartPlan(check, ''), { dialog: true, note: '' });
   assert.deepEqual(quickStartPlan(null, 'claude'), { dialog: true, note: '' });

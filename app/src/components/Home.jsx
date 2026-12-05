@@ -777,7 +777,7 @@ function NewSession({ check, preferredAi, lastAi = '', defaultFolder, folders, h
 const RESUME_DONE = { copy: '이어 가는 명령을 복사했어요. 터미널에 붙여 넣어 주세요.', desktop: 'Claude 앱에서 이 작업을 열었어요.' };
 
 // renderWorkspace(channel): 목록 줄이 없어(목록을 읽기 전 되살린 탭) 세션 정보로 채널 작업 공간 세션임을 알았을 때 그 탭(WorkspaceTab)을 그려요.
-function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onSwitched, onSessionAct, onPickHere, onNewAt, onToast, focused, onRenamed, renderWorkspace = null }) {
+function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onOpenKey = null, onOpenTerminal = null, onSwitched, onSessionAct, onPickHere, onNewAt, onToast, focused, onRenamed, renderWorkspace = null }) {
   const viewRef = useRef(null);
   const desk = useContext(TerminalContext);
   const api = useMemo(() => soloAi(skey), [skey]);
@@ -959,10 +959,42 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   };
 
   if (info?.channel?.workspace && renderWorkspace) return renderWorkspace(info.channel);
+  // 새 작업 시작 화면: 아직 한 번도 보내지 않은 새 탭(폴더를 바꿀 수 있는 동안). 보내면 그대로 이 탭이 작업으로 이어져요.
+  const startPage = folderFree && !hist?.error && entries.length === 0;
+  const recentRows = (memo.list?.rows || []).filter((r) => r.id && !r.fresh && !r.archived && !r.channel && r.cwd);
+  const recentFolders = (memo.list?.folders || []).slice(0, 5);
+  const lastRow = recentRows.find((r) => !sessionFolder || r.cwd === sessionFolder) || recentRows[0] || null;
+  const startPart = startPage ? (
+    <div className="ai-start-more">
+      <div className="ai-start-chips" role="group" aria-label="이 작업의 설정">
+        <button type="button" className="ai-start-chip" onClick={(e) => onNewAt(e.currentTarget)} title="다른 에이전트로 시작"><AgentIcon icon={agentIconOf(ai)} label={providerLabel} size={16} />{providerLabel}<Icon.Down size={12} /></button>
+        {folder.path && <button type="button" className="ai-start-chip" disabled={moving || !!folderBlock} aria-haspopup="menu" aria-expanded={!!folderMenu} onClick={(e) => setFolderMenu(e.currentTarget)} title={`${folder.path} · 첫 요청을 보내기 전까지 바꿀 수 있어요`}><Icon.Folder size={14} />{folder.name}<small>{folder.path}</small><Icon.Down size={12} /></button>}
+      </div>
+      <div className="ai-start-cards">
+        <button type="button" className="ai-start-card" disabled={!lastRow || !onOpenKey} onClick={() => lastRow && onOpenKey?.(lastRow.key)}><span className="ai-start-card-ic"><Icon.Refresh size={14} /></span><b>최근 작업에서 이어 하기</b><small>{lastRow ? sessionName(lastRow) : '이어 갈 작업이 아직 없어요'}</small></button>
+        <button type="button" className="ai-start-card" disabled={!onOpenTerminal} onClick={() => onOpenTerminal?.(ai, sessionFolder)}><span className="ai-start-card-ic"><Icon.Terminal size={14} /></span><b>터미널로 열기</b><small>{agentName(ai)}{folder.name ? ` · ${folder.name} 폴더` : ''}</small></button>
+        <button type="button" className="ai-start-card" onClick={() => onShowList?.()}><span className="ai-start-card-ic"><Icon.Search size={14} /></span><b>기존 작업 열기</b><small>이름·폴더로 찾아요</small></button>
+      </div>
+      {recentFolders.length > 0 && (
+        <div className="ai-start-folders">
+          <h3>최근 폴더</h3>
+          {recentFolders.map((p) => {
+            const f = folderName(p, memo.list?.home);
+            const n = (memo.list?.rows || []).filter((r) => r.cwd === p && !r.archived).length;
+            return (
+              <button key={p} type="button" className={`ai-start-folder${p === sessionFolder ? ' on' : ''}`} disabled={moving || !!folderBlock} onClick={() => p !== sessionFolder && moveFolder(p)}>
+                <Icon.Folder size={14} /><span className="ai-start-folder-nm">{f.name}<small>{f.path}</small></span><span className="grow" /><small>작업 {n}개</small>{p === sessionFolder && <Icon.Check size={13} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  ) : null;
   return (
     <div ref={viewRef} className={`solo-main${infoOpen ? ` info-${infoMode}` : ''}`}>
     {/* 겹쳐 연 대화 정보는 대화 쪽을 누르면 닫아 대화를 다시 보이게 합니다. */}
-    <section className="solo-chat ai-panel" aria-label="작업" onMouseDownCapture={infoOpen && infoMode === 'overlay' ? (e) => { if (!menuDismissedBy(e.nativeEvent)) toggleInfo(); } : undefined}>
+    <section className={`solo-chat ai-panel${startPage ? ' is-start' : ''}`} aria-label="작업" onMouseDownCapture={infoOpen && infoMode === 'overlay' ? (e) => { if (!menuDismissedBy(e.nativeEvent)) toggleInfo(); } : undefined}>
       {/* 머리 줄: 채팅 머리 줄(Room.jsx 의 room-header)과 같은 틀 — 왼쪽 [얼굴 타일 30 · 제목 / 부제(폴더·모델)], 오른쪽 테두리 있는 도구 묶음.
           두 책상이 나란히 놓여도 얼굴·제목·도구 자리가 같은 선에 와요(workspace-layout.css). */}
       <header className="solo-head drag">
@@ -1011,7 +1043,9 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         // 새 대화(아직 주고받은 말이 없음): 빈 본문 대신 어느 에이전트가 어느 폴더에서 일할지 한 줄로(실제 시험에서 본문이 완전히 비어 보였음)
         // 기록(이 Mac 의 지난 대화 hist·이 앱의 기록 log)을 다 받기 전에는 빈 화면 대신 뼈대를 보여요(AiChat 의 loaded).
         loaded={log.logLoaded && !!hist}
+        start={startPart}
         empty={hist?.error ? <EmptyState title="이전 기록을 읽지 못했어요">{hist.error}</EmptyState>
+          : startPage ? <div className="ai-start-hero"><span className="ai-start-tile"><AgentIcon icon={agentIconOf(ai)} label={providerLabel} size={20} tile /></span><div><h2>무엇을 맡길까요?</h2><p>{folder.name ? `‘${folder.name}’ 폴더에서 ${agentName(ai)}와 단둘이 일해요. 보내면 이 탭이 작업으로 이어져요.` : `${agentName(ai)}와 단둘이 일해요. 보내면 이 탭이 작업으로 이어져요.`}</p></div></div>
           : <EmptyState icon={<AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={32} />} title={`${agentName(ai)}에게 일을 맡겨 보세요`}>{folder.name ? `‘${folder.name}’ 폴더에서 일해요.${folderFree ? ' 폴더는 첫 요청을 보내기 전까지 위에서 바꿀 수 있어요.' : ''}` : '아래 입력칸에 할 일을 입력해 주세요.'}</EmptyState>}
         composer={info?.locked && !info.channel ? (
           // 쓸 수 없는 폴더(디스크 전체·시스템 폴더 등): 지난 대화는 읽기만, 입력칸 자리에 짧은 안내와 새 세션 단추
@@ -1450,7 +1484,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
               listOpen={true} focused={focused} infoMode={paneW ? infoPaneMode(paneW, 0) : infoPaneMode(bodyW, listOpen && !narrow ? listWidth : 0)} /* 칸이 나뉘면 그 칸의 폭으로(작업 폭이 최소 폭보다 좁아지지 않게) */
               onInfoOpen={(open) => setInfoOpenOf((cur) => (!!cur[tab.id] === open ? cur : { ...cur, [tab.id]: open }))}
               approvals={approvals.filter(a => a.roomId === tab.id)} approvalFocus={focused ? approvalFocus : 0} usageWarnAt={usageWarnAt} draftKey={draftKeyOf(tab.id)} draftKeyOf={draftKeyOf}
-              jump={jump?.key === tab.id ? jump : null} busyJob={!!job} onShowList={showList} onOpenAi={onOpenAi} onToast={onToast} onSessionAct={sessionAct} onNewAt={() => setNewAt({ ai: '' })}
+              jump={jump?.key === tab.id ? jump : null} busyJob={!!job} onShowList={showList} onOpenAi={onOpenAi} onOpenKey={(key) => desk.openChat(key)} onOpenTerminal={(a, f) => startTerminal(a, f ? { selectedFolder: f } : {})} onToast={onToast} onSessionAct={sessionAct} onNewAt={() => setNewAt({ ai: '' })}
               onPickHere={key => { showList(); setPickReq(cur => ({key, n:(cur?.n || 0)+1})); }}
               onSwitched={(key, replace = true) => { if (replace) desk.replaceChat(tab.id, key); else desk.openChat(key); load(); }} onRenamed={name => desk.renameChat(tab.id, name)} />} />
         </div>

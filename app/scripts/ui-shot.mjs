@@ -63,6 +63,8 @@ const SEED = `(async () => {
         send('로그인 화면 접근성 점검', '[질문] 접근성');
       }
     } catch (e) { out.soloError = String(e.message || e); }
+    // 기본 작업 폴더(새 작업이 폴더 고르기 창 없이 바로 시작됨): 촬영용 임시 폴더 아래 real-shop
+    try { if (${opt.world !== 'empty' && opt.world !== 'noagent'}) { const picked = await window.room.pickFolder(); await window.room.setPrefs({ defaultFolder: picked?.path || picked?.folder || picked }); } } catch (e) { out.folderError = String(e.message || e); }
     // 서비스 봇은 이 Mac 에서 실행하는 것으로(기준의 "배포 알림 봇"만 다른 Mac): 기본으로 만든 봇은 가짜 기기(shot-mac)라 모두 "다른 Mac" 으로 보이기 때문
     try {
       if (${opt.world !== 'empty' && opt.world !== 'noagent'}) {
@@ -110,13 +112,13 @@ const steps = async (ui, list) => {
 };
 
 try {
-  await h.writeFakes({ sessions: !opt.world });
+  await h.writeFakes({ sessions: !opt.world || opt.world === 'idle' }); // idle: 작업 목록은 있고 승인·질문을 기다리는 것은 없는 상태
   await h.startServer();
   const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
   fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   // --env KEY=VAL,KEY=VAL: 앱 프로세스에 더 넘길 환경 값(예: ROOM_FAKE_ASK=hang 지어낸 에이전트가 답하지 않고 기다림)
-  const extraEnv = Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('=')));
+  const extraEnv = { ROOM_TEST_PICK_FOLDER: h.root + '/work/real-shop', ...Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('='))) };
   const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000, extraEnv });
   await h.signin(ui, world.me.email, password);
   await h.onboarding(ui);

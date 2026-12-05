@@ -889,7 +889,7 @@ function QueuedRequest({ q, running, onAction }) {
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true,
-  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, idleText = '작업 공간에 요청하기', offText = '지금은 사용할 수 없어요', actions = null, composer = null, onToast }) {
+  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, idleText = '작업 공간에 요청하기', offText = '지금은 사용할 수 없어요', actions = null, composer = null, onToast }) {
   const [optionsSaving, setOptionsSavingState] = useState(false);
   const optionsSavingRef = useRef(false);
   const setOptionsSaving = useCallback((saving) => {
@@ -1776,6 +1776,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
           </div>
         </div>
         </>}
+        {blank && start}
       </div>
     </>
   );

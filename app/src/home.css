@@ -443,3 +443,41 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-chip-st { position: absolute; left: 17px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--tray, var(--bg)); }
 .solo-all { flex: none; width: 28px; height: 28px; border-radius: var(--r-md); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--sub); }
 .solo-all:hover, .solo-all[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+
+/* ---------- 새 작업 시작 화면(아직 보내지 않은 새 탭): 맡길 일 쓰기 → 설정 칩 → 바로 하기 카드 → 최근 폴더 ---------- */
+.solo-chat.is-start > .solo-head { display: none; }
+.solo-chat.is-start { overflow-y: auto; }
+.solo-chat.is-start .ai-log-wrap { flex: none; margin: 0; border: 0; }
+.solo-chat.is-start .ai-log { overflow: visible; flex: none; height: 118px; padding-bottom: 0; } /* 대화 본문은 크기 가둠(container: size)이라 높이를 직접 줘요 */
+.solo-chat.is-start .ai-composer-wrap, .solo-chat.is-start .ai-start-more { width: 100%; max-width: calc(640px + 2 * var(--cmp-gutter)); margin: 0 auto; }
+.solo-chat.is-start .ai-composer-wrap { flex: none; padding-top: 0; }
+.solo-chat.is-start .ai-composer-wrap .composer textarea { min-height: 76px; }
+.ai-start-hero { width: 100%; max-width: 640px; margin: 36px auto 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.ai-start-tile { flex: none; display: inline-grid; place-items: center; }
+.ai-start-hero h2 { margin: 0; font-size: var(--fs-xxl); font-weight: 600; letter-spacing: -.01em; }
+.ai-start-hero p { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--sub); }
+.ai-start-hero > div { min-width: 0; }
+.ai-start-more { padding: 0 var(--cmp-gutter) 28px; display: flex; flex-direction: column; gap: 14px; flex: none; }
+.ai-start-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ai-start-chip { height: 34px; padding: 0 10px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); font-size: var(--fs-sm); box-shadow: var(--shadow-soft); max-width: 100%; }
+.ai-start-chip:hover:not(:disabled) { background: var(--hover); }
+.ai-start-chip small { color: var(--muted); font-size: var(--fs-xs); min-width: 0; overflow: hidden; white-space: nowrap; }
+.ai-start-chip { white-space: nowrap; }
+.ai-start-chip svg:last-child { color: var(--muted); }
+.ai-start-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.ai-start-card { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-soft); min-width: 0; }
+.ai-start-card:hover:not(:disabled) { background: var(--hover-soft); }
+.ai-start-card:disabled { opacity: .6; }
+.ai-start-card-ic { color: var(--accent-ink); margin-bottom: 4px; display: inline-flex; }
+.ai-start-card b { font-weight: 600; font-size: var(--fs-sm); color: var(--ink); }
+.ai-start-card small { color: var(--sub); font-size: var(--fs-xs); line-height: 1.4; }
+.ai-start-folders { display: flex; flex-direction: column; gap: 1px; margin-top: 8px; }
+.ai-start-folders h3 { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 500; color: var(--sub); }
+.ai-start-folder { display: flex; align-items: center; gap: 10px; height: 33px; padding: 0 4px; border: 0; background: transparent; border-radius: var(--r-md); color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
+.ai-start-folder:hover:not(:disabled) { background: var(--side-hover); }
+.ai-start-folder svg { color: var(--muted); flex: none; }
+.ai-start-folder-nm { min-width: 0; overflow: hidden; white-space: nowrap; }
+.ai-start-folder > small { flex: none; white-space: nowrap; }
+.ai-start-folder-nm small { margin-left: 6px; color: var(--muted); font-size: var(--fs-xs); }
+.ai-start-folder > small { color: var(--sub); font-size: var(--fs-xs); }
+.ai-start-folder.on svg:last-child { color: var(--sub); }
