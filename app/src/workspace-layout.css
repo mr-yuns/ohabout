@@ -23,8 +23,8 @@
 .app.work-both.first-agent > .chat-desk { order: 4; flex: var(--work-b) 1 0px; }
 .app > .work-divider { order: 3; position: relative; z-index: 6; flex: none; width: 0; outline: none; -webkit-app-region: no-drag; }
 /* 누르는 자리는 앞 책상 오른쪽 8px 틈, 보이는 선은 그 가운데 2px(작업 화면 분할선 .desk-divider 와 같은 색·지연) */
-.app > .work-divider::before { content: ''; position: absolute; top: var(--gap-card, 8px); bottom: var(--gap-card, 8px); left: calc(-1 * var(--gap-card, 8px)); width: var(--gap-card, 8px); cursor: col-resize; }
-.app > .work-divider::after { content: ''; position: absolute; top: var(--gap-card, 8px); bottom: var(--gap-card, 8px); left: calc(-1 * var(--gap-card, 8px) / 2 - 1px); width: 2px; border-radius: 1px; background: var(--focus-ring); opacity: 0; transition: opacity var(--dur-fast, 140ms) ease; pointer-events: none; }
+.app > .work-divider::before { content: ''; position: absolute; top: 0; bottom: var(--gap-card, 8px); left: calc(-1 * var(--gap-card, 8px)); width: var(--gap-card, 8px); cursor: col-resize; }
+.app > .work-divider::after { content: ''; position: absolute; top: 0; bottom: var(--gap-card, 8px); left: calc(-1 * var(--gap-card, 8px) / 2 - 1px); width: 2px; border-radius: 1px; background: var(--focus-ring); opacity: 0; transition: opacity var(--dur-fast, 140ms) ease; pointer-events: none; }
 .app > .work-divider:is(:hover, :focus-visible, .dragging)::after { opacity: 1; transition-delay: 120ms; }
 .app > .work-divider:is(:focus-visible, .dragging)::after { transition-delay: 0s; }
 .app:has(> .work-divider.dragging), .app:has(> .work-divider.dragging) * { cursor: col-resize !important; user-select: none; }
@@ -89,7 +89,7 @@
 .app > :is(.chat-desk, .home-workarea)::after { content: none; }
 .app.session-dragging[data-drag-kind="chat"] > .home-workarea:not([hidden])::after,
 .app.session-dragging[data-drag-kind="agent"] > .chat-desk:not([hidden])::after {
-  position: absolute; inset: var(--gap-card, 8px) var(--gap-card, 8px) var(--gap-card, 8px) 0; z-index: 40; display: grid; place-items: center;
+  position: absolute; inset: 0 var(--gap-card, 8px) var(--gap-card, 8px) 0; z-index: 40; display: grid; place-items: center;
   padding: 0 24px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--tray) 72%, transparent);
   color: var(--sub); font-size: var(--fs-sm); text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
 }

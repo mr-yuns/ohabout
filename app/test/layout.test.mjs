@@ -262,8 +262,8 @@ test('13 대화 화면의 칸 안 옆 칸: 칸의 너비로 계산하고, 재기
   assert.equal(computeLayout({ width: 800, sidebar: 0, info: true }).infoMode, 'dock');
 });
 
-test('두 번째 칸 너비: 220~420px 안으로, 숫자가 아니면 처음 너비(264px), 저장값은 sideWidth', () => {
-  assert.deepEqual([SIDE_MIN, SIDE_MAX, SIDEBAR_W, SIDE_W_KEY], [220, 420, 264, 'sideWidth']);
+test('두 번째 칸 너비: 220~420px 안으로, 숫자가 아니면 처음 너비(236px), 저장값은 sideWidth', () => {
+  assert.deepEqual([SIDE_MIN, SIDE_MAX, SIDEBAR_W, SIDE_W_KEY], [220, 420, 236, 'sideWidth']);
   assert.equal(clampSideWidth(320), 320);
   assert.equal(clampSideWidth(319.6), 320);
   assert.equal(clampSideWidth(100), SIDE_MIN);

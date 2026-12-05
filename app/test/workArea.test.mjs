@@ -557,14 +557,12 @@ test('마무리: 미리보기 입력 상자는 실제 입력칸이 접히는 너
   assert.match(app, /squeeze: !paneRule, overWidth: paneRule \? chatDeskW : 0/);
 });
 
-test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기, 잠깐 연 칸도 연 시각, 막대 너비는 CSS 값, 미리보기 아래 상자는 실제 칸과 같은 조건', async () => {
-  const { paneWidthFresh, railWidePx } = await import('../src/lib/workspace.js');
+test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기, 잠깐 연 칸도 연 시각, 미리보기 아래 상자는 실제 칸과 같은 조건', async () => {
+  const { paneWidthFresh } = await import('../src/lib/workspace.js');
   assert.equal(paneWidthFresh({ panes: 1, paneW: 520, deskW: 1048 }), false); // 분할을 닫은 첫 그리기(지난 반쪽 너비)
   assert.equal(paneWidthFresh({ panes: 1, paneW: 1048, deskW: 1048 }), true);
   assert.equal(paneWidthFresh({ panes: 2, paneW: 520, deskW: 1048 }), true);
   assert.equal(paneWidthFresh({ panes: 1, paneW: 0, deskW: 1048 }), true); // 아직 재지 않음
-  assert.equal(railWidePx((k) => ({ '--lights-end': '76px', '--lights-start': '16px' })[k]), 92); // macOS 26
-  assert.equal(railWidePx(() => ''), 84);
   const { panesToClose } = await import('../src/lib/layout.js');
   // M2: 스레드가 나란히 놓인 칸(690)에서 잠깐 연 옆 칸의 시각을 적으면 오래된 스레드부터 닫히고 옆 칸은 남음
   assert.deepEqual(panesToClose({ width: 690, sidebar: 0, open: { thread: true, ai: true }, openedAt: { thread: 100, ai: 200 } }), ['thread']);
@@ -581,7 +579,7 @@ test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기
   assert.match(preview, /const canPost = !!me && !room\.archived && !room\.dmUnavailable; \/\/ Room\.jsx 와 같은 조건/);
   assert.match(preview, /\{canPost \? <div className="chat-preview-composer">/);
   const app = src('src/App.jsx');
-  assert.match(app, /const workWidth = winW - \(sideHidden \? railWide\(\) : RAIL_W \+ sideColW\);/);
+  assert.match(app, /const workWidth = winW - \(RAIL_W \+ \(sideHidden \? 0 : sideColW\)\);/);
   assert.match(src('src/workspace-layout.css'), /\.app\.work-rows > :is\(\.pane-scrim, \.pane, \.sr-only\) \{ grid-column: 1 \/ -1; grid-row: 1 \/ -1; \}/);
 });
 

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, Select } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
 import AgentFoot from './AgentFoot.jsx';
-import ListFind from './ListFind.jsx';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
 import RoomMenu from './RoomMenu.jsx';
@@ -118,7 +117,7 @@ function AgentWaitRow({ item, onOpen }) {
  * 묶음 순서는 키보드 이동(lib/roomNav.js sidebarOrder)과 같아요.
  */
 export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onSettings, onLoadArchived, onNewInSpace,
-  chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onSearch, onAgentSettings, onReadAll, canBeside = false,
+  chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null }) {
   const [showArchived, setShowArchived] = useState(false);
   const [folds, setFolds] = useState({}); // 공간 묶음의 접힘: 공간 번호 → 접힘 여부(처음 읽은 뒤에는 이 값을 씁니다)
@@ -336,9 +335,6 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
           <MenuItem icon={<Icon.Dm size={16} />} onClick={() => { setNewMenu(null); onNewDm(); }}>새 다이렉트 메시지</MenuItem>
         </Menu>
       )}
-      {/* 찾기 칸: 누르면 ⌘K 검색(채널·다이렉트 메시지 이름과 메시지)이 열려요. 다섯 목록 모두 같은 부품·자리(components/ListFind.jsx).
-          둘째 칸을 접어도 ⌘K 로 같은 검색이 열려요(막대의 검색 단추는 목록을 접었을 때만 보임). */}
-      {onSearch && <ListFind placeholder="검색" kbd="⌘K" keyshortcuts="Meta+K" onOpen={onSearch} from={swapFrom?.find} />}
 
       <div className="room-list" ref={listRef} onMouseEnter={() => setFrozen(sorted.map((r) => r.id))} onMouseLeave={() => setFrozen(null)}>
         {body}

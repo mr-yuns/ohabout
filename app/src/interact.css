@@ -34,10 +34,8 @@
 .slide-thumb.line { z-index: 2; background: var(--accent); border-radius: 2px 2px 0 0; }
 :is(.chat-tabs, .desk-tabs):has(> .slide-thumb.on) > .desk-tab-group.current { border-bottom-color: transparent; }
 
-/* 왼쪽 막대: 지금 화면(대화·에이전트) 타일. 목록을 접었으면 흰 바탕 위 옅은 회색 타일(styles.css 의 .rail-btn.on 과 같은 두 모양).
-   막대의 .rail-btn.on 규칙은 목록이 접혔는지 묻는 긴 선택자라 이 줄은 !important 로 지웁니다(표시가 켜진 묶음의 지금 화면 단추만). */
-.slide-thumb.tile { background: var(--rail-on); box-shadow: 0 0 0 1px var(--rail-on-ring); border-radius: var(--r-md); }
-.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .rail .slide-thumb.tile { background: var(--rail-on-closed); box-shadow: none; }
+/* 왼쪽 막대: 지금 화면 표시(강조색 채움 하나, 시안 .thumb). 같은 줄의 단추 글자는 shell.css 가 채움 위 글자색으로 바꿔요. */
+.slide-thumb.tile { background: var(--accent); box-shadow: var(--shadow-thumb); border-radius: var(--r-chrome); }
 .rail-group:has(> .slide-thumb.on) .rail-btn[aria-current="page"] { background: transparent !important; box-shadow: none !important; }
 
 /* 대화 목록·에이전트 목록의 고른 줄 바탕 */

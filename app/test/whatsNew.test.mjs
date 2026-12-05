@@ -95,7 +95,7 @@ test('노트가 없으면 진입점을 모두 숨김: 계정 메뉴·사이드�
   assert.match(app, /\{whatsNew && NOTES && [^}]*<WhatsNewDialog releases=\{RELEASES\}/);
   const rail = read('src/components/Rail.jsx');
   assert.match(rail, /dot=\{!!\(whatsNewDot && onWhatsNew\)\}/);
-  assert.match(rail, /설정\{whatsNewDot && onWhatsNew \? <Dot tone="accent" \/> : null\}/);
+  assert.match(rail, /설정…\{whatsNewDot && onWhatsNew \? <Dot tone="accent" \/> : null\}/);
   const settings = read('src/dialogs/Settings.jsx');
   assert.match(settings, /\{onWhatsNew && <button type="button" className="btn" onClick=\{onWhatsNew\}>/);
   assert.match(settings, /\{onWhatsNew \? '앱 버전과 새 소식, [^']*' : '앱 버전과 이 Mac에 남은 자료를 확인해요\.'\}/);

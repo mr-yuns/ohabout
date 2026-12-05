@@ -11,10 +11,10 @@ export function SpaceTile({ space, size = 'md' }) {
   );
 }
 
-// 왼쪽 레일의 유일한 워크스페이스 전환기.
+// 위 막대 왼쪽 칸이자 앱의 유일한 워크스페이스 전환기: 칸 전체가 메뉴 단추(첫 글자 동그라미·이름·⌄), 메뉴는 아래로 펼쳐요.
 export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMark = null, user, onSwitch, onCreate, onSettings }) {
   const [anchor, setAnchor] = useState(null);
-  if (!space) return <div className="space-switch compact placeholder" />;
+  if (!space) return <div className="space-switch tb-ws glass chrome placeholder" />;
   const close = () => setAnchor(null);
   // 다른 공간에 쌓인 것(안 읽은 메시지·내 판정 대기)이 있으면 단추에 점으로 알려 줍니다.
   // 지금 공간에서 보이지 않는 방만 셉니다(lib/spaces.js elsewhereBadge). 옛 호출(값을 넘기지 않음)은 공간별 합계로.
@@ -24,12 +24,13 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
   const ordered = orderSpaces(spaces).map((item) => ({ item, depth: item.treeDepth }));
   return (
     <>
-      <button className={`space-switch compact${anchor ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={`워크스페이스 바꾸기, 지금은 ${space.name}`} title={`워크스페이스: ${space.name}`}
+      <button className={`space-switch tb-ws glass chrome${anchor ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={`워크스페이스 바꾸기, 지금은 ${space.name}`} title={`워크스페이스: ${space.name}`}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
         <SpaceTile space={space} size="lg" />{mark}
+        <span className="tb-ws-name">{space.isDefault ? '전체 워크스페이스' : space.name}</span><Icon.Down size={14} />
       </button>
       {anchor && (
-        <Menu anchor={anchor} side="right" onClose={close} width={232}>
+        <Menu anchor={anchor} onClose={close} width={248}>
           <div className="menu-label">내 워크스페이스</div>
           {ordered.map(({ item: s, depth }) => {
             const b = badges[s.id] || {};

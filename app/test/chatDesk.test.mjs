@@ -284,26 +284,23 @@ test('탭 줄: 두 화면 같은 40px·여백, 빈 곳은 창 끌기(두 번 누
   assert.match(styles, /\.toast, \.menu, \.overlay, \.marble-win \{ -webkit-app-region: no-drag; \}/);
 });
 
-test('막대와 옆 칸: 한 회색 면, 신호등 줄(40px) 아래부터 바닥까지 아주 옅은 선, 옆 칸이 없으면 막대가 본문 바탕·선 없음', () => {
+test('막대와 옆 칸: 막대는 위 막대 아래에서 시작하는 떠 있는 유리 면(칸 76, 목록을 접어도 같은 너비), 옆 칸은 바탕 위', () => {
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const home = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
-  assert.match(styles, /\.rail \{ position: relative; width: 48px;[^}]*background: var\(--side-bg\); padding-bottom: 8px; \}/);
+  assert.match(styles, /\.rail \{ position: relative; isolation: isolate; width: var\(--rail-col\); flex: none; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 6px 8px 14px 16px; \}/);
   assert.doesNotMatch(styles.match(/\.rail \{[^}]*\}/)[0], /border-right/);
-  assert.match(styles, /\.rail::after \{ content: ''; position: absolute; top: 40px; bottom: 0; right: 0; width: 1px; background: var\(--side-line\);/);
   // 막대·목록 바탕은 불투명(밝게 #ebe4d9, 어둡게 #24201c), 그 사이 선은 글자색 10%. 값은 theme/tokens.css 에만 있음
   const tokens = readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8');
   assert.match(tokens, /--side-bg: #ebe4d9;\n\s+--side-line: rgba\(31,27,22,\.1\);/);
   assert.match(tokens, /--side-bg: #24201c;\n\s+--side-line: rgba\(239,233,222,\.1\);/);
   assert.match(tokens, /--bg: #1c1916;/);
   assert.doesNotMatch(styles + home, /sidebar-glass/);
-  // 옆 칸이 없거나 닫히는 중(data-list="closed")이면 막대는 본문 바탕, 사이 선 없음(첫 프레임에 바로 바뀜, 색이 서서히 바뀌지 않음)
-  const collapsed = String.raw`.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .rail`;
-  assert.ok(styles.includes(`${collapsed} { background: var(--bg); }`));
-  assert.ok(styles.includes(`${collapsed}::after { opacity: 0; }`));
+  // 목록이 없거나 접히거나 닫히는 중이어도 막대 칸은 같은 너비·같은 면(목록 유무로 막대 바탕·너비를 바꾸는 규칙이 없음)
+  assert.doesNotMatch(styles + readFileSync(new URL('../src/shell.css', import.meta.url), 'utf8'), /\)\) > \.rail/);
   assert.doesNotMatch(styles.match(/\.rail \{[^}]*\}/)[0], /transition/);
-  // 지금 화면 단추: 열림은 흰 타일(옅은 테두리), 접힘은 옅은 회색 타일
-  assert.match(styles, /\.rail-btn\.on \{ background: var\(--rail-on\); box-shadow: 0 0 0 1px var\(--rail-on-ring\); color: var\(--ink\); \}/);
-  assert.ok(styles.includes(`${collapsed} .rail-btn.on { background: var(--rail-on-closed); box-shadow: none; }`));
+  // 지금 화면 표시는 강조색 채움 하나(.slide-thumb.tile), 열린 메뉴의 단추는 중립 동그라미
+  assert.match(styles, /\.rail-btn\.on \{ background: var\(--rail-on\); color: var\(--ink\); \}/);
+  assert.match(readFileSync(new URL('../src/interact.css', import.meta.url), 'utf8'), /\.slide-thumb\.tile \{ background: var\(--accent\); box-shadow: var\(--shadow-thumb\); border-radius: var\(--r-chrome\); \}/);
   assert.match(styles, /\.sidebar \{ position: relative; z-index: 1; width: var\(--side-w\);[^}]*background: var\(--side-bg\); border-right: 1px solid var\(--line-soft\); \}/);
   assert.match(home, /\.solo-list \{ position: relative; width: var\(--side-w\);[^}]*border-right: 1px solid var\(--line-soft\); background: var\(--side-bg\); \}/);
   // 에이전트 목록 자리는 본문 바탕을 비워 막대·대화 목록과 같은 창 바탕 위에 놓임
@@ -354,7 +351,7 @@ test('칸 하나 = 카드 하나: 탭 줄이 카드 위를 가로로 다 쓰고,
   assert.doesNotMatch(shell, /> \.pane:not\(\.float\) \{ margin-left: var\(--gap-card\); \}/);
   assert.match(shell, /\.chat-pane > \.pane:not\(\.float\):not\(\.pane-ai\.left\), \.chat-pane > \.pane:not\(\.float\):not\(\.pane-ai\.left\) > \.side-panel \{ border-bottom-right-radius: var\(--r-in\); \}/);
   // 겹쳐 뜨는 옆 칸도 그 칸의 카드 안, 탭 줄 아래에서
-  assert.match(shell, /\.chat-pane > \.pane\.float \{ top: calc\(var\(--gap-card\) \+ 1px \+ var\(--tab-h\)\); right: calc\(var\(--gap-card\) \+ 1px\); bottom: calc\(var\(--gap-card\) \+ 1px\);/);
+  assert.match(shell, /\.chat-pane > \.pane\.float \{ top: calc\(1px \+ var\(--tab-h\)\); right: calc\(var\(--gap-card\) \+ 1px\); bottom: calc\(var\(--gap-card\) \+ 1px\);/);
   assert.match(shell, /\.chat-pane:not\(\[data-top\]\) > \.pane\.float \{ top: calc\(1px \+ var\(--tab-h\)\); \}/);
   assert.match(readFileSync(new URL('../src/workspace-layout.css', import.meta.url), 'utf8'), /calc\(var\(--pane-w, 100%\) - var\(--gap-card, 8px\) - 1px - var\(--float-w, 0px\)\)/);
 });

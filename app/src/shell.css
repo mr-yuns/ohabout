@@ -1,5 +1,5 @@
 /* 앱 틀(2026-12, 디자인 시안 ohabout-design.html 의 '앱 화면'): 바탕과 카드 두 겹, 대화 색 타일, 유리 면.
-   - 왼쪽 막대와 둘째 칸(대화 목록)은 창 바탕(--tray: 중성 바탕에 강조색이 옅게 배어 듦) 위에 선 없이 놓아요.
+   - 위 막대(두 칸 유리 카드)·왼쪽 막대(떠 있는 유리)는 창 바탕(--tray) 위에 떠 있고, 둘째 칸(대화 목록)은 카드 없이 바탕 위에 선 없이 놓아요.
    - 본문(대화)과 옆 칸(스레드·작업 공간/대화 정보·미리보기)은 둥근 카드(--r-lg, 1px 선, 옅은 그림자)로 띄우고, 창 가장자리·카드 사이는 8px 이에요.
    - 메뉴·말풍선·알림 줄·찾기·메시지 도구 막대처럼 떠 있는 면은 유리 면(--glass + 흐림, 윗선 밝은 테두리) 하나의 규칙이에요.
    styles.css·interact.css 뒤에 불러 같은 부품의 옛 정의를 이겨요(main.jsx). 움직임 곡선은 motion.css 토큰만, 스프링은 쓰지 않아요(interact.css 에만).
@@ -8,13 +8,11 @@
 :root {
   --cmp-radius: var(--r-xl); /* 입력칸: 떠 있는 카드라 한 단계 둥글게(14px) */
   --gap-card: 8px;
-  --r-in: calc(var(--r-lg) - 1px); /* 카드 안쪽 둥글기: 카드 테두리(1px) 안에서 바탕이 있는 것의 모서리 */
+  --r-in: calc(var(--r-panel) - 1px); /* 카드 안쪽 둥글기: 카드 테두리(1px) 안에서 바탕이 있는 것의 모서리 */
 }
 
 /* ---------- 바탕 ---------- */
 .app { background: var(--tray-img), var(--tray); }
-.rail { background: transparent; }
-.rail::after { display: none; }
 .sidebar { background: transparent; border-right: 0; }
 .solo-list { background: transparent; border-right: 0; }
 .main.home.solo:has(> .solo-body:not(.list-closed):not(.narrow)) { background: transparent; }
@@ -22,32 +20,43 @@
 .solo-list-foot { border-top: 0; }
 
 /* 바탕 위 표시의 둘레(배지·점)는 바탕색으로 */
-.rail-badge { box-shadow: 0 0 0 2px var(--tray); }
-.rail-badge.ok { background: var(--tray); }
-.space-switch.compact .space-dot, .rail-dot { box-shadow: 0 0 0 2px var(--tray); }
+.rail-badge { box-shadow: 0 0 0 2px var(--glass-solid, var(--bg)); }
+.rail-badge.ok { background: var(--bg); }
+.space-switch .space-dot, .rail-dot { box-shadow: 0 0 0 2px var(--bg); }
+
+/* ---------- 창 틀: 위 막대 + 떠 있는 왼쪽 막대 ---------- */
+/* 위 막대 자리(--top-h 62: 위 8 + 칸 46 + 아래 8)와 왼쪽 막대 칸(--rail-col 76)은 lib/layout.js TOP_H·RAIL_W 와 같은 값이에요. 신호등 자리 0~92 × 0~42 는 비워 둬요. */
+:root { --top-h: 62px; --rail-col: 76px; }
+.app { box-sizing: border-box; padding-top: var(--top-h); }
+.app.popout { padding-top: 0; }
+.topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 30; height: var(--top-h); box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 0 96px; }
+.topbar .glass { background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); }
+.topbar .chrome { box-shadow: var(--shadow-chrome); }
+.tb-ws, .tb-cmd { height: 46px; box-sizing: border-box; display: flex; align-items: center; border-radius: var(--r-chrome); color: var(--ink); font-size: var(--fs-md); transition: background var(--dur-fast), border-color var(--dur-fast); }
+.tb-ws { flex: none; width: var(--tb-ws); gap: 10px; padding: 0 14px 0 10px; text-align: left; position: relative; }
+.tb-ws.placeholder { pointer-events: none; }
+.tb-ws:hover, .tb-ws.open, .tb-cmd:hover { background: var(--surface); }
+.tb-ws .space-tile.lg { width: 30px; height: 30px; border-radius: var(--r-chrome); background: var(--chip); color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.tb-ws .space-tile.all { background: var(--chip); color: var(--ink); }
+.tb-ws .space-dot { position: absolute; top: 8px; left: 30px; }
+.tb-ws-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tb-ws > svg { flex: none; color: var(--muted); }
+.tb-cmd { flex: 1; min-width: 0; gap: 10px; padding: 0 14px 0 18px; color: var(--sub); text-align: left; }
+.tb-cmd > svg { flex: none; }
+.tb-cmd-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-cmd .kbds { margin-left: 0; flex: none; }
 
 /* ---------- 왼쪽 막대 ---------- */
-/* 워크스페이스 타일: 강조색 그라데이션(시안 .ws-tile) */
-.rail .space-switch.compact .space-tile.lg {
-  background: linear-gradient(140deg, var(--accent), color-mix(in srgb, var(--accent) 62%, #000)); color: var(--on-accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), var(--shadow-soft); border-radius: var(--r-md); font-weight: 600;
-}
-.rail .space-switch.compact:hover, .rail .space-switch.compact.open { background: transparent; }
-.rail .space-switch.compact:hover .space-tile.lg { filter: brightness(1.06); }
-/* 지금 화면 타일: 목록이 열렸든 접혔든 바탕 위 흰 타일 + 옅은 둘레(시안 .rail .thumb). 긴 선택자는 styles.css·interact.css 의 두 모양을 덮으려고 같은 선택자를 씀 */
-.rail .slide-thumb.tile,
-.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .rail .slide-thumb.tile { background: var(--surface); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
-.rail-btn.on,
-.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .rail .rail-btn.on { background: var(--surface); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); color: var(--accent-ink); }
-.rail-btn[aria-current="page"] { color: var(--accent-ink); }
-.rail-btn[aria-expanded="true"] { background: var(--side-on); color: var(--ink); box-shadow: none; }
-.rail-btn:hover:not(.on) { background: var(--side-hover); }
-/* 검색: 막대에는 두지 않아요. 대화 화면·에이전트 화면 모두 목록 머리 아래 찾기 칸(components/ListFind.jsx)이 맡고, ⌘K 는 어디서나 열려요.
-   화면을 바꾸거나 목록을 접을 때 막대 단추가 생겼다 사라지면 다른 단추 자리가 밀리기 때문이에요. */
-.rail .rail-tip:has(> .rail-search) { display: none; }
+/* 막대 면: 칸(76) 안 x 16~68, 위 막대 바로 아래부터 창 아래 8px 위까지. 유리 + 둘레 + 옅은 그림자(시안 .chrome) */
+.rail::before { content: ''; position: absolute; z-index: -1; inset: 0 8px 8px 16px; border-radius: var(--r-chrome); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-chrome); pointer-events: none; }
+/* 지금 화면: 강조색 채움 하나가 막대 위아래로 미끄러지고(시안 .thumb), 고른 단추 글자는 채움 위 글자색 */
+.rail-btn[aria-current="page"] { color: var(--on-accent); }
+.rail-btn:hover:not(.on):not([aria-current="page"]) { background: var(--side-hover); }
+.rail-btn[aria-expanded="true"] { background: var(--side-on); color: var(--ink); }
+/* 검색 단추는 막대에 없어요(위 막대의 입력창 칸이 맡음) */
 
 /* ---------- 둘째 칸(대화 목록) ---------- */
-.sidebar-top { padding: 0 8px 10px 14px; gap: 2px; }
+.sidebar-top { padding: 0 44px 0 14px; gap: 2px; } /* 오른쪽 44px 는 목록 접기 단추(.list-toggle) 자리 */
 .side-title { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; }
 .side-title .side-space-name { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
 .side-find {
@@ -126,12 +135,8 @@
    탭 줄(1줄, 모든 열)·본문(2줄 1열)·옆 칸(2줄 다음 열들)을 한 판에 놓아요. 카드의 테두리·바탕·그림자는 칸 안쪽 틀(::after, 뒤에 깔림)이 그리고,
    안의 것은 테두리 1px 안쪽(칸 여백 + 1px)에서 시작해요. 모서리는 바탕이 있는 것만 안쪽 둥글기(--r-in)로 깎아요. */
 .chat-desk { background: transparent; }
-.desk-canvas > .chat-pane { background: transparent; isolation: isolate; padding: calc(var(--gap-card) + 1px) calc(var(--gap-card) + 1px) calc(var(--gap-card) + 1px) 1px; display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, auto); grid-template-rows: auto minmax(0, 1fr); }
-.desk-canvas > .chat-pane:not([data-top]) { padding-top: 1px; }
-.desk-canvas > .chat-pane::after { content: ''; position: absolute; z-index: -1; inset: var(--gap-card) var(--gap-card) var(--gap-card) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-card); pointer-events: none; }
-.desk-canvas > .chat-pane:not([data-top])::after { top: 0; }
-/* 맨 위 칸 위의 8px 바탕 띠도 창을 끄는 자리 */
-.desk-canvas > .chat-pane[data-top]::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: var(--gap-card); -webkit-app-region: drag; }
+.desk-canvas > .chat-pane { background: transparent; isolation: isolate; padding: 1px calc(var(--gap-card) + 1px) calc(var(--gap-card) + 1px) 1px; display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, auto); grid-template-rows: auto minmax(0, 1fr); }
+.desk-canvas > .chat-pane::after { content: ''; position: absolute; z-index: -1; inset: 0 var(--gap-card) var(--gap-card) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); pointer-events: none; }
 .chat-pane > .chat-pane-main { grid-area: 1 / 1 / -1 / -1; background: var(--bg); border-radius: var(--r-in); overflow: hidden; } /* 탭 줄이 없는 빈 칸: 카드 전체 */
 .chat-pane > .chat-pane-main:has(> .chat-tabbar) { display: contents; }
 .chat-pane > .chat-pane-main > .chat-tabbar { grid-row: 1; grid-column: 1 / -1; min-width: 0; }
@@ -156,10 +161,10 @@
 :is(.chat-pane, .app.popout) > .pane > .split-handle::after { left: 4px; }
 :is(.chat-pane, .app.popout) > .pane > .split-handle.left::after { left: 3px; }
 /* 겹쳐 뜨는 옆 칸(자리가 모자랄 때)도 그 칸의 카드 안: 탭 줄 아래에서 카드 오른쪽·아래 테두리 안쪽까지, 본문 위에 떠요 */
-.chat-pane > .pane.float { top: calc(var(--gap-card) + 1px + var(--tab-h)); right: calc(var(--gap-card) + 1px); bottom: calc(var(--gap-card) + 1px); border-radius: 0 0 var(--r-in) var(--r-in); box-shadow: var(--shadow-pop); }
+.chat-pane > .pane.float { top: calc(1px + var(--tab-h)); right: calc(var(--gap-card) + 1px); bottom: calc(var(--gap-card) + 1px); border-radius: 0 0 var(--r-in) var(--r-in); box-shadow: var(--shadow-pop); }
 .chat-pane > .pane.float > .side-panel { border-radius: 0 0 var(--r-in) var(--r-in); overflow: hidden; }
 .chat-pane:not([data-top]) > .pane.float { top: calc(1px + var(--tab-h)); }
-.chat-pane:not(:has(> .chat-pane-main > .chat-tabbar)) > .pane.float { top: calc(var(--gap-card) + 1px); border-radius: 0 var(--r-in) var(--r-in) 0; }
+.chat-pane:not(:has(> .chat-pane-main > .chat-tabbar)) > .pane.float { top: 1px; border-radius: 0 var(--r-in) var(--r-in) 0; }
 .chat-pane:not([data-top]):not(:has(> .chat-pane-main > .chat-tabbar)) > .pane.float { top: 1px; }
 
 /* 옆 칸 위 [작업 공간 | 대화 정보]: 분절 단추(Seg) 모양, 고른 칸 흰 바탕이 미끄러져요(slideThumb 'chip') */
@@ -200,7 +205,7 @@
 .app.popout > .pane-scrim { inset: var(--gap-card); border-radius: var(--r-lg); }
 
 /* 에이전트 화면(다음 단계에서 다시 그림): 새 틀 안에서 깨지지 않게 세션 칸만 카드로 */
-.home-workarea .session-desk { margin: var(--gap-card) var(--gap-card) var(--gap-card) 0; border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-card); overflow: hidden; }
+.home-workarea .session-desk { margin: 0 var(--gap-card) var(--gap-card) 0; border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
 /* 에이전트 책상도 채널 칸과 같은 한 카드: 탭 줄이 카드 위를 다 쓰고 그 아래 [본문 | 작업 정보]. 작업 정보 칸의 첫 줄은 본문 머리 줄(.solo-head)과 같은 줄·같은 높이(--head-h)라 아래 선이 이어져요. */
 .desk-view .solo-main > .sinfo > .sinfo-head { height: var(--head-h); border-bottom-color: var(--line); }
 
@@ -376,23 +381,17 @@
 .palette-act b { color: var(--ink); font-weight: 500; }
 .palette-sep { width: 1px; height: 14px; background: var(--line-strong); }
 .sidebar .room-list { border-bottom: 0; }
-/* 목록 접기 단추: 신호등(y 23~35, electron/main.mjs)과 같은 가운데(y=29) */
-.list-toggle { top: 15px; }
 
 /* ---------- 신호등 자리와 목록을 접었을 때 ----------
    신호등은 macOS 가 그리고 OS 버전마다 너비가 달라요(예전 x 16~68, macOS 26 부터 16~76). 앱 본체가 실제 값을
-   --lights-start / --lights-end 로 넣어 줘요(electron/trafficLights.mjs). 아래 값은 그 전에 쓰는 기본값이에요.
-   신호등은 막대(48px)보다 넓어서, 옆에 목록이 없으면(⌘\ 로 접음·에이전트 목록 접음·좁은 창에서 겹쳐 여는 목록) 막대를
-   '왼쪽 여백 + 신호등 + 같은 오른쪽 여백' 너비로 넓혀요. 신호등이 막대 가운데에 놓이고, 본문 카드와 접기·펼치기 단추는
-   그 뒤에서 시작해 신호등과 겹치지 않아요. 옆 칸 너비 계산은 칸을 직접 재서 쓰므로(App 의 deskPaneW, Home 의 자기 너비) 따로 맞출 값이 없어요. */
+   --lights-start / --lights-end 로 넣어 줘요(electron/trafficLights.mjs). 신호등은 위 막대 줄(y 0~62)에 있고 막대는 그 아래에서 시작해서,
+   목록을 접어도 막대 칸 너비는 그대로(--rail-col)이고 겹칠 일이 없어요. 옆 칸 너비 계산은 칸을 직접 재서 쓰므로(App 의 deskPaneW, Home 의 자기 너비) 따로 맞출 값이 없어요. */
 html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 넣으므로 순서와 상관없이 그 값이 이겨요 */
-.app { --rail-wide: calc(var(--lights-end) + var(--lights-start)); }
-.rail { transition: width var(--list-dur) var(--list-ease); }
-.list-toggle { left: calc(var(--rail-wide) + 10px); } /* 목록을 열든 접든 같은 자리(넓어진 막대 바로 뒤 10px, 신호등 오른쪽): 여닫아도 단추가 움직이지 않아요 */
-.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .rail { width: var(--rail-wide); background: transparent; } /* styles.css 는 이때 막대를 본문 바탕(흰색)으로 바꾸지만, 새 틀에서는 접혀도 창 바탕 위에 둬요(카드만 떠 보이게) */
-.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .list-toggle { left: calc(var(--rail-wide) + 10px); }
+/* 목록 접기 단추: 목록이 열려 있으면 목록 머리 오른쪽 끝, 접혀 있으면 막대 바로 뒤(본문 카드 안 탭 줄 맨 앞). 둘 다 탭 줄 가운데 높이 */
+.list-toggle { top: calc(var(--top-h) + 5px); left: calc(var(--rail-col) + var(--side-w) - 40px); }
+.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .list-toggle { left: calc(var(--rail-col) + 10px); }
 .solo-body:is(.list-closed, .narrow) .session-desk-toolbar { padding-left: 42px; }
-@media (prefers-reduced-motion: reduce) { .rail, .list-toggle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .list-toggle { transition: none; } }
 /* 별도 창: 머리 줄 내용은 신호등 끝에서 4px 뒤부터(카드가 8px 안쪽에서 시작하므로 여백도 그만큼 줄여요) */
 .app.popout .room-header { padding-left: calc(var(--lights-end) + 4px); }
 
@@ -471,3 +470,7 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 /* 채팅 책상의 빈 칸(포커스)에 그리는 알림 띠: 실제 채팅의 띠와 같은 자리(머리 줄 52 아래) */
 .chat-blank { position: relative; }
 .chat-blank > .chat-strips { position: absolute; top: var(--head-h); left: 0; right: 0; z-index: 4; }
+
+/* ---------- 막대의 테마 창 ---------- 밝게·어둡게 고르기 아래 "Mac 설정을 따르기" 체크 한 줄 */
+.theme-pop-follow { display: flex; align-items: center; gap: 8px; padding: 8px 10px 2px; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
+.theme-pop-follow input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }

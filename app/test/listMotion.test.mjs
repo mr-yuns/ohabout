@@ -43,7 +43,7 @@ test('언제 움직이나: 열림 값이 바뀔 때만, 좁은 창·움직임 �
   assert.match(home, /const listEl = \(listOpen \|\| listMotion === 'closing'\) && <SessionList shown=\{!listSlot \|\| listShown\} beside=\{!!work\?\.canBeside\?\.\('agent'\)\} motion=\{listMotion\} onMotionEnd=\{endListMotion\}/);
 });
 
-test('닫히는 동안: 누를 수 없고 Tab·읽기 프로그램에서 빠지며, 막대는 첫 프레임에 본문 바탕', () => {
+test('닫히는 동안: 누를 수 없고 Tab·읽기 프로그램에서 빠짐(막대 칸은 목록 유무와 상관없이 같은 면)', () => {
   const side = read('src/components/Sidebar.jsx');
   assert.match(side, /data-list=\{motion === 'closing' \? 'closed' : 'open'\} inert=\{motion === 'closing' \|\| undefined\} aria-hidden=\{motion === 'closing' \|\| undefined\}/);
   assert.match(side, /onAnimationEnd=\{onListAnimEnd\(onMotionEnd\)\}/);
@@ -51,5 +51,5 @@ test('닫히는 동안: 누를 수 없고 Tab·읽기 프로그램에서 빠지�
   // 2026-11 불러오기 표시 통일: 줄 위 빛 물결(.solo-list.reading)을 없애 목록에 ' reading' 클래스가 붙지 않아요(읽는 내용 위에는 아무것도 흐르지 않음).
   assert.match(home, /<aside className=\{`solo-list\$\{motion \? ` list-\$\{motion\}` : ''\}\$\{swapFrom \? ' list-swap-in' : ''\}`\} inert=\{motion === 'closing' \|\| undefined\} aria-hidden=\{motion === 'closing' \|\| undefined\}/);
   assert.match(home, /solo-body\$\{listOpen \? '' : ' list-closed'\}/);
-  assert.match(read('src/styles.css'), /\.app:not\(:has\(> \.sidebar:not\(\[data-list="closed"\]\),/);
+  assert.doesNotMatch(read('src/styles.css'), /\.app:not\(:has\(> \.sidebar:not\(\[data-list="closed"\]\),[^\n]*> \.rail/);
 });
