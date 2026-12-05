@@ -94,7 +94,8 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
     const call = (method, params = {}) => cdp('call', method, JSON.stringify(params));
     const css = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
     const labels = firstLine ? '[el.innerText.trim(), el.innerText.trim().split(\'\\n\')[0].trim(), el.ariaLabel, el.title]' : '[el.innerText.trim(), el.ariaLabel, el.title]';
-    const button = (text, scope = 'button') => `[...document.querySelectorAll(${JSON.stringify(scope)})].find(el => el.getBoundingClientRect().width && ${labels}.includes(${JSON.stringify(text)}))`;
+    // includes: 글자가 들어 있기만 해도 찾음("홈 9"처럼 뒤에 숫자가 붙는 이름용)
+    const button = (text, scope = 'button', includes = false) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find(el => el.getBoundingClientRect().width && ${labels}.some(s => ${includes ? `typeof s === 'string' && s.includes(${JSON.stringify(text)})` : `s === ${JSON.stringify(text)}`}))`;
     // 모달·메뉴가 겹칠 때는 가려진 뒷단추를 누르지 않는다.
     async function click(find, description) {
       await call('Page.bringToFront');
@@ -136,7 +137,7 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
     };
     return {
       port, stop: () => stopClient(child), read, call, fill, key,
-      click: (text, scope) => click(button(text, scope), text), clickCss: (selector) => click(css(selector), selector),
+      click: (text, scope, includes) => click(button(text, scope, includes), text), clickCss: (selector) => click(css(selector), selector),
       clickInRow: (selector, value) => click(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.innerText.includes(${JSON.stringify(value)}))?.querySelector('button:not(:disabled)')`, '번호가 일치한 메시지 보기 요청'),
       has: (selector, ms) => until(async () => (await read(`!!${css(selector)}?.getBoundingClientRect().width`)) === true, selector, ms),
       gone: (selector) => until(async () => (await read(`!${css(selector)}`)) === true, selector + ' 닫힘'),
@@ -152,6 +153,13 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
     await ui.fill('#email', email);
     await ui.fill('#password', password);
     await ui.click('가입 신청하기');
+  };
+  // 이미 있는 계정으로 로그인합니다(견본 자료를 서버에 미리 넣어 둔 촬영용).
+  h.signin = async (ui, email, password) => {
+    await ui.has('#email');
+    await ui.fill('#email', email);
+    await ui.fill('#password', password);
+    await ui.click('로그인', 'form button');
   };
   // 첫 계정(관리자)이 가입한 뒤 홈이 뜨고 릴리스 노트가 열려 있으면 닫습니다.
   h.onboarding = async (ui) => {

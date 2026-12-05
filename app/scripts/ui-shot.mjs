@@ -4,11 +4,12 @@
 // 장면 파일(JSON 배열):
 //   { "name": "home", "size": [1176, 744], "theme": "light" | "dark", "steps": [ ... ] }
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
-//   { "click": "버튼 글자", "scope": "button" }   글자·aria-label·title 이 같은 단추를 실제 마우스로 누름(scope 는 선택자, 기본 button)
+//   { "click": "버튼 글자", "scope": "button" }   글자·aria-label·title 이 같은 단추를 실제 마우스로 누름(scope 는 선택자, 기본 button). "includes": true 면 글자가 들어 있기만 해도 찾음("홈 9" 같은 이름)
+//   { "clickIf": "글자", "scope": "선택자" }       그 단추가 있을 때만 누름
 //   { "clickCss": ".rail-me" }                     선택자로 찾은 요소를 누름
 //   { "fill": ["#선택자", "글자"] }                입력칸에 씀
 //   { "key": "Escape" }                            Escape · Enter · Tab 같은 키 하나
-//   { "eval": "document.title" }                   화면 안에서 식을 실행
+//   { "eval": "document.title", "print": true }  화면 안에서 식을 실행(print 면 결과를 출력)
 //   { "has": ".room-title" }                       그 요소가 보일 때까지 기다림
 //   { "wait": 500 }                                ms 만큼 기다림
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
@@ -17,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
+import { MEMOS, NOW, buildWorld, fixMemoTimes, makeClock } from './shotWorld.mjs';
 
 const args = process.argv.slice(2);
 const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '' };
@@ -36,24 +38,20 @@ await mkdir(resolve(opt.out), { recursive: true });
 
 const SETTLE = 450;
 const password = randomUUID();
-const h = await createHarness({ prefix: 'ohabout-ui-shot-', serverOptions: opt['server-options'] ? JSON.parse(opt['server-options']) : {} }); // 임시 서버 설정(예: 계정 삭제를 켠 서버 화면)
+const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜(shotWorld 의 NOW)에서 이어서 흐름
+// 임시 서버 설정(예: 계정 삭제를 켠 서버 화면). 서비스 봇은 켜 둠(ROOM_SERVICE_BOTS 와 같은 표지).
+const h = await createHarness({ prefix: 'ohabout-ui-shot-', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
 
-// 견본 자료: 가상 이름과 example.invalid 메일만 씁니다. 화면(렌더러)의 roomBridge.api 로 넣어서 앱이 직접 잠가 보냅니다.
+// 견본 자료 중 내 메모와 화면 시계: 화면(렌더러)의 roomBridge 로 넣어서 앱이 직접 잠가 보냅니다. 나머지(사람·채널·메시지)는 shotWorld.mjs 가 서버에 넣어요.
 const SEED = `(async () => {
-  const api = async (method, path, body) => { const r = await window.roomBridge.api(method, path, body); if (!r.ok) throw new Error(method + ' ' + path + ' ' + (r.error?.message || r.error)); return r.data; };
   const out = {};
   try {
-  try { out.space = (await api('POST', '/api/spaces', { name: '가나다 팀' })).space; } catch (e) { out.spaceError = String(e.message || e); } // 회사 관리자가 아니면 새로 못 만들어요(기본 워크스페이스에 만듦)
-  const spaceId = out.space?.id;
-  const rooms = [['배포 준비', ['이번 주 금요일에 배포해도 될까요?', '태그와 릴리스 노트는 제가 맡을게요']], ['점심방', ['오늘 점심 뭐 드실래요?']], ['디자인 고도화', ['시안 2안 올렸어요. 아이콘 굵기만 봐 주세요']], ['주간 회의', ['오늘 회의는 4시로 옮겨요']]];
-  out.rooms = [];
-  for (const [title, lines] of rooms) {
-    const { room } = await api('POST', '/api/rooms', { title, kind: 'discussion', ai: 'none', ...(spaceId ? { spaceId } : {}) });
-    for (const body of lines) await api('POST', '/api/rooms/' + room.id + '/messages', { kind: 'chat', body });
-    out.rooms.push(room.id);
-  }
-  for (const text of ['배포 체크리스트: 태그 → 릴리스 노트 → 공지 순서', '점심 예약: 12시 30분, 4명']) { try { await window.roomBridge.memoAdd(text, false); } catch {} }
-  return out;
+    // 화면의 "지금"을 기준 날짜로 옮김(날짜 구분선의 오늘·어제, 몇 분 전 같은 표시가 기준과 같아짐)
+    const shift = ${NOW} - Date.now();
+    const RealDate = Date;
+    window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
+    for (const m of ${JSON.stringify(MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
+    return out;
   } catch (e) { out.error = String(e.message || e); return out; }
 })()`;
 
@@ -71,11 +69,15 @@ async function openSession(port) {
 
 const steps = async (ui, list) => {
   for (const step of list) {
-    if (step.click) await ui.click(step.click, step.scope);
+    if (step.click) await ui.click(step.click, step.scope, step.includes);
     else if (step.clickCss) await ui.clickCss(step.clickCss);
     else if (step.fill) await ui.fill(step.fill[0], step.fill[1]);
+    else if (step.clickIf) { // 있을 때만 누름(앞 장면이 남긴 창을 닫는 용도)
+      const there = await ui.read(`[...document.querySelectorAll(${JSON.stringify(step.scope || 'button')})].some(el => el.getBoundingClientRect().width && [el.innerText.trim(), el.ariaLabel, el.title].some(s => typeof s === 'string' && s.includes(${JSON.stringify(step.clickIf)})))`);
+      if (there) await ui.click(step.clickIf, step.scope, true);
+    }
     else if (step.key) await ui.key(step.key, step.key.length === 1 ? 'Key' + step.key.toUpperCase() : step.key, { Escape: 27, Enter: 13, Tab: 9 }[step.key] || 0);
-    else if (step.eval) await ui.read(step.eval);
+    else if (step.eval) { const value = await ui.read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), "=>", JSON.stringify(value)); }
     else if (step.has) await ui.has(step.has);
     else if (step.wait) await delay(step.wait);
     else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
@@ -86,26 +88,34 @@ const steps = async (ui, list) => {
 try {
   await h.writeFakes();
   await h.startServer();
+  const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log });
+  console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000 });
-  await h.signup(ui, 'haneul@example.invalid', '김하늘', password);
+  await h.signin(ui, world.me.email, password);
   await h.onboarding(ui);
   const seeded = await ui.read(SEED);
-  console.log('견본 자료:', JSON.stringify(seeded));
+  console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
+  fixMemoTimes(h.server.db);
   await delay(1500);
+  await ui.clickCss('.space-switch'); // 견본 워크스페이스로 옮김
+  await ui.click('가나다 팀', '.space-menu-name');
+  await delay(2500);
   const session = await openSession(ui.port);
+  let failed = 0;
   for (const scene of picked) {
     const [width, height] = scene.size || [1176, 744];
     await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
     await delay(SETTLE);
-    await steps(ui, scene.steps || []);
+    try { await steps(ui, scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await session.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(file, Buffer.from(shot.result.data, 'base64'));
     console.log('저장:', file);
   }
+  if (failed) process.exitCode = 1;
 } finally {
   if (opt.keepOpen) { console.log('창을 열어 둡니다. Ctrl+C 로 끝내세요.'); await new Promise(() => {}); }
   await h.cleanup();
