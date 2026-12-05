@@ -15,12 +15,20 @@ const ok = (text) => console.log('확인 · ' + text);
 const press = async (ui, key, using) => {
   await ui.call('Page.bringToFront');
   const pid = h.children.at(-1).pid; // 점검 창을 맨 앞으로 올려야 글쇠가 그 창 메뉴로 가요
+  const front = async () => (await run('osascript', ['-e', 'tell application "System Events" to get unix id of first process whose frontmost is true'])).stdout.trim();
   await run('osascript', ['-e', `tell application "System Events"
     set frontmost of (first process whose unix id is ${pid}) to true
     delay 0.3
     keystroke "${key}" using {${using.join(', ')}}
   end tell`]);
+  if ((await front()) !== String(pid)) throw new Error('점검 창이 맨 앞에 있지 않아 글쇠가 다른 앱으로 갔을 수 있어요.');
 };
+
+// 손쉬운 사용 권한이 없으면 글쇠를 보내지 못해요: 먼저 알려 줍니다.
+try { await run('osascript', ['-e', 'tell application "System Events" to get name of first process']); } catch {
+  console.error('System Events 를 쓸 수 없어요. 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용에서 터미널(실행한 앱)을 켜 주세요.');
+  process.exit(2);
+}
 
 try {
   await h.writeFakes();
@@ -52,7 +60,18 @@ try {
   ok('⌘⇧H → 에이전트 목록으로 바뀜');
   await press(admin, 'b', ['command down', 'shift down']);
   await delay0();
-  ok('⌘⇧B → 서비스 봇을 끈 계정이라 아무 일도 없음(오류 없이 지나감)');
+  const stayed = await admin.read(`document.querySelector('.rail button[aria-current="page"]')?.getAttribute('aria-label') || ''`);
+  if (!stayed.includes('에이전트')) throw new Error(`⌘⇧B 로 화면이 바뀌었어요: ${stayed}`);
+  ok('⌘⇧B → 서비스 봇을 끈 계정이라 화면이 그대로(에이전트 목록)');
+
+  // ⌘⇧N: 작업 맡기기(에이전트 책상으로), ⌘⇧L: 밝게·어둡게
+  await press(admin, 'n', ['command down', 'shift down']);
+  await until(async () => (await admin.read(`document.querySelector('.rail button[aria-current="page"]')?.getAttribute('aria-label') || ''`)).includes('에이전트'), '⌘⇧N 에이전트 책상');
+  ok('⌘⇧N → 작업 맡기기(에이전트 책상)가 열림');
+  const dark0 = await admin.read(`matchMedia('(prefers-color-scheme: dark)').matches`);
+  await press(admin, 'l', ['command down', 'shift down']);
+  await until(async () => (await admin.read(`matchMedia('(prefers-color-scheme: dark)').matches`)) !== dark0, '⌘⇧L 밝기 바뀜');
+  ok('⌘⇧L → 밝게·어둡게가 바뀜');
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
