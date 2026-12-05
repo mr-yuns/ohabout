@@ -35,7 +35,7 @@ export const documentation = {
         ], [
           '팀에서 받은 초대 링크가 있다면 먼저 열어 초대받은 곳을 확인합니다.',
           '앱 로그인 화면에서 가입 신청 또는 가입하기를 고르고 이름, 이메일, 비밀번호를 입력합니다.',
-          '메일로 확인 번호가 오면 앱의 이메일 확인 번호에 입력합니다. 승인 대기로 표시되면 승인이 끝난 뒤 로그인합니다.',
+          '메일로 인증번호가 오면 앱의 이메일 인증번호에 입력합니다. 승인 대기로 표시되면 승인이 끝난 뒤 로그인합니다.',
         ]],
         ['first-message', '첫 메시지 보내기', [
           '한 사람과 이야기하려면 왼쪽의 다이렉트 메시지를 엽니다.',
@@ -49,7 +49,7 @@ export const documentation = {
     },
     'doc-home': {
       title: '홈과 알림',
-      description: '새 메시지, 응답을 기다리는 작업, 최근에 받은 알림을 확인합니다.',
+      description: '새 메시지와 응답을 기다리는 작업, 처리하거나 읽을 알림을 확인합니다.',
       sections: [
         ['home', '홈에서 이어서 보기', [
           '홈에는 내 메모, 안 읽은 것, 채널, 다이렉트 메시지, 에이전트가 있습니다. 서비스 봇을 사용할 때는 확인이 필요한 항목이 있을 때 홈에 표시됩니다.',
@@ -61,7 +61,7 @@ export const documentation = {
           '앱 아이콘의 배지와 macOS 알림은 읽지 않은 항목과 기기의 알림 설정에 따라 달라질 수 있습니다.',
         ], [
           '왼쪽의 종 모양 알림을 엽니다.',
-          '최근 알림에서 메시지를 선택하면 해당 채널, 다이렉트 메시지 또는 스레드로 이동합니다.',
+          '알림 목록에서 처리하거나 읽을 것만 확인합니다. 내 차례, 새 답글이 달린 스레드, 새 답변이 온 작업, 확인이 필요한 서비스 봇을 선택하면 해당 화면으로 이동합니다.',
           '내 차례에서 승인이나 응답을 기다리는 항목을 열고, 내용을 확인한 뒤 답합니다.',
         ]],
       ],
@@ -219,7 +219,7 @@ export const documentation = {
         ]],
         ['share-bot', '개인 작업과 봇 호출', [
           '홈의 작업에서 자료를 정리하거나 살펴본 뒤, 보여 줄 내용만 채널이나 다이렉트 메시지로 보낼 수 있습니다. 다른 사람이 내 봇을 부를 수 있게 하려면 개인 봇 설정을 확인하세요.',
-          '봇 호출을 받으려면 연결한 Mac에서 앱이 온라인이어야 합니다. 다른 사람의 호출 전에 확인을 요청받으면 앱의 설정에서 봇의 격리 상태를 확인하세요. 해당 에이전트 옆에서 격리 확인을 다시 실행할 수 있습니다.',
+          '봇 호출을 받으려면 연결한 Mac에서 앱이 온라인이어야 합니다. 다른 사람의 호출 전에 확인을 요청받으면 앱의 설정에서 봇의 안전 실행 상태를 확인하세요. 해당 에이전트 옆에서 안전 실행 확인을 다시 실행할 수 있습니다.',
         ]],
       ],
       links: [['doc-personal-bots', '개인 봇 설정'], ['doc-agent-workspace', '작업 공간에서 이어가기'], ['doc-troubleshooting', '에이전트 연결 문제 해결']],
@@ -405,7 +405,7 @@ export const documentation = {
         ]],
         ['bot', '봇이 답하지 않아요', [
           '먼저 메시지 입력란에 @를 입력해 봇이 목록에 보이는지 확인합니다. 개인 봇은 연결한 Mac과 앱이 켜져 있어야 하고 서비스 봇은 둔 곳, 멘션 호출 설정, 호출 권한과 실행 Mac의 온라인 상태를 확인하세요.',
-          '내 개인 봇이 다른 사람의 요청만 처리하지 못하면 해당 채널이나 다이렉트 메시지에서 다른 사람의 호출을 허용했는지 확인하고, 내 Mac에 온 승인 요청도 확인합니다. CLI 업데이트 이후라면 설정의 봇에서 격리 상태를 다시 확인할 수 있습니다.',
+          '내 개인 봇이 다른 사람의 요청만 처리하지 못하면 해당 채널이나 다이렉트 메시지에서 다른 사람의 호출을 허용했는지 확인하고, 내 Mac에 온 승인 요청도 확인합니다. CLI 업데이트 이후라면 설정의 봇에서 안전 실행 상태를 다시 확인할 수 있습니다.',
         ]],
         ['files', '보낸 파일이 보이지 않아요', [
           '받는 곳과 첨부 목록을 확인하세요. 문제가 반복되면 앱 버전과 문제가 난 시각, 화면에 나온 오류를 기록해 문의해 주세요.',
@@ -419,7 +419,7 @@ export const documentation = {
       sections: [
         ['product', '제품과 계정 문의', [
           '초대나 승인처럼 워크스페이스마다 정하는 내용은 초대한 사람 또는 워크스페이스 관리자에게 문의하세요. 앱 사용 문제와 개선 제안은 고객 지원 페이지에 있는 경로로 보낼 수 있습니다.',
-          '무엇을 하려 했는지, 문제가 난 시각과 앱 버전, 화면에 보인 오류를 함께 알려 주세요. 비밀번호, 연결 토큰, 메시지 원문을 보내지 않아도 시작할 수 있습니다.',
+          '무엇을 하려 했는지, 문제가 난 시각과 앱 버전, 화면에 보인 오류를 함께 알려 주세요. 비밀번호, 인증번호, 메시지 원문을 보내지 않아도 시작할 수 있습니다.',
         ]],
         ['security', '개인정보와 보안 문의', [
           '지원 페이지에 안내된 문의 경로를 사용하세요. 개인정보와 관련한 요청의 처리 범위는 개인정보처리방침에서 확인할 수 있습니다.',
@@ -475,7 +475,7 @@ export const documentation = {
     },
     'doc-home': {
       title: 'Home and notifications',
-      description: 'Find recent notifications, return to your work, and see where someone is waiting for you.',
+      description: 'Find new messages and tasks waiting for a reply, and the notifications you need to act on or read.',
       sections: [
         ['home', 'Pick up where you left off', [
           'Home brings together your memos, unread items, channels, direct messages and agent tasks. When service bots are enabled, items that need your attention appear on Home.',
@@ -487,7 +487,7 @@ export const documentation = {
           'App badges and macOS notifications depend on your unread activity and device settings.',
         ], [
           'Open the bell on the left to see your notifications.',
-          'Select a recent notification to go to its channel, direct message, or thread.',
+          'The notification list shows only what needs action or reading. Select your turn, a thread with new replies, a task with a new answer, or a service bot that needs review to open it.',
           'Open an item waiting for your input and read the request before responding or approving it.',
         ]],
       ],
@@ -645,7 +645,7 @@ export const documentation = {
         ]],
         ['share-bot', 'Use agents in tasks and chat', [
           'Start an agent task to look through material, then share the parts you choose in a channel or DM. Check your personal bot settings if you want others to be able to mention your agent.',
-          'Your Mac and the app must be online to answer bot mentions. If you are asked to approve other people’s requests before they run, open Bot settings and check the agent under Isolation status (격리 상태). You can run the check again from that list.',
+          'Your Mac and the app must be online to answer bot mentions. If you are asked to approve other people’s requests before they run, open Bot settings and check the agent under Safe run status (안전 실행 상태). You can run the check again from that list.',
         ]],
       ],
       links: [['doc-personal-bots', 'Set up your personal bot'], ['doc-agent-workspace', 'Continue in an agent workspace'], ['doc-troubleshooting', 'Troubleshoot agent connections']],
@@ -831,7 +831,7 @@ export const documentation = {
         ]],
         ['bot', 'A bot is not replying', [
           'Type @ in the conversation and check that the bot appears in the list. A personal bot needs its connected Mac and app online. For a service bot, check its placements, mention setting, caller permissions and whether the execution Mac is online.',
-          'If your personal bot only fails to answer other people, check who can call it in that conversation and look for an approval request on your Mac. After a CLI update, you can recheck Isolation status (격리 상태) under Bot settings.',
+          'If your personal bot only fails to answer other people, check who can call it in that conversation and look for an approval request on your Mac. After a CLI update, you can recheck Safe run status (안전 실행 상태) under Bot settings.',
         ]],
         ['files', 'I cannot see a shared file', [
           'Check the destination conversation and the list of attachments you sent. If the problem repeats, note the app version, the time, and the error shown before reaching out.',

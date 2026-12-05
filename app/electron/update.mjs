@@ -81,9 +81,9 @@ export function signatureOk(bytes, sigB64, publicKeys) {
  * @param {{ jsonBytes: Buffer, signature: string|null, publicKeys: string[], currentVersion: string }} input
  */
 export function verifyRelease({ jsonBytes, signature, publicKeys, currentVersion }) {
-  if (!publicKeys?.length) throw new UpdateError('no_key', '이 앱에는 업데이트 서명을 확인할 키가 없어요. 관리자에게 알려 주세요.');
-  if (!signature || !String(signature).trim()) throw new UpdateError('no_signature', '새 버전에 배포자 서명이 없어서 업데이트하지 않았어요. 관리자에게 알려 주세요.');
-  if (!signatureOk(jsonBytes, signature, publicKeys)) throw new UpdateError('bad_signature', '새 버전의 배포자 서명이 맞지 않아서 업데이트하지 않았어요. 관리자에게 알려 주세요.');
+  if (!publicKeys?.length) throw new UpdateError('no_key', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
+  if (!signature || !String(signature).trim()) throw new UpdateError('no_signature', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
+  if (!signatureOk(jsonBytes, signature, publicKeys)) throw new UpdateError('bad_signature', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
   let rel;
   try {
     rel = JSON.parse(Buffer.from(jsonBytes).toString('utf8'));
@@ -101,7 +101,7 @@ export function verifyRelease({ jsonBytes, signature, publicKeys, currentVersion
 /** 내려받은 zip 이 서명된 정보(크기·sha256)와 같은지 봅니다. */
 export function checkZip(buf, rel) {
   if (buf.length !== rel.size) throw new UpdateError('bad_size', '다운로드한 파일의 크기가 달라요. 다시 시도해 주세요.');
-  if (createHash('sha256').update(buf).digest('hex') !== rel.sha256) throw new UpdateError('bad_hash', '다운로드한 파일이 서명된 것과 달라요. 업데이트하지 않았어요.');
+  if (createHash('sha256').update(buf).digest('hex') !== rel.sha256) throw new UpdateError('bad_hash', '업데이트 파일이 깨졌어요. 업데이트를 다시 시도해 주세요.');
   return true;
 }
 
@@ -254,8 +254,8 @@ export function findBundle(dir) {
 
 /** 번들 식별자와 버전이 서명된 정보와 맞는지 봅니다. */
 export function checkBundle({ bundleId, version, minimumSystemVersion = '', currentMacos = '' }, rel) {
-  if (!BUNDLE_IDS.includes(bundleId)) throw new UpdateError('bad_bundle', '다운로드한 앱이 ohabout 앱이 아니어서 바꾸지 않았어요. 관리자에게 알려 주세요.');
-  if (version !== rel.version) throw new UpdateError('bad_bundle', '다운로드한 앱의 버전이 서명된 정보와 달라서 바꾸지 않았어요. 관리자에게 알려 주세요.');
+  if (!BUNDLE_IDS.includes(bundleId)) throw new UpdateError('bad_bundle', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
+  if (version !== rel.version) throw new UpdateError('bad_bundle', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
   if (minimumSystemVersion && currentMacos && !macosVersionAtLeast(currentMacos, minimumSystemVersion)) throw new UpdateError('unsupported_os', `이 앱은 macOS ${minimumSystemVersion} 이상이 필요해요. 현재 Mac은 macOS ${currentMacos}라 업데이트하지 않았어요.`);
   return true;
 }

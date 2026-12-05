@@ -324,7 +324,7 @@ test('2b: 주인 확인 기다림(waiting)은 맡아 둔 시간을 이어 가고
   }
 });
 
-test('2b: 격리 상태 표(botIsolation)는 본인만 쓰고 읽으며, 정해 둔 상태·글 길이로 정리돼요(사람 설정 맞추기에는 들지 않음)', async () => {
+test('2b: 안전 실행 상태 표(botIsolation)는 본인만 쓰고 읽으며, 정해 둔 상태·글 길이로 정리돼요(사람 설정 맞추기에는 들지 않음)', async () => {
   const put = await call('PUT', '/api/me/settings/botIsolation', { value: { at: '2026-11-30T12:00:00.000Z', platforms: [
     { id: 'kiro', state: 'ok', version: 'kiro-cli 3.6.1', at: '2026-11-30T12:00:00.000Z', why: '' },
     { id: 'claude', state: 'failed', why: 'x'.repeat(500) },

@@ -107,7 +107,7 @@ import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } f
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
 import { createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
-import { keyAskText, keyAskDetail, keyChangedNotice, keyDeniedText, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
+import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, keyDeniedText, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { FLOW_START_TEXT, foreignTitleOf } from '../core/flowStart.mjs';
 import { QUIT_EXIT_MS, aiBusy, quitPlan } from './quitPlan.mjs';
@@ -649,12 +649,13 @@ const trustAccount = () => ({ userId: vault.me?.userId, serverUrl: store.get('se
 vault.on('trust-broken', async (info = {}) => {
   // 왜 멈췄는지(missing: 서버에 없음, rollback: 이 Mac 이 확인한 번호보다 낮음, unreadable: 풀리지 않음)를 앱 로그에 남깁니다. 화면 문구는 그대로입니다.
   appLog.warn('keys', `열쇠 기억 확인이 필요해요: ${info.reason || ''}${info.local ? ' (이 Mac 사본과 다름)' : ''}`);
+  // 이 Mac 에 사본이 있어도 조용히 이어 가지 않고 사람이 정할 때까지 멈춥니다(취소하면 멈춘 채로 두고 다음 로그인에서 다시 묻습니다).
   if (trustAsk) return;
   const asked = { controller: new AbortController(), ...trustAccount() };
   trustAsk = asked;
   let answer = { ok: false };
   try {
-    answer = await confirmBox({ message: info.local ? '이 Mac의 구성원 확인 기록으로 이어 갈까요? 서버의 기록과 달라요.' : '구성원 확인 기록을 새로 만들까요? 서버의 기록을 열 수 없어요.', signal: asked.controller.signal });
+    answer = await confirmBox({ ...trustBrokenText(info), signal: asked.controller.signal });
   } catch { /* 로그아웃으로 닫힘 */ } finally {
     if (trustAsk === asked) trustAsk = null;
   }
@@ -699,7 +700,10 @@ async function reconcileDeletedAuthors() {
   if (generation !== vault.generation) return;
   const result = await content.reconcileDeletedAuthors(health.serverId, search.cachedAuthorIds());
   if (generation !== vault.generation) return;
-  if (result.unverified?.length) send('server:event', { type: 'account.cache.unverified' });
+  if (result.unverified?.length) {
+    appLog.info('account', `삭제된 계정의 글을 확인하지 못한 작성자가 ${result.unverified.length}명 있어요(알림은 띄우지 않음)`);
+    send('server:event', { type: 'account.cache.unverified' });
+  }
   if (!result.authors.length) return;
   await search.removeAuthors(result.authors);
   if (generation !== vault.generation) return;
@@ -1009,16 +1013,16 @@ const botMemory = new BotMemory({
 orchestrator.botMemory = botMemory;
 // 봇의 방 검색(3.1 의 5): 이 Mac 의 찾기 색인에서 그 방의 글 번호만 찾아요(내용은 봇 실행부가 서버에서 다시 받아 읽을 권한을 확인).
 orchestrator.searchRoom = (roomId, query, opts) => search.findInRoom(roomId, query, opts);
-// 격리 확인 결과(isolationStatus.mjs, docs/ACP.md "격리 실행"): 이 Mac 의 isolation.json. 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요.
+// 안전 실행 확인 결과(isolationStatus.mjs, docs/ACP.md "안전 실행"): 이 Mac 의 isolation.json. 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요.
 // 샌드박스 층 검사 도구는 /bin/zsh 예요(설치본은 runAsNode 퓨즈가 꺼져 앱 실행 파일을 node 로 띄울 수 없음, ai/isolation.mjs CHECKER).
 const isolationStatus = new IsolationStatus({
   file: join(app.getPath('userData'), 'isolation.json'), locate, env: childEnv(),
   runTurn: (id, prompt, o) => orchestrator.isolationProbe(id, prompt, o),
 });
 orchestrator.isolation = isolationStatus;
-// 앱이 켜질 때 남은 격리 임시 홈(로그인 토큰 사본)을 나이와 상관없이 지워요. 같은 Mac 의 다른 ohabout이 지금 쓰는 것(주인 표시의 프로세스가 살아 있음)은 빼요.
-try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) { appLog.warn('isolation', '남은 격리 임시 홈을 지우지 못했어요', e); }
-// 격리 실행이 끝난 뒤 알릴 것(로그인 토큰이 격리 안에서 바뀌었는데 원래 로그인에 돌려놓지 못함 → 다시 로그인이 필요할 수 있음)은 주인 Mac 알림으로 보여요.
+// 앱이 켜질 때 남은 안전 실행 임시 홈(로그인 토큰 사본)을 나이와 상관없이 지워요. 같은 Mac 의 다른 ohabout이 지금 쓰는 것(주인 표시의 프로세스가 살아 있음)은 빼요.
+try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) { appLog.warn('isolation', '남은 안전 실행 임시 홈을 지우지 못했어요', e); }
+// 안전 실행이 끝난 뒤 알릴 것(로그인 토큰이 격리 안에서 바뀌었는데 원래 로그인에 돌려놓지 못함 → 다시 로그인이 필요할 수 있음)은 주인 Mac 알림으로 보여요.
 onIsolationNotice((text) => {
   appLog.warn('isolation', text);
   if (Notification.isSupported() && !osNotifyOff()) new Notification({ title: '봇 플랫폼 로그인을 확인해 주세요', body: String(text).slice(0, 200) }).show();
@@ -1069,10 +1073,10 @@ const svcIpc = createSvcIpc({
   maxRuns: { get: () => store.get('svcBotsMaxRuns'), set: (n) => store.set('svcBotsMaxRuns', n) },
   google, googlePoller, gcloud: createGcloud({ env: () => childEnv() }),
 });
-// 폰도 같은 격리 상태 표를 보게 계정 설정(botIsolation)에 올려요(경로·지문은 빼고 상태·판·까닭만).
+// 폰도 같은 안전 실행 상태 표를 보게 계정 설정(botIsolation)에 올려요(경로·지문은 빼고 상태·판·까닭만).
 async function pushIsolation() {
   if (!orchestrator.me || !conn.connected) return;
-  try { await secureConn.api('PUT', '/api/me/settings/botIsolation', { value: { at: new Date().toISOString(), platforms: publicRows(await isolationStatus.list()) } }); } catch (e) { appLog.info('isolation', '격리 상태를 계정에 올리지 못했어요', e); }
+  try { await secureConn.api('PUT', '/api/me/settings/botIsolation', { value: { at: new Date().toISOString(), platforms: publicRows(await isolationStatus.list()) } }); } catch (e) { appLog.info('isolation', '안전 실행 상태를 계정에 올리지 못했어요', e); }
 }
 // "다른 사람이 내 봇 부르기"의 기본값(계정 설정 bot, 없으면 옛 gameReferee.allow). 대화마다 정한 값은 orchestrator 가 서버 구성원 줄에서 봐요(botOthersAllowed).
 // 끄면 남이 내 봇을 부르지 못하고(서버가 막음), "○○님의 봇, 게임 심판 봐줘"로 불러도 심판 게임을 올리지 않아요.
@@ -1536,7 +1540,7 @@ conn.on('status', (status) => {
     later(checkUpdate, 5000, 20000);
     later(fireScheduled, 2000, 5000); // 끊긴 동안·꺼져 있던 동안 시각이 된 예약 메시지(방 열쇠를 받은 뒤에 보내게 조금 늦춤)
     later(() => svcRunner.wake(), 3000, 8000); // 꺼져 있던 동안 쌓인 서비스 봇 요청(열쇠를 맞춘 뒤에 받게 조금 늦춤)
-    later(() => { void pushIsolation(); }, 4000, 10000); // 격리 상태 표(판이 바뀌어 다시 확인 필요가 된 것 포함)를 폰과 맞춤
+    later(() => { void pushIsolation(); }, 4000, 10000); // 안전 실행 상태 표(판이 바뀌어 다시 확인 필요가 된 것 포함)를 폰과 맞춤
   }
 });
 // 실시간 연결의 상태(붙는 중·연결됨·못 붙어 기다리는 중과 그 이유)를 화면에 그대로 알립니다. 끊긴 까닭은 기록에도 남깁니다.
@@ -2185,7 +2189,7 @@ handle('config:get', (e) => ({ serverUrl: store.get('serverUrl'), loggedIn: !!st
 // 지금 쓰던 새 폴더는 지우지 않고 옆으로 치워 둡니다.
 handle('local:adoptOld', async () => {
   if (!oldDataFound()) throw new Error('가져올 예전 자료가 없어요.');
-  if (oldAppRunning()) throw new Error('Collab Room 앱을 끈 뒤 다시 눌러 주세요.');
+  if (oldAppRunning()) throw new Error('이전 앱을 끈 뒤 다시 눌러 주세요.');
   const answer = await confirmBox({ message: '예전 자료를 가져오고 ohabout을 다시 열까요?' });
   if (!answer.ok) return { adopting: false };
   requestAdoptOld(app.getPath('appData'));
@@ -2256,7 +2260,7 @@ function recoveryConnection(expectedServer) {
   const check = () => {
     if (expectedServer !== serverUrl || serverUrl !== store.get('serverUrl') || epoch !== orchestrator.epoch ||
         orchestrator.me || store.get('token')) {
-      throw Object.assign(new Error('로그인 상태나 서버가 바뀌었어요. 복구 화면을 다시 열어 주세요.'), { code: 'session_changed' });
+      throw Object.assign(new Error('로그인 상태나 서버가 바뀌었어요. 화면을 다시 열어 주세요.'), { code: 'session_changed' });
     }
   };
   check();
@@ -2270,7 +2274,7 @@ handle('auth:recoveryStart', async ({ serverUrl, email } = {}) => {
 });
 function recoveryInput({ email, code, newPassword }) {
   return { email: cleanText(email, 320, '이메일').trim(),
-    code: cleanText(code, 8, '확인 번호'), newPassword: cleanText(newPassword, 1000, '비밀번호') };
+    code: cleanText(code, 8, '인증번호'), newPassword: cleanText(newPassword, 1000, '비밀번호') };
 }
 
 async function completeRecovery({ token, user, ...keys }, check) {
@@ -2311,7 +2315,7 @@ handle('auth:deviceRecoveryStart', async ({ sender }, { serverUrl, ...request } 
       { passwordMin: passwordMinOf(health) });
     if (deviceRecoveries.get(sender) !== entry) {
       ticket.cancel();
-      throw new Error('기기 복구 요청이 취소됐어요.');
+      throw new Error('새 기기 로그인 요청이 취소됐어요.');
     }
     entry.ticket = ticket;
     entry.timer = setTimeout(entry.destroy, Math.max(0, Date.parse(ticket.expiresAt) - Date.now()));
@@ -2330,10 +2334,10 @@ handle('auth:deviceRecoveryStatus', async ({ sender }) => {
 }, { sender: true });
 handle('auth:deviceRecoveryFinish', async ({ sender }) => {
   const entry = deviceRecoveries.get(sender);
-  if (!entry?.ticket) throw new Error('기기 복구 요청이 끝났어요. 다시 요청해 주세요.');
+  if (!entry?.ticket) throw new Error('새 기기 로그인 요청이 끝났어요. 다시 요청해 주세요.');
   const out = await entry.ticket.finish();
   const check = () => {
-    if (deviceRecoveries.get(sender) !== entry) throw new Error('복구 화면이 닫혔어요. 새 비밀번호로 로그인해 주세요.');
+    if (deviceRecoveries.get(sender) !== entry) throw new Error('화면이 닫혔어요. 새 비밀번호로 로그인해 주세요.');
     entry.check();
     dropDeviceRecovery(sender, entry);
   };
@@ -2367,13 +2371,13 @@ handle('app:logError', (payload) => {
 });
 handle('conn:reconnect', () => conn.reconnectManually());
 // 가입: 이 Mac 에서 열쇠 쌍을 만들고, 개인 열쇠를 비밀번호에서 나온 값으로 잠가 올립니다.
-// code: 가입 메일 확인 번호(서버가 /api/health 의 signupCode 로 필요하다고 알릴 때만 실음).
+// code: 가입 메일 인증번호(서버가 /api/health 의 signupCode 로 필요하다고 알릴 때만 실음).
 handle('auth:signup', async ({ email, name, password, title, code } = {}) => account.signup(authApi, { email: cleanText(email, 320, '이메일'), name: cleanText(name, 200, '이름'), password: cleanText(password, 1000, '비밀번호'), title: cleanText(title, 200, '직함'), ...(code ? { code: signupCode(code) } : {}) }, { passwordMin: await passwordMin() }));
-// 가입 메일 확인 번호 받기: 그 메일로 6자리 번호를 보내 달라고 서버에 부탁합니다(이미 쓰는 메일이어도 서버는 같은 답).
+// 가입 메일 인증번호 받기: 그 메일로 6자리 번호를 보내 달라고 서버에 부탁합니다(이미 쓰는 메일이어도 서버는 같은 답).
 handle('auth:signupCode', async (email) => conn.api('POST', '/api/signup/code', { email: cleanText(email, 320, '이메일') }));
 function signupCode(raw) {
   const code = String(raw ?? '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(code)) throw Object.assign(new Error('확인 번호 6자리를 입력해 주세요.'), { code: 'bad_code' });
+  if (!/^\d{6}$/.test(code)) throw Object.assign(new Error('인증번호 6자리를 입력해 주세요.'), { code: 'bad_code' });
   return code;
 }
 // park: 계정 전환으로 세워 둠(서버에서 로그아웃하지 않고, 계정 목록과 그 계정의 열쇠 파일은 남김. 화면은 부른 쪽이 정리).
@@ -2651,7 +2655,7 @@ handle('org:mainAdmin', async (id) => {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('사용자 번호가 맞지 않아요.');
   return conn.api('PATCH', `/api/org/admins/main/${id}`, {});
 });
-// 회사 관리자의 가입 승인 설정(autoApprove true 면 확인 번호를 거쳐 가입한 같은 회사 사람이 바로 들어옴). 회사 관리자인지는 서버가 확인.
+// 회사 관리자의 가입 승인 설정(autoApprove true 면 인증번호를 거쳐 가입한 같은 회사 사람이 바로 들어옴). 회사 관리자인지는 서버가 확인.
 handle('org:settings', async (autoApprove) => {
   needUser();
   if (typeof autoApprove !== 'boolean') throw new Error('설정 값이 맞지 않아요.');
@@ -3727,7 +3731,7 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
   return search.find(q, spaceId == null ? null : idNo(spaceId, '워크스페이스 번호'), 40, scope,
     () => !e.sender.isDestroyed() && searchRuns.get(e.sender) === run, filter);
 }, { sender: true });
-// 격리 상태 표(설정 › 봇 › 격리 상태): 대화 플랫폼마다 확인함·확인 전·다시 확인 필요·실패·설치 안 됨. [격리 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요.
+// 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태): 대화 플랫폼마다 확인함·확인 전·다시 확인 필요·실패·설치 안 됨. [안전 실행 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요.
 handle('isolation:list', async () => ({ supported: isolationSupported(), rows: await isolationStatus.list() }));
 handle('isolation:check', async (e, rawId) => {
   needUser();
@@ -3735,14 +3739,14 @@ handle('isolation:check', async (e, rawId) => {
   if (!id) throw new Error('알 수 없는 플랫폼이에요.');
   if (!(await isolationStatus.binOf(id))) throw new Error(`${platformName(id)}가 이 Mac에 설치되어 있지 않아요. 설치한 뒤 다시 눌러 주세요.`);
   if (!localAgentAllowed(id)) throw new Error(`${platformName(id)}를 설정 › 에이전트 연결에서 먼저 연결해 주세요.`);
-  if (!isolationSupported()) throw new Error('이 Mac에서 격리 실행을 할 수 없어요.');
+  if (!isolationSupported()) throw new Error('이 Mac에서 안전 실행을 할 수 없어요.');
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort('timeout'), 5 * 60e3);
   try {
     const job = isolationStatus.check(id, { signal: ac.signal });
     send('isolation:changed', { rows: await isolationStatus.list() }); // "확인하는 중"
     const row = await job;
-    appLog.info('isolation', `격리 확인: ${id} ${row?.state || ''}${row?.why ? ` (${row.why})` : ''}`);
+    appLog.info('isolation', `안전 실행 확인: ${id} ${row?.state || ''}${row?.why ? ` (${row.why})` : ''}`);
     return row;
   } finally {
     clearTimeout(timer);
@@ -3875,8 +3879,8 @@ handle('keys:replacementRequests', async () => {
 });
 handle('keys:replacementApprove', async ({ sender }, rawId) => {
   needUser();
-  if (Date.now() - (windowInput.get(sender) || 0) > INPUT_WINDOW_MS) throw new Error('설정에서 복구 승인 버튼을 직접 눌러 주세요.');
-  const requestId = cleanText(rawId, 43, '복구 요청');
+  if (Date.now() - (windowInput.get(sender) || 0) > INPUT_WINDOW_MS) throw new Error('설정에서 승인 버튼을 직접 눌러 주세요.');
+  const requestId = cleanText(rawId, 43, '로그인 요청');
   const me = vault.me;
   const epoch = orchestrator.epoch;
   const base = store.scopeBase();
@@ -3885,8 +3889,8 @@ handle('keys:replacementApprove', async ({ sender }, rawId) => {
   const request = out?.requests?.find(row => row.requestId === requestId);
   const current = () => !!serverId && store.scopeBase() === base && orchestrator.epoch === epoch && vault.me === me &&
     !!me?.signKey && request?.serverId === serverId && request.userId === me.userId && Date.parse(request.expiresAt) > Date.now();
-  if (!current()) throw new Error('현재 계정의 유효한 복구 요청을 찾지 못했어요.');
-  const message = '이 계정의 새 기기 복구를 승인할까요?';
+  if (!current()) throw new Error('현재 계정의 유효한 로그인 요청을 찾지 못했어요.');
+  const message = '새 기기의 로그인을 승인할까요?';
   let approved;
   if (devEnv('ROOM_TEST_AUTO')) approved = (await confirmBox({ message })).ok;
   else {
@@ -3898,13 +3902,13 @@ handle('keys:replacementApprove', async ({ sender }, rawId) => {
     approved = result.response === 1;
   }
   if (!approved) return { approved: false };
-  if (!current()) throw new Error('계정이 바뀌었거나 복구 요청이 끝났어요.');
+  if (!current()) throw new Error('계정이 바뀌었거나 로그인 요청이 끝났어요.');
   await account.keyReplacementProof(conn.api.bind(conn), { ...request, signKey: me.signKey });
   return { approved: true };
 }, { sender: true });
 handle('keys:replacementReject', async (rawId) => {
   needUser();
-  const requestId = cleanText(rawId, 43, '복구 요청');
+  const requestId = cleanText(rawId, 43, '로그인 요청');
   return conn.api('POST', '/api/me/key-replacement-reject', { requestId });
 });
 // 거절한 요청(설정 › 계정): 실수로 누른 거절을 되돌릴 수 있게 목록과 [다시 확인]을 둡니다. 되돌리기는 거절 기록만 지우고,

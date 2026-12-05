@@ -130,7 +130,7 @@ test('기존 기기는 새 계정 열쇠 묶음에 만료가 짧은 교체 증�
   assert.equal(e2ee.verify(identity.signPublicKey, canonical, identity.replacementProof.signature), false);
 });
 
-test('신뢰 기기 복구 요청은 확인 번호·새 공개 열쇠·서명 승인 뒤에만 상태가 바뀐다', async (t) => {
+test('신뢰 새 기기 로그인 요청은 인증번호·새 공개 열쇠·서명 승인 뒤에만 상태가 바뀐다', async (t) => {
   const { raw, member, login, call, latestCode } = await setup(t);
   const user = await member('device-request@example.com');
   const old = await login(user.email);
@@ -162,7 +162,7 @@ test('신뢰 기기 복구 요청은 확인 번호·새 공개 열쇠·서명 �
   assert.deepEqual(await raw('POST', '/api/password/recovery/device-status', { requestId }), { status: 200, state: 'expired' });
 });
 
-test('신뢰 기기 복구 요청은 요청 계정만 승인·거절할 수 있고 거절 뒤 재사용할 수 없다', async (t) => {
+test('신뢰 새 기기 로그인 요청은 요청 계정만 승인·거절할 수 있고 거절 뒤 재사용할 수 없다', async (t) => {
   const { raw, member, login, latestCode } = await setup(t);
   const user = await member('device-reject@example.com');
   const other = await member('device-other@example.com');

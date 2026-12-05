@@ -55,7 +55,7 @@ export function contextRing(entries = []) {
     const pct = usagePercent(u);
     // 답마다 붙던 막대(대화 길이·비용)를 없애고 이 링 하나로 모았습니다. 비용을 알면 마지막 답의 비용을 덧붙입니다.
     const cost = u.cost > 0 ? ` · 마지막 답 약 $${u.cost < 0.01 ? u.cost.toFixed(4) : u.cost.toFixed(2)}` : '';
-    return { pct, tone: usageTone(u), tip: `컨텍스트 ${pct}% 사용 · ${tokensShort(u.used)} / ${tokensShort(u.window)} 토큰${cost}`, u };
+    return { pct, tone: usageTone(u), tip: `기록 길이 ${pct}% · ${tokensShort(u.used)} / ${tokensShort(u.window)} 토큰${cost}`, u };
   }
   return null;
 }

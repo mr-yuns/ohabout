@@ -51,7 +51,7 @@ export function cardText(c) {
 
 /**
  * 올리기 전 비밀값 검사(secretText.mjs, 설계안 6.3): 가린 글을 돌려주고, 가린 뒤에도 남으면 withheld(올리지 않음).
- * known: 이번 격리 실행들이 옮긴 로그인 값(ai/isolation.mjs knownSecrets)
+ * known: 이번 안전 실행들이 옮긴 로그인 값(ai/isolation.mjs knownSecrets)
  */
 export function screen(text, known = []) {
   return screenBotAnswer(String(text ?? ''), { known });

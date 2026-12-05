@@ -201,7 +201,7 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
               const inner = (
                 <>
                   <div className="sinfo-ctx-top"><b>{ctx.pct}%</b><span className="hint">{n(ctx.used)} / {n(ctx.window)} 토큰</span>{canSplit && (<Icon.Chevron open={ctxOpen} size={12} />)}</div>
-                  <div className={`sinfo-bar ${ctx.tone}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ctx.pct} aria-label="컨텍스트"><i style={{ width: `${ctx.pct}%` }} /></div>
+                  <div className={`sinfo-bar ${ctx.tone}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ctx.pct} aria-label="기록 길이"><i style={{ width: `${ctx.pct}%` }} /></div>
                 </>
               );
               // Claude: 누르면 분류별(시스템·도구·메시지·메모리 등) 막대를 펼칩니다.
@@ -214,7 +214,7 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
         {!ctx && canSplit && entries?.length > 0 && <button type="button" className="link-btn sinfo-more" aria-expanded={ctxOpen} onClick={() => setCtxOpen(!ctxOpen)}>{ctxOpen ? '분류 접기' : '분류별로 보기'}</button>}
         {ctxOpen && canSplit && (
           ctxRows === undefined ? <p className="hint"><LoadingText text="확인하는 중" /></p> : !ctxRows?.rows.length ? <p className="hint">아직 분류를 알 수 없어요.</p> : (
-            <div className="sinfo-split" role="list" aria-label="컨텍스트 분류">
+            <div className="sinfo-split" role="list" aria-label="기록 길이 분류">
               {ctxRows.rows.map((r) => (
                 <div key={r.id || r.label} className={`sinfo-split-row ${r.kind}`} role="listitem">
                   <div className="sinfo-split-top"><span className="sinfo-name">{r.label}</span><span className="sinfo-state">{n(r.tokens)} · {r.pct}%</span></div>

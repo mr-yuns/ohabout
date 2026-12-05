@@ -174,7 +174,7 @@ export default function SettingsConnections({ conn, onToast }) {
           </div>
         )}
       </div>
-      <p className="conn-foot"><Icon.Lock size={12} />서버는 GitHub·Slack·GitLab·Jira 이벤트를 메모리에서 잠깐 보고 나만 풀 수 있게 잠가 둬요. 이메일·일정 내용은 서버를 지나지 않아요(Google 은 이 Mac 이 직접 확인해요).</p>
+      <p className="conn-foot"><Icon.Lock size={12} />서버는 GitHub·Slack·GitLab·Jira 이벤트를 메모리에서 잠깐 보고 나만 볼 수 있게 보호해 둬요. 이메일·일정 내용은 서버를 지나지 않아요(Google 은 이 Mac 이 직접 확인해요).</p>
     </>
   );
 }

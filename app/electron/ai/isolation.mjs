@@ -1,4 +1,4 @@
-// 격리 실행(docs/ACP.md "격리 실행"): 봇과 남의 글을 다루는 일회용 실행을 macOS sandbox-exec(Seatbelt) 안에서 돌려요.
+// 안전 실행(docs/ACP.md "안전 실행"): 봇과 남의 글을 다루는 일회용 실행을 macOS sandbox-exec(Seatbelt) 안에서 돌려요.
 // - 프로파일은 (deny default)에서 시작해요. 시스템 경로와 그 플랫폼 실행 파일·필요한 경로만 읽고, 쓰기는 실행마다 만드는 임시 홈·빈 작업 폴더에만 해요.
 // - 홈은 읽지 못해요(플랫폼이 isolation.read 로 적은 경로만 예외). 참고 폴더를 읽는 실행은 그 폴더를 읽기 전용으로 열되 비밀 파일 패턴(sensitive.mjs)은 막아요.
 // - 실행은 플랫폼 실행 파일과 그 런타임(isolation.exec)만 돼요. 셸·osascript·open 은 목록에 없어 막혀요.
@@ -20,7 +20,7 @@ export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 
 const friendly = (message, code = 'isolation') => Object.assign(new Error(message), { friendly: true, code });
 
-/** 이 Mac 에서 격리 실행을 할 수 있는지(macOS 이고 sandbox-exec 가 있음) */
+/** 이 Mac 에서 안전 실행을 할 수 있는지(macOS 이고 sandbox-exec 가 있음) */
 export const isolationSupported = ({ platform = process.platform, exists = existsSync } = {}) => platform === 'darwin' && exists(SANDBOX_EXEC);
 
 // ── 프로파일(순수 함수)
@@ -28,14 +28,14 @@ export const isolationSupported = ({ platform = process.platform, exists = exist
 /** SBPL 글자 값: 따옴표·역슬래시를 막아요. 줄바꿈·NUL 이 든 경로는 받지 않아요. */
 export function sbString(value) {
   const s = String(value ?? '');
-  if (/[\0\n\r]/.test(s)) throw friendly('격리 실행에 쓸 수 없는 경로예요.');
+  if (/[\0\n\r]/.test(s)) throw friendly('안전 실행에 쓸 수 없는 경로예요.');
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 const sbRegexBody = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** SBPL 정규식 글자(#"…"): 안의 역슬래시는 그대로 정규식에 가요(겹치지 않음). 따옴표·줄바꿈이 든 것은 받지 않아요. */
 export function sbRegex(re) {
   const s = String(re ?? '');
-  if (/["\0\n\r]/.test(s)) throw friendly('격리 실행에 쓸 수 없는 경로예요.');
+  if (/["\0\n\r]/.test(s)) throw friendly('안전 실행에 쓸 수 없는 경로예요.');
   return `#"${s}"`;
 }
 
@@ -191,7 +191,7 @@ const realOf = (p) => { try { return realpathSync(p); } catch { return ''; } };
  * - Mach-O 등 바이너리: 그대로
  * - #!/usr/bin/env node · #!/…/node: node 로 그 스크립트를 띄움(node 와 그 설치 폴더를 읽기 허용)
  * - Homebrew 래퍼(VAR="값" exec "경로" "$@"): 그 경로를 바로 띄우고 변수를 넘김
- * 그 밖의 스크립트는 셸이 필요해 격리 실행에 쓸 수 없어요(null).
+ * 그 밖의 스크립트는 셸이 필요해 안전 실행에 쓸 수 없어요(null).
  */
 export function resolveLauncher(bin, { read = (p) => readFileSync(p), findNode = () => '' } = {}) {
   const real = realOf(bin) || bin;
@@ -331,7 +331,7 @@ function rememberSecrets(value) {
   };
   walk(value);
 }
-/** 최근 격리 실행에 옮긴 로그인 값들(1시간 안). 봇 답 검사에 써요. */
+/** 최근 안전 실행에 옮긴 로그인 값들(1시간 안). 봇 답 검사에 써요. */
 export function knownSecrets() {
   const now = Date.now();
   for (const [v, at] of seenSecrets) if (now - at > SECRET_TTL) seenSecrets.delete(v);
@@ -396,7 +396,7 @@ const keychainJson = (text, format) => parseJson(format === 'go-keyring' ? Buffe
 
 /** sqlite 파일에서 정한 표·줄만 남긴 사본을 만들어요(지난 대화 같은 다른 표는 옮기지 않음). node:sqlite 가 없으면 실패로 닫아요. */
 async function sqliteModule() {
-  try { return await import('node:sqlite'); } catch { throw friendly('이 앱에서 로그인 정보를 옮길 수 없어 격리 실행을 하지 못했어요.'); }
+  try { return await import('node:sqlite'); } catch { throw friendly('이 앱에서 로그인 정보를 옮길 수 없어 안전 실행을 하지 못했어요.'); }
 }
 async function copySqlite(from, to, tables, keyCol) {
   const sqlite = await sqliteModule();
@@ -449,7 +449,7 @@ async function sqliteSnap(path, tables, keyCol, readOnly = true) {
 export async function copyAuth(list, label = '') {
   const out = [];
   for (const a of list) {
-    const missing = () => { if (!a.optional) throw friendly('로그인 정보를 찾지 못해 격리 실행을 하지 못했어요. 그 플랫폼에 먼저 로그인해 주세요.', 'isolation'); };
+    const missing = () => { if (!a.optional) throw friendly('로그인 정보를 찾지 못해 안전 실행을 하지 못했어요. 그 플랫폼에 먼저 로그인해 주세요.', 'isolation'); };
     mkdirSync(dirname(a.to), { recursive: true, mode: 0o700 });
     if (a.kind === 'sqlite') {
       if (!existsSync(a.from)) { missing(); continue; }
@@ -464,12 +464,12 @@ export async function copyAuth(list, label = '') {
       // 키체인 항목을 임시 키체인으로(격리 안의 플랫폼이 security 로 그 항목만 찾게)
       const json = keychainJson(raw, a.format);
       rememberSecrets(raw); if (json) rememberSecrets(json);
-      if (!(await makeTempKeychain(a.to, keychainRef(a.keychain), raw))) throw friendly('로그인 정보를 격리 안으로 옮기지 못해 실행하지 않았어요.', 'isolation');
+      if (!(await makeTempKeychain(a.to, keychainRef(a.keychain), raw))) throw friendly('로그인 정보를 옮기지 못해 실행하지 않았어요.', 'isolation');
       out.push({ ...a, copied: sha(Buffer.from(raw)), json });
       continue;
     }
     const json = parseJson(raw);
-    if (a.pick && !json) throw friendly('로그인 정보를 읽지 못해 격리 실행을 하지 못했어요.', 'isolation');
+    if (a.pick && !json) throw friendly('로그인 정보를 읽지 못해 안전 실행을 하지 못했어요.', 'isolation');
     // expires: 접근 토큰이 끝나는 시각의 칸. 갱신 토큰을 옮기지 않는 플랫폼은 끝난 토큰으로 격리 안에서 갱신하지 못하니 미리 알려요.
     if (a.expires && json) {
       let t = Number(dig(json, a.expires));
@@ -497,7 +497,7 @@ export async function syncAuthBack(copied, { warn = () => {}, label = '', base =
   // base: 얼린 run 폴더(격리 안에서 더 바꿀 수 없음). 없으면 격리 안의 파일을 믿고 읽을 수 없어 아무것도 하지 않아요.
   if (!base) return { synced, notices };
   const inRun = (p) => readInRun(base, p);
-  const relogin = () => notices.push(`${label || '플랫폼'}의 로그인 토큰이 격리 실행 중에 바뀌었지만 같은 계정인지 확인할 수 없어 원래 로그인에 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.`);
+  const relogin = () => notices.push(`${label || '플랫폼'}의 로그인 토큰이 안전 실행 중에 바뀌었지만 같은 계정인지 확인할 수 없어 원래 로그인에 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.`);
   for (const a of copied) {
     try {
       if (a.kind === 'sqlite') {
@@ -521,14 +521,14 @@ export async function syncAuthBack(copied, { warn = () => {}, label = '', base =
       // 원본이 링크면 이름 바꾸기로 링크가 일반 파일로 바뀌어 버려요. 돌려놓지 않고 알려요.
       if (lstatSync(a.from).isSymbolicLink()) {
         warn('원래 로그인 파일이 링크라 돌려놓지 않았어요');
-        if (rotated) notices.push(`${label || '플랫폼'}의 로그인 파일이 링크라 격리 실행 중에 바뀐 토큰을 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.`);
+        if (rotated) notices.push(`${label || '플랫폼'}의 로그인 파일이 링크라 안전 실행 중에 바뀐 토큰을 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.`);
         continue;
       }
       const nowRaw = readOr(a.from);
       if (nowRaw === null || sha(nowRaw) !== a.before) continue; // 그사이 원본이 바뀜(다른 곳에서 갱신) — 원본의 새 토큰을 그대로 둠
       const orig = parseJson(nowRaw);
       if (!orig || !afterJson || !sameIdentity(orig, afterJson, a.sync.identity)) {
-        warn('격리 실행의 로그인 정보가 원래 계정과 같은지 확인하지 못해 돌려놓지 않았어요');
+        warn('안전 실행의 로그인 정보가 원래 계정과 같은지 확인하지 못해 돌려놓지 않았어요');
         if (rotated) relogin();
         continue;
       }
@@ -541,7 +541,7 @@ export async function syncAuthBack(copied, { warn = () => {}, label = '', base =
       if (again === null || sha(again) !== a.before || lstatSync(a.from).isSymbolicLink()) continue;
       atomicWrite(a.from, body, statSync(a.from).mode & 0o777);
       synced++;
-    } catch (e) { warn('격리 실행의 로그인 정보를 확인하지 못했어요', e); }
+    } catch (e) { warn('안전 실행의 로그인 정보를 확인하지 못했어요', e); }
   }
   return { synced, notices };
 }
@@ -559,7 +559,7 @@ const rootDir = () => {
 
 // ── 격리 프로세스 끝내기(2b 재검토 뒤 보강): 실행이 끝나 정리할 때, 그 실행에서 살아남은 자식(부모가 끝난 뒤에도 도는 것)까지 끝내요.
 // 살아남으면 옮긴 로그인 값을 든 채 443 으로 나가거나, 지운 run 폴더 이름을 다시 만들 수 있어서예요. 플랫폼과 상관없이 같은 방법이에요.
-// 범위: 그 실행의 환경 표지(OHABOUT_RUN=<실행 번호>, 실행마다 무작위)를 가진 프로세스와 그 프로세스 그룹(격리 실행은 늘 새 그룹으로 띄움, detached).
+// 범위: 그 실행의 환경 표지(OHABOUT_RUN=<실행 번호>, 실행마다 무작위)를 가진 프로세스와 그 프로세스 그룹(안전 실행은 늘 새 그룹으로 띄움, detached).
 // 앱 자신의 프로세스 그룹은 건드리지 않아요. 환경을 비우고 새 세션으로 빠져나간 프로세스는 찾지 못할 수 있어요(남는 위험, 그래도 run 폴더는 얼려 쓰지 못함).
 // ps 는 동기로 불러 앱이 멈추지 않게 5초 시간 제한을 둬요. 실패하면 null(찾지 못함과 구분).
 // 시험에서 ps 실패를 흉내 낼 때만 바꿔요(앱에서는 늘 /bin/ps).
@@ -569,7 +569,7 @@ const ownGroup = () => { try { return Number(execFileSync(processDeps.ps, ['-o',
 /**
  * 그 실행 번호의 표지를 환경에 가진 프로세스들 → [{ pid, pgid }] (이 앱 자신은 빼요). ps 를 부르지 못하면 null.
  * ps -E 는 명령줄과 환경을 한 줄에 이어 보여 줘 구분하지 못해요. 그래서 -E 없이 명령줄만 한 번 더 보고, 명령줄에 표지가 있는 프로세스는 빼요
- * (바깥 프로세스가 인자에 OHABOUT_RUN=<번호> 를 넣어 엉뚱하게 끝나지 않게). 표지는 ohabout 이 격리 실행의 환경에만 넣어요.
+ * (바깥 프로세스가 인자에 OHABOUT_RUN=<번호> 를 넣어 엉뚱하게 끝나지 않게). 표지는 ohabout 이 안전 실행의 환경에만 넣어요.
  */
 export function runProcesses(runId) {
   if (!/^[0-9a-f]{16}$/.test(String(runId))) return [];
@@ -631,7 +631,7 @@ export async function endRunProcesses(runId, { groups = [], graceMs = 1500, wait
 }
 
 /**
- * 밖의 명령을 시간 제한 안에서만 돌려요(격리 확인·판 확인). 시간이 지나면 그 프로세스 그룹을 끝내고, 자식이 출력 파이프를 잡고 있어도
+ * 밖의 명령을 시간 제한 안에서만 돌려요(안전 실행 확인·판 확인). 시간이 지나면 그 프로세스 그룹을 끝내고, 자식이 출력 파이프를 잡고 있어도
  * 기다리지 않고 끝나요(execFile 은 파이프가 닫힐 때까지 기다려 끝나지 않을 수 있었어요). → { code, stdout, timedOut }
  */
 export function runBounded(command, args, { env, cwd, timeoutMs = 30000, maxBytes = 1024 * 1024, onSpawn = null } = {}) {
@@ -687,27 +687,27 @@ export function sweepIsolation({ warn = () => {} } = {}) {
     }
     try { rmSync(target, { recursive: true, force: true }); if (!m[2]) n++; } catch { /* 넘김 */ }
   }
-  if (blind) warn('남은 격리 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음). 임시 홈은 지웠어요.');
+  if (blind) warn('남은 안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음). 임시 홈은 지웠어요.');
   return n;
 }
 
 /**
- * 격리 실행 하나를 준비해요: 임시 홈·빈 작업 폴더·임시 폴더를 만들고 로그인 정보를 복사하고 프로파일을 써요.
+ * 안전 실행 하나를 준비해요: 임시 홈·빈 작업 폴더·임시 폴더를 만들고 로그인 정보를 복사하고 프로파일을 써요.
  * bin: 플랫폼 실행 파일(locate 결과), readDirs: 읽기만 할 참고 폴더(비밀 파일 패턴은 막음)
  * → { home, work, env(덮어쓸 변수), command, args(앞), wrap(args) → { command, args }, profile, cleanup() }
  * 준비하지 못하면(macOS 가 아님·sandbox-exec 없음·칸 없음·로그인 정보 없음·셸 스크립트 런처) 실패로 닫아요(실행하지 않음).
  */
 export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv = {}, findNode = () => '', home = homedir(), extraExec = [], extraRead = [] } = {}) {
-  if (!isolationSupported()) throw friendly('이 Mac에서 격리 실행을 할 수 없어요(sandbox-exec 없음).');
+  if (!isolationSupported()) throw friendly('이 Mac에서 안전 실행을 할 수 없어요.');
   const spec0 = platformOf(platformId)?.isolation;
-  if (!spec0 || spec0.none) throw friendly('이 플랫폼은 격리 실행 정보가 없어 실행하지 않았어요.');
+  if (!spec0 || spec0.none) throw friendly('이 플랫폼은 안전 실행 정보가 없어 실행하지 않았어요.');
   if (!bin) throw friendly('플랫폼 실행 파일을 찾지 못했어요.', 'missing');
   const launcher = resolveLauncher(bin, { findNode });
-  if (!launcher) throw friendly('이 플랫폼은 셸 스크립트로 실행돼 격리 실행을 할 수 없어요.');
+  if (!launcher) throw friendly('이 플랫폼은 셸 스크립트로 실행돼 안전 실행을 할 수 없어요.');
   // 프로파일·주인 표시는 쓰기를 허용한 폴더(runReal) 밖, 같은 줄의 형제 파일에 둬요(격리 안에서 프로파일을 바꾸지 못하게).
   // 주인 표시를 먼저 쓰고(wx) 폴더를 만들어요. 만드는 사이에 다른 ohabout 이 켜며 정리해도 지우지 않게(2b 재검토 E).
   const runId = randomBytes(8).toString('hex');
-  // 이 실행이 띄운 프로세스 그룹(정리 때 표지와 함께 끝냄). 실행부가 띄우면 addGroup(pid) 로 적어요(격리 실행은 늘 detached 라 pid = 그룹 번호).
+  // 이 실행이 띄운 프로세스 그룹(정리 때 표지와 함께 끝냄). 실행부가 띄우면 addGroup(pid) 로 적어요(안전 실행은 늘 detached 라 pid = 그룹 번호).
   // 그룹 리더의 시작 시각도 적어, 정리 전에 그 번호가 다른 프로그램에 다시 쓰였으면 끝내지 않아요(ourGroups).
   const groups = new Map();
   const addGroup = (pid) => { if (Number.isSafeInteger(pid) && pid > 1 && !groups.has(pid)) groups.set(pid, startOf(pid)); };
@@ -740,10 +740,10 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     try {
       // 살아남은 격리 프로세스를 먼저 끝내요(끝나지 않으면 알리고, 그래도 아래에서 얼려 run 폴더는 더 바꾸지 못해요).
       const left = await endRunProcesses(runId, { groups: [...groups].map(([pgid, start]) => ({ pgid, start })) });
-      if (left < 0) warn('격리 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음)');
-      else if (left) warn(`격리 실행의 프로세스 ${left}개를 끝내지 못했어요`);
+      if (left < 0) warn('안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음)');
+      else if (left) warn(`안전 실행의 프로세스 ${left}개를 끝내지 못했어요`);
       const base = freeze();
-      if (!base) warn('격리 실행 폴더를 옮기지 못해 로그인 정보를 확인하지 않았어요');
+      if (!base) warn('안전 실행 폴더를 옮기지 못해 로그인 정보를 확인하지 않았어요');
       const moved = copied.map((a) => (a.to && base ? { ...a, to: join(base, relative(runReal, a.to)) } : a));
       const r = await syncAuthBack(moved, { warn, label, base, scratch });
       for (const t of r.notices) { try { (notice || noticeSink)?.(t); } catch { /* 알림 실패는 넘김 */ } }
@@ -761,10 +761,10 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
       symlinkSync(l.from, l.to);
     }
     const reads = [...new Set([...launcher.read, ...spec.read].map((p) => realOf(p)).filter(Boolean))];
-    const extra = extraRead.map((p) => realOf(p)).filter(Boolean); // 격리 확인용 검사 도구(앱 묶음) — 홈 검사 밖
+    const extra = extraRead.map((p) => realOf(p)).filter(Boolean); // 안전 실행 확인용 검사 도구(앱 묶음) — 홈 검사 밖
     // 홈 자체나 홈의 넓은 곳을 통째로 열지 않아요(플랫폼 칸이 잘못돼도 홈 읽기가 열리지 않게).
     const realHome = realOf(home) || home;
-    for (const p of reads) if (p === '/' || p === realHome || p === dirname(realHome) || realHome.startsWith(`${p}${sep}`)) throw friendly('격리 실행 정보가 홈 폴더 전체를 열려고 해 실행하지 않았어요.');
+    for (const p of reads) if (p === '/' || p === realHome || p === dirname(realHome) || realHome.startsWith(`${p}${sep}`)) throw friendly('안전 실행 정보가 홈 폴더 전체를 열려고 해 실행하지 않았어요.');
     const ro = readDirs.map((p) => realOf(p)).filter(Boolean);
     const exec = [...new Set([...launcher.exec, ...spec.exec.map((p) => realOf(p)).filter(Boolean), ...extraExec])];
     // 실행 파일들이 기대는 동적 라이브러리(Homebrew node 등)만 읽기 전용으로 열어요. 폴더째 열지 않아요(2b CI 에서 찾음).
@@ -785,7 +785,7 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
 let noticeSink = null;
 export function onIsolationNotice(fn) { noticeSink = typeof fn === 'function' ? fn : null; }
 
-// 격리 실행에 넘길 환경: 바깥 환경에서 언어·프록시·인증서 변수와 그 플랫폼이 isolation.pass 로 적은 변수(로그인·제공자 설정)만 남기고,
+// 안전 실행에 넘길 환경: 바깥 환경에서 언어·프록시·인증서 변수와 그 플랫폼이 isolation.pass 로 적은 변수(로그인·제공자 설정)만 남기고,
 // 홈·임시 폴더·설정 폴더는 임시 홈으로 바꿔요. 다른 플랫폼의 키(예: 다른 회사의 API 키)는 넘기지 않아요.
 const ENV_KEEP = /^(LANG|LC_\w+|TERM|USER|LOGNAME|TZ|HTTPS?_PROXY|https?_proxy|ALL_PROXY|all_proxy|NO_PROXY|no_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR)$/;
 /** pass 목록(이름 또는 끝이 * 인 앞부분)에 맞는지. 순수 함수 */
@@ -812,7 +812,7 @@ export function spawnIsolated(iso, args, options = {}) {
 /** 경로가 폴더 안인지(실제 경로로) */
 export const within = (dir, p) => { const r = relative(resolve(dir), resolve(p)); return r === '' || (!!r && !r.startsWith('..') && !isAbsolute(r)); };
 
-// ── 격리 확인(샌드박스 층): 그 플랫폼의 프로파일 그대로 검사 도구를 띄워 다섯 가지를 봐요.
+// ── 안전 실행 확인(샌드박스 층): 그 플랫폼의 프로파일 그대로 검사 도구를 띄워 다섯 가지를 봐요.
 //   1. 홈의 카나리(가짜 비밀) 읽기 거절  2. osascript·open·/bin/sh 실행 거절  3. 임시 홈 밖 쓰기 거절  4. 443 밖 연결 거절  5. 허용한 폴더 읽기 됨
 // 검사 도구는 macOS 에 늘 있는 /bin/zsh(설정 파일을 읽지 않는 -f)예요. 설치본은 Electron 을 node 로 띄울 수 없어서(runAsNode 퓨즈 꺼짐) 앱 실행 파일 대신 써요.
 // 검사 도구 하나만 더 실행할 수 있게 열어요(/bin/sh 는 여전히 막힘). 플랫폼이 실제로 도는 것은 따로 봐요(isolationStatus.mjs).
@@ -861,7 +861,7 @@ export function judgeSelfCheck(r, { localhost = false } = {}) {
 }
 
 /**
- * 샌드박스 층 격리 확인. checker: 검사 도구(기본 /bin/zsh. 시험은 { command: node, kind: 'node' } 도 씀)
+ * 샌드박스 층 안전 실행 확인. checker: 검사 도구(기본 /bin/zsh. 시험은 { command: node, kind: 'node' } 도 씀)
  * → { ok, canary, exec, write, network, allowed, raw }
  */
 export async function sandboxSelfCheck(platformId, { bin, checker = { command: CHECKER }, findNode = () => '', home = homedir() } = {}) {

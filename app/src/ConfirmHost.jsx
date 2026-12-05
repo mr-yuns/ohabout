@@ -31,7 +31,7 @@ export default function ConfirmHost() {
       setBusy(false);
     }
   };
-  // 닫을 수 있는 물음(구성원 확인 요청, 작업 흐름의 넘기기·참여 물음)은 남이 묻는 것이라 [거절] [승인].
+  // 닫을 수 있는 물음(메시지 보기 요청, 작업 흐름의 넘기기·참여 물음)은 남이 묻는 것이라 [거절] [승인].
   // 그 밖(로그아웃·연결·저장처럼 내가 누른 동작을 한 번 더 묻는 것)은 앱 안 확인 창과 같이 [취소] [동작 이름].
   const own = req.dismissable ? null : confirmAction(req.message);
   // 메인이 단추 이름을 정해 보냈으면(작업 공간 닫기 등, dialogText.mjs) 질문 동사 대신 그 이름을 씁니다.

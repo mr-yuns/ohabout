@@ -50,8 +50,8 @@ test('구성원 확인 창: "~할까요?" 질문 한 줄, 방의 대화를 볼 �
   // 문구 규칙: "지난" 대신 "이전"(최종 디자인 검토 G12)
   assert.deepEqual(room, { title: '다솜 님이 ‘주문 취소 개선’의 메시지를 볼 수 있게 할까요?', message: '다솜 님이 ‘주문 취소 개선’의 메시지를 볼 수 있게 할까요? 이전 메시지도 모두 보여요.' });
   assert.deepEqual(splitConfirmTitle(room.message), { q: '다솜 님이 ‘주문 취소 개선’의 메시지를 볼 수 있게 할까요?', sub: '이전 메시지도 모두 보여요.' });
-  assert.equal(keyAskText({ ...base, type: 'trust', reason: 'changed' }).message, '확인된 기기에서 복구가 끝날 때까지 이 앱에서 승인할 수 없어요.');
-  assert.equal(keyAskText({ ...base, type: 'trust', reason: 'seen', kind: null, targetName: '' }).message, '확인된 기기에서 복구가 끝날 때까지 이 앱에서 승인할 수 없어요.');
+  assert.equal(keyAskText({ ...base, type: 'trust', reason: 'changed' }).message, '다솜 님이 계정 확인을 마치면 자동으로 처리돼요.');
+  assert.equal(keyAskText({ ...base, type: 'trust', reason: 'seen', kind: null, targetName: '' }).message, '다솜 님이 계정 확인을 마치면 자동으로 처리돼요.');
   // 메일·지문·함께 건네는 곳은 질문에 넣지 않음
   const text = JSON.stringify(keyAskText({ ...base, type: 'grant', reason: 'changed' }));
   assert.ok(!text.includes('dasom@example.com') && !text.includes('64719') && !text.includes('다른'));
@@ -120,8 +120,8 @@ test('로그인 화면 안내: 직접 로그아웃했으면 안내를 띄우지 
 });
 
 test('열쇠를 기다리는 방의 안내: 한 줄로 짧게', () => {
-  assert.equal(keyWaitText(null), '구성원이 승인하면 보여요.');
-  assert.equal(keyWaitText({ scope: 'room', making: true, review: false, names: [] }), '구성원이 승인하면 보여요.');
+  assert.equal(keyWaitText(null), '다른 구성원이 접속하거나 승인하면 보여요. 비밀번호를 다시 정했다면 원래 쓰던 기기에서 확인해 주세요.');
+  assert.equal(keyWaitText({ scope: 'room', making: true, review: false, names: [] }), '다른 구성원이 접속하거나 승인하면 보여요. 비밀번호를 다시 정했다면 원래 쓰던 기기에서 확인해 주세요.');
   assert.equal(keyWaitText({ scope: 'room', making: false, review: false, names: ['가온', '나래'] }), '가온, 나래 님 중 한 명이 접속하면 자동으로 보여요.');
   assert.equal(keyWaitText({ scope: 'room', making: false, review: true, names: ['가온', '나래'] }), '가온, 나래 님 중 한 명이 승인하면 보여요.');
   assert.equal(keyWaitText({ scope: 'space', making: false, review: true, names: ['가온'] }), '가온 님이 승인하면 보여요.');

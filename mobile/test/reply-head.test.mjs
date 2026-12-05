@@ -14,7 +14,7 @@ test('답장 머리: "○○에게 답장" 과 원문 한 줄, 받지 못한 원
   assert.deepEqual(replyHead({ authorName: '박밥', authorIsAi: true, body: '요약' }), { who: '박밥님의 봇에게 답장', text: '요약', open: true });
   assert.deepEqual(replyHead({ authorName: '최캐롤', deleted: true, body: '' }), { who: '최캐롤에게 답장', text: '삭제된 메시지예요.', open: false });
   assert.deepEqual(replyHead({ authorName: '최캐롤', locked: 'gone', body: '' }), { who: '답장', text: '삭제된 메시지예요.', open: false });
-  assert.equal(replyHead({ authorName: '최캐롤', locked: 'waiting', body: '' }, '아직 볼 수 없는 메시지').text, '아직 볼 수 없는 메시지');
+  assert.equal(replyHead({ authorName: '최캐롤', locked: 'waiting', body: '' }, '메시지를 기다리는 중').text, '메시지를 기다리는 중');
   assert.deepEqual(replyHead(null), { who: '답장', text: '답장한 원문 보기', open: true });
 });
 

@@ -17,7 +17,7 @@ export const inboxAbout = (userId, botId) => ({ roomId: userId, kind: 'svc.inbox
 
 const bad = (message) => new E2eeError('bad_format', message);
 function check(me, botId, inboxId) {
-  if (!me || !Number.isSafeInteger(me.userId) || me.userId <= 0 || typeof me.publicKey !== 'string') throw new E2eeError('bad_key', '내 열쇠가 없어요.');
+  if (!me || !Number.isSafeInteger(me.userId) || me.userId <= 0 || typeof me.publicKey !== 'string') throw new E2eeError('bad_key', 'no own key');
   if (!Number.isSafeInteger(botId) || botId <= 0) throw bad('봇 번호가 맞지 않아요.');
   if (typeof inboxId !== 'string' || !ID.test(inboxId)) throw bad('요청 번호가 맞지 않아요.');
 }

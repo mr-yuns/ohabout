@@ -1,5 +1,5 @@
-// 회사(메일 도메인)·메일 확인 번호·회사 관리자 시험(회사 공용 LLM 은 없앴어요)(server/deploy.md "회사와 가입 확인")
-//   · 확인 번호: 보내기(메일 해시만 감사 기록), 같은 메일·접속 주소 횟수 제한, 10분 만료, 5번 틀리면 무효, 이미 가입한 메일도 같은 응답
+// 회사(메일 도메인)·메일 인증번호·회사 관리자 시험(회사 공용 LLM 은 없앴어요)(server/deploy.md "회사와 가입 확인")
+//   · 인증번호: 보내기(메일 해시만 감사 기록), 같은 메일·접속 주소 횟수 제한, 10분 만료, 5번 틀리면 무효, 이미 가입한 메일도 같은 응답
 //   · 승인 경로: 공개 메일 도메인 → 앱 관리자, 회사 관리자가 없는 회사 → 앱 관리자(승인하면 회사 관리자), 회사 관리자가 있는 회사 → 회사 관리자
 //   · 회사 관리자 지정·바꾸기와 승인 권한 범위, 사람 찾기 범위(같은 회사·메일 주소 전체)와 다른 경로로 보이지 않게 막기, 회사 LLM
 import { test, before, after } from 'node:test';
@@ -31,11 +31,11 @@ async function rawCall(method, path, body, token, at = base) {
 const call = appClient(rawCall);
 const tick = () => new Promise((r) => setImmediate(r));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-// 마지막으로 그 주소로 보낸 확인 번호
+// 마지막으로 그 주소로 보낸 인증번호
 // 계정이 없는 서버의 처음 설정 번호(메일 대신 서버 로그로 남김)를 메일과 같은 모양으로 잡습니다.
-const bootTo = (box) => ({ email, code }) => box.push({ to: email, subject: `[ohabout] 가입 확인 번호 ${code}`, text: `처음 설정 번호 ${code}`, bootstrap: true });
+const bootTo = (box) => ({ email, code }) => box.push({ to: email, subject: `[ohabout] 가입 인증번호 ${code}`, text: `처음 설정 번호 ${code}`, bootstrap: true });
 const codeFor = (email) => { const m = [...sent].reverse().find((x) => x.to === email); return m && /(\d{6})/.exec(m.subject)[1]; };
-// 확인 번호를 받아 가입합니다(앱이 하듯).
+// 인증번호를 받아 가입합니다(앱이 하듯).
 async function signUp(email, name, at = base) {
   const r = await rawCall('POST', '/api/signup/code', { email }, null, at);
   assert.equal(r.status, 200, JSON.stringify(r));
@@ -58,7 +58,7 @@ before(async () => {
 });
 after(() => srv.close());
 
-test('확인 번호: 보내기·건강 확인 값·이미 가입한 메일도 같은 응답·메일은 해시로만 남김', async () => {
+test('인증번호: 보내기·건강 확인 값·이미 가입한 메일도 같은 응답·메일은 해시로만 남김', async () => {
   const h = await rawCall('GET', '/api/health');
   assert.equal(h.signupCode, true);
   assert.equal(h.orgs, true);
@@ -68,7 +68,7 @@ test('확인 번호: 보내기·건강 확인 값·이미 가입한 메일도 �
   await tick();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, 'new.person@code.example');
-  assert.match(sent[0].subject, /가입 확인 번호 \d{6}/);
+  assert.match(sent[0].subject, /가입 인증번호 \d{6}/);
   assert.match(sent[0].text, /10분/);
   assert.match(sent[0].text, /요청하지 않았다면 .*무시/);
   // 형식이 틀린 메일
@@ -93,7 +93,7 @@ test('확인 번호: 보내기·건강 확인 값·이미 가입한 메일도 �
   assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM signup_codes').get().n, 0);
 });
 
-test('확인 번호: 틀리면 남은 횟수를 알리고, 5번 틀리면 맞는 번호도 받지 않음', async () => {
+test('인증번호: 틀리면 남은 횟수를 알리고, 5번 틀리면 맞는 번호도 받지 않음', async () => {
   const email = 'typo@code.example';
   await rawCall('POST', '/api/signup/code', { email });
   await tick();
@@ -116,7 +116,7 @@ test('확인 번호: 틀리면 남은 횟수를 알리고, 5번 틀리면 맞는
   assert.equal(shaped.error.detail.left, 5);
 });
 
-test('확인 번호: 같은 메일 1분에 1번·하루 10번, 같은 접속 주소 1시간 제한, 10분이 지나면 무효', async () => {
+test('인증번호: 같은 메일 1분에 1번·하루 10번, 같은 접속 주소 1시간 제한, 10분이 지나면 무효', async () => {
   let at = Date.parse('2026-11-22T00:00:00Z');
   const box = [];
   const s2 = createRoomServer({ rateLimit: false, backupDir: '', signupCode: true, clock: () => at, mailer: { send: async (m) => { box.push(m); } }, onBootstrapCode: bootTo(box), limits: { signupCodesPerIpHour: 14 } });
@@ -454,7 +454,7 @@ test('처음 설정 번호: 계정이 없는 서버는 메일을 보내지 않�
   }
 });
 
-test('운영자 발급 확인 번호(--signup-code): 메일 없이 만든 번호로 가입하고, 메일은 보내지 않음', async () => {
+test('운영자 발급 인증번호(--signup-code): 메일 없이 만든 번호로 가입하고, 메일은 보내지 않음', async () => {
   const { issueSignupCode } = await import('../src/server.js');
   sent.length = 0;
   const { email, code } = issueSignupCode(srv.db, '  Ops.Person@Acme.Example ');

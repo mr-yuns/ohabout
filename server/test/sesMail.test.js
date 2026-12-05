@@ -106,7 +106,7 @@ test('SES SDK로 가입·복구 메일을 보내고, 발송 거절의 수신 주
   const { upload } = await e2ee.passwordBundle('test-new-password-31', { N: TEST_KDF_N });
   assert.equal((await raw('POST', '/api/password/recovery/finish', { email: owner.email, code: recoveryCode, ...upload })).status, 200);
   const notice = await waitFor(() => outgoing[2]);
-  assert.match(subject(notice), /비밀번호를 복구했어요/);
+  assert.match(subject(notice), /비밀번호를 재설정했어요/);
   assert.equal((await raw('GET', '/api/me', undefined, oldSession.token)).status, 401);
 
   assert.deepEqual(await requestCode(rejected), requested);

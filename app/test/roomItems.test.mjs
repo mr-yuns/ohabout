@@ -157,7 +157,7 @@ test('답장 인용·고정된 글·내 차례·미리보기에서도 없는 글
   assert.equal(lastPreview(null), null);
   // 보여 줄 말이 없음: 짧은 말·긴 말 어디에도 없는 글의 문구가 없고, lockedText 는 빈 글자
   assert.equal(lockedText({ locked: 'gone' }), '');
-  assert.deepEqual([lockedText({ locked: 'waiting' }), lockedText({ locked: 'failed' }), lockedText({})], ['아직 볼 수 없는 메시지', '열 수 없는 메시지', '']);
+  assert.deepEqual([lockedText({ locked: 'waiting' }), lockedText({ locked: 'failed' }), lockedText({})], ['메시지를 기다리는 중', '열 수 없는 메시지', '']);
   assert.deepEqual([Object.keys(LOCKED_SHORT), Object.keys(LOCKED_LONG)], [['waiting', 'failed'], ['waiting', 'failed']]);
   assert.deepEqual([isGone({ locked: 'gone' }), isGone({ locked: 'gone', deleted: true }), isGone({ locked: 'waiting' }), isGone(null)], [true, false, false, false]);
 });

@@ -654,7 +654,7 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
     }
     return options;
   }
-  // 격리 실행: 파일 설정을 하나도 읽지 않고, MCP·플러그인·스킬·하위 에이전트 없이 돕니다.
+  // 안전 실행: 파일 설정을 하나도 읽지 않고, MCP·플러그인·스킬·하위 에이전트 없이 돕니다.
   options.settingSources = [];
   options.strictMcpConfig = true;
   options.mcpServers = {};
@@ -1276,7 +1276,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
 
 // 시험에서 바꿔 끼우는 자리(가짜 SDK query·실행 파일 찾기·내 Claude 설정의 권한 모드). 앱에서는 늘 실제 것을 씁니다.
 const claudeDeps = { query, locate, userMode: () => claudeUserMode(), summariesUnset: () => claudeSummariesUnset(), userLogin: () => claudeUserLogin(), isolate: (platform, opts) => prepareIsolation(platform, opts) };
-// 격리 실행: SDK 가 띄우려는 Claude Code 를 sandbox-exec 로 감싸요. 환경은 격리의 것(임시 홈 등)에 SDK 가 붙인 표지 변수만 더해요.
+// 안전 실행: SDK 가 띄우려는 Claude Code 를 sandbox-exec 로 감싸요. 환경은 격리의 것(임시 홈 등)에 SDK 가 붙인 표지 변수만 더해요.
 const SDK_ENV = /^(CLAUDE_CODE_ENTRYPOINT|CLAUDE_AGENT_SDK_\w+|CLAUDE_CODE_SDK_\w+|CLAUDE_CODE_DISABLE_\w+|DISABLE_\w+)$/;
 export function isolatedSpawn(iso, o) {
   const w = iso.wrap(o.args || []);
@@ -1293,9 +1293,9 @@ async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, mo
   const bin = await claudeDeps.locate('claude');
   // 못 찾았는데 SDK 에 든 실행 파일로 몰래 돌지 않게, 화면 안내(설치가 필요해요)와 동작을 맞춥니다.
   if (!bin) throw new Error('Claude Code가 설치되어 있지 않아요.');
-  // 격리 실행(ai/isolation.mjs): 도구 없는 일회용 실행(요약·봇)만 받아요. sandbox-exec·임시 홈 안에서 Claude Code 를 띄우고, 끝나면 임시 홈을 지워요.
+  // 안전 실행(ai/isolation.mjs): 도구 없는 일회용 실행(요약·봇)만 받아요. sandbox-exec·임시 홈 안에서 Claude Code 를 띄우고, 끝나면 임시 홈을 지워요.
   // 준비하지 못하면 격리 없이 돌지 않고 실패해요.
-  if (isolation && mode !== 'summary') throw new Error('격리 실행은 도구 없는 일회용 실행에서만 써요.');
+  if (isolation && mode !== 'summary') throw new Error('안전 실행은 도구 없는 일회용 실행에서만 써요.');
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
     return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso });
@@ -1327,7 +1327,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
   if (mode === 'chat' && onPart) options.includeHookEvents = true;
   // 자식 프로세스를 따로 묶어 띄우고 적어 둡니다(앱이 꺼질 때 함께 끝내고, 강제로 꺼졌으면 다음에 켤 때 정리). stderr 끝은 tail 에 남깁니다.
   const tail = { text: '' };
-  // 격리 실행이면 띄운 프로세스 그룹을 적어 정리 때 함께 끝내요(ai/isolation.mjs endRunProcesses).
+  // 안전 실행이면 띄운 프로세스 그룹을 적어 정리 때 함께 끝내요(ai/isolation.mjs endRunProcesses).
   options.spawnClaudeCodeProcess = (o) => { const c = spawnClaude(iso ? isolatedSpawn(iso, o) : o, { signal, tail }); if (iso) iso.addGroup?.(c.pid); return c; };
   let planMode = ''; // 계획을 승인하며 고른 다음 승인 방식(부른 쪽이 그 세션에 기억)
   let q = null; // 도는 query(계획을 승인하면 승인 방식을 바로 바꿈)

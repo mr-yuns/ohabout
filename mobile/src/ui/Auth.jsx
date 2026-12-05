@@ -1,4 +1,4 @@
-// 로그인 전 화면: 로그인, 가입(확인 번호), 승인 대기, 임시 비밀번호로 새 비밀번호 정하기, 이 폰에 로그인한 계정.
+// 로그인 전 화면: 로그인, 가입(인증번호), 승인 대기, 임시 비밀번호로 새 비밀번호 정하기, 이 폰에 로그인한 계정.
 import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Busy, Field, Icon, Spinner, errorText, haptic } from './parts.jsx';
 import { Brand } from './brand.jsx';
@@ -7,8 +7,8 @@ import ServiceLinks from '@app/components/ServiceLinks.jsx';
 import './entry.css';
 
 // 로그인 전 화면의 머리(맥 로그인 화면과 같은 제목·설명, docs/design/screens/login.md). 가입은 서버가 승인을 받는지에 따라 이름이 바뀝니다.
-const TITLE = { login: 'ohabout에 로그인', signup: '가입 신청', pending: '승인 대기', reset: '새 비밀번호 정하기', recovery: '비밀번호 복구' };
-const LEAD = { login: '팀과 각자의 봇이 함께 일하는 곳이에요.', signup: '회사 관리자가 승인하면 바로 사용할 수 있어요.', recovery: '가입한 이메일로 확인 번호를 보내 드려요.' };
+const TITLE = { login: 'ohabout에 로그인', signup: '가입 신청', pending: '승인 대기', reset: '새 비밀번호 정하기', recovery: '비밀번호 재설정' };
+const LEAD = { login: '팀과 각자의 봇이 함께 일하는 곳이에요.', signup: '회사 관리자가 승인하면 바로 사용할 수 있어요.', recovery: '가입한 이메일로 인증번호를 보내 드려요.' };
 
 const SWITCH_FAIL = { expired: '그 계정의 로그인이 끝났어요. 다시 로그인해 주세요.', locked: '그 계정은 다시 로그인해야 해요.', offline: '서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
 
@@ -155,7 +155,7 @@ function Signup({ room, health, email, setEmail, setProblem, onPending }) {
   const continueSignup = (e) => {
     e.preventDefault();
     if (needCode && !/^\d{6}$/.test(code.replace(/\s+/g, ''))) {
-      setProblem('메일로 받은 확인 번호 6자리를 입력해 주세요.');
+      setProblem('메일로 받은 인증번호 6자리를 입력해 주세요.');
       return;
     }
     setProblem('');
@@ -182,8 +182,8 @@ function Signup({ room, health, email, setEmail, setProblem, onPending }) {
     <form className="form signup-step" onSubmit={continueSignup}>
       <div className="signup-progress" aria-label="가입 2단계 중 1단계"><b>1</b><span>이메일 확인</span><i /><span className="muted">계정 완성</span></div>
       <Field label="이메일"><input type="email" autoComplete="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => { addressRevision.current++; setEmail(e.target.value); setSent(false); setCode(''); }} required /></Field>
-      {needCode ? <div className="code-row"><Field label="확인 번호" hint={sent ? '메일로 보낸 6자리 번호를 10분 안에 입력해 주세요.' : '입력한 주소로 확인 번호를 보내요.'}><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Busy className="btn" disabled={!email || sent} onClick={send}>{sent ? '보냈어요' : '번호 받기'}</Busy></div> : <p className="auth-hint">이메일을 확인한 뒤 계정을 만들어요.</p>}
-      {sent ? <Busy className="link-btn signup-resend" onClick={send}>확인 번호 다시 보내기</Busy> : null}
+      {needCode ? <div className="code-row"><Field label="인증번호" hint={sent ? '메일로 보낸 6자리 번호를 10분 안에 입력해 주세요.' : '입력한 주소로 인증번호를 보내요.'}><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Busy className="btn" disabled={!email || sent} onClick={send}>{sent ? '보냈어요' : '번호 받기'}</Busy></div> : <p className="auth-hint">이메일을 확인한 뒤 계정을 만들어요.</p>}
+      {sent ? <Busy className="link-btn signup-resend" onClick={send}>인증번호 다시 보내기</Busy> : null}
       <button type="submit" className="btn primary wide big" disabled={!email || (needCode && !/^\d{6}$/.test(code))}>다음</button>
     </form>
   );
@@ -274,14 +274,14 @@ function Recovery({ room, email, setEmail, health, setProblem, busy, setBusy }) 
         <input type="email" autoComplete="username" inputMode="email" autoCapitalize="none" value={email}
           onChange={(event) => setEmail(event.target.value)} aria-describedby="recovery-email-help" required disabled={busy} />
       </Field>
-      <p id="recovery-email-help" className="auth-hint">이메일에 접근할 수 있어야 복구할 수 있어요.</p>
-      <button type="submit" className="btn primary wide big" disabled={busy || !email.trim()}>{busy ? <><Spinner small /> 요청하는 중</> : '확인 번호 받기'}</button>
+      <p id="recovery-email-help" className="auth-hint">이메일을 받을 수 있어야 재설정할 수 있어요.</p>
+      <button type="submit" className="btn primary wide big" disabled={busy || !email.trim()}>{busy ? <><Spinner small /> 요청하는 중</> : '인증번호 받기'}</button>
     </form>
   );
   return (
     <form className="form" onSubmit={submit} aria-busy={busy}>
       <p className="signup-email">{sentTo}</p>
-      <Field label="확인 번호">
+      <Field label="인증번호">
         <input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code}
           onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} aria-describedby="recovery-code-help" required disabled={fieldsLocked} />
       </Field>
@@ -294,13 +294,13 @@ function Recovery({ room, email, setEmail, health, setProblem, busy, setBusy }) 
       <p id="recovery-password-help" className="auth-hint">{min}자 이상</p>
       <Field label="새 비밀번호 확인"><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required disabled={fieldsLocked} /></Field>
       {device.notice && <p className="auth-hint" role="status">{device.notice}</p>}
-      {accountOnly && <p className="auth-hint">계정만 복구하면 기존 기기에서 로그아웃되고, 보호된 이전 메시지는 이 기기에서 바로 열 수 없어요.</p>}
+      {accountOnly && <p className="auth-hint">로그인된 기기 없이 재설정하면 다른 기기에서 모두 로그아웃되고, 이전 메시지는 볼 수 없을 수 있어요.</p>}
       <button type="submit" className="btn primary wide big" disabled={busy || device.state === 'waiting' || (!device.pending && (code.length !== 8 || !next || !again))}>
-        {busy ? <><Spinner small /> 처리하는 중</> : device.state === 'approved' || accountOnly || !trustedDeviceRecovery ? '새 비밀번호로 로그인' : '기존 기기로 승인 요청'}
+        {busy ? <><Spinner small /> 처리하는 중</> : device.state === 'approved' || accountOnly || !trustedDeviceRecovery ? '새 비밀번호로 로그인' : '로그인된 기기로 확인 요청'}
       </button>
-      {device.pending ? <button type="button" className="link-btn" disabled={busy} onClick={() => { device.clear(); setProblem(''); }}>기기 복구 요청 취소</button>
+      {device.pending ? <button type="button" className="link-btn" disabled={busy} onClick={() => { device.clear(); setProblem(''); }}>새 기기 로그인 요청 취소</button>
         : trustedDeviceRecovery && <button type="button" className="link-btn" disabled={busy} onClick={() => setAccountOnly(!accountOnly)}>
-          {accountOnly ? '기존 기기로 복구' : '기존 기기 없이 계정만 복구'}
+          {accountOnly ? '로그인된 기기로 확인' : '로그인된 기기가 없어요'}
         </button>}
     </form>
   );

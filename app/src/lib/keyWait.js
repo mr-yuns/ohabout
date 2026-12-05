@@ -3,7 +3,7 @@
 // 누가 내 요청을 거절했는지는 방 서버도 내 앱도 알지 못합니다(거절은 그 사람의 열쇠 기억에만 남음). 그래서 이름에서 빼지는 못하고,
 // 여러 사람의 확인을 기다릴 때는 "거절한 사람이 있으면 다른 구성원에게 부탁하세요"를 덧붙입니다.
 export function keyWaitText(wait) {
-  if (!wait || wait.making || !wait.names?.length) return '구성원이 승인하면 보여요.';
+  if (!wait || wait.making || !wait.names?.length) return '다른 구성원이 접속하거나 승인하면 보여요. 비밀번호를 다시 정했다면 원래 쓰던 기기에서 확인해 주세요.';
   const names = wait.names;
   const many = names.length > 1;
   const who = `${names.slice(0, 3).join(', ')} 님${names.length > 3 ? ` 외 ${names.length - 3}명` : ''}`;

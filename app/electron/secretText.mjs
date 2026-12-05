@@ -1,12 +1,12 @@
-// 내보내기 검사(docs/ACP.md "격리 실행"): 봇 답을 방에 올리기 전에 비밀값 모양(키·토큰·개인 키·카나리)을 가려요.
-// 격리 실행 안에서도 플랫폼 로그인 정보(임시 홈에 옮긴 것)는 읽혀서, 답으로 새어 나가지 않게 한 겹 더 막아요.
+// 내보내기 검사(docs/ACP.md "안전 실행"): 봇 답을 방에 올리기 전에 비밀값 모양(키·토큰·개인 키·카나리)을 가려요.
+// 안전 실행 안에서도 플랫폼 로그인 정보(임시 홈에 옮긴 것)는 읽혀서, 답으로 새어 나가지 않게 한 겹 더 막아요.
 // 1. 가리기: 여러 줄 개인 키 덩어리·카나리·go-keyring 값·이번 실행들이 옮긴 로그인 값(known: 원래 꼴·base64·hex·뒤집은 꼴, 조각)·
 //    secrets.mjs 감지(형식이 분명한 값·이름=값·긴 무작위 글자·감싼 값, Google 토큰 포함)
 // 2. 다시 검사: 가린 글을 그대로, 공백·줄바꿈을 뺀 꼴, 뒤집은 꼴로 다시 봐요. 아직 걸리면 가리지 못한 것이라 올리지 않고 보류해요(withheld, 실패로 닫기).
 // 순수 함수예요(시험: test/secretText.test.mjs).
 import { explainSensitive, findFormat, maskSecrets } from './secrets.mjs';
 
-// 격리 확인·시험에 쓰는 가짜 비밀(ai/isolation.mjs makeCanary)
+// 안전 실행 확인·시험에 쓰는 가짜 비밀(ai/isolation.mjs makeCanary)
 export const CANARY_RE = /OHABOUT-CANARY-[0-9A-Za-z]{6,}/g;
 const KEY_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 // go-keyring 이 키체인에 담는 값처럼 앱 로그인 정보를 그대로 옮긴 모양
@@ -81,7 +81,7 @@ function knownHit(text, known) {
 export function residualSecret(text, { known = [] } = {}) {
   const t = String(text ?? '');
   const forms = [t, squeeze(t), reverse(t), reverse(squeeze(t))];
-  if (forms.some((f) => new RegExp(CANARY_RE.source).test(f))) return '격리 확인용 가짜 비밀';
+  if (forms.some((f) => new RegExp(CANARY_RE.source).test(f))) return '안전 실행 확인용 가짜 비밀';
   if (forms.some((f) => /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/.test(f))) return '개인 키';
   if (knownHit(t, known)) return '로그인 정보';
   const ex = explainSensitive(t);
@@ -99,7 +99,7 @@ export function screenBotAnswer(input, { known = [] } = {}) {
   const kinds = new Set();
   const values = [...new Set((known || []).map(String).filter((v) => v.length >= 12))];
   text = text.replace(KEY_BLOCK, () => { kinds.add('개인 키'); return '[가림: 개인 키]'; });
-  text = text.replace(CANARY_RE, () => { kinds.add('격리 확인용 가짜 비밀'); return '[가림]'; });
+  text = text.replace(CANARY_RE, () => { kinds.add('안전 실행 확인용 가짜 비밀'); return '[가림]'; });
   text = text.replace(WRAPPED, () => { kinds.add('로그인 정보'); return '[가림]'; });
   // 알려진 값: 어느 꼴이든 SEED 글자 넘게 겹치는 구간을 앞뒤로 이어지는 데까지 통째로 가려요(조각이 남지 않게).
   if (values.length) {

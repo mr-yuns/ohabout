@@ -37,7 +37,7 @@ test('펼친 글은 고른 것이 있으면 그것, 없어졌으면 가장 최�
 test('공지 한 줄: 첫 줄만, Markdown 기호 제거, 잠긴 글은 기존 문구', () => {
   assert.equal(noticeLine(pin(1, 1, { body: '\n**배포 일정** 안내\n둘째 줄' })), '배포 일정 안내');
   assert.equal(noticeLine(pin(1, 1, { body: '# 제목\n본문' })), '제목');
-  assert.equal(noticeLine(pin(1, 1, { body: '', locked: 'waiting' })), '아직 볼 수 없는 메시지');
+  assert.equal(noticeLine(pin(1, 1, { body: '', locked: 'waiting' })), '메시지를 기다리는 중');
 });
 
 test('고정한 사람과 글쓴이가 같으면 한 번만, 다르면 둘 다, AI 글은 AI 표시', () => {

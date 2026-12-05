@@ -529,7 +529,7 @@ class AcpAgent {
   async start({ signal }) {
     const child = this.isolation ? await this.spawnAgent(this.agent, this.cwd, { isolation: this.isolation }) : await this.spawnAgent(this.agent, this.cwd);
     this.child = child;
-    // 격리 실행에서 참고 폴더 없이 도는 실행은 세션 폴더도 격리의 빈 작업 폴더로(바깥 빈 폴더는 샌드박스가 읽지 못함)
+    // 안전 실행에서 참고 폴더 없이 도는 실행은 세션 폴더도 격리의 빈 작업 폴더로(바깥 빈 폴더는 샌드박스가 읽지 못함)
     if (this.isolation && !this.isolation.readDirs?.length && child?.isolation?.work) this.cwd = child.isolation.work;
     child.stderr?.setEncoding?.('utf8');
     child.stderr?.on?.('data', (d) => { this.stderr = (this.stderr + d).slice(-STDERR_KEEP); });
@@ -598,7 +598,7 @@ class AcpAgent {
 
 /**
  * 실제 CLI 를 띄우는 기본 함수: 설치 위치를 찾고, 셸의 로그인 변수와 플랫폼별 변수를 붙여 띄웁니다.
- * isolation: 격리 실행(ai/isolation.mjs)으로 띄울 때 { readDirs } — sandbox-exec 프로파일·임시 홈 안에서 띄우고, 끝나면 임시 홈을 지웁니다.
+ * isolation: 안전 실행(ai/isolation.mjs)으로 띄울 때 { readDirs } — sandbox-exec 프로파일·임시 홈 안에서 띄우고, 끝나면 임시 홈을 지웁니다.
  * 격리를 준비하지 못하면 띄우지 않고 실패해요(격리 없이 띄우지 않음).
  */
 export async function spawnPlatform(agent, cwd, { isolation = null } = {}) {
@@ -678,7 +678,7 @@ export class AcpPool {
     if (e?.a.busy) throw friendly('이 작업이 아직 일하는 중이에요. 끝난 뒤 다시 보내 주세요.');
     if (e) return { a: e.a, restarted: false, fresh: false };
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
-    if (isolation) a.isolation = isolation; // 격리 실행(sandbox-exec·임시 홈)으로 띄움
+    if (isolation) a.isolation = isolation; // 안전 실행(sandbox-exec·임시 홈)으로 띄움
     a.onSettings = (list) => { try { this.onSettings?.(agent, list, key); } catch { /* 기억 실패는 넘김 */ } };
     a.onCommands = (list) => { this.lastCommands.set(agent, list); };
     if (ask) a.ask = ask; // 세션을 여는 응답 바로 뒤에 오는 권한 요청도 받게(미리 받기는 열기 전부터 거절로 답함)
@@ -744,8 +744,8 @@ export class AcpPool {
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
   async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
-    // isolation: 격리 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
-    if (isolation && (!once || !safe)) throw friendly('격리 실행은 일회용 안전 실행에서만 써요.');
+    // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
+    if (isolation && (!once || !safe)) throw friendly('안전 실행은 일회용 안전 실행에서만 써요.');
     // once: 일회용(채널의 질문 조사·요약·심판 등). 이 차례만 쓰고 세션을 닫거나 지운 뒤 프로세스를 끝냅니다.
     // safe: 남의 글을 다루는 실행. 고른 모드 대신 에이전트가 주는 읽기 전용·계획 모드(없으면 기본 모드)로 맞춥니다(acpOptions 의 safeModeConfig).
     // systemSent: 이 세션에 지침을 이미 보냈는지(부른 쪽이 기록). 주지 않으면 새 세션일 때만 붙입니다.
@@ -773,7 +773,7 @@ export class AcpPool {
     const feed = liveFeed(onPart, { persist });
     const state = {};
     const { a, restarted } = await this.ensure(key, { agent, cwd, sessionId, signal, isolation });
-    cwd = a.cwd; // 격리 실행은 세션 폴더가 격리의 빈 작업 폴더로 바뀔 수 있음(승인 판단도 그 폴더로)
+    cwd = a.cwd; // 안전 실행은 세션 폴더가 격리의 빈 작업 폴더로 바뀔 수 있음(승인 판단도 그 폴더로)
     if (restarted) feed.notice(`${platformName(agent)}가 이전 작업을 이어받지 못해 새 작업으로 시작했어요.`, 'warn');
     a.busy = true;
     clearTimeout(this.map.get(key)?.timer);

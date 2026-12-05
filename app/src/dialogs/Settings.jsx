@@ -560,33 +560,33 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   );
 }
 
-// 격리 상태 표(설정 › 봇 › 격리 상태, docs/ACP.md "격리 실행"): 대화 플랫폼마다 이 Mac 에서 격리 실행을 확인했는지.
-// [격리 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요(홈의 가짜 비밀 읽기·셸 실행 거절, 정상 답 받기). 플랫폼 판이 바뀌면 "다시 확인 필요"가 돼요.
+// 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태, docs/ACP.md "안전 실행"): 대화 플랫폼마다 이 Mac 에서 안전 실행을 확인했는지.
+// [안전 실행 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요(홈의 가짜 비밀 읽기·셸 실행 거절, 정상 답 받기). 플랫폼 판이 바뀌면 "다시 확인 필요"가 돼요.
 function IsolationTable({ onToast }) {
   const [state, setState] = useState(null); // { supported, rows } | { error }
-  const load = useCallback(() => window.room.isolationList().then(setState).catch((e) => setState({ error: e.message || '격리 상태를 불러오지 못했어요.' })), []);
+  const load = useCallback(() => window.room.isolationList().then(setState).catch((e) => setState({ error: e.message || '안전 실행 상태를 불러오지 못했어요.' })), []);
   useEffect(() => { void load(); return window.room.onIsolation?.((d) => setState((cur) => ({ ...(cur || {}), rows: d.rows }))); }, [load]);
   const check = async (row) => {
     try {
       const r = await window.room.isolationCheck(row.id);
-      onToast?.(r?.state === 'ok' ? `${row.name} 격리를 확인했어요.` : `${row.name} 격리 확인에 실패했어요${r?.why ? `: ${r.why}` : '.'}`, null, r?.state === 'ok' ? 'info' : 'error');
-    } catch (e) { onToast?.(e.message || '격리를 확인하지 못했어요.', null, 'error'); }
+      onToast?.(r?.state === 'ok' ? `${row.name} 안전 실행을 확인했어요.` : `${row.name} 안전 실행 확인에 실패했어요${r?.why ? `: ${r.why}` : '.'}`, null, r?.state === 'ok' ? 'info' : 'error');
+    } catch (e) { onToast?.(e.message || '안전 실행을 확인하지 못했어요.', null, 'error'); }
     await load();
   };
   return (
     <>
       <h3>{ISOLATION_TITLE}</h3>
       <p className="set-row-desc bot-usage-sub">{ISOLATION_HELP}</p>
-      {!state ? <p className="hint" role="status"><LoadingText text="격리 상태를 불러오는 중" /></p>
+      {!state ? <p className="hint" role="status"><LoadingText text="안전 실행 상태를 불러오는 중" /></p>
         : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><BusyButton className="btn sm" onClick={load}>다시 시도</BusyButton></div></div>
           : (
             <div className="set-rows isolation-table">
-              {state.supported === false && <div className="set-row"><span className="hint warn">이 Mac에서는 격리 실행을 할 수 없어요(sandbox-exec 없음). 다른 사람의 호출은 모두 실행 전에 확인을 받아요.</span></div>}
+              {state.supported === false && <div className="set-row"><span className="hint warn">이 Mac에서는 안전 실행을 할 수 없어요. 다른 사람의 호출은 모두 실행 전에 확인을 받아요.</span></div>}
               {isolationRows(state.rows).map((r) => (
                 <div key={r.id} className={`set-row isolation-row ${r.state}`}>
                   <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? ISOLATION_MISSING : r.version ? `${r.version}${r.at ? ` · ${whenText(r.at)} 확인` : ''}` : undefined} />
                   <span className={`isolation-state ${r.state}`} role="status">{ISOLATION_LABEL[r.state] || ISOLATION_LABEL.unknown}</span>
-                  <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false} onClick={() => check(r)}>{r.state === 'ok' ? '다시 확인' : '격리 확인'}</BusyButton>
+                  <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false} onClick={() => check(r)}>{r.state === 'ok' ? '다시 확인' : '안전 실행 확인'}</BusyButton>
                 </div>
               ))}
             </div>
@@ -789,7 +789,7 @@ function ServerHealth({ serverUrl }) {
         </ul>
       ) : null}
       {/* 정상(HTTPS)일 때는 적지 않고, 암호화가 없을 때만 알립니다. 서버 경고(no_tls)가 이미 알려 주면 같은 말을 한 번 더 적지 않습니다. */}
-      {info.encrypted === false && !warnings.some((w) => w.code === 'no_tls') && <p className="hint warn">연결이 암호화돼 있지 않아요(HTTP).</p>}
+      {info.encrypted === false && !warnings.some((w) => w.code === 'no_tls') && <p className="hint warn">보안 연결이 아니에요(HTTP).</p>}
       {info.lastBackup && <p className="hint">마지막 백업 {info.lastBackup}</p>}
     </div>
   );
@@ -1219,7 +1219,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   useEffect(() => { if (tab === 'connections' && !connOn) setTab('account'); }, [tab, connOn]);
   // 왼쪽 메뉴: 묶음(개인·AI·회사와 관리·개인정보와 안전·정보)별로 나누고, 검색은 탭 이름과 그 탭의 항목 이름(keys)에서 찾습니다.
   const tabs = [
-    { id: 'account', group: '개인', label: '계정', icon: <Icon.Person size={16} />, keys: '이름 직함 이메일 상태 메시지 프로필 사진 색 비밀번호 로그아웃 기기 복구' },
+    { id: 'account', group: '개인', label: '계정', icon: <Icon.Person size={16} />, keys: '이름 직함 이메일 상태 메시지 프로필 사진 색 비밀번호 로그아웃 새 기기 로그인' },
     ...(connOn ? [{ id: 'connections', group: '개인', label: '연결', icon: <Icon.Link size={16} />, keys: '외부 연결 GitHub GitLab Jira Slack 서버 공개 주소 외부 계정 잇기 끊기' }] : []),
     { id: 'notify', group: '개인', label: '알림', icon: <Icon.Bell size={16} />, keys: '방해 금지 알림 받는 시간 키워드 Dock 숫자 흔들기' },
     { id: 'appearance', group: '개인', label: '화면', icon: <Icon.Panel size={16} />, keys: '링크 미리보기 메시지 간격' },
@@ -1297,7 +1297,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   );
 }
 
-// 구성원 확인 요청: 다른 구성원이 열쇠를 요청했는데 자동으로 건넬 수 없어 내 확인을 기다리는 것. 기다리는 요청이 있을 때만 보입니다.
+// 메시지 보기 요청: 다른 구성원이 열쇠를 요청했는데 자동으로 건넬 수 없어 내 확인을 기다리는 것. 기다리는 요청이 있을 때만 보입니다.
 // 여기서는 창을 열기만 하고, 건네주기·거절은 그 창(메인 프로세스가 띄움)에서 합니다.
 function ReplacementRequests() {
   const [requests, setRequests] = useState([]);
@@ -1322,14 +1322,14 @@ function ReplacementRequests() {
     finally { setBusyId(''); }
   }
   return <>
-    <h3>새 기기 복구 요청</h3>
+    <h3>새 기기 로그인 요청</h3>
     <div className="set-group">
-      <p className="set-desc">본인이 직접 시작한 경우에만 승인하세요. 승인한 뒤에는 새 기기에서 복구를 마칠 수 있어요.</p>
+      <p className="set-desc">본인이 직접 시작한 경우에만 승인하세요. 승인하면 새 기기에서 로그인을 이어 갈 수 있어요.</p>
       {problem && <p className="error-text" role="alert">{problem}</p>}
       {requests.map(request => (
         <div className="user-row" key={request.requestId}>
           <div>{request.device || '알 수 없는 기기'}</div>
-          <BusyButton className="btn sm" disabled={!!busyId} busy={busyId === request.requestId} onClick={() => decide(request.requestId, true)}>복구 승인</BusyButton>
+          <BusyButton className="btn sm" disabled={!!busyId} busy={busyId === request.requestId} onClick={() => decide(request.requestId, true)}>승인</BusyButton>
           <BusyButton className="btn sm text" disabled={!!busyId} onClick={() => decide(request.requestId, false)}>거절</BusyButton>
         </div>
       ))}
@@ -1346,7 +1346,7 @@ function KeyAsks() {
   if (!asks.length) return null;
   return (
     <>
-      <h3>구성원 확인 요청</h3>
+      <h3>메시지 보기 요청</h3>
       <div className="set-group">
         <p className="set-desc">승인할 수 있는 요청은 앱의 확인 창에서 내용을 살펴보세요.</p>
         {asks.map((a) => (
@@ -1355,7 +1355,7 @@ function KeyAsks() {
               <div>{a.title}</div>
               {a.detail && <p className="set-desc">{a.detail}</p>}
             </div>
-            <BusyButton className="btn sm" disabled={a.busy || ['seen', 'changed'].includes(a.reason)} title={['seen', 'changed'].includes(a.reason) ? '확인된 기기에서 복구를 기다리고 있어요.' : a.busy ? '다른 확인 창을 먼저 처리해 주세요.' : undefined} onClick={() => window.room.keyAskOpen(a.id).catch(() => {})}>{['seen', 'changed'].includes(a.reason) ? '복구 대기' : a.open ? '확인 창 보기' : a.busy ? '다른 확인 중' : '확인'}</BusyButton>
+            <BusyButton className="btn sm" disabled={a.busy || ['seen', 'changed'].includes(a.reason)} title={['seen', 'changed'].includes(a.reason) ? '그 구성원이 계정 확인을 마치면 자동으로 처리돼요.' : a.busy ? '다른 확인 창을 먼저 처리해 주세요.' : undefined} onClick={() => window.room.keyAskOpen(a.id).catch(() => {})}>{['seen', 'changed'].includes(a.reason) ? '기다리는 중' : a.open ? '확인 창 보기' : a.busy ? '다른 확인 중' : '확인'}</BusyButton>
           </div>
         ))}
       </div>

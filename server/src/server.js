@@ -173,8 +173,8 @@ const RESET_HOURS = 24; // 임시 비밀번호를 쓸 수 있는 시간
 export const PASSWORD_MIN = 6;
 export const PUBLIC_PASSWORD_MIN = 10;
 // 공개 모드(PUBLIC_MODE=1, 서버가 인터넷에 열림)에서 꼭 있어야 하는 설정을 봅니다. 빠진 것이 있으면 그 까닭을, 없으면 '' 를 돌려줍니다.
-//   · 메일 발송(MAIL_TRANSPORT=ses, MAIL_FROM): 가입할 때 메일로 확인 번호를 보내 주소의 주인인지 확인합니다. 여러 회사가 함께 쓰므로
-//     ALLOWED_DOMAIN 은 요구하지 않고(비우면 모든 도메인), 확인 번호와 관리자 승인으로 아무나 들어오지 못하게 합니다. 확인 번호는 끌 수 없습니다(SIGNUP_CODE=0 거절).
+//   · 메일 발송(MAIL_TRANSPORT=ses, MAIL_FROM): 가입할 때 메일로 인증번호를 보내 주소의 주인인지 확인합니다. 여러 회사가 함께 쓰므로
+//     ALLOWED_DOMAIN 은 요구하지 않고(비우면 모든 도메인), 인증번호와 관리자 승인으로 아무나 들어오지 못하게 합니다. 인증번호는 끌 수 없습니다(SIGNUP_CODE=0 거절).
 //   · TRUST_PROXY·TRUSTED_PROXY_IPS: TLS 를 끝내는 프록시(Caddy 등) 뒤에서만 띄웁니다. 없으면 모든 사람이 프록시 주소 하나로 보여
 //     접속 주소별 횟수 제한(로그인·가입)이 한 사람의 실수로 모두를 막거나, 거꾸로 제대로 막지 못합니다.
 //   · PUBLIC_URL 은 https: 설치 안내와 설치 스크립트가 이 주소를 내려 주므로 암호화되지 않은 주소를 퍼뜨리지 않게 합니다.
@@ -184,12 +184,12 @@ export function publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailT
   let u = null;
   try { u = new URL(publicUrl); } catch {}
   if (u?.protocol !== 'https:') return '공개 모드(PUBLIC_MODE=1)에서는 PUBLIC_URL을 https:// 주소로 적어야 해요.';
-  if (mailTransport !== 'ses') return '공개 모드(PUBLIC_MODE=1)에서는 가입 확인 번호를 보낼 메일 발송 설정(MAIL_TRANSPORT=ses)을 꼭 적어야 해요.';
+  if (mailTransport !== 'ses') return '공개 모드(PUBLIC_MODE=1)에서는 가입 인증번호를 보낼 메일 발송 설정(MAIL_TRANSPORT=ses)을 꼭 적어야 해요.';
   if (!mailFrom) return '공개 모드(PUBLIC_MODE=1)에서는 보내는 메일 주소(MAIL_FROM)를 꼭 적어야 해요.';
-  if (signupCode === false) return '공개 모드(PUBLIC_MODE=1)에서는 가입 확인 번호를 끌 수 없어요(SIGNUP_CODE=0 을 지워 주세요).';
+  if (signupCode === false) return '공개 모드(PUBLIC_MODE=1)에서는 가입 인증번호를 끌 수 없어요(SIGNUP_CODE=0 을 지워 주세요).';
   return '';
 }
-// ---------- 회사(메일 도메인)와 가입 확인 번호 ----------
+// ---------- 회사(메일 도메인)와 가입 인증번호 ----------
 // 회사는 메일 도메인(@ 뒤 전체, 소문자)입니다. a@x.com 과 b@sub.x.com 은 다른 회사입니다.
 // 공개 메일 도메인에는 회사가 없습니다(회사 관리자 없음, 같은 도메인이어도 사람 찾기에 서로 보이지 않음). PUBLIC_EMAIL_DOMAINS 로 더합니다.
 export const PUBLIC_EMAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'naver.com', 'daum.net', 'hanmail.net', 'kakao.com', 'nate.com', 'outlook.com', 'hotmail.com',
@@ -204,7 +204,7 @@ const inviteLinkHash = (token) => crypto.createHash('sha256').update(token).dige
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // 메일 주소의 도메인 부분(SQL). 메일은 소문자로 두고 @ 가 하나뿐입니다(가입 때 확인).
 const DOMAIN_SQL = "substr(email, instr(email, '@') + 1)";
-const SIGNUP_CODE_SEC = 600; // 확인 번호가 쓸 수 있는 시간(10분)
+const SIGNUP_CODE_SEC = 600; // 인증번호가 쓸 수 있는 시간(10분)
 const SIGNUP_CODE_TRIES = 5; // 이만큼 틀리면 그 번호는 무효
 const LOOKUP_DAYS = 7; // 메일 주소 전체로 찾은 다른 회사 사람을 1:1 대화·초대에 쓸 수 있는 날 수
 
@@ -248,7 +248,7 @@ export function logLine(level, msg, fields = {}) {
   if (level === 'error' || level === 'warn') console.error(line);
   else console.log(line);
 }
-// 메일을 보내지 않고 가입 확인 번호를 만듭니다(서버 운영자가 `node src/server.js --signup-code <메일>` 로 씀).
+// 메일을 보내지 않고 가입 인증번호를 만듭니다(서버 운영자가 `node src/server.js --signup-code <메일>` 로 씀).
 // 메일을 받을 수 없는 계정을 만들 때 씁니다. 번호는 서버가 POST /api/signup/code 로 만드는 것과 같은 방식으로 저장하므로 가입 때 그대로 확인됩니다.
 export function issueSignupCode(db, rawEmail, now = Date.now()) {
   const email = String(rawEmail || '').trim().toLowerCase();
@@ -319,7 +319,7 @@ export const BOT_HOP_MAX = 3;
 export const BOT_FANOUT_MAX = 2;
 export const BOT_CHAIN_CALLS_MAX = 8;
 // 봇 호출을 끝내지 못한 까닭(주인 Mac 이 알려 줌). 화면이 까닭과 해결 방법을 보여요(app/core/botName.mjs botFailureText).
-// owner_declined·owner_timeout: 남이 부른 호출의 실행 전 승인 카드를 주인이 거절했거나 30분 동안 답하지 않음(owner_timeout 은 옛 앱만 보냄, 지금 카드는 기한 없음). isolation_failed: 격리 실행을 준비하지 못함(2b).
+// owner_declined·owner_timeout: 남이 부른 호출의 실행 전 승인 카드를 주인이 거절했거나 30분 동안 답하지 않음(owner_timeout 은 옛 앱만 보냄, 지금 카드는 기한 없음). isolation_failed: 안전 실행을 준비하지 못함(2b).
 // owner_busy: 부른 사람의 요청이 이미 주인의 확인을 여럿 기다리고 있어 카드를 더 띄우지 않음. secret_withheld: 봇 답에 가리지 못한 비밀값 모양이 있어 올리지 않음.
 const BOT_FAIL_REASONS = ['acp_others_off', 'owner_declined', 'owner_timeout', 'isolation_failed', 'owner_busy', 'secret_withheld'];
 // 나만 읽는 잠긴 값(user_sealed, app/core/sealed.mjs): 키 모양·종류·body 상한(글자 수)
@@ -729,7 +729,7 @@ export function createRoomServer({
   gitlab = null, github = null, gitlabTickMs = 60e3, clock = Date.now,
   requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
-  // signupCode: 가입할 때 메일 확인 번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 확인 번호를 보내는 곳(createMailer, 시험은 가짜).
+  // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
   // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
   signupCode = false, mailer = null, publicEmailDomains = [], onBootstrapCode = null,
   // presenceAwayMs: 접속 안 함 알림을 미루는 시간(잠깐 오가는 것은 알리지 않음, 시험은 0 으로 바로). presencePerMin: 한 사람의 접속 알림 1분 상한.
@@ -825,8 +825,8 @@ export function createRoomServer({
     pendingSocketsPerIp: 50, // 한 접속 주소에서 아직 인증하지 않은 소켓 수
     socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
     drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
-    signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 확인 번호 수(1분에 한 번은 따로 막음)
-    signupCodesPerIpHour: 30, // 같은 접속 주소에서 1시간에 보내는 확인 번호 수
+    signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 인증번호 수(1분에 한 번은 따로 막음)
+    signupCodesPerIpHour: 30, // 같은 접속 주소에서 1시간에 보내는 인증번호 수
     // 원격 내 AI 중계(docs/remote-ai.md): 같은 사용자의 폰 ↔ Mac 사이에 잠긴 body 를 넘기기만 합니다(저장·기록 없음).
     remoteBodyMax: 256 * 1024, // 메시지 하나의 body(글자 수)
     remotePerSecond: 40, // 소켓 하나가 1초에 보내는 원격 메시지 수(다른 소켓 메시지와 따로 셈)
@@ -853,9 +853,9 @@ export function createRoomServer({
     const why = publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailTransport: mailer ? mailer.transport || 'ses' : '', mailFrom: mailer ? mailer.from || '-' : '', signupCode });
     if (why) throw new Error(why);
   }
-  if (signupCode && typeof mailer?.send !== 'function') throw new Error('가입 확인 번호를 보내려면 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요. 개발용이면 MAIL_TRANSPORT=log 나 SIGNUP_CODE=0 을 설정해 주세요.');
+  if (signupCode && typeof mailer?.send !== 'function') throw new Error('가입 인증번호를 보내려면 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요. 개발용이면 MAIL_TRANSPORT=log 나 SIGNUP_CODE=0 을 설정해 주세요.');
   if (accountRecoveryEnabled && (typeof mailer?.send !== 'function' || mailer.transport === 'log')) {
-    throw new Error('계정 복구에는 확인 번호를 이메일로 보낼 수 있는 발송 설정이 필요해요.');
+    throw new Error('비밀번호 재설정에는 인증번호를 이메일로 보낼 수 있는 발송 설정이 필요해요.');
   }
   const publicDomains = new Set([...PUBLIC_EMAIL_DOMAINS, ...publicEmailDomains.map((d) => String(d).trim().toLowerCase()).filter(Boolean)]);
   const isPublicDomain = (domain) => publicDomains.has(domain);
@@ -1438,7 +1438,7 @@ export function createRoomServer({
       ON CONFLICT(user_id) DO UPDATE SET space_id = excluded.space_id, public_key = excluded.public_key, sign_public_key = excluded.sign_public_key, proof = excluded.proof, issued_at = excluded.issued_at, revoked_at = NULL`),
     revokeSignupDefaultGrant: db.prepare('UPDATE signup_default_grants SET revoked_at = ? WHERE user_id = ?'),
     finishSignupGrant: db.prepare('UPDATE signup_default_grants SET revoked_at = ? WHERE space_id = ? AND user_id = ? AND revoked_at IS NULL'),
-    // 가입 확인 번호(메일은 해시로만)
+    // 가입 인증번호(메일은 해시로만)
     signupCode: db.prepare('SELECT * FROM signup_codes WHERE email_key = ?'),
     putSignupCode: db.prepare(`INSERT INTO signup_codes (email_key, code_hash, tries, expires_at, created_at) VALUES (?, ?, 0, ?, ?)
       ON CONFLICT(email_key) DO UPDATE SET code_hash = excluded.code_hash, tries = 0, expires_at = excluded.expires_at, created_at = excluded.created_at`),
@@ -1594,7 +1594,8 @@ export function createRoomServer({
   function memoSealed(body, rev) {
     if (typeof body !== 'string' || !body || body.length > MEMO_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '메모가 없거나 너무 길어요.');
     const head = body.split('.', 3);
-    if (head[0] !== 's1' || head[1] !== 'memo' || head[2] !== String(rev) || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 메모의 모양이 맞지 않아요.');
+    if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+    if (head[1] !== 'memo' || head[2] !== String(rev)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   }
   function sendTo(userId, payload) {
     const set = sockets.get(userId);
@@ -2070,7 +2071,7 @@ export function createRoomServer({
     'space.delete': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스를 삭제했어요.`,
     'space.restore': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스를 되살렸어요.`,
     'user.reset_password': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 비밀번호를 재설정했어요.`,
-    'user.recover_password': (a) => `${a.target_name} 님이 이메일로 비밀번호를 복구했어요.`,
+    'user.recover_password': (a) => `${a.target_name} 님이 이메일로 비밀번호를 재설정했어요.`,
     'user.approve': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 가입을 승인했어요.`,
     'user.reject': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 가입 신청을 거절했어요.`,
     'user.disable': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 사용을 중지했어요.`,
@@ -2085,7 +2086,7 @@ export function createRoomServer({
     'org.settings': (a) => `회사 관리자 ${a.actor_name} 님이 가입 승인 설정을 바꿨어요(${a.detail}).`,
     'signup.org_auto': (a) => `${a.actor_name} 님(${a.detail})이 회사 관리자 승인 없이 가입했어요(회사의 가입 승인이 꺼져 있었음).`,
     'signup.auto': (a) => `${a.actor_name} 님(${a.detail})이 승인 없이 가입했어요(가입 승인이 꺼져 있었음).`,
-    'signup.code_sent': () => '가입 확인 번호를 메일로 보냈어요(받는 주소는 해시로만 남김).',
+    'signup.code_sent': () => '가입 인증번호를 메일로 보냈어요(받는 주소는 해시로만 남김).',
     'org.admin_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 회사 관리자로 지정했어요.`,
     'org.admin_revoke': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 회사 관리자에서 해제했어요.`,
     'org.sub_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 서브 관리자로 정했어요.`,
@@ -2296,7 +2297,7 @@ export function createRoomServer({
     if (allowedDomains.length && !allowedDomains.some((domain) => email.endsWith('@' + domain))) throw new HttpError(400, 'bad_domain', `허용된 회사 도메인(${allowedDomains.join(', ')}) 이메일만 가입할 수 있어요.`);
     return email;
   }
-  // 가입 확인 번호: 메일 주소는 해시(emailKey)로만 두고, 번호는 서버만 아는 값으로 만든 HMAC 으로만 둡니다(DB 를 읽어도 번호를 알 수 없게).
+  // 가입 인증번호: 메일 주소는 해시(emailKey)로만 두고, 번호는 서버만 아는 값으로 만든 HMAC 으로만 둡니다(DB 를 읽어도 번호를 알 수 없게).
   let codeSecret = '';
   const emailKey = (email) => 'sha256:' + crypto.createHash('sha256').update(email).digest('hex');
   function codeHash(email, code) {
@@ -2323,8 +2324,8 @@ export function createRoomServer({
     const { limited, code } = passwordRecovery.start(email, ip, availableRecovery(q.userByEmail.get(email)));
     if (limited) throw new HttpError(429, 'recovery_limited', '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
     if (code) sendRecoveryMail({
-      to: email, subject: `[ohabout] 비밀번호 복구 확인 번호 ${code}`,
-      text: `비밀번호 복구 확인 번호는 ${code}예요. ohabout의 복구 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`,
+      to: email, subject: `[ohabout] 비밀번호 재설정 인증번호 ${code}`,
+      text: `비밀번호 재설정 인증번호는 ${code}예요. ohabout의 비밀번호 재설정 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`,
     });
     return { ok: true, expiresInSec: RECOVERY_SECONDS };
   }
@@ -2339,22 +2340,22 @@ export function createRoomServer({
     }
     const result = passwordRecovery.deviceRequest(email, ip, user, body.code, { publicKey, signPublicKey }, body.device);
     if (result.limited) throw new HttpError(429, 'recovery_limited', '확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
-    if (!result.valid) throw new HttpError(400, 'bad_recovery_code', '확인 번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
+    if (!result.valid) throw new HttpError(400, 'bad_recovery_code', '인증번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
     return result.request;
   }
-  // 확인 번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
+  // 인증번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
   // 같은 메일 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소 1시간에 LIM.signupCodesPerIpHour 번까지(429 too_many_codes).
   function requestSignupCode(b, ip = '') {
-    if (!signupCode) throw new HttpError(400, 'code_off', '이 서버는 가입 확인 번호를 사용하지 않아요. 바로 가입해 주세요.');
+    if (!signupCode) throw new HttpError(400, 'code_off', '이 서버는 가입 인증번호를 사용하지 않아요. 바로 가입해 주세요.');
     const email = signupEmail(b?.email);
     const key = emailKey(email);
     const t = clock();
     q.purgeCodeSends.run(isoAt(t - DAY_MS));
     q.purgeSignupCodes.run(isoAt(t - DAY_MS));
     const tooMany = (message) => new HttpError(429, 'too_many_codes', message);
-    if (q.codeSendsByEmail.get(key, isoAt(t - 60e3)).n >= 1) throw tooMany('확인 번호는 1분에 한 번만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.');
-    if (q.codeSendsByEmail.get(key, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('오늘은 이 이메일로 확인 번호를 더 받을 수 없어요. 내일 다시 시도해 주세요.');
-    if (q.codeSendsByIp.get(ip, isoAt(t - 3600e3)).n >= LIM.signupCodesPerIpHour) throw tooMany('확인 번호 요청이 너무 많아요. 1시간 뒤 다시 시도해 주세요.');
+    if (q.codeSendsByEmail.get(key, isoAt(t - 60e3)).n >= 1) throw tooMany('인증번호는 1분에 한 번만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.');
+    if (q.codeSendsByEmail.get(key, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('오늘은 이 이메일로 인증번호를 더 받을 수 없어요. 내일 다시 시도해 주세요.');
+    if (q.codeSendsByIp.get(ip, isoAt(t - 3600e3)).n >= LIM.signupCodesPerIpHour) throw tooMany('인증번호 요청이 너무 많아요. 1시간 뒤 다시 시도해 주세요.');
     q.addCodeSend.run(key, ip, isoAt(t));
     if (!q.userByEmail.get(email)) {
       const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -2365,24 +2366,24 @@ export function createRoomServer({
       // 서버를 처음 띄운 사람만 첫 계정을 만들 수 있습니다. 첫 계정이 생기면 지금처럼 메일로만 보냅니다.
       if (q.userCount.get().n === 0) {
         if (typeof onBootstrapCode === 'function') onBootstrapCode({ email, code });
-        else logLine('warn', 'bootstrap_code', { code, minutes: SIGNUP_CODE_SEC / 60, note: '계정이 없는 서버의 첫 가입(앱 관리자)용 확인 번호예요. 메일은 보내지 않았어요.' });
+        else logLine('warn', 'bootstrap_code', { code, minutes: SIGNUP_CODE_SEC / 60, note: '계정이 없는 서버의 첫 가입(앱 관리자)용 인증번호예요. 메일은 보내지 않았어요.' });
         return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
       }
       // 메일은 응답을 기다리게 하지 않고 보냅니다(보내는 데 걸리는 시간으로 계정이 있는지 드러나지 않게). 실패는 받는 주소 없이 로그에만 남깁니다.
       Promise.resolve().then(() => mailer.send({
         to: email,
-        subject: `[ohabout] 가입 확인 번호 ${code}`,
-        text: `ohabout 가입 확인 번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`,
+        subject: `[ohabout] 가입 인증번호 ${code}`,
+        text: `ohabout 가입 인증번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`,
       })).catch(() => logLine('warn', 'mail_failed'));
     }
     return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
   }
-  // 가입 때 확인 번호를 확인합니다. 없거나 시간이 지났거나 SIGNUP_CODE_TRIES 번 틀린 번호는 받지 않습니다(detail.left 는 남은 횟수).
+  // 가입 때 인증번호를 확인합니다. 없거나 시간이 지났거나 SIGNUP_CODE_TRIES 번 틀린 번호는 받지 않습니다(detail.left 는 남은 횟수).
   // 맞으면 그 번호의 열쇠(emailKey)를 돌려줍니다. 번호는 가입이 끝난 뒤에 지웁니다(가입 횟수 제한에 걸려도 같은 번호로 다시 할 수 있게).
   function checkSignupCode(email, code) {
     const key = emailKey(email);
     const row = q.signupCode.get(key);
-    const bad = (left) => new HttpError(400, 'bad_code', left > 0 ? `확인 번호가 맞지 않아요. ${left}번 더 넣어 볼 수 있어요.` : '확인 번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.', { left });
+    const bad = (left) => new HttpError(400, 'bad_code', left > 0 ? `인증번호가 맞지 않아요. ${left}번 더 넣어 볼 수 있어요.` : '인증번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.', { left });
     if (!row || row.expires_at <= isoAt(clock()) || row.tries >= SIGNUP_CODE_TRIES) throw bad(0);
     const given = typeof code === 'string' ? code.trim() : typeof code === 'number' ? String(code).padStart(6, '0') : '';
     if (!/^\d{6}$/.test(given)) throw bad(SIGNUP_CODE_TRIES - row.tries);
@@ -2402,7 +2403,7 @@ export function createRoomServer({
     if (!name) throw new HttpError(400, 'bad_name', '이름을 입력해 주세요.');
     const login = loginValues(b);
     const pair = keyPairValues(b);
-    // 확인 번호를 먼저 봅니다: 이미 가입한 메일에는 번호를 보내지 않으므로 여기서 막혀, 메일 확인을 켠 서버에서는 계정이 있는지 드러나지 않습니다.
+    // 인증번호를 먼저 봅니다: 이미 가입한 메일에는 번호를 보내지 않으므로 여기서 막혀, 메일 확인을 켠 서버에서는 계정이 있는지 드러나지 않습니다.
     // 번호를 틀린 요청은 아래 가입 횟수에 세지 않습니다(번호마다 틀릴 수 있는 횟수가 따로 있음).
     const codeKey = signupCode ? checkSignupCode(email, b.code) : null;
     // 형식이 맞는 요청만 셉니다(오타로 돌려보낸 것은 세지 않음). 이미 가입한 메일인지 묻는 요청도 셉니다.
@@ -2540,13 +2541,13 @@ export function createRoomServer({
         proof.serverId !== deletionServerId || typeof proof.expiresAt !== 'string' ||
         (proof.requestId !== undefined && (typeof proof.requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(proof.requestId))) ||
         !SIGNATURE_RE.test(String(proof.signature || ''))) {
-      throw new HttpError(400, 'bad_replacement_proof', '확인된 기기에서 만든 복구 증명이 맞지 않아요.');
+      throw new HttpError(400, 'bad_replacement_proof', '로그인된 기기의 승인을 확인하지 못했어요. 다시 요청해 주세요.');
     }
     const expires = Date.parse(proof.expiresAt);
     const nowMs = clock();
     if (!Number.isFinite(expires) || expires <= nowMs || expires > nowMs + 15 * 60e3 ||
         !signedBy(user.sign_public_key, replacementProofText({ serverId: proof.serverId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey, expiresAt: proof.expiresAt, requestId: proof.requestId }), proof.signature)) {
-      throw new HttpError(400, 'bad_replacement_proof', '복구 증명이 만료됐거나 확인되지 않아요.');
+      throw new HttpError(400, 'bad_replacement_proof', '로그인된 기기의 승인을 확인하지 못했어요. 다시 요청해 주세요.');
     }
     return { serverId: proof.serverId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey,
       expiresAt: proof.expiresAt, signature: proof.signature, ...(proof.requestId ? { requestId: proof.requestId } : {}) };
@@ -2569,7 +2570,7 @@ export function createRoomServer({
     const proof = { serverId: deletionServerId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey, expiresAt, signature, ...(body?.requestId !== undefined ? { requestId: body.requestId } : {}) };
     const verified = verifyReplacementProof(user, pair, proof);
     if (body?.requestId !== undefined && !passwordRecovery?.approveDeviceRequest(body.requestId, user, verified)) {
-      throw new HttpError(409, 'replacement_request_stale', '이 복구 요청은 더 이상 유효하지 않아요.');
+      throw new HttpError(409, 'replacement_request_stale', '이 요청은 더 이상 유효하지 않아요.');
     }
     return { proof };
   }
@@ -2581,23 +2582,23 @@ export function createRoomServer({
     const user = availableRecovery(q.userByEmail.get(email));
     const { limited, valid } = passwordRecovery.check(email, ip, user, body.code);
     if (limited) throw new HttpError(429, 'recovery_limited', '확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
-    if (!valid) throw new HttpError(400, 'bad_recovery_code', '확인 번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
+    if (!valid) throw new HttpError(400, 'bad_recovery_code', '인증번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
     const next = loginValues(body);
     const pair = keyPairValues(body);
     const proof = verifyReplacementProof(user, pair, body.replacementProof);
     if (proof?.requestId && !passwordRecovery.approvedDeviceRequest(proof.requestId, user, proof)) {
-      throw new HttpError(409, 'replacement_request_stale', '이 복구 요청은 더 이상 유효하지 않아요.');
+      throw new HttpError(409, 'replacement_request_stale', '이 요청은 더 이상 유효하지 않아요.');
     }
     if (next.hash === user.login_hash) throw new HttpError(400, 'same_password', '기존 비밀번호와 다른 비밀번호로 정해 주세요.');
     if (pair.publicKey === user.public_key || pair.signPublicKey === user.sign_public_key) {
-      throw new HttpError(400, 'bad_account_keys', '새 계정 정보를 확인하지 못했어요. 복구를 다시 시도해 주세요.');
+      throw new HttpError(400, 'bad_account_keys', '새 계정 정보를 확인하지 못했어요. 다시 시도해 주세요.');
     }
     const token = resetAccountKeys(user, next, pair, client, { recovery: true, proof });
     passwordRecovery.consume(email);
     disconnectAccount(user.id, 'password_reset');
     passwordOk(email, ip);
     sendRecoveryMail({
-      to: email, subject: '[ohabout] 비밀번호를 복구했어요',
+      to: email, subject: '[ohabout] 비밀번호를 재설정했어요',
       text: 'ohabout에서 새 비밀번호를 등록했으며 이전 기기의 로그인을 끝냈어요. 본인이 요청하지 않았다면 ohabout 운영자에게 알려 주세요.',
     });
     const fresh = q.userById.get(user.id);
@@ -2717,7 +2718,7 @@ export function createRoomServer({
     const signature = body.deletionSig;
     if (typeof signature !== 'string' || !SIGNATURE_RE.test(signature) ||
         !signedBy(user.sign_public_key, authorDeletionText(deletionServerId, user.id, requestId), signature)) {
-      throw new HttpError(400, 'bad_deletion_signature', '계정 삭제 요청의 서명이 맞지 않아요. 다시 로그인해 주세요.');
+      throw new HttpError(400, 'bad_deletion_signature', '계정 삭제를 확인하지 못했어요. 다시 로그인한 뒤 시도해 주세요.');
     }
     if ([...issueBusy].some((id) => q.feedback.get(id)?.user_id === user.id)) {
       throw new HttpError(409, 'account_deletion_feedback_busy', '개선 요청을 전송 중이에요. 잠시 뒤 다시 시도해 주세요.');
@@ -4877,11 +4878,11 @@ export function createRoomServer({
     const ok = k && typeof k === 'object' && Number.isInteger(n) && n > 0 && !seen?.has(n) && WRAPPED_RE.test(String(k.wrapped ?? ''))
       && Number.isInteger(prev) && prev >= 0 && (prev === 0 ? proof === '' : PROOF_RE.test(String(proof)));
     if (!ok) throw badKeys();
-    if (!SIGNATURE_RE.test(String(k.sig ?? ''))) throw badKeys('서명이 없어 받지 않았어요. 앱을 업데이트해 주세요.');
+    if (!SIGNATURE_RE.test(String(k.sig ?? ''))) throw badKeys('앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
     seen?.add(n);
     return { ...(field ? { [field]: n } : {}), wrapped: k.wrapped, sig: k.sig, prev, proof, spaceKeyVersion: Number.isInteger(k.spaceKeyVersion) ? k.spaceKeyVersion : null };
   }
-  const BAD_SIGNATURE = '올린 값의 서명이 맞지 않아요. 잠시 뒤에 다시 시도해 주세요.';
+  const BAD_SIGNATURE = '확인하지 못했어요. 잠시 뒤에 다시 시도해 주세요.';
   // 한 사람용으로 잠근 열쇠에 붙은 서명이 올린 사람의 것인지 봅니다(받는 사람과 그 공개 열쇠, 대상·번호가 서명에 묶여 있음).
   function requireGrantSigned(kind, targetId, version, k, target, by) {
     if (k.prev >= version) throw badKeys();
@@ -5174,7 +5175,7 @@ export function createRoomServer({
     const list = [];
     if (publicMode && !contactEmail) list.push({ code: 'support_email_missing', level: 'warn', message: '고객 지원 이메일을 설정해 주세요.' });
     if (!db.ok) list.push({ code: 'db_write_failed', level: 'error', message: 'DB 에 쓰지 못하고 있어요. 서버 로그를 확인해 주세요.' });
-    if (!encrypted) list.push({ code: 'no_tls', level: 'warn', message: '연결이 암호화되지 않았어요(HTTP). 로그인 정보가 노출될 수 있어요.' });
+    if (!encrypted) list.push({ code: 'no_tls', level: 'warn', message: '보안 연결이 아니에요(HTTP). 로그인 정보가 노출될 수 있어요.' });
     const used = q.filesTotal.get().n;
     if (used >= LIM.filesTotalBytes) list.push({ code: 'files_full', level: 'warn', message: '첨부 저장 공간이 가득 차서 파일을 올릴 수 없어요.' });
     else if (used >= LIM.filesTotalBytes * 0.9) list.push({ code: 'files_nearly_full', level: 'warn', message: '첨부 저장 공간이 거의 찼어요.' });
@@ -5376,7 +5377,7 @@ export function createRoomServer({
     hookBase: (req) => { try { return originOf(req).replace(/\/+$/, ''); } catch { return ''; } },
   });
   svc.attach(svcTrig);
-  // 외부 연결 바탕(svcConnect.js): 공급자 모듈은 svcProviders 로 꽂아요. ohabout 쪽 메일은 가입 확인 번호를 받는 서버(SIGNUP_CODE)이거나
+  // 외부 연결 바탕(svcConnect.js): 공급자 모듈은 svcProviders 로 꽂아요. ohabout 쪽 메일은 가입 인증번호를 받는 서버(SIGNUP_CODE)이거나
   // 허용한 회사 도메인의 메일일 때 "확인된 메일"로 봐요(Slack·Jira 메일 자동 잇기, 결정 22).
   const svcConnect = createSvcConnect({
     db, clock, HttpError, enabled: serviceBots && svcConnectors, svc, secretKey: svcKey.key, sendTo, notifyUser, q, memberIds, publicUrl,
@@ -5409,7 +5410,7 @@ export function createRoomServer({
         moderationReports: true,
         ...(deletionJournal ? { accountDeletionProofs: true } : {}),
         warnings, lastBackup: backupState.lastAt, lastBackupOk: backupState.lastAt ? !backupState.error && backupState.check !== 'failed' : null,
-        // signupCode: 가입에 메일 확인 번호가 필요한지(POST /api/signup/code). orgs: 회사(메일 도메인)·회사 관리자를 아는 서버.
+        // signupCode: 가입에 메일 인증번호가 필요한지(POST /api/signup/code). orgs: 회사(메일 도메인)·회사 관리자를 아는 서버.
         signupCode, orgs: true,
         // draftFiles: AI 답(ai_draft)에 첨부를 붙일 수 있음. decisionFiles: 판정(POST /decisions)에 첨부를 붙일 수 있음. 옛 서버는 두 값이 없어 앱이 첨부 칸을 숨깁니다.
         draftFiles: true, decisionFiles: true,
@@ -5575,7 +5576,7 @@ export function createRoomServer({
     }),
     R('POST', '/api/me/key-replacement-reject', (req, b) => {
       const user = auth(req);
-      if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', '이 복구 요청은 더 이상 유효하지 않아요.');
+      if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', '이 요청은 더 이상 유효하지 않아요.');
       return { ok: true };
     }),
     R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req))),
@@ -5743,7 +5744,7 @@ export function createRoomServer({
     R('GET', '/api/me/sealed', (req, b, p, url) => {
       const user = auth(req);
       const prefix = url.searchParams.get('prefix') || '';
-      if (prefix && !/^[a-z]{1,20}:$/.test(prefix)) throw new HttpError(400, 'bad_key', '키가 맞지 않아요.');
+      if (prefix && !/^[a-z]{1,20}:$/.test(prefix)) throw new HttpError(400, 'bad_key', '이름이 맞지 않아요.');
       return { items: q.sealedList.all(user.id, `${prefix}%`).map((r) => ({ key: r.key, rev: r.rev, updatedAt: r.updated_at })) };
     }),
     R('GET', '/api/me/sealed/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})', (req, b, [key]) => {
@@ -5763,9 +5764,10 @@ export function createRoomServer({
       const baseRev = b?.baseRev;
       if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
       const body = b?.body;
-      if (typeof body !== 'string' || !body || body.length > SEALED_BODY_MAX) throw new HttpError(400, 'bad_sealed', `잠긴 값이 없거나 너무 커요(${SEALED_BODY_MAX / 1024}KB까지).`);
+      if (typeof body !== 'string' || !body || body.length > SEALED_BODY_MAX) throw new HttpError(400, 'bad_sealed', `저장할 값이 없거나 너무 커요(${SEALED_BODY_MAX / 1024}KB까지).`);
       const head = body.split('.', 3);
-      if (head[0] !== 's1' || head[1] !== m[1] || head[2] !== String(baseRev + 1) || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 값의 모양이 맞지 않아요.');
+      if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+      if (head[1] !== m[1] || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       const row = q.sealedGet.get(user.id, key);
       const cur = row?.rev || 0;
       if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요. 합친 뒤 다시 저장해 주세요.', { key, rev: cur, body: row?.body ?? null, updatedAt: row?.updated_at ?? null });
@@ -5852,9 +5854,10 @@ export function createRoomServer({
       const platform = b?.platform ?? '';
       if (platform !== '' && !aiOk(platform)) throw new HttpError(400, 'bad_platform', '플랫폼 이름이 맞지 않아요.');
       const sealed = b?.sealed;
-      if (typeof sealed !== 'string' || !sealed || sealed.length > WORKSPACE_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '잠긴 값이 없거나 너무 커요.');
+      if (typeof sealed !== 'string' || !sealed || sealed.length > WORKSPACE_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '저장할 값이 없거나 너무 커요.');
       const head = sealed.split('.', 3);
-      if (head[0] !== 's1' || head[1] !== 'ws' || head[2] !== String(baseRev + 1) || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 값의 모양이 맞지 않아요.');
+      if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+      if (head[1] !== 'ws' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       const row = q.wsGet.get(roomId, user.id);
       const cur = row?.rev || 0;
       if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', row ? { exists: true, state: row.state, platform: row.platform, rev: row.rev, sealed: row.sealed, updatedAt: row.updated_at } : { exists: false, rev: 0 });
@@ -6107,7 +6110,7 @@ export function createRoomServer({
       const target = q.userById.get(Number(id));
       if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
       if (target.id === admin.id) throw new HttpError(400, 'self', '내 비밀번호는 설정 › 계정에서 바꿔 주세요.');
-      if (orgOf(target)) throw new HttpError(403, 'org_owned', '회사 계정은 본인이 비밀번호 복구를 진행해 주세요.');
+      if (orgOf(target)) throw new HttpError(403, 'org_owned', '회사 계정은 본인이 비밀번호 재설정을 진행해 주세요.');
       // 쓰고 있는 계정만 재설정합니다. 승인 대기 계정을 재설정하면 본인이 정한 비밀번호가 덮여, 승인된 뒤에도 못 들어오게 됩니다.
       if (target.status !== 'active') {
         throw new HttpError(400, 'not_active', target.status === 'pending' ? '승인 대기 중인 계정이에요. 먼저 승인해 주세요.' : '사용이 중지된 계정이에요. 먼저 다시 쓰게 해 주세요.');
@@ -6506,9 +6509,9 @@ export function createRoomServer({
     // base 는 앱이 읽었던 순서 번호입니다. 그사이 다른 Mac 이 먼저 고쳤으면 409 와 함께 지금 값을 돌려주고, 앱이 합쳐서 다시 올립니다.
     R('POST', '/api/keys/trust', (req, b) => {
       const user = auth(req);
-      if (typeof b.blob !== 'string' || b.blob.length > TRUST_MAX || !TRUST_RE.test(b.blob) || !Number.isInteger(b.base) || b.base < 0) throw badKeys('구성원 확인 기록의 모양이 맞지 않아요.');
+      if (typeof b.blob !== 'string' || b.blob.length > TRUST_MAX || !TRUST_RE.test(b.blob) || !Number.isInteger(b.base) || b.base < 0) throw badKeys('앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
       const cur = q.trust.get(user.id);
-      const conflict = () => new HttpError(409, 'trust_conflict', '다른 기기에서 구성원 확인 기록을 먼저 고쳤어요. 다시 읽은 뒤에 해 주세요.', { trust: q.trust.get(user.id) ? { version: q.trust.get(user.id).version, blob: q.trust.get(user.id).blob } : null });
+      const conflict = () => new HttpError(409, 'trust_conflict', '다른 기기에서 먼저 바뀌었어요. 잠시 뒤 다시 시도해 주세요.', { trust: q.trust.get(user.id) ? { version: q.trust.get(user.id).version, blob: q.trust.get(user.id).blob } : null });
       if (!cur) {
         if (b.base !== 0) throw conflict();
         q.insertTrust.run(user.id, 1, b.blob, now());
@@ -8777,22 +8780,22 @@ export function configFromEnv(env = process.env) {
   if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_DELETION ?? '')) throw bad('ROOM_ACCOUNT_DELETION', '0(끔)이나 1(켬)이어야 해요.');
   if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_RECOVERY ?? '')) throw bad('ROOM_ACCOUNT_RECOVERY', '0(끔)이나 1(켬)이어야 해요.');
   if (env.ROOM_ACCOUNT_RECOVERY === '1' && env.MAIL_TRANSPORT !== 'ses') {
-    throw bad('ROOM_ACCOUNT_RECOVERY', '계정 복구에는 MAIL_TRANSPORT=ses가 필요해요.');
+    throw bad('ROOM_ACCOUNT_RECOVERY', '비밀번호 재설정에는 MAIL_TRANSPORT=ses가 필요해요.');
   }
   if (!['', 'errors', 'changes', 'all'].includes(env.ROOM_LOG_REQUESTS ?? '')) throw bad('ROOM_LOG_REQUESTS', 'errors·changes·all 가운데 하나여야 해요.');
   if (!['', '0', '1'].includes(env.ROOM_PURGE_EMPTY ?? '')) throw bad('ROOM_PURGE_EMPTY', '0(모두 나간 채널을 지우지 않음)이나 1(서버를 켤 때 지움, 기본)이어야 해요.');
   if (!['', '0', '1'].includes(env.PUBLIC_MODE ?? '')) throw bad('PUBLIC_MODE', '0(사내망)이나 1(인터넷에 열린 서버)이어야 해요.');
   if (!['', '0', '1'].includes(env.ROOM_SERVICE_BOTS ?? '')) throw bad('ROOM_SERVICE_BOTS', '0(서비스 봇 끔, 기본)이나 1(켬)이어야 해요.');
   if (!['', 'ses', 'log'].includes(env.MAIL_TRANSPORT ?? '')) throw bad('MAIL_TRANSPORT', 'ses(AWS SES)나 log(개발용, 서버 로그에 남김)여야 해요.');
-  if (!['', '0', '1'].includes(env.SIGNUP_CODE ?? '')) throw bad('SIGNUP_CODE', '0(가입 확인 번호 끔, 개발·시험용)이나 1(켬)이어야 해요.');
+  if (!['', '0', '1'].includes(env.SIGNUP_CODE ?? '')) throw bad('SIGNUP_CODE', '0(가입 인증번호 끔, 개발·시험용)이나 1(켬)이어야 해요.');
   if (env.MAIL_TRANSPORT === 'ses' && !/^(?:[^<>@\s][^<>@]*<)?[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>?$/.test(String(env.MAIL_FROM || '').trim())) {
     throw new Error(`MAIL_TRANSPORT=ses 로 이메일을 보내려면 보내는 주소(MAIL_FROM, 예: ohabout <no-reply@example.com>)를 적어야 해요: "${env.MAIL_FROM ?? ''}"`);
   }
-  // 가입 확인 번호: 메일 발송 설정이 있으면 켜집니다(SIGNUP_CODE=0 이면 끔). 메일 설정이 없는 사내 서버는 지금처럼 확인 번호 없이 가입합니다.
-  // SIGNUP_CODE=1 인데 메일 설정이 없으면 번호를 보낼 수 없으므로 멈춥니다. 공개 모드는 아래 publicModeProblem 이 ses 와 확인 번호를 요구합니다.
+  // 가입 인증번호: 메일 발송 설정이 있으면 켜집니다(SIGNUP_CODE=0 이면 끔). 메일 설정이 없는 사내 서버는 지금처럼 인증번호 없이 가입합니다.
+  // SIGNUP_CODE=1 인데 메일 설정이 없으면 번호를 보낼 수 없으므로 멈춥니다. 공개 모드는 아래 publicModeProblem 이 ses 와 인증번호를 요구합니다.
   const mail = { transport: env.MAIL_TRANSPORT || '', from: String(env.MAIL_FROM || '').trim(), region: env.AWS_REGION || 'ap-northeast-2' };
   const signupCode = env.SIGNUP_CODE === '0' ? false : env.SIGNUP_CODE === '1' || !!mail.transport;
-  if (signupCode && !mail.transport) throw new Error('SIGNUP_CODE=1 이면 확인 번호를 보낼 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요.');
+  if (signupCode && !mail.transport) throw new Error('SIGNUP_CODE=1 이면 인증번호를 보낼 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요.');
   // 더는 쓰지 않는 설정: 적혀 있어도 읽지 않고(값이 무엇이든 아무것도 지우지 않음), 시작할 때 한 줄 알립니다.
   const unused = ['ROOM_KEEP_DAYS', 'ROOM_ACK_REQUIRE'].filter((name) => env[name] !== undefined && env[name] !== '');
   const filesMaxMb = num('ROOM_FILES_MAX_MB', null, { min: 1, integer: false });
@@ -8886,16 +8889,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   // DB·첨부·백업 파일은 이 서버를 돌리는 계정만 읽게 만듭니다(새로 만드는 파일 600, 폴더 700).
   process.umask(0o077);
-  // --signup-code <메일>: 메일을 보내지 않고 그 메일의 가입 확인 번호를 만들어 보여 주고 끝냅니다(10분 유효). 돌고 있는 서버와 같은 DB 를 써도 됩니다.
+  // --signup-code <메일>: 메일을 보내지 않고 그 메일의 가입 인증번호를 만들어 보여 주고 끝냅니다(10분 유효). 돌고 있는 서버와 같은 DB 를 써도 됩니다.
   const codeAt = process.argv.indexOf('--signup-code');
   if (codeAt !== -1) {
     try {
       const db = openDb(dbPath);
       const { email, code } = issueSignupCode(db, process.argv[codeAt + 1]);
       db.close();
-      console.log(`${email} 의 가입 확인 번호: ${code} (10분 동안 쓸 수 있어요. 메일은 보내지 않았어요.)`);
+      console.log(`${email} 의 가입 인증번호: ${code} (10분 동안 쓸 수 있어요. 메일은 보내지 않았어요.)`);
       process.exit(0);
-    } catch (e) { stop(`확인 번호를 만들지 못했어요: ${e.message}`); }
+    } catch (e) { stop(`인증번호를 만들지 못했어요: ${e.message}`); }
   }
   // --new-server-id: 서버 고유 번호를 새로 만들고 끝냅니다(운영 DB 사본으로 띄운 시험 서버가 운영 서버와 같은 번호를 내지 않게).
   // 앱은 이 번호로 이 Mac 의 자료를 나누므로, 같은 번호의 서버 두 곳에 붙으면 두 서버의 자료가 한 곳에 섞입니다.
@@ -8959,9 +8962,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`방 서버 시작: ${options.tls ? 'https' : 'http'}://${host}:${port} (DB ${dbPath})`);
     noteUnused();
     console.log(options.github ? `이슈 연동: GitHub(${options.github.repo})` : options.gitlab ? `이슈 연동: GitLab(프로젝트 ${options.gitlab.project})` : '이슈 연동: 꺼짐');
-    console.log(options.signupCode ? `가입 확인 번호: 켜짐(메일 ${options.mail.transport})` : '가입 확인 번호: 꺼짐');
+    console.log(options.signupCode ? `가입 인증번호: 켜짐(메일 ${options.mail.transport})` : '가입 인증번호: 꺼짐');
     console.log(`폰 알림: iOS ${push.ios ? '켜짐' : '꺼짐'} · Android ${push.android ? '켜짐' : '꺼짐'} · 폰 앱 출처 ${options.appOrigins.join(', ')}`);
-    if (options.mail.transport === 'log') console.warn('주의: MAIL_TRANSPORT=log 라 가입 확인 번호가 메일 대신 서버 로그에 남아요(개발용).');
+    if (options.mail.transport === 'log') console.warn('주의: MAIL_TRANSPORT=log 라 가입 인증번호가 메일 대신 서버 로그에 남아요(개발용).');
     if (!options.github && ['GITHUB_REPO', 'GITHUB_TOKEN'].some((n) => process.env[n])) console.warn('주의: GitHub 이슈 연동은 GITHUB_REPO·GITHUB_TOKEN 이 모두 있어야 켜져요.');
     const glNames = ['GITLAB_URL', 'GITLAB_PROJECT', 'GITLAB_TOKEN'];
     if (!options.gitlab && glNames.some((n) => process.env[n])) console.warn(`주의: GitLab 연동은 ${glNames.join('·')} 가 모두 있어야 켜져요. 비어 있는 것: ${glNames.filter((n) => !process.env[n]).join(', ')}`);

@@ -35,7 +35,7 @@ export class GoogleStore {
   }
 
   async #save() {
-    if (!(await this.box.available())) throw fail('keychain', '이 Mac 키체인을 쓸 수 없어 Google 토큰을 저장하지 않았어요.');
+    if (!(await this.box.available())) throw fail('keychain', '이 Mac 키체인을 쓸 수 없어 Google 로그인 정보를 저장하지 않았어요.');
     const sealed = await this.box.seal(JSON.stringify(this.data));
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, sealed, { mode: 0o600 });

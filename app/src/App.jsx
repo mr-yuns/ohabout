@@ -2165,7 +2165,7 @@ export default function App() {
 
     const onServer = (msg) => {
       if (msg.type === 'account.cache.unverified') {
-        notify('작성자의 서명 정보가 바뀌어 이 Mac의 일부 메시지 사본 삭제를 확인하지 못했어요.');
+        // 사용자가 할 일이 없는 일이라 알림을 띄우지 않습니다(앱 기록에만 남음).
         return;
       }
       if (msg.type === 'account.cache.removed') {

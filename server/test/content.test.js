@@ -322,7 +322,7 @@ test('방에서 빠진 사람은 그 뒤 글을 받아도 풀 수 없고, 옛 �
   const seen = gone.openMessage(leaked);
   assert.equal(seen.body, '');
   assert.equal(seen.locked, 'waiting'); // 2번 열쇠를 받은 적이 없음
-  for (const keyVersion of [1, 2]) assert.throws(() => e2ee.decryptText(oldKey, row.body, { roomId: T.room, kind: 'msg.chat', keyVersion }), /풀 수 없어요/);
+  for (const keyVersion of [1, 2]) assert.throws(() => e2ee.decryptText(oldKey, row.body, { roomId: T.room, kind: 'msg.chat', keyVersion }), /메시지를 열지 못했어요/);
   // 열쇠를 다시 맞춰도 받을 수 없음(서버가 구성원이 아닌 사람에게 열쇠를 주지 않음)
   await gone.vault.sync();
   assert.equal(gone.vault.roomState(T.room), 'waiting');

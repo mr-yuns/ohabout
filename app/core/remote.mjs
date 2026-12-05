@@ -19,7 +19,7 @@ const DIRS = new Set(Object.values(REMOTE_DIR));
 
 const bad = (message) => new E2eeError('bad_format', message);
 const userOf = (me) => {
-  if (!me || !Number.isSafeInteger(me.userId) || me.userId <= 0 || typeof me.publicKey !== 'string') throw new E2eeError('bad_key', '내 열쇠가 없어요.');
+  if (!me || !Number.isSafeInteger(me.userId) || me.userId <= 0 || typeof me.publicKey !== 'string') throw new E2eeError('bad_key', 'no own key');
   return me.userId;
 };
 const context = (userId, dir, id, at) => `remote/v1|user=${userId}|dir=${dir}|id=${id}|at=${at}`;
@@ -63,9 +63,9 @@ export function openFromSelf(body, me, { id, dir, now = Date.now(), skewMs = REM
   const userId = userOf(me);
   if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.');
   if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.');
-  if (typeof body !== 'string' || body.length > REMOTE_BODY_MAX) throw bad('잠긴 값의 모양이 맞지 않아요.');
+  if (typeof body !== 'string' || body.length > REMOTE_BODY_MAX) throw bad('sealed value has a bad shape');
   const p = body.split('.');
-  if (p.length !== 10 || p[0] !== 'r1' || !/^\d{1,16}$/.test(p[2])) throw bad('잠긴 값의 모양이 맞지 않아요.');
+  if (p.length !== 10 || p[0] !== 'r1' || !/^\d{1,16}$/.test(p[2])) throw bad('sealed value has a bad shape');
   if (p[1] !== dir) throw new E2eeError('wrong_direction', '방향이 다른 메시지예요.');
   const at = Number(p[2]);
   if (!Number.isSafeInteger(at) || Math.abs(now - at) > skewMs) throw new E2eeError('stale', '시각이 맞지 않는 메시지예요.');

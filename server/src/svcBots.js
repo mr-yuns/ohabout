@@ -525,9 +525,10 @@ export function createSvcBots(d) {
           const baseRev = b.baseRev;
           if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
           const sealed = b.sealed;
-          if (typeof sealed !== 'string' || !sealed || sealed.length > SVC_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '잠긴 값이 없거나 너무 커요.');
+          if (typeof sealed !== 'string' || !sealed || sealed.length > SVC_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '저장할 값이 없거나 너무 커요.');
           const head = sealed.split('.', 3);
-          if (head[0] !== 's1' || head[1] !== 'svcbot' || head[2] !== String(baseRev + 1) || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 값의 모양이 맞지 않아요.');
+          if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+          if (head[1] !== 'svcbot' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
           if (bot.rev !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', { rev: bot.rev, sealed: bot.sealed });
           next.sealed = sealed;
           next.rev = baseRev + 1;
@@ -674,7 +675,8 @@ export function createSvcBots(d) {
         const usage = usageOf(b.usage);
         const summary = b.summary ?? '';
         // 요약은 실행 Mac 이 주인 열쇠로 잠근 값(app/core/sealed.mjs sealAtRest, 키 svcrun:<실행>, 판 1)만 받아요.
-        if (typeof summary !== 'string' || summary.length > SVC_SEALED_MAX || (summary && (!summary.startsWith('s1.svcrun.1.') || summary.split('.').length !== 10))) throw new HttpError(400, 'bad_sealed', '잠긴 요약의 모양이 맞지 않아요.');
+        if (typeof summary !== 'string' || summary.length > SVC_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '저장할 값이 너무 커요.');
+        if (summary && (!summary.startsWith('s1.svcrun.1.') || summary.split('.').length !== 10)) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
         const t = clock();
         const run = s$.runOfInbox.get(i.id);
         s$.dropInbox.run(i.id); // 봉한 본문은 받은 뒤 남기지 않아요

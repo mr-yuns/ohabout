@@ -12,7 +12,7 @@ export const FAIL_TEXT = {
   empty: '봇이 빈 답을 보냈어요.',
   repo_missing: '봇 저장소 폴더를 찾지 못했어요.',
   repo_not_git: '봇 저장소가 git 저장소가 아니에요.',
-  isolation: '안전 모드(격리 실행)를 준비하지 못했어요.',
+  isolation: '안전 실행을 준비하지 못했어요.',
   open_failed: '요청 내용을 풀지 못했어요.',
   cancelled: '주인이 실행을 멈췄어요.',
   no_ai: '결과를 보낼 곳에서 내 봇이 꺼져 있어요. 내 봇을 켜거나 트리거의 결과를 ‘봇 화면에만’으로 바꿔 주세요.',

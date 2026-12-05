@@ -461,7 +461,7 @@ test('[매번 묻기로 실행](calmRunPlan): 묻지 않게 하는 설정만 묻
   assert.deepEqual(calmRunPlan([{ id: 'exec', name: 'Terminal auto execution', current: 'turbo', options: [{ value: 'auto', name: 'Auto' }, { value: 'turbo', name: 'Turbo' }] }]), { config: {}, unsafe: ['Terminal auto execution'] });
 });
 
-// ── 2b: 안전 모드(남의 글을 다루는 일회용 실행)는 늘 safe(safeRunPlan) + 정책 deny·readOnly 이고, 격리 실행은 일회용 safe 실행에서만 받아요.
+// ── 2b: 안전 모드(남의 글을 다루는 일회용 실행)는 늘 safe(safeRunPlan) + 정책 deny·readOnly 이고, 안전 실행은 일회용 safe 실행에서만 받아요.
 test('2b 안전 모드: deny 는 어떤 도구 요청도 거절하고, readOnly 는 폴더 안 읽기만(비밀 파일·폴더 밖은 거절)', () => {
   const opts = [{ optionId: 'a', kind: 'allow_once' }, { optionId: 'r', kind: 'reject_once' }];
   for (const call of [{ kind: 'read', locations: [{ path: '/w/src/a.js' }] }, { kind: 'execute', rawInput: { command: 'cat ~/.ssh/id_rsa' } }, { kind: 'edit', locations: [{ path: '/w/a.js' }] }, { kind: 'fetch', rawInput: { url: 'https://x' } }]) {
@@ -477,7 +477,7 @@ test('2b 안전 모드: deny 는 어떤 도구 요청도 거절하고, readOnly 
   assert.deepEqual(safeRunPlan([{ id: 'mode', name: 'Mode', category: 'mode', current: 'yolo', options: [{ value: 'yolo', name: 'YOLO', description: 'Auto-approves all tools' }] }]).unsafe, ['Mode']);
 });
 
-test('2b 격리 실행 인자: 일회용 safe 실행에서만 받고, 실행부에 isolation 을 넘겨요', async () => {
+test('2b 안전 실행 인자: 일회용 safe 실행에서만 받고, 실행부에 isolation 을 넘겨요', async () => {
   const { AcpPool } = await import('../electron/ai/acp.mjs');
   const seen = [];
   const pool = new AcpPool({ spawnAgent: async (agent, cwd, o) => { seen.push(o); throw Object.assign(new Error('멈춤'), { friendly: true }); } });

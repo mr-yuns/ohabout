@@ -114,7 +114,7 @@ export default function Activity({ c, active = true, onBack = null }) {
 function WorkItem({ kind, item, rooms = [], onOpen }) {
   const question = kind === 'question';
   const Glyph = question ? Icon.Question : Icon.CheckAll;
-  const title = item.locked ? '잠긴 메시지' : item.title || (question ? '질문' : '판정 요청');
+  const title = item.locked ? '메시지를 기다리는 중' : item.title || (question ? '질문' : '판정 요청');
   const dm = rooms.some((r) => r.id === item.roomId && r.dm); // 다이렉트 메시지는 # 없이 상대 이름
   const sender = [item.roomTitle && (dm ? item.roomTitle : `# ${item.roomTitle}`), item.from || item.authorName].filter(Boolean).join(' · ');
   const open = (answer = false) => onOpen(item.roomId, { focusId: item.messageId, ...(answer ? { threadId: item.messageId, answering: true } : {}) });

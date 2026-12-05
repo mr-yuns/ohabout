@@ -226,7 +226,7 @@ test('오프라인이던 iPhone이 다시 연결되면 서명 확인을 거쳐 �
   assert.equal(other.store.get(roomId, kept.messages[0].id).text, '남길 원문');
 });
 
-test('iPhone은 재설정 전 열쇠만 기억할 때 작성자 삭제 확인 안내를 한 번 표시하고 기기 사본을 보존한다', async (t) => {
+test('iPhone은 재설정 전 정보만 기억할 때 작성자 삭제를 확인하지 못한 기기 사본을 보존하고, 사용자에게 알림은 띄우지 않는다', async (t) => {
   const { raw, app, admin, phone } = await setup(t);
   const author = await app('POST', '/api/login', { email, password });
   const created = await app('POST', '/api/rooms', {
@@ -260,22 +260,30 @@ test('iPhone은 재설정 전 열쇠만 기억할 때 작성자 삭제 확인 �
   const deletionSig = e2ee.sign(app.vault(reset.token).signKey, e2ee.authorDeletionText(serverId, reset.user.id, requestId));
   assert.equal((await raw('POST', path, { requestId, currentLoginKey: loginKey, deletionSig }, reset.token)).state, 'server_removed');
 
+  // 사용자가 할 일이 없어 알림은 띄우지 않고(앱 문구 규칙), 확인하지 못한 작성자는 결과에만 남고 사본은 지우지 않습니다.
   const notices = [];
+  peer.on('notice', (text) => notices.push(text));
+  const content = peer.content;
+  const original_ = content.reconcileDeletedAuthors.bind(content);
   let arrived;
-  const notified = new Promise((resolve) => { arrived = resolve; });
-  peer.on('notice', (text) => {
-    if (!text.includes('일부 메시지 사본 삭제를 확인하지 못했어요')) return;
-    notices.push(text);
-    arrived();
-  });
+  const reconciled = new Promise((resolve) => { arrived = resolve; });
+  content.reconcileDeletedAuthors = async (...args) => {
+    const result = await original_(...args);
+    arrived(result);
+    return result;
+  };
   const renewed = nextRoomEvent(peer, (value) => value.type === 'hello');
   peer.conn.connect();
   await renewed;
   let timer;
+  let result;
   try {
-    await Promise.race([notified, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('삭제 확인 안내를 받지 못했어요.')), 8000); })]);
-  } finally { clearTimeout(timer); }
-  assert.equal(notices.length, 1);
+    result = await Promise.race([reconciled, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('삭제한 작성자 확인이 돌지 않았어요.')), 8000); })]);
+  } finally { clearTimeout(timer); content.reconcileDeletedAuthors = original_; }
+  assert.ok(result.unverified?.length >= 1, '서명을 확인하지 못한 작성자가 결과에 남아야 해요');
+  assert.deepEqual(result.removed ?? [], []);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(notices.length, 0);
   assert.equal(peer.store.get(roomId, original.id)?.text, '재설정 전 저장한 대화');
   assert.equal(peer.vault.rememberedSigningKey(author.user.id), author.keys.signPublicKey);
   const checkedAgain = await peer.content.reconcileDeletedAuthors(serverId);

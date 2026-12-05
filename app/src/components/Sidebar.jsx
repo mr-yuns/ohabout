@@ -347,7 +347,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       {/* 열쇠 확인 요청: 다른 구성원이 열쇠를 요청했는데 자동으로 건넬 수 없어 내 확인을 기다리는 것. 설정 › 계정에서 하나씩 엽니다. */}
       {keyAsks > 0 && (
         <button className="pending-row" onClick={onSettings}>
-          <Icon.PersonAdd size={16} /><span>구성원 확인 요청</span><span className="badge accent">{keyAsks}</span>
+          <Icon.PersonAdd size={16} /><span>메시지 보기 요청</span><span className="badge accent">{keyAsks}</span>
         </button>
       )}
       <AgentFoot onOpen={onAgentSettings} />

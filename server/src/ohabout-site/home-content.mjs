@@ -16,8 +16,8 @@ export const homeScenes = [
         ['Get started', 'Request an account, verify your email and choose a workspace after approval.']),
       scene('team-workspace', 'doc-workspaces', ['워크스페이스', '관리자가 워크스페이스를 만들고 함께할 사람을 골라 구성원 목록을 확인합니다.'],
         ['Workspaces', 'Create a workspace as an administrator, add a person and check the member list.']),
-      scene('home-next', 'doc-home', ['초대 알림', '알림에서 채널 초대를 열고 새 채널에 첫인사를 보냅니다.'],
-        ['Channel invitations', 'Open a channel invitation in your notifications and say hello in the channel.']),
+      scene('home-next', 'doc-home', ['채널 초대', '초대 링크로 들어오면 채널 초대 창이 열립니다. 채널 참여를 눌러 새 채널에 들어갑니다.'],
+        ['Channel invitation', 'Opening an invitation link shows the channel invitation window. Choose Join channel to enter the new channel.']),
     ],
   },
   {

@@ -40,7 +40,7 @@ function stamp(d) {
 export function describeError(e) {
   if (e === undefined || e === null) return '';
   if (typeof e !== 'object') return String(e);
-  const head = `${e.name || 'Error'}${e.code ? `(${e.code})` : ''}: ${e.message ?? ''}`;
+  const head = `${e.name || 'Error'}${e.code ? `(${e.code})` : ''}: ${e.message ?? ''}${e.logDetail ? ` [${String(e.logDetail).slice(0, 300)}]` : ''}`;
   const frames = String(e.stack || '').split('\n').slice(1).map((l) => l.trim()).filter((l) => l.startsWith('at ')).slice(0, 4);
   return [head, ...frames].join(' | ');
 }

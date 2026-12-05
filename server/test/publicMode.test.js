@@ -1,6 +1,6 @@
 // 공개 모드(PUBLIC_MODE=1, 서버가 인터넷에 열림)와 서버 고유 번호(serverId) 시험.
 //   · 공개 모드는 TRUST_PROXY·TRUSTED_PROXY_IPS 가 있고 PUBLIC_URL 이 https 이며 메일 발송(MAIL_TRANSPORT=ses, MAIL_FROM)이 있을 때만 시작합니다
-//     (--check 도 같은 이유로 멈춤). ALLOWED_DOMAIN 은 요구하지 않고(여러 회사가 씀), 가입 확인 번호는 끌 수 없습니다(SIGNUP_CODE=0 거절).
+//     (--check 도 같은 이유로 멈춤). ALLOWED_DOMAIN 은 요구하지 않고(여러 회사가 씀), 가입 인증번호는 끌 수 없습니다(SIGNUP_CODE=0 거절).
 //   · 공개 모드에서는 가입 승인을 끌 수 없고, /api/health 의 passwordMin 이 10 입니다(사내에서는 지금처럼 6).
 //   · 서버 고유 번호는 처음 열 때 만들어 DB meta 에 두고 다시 켜도 같습니다. --new-server-id 로 새로 만듭니다.
 import { afterEach, test } from 'node:test';
@@ -53,7 +53,7 @@ test('공개 모드 설정: 프록시 수·프록시 주소·https PUBLIC_URL·�
   // 도메인은 요구하지 않음(비우면 모든 도메인). 적으면 그 도메인만 받는 것은 그대로
   assert.equal(configFromEnv(without('ALLOWED_DOMAIN', '')).options.allowedDomain, '');
   assert.equal(configFromEnv(without('ALLOWED_DOMAIN', 'example.com')).options.allowedDomain, 'example.com');
-  // 메일 발송: ses 와 보내는 주소가 있어야 하고, 개발용 log 와 확인 번호 끄기는 받지 않음
+  // 메일 발송: ses 와 보내는 주소가 있어야 하고, 개발용 log 와 인증번호 끄기는 받지 않음
   assert.equal(configFromEnv({ ROOM_DB: '/tmp/x.db', ...PUBLIC }).options.signupCode, true);
   assert.throws(() => configFromEnv(without('MAIL_TRANSPORT', '')), /MAIL_TRANSPORT=ses/);
   assert.throws(() => configFromEnv(without('MAIL_TRANSPORT', 'log')), /MAIL_TRANSPORT=ses/);
@@ -68,7 +68,7 @@ test('공개 모드 설정: 프록시 수·프록시 주소·https PUBLIC_URL·�
   assert.throws(() => configFromEnv(without('PUBLIC_URL', 'http://ohabout.example.com')), /https/);
   // 사내 모드는 지금과 같음: 프록시·https 없이도 뜸
   assert.equal(configFromEnv({ ROOM_DB: '/tmp/x.db', PUBLIC_URL: 'http://10.0.0.1:8768' }).options.publicUrl, 'http://10.0.0.1:8768');
-  // 사내 모드: 메일 설정이 없으면 지금처럼 확인 번호 없이, 있으면 확인 번호를 받음. SIGNUP_CODE=1 인데 메일 설정이 없으면 멈춤
+  // 사내 모드: 메일 설정이 없으면 지금처럼 인증번호 없이, 있으면 인증번호를 받음. SIGNUP_CODE=1 인데 메일 설정이 없으면 멈춤
   assert.equal(configFromEnv({ ROOM_DB: '/tmp/x.db' }).options.signupCode, false);
   assert.equal(configFromEnv({ ROOM_DB: '/tmp/x.db', MAIL_TRANSPORT: 'log' }).options.signupCode, true);
   assert.equal(configFromEnv({ ROOM_DB: '/tmp/x.db', MAIL_TRANSPORT: 'log', SIGNUP_CODE: '0' }).options.signupCode, false);
@@ -131,7 +131,7 @@ test('공개 모드: 가입 승인을 끌 수 없고(예전에 꺼 둔 값도 �
   assert.equal(refused.error.code, 'public_mode');
   // 켜기(그대로 두기)와 다른 설정은 받음
   assert.equal((await t.call('PATCH', '/api/admin/settings', { signupApproval: true, questionContextAllowed: false }, admin)).settings.questionContextAllowed, false);
-  // 가입에는 메일 확인 번호가 필요하고(끌 수 없음), 새 가입은 승인 대기
+  // 가입에는 메일 인증번호가 필요하고(끌 수 없음), 새 가입은 승인 대기
   assert.equal(health.signupCode, true);
   const noCode = await t.call('POST', '/api/signup', { email: 'new@example.com', name: '새 사람', password: 'password-test-22' });
   assert.equal(noCode.status, 400);

@@ -16,7 +16,7 @@ export const shown = (value, max = 80) => stripBidi(String(value || '')).replace
 export function keyAskText(ask) {
   const name = shown(ask.name) || '이름을 알 수 없는 사람';
   if (ask.reason === 'seen' || ask.reason === 'changed') {
-    return { title: `${name} 님의 보안 확인이 필요해요.`, message: '확인된 기기에서 복구가 끝날 때까지 이 앱에서 승인할 수 없어요.' };
+    return { title: `${name} 님이 새 기기에서 다시 로그인했어요.`, message: `${name} 님이 계정 확인을 마치면 자동으로 처리돼요.` };
   }
   const target = shown(ask.targetName) || (ask.kind === 'space' ? '이 워크스페이스' : '이 채널');
   const title = `${name} 님이 ‘${target}’의 메시지를 볼 수 있게 할까요?`;
@@ -32,13 +32,24 @@ export function keyAskDetail(ask) {
 /** 거절한 요청 한 줄(설정 › 계정): 무엇을 거절했는지. */
 export function keyDeniedText(d) {
   const name = shown(d.name) || '이름을 알 수 없는 사람';
-  if (d.type === 'trust') return `비밀번호를 다시 정한 ${name} 님을 승인하지 않았어요.`;
+  if (d.type === 'trust') return `새 기기에서 다시 로그인한 ${name} 님을 승인하지 않았어요.`;
   const target = shown(d.targetName) || (d.kind === 'space' ? '워크스페이스' : '채널');
   return `${name} 님이 ‘${target}’의 메시지를 볼 수 있게 하지 않았어요.`;
 }
 
 /** 기억과 다른 열쇠를 방 서버가 준 사람이 있을 때 화면에 띄우는 알림: 첫 줄에 무슨 일인지, 다음 줄에 어떻게 되는지(앱에서 승인하는 길은 없고, 그 사람의 확인된 기기에서 복구를 마쳐야 함). */
 export const keyChangedNotice = (name) => { const who = shown(name) || '어느 구성원'; return `${who} 님이 새 기기에서 다시 로그인했어요.\n지난 메시지는 ${who} 님이 원래 쓰던 기기에서 확인을 마치면 다시 볼 수 있어요.`; };
+
+/**
+ * 서버가 가진 "대화 구성원 정보"가 없거나 되돌려졌거나 읽을 수 없을 때 묻는 창의 글(info.local: 이 Mac 에 사본이 있음).
+ * 사본이 있으면 이 Mac 의 기록으로 이어 가는 것이 기본 선택이고(서버 값으로 덮지 않음), 없으면 새로 시작하는 것뿐입니다.
+ * 새로 시작하면 다른 구성원의 기기를 처음 보는 기기처럼 다시 믿습니다(지난 메시지가 사라지지는 않음). 취소하면 멈춘 채로 둡니다.
+ */
+export function trustBrokenText(info = {}) {
+  return info.local
+    ? { message: '보안 확인이 필요해요\n서버에 있는 채널·다이렉트 메시지 구성원 정보가 이 Mac에 남아 있는 것과 달라요. 이 Mac의 기록으로 이어 갈까요? 취소하면 멈춘 채로 두고, 다음 로그인 때 다시 물어요.', approve: '이 Mac 기록으로 이어 가기' }
+    : { message: '보안 확인이 필요해요\n서버에서 내 채널·다이렉트 메시지 구성원 정보를 불러오지 못했어요. 새로 시작하면 다른 구성원의 기기를 처음 보는 기기처럼 다시 믿게 돼요. 취소하면 멈춘 채로 두고, 다음 로그인 때 다시 물어요.', approve: '새로 시작', danger: true };
+}
 
 /**
  * 폴더 연결 확인 창의 글. 질문에는 마지막 폴더 이름만 씁니다(전체 경로는 고르기 창에서 이미 봤습니다).

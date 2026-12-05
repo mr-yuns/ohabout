@@ -14,7 +14,7 @@ async function passwordKeys(api, email, password, minN = KDF_N) {
 }
 
 /** 가입: 열쇠 쌍 두 개(대화 열쇠를 받는 것, 건넨 열쇠에 서명하는 것)를 만들고, 개인 열쇠들을 비밀번호에서 나온 값으로 잠가 올립니다. */
-// code: 가입 메일 확인 번호(메일 확인을 켠 서버만). 없으면 싣지 않습니다.
+// code: 가입 메일 인증번호(메일 확인을 켠 서버만). 없으면 싣지 않습니다.
 export async function signup(api, { email, name, title, password, code }, { N = KDF_N, passwordMin } = {}) {
   checkPassword(password, email, '비밀번호', passwordMin);
   const { upload } = await passwordBundle(password, { N });
@@ -28,10 +28,12 @@ export async function signup(api, { email, name, title, password, code }, { N = 
 export async function login(api, { email, password }, { minN = KDF_N } = {}) {
   const keys = await passwordKeys(api, email, password, minN);
   const out = await api('POST', '/api/login', { email, loginKey: keys.loginKey });
+  // 풀지 못하면(저장된 로그인 정보가 맞지 않음) "메시지를 열지 못했어요"가 아니라 로그인 문장으로 알립니다. 원래 문구는 logDetail(앱 기록)에 남습니다.
+  const unlocked = (open) => { try { return open(); } catch (e) { throw new E2eeError('login_mismatch', e?.logDetail ?? e?.message ?? 'unlock failed'); } };
   return {
     token: out.token, user: out.user,
-    publicKey: out.keys.publicKey, privateKey: unlockPrivateKey(out.keys.encPrivateKey, keys.unlockKey, out.keys.publicKey),
-    signPublicKey: out.keys.signPublicKey, signKey: unlockSignKey(out.keys.encSignKey, keys.unlockKey, out.keys.signPublicKey),
+    publicKey: out.keys.publicKey, privateKey: unlocked(() => unlockPrivateKey(out.keys.encPrivateKey, keys.unlockKey, out.keys.publicKey)),
+    signPublicKey: out.keys.signPublicKey, signKey: unlocked(() => unlockSignKey(out.keys.encSignKey, keys.unlockKey, out.keys.signPublicKey)),
   };
 }
 
@@ -51,7 +53,7 @@ export async function finishReset(api, { email, tempPassword, newPassword }, { N
 
 async function recoveryKeys({ email, code, newPassword }, { N = KDF_N, passwordMin } = {}) {
   const normalized = String(code ?? '').trim();
-  if (!/^\d{8}$/.test(normalized)) throw new E2eeError('bad_recovery_code', '메일로 받은 번호 8자리를 입력해 주세요.');
+  if (!/^\d{8}$/.test(normalized)) throw new E2eeError('bad_recovery_code', '메일로 받은 인증번호 8자리를 입력해 주세요.');
   checkPassword(newPassword, email, '새 비밀번호', passwordMin);
   return { normalized, made: await passwordBundle(newPassword, { N }) };
 }
@@ -84,7 +86,7 @@ export async function createDeviceRecovery(api, { email, code, newPassword, devi
       email, code: normalized, device, publicKey, signPublicKey,
     });
     if (typeof ticket?.requestId !== 'string' || !ticket.requestId || !Number.isFinite(Date.parse(ticket.expiresAt))) {
-      throw new E2eeError('recovery_device_expired', '기기 복구 요청을 확인하지 못했어요. 다시 요청해 주세요.');
+      throw new E2eeError('recovery_device_expired', '새 기기 로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.');
     }
   } catch (error) {
     discardRecoveryKeys(keys);
@@ -119,12 +121,12 @@ export async function createDeviceRecovery(api, { email, code, newPassword, devi
     async status() { return { state: (await status()).state }; },
     cancel,
     async finish() {
-      if (finishing) throw new E2eeError('recovery_device_busy', '이미 복구를 처리하고 있어요.');
+      if (finishing) throw new E2eeError('recovery_device_busy', '이미 처리하고 있어요.');
       finishing = true;
       try {
         const { state, proof } = await status();
-        if (state === 'waiting') throw new E2eeError('recovery_device_waiting', '기존 기기에서 먼저 승인해 주세요.');
-        if (!keys || !proof) throw new E2eeError('recovery_device_expired', '복구 요청이 끝났어요. 다시 요청해 주세요.');
+        if (state === 'waiting') throw new E2eeError('recovery_device_waiting', '로그인된 기기에서 먼저 승인해 주세요.');
+        if (!keys || !proof) throw new E2eeError('recovery_device_expired', '요청이 끝났어요. 다시 요청해 주세요.');
         committing = true;
         const result = await finishRecovery(api, email, normalized, keys, proof);
         keys = null;
@@ -141,7 +143,7 @@ export async function createDeviceRecovery(api, { email, code, newPassword, devi
  */
 export async function keyReplacementProof(api, { serverId, userId, requestId = '', publicKey, signPublicKey, expiresAt, signKey }) {
   if (!serverId || !Number.isSafeInteger(userId) || !publicKey || !signPublicKey || !expiresAt || !signKey) {
-    throw new E2eeError('bad_replacement_proof', '복구에 필요한 기기 확인 정보가 없어요.');
+    throw new E2eeError('bad_replacement_proof', '로그인 요청 확인 정보가 없어요.');
   }
   const signature = sign(signKey, replacementProofText({ serverId, userId, publicKey, signPublicKey, expiresAt, requestId }));
   return api('POST', '/api/me/key-replacement-proof', { ...(requestId ? { requestId } : {}), publicKey, signPublicKey, expiresAt, signature });

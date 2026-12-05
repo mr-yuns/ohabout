@@ -661,6 +661,8 @@ test('H4 업데이트: 서명이 맞을 때만, 지금보다 높은 버전만, �
   assert.equal(code(() => verifyRelease({ jsonBytes: junk, signature: signed(junk), publicKeys: keys, currentVersion: '0.3.0' })), 'bad_manifest');
   // sha256·크기 불일치
   assert.equal(code(() => checkZip(Buffer.from('zip-bytez'), rel)), 'bad_hash');
+  // 받은 파일이 깨진 것은 서명 실패와 달리 다시 받아 보면 되는 일: 관리자 안내가 아니라 다시 받는다고 알림
+  try { checkZip(Buffer.from('zip-bytez'), rel); assert.fail('통과하면 안 됨'); } catch (e) { assert.equal(e.message, '업데이트 파일이 깨졌어요. 업데이트를 다시 시도해 주세요.'); }
   assert.equal(code(() => checkZip(Buffer.from('zip-bytes-more'), rel)), 'bad_size');
   // 파일 이름의 앞부분은 고정하지 않음(이름이 바뀐 배포본도 서명과 버전이 맞으면 받음)
   assert.equal(RELEASE_NAME, 'ohabout');
@@ -881,7 +883,7 @@ test('데이터 폴더: 이름을 바꾸지 못하면 복사해 견준 뒤 옮�
   try {
     mkdirSync(join(appData5, OLD_DATA_DIR_NAME));
     writeFileSync(join(appData5, OLD_DATA_DIR_NAME, 'config.json'), '{"token":"abc"}');
-    assert.throws(() => prepareDataDir(appData5, { oldAppRunning: () => true }), (e) => e instanceof DataDirError && /Collab Room/.test(e.message));
+    assert.throws(() => prepareDataDir(appData5, { oldAppRunning: () => true }), (e) => e instanceof DataDirError && /이전 앱을 끈 뒤/.test(e.message));
     assert.deepEqual(readdirSync(appData5), [OLD_DATA_DIR_NAME]);
     assert.equal(prepareDataDir(appData5, { oldAppRunning: () => false }).state, 'renamed');
   } finally {

@@ -58,7 +58,7 @@ export class MemoryStore {
    * @param {(state: {persistent: boolean, problem: string}) => void} [o.onState]
    */
   constructor({ backend = null, key = null, maxPerRoom = 300, maxFileBytes = 200 * 1024 * 1024, onState = null } = {}) {
-    if (backend && !(key instanceof Uint8Array && key.length === 32)) throw new e2ee.E2eeError('bad_key', '보관소 열쇠의 길이가 맞지 않아요.');
+    if (backend && !(key instanceof Uint8Array && key.length === 32)) throw new e2ee.E2eeError('bad_key', 'store key has a bad length');
     this.backend = backend;
     this.key = key;
     this.maxPerRoom = maxPerRoom;

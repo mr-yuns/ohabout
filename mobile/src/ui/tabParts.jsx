@@ -33,7 +33,7 @@ export function BigHead({ title, lead = null, right = null }) {
 
 /**
  * 알림 단추(종, 배지): 설정을 뺀 모든 탭(홈·채널·DM·에이전트) 머리줄의 맨 오른쪽 같은 자리에 둡니다(탭을 바꿔도 자리가 그대로).
- * 누르면 알림 화면(승인 요청·내 차례·구성원 확인 요청·최근 알림)이 쌓여요. 숫자는 예전 활동 탭 숫자와 같아요.
+ * 누르면 알림 화면(승인 요청·내 차례·메시지 보기 요청·최근 알림)이 쌓여요. 숫자는 예전 활동 탭 숫자와 같아요.
  */
 export function NoticeBell({ c }) {
   return <IconButton icon="Bell" label="알림" badge={c.counts?.activity || 0} className="notice-bell" onClick={() => c.go('notifications')} />;

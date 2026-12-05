@@ -9,7 +9,7 @@ import { usageLine, usagePercent, usageTone } from './aiUsage.js';
 
 // routine: 예약 작업(홈의 내 대화에만 보임)
 export const INFO_SECTIONS = ['env', 'context', 'connectors', 'outputs', 'changes', 'tasks', 'routine'];
-export const SECTION_TITLE = { env: '환경', context: '컨텍스트', connectors: '커넥터', outputs: '결과물', changes: '변경 사항', tasks: '백그라운드 실행', routine: '예약 실행' };
+export const SECTION_TITLE = { env: '환경', context: '기록 길이', connectors: '커넥터', outputs: '결과물', changes: '변경 사항', tasks: '백그라운드 실행', routine: '예약 실행' };
 export const LIST_FIRST = 5; // 구획 목록에 처음 보이는 수(나머지는 더 보기)
 
 /** 플랫폼별로 알려 주는 구획(알려 주지 않는 구획은 "이 AI는 알려 주지 않아요." 한 줄). */

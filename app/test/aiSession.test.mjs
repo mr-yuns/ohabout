@@ -122,7 +122,7 @@ test('Claude 만료 세션 fallback: 새 세션의 첫 차례에 채널 기준�
   assert.equal(prompts[1].prompt.startsWith('<room_info_0123456789ab>'), true);
 });
 
-test('격리 실행은 세션을 남기지 않음: 질문 조사·내 설정도 쓰기·할 일 제안·요약은 일회용(Claude persistSession:false, Codex ephemeral)', () => {
+test('안전 실행은 세션을 남기지 않음: 질문 조사·내 설정도 쓰기·할 일 제안·요약은 일회용(Claude persistSession:false, Codex ephemeral)', () => {
   for (const mode of ['question', 'question-own', 'summary']) {
     const c = claudeOptions({ mode, cwd: '/w', system: 's', sessionId: 'old' });
     assert.deepEqual([c.persistSession, c.resume], [false, undefined], mode);

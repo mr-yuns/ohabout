@@ -56,13 +56,13 @@ export function noticePlace(n, rooms = []) {
 /** 열쇠 확인 요청(알림 화면). 최근 알림 묶음은 두지 않아요: 알림 화면에는 처리하거나 읽을 것만 모여요(Activity.jsx). */
 export function NoticeSections({ room, rooms = [], asks, toast }) {
   return asks.length > 0 ? (
-    <Section title="구성원 확인 요청" footer="승인은 Mac 앱에서 해요. 폰에서는 모르는 요청을 거절만 할 수 있어요.">
+    <Section title="메시지 보기 요청" footer="승인은 Mac에서 할 수 있어요. 모르는 요청이면 여기서 거절해 주세요.">
       {asks.map((a) => (
         <div key={a.id} className="note-row">
           <KindIcon icon="Lock" tone="warn" />
           <span className="note-text">
             <span className="note-title">{a.name || '구성원'}{a.email ? ` (${a.email})` : ''}</span>
-            <span className="note-sub">{a.type === 'trust' ? '비밀번호를 다시 정한 구성원' : askTarget(a, rooms)}</span>
+            <span className="note-sub">{a.type === 'trust' ? '새 기기에서 다시 로그인한 구성원' : askTarget(a, rooms)}</span>
           </span>
           <button type="button" className="btn small danger" onClick={() => { haptic('tap'); room.denyAsk(a.id); toast('거절했어요.'); }}>거절</button>
         </div>

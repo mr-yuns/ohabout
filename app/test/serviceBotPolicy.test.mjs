@@ -149,7 +149,7 @@ test('플랫폼 층(가짜 실행부): 안전 모드는 격리·읽기 전용·�
   assert.equal(r.text, 'claude 답');
   assert.equal(r.usage.inputTokens, 3);
   let c = seen.at(-1);
-  assert.equal(c.mode, 'summary', '도구 없는 격리 실행(사람의 봇의 남이 부른 호출과 같음)');
+  assert.equal(c.mode, 'summary', '도구 없는 안전 실행(사람의 봇의 남이 부른 호출과 같음)');
   assert.deepEqual(c.isolation, {});
   assert.equal(await c.askApproval({}), 'deny', '안전 모드는 묻지 않고 거절');
   assert.equal(c.noRecord, true);
@@ -207,7 +207,7 @@ test('개인 지침 빼기: 주인 방식 실행에 botRun, Codex 는 봇 전용
   await exec({ ...base, platform: 'gemini', mode: 'safe', foreign: true });
   assert.equal(seen.at(-1).safe, true);
   await exec({ ...base, platform: 'claude', mode: 'safe' });
-  assert.deepEqual([seen.at(-1).botRun, seen.at(-1).isolation], [undefined, {}], '안전 모드는 원래 격리 실행');
+  assert.deepEqual([seen.at(-1).botRun, seen.at(-1).isolation], [undefined, {}], '안전 모드는 원래 안전 실행');
   await exec({ ...base, platform: 'gemini' });
   assert.equal(seen.at(-1).botRun, undefined, 'ACP 는 끌 수 없어 그대로(인계에 적음)');
 });

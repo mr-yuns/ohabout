@@ -251,7 +251,7 @@ export const features = {
       "shortLabel": "작업 공간",
       "title": "요청을 내 작업 공간으로",
       "description": "채널에서 받은 질문을 개인 작업으로 이어가며 필요한 에이전트와 자료를 확인합니다.",
-      "alt": "주말 모임 채널과 내 Mac의 에이전트 작업 공간을 함께 연 화면",
+      "alt": "배포 준비 채널과 내 Mac의 에이전트 작업 공간을 함께 연 화면",
       "steps": [
         "채널에 들어온 요청을 확인합니다.",
         "요청을 작업 공간으로 넘기는 카드에서 내 작업을 엽니다.",
@@ -266,7 +266,7 @@ export const features = {
       "shortLabel": "Workspace",
       "title": "Continue in your workspace",
       "description": "Take a request from the channel into a personal task and review it with the agent and materials you need.",
-      "alt": "Weekend plans chat and an agent workspace on the Mac",
+      "alt": "Deploy preparation channel and an agent workspace on the Mac",
       "steps": [
         "Review the incoming request in its channel.",
         "Open a personal task from the handoff card.",

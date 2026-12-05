@@ -52,7 +52,7 @@ class CodexError extends Error {
 const stopped = () => new CodexError('멈췄어요.', 'aborted');
 
 class CodexServer {
-  // iso: 격리 실행(ai/isolation.mjs prepareIsolation 결과). 있으면 sandbox-exec·임시 홈(CODEX_HOME) 안에서 app-server 를 띄워요.
+  // iso: 안전 실행(ai/isolation.mjs prepareIsolation 결과). 있으면 sandbox-exec·임시 홈(CODEX_HOME) 안에서 app-server 를 띄워요.
   constructor(bin, iso = null) {
     this.bin = bin;
     this.iso = iso;
@@ -82,7 +82,7 @@ class CodexServer {
     this.stderr = '';
     const w = this.iso ? this.iso.wrap(['app-server']) : { command: this.bin, args: ['app-server'] };
     this.proc = track(spawn(w.command, w.args, { env: this.iso ? this.iso.env : childEnv(), ...(this.iso ? { cwd: this.iso.work } : {}), stdio: ['pipe', 'pipe', 'pipe'], detached: true }), 'codex');
-    // 격리 실행이면 띄운 프로세스 그룹을 적어 정리 때 함께 끝내요(ai/isolation.mjs endRunProcesses).
+    // 안전 실행이면 띄운 프로세스 그룹을 적어 정리 때 함께 끝내요(ai/isolation.mjs endRunProcesses).
     if (this.iso) this.iso.addGroup?.(this.proc.pid);
     const proc = this.proc;
     const rl = createInterface({ input: this.proc.stdout });
@@ -589,7 +589,7 @@ async function installedExtras(s, signal) {
     if (e?.code === 'aborted') throw e;
     throw new Error('Codex 설정을 읽지 못했어요. Codex를 최신 버전으로 올려 주세요.');
   }
-  if (!config || typeof config !== 'object') throw new Error('Codex 설정을 읽지 못해 질문 조사를 격리할 수 없어요.');
+  if (!config || typeof config !== 'object') throw new Error('Codex 설정을 읽지 못해 질문 조사를 안전하게 실행할 수 없어요.');
   return { mcpServers: Object.keys(config.mcp_servers || {}), plugins: Object.keys(config.plugins || {}) };
 }
 
@@ -991,11 +991,11 @@ async function projectInstructions(server, cwd, note, signal) {
 }
 
 /**
- * 격리 실행(봇·요약처럼 도구 없는 일회용): 실행마다 격리한 app-server 를 따로 띄워 한 차례만 돌리고 내려요(공유 app-server 를 쓰지 않음).
+ * 안전 실행(봇·요약처럼 도구 없는 일회용): 실행마다 격리한 app-server 를 따로 띄워 한 차례만 돌리고 내려요(공유 app-server 를 쓰지 않음).
  * 임시 홈의 CODEX_HOME 에는 로그인 정보(auth.json)만 있어 내 config.toml·지난 세션·MCP·훅이 실리지 않아요. 준비하지 못하면 격리 없이 돌지 않고 실패해요.
  */
 async function runCodexIsolated(args) {
-  if ((args.mode || 'chat') !== 'summary') throw new CodexError('격리 실행은 도구 없는 일회용 실행에서만 써요.', 'isolation');
+  if ((args.mode || 'chat') !== 'summary') throw new CodexError('안전 실행은 도구 없는 일회용 실행에서만 써요.', 'isolation');
   const bin = await locate('codex');
   if (!bin) throw new Error('이 Mac에서 Codex를 찾지 못했어요. 설치되어 있지 않습니다.');
   const iso = await codexDeps.isolate('codex', { bin, baseEnv: childEnv(), readDirs: [] });
@@ -1014,7 +1014,7 @@ export const codexDeps = { isolate: (platform, opts) => prepareIsolation(platfor
 
 /**
  * 다른 CODEX_HOME 에서 도는 일회용 실행(서비스 봇: serviceBots/botCodexHome.mjs 의 봇 전용 홈, 내 전역 AGENTS.md 가 없음).
- * 그 홈으로 app-server 를 따로 띄워 한 차례만 돌리고 내려요. 샌드박스·도구·승인 방식은 평소 대화와 같아요(격리 실행 아님).
+ * 그 홈으로 app-server 를 따로 띄워 한 차례만 돌리고 내려요. 샌드박스·도구·승인 방식은 평소 대화와 같아요(안전 실행 아님).
  */
 async function runCodexHomed(args) {
   const bin = await locate('codex');
@@ -1487,7 +1487,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     if (problem) throw new Error(`Codex를 시작하지 못했어요. ${problem} Codex를 최신 버전으로 올려 주세요.`);
     tid = started.thread.id;
   }
-  // 격리 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
+  // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
   if (isolated) await assertNoMcp(s, tid, signal);
   // 쓰는 스레드 번호를 일을 시키기 전에 알립니다(부른 쪽이 '사용 중'으로 두게).
   ownedThreads.clear();

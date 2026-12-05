@@ -33,7 +33,7 @@ export default function FileViewer({ file, onClose }) {
     return new TextDecoder().decode(cut ? file.bytes.subarray(0, TEXT_MAX) : file.bytes) + (cut ? '\n\n… (앞부분만 보여요)' : '');
   }, [file, kind]);
   const size = file.size || file.bytes?.length;
-  if (kind === 'image') return <ImageViewer src={file.loading ? '' : url} alt={file.name} subtitle={size ? fileSize(size) : ''} waitText="받아서 푸는 중" onClose={onClose} />;
+  if (kind === 'image') return <ImageViewer src={file.loading ? '' : url} alt={file.name} subtitle={size ? fileSize(size) : ''} waitText="받아서 여는 중" onClose={onClose} />;
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-label={file.name}>
       <header className="bar viewer-bar">
@@ -45,7 +45,7 @@ export default function FileViewer({ file, onClose }) {
         <div className="bar-side end" />
       </header>
       <div className={`viewer-body ${kind}`}>
-        {file.loading ? <div className="viewer-wait" role="status"><Spinner /><p>받아서 푸는 중</p></div> : null}
+        {file.loading ? <div className="viewer-wait" role="status"><Spinner /><p>받아서 여는 중</p></div> : null}
         {!file.loading && kind === 'pdf' && !ANDROID ? <iframe src={url} title={file.name} /> : null}
         {!file.loading && kind === 'text' ? <pre className="viewer-text">{text}</pre> : null}
         {!file.loading && (kind === 'other' || (kind === 'pdf' && ANDROID)) ? (

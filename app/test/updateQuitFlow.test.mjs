@@ -193,14 +193,14 @@ test('남은 것 통로: 화면 → ui:dirty → 끄기·업데이트 확인과 
 
 // ---------- 3. 사이드바를 숨겨도 업데이트·가입 승인·구성원 확인·릴리스 노트 신호를 알림
 
-test('사이드바 숨김 신호: 업데이트·가입 승인 대기·구성원 확인 요청·릴리스 노트도 점으로 알림', () => {
+test('사이드바 숨김 신호: 업데이트·가입 승인 대기·메시지 보기 요청·릴리스 노트도 점으로 알림', () => {
   const rooms = [{ id: 1, joined: true, unread: 0 }];
   assert.equal(sidebarAttention({ rooms }), '');
   assert.equal(sidebarAttention({ rooms, update: { version: '1.0.50' } }), '새 버전이 있어요.');
   assert.equal(sidebarAttention({ rooms, updateStage: 'download' }), '업데이트하고 있어요.');
   assert.equal(sidebarAttention({ rooms, updateStage: 'failed', turnCount: 1 }), '업데이트하지 못했어요.');
   assert.equal(sidebarAttention({ rooms, pendingUsers: 2 }), '가입 승인을 기다리는 사람이 있어요.');
-  assert.equal(sidebarAttention({ rooms, keyAsks: 1, pendingUsers: 2 }), '구성원 확인 요청이 있어요.');
+  assert.equal(sidebarAttention({ rooms, keyAsks: 1, pendingUsers: 2 }), '메시지 보기 요청이 있어요.');
   assert.equal(sidebarAttention({ rooms, whatsNew: true }), '새 릴리스 노트가 있어요.');
   assert.equal(sidebarAttention({ rooms, approvals: 1, updateStage: 'failed' }), '승인을 기다리는 요청이 있어요.');
   assert.match(app, /update, updateStage: updateProg\?\.stage \|\| '', pendingUsers: \(user\.isAdmin \? pendingUsers : 0\) \+ orgPending, keyAsks, whatsNew: !!NOTES && whatsNewDot \}\) : '';/);
@@ -273,7 +273,7 @@ test('알림 끄기: 승인 요청·초안 확인·작업 흐름 알림도 같�
   assert.equal(shouldNotifyAiDone({ notifications: false }, { appFocused: false }), false);
   assert.doesNotMatch(main, /\bdnd\(\)/, '방해 금지만 보던 곳이 남아 있음');
   // 알림 받는 시간: 승인 요청은 10분 뒤 끝나서 일정 밖에도 알리고(approval), 나머지 다섯은 일정을 따릅니다. 알림 끄기·방해 금지는 여섯 곳 모두 따릅니다.
-  assert.equal((main.match(/(?<!function )osNotifyOff\(\)/g) || []).length, 6, '초안 확인·흐름 확인·할 일 도착(3a-2)·흐름 다시 알림·메시지 다시 알림·봇 플랫폼 로그인 알림(격리 실행 뒤)');
+  assert.equal((main.match(/(?<!function )osNotifyOff\(\)/g) || []).length, 6, '초안 확인·흐름 확인·할 일 도착(3a-2)·흐름 다시 알림·메시지 다시 알림·봇 플랫폼 로그인 알림(안전 실행 뒤)');
   assert.equal((main.match(/osNotifyOff\(\{ approval: true \}\)/g) || []).length, 1, '승인 요청');
   assert.match(main, /function osNotifyOff\(\{ approval = false \} = \{\}\) \{\n  return !allowedNow\(\(prefs\) => osNotifyAllowed\(prefs, new Date\(\), \{ approval \}\)\);/);
 });

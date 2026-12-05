@@ -374,7 +374,7 @@ function ContextRing({ ctx, limits = [], warnAt, loading = false, onRefresh = nu
   return (
     <>
       <Tip text={ctx.tip} className="ctx-ring-tip">{(id) => (
-        <button type="button" className={`ctx-ring${ctx.tone ? ` ${ctx.tone}` : ''}`} aria-label={`컨텍스트 ${ctx.pct}% 사용, 사용량 메뉴`} aria-describedby={id}
+        <button type="button" className={`ctx-ring${ctx.tone ? ` ${ctx.tone}` : ''}`} aria-label={`기록 길이 ${ctx.pct}%, 사용량 메뉴`} aria-describedby={id}
           aria-haspopup="menu" aria-expanded={!!menu} aria-busy={loading || undefined} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <circle className="ctx-ring-track" cx="8" cy="8" r={R} />

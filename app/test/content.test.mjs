@@ -603,7 +603,7 @@ test('메인 프로세스: 화면과 내 AI 는 내용 계층을 거치고, 열�
   // 글 다듬기: 로그인한 사람만, 내 AI 조정부를 거쳐(방 정보는 내용 계층으로 읽고, 쓰던 글은 데이터 블록으로) 도구 없는 일회용 세션에서 돕니다.
   const orchestrator = read('../electron/orchestrator.mjs');
   assert.match(main, /handle\('ai:rewrite', \(roomId, text, style\) => \{\n  if \(!orchestrator\.me\) throw/);
-  // 결과는 내보내기 검사(screenOut, 격리 실행 결과)를 거친 뒤에만 돌려줘요.
+  // 결과는 내보내기 검사(screenOut, 안전 실행 결과)를 거친 뒤에만 돌려줘요.
   assert.match(orchestrator, /const answer = await this\.runAi\(roomId, prompt, \{ mode: 'summary', signal \}\);\n(?:        \/\/[^\n]*\n)*        const added = this\.screenOut\([^\n]*\n        if \(added\.blocked\) throw friendly\([^\n]*\n        try \{ return validateRewriteResult\(text, answer\.text\); \}/);
   assert.match(read('../electron/rewrite.mjs'), /fence\(`원문:\\n\$\{body\}`, 'room_message'\)/);
   // 별도 창: 주 창과 같은 함수로 만들어 보안 설정(contextIsolation·sandbox·preload)과 탐색 차단이 같고, 권한 확인의 답은 주 창에서만 받습니다.

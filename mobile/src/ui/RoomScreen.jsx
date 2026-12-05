@@ -663,7 +663,7 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
               <p className="room-intro-text">{dm ? `${snap.room.title} 님에게 첫 메시지를 보내세요.` : snap.room.description || '첫 메시지를 남겨 보세요.'}</p>
             </div>
           ) : null}
-          {waiting ? <p className="key-wait"><Icon.Lock size={16} /> 아직 볼 수 없어요. 다른 구성원이 접속하거나 승인하면 저절로 보여요.</p> : null}
+          {waiting ? <p className="key-wait"><Icon.Lock size={16} /> 메시지를 기다리는 중이에요. 다른 구성원이 접속하거나 승인하면 보여요. 비밀번호를 다시 정했다면 원래 쓰던 기기에서 확인해 주세요.</p> : null}
           {snap && shown.length > 0 && !hasMore && !threadId && snap.room.description ? <p className="room-context">{snap.room.description}</p> : null}
           {rendered.map((m, i) => {
             const prev = rendered[i - 1];
@@ -731,7 +731,7 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
           <div className="sheet-msg">
             {/* 이어 쓴 글은 줄에 시각이 없어 메뉴 머리에 보낸 시각을 함께 둡니다(Slack 과 같음). */}
             <span className="sheet-msg-who">{authorOf(menu, people.get(menu.authorId))} · {clock(menu.createdAt)}</span>
-            <span className="sheet-msg-text">{menu.locked ? '잠긴 메시지' : String(menu.body || '').slice(0, 120)}</span>
+            <span className="sheet-msg-text">{menu.locked ? '메시지를 기다리는 중' : String(menu.body || '').slice(0, 120)}</span>
           </div>
         ) : null}
       >
@@ -760,7 +760,7 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
             }}>메시지 신고</SheetAction>}
           </>
         ) : null}
-        {menu?.locked ? <p className="sheet-note">아직 볼 수 없는 메시지는 보이게 된 뒤 반응하거나 복사할 수 있어요.</p> : null}
+        {menu?.locked ? <p className="sheet-note">아직 보이지 않는 메시지는 보이게 된 뒤 반응하거나 복사할 수 있어요.</p> : null}
       </Sheet>
       {file ? <FileViewer file={file} onClose={() => setFile(null)} /> : null}
     </div>
