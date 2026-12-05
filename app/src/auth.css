@@ -112,7 +112,7 @@
 .au-pane.au-in[data-dir="next"] {  } .au-pane.au-in[data-dir="back"] {  } .au-pane.au-in[data-dir="fade"] {  }
 .au-pane.au-out { pointer-events: none; } .au-pane.au-out[data-dir="next"] {  } .au-pane.au-out[data-dir="back"] {  } .au-pane.au-out[data-dir="fade"] {  }
 .au-pane.au-busy .input, .au-pane.au-busy .au-cell, .au-pane.au-busy .ck { opacity: .6; }
-.au-head h2 { margin: 0; font-size: var(--fs-xxl); line-height: 1.25; font-weight: 600; letter-spacing: -.022em; text-wrap: balance; }
+.au-head h1 { margin: 0; font-size: var(--fs-xxl); line-height: 1.25; font-weight: 600; letter-spacing: -.022em; text-wrap: balance; }
 .au-head p { margin-top: 5px; color: var(--sub); font-size: var(--fs-md); line-height: 1.5; word-break: keep-all; text-wrap: pretty; }
 .au-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px 0 4px; margin: -8px 0 -6px -6px; border: 0; background: transparent; border-radius: var(--r-chip); color: var(--sub); font-size: var(--fs-sm);  }
 .au-back:hover { background: var(--hover); color: var(--ink); } .au-back:active { transform: scale(.96); }
@@ -245,3 +245,6 @@
 .auth .tone3 { background: var(--t3-bg); color: var(--t3-ink); }
 .auth .tone4 { background: var(--t4-bg); color: var(--t4-ink); }
 .auth .tone5 { background: var(--t5-bg); color: var(--t5-ink); }
+
+/* 소개 면 그림은 멈춘 채로: 봇은 답을 보이고(입력 중 점은 숨김) */
+.au-typing { display: none; } .au-swap .au-lb { opacity: 1; }

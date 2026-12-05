@@ -1,6 +1,6 @@
 /* 로그인 전 폰 화면: 시작·연결 끊김·로그인·가입·승인 대기·비밀번호 재설정. 색은 공용 토큰만 씁니다. */
 .m-auth, .m-splash, .m-center {
-  --m-bg: #fff; --m-field: color-mix(in srgb, var(--chip) 80%, #fff); --m-sep: color-mix(in srgb, var(--ink) 15%, transparent); --m-press: color-mix(in srgb, var(--ink) 7%, transparent);
+  --m-bg: var(--tray); --m-field: color-mix(in srgb, var(--chip) 80%, var(--tray)); --m-sep: color-mix(in srgb, var(--ink) 15%, transparent); --m-press: color-mix(in srgb, var(--ink) 7%, transparent);
   --m-danger-t: var(--danger);
 }
 :root[data-theme="dark"] .m-auth, :root[data-theme="dark"] .m-splash, :root[data-theme="dark"] .m-center { --m-bg: var(--bg); --m-field: color-mix(in srgb, var(--surface) 70%, #4a4945); --m-danger-t: #f2958c; }
@@ -11,7 +11,7 @@
 .m-auth .step { font-size: 13px; color: var(--accent-ink); font-weight: 600; display: flex; align-items: center; gap: 8px; } .m-auth .step .bars { display: flex; gap: 4px; } .m-auth .step .bars i { width: 18px; height: 4px; border-radius: 2px; background: var(--m-field); } .m-auth .step .bars i.on { background: var(--accent); }
 .m-auth form, .m-auth .flds { display: flex; flex-direction: column; gap: 16px; margin: 0; }
 .m-auth .grow { flex: 1; min-height: 20px; } .m-auth .alt { text-align: center; font-size: 14.5px; color: var(--sub); margin: 0; } .m-auth .alt .m-link { margin-left: 4px; }
-.m-brand { --m-brand-r: 22px; --m-brand-r-sm: 15px; width: 76px; height: 76px; border-radius: var(--m-brand-r); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 8px 24px color-mix(in srgb, var(--accent) 30%, transparent); flex: none; }
+.m-brand { --m-brand-r: 22px; --m-brand-r-sm: 15px; width: 76px; height: 76px; border-radius: var(--m-brand-r); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: inset 0 1px 0 rgba(255,255,255,.25); flex: none; }
 .m-brand svg { width: 40px; height: 40px; } .m-brand svg path { stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .m-brand.sm { width: 52px; height: 52px; border-radius: var(--m-brand-r-sm); } .m-brand.sm svg { width: 28px; height: 28px; }
 .m-splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
@@ -26,7 +26,7 @@
 .m-btn:active { transform: scale(.97); } .m-btn:disabled { opacity: .4; pointer-events: none; } .m-btn.busy { opacity: 1; pointer-events: none; }
 .m-btn.gray { background: var(--m-field); color: var(--ink); } .m-btn.text { background: transparent; color: var(--accent-ink); height: 44px; font-weight: 500; }
 .m-btn .spin { width: 16px; height: 16px; border-width: 2px; }
-.m-link { border: 0; background: transparent; color: var(--accent-ink); font: 500 14.5px/1 var(--font); padding: 0; height: 44px; min-height: 0; }
+.m-link { border: 0; background: transparent; color: var(--ink); font: 500 14.5px/1 var(--font); padding: 0; height: 44px; min-height: 0; }
 .m-ib { width: 44px; height: 44px; border: 0; background: transparent; display: grid; place-items: center; border-radius: var(--r-md); color: var(--accent-ink); position: relative; flex: none; padding: 0; }
 .m-backb { width: auto; min-width: 44px; padding: 0 8px 0 2px; gap: 0; display: inline-flex; align-items: center; font-size: 16px; }
 .m-fld { display: flex; flex-direction: column; gap: 8px; } .m-fld > span { font-size: 13px; color: var(--sub); font-weight: 500; padding-left: 2px; }

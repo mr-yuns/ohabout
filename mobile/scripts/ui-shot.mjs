@@ -266,7 +266,7 @@ try {
   for (const scene of picked) {
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
-    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await delay(SETTLE); }
+    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '47px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '21px')"); await delay(SETTLE); }
     await steps(scene.steps || []);
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);

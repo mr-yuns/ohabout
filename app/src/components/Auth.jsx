@@ -18,7 +18,7 @@ const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) 
 
 // 줄바꿈이 있는 글(sentenceLines 결과)을 <br> 로 나눠 보여 줍니다.
 const Lines = ({ text }) => String(sentenceLines(text) ?? '').split('\n').flatMap((line, i) => (i ? [<br key={`b${i}`} />, line] : [line]));
-const Head = ({ title, sub }) => <div className="au-head"><h2>{title}</h2>{sub ? <p><Lines text={sub} /></p> : null}</div>;
+const Head = ({ title, sub }) => <div className="au-head"><h1>{title}</h1>{sub ? <p><Lines text={sub} /></p> : null}</div>;
 const Note = ({ tone = 'info', icon = 'info', children, onClose }) => (
   <div className={`au-note ${tone}`} role="status"><Ico n={icon} s={15} /><span>{children}</span>
     {onClose && <button type="button" className="icon-btn" aria-label="안내 닫기" title="안내 닫기" onClick={onClose}><Ico n="x" s={13} /></button>}

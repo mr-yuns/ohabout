@@ -116,6 +116,7 @@ function Login({ room, email, setEmail, problem, setProblem, forgot, onForgot, o
   const submit = async (e) => {
     e.preventDefault();
     haptic('tap');
+    if (!email.trim() || !password) { setProblem('이메일과 비밀번호를 입력해 주세요.'); setBad(true); return; }
     setBusy(true);
     setProblem('');
     setBad(false);
@@ -135,7 +136,7 @@ function Login({ room, email, setEmail, problem, setProblem, forgot, onForgot, o
       <Fld label="이메일"><input className={`m-in${bad ? ' bad' : ''}`} type="email" autoComplete="username" inputMode="email" autoCapitalize="none" enterKeyHint="next" placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></Fld>
       <Fld label="비밀번호"><input className={`m-in${bad ? ' bad' : ''}`} type="password" autoComplete="current-password" enterKeyHint="go" placeholder="비밀번호" value={password} onChange={(e) => setPassword(e.target.value)} required /></Fld>
       {problem ? <Err>{problem}</Err> : null}
-      <Go busy={busy} busyText="로그인하는 중" disabled={busy || !email || !password}>로그인</Go>
+      <Go busy={busy} busyText="로그인하는 중" disabled={busy}>로그인</Go>
       {busy ? <p className="m-note" style={{ textAlign: 'center', margin: '-4px 0 0' }}>로그인하는 데 몇 초 걸릴 수 있어요.</p> : null}
       <button type="button" className="m-link" style={{ alignSelf: 'center' }} onClick={onForgot}>비밀번호를 잊었나요?</button>
       {forgot ? <p className="m-authinfo" role="status" style={{ margin: 0 }}><Ico n="info" s={16} /><span>비밀번호는 회사 관리자가 다시 정해 줄 수 있어요. 관리자에게 재설정을 부탁해 주세요.</span></p> : null}
