@@ -12,6 +12,7 @@ import RoomScreen from './RoomScreen.jsx';
 import { botOthersOf } from '@core/settings.mjs';
 import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, OrgPage, PasswordPage, PushPage, ReportsPage } from './Me.jsx';
 import { SoloChat } from './HomeAi.jsx';
+import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
 import { WorkspaceScreen } from './WorkspaceScreen.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
@@ -50,6 +51,7 @@ export const ROUTES = {
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)}
     />
   ),
+  ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,
   org: (p, c) => <OrgPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
   'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} />,

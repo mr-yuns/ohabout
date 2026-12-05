@@ -16,9 +16,10 @@ import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openFromSelf, se
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { thisRoom } from '../core/roomTerms.mjs';
+import { askRequest } from './ipcGuard.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep'];
+export const REMOTE_OPS = ['info', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -209,6 +210,24 @@ function slimPage(entries) {
   const cap = Math.max(1000, Math.floor(PAGE_BUDGET / Math.max(1, list.length)));
   return list.map((e) => slimEntry(e, cap));
 }
+
+// AI에게 묻기(폰): 이벤트·찾기 결과를 폰용으로 줄여요. 폰은 답 글과 참고한 곳(방·글 번호는 Mac 이 넘긴 글 가운데서만 옴)만 받아요.
+const askRefs = (refs) => (Array.isArray(refs) ? refs : []).slice(0, 5).map((r) => ({
+  id: Number(r?.id) || 0, roomId: Number(r?.roomId) || 0, threadId: Number.isSafeInteger(r?.threadId) ? r.threadId : null,
+  roomTitle: str(r?.roomTitle, 120), authorName: str(r?.authorName, 80), createdAt: str(r?.createdAt, 40), preview: str(r?.preview, 120),
+})).filter((r) => r.id > 0 && r.roomId > 0);
+export function slimAsk(payload) {
+  const id = str(payload?.id, 64);
+  if (payload?.state === 'answer') return { id, state: 'answer', text: str(payload.text, 6000), refs: askRefs(payload.refs), sent: Number(payload.sent) || 0, scope: payload.scope === 'all' ? 'all' : 'space' };
+  return { id, state: 'error', code: str(payload?.code, 40) || 'error', message: str(payload?.message, 300) };
+}
+// 메시지 찾기 결과 한 줄(미리보기·방·시각만). 글 전문은 보내지 않아요.
+export function slimHit(h) {
+  if (!h || !Number.isSafeInteger(h.id) || !Number.isSafeInteger(h.roomId)) return null;
+  return { id: h.id, roomId: h.roomId, threadId: Number.isSafeInteger(h.threadId) ? h.threadId : null, roomTitle: str(h.roomTitle, 120), authorName: str(h.authorName, 80), createdAt: str(h.createdAt, 40), preview: str(h.body, 200) };
+}
+const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
+const ASK_FIND_MAX = 20;
 
 export class RemoteAi {
   /**
@@ -459,6 +478,35 @@ export class RemoteAi {
         const r = await d.wsSetPlatform(roomId, a.platform);
         return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
       }
+      // AI에게 묻기(폰, docs/remote-ai.md): 화면의 묻기와 같은 길(main.mjs startAsk). 폰이 보낸 값은 askRequest 가 질문·워크스페이스·앞선 쌍만 남기고 걸러요
+      // (방·글 번호·발췌·한도는 폰이 정하지 못함). 켜짐·처음 안내 확인·에이전트·동시 2개는 Mac 이 다시 봐요. 답은 이 요청을 보낸 폰 하나에만 이벤트(ask)로 가요.
+      case 'ask.status': {
+        const st = (await d.askStatus()) || {};
+        const ag = st.agent && typeof st.agent === 'object' ? { id: str(st.agent.id, 40), name: str(st.agent.name, 60), maker: str(st.agent.maker, 40) } : null;
+        return { enabled: st.enabled !== false, noticed: !!st.noticed, agent: ag, acpOnly: !!st.acpOnly };
+      }
+      case 'ask.start': {
+        if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');
+        let req;
+        try { req = askRequest(a); } catch (e) { throw refuse('bad_request', String(e?.message || '물어볼 내용을 확인해 주세요.')); }
+        let started;
+        try {
+          started = await d.askStart(req, (payload) => { if (this.prefs().remoteAi) this.event(from, 'ask', slimAsk(payload)); }, from);
+        } catch (e) {
+          if (ASK_CODES.has(e?.code)) throw refuse(e.code, String(e.message || '').slice(0, 300));
+          throw refuse('failed', '묻지 못했어요.');
+        }
+        return { id: str(started?.id, 64), agent: started?.agent ? { id: str(started.agent.id, 40), name: str(started.agent.name, 60), maker: str(started.agent.maker, 40) } : null };
+      }
+      case 'ask.stop': return { stopped: !!from && !!(await d.askStop(a.id, from)) };
+      case 'ask.find': {
+        if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');
+        const q = typeof a.query === 'string' ? a.query.trim() : '';
+        if (!q || q.length > 200) throw refuse('bad_request', '찾을 말이 맞지 않아요.');
+        if (a.spaceId !== undefined && a.spaceId !== null && (!Number.isSafeInteger(a.spaceId) || a.spaceId <= 0)) throw refuse('bad_request', '워크스페이스 번호가 맞지 않아요.');
+        const hits = (await d.askFind(q, a.spaceId ?? null)) || [];
+        return { hits: hits.map(slimHit).filter(Boolean).slice(0, ASK_FIND_MAX) };
+      }
       case 'unwatch': {
         const scope = a.scope?.kind === 'room' ? roomArg(a.scope.roomId) : soloKeyArg(a.scope?.key);
         this.watchers.get(keyOf(scope))?.delete(from);
@@ -622,7 +670,7 @@ export class RemoteAi {
     this.lastPrefs = p;
     if (before && before.remoteAi === p.remoteAi && before.remoteApprovals === p.remoteApprovals) return;
     this.event(null, 'settings', p);
-    if (!p.remoteAi) { this.watchers.clear(); return; }
+    if (!p.remoteAi) { this.watchers.clear(); this.deps.askAbort?.(); return; }
     if (!before || before.remoteApprovals !== p.remoteApprovals) for (const item of this.deps.approvalItems() || []) this.approval(item, true);
   }
 
