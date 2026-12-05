@@ -18,6 +18,7 @@ import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
 import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
+import { withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
 import { createKeyedWriter } from '../core/settingsWriter.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
@@ -2464,6 +2465,8 @@ export default function App() {
         }
       }) || (() => {}),
       window.room.onPrefs?.(setPrefs) || (() => {}),
+      // 처음 연결한 에이전트를 기본 플랫폼으로 정했을 때(메인이 정함): 알리고 [바꾸기]로 설정 › 에이전트 연결을 엽니다.
+      window.room.onDefaultAiSet?.((d) => { if (d?.label) notify(`기본 플랫폼을 ${withJosa(d.label, '으로로')} 정했어요.`, null, 'info', 'agents'); }) || (() => {}),
       // 이 Mac 의 방별 상태가 메인 프로세스에서 바뀜(바로 쓰기를 켠 기준 번호가 정해짐): 보고 있는 방이면 반영합니다.
       window.room.onRoomLocal?.((loc) => { if (loc?.roomId && loc.roomId === currentRef.current) setLocal(loc); }) || (() => {}),
       window.room.onBookmarks?.(setBookmarkRefs) || (() => {}),
@@ -3577,7 +3580,7 @@ export default function App() {
         approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)}
         memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} onToast={notify} />}
         svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onExtAct={svcExtAct} onToast={notify} /> : null}
-        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })} /></ErrorBoundary>}
+        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
         <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
@@ -3956,6 +3959,7 @@ export default function App() {
             const t = toast;
             endToast();
             if (t.action?.svc) return openSvc(t.action.svc);
+            if (t.action === 'agents') { setOverlay({ type: 'settings', tab: 'ai' }); return; }
             if (!t.roomId) return;
             viaNotice(() => {
               if (typeof t.roomId === 'string') { goHome(); setSoloKey(t.roomId); }
@@ -3964,7 +3968,7 @@ export default function App() {
               else if (t.action === 'ai') openAi(t.roomId);
               else openRoom(t.roomId);
             });
-          }}>{sentenceLines(toast.text)}{toast.action?.messageId && <span className="toast-link">메시지 보기</span>}{toast.action?.svc && <span className="toast-link">{toast.action.label}</span>}</button>
+          }}>{sentenceLines(toast.text)}{toast.action?.messageId && <span className="toast-link">메시지 보기</span>}{toast.action?.svc && <span className="toast-link">{toast.action.label}</span>}{toast.action === 'agents' && <span className="toast-link">바꾸기</span>}</button>
           <button className="toast-x" aria-label="알림 닫기" title="닫기" onClick={endToast}><Icon.Close size={14} /></button>
         </Leave>
       )}

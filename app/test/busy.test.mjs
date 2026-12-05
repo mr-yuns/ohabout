@@ -166,7 +166,6 @@ const AUDIT = [
   ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="만드는 중"/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="만드는 중"/],
   ['dialogs/FeedbackDialog.jsx', /<BusyButton className="btn primary" busy=\{!!sending\} busyText="보내는 중"/],
-  ['dialogs/DefaultAiDialog.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="저장하는 중" disabled=\{!usable\}/],
 ];
 
 test('글자만 바꾸는 처리 중 단추가 다시 생기지 않게: 날 <button> 안에 {x ? \'…중\' : …} 글이 없음', () => {

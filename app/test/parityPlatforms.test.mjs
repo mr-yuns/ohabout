@@ -64,13 +64,6 @@ test('로그인: 모든 플랫폼이 같은 길(터미널에서 그 CLI 의 로�
   assert.match(src('electron/main.mjs'), /handle\('ai:login', async \(rawAi\) => \{\n  needUser\(\);\n  const ai = optionAi\(rawAi\);/);
 });
 
-test('온보딩(기본 AI 고르기): 연결한 모든 에이전트에서 고름(Claude·Codex 한정 없음)', () => {
-  const dialog = src('src/dialogs/DefaultAiDialog.jsx');
-  assert.doesNotMatch(dialog, /'claude'|'codex'/);
-  assert.match(dialog, /CHAT_PLATFORM_IDS\.filter\(\(id\) => check\?\.\[id\]\?\.connected === true\)/);
-  for (const id of CHAT_PLATFORM_IDS) assert.equal(aiCheckLabel(connectedAll[id], AI_LABEL[id]).ok, true, id);
-});
-
 test('세션 메뉴: 모든 플랫폼이 같은 항목, ACP 가 못 하는 것은 숨기지 않고 "이 에이전트는 지원하지 않아요"', () => {
   const menu = (ai) => sessionMenuItems({ key: `solo:${ai}:s1`, ai, has: true }, { resume: { ok: true } });
   const base = menu('codex').items.filter((x) => !x.sep).map((x) => x.id);

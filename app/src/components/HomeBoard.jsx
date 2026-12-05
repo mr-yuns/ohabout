@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Avatar, Icon, LoadingText, RoomTile } from '../ui.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
-import { BOARD_SHOWN, boardAgents, boardRecent, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
+import { BOARD_SHOWN, boardAgents, needsAgentConnect, boardRecent, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
 import { WAIT_TIP, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
@@ -44,6 +44,19 @@ function useAgentRows() {
     return () => { alive = false; clearTimeout(soon); window.removeEventListener('focus', onFocus); off?.(); };
   }, []);
   return data;
+}
+
+/** 에이전트 연결 확인 결과(설정 › 에이전트 연결과 같은 window.room.checkAi): 연결·해제하면 다시 읽어요. 확인 전에는 null. */
+function useAgentCheck() {
+  const [check, setCheck] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => window.room.checkAi?.(false).then((c) => { if (alive) setCheck(c || {}); }, () => {});
+    load();
+    const off = window.room.onAiChanged?.(load);
+    return () => { alive = false; off?.(); };
+  }, []);
+  return check;
 }
 
 function RoomLine({ room: r, online, onOpen }) {
@@ -106,8 +119,9 @@ function TermLine({ item, onOpen }) {
  * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo·svc: 내 메모·서비스 봇 섹션(없으면 그리지 않음)
  */
 export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', onRetryRooms, online = null, approvals = [], activity = {}, failed = {}, terms = [],
-  memo = null, svc = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onNew, onNewDm }) {
+  memo = null, svc = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onNew, onNewDm, onConnectAgents }) {
   const agents = useAgentRows();
+  const check = useAgentCheck();
   const unread = useMemo(() => boardUnread(rooms), [rooms]);
   const [allUnread, setAllUnread] = useState(false);
   const channels = useMemo(() => boardRecent(rooms, 'channel', BOARD_SHOWN), [rooms]);
@@ -133,6 +147,12 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
       </header>
       <div className="board-scroll">
         <div className="board-grid">
+          {onConnectAgents && needsAgentConnect(check) && (
+            <div className="board-empty board-connect" role="status">
+              <b>에이전트를 연결해 봇을 쓰세요</b> 이 Mac에 로그인된 에이전트를 연결하면 새 채널에서 봇이 바로 답해요.
+              <button type="button" className="btn sm primary" onClick={onConnectAgents}>에이전트 연결</button>
+            </div>
+          )}
           {memo}
           <div className="board-quad">
             {/* 안 읽은 것은 알림 목록이 아니라 안 읽은 방 목록이라, [모두 보기]는 이 카드 안에서 모두 펼쳐요(폰 홈의 안 읽은 것 화면과 같은 목록). 보이는 것보다 많을 때만. */}

@@ -262,8 +262,6 @@ test('기본 폴더 확인 거절: 폴더만 빼고 저장하고 거절로 알�
   assert.ok(set.indexOf("send('prefs:changed', next);") < set.indexOf("code: 'folder_declined'"), '나머지를 저장·알린 뒤 거절을 알림');
   assert.match(app, /if \('defaultFolder' in patch\) throw e;\n\s*notify\(e\.message \|\| '설정을 저장하지 못했어요\. 다시 시도해 주세요\.', null, 'error'\);/);
   assert.doesNotMatch(app, /catch \{ notify\('설정을 저장하지 못했어요\. 다시 시도해 주세요\.', null, 'error'\); return undefined; \}/);
-  const dialog = src('src/dialogs/DefaultAiDialog.jsx');
-  assert.match(dialog, /setError\(e\?\.message \|\| '설정을 저장하지 못했어요\. 다시 시도해 주세요\.'\);/);
 });
 
 // ---------- 7. "알림"을 끄면 내 AI 의 macOS 알림도 끔
