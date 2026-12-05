@@ -30,7 +30,7 @@ test('메인: 실행 중 setVibrancy 로 켜고(sidebar)·끄고(null), 투명�
 
 test('화면: 설정 › 화면의 스위치, 투명도 줄이기면 끈 채 흐리게 + 안내, <html data-vibrancy> 는 켜짐일 때만', () => {
   const settings = read('../src/dialogs/Settings.jsx');
-  assert.match(settings, /<SetTitle title="창 뒤 비침" desc=\{prefs\.windowVibrancyBlocked \? 'Mac의 투명도 줄이기가 켜져 있어 쓸 수 없어요\.' : '바탕화면이 창 뒤로 은은하게 비쳐요\./);
+  assert.match(settings, /<SetTitle title="창 뒤 비침" desc=\{prefs\.windowVibrancyBlocked \? 'Mac의 투명도 줄이기가 켜져 있어 사용할 수 없어요\.' : '바탕화면이 창 뒤로 은은하게 비쳐요\./);
   assert.match(settings, /<Toggle checked=\{prefs\.windowVibrancy === true && !prefs\.windowVibrancyBlocked\} disabled=\{prefs\.windowVibrancyBlocked === true\}/);
   const app = read('../src/App.jsx');
   assert.match(app, /prefs\.windowVibrancy === true && prefs\.windowVibrancyBlocked !== true/);
