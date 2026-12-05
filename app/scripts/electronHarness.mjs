@@ -1,0 +1,170 @@
+// 개발용 Electron 창을 임시 서버·임시 프로필로 띄워 CDP 로 조작하는 공통 부분.
+// smoke-*.mjs 와 ui-shot.mjs 가 함께 씁니다. macOS 에서 npm run build 뒤에 쓸 수 있습니다.
+import { execFile, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { createRoomServer } from '../../server/src/server.js';
+
+// 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
+const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
+
+export const appDir = dirname(dirname(fileURLToPath(import.meta.url)));
+const run = promisify(execFile);
+
+export async function until(check, description, ms = 25000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      const result = await check();
+      if (result) return result;
+    } catch (err) { last = err; }
+    await delay(100);
+  }
+  throw new Error(`화면 확인 시간 초과 — ${description}`, { cause: last });
+}
+
+export async function stopClient(child) {
+  if (child.exitCode !== null || child.signalCode) return;
+  const closed = new Promise((resolve) => child.once('close', resolve));
+  child.kill('SIGTERM');
+  const stop = setTimeout(() => child.kill('SIGKILL'), 3000);
+  try { await closed; } finally { clearTimeout(stop); }
+}
+
+// prefix: 임시 폴더 이름. allowedDomain: 서버가 받는 메일 도메인.
+export async function createHarness({ prefix, allowedDomain = 'example.invalid' }) {
+  const electron = createRequire(import.meta.url)('electron');
+  const root = await mkdtemp(join(tmpdir(), prefix));
+  const h = { root, server: null, serverUrl: '', children: [] };
+
+  h.writeFakes = async () => {
+    await writeFile(join(root, 'sessions.mjs'), 'export const api = { listClaude: async()=>[], listCodex: async()=>[], listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };');
+    await writeFile(join(root, 'ai.mjs'), 'export async function run() { throw new Error("이 검사는 AI를 실행하지 않습니다."); }');
+  };
+
+  h.startServer = async (port = 0) => {
+    h.server = createRoomServer({ dbPath: join(root, 'test.sqlite'), allowedDomain });
+    await new Promise((resolve, reject) => {
+      h.server.server.once('error', reject);
+      h.server.server.listen(port, '127.0.0.1', resolve);
+    });
+    h.serverUrl = `http://127.0.0.1:${h.server.server.address().port}`;
+  };
+  h.stopServer = async () => { const s = h.server; h.server = null; await s?.close(); };
+
+  // fillMode: 'append' 는 입력칸에 이미 있는 글 뒤에 이어 쓰고, 'replace' 는 전체 선택 뒤에 덮어씁니다.
+  // cdpTimeout: CDP 한 번의 최대 대기(ms). firstLine: 단추 글자가 여러 줄이면 첫 줄로도 찾습니다.
+  h.openClient = async (name, { fillMode = 'append', firstLine = false, extraEnv = {}, extraArgs = [], cdpTimeout = 4000 } = {}) => {
+    const profile = join(root, name);
+    await mkdir(profile, { recursive: true });
+    const child = spawn(electron, ['.', '--remote-debugging-port=0', ...KEEP_DRAWING, ...extraArgs], {
+      cwd: appDir,
+      env: { ...process.env, CFFIXED_USER_HOME: profile, ROOM_USER_DATA: profile, ROOM_SERVER_URL: h.serverUrl,
+        VITE_DEV_URL: '', ROOM_TEST_AUTO: '', ROOM_TEST_QUIT: 'stop', ROOM_FAKE_SESSIONS: join(root, 'sessions.mjs'), ROOM_FAKE_AI: join(root, 'ai.mjs'), ...extraEnv },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    h.children.push(child);
+    let port = '';
+    let launchError;
+    child.on('error', (err) => { launchError = err; });
+    createInterface({ input: child.stderr }).on('line', (line) => {
+      const match = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(line);
+      if (match) port = match[1];
+    });
+    await until(() => {
+      if (launchError || child.exitCode !== null || child.signalCode) throw launchError || new Error('창이 종료됐습니다.');
+      return port;
+    }, name + ' 창 시작');
+
+    async function cdp(command, ...args) {
+      const { stdout } = await run(process.execPath, [join(appDir, 'scripts/cdp.mjs'), port, command, ...args], { timeout: cdpTimeout, maxBuffer: 64 * 1024 * 1024 });
+      if (command === 'shot') return stdout.trim();
+      const result = JSON.parse(stdout);
+      if (command === 'call' && result?.code < 0) throw new Error(result.message);
+      return result;
+    }
+    const read = (expr) => cdp('eval', expr);
+    const call = (method, params = {}) => cdp('call', method, JSON.stringify(params));
+    const css = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+    const labels = firstLine ? '[el.innerText.trim(), el.innerText.trim().split(\'\\n\')[0].trim(), el.ariaLabel, el.title]' : '[el.innerText.trim(), el.ariaLabel, el.title]';
+    const button = (text, scope = 'button') => `[...document.querySelectorAll(${JSON.stringify(scope)})].find(el => el.getBoundingClientRect().width && ${labels}.includes(${JSON.stringify(text)}))`;
+    // 모달·메뉴가 겹칠 때는 가려진 뒷단추를 누르지 않는다.
+    async function click(find, description) {
+      await call('Page.bringToFront');
+      const point = await until(async () => {
+        const hit = await read(`(() => {
+        const el = ${find};
+        if (!el || el.disabled) return false;
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return r.width && el.contains(document.elementFromPoint(x,y)) ? {x,y} : false;
+        })()`);
+        return Number.isFinite(hit?.x) && Number.isFinite(hit?.y) ? hit : false;
+      }, description).catch(async error => {
+        const modal = await read('Array.from(document.querySelectorAll("[role=dialog]")).map(el => el.ariaLabel || el.querySelector("h2")?.textContent).filter(Boolean).join(", ")');
+        if (modal) error.message += ' (열린 창: ' + modal + ')';
+        throw error;
+      });
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await call('Input.dispatchMouseEvent', { type, ...point, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
+      }
+    }
+    async function fill(selector, text) {
+      await until(async () => {
+        await click(css(selector), selector);
+        if (!(await read(`document.activeElement === ${css(selector)}`))) return false;
+        if (fillMode === 'replace' && await read(`Boolean(${css(selector)}.value)`)) {
+          await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', modifiers: 4, commands: ['selectAll'] });
+          await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', modifiers: 4 });
+        }
+        await call('Input.insertText', { text });
+        const value = await read(`${css(selector)}.value`);
+        return fillMode === 'replace' ? value === text : value.includes(text);
+      }, selector + ' 입력');
+    }
+    const key = async (k, code, keyCode) => {
+      await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: keyCode });
+      await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: keyCode });
+    };
+    return {
+      port, stop: () => stopClient(child), read, call, fill, key,
+      click: (text, scope) => click(button(text, scope), text), clickCss: (selector) => click(css(selector), selector),
+      clickInRow: (selector, value) => click(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.innerText.includes(${JSON.stringify(value)}))?.querySelector('button:not(:disabled)')`, '번호가 일치한 메시지 보기 요청'),
+      has: (selector) => until(async () => (await read(`!!${css(selector)}?.getBoundingClientRect().width`)) === true, selector),
+      gone: (selector) => until(async () => (await read(`!${css(selector)}`)) === true, selector + ' 닫힘'),
+      shows: (selector, text) => until(async () => (await read(`[...document.querySelectorAll(${JSON.stringify(selector)})].some(el => el.innerText.includes(${JSON.stringify(text)}))`)) === true, text),
+      shot: async (file) => { await cdp('shot', file); },
+    };
+  };
+
+  h.signup = async (ui, email, name, password) => {
+    await ui.has('#email');
+    await ui.click('가입 신청');
+    await ui.fill('#name', name);
+    await ui.fill('#email', email);
+    await ui.fill('#password', password);
+    await ui.click('가입 신청하기');
+  };
+  // 첫 계정(관리자)이 가입한 뒤 홈이 뜨고 릴리스 노트가 열려 있으면 닫습니다.
+  h.onboarding = async (ui) => {
+    await ui.has('.rail button.rail-me');
+    await ui.gone('[role=dialog][aria-label="기본 AI 선택"]');
+    const notes = '[role=dialog][aria-label="릴리스 노트"]';
+    if (await ui.read(`!!document.querySelector(${JSON.stringify(notes)})`)) await ui.click('닫기', notes + ' .btn.primary');
+  };
+
+  h.cleanup = async () => {
+    await Promise.all(h.children.map(stopClient));
+    await h.stopServer();
+    await rm(root, { recursive: true, force: true });
+  };
+  return h;
+}
