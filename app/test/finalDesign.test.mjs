@@ -116,7 +116,7 @@ test('설정(G7): 처음 확인 전에는 저장된 기본 AI 를 잠근 칸으�
 });
 
 test('이름·입력칸(G10)·문구(G12)', () => {
-  assert.match(src('components/Home.jsx'), /idleText=\{`\$\{agentName\(ai\)\}에게 물어보기`\}/);
+  assert.match(src('components/Home.jsx'), /idleText=\{startPage \? `\$\{agentName\(ai\)\}에게 맡길 일을 적어 주세요` : `\$\{agentName\(ai\)\}에게 물어보기`\}/);
   const all = ['components/ReportForm.jsx', 'components/ReportHistory.jsx', 'components/AgentImport.jsx', 'components/Home.jsx', 'lib/historyText.js', 'components/UserBlocks.jsx'].map(src).join('\n');
   assert.doesNotMatch(all, /중…|지난 대화 가져오기|지난 대화를 받는|신고가 없어요\.|차단한 사용자가 없어요\./);
   assert.match(all, /'보내는 중' : '신고 보내기'/);

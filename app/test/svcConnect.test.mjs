@@ -192,8 +192,13 @@ test('연결 탭 틀: ohabout·예약·웹훅 카드(부르는 법·상태 칩),
   assert.match(html, /연결 3개 · 끊으면 그 연결을 쓰는 트리거가 함께 멈춰요/);
   assert.match(html, /설정 › 연결 열기/);
   const off = renderToStaticMarkup(h(UI.ServiceBotConnections, { bot, svc: { ...svc, triggers: { 3: [] } }, rooms: [], roomTitle: () => '', onTab() {}, onToast() {}, user: { features: {} } }));
-  assert.doesNotMatch(off, /설정 › 연결 열기/, '외부 연결을 끈 서버');
+  assert.match(off, /설정 › 연결 열기/, '외부 연결을 끈 서버에서도 탭 머리에 링크는 늘 있어요(시안 svc.conn)');
   assert.match(off, /<b>예약<\/b><span class="svc-st ">.*?꺼짐/);
+  // 시안 svc.conn: ohabout 카드는 오른쪽 위 [관리 ▾], 멘션 스위치는 '채널에 두기' 줄 오른쪽
+  const ohHead = html.slice(html.indexOf('svc-conn-h'), html.indexOf('svc-how'));
+  assert.match(ohHead, /관리<svg/);
+  assert.doesNotMatch(ohHead, /멘션으로 부르기/);
+  assert.match(html.slice(html.indexOf('채널에 두기')), /멘션으로 부르기/);
   const k = (status, extra = {}) => ({ provider: 'gitlab', providerLabel: 'GitLab', state: status === 'off' ? 'off' : 'on', status, scopes: ['group/api'], how: ['/ohabout ci-guard 할 말', '라벨 ohabout:ci-guard'], connection: { label: 'acme', baseUrl: 'https://gitlab.example.com' }, ...extra });
   const card = (x) => renderToStaticMarkup(h(UI.ProviderCard, { bot, k: x, onToast() {}, onReload() {}, onOpenSettings() {} }));
   assert.match(card(k('ok')), /svc-st ok.*연결됨/);
