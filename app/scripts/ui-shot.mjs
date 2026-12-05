@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
-import { MEMOS, NOW, buildWorld, fixMemoTimes, makeClock } from './shotWorld.mjs';
+import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from './shotWorld.mjs';
 
 const args = process.argv.slice(2);
 const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '', world: '' };
@@ -53,6 +53,16 @@ const SEED = `(async () => {
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
     // 이 Mac 에 로그인된 에이전트를 연결한 상태(에이전트 목록·홈의 연결 안내가 연결 뒤 모습). 연결 안 한 상태가 필요한 장면은 장면 steps 에서 해제.
     try { if (${opt.world !== 'noagent'}) await window.room.connectLocalAgents('all'); } catch (e) { out.connectError = String(e.message || e); }
+    // 에이전트 작업 두세 개에 글을 보내 실제 "승인·질문을 기다리는" 상태로 둠(지어낸 에이전트가 요청을 띄우고 기다림). 기다리느라 끝나지 않으니 기다리지 않음.
+    try {
+      if (${!opt.world}) {
+        const rows = (await window.room.soloList(false, false)).rows || [];
+        const key = (n) => rows.find((r) => r.name === n)?.key;
+        const send = (n, t) => { const k = key(n); if (k) window.room.soloChat(k, t, [], {}).catch((e) => { out['sendError:' + n] = String(e.message || e); }); };
+        send('배포 준비 작업 공간', '[승인] 명령 실행');
+        send('로그인 화면 접근성 점검', '[질문] 접근성');
+      }
+    } catch (e) { out.soloError = String(e.message || e); }
     for (const m of ${JSON.stringify(opt.world === 'empty' ? [] : MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
@@ -92,6 +102,7 @@ try {
   await h.writeFakes({ sessions: !opt.world });
   await h.startServer();
   const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
+  fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000 });
   await h.signin(ui, world.me.email, password);
@@ -100,6 +111,14 @@ try {
   console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(h.server.db);
+  await delay(1500);
+  // 폴더 쓰기 확인 창(작업 폴더를 처음 쓸 때)이 뜨면 허용: 글이 에이전트에 닿아야 대기 상태가 됨
+  for (let i = 0; i < 4; i++) {
+    const open = await ui.read("Boolean(document.querySelector('[role=dialog] .btn.primary'))");
+    if (!open) break;
+    await ui.clickCss('[role=dialog] .btn.primary');
+    await delay(700);
+  }
   await delay(1500);
   await ui.clickCss('.space-switch'); // 견본 워크스페이스로 옮김
   await ui.click('가나다 팀', '.space-menu-name');
