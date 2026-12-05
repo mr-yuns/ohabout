@@ -20,7 +20,9 @@ const only = opt.only ? new Set(opt.only.split(',')) : null;
 const picked = scenes.filter((scene) => !only || only.has(scene.name));
 await mkdir(resolve(opt.out), { recursive: true });
 const SETTLE = 450;
-const h = await createHarness({ prefix: 'ohabout-auth-shot-', serverOptions: opt['server-options'] ? JSON.parse(opt['server-options']) : {} });
+// 임시 서버는 운영과 같게: 가입 인증번호와 비밀번호 재설정을 켜고, 이메일은 보내지 않는 가짜 발송부를 씁니다.
+const FAKE_MAILER = { transport: 'fake', send: async () => {} };
+const h = await createHarness({ prefix: 'ohabout-auth-shot-', serverOptions: { signupCode: true, accountRecoveryEnabled: true, mailer: FAKE_MAILER, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
 
 // Auth 컴포넌트의 useState 이름을 선언 순서대로. 리액트 파이버에서 훅 목록을 찾아 값을 바꿉니다(제품 코드에는 시험용 길이 없음).
 const AUTH_STATE = ['adoptError', 'mode', 'newPw', 'newPw2', 'resetInfo', 'approval', 'pwMin', 'needCode', 'canRecover', 'trustedDeviceRecovery', 'code', 'codeSent', 'resendAt', 'now', 'sending', 'waitInfo', 'form', 'busy', 'error', 'showPw', 'forgot', 'keep', 'recScene', 'waitSince', 'locked'];
@@ -33,7 +35,10 @@ const SET_AUTH = (patch) => `(() => {
   if (!f) return 'no Auth fiber';
   const hooks = []; for (let s = f.memoizedState; s; s = s.next) if (s.queue && s.queue.dispatch) hooks.push(s);
   const patch = ${JSON.stringify(patch)};
-  for (const [k, v] of Object.entries(patch)) { const i = names.indexOf(k); if (i < 0 || !hooks[i]) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__merge ? (old) => ({ ...old, ...v.__merge }) : typeof v === 'object' && v && v.__future ? Date.now() + v.__future : v); }
+  // 대표 값 확인: 훅 순서가 어긋났으면(상태를 더하거나 뺐으면) 엉뚱한 칸을 바꾸지 않고 멈춥니다.
+  const val = (n) => hooks[names.indexOf(n)]?.memoizedState;
+  if (typeof val('mode') !== 'string' || typeof val('form') !== 'object' || typeof val('approval') !== 'boolean' || typeof val('pwMin') !== 'number') return 'Auth 상태 순서가 달라요(AUTH_STATE 를 고쳐 주세요)';
+  for (const [k, v] of Object.entries(patch)) { const i = names.indexOf(k); if (i < 0 || !hooks[i]) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__merge ? (old) => ({ ...old, ...v.__merge }) : typeof v === 'object' && v && v.__future ? Date.now() + v.__future : typeof v === 'object' && v && v.__lock ? { until: Date.now() + v.__lock, span: 600000 } : v); }
   return 'ok';
 })()`;
 
@@ -49,7 +54,7 @@ const SET_SAVED = (list) => `(() => {
   return 'no SavedAccounts';
 })()`;
 // 비밀번호 재설정 화면(PasswordRecovery)의 useState 를 이름으로 채웁니다.
-const REC_STATE = ['email', 'sentTo', 'code', 'password', 'repeat', 'resendAfter', 'now', 'pending', 'problem', 'accountOnly', 'showPw'];
+const REC_STATE = ['email', 'sentTo', 'code', 'password', 'repeat', 'resendAfter', 'now', 'pending', 'problem', 'accountOnly', 'showPw', 'ask', 'acked', 'device'];
 const SET_REC = (patch) => `(() => {
   const names = ${JSON.stringify(REC_STATE)};
   const root = document.querySelector('.auth'); const key = Object.keys(root).find((k) => k.startsWith('__reactFiber$'));
@@ -58,7 +63,25 @@ const SET_REC = (patch) => `(() => {
   while (stack.length && !hit) { const f = stack.pop(); if (!f) continue; if (typeof f.type === 'function' && f.memoizedState && count(f) >= names.length && count(f) < 20) hit = f; if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child); }
   if (!hit) return 'no PasswordRecovery';
   const hooks = []; for (let s = hit.memoizedState; s; s = s.next) if (s.queue && s.queue.dispatch) hooks.push(s);
-  for (const [k, v] of Object.entries(${JSON.stringify(patch)})) { const i = names.indexOf(k); if (i < 0) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__future ? Date.now() + v.__future : v); }
+  const rv = (n) => hooks[names.indexOf(n)]?.memoizedState;
+  if (typeof rv('email') !== 'string' || typeof rv('now') !== 'number' || typeof rv('accountOnly') !== 'boolean' || typeof rv('device') !== 'string') return 'PasswordRecovery 상태 순서가 달라요(REC_STATE 를 고쳐 주세요)';
+  for (const [k, v] of Object.entries(${JSON.stringify(patch)})) { const i = names.indexOf(k); if (i < 0) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__future ? Date.now() + v.__future : typeof v === 'object' && v && v.__lock ? { until: Date.now() + v.__lock, span: 600000 } : v); }
+  return 'ok';
+})()`;
+// App 의 맨 앞 상태(시작·연결 시도·설정·계정·안내 글)를 이름으로 채웁니다. 이 여덟 개는 App 함수의 맨 처음 useState 들이에요.
+const APP_STATE = ['boot', 'connectTries', 'config', 'user', 'switchingAccount', 'authNotice', 'deletionUnconfirmed', 'invitePending'];
+const SET_APP = (patch) => `(() => {
+  const names = ${JSON.stringify(APP_STATE)};
+  const host = document.getElementById('root'); const key = Object.keys(host).find((k) => k.startsWith('__reactContainer$')); if (!key) return 'no react root';
+  const stack = [host[key]]; let hit = null;
+  while (stack.length && !hit) {
+    const f = stack.pop(); if (!f) continue;
+    if (typeof f.type === 'function' && f.memoizedState) { const hs = []; for (let s = f.memoizedState; s && hs.length < names.length; s = s.next) if (s.queue && s.queue.dispatch) hs.push(s);
+      if (hs.length === names.length && ['loading', 'ready', 'offline'].includes(hs[0].memoizedState) && typeof hs[1].memoizedState === 'number' && typeof hs[2].memoizedState === 'object' && typeof hs[5].memoizedState === 'string') hit = hs; }
+    if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child);
+  }
+  if (!hit) return 'App 의 앞 상태를 찾지 못했어요(APP_STATE 를 고쳐 주세요)';
+  for (const [k, v] of Object.entries(${JSON.stringify(patch)})) { const i = names.indexOf(k); if (i < 0) return 'unknown ' + k; hit[i].queue.dispatch(typeof v === 'object' && v && v.__merge ? (old) => ({ ...old, ...v.__merge }) : v); }
   return 'ok';
 })()`;
 const stepsRun = async (ui, list) => {
@@ -71,6 +94,7 @@ const stepsRun = async (ui, list) => {
     else if (step.has) await ui.has(step.has);
     else if (step.wait) await delay(step.wait);
     else if (step.auth) { const r = await ui.read(SET_AUTH(step.auth)); if (r !== 'ok') throw new Error('auth 상태 지정 실패: ' + r); }
+    else if (step.app) { const r = await ui.read(SET_APP(step.app)); if (r !== 'ok') throw new Error('App 상태 지정 실패: ' + r); }
     else if (step.rec) { const r = await ui.read(SET_REC(step.rec)); if (r !== 'ok') throw new Error('재설정 상태 지정 실패: ' + r); }
     else if (step.savedAccounts) { const r = await ui.read(SET_SAVED(step.savedAccounts)); if (r !== 'ok') throw new Error('저장된 계정 지정 실패: ' + r); }
     else if (step.stopServer) await h.stopServer();
@@ -78,7 +102,7 @@ const stepsRun = async (ui, list) => {
     await delay(SETTLE);
   }
 };
-const reload = async (ui) => { await ui.call('Page.reload'); await delay(1200); await ui.has('.auth', 20000); await delay(SETTLE); };
+const reload = async (ui) => { await ui.call('Page.reload'); await delay(1200); await ui.has('.auth', 20000).catch(() => {}); await delay(SETTLE); };
 
 try {
   await h.writeFakes();

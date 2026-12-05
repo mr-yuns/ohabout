@@ -293,3 +293,11 @@
 .au-close { position: absolute; right: 10px; top: 10px; }
 .au-srv { display: flex !important; align-items: center; gap: 4px; color: var(--muted) !important; font-size: var(--fs-xs) !important; font-family: var(--mono); margin-top: 1px; } .au-srv .i { flex: none; }
 .au-acc.big .au-accpick:disabled { opacity: 1; }
+
+/* 로그인된 기기 없이 재설정 확인 창(앱 공용 창 안) */
+.au-warn { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 9px; } .au-warn li { display: flex; gap: 9px; align-items: flex-start; font-size: var(--fs-md); color: var(--ink-2); line-height: 1.5; } .au-warn .i, .au-warn svg { flex: none; margin-top: 2px; color: var(--warn-ink); }
+.au-ack { padding: 10px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); width: 100%; text-align: left; font-size: var(--fs-sm2); }
+.au-ack .box { width: 17px; height: 17px; border-radius: var(--r-key); border: 1.5px solid var(--muted); display: grid; place-items: center; flex: none; box-sizing: border-box; }
+.au-ack .box svg path { stroke: var(--on-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.au-ack.on .box { background: var(--accent); border-color: var(--accent); } .au-ack.on .box svg path { opacity: 1; }
+.au-ack { display: inline-flex; align-items: center; gap: 8px; cursor: default; color: var(--ink); }

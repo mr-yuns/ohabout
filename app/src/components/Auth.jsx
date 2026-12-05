@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BusyButton } from '../ui.jsx';
+import { BusyButton, Modal } from '../ui.jsx';
+import { Icon } from '../lib/icons.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { PUBLIC_SITE_ORIGIN } from '../../core/brand.mjs';
 import { PASSWORD_MIN, passwordMinOf } from '../../electron/passwordRule.mjs';
@@ -189,6 +190,8 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
   const [problem, setProblem] = useState('');
   const [accountOnly, setAccountOnly] = useState(false);
   const [showPw, setShowPw] = useState(false);
+  const [ask, setAsk] = useState(false); // 로그인된 기기 없이 재설정 확인 창
+  const [acked, setAcked] = useState(false);
   const device = useDeviceRecovery({
     start: data => window.room.deviceRecoveryStart(serverUrl, data),
     status: () => window.room.deviceRecoveryStatus(),
@@ -221,9 +224,11 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     finally { setPending(''); }
   }
 
-  async function finish(event) {
-    event.preventDefault();
+  async function finish(event, confirmed = false) {
+    event?.preventDefault();
     if (pending || device.state === 'waiting') return;
+    // 로그인된 기기 없이 재설정은 되돌릴 수 없으니, 이전 메시지를 볼 수 없을 수 있다는 것을 알고 있는지 먼저 확인합니다.
+    if (accountOnly && !confirmed && !device.pending && password === repeat) { setAcked(false); setAsk(true); return; }
     if (password !== repeat && !device.pending) { setProblem('새 비밀번호 두 칸이 서로 달라요.'); return; }
     setProblem('');
     setPending('finish');
@@ -310,6 +315,19 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
         </form>
       )}
       <div className="au-foot"><button type="button" className="au-link" disabled={!!pending} onClick={onBack}>로그인 화면으로</button></div>
+      {ask && (
+        <Modal size="sm" icon={<Icon.Info size={18} />} title="로그인된 기기 없이 재설정할까요?" desc={`${sentTo} · 로그인된 기기 없이`} onClose={() => setAsk(false)}
+          foot={<><span className="grow" /><button type="button" className="btn" onClick={() => setAsk(false)}>취소</button>
+            <button type="button" className="btn danger-solid" disabled={!acked} onClick={() => { setAsk(false); finish(null, true); }}>재설정하기</button></>}>
+          <ul className="au-warn">
+            <li><Icon.Exit size={15} /><span>로그인된 기기에서는 모두 로그아웃돼요.</span></li>
+            <li><Icon.Lock size={15} /><span>이전 메시지는 볼 수 없을 수 있어요.</span></li>
+            <li><Icon.People size={15} /><span>같은 채널의 다른 구성원이 접속하면 그 메시지가 자동으로 다시 보여요. 혼자만 있던 채널의 지난 글은 되살릴 수 없어요.</span></li>
+          </ul>
+          <button type="button" className={`ck au-ack${acked ? ' on' : ''}`} aria-pressed={acked} onClick={() => setAcked(!acked)}>
+            <span className="box"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" /></svg></span><span>이전 메시지를 볼 수 없을 수 있다는 것을 알고 재설정할게요</span></button>
+        </Modal>
+      )}
     </>
   );
 }
