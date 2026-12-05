@@ -41,7 +41,10 @@ data_of() { local a; for a in "$@"; do case "$a" in *:/data:ro) echo "\${a%:/dat
 case "$1" in
   info) echo "\${MOCK_LOG_DRIVER:-json-file}" ;;
   build) fail build && exit 1; echo "$new_image" > "$S/images/$4"; echo built ;;
-  load) fail candidate_load && exit 1; cat >/dev/null; echo "$MOCK_CANDIDATE_ID" > "$S/images/$MOCK_CANDIDATE_ID" ;;
+  load) fail candidate_load && exit 1; cat >/dev/null
+    # 불러온 이미지의 태그와 ID(MOCK_LOADED_ID: containerd 저장소처럼 시험 기록과 다른 ID 를 흉내 냄)
+    echo "\${MOCK_LOADED_ID:-$MOCK_CANDIDATE_ID}" > "$S/images/ohabout-candidate:$MOCK_CANDIDATE_COMMIT"
+    echo "Loaded image: ohabout-candidate:$MOCK_CANDIDATE_COMMIT" ;;
   image)
     case "$*" in *'.Config.Env'*) cat "$S/image-env"; exit 0 ;; esac
     case "$*" in *'.Config.Labels'*) echo "$MOCK_CANDIDATE_COMMIT"; exit 0 ;; esac
@@ -375,6 +378,37 @@ test('검증한 이미지 ID와 커밋이 맞으면 운영 호스트에서 빌�
   assert.ok(!r.calls.some((call) => call.startsWith('build')));
   assert.equal(w.container(NAME).image, id);
   assert.equal(w.image(IMG + ':latest'), id);
+});
+
+test('containerd 저장소처럼 불러온 이미지의 ID 가 시험 기록과 달라도, 같은 파일·태그·커밋이면 그 이미지를 올린다', opts, () => {
+  const w = world({ layout: 'new' });
+  const archive = join(w.root, 'stage-image.tar.gz');
+  const id = 'sha256:' + 'b'.repeat(64);
+  const loaded = 'sha256:' + 'd'.repeat(64);
+  const commit = 'a'.repeat(40);
+  writeFileSync(archive, '검증한 컨테이너 전송 사본');
+  const r = w.run({ ROOM_CANDIDATE_ARCHIVE: archive, ROOM_CANDIDATE_IMAGE_ID: id, ROOM_CANDIDATE_COMMIT: commit,
+    MOCK_CANDIDATE_ID: id, MOCK_CANDIDATE_COMMIT: commit, MOCK_LOADED_ID: loaded });
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!r.calls.some((call) => call.startsWith('build')));
+  assert.equal(w.container(NAME).image, loaded);
+});
+
+test('서버가 받은 이미지 파일이 시험한 파일과 다르면 기존 서버를 중지하지 않는다', opts, () => {
+  const w = world({ layout: 'new' });
+  const archive = join(w.root, 'stage-image.tar.gz');
+  const id = 'sha256:' + 'b'.repeat(64);
+  const commit = 'a'.repeat(40);
+  writeFileSync(archive, '검증한 컨테이너 전송 사본');
+  // 가짜 ssh 가 올리는 도중 내용을 바꿔 전송 중 변조를 흉내 냄
+  const ssh = join(w.root, 'bin', 'fake-ssh');
+  writeFileSync(ssh, '#!/bin/bash\ncase "$2" in *"cat > "*candidate.tar.gz*) printf "%s" "변조" | bash -c "$2"; exit ;; esac\nexec bash -c "$2"\n');
+  const r = w.run({ ROOM_CANDIDATE_ARCHIVE: archive, ROOM_CANDIDATE_IMAGE_ID: id, ROOM_CANDIDATE_COMMIT: commit,
+    MOCK_CANDIDATE_ID: id, MOCK_CANDIDATE_COMMIT: commit });
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /시험한 파일과 달라요/);
+  assert.ok(!r.calls.some((call) => call.startsWith('load') || call.startsWith('stop')));
+  untouched(w);
 });
 
 test('검증 이미지의 커밋이 다르면 기존 서버를 중지하지 않는다', opts, () => {
