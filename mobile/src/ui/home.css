@@ -29,7 +29,7 @@
 .home-screen .home-group .rows > li + li::before, .home-screen .home-group li + li .task-line::before { left: 72px; right: 20px; border-top-color: var(--line); }
 .home-screen .home-group .room-row { align-items: center; min-height: 0; padding: 12px 20px; gap: 12px; }
 .home-screen .home-group .room-row:active, .home-screen .home-group .task-line:active { background: var(--side-on, var(--press)); }
-.home-screen .home-group .room-row .avatar.lg { width: 40px; height: 40px; margin-top: 0; font-size: 17px; border-radius: 13px; }
+.home-screen .home-group .room-row .avatar.lg { width: 40px; height: 40px; margin-top: 0; font-size: 17px; border-radius: var(--r-md); }
 .home-screen .home-group .room-row .avatar.lg:not(.channel) { border-radius: 50%; }
 .home-screen .home-group .room-main { padding-top: 0; gap: 0; }
 .home-screen .home-group .room-name { font-size: 17px; font-weight: 500; }
@@ -44,8 +44,8 @@
 
 /* 내 메모 */
 .home-screen .home-group .memo-new { padding: 8px 20px 12px; align-items: flex-end; gap: 10px; }
-.home-screen .home-group .memo-input { border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 10px 12px; font-size: 15px; line-height: 1.45; min-height: 0; }
-.home-screen .home-group .memo-save { min-height: 44px; border-radius: 14px; font-weight: 600; }
+.home-screen .home-group .memo-input { border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; font-size: 15px; line-height: 1.45; min-height: 0; }
+.home-screen .home-group .memo-save { min-height: 44px; border-radius: var(--r-md); font-weight: 600; }
 .home-screen .home-group .memo-list { border-top: 1px solid var(--line); }
 .home-screen .home-group .memo-row { padding: 12px 20px; gap: 4px; }
 .home-screen .home-group .memo-list li + li .memo-row { border-top: 1px solid var(--line-soft); }
@@ -54,5 +54,5 @@
 .home-screen .home-group .memo-meta { font-size: 12.5px; gap: 3px; }
 
 /* 찾기 칸(누르면 찾기 화면) */
-.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); height: 40px; margin: 0 calc(var(--gut) + var(--right)) 14px calc(var(--gut) + var(--left)); padding: 0 12px; border: 0; border-radius: 12px; background: var(--chip); color: var(--sub); font: inherit; font-size: 16px; text-align: left; }
+.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); height: 40px; margin: 0 calc(var(--gut) + var(--right)) 14px calc(var(--gut) + var(--left)); padding: 0 12px; border: 0; border-radius: var(--r-md); background: var(--chip); color: var(--sub); font: inherit; font-size: 16px; text-align: left; }
 .home-screen .m-find > svg { flex: none; width: 16px; height: 16px; }

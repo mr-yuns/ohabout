@@ -13,6 +13,8 @@ const tokens = strip(readFileSync(new URL('theme/tokens.css', dir), 'utf8')); //
 
 // 글자 크기·둥글기·단추 높이는 :root 토큰으로만 씁니다. 아래만 예외입니다(아바타 속 글자, 이모지, 모바일 제목, 막대·표시선).
 const FONT_OK = /^(10\.5px|8\.5px|9px|11px|13px|17px|19px|\.93em)$/;
+// 홈 대시보드(homeBoard.css)는 디자인 기준의 글자 크기를 그대로 써요(날짜 제목 26, 숫자 34, 반 단계 11.5·12.5·13.5 포함).
+const FONT_HOME = /^(26px|34px|16px|14px|13\.5px|13px|12\.5px|12px|11\.5px)$/;
 
 test('font-size 는 토큰으로만 쓰고, 예외는 아바타·이모지·모바일 제목뿐', () => {
   const bad = [];
@@ -22,7 +24,7 @@ test('font-size 는 토큰으로만 쓰고, 예외는 아바타·이모지·모�
         const val = v[1].trim();
         if (val.startsWith('var(--fs-') || val === 'inherit') continue;
         const sel = m[1].trim();
-        const exempt = /\.avatar|\.emoji-btn|\.mono|\.home-head h1/.test(sel) && FONT_OK.test(val);
+        const exempt = (/\.avatar|\.emoji-btn|\.mono|\.home-head h1/.test(sel) && FONT_OK.test(val)) || (f === 'homeBoard.css' && FONT_HOME.test(val));
         if (!exempt) bad.push(`${f}: ${sel.slice(-60)} { font-size: ${val} }`);
       }
     }

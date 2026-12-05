@@ -113,7 +113,7 @@ export default function Home({ c, onOpenTask, onTab = () => {} }) {
         <button type="button" className="m-find" onClick={() => { haptic('tap'); c.go('search'); }}><Icon.Search size={18} /><span>무엇이든 묻거나 찾기</span></button>
         <div className="home-stat">
           <div className="home-stat-c"><small>기다리는 작업</small><b className={asks.length ? 'acc' : ''}>{asks.length}</b><span>{asks.length ? `허용 ${asks.length}개` : '기다리는 작업이 없어요'}</span></div>
-          <div className="home-stat-c"><small>안 읽은 메시지</small><b>{stats.msgs}</b><span>{stats.unreadSub.replace('다이렉트 메시지', 'DM')}</span></div>
+          <div className="home-stat-c"><small>안 읽은 메시지</small><b>{stats.msgs}</b><span>{stats.unreadSub}</span></div>
         </div>
         {asks.length > 0 && (
           <Group title="답을 기다리는 작업" n={asks.length}>

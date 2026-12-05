@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardRecent, boardUnread, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
+import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, boardUnread, memoWhen, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
 
 const at = (d) => `2026-12-0${d}T01:00:00Z`;
 const ROOMS = [
@@ -67,14 +67,13 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
   const css = readFileSync(new URL('../src/homeBoard.css', import.meta.url), 'utf8');
   assert.match(css, /\.app\.home-view > :is\(\.chat-desk, \.home-workarea, \.work-divider, \.list-slot\) \{ display: none !important; \}/, '책상은 숨기기만(그려 둔 채), 접기 단추는 남김');
   assert.doesNotMatch(css, /home-view > \.rail/, '막대는 목록을 접은 모습 그대로(shell.css 의 규칙을 따름)');
-  assert.match(css, /\.board-quad \.board-list, \.board-quad \.board-empty \{ height: calc\(56px \* 6\.5\); flex: none; \}/, '카드는 같은 높이, 줄은 카드 안에서 스크롤');
+  assert.match(css, /\.board-list \{ max-height: calc\(60px \* 5\.5\); overflow-y: auto;/, '줄은 카드 안에서 스크롤');
   // 홈에는 둘째 칸이 없어 접기 단추는 '목록 펼치기'이고, 누르면 마지막으로 본 목록을 펼쳐요
   assert.match(app, /const listOpenNow = boardOn \? false :/);
   assert.match(app, /const toggleList = \(\) => \{ if \(boardOn\) showList\(lastListRef\.current\);/);
   assert.match(css, /repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(css, /\.board-quad \.board-list, \.board-quad \.board-empty \{ height: calc\(56px \* 6\.5\); flex: none; \}/, '카드는 같은 높이, 줄은 카드 안에서 스크롤');
-  assert.match(css, /@container board \(max-width: 1119\.9px\) \{\n\s+\.board-quad \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
-  assert.match(css, /@container board \(max-width: 879\.9px\) \{\n\s+\.board-quad \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(css, /\.board-two \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, '에이전트|안 읽은 것, 채널|다이렉트 메시지는 2열');
+  assert.match(css, /@container board \(max-width: 759\.9px\) \{\n\s+\.board-stats \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\n\s+\.board-two \{ grid-template-columns: minmax\(0, 1fr\); \}/, '좁으면 숫자 카드 2열·섹션 1열');
 });
 
 test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에서 안 읽은 방을 모두 펼치고(폰 홈의 안 읽은 것 화면과 같은 boardUnread), 보이는 것보다 많을 때만', () => {
@@ -86,4 +85,40 @@ test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에�
   const phone = readFileSync(new URL('../../mobile/src/ui/Home.jsx', import.meta.url), 'utf8');
   assert.match(phone, /const unread = boardUnread\(roomsInSpace\(c\.rooms, c\.space\)\);/);
   assert.match(phone, /link=\{unread\.length > BOARD_MAX \? '더 보기' : ''\}/);
+});
+
+test('홈 숫자 카드: 실제 자료로 계산하고, 자료가 없으면 0 과 "없어요" 문구(비교 문구는 어제 자료가 있을 때만)', () => {
+  const now = new Date(2026, 11, 5, 15, 45);
+  assert.equal(boardDate(now), '12월 5일 토요일');
+  const empty = boardStats({ now });
+  assert.deepEqual([empty.waitN, empty.askN, empty.msgs, empty.doneN], [0, 0, 0, 0]);
+  assert.equal(empty.waitSub, '기다리는 작업이 없어요');
+  assert.equal(empty.askSub, '받은 질문이 없어요');
+  assert.equal(empty.unreadSub, '모두 읽었어요');
+  assert.equal(empty.doneSub, '끝난 작업이 없어요');
+  const at = (d, h = 10) => new Date(2026, 11, d, h).getTime();
+  const rows = [{ key: 'a', at: at(5) }, { key: 'b', at: at(5, 9) }, { key: 'c', at: at(5, 8) }, { key: 'w', at: at(5) }, { key: 'y', at: at(4) }, { key: 'x', at: at(3), archived: true }];
+  const waiting = new Map([['w', 'approval']]);
+  const rooms = [{ id: 1, unread: 3, joined: true }, { id: 2, unread: 2, dm: { userId: 2 }, joined: true }, { id: 3, unread: 9, muted: true, joined: true }];
+  const stats = boardStats({ rows, waiting, terms: [{ key: 't' }], asks: [{ roomTitle: '배포 준비' }, { roomTitle: '주간 회의' }], unread: rooms, now });
+  assert.equal(stats.waitN, 2);
+  assert.equal(stats.waitSub, '승인 1개, 입력 1개');
+  assert.equal(stats.askN, 2);
+  assert.equal(stats.askSub, '배포 준비, 주간 회의');
+  assert.equal(stats.msgs, 5, '알림을 끈 방은 빼요');
+  assert.equal(stats.unreadSub, '채널 1개, 다이렉트 메시지 1개');
+  assert.equal(stats.doneN, 3, '기다리는 작업은 끝난 작업이 아니에요');
+  assert.equal(stats.doneSub, '어제보다 2개 많아요');
+  assert.equal(boardStats({ rows: rows.slice(0, 3), now }).doneSub, '3개를 마쳤어요', '어제 자료가 없으면 비교하지 않아요');
+});
+
+test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
+  const now = new Date(2026, 11, 5, 15, 45).getTime();
+  const iso = (ms) => new Date(ms).toISOString();
+  assert.equal(memoWhen(iso(now - 20e3), now), '방금');
+  assert.equal(memoWhen(iso(now - 5 * 60e3), now), '5분 전');
+  assert.equal(memoWhen(iso(now - 3 * 3600e3), now), '3시간 전');
+  assert.equal(memoWhen(iso(now - 24 * 3600e3), now), '어제');
+  assert.equal(memoWhen(iso(now - 48 * 3600e3), now), '2일 전');
+  assert.equal(memoWhen('', now), '');
 });

@@ -1,6 +1,7 @@
 // 실제 개발용 Electron 창을 임시 서버·임시 프로필에 견본 자료를 넣어 띄우고, 장면 목록대로 눌러 화면을 png 로 저장합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤에 실행합니다. 새 패키지 없이 Electron 의 CDP(Page.captureScreenshot)만 씁니다.
-//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open] [--server-options '{"accountDeletionEnabled":true}']
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open] [--server-options '{"accountDeletionEnabled":true}'] [--world empty|noagent|norows]
+//   --world: empty = 채널·메모·에이전트 작업이 모두 없는 계정 · noagent = 에이전트를 연결하지 않은 계정 · norows = 연결은 했지만 에이전트 작업이 없는 계정(기본은 견본 자료 전부)
 // 장면 파일(JSON 배열):
 //   { "name": "home", "size": [1176, 744], "theme": "light" | "dark", "steps": [ ... ] }
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
@@ -21,7 +22,7 @@ import { createHarness } from './electronHarness.mjs';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, makeClock } from './shotWorld.mjs';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '' };
+const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '', world: '' };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
@@ -51,8 +52,8 @@ const SEED = `(async () => {
     const RealDate = Date;
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
     // 이 Mac 에 로그인된 에이전트를 연결한 상태(에이전트 목록·홈의 연결 안내가 연결 뒤 모습). 연결 안 한 상태가 필요한 장면은 장면 steps 에서 해제.
-    try { await window.room.connectLocalAgents('all'); } catch (e) { out.connectError = String(e.message || e); }
-    for (const m of ${JSON.stringify(MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
+    try { if (${opt.world !== 'noagent'}) await window.room.connectLocalAgents('all'); } catch (e) { out.connectError = String(e.message || e); }
+    for (const m of ${JSON.stringify(opt.world === 'empty' ? [] : MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
 })()`;
@@ -88,9 +89,9 @@ const steps = async (ui, list) => {
 };
 
 try {
-  await h.writeFakes();
+  await h.writeFakes({ sessions: !opt.world });
   await h.startServer();
-  const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log });
+  const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000 });
   await h.signin(ui, world.me.email, password);

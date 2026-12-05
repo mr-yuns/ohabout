@@ -45,10 +45,11 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
   const root = await mkdtemp(join(tmpdir(), prefix));
   const h = { root, server: null, serverUrl: '', children: [] };
 
-  h.writeFakes = async () => {
+  h.writeFakes = async ({ sessions = true } = {}) => {
     // 촬영용 지어낸 세션(shotWorld.mjs SESSIONS): Claude·Codex 목록에 나눠 넣어 에이전트 목록이 비지 않게 함(시각은 기준 날짜 NOW 에서 거꾸로)
-    const claude = SESSIONS.filter((x) => x.ai === 'claude').map((x, i) => ({ sessionId: `00000000-0000-4000-8000-00000000000${i + 1}`, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
-    const codex = SESSIONS.filter((x) => x.ai === 'codex').map((x, i) => ({ id: `00000000-0000-4000-8000-0000000000a${i + 1}`, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
+    const list = sessions ? SESSIONS : [];
+    const claude = list.filter((x) => x.ai === 'claude').map((x, i) => ({ sessionId: `00000000-0000-4000-8000-00000000000${i + 1}`, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
+    const codex = list.filter((x) => x.ai === 'codex').map((x, i) => ({ id: `00000000-0000-4000-8000-0000000000a${i + 1}`, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
     await writeFile(join(root, 'sessions.mjs'), `export const api = { listClaude: async()=>${JSON.stringify(claude)}, listCodex: async()=>${JSON.stringify(codex)}, listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };`);
     await writeFile(join(root, 'ai.mjs'), 'export async function run() { throw new Error("이 검사는 AI를 실행하지 않습니다."); }');
   };
