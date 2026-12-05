@@ -84,7 +84,7 @@ test('홈 내 메모: 맨 위 카드, Enter 저장·Shift+Enter 줄바꿈(한글
   assert.ok(app.includes('memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} onToast={notify} />}'));
   assert.ok(read('../../mobile/src/ui/Home.jsx').includes('<HomeMemo key={c.room.epoch}'));
   const board = read('../src/components/HomeBoard.jsx');
-  assert.ok(board.indexOf('{memo}') < board.indexOf('board-quad'), '메모가 맨 위');
+  assert.ok(board.indexOf('{memo}') < board.indexOf('board-two'), '숫자 카드 다음이 메모, 그 아래 섹션');
 });
 
 test('편집 중인 20번째 메모는 목록 밖으로 밀려도 새 판을 쓰고, 삭제 뒤에도 초안 행을 유지한다', () => {

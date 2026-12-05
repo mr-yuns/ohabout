@@ -4,7 +4,7 @@
 // 글은 이 폰 열쇠로 잠가 서버에 두고(bridge/session.js memo*, core/memos.mjs) Mac 과 함께 써요. 다른 기기에서 바뀌면 memo.changed 로 다시 읽어요.
 import React, { useState } from 'react';
 import { Busy, Icon, Sheet, SheetAction, Spinner, errorText, haptic } from './parts.jsx';
-import { agoText } from '@app/lib/serviceBots.js';
+import { memoWhen } from '@app/lib/homeBoard.js';
 import { linkParts } from '@app/lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from '@app/components/MemoConflict.jsx';
 import { useMemoList } from '@app/lib/useMemoList.js';
@@ -75,7 +75,7 @@ export default function HomeMemo({ room, toast, Group }) {
                 <li key={m.id}>
                   <button type="button" className={`memo-row${m.pinned ? ' pinned' : ''}`} onClick={() => { haptic('tap'); setSheet(m); }}>
                     <span className="memo-text">{m.locked ? '이 기기에서 메모를 열 수 없어요.' : <MemoText text={m.text} />}</span>
-                    <small className="memo-meta">{m.pinned ? <><Icon.Pin size={12} /> 고정 · </> : null}{agoText(m.updatedAt || m.createdAt)}</small>
+                    <small className="memo-meta">{m.pinned ? <><Icon.Pin size={12} /> 고정 · </> : null}{memoWhen(m.updatedAt || m.createdAt)}</small>
                   </button>
                 </li>
               ))}

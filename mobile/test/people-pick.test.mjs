@@ -153,6 +153,7 @@ test('화면 글에 채팅·1:1 을 쓰지 않고 DM 은 탭 이름에만(주석
     assert.deepEqual(lines.filter((line) => /채팅|1:1/.test(line)), [], f);
     const dm = lines.filter((line) => /(^|[^A-Za-z])DM([^A-Za-z]|$)/.test(line) && /[가-힣]/.test(line));
     if (f === 'src/ui/Tabs.jsx') assert.deepEqual(dm.map((l) => l.trim()), ["{ id: 'dms', label: 'DM', name: '다이렉트 메시지', icon: 'Dm', count: 'dms' },"], f);
+    else if (f === 'src/ui/Home.jsx') assert.deepEqual(dm.map((l) => l.match(/채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개/)?.[0]), ['채널 ${stats.channels}개, DM ${stats.dms}개'], f); // 홈 숫자 카드 한 자리(사용자 결정)
     else assert.deepEqual(dm, [], f);
   }
 });
