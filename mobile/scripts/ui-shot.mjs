@@ -75,9 +75,11 @@ const FAKE_MAC = `(async () => {
   const remote = window.ohaboutShotSeed.remote;
   const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
   const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
-  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer' };
+  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true };
+  const SOLO_ROWS = [['codex', 'cart.js 의 total 계산을 수량 기준으로 고치기', 'real-shop', 74, { busy: true }], ['claude', '결제 모듈 캐시 비우는 순서 정리', 'real-shop', 153, { pinned: true }], ['kiro', '배포 스크립트에 롤백 단계 넣기', 'infra', 245, {}], ['claude', '만날 장소 비교하기', 'memo', 235, { unread: true }], ['gemini', '로그인 화면 접근성 점검', 'ohabout', 340, {}], ['claude', '알림 설정 화면 개편 계획', 'ohabout', 385, {}]]
+    .map(([ai, name, dir, ago, extra], i) => ({ key: 'solo:' + ai + ':shot-' + (i + 1), ai, name, cwd: '/Users/me/' + dir, at: Date.now() - ago * 60e3, ...extra }));
   const sid = 'f'.repeat(24);
-  const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook', online: F.mac, lastSeen: new Date().toISOString() }] });
+  const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook Pro', online: F.mac, lastSeen: new Date().toISOString() }] });
   window.__fake = (patch) => { Object.assign(F, patch); sync(); return F; };
   const at = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const agent = { id: 'codex', name: 'Codex', maker: 'OpenAI' };
@@ -94,6 +96,16 @@ const FAKE_MAC = `(async () => {
   const err = (code, message) => Object.assign(new Error(message), { code });
   remote.request = async (op, args) => {
     if (!F.mac) throw err('offline', '켜져 있는 내 Mac이 없어요.');
+    // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
+    if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
+      ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
+    if (op === 'solo.list') return { rows: SOLO_ROWS };
+    if (op === 'solo.history') return { entries: [
+      { id: 'h1', type: 'me', text: 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.', at: at(14, 20), history: true },
+      { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험을 더했어요.', at: at(14, 25), history: true }], cursor: null };
+    if (op === 'solo.watch') return { watching: true };
+    if (op === 'approval.list') return { items: F.approvals ? [{ id: 'ap1', scope: { kind: 'solo', key: SOLO_ROWS[0].key }, roomTitle: SOLO_ROWS[0].name, ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: at(14, 40), canRespond: true, summary: 'npm test -- cart', detail: 'npm test -- cart', lines: 1, diff: false, context: { kind: 'chat' } }] : [] };
+    if (op === 'ws.info') return { workspace: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, acpOnly: false };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
     if (op === 'ask.stop') return { stopped: true };

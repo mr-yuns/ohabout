@@ -1012,26 +1012,28 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         {/* 세션 이름을 누르면 이 세션의 메뉴(목록 줄의 메뉴와 같은 항목) */}
         {edit !== null ? <RenameInput initial={edit} onSave={saveName} onCancel={() => setEdit(null)} /> : <h2 className="solo-title"><button type="button" className="solo-title-btn" title={name} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><span className="solo-title-text">{name}</span><Icon.Down size={13} /></button></h2>}
         <span className="room-sub solo-sub">
+        <span className="solo-sub-ai">{providerLabel}</span>
         {folder.path && (folderFree && !folderBlock
           ? <Tip text={`${folder.path} · 첫 요청을 보내기 전까지 바꿀 수 있어요`} className="solo-folder">{id => <button type="button" className="solo-folder-in" aria-label={`작업 폴더 ${folder.name} 바꾸기`} aria-haspopup="menu" aria-expanded={!!folderMenu} aria-busy={moving || undefined} disabled={moving} aria-describedby={id} onClick={(e) => setFolderMenu(e.currentTarget)}><Icon.Folder size={12} /><span>{folder.name}</span><Icon.Down size={11} /></button>}</Tip>
           : <Tip text={started ? `${folder.path} · 작업을 시작한 뒤에는 폴더를 바꿀 수 없어요` : folderFree && folderBlock ? `${folder.path} · ${folderBlock}` : folder.path} className="solo-folder">{id => <span className="solo-folder-in" tabIndex={0} aria-describedby={id}><Icon.Folder size={12} /><span>{folder.name}</span></span>}</Tip>)}
-        {info?.model && <span className="solo-model">{info.model}</span>}
+        {info?.branch && <span className="solo-branch" title={`가지 ${info.branch}`}><Icon.Branch size={12} /><span>{info.branch}</span></span>}
         </span>
         </span>
         {edit === null && !info?.channel && <IconButton className="room-title-edit" label="작업 이름 바꾸기" onClick={() => setEdit(name === '새 작업' || name === '이름 없는 작업' ? '' : name)}><Icon.Edit size={14} /></IconButton>}
         </div>
         <span className="grow" />
         <div className="room-tools no-drag">
-        {/* 자리가 모자라면 글은 숨기고 자물쇠만 남깁니다(말풍선으로 같은 글). */}
-        <Tip text="나만 볼 수 있어요" className="solo-private">{(id) => <span className="private-note" tabIndex={0} aria-label="나만 볼 수 있어요" aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
-        {/* 도구 묶음: 채팅 머리 줄과 같은 테두리 있는 한 덩어리. 오른쪽 칸 토글은 칸이 닫혀 있으면 여기, 열려 있으면 칸 머리 줄의 같은 자리 */}
+        {/* 도구 묶음(시안 ag.session): 테두리 한 덩어리 [터미널로 보기][잠금][나누기][⋯]. 잠금은 "나만 볼 수 있어요" 말풍선, ⋯ 는 이 작업의 메뉴(제목을 눌렀을 때와 같음).
+            오른쪽 칸 토글은 칸이 닫혀 있으면 여기, 열려 있으면 칸 머리 줄의 같은 자리 */}
         <div className="room-tool-group">
-        {termShown && <IconButton label="터미널로 보기" shortcut="⌘⇧J" title={termBlock || undefined} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={16} /></IconButton>}
+        {termShown && <button type="button" className="btn sm text solo-term-btn" title={termBlock || '터미널로 보기 (⌘⇧J)'} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={14} />터미널로 보기</button>}
+        <Tip text="나만 볼 수 있어요" className="solo-private">{(id) => <span className="private-note icon-btn" tabIndex={0} aria-label="나만 볼 수 있어요" aria-describedby={id}><Icon.Lock size={14} /></span>}</Tip>
         {!infoOpen && <InfoToggle open={false} onToggle={toggleInfo} />}
+        <IconButton label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
         </div>
         </div>
       </header>
-      {menu && <SessionMenu target={target} anchor={menu} align="left" working={working} job={busyJob} onClose={() => setMenu(null)} onAct={act} />}
+      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} onClose={() => setMenu(null)} onAct={act} />}
       {folderMenu && <Menu anchor={folderMenu} align="left" width={260} label="작업 폴더" onClose={() => setFolderMenu(null)}>
         {defaultFolder && <MenuItem checked={sessionFolder === defaultFolder} onClick={() => moveFolder('')}>기본 작업 폴더 · {folderName(defaultFolder, memo.list?.home).name}</MenuItem>}
         {(memo.list?.folders || []).filter((p) => p !== defaultFolder).slice(0, 8).map((p) => <MenuItem key={p} checked={p === sessionFolder} title={folderName(p, memo.list?.home).path} onClick={() => moveFolder(p)}>{folderName(p, memo.list?.home).path}</MenuItem>)}

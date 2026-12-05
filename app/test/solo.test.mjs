@@ -934,3 +934,14 @@ test('Claude·Codex 앱에서 시작해 ohabout 에서 아직 보내지 않은 �
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /await orchestrator\.solo\.keepOptions\(scope\.key, options\)/);
 });
+
+test('gitBranchOf: .git/HEAD 의 가지 이름만 읽음(위 폴더까지 거슬러 올라가고, 가지가 아니면 비움)', async () => {
+  const { gitBranchOf } = await import('../electron/soloRunner.mjs');
+  const files = { '/w/shop/.git/HEAD': 'ref: refs/heads/fix/cart-total\n', '/w/detached/.git/HEAD': '3f2a9c1\n' };
+  const read = (f) => { if (f in files) return files[f]; throw Object.assign(new Error('x'), { code: 'ENOENT' }); };
+  assert.equal(gitBranchOf('/w/shop', read), 'fix/cart-total');
+  assert.equal(gitBranchOf('/w/shop/src/payment', read), 'fix/cart-total', '하위 폴더에서도 위의 git 폴더를 찾음');
+  assert.equal(gitBranchOf('/w/detached', read), '', '가지가 아닌 커밋 상태는 비움');
+  assert.equal(gitBranchOf('/w/none', read), '');
+  assert.equal(gitBranchOf('', read), '');
+});

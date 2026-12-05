@@ -490,3 +490,13 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .ai-start-folder-nm small { margin-left: 6px; color: var(--muted); font-size: var(--fs-xs); }
 .ai-start-folder > small { color: var(--sub); font-size: var(--fs-xs); }
 .ai-start-folder.on svg:last-child { color: var(--sub); }
+
+/* 작업 화면 머리 줄(시안 ag.session): 부제 [에이전트 · □ 폴더 · ⑂ 가지], 도구 묶음 [터미널로 보기][잠금][나누기][⋯] */
+.solo-sub { display: inline-flex; align-items: center; gap: 0; min-width: 0; }
+.solo-sub > * + *::before { content: '·'; margin: 0 6px; color: var(--muted); }
+.solo-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--sub); font-size: var(--fs-sm); white-space: nowrap; }
+.solo-branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.room-tool-group .solo-term-btn { height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 6px; }
+.room-tool-group .solo-term-btn:hover:not([aria-disabled]) { background: var(--hover); }
+.room-tool-group .solo-term-btn[aria-disabled] { color: var(--muted); cursor: not-allowed; }
+.room-tool-group .private-note.icon-btn { width: 28px; height: 28px; justify-content: center; border-radius: var(--r-sm); }
