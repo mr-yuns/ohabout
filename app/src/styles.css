@@ -85,7 +85,7 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
 .btn:not(:disabled):hover > svg { color: var(--ink); }
 .btn:is(.primary, .danger, .danger-solid) > svg, .btn:is(.primary, .danger, .danger-solid):not(:disabled):hover > svg { color: inherit; }
 .btn:disabled { opacity: .45; cursor: not-allowed; } /* 눌러도 동작하지 않지만 마우스는 받아서 title(왜 안 되는지)이 뜹니다 */
-.btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .btn.primary:not(:disabled):hover { background: var(--accent-hover); border-color: transparent; }
 .btn.danger { background: var(--danger-bg); border-color: transparent; color: var(--danger-ink); box-shadow: none; }
 .btn.danger:not(:disabled):hover { background: color-mix(in srgb, var(--danger) 16%, var(--danger-bg)); }
@@ -389,7 +389,7 @@ input[type="checkbox"], input[type="radio"] {
 .room-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-badges { margin-left: auto; display: flex; gap: 4px; flex: none; }
 .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 600; line-height: 18px; text-align: center; }
-.badge.accent { padding: 0 6px; } /* 개수는 무채색(강조색 배지 없음). 빨강은 막대·종·탭 배지(.rail-badge·.chat-tab-badge)만 */
+.badge.accent { padding: 0 6px; background: var(--accent-soft); color: var(--accent-ink); } /* 내가 처리할 일(판정·승인 대기): 강조색 연한 바탕 + 강조 글자. 단순 개수만 무채색, 빨강은 막대·종·탭 배지만 */
 .profile { display: flex; align-items: center; gap: 10px; margin: 6px 8px 8px; padding: 8px 10px; border-radius: var(--r-md); transition: background var(--dur-fast); }
 .profile:hover { background: var(--hover); }
 .profile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
@@ -1366,7 +1366,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 
 /* 그 밖 */
 .set-actions.left { justify-content: flex-start; align-items: center; gap: 10px; margin: -4px 0 12px; }
-.empty p { word-break: keep-all; max-width: 36ch; }
+.empty p { word-break: keep-all; }
 .live-line .btn.sm { height: var(--h-xs); }
 .ai-event .btn.sm { height: var(--h-xs); flex: none; margin-left: 4px; }
 .ai-card .memo-toggle { margin-top: 8px; }

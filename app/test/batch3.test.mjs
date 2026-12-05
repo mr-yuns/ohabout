@@ -55,7 +55,10 @@ test('Esc·바깥 누르기: 메뉴·팝오버가 열려 있으면 그것만 닫
   assert.match(ui, /function onEscKey\(e\) \{\n  if \(e\.key !== 'Escape' \|\| e\.isComposing\) return;\n  const top = escTop\(escStack\);\n  if \(top\) \{ escUsed\.add\(e\); top\.close\(\); \}\n\}/);
   assert.equal((ui.match(/addEventListener\('keydown', onEscKey\)/g) || []).length, 1);
   // 메뉴는 내용 크기가 바뀌면(늦게 불러온 목록) 자리를 다시 잡고, Esc 는 메뉴 층(1)에서 듣습니다.
-  assert.match(ui, /export function Menu\([^)]*\) \{\n  const ref = useRef\(null\);\n  const \[style, setStyle\] = useState\(\{ visibility: 'hidden' \}\);\n[\s\S]{0,700}?new ResizeObserver[\s\S]{0,500}?\n  useEscape\(\(\) => \{ escClosed\.current = true; onClose\(\); \}, true, 1\);/); // esc 로 닫으면 연 단추로 포커스(menuRadioA11y 시험)
+  assert.match(ui, /export function Menu\([^)]*\) \{\n  const ref = useRef\(null\);\n  const \[style, setStyle\] = useState\(\{ visibility: 'hidden' \}\);\n/);
+  const menuEsc = ui.slice(ui.indexOf('export function Menu('), ui.indexOf('export function MenuItem('));
+  assert.match(menuEsc, /const escClosed = useRef\(false\);\n  useEscape\(\(\) => \{ escClosed\.current = true; onClose\(\); \}, true, 1\);/); // esc 로 닫으면 연 단추로 포커스(menuRadioA11y 시험)
+  assert.doesNotMatch(menuEsc, /useEscape\(onClose, true, 1\)/);
   assert.match(ui, /useEscape\(lockEscape \? \(\) => \{\} : onClose\);/);
   // 단계 편집기의 역할 팝오버는 단추 왼쪽 옆에 열려 아래 줄의 역할 단추를 가리지 않음(다른 줄의 단추를 누르면 앞 팝오버가 닫히고 그 줄의 팝오버가 열림)
   const editor = read('src/components/StageEditor.jsx');

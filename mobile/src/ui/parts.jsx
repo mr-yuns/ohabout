@@ -203,7 +203,7 @@ export function NavRow({ icon, tone = 'accent', title, sub, value, onClick, badg
         {sub ? <span className="nav-sub">{sub}</span> : null}
       </span>
       {value ? <span className="nav-value">{value}</span> : null}
-      <Badge n={badge} tone="danger" />
+      <Badge n={badge} tone="accent" />
       {chevron && !danger ? <Icon.Right size={16} className="nav-chev" /> : null}
     </button>
   );
@@ -253,13 +253,17 @@ export function Field({ label, children, hint }) {
 export function Empty({ icon = 'Chat', title, children, desc, action, primary, secondary }) {
   const Glyph = Icon[icon] || Icon.Chat;
   const ttl = title ? String(title).replace(/[.。]\s*$/, '') : '';
-  const btn = (b, cls) => b && <button key={cls} type="button" {...b} className={`btn${cls}`}>{b.label}</button>;
+  const btn = (b, cls) => {
+    if (!b) return null;
+    const { label, className: extra, ...rest } = b;
+    return <button key={cls} type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
+  };
   const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
   const text = children || desc;
   return (
     <div className="empty">
       <span className="empty-icon" aria-hidden="true"><Glyph size={32} /></span>
-      {ttl ? <p className="empty-title">{ttl}</p> : null}
+      {ttl ? <h2 className="empty-title">{ttl}</h2> : null}
       {text ? <p className="empty-text">{text}</p> : null}
       {acts.length ? <div className="empty-actions">{acts}</div> : null}
       {action || null}
@@ -271,7 +275,7 @@ export function ErrorState({ text, onRetry }) {
   return (
     <div className="empty error-state" role="alert">
       <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={32} /></span>
-      <p className="empty-title">불러오지 못했어요</p>
+      <h2 className="empty-title">불러오지 못했어요</h2>
       <p className="empty-text">{text}</p>
       {onRetry ? <button type="button" className="btn small" onClick={onRetry}><Icon.Refresh size={16} /> 다시 시도</button> : null}
     </div>

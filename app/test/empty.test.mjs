@@ -45,6 +45,11 @@ test('빈 화면 제목에 쓴 글자(Mac EmptyState·Empty, 폰 Empty)는 마�
     for (const file of walk(path.join(here, rel))) {
       const src = fs.readFileSync(file, 'utf8');
       for (const m of src.matchAll(/<(?:EmptyState|Empty)\b[^>]*?\btitle="([^"]*)"/g)) if (/[.。]$/.test(m[1])) bad.push(`${path.basename(file)}: ${m[1]}`);
+      // title={T.none} 처럼 상수를 넘기는 곳: 같은 파일(또는 import 한 글 상수 파일)에서 그 이름의 글을 찾아 봅니다.
+      for (const m of src.matchAll(/<(?:EmptyState|Empty)\b[^>]*?\btitle=\{(\w+)\.(\w+)\}/g)) {
+        const texts = [src, ...fs.readdirSync(path.dirname(file)).filter((f) => /^(?:.*[tT]ext|.*strings?)\.(?:js|mjs)$/.test(f)).map((f) => fs.readFileSync(path.join(path.dirname(file), f), 'utf8'))];
+        for (const t of texts) for (const k of t.matchAll(new RegExp(`\\b${m[2]}:\\s*(['"])([^'"\\n]*)\\1`, 'g'))) if (/[.。]$/.test(k[2])) bad.push(`${path.basename(file)}: ${m[1]}.${m[2]} = ${k[2]}`);
+      }
     }
   }
   assert.deepEqual(bad, []);

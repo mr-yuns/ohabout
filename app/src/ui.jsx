@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { sentenceLines } from './lib/lines.js';
 import { createPortal } from 'react-dom';
-import { forgetMenuAnchor, rememberMenuAnchor, rememberOutside, returnsMenuFocus, takeOpener } from './lib/focusReturn.js';
+import { forgetMenuAnchor, opensMenu, rememberMenuAnchor, rememberOutside, returnsMenuFocus, takeOpener } from './lib/focusReturn.js';
 import { Icon } from './lib/icons.jsx';
 import { listenForMenuDismissal, menuDismissedBy, nextMenuIndex, nextRadioIndex, radioTabStop, typeaheadIndex } from './lib/menuNav.js';
 import { initial, toneOf } from './lib/format.js';
@@ -385,10 +385,10 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
   // esc 로 닫으면 마우스·키보드와 상관없이 포커스를 연 단추로 돌려 줍니다(아래 정리 단계).
   const escClosed = useRef(false);
   useEscape(() => { escClosed.current = true; onClose(); }, true, 1);
-  // 연 단추는 열려 있는 동안 aria-expanded="true", 닫히면 "false" 로 알립니다(단추일 때만. Select 처럼 이미 그리는 곳과 값이 같음).
+  // 메뉴를 여는 단추(aria-haspopup 이 있는 것)는 열려 있는 동안 aria-expanded="true", 닫히면 "false" 로 알립니다(Select 처럼 이미 그리는 곳과 값이 같음).
   useLayoutEffect(() => {
     const el = anchor;
-    if (!el?.matches?.('button, [role="button"]')) return undefined;
+    if (!opensMenu(el)) return undefined;
     el.setAttribute('aria-expanded', 'true');
     return () => { if (el.isConnected) el.setAttribute('aria-expanded', 'false'); };
   }, [anchor]);
@@ -472,7 +472,7 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
       // 키보드로 쓰던 중이거나 esc 로 닫았으면 닫힐 때 포커스를 연 단추로 돌려 줍니다. 마우스로 닫으면 돌려주지 않습니다(단추에 포커스가 남아 떠 있는 창이 생기지 않게).
       // 포커스가 메뉴 안이나 body 에 있을 때만 돌려줍니다. 항목이 연 대화상자·입력칸이 이미 포커스를 가져갔으면 그대로 둡니다.
       // layout 단계에서 정리해, 같은 렌더에서 뜨는 대화상자의 포커스(useFocusTrap, layout 단계)보다 먼저 돌립니다.
-      if (keyNav && (keyMode() || escClosed.current) && returnsMenuFocus(document.activeElement, document.body, menu)) anchorRef.current?.focus?.({ preventScroll: true });
+      if ((escClosed.current || (keyNav && keyMode())) && returnsMenuFocus(document.activeElement, document.body, menu)) anchorRef.current?.focus?.({ preventScroll: true });
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = keyNav ? (e) => {
@@ -900,7 +900,11 @@ export function MessageSkeleton({ widths = [72, 46, 88, 58, 36], still = false, 
 // primary·secondary: { label, onClick, ...단추 속성 }. 제목 끝의 마침표는 그리지 않습니다.
 export function Empty({ icon, title, desc, primary, secondary, className = '' }) {
   const ttl = String(title || '').replace(/[.。]\s*$/, '');
-  const btn = (b, cls) => b && <button type="button" {...b} className={`btn${cls}${b.className ? ` ${b.className}` : ''}`}>{b.label}</button>;
+  const btn = (b, cls) => {
+    if (!b) return null;
+    const { label, className: extra, ...rest } = b;
+    return <button type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
+  };
   const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
   return (
     <div className={`empty${className ? ` ${className}` : ''}`}>

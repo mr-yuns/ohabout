@@ -110,6 +110,8 @@ test('키캡(.kbd): 둥글기 4, 테두리 없이 아래 1px 안쪽 그림자, �
 test('배지: 개수는 무채색, 빨강은 막대·탭 배지만, --ease-out 은 공용 토큰 한 곳', () => {
   const styles = read('src/styles.css');
   assert.match(styles, /\n\.badge \{[^}]*background: var\(--chip\); color: var\(--sub\);/);
+  assert.match(styles, /\.badge\.accent \{[^}]*background: var\(--accent-soft\); color: var\(--accent-ink\);/, '처리할 일 배지는 강조색 연한 바탕');
+  assert.doesNotMatch(styles.match(/\n\.btn\.primary \{[^}]*\}/)[0], /box-shadow/, '주 단추에 색 그림자 없음');
   assert.match(styles, /\.rail-badge\.accent \{ background: var\(--badge\); color: var\(--badge-ink\); \}/);
   assert.match(read('src/chatDesk.css'), /\.chat-tab-badge \{[^}]*background: var\(--badge\); color: var\(--badge-ink\);/);
   assert.doesNotMatch(read('src/shell.css'), /\.room-badges \.badge[^{]*\{ background: var\(--accent\)/);
