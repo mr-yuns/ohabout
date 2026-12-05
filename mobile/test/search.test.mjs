@@ -33,3 +33,12 @@ test('소스: 입력하면 묶음 제목 하나(채널·다이렉트 메시지)�
   assert.doesNotMatch(src, /맞는 .* 없어요/);
   assert.match(readFileSync(new URL('../src/ui/Home.jsx', import.meta.url), 'utf8'), /\{searching && <Search c=\{c\} onClose=/);
 });
+
+test('탭을 바꾸거나 다른 화면이 덮이면 찾기 덮개가 닫히고, Android 뒤로 가기는 덮개부터 닫음', () => {
+  const home = readFileSync(new URL('../src/ui/Home.jsx', import.meta.url), 'utf8');
+  assert.match(home, /useEffect\(\(\) => \{ if \(!active\) setSearching\(false\); \}, \[active\]\);/);
+  assert.match(home, /export default function Home\(\{ c, active = true,/);
+  assert.match(readFileSync(new URL('../src/ui/Tabs.jsx', import.meta.url), 'utf8'), /<Home c=\{c\} active=\{active && tab === 'home'\}/);
+  const app = readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
+  assert.ok(app.indexOf(".search-screen .ms-cancel") > app.indexOf("addListener('backButton'") && app.indexOf(".search-screen .ms-cancel") < app.indexOf('stackRef.current.length > 1) back()'));
+});

@@ -83,8 +83,9 @@ export function HomeUnread({ c, active }) {
   );
 }
 
-export default function Home({ c, onOpenTask, onTab = () => {} }) {
+export default function Home({ c, active = true, onOpenTask, onTab = () => {} }) {
   const [searching, setSearching] = useState(false); // 맨 위 찾기창을 누르면 홈 위에 찾기 화면이 덮여요(아래 탭 막대는 그대로)
+  useEffect(() => { if (!active) setSearching(false); }, [active]); // 다른 탭으로 가거나 다른 화면이 덮이면 찾기 덮개를 닫아요
   const approvals = useContext(ApprovalContext);
   const { bind, indicator } = usePull(c.refreshAll);
   const loading = c.listState.loading && !c.rooms.length;
