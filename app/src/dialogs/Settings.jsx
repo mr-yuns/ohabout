@@ -96,47 +96,70 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty }) {
   }
 
   const toneTab = radioTabs([null, ...TONES].map((t) => tone === t));
+  const [pwOpen, setPwOpen] = useState(false);
+  const [again, setAgain] = useState('');
+  const hasPhoto = photo ? true : photo === undefined && user.photoV > 0;
+  const revert = () => { setName(user.name); setTitle(user.title || ''); setStatusText(user.statusText || ''); setTone(user.tone ?? null); setPhoto(undefined); setProfileError(''); };
+  const closePw = () => { setPwOpen(false); setCur(''); setNext(''); setAgain(''); setError(''); };
   return (
     <>
       <h2>계정</h2>
       <p className="set-sub">다른 사람에게 보이는 내 이름·사진과 로그인 정보를 관리해요.</p>
-      {/* 프로필과 비밀번호는 각자 카드 하나, 저장 단추는 그 카드의 오른쪽 아래(docs/design/screens/settings.md) */}
-      <div className="set-group set-card">
-        <div className="field-row">
-          <Field label="이름" htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="직함" htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder="예: 백엔드 개발자" onChange={(e) => setTitle(e.target.value)} /></Field>
-        </div>
-        <Field label="이메일"><div className="set-value plain">{user.email}</div></Field>
-        <Field label="상태 메시지" htmlFor="s-status"><input id="s-status" className="input" value={statusText} maxLength={60} placeholder="예: 회의 중 · 15시 이후 답해요" onChange={(e) => setStatusText(e.target.value)} /></Field>
-        <Field label="프로필 사진과 색">
-          <div className="profile-edit">
-            <Avatar id={user.id} name={name} tone={tone} photo={photo} />
-            <input ref={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+      {/* 프로필 카드 하나: 위에 사진·이름, 가운데 칸, 아래에 저장(docs/design/screens/settings.md) */}
+      <div className="set-rows set-prof" data-section="profile">
+        <div className="set-prof-top">
+          <div className="set-prof-pic">
+            <Avatar id={user.id} name={name} tone={tone} photo={photo} size="xl" />
+            <button type="button" className="set-pic-edit" aria-label="사진 선택" title="사진 선택" onClick={() => photoInput.current?.click()}><Icon.Camera size={14} /></button>
+          </div>
+          <div className="set-prof-id"><b>{name.trim() || '이름 없음'}</b><span>{title.trim() || '직함 없음'}</span></div>
+          <input ref={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+          <div className="set-prof-pbtn">
             <button type="button" className="btn sm" onClick={() => photoInput.current?.click()}>사진 선택</button>
-            {(photo || (photo === undefined && user.photoV > 0)) && <button type="button" className="btn text sm" onClick={() => setPhoto('')}>사진 삭제</button>}
+            {hasPhoto && <button type="button" className="btn text sm" onClick={() => setPhoto('')}>사진 삭제</button>}
+          </div>
+          {cropping && <PhotoCrop img={cropping} onClose={() => setCropping(null)} onApply={(area) => { setPhoto(cropPhoto(cropping, area)); setCropping(null); }} />}
+        </div>
+        <div className="set-prof-f">
+          <div className="field-row">
+            <Field label="이름" htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} aria-invalid={!name.trim()} onChange={(e) => setName(e.target.value)} />{!name.trim() && <small className="set-err">이름을 입력해 주세요.</small>}</Field>
+            <Field label="직함" htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder="예: 백엔드 개발자" onChange={(e) => setTitle(e.target.value)} /></Field>
+          </div>
+          <Field label="이메일"><div className="set-value plain">{user.email}</div></Field>
+          <Field label="상태 메시지" aside={<small className="set-count">{statusText.length}/60</small>} htmlFor="s-status"><input id="s-status" className="input" value={statusText} maxLength={60} placeholder="예: 회의 중 · 15시 이후 답해요" onChange={(e) => setStatusText(e.target.value)} /></Field>
+          <Field label="프로필 사진과 색">
             {/* 라디오 묶음: Tab 은 고른 색에만 서고, 방향키·Home·End 로 고릅니다(ui.jsx 의 radioKeys). */}
             <span className="tone-picks" role="radiogroup" aria-label="아바타 색" onKeyDown={radioKeys}>
               <button type="button" role="radio" aria-checked={tone === null} tabIndex={toneTab(0)} className={`tone-pick auto${tone === null ? ' on' : ''}`} onClick={() => setTone(null)}>자동</button>
               {TONES.map((t) => <button key={t} type="button" role="radio" aria-checked={tone === t} aria-label={`색 ${t + 1}`} tabIndex={toneTab(t + 1)} className={`tone-pick tone-${t}${tone === t ? ' on' : ''}`} onClick={() => setTone(t)}>{tone === t && <Icon.Check size={13} />}</button>)}
             </span>
-            {cropping && <PhotoCrop img={cropping} onClose={() => setCropping(null)} onApply={(area) => { setPhoto(cropPhoto(cropping, area)); setCropping(null); }} />}
-          </div>
-        </Field>
-        {profileError && <div className="error-text" role="alert">{sentenceLines(profileError)}</div>}
-        <div className="set-actions"><BusyButton className="btn primary" disabled={!dirty || !name.trim()} onClick={saveProfile}>저장</BusyButton></div>
+          </Field>
+        </div>
+        <div className="set-foot-bar">
+          {profileError ? <span className="set-err" role="alert">{sentenceLines(profileError)}</span> : dirty ? <span className="set-dirty"><i />저장하지 않은 변경이 있어요</span> : null}
+          <span className="grow" />
+          {dirty && <button type="button" className="btn text" onClick={revert}>되돌리기</button>}
+          <BusyButton className="btn primary" disabled={!dirty || !name.trim()} onClick={saveProfile}>저장</BusyButton>
+        </div>
       </div>
 
-      <h3>비밀번호 바꾸기</h3>
-      <div className="set-group set-card">
-        <div className="field-row">
-          <Field label="지금 비밀번호" htmlFor="s-cur"><input id="s-cur" className="input" type="password" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
-          <Field label="새 비밀번호" htmlFor="s-next"><input id="s-next" className="input" type="password" value={next} placeholder={`${pwMin}자 이상`} onChange={(e) => setNext(e.target.value)} /></Field>
-        </div>
-        <div className="set-actions">
-          <BusyButton className="btn" disabled={!cur || next.length < pwMin} onClick={async () => { if (await save({ currentPassword: cur, newPassword: next }, '비밀번호를 바꿨어요.')) { setCur(''); setNext(''); } }}>비밀번호 바꾸기</BusyButton>
+      <h3>로그인</h3>
+      <div className="set-rows">
+        <div className="set-row">
+          <SetTitle title="비밀번호" desc="지금 비밀번호와 새 비밀번호를 적어 바꿔요." />
+          <button type="button" className="btn sm" onClick={() => setPwOpen(true)}><Icon.Lock size={14} />비밀번호 바꾸기</button>
         </div>
       </div>
-      {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
+      {pwOpen && (
+        <Modal title="비밀번호 바꾸기" size="sm" onClose={closePw}
+          foot={<><button type="button" className="btn" onClick={closePw}>취소</button>
+            <BusyButton className="btn primary" disabled={!cur || next.length < pwMin || next !== again} onClick={async () => { if (await save({ currentPassword: cur, newPassword: next }, '비밀번호를 바꿨어요.')) closePw(); }}>바꾸기</BusyButton></>}>
+          <Field label="지금 비밀번호" htmlFor="s-cur"><input id="s-cur" className="input" type="password" data-autofocus value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
+          <Field label="새 비밀번호" htmlFor="s-next"><input id="s-next" className="input" type="password" value={next} placeholder={`${pwMin}자 이상`} onChange={(e) => setNext(e.target.value)} /></Field>
+          <Field label="새 비밀번호 확인" htmlFor="s-again"><input id="s-again" className="input" type="password" value={again} onChange={(e) => setAgain(e.target.value)} />{again && next !== again && <small className="set-err">두 칸이 달라요.</small>}</Field>
+          {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
+        </Modal>
+      )}
 
       <KeyAsks />
       <ReplacementRequests />
@@ -673,21 +696,26 @@ function AiRules({ prefs, onPrefs }) {
 const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 const timeOptions = (value) => (HALF_HOURS.includes(value) ? HALF_HOURS : [...HALF_HOURS, value].sort());
 
-// 키워드 알림: 쉼표나 줄바꿈으로 나눠 적고, 칸을 벗어나면 저장합니다(정리는 메인의 notifyRules.mjs keywordList).
+// 키워드 알림: 낱말을 칩으로 더하고(Enter·쉼표) 지우면 바로 저장합니다(정리는 메인의 notifyRules.mjs keywordList, 20개까지).
 function KeywordRow({ keywords, onPrefs }) {
-  const saved = (keywords || []).join(', ');
-  const [text, setText] = useState(saved);
-  useEffect(() => { setText(saved); }, [saved]);
-  const commit = async () => {
-    if (text === saved) return;
-    const next = await onPrefs({ notifyKeywords: text });
-    setText((next?.notifyKeywords || keywords || []).join(', '));
+  const list = keywords || [];
+  const [draft, setDraft] = useState('');
+  const save = (next) => onPrefs({ notifyKeywords: next.join(', ') });
+  const add = () => {
+    const words = draft.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+    setDraft('');
+    if (!words.length) return;
+    save([...list, ...words.filter((w) => !list.includes(w))].slice(0, 20));
   };
   return (
-    <div className="set-row default-folder-row">
-      <SetTitle title="키워드 알림" help="알림을 끈 채널이나 다이렉트 메시지여도 남의 메시지에 이 낱말이 있으면 알려요. 쉼표나 줄바꿈으로 나눠 20개까지예요." />
-      <div className="default-folder">
-        <textarea className="input area" aria-label="키워드 알림" placeholder="예: 배포, 장애" value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+    <div className="set-row stack default-folder-row">
+      <SetTitle title="키워드 알림" desc="이 낱말이 든 남의 메시지는 알려요. Enter나 쉼표로 더해요." help="알림을 끈 채널이나 다이렉트 메시지여도 남의 메시지에 이 낱말이 있으면 알려요. 쉼표나 줄바꿈으로 나눠 20개까지예요." />
+      <div className="set-chips" onClick={(e) => e.currentTarget.querySelector('input')?.focus()}>
+        {list.map((w) => <span key={w} className="set-chip">{w}<button type="button" aria-label={`${w} 지우기`} onClick={() => save(list.filter((x) => x !== w))}><Icon.Close size={11} /></button></span>)}
+        <input className="set-chipin" aria-label="키워드 알림" maxLength={20} disabled={list.length >= 20} placeholder={list.length ? '낱말 더하기' : '예: 배포, 장애'} value={draft}
+          onChange={(e) => (/[,\n]/.test(e.target.value) ? (setDraft(e.target.value), setTimeout(add, 0)) : setDraft(e.target.value))}
+          onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); add(); } else if (e.key === 'Backspace' && !draft && list.length) save(list.slice(0, -1)); }}
+          onBlur={add} />
       </div>
     </div>
   );
@@ -733,11 +761,11 @@ function Notify({ prefs, onPrefs }) {
       <h3>Dock</h3>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title="Dock 숫자" />
-          <Toggle checked={prefs.dockBadge !== false} onChange={(v) => onPrefs({ dockBadge: v })} label="Dock 숫자" />
+          <SetTitle title="Dock 숫자" desc="앱 아이콘에 안 읽은 수가 붙어요." />
+          <span className="set-ctl"><span className="set-dockpv" aria-hidden="true"><i>H</i>{prefs.dockBadge !== false && <b>3</b>}</span><Toggle checked={prefs.dockBadge !== false} onChange={(v) => onPrefs({ dockBadge: v })} label="Dock 숫자" /></span>
         </div>
         <div className="set-row">
-          <SetTitle title="Dock 아이콘 흔들기" />
+          <SetTitle title="Dock 아이콘 흔들기" desc="나에게 온 질문·멘션이 오면 아이콘이 한 번 튀어요." />
           <Toggle checked={prefs.dockBounce !== false} onChange={(v) => onPrefs({ dockBounce: v })} label="Dock 아이콘 흔들기" />
         </div>
       </div>
@@ -1238,8 +1266,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'rules', group: '봇과 에이전트', label: '작업 공간', icon: <Icon.Sparkle size={16} />, keys: '공유 전 확인 자동 조사 작업 흐름 자동 참여 폰 승인 질문 조사 한도 사용량 경고 에이전트 설정 ACP 남의 글' },
     { id: 'ai', group: '봇과 에이전트', label: '에이전트 연결', icon: <Icon.Plug size={16} />, keys: 'Claude Codex Kiro 기본 플랫폼 모델 승인 방식 작업 폴더 MCP 도구' },
     ...(showOrg ? [{ id: 'org', group: '회사와 관리', label: '회사', icon: <Icon.Building size={16} />, keys: '회사 도메인 관리자 가입 승인 워크스페이스' }] : []),
-    ...(user.isAdmin ? [{ id: 'users', group: '회사와 관리', label: '사용자 관리', icon: <Icon.People size={16} />, keys: '사용자 승인 사용 중지 관리자 임시 비밀번호 감사 기록 서버 상태' }, { id: 'feedback', group: '회사와 관리', label: '개선 요청', icon: <Icon.Megaphone size={16} />, keys: '의견 개선 요청' }] : []),
-    ...(user.isAdmin && user.moderationReports === true ? [{ id: 'moderation', group: '회사와 관리', label: '신고 관리', icon: <Icon.Shield size={16} />, keys: '신고 처리' }] : []),
+    ...(user.isAdmin ? [{ id: 'users', group: '회사와 관리', admin: true, label: '사용자 관리', icon: <Icon.People size={16} />, keys: '사용자 승인 사용 중지 관리자 임시 비밀번호 감사 기록 서버 상태' }, { id: 'feedback', group: '회사와 관리', admin: true, label: '개선 요청', icon: <Icon.Megaphone size={16} />, keys: '의견 개선 요청' }] : []),
+    ...(user.isAdmin && user.moderationReports === true ? [{ id: 'moderation', group: '회사와 관리', admin: true, label: '신고 관리', icon: <Icon.Shield size={16} />, keys: '신고 처리' }] : []),
     ...(user.userBlocks === true ? [{ id: 'blocked', group: '개인정보와 안전', label: '차단한 사용자', icon: <Icon.Lock size={16} />, keys: '차단 해제' }] : []),
     ...(user.moderationReports === true ? [{ id: 'reports', group: '개인정보와 안전', label: '내 신고', icon: <Icon.Shield size={16} />, keys: '신고 기록' }] : []),
     { id: 'about', group: '앱', label: '앱 정보', icon: <Icon.Info size={16} />, keys: `버전 ${onWhatsNew ? '릴리스 노트 새 소식 ' : ''}고객 지원 개인정보처리방침 이용약관 이 Mac 자료 삭제` },
@@ -1274,7 +1302,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div key={g} className="set-nav-group" role="group" aria-label={g}>
             <div className="set-nav-title">{g}</div>
             {shownTabs.filter((t) => t.group === g).map((t) => (
-              <button key={t.id} className={`set-tab${tab === t.id ? ' on' : ''}`} aria-current={tab === t.id ? 'page' : undefined} data-autofocus={tab === t.id || undefined} onClick={() => setTab(t.id)}>{t.icon}{t.label}{t.id === 'users' && pendingUsers > 0 && <span className="badge accent">{pendingUsers}</span>}{t.id === 'org' && orgPending > 0 && <span className="badge accent">{orgPending}</span>}{t.id === 'connections' && conn.needs > 0 && <span className="badge warn">{conn.needs}</span>}{t.id === 'about' && whatsNewDot && onWhatsNew && <Dot tone="accent" />}</button>
+              <button key={t.id} className={`set-tab${tab === t.id ? ' on' : ''}`} aria-current={tab === t.id ? 'page' : undefined} data-autofocus={tab === t.id || undefined} onClick={() => setTab(t.id)}>{t.icon}{t.label}{t.admin && <span className="set-adm" title="관리자에게만 보여요"><Icon.Shield size={11} /></span>}{t.id === 'users' && pendingUsers > 0 && <span className="badge accent">{pendingUsers}</span>}{t.id === 'org' && orgPending > 0 && <span className="badge accent">{orgPending}</span>}{t.id === 'connections' && conn.needs > 0 && <span className="badge warn">{conn.needs}</span>}{t.id === 'about' && whatsNewDot && onWhatsNew && <Dot tone="accent" />}</button>
             ))}
           </div>
         ))}
@@ -1283,6 +1311,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
       <div className="set-main">
         <div className="set-toolbar" aria-hidden="true" />
         <div className="set-body">
+          <span className="set-tile" aria-hidden="true">{tabs.find((t) => t.id === tab)?.icon}</span>
           {/* 계정 탭은 다른 탭으로 옮겨도 내려가지 않게 숨겨 둡니다(저장하지 않은 프로필이 사라지지 않게). */}
           <div className="set-pane" hidden={tab !== 'account'}><Account user={user} onUser={onUser} onLogout={onLogout} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}

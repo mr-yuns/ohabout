@@ -254,7 +254,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
           <Avatar id={user.id} name={user.name} tone={user.tone} photoV={user.photoV} size="xl" />
           <span className="profile-text">
             <span className="profile-name">{user.name}</span>
-            <span className="profile-sub">{[user.title, user.email].filter(Boolean).join(' · ')}</span>
+            <span className="profile-sub">{user.email}</span>
           </span>
           <Icon.Right size={16} className="nav-chev" />
         </button>

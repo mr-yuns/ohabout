@@ -108,6 +108,7 @@ export const Icon = {
   // 끌어 옮기는 손잡이(점 여섯)·멈춤·그림·거르기·파일: 끌기 줄·거르기 칩·첨부에 쓰는 아이콘
   Grip: (p) => <I {...p} sw={2.4}><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" /></I>,
   Stop: (p) => <I {...p}><rect x="7" y="7" width="10" height="10" rx="1.5" /></I>,
+  Camera: (p) => <I {...p} d="M4 8h4l2-3h4l2 3h4v11H4zM12 11a3 3 0 100 6 3 3 0 000-6z" />,
   Image: (p) => <I {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-4.5-4.5L7 19.5" /></I>,
   Filter: (p) => <I {...p} d="M4 6h16M7 12h10M10 18h4" />,
   File: (p) => <I {...p} d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />,

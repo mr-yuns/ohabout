@@ -83,19 +83,19 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   assert.match(src, /function SetTitle\(\{ title, help, desc \}\) \{\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{help && <HelpTip label=\{title\} text=\{help\} \/>\}<\/div>;\n\s*return desc \? <div className="set-title-wrap">\{head\}<p className="set-row-desc">\{desc\}<\/p><\/div> : head;/);
   assert.match(src, /<SetTitle title="작업 흐름에 봇 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
   assert.match(src, /<SetTitle title="방해 금지" desc="[^"]*작업 공간 승인 요청 알림도 오지 않아요\." \/>/);
-  for (const t of ['Dock 숫자', 'Dock 아이콘 흔들기', '질문 조사에 내 에이전트 설정 사용', '기본 플랫폼', '기본 작업 폴더']) assert.match(src, new RegExp(`<SetTitle title="${t}" />`), t);
-  for (const t of ['알림', '받은 질문 자동 조사', '링크 미리보기']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
+  for (const t of ['질문 조사에 내 에이전트 설정 사용', '기본 플랫폼', '기본 작업 폴더']) assert.match(src, new RegExp(`<SetTitle title="${t}" />`), t);
+  for (const t of ['알림', 'Dock 숫자', 'Dock 아이콘 흔들기', '받은 질문 자동 조사', '링크 미리보기']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
   // "공유하기 전에 내가 확인" 도움말은 흐름 결과가 늘 확인을 거치는 사실과 맞게, core/flowStart.mjs 의 글과 같음(3a-2 2차). 폰과 같은 상수를 그대로 써요.
   assert.ok(src.includes('<SetTitle title="공유하기 전에 내가 확인" desc={FLOW_START_TEXT.reviewShareHelp} />'));
   assert.match(src, /import \{ FLOW_START_TEXT \} from '\.\.\/\.\.\/core\/flowStart\.mjs';/);
   assert.match(FLOW_START_TEXT.reviewShareHelp, /^켜면 봇과 작업 공간의 답이 채널이나 다이렉트 메시지에 올라가기 전에/);
   // 알림 받는 시간은 승인 요청만 그대로 알리는 것, 키워드 알림은 알림을 끈 채널에도 알리는 것이 이름만으로 드러나지 않습니다.
   assert.match(src, /<SetTitle title="알림 받는 시간" desc="[^"]+" help="[^"]*승인 요청은 [^"]*그대로 알려요\." \/>/);
-  assert.match(src, /<SetTitle title="키워드 알림" help="알림을 끈 채널이나 다이렉트 메시지여도 [^"]*" \/>/);
+  assert.match(src, /<SetTitle title="키워드 알림" desc="[^"]+" help="알림을 끈 채널이나 다이렉트 메시지여도 [^"]*" \/>/);
   assert.match(src, /<SetTitle title="시작·끝 시각" \/>/);
   assert.equal((src.match(/help=/g) || []).length, 2);
   assert.match(src, /<SetTitle title=\{title\} \/>/); // 조사 한도 줄
-  assert.match(src, /<Field label="상태 메시지" htmlFor="s-status">/);
+  assert.match(src, /<Field label="상태 메시지" [^\n]*htmlFor="s-status">/);
   // 늘 보이던 <b>제목</b><p>설명</p> 모양은 없음
   assert.equal((src.match(/<b>[^<]+<\/b>\s*<p>/g) || []).length, 0);
   assert.match(src, /<p className="hint warn">\{sentenceLines\('켜면 질문에 든 지시가 내 MCP 도구/); // 위험 경고는 늘 보임

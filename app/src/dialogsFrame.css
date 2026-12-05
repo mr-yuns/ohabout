@@ -1,0 +1,38 @@
+/* 창(대화상자)·알림 줄·띠의 겉모양. styles.css 의 옛 정의를 이기게 shell.css 뒤에 불러요. */
+
+/* ---------- 창 ---------- */
+.modal { border: 1px solid var(--line-strong); border-radius: var(--r-card); box-shadow: var(--shadow-pop), inset 0 1px 0 var(--edge); }
+.modal-head { align-items: center; padding: 16px 12px 4px 20px; }
+.modal-x { margin: 0 0 0 auto; }
+.modal-titles { gap: 2px; }
+.modal-head h1 { font-size: var(--fs-xl); }
+.modal-head p { font-size: var(--fs-sm2); line-height: 1.5; text-wrap: balance; }
+.modal-body { gap: 14px; padding: 12px 20px 16px; }
+.modal-body:last-child { padding-bottom: 16px; }
+.modal-foot { gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 60%, transparent); }
+
+/* ---------- 알림 줄(토스트): 아래 가운데에서 올라와요 ---------- */
+.toast { top: auto; bottom: 18px; align-items: center; gap: 9px; min-height: 36px; padding: 0 6px 0 12px; border-radius: var(--r-ctl); font-size: var(--fs-md); animation: toast-rise .3s var(--ease-out) both; }
+.toast:not(.error) { box-shadow: var(--shadow-pop); }
+.toast-body { line-height: 1.45; padding: 7px 0; }
+.ghost-toast { animation: toast-sink .19s var(--ease-in) forwards !important; }
+@keyframes toast-rise { from { opacity: 0; transform: translate(-50%, 10px) scale(.96); } }
+@keyframes toast-sink { to { opacity: 0; transform: translate(-50%, 6px) scale(.97); } }
+
+/* ---------- 위쪽 알림 줄·연결 띠: 본문 폭을 채우는 한 모양, 상태는 색으로 ---------- */
+.approval-strip { align-self: stretch; max-width: none; margin: 58px 12px 6px; height: auto; min-height: 38px; padding: 4px 6px 4px 12px; gap: 10px; border-radius: var(--r-ctl); background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); }
+.approval-strip svg { color: var(--accent-ink); }
+.approval-strip .btn:not(.primary) { color: var(--ink); }
+.approval-strip-go { height: auto; padding: 0 6px; background: none; color: inherit; font-size: var(--fs-md); font-weight: 400; }
+.approval-strip:hover .approval-strip-go { background: none; text-decoration: underline; }
+.approval-strip.manage-strip, .approval-strip.update-strip, .approval-strip.quit-wait-strip { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.approval-strip.manage-strip svg { color: var(--sub); }
+.approval-strip.store-strip { border-radius: var(--r-ctl); }
+.conn-strip { top: 58px; left: 12px; right: 12px; justify-content: flex-start; gap: 10px; min-height: 38px; padding: 4px 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-md); }
+.conn-strip.long { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn-ink) 22%, transparent); color: var(--warn-ink); }
+
+/* ---------- 스크롤 막대: 얇고 거의 안 보이게(찾기 창 목록과 같은 모양을 앱 전체에) ---------- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 12%, transparent); border: 0; border-radius: 3px; background-clip: border-box; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 24%, transparent); }
+::-webkit-scrollbar-track { background: transparent; }
