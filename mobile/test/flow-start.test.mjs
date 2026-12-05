@@ -6,14 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { e2ee, openFromSelf, sealToSelf } from '@core/index.mjs';
+import { e2ee, openSigned as openFromSelf, sealSigned as sealToSelf } from '@core/index.mjs';
 import { foreignNotes, FLOW_START_TEXT } from '@core/flowStart.mjs';
 import { WS_TEXT } from '@core/workspaceText.mjs';
 import { RemoteAi } from '../src/bridge/remote.js';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const MAC = '2'.repeat(24);
 
 test('다리: ws.flowStart·ws.flowNote 요청 모양(carry 는 그대로 넘김, Mac 이 다시 판단)', async () => {

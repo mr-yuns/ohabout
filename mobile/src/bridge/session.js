@@ -82,7 +82,9 @@ export class MobileRoom extends Emitter {
         this.conn.send(msg);
         return true;
       },
-      me: () => (this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey } : null),
+      // 서명을 받은 적 있는 계정 표시: 재실행 뒤에도 서명 없는 가짜를 받지 않게 비밀이 아닌 설정 보관소에 남겨요.
+      signedStore: { get: (userId) => this.prefs.get(`remoteSigned:${userId}`) === '1', set: (userId) => this.prefs.set(`remoteSigned:${userId}`, '1') },
+      me: () => (this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey, signPublicKey: this.vault.me.signPublicKey, signKey: this.vault.me.signKey } : null),
     });
 
     // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): Mac 과 같은 규칙(app/core/botMemoryStore.mjs)으로 서버의 잠긴 값을 읽고 고쳐요.

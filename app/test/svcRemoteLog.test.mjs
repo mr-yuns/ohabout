@@ -5,12 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
-import { REMOTE_BODY_MAX, openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { REMOTE_BODY_MAX, openSigned as openFromSelf, sealSigned as sealToSelf } from '../core/remote.mjs';
 import { RemoteAi, REMOTE_OPS, RUN_LOG_PART, RUN_LOG_TEXT_MAX } from '../electron/remoteAi.mjs';
 import { agoText } from '../src/lib/serviceBots.js';
 
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const PHONE = 'a'.repeat(24);
 
 function setup({ logs = {}, host = true, approvals = [] } = {}) { // logs.changed: 기억 정리 뒤 기억이 더 바뀐 Mac(PR 13)

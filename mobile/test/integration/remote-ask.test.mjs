@@ -95,7 +95,7 @@ async function mac(t) {
 async function withAskPair({ index, setup = {} }, run) {
   const t = await setupServer();
   const pair = e2ee.generateKeyPair();
-  const me = { userId: t.userId, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const me = { userId: t.userId, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const prompts = [];
   const runs = new Map();
   const state = { prefs: { remoteAi: true, remoteApprovals: true }, askAi: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' }, acpOnly: false, answer: ANSWER, ...setup };
