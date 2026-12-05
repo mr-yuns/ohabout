@@ -1,7 +1,7 @@
 // 실제 개발용 Electron 창을 임시 서버·임시 프로필에 견본 자료를 넣어 띄우고, 장면 목록대로 눌러 화면을 png 로 저장합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤에 실행합니다. 새 패키지 없이 Electron 의 CDP(Page.captureScreenshot)만 씁니다.
 //   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open] [--server-options '{"accountDeletionEnabled":true}'] [--world empty|noagent|norows] [--env KEY=VAL]
-//   --world: empty = 채널·메모·에이전트 작업이 모두 없는 계정 · noagent = 에이전트를 연결하지 않은 계정 · norows = 연결은 했지만 에이전트 작업이 없는 계정(기본은 견본 자료 전부)
+//   --world: nowait(=idle) = 견본 자료 전부에서 승인·질문 대기만 뺀 계정(채널·방 화면에 승인 띠가 안 뜸) · empty = 채널·메모·에이전트 작업이 모두 없는 계정 · noagent = 에이전트를 연결하지 않은 계정 · norows = 연결은 했지만 에이전트 작업이 없는 계정(기본은 견본 자료 전부)
 // 장면 파일(JSON 배열):
 //   { "name": "home", "size": [1176, 744], "theme": "light" | "dark", "steps": [ ... ] }
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
@@ -53,16 +53,18 @@ const SEED = `(async () => {
     const RealDate = Date;
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
     // 이 Mac 에 로그인된 에이전트를 연결한 상태(에이전트 목록·홈의 연결 안내가 연결 뒤 모습). 연결 안 한 상태가 필요한 장면은 장면 steps 에서 해제.
-    try { if (${opt.world !== 'noagent'}) await window.room.connectLocalAgents('all'); } catch (e) { out.connectError = String(e.message || e); }
+    try { if (${opt.world !== 'noagent'}) for (const id of ['claude', 'codex', 'kiro', 'gemini', 'cursor']) await window.room.connectLocalAgents(id); } catch (e) { out.connectError = String(e.message || e); }
     // 에이전트 작업 두세 개에 글을 보내 실제 "승인·질문을 기다리는" 상태로 둠(지어낸 에이전트가 요청을 띄우고 기다림). 기다리느라 끝나지 않으니 기다리지 않음.
     try {
-      if (${!opt.world}) {
+      if (${!opt.world || opt.world === 'nowait' || opt.world === 'idle'}) {
         const rows = (await window.room.soloList(false, false)).rows || [];
         const key = (n) => rows.find((r) => r.name === n)?.key;
         const send = (n, t) => { const k = key(n); if (k) window.room.soloChat(k, t, [], {}).catch((e) => { out['sendError:' + n] = String(e.message || e); }); };
-        send('cart.js 의 total 계산을 수량 기준으로 고치기', '[승인] 명령 실행');
-        send('주문 내역 CSV 내보내기 추가', '[승인] 파일 수정');
-        send('알림 설정 화면 개편 계획', '[질문] 접근성');
+        if (${!opt.world}) {
+          send('cart.js 의 total 계산을 수량 기준으로 고치기', '[승인] 명령 실행');
+          send('주문 내역 CSV 내보내기 추가', '[승인] 파일 수정');
+          send('알림 설정 화면 개편 계획', '[질문] 접근성');
+        }
       }
     } catch (e) { out.soloError = String(e.message || e); }
     // 기본 작업 폴더(새 작업이 폴더 고르기 창 없이 바로 시작됨): 촬영용 임시 폴더 아래 real-shop
@@ -114,7 +116,7 @@ const steps = async (ui, list) => {
 };
 
 try {
-  await h.writeFakes({ sessions: !opt.world || opt.world === 'idle' }); // idle: 작업 목록은 있고 승인·질문을 기다리는 것은 없는 상태
+  await h.writeFakes({ sessions: !opt.world || opt.world === 'nowait' || opt.world === 'idle' }); // idle 은 nowait 와 같은 뜻(작업 목록은 있고 승인·질문 대기는 없음)
   await h.startServer();
   const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
   fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음

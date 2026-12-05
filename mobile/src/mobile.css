@@ -335,10 +335,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .nav-row.danger .nav-title { color: var(--danger-ink); font-weight: 600; }
 .switch-row.disabled { opacity: .5; }
 /* input.switch: 위의 input[type="checkbox"](1.15rem) 규칙보다 앞서게(점검: 대화 정보 시트에서 스위치 바탕이 찌그러짐) */
-.switch, input.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 3.2rem; min-height: 0; height: 1.95rem; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--switch-off); transition: background-color .25s var(--ease); cursor: pointer; }
-.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: calc(1.95rem - 4px); height: calc(1.95rem - 4px); border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .04); transition: transform .25s var(--ease); }
+.switch, input.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 2.25rem; min-height: 0; height: 1.3125rem; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--switch-off); transition: background-color .25s var(--ease); cursor: pointer; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: calc(1.3125rem - 4px); height: calc(1.3125rem - 4px); border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .25s var(--ease); }
 .switch:checked { background: var(--accent); }
-.switch:checked::after { transform: translateX(1.25rem); }
+.switch:checked::after { transform: translateX(.9375rem); }
 .switch:focus { box-shadow: none; }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .choice { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; pointer-events: none; }

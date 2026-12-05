@@ -19,12 +19,20 @@ function fakePlugin({ receive = 'prompt', grant = 'granted', token = 'a'.repeat(
 const wait = () => new Promise((r) => setTimeout(r, 5));
 const scope = { recipientId: 2, notificationSession: 'a'.repeat(24) };
 
-test('권한을 묻고 받은 토큰을 서버에 등록하며, 로그아웃 때 지웁니다', async () => {
+test('로그인만으로는 권한을 묻지 않고, 알림 안내에서 허용하면 받은 토큰을 서버에 등록하며, 로그아웃 때 지웁니다', async () => {
   const plugin = fakePlugin();
   const states = [];
   const flow = new PushFlow({ plugin, platform: 'ios', enabled: true, onState: (s) => states.push(s) });
   const sent = [];
   await flow.start(async (m, p, b) => { sent.push([m, p, b]); return { ok: true }; });
+  await wait();
+  // 로그인(start)만으로는 iOS 권한 창을 띄우지 않아요: 확인만 하고 'ask' 로 멈춤
+  assert.deepEqual(plugin.calls.filter((c) => c[0] !== 'listen').map((c) => c[0]), ['check']);
+  assert.equal(flow.state, 'ask');
+  assert.equal(flow.permission, 'prompt');
+  assert.equal(sent.length, 0);
+  // [알림 켜기]를 눌렀을 때만 묻고 등록
+  assert.equal(await flow.allow(), 'granted');
   await wait();
   assert.deepEqual(plugin.calls.filter((c) => c[0] !== 'listen').map((c) => c[0]), ['check', 'request', 'register']);
   assert.deepEqual(sent, [['POST', '/api/me/push', { platform: 'ios', token: 'a'.repeat(64) }]]);
@@ -32,16 +40,36 @@ test('권한을 묻고 받은 토큰을 서버에 등록하며, 로그아웃 때
   await flow.stop();
   assert.deepEqual(sent.at(-1), ['DELETE', '/api/me/push', undefined]);
   assert.ok(states.includes('registered'));
+  assert.equal(flow.permission, '');
 });
 
-test('권한을 거절하면 등록하지 않습니다', async () => {
+test('이미 허용한 폰은 로그인하면 묻지 않고 바로 등록합니다', async () => {
+  const plugin = fakePlugin({ receive: 'granted' });
+  const flow = new PushFlow({ plugin, platform: 'ios', enabled: true });
+  const sent = [];
+  await flow.start(async (m, p, b) => { sent.push([m, p, b]); return { ok: true }; });
+  await wait();
+  assert.equal(plugin.calls.some((c) => c[0] === 'request'), false);
+  assert.equal(flow.permission, 'granted');
+  assert.equal(flow.state, 'registered');
+  assert.equal(sent.length, 1);
+});
+
+test('알림 안내에서 거절하면 등록하지 않고, 지원하지 않는 기기는 권한이 unsupported 예요', async () => {
   const plugin = fakePlugin({ grant: 'denied' });
   const flow = new PushFlow({ plugin, platform: 'android', enabled: true });
   const sent = [];
+  const seen = [];
+  flow.watch((state, permission) => seen.push(`${state}:${permission}`));
   await flow.start(async (...a) => sent.push(a));
+  assert.equal(flow.state, 'ask');
+  assert.equal(await flow.allow(), 'denied');
   assert.equal(flow.state, 'denied');
   assert.equal(plugin.calls.some((c) => c[0] === 'register'), false);
   assert.equal(sent.length, 0);
+  assert.deepEqual(seen, ['ask:prompt', 'denied:denied']);
+  const off = new PushFlow({ platform: 'web', enabled: false });
+  assert.equal(off.permission, 'unsupported');
 });
 
 test('등록 응답을 기다리는 동안 계정을 닫으면 그 등록을 끝낸 뒤 지웁니다', async () => {
@@ -118,7 +146,7 @@ test('알림의 스레드 위치를 보존하고 숫자가 아닌 위치는 버�
 });
 
 test('등록 오류는 앱을 멈추지 않고 상태로만 알립니다(APNs 서명·FCM 설정이 없을 때)', async () => {
-  const plugin = fakePlugin();
+  const plugin = fakePlugin({ receive: 'granted' });
   plugin.register = async () => { setTimeout(() => plugin.fire('registrationError', { error: 'no aps-environment' }), 0); };
   const flow = new PushFlow({ plugin, platform: 'ios', enabled: true });
   await flow.start(async () => ({}));

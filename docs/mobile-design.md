@@ -181,6 +181,7 @@
 
 - 표 `push_devices(id, user_id, session_key, platform, push_token, created_at, last_seen)`. `session_key` 는 세션 토큰의 SHA-256(`sessions` 표와 같은 값)이고, 토큰 원문은 두지 않습니다. 로그아웃·세션 만료 때 함께 지웁니다.
 - 사용자별 서버 설정 `user_prefs.push`: 켬·끔, 범위, 방해 금지 시간, Mac 을 쓰는 중이면 미루기.
+- 권한 묻는 때: 로그인만으로는 iOS 알림 권한 창을 띄우지 않습니다(`bridge/push.js` `start()` 는 권한을 확인만 하고 상태 `ask`). 처음 설정의 알림 안내(`ui/Setup.jsx`)에서 [알림 켜기]를 눌렀을 때 `allow()` 가 권한을 묻고 등록합니다. 이미 허용한 폰은 로그인하면 바로 등록하고, 거절한 폰은 묻지 않습니다. 처음 설정의 계정 진행은 서버 설정 `onboarding`, 이 폰에서 한 것은 폰에만(`setupPhone.<계정>`) 둡니다(`app/core/onboarding.mjs`).
 
 ### 6.3 알림 내용
 

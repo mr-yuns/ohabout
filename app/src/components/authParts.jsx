@@ -26,7 +26,8 @@ const PATH = {
   "server": "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
   "laptop": "M5 5h14v10H5zM2 19h20",
   "alert": "M12 3l10 18H2L12 3zM12 10v4.5M12 17.5h.01",
-  "device": "M4 5h16v11H4zM9 20h6M12 16v4"
+  "device": "M4 5h16v11H4zM9 20h6M12 16v4",
+  "at": "M12 16a4 4 0 100-8 4 4 0 000 8zM16 8v5.5a2.5 2.5 0 005 0V12a9 9 0 10-3.6 7.2"
 };
 
 export function Ico({ n, s = 16 }) {

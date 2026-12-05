@@ -872,8 +872,8 @@ test('대화 이름은 대화 칸 머리 줄의 이름 옆 ✎ 로 바꿈(다이
   assert.match(room, /window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, \{ title: next \}\)/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.ai-tools-head \{ height: var\(--head-h\);[^}]*border-bottom: 1px solid var\(--line-soft\); \}/);
-  assert.match(css, /\.room-header \{\n\s+position: absolute; top: 0; left: 0; right: 0; z-index: 5; height: 52px;/);
-  assert.match(css, /--head-h: 52px;/);
+  assert.match(css, /\.room-header \{\n\s+position: absolute; top: 0; left: 0; right: 0; z-index: 5; height: var\(--head-h\);/);
+  assert.match(css, /--head-h: 56px;/);
 });
 
 test('탭 줄의 화면 분할 단추는 오른쪽 패널 아이콘이 아닌 분할 아이콘(대화·에이전트 같음)', () => {

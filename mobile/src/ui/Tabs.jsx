@@ -57,7 +57,7 @@ export default function Tabs({ c, active }) {
         {list('dms', <Chats kind="dm" {...listProps} />)}
         {tab === 'ai' ? <div className="tab-pane"><HomeAi room={c.room} rooms={c.rooms} toast={c.toast} active={active} bell={<NoticeBell c={c} />} onOpen={openTask} segReq={c.tabReq}
           svcOn={svcEnabled(c.user)} onSvcBots={() => c.go('svcBots')} onSvcBot={(botId) => c.go('svcBot', { botId })} /></div> : null}
-        {tab === 'settings' ? <div className="tab-pane"><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} /></div> : null}
+        {tab === 'settings' ? <div className="tab-pane"><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} onReplaySetup={c.replaySetup} /></div> : null}
       </div>
       <TabBar tab={tab} counts={c.counts} onTab={setTab} />
     </div>

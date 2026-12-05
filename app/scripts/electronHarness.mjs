@@ -241,9 +241,16 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     await ui.fill('#password', password);
     await ui.click('로그인', 'form button');
   };
-  // 첫 계정(관리자)이 가입한 뒤 홈이 뜨고 릴리스 노트가 열려 있으면 닫습니다.
+  // 첫 계정(관리자)이 가입한 뒤 홈이 뜨고 처음 설정(새 계정에만 뜸)·릴리스 노트가 열려 있으면 닫습니다.
+  // 처음 설정은 [전부 나중에 하기]로 건너뛰고(계정은 끝낸 것으로 기록), 뒤이어 뜨는 시작 목록은 닫아요(다른 단추를 가리지 않게).
   h.onboarding = async (ui) => {
     await ui.has('.rail button.rail-me');
+    for (let i = 0; i < 40 && !(await ui.read(`!!document.querySelector('.ob-sheet')`)); i++) await delay(100); // 방 목록·서버 설정을 받은 뒤에야 처음 설정이 뜸(기존 계정이면 안 뜸)
+    if (await ui.read(`!!document.querySelector('.ob-sheet')`)) {
+      await ui.click('전부 나중에 하기', '.ob button');
+      await ui.gone('.ob-sheet');
+    }
+    if (await ui.read(`!!document.querySelector('.ob-check')`)) await ui.click('시작 목록 닫기', '.ob-check button');
     await ui.gone('[role=dialog][aria-label="기본 AI 선택"]');
     const notes = '[role=dialog][aria-label="릴리스 노트"]';
     if (await ui.read(`!!document.querySelector(${JSON.stringify(notes)})`)) await ui.click('닫기', notes + ' .btn.primary');
