@@ -5,119 +5,20 @@
 //   - 채널 설정에서 이름을 고친 뒤 Esc 로 닫히지 않음(쓰던 내용 보존), 고치지 않았으면 Esc 로 닫힘
 //   - 새 채널 창의 AI 지침에 파일을 붙이면 쓰던 지침 뒤에 이어 붙음
 //   - 서버 관리자 지정은 확인 창을 거침(취소하면 그대로)
-import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { createRoomServer } from '../../server/src/server.js';
-// 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
-const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
+import { createHarness, until } from './electronHarness.mjs';
 
-const appDir = dirname(dirname(fileURLToPath(import.meta.url)));
-const electron = createRequire(import.meta.url)('electron');
-const run = promisify(execFile);
-const root = await mkdtemp(join(tmpdir(), 'ohabout-audit-ui-'));
+const h = await createHarness({ prefix: 'ohabout-audit-ui-' });
 const password = randomUUID();
-const children = [];
-let server;
-let serverUrl;
 const ok = (text) => console.log('확인 · ' + text);
-
-async function until(check, description, ms = 25000) {
-  const end = Date.now() + ms;
-  let last;
-  while (Date.now() < end) {
-    try {
-      const result = await check();
-      if (result) return result;
-    } catch (err) { last = err; }
-    await delay(100);
-  }
-  throw new Error(`화면 확인 시간 초과 — ${description}`, { cause: last });
-}
-
-async function openClient(name) {
-  const profile = join(root, name);
-  await mkdir(profile, { recursive: true });
-  const child = spawn(electron, ['.', '--remote-debugging-port=0', ...KEEP_DRAWING], {
-    cwd: appDir,
-    env: { ...process.env, CFFIXED_USER_HOME: profile, ROOM_USER_DATA: profile, ROOM_SERVER_URL: serverUrl,
-      VITE_DEV_URL: '', ROOM_TEST_AUTO: '', ROOM_TEST_QUIT: 'stop', ROOM_FAKE_SESSIONS: join(root, 'sessions.mjs'), ROOM_FAKE_AI: join(root, 'ai.mjs') },
-    stdio: ['ignore', 'ignore', 'pipe'],
-  });
-  children.push(child);
-  let port = '';
-  createInterface({ input: child.stderr }).on('line', (line) => {
-    const match = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(line);
-    if (match) port = match[1];
-  });
-  await until(() => { if (child.exitCode !== null) throw new Error('창이 종료됐습니다.'); return port; }, name + ' 창 시작');
-  async function cdp(command, ...args) {
-    const { stdout } = await run(process.execPath, [join(appDir, 'scripts/cdp.mjs'), port, command, ...args], { timeout: 4000 });
-    return JSON.parse(stdout);
-  }
-  const read = (expr) => cdp('eval', expr);
-  const call = (method, params = {}) => cdp('call', method, JSON.stringify(params));
-  const css = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
-  const button = (text, scope = 'button') => `[...document.querySelectorAll(${JSON.stringify(scope)})].find(el => el.getBoundingClientRect().width && [el.innerText.trim(), el.innerText.trim().split('\\n')[0].trim(), el.ariaLabel, el.title].includes(${JSON.stringify(text)}))`;
-  async function click(find, description) {
-    await call('Page.bringToFront');
-    const point = await until(async () => {
-      const hit = await read(`(() => { const el = ${find}; if (!el || el.disabled) return false; el.scrollIntoView({ block: 'nearest' });
-        const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        return r.width && el.contains(document.elementFromPoint(x,y)) ? {x,y} : false; })()`);
-      return Number.isFinite(hit?.x) ? hit : false;
-    }, description);
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await call('Input.dispatchMouseEvent', { type, ...point, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
-  }
-  async function fill(selector, text) {
-    await until(async () => {
-      await click(css(selector), selector);
-      if (!(await read(`document.activeElement === ${css(selector)}`))) return false;
-      await call('Input.insertText', { text });
-      return (await read(`${css(selector)}.value`)).includes(text);
-    }, selector + ' 입력');
-  }
-  const key = async (k, code, keyCode) => {
-    await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: keyCode });
-    await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: keyCode });
-  };
-  return {
-    stop: async () => { if (child.exitCode === null) { child.kill('SIGTERM'); await delay(500); } },
-    read, call, fill, key, click: (text, scope) => click(button(text, scope), text), clickCss: (selector) => click(css(selector), selector),
-    has: (selector) => until(async () => (await read(`!!${css(selector)}?.getBoundingClientRect().width`)) === true, selector),
-    gone: (selector) => until(async () => (await read(`!${css(selector)}`)) === true, selector + ' 닫힘'),
-    shows: (selector, text) => until(async () => (await read(`[...document.querySelectorAll(${JSON.stringify(selector)})].some(el => el.innerText.includes(${JSON.stringify(text)}))`)) === true, text),
-  };
-}
-
-async function signup(ui, email, name) {
-  await ui.has('#email');
-  await ui.click('가입 신청');
-  await ui.fill('#name', name);
-  await ui.fill('#email', email);
-  await ui.fill('#password', password);
-  await ui.click('가입 신청하기');
-}
-async function onboarding(ui) {
-  await ui.has('.rail button.rail-me');
-  await ui.gone('[role=dialog][aria-label="기본 AI 선택"]');
-  const notes = '[role=dialog][aria-label="릴리스 노트"]';
-  if (await ui.read(`!!document.querySelector(${JSON.stringify(notes)})`)) await ui.click('닫기', notes + ' .btn.primary');
-}
+const openClient = (name) => h.openClient(name, { fillMode: 'append', firstLine: true });
+const signup = (ui, email, name) => h.signup(ui, email, name, password);
+const onboarding = h.onboarding;
 
 try {
-  await writeFile(join(root, 'sessions.mjs'), 'export const api = { listClaude: async()=>[], listCodex: async()=>[], listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };');
-  await writeFile(join(root, 'ai.mjs'), 'export async function run() { throw new Error("이 검사는 AI를 실행하지 않습니다."); }');
-  server = createRoomServer({ dbPath: join(root, 'test.sqlite'), allowedDomain: 'example.invalid' });
-  await new Promise((resolve, reject) => { server.server.once('error', reject); server.server.listen(0, '127.0.0.1', resolve); });
-  serverUrl = `http://127.0.0.1:${server.server.address().port}`;
+  await h.writeFakes();
+  await h.startServer();
   const admin = await openClient('admin');
   const member = await openClient('member');
   await signup(admin, 'admin@example.invalid', '점검 관리자');
@@ -193,8 +94,5 @@ try {
   ok('서버 관리자 지정은 확인 창을 거치고, 거절하면 그대로임');
   console.log('통과 · 전수 점검 화면 수정 5가지');
 } finally {
-  for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
-  await delay(500);
-  await server?.close();
-  await rm(root, { recursive: true, force: true });
+  await h.cleanup();
 }
