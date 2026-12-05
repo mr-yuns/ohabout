@@ -881,7 +881,7 @@ test('데이터 폴더: 이름을 바꾸지 못하면 복사해 견준 뒤 옮�
   try {
     mkdirSync(join(appData5, OLD_DATA_DIR_NAME));
     writeFileSync(join(appData5, OLD_DATA_DIR_NAME, 'config.json'), '{"token":"abc"}');
-    assert.throws(() => prepareDataDir(appData5, { oldAppRunning: () => true }), (e) => e instanceof DataDirError && /Collab Room/.test(e.message));
+    assert.throws(() => prepareDataDir(appData5, { oldAppRunning: () => true }), (e) => e instanceof DataDirError && /이전 앱을 끈 뒤/.test(e.message));
     assert.deepEqual(readdirSync(appData5), [OLD_DATA_DIR_NAME]);
     assert.equal(prepareDataDir(appData5, { oldAppRunning: () => false }).state, 'renamed');
   } finally {

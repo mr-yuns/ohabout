@@ -176,17 +176,17 @@ test('지난 봇 글의 플랫폼 표시(Mac 화면): 그 글을 쓴 플랫폼(m
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('2b 봇 격리: 모든 대화 플랫폼이 격리 칸을 갖고, 격리 실행·격리 확인·승인 카드가 플랫폼 이름으로 갈라지지 않음', async () => {
+test('2b 봇 격리: 모든 대화 플랫폼이 격리 칸을 갖고, 안전 실행·안전 실행 확인·승인 카드가 플랫폼 이름으로 갈라지지 않음', async () => {
   const { resolveSpec } = await import('../electron/ai/isolation.mjs');
   for (const id of CHAT_PLATFORM_IDS) {
     const spec = resolveSpec(id, { home: '/Users/me', tempHome: '/r/home' });
     assert.ok(spec && Array.isArray(spec.auth) && Array.isArray(spec.read) && spec.env, id);
   }
-  // 격리 모듈·격리 확인·봇 파일 읽기는 플랫폼 id 를 글자로 견주지 않아요(차이는 agentPlatforms.mjs 의 isolation 칸뿐)
+  // 격리 모듈·안전 실행 확인·봇 파일 읽기는 플랫폼 id 를 글자로 견주지 않아요(차이는 agentPlatforms.mjs 의 isolation 칸뿐)
   for (const f of ['electron/ai/isolation.mjs', 'electron/isolationStatus.mjs', 'electron/botFiles.mjs', 'electron/secretText.mjs']) {
     assert.doesNotMatch(src(f), /['"](claude|codex|kiro|antigravity|gemini|cursor)['"]/, f);
   }
-  // 조정부: 봇 실행 전 카드·격리 확인 차례는 isAcpPlatform·isChatPlatform 으로만 나눠요
+  // 조정부: 봇 실행 전 카드·안전 실행 확인 차례는 isAcpPlatform·isChatPlatform 으로만 나눠요
   const orch = src('electron/orchestrator.mjs');
   const probe = orch.slice(orch.indexOf('async isolationProbe('), orch.indexOf('// 폴더가 지워지거나 AI 를 못 쓰게 되면'));
   assert.doesNotMatch(probe, /=== '(claude|codex)'/);

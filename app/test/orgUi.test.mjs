@@ -1,4 +1,4 @@
-// 회사(조직) 화면: 가입 메일 확인 번호, 승인 대기 안내(관리자·회사 관리자·회사 관리자 후보), 설정 › 회사 탭, 사용자 관리의 회사 표시와
+// 회사(조직) 화면: 가입 메일 인증번호, 승인 대기 안내(관리자·회사 관리자·회사 관리자 후보), 설정 › 회사 탭, 사용자 관리의 회사 표시와
 // 회사 관리자 지정, 설정 › AI 의 "연결한 모델"(회사 공용·내가 추가), 회사 가입 승인 대기 알림·배지.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,15 +27,15 @@ test('승인 대기 안내: 승인하는 사람(관리자·회사 관리자)과 
   assert.equal(waitingText({}), '관리자가 승인하면 바로 들어가요.');
 });
 
-test('확인 번호 오류: 틀리면 남은 횟수, 다 쓰면 다시 받기, 너무 자주 받으면(429) 기다리라는 안내', () => {
-  assert.equal(signupCodeError({ code: 'bad_code', detail: { left: 3 } }), '확인 번호가 맞지 않아요. 3번 더 입력할 수 있어요.');
+test('인증번호 오류: 틀리면 남은 횟수, 다 쓰면 다시 받기, 너무 자주 받으면(429) 기다리라는 안내', () => {
+  assert.equal(signupCodeError({ code: 'bad_code', detail: { left: 3 } }), '인증번호가 맞지 않아요. 3번 더 입력할 수 있어요.');
   assert.match(signupCodeError({ code: 'bad_code', detail: { left: 0 } }), /다시 받아/);
   assert.match(signupCodeError({ code: 'bad_code' }), /다시 받아/);
   assert.match(signupCodeError({ code: 'too_many_codes', message: '많음' }), /너무 자주/);
   assert.equal(signupCodeError({ code: 'offline', message: '연결할 수 없어요.' }), '연결할 수 없어요.');
 });
 
-test('가입 요청: 확인 번호가 있으면 code 를 함께 싣고, 없으면 싣지 않음(메일 확인을 끈 서버)', async () => {
+test('가입 요청: 인증번호가 있으면 code 를 함께 싣고, 없으면 싣지 않음(메일 확인을 끈 서버)', async () => {
   const sent = [];
   const api = async (method, path, body) => { sent.push({ method, path, body }); return { user: { status: 'pending', approvalBy: 'org' } }; };
   await account.signup(api, { email: 'me@example.com', name: '나', title: '', password: 'pass-word-1', code: '123456' }, { N: KDF_MIN_N });
@@ -49,11 +49,11 @@ test('가입 요청: 확인 번호가 있으면 code 를 함께 싣고, 없으�
   assert.match(main, /if \(!\/\^\\d\{6\}\$\/\.test\(code\)\) throw/);
 });
 
-test('가입 화면: signupCode 면 "확인 번호 받기"·번호 칸, 다시 받기 대기 시간, 승인 대기 안내를 approvalBy 에 맞춤', () => {
+test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 받기 대기 시간, 승인 대기 안내를 approvalBy 에 맞춤', () => {
   const auth = read('src/components/Auth.jsx');
   assert.match(auth, /setNeedCode\(info\.signupCode === true\)/);
   assert.match(auth, /\{signup && needCode && \(/);
-  assert.match(auth, /wait > 0 \? `다시 받기 \$\{wait\}초` : codeSent \? '다시 받기' : '확인 번호 받기'/);
+  assert.match(auth, /wait > 0 \? `다시 받기 \$\{wait\}초` : codeSent \? '다시 받기' : '인증번호 받기'/);
   assert.match(auth, /window\.room\.signup\(form\.email, form\.name, form\.password, form\.title, needCode \? code\.trim\(\) : undefined\)/);
   assert.match(auth, /setWaitInfo\(\{ approvalBy: r\.user\.approvalBy \?\? r\.approvalBy, orgAdminCandidate:/);
   // 2026-11 로그인 화면 개편: 머리(로고·제목·설명)를 AuthHead 하나로 그리고, 설명은 그 안에서 sentenceLines 로 줄을 나눕니다.

@@ -53,14 +53,14 @@ test('채널의 ACP 내 AI: 내 대화와 흐름 작업은 같은 방 세션을 
   assert.deepEqual([seen[0].systemSent, seen[4].systemSent], [false, true]);
 });
 
-test('채널의 ACP 내 AI(2b·3a-2): 도구 없는 실행·읽기만 하는 실행은 격리 실행으로, 흐름 작업은 내 세션으로, 격리하지 않는 남의 글 실행은 하지 않음', async () => {
+test('채널의 ACP 내 AI(2b·3a-2): 도구 없는 실행·읽기만 하는 실행은 안전 실행으로, 흐름 작업은 내 세션으로, 격리하지 않는 남의 글 실행은 하지 않음', async () => {
   const seen = [];
   const acp = async (args) => { seen.push(args); return { text: '답', sessionId: args.sessionId || 'K1', parts: [], refs: [] }; };
   const { orch } = startOrch({ acp });
   // 요약·봇(summary): 빈 작업 폴더, 모두 거절, 격리(읽기 폴더 없음)
   await orch.runAi(1, '요약해 줘', { mode: 'summary' });
   await orch.runAi(1, '봇 호출', { mode: 'summary', noRecord: true });
-  // 질문 조사·할 일 제안(question): 참고 폴더를 읽기 전용으로 연 격리 실행, 읽기만 허용
+  // 질문 조사·할 일 제안(question): 참고 폴더를 읽기 전용으로 연 안전 실행, 읽기만 허용
   await orch.runAi(1, '조사해 줘', { mode: 'question', questionId: 3 });
   assert.equal(seen.length, 3);
   for (const a of seen) assert.ok(a.isolation && a.once === true && a.safe === true, JSON.stringify(a.isolation));
@@ -80,9 +80,9 @@ test('채널의 ACP 내 AI(2b·3a-2): 도구 없는 실행·읽기만 하는 실
 });
 
 test('격리를 준비하지 못하면(isolation) 실행하지 않고, 까닭 코드가 봇 호출 실패 까닭으로 남아요', async () => {
-  const acp = async () => { throw Object.assign(new Error('이 Mac에서 격리 실행을 할 수 없어요(sandbox-exec 없음).'), { friendly: true, code: 'isolation' }); };
+  const acp = async () => { throw Object.assign(new Error('이 Mac에서 안전 실행을 할 수 없어요(sandbox-exec 없음).'), { friendly: true, code: 'isolation' }); };
   const { orch } = startOrch({ acp });
-  await assert.rejects(orch.runAi(1, '봇 호출', { mode: 'summary', noRecord: true }), (e) => e.code === 'isolation' && /격리 실행/.test(e.message));
+  await assert.rejects(orch.runAi(1, '봇 호출', { mode: 'summary', noRecord: true }), (e) => e.code === 'isolation' && /안전 실행/.test(e.message));
 });
 
 test('채널의 ACP 내 AI: 옮겨 온 세션은 지침을 붙이고, 사람이 허용한 모드 바꾸기는 채널의 고른 값에 남김', async () => {

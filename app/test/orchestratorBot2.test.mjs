@@ -192,13 +192,13 @@ test('봇이 답하지 못한 까닭: 없앤 "남의 글 다루기" 스위치 �
   const failed = h.calls.find(([, p, b]) => p.endsWith('/ai-mention-claim') && b?.failed);
   assert.deepEqual(failed[2], { device: 'dev-7', failed: true });
   assert.ok(!h.notices.some((n) => /고급/.test(n[1])), '없는 설정 자리를 안내하지 않음');
-  // 격리를 준비하지 못해 답하지 못하면(isolation) 까닭 isolation_failed 를 알리고 주인에게 격리 상태를 보라고 알려요(2b)
+  // 격리를 준비하지 못해 답하지 못하면(isolation) 까닭 isolation_failed 를 알리고 주인에게 안전 실행 상태를 보라고 알려요(2b)
   const iso = harness({ ai: 'kiro', source: { authorId: 2, authorName: '동료' } });
-  iso.o.runAi = async () => { throw Object.assign(new Error('로그인 정보를 찾지 못해 격리 실행을 하지 못했어요.'), { friendly: true, code: 'isolation' }); };
+  iso.o.runAi = async () => { throw Object.assign(new Error('로그인 정보를 찾지 못해 안전 실행을 하지 못했어요.'), { friendly: true, code: 'isolation' }); };
   await iso.o.answerMention(3, 90);
   assert.deepEqual(iso.calls.find(([, p, b]) => p.endsWith('/ai-mention-claim') && b?.failed)[2], { device: 'dev-7', failed: true, reason: 'isolation_failed' });
-  assert.match(iso.notices[0][1], /동료님이 부른 봇이 격리 실행을 하지 못했어요/);
-  assert.match(iso.notices[0][1], /설정 › 봇 › 격리 상태/);
+  assert.match(iso.notices[0][1], /동료님이 부른 봇이 안전 실행을 하지 못했어요/);
+  assert.match(iso.notices[0][1], /설정 › 봇 › 안전 실행 상태/);
   // 그 밖의 오류는 까닭 없이 실패로만
   const other = harness();
   other.o.runAi = async () => { throw new Error('모델 오류'); };

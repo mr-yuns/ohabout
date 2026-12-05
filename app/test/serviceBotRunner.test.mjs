@@ -115,8 +115,8 @@ test('웹훅(남의 입력): 안전 모드로 시작 → PC 작업 블록 → �
   runner.setUser({ id: OWNER, features: { serviceBots: true } });
   await wait(() => srv.acks.length === 1, 'ack');
   const [first, second] = plat.calls;
-  assert.equal(first.mode, 'summary', '안전 모드: 도구 없는 격리 실행');
-  assert.ok(first.isolation, '격리 실행');
+  assert.equal(first.mode, 'summary', '안전 모드: 도구 없는 안전 실행');
+  assert.ok(first.isolation, '안전 실행');
   assert.match(first.prompt, /<flow_input_[0-9a-f]+>[\s\S]*CI 실패: main #42/);
   assert.match(first.prompt, /CI 실패를 조사해요/, '안전 모드는 SOUL.md 를 프롬프트로');
   assert.equal(second.mode, 'chat', '승인 뒤 일반 실행');

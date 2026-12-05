@@ -1,4 +1,4 @@
-// 격리 실행(app/electron/ai/isolation.mjs, docs/ACP.md "격리 실행")과 격리 확인 결과(app/electron/isolationStatus.mjs).
+// 안전 실행(app/electron/ai/isolation.mjs, docs/ACP.md "안전 실행")과 안전 실행 확인 결과(app/electron/isolationStatus.mjs).
 //   - 프로파일 짓기(순수): (deny default), 홈 읽기 없음, 참고 폴더는 읽기 전용, 비밀 파일 패턴 막기, 네트워크는 443(+DNS)만
 //   - macOS 에서는 실제 sandbox-exec 로 다섯 가지: 홈 카나리 읽기 거절, osascript·open·/bin/sh 거절, 임시 홈 밖 쓰기 거절, 443 밖 연결 거절, 허용 폴더 읽기
 //   - 임시 홈: 로그인 정보만 옮기고(JSON 은 고른 칸만, sqlite 는 정한 표·줄만), 끝나면 지우고, 갱신된 로그인은 같은 계정일 때만 돌려놓음
@@ -72,7 +72,7 @@ test('모든 플랫폼에 isolation 칸(auth·read·env)이 있어요', () => {
   for (const id of CHAT_PLATFORM_IDS) {
     const spec = resolveSpec(id, { home: '/Users/me', tempHome: '/private/tmp/run/home' });
     assert.ok(spec, id);
-    assert.ok(!AGENT_PLATFORMS.find((p) => p.id === id).isolation.none, `${id}: 대화 플랫폼은 격리 실행을 해요`);
+    assert.ok(!AGENT_PLATFORMS.find((p) => p.id === id).isolation.none, `${id}: 대화 플랫폼은 안전 실행을 해요`);
     // 로그인 정보는 임시 홈 안으로만 옮기고, 읽기 허용에 홈 자체를 넣지 않아요
     for (const a of spec.auth) assert.ok(a.to.startsWith('/private/tmp/run/home/'), `${id}: ${a.to}`);
     for (const r of spec.read) assert.ok(r !== '/Users/me' && r.startsWith('/Users/me/') ? r.split('/').length > 4 : true, `${id}: ${r}`);
@@ -263,8 +263,8 @@ test('로그인 정보가 없으면 격리를 준비하지 않고 실패해요(�
   if (!mac) return t.skip('macOS 가 아니에요');
   const home = mkdtempSync(join(root, 'home-'));
   await assert.rejects(prepareIsolation('codex', { bin: node, home }), (e) => e.code === 'isolation' && /로그인/.test(e.message));
-  await assert.rejects(prepareIsolation('amp', { bin: node, home }), /격리 실행 정보가 없어/);
-  await assert.rejects(prepareIsolation('no-such', { bin: node, home }), /격리 실행 정보가 없어/);
+  await assert.rejects(prepareIsolation('amp', { bin: node, home }), /안전 실행 정보가 없어/);
+  await assert.rejects(prepareIsolation('no-such', { bin: node, home }), /안전 실행 정보가 없어/);
 });
 
 test('실제 sandbox-exec: 홈 카나리 읽기·셸 실행·임시 홈 밖 쓰기·443 밖 연결은 막히고, 허용 폴더는 읽혀요', async (t) => {
@@ -465,7 +465,7 @@ test('재검토 A: run 폴더 안 파일 읽기 도우미는 링크·중간 폴�
 // ── 2b 재검토 A(키체인): 정리 때 security delete-keychain 을 부르지 않아요(링크를 따라 밖의 파일을 지웠어요). 키체인 파일은 run 폴더와 함께 지워요.
 test('재검토 A: 격리 코드에는 실행 뒤 임시 키체인 경로를 security 에 넘기는 곳이 없어요', () => {
   const src = readFileSync(new URL('../electron/ai/isolation.mjs', import.meta.url), 'utf8');
-  assert.equal((src.match(/'delete-keychain'/g) || []).length, 1, '만들다 실패했을 때(격리 실행 전)만');
+  assert.equal((src.match(/'delete-keychain'/g) || []).length, 1, '만들다 실패했을 때(안전 실행 전)만');
   assert.ok(!/keychainRead\([^)]*a\.to/.test(src), '실행 뒤 임시 키체인을 읽지 않아요');
   assert.ok(!/readOr\(a\.to\)|sqliteSnap\(a\.to/.test(src), 'run 폴더 안 파일은 readInRun 으로만');
 });
@@ -507,7 +507,7 @@ test('재검토 E: 주인 표시가 먼저 있고 주인이 살아 있으면 정
   } finally { setIsolationRoot(join(root, 'runs')); }
 });
 
-// ── 2b 재검토 뒤 보강: 정리 때 그 격리 실행의 프로세스(부모가 끝난 뒤 살아남은 자식, 새 세션으로 빠진 것 포함)를 끝내요(실제 sandbox-exec)
+// ── 2b 재검토 뒤 보강: 정리 때 그 안전 실행의 프로세스(부모가 끝난 뒤 살아남은 자식, 새 세션으로 빠진 것 포함)를 끝내요(실제 sandbox-exec)
 // 띄운 프로세스는 시험이 실패·시간 초과로 끝나도 반드시 끝내요(남은 자식이 시험 파일을 끝나지 못하게 잡지 않게, unref).
 test('보강: 격리 안에서 띄운 자식이 부모가 끝난 뒤에도 살아 있으면 정리 때 끝내고, 격리 밖 프로세스는 건드리지 않아요', async (t) => {
   if (!mac) return t.skip('macOS 가 아니에요');
@@ -552,7 +552,7 @@ test('보강: 격리 안에서 띄운 자식이 부모가 끝난 뒤에도 살�
 });
 
 // 밖의 명령은 시간 제한 안에서만: 자식이 출력 파이프를 잡고 있어도, 명령이 끝나지 않아도 기다림이 끝나요(제품 코드 runBounded·binVersion)
-test('보강: 밖의 명령(격리 확인·판 확인)은 자식이 파이프를 잡거나 끝나지 않아도 시간 안에 끝나요', async () => {
+test('보강: 밖의 명령(안전 실행 확인·판 확인)은 자식이 파이프를 잡거나 끝나지 않아도 시간 안에 끝나요', async () => {
   const { runBounded, endRunProcesses } = await import('../electron/ai/isolation.mjs');
   const { binVersion } = await import('../electron/isolationStatus.mjs');
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -633,7 +633,7 @@ test('CI: Mach-O 읽기는 기대는 라이브러리(약한 것 포함)와 rpath
   assert.equal(machoLoads(join(base, 'script.sh')), null, 'Mach-O 가 아니면 null');
 });
 
-test('CI: 격리 확인에서 라이브러리를 읽지 못해 끝나면 그 까닭을 알아볼 수 있게 남겨요', async () => {
+test('CI: 안전 실행 확인에서 라이브러리를 읽지 못해 끝나면 그 까닭을 알아볼 수 있게 남겨요', async () => {
   const { DYLD_WHY } = await import('../electron/isolationStatus.mjs');
   const dir = mkdtempSync(join(root, 'dyld-'));
   const bin = join(dir, 'kiro-cli');

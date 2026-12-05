@@ -43,3 +43,83 @@ test("화면 글: 폰(mobile/src)의 문자열·JSX 글에도 '열쇠'가 없음
   assert.ok(files.length > 20);
   for (const f of files) assert.deepEqual(hits(read(f)), [], f);
 });
+
+// ---------- 사용자에게 암호·개발 말을 보이지 않음(docs/glossary.md "사용자에게 쓰지 않는 암호 말")
+// 사용자는 키·지문·번호·서명·암호문을 보지도 관리하지도 않습니다. 화면·알림·확인 창·서버 오류·메일·사이트 글에 이 말들이 없는지 봅니다.
+// 앱 기록(appLog)·콘솔에만 남는 줄은 사용자에게 보이지 않으므로 뺍니다.
+const FORBIDDEN = [/열쇠/, /지문/, /본인 확인 번호/, /내 번호/, /암호문/, /서명/, /잠긴/, /격리/, /확인 번호/, /컨텍스트/, /풀 수 없/, /구성원 확인/, /복구 증명/, /(개인|공개|서명|암호) 키/, /(^|[^가-힣])키가 /, /내 키/];
+const LOG_LINE = /appLog\.|\bwarn\(|console\.|\blog\.(info|warn)\(/;
+// 예외(그룹 C): 연동·관리자 화면은 연결하는 쪽 서비스의 이름을 따라야 연결 작업을 할 수 있어서 남깁니다. 서버 운영자용 메시지(DB·백업·키 교체)도 사용자에게 가지 않습니다.
+// 파일 → 그 파일에서 허용하는 줄(이 모양의 줄은 건너뜀). 아래 "허용 목록이 낡지 않았음"이 모든 항목이 실제로 쓰이는지 봅니다.
+const SIGN = /서명|개인 키|비밀값/;
+const ALLOW = {
+  // 서비스 봇 연결 화면: GitHub 앱 개인 키(.pem), 웹훅 서명 비밀값·HMAC·X-Ohabout-Signature
+  'src/components/ServiceBotGithub.jsx': /개인 키/,
+  'src/components/ServiceBotTriggers.jsx': SIGN,
+  'src/components/ServiceBotTabs.jsx': SIGN,
+  'src/components/ServiceBotChat.jsx': SIGN,
+  'src/lib/serviceBots.js': /서명/,
+  // 웹훅 서명 확인과 그 오류(받는 쪽이 보내는 서비스에 돌려주는 말)
+  'core/hookPresets/verify.mjs': /서명/,
+  '../server/src/hookPresets/verify.mjs': /서명/,
+  '../server/src/svcTriggers.js': /서명/,
+  '../server/src/connectors/github.js': /서명|개인 키/,
+  '../server/src/connectors/gitlab.js': /서명/,
+  '../server/src/connectors/jira.js': /서명|Jira 프로젝트 키/,
+  '../server/src/connectors/slack.js': /서명/,
+  // 비밀 값 가림 표시: 사용자의 글에서 찾은 SSH·RSA 개인 키를 가렸다고 알림
+  'electron/secrets.mjs': /개인 키|지문/,
+  'electron/secretText.mjs': /개인 키/,
+  // 서버 운영자용 메시지: 서버를 켜거나 DB·백업·키 교체를 할 때 운영자에게만 보임
+  '../server/src/db.js': /열쇠|서명|암호/,
+  '../server/src/svcSeal.js': /열쇠/,
+  '../server/src/accountDeletion.js': /서명|열쇠|서버 키/,
+  '../server/src/recoverAccountDeletions.js': /서버 키/,
+  '../server/src/push.js': /키/,
+  '../server/src/server.js': /서비스 봇 비밀값 열쇠/,
+};
+const forbiddenHits = (file, src) => noComments(src).split('\n').map((l, i) => [l.replace(/(^|\s)--\s.*$/, ''), i]).map(([line, i]) => {
+  if (LOG_LINE.test(line) || !FORBIDDEN.some((re) => re.test(line))) return '';
+  const allowed = ALLOW[file];
+  return allowed && allowed.test(line) ? '' : `${i + 1}: ${line.trim().slice(0, 140)}`;
+}).filter(Boolean);
+const SCOPES = ['src', 'electron', 'core', '../mobile/src', '../server/src'];
+
+test("사용자에게 보이는 글: 앱·Mac 메인·핵심·폰·서버에 열쇠·지문·서명·잠긴 값·격리·확인 번호·컨텍스트 같은 말이 없음(예외는 ALLOW)", () => {
+  let n = 0;
+  for (const scope of SCOPES) {
+    for (const f of walk(scope)) {
+      n += 1;
+      assert.deepEqual(forbiddenHits(f, read(f)), [], f);
+    }
+  }
+  assert.ok(n > 250);
+});
+
+test("허용 목록이 낡지 않았음: 모든 항목이 실제 파일의 금지어 줄에 쓰임", () => {
+  for (const [f, allowed] of Object.entries(ALLOW)) {
+    const lines = noComments(read(f)).split('\n').map((l) => l.replace(/(^|\s)--\s.*$/, '')).filter((l) => !LOG_LINE.test(l) && FORBIDDEN.some((re) => re.test(l)));
+    assert.ok(lines.some((l) => allowed.test(l)), `${f}: 허용 목록이 쓰이지 않아요`);
+  }
+});
+
+test("금지어 검사가 실제로 잡음: 예전 문구를 넣어 보면 걸림", () => {
+  for (const old of ['열쇠를 맞추는 중이에요', '잠긴 값의 모양이 맞지 않아요.', '내 서명 정보를 풀 수 없어요', '격리 실행', '이메일 확인 번호', '컨텍스트 42% 사용', '구성원 확인 요청', '본인 확인 번호']) {
+    assert.equal(forbiddenHits('x.js', `const a = '${old}';`).length, 1, old);
+  }
+  assert.equal(forbiddenHits('x.js', "const a = '메시지를 열지 못했어요.'; appLog.warn('keys', '열쇠를 맞추지 못했어요');").length, 0);
+});
+
+test("암호 처리 오류가 화면에 닿아도 일반 문장: E2eeError 의 message 는 코드별 문장이고 원문은 detail(앱 기록)에만 있음", async () => {
+  const { E2eeError } = await import('../core/e2ee.mjs');
+  const { describeError } = await import('../electron/appLog.mjs');
+  for (const code of ['bad_format', 'bad_key', 'decrypt_failed', 'swapped', 'key_mismatch', 'key_unlinked', 'trust_broken', 'trust_version', 'bad_replacement_proof']) {
+    const e = new E2eeError(code, 'sealed value has a bad shape');
+    assert.deepEqual(FORBIDDEN.filter((re) => re.test(e.message)), [], code);
+    assert.ok(/[가-힣]/.test(e.message), code);
+    assert.equal(e.detail, 'sealed value has a bad shape');
+    assert.ok(describeError(e).includes('sealed value has a bad shape'), '앱 기록에는 원문이 남음');
+  }
+  // 사용자가 읽을 수 있게 쓴 문장은 그대로 둠
+  assert.equal(new E2eeError('weak_password', '비밀번호가 너무 짧아요.').message, '비밀번호가 너무 짧아요.');
+});

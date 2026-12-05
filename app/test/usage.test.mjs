@@ -65,7 +65,7 @@ test('입력칸 컨텍스트 링: 마지막으로 알려진 대화 길이(창 �
   const ring = contextRing(entries);
   assert.equal(ring.pct, 42);
   assert.equal(ring.tone, '');
-  assert.equal(ring.tip, '컨텍스트 42% 사용 · 8.4만 / 20만 토큰');
+  assert.equal(ring.tip, '기록 길이 42% · 8.4만 / 20만 토큰');
   assert.equal(contextRing([{ type: 'ai', usage: { used: 190000, window: 200000 } }]).tone, 'danger');
 });
 

@@ -206,7 +206,7 @@ test('로그인 전에는 방 요청을 보내지 않고, 서버 주소를 바�
   assert.equal(room.serverUrl, DEFAULT_SERVER);
 });
 
-test('가입: 확인 번호 6자리를 싣고, 비밀번호 대신 로그인용 값과 잠근 열쇠를 올립니다', async () => {
+test('가입: 인증번호 6자리를 싣고, 비밀번호 대신 로그인용 값과 잠근 열쇠를 올립니다', async () => {
   const { room, server } = await setup();
   await assert.rejects(room.signup({ email: 'n@example.com', name: '새사람', password: 'long-password-1', code: '12' }), { code: 'bad_code' });
   const out = await room.signup({ email: 'n@example.com', name: '새사람', password: 'long-password-1', code: '123 456' });

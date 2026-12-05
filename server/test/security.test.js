@@ -358,11 +358,11 @@ function selfSignedCert() {
   return { cert, key: privateKey.export({ type: 'pkcs8', format: 'pem' }) };
 }
 
-test('H1 HTTPS: 인증서와 키를 주면 HTTPS 로 뜨고(소켓 포함), 없으면 HTTP 로 뜨며 "연결이 암호화되지 않았어요"를 표시(대화 내용은 잠겨서 오간다는 것도 함께)', async () => {
+test('H1 HTTPS: 인증서와 키를 주면 HTTPS 로 뜨고(소켓 포함), 없으면 HTTP 로 뜨며 "보안 연결이 아니에요"를 표시(대화 내용은 잠겨서 오간다는 것도 함께)', async () => {
   const plain = await start();
   const health = await plain.call('GET', '/api/health');
   assert.equal(health.encrypted, false);
-  assert.ok(health.warnings.some((w) => w.code === 'no_tls' && w.message === '연결이 암호화되지 않았어요(HTTP). 로그인 정보가 노출될 수 있어요.'));
+  assert.ok(health.warnings.some((w) => w.code === 'no_tls' && w.message === '보안 연결이 아니에요(HTTP). 로그인 정보가 노출될 수 있어요.'));
   await plain.srv.close();
   // 앞단 프록시가 HTTPS 로 내주는 경우(PUBLIC_URL 이 https)는 암호화된 것으로 봄
   const proxied = await start({ publicUrl: 'https://room.example.com' });

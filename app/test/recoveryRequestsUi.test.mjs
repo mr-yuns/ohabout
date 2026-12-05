@@ -7,7 +7,7 @@ const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url)
 const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
 
 test('Mac 설정에 기존 신뢰 기기 복구 승인 흐름을 제공한다', () => {
-  assert.match(settings, /새 기기 복구 요청/);
+  assert.match(settings, /새 기기 로그인 요청/);
   assert.match(settings, /keyReplacementRequests/);
   assert.match(settings, /keyReplacementApprove/);
   assert.match(settings, /keyReplacementReject/);

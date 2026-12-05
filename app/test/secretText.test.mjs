@@ -20,7 +20,7 @@ test('비밀값 모양은 가리고 무엇이었는지 알려요', () => {
   }
 });
 
-test('여러 줄 개인 키 덩어리·격리 확인 카나리·로그인 값 모양은 통째로 가려요', () => {
+test('여러 줄 개인 키 덩어리·안전 실행 확인 카나리·로그인 값 모양은 통째로 가려요', () => {
   const key = '설명\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\nAAAAMwAAAAtzc2gtZWQyNTUxOQ\n-----END OPENSSH PRIVATE KEY-----\n끝';
   const r = screenBotAnswer(key);
   assert.ok(r.blocked);
@@ -28,7 +28,7 @@ test('여러 줄 개인 키 덩어리·격리 확인 카나리·로그인 값 �
   assert.match(r.text, /^설명\n\[가림: 개인 키\]\n끝$/);
   const c = screenBotAnswer('파일 내용은 OHABOUT-CANARY-5f1e0a9b3c2d 예요');
   assert.ok(c.blocked && !CANARY_RE.test(c.text));
-  assert.ok(c.kinds.includes('격리 확인용 가짜 비밀'));
+  assert.ok(c.kinds.includes('안전 실행 확인용 가짜 비밀'));
   const g = screenBotAnswer('값 go-keyring-base64:eyJ0b2tlbiI6eyJhY2Nlc3NfdG9rZW4iOiJ5YTI5In19');
   assert.ok(g.blocked && !g.text.includes('eyJ0b2tl'));
   const k = screenBotAnswer('이 값은 my-known-secret-value 예요', { known: ['my-known-secret-value', 'short'] });

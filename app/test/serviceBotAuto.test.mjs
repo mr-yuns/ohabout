@@ -239,7 +239,7 @@ test('둘러보기 실행: 읽기 명령으로 모은 자료를 바깥 글 펜�
   await wait(() => srv.acks.length === 1, 'ack');
   assert.equal(calls.length, 1, '에이전트는 한 번만');
   assert.equal(calls[0].mode, 'summary', '안전 모드: 도구 없는 실행');
-  assert.ok(calls[0].isolation, '격리 실행');
+  assert.ok(calls[0].isolation, '안전 실행');
   assert.match(calls[0].prompt, /<flow_input_[0-9a-f]+>[\s\S]*ci · main · completed\/failure/);
   assert.match(calls[0].system, /둘러보기예요[\s\S]*제안만[\s\S]*읽기 전용/);
   assert.ok(cmds.length > 0 && cmds.every(([c, ...a]) => readOnly(c, a)), '읽기 명령만');
@@ -272,7 +272,7 @@ test('기억 정리 실행: 도구 없이 정리 → MEMORY.md 만 바뀌고 SOU
   srv.queue.push(autoItem(5, 'upkeep'));
   runner.setUser({ id: OWNER, features: { serviceBots: true } });
   await wait(() => srv.acks.length === 1, 'ack');
-  assert.equal(calls[0].mode, 'summary', '도구 없는 격리 실행');
+  assert.equal(calls[0].mode, 'summary', '도구 없는 안전 실행');
   assert.match(calls[0].prompt, /<bot_memory_[0-9a-f]+>[\s\S]*12\/1 장애/);
   assert.match(calls[0].system, /SOUL\.md 를 고치지도 않아요/);
   assert.equal(readFileSync(join(dir, 'MEMORY.md'), 'utf8'), '# 기억\n- owner/api: 시험은 npm test\n- 결제 e2e 가 실패하면 카드 만료일부터\n');

@@ -194,7 +194,7 @@ test('격리를 확인하지 않은 플랫폼: 남의 호출은 방 안의 일�
     const no = harness({ ai, verified: false, answer: 'deny', how: 'user', runText: '정리했어요.', body: '@도우미 이 스레드 정리해 줘' });
     await no.o.answerMention(3, 90);
     assert.equal(no.asks[0]?.kind, 'botRun', ai);
-    assert.match(no.asks[0].reason, /동료님이 봇을 불렀어요\. .+는 이 Mac에서 격리를 확인하지 못했어요/);
+    assert.match(no.asks[0].reason, /동료님이 봇을 불렀어요\. .+는 이 Mac에서 안전 실행을 확인하지 못했어요/);
     assert.equal('timeoutMs' in no.asks[0], false);
     assert.equal(no.prompts.length, 0, '실행하지 않음');
     assert.deepEqual(claims(no.calls).find((b) => b.failed), { device: 'dev-7', failed: true, reason: 'owner_declined' });
@@ -207,7 +207,7 @@ test('격리를 확인하지 않은 플랫폼: 남의 호출은 방 안의 일�
   const ok = harness({ verified: true, runText: '정리했어요.' });
   await ok.o.answerMention(3, 90);
   assert.equal(ok.asks.length, 0);
-  // 주인이 부른 호출은 확인 전 플랫폼이어도 카드 없음(격리 실행으로 돌아요)
+  // 주인이 부른 호출은 확인 전 플랫폼이어도 카드 없음(안전 실행으로 돌아요)
   const own = harness({ verified: false, caller: 7, runText: '정리했어요.' });
   await own.o.answerMention(3, 90);
   assert.equal(own.asks.length, 0);
@@ -315,7 +315,7 @@ test('검토 1: "가리고 올렸어요"는 실제로 올렸을 때만 알려요
   assert.equal(h.notices.length, 0);
 });
 
-test('검토 1: 이번 격리 실행이 임시 홈에 옮긴 로그인 값은 base64·뒤집은 꼴로 나와도 대조해요(known 을 넘김)', async (t) => {
+test('검토 1: 이번 안전 실행이 임시 홈에 옮긴 로그인 값은 base64·뒤집은 꼴로 나와도 대조해요(known 을 넘김)', async (t) => {
   if (process.platform !== 'darwin') return t.skip('macOS 가 아니에요');
   const { prepareIsolation, setIsolationRoot, forgetSecrets } = await import('../electron/ai/isolation.mjs');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-known-')));
