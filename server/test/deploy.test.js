@@ -390,6 +390,18 @@ test('검증 이미지의 커밋이 다르면 기존 서버를 중지하지 않�
   assert.equal(w.container(NAME).running, true);
 });
 
+test('상위 폴더(/srv)에 쓸 수 없어도, 이미 있는 서버 폴더 안에 입력을 올려 배포하고 입력 폴더를 남기지 않는다', opts, (t) => {
+  const w = world({ layout: 'new', extras: true });
+  const srv = join(w.root, 'srv');
+  chmodSync(srv, 0o555); // 운영 호스트의 /srv 처럼 배포 계정이 쓸 수 없게
+  t.after(() => { chmodSync(srv, 0o755); rmSync(w.root, { recursive: true, force: true }); });
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(at(r.calls, `create --name ${NAME}-new`) >= 0, r.calls.join('\n'));
+  assert.deepEqual(w.ls(srv).filter((name) => name.startsWith('.')), []);
+  assert.deepEqual(w.ls(w.base).filter((name) => name.startsWith('.deploy-input.')), []);
+});
+
 test('아무것도 없는 새 서버: 멈출 것 없이 처음 올리고 room.env 를 만듦', opts, () => {
   const fresh = world({ layout: 'none' });
   const f = fresh.run();

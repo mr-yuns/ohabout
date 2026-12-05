@@ -102,15 +102,21 @@ if [ -n "$CANDIDATE_ARCHIVE$CANDIDATE_ID$CANDIDATE_COMMIT" ]; then
   fi
 fi
 # 실행마다 별도 폴더에 입력을 올립니다. 호스트 잠금을 얻은 실행만 공용 소스와 Docker 상태를 바꿉니다.
-# 입력 폴더는 서버 폴더 옆(같은 상위 폴더)에 둡니다. 잠금을 얻기 전에 서버 폴더를 만들지 않아야 예전 폴더를 그 이름으로 옮길 수 있습니다.
+# 입력 폴더 자리: 서버 폴더가 이미 (링크가 아닌 실제 폴더로) 있고 옛 폴더를 옮기지 않으면 그 안(.deploy-input.*)에 둡니다.
+# 상위 폴더(예: /srv)는 보통 root 만 쓸 수 있어서, 배포 계정이 쓸 수 있는 서버 폴더 안이 안전합니다.
+# 서버 폴더가 아직 없거나 옛 폴더를 옮길 때(ROOM_MOVE_FROM)는 옆(같은 상위 폴더의 .ohabout-deploy-input.*)에 둡니다.
+# 잠금을 얻기 전에 서버 폴더를 만들지 않아야 예전 폴더를 그 이름으로 옮길 수 있기 때문입니다(이때는 상위 폴더에 쓸 수 있어야 함).
 UPLOAD_ID="$(mktemp -d "${TMPDIR:-/tmp}/ohabout-deploy.XXXXXXXX")"
-STAGED="$(dirname "$BASE")/.ohabout-deploy-input.${UPLOAD_ID##*.}"
+RUN_ID="${UPLOAD_ID##*.}"
 rmdir "$UPLOAD_ID"
 printf -v BASE_ARG '%q' "$BASE"
-printf -v STAGED_ARG '%q' "$STAGED"
 printf -v PARENT_ARG '%q' "$(dirname "$BASE")"
 printf -v MOVE_FROM_ARG '%q' "$MOVE_FROM"
-"$SSH" "$HOST" "umask 077; mkdir -p $PARENT_ARG && mkdir $STAGED_ARG && mkdir $STAGED_ARG/source"
+STAGED="$("$SSH" "$HOST" "umask 077
+if [ -z $MOVE_FROM_ARG ] && [ -d $BASE_ARG ] && [ ! -L $BASE_ARG ]; then s=$BASE_ARG/.deploy-input.$RUN_ID; else mkdir -p $PARENT_ARG && s=$PARENT_ARG/.ohabout-deploy-input.$RUN_ID; fi
+mkdir \"\$s\" && mkdir \"\$s/source\" && printf '%s\\n' \"\$s\"")"
+[ -n "$STAGED" ] || { echo "배포 입력 폴더를 만들지 못했어요." >&2; exit 1; }
+printf -v STAGED_ARG '%q' "$STAGED"
 cleanup_upload() { "$SSH" "$HOST" "rm -rf -- $STAGED_ARG" >/dev/null 2>&1 || true; }
 trap cleanup_upload EXIT
 tar czf - Dockerfile package.json package-lock.json src 2>/dev/null | "$SSH" "$HOST" "tar xzf - -C $STAGED_ARG/source 2>/dev/null"
