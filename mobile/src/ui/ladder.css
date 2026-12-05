@@ -1,0 +1,28 @@
+/* 사다리 카드와 만들기 시트(Ladder.jsx). 색·둥글기는 공용 토큰, 참가자 색만 고정 팔레트(--c) */
+.ladder-card { margin-top: 6px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-card); max-width: 100%; }
+.ladder-head { display: flex; align-items: center; margin-bottom: 10px; }
+.ladder-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; }
+.ladder-title { margin: 0 0 10px; font-size: var(--fs-base); font-weight: 600; }
+.ladder-cols { display: grid; grid-template-columns: repeat(var(--ladder-n), minmax(0, 1fr)); gap: 6px; }
+.ladder-player, .ladder-result { min-height: 32px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 30px; }
+.ladder-player.on { border-color: var(--c); color: var(--c); }
+.ladder-result { background: var(--chip); border-color: transparent; color: var(--sub); }
+.ladder-result.on { background: var(--surface); border-color: var(--c); color: var(--c); font-weight: 600; }
+.ladder-stage { position: relative; margin: 6px 0; }
+.ladder-svg { display: block; width: 100%; height: auto; }
+.ladder-line { stroke: var(--muted); stroke-width: 1.5; }
+.ladder-svg.covered .ladder-line { stroke: var(--line); }
+.ladder-path { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.ladder-cover-text { position: absolute; inset: 22% 8%; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: var(--r-md); background: color-mix(in srgb, var(--chip) 70%, transparent); color: var(--sub); font-size: var(--fs-md); text-align: center; }
+.ladder-summary { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-md); }
+.ladder-summary li { display: inline-flex; align-items: center; gap: 4px; color: var(--c); }
+.ladder-foot { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--sub); font-size: var(--fs-md); }
+.ladder-grow { flex: 1; }
+.ladder-all { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); }
+.ladder-field { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: var(--fs-md); color: var(--sub); }
+.ladder-field input, .ladder-edit-row input { min-height: 44px; min-width: 0; padding: 0 12px; border: 0; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: 16px; }
+.ladder-edit { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.ladder-edit-h { font-size: var(--fs-md); color: var(--sub); }
+.ladder-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 32px; align-items: center; gap: 6px; }
+.ladder-edit-gap { width: 32px; }
+.ladder-add { align-self: flex-start; gap: 4px; }

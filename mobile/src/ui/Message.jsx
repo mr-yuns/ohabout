@@ -23,6 +23,7 @@ import { systemText } from '@core/systemText.mjs';
 import { parseActivityDraft } from '@app/lib/activityDraft.js';
 import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
 import { GameCard } from './Game.jsx';
+import { LadderCard } from './Ladder.jsx';
 
 import ActivityPreview from './ActivityPreview.jsx';
 import HandoffCard from './HandoffCard.jsx';
@@ -299,7 +300,9 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   // 내가 직접 쓴 일반 글(카드가 아닌 글)은 오른쪽 말풍선. 스레드 화면은 Mac 처럼 모두 왼쪽 그대로 둡니다.
   // 대화방 게임 카드(본문 대신 카드, Mac 과 같은 틀). 내 글이어도 말풍선이 아닌 카드라 왼쪽 줄로 그려요.
   const game = m.kind === 'chat' && !m.deleted && !m.locked && m.meta?.game?.type ? m.meta.game : null;
-  const right = !card && !game && !inThread && !m.authorIsAi && m.authorId === me.id;
+  // 사다리 게임: 본문 대신 사다리 카드(이름을 눌러 타요). 고칠 수 없고, 내 글이어도 말풍선이 아닌 카드라 왼쪽 줄로 그려요.
+  const ladder = m.kind === 'chat' && !m.deleted && !m.locked && Array.isArray(m.meta?.ladder?.players) ? m.meta.ladder : null;
+  const right = !card && !game && !ladder && !inThread && !m.authorIsAi && m.authorId === me.id;
   const shownFiles = !m.deleted && !m.locked && files.length > 0;
 
   // 답장 원문: 본문 위에 왼쪽 가는 선과 함께 "○○에게 답장"·원문 한 줄. 누르면 원문으로 갑니다.
@@ -432,7 +435,8 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
             : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
               : (
                 <>
-                  {game ? <GameCard m={m} meta={game} room={room} me={me} people={people} letters={letters} toast={toast} canPost={canPost} onThread={!inThread && onThread ? () => onThread(m) : null} />
+                  {ladder ? <LadderCard ladder={ladder} />
+                    : game ? <GameCard m={m} meta={game} room={room} me={me} people={people} letters={letters} toast={toast} canPost={canPost} onThread={!inThread && onThread ? () => onThread(m) : null} />
                     : svcCard ? <SvcRunCard m={m} names={names} me={me} />
                     : bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? m.body} names={names} me={me.name} /> : null}
                   {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}

@@ -14,6 +14,7 @@ import { viewKind } from './FileViewer.jsx';
 import { replyHead } from './replyHead.js'; // 입력창 답장 머리도 글 줄과 같은 말: 봇 글은 '○○님의 봇에게 답장', 원문은 투표 원문(JSON) 없이 한 줄
 import './conversations.css';
 import { GamePickerSheet, GameSetupSheet } from './Game.jsx';
+import { LadderSheet } from './Ladder.jsx';
 import { askableMembers, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { mentionChoices, pickMentionEdit } from './roomDraft.js';
@@ -355,7 +356,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         {tools.includes('mention') ? <SheetAction icon="At" sub="이름을 선택해 알림을 보내요" onClick={insertAt}>사람 부르기</SheetAction> : null}
       </Sheet>
       <GamePickerSheet open={gameMenu === 'pick'} room={room} roomId={roomId} dm={dm} onClose={() => setGameMenu(null)} onPick={(type) => setGameMenu(type)} />
-      <GameSetupSheet open={!!gameMenu && gameMenu !== 'pick'} room={room} roomId={roomId} type={gameMenu && gameMenu !== 'pick' ? gameMenu : null} members={members} me={me} dm={dm} toast={toast} onClose={() => setGameMenu(null)} />
+      <GameSetupSheet open={!!gameMenu && gameMenu !== 'pick' && gameMenu !== 'ladder'} room={room} roomId={roomId} type={gameMenu && gameMenu !== 'pick' && gameMenu !== 'ladder' ? gameMenu : null} members={members} me={me} dm={dm} toast={toast} onClose={() => setGameMenu(null)} />
+      <LadderSheet open={gameMenu === 'ladder'} room={room} roomId={roomId} dm={dm} members={members} me={me} toast={toast} onClose={() => setGameMenu(null)} />
       <Sheet open={emojiMenu} onClose={() => setEmojiMenu(false)} title="이모지 추가">
         {emojiMenu && <EmojiPicker onPick={insertEmoji} />}
       </Sheet>
