@@ -79,6 +79,8 @@ try {
   await mac2.shows('.ob-eyebrow', '새 Mac');
   if ((await mac2.read(`document.querySelectorAll('.ob-prog button').length`)) !== 2) throw new Error('새 Mac 은 에이전트·알림 두 단계만이어야 해요');
   await mac2.has('.ob-agtool', 40000);
+  await next(mac2);
+  await mac2.shows('.ob-title', '놓치지 않게');
   await mac2.click('처음 설정 닫기', '.ob button');
   await mac2.click('그만두기', '.modal button');
   await mac2.gone(sheet);
@@ -90,10 +92,9 @@ try {
   await mac2b.click('이어 하기', '.ob-resume button');
   await mac2b.has(sheet);
   await mac2b.shows('.ob-eyebrow', '이어서 할게요');
-  await mac2b.has('.ob-agtool', 40000);
+  await mac2b.shows('.ob-title', '놓치지 않게'); // 그만둔 단계에서 이어 함
   await next(mac2b);
-  await mac2b.shows('.ob-title', '놓치지 않게');
-  await next(mac2b);
+  await mac2b.shows('.ob-title', '준비가 끝났어요');
   await next(mac2b, 'ohabout 시작하기');
   await mac2b.gone(sheet);
   if (await mac2b.read(`!!document.querySelector('.ob-check')`)) throw new Error('새 Mac 에서는 시작 목록이 뜨지 않아야 해요(계정 설정을 이미 끝냈음)');

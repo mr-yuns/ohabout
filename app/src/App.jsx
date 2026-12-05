@@ -22,7 +22,7 @@ import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
-import { MAC_FLOWS, accountAfter, accountUsed, cleanSetupMac, decideSetup, resumeProgress } from '../core/onboarding.mjs';
+import { MAC_FLOWS, accountAfter, accountUsed, decideSetup, resumeProgress } from '../core/onboarding.mjs';
 import Onboarding, { ResumeCard, StartList } from './components/Onboarding.jsx';
 import { createKeyedWriter } from '../core/settingsWriter.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
@@ -1420,12 +1420,13 @@ export default function App() {
   const setupSaved = useRef('');
   useEffect(() => {
     if (!setupDecision) return;
-    // 키가 없는 기존 계정은 조용히 끝남으로 적어 둡니다(한 번만).
-    const mark = `${userId}:${setupDecision.saveAccount ? 'a' : ''}${setupDecision.saveDevice ? 'd' : ''}`;
-    if ((setupDecision.saveAccount || setupDecision.saveDevice) && setupSaved.current !== mark) {
-      setupSaved.current = mark;
-      if (setupDecision.saveAccount) savePrefs({ onboarding: setupDecision.saveAccount });
-      if (setupDecision.saveDevice) writeSetupMac(setupDecision.saveDevice);
+    // 키가 없는 기존 계정은 조용히 끝남으로 적어 둡니다(계정마다 한 번). 이 Mac 기록을 먼저 적고 계정을 적어야, 그 사이에 "새 Mac" 처음 설정이 잠깐 뜨지 않아요.
+    if ((setupDecision.saveAccount || setupDecision.saveDevice) && setupSaved.current !== userId) {
+      setupSaved.current = userId;
+      (async () => {
+        if (setupDecision.saveDevice) await writeSetupMac(setupDecision.saveDevice);
+        if (setupDecision.saveAccount) await savePrefs({ onboarding: setupDecision.saveAccount });
+      })();
     }
     if (setupDecision.kind === 'full' || setupDecision.kind === 'device') {
       setSetupOpen((cur) => cur || { flow: setupDecision.flow, step: MAC_FLOWS[setupDecision.flow][0], resumed: false, replay: false });
@@ -1443,12 +1444,17 @@ export default function App() {
     if (done === 'profile' || done === 'look') saveOnboarding({ [done]: true });
     else if (setupOpen?.flow === 'full' && !prefs.onboarding) saveOnboarding({}); // 시작하면 계정 기록을 만들어 둠(도중에 테마를 바꿔도 기존 계정으로 오해하지 않게)
   }, [setupOpen, writeSetupMac, saveOnboarding, prefs.onboarding]);
-  const setupFinish = useCallback((skipped) => {
+  const finishing = useRef(false);
+  const setupFinish = useCallback(async (skipped) => {
+    if (finishing.current) return;
+    finishing.current = true;
     const flow = setupOpen?.flow;
+    // 이 Mac 기록을 먼저 끝남으로 적고 계정을 적어요(순서가 거꾸로면 그 사이에 이 Mac 처음 설정이 다시 뜸).
     if (!setupOpen?.replay) {
-      if (flow === 'full') saveOnboarding({ done: true });
-      writeSetupMac({ flow, step: '', quit: false, done: true, list: { done: [], closed: flow !== 'full' } });
+      await writeSetupMac({ flow, step: '', quit: false, done: true, list: { done: [], closed: flow !== 'full' } });
+      if (flow === 'full') await saveOnboarding({ done: true });
     }
+    finishing.current = false;
     setSetupOpen(null);
     if (skipped) notify('남은 설정은 설정에서 언제든 할 수 있어요.', null, 'info');
   }, [setupOpen, saveOnboarding, writeSetupMac, notify]);
