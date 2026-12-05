@@ -804,7 +804,6 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onToast }) {
         )}
         <KeywordRow keywords={prefs.notifyKeywords} onPrefs={onPrefs} />
       </div>
-      <MuteExceptions rooms={rooms} onRoomMute={onRoomMute} />
       <h3>Dock</h3>
       <div className="set-rows">
         <div className="set-row">
@@ -816,6 +815,7 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onToast }) {
           <Toggle checked={prefs.dockBounce !== false} onChange={(v) => onPrefs({ dockBounce: v })} label="Dock 아이콘 흔들기" />
         </div>
       </div>
+      <MuteExceptions rooms={rooms} onRoomMute={onRoomMute} />
     </>
   );
 }
@@ -854,32 +854,36 @@ function Appearance({ prefs, onPrefs }) {
   // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
   const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
   return (
-    <div className="set-look">
+    <>
       <h2>화면</h2>
       <p className="set-sub">메시지가 보이는 모양을 내게 맞춰요. 테마는 휴대폰 앱과 함께 바뀌어요.</p>
+      <div className="set-look">
       <div className="set-look-c">
       <div className="set-rows">
-        <div className="set-row">
+        <div className="set-row stack">
           <SetTitle title="밝기" />
-          <div className="theme-mode"><Seg value={theme.mode} onChange={(mode) => setTheme({ mode })} options={THEME_MODE_OPTIONS} aria-label="밝기" /></div>
+          <div className="set-ttiles" role="radiogroup" aria-label="밝기">
+            {THEME_MODE_OPTIONS.map((o) => (
+              <button key={o.value} type="button" role="radio" aria-checked={theme.mode === o.value} className={`set-ttile${theme.mode === o.value ? ' on' : ''}`} onClick={() => setTheme({ mode: o.value })}>
+                <span className="set-tthumb">{o.value === 'system' ? <><i data-m="light" /><i data-m="dark" /></> : <i data-m={o.value} />}</span>{o.label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="set-row stack">
           <SetTitle title="강조색" desc="주 단추, 선택한 항목, 멘션에 쓰여요. 9가지 중에서 선택하거나 직접 정할 수 있어요." />
           <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
         </div>
-        <div className="set-row">
-          <SetTitle title="창 뒤 비침" desc={prefs.windowVibrancyBlocked ? 'Mac의 투명도 줄이기가 켜져 있어 사용할 수 없어요.' : '바탕화면이 창 뒤로 은은하게 비쳐요. 이 Mac에만 적용돼요.'} />
-          <Toggle checked={prefs.windowVibrancy === true && !prefs.windowVibrancyBlocked} disabled={prefs.windowVibrancyBlocked === true} onChange={(v) => onPrefs({ windowVibrancy: v })} label="창 뒤 비침" />
-        </div>
       </div>
+      <h3>채널</h3>
       <div className="set-rows">
-        <div className="set-row">
-          <SetTitle title="링크 미리보기" desc="메시지에 든 주소의 제목과 그림을 카드로 보여 줘요." />
-          <Toggle checked={prefs.linkPreview !== false} onChange={(v) => onPrefs({ linkPreview: v })} label="링크 미리보기" />
-        </div>
         <div className="set-row">
           <SetTitle title="메시지 간격 줄이기" desc="메시지 사이 여백을 줄여 한 화면에 더 많이 보여요." />
           <Toggle checked={prefs.compactChat === true} onChange={(v) => onPrefs({ compactChat: v })} label="메시지 간격 줄이기" />
+        </div>
+        <div className="set-row">
+          <SetTitle title="링크 미리보기" desc="메시지에 든 주소의 제목과 그림을 카드로 보여 줘요." />
+          <Toggle checked={prefs.linkPreview !== false} onChange={(v) => onPrefs({ linkPreview: v })} label="링크 미리보기" />
         </div>
         <div className="set-row">
           <SetTitle title="글자 크기" desc={`메시지 글자 크기 ${fontSize} (${CHAT_FONT.min}~${CHAT_FONT.max}, 기본 ${CHAT_FONT.base}). 메뉴의 보기와 ⌘− ⌘+ ⌘0 으로도 바꿔요. 이 Mac에만 적용돼요.`} />
@@ -893,12 +897,20 @@ function Appearance({ prefs, onPrefs }) {
           </span>
         </div>
       </div>
+      <h3>창</h3>
+      <div className="set-rows">
+        <div className="set-row">
+          <SetTitle title="창 뒤 비침" desc={prefs.windowVibrancyBlocked ? 'Mac의 투명도 줄이기가 켜져 있어 사용할 수 없어요.' : '바탕화면이 창 뒤로 은은하게 비쳐요. 이 Mac에만 적용돼요.'} />
+          <Toggle checked={prefs.windowVibrancy === true && !prefs.windowVibrancyBlocked} disabled={prefs.windowVibrancyBlocked === true} onChange={(v) => onPrefs({ windowVibrancy: v })} label="창 뒤 비침" />
+        </div>
+      </div>
       </div>
       <aside className="set-look-pv" aria-label="미리보기">
         <span className="set-cap"><Icon.Eye size={13} />미리보기 · 고르면 바로 바뀌어요</span>
         <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} />
       </aside>
-    </div>
+      </div>
+    </>
   );
 }
 
