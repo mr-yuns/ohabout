@@ -102,6 +102,15 @@ export function fixMemoTimes(db) {
     db.prepare('UPDATE memos SET created_at = ?, updated_at = ? WHERE id = ?').run(iso, iso, row.id);
   });
 }
+// 이 Mac 의 에이전트 작업(화면 촬영에서 에이전트 목록에 보이게 하는 지어낸 세션). ago 는 NOW 로부터 분 단위.
+export const SESSIONS = [
+  { ai: 'codex', title: '배포 준비 작업 공간', cwd: '/Users/me/real-shop', ago: 0 },
+  { ai: 'claude', title: '로그인 화면 접근성 점검', cwd: '/Users/me/ohabout', ago: 5 },
+  { ai: 'claude', title: 'API 응답 캐시 헤더 정리', cwd: '/Users/me/api-gateway', ago: 20 },
+  { ai: 'claude', title: '결제 모듈 캐시 비우는 순서 정리', cwd: '/Users/me/real-shop', ago: 1 },
+  { ai: 'claude', title: '만날 장소 비교하기', cwd: '/Users/me/memo', ago: 60 },
+  { ai: 'claude', title: '움직임 토큰 이름 정리', cwd: '/Users/me/ohabout', ago: 24 * 60 },
+];
 export const GROUPS = [['출시', ['deploy', 'ops']], ['디자인', ['design']]];
 // 기준에는 있지만 앱에서 만들 수 없어 넣지 못한 것(보고용)
 export const GAPS = [

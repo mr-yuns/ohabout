@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createRoomServer } from '../../server/src/server.js';
+import { NOW, SESSIONS } from './shotWorld.mjs';
 
 // 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
 const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
@@ -45,7 +46,10 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
   const h = { root, server: null, serverUrl: '', children: [] };
 
   h.writeFakes = async () => {
-    await writeFile(join(root, 'sessions.mjs'), 'export const api = { listClaude: async()=>[], listCodex: async()=>[], listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };');
+    // 촬영용 지어낸 세션(shotWorld.mjs SESSIONS): Claude·Codex 목록에 나눠 넣어 에이전트 목록이 비지 않게 함(시각은 기준 날짜 NOW 에서 거꾸로)
+    const claude = SESSIONS.filter((x) => x.ai === 'claude').map((x, i) => ({ sessionId: `00000000-0000-4000-8000-00000000000${i + 1}`, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
+    const codex = SESSIONS.filter((x) => x.ai === 'codex').map((x, i) => ({ id: `00000000-0000-4000-8000-0000000000a${i + 1}`, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
+    await writeFile(join(root, 'sessions.mjs'), `export const api = { listClaude: async()=>${JSON.stringify(claude)}, listCodex: async()=>${JSON.stringify(codex)}, listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };`);
     await writeFile(join(root, 'ai.mjs'), 'export async function run() { throw new Error("이 검사는 AI를 실행하지 않습니다."); }');
   };
 

@@ -50,6 +50,8 @@ const SEED = `(async () => {
     const shift = ${NOW} - Date.now();
     const RealDate = Date;
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
+    // 이 Mac 에 로그인된 에이전트를 연결한 상태(에이전트 목록·홈의 연결 안내가 연결 뒤 모습). 연결 안 한 상태가 필요한 장면은 장면 steps 에서 해제.
+    try { await window.room.connectLocalAgents('all'); } catch (e) { out.connectError = String(e.message || e); }
     for (const m of ${JSON.stringify(MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
@@ -109,6 +111,7 @@ try {
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
     await delay(SETTLE);
     try { await steps(ui, scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
+    await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await session.send('Page.captureScreenshot', { format: 'png' });

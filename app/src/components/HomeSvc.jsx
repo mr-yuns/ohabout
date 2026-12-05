@@ -115,7 +115,7 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
   const groups = useMemo(() => (full ? null : homeSvcGroups({ enabled: svc.enabled, bots: svc.bots, runs: svc.runs, triggers: svc.triggers, roomOk, roomTitle, now })),
     [full, svc.enabled, svc.bots, svc.runs, svc.triggers, roomOk, roomTitle, now]);
   const others = groups ? groups.counts.live + groups.counts.soon + groups.counts.recent : 0;
-  if (!full && !res.total && !others) return null;
+  if (!full && !res.total && !others) return <BoardSection id="svcbot" title="서비스 봇" link="모두 보기" onLink={() => onOpenSvc({})}><div className="board-empty">아직 실행한 서비스 봇이 없어요.</div></BoardSection>;
   const { items, counts } = res;
   const kinds = HOME_SVC_KINDS.filter((k) => k.id === 'all' || k.id === res.kind || counts[k.id] > 0);
   const suggest = (it, action) => run(it.key, async () => {
