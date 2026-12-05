@@ -120,8 +120,8 @@ test('로그인 화면 안내: 직접 로그아웃했으면 안내를 띄우지 
 });
 
 test('열쇠를 기다리는 방의 안내: 한 줄로 짧게', () => {
-  assert.equal(keyWaitText(null), '다른 구성원이 접속하면 자동으로 보여요.');
-  assert.equal(keyWaitText({ scope: 'room', making: true, review: false, names: [] }), '다른 구성원이 접속하면 자동으로 보여요.');
+  assert.equal(keyWaitText(null), '다른 구성원이 접속하거나 승인하면 보여요. 비밀번호를 다시 정했다면 원래 쓰던 기기에서 확인해 주세요.');
+  assert.equal(keyWaitText({ scope: 'room', making: true, review: false, names: [] }), '다른 구성원이 접속하거나 승인하면 보여요. 비밀번호를 다시 정했다면 원래 쓰던 기기에서 확인해 주세요.');
   assert.equal(keyWaitText({ scope: 'room', making: false, review: false, names: ['가온', '나래'] }), '가온, 나래 님 중 한 명이 접속하면 자동으로 보여요.');
   assert.equal(keyWaitText({ scope: 'room', making: false, review: true, names: ['가온', '나래'] }), '가온, 나래 님 중 한 명이 승인하면 보여요.');
   assert.equal(keyWaitText({ scope: 'space', making: false, review: true, names: ['가온'] }), '가온 님이 승인하면 보여요.');

@@ -1731,7 +1731,7 @@ export class FlowRunner {
       if (!task) throw friendly('할 일을 찾을 수 없어요.', 'no_task');
       if (task.ownerId !== o.me.id) throw friendly('내가 맡은 할 일만 작업 공간에서 진행할 수 있어요.', 'not_task_owner');
       if (givenTask(task, o.me.id)) throw friendly('분담 요청은 먼저 승인해 주세요.', 'not_approved');
-      if (task.locked) throw friendly('메시지를 기다리는 중이에요. 다른 구성원이 접속하면 자동으로 보여요.', 'locked');
+      if (task.locked) throw friendly('메시지를 기다리는 중이에요. 다른 구성원이 접속하거나 승인하면 보여요.', 'locked');
       if (!['todo', 'doing', 'waiting'].includes(task.status)) throw friendly('이미 끝난 할 일이에요.', 'bad_status');
       // 차례가 넘어간 뒤 늦게 누른 [시작]: 지난 단계(방문)의 할 일은 시작하지 않아요
       const cur = snap.room && !snap.room.archived ? currentStage(snap.room) : null;

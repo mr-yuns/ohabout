@@ -3265,7 +3265,7 @@ export class Orchestrator extends EventEmitter {
     const { message: question } = await this.conn.api('GET', `/api/rooms/${roomId}/messages/${questionId}`);
     if (!question || question.kind !== 'question' || question.deleted) return;
     // 풀지 못한 질문에는 답을 만들지 않습니다(내용 없이 AI 를 돌리지 않게).
-    if (question.locked) throw friendly(question.locked === 'waiting' ? '메시지를 기다리는 중이에요. 다른 구성원이 접속하면 자동으로 보여요.' : '질문을 열 수 없어요.');
+    if (question.locked) throw friendly(question.locked === 'waiting' ? '메시지를 기다리는 중이에요. 다른 구성원이 접속하거나 승인하면 보여요.' : '질문을 열 수 없어요.');
     const asker = `${question.authorName}${question.authorIsAi ? '님의 봇' : ' 님'}${question.authorRole ? ` (${question.authorRole})` : ''}`;
     const needsDecision = !!question.meta?.needsDecision;
     // 질문과 그 스레드에 붙은 첨부를 이 Mac 의 앱 전용 임시 폴더로 내려받습니다. 조사가 끝나면(성공·실패·중지 모두) 지웁니다.
@@ -3565,7 +3565,7 @@ export class Orchestrator extends EventEmitter {
     const { message } = await this.conn.api('GET', `/api/rooms/${roomId}/messages/${draft.questionId}`);
     if (!current()) throw friendly('계정이나 채널이 바뀌어 답 처리를 멈췄어요.');
     if (!message || message.kind !== 'question' || message.deleted) throw Object.assign(friendly('원 질문이 삭제되어 답을 올릴 수 없어요.'), {code:'question_deleted'});
-    if (message.locked) throw friendly('메시지를 기다리는 중이에요. 다른 구성원이 접속하면 자동으로 보여요.');
+    if (message.locked) throw friendly('메시지를 기다리는 중이에요. 다른 구성원이 접속하거나 승인하면 보여요.');
     if (questionChanged(draft, message)) throw Object.assign(friendly(CHANGED_QUESTION), {code:'question_changed', currentQuestion:message});
     return message;
   }
