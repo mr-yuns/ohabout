@@ -18,8 +18,8 @@ test('찾기 칸 부품: 여는 단추(대화 목록 ⌘K)와 그 자리에서 �
   assert.match(shell, /^\.side-find-input:focus-within \{ background: var\(--surface\); border-color: var\(--accent\); box-shadow: var\(--ring\); \}/m);
 });
 
-test('홈·채널·다이렉트 메시지·알림 목록: 머리 아래 찾기 칸(⌘K)이 다섯 목록 모두 같은 자리(이름 거르기 칸·검색 아이콘 없음)', () => {
-  assert.match(side, /<ListFind placeholder="검색" kbd="⌘K" keyshortcuts="Meta\+K" onOpen=\{onSearch\} from=\{swapFrom\?\.find\} \/>/);
+test('홈·채널·다이렉트 메시지·알림 목록: 머리 아래 찾기 칸이 없음(⌘K 는 위 막대 입력창 칸이 맡음, 이름 거르기 칸·검색 아이콘 없음)', () => {
+  assert.doesNotMatch(side, /<ListFind|onSearch/);
   assert.doesNotMatch(side, /Icon\.Search|side-filter|filterOpen|toggleFilter/);
   // 즐겨찾기는 목록마다 그 종류만(채널 목록은 별표한 채널, 다이렉트 메시지 목록은 별표한 다이렉트 메시지)
   assert.match(side, /const ofKind = joined\.filter\(\(r\) => roomKind\(r\) === groupKind\);\n\s+const favorites = ofKind\.filter\(\(r\) => r\.favorite\);/);

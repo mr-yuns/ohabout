@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, Select } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
 import AgentFoot from './AgentFoot.jsx';
-import ListFind from './ListFind.jsx';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
 import RoomMenu from './RoomMenu.jsx';
@@ -118,7 +117,7 @@ function AgentWaitRow({ item, onOpen }) {
  * 묶음 순서는 키보드 이동(lib/roomNav.js sidebarOrder)과 같아요.
  */
 export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onSettings, onLoadArchived, onNewInSpace,
-  chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onSearch, onAgentSettings, onReadAll, canBeside = false,
+  chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null }) {
   const [showArchived, setShowArchived] = useState(false);
   const [folds, setFolds] = useState({}); // 공간 묶음의 접힘: 공간 번호 → 접힘 여부(처음 읽은 뒤에는 이 값을 씁니다)
@@ -323,7 +322,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       hidden={hidden} aria-label={list === 'home' ? '홈' : LIST_TITLE[list]} onAnimationEnd={onListAnimEnd(onMotionEnd)}>
       {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지·알림은 그 목록 이름. 오른쪽에 새로 만들기와 정렬과 보기(알림은 없음).
           정렬과 보기는 에이전트 목록의 '최근순' 고르기와 같은 부품(Select)·같은 메뉴에 '모두 읽음으로 표시'를 더한 것이고, 자리가 좁아 아이콘 단추로 엽니다.
-          새로 만들기(+)는 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기·계정은 왼쪽 막대(Rail)에 있습니다. */}
+          새로 만들기(+)는 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
       <ListHead title={headTitle} label={list === 'home' ? '홈' : LIST_TITLE[list]} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
         {list === 'home' && <IconButton label="새로 만들기" aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
         {list === 'channel' && <IconButton label="새 채널" shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}
@@ -336,9 +335,6 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
           <MenuItem icon={<Icon.Dm size={16} />} onClick={() => { setNewMenu(null); onNewDm(); }}>새 다이렉트 메시지</MenuItem>
         </Menu>
       )}
-      {/* 찾기 칸: 누르면 ⌘K 검색(채널·다이렉트 메시지 이름과 메시지)이 열려요. 다섯 목록 모두 같은 부품·자리(components/ListFind.jsx).
-          둘째 칸을 접어도 ⌘K 로 같은 검색이 열려요(막대의 검색 단추는 목록을 접었을 때만 보임). */}
-      {onSearch && <ListFind placeholder="검색" kbd="⌘K" keyshortcuts="Meta+K" onOpen={onSearch} from={swapFrom?.find} />}
 
       <div className="room-list" ref={listRef} onMouseEnter={() => setFrozen(sorted.map((r) => r.id))} onMouseLeave={() => setFrozen(null)}>
         {body}

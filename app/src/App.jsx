@@ -12,6 +12,7 @@ import { clearProfiles, rememberProfiles } from './lib/profiles.js';
 import Auth, { ConnectScreen } from './components/Auth.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Rail from './components/Rail.jsx';
+import TopBar from './components/TopBar.jsx';
 import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
 import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, toggleRoomInGroup, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
@@ -35,7 +36,7 @@ import { useChatDesk } from './lib/useChatDesk.js';
 import { chatDeskStorageKey } from './lib/chatDeskStorage.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
-import { canPair, coversDesks, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, railWidePx, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
+import { canPair, coversDesks, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
 import WorkDivider from './components/WorkDivider.jsx';
 import WorkDrop from './components/WorkDrop.jsx';
 import { chatActiveRoom, chatGeometry, chatLeaves, chatRooms, chatTabCount } from './lib/chatDesk.js';
@@ -87,7 +88,7 @@ import { foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
 import { SIDEBAR_SHORTCUT, readSidebarHidden, sidebarAttention, writeSidebarHidden } from './lib/sidebarPref.js';
 import { toggleInfoPane } from './components/SessionInfo.jsx';
-import { chatPaneMin, computeLayout, listFoldNeeded, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, AI_DEFAULT } from './lib/layout.js';
+import { chatPaneMin, computeLayout, listFoldNeeded, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, TOP_H, AI_DEFAULT } from './lib/layout.js';
 
 import MyTurnDialog from './dialogs/MyTurnDialog.jsx';
 import RemindDialog from './dialogs/RemindDialog.jsx';
@@ -134,9 +135,6 @@ import HomeBoard from './components/HomeBoard.jsx';
 import HomeSvc from './components/HomeSvc.jsx';
 import HomeMemo from './components/HomeMemo.jsx';
 import { ServiceBotsRoom } from './components/ServiceBotDialogs.jsx'; // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
-// 목록을 접었을 때 막대 너비: 신호등 값(--lights-start/end)은 preload 가 화면을 그리기 전에 한 번 넣으므로 처음 한 번 읽어 둬요.
-let railWideCache = 0;
-const railWide = () => railWideCache || (railWideCache = railWidePx((k) => getComputedStyle(document.documentElement).getPropertyValue(k)));
 
 const MISSED_MIN = 10; // 안 읽은 글이 이만큼 넘으면 "놓친 내용 요약"을 권합니다.
 const api = (...args) => window.room.api(...args);
@@ -442,7 +440,7 @@ export default function App() {
   const appRefCb = useCallback((el) => {
     appRef.current = el;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => setAppH(el.clientHeight));
+    const ro = new ResizeObserver((entries) => setAppH(Math.round(entries[0]?.contentRect.height ?? 0))); // 칸이 놓이는 높이: 위 막대 자리(padding-top)를 뺀 값
     ro.observe(el);
     return () => { ro.disconnect(); if (appRef.current === el) appRef.current = null; };
   }, []);
@@ -606,13 +604,13 @@ export default function App() {
   soloPanesRef.current = desk.panes;
   // 한 작업 공간(lib/workspace.js)의 지금 모습: 어느 책상이 보이는지·자리·비율(파생값은 workView 한 곳에서만). 창이 좁으면 포커스 책상만.
   const [workDrag, setWorkDrag] = useState(null); // 경계를 끄는 동안의 비율(놓으면 저장)
-  // 목록을 접으면 막대가 신호등 자리만큼 넓어져요(shell.css --rail-wide = --lights-end + --lights-start, macOS 26 이후 92). 상수 대신 그 값으로.
-  const workWidth = winW - (sideHidden ? railWide() : RAIL_W + sideColW);
+  // 목록을 접어도 막대 칸은 같은 너비(RAIL_W)예요.
+  const workWidth = winW - (RAIL_W + (sideHidden ? 0 : sideColW));
   // 좌우는 너비, 상하는 높이가 모자라면 그 방향으로는 두 책상을 놓을 수 없어요. 저장된 방향으로 둘 수 없으면 포커스 책상만(저장값은 그대로).
   // 좌우는 두 책상의 본문 최소 너비 합(pairNeed)도 들어가야 해요. 모자라면 예전처럼 포커스 책상만 보여요.
   const pairCols = !config.windowRoomId && canPair('columns', workWidth, winH, pairNeed(deskMins.chat, deskMins.agent));
   // 상하는 책상들이 놓이는 영역(.app)의 실제 높이로(경계를 끌 때 WorkDivider 가 재는 상자와 같은 높이). 처음 그리기 전에는 창 높이.
-  const workH = appH || winH;
+  const workH = appH || winH - TOP_H;
   const pairRows = !config.windowRoomId && canPair('rows', workWidth, workH);
   const workNarrow = !config.windowRoomId && !(work.dir === 'rows' ? pairRows : pairCols);
   // 옆에 놓기(숨은 표시·목록 줄 메뉴)는 지금 방향으로, 그 방향을 둘 수 없으면 둘 수 있는 방향으로(처음이면 좌우 오른쪽)
@@ -3562,10 +3560,13 @@ export default function App() {
       shown={config.windowRoomId ? !!homeShown : view.agent} onCollapse={view.show === 'both' ? () => workCtl.hide('agent') : null}>
     <div className={`app${list === 'svcbot' ? ' svc-view' : ''}${boardOn ? ' home-view' : ''}${prefs.compactChat ? ' compact-chat' : ''}${config.windowRoomId ? ' popout' : ''}${!config.windowRoomId && sideHidden ? ' side-hidden' : ''}${sideMotion ? ' list-moving' : ''}${view.show === 'both' ? ` work-both first-${view.first}${view.dir === 'rows' ? ' work-rows' : ''}` : ''}`} style={{ '--ovl-w': `${layout.overlay}px`, '--side-w': `${sideColW}px`, '--work-a': workRatio(workDrag ?? view.ratio, ...workSize(view)), '--work-b': 1 - workRatio(workDrag ?? view.ratio, ...workSize(view)),
       '--work-rows': `minmax(0, ${workRatio(workDrag ?? view.ratio, ...workSize(view))}fr) 0px minmax(0, ${1 - workRatio(workDrag ?? view.ratio, ...workSize(view))}fr)` }} ref={appRefCb}>
-      {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} spaces={spaces} spaceBadges={badges} spaceElsewhere={elsewhereBadge(rooms, space)} onSwitchSpace={(id) => switchSpace(id)}
-        onNewSpace={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSpaceSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })}
+      {/* 위 막대: 워크스페이스 칸 + 입력창 칸(누르면 ⌘K 찾기 창). 칸 자리는 목록 칸 너비(sideColW)와 창 너비로(lib/topBar.js). 별도 창에는 없어요. */}
+      {!config.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW={sideColW} winW={winW} onSearch={() => setOverlay({ type: 'search' })}
+        space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
+        onCreate={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })} /></ErrorBoundary>}
+      {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space}
         list={list} counts={railCounts(rooms)} turnCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
-        onList={showList} onSearch={() => setOverlay({ type: 'search' })} onSettings={() => setOverlay({ type: 'settings' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
+        onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={startUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
       {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
@@ -3578,7 +3579,7 @@ export default function App() {
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? { turn: turns, turnLoading: !turn && !turnLoad.error, turnError: turnLoad.error, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
           threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId) } : null}
-        onSearch={() => setOverlay({ type: 'search' })} onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
+        onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
       {/* 늘 그려 두고 채팅 목록을 보는 동안은 숨겨요: Home 이 떠 있는 동안(에이전트 탭이 있거나 에이전트 책상·목록을 보는 중)은 목록을 오가도

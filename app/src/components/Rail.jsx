@@ -1,14 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, BusyButton, Confirm, Dot, Icon, LoadingText, Menu, MenuItem, Seg, Tip } from '../ui.jsx';
-import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, useTheme } from './ThemePicker.jsx';
-import SpaceSwitcher from './SpaceSwitcher.jsx';
+import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, THEME_SHOWN_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 
-// 맨 왼쪽 얇은 아이콘 막대(48px, 단추 36px·아이콘 18px): 워크스페이스 ─ 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) · 알림 과 아래쪽의 업데이트 · 현재 접속자 · 내 계정.
-// 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail). 신호등 줄(위 48px)은 비워 두어 단추가 신호등 아래에 놓이지 않습니다.
+// 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · (서비스 봇) · 에이전트 · 알림 과 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
+// 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
 // countDot: 수를 큰 배지 대신 작은 점으로만 알리고(알림), 수는 말풍선과 읽어 주는 이름에 둡니다(countName: 수 앞에 붙는 이름, "알림 · 내 차례 5").
 function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, countDot = false, countName = '', children, className = '', ...rest }) {
   const count = badge > 99 ? '99+' : badge;
@@ -31,7 +30,7 @@ function RailButton({ label, shortcut = '', active = false, badge = 0, tone = ''
   );
 }
 
-// 내 계정 단추: 누르면 계정 메뉴(프로필·설정·개선 요청·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
+// 내 프로필 단추: 누르면 계정 메뉴(프로필·설정…·의견 보내기·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
 // 계정 전환: 이 Mac 에 로그인해 둔 다른 계정을 누르면 비밀번호 없이 바뀌고, '다른 계정 추가'는 지금 계정을 세워 두고 로그인 화면으로 갑니다.
 function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount }) {
   const [anchor, setAnchor] = useState(null);
@@ -52,8 +51,8 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
         <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label="계정 메뉴" className="rpop">
           <div className="prow"><span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 늘 접속 중 */}<i className="presence" /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span></div>
           <hr />
+          <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>설정…{whatsNewDot && onWhatsNew ? <Dot tone="accent" /> : null}</MenuItem>
           <MenuItem icon={<Icon.Chat size={16} />} onClick={go(onFeedback)}>의견 보내기</MenuItem>
-          <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>설정{whatsNewDot && onWhatsNew ? <Dot tone="accent" /> : null}</MenuItem>
           {onSwitchAccount && (
             <>
               <hr />
@@ -187,27 +186,49 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
 // 테마 단추(현재 접속자와 내 계정 사이): 누르면 바로 밝기·강조색을 고르는 작은 창. 설정 › 화면과 같은 부품·같은 저장(계정에 저장해 폰과 함께 씀).
 // 창 안은 메뉴 항목이 아니라 고르기 부품이라 방향키 이동(keyNav)을 쓰지 않아요(Seg·강조색 묶음이 스스로 방향키를 받음).
-function ThemeButton({ theme: saved, onTheme }) {
+function useSystemDark() {
+  const query = '(prefers-color-scheme: dark)';
+  const [dark, setDark] = useState(() => !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return undefined;
+    const on = () => setDark(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return dark;
+}
+function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
   const [anchor, setAnchor] = useState(null);
   const [theme, setTheme] = useTheme(saved, onTheme);
   const mode = THEME_MODE_OPTIONS.find((o) => o.value === theme.mode)?.label || '';
+  // '시스템'은 따로 고르는 칸이 아니라 "Mac 설정을 따르기" 체크예요. 따르는 동안 칸 표시는 지금 Mac 이 보여 주는 밝기를 따라가요.
+  const following = theme.mode === 'system';
+  const systemDark = useSystemDark(); // Mac 밝기가 바뀌면 단추 그림과 칸 표시도 따라 바뀌어요
+  const shown = following ? (systemDark ? 'dark' : 'light') : theme.mode;
   const accent = ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label || '';
   return (
     <>
       <RailButton label={`테마 · ${mode} · ${accent}`} className="rail-theme" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
-        <Icon.Contrast size={18} />
+        {shown === 'dark' ? <Icon.Moon size={18} /> : <Icon.Sun size={18} />}
       </RailButton>
       {anchor && (
         <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label="테마" className="rpop theme-pop">
-          <div className="menu-label rpop-head">테마<span>휴대폰 앱과 함께 바뀌어요</span></div>
+          <div className="menu-label rpop-head">밝기</div>
           <div className="theme-pop-row">
-            <span className="theme-pop-title" id="theme-pop-mode">밝기</span>
-            <Seg value={theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_MODE_OPTIONS} aria-labelledby="theme-pop-mode" />
+            <Seg value={following ? shown : theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_SHOWN_OPTIONS} aria-label="밝기" />
           </div>
+          <label className="theme-pop-follow">
+            <input type="checkbox" checked={following} onChange={(e) => setTheme({ mode: e.target.checked ? 'system' : shown })} />
+            <span>Mac 설정을 따르기</span>
+          </label>
           <div className="theme-pop-row">
             <span className="theme-pop-title">강조색</span>
             <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
           </div>
+          <hr />
+          <MenuItem icon={<Icon.Gear size={16} />} onClick={() => { setAnchor(null); onOpenLook?.(); }}>설정 › 화면 열기</MenuItem>
         </Menu>
       )}
     </>
@@ -262,34 +283,27 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
  * list: 둘째 칸에 보이는 목록(lib/workspace.js LISTS). 다섯 단추는 그 목록만 바꾸고 오른쪽 작업 공간은 그대로예요.
  * counts: 막대 배지(lib/navLists.js railCounts: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만), agentTurns: 답을 기다리는 에이전트 작업 수,
  * turnCount: 알림 목록에 보이는 줄 수(내 차례·서비스 봇 확인 필요·새 답글 스레드·새 답변 작업, lib/navLists.js alertsCount). 알림 단추의 점과 말풍선.
- * 위에서 아래: 워크스페이스 ─(짧은 구분선)─ (검색) · 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 알림 / (업데이트) · 현재 접속자 · 테마(밝기·강조색) · 내 계정(의견 보내기·설정·계정 전환·로그아웃).
- * 검색 단추는 어느 화면에서도 보이지 않아요(shell.css, 목록을 바꾸거나 접을 때 단추 자리가 밀리지 않게). ⌘K 와 목록의 찾기 칸이 같은 일을 해요.
+ * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · (서비스 봇) · 에이전트 · 알림 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마(밝기·강조색) · 내 프로필(설정…·의견 보내기·계정 전환·로그아웃).
+ * 워크스페이스 바꾸기와 찾기(⌘K)는 위 막대(TopBar)에 있어요.
  */
-export const RAIL_ITEMS = ['space', 'search', 'home', 'channel', 'dm', 'agent', 'svcbot', 'alerts', 'update', 'online', 'theme', 'me'];
+export const RAIL_ITEMS = ['home', 'channel', 'dm', 'svcbot', 'agent', 'alerts', 'update', 'approval', 'online', 'theme', 'me'];
 export const RAIL_LISTS = [
   { list: 'home', label: '홈', Glyph: Icon.Home },
   { list: 'channel', label: '채널', Glyph: Icon.Channels },
   { list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm },
-  { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
+  { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
   { list: 'alerts', label: '알림', Glyph: Icon.Bell },
 ];
-export default function Rail({ user, space, spaces = [], spaceBadges, spaceElsewhere = null, onSwitchSpace, onNewSpace, onSpaceSettings, list = 'home', counts = {}, turnCount = 0, agentTurns = 0, svcBots = null, onList, onSearch, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null }) {
+export default function Rail({ user, space, list = 'home', counts = {}, turnCount = 0, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
   const badgeOf = (k) => (k === 'agent' ? agentTurns : k === 'alerts' ? turnCount : k === 'svcbot' ? svcBots?.asks || 0 : counts[k] || 0);
   return (
     <nav className="rail drag" aria-label="주 메뉴">
-      <div className="rail-top" />
       <div ref={views} className="rail-group" data-rail={RAIL_ITEMS.join(' ')}>
-        <div className="rail-space">
-          <SpaceSwitcher space={space} spaces={spaces} badges={spaceBadges} elsewhereMark={spaceElsewhere} user={user} onSwitch={onSwitchSpace} onCreate={onNewSpace} onSettings={onSpaceSettings} />
-        </div>
-        {/* 워크스페이스 타일과 목록을 고르는 단추들 사이의 짧은 옅은 선 */}
-        <i className="rail-sep" aria-hidden="true" />
-        <RailButton label="검색" shortcut="⌘K" className="rail-search" onClick={onSearch}><Icon.Search size={18} /></RailButton>
         {/* 배지: 에이전트 = 내 차례(승인·질문·계획 확인을 기다리는) 에이전트 작업 수(주황), 알림 = 내 차례가 있거나 새 알림이 있으면 점 */}
         {RAIL_LISTS.filter(({ list: k }) => k !== 'svcbot' || svcBots).map(({ list: k, label, Glyph, shortcut = '' }) => (
           <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? `${label}, 일하는 중` : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} tone={k === 'agent' || k === 'svcbot' ? 'warn' : ''}
@@ -303,7 +317,7 @@ export default function Rail({ user, space, spaces = [], spaceBadges, spaceElsew
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} onOrg={onOrg} onChanged={onPendingChanged} />
         <OnlineButton count={onlineCount} spaceId={space?.id} spaceName={space ? (space.isDefault ? '전체 워크스페이스' : space.name) : ''} meId={user.id} onDm={onDm} />
-        {onTheme && <ThemeButton theme={theme} onTheme={onTheme} />}
+        {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
         <AccountButton user={user} onSettings={onSettings} onProfile={onProfile} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} />
       </div>
     </nav>

@@ -196,13 +196,6 @@ export const paneSideRule = ({ both = false, chatPanes = 1, popout = false } = {
  */
 export const paneWidthFresh = ({ panes = 1, paneW = 0, deskW = 0 } = {}) => panes > 1 || !paneW || !deskW || Math.abs(paneW - deskW) < 2;
 
-/** 목록을 접었을 때 막대 너비(shell.css --rail-wide = --lights-end + --lights-start). get: CSS 변수 이름 → 값. 읽지 못하면 기본값 84(16 + 68). */
-export function railWidePx(get) {
-  const n = (k) => parseFloat(get?.(k));
-  const v = n('--lights-end') + n('--lights-start');
-  return Number.isFinite(v) && v > 0 ? v : 84;
-}
-
 /**
  * 닫을 칸 계산(lib/layout.js panesToClose)에 넣을 열린 칸: 잠깐 연 옆 칸(sidePeek)은 겹쳐 떠 자리를 차지하지 않으니 빼요.
  * 그래서 스레드가 나란히 놓인 칸에서 옆 칸을 잠깐 열어도 스레드는 그대로이고 옆 칸이 그 위에 겹쳐 떠요(여섯 번째 검토 2).

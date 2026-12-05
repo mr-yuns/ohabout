@@ -5,6 +5,8 @@ import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUST
 // 테마(docs/design/principles.md 2장): 밝기와 강조색(정해 둔 9종 + 직접 고르기). 계정에 저장해 폰과 함께 씁니다(core/settings.mjs 의 theme).
 // 설정 › 화면과 왼쪽 막대의 테마 단추(Rail.jsx ThemeButton)가 같은 부품을 씁니다. 색 계산은 core/accent.mjs(폰과 같은 함수).
 export const THEME_MODE_OPTIONS = [{ value: 'system', label: '시스템' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' }];
+// 막대의 테마 창은 밝게·어둡게 둘만 고르고 시스템은 "Mac 설정을 따르기" 체크로 둬요.
+export const THEME_SHOWN_OPTIONS = THEME_MODE_OPTIONS.filter((o) => o.value !== 'system');
 export const ACCENT_OPTIONS = [...ACCENT_PRESETS, { value: 'custom', label: ACCENT_CUSTOM_LABEL }];
 
 const hexOf = (text) => { const t = String(text || '').trim().replace(/^#/, ''); return /^[0-9a-f]{6}$/i.test(t) ? `#${t.toLowerCase()}` : ''; };

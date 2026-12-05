@@ -273,7 +273,7 @@ test('19 대화 ⋯ 단추는 메뉴를 여는 단추이고, 지금 연 대화 �
 
 test('20 대화 목록의 이름 거르기 칸은 없앰(⌘K 검색 창이 같은 범위의 대화 이름을 찾음)', () => {
   assert.doesNotMatch(sidebar, /side-filter|setFilterOpen|대화 이름 검색/);
-  assert.match(sidebar, /<ListFind placeholder="검색" kbd="⌘K" keyshortcuts="Meta\+K" onOpen=\{onSearch\} from=\{swapFrom\?\.find\} \/>/);
+  assert.doesNotMatch(sidebar, /<ListFind/); // ⌘K 는 위 막대 입력창 칸이 맡음
 });
 
 test('21 알림 줄: 늘 떠 있는 실시간 영역에 글만 바꾸고, 오류는 role=alert 유지', () => {

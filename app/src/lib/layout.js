@@ -9,9 +9,10 @@
 // 두 번째 칸(대화 목록·에이전트 목록)의 너비: 오른쪽 경계를 끌어 바꾸고, 두 화면이 같은 값 하나를 씁니다(이 Mac 에 기억).
 export const SIDE_MIN = 220;
 export const SIDE_MAX = 420;
-export const SIDEBAR_W = 264; // 처음 너비(두 번 누르면 이 너비로 돌아감)
+export const SIDEBAR_W = 236; // 처음 너비(두 번 누르면 이 너비로 돌아감)
 export const SIDE_W_KEY = 'sideWidth';
-export const RAIL_W = 48; // 맨 왼쪽 얇은 아이콘 막대(별도 창에는 없음, styles.css .rail 과 같은 값). 사이드바를 숨겨도 남습니다.
+export const RAIL_W = 76; // 맨 왼쪽 떠 있는 막대 칸(별도 창에는 없음, shell.css --rail-col 과 같은 값). 사이드바를 숨겨도 같은 너비로 남습니다.
+export const TOP_H = 62; // 위 막대 자리(별도 창에는 없음, shell.css --top-h 와 같은 값)
 export const CHAT_MIN = 360;
 // 내 AI 와 대화 정보를 함께 열 때 대화 칸이 지킬 너비. 모자라면 두 칸을 '내 AI | 대화 정보' 전환 탭 하나로 합칩니다
 // (점검: 1360px 창에서 세 칸을 열면 주인공인 대화 칸이 360px 로 가장 좁았음).

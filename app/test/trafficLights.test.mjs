@@ -5,18 +5,18 @@ import { trafficLights, trafficLightsArg, trafficLightsCss, LIGHTS_X } from '../
 
 test('신호등 자리: macOS 26 부터는 지름 14px·간격 9px, 그 전은 12px·8px', () => {
   assert.equal(LIGHTS_X, 16);
-  assert.deepEqual(trafficLights('15.5'), { size: 12, start: 16, end: 68, position: { x: 16, y: 23 } });
-  assert.deepEqual(trafficLights('14.7.1'), { size: 12, start: 16, end: 68, position: { x: 16, y: 23 } });
-  assert.deepEqual(trafficLights('26.0'), { size: 14, start: 16, end: 76, position: { x: 16, y: 22 } });
-  assert.deepEqual(trafficLights('27.2.0'), { size: 14, start: 16, end: 76, position: { x: 16, y: 22 } });
+  assert.deepEqual(trafficLights('15.5'), { size: 12, start: 16, end: 68, position: { x: 16, y: 25 } });
+  assert.deepEqual(trafficLights('14.7.1'), { size: 12, start: 16, end: 68, position: { x: 16, y: 25 } });
+  assert.deepEqual(trafficLights('26.0'), { size: 14, start: 16, end: 76, position: { x: 16, y: 24 } });
+  assert.deepEqual(trafficLights('27.2.0'), { size: 14, start: 16, end: 76, position: { x: 16, y: 24 } });
 });
 
 test('신호등 자리: OS 버전을 읽지 못하면 예전 크기로 봄', () => {
   for (const v of [undefined, null, '', 'macOS']) assert.equal(trafficLights(v).end, 68);
 });
 
-test('신호등 자리: 어느 크기든 세로 가운데는 탭 줄 가운데(y=29)', () => {
-  for (const v of ['15.5', '27.2.0']) { const t = trafficLights(v); assert.equal(t.position.y + t.size / 2, 29); }
+test('신호등 자리: 어느 크기든 세로 가운데는 위 막대 가운데(y=31)', () => {
+  for (const v of ['15.5', '27.2.0']) { const t = trafficLights(v); assert.equal(t.position.y + t.size / 2, 31); }
 });
 
 test('신호등 자리: 화면에는 :root 의 --lights-start / --lights-end 로 알림', () => {

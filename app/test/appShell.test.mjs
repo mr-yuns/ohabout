@@ -30,25 +30,25 @@ test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tok
 
 test('막대·대화 목록은 바탕 위에 선 없이, 칸 하나(본문 + 옆 칸)는 창 가장자리·칸 사이 8px 떨어진 둥근 카드 하나', () => {
   assert.match(css, /\.app \{ background: var\(--tray-img\), var\(--tray\); \}/);
-  assert.match(css, /\.rail::after \{ display: none; \}/);
+  assert.match(css, /\.rail::before \{ content: ''; position: absolute; z-index: -1; inset: 0 8px 8px 16px; border-radius: var\(--r-chrome\);/); // 떠 있는 유리 막대 면
   assert.match(css, /\.sidebar \{ background: transparent; border-right: 0; \}/);
   assert.match(css, /--gap-card: 8px;/);
-  assert.match(css, /--r-in: calc\(var\(--r-lg\) - 1px\);/);
+  assert.match(css, /--r-in: calc\(var\(--r-panel\) - 1px\);/);
   // 칸: 바깥 8px 여백 + 테두리 1px 안쪽에서 내용이 시작, 카드 틀(테두리·바탕·그림자)은 뒤에 깔린 ::after 하나
-  assert.match(css, /\.desk-canvas > \.chat-pane \{ background: transparent; isolation: isolate; padding: calc\(var\(--gap-card\) \+ 1px\) calc\(var\(--gap-card\) \+ 1px\) calc\(var\(--gap-card\) \+ 1px\) 1px; display: grid;/);
-  assert.match(css, /\.desk-canvas > \.chat-pane::after \{ content: ''; position: absolute; z-index: -1; inset: var\(--gap-card\) var\(--gap-card\) var\(--gap-card\) 0; background: var\(--bg\); border: 1px solid var\(--line\); border-radius: var\(--r-lg\); box-shadow: var\(--shadow-card\);/);
+  assert.match(css, /\.desk-canvas > \.chat-pane \{ background: transparent; isolation: isolate; padding: 1px calc\(var\(--gap-card\) \+ 1px\) calc\(var\(--gap-card\) \+ 1px\) 1px; display: grid;/);
+  assert.match(css, /\.desk-canvas > \.chat-pane::after \{ content: ''; position: absolute; z-index: -1; inset: 0 var\(--gap-card\) var\(--gap-card\) 0; background: var\(--bg\); border: 1px solid var\(--line\); border-radius: var\(--r-panel\); box-shadow: var\(--shadow-card\);/);
   // 본문 카드·옆 칸 카드가 따로 있지 않음: 옆 칸은 테두리·둥글기·그림자·틈 없이 왼쪽 선 하나
   assert.doesNotMatch(css, /\.chat-pane-main \{ background: var\(--bg\); border: 1px solid/);
   assert.match(css, /\.chat-pane > \.pane, \.app\.popout > \.pane \{ background: var\(--panel\); border: 0; border-left: 1px solid var\(--line\); border-radius: 0; box-shadow: none; \}/);
   assert.match(css, /\.chat-pane > \.pane:not\(\.float\) \{ grid-row: 2; margin: 0; \}/);
   // 끌어서 옆 칸 너비를 바꾸는 손잡이는 본문과 옆 칸 사이 세로 선 위(선 가운데 8px)
   assert.match(css, /> \.pane > \.split-handle\.right \{ left: -5px; width: 8px; \}/);
-  // 카드 위 8px 띠도 창을 끄는 자리(맨 위 칸·별도 창)
-  assert.match(css, /\.chat-pane\[data-top\]::before \{[^}]*-webkit-app-region: drag; \}/);
+  // 맨 위 칸 위 8px 띠는 위 막대(창을 끄는 자리)가 맡고, 별도 창은 카드 위 8px 띠가 끄는 자리
+  assert.match(read('src/components/TopBar.jsx'), /className="topbar drag"/);
   assert.match(css, /\.app\.popout::before \{[^}]*-webkit-app-region: drag;/);
-  // 신호등은 카드 안 40px 탭 줄 가운데(y=29)에 맞춤
+  // 신호등은 위 막대 가운데(y=31)에 맞춤
   assert.match(read('electron/main.mjs'), /trafficLightPosition: trafficLights\(process\.getSystemVersion\?\.\(\)\)\.position/); // 자리와 크기는 trafficLights.mjs(OS 버전마다 다름)
-  assert.match(css, /\.list-toggle \{ top: 15px; \}/);
+  assert.match(css, /\.list-toggle \{ top: calc\(var\(--top-h\) \+ 5px\); left: calc\(var\(--rail-col\) \+ var\(--side-w\) - 40px\); \}/); // 위 막대 아래 제목 줄 가운데
   assert.match(css, /\.app\.popout \.room-header \{ padding-left: calc\(var\(--lights-end\) \+ 4px\); \}/); // 별도 창: 머리 줄 내용은 신호등 끝에서 4px 뒤부터(카드가 8px 안쪽)
   // 창 바탕은 화면이 칠함: 창 뒤 비침(vibrancy)은 기본 끔(설정 › 화면 스위치를 켠 때만, test/windowVibrancy.test.mjs), 처음 그릴 때 번쩍이지 않게 바탕색을 미리 깖
   assert.doesNotMatch(read('electron/main.mjs'), /^\s*vibrancy: 'sidebar'/m);

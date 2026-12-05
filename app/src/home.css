@@ -19,7 +19,7 @@
 
 /* 왼쪽: 세션 목록 */
 .solo-list { position: relative; width: var(--side-w); flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line-soft); background: var(--side-bg); } /* 대화 칸(.sidebar)과 같은 너비·바탕·경계선 */
-.solo-list-head { height: 88px; flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px 10px 14px; box-sizing: border-box; } /* 대화 칸(.sidebar-top)과 같은 신호등 줄·제목 줄·여백 */
+.solo-list-head { height: 38px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 44px 0 14px; box-sizing: border-box; } /* 대화 칸(.sidebar-top)과 같은 제목 줄(오른쪽은 목록 접기 단추 자리) */
 /* 세션 목록을 접은 대화 머리 줄은 펴기 단추가 접기 단추와 같은 자리(왼쪽 끝 12px)에 오게 */
 .solo-body.list-closed .solo-head, .solo-body.list-closed .solo-blank .solo-head { padding-left: 12px; }
 .solo-list-head h2 { flex: 1; min-width: 0; display: flex; align-items: center; min-height: var(--h-sm); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); } /* 대화 칸 제목(.side-title)과 같은 크기·굵기·색·높이 */

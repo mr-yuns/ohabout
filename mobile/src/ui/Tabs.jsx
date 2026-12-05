@@ -15,7 +15,7 @@ import { svcEnabled } from './serviceBots.js';
 export const TABS = [
   { id: 'home', label: '홈', name: '홈', icon: 'Home', count: 'home' },
   { id: 'channels', label: '채널', name: '채널', icon: 'Channels', count: 'channels' },
-  { id: 'dms', label: 'DM', name: '다이렉트 메시지', icon: 'Chat', count: 'dms' }, // 탭 칸이 좁아 글자만 DM, 읽어 주는 이름은 다이렉트 메시지
+  { id: 'dms', label: 'DM', name: '다이렉트 메시지', icon: 'Dm', count: 'dms' }, // 탭 칸이 좁아 글자만 DM, 읽어 주는 이름은 다이렉트 메시지
   { id: 'ai', label: '에이전트', name: '에이전트', icon: 'Bot', count: 'approvals', tone: 'turn' }, // 승인 대기는 '내 차례' 색(원칙 2장)
   { id: 'settings', label: '설정', name: '설정', icon: 'Gear' },
 ];

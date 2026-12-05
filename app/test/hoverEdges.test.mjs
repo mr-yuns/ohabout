@@ -31,6 +31,6 @@ test('홈 대화 목록 제목: 강조가 글자에 붙지 않고(양옆 6px) �
   const css = read('src/home.css');
   assert.match(css, /\.solo-list-title \{ font: inherit; color: inherit; border-radius: var\(--r-sm\); padding: 1px 6px; margin: -1px -6px; \}/);
   // 제목 왼쪽에 단추가 없음: 제목은 대화 칸 제목과 같은 자리(왼쪽 14px)·같은 머리 여백에서 시작
-  assert.match(css, /\.solo-list-head \{ height: 88px;[^}]*padding: 0 8px 10px 14px;/);
-  assert.match(read('src/styles.css'), /\.sidebar-top \{ position: relative; height: 88px;[^}]*padding: 0 8px 10px 14px;/);
+  assert.match(css, /\.solo-list-head \{ height: 38px;[^}]*padding: 0 44px 0 14px;/);
+  assert.match(read('src/styles.css'), /\.sidebar-top \{ position: relative; height: 38px;[^}]*padding: 0 8px 0 14px;/);
 });

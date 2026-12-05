@@ -4,7 +4,7 @@
 //  - macOS 15 까지: 지름 12px, 간격 8px (x 16 에서 시작하면 68 에서 끝남)
 //  - macOS 26 부터: 지름 14px, 간격 9px (x 16 에서 시작하면 76 에서 끝남). macOS 27.2 실제 창을 찍어 잰 값이에요.
 export const LIGHTS_X = 16;
-const TAB_ROW_CENTER = 29; // 카드(창 위 8px + 테두리 1px) 안 40px 탭 줄의 가운데
+const TAB_ROW_CENTER = 31; // 위 막대(위 8px + 칸 높이 46)의 가운데
 
 /** OS 버전 문자열('27.2.0', '15.5')로 신호등의 크기와 자리를 돌려줍니다. 버전을 읽지 못하면 예전 크기로 봅니다. */
 export function trafficLights(systemVersion) {
