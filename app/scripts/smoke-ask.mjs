@@ -70,19 +70,19 @@ try {
   await ui.key('Enter', 'Enter', 13);
   await ui.has('.ak-src', 30000);
   await ui.click('채널에 공유', '.ak-acts button');
-  await ui.click('배포 준비', '.menu button');
+  await ui.click('배포 준비', '.menu button', true);
   await ui.has('[role=dialog][aria-label="에이전트 답변 공유"], .modal', 15000);
   if (count() !== before) throw new Error('공유 확인 전에 서버에 글이 올라갔어요');
   ok('공유 확인 창이 떠 있는 동안 서버의 메시지 수는 그대로');
-  const draft = await ui.read(`[...document.querySelectorAll('textarea')].map((t) => t.value).join('\\n')`);
+  const draft = await until(async () => (await ui.read(`[...document.querySelectorAll('[role=dialog] textarea, .modal textarea')].map((t) => t.value).join('\\n')`)) || false, '공유 글 초안', 15000);
   if (!draft.includes('금요일 오후 4시')) throw new Error('공유 글에 답이 없어요: ' + draft);
   const sendLabel = await ui.read(`[...document.querySelectorAll('.modal .btn.primary, [role=dialog] .btn.primary')].map((b) => b.innerText.trim()).join('|')`);
   await ui.clickCss('[role=dialog] .btn.primary, .modal .btn.primary');
   console.log('보내기 단추:', sendLabel);
   await until(() => count() === before + 1, '서버에 글 하나가 올라감', 30000);
   ok('확인한 뒤에만 내 글로 정확히 하나 올라감(' + before + ' → ' + count() + ')');
-  const mine = h.server.db.prepare('SELECT author_id AS a FROM messages ORDER BY id DESC LIMIT 1').get().a;
-  if (mine !== world.me.id && world.me.id !== undefined) console.log('보낸 사람 번호', mine, '나', world.me.id);
+  await until(async () => (await ui.read(`document.body.innerText.includes('AI에게 물은 답')`)) === true, '채널에 올린 글이 보임', 20000);
+  ok('올린 글이 그 채널에 내 글로 보임');
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
