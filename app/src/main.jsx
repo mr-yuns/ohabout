@@ -4,6 +4,8 @@ import App from './App.jsx';
 import ConfirmHost from './ConfirmHost.jsx';
 import ChatFontIndicator from './components/ChatFontIndicator.jsx';
 import { ErrorBoundary, reportError } from './ErrorBoundary.jsx';
+import './theme/fonts.css'; // 글꼴 Pretendard(폰과 공용)
+import './theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(폰과 공용). 아래 파일보다 먼저 읽어요.
 import './styles.css';
 import './home.css';
 import './notice.css';
@@ -14,6 +16,12 @@ import './interact.css'; // 작은 부품의 반응(고른 표시 미끄러짐·
 import './shell.css'; // 앱 틀(바탕과 카드 두 겹·대화 색 타일·유리 면). 위 파일들의 같은 부품 옛 정의를 이겨요.
 import './loading.css'; // 불러오기·처리 중 표시(폰과 공용). 옛 같은 이름 정의(motion.css 의 load-bar 등)보다 뒤에 둬 이 파일이 이겨요.
 import { installTitleDoubleClick } from './lib/titleDrag.js';
+
+// 밝기: 메인 프로세스(nativeTheme)가 정한 밝기를 <html data-theme> 로 적어 theme/tokens.css 가 밝게·어둡게 값을 고르게 합니다(바뀌면 따라감).
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const syncTheme = () => { document.documentElement.dataset.theme = darkQuery.matches ? 'dark' : 'light'; };
+syncTheme();
+darkQuery.addEventListener('change', syncTheme);
 
 // 강조색: 이 Mac 에서 마지막으로 쓴 색으로 처음부터 그립니다(로그인 뒤 계정 설정을 받으면 App.jsx 가 다시 맞춤). 밝기는 메인 프로세스(nativeTheme).
 try {

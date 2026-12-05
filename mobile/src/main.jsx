@@ -1,5 +1,7 @@
 // 폰 앱의 시작: 통신을 설정한 서버로만 묶는 정책을 먼저 넣고, 폰 다리를 만든 뒤 화면을 그립니다.
 // (불러오기만으로는 아무 통신도 하지 않습니다. 첫 연결은 createRoom 뒤 화면이 로그인을 이어 갈 때 생깁니다.)
+import '@app/theme/fonts.css'; // 글꼴 Pretendard(Mac 과 공용)
+import '@app/theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(Mac 과 공용). 아래 파일보다 먼저 읽어요.
 import './mobile.css';
 import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, app/src/loading.css)
 import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이름·길이·곡선)

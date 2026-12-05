@@ -18,8 +18,8 @@
 :is(.chat-pane[data-top], .app.popout) .pane .panel-head :is(button, a, input, select, textarea, [role="button"], [role="menu"], [role="tab"]) { -webkit-app-region: no-drag; }
 .chat-tabs { position: relative; flex: 1; min-width: 0; display: flex; overflow: auto hidden; height: 100%; align-items: end; gap: 2px; scrollbar-width: none; }
 .chat-tabs .desk-tab-group { height: 40px; } /* 아래 구분선(inset 그림자)까지 덮어 지금 탭이 본문과 틈 없이 이어짐 */
-.chat-tab-tile { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 700; line-height: 1; }
-.chat-tab-badge { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-md); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; text-align: center; }
+.chat-tab-tile { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 600; line-height: 1; }
+.chat-tab-badge { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; text-align: center; }
 .chat-pane-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .chat-pane-body > * { flex: 1; min-width: 0; }
 .chat-pane-body .drag { -webkit-app-region: no-drag; }

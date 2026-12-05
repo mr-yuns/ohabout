@@ -30,7 +30,7 @@
 .auth-recovery-link { align-self: center; font-size: var(--fs-md); }
 .auth-recovery-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
 .auth-recovery-actions .link-btn:disabled { opacity: .48; }
-.auth-title { margin: 0; font-size: var(--fs-title); font-weight: 700; letter-spacing: -.03em; line-height: 1.25; }
+.auth-title { margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: -.03em; line-height: 1.25; }
 .auth-card .form { gap: .7rem; }
 .auth-card .btn.primary { min-height: 3.15rem; margin-top: .15rem; border-radius: var(--r-md); }
 .auth-card input { background: var(--surface); } /* 테두리 없는 칸(2026-11 개편): 묶음 바탕 위 흰(어두운 화면은 한 단계 밝은) 칸 */

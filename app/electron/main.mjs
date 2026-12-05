@@ -5146,6 +5146,9 @@ function applyThemeMode() {
   if (nativeTheme.themeSource !== mode) nativeTheme.themeSource = mode;
 }
 
+const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게
+const WINDOW_BG_DARK = '#14110f'; // --tray 어둡게
+
 function createWindow(popoutRoomId = null) {
   applyThemeMode();
   const window = new BrowserWindow({
@@ -5155,9 +5158,7 @@ function createWindow(popoutRoomId = null) {
     title: app.getName(),
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: trafficLights(process.getSystemVersion?.()).position, // 신호등을 탭 줄 가운데(y=29)에 맞춤. 크기는 OS 버전마다 달라요(trafficLights.mjs, src/shell.css)
-    backgroundColor: '#00000000',
-    vibrancy: 'sidebar',
-    visualEffectState: 'followWindow',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? WINDOW_BG_DARK : WINDOW_BG_LIGHT, // 창 바탕은 화면이 칠합니다(theme/tokens.css 의 --tray). 처음 그릴 때 번쩍이지 않게 같은 색을 미리 깔고, 창 뒤 비침(vibrancy)은 쓰지 않습니다.
     show: false,
     webPreferences: {
       preload: join(here, 'preload.cjs'),
@@ -5454,6 +5455,7 @@ conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);
+  nativeTheme.on('updated', () => { for (const w of BrowserWindow.getAllWindows()) w.setBackgroundColor(nativeTheme.shouldUseDarkColors ? WINDOW_BG_DARK : WINDOW_BG_LIGHT); }); // 실행 중 밝기가 바뀌어도 창 바탕색(창 크기를 줄일 때 잠깐 보임)을 맞춤
   // 0.5.0·0.5.1 이 키체인으로 잠가 둔 열쇠 파일을 옮깁니다(한 번만). 열쇠만 다시 잠그면 그때 받아 둔 대화는 그대로 읽힙니다.
   // 로그인을 되살리거나 보관소를 열기 전(창을 열기 전)에 합니다.
   try {

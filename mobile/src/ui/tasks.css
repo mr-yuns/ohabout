@@ -17,7 +17,7 @@ button.mac-chip:active { opacity: .55; }
 /* 플랫폼 로고(@app/components/AgentIcon.jsx): Mac 설정과 같은 모양. OpenAI 처럼 글자색을 쓰는 로고는 본문 색으로 */
 .task-symbol .agent-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--ink); }
 .task-symbol .agent-icon img { display: block; border-radius: 4px; }
-.task-symbol .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-weight: 700; line-height: 1; }
+.task-symbol .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-weight: 600; line-height: 1; }
 .task-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .task-text strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-size: var(--fs-base); font-weight: 500; line-height: 1.38; overflow-wrap: anywhere; } /* 긴 제목은 두 줄까지. 새 답변이 있는 줄만 600(Mac 목록과 같음) */
 .task-line.unread .task-text strong { font-weight: 600; }
@@ -42,7 +42,7 @@ button.mac-chip:active { opacity: .55; }
 .task-approval-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn-ink); }
 .task-approval .task-text strong { font-weight: 600; -webkit-line-clamp: 1; }
 .task-approval .task-text small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; color: var(--ink-2); overflow-wrap: anywhere; }
-.task-approval .ap-left { flex: none; align-self: flex-start; padding-top: 2px; color: var(--warn-ink); font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; background: none; }
+.task-approval .ap-left { flex: none; align-self: flex-start; padding-top: 2px; color: var(--warn-ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; background: none; }
 
 .task-request textarea { min-height: 7rem; resize: none; }
 .task-options { margin-bottom: 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
@@ -65,10 +65,10 @@ button.mac-chip:active { opacity: .55; }
 .task-sort:active { opacity: .55; }
 /* 칩이 넘치면 정렬 단추 앞에서 잘리지 않고 흐려지며 사라지게 */
 .task-chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right: 20px; }
-.task-chips .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--surface); color: var(--ink-2); font-weight: 700; line-height: 1; }
+.task-chips .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--surface); color: var(--ink-2); font-weight: 600; line-height: 1; }
 /* 홈 섹션 머리의 [목록 ›](그 탭으로): 제목 줄 오른쪽 끝 */
 .home-group h2 { align-items: center; }
-.home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; min-height: max(44px, var(--tap)); padding: 0 2px 0 8px; border: 0; background: none; color: var(--accent); font-size: var(--fs-md); font-weight: 500; }
+.home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; min-height: max(44px, var(--tap)); padding: 0 2px 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 500; }
 /* 내 메모(HomeMemo.jsx): 쓰기 칸 + [저장], 줄은 글(줄바꿈 그대로, 4줄까지) · 고정·때 */
 .memo-new { display: flex; align-items: flex-end; gap: 8px; padding: 6px calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); }
 .memo-input { flex: 1; min-width: 0; min-height: 44px; resize: none; border: .5px solid var(--sep); border-radius: var(--r-md); background: var(--fill, var(--surface)); padding: 10px 12px; font: inherit; font-size: var(--fs-md); line-height: 1.4; color: var(--ink); }
@@ -78,7 +78,7 @@ button.mac-chip:active { opacity: .55; }
 .memo-list li + li .memo-row { border-top: .5px solid var(--sep); }
 .memo-row.pinned { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .memo-text { font-size: var(--fs-md); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.memo-link { color: var(--accent); text-decoration: underline; }
+.memo-link { color: var(--accent-ink); text-decoration: underline; }
 .memo-meta { display: flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-sm); }
 .memo-edit { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 12px; }
 .memo-edit .memo-input { min-height: 140px; }

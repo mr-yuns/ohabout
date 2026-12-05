@@ -290,10 +290,11 @@ test('막대와 옆 칸: 한 회색 면, 신호등 줄(40px) 아래부터 바닥
   assert.match(styles, /\.rail \{ position: relative; width: 48px;[^}]*background: var\(--side-bg\); padding-bottom: 8px; \}/);
   assert.doesNotMatch(styles.match(/\.rail \{[^}]*\}/)[0], /border-right/);
   assert.match(styles, /\.rail::after \{ content: ''; position: absolute; top: 40px; bottom: 0; right: 0; width: 1px; background: var\(--side-line\);/);
-  // 막대·목록 바탕은 불투명 #F1F1F1, 그 사이 선은 아주 옅은 #E6E6E6(밝은 화면). 어두운 화면도 불투명한 한 면(#262624)이고 본문(--bg #1f1f1d)이 더 어두움
-  assert.match(styles, /--side-bg: #f1f1f1;\n\s+--side-line: #e6e6e6;/);
-  assert.match(styles, /--side-bg: #262624;\n\s+--side-line: #33322e;/);
-  assert.match(styles, /--bg: #1f1f1d;/);
+  // 막대·목록 바탕은 불투명(밝게 #ebe4d9, 어둡게 #24201c), 그 사이 선은 글자색 10%. 값은 theme/tokens.css 에만 있음
+  const tokens = readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8');
+  assert.match(tokens, /--side-bg: #ebe4d9;\n\s+--side-line: rgba\(31,27,22,\.1\);/);
+  assert.match(tokens, /--side-bg: #24201c;\n\s+--side-line: rgba\(239,233,222,\.1\);/);
+  assert.match(tokens, /--bg: #1c1916;/);
   assert.doesNotMatch(styles + home, /sidebar-glass/);
   // 옆 칸이 없거나 닫히는 중(data-list="closed")이면 막대는 본문 바탕, 사이 선 없음(첫 프레임에 바로 바뀜, 색이 서서히 바뀌지 않음)
   const collapsed = String.raw`.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .rail`;

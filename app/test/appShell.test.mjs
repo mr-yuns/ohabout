@@ -13,18 +13,23 @@ test('shell.css 는 interact.css 뒤, loading.css 앞에 불러 같은 부품의
   assert.ok(at('interact.css') > 0 && at('shell.css') > at('interact.css') && at('loading.css') > at('shell.css'));
 });
 
-test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 정의(바탕에는 강조색이 5%·7% 배어 듦)', () => {
-  const [light, dark] = [styles.slice(0, styles.indexOf('@media (prefers-color-scheme: dark)')), styles.slice(styles.indexOf('@media (prefers-color-scheme: dark)'))];
-  assert.match(light, /--tray: color-mix\(in srgb, var\(--accent\) 5%, #eae9e5\);/);
-  assert.match(dark, /--tray: color-mix\(in srgb, var\(--accent\) 7%, #161615\);/);
-  for (const t of ['--glass', '--edge']) {
-    assert.match(light, new RegExp(`${t}: rgba\\(`), t);
-    assert.match(dark.slice(0, dark.indexOf('/* ---------- 강조색')), new RegExp(`${t}: rgba\\(`), `${t} 어두운 값`);
+test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tokens.css 에 정의(크림 / 웜브라운 바탕 + 빛 번짐 세 겹)', () => {
+  const tokens = read('src/theme/tokens.css');
+  const dark = tokens.slice(tokens.indexOf(':root[data-theme="dark"] {'));
+  const light = tokens.slice(0, tokens.indexOf(':root[data-theme="dark"] {'));
+  assert.match(light, /--tray: #efe9e0;/);
+  assert.match(dark, /--tray: #14110f;/);
+  for (const t of ['--tray-img', '--glass', '--edge']) {
+    assert.match(light, new RegExp(`${t}: `), t);
+    assert.match(dark, new RegExp(`${t}: `), `${t} 어두운 값`);
   }
+  assert.match(light, /--tray-img: radial-gradient\(.*radial-gradient\(.*radial-gradient\(/);
+  // 색 토큰은 styles.css 에 남지 않음
+  assert.doesNotMatch(styles, /--tray:|--glass:/);
 });
 
 test('막대·대화 목록은 바탕 위에 선 없이, 칸 하나(본문 + 옆 칸)는 창 가장자리·칸 사이 8px 떨어진 둥근 카드 하나', () => {
-  assert.match(css, /\.app \{ background: var\(--tray\); \}/);
+  assert.match(css, /\.app \{ background: var\(--tray-img\), var\(--tray\); \}/);
   assert.match(css, /\.rail::after \{ display: none; \}/);
   assert.match(css, /\.sidebar \{ background: transparent; border-right: 0; \}/);
   assert.match(css, /--gap-card: 8px;/);
@@ -45,7 +50,16 @@ test('막대·대화 목록은 바탕 위에 선 없이, 칸 하나(본문 + 옆
   assert.match(read('electron/main.mjs'), /trafficLightPosition: trafficLights\(process\.getSystemVersion\?\.\(\)\)\.position/); // 자리와 크기는 trafficLights.mjs(OS 버전마다 다름)
   assert.match(css, /\.list-toggle \{ top: 15px; \}/);
   assert.match(css, /\.app\.popout \.room-header \{ padding-left: calc\(var\(--lights-end\) \+ 4px\); \}/); // 별도 창: 머리 줄 내용은 신호등 끝에서 4px 뒤부터(카드가 8px 안쪽)
-  assert.match(read('electron/main.mjs'), /vibrancy: 'sidebar'/);
+  // 창 바탕은 화면이 칠함: 창 뒤 비침(vibrancy)은 끄고, 처음 그릴 때 번쩍이지 않게 바탕색을 미리 깖
+  assert.doesNotMatch(read('electron/main.mjs'), /vibrancy: 'sidebar'/);
+  assert.match(read('electron/main.mjs'), /backgroundColor: nativeTheme\.shouldUseDarkColors \? WINDOW_BG_DARK : WINDOW_BG_LIGHT/);
+});
+
+test('실행 중 밝기가 바뀌면 모든 창의 바탕색(backgroundColor)도 현재 밝기의 --tray 색으로 바꿈', () => {
+  const main = read('electron/main.mjs');
+  assert.match(main, /nativeTheme\.on\('updated', \(\) => \{ for \(const w of BrowserWindow\.getAllWindows\(\)\) w\.setBackgroundColor\(nativeTheme\.shouldUseDarkColors \? WINDOW_BG_DARK : WINDOW_BG_LIGHT\); \}\);/);
+  assert.match(main, /const WINDOW_BG_LIGHT = '#efe9e0';/);
+  assert.match(main, /const WINDOW_BG_DARK = '#14110f';/);
 });
 
 test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대화 번호), 둥글기는 크기의 30%. 목록·탭·머리 줄·검색이 같이 씀', () => {
