@@ -4,12 +4,15 @@ import { aiCheckLabel } from './format.js';
 
 // 홈의 세션 목록에서 고른 탭(전체·대화로 쓰는 플랫폼 하나)과 새 세션의 처음 플랫폼. 이 Mac 의 이 창에만 둡니다(기본 AI 설정과 따로).
 // 홈에서 마지막으로 고른 플랫폼(새 세션의 기본값). 기본 AI 설정과 따로, 이 Mac 의 이 창에만 둡니다.
+// 계정마다 따로 두고(scope = 서버·사용자), 로그아웃 때 지웁니다(draftKey.js 의 로그아웃 정리).
 export const LAST_AI_KEY = 'home:lastAi';
-export function readLastAi(storage = globalThis.localStorage) {
-    try { const v = storage?.getItem(LAST_AI_KEY); return isChatPlatform(v) ? v : ''; } catch { return ''; }
+const lastAiKey = (scope = '') => (scope ? `${LAST_AI_KEY}:${scope}` : LAST_AI_KEY);
+export const isLastAiStorageKey = (key) => key === LAST_AI_KEY || key.startsWith(`${LAST_AI_KEY}:`);
+export function readLastAi(storage = globalThis.localStorage, scope = '') {
+    try { const v = storage?.getItem(lastAiKey(scope)); return isChatPlatform(v) ? v : ''; } catch { return ''; }
 }
-export function writeLastAi(ai, storage = globalThis.localStorage) {
-    try { if (isChatPlatform(ai)) storage?.setItem(LAST_AI_KEY, ai); } catch {}
+export function writeLastAi(ai, storage = globalThis.localStorage, scope = '') {
+    try { if (isChatPlatform(ai)) storage?.setItem(lastAiKey(scope), ai); } catch {}
 }
 
 /** 새 세션의 처음 플랫폼: 기본 AI, 없거나 못 쓰면 홈에서 마지막으로 고른 것, 그것도 못 쓰면 쓸 수 있는 것(플랫폼 목록 순). 쓸 수 있는 것이 없으면 ''. usable(k) → 쓸 수 있는지 */
@@ -86,11 +89,17 @@ export function quickStartFolder(defaultFolder = '', recent = []) {
 
 /**
  * 에이전트 목록에서 '새 대화'를 눌렀을 때 창 없이 바로 시작할지.
- * filter: 목록 거르기('' = 전체 에이전트), check: window.room.checkAi() 결과.
+ * filter: 목록 거르기('' = 전체 에이전트), check: window.room.checkAi() 결과, last: 마지막에 쓴 에이전트(거르기가 전체일 때만 씀).
  * → { dialog: true, note } 새 대화 창을 띄움(note 가 있으면 까닭을 알림) | { start: 'chat'|'terminal', ai } 바로 시작
  * 폴더는 메인에 물어야 해서(기본 폴더가 지워졌을 수 있음) 부른 쪽이 시작 직전에 quickStartFolder 로 정합니다.
  */
-export function quickStartPlan(check, filter = '') {
+export function quickStartPlan(check, filter = '', last = '') {
+  // 거르기가 '전체'면 마지막에 쓴 에이전트로 바로 시작합니다(그 에이전트를 지금 쓸 수 있을 때만. 아니면 고르는 창).
+  if (!filter && last && check) {
+    // '전체'에서는 대화 에이전트만 바로 시작합니다(터미널 에이전트는 어떤 폴더에서 열지 정하는 창을 거침).
+    const { chat } = newSessionChoices(check);
+    if (chat.some((r) => r.id === last && r.ok)) return quickStartPlan(check, last);
+  }
   if (!filter) return { dialog: true, note: '' };
   const platform = AGENT_PLATFORMS.find((p) => p.id === filter);
   const label = platform?.label || filter;
@@ -100,6 +109,12 @@ export function quickStartPlan(check, filter = '') {
   if (!row) return { dialog: true, note: `${label}: 연결되어 있지 않아요. 다른 에이전트를 선택하거나 설정 › 에이전트 연결에서 연결해 주세요.` };
   if (!row.ok) return { dialog: true, note: `${label}: ${row.note}` };
   return { start: row.connect === 'terminal' ? 'terminal' : 'chat', ai: filter, native: row.connect === 'native' };
+}
+
+/** [새 작업] 단추에 보일 도착 에이전트: quickStartPlan 이 바로 시작한다고 한 에이전트, 창을 띄울 거면 ''(단추 글은 '에이전트 선택'). 단추 글과 눌렀을 때 동작이 늘 같게 같은 계산을 씁니다. */
+export function newTaskTarget(check, filter = '', last = '') {
+  const plan = quickStartPlan(check, filter, last);
+  return plan.start ? plan.ai : '';
 }
 
 // 홈 세션 목록의 탭: '' 전체 · 대화로 쓰는 플랫폼 id(claude·codex·cursor 등). 처음에는 Claude 입니다.

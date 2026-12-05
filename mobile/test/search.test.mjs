@@ -31,6 +31,11 @@ test('소스: 입력하면 묶음 제목 하나(채널·다이렉트 메시지)�
   assert.match(src, /<RoomRow key=\{r\.id\} r=\{r\} plain/);
   assert.match(src, /label: '새 채널 만들기'/);
   assert.match(src, /label: '작업 맡기기'/);
+  // 작업 맡기기: 에이전트 탭으로 옮기고 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에)
+  assert.match(src, /run: \(\) => \{ newTaskAsk\.pending = true; newTaskAsk\.at = Date\.now\(\); onTab\('ai'\); \}/);
+  const ai = readFileSync(new URL('../src/ui/HomeAi.jsx', import.meta.url), 'utf8');
+  assert.match(ai, /export const newTaskAsk = \{ pending: false, at: 0 \};/);
+  assert.match(ai, /if \(Date\.now\(\) - newTaskAsk\.at < 15e3\) begin\(\);/);
   assert.doesNotMatch(src, /맞는 .* 없어요/);
   assert.match(readFileSync(new URL('../src/ui/Home.jsx', import.meta.url), 'utf8'), /\{searching && <Search c=\{c\} onClose=/);
 });

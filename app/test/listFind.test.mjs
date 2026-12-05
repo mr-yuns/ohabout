@@ -26,17 +26,18 @@ test('홈·채널·다이렉트 메시지·알림 목록: 머리 아래 찾기 �
 });
 
 test('에이전트 목록: 머리는 대화 목록과 같은 부품(제목 + 정렬과 보기), 바로 아래 같은 찾기 칸에서 바로 쳐서 거름(단축키 없음), 그다음 새 대화 줄·거르기 줄', () => {
-  const head = home.slice(home.indexOf('<ListHead title="에이전트"'), home.indexOf('className="solo-history-controls"'));
+  const head = home.slice(home.indexOf('<ListHead title="에이전트"'), home.indexOf('className="solo-new2"'));
   assert.doesNotMatch(head, /toggleSearch|solo-search-row/);
   assert.equal((head.match(/<IconButton /g) || []).length, 1); // 정렬과 보기 하나
-  // 거르기 줄에는 플랫폼 거르기만(보기 고르기는 머리로 옮김)
-  const controls = home.slice(home.indexOf('<div className="solo-history-controls">'), home.indexOf('<div className="solo-history-controls">') + 1500);
+  // 거르기 줄은 에이전트 칩(전체 + 에이전트마다)과 모든 에이전트 보기 단추 하나(보기 고르기는 머리로 옮김)
+  const controls = home.slice(home.indexOf('<div className="solo-strip"'), home.indexOf('{picking && !job && <PickBar'));
   assert.equal((controls.match(/<Select /g) || []).length, 1);
+  assert.match(controls, /className=\{`solo-chip all/);
   assert.match(head, /<ListFind className="solo-find" placeholder="작업 검색" label="작업 검색" value=\{query\} onChange=\{setQuery\}/);
   assert.doesNotMatch(head, /<ListFind[^>]*kbd=/);
   // 순서: 머리 → (다시 읽는 막대) → 찾기 칸 → 새 대화 → 거르기·보기 줄
   const at = (s) => home.indexOf(s);
-  assert.ok(at('<ListHead title="에이전트"') < at('<ListFind className="solo-find"') && at('<ListFind className="solo-find"') < at('className="room-row side-new solo-new"') && at('className="room-row side-new solo-new"') < at('<div className="solo-history-controls">'));
+  assert.ok(at('<ListHead title="에이전트"') < at('<ListFind className="solo-find"') && at('<ListFind className="solo-find"') < at('className="solo-new2"') && at('className="solo-new2"') < at('<div className="solo-strip"'));
   // 이어 가기(/resume)·탭 줄의 목록 열기는 늘 보이는 찾기 칸에 포커스
   assert.equal((home.match(/querySelector\('\.solo-find input'\)\)?\?\.focus\(\)/g) || []).length, 2);
   assert.doesNotMatch(home, /\.solo-search input/);

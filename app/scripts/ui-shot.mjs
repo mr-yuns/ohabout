@@ -1,7 +1,7 @@
 // 실제 개발용 Electron 창을 임시 서버·임시 프로필에 견본 자료를 넣어 띄우고, 장면 목록대로 눌러 화면을 png 로 저장합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤에 실행합니다. 새 패키지 없이 Electron 의 CDP(Page.captureScreenshot)만 씁니다.
 //   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,chat.room] [--keep-open] [--server-options '{"accountDeletionEnabled":true}'] [--world empty|noagent|norows] [--env KEY=VAL]
-//   --world: nowait = 견본 자료 전부에서 승인·질문 대기만 뺀 계정(채널·방 화면에 승인 띠가 안 뜸) · empty = 채널·메모·에이전트 작업이 모두 없는 계정 · noagent = 에이전트를 연결하지 않은 계정 · norows = 연결은 했지만 에이전트 작업이 없는 계정(기본은 견본 자료 전부)
+//   --world: nowait(=idle) = 견본 자료 전부에서 승인·질문 대기만 뺀 계정(채널·방 화면에 승인 띠가 안 뜸) · empty = 채널·메모·에이전트 작업이 모두 없는 계정 · noagent = 에이전트를 연결하지 않은 계정 · norows = 연결은 했지만 에이전트 작업이 없는 계정(기본은 견본 자료 전부)
 // 장면 파일(JSON 배열):
 //   { "name": "home", "size": [1176, 744], "theme": "light" | "dark", "steps": [ ... ] }
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
@@ -16,6 +16,7 @@
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
@@ -55,13 +56,23 @@ const SEED = `(async () => {
     try { if (${opt.world !== 'noagent'}) for (const id of ['claude', 'codex', 'kiro', 'gemini', 'cursor']) await window.room.connectLocalAgents(id); } catch (e) { out.connectError = String(e.message || e); }
     // 에이전트 작업 두세 개에 글을 보내 실제 "승인·질문을 기다리는" 상태로 둠(지어낸 에이전트가 요청을 띄우고 기다림). 기다리느라 끝나지 않으니 기다리지 않음.
     try {
-      if (${!opt.world || opt.world === 'nowait'}) {
+      if (${!opt.world || opt.world === 'nowait' || opt.world === 'idle'}) {
         const rows = (await window.room.soloList(false, false)).rows || [];
         const key = (n) => rows.find((r) => r.name === n)?.key;
         const send = (n, t) => { const k = key(n); if (k) window.room.soloChat(k, t, [], {}).catch((e) => { out['sendError:' + n] = String(e.message || e); }); };
         if (${!opt.world}) { send('배포 준비 작업 공간', '[승인] 명령 실행'); send('로그인 화면 접근성 점검', '[질문] 접근성'); }
       }
     } catch (e) { out.soloError = String(e.message || e); }
+    // 기본 작업 폴더(새 작업이 폴더 고르기 창 없이 바로 시작됨): 촬영용 임시 폴더 아래 real-shop
+    try { if (${opt.world !== 'empty' && opt.world !== 'noagent'}) { const picked = await window.room.pickFolder(); await window.room.setPrefs({ defaultFolder: picked?.path || picked?.folder || picked }); } } catch (e) { out.folderError = String(e.message || e); }
+    // 서비스 봇은 이 Mac 에서 실행하는 것으로(기준의 "배포 알림 봇"만 다른 Mac): 기본으로 만든 봇은 가짜 기기(shot-mac)라 모두 "다른 Mac" 으로 보이기 때문
+    try {
+      if (${opt.world !== 'empty' && opt.world !== 'noagent'}) {
+        const { device } = await window.room.svcBotsDevice();
+        const listed = (await window.room.api('GET', '/api/svc-bots')).bots || [];
+        for (const b of listed) if (b.handle !== 'deploy-note') await window.room.api('PATCH', '/api/svc-bots/' + b.id, { hostDevice: device });
+      }
+    } catch (e) { out.svcHostError = String(e.message || e); }
     for (const m of ${JSON.stringify(opt.world === 'empty' ? [] : MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
@@ -79,6 +90,7 @@ async function openSession(port) {
   return { send, close: () => ws.close() };
 }
 
+let held = null; // 끌기 도중(step.drag.hold)에 멈춘 마우스 자리
 const steps = async (ui, list) => {
   for (const step of list) {
     if (step.click) await ui.click(step.click, step.scope, step.includes);
@@ -88,6 +100,8 @@ const steps = async (ui, list) => {
       const there = await ui.read(`[...document.querySelectorAll(${JSON.stringify(step.scope || 'button')})].some(el => el.getBoundingClientRect().width && [el.innerText.trim(), el.ariaLabel, el.title].some(s => typeof s === 'string' && s.includes(${JSON.stringify(step.clickIf)})))`);
       if (there) await ui.click(step.clickIf, step.scope, true);
     }
+    else if (step.drag) { held = await ui.drag(step.drag.from, step.drag.to, { hold: !!step.drag.hold }); }
+    else if (step.release) { if (held) await ui.release(held); held = null; }
     else if (step.key) await ui.key(step.key, step.key.length === 1 ? 'Key' + step.key.toUpperCase() : step.key, { Escape: 27, Enter: 13, Tab: 9 }[step.key] || 0);
     else if (step.eval) { const value = await ui.read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), "=>", JSON.stringify(value)); }
     else if (step.has) await ui.has(step.has);
@@ -98,13 +112,15 @@ const steps = async (ui, list) => {
 };
 
 try {
-  await h.writeFakes({ sessions: !opt.world || opt.world === 'nowait' });
+  await h.writeFakes({ sessions: !opt.world || opt.world === 'nowait' || opt.world === 'idle' }); // idle 은 nowait 와 같은 뜻(작업 목록은 있고 승인·질문 대기는 없음)
   await h.startServer();
   const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
   fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   // --env KEY=VAL,KEY=VAL: 앱 프로세스에 더 넘길 환경 값(예: ROOM_FAKE_ASK=hang 지어낸 에이전트가 답하지 않고 기다림)
-  const extraEnv = Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('=')));
+  const shotHome = realpathSync(h.root);
+  const extraEnv = { HOME: shotHome, CFFIXED_USER_HOME: shotHome, ROOM_TEST_PICK_FOLDER: shotHome + '/work/real-shop', // HOME 도 촬영 폴더로: 경로가 시안처럼 ~/work/real-shop 으로 줄어 보여요
+    ...Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('='))) };
   const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000, extraEnv });
   await h.signin(ui, world.me.email, password);
   await h.onboarding(ui);
@@ -132,7 +148,7 @@ try {
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
     await delay(SETTLE);
     try { await steps(ui, scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
-    await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
+    if (!held) await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 끌기를 쥔 채 찍는 장면(hold)은 마우스를 그 자리에 둬요 // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await session.send('Page.captureScreenshot', { format: 'png' });

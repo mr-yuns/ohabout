@@ -17,6 +17,14 @@ import * as appLog from './appLog.mjs';
 import { HOME_SECRET_DIRS, folderRisk, folderRiskReal } from './ipcGuard.mjs';
 import { folderFile } from './folderFile.mjs';
 import { TERMINAL_BUSY, clipName, isSolo, isTerminalScope, newSoloKey, normSessionId, parseSolo, soloKey, soloTitle } from './soloScope.mjs';
+/** 최근 폴더마다 보관하지 않은 작업 수. 같은 폴더를 다른 이름(심볼릭 링크·대소문자)으로 적은 것도 실제 경로로 같게 셉니다. */
+export function folderCounts(rows, folders, real = (p) => { try { return realpathSync(p); } catch { return p; } }) {
+  const cache = new Map();
+  const keyOf = (p) => { if (!cache.has(p)) cache.set(p, caseKey(real(p))); return cache.get(p); };
+  const counts = new Map();
+  for (const row of rows) if (row.cwd && !row.archived) counts.set(keyOf(row.cwd), (counts.get(keyOf(row.cwd)) || 0) + 1);
+  return Object.fromEntries(folders.map((f) => [f, counts.get(keyOf(f)) || 0]));
+}
 import { SessionSource, sessionRows, claudeHistory, codexHistory, acpRows } from './soloSessions.mjs';
 import { isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
 import { SessionContentIndex } from './sessionContent.mjs';
@@ -257,7 +265,9 @@ export class SoloRunner {
     if (!this.store) return { rows: [], errors: {}, partial: false, folders: [] };
     // 일괄 보관·삭제 중에는 디스크·app-server 를 다시 읽지 않고 읽어 둔 목록(처리한 것은 이미 빠지거나 옮겨짐)을 줍니다. 끝나면 화면이 새로 읽습니다.
     const r = !this.source ? { claude: [], codex: [], codexArchived: [], elsewhere: new Set(), errors: {}, partial: false } : (this.job || cached) ? this.source.snapshot() : await this.source.refresh({ force });
-    return { rows: this.rowsOf(r), errors: r.errors, partial: r.partial, folders: this.store.recentFolders().filter((f) => existsQuietly(f, this.exists, this.home)) }; // 켤 때 문서 폴더 등을 미리 읽어 허용 창이 뜨지 않게
+    const rows = this.rowsOf(r);
+    const folders = this.store.recentFolders().filter((f) => existsQuietly(f, this.exists, this.home)); // 켤 때 문서 폴더 등을 미리 읽어 허용 창이 뜨지 않게
+    return { rows, errors: r.errors, partial: r.partial, folders, folderCounts: folderCounts(rows, folders) };
   }
 
   async unreadRows() {

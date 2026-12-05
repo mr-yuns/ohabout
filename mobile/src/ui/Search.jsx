@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Icon, haptic } from './parts.jsx';
 import { RoomRow } from './Rooms.jsx';
 import { useMacs } from './AiParts.jsx';
+import { newTaskAsk } from './HomeAi.jsx';
 import { matchesQuery } from '../../../app/electron/choseong.mjs';
 import { shortWhen } from '@app/lib/format.js';
 import { roomsInSpace } from './workspace.js';
@@ -71,7 +72,7 @@ export default function Search({ c, onClose, onTab }) {
       : state === 'update' ? 'Mac 앱을 업데이트하면 AI에게 물어볼 수 있어요' : '';
   const acts = [
     { id: 'newRoom', label: '새 채널 만들기', Ic: Icon.Plus, run: () => c.go('groupPick') },
-    { id: 'newTask', label: '작업 맡기기', Ic: Icon.Bot, run: () => onTab('ai') },
+    { id: 'newTask', label: '작업 맡기기', Ic: Icon.Bot, run: () => { newTaskAsk.pending = true; newTaskAsk.at = Date.now(); onTab('ai'); } },
   ];
   const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
   return (
