@@ -10,6 +10,8 @@
 //   · 넘기는 글 크기에 한도가 있습니다(ASK_LIMITS). 넘으면 관련 높은 순·최근 순으로 자릅니다.
 //   · "참고한 곳"은 실제로 넘긴 글만, 답에서 [번호]로 가리킨 것(없으면 가장 관련 높은 3건)을 보여 줍니다.
 
+import { randomUUID } from 'node:crypto';
+
 export const ASK_LIMITS = Object.freeze({
   question: 500, // 질문 한 줄의 글자 수
   turns: 4, // 이어서 묻기로 함께 넘기는 앞선 질문·답 쌍
@@ -113,4 +115,42 @@ export async function answerAsk({ index, run, question, spaceId = null, turns = 
   const text = await run({ prompt, system, signal });
   const out = readAnswer(text, excerpts);
   return { ...out, sent: excerpts.length };
+}
+
+export const ASK_MAX_RUNS = 2; // 동시에 돌 수 있는 묻기(이 Mac 의 화면과 폰을 합쳐서)
+export const ASK_RUN_MS = 3 * 60e3;
+
+/** 묻기를 시작해도 되는지: 막으면 { code, message }, 되면 null. 화면(ask:start)과 폰(원격 ask.start)이 같은 판단을 써요. */
+export function askGate({ askAi, agent, noticed, running }) {
+  if (askAi === false) return { code: 'off', message: '설정에서 AI에게 묻기를 꺼 두었어요.' };
+  if (!agent) return { code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' };
+  if (!noticed) return { code: 'notice', message: '처음 묻기 전의 안내를 먼저 확인해 주세요.' };
+  if (running >= ASK_MAX_RUNS) return { code: 'busy', message: '이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.' };
+  return null;
+}
+
+/**
+ * 묻기 한 번 시작(주 창과 폰이 함께 씀). 검사(askGate) → 색인에서 발췌 → 도구 없는 실행 → emit({ id, state: 'answer'|'error', ... }).
+ * runs: 돌고 있는 묻기 표(id → { ac, owner }), owner: 'window' | 'remote'. 시작하지 못하면 code 가 붙은 Error 를 던져요.
+ * @returns {{ id: string, agent: object }}
+ */
+export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, index, run, screen = null, log = {}, timers = {} }) {
+  const gate = askGate({ askAi, agent, noticed, running: runs.size });
+  if (gate) throw Object.assign(new Error(gate.message), { code: gate.code });
+  const id = randomUUID();
+  const ac = new AbortController();
+  const timer = (timers.set || setTimeout)(() => ac.abort('timeout'), ASK_RUN_MS);
+  runs.set(id, { ac, owner });
+  const send = (payload) => { if (!ac.signal.aborted || ac.signal.reason === 'timeout') emit({ id, ...payload }); };
+  log.info?.('ask', `AI에게 묻기 시작 (${req.turns.length ? '이어서' : '처음'})`);
+  answerAsk({ index, run, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal, screen })
+    .then((r) => send({ state: 'answer', text: r.text, refs: r.refs, sent: r.sent, scope: req.spaceId === null ? 'all' : 'space' }))
+    .catch((err) => {
+      if (ac.signal.aborted && ac.signal.reason !== 'timeout') return;
+      log.warn?.('ask', `AI에게 묻기 실패: ${err?.code || 'error'}`);
+      const timedOut = ac.signal.reason === 'timeout';
+      send({ state: 'error', code: timedOut ? 'timeout' : err?.code || 'error', message: timedOut ? '답이 너무 오래 걸려 멈췄어요.' : err?.friendly ? err.message : '' });
+    })
+    .finally(() => { (timers.clear || clearTimeout)(timer); if (runs.get(id)?.ac === ac) runs.delete(id); });
+  return { id, agent };
 }
