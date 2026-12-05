@@ -84,3 +84,16 @@ test('계정 자료를 지울 때 서비스 봇 배치도 지운다', () => {
   const key = svcDeskStorageKey('https://ohabout.example', 7);
   assert.ok(sessionKeys([key, 'theme']).includes(key));
 });
+
+test('끌어 놓기: 에이전트 목록 줄(고정한 줄 포함)도 탭 줄에 놓으면 그 자리의 탭으로 열린다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const drag = readFileSync(new URL('../src/lib/useSessionDrag.js', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  assert.match(drag, /source\.dataset\.dragSource === 'list' \? root\.querySelector\(listBar\)/);
+  assert.match(home, /listBar: '\.session-desk-toolbar \[data-tab-drop-zone\]'/);
+  assert.match(home, /if \(source !== 'list'\) \{ desk\.reorder\(id, to\); return; \}/);
+  // 고정한 줄도 끌 수 있다: 줄의 끌기 출발점은 고정 여부와 상관없이 목록 줄
+  assert.match(home, /data-drag-source=\{pick \|\| \(row\.channel && !row\.channel\.workspace\) \? undefined : 'list'\}/);
+  const svc = readFileSync(new URL('../src/components/ServiceBots.jsx', import.meta.url), 'utf8');
+  assert.match(svc, /data-drag-source="list" data-drag-id=\{b\.id\} data-drag-kind="svcbot"/);
+});

@@ -1372,7 +1372,17 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   useEffect(() => { if (homeOpenRef) homeOpenRef.current = openRow; });
   useEffect(() => { if (homeNewRef) homeNewRef.current = () => { void newChat(); }; });
   // 에이전트 줄·탭만 받아요(채팅 줄·탭은 채팅 책상이 받음). 목록 줄이 portal 이면 뿌리를 .app 으로.
-  useSessionDrag({ rootRef: dragRoot || root, desk, accepts: agentDrag, onReorder: (id, to) => { desk.reorder(id, to); desk.activate?.(); }, onDrop: (id, source, target) => {
+  useSessionDrag({ rootRef: dragRoot || root, desk, accepts: agentDrag, listBar: '.session-desk-toolbar [data-tab-drop-zone]', onReorder: (id, to, bar, source) => {
+    desk.activate?.();
+    if (source !== 'list') { desk.reorder(id, to); return; }
+    // 목록 줄(고정한 작업 포함)을 탭 줄에 놓으면 그 자리의 탭으로 열어요.
+    const listed = rows.find(item => item.key === id);
+    if (listed && !(listed.channel && !listed.channel.workspace)) openListed(listed, () => {
+      desk.drop(id, 'list', { pane: desk.activePane, zone: 'center' });
+      desk.reorder(id, to);
+      if (narrow) setListOpen(false);
+    });
+  }, onDrop: (id, source, target) => {
     desk.activate?.();
     if (source === 'tab') return desk.drop(id, source, target);
     const listed = rows.find(item => item.key === id);
