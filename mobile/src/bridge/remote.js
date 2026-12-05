@@ -61,13 +61,15 @@ export class RemoteAi extends Emitter {
    * @param {(msg: object) => void} o.send 방 서버 소켓으로 보내기
    * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array, signPublicKey:string, signKey:Uint8Array}|null)} o.me 내 열쇠(로그인 전이면 null)
    * @param {boolean} [o.requireSigned] 서명 없는 Mac 의 결과·이벤트도 버림(옛 Mac 을 더 이상 받지 않을 때)
+   * @param {{get:(userId:number)=>boolean, set:(userId:number)=>void}} [o.signedStore] 이 계정이 서명을 받은 적 있다는 표시의 보관소
    * @param {number} [o.timeoutMs] 답을 기다리는 시간 @param {() => number} [o.now]
    */
-  constructor({ send, me, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, requireSigned = false }) {
+  constructor({ send, me, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, requireSigned = false, signedStore = null }) {
     super();
     this.requireSigned = requireSigned;
     this.deviceOf = new Map(); // Mac 세션 번호 → 그 Mac 이 서명하며 알려 준 기기 번호
-    this.signedSids = new Set(); // 서명을 한 번이라도 보낸 Mac 세션
+    this.signedStore = signedStore; // { get(userId): boolean, set(userId): void } 서명을 받은 계정 표시를 기기에 남김(재실행 뒤에도 유지)
+    this.signedUsers = new Set(); // 서명 있는 메시지를 한 번이라도 받은 계정
     this.retryMs = retryMs;
     this.sendFn = send;
     this.meFn = me;
@@ -213,8 +215,9 @@ export class RemoteAi extends Emitter {
     if (!me) return Promise.reject(err('locked', '로그인이 풀렸어요. 다시 로그인해 주세요.'));
     if (!mac) return Promise.reject(err('offline', SERVER_ERRORS.offline));
     let sealed;
+    const to = this.deviceOf.get(mac.sid) || '';
     try {
-      sealed = sealSigned({ op, args }, me, { dir: REMOTE_DIR.toMac, to: this.deviceOf.get(mac.sid) || '', at: this.now() });
+      sealed = sealSigned({ op, args }, me, { dir: REMOTE_DIR.toMac, to, at: this.now() });
     } catch (e) {
       return Promise.reject(err('bad_request', e?.message || SERVER_ERRORS.bad_request));
     }
@@ -223,7 +226,7 @@ export class RemoteAi extends Emitter {
         this.waiting.delete(sealed.id);
         reject(err('timeout', 'Mac이 답하지 않아요. Mac이 켜져 있는지 확인해 주세요.'));
       }, this.timeoutMs);
-      this.waiting.set(sealed.id, { resolve, reject, timer, macSid: mac.sid });
+      this.waiting.set(sealed.id, { resolve, reject, timer, macSid: mac.sid, to });
       // 보내는 쪽이 false 를 돌려주면 소켓이 열려 있지 않아 요청이 나가지 못한 거예요(폰이 다시 붙는 중).
       // 예전에는 소리 없이 버려진 채 30초를 기다리다 "Mac이 답하지 않아요"로 끝나, Mac 에는 요청이 오지 않는데 스피너만 돌았어요(최종 검토 B3).
       if (this.sendFn({ type: 'remote', id: sealed.id, toSid: mac.sid, body: sealed.body }) === false) this.#settle(sealed.id, null, err('offline', RECONNECTING));
@@ -257,14 +260,14 @@ export class RemoteAi extends Emitter {
     const me = this.meFn();
     if (!me || !isRemoteId(msg.id)) return true;
     let value;
+    let signed = false;
+    let from = '';
     try {
       const opened = openSigned(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toPhone, now: this.now() });
-      ({ value } = opened);
-      if (opened.signed) {
-        if (typeof msg.fromSid === 'string' && SID.test(msg.fromSid)) { this.signedSids.add(msg.fromSid); if (opened.from) this.deviceOf.set(msg.fromSid, opened.from); }
-      } else if (this.requireSigned || this.signedSids.has(msg.fromSid)) {
-        return true; // 서명 없는 것(서버가 만들었거나 옛 모양으로 되돌려 끼움)
-      }
+      ({ value, signed, from } = opened);
+      // 서명 없는 것은, 이 계정이 서명을 한 번이라도 받은 뒤에는 모두 버립니다(서버가 새 세션 번호를 붙여 서명 없는 가짜를 넣거나 옛 모양으로 되돌려 끼우는 것 막기).
+      if (opened.signed) this.#markSigned(me.userId);
+      else if (this.requireSigned || this.#signedBefore(me.userId)) return true;
     } catch {
       return true; // 풀리지 않거나(변조·다른 사람)·서명이 맞지 않거나·방향이 다르거나(내가 보낸 요청이 되돌아옴)·오래된 것은 버립니다.
     }
@@ -272,6 +275,9 @@ export class RemoteAi extends Emitter {
     if (value.t === 'result') {
       const request = this.waiting.get(value.re);
       if (!request || msg.fromSid !== request.macSid) return true;
+      // 요청에 실은 받는 기기와 응답의 보낸 기기가 같아야 합니다(서버가 다른 Mac 의 응답을 붙이는 것 막기). 기기 번호는 이 요청의 응답에서만 기억합니다.
+      if (signed && request.to && value.error?.code !== 'mac_changed' && from !== request.to) return true;
+      if (signed && from && !request.to) this.deviceOf.set(msg.fromSid, from);
       if (!value.ok && value.error?.code === 'mac_changed') this.deviceOf.delete(msg.fromSid); // Mac 이 바뀜: 다음에 서명을 받으면 다시 기억
       if (value.ok) this.#settle(value.re, value.value ?? null, null);
       else this.#settle(value.re, null, err(String(value.error?.code || 'failed'), String(value.error?.message || '처리하지 못했어요.')));
@@ -283,6 +289,20 @@ export class RemoteAi extends Emitter {
       this.emit(ev, data);
     }
     return true;
+  }
+
+  #signedBefore(userId) {
+    if (this.signedUsers.has(userId)) return true;
+    let seen = false;
+    try { seen = !!this.signedStore?.get(userId); } catch { /* 보관소를 못 읽으면 메모리 값만 */ }
+    if (seen) this.signedUsers.add(userId);
+    return seen;
+  }
+
+  #markSigned(userId) {
+    if (this.signedUsers.has(userId)) return;
+    this.signedUsers.add(userId);
+    try { this.signedStore?.set(userId); } catch { /* 저장하지 못해도 이번 실행에서는 유지 */ }
   }
 
   #settle(id, value, error) {
@@ -306,7 +326,7 @@ export class RemoteAi extends Emitter {
     this.macs = [];
     this.picked = null;
     this.deviceOf.clear();
-    this.signedSids.clear();
+    this.signedUsers.clear();
     this.replay.clear();
     this.emit('macs', this.macs);
   }

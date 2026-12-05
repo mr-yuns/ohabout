@@ -82,6 +82,8 @@ export class MobileRoom extends Emitter {
         this.conn.send(msg);
         return true;
       },
+      // 서명을 받은 적 있는 계정 표시: 재실행 뒤에도 서명 없는 가짜를 받지 않게 비밀이 아닌 설정 보관소에 남겨요.
+      signedStore: { get: (userId) => this.prefs.get(`remoteSigned:${userId}`) === '1', set: (userId) => this.prefs.set(`remoteSigned:${userId}`, '1') },
       me: () => (this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey, signPublicKey: this.vault.me.signPublicKey, signKey: this.vault.me.signKey } : null),
     });
 

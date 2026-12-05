@@ -111,8 +111,9 @@ export function sealSigned(json, me, { dir, from = '', to = '', id = newRemoteId
   if (!DEVICE.test(from) || !DEVICE.test(to)) throw bad('기기 번호가 맞지 않아요.');
   if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.');
   if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.');
-  const sig = sign(me.signKey, signedText(me.userId, dir, id, at, from, to, json));
-  return sealToSelf({ ...json, s: { v: 1, from, to, sig } }, me, { dir, id, at });
+  const plain = JSON.parse(JSON.stringify(json)); // 보내는 모양(JSON)으로 먼저 바꿔, 서명한 값과 받는 쪽이 푼 값이 같게 함(Date·undefined 등)
+  const sig = sign(me.signKey, signedText(me.userId, dir, id, at, from, to, plain));
+  return sealToSelf({ ...plain, s: { v: 1, from, to, sig } }, me, { dir, id, at });
 }
 
 /**

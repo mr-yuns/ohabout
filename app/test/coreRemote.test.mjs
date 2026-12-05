@@ -158,3 +158,11 @@ test('서명이 있어도 재전송은 RemoteReplay 로 막음(같은 번호는 
   assert.equal(r.accept(a.id), true);
   assert.equal(r.accept(a.id), false);
 });
+
+test('서명: JSON 으로 바뀌는 값(Date·undefined)도 서명한 값과 받는 쪽이 푼 값이 같아 확인됨', () => {
+  const when = new Date('2026-12-06T00:00:00Z');
+  const a = sealSigned({ op: 'x', args: { when, skip: undefined, n: 1 } }, signer, { dir: 'p2m', at: AT });
+  const out = openSigned(a.body, signer, { id: a.id, dir: 'p2m', now: AT });
+  assert.equal(out.signed, true);
+  assert.deepEqual(out.value, { op: 'x', args: { when: '2026-12-06T00:00:00.000Z', n: 1 } });
+});

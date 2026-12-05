@@ -366,3 +366,39 @@ test('새 Mac 이 서명 없는 요청을 거절하면 phone_update 코드로 �
   await assert.rejects(q, (e) => e.code === 'mac_changed');
   assert.equal(t.remote.deviceOf.has(MAC1), false);
 });
+
+test('서명을 받은 계정은 서명 없는 것을 모두 버림: 서버가 새 세션 번호로 넣은 가짜 이벤트도, 앱을 다시 켠 뒤에도', async () => {
+  const marks = new Set();
+  const signedStore = { get: (u) => marks.has(u), set: (u) => marks.add(u) };
+  const t = pairSetup({ signedStore });
+  const seen = [];
+  t.remote.on('entry', (e) => seen.push(e.entry.text));
+  const entry = (text) => ({ t: 'event', ev: 'entry', scope: { kind: 'room', roomId: 1 }, entry: { id: text, type: 'ai', text } });
+  const NEW_SID = '9'.repeat(24);
+  t.deliver(sealUnsigned(entry('옛 Mac 의 것'), ME, { dir: 'm2p' }), NEW_SID);
+  t.deliver(sealToSelf(entry('서명됨'), ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  t.deliver(sealUnsigned(entry('가짜 1'), ME, { dir: 'm2p' }), NEW_SID);
+  t.deliver(sealUnsigned(entry('가짜 2'), ME, { dir: 'm2p' }));
+  assert.deepEqual(seen, ['옛 Mac 의 것', '서명됨']);
+  assert.ok(marks.has(ME.userId), '기기 저장소에 남김');
+  // 앱을 다시 켬: 메모리는 비었고 저장소만 남음. 종류와 상관없이(승인 카드 포함) 서명 없는 것은 버림
+  const again = pairSetup({ signedStore });
+  const got = [];
+  for (const ev of ['entry', 'approval', 'stream', 'activity', 'error', 'settings', 'ws', 'solo']) again.remote.on(ev, () => got.push(ev));
+  for (const ev of ['entry', 'approval', 'stream', 'activity', 'error', 'settings', 'ws', 'solo']) again.deliver(sealUnsigned({ t: 'event', ev, scope: { kind: 'room', roomId: 1 }, approval: { id: 1 }, entry: { id: 'x', type: 'ai', text: 'x' } }, ME, { dir: 'm2p' }), NEW_SID);
+  assert.deepEqual(got, []);
+});
+
+test('응답은 요청의 받는 기기와 같은 Mac 의 것이어야 하고, 기기 번호는 그 요청의 응답에서만 기억', async () => {
+  const t = pairSetup({ timeoutMs: 80 });
+  const p = t.remote.info();
+  t.deliver(sealToSelf({ t: 'event', ev: 'settings' }, ME, { dir: 'm2p', from: 'poison-mac' }));
+  assert.equal(t.remote.deviceOf.has(MAC1), false, '이벤트로는 기기 번호를 기억하지 않음');
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'A', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await p;
+  const q = t.remote.info();
+  assert.equal(open(t.sent[1]).to, 'mac-dev-1');
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: true, value: { device: 'B', ais: [] } }, ME, { dir: 'm2p', from: 'other-mac' }));
+  await assert.rejects(q, (e) => e.code === 'timeout', '받는 기기와 다른 Mac 의 응답은 버림');
+  assert.equal(t.remote.deviceOf.get(MAC1), 'mac-dev-1');
+});
