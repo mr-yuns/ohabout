@@ -195,8 +195,8 @@ test('바로 시작(참가자 지정)·마감 타이머(서버가 대신 굴림)
   // 화면이 준 salt 는 쓰지 않아요: 잠그기 계층(content.mjs)이 씨앗 약속을 받은 뒤 시도마다 새 salt 를 만들어요(다시 보낼 때 이미 서버로 간 salt 를 새 약속과 함께 보내지 않게)
   assert.match(m.game.salt, /^[0-9a-f]{32}$/);
   assert.notEqual(m.game.salt, salt);
-  assert.deepEqual((await call('GET', '/api/me/games/turns', null, T.plan)).games.map((g) => g.id), [m.id]);
-  assert.deepEqual((await call('GET', '/api/me/games/turns', null, T.pub)).games, []);
+  assert.deepEqual((await call('GET', '/api/my-turn', null, T.pub)).games, []);
+  assert.equal((await call('GET', '/api/me/games/turns', null, T.plan)).status, 404, '클라이언트가 쓰지 않아 지운 길(내 차례는 /api/my-turn 의 games)');
   // 내 차례 목록(/api/my-turn)에도 게임 줄
   const mine = (await call('GET', '/api/my-turn', null, T.plan)).games;
   assert.deepEqual(mine.map((g) => [g.type, g.messageId, g.gameType]), [['game', m.id, 'dice']]);

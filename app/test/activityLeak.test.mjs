@@ -283,7 +283,7 @@ test('내 AI 답 공유(대화에 공유·질문으로 보내기)는 AI 메모·
   }
 });
 
-test('놓친 내용 요약·주간 정리의 기록 글에는 블록이 남지 않는다', async () => {
+test('놓친 내용 요약의 기록 글에는 블록이 남지 않는다', async () => {
   const logs = [];
   const o = Object.create(Orchestrator.prototype);
   Object.assign(o, { me: { id: 7, name: '나' } });
@@ -296,11 +296,10 @@ test('놓친 내용 요약·주간 정리의 기록 글에는 블록이 남지 �
   const jobs = [];
   o.enqueue = (_room, _label, job) => { jobs.push(job(new AbortController().signal)); return Promise.resolve(); };
   await o.summarize(3, 0);
-  await o.weekly(3);
   await Promise.all(jobs);
   const ai = logs.filter(entry => entry.type === 'ai');
-  assert.equal(ai.length, 2);
-  for (const entry of ai) noRaw(entry.text, entry.weekly ? 'weekly' : 'summary');
+  assert.equal(ai.length, 1);
+  for (const entry of ai) noRaw(entry.text, 'summary');
 });
 
 // ---------- 보이는 쪽: 화면 부품(소스에서 쓰는 함수 확인)

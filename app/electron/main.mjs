@@ -107,7 +107,7 @@ import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } f
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
 import { createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
-import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, keyDeniedText, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
+import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { FLOW_START_TEXT, foreignTitleOf } from '../core/flowStart.mjs';
 import { QUIT_EXIT_MS, aiBusy, quitPlan } from './quitPlan.mjs';
@@ -2666,12 +2666,6 @@ handle('org:mainAdmin', async (id) => {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('사용자 번호가 맞지 않아요.');
   return conn.api('PATCH', `/api/org/admins/main/${id}`, {});
 });
-// 회사 관리자의 가입 승인 설정(autoApprove true 면 인증번호를 거쳐 가입한 같은 회사 사람이 바로 들어옴). 회사 관리자인지는 서버가 확인.
-handle('org:settings', async (autoApprove) => {
-  needUser();
-  if (typeof autoApprove !== 'boolean') throw new Error('설정 값이 맞지 않아요.');
-  return conn.api('PATCH', '/api/org/settings', { autoApprove });
-});
 // 폴더는 메인 프로세스가 연 "폴더 고르기" 창에서 고른 것만 받습니다. 화면이 경로를 글자로 보내 "/" 같은 곳을 지정할 수 없습니다.
 const pickedFoldersByScope = new Map();
 const pickedFolders = () => {
@@ -3037,8 +3031,6 @@ handle('ai:memoryOpen', async (rawRoom, rawAi, id) => {
 });
 // 놓친 내용 요약: 결과는 "내 AI" 창에만 보입니다(방에 올리지 않음).
 handle('ai:summarize', (roomId, afterId) => orchestrator.summarize(roomNo(roomId), countNo(afterId)));
-// 주간 정리 초안: 내가 눌렀을 때만 만들고, 결과는 이 Mac 의 내 AI 기록에만 남깁니다.
-handle('ai:weekly', (roomId, mine) => orchestrator.weekly(roomNo(roomId), mine === true));
 // 방을 열거나 내 AI 창을 열 때: 그 방에서 지금 쓰는 중인 진행과 줄 서 있는 요청(메모리에만 있음)
 handle('ai:live', (roomId) => withTouched(roomNo(roomId), orchestrator.live.snapshot(roomNo(roomId))));
 handle('ai:reviews', () => (orchestrator.me ? orchestrator.reviewRooms() : {}));
@@ -3921,21 +3913,6 @@ handle('keys:replacementReject', async (rawId) => {
   needUser();
   const requestId = cleanText(rawId, 43, '로그인 요청');
   return conn.api('POST', '/api/me/key-replacement-reject', { requestId });
-});
-// 거절한 요청(설정 › 계정): 실수로 누른 거절을 되돌릴 수 있게 목록과 [다시 확인]을 둡니다. 되돌리기는 거절 기록만 지우고,
-// 건넬지·받아들일지는 확인 창에서 사람이 다시 정합니다(판단 규칙은 그대로). 방 이름은 이 Mac 의 찾기 색인이 아는 값으로 채웁니다.
-const keyDeniedList = () => vault.deniedAsks().map((d) => ({ id: d.id, title: keyDeniedText({ ...d, targetName: d.targetName || (d.kind === 'room' ? search.rooms.get(d.targetId)?.title || '' : '') }) }));
-handle('keys:denied', () => keyDeniedList());
-handle('keys:undeny', async (rawId) => {
-  const id = cleanText(rawId, 300, '요청 번호');
-  if (!vault.undeny(id)) throw new Error('이미 되돌렸거나 없는 요청이에요.');
-  appLog.info('keys', '거절한 열쇠 요청을 되돌렸어요');
-  pushKeyAsks();
-  await vault.sync().catch((e) => appLog.warn('keys', '열쇠를 다시 맞추지 못했어요', e));
-  // 같은 요청이 아직 남아 있으면 확인 창을 다시 띄웁니다(떠 있는 창이 있으면 목록에서 열 수 있게 둠).
-  const again = vault.pendingAsks().some((a) => a.id === id);
-  if (again) openKeyAsk(id, true).catch(() => {});
-  return { asked: again, denied: keyDeniedList() };
 });
 handle('keys:askOpen', (id) => openKeyAsk(cleanText(id, 300, '번호'), true));
 // 내 열쇠 지문: 다른 구성원의 확인 창에 뜨는 값과 전화·대면으로 견줄 수 있게 설정 화면에 보여 줍니다.

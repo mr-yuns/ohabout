@@ -1,5 +1,5 @@
 // 목록 새로 고침은 당겨서(앱 공통 규칙): 폰의 설정 › 내 신고·차단한 사용자는 데스크톱 부품(ReportHistory·BlockedUsers)을 그대로 쓰므로
-// 큰 [목록 새로 고침] 단추 없이 당겨서 새로 고침 표시(PullRefresh)가 목록 맨 위에 그려지는지, 질문 목록 머리 줄에 새로고침 단추가 없는지 봅니다.
+// 큰 [목록 새로 고침] 단추 없이 당겨서 새로 고침 표시(PullRefresh)가 목록 맨 위에 그려지는지 봅니다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,20 +25,6 @@ test('설정 › 내 신고·차단한 사용자: 단추 없이 당겨서 새로
   } finally {
     await server.close();
   }
-});
-
-test('나에게 온 질문: 머리 줄의 새로고침 단추 없이 목록을 당겨서 새로 고침', async () => {
-  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
-  try {
-    const { Questions } = await server.ssrLoadModule('/src/ui/Notices.jsx');
-    const html = renderToStaticMarkup(React.createElement(Questions, { room: { api: async () => ({}) }, turn: { list: { questions: [] } }, onOpen: noop, onRefresh: async () => {}, onBack: noop, toast: noop }));
-    assert.match(html, /나에게 온 질문/);
-    assert.doesNotMatch(html, /aria-label="새로고침"/);
-  } finally {
-    await server.close();
-  }
-  // 같은 화면의 당기기(usePull)는 그대로
-  assert.match(readFileSync(new URL('../src/ui/Notices.jsx', import.meta.url), 'utf8'), /export function Questions[\s\S]*?const \{ bind, indicator \} = usePull\(onRefresh\);/);
 });
 
 // 에이전트 탭 칩 줄을 좌우로 밀면 화면이 위아래로도 움직여 칩이 가려지고 새로 고침까지 걸리던 결함(사용자 제보, 2026-11-30).

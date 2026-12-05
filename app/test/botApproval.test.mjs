@@ -338,7 +338,7 @@ test('검토 1: 이번 안전 실행이 임시 홈에 옮긴 로그인 값은 ba
   } finally { forgetSecrets(); setIsolationRoot(''); rmSync(root, { recursive: true, force: true }); }
 });
 
-test('검토 1: 게임 심판·요약·주간 정리도 같은 검사를 거쳐요(심판은 가리지 못하면 판정을 보내지 않음)', async () => {
+test('검토 1: 게임 심판·요약도 같은 검사를 거쳐요(심판은 가리지 못하면 판정을 보내지 않음)', async () => {
   const { Orchestrator: O } = await import('../electron/orchestrator.mjs');
   const o = Object.create(O.prototype);
   const calls = [];
@@ -353,7 +353,7 @@ test('검토 1: 게임 심판·요약·주간 정리도 같은 검사를 거쳐�
   for (let i = 0; i < 100 && !calls.some(([, p, b]) => p.endsWith('/judge-claim') && b?.release); i++) await new Promise((r) => setTimeout(r, 5));
   assert.ok(!calls.some(([m, p]) => m === 'POST' && /\/judge$/.test(p)), '판정을 보내지 않아요');
   assert.match(notices.map((n) => n[1]).join('\n'), /올리지 않았어요/);
-  // 요약·주간 정리(내 기록): 가리고, 가리지 못하면 결과 대신 안내
+  // 요약(내 기록): 가리고, 가리지 못하면 결과 대신 안내
   const logs = [];
   const s = Object.create(O.prototype);
   Object.assign(s, { me: { id: 7, name: '나' } });
@@ -362,12 +362,12 @@ test('검토 1: 게임 심판·요약·주간 정리도 같은 검사를 거쳐�
   s.conn = { api: async () => ({ room: { title: '방' }, messages: [{ id: 1, kind: 'chat', authorName: '가', body: '점심 정해요', createdAt: new Date().toISOString() }], hasNewer: false, hasMore: false }) };
   s.logs = { appendLog: (_room, entry) => { logs.push(entry); return entry; } };
   s.emit = () => true;
-  const answers = ['요약: 키는 sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 예요', `정리: ${OAT.match(/.{1,6}/g).join('\n')}`];
+  const answers = ['요약: 키는 sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 예요', `요약: ${OAT.match(/.{1,6}/g).join('\n')}`];
   s.runAi = async () => ({ text: answers.shift() });
   const jobs = [];
   s.enqueue = (_room, _label, j) => { jobs.push(j(new AbortController().signal)); return Promise.resolve(); };
   await s.summarize(3, 0);
-  await s.weekly(3);
+  await s.summarize(3, 0);
   await Promise.all(jobs);
   const ai = logs.filter((e) => e.type === 'ai');
   assert.ok(!ai[0].text.includes('sk-ant-api03-abcdefghij') && /\[가림\]/.test(ai[0].text), ai[0].text);

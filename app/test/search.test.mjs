@@ -857,15 +857,13 @@ test('메인 프로세스: 찾기는 이 Mac 의 색인에서만 하고, 로그�
   // 그 통로는 주 창의 우리 화면이 보낸 것·번호가 맞는 것만 한 번 받습니다(test/confirmGate.test.mjs). 질문에는 이름·방 이름만 실립니다.
   assert.match(preload, /confirmAnswer: \(reply\) => call\('ui:confirmAnswer', reply\)/);
   assert.match(main, /handle\('ui:confirmAnswer', \(e, payload\) => \{[^]*?confirmGate\.answer\(e\.sender, payload\)/);
-  // 거절한 요청의 목록(제목)과 되돌리기(keys:undeny)는 거절 기록만 지웁니다. 건네기는 여전히 확인 모달의 답으로만 합니다.
   // 새 기기 복구 통로는 별도의 서명된 복구 요청만 처리합니다.
   assert.deepEqual((preload.match(/call\('(search|keys):[a-zA-Z]+'/g) || []).sort(), [
-    "call('keys:askOpen'", "call('keys:asks'", "call('keys:denied'", "call('keys:replacementApprove'",
-    "call('keys:replacementReject'", "call('keys:replacementRequests'", "call('keys:undeny'", "call('keys:waiting'",
+    "call('keys:askOpen'", "call('keys:asks'", "call('keys:replacementApprove'",
+    "call('keys:replacementReject'", "call('keys:replacementRequests'", "call('keys:waiting'",
     "call('search:messages'", "call('search:status'", "call('search:thread'",
   ]);
-  const undeny = main.slice(main.indexOf("handle('keys:undeny'"), main.indexOf('});', main.indexOf("handle('keys:undeny'")));
-  assert.ok(undeny.includes('vault.undeny(id)') && !undeny.includes('vault.answer('));
+  assert.ok(!/keys:(denied|undeny)/.test(main + preload), '열쇠 관리 화면이 없어 거절한 요청 목록·되돌리기 통로도 두지 않음');
   assert.ok(!/handle\('keys:(answer|grant|approve|deny)/.test(main) && !/vault\.answer\([^)]*\)[^\n]*handle\(/.test(main));
 });
 

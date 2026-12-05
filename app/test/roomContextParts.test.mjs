@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activitySection, channelPrompt, roomInfoChanges, roomInfoParts, roomInfo, visibleActivities, weeklyRecords } from '../electron/prompts.mjs';
+import { activitySection, channelPrompt, roomInfoChanges, roomInfoParts, roomInfo, visibleActivities } from '../electron/prompts.mjs';
 
 const roomInfoDelta = (a, b) => roomInfoChanges(a, b).map(change => change.text).join('\n\n');
 
@@ -20,14 +20,14 @@ test('AI 방 문맥은 복호화된 현재 메시지의 공개 투표·게임 �
   assert.doesNotMatch(text, /숨김 투표/);
 });
 
-test('새 세션과 주간 정리에서 과거 의견 판정은 동의·반대로 남고 기술 검토는 가능·불가로 남는다', () => {
+test('새 세션에서 과거 의견 판정은 동의·반대로 남고 기술 검토는 가능·불가로 남는다', () => {
   const decisions = [
     { title: '디자인', decisionKind: 'review', outcome: 'reject' },
     { title: '성능', decisionKind: 'tech', outcome: 'reject' },
     { title: '이전 기록', outcome: 'approve' },
   ].map((d, i) => ({ ...d, requestId: i + 1, decidedByName: '동료', createdAt: '2026-01-01T00:00:00Z' }));
   const snapshot = { ...base, decisions };
-  for (const result of [roomInfo(snapshot, {}, '나'), weeklyRecords(snapshot, 0)]) {
+  for (const result of [roomInfo(snapshot, {}, '나')]) {
     assert.match(result, /디자인: 반대 · 동료/);
     assert.match(result, /성능: 불가 · 동료/);
     assert.match(result, /이전 기록: 가능·동의 · 동료/);

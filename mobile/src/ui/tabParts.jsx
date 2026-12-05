@@ -1,6 +1,6 @@
 // 탭 화면들이 함께 쓰는 부품: 큰 제목 줄, 알림 단추, 찾기 칸, 폭을 나눠 채우는 고르기 단추.
 import React, { useEffect, useRef, useState } from 'react';
-import { HeaderStatus, Icon, IconButton, haptic } from './parts.jsx';
+import { HeaderStatus, Icon, IconButton } from './parts.jsx';
 
 /**
  * 탭 화면의 머리줄(iOS 큰 제목 문법): 위 한 줄(왼쪽 lead · 접힌 제목 · 오른쪽 단추)과 스크롤 안 첫 줄의 큰 제목(BigTitle).
@@ -56,19 +56,6 @@ export function SearchField({ value, onChange, placeholder, autoFocus = false })
       <Icon.Search size={18} />
       <input ref={input} type="search" enterKeyHint="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} autoCapitalize="none" autoCorrect="off" />
       {value ? <button type="button" className="search-clear" onClick={() => { onChange(''); input.current?.focus(); }} aria-label="지우기"><Icon.Close size={14} /></button> : null}
-    </div>
-  );
-}
-
-/** 폭을 나눠 채우는 고르기 단추(가로로 밀리지 않음) */
-export function Segments({ items, value, onChange, label }) {
-  return (
-    <div className="seg seg-n" role="tablist" aria-label={label} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
-      {items.map((it) => (
-        <button key={it.id} type="button" role="tab" aria-selected={value === it.id} className={value === it.id ? 'on' : ''} onClick={() => { if (value !== it.id) { haptic('select'); onChange(it.id); } }}>
-          <span>{it.label}</span>
-        </button>
-      ))}
     </div>
   );
 }

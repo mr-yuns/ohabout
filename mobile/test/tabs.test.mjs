@@ -32,10 +32,11 @@ test('첫 화면의 탭은 홈 · 채널 · DM · 에이전트 · 설정 순서(
   const server = await vite();
   try {
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
-    for (const name of ['home', 'profile', 'dmPick', 'groupPick', 'chatGroup', 'notifications', 'room', 'thread', 'decisions', 'questions', 'org', 'homeAi.chat', 'channelAi.room', 'settings.account']) {
+    for (const name of ['home', 'profile', 'dmPick', 'groupPick', 'chatGroup', 'notifications', 'room', 'thread', 'org', 'homeAi.chat', 'channelAi.room', 'settings.account']) {
       assert.equal(typeof ROUTES[name], 'function', `${name} 화면`);
     }
     assert.equal(ROUTES.newChat, undefined, '옛 새 대화 화면은 없음');
+    assert.deepEqual([ROUTES.decisions, ROUTES.questions], [undefined, undefined], '판정·질문은 알림 화면의 "내 차례"가 직접 그림(이동 경로가 없어 지움)');
     assert.equal(ROUTES.settings, undefined, '설정은 탭이라 따로 쌓는 화면이 없음');
     const { default: Tabs, TABS } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
     assert.deepEqual(TABS.map((t) => t.label), ['홈', '채널', 'DM', '에이전트', '설정']);

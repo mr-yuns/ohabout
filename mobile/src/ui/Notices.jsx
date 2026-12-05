@@ -1,8 +1,6 @@
-// 알림 화면(Activity.jsx)의 알림 묶음(이번에 받은 알림, 열쇠 확인 요청), 판정(내 판정을 기다리는 요청), 나에게 온 질문(직접 답하기·답하지 않기) 화면.
+// 알림 화면(Activity.jsx)의 알림 묶음(이번에 받은 알림, 열쇠 확인 요청). 판정·질문은 Activity.jsx 의 "내 차례" 가 직접 그립니다.
 import React from 'react';
-import { Busy, Empty, Header, Icon, Section, errorText, haptic, usePull } from './parts.jsx';
-import { DECISION_KIND, shortWhen, whenText } from '@app/lib/format.js';
-import { lockedText } from '@app/lib/locked.js';
+import { Icon, Section, haptic } from './parts.jsx';
 import { gameName } from '@core/games/index.mjs';
 import { senderSubject } from '@core/botName.mjs';
 import { FLOW_START_TEXT } from '@core/flowStart.mjs';
@@ -69,81 +67,4 @@ export function NoticeSections({ room, rooms = [], asks, toast }) {
       ))}
     </Section>
   ) : null;
-}
-
-export function Decisions({ turn, onOpen, onRefresh, onBack }) {
-  const { bind, indicator } = usePull(onRefresh);
-  const list = turn.list.decisions;
-  return (
-    <div className="screen">
-      <Header title="판정" sub={list.length ? `${list.length}건 기다림` : ''} onBack={onBack} />
-      <div className="scroll grouped" {...bind}>
-        {indicator}
-        {list.length ? (
-          <ul className="cards">
-            {list.map((d) => {
-              const over = d.dueAt && new Date(d.dueAt) < new Date();
-              return (
-                <li key={d.messageId}>
-                  <button type="button" className="work-card" onClick={() => { haptic('tap'); onOpen(d.roomId, { focusId: d.messageId }); }}>
-                    <span className="work-top">
-                      <span className="kind-chip warn"><Icon.CheckAll size={13} sw={1.9} />{DECISION_KIND[d.decisionKind] || '판정'}</span>
-                      {d.dueAt ? <span className={`due${over ? ' over' : ''}`}><Icon.Clock size={13} /> {over ? '기한 지남' : `기한 ${whenText(d.dueAt)}`}</span> : null}
-                    </span>
-                    <span className="work-title">{d.locked ? lockedText(d) : d.title || '판정 요청'}</span>
-                    <span className="work-meta"># {d.roomTitle} · {d.from}</span>
-                    <span className="work-go">열어서 판정하기 <Icon.Right size={14} /></span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : <Empty icon="CheckAll" title="기다리는 판정이 없어요">누군가 내 판정을 요청하면 여기에 모여요. 판정은 그 글을 열어 확정·조건부·반려로 해요.</Empty>}
-      </div>
-    </div>
-  );
-}
-
-export function Questions({ room, turn, onOpen, onRefresh, onBack, toast }) {
-  const { bind, indicator } = usePull(onRefresh);
-  const list = turn.list.questions;
-  const close = async (q) => {
-    try {
-      await room.api('POST', `/api/rooms/${q.roomId}/messages/${q.messageId}/close`, {});
-      haptic('ok');
-      toast('답하지 않기로 했어요.');
-      onRefresh();
-    } catch (e) { toast(errorText(e), 'bad'); }
-  };
-  return (
-    <div className="screen">
-      {/* 목록 새로 고침은 머리 줄 단추 없이 목록을 아래로 당겨서(usePull) */}
-      <Header title="나에게 온 질문" sub={list.length ? `${list.length}건` : ''} onBack={onBack} />
-      <div className="scroll grouped" {...bind}>
-        {indicator}
-        <p className="lead-note"><Icon.Info size={16} /> 조사는 내 Mac의 작업 공간이 해요. Mac이 꺼져 있으면 폰에서 직접 답하거나 답하지 않기로 닫아 주세요(7일이 지난 질문은 Mac이 다시 집지 않아요).</p>
-        {list.length ? (
-          <ul className="cards">
-            {list.map((q) => (
-              <li key={q.messageId} className="work-card static">
-                <button type="button" className="work-open" onClick={() => { haptic('tap'); onOpen(q.roomId, { focusId: q.messageId }); }}>
-                  <span className="work-top">
-                    <span className="kind-chip accent"><Icon.Question size={13} sw={1.9} />질문</span>
-                    {q.needsDecision ? <span className="kind-chip warn">판정 필요</span> : null}
-                    <span className="work-when">{shortWhen(q.createdAt)}</span>
-                  </span>
-                  <span className="work-title">{q.locked ? lockedText(q) : q.title || '질문'}</span>
-                  <span className="work-meta"># {q.roomTitle} · {q.from}</span>
-                </button>
-                <div className="btn-row">
-                  <button type="button" className="btn primary" onClick={() => { haptic('tap'); onOpen(q.roomId, { threadId: q.messageId, answering: true }); }}><Icon.Reply size={16} /> 직접 답하기</button>
-                  <Busy className="btn" onClick={() => close(q)}>답하지 않기</Busy>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : <Empty icon="Question" title="답할 질문이 없어요">채널이나 다이렉트 메시지에서 누군가 나에게 질문하면 여기에 모여요.</Empty>}
-      </div>
-    </div>
-  );
 }
