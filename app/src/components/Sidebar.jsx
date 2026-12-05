@@ -322,7 +322,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       hidden={hidden} aria-label={list === 'home' ? '홈' : LIST_TITLE[list]} onAnimationEnd={onListAnimEnd(onMotionEnd)}>
       {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지·알림은 그 목록 이름. 오른쪽에 새로 만들기와 정렬과 보기(알림은 없음).
           정렬과 보기는 에이전트 목록의 '최근순' 고르기와 같은 부품(Select)·같은 메뉴에 '모두 읽음으로 표시'를 더한 것이고, 자리가 좁아 아이콘 단추로 엽니다.
-          새로 만들기(+)는 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기·계정은 왼쪽 막대(Rail)에 있습니다. */}
+          새로 만들기(+)는 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
       <ListHead title={headTitle} label={list === 'home' ? '홈' : LIST_TITLE[list]} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
         {list === 'home' && <IconButton label="새로 만들기" aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
         {list === 'channel' && <IconButton label="새 채널" shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}

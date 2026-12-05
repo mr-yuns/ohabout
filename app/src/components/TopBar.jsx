@@ -11,7 +11,7 @@ export default function TopBar({ sideW, winW, onSearch, ...space }) {
   return (
     <header className="topbar drag" aria-label="위 막대" style={{ '--tb-ws': `${cols.wsWidth}px` }}>
       <SpaceSwitcher {...space} />
-      <button type="button" className="tb-cmd glass chrome" aria-keyshortcuts="Meta+K" onClick={onSearch}>
+      <button type="button" className="tb-cmd glass chrome" aria-label="검색" aria-keyshortcuts="Meta+K" onClick={onSearch}>
         <Icon.Search size={16} /><span className="tb-cmd-text">무엇이든 묻거나 찾기</span><Kbd keys="⌘K" />
       </button>
     </header>

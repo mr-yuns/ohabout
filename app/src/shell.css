@@ -1,4 +1,4 @@
-/* 앱 틀(2026-12, 디자인 시안 ohabout-design.html 의 '앱 화면'): 바탕과 카드 두 겹, 대화 색 타일, 유리 면.
+/* 앱 틀(2026-12): 바탕과 카드 두 겹, 대화 색 타일, 유리 면.
    - 위 막대(두 칸 유리 카드)·왼쪽 막대(떠 있는 유리)는 창 바탕(--tray) 위에 떠 있고, 둘째 칸(대화 목록)은 카드 없이 바탕 위에 선 없이 놓아요.
    - 본문(대화)과 옆 칸(스레드·작업 공간/대화 정보·미리보기)은 둥근 카드(--r-lg, 1px 선, 옅은 그림자)로 띄우고, 창 가장자리·카드 사이는 8px 이에요.
    - 메뉴·말풍선·알림 줄·찾기·메시지 도구 막대처럼 떠 있는 면은 유리 면(--glass + 흐림, 윗선 밝은 테두리) 하나의 규칙이에요.
@@ -27,8 +27,7 @@
 /* ---------- 창 틀: 위 막대 + 떠 있는 왼쪽 막대 ---------- */
 /* 위 막대 자리(--top-h 62: 위 8 + 칸 46 + 아래 8)와 왼쪽 막대 칸(--rail-col 76)은 lib/layout.js TOP_H·RAIL_W 와 같은 값이에요. 신호등 자리 0~92 × 0~42 는 비워 둬요. */
 :root { --top-h: 62px; --rail-col: 76px; }
-.app { box-sizing: border-box; padding-top: var(--top-h); }
-.app.popout { padding-top: 0; }
+.app { box-sizing: border-box; padding-top: var(--top-h); } /* 별도 창은 아래 .app.popout 의 padding 이 이겨 위 막대 자리가 없어요 */
 .topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 30; height: var(--top-h); box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 0 96px; }
 .topbar .glass { background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); }
 .topbar .chrome { box-shadow: var(--shadow-chrome); }
@@ -47,9 +46,9 @@
 .tb-cmd .kbds { margin-left: 0; flex: none; }
 
 /* ---------- 왼쪽 막대 ---------- */
-/* 막대 면: 칸(76) 안 x 16~68, 위 막대 바로 아래부터 창 아래 8px 위까지. 유리 + 둘레 + 옅은 그림자(시안 .chrome) */
+/* 막대 면: 칸(76) 안 x 16~68, 위 막대 바로 아래부터 창 아래 8px 위까지. 유리 + 둘레 + 옅은 그림자 */
 .rail::before { content: ''; position: absolute; z-index: -1; inset: 0 8px 8px 16px; border-radius: var(--r-chrome); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-chrome); pointer-events: none; }
-/* 지금 화면: 강조색 채움 하나가 막대 위아래로 미끄러지고(시안 .thumb), 고른 단추 글자는 채움 위 글자색 */
+/* 지금 화면: 강조색 채움 하나가 막대 위아래로 미끄러지고, 고른 단추 글자는 채움 위 글자색 */
 .rail-btn[aria-current="page"] { color: var(--on-accent); }
 .rail-btn:hover:not(.on):not([aria-current="page"]) { background: var(--side-hover); }
 .rail-btn[aria-expanded="true"] { background: var(--side-on); color: var(--ink); }
@@ -86,7 +85,7 @@
 /* 홈의 '에이전트가 기다려요' 줄: 오른쪽 주황 글(까닭) */
 .side-wait { flex: none; padding: 1px 6px; border-radius: var(--r-pill); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-xs); white-space: nowrap; }
 .agent-wait-row .room-icon { width: 20px; display: inline-flex; justify-content: center; }
-/* 알림 목록(components/AlertsList.jsx, 시안 nav.noti.b): 아이콘 타일 · 굵은 제목 · 작은 둘째 줄, 새것이면 오른쪽 점 */
+/* 알림 목록(components/AlertsList.jsx): 아이콘 타일 · 굵은 제목 · 작은 둘째 줄, 새것이면 오른쪽 점 */
 .sidebar .side-jump .room-badges { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); }
 .alert-row { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 5px 9px; border-radius: var(--r-md); text-align: left; color: var(--ink-2); transition: background var(--dur-fast); }
 .alert-row:hover:not(:disabled) { background: var(--hover); }
@@ -206,6 +205,7 @@
 
 /* 에이전트 화면(다음 단계에서 다시 그림): 새 틀 안에서 깨지지 않게 세션 칸만 카드로 */
 .home-workarea .session-desk { margin: 0 var(--gap-card) var(--gap-card) 0; border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
+.app.popout .home-workarea .session-desk { margin-top: var(--gap-card); } /* 별도 창은 위 막대가 없어 카드 위에 바탕 띠를 둬요 */
 /* 에이전트 책상도 채널 칸과 같은 한 카드: 탭 줄이 카드 위를 다 쓰고 그 아래 [본문 | 작업 정보]. 작업 정보 칸의 첫 줄은 본문 머리 줄(.solo-head)과 같은 줄·같은 높이(--head-h)라 아래 선이 이어져요. */
 .desk-view .solo-main > .sinfo > .sinfo-head { height: var(--head-h); border-bottom-color: var(--line); }
 
@@ -320,7 +320,7 @@
 .composer-keys .kbds + .kbds, .composer-keys > .kbds:not(:first-child) { margin-left: 4px; }
 @container composer (max-width: 640px) { .composer-keys { display: none; } }
 
-/* ---------- 작업 공간(옆 칸) ---------- 승인 카드·단계 표시(시안 .approve/.stepl) */
+/* ---------- 작업 공간(옆 칸) ---------- 승인 카드·단계 표시 */
 .ai-approval { padding: 12px; gap: 10px; }
 .ai-approval-head { gap: 8px; }
 .ai-approval-head b { font-weight: 600; }
@@ -337,7 +337,7 @@
 .menu .presence { border-color: transparent; box-shadow: 0 0 0 2px var(--surface); }
 .toast { border-radius: var(--r-md); }
 
-/* 왼쪽 막대의 작은 창(활동·가입 승인·접속 중인 사람·내 계정, 시안 .rpop) */
+/* 왼쪽 막대의 작은 창(활동·가입 승인·접속 중인 사람·내 계정) */
 .menu.rpop { border-radius: var(--r-xl); padding: 6px; }
 .rpop-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--sub); }
 .rpop-head > span { margin-left: auto; font-weight: 400; }

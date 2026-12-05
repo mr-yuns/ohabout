@@ -1,9 +1,9 @@
-/* 부품 반응(2026-12, 디자인 시안 ohabout-design.html 의 '부품 반응'). 누르고 고르고 옮길 때 작은 부품이 답하는 움직임을 여기에 모읍니다.
+/* 부품 반응(2026-12). 누르고 고르고 옮길 때 작은 부품이 답하는 움직임을 여기에 모읍니다.
    곡선·길이는 motion.css 의 토큰만 씁니다. 넘치는 스프링은 작은 부품에만(48px 이하 --spring, 24px 이하 --spring-pop, docs/design/principles.md 8장).
    쓰는 선택자는 test/motionPolish.test.mjs 의 허용 목록으로 검사합니다. 움직임 줄이기를 켜면 styles.css 끝의 전역 규칙이 모두 멈춥니다. */
 
 /* ---------- 고른 표시(lib/slideThumb.js) ----------
-   묶음마다 표시 하나(.slide-thumb)가 고른 항목의 자리·크기로 미끄러집니다(시안의 .thumb, --spring 420ms·넘침 4%).
+   묶음마다 표시 하나(.slide-thumb)가 고른 항목의 자리·크기로 미끄러집니다(--spring 420ms·넘침 4%).
    처음 그릴 때·창 크기·글꼴이 바뀔 때는 .still 로 움직임 없이 자리만 맞추고, 고른 항목이 없으면 흐려져 숨습니다.
    묶음은 표시의 기준이 되도록 position: relative, 줄 아래에 그리는 표시(z-index -1)가 묶음 바탕 위·줄 아래에 오도록 isolation: isolate 를 줍니다.
    표시가 켜진 묶음(:has(> .slide-thumb.on))에서는 고른 항목의 원래 바탕·밑줄을 지워 두 번 그리지 않습니다. */
@@ -34,7 +34,7 @@
 .slide-thumb.line { z-index: 2; background: var(--accent); border-radius: 2px 2px 0 0; }
 :is(.chat-tabs, .desk-tabs):has(> .slide-thumb.on) > .desk-tab-group.current { border-bottom-color: transparent; }
 
-/* 왼쪽 막대: 지금 화면 표시(강조색 채움 하나, 시안 .thumb). 같은 줄의 단추 글자는 shell.css 가 채움 위 글자색으로 바꿔요. */
+/* 왼쪽 막대: 지금 화면 표시(강조색 채움 하나). 같은 줄의 단추 글자는 shell.css 가 채움 위 글자색으로 바꿔요. */
 .slide-thumb.tile { background: var(--accent); box-shadow: var(--shadow-thumb); border-radius: var(--r-chrome); }
 .rail-group:has(> .slide-thumb.on) .rail-btn[aria-current="page"] { background: transparent !important; box-shadow: none !important; }
 
@@ -48,7 +48,7 @@
 .set-nav:has(> .slide-thumb.on) .set-tab.on { background: transparent; box-shadow: none; }
 
 /* ---------- 바뀌는 숫자·배지 ----------
-   숫자가 바뀌면 아래에서 올라오고(시안의 num-in), 그린 뒤에 생긴 배지는 톡 나타납니다(pop-in). 처음 그릴 때는 그대로(Sidebar·Rail·Message 가 가림). */
+   숫자가 바뀌면 아래에서 올라오고, 그린 뒤에 생긴 배지는 톡 나타납니다(pop-in). 처음 그릴 때는 그대로(Sidebar·Rail·Message 가 가림). */
 .num { display: inline-block; }
 .num.tick { animation: i-num var(--dur-pop) var(--spring-pop) backwards; }
 @keyframes i-num { from { transform: translateY(70%); opacity: 0; } }
@@ -56,7 +56,7 @@
 @keyframes i-pop { from { transform: scale(.4); opacity: 0; } }
 .room-badges .badge, .rail-badge { overflow: hidden; } /* 올라오는 숫자가 배지 밖으로 비치지 않게 */
 
-/* ---------- 반응 ---------- 새로 붙은 반응은 톡 붙고, 내가 누른 반응은 이모지가 튀어요(시안의 .rx). */
+/* ---------- 반응 ---------- 새로 붙은 반응은 톡 붙고, 내가 누른 반응은 이모지가 튀어요. */
 .reaction.enter { animation: i-pop var(--dur-pop) var(--spring-pop) backwards; }
 .reaction .reaction-emoji { display: inline-block; }
 .reaction .reaction-emoji.bump { animation: i-em var(--dur-pop) var(--spring-pop) backwards; }
@@ -72,7 +72,7 @@
 
 /* ---------- 체크 ----------
    기본 체크박스도 공용 체크 모양(.pick-box 와 같은 16px·1.5px 테두리)으로 그려요. 켜면 칸이 강조색으로 차고 체크 선이 왼쪽부터 그려지며,
-   누르는 동안 칸이 살짝 줄었다 톡 돌아와요(시안의 .ck). 섞임(indeterminate)은 가로 막대. */
+   누르는 동안 칸이 살짝 줄었다 톡 돌아와요. 섞임(indeterminate)은 가로 막대. */
 input[type="checkbox"] {
   appearance: none; flex: none; display: inline-grid; place-content: center; inline-size: 16px; block-size: 16px; margin: 0;
   border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface);
@@ -94,7 +94,7 @@ input[type="checkbox"]:disabled { opacity: .5; }
 .menu-item .mi-check.pop { animation: i-pop var(--dur-pop) var(--spring-pop) backwards; }
 @keyframes i-draw { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
 
-/* 강조색 고르기: 고른 색의 고리가 살짝 작게 시작해 톡 자리 잡고, 누르는 동안 동그라미가 줄어요(시안의 .sw). */
+/* 강조색 고르기: 고른 색의 고리가 살짝 작게 시작해 톡 자리 잡고, 누르는 동안 동그라미가 줄어요. */
 .accent-swatch { position: relative; transition: transform var(--dur-pop) var(--spring-pop), box-shadow var(--dur-fast); }
 .accent-swatch[aria-checked="true"] { box-shadow: 0 0 0 1px var(--line-strong); }
 .accent-swatch[aria-checked="true"]:focus-visible { box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 5px var(--focus-ring); } /* 고른 견본도 키보드 포커스 고리가 보이게(위 줄이 styles.css 의 :focus-visible 을 이겨 고리가 사라졌음) */
@@ -110,7 +110,7 @@ input[type="checkbox"]:disabled { opacity: .5; }
 .send[data-fly] svg { animation: i-fly 360ms var(--ease-out); }
 @keyframes i-fly { 45% { transform: translateY(-22px); opacity: 0; } 46% { transform: translateY(22px); opacity: 0; } }
 
-/* ---------- 단추 ---------- 주 단추는 윗선이 살짝 밝고 아랫선이 살짝 어두워 손에 잡히는 면으로 보여요(시안의 .btn.primary). */
+/* ---------- 단추 ---------- 주 단추는 윗선이 살짝 밝고 아랫선이 살짝 어두워 손에 잡히는 면으로 보여요. */
 .btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .16); }
 .btn.primary:disabled { box-shadow: none; }
 /* 처리 중 → 끝남이 단추 안에서 이어져요(BusyButton 의 doneText). */

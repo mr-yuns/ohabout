@@ -6,7 +6,7 @@ import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 
-// 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) · 알림 과 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
+// 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · (서비스 봇) · 에이전트 · 알림 과 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
 // 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
 // countDot: 수를 큰 배지 대신 작은 점으로만 알리고(알림), 수는 말풍선과 읽어 주는 이름에 둡니다(countName: 수 앞에 붙는 이름, "알림 · 내 차례 5").
 function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, countDot = false, countName = '', children, className = '', ...rest }) {
@@ -186,18 +186,32 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
 // 테마 단추(현재 접속자와 내 계정 사이): 누르면 바로 밝기·강조색을 고르는 작은 창. 설정 › 화면과 같은 부품·같은 저장(계정에 저장해 폰과 함께 씀).
 // 창 안은 메뉴 항목이 아니라 고르기 부품이라 방향키 이동(keyNav)을 쓰지 않아요(Seg·강조색 묶음이 스스로 방향키를 받음).
+function useSystemDark() {
+  const query = '(prefers-color-scheme: dark)';
+  const [dark, setDark] = useState(() => !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return undefined;
+    const on = () => setDark(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return dark;
+}
 function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
   const [anchor, setAnchor] = useState(null);
   const [theme, setTheme] = useTheme(saved, onTheme);
   const mode = THEME_MODE_OPTIONS.find((o) => o.value === theme.mode)?.label || '';
   // '시스템'은 따로 고르는 칸이 아니라 "Mac 설정을 따르기" 체크예요. 따르는 동안 칸 표시는 지금 Mac 이 보여 주는 밝기를 따라가요.
   const following = theme.mode === 'system';
-  const shown = following ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme.mode;
+  const systemDark = useSystemDark(); // Mac 밝기가 바뀌면 단추 그림과 칸 표시도 따라 바뀌어요
+  const shown = following ? (systemDark ? 'dark' : 'light') : theme.mode;
   const accent = ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label || '';
   return (
     <>
       <RailButton label={`테마 · ${mode} · ${accent}`} className="rail-theme" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
-        <Icon.Contrast size={18} />
+        {shown === 'dark' ? <Icon.Moon size={18} /> : <Icon.Sun size={18} />}
       </RailButton>
       {anchor && (
         <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label="테마" className="rpop theme-pop">
@@ -214,7 +228,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
             <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
           </div>
           <hr />
-          <MenuItem icon={<Icon.Gear size={16} />} onClick={() => { setAnchor(null); onOpenLook(); }}>설정 › 화면 열기</MenuItem>
+          <MenuItem icon={<Icon.Gear size={16} />} onClick={() => { setAnchor(null); onOpenLook?.(); }}>설정 › 화면 열기</MenuItem>
         </Menu>
       )}
     </>
@@ -269,17 +283,17 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
  * list: 둘째 칸에 보이는 목록(lib/workspace.js LISTS). 다섯 단추는 그 목록만 바꾸고 오른쪽 작업 공간은 그대로예요.
  * counts: 막대 배지(lib/navLists.js railCounts: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만), agentTurns: 답을 기다리는 에이전트 작업 수,
  * turnCount: 알림 목록에 보이는 줄 수(내 차례·서비스 봇 확인 필요·새 답글 스레드·새 답변 작업, lib/navLists.js alertsCount). 알림 단추의 점과 말풍선.
- * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) · 알림 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마(밝기·강조색) · 내 프로필(설정…·의견 보내기·계정 전환·로그아웃).
+ * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · (서비스 봇) · 에이전트 · 알림 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마(밝기·강조색) · 내 프로필(설정…·의견 보내기·계정 전환·로그아웃).
  * 워크스페이스 바꾸기와 찾기(⌘K)는 위 막대(TopBar)에 있어요.
  */
-export const RAIL_ITEMS = ['home', 'channel', 'dm', 'agent', 'svcbot', 'alerts', 'update', 'approval', 'online', 'theme', 'me'];
+export const RAIL_ITEMS = ['home', 'channel', 'dm', 'svcbot', 'agent', 'alerts', 'update', 'approval', 'online', 'theme', 'me'];
 export const RAIL_LISTS = [
   { list: 'home', label: '홈', Glyph: Icon.Home },
   { list: 'channel', label: '채널', Glyph: Icon.Channels },
   { list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm },
-  { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
+  { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
   { list: 'alerts', label: '알림', Glyph: Icon.Bell },
 ];
 export default function Rail({ user, space, list = 'home', counts = {}, turnCount = 0, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {

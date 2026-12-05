@@ -8,12 +8,12 @@ import { RAIL_W, SIDEBAR_W, TOP_H } from '../src/lib/layout.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 · 알림 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
+test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 서비스 봇 · 에이전트 · 알림 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
   const rail = read('src/components/Rail.jsx');
-  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'alerts', 'update', 'approval', 'online', 'theme', 'me']);
+  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'svcbot', 'agent', 'alerts', 'update', 'approval', 'online', 'theme', 'me']);
   // 다섯 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
   const lists = rail.slice(rail.indexOf('export const RAIL_LISTS'), rail.indexOf('export default function Rail'));
-  const at = ["list: 'home', label: '홈', Glyph: Icon.Home", "list: 'channel', label: '채널', Glyph: Icon.Channels", "list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm", "list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'", "list: 'alerts', label: '알림', Glyph: Icon.Bell"].map((t) => lists.indexOf(t));
+  const at = ["list: 'home', label: '홈', Glyph: Icon.Home", "list: 'channel', label: '채널', Glyph: Icon.Channels", "list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm", "list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'", "list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'alerts', label: '알림', Glyph: Icon.Bell"].map((t) => lists.indexOf(t));
   assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `목록 단추 순서 ${at}`);
   assert.doesNotMatch(rail, /ActivityButton|label="활동"|label="채팅"/);
   const order = ['RAIL_LISTS.filter', '<UpdateButton', '<ApprovalButton', '<OnlineButton', '<ThemeButton', '<AccountButton'].map((t) => rail.indexOf(t, rail.indexOf('export default function Rail')));
@@ -126,7 +126,7 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(side, /<Select value=\{sort\} options=\{ROOM_SORTS\} aria-label="정렬과 보기"/);
   // 검색 칸·막대의 검색 단추는 없어요: ⌘K 는 위 막대 입력창 칸(components/TopBar.jsx)이 열어요
   assert.doesNotMatch(side, /<ListFind|onSearch/);
-  assert.match(read('src/components/TopBar.jsx'), /<button type="button" className="tb-cmd glass chrome" aria-keyshortcuts="Meta\+K" onClick=\{onSearch\}>/);
+  assert.match(read('src/components/TopBar.jsx'), /<button type="button" className="tb-cmd glass chrome" aria-label="검색" aria-keyshortcuts="Meta\+K" onClick=\{onSearch\}>/);
   // 목록을 접어도 막대 칸 너비는 그대로(신호등은 위 막대 줄), 접기 단추는 열렸을 때 목록 머리 오른쪽 끝·접혔을 때 막대 바로 뒤
   assert.match(read('src/shell.css'), /^html \{ --lights-start: 16px; --lights-end: 68px; \}/m); // 앱 본체가 :root 로 실제 값을 덮어씀
   assert.doesNotMatch(read('src/shell.css'), /--rail-wide/);
@@ -173,6 +173,9 @@ test('막대의 테마 단추: 현재 접속자와 내 계정 사이, 누르면 
   // 밝게·어둡게 둘 + "Mac 설정을 따르기" 체크(시스템), 맨 아래 "설정 › 화면 열기"
   assert.match(rail, /<Seg value=\{following \? shown : theme\.mode\} onChange=\{\(m\) => setTheme\(\{ mode: m \}\)\} options=\{THEME_SHOWN_OPTIONS\}/);
   assert.match(rail, /<span>Mac 설정을 따르기<\/span>/);
+  assert.match(rail, /\{shown === 'dark' \? <Icon\.Moon size=\{18\} \/> : <Icon\.Sun size=\{18\} \/>\}/); // 밝을 땐 해, 어두울 땐 달
+  assert.match(rail, /mq\.addEventListener\('change', on\)/); // Mac 밝기 변경을 따라감
+  assert.match(rail, /onOpenLook\?\.\(\)/);
   assert.match(rail, /setTheme\(\{ mode: e\.target\.checked \? 'system' : shown \}\)/);
   assert.match(rail, /설정 › 화면 열기<\/MenuItem>/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);

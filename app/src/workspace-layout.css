@@ -73,7 +73,7 @@
    놓을 자리 미리보기는 칸 안 놓을 자리(.session-drop-preview, home.css)와 같은 모양. 자리를 찾기 전에는 책상 전체를 점선으로 옅게. */
 .work-drop-preview {
   position: fixed; z-index: 85; display: grid; place-items: center; pointer-events: none; box-sizing: border-box;
-  border: 2px solid var(--accent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 2px solid var(--accent); border-radius: var(--r-panel); background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--ink); font-weight: 600;
   transition: left var(--dur-fast) var(--ease-soft), top var(--dur-fast) var(--ease-soft), width var(--dur-fast) var(--ease-soft), height var(--dur-fast) var(--ease-soft), background var(--dur-fast);
 }
@@ -90,7 +90,7 @@
 .app.session-dragging[data-drag-kind="chat"] > .home-workarea:not([hidden])::after,
 .app.session-dragging[data-drag-kind="agent"] > .chat-desk:not([hidden])::after {
   position: absolute; inset: 0 var(--gap-card, 8px) var(--gap-card, 8px) 0; z-index: 40; display: grid; place-items: center;
-  padding: 0 24px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--tray) 72%, transparent);
+  padding: 0 24px; border-radius: var(--r-panel); background: color-mix(in srgb, var(--tray) 72%, transparent);
   color: var(--sub); font-size: var(--fs-sm); text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
 }
 .app.session-dragging[data-drag-kind="chat"] > .home-workarea:not([hidden])::after { content: '여기에는 에이전트 작업만 놓을 수 있어요'; }

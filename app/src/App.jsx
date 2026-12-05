@@ -88,7 +88,7 @@ import { foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
 import { SIDEBAR_SHORTCUT, readSidebarHidden, sidebarAttention, writeSidebarHidden } from './lib/sidebarPref.js';
 import { toggleInfoPane } from './components/SessionInfo.jsx';
-import { chatPaneMin, computeLayout, listFoldNeeded, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, AI_DEFAULT } from './lib/layout.js';
+import { chatPaneMin, computeLayout, listFoldNeeded, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, TOP_H, AI_DEFAULT } from './lib/layout.js';
 
 import MyTurnDialog from './dialogs/MyTurnDialog.jsx';
 import RemindDialog from './dialogs/RemindDialog.jsx';
@@ -440,7 +440,7 @@ export default function App() {
   const appRefCb = useCallback((el) => {
     appRef.current = el;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => setAppH(el.clientHeight));
+    const ro = new ResizeObserver((entries) => setAppH(Math.round(entries[0]?.contentRect.height ?? 0))); // 칸이 놓이는 높이: 위 막대 자리(padding-top)를 뺀 값
     ro.observe(el);
     return () => { ro.disconnect(); if (appRef.current === el) appRef.current = null; };
   }, []);
@@ -610,7 +610,7 @@ export default function App() {
   // 좌우는 두 책상의 본문 최소 너비 합(pairNeed)도 들어가야 해요. 모자라면 예전처럼 포커스 책상만 보여요.
   const pairCols = !config.windowRoomId && canPair('columns', workWidth, winH, pairNeed(deskMins.chat, deskMins.agent));
   // 상하는 책상들이 놓이는 영역(.app)의 실제 높이로(경계를 끌 때 WorkDivider 가 재는 상자와 같은 높이). 처음 그리기 전에는 창 높이.
-  const workH = appH || winH;
+  const workH = appH || winH - TOP_H;
   const pairRows = !config.windowRoomId && canPair('rows', workWidth, workH);
   const workNarrow = !config.windowRoomId && !(work.dir === 'rows' ? pairRows : pairCols);
   // 옆에 놓기(숨은 표시·목록 줄 메뉴)는 지금 방향으로, 그 방향을 둘 수 없으면 둘 수 있는 방향으로(처음이면 좌우 오른쪽)

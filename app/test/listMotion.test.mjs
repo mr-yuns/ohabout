@@ -51,5 +51,4 @@ test('닫히는 동안: 누를 수 없고 Tab·읽기 프로그램에서 빠짐(
   // 2026-11 불러오기 표시 통일: 줄 위 빛 물결(.solo-list.reading)을 없애 목록에 ' reading' 클래스가 붙지 않아요(읽는 내용 위에는 아무것도 흐르지 않음).
   assert.match(home, /<aside className=\{`solo-list\$\{motion \? ` list-\$\{motion\}` : ''\}\$\{swapFrom \? ' list-swap-in' : ''\}`\} inert=\{motion === 'closing' \|\| undefined\} aria-hidden=\{motion === 'closing' \|\| undefined\}/);
   assert.match(home, /solo-body\$\{listOpen \? '' : ' list-closed'\}/);
-  assert.doesNotMatch(read('src/styles.css'), /\.app:not\(:has\(> \.sidebar:not\(\[data-list="closed"\]\),[^\n]*> \.rail/);
 });

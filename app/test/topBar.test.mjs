@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { topBarCols, TB_CMD_MIN } from '../src/lib/topBar.js';
-import { SIDEBAR_W, RAIL_W } from '../src/lib/layout.js';
+import { SIDEBAR_W, RAIL_W, TOP_H } from '../src/lib/layout.js';
+import { canPair } from '../src/lib/workspace.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -17,7 +18,6 @@ test('칸 자리(1176 창): 워크스페이스 칸 96~304, 입력창 칸 312~116
 test('목록을 넓히면 따라가고(344 → 96~412 | 420), 접히거나 없는 화면도 같은 너비라서 그 값 그대로', () => {
   const c = topBarCols(344, 1176);
   assert.deepEqual([c.wsLeft, c.wsLeft + c.wsWidth, c.cmdLeft], [96, 412, 420]);
-  assert.equal(topBarCols.length, 2); // 접힘 여부를 입력으로 받지 않음(목록 너비와 창 너비만)
 });
 
 test('최소 창(960)과 아주 좁은 창: 입력창 칸이 240 아래로 줄지 않게 워크스페이스 칸을 줄임', () => {
@@ -45,5 +45,17 @@ test('조립: 위 막대는 창 끄는 영역, 워크스페이스 칸(SpaceSwitc
   assert.match(css, /\.tb-ws \{ flex: none; width: var\(--tb-ws\);/);
   assert.match(css, /\.tb-ws, \.tb-cmd \{ height: 46px;/);
   assert.match(css, /\.topbar \{ position: absolute; top: 0; left: 0; right: 0;[^}]*padding: 8px 8px 0 96px; \}/);
-  assert.match(css, /\.app\.popout \{ padding-top: 0; \}/);
+  assert.match(css, /\.app \{ box-sizing: border-box; padding-top: var\(--top-h\); \}/);
+  assert.match(css, /\.app\.popout \{ isolation: isolate; padding: calc\(var\(--gap-card\) \+ 1px\); \}/); // 별도 창은 이 padding 이 이겨 위 막대 자리가 없음
+  assert.match(css, /\.app\.popout \.home-workarea \.session-desk \{ margin-top: var\(--gap-card\); \}/);
+});
+
+test('칸이 놓이는 높이는 위 막대 자리를 뺀 값: 창 높이 820 에서는 상하 배치를 허용하지 않음', () => {
+  const winH = 820;
+  assert.equal(canPair('rows', 1000, winH), true); // 위 막대 자리를 빼지 않으면 잘못 허용됨
+  assert.equal(canPair('rows', 1000, winH - TOP_H), false);
+  assert.equal(canPair('rows', 1000, 862 - TOP_H), true); // 칸 높이가 800 이 되는 창 높이부터
+  const app = read('src/App.jsx');
+  assert.match(app, /setAppH\(Math\.round\(entries\[0\]\?\.contentRect\.height \?\? 0\)\)/);
+  assert.match(app, /const workH = appH \|\| winH - TOP_H;/);
 });

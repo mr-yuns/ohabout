@@ -16,6 +16,7 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
   const [anchor, setAnchor] = useState(null);
   if (!space) return <div className="space-switch tb-ws glass chrome placeholder" />;
   const close = () => setAnchor(null);
+  const shownName = space.isDefault ? '전체 워크스페이스' : space.name;
   // 다른 공간에 쌓인 것(안 읽은 메시지·내 판정 대기)이 있으면 단추에 점으로 알려 줍니다.
   // 지금 공간에서 보이지 않는 방만 셉니다(lib/spaces.js elsewhereBadge). 옛 호출(값을 넘기지 않음)은 공간별 합계로.
   const elsewhere = elsewhereMark ? elsewhereMark.count : spaces.filter((s) => s.id !== space.id).reduce((n, s) => n + (badges[s.id]?.unread || 0) + (badges[s.id]?.waiting || 0), 0);
@@ -24,10 +25,10 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
   const ordered = orderSpaces(spaces).map((item) => ({ item, depth: item.treeDepth }));
   return (
     <>
-      <button className={`space-switch tb-ws glass chrome${anchor ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={`워크스페이스 바꾸기, 지금은 ${space.name}`} title={`워크스페이스: ${space.name}`}
+      <button className={`space-switch tb-ws glass chrome${anchor ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={`워크스페이스 바꾸기, 지금은 ${shownName}`} title={`워크스페이스: ${shownName}`}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
         <SpaceTile space={space} size="lg" />{mark}
-        <span className="tb-ws-name">{space.isDefault ? '전체 워크스페이스' : space.name}</span><Icon.Down size={14} />
+        <span className="tb-ws-name">{shownName}</span><Icon.Down size={14} />
       </button>
       {anchor && (
         <Menu anchor={anchor} onClose={close} width={248}>

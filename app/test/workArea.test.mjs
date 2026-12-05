@@ -538,7 +538,7 @@ test('네 번째 검토: 겹쳐 뜨는 칸은 하나(옆 칸을 잠깐 열면 �
   assert.match(app, /const dropOverlayThread = \(roomId, width\) => \{\n\s*if \(computeLayout\(\{ width, sidebar: 0, thread: true, squeeze: false \}\)\.threadMode !== 'dock'\) setThread/);
   assert.match(app, /if \(tab\) dropOverlayThread\(roomId, sideWRef\.current\);/);
   assert.match(app, /dropOverlayThread\(id, width\);\n\s*const tab = defaultSideTab\([^\n]*\n\s*setRoomTab\(id, tab\);[^\n]*\n\s*setSidePeek\(\{ roomId: id/);
-  assert.match(app, /const workH = appH \|\| winH;/);
+  assert.match(app, /const workH = appH \|\| winH - TOP_H;/);
   assert.match(app, /view\.dir === 'rows' \? \[workH, DESK_MIN_H\]/);
   const css = src('src/workspace-layout.css');
   assert.match(css, /\.app\.work-rows > \* \{ grid-column: 2; grid-row: 1 \/ -1; min-height: 0; \}\n\.app\.work-rows > :first-child \{ grid-column: 1; \}/);
