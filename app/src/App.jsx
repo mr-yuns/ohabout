@@ -3557,6 +3557,12 @@ export default function App() {
     ...[...waitingKeys].map(([key, why]) => { const req = soloRequests.find((a) => a.roomId === key); return { key, req, title: approvalRoomName(req) || '에이전트 작업', ai: parseSolo(key)?.ai || req?.ai || '', wait: WAIT_TIP[why] || WAIT_TIP.approval }; }),
     ...desk.tabs.filter((t) => t?.kind === 'terminal' && termStatus[t.id]?.phase === 'waiting' && !(t.resumeKey && waitingKeys.has(t.resumeKey))).map((t) => ({ key: t.id, tab: t, title: t.title || '터미널', ai: '', wait: '입력을 기다려요' })),
   ];
+  // 홈 숫자 카드: 질문은 알림(내 차례), 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
+  const boardStat = (key) => {
+    if (key === 'ask') showList('alerts');
+    else if (key === 'unread') document.querySelector('.home-board [data-board="unread"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else showList('agent');
+  };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
   async function openBoardAgent(r) {
     if (r.channel && !r.channel.workspace) return openAi(r.channel.roomId);
@@ -3629,7 +3635,7 @@ export default function App() {
         listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} onOpenSettings={() => setOverlay({ type: 'settings', tab: 'connections' })} /></ErrorBoundary>}
       {/* 홈 대시보드: 둘째 칸 목록 없이 오른쪽 전체. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). */}
       {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? '전체 워크스페이스' : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} online={connected ? online : null}
-        approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)}
+        approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat}
         memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} onToast={notify} />}
         svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onExtAct={svcExtAct} onToast={notify} /> : null}
         onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}

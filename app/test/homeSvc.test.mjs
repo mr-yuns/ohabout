@@ -138,8 +138,8 @@ test('줄의 단추 칸: 모든 종류가 [⋯ 자리] [둘째] [첫째] 같은 
   assert.doesNotMatch(home, /<ExtAskRow/, '외부 요청도 같은 줄 부품으로');
   const css = read('../src/homeBoard.css');
   assert.match(css, /\.hsvc-row \{ display: flex; align-items: flex-start;/);
-  assert.match(css, /\.hsvc-acts \{ flex: none; display: grid; grid-template-columns: 28px 72px 96px;/);
-  assert.match(css, /\.hsvc-acts \.btn \{ width: 100%;/);
+  assert.match(css, /\.hsvc-acts \{ flex: none; display: flex; gap: 8px; align-items: center; \}/, '단추 칸은 오른쪽 끝에 붙여 나란히');
+  assert.match(css, /\.hsvc-acts \.btn \{ white-space: nowrap; \}/);
   const app = read('../src/App.jsx');
   assert.match(app, /kind=\{prefs\.homeSvcKind \|\| 'all'\} onKind=\{\(v\) => savePrefs\(\{ homeSvcKind: v \}\)\}/);
   assert.match(read('../electron/ipcGuard.mjs'), /if \(\['all', 'ask', 'ext', 'suggest', 'missed'\]\.includes\(patch\.homeSvcKind\)\) out\.homeSvcKind = patch\.homeSvcKind;/);

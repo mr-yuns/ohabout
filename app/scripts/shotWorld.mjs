@@ -102,6 +102,15 @@ export function fixMemoTimes(db) {
     db.prepare('UPDATE memos SET created_at = ?, updated_at = ? WHERE id = ?').run(iso, iso, row.id);
   });
 }
+// 이 Mac 의 에이전트 작업(화면 촬영에서 에이전트 목록에 보이게 하는 지어낸 세션). ago 는 NOW 로부터 분 단위.
+export const SESSIONS = [
+  { ai: 'codex', title: '배포 준비 작업 공간', cwd: '/Users/me/real-shop', ago: 0 },
+  { ai: 'claude', title: '로그인 화면 접근성 점검', cwd: '/Users/me/ohabout', ago: 5 },
+  { ai: 'claude', title: 'API 응답 캐시 헤더 정리', cwd: '/Users/me/api-gateway', ago: 20 },
+  { ai: 'claude', title: '결제 모듈 캐시 비우는 순서 정리', cwd: '/Users/me/real-shop', ago: 1 },
+  { ai: 'claude', title: '만날 장소 비교하기', cwd: '/Users/me/memo', ago: 60 },
+  { ai: 'claude', title: '움직임 토큰 이름 정리', cwd: '/Users/me/ohabout', ago: 24 * 60 },
+];
 export const GROUPS = [['출시', ['deploy', 'ops']], ['디자인', ['design']]];
 // 기준에는 있지만 앱에서 만들 수 없어 넣지 못한 것(보고용)
 export const GAPS = [
@@ -159,7 +168,8 @@ async function login(c, email, password) {
 // 설명: base 는 임시 서버 주소(http://127.0.0.1:포트), db 는 그 서버의 sqlite(첫 계정을 회사 관리자로 올림), clock 은 makeClock().
 // 돌려주는 값: { password, me: { email }, ids, gaps, live() }. 이 뒤 화면(앱·폰)은 나주인 계정으로 로그인만 하면 됩니다.
 // host: 서버가 받는 Host 를 제한했을 때(allowedHosts) 보낼 이름
-export async function buildWorld({ base, db, clock, password, host = '', log = () => {} }) {
+// empty: 사람·워크스페이스만 만들고 채널·다이렉트 메시지·글은 넣지 않음(빈 화면 촬영)
+export async function buildWorld({ base, db, clock, password, host = '', log = () => {}, empty = false }) {
   const P = {};
   const gaps = [];
   const soft = async (what, fn) => { try { return await fn(); } catch (e) { gaps.push(`${what}: ${String(e.message || e).slice(0, 120)}`); log('건너뜀', what, String(e.message || e)); return null; } };
@@ -223,7 +233,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     }
   };
 
-  for (const ch of CHANNELS) {
+  for (const ch of empty ? [] : CHANNELS) {
     clock.set(at(11, 25, 9, 0) + CHANNELS.indexOf(ch) * 60e3);
     const [owner, ...rest] = ch.who.includes('me') ? ['me', ...ch.who.filter((k) => k !== 'me')] : ch.who;
     const room = (await P[owner].c.req('POST', '/api/rooms', { title: ch.title, kind: 'discussion', ai: 'none', spaceId: space.id, role: PEOPLE[owner].title, invite: rest.map((k) => ({ userId: P[k].id })) })).room;
@@ -235,7 +245,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     await sendAll(room.id, ch.msgs, ch.title, ch.who);
     if (ch.favorite) await soft('즐겨찾기', () => me.api('PATCH', `/api/rooms/${room.id}/prefs`, { favorite: true }));
   }
-  for (const dm of DMS) {
+  for (const dm of empty ? [] : DMS) {
     clock.set(at(11, 20, 8, 0));
     const snap = await soft(`${dm.key} 다이렉트`, () => me.req('POST', '/api/dm', { userId: P[dm.with].id }));
     const roomId = snap?.room?.id;

@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Confirm, Icon, IconButton, LoadingText } from '../ui.jsx';
 import { BoardSection } from './HomeBoard.jsx';
-import { agoText } from '../lib/serviceBots.js';
+import { memoWhen } from '../lib/homeBoard.js';
 import { externalLinkProps, linkParts } from '../lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from './MemoConflict.jsx';
 import { memoRows } from '../lib/memoRows.js';
@@ -97,7 +97,7 @@ function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onRe
             <div className={`memo-text${long && !open ? ' clamp' : ''}`}>{m.locked ? <span className="memo-locked">이 기기에서 메모를 열 수 없어요.</span> : <MemoText text={m.text} />}</div>
             <div className="memo-meta">
               {m.pinned && <span className="memo-pin-mark"><Icon.Pin size={11} />고정</span>}
-              <span>{agoText(m.updatedAt || m.createdAt, now)}</span>
+              <span>{memoWhen(m.updatedAt || m.createdAt, now)}</span>
               {long && <button type="button" className="link-btn memo-more" onClick={() => setOpen(!open)}>{open ? '접기' : '펼치기'}</button>}
             </div>
           </div>
@@ -119,8 +119,9 @@ export default function HomeMemo({ onToast, switchingAccount = false }) {
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState(() => new Map());
   const [ask, setAsk] = useState(null); // 지울 메모
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60e3); return () => clearInterval(t); }, []);
+  const [, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60e3); return () => clearInterval(t); }, []);
+  const now = Date.now(); // 그릴 때마다 지금 시각으로("3시간 전"이 시계에 맞게)
   const list = memos.list || [];
   const shown = memoRows(list, editing, all ? Infinity : MEMO_SHOWN);
   const setBase = (id, base) => setEditing((current) => {
