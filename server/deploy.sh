@@ -101,6 +101,10 @@ if [ -n "$CANDIDATE_ARCHIVE$CANDIDATE_ID$CANDIDATE_COMMIT" ]; then
     exit 1
   fi
 fi
+sum256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+# 시험한 이미지 파일의 해시. 서버가 받은 파일과 비교해 같은 파일인지 확인합니다(이미지 ID 는 Docker 저장 방식에 따라 달라 쓰지 않음).
+CANDIDATE_SHA256=""
+if [ -n "$CANDIDATE_ARCHIVE" ]; then CANDIDATE_SHA256="$(sum256 "$CANDIDATE_ARCHIVE")"; fi
 # 실행마다 별도 폴더에 입력을 올립니다. 호스트 잠금을 얻은 실행만 공용 소스와 Docker 상태를 바꿉니다.
 # 입력 폴더 자리: 서버 폴더가 이미 (링크가 아닌 실제 폴더로) 있고 옛 폴더를 옮기지 않으면 그 안(.deploy-input.*)에 둡니다.
 # 상위 폴더(예: /srv)는 보통 root 만 쓸 수 있어서, 배포 계정이 쓸 수 있는 서버 폴더 안이 안전합니다.
@@ -129,7 +133,7 @@ fi
   echo '[배포] 호스트 잠금에 필요한 flock 명령이 없어요.' >&2
   exit 1
 fi
-BASE=$BASE_ARG STAGED=$STAGED_ARG PORT=$PORT HEALTH_WAIT=$HEALTH_WAIT SKIP_ONLINE_COPY=${ROOM_SKIP_ONLINE_COPY:-0} CANDIDATE_ID=$CANDIDATE_ID CANDIDATE_COMMIT=$CANDIDATE_COMMIT \
+BASE=$BASE_ARG STAGED=$STAGED_ARG PORT=$PORT HEALTH_WAIT=$HEALTH_WAIT SKIP_ONLINE_COPY=${ROOM_SKIP_ONLINE_COPY:-0} CANDIDATE_ID=$CANDIDATE_ID CANDIDATE_COMMIT=$CANDIDATE_COMMIT CANDIDATE_SHA256=$CANDIDATE_SHA256 \
   MOVE_FROM=$MOVE_FROM_ARG RESET=$RESET \
   flock -n -E 75 -F /run/lock/ohabout-server-deploy.lock bash -s
 result=\$?
@@ -613,13 +617,17 @@ fi
 
 if [ -n "$CANDIDATE_ID" ]; then
   STAGE="시험 이미지 확인"
-  docker load < "$STAGED/candidate.tar.gz" >/dev/null
-  LOADED_IMAGE="$(docker image inspect --format '{{.Id}}' "$CANDIDATE_ID")"
-  [ "sha256:${LOADED_IMAGE#sha256:}" = "$CANDIDATE_ID" ] || die "받은 이미지 ID가 시험 결과와 달라요."
-  [ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$CANDIDATE_ID")" = "$CANDIDATE_COMMIT" ] ||
+  # 이미지 ID 는 Docker 저장 방식에 따라 다릅니다(기존 저장소는 설정 해시, containerd 저장소는 매니페스트 해시).
+  # 그래서 ID 대신, 받은 파일이 시험한 파일과 같은지(SHA-256)와 그 파일이 담은 태그·커밋 라벨로 확인합니다.
+  sum256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+  [ -n "$CANDIDATE_SHA256" ] && [ "$(sum256 "$STAGED/candidate.tar.gz")" = "$CANDIDATE_SHA256" ] || die "받은 이미지 파일이 시험한 파일과 달라요."
+  CANDIDATE_REF="ohabout-candidate:$CANDIDATE_COMMIT"
+  LOADED="$(docker load < "$STAGED/candidate.tar.gz")"
+  printf '%s\n' "$LOADED" | grep -qxF "Loaded image: $CANDIDATE_REF" || die "받은 이미지 파일에 이 커밋을 시험한 이미지($CANDIDATE_REF)가 없어요."
+  [ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$CANDIDATE_REF")" = "$CANDIDATE_COMMIT" ] ||
     die "받은 이미지의 커밋이 시험 결과와 달라요."
-  docker tag "$CANDIDATE_ID" "$IMG:build-$TS"
-  say "시험 이미지와 커밋 확인: $CANDIDATE_ID ($CANDIDATE_COMMIT)"
+  docker tag "$CANDIDATE_REF" "$IMG:build-$TS"
+  say "시험 이미지와 커밋 확인: $CANDIDATE_REF (시험 기록 $CANDIDATE_ID, 파일 SHA-256 ${CANDIDATE_SHA256:0:12}…)"
 else
   STAGE="새 이미지 만들기"
   cd "$STAGED/source"
