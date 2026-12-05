@@ -12,6 +12,7 @@ export const isDefaultSetting = (key, value) => (key === 'theme'
   ? !value || typeof value !== 'object' || ((value.mode ?? 'system') === 'system' && (value.accent ?? 'blue') === 'blue')
   : key === 'gameReferee' ? !value || typeof value !== 'object' || (value.allow !== false && (value.hourly ?? 120) === 120)
   : key === 'bot' ? !value || typeof value !== 'object' || ((value.others ?? 'members') === 'members' && !value.platform)
+  : key === 'onboarding' ? !value || typeof value !== 'object' || (!value.profile && !value.look && !value.done)
   : !Array.isArray(value) || value.length === 0);
 
 /**
@@ -47,14 +48,16 @@ export function dirtyMap(dirty) {
  *   theme           합칠 수 없는 한 값이라 이 기기에서 마지막으로 고른 값(올리지 못했던 값)이 이깁니다
  *   gameReferee     theme 과 같아요(한 값)
  *   bot             theme 과 같아요(한 값)
+ *   onboarding      단계마다 한 번 마치면 되돌리지 않으므로 어느 쪽이든 마친 것은 마친 것으로(합집합), 시각은 더 늦은 쪽
  */
 const SINGLE = ['theme', 'gameReferee', 'bot'];
 export function mergeSetting(key, server, local) {
   const a = cleanSetting(key, server);
   const b = cleanSetting(key, local);
-  if (!a.ok) return b.ok ? b.value : SINGLE.includes(key) ? cleanSetting(key, {}).value : [];
+  if (!a.ok) return b.ok ? b.value : SINGLE.includes(key) || key === 'onboarding' ? cleanSetting(key, {}).value : [];
   if (!b.ok) return a.value;
   if (SINGLE.includes(key)) return b.value;
+  if (key === 'onboarding') return { ...a.value, profile: a.value.profile || b.value.profile, look: a.value.look || b.value.look, done: a.value.done || b.value.done, at: a.value.at > b.value.at ? a.value.at : b.value.at };
   if (key === 'favoritePeople') return cleanSetting(key, [...a.value, ...b.value]).value;
   const mine = new Map(b.value.map((g) => [g.id, g]));
   const merged = a.value.map((g) => { const m = mine.get(g.id); return m ? { ...g, roomIds: [...new Set([...g.roomIds, ...m.roomIds])] } : g; });

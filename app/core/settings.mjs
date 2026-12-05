@@ -9,12 +9,15 @@
 //                   'members'(대화 구성원 모두, 처음 값)·'off'(받지 않음). 대화마다 정한 값(서버 members.bot_others)이 이 값보다 앞서요.
 //                   platform 은 봇의 기본 플랫폼('' = 아직 고르지 않음, 'none' = 새 대화에서 봇 쉬기, 그 밖은 플랫폼 id). 고정하지 않은 대화(members.ai_pinned = 0)는
 //                   이 값을 따라요(3.5절). 옛 앱은 platform 을 모르고 보내지 않아요: 서버는 빠진 platform 을 지금 값으로 채워요.
+//   onboarding      처음 설정 진행 { v, profile, look, done, at }(docs/features.md "처음 설정"). 계정 단위라 Mac·폰이 함께 봐요:
+//                   profile·look 은 그 단계를 마쳤는지, done 은 처음 설정을 끝냈거나 건너뛰었는지, at 은 마지막으로 바꾼 시각(ISO).
+//                   이 기기에서 할 것(에이전트·알림)은 서버가 아니라 기기마다 따로 적어요(core/onboarding.mjs).
 export const GROUP_NAME_MAX = 20;
 export const GROUP_MAX = 50;
 export const GROUP_ROOMS_MAX = 500;
 export const FAVORITE_PEOPLE_MAX = 500;
 export const ALL_GROUP = '전체';
-export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot'];
+export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding'];
 // 상태 키(사람이 고르는 설정이 아니라 Mac 이 알려 주는 상태, 폰이 읽기만 함). Mac 의 설정 맞추기(settingsSync)에는 넣지 않아요.
 //   botIsolation  이 Mac 의 안전 실행 상태 표 { at, platforms: [{ id, state, version, at, why }] }(docs/ACP.md "안전 실행")
 export const STATUS_KEYS = ['botIsolation'];
@@ -34,6 +37,14 @@ export const THEME_MODES = ['system', 'light', 'dark'];
 export const THEME_ACCENTS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono', 'custom'];
 export const DEFAULT_THEME = Object.freeze({ mode: 'system', accent: 'blue' });
 export const SETTING_BYTES_MAX = 64 * 1024;
+export const ONBOARDING_VERSION = 1;
+
+/** 처음 설정 진행 정리: 모르는 모양은 "아직 시작하지 않음"으로, 시각은 ISO 모양만 남깁니다. */
+export function cleanOnboarding(value) {
+  const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const at = typeof v.at === 'string' && v.at.length <= 40 && !Number.isNaN(Date.parse(v.at)) ? v.at : '';
+  return { v: ONBOARDING_VERSION, profile: v.profile === true, look: v.look === true, done: v.done === true, at };
+}
 
 /** 사용자 번호 목록 정리: 양의 정수만, 중복 없이, 500명까지 */
 export function cleanFavoritePeople(list) {
@@ -123,6 +134,10 @@ export function cleanSetting(key, value) {
   if (key === 'bot') {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
     return { ok: true, value: cleanBot(value) };
+  }
+  if (key === 'onboarding') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    return { ok: true, value: cleanOnboarding(value) };
   }
   if (!Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
   const cleaned = key === 'favoritePeople' ? cleanFavoritePeople(value) : cleanChatGroups(value);

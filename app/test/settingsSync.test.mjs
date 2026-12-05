@@ -7,11 +7,20 @@ import { acceptChange, dirtyMap, isDefaultSetting, mergeSetting, pairedSettings,
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('키는 favoritePeople · chatGroups · theme · gameReferee · bot 뿐이고(labsWork 는 정식 기능이 되어 없어짐), 값은 같은 규칙으로 정리', () => {
+test('키는 favoritePeople · chatGroups · theme · gameReferee · bot · onboarding 뿐이고(labsWork 는 정식 기능이 되어 없어짐), 값은 같은 규칙으로 정리', () => {
   // theme: 2026-11 디자인 원칙(docs/design/principles.md 2장)의 밝기·강조색. Mac·폰이 함께 씁니다.
   // gameReferee: 옛 앱의 "다른 사람이 내 AI를 게임 심판으로 쓰기". 새 앱은 bot.others 를 쓰고 두 키를 함께 맞춰요(옛 앱 호환).
   // bot: 사람의 봇 설정. others 는 "다른 사람이 내 봇 부르기"의 기본값(docs/features.md "봇")
-  assert.deepEqual(SETTING_KEYS, ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot']);
+  assert.deepEqual(SETTING_KEYS, ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding']);
+  // onboarding: 처음 설정 진행(계정 단위). 모르는 값은 "시작하지 않음", 시각은 ISO 모양만
+  assert.deepEqual(cleanSetting('onboarding', { v: 9, profile: true, look: 'yes', done: true, at: '2026-12-06T01:02:03.000Z', extra: 1 }).value, { v: 1, profile: true, look: false, done: true, at: '2026-12-06T01:02:03.000Z' });
+  assert.deepEqual(cleanSetting('onboarding', { at: '어제' }).value, { v: 1, profile: false, look: false, done: false, at: '' });
+  assert.equal(cleanSetting('onboarding', 'done').ok, false);
+  assert.equal(cleanSetting('onboarding', [true]).ok, false);
+  assert.equal(isDefaultSetting('onboarding', { profile: false, look: false, done: false }), true);
+  assert.equal(isDefaultSetting('onboarding', { done: true }), false);
+  // 합치기: 어느 기기에서든 마친 단계는 마친 것으로
+  assert.deepEqual(mergeSetting('onboarding', { profile: true, at: '2026-12-06T01:00:00.000Z' }, { look: true, done: true, at: '2026-12-06T02:00:00.000Z' }), { v: 1, profile: true, look: true, done: true, at: '2026-12-06T02:00:00.000Z' });
   assert.deepEqual(cleanSetting('bot', { others: 'off', extra: 1 }).value, { others: 'off', platform: '' });
   assert.deepEqual(cleanSetting('bot', { others: 'everyone' }).value, { others: 'members', platform: '' });
   assert.deepEqual(cleanSetting('bot', {}).value, { others: 'members', platform: '' });

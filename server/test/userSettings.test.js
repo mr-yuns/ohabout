@@ -129,3 +129,14 @@ test('쓰기 횟수 제한: 1분에 60번까지(rateLimit 를 켠 서버)', asyn
     assert.equal(last.error.code, 'too_fast');
   } finally { limited.close(); }
 });
+
+test('onboarding(처음 설정 진행): 정리해 저장하고 다른 기기에 알리며, 모양이 틀리면 400', async () => {
+  assert.equal((await call('PUT', '/api/me/settings/onboarding', { value: 'done' }, T.b)).status, 400);
+  assert.equal((await call('PUT', '/api/me/settings/onboarding', { value: [true] }, T.b)).status, 400);
+  const ok = await call('PUT', '/api/me/settings/onboarding', { value: { v: 9, profile: true, look: 'x', done: true, at: '2026-12-06T01:02:03.000Z', extra: 1 } }, T.b);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.value, { v: 1, profile: true, look: false, done: true, at: '2026-12-06T01:02:03.000Z' });
+  assert.deepEqual((await call('GET', '/api/me/settings', null, T.b)).settings.onboarding.value, ok.value);
+  // 본인만: 다른 사람은 이 키를 쓴 적이 없음
+  assert.equal((await call('GET', '/api/me/settings', null, T.a)).settings.onboarding, undefined);
+});
