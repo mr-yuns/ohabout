@@ -2369,7 +2369,7 @@ export default function App() {
       }
       if (msg.type === 'room.prefs') {
         // 즐겨찾기·알림 끄기를 다른 기기에서 바꿨으면 이 화면의 그 방 한 줄만 고칩니다.
-        applyPrefs(msg.roomId, { favorite: msg.favorite, muted: msg.muted });
+        applyPrefs(msg.roomId, { favorite: msg.favorite, muted: msg.muted, ...(msg.mute ? { mute: msg.mute } : {}) });
         return;
       }
       if (msg.type === 'notify') {
@@ -4098,7 +4098,7 @@ export default function App() {
       {overlay?.type === 'feedback' && <FeedbackDialog onClose={close} onToast={notify} />}
       {overlay?.type === 'settings' && (
         <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms}
-          onRoomMute={async (id, muted) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { muted }); applyPrefs(id, p); } catch (e) { notify(e.message, null, 'error'); } }}
+          onRoomMute={async (id, mute) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { mute }); applyPrefs(id, p); } catch (e) { notify(e.message, null, 'error'); } }}
           onUser={setUser} onUsersChanged={() => { loadRooms().catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {
             // 저장에 실패하면 스위치·입력칸은 저장된 값 그대로이고(반환값 없음), 메인이 준 이유를 짧게 알립니다.

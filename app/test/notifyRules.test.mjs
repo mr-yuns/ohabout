@@ -223,3 +223,14 @@ test('알림 받는 시간 밖에 묶어 알릴 수는 20초 간격을 통과한
   assert.match(main, /if \(check\(\{ \.\.\.prefs, notifyHours: null \}\) && counts\(\)\) holdOutside\(\);/);
   assert.match(main, /allowedNow\(\(prefs\) => shouldNotify\(m, prefs, ctx\), \(\) => passGap\(lastHeld, key, now, NOTIFY_GAP_MS\)\)/);
 });
+
+test('알림 끔(키워드만): 멘션·질문·답장·판정 요청·스레드 답글도 막고 키워드가 든 새 글만 알림', () => {
+  for (const kind of ['mention', 'question', 'reply', 'decision_request']) assert.equal(shouldNotify({ kind, roomId: 1, muted: true, muteOff: true }, {}), false, kind);
+  assert.equal(shouldNotify({ kind: 'thread', roomId: 1, muted: true, muteOff: true, own: true }, {}), false);
+  assert.equal(shouldNotify({ kind: 'chat', roomId: 1, muted: true, muteOff: true, keyword: '배포' }, {}), true);
+  assert.equal(shouldNotify({ kind: 'chat', roomId: 1, muted: true, muteOff: true }, {}), false);
+  // 내가 부탁했거나 맡은 일의 결과(답·판정 결과·할 일·기한)는 알림 끔 채널에서도 받음
+  for (const kind of ['answer', 'decision', 'due', 'assign', 'returned']) assert.equal(shouldNotify({ kind, roomId: 1, muted: true, muteOff: true }, {}), true, kind);
+  // 멘션만(muted 만)은 그대로
+  assert.equal(shouldNotify({ kind: 'mention', roomId: 1, muted: true }, {}), true);
+});

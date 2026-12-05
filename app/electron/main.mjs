@@ -1755,7 +1755,7 @@ function refreshRoomStates(delay = 1000) {
 }
 // 창이 있으면 지금처럼 화면이 ui:newMessage·ui:badge 로 알리고, 창이 없을 때만 메인이 같은 규칙으로 알립니다(두 번 뜨지 않게).
 function watchRoomEvent(msg) {
-  if (msg.type === 'room.prefs') roomStates.patch(Number(msg.roomId), { muted: !!msg.muted });
+  if (msg.type === 'room.prefs') roomStates.patch(Number(msg.roomId), { muted: !!msg.muted, mute: msg.mute === 'off' ? 'off' : msg.muted ? 'mention' : 'on' });
   if (!primaryClosed() || !orchestrator.me) return;
   if (msg.type === 'blocks.changed') {
     const generation = vault.generation;
@@ -5172,7 +5172,7 @@ handle('ui:newMessage', (e, info) => {
   const clip = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   // 키워드는 지금 설정의 키워드 목록에 있는 것만 받습니다(알림을 끈 방도 알리게 하는 값이라, 화면이 아무 값이나 붙여 보내지 못하게).
   const keyword = keywordList((store.get('prefs') || {}).notifyKeywords).find((k) => k === i.keyword) || '';
-  notify({ kind: 'chat', roomId: roomNo(i.roomId), from: clip(i.from, 100), roomTitle: clip(i.roomTitle, 200), body: clip(i.body, 400), muted: !!i.muted, mine: !!i.mine, ...(keyword ? { keyword } : {}) });
+  notify({ kind: 'chat', roomId: roomNo(i.roomId), from: clip(i.from, 100), roomTitle: clip(i.roomTitle, 200), body: clip(i.body, 400), muted: !!i.muted, ...(i.muteOff === true ? { muteOff: true } : {}), mine: !!i.mine, ...(keyword ? { keyword } : {}) });
   return true;
 }, { sender: true });
 // 승인 창의 답. "허용"은 사람이 방금 마우스나 키보드를 실제로 눌렀을 때만 받습니다.

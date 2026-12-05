@@ -10,6 +10,8 @@ import { botAuthorName, svcNameOf } from '../core/botName.mjs';
 
 // game_turn: 대화방 게임의 내 차례(design.md 1.4, 방 알림을 꺼도 받음). 방 서버의 PUSH_ALWAYS 와 같아요.
 export const ALWAYS_NOTIFY = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'game_turn'];
+// 알림 끔(방 알림 방식 'off', 키워드만): 멘션·질문·답장·판정 요청과 스레드 답글도 막습니다. 방 서버 server.js 의 OFF_SILENT 와 같음.
+export const OFF_SILENT = ['mention', 'question', 'reply', 'decision_request'];
 const always = (m) => ALWAYS_NOTIFY.includes(m.kind) || (m.kind === 'thread' && m.own === true);
 
 // 판정 요청은 같은 방·같은 종류라도 요청 카드가 다르면 별도 알림이어야 합니다.
@@ -32,6 +34,7 @@ export function passGap(seen, key, now, gapMs) {
 // - 키워드 알림: 알림을 끈 방이라도 남이 쓴 일반 새 글의 본문에 내 키워드가 들어 있으면(m.keyword) 알립니다.
 export function shouldNotify(m, prefs = {}, { focusedRoom = null, now = new Date() } = {}) {
   if (prefs.notifications === false || prefs.dnd || m.mine || !inNotifyHours(prefs, now)) return false;
+  if (m.muteOff && (OFF_SILENT.includes(m.kind) || m.kind === 'thread')) return false;
   if (m.muted && !always(m) && !(m.kind === 'chat' && m.keyword)) return false;
   if (focusedRoom && m.roomId === focusedRoom) return false;
   return true;
@@ -150,6 +153,7 @@ export function shouldTellMain(data, room, user, keywords = []) {
     roomTitle: String(room.title || ''),
     body: messagePreview(data),
     muted: !!room.muted,
+    ...(room.mute === 'off' ? { muteOff: true } : {}),
     mine: false,
     ...(keyword ? { keyword } : {}),
   };
@@ -175,7 +179,7 @@ export class RoomStates {
   constructor() { this.rooms = new Map(); }
   replace(list) {
     this.rooms = new Map((Array.isArray(list) ? list : []).filter((r) => r && Number.isSafeInteger(r.id))
-      .map((r) => [r.id, { id: r.id, title: String(r.title || ''), joined: !!r.joined, muted: !!r.muted, archived: !!r.archived, dm: !!r.dm || r.kind === 'dm' }]));
+      .map((r) => [r.id, { id: r.id, title: String(r.title || ''), joined: !!r.joined, muted: !!r.muted, mute: r.mute === 'off' || r.mute === 'mention' ? r.mute : r.muted ? 'mention' : 'on', archived: !!r.archived, dm: !!r.dm || r.kind === 'dm' }]));
   }
   patch(roomId, patch) {
     const r = this.rooms.get(roomId);

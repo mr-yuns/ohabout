@@ -730,7 +730,7 @@ function MuteExceptions({ rooms, onRoomMute }) {
   const options = muteCandidates(rooms);
   const [menu, setMenu] = useState(null); // { el, id } 줄 메뉴 / { el } 더하기 메뉴
   const [busy, setBusy] = useState(false);
-  const run = async (id, muted) => { setMenu(null); setBusy(true); try { await onRoomMute(id, muted); } finally { setBusy(false); } };
+    const run = async (id, mode) => { setMenu(null); setBusy(true); try { await onRoomMute(id, mode); } finally { setBusy(false); } };
   return (
     <>
       <h3>채널별 알림 예외{list.length > 0 && <span className="set-count">{list.length}</span>}</h3>
@@ -740,21 +740,22 @@ function MuteExceptions({ rooms, onRoomMute }) {
         {list.map((r) => (
           <div key={r.id} className="set-row set-mute">
             <span className="set-mute-face" aria-hidden="true">{r.dm ? <Avatar id={r.dm.userId} name={r.dm.name} size="xs" /> : <RoomTile id={r.id} title={r.title} size={24} />}</span>
-            <SetTitle title={r.title} desc="멘션과 질문, 키워드만 알려요." />
-            <button type="button" className="set-pick" disabled={busy} aria-haspopup="menu" aria-label={`${r.title} 알림 방식`} onClick={(e) => setMenu({ el: e.currentTarget, id: r.id })}><Icon.At size={13} />멘션만<Icon.Down size={12} /></button>
+            <SetTitle title={r.title} desc={r.mute === 'off' ? '알림을 받지 않아요. 키워드 알림은 와요.' : '멘션과 질문, 키워드만 알려요.'} />
+            <button type="button" className="set-pick" disabled={busy} aria-haspopup="menu" aria-label={`${r.title} 알림 방식`} onClick={(e) => setMenu({ el: e.currentTarget, id: r.id, mode: r.mute === 'off' ? 'off' : 'mention' })}>{r.mute === 'off' ? <><Icon.BellOff size={13} />알림 끔</> : <><Icon.At size={13} />멘션만</>}<Icon.Down size={12} /></button>
           </div>
         ))}
         <button type="button" className="set-addline" disabled={busy || !options.length} aria-haspopup="menu" onClick={(e) => setMenu({ el: e.currentTarget })}><Icon.Plus size={14} />채널 더하기</button>
       </div>
       {menu?.id && (
         <Menu anchor={menu.el} align="right" width={200} onClose={() => setMenu(null)}>
-          <MenuItem icon={<Icon.Bell size={15} />} onClick={() => run(menu.id, false)}>모든 글</MenuItem>
-          <MenuItem icon={<Icon.At size={15} />} checked onClick={() => setMenu(null)}>멘션만</MenuItem>
+          <MenuItem icon={<Icon.Bell size={15} />} onClick={() => run(menu.id, 'on')}>모든 글</MenuItem>
+          <MenuItem icon={<Icon.At size={15} />} checked={menu.mode === 'mention'} onClick={() => run(menu.id, 'mention')}>멘션만</MenuItem>
+          <MenuItem icon={<Icon.BellOff size={15} />} checked={menu.mode === 'off'} onClick={() => run(menu.id, 'off')}>알림 끔</MenuItem>
         </Menu>
       )}
       {menu && !menu.id && (
         <Menu anchor={menu.el} width={240} onClose={() => setMenu(null)}>
-          {options.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={18} />} onClick={() => run(r.id, true)}>{r.title}</MenuItem>)}
+          {options.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={18} />} onClick={() => run(r.id, 'mention')}>{r.title}</MenuItem>)}
         </Menu>
       )}
     </>

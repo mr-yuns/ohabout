@@ -41,3 +41,11 @@ test('시험 알림·글자 크기 줄은 메인·다리·설정 화면이 이�
   assert.match(ui, /title="글자 크기"/);
   assert.match(ui, /LookPreview/);
 });
+
+test('채널별 알림 예외 화면은 세 가지 방식(모든 글·멘션만·알림 끔)을 서버 mute 값으로 바꾼다', () => {
+  const ui = read('src/dialogs/Settings.jsx');
+  const app = read('src/App.jsx');
+  assert.match(ui, /알림 끔<\/MenuItem>/);
+  assert.match(ui, /run\(menu\.id, 'off'\)/);
+  assert.match(app, /\{ mute \}\)/);
+});
