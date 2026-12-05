@@ -23,7 +23,7 @@ const SETTLE = 450;
 const h = await createHarness({ prefix: 'ohabout-auth-shot-', serverOptions: opt['server-options'] ? JSON.parse(opt['server-options']) : {} });
 
 // Auth 컴포넌트의 useState 이름을 선언 순서대로. 리액트 파이버에서 훅 목록을 찾아 값을 바꿉니다(제품 코드에는 시험용 길이 없음).
-const AUTH_STATE = ['adoptError', 'mode', 'newPw', 'newPw2', 'resetInfo', 'approval', 'pwMin', 'needCode', 'canRecover', 'trustedDeviceRecovery', 'code', 'codeSent', 'resendAt', 'now', 'sending', 'waitInfo', 'form', 'busy', 'error', 'showPw', 'forgot', 'recScene', 'waitSince'];
+const AUTH_STATE = ['adoptError', 'mode', 'newPw', 'newPw2', 'resetInfo', 'approval', 'pwMin', 'needCode', 'canRecover', 'trustedDeviceRecovery', 'code', 'codeSent', 'resendAt', 'now', 'sending', 'waitInfo', 'form', 'busy', 'error', 'showPw', 'forgot', 'keep', 'recScene', 'waitSince', 'locked'];
 const SET_AUTH = (patch) => `(() => {
   const names = ${JSON.stringify(AUTH_STATE)};
   const root = document.querySelector('.auth'); if (!root) return 'no .auth';

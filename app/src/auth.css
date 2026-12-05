@@ -247,7 +247,6 @@
 .auth .tone5 { background: var(--t5-bg); color: var(--t5-ink); }
 
 /* 소개 면 그림은 멈춘 채로: 봇은 답을 보이고(입력 중 점은 숨김) */
-.au-typing { display: none; } .au-swap .au-lb { opacity: 1; }
 
 .au-main { scrollbar-gutter: stable both-edges; }
 
@@ -267,3 +266,30 @@
 .auth .ck .box svg path { stroke: var(--on-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .auth .ck.on .box { background: var(--accent); border-color: var(--accent); }
 .auth .ck.on .box svg path { opacity: 1; }
+
+/* 소개 그림: 처음 한 번만 도는 움직임(카드 등장 → 내 답 → 봇 입력 중 → 봇 답 → 작업 한 단계 끝남). 반복하지 않고, 움직임 줄이기면 끝난 모양으로 둡니다. */
+.au-bstage > .au-mc { animation: au-rise .5s ease-out both; animation-delay: calc(var(--k, 0) * 90ms); }
+.au-la { animation: au-la .5s ease-out .9s both; }
+.au-typing { animation: au-typing 2.6s linear both; }
+.au-swap .au-lb { animation: au-lb .4s ease-out 2.4s both; }
+.au-lc .mk { display: grid; } .au-lc .mk > * { grid-area: 1 / 1; }
+.au-lc .mk .i { color: var(--ok); animation: au-pop .3s ease-out 4s both; }
+.au-lc .mk .spin { animation: au-fadeout .2s linear 4s forwards; }
+.au-lc { animation: au-lctext .01s linear 4s both; color: var(--sub); }
+@keyframes au-rise { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+@keyframes au-la { from { opacity: 0; max-height: 0; transform: translateY(6px); } to { opacity: 1; max-height: 80px; } }
+@keyframes au-typing { 0%, 5% { opacity: 0; } 12%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes au-lb { from { opacity: 0; transform: translateY(5px); } }
+@keyframes au-pop { from { opacity: 0; transform: scale(.6); } }
+@keyframes au-fadeout { to { opacity: 0; } }
+@keyframes au-lctext { to { color: var(--ink); } }
+@media (prefers-reduced-motion: reduce) {
+  .au-bstage > .au-mc, .au-la, .au-typing, .au-swap .au-lb, .au-lc, .au-lc .mk .i, .au-lc .mk .spin { animation: none; }
+  .au-typing { display: none; } .au-lc { color: var(--ink); } .au-lc .mk .spin { display: none; }
+}
+
+/* 계정 바꾸기: 앱 위에 덮어 열리는 목록 */
+.auth.au-over { position: absolute; inset: 0; z-index: 60; }
+.au-close { position: absolute; right: 10px; top: 10px; }
+.au-srv { display: flex !important; align-items: center; gap: 4px; color: var(--muted) !important; font-size: var(--fs-xs) !important; font-family: var(--mono); margin-top: 1px; } .au-srv .i { flex: none; }
+.au-acc.big .au-accpick:disabled { opacity: 1; }

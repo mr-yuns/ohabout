@@ -2490,7 +2490,20 @@ const sameServer = (url) => { try { const u = new URL(url); return u.protocol ==
 // 이 Mac 에서 로그인한 계정 목록(토큰은 화면에 주지 않음). current: 지금 계정
 handle('account:list', () => {
   const current = activeAccountId();
-  return accountList().map((a) => ({ id: a.id, userId: a.userId, email: a.email, name: a.name, title: a.title, current: a.id === current }));
+  return accountList().map((a) => ({ id: a.id, userId: a.userId, email: a.email, name: a.name, title: a.title, serverUrl: a.serverUrl || '', current: a.id === current }));
+});
+// 저장된 계정마다 서버에 가볍게 물어 로그인이 끝난 계정을 알려 줍니다(목록의 "다시 로그인" 표시). 병렬·짧은 대기, 닿지 못하면 표시하지 않습니다.
+handle('account:expired', async () => {
+  const current = activeAccountId();
+  const out = {};
+  await Promise.all(accountList().filter((a) => a.id !== current && a.token).map(async (a) => {
+    try {
+      const c = new Connection();
+      c.configure({ token: a.token, serverUrl: a.serverUrl });
+      await c.api('GET', '/api/me', undefined, { timeout: 3000 });
+    } catch (e) { if (e?.status === 401) out[a.id] = true; }
+  }));
+  return out;
 });
 // 계정 전환: id 가 있으면 그 계정으로, null 이면 다른 계정 추가(지금 계정을 세워 두고 로그인 화면으로).
 //   ok      전환함({ user }) · none  로그인 화면(계정 추가) · offline  그 서버에 닿지 못함(지금 계정은 세워 둔 채)

@@ -113,7 +113,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
           <div className="pv-msg"><span className="avatar bot" style={{ width: 26, height: 26 }}><Ico n="bot" s={13} /></span><div><b>나주인님의 봇</b><div className="au-swap"><p className="au-typing"><i /><i /><i /></p><p className="au-lb">지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p></div></div></div></div>
         <div className="au-mc au-c3" style={{ '--k': 2 }}><span className="au-lab"><Ico n="spark" s={13} />작업 공간</span>
           <div className="stepl done"><span className="mk"><Ico n="check" s={13} /></span>장소 후보 읽기</div>
-          <div className="stepl au-lc"><span className="mk"><i className="spin sm accent" aria-hidden="true" /></span>메모 쓰기</div>
+          <div className="stepl au-lc"><span className="mk"><i className="spin sm accent" aria-hidden="true" /><Ico n="check" s={13} /></span>메모 쓰기</div>
           <div className="stepl todo"><span className="mk" />승인 요청 보내기</div></div>
       </>
     );
@@ -132,11 +132,12 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
 }
 
 // 틀: 왼쪽 소개 면 + 오른쪽 카드(+ 고객 지원 링크). 화면을 오가도 같은 틀 안에서 카드만 바뀝니다.
-function Shell({ scene, serverUrl, info, recovery, links = true, under, children }) {
+function Shell({ scene, serverUrl, info, recovery, links = true, under, onClose, children }) {
   return (
-    <div className={`auth au-shell drag${recovery ? ' recovery-screen' : ''}`}>
+    <div className={`auth au-shell drag${recovery ? ' recovery-screen' : ''}${onClose ? ' au-over' : ''}`}>
       <Brand scene={scene} serverUrl={serverUrl} info={info} />
       <main className="au-main no-drag">
+        {onClose && <button type="button" className="icon-btn au-close" aria-label="닫기" title="닫기" onClick={onClose}><Ico n="x" s={16} /></button>}
         <div className="au-card"><div className="au-pane">{children}</div></div>
         {under}
         {links && (
@@ -155,8 +156,9 @@ function Shell({ scene, serverUrl, info, recovery, links = true, under, children
 // 이 Mac에 로그인해 둔 다른 계정(계정 전환으로 세워 둔 것): 누르면 비밀번호 없이 그 계정으로, × 로 이 Mac에서 뺍니다.
 function SavedAccounts({ onSwitch }) {
   const [list, setList] = useState([]);
+  const [expired, setExpired] = useState({});
   const load = () => window.room.accounts?.().then((r) => setList(Array.isArray(r) ? r.filter((a) => !a.current) : [])).catch(() => {});
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); window.room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {}); }, []);
   if (!list.length || !onSwitch) return null;
   return (
     <div className="au-saved saved-accounts no-drag">
@@ -166,7 +168,7 @@ function SavedAccounts({ onSwitch }) {
           <BusyButton className="au-accpick saved-account-pick" onClick={() => onSwitch(a.id)} aria-label={`${a.name || a.email}(으)로 전환`}>
             <span className={`avatar tone${a.tone ?? toneOf(a.id)}`} style={{ width: 28, height: 28, fontSize: 12 }}>{String(a.name || a.email)[0]}</span>
             <span className="grow"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
-            <span className="au-gohint">바꾸기<Ico n="chev" s={12} /></span>
+            {expired[a.id] || a.expired ? <span className="pill warn">다시 로그인</span> : <span className="au-gohint">바꾸기<Ico n="chev" s={12} /></span>}
           </BusyButton>
           <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={`${a.name || a.email} 계정을 이 Mac에서 빼기`} title="이 Mac에서 빼기" onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><Ico n="x" s={13} /></BusyButton>
         </div>
@@ -340,6 +342,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   const [keep, setKeep] = useState(true); // 로그인 유지(끄면 앱을 끌 때 이 Mac 의 로그인을 지움)
   const [recScene, setRecScene] = useState({ scene: 'intro', info: {} }); // 비밀번호 재설정 화면이 왼쪽 면에 알리는 장면
   const [waitSince, setWaitSince] = useState(0);
+  const [locked, setLocked] = useState(null); // 로그인 시도가 많아 막힘 { until(ms), span(ms) }: 서버가 알려 준 남은 초로 남은 시간 막대와 초 세기를 그림
   useEffect(() => {
     let alive = true;
     window.room.serverInfo().then((info) => { if (alive) { setApproval(info.signupApproval !== false); setPwMin(passwordMinOf(info)); setNeedCode(info.signupCode === true); setCanRecover(info.accountRecovery === true); setTrustedDeviceRecovery(info.trustedDeviceRecovery === true); } }).catch(() => {});
@@ -377,6 +380,12 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     setForgot(false);
   }, [serverUrl]);
 
+  // 막힘 풀리기까지: 남은 시간을 1초마다 다시 세고, 끝나면 막힘 표시를 걷습니다.
+  useEffect(() => {
+    if (!locked) return undefined;
+    const t = setInterval(() => { setNow(Date.now()); if (Date.now() >= locked.until) setLocked(null); }, 1000);
+    return () => clearInterval(t);
+  }, [locked]);
   // 다시 받기까지 남은 초: 기다리는 동안만 1초마다 다시 셉니다.
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   useEffect(() => {
@@ -441,6 +450,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
       // 인증번호가 틀렸거나 너무 자주 받음: 남은 횟수·기다릴 안내를 보여 줍니다.
       else if (!signedUp && ['bad_code', 'too_many_codes'].includes(err.code)) setError({ message: signupCodeError(err), code: err.code, field: 'code' });
       // 관리자가 재설정한 임시 비밀번호로 들어왔으면 새 비밀번호를 정하는 화면으로 바꿉니다.
+      else if (err.code === 'locked' && Number(err.detail?.retryAfter) > 0 && !signup) { const span = Number(err.detail.retryAfter) * 1000; setNow(Date.now()); setLocked({ until: Date.now() + span, span }); }
       else if (err.code === 'must_change') { setNewPw(''); setNewPw2(''); setResetInfo(err.detail || null); setMode('reset'); }
       // 가입은 됐는데 이어서 한 로그인만 실패했으면 로그인 화면으로 바꿉니다(가입 화면에서 다시 누르면 "이미 가입한 이메일"이 뜨므로).
       else if (signedUp) { setMode('login'); setCodeSent(null); setError({ message: '가입은 됐어요. 로그인해 주세요.', code: err.code }); }
@@ -602,9 +612,15 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
               </div>
             )}
             {!signup && forgot && <Note onClose={() => setForgot(false)}><Lines text="비밀번호는 회사 관리자가 다시 정해 줄 수 있어요. 관리자에게 재설정을 부탁해 주세요." /></Note>}
+            {!signup && locked && (
+              <div className="au-lockbox" role="alert"><span className="au-lockic"><Ico n="lock" s={15} /></span>
+                <div className="grow"><b>로그인 시도가 많아 잠시 막았어요</b><span>10분 뒤 다시 시도해 주세요.</span>
+                  <div className="au-drain"><span className="au-drainbar" style={{ '--p': `${Math.max(0, Math.min(100, ((locked.until - now) / locked.span) * 100))}%` }} /></div></div>
+              </div>
+            )}
             {error && <Err><Lines text={error.message} /></Err>}
-            <Go busy={busy || sending} busyText={signup ? (needCode ? '보내는 중' : '가입하는 중') : '로그인하는 중'} enter={!signup}>
-              {signup ? (needCode ? '인증번호 받기' : approval ? '가입 신청하기' : '가입하기') : '로그인'}
+            <Go busy={busy || sending} busyText={signup ? (needCode ? '보내는 중' : '가입하는 중') : '로그인하는 중'} enter={!signup && !locked} disabled={!!locked && !signup}>
+              {signup ? (needCode ? '인증번호 받기' : approval ? '가입 신청하기' : '가입하기') : locked ? (() => { const s = Math.max(0, Math.ceil((locked.until - now) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} 뒤에 다시 시도할 수 있어요`; })() : '로그인'}
             </Go>
             {signup && needCode && <small className="au-hint c"><Ico n="mail" s={12} />다음 단계에서 이메일로 받은 6자리 번호를 넣어요.</small>}
           </form>
@@ -664,6 +680,39 @@ export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount })
       )}
       <BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick={() => onRetry()}>지금 다시 시도</BusyButton>
       <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>다른 계정으로 로그인</BusyButton></div>
+    </Shell>
+  );
+}
+
+// 계정 바꾸기: 이 Mac 에 로그인해 둔 계정 목록(앱 위에 덮어 열림). 누르면 비밀번호 없이 바꾸고, 로그인이 끝난 계정은 "다시 로그인".
+export function AccountsScreen({ serverUrl, onClose, onSwitch, onAdd }) {
+  const [list, setList] = useState([]);
+  const [expired, setExpired] = useState({});
+  const load = () => window.room.accounts?.().then((r) => setList(Array.isArray(r) ? r : [])).catch(() => {});
+  useEffect(() => { load(); window.room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {}); }, []);
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+  return (
+    <Shell scene="intro" serverUrl={serverUrl} links={false} onClose={onClose}>
+      <Head title="계정 바꾸기" sub="이 Mac에 로그인해 둔 계정이에요. 누르면 비밀번호 없이 바로 바꿔요." />
+      <div className="au-accs saved-accounts">
+        {list.map((a) => (
+          <div key={a.id} className={`au-acc big saved-account${a.current ? ' cur' : ''}`}>
+            <BusyButton className="au-accpick saved-account-pick" disabled={a.current} onClick={() => onSwitch(a.id)} aria-label={`${a.name || a.email}(으)로 전환`}>
+              <span className={`avatar tone${a.tone ?? toneOf(a.id)}`} style={{ width: 34, height: 34, fontSize: 14 }}>{String(a.name || a.email)[0]}</span>
+              <span className="grow"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small>
+                {a.serverUrl ? <small className="au-srv"><Ico n="server" s={11} />{hostOf(a.serverUrl)}</small> : null}</span>
+              {a.current ? <span className="pill au-curp"><Ico n="check" s={11} />지금 계정</span>
+                : expired[a.id] ? <span className="pill warn">다시 로그인</span> : <span className="au-gohint">바꾸기<Ico n="chev" s={12} /></span>}
+            </BusyButton>
+            {!a.current && <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={`${a.name || a.email} 계정을 이 Mac에서 빼기`} title="이 Mac에서 빼기" onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><Ico n="x" s={13} /></BusyButton>}
+          </div>
+        ))}
+      </div>
+      <button type="button" className="au-addacc" onClick={onAdd}><span className="au-addic"><Ico n="plus" s={15} /></span><span className="grow">다른 계정 더하기<small>지금 계정은 이 Mac에 그대로 남아요</small></span><Ico n="chev" s={13} /></button>
     </Shell>
   );
 }

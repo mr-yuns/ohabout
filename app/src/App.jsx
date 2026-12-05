@@ -9,7 +9,7 @@ import BookmarksDialog from './dialogs/BookmarksDialog.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearProfiles, rememberProfiles } from './lib/profiles.js';
-import Auth, { BootScreen, ConnectScreen } from './components/Auth.jsx';
+import Auth, { AccountsScreen, BootScreen, ConnectScreen } from './components/Auth.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Rail from './components/Rail.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -524,6 +524,7 @@ export default function App() {
   const [quitWait, setQuitWait] = useState(null); // 내 AI 일이 끝나면 끄기·업데이트하려고 기다리는 중 { action, text } (위쪽 알림 줄)
   // 릴리스 노트: 처음 로그인하면 현재 구획을 기준으로 기억하고, 이후 내용이 달라지면 저절로 띄우지 않고 계정 메뉴에 점으로 알립니다.
   // 노트(whats-new.md)가 하나도 없으면(NOTES 없음) 창·[릴리스 노트] 단추·계정 메뉴와 사이드바의 점을 모두 숨깁니다.
+  const [accountsOpen, setAccountsOpen] = useState(false); // 계정 바꾸기 화면(앱 위에 덮어 열림)
   const [whatsNew, setWhatsNew] = useState(false);
   const [whatsNewDot, setWhatsNewDot] = useState(false);
   const userId = user?.id;
@@ -3589,7 +3590,7 @@ export default function App() {
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space}
         list={list} counts={railCounts(rooms)} turnCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
-        onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount}
+        onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={startUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
       {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
@@ -3742,6 +3743,7 @@ export default function App() {
           {inviteError && !inviteBusy && <button type="button" className="btn" onClick={logout}>다른 계정으로 로그인</button>}
         </Modal>
       )}
+      {accountsOpen && <AccountsScreen serverUrl={config.serverUrl} onClose={() => setAccountsOpen(false)} onSwitch={(id) => { setAccountsOpen(false); switchAccount(id); }} onAdd={() => { setAccountsOpen(false); switchAccount(null); }} />}
       {whatsNew && NOTES && !overlay && !approval && !invitePending && <WhatsNewDialog releases={RELEASES} onClose={closeWhatsNew} />}
       {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnLoad.error)} error={turnLoad.error} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {

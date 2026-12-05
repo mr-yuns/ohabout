@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   orgSubAdmin: (id, sub) => call('org:subAdmin', id, sub),
   orgMainAdmin: (id) => call('org:mainAdmin', id),
   accounts: () => call('account:list'),
+  accountsExpired: () => call('account:expired'),
   switchAccountAsk: (id) => call('account:switchAsk', id),
   switchAccount: (id, opts) => call('account:switch', id, opts),
   removeAccount: (id) => call('account:remove', id),

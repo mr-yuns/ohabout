@@ -32,7 +32,7 @@ function RailButton({ label, shortcut = '', active = false, badge = 0, tone = ''
 
 // 내 프로필 단추: 누르면 계정 메뉴(프로필·설정…·의견 보내기·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
 // 계정 전환: 이 Mac 에 로그인해 둔 다른 계정을 누르면 비밀번호 없이 바뀌고, '다른 계정 추가'는 지금 계정을 세워 두고 로그인 화면으로 갑니다.
-function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount }) {
+function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts }) {
   const [anchor, setAnchor] = useState(null);
   const [accounts, setAccounts] = useState([]);
   useEffect(() => {
@@ -64,6 +64,7 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
                   {a.name && <span className="mi-sub-line">{a.email}</span>}
                 </MenuItem>
               ))}
+              {onAccounts && accounts.length > 0 && <MenuItem icon={<Icon.Swap size={16} />} onClick={go(onAccounts)}>계정 바꾸기…</MenuItem>}
               <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={go(() => onSwitchAccount(null))}>다른 계정 추가</MenuItem>
             </>
           )}
@@ -296,7 +297,7 @@ export const RAIL_LISTS = [
   { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
   { list: 'alerts', label: '알림', Glyph: Icon.Bell },
 ];
-export default function Rail({ user, space, list = 'home', counts = {}, turnCount = 0, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, list = 'home', counts = {}, turnCount = 0, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
@@ -318,7 +319,7 @@ export default function Rail({ user, space, list = 'home', counts = {}, turnCoun
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} onOrg={onOrg} onChanged={onPendingChanged} />
         <OnlineButton count={onlineCount} spaceId={space?.id} spaceName={space ? (space.isDefault ? '전체 워크스페이스' : space.name) : ''} meId={user.id} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
-        <AccountButton user={user} onSettings={onSettings} onProfile={onProfile} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} />
+        <AccountButton user={user} onSettings={onSettings} onProfile={onProfile} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>
     </nav>
   );
