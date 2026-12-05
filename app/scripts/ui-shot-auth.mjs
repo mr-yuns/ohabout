@@ -1,0 +1,109 @@
+// 로그인 전 화면을 실제 Electron 창에서 찍습니다(임시 서버·임시 프로필, 로그인하지 않은 채로).
+// macOS 에서 npm run build 뒤에 실행합니다.
+//   node scripts/ui-shot-auth.mjs --scenes scenes.json --out ./shots [--only a,b] [--server-options '{...}']
+// 장면 파일은 ui-shot.mjs 와 같은 모양이고, 단계는 같은 것에 아래가 더해집니다.
+//   { "auth": { "mode": "waiting", "error": {"message":"..."} } }   로그인 화면의 상태를 직접 지정(React 상태 훅 이름: 아래 AUTH_STATE)
+//   { "seed": [ { "email": "...", "name": "...", "password": "...", "approve": true } ] }  서버에 계정을 미리 만든 뒤 화면을 새로 고침
+//   { "stopServer": true }                         서버를 끔(연결 오류 화면용)
+// 장면 사이에는 로그인 화면이 새로 떠 있도록 화면을 다시 불러옵니다.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createHarness } from './electronHarness.mjs';
+
+const args = process.argv.slice(2);
+const opt = { scenes: '', out: '', only: '', 'server-options': '' };
+for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
+if (!opt.scenes || !opt.out) { console.error('사용법: node scripts/ui-shot-auth.mjs --scenes <장면.json> --out <폴더> [--only 이름,이름]'); process.exit(2); }
+const scenes = JSON.parse(await readFile(resolve(opt.scenes), 'utf8'));
+const only = opt.only ? new Set(opt.only.split(',')) : null;
+const picked = scenes.filter((scene) => !only || only.has(scene.name));
+await mkdir(resolve(opt.out), { recursive: true });
+const SETTLE = 450;
+const h = await createHarness({ prefix: 'ohabout-auth-shot-', serverOptions: opt['server-options'] ? JSON.parse(opt['server-options']) : {} });
+
+// Auth 컴포넌트의 useState 이름을 선언 순서대로. 리액트 파이버에서 훅 목록을 찾아 값을 바꿉니다(제품 코드에는 시험용 길이 없음).
+const AUTH_STATE = ['adoptError', 'mode', 'newPw', 'newPw2', 'resetInfo', 'approval', 'pwMin', 'needCode', 'canRecover', 'trustedDeviceRecovery', 'code', 'codeSent', 'resendAt', 'now', 'sending', 'waitInfo', 'form', 'busy', 'error', 'showPw', 'forgot', 'recScene', 'waitSince'];
+const SET_AUTH = (patch) => `(() => {
+  const names = ${JSON.stringify(AUTH_STATE)};
+  const root = document.querySelector('.auth'); if (!root) return 'no .auth';
+  const key = Object.keys(root).find((k) => k.startsWith('__reactFiber$')); let f = root[key];
+  const count = (fb) => { let n = 0; for (let s = fb.memoizedState; s; s = s.next) if (s.queue && s.queue.dispatch) n++; return n; };
+  while (f && !(typeof f.type === 'function' && f.memoizedState && count(f) >= names.length)) f = f.return;
+  if (!f) return 'no Auth fiber';
+  const hooks = []; for (let s = f.memoizedState; s; s = s.next) if (s.queue && s.queue.dispatch) hooks.push(s);
+  const patch = ${JSON.stringify(patch)};
+  for (const [k, v] of Object.entries(patch)) { const i = names.indexOf(k); if (i < 0 || !hooks[i]) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__merge ? (old) => ({ ...old, ...v.__merge }) : typeof v === 'object' && v && v.__future ? Date.now() + v.__future : v); }
+  return 'ok';
+})()`;
+
+// 이 Mac에 로그인해 둔 다른 계정 목록(SavedAccounts 의 useState 하나)을 직접 채웁니다.
+const SET_SAVED = (list) => `(() => {
+  const root = document.querySelector('.auth'); const key = Object.keys(root).find((k) => k.startsWith('__reactFiber$'));
+  const stack = [root[key]];
+  while (stack.length) {
+    const f = stack.pop(); if (!f) continue;
+    if (typeof f.type === 'function' && f.memoizedState && f.memoizedState.queue && Array.isArray(f.memoizedState.memoizedState) && f.memoizedState.memoizedState.length === 0) { f.memoizedState.queue.dispatch(${JSON.stringify(list)}); return 'ok'; }
+    if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child);
+  }
+  return 'no SavedAccounts';
+})()`;
+// 비밀번호 재설정 화면(PasswordRecovery)의 useState 를 이름으로 채웁니다.
+const REC_STATE = ['email', 'sentTo', 'code', 'password', 'repeat', 'resendAfter', 'now', 'pending', 'problem', 'accountOnly', 'showPw'];
+const SET_REC = (patch) => `(() => {
+  const names = ${JSON.stringify(REC_STATE)};
+  const root = document.querySelector('.auth'); const key = Object.keys(root).find((k) => k.startsWith('__reactFiber$'));
+  const count = (fb) => { let n = 0; for (let s = fb.memoizedState; s; s = s.next) if (s.queue && s.queue.dispatch) n++; return n; };
+  const stack = [root[key]]; let hit = null;
+  while (stack.length && !hit) { const f = stack.pop(); if (!f) continue; if (typeof f.type === 'function' && f.memoizedState && count(f) >= names.length && count(f) < 20) hit = f; if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child); }
+  if (!hit) return 'no PasswordRecovery';
+  const hooks = []; for (let s = hit.memoizedState; s; s = s.next) if (s.queue && s.queue.dispatch) hooks.push(s);
+  for (const [k, v] of Object.entries(${JSON.stringify(patch)})) { const i = names.indexOf(k); if (i < 0) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__future ? Date.now() + v.__future : v); }
+  return 'ok';
+})()`;
+const stepsRun = async (ui, list) => {
+  for (const step of list) {
+    if (step.click) await ui.click(step.click, step.scope);
+    else if (step.clickCss) await ui.clickCss(step.clickCss);
+    else if (step.fill) await ui.fill(step.fill[0], step.fill[1]);
+    else if (step.key) await ui.key(step.key, step.key.length === 1 ? 'Key' + step.key.toUpperCase() : step.key, { Escape: 27, Enter: 13, Tab: 9 }[step.key] || 0);
+    else if (step.eval) await ui.read(step.eval);
+    else if (step.has) await ui.has(step.has);
+    else if (step.wait) await delay(step.wait);
+    else if (step.auth) { const r = await ui.read(SET_AUTH(step.auth)); if (r !== 'ok') throw new Error('auth 상태 지정 실패: ' + r); }
+    else if (step.rec) { const r = await ui.read(SET_REC(step.rec)); if (r !== 'ok') throw new Error('재설정 상태 지정 실패: ' + r); }
+    else if (step.savedAccounts) { const r = await ui.read(SET_SAVED(step.savedAccounts)); if (r !== 'ok') throw new Error('저장된 계정 지정 실패: ' + r); }
+    else if (step.stopServer) await h.stopServer();
+    else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
+    await delay(SETTLE);
+  }
+};
+const reload = async (ui) => { await ui.call('Page.reload'); await delay(1200); await ui.has('.auth', 20000); await delay(SETTLE); };
+
+try {
+  await h.writeFakes();
+  await h.startServer();
+  const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000 });
+  await ui.has('.auth', 30000);
+  const targets = await (await fetch(`http://127.0.0.1:${ui.port}/json`)).json();
+  const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener('open', r));
+  let id = 0; const pending = new Map();
+  ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+  const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+  for (const scene of picked) {
+    const [width, height] = scene.size || [1176, 744];
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
+    if (!h.server) { await h.startServer(); }
+    await reload(ui);
+    await stepsRun(ui, scene.steps || []);
+    await delay(SETTLE);
+    const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(file, Buffer.from(shot.result.data, 'base64'));
+    console.log('저장:', file);
+  }
+} finally {
+  await h.cleanup();
+}

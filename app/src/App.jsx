@@ -215,6 +215,7 @@ function SideTabs({ tab, aiOk, aiDot = false, onPick, onClose = null, room = nul
 
 export default function App() {
   const [boot, setBoot] = useState('loading'); // loading | offline(서버에 닿지 못함) | ready
+  const [connectTries, setConnectTries] = useState(1); // 서버에 닿지 못해 연결 화면에서 다시 시도한 횟수
   const [config, setConfig] = useState({ serverUrl: '', lastEmail: '' });
   const [user, setUser] = useState(null);
   const [switchingAccount, setSwitchingAccount] = useState(false);
@@ -1542,7 +1543,7 @@ export default function App() {
   }, [tryRestore]);
   useEffect(() => {
     if (boot !== 'offline') return undefined;
-    const t = setInterval(tryRestore, 3000);
+    const t = setInterval(() => { setConnectTries((n) => n + 1); tryRestore(); }, 3000);
     return () => clearInterval(t);
   }, [boot, tryRestore]);
 
@@ -2998,7 +2999,7 @@ export default function App() {
   if (boot === 'loading') return <div className="auth drag" />;
   if (boot === 'offline') {
     return (
-      <ConnectScreen onRetry={tryRestore}
+      <ConnectScreen serverUrl={config.serverUrl} tries={connectTries} onRetry={tryRestore}
         onOtherAccount={async () => { await window.room.forgetLogin().catch(() => {}); setBoot('ready'); }} />
     );
   }
