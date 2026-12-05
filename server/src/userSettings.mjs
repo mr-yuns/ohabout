@@ -2,7 +2,7 @@
 // 이 파일을 고치면 server/src/userSettings.mjs 도 같이 바꿉니다(app/test/settingsShare.test.mjs 가 두 파일이 같은지 봄).
 //   favoritePeople  즐겨찾기한 사람(사용자 번호 목록, 500명까지)
 //   chatGroups      즐겨찾는 대화 그룹 [{ id, name, roomIds }] (50개까지, 이름 20자, 그룹마다 대화 500개까지)
-//   theme           화면 테마 { mode: 밝기, accent: 강조색 }(docs/design/principles.md 2장). 모르는 값은 기본값으로
+//   theme           화면 테마 { mode: 밝기, accent: 강조색, custom?: '#rrggbb' 직접 고른 색 }(docs/design/principles.md 2장). 모르는 값은 기본값으로
 //   gameReferee     옛 앱의 "다른 사람이 내 AI를 게임 심판으로 쓰기" { allow(기본 켜짐), hourly(옛 시간당 판정 한도, 더는 쓰지 않음) }.
 //                   새 앱은 bot.others 를 쓰고, 서버가 두 키를 함께 맞춰요(옛 앱·옛 폰이 바꾼 값도 이어받음)
 //   bot             사람의 봇 설정 { others, platform }(docs/features.md "봇"). others 는 "다른 사람이 내 봇 부르기"의 기본값:
@@ -29,9 +29,9 @@ const PLATFORM_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const RESERVED = new Set(['constructor', 'prototype', 'tostring', 'valueof', 'hasownproperty', 'isprototypeof', 'propertyisenumerable', 'tolocalestring', '__proto__', '__definegetter__', '__definesetter__', '__lookupgetter__', '__lookupsetter__']);
 /** 봇 기본 플랫폼 값이 맞는지: '' 또는 플랫폼 id('none' 포함) */
 export const botPlatformOk = (v) => v === '' || (typeof v === 'string' && PLATFORM_ID.test(v) && !RESERVED.has(v));
-// 밝기: 시스템 따르기·밝게·어둡게. 강조색: 파랑(기본)·보라·초록·청록·검정.
+// 밝기: 시스템 따르기·밝게·어둡게. 강조색: 정해 둔 9종(파랑이 기본)과 직접 고른 색('custom', 색은 theme.custom).
 export const THEME_MODES = ['system', 'light', 'dark'];
-export const THEME_ACCENTS = ['blue', 'violet', 'green', 'teal', 'mono'];
+export const THEME_ACCENTS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono', 'custom'];
 export const DEFAULT_THEME = Object.freeze({ mode: 'system', accent: 'blue' });
 export const SETTING_BYTES_MAX = 64 * 1024;
 
@@ -58,13 +58,16 @@ export function cleanChatGroups(list) {
   return out;
 }
 
-/** 테마 정리: 모르는 밝기·강조색은 기본값으로 바꿉니다(옛 앱이 새 강조색을 받아도 깨지지 않게). */
+/**
+ * 테마 정리: 모르는 밝기·강조색은 기본값으로 바꿉니다(옛 앱이 새 강조색을 받아도 깨지지 않게).
+ * 직접 고른 색(custom)은 '#rrggbb' 일 때만 소문자로 남기고, 모양이 틀리면 버립니다. 색이 없는데 accent 가 'custom' 이면 기본(파랑)으로 둡니다.
+ */
 export function cleanTheme(value) {
   const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  return {
-    mode: THEME_MODES.includes(v.mode) ? v.mode : DEFAULT_THEME.mode,
-    accent: THEME_ACCENTS.includes(v.accent) ? v.accent : DEFAULT_THEME.accent,
-  };
+  const custom = typeof v.custom === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.custom) ? v.custom.toLowerCase() : '';
+  let accent = THEME_ACCENTS.includes(v.accent) ? v.accent : DEFAULT_THEME.accent;
+  if (accent === 'custom' && !custom) accent = DEFAULT_THEME.accent;
+  return { mode: THEME_MODES.includes(v.mode) ? v.mode : DEFAULT_THEME.mode, accent, ...(custom ? { custom } : {}) };
 }
 
 /** 봇 설정 정리: 모르는 값은 처음 값으로 바꿉니다. */

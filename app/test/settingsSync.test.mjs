@@ -22,7 +22,12 @@ test('키는 favoritePeople · chatGroups · theme · gameReferee · bot 뿐이�
   assert.deepEqual(cleanSetting('gameReferee', {}).value, { allow: true, hourly: 120 });
   assert.equal(cleanSetting('gameReferee', false).ok, false);
   assert.deepEqual(cleanSetting('theme', { mode: 'dark', accent: 'green' }).value, { mode: 'dark', accent: 'green' });
-  assert.deepEqual(cleanSetting('theme', { mode: 'sepia', accent: 'pink', extra: 1 }).value, { mode: 'system', accent: 'blue' });
+  assert.deepEqual(cleanSetting('theme', { mode: 'sepia', accent: 'chartreuse', extra: 1 }).value, { mode: 'system', accent: 'blue' });
+  // 강조색 9종 + 직접 고르기(custom 은 #rrggbb 일 때만 남기고 소문자로, 색이 없거나 틀리면 accent 를 blue 로)
+  for (const accent of ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono']) assert.equal(cleanSetting('theme', { mode: 'light', accent }).value.accent, accent);
+  assert.deepEqual(cleanSetting('theme', { mode: 'dark', accent: 'custom', custom: '#E0527A' }).value, { mode: 'dark', accent: 'custom', custom: '#e0527a' });
+  assert.deepEqual(cleanSetting('theme', { accent: 'pink', custom: '#e0527a' }).value, { mode: 'system', accent: 'pink', custom: '#e0527a' });
+  for (const bad of [undefined, '', 'e0527a', '#e0527', '#e0527a0', '#gg0000', 12, null, ['#e0527a']]) assert.deepEqual(cleanSetting('theme', { accent: 'custom', custom: bad }).value, { mode: 'system', accent: 'blue' }, String(bad));
   assert.equal(cleanSetting('theme', ['dark']).ok, false);
   assert.equal(cleanSetting('compactChat', true).ok, false);
   assert.equal(cleanSetting('labsWork', true).ok, false);

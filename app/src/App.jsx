@@ -16,6 +16,7 @@ import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
 import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, toggleRoomInGroup, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
+import { applyAccent } from '../core/accent.mjs';
 import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { withJosa } from '../core/botName.mjs';
@@ -1376,12 +1377,15 @@ export default function App() {
   // 강조색 테마(설정 › 화면, 계정에 저장해 폰과 함께 씀): 파랑이 기본이라 속성을 두지 않습니다. 밝기는 메인 프로세스가 nativeTheme 로 바꿉니다.
   // 로그인한 뒤의 강조색은 이 Mac 에도 남겨, 다음에 켤 때 계정 설정을 받기 전부터 같은 색으로 그립니다(main.jsx).
   const accent = user ? prefs.theme?.accent : undefined;
+  const customAccent = user ? prefs.theme?.custom : undefined;
   useEffect(() => {
     if (!accent) return;
-    const root = document.documentElement;
-    if (accent !== 'blue') root.dataset.accent = accent; else delete root.dataset.accent;
-    try { localStorage.setItem('ohabout.accent.last', accent); } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
-  }, [accent]);
+    applyAccent(document.documentElement, accent, customAccent);
+    try {
+      localStorage.setItem('ohabout.accent.last', accent);
+      if (customAccent) localStorage.setItem('ohabout.accent.custom', customAccent); else localStorage.removeItem('ohabout.accent.custom');
+    } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
+  }, [accent, customAccent]);
   // 홈: 보고 있는 방 없음. 방 보기(스레드·방 정보·내 AI)는 방에 묶여 있어 방을 닫으면 함께 닫히고,
   // 메인 프로세스에는 currentId 가 null 이 되면서(setCurrentRoom) "보고 있는 방 없음"이 알려집니다.
   const goHome = useCallback(() => {

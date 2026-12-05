@@ -169,7 +169,7 @@ test('막대의 테마 단추: 현재 접속자와 내 계정 사이, 누르면 
   const order = ['<OnlineButton ', '<ThemeButton ', '<AccountButton '].map((k) => rail.indexOf(k));
   assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2]);
   assert.match(rail, /<Seg value=\{theme\.mode\} onChange=\{\(m\) => setTheme\(\{ mode: m \}\)\} options=\{THEME_MODE_OPTIONS\}/);
-  assert.match(rail, /<AccentPicker value=\{theme\.accent\} onChange=\{\(a\) => setTheme\(\{ accent: a \}\)\} \/>/);
+  assert.match(rail, /<AccentPicker value=\{theme\.accent\} custom=\{theme\.custom\} onChange=\{setTheme\} \/>/);
   assert.match(app, /theme=\{prefs\.theme\} onTheme=\{\(theme\) => savePrefs\(\{ theme \}\)\}/);
   assert.match(settings, /import \{ AccentPicker, THEME_MODE_OPTIONS, useTheme \} from '\.\.\/components\/ThemePicker\.jsx';/);
   assert.doesNotMatch(settings, /const ACCENT_OPTIONS = /);

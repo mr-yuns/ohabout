@@ -33,7 +33,7 @@ for (const [name, tokens] of [['밝게', light], ['어둡게', dark]]) {
 }
 
 test('대비: 강조색마다 채움 위 글자 4.5:1 이상, 글자색(--accent-ink)은 카드 위 4.5:1 이상(밝게·어둡게)', () => {
-  for (const accent of ['violet', 'green', 'teal', 'mono']) {
+  for (const accent of ['indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono']) {
     for (const [name, base, own] of [['밝게', light, block(`:root[data-accent="${accent}"]`)], ['어둡게', dark, block(`:root[data-theme="dark"][data-accent="${accent}"]`)]]) {
       const t = { ...base, ...own };
       assert.ok(ratio(t['--on-accent'], t['--accent']) >= 4.5, `${accent} ${name} 채움 위 글자`);

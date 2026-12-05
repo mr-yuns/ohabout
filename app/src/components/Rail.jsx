@@ -198,7 +198,7 @@ function ThemeButton({ theme: saved, onTheme }) {
         <Icon.Contrast size={18} />
       </RailButton>
       {anchor && (
-        <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={252} label="테마" className="rpop theme-pop">
+        <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label="테마" className="rpop theme-pop">
           <div className="menu-label rpop-head">테마<span>휴대폰 앱과 함께 바뀌어요</span></div>
           <div className="theme-pop-row">
             <span className="theme-pop-title" id="theme-pop-mode">밝기</span>
@@ -206,7 +206,7 @@ function ThemeButton({ theme: saved, onTheme }) {
           </div>
           <div className="theme-pop-row">
             <span className="theme-pop-title">강조색</span>
-            <AccentPicker value={theme.accent} onChange={(a) => setTheme({ accent: a })} />
+            <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
           </div>
         </Menu>
       )}
