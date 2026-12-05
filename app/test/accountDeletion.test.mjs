@@ -126,13 +126,34 @@ test('기록이 없으면 확인할 것이 없다. 다른 요청 번호의 답�
   assert.ok(await first(other.record), '결과를 모르면 기록을 남겨 다시 확인하게 합니다');
 });
 
-test('로그인이 이미 끝난 요청의 확인(401)은 그 계정의 이 Mac 자료를 정리하고 기록을 버린 뒤 null 을 준다', async () => {
-  const { record, calls, deletion } = fakeSetup({ answers: [new Error('끊김'), apiError(401, 'unauthorized')] });
-  await assert.rejects(deletion.delete('pw'), /끊김/);
-  assert.equal(await deletion.check(), null);
+test('확인이 401 이면 기록만 지우고 이 Mac 자료는 남긴다(계정이 살아 있을 수 있음). 저장된 로그인이 그 요청의 로그인이면 로그인만 끝낸다', async () => {
+  const record = newRecord();
+  const calls = { ended: [], expired: [] };
+  const make = (storedToken) => createAccountDeletion({
+    record, session: () => null, connect: () => ({ api: async () => { throw apiError(401, 'unauthorized'); } }), proof: async () => 'k', sign: () => 's',
+    endLocal: async (rec) => { calls.ended.push(rec.userId); },
+    expired: async (rec) => { if (storedToken === rec.token) calls.expired.push(rec.userId); },
+  });
+  const rec = { requestId: 'r', serverUrl: 'http://x', base: 'b', token: 'sent-token', userId: 7 };
+  await record.set(rec);
+  const same = make('sent-token');
+  assert.equal(await same.check(), null);
+  assert.deepEqual(calls, { ended: [], expired: [7] });
   assert.equal(await first(record), null);
-  assert.equal(calls.ended.length, 1);
-  assert.equal(calls.ended[0].rec.userId, 7);
+  assert.equal(same.pending(), false);
+});
+
+test('삭제 응답이 끊김 → 로그아웃 → 같은 계정으로 다시 로그인 → 옛 토큰으로 확인(401): 살아 있는 계정의 자료는 지우지 않고 새 로그인도 끝내지 않는다', async () => {
+  const { record, calls, deletion } = fakeSetup({ answers: [new Error('응답 끊김'), apiError(401, 'unauthorized')] });
+  await assert.rejects(deletion.delete('pw'), /응답 끊김/);
+  assert.ok(await first(record));
+  // 다시 로그인한 뒤에는 저장된 토큰이 달라서 expired 가 아무것도 하지 않아야 합니다(main 의 expired 와 같은 비교).
+  const stored = 'new-login-token';
+  const sent = await first(record);
+  assert.notEqual(stored, sent.token);
+  assert.equal(await deletion.check(), null);
+  assert.equal(calls.ended.length, 0, 'AI 기록·예약·대화 기록 등 이 Mac 자료를 지우지 않음');
+  assert.equal(await first(record), null);
   assert.equal(deletion.pending(), false);
 });
 

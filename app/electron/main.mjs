@@ -142,8 +142,9 @@ class Notification extends ElectronNotification {
   }
 }
 function closeNotifications(accountId) {
+  if (!accountId) return; // 계정이 정해지지 않았으면 다른 계정의 알림까지 닫지 않습니다.
   for (const n of [...shownNotifications]) {
-    if (accountId && n.ohAccount && n.ohAccount !== accountId) continue;
+    if (n.ohAccount && n.ohAccount !== accountId) continue;
     shownNotifications.delete(n);
     try { n.close(); } catch { /* 이미 사라진 알림 */ }
   }
@@ -2570,13 +2571,13 @@ async function endDeletedAccount(rec, result) {
   const chatKeys = soloChatKeys(app.getPath('userData'), rec.base, rec.userId, chatKey); // 아래 정리가 홈 세션 정보 파일을 지우기 전에 읽음
   if (live) {
     await wipeLiveAccount(); // 열려 있는 계정이면 도는 일과 메모리부터 멈추고 지움(다시 열지 않음)
-    closeNotifications(id);
     store.set('lastEmail', '');
     await endSession({ park: true }); // 서버에 계정이 없으니 로그아웃 요청 없이 닫음. 기록 파일을 마저 쓰는 것도 여기서 끝남
   }
   // 세션을 닫은 뒤에 디스크를 지웁니다(닫으면서 내 AI 기록을 다시 쓰는 일이 지운 폴더를 되살리지 않게).
   let failure = null;
   try { await wipeAccountDisk(rec.base, rec.userId, chatKeys); } catch (e) { failure = e; }
+  closeNotifications(id);
   if (live) send('auth:expired', { reason });
   else if (!orchestrator.me && store.get('token') === rec.token) {
     keyStore.clear();
@@ -2601,6 +2602,12 @@ const accountDeletion = createAccountDeletion({
   sign: (text) => vault.sign(text),
   endLocal: endDeletedAccount,
   sending: (rec) => { deletingKey = accountIdOf(rec.base, rec.userId); },
+  // 결과 확인이 401 이면 그 요청을 보낸 로그인이 끝난 것: 지금 저장된 로그인이 그 로그인일 때만 로그인을 끝냅니다(다른 토큰으로 다시 로그인했으면 건드리지 않음).
+  expired: async (rec) => {
+    if (store.get('token') !== rec.token) return;
+    if (orchestrator.me) await expireSession('expired');
+    else { keyStore.clear(); search.wipeAll(); store.set('token', ''); conn.configure({ token: '' }); }
+  },
   settled: (rec) => {
     const key = accountIdOf(rec.base, rec.userId);
     deletingKey = null;
