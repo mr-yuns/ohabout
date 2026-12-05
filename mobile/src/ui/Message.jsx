@@ -9,6 +9,7 @@
 // 글을 왼쪽으로 밀면 답장합니다(카카오톡처럼, 데스크톱과 같은 규칙 @app/lib/swipeReply.js).
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
+import { dueInfo } from '@app/lib/myTurn.js';
 import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
 import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
 import { Avatar, Busy, Icon, haptic, useLongPress } from './parts.jsx';
@@ -32,7 +33,7 @@ const KIND = {
   ai_draft: { label: '봇 답', icon: 'Bot', tone: 'violet' },
   ai_note: { label: '봇 메모', icon: 'Bot', tone: 'violet' },
   redraft: { label: '다시 조사 요청', icon: 'Refresh', tone: 'accent' },
-  decision_request: { label: '판정 요청', icon: 'CheckAll', tone: 'warn' },
+  decision_request: { label: '판정 요청', icon: 'Flag', tone: 'warn' }, // 시안 m.room 판정 카드: 깃발 + 판정 요청 · 오른쪽 기한
   decision: { label: '판정', icon: 'CheckAll', tone: 'ok' },
 };
 // 판정 단추: 확정·조건부·반려(서버 값 approve·conditional·reject). 아래 작은 글은 판정 종류에 맞는 말(가능·동의 등).
@@ -67,12 +68,12 @@ export function DecisionForm({ m, onDecide }) {
   const kind = m.meta?.decisionKind || 'tech';
   return (
     <div className="decide">
-      <p className="decide-lead">내 판정을 기다리고 있어요</p>
+      <p className="decide-lead"><Icon.Clock size={13} />내 판정을 기다리고 있어요</p>
       <textarea className="decide-note" rows={2} maxLength={500} placeholder="메모(선택, 500자까지)" aria-label="판정 메모(선택)" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="decide-btns">
         {OUTCOMES.map(([outcome, label]) => (
-          <Busy key={outcome} className={`btn decide-btn ${OUTCOME_TONE[outcome]}`} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
-            <span>{label}</span><small>{outcomeLabel(kind, outcome)}</small>
+          <Busy key={outcome} className="btn decide-btn" aria-label={`${label}: ${outcomeLabel(kind, outcome)}`} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
+            <span>{label}</span>
           </Busy>
         ))}
       </div>
@@ -161,7 +162,8 @@ function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
   }, [room, roomId, id, known, authors]);
   const source = authors ? hideBlockedAuthor(known || fetched, authors) : (known || fetched);
   const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null);
-  const inner = <><span className="reply-head-who">{head.who}{head.edited ? <span className="reply-head-edited">{SOURCE_EDITED}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
+  // 글 줄의 답장 머리는 시안(m-quote)처럼 이름만(굵게) 두고, 화면 읽기에는 "○○에게 답장"을 그대로 읽어요.
+  const inner = <><span className="reply-head-who">{head.who.replace(/에게 답장$/, '')}{head.edited ? <span className="reply-head-edited">{SOURCE_EDITED}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
   if (!head.open) return <div className="reply-head">{inner}</div>;
   return (
     <button type="button" className="reply-head" onClick={() => { haptic('tap'); onJump(id, source); }} aria-label={`${head.who}: ${head.text}, 원문으로 가기`}>{inner}</button>
@@ -290,7 +292,8 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const avatar = svcMeta ? <SvcFace bot={{ id: svcMeta.id, name: svcMeta.name }} size={36} /> : <Avatar id={m.authorId} name={m.authorName} tone={person?.tone} photoV={person?.photoV} ai={!!m.authorIsAi} size="md" letter={letters?.get(String(m.authorName || '').trim())} />;
   const avatarNode = m.authorId && onProfile && !svcMeta ? <button type="button" className="avatar-btn" aria-label={`${m.authorName} 프로필 보기`} onClick={() => onProfile(profilePerson)}>{avatar}</button> : avatar;
   const decided = m.kind === 'decision' ? OUTCOME_TONE[m.meta?.outcome] : '';
-  const solo = !cont || card || root;
+  // 판정 요청 카드는 같은 글쓴이(봇)의 답 바로 뒤에서 머리 없이 이어 쓴 글 안의 카드로 그려요(시안 m.room). 그 밖의 카드는 늘 머리가 있어요.
+  const solo = !cont || (card && m.kind !== 'decision_request') || root;
   // 내가 직접 쓴 일반 글(카드가 아닌 글)은 오른쪽 말풍선. 스레드 화면은 Mac 처럼 모두 왼쪽 그대로 둡니다.
   // 대화방 게임 카드(본문 대신 카드, Mac 과 같은 틀). 내 글이어도 말풍선이 아닌 카드라 왼쪽 줄로 그려요.
   const game = m.kind === 'chat' && !m.deleted && !m.locked && m.meta?.game?.type ? m.meta.game : null;
@@ -431,7 +434,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
                     : svcCard ? <SvcRunCard m={m} names={names} me={me} />
                     : bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? m.body} names={names} me={me.name} /> : null}
                   {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
-                  {m.meta?.questionBasis ? <details className="basis"><summary>당시 질문</summary><p>{m.meta.questionBasis}</p></details> : null}
+                  {m.meta?.questionBasis ? <div className="basis-box"><b>당시 질문</b> {m.meta.questionBasis}</div> : null}
                   <Quotes quotes={m.meta?.quotes} people={people} />
                 </>
               )}
@@ -453,22 +456,23 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   return (
     <article className={`msg${solo ? '' : ' cont'}${root ? ' root' : ''}${swipeOk ? ' swipeable' : ''}${fresh ? ' fresh' : ''}`} id={`m-${m.id}`} ref={swipeRef} {...press}>
       <div className="msg-gutter" aria-hidden={onProfile ? undefined : 'true'}>
-        {avatarNode}
+        {solo ? avatarNode : null}
       </div>
       <div className="msg-main">
-        {head}
+        {solo ? head : null}
         {menuButton}
         <div className={`msg-card ${decided || kind.tone}`}>
           <p className={`kind-chip ${decided || kind.tone}`}>
             {React.createElement(Icon[kind.icon], { size: 14, sw: 1.9 })}
             <span>{kind.label}{target ? ` → ${target}` : ''}</span>
+            {m.kind === 'decision_request' && m.meta?.dueAt && !m.decision ? <time className="kind-due">{dueInfo(m.meta.dueAt)?.label}</time> : null}
           </p>
           {replyBox}
           {m.deleted ? <p className="msg-gone">삭제된 메시지예요.</p>
             : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
               : (
                 <>
-                  {m.kind === 'decision_request' ? <p className="msg-title">{DECISION_KIND[m.meta?.decisionKind] || '판정'} · {m.body}</p> : null}
+                  {m.kind === 'decision_request' ? <p className="msg-title">{m.body}</p> : null}
                   {m.kind === 'decision' ? (
                     <p className={`outcome ${decided || ''}`}>{outcomeLabel(m.meta?.decisionKind, m.meta?.outcome)}{m.meta?.title ? ` · ${m.meta.title}` : ''}</p>
                   ) : null}
@@ -477,7 +481,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
                     (!activityPreview || activityPreview.text) && <Markdown text={m.kind === 'decision' ? m.meta.note : activityPreview?.text ?? m.body} names={names} me={me.name} />
                   ) : null}
                   {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
-                  {m.meta?.questionBasis ? <details className="basis"><summary>당시 질문</summary><p>{m.meta.questionBasis}</p></details> : null}
+                  {m.meta?.questionBasis ? <div className="basis-box"><b>당시 질문</b> {m.meta.questionBasis}</div> : null}
                   <Quotes quotes={m.meta?.quotes} people={people} />
                   {filesList}
                 </>

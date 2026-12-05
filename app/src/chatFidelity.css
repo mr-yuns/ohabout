@@ -107,3 +107,8 @@
 .from-thread { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; }
 .from-thread:hover { color: var(--ink); }
 .msg.mine > .from-thread { align-self: flex-end; margin-right: 8px; }
+
+/* 에이전트 연결 카드의 초록 점(연결한 에이전트가 있을 때)·막대 내 아바타의 접속 점(시안 c-live·rb-me .pres) */
+.side-foot { position: relative; }
+.side-foot-live { position: absolute; right: 10px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.rail-me .presence { border-color: var(--surface); }

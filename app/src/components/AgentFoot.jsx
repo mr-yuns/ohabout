@@ -26,6 +26,7 @@ export default function AgentFoot({ onOpen }) {
       {on.length > 0 && <span className="side-foot-icons" aria-hidden="true">{on.slice(0, 3).map((a) => <AgentIcon key={a.id} icon={a.icon} label={a.label} size={18} tile />)}</span>}
       {!on.length && <span className="side-foot-icon" aria-hidden="true"><Icon.Plug size={16} /></span>}
       <span className="side-foot-text"><b>{!check ? '에이전트 연결' : on.length ? `에이전트 ${on.length}개 연결됨` : '연결한 에이전트가 없어요'}</b><small>{on.length ? '이 Mac에서 실행해요' : '눌러서 에이전트를 연결해요'}</small></span>
+      {on.length > 0 && <i className="side-foot-live" aria-hidden="true" />}
     </button>
   );
 }
