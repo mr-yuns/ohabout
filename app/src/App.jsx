@@ -1403,6 +1403,8 @@ export default function App() {
     window.room.setupRead().then((v) => { if (alive) setSetupMac(v); }).catch(() => { if (alive) setSetupMac(null); });
     return () => { alive = false; };
   }, [userId, config.windowRoomId]);
+  // 로그아웃·계정 바뀜: 처음 설정 상태를 비웁니다(다음 계정이 이전 계정의 상태로 판단되지 않게).
+  useEffect(() => { if (!userId) { setSharedFor(null); setSetupMac(undefined); setSetupOpen(null); setSetupLater(false); } }, [userId]);
   const writeSetupMac = useCallback((patch) => window.room.setupWrite(patch).then((v) => { setSetupMac(v); return v; }).catch(() => null), []);
   const saveOnboarding = useCallback((patch) => savePrefs({ onboarding: accountAfter(prefs.onboarding, patch, new Date()) }), [savePrefs, prefs.onboarding]);
   // 이 계정을 "새 계정"으로 본 적이 있으면(방·사진·직함이 아직 없을 때 한 번 판단함) 그 뒤에 초대로 방이 생겨도 기존 계정으로 바꿔 보지 않아요.
@@ -1512,7 +1514,6 @@ export default function App() {
     sessionGen.current += 1;
     defaultTries.current = defaultAiTries();
     sharedMeta.current = {};
-    setSharedFor(null); setSetupMac(undefined); setSetupOpen(null); setSetupLater(false);
     cancelAuthorClicks();
     setMainView('chat');
     setPrefs(current => ({ ...current, defaultAi: undefined, defaultFolder: '' }));
