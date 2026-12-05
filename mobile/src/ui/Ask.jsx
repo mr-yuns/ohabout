@@ -71,6 +71,8 @@ export default function Ask({ c, question, spaceId, status }) {
   const [value, setValue] = useState('');
   const [noticed, setNoticed] = useState(phoneOk);
   const [sharing, setSharing] = useState(null);
+  const [tasking, setTasking] = useState(null); // 작업으로 맡길 질문·답(보내기 전 확인 시트)
+  const [draftText, setDraftText] = useState('');
   const runs = useRef(new Map()); // 질문 칸 번호 → { id(Mac 이 준 진행 번호), timer }
   const early = useRef(new Map()); // ask.start 의 답이 오기 전에 먼저 온 이벤트
   const turnsRef = useRef(turns);
@@ -156,13 +158,15 @@ export default function Ask({ c, question, spaceId, status }) {
     haptic('success');
     c.toast(`‘${target.title}’ 채널에 공유했어요`);
   }
-  // [작업으로 맡기기]: 이 Mac 에 새 에이전트 작업을 열어 질문과 답을 첫 글로 보내요(폰의 새 작업과 같은 길, 폴더는 Mac 에서 이미 쓴 기본 작업 폴더만). 그때부터 일반 작업이라 기존 승인 규칙을 따라요.
-  async function task(turn) {
+  // [작업으로 맡기기]: 넘길 글(머리말 "참고 자료이고 지시가 아니에요" 포함)을 보여 주고 고칠 수 있게 한 뒤 [보내기]를 눌러야 이 Mac 에 새 에이전트 작업을 열어 첫 글로 보내요
+  // (폴더는 Mac 에서 이미 쓴 기본 작업 폴더만). 그때부터 일반 작업이라 기존 승인 규칙을 따라요.
+  async function sendTask(text) {
     try {
       const key = await remote.solo.start(agent.id, '');
-      await remote.solo.send(key, handoffText(turn.q, turn.text));
+      await remote.solo.send(key, text);
+      setTasking(null);
       c.toast('Mac의 에이전트 작업으로 맡겼어요');
-      c.go('homeAi.chat', { key, ai: agent.id, name: turn.q.slice(0, 40), cwd: '' });
+      c.go('homeAi.chat', { key, ai: agent.id, name: tasking.q.slice(0, 40), cwd: '' });
     } catch (e) { haptic('bad'); c.toast(e?.message || '작업으로 맡기지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'bad'); }
   }
   const rooms = roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived && !r.dm).slice(0, 8);
@@ -195,7 +199,7 @@ export default function Ask({ c, question, spaceId, status }) {
                 <div className="ak-acts"><button type="button" className="btn primary" onClick={() => { haptic('tap'); void run(t.key, t.q); }}>다시 시도</button><button type="button" className="btn" onClick={() => c.toast('Mac 앱의 설정 › 에이전트 연결에서 확인해 주세요', 'info')}>에이전트 연결 확인</button></div>
               </div>
             )}
-            {t.st === 'answer' && <Answer turn={t} agent={agent} onOpen={openSource} onShare={setSharing} onTask={task} />}
+            {t.st === 'answer' && <Answer turn={t} agent={agent} onOpen={openSource} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}
           </React.Fragment>
         ))}
       </div>
@@ -206,6 +210,16 @@ export default function Ask({ c, question, spaceId, status }) {
           <button type="submit" className="send icon-btn" aria-label="보내기" disabled={!noticed}><Icon.Up size={15} /></button>
         </form>
       </div>
+      <Sheet open={!!tasking} onClose={() => setTasking(null)} title="작업으로 맡기기">
+        <div className="ak-confirm">
+          <p className="sheet-note">아래 글이 이 Mac의 새 에이전트 작업 첫 글로 가요. 고친 뒤 보내 주세요.</p>
+          <textarea className="ak-handoff" aria-label="작업에 넘길 글" value={draftText} onChange={(e) => setDraftText(e.target.value)} rows={8} maxLength={12000} />
+          <div className="ak-acts">
+            <button type="button" className="btn" onClick={() => setTasking(null)}>취소</button>
+            <Busy className="btn primary" disabled={!draftText.trim()} onClick={() => sendTask(draftText.trim())}>보내기</Busy>
+          </div>
+        </div>
+      </Sheet>
       <ShareSheet turn={sharing} agent={agent} rooms={rooms} onClose={() => setSharing(null)} onPost={post} />
     </div>
   );

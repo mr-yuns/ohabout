@@ -117,25 +117,28 @@ export async function answerAsk({ index, run, question, spaceId = null, turns = 
   return { ...out, sent: excerpts.length };
 }
 
-export const ASK_MAX_RUNS = 2; // 동시에 돌 수 있는 묻기(이 Mac 의 화면과 폰을 합쳐서)
+export const ASK_MAX_RUNS = 2; // 이 Mac 화면에서 동시에 돌 수 있는 묻기
+export const ASK_MAX_REMOTE = 1; // 폰에서 시작한 묻기는 화면 칸과 따로 동시에 1개
 export const ASK_RUN_MS = 3 * 60e3;
 
 /** 묻기를 시작해도 되는지: 막으면 { code, message }, 되면 null. 화면(ask:start)과 폰(원격 ask.start)이 같은 판단을 써요. */
-export function askGate({ askAi, agent, noticed, running }) {
+export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS }) {
   if (askAi === false) return { code: 'off', message: '설정에서 AI에게 묻기를 꺼 두었어요.' };
   if (!agent) return { code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' };
   if (!noticed) return { code: 'notice', message: '처음 묻기 전의 안내를 먼저 확인해 주세요.' };
-  if (running >= ASK_MAX_RUNS) return { code: 'busy', message: '이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.' };
+  if (running >= max) return { code: 'busy', message: '이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.' };
   return null;
 }
 
 /**
  * 묻기 한 번 시작(주 창과 폰이 함께 씀). 검사(askGate) → 색인에서 발췌 → 도구 없는 실행 → emit({ id, state: 'answer'|'error', ... }).
- * runs: 돌고 있는 묻기 표(id → { ac, owner }), owner: 'window' | 'remote'. 시작하지 못하면 code 가 붙은 Error 를 던져요.
+ * runs: 돌고 있는 묻기 표(id → { ac, owner }), owner: 'window' | 'remote:<폰 세션>'(폰 묻기는 시작한 폰만 멈출 수 있고 동시에 1개). 시작하지 못하면 code 가 붙은 Error 를 던져요.
  * @returns {{ id: string, agent: object }}
  */
 export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, index, run, screen = null, log = {}, timers = {} }) {
-  const gate = askGate({ askAi, agent, noticed, running: runs.size });
+  const remote = String(owner).startsWith('remote:');
+  const running = [...runs.values()].filter((r) => String(r.owner).startsWith('remote:') === remote).length;
+  const gate = askGate({ askAi, agent, noticed, running, max: remote ? ASK_MAX_REMOTE : ASK_MAX_RUNS });
   if (gate) throw Object.assign(new Error(gate.message), { code: gate.code });
   const id = randomUUID();
   const ac = new AbortController();

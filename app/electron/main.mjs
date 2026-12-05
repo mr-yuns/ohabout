@@ -1355,8 +1355,8 @@ const remoteAi = new RemoteAi({
     roomAsk: remoteRoomAsk,
     // AI에게 묻기·메시지 찾기(폰): 화면과 같은 검사·같은 실행(startAsk), 폰이 정하는 값은 질문·워크스페이스·앞선 쌍뿐
     askStatus: () => remoteAsk.status(),
-    askStart: (req, emit) => remoteAsk.start(req, emit),
-    askStop: (id) => remoteAsk.stop(id),
+    askStart: (req, emit, sid) => remoteAsk.start(req, emit, sid),
+    askStop: (id, sid) => remoteAsk.stop(id, sid),
     askAbort: () => remoteAsk.abortAll(),
     askFind: (query, spaceId) => remoteAsk.find(query, spaceId),
     roomLog: (roomId) => { needUser(); return orchestrator.shellAttachmentLog(roomNo(roomId)); },
@@ -3901,7 +3901,7 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
 }, { sender: true });
 // AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 아무것도 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
 // 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
-const askRuns = new Map(); // askId → { ac, owner('window'|'remote') }
+const askRuns = new Map(); // askId → { ac, owner('window'|'remote:<폰 세션>') }
 // 묻기는 도구를 막아 둔 Claude·Codex 만 씁니다(ACP 에이전트는 자동으로 쓰는 네트워크 도구가 있는지 이 앱이 확인할 수 없어 쓰지 않아요).
 const ASK_MAKERS = { claude: 'Anthropic', codex: 'OpenAI' };
 const askAgent = () => {
@@ -3944,9 +3944,9 @@ handle('ask:start', (e, raw) => {
 // 폰의 원격 묻기(remoteAi.mjs ask.*): 폰은 자기가 시작한 묻기만 멈출 수 있고(이 Mac 의 화면이 시작한 것은 못 멈춤), 끄거나 계정이 바뀌면 모두 멈춰요.
 const remoteAsk = {
   status: () => { needUser(); return askStatusNow(); },
-  start: (req, emit) => { needUser(); return startAsk(req, { owner: 'remote', emit }); },
-  stop: (rawId) => { needUser(); const run = askRuns.get(uuid(rawId, '질문 번호')); if (run?.owner !== 'remote') return false; run.ac.abort('stopped'); return true; },
-  abortAll: () => { for (const run of askRuns.values()) if (run.owner === 'remote') run.ac.abort('stopped'); },
+  start: (req, emit, sid) => { needUser(); return startAsk(req, { owner: `remote:${sid}`, emit }); },
+  stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, '질문 번호')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
+  abortAll: () => { for (const run of askRuns.values()) if (String(run.owner).startsWith('remote:')) run.ac.abort('stopped'); },
   // 폰의 메시지 찾기: 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글)에서만. 결과는 줄여서 줘요(remoteAi.mjs slimHit).
   find: (query, spaceId) => { needUser(); return search.find(cleanText(query, 200, '찾을 말'), spaceId == null ? null : idNo(spaceId, '워크스페이스 번호'), 20); },
 };
@@ -5073,6 +5073,7 @@ handle('prefs:set', async (patch) => {
   }
   send('prefs:changed', next);
   if ('remoteAi' in clean || 'remoteApprovals' in clean) remoteAi.settingsChanged();
+  if (clean.askAi === false) abortAsks(); // AI에게 묻기를 끄면 돌고 있던 묻기(화면·폰)를 멈춰요
   // 거절은 실패와 다르게 알립니다(code: folder_declined). 나머지는 이미 저장했고, 화면은 prefs:changed 로 새 설정을 받습니다.
   if (folderDeclined) throw Object.assign(new Error('폴더 확인을 거절해서 기본 작업 폴더는 저장하지 않았어요.'), { code: 'folder_declined' });
   return next;

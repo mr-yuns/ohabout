@@ -491,15 +491,16 @@ export class RemoteAi {
         try { req = askRequest(a); } catch (e) { throw refuse('bad_request', String(e?.message || '물어볼 내용을 확인해 주세요.')); }
         let started;
         try {
-          started = await d.askStart(req, (payload) => { if (this.prefs().remoteAi) this.event(from, 'ask', slimAsk(payload)); });
+          started = await d.askStart(req, (payload) => { if (this.prefs().remoteAi) this.event(from, 'ask', slimAsk(payload)); }, from);
         } catch (e) {
           if (ASK_CODES.has(e?.code)) throw refuse(e.code, String(e.message || '').slice(0, 300));
           throw refuse('failed', '묻지 못했어요.');
         }
         return { id: str(started?.id, 64), agent: started?.agent ? { id: str(started.agent.id, 40), name: str(started.agent.name, 60), maker: str(started.agent.maker, 40) } : null };
       }
-      case 'ask.stop': return { stopped: !!(await d.askStop(a.id)) };
+      case 'ask.stop': return { stopped: !!from && !!(await d.askStop(a.id, from)) };
       case 'ask.find': {
+        if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');
         const q = typeof a.query === 'string' ? a.query.trim() : '';
         if (!q || q.length > 200) throw refuse('bad_request', '찾을 말이 맞지 않아요.');
         if (a.spaceId !== undefined && a.spaceId !== null && (!Number.isSafeInteger(a.spaceId) || a.spaceId <= 0)) throw refuse('bad_request', '워크스페이스 번호가 맞지 않아요.');

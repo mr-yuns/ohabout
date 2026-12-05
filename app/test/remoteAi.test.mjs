@@ -58,8 +58,8 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     wsSetPlatform: async (roomId, platform) => { calls.push(['wsSetPlatform', roomId, platform]); if (platform === 'codex') throw Object.assign(new Error('작업이 끝난 뒤에 바꿀 수 있어요.'), { code: 'ws_busy', friendly: true }); return { changed: true, count: 2 }; },
     // AI에게 묻기·메시지 찾기(폰): 실제 실행은 main.mjs startAsk. 여기서는 받은 값과 보낸 이벤트를 기록해요.
     askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', secret: 'x' }, acpOnly: false, leak: 'y' }),
-    askStart: async (req, emit) => { calls.push(['askStart', req]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
-    askStop: async (id) => { calls.push(['askStop', id]); return id === 'ask-1'; },
+    askStart: async (req, emit, sid) => { calls.push(['askStart', req, sid]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
+    askStop: async (id, sid) => { calls.push(['askStop', id, sid]); return id === 'ask-1'; },
     askAbort: () => { calls.push(['askAbort']); },
     askFind: async (query, spaceId) => { calls.push(['askFind', query, spaceId]); return [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', body: '롤백 담당은 박서준 님으로 확인했어요', text: '전문은 보내지 않아요', authorId: 9 }, { id: 'x' }]; },
   };
@@ -677,6 +677,7 @@ test('ask.*: 요청 종류에 들어 있고, 폰이 보낸 값은 질문·워크
   const r = t.resultOf(id);
   assert.equal(r.ok, true);
   assert.deepEqual(r.value, { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } });
+  assert.equal(t.calls.find((c) => c[0] === 'askStart')[2], PHONE, '시작한 폰을 함께 넘김');
   assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '이번 주 배포 일정', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답' }] }, '폰이 넘길 수 있는 값은 이 셋뿐');
 });
 
@@ -729,12 +730,14 @@ test('ask.find: 찾을 말·워크스페이스 모양을 보고 Mac 의 찾기 �
   const r = t.resultOf(await t.ask('ask.find', { query: ' 배포 ', spaceId: 2 }));
   assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2]);
   assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
+  assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포' }, { from: null })).error?.code, 'bad_request', '보낸 폰을 모르면 거절');
   for (const args of [{}, { query: '' }, { query: 'a'.repeat(201) }, { query: '배포', spaceId: 0 }, { query: '배포', spaceId: '1' }]) assert.equal(t.resultOf(await t.ask('ask.find', args)).error?.code, 'bad_request');
 });
 
 test('ask.stop: 번호만 넘기고 멈춘 것을 알려요(자기가 시작한 묻기인지는 Mac 이 확인)', async () => {
   const t = setup();
   assert.equal(t.resultOf(await t.ask('ask.stop', { id: 'ask-1' })).value.stopped, true);
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askStop').slice(1), ['ask-1', PHONE], '멈추는 폰을 함께 넘김');
   assert.equal(t.resultOf(await t.ask('ask.stop', { id: 'other' })).value.stopped, false);
 });
 
@@ -753,9 +756,10 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   assert.match(block, /function startAsk\(req, \{ emit, owner \}\)/);
   assert.equal((block.match(/orchestrator\.runAsk\(/g) || []).length, 1, '실행은 한 곳');
   assert.equal((block.match(/startAsk\(/g) || []).length, 3, '정의 하나 + 화면 + 폰');
-  assert.match(block, /start: \(req, emit\) => \{ needUser\(\); return startAsk\(req, \{ owner: 'remote', emit \}\); \}/);
-  assert.match(block, /if \(run\?\.owner !== 'remote'\) return false;/);
+  assert.match(block, /return startAsk\(req, \{ owner: `remote:\$\{sid\}`, emit \}\)/);
+  assert.match(block, /if \(!sid \|\| run\?\.owner !== `remote:\$\{sid\}`\) return false;/);
+  assert.match(main, /if \(clean\.askAi === false\) abortAsks\(\);/);
   assert.match(block, /search\.find\(cleanText\(query, 200, '찾을 말'\), spaceId == null \? null : idNo\(spaceId, '워크스페이스 번호'\), 20\)/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
-  assert.match(main, /askStart: \(req, emit\) => remoteAsk\.start\(req, emit\)/);
+  assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
 });

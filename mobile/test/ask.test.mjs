@@ -67,6 +67,12 @@ test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·�
   assert.doesNotMatch(ask, /roomIds|excerpts|idb|messages\?|\/api\/rooms\/\$\{[^}]+\}\/messages\?/, '폰이 읽을 글을 정하거나 가져오지 않음');
   assert.equal((ask.match(/\/api\//g) || []).length, 1, '서버로 가는 건 사용자가 [올리기]를 누를 때의 글 보내기 하나');
   assert.match(ask, /ASK_CAPTION/);
+  // [작업으로 맡기기]: 넘길 글을 보여 주고 고칠 수 있게 한 뒤 [보내기]를 눌러야 보냄(답을 곧바로 첫 지시로 보내지 않음)
+  assert.match(ask, /onTask=\{\(turn\) => \{ setTasking\(turn\); setDraftText\(handoffText\(turn\.q, turn\.text\)\); \}\}/);
+  assert.match(ask, /<textarea className="ak-handoff"/);
+  assert.match(ask, /onClick=\{\(\) => sendTask\(draftText\.trim\(\)\)\}>보내기</);
+  assert.equal((ask.match(/remote\.solo\.send\(/g) || []).length, 1);
+  assert.ok(ask.indexOf('async function sendTask') < ask.indexOf('remote.solo.send('), '보내기는 sendTask 안에서만');
   const search = src('ui/Search.jsx');
   assert.match(search, /remote\.ask\.find\(query, spaceId\)/);
   assert.match(search, /c\.go\('ask', \{ question: text, spaceId, status \}\)/);

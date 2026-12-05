@@ -112,9 +112,9 @@ async function withAskPair({ index, setup = {} }, run) {
       prefs: () => state.prefs,
       deps: {
         askStatus: async () => ({ enabled: state.askAi, noticed: state.noticed, agent: state.agent, acpOnly: state.acpOnly }),
-        askStart: async (req, emit) => startAskRun({ runs, req, owner: 'remote', emit, askAi: state.askAi, noticed: state.noticed, agent: state.agent, index,
+        askStart: async (req, emit, sid) => startAskRun({ runs, req, owner: `remote:${sid}`, emit, askAi: state.askAi, noticed: state.noticed, agent: state.agent, index,
           run: async (o) => { prompts.push(o); return state.answer; }, timers: { set: () => 0, clear() {} } }),
-        askStop: async (id) => { const r = runs.get(id); if (r?.owner !== 'remote') return false; r.ac.abort('stopped'); return true; },
+        askStop: async (id, sid) => { const r = runs.get(id); if (!sid || r?.owner !== `remote:${sid}`) return false; r.ac.abort('stopped'); return true; },
         askAbort: () => {},
         askFind: async (query, spaceId) => index.find(query, spaceId, 20),
       },
@@ -208,7 +208,7 @@ test('멈추기: 폰이 시작한 묻기만 폰이 멈추고, 답이 오기 전�
     const events = [];
     mobile.ask.on((e) => events.push(e));
     const { id } = await mobile.ask.start({ question: QUESTION, spaceId: 10 });
-    assert.equal(runs.get(id).owner, 'remote');
+    assert.match(runs.get(id).owner, /^remote:[0-9a-f]{24}$/);
     assert.deepEqual(await mobile.ask.stop('not-mine'), { stopped: false });
     runs.set('window-run', { ac: new AbortController(), owner: 'window' });
     assert.deepEqual(await mobile.ask.stop('window-run'), { stopped: false }, 'Mac 화면이 시작한 묻기는 폰이 멈추지 못함');
