@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
-import { RemoteReplay, REMOTE_DIR, isRemoteId, newRemoteId, openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { RemoteReplay, REMOTE_DIR, isRemoteId, newRemoteId, openFromSelf, openSigned, sealSigned, sealToSelf } from '../core/remote.mjs';
 import * as core from '../core/index.mjs';
 
 const pair = e2ee.generateKeyPair();
@@ -80,4 +80,81 @@ test('메시지 번호 모양: 8~64자의 base64url 글자만', () => {
   for (const bad of ['short', 'a'.repeat(65), 'has space!', 12345678, null]) assert.equal(isRemoteId(bad), false, String(bad));
   assert.equal(code(() => sealToSelf({}, me, { dir: 'p2m', id: 'bad id' })), 'bad_format');
   assert.equal(code(() => sealToSelf({}, { userId: 0, publicKey: me.publicKey }, { dir: 'p2m' })), 'bad_key');
+});
+
+// ---------- 보낸 기기의 서명
+const sk = e2ee.generateSignKeyPair();
+const signer = { ...me, signKey: sk.signKey, signPublicKey: sk.signPublicKey };
+const req = { op: 'solo.send', args: { key: 'claude:abc', text: '질문', n: [1, { b: 2, a: 1 }] } };
+
+test('서명: 만들고 확인하면 값이 그대로 오고(서명 칸은 빠짐) 보낸·받는 기기가 나옴, 서버가 보는 body 에 서명·열쇠 평문이 없음', () => {
+  const { id, body } = sealSigned(req, signer, { dir: 'p2m', from: 'phone-1', to: 'mac-1', at: AT });
+  assert.ok(!body.includes(sk.signPublicKey) && !body.includes('sig'));
+  const out = openSigned(body, signer, { id, dir: 'p2m', now: AT + 1000 });
+  assert.deepEqual(out, { value: req, at: AT, signed: true, from: 'phone-1', to: 'mac-1' });
+  assert.equal(core.sealSigned, sealSigned, 'index 에서도 내보냄');
+});
+
+test('서명: 서명 열쇠가 없는 쪽은 서명할 수 없고, 모양이 맞지 않는 값·기기 번호는 거절', () => {
+  assert.equal(code(() => sealSigned(req, me, { dir: 'p2m' })), 'locked');
+  assert.equal(code(() => sealSigned([1], signer, { dir: 'p2m' })), 'bad_format');
+  assert.equal(code(() => sealSigned({ ...req, s: 1 }, signer, { dir: 'p2m' })), 'bad_format');
+  assert.equal(code(() => sealSigned(req, signer, { dir: 'p2m', to: 'a|b' })), 'bad_format');
+});
+
+test('서명 없는 값: 풀리긴 하지만 signed:false (받을지는 받는 쪽이 정함)', () => {
+  const { id, body } = sealToSelf(req, me, { dir: 'p2m', at: AT });
+  assert.deepEqual(openSigned(body, signer, { id, dir: 'p2m', now: AT }), { value: req, at: AT, signed: false, from: '', to: '' });
+});
+
+test('서명 위조: 다른 서명 열쇠·다른 사용자·서명 칸 바꿔 끼우기·지어낸 서명은 던짐', () => {
+  const a = sealSigned(req, signer, { dir: 'p2m', from: 'p', to: 'm', at: AT });
+  const evil = e2ee.generateSignKeyPair();
+  const forged = sealSigned(req, { ...me, ...evil }, { dir: 'p2m', from: 'p', to: 'm', at: AT });
+  assert.equal(code(() => openSigned(forged.body, signer, { id: forged.id, dir: 'p2m', now: AT })), 'bad_signature', '다른 서명 열쇠');
+  // 받는 쪽이 서버가 알려 준 열쇠(공격자 것)를 쓰면 통과해 버리므로, 확인은 보관소의 내 서명 열쇠로만 한다: 열쇠가 다르면 거절
+  assert.equal(code(() => openSigned(a.body, { ...signer, signPublicKey: evil.signPublicKey }, { id: a.id, dir: 'p2m', now: AT })), 'bad_signature');
+  assert.equal(code(() => openSigned(a.body, { ...signer, signPublicKey: undefined }, { id: a.id, dir: 'p2m', now: AT })), 'bad_signature', '확인할 열쇠가 없으면 통과시키지 않음');
+  const fake = sealToSelf({ ...req, s: { v: 1, from: 'p', to: 'm', sig: e2ee.sign(sk.signKey, 'other text') } }, me, { dir: 'p2m', at: AT });
+  assert.equal(code(() => openSigned(fake.body, signer, { id: fake.id, dir: 'p2m', now: AT })), 'bad_signature', '다른 글에 한 서명');
+  for (const s of [{ v: 2, from: 'p', to: 'm', sig: 'x' }, { v: 1, from: 'p', to: 'm' }, { v: 1, from: 5, to: 'm', sig: 'x' }, 'x', null]) {
+    const w = sealToSelf({ ...req, s }, me, { dir: 'p2m', at: AT });
+    assert.equal(code(() => openSigned(w.body, signer, { id: w.id, dir: 'p2m', now: AT })), 'bad_signature');
+  }
+});
+
+test('서명 범위: 같은 서명 칸을 다른 값·기기 번호·방향·메시지 번호·시각·사용자 자리로 옮겨 붙이면 거절', () => {
+  const base = { dir: 'p2m', from: 'p', to: 'm', at: AT, id: newRemoteId() };
+  // 진짜 서명 칸을 꺼냅니다. 공개 열쇠를 아는 누구나(서버 포함) 이 칸을 다른 값에 붙여 다시 잠글 수 있어요.
+  const real = sealSigned(req, signer, base);
+  const { s } = openFromSelf(real.body, me, { id: real.id, dir: 'p2m', now: AT }).value;
+  const attempt = (value, o = {}, viewer = signer) => {
+    const w = sealToSelf(value, me, { ...base, ...o });
+    return code(() => openSigned(w.body, viewer, { id: o.id ?? base.id, dir: o.dir ?? 'p2m', now: AT }));
+  };
+  assert.equal(attempt({ ...req, s }), 'ok', '원래 자리에서는 통과');
+  assert.equal(attempt({ ...req, args: { ...req.args, text: '바꾼 질문' }, s }), 'bad_signature', '본문 바꿈');
+  assert.equal(attempt({ ...req, s: { ...s, to: 'other-mac' } }), 'bad_signature', '받는 기기 바꿈');
+  assert.equal(attempt({ ...req, s: { ...s, from: 'other-phone' } }), 'bad_signature', '보낸 기기 바꿈');
+  assert.equal(attempt({ ...req, s }, { id: newRemoteId() }), 'bad_signature', '메시지 번호 바꿈');
+  assert.equal(attempt({ ...req, s }, { at: AT + 1000 }), 'bad_signature', '시각 바꿈');
+  assert.equal(attempt({ ...req, s }, { dir: 'm2p' }), 'bad_signature', '방향 바꿈');
+  assert.equal(attempt({ ...req, s }, {}, { ...signer, userId: 9 }), 'decrypt_failed', '다른 사용자');
+});
+
+test('서명: 시각이 허용 범위 밖이면 서명이 맞아도 거절, 키 순서가 달라도 같은 값이면 확인됨', () => {
+  const a = sealSigned(req, signer, { dir: 'p2m', at: AT });
+  assert.equal(code(() => openSigned(a.body, signer, { id: a.id, dir: 'p2m', now: AT + 6 * 60e3 })), 'stale');
+  const reordered = { args: { n: [1, { a: 1, b: 2 }], text: '질문', key: 'claude:abc' }, op: 'solo.send' };
+  const { value } = openFromSelf(a.body, me, { id: a.id, dir: 'p2m', now: AT });
+  const w = sealToSelf({ ...reordered, s: value.s }, me, { dir: 'p2m', id: a.id, at: AT });
+  assert.equal(openSigned(w.body, signer, { id: a.id, dir: 'p2m', now: AT }).signed, true);
+});
+
+test('서명이 있어도 재전송은 RemoteReplay 로 막음(같은 번호는 한 번만)', () => {
+  const r = new RemoteReplay({ now: () => AT });
+  const a = sealSigned(req, signer, { dir: 'p2m', at: AT });
+  assert.equal(openSigned(a.body, signer, { id: a.id, dir: 'p2m', now: AT }).signed, true);
+  assert.equal(r.accept(a.id), true);
+  assert.equal(r.accept(a.id), false);
 });

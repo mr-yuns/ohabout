@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
-import { REMOTE_BODY_MAX, openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { REMOTE_BODY_MAX, openSigned as openFromSelf, sealSigned as sealToSelf } from '../core/remote.mjs';
 import { RemoteAi } from '../electron/remoteAi.mjs';
 import { AI_FULL, AI_FULL_PART, AI_FULL_PARTS_MAX, AI_THUMB, fullOf, fullPart, remoteImages, thumbOf } from '../electron/remoteImage.mjs';
 
@@ -125,7 +125,7 @@ test('선명한 그림은 6개만 기억(하나가 1MB 가까이)', async () => 
 
 // 'ai.image' 요청: 원격 실행기(RemoteAi)를 거쳐 잠긴 결과까지
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const PHONE = 'a'.repeat(24);
 function setup(full) {
   const sent = [];

@@ -123,7 +123,7 @@ test('원격: requestTo 는 정한 켜진 Mac 에만 보내고, 꺼져 있으면
   const sent = [];
   const e2ee = await import('@core/e2ee.mjs');
   const pair = e2ee.generateKeyPair();
-  const remote = new RemoteAi({ send: (m) => { sent.push(m); return true; }, me: () => ({ userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey }), timeoutMs: 50 });
+  const remote = new RemoteAi({ send: (m) => { sent.push(m); return true; }, me: () => ({ userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() }), timeoutMs: 50 });
   remote.macs = [{ sid: 'd'.repeat(24), online: true }, { sid: 'e'.repeat(24), online: false }];
   await assert.rejects(remote.svcBots.runLog('e'.repeat(24), 7, 12), (e) => e.code === 'offline');
   await assert.rejects(remote.svcBots.runLog('d'.repeat(24), 7, 12, 1), (e) => e.code === 'timeout');

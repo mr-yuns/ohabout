@@ -9,10 +9,13 @@
 //   · 요청 종류는 정해 둔 것(OPS)만 받습니다. 설정·보안·폴더 권한을 바꾸는 요청은 없습니다. 폴더는 Mac 에서 이미 확인한 것만 씁니다(실행부 deps 가 확인).
 //   · 앱 기록(appLog)에는 요청 종류만 남기고 내용은 남기지 않습니다.
 //   · 받은 요청은 방향(폰 → Mac)·시각(±5분)·번호(처음 보는 것)를 확인한 것만 처리합니다.
+//   · 요청에는 보낸 기기의 서명이 있어야 합니다(core/remote.mjs sealSigned·openSigned). 내 계정의 서명 열쇠로 만든 서명만 받고, 받는 기기(to)가 이 Mac 이어야 합니다.
+//     서명이 없는 요청(옛 폰)은 기본으로 거절하고 폰에 "폰 앱을 업데이트해 주세요"(code: phone_update)를 돌려줍니다(requireSigned: false 면 옛 폰도 받음).
+//     서명이 있는데 맞지 않으면 아무 답 없이 버립니다. Mac 이 보내는 결과·이벤트에도 서명을 붙여 새 폰이 출처를 확인합니다.
 // Electron 을 쓰지 않습니다(시험: test/remoteAi.test.mjs). 실제 실행은 main.mjs 가 넘기는 deps 가 합니다.
 import { isChatPlatform } from './agentPlatforms.mjs';
 import { changedFiles, entryParts, nestParts, runSummary } from '../src/lib/aiParts.js';
-import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { thisRoom } from '../core/roomTerms.mjs';
@@ -233,14 +236,17 @@ export class RemoteAi {
   /**
    * @param {object} o
    * @param {(msg: object) => void} o.send 방 서버 소켓으로 보내기
-   * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array}|null)} o.me 내 열쇠(잠겨 있으면 null)
+   * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array, signPublicKey:string, signKey:Uint8Array}|null)} o.me 내 열쇠(잠겨 있으면 null)
+   * @param {() => string} o.device 이 Mac 의 기기 번호(요청의 받는 기기와 견줌) @param {boolean} [o.requireSigned] 서명 없는 요청 거절(기본 true)
    * @param {() => ({remoteAi:boolean, remoteApprovals:boolean})} o.prefs 두 스위치
    * @param {object} o.deps 실제 실행(main.mjs): info·soloList·soloHistory·soloRecent·soloStart·soloSend·soloStop·roomAsk·roomLog·roomStop·
    *   liveSnapshot·activity·approvalItems·approvalItem·respondApproval
    */
-  constructor({ send, me, prefs, deps, log = appLog, now = Date.now, flushMs = FLUSH_MS, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) } }) {
+  constructor({ send, me, prefs, deps, device = () => '', requireSigned = true, log = appLog, now = Date.now, flushMs = FLUSH_MS, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) } }) {
     this.sendFn = send;
     this.meFn = me;
+    this.deviceFn = device;
+    this.requireSigned = requireSigned;
     this.prefsFn = prefs;
     this.deps = deps;
     this.log = log;
@@ -275,11 +281,12 @@ export class RemoteAi {
   emitTo(sid, value) {
     const me = this.meFn();
     if (!me) return false;
-    let sealed = sealToSelf(value, me, { dir: REMOTE_DIR.toPhone, at: this.now() });
+    const seal = (v) => sealSigned(v, me, { dir: REMOTE_DIR.toPhone, from: this.deviceFn(), at: this.now() });
+    let sealed = seal(value);
     if (sealed.body.length > REMOTE_BODY_MAX) {
       this.log.warn('remote', `원격 응답이 너무 커서 보내지 않았어요: ${value?.ev || value?.t || ''}`);
       if (value?.t !== 'result') return false;
-      sealed = sealToSelf({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: '내용이 너무 커서 폰으로 보내지 못했어요.' } }, me, { dir: REMOTE_DIR.toPhone, at: this.now() });
+      sealed = seal({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: '내용이 너무 커서 폰으로 보내지 못했어요.' } });
     }
     this.sendFn({ type: 'remote', id: sealed.id, ...(sid ? { toSid: sid } : {}), body: sealed.body });
     return true;
@@ -334,18 +341,33 @@ export class RemoteAi {
     if (msg?.type !== 'remote') return false;
     const me = this.meFn();
     if (!me || !isRemoteId(msg.id)) return true;
-    let req;
+    let opened;
     try {
-      req = openFromSelf(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toMac, now: this.now() }).value;
+      opened = openSigned(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toMac, now: this.now() });
     } catch (e) {
       this.log.warn('remote', `원격 요청을 풀지 못했어요(${e?.code || 'error'})`);
       return true;
     }
+    const req = opened.value;
     if (!this.replay.accept(msg.id)) {
       this.log.warn('remote', '같은 원격 요청이 다시 와서 버렸어요');
       return true;
     }
-    const from = typeof msg.fromSid === 'string' && SID.test(msg.fromSid) ? msg.fromSid : null;
+    const sender = typeof msg.fromSid === 'string' && SID.test(msg.fromSid) ? msg.fromSid : null;
+    if (opened.signed) {
+      // 받는 기기가 이 Mac 이어야 합니다. 비어 있는 것은 처음 이 Mac 의 기기 번호를 알아내는 'info' 만 받습니다.
+      const mine = String(this.deviceFn() || '');
+      if (!(opened.to === mine || (opened.to === '' && req?.op === 'info'))) {
+        this.log.warn('remote', '다른 기기로 보낸 원격 요청이라 거절했어요');
+        this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'mac_changed', message: '다른 Mac으로 보낸 요청이에요. 다시 시도해 주세요.' } });
+        return true;
+      }
+    } else if (this.requireSigned) {
+      this.log.warn('remote', '서명 없는 원격 요청을 거절했어요(옛 폰)');
+      this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'phone_update', message: '폰 앱을 업데이트해 주세요.' } });
+      return true;
+    }
+    const from = sender;
     const op = req && typeof req.op === 'string' && OPS.has(req.op) ? req.op : '';
     this.log.info('remote', `원격 요청: ${op || '모르는 종류'}`);
     let reply;

@@ -1,13 +1,13 @@
 // 원격 내 AI의 폰 다리(src/bridge/remote.js): 가짜 소켓과 가짜 Mac으로 요청 → 결과, 스트림·승인 이벤트, Mac 고르기, 재전송·방향, 끊김·시간 초과.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { e2ee, openFromSelf, sealToSelf } from '@core/index.mjs';
+import { e2ee, openSigned as openFromSelf, sealSigned as sealToSelf, sealToSelf as sealUnsigned } from '@core/index.mjs';
 import { RemoteAi, StreamView } from '../src/bridge/remote.js';
 import { MobileRoom } from '../src/bridge/session.js';
 import { N, fakeServer, fakeSockets, memoryBackends, memoryPrefs, memorySecure, tick } from './support/fakes.mjs';
 
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const MAC1 = '1'.repeat(24);
 const MAC2 = '2'.repeat(24);
 
@@ -192,7 +192,7 @@ test('이벤트: 스트림·활동·기록 줄·승인을 범위별로 받고, �
   const mine = sealToSelf({ t: 'event', ev: 'stream', scope: { kind: 'solo', key: 'x' } }, ME, { dir: 'p2m' });
   t.remote.onMessage({ type: 'remote', id: mine.id, body: mine.body });
   const other = e2ee.generateKeyPair();
-  const foreign = sealToSelf({ t: 'event', ev: 'stream', scope: { kind: 'solo', key: 'y' } }, { userId: 4, publicKey: other.publicKey }, { dir: 'm2p' });
+  const foreign = sealToSelf({ t: 'event', ev: 'stream', scope: { kind: 'solo', key: 'y' } }, { userId: 4, publicKey: other.publicKey, ...e2ee.generateSignKeyPair() }, { dir: 'm2p' });
   t.remote.onMessage({ type: 'remote', id: foreign.id, body: foreign.body });
   assert.equal(solo.length, 1);
   assert.deepEqual(solo[0], { scope: { kind: 'solo', key: 'claude:k1' }, items: [{ streamId: 's1', begin: true }] });
@@ -300,4 +300,69 @@ test('ask: status·start·stop·find 가 정해진 요청으로 나가고, ask �
   t.fromMac({ t: 'event', ev: 'ask', id: 'run1', state: 'answer', text: '답', refs: [], sent: 0, scope: 'space' });
   t.fromMac({ t: 'event', ev: 'ask', id: 'run1', state: 'answer', text: '엉뚱한 Mac', refs: [] }, MAC2);
   assert.deepEqual(seen.map((e) => e.text), ['답'], '보낼 Mac 이 아닌 곳의 ask 이벤트는 버림');
+});
+
+// ---------- 출처 확인(보낸 기기의 서명)
+function pairSetup(opts = {}) {
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000, ...opts });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const deliver = (s, macSid = MAC1) => remote.onMessage({ type: 'remote', id: s.id, fromSid: macSid, body: s.body });
+  return { remote, sent, deliver };
+}
+const open = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' });
+
+test('요청마다 이 계정의 서명이 붙고, Mac 이 서명하며 알려 준 기기 번호는 다음 요청의 받는 기기로 실림', async () => {
+  const t = pairSetup();
+  const p = t.remote.info();
+  const first = open(t.sent[0]);
+  assert.equal(first.signed, true);
+  assert.equal(first.to, '', '처음에는 Mac 의 기기 번호를 모름');
+  assert.deepEqual(first.value, { op: 'info', args: {} });
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'MacBook', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await p;
+  t.remote.solo.list().catch(() => {});
+  assert.equal(open(t.sent[1]).to, 'mac-dev-1');
+});
+
+test('받은 것의 서명이 맞지 않으면(서버가 만든 가짜·다른 서명 열쇠) 버림', async () => {
+  const t = pairSetup({ timeoutMs: 80 });
+  const p = t.remote.info();
+  const id = t.sent[0].id;
+  t.deliver(sealToSelf({ t: 'result', re: id, ok: true, value: { device: 'FAKE', ais: [] } }, { ...ME, ...e2ee.generateSignKeyPair() }, { dir: 'm2p' }));
+  t.deliver(sealUnsigned({ t: 'result', re: id, ok: true, value: { device: 'FAKE', ais: [] }, s: { v: 1, from: '', to: '', sig: 'A'.repeat(86) } }, ME, { dir: 'm2p' }));
+  await assert.rejects(p, (e) => e.code === 'timeout');
+});
+
+test('옛 Mac(서명 없음)의 답은 받고, 서명한 적 있는 Mac 의 서명 없는 것은 버림(옛 모양으로 되돌려 끼우기 막기)', async () => {
+  const t = pairSetup();
+  const p = t.remote.info();
+  t.deliver(sealUnsigned({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'Old', ais: [] } }, ME, { dir: 'm2p' }));
+  assert.equal((await p).device, 'Old');
+  const q = t.remote.info();
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: true, value: { device: 'New', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  assert.equal((await q).device, 'New');
+  const r = t.remote.info();
+  t.deliver(sealUnsigned({ t: 'result', re: t.sent[2].id, ok: true, value: { device: 'DOWNGRADED', ais: [] } }, ME, { dir: 'm2p' }));
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[2].id, ok: true, value: { device: 'Real', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  assert.equal((await r).device, 'Real', '서명 없는 가짜는 버려지고 진짜 답을 받음');
+});
+
+test('requireSigned: 서명 없는 Mac 의 답은 처음부터 버림', async () => {
+  const t = pairSetup({ requireSigned: true, timeoutMs: 80 });
+  const p = t.remote.info();
+  t.deliver(sealUnsigned({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'Old', ais: [] } }, ME, { dir: 'm2p' }));
+  await assert.rejects(p, (e) => e.code === 'timeout');
+});
+
+test('새 Mac 이 서명 없는 요청을 거절하면 phone_update 코드로 오고, 다른 Mac 용이라는 mac_changed 를 받으면 기기 번호를 잊음', async () => {
+  const t = pairSetup();
+  const p = t.remote.info();
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[0].id, ok: false, error: { code: 'phone_update', message: '폰 앱을 업데이트해 주세요.' } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await assert.rejects(p, (e) => e.code === 'phone_update' && /업데이트/.test(e.message));
+  assert.equal(t.remote.deviceOf.get(MAC1), 'mac-dev-1');
+  const q = t.remote.info();
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: false, error: { code: 'mac_changed', message: '다른 Mac' } }, ME, { dir: 'm2p', from: 'mac-dev-2' }));
+  await assert.rejects(q, (e) => e.code === 'mac_changed');
+  assert.equal(t.remote.deviceOf.has(MAC1), false);
 });
