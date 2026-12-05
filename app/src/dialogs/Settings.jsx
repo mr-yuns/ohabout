@@ -1283,7 +1283,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     // 설정은 팝업 창이 아니라 앱 화면 전체가 넘어가는 페이지입니다(Codex 처럼). 왼쪽 위 [앱으로 돌아가기]·Esc 로 원래 화면으로 돌아옵니다.
     <FullPage className="settings" label="설정" onClose={onClose} lockEscape={dirty}>
       <nav ref={nav} className="set-nav" aria-label="설정 메뉴">
-        <button type="button" className="set-back" onClick={onClose}><Icon.Left size={16} />앱으로 돌아가기</button>
+        <button type="button" className="set-back" onClick={onClose}><Icon.Left size={16} />앱으로 돌아가기<kbd className="kbd">esc</kbd></button>
         {/* 프로필 카드: 누르면 계정 탭 */}
         <button type="button" className="set-profile" onClick={() => setTab('account')}>
           <Avatar id={user.id} name={user.name} />

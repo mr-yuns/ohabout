@@ -36,3 +36,6 @@
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 12%, transparent); border: 0; border-radius: 3px; background-clip: border-box; }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 24%, transparent); }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* 창은 위에서 20px 아래에 놓여요(가운데가 아니라 위 정렬) */
+.overlay:not(.confirm):not(.top):not(.center):not(:has(> .modal.preview, > .modal.image)) { padding-top: 20px; }

@@ -1,6 +1,6 @@
 /* 설정 화면 줄 모양: 아이콘 칸은 무채색(경고·삭제만 색), 묶음은 둥근 카드에 옅은 그림자. mobile.css 의 설정 묶음 규칙 뒤에서 이겨요. */
-.section-body { border-radius: 14px; box-shadow: var(--shadow-soft); }
-.nav-icon { width: 28px; height: 28px; border-radius: 8px; }
+.section-body { border-radius: var(--r-card); box-shadow: var(--shadow-soft); }
+.nav-icon { width: 28px; height: 28px; border-radius: var(--r-chip); }
 .nav-icon.t0, .nav-icon.t1, .nav-icon.t2, .nav-icon.t3, .nav-icon.t4, .nav-icon.t5 { --tb: var(--chip); --tc: var(--sub); }
 .nav-row, .switch-row { padding: 8px 16px; }
 .nav-title { font-size: 15.5px; letter-spacing: 0; }
