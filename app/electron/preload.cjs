@@ -355,6 +355,11 @@ contextBridge.exposeInMainWorld('roomBridge', {
   onSvcBotsActive: fn => on('svcBots:active', fn),
   onSvcBotsAsks: fn => on('svcBots:asks', fn),
   onSvcBotsNotice: fn => on('svcBots:notice', fn),
+  // AI에게 묻기(⌘K): askStart 는 { id, agent } 를 주고, 답·실패는 onAsk 이벤트({ id, state: 'answer'|'error', ... })로 와요. 서버에는 아무것도 보내지 않아요.
+  askStatus: () => call('ask:status'),
+  askStart: (o) => call('ask:start', o),
+  askStop: (id) => call('ask:stop', id),
+  onAsk: (fn) => on('ask:event', fn),
   searchMessages: (query, spaceId, scope, filter) => call('search:messages', query, spaceId, scope, filter), // filter: ⌘K 거르기 칩(lib/searchFilters.js)
   prepareThreadSearch: (roomId, rootId) => call('search:thread', roomId, rootId),
   searchStatus: () => call('search:status'),

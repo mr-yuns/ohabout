@@ -81,6 +81,8 @@ import FlowStartDialog from './dialogs/FlowStartDialog.jsx';
 import { releaseHistory, notesUnseen, NO_NOTES } from './lib/whatsNew.js';
 import whatsNewText from './whats-new.md?raw';
 import SearchPalette from './dialogs/SearchPalette.jsx';
+import AskPanel from './dialogs/AskPanel.jsx';
+import { holdAskHandoff, takeAskHandoff } from './lib/askHandoff.js';
 import Settings from './dialogs/Settings.jsx';
 import FeedbackDialog from './dialogs/FeedbackDialog.jsx';
 import { NewSpaceDialog, SpaceSettingsDialog } from './dialogs/SpaceDialogs.jsx';
@@ -455,6 +457,8 @@ export default function App() {
   // 스레드를 내 AI·방 정보와 나란히 놓을 수 있는 너비인지. 아니면 예전처럼 한 번에 하나만(스레드를 열면 내 AI·방 정보는 잠시 숨김).
   const wideRef = useRef(false);
   const [overlay, setOverlay] = useState(null);
+  const [ask, setAsk] = useState(null); // AI에게 묻기 답 창({ question, box, status }). 찾기 창에서 Enter 로 열어요(dialogs/AskPanel.jsx).
+  useEffect(() => { if (ask && overlay && overlay.type !== 'soloShare') setAsk(null); }, [overlay]);
   const overlayRef = useRef(null);
   overlayRef.current = overlay;
   // 작업 흐름 시작 창은 그 채널을 보는 동안만 둡니다(다른 채널·홈으로 옮기면 닫음. 진행 줄의 [시작]으로 다시 열 수 있음).
@@ -1428,6 +1432,7 @@ export default function App() {
   // hold: 로그인 만료로 끝남(직접 로그아웃·서버 바꾸기가 아님). 쓰던 글과 보내지 못한 글(draft:…:unsent)은 남겨, 같은 서버·같은 사용자가 다시 로그인하면 되살립니다.
   const resetSession = useCallback((hold = false) => {
     const owner = hold === true && userRef.current ? { serverUrl: serverUrlRef.current, userId: userRef.current.id } : null;
+    setAsk(null); takeAskHandoff(); // 답 창·넘기려던 질문과 답
     forgetAllPromptDrafts(); // 선택 질문·입력 요청에 쓰던 답(토큰일 수 있음)을 남기지 않습니다.
     sessionGen.current += 1;
     defaultTries.current = defaultAiTries();
@@ -3061,6 +3066,22 @@ export default function App() {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
     theme: () => { close(); toggleLook(); },
   };
+  // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
+  function openAsk(question, box, status) {
+    setOverlay(null);
+    setAsk({ key: Date.now(), question, box, status });
+  }
+  function shareAsk(roomId, turn) {
+    const name = ask?.status?.agent?.name || '에이전트';
+    // refs: 이 답이 읽은 메시지가 있던 채널(공유 확인 창이 받는 채널 밖 출처를 알려요)
+    setOverlay({ type: 'soloShare', initialRoom: roomId, source: { scope: 'ask', turnRef: `ask-${crypto.randomUUID()}`, original: turn.q, refs: (turn.refs || []).map((r) => ({ roomId: r.roomId, roomTitle: r.roomTitle })), initial: `AI에게 물은 답 · ‘${turn.q}’\n\n${turn.text}\n\n${name} 답을 공유해요` } });
+  }
+  // [작업으로 맡기기]: 질문과 답을 메모리로만 새 작업 입력칸에 넘겨요(클립보드를 쓰지 않음, lib/askHandoff.js)
+  function taskFromAsk(turn) {
+    holdAskHandoff(turn.q, turn.text);
+    setAsk(null);
+    newBoardAgent();
+  }
   function openSearchResult(id, messageId, rootId) {
     const scope = overlay?.threadScope;
     if (!scope) return openRoom(id, messageId, rootId);
@@ -3746,7 +3767,7 @@ export default function App() {
       {!deskSides && sidePanes}
 
       {overlay?.type === 'soloShare' && <Suspense fallback={<Modal title="에이전트 답변 공유" onClose={close}><p role="status"><LoadingText text="보낼 곳을 불러오는 중" /></p></Modal>}>
-        <SoloShareDialog initialRoom={view.chat && !config.windowRoomId ? chatActiveRoom(chatDesk) : null} source={overlay.source} rooms={withShownDms(rooms, currentId)} spaces={spaces} server={config.serverUrl} userId={user.id}
+        <SoloShareDialog initialRoom={overlay.initialRoom ?? (view.chat && !config.windowRoomId ? chatActiveRoom(chatDesk) : null)} source={overlay.source} rooms={withShownDms(rooms, currentId)} spaces={spaces} server={config.serverUrl} userId={user.id}
           onClose={close} onViewSent={openSharedMessage} onSent={(target, message) => {
             close();
             if (message.kind === 'question') refreshTurn();
@@ -3757,7 +3778,10 @@ export default function App() {
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
       {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
-        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} />}
+        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} />}
+      {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
+        onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
+        onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={(id) => savePrefs({ askAiNoticed: id })} />}
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}
       {advanceCta && (

@@ -102,6 +102,7 @@ const scrollMemo = new Map(); // 범위(방 번호·홈 세션 이름) → { top
 export function clearAiDrafts() {
   draftFiles.clear();
   draftQuotes.clear();
+  seeded.clear();
   scrollMemo.clear();
 }
 /** 쓰던 글·첨부·선택한 메시지를 다른 범위로 옮깁니다(홈에서 아직 보내지 않은 새 세션의 AI 를 바꿀 때). */
@@ -113,6 +114,9 @@ export function moveAiDraft(from, to) {
 }
 /** 이 범위의 입력칸에 붙여 둔 파일 수(첨부는 그 대화 자리에 올려 둔 것이라 다른 대화로 옮길 수 없음). */
 export const aiDraftFileCount = (key) => (draftFiles.get(key) || []).length;
+const seeded = new Map(); // 초안 키 → 메모리로만 넘어온 처음 글(AI에게 묻기의 [작업으로 맡기기], 디스크에 쓰지 않음)
+export const seedAiDraft = (key, text) => { if (key && text) seeded.set(key, text); };
+const takeSeed = (key) => { const t = seeded.get(key) || ''; seeded.delete(key); return t; };
 const readDraft = (key) => { try { return key ? localStorage.getItem(key) || '' : ''; } catch { return ''; } };
 export const hasAiDraft = key => !!readDraft(key) || draftFiles.has(key) || draftQuotes.has(key);
 const writeDraft = (key, text) => { try { if (key) { if (text) localStorage.setItem(key, text); else localStorage.removeItem(key); } } catch {} };
@@ -896,7 +900,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 빈 칸에서 Esc·Backspace·⌃U 로 나갑니다(Claude Code 와 같음). 쓰던 글은 초안에 ! 를 앞에 붙여 남깁니다.
   const [shellMode, setShellModeState] = useState(() => readDraft(draftKey).startsWith('!'));
   const shellRef = useRef(shellMode);
-  const [text, setTextState] = useState(() => { const d = readDraft(draftKey); return d.startsWith('!') ? d.slice(1) : d; });
+  const [text, setTextState] = useState(() => { const d = readDraft(draftKey) || seeded.get(draftKey) || ''; return d.startsWith('!') ? d.slice(1) : d; });
   const [slash, setSlash] = useState(null); // 맨 앞에서 "/명령" 을 치는 중이면 { query }
   const [pick, setPick] = useState(0);
   const [aiItems, setAiItems] = useState(null); // 지금 AI의 명령·스킬·MCP(못 읽으면 빈 목록)
@@ -961,7 +965,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     setTextState((cur) => { writeDraft(keyRef.current, on ? `!${cur}` : cur); return cur; });
   }, []);
   useEffect(() => {
-    const d = readDraft(draftKey);
+    const d = readDraft(draftKey) || takeSeed(draftKey);
     shellRef.current = d.startsWith('!');
     setShellModeState(shellRef.current);
     setTextState(shellRef.current ? d.slice(1) : d);

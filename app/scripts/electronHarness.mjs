@@ -59,6 +59,13 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
   const hold = (ask) => new Promise((resolve) => { const done = () => resolve({ text: '', sessionId: o.sessionId, threadId: o.threadId }); ask().then(done, done); o.signal?.addEventListener?.('abort', done); });
   if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
+  // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.
+  if (String(o.system || '').includes('발췌')) {
+    const mode = process.env.ROOM_FAKE_ASK || 'answer';
+    if (mode === 'fail') throw new Error('연결이 끊겼어요');
+    if (mode === 'hang') return new Promise((resolve) => { o.signal?.addEventListener?.('abort', () => resolve({ text: '' })); });
+    return { text: '이번 주 배포는 금요일 오후 4시로 잡혀 있어요. 아직 정해야 할 것은 두 가지예요. [1]\\n- 롤백 담당은 박서준 님으로 확인됐어요. [2]\\n- 배포 체크리스트 5개 중 3개를 마쳤고, 시험 서버 확인과 알림 문구가 남았어요. [1]\\n- 디자인 고도화에서 버튼 눌림 크기 확인이 배포 전에 남아 있어요. [3]', sessionId: '', threadId: '' };
+  }
   throw new Error('이 검사는 AI를 실행하지 않습니다.');
 }`);
   };

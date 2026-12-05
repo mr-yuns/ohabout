@@ -628,6 +628,10 @@ function AiRules({ prefs, onPrefs }) {
           <SetTitle title="작업 흐름에 봇 자동 참여" desc="켜면 작업 흐름의 내 차례에 봇이 제안을 준비해요. 확정은 내가 승인해요." />
           <Toggle checked={prefs.flowAutoJoin !== false} onChange={(v) => onPrefs({ flowAutoJoin: v })} label="작업 흐름에 봇 자동 참여" />
         </div>
+        <div className="set-row">
+          <SetTitle title="AI에게 묻기" desc="찾기 창에서 질문하면 이 Mac의 기본 에이전트가 내가 볼 수 있는 대화만 읽고 답해요. 끄면 찾기 창에 묻기 줄이 나오지 않아요." />
+          <Toggle checked={prefs.askAi !== false} onChange={(v) => onPrefs({ askAi: v })} label="AI에게 묻기" />
+        </div>
         {/* 게임 심판 허용은 설정 › 봇 › 다른 사람이 내 봇 부르기로 옮겼어요. */}
       </div>
       <h3>폰</h3>

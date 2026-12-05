@@ -295,8 +295,8 @@ export function quotesInput(opts) {
 }
 
 // 예전 실험실 키(labBookmarks·labCompact·labPopout·labRewrite)는 더 받지 않습니다(북마크·방 별도 창·AI 문장 다듬기는 늘 켜진 정식 기능, 대화 간격은 compactChat).
-// remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
-const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy'];
+// askAi: ⌘K 의 AI에게 묻기(기본 켜짐) · askAiNoticed: 처음 쓸 때의 안내를 본 에이전트 id(이 Mac 만, 기본 에이전트가 바뀌면 다시 안내). remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
+const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy', 'askAi'];
 /**
  * 없앤 설정 키(3a-2): 흐름 작업이 작업 공간으로 옮겨 가며 "ACP 에이전트로 남의 글 다루기" 스위치를 없앴어요. 옛 설정 파일에 남은 값은 읽을 때 버려요(prefsNow·시작 때 한 번 지움).
  */
@@ -349,6 +349,7 @@ export function cleanPrefs(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return out;
   for (const key of BOOL_PREFS) if (typeof patch[key] === 'boolean') out[key] = patch[key];
   if (DEFAULT_AI_VALUES.includes(patch.defaultAi)) out.defaultAi = patch.defaultAi;
+  if (typeof patch.askAiNoticed === 'string' && patch.askAiNoticed.length <= 40) out.askAiNoticed = patch.askAiNoticed;
   // 즐겨찾기한 사람(사용자 번호 목록, 중복·잘못된 값은 버림)
   if (Array.isArray(patch.favoritePeople)) out.favoritePeople = [...new Set(patch.favoritePeople.filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
   // 대화 그룹(칩)과 고른 칩
@@ -492,4 +493,20 @@ export { pickProblem } from './fileKinds.mjs';
 // 승인 창·알림에 보일 글에서 글자 방향을 뒤집는 제어 문자를 지웁니다(명령이 다르게 보이지 않게).
 export function stripBidi(value) {
   return String(value ?? '').replace(/[‪-‮⁦-⁩‎‏؜]/g, '');
+}
+
+/**
+ * AI에게 묻기 요청(ask:start): 질문 글, 워크스페이스 번호(없으면 전체 보기), 이어서 묻기의 앞선 질문·답 쌍만 받습니다.
+ * 방 번호나 글 번호는 받지 않아요: 읽을 글은 메인 프로세스가 이 Mac 의 색인에서 정합니다(화면이 범위를 넓힐 수 없음).
+ * @returns {{ question: string, spaceId: number|null, turns: Array<{q: string, a: string}> }}
+ */
+export function askRequest(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('물어볼 내용을 확인해 주세요.');
+  const question = text(raw.question, 500, '질문').trim();
+  if (!question) throw bad('물어볼 내용을 입력해 주세요.');
+  const spaceId = raw.spaceId === undefined || raw.spaceId === null ? null : idNo(raw.spaceId, '워크스페이스 번호');
+  const list = raw.turns === undefined || raw.turns === null ? [] : raw.turns;
+  if (!Array.isArray(list) || list.length > 8) throw bad('앞선 질문과 답을 확인해 주세요.');
+  const turns = list.slice(-4).map((t) => ({ q: text(t?.q, 500, '앞선 질문').trim(), a: text(t?.a, 8000, '앞선 답').trim() }));
+  return { question, spaceId, turns };
 }

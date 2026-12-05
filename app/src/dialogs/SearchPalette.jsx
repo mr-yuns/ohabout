@@ -14,7 +14,7 @@ import { UserSearch } from './RoomDialogs.jsx';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { thisRoom } from '../../core/roomTerms.mjs';
 import { topBarCols, paletteBox } from '../lib/topBar.js';
-import { askAvailable, ASK_EXAMPLES } from '../lib/askAvailable.js';
+import { askState, ASK_EXAMPLES } from '../lib/askAvailable.js';
 
 // ↵ 로 일어나는 일(아래 동작 줄): 대화는 열고, 메시지는 그 자리로(스레드 댓글이면 스레드를 엶)
 const ROOM_GROUP_MAX = 8; // ⌘K 방 묶음(채널·다이렉트 메시지)마다 보이는 줄 수
@@ -53,7 +53,15 @@ function around(body, q) {
 // 거르기 칩(Slack 의 from:·before:/after:·has: 에 해당, lib/searchFilters.js): 보낸 사람·기간·종류를 칩으로 고르고, 칩만 골라도(검색어 없이) 메시지를 찾습니다.
 // 거르기도 메인 프로세스가 이 Mac 의 색인에서 합니다. 스레드에서 찾기에는 칩이 없습니다.
 // 위 막대의 입력창 칸이 있는 창(sideW·winW 를 받음)에서는 그 칸의 왼쪽·위에서 이어 펼칩니다(lib/topBar.js paletteBox).
-export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null }) {
+// AI에게 묻기를 쓸 수 있는지(window.room.askStatus): 열 때마다 새로 읽고, 직전 값을 남겨 둬 줄이 늦게 나타나며 아래가 밀리지 않게 해요.
+let lastAsk = null;
+export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null }) {
+  const [askStatus, setAskStatus] = useState(lastAsk);
+  useEffect(() => {
+    let alive = true;
+    window.room.askStatus?.().then((st) => { lastAsk = st; if (alive) setAskStatus(st); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [q, setQ] = useState('');
   // 채널에서 찾기(⌘F): 그 채널의 메시지만 찾습니다. 입력칸 앞의 채널 칩을 지우면(× 또는 빈 칸에서 Backspace) 전체 검색으로 넓힙니다.
   const [inRoom, setInRoom] = useState(!!roomScope);
@@ -161,7 +169,8 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   // AI 줄(켜져 있을 때만, 맨 위·기본 선택) → 채널·다이렉트 메시지 → 메시지 → 할 수 있는 일. 줄을 고르는 순서도 이 차례예요.
   const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
   const global = !threadScope && !inRoom;
-  const asks = global && askAvailable() ? (query ? [query] : ASK_EXAMPLES) : [];
+  const askMode = global && onAsk ? askState(askStatus) : 'off';
+  const asks = askMode === 'on' ? (query ? [query] : ASK_EXAMPLES) : [];
   const acts = global && onAction && !filtered ? ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.includes(query) || a.kw.includes(query))).slice(0, query ? 4 : 3) : [];
   const items = [
     ...asks.map((text) => ({ key: `a${text}`, type: 'ask', text })),
@@ -178,7 +187,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
 
   function choose(it) {
     if (!it) return;
-    if (it.type === 'ask') onAsk?.(it.text);
+    if (it.type === 'ask') onAsk?.(it.text, box0, askStatus);
     else if (it.type === 'act') onAction?.[it.a.id]?.();
     else if (it.type === 'room') onOpen(it.r.id);
     else onOpen(it.m.roomId, it.m.id, it.m.threadId); // 스레드 댓글이면 원글로 가서 스레드를 엽니다.
@@ -222,11 +231,12 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           </div>
         )}
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label="검색 결과" hidden={picking}>
+          {askMode === 'noagent' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.acpOnly ? 'AI에게 묻기는 Claude·Codex 에이전트에서 사용할 수 있어요' : '에이전트를 연결하면 AI에게 물어볼 수 있어요'}</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>에이전트 연결</button></div>}
           {asks.length > 0 && <div className="palette-label">{query ? 'AI에게 묻기' : 'AI에게 이렇게 물어볼 수 있어요'}</div>}
           {asks.map((text, i) => (
             <button key={text} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'ask', text })}>
-              <span className="palette-tile ask" aria-hidden="true"><Icon.Sparkle size={15} /></span>
-              <span className="palette-main"><span className="palette-title">{query ? `AI에게 묻기 · ‘${text}’` : text}</span></span>
+              <span className="palette-tile ask" aria-hidden="true"><Icon.Spark size={15} /></span>
+              <span className="palette-main"><span className="palette-title">{query ? `AI에게 묻기 · ‘${text}’` : text}</span>{query && askStatus?.agent && <span className="palette-asksub">{askStatus.agent.name}가 이 Mac에서 답해요</span>}</span>
             </button>
           ))}
           {roomGroups.map((g) => (
