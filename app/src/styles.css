@@ -785,7 +785,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .decision-list-sub { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--sub); }
 
 /* ---------- 내 AI ---------- */
-/* 연결된 도구 줄: 옆 대화 칸의 머리 줄(.room-header, 52px)과 같은 높이로 두어, 탭 줄 아래 두 칸의 아래 선이 한 줄로 이어집니다. */
+/* 연결된 도구 줄: 옆 대화 칸의 머리 줄(.room-header, --head-h)과 같은 높이로 두어, 탭 줄 아래 두 칸의 아래 선이 한 줄로 이어집니다. */
 .ai-tools { padding: 0; flex: none; }
 .ai-tools-head { height: var(--head-h); padding: 0 var(--ai-row-pad, 12px); border-bottom: 1px solid var(--line-soft); }
 .ai-tools + .ai-log-wrap { border-top: 0; margin-top: 0; }
@@ -1199,7 +1199,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 가입 화면의 메일 인증번호: 번호 칸과 "인증번호 받기" 단추를 한 줄에 */
 
 /* ---------- 알림 줄 ---------- */
-/* 알림 줄: 창의 가운데 위. 머리글(52px, 창 단추·끌기 영역) 아래에 두어 가리지 않고, 좁은 창·방 별도 창·대화상자가 떠 있을 때도 창 너비의 가운데입니다(한 번에 하나만 보임). */
+/* 알림 줄: 창의 가운데 위. 머리글(--head-h, 창 단추·끌기 영역) 아래에 두어 가리지 않고, 좁은 창·방 별도 창·대화상자가 떠 있을 때도 창 너비의 가운데입니다(한 번에 하나만 보임). */
 .chat-font-status { position: fixed; top: 56px; right: 16px; z-index: 80; pointer-events: none; }
 .chat-font-badge { display: inline-flex; align-items: baseline; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-menu); color: var(--sub); font-size: var(--fs-md); line-height: 1.4; }
 .chat-font-badge strong { min-width: 4ch; color: var(--ink); font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }

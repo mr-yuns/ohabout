@@ -3677,7 +3677,7 @@ export default function App() {
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}
-        quick={{ turnN: turns.count || 0, threadN: (alertThreads.items || []).length, bookmarkN: bookmarkRefs.length, onTurn: () => { loadTurnNow(); setOverlay({ type: 'myTurn' }); }, onThreads: () => showList('alerts'), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
+        quick={{ turnN: turns.count || 0, threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, bookmarkN: bookmarkRefs.length, onTurn: () => { loadTurnNow(); setOverlay({ type: 'myTurn' }); }, onThreads: () => showList('alerts'), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}

@@ -188,6 +188,16 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
     if (focused) return livePanels;
     return entryOf(pane.active)?.snap ? previewPanels(pane.active, width) : null;
   }
+  // 좁은 칸(data-narrow)에서 옆 칸이 본문을 덮는 동안은 뒤 본문에 탭 이동·화면 읽기가 닿지 않게 합니다(inert + aria-hidden). 옆 칸을 닫으면 풀어요.
+  useLayoutEffect(() => {
+    content.current?.querySelectorAll('.chat-pane').forEach((paneEl) => {
+      const main = paneEl.querySelector(':scope > .chat-pane-main');
+      if (!main) return;
+      const covered = paneEl.hasAttribute('data-narrow') && !!paneEl.querySelector(':scope > .pane');
+      main.toggleAttribute('inert', covered);
+      if (covered) main.setAttribute('aria-hidden', 'true'); else main.removeAttribute('aria-hidden');
+    });
+  });
 
   return (
     <section className="chat-desk" aria-label="채널과 다이렉트 메시지" hidden={hidden || undefined}>
