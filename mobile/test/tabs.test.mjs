@@ -125,7 +125,10 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     const unreadCard = teamHome.split('<h2><span class="home-group-t">안 읽은 것')[1].split('<h2><span class="home-group-t">채널')[0];
     assert.equal((unreadCard.match(/class="room-row/g) || []).length, 5);
     assert.match(unreadCard, /더 보기/);
-    assert.equal((teamHome.match(/class="task-approval"/g) || []).length, 5);
+    assert.equal((teamHome.match(/class="home-ask"/g) || []).length, 2, '답을 기다리는 작업 카드는 승인 2개까지');
+    assert.match(teamHome, /home-ask-allow/, '[허용] 단추');
+    assert.match(teamHome, /허용 7개, 질문 0개/);
+    assert.match(teamHome, /채널 \d개, DM \d개/);
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
     const allRoute = ROUTES.homeUnread({ active: true }, team);
     assert.equal(allRoute.props.active, true);

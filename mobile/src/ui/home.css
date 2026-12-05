@@ -4,7 +4,6 @@
 .home-screen > .tab-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; background: transparent; } /* 종 단추가 큰 제목과 같은 줄에 */
 .home-screen > .tab-top.collapsed { background: var(--bar-bg-grouped); }
 .home-screen .scroll { padding-top: var(--top); }
-.home-screen .scroll { padding-bottom: calc(96px + var(--bottom)); }
 .home-screen .big-title { margin: 0 0 8px; height: 48px; line-height: 48px; padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: 32px; letter-spacing: -.02em; }
 .home-wsrow { padding: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); display: flex; }
 .home-wsrow .ws-switch { margin: 0; min-height: 36px; padding: 0 12px 0 6px; gap: 8px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-line); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); font-size: 14px; font-weight: 500; }
@@ -56,3 +55,20 @@
 /* 찾기 칸(누르면 찾기 화면) */
 .home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); height: 40px; margin: 0 calc(var(--gut) + var(--right)) 14px calc(var(--gut) + var(--left)); padding: 0 12px; border: 0; border-radius: var(--r-md); background: var(--chip); color: var(--sub); font: inherit; font-size: 16px; text-align: left; }
 .home-screen .m-find > svg { flex: none; width: 16px; height: 16px; }
+
+/* 답을 기다리는 작업: 줄 하나 = 글 단추 + [허용] */
+.home-ask { display: flex; align-items: center; gap: 12px; padding: 0 20px 0 0; }
+.home-ask + li, .home-ask + .home-ask { border-top: 1px solid var(--line-soft); }
+.home-ask-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0 12px 20px; border: 0; background: none; color: var(--ink); text-align: left; }
+.home-ask-q { width: 100%; padding-right: 20px; }
+.home-ask-q > svg { flex: none; color: var(--muted); }
+.home-ask-main .task-text { flex: 1; min-width: 0; }
+.home-ask-main .task-text strong { font-size: 15.5px; font-weight: 500; -webkit-line-clamp: 1; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; }
+.home-ask-main .task-text small { font-size: 13px; color: var(--sub); -webkit-line-clamp: 2; }
+.home-screen .home-group .task-approval-icon { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--warn-bg); color: var(--warn-ink); }
+.home-screen .home-group .task-approval-icon.q { background: var(--accent-soft); color: var(--accent-ink); }
+.home-q-mark { font-size: 18px; font-weight: 600; }
+.home-ask-allow { flex: none; min-width: 56px; height: 36px; min-height: 36px; padding: 0 14px; border-radius: var(--r-md); font-size: 14px; font-weight: 600; justify-content: center; }
+.home-screen .home-group .memo-save { flex: none; width: 56px; min-width: 56px; height: 36px; min-height: 36px; padding: 0; font-size: 14px; }
+.home-screen .toolbar-side > .icon-btn { color: var(--ink); }
+.home-screen .toolbar-side { margin-right: 2px; }
