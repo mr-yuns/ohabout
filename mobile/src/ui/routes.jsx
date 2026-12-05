@@ -3,7 +3,7 @@
 // 홈 대화(homeAi.chat)·채널 AI(channelAi.room)는 내 Mac의 AI를 쓰는 화면입니다(room.remote, docs/remote-ai.md).
 //   p: 화면에 넘긴 값(방 번호 등) · c: MobileApp 이 넘기는 공용 값(room·user·목록·내 차례·이동 함수 등)
 import React from 'react';
-import Tabs from './Tabs.jsx';
+import Tabs, { TabBar } from './Tabs.jsx';
 import { HomeUnread } from './Home.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
@@ -82,3 +82,10 @@ export const ROUTES = {
     <WorkspaceScreen room={c.room} roomId={p.roomId} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.me} toast={c.toast} onBack={c.back} />
   ),
 };
+
+// 설정에서 들어간 안쪽 화면(계정·테마·폰 알림·봇·비밀번호·기기·회사·차단·내 신고·앱 정보 등)에도 아래 탭 막대를 남겨요(설정 탭이 선택된 채).
+for (const name of Object.keys(ROUTES)) {
+  if (name !== 'org' && !name.startsWith('settings.')) continue;
+  const render = ROUTES[name];
+  ROUTES[name] = (p, c) => <>{render(p, c)}<TabBar tab="settings" counts={c.counts} onTab={c.showTab} /></>;
+}

@@ -1325,3 +1325,5 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 .ai-image.wait { background: var(--line); opacity: .5; }
 .ai-image.missing { width: auto; height: auto; padding: .2rem .5rem; font-size: var(--fs-xs); color: var(--sub); }
 .ai-tool-count.error { color: var(--danger-ink, var(--danger)); }
+/* 설정 안쪽 화면(routes.jsx)에도 떠 있는 탭 막대가 있어, 목록이 그 아래까지 스크롤돼요 */
+.layer:has(> .tabbar) .scroll { padding-bottom: calc(96px + var(--bottom)); }
