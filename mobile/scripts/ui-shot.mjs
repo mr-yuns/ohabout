@@ -226,7 +226,7 @@ try {
   // 쌓인 화면을 뒤로 가기로 모두 닫고 홈 탭으로 돌아옵니다(장면마다 같은 자리에서 시작).
   const home = async () => {
     const visible = (selector) => `[...document.querySelectorAll(${css(selector)})].filter((el) => el.getBoundingClientRect().width)`;
-    for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back')}.pop()`, '뒤로'); await delay(SETTLE); }
+    for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back, .ms-cancel')}.pop()`, '뒤로'); await delay(SETTLE); }
     await tap(label('홈', '.tabbar button'), '홈 탭');
   };
   const steps = async (list) => {
