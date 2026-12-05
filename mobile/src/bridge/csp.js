@@ -5,10 +5,29 @@
 //     통신은 그 서버로만 됩니다. 서버 주소를 바꾸면 앱을 다시 엽니다(줄인 정책은 넓힐 수 없음).
 
 import { PUBLIC_SITE_ORIGIN } from '../../../app/core/brand.mjs';
-import { pickServer } from './debugServer.js';
+import { Capacitor } from '@capacitor/core';
+import { browserDebugServer, pickServer } from './debugServer.js';
 
 // __DEBUG_ROOM_URL__: 디버그 빌드(--mode debug)에서만 값이 들어가는 빌드 상수(vite.config.js). 그 밖에는 ''.
-export const DEFAULT_SERVER = pickServer({ debugUrl: typeof __DEBUG_ROOM_URL__ === 'string' ? __DEBUG_ROOM_URL__ : '', nativeDebug: globalThis.Capacitor?.DEBUG === true, fallback: PUBLIC_SITE_ORIGIN });
+/**
+ * 창 객체로 평소 서버(PUBLIC_SITE_ORIGIN)와 촬영용 임시 서버 중 어느 쪽을 쓸지, 브라우저 촬영인지 정합니다(시험하려고 창을 인자로 받음).
+ * 폰 앱 안이 확실하지 않으면(Capacitor 가 폰이라고 하거나, iOS·Android 의 앱 껍데기 표지가 보이면) 늘 평소 서버예요.
+ */
+export function serverChoice(win, debugUrl) {
+  const cap = win?.Capacitor;
+  const shell = !!win?.androidBridge || !!win?.webkit?.messageHandlers?.bridge; // Capacitor 의 Android·iOS 껍데기가 심는 것
+  const native = shell || cap?.isNativePlatform?.() !== false; // 확실히 브라우저일 때만 false
+  const pageOrigin = win?.location?.origin ?? '';
+  const server = pickServer({ debugUrl, nativeDebug: cap?.DEBUG === true, native, pageOrigin, fallback: PUBLIC_SITE_ORIGIN });
+  return { server, browserShot: debugUrl !== '' && browserDebugServer({ debugUrl, native, pageOrigin }) !== '' };
+}
+
+// __DEBUG_ROOM_URL__: 디버그 빌드(--mode debug)에서만 값이 들어가는 빌드 상수(vite.config.js). 그 밖에는 ''.
+const DEBUG_URL = typeof __DEBUG_ROOM_URL__ === 'string' ? __DEBUG_ROOM_URL__ : '';
+const choice = serverChoice({ Capacitor, androidBridge: globalThis.androidBridge, webkit: globalThis.webkit, location: globalThis.location }, DEBUG_URL);
+export const DEFAULT_SERVER = choice.server;
+/** 브라우저에서 촬영용 임시 서버로 연 화면인지(scripts/ui-shot.mjs). 일반 빌드에서는 늘 false. */
+export const BROWSER_SHOT = choice.browserShot;
 
 export const BASE_CSP = [
   "default-src 'none'",

@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { pickServer } from '../src/bridge/debugServer.js';
+import { browserDebugServer, pickServer } from '../src/bridge/debugServer.js';
 import { debugRoomUrl } from '../scripts/debugRoomUrl.mjs';
 import { findLocalServer } from '../scripts/check-release-bundle.mjs';
-import { DEFAULT_SERVER } from '../src/bridge/csp.js';
+import { DEFAULT_SERVER, serverChoice } from '../src/bridge/csp.js';
 import { PUBLIC_SITE_ORIGIN } from '../../app/core/brand.mjs';
 
 const FALLBACK = 'https://www.example.com';
@@ -30,6 +30,39 @@ test('pickServer: 빌드 상수와 네이티브 Debug 가 모두 맞을 때만 �
   }
 });
 
+const SHOT = 'https://localhost:5443';
+test('브라우저 길(촬영 도구): 네이티브가 아니고 화면을 연 출처가 그 임시 서버와 같을 때만', () => {
+  const ok = { debugUrl: SHOT, nativeDebug: false, native: false, pageOrigin: SHOT, fallback: FALLBACK };
+  assert.equal(pickServer(ok), SHOT);
+  assert.equal(browserDebugServer({ debugUrl: SHOT, native: false, pageOrigin: SHOT }), SHOT);
+  // 폰 앱 안(native 가 true·알 수 없음)에서는 화면 출처가 같아 보여도 쓰지 않음
+  for (const native of [true, undefined, null]) assert.equal(pickServer({ ...ok, native }), FALLBACK, String(native));
+  // 화면을 연 출처가 다르면(운영 사이트·다른 포트·앱 출처) 쓰지 않음
+  for (const pageOrigin of ['', 'https://www.example.com', 'https://localhost:5444', 'https://localhost', 'capacitor://localhost', 'http://localhost:5443']) assert.equal(pickServer({ ...ok, pageOrigin }), FALLBACK, pageOrigin);
+  // 포트가 없는 주소(Android 앱 출처 https://localhost 와 같아짐)는 브라우저 길에서 거절
+  assert.equal(pickServer({ ...ok, debugUrl: 'https://localhost', pageOrigin: 'https://localhost' }), FALLBACK);
+  // 주소 모양 규칙은 그대로
+  for (const bad of ['', 'http://localhost:5443', 'https://example.com:5443', 'https://localhost.evil.test:5443', 'https://u:p@localhost:5443', 'https://localhost:5443/x']) {
+    assert.equal(pickServer({ ...ok, debugUrl: bad, pageOrigin: bad }), FALLBACK, bad);
+  }
+  // 빌드 상수가 비어 있으면(일반 빌드) 어떤 출처에서도 쓰지 않음
+  assert.equal(pickServer({ ...ok, debugUrl: '' }), FALLBACK);
+  assert.equal(browserDebugServer({ debugUrl: '', native: false, pageOrigin: SHOT }), '');
+});
+
+test('serverChoice: 폰 앱 껍데기(Android·iOS)가 보이면 화면 출처가 임시 서버와 같아도 평소 서버', () => {
+  const browser = { isNativePlatform: () => false };
+  const web = { Capacitor: browser, location: { origin: SHOT } };
+  assert.deepEqual(serverChoice(web, SHOT), { server: SHOT, browserShot: true });
+  for (const shell of [{ androidBridge: {} }, { webkit: { messageHandlers: { bridge: {} } } }]) {
+    assert.deepEqual(serverChoice({ ...web, ...shell }, SHOT), { server: PUBLIC_SITE_ORIGIN, browserShot: false });
+  }
+  assert.deepEqual(serverChoice({ ...web, Capacitor: { isNativePlatform: () => true } }, SHOT), { server: PUBLIC_SITE_ORIGIN, browserShot: false });
+  assert.deepEqual(serverChoice({ location: { origin: SHOT } }, SHOT), { server: PUBLIC_SITE_ORIGIN, browserShot: false }, 'Capacitor 를 알 수 없으면 앱 안으로 침');
+  assert.deepEqual(serverChoice(web, ''), { server: PUBLIC_SITE_ORIGIN, browserShot: false });
+  assert.deepEqual(serverChoice({ Capacitor: { DEBUG: true, isNativePlatform: () => true }, location: { origin: 'capacitor://localhost' } }, SHOT), { server: SHOT, browserShot: false }, '시뮬레이터 Debug 앱 길은 그대로');
+});
+
 test('debugRoomUrl: --mode debug 에서만 환경 변수를 읽음(production 등 다른 모드는 늘 빈 값)', () => {
   const env = { VITE_ROOM_URL: LOCAL };
   assert.equal(debugRoomUrl('debug', env), LOCAL);
@@ -41,11 +74,11 @@ test('시험 실행(빌드 상수 없음)의 서버는 늘 공개 서버', () =>
   assert.equal(DEFAULT_SERVER, PUBLIC_SITE_ORIGIN);
 });
 
-async function bundle(mode) {
+async function bundle(mode, roomUrl = LOCAL) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const outDir = mkdtempSync(join(tmpdir(), 'ohabout-mobile-debugsrv-'));
   const before = process.env.VITE_ROOM_URL;
-  process.env.VITE_ROOM_URL = LOCAL;
+  process.env.VITE_ROOM_URL = roomUrl;
   try {
     await build({ root, mode, logLevel: 'silent', build: { outDir, emptyOutDir: true } });
     return { js: readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(outDir, 'assets', f), 'utf8')).join('\n'), hits: findLocalServer(outDir) };
@@ -60,15 +93,25 @@ test('일반 빌드(Release·TestFlight)는 VITE_ROOM_URL 이 있어도 묶음�
   assert.deepEqual(releaseHits, [], 'Release 묶음 검사(check-release-bundle)가 통과해야 함');
   assert.ok(!release.includes('localhost:5443'), '일반 빌드에 디버그 주소가 들어감');
   assert.ok(!release.includes('__DEBUG_ROOM_URL__'), '빌드 상수가 치환되지 않고 남음');
+  assert.ok(!release.includes('ohaboutShotSeed'), '일반 빌드에 촬영용 견본 자료 통로가 들어감');
   assert.ok(release.includes(PUBLIC_SITE_ORIGIN));
   const { js: debug, hits: debugHits } = await bundle('debug');
   assert.ok(debugHits.length > 0, '디버그 묶음은 Release 묶음 검사에 걸려야 함');
   assert.ok(debug.includes('localhost:5443'), '디버그 빌드에는 주소가 들어가야 촬영할 수 있음');
+  assert.ok(debug.includes('ohaboutShotSeed'), '디버그 빌드에는 브라우저 촬영의 견본 자료 통로가 있어야 함');
+});
+
+test('127.0.0.1 로 만든 디버그 묶음도 Release 묶음 검사에 걸림', { timeout: 180000 }, async () => {
+  const { hits } = await bundle('debug', 'https://127.0.0.1:5443');
+  assert.ok(hits.length > 0);
 });
 
 test('iOS 설정은 건드리지 않음: 앱 정보(Info.plist)에 http 허용(ATS 예외)이 없음, 디버그 동기화 스크립트는 따로', () => {
   const plist = readFileSync(new URL('../ios/App/App/Info.plist', import.meta.url), 'utf8');
   assert.doesNotMatch(plist, /NSAppTransportSecurity|NSAllowsArbitraryLoads|NSAllowsLocalNetworking/);
+  const pbx = readFileSync(new URL('../ios/App/App.xcodeproj/project.pbxproj', import.meta.url), 'utf8');
+  const phase = pbx.split('\n').find((line) => line.includes('PBXShellScriptBuildPhase'));
+  assert.ok(phase?.includes('\\"$CONFIGURATION\\" = \\"Release\\"') && phase.includes('check-release-bundle.mjs'), 'Release 구성의 Run Script 가 묶음 검사를 함');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.scripts['ios:sync'], 'vite build && node scripts/check-release-bundle.mjs && cap sync ios');
   assert.match(pkg.scripts['android:sync'], /vite build && node scripts\/check-release-bundle\.mjs && cap sync android/);

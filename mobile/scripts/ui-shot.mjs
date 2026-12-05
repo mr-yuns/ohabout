@@ -1,0 +1,275 @@
+// 폰 앱(웹 묶음)의 로그인 뒤 화면을 headless Chrome(390×844, 배율 2, 모바일 흉내)으로 띄워 장면 목록대로 눌러 png 로 저장합니다.
+// 운영 서버·운영 계정은 쓰지 않아요: 임시 서버(가상 메일 @example.invalid) + 임시 https 인증서 + 임시 프로필만 쓰고, 끝나면 모두 지웁니다.
+// macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open]
+// 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
+//   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
+// 장면 파일(JSON 배열): { "name": "home", "size": [390, 844], "theme": "light" | "dark", "steps": [ ... ] }
+// steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
+//   { "click": "버튼 글자", "scope": "button" }   글자·aria-label·title 이 같은 단추를 손가락으로 탭(scope 는 선택자, 기본 button)
+//                                                  "includes": true 면 글자가 들어 있기만 해도 찾음(줄 전체 aria-label 에서 이름만 쓸 때)
+//   { "clickCss": ".tab", "nth": 0 }               선택자로 찾은 요소를 탭(nth: 몇 번째, 기본 0)
+//   { "fill": ["선택자", "글자", 0] }              입력칸에 씀(셋째는 몇 번째 칸인지, 기본 0)
+//   { "key": "Escape" }                            Escape · Enter · Tab 같은 키 하나
+//   { "eval": "document.title" }                   화면 안에서 식을 실행
+//   { "has": ".room-title" }                       그 요소가 보일 때까지 기다림
+//   { "home": true }                               쌓인 화면을 뒤로 가기로 닫고 홈 탭으로 돌아옴
+//   { "wait": 500 }                                ms 만큼 기다림
+// 장면 사이에 상태가 이어지므로 장면은 앞 장면이 남긴 모양에서 시작해도 되게 쓰거나 첫 칸에 홈 탭을 누르는 단계를 넣습니다.
+import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { createRoomServer } from '../../server/src/server.js';
+
+const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const SETTLE = 450;
+const mobileDir = fileURLToPath(new URL('..', import.meta.url));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+const args = process.argv.slice(2);
+const opt = { scenes: '', out: '', only: '', keepOpen: false };
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--keep-open') opt.keepOpen = true;
+  else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
+}
+if (!opt.scenes || !opt.out) {
+  console.error('사용법: node scripts/ui-shot.mjs --scenes <장면.json> --out <폴더> [--only 이름,이름] [--keep-open]');
+  process.exit(2);
+}
+const scenes = JSON.parse(readFileSync(resolve(opt.scenes), 'utf8'));
+const only = opt.only ? new Set(opt.only.split(',')) : null;
+const picked = scenes.filter((scene) => !only || only.has(scene.name));
+if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit(2); }
+mkdirSync(resolve(opt.out), { recursive: true });
+
+// 견본 자료: 가상 이름과 example.invalid 메일만 씁니다. 화면(디버그 묶음의 window.ohaboutShotSeed)으로 넣어서 앱이 직접 잠가 보냅니다.
+const SEED = `(async () => {
+  const seed = window.ohaboutShotSeed;
+  const out = {};
+  try {
+    try { out.space = (await seed.api('POST', '/api/spaces', { name: '가나다 팀' })).space; } catch (e) { out.spaceError = String(e.message || e); } // 회사 관리자가 아니면 새로 못 만들어요(기본 워크스페이스에 만듦)
+    const spaceId = out.space?.id;
+    const rooms = [['배포 준비', ['이번 주 금요일에 배포해도 될까요?', '태그와 릴리스 노트는 제가 맡을게요']], ['점심방', ['오늘 점심 뭐 드실래요?']], ['주말 산책', ['사진 올렸어요. 어느 길이 좋을지 봐 주세요']], ['주간 회의', ['오늘 회의는 4시로 옮겨요']]];
+    out.rooms = [];
+    for (const [title, lines] of rooms) {
+      const { room } = await seed.api('POST', '/api/rooms', { title, kind: 'discussion', ai: 'none', ...(spaceId ? { spaceId } : {}) });
+      for (const body of lines) await seed.api('POST', '/api/rooms/' + room.id + '/messages', { kind: 'chat', body });
+      out.rooms.push(room.id);
+    }
+    for (const text of ['배포 체크리스트: 태그 → 릴리스 노트 → 공지 순서', '점심 예약: 12시 30분, 4명']) { try { await seed.memoAdd(text); } catch {} }
+    return out;
+  } catch (e) { out.error = String(e.message || e); return out; }
+})()`;
+
+async function until(check, description, ms = 25000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try { const result = await check(); if (result) return result; } catch (err) { last = err; }
+    await delay(100);
+  }
+  throw new Error(`화면 확인 시간 초과 — ${description}`, { cause: last });
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'ohabout-phone-shot-'));
+const sh = (...a) => execFileSync(a[0], a.slice(1), { cwd: dir, stdio: 'pipe' });
+const children = [];
+let room = null;
+let front = null;
+let cdpIn = null;
+// 어떤 이유로 끝나든(예외·신호 포함) Chrome 을 죽이고 임시 폴더를 지웁니다.
+function cleanupSync() {
+  for (const child of children) if (child.exitCode === null) child.kill('SIGKILL');
+  rmSync(dir, { recursive: true, force: true });
+}
+async function cleanup() {
+  try { cdpIn?.destroy(); } catch {}
+  front?.close();
+  front?.closeAllConnections?.();
+  await room?.close().catch(() => {});
+  cleanupSync();
+}
+process.on('exit', cleanupSync);
+process.on('uncaughtException', (err) => { console.error(err); process.exit(1); });
+process.on('SIGINT', () => process.exit(130));
+process.on('SIGTERM', () => process.exit(143));
+
+try {
+  // 1) 빈 포트와 임시 https 인증서(1일). Chrome 은 이 인증서의 공개 키 해시 하나만 믿어요(다른 인증서 오류는 그대로 막힘).
+  const port = await new Promise((ok, fail) => { const s = net.createServer(); s.once('error', fail); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const origin = `https://localhost:${port}`;
+  sh('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'leaf.key', '-out', 'leaf.pem', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1');
+  const spki = execFileSync('sh', ['-c', 'openssl x509 -in leaf.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64'], { cwd: dir }).toString().trim();
+
+  // 2) 디버그 묶음(이 주소만 쓰도록 빌드), 임시 서버, https 중계
+  const dist = join(dir, 'dist');
+  const before = process.env.VITE_ROOM_URL;
+  process.env.VITE_ROOM_URL = origin;
+  try { await build({ root: mobileDir, mode: 'debug', logLevel: 'silent', build: { outDir: dist, emptyOutDir: true } }); } finally { if (before === undefined) delete process.env.VITE_ROOM_URL; else process.env.VITE_ROOM_URL = before; }
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`] });
+  await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
+  const upstream = room.server.address().port;
+  front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {
+    try {
+      const url = new URL(req.url, origin);
+      if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/hooks/')) {
+        const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, '');
+        const file = resolve(dist, rel);
+        if (!file.startsWith(dist + '/')) { res.writeHead(403).end(); return; }
+        try { const body = readFileSync(file); res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' }).end(body); } catch { res.writeHead(404).end(); }
+        return;
+      }
+      const out = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+      out.on('error', () => res.destroy());
+      req.pipe(out);
+    } catch { if (!res.headersSent) res.writeHead(400); res.end(); }
+  });
+  front.on('upgrade', (req, socket, head) => {
+    const out = net.connect(upstream, '127.0.0.1', () => {
+      out.write(`${req.method} ${req.url} HTTP/1.1\r\n${Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`);
+      out.write(head);
+      socket.pipe(out).pipe(socket);
+    });
+    out.on('error', () => socket.destroy());
+    socket.on('error', () => out.destroy());
+  });
+  await new Promise((ok, fail) => { front.once('error', fail); front.listen(port, '127.0.0.1', ok); });
+
+  // 3) headless Chrome(임시 프로필). 디버깅 통로는 네트워크 포트가 아니라 파이프(fd 3·4)라 다른 프로그램이 붙을 수 없어요.
+  const profile = join(dir, 'chrome');
+  const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-pipe', `--user-data-dir=${profile}`, `--ignore-certificate-errors-spki-list=${spki}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  children.push(chrome);
+  cdpIn = chrome.stdio[3];
+  let id = 0;
+  let sessionId = '';
+  const pending = new Map();
+  let buffer = '';
+  chrome.stdio[4].on('data', (chunk) => {
+    buffer += chunk.toString('utf8');
+    for (let end = buffer.indexOf('\0'); end >= 0; end = buffer.indexOf('\0')) {
+      const msg = JSON.parse(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+      else if (msg.method === 'Runtime.exceptionThrown') console.error('화면 오류:', msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+    }
+  });
+  const send = (method, params = {}, session = sessionId) => new Promise((ok) => { const i = ++id; pending.set(i, ok); cdpIn.write(JSON.stringify({ id: i, method, params, ...(session ? { sessionId: session } : {}) }) + '\0'); });
+  const call = async (method, params = {}) => {
+    const msg = await send(method, params);
+    if (msg.error) throw new Error(`${method}: ${msg.error.message}`);
+    return msg.result;
+  };
+  const page = await until(async () => (await send('Target.getTargets', {}, '')).result?.targetInfos?.find((t) => t.type === 'page'), 'Chrome 창');
+  sessionId = (await send('Target.attachToTarget', { targetId: page.targetId, flatten: true }, '')).result.sessionId;
+  const read = async (expression) => {
+    const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result?.value;
+  };
+  await call('Runtime.enable');
+  await call('Page.enable');
+  const emulate = async ([width, height], theme) => {
+    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+    await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await call('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' });
+    await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+  };
+  await emulate([390, 844], 'light');
+
+  const css = (selector) => JSON.stringify(selector);
+  const label = (text, scope, includes) => `[...document.querySelectorAll(${css(scope)})].find((el) => el.getBoundingClientRect().width && [el.innerText?.trim(), el.innerText?.trim().split('\\n')[0].trim(), el.ariaLabel, el.title].some((s) => ${includes ? `s?.includes(${css(text)})` : `s === ${css(text)}`}))`;
+  async function tap(find, description) {
+    const point = await until(async () => {
+      const hit = await read(`(() => {
+        const el = ${find};
+        if (!el || el.disabled) return false;
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return r.width && el.contains(document.elementFromPoint(x, y)) ? { x, y } : false;
+      })()`);
+      return Number.isFinite(hit?.x) && Number.isFinite(hit?.y) ? hit : false;
+    }, description);
+    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  async function fill(selector, text, nth = 0) {
+    const find = `document.querySelectorAll(${css(selector)})[${nth}]`;
+    await until(async () => {
+      await tap(find, selector);
+      if (!(await read(`document.activeElement === ${find}`))) return false;
+      if (await read(`Boolean(${find}.value)`)) {
+        await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', modifiers: 4, commands: ['selectAll'] });
+        await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', modifiers: 4 });
+      }
+      await call('Input.insertText', { text });
+      return (await read(`${find}.value`)) === text;
+    }, selector + ' 입력');
+  }
+  const key = async (k) => {
+    const code = k.length === 1 ? 'Key' + k.toUpperCase() : k;
+    const vk = { Escape: 27, Enter: 13, Tab: 9 }[k] || 0;
+    await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
+  };
+  const has = (selector) => until(async () => (await read(`!!document.querySelector(${css(selector)})?.getBoundingClientRect().width`)) === true, selector);
+  // 쌓인 화면을 뒤로 가기로 모두 닫고 홈 탭으로 돌아옵니다(장면마다 같은 자리에서 시작).
+  const home = async () => {
+    const visible = (selector) => `[...document.querySelectorAll(${css(selector)})].filter((el) => el.getBoundingClientRect().width)`;
+    for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back')}.pop()`, '뒤로'); await delay(SETTLE); }
+    await tap(label('홈', '.tabbar button'), '홈 탭');
+  };
+  const steps = async (list) => {
+    for (const step of list) {
+      if (step.click) await tap(label(step.click, step.scope || 'button', step.includes), step.click);
+      else if (step.clickCss) await tap(`document.querySelectorAll(${css(step.clickCss)})[${step.nth || 0}]`, step.clickCss);
+      else if (step.fill) await fill(step.fill[0], step.fill[1], step.fill[2] || 0);
+      else if (step.key) await key(step.key);
+      else if (step.home) await home();
+      else if (step.eval) await read(step.eval);
+      else if (step.has) await has(step.has);
+      else if (step.wait) await delay(step.wait);
+      else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
+      await delay(SETTLE);
+    }
+  };
+
+  // 4) 첫 계정(관리자) 가입 → 로그인 → 견본 자료
+  await call('Page.navigate', { url: origin + '/' });
+  await has('main');
+  await steps([{ click: '가입 신청' }]);
+  await steps([{ fill: ['input[type=email]', 'haneul@example.invalid'] }, { click: '다음' }]);
+  await steps([{ fill: ['input[autocomplete=name]', '김하늘'] }, { fill: ['input[autocomplete=new-password]', randomUUID(), 0] }]);
+  const password = await read(`document.querySelectorAll('input[autocomplete=new-password]')[0].value`);
+  await steps([{ fill: ['input[autocomplete=new-password]', password, 1] }, { click: '가입 신청하기' }]);
+  await has('.tabbar');
+  const seeded = await read(SEED);
+  console.log('견본 자료:', JSON.stringify(seeded));
+  if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
+  await delay(2500); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
+
+  // 5) 장면마다 찍기
+  for (const scene of picked) {
+    await emulate(scene.size || [390, 844], scene.theme);
+    await delay(SETTLE);
+    await steps(scene.steps || []);
+    await delay(SETTLE);
+    const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
+    const shot = await call('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(file, Buffer.from(shot.data, 'base64'));
+    console.log('저장:', file);
+  }
+  if (opt.keepOpen) { console.log(`서버 ${origin} 를 열어 둡니다. Ctrl+C 로 끝내세요.`); await new Promise(() => {}); }
+} finally {
+  await cleanup();
+}
