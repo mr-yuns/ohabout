@@ -1,9 +1,10 @@
 // 화면 테마(docs/design/principles.md 2장): 밝기(시스템 따르기·밝게·어둡게)와 강조색. 계정에 저장해 맥과 함께 씁니다(core/settings.mjs 의 theme).
 // 폰의 웹 화면은 기기 밝기(prefers-color-scheme)를 앱이 덮어쓸 수 없어서, 앱이 둘을 보고 <html data-theme="light|dark"> 를 정하고
-// CSS(mobile.css)는 그 속성으로 어두운 화면 값을 고릅니다. 강조색은 data-accent(파랑은 기본이라 두지 않음).
+// CSS(mobile.css)는 그 속성으로 어두운 화면 값을 고릅니다. 강조색은 data-accent(파랑은 기본이라 두지 않음, 직접 고른 색은 core/accent.mjs 가 변수도 꽂음).
 import { useEffect } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { cleanTheme } from '@core/settings.mjs';
+import { applyAccent } from '@core/accent.mjs';
 
 const darkQuery = () => globalThis.window?.matchMedia?.('(prefers-color-scheme: dark)');
 // 마지막으로 그린 테마(이 기기 사본). 켤 때 로그인·계정 설정을 받기 전부터 고른 밝기로 그려 반대 색이 번쩍이지 않게 합니다.
@@ -25,10 +26,10 @@ export function resolveMode(theme, systemDark) {
 export function applyTheme(theme, doc = globalThis.document) {
   const root = doc?.documentElement;
   if (!root) return 'light';
-  const { accent } = cleanTheme(theme);
+  const { accent, custom } = cleanTheme(theme);
   const mode = resolveMode(theme, !!darkQuery()?.matches);
   root.dataset.theme = mode;
-  if (accent === 'blue') delete root.dataset.accent; else root.dataset.accent = accent;
+  applyAccent(root, accent, custom);
   return mode;
 }
 

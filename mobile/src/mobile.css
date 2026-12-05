@@ -1131,7 +1131,20 @@ ul.picked { margin: 0; list-style: none; }
 .accent-dot { width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
 .accent-swatch[aria-checked="true"] { color: var(--ink); font-weight: 600; }
 .accent-swatch[aria-checked="true"] .accent-dot { box-shadow: 0 0 0 2px var(--ink); }
-.accent-blue .accent-dot { background: var(--sw-blue); } .accent-violet .accent-dot { background: var(--sw-violet); } .accent-green .accent-dot { background: var(--sw-green); } .accent-teal .accent-dot { background: var(--sw-teal); } .accent-mono .accent-dot { background: var(--sw-mono); }
+.accent-blue .accent-dot { background: var(--sw-blue); } .accent-indigo .accent-dot { background: var(--sw-indigo); } .accent-violet .accent-dot { background: var(--sw-violet); } .accent-pink .accent-dot { background: var(--sw-pink); } .accent-red .accent-dot { background: var(--sw-red); } .accent-orange .accent-dot { background: var(--sw-orange); }
+.accent-green .accent-dot { background: var(--sw-green); } .accent-teal .accent-dot { background: var(--sw-teal); } .accent-mono .accent-dot { background: var(--sw-mono); }
+/* 직접 고르기: 고르기 전에는 무지개, 고르면 그 색(--c). 아래 편집 줄: 색 고르개 · 16진 값 · 밝게/어둡게 미리보기 · 조정 안내 */
+.accent-custom .accent-dot { background: var(--c, #8a5a2b); }
+.accent-custom[aria-checked="false"] .accent-dot { background: conic-gradient(from 90deg, #e5484d, #f5a623, #f5e663, #3fb97e, #3b82f6, #8b5cf6, #e5484d); }
+.accent-edit { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .25rem 1rem .9rem; }
+.accent-pick { position: relative; width: 2.25rem; height: 2.25rem; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; flex: none; }
+.accent-pick input { position: absolute; inset: -.4rem; width: 3.5rem; height: 3.5rem; min-height: 0; border: 0; padding: 0; background: none; }
+.accent-hash { color: var(--sub); font-size: var(--fs-lg); margin-right: -.25rem; }
+.accent-hex { width: 6.5rem; min-height: 2.25rem; padding: 0 .6rem; border: 0; border-radius: var(--r-ctl); background: var(--fill); color: var(--ink); font-family: var(--mono); font-size: max(16px, var(--fs-lg)); }
+.accent-hex.bad { box-shadow: inset 0 0 0 1px var(--danger); }
+.accent-preview { display: inline-flex; border-radius: var(--r-sm); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-strong); flex: none; }
+.accent-preview i { width: 1.1rem; height: 2.25rem; display: block; }
+.accent-note { flex-basis: 100%; font-size: var(--fs-sm); color: var(--sub); }
 
 /* ================= 2026-11 시각 개편(실기기 검토: "구식 느낌") — 목록·찾기·칩·배지 =================
    한 문법: [앞머리] [제목 16/600 + 미리보기 두 줄] [오른쪽 위 시각, 아래 배지]. 선은 글 시작선부터 0.5px. 찾기·칩은 테두리 없는 채움. */

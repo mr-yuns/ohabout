@@ -1173,11 +1173,25 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .set-row:last-child { border-bottom: 0; }
 /* 설정 › 화면의 테마: 밝기는 세 칸 분절 단추, 강조색은 동그란 색 견본(고른 색은 바깥 고리) */
 .theme-mode { width: 240px; flex: none; }
-.accent-picker { display: flex; gap: var(--sp-2); flex: none; }
+.accent-picker { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: none; }
 .accent-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
 .accent-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ink); }
 .accent-swatch:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--focus-ring); }
-.accent-blue { background: var(--sw-blue); } .accent-violet { background: var(--sw-violet); } .accent-green { background: var(--sw-green); } .accent-teal { background: var(--sw-teal); } .accent-mono { background: var(--sw-mono); }
+.accent-blue { background: var(--sw-blue); } .accent-indigo { background: var(--sw-indigo); } .accent-violet { background: var(--sw-violet); } .accent-pink { background: var(--sw-pink); } .accent-red { background: var(--sw-red); } .accent-orange { background: var(--sw-orange); }
+.accent-green { background: var(--sw-green); } .accent-teal { background: var(--sw-teal); } .accent-mono { background: var(--sw-mono); }
+/* 직접 고르기 견본: 고르기 전에는 무지개, 고르면 그 색(--c). 아래 편집 줄은 색 고르개·16진 값·밝게/어둡게 미리보기·조정 안내 */
+.accent-custom { background: var(--c, #8a5a2b); }
+.accent-custom[aria-checked="false"] { background: conic-gradient(from 90deg, #e5484d, #f5a623, #f5e663, #3fb97e, #3b82f6, #8b5cf6, #e5484d); }
+.accent-wrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.accent-edit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.accent-pick { position: relative; width: 28px; height: 28px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; flex: none; cursor: pointer; }
+.accent-pick input { position: absolute; inset: -6px; width: 40px; height: 40px; border: 0; padding: 0; background: none; cursor: pointer; }
+.accent-hash { color: var(--muted); font-size: var(--fs-md); margin-right: -4px; }
+.input.accent-hex { width: 84px; height: 28px; font-family: var(--mono); font-size: var(--fs-sm); padding: 0 8px; }
+.input.accent-hex.bad { box-shadow: inset 0 0 0 1px var(--danger); }
+.accent-preview { display: inline-flex; border-radius: var(--r-sm); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-strong); flex: none; }
+.accent-preview i { width: 16px; height: 28px; display: block; }
+.accent-note { flex-basis: 100%; font-size: var(--fs-sm); color: var(--sub); }
 .set-row b { font-size: var(--fs-md); font-weight: 500; }
 .default-folder-row { align-items: flex-start; }
 .default-folder { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -3029,7 +3043,9 @@ button.task-origin:hover { background: var(--bg-hover); }
 .theme-pop { padding: 4px 4px 8px; }
 .theme-pop-row { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 4px; }
 .theme-pop-title { color: var(--sub); font-size: var(--fs-sm); font-weight: 500; }
-.theme-pop .accent-picker { padding: 2px 0 0 2px; }
+.theme-pop .accent-picker { padding: 2px 0 0 2px; gap: 6px; }
+.theme-pop .accent-swatch { width: 22px; height: 22px; }
+.theme-pop .accent-wrap { gap: 8px; }
 
 /* ---------- 에이전트 대화의 diff·이미지·출력·생각·미리보기(AiParts.jsx·AgentFiles.jsx·FilePreview.jsx·markdown.jsx) ---------- */
 /* 고친 내용: 옛·새 줄 번호 칸(번호를 알 때만), +/− 칸, 글. 건너뛴 곳은 ⋯ 줄. 줄 번호·표시는 복사에 섞이지 않게 고를 수 없게 둡니다. */

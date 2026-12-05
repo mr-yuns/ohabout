@@ -1,6 +1,6 @@
 // 설정 탭(나): 계정(이름·직함), 비밀번호 바꾸기, 폰 알림, 내 기기 목록과 끝내기, 회사 정보와 가입 승인(회사 관리자),
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
 import { Avatar, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
 import { shortWhen } from '@app/lib/format.js';
@@ -12,7 +12,8 @@ import { BlockedUsers } from '@app/components/UserBlocks.jsx';
 import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
-import { botOthersOf } from '@core/settings.mjs';
+import { botOthersOf, cleanTheme } from '@core/settings.mjs';
+import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
 
 const PUSH_STATE = {
   off: '이 빌드에서는 폰 알림을 사용하지 않아요.',
@@ -169,16 +170,39 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
   );
 }
 
-// 화면 테마(맥 설정 › 화면과 같은 값, 계정에 저장해 함께 씀): 밝기 세 가지, 강조색 다섯 가지(docs/design/principles.md 2장).
+// 화면 테마(맥 설정 › 화면과 같은 값, 계정에 저장해 함께 씀): 밝기 세 가지, 강조색 아홉 가지와 직접 고르기(docs/design/principles.md 2장). 색 계산은 @core/accent.mjs(맥과 같은 함수).
 const THEME_MODES = [{ value: 'system', label: '시스템 따르기', hint: '기기의 밝게·어둡게를 따라요.' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' }];
-const ACCENTS = [{ value: 'blue', label: '파랑' }, { value: 'violet', label: '보라' }, { value: 'green', label: '초록' }, { value: 'teal', label: '청록' }, { value: 'mono', label: '검정' }];
-const themeSummary = (theme) => `${(THEME_MODES.find((m) => m.value === theme?.mode) || THEME_MODES[0]).label.replace(' 따르기', '')} · ${(ACCENTS.find((a) => a.value === theme?.accent) || ACCENTS[0]).label}`;
+const ACCENTS = [...ACCENT_PRESETS, { value: 'custom', label: '직접' }];
+const themeSummary = (theme) => {
+  const t = cleanTheme(theme);
+  return `${(THEME_MODES.find((m) => m.value === t.mode) || THEME_MODES[0]).label.replace(' 따르기', '')} · ${t.accent === 'custom' ? ACCENT_CUSTOM_LABEL : ACCENT_PRESETS.find((a) => a.value === t.accent)?.label || ACCENT_PRESETS[0].label}`;
+};
+const hexOf = (text) => { const t = String(text || '').trim().replace(/^#/, ''); return /^[0-9a-f]{6}$/i.test(t) ? `#${t.toLowerCase()}` : ''; };
 
 export function DisplayPage({ theme, onTheme, onBack }) {
-  const now = { mode: 'system', accent: 'blue', ...(theme || {}) };
+  const now = cleanTheme(theme);
   const set = (patch) => onTheme({ ...now, ...patch });
+  const saved = isHexColor(now.custom) ? now.custom : DEFAULT_CUSTOM_ACCENT;
+  // 색 고르개를 끄는 동안과 16진 값을 쓰는 동안은 화면에만 미리 보여 주고, 저장은 확정할 때 한 번만 합니다(서버 설정 저장에 분당 한도가 있음).
+  const [live, setLive] = useState('');
+  const color = live || saved;
+  const result = customAccent(color);
+  const [text, setText] = useState(saved.slice(1));
+  useEffect(() => { setText(saved.slice(1)); setLive(''); }, [saved]);
+  const pickCustom = (hex) => { setLive(''); if (hex === saved && now.accent === 'custom') return; set({ accent: 'custom', custom: hex }); };
+  const preview = (hex) => { setLive(hex); applyAccent(document.documentElement, 'custom', hex); };
+  const commitText = () => { const h = hexOf(text); if (h) pickCustom(h); else { setText(saved.slice(1)); setLive(''); applyAccent(document.documentElement, now.accent, saved); } };
+  // 색 고르개의 확정은 네이티브 change 이벤트입니다(React 의 onChange 는 끄는 내내 불림).
+  const pickerRef = useRef(null);
+  useEffect(() => {
+    const el = pickerRef.current;
+    if (!el) return undefined;
+    const done = () => pickCustom(el.value.toLowerCase());
+    el.addEventListener('change', done);
+    return () => el.removeEventListener('change', done);
+  });
   return (
-    <Page title="화면" onBack={onBack}>
+    <Page title="테마" onBack={onBack}>
       <Section title="밝기">
         {THEME_MODES.map((m) => <Choice key={m.value} name="theme-mode" checked={now.mode === m.value} label={m.label} hint={m.hint} onChange={() => set({ mode: m.value })} />)}
       </Section>
@@ -189,15 +213,26 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           if (!step) return;
           e.preventDefault();
           const i = (ACCENTS.findIndex((a) => a.value === now.accent) + step + ACCENTS.length) % ACCENTS.length;
-          set({ accent: ACCENTS[i].value });
+          if (ACCENTS[i].value === 'custom') pickCustom(color); else set({ accent: ACCENTS[i].value });
           e.currentTarget.querySelectorAll('[role="radio"]')[i]?.focus();
         }}>
           {ACCENTS.map((a) => (
-            <button key={a.value} type="button" role="radio" aria-checked={now.accent === a.value} tabIndex={now.accent === a.value ? 0 : -1} className={`accent-swatch accent-${a.value}`} onClick={() => { haptic('select'); set({ accent: a.value }); }}>
-              <span className="accent-dot" aria-hidden="true" /><span className="accent-name">{a.label}</span>
+            <button key={a.value} type="button" role="radio" aria-checked={now.accent === a.value} tabIndex={now.accent === a.value ? 0 : -1} className={`accent-swatch accent-${a.value}`} aria-label={a.value === 'custom' ? ACCENT_CUSTOM_LABEL : a.label}
+              onClick={() => { haptic('select'); if (a.value === 'custom') pickCustom(color); else set({ accent: a.value }); }}>
+              <span className="accent-dot" style={a.value === 'custom' ? { '--c': color } : undefined} aria-hidden="true" /><span className="accent-name">{a.label}</span>
             </button>
           ))}
         </div>
+        {now.accent === 'custom' ? (
+          <div className="accent-edit">
+            <label className="accent-pick"><input ref={pickerRef} type="color" value={color} aria-label="색 선택" onChange={(e) => preview(e.target.value.toLowerCase())} /></label>
+            <span className="accent-hash" aria-hidden="true">#</span>
+            <input className={`accent-hex${text && !hexOf(text) ? ' bad' : ''}`} type="text" inputMode="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={7} value={text} aria-label="16진 색 값" aria-invalid={!!text && !hexOf(text)} placeholder="e0527a"
+              onChange={(e) => { setText(e.target.value); const h = hexOf(e.target.value); if (h) preview(h); }} onBlur={commitText} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitText(); } }} />
+            <span className="accent-preview" aria-hidden="true"><i style={{ background: result.light }} /><i style={{ background: result.dark }} /></span>
+            {result.adjusted ? <span className="accent-note" role="status">{ACCENT_ADJUSTED_NOTE}</span> : null}
+          </div>
+        ) : null}
       </Section>
     </Page>
   );

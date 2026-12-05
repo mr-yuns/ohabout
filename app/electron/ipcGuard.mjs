@@ -291,7 +291,7 @@ export function quotesInput(opts) {
 
 // 예전 실험실 키(labBookmarks·labCompact·labPopout·labRewrite)는 더 받지 않습니다(북마크·방 별도 창·AI 문장 다듬기는 늘 켜진 정식 기능, 대화 간격은 compactChat).
 // remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
-const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals'];
+const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy'];
 /**
  * 없앤 설정 키(3a-2): 흐름 작업이 작업 공간으로 옮겨 가며 "ACP 에이전트로 남의 글 다루기" 스위치를 없앴어요. 옛 설정 파일에 남은 값은 읽을 때 버려요(prefsNow·시작 때 한 번 지움).
  */

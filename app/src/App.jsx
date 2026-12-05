@@ -16,6 +16,7 @@ import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
 import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, toggleRoomInGroup, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
+import { applyAccent } from '../core/accent.mjs';
 import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { withJosa } from '../core/botName.mjs';
@@ -1376,12 +1377,23 @@ export default function App() {
   // 강조색 테마(설정 › 화면, 계정에 저장해 폰과 함께 씀): 파랑이 기본이라 속성을 두지 않습니다. 밝기는 메인 프로세스가 nativeTheme 로 바꿉니다.
   // 로그인한 뒤의 강조색은 이 Mac 에도 남겨, 다음에 켤 때 계정 설정을 받기 전부터 같은 색으로 그립니다(main.jsx).
   const accent = user ? prefs.theme?.accent : undefined;
+  const customAccent = user ? prefs.theme?.custom : undefined;
   useEffect(() => {
     if (!accent) return;
-    const root = document.documentElement;
-    if (accent !== 'blue') root.dataset.accent = accent; else delete root.dataset.accent;
-    try { localStorage.setItem('ohabout.accent.last', accent); } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
-  }, [accent]);
+    applyAccent(document.documentElement, accent, customAccent);
+    try {
+      localStorage.setItem('ohabout.accent.last', accent);
+      if (customAccent) localStorage.setItem('ohabout.accent.custom', customAccent); else localStorage.removeItem('ohabout.accent.custom');
+    } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
+  }, [accent, customAccent]);
+  // 창 뒤 비침(설정 › 화면, 이 Mac 에만 저장): 켜져 있고 macOS 의 투명도 줄이기가 꺼져 있을 때만 <html data-vibrancy="on"> 로 창 바탕을 반투명하게 칠합니다(theme/tokens.css).
+  // 설정을 받기 전에는 건드리지 않고(처음 그릴 때는 main.jsx 가 마지막 값으로 그림), 받은 값은 다음에 켤 때를 위해 남깁니다. 창 자체의 vibrancy 는 메인 프로세스가 겁니다.
+  const vibrancy = prefs.windowVibrancy === undefined ? undefined : prefs.windowVibrancy === true && prefs.windowVibrancyBlocked !== true;
+  useEffect(() => {
+    if (vibrancy === undefined) return;
+    if (vibrancy) document.documentElement.dataset.vibrancy = 'on'; else delete document.documentElement.dataset.vibrancy;
+    try { if (vibrancy) localStorage.setItem('ohabout.vibrancy.last', 'on'); else localStorage.removeItem('ohabout.vibrancy.last'); } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
+  }, [vibrancy]);
   // 홈: 보고 있는 방 없음. 방 보기(스레드·방 정보·내 AI)는 방에 묶여 있어 방을 닫으면 함께 닫히고,
   // 메인 프로세스에는 currentId 가 null 이 되면서(setCurrentRoom) "보고 있는 방 없음"이 알려집니다.
   const goHome = useCallback(() => {
@@ -2465,6 +2477,7 @@ export default function App() {
         }
       }) || (() => {}),
       window.room.onPrefs?.(setPrefs) || (() => {}),
+      window.room.onVibrancy?.((v) => setPrefs((cur) => ({ ...cur, ...v }))) || (() => {}),
       // 처음 연결한 에이전트를 기본 플랫폼으로 정했을 때(메인이 정함): 알리고 [바꾸기]로 설정 › 에이전트 연결을 엽니다.
       window.room.onDefaultAiSet?.((d) => { if (d?.label) notify(`기본 플랫폼을 ${withJosa(d.label, '으로로')} 정했어요.`, null, 'info', 'agents'); }) || (() => {}),
       // 이 Mac 의 방별 상태가 메인 프로세스에서 바뀜(바로 쓰기를 켠 기준 번호가 정해짐): 보고 있는 방이면 반영합니다.

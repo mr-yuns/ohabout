@@ -750,9 +750,13 @@ function Appearance({ prefs, onPrefs }) {
           <SetTitle title="밝기" />
           <div className="theme-mode"><Seg value={theme.mode} onChange={(mode) => setTheme({ mode })} options={THEME_MODE_OPTIONS} aria-label="밝기" /></div>
         </div>
+        <div className="set-row stack">
+          <SetTitle title="강조색" desc="주 단추, 선택한 항목, 멘션에 쓰여요. 9가지 중에서 선택하거나 직접 정할 수 있어요." />
+          <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
+        </div>
         <div className="set-row">
-          <SetTitle title="강조색" />
-          <AccentPicker value={theme.accent} onChange={(accent) => setTheme({ accent })} />
+          <SetTitle title="창 뒤 비침" desc={prefs.windowVibrancyBlocked ? 'Mac의 투명도 줄이기가 켜져 있어 사용할 수 없어요.' : '바탕화면이 창 뒤로 은은하게 비쳐요. 이 Mac에만 적용돼요.'} />
+          <Toggle checked={prefs.windowVibrancy === true && !prefs.windowVibrancyBlocked} disabled={prefs.windowVibrancyBlocked === true} onChange={(v) => onPrefs({ windowVibrancy: v })} label="창 뒤 비침" />
         </div>
       </div>
       <div className="set-rows">
