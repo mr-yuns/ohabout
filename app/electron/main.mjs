@@ -5455,6 +5455,7 @@ conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);
+  nativeTheme.on('updated', () => { for (const w of BrowserWindow.getAllWindows()) w.setBackgroundColor(nativeTheme.shouldUseDarkColors ? WINDOW_BG_DARK : WINDOW_BG_LIGHT); }); // 실행 중 밝기가 바뀌어도 창 바탕색(창 크기를 줄일 때 잠깐 보임)을 맞춤
   // 0.5.0·0.5.1 이 키체인으로 잠가 둔 열쇠 파일을 옮깁니다(한 번만). 열쇠만 다시 잠그면 그때 받아 둔 대화는 그대로 읽힙니다.
   // 로그인을 되살리거나 보관소를 열기 전(창을 열기 전)에 합니다.
   try {

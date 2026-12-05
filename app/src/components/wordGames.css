@@ -61,7 +61,7 @@
 .word-choice:disabled { cursor: default; }
 .word-choice.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 .word-choice-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); font-size: var(--fs-xs); color: var(--sub); }
-.word-choice.on .word-choice-n { background: var(--accent); color: var(--surface); }
+.word-choice.on .word-choice-n { background: var(--accent); color: var(--on-accent); }
 .word-body.phone .word-choice { min-height: 44px; }
 
 /* 스무고개 */

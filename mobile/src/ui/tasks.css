@@ -68,7 +68,7 @@ button.mac-chip:active { opacity: .55; }
 .task-chips .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--surface); color: var(--ink-2); font-weight: 600; line-height: 1; }
 /* 홈 섹션 머리의 [목록 ›](그 탭으로): 제목 줄 오른쪽 끝 */
 .home-group h2 { align-items: center; }
-.home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; min-height: max(44px, var(--tap)); padding: 0 2px 0 8px; border: 0; background: none; color: var(--accent); font-size: var(--fs-md); font-weight: 500; }
+.home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; min-height: max(44px, var(--tap)); padding: 0 2px 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 500; }
 /* 내 메모(HomeMemo.jsx): 쓰기 칸 + [저장], 줄은 글(줄바꿈 그대로, 4줄까지) · 고정·때 */
 .memo-new { display: flex; align-items: flex-end; gap: 8px; padding: 6px calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); }
 .memo-input { flex: 1; min-width: 0; min-height: 44px; resize: none; border: .5px solid var(--sep); border-radius: var(--r-md); background: var(--fill, var(--surface)); padding: 10px 12px; font: inherit; font-size: var(--fs-md); line-height: 1.4; color: var(--ink); }
@@ -78,7 +78,7 @@ button.mac-chip:active { opacity: .55; }
 .memo-list li + li .memo-row { border-top: .5px solid var(--sep); }
 .memo-row.pinned { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .memo-text { font-size: var(--fs-md); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.memo-link { color: var(--accent); text-decoration: underline; }
+.memo-link { color: var(--accent-ink); text-decoration: underline; }
 .memo-meta { display: flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-sm); }
 .memo-edit { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 12px; }
 .memo-edit .memo-input { min-height: 140px; }

@@ -6,6 +6,9 @@ const dir = new URL('../src/', import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith('.css'));
 const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = Object.fromEntries(files.map((f) => [f, strip(readFileSync(new URL(f, dir), 'utf8'))]));
+// 색·굵기·괄호 규칙은 하위 폴더(components/ 등)의 CSS 까지 모두 봅니다(글자 크기·둥글기 시험은 예전 범위인 이 폴더 바로 아래 파일만).
+const allFiles = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.css') && f !== 'theme/tokens.css');
+const allCss = Object.fromEntries(allFiles.map((f) => [f, strip(readFileSync(new URL(f, dir), 'utf8'))]));
 const tokens = strip(readFileSync(new URL('theme/tokens.css', dir), 'utf8')); // 색·그림자·둥글기·움직임 토큰(폰과 공용)
 
 // 글자 크기·둥글기·단추 높이는 :root 토큰으로만 씁니다. 아래만 예외입니다(아바타 속 글자, 이모지, 모바일 제목, 막대·표시선).
@@ -68,7 +71,7 @@ const COLORISH = /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|color-mix\(|radial-gradien
 
 test('색 토큰은 theme/tokens.css 에서만 정의: 다른 CSS 의 :root 에는 색 값을 가진 변수가 없음', () => {
   const bad = [];
-  for (const [f, t] of Object.entries(css)) {
+  for (const [f, t] of Object.entries(allCss)) {
     for (const m of t.matchAll(/(?:^|\n)(?:\s*)(:root[^{]*)\{([^{}]*)\}/g)) {
       if (/\s/.test(m[1].trim())) continue; // `:root … .sk` 처럼 부품 안에서만 정하는 값은 대상이 아님
       for (const d of m[2].matchAll(/(--[\w-]+):\s*([^;]+);/g)) if (COLORISH.test(d[2])) bad.push(`${f}: ${m[1].trim()} ${d[1]}`);
@@ -79,7 +82,7 @@ test('색 토큰은 theme/tokens.css 에서만 정의: 다른 CSS 의 :root 에�
 
 test('light-dark( 를 쓰지 않음(폰 iOS 16 의 Safari 가 못 읽음): 밝게는 :root, 어둡게는 :root[data-theme="dark"]', () => {
   assert.doesNotMatch(tokens, /light-dark\(/);
-  for (const [f, t] of Object.entries(css)) assert.doesNotMatch(t, /light-dark\(/, f);
+  for (const [f, t] of Object.entries(allCss)) assert.doesNotMatch(t, /light-dark\(/, f);
   assert.match(tokens, /\n:root \{/);
   assert.match(tokens, /\n:root\[data-theme="dark"\] \{/);
   // 밝게·어둡게가 같은 이름을 모두 가짐: 어두운 쪽에만 있는 색 변수가 없음
@@ -91,7 +94,7 @@ test('light-dark( 를 쓰지 않음(폰 iOS 16 의 Safari 가 못 읽음): 밝�
 
 test('글자 굵기는 600 이하(400·500·600)', () => {
   const bad = [];
-  for (const [f, t] of Object.entries(css)) for (const m of t.matchAll(/font-weight:\s*(\d+)/g)) if (Number(m[1]) > 600) bad.push(`${f}: ${m[1]}`);
+  for (const [f, t] of Object.entries(allCss)) for (const m of t.matchAll(/font-weight:\s*(\d+)/g)) if (Number(m[1]) > 600) bad.push(`${f}: ${m[1]}`);
   assert.deepEqual(bad, []);
 });
 
@@ -115,7 +118,7 @@ test('단추(.btn)는 작은 28·보통 32·큰 40 높이 토큰을 씀', () => 
 });
 
 test('CSS 괄호 짝이 맞음: 남은 } 하나가 그 뒤의 규칙을 모두 무시하게 만듦', () => {
-  for (const [f, s] of Object.entries(css)) {
+  for (const [f, s] of Object.entries(allCss)) {
     let depth = 0;
     for (const [i, ch] of [...s.replace(/"[^"\n]*"|'[^'\n]*'/g, '""')].entries()) {
       if (ch === '{') depth += 1;

@@ -1,5 +1,6 @@
-/* 공용 토큰: Mac 과 폰이 함께 읽는 색·그림자·둥글기·움직임(warm-float).
-   색은 이 파일에서만 정의합니다(test/cssTokens.test.mjs 가 지킴). light-dark() 는 쓰지 않습니다(폰 iOS 16 의 Safari 가 못 읽음).
+/* 공용 토큰: Mac 과 폰이 함께 읽는 색·그림자·둥글기·움직임.
+   색은 이 파일에서만 정의합니다(test/cssTokens.test.mjs 가 지킴). light-dark() 는 쓰지 않습니다(Safari 17.5 부터라 폰 iOS 16 이 못 읽음).
+   color-mix() 로 만든 값은 iOS 16.0·16.1 이 못 읽어서(16.2 부터), 맨 아래 @supports 블록이 같은 값을 고정색으로 다시 정합니다(기본 파랑 기준).
    밝게 = :root, 어둡게 = :root[data-theme="dark"]. data-theme 은 화면(Mac main.jsx · 폰 ui/theme.js)이 붙입니다.
    글자 크기·간격·단추 높이는 Mac 은 px, 폰은 rem 이라 각 styles.css · mobile.css 에 둡니다. */
 :root {
@@ -57,7 +58,7 @@
   --t4-ink: #97392c;
   --t5-bg: #e6dfd4;
   --t5-ink: #554d43;
-  /* 앱 안에서만 쓰는 이름(시안에는 없음): 위 값에서 같은 방향으로 이어 만듦 */
+  /* 앱 안에서만 쓰는 이름: 위 값에서 같은 방향으로 이어 만듦 */
   --tray: #efe9e0;
   --tray-img: radial-gradient(60% 70% at 12% 18%, #f8f3eb, transparent 70%), radial-gradient(55% 60% at 88% 85%, #e4dacd, transparent 70%), radial-gradient(40% 40% at 70% 8%, #e3e8f0, transparent 70%);
   --hover-soft: rgba(31,27,22,.028);
@@ -88,6 +89,13 @@
   --tok-num: #a2501a;
   --tok-prop: #2a51bd;
   --star: #c98a12;
+  /* 설정 › 화면 강조색 견본: 실제 [data-accent] 채움 값과 같음 */
+  --sw-blue: #2563d9;
+  --sw-violet: #6446cc;
+  --sw-green: #1a7a4f;
+  --sw-teal: #0e6e77;
+  --sw-mono: #2a2520;
+  --on-ok: #f5fbf7;
   --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
   --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--bg));
   --accent-line: color-mix(in srgb, var(--accent) 36%, var(--bg));
@@ -184,6 +192,13 @@
   --on-ink: #1f1b16;
   --line-focus: #675f54;
   --danger-bg: #43251e;
+  --sw-blue: #2a65d8;
+  --sw-violet: #6c52d8;
+  --sw-green: #1d8253;
+  --sw-teal: #127a83;
+  --sw-mono: #efe9de;
+  --on-ok: #10231a;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, var(--bg)); /* 어두운 바탕에서는 12% 가 바탕과 거의 구별되지 않아 더 짙게 */
   --danger-hover: color-mix(in srgb, var(--danger) 88%, #fff);
   --code-bg: #25211d;
   --code-ink: #e6dfd2;
@@ -194,7 +209,7 @@
   --violet: #b08ef0;
 }
 
-/* 강조색: 채움(--accent) · 글자로 쓸 때(--accent-ink) · 채움 위 글자(--on-accent) 셋만 정하고 나머지는 위에서 섞어 만듦(R2 에서 9종으로 늘림) */
+/* 강조색: 채움(--accent) · 글자로 쓸 때(--accent-ink) · 채움 위 글자(--on-accent) 셋만 정하고 나머지는 위에서 섞어 만듦 */
 :root[data-accent="violet"] { --accent: #6446cc; --accent-ink: #5a3fba; --on-accent: #faf8ff; }
 :root[data-accent="green"] { --accent: #1a7a4f; --accent-ink: #125c3b; --on-accent: #f5fbf7; }
 :root[data-accent="teal"] { --accent: #0e6e77; --accent-ink: #0d646c; --on-accent: #f4fbfb; }
@@ -203,3 +218,29 @@
 :root[data-theme="dark"][data-accent="green"] { --accent: #1d8253; --accent-ink: #6fd3a3; --on-accent: #f5fbf7; }
 :root[data-theme="dark"][data-accent="teal"] { --accent: #127a83; --accent-ink: #72cfd4; --on-accent: #f4fbfb; }
 :root[data-theme="dark"][data-accent="mono"] { --accent: #efe9de; --accent-ink: #efe9de; --on-accent: #1f1b16; }
+
+/* color-mix() 를 못 읽는 iOS 16.0·16.1 용: 위 color-mix 값과 같은 고정색(강조색별 값이 필요하면 기본 파랑으로 대신함). test/contrast.test.mjs 가 같은 값인지 봅니다. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  :root {
+    --bg-hover: #f2f0ec;
+    --panel-hover-soft: #eee9e1;
+    --found-bg: rgba(37,99,217,0.13);
+    --danger-hover: #ab3828;
+    --accent-hover: #2459be;
+    --accent-soft: #e3e9f3;
+    --accent-line: #afc4ec;
+    --accent-bg: #f0f2f5;
+    --focus-ring: rgba(37,99,217,0.22);
+  }
+  :root[data-theme="dark"] {
+    --bg-hover: #292522;
+    --panel-hover-soft: #272320;
+    --found-bg: rgba(42,101,216,0.13);
+    --danger-hover: #eb816e;
+    --accent-hover: #4677d9;
+    --accent-soft: #1f283d;
+    --accent-line: #21345c;
+    --accent-bg: #1d1e22;
+    --focus-ring: rgba(42,101,216,0.22);
+  }
+}

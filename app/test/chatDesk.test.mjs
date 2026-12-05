@@ -290,7 +290,7 @@ test('막대와 옆 칸: 한 회색 면, 신호등 줄(40px) 아래부터 바닥
   assert.match(styles, /\.rail \{ position: relative; width: 48px;[^}]*background: var\(--side-bg\); padding-bottom: 8px; \}/);
   assert.doesNotMatch(styles.match(/\.rail \{[^}]*\}/)[0], /border-right/);
   assert.match(styles, /\.rail::after \{ content: ''; position: absolute; top: 40px; bottom: 0; right: 0; width: 1px; background: var\(--side-line\);/);
-  // 막대·목록 바탕은 불투명(밝게 #ebe4d9, 어둡게 #24201c), 그 사이 선은 글자색 10%. 값은 theme/tokens.css 에만 있음(warm-float)
+  // 막대·목록 바탕은 불투명(밝게 #ebe4d9, 어둡게 #24201c), 그 사이 선은 글자색 10%. 값은 theme/tokens.css 에만 있음
   const tokens = readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8');
   assert.match(tokens, /--side-bg: #ebe4d9;\n\s+--side-line: rgba\(31,27,22,\.1\);/);
   assert.match(tokens, /--side-bg: #24201c;\n\s+--side-line: rgba\(239,233,222,\.1\);/);

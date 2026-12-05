@@ -13,7 +13,7 @@ test('shell.css 는 interact.css 뒤, loading.css 앞에 불러 같은 부품의
   assert.ok(at('interact.css') > 0 && at('shell.css') > at('interact.css') && at('loading.css') > at('shell.css'));
 });
 
-test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tokens.css 에 정의(warm-float: 크림 / 웜브라운 바탕 + 빛 번짐 세 겹)', () => {
+test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tokens.css 에 정의(크림 / 웜브라운 바탕 + 빛 번짐 세 겹)', () => {
   const tokens = read('src/theme/tokens.css');
   const dark = tokens.slice(tokens.indexOf(':root[data-theme="dark"] {'));
   const light = tokens.slice(0, tokens.indexOf(':root[data-theme="dark"] {'));
@@ -50,9 +50,16 @@ test('막대·대화 목록은 바탕 위에 선 없이, 칸 하나(본문 + 옆
   assert.match(read('electron/main.mjs'), /trafficLightPosition: trafficLights\(process\.getSystemVersion\?\.\(\)\)\.position/); // 자리와 크기는 trafficLights.mjs(OS 버전마다 다름)
   assert.match(css, /\.list-toggle \{ top: 15px; \}/);
   assert.match(css, /\.app\.popout \.room-header \{ padding-left: calc\(var\(--lights-end\) \+ 4px\); \}/); // 별도 창: 머리 줄 내용은 신호등 끝에서 4px 뒤부터(카드가 8px 안쪽)
-  // 창 바탕은 화면이 칠함(warm-float): 창 뒤 비침(vibrancy)은 끄고, 처음 그릴 때 번쩍이지 않게 바탕색을 미리 깖
+  // 창 바탕은 화면이 칠함: 창 뒤 비침(vibrancy)은 끄고, 처음 그릴 때 번쩍이지 않게 바탕색을 미리 깖
   assert.doesNotMatch(read('electron/main.mjs'), /vibrancy: 'sidebar'/);
   assert.match(read('electron/main.mjs'), /backgroundColor: nativeTheme\.shouldUseDarkColors \? WINDOW_BG_DARK : WINDOW_BG_LIGHT/);
+});
+
+test('실행 중 밝기가 바뀌면 모든 창의 바탕색(backgroundColor)도 현재 밝기의 --tray 색으로 바꿈', () => {
+  const main = read('electron/main.mjs');
+  assert.match(main, /nativeTheme\.on\('updated', \(\) => \{ for \(const w of BrowserWindow\.getAllWindows\(\)\) w\.setBackgroundColor\(nativeTheme\.shouldUseDarkColors \? WINDOW_BG_DARK : WINDOW_BG_LIGHT\); \}\);/);
+  assert.match(main, /const WINDOW_BG_LIGHT = '#efe9e0';/);
+  assert.match(main, /const WINDOW_BG_DARK = '#14110f';/);
 });
 
 test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대화 번호), 둥글기는 크기의 30%. 목록·탭·머리 줄·검색이 같이 씀', () => {

@@ -6,8 +6,8 @@
   /* 글자: 시스템 글꼴, 크기는 rem 토큰만 씁니다. */
   --fs-xs: .6875rem; --fs-sm: .75rem; --fs-md: .8125rem; --fs-base: .9375rem; --fs-lg: 1rem; --fs-xl: 1.125rem; --fs-title: 1.25rem; --fs-hero: 2rem;
   /* 둥글기·간격(4px 격자) */
-  /* 둥글기 4단계(폰): 칩·아이콘 칸 8 · 단추·입력칸·안쪽 상자 12 · 카드·설정 묶음·말풍선 16 · 시트 22 */
-  --r-sm: var(--r-ctl); --r-md: var(--r-ctl); --r-lg: var(--r-card); --r-xl: var(--r-panel); --r-pill: 999px; /* 옛 이름은 공용 둥글기(theme/tokens.css)의 별칭 */
+  /* 둥글기 4단계(폰): 칩·아이콘 칸 10(--r-ctl) · 단추·입력칸·안쪽 상자 12 · 카드·설정 묶음·말풍선 16(--r-card) · 시트 20(--r-panel) */
+  --r-sm: var(--r-ctl); --r-md: 12px; --r-lg: var(--r-card); --r-xl: var(--r-panel); --r-pill: 999px; /* 옛 이름은 공용 둥글기(theme/tokens.css)의 별칭 */
   /* 간격은 px 로(1rem 이 기기 글자 크기를 따라 17px 등으로 바뀌어 4px 격자를 벗어났음). rem 은 글자와 누르는 칸에만 씁니다. */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
   --gut: 16px; /* 화면 좌우 여백(4px 격자, 414pt 이상은 20px) */
@@ -44,6 +44,26 @@
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23aaa398' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
+/* color-mix() 를 못 읽는 iOS 16.0·16.1 용 고정색(위 값과 같음, 기본 파랑·공용 토큰 기준) */
+@supports not (color: color-mix(in srgb, red, red)) {
+  :root {
+    --fill: #efe9df;
+    --sep: rgba(31,27,22,0.15);
+    --bar-bg: rgba(253,251,247,0.92);
+    --bar-bg-grouped: rgba(235,228,217,0.84);
+    --press: rgba(31,27,22,0.07);
+    --field: #efe9df;
+  }
+  :root[data-theme="dark"] {
+    --fill: #2a2520;
+    --sep: rgba(239,233,222,0.15);
+    --bar-bg: rgba(28,25,22,0.78);
+    --bar-bg-grouped: rgba(20,17,15,0.84);
+    --press: rgba(239,233,222,0.07);
+    --field: #292520;
+  }
+}
+
 @media (min-width: 414px) { :root { --gut: 20px; } }
 /* 투명도 줄이기를 켜면 반투명 재질 대신 불투명 바탕 */
 @media (prefers-reduced-transparency: reduce) { :root { --material: none; --bar-bg: var(--bg); --bar-bg-grouped: var(--grouped); } }
@@ -61,6 +81,7 @@
 html { font: -apple-system-body; font-family: var(--font); -webkit-text-size-adjust: 100%; }
 @supports not (font: -apple-system-body) { html { font-size: 100%; } }
 * { box-sizing: border-box; }
+b, strong, th, h1, h2, h3, h4, h5, h6 { font-weight: 600; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--ink); line-height: 1.45; word-break: keep-all; overflow-wrap: break-word; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, .selectable, .msg-body, .viewer-text, .mono { -webkit-user-select: text; user-select: text; }
@@ -145,7 +166,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .btn-row .btn { flex: 1; }
 .btn-row.tight { margin: 0; flex: none; }
 .btn-row.tight .btn { flex: none; }
-.link-btn { background: none; border: 0; color: var(--accent-ink); padding: .4rem .25rem; min-height: var(--tap); font-weight: 600; }
+.link-btn { background: none; border: 0; color: var(--accent-ink); padding: .4rem .25rem; min-height: var(--tap); font-weight: 500; }
 /* 처리 중 단추: 앞 아이콘 자리를 스피너(.spin, 공용 @app/loading.css)가 대신해요. 비활성 흐림(.45)이 스피너까지 흐리지 않게 처리 중에는 흐리지 않아요. */
 .btn[aria-busy="true"] > svg { display: none; }
 .btn[aria-busy="true"]:disabled { opacity: 1; }
@@ -247,7 +268,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .room-row:active { background: var(--press); }
 .room-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .12rem; }
 .room-line { display: flex; align-items: center; gap: .35rem; min-width: 0; }
-.room-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
+.room-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-lg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
 .room-row.unread .room-name { font-weight: 600; }
 .room-flag { flex: none; color: var(--muted); }
 .room-flag.star { color: var(--warn); }
@@ -1011,7 +1032,7 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .stage-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .stage-list small { color: var(--sub); font-size: var(--fs-sm); text-align: right; }
 .role-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
-.role-chip { min-height: 2.75rem; padding: 0 .9rem; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-md); font-weight: 600; }
+.role-chip { min-height: 2.75rem; padding: 0 .9rem; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-md); font-weight: 500; }
 .role-chip.on { background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 0 0 1.5px var(--accent); font-weight: 600; }
 .role-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
 .role-people li { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
@@ -1110,8 +1131,7 @@ ul.picked { margin: 0; list-style: none; }
 .accent-dot { width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
 .accent-swatch[aria-checked="true"] { color: var(--ink); font-weight: 600; }
 .accent-swatch[aria-checked="true"] .accent-dot { box-shadow: 0 0 0 2px var(--ink); }
-.accent-blue .accent-dot { background: #2f5bd3; } .accent-violet .accent-dot { background: #6447c8; } .accent-green .accent-dot { background: #1b7a50; } .accent-teal .accent-dot { background: #0e6f78; } .accent-mono .accent-dot { background: #242622; }
-:root[data-theme="dark"] .accent-blue .accent-dot { background: #7c9df3; } :root[data-theme="dark"] .accent-violet .accent-dot { background: #a491f2; } :root[data-theme="dark"] .accent-green .accent-dot { background: #5cc995; } :root[data-theme="dark"] .accent-teal .accent-dot { background: #55c2c8; } :root[data-theme="dark"] .accent-mono .accent-dot { background: #e6e5df; }
+.accent-blue .accent-dot { background: var(--sw-blue); } .accent-violet .accent-dot { background: var(--sw-violet); } .accent-green .accent-dot { background: var(--sw-green); } .accent-teal .accent-dot { background: var(--sw-teal); } .accent-mono .accent-dot { background: var(--sw-mono); }
 
 /* ================= 2026-11 시각 개편(실기기 검토: "구식 느낌") — 목록·찾기·칩·배지 =================
    한 문법: [앞머리] [제목 16/600 + 미리보기 두 줄] [오른쪽 위 시각, 아래 배지]. 선은 글 시작선부터 0.5px. 찾기·칩은 테두리 없는 채움. */
@@ -1132,7 +1152,7 @@ ul.picked { margin: 0; list-style: none; }
 .room-row .avatar.lg { width: 48px; height: 48px; margin-top: 1px; font-size: 1.125rem; }
 .room-main { gap: 2px; padding-top: 2px; }
 .room-line { align-items: flex-start; }
-.room-name { font-size: var(--fs-base); font-weight: 600; letter-spacing: -.01em; }
+.room-name { font-size: var(--fs-base); font-weight: 500; letter-spacing: -.01em; }
 .room-row.unread .room-name { font-weight: 600; }
 .room-when { font-size: var(--fs-sm); padding-top: 1px; }
 .room-preview { font-size: var(--fs-sub); line-height: 1.38; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
