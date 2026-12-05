@@ -10,8 +10,8 @@
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
   --ring: 0 0 0 3px var(--focus-ring); /* 입력칸 포커스 고리 */
   --side-w: 264px; /* 두 번째 칸(대화 목록·에이전트 목록)의 처음 너비. 경계를 끌어 바꾸면 App 이 .app 에 지금 너비를 덮어씁니다(두 화면이 같은 값) */
-  --tab-h: 40px; /* 탭 줄 높이(대화·에이전트 화면 같음). 탭(40px)이 아래 구분선(1px, 막대 안쪽 그림자)까지 덮음 */
-  --head-h: 52px; --head-pad: 18px; /* 머리 줄: 높이와 제목 왼쪽 여백(채널·패널·홈 대화·대화 정보가 같은 선에서 시작) */ /* 입력칸·검색칸(창 안)·읽기 전용 칸. 목록 위 검색칸은 --h-sm, 줄 안의 작은 단추는 --h-xs */
+  --tab-h: 44px; /* 탭 줄 높이(대화·에이전트 화면 같음). 탭(40px)이 아래 구분선(1px, 막대 안쪽 그림자)까지 덮음 */
+  --head-h: 56px; --head-pad: 18px; /* 머리 줄: 높이와 제목 왼쪽 여백(채널·패널·홈 대화·대화 정보가 같은 선에서 시작) */ /* 입력칸·검색칸(창 안)·읽기 전용 칸. 목록 위 검색칸은 --h-sm, 줄 안의 작은 단추는 --h-xs */
   --found-ms: 3.2s;
   --col: 760px;
 }
@@ -400,7 +400,7 @@ input[type="checkbox"], input[type="radio"] {
 
 /* ---------- 방 머리 ---------- */
 .room-header {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 5; height: 52px;
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5; height: var(--head-h);
   display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px 0 var(--head-pad);
   background: color-mix(in srgb, var(--bg) 92%, transparent); /* 뒤 말풍선이 얼룩처럼 비치지 않게 거의 불투명(점검: 78%) */
   -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
@@ -434,11 +434,11 @@ input[type="checkbox"], input[type="radio"] {
 .head-btn:hover { background: var(--hover); }
 .head-btn.on { background: var(--active); }
 .head-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 1px; }
-.conn-strip { position: absolute; top: 52px; left: 0; right: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 7px; height: 28px; background: var(--chip); color: var(--sub); font-size: var(--fs-sm); transition: background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft); }
+.conn-strip { position: absolute; top: var(--head-h); left: 0; right: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 7px; height: 28px; background: var(--chip); color: var(--sub); font-size: var(--fs-sm); transition: background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft); }
 .conn-strip.long { background: var(--warn-bg); color: var(--warn-ink); } /* 15초 넘게 못 붙음: 까닭과 [지금 다시 연결](ConnStrip.jsx) */
 
 /* ---------- 대화 ---------- */
-.thread { flex: 1; overflow-y: auto; padding-top: 52px; scrollbar-gutter: stable both-edges; }
+.thread { flex: 1; overflow-y: auto; padding-top: var(--head-h); scrollbar-gutter: stable both-edges; }
 .thread.offline { padding-top: 84px; } /* 끊김 띠(위에 겹쳐 뜸)가 첫 줄을 덮지 않게 */
 .thread-inner { max-width: calc(var(--col) + 48px); margin: 0 auto; padding: 16px var(--cmp-gutter) 10px; min-height: 100%; display: flex; flex-direction: column; }
 .thread-inner > .empty { padding-bottom: 80px; }
@@ -2598,7 +2598,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 
 /* 열린 대화가 없을 때(작업을 끈 상태) */
 .empty-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); } /* 탭 없는 빈 화면도 대화 본문·접힌 막대와 같은 바탕 */
-.empty-main-top { height: 52px; flex: none; }
+.empty-main-top { height: var(--head-h); flex: none; }
 .empty-main .empty { flex: 1; }
 
 .pick { display: flex; flex-direction: column; gap: 8px; }

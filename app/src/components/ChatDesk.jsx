@@ -223,7 +223,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
                               onClick={() => { act({ type: 'select', pane: pid, room }); focusChatInput(); }} onKeyDown={(e) => tabKey(e, pid, i)}>
                               {row?.dm || entryOf(room)?.snap?.room?.dm
                                 ? <Avatar id={(row?.dm || entryOf(room).snap.room.dm).userId} name={name} size="xs" />
-                                : <RoomTile id={room} title={name} size={18} />}
+                                : <RoomTile id={room} title={name} size={16} />}
                               <span className="desk-tab-name">{name}</span>
                               {unread > 0 && <small className="chat-tab-badge" aria-label={`안 읽은 메시지 ${unread}개`}>{unread > 99 ? '99+' : unread}</small>}
                             </button>
