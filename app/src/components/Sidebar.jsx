@@ -8,7 +8,7 @@ import RoomMenu from './RoomMenu.jsx';
 import { SpaceTile } from './SpaceSwitcher.jsx';
 import { foldKey, foldedBadge, spaceGroups } from '../lib/spaceGroups.js';
 import { freezeOrder } from '../lib/roomCache.js';
-import { ALL_GROUP, filterByGroup, groupUnread } from '../lib/chatGroups.js';
+import { ALL_GROUP, filterByGroup, groupLists, groupUnread } from '../lib/chatGroups.js';
 import { groupsForList, homeSections, kindIndex, listGroupSel, roomKind } from '../lib/navLists.js';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
@@ -150,9 +150,10 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null, quick = null }) {
   const [showArchived, setShowArchived] = useState(false);
-  const [secFold, setSecFold] = useState({}); // 즐겨찾기·채널·다이렉트 메시지 묶음의 접힘(이 화면에서만)
-  const secOpen = (k) => !secFold[k];
-  const toggleSec = (k) => setSecFold((f) => ({ ...f, [k]: !f[k] }));
+  const [secFold, setSecFold] = useState({}); // 즐겨찾기·채널·다이렉트 메시지 묶음의 접힘(이 화면에서만, 목록마다 따로)
+  // 접힘은 목록마다 따로예요(채널 목록의 '다이렉트 메시지'를 접어도 다이렉트 메시지 목록은 그대로): 키는 '목록:묶음'
+  const secOpen = (k) => !secFold[`${list}:${k}`];
+  const toggleSec = (k) => setSecFold((f) => ({ ...f, [`${list}:${k}`]: !f[`${list}:${k}`] }));
   const [folds, setFolds] = useState({}); // 공간 묶음의 접힘: 공간 번호 → 접힘 여부(처음 읽은 뒤에는 이 값을 씁니다)
   // 마우스를 방 목록에 올려 둔 동안은 줄 순서를 고정합니다(새 글이 와서 누르려던 줄이 밀리지 않게). 벗어나면 최근 글 순서로 돌아갑니다.
   const [frozen, setFrozen] = useState(null);
@@ -180,11 +181,11 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 즐겨찾는 그룹은 목록마다 따로(lib/navLists.js): 채널 목록은 채널만 담긴 것으로, 다이렉트 메시지 목록은 다이렉트 메시지만 담긴 것으로 보여요.
   const kindOf = kindIndex([...(roomList || []), ...(archived || [])]);
   const groupKind = list === 'dm' ? 'dm' : 'channel';
-  const shownGroups = list === 'channel' ? chatGroups : list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : []; // 채널 단추의 목록은 섞인 그룹도 모두
+  const shownGroups = list === 'channel' ? chatGroups.filter((g) => groupLists(g, kindOf).includes('channel')) : list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : []; // 채널 단추의 목록은 섞인 그룹도 보이고, 다이렉트 메시지만 든 그룹은 칩에서 빠져요(시안 GROUPS, 칩 한 줄 유지)
   const groupSel = listGroupSel(shownGroups, list === 'dm' ? dmGroupSel : chatGroupSel);
   const selectGroup = list === 'dm' ? onDmGroupSel : onChatGroupSel;
   // ⌥↑↓ 가 화면에 보이는 순서(지금 목록·고정·정렬 반영)로 옮기게 App 에 알립니다. 이름순이면 그 순서를 고정 순서로 넘겨요.
-  if (navRef) navRef.current = { frozen: frozen || (sort === 'recent' ? null : sorted.map((r) => r.id)), key: '', list, recent, groups: chatGroups, groupSel, secFold };
+  if (navRef) navRef.current = { frozen: frozen || (sort === 'recent' ? null : sorted.map((r) => r.id)), key: '', list, recent, groups: chatGroups, groupSel, secFold: { fav: !!secFold[`${list}:fav`], ch: !!secFold[`${list}:ch`], dm: !!secFold[`${list}:dm`] } };
   // 사이드바를 숨기면(내려감) 숨기기 전 고정 순서를 지웁니다. 숨긴 동안 키보드 이동은 기본 순서를 따릅니다.
   useEffect(() => () => { if (navRef) navRef.current = { frozen: null, key: '' }; }, [navRef]);
   const isFolded = (id) => (id in folds ? folds[id] : readFold(id));
@@ -289,7 +290,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            {plain.length > 0 && <SecLabel label="채널" n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} onAdd={onNew} addLabel="새 채널" addKeys="⌘N" />}
+            <SecLabel label="채널" n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} onAdd={onNew} addLabel="새 채널" addKeys="⌘N" />
             {!secOpen('ch') ? null : grouped ? groups.filter((g) => g.rooms.length > 0).map((g) => {
               const folded = isFolded(g.space.id);
               const name = g.space.isDefault ? '전체 워크스페이스' : g.space.name;
@@ -308,7 +309,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
                 </React.Fragment>
               );
             }) : plain.map(row)}
-            {plainDms.length > 0 && <SecLabel label="다이렉트 메시지" n={plainDms.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />}
+            <SecLabel label="다이렉트 메시지" n={plainDms.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />
             {secOpen('dm') && plainDms.map(row)}
             {/* 방 목록을 받는 중이거나 받지 못했으면 "참여한 채널이 없어요" 대신 그 상태를 보입니다. */}
             {/* 불러오는 중: 줄 모양의 뼈대예요. 300ms 뒤부터 빛이 위에서 아래로 지나가요(loading.css 의 .sk). 화면 읽기에는 글로 알려요. */}
@@ -336,7 +337,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            {plain.length > 0 && <SecLabel label="다이렉트 메시지" n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />}
+            <SecLabel label="다이렉트 메시지" n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />
             {secOpen('dm') && plain.map(row)}
             {loadingRows && skeleton}
             {failedRows && failed}

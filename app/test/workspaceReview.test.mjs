@@ -22,7 +22,7 @@ import * as e2ee from '../core/e2ee.mjs';
 import { josa, cantUseText } from '../src/lib/format.js';
 import { AGENT_PLATFORMS } from '../electron/agentPlatforms.mjs';
 import { RemoteAi, publicWorkspace } from '../electron/remoteAi.mjs';
-import { openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { openSigned as openFromSelf, sealSigned as sealToSelf } from '../core/remote.mjs';
 import { accessVerdict, sweepWorkspaces } from '../electron/roomPurge.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
@@ -176,7 +176,7 @@ test('닫기 확인 창 글: 지워지는 것·남는 것·변경 파일·무시
 
 test('서버 동기화: 서버가 작업 공간을 모르면 올리지 않고, 시작 때 맞추기는 이 Mac 이 올린 줄만 지움', async () => {
   const pair = e2ee.generateKeyPair();
-  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const sent = [];
   const off = new WorkspaceSync({ api: async (...a) => { sent.push(a); return {}; }, me: () => meKey, record: () => ({ mode: 'direct' }), enabled: () => false });
   assert.equal(await off.push(3), 'skip');
@@ -215,7 +215,7 @@ test('작업 공간은 [작업 공간 열기]로만 생겨요: 폰(옛 폰의 ro
     const attach = () => { attached += 1; return null; };
     // RemoteAi 를 거친 실제 결과(옛 폰은 이 글을 그대로 보여요)
     const pair = e2ee.generateKeyPair();
-    const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey };
+    const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
     const sent = [];
     const r = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, prefs: () => ({ remoteAi: true, remoteApprovals: true }), timers: { set: (fn) => ({ fn }), clear: () => {} },
       deps: { roomAsk: async (roomId, text) => h.orch.askFromPhone(roomId, text, attach) }, log: { info() {}, warn() {}, error() {} } });
@@ -251,7 +251,7 @@ test('방 정리 길(재검토 R5·R6): 들어갈 수 없다는 분명한 답(40
 
 test('두 Mac(재검토 R3): 서버 줄이 다른 Mac 의 것이면 덮지도 지우지도 않고, 그 Mac 이름과 함께 열기를 거절·패널에 알림', async () => {
   const pair = e2ee.generateKeyPair();
-  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const rowOf = (device, deviceName, rev = 1) => ({ exists: true, rev, state: 'idle', sealed: sealAtRest(workspaceShown({ mode: 'worktree' }, { device, deviceName }), meKey, { key: 'ws:3', rev }) });
   let row = rowOf('mac-b', '윤의 MacBook Air');
   const calls = [];
@@ -349,7 +349,7 @@ function fakeRows() {
 
 test('넘겨받기: 확인 창을 거친 열기만 다른 Mac 의 줄을 한 번 덮고, 넘겨받은 뒤 옛 Mac 이 다시 붙거나 닫아도 새 줄을 덮거나 지우지 않아요', async () => {
   const pair = e2ee.generateKeyPair();
-  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const srv = fakeRows();
   const recA = { mode: 'worktree', state: 'idle' };
   let recB = null;
@@ -389,7 +389,7 @@ test('넘겨받기: 확인 창을 거친 열기만 다른 Mac 의 줄을 한 번
 
 test('넘겨받기 승인은 레코드에 남아, 오프라인으로 PUT 이 실패하고 오래 지나 다시 붙어도 그 Mac 의 줄만 덮고 성공하면 지워요(3a-2 C1)', async () => {
   const pair = e2ee.generateKeyPair();
-  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const srv = fakeRows();
   const macA = new WorkspaceSync({ api: srv.api, me: () => meKey, record: () => ({ mode: 'worktree', state: 'idle' }), enabled: () => true, device: () => 'dev-a', deviceName: () => '옛 MacBook' });
   assert.equal(await macA.push(3), 'put');
@@ -432,7 +432,7 @@ test('넘겨받기 승인은 레코드에 남아, 오프라인으로 PUT 이 실
 test('넘겨받기 승인은 확인 창에서 본 줄이 그대로일 때만 써요: 그 Mac 이 그사이 다시 올렸거나 7일이 지나면 덮지 않고 승인을 지워 다시 확인(3a-2 C1)', async () => {
   const { TAKEOVER_MS } = await import('../electron/workspaceSync.mjs');
   const pair = e2ee.generateKeyPair();
-  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const meKey = { userId: 7, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   for (const how of ['changed', 'expired']) {
     const srv = fakeRows();
     const macA = new WorkspaceSync({ api: srv.api, me: () => meKey, record: () => ({ mode: 'worktree', state: 'idle' }), enabled: () => true, device: () => 'dev-a', deviceName: () => '옛 MacBook' });
@@ -491,7 +491,7 @@ test('넘겨받기 열기: Mac 의 확인 창에서만, 취소하면 열지 않�
   try {
     h2.orch.workspaceOwner = async () => other;
     const pair = e2ee.generateKeyPair();
-    const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey };
+    const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
     const sent = [];
     const r = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, prefs: () => ({ remoteAi: true, remoteApprovals: true }), timers: { set: (fn) => ({ fn }), clear: () => {} },
       deps: { wsOpen: async (roomId, carry) => { await h2.orch.openWorkspace(roomId, { carry: carry === true }); return publicWorkspace(h2.orch.workspaceInfo(roomId)); } }, log: { info() {}, warn() {}, error() {} } });

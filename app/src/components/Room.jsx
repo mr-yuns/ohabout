@@ -174,7 +174,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
               <span className="room-nrow">
                 <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
                 {canRename && fit.rename && <IconButton className="room-title-edit" label="채널 이름 바꾸기" onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
-                {info.favorite && <span className="head-meta fav" aria-label="즐겨찾기"><Icon.Star size={14} /></span>}
+                {info.favorite && !room.dm && <span className="head-meta fav" aria-label="즐겨찾기"><Icon.Star size={14} /></span>}
                 {room.questionContext && <span className="head-meta" title="질문 조사 때 최근 메시지를 참고하는 채널이에요."><Icon.Bot size={14} /></span>}
                 {info.muted && <span className="head-meta" title="알림 꺼짐 · 멘션과 질문은 알려요"><Icon.BellOff size={14} /></span>}
                 {room.kind === 'feature' && (

@@ -3335,7 +3335,7 @@ export default function App() {
   if (fns.rooms !== rooms || fns.archived !== archived) {
     const all = rooms;
     const arch = archived;
-    Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.title || '알 수 없는 곳'; } });
+    Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.dm?.name || r?.title || '알 수 없는 곳'; } });
   }
   const okKey = `${space?.id ?? ''}|${space?.isDefault ? 1 : 0}|${spaceRooms.map((r) => r.id).join(',')}`;
   if (fns.key !== okKey) {

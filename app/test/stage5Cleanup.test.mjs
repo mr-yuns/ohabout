@@ -12,7 +12,7 @@ import { REMOTE_OPS, RemoteAi, publicWorkspace, slimEntry } from '../electron/re
 import { cleanRecord } from '../electron/workspace.mjs';
 import { seenSeq, journalId } from '../electron/workspaceJournal.mjs';
 import { decisionDrafts, taskFiles } from '../src/lib/aiTask.js';
-import { sealToSelf, openFromSelf } from '../core/remote.mjs';
+import { sealSigned as sealToSelf, openSigned as openFromSelf } from '../core/remote.mjs';
 import * as e2ee from '../core/e2ee.mjs';
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -83,7 +83,7 @@ test('옛 기록 읽기(Mac 화면): 옛 맡긴 일 카드는 상태마다 깨�
 
 test('옛 기록 읽기(폰 room.log): 옛 맡긴 일 줄·옛 구분 줄·모르는 줄·빈 줄이 섞여도 쪽을 돌려주고, 폰이 그리지 않는 줄(맡긴 일·모르는 줄)은 Mac 이 빼고 보냄', async () => {
   const pair = e2ee.generateKeyPair();
-  const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const sent = [];
   const log = [
     { id: 'a', type: 'aitask', status: 'pending', at: 'x', origin: { id: 5, text: '옛 일' }, result: { text: '옛 결과' }, taskSession: { ai: 'claude', id: 'SECRET-S' } },

@@ -178,6 +178,7 @@ function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
  * @param {Map<number, object>} p.byId 받아 둔 글(답장 원문을 찾음)
  * @param {Map<number, object>} p.people 구성원 번호 → 프로필(아바타 색·사진)
  * @param {boolean} p.cont 바로 앞 글과 같은 사람이 이어 쓴 글(이름·아바타·시각 생략)
+ * @param {boolean} p.afterDraft 판정 요청 카드의 바로 앞 글이 이 요청의 봇 답(meta.draftId)일 때만 머리를 빼요
  * @param {boolean} p.replyAbove 바로 위 글에 답한 글(답장 머리를 그리지 않음, 원칙 6장 "바로 위 글을 다시 인용하지 않음")
  * @param {{ question?: boolean, decision?: boolean }} p.mine 이 글이 나를 기다리는지(my-turn 기준)
  */
@@ -244,7 +245,7 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
   );
 }
 
-function Message({ m, room, roomId, place = null, canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onClose, onJump, onProfile, onRetry, onDiscard }) {
+function Message({ m, room, roomId, place = null, canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onClose, onJump, onProfile, onRetry, onDiscard }) {
   // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
   // 실패하면 그 자리에서 빨간 안내 + [다시 보내기]·[삭제]. 메뉴·반응·답장 밀기는 받은 뒤에 생겨요.
   const pending = m.pending || null;
@@ -293,7 +294,8 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const avatarNode = m.authorId && onProfile && !svcMeta ? <button type="button" className="avatar-btn" aria-label={`${m.authorName} 프로필 보기`} onClick={() => onProfile(profilePerson)}>{avatar}</button> : avatar;
   const decided = m.kind === 'decision' ? OUTCOME_TONE[m.meta?.outcome] : '';
   // 판정 요청 카드는 바로 위 봇 답에 이어 머리(아바타·이름·시각) 없이 그 글 안의 카드처럼 그려요(시안 m.room). 판정 요청은 봇 답을 쓴 사람이 아니라 판정할 사람 이름으로 올라와 글쓴이가 달라도 같아요. 그 밖의 카드는 늘 머리가 있어요.
-  const solo = root || (m.kind === 'decision_request' ? false : !cont || card);
+  // 바로 앞 글이 이 요청이 달린 봇 답(meta.draftId, 서버가 정함)일 때만 머리를 빼요. 다른 글 뒤·날짜 선·새 메시지 선 뒤·이전 글 경계·봇 답이 지워진 때는 머리를 보여요.
+  const solo = root || (m.kind === 'decision_request' ? !afterDraft : !cont || card);
   // 내가 직접 쓴 일반 글(카드가 아닌 글)은 오른쪽 말풍선. 스레드 화면은 Mac 처럼 모두 왼쪽 그대로 둡니다.
   // 대화방 게임 카드(본문 대신 카드, Mac 과 같은 틀). 내 글이어도 말풍선이 아닌 카드라 왼쪽 줄로 그려요.
   const game = m.kind === 'chat' && !m.deleted && !m.locked && m.meta?.game?.type ? m.meta.game : null;

@@ -150,8 +150,9 @@ test('키보드 순서(sidebarOrder)는 지금 보이는 목록의 순서: 홈·
   // 고른 그룹: 그 목록의 종류만, 목록 순서대로
   const groups = [{ id: 'g2', name: '디자인', roomIds: [10, 4, 2] }];
   assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups, groupSel: 'g2' }), [2, 4, 10]); // 합친 목록은 섞인 그룹의 다이렉트 메시지도 보여요
-  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups: [{ id: 'd-g1', name: '자주', roomIds: [10, 11] }], groupSel: 'd-g1' }), [10, 11]); // 다이렉트 메시지 전용 그룹 칩
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups: [{ id: 'd-g1', name: '자주', roomIds: [10, 11] }], groupSel: 'd-g1' }), [1, 2, 3, 4, 10, 11]); // 다이렉트 메시지만 든 그룹은 채널 목록 칩에 없어 전체 순서
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm', groups, groupSel: 'g2' }), [10]);
+  assert.deepEqual(sidebarOrder(rooms, { list: 'dm', secFold: { dm: true } }), [11]); // 다이렉트 메시지 목록도 접은 묶음을 건너뜀
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm', groups, groupSel: 'gone' }), [11, 10]);
   // 전체 워크스페이스: 채널은 워크스페이스 묶음 순서, 접은 묶음은 뺌
   const spaces = [{ id: 1, isDefault: true, name: '전체' }, { id: 2, name: 'A' }, { id: 3, name: 'B' }];

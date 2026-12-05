@@ -1,6 +1,7 @@
 // 키보드로 방 오가기(⌥↑·⌥↓, ⌥⇧↑·⌥⇧↓, ⌘[·⌘], ⌘1~9)의 순수 계산. 시험: test/aiPanel.test.mjs
 import { spaceGroups } from './spaceGroups.js';
 import { groupsForList, homeSections, kindIndex } from './navLists.js';
+import { groupLists } from './chatGroups.js';
 
 /**
  * 사이드바에 보이는 순서의 방 번호. list 는 지금 둘째 칸 목록(lib/workspace.js LISTS)이고, components/Sidebar.jsx 의 묶음 순서와 같아요.
@@ -24,7 +25,7 @@ export function sidebarOrder(rooms, { space = null, spaces = [], folded = () => 
     return [...unread, ...seen].map((r) => r.id);
   }
   if (list === 'channel') {
-    const group = groupSel ? groups.find((g) => g.id === groupSel) : null;
+    const group = groupSel ? groups.find((g) => g.id === groupSel && groupLists(g, kindIndex(rooms)).includes('channel')) : null; // 다이렉트 메시지만 든 그룹은 채널 목록에 칩이 없어요
     if (group) {
       const set = new Set(group.roomIds);
       return joined.filter((r) => set.has(r.id)).map((r) => r.id);
@@ -37,7 +38,7 @@ export function sidebarOrder(rooms, { space = null, spaces = [], folded = () => 
       const set = new Set(group.roomIds);
       return joined.filter((r) => set.has(r.id)).map((r) => r.id);
     }
-    return [...joined.filter((r) => r.dm && r.favorite), ...joined.filter((r) => r.dm && !r.favorite)].map((r) => r.id);
+    return [...(secFold.fav ? [] : joined.filter((r) => r.dm && r.favorite)), ...(secFold.dm ? [] : joined.filter((r) => r.dm && !r.favorite))].map((r) => r.id);
   }
   const favorites = (rooms || []).filter((r) => r.favorite);
   const dms = joined.filter((r) => !r.favorite && r.dm);

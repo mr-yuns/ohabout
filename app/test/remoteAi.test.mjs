@@ -2,12 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
-import { openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
 import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace } from '../electron/remoteAi.mjs';
 
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const PHONE = 'a'.repeat(24);
 const PHONE2 = 'b'.repeat(24);
 
@@ -284,7 +284,7 @@ test('받는 규칙: 재전송·방향이 다른 것·변조·다른 사람 것�
   const stale = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, ME, { dir: 'p2m', at: Date.now() - 6 * 60e3 });
   await t.r.onMessage({ type: 'remote', ...stale, fromSid: PHONE });
   const other = e2ee.generateKeyPair();
-  const foreign = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, { userId: 3, publicKey: other.publicKey }, { dir: 'p2m' });
+  const foreign = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, { userId: 3, publicKey: other.publicKey, ...e2ee.generateSignKeyPair() }, { dir: 'p2m' });
   await t.r.onMessage({ type: 'remote', ...foreign, fromSid: PHONE });
   await t.r.onMessage({ type: 'remote', id: 'x', body: 'junk' });
   assert.equal(t.calls.length, 1);
@@ -762,4 +762,82 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   assert.match(block, /search\.find\(cleanText\(query, 200, '찾을 말'\), spaceId == null \? null : idNo\(spaceId, '워크스페이스 번호'\), 20\)/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
   assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
+});
+
+// ---------- 보낸 기기의 서명(core/remote.mjs sealSigned·openSigned)
+function signedSetup(opts = {}) {
+  const sent = [];
+  const lines = [];
+  const calls = [];
+  const r = new RemoteAi({
+    send: (m) => sent.push(m), me: () => ME, device: () => 'mac-dev-1', prefs: () => ({ remoteAi: true, remoteApprovals: true }),
+    deps: { info: async () => ({ device: 'MacBook', ais: [], folders: [], defaultFolder: '' }), soloStart: async (ai, folder) => { calls.push(['soloStart', ai, folder]); return 'claude:n1'; } },
+    timers: { set: () => ({}), clear: () => {} }, log: { info: (c, m) => lines.push(m), warn: (c, m) => lines.push(m), error: (c, m) => lines.push(m) }, ...opts,
+  });
+  const send = async (body, id, from = PHONE) => r.onMessage({ type: 'remote', id, fromSid: from, body });
+  const replies = () => sent.map((m) => ({ sid: m.toSid || null, ...openSigned(m.body, ME, { id: m.id, dir: 'm2p' }) }));
+  return { r, calls, lines, send, replies };
+}
+const START = { op: 'solo.start', args: { ai: 'claude', folder: '' } };
+
+test('서명: Mac 이 보내는 결과·이벤트에는 이 Mac 의 서명과 기기 번호가 붙음', async () => {
+  const t = signedSetup();
+  const q = sealToSelf({ op: 'info', args: {} }, ME, { dir: 'p2m' });
+  await t.send(q.body, q.id);
+  const [reply] = t.replies();
+  assert.equal(reply.signed, true);
+  assert.equal(reply.from, 'mac-dev-1');
+  assert.equal(reply.value.ok, true);
+});
+
+test('서명 없는 요청(서버가 내 공개 열쇠로 잠가 만든 것·옛 폰)은 기본으로 실행하지 않고, 폰 앱 업데이트 코드를 그 폰에만 돌려줌', async () => {
+  const t = signedSetup();
+  for (const op of REMOTE_OPS.filter((o) => ['solo.start', 'approval.respond', 'ask.start', 'ask.find', 'solo.send', 'ws.open'].includes(o))) {
+    const q = sealUnsigned({ op, args: { ai: 'claude', folder: '', question: 'x', query: 'x', id: 1, answer: 'once', roomId: 1, key: 'claude:k', text: 'x' } }, ME, { dir: 'p2m' });
+    await t.send(q.body, q.id);
+    const reply = t.replies().find((m) => m.value.re === q.id);
+    assert.equal(reply.sid, PHONE);
+    assert.deepEqual(reply.value.error, { code: 'phone_update', message: '폰 앱을 업데이트해 주세요.' }, op);
+  }
+  assert.deepEqual(t.calls, [], '실행부에 닿지 않음');
+  assert.ok(t.lines.every((l) => !l.startsWith('원격 요청:')), '요청 종류 기록도 남기지 않음');
+});
+
+test('서명이 틀린 요청(다른 서명 열쇠·지어낸 서명)은 답도 없이 버리고, 실행하지 않음', async () => {
+  const t = signedSetup();
+  const evil = sealToSelf(START, { ...ME, ...e2ee.generateSignKeyPair() }, { dir: 'p2m', to: 'mac-dev-1' });
+  await t.send(evil.body, evil.id);
+  const fake = sealUnsigned({ ...START, s: { v: 1, from: '', to: 'mac-dev-1', sig: 'A'.repeat(86) } }, ME, { dir: 'p2m' });
+  await t.send(fake.body, fake.id);
+  assert.deepEqual(t.calls, []);
+  assert.deepEqual(t.replies(), []);
+  assert.equal(t.lines.filter((l) => l.includes('bad_signature')).length, 2);
+});
+
+test('받는 기기: 이 Mac 으로 서명된 요청만 실행, 다른 Mac 용은 mac_changed, 받는 기기가 비어 있는 것은 info 만', async () => {
+  const t = signedSetup();
+  const other = sealToSelf(START, ME, { dir: 'p2m', to: 'mac-dev-2' });
+  await t.send(other.body, other.id);
+  assert.equal(t.replies().find((m) => m.value.re === other.id).value.error.code, 'mac_changed');
+  const unbound = sealToSelf(START, ME, { dir: 'p2m' });
+  await t.send(unbound.body, unbound.id);
+  assert.equal(t.replies().find((m) => m.value.re === unbound.id).value.error.code, 'mac_changed', '기기 번호 없이는 새 대화를 시작하지 못함');
+  const info = sealToSelf({ op: 'info', args: {} }, ME, { dir: 'p2m' });
+  await t.send(info.body, info.id);
+  assert.equal(t.replies().find((m) => m.value.re === info.id).value.ok, true, 'info 는 기기 번호를 알아내는 첫 요청이라 받음');
+  assert.deepEqual(t.calls, []);
+  const mine = sealToSelf(START, ME, { dir: 'p2m', to: 'mac-dev-1' });
+  await t.send(mine.body, mine.id);
+  await t.send(mine.body, mine.id);
+  assert.deepEqual(t.calls, [['soloStart', 'claude', '']], '이 Mac 용은 한 번만 실행');
+});
+
+test('호환 기간(requireSigned: false): 서명 없는 요청도 실행하지만 틀린 서명은 여전히 버림', async () => {
+  const t = signedSetup({ requireSigned: false });
+  const old = sealUnsigned(START, ME, { dir: 'p2m' });
+  await t.send(old.body, old.id);
+  assert.deepEqual(t.calls, [['soloStart', 'claude', '']]);
+  const bad = sealUnsigned({ ...START, s: { v: 1, from: '', to: '', sig: 'A'.repeat(86) } }, ME, { dir: 'p2m' });
+  await t.send(bad.body, bad.id);
+  assert.equal(t.calls.length, 1);
 });

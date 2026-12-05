@@ -7,6 +7,7 @@ import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { GameCard } from './Game.jsx';
 import { Markdown } from '../lib/markdown.jsx';
+import { SvcAvatar } from './ServiceBotParts.jsx';
 import { aiLabelOf, platformTone, DECISION_KIND, deletedLine, OUTCOME_TONE, clock, dateText, josa, linksOf, outcomeLabel, shortWhen, mailId } from '../lib/format.js';
 import { MessageFiles } from './Attach.jsx';
 import { dueInfo } from '../lib/myTurn.js';
@@ -1240,7 +1241,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
       {picking && <PickBox state={pickMark} />}
       {/* 오른쪽에 두는 내 글은 아바타 대신 보낸 시각(보내는 중이면 시계)을 글 왼쪽 아래에 둡니다. */}
       <div className="msg-gutter">
-        {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? <Avatar ai name={svcBot.name} /> : grouped ? (pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{clock(m.createdAt).replace(/^오[전후] /, '')}</span>) : m.authorId
+        {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? (svcBot.photoV ? <SvcAvatar bot={svcBot} size={32} /> : <Avatar ai name={svcBot.name} />) : grouped ? (pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{clock(m.createdAt).replace(/^오[전후] /, '')}</span>) : m.authorId
           // 아바타·이름을 누르면 그 사람의 프로필(키보드로는 이름 단추 하나로 엽니다)
           ? <button type="button" className="who-btn avatar-btn" tabIndex={-1} aria-label={`${m.authorName} 님의 프로필`} onClick={() => showProfile(m, ctx)}><Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} /></button>
           : <Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} />}

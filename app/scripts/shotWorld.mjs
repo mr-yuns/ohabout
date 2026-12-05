@@ -414,6 +414,8 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     if (dm.muted) await soft('알림 끔', () => me.api('PATCH', `/api/rooms/${roomId}/prefs`, { muted: true }));
     if (dm.favorite) await soft('즐겨찾기', () => me.api('PATCH', `/api/rooms/${roomId}/prefs`, { favorite: true }));
     roomTimes.set(roomId, { created: at(11, 20, 8, 0), last: 0, key: 'dm-' + dm.key, unread: dm.unread ?? 0, sent: [] });
+    // 다이렉트 메시지 구성원의 역할(글 머리의 "역할 · 시각"): 채널은 입장할 때 정해지지만 다이렉트는 비어 있어 프로필 직함으로 채워요
+    for (const k of ['me', dm.with]) db.prepare('UPDATE members SET role = ? WHERE room_id = ? AND user_id = ?').run(PEOPLE[k].title, roomId, P[k].id);
     await P[dm.with].c.vault.sync();
     await me.vault.sync();
     await sendAll(roomId, dm.msgs, dm.key + ' 다이렉트', ['me', dm.with], 'dm-' + dm.key);

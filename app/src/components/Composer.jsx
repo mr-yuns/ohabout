@@ -654,7 +654,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     if (!threadMode) sendTyping(roomId, true);
     try {
       // 일반 글은 화면에 그릴 글자·첨부 이름도 함께 넘깁니다(App 이 보낼 줄에 넣고 곧바로 돌아옴). 질문은 지금처럼 서버가 받을 때까지 기다립니다.
-      if (scheduleAt) await window.room.scheduledAdd(roomId, payload, scheduleAt);
+      if (scheduleAt) await window.room.scheduledAdd(roomId, (({ alsoChannel: _also, ...rest }) => rest)(payload), scheduleAt); // 예약 보내기는 "채널에도 보내기"를 붙이지 않아요(사본은 답글이 닿은 뒤에만 보냄)
       else await onSend(payload, asking ? undefined : { text: wireBody, files: files.map(({ id, name, size, image }) => ({ id, name, size, image })) }, retryQuestion);
       setAlsoChannel(false); // "채널에도 보내기"는 보낸 글마다 다시 골라요
       // 보낸 글의 초안을 지웁니다. 보내는 사이 새로 쓰기 시작한 글이 있으면 그 글을 초안으로 저장합니다
