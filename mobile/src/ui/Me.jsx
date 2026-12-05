@@ -374,15 +374,16 @@ function AccountSwitch({ room, toast }) {
 export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   const [name, setName] = useState(user.name || '');
   const [title, setTitle] = useState(user.title || '');
+  const [statusText, setStatusText] = useState(user.statusText || '');
   const [canDelete, setCanDelete] = useState(false);
   useEffect(() => {
     let active = true;
     room.health().then((health) => { if (active) setCanDelete(health.accountDeletion === true); }).catch(() => {});
     return () => { active = false; };
   }, [room]);
-  const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || ''));
+  const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || ''));
   const save = async () => {
-    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim() });
+    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim() });
     onUser(out.user);
     haptic('ok');
     toast('저장했어요.');
@@ -391,17 +392,16 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
     <Page title="계정" onBack={onBack}>
       <div className="profile-hero">
         <Avatar id={user.id} name={name || user.name} tone={user.tone} photoV={user.photoV} size="xl" />
-        <p className="profile-email">{user.email}</p>
       </div>
       <Section footer="사진과 아바타 색은 Mac 앱의 설정에서 바꿔요.">
         <div className="form-card">
           <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
           <Field label="직함(선택)"><input value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
+          <Field label="상태 메시지(선택)"><input value={statusText} maxLength={60} placeholder="예: 회의 중 · 15시 이후 답해요" onChange={(e) => setStatusText(e.target.value)} /></Field>
+          <Field label="이메일"><input value={user.email || ''} readOnly disabled autoComplete="email" /></Field>
+          <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>저장</Busy>
         </div>
       </Section>
-      <div className="page-actions">
-        <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>저장</Busy>
-      </div>
       {canDelete ? <Section><NavRow icon="Trash" tone="danger" title="계정 삭제" danger onClick={onDelete} /></Section> : null}
     </Page>
   );
