@@ -56,6 +56,7 @@ import { alertPlace, botMemoryRestored, messageAlert, senderOwner, senderSubject
 import { roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
 import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend } from './ipcGuard.mjs';
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
+import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
 import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
@@ -748,10 +749,11 @@ const searchFill = new SearchFill({
 });
 // 앱을 다시 열어도 비밀번호를 다시 묻지 않게, 개인 열쇠를 앱 데이터 폴더의 나만 읽을 수 있는 0600 파일에 둡니다(keyStore.mjs).
 const keyStore = new KeyStore({ file: join(app.getPath('userData'), 'session-key.bin'), safeStorage });
-// 계정 전환: 이 Mac 에서 로그인한 계정들(store 'accounts': { id, base, serverUrl, userId, email, name, title, token }).
+// 계정 전환: 이 Mac 에서 로그인한 계정들(store 'accounts': { id, base, serverUrl, userId, email, name, title, token, keep }). keep === false 는 "로그인 유지" 를 끈 계정(앱을 끌 때·켤 때 지움).
 // 지금 계정을 세워 둘 때는 서버에서 로그아웃하지 않고, 개인 열쇠를 계정마다 따로 잠근 0600 파일에 둡니다(그 계정으로 돌아올 때 비밀번호 없이 이어 감).
 // 대화 보관소·찾기 색인·내 AI 기록은 처음부터 서버·계정마다 따로 두므로 섞이지 않습니다. 로그아웃하거나 로그인이 끝난 계정은 목록과 파일에서 지웁니다.
 let sessionBase = null; // 지금 로그인한 계정의 서버 범위 기준(startSession 이 정함)
+let sessionKeep = true; // 지금 계정의 "로그인 유지"(startSession 이 정함, 계정을 세워 둘 때 목록 항목에 이어 줌)
 const accountIdOf = (base, userId) => `${base}\n${userId}`;
 const accountKeys = (id) => new KeyStore({ file: join(app.getPath('userData'), `account-${createHash('sha256').update(id).digest('hex').slice(0, 24)}.key`), safeStorage });
 const accountList = () => (Array.isArray(store.get('accounts')) ? store.get('accounts') : []).filter((a) => a && typeof a.id === 'string' && Number.isInteger(a.userId));
@@ -762,6 +764,15 @@ function dropAccount(id) {
   accountKeys(id).clear();
 }
 const activeAccountId = () => (sessionBase && orchestrator.me ? accountIdOf(sessionBase, orchestrator.me.id) : null);
+// "로그인 유지" 를 끈(keep === false) 계정: 앱을 끌 때·켤 때 이 Mac 의 토큰·계정 열쇠 파일·목록 항목을 지우고 서버 로그인도 짧게 끝내 봅니다(keepLogin.mjs).
+const keepPurge = createKeepPurge({
+  list: accountList,
+  drop: dropAccount,
+  token: () => store.get('token'),
+  forgetCurrent: () => { keyStore.clear(); store.set('token', ''); },
+  logout: (a, ms) => logoutParked(a, ms),
+  wipeIndex: () => search.wipeExcept(accountList()), // 지운 계정의 찾기 색인(다른 저장된 계정의 색인은 그대로)
+});
 // 내 AI 조정부가 보는 방 서버: 같은 내용 계층을 거칩니다(받은 글은 풀린 채로, 올리는 답은 잠겨서 나감). 첨부도 풀어서 받습니다.
 // 이 Mac 에 받아 둔 글 하나(북마크·다시 알림이 서버에 묻지 않고 제목과 미리보기를 채울 때). 받아 두지 않았으면 null.
 const localMessage = (ref) => {
@@ -1868,11 +1879,12 @@ async function openServerScope() {
 }
 // keys: 로그인하며 푼 내 열쇠({ publicKey, privateKey, signPublicKey, signKey }). 열쇠 보관소에 넣고, 공간·방 열쇠는 연결되면(hello) 받아 풉니다.
 // remember: 비밀번호로 방금 로그인했으면 개인 열쇠와 서명 열쇠를 0600 파일에 둡니다(다음에 앱을 열 때 비밀번호 없이 이어 가게).
-async function startSession(token, user, keys, { remember = true } = {}) {
+async function startSession(token, user, keys, { remember = true, keep } = {}) {
   const resumedStoredLogin = !remember && !!store.get('token');
   const base = await openServerScope();
   sessionBase = base;
-  putAccount({ id: accountIdOf(base, user.id), base, serverUrl: store.get('serverUrl'), userId: user.id, email: user.email || '', name: user.name || '', title: user.title || '', token });
+  sessionKeep = resolveKeep(keep, accountList().find((a) => a.id === accountIdOf(base, user.id)));
+  putAccount({ id: accountIdOf(base, user.id), base, serverUrl: store.get('serverUrl'), userId: user.id, email: user.email || '', name: user.name || '', title: user.title || '', token, keep: sessionKeep });
   // 계정을 바꾸면 같은 방·메시지 번호가 재사용될 수 있으므로 이전 세션의 알림 억제와 방 상태를 버립니다.
   lastNotified.clear();
   lastHeld.clear();
@@ -2234,6 +2246,8 @@ handle('local:adoptOld', async () => {
 //   expired  로그인이 끝나 있음(만료, 다른 곳에서 비밀번호 변경, 관리자의 재설정·중지). 저장값을 지움
 //   locked   열쇠를 되살릴 수 없음(저장값이 없거나 계정·열쇠 쌍이 바뀜). 지난 로그인을 서버에서 끝내고 비밀번호로 다시 로그인
 handle('auth:restore', async (event) => {
+  // 앱을 켠 처음: 로그인 유지를 끄고 쓰던 계정(앱이 비정상으로 꺼져 남은 것 포함)을 지웁니다. 비밀번호 없이 이어 가기보다 먼저.
+  await keepPurge.purgeOnStart();
   // 창만 닫았다가 다시 연 경우(앱은 켜져 있었음): 로그인과 열쇠가 메인 프로세스에 그대로 있으므로 그대로 이어 갑니다.
   if (store.get('token') && vault.unlocked && orchestrator.me) {
     return { status: 'ok', user: orchestrator.me, reviewDrafts: reviewDrafts.restore(windowRoom(event.sender)) };
@@ -2254,7 +2268,7 @@ handle('auth:restore', async (event) => {
   }
   if (!store.get('token')) {
     keyStore.clear();
-    search.wipeAll(); // 로그인이 없으면 이 Mac에 남은 찾기 색인도 두지 않습니다.
+    search.wipeExcept(accountList()); // 로그인이 없으면 목록에 없는 계정의 찾기 색인은 두지 않습니다(저장된 다른 계정의 색인은 그대로).
     return { status: 'none' };
   }
   conn.configure({ token: store.get('token') });
@@ -2270,7 +2284,7 @@ handle('auth:restore', async (event) => {
   // 서버에 닿지 못했거나 잠시 답하지 못한 것: 로그인과 저장값을 그대로 두고 다시 시도합니다.
   if (r.status === 'offline') return { status: 'offline' };
   if (r.status === 'locked') await conn.api('POST', '/api/logout', undefined, { timeout: 5000 }).catch(() => {});
-  search.wipeAll();
+  search.wipeExcept(accountList().filter((a) => a.token !== store.get('token'))); // 이 로그인이 끝난 계정의 색인만 지웁니다
   store.set('token', '');
   conn.configure({ token: '' });
   return { status: r.status };
@@ -2282,21 +2296,21 @@ const authApi = (method, path, body) => conn.api(method, path, body);
 async function passwordMin() {
   try { return passwordMinOf(await conn.api('GET', '/api/health', undefined, { timeout: 5000 })); } catch { return passwordMinOf(conn.health); }
 }
-handle('auth:login', async ({ email, password } = {}) => {
+handle('auth:login', async ({ email, password, keep } = {}) => {
   conn.configure({ token: '' });
   const { token, user, ...keys } = await account.login(authApi, { email: cleanText(email, 320, '이메일'), password: cleanText(password, 1000, '비밀번호') });
   store.set('lastEmail', user.email);
-  await startSession(token, user, keys);
+  await startSession(token, user, keys, { keep: keep !== false }); // 로그인 유지를 끄면 앱을 끄거나 켤 때 이 계정의 로그인(토큰·열쇠 파일·계정 목록)을 지웁니다
   return user;
 });
 // 관리자가 재설정한 뒤: 임시 비밀번호를 확인하고 새 비밀번호를 정하면 바로 로그인됩니다.
 // 예전 비밀번호로 잠근 개인 열쇠는 풀 수 없어 새 열쇠 쌍을 만듭니다. 공간·방 열쇠는 다른 구성원이 화면에서 확인한 뒤 그 앱이 다시 건네줍니다
 // (열쇠 쌍이 바뀐 사람에게는 자동으로 건네지 않습니다).
-handle('auth:resetFinish', async ({ email, tempPassword, newPassword } = {}) => {
+handle('auth:resetFinish', async ({ email, tempPassword, newPassword, keep } = {}) => {
   conn.configure({ token: '' });
   const { token, user, ...keys } = await account.finishReset(authApi, { email: cleanText(email, 320, '이메일'), tempPassword: cleanText(tempPassword, 1000, '비밀번호'), newPassword: cleanText(newPassword, 1000, '비밀번호') }, { passwordMin: await passwordMin() });
   store.set('lastEmail', user.email);
-  await startSession(token, user, keys);
+  await startSession(token, user, keys, { keep: keep !== false });
   return user;
 });
 
@@ -2323,21 +2337,21 @@ function recoveryInput({ email, code, newPassword }) {
     code: cleanText(code, 8, '인증번호'), newPassword: cleanText(newPassword, 1000, '비밀번호') };
 }
 
-async function completeRecovery({ token, user, ...keys }, check) {
+async function completeRecovery({ token, user, ...keys }, check, keep = true) {
   try { check(); } catch (error) {
     keys.privateKey.fill(0);
     keys.signKey.fill(0);
     throw error;
   }
   store.set('lastEmail', user.email);
-  await startSession(token, user, keys);
+  await startSession(token, user, keys, { keep: keep !== false });
   return user;
 }
 
-handle('auth:recoveryFinish', async ({ serverUrl, ...request } = {}) => {
+handle('auth:recoveryFinish', async ({ serverUrl, keep, ...request } = {}) => {
   const { api, check } = recoveryConnection(serverUrl);
   const health = await api('GET', '/api/health');
-  return completeRecovery(await account.finishPasswordRecovery(api, recoveryInput(request), { passwordMin: passwordMinOf(health) }), check);
+  return completeRecovery(await account.finishPasswordRecovery(api, recoveryInput(request), { passwordMin: passwordMinOf(health) }), check, keep);
 });
 
 const deviceRecoveries = new Map();
@@ -2378,7 +2392,7 @@ handle('auth:deviceRecoveryStatus', async ({ sender }) => {
   entry.check();
   return entry.ticket.status();
 }, { sender: true });
-handle('auth:deviceRecoveryFinish', async ({ sender }) => {
+handle('auth:deviceRecoveryFinish', async ({ sender }, { keep } = {}) => {
   const entry = deviceRecoveries.get(sender);
   if (!entry?.ticket) throw new Error('새 기기 로그인 요청이 끝났어요. 다시 요청해 주세요.');
   const out = await entry.ticket.finish();
@@ -2387,7 +2401,7 @@ handle('auth:deviceRecoveryFinish', async ({ sender }) => {
     entry.check();
     dropDeviceRecovery(sender, entry);
   };
-  return completeRecovery(out, check);
+  return completeRecovery(out, check, keep);
 }, { sender: true });
 handle('auth:deviceRecoveryCancel', ({ sender }) => dropDeviceRecovery(sender), { sender: true });
 // 로그인 전에도 읽을 수 있는 서버 정보(가입할 때 관리자 승인이 필요한지 등). 가입 화면의 안내 문구를 맞추는 데 씁니다.
@@ -2478,21 +2492,34 @@ async function parkSession() {
   const id = accountIdOf(sessionBase, me.id);
   const saved = await accountKeys(id).save({ serverUrl: sessionBase, userId: me.id, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signPublicKey: vault.me.signPublicKey, signKey: vault.me.signKey });
   if (!saved) throw new Error('이 Mac에 로그인 정보를 안전하게 둘 수 없어 계정을 바꿀 수 없어요.');
-  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: me.name || '', title: me.title || '', token });
+  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: me.name || '', title: me.title || '', token, keep: sessionKeep });
   await endSession({ park: true });
 }
 // 세워 둔 계정의 로그인을 서버에서 끝냅니다(지금 연결과 다른 토큰이라 직접 보냄). 닿지 못해도 이 Mac 에서는 지웁니다.
-async function logoutParked(a) {
+async function logoutParked(a, ms = 5000) {
   try {
     if (!sameServer(a.serverUrl)) return;
-    await fetch(`${a.serverUrl}/api/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, Authorization: `Bearer ${a.token}` }, signal: AbortSignal.timeout(5000) });
+    await fetch(`${a.serverUrl}/api/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, Authorization: `Bearer ${a.token}` }, signal: AbortSignal.timeout(ms) });
   } catch {}
 }
 const sameServer = (url) => { try { const u = new URL(url); return u.protocol === 'https:' || u.protocol === 'http:'; } catch { return false; } };
 // 이 Mac 에서 로그인한 계정 목록(토큰은 화면에 주지 않음). current: 지금 계정
 handle('account:list', () => {
   const current = activeAccountId();
-  return accountList().map((a) => ({ id: a.id, userId: a.userId, email: a.email, name: a.name, title: a.title, current: a.id === current }));
+  return accountList().map((a) => ({ id: a.id, userId: a.userId, email: a.email, name: a.name, title: a.title, serverUrl: a.serverUrl || '', current: a.id === current }));
+});
+// 저장된 계정마다 서버에 가볍게 물어 로그인이 끝난 계정을 알려 줍니다(목록의 "다시 로그인" 표시). 병렬·짧은 대기, 닿지 못하면 표시하지 않습니다.
+handle('account:expired', async () => {
+  const current = activeAccountId();
+  const out = {};
+  await Promise.all(accountList().filter((a) => a.id !== current && a.token && sameServer(a.serverUrl)).map(async (a) => {
+    try {
+      const c = new Connection();
+      c.configure({ token: a.token, serverUrl: a.serverUrl });
+      await c.api('GET', '/api/me', undefined, { timeout: 3000 });
+    } catch (e) { if (e?.status === 401) out[a.id] = true; }
+  }));
+  return out;
 });
 // 계정 전환: id 가 있으면 그 계정으로, null 이면 다른 계정 추가(지금 계정을 세워 두고 로그인 화면으로).
 //   ok      전환함({ user }) · none  로그인 화면(계정 추가) · offline  그 서버에 닿지 못함(지금 계정은 세워 둔 채)
@@ -2524,7 +2551,7 @@ handle('account:switch', async (id, opts) => {
   if (r.status === 'ok') {
     store.set('token', target.token);
     store.set('lastEmail', r.user.email);
-    await startSession(target.token, r.user, r.keys);
+    await startSession(target.token, r.user, r.keys, { keep: target.keep !== false });
     return { status: 'ok', user: r.user, serverUrl: conn.serverUrl };
   }
   conn.configure({ token: '' });
@@ -5724,6 +5751,8 @@ let quitFinished = false;
 function finishQuit() {
   if (quitFinished) return;
   quitFinished = true;
+  // 로그인 유지를 끈 계정(지금 계정·세워 둔 계정 모두)은 다음에 열 때 비밀번호를 다시 묻도록 이 Mac 의 로그인을 지웁니다. 로그인 유지를 켠 계정은 건드리지 않습니다.
+  try { keepPurge.dropLocal(); } catch (e) { appLog.warn('app', '로그인 유지를 끈 로그인을 지우지 못했어요', e); }
   searchFill.stop();
   search.close(); // 아직 쓰지 않은 찾기 색인의 변경을 잠가서 씁니다.
   chats.close(); // 아직 쓰지 않은 대화 내용을 잠가서 씁니다.
@@ -5755,6 +5784,7 @@ app.on('before-quit', (event) => {
         quitNow?.('cancel'); // "끝나면 업데이트"로 기다리던 것이 있으면 그만둡니다(앱을 끄므로)
         armQuitDeadline();
         await orchestrator.stopForQuit();
+        await keepPurge.logoutAll().catch(() => {}); // 로그인 유지를 끈 계정의 서버 로그인도 짧게 끝내 봅니다(지우는 건 finishQuit)
         quitReady = true;
         quitAgain();
       })

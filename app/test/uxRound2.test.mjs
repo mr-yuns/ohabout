@@ -55,7 +55,7 @@ test('확인 창은 열려 있는 메뉴(내 AI 선택 창)보다 위에 떠서 
   assert.ok(z('.overlay.confirm') > z('.menu'), '확인 창 > 메뉴');
   assert.ok(z('.menu') > z('.overlay'), '메뉴 > 보통 대화상자(대화상자 안에서 연 메뉴가 보여야 함)');
   assert.ok(z('.tip') > z('.overlay.confirm') && z('.toast') > z('.overlay.confirm'));
-  assert.match(read('src/ui.jsx'), /<div className=\{`overlay\$\{size === 'confirm' \? ' confirm' : ''\}`\}/);
+  assert.match(read('src/ui.jsx'), /<div className=\{`overlay\$\{size === 'confirm' \? ' confirm' : ''\}\$\{centered \? ' center' : ''\}`\}/);
 });
 
 test('링크 칸 자리 글, 방 둘러보기는 없고 방은 찾기(⌘K)에서 찾음', () => {

@@ -225,7 +225,7 @@ export function useDialogOpen() {
 // 창 안에서 연 메뉴(Select 목록·이모지 등)가 떠 있을 때 배경을 누르면 메뉴만 닫습니다(맨 위 하나만).
 // onClose 가 없는 창(저장 중이라 닫기를 뗀 창)은 바깥 누르기·Esc 에 흔들어 알립니다.
 // size 는 창의 클래스(.modal.<size>)가 되므로 다른 화면의 클래스 이름(예: 사이드바 단추 .profile)과 겹치지 않는 이름을 씁니다(test/overlayLayers.test.mjs).
-export function Modal({ title, desc, icon, size = 'md', onClose, foot, children, bare, lockOutside = false, lockEscape = false, containFocus = false, dirty }) {
+export function Modal({ title, desc, icon, size = 'md', centered = false, onClose, foot, children, bare, lockOutside = false, lockEscape = false, containFocus = false, dirty }) {
   const box = useRef(null);
   const [asking, setAsking] = useState(false);
   const [nudged, setNudged] = useState(0);
@@ -264,7 +264,7 @@ export function Modal({ title, desc, icon, size = 'md', onClose, foot, children,
   // position: fixed 인 배경이 그 칸 안에 갇혀 창이 좁은 칸에 끼어 그려지고, 칸 밖을 누르면 배경이 아닌 곳이 눌려 포커스가 튀었습니다.
   // React 사건은 포털을 지나 원래 자리로 올라가므로(오른쪽 클릭 막기 등) 동작은 그대로입니다.
   const node = (
-    <div className={`overlay${size === 'confirm' ? ' confirm' : ''}`} onMouseDown={(e) => {
+    <div className={`overlay${size === 'confirm' ? ' confirm' : ''}${centered ? ' center' : ''}`} onMouseDown={(e) => {
       if (e.target !== e.currentTarget) return;
       // 배경 누르기가 포커스·선택을 옮기지 않게 합니다(묻는 창을 닫은 뒤 쓰던 칸으로 그대로 돌아가게).
       e.preventDefault();

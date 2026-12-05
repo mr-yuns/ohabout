@@ -70,7 +70,7 @@ test('스피너는 .spin 하나: 글줄·단추는 md, 넓은 빈 자리는 lg, 
   assert.match(read('mobile.css'), /\.btn\[aria-busy="true"\] > svg \{ display: none; \}/);
   assert.match(read('mobile.css'), /\.btn\[aria-busy="true"\]:disabled \{ opacity: 1; \}/);
   assert.match(read('ui/parts.jsx'), /busyState\(\{ onChange: setBusy \}\)/, 'Mac 단추와 같은 최소 표시 400ms(@app/lib/busy.js)');
-  assert.match(read('ui/MobileApp.jsx'), /<Busy className="btn primary" onClick=\{boot\}><Icon\.Refresh size=\{16\} \/> 지금 다시 시도<\/Busy>/);
+  assert.match(read('ui/MobileApp.jsx'), /<Busy className="m-btn" onClick=\{boot\}>지금 다시 시도<\/Busy>/);
   assert.match(read('ui/MobileApp.jsx'), /useShownWhile\(phase === 'boot', \{ delay: 1000 \}\)/, '시작 화면은 정지 로고, 1초 뒤에야 스피너');
 });
 

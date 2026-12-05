@@ -575,6 +575,21 @@ export class MobileRoom extends Emitter {
     return [...now, ...parked.filter((s) => !this.user || s.userId !== this.user.id).map((s) => ({ key: accountKey(s.serverUrl, s.userId), userId: s.userId, name: s.name || '', email: s.email || '', current: false }))];
   }
 
+  /**
+   * 세워 둔 계정마다 저장된 토큰으로 서버에 가볍게 물어, 로그인이 끝난 계정의 key 를 { [key]: true } 로 돌려줍니다(로그인 화면의 "다시 로그인해야 해요" 표시).
+   * 토큰은 이 안에서만 쓰고 화면 코드로 내보내지 않습니다. 병렬·짧은 대기, 닿지 못하거나 다른 서버면 표시하지 않습니다.
+   */
+  async accountsExpired() {
+    const out = {};
+    await Promise.all((await this.#parked()).filter((s) => s.serverUrl === this.serverUrl).map(async (s) => {
+      try {
+        const res = await this.fetchImpl(`${s.serverUrl}/api/me`, { headers: { 'X-Room-Proto': ROOM_PROTO, Authorization: `Bearer ${s.token}` }, signal: AbortSignal.timeout(3000) });
+        if (res.status === 401) out[accountKey(s.serverUrl, s.userId)] = true;
+      } catch { /* 닿지 못함: 표시하지 않음 */ }
+    }));
+    return out;
+  }
+
   /** 지금 계정을 세워 둡니다(다른 계정 추가·전환 전). 로그인 화면으로 돌아갑니다. */
   async park() {
     const saved = await this.#ending();

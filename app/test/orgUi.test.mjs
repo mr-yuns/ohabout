@@ -52,13 +52,13 @@ test('가입 요청: 인증번호가 있으면 code 를 함께 싣고, 없으면
 test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 받기 대기 시간, 승인 대기 안내를 approvalBy 에 맞춤', () => {
   const auth = read('src/components/Auth.jsx');
   assert.match(auth, /setNeedCode\(info\.signupCode === true\)/);
-  assert.match(auth, /\{signup && needCode && \(/);
-  assert.match(auth, /wait > 0 \? `다시 받기 \$\{wait\}초` : codeSent \? '다시 받기' : '인증번호 받기'/);
+  assert.match(auth, /if \(signup && needCode && !codeSent\) \{ await sendCode\(\); return; \}/);
+  assert.match(auth, /wait > 0 \? `다시 받기 \$\{wait\}초` : '다시 받기'/);
   assert.match(auth, /window\.room\.signup\(form\.email, form\.name, form\.password, form\.title, needCode \? code\.trim\(\) : undefined\)/);
   assert.match(auth, /setWaitInfo\(\{ approvalBy: r\.user\.approvalBy \?\? r\.approvalBy, orgAdminCandidate:/);
-  // 2026-11 로그인 화면 개편: 머리(로고·제목·설명)를 AuthHead 하나로 그리고, 설명은 그 안에서 sentenceLines 로 줄을 나눕니다.
-  assert.match(auth, /<AuthHead title="승인을 기다리고 있어요" sub=\{waitingText\(\{ \.\.\.waitInfo, email: form\.email \}\)\} \/>/);
-  assert.match(auth, /\{sub && <p>\{sentenceLines\(sub\)\}<\/p>\}/);
+  // 로그인 전 화면의 머리(제목·설명)는 Head 하나로 그리고, 설명은 그 안에서 sentenceLines 로 줄을 나눕니다.
+  assert.match(auth, /<Head title="승인을 기다리고 있어요" sub=\{waitingText\(\{ \.\.\.waitInfo, email: waitEmail \}\)\} \/>/);
+  assert.match(auth, /const Lines = \(\{ text \}\) => String\(sentenceLines\(text\)/);
   assert.match(auth, /\['bad_code', 'too_many_codes'\]\.includes\(err\.code\)\) setError\(\{ message: signupCodeError\(err\)/);
 });
 
