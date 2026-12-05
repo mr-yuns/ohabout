@@ -3,8 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSoloSession, newSessionModel, newSessionModels, quickStartFolder, quickStartPlan } from '../src/lib/homeAi.js';
+import { createSoloSession, isLastAiStorageKey, newSessionModel, newSessionModels, newTaskTarget, quickStartFolder, quickStartPlan, readLastAi, writeLastAi } from '../src/lib/homeAi.js';
 import { CHAT_TAB_SHORTCUTS, SESSION_SHORTCUTS } from '../src/lib/sessionKeys.js';
+import { sessionKeys } from '../src/lib/draftKey.js';
 import { closeKeyAction } from '../src/lib/closeKey.js';
 import { chatDesk, initialChatDesk } from '../src/lib/chatDesk.js';
 import { initialDesk, sessionDesk } from '../src/lib/sessionDesk.js';
@@ -73,6 +74,28 @@ const check = {
   aider: { connected: true, available: true, login: 'local' },
 };
 
+test('바로 시작 판단: 전체 에이전트가 고른 거르기면 마지막에 쓴 에이전트로 바로(쓸 수 있을 때만)', () => {
+  assert.deepEqual(quickStartPlan(check, '', 'claude'), { start: 'chat', ai: 'claude', native: true });
+  assert.deepEqual(quickStartPlan(check, '', 'aider'), { dialog: true, note: '' }, "'전체'에서는 터미널 에이전트를 바로 시작하지 않고 고르는 창");
+  assert.deepEqual(quickStartPlan(check, '', 'codex'), { dialog: true, note: '' }, '로그인이 필요한 에이전트는 바로 시작하지 않고 고르는 창');
+  assert.deepEqual(quickStartPlan(check, '', 'gemini'), { dialog: true, note: '' }, '연결이 없는 에이전트도 같게');
+  assert.deepEqual(quickStartPlan(null, '', 'claude'), { dialog: true, note: '' }, '연결을 확인하는 중이면 창');
+  assert.deepEqual(quickStartPlan(check, 'copilot', 'claude'), { start: 'chat', ai: 'copilot', native: false }, '거르기를 골랐으면 그 에이전트가 먼저');
+});
+
+test('새 작업 시작 화면: 보내기 전 새 탭만, 최근 폴더·바로 하기 카드, 보낸 뒤에는 보통 작업 화면', async () => {
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  assert.match(home, /const startPage = folderFree && !hist\?\.error && entries\.length === 0 && chatBlank;/);
+  assert.match(home, /solo-chat ai-panel\$\{startPage \? ' is-start' : ''\}/);
+  assert.match(home, /<h2>무엇을 맡길까요\?<\/h2>/);
+  assert.match(home, /최근 폴더에서 이어 하기/);
+  assert.match(home, /<h3>최근 폴더<\/h3>/);
+  assert.match(chat, /\{blank && start && <div ref=\{startRef\} className="ai-start-slot">\{start\}<\/div>\}/, '입력칸 아래에 놓는 자리');
+  assert.match(chat, /createPortal\(React\.cloneElement\(meter, \{ middle: null \}\), optsEl\)/, '모델·승인 방식 칩은 입력칸 밖 칩 줄로');
+});
+
 test('바로 시작 판단: 전체 에이전트·확인 중이면 창, 쓸 수 없으면 까닭과 함께 창, 쓸 수 있으면 그 플랫폼으로 바로', () => {
   assert.deepEqual(quickStartPlan(check, ''), { dialog: true, note: '' });
   assert.deepEqual(quickStartPlan(null, 'claude'), { dialog: true, note: '' });
@@ -126,8 +149,9 @@ test('Home: 모든 새 대화 입구가 newChat 으로, 플랫폼을 쓸 수 없
   for (const entry of ['onNew={newChat}', 'onNewChat={newChat}']) assert.ok(home.includes(entry), entry);
   // 쓸 수 없는 폴더의 [다른 폴더에서 새 대화]는 늘 창(기본 폴더로 바로 시작하지 않음)
   assert.match(home, /onNewAt=\{\(\) => setNewAt\(\{ ai: '' \}\)\}/);
-  // 거르기를 고르면 '새 대화' 줄에 갈 곳
-  assert.match(home, /새 작업\{agent && <span className="solo-new-agent"> · \{agentName\(agent\)\}<\/span>\}/);
+  // '새 작업' 단추에는 갈 곳(고른 에이전트, 없으면 마지막에 쓴 것)
+  assert.match(home, /<b>새 작업<\/b><span className="solo-new2-to">/);
+  assert.match(home, /const newTarget = newTaskTarget\(check, agent, lastAi\);/);
 });
 
 test('빈 새 대화: 첫 요청 전에는 머리 줄의 폴더를 눌러 바꾸고, 보낸 뒤에는 바꿀 수 없다고 알림', () => {
@@ -171,4 +195,30 @@ test('바로 시작: 도는 동안 다시 누르면 받지 않고, 누른 뒤 �
   assert.match(home, /if \(quickStarting\.current\) return undefined;\n    quickStarting\.current = true;\n    \+\+platformRequest\.current;/);
   assert.match(home, /return await startPlatform\(plan\.ai, \{ \.\.\.where, model, quick: true \}\);\n    \} finally \{\n      quickStarting\.current = false;/);
   assert.match(home, /const current = \(\) => startStillCurrent\(\{ sameRequest: request === platformRequest\.current, quick, wasHidden, visible: liveDesk\.current\.visible,/);
+});
+
+test('[새 작업] 단추의 도착은 바로 시작할 에이전트와 늘 같음(창을 띄울 거면 비움 → "에이전트 선택")', () => {
+  assert.equal(newTaskTarget(check, '', 'claude'), 'claude');
+  assert.equal(newTaskTarget(check, 'copilot', 'claude'), 'copilot', '거르기를 골랐으면 그 에이전트');
+  assert.equal(newTaskTarget(check, '', ''), '', '마지막에 쓴 것이 없으면 창');
+  assert.equal(newTaskTarget(check, '', 'aider'), '', "'전체'에서 마지막이 터미널 에이전트면 창");
+  assert.equal(newTaskTarget(check, '', 'codex'), '', '로그인이 필요하면 창');
+  assert.equal(newTaskTarget(check, 'codex', 'claude'), '', '고른 에이전트를 쓸 수 없으면 창');
+  assert.equal(newTaskTarget(null, 'claude', 'claude'), '', '연결을 확인하는 중이면 창');
+  for (const [filter, last] of [['', 'claude'], ['copilot', ''], ['', 'aider'], ['codex', 'claude']]) {
+    const plan = quickStartPlan(check, filter, last);
+    assert.equal(newTaskTarget(check, filter, last), plan.start ? plan.ai : '');
+  }
+});
+
+test('마지막에 쓴 에이전트는 계정마다 따로, 로그아웃 때 지움', () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  writeLastAi('claude', storage, 'https://a:1');
+  writeLastAi('codex', storage, 'https://a:2');
+  assert.equal(readLastAi(storage, 'https://a:1'), 'claude');
+  assert.equal(readLastAi(storage, 'https://a:2'), 'codex');
+  assert.equal(readLastAi(storage, 'https://a:3'), '');
+  assert.ok([...store.keys()].every(isLastAiStorageKey));
+  assert.deepEqual(sessionKeys([...store.keys(), 'theme']).sort(), [...store.keys()].sort(), '로그아웃 정리 대상');
 });

@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createRoomServer } from '../../server/src/server.js';
-import { NOW, SESSIONS } from './shotWorld.mjs';
+import { NOW, SESSIONS, claudeTranscript, codexTurns } from './shotWorld.mjs';
 
 // 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
 const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
@@ -52,7 +52,13 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
     for (const x of list) await mkdir(x.cwd, { recursive: true });
     const claude = list.filter((x) => x.ai === 'claude').map((x, i) => ({ sessionId: `00000000-0000-4000-8000-00000000000${i + 1}`, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
     const codex = list.filter((x) => x.ai === 'codex').map((x, i) => ({ id: `00000000-0000-4000-8000-0000000000a${i + 1}`, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
-    await writeFile(join(root, 'sessions.mjs'), `export const api = { listClaude: async()=>${JSON.stringify(claude)}, listCodex: async()=>${JSON.stringify(codex)}, listCodexArchived: async()=>[], claudeElsewhere: async()=>[] };`);
+    // 작업을 열면 보이는 대화 기록(shotWorld.mjs 의 claudeTranscript·codexTurns)
+    const claudeMsgs = Object.fromEntries(claude.map((c, i) => [c.sessionId, claudeTranscript(list.filter((x) => x.ai === 'claude')[i], c.sessionId)]));
+    const codexTurnsBy = Object.fromEntries(codex.map((c, i) => [c.id, codexTurns(list.filter((x) => x.ai === 'codex')[i])]));
+    await writeFile(join(root, 'sessions.mjs'), `const claude = ${JSON.stringify(claude)}; const codex = ${JSON.stringify(codex)}; const msgs = ${JSON.stringify(claudeMsgs)}; const turns = ${JSON.stringify(codexTurnsBy)};
+export const api = { listClaude: async()=>claude, listCodex: async()=>codex, listCodexArchived: async()=>[], claudeElsewhere: async()=>[],
+  claudeInfo: async(id)=>claude.find((c)=>c.sessionId===id)||null, claudeMessages: async(id)=>msgs[id]||[],
+  codexThread: async(id)=>codex.find((c)=>c.id===id)||null, codexTurns: async(id)=>({ turns: turns[id]||[], cursor: null }), codexAllTurns: async(id)=>turns[id]||[] };`);
     // 지어낸 에이전트: 글에 [승인]·[질문]이 있으면 그 요청을 띄우고 답할 때까지(또는 멈출 때까지) 기다려요(홈의 "답을 기다리는 작업" 촬영용). 그 밖에는 실행하지 않음.
     await writeFile(join(root, 'ai.mjs'), `export async function run(o) {
   const p = String(o.prompt || '');
@@ -156,8 +162,30 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
       await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: keyCode });
       await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: keyCode });
     };
+    // 실제 마우스 끌기: 출발 요소 가운데에서 눌러 도착 칸(to.css 안쪽 비율 fx·fy)까지 여러 걸음으로 움직입니다. hold 면 놓지 않고 그 자리에서 멈춰요(release() 로 놓음).
+    const centerOf = (selector, fx = 0.5, fy = 0.5) => until(async () => {
+      const hit = await read(`(() => { const el = ${css(selector)}; if (!el) return false; const r = el.getBoundingClientRect(); return r.width && r.height ? { x: r.left + r.width * ${fx}, y: r.top + r.height * ${fy} } : false; })()`);
+      return Number.isFinite(hit?.x) ? hit : false;
+    }, selector);
+    const mouse = (type, point, extra = {}) => call('Input.dispatchMouseEvent', { type, ...point, ...extra });
+    async function drag(from, to, { hold = false, steps = 14 } = {}) {
+      await call('Page.bringToFront');
+      const a = await centerOf(from);
+      await mouse('mouseMoved', a);
+      await mouse('mousePressed', a, { button: 'left', buttons: 1, clickCount: 1 });
+      const b = await centerOf(to.css, to.fx ?? 0.5, to.fy ?? 0.5);
+      for (let i = 1; i <= steps; i++) {
+        await mouse('mouseMoved', { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps }, { button: 'left', buttons: 1 });
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      await new Promise((r) => setTimeout(r, 120));
+      if (hold) return b;
+      await mouse('mouseReleased', b, { button: 'left', buttons: 0, clickCount: 1 });
+      return b;
+    }
+    const release = (point) => mouse('mouseReleased', point, { button: 'left', buttons: 0, clickCount: 1 });
     return {
-      port, stop: () => stopClient(child), read, call, fill, key,
+      port, stop: () => stopClient(child), read, call, fill, key, drag, release,
       click: (text, scope, includes) => click(button(text, scope, includes), text), clickCss: (selector) => click(css(selector), selector),
       clickInRow: (selector, value) => click(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.innerText.includes(${JSON.stringify(value)}))?.querySelector('button:not(:disabled)')`, '번호가 일치한 메시지 보기 요청'),
       has: (selector, ms) => until(async () => (await read(`!!${css(selector)}?.getBoundingClientRect().width`)) === true, selector, ms),
