@@ -38,8 +38,8 @@ export async function stopClient(child) {
   try { await closed; } finally { clearTimeout(stop); }
 }
 
-// prefix: 임시 폴더 이름. allowedDomain: 서버가 받는 메일 도메인.
-export async function createHarness({ prefix, allowedDomain = 'example.invalid' }) {
+// prefix: 임시 폴더 이름. allowedDomain: 서버가 받는 메일 도메인. serverOptions: 임시 서버에 더 넘길 설정(예: publicEmailDomains 로 그 도메인을 회사가 없는 공개 메일로 다룸).
+export async function createHarness({ prefix, allowedDomain = 'example.invalid', serverOptions = {} }) {
   const electron = createRequire(import.meta.url)('electron');
   const root = await mkdtemp(join(tmpdir(), prefix));
   const h = { root, server: null, serverUrl: '', children: [] };
@@ -50,7 +50,7 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid' 
   };
 
   h.startServer = async (port = 0) => {
-    h.server = createRoomServer({ dbPath: join(root, 'test.sqlite'), allowedDomain });
+    h.server = createRoomServer({ dbPath: join(root, 'test.sqlite'), allowedDomain, ...serverOptions });
     await new Promise((resolve, reject) => {
       h.server.server.once('error', reject);
       h.server.server.listen(port, '127.0.0.1', resolve);
