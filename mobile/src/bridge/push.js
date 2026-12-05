@@ -1,5 +1,6 @@
 // 폰 알림(푸시) 등록: 권한을 묻고, 기기 토큰을 받아 방 서버에 등록합니다(server/deploy.md "폰 알림", docs/mobile-design.md 6.2).
-// - 로그인한 뒤 start(): 권한 확인 → 필요하면 묻기 → register() → 'registration' 의 토큰을 POST /api/me/push 로 올림.
+// - 로그인한 뒤 start(): 권한 확인 → 이미 허용했으면 register() → 'registration' 의 토큰을 POST /api/me/push 로 올림.
+//   아직 한 번도 묻지 않았으면(prompt) 로그인만으로는 묻지 않고 상태 'ask' 로 멈춰요. 처음 설정의 알림 안내(ui/Setup.jsx)에서 [알림 켜기]를 누르면 allow() 가 그때 iOS 권한 창을 띄워요.
 // - 로그아웃 때 stop(): DELETE /api/me/push 로 이 세션의 등록을 지움(로그아웃 요청 전에 부름).
 // - 알림을 누르면(앱이 꺼져 있다가 열린 경우 포함) data.roomId·messageId·threadId(서비스 봇 알림은 kind·botId·runId)를 onOpen 으로 넘김.
 // - 앱이 앞에 있을 때 알림이 오면 onReceive 를 부름(아이콘 배지를 서버의 수로 다시 맞춤).
@@ -52,11 +53,20 @@ export class PushFlow {
     this.uploads = new Set();
     this.listening = false;
     this.state = this.enabled ? 'waiting' : 'off';
+    this.permission = this.enabled ? '' : 'unsupported'; // prompt(아직 묻지 않음) · granted · denied · unsupported(이 기기·빌드는 알림을 쓰지 않음) · ''(아직 모름)
+    this.watchers = new Set();
   }
 
   #set(state, detail = '') {
     this.state = state;
     try { this.onState(state, detail); } catch {}
+    for (const fn of [...this.watchers]) { try { fn(state, this.permission); } catch {} }
+  }
+
+  /** 상태·권한이 바뀔 때 부를 함수를 등록합니다(화면이 처음 설정의 알림 안내를 띄울지 볼 때). 돌려주는 함수로 해제. */
+  watch(fn) {
+    this.watchers.add(fn);
+    return () => this.watchers.delete(fn);
   }
 
   /** 앱을 켤 때 한 번: 알림을 누른 것을 받습니다(꺼진 앱이 알림으로 열린 경우도 플러그인이 붙잡아 두었다가 줌). */
@@ -112,14 +122,31 @@ export class PushFlow {
   async start(api) {
     this.api = api;
     this.registered = false;
-    if (!this.enabled) return this.#set('off');
+    if (!this.enabled) { this.permission = 'unsupported'; return this.#set('off'); }
     await this.listen();
     if (api !== this.api) return;
-    let perm = await this.plugin.checkPermissions();
+    const perm = await this.plugin.checkPermissions();
     if (api !== this.api) return;
-    if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await this.plugin.requestPermissions();
-    if (api !== this.api) return;
-    if (perm.receive !== 'granted') return this.#set('denied');
+    this.permission = perm.receive === 'prompt-with-rationale' ? 'prompt' : perm.receive;
+    // 아직 묻지 않았으면 여기서 묻지 않아요: 왜 필요한지 미리 보여 준 뒤(처음 설정) allow() 가 물어요.
+    if (this.permission === 'prompt') return this.#set('ask');
+    if (this.permission !== 'granted') return this.#set('denied');
+    await this.#register(api);
+  }
+
+  /** 알림 안내에서 [알림 켜기]: 이때 처음으로 iOS 권한 창을 띄우고, 허용하면 등록합니다. 돌려주는 값은 권한('granted'·'denied'). */
+  async allow() {
+    const api = this.api;
+    if (!this.enabled || !api) return this.permission;
+    const perm = await this.plugin.requestPermissions();
+    if (api !== this.api) return this.permission;
+    this.permission = perm.receive === 'prompt-with-rationale' ? 'prompt' : perm.receive;
+    if (this.permission !== 'granted') { this.#set(this.permission === 'prompt' ? 'ask' : 'denied'); return this.permission; }
+    await this.#register(api);
+    return this.permission;
+  }
+
+  async #register(api) {
     // 토큰을 이미 받았으면 그대로 올리고, 아니면 받을 때 올립니다(register 를 다시 불러도 같은 토큰이 옵니다).
     if (this.token) await this.#upload();
     if (api === this.api) await this.plugin.register();
@@ -136,6 +163,6 @@ export class PushFlow {
       await Promise.allSettled(pending);
       try { await api('DELETE', '/api/me/push'); } catch { /* 세션이 끝나면 서버가 함께 지웁니다. */ }
     }
-    if (this.enabled && !this.api) this.#set('waiting');
+    if (this.enabled && !this.api) { this.permission = ''; this.#set('waiting'); }
   }
 }
