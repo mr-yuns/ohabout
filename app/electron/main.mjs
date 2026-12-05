@@ -54,7 +54,7 @@ import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme, THEME_MODES } from '../core/settings.mjs';
 import { alertPlace, botMemoryRestored, messageAlert, senderOwner, senderSubject } from '../core/botName.mjs';
 import { roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
-import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend } from './ipcGuard.mjs';
+import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend } from './ipcGuard.mjs';
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
 import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
@@ -69,7 +69,7 @@ import { usageWarnAt } from './usage.mjs';
 import { forgetLocations, locate, locateMany, childEnv } from './ai/locate.mjs';
 import { IsolationStatus, publicRows } from './isolationStatus.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
-import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf } from './agentPlatforms.mjs';
+import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
 import { AgentChats } from './agentChats.mjs';
@@ -98,6 +98,7 @@ import { Content, FILE_MAX, TEXT_MAX } from './content.mjs';
 import { KeyStore, restoreSaved } from './keyStore.mjs';
 import { TrustStore } from './trustStore.mjs';
 import { SearchIndex, searchFilter } from './searchIndex.mjs';
+import { answerAsk } from './askRun.mjs';
 import { BotMemory } from './botMemory.mjs';
 import { liveLines } from '../core/botMemoryMerge.mjs';
 import { shelf } from './roomShelf.mjs';
@@ -3862,6 +3863,49 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
   return search.find(q, spaceId == null ? null : idNo(spaceId, '워크스페이스 번호'), 40, scope,
     () => !e.sender.isDestroyed() && searchRuns.get(e.sender) === run, filter);
 }, { sender: true });
+// AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 아무것도 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
+// 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
+const askRuns = new Map(); // askId → { ac, sender }
+const ASK_RUN_MS = 3 * 60e3;
+const askAgent = () => {
+  const ai = defaultAiOf(prefsNow());
+  return ai && ai !== 'none' && (isChatPlatform(ai) || isAcpPlatform(ai)) && localAgentAllowed(ai) ? { id: ai, name: shortAiName(ai) || platformName(ai) } : null;
+};
+handle('ask:status', () => {
+  needUser();
+  const p = prefsNow();
+  return { enabled: p.askAi !== false, noticed: p.askAiNoticed === true, agent: askAgent() };
+});
+handle('ask:start', (e, raw) => {
+  needUser();
+  if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 물어봐 주세요.');
+  const req = askRequest(raw);
+  if (prefsNow().askAi === false) throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' });
+  const agent = askAgent();
+  if (!agent) throw Object.assign(new Error('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
+  const id = randomUUID();
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort('timeout'), ASK_RUN_MS);
+  askRuns.set(id, { ac, sender: e.sender });
+  const emit = (payload) => { if (!e.sender.isDestroyed()) e.sender.send('ask:event', { id, ...payload }); };
+  appLog.info('ask', `AI에게 묻기 시작 (${req.turns.length ? '이어서' : '처음'})`);
+  answerAsk({ index: search, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal,
+    run: (o) => orchestrator.runAsk(agent.id, o) })
+    .then((r) => { if (!ac.signal.aborted) emit({ state: 'answer', text: r.text, refs: r.refs, sent: r.sent }); })
+    .catch((err) => {
+      if (ac.signal.aborted && ac.signal.reason !== 'timeout') return;
+      appLog.warn('ask', `AI에게 묻기 실패: ${err?.code || 'error'}`);
+      emit({ state: 'error', code: ac.signal.reason === 'timeout' ? 'timeout' : err?.code || 'error', message: ac.signal.reason === 'timeout' ? '답이 너무 오래 걸려 멈췄어요.' : err?.friendly ? err.message : '' });
+    })
+    .finally(() => { clearTimeout(timer); askRuns.delete(id); });
+  return { id, agent };
+}, { sender: true });
+handle('ask:stop', (rawId) => {
+  needUser();
+  const run = askRuns.get(uuid(rawId, '질문 번호'));
+  run?.ac.abort('stopped');
+  return true;
+});
 // 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태): 대화 플랫폼마다 확인함·확인 전·다시 확인 필요·실패·설치 안 됨. [안전 실행 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요.
 handle('isolation:list', async () => ({ supported: isolationSupported(), rows: await isolationStatus.list() }));
 handle('isolation:check', async (e, rawId) => {
@@ -4917,7 +4961,7 @@ const prefsNow = () => {
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: false, aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
 };
 handle('prefs:get', () => prefsNow());
 handle('prefs:defaultWorkFolder', () => { needUser(); return defaultWorkFolderNow(); });

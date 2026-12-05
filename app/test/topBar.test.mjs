@@ -81,12 +81,13 @@ test('찾기 창 자리: 입력창 칸의 왼쪽·위에서 이어 펼치고 너
 test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailable 이 참일 때만·할 수 있는 일은 맨 아래·App 은 칸 정보와 동작만 넘김', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
   assert.match(pal, /paletteBox\(c\.cmdLeft, c\.cmdWidth\)/);
-  assert.match(pal, /const asks = global && askAvailable\(\)/);
+  assert.match(pal, /const askMode = global && onAsk \? askState\(askStatus\) : 'off';/);
+  assert.match(pal, /const asks = askMode === 'on'/);
   assert.match(pal, /placeholder=\{threadScope \? '이 스레드에서 원문 또는 답글 검색' : inRoom \? '메시지 검색' : '무엇이든 묻거나 찾기'\}/);
   assert.ok(pal.indexOf('>할 수 있는 일<') > pal.indexOf('{hits.map('), '할 수 있는 일 묶음이 메시지 묶음 뒤에 와요');
-  assert.match(read('src/lib/askAvailable.js'), /export const askAvailable = \(\) => false;/); // 답을 만드는 쪽이 생기기 전까지 줄을 숨김
+  assert.match(read('src/lib/askAvailable.js'), /export const askState = \(status\) => \(!status \|\| status\.enabled === false \? 'off' : status\.agent \? 'on' : 'noagent'\);/); // 연결한 에이전트가 있고 설정이 켜져 있을 때만 줄이 보임
   const app = read('src/App.jsx');
-  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} \/>/);
+  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} onAsk=\{openAsk\} onAgents=\{[^\n]*\} \/>/);
   assert.match(read('src/shell.css'), /\.overlay\.top\.pinned > \.palette \{ position: absolute;/);
 });
 

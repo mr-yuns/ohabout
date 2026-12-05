@@ -2339,6 +2339,29 @@ export class Orchestrator extends EventEmitter {
     return String(r?.text || '');
   }
 
+  /**
+   * AI에게 묻기(askRun.mjs)의 실행: 이 Mac 의 기본 에이전트에게 도구 없이 한 번 물어 답 글을 돌려줘요.
+   * 빈 폴더에서 안전 실행으로, 권한 요청은 모두 거절하고 기록·세션을 남기지 않아요(게임 심판과 같은 방식). 답은 비밀값 검사를 거치고, 가리지 못하면 돌려주지 않아요.
+   */
+  async runAsk(platform, { prompt, system, signal }) {
+    if (!(isChatPlatform(platform) || isAcpPlatform(platform)) || !this.localAgentAllowed(platform)) throw Object.assign(friendly('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
+    mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
+    let r;
+    if (isAcpPlatform(platform)) {
+      if (!this.runners.acp) throw Object.assign(friendly('이 Mac에서 이 에이전트를 사용할 수 없어요.'), { code: 'noagent' });
+      r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', signal });
+    } else {
+      if (typeof this.runners[platform] !== 'function') throw Object.assign(friendly('이 Mac에서 이 에이전트를 사용할 수 없어요.'), { code: 'noagent' });
+      r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
+    }
+    const out = this.screenOut(r?.text);
+    if (out.withheld) {
+      appLog.warn('ai', `AI에게 묻기: 답에 가리지 못한 비밀값 모양이 있어 보여 주지 않았어요 (${out.kinds.join(', ')})`);
+      throw friendly('답에 비밀값처럼 보이는 것이 있어 보여 드리지 못했어요.');
+    }
+    return out.text;
+  }
+
   // 폴더가 지워지거나 AI 를 못 쓰게 되면 상대에게 보이는 상태도 곧 바뀌게, 가끔 다시 알립니다.
   refreshStatus() {
     if (!this.me) return;

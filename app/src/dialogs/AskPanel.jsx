@@ -1,0 +1,159 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Avatar, Icon, LoadingText, Menu, MenuItem, RoomTile, useEscape, useFocusTrap } from '../ui.jsx';
+import AgentIcon from '../components/AgentIcon.jsx';
+import { agentIconOf } from '../lib/agentCatalog.js';
+import { leave } from '../lib/motion.js';
+import { shortWhen } from '../lib/format.js';
+import { menuDismissedBy } from '../lib/menuNav.js';
+
+// AI에게 묻기 답 창: 찾기 창(⌘K)이 있던 자리에서 같은 너비로 이어 펼쳐요(위 막대 입력창 칸의 왼쪽·위, 너비 최대 900, 길면 안쪽 스크롤).
+// 답은 이 Mac 의 기본 에이전트가 이 Mac 에 받아 둔 내가 볼 수 있는 대화만 읽고 만들어요(electron/askRun.mjs). 서버로는 아무것도 가지 않고, 창을 닫으면 답은 사라져요.
+// 순서: 질문 → (처음 한 번 안내) → 만드는 중 → 답(참고한 곳·[채널에 공유]·[작업으로 맡기기]) 또는 실패. 아래 입력칸으로 이어서 물으면 같은 화면에 쌓여요.
+const CAP = '이 Mac의 에이전트가 내가 볼 수 있는 대화만 읽고 답해요';
+const LOST = '이 Mac의 에이전트와 연결이 끊겨 있어요. 에이전트가 켜져 있는지 확인한 뒤 다시 시도해 주세요.';
+
+function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
+  const share = useRef(null);
+  const [menu, setMenu] = useState(false);
+  const lines = turn.text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const blocks = [];
+  for (const l of lines) {
+    const item = /^[-*•]\s+(.*)$/.exec(l);
+    if (item) { const last = blocks[blocks.length - 1]; if (last?.list) last.items.push(item[1]); else blocks.push({ list: true, items: [item[1]] }); } else blocks.push({ p: l });
+  }
+  return (
+    <div className="ak-a">
+      <div className="ak-ah"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={18} tile /><b>{agent.name}</b><small>방금</small></div>
+      {blocks.map((b, i) => (b.list ? <ul key={i}>{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul> : <p key={i}>{b.p}</p>))}
+      {turn.refs.length > 0 && <>
+        <div className="ak-sh">참고한 곳<span>{turn.refs.length}</span></div>
+        <div className="ak-srcs">
+          {turn.refs.map((r) => (
+            <button key={`${r.roomId}:${r.id}`} type="button" className="ak-src" onClick={() => onOpenSource(r)}>
+              <span className="ak-sic"><RoomTile id={r.roomId} title={r.roomTitle} size={22} /></span>
+              <span className="grow"><b>{r.roomTitle}</b><small>{[r.authorName, shortWhen(r.createdAt), r.preview].filter(Boolean).join(' · ')}</small></span>
+              <Icon.Chevron size={12} />
+            </button>
+          ))}
+        </div>
+      </>}
+      <div className="ak-acts">
+        <button ref={share} type="button" className="btn" aria-haspopup="menu" onClick={() => setMenu(true)}><Icon.Share size={15} />채널에 공유</button>
+        <button type="button" className="btn" onClick={() => onTask(turn)}><Icon.Bot size={15} />작업으로 맡기기</button>
+      </div>
+      {menu && <Menu anchor={share.current} onClose={() => setMenu(false)} width={240} up label="공유할 채널">
+        <div className="menu-label">공유할 채널</div>
+        {onShare.rooms.length ? onShare.rooms.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={20} />} onClick={() => { setMenu(false); onShare.pick(r.id, turn); }}>{r.title}</MenuItem>)
+          : <div className="menu-label">공유할 수 있는 채널이 없어요</div>}
+      </Menu>}
+    </div>
+  );
+}
+
+export default function AskPanel({ question, spaceId, status, rooms = [], box, me, onClose, onOpenSource, onShare, onTask, onAgents, onNoticed }) {
+  const agent = status.agent;
+  const [turns, setTurns] = useState([{ key: 1, q: question, st: status.noticed ? 'loading' : 'notice' }]);
+  const [value, setValue] = useState('');
+  const [noticed, setNoticed] = useState(!!status.noticed);
+  const body = useRef(null);
+  const input = useRef(null);
+  const frame = useRef(null);
+  const runs = useRef(new Map()); // 질문 칸 번호 → 진행 번호(askStart 가 준 id)
+  const early = useRef(new Map()); // askStart 의 답이 오기 전에 먼저 온 이벤트
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
+  const seq = useRef(1);
+  useEscape(onClose);
+  useFocusTrap(frame);
+  React.useLayoutEffect(() => { const el = frame.current?.parentElement; return () => leave(el, 'overlay'); }, []);
+
+  const apply = (key, patch) => setTurns((list) => list.map((t) => (t.key === key ? { ...t, ...patch } : t)));
+  const settle = (key, ev) => {
+    if (ev.state === 'answer') apply(key, { st: 'answer', text: ev.text || '', refs: Array.isArray(ev.refs) ? ev.refs : [] });
+    else apply(key, { st: 'error', why: ev.message || '' });
+  };
+  // 진행 번호가 같은 이벤트만 그 질문 칸에 반영해요(여러 번 물어도 섞이지 않음).
+  useEffect(() => window.room.onAsk((ev) => {
+    const hit = [...runs.current].find(([, id]) => id === ev.id);
+    if (hit) { runs.current.delete(hit[0]); settle(hit[0], ev); } else early.current.set(ev.id, ev);
+  }), []);
+
+  async function run(key, q) {
+    apply(key, { st: 'loading', why: '' });
+    const done = turnsRef.current.filter((t) => t.key !== key && t.st === 'answer').map((t) => ({ q: t.q, a: t.text }));
+    try {
+      const r = await window.room.askStart({ question: q, spaceId, turns: done });
+      const ev = early.current.get(r.id);
+      if (ev) { early.current.delete(r.id); settle(key, ev); } else runs.current.set(key, r.id);
+    } catch (e) {
+      apply(key, { st: 'error', why: e.code === 'noagent' || e.code === 'off' ? e.message : '' });
+    }
+  }
+  useEffect(() => { if (noticed && turns[0].st === 'loading' && !runs.current.has(1)) void run(1, question); }, []);
+  useEffect(() => () => { for (const id of runs.current.values()) window.room.askStop(id).catch(() => {}); }, []);
+  useEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight; }, [turns]);
+
+  function submit(e) {
+    e.preventDefault();
+    const q = value.trim();
+    if (!q) return;
+    setValue('');
+    const key = ++seq.current;
+    setTurns((list) => [...list, { key, q, st: 'loading' }]);
+    void run(key, q);
+  }
+  function stop(key) {
+    const id = runs.current.get(key);
+    runs.current.delete(key);
+    if (id) window.room.askStop(id).catch(() => {});
+    setTurns((list) => (list.length > 1 ? list.filter((t) => t.key !== key) : list));
+    if (turnsRef.current.length <= 1) onClose();
+  }
+  function accept(key, q) {
+    setNoticed(true);
+    onNoticed();
+    void run(key, q);
+  }
+
+  return (
+    <div className={`overlay top${box ? ' pinned' : ''} ask-overlay`} onMouseDown={(e) => { if (e.target === e.currentTarget && !menuDismissedBy(e.nativeEvent)) onClose(); }}>
+      <div className="palette ask-panel" ref={frame} role="dialog" aria-modal="true" aria-label="AI에게 묻기" style={box ? { left: box.left, top: box.top, width: box.width } : undefined}>
+        <div className="ak-hd"><Icon.Sparkle size={15} /><b>AI에게 묻기</b><span className="grow" /><button type="button" className="icon-btn" aria-label="닫기" title="닫기" onClick={onClose}><Icon.Close size={14} /></button></div>
+        <div className="ak-body" ref={body} aria-live="polite">
+          {turns.map((t) => (
+            <React.Fragment key={t.key}>
+              <div className="ak-q"><span className="ak-qav"><Avatar id={me?.id} name={me?.name} size="sm" /></span><p>{t.q}</p></div>
+              {t.st === 'notice' && (
+                <div className="ak-a ak-note" role="group" aria-label="처음 묻기 전 안내">
+                  <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>처음 묻기 전에 알려 드려요</b></div>
+                  <p>질문과 관련 있는 메시지 일부가 이 Mac의 {agent.name}에게 전달돼요. 에이전트를 만든 곳으로 갈 수 있어요. 서버로는 가지 않고, 내가 볼 수 있는 메시지만 보내요. 설정에서 끌 수 있어요.</p>
+                  <div className="ak-acts"><button type="button" className="btn primary" autoFocus onClick={() => accept(t.key, t.q)}>계속 묻기</button><button type="button" className="btn" onClick={onClose}>그만두기</button></div>
+                </div>
+              )}
+              {t.st === 'loading' && (
+                <div className="ak-a ak-load" role="status">
+                  <div className="ak-ah"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={18} tile /><b>{agent.name}</b><small><LoadingText text="대화를 읽고 있어요" /></small></div>
+                  <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
+                  <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(t.key)}>그만두기</button></div>
+                </div>
+              )}
+              {t.st === 'error' && (
+                <div className="ak-a ak-err" role="alert">
+                  <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>답을 만들지 못했어요</b></div>
+                  <p>{t.why || LOST}</p>
+                  <div className="ak-acts"><button type="button" className="btn primary" onClick={() => void run(t.key, t.q)}>다시 시도</button><button type="button" className="btn" onClick={onAgents}>에이전트 연결 확인</button></div>
+                </div>
+              )}
+              {t.st === 'answer' && <Answer turn={t} agent={agent} onOpenSource={onOpenSource} onShare={{ rooms, pick: onShare }} onTask={onTask} />}
+            </React.Fragment>
+          ))}
+        </div>
+        <p className="ak-cap"><Icon.Info size={13} /><span>{CAP}</span></p>
+        <form className="ak-form" onSubmit={submit}>
+          <input ref={input} className="input" placeholder="이어서 묻기" aria-label="이어서 묻기" autoComplete="off" maxLength={500} value={value} onChange={(e) => setValue(e.target.value)} disabled={!noticed} />
+          <button type="submit" className="send icon-btn" title="보내기" aria-label="보내기" disabled={!noticed || !value.trim()}><Icon.Up size={15} /></button>
+        </form>
+      </div>
+    </div>
+  );
+}

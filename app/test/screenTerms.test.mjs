@@ -129,6 +129,8 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
 // 화면 글에 남는 "대화"는 말을 주고받는 행위뿐이라, 남겨 둔 것을 아래 허용 목록으로 관리해요. 새로 "대화"를 쓰려면 이 목록에 까닭과 함께 더해요.
 const OLD_AGENT_WORDS = /작업으로 보기|작업으로 쓰기|작업으로 사용하는|새 대화|대화 검색|대화 정보|대화 목록|대화 이름|대화 고정|대화 분기|대화 내보내기|여러 대화|에이전트 대화|이전 대화|지난 대화|대화 길이|대화로 이동|대화 단축키|백그라운드 작업|예약 작업/;
 const TALK_ALLOWED = [
+  /내가 볼 수 있는 대화만 읽고 답해요/, // AI에게 묻기 캡션(사용자가 정한 문구)
+  /대화를 읽고 있어요/, // AI에게 묻기: 답을 만드는 중
   /봇끼리 대화/, // 봇들이 서로 말을 주고받는 일(행위)
   /'대화만'|대화만 해요/, // ACP 에이전트의 모드 이름(도구 없이 말만 주고받음)
   /대화를 시작해 보세요/, // 폰 다이렉트 메시지의 빈 줄: 상대와 말을 시작하는 행위
@@ -228,7 +230,10 @@ const AI_EXCEPTIONS = new Map([
   // 옛 서버가 보내던 거절 문구를 알아보는 상수(서버가 바뀌기 전 응답을 새 문구로 바꿔 보이려고 견줌, 화면에 그대로 내지 않음)
   ['src/lib/outbox.js', /const OLD_NOT_READY = /],
   // 찾기 창 맨 위 "AI에게 묻기" 줄(사용자가 정한 이름, askAvailable() 이 참일 때만 보임)
-  ['src/dialogs/SearchPalette.jsx', /AI에게 (묻기|이렇게)/],
+  ['src/dialogs/SearchPalette.jsx', /AI에게 (묻기|이렇게|물어)/],
+  ['src/dialogs/AskPanel.jsx', /AI에게 묻기/],
+  ['src/dialogs/Settings.jsx', /AI에게 묻기/],
+  ['src/App.jsx', /AI에게 물은 답/],
   ['../mobile/src/ui/Search.jsx', /AI에게 묻기/],
 ]);
 const aiHits = (file, src) => noComments(src).split('\n').flatMap((line, i) => {

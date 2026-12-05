@@ -1,0 +1,49 @@
+/* AI에게 묻기 답 창(dialogs/AskPanel.jsx): 찾기 창(.palette)과 같은 자리·너비에서 이어 펼치고, 길면 안쪽(.ak-body)이 스크롤해요. 색·둥글기·그림자는 토큰만. */
+.overlay.top.pinned > .palette.ask-panel { max-height: min(640px, calc(100% - 16px)); }
+.ask-panel { display: flex; flex-direction: column; }
+.ak-hd { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 18px; font-size: var(--fs-lg); border-bottom: 1px solid var(--line-soft); color: var(--ink); flex: none; }
+.ak-hd > svg { color: var(--accent-ink); }
+.ak-hd b { font-weight: 600; }
+.ak-hd .grow { flex: 1; }
+.ak-body { flex: 1; min-height: 120px; overflow-y: auto; padding: 16px 20px 6px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 12%, transparent) transparent; }
+.ak-q { display: flex; gap: 10px; align-items: flex-start; }
+.ak-q p { margin: 0; padding: 7px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-key); background: var(--chip); font-size: var(--fs-lg); line-height: 1.5; user-select: text; }
+.ak-qav { flex: none; margin-top: 1px; display: inline-flex; }
+.ak-qav .avatar.sm { width: 24px; height: 24px; }
+.ak-a { display: flex; flex-direction: column; gap: 10px; padding: 0 0 6px 34px; font-size: var(--fs-lg); line-height: 1.6; }
+.ak-ah { display: flex; align-items: center; gap: 8px; margin-left: -34px; }
+.ak-ah b { font-weight: 600; font-size: var(--fs-md); }
+.ak-ah small { color: var(--sub); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 6px; }
+.ak-a p { margin: 0; user-select: text; }
+.ak-a ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; user-select: text; }
+.ak-a li::marker { color: var(--muted); }
+.ak-sh { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); margin-top: 4px; }
+.ak-sh span { background: var(--chip); border-radius: var(--r-pill); padding: 0 6px; font-weight: 500; font-size: var(--fs-chip); }
+.ak-srcs { display: flex; flex-direction: column; gap: 4px; }
+.ak-src { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; text-align: left; padding: 7px 10px; border-radius: var(--r-md); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); transition: background .12s, transform .1s var(--ease-soft); }
+.ak-src:hover { background: var(--chip); }
+.ak-src:active { transform: scale(.992); }
+.ak-src .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ak-src b { font-weight: 500; font-size: var(--fs-md); }
+.ak-src small { color: var(--sub); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-src > svg { color: var(--muted); flex: none; }
+.ak-sic { width: 22px; height: 22px; display: grid; place-items: center; flex: none; color: var(--sub); }
+.ak-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.ak-sk { display: block; height: 11px; border-radius: var(--r-chip); }
+.ak-err p, .ak-note p { color: var(--sub); }
+.ak-eic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); flex: none; }
+.ak-note .ak-eic { background: var(--accent-soft); color: var(--accent-ink); }
+.ak-cap { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 20px 10px; font-size: var(--fs-sm); color: var(--sub); flex: none; }
+.ak-cap svg { color: var(--muted); flex: none; }
+.ak-form { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px 14px; border-top: 1px solid var(--line-soft); flex: none; }
+.ak-form .input { flex: 1; height: 38px; border-radius: var(--r-chrome); padding: 0 14px; }
+.ak-form .send { width: 34px; height: 34px; margin-left: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.ak-form .send:not(:disabled):hover { background: var(--accent-hover); }
+.ak-form .send:disabled, .ak-form .input:disabled { opacity: .5; }
+
+/* 찾기 창 안의 AI 줄(SearchPalette): 입력했을 때 맨 위 줄의 둘째 줄, 연결한 에이전트가 없을 때의 안내 */
+.palette-asksub { color: var(--sub); font-size: var(--fs-sm); font-weight: 400; }
+.overlay.top.pinned .palette-item:has(.palette-asksub) { min-height: 48px; }
+.palette-askno { display: flex; align-items: center; gap: 10px; margin: 2px 4px 6px; padding: 9px 10px; border-radius: var(--r-md); background: var(--panel); color: var(--sub); font-size: var(--fs-md); box-shadow: inset 0 0 0 1px var(--line); }
+.palette-askno > svg { flex: none; }
+.palette-askno .grow { flex: 1; min-width: 0; }

@@ -619,6 +619,44 @@ export class SearchIndex {
   }
 
   /**
+   * AI에게 묻기(askRun.mjs)가 읽을 글 고르기: 낱말 여러 개 가운데 더 많이 든 글, 같으면 새 글부터 limit 건 + 가장 최근 글 recent 건.
+   * 내가 참여한 방(색인에 있는 방)의 글만, spaceId 를 주면 그 워크스페이스의 방만 봅니다. 풀지 못한 글·지운 글·차단한 사람의 글은 색인에 없거나 여기서 뺍니다.
+   * 화면 찾기와 달리 글 전문(text)을 돌려주므로, 밖으로 보낼 때는 부르는 쪽이 글자 수를 줄여야 합니다.
+   * @returns {Array<{id, roomId, threadId, authorName, authorIsAi, roomTitle, createdAt, text, score}>}
+   */
+  excerpts(tokens, spaceId = null, { limit = 40, recent = 6 } = {}) {
+    const wanted = (Array.isArray(tokens) ? tokens : []).map((t) => String(t || '').normalize('NFC').trim()).filter((t) => t.length >= 2);
+    const matchers = wanted.map((t) => [t, queryMatcher(t)]);
+    const scored = [];
+    const latest = [];
+    for (const [roomId, room] of this.rooms) {
+      if (spaceId !== null && room.spaceId !== spaceId) continue;
+      for (const m of this.byRoom.get(roomId)?.values() || []) {
+        if (this.authorBlocked(m.authorId)) continue;
+        let score = 0;
+        for (const [t, match] of matchers) if (m.low === null ? findQueryMatch(m.text, t) : match(m.low)) score += 1;
+        const hit = { m, score, title: room.title };
+        if (score > 0) scored.push(hit);
+        if (recent > 0) {
+          latest.push(hit);
+          if (latest.length > recent * 8) { latest.sort((x, y) => y.m.id - x.m.id); latest.length = recent; }
+        }
+      }
+    }
+    scored.sort((x, y) => y.score - x.score || y.m.id - x.m.id);
+    latest.sort((x, y) => y.m.id - x.m.id);
+    const seen = new Set();
+    const out = [];
+    for (const h of [...scored.slice(0, Math.max(0, limit - recent)), ...latest.slice(0, recent)]) {
+      const key = `${h.m.roomId}:${h.m.id}`;
+      if (seen.has(key) || out.length >= limit) continue;
+      seen.add(key);
+      out.push({ id: h.m.id, roomId: h.m.roomId, threadId: h.m.threadId || null, authorName: h.m.authorName, authorIsAi: !!h.m.authorIsAi, roomTitle: h.title, createdAt: h.m.createdAt, text: h.m.text, score: h.score });
+    }
+    return out;
+  }
+
+  /**
    * 화면의 찾기가 쓰는 것: search 와 결과가 같지만, sliceMs 마다 다른 일에 차례를 넘겨 메인 프로세스를 막지 않습니다.
    * 훑는 사이 새 찾기가 오거나 색인이 닫히면(로그아웃) 빈 목록으로 끝냅니다(화면은 마지막 찾기의 결과만 씁니다).
    */
