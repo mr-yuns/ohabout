@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Avatar, Icon, LoadingText, RoomTile } from '../ui.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
-import { BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardRecent, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
+import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardRecent, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
 import { WAIT_TIP, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
@@ -124,10 +124,10 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   const check = useAgentCheck();
   const unread = useMemo(() => boardUnread(rooms), [rooms]);
   const [allUnread, setAllUnread] = useState(false);
-  const channels = useMemo(() => boardRecent(rooms, 'channel', BOARD_SHOWN), [rooms]);
-  const dms = useMemo(() => boardRecent(rooms, 'dm', BOARD_SHOWN), [rooms]);
+  const channels = useMemo(() => boardRecent(rooms, 'channel', BOARD_MAX), [rooms]);
+  const dms = useMemo(() => boardRecent(rooms, 'dm', BOARD_MAX), [rooms]);
   const waiting = useMemo(() => waitingSessions(approvals), [approvals]);
-  const agentItems = useMemo(() => boardAgents(agents?.rows || [], { waiting, failed, max: Math.max(0, BOARD_SHOWN - terms.length) }), [agents, waiting, failed, terms.length]);
+  const agentItems = useMemo(() => boardAgents(agents?.rows || [], { waiting, failed, max: Math.max(0, BOARD_MAX - terms.length) }), [agents, waiting, failed, terms.length]);
   const channelCount = useMemo(() => boardRecent(rooms, 'channel', Infinity).length, [rooms]);
   const dmCount = useMemo(() => boardRecent(rooms, 'dm', Infinity).length, [rooms]);
   const loadingRooms = roomsLoad === 'loading' && !rooms.length;
@@ -139,7 +139,8 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
     return <div className="board-card board-list">{list.map((r) => <RoomLine key={r.id} room={r} online={online} onOpen={onOpenRoom} />)}</div>;
   };
   const agentNeed = terms.length + agentItems.filter((x) => x.need).length;
-  const stats = useMemo(() => boardStats({ rows: agents?.rows || [], waiting, failed, terms, asks, unread }), [agents, waiting, failed, terms, asks, unread]);
+  const spaceAsks = useMemo(() => { const ids = new Set(rooms.map((r) => r.id)); return asks.filter((a) => !a.roomId || ids.has(a.roomId)); }, [asks, rooms]); // 지금 워크스페이스의 질문만
+  const stats = useMemo(() => boardStats({ rows: agents?.rows || [], waiting, failed, activity, terms, asks: spaceAsks, unread }), [agents, waiting, failed, activity, terms, spaceAsks, unread]);
   const card = (key, label, n, sub, accent = false) => (
     <button type="button" className="board-stat" data-board-stat={key} onClick={() => onStat?.(key)}>
       <span className="board-stat-t">{label}</span><b className={`board-stat-n${accent && n ? ' acc' : ''}`}>{n}</b><small>{sub}</small>
@@ -168,12 +169,12 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
           </div>
           {memo}
           <div className="board-two">
-            <BoardSection id="agent" title="에이전트" count={agentNeed} tone={agentNeed ? 'warn' : ''} link="모두 보기" onLink={() => onList('agent')}>
+            <BoardSection id="agent" title="에이전트" count={agentNeed} link="모두 보기" onLink={() => onList('agent')}>
               {!agents ? <div className="board-empty" role="status"><LoadingText /></div>
                 : !agentItems.length && !terms.length ? <div className="board-empty">최근 작업이 없어요. <button type="button" className="link-btn" onClick={onNewAgent}>새 작업</button></div>
                   : (
                     <div className="board-card board-list">
-                      {terms.slice(0, BOARD_SHOWN).map((t) => <TermLine key={t.key} item={t} onOpen={onOpenTerm} />)}
+                      {terms.slice(0, BOARD_MAX).map((t) => <TermLine key={t.key} item={t} onOpen={onOpenTerm} />)}
                       {agentItems.map((it) => <AgentLine key={it.row.key} it={it} why={waiting.get(it.row.key)} busy={!!activity[it.row.key] || !!it.row.busy} home={agents?.home || ''} onOpen={onOpenAgent} />)}
                     </div>
                   )}

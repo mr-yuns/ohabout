@@ -71,9 +71,9 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
  * 기다리는 작업 = 답을 기다리는 에이전트 작업(승인·질문·계획·입력) + 입력을 기다리는 터미널 · 나에게 온 질문 = 내 차례의 판정·질문 ·
  * 안 읽은 메시지 = 알림을 켠 방의 안 읽은 글 수 합(채널·다이렉트 메시지) · 오늘 끝난 작업 = 오늘 마지막으로 쓴, 기다리거나 실패하지 않은 에이전트 작업.
  * rows: 작업 목록 줄 · waiting: Map(작업 키 → 까닭) · terms: 입력을 기다리는 터미널 · asks: [{ roomTitle }] · unread: boardUnread 의 방들
- * "어제보다 N개"는 어제 쓴 작업이 하나라도 있을 때만 말해요(자료가 없으면 비교하지 않음).
+ * 작업 목록 줄은 마지막으로 쓴 때만 알아서 "어제 끝낸 수"를 따로 셀 수 없으니 어제와의 비교 문구는 쓰지 않아요.
  */
-export function boardStats({ rows = [], waiting = new Map(), failed = {}, terms = [], asks = [], unread = [], now = new Date() } = {}) {
+export function boardStats({ rows = [], waiting = new Map(), failed = {}, activity = {}, terms = [], asks = [], unread = [], now = new Date() } = {}) {
   const kinds = {};
   for (const why of waiting.values()) { const k = WAIT_KIND[why] || WAIT_KIND.approval; kinds[k] = (kinds[k] || 0) + 1; }
   if (terms.length) kinds['입력'] = (kinds['입력'] || 0) + terms.length;
@@ -82,17 +82,15 @@ export function boardStats({ rows = [], waiting = new Map(), failed = {}, terms 
   const msgs = quiet.reduce((n, r) => n + (r.unread || 0), 0);
   const channels = quiet.filter((r) => !r.dm).length;
   const dms = quiet.length - channels;
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const finished = (r) => r && r.key && !r.archived && !waiting.has(r.key) && !failed?.[r.key] && !r.busy;
+  const finished = (r) => r && r.key && !r.archived && !r.fresh && !waiting.has(r.key) && !failed?.[r.key] && !r.busy && !activity?.[r.key];
   const doneN = (rows || []).filter((r) => finished(r) && r.at && sameDay(new Date(r.at), now)).length;
-  const prevN = (rows || []).filter((r) => finished(r) && r.at && sameDay(new Date(r.at), yesterday)).length;
   const titles = [...new Set(asks.map((a) => a.roomTitle).filter(Boolean))];
   return {
-    waitN, askN: asks.length, msgs, doneN,
+    waitN, askN: asks.length, msgs, doneN, channels, dms,
     waitSub: Object.entries(kinds).map(([k, n]) => `${k} ${n}개`).join(', ') || '기다리는 작업이 없어요',
     askSub: asks.length ? titles.slice(0, 2).join(', ') || `${asks.length}개` : '받은 질문이 없어요',
     unreadSub: [channels ? `채널 ${channels}개` : '', dms ? `다이렉트 메시지 ${dms}개` : ''].filter(Boolean).join(', ') || '모두 읽었어요',
-    doneSub: !doneN ? '끝난 작업이 없어요' : !prevN || prevN === doneN ? `${doneN}개를 마쳤어요` : `어제보다 ${Math.abs(doneN - prevN)}개 ${doneN > prevN ? '많아요' : '적어요'}`,
+    doneSub: doneN ? `${doneN}개를 마쳤어요` : '끝난 작업이 없어요',
   };
 }
 
@@ -110,3 +108,6 @@ export function memoWhen(iso, now = Date.now()) {
   if (days < 7) return `${days}일 전`;
   return whenText(iso);
 }
+
+/** 홈 섹션 차례(숫자 카드 다음): Mac·폰이 같이 씀. Mac 은 에이전트|안 읽은 것, 채널|다이렉트 메시지를 2열로 묶어 같은 차례로 놓음 */
+export const HOME_ORDER = ['memo', 'agent', 'unread', 'channel', 'dm', 'svcbot'];

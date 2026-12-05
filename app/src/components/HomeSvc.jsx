@@ -158,7 +158,7 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
     </>
   );
   return (
-    <BoardSection id="svcbot" title={full ? '내 확인 필요' : '서비스 봇'} count={full ? items.length : res.total} tone={res.total ? 'warn' : ''} link={full ? '' : '모두 보기'} onLink={() => onOpenSvc({ queueKind: res.kind })}
+    <BoardSection id="svcbot" title={full ? '내 확인 필요' : '서비스 봇'} count={full ? items.length : res.total} tone={full && res.total ? 'warn' : ''} link={full ? '' : '모두 보기'} onLink={() => onOpenSvc({ queueKind: res.kind })}
       tools={full ? kindSeg : null}>
       {full ? need : (
         <div className="hsvc-groups">

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, boardUnread, memoWhen, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
+import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, boardUnread, HOME_ORDER, memoWhen, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
 
 const at = (d) => `2026-12-0${d}T01:00:00Z`;
 const ROOMS = [
@@ -108,8 +108,8 @@ test('홈 숫자 카드: 실제 자료로 계산하고, 자료가 없으면 0 �
   assert.equal(stats.msgs, 5, '알림을 끈 방은 빼요');
   assert.equal(stats.unreadSub, '채널 1개, 다이렉트 메시지 1개');
   assert.equal(stats.doneN, 3, '기다리는 작업은 끝난 작업이 아니에요');
-  assert.equal(stats.doneSub, '어제보다 2개 많아요');
-  assert.equal(boardStats({ rows: rows.slice(0, 3), now }).doneSub, '3개를 마쳤어요', '어제 자료가 없으면 비교하지 않아요');
+  assert.equal(stats.doneSub, '3개를 마쳤어요', '어제와의 비교 문구는 쓰지 않아요');
+  assert.equal(boardStats({ rows: [{ key: 'n', at: at(5), fresh: true }, { key: 'r', at: at(5) }], activity: { r: true }, now }).doneN, 0, '새 작업·일하는 중은 끝난 작업이 아니에요');
 });
 
 test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
@@ -121,4 +121,12 @@ test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
   assert.equal(memoWhen(iso(now - 24 * 3600e3), now), '어제');
   assert.equal(memoWhen(iso(now - 48 * 3600e3), now), '2일 전');
   assert.equal(memoWhen('', now), '');
+});
+
+test('홈 섹션 차례: 메모 > 에이전트 > 안 읽은 것 > 채널 > 다이렉트 메시지 > 서비스 봇(Mac 은 2열로 묶어 같은 차례, 폰은 같은 배열)', () => {
+  assert.deepEqual(HOME_ORDER, ['memo', 'agent', 'unread', 'channel', 'dm', 'svcbot']);
+  const mac = readFileSync(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
+  const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : id === 'svcbot' ? '{svc}' : `<BoardSection id="${id}"`);
+  const order = HOME_ORDER.map(at);
+  assert.ok(order.every((n) => n >= 0) && order.every((n, i) => !i || n > order[i - 1]), 'Mac 순서');
 });
