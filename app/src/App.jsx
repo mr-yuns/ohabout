@@ -172,6 +172,7 @@ const hasHeldDrafts = () => { try { return !!readHeld() && Object.keys(localStor
 // 로그인이 끝난 안내에, 남겨 둔 쓰던 글이 있으면 되살린다는 말을 붙입니다(계정 사용 중지는 다시 로그인할 수 없어 붙이지 않음).
 // 계정이 삭제돼 로그인이 끝난 까닭(서버가 지웠거나 처리 중, 다른 기기에서 삭제)
 const DELETED_REASONS = ['deletion_removed', 'deletion_processing', 'account_deleted'];
+const DELETION_RESULT_NOTICE = { server_removed: 'deletion_removed', processing: 'deletion_processing' };
 const withHeldNote = (text, reason) => (text && reason !== 'disabled' && hasHeldDrafts() ? `${text} ${HELD_NOTE}` : text);
 // 목록 순서: 안내 줄이 아닌 마지막 메시지 시각(activeAt, 서버와 같은 규칙). 예전 서버는 updatedAt.
 const recentAt = (r) => String(r.activeAt ?? r.updatedAt ?? '');
@@ -218,6 +219,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [switchingAccount, setSwitchingAccount] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
+  const [deletionUnconfirmed, setDeletionUnconfirmed] = useState(false); // 앱을 켤 때 삭제 결과를 확인하지 못함: 로그인 화면에 [삭제 결과 확인]
   const [invitePending, setInvitePending] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState('');
@@ -1522,6 +1524,7 @@ export default function App() {
   const tryRestore = useCallback(async () => {
     try {
       const r = await window.room.restore();
+      setDeletionUnconfirmed(r.status === 'deletion_unconfirmed');
       if (r.status === 'offline') return setBoot('offline');
       if (r.status === 'ok') {
         for (const [roomId, edits] of r.reviewDrafts || []) answerReviewEdits.current.set(roomId, new Map(edits));
@@ -1530,7 +1533,7 @@ export default function App() {
       // 이어 갈 로그인이 없으면(로그아웃한 채 꺼졌거나, 꺼져 있던 동안 로그인이 끝남) 남아 있던 쓰던 글도 지웁니다.
       // 로그인 만료로 남겨 둔 글(주인이 적혀 있음)은 남겨 두었다가 다시 로그인할 때 주인인지 봅니다.
       if (r.status !== 'ok') clearSessionKeys(readHeld());
-      if (['expired', 'locked', ...DELETED_REASONS].includes(r.status)) setAuthNotice(withHeldNote(expiredNotice(r.status), r.status));
+      if (['expired', 'locked', 'deletion_unconfirmed', ...DELETED_REASONS].includes(r.status)) setAuthNotice(withHeldNote(expiredNotice(r.status), r.status));
     } catch {}
     setBoot('ready');
   }, []);
@@ -2977,6 +2980,15 @@ export default function App() {
 
   switchAccountRef.current = switchAccount;
 
+  // 앱을 켤 때 확인하지 못한 삭제 결과를 다시 물어요(로그인 화면의 [삭제 결과 확인]).
+  async function checkDeletion() {
+    try {
+      const result = await window.room.checkAccountDeletion();
+      setDeletionUnconfirmed(false);
+      setAuthNotice(withHeldNote(expiredNotice(DELETION_RESULT_NOTICE[result?.state] || 'logout'), ''));
+    } catch (e) { setAuthNotice(e.message); }
+  }
+
   async function logout() {
     // 일하는 중이라 묻는 창에서 취소하면(false) 그대로 둡니다.
     if (await window.room.logout().catch(() => true) === false) return;
@@ -2993,7 +3005,7 @@ export default function App() {
 
   if (!user) {
     return (
-      <Auth serverUrl={config.serverUrl} lastEmail={config.lastEmail} notice={authNotice || (invitePending && !config.windowRoomId ? '초대받은 이메일로 로그인해 주세요.' : '')} oldData={!!config.oldData} onSwitchAccount={switchAccount}
+      <Auth serverUrl={config.serverUrl} lastEmail={config.lastEmail} notice={authNotice || (invitePending && !config.windowRoomId ? '초대받은 이메일로 로그인해 주세요.' : '')} oldData={!!config.oldData} onSwitchAccount={switchAccount} onDeletionCheck={deletionUnconfirmed ? checkDeletion : undefined}
         onLoggedIn={(u) => {
           settleHeldDrafts(config.serverUrl, u.id); // 다른 계정이 로그인하면 남겨 둔 글을 화면에 올리기 전에 지웁니다.
           setAuthNotice('');

@@ -45,6 +45,8 @@ function DeleteDialog({ onClose, onPending }) {
         <button type="button" className="btn text" disabled={busy} onClick={onClose}>취소</button>
         {handoffs?.length
           ? <BusyButton className="btn" onClick={load}>인계 상태 다시 확인</BusyButton>
+          : handoffs === null && problem
+          ? <BusyButton className="btn" onClick={load}>다시 시도</BusyButton>
           : <BusyButton type="submit" form="account-delete-form" className="btn danger-solid" busy={busy} busyText="삭제를 요청하는 중" disabled={!ready || !password || !confirmed}>계정 영구 삭제</BusyButton>}
       </>
     )}>
@@ -60,7 +62,7 @@ function DeleteDialog({ onClose, onPending }) {
             <Field label="지금 비밀번호" htmlFor="account-delete-password">
               <input id="account-delete-password" className="input" type="password" autoComplete="current-password" data-autofocus value={password} disabled={busy || !ready} onChange={(e) => setPassword(e.target.value)} />
             </Field>
-            <label className="account-delete-check"><input id="account-delete-confirm" type="checkbox" checked={confirmed} disabled={busy || !ready} onChange={(e) => setConfirmed(e.target.checked)} /> 삭제한 계정을 되돌릴 수 없다는 점을 확인했어요</label>
+            <label className="account-delete-check"><input id="account-delete-confirm" type="checkbox" checked={confirmed} disabled={busy || !ready} onChange={(e) => setConfirmed(e.target.checked)} /> 삭제한 계정을 되돌릴 수 없다는 점을 확인했어요.</label>
           </>
         )}
         {problem && <div className="error-text" role="alert"><Icon.Info size={14} /> {sentenceLines(problem)}</div>}

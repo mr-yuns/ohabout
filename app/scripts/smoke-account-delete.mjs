@@ -1,7 +1,10 @@
 // macOS에서 npm run build 후 node scripts/smoke-account-delete.mjs로 실행한다.
 // 두 개발용 Electron 창과 임시 로컬 서버(계정 삭제 켬)에서 설정 › 계정의 계정 삭제를 확인한다:
-// 관리자는 먼저 넘겨야 할 권한 안내를 보고, 팀원은 틀린 비밀번호 거절 뒤 삭제하면 로그인 화면으로 가며 같은 메일로 다시 로그인할 수 없다.
+// 관리자는 먼저 넘겨야 할 권한 안내를 보고, 팀원은 틀린 비밀번호 거절 뒤 삭제하면 이 Mac 에 로그인해 둔 다른 계정(관리자)으로 옮겨 가며,
+// 삭제된 계정의 이 Mac 자료만 사라지고 다른 계정의 자료는 그대로이고, 같은 메일로 다시 로그인할 수 없다.
 import { randomUUID } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHarness, until } from './electronHarness.mjs';
 
 const h = await createHarness({ prefix: 'ohabout-account-delete-', serverOptions: { accountDeletionEnabled: true, publicEmailDomains: ['example.invalid'] } });
@@ -38,6 +41,26 @@ try {
   await admin.click('취소', '[role=dialog] button');
   await admin.click('앱으로 돌아가기', '.settings button');
 
+  // 팀원 Mac 에 관리자 계정도 로그인해 둔 뒤(다른 계정 추가) 팀원 계정으로 돌아옵니다. 삭제 뒤 관리자 계정으로 옮겨 가는지 보려는 준비예요.
+  await member.clickCss('button.rail-me');
+  await member.click('다른 계정 추가', '[role=menuitem]');
+  await member.has('#email');
+  await member.fill('#email', 'admin@example.invalid');
+  await member.fill('#password', password);
+  await member.click('로그인', 'form button');
+  await member.has('button.rail-me[aria-label="점검 관리자 계정"]');
+  await member.clickCss('button.rail-me');
+  await member.click('member@example.invalid', '[role=menuitem]');
+  await member.has('button.rail-me[aria-label="점검 팀원 계정"]');
+  const ids = Object.fromEntries(['member', 'admin'].map((name) => [name, h.server.db.prepare('SELECT id FROM users WHERE email = ?').get(`${name}@example.invalid`).id]));
+  const profile = join(h.root, 'member');
+  const scopeDirs = (userId) => ['chats', 'search', 'trust'].flatMap((dir) => {
+    const base = join(profile, dir);
+    if (!existsSync(base)) return [];
+    return readdirSync(base).map((hash) => join(base, hash, String(userId))).filter(existsSync);
+  });
+  if (!scopeDirs(ids.member).length || !scopeDirs(ids.admin).length) throw new Error('삭제하기 전에 두 계정의 자료가 모두 있어야 해요.');
+
   // 팀원: 확인 두 개를 채우기 전에는 삭제 단추가 잠겨 있고, 틀린 비밀번호는 서버가 거절한다.
   await openAccountSettings(member);
   await member.click('계정 삭제', '.account-delete button');
@@ -49,12 +72,18 @@ try {
   await member.shows('[role=dialog] [role=alert]', '비밀번호가 맞지 않아요');
   if (!(await member.read(`!!document.querySelector('button.rail-me')`))) throw new Error('거절됐는데 로그아웃됐어요.');
 
-  // 맞는 비밀번호로 삭제하면 이 Mac 의 로그인이 끝나고 로그인 화면에 안내가 뜬다.
+  // 맞는 비밀번호로 삭제하면 이 Mac 에 남은 관리자 계정으로 바로 옮겨 가고, 삭제된 계정의 자료만 지워진다.
   await member.fill('#account-delete-password', password);
   await member.clickCss('#account-delete-confirm');
   await member.click('계정 영구 삭제', '[role=dialog] .btn.danger-solid');
+  await member.has('button.rail-me[aria-label="점검 관리자 계정"]');
+  await until(() => !scopeDirs(ids.member).length, '삭제된 계정의 이 Mac 자료 정리');
+  if (!scopeDirs(ids.admin).length) throw new Error('다른 계정의 자료까지 지워졌어요.');
+  // 관리자 계정은 이 Mac 에서 로그아웃하면 로그인 화면이 뜬다(삭제된 계정은 저장된 계정 목록에 남지 않는다).
+  await member.clickCss('button.rail-me');
+  await member.click('로그아웃', '[role=menuitem]');
   await member.has('#email');
-  await member.shows('.callout', '서버에서 계정이 삭제됐어요');
+  if (await member.read(`[...document.querySelectorAll('.saved-account')].some((el) => el.innerText.includes('member@example.invalid'))`)) throw new Error('삭제된 계정이 저장된 계정 목록에 남았어요.');
 
   // 같은 메일·비밀번호로 다시 로그인할 수 없다.
   await member.fill('#email', 'member@example.invalid');
@@ -62,7 +91,7 @@ try {
   await member.click('로그인', 'form button');
   await until(() => member.read(`!!document.querySelector('[role=alert]')`), '삭제된 계정의 로그인 거절');
   if (await member.read(`!!document.querySelector('button.rail-me')`)) throw new Error('삭제된 계정으로 로그인됐어요.');
-  console.log('관리자 권한 인계 안내, 틀린 비밀번호 거절, Mac 에서 계정 삭제 후 로그인 화면, 같은 메일 로그인 실패 확인');
+  console.log('관리자 권한 인계 안내, 틀린 비밀번호 거절, Mac 에서 계정 삭제 뒤 다른 계정으로 전환, 삭제된 계정 범위 자료만 정리, 같은 메일 로그인 실패 확인');
 } finally {
   await h.cleanup();
 }
