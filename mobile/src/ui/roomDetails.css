@@ -71,3 +71,8 @@
 .invite-link-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .invite-link-mail { font-size: var(--fs-base); overflow-wrap: anywhere; }
 .invite-link-text small { color: var(--sub); font-size: var(--fs-sm); }
+/* 초대하기는 정보 시트를 대신해 한 장 가득(아래 단추 줄이 시트 맨 아래에 붙음) */
+.sheet:has(.invite-head) { height: calc(100% - var(--top) - 12px); max-height: none; }
+.sheet:has(.invite-head) .sheet-items { flex: 1; }
+.sheet:has(.invite-head) .invite-foot { margin-top: auto; }
+.sheet:has(.invite-head) .sheet-items { display: flex; flex-direction: column; }

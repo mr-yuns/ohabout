@@ -12,6 +12,7 @@ import { BlockedUsers } from '@app/components/UserBlocks.jsx';
 import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
+import './settingsAccount.css';
 import { botOthersOf, cleanTheme } from '@core/settings.mjs';
 import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
 
@@ -393,7 +394,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
       <div className="profile-hero">
         <Avatar id={user.id} name={name || user.name} tone={user.tone} photoV={user.photoV} size="xl" />
       </div>
-      <Section footer="사진과 아바타 색은 Mac 앱의 설정에서 바꿔요.">
+      <Section className="account-card" footer="사진과 아바타 색은 Mac 앱의 설정에서 바꿔요.">
         <div className="form-card">
           <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
           <Field label="직함(선택)"><input value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>

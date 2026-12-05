@@ -42,9 +42,22 @@ export function HeaderStatus() {
  */
 // wide: 제목을 뒤로 단추 바로 옆까지 넓힘(대화방처럼 긴 이름). 실기기 WebKit 에서 '.room-screen .bar' 규칙이 새로 그린 머리줄에 걸리지 않아 요소에 직접 클래스를 둠
 export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0 }) {
+  // 머리줄은 맨 위에서는 화면 바탕(번지는 빛)과 하나로 보이고, 목록이 밀려 올라와 겹치면 반투명 재질과 가는 선이 생겨요.
+  // 같은 화면의 .scroll 을 찾지 못하면(스크롤 영역이 다른 모양) 늘 재질을 둬서 글자가 겹쳐 읽기 어렵지 않게 해요.
+  const ref = useRef(null);
+  const [solid, setSolid] = useState(false);
+  useEffect(() => {
+    const screen = ref.current?.closest('.screen');
+    const scroll = screen && [...screen.children].find((el) => el.classList.contains('scroll'));
+    if (!scroll) { setSolid(true); return undefined; }
+    const check = () => setSolid(scroll.scrollTop > 4);
+    check();
+    scroll.addEventListener('scroll', check, { passive: true });
+    return () => scroll.removeEventListener('scroll', check);
+  }, []);
   return (
     <>
-      <header className={`bar${wide ? ' bar-wide' : ''}`}>
+      <header ref={ref} className={`bar${wide ? ' bar-wide' : ''}${solid ? ' solid' : ''}`}>
         <div className="bar-side">
           {onBack ? <><IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} />{backBadge > 0 ? <span className="bar-back-n" aria-label={`다른 곳의 안 읽은 글 ${backBadge}개`}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
         </div>

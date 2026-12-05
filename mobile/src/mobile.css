@@ -126,10 +126,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 @keyframes pop-out { from { transform: none; } to { transform: translateX(100%); } }
 
 /* ---------- 머리줄 */
-.bar { position: relative; z-index: 3; flex: none; display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 5.5rem; align-items: center; min-height: calc(var(--bar-row) + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(4px + var(--left)); background: var(--bar-bg); -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material); border-bottom: .5px solid var(--sep); } /* 반투명 한 겹 + 가는 선 */
+.bar { position: relative; z-index: 3; flex: none; display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 5.5rem; align-items: center; min-height: calc(var(--bar-row) + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(4px + var(--left)); background: transparent; border-bottom: .5px solid transparent; transition: background-color .2s, border-color .2s; } /* 맨 위에서는 화면 바탕과 하나(Header 가 밀려 올라오면 .solid) */
+.bar.solid { background: var(--bar-bg-grouped); -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material); border-bottom-color: var(--sep); }
 /* 오른쪽 동작이 없는 화면에서는 큰 글씨에서도 제목에 화면 너비의 절반을 남깁니다. */
 .bar:has(> .bar-side.end:empty) { grid-template-columns: min(5.5rem, 25%) minmax(0, 1fr) min(5.5rem, 25%); }
-.scroll.grouped ~ .bar, .screen:has(.grouped) > .bar { background: var(--bar-bg-grouped); }
 .bar-side { display: flex; align-items: center; min-width: 0; }
 .bar-side.end { justify-content: flex-end; }
 .bar-title { text-align: center; min-width: 0; padding: .25rem 0; }

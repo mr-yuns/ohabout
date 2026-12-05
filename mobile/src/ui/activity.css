@@ -56,3 +56,13 @@
 .bookmark-card .turn-open strong { font-weight: 500; font-size: var(--fs-base); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .bookmark-head b { color: var(--ink); font-weight: 600; }
 .bookmark-off { position: absolute; top: 8px; right: 8px; color: var(--accent-ink); }
+
+/* 알림 화면 바탕과 묶음: 화면 바탕(번지는 빛) 위에 묶음마다 둥근 카드 */
+.activity-feed, .scroll.activity-feed { background: transparent; }
+.activity-feed .section, .activity-feed .section.activity-manage { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
+.activity-feed .section-title, .activity-feed .activity-manage .section-title { padding: 16px 20px 4px; color: var(--sub); font-size: 14px; font-weight: 500; }
+.activity-feed .section-foot { padding: 6px 20px 14px; }
+.activity-feed .note-row, .activity-work { padding-inline: 20px; }
+.activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before { left: 68px; right: 20px; }
+.activity-work + .activity-work::before { left: 20px; right: 20px; }
+.activity-feed .big-title { margin-bottom: 8px; }

@@ -399,7 +399,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
   return (
     <>
-    <Sheet open={open} onClose={onClose} title={denied || !info?.title ? `${noun} 정보` : `${info.title} ${noun} 정보`}>
+    <Sheet open={open && !inviteOpen} onClose={onClose} title={denied || !info?.title ? `${noun} 정보` : `${info.title} ${noun} 정보`}>
       {readError ? <p className="room-details-error" role="alert">{readError} <button type="button" className="link-btn" onClick={load}>다시 시도</button></p> : null}
       {writeError && !denied ? <p className="room-details-error" role="alert">{writeError}</p> : null}
       {!denied ? (
