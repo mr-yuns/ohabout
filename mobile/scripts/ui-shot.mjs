@@ -8,10 +8,11 @@
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
 //   { "click": "버튼 글자", "scope": "button" }   글자·aria-label·title 이 같은 단추를 손가락으로 탭(scope 는 선택자, 기본 button)
 //                                                  "includes": true 면 글자가 들어 있기만 해도 찾음(줄 전체 aria-label 에서 이름만 쓸 때)
+//   { "clickIf": "글자", "scope": "선택자" }     그 단추가 있을 때만 탭
 //   { "clickCss": ".tab", "nth": 0 }               선택자로 찾은 요소를 탭(nth: 몇 번째, 기본 0)
 //   { "fill": ["선택자", "글자", 0] }              입력칸에 씀(셋째는 몇 번째 칸인지, 기본 0)
 //   { "key": "Escape" }                            Escape · Enter · Tab 같은 키 하나
-//   { "eval": "document.title" }                   화면 안에서 식을 실행
+//   { "eval": "document.title", "print": true }  화면 안에서 식을 실행(print 면 결과를 출력)
 //   { "has": ".room-title" }                       그 요소가 보일 때까지 기다림
 //   { "home": true }                               쌓인 화면을 뒤로 가기로 닫고 홈 탭으로 돌아옴
 //   { "wait": 500 }                                ms 만큼 기다림
@@ -28,6 +29,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { createRoomServer } from '../../server/src/server.js';
+import { MEMOS, NOW, buildWorld, fixMemoTimes, makeClock } from '../../app/scripts/shotWorld.mjs';
 
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SETTLE = 450;
@@ -51,21 +53,16 @@ const picked = scenes.filter((scene) => !only || only.has(scene.name));
 if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit(2); }
 mkdirSync(resolve(opt.out), { recursive: true });
 
-// 견본 자료: 가상 이름과 example.invalid 메일만 씁니다. 화면(디버그 묶음의 window.ohaboutShotSeed)으로 넣어서 앱이 직접 잠가 보냅니다.
+// 견본 자료 중 내 메모와 화면 시계: 화면(디버그 묶음의 window.ohaboutShotSeed)으로 넣어서 앱이 직접 잠가 보냅니다. 나머지(사람·채널·메시지)는 app/scripts/shotWorld.mjs 가 서버에 넣어요(Mac 촬영과 같은 자료).
 const SEED = `(async () => {
   const seed = window.ohaboutShotSeed;
   const out = {};
   try {
-    try { out.space = (await seed.api('POST', '/api/spaces', { name: '가나다 팀' })).space; } catch (e) { out.spaceError = String(e.message || e); } // 회사 관리자가 아니면 새로 못 만들어요(기본 워크스페이스에 만듦)
-    const spaceId = out.space?.id;
-    const rooms = [['배포 준비', ['이번 주 금요일에 배포해도 될까요?', '태그와 릴리스 노트는 제가 맡을게요']], ['점심방', ['오늘 점심 뭐 드실래요?']], ['주말 산책', ['사진 올렸어요. 어느 길이 좋을지 봐 주세요']], ['주간 회의', ['오늘 회의는 4시로 옮겨요']]];
-    out.rooms = [];
-    for (const [title, lines] of rooms) {
-      const { room } = await seed.api('POST', '/api/rooms', { title, kind: 'discussion', ai: 'none', ...(spaceId ? { spaceId } : {}) });
-      for (const body of lines) await seed.api('POST', '/api/rooms/' + room.id + '/messages', { kind: 'chat', body });
-      out.rooms.push(room.id);
-    }
-    for (const text of ['배포 체크리스트: 태그 → 릴리스 노트 → 공지 순서', '점심 예약: 12시 30분, 4명']) { try { await seed.memoAdd(text); } catch {} }
+    // 화면의 "지금"을 기준 날짜로 옮김(날짜 구분선의 오늘·어제, 몇 분 전 같은 표시가 기준과 같아짐)
+    const shift = ${NOW} - Date.now();
+    const RealDate = Date;
+    window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
+    for (const m of ${JSON.stringify(MEMOS)}) { try { await seed.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
 })()`;
@@ -115,7 +112,8 @@ try {
   const before = process.env.VITE_ROOM_URL;
   process.env.VITE_ROOM_URL = origin;
   try { await build({ root: mobileDir, mode: 'debug', logLevel: 'silent', build: { outDir: dist, emptyOutDir: true } }); } finally { if (before === undefined) delete process.env.VITE_ROOM_URL; else process.env.VITE_ROOM_URL = before; }
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`] });
+  const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜에서 이어서 흐름
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {
@@ -227,16 +225,20 @@ try {
   const home = async () => {
     const visible = (selector) => `[...document.querySelectorAll(${css(selector)})].filter((el) => el.getBoundingClientRect().width)`;
     for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back')}.pop()`, '뒤로'); await delay(SETTLE); }
-    await tap(label('홈', '.tabbar button'), '홈 탭');
+    await tap(label('홈', '.tabbar button', true), '홈 탭');
   };
   const steps = async (list) => {
     for (const step of list) {
       if (step.click) await tap(label(step.click, step.scope || 'button', step.includes), step.click);
+      else if (step.clickIf) { // 있을 때만 탭(앞 장면이 남긴 모양을 닫는 용도)
+        const there = await read(`[...document.querySelectorAll(${css(step.scope || 'button')})].some((el) => el.getBoundingClientRect().width && [el.innerText?.trim(), el.ariaLabel, el.title].some((s) => typeof s === 'string' && s.includes(${css(step.clickIf)})))`);
+        if (there) await tap(label(step.clickIf, step.scope || 'button', true), step.clickIf);
+      }
       else if (step.clickCss) await tap(`document.querySelectorAll(${css(step.clickCss)})[${step.nth || 0}]`, step.clickCss);
       else if (step.fill) await fill(step.fill[0], step.fill[1], step.fill[2] || 0);
       else if (step.key) await key(step.key);
       else if (step.home) await home();
-      else if (step.eval) await read(step.eval);
+      else if (step.eval) { const value = await read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), '=>', JSON.stringify(value)); }
       else if (step.has) await has(step.has);
       else if (step.wait) await delay(step.wait);
       else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
@@ -244,31 +246,34 @@ try {
     }
   };
 
-  // 4) 첫 계정(관리자) 가입 → 로그인 → 견본 자료
+  // 4) 견본 자료를 서버에 넣고(사람마다 따로 가입·로그인), 나주인 계정으로 로그인 → 화면 자료(메모)
+  const password = randomUUID();
+  const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log });
+  console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   await call('Page.navigate', { url: origin + '/' });
   await has('main');
-  await steps([{ click: '가입 신청' }]);
-  await steps([{ fill: ['input[type=email]', 'haneul@example.invalid'] }, { click: '다음' }]);
-  await steps([{ fill: ['input[autocomplete=name]', '김하늘'] }, { fill: ['input[autocomplete=new-password]', randomUUID(), 0] }]);
-  const password = await read(`document.querySelectorAll('input[autocomplete=new-password]')[0].value`);
-  await steps([{ fill: ['input[autocomplete=new-password]', password, 1] }, { click: '가입 신청하기' }]);
+  await steps([{ fill: ['input[type=email]', world.me.email] }, { fill: ['input[type=password]', password] }, { click: '로그인', scope: 'form button' }]);
   await has('.tabbar');
   const seeded = await read(SEED);
-  console.log('견본 자료:', JSON.stringify(seeded));
+  console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
-  await delay(2500); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
+  fixMemoTimes(room.db);
+  await steps([{ click: '채널', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀,', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
 
   // 5) 장면마다 찍기
+  let failed = 0;
   for (const scene of picked) {
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
-    await steps(scene.steps || []);
+    try { await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(file, Buffer.from(shot.data, 'base64'));
     console.log('저장:', file);
   }
+  if (failed) process.exitCode = 1;
   if (opt.keepOpen) { console.log(`서버 ${origin} 를 열어 둡니다. Ctrl+C 로 끝내세요.`); await new Promise(() => {}); }
 } finally {
   await cleanup();
