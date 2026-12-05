@@ -452,6 +452,13 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-chat.is-start .ai-composer-wrap, .solo-chat.is-start .ai-start-more { width: 100%; max-width: calc(640px + 2 * var(--cmp-gutter)); margin: 0 auto; }
 .solo-chat.is-start .ai-composer-wrap { flex: none; padding-top: 0; }
 .solo-chat.is-start .ai-composer-wrap .composer textarea { min-height: 76px; }
+.ai-start-slot, .ai-start-opts { display: contents; }
+/* 모델·승인 방식 칩은 AiChat 이 입력칸 밖 이 칩 줄로 옮겨 그려요(시안 ag.new): 다른 칩과 같은 모양 */
+.ai-start-opts .ai-meter { display: contents; padding: 0; }
+.ai-start-opts .ai-meter .picker { height: 34px; padding: 0 10px; max-width: 100%; border-color: var(--line); background: var(--surface); color: var(--ink-2); font-weight: 400; }
+.ai-start-opts .ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line); }
+.solo-chat.is-start .composer-hint { flex: 1; text-align: right; color: var(--sub); font-size: var(--fs-xs); white-space: nowrap; }
+.solo-chat.is-start .composer-hint kbd { display: inline-block; min-width: 17px; height: 17px; padding: 0 3px; margin-right: 2px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); font: 500 var(--fs-xs)/15px var(--font); text-align: center; color: inherit; }
 .ai-start-hero { width: 100%; max-width: 640px; margin: 36px auto 0; display: flex; align-items: center; gap: 12px; text-align: left; }
 .ai-start-tile { flex: none; display: inline-grid; place-items: center; }
 .ai-start-hero h2 { margin: 0; font-size: var(--fs-xxl); font-weight: 600; letter-spacing: -.01em; }

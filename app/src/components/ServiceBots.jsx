@@ -315,6 +315,12 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
     if (activeId !== view.botId && !queue) onView({ botId: activeId, tab: tabs[activeId] || 'home' });
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (view.botId != null && view.tab) setTabs((t) => (t[view.botId] === view.tab ? t : { ...t, [view.botId]: view.tab })); }, [view.botId, view.tab]);
+  // 닫은 봇의 마지막 탭(홈·연결…) 기억은 비워요. 다시 열면 홈부터 보여요(지금 보는 봇은 그대로).
+  const openIds = svcBotsOpen(desk).join(',');
+  useEffect(() => {
+    const open = new Set(openIds ? openIds.split(',').map(Number) : []);
+    setTabs((cur) => { const keep = Object.keys(cur).filter((id) => open.has(Number(id)) || Number(id) === view.botId); return keep.length === Object.keys(cur).length ? cur : Object.fromEntries(keep.map((id) => [id, cur[id]])); });
+  }, [openIds]); // eslint-disable-line react-hooks/exhaustive-deps
   // 지워졌거나 볼 수 없는 봇의 탭은 닫아요(목록을 받은 뒤)
   useEffect(() => { if (svc.bots) act({ type: 'prune', keep: (id) => byId.has(id) }); }, [svc.bots]); // eslint-disable-line react-hooks/exhaustive-deps
   // 처음 열었는데 탭이 하나도 없으면 첫 봇(확인 필요가 있는 것 먼저). 탭을 모두 닫은 뒤에는 다시 열지 않아요.

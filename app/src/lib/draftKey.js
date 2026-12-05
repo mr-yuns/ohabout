@@ -1,6 +1,7 @@
 import { isDeskStorageKey } from './sessionDeskStorage.js';
 import { isChatDeskStorageKey } from './chatDeskStorage.js';
 import { isSvcDeskStorageKey } from './svcDesk.js';
+import { isLastAiStorageKey } from './homeAi.js';
 import { isWorkspaceStorageKey } from './workspaceStorage.js';
 import { isRecentStorageKey } from './navLists.js';
 import { maybeSentKey, readRecovered, recoveredQueueKey, replyDraftKey, restoreUnsentDrafts, unsentKey } from './outbox.js';
@@ -68,7 +69,7 @@ export const HELD_DRAFTS = 'heldDrafts';
  * holdDrafts: 로그인 만료일 때는 입력칸 초안(draft:…, 보내지 못한 글 사본 :unsent 포함)만 남깁니다(HELD_DRAFTS 로 주인을 적어 둠).
  */
 export function sessionKeys(keys, { holdDrafts = false } = {}) {
-  return (keys || []).filter((k) => (k.startsWith('draft:') ? !holdDrafts : isDeskStorageKey(k) || isChatDeskStorageKey(k) || isSvcDeskStorageKey(k) || isWorkspaceStorageKey(k) || isRecentStorageKey(k) || k === 'lastSpace' || k === 'lastRoom' || k.startsWith('lastRoom:') || k.startsWith('spaceFold:') || /^infoOpen:\d+$/.test(k)));
+  return (keys || []).filter((k) => (k.startsWith('draft:') ? !holdDrafts : isDeskStorageKey(k) || isChatDeskStorageKey(k) || isSvcDeskStorageKey(k) || isLastAiStorageKey(k) || isWorkspaceStorageKey(k) || isRecentStorageKey(k) || k === 'lastSpace' || k === 'lastRoom' || k.startsWith('lastRoom:') || k.startsWith('spaceFold:') || /^infoOpen:\d+$/.test(k)));
 }
 
 /** 다시 로그인한 계정이 남겨 둔 글의 주인인지: 서버 주소와 사용자 번호가 모두 같아야 합니다. */

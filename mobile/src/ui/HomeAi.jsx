@@ -118,6 +118,13 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const [seg, setSegState] = useState(() => (segReq?.seg === 'svc' || room.prefs?.get(SEG_PREF) === 'svc' ? 'svc' : 'tasks'));
   const setSeg = (v) => { setSegState(v); room.prefs?.set(SEG_PREF, v); };
   useEffect(() => { if (segReq?.seg) { setSegState(segReq.seg); room.prefs?.set(SEG_PREF, segReq.seg); } }, [segReq, room]);
+  // 찾기의 [작업 맡기기]로 왔으면 '작업' 칸으로 바꾸고(서비스 봇 칸이면 새 작업 단추가 없음), 15초 안에 못 열면 대기 표시를 지워 나중에 뜬금없이 열리지 않게 해요.
+  useEffect(() => {
+    if (!newTaskAsk.pending) return undefined;
+    setSegState('tasks');
+    const t = setTimeout(() => { newTaskAsk.pending = false; }, Math.max(0, 15e3 - (Date.now() - newTaskAsk.at)));
+    return () => clearTimeout(t);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const svcView = svcOn && seg === 'svc';
   const [platform, setPlatform] = useState(() => savedTaskPlatform(room.prefs));
   const [groupByAgent, setGroupByAgent] = useState(() => room.prefs?.get(GROUP_PREF) === '1');
