@@ -80,3 +80,12 @@
 .thread-panel .msg { grid-template-columns: 28px minmax(0, 1fr); padding: 4px 8px; margin: 0; }
 .thread-panel .msg .avatar.md { width: 28px; height: 28px; font-size: var(--fs-sm); }
 .thread-panel .thread-dock { padding: 0 12px 12px; }
+
+/* ---------- 좁은 창: 본문 카드 700px 이하면 옆 칸이 카드 전체를 덮고 머리에 ‹ 채널 이름 ---------- */
+.c-pback { display: none; flex: none; align-items: center; gap: 2px; max-width: 45%; height: 28px; padding: 0 8px 0 4px; margin-right: 4px; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
+.c-pback span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-pback:hover { background: var(--hover); }
+.chat-pane[data-narrow] .c-pback { display: inline-flex; }
+.chat-pane[data-narrow] > .pane, .chat-pane[data-narrow] > .pane.float { position: absolute; top: 0 !important; right: calc(var(--gap-card) + 1px) !important; bottom: calc(var(--gap-card) + 1px) !important; left: 1px !important; width: auto !important; max-width: none; z-index: 8; border-radius: 0 0 var(--r-in) var(--r-in); box-shadow: none; background: var(--bg); }
+.chat-pane[data-narrow] > .pane > .split-handle { display: none; }
+.chat-pane[data-narrow] .pane-thread .panel-head .panel-title { flex: 1; }

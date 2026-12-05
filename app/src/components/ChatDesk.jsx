@@ -7,7 +7,7 @@ import HiddenDesk, { WorkMenuItems } from './HiddenDesk.jsx';
 import { chatDropPreview, chatDropZone, chatGeometry, chatLeaves } from '../lib/chatDesk.js';
 import { splitRatio } from '../lib/sessionTree.js';
 import { deskCompact } from '../lib/sessionGeometry.js';
-import { PANE_GAPS } from '../lib/layout.js';
+import { NARROW_CARD, PANE_GAPS } from '../lib/layout.js';
 import { useSessionDrag } from '../lib/useSessionDrag.js';
 import { useArrivals } from '../lib/arrivals.js';
 import { useFlip } from '../lib/listMotion.js';
@@ -202,7 +202,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
             const inner = Math.max(0, rect.width - PANE_GAPS); // 옆 칸 배치를 정할 카드 안 너비(칸 여백·테두리를 뺌, lib/layout.js paneArea 와 같음)
             return (
               <div key={pid} className={`chat-pane${focused && (split || work?.both) ? ' focused' : ''}`} data-chat-pane={index} data-current={focused}
-                data-top={rect.y === 0 || undefined} data-corner={(rect.x === 0 && rect.y === 0) || undefined}
+                data-narrow={inner <= NARROW_CARD || undefined} data-top={rect.y === 0 || undefined} data-corner={(rect.x === 0 && rect.y === 0) || undefined}
                 style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, '--ovl-w': `${focused ? liveOverlay : 0}px`, '--pane-x': `${rect.x - scrollX}px`, '--pane-w': `${rect.width}px` }}
                 onPointerDownCapture={(e) => { if (!keepsFocus(e)) focusPane(pid); }} onFocusCapture={(e) => { if (!keepsFocus(e)) focusPane(pid); }}>
                 <div className="chat-pane-main">

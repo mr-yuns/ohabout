@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PaneBack from './PaneBack.jsx';
 import { FOUND_MS } from '../lib/motion.js';
 import { BusyButton, Icon, IconButton, RoomTile } from '../ui.jsx';
 import { dayLabel, dupNameSet, supportsAgentWork } from '../lib/format.js';
@@ -172,6 +173,7 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
       }
     }}>
       <header className="panel-head">
+        <PaneBack title={room.title} onClick={onClose} />
         <div className="panel-title"><h2>스레드</h2></div>
         {onSearch && <IconButton label="스레드에서 찾기" onClick={onSearch}><Icon.Search size={16} /></IconButton>}
         <IconButton label="원본 메시지 보기" onClick={() => onShowRoot(thread.rootId)}><Icon.Out size={16} /></IconButton>

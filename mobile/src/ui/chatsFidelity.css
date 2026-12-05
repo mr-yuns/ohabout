@@ -12,3 +12,8 @@
 .chats-screen .chat-chip-n { display: none; }
 .chats-screen .room-flag.star { color: var(--muted); }
 .chats-screen .home-group .room-row .badge.at { background: var(--badge); color: var(--badge-ink); font-weight: 600; }
+
+/* 방 화면 머리: 뒤로 단추 옆 안 읽은 수(알약), 제목은 이름 + ⌄ */
+.bar-side .bar-back-n { margin-left: -6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.room-screen { background: var(--tray-img), var(--tray); }
+.room-screen > .bar, .room-screen .msg-area { background: transparent; }

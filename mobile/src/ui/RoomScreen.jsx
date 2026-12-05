@@ -70,7 +70,7 @@ export function stampOf(m, next) {
 
 // botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 대화 정보에서 "기본값 따르기(켜짐)"처럼 보여요.
 // botPlatform: 봇 기본 플랫폼(설정 › 봇, 대화 정보의 "기본 따르기(…)"), onMemory: 이 대화의 방 기억 화면으로(대화 정보에서)
-export default function RoomScreen({ room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, svcOn = false }) {
+export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, svcOn = false }) {
   // 이 방에 둔 서비스 봇과 진행 중인 실행(설계안 7.5·7.6): 진행 카드·멘션 후보·방 정보가 함께 써요(서버가 서비스 봇을 켠 계정만)
   const svcRoom = useRoomSvc(room, roomId, svcOn);
   const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
@@ -634,6 +634,7 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
     <SvcRoomContext.Provider value={svcRoom}>
     <div className="screen room-screen">
       <Header
+        backBadge={backBadge}
         wide={!!lead}
         title={lead ? <RoomDetailsButton info={snap.room} sub={sub} open={detailsOpen} onClick={() => setDetailsOpen(true)} /> : title}
         sub={lead ? null : sub}

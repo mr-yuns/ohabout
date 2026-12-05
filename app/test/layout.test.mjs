@@ -86,7 +86,7 @@ test('어떤 너비에서도 가로로 넘치지 않음(칸 합 <= 쓸 수 있�
 });
 
 test('별도 창(사이드바 없음)도 같은 규칙', () => {
-  const l = computeLayout({ width: 720, sidebar: 0, ai: true, info: false, aiWidth: AI_DEFAULT });
+  const l = computeLayout({ width: 720, sidebar: 0, ai: true, info: false, aiWidth: 400 });
   assert.equal(l.aiMode, 'dock');
   assert.equal(l.aiWidth, 720 - CHAT_MIN);
   assert.equal(l.chatWidth, CHAT_MIN);
