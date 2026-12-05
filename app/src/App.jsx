@@ -2943,7 +2943,18 @@ export default function App() {
         if (generation === sessionGen.current) notify(e.message, null, 'error');
       }
     },
-    postThread: (body, view) => (view && body.kind === 'chat' && threadRef.current ? enqueue(roomId, threadRef.current.rootId, body, view) : act(async () => {
+    // 스레드 답글을 채널에도 함께 올리기: 답글은 스레드에 그대로 남기고, 같은 글을 채널 본문에 한 번 더 보내요(서버는 meta.fromThread 만 보고 내용은 몰라요).
+    postThread: async (body, view) => {
+      const { alsoChannel, ...rest } = body;
+      const rootId = threadRef.current?.rootId;
+      const done = await actions.postThreadOnly(rest, view);
+      if (alsoChannel && rootId != null && body.kind === 'chat') {
+        try { await api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: body.body, mentions: body.mentions, files: body.files, meta: { fromThread: rootId } }); }
+        catch (e) { notify(e.message || '채널에는 올리지 못했어요.', null, 'error'); }
+      }
+      return done;
+    },
+    postThreadOnly: (body, view) => (view && body.kind === 'chat' && threadRef.current ? enqueue(roomId, threadRef.current.rootId, body, view) : act(async () => {
       const t = threadRef.current;
       const { messages } = await api('POST', `/api/rooms/${roomId}/messages`, { ...body, threadId: t.rootId });
       const reply = messages[0];

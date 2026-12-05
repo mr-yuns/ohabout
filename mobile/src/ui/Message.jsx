@@ -316,6 +316,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
       {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 이름 뒤에 회색으로 "옛 서비스 봇"(서비스 봇 v2 설계안 8.1) */}
       {legacyBotAuthor(m) ? <span className="msg-role">{LEGACY_SERVICE_BOT}</span> : null}
       {pending ? <PendingMark failed={pending === 'failed'} /> : <time className="msg-time">{clock(m.createdAt)}</time>}
+      {m.meta?.fromThread != null && !m.threadId ? <span className="from-thread"><Icon.Reply size={11} />스레드 답글</span> : null}
       {edited}
     </div>
   );

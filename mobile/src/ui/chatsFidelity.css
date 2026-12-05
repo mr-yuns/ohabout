@@ -17,3 +17,8 @@
 .bar-side .bar-back-n { margin-left: -6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .room-screen { background: var(--tray-img), var(--tray); }
 .room-screen > .bar, .room-screen .msg-area { background: transparent; }
+
+/* 스레드 입력줄 위 '채널에도 보내기' */
+.also-row { display: flex; align-items: center; gap: 8px; padding: 6px calc(var(--gut) + var(--left)) 0; font-size: var(--fs-sm); color: var(--sub); }
+.also-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.from-thread { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; }

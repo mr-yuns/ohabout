@@ -86,6 +86,9 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [alsoChannel, setAlsoChannel] = useState(false); // 스레드 답글을 채널에도 함께 올리기
+  const alsoRef = useRef(false);
+  alsoRef.current = alsoChannel && !!threadId;
   const [menuId, setMenuId] = useState(null);
   const [messageChange, setMessageChange] = useState(null);
   const [report, setReport] = useState(null);
@@ -495,9 +498,14 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
 
   // 일반 글(낙관적 보내기, Mac 과 같음): 누르면 입력칸을 비우고 글을 바로 목록 끝에 흐리게 그립니다(roomDraft.js 의 post).
   // 서버 답이 오면 같은 자리에서 진짜 글로 바뀌고, 실패하면 그 글 아래 빨간 안내와 [다시 보내기]·[삭제]가 붙어요.
-  const deliver = async (item) => {
+  const deliver = async (item, also = false) => {
     const out = await room.api('POST', `/api/rooms/${roomId}/messages`, item.body);
     await receiveSent(out, item.cid);
+    // 채널에도 올리기: 같은 글을 채널 본문에 한 번 더 보내요(서버는 meta.fromThread 만 보고 내용은 몰라요). 실패해도 스레드 답글은 그대로예요.
+    if (also && item.body?.threadId) {
+      const { threadId: root, clientId, ...rest } = item.body;
+      try { await room.api('POST', `/api/rooms/${roomId}/messages`, { ...rest, meta: { ...(rest.meta || {}), fromThread: Number(root) } }); } catch (e) { toast(errorText(e), 'bad'); }
+    }
     after();
   };
   const post = () => {
@@ -509,7 +517,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     const svc = svcBotsIn(draft.snapshot(), svcRoom?.bots, snap?.members, threadId);
     if (svc.error) { haptic('bad'); draft.update({ error: svc.error }); return null; }
     if (newer.current) { draft.position = null; initialPosition.current = null; load(true); } // 예전 범위를 보던 중이면 최신으로 가서 보낸 글이 보이게
-    return draft.post((fields, cid) => outItem({ roomId, threadId, body: requestBody({ ...fields, clientId: cid }), text: fields.text, files: fields.files, me, cid }), deliver);
+    return draft.post((fields, cid) => outItem({ roomId, threadId, body: requestBody({ ...fields, clientId: cid }), text: fields.text, files: fields.files, me, cid }), (item) => deliver(item, alsoRef.current));
   };
   const deliverRef = useRef(deliver);
   deliverRef.current = deliver;
@@ -712,10 +720,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         ) : null}
       </div>
       {snap?.room?.dmUnavailable ? <p className="dm-unavailable" role="status">이 사용자와 다이렉트 메시지를 주고받을 수 없어요.</p> : snap ? (
+        <>
+        {threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />채널에도 보내기</label> : null}
         <Composer
           room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={answering}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []}
         />
+        </>
       ) : !problem ? (
         // 처음 불러오는 동안에도 입력칸 자리는 같은 모양으로 둬요(글이 오면 아래가 밀려 올라가지 않게). 누를 수 없는 그림이에요.
         <div className="composer composer-wait" aria-hidden="true">

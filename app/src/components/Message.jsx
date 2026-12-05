@@ -814,6 +814,7 @@ function Body({ m, names, me, onMention, includeAll, aside, top }) {
   );
   return (
     <>
+      {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title="이 글이 달린 스레드 열기" onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />스레드 답글</button>}
       {aside ? <div className="mine-line">{aside}{clip}</div> : clip}
       {long && <button className="link-btn more-btn" onClick={() => setOpen(!open)}>{open ? '접기' : '더 보기'}</button>}
     </>
@@ -1272,6 +1273,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               ? m.meta?.botPlatform && m.meta.botPlatform !== 'none' && <span className="msg-role msg-platform">{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span>
               : m.authorRole && <span className="msg-role">{m.authorRole}</span>}
             {pending ? <span className="msg-time msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-time">{clock(m.createdAt)}</span>}
+            {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title="이 글이 달린 스레드 열기" onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />스레드 답글</button>}
           </div>
         )}
 
