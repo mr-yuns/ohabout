@@ -123,6 +123,7 @@ export class SearchIndex {
 
   #clear() {
     this.blockedAuthors = new Set();
+    this.kinds = new Map(); // 방 번호 → 다이렉트 메시지인지(메모리에만, 방 목록을 받을 때 채움. AI에게 묻기가 전체 보기에서 다이렉트 메시지를 빼는 데 씀)
     this.rooms = new Map(); // 내가 참여한 방: 방 번호 → { spaceId, title }
     this.byRoom = new Map(); // 방 번호 → Map(글 번호 → { id, roomId, threadId, authorName, authorIsAi, createdAt, text })
     this.cursors = new Map(); // 방 번호 → 지난 글 채우기의 자리 { head, tail, done, walkedAt, retry }
@@ -171,6 +172,7 @@ export class SearchIndex {
 
   /** 로그아웃·앱 종료: 남은 변경을 쓰고 메모리에서 지웁니다. wipe 면 이 계정의 색인을 디스크에서도 지웁니다. */
   close({ wipe = false } = {}) {
+    this.kinds.clear();
     this.turn += 1;
     const dir = this.scope?.dir;
     if (!wipe) this.flush();
@@ -536,6 +538,8 @@ export class SearchIndex {
    */
   setRooms(rooms) {
     this.#when(() => {
+      for (const r of rooms) if (Number.isSafeInteger(r?.id) && typeof r.dm === 'boolean') this.kinds.set(r.id, r.dm);
+      for (const id of [...this.kinds.keys()]) if (!rooms.some((r) => r?.id === id)) this.kinds.delete(id);
       const next = rooms.filter((r) => Number.isSafeInteger(r?.id)).map((r) => [r.id, Number(r.spaceId) || 0, String(r.title || '').slice(0, 200)]);
       const now = new Set(next.map((r) => r[0]));
       for (const id of new Set([...this.byRoom.keys(), ...this.cursors.keys(), ...this.threads.keys()])) if (!now.has(id)) this.#do(['x', id]);
@@ -631,7 +635,8 @@ export class SearchIndex {
     const latest = [];
     for (const [roomId, room] of this.rooms) {
       if (spaceId !== null && room.spaceId !== spaceId) continue;
-      if (skip && skip.has(roomId)) continue; // 부르는 쪽이 뺀 방(전체 보기의 다이렉트 메시지)
+      if (skip && skip.has(roomId)) continue; // 부르는 쪽이 뺀 방
+      if (spaceId === null && this.kinds.get(roomId) !== false) continue; // 전체 보기: 다이렉트 메시지와 종류를 모르는 방은 읽지 않음(실패하면 닫히는 쪽)
       for (const m of this.byRoom.get(roomId)?.values() || []) {
         if (this.authorBlocked(m.authorId)) continue;
         let score = 0;

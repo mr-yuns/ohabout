@@ -231,7 +231,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           </div>
         )}
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label="검색 결과" hidden={picking}>
-          {askMode === 'noagent' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">에이전트를 연결하면 AI에게 물어볼 수 있어요</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>에이전트 연결</button></div>}
+          {askMode === 'noagent' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.acpOnly ? 'AI에게 묻기는 Claude·Codex 에이전트에서 사용할 수 있어요' : '에이전트를 연결하면 AI에게 물어볼 수 있어요'}</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>에이전트 연결</button></div>}
           {asks.length > 0 && <div className="palette-label">{query ? 'AI에게 묻기' : 'AI에게 이렇게 물어볼 수 있어요'}</div>}
           {asks.map((text, i) => (
             <button key={text} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'ask', text })}>

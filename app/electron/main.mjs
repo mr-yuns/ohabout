@@ -2439,6 +2439,7 @@ function signupCode(raw) {
 }
 // park: 계정 전환으로 세워 둠(서버에서 로그아웃하지 않고, 계정 목록과 그 계정의 열쇠 파일은 남김. 화면은 부른 쪽이 정리).
 async function endSession({ park = false } = {}) {
+  abortAsks();
   if (!park) closeNotifications(activeAccountId());
   if (!park) dropAccount(activeAccountId());
   sessionBase = null;
@@ -3886,7 +3887,9 @@ handle('ask:status', () => {
   const p = prefsNow();
   const agent = askAgent();
   // noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내)
-  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent };
+  const ai = defaultAiOf(p);
+  // acpOnly: 기본 에이전트가 ACP 라서 묻기를 쓸 수 없는 경우(찾기 창이 사실대로 안내)
+  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent, acpOnly: !agent && !!ai && ai !== 'none' && isAcpPlatform(ai) };
 });
 handle('ask:start', (e, raw) => {
   needUser();
@@ -3904,10 +3907,9 @@ handle('ask:start', (e, raw) => {
   askRuns.set(id, { ac, sender: e.sender });
   const emit = (payload) => { if (!ac.signal.aborted || ac.signal.reason === 'timeout') if (!e.sender.isDestroyed()) e.sender.send('ask:event', { id, ...payload }); };
   appLog.info('ask', `AI에게 묻기 시작 (${req.turns.length ? '이어서' : '처음'})`);
-  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지를 읽지 않아요. 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
-  const skip = req.spaceId === null ? new Set([...search.rooms.keys()].filter((roomId) => roomStates.get(roomId)?.dm)) : null;
+  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
   const screen = (text) => { const out = orchestrator.screenOut(text); return out.withheld ? null : out.text; };
-  answerAsk({ index: search, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal, skip, screen,
+  answerAsk({ index: search, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal, screen,
     run: (o) => orchestrator.runAsk(agent.id, o) })
     .then((r) => emit({ state: 'answer', text: r.text, refs: r.refs, sent: r.sent, scope: req.spaceId === null ? 'all' : 'space' }))
     .catch((err) => {

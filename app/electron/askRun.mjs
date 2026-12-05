@@ -43,7 +43,9 @@ const clip = (text, n) => {
   const flat = String(text || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat;
 };
-const fence = (text) => String(text).replace(/<<<|>>>/g, (x) => (x === '<<<' ? '‹‹‹' : '›››'));
+// 구분 표시(<<< >>>)를 검사하기 전에 폭 없는 글자를 지우고 전각 꺾쇠를 반각으로 맞춰요(숨기거나 비슷한 글자로 닫는 표시를 흉내 내지 못하게).
+const plain = (text) => String(text).replace(/[\u200B-\u200F\u2060-\u2064\uFEFF\u00AD\u202A-\u202E\u2066-\u2069]/g, '').replace(/[＜﹤〈‹]/g, '<').replace(/[＞﹥〉›]/g, '>');
+const fence = (text) => plain(text).replace(/<<<|>>>/g, (x) => (x === '<<<' ? '‹‹‹' : '›››'));
 // 한 줄에 들어가는 이름·글(방 이름·보낸 사람·앞선 질문과 답): 줄바꿈·공백을 한 칸으로 줄이고 구분 표시도 무력화해요.
 const line = (text, n) => fence(clip(String(text || '').replace(/\s+/g, ' '), n));
 

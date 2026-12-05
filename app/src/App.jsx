@@ -82,7 +82,7 @@ import { releaseHistory, notesUnseen, NO_NOTES } from './lib/whatsNew.js';
 import whatsNewText from './whats-new.md?raw';
 import SearchPalette from './dialogs/SearchPalette.jsx';
 import AskPanel from './dialogs/AskPanel.jsx';
-import { holdAskHandoff } from './lib/askHandoff.js';
+import { holdAskHandoff, takeAskHandoff } from './lib/askHandoff.js';
 import Settings from './dialogs/Settings.jsx';
 import FeedbackDialog from './dialogs/FeedbackDialog.jsx';
 import { NewSpaceDialog, SpaceSettingsDialog } from './dialogs/SpaceDialogs.jsx';
@@ -1430,7 +1430,7 @@ export default function App() {
   // hold: 로그인 만료로 끝남(직접 로그아웃·서버 바꾸기가 아님). 쓰던 글과 보내지 못한 글(draft:…:unsent)은 남겨, 같은 서버·같은 사용자가 다시 로그인하면 되살립니다.
   const resetSession = useCallback((hold = false) => {
     const owner = hold === true && userRef.current ? { serverUrl: serverUrlRef.current, userId: userRef.current.id } : null;
-    setAsk(null); // 묻고 있던 답 창은 계정이 바뀌면 닫아요(메인은 계정 전환 때 묻기를 멈춤)
+    setAsk(null); takeAskHandoff(); // 답 창·넘기려던 질문과 답
     forgetAllPromptDrafts(); // 선택 질문·입력 요청에 쓰던 답(토큰일 수 있음)을 남기지 않습니다.
     sessionGen.current += 1;
     defaultTries.current = defaultAiTries();
