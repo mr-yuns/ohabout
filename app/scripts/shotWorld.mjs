@@ -107,20 +107,35 @@ export function fixMemoTimes(db) {
 }
 // 이 Mac 의 에이전트 작업(화면 촬영에서 에이전트 목록에 보이게 하는 지어낸 세션). ago 는 NOW 로부터 분 단위.
 export const SESSIONS = [
-  { ai: 'codex', title: '배포 준비 작업 공간', cwd: '/Users/me/real-shop', ago: 0 },
-  { ai: 'claude', title: '로그인 화면 접근성 점검', cwd: '/Users/me/ohabout', ago: 5 },
-  { ai: 'claude', title: 'API 응답 캐시 헤더 정리', cwd: '/Users/me/api-gateway', ago: 20 },
-  { ai: 'claude', title: '결제 모듈 캐시 비우는 순서 정리', cwd: '/Users/me/real-shop', ago: 1 },
-  { ai: 'claude', title: '만날 장소 비교하기', cwd: '/Users/me/memo', ago: 60 },
-  { ai: 'claude', title: '움직임 토큰 이름 정리', cwd: '/Users/me/ohabout', ago: 24 * 60 },
-  { ai: 'claude', title: '배포 체크리스트 작성', cwd: '/Users/me/real-shop', ago: 90 }, // 끌어 놓기 장면(채널 줄을 에이전트 책상 위로)에서 열어 두는 작업
+  // ago: NOW 로부터 분. pin: 고정, arch: 보관, ask: 첫 요청 글. 에이전트 8종(Claude·Codex 는 가짜 목록, 그 밖은 ACP 라 이 Mac 의 solo 저장 파일에 미리 써 둠: harness.writeSoloStore)
+  { ai: 'codex', title: 'cart.js 의 total 계산을 수량 기준으로 고치기', cwd: '/Users/me/real-shop', ago: 74 },
+  { ai: 'claude', title: '결제 모듈 캐시 비우는 순서 정리', cwd: '/Users/me/real-shop', ago: 153, pin: true },
+  { ai: 'kiro', title: '배포 스크립트에 롤백 단계 넣기', cwd: '/Users/me/infra', ago: 245, ask: '배포 스크립트에 실패하면 이전 버전으로 되돌리는 단계를 넣어 줘.' },
+  { ai: 'claude', title: '만날 장소 비교하기', cwd: '/Users/me/memo', ago: 235 },
+  { ai: 'gemini', title: '로그인 화면 접근성 점검', cwd: '/Users/me/ohabout', ago: 340 },
+  { ai: 'claude', title: '알림 설정 화면 개편 계획', cwd: '/Users/me/ohabout', ago: 385 },
+  { ai: 'cursor', title: 'API 응답 캐시 헤더 정리', cwd: '/Users/me/api-gateway', ago: 1257 },
+  { ai: 'claude', title: '움직임 토큰 이름 정리', cwd: '/Users/me/ohabout', ago: 1345 },
+  { ai: 'codex', title: '느린 회귀 시험 찾기', cwd: '/Users/me/real-shop', ago: 1840 },
+  { ai: 'gemini', title: 'i18n 키가 빠진 곳 찾아서 목록으로 정리하고, 번역 파일에 빈 키를 채워 넣기', cwd: '/Users/me/ohabout', ago: 5760, pin: true },
+  { ai: 'kiro', title: '데이터베이스 이전 스크립트 검토', cwd: '/Users/me/legacy-db', ago: 5800 },
+  { ai: 'claude', title: '홈 폴더 정리 스크립트', cwd: '~', ago: 7200 },
+  { ai: 'codex', title: '주문 내역 CSV 내보내기 추가', cwd: '/Users/me/real-shop', ago: 7100 },
+  { ai: 'antigravity', title: 'README 영어 번역', cwd: '/Users/me/docs', ago: 21600 },
+  { ai: 'grok', title: '로그 수집기 설정 비교', cwd: '/Users/me/infra', ago: 24500 },
+  { ai: 'cursor', title: 'Storybook 스냅샷 갱신', cwd: '/Users/me/design-system', ago: 33000 },
+  { ai: 'claude', title: '빌드 캐시 키 정리', cwd: '/Users/me/ohabout', ago: 46000, arch: true },
+  { ai: 'codex', title: 'Sentry 오류 묶기 규칙', cwd: '/Users/me/real-shop', ago: 50000, arch: true },
+  { ai: 'gemini', title: '회의 메모 요약 형식 정하기', cwd: '/Users/me/memo', ago: 56000 },
+  // 끌어 놓기 장면(채널 줄을 에이전트 책상 위로)에서 열어 두는 작업(시안 목록 19개 밖의 하나)
+  { ai: 'claude', title: '배포 체크리스트 작성', cwd: '/Users/me/real-shop', ago: 90 },
 ];
 // 서비스 봇 7개(기준 이름·상태): st = 실행 상태 표지. 봇은 API 로 만들고, 실행 기록은 sqlite 에 직접 넣어요(fixSvcRuns).
 export const SVC_BOTS = [
-  { name: 'CI 지킴이', handle: 'ci-guard', runs: [['needs_owner', 'webhook', 3], ['done', 'webhook', 60]] },
+  { name: 'CI 지킴이', handle: 'ci-guard', runs: [['needs_owner', 'webhook', 3], ['done', 'webhook', 60]], asks: [['owner/api #812 · 빌드 실패 분석', '박서준'], ['owner/web #377 · 린트 규칙 변경', '최유나'], ['owner/api #815 · 배포 승인 요청', '김하늘'], ['owner/infra #91 · 롤백 확인', '이동료']] },
   { name: '릴리스 봇', handle: 'release', runs: [['running', 'mention', 3]] },
   { name: 'PR 리뷰 봇', handle: 'pr-review', runs: [['waiting_mac', 'mention', 2], ['done', 'mention', 3]] },
-  { name: '주간 보고 봇', handle: 'weekly', runs: [] },
+  { name: '주간 보고 봇', handle: 'weekly', runs: [], nextSchedule: true },
   { name: '이슈 정리 봇', handle: 'triage', runs: [['failed', 'webhook', 60]] },
   { name: '의존성 업데이트', handle: 'deps', runs: [], paused: true },
   { name: '배포 알림 봇', handle: 'deploy-note', runs: [['done', 'schedule', 180]] },
@@ -137,6 +152,17 @@ export function fixSvcRuns(db) {
       db.prepare('INSERT INTO svc_bot_runs (bot_id, owner_id, kind, state, error, created_at, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(bot.id, bot.owner_id, kind, state, state === 'failed' ? 'forbidden' : '', t, t, ended);
     }
     if (spec.paused) db.prepare("UPDATE svc_bots SET state = 'paused' WHERE id = ?").run(bot.id);
+    // 내 확인 필요: 목록 밖 사람의 요청이 멈춰 선 줄(svc_ext_asks, 주인이 [이번만 실행]·[늘 허용]·[무시] 하기 전까지 대기)
+    for (const [i, [title, who]] of (spec.asks || []).entries()) {
+      db.prepare("INSERT INTO svc_ext_asks (id, bot_id, owner_id, provider, reason, ext_user, ext_ref, depth, sealed_payload, state, created_at, expires_at) VALUES (?, ?, ?, 'github', 'not_listed', ?, ?, 0, '', 'pending', ?, ?)")
+        .run(`shotask${bot.id}x${i}`.padEnd(22, '0'), bot.id, bot.owner_id, JSON.stringify({ id: `ext-${i}`, name: who }), JSON.stringify({ thread: `gh-${812 + i}`, label: title }), NOW - (3 + i) * 60e3, NOW + 24 * 3600e3);
+    }
+    // 다음 예약: 주간 보고는 내일 오전 9시
+    if (spec.nextSchedule) {
+      const next = new Date(NOW + 24 * 3600e3); next.setHours(9, 0, 0, 0);
+      db.prepare("INSERT INTO svc_bot_triggers (bot_id, owner_id, kind, action, state, origin, schedule, missed, next_at, target_room, sealed, rev, created_at, updated_at) VALUES (?, ?, 'schedule', 'ai', 'on', 'self', ?, 'once', ?, NULL, '', 0, ?, ?)")
+        .run(bot.id, bot.owner_id, JSON.stringify({ every: 'week', day: 1, time: '09:00' }), next.getTime(), NOW, NOW);
+    }
   }
 }
 export const GROUPS = [['출시', ['deploy', 'ops']], ['디자인', ['design']]];
@@ -333,15 +359,31 @@ export function claudeTranscript(session, sid) {
       claudeAsk(sid, 3, [{ type: 'text', text: '체크리스트 초안을 정리했어요. 롤백 담당은 박서준 님으로 적고, 결제 회귀 시험은 통과로 표시했어요.' }], ago + 5),
     ];
   }
+  if (session.title === '결제 모듈 캐시 비우는 순서 정리') {
+    const edit = (id, file, from, to) => ({ type: 'tool_use', id, name: 'Edit', input: { file_path: file, old_string: from, new_string: to } });
+    return [
+      claudeUser(sid, 1, '결제 모듈에서 캐시를 비우는 순서가 꼬여 있어요. 승인 → 정산 → 알림 순서로 정리하고 시험도 돌려 줘.', ago + 30),
+      claudeAsk(sid, 1, [{ type: 'thinking', thinking: '캐시를 지우는 곳이 세 군데라 순서를 먼저 확인해야 해요.' }, { type: 'tool_use', id: 'c1', name: 'Read', input: { file_path: 'src/payment/cache.js' } }, { type: 'tool_use', id: 'c2', name: 'Read', input: { file_path: 'src/payment/settle.js' } }], ago + 28),
+      claudeResult(sid, 1, 'c1', 'export function clear() {}', ago + 28),
+      claudeResult(sid, 2, 'c2', 'export function settle() {}', ago + 28),
+      claudeAsk(sid, 2, [{ type: 'tool_use', id: 'c3', name: 'Bash', input: { command: 'npm test -- payment', description: '결제 시험 실행' } }], ago + 26),
+      { ...claudeResult(sid, 3, 'c3', 'FAIL payment/cache.test.js\n  expected clear() before settle()', ago + 26), toolUseResult: { is_error: true } },
+      claudeAsk(sid, 3, [edit('c4', 'src/payment/cache.js', 'clear();\nsettle();', 'settle();\nclear();'), edit('c5', 'src/payment/settle.js', 'notify();', 'clear();\nnotify();'), { type: 'tool_use', id: 'c6', name: 'Bash', input: { command: 'npm test -- payment', description: '결제 시험 다시 실행' } }], ago + 24),
+      claudeResult(sid, 4, 'c4', 'The file has been updated.', ago + 24),
+      claudeResult(sid, 5, 'c5', 'The file has been updated.', ago + 24),
+      claudeResult(sid, 6, 'c6', 'PASS payment/cache.test.js', ago + 23),
+      claudeAsk(sid, 4, [{ type: 'text', text: '캐시를 비우는 순서를 승인 → 정산 → 알림으로 맞췄어요.\n\n- `settle()` 앞에서 비우던 것을 뒤로 옮겼어요.\n- 알림을 보내기 직전에 한 번 더 비워요.\n- 처음 시험은 순서 때문에 실패했고, 고친 뒤 통과했어요.' }], ago + 22),
+    ];
+  }
   return [
     claudeUser(sid, 1, ask, ago + 4),
-    claudeAsk(sid, 1, [{ type: 'text', text: `${session.title}을(를) 확인했어요. 바꿀 곳과 이유를 짧게 정리해 두었어요.` }], ago + 3),
+    claudeAsk(sid, 1, [{ type: 'text', text: '확인했어요. 바꿀 곳과 이유를 짧게 정리해 두었어요.' }], ago + 3),
   ];
 }
 export function codexTurns(session) {
   const started = Math.floor((NOW - (session.ago + 4) * 60e3) / 1000);
   return [{ id: 'turn-1', status: 'completed', startedAt: started, items: [
     { type: 'userMessage', id: 'u1', content: [{ type: 'text', text: session.ask || `${session.title}을(를) 정리해 줘`, text_elements: [] }] },
-    { type: 'agentMessage', id: 'm1', text: `${session.title}을(를) 확인했어요. 배포 전에 볼 항목을 정리해 두었어요.` },
+    { type: 'agentMessage', id: 'm1', text: '확인했어요. 바꿀 곳과 이유를 짧게 정리해 두었어요.' },
   ] }];
 }

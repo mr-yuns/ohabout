@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createRoomServer } from '../../server/src/server.js';
+import { createHash } from 'node:crypto';
 import { NOW, SESSIONS, claudeTranscript, codexTurns } from './shotWorld.mjs';
 
 // 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
@@ -48,17 +49,25 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
   h.writeFakes = async ({ sessions = true } = {}) => {
     // 촬영용 지어낸 세션(shotWorld.mjs SESSIONS): Claude·Codex 목록에 나눠 넣어 에이전트 목록이 비지 않게 함(시각은 기준 날짜 NOW 에서 거꾸로)
     // 작업 폴더는 실제로 있어야 글을 보낼 수 있어서 임시 폴더 아래에 같은 이름으로 만듦(화면에는 폴더 이름만 보임)
-    const list = (sessions ? SESSIONS : []).map((x) => ({ ...x, cwd: join(root, 'work', x.cwd.split('/').pop()) }));
-    for (const x of list) await mkdir(x.cwd, { recursive: true });
-    const claude = list.filter((x) => x.ai === 'claude').map((x, i) => ({ sessionId: `00000000-0000-4000-8000-00000000000${i + 1}`, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
-    const codex = list.filter((x) => x.ai === 'codex').map((x, i) => ({ id: `00000000-0000-4000-8000-0000000000a${i + 1}`, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
-    // 작업을 열면 보이는 대화 기록(shotWorld.mjs 의 claudeTranscript·codexTurns)
-    const claudeMsgs = Object.fromEntries(claude.map((c, i) => [c.sessionId, claudeTranscript(list.filter((x) => x.ai === 'claude')[i], c.sessionId)]));
-    const codexTurnsBy = Object.fromEntries(codex.map((c, i) => [c.id, codexTurns(list.filter((x) => x.ai === 'codex')[i])]));
-    await writeFile(join(root, 'sessions.mjs'), `const claude = ${JSON.stringify(claude)}; const codex = ${JSON.stringify(codex)}; const msgs = ${JSON.stringify(claudeMsgs)}; const turns = ${JSON.stringify(codexTurnsBy)};
-export const api = { listClaude: async()=>claude, listCodex: async()=>codex, listCodexArchived: async()=>[], claudeElsewhere: async()=>[],
+    // cwd '~' 는 홈 폴더(촬영 홈 = root), '/Volumes/…' 는 없는 디스크(잠긴 폴더)로 둠. 그 밖에는 root/work/<이름> 을 만듦
+    const folderOf = (cwd) => (cwd === '~' ? root : cwd.startsWith('/Volumes/') ? cwd : join(root, 'work', cwd.split('/').pop()));
+    const list = (sessions ? SESSIONS : []).map((x) => ({ ...x, cwd: folderOf(x.cwd) }));
+    for (const x of list) if (!x.cwd.startsWith('/Volumes/')) await mkdir(x.cwd, { recursive: true });
+    const ids = { claude: 0, codex: 0 };
+    const idOf = (x) => (x.ai === 'claude' ? `00000000-0000-4000-8000-0000000001${String(++ids.claude).padStart(2, '0')}` : `00000000-0000-4000-8000-0000000002${String(++ids.codex).padStart(2, '0')}`);
+    for (const x of list) if (x.ai === 'claude' || x.ai === 'codex') x.id = idOf(x);
+    const live = (x) => !x.arch;
+    const claude = list.filter((x) => x.ai === 'claude').map((x) => ({ sessionId: x.id, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
+    const codex = list.filter((x) => x.ai === 'codex' && live(x)).map((x) => ({ id: x.id, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
+    const codexArch = list.filter((x) => x.ai === 'codex' && x.arch).map((x) => ({ id: x.id, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
+    // ACP 에이전트(Kiro·Gemini·Cursor·Grok·Antigravity …)의 작업은 ohabout 이 아는 것(solo 저장 파일)에서 만든 줄이라 writeSoloStore 가 씀
+    h.shotSessions = list;
+    const claudeMsgs = Object.fromEntries(list.filter((x) => x.ai === 'claude').map((x) => [x.id, claudeTranscript(x, x.id)]));
+    const codexTurnsBy = Object.fromEntries(list.filter((x) => x.ai === 'codex').map((x) => [x.id, codexTurns(x)]));
+    await writeFile(join(root, 'sessions.mjs'), `const claude = ${JSON.stringify(claude)}; const codex = ${JSON.stringify(codex)}; const codexArch = ${JSON.stringify(codexArch)}; const msgs = ${JSON.stringify(claudeMsgs)}; const turns = ${JSON.stringify(codexTurnsBy)};
+export const api = { listClaude: async()=>claude, listCodex: async()=>codex, listCodexArchived: async()=>codexArch, claudeElsewhere: async()=>[],
   claudeInfo: async(id)=>claude.find((c)=>c.sessionId===id)||null, claudeMessages: async(id)=>msgs[id]||[],
-  codexThread: async(id)=>codex.find((c)=>c.id===id)||null, codexTurns: async(id)=>({ turns: turns[id]||[], cursor: null }), codexAllTurns: async(id)=>turns[id]||[] };`);
+  codexThread: async(id)=>[...codex, ...codexArch].find((c)=>c.id===id)||null, codexTurns: async(id)=>({ turns: turns[id]||[], cursor: null }), codexAllTurns: async(id)=>turns[id]||[] };`);
     // 지어낸 에이전트: 글에 [승인]·[질문]이 있으면 그 요청을 띄우고 답할 때까지(또는 멈출 때까지) 기다려요(홈의 "답을 기다리는 작업" 촬영용). 그 밖에는 실행하지 않음.
     await writeFile(join(root, 'ai.mjs'), `export async function run(o) {
   const p = String(o.prompt || '');
@@ -74,6 +83,28 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
   }
   throw new Error('이 검사는 AI를 실행하지 않습니다.');
 }`);
+  };
+
+  // 계정으로 로그인한 뒤(userId 를 안 뒤) 이 Mac 의 solo 저장 파일(soloStore.mjs)에 ACP 에이전트 작업과 고정·보관 표시를 미리 씁니다.
+  // 앱이 Kiro·Gemini·Cursor 같은 ACP 작업을 읽는 곳이 이 파일의 sessions(키 solo:<ai>:<번호> → { ai, sessionId, name, cwd, at, pinned })와 archived(`<ai>:<번호>` → 시각)예요.
+  h.writeSoloStore = async (userId, { client = 'main' } = {}) => {
+    const sessions = {};
+    const archived = {};
+    const folders = [];
+    let n = 0;
+    for (const x of h.shotSessions || []) {
+      const id = x.id || `shot-${x.ai}-${String(++n).padStart(2, '0')}`;
+      const acp = x.ai !== 'claude' && x.ai !== 'codex';
+      if (acp || x.pin) sessions[`solo:${x.ai}:${id}`] = { ai: x.ai, sessionId: id, name: x.title, cwd: x.cwd, at: NOW - x.ago * 60e3, ...(x.pin ? { pinned: true } : {}) };
+      if (x.arch && x.ai !== 'codex') archived[`${x.ai}:${id}`] = NOW - x.ago * 60e3;
+      if (!x.cwd.startsWith('/Volumes/') && x.cwd !== root && !folders.includes(x.cwd)) folders.push(x.cwd);
+    }
+    const dir = join(root, client, 'solo');
+    await mkdir(dir, { recursive: true });
+    // 앱은 서버 주소 대신 서버가 주는 고유 번호(meta server_id)로 범위를 나눠요(serverScope.mjs 의 "ohabout-server:<번호>")
+    const serverId = h.server.db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get()?.value;
+    const key = createHash('sha1').update(serverId ? `ohabout-server:${serverId}` : String(h.serverUrl)).digest('hex').slice(0, 10);
+    await writeFile(join(dir, `${key}-${Number(userId)}.json`), JSON.stringify({ sessions, folders: folders.slice(0, 8), okFolders: folders, seq: 0, archived }));
   };
 
   h.startServer = async (port = 0) => {
