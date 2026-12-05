@@ -1,0 +1,86 @@
+import { TEXT_MAX } from '@core/content.mjs';
+import { toWire } from '@app/lib/listInput.js';
+import { mergeMessage, roomNow } from '@app/lib/roomCache.js';
+import { canEditMessage } from '@app/lib/msgEdit.js';
+import { mentionsOf } from './roomDraft.js';
+
+const fail = (code, message) => Object.assign(new Error(message), { code });
+const unavailable = () => fail('message_unavailable', '지금은 이 메시지를 수정하거나 삭제할 수 없어요.');
+const matches = (message, roomId, id) => message?.id === id && message.roomId === roomId;
+
+export function mayChangeOwnMessage(message, { roomId, userId, canWrite }) {
+  return !!(canWrite && Number.isSafeInteger(message?.id) && message.id > 0 && message.roomId === roomId
+    && message.authorId === userId && message.kind === 'chat' && !message.authorIsAi
+    && !message.pending && !message.deleted && !message.locked
+    && !message.meta?.poll && !message.meta?.ladder && !message.meta?.direct);
+}
+
+/**
+ * 수정(본문 고치기)을 보일지: 바꿀 수 있는 내 글이면서 보낸 지 5분 안(서버 시각 기준, Mac 과 같은 규칙 app/src/lib/msgEdit.js).
+ * 삭제는 mayChangeOwnMessage 그대로라 5분이 지나도 남습니다. 시간 판단은 표시용이고, 시트를 연 채 5분이 지나면 서버가 거절해 그 안내를 보입니다.
+ */
+export function mayEditOwnMessage(message, scope, now = roomNow()) {
+  return mayChangeOwnMessage(message, scope) && canEditMessage(message, scope.userId, now);
+}
+
+export const editText = (text) => toWire(text).trim();
+
+// 수정 응답과 소켓 사건이 엇갈려도 새 판이나 삭제 상태를 예전 본문으로 돌리지 않습니다.
+export function mergeMessageRevision(message, incoming) {
+  if (!matches(incoming, message.roomId, message.id) || (message.deleted && !incoming.deleted)
+      || (!incoming.deleted && incoming.bodyRev < message.bodyRev)) return message;
+  const merged = mergeMessage(message, incoming);
+  if (message.locked && !incoming.locked) delete merged.locked;
+  return merged;
+}
+
+// 잠시 새로 읽는 중에도 이미 반영한 수정/삭제는 생략하지 않습니다. 화면에 유지할 범위는 서버 응답을 따릅니다.
+export function receiveMessageWindow(current, incoming) {
+  const byId = new Map(current.map((message) => [message.id, message]));
+  return incoming.map((update) => {
+    const message = byId.get(update.id);
+    return message ? mergeMessageRevision(message, update) : update;
+  });
+}
+
+/** 최신 판을 먼저 확인합니다. 응답을 잃어 다시 누르면 이미 적용된 결과만 읽고 다시 쓰지 않습니다. */
+export async function submitOwnMessageChange(room, { roomId, userId, canWrite, message, mode, text, members, dm }) {
+  const scope = { roomId, userId, canWrite };
+  if (!mayChangeOwnMessage(message, scope) || !['edit', 'delete'].includes(mode)) throw unavailable();
+  const epoch = room.epoch;
+  const checkAccount = () => {
+    if (room.epoch !== epoch || room.user?.id !== userId) throw fail('session_changed', '로그인이 바뀌었어요. 메시지를 다시 열어 주세요.');
+  };
+  checkAccount();
+
+  const deleting = mode === 'delete';
+  const body = deleting ? '' : editText(text);
+  if (!deleting && !body) throw fail('empty', '내용을 입력해 주세요.');
+  if (body.length > TEXT_MAX) throw fail('too_long', `${TEXT_MAX.toLocaleString('ko-KR')}자까지 입력할 수 있어요.`);
+
+  const path = `/api/rooms/${roomId}/messages/${message.id}`;
+  const { message: current } = await room.api('GET', path);
+  checkAccount();
+  if (!matches(current, roomId, message.id) || current.authorId !== userId) throw unavailable();
+  if (deleting && current.deleted) return current;
+  if (!mayChangeOwnMessage(current, scope)) throw unavailable();
+  if (!deleting && current.body === body) return current;
+  if (current.bodyRev !== message.bodyRev) throw fail('message_changed', '다른 기기에서 메시지가 바뀌었어요. 닫고 다시 열어 주세요.');
+
+  let result;
+  if (deleting) {
+    // DELETE의 글쓴이 서명은 공동 내용 계층에서 붙입니다.
+    result = await room.api('DELETE', path, { expectedBodyRev: current.bodyRev });
+  } else {
+    const { mentions = [], mentionAll = false } = mentionsOf(body, members, userId, { dm });
+    result = await room.api('PATCH', path, { body, mentions, mentionAll, expectedBodyRev: current.bodyRev });
+  }
+  checkAccount();
+
+  const updated = result?.message;
+  if (!matches(updated, roomId, message.id) || updated.authorId !== userId
+      || (deleting ? !updated.deleted : updated.deleted || updated.locked || updated.body !== body)) {
+    throw fail('message_change_unconfirmed', '메시지가 바뀌었는지 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+  return updated;
+}

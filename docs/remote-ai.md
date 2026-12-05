@@ -1,0 +1,150 @@
+# 원격 내 AI(폰에서 Mac 의 내 AI 쓰기)
+
+폰 화면: 홈 대화·채널 AI·승인 시트(`mobile/src/ui/HomeAi.jsx`·`ChannelAi.jsx`·`Approvals.jsx`).
+
+## 요약
+
+- 폰에서 홈 대화(내 AI 대화)와 채널의 내 AI 를 쓰면, 실제 실행은 **같은 사용자의 Mac** 이 연동된 Claude Code·Codex 로 하고, 진행과 결과가 폰으로 실시간으로 옵니다.
+- 요청과 이벤트는 방 서버 소켓으로 오가지만 **사용자 자신의 공개 열쇠로 잠겨** 있어 서버는 읽지 못합니다. 서버는 같은 사용자의 폰 ↔ Mac 사이에서만 넘기고, 저장하거나 기록에 남기지 않습니다.
+- Mac 의 안전 규칙(폴더 범위·위험 폴더 차단·비밀 파일 차단·남의 질문 조사 때 읽기 전용·승인)은 Mac 에서 누른 것과 똑같이 적용됩니다. 폰이 할 수 있는 일은 아래 요청 목록뿐이고, 설정·보안·폴더 권한을 바꾸는 요청은 없습니다.
+- Mac 설정 › AI 의 두 스위치: **폰에서 내 AI 쓰기**(기본 켜짐, 끄면 모든 원격 요청 거절), **폰에서도 승인 받기**(기본 켜짐, 끄면 폰에는 "Mac 에서 승인이 필요해요"만).
+
+## 1. 구성
+
+```
+폰 화면 ── room.remote(mobile/src/bridge/remote.js) ──┐                 ┌── RemoteAi(app/electron/remoteAi.mjs) ── 홈 대화·채널의 내 AI·승인(기존 경로)
+                                                      │  방 서버 /ws    │
+                 sealToSelf/openFromSelf(app/core/remote.mjs)  ── { type:'remote' } 중계(server.js relayRemote) ──  sealToSelf/openFromSelf
+```
+
+| 곳 | 파일 | 하는 일 |
+|---|---|---|
+| 방 핵심 | `app/core/remote.mjs` | 자기 잠금(`sealToSelf`·`openFromSelf`), 재전송 막기(`RemoteReplay`) |
+| 서버 | `server/src/server.js` 의 `relayRemote`·`macList`·`sendMacStatus` | 같은 사용자 사이 중계, 크기·속도·대기열 상한, `mac_status` |
+| Mac | `app/electron/remoteAi.mjs`, `main.mjs` 의 `remoteAi`·`remoteInfo`·`remoteSoloStart`·`remoteSoloSend`·`remoteRoomAsk` | 요청 처리, 진행·승인 이벤트 |
+| 폰 | `mobile/src/bridge/remote.js`(`MobileRoom.remote`) | 화면이 쓰는 연결 API, `StreamView` |
+
+## 2. 소켓 메시지(서버가 보는 것)
+
+| 방향 | 메시지 |
+|---|---|
+| 폰 → 서버 | `{ type:'remote', id, toSid?, body }` — `toSid`: 보낼 Mac 의 세션 번호(없으면 서버가 가장 최근에 쓴 Mac 한 대를 고름) |
+| Mac → 서버 | `{ type:'remote', id, toSid?, body }` — `toSid`: 그 폰에만(없으면 그 사용자의 모든 폰) |
+| 서버 → 받는 쪽 | `{ type:'remote', id, fromSid, body }` |
+| 서버 → 보낸 쪽 | `{ type:'remote_error', id, code }` — `bad_request`·`too_big`·`rate_limited`·`offline`(받을 기기 없음)·`busy`(받는 쪽 대기열이 참) |
+| 서버 → 폰 | `{ type:'mac_status', macs:[{ sid, device, online, lastSeen, activeAt? }] }` — 폰이 붙을 때 한 번, 그 사용자의 Mac 소켓이 붙거나 끊길 때마다 |
+
+- `id`: 8~64자의 base64url(보내는 쪽이 무작위로 만듦). `sid`: 기기 목록의 세션 번호(토큰과 무관한 무작위 24자, `/api/me/devices` 의 `id` 와 같음).
+- 폰/Mac 구분은 소켓의 `ws.mobile`(폰 세션이거나 인증 메시지의 `client:'mobile'`)입니다. 폰 → 폰, Mac → Mac 으로는 넘기지 않습니다.
+- Mac 은 소켓 인증 메시지에 `device`(이 Mac 의 호스트 이름, `.local` 뺌)를 실어 폰의 Mac 목록에 이름이 보이게 합니다.
+- 상한(`LIM`, 바꿀 수 있음): `remoteBodyMax` 256KB, `remotePerSecond` 소켓당 1초 40개(다른 소켓 메시지와 따로 셈), `remoteBytesPer10s` 사용자당 10초 4MB, `remoteQueueBytes` 받는 소켓의 못 보낸 양 1MB. 원격이 아닌 소켓 메시지는 64KB 를 넘으면 버리고, 인증 전 첫 메시지는 4KB 를 넘으면 닫습니다.
+
+## 3. 자기 잠금(`app/core/remote.mjs`)
+
+- 메시지마다 새 32바이트 열쇠를 만들어 내 공개 열쇠로 `sealKey` 하고(맥락 글 `remote/v1|user=<번호>|dir=<p2m|m2p>|id=<번호>|at=<시각>`), 본문 JSON 은 그 열쇠로 `encryptText`(종류 `remote.p2m`·`remote.m2p`) 합니다. 방 열쇠·열쇠 기억과 맥락 글이 다릅니다.
+- `body = "r1.<방향>.<시각>.<잠긴 열쇠>.<잠긴 본문>"`.
+- 받는 쪽은 방향(Mac 은 `p2m` 만, 폰은 `m2p` 만), 시각(±5분), 번호(처음 보는 것, `RemoteReplay` 가 10분 기억)를 확인합니다. 다른 사용자·바뀐 번호/시각/방향·다른 메시지의 본문과 바꿔 끼운 것은 풀리지 않습니다. 폰이 보낸 요청을 서버가 폰에 되돌려 보내도(이벤트인 척) 방향이 달라 버려집니다.
+
+## 4. 요청(폰 → Mac)
+
+잠긴 본문: `{ op, args }`. 결과: `{ t:'result', re:<요청 id>, ok:true, value }` 또는 `{ ok:false, error:{ code, message } }`(요청한 폰에만).
+
+| op | args | value | Mac 에서 타는 경로 |
+|---|---|---|---|
+| `info` | — | `{ device, ais:[{ id:'claude'|'codex', connected, ok, choices? }], folders, defaultFolder, approvals, agentSessionModels }` choices: 그 에이전트의 모델 `[{ id, name }]`(50개까지). ACP 에이전트(연결한 것만, `name` 포함)는 Mac 이 마지막으로 받은 목록이고, 아직 없으면 빈 목록입니다([ACP 에이전트 연결](ACP.md)) | `checkAi`, 최근 폴더 중 이 Mac 에서 확인받은 것 |
+| `solo.list` | — | `{ rows:[{ key, ai, name, cwd, at, busy?, pinned?, unread?, fresh?, locked?, home? }] }` (채널에 묶인 대화·보관한 대화는 뺌, 세션 번호 없음) | `solo.list({cached:true})` |
+| `solo.history` | `{ key, cursor? }` | `{ entries, cursor }` 플랫폼에 남은 지난 대화(한 쪽) | `solo.history` |
+| `solo.start` | `{ ai, folder, model? }` ai: `claude`·`codex`, folder: 경로·`''`(기본 작업 폴더) | `{ key }` | `remoteFolder` 확인 → `solo.create` |
+| `solo.send` | `{ key, text, image? }` image: `{ name, data(base64url) }` 128KB 이하 그림 | `{ queued:true }` | `solo.prepare(key,{remote:true})` → `solo.chat` (solo:chat 과 같음, "/" 명령·앱 명령 없음) |
+| `solo.stop` | `{ key }` | `{ stopped }` | `orchestrator.cancel` |
+| `solo.watch` | `{ key }` | `{ scope, live:{ streamId, kind, startedAt, parts }|null, queued, activity, recent }` | `live.snapshot`, 이번 실행의 줄 |
+| `room.ask` | `{ roomId, text, image? }` | `{ queued:true }` | `notReadyReason` → `orchestrator.chat` (ai:chat 과 같음) |
+| `room.log` | `{ roomId, cursor? }` | `{ entries, cursor }` 내 AI 기록(30줄씩, cursor 는 숫자) | `shellAttachmentLog` |
+| `room.stop` | `{ roomId }` | `{ stopped }` | `orchestrator.cancel` |
+| `room.watch` | `{ roomId }` | `solo.watch` 와 같은 모양 | `live.snapshot` |
+| `ws.info` | `{ roomId }` | `{ workspace }` 작업 공간 정보(`publicWorkspace`: 폴더 이름·브랜치·플랫폼·크기·상태, 전체 경로 없음), `platforms:[{ id, name, ok, connected, available, login, why? }]`(이 Mac 에서 연결한 대화용 플랫폼)·`switchBusy`(지금 바꿀 수 없는 까닭) | `orchestrator.workspaceInfo` |
+| `ws.open` | `{ roomId, carry?, folder? }` | `{ workspace }` | `orchestrator.openWorkspace` |
+| `ws.flowStart`·`ws.flowNote` | `{ roomId, taskId, text?, carry?, folder? }` | `{ cancelled?·how?, workspace }` | `orchestrator.flowStart`·`flowNote` |
+| `ws.noticeClose`·`ws.memoryOk` | `{ roomId }` | `{ workspace }` | `closeSharedNotice`·`confirmMemory` |
+| `ws.handoff` | `{ roomId, messageId, carry?, folder? }` | `{ started, cancelled, workspace }` | `orchestrator.acceptHandoff` |
+| `ws.handoffPost`·`ws.handoffRetry` | `{ roomId, entryId, text? }` | `{ posted, noCard? }`·`{ started, cancelled, workspace }` | `postHandoffResult`·`retryHandoff` |
+| `ws.platform` | `{ roomId, platform }` platform: 대화용 플랫폼 id(`CHAT_PLATFORM_IDS`, 모양만 보고 연결·준비·바쁨은 Mac 이 다시 봄) | `{ changed, count, workspace }` count: 다음 차례에 넘길 그사이 한 일의 수. 도는 중·카드 중이면 `ws_busy`, 준비 안 된 플랫폼이면 `not_ready` | `orchestrator.wsSetPlatform`(Mac 머리줄 고르기와 같은 길) |
+| `unwatch` | `{ scope:{kind:'solo',key}|{kind:'room',roomId} }` | `{ ok }` | — |
+| `ai.image` | `{ ref }` · `{ ref, size:'full', part }` ref: 보관한 이미지 참조(`<64 hex>.png` 등) | `{ src }` 답 카드의 작은 JPEG(긴 변 640px부터, 180K 글자 안 한 조각) · `{ src, part, parts, total }` 크게 볼 선명한 그림의 part 번째 조각(긴 변 2560px, 작은 원본은 그대로, 전체 1M 글자 안, 180K 글자씩 최대 6조각). 폰이 0번 조각의 `parts`·`total` 을 보고 나머지를 차례로 받아 이어 붙여요 | `remoteImage.mjs`(머리 크기 8000px 넘으면 풀지 않음, 한 번에 하나씩, 작은·선명한 그림 따로 기억) |
+| `approval.list` | — | `{ items:[승인 모양] }` 승인 모양에 만든 시각 `createdAt`(폰 "3분 전") | Mac 의 대기 목록 |
+| `svcBots.runLog` | `{ botId, runId, part? }` 폰이 켜진 Mac 마다 `toSid` 로 차례로 보냄 | part 0: `{ log:{ steps(100개까지), result·시각·플랫폼·error·note·pr·branch, textLength, cut? }, parts }`, part n: `{ text, part, parts }`(결과 글 4만 자씩, 40만 자까지). 기록이 없고 실행 Mac 도 아니면 `not_host`, 실행 Mac 인데 기록이 없으면 `{ log:null }` | 서비스 봇 `runs/<실행>.bin`(`svcHome.readRunLog`), 실행 Mac 판단은 봇의 `hostDevice` |
+| `approval.respond` | `{ id, answer }` | `{ answered:true }` | Mac 의 승인 창 [승인]·[거절]과 같은 `finish` |
+
+- 기록 줄 모양: `{ id, type:'me'|'ai'|'error'|'session'|'shell', text, cut?, at?, stopped?, partial?, questionId?, files?, changed?, handoff? }`. `handoff` 는 넘겨받은 요청 줄의 `{ title, requester?, state?, stalled?, closed?, card?, fromTask?, posted? }` 이에요(넘긴 항목 전체·요청 글은 Mac 에만). 플랫폼 전환 구분 줄은 `session` 줄의 글 그대로예요. 폰이 그리지 않는 줄(답 초안 등)은 Mac 이 보내지 않아요. 한 쪽의 글은 모두 합쳐 약 12만 자 안으로 줄입니다(줄마다 `cut`).
+- 홈 대화를 열 때 화면은 `solo.watch` 의 `recent`(이 Mac 이 이번 실행에서 주고받은 줄)를 아래에, `solo.history` 의 쪽을 그 위에 둡니다. 둘이 겹치는 줄은 Mac 화면처럼 id 로 합칩니다.
+- 채널·다이렉트 메시지에 글을 올리는 일은 지금처럼 폰이 방 서버로 직접 합니다(종단간 암호화 그대로). 원격 요청에는 없습니다.
+- 새 작업 시트에서 고른 모델은 그 대화에만 저장됩니다(`solo.start` 의 `model`, Mac 의 기본 모델은 바꾸지 않음).
+
+오류 코드: `remote_off`(Mac 설정에서 꺼짐) · `approvals_off` · `answered`(이미 처리된 승인) · `mac_only`(Mac 에서만 답할 수 있음) · `folder_unconfirmed` · `unconfirmed`(Mac 에서 아직 보내 본 적 없는 대화의 폴더·홈 폴더 대화) · `elsewhere`(다른 Claude Code 에서 열린 대화) · `bad_request` · `bad_op` · `too_big` · `failed`, 그리고 폰 다리가 만드는 `offline`·`timeout`·`locked`.
+
+## 5. 이벤트(Mac → 폰)
+
+잠긴 본문: `{ t:'event', ev, ...data }`. 진행 이벤트는 그 범위를 보는 폰(그 범위로 요청했거나 watch 한 폰, 30분)에만, 승인·설정 이벤트는 그 사용자의 모든 폰에 갑니다.
+
+| ev | data |
+|---|---|
+| `stream` | `{ scope, items:[{ streamId, begin:true, kind } | { streamId, changes:[조각] } | { streamId, end:true }] }` 150ms 씩 묶음 |
+| `activity` | `{ scope, activity:{ label, progress }|null }` |
+| `entry` | `{ scope, entry:기록 줄 }` — 답(`ai`)·오류(`error`)·내 말(`me`)이 기록에 생김. 진행이 끝난 뒤의 답은 `end` 다음에 옴 |
+| `error` | `{ scope, message }` |
+| `approval` | `{ approval:승인 모양 }` |
+| `approval_closed` | `{ id, reason:'answered'|'abort' }` |
+| `settings` | `{ remoteAi, remoteApprovals }` |
+| `ws` | `{ scope:{kind:'room',roomId}, workspace }` — 작업 공간이 바뀜(열기·닫기·차례 끝·플랫폼 전환·흐름 작업 줄). `ws.*` 요청을 보낸 적이 있는 폰에만 보내요 |
+
+조각(Mac 의 `solo:stream`·`ai:stream` 을 폰용으로 줄인 것. 생각 글·도구 입력/출력·diff 본문은 싣지 않음):
+`{ id, kind:'text', text | from+add, sub? }` · `{ id, kind:'thinking', done }` · `{ id, kind:'tool', tool, label, target, status, sub? }` · `{ id, kind:'diff', file, added, removed, status, created? }` · `{ id, kind:'todo', items }` · `{ id, kind:'notice', tone, text }` · `{ id, kind:'approval', approvalId, tool, summary, state, expiresAt }`.
+글 조각의 `from+add` 는 앞의 `from` 글자 뒤에 `add` 를 붙이라는 뜻입니다. 길이가 맞지 않으면 놓친 것이 있으므로 다시 watch 합니다(`StreamView.apply` 가 `'stale'`).
+
+승인 모양:
+`{ id, scope, roomTitle, ai, tool, kind:'tool'|'plan'|'choice'|'form', canRespond, macOnly? }`(승인에는 기한이 없어요)에 더해, 폰 승인이 켜져 있으면 Mac 승인 창과 같은 내용 `summary, detail(명령 전문·바뀌는 내용), lines, diff, server?, cwd?, outside?, reason?, context, planChoices?(계획), questions?(되묻는 선택지)`.
+`macOnly`: `off`(폰 승인 꺼짐, 내용 없음) · `form`(MCP 입력 폼) · `long`(내용이 10만 자를 넘거나 Mac 에서도 잘린 요청).
+
+답(`approval.respond` 의 answer): 보통 요청 `'once'`·`'deny'`, 계획 `'plan-default'`·`'plan-acceptEdits'`·`'deny'`, 되묻는 선택지 `{ 질문 id: 글 }`. **"계속 허용"(`room`)·"다시 묻지 않기"(`rule:*`)는 권한을 넓히는 설정이라 Mac 에서만** 고릅니다(`mac_only`). 한쪽에서 먼저 답하면 Mac 의 대기 목록에서 빠져 다른 쪽의 같은 요청이 닫히고(`approval_closed`), 늦게 온 답은 `answered` 로 거절됩니다.
+
+승인 번호는 생성한 Mac 안에서만 구분합니다. 폰은 선택한 Mac의 승인 이벤트만 처리하고, Mac을 바꾸면 열린 승인 화면과 대기 목록을 비운 뒤 선택한 Mac의 목록을 요청합니다. 승인 응답은 화면을 열었을 때의 Mac에만 보냅니다. 목록을 읽는 동안 받은 승인 추가·종료 이벤트도 목록에 반영합니다.
+
+Mac 이 모르는 요청(`ws.*` 등)은 `bad_op`("이 Mac 이 모르는 요청이에요.")로 돌아와요. 폰은 그때 그 기능을 숨기거나 "Mac을 최신 버전으로 업데이트하면 폰에서도 바꿀 수 있어요."를 보여요.
+
+## 6. 폰 연결 API(`room.remote`)
+
+```js
+const remote = room.remote;                    // MobileRoom 이 만들어 둠(로그아웃하면 비움)
+remote.on('macs', (macs) => …);                // 내 Mac 목록(켜짐·꺼짐). remote.mac: 지금 보낼 Mac, remote.pickMac(sid|null)
+const info = await remote.info();              // 쓸 수 있는 AI·폴더·폰 승인 여부
+const key = await remote.solo.start('claude', info.folders[0]);
+const view = new StreamView(await remote.solo.watch(key));
+remote.solo.on('stream', async (e) => { if (e.scope.key === key && view.apply(e.items) === 'stale') view.reset(await remote.solo.watch(key)); });
+remote.solo.on('entry', (e) => …);             // 답·오류 줄
+await remote.solo.send(key, '테스트 돌려 줘', { image: { name: 'a.png', bytes } });
+await remote.solo.stop(key);
+await remote.room.ask(roomId, '이 채널 정리해 줘'); remote.room.on('stream', …);
+remote.approvals.on('request', (a) => …);       // a.detail 에 실행할 명령·바뀌는 내용
+remote.approvals.on('closed', ({ id }) => …);
+await remote.approvals.respond(a.id, 'once');
+```
+
+실패는 `code` 가 붙은 Error 입니다(4절의 코드). 켜진 Mac 이 없으면 보내지 않고 `offline`, 30초 안에 답이 없으면 `timeout`, 연결이 끊기면 기다리던 요청이 `offline` 으로 끝납니다.
+
+## 7. 보안 판단
+
+- **서버는 중계만**: body 는 사용자 공개 열쇠로 잠긴 값이라 서버(또는 서버 DB·기록을 읽는 사람)는 내용을 모릅니다. 서버는 body 를 저장하지 않고 기록에 남기지 않습니다(시험이 DB 의 모든 표와 서버 기록을 확인). 서버가 아는 것은 누가(같은 사용자) 언제 얼마나 큰 메시지를 어느 기기로 보냈는지입니다.
+- **서버가 악의를 가져도**: 같은 사용자의 다른 기기로만 넘기므로 남의 Mac 을 부를 수 없고, 서버가 메시지를 바꾸거나 되돌려 보내거나 다시 보내면 풀리지 않거나 버려집니다. 서버가 메시지를 버리거나 늦출 수는 있습니다(가용성은 못 막음).
+- **폰이 털렸을 때**: 폰의 개인 열쇠를 가진 사람은 그 사용자의 Mac 에 원격 요청을 보낼 수 있습니다(폰 화면의 XSS 포함, [모바일 설계](mobile-design.md) 4.4). 그래서 원격 요청은 정해 둔 종류만 받고, Mac 의 설정·보안·폴더 권한을 바꾸지 못하며(폴더는 Mac 에서 이미 확인한 것만, 새 폴더 권한 없음, 확인 창이 필요한 대화는 거절), 승인에서는 "계속 허용"을 줄 수 없습니다. 위험을 줄이려면 Mac 설정에서 "폰에서도 승인 받기"(파일 수정·명령 실행 승인) 또는 "폰에서 내 AI 쓰기" 전체를 끕니다. 다시 켤 때는 Mac 의 확인 창을 거칩니다.
+- **폰 승인은 기본 켜짐**: Mac 의 승인은 "사람이 방금 실제로 누른 입력"(lastRealInput)으로 화면 스크립트의 가짜 누르기를 막지만, 폰의 답에는 그런 경로가 없고 폰의 열쇠로 잠긴 요청인지만 확인합니다. 폰 화면에서 승인 내용을 Mac 승인 창과 같게(명령 전문·바뀌는 내용) 보여 주도록 이벤트에 그대로 싣고, 폰에서 다 보일 수 없는 요청(10만 자 초과·MCP 입력 폼)은 Mac 에서만 답하게 합니다.
+- **같은 안전 규칙**: 원격 요청은 Mac 화면과 같은 함수(`solo.prepare`·`solo.chat`·`orchestrator.chat`·승인 `finish`)를 타므로 위험 폴더 차단, 비밀 파일 보호, 남의 질문 조사 때 읽기 전용, 승인 방식이 그대로 적용됩니다.
+- **기록**: Mac 의 앱 기록(appLog)에는 `원격 요청: <종류>` 와 승인 결과의 종류(allow·deny·choice)만 남습니다.
+
+## 8. 시험
+
+- `app/test/coreRemote.test.mjs`: 자기 잠금, 변조·방향 섞기·번호/시각 바꾸기·재전송 거절
+- `server/test/remote.test.js`: 같은 사용자만·방향·여러 Mac 고르기·크기·속도·대기열(busy)·저장/기록 없음·mac_status·인증 전 큰 메시지
+- `app/test/remoteAi.test.mjs`: 가짜 실행부로 요청 → 이벤트, 스트림 묶기, 설정 꺼짐 거절, 폰 승인 꺼짐 거절, 승인 답 규칙(계속 허용 거절·먼저 온 답 하나), 모르는 요청·폴더 권한 거절, 앱 기록에 내용 없음, 설정 스위치
+- `app/test/solo.test.mjs`: 원격 보내기는 확인 창 없이, 확인받지 않은 폴더·홈 폴더·다른 앱에서 열린 대화를 거절
+- `mobile/test/remote.test.mjs`: 가짜 소켓·가짜 Mac 으로 요청·결과·스트림·승인 이벤트, Mac 고르기, 끊김·시간 초과, StreamView, MobileRoom 연결
+- `mobile/test/ai.test.mjs`: 가짜 remote 로 폰 화면 라우트, 승인 시트(canRespond true/false), Mac 꺼짐 띠·비활성 입력, 스트림 이어 붙이기·'stale' 다시 watch·다시 구독, 승인 대기 목록

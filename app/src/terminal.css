@@ -1,0 +1,16 @@
+.terminal-view[hidden] { display: none; }
+.terminal-view { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; height: 100%; background: #15171a; flex-direction: column; padding: 5px 8px; }
+.terminal-surface { flex: 1; min-height: 0; overflow: hidden; user-select: text; }
+.terminal-surface .xterm { height: 100%; }
+/* 줄 높이로 나누고 남은 아래 자투리(몇 px)에 xterm 기본 검정이 띠처럼 보이지 않게, 바탕을 터미널 색과 같게 */
+.terminal-surface .xterm .xterm-viewport { background-color: #15171a; }
+.terminal-state { flex: none; display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); line-height: 20px; color: #ddd; }
+.terminal-state .terminal-reopen { color: var(--ink); background: var(--surface); }
+
+.terminal-find { position: absolute; top: 4px; right: 8px; z-index: 3; max-width: calc(100% - 16px); min-width: 0; display: flex; align-items: center; gap: 3px; padding: 4px 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--shadow-menu); }
+.terminal-find-input { min-width: 24px; width: 162px; flex: 1 1 162px; background: var(--surface); color: var(--ink); padding: 2px 4px; border: 0; font: inherit; }
+.terminal-find-count { min-width: 26px; text-align: right; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--sub); }
+.terminal-find button { display: inline-flex; flex: none; justify-content: center; align-items: center; width: var(--h-xs); height: var(--h-xs); border-radius: var(--r-sm); }
+.terminal-find button:hover:not(:disabled), .terminal-find button[aria-pressed="true"] { background: var(--hover); color: var(--accent-ink); }
+.terminal-matches { position: absolute; pointer-events: none; z-index: 1; }
+.terminal-bottom { position: absolute; z-index: 2; bottom: 8px; right: 16px; display: inline-flex; align-items: center; gap: 3px; padding: 4px 8px; border-radius: var(--r-pill); border: 1px solid var(--line-strong); color: var(--ink); background: var(--surface); font-size: var(--fs-sm); }

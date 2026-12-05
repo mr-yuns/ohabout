@@ -1,0 +1,303 @@
+// 작업 공간(docs/features.md "작업 공간"): 방 화면 머리줄의 "작업 공간"으로 열고, 그 방의 내 작업 공간에 요청해요(room.remote.room.ask).
+// 실행은 내 Mac 이 하고, 묻고 받은 것은 작업 공간 기록에만 남아요(대화에 올리지 않음). 화면·문구·순서는 Mac 작업 공간 패널(WorkspaceParts.jsx)과 같아요.
+// 작업 공간이 없으면 옛 기록은 읽기만 하고, 입력칸 자리에 [작업 공간 열기](옛 기록이 있으면 [작업 공간 열기로 이어 가기])를 보여요. 닫기는 Mac 에서 해요.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Busy, Choice, Empty, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
+import { AiChat } from './AiParts.jsx';
+import { HandoffEntry } from './HandoffCard.jsx';
+import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
+import { roomScope } from './aiState.js';
+import { shortAiName } from '../../../app/electron/agentPlatforms.mjs';
+import { aiCheckLabel, aiLabelOf, fileSize } from '@app/lib/format.js';
+import { SWITCH_TEXT } from '@core/workspaceSwitch.mjs';
+import { WS_ROOM_TEXT, WS_TEXT, headNotes, openButtons, openHint, openedText } from '@core/workspaceText.mjs';
+import { isDirect, roomKind, roomKindName } from '@core/roomTerms.mjs';
+import { FLOW_START_TEXT, flowStartButtons, flowStartRow, memoryNoticeOf, sharedNoticeOf } from '@core/flowStart.mjs';
+const platformName = (id) => shortAiName(id) || String(id || ''); // 고르기 줄·Mac 칩과 같은 이름(4단계 검토 K9)
+
+/** 이 방 작업 공간 정보(Mac 에 묻기). null = 아직 모름(Mac 꺼짐 포함). */
+function useWorkspace(remote, roomId) {
+  const [ws, setWs] = useState(null);
+  const [failed, setFailed] = useState('');
+  const read = useCallback(() => remote.ws.info(roomId).then((w) => { setWs(w); setFailed(''); }).catch((e) => setFailed(e?.code === 'bad_op' ? WS_TEXT.oldMac : errorText(e))), [remote, roomId]);
+  useEffect(() => {
+    setWs(null);
+    read();
+    const off = remote.ws.on(roomId, (w) => w && setWs(w));
+    const onMacs = () => read(); // Mac 이 켜지거나 바뀌면 다시 물어요
+    remote.on('macs', onMacs);
+    return () => { off(); remote.off('macs', onMacs); };
+  }, [remote, roomId, read]);
+  return { ws, failed, read, setWs };
+}
+
+/** 머리줄: 폴더 · 브랜치(또는 폴더 그대로) · 플랫폼 · 크기(Mac 과 같은 차례). 긴 이름은 줄임표. */
+export function WorkspaceChips({ ws, remote = null, roomId = null, toast = null, onWs = null, place = null }) {
+  if (!ws?.has) return null;
+  return (
+    <div className="ws-head" role="group" aria-label={WS_TEXT.headLabel}>
+      <span className="ws-chip ws-chip-folder" aria-label={`${WS_TEXT.folderChip} ${ws.folderLabel}`}><span className="ws-chip-text">{ws.folderLabel}</span></span>
+      {ws.mode === 'worktree'
+        ? <span className="ws-chip ws-chip-branch" aria-label={`${WS_TEXT.branchChip} ${ws.branch}`}><span className="ws-chip-text">{ws.branch}</span></span>
+        : <span className="ws-chip">{WS_TEXT.directChip}</span>}
+      {ws.platform && Array.isArray(ws.platforms) && remote?.ws?.platform && roomId
+        ? <PlatformChip ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={onWs} />
+        : ws.platform ? <span className="ws-chip" aria-label={`${WS_TEXT.platformChip} ${platformName(ws.platform)}`}>{platformName(ws.platform)}</span> : null}
+      <span className="ws-chip" aria-label={`${WS_TEXT.sizeChip} ${ws.sizing ? WS_TEXT.sizing : fileSize(ws.bytes || 0)}`}>{ws.sizing ? WS_TEXT.sizing : `${fileSize(ws.bytes || 0)}${ws.more ? '+' : ''}`}</span>
+      {headNotes(ws, place).map((n) => <p key={n.text} className={`ws-note${n.warn ? ' warn' : ''}`} role={n.warn ? 'status' : 'note'}>{n.text}</p>)}
+    </div>
+  );
+}
+
+/**
+ * 작업 공간 플랫폼 칩·고르기(4단계): Mac 머리줄과 같은 자리·모양의 칩(뒤에 작은 ▾)을 누르면 시트에서 고르고, 실제 바꾸기는 Mac 이 해요(ws.platform).
+ * 목록은 Mac 이 보낸 것(이 Mac 에서 연결한 대화용 플랫폼)이고 상태 글은 Mac 의 봇 플랫폼 고르기와 같은 글(aiCheckLabel)이에요.
+ * 옛 Mac(platforms 칸이 없음)이면 칩만 보여요(WorkspaceChips 가 가름).
+ */
+function PlatformChip({ ws, remote, roomId, toast, onWs }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const name = platformName(ws.platform);
+  const blocked = ws.switchBusy || (ws.state === 'working' ? SWITCH_TEXT.busy : '');
+  const pick = async (id) => {
+    if (busy || id === ws.platform) return;
+    setBusy(true);
+    try {
+      const r = await remote.ws.platform(roomId, id);
+      if (r?.workspace) onWs?.(r.workspace);
+      setOpen(false);
+    } catch (e) {
+      toast?.(e?.code === 'bad_op' ? SWITCH_TEXT.oldMac : errorText(e) || SWITCH_TEXT.failed, 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className="ws-chip ws-chip-pick" aria-haspopup="dialog" aria-label={`${WS_TEXT.platformChip} ${name}`} onClick={() => { haptic('select'); setOpen(true); }}>
+        <span className="ws-chip-text">{name}</span><Icon.Down size={10} />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={SWITCH_TEXT.pickLabel}>
+        <Section footer={blocked || SWITCH_TEXT.pickHelp}>
+          {ws.platforms.map((p) => {
+            const label = aiLabelOf(p.id) || p.name; // Mac 고르기 줄(AiRows)과 같은 이름
+            const s = aiCheckLabel(p, label);
+            const now = p.id === ws.platform;
+            const hint = now ? (s.tone === 'ok' ? '지금' : `지금 · ${s.text}`) : p.ok ? s.text : s.ok ? '사용할 수 없음' : s.text;
+            return <Choice key={p.id} name="ws-platform" checked={now} label={label} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onChange={() => pick(p.id)} />;
+          })}
+        </Section>
+      </Sheet>
+    </>
+  );
+}
+
+/**
+ * 작업 공간이 없을 때 입력칸 자리(Mac 과 같은 단추·차례). onOpen(carry)
+ * 폴더가 없으면 같은 [작업 공간 열기]가 폴더 고르기 시트를 먼저 띄워요(3b 검토 F9, Mac 에서 이미 쓴 폴더만. 새 폴더 권한은 폰에서 주지 않음).
+ */
+export function OpenBar({ ws, onOpen }) {
+  return (
+    <div className="ws-open">
+      {ws.carry ? <p className="ws-open-text">{WS_TEXT.carryText}</p> : null}
+      <p className="hint">{openHint(ws, { needFolder: !ws.folderLabel })}</p>
+      <div className="ws-open-actions">{openButtons(ws).map((b) => <Busy key={b.label} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => onOpen(b.carry)}>{b.label}</Busy>)}</div>
+    </div>
+  );
+}
+
+/**
+ * 흐름 작업의 시작 줄(3a-2): "할 일이 왔어요" [시작]·[지시 더하기]. Mac 작업 공간 패널·진행 현황(FlowStartRow.jsx)과 같은 글·차례.
+ * 실행은 Mac 이 해요(ws.flowStart·ws.flowNote). 폴더 고르기·넘겨받기는 Mac 에서만이라, 그런 까닭으로 막히면 Mac 의 안내 글을 그대로 보여요.
+ * 옮기지 않은 옛 대화가 있으면(ws_choose) Mac 과 같은 두 단추로 고르게 해요.
+ */
+export function FlowStartBar({ remote, roomId, ws, toast, onWs }) {
+  const pick = useFolderPick(remote, false); // 작업 흐름은 채널(기능 개발)에만 있어요
+  const picked = useRef(undefined); // 고른 폴더(옛 대화 고르기 뒤에도 같은 폴더로 이어 보냄, Mac 은 폴더 없음 자리에서만 연결)
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState(null);
+  const [choose, setChoose] = useState(null);
+  const row = flowStartRow(ws?.flow);
+  useEffect(() => { setNote(null); setChoose(null); picked.current = undefined; }, [roomId, row?.taskId, row?.kind]);
+  if (!row) return null;
+  const run = async (key, fn) => {
+    if (busy) return;
+    setBusy(key);
+    try { await withFolder(fn); } catch (e) {
+      if (e?.code === 'ws_choose') { setChoose({ note: key === 'note' }); return; }
+      toast(errorText(e) || FLOW_START_TEXT.cancelled, 'bad');
+    } finally { setBusy(''); }
+  };
+  // 작업 공간에 폴더가 없으면(no_folder) 폴더 고르기 시트를 띄우고 고른 폴더와 함께 같은 일을 다시 해요(3b 검토 F9). 취소하면 아무것도 바뀌지 않아요.
+  const withFolder = async (fn) => {
+    try { return await fn(picked.current); } catch (e) {
+      if (e?.code !== 'no_folder' || picked.current !== undefined) throw e;
+      const p = await pick.ask();
+      if (!p) { toast(FLOW_START_TEXT.cancelled); return undefined; }
+      if (p.none) { toast(pickNoneText(p), 'bad'); return undefined; }
+      picked.current = p.folder;
+      return fn(p.folder);
+    }
+  };
+  const start = (carry = null) => run('start', async (folder) => {
+    const r = await remote.ws.flowStart(roomId, row.taskId, { carry, folder });
+    setChoose(null);
+    if (r?.workspace) onWs?.(r.workspace);
+    toast(r?.cancelled ? FLOW_START_TEXT.cancelled : FLOW_START_TEXT.started);
+  });
+  const send = (carry = null) => run('note', async (folder) => {
+    const text = String(note || '').trim();
+    if (!text) return;
+    const r = await remote.ws.flowNote(roomId, row.taskId, text, { carry, folder });
+    setChoose(null);
+    setNote(null);
+    if (r?.workspace) onWs?.(r.workspace);
+    toast(r?.how === 'steered' ? FLOW_START_TEXT.noteSteered : r?.how === 'queued' ? FLOW_START_TEXT.noteQueued : r?.how === 'cancelled' ? FLOW_START_TEXT.cancelled : FLOW_START_TEXT.noteStarted);
+  });
+  return (
+    <div className={`flow-go flow-go-${row.kind}`} role="group" aria-label={row.text}>
+      <div className="flow-go-text">
+        <b>{row.text}</b>
+        {row.kind === 'incoming' && row.title ? <span className="flow-go-title">「{row.title}」{row.more > 0 ? ` 외 ${row.more}개` : ''}</span> : null}
+        {row.sub ? <p className="hint">{row.sub}</p> : null}
+      </div>
+      {choose ? (
+        <>
+          <p className="hint">{WS_TEXT.carryHelp}</p>
+          <div className="flow-go-actions">
+            {openButtons({ carry: true }).map((b) => <Busy key={b.label} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => (choose.note ? send(b.carry) : start(b.carry))}>{b.carry ? FLOW_START_TEXT.carryAndStart : FLOW_START_TEXT.freshAndStart}</Busy>)}
+          </div>
+        </>
+      ) : note !== null ? (
+        <div className="flow-go-note">
+          <textarea autoFocus value={note} maxLength={4000} placeholder={FLOW_START_TEXT.notePlaceholder} aria-label={FLOW_START_TEXT.noteButton} disabled={!!busy} onChange={(e) => setNote(e.target.value)} />
+          <div className="flow-go-actions">
+            <button type="button" className="btn" disabled={!!busy} onClick={() => setNote(null)}>{FLOW_START_TEXT.noteCancel}</button>
+            <Busy className="btn primary" disabled={!String(note).trim()} onClick={() => send()}>{FLOW_START_TEXT.noteSend}</Busy>
+          </div>
+        </div>
+      ) : row.kind === 'check' ? (
+        // [시작]을 막는 확인할 것이 있으면 [시작] 대신 주 단추 [확인하기](Mac 과 같은 단추, 4차). 확인은 Mac 에서(폰에는 결과 확인 화면이 없음)
+        <>
+          <div className="flow-go-actions">
+            {flowStartButtons(row).map((b) => <Busy key={b.id} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => toast?.(FLOW_START_TEXT.checkOnMac)}>{b.label}</Busy>)}
+          </div>
+          <p className="hint">{FLOW_START_TEXT.checkOnMac}</p>
+        </>
+      ) : flowStartButtons(row).length ? (
+        <div className="flow-go-actions">
+          {/* 막지 않는 확인할 것의 보조 단추 [확인하기]: 폰에는 결과 확인 화면이 없어 Mac 에서 확인하라고 알려요(3a-2 3차, Mac 과 같은 단추 차례) */}
+          {flowStartButtons(row).map((b) => <Busy key={b.id} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => (b.id === 'start' ? start() : b.id === 'check' ? toast?.(FLOW_START_TEXT.checkOnMac) : setNote(''))}>{b.label}</Busy>)}
+        </div>
+      ) : null}
+      {row.kind === 'incoming' && ws && ws.available !== false && !ws.has ? <p className="hint">{ws.folderLabel ? FLOW_START_TEXT.needWorkspace : WS_TEXT.pickFirst}</p> : null}
+      {pick.sheet}
+    </div>
+  );
+}
+
+/** 방 화면 머리 아래의 흐름 카드 줄(작업 흐름 방만): 내 Mac 이 아는 시작 줄이 있을 때만 보여요(없으면 자리를 차지하지 않음). */
+export function RoomFlowStart({ room, roomId, toast }) {
+  const remote = room.remote;
+  const { ws, setWs } = useWorkspace(remote, roomId);
+  if (!ws?.flow) return null;
+  return <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} />;
+}
+
+/** 한 방의 작업 공간 */
+/** 남의 글이 든 세션 알림(3a-2): Mac(WorkspaceParts.jsx SharedNotice)과 같은 글, [닫기]는 Mac 과 같은 길(ws.noticeClose). 막지 않아요. */
+export function SharedNotice({ remote, roomId, ws, onWs }) {
+  const [busy, setBusy] = useState(false);
+  if (!ws?.sharedNotice) return null;
+  const close = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { const next = await remote.ws.noticeClose(roomId); if (next) onWs?.(next); } catch { /* 다음에 다시 보임 */ } finally { setBusy(false); }
+  };
+  return (
+    <div className="ws-alert" role="note">
+      <Icon.Info size={14} />
+      <p>{sharedNoticeOf(ws.sharedNotice)}</p>
+      <div className="ws-alert-actions"><button type="button" className="btn small" disabled={busy} onClick={close}>{FLOW_START_TEXT.sharedNoticeClose}</button></div>
+    </div>
+  );
+}
+
+/** 남의 글·바깥 글 차례에서 작업 기억이 바뀜(3a-2 2차): Mac(WorkspaceParts.jsx MemoryNotice)과 같은 글. 파일은 Mac 에 있어 폰은 [확인했어요]만. */
+export function MemoryNotice({ remote, roomId, ws, onWs }) {
+  const [busy, setBusy] = useState(false);
+  if (!ws?.memoryTaint) return null;
+  const ok = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { const next = await remote.ws.memoryOk(roomId); if (next) onWs?.(next); } catch { /* 다음에 다시 보임 */ } finally { setBusy(false); }
+  };
+  return (
+    <div className="ws-alert" role="note">
+      <Icon.Info size={14} />
+      <p>{memoryNoticeOf(ws.memoryTaint)} {FLOW_START_TEXT.memoryOnMac}</p>
+      <div className="ws-alert-actions"><button type="button" className="btn small" disabled={busy} onClick={ok}>{FLOW_START_TEXT.memoryOk}</button></div>
+    </div>
+  );
+}
+
+/** 같은 세션 알림·작업 기억 알림의 한 묶음(3a-2 3차): Mac(WorkspaceParts.jsx WorkspaceNotes)과 같은 차례·낮은 강조의 줄, 둘 다 없으면 그리지 않아요. */
+export function WorkspaceNotes({ remote, roomId, ws, onWs }) {
+  if (!ws?.sharedNotice && !ws?.memoryTaint) return null;
+  return (
+    <div className="ws-alerts" role="group" aria-label="작업 공간 알림">
+      <SharedNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
+      <MemoryNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
+    </div>
+  );
+}
+
+// place: 이 작업 공간의 방(방 목록 줄). 종류(채널·다이렉트 메시지)로 갈리는 글에 써요. 목록에 없으면 종류 없는 말(core/roomTerms.mjs).
+export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toast, onBack }) {
+  const remote = room.remote;
+  const kind = roomKind(place);
+  const { ws, failed, read, setWs } = useWorkspace(remote, roomId);
+  const pick = useFolderPick(remote, kind);
+  // 폴더가 없으면 먼저 폴더 고르기 시트(3b 검토 F9). Mac 이 폴더를 찾지 못한 때(no_folder)도 같은 시트로 다시 골라요.
+  const open = async (carry, folder = undefined) => {
+    if (folder === undefined && !ws?.folderLabel) {
+      const p = await pick.ask();
+      if (!p) return;
+      if (p.none) { toast(pickNoneText(p), 'bad'); return; }
+      return open(carry, p.folder);
+    }
+    try {
+      const next = await remote.ws.open(roomId, { carry: carry === true, folder });
+      setWs(next);
+      toast(openedText(next));
+    } catch (e) {
+      if (e?.code === 'no_folder' && folder === undefined) {
+        const p = await pick.ask();
+        if (p?.folder !== undefined) return open(carry, p.folder);
+        if (p?.none) toast(pickNoneText(p), 'bad');
+        return;
+      }
+      toast(errorText(e) || WS_TEXT.openFailed, 'bad');
+      read();
+    }
+  };
+  const gate = !!ws && ws.available !== false && !ws.has;
+  // 넘겨받은 요청(3b): 요청한 사람·[다시 하기], 답의 [채널에 공유](Mac 이 비밀값 검사 뒤 넘기기 카드의 답글로)
+  const handoffExtra = useCallback((e) => (e?.handoff ? <HandoffEntry e={e} remote={remote} roomId={roomId} place={kind} toast={toast} /> : null), [remote, roomId, kind, toast]);
+  return (
+    <AiChat
+      room={room} scope={roomScope(roomId)} me={me} toast={toast} onBack={onBack}
+      title="작업 공간" sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindName(kind)}
+      placeholder="작업 공간에 요청하기"
+      entryExtra={handoffExtra}
+      // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)
+      head={<>{failed && !ws ? <div className="ws-head" role="group" aria-label={WS_TEXT.headLabel}><p className="ws-note" role="status">{failed}</p></div> : null}<WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} /><WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} /><FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /></>}
+      composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{WS_TEXT.unavailable}</p></div> : null}
+      intro={gate ? (
+        <Empty icon="Bot" title={WS_ROOM_TEXT.noneTitle(kind)}>{WS_TEXT.phoneOpenMac}</Empty>
+      ) : (
+        <Empty icon="Bot" title={WS_ROOM_TEXT.introTitle(kind)}>{WS_ROOM_TEXT.introText(kind)}</Empty>
+      )}
+    />
+  );
+}

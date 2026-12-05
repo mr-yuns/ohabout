@@ -1,0 +1,35 @@
+# 설치·빌드 산출물
+node_modules
+app/dist/
+app/release/
+# 시험이 잠깐 만드는 묶음 폴더(끊긴 실행이 남길 수 있음)
+app/test/.tmp-*/
+
+# 방 서버 데이터(DB·첨부)와 팀원 설치용 앱 파일(용량이 커서 저장소에 두지 않고 서버에 직접 올림)
+server/data/
+server/downloads/*
+!server/downloads/.gitkeep
+
+# 에이전트 작업 기록
+.omc/
+.omx/
+
+# 비밀값·개인 설정
+.env
+.env.*
+*.pem
+*.key
+room.env
+*.p8
+*.p12
+*.mobileprovision
+*.jks
+*.keystore
+GoogleService-Info.plist
+google-services.json
+keychain-pass*
+
+.DS_Store
+
+# 폰 앱 화면 빌드 결과
+mobile/dist/

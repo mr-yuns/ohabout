@@ -1,0 +1,133 @@
+/* 홈 대시보드(components/HomeBoard.jsx): 막대의 홈을 고르면 둘째 칸 목록 없이 오른쪽 화면 전체에 섹션으로 보여요.
+   채팅·에이전트 책상은 그려 둔 채 숨겨요(탭·스크롤이 그대로 남음). 서비스 봇 화면(.app.svc-view)과 같은 방식이에요.
+   둘째 칸이 없으니 막대·신호등·접기 단추는 목록을 접은 모습(shell.css '신호등 자리와 목록을 접었을 때') 그대로예요. 접기 단추를 누르면 마지막 목록을 펼쳐요(App toggleList). */
+.app.home-view > :is(.chat-desk, .home-workarea, .work-divider, .list-slot) { display: none !important; }
+.home-board {
+  position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  margin: var(--gap-card) var(--gap-card) var(--gap-card) 0;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-card); overflow: hidden;
+  word-break: keep-all; overflow-wrap: anywhere; container: board / inline-size;
+}
+.board-top { position: absolute; top: 0; left: 0; right: 0; height: 10px; }
+.board-hd { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 22px 4px 52px; min-height: 52px; min-width: 0; } /* 왼쪽은 접기 단추(.list-toggle) 자리 */
+.board-hd h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 700; letter-spacing: -.02em; }
+.board-hd-sub { color: var(--sub); font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.board-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 22px 28px; }
+/* 줄: 내 메모 / 안 읽은 것 · 채널 · 다이렉트 메시지 · 에이전트(같은 너비·같은 높이) / 서비스 봇. 네 칸 줄은 넓으면 4칸, 중간이면 2×2, 좁으면 한 칸.
+   기준은 홈 카드 너비(컨테이너 board, 창 너비 − 막대 92 − 여백 8): 4칸은 칸마다 260 이상(대화 정보 칸 INFO_MIN)일 때(카드 1120 = 창 약 1220),
+   2칸은 카드 880 = 창 약 980 부터. 주 창의 가장 좁은 너비(960)에서는 한 칸이에요. */
+.board-grid { display: flex; flex-direction: column; gap: 22px; max-width: 1400px; margin: 0 auto; }
+.board-quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+/* 카드는 같은 높이로 고정(줄 6개 반 높이)하고, 20개까지의 줄은 카드 안에서 스크롤해요. 머리 줄(제목·모두 보기)은 카드 밖이라 그대로예요. */
+.board-quad .board-list, .board-quad .board-empty { height: calc(56px * 6.5); flex: none; }
+.board-quad .board-list { overflow-y: auto; overscroll-behavior: contain; }
+.board-quad .board-empty { align-items: flex-start; align-content: flex-start; }
+@container board (max-width: 1119.9px) {
+  .board-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container board (max-width: 879.9px) {
+  .board-quad { grid-template-columns: minmax(0, 1fr); }
+  .board-hd { padding-right: 16px; }
+  .board-scroll { padding-left: 16px; padding-right: 16px; }
+}
+
+.board-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.board-sec.wide { grid-column: 1 / -1; }
+.board-sec-h { display: flex; align-items: center; gap: 6px; min-height: 26px; min-width: 0; }
+.board-sec-h h2 { margin: 0; font-size: var(--fs-lg); font-weight: 650; white-space: nowrap; }
+.board-sec-h.warn h2 { color: var(--warn-ink); }
+.board-n { flex: none; white-space: nowrap; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.board-sec-h.warn .board-n { background: var(--warn-bg); color: var(--warn-ink); }
+.board-link { margin-left: auto; flex: none; white-space: nowrap; }
+.board-card { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.board-card.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.board-empty { padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--r-lg); color: var(--sub); font-size: var(--fs-md); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* 줄 하나: 얼굴 · (이름 · 시각) / (한 줄 글 · 배지) */
+.board-row { cursor: default; width: 100%; min-height: 56px; padding: 9px 12px; border: 0; background: transparent; display: flex; align-items: center; gap: 11px; text-align: left; color: var(--ink); min-width: 0; transition: background var(--dur-fast, 140ms); }
+.board-row + .board-row, .board-card > * + * { border-top: 1px solid var(--line-soft); }
+.board-row:hover { background: var(--bg-hover); }
+.board-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent-line); }
+.board-face { position: relative; flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
+.board-face .presence { border-color: var(--surface); }
+.board-face.agent { border-radius: var(--r-md); background: var(--chip); color: var(--sub); }
+.board-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.board-row-top, .board-row-sub { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.board-row-top b { font-size: var(--fs-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.board-row.unread .board-row-top b { font-weight: 650; }
+.board-row-top svg { flex: none; color: var(--muted); }
+.board-when { margin-left: auto; flex: none; font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; }
+.board-row-sub small { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+.board-row-sub small > span { overflow: hidden; text-overflow: ellipsis; }
+.board-row-sub .badge { flex: none; }
+.board-need.wait { color: var(--warn-ink); }
+.board-need.failed { color: var(--danger-ink); }
+.board-need.unread { color: var(--accent-ink); }
+.board-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.board-row .spin.sm { width: 11px; height: 11px; flex: none; }
+
+/* 서비스 봇 카드(components/HomeSvc.jsx): 20개까지 카드 안에서 스크롤. 줄의 단추 칸은 모든 종류가 같아요:
+   [⋯ 자리 28] [둘째 단추 72] [첫째 단추 96], 오른쪽 끝·높이가 줄마다 같고, 제목 줄에 맞춰 위에 붙어요(글 길이에 따라 가운데로 움직이지 않게). */
+.board-svc { max-height: calc(64px * 6.5); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; } /* 스크롤 막대가 생겨도(종류를 바꿔도) 단추 오른쪽 끝이 그대로 */
+.hsvc-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; min-width: 0; }
+.hsvc-row .svc-ask-icon { margin-top: 0; }
+.hsvc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.4; padding-top: 4px; }
+.hsvc-title { font-size: var(--fs-md); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.hsvc-title.as-btn { cursor: default; border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-md); font-weight: 600; color: var(--ink); max-width: 100%; }
+.hsvc-title.as-btn:hover { text-decoration: underline; }
+.hsvc-text small { font-size: var(--fs-sm); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hsvc-text .svc-ext-quote { margin-top: 4px; }
+.hsvc-acts { flex: none; display: grid; grid-template-columns: 28px 72px 96px; gap: 6px; align-items: center; }
+.hsvc-acts > span { display: flex; justify-content: center; min-width: 0; }
+.hsvc-acts .btn { width: 100%; justify-content: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+/* 종류 막대: 칸 너비를 같게(고른 칸 바탕이 칸 너비만큼 미끄러지는 MiniSeg 규칙) 두되 막대는 짧게 */
+.hsvc-kinds.mini-seg.fit { margin-left: 8px; width: auto; flex: none; grid-template-columns: repeat(var(--n, 1), 84px); }
+@container board (max-width: 519.9px) {
+  .hsvc-row { flex-wrap: wrap; }
+  .hsvc-acts { margin-left: auto; }
+}
+/* 서비스 봇 카드의 묶음: 맨 위 내 확인 필요(한 줄 전체), 아래 진행 중·기다리는 중 / 다가오는 예정 / 최근 결과(넓으면 세 칸, 좁으면 한 칸씩 — 위 네 칸과 같은 경계) */
+.hsvc-groups { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.hsvc-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hsvc-group-h { display: flex; align-items: center; gap: 6px; min-height: 24px; min-width: 0; }
+.hsvc-group-h h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hsvc-group-h .board-n.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.hsvc-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@container board (max-width: 1119.9px) {
+  .hsvc-trio { grid-template-columns: minmax(0, 1fr); }
+}
+.hsvc-lines .board-row { min-height: 52px; }
+.hsvc-line-icon { flex: none; width: 26px; height: 26px; border-radius: var(--r-md); background: var(--chip); color: var(--sub); display: inline-grid; place-items: center; }
+.hsvc-line-icon.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.hsvc-line-icon.bad { background: var(--danger-bg, var(--chip)); color: var(--danger-ink); }
+.hsvc-line-icon .spin.sm { width: 11px; height: 11px; }
+.hsvc-empty { font-size: var(--fs-sm); padding: 10px 12px; }
+
+/* 내 메모(components/HomeMemo.jsx): 한 줄 전체 카드. 맨 위 쓰기 칸, 아래 목록은 카드 안에서 스크롤(20개, [모두 보기]면 모두). */
+.memo-card { display: flex; flex-direction: column; }
+.memo-new { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+.memo-input { flex: 1; min-width: 0; min-height: 36px; resize: none; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); padding: 7px 10px; font: inherit; font-size: var(--fs-md); line-height: 20px; color: var(--ink); overflow-y: auto; }
+.memo-input:focus { outline: none; border-color: var(--line-focus); box-shadow: var(--ring); background: var(--surface); }
+.memo-save { flex: none; height: 36px; min-width: 64px; justify-content: center; }
+.memo-list { max-height: calc(60px * 5.5); overflow-y: auto; overscroll-behavior: contain; }
+.memo-list.all { max-height: calc(60px * 12); }
+.memo-empty { padding: 14px 14px; color: var(--sub); font-size: var(--fs-md); }
+.memo-row { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; min-width: 0; }
+.memo-row + .memo-row { border-top: 1px solid var(--line-soft); }
+.memo-row:hover { background: var(--bg-hover); }
+.memo-row.pinned { background: color-mix(in srgb, var(--accent-bg) 55%, transparent); }
+.memo-row.editing, .memo-row.editing:hover { background: var(--surface); }
+.memo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.memo-text { font-size: var(--fs-md); line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+.memo-text.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.memo-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.memo-locked { color: var(--sub); font-style: italic; }
+.memo-meta { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--sub); }
+.memo-pin-mark { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-ink); }
+.memo-more { height: auto; padding: 0; font-size: var(--fs-xs); }
+.memo-acts { flex: none; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast, 140ms); }
+.memo-row:hover .memo-acts, .memo-row:focus-within .memo-acts { opacity: 1; }
+.memo-acts .icon-btn.active, .memo-acts [aria-pressed="true"] { color: var(--accent-ink); }
+.memo-edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.memo-edit-foot { display: flex; align-items: center; gap: 6px; }
+.memo-edit-foot small { margin-right: auto; color: var(--sub); font-size: var(--fs-xs); }

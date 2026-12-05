@@ -1,0 +1,8 @@
+/* 빨리 보기 공용 모양(Mac·폰, GameSpeed.jsx): 빠르기 분절 단추와 판 위 꼬리표. 색·크기는 각 앱의 토큰을 따라요. */
+.speed-pick { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: var(--r-md, 8px); background: var(--chip); }
+.speed-pick button { min-width: 34px; height: 24px; padding: 0 6px; border: 0; border-radius: calc(var(--r-md, 8px) - 2px); background: none; font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--ink-2); cursor: pointer; }
+.speed-pick button:hover:not(:disabled):not(.on) { color: var(--ink); }
+.speed-pick button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.speed-pick button:disabled { opacity: .45; cursor: default; }
+.speed-pick button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.speed-tag { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: var(--r-pill, 999px); background: color-mix(in srgb, var(--ink) 82%, transparent); color: var(--surface); font-size: var(--fs-sm); font-weight: 600; pointer-events: none; }

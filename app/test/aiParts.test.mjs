@@ -1,0 +1,153 @@
+// 내 AI 창 화면 쪽 순수 계산: 조각 묶기·예전 기록 호환·줄마다 값·승인 표시 위치·대기 안내·방 키보드 이동
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { approvalBannerText, approvalPlacement, entryFlags, entryParts, groupLabel, groupParts, queueNote, remainLabel, thinkingLabel, todoLabel } from '../src/lib/aiParts.js';
+import { RoomHistory, roomKey, sidebarOrder, stepRoom } from '../src/lib/roomNav.js';
+
+const tool = (id, group, status = 'done', extra = {}) => ({ id, kind: 'tool', group, status, label: 'x', target: id, ...extra });
+
+test('같은 종류의 도구가 연달아 나오면 한 줄로 묶고, 하나뿐이거나 종류가 바뀌면 그대로', () => {
+  const parts = [tool('a', 'read'), tool('b', 'read'), tool('c', 'read'), { id: 't', kind: 'text', text: '글' }, tool('d', 'read'), tool('e', 'command'), tool('f', 'command', 'running'), tool('g', 'read', 'done', { sub: true }), tool('h', 'read'), tool('i', 'other'), tool('j', 'other')];
+  const out = groupParts(parts);
+  assert.deepEqual(out.map((p) => (p.kind === 'group' ? `G${p.items.map((x) => x.id).join('')}` : p.id)), ['Gabc', 't', 'd', 'Gef', 'g', 'h', 'i', 'j']);
+  assert.equal(groupLabel(out[0]), '파일 3개 읽음');
+  assert.equal(groupLabel(out[3]), '명령을 실행하는 중 · 2개');
+  assert.equal(groupLabel({ group: 'command', items: [tool('a', 'command', 'error'), tool('b', 'command')] }), '명령 2개 실행함 · 1개 실패');
+  assert.deepEqual(groupParts([]), []);
+});
+
+test('예전 기록(진행 글)은 한 덩어리 "활동" 조각으로 보이고, 새 기록은 조각 그대로', () => {
+  assert.deepEqual(entryParts({ id: 'e1', activity: '› 파일 읽기 · a.js' }), [{ id: 'e1:activity', kind: 'activity', text: '› 파일 읽기 · a.js' }]);
+  const parts = [tool('a', 'read')];
+  assert.equal(entryParts({ id: 'e2', parts, activity: '옛 글' }), parts);
+  assert.deepEqual(entryParts({ id: 'e3' }), []);
+});
+
+// 예전에는 Claude·Codex 의 생각 칸을 기록 화면에서 모두 숨겼지만, 이제 Orca 처럼 접힌 "생각함" 칸으로 보입니다.
+// 지키는 것: 글이 빈 생각(서명만 남은 블록)과 같은 생각·답 글과 같은 생각이 두 번 보이지 않게 하는 것만 뺍니다.
+test('저장된 생각 칸은 기록 화면에 보이고, 빈 생각·겹친 생각만 뺀다', () => {
+  const parts = [{ id: 'r', kind: 'thinking', text: '내부 추론' }, tool('a', 'read')];
+  for (const provider of ['claude', 'codex', 'llm']) assert.deepEqual(entryParts({ id: provider, provider, parts }).map((p) => p.id), ['r', 'a']);
+  const noisy = [{ id: 'k0', kind: 'thinking', text: '  ' }, { id: 'k1', kind: 'thinking', text: '먼저 본다' }, tool('a', 'read'), { id: 'k2', kind: 'thinking', text: '먼저 본다' },
+    { id: 't', kind: 'text', text: '중간 설명' }, { id: 'k3', kind: 'thinking', text: '중간 설명' }, { id: 'k4', kind: 'thinking', text: '최종 답' }, { id: 'k5', kind: 'thinking', text: '다음 생각' }];
+  assert.deepEqual(entryParts({ id: 'e', provider: 'codex', text: '최종 답', parts: noisy }).map((p) => p.id), ['k1', 'a', 't', 'k5']);
+});
+
+test('줄마다 값은 뒤에서 한 번만 훑어 계산: 답 못 받은 말, 질문의 마지막 줄, 마지막 말·답', () => {
+  const entries = [
+    { id: 1, type: 'me', text: '하나' }, { id: 2, type: 'ai', text: '답' },
+    { id: 3, type: 'task', questionId: 9 }, { id: 4, type: 'answer', questionId: 9 },
+    { id: 5, type: 'me', text: '둘' }, { id: 6, type: 'ai', text: '답2' }, { id: 7, type: 'ai', flowWork: true, text: '' },
+  ];
+  const r = entryFlags(entries);
+  assert.equal(r.lastMe, 4);
+  assert.equal(r.lastAi, 5);
+  assert.deepEqual(r.flags.map((f) => f.last), [true, true, false, true, true, true, true]);
+  assert.ok(r.flags.every((f) => !f.unanswered));
+  const open = entryFlags([...entries, { id: 8, type: 'me', text: '셋' }]);
+  assert.equal(open.flags[7].unanswered, true);
+  assert.equal(open.lastAi, -1); // 마지막 말 뒤에 답이 없음
+  assert.equal(entryFlags([...entries, { id: 8, type: 'me', text: '셋' }], { working: true }).flags[7].unanswered, false);
+  // 마지막 말이 실패로 끝났으면 그 실패 줄에 [다시 하기]가 붙음(조사·흐름 작업의 실패는 제외)
+  const failed = entryFlags([...entries, { id: 8, type: 'me', text: '셋' }, { id: 9, type: 'error', userEntryId: 8, text: '연결이 끊겼어요.' }]);
+  assert.equal(failed.lastAi, 8);
+  // 내 대화 요청이 아닌 실패(할 일 제안·주간 정리 등)에는 붙이지 않음
+  assert.equal(entryFlags([...entries, { id: 8, type: 'me', text: '셋' }, { id: 9, type: 'error', text: '할 일을 판단하지 못했어요.' }]).lastAi, -1);
+  assert.equal(entryFlags([...entries, { id: 8, type: 'me', text: '셋' }, { id: 9, type: 'error', questionId: 3, text: 'x' }]).lastAi, -1);
+  assert.equal(entryFlags([...entries, { id: 8, type: 'me', text: '셋' }, { id: 9, type: 'error', flowTaskId: 3, text: 'x' }]).lastAi, -1);
+  // 400줄에서도 한 번 훑기
+  const big = Array.from({ length: 400 }, (_, i) => ({ id: i, type: i % 2 ? 'ai' : 'me', text: 'x' }));
+  assert.equal(entryFlags(big).lastMe, 398);
+});
+
+test('승인 표시 위치: 보는 방은 승인 칸(창이 닫혀 있으면 가운데 창도), 다른 방은 위쪽 알림 줄로만', () => {
+  const a = { id: 1, roomId: 10, roomTitle: '결제' };
+  const b = { id: 2, roomId: 20, roomTitle: '주문' };
+  const c = { id: 3, roomId: 10, choice: true };
+  assert.deepEqual(approvalPlacement([a], { currentId: 10, aiShown: false }), { modal: a, banner: [] });
+  assert.deepEqual(approvalPlacement([a], { currentId: 10, aiShown: true }), { modal: null, banner: [] }); // 말풍선 안 승인 칸만
+  assert.deepEqual(approvalPlacement([b], { currentId: 10, aiShown: true }), { modal: null, banner: [b] }); // 다른 방은 끼어들지 않음
+  assert.deepEqual(approvalPlacement([a], { currentId: 10, aiShown: false, dismissed: new Set([1]) }), { modal: null, banner: [a] }); // 닫으면 알림 줄에 남음
+  assert.equal(approvalPlacement([c], { currentId: 10, aiShown: true }).modal, c); // 되묻는 선택지는 창으로
+  // 알림 줄 글은 "{주어} 승인을 기다려요 · ‘대화 제목’"(최종 디자인 검토 B4: 두 앱 같은 글, 긴 제목은 끝에 두어 CSS 말줄임)
+  assert.equal(approvalBannerText([b, a], 10), '작업 공간이 승인을 기다려요 (2건) · ‘주문’');
+  assert.equal(approvalBannerText([a], 10), '작업 공간이 승인을 기다려요');
+  assert.equal(approvalBannerText([{ ...b, choice: true }], 10), '작업 공간이 묻고 있어요 · ‘주문’');
+});
+
+test('분할된 홈 질문과 입력 폼은 각 대화에 남고, 숨긴 세션의 요청만 알린다', () => {
+  const left = { id: 1, roomId: 'solo:claude:left', choice: true };
+  const right = { id: 2, roomId: 'solo:codex:right', form: true, roomTitle: '오른쪽' };
+  const hidden = { id: 3, roomId: 'solo:codex:hidden', choice: true };
+  const approvals = [left, right, hidden];
+  assert.deepEqual(approvalPlacement(approvals, { currentId: right.roomId, aiShown: true, visibleScopes: [left.roomId, right.roomId] }), { modal: null, banner: [hidden] });
+  assert.deepEqual(approvalPlacement(approvals, { currentId: 7, aiShown: true }), { modal: null, banner: approvals });
+  assert.match(approvalBannerText([right], 7), /입력을 기다려요/);
+});
+
+test('별도 창의 대기 요청은 대화 AI를 열면 대화 안에, 닫으면 이동 알림에만 보입니다', () => {
+  const choice = { id: 4, roomId: 10, choice: true, primaryOnly: true };
+  assert.deepEqual(approvalPlacement([choice], { currentId: 10, aiShown: true }), { modal: null, banner: [] });
+  assert.deepEqual(approvalPlacement([choice], { currentId: 10, aiShown: false }), { modal: null, banner: [choice] });
+});
+
+test('짧은 안내 글: 생각한 시간, 승인 남은 시간, 할 일 수, 대기 이유', () => {
+  assert.equal(thinkingLabel({ done: false }), '생각하는 중');
+  assert.equal(thinkingLabel({ done: true, ms: 3200 }), '생각함 · 3초');
+  assert.equal(thinkingLabel({ done: true, ms: 200 }), '생각함 · 1초');
+  assert.equal(thinkingLabel({ done: true, ms: 75000 }), '생각함 · 1분 15초');
+  assert.equal(remainLabel(1000 + 552000, 1000), '9분 12초 남음');
+  assert.equal(remainLabel(1000 + 9000, 1000), '9초 남음');
+  assert.equal(remainLabel(0), '');
+  assert.equal(todoLabel([{ status: 'done' }, { status: 'running' }, { status: 'pending' }]), '할 일 1/3');
+  assert.equal(queueNote({}, '질문을 조사하고 있어요'), '앞의 작업이 끝나면 보내요(질문 조사 중).');
+  assert.equal(queueNote({}, '내 요청을 처리하고 있어요'), '앞의 작업이 끝나면 보내요.');
+  assert.equal(queueNote({ held: true }, ''), '멈춘 뒤라 바로 보내지 않았어요.');
+});
+
+test('방 키보드 이동: 사이드바 순서(즐겨찾기 → 방 → 1:1)로 위아래, 안 읽은 방만, n번째', () => {
+  const rooms = [
+    { id: 1, joined: true, title: 'a' }, { id: 2, joined: true, title: 'b', favorite: true }, { id: 3, joined: true, title: 'c', unread: 2 },
+    { id: 4, joined: true, title: 'd', dm: { userId: 9 }, unread: 1 }, { id: 5, joined: false, title: 'e' },
+  ];
+  const order = sidebarOrder(rooms);
+  assert.deepEqual(order, [2, 1, 3, 4]);
+  assert.deepEqual(sidebarOrder(rooms), [2, 1, 3, 4]); // 구성원이 아닌 방(둘러보기는 없어짐)은 순서에 없음
+  assert.equal(stepRoom(order, rooms, 1, -1), 2);
+  assert.equal(stepRoom(order, rooms, 1, 1), 3);
+  assert.equal(stepRoom(order, rooms, 4, 1), null); // 끝에서 멈춤
+  assert.equal(stepRoom(order, rooms, null, 1), 2);
+  assert.equal(stepRoom(order, rooms, 1, 1, { unread: true }), 3);
+  assert.equal(stepRoom(order, rooms, 3, 1, { unread: true }), 4);
+  assert.equal(stepRoom(order, rooms, 4, 1, { unread: true }), 3); // 돌아가며 찾음
+  assert.equal(stepRoom(order, rooms.map((r) => ({ ...r, unread: 0 })), 1, 1, { unread: true }), null);
+  // 전체 공간이면 공간 묶음 순서, 접은 묶음은 건너뜀
+  const spaces = [{ id: 100, isDefault: true, name: '전체' }, { id: 200, name: '팀' }];
+  const grouped = [{ id: 11, joined: true, spaceId: 200 }, { id: 12, joined: true, spaceId: 100 }, { id: 13, joined: true, spaceId: 200 }];
+  assert.deepEqual(sidebarOrder(grouped, { space: spaces[0], spaces }), [12, 11, 13]);
+  assert.deepEqual(sidebarOrder(grouped, { space: spaces[0], spaces, folded: (id) => id === 200 }), [12]);
+});
+
+test('방 키보드 이동: 키 읽기와 방문 기록(뒤로·앞으로)', () => {
+  assert.deepEqual(roomKey({ altKey: true, key: 'ArrowUp' }), { kind: 'step', dir: -1, unread: false });
+  assert.deepEqual(roomKey({ altKey: true, shiftKey: true, key: 'ArrowDown' }), { kind: 'step', dir: 1, unread: true });
+  assert.deepEqual(roomKey({ metaKey: true, key: '[' }), { kind: 'back' });
+  assert.deepEqual(roomKey({ metaKey: true, key: ']' }), { kind: 'forward' });
+  assert.equal(roomKey({ metaKey: true, key: '3', code: 'Digit3' }), null); // ⌘1~9 는 탭 고르기(runChat·작업 화면)
+  assert.equal(roomKey({ key: 'ArrowUp' }), null);
+  assert.equal(roomKey({ metaKey: true, key: '0', code: 'Digit0' }), null);
+  assert.equal(roomKey({ ctrlKey: true, altKey: true, key: 'ArrowUp' }), null);
+  assert.equal(roomKey({ metaKey: true, shiftKey: true, key: '[' }), null);
+  const h = new RoomHistory();
+  [1, 2, 2, 3].forEach((id) => h.visit(id));
+  assert.equal(h.back(), 2);
+  assert.equal(h.back(), 1);
+  assert.equal(h.back(), null);
+  assert.equal(h.forward(), 2);
+  h.visit(5); // 뒤로 간 뒤 새 방: 앞쪽 기록은 버림
+  assert.equal(h.forward(), null);
+  assert.equal(h.back(), 2);
+  h.forget(2);
+  assert.deepEqual(h.list, [1, 5]);
+  assert.equal(h.list[h.at], 1);
+});

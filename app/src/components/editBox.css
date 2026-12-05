@@ -1,0 +1,4 @@
+/* 글 고치기 입력칸의 @ 목록(MentionList): 모양은 새 글 입력칸의 .mention-list 그대로, 자리만 고치는 칸에 맞춥니다. */
+.edit-box { position: relative; }
+/* 대화 맨 위의 글을 고칠 때처럼 위쪽 자리가 모자라면 칸 아래로 엽니다. */
+.edit-box > .mention-list.below { top: calc(100% + 6px); bottom: auto; }

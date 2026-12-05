@@ -1,0 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { releaseHistory, releaseMarkdown, FIX_LINE } from '../src/lib/whatsNew.js';
+
+// GitHub 릴리스(버전 태그 v<버전>)에 붙일 변경 내역을 만듭니다(ci/app-release.sh 가 부름).
+//   git log --no-merges --format=%s <지난 태그>..<커밋> | node scripts/release-notes.mjs <버전> <지난 버전(없으면 빈 글자)>
+// - 그 버전의 릴리스 노트(src/whats-new.md)가 있으면 앱의 릴리스 노트 창과 같은 내용을 씁니다.
+// - 없으면(정식 1.0.0 전 개발 빌드 등) 커밋 제목으로 만들되 릴리스 노트와 같은 규칙을 따릅니다:
+//   feat 커밋만 "새 기능" 항목으로 쓰고, 그 밖의 변경(fix·perf·chore …)은 낱낱이 쓰지 않고 "버그 수정 및 기능 개선" 한 줄로만 알립니다.
+//   합친 커밋(Merge …)은 뺍니다.
+// 시험: test/releaseNotes.test.mjs
+
+/** 커밋 제목 목록 → 변경 내역 Markdown */
+export function releaseNotes(version, prev, subjects, history = []) {
+  const release = history.find(item => item.id === version);
+  if (release) return releaseMarkdown(release);
+
+  const items = (subjects || []).map((s) => String(s || '').trim()).filter((s) => s && !/^Merge\b/.test(s));
+  const features = [];
+  let others = 0;
+  for (const s of items) {
+    const m = /^(\w+)(\([^)]*\))?!?:\s*(.+)$/.exec(s);
+    if (m && m[1].toLowerCase() === 'feat') features.push(m[3]);
+    else others += 1;
+  }
+  const out = [`ohabout ${version}${prev ? ` · 이전 버전 ${prev}` : ''}`, ''];
+  if (features.length) out.push('### 새 기능', '', ...features.map((t) => `- ${t}`), '');
+  if (others) out.push(FIX_LINE, '');
+  if (!items.length) out.push('동일한 소스를 재배포했습니다.', '');
+  return out.join('\n').trim() + '\n';
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const chunks = [];
+  process.stdin.on('data', (d) => chunks.push(d));
+  process.stdin.on('end', () => {
+    const history = releaseHistory(readFileSync(new URL('../src/whats-new.md', import.meta.url), 'utf8'));
+    process.stdout.write(releaseNotes(process.argv[2], process.argv[3] || '', Buffer.concat(chunks).toString('utf8').split('\n'), history));
+  });
+}

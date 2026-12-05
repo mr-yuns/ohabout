@@ -1,0 +1,60 @@
+/* 오목 판·두 사람 줄·수 다시 보기(Mac·폰 같이 씀, components/Omok.jsx). 시안 mockups/index.html '4. 오목'의 색.
+   판 색은 이 파일의 토큰만 써요(밝은·어두운 화면). 카드 밖의 판(⋯ › 기록 보기, .game-record-omok)도 같은 토큰을 받아요. Mac 은 시스템 밝기(prefers-color-scheme), 폰은 <html data-theme> 를 따라요. */
+.omok-seats, .omok-wrap, .omok-replay, .omok-full, .game-record-omok {
+  --board: #f3ead6; --board-line: #b9a47c; --stone-b: #1c1c1a; --stone-w: #ffffff; --stone-w-line: #a9a69e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.omok-seats, .omok-wrap, .omok-replay, .omok-full, .game-record-omok) {
+    --board: #3a3328; --board-line: #6f6350; --stone-b: #0e0e0d; --stone-w: #ecebe6; --stone-w-line: #ecebe6;
+  }
+}
+:root[data-theme="dark"] :is(.omok-seats, .omok-wrap, .omok-replay, .omok-full, .game-record-omok) {
+  --board: #3a3328; --board-line: #6f6350; --stone-b: #0e0e0d; --stone-w: #ecebe6; --stone-w-line: #ecebe6;
+}
+
+/* 두 사람 줄 */
+.omok-seats { display: flex; gap: 8px; }
+.omok-seat { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border-radius: var(--r-md); background: var(--field, var(--chip)); font-size: var(--fs-md); }
+.omok-seat.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line, color-mix(in srgb, var(--accent) 45%, transparent)); }
+.omok-seat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.omok-seat-time { flex: none; font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; }
+.omok-seat.on .omok-seat-time { color: var(--accent-ink); font-weight: 600; }
+.omok-seat.win .omok-seat-time { color: var(--ok-ink); font-weight: 600; }
+.omok-stone { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.omok-stone.b { background: var(--stone-b); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.omok-stone.w { background: var(--stone-w); box-shadow: inset 0 0 0 1px var(--stone-w-line); }
+.omok-stone.none { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+
+/* 판 */
+.omok-wrap { display: flex; justify-content: center; }
+.omok-board { display: block; max-width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+.omok-board.live { cursor: pointer; }
+.omok-board .bg { fill: var(--board); }
+.omok-board .ln { stroke: var(--board-line); stroke-width: 1; }
+.omok-board .hs { fill: var(--board-line); }
+.omok-board .sb { fill: var(--stone-b); }
+.omok-board .sw { fill: var(--stone-w); stroke: var(--stone-w-line); stroke-width: 1; }
+.omok-board .ghost { opacity: .45; pointer-events: none; }
+.omok-board .last { fill: none; stroke: var(--danger); stroke-width: 2; pointer-events: none; }
+.omok-board .winl { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; opacity: .9; pointer-events: none; }
+.omok-board .cursor { fill: none; stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+/* 마지막 수 놓기 140ms(design.md 1.8). 처음 그린 판은 움직이지 않아요(Omok.jsx useFreshStone). */
+.omok-board .fresh { animation: omok-place var(--dur-fast) var(--ease-out); }
+@keyframes omok-place { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.omok-focus { border-radius: var(--r-md); outline: none; }
+.omok-focus:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.omok-open { display: block; padding: 0; border: 0; background: none; border-radius: var(--r-md); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.omok-note { text-align: left; }
+.omok-dur { font-weight: 400; color: var(--sub); }
+
+/* 수 다시 보기 */
+.omok-replay { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--r-md); background: var(--field, var(--chip)); }
+.omok-rbtn { display: inline-grid; grid-auto-flow: column; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); cursor: pointer; }
+.omok-rbtn:not(:disabled):hover { background: var(--hover, var(--press)); }
+.omok-rbtn:disabled { opacity: .35; cursor: default; }
+.omok-rbtn[aria-pressed="true"] { color: var(--accent-ink); }
+.omok-rnum { min-width: 64px; text-align: center; font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.omok-replay .grow { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) { .omok-board .fresh { animation: none; } }
+:root[data-reduced-motion] .omok-board .fresh { animation: none; }

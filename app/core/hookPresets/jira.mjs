@@ -1,0 +1,205 @@
+// Jira 연결(서비스 봇 설계안 4.2 Jira 열·4.3 Jira, 9절 PR 10)의 이벤트 이름표·부르기 읽기·규칙. 방 핵심의 순수 함수만 둬요.
+// 방 서버(server/src/hookPresets/jira.mjs, 같은 사본: app/test/hookPresets.test.mjs 가 견줌)가 받기·거르기에, Mac 화면이 규칙 시트·문장에 써요.
+//
+//   JIRA_GROUPS     규칙 시트의 이벤트 묶음 6개(새 이슈·이슈 바뀜·상태 바뀜(전환)·담당 바뀜·댓글·라벨)
+//   jiraClassify    Jira 웹훅(webhookEvent + changelog) → ohabout 이벤트 목록 [{ event, group, project, key, thread, label, url, sender, … }]
+//   jiraCalls       부르기: 새 댓글·새 이슈 본문의 `/ohabout <핸들> 할 말`(접두어는 연결마다 바꿀 수 있음)·`@<핸들> 할 말`, 붙인 라벨 `ohabout:<핸들>`
+//                   (Jira 멘션은 사람 계정 번호라 봇을 멘션할 수 없어요. 그래서 접두어 꼴로 불러요: 설계안 4.3 "주인 토큰 + 접두어")
+//   cleanJiraRule   트리거 events 모양: { groups, projects(키), statuses(바뀐 뒤 상태 이름), issueTypes, labels, skipOwn(기본 켬) }
+//   jiraRuleSkip    규칙 하나에 이벤트가 맞는지(맞으면 '', 아니면 까닭)
+// 사람 번호는 `<사이트 호스트>/<accountId>`(Data Center 는 사용자 key) 꼴이에요(외부 계정 잇기와 같음). host 는 받는 쪽(연결)이 넘겨요.
+import { clean, link } from './events.mjs';
+import { slashMentions } from './gitlab.mjs';
+
+export const JIRA_GROUPS = [
+  { id: 'new', label: '새 이슈', events: ['issue.opened'] },
+  { id: 'updated', label: '이슈 바뀜', events: ['issue.updated'] },
+  { id: 'status', label: '상태 바뀜(전환)', events: ['issue.transitioned'] },
+  { id: 'assigned', label: '담당 바뀜', events: ['issue.assigned'] },
+  { id: 'comment', label: '답글', events: ['comment'] },
+  { id: 'label', label: '라벨', events: ['label.added'] },
+];
+export const JIRA_GROUP_IDS = JIRA_GROUPS.map((g) => g.id);
+const GROUP_OF = Object.fromEntries(JIRA_GROUPS.flatMap((g) => g.events.map((e) => [e, g.id])));
+export const jiraGroupLabel = (id) => JIRA_GROUPS.find((g) => g.id === id)?.label || id;
+export const JIRA_EVENT_LABEL = { 'issue.opened': '새 이슈', 'issue.updated': '이슈 바뀜', 'issue.transitioned': '상태 바뀜', 'issue.assigned': '담당 바뀜', comment: '답글', 'label.added': '라벨' };
+/** Jira 에 웹훅을 만들 때 고르는 이벤트(관리자 화면·REST 같음) */
+export const JIRA_HOOK_EVENTS = ['jira:issue_created', 'jira:issue_updated', 'comment_created'];
+/** 부르는 접두어 기본값(연결마다 바꿀 수 있어요) */
+export const JIRA_PREFIX = '/ohabout';
+export const isJiraPrefix = (v) => typeof v === 'string' && /^[/!#$%^&*+=~.:A-Za-z][A-Za-z0-9_.:-]{0,19}$/.test(v) && !/^@/.test(v);
+export const isJiraKey = (v) => typeof v === 'string' && /^[A-Z][A-Z0-9_]{0,29}$/.test(v);
+const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_]{0,29}-\d{1,9}$/;
+
+const TEXT_MAX = 8000;
+const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
+
+/** ADF(Atlassian 문서 형식) 또는 글 → 평문(부르기 읽기·맥락) */
+export function adfText(v) {
+  if (typeof v === 'string') return v.replace(/\r\n?/g, '\n').slice(0, TEXT_MAX);
+  const out = [];
+  const walk = (n, depth = 0) => {
+    if (!n || typeof n !== 'object' || depth > 40 || out.length > 4000) return;
+    if (n.type === 'text') out.push(str(n.text));
+    else if (n.type === 'hardBreak') out.push('\n');
+    else if (n.type === 'mention') out.push(str(n.attrs?.text || '@?'));
+    else if (n.type === 'codeBlock') { out.push('```\n'); for (const c of n.content || []) walk(c, depth + 1); out.push('\n```\n'); return; }
+    else if (n.type === 'blockquote') { out.push('> '); }
+    for (const c of Array.isArray(n.content) ? n.content : []) walk(c, depth + 1);
+    if (['paragraph', 'heading', 'listItem', 'blockquote'].includes(n.type)) out.push('\n');
+  };
+  walk(v);
+  return out.join('').replace(/\n{3,}/g, '\n\n').slice(0, TEXT_MAX);
+}
+
+/** 사람 한 명(Cloud: accountId·displayName, Data Center: key·name) → { id: '<호스트>/<번호>', login?, name, email?, bot? } */
+export function jiraUser(u, host = '') {
+  if (!u || typeof u !== 'object') return null;
+  const raw = str(u.accountId || u.key || u.name);
+  if (!raw) return null;
+  return {
+    id: `${host}/${raw.slice(0, 128)}`, ...(u.name && !u.accountId ? { login: str(u.name).slice(0, 100) } : {}), name: str(u.displayName || u.name).slice(0, 100),
+    ...(typeof u.emailAddress === 'string' && u.emailAddress.includes('@') ? { email: u.emailAddress.slice(0, 200) } : {}), ...(u.accountType === 'app' ? { bot: true } : {}),
+  };
+}
+/** 이슈 주소: 연결의 사이트 주소(또는 본문 issue.self 의 원점) + /browse/<키> */
+export function jiraBrowse(issue, site = '') {
+  const key = str(issue?.key);
+  if (!ISSUE_KEY_RE.test(key)) return '';
+  let origin = '';
+  try { origin = new URL(link(site) || link(issue?.self)).origin; } catch { return ''; }
+  return `${origin}/browse/${key}`;
+}
+
+/**
+ * Jira 웹훅 하나 → ohabout 이벤트 목록(4.2 표의 Jira 열). 다루지 않는 것은 [].
+ * 이슈 바뀜은 changelog 로 나눠요: 상태 → 전환, 담당 → 담당 바뀜, 라벨이 더해짐 → 라벨, 그 밖의 칸 → 이슈 바뀜(전환·담당·라벨이 함께 오면 그것만).
+ */
+export function jiraClassify(b, { host = '', site = '' } = {}) {
+  if (!b || typeof b !== 'object') return [];
+  const issue = b.issue;
+  const key = str(issue?.key);
+  if (!ISSUE_KEY_RE.test(key)) return [];
+  const f = issue.fields || {};
+  const project = key.split('-')[0];
+  const base = {
+    project, key, issueId: str(issue.id).slice(0, 30), sender: jiraUser(b.user || b.comment?.author, host), title: clean(f.summary, 200), url: jiraBrowse(issue, site),
+    issueType: clean(f.issuetype?.name, 40), status: clean(f.status?.name, 40), labels: Array.isArray(f.labels) ? f.labels.map((l) => clean(l, 100)).slice(0, 30) : [],
+    thread: `jira:${host}/${key}`, label: key, author: jiraUser(f.reporter || f.creator, host), assignee: jiraUser(f.assignee, host),
+  };
+  const of = (event, o = {}) => ({ ...base, event, group: GROUP_OF[event], ...o });
+  const ev = str(b.webhookEvent);
+  if (ev === 'jira:issue_created') return [of('issue.opened', { text: adfText(f.description), postId: `i${key}` })];
+  if (ev === 'jira:issue_updated') {
+    const items = Array.isArray(b.changelog?.items) ? b.changelog.items : [];
+    const out = [];
+    const status = items.find((i) => i?.field === 'status');
+    if (status) out.push(of('issue.transitioned', { fromStatus: clean(status.fromString, 40), toStatus: clean(status.toString, 40), done: str(f.status?.statusCategory?.key) === 'done' }));
+    const assignee = items.find((i) => i?.field === 'assignee');
+    if (assignee) out.push(of('issue.assigned', { assigneeName: clean(assignee.toString, 60) }));
+    const labels = items.find((i) => i?.field === 'labels');
+    if (labels) {
+      const before = new Set(str(labels.fromString).split(/\s+/).filter(Boolean));
+      for (const l of str(labels.toString).split(/\s+/).filter((x) => x && !before.has(x)).slice(0, 5)) out.push(of('label.added', { labelName: clean(l, 100) }));
+    }
+    if (!out.length && items.length) out.push(of('issue.updated', { fields: items.map((i) => clean(i?.field, 40)).filter(Boolean).slice(0, 10) }));
+    return out;
+  }
+  if (ev === 'comment_created') {
+    const c = b.comment || {};
+    const id = str(c.id);
+    if (!/^\d{1,20}$/.test(id)) return [];
+    return [of('comment', { sender: jiraUser(c.author || b.user, host), text: adfText(c.body), commentId: id, postId: `c${id}` })];
+  }
+  return [];
+}
+
+/** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명 */
+export function jiraEventText(ev) {
+  const what = JIRA_EVENT_LABEL[ev.event] || ev.event;
+  const who = ev.sender?.name ? ` · ${clean(ev.sender.name, 40)}` : '';
+  const move = ev.event === 'issue.transitioned' ? ` · ${ev.fromStatus || '-'} → ${ev.toStatus || '-'}` : ev.labelName ? ` · ${ev.labelName}` : '';
+  const head = `[Jira] ${ev.key}${ev.issueType ? ` [${ev.issueType}]` : ''} ${what}${ev.title ? ` · ${ev.title}` : ''}${move}${who}`;
+  const raw = [head, ev.url ? link(ev.url) : ''].filter(Boolean).join('\n');
+  const facts = [
+    `이벤트: ${what}(${ev.event})`, `이슈: ${ev.key}`, ev.issueType ? `유형: ${ev.issueType}` : '', ev.title ? `제목: ${ev.title}` : '', ev.status ? `상태: ${ev.status}` : '',
+    ev.event === 'issue.transitioned' ? `전환: ${ev.fromStatus || '-'} → ${ev.toStatus || '-'}` : '', ev.assigneeName ? `새 담당: ${ev.assigneeName}` : '',
+    ev.labelName ? `라벨: ${ev.labelName}` : '', ev.fields?.length ? `바뀐 칸: ${ev.fields.join(', ')}` : '', ev.sender?.name ? `누가: ${clean(ev.sender.name, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
+  ].filter(Boolean).join('\n');
+  return { rawText: raw, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+}
+
+// ---------- 부르기
+
+/** 글에서 `/ohabout <핸들> 할 말`(접두어는 연결마다)·`@<핸들> 할 말` 을 찾아요. → [{ handle, ask }] */
+export function jiraMentions(text, prefix = JIRA_PREFIX) {
+  // Jira 위키 글의 코드·인용({code}·{noformat}·{quote}·bq.)도 지워요(``` 꼴은 slashMentions 가 지움)
+  const t = str(text).replace(/\{(code|noformat|quote)(?::[^}]*)?\}[\s\S]*?\{\1\}/gi, ' ').replace(/^[ \t]*bq\.[^\n]*$/gim, ' ').replace(/\{\{[^}\n]*\}\}/g, ' ');
+  return slashMentions(t, { prefix: isJiraPrefix(prefix) ? prefix : JIRA_PREFIX });
+}
+const LABEL_RE = /^ohabout:([a-z0-9][a-z0-9-]{1,29})$/i;
+/** 이 웹훅이 부르는 봇들(새 댓글·새 이슈 본문·붙인 라벨) → [{ handle, how, ask }] */
+export function jiraCalls(b, prefix = JIRA_PREFIX) {
+  if (!b || typeof b !== 'object') return [];
+  const ev = str(b.webhookEvent);
+  const texts = [];
+  if (ev === 'comment_created') texts.push(adfText(b.comment?.body));
+  else if (ev === 'jira:issue_created') texts.push(`${str(b.issue?.fields?.summary)}\n${adfText(b.issue?.fields?.description)}`);
+  const out = texts.flatMap((t) => jiraMentions(t, prefix).map((m) => ({ ...m, how: 'mention' })));
+  const labels = ev === 'jira:issue_created' ? (b.issue?.fields?.labels || []).map(str)
+    : ev === 'jira:issue_updated' ? (() => { const i = (b.changelog?.items || []).find((x) => x?.field === 'labels'); if (!i) return []; const before = new Set(str(i.fromString).split(/\s+/)); return str(i.toString).split(/\s+/).filter((x) => x && !before.has(x)); })() : [];
+  for (const t of labels) { const m = LABEL_RE.exec(t); if (m) out.push({ handle: m[1].toLowerCase(), how: 'label', ask: '' }); }
+  const seen = new Set();
+  return out.filter((c) => (seen.has(c.handle) ? false : (seen.add(c.handle), true)));
+}
+
+// ---------- 규칙(트리거 events)
+
+const LIST_MAX = 50;
+const cleanList = (v, test, what) => {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > LIST_MAX) throw new Error(`${what}은(는) ${LIST_MAX}개까지 고를 수 있어요.`);
+  const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
+  const bad = out.find((x) => !test(x));
+  if (bad) throw new Error(`${what} 값이 맞지 않아요: ${bad.slice(0, 40)}`);
+  return out;
+};
+const NAME_RE = /^[^\u0000-\u001f]{1,100}$/;
+
+/** 트리거 events 모양 확인(던지면 400). 묶음을 하나도 고르지 않으면 안 돼요. */
+export function cleanJiraRule(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('고른 이벤트가 맞지 않아요.');
+  const known = ['groups', 'projects', 'statuses', 'issueTypes', 'labels', 'skipOwn'];
+  const extra = Object.keys(raw).find((k) => !known.includes(k));
+  if (extra) throw new Error(`모르는 칸이에요: ${extra.slice(0, 30)}`);
+  const groups = cleanList(raw.groups, (x) => JIRA_GROUP_IDS.includes(x), '이벤트 묶음');
+  if (!groups.length) throw new Error('이벤트 묶음을 하나 이상 골라 주세요.');
+  if (raw.skipOwn !== undefined && typeof raw.skipOwn !== 'boolean') throw new Error('켬·끔 값이 맞지 않아요.');
+  return {
+    groups, projects: cleanList(raw.projects, isJiraKey, 'Jira 프로젝트 키'), statuses: cleanList(raw.statuses, (x) => NAME_RE.test(x), '상태 이름'),
+    issueTypes: cleanList(raw.issueTypes, (x) => NAME_RE.test(x), '이슈 유형'), labels: cleanList(raw.labels, (x) => NAME_RE.test(x), '라벨'), skipOwn: raw.skipOwn !== false,
+  };
+}
+const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+/** 규칙 하나에 이벤트가 맞는지. who: { own: 보낸 사람이 봇 주인(이은 Jira 계정) } → '' 또는 까닭 */
+export function jiraRuleSkip(rule, ev, who = {}) {
+  const r = rule || {};
+  if (!(r.groups || []).includes(ev.group)) return 'event';
+  if (r.projects?.length && !r.projects.includes(ev.project)) return 'project';
+  if (r.issueTypes?.length && !r.issueTypes.some((t) => same(t, ev.issueType))) return 'issue_type';
+  if (ev.event === 'issue.transitioned' && r.statuses?.length && !r.statuses.some((s) => same(s, ev.toStatus))) return 'status';
+  if (ev.event === 'label.added' && r.labels?.length && !r.labels.includes(ev.labelName)) return 'label';
+  // 내 행동(내 댓글·바꾸기)은 봇을 깨우지 않아요(4절). Jira 에는 "서비스가 알려 주는 결과"가 없어 예외가 없어요.
+  if (r.skipOwn !== false && who.own) return 'own_action';
+  return '';
+}
+/** 규칙 미리 보기 문장 */
+export function jiraRuleSentence(rule, { room = '', action = 'ai', replySource = false } = {}) {
+  const r = rule || {};
+  const where = r.projects?.length ? r.projects.join(', ') : '선택한 프로젝트';
+  const what = (r.groups || []).map((g) => jiraGroupLabel(g).replace(/\(.*\)$/, '')).join('·') || '이벤트';
+  const st = r.statuses?.length ? `(→ ${r.statuses.join(', ')})` : '';
+  const to = room || '봇 화면';
+  const did = action === 'raw' ? `그대로 ${to}에 올려요` : `에이전트가 살펴 ${to}에 올려요`;
+  return `Jira ${where}에서 ${what}${st} 이벤트가 오면 → ${did}.${replySource ? ' 그 이슈에도 답글을 달아요.' : ''}${r.skipOwn === false ? ' 내 글로도 깨어나요 · 고리 한도만 막아요.' : ''}`;
+}

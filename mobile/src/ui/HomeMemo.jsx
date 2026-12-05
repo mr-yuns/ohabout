@@ -1,0 +1,111 @@
+// 홈 맨 위 "내 메모"(2026-12-03, Mac 홈 대시보드의 내 메모와 같은 메모): 메신저에 "나에게 쓰기"가 없어 그 대신 쓰는 나만 보는 글 메모.
+// 쓰기 칸 + [저장](폰 자판의 줄바꿈 키는 줄을 바꾸고 저장은 단추로), 아래 고정한 것 먼저·새것부터 5개, [더 보기]로 그 자리에서 모두 펼침.
+// 줄을 누르면 시트: 고정·고정 풀기 · 고치기 · 지우기(한 번 더 묻기). 글의 http·https 주소는 누르면 브라우저로 열려요.
+// 글은 이 폰 열쇠로 잠가 서버에 두고(bridge/session.js memo*, core/memos.mjs) Mac 과 함께 써요. 다른 기기에서 바뀌면 memo.changed 로 다시 읽어요.
+import React, { useState } from 'react';
+import { Busy, Icon, Sheet, SheetAction, Spinner, errorText, haptic } from './parts.jsx';
+import { agoText } from '@app/lib/serviceBots.js';
+import { linkParts } from '@app/lib/externalLink.js';
+import MemoConflict, { DeletedMemoDraft } from '@app/components/MemoConflict.jsx';
+import { useMemoList } from '@app/lib/useMemoList.js';
+import { MEMO_MAX } from '@core/memos.mjs';
+
+const SHOWN = 5;
+
+// 목록 줄은 통째로 단추라 그 안에 링크(<a>)를 두지 않아요(단추 안 링크는 누름·읽기 순서가 엉킴). 링크 모양만 보이고, 줄을 누른 시트의 [링크 열기]로 열어요.
+function MemoText({ text }) {
+  return <>{linkParts(text).map((p, i) => (p.href
+    ? <span key={i} className="memo-link">{p.text}</span>
+    : <React.Fragment key={i}>{p.text}</React.Fragment>))}</>;
+}
+const memoLinks = (text) => [...new Set(linkParts(text).filter((p) => p.href).map((p) => p.href))].slice(0, 5);
+const linkLabel = (href) => { try { const u = new URL(href); return `${u.host}${u.pathname === '/' ? '' : u.pathname}`; } catch { return href; } };
+
+function subscribe(room, onEvent, later) {
+  room.on?.('event', onEvent);
+  room.on?.('foreground', later);
+  return () => { room.off?.('event', onEvent); room.off?.('foreground', later); };
+}
+
+export default function HomeMemo({ room, toast, Group }) {
+  const { list, error, reload, active } = useMemoList(room, subscribe);
+  const [text, setText] = useState('');
+  const [all, setAll] = useState(false);
+  const [sheet, setSheet] = useState(null); // 고른 메모
+  const [edit, setEdit] = useState(null); // { m, text }
+  const [ask, setAsk] = useState(null); // 지울 메모
+  const run = async (fn, done = '') => {
+    try {
+      const result = await fn();
+      if (active()) { haptic('ok'); if (done) toast?.(done); }
+      return result;
+    } catch (e) {
+      if (active() && e?.code !== 'stale' && e?.code !== 'no_memo') toast?.(errorText(e), 'bad');
+      throw e;
+    } finally { reload(); }
+  };
+  const saveEdit = async () => {
+    const { m, text: submitted } = edit;
+    try {
+      const saved = await run(() => room.memoEdit(m, submitted), '메모를 고쳤어요.');
+      setEdit((current) => {
+        if (current?.m !== m) return current;
+        if (current.text === submitted) return null;
+        return { ...current, m: saved };
+      });
+    } catch (e) {
+      if (e.code === 'stale') setEdit((current) => current?.m === m ? { ...current, stale: true } : current);
+    }
+  };
+  const memos = list || [];
+  const latest = edit && memos.find((m) => m.id === edit.m.id);
+  const shown = all ? memos : memos.slice(0, SHOWN);
+  return (
+    <Group title="내 메모" n={memos.length} link={memos.length > SHOWN ? (all ? '접기' : '더 보기') : ''} onLink={() => setAll(!all)}>
+      <div className="memo-new">
+        <textarea className="memo-input" rows={2} value={text} maxLength={MEMO_MAX} placeholder="메모를 적어 보세요" aria-label="새 메모" onChange={(e) => setText(e.target.value)} />
+        <Busy className="btn primary small memo-save" disabled={!text.trim()} onClick={() => run(() => room.memoAdd(text)).then(() => setText((current) => current === text ? '' : current), () => {})}>저장</Busy>
+      </div>
+      {list === null ? <p className="sec-empty"><Spinner small /> 메모를 불러오는 중</p>
+        : error && !memos.length ? <p className="sec-empty" role="alert">{error} <button type="button" onClick={reload}>다시 시도</button></p>
+          : !memos.length ? <p className="sec-empty">아직 메모가 없어요. 나에게 남길 말을 적어 두면 Mac과 함께 볼 수 있어요.</p>
+          : (
+            <ul className="memo-list">
+              {shown.map((m) => (
+                <li key={m.id}>
+                  <button type="button" className={`memo-row${m.pinned ? ' pinned' : ''}`} onClick={() => { haptic('tap'); setSheet(m); }}>
+                    <span className="memo-text">{m.locked ? '이 기기에서 메모를 열 수 없어요.' : <MemoText text={m.text} />}</span>
+                    <small className="memo-meta">{m.pinned ? <><Icon.Pin size={12} /> 고정 · </> : null}{agoText(m.updatedAt || m.createdAt)}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+      <Sheet open={!!sheet} onClose={() => setSheet(null)} title="메모">
+        {sheet ? (
+          <>
+            <SheetAction icon="Pin" onClick={() => { const m = sheet; setSheet(null); run(() => room.memoPin(m.id, !m.pinned), m.pinned ? '고정을 풀었어요.' : '맨 위에 고정했어요.').catch(() => {}); }}>{sheet.pinned ? '고정 풀기' : '맨 위에 고정'}</SheetAction>
+            {!sheet.locked ? memoLinks(sheet.text).map((href) => <SheetAction key={href} icon="Out" sub={linkLabel(href)} onClick={() => { setSheet(null); window.room.openExternal?.(href); }}>링크 열기</SheetAction>) : null}
+            {!sheet.locked ? <SheetAction icon="Edit" onClick={() => { const m = sheet; setSheet(null); setEdit({ m: { ...m }, text: m.text }); }}>고치기</SheetAction> : null}
+            <SheetAction icon="Trash" danger onClick={() => { const m = sheet; setSheet(null); setAsk(m); }}>지우기</SheetAction>
+          </>
+        ) : null}
+      </Sheet>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title="메모 고치기">
+        {edit ? (
+          <div className="memo-edit">
+            <textarea className="memo-input" rows={6} value={edit.text} maxLength={MEMO_MAX} aria-label="메모 고치기" onChange={(e) => setEdit({ ...edit, text: e.target.value })} />
+            {!latest && <DeletedMemoDraft text={edit.text} />}
+            {latest && edit.stale && <MemoConflict base={edit.m} latest={latest} onReload={reload}
+              onRebase={(m) => setEdit({ ...edit, m, stale: false })} />}
+            {latest && <Busy className="btn primary" disabled={edit.stale || !edit.text.trim()} onClick={saveEdit}>저장</Busy>}
+          </div>
+        ) : null}
+      </Sheet>
+      <Sheet open={!!ask} onClose={() => setAsk(null)} title="이 메모를 지울까요?">
+        <p className="sheet-note">지운 메모는 Mac에서도 사라져요.</p>
+        <Busy className="sheet-item danger strong" onClick={() => { const m = ask; setAsk(null); return run(() => room.memoRemove(m.id), '메모를 지웠어요.').catch(() => {}); }}><Icon.Trash size={20} /><span>지우기</span></Busy>
+      </Sheet>
+    </Group>
+  );
+}

@@ -1,0 +1,913 @@
+// 서비스 봇 외부 연결의 공통 바탕(서비스 봇 설계안 2.1·4.3·4.4·6.2.1·6.4·7.9, 9절 PR 8). 표는 db.js migrateSvcBots 에 있어요.
+// 공급자(GitHub·GitLab·Jira·Slack)는 이 파일에 꽂는 모듈이에요(createRoomServer({ svcProviders })). 이 파일은 공급자를 몰라도 되는 일만 해요:
+//   연결 기록(svc_connections·svc_bot_connectors)과 서버 보관 열쇠로 잠근 비밀값, 봇마다 연결 켜기·끄기(끄면 그 연결의 트리거가 멈춤),
+//   외부 계정 잇기(ext_identities, 결정 22), 외부 요청 받기(receive: 누가 부를 수 있나·목록 밖 요청·고리 막기 1·2·4·5·받기 한도),
+//   목록 밖 요청의 주인 확인([이번만 실행]·[늘 허용]·[무시], 결정 21), 원본에 답 쓰기 줄(공급자마다 간격·429/Retry-After 3번·[다시 보내기]),
+//   "ohabout에서 열기" 링크(/o/svc-run/:id), 서버 공개 주소 확인, 감사 기록(출처마다).
+// 기능 표지: createRoomServer({ serviceBots, svcConnectors }) (운영 ROOM_SVC_CONNECTORS=1, 기본 꺼짐). 꺼져 있으면 아래 경로는 404 예요.
+//
+// API(사람 계정만)
+//   GET    /api/svc-connect                        { server: { publicUrl, https, reachable, checkedAt, problem }, serverConnections(관리자만), mine, identities, providers }
+//   POST   /api/svc-connect/server/check           (관리자) 서버가 자기 공개 주소로 /api/health 를 불러 바깥에서 닿는지 봐요
+//   DELETE /api/svc-connect/connections/:id        끊기(내 연결, 서버 연결은 관리자): 잠근 비밀값을 지우고 그 연결을 쓰는 봇 연결·트리거를 멈춰요
+//   POST   /api/svc-connect/identities { provider, extId, label }   손으로 잇기(공급자의 identity 가 'manual' 일 때만. 남이 이은 번호는 409)
+//   DELETE /api/svc-connect/identities/:provider/:extId              내 외부 계정 끊기
+//   GET    /api/svc-bots/:id/connectors            봇의 연결(상태 칩 status: ok·relogin·admin·expiring·off, 부르는 법 how)
+//   PUT    /api/svc-bots/:id/connectors/:provider { connectionId, state?, scopes? }   봇에서 [켜기]·[끄기](사람 단위 연결은 남음)
+//   DELETE /api/svc-bots/:id/connectors/:provider  봇에서 연결 빼기(봇 몫 비밀값 지움, 트리거 멈춤)
+//   GET    /api/svc-bots/ext-asks                  내 확인 필요: 목록 밖 요청·고리 한도에서 멈춘 요청(봉한 본문 sealedPayload, 주인만 풀 수 있음)
+//   POST   /api/svc-bots/ext-asks/:id { action: 'once'|'always'|'ignore' }
+//   POST   /api/svc-bots/runs/:run/reply { body, leaseToken }  실행 Mac 이 결과를 원본에 답해요(서버가 연결 비밀값으로 씀. 본문은 메모리에서만). 실행마다 한 번(실패면 다시)
+//   GET    /api/svc-runs/:run/where                "ohabout에서 열기": 주인에게 봇·실행, 결과 방 구성원에게 방·카드 글
+//   GET    /o/svc-run/:run                         내용 없는 쪽: 앱 열기(ohabout://svc-run/<번호>)·설치 안내
+//
+// 공급자 모듈 모양(createRoomServer({ svcProviders: [...] })):
+//   { id, label, scope: 'server'|'user', identity: 'oauth'|'email'|'manual'|'none', triggerKinds?: [kind],
+//     connectionProvider?: 공급자 id   봇 연결이 다른 공급자의 연결을 써요(Gmail·Calendar 봇 연결 → 사람의 Google 연결, PR 12)
+//     connExtra?(connection) → 객체          연결 모양(connOut)에 더할 공급자 칸(Google: 이은 Mac·테스트 모드)
+//     how?(bot, connection) → [문자열]                 부르는 법(연결 카드)
+//     cleanEvents?(raw) → 객체                          트리거 events(고른 이벤트·거르기, 평문) 모양 확인(던지면 400)
+//     reply?({ connection, connector, ref, body, secrets }) → { postId, url? }   원본에 답(실패면 { status, retryAfter? } 를 단 오류)
+//     guide?({ connection, connector, ref, text, extUser, secrets }) → { postId }|null   목록 밖 사람에게 안내 답(Slack 나만 보기·GitHub 공개 답글)
+//     outKey?(ref) → 문자열, outGapMs?: 수                내보내기 줄(같은 열쇠는 차례로, 간격)
+//     onDisconnect?({ connection, secrets })             끊을 때 공급자에서 폐기(실패해도 끊기는 끝남)
+//     attach?(ctx)                                       서버가 켤 때 한 번: { db, clock, HttpError, svc, connect(이 파일이 돌려주는 값), publicUrl, adminOf, person, writer, sendTo }
+//     routes?(R, T) → [경로]                             공급자 API(/api/svc-connect/<공급자>/… 등, 사람 계정)
+//     paths?: { 'POST /hooks/…': (req, res, query) => …, 'GET /o/…': … }   로그인 없는 받기 주소·브라우저 왕복 쪽(정규식 열쇠, server.js 가 넘김)
+//     status?(bot, connector, connection) → 상태 칩|''   봇 연결 상태를 공급자가 더 안다면(예: 조직 승인 대기)
+//     checkScopes?({ user, bot, scopes, connection })    봇이 고른 범위(저장소 등)가 그 사람이 쓸 수 있는 것인지(던지면 400)
+//     checkConnect?({ user, bot, scopes, connection })   봇에서 켤 때마다 더 볼 것(던지면 그 오류. Google: 실행 Mac 의 연결인지)
+//     verifyScopes?({ user, bot, scopes, connection, secret }) → 아무 값   저장 전에 공급자 API 로 범위를 확인(비동기, 던지면 그 오류. GitLab 프로젝트 권한)
+//     afterScopes?({ bot, connector, connection, scopes, prevScopes, prevConnectionId, pre }) → setup   저장 뒤(웹훅 만들기 등), 답의 setup 으로 돌아감
+//     onBotDeleted?({ botId, connector: { provider, extApp, connectionId, scopes }, secrets })   봇·봇 연결을 지운 뒤(공급자 쪽 정리)
+//     sweep?(t)                                          30초마다(svcTick) }
+//   공급자 모듈이 부르는 함수는 createSvcConnect 가 돌려주는 값(saveConnection·receive·recordPost 등)이에요.
+import crypto from 'node:crypto';
+import { lockSecret, openSecret, sealInbox } from './svcSeal.js';
+
+export const EXT_PROVIDERS = ['github', 'gitlab', 'jira', 'slack', 'email'];
+export const EXT_LOOP_WINDOW_MS = 10 * 60e3; // 같은 스레드 10분에
+export const EXT_LOOP_WINDOW_MAX = 3; //        3번까지
+export const EXT_LOOP_DAY_MAX = 20; //          하루 20번까지(결정 29)
+export const EXT_DEPTH_MAX = 2; // 봇이 봇을 부른 사슬은 깊이 2까지(3이면 끊음)
+export const EXT_IN_PER_MINUTE = 120; // 연결마다 분당 받는 이벤트(4.4 받기 한도)
+export const EXT_POSTS_KEEP_MS = 7 * 24 * 3600e3;
+export const EXT_ASK_TTL_MS = 24 * 3600e3; // 목록 밖 요청을 기다리는 시간(대기열과 같음)
+export const EXT_ASK_KEEP_MS = 7 * 24 * 3600e3; // 만료 뒤 봉한 채 두는 시간([다시 보내기], 결정 28)
+export const EXT_REPLY_LINES = 60; // 원본 답은 앞 60줄 + "나머지는 ohabout에서"
+export const EXT_REPLY_TRIES = 3; // 429·Retry-After 면 3번까지
+export const EXT_EXPIRING_MS = 30 * 24 * 3600e3; // 토큰이 30일 안에 끝나면 "곧 끝남"
+export const EXT_ASK_LIST_MAX = 200;
+export const EXT_ASK_PENDING_MAX = 50; // 봇마다 기다리는 목록 밖·고리 한도 요청(넘으면 더 받지 않고 감사 기록만, 보안 검토 5번)
+export const EXT_ASK_PER_REQUESTER_MAX = 5; // 그 가운데 한 사람(공급자·외부 계정)이 차지할 수 있는 수(한 사람이 50개를 다 채워 남의 요청을 막지 못하게, fix-review 12)
+export const EXT_GUIDE_GAP_MS = 24 * 3600e3; // 공개 안내 답은 (봇, 스레드, 외부 사람)마다 24시간에 한 번
+export const EXT_ASK_PUSH_GAP_MS = 10 * 60e3; // 확인 필요 폰 알림은 봇마다 10분에 한 번(그사이 온 것은 묶어 한 번 더)
+const CONN_STATES = ['ok', 'needs_action', 'pending_admin', 'broken'];
+const PROVIDER_RE = /^[a-z][a-z0-9-]{1,20}$/;
+const EXT_ID_MAX = 200;
+const LABEL_MAX = 120;
+const REPLY_MAX = 60000;
+const ASK_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+
+const iso = (ms) => (ms == null ? null : new Date(ms).toISOString());
+const json = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
+const clip = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+const sleep = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); });
+
+/** 상태 칩(설계안 7.3.2 다섯 가지): 연결 상태·토큰 만료·봇에서 끔 → ok·relogin·admin·expiring·off */
+export function connStatus(conn, connector = null, now = Date.now()) {
+  if (connector && connector.state === 'off') return 'off';
+  if (!conn) return connector ? 'relogin' : 'off';
+  if (conn.state === 'pending_admin') return 'admin';
+  if (conn.state === 'needs_action' || conn.state === 'broken') return 'relogin';
+  const exp = [conn.expires_at, connector?.token_expires_at].filter((x) => x != null);
+  if (exp.some((x) => x <= now)) return 'relogin';
+  if (exp.some((x) => x - now < EXT_EXPIRING_MS)) return 'expiring';
+  return 'ok';
+}
+
+/** 원본에 쓸 답: 앞 60줄(넘으면 "나머지는 ohabout에서") + "ohabout에서 열기" 링크 */
+export function replyBody(text, link) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n');
+  const cut = lines.length > EXT_REPLY_LINES;
+  const head = lines.slice(0, EXT_REPLY_LINES).join('\n').slice(0, REPLY_MAX);
+  return [head, cut ? '…나머지는 ohabout에서 볼 수 있어요.' : '', link ? `ohabout에서 열기: ${link}` : ''].filter(Boolean).join('\n\n');
+}
+
+/** 목록 밖 사람에게 보낼 안내(Slack 나만 보기·GitHub/GitLab/Jira 공개 답글이 같은 문구) */
+export function guidanceText(botName, ownerName) {
+  const o = ownerName || '주인';
+  return `이 봇(‘${botName}’)은 ${o}님만 부를 수 있어요. ${o}님에게 요청을 전했어요.`;
+}
+
+/** "ohabout에서 열기" 쪽(내용 없음): 앱 열기 + 설치 안내. 실행 번호만 주소에 있어요. */
+const OPEN_SCRIPT = "const m = /^\\/o\\/svc-run\\/(\\d{1,15})$/.exec(location.pathname); if (m) { const a = document.getElementById('open'); a.href = 'ohabout://svc-run/' + m[1]; a.hidden = false; }";
+const OPEN_HASH = crypto.createHash('sha256').update(OPEN_SCRIPT).digest('base64');
+export const openPageHeaders = {
+  'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': `default-src 'none'; script-src 'sha256-${OPEN_HASH}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+};
+export const openPage = `<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ohabout 서비스 봇 실행</title>
+<style>:root{color-scheme:light dark}body{font:1rem/1.55 system-ui,sans-serif;margin:0;padding:3rem 1.25rem}main{max-width:30rem;margin:0 auto}h1{font-size:1.5rem}.open{display:inline-block;padding:.65rem 1rem;color:#fff;background:#264cb4;border-radius:.5rem;text-decoration:none}[hidden]{display:none!important}</style>
+</head>
+<body><main>
+<h1>ohabout에서 열기</h1>
+<p>서비스 봇이 한 일은 ohabout 앱에서 볼 수 있어요. 결과를 올린 채널의 구성원에게는 결과 카드가, 봇 주인에게는 실행 기록이 열려요.</p>
+<p><a id="open" class="open" hidden>ohabout 앱에서 열기</a></p>
+<p>앱이 없다면 <a href="/">설치 안내</a>를 확인한 뒤 이 링크를 다시 열어 주세요.</p>
+</main><script>${OPEN_SCRIPT}</script></body></html>`;
+
+export function createSvcConnect(d) {
+  const {
+    db, clock, HttpError, enabled, svc, secretKey, sendTo, notifyUser, q, memberIds, publicUrl = '', originOf = () => '',
+    providers: list = [], adminOf, emailTrusted = () => false, fetchImpl = globalThis.fetch, serverId = () => '',
+  } = d;
+  const providers = new Map();
+  for (const p of list) {
+    if (!p || !PROVIDER_RE.test(p.id) || providers.has(p.id) || !['server', 'user'].includes(p.scope)) throw new Error(`서비스 봇 연결 공급자 모양이 맞지 않아요: ${p?.id}`);
+    providers.set(p.id, p);
+  }
+  const c$ = {
+    conn: db.prepare('SELECT * FROM svc_connections WHERE id = ?'),
+    connsOf: db.prepare("SELECT * FROM svc_connections WHERE owner_id = ? AND scope = 'user' ORDER BY id"),
+    serverConns: db.prepare("SELECT * FROM svc_connections WHERE scope = 'server' ORDER BY id"),
+    addConn: db.prepare(`INSERT INTO svc_connections (scope, owner_id, provider, base_url, ext_account, label, state, secret_enc, expires_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`),
+    setConnSecret: db.prepare('UPDATE svc_connections SET secret_enc = ?, updated_at = ? WHERE id = ?'),
+    setConn: db.prepare('UPDATE svc_connections SET base_url = ?, ext_account = ?, label = ?, state = ?, expires_at = ?, updated_at = ? WHERE id = ?'),
+    connState: db.prepare('UPDATE svc_connections SET state = ?, last_error = ?, last_error_at = ?, updated_at = ? WHERE id = ?'),
+    connEvent: db.prepare('UPDATE svc_connections SET last_event_at = ? WHERE id = ?'),
+    dropConn: db.prepare('DELETE FROM svc_connections WHERE id = ?'),
+    connector: db.prepare('SELECT * FROM svc_bot_connectors WHERE bot_id = ? AND provider = ?'),
+    connectorsOf: db.prepare('SELECT * FROM svc_bot_connectors WHERE bot_id = ? ORDER BY provider'),
+    connectorsOfConn: db.prepare('SELECT * FROM svc_bot_connectors WHERE connection_id = ?'),
+    putConnector: db.prepare(`INSERT INTO svc_bot_connectors (bot_id, provider, connection_id, owner_id, state, ext_app, scopes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(bot_id, provider) DO UPDATE SET connection_id = excluded.connection_id, state = excluded.state, scopes = excluded.scopes, updated_at = excluded.updated_at`),
+    setConnector: db.prepare('UPDATE svc_bot_connectors SET state = ?, updated_at = ? WHERE bot_id = ? AND provider = ?'),
+    setConnectorApp: db.prepare('UPDATE svc_bot_connectors SET ext_app = ?, token_expires_at = ?, updated_at = ? WHERE bot_id = ? AND provider = ?'),
+    setConnectorSecret: db.prepare('UPDATE svc_bot_connectors SET secret_enc = ?, updated_at = ? WHERE bot_id = ? AND provider = ?'),
+    connectorEvent: db.prepare('UPDATE svc_bot_connectors SET last_event_at = ? WHERE bot_id = ? AND provider = ?'),
+    dropConnector: db.prepare('DELETE FROM svc_bot_connectors WHERE bot_id = ? AND provider = ?'),
+    dropBotConnectors: db.prepare('DELETE FROM svc_bot_connectors WHERE bot_id = ?'),
+    pauseConnTriggers: db.prepare("UPDATE svc_bot_triggers SET state = 'paused', next_at = NULL, updated_at = ? WHERE connector_id = ? AND state = 'on'"),
+    pauseBotProviderTriggers: db.prepare("UPDATE svc_bot_triggers SET state = 'paused', next_at = NULL, updated_at = ? WHERE bot_id = ? AND kind = ? AND state = 'on'"),
+    eventTriggers: db.prepare(`SELECT t.* FROM svc_bot_triggers t JOIN svc_bots b ON b.id = t.bot_id JOIN svc_bot_connectors c ON c.bot_id = t.bot_id AND c.provider = t.kind
+      WHERE t.kind = ? AND t.connector_id = ? AND t.state = 'on' AND b.state = 'on' AND b.deleted_at IS NULL AND c.state = 'on' ORDER BY t.id`),
+    ident: db.prepare('SELECT * FROM ext_identities WHERE provider = ? AND ext_id = ?'),
+    identsOf: db.prepare('SELECT * FROM ext_identities WHERE user_id = ? ORDER BY provider, ext_id'),
+    putIdent: db.prepare(`INSERT INTO ext_identities (provider, ext_id, user_id, how, label, verified_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(provider, ext_id) DO UPDATE SET user_id = excluded.user_id, how = excluded.how, label = excluded.label, verified_at = excluded.verified_at`),
+    dropIdent: db.prepare('DELETE FROM ext_identities WHERE provider = ? AND ext_id = ? AND user_id = ?'),
+    userByEmail: db.prepare("SELECT * FROM users WHERE lower(email) = lower(?) AND status = 'active' AND bot_room IS NULL"),
+    // 우리 글 기록은 연결마다(열쇠 `<연결>:<글 번호>`): 인스턴스가 다르면 글 번호가 겹칠 수 있고, 가짜 인스턴스가 돌려준 번호로 진짜 인스턴스의 글을 막지 못하게(보안 검토 6번)
+    post: db.prepare('SELECT * FROM svc_bot_ext_posts WHERE provider = ? AND ext_post_id = ?'),
+    addPost: db.prepare('INSERT OR REPLACE INTO svc_bot_ext_posts (provider, ext_post_id, bot_id, run_id, at, connection_id, post_id) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    postsAny: db.prepare('SELECT run_id FROM svc_bot_ext_posts WHERE provider = ? AND post_id = ? AND run_id IS NOT NULL ORDER BY at DESC LIMIT 5'),
+    purgePosts: db.prepare('DELETE FROM svc_bot_ext_posts WHERE at < ?'),
+    hits: db.prepare('SELECT COUNT(*) AS n FROM svc_ext_hits WHERE bot_id = ? AND thread = ? AND at > ?'),
+    addHit: db.prepare('INSERT INTO svc_ext_hits (bot_id, thread, at) VALUES (?, ?, ?)'),
+    purgeHits: db.prepare('DELETE FROM svc_ext_hits WHERE at < ?'),
+    ask: db.prepare('SELECT * FROM svc_ext_asks WHERE id = ?'),
+    asksOf: db.prepare("SELECT * FROM svc_ext_asks WHERE owner_id = ? AND state IN ('pending', 'expired') ORDER BY created_at, rowid"),
+    // 같은 스레드·같은 사람·같은 까닭의 기다리는 요청(한 줄로 합침)
+    sameAsk: db.prepare(`SELECT * FROM svc_ext_asks WHERE bot_id = ? AND state = 'pending' AND reason = ? AND json_extract(ext_ref, '$.thread') = ? AND json_extract(ext_user, '$.id') = ?
+      ORDER BY created_at DESC LIMIT 1`),
+    mergeAsk: db.prepare('UPDATE svc_ext_asks SET ext_user = ?, ext_ref = ?, asker_id = ?, depth = ?, sealed_payload = ?, trigger_id = ?, expires_at = ? WHERE id = ?'),
+    pendingAsks: db.prepare("SELECT COUNT(*) AS n FROM svc_ext_asks WHERE bot_id = ? AND state = 'pending'"),
+    pendingAsksBy: db.prepare("SELECT COUNT(*) AS n FROM svc_ext_asks WHERE bot_id = ? AND state = 'pending' AND provider = ? AND json_extract(ext_user, '$.id') = ?"),
+    guided: db.prepare('SELECT at FROM svc_ext_guides WHERE bot_id = ? AND thread = ? AND ext_user = ?'),
+    putGuided: db.prepare('INSERT OR REPLACE INTO svc_ext_guides (bot_id, thread, ext_user, at) VALUES (?, ?, ?, ?)'),
+    purgeGuided: db.prepare('DELETE FROM svc_ext_guides WHERE at < ?'),
+    dropBotGuided: db.prepare('DELETE FROM svc_ext_guides WHERE bot_id = ?'),
+    addAsk: db.prepare(`INSERT INTO svc_ext_asks (id, bot_id, owner_id, provider, reason, connection_id, trigger_id, ext_user, ext_ref, asker_id, depth, sealed_payload, state, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`),
+    dropAsk: db.prepare('DELETE FROM svc_ext_asks WHERE id = ?'),
+    dropBotAsks: db.prepare('DELETE FROM svc_ext_asks WHERE bot_id = ?'),
+    expireAsks: db.prepare("UPDATE svc_ext_asks SET state = 'expired', ended_at = ? WHERE state = 'pending' AND expires_at < ?"),
+    expiredAsks: db.prepare("SELECT * FROM svc_ext_asks WHERE state = 'pending' AND expires_at < ?"),
+    purgeAsks: db.prepare("DELETE FROM svc_ext_asks WHERE state = 'expired' AND ended_at < ?"),
+    setExtList: db.prepare('UPDATE svc_bots SET ext_ask_list = ?, updated_at = ? WHERE id = ?'),
+    runReply: db.prepare('UPDATE svc_bot_runs SET ext_reply = ?, ext_reply_error = ? WHERE id = ?'),
+  };
+
+  const off = () => new HttpError(404, 'not_found', '없는 경로예요.');
+  function person(req) {
+    if (!enabled) throw off();
+    return svc.person(req);
+  }
+  function writer(req) {
+    if (!enabled) throw off();
+    return svc.writer(req);
+  }
+  const providerOf = (id) => {
+    const p = providers.get(id);
+    if (!p) throw new HttpError(400, 'no_svc_provider', '이 서버에서 쓸 수 없는 연결이에요.');
+    return p;
+  };
+  const pathList = []; // [{ method, re, fn }] 공급자의 로그인 없는 주소
+  const changed = (botId, ownerId) => sendTo(ownerId, { type: 'svc.changed', botId });
+  const connChanged = (userId) => { if (userId) sendTo(userId, { type: 'svc.connections' }); };
+
+  // ---------- 잠근 비밀값(서버 보관 열쇠, AAD 로 줄마다 묶음)
+
+  const connAad = (id) => `svcconn:${id}`;
+  const connectorAad = (botId, provider) => `svcbotconn:${botId}:${provider}`;
+  const lock = (aad, value) => lockSecret(secretKey, aad, JSON.stringify(value ?? null));
+  const open = (aad, locked) => { if (!locked) return null; const t = openSecret(secretKey, aad, locked); return t === null ? null : json(t, null); };
+
+  /** 연결 하나를 만들거나 고쳐요(공급자 모듈이 OAuth·토큰 붙여 넣기를 끝낸 뒤). secret 은 서버 보관 열쇠로 잠가 둬요. → 연결 번호 */
+  function saveConnection({ id = null, scope, ownerId = null, provider, baseUrl = '', extAccount = '', label = '', state = 'ok', secret, expiresAt = null }) {
+    providerOf(provider);
+    if (!['server', 'user'].includes(scope) || (scope === 'user' && !Number.isSafeInteger(ownerId))) throw new Error('연결 범위가 맞지 않아요.');
+    if (!CONN_STATES.includes(state)) throw new Error('연결 상태가 맞지 않아요.');
+    const t = clock();
+    let connId = id;
+    if (connId) {
+      const cur = c$.conn.get(connId);
+      if (!cur || cur.provider !== provider) throw new Error('연결을 찾을 수 없어요.');
+      c$.setConn.run(clip(baseUrl, 300), clip(extAccount, 200), clip(label, LABEL_MAX), state, expiresAt, t, connId);
+    } else {
+      connId = Number(c$.addConn.run(scope, ownerId, provider, clip(baseUrl, 300), clip(extAccount, 200), clip(label, LABEL_MAX), state, expiresAt, t, t).lastInsertRowid);
+    }
+    if (secret !== undefined) c$.setConnSecret.run(secret === null ? '' : lock(connAad(connId), secret), t, connId);
+    connChanged(ownerId);
+    for (const c of c$.connectorsOfConn.all(connId)) changed(c.bot_id, c.owner_id);
+    return connId;
+  }
+  const openConnectionSecret = (connId) => { const c = c$.conn.get(connId); return c ? open(connAad(c.id), c.secret_enc) : null; };
+  /** 연결 상태 바꾸기(토큰 갱신 실패·관리자 승인 대기 등). 감사 기록은 그 연결을 켠 봇마다 token_fail·token_refresh */
+  function setConnectionState(connId, state, error = '') {
+    if (!CONN_STATES.includes(state)) throw new Error('연결 상태가 맞지 않아요.');
+    const c = c$.conn.get(connId);
+    if (!c) return;
+    const t = clock();
+    c$.connState.run(state, clip(error, 200), error ? t : c.last_error_at, t, connId);
+    if (state !== c.state) {
+      const seen = new Set(); // 한 봇이 같은 연결을 둘(Gmail·Calendar)로 써도 감사 기록은 한 줄
+      for (const k of c$.connectorsOfConn.all(connId)) {
+        const bot = seen.has(k.bot_id) ? null : svc.s$.bot.get(k.bot_id);
+        seen.add(k.bot_id);
+        if (bot) svc.audit(bot, state === 'ok' ? 'token_refresh' : 'token_fail', { source: c.provider, extId: connId, detail: clip(error || state, 100) });
+        changed(k.bot_id, k.owner_id);
+      }
+      connChanged(c.owner_id);
+    }
+  }
+  function saveConnectorSecret(botId, provider, secret, { extApp, tokenExpiresAt } = {}) {
+    const k = c$.connector.get(botId, provider);
+    if (!k) throw new Error('봇 연결을 찾을 수 없어요.');
+    const t = clock();
+    c$.setConnectorSecret.run(secret == null ? '' : lock(connectorAad(botId, provider), secret), t, botId, provider);
+    if (extApp !== undefined || tokenExpiresAt !== undefined) c$.setConnectorApp.run(extApp !== undefined ? clip(extApp, 200) : k.ext_app, tokenExpiresAt !== undefined ? tokenExpiresAt : k.token_expires_at, t, botId, provider);
+    changed(botId, k.owner_id);
+  }
+  const openConnectorSecret = (botId, provider) => { const k = c$.connector.get(botId, provider); return k ? open(connectorAad(botId, provider), k.secret_enc) : null; };
+
+  // ---------- 바깥으로 보이는 모양
+
+  function connOut(c, { withBots = true } = {}) {
+    const p = providers.get(c.provider);
+    return {
+      id: c.id, scope: c.scope, provider: c.provider, providerLabel: p?.label || c.provider, baseUrl: c.base_url, extAccount: c.ext_account, label: c.label,
+      state: c.state, status: connStatus(c, null, clock()), lastError: c.last_error, lastErrorAt: iso(c.last_error_at), expiresAt: iso(c.expires_at), lastEventAt: iso(c.last_event_at),
+      hasSecret: !!c.secret_enc, createdAt: iso(c.created_at), updatedAt: iso(c.updated_at),
+      ...(withBots ? { bots: new Set(c$.connectorsOfConn.all(c.id).map((k) => k.bot_id).filter((id) => svc.s$.bot.get(id))).size } : {}),
+      ...(p?.connExtra ? p.connExtra(c) : {}),
+    };
+  }
+  function connectorOut(bot, k) {
+    const c = k.connection_id ? c$.conn.get(k.connection_id) : null;
+    const p = providers.get(k.provider);
+    return {
+      provider: k.provider, providerLabel: p?.label || k.provider, connectionId: k.connection_id, state: k.state, status: connStatus(c, k, clock()),
+      extApp: k.ext_app, scopes: json(k.scopes, []), tokenExpiresAt: iso(k.token_expires_at), lastEventAt: iso(k.last_event_at), hasSecret: !!k.secret_enc,
+      connection: c ? connOut(c, { withBots: false }) : null, how: p?.how ? p.how(bot, c) : [],
+      ...(p?.status ? { status: (k.state !== 'off' && p.status(bot, k, c)) || connStatus(c, k, clock()) } : {}),
+    };
+  }
+  const identOut = (i) => ({ provider: i.provider, extId: i.ext_id, how: i.how, label: i.label, verifiedAt: iso(i.verified_at) });
+  function askOut(a) {
+    const bot = svc.s$.bot.get(a.bot_id);
+    return {
+      id: a.id, botId: a.bot_id, botName: bot?.name || '', provider: a.provider, providerLabel: providers.get(a.provider)?.label || a.provider, reason: a.reason,
+      extUser: json(a.ext_user, {}), ref: json(a.ext_ref, {}), state: a.state, createdAt: iso(a.created_at), expiresAt: iso(a.expires_at), sealedPayload: a.sealed_payload,
+    };
+  }
+
+  // ---------- 서버 공개 주소
+
+  const urlState = { reachable: null, checkedAt: null, problem: '' };
+  function serverInfo() {
+    let https = false;
+    try { https = new URL(publicUrl).protocol === 'https:'; } catch {}
+    const problem = !publicUrl ? 'PUBLIC_URL 이 비어 있어요.' : !https ? 'PUBLIC_URL 이 https 주소가 아니에요.' : urlState.problem;
+    return { publicUrl, https, reachable: urlState.reachable, checkedAt: iso(urlState.checkedAt), problem, usable: !!publicUrl && https && urlState.reachable !== false };
+  }
+  async function checkPublicUrl() {
+    urlState.checkedAt = clock();
+    if (!publicUrl) { urlState.reachable = false; urlState.problem = 'PUBLIC_URL 이 비어 있어요.'; return serverInfo(); }
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 5000);
+    timer.unref?.();
+    try {
+      const res = await fetchImpl(`${publicUrl.replace(/\/+$/, '')}/api/health`, { signal: ac.signal, headers: { 'X-Room-Proto': '3' } });
+      const body = await res.json().catch(() => null);
+      const same = res.ok && body?.app && (!serverId() || body.serverId === serverId());
+      urlState.reachable = !!same;
+      urlState.problem = same ? '' : res.ok ? '그 주소가 이 서버가 아닌 다른 서버로 가요.' : `그 주소가 ${res.status}로 답했어요.`;
+    } catch (e) {
+      urlState.reachable = false;
+      urlState.problem = e?.name === 'AbortError' ? '그 주소에서 5초 안에 답이 없어요.' : '그 주소에 닿지 못했어요.';
+    } finally { clearTimeout(timer); }
+    return serverInfo();
+  }
+  /** "ohabout에서 열기" 주소(내용·토큰 없음) */
+  const openLink = (runId, req = null) => `${(publicUrl || (req ? originOf(req) : '')).replace(/\/+$/, '')}/o/svc-run/${runId}`;
+
+  // ---------- 외부 계정 잇기(결정 22)
+
+  /**
+   * 외부 계정을 사람에 이어요. how: 'oauth'(공급자 로그인으로 본인임을 확인) · 'email'(확인된 같은 메일) · 'manual'(본인이 적음, identity 가 manual 인 공급자만)
+   * 로그인으로 확인한 것은 남이 이어 둔 것(메일·손)도 가져와요. 메일·손 잇기는 남이 이어 둔 번호를 바꾸지 못해요(409).
+   */
+  function linkIdentity({ provider, extId, userId, how, label = '' }) {
+    if (!EXT_PROVIDERS.includes(provider) && !providers.has(provider)) throw new HttpError(400, 'bad_provider', '이을 수 없는 외부 계정이에요.');
+    const id = clip(extId, EXT_ID_MAX);
+    if (!id) throw new HttpError(400, 'bad_ext_id', '외부 계정 번호가 비어 있어요.');
+    if (!['oauth', 'email', 'manual'].includes(how)) throw new HttpError(400, 'bad_how', '잇는 방법이 맞지 않아요.');
+    const p = providers.get(provider);
+    if (how === 'manual' && p?.identity !== 'manual') throw new HttpError(400, 'manual_not_allowed', '이 외부 계정은 로그인이나 메일로만 이을 수 있어요.');
+    const cur = c$.ident.get(provider, id);
+    if (cur && cur.user_id !== userId && how !== 'oauth') throw new HttpError(409, 'ext_identity_taken', '다른 사람이 이미 이은 외부 계정이에요.');
+    if (cur && cur.user_id === userId && cur.how === 'oauth' && how !== 'oauth') return identOut(cur); // 로그인으로 이은 것을 약한 방법으로 덮지 않음
+    c$.putIdent.run(provider, id, userId, how, clip(label, LABEL_MAX), clock());
+    if (cur && cur.user_id !== userId) {
+      // 로그인으로 확인한 잇기가 남이 이어 둔 외부 계정을 가져갔어요: 원래 사람에게 알려요(내가 한 일이 아니면 알아차리게, 보안 검토 2번)
+      connChanged(cur.user_id);
+      notifyUser(cur.user_id, 'svc_identity_moved', { provider: providers.get(provider)?.label || provider, label: clip(cur.label || label, 100) });
+    }
+    connChanged(userId);
+    return identOut(c$.ident.get(provider, id));
+  }
+  /**
+   * 메일로 저절로 잇기(Slack·Jira·메일 보낸 사람): 외부 쪽 메일이 확인된 것(extVerified)이고 ohabout 계정의 메일도 확인된 것(emailTrusted)일 때만.
+   * → 이은 사용자 번호 또는 null
+   */
+  function linkByEmail({ provider, extId, email, extVerified, label = '' }) {
+    if (!extVerified || typeof email !== 'string' || !email.includes('@')) return null;
+    const user = c$.userByEmail.get(email.trim());
+    if (!user || !emailTrusted(user)) return null;
+    const cur = c$.ident.get(provider, clip(extId, EXT_ID_MAX));
+    if (cur && cur.user_id !== user.id) return null; // 남이 이어 둔 것(로그인·손)을 메일로 바꾸지 않음
+    if (!cur) linkIdentity({ provider, extId, userId: user.id, how: 'email', label });
+    return user.id;
+  }
+  /** 외부 사람 → ohabout 사용자 번호(잇지 않았으면 null). email 공급자(메일 보낸 사람)는 확인된 같은 메일이면 그 사람 */
+  function resolveIdentity(provider, extUser) {
+    const id = clip(extUser?.id, EXT_ID_MAX);
+    if (provider === 'email') {
+      const user = id ? c$.userByEmail.get(id) : null;
+      return user && emailTrusted(user) ? user.id : null;
+    }
+    const row = id ? c$.ident.get(provider, id) : null;
+    const u = row ? q.userById.get(row.user_id) : null;
+    return u && u.status === 'active' ? u.id : null;
+  }
+
+  // ---------- 누가 부를 수 있나(6.2.1)
+
+  const extListOf = (bot) => json(bot.ext_ask_list || '[]', []);
+  /** 봇의 외부 허용 목록 모양 맞추기: [{ provider, id?, login?, email?, domain? }] */
+  function cleanExtList(raw) {
+    if (!Array.isArray(raw) || raw.length > EXT_ASK_LIST_MAX) throw new HttpError(400, 'bad_ext_list', `외부 허용 목록은 ${EXT_ASK_LIST_MAX}개까지예요.`);
+    const out = [];
+    const seen = new Set();
+    for (const e of raw) {
+      if (!e || typeof e !== 'object' || !(EXT_PROVIDERS.includes(e.provider) || providers.has(e.provider))) throw new HttpError(400, 'bad_ext_list', '외부 허용 목록의 모양이 맞지 않아요.');
+      const item = { provider: e.provider };
+      if (e.provider === 'email') {
+        if (typeof e.domain === 'string' && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(e.domain)) item.domain = e.domain.toLowerCase();
+        else if (typeof e.email === 'string' && /^[^@\s]+@[^@\s]+$/.test(e.email)) item.email = e.email.toLowerCase().slice(0, 200);
+        else throw new HttpError(400, 'bad_ext_list', '이메일 주소나 도메인을 입력해 주세요.');
+      } else {
+        if (e.id !== undefined) item.id = clip(e.id, EXT_ID_MAX);
+        if (e.login !== undefined) item.login = clip(e.login, 100);
+        if (!item.id && !item.login) throw new HttpError(400, 'bad_ext_list', '외부 계정 번호나 로그인을 입력해 주세요.');
+      }
+      const key = JSON.stringify(item).toLowerCase();
+      if (!seen.has(key)) { seen.add(key); out.push(item); }
+    }
+    return out;
+  }
+  /**
+   * 외부 허용 목록(보안 검토 8번): 번호(id)가 있는 항목은 번호로만 견줘요(GitHub·GitLab 로그인은 이름을 바꾸면 남이 다시 쓸 수 있어서).
+   * 로그인만 적은 항목은 처음 맞은 사람의 번호로 굳혀요(그 뒤로는 번호로만).
+   * 메일·도메인 항목은 메일 공급자(provider 'email')의 보낸 사람이나 서버가 확인한 메일(extUser.emailVerified)만 견줘요.
+   * Jira Data Center 처럼 사람이 프로필 메일을 직접 바꿀 수 있는 공급자의 웹훅 메일로는 맞추지 않아요(fix-review 11).
+   */
+  function extAllowed(bot, provider, extUser) {
+    const id = clip(extUser?.id, EXT_ID_MAX);
+    const login = String(extUser?.login ?? '').toLowerCase();
+    const email = (provider === 'email' ? String(extUser?.email ?? id) : extUser?.emailVerified === true ? String(extUser?.email ?? '') : '').toLowerCase();
+    const list = extListOf(bot);
+    let pin = -1;
+    const ok = list.some((e, i) => {
+      if (e.provider === 'email') return !!email && (e.email ? e.email === email : email.endsWith(`@${e.domain}`));
+      if (e.provider !== provider) return false;
+      if (e.id) return !!id && e.id === id;
+      if (e.login && login && e.login.toLowerCase() === login && id) { pin = i; return true; }
+      return false;
+    });
+    if (pin >= 0) {
+      list[pin] = { ...list[pin], id };
+      c$.setExtList.run(JSON.stringify(list), clock(), bot.id);
+      svc.audit(bot, 'ext_allow', { source: provider, extId: clip(login, 100), detail: 'pinned' });
+      changed(bot.id, bot.owner_id);
+    }
+    return ok;
+  }
+  /** 이어진 사람은 봇의 "누가 부를 수 있나"(그 방 구성원 = 봇이 놓인 방 가운데 하나라도) */
+  /** 외부 사람이 이 봇을 부를 수 있나(이어진 사람은 누가 부를 수 있나, 아니면 외부 허용 목록). 공급자의 공개 저장소 거르기가 써요. */
+  function canAsk(bot, provider, extUser) {
+    const userId = resolveIdentity(provider, extUser);
+    return userId ? ohaboutAllowed(bot, userId) : extAllowed(bot, provider, extUser);
+  }
+  function ohaboutAllowed(bot, userId) {
+    if (bot.owner_id === userId) return true;
+    if (bot.who_can_ask === 'list') return json(bot.ask_list, []).includes(userId);
+    if (bot.who_can_ask === 'room') return svc.s$.placesOfBot.all(bot.id).some((p) => memberIds(p.room_id).has(userId));
+    return false;
+  }
+
+  // ---------- 받기(공급자 모듈이 부름)
+
+  const inCounts = new Map();
+  function rateIn(connId) {
+    const minute = Math.floor(clock() / 60e3);
+    const cur = inCounts.get(connId);
+    const n = cur?.minute === minute ? cur.n + 1 : 1;
+    inCounts.set(connId, { minute, n });
+    if (inCounts.size > 5000) for (const [k, v] of inCounts) if (v.minute !== minute) inCounts.delete(k);
+    return n <= EXT_IN_PER_MINUTE;
+  }
+  const userOut = (u) => ({ id: clip(u?.id, EXT_ID_MAX), ...(u?.login ? { login: clip(u.login, 100) } : {}), ...(u?.name ? { name: clip(u.name, 100) } : {}), ...(u?.bot ? { bot: true } : {}) });
+  const refOut = (r, connId) => ({ thread: clip(r?.thread, 300), label: clip(r?.label, 200), ...(r?.url ? { url: clip(r.url, 500) } : {}), ...(r?.postId ? { postId: clip(r.postId, 200) } : {}), ...(r?.target ? { target: r.target } : {}), ...(connId ? { connectionId: connId } : {}) });
+
+  /**
+   * 목록 밖 요청·고리 한도 멈춤: 대기열에 넣지 않고 봉해 두고 주인에게 알려요. → { id, merged } 또는 null(봇마다 상한을 넘어 받지 않음)
+   * 수 제한(보안 검토 5번): 같은 스레드·같은 사람·같은 까닭의 기다리는 요청이 있으면 그 줄에 합쳐요(가장 새 요청으로 바꾸고 기다리는 시간을 다시 24시간).
+   * 봇마다 기다리는 요청은 EXT_ASK_PENDING_MAX 개까지, 그 가운데 한 사람(공급자·외부 계정)은 EXT_ASK_PER_REQUESTER_MAX 개까지예요. 최근 알림과 폰 푸시는 봇마다 10분에 한 번이고, 그사이 온 새 요청은 묶어서 알려요.
+   */
+  // sealed·id: 주인 Mac 이 이미 봉한 본문과 그때 쓴 요청 번호(Google, 서버는 평문을 보지 않음). 이때는 봉한 번호가 달라 합치지 않아요.
+  function holdAsk(bot, { provider, reason, connection, triggerId, extUser, ref, askerId, depth, payload, sealed: given = '', id: givenId = '' }) {
+    const t = clock();
+    const owner = q.userById.get(bot.owner_id);
+    const user = JSON.stringify(userOut(extUser));
+    const where = JSON.stringify(refOut(ref, connection?.id));
+    const same = given ? null : c$.sameAsk.get(bot.id, reason, clip(ref?.thread, 300), clip(extUser?.id, EXT_ID_MAX));
+    if (same) {
+      const sealed = sealInbox(payload ?? null, { userId: owner.id, publicKey: owner.public_key }, { botId: bot.id, inboxId: same.id, at: t });
+      c$.mergeAsk.run(user, where, askerId, Math.max(depth || 0, same.depth || 0), sealed, triggerId, t + EXT_ASK_TTL_MS, same.id);
+      sendTo(bot.owner_id, { type: 'svc.extAsk', botId: bot.id });
+      return { id: same.id, merged: true };
+    }
+    if (c$.pendingAsksBy.get(bot.id, provider, clip(extUser?.id, EXT_ID_MAX)).n >= EXT_ASK_PER_REQUESTER_MAX) {
+      svc.auditThrottled(bot, 'ext_ask', { source: provider, extId: clip(ref?.thread, 100), detail: `${reason}:requester_cap` }, `ext_ask_requester:${provider}:${clip(extUser?.id, EXT_ID_MAX)}`);
+      return null;
+    }
+    if (c$.pendingAsks.get(bot.id).n >= EXT_ASK_PENDING_MAX) {
+      svc.audit(bot, 'ext_ask', { source: provider, extId: clip(ref?.thread, 100), detail: `${reason}:cap` });
+      return null;
+    }
+    const id = givenId || crypto.randomBytes(16).toString('base64url');
+    const sealed = given || sealInbox(payload ?? null, { userId: owner.id, publicKey: owner.public_key }, { botId: bot.id, inboxId: id, at: t });
+    c$.addAsk.run(id, bot.id, bot.owner_id, provider, reason, connection?.id ?? null, triggerId, user, where, askerId, depth, sealed, t, t + EXT_ASK_TTL_MS);
+    sendTo(bot.owner_id, { type: 'svc.extAsk', botId: bot.id });
+    const who = extUser?.login ? `@${clip(extUser.login, 60)}` : clip(extUser?.name || extUser?.id, 60);
+    pushAsk(bot, { botId: bot.id, botName: bot.name, reason, who, where: clip(ref?.label, 100), provider: providers.get(provider)?.label || provider }, t);
+    return { id, merged: false };
+  }
+  // 확인 필요 알림 묶기: 창이 끝나면 정리하거나 새 요청을 받을 때 그동안 온 요청을 한 번에 알려요.
+  const pushGate = new Map(); // 봇 → { last, more, ownerId, botName }
+  function pushAsk(bot, data, t) {
+    const g = pushGate.get(bot.id);
+    if (g && t - g.last < EXT_ASK_PUSH_GAP_MS) { g.more += 1; g.botName = bot.name; return; }
+    pushGate.set(bot.id, { last: t, more: 0, ownerId: bot.owner_id, botName: bot.name });
+    const notice = g?.more ? { botId: bot.id, botName: bot.name, reason: 'batch', count: g.more + 1 } : data;
+    notifyUser(bot.owner_id, 'svc_ext_ask', notice);
+  }
+  function flushPushes(t) {
+    for (const [botId, g] of pushGate) {
+      if (t - g.last < EXT_ASK_PUSH_GAP_MS) continue;
+      if (g.more > 0 && svc.s$.bot.get(botId)) {
+        notifyUser(g.ownerId, 'svc_ext_ask', { botId, botName: g.botName, reason: 'batch', count: g.more });
+        pushGate.set(botId, { ...g, last: t, more: 0 });
+      } else pushGate.delete(botId);
+    }
+  }
+  /** 공개 안내 답을 보낼 차례인지((봇, 스레드, 외부 사람)마다 24시간에 한 번). 보낼 차례면 지금 시각을 적어요. */
+  function guideDue(bot, ref, extUser) {
+    const thread = clip(ref?.thread || ref?.postId, 300);
+    const who = clip(extUser?.id, EXT_ID_MAX);
+    const t = clock();
+    const last = c$.guided.get(bot.id, thread, who)?.at;
+    if (last != null && t - last < EXT_GUIDE_GAP_MS) return false;
+    c$.putGuided.run(bot.id, thread, who, t);
+    return true;
+  }
+
+  /**
+   * 외부 요청·이벤트 받기(4.4·6.2.1). 공급자 모듈이 서명·중복을 확인한 뒤 불러요. 평문 payload 는 여기서 봉하고 버려요.
+   * @param {{ provider, connection, bot, triggerId?, kind: 'call'|'event', extUser, ref: { thread, label, url?, postId? }, depth?, payload, fromBot? }} a
+   *   kind 'call': 직접 부르기(누가 부를 수 있나를 봄) · 'event': 이벤트 규칙(주인 권한, 목록과 별개)
+   *   depth: 이 글을 쓴 것이 서비스 봇이면 그 실행의 깊이 + 1(사람 글은 0)
+   *   sealed·inboxId: 주인 Mac 이 주인 공개 열쇠로 이미 봉한 본문과 그 요청 번호(Google: 메일·일정 내용이 서버를 지나지 않게). 그때 payload 는 없어요.
+   * → { result: 'queued'|'own'|'rate'|'depth'|'bot_event'|'paused'|'ignored'|'asked'|'loop', id?, runId?, guidance? }
+   */
+  function receive({ provider, connection = null, bot: given, triggerId = null, kind, extUser = {}, ref = {}, depth = 0, payload, fromBot = false, sealed = '', inboxId = '' }) {
+    providerOf(provider);
+    const bot = svc.s$.bot.get(given?.id ?? given);
+    const ev = (b, result, extra = '') => { if (b) svc.audit(b, 'ext_event', { source: provider, extId: clip(ref.postId || ref.thread, 100), detail: `${result}${extra ? `:${extra}` : ''}`.slice(0, 200) }); return result; };
+    if (!bot) return { result: 'paused' };
+    if (connection?.id) c$.connEvent.run(clock(), connection.id);
+    c$.connectorEvent.run(clock(), bot.id, provider);
+    // 고리 막기 2: 우리가 쓴 글의 이벤트(고침 포함)는 버려요
+    if (ref.postId && isOwnPost(provider, ref.postId, connection?.id)) return { result: ev(bot, 'own') };
+    if (connection?.id && !rateIn(connection.id)) return { result: ev(bot, 'rate') };
+    // 고리 막기 5: 다른 봇의 글은 부르기일 때만, 봇→봇 사슬은 깊이 2까지
+    if (fromBot && kind !== 'call') return { result: ev(bot, 'bot_event') };
+    // 봇→봇 깊이(결정 29): 부른 글이 우리 서버가 다른 연결로 쓴 서비스 봇 글이면 그 실행의 깊이 + 1 을 이어받아요(보안 검토 10번).
+    // 같은 연결의 우리 글은 위에서 own 으로 버려요. 다른 인스턴스의 같은 글 번호와 겹쳐도 깊이가 커질 뿐(더 일찍 끊김)이에요.
+    let d0 = Number.isSafeInteger(depth) && depth > 0 ? depth : 0;
+    if (ref.postId) for (const p of c$.postsAny.all(provider, clip(ref.postId, 200))) { const r = svc.s$.run.get(p.run_id); if (r) d0 = Math.max(d0, (r.depth || 0) + 1); }
+    if (d0 > EXT_DEPTH_MAX) { svc.audit(bot, 'loop_stop', { source: provider, extId: clip(ref.thread, 100), detail: `depth:${d0}` }); return { result: ev(bot, 'depth') }; }
+    const k = c$.connector.get(bot.id, provider);
+    if (bot.state !== 'on' || !k || k.state !== 'on') return { result: ev(bot, 'paused') };
+    let askerId = null;
+    if (kind === 'call') {
+      askerId = resolveIdentity(provider, extUser);
+      const ok = askerId ? ohaboutAllowed(bot, askerId) : extAllowed(bot, provider, extUser);
+      if (!ok) {
+        if (bot.ext_unknown === 'ignore') { svc.audit(bot, 'ext_ignore', { source: provider, extId: clip(ref.thread, 100), detail: 'quiet' }); return { result: ev(bot, 'ignored', 'unknown') }; }
+        const held = holdAsk(bot, { provider, reason: 'unknown', connection, triggerId, extUser, ref, askerId, depth: d0, payload, sealed, id: inboxId });
+        if (!held) return { result: ev(bot, 'asked', 'cap') };
+        if (!held.merged) svc.audit(bot, 'ext_ask', { source: provider, extId: clip(ref.thread, 100), detail: 'unknown' });
+        // 공개 안내 답은 (봇, 스레드, 외부 사람)마다 24시간에 한 번만(같은 사람이 되풀이해 불러도 앱 이름의 공개 댓글이 쌓이지 않게)
+        if (!guideDue(bot, ref, extUser)) return { result: ev(bot, 'asked', held.merged ? 'merged' : 'unknown') };
+        const ownerName = q.userById.get(bot.owner_id)?.name || '';
+        return { result: ev(bot, 'asked', held.merged ? 'merged' : 'unknown'), guidance: guidanceText(bot.name, ownerName) };
+      }
+    } else if (kind !== 'event') throw new Error('받는 종류가 맞지 않아요.');
+    // 고리 막기 4: 같은 스레드에서 같은 봇 실행은 10분에 3번·하루 20번까지
+    const thread = clip(ref.thread || ref.postId || '', 300);
+    if (thread) {
+      const t = clock();
+      const inWindow = c$.hits.get(bot.id, thread, t - EXT_LOOP_WINDOW_MS).n;
+      const inDay = c$.hits.get(bot.id, thread, t - 24 * 3600e3).n;
+      if (inWindow >= EXT_LOOP_WINDOW_MAX || inDay >= EXT_LOOP_DAY_MAX) {
+        // 한도를 넘은 뒤에도 같은 수 제한(합치기·봇마다 상한·알림 묶기)
+        const held = holdAsk(bot, { provider, reason: 'loop', connection, triggerId, extUser, ref, askerId, depth: d0, payload, sealed, id: inboxId });
+        if (held && !held.merged) svc.audit(bot, 'loop_stop', { source: provider, extId: thread.slice(0, 100), detail: inWindow >= EXT_LOOP_WINDOW_MAX ? 'thread_10m' : 'thread_day' });
+        return { result: ev(bot, 'loop', held ? '' : 'cap') };
+      }
+      c$.addHit.run(bot.id, thread, t);
+    }
+    const r = svc.enqueue(bot, {
+      kind: 'ext', source: provider, triggerId, roomId: targetRoomOf(bot, triggerId), askerId, ...(sealed ? { sealed, id: inboxId } : { payload }),
+      ext: { ref: refOut(ref, connection?.id), asker: userOut(extUser), cap: '', depth: d0 },
+    });
+    return { result: ev(bot, 'queued', kind), id: r.id, runId: r.runId };
+  }
+  function targetRoomOf(bot, triggerId) {
+    if (!triggerId) return null;
+    const t = db.prepare('SELECT target_room FROM svc_bot_triggers WHERE id = ? AND bot_id = ?').get(triggerId, bot.id);
+    return t?.target_room && svc.s$.place.get(bot.id, t.target_room) ? t.target_room : null;
+  }
+  /** 공급자 이벤트에 맞는 켜진 트리거(그 연결을 쓰는, 켜진 봇·켜진 봇 연결) */
+  const eventTriggers = (provider, connectionId) => c$.eventTriggers.all(provider, connectionId);
+  /** 서버가 외부에 쓴 글 번호를 7일 기억(그 글의 이벤트는 트리거가 아님) */
+  const postKey = (connectionId, postId) => `${Number(connectionId) || 0}:${clip(postId, 200)}`;
+  const recordPost = (provider, postId, botId, runId = null, connectionId = null) => c$.addPost.run(provider, postKey(connectionId, postId), botId, runId, clock(), connectionId ?? null, clip(postId, 200));
+  const isOwnPost = (provider, postId, connectionId = null) => !!c$.post.get(provider, postKey(connectionId, postId));
+
+  // ---------- 원본에 답 쓰기(내보내기 줄)
+
+  const lanes = new Map(); // 열쇠 → { chain, last }
+  /** 공급자마다·열쇠마다 차례로, outGapMs 간격, 429·Retry-After 면 기다렸다 3번까지 */
+  function sendOut(p, key, fn) {
+    const k = `${p.id}|${key || ''}`;
+    const lane = lanes.get(k) || { chain: Promise.resolve(), last: 0 };
+    const job = lane.chain.then(async () => {
+      for (let attempt = 1; ; attempt++) {
+        const gap = (p.outGapMs || 0) - (clock() - lane.last);
+        if (gap > 0) await sleep(gap);
+        lane.last = clock();
+        try {
+          return { ok: true, value: await fn(), tries: attempt };
+        } catch (e) {
+          const wait = Number(e?.retryAfter);
+          const again = (e?.status === 429 || Number.isFinite(wait)) && attempt < EXT_REPLY_TRIES;
+          if (!again) return { ok: false, error: e, tries: attempt };
+          await sleep(Math.min(Math.max(Number.isFinite(wait) ? wait * 1000 : 1000 * attempt, 0), 60e3));
+        }
+      }
+    });
+    lane.chain = job.then(() => {}, () => {});
+    lanes.set(k, lane);
+    job.finally(() => { if (lanes.get(k) === lane && lane.chain === job) lanes.delete(k); }).catch(() => {});
+    return job;
+  }
+  function secretsOf(conn, botId, provider) {
+    return { connection: conn ? openConnectionSecret(conn.id) : null, connector: botId ? openConnectorSecret(botId, provider) : null };
+  }
+  /**
+   * 실행 결과를 원본에 답해요(실행 Mac 이 부름). 본문은 메모리에서만 다뤄요.
+   * 자동 원본 답은 유효한 임대가 필요하고, 끝난 실행의 주인 재전송에는 토큰이 없어요. 보내는 중·보냄이면 409를 돌려줘요.
+   */
+  async function replyRun(user, runId, body, req, leaseToken) {
+    const run = svc.s$.run.get(runId);
+    if (!run || run.owner_id !== user.id) throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
+    svc.runLease(run, leaseToken, { allowCompleted: true });
+    if (['sending', 'sent'].includes(run.ext_reply)) throw new HttpError(409, 'svc_reply_done', '이 실행은 이미 원본에 답했어요.');
+    const ref = json(run.ext_ref || '', null);
+    if (!ref || !run.source) throw new HttpError(409, 'no_ext_source', '외부에서 온 실행이 아니라 원본에 답할 곳이 없어요.');
+    const bot = svc.s$.bot.get(run.bot_id);
+    if (!bot) throw new HttpError(404, 'no_svc_bot', '서비스 봇을 찾을 수 없어요.');
+    const p = providers.get(run.source);
+    if (!p?.reply) throw new HttpError(409, 'no_ext_reply', '이 연결은 원본에 답하지 않아요.');
+    if (typeof body !== 'string' || !body.trim() || body.length > REPLY_MAX) throw new HttpError(400, 'bad_body', '답 글이 없거나 너무 길어요.');
+    const conn = ref.connectionId ? c$.conn.get(ref.connectionId) : null;
+    const connector = c$.connector.get(bot.id, run.source);
+    const status = connStatus(conn, connector, clock());
+    const fail = (code, detail) => {
+      c$.runReply.run('failed', code, run.id);
+      svc.audit(bot, 'ext_reply', { source: run.source, extId: clip(ref.thread, 100), detail: `failed:${detail}` });
+      svc.runChanged(run);
+      return { ok: false, error: code };
+    };
+    if (!conn || ['relogin', 'admin', 'off'].includes(status)) return fail('connection', status);
+    const text = replyBody(body, openLink(run.id, req));
+    c$.runReply.run('sending', '', run.id);
+    const out = await sendOut(p, p.outKey ? p.outKey(ref) : ref.thread, () => p.reply({ connection: connOut(conn, { withBots: false }), connector: connector ? { provider: connector.provider, extApp: connector.ext_app, scopes: json(connector.scopes, []) } : null, ref, body: text, secrets: secretsOf(conn, bot.id, run.source), botName: bot.name, runId: run.id }));
+    if (!out.ok) return fail(out.error?.status === 429 ? 'rate' : 'send', `${out.error?.status || 'error'}:${out.tries}`);
+    if (out.value?.postId) recordPost(run.source, out.value.postId, bot.id, run.id, conn.id);
+    c$.runReply.run('sent', '', run.id);
+    svc.audit(bot, 'ext_reply', { source: run.source, extId: clip(out.value?.postId || ref.thread, 100), detail: `sent:${out.tries}` });
+    svc.runChanged(run);
+    return { ok: true, postId: out.value?.postId || null, url: out.value?.url || null };
+  }
+  /** 목록 밖 사람에게 안내 답(공급자 guide). 받기 응답을 막지 않게 부른 쪽이 기다리지 않아도 돼요. */
+  async function guide(provider, { connection, bot: given, ref, extUser, text }) {
+    const p = providers.get(provider);
+    const bot = svc.s$.bot.get(given?.id ?? given);
+    if (!p?.guide || !bot) return null;
+    const out = await sendOut(p, p.outKey ? p.outKey(ref) : ref?.thread, () => p.guide({ connection: connection ? connOut(connection, { withBots: false }) : null, connector: null, ref, text, extUser, secrets: secretsOf(connection, bot.id, provider) }));
+    if (out.ok && out.value?.postId) recordPost(provider, out.value.postId, bot.id, null, connection?.id ?? null);
+    svc.audit(bot, 'ext_reply', { source: provider, extId: clip(ref?.thread, 100), detail: out.ok ? 'guide' : `guide_failed:${out.error?.status || 'error'}` });
+    return out.ok ? out.value : null;
+  }
+
+  // ---------- 끊기
+
+  function disconnectConnection(c, actorId) {
+    const p = providers.get(c.provider);
+    const secrets = { connection: openConnectionSecret(c.id), connector: null };
+    const t = clock();
+    for (const k of c$.connectorsOfConn.all(c.id)) {
+      c$.setConnectorSecret.run('', t, k.bot_id, k.provider);
+      c$.setConnector.run('off', t, k.bot_id, k.provider);
+      const bot = svc.s$.bot.get(k.bot_id);
+      if (bot) svc.audit(bot, 'disconnect', { actor: actorId, source: c.provider, extId: c.id });
+      changed(k.bot_id, k.owner_id);
+    }
+    c$.pauseConnTriggers.run(t, c.id);
+    c$.dropConn.run(c.id);
+    connChanged(c.owner_id);
+    if (p?.onDisconnect) Promise.resolve().then(() => p.onDisconnect({ connection: connOut(c, { withBots: false }), secrets })).catch(() => {});
+  }
+  /** 봇을 지울 때(같은 트랜잭션): 봇 연결·목록 밖 요청을 지워요(공급자 쪽 앱 지우기는 공급자 onBotDeleted) */
+  function onBotDeleted(botId) {
+    for (const k of c$.connectorsOf.all(botId)) {
+      const p = providers.get(k.provider);
+      const secrets = { connection: null, connector: openConnectorSecret(botId, k.provider) };
+      if (p?.onBotDeleted) Promise.resolve().then(() => p.onBotDeleted({ botId, connector: { provider: k.provider, extApp: k.ext_app, connectionId: k.connection_id, scopes: json(k.scopes, []) }, secrets })).catch(() => {});
+    }
+    c$.dropBotConnectors.run(botId);
+    c$.dropBotAsks.run(botId);
+    c$.dropBotGuided.run(botId);
+    pushGate.delete(botId);
+  }
+
+  // ---------- 정리(svcTick)
+
+  function sweep(t = clock()) {
+    for (const a of c$.expiredAsks.all(t)) {
+      const bot = svc.s$.bot.get(a.bot_id);
+      if (bot) svc.audit(bot, 'ext_ignore', { source: a.provider, extId: a.id, detail: 'expired' });
+    }
+    c$.expireAsks.run(t, t);
+    c$.purgeAsks.run(t - EXT_ASK_KEEP_MS);
+    c$.purgePosts.run(t - EXT_POSTS_KEEP_MS);
+    c$.purgeHits.run(t - 24 * 3600e3);
+    c$.purgeGuided.run(t - EXT_GUIDE_GAP_MS);
+    flushPushes(t);
+    for (const p of providers.values()) if (p.sweep) { try { p.sweep(t); } catch {} }
+  }
+
+  /** 봇에서 연결 켜기·끄기·범위 바꾸기(PUT /api/svc-bots/:id/connectors/:provider 의 본체, 한 트랜잭션) */
+  let putConnector = null; // routes(R, T) 가 T(putConnectorBody) 로 채움
+  function putConnectorBody(req, b, [id, provider]) {
+    const user = writer(req);
+    const bot = svc.ownBot(user, id);
+    const p = providerOf(provider);
+    const state = b.state ?? 'on';
+    if (!['on', 'off'].includes(state)) throw new HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+    const cur = c$.connector.get(bot.id, provider);
+    const connId = b.connectionId ?? cur?.connection_id ?? null;
+    const conn = Number.isSafeInteger(connId) ? c$.conn.get(connId) : null;
+    const usable = conn && conn.provider === (p.connectionProvider || p.id) && (conn.scope === 'server' || conn.owner_id === user.id);
+    if (!usable) throw new HttpError(400, 'no_connection', '이 연결을 쓸 수 없어요. 설정 › 연결에서 먼저 이어 주세요.');
+    if (state === 'on' && ['relogin', 'admin'].includes(connStatus(conn, null, clock()))) throw new HttpError(409, 'connection_not_ready', '연결을 다시 확인한 뒤 켜 주세요.');
+    let scopes = cur ? json(cur.scopes, []) : [];
+    if (b.scopes !== undefined) {
+      if (!Array.isArray(b.scopes) || b.scopes.length > 100 || b.scopes.some((x) => typeof x !== 'string' || !x || x.length > 200)) throw new HttpError(400, 'bad_scopes', '고른 범위가 맞지 않아요.');
+      scopes = [...new Set(b.scopes)];
+      if (p.checkScopes && scopes.length) p.checkScopes({ user, bot, scopes, connection: conn });
+    }
+    // 켤 때마다 공급자가 더 볼 것(Google: 이 봇의 실행 Mac 에서 이은 연결인지·보내기 동의를 받았는지)
+    if (p.checkConnect && state === 'on') p.checkConnect({ user, bot, scopes, connection: conn });
+    const t = clock();
+    c$.putConnector.run(bot.id, provider, conn.id, bot.owner_id, state, cur?.ext_app || '', JSON.stringify(scopes), t, t);
+    if (state === 'off') c$.pauseBotProviderTriggers.run(t, bot.id, provider);
+    svc.audit(bot, state === 'on' ? 'connect' : 'disconnect', { actor: user.id, source: provider, extId: conn.id, detail: cur ? 'edit' : 'new' });
+    changed(bot.id, bot.owner_id);
+    return { connector: connectorOut(bot, c$.connector.get(bot.id, provider)) };
+  }
+  /** 공급자의 비동기 범위 확인(verifyScopes): 저장 전에 공급자 API 로 프로젝트 접근 등을 봐요(던지면 그 오류) */
+  async function verifyFirst(req, b, [id, provider], p) {
+    const user = writer(req);
+    const bot = svc.ownBot(user, id);
+    const cur = c$.connector.get(bot.id, provider);
+    const connId = b.connectionId ?? cur?.connection_id ?? null;
+    const conn = Number.isSafeInteger(connId) ? c$.conn.get(connId) : null;
+    if (!conn || conn.provider !== (p.connectionProvider || p.id) || !(conn.scope === 'server' || conn.owner_id === user.id)) return null; // 본체가 400 으로 알려요
+    if (!Array.isArray(b.scopes) || !b.scopes.length || b.scopes.length > 100 || b.scopes.some((x) => typeof x !== 'string' || !x || x.length > 200)) return null;
+    return p.verifyScopes({ user, bot, scopes: [...new Set(b.scopes)], connection: conn, secret: openConnectionSecret(conn.id) });
+  }
+
+  // ---------- 경로
+
+  function routes(R, T) {
+    const own = (req, id) => svc.ownBot(person(req), id);
+    putConnector = T(putConnectorBody);
+    return [
+      R('GET', '/api/svc-connect', (req) => {
+        const user = person(req);
+        const admin = !!adminOf(user);
+        return {
+          server: serverInfo(),
+          admin,
+          serverConnections: admin ? c$.serverConns.all().map((c) => connOut(c)) : [],
+          mine: c$.connsOf.all(user.id).map((c) => connOut(c)),
+          identities: c$.identsOf.all(user.id).map(identOut),
+          providers: [...providers.values()].map((p) => ({ id: p.id, label: p.label || p.id, scope: p.scope, identity: p.identity || 'none' })),
+        };
+      }),
+      R('POST', '/api/svc-connect/server/check', T(async (req) => {
+        const user = writer(req);
+        if (!adminOf(user)) throw new HttpError(403, 'admin_only', '서버 관리자만 확인할 수 있어요.');
+        return { server: await checkPublicUrl() };
+      })),
+      R('DELETE', '/api/svc-connect/connections/(\\d+)', T((req, b, [id]) => {
+        const user = writer(req);
+        const c = c$.conn.get(Number(id));
+        const mine = c && (c.scope === 'user' ? c.owner_id === user.id : !!adminOf(user));
+        if (!mine) throw new HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+        disconnectConnection(c, user.id);
+        return { deleted: true };
+      })),
+      R('POST', '/api/svc-connect/identities', T((req, b) => {
+        const user = writer(req);
+        const p = providerOf(b.provider);
+        if (p.identity !== 'manual') throw new HttpError(400, 'manual_not_allowed', '이 외부 계정은 로그인이나 메일로만 이을 수 있어요.');
+        return { identity: linkIdentity({ provider: p.id, extId: b.extId, userId: user.id, how: 'manual', label: b.label || '' }) };
+      })),
+      R('DELETE', '/api/svc-connect/identities/([a-z][a-z0-9-]{1,20})/([^/]{1,600})', T((req, b, [provider, extId]) => {
+        const user = writer(req);
+        const r = c$.dropIdent.run(provider, decodeURIComponent(extId), user.id);
+        if (!r.changes) throw new HttpError(404, 'no_identity', '이은 외부 계정을 찾을 수 없어요.');
+        connChanged(user.id);
+        return { deleted: true };
+      })),
+      R('GET', '/api/svc-bots/(\\d+)/connectors', (req, b, [id]) => {
+        const bot = own(req, id);
+        return { connectors: c$.connectorsOf.all(bot.id).map((k) => connectorOut(bot, k)) };
+      }),
+      // 공급자가 범위(프로젝트 등)를 공급자 API 로 확인해야 하면(verifyScopes, 비동기) 먼저 확인하고, 저장한 뒤 afterScopes(웹훅 만들기 등)를 불러요.
+      R('PUT', '/api/svc-bots/(\\d+)/connectors/([a-z][a-z0-9-]{1,20})', async (req, b, params) => {
+        const p0 = providers.get(params[1]);
+        const pre = p0?.verifyScopes ? await verifyFirst(req, b, params, p0) : null;
+        const prev = c$.connector.get(Number(params[0]), params[1]);
+        const out = putConnector(req, b, params);
+        if (p0?.afterScopes) {
+          const bot = svc.s$.bot.get(Number(params[0]));
+          const k = c$.connector.get(bot.id, p0.id);
+          out.setup = await p0.afterScopes({ bot, connector: k, connection: c$.conn.get(k.connection_id), scopes: json(k.scopes, []), prevScopes: prev ? json(prev.scopes, []) : [], prevConnectionId: prev?.connection_id ?? null, pre });
+          out.connector = connectorOut(bot, c$.connector.get(bot.id, p0.id));
+        }
+        return out;
+      }),
+      R('DELETE', '/api/svc-bots/(\\d+)/connectors/([a-z][a-z0-9-]{1,20})', T((req, b, [id, provider]) => {
+        const user = writer(req);
+        const bot = svc.ownBot(user, id);
+        const k = c$.connector.get(bot.id, provider);
+        if (!k) throw new HttpError(404, 'no_connector', '이 봇에 없는 연결이에요.');
+        const p = providers.get(provider);
+        const secrets = { connection: null, connector: openConnectorSecret(bot.id, provider) };
+        c$.dropConnector.run(bot.id, provider);
+        c$.pauseBotProviderTriggers.run(clock(), bot.id, provider);
+        svc.audit(bot, 'disconnect', { actor: user.id, source: provider, extId: k.connection_id ?? '' });
+        changed(bot.id, bot.owner_id);
+        if (p?.onBotDeleted) Promise.resolve().then(() => p.onBotDeleted({ botId: bot.id, connector: { provider, extApp: k.ext_app, connectionId: k.connection_id, scopes: json(k.scopes, []) }, secrets })).catch(() => {});
+        return { deleted: true };
+      })),
+      R('GET', '/api/svc-bots/ext-asks', (req) => {
+        const user = person(req);
+        return { asks: c$.asksOf.all(user.id).filter((a) => svc.s$.bot.get(a.bot_id)).map(askOut) };
+      }),
+      R('POST', `/api/svc-bots/ext-asks/([A-Za-z0-9_-]{22})`, T((req, b, [id]) => {
+        const user = writer(req);
+        const a = ASK_ID_RE.test(id) ? c$.ask.get(id) : null;
+        const bot = a && a.owner_id === user.id ? svc.s$.bot.get(a.bot_id) : null;
+        if (!bot) throw new HttpError(404, 'no_ext_ask', '요청을 찾을 수 없어요.');
+        if (!['once', 'always', 'ignore'].includes(b.action)) throw new HttpError(400, 'bad_action', '[이번만 실행]·[늘 허용]·[무시] 가운데 골라 주세요.');
+        const extUser = json(a.ext_user, {});
+        if (b.action === 'ignore') {
+          c$.dropAsk.run(a.id);
+          svc.audit(bot, 'ext_ignore', { actor: user.id, source: a.provider, extId: a.id, detail: a.reason });
+          sendTo(user.id, { type: 'svc.extAsk', botId: bot.id });
+          return { ignored: true };
+        }
+        if (b.action === 'always') {
+          if (a.reason !== 'unknown') throw new HttpError(400, 'bad_action', '목록 밖 요청만 늘 허용할 수 있어요.');
+          const entry = a.provider === 'email' ? { provider: 'email', email: String(extUser.id || '').toLowerCase() } : { provider: a.provider, id: extUser.id, ...(extUser.login ? { login: extUser.login } : {}) };
+          const next = cleanExtList([...extListOf(bot), entry]);
+          c$.setExtList.run(JSON.stringify(next), clock(), bot.id);
+          svc.audit(bot, 'ext_allow', { actor: user.id, source: a.provider, extId: clip(extUser.login || extUser.id, 100) });
+        }
+        // [이번만 실행]은 안전 모드(읽기 전용)에서 시작해요(6.1). 고리 한도에서 멈춘 것을 이어 가는 것은 원래 상한 그대로.
+        const cap = a.reason === 'unknown' && b.action === 'once' ? 'safe' : '';
+        const ref = json(a.ext_ref, {});
+        c$.dropAsk.run(a.id);
+        const r = svc.enqueue(bot, {
+          kind: 'ext', source: a.provider, triggerId: a.trigger_id, roomId: targetRoomOf(bot, a.trigger_id), askerId: a.asker_id, sealed: a.sealed_payload, id: a.id,
+          ext: { ref, asker: extUser, cap, depth: a.depth },
+        });
+        svc.audit(bot, 'ext_allow', { actor: user.id, source: a.provider, extId: a.id, detail: `${b.action}:${a.reason}` });
+        sendTo(user.id, { type: 'svc.extAsk', botId: bot.id });
+        changed(bot.id, bot.owner_id);
+        return { queued: true, request: r.id, runId: r.runId };
+      })),
+      R('POST', '/api/svc-bots/runs/(\\d+)/reply', T(async (req, b, [id]) => {
+        const user = writer(req);
+        const out = await replyRun(user, Number(id), b.body, req, b.leaseToken);
+        if (!out.ok) throw new HttpError(502, 'ext_reply_failed', '원본에 답하지 못했어요. 잠시 뒤 [다시 보내기]를 눌러 주세요.', { reason: out.error });
+        return out;
+      })),
+      ...[...providers.values()].flatMap((p) => (p.routes ? p.routes(R, T) : [])),
+      R('GET', '/api/svc-runs/(\\d+)/where', (req, b, [id]) => {
+        const user = svc.person(req);
+        const run = svc.s$.run.get(Number(id));
+        if (!run) throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
+        if (run.owner_id === user.id && svc.s$.bot.get(run.bot_id)) return { runId: run.id, botId: run.bot_id, owner: true, roomId: run.room_id, messageId: run.card_message_id };
+        if (run.room_id && memberIds(run.room_id).has(user.id)) return { runId: run.id, owner: false, roomId: run.room_id, messageId: run.card_message_id };
+        throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
+      }),
+    ];
+  }
+
+  /** 로그인 없는 공급자 주소(웹훅 받기·브라우저 왕복)를 찾아요. 없거나 꺼져 있으면 null. → (req, res) => Promise */
+  function pathHandler(method, path) {
+    if (!enabled) return null;
+    const hit = pathList.find((x) => x.method === method && x.re.test(path));
+    if (!hit) return null;
+    const m = hit.re.exec(path);
+    return (req, res) => hit.fn(req, res, m.slice(1));
+  }
+  const api = {
+    routes, sweep, receive, pathHandler, canAsk, eventTriggers, recordPost, isOwnPost, guide, replyRun, openLink, checkPublicUrl, serverInfo,
+    saveConnection, setConnectionState, openConnectionSecret, saveConnectorSecret, openConnectorSecret,
+    linkIdentity, linkByEmail, resolveIdentity, cleanExtList, identityOf: (provider, extId) => c$.ident.get(provider, clip(extId, EXT_ID_MAX)) || null, onBotDeleted, providers, connStatus,
+    connectorOf: (botId, provider) => c$.connector.get(botId, provider), connection: (id) => c$.conn.get(id),
+  };
+  for (const p of providers.values()) {
+    p.attach?.({ db, clock, HttpError, svc, connect: api, publicUrl, adminOf, person, writer, sendTo, fetchImpl });
+    for (const [key, fn] of Object.entries(p.paths || {})) {
+      const [method, pattern] = key.split(' ');
+      pathList.push({ method, re: new RegExp(`^${pattern}$`), fn });
+    }
+  }
+  return api;
+}

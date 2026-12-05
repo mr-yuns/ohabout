@@ -1,0 +1,73 @@
+// 고른 표시 옮기기(lib/slideThumb.js, 2026-12 부품 반응): 고른 항목이 바뀌면 표시 하나가 미끄러지고, 처음·크기 바뀜·글꼴에는 움직이지 않음
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { lineRect, sameRect, thumbStep } from '../src/lib/slideThumb.js';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const A = { id: 'a' };
+const B = { id: 'b' };
+const r = (x, y, w = 100, h = 28) => ({ x, y, w, h });
+
+test('표시 옮기는 방식: 처음은 그 자리에, 고른 항목이 바뀌면 미끄러짐, 같은 항목 자리만 바뀌면 바로', () => {
+  assert.equal(thumbStep(null, { el: A, rect: r(0, 0) }), 'still', '처음 그릴 때는 움직이지 않음');
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: B, rect: r(0, 30) }), 'slide');
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: A, rect: r(0, 0) }), 'none');
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: A, rect: r(0, 0, 120) }), 'still', '창·글꼴로 크기만 바뀜');
+  // 창 크기가 바뀐 때(ResizeObserver)는 고른 항목이 달라 보여도 미끄러지지 않음
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: B, rect: r(0, 30) }, { cause: 'resize' }), 'still');
+  // 고른 항목이 없으면 숨기고, 숨은 뒤 다시 생기면 그 자리에 바로
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, null), 'hide');
+  assert.equal(thumbStep({ el: A, rect: r(0, 0), hidden: true }, null), 'none');
+  assert.equal(thumbStep({ el: A, rect: r(0, 0), hidden: true }, { el: B, rect: r(0, 90) }), 'still');
+});
+
+test('표시 옮기는 방식: 고른 줄이 자리 옮김·등장 움직임 중이면 따라가고, 움직임 줄이기면 늘 바로', () => {
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: A, rect: r(0, 60) }, { animating: true }), 'follow');
+  assert.equal(thumbStep(null, { el: A, rect: r(0, 0) }, { animating: true }), 'follow', '새로 떠오르는 고른 줄');
+  // 다른 항목을 고르면 그 항목이 움직이는 중이어도 최종 자리로 미끄러짐(따라가면 스프링 없이 툭 옮겨 감)
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: B, rect: r(0, 30) }, { animating: true }), 'slide');
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: B, rect: r(0, 30) }, { reduce: true }), 'still');
+  assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: A, rect: r(0, 60) }, { animating: true, reduce: true }), 'still');
+});
+
+test('밑줄 표시는 항목 맨 아래의 가는 막대, 0.1px 안의 차이는 같은 자리', () => {
+  assert.deepEqual(lineRect(r(10, 0, 120, 40), 2), { x: 10, y: 38, w: 120, h: 2 });
+  assert.deepEqual(lineRect(r(10, 0, 120, 40), 0), r(10, 0, 120, 40));
+  assert.ok(sameRect(r(0, 0), r(0.05, 0.05)));
+  assert.ok(!sameRect(r(0, 0, 75), r(0, 0, 74.66)), '소수점 너비 차이도 다시 맞춤');
+  assert.ok(!sameRect(r(0, 0), r(0, 1)));
+});
+
+test('붙인 곳: Seg·옆 칸 탭·두 탭 줄·막대·대화 목록·에이전트 목록·설정 메뉴, 원래 바탕·밑줄은 표시가 켜지면 지움', () => {
+  assert.match(read('src/ui.jsx'), /useSlideThumb\(box, \{ item: '\.seg-item\.on', variant: 'ring' \}\);\n\s+return \(\n\s+<div ref=\{box\} className="seg"/);
+  assert.match(read('src/App.jsx'), /useSlideThumb\(bar, \{ item: '\[role="tab"\]\[aria-selected="true"\]', variant: 'chip' \}\);[^\n]*\n\s+return \(\n\s+<>\n\s+<div ref=\{bar\} className="compact-pane-switch"/);
+  assert.match(read('src/components/ChatDesk.jsx'), /useSlideThumb\(content, \{ box: '\.chat-tabs', item: '\.desk-tab-group\.current', variant: 'pill' \}\);/);
+  assert.match(read('src/components/SessionDesk.jsx'), /useSlideThumb\(tabBar, \{ item: '\.desk-tab-group\.current', variant: 'pill' \}\);/); // 채팅 탭과 같은 알약
+  assert.match(read('src/components/Rail.jsx'), /useSlideThumb\(views, \{ item: '\.rail-btn\[aria-current="page"\]', variant: 'tile' \}\);/);
+  assert.match(read('src/components/Rail.jsx'), /<div ref=\{views\} className="rail-group"/);
+  assert.match(read('src/components/Sidebar.jsx'), /useSlideThumb\(listRef, \{ item: '\.room-row\.active', variant: 'row' \}\);/);
+  assert.match(read('src/components/Home.jsx'), /useSlideThumb\(box, \{ item: '\.solo-row\.on', variant: 'row' \}\);/);
+  assert.match(read('src/dialogs/Settings.jsx'), /useSlideThumb\(nav, \{ item: '\.set-tab\.on', variant: 'nav' \}\);/);
+  assert.match(read('src/dialogs/Settings.jsx'), /<nav ref=\{nav\} className="set-nav" aria-label="설정 메뉴">/);
+  const css = read('src/interact.css');
+  assert.match(css, /\.slide-thumb \{[^}]*transition: transform var\(--dur-spring\) var\(--spring\), width var\(--dur-spring\) var\(--spring\), height var\(--dur-spring\) var\(--spring\)/);
+  assert.match(css, /\.slide-thumb\.still \{ transition: none; \}/);
+  // 묶음은 기준 상자(relative)이고, 줄 아래 표시가 묶음 바탕 위에 오게 isolation
+  assert.match(css, /\.seg, \.compact-pane-switch, \.rail-group, \.room-list, \.solo-rows, \.set-nav \{ position: relative; isolation: isolate; \}/);
+  for (const re of [
+    /\.seg:has\(> \.slide-thumb\.on\) > \.seg-item\.on/,
+    /\.compact-pane-switch:has\(> \.slide-thumb\.on\) > button\[aria-selected="true"\] \{ background: transparent; \}/,
+    /:is\(\.chat-tabs, \.desk-tabs\):has\(> \.slide-thumb\.on\) > \.desk-tab-group\.current \{ border-bottom-color: transparent; \}/,
+    /\.rail-group:has\(> \.slide-thumb\.on\) \.rail-btn\[aria-current="page"\] \{ background: transparent !important; box-shadow: none !important; \}/,
+    /\.room-list:has\(> \.slide-thumb\.on\) \.room-row\.active, \.solo-rows:has\(> \.slide-thumb\.on\) \.solo-row\.on \{ background: transparent; \}/,
+    /\.set-nav:has\(> \.slide-thumb\.on\) \.set-tab\.on \{ background: transparent; box-shadow: none; \}/,
+  ]) assert.match(css, re);
+  // 훅: 그리기 전(마이크로태스크)에 재고, 크기 바뀜·글꼴은 움직임 없이, 움직임 줄이기·숨은 창은 바로
+  const lib = read('src/lib/slideThumb.js');
+  assert.match(lib, /queueMicrotask\(\(\) => measure\(cause\)\)/);
+  assert.match(lib, /new ResizeObserver\(\(\) => measure\('resize'\)\)/);
+  assert.match(lib, /addEventListener\?\.\('loadingdone', fonts\)/);
+  assert.match(lib, /reduce: reduced\(\) \|\| document\.hidden/);
+  assert.match(lib, /thumb\.setAttribute\('aria-hidden', 'true'\)/);
+});

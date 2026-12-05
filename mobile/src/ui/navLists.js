@@ -1,0 +1,103 @@
+// 아래 탭(홈 · 채널 · DM · 에이전트 · 설정, Tabs.jsx)의 목록 규칙. 화면 없이 시험할 수 있게 따로 둡니다(test/nav-lists.test.mjs).
+// 즐겨찾는 그룹의 저장 모양(chatGroups: [{ id, name, roomIds }])과 서버는 그대로 두고, 탭마다 그 종류의 방만 보여 줍니다(어느 탭에 보일지는 Mac 과 같은 @app/lib/chatGroups.js).
+import { groupsForList, kindIndex, prefixList } from '@app/lib/chatGroups.js';
+
+/** 방 목록의 시각(마지막 글, 없으면 활동·바뀐 때) */
+export const roomWhen = (r) => r.last?.createdAt || r.activeAt || r.updatedAt || '';
+/** 최근 순(대화 줄 목록이 함께 씀, Rooms.jsx 가 다시 내보냄) */
+export const byRecent = (list) => [...list].sort((a, b) => String(roomWhen(b)).localeCompare(String(roomWhen(a))));
+
+export const KINDS = ['channel', 'dm'];
+export const kindOf = (r) => (r?.dm ? 'dm' : 'channel');
+export const roomsOfKind = (rooms, kind) => (rooms || []).filter((r) => kindOf(r) === kind);
+
+const byId = (rooms) => new Map((rooms || []).map((r) => [r.id, r]));
+
+/**
+ * 그 탭에 보일 즐겨찾는 그룹(Mac 과 같은 규칙, @app/lib/chatGroups.js groupsForList): 번호 앞 글자(c-·d-)가 있으면 그 탭에만,
+ * 앞 글자가 없는 예전 그룹은 든 방의 종류로(그 종류의 방이 있는 탭에, 종류를 알 수 있는 방이 없으면 두 탭 모두에). 방 번호는 그 종류만 남겨요.
+ * rooms: 종류를 알 방 목록(워크스페이스로 거르기 전 전체)
+ */
+export const groupsForKind = (groups, rooms, kind) => groupsForList(groups, kind, kindIndex(rooms));
+
+/** 그룹에 넣을 방을 그 탭의 종류 안에서만 바꿉니다. 다른 종류의 방(과 아직 모르는 방 번호)은 그대로 둡니다. */
+export function setKindRooms(groups, id, rooms, kind, chosen) {
+  const known = byId(rooms);
+  const keep = (n) => !known.has(n) || kindOf(known.get(n)) !== kind;
+  return groups.map((g) => (g.id !== id ? g : { ...g, roomIds: [...new Set([...g.roomIds.filter(keep), ...chosen])] }));
+}
+
+/** 그 탭에서 그룹 지우기: 다른 종류의 방이 남아 있으면 그 탭의 방만 빼고, 없으면 그룹을 지웁니다. */
+export function removeKindFromGroup(groups, id, rooms, kind) {
+  const known = byId(rooms);
+  const g = groups.find((x) => x.id === id);
+  if (!g) return groups;
+  if (prefixList(g.id)) return groups.filter((x) => x.id !== id); // c-·d- 그룹은 그 탭에만 보여서, 다른 종류의 방이 섞여 있어도 통째로 지워요
+  const others = g.roomIds.filter((n) => known.has(n) && kindOf(known.get(n)) !== kind);
+  return others.length ? groups.map((x) => (x.id === id ? { ...x, roomIds: others } : x)) : groups.filter((x) => x.id !== id);
+}
+
+/** 그 그룹에 다른 종류의 방이 들었는지(지우기 안내 글을 고를 때 씀) */
+export function hasOtherKind(group, rooms, kind) {
+  if (!group || prefixList(group.id)) return false; // 앞 글자가 있는 그룹은 다른 목록에 보이지 않아요
+  const known = byId(rooms);
+  return group.roomIds.some((n) => known.has(n) && kindOf(known.get(n)) !== kind);
+}
+
+// ---------- 홈
+
+const live = (rooms) => (rooms || []).filter((r) => r.joined && !r.archived);
+
+/** 안 읽은 것: 채널·다이렉트 메시지를 가리지 않고 최근 순(알림을 끈 방은 탭 숫자처럼 뺌) */
+export const unreadRooms = (rooms) => byRecent(live(rooms).filter((r) => !r.muted && (r.unread || 0) > 0));
+
+export const RECENT_MAX = 12;
+export const recentKey = (userId) => `recentRooms:${userId}`;
+
+/** 이 폰에서 연 방을 맨 앞에(같은 방은 한 번만, 최대 RECENT_MAX) */
+export function rememberRecent(list, roomId, max = RECENT_MAX) {
+  const id = Number(roomId);
+  if (!Number.isSafeInteger(id) || id <= 0) return list;
+  if (list[0] === id) return list;
+  return [id, ...list.filter((n) => n !== id)].slice(0, max);
+}
+
+/** 기억한 값 읽기(계정마다 따로, 이 폰에만). 모양이 틀리면 빈 목록 */
+export function readRecent(prefs, userId) {
+  if (!userId) return [];
+  try {
+    const v = JSON.parse(prefs?.get?.(recentKey(userId)) || '[]');
+    return Array.isArray(v) ? v.filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, RECENT_MAX) : [];
+  } catch { return []; }
+}
+
+export function writeRecent(prefs, userId, list) {
+  if (userId) prefs?.set?.(recentKey(userId), JSON.stringify(list));
+}
+
+/** 최근에 본 것: 기억한 순서대로 지금 참여한 방만. skip(이미 위 묶음에 있는 방)은 빼요. */
+export function recentRooms(ids, rooms, skip = new Set()) {
+  const known = byId(live(rooms));
+  return ids.filter((id) => known.has(id) && !skip.has(id)).map((id) => known.get(id));
+}
+
+/** 에이전트가 기다려요: 새 답이 와서 내 차례인 작업(일하는 중은 빼요), 최근 순 */
+export const waitingTasks = (rows) => [...(rows || [])].filter((r) => r.unread && !r.busy).sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+
+// ---------- 탭 숫자
+
+/**
+ * 홈 = 안 읽은 것 전체, 채널·DM = 그 종류의 안 읽은 수(알림을 끈 방은 뺌), 에이전트 = 승인 요청,
+ * 알림 단추 = 알림 화면에 보이는 줄 수(승인 요청 + 판정·질문 + 새 답글 스레드 + 새 답변 작업 + 열쇠 확인 요청)
+ */
+export function tabCounts({ rooms, approvals = 0, decisions = 0, questions = 0, threads = 0, agents = 0, asks = 0 }) {
+  const counted = live(rooms).filter((r) => !r.muted);
+  const sum = (list) => list.reduce((n, r) => n + (r.unread || 0), 0);
+  return {
+    home: sum(counted),
+    channels: sum(roomsOfKind(counted, 'channel')),
+    dms: sum(roomsOfKind(counted, 'dm')),
+    approvals,
+    activity: approvals + decisions + questions + threads + agents + asks,
+  };
+}

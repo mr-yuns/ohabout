@@ -1,0 +1,8970 @@
+// ohabout 방 서버: 계정, 방, 메시지, 결정을 보관하고 WebSocket 으로 실시간 중계합니다.
+// 어떤 AI 자격 증명도 받지 않고, AI 와 나눈 대화 전문도 받지 않습니다.
+// 방에는 사람이 올린 글과, 각자의 AI가 올린 협업용 요약(답변 초안·의견)만 남습니다.
+import http from 'node:http';
+import https from 'node:https';
+import { createSecureContext } from 'node:tls';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { open, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Worker } from 'node:worker_threads';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
+import { WebSocketServer } from 'ws';
+import { DatabaseSync } from 'node:sqlite';
+import { signupProofKey, signupProof, matchesSignupProof } from './signupProof.js';
+import { authorDeletionLookup, authorDeletionText, deletionIdentity, deletionJournalPath, deletionReceipt, feedbackExportProof, openAccountDeletionJournal, recoverAccountDeletions } from './accountDeletion.js';
+import { isDeepStrictEqual } from 'node:util';
+import { drainAccountDeletionFiles, eraseAccountData, historicalGrantProof, openDb, now, resetServerId, sessionKey, QUESTION_LINK_SQL } from './db.js';
+import { createGitlab, gitlabConfig, issueDescription, issueLabels, issueReference, issueTitle, legacyIssueOrigin } from './gitlab.js';
+import { createGithub, githubConfig } from './github.js';
+import { backupDateMs } from './backupRetention.js';
+import { createPasswordRecovery, RECOVERY_SECONDS } from './passwordRecovery.js';
+import { SETTING_KEYS, STATUS_KEYS, BOT_OTHERS, botOthersOf, cleanSetting, cleanBot, refereeFromBot, botFromReferee, botPlatformOk } from './userSettings.mjs';
+import { PUSH_TOKEN_RE, createPushSenders, pushConfigFromEnv } from './push.js';
+import { pollDeadline, pollIsClosed } from './poll.mjs';
+import { createGames } from './games.js';
+import { gameName } from './games/index.mjs';
+import { AI_EDIT_TEXT, EDIT_WINDOW_TEXT, editWindowOpen } from './editRule.mjs';
+import { invitePage, invitePageHeaders } from './invitePage.mjs';
+import { publicInfoHeaders, publicInfoPage, readSupportEmail } from './publicInfo.mjs';
+import { ohaboutPageHeaders, serveOhaboutAsset } from './ohaboutAssets.mjs';
+import { ohaboutRoute, legacyOhaboutPath } from './ohabout-site/routes.mjs';
+import { renderOhaboutPage } from './ohabout-site/page.mjs';
+import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, withStageRoles } from './stages.js';
+import { isEmoji } from './reactionEmoji.mjs';
+import { josa, thisRoom } from './roomTerms.mjs';
+import { createSvcBots } from './svcBots.js';
+import { createSvcTriggers } from './svcTriggers.js';
+import { lockSvcSecretKey, openSvcSecretKey, rotateSvcSecretKey } from './svcSeal.js';
+import { createGithubProvider } from './connectors/github.js';
+import { createGitlabProvider } from './connectors/gitlab.js';
+import { createJiraProvider } from './connectors/jira.js';
+import { createSlackProvider } from './connectors/slack.js';
+import { createGoogleProviders } from './connectors/google.js';
+import { createSvcConnect, openPage as svcOpenPage, openPageHeaders as svcOpenPageHeaders } from './svcConnect.js';
+
+// 채널의 내 AI: 대화로 쓰는 모든 플랫폼(Claude·Codex·Kiro·Gemini 등, 앱의 app/electron/agentPlatforms.mjs)을 같은 규칙으로 받아요.
+// 서버는 플랫폼 목록을 따로 두지 않고 id 형식만 봐요(영문 소문자로 시작, 소문자·숫자·하이픈, 40자까지). 그래서 앱에 플랫폼이 늘어도 서버를 고치지 않아요.
+// 'none' 은 "AI 안 씀"이에요. 실행은 각 사용자의 Mac 이 하고, 서버는 이름만 받습니다. 앱 시험(app/test/parityPlatforms.test.mjs)이 앱의 플랫폼 id 가 모두 맞는지 봐요.
+export const AI_ID = /^[a-z][a-z0-9-]{0,39}$/;
+// 자바스크립트 객체가 원래 가진 이름(constructor·prototype 등)은 받지 않아요: 앱이 이름표 표에서 찾을 때 함수 글이 나오지 않게.
+const AI_RESERVED = new Set(['constructor', 'prototype', ...Object.getOwnPropertyNames(Object.prototype).map((k) => k.toLowerCase())]);
+export const aiOk = (ai) => typeof ai === 'string' && AI_ID.test(ai) && !AI_RESERVED.has(ai);
+// 없앤 기능(API 키로 연결한 LLM)의 값: 옛 앱이 'llm'(더 예전에는 'internal')을 보내도 거절하지 않고 "안 씀"으로 받습니다.
+export const aiValue = (ai) => (ai === 'llm' || ai === 'internal' ? 'none' : ai);
+export const OUTCOMES = ['approve', 'conditional', 'reject'];
+const MAX_AI_HOPS = 3;
+const SESSION_DAYS = 30;
+// 폰 세션(docs/mobile-design.md 3.4): 쓸 때마다 14일씩 늘고, 늘어도 로그인한 때부터 30일이 지나면 끝납니다(그 뒤 비밀번호로 다시 로그인).
+// 훔친 토큰을 계속 쓰는 동안 끝나지 않는 일을 막습니다. Mac 세션은 로그인부터 30일 고정(SESSION_DAYS) 그대로입니다.
+const MOBILE_IDLE_DAYS = 14;
+const MOBILE_MAX_DAYS = 30;
+const TOUCH_MS = 60e3; // 세션의 마지막으로 쓴 때(last_seen)·연장은 이 간격으로만 고칩니다(요청마다 DB 에 쓰지 않게).
+const CLIENTS = ['mac', 'mobile']; // 로그인·소켓 인증의 client
+const SOCKET_MSG_MAX = 64 * 1024; // 원격 내 AI 메시지가 아닌 소켓 메시지 하나의 상한
+// 폰 앱(Capacitor)의 웹 화면 출처: iOS 는 capacitor://localhost, Android 는 https://localhost. 이 출처만 받고 CORS 머리를 줍니다(APP_ORIGINS).
+export const DEFAULT_APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+const CORS_ALLOW_HEADERS = 'Authorization, Content-Type, X-Room-Proto, X-Upload-Id, X-File-Name';
+const CORS_EXPOSE_HEADERS = 'X-Message-Id';
+// 폰 알림(docs/mobile-design.md 6절)
+const PUSH_SCOPES = ['important', 'all'];
+const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true };
+// 알림을 끈 채널에서도 보내는 알림(앱의 notifyRules.mjs ALWAYS_NOTIFY 와 같음). 스레드 답글은 내 글에 달린 것(own)만.
+// game_turn: 대화방 게임의 내 차례(design.md 1.4: 방 알림을 꺼도 받음). 알림 글에는 게임 이름만 싣고 비밀은 싣지 않아요.
+const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'game_turn', 'svc_needs_owner', 'svc_ext_ask'];
+const MAC_ACTIVE_MS = 60e3; // Mac 이 이 시간 안에 입력이 있었다고 알렸으면(active) 폰 알림을 미룹니다.
+const FRONT_MS = 30e3; // 폰 소켓이 이 시간 안에 무엇이든 보냈어야(pong 포함) "앞에 있음"으로 봅니다.
+const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const PAGE = 120;
+const DELIVERY_PAGE = 100; // 전달할 글을 한 번에 돌려주는 수
+const DELIVERY_BYTES = 2 * 1024 * 1024; // 전달할 글을 한 번에 돌려주는 크기(잠긴 본문 기준)
+const DELIVERY_ACKS = 500; // 받았다는 확인을 한 번에 받는 수
+const CLAIM_MS = 25 * 60e3; // 한 기기가 질문을 맡아 두는 시간(AI 작업 제한 20분보다 조금 길게)
+const LIMITS = { title: 80, role: 20, desc: 300 };
+// 내용(글·제목·메모·AI 지침·산출물)은 앱이 방 열쇠로 잠가 올립니다(docs/e2ee-design.md 3절). 서버는 풀 수 없어 글자 수를 셀 수 없으므로
+// 잠긴 값의 모양과 크기만 봅니다. 글자 수 한도(글 20,000자 등)는 앱이 확인합니다.
+const SEALED_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/; // "v1.<nonce 12바이트>.<잠긴 내용 + 확인값 16바이트>"
+const SEALED_MAX = 100000; // 글 하나(20,000자 본문 + 제목·조사한 곳 + 첨부 5개의 이름·열쇠)를 잠근 크기의 상한
+const SEALED_GUIDE_MAX = 500000; // AI 지침(100,000자)을 잠근 크기의 상한. 한글은 잠그면 글자 수의 4배쯤 됩니다.
+const SEALED_SMALL_MAX = 8000; // 판정 요청 제목, 판정 메모, 산출물
+// 내 진행 방식(stage_presets): 평문으로 두고 본인만 읽고 씁니다. 서식 글자 수 한도는 방의 AI 지침(앱의 GUIDE_MAX)과 같습니다.
+const PRESET = { name: 30, max: 20, guide: 100000 };
+// 재작업은 작업 메모·승인 요약·대기/반환 사유(각 2,000자)와 인계(4,000자)를 함께 보관합니다.
+// 제목 200자를 포함해 JSON 이스케이프와 암호문의 Base64 인코딩까지 허용합니다.
+const SEALED_TASK_MAX = 84 * 1024;
+// 작업 흐름(docs/flow-design.md)
+const TASK_STATUSES = ['todo', 'doing', 'waiting', 'done', 'dropped'];
+const TASK_OPEN = ['todo', 'doing', 'waiting']; // 끝나지 않은 할 일
+const TASKS_PER_STAGE = 50; // 한 단계의 할 일 수(안 함으로 바꾼 것은 세지 않음)
+const TASKS_PER_POST = 20; // 한 번에 올리는 할 일 수
+const TASK_CHANGED_TEXT = '할 일이 바뀌었어요. 최신 내용을 확인해 주세요.';
+// 내 AI의 흐름 상태(빈 값은 없음). start_wait(3a-2): 할 일이 왔지만 담당자가 [시작]하기를 기다림(features.flowStart 를 아는 앱만 보냄)
+const FLOWS = ['planning', 'plan_review', 'working', 'result_review', 'start_wait'];
+const FILE_MAX = 20 * 1024 * 1024 + 28; // 첨부 파일 하나의 크기 한도(20MB). 앱이 잠가 올리므로 잠글 때 붙는 28바이트(nonce 12 + 확인값 16)를 더해 둡니다.
+const FILES_PER_MESSAGE = 5;
+// 같은 계정·채널의 재전송에서 최초 메시지를 확인할 식별자
+const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+// 개선 요청(앱 안에서 관리자에게 보내는 글): 내용은 방 대화와 달리 잠그지 않고 평문으로 둡니다(관리자가 읽어야 하므로).
+const FEEDBACK_KINDS = ['request', 'issue'];
+const FEEDBACK_STATUSES = ['new', 'seen', 'done'];
+const FEEDBACK_LIMITS = { title: 80, body: 5000, files: 5 };
+const FEEDBACK_PAGE = 50;
+const REPORT_REASONS = ['harassment', 'spam', 'privacy', 'other'];
+const REPORT_STATES = ['new', 'reviewing', 'resolved', 'dismissed'];
+const REPORT_LIMITS = { excerpt: 1000, note: 2000, daily: 20 };
+const REPORT_PAGE = 50;
+const REPORT_CONSENT_VERSION = 1;
+const REPORT_KEEP_DAYS = 90;
+// GitLab 이슈 등록: 앱이 "다 보냈다"고 알리지 못한 요청은 이만큼 지나면 서버가 올리고, 실패하면 아래 간격으로 다시 시도합니다(최대 횟수까지).
+const ISSUE_ORPHAN_MS = 10 * 60e3;
+const ISSUE_RETRY_MS = [60e3, 5 * 60e3, 30 * 60e3]; // 1·2·3번째 실패 뒤, 그 이후는 1시간
+const ISSUE_MAX_TRIES = 20;
+// 첨부 업로드가 실패하면 이슈를 만들지 않고 요청 전체를 다시 시도합니다(위 간격). 이 횟수째 시도에도 실패한 첨부는 빼고("올리지 못했어요" 줄) 이슈를 만듭니다.
+const ISSUE_UPLOAD_TRIES = 3;
+const ISSUE_SYNC_MS = 10 * 60e3; // 닫힌 이슈를 확인하는 간격
+const issueRetryMs = (tries) => ISSUE_RETRY_MS[tries - 1] ?? 3600e3;
+// 허용하는 파일: 확장자 → { 내려줄 종류, 앞부분 바이트(서명) 확인 }. 확장자와 내용이 맞아야 받습니다.
+const ascii = (b, from, text) => b.length >= from + text.length && b.subarray(from, from + text.length).toString('latin1') === text;
+const FEEDBACK_TYPES = {
+  png: { mime: 'image/png', sniff: (b) => b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  jpg: { mime: 'image/jpeg', sniff: (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  jpeg: { mime: 'image/jpeg', sniff: (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  gif: { mime: 'image/gif', sniff: (b) => ascii(b, 0, 'GIF87a') || ascii(b, 0, 'GIF89a') },
+  webp: { mime: 'image/webp', sniff: (b) => ascii(b, 0, 'RIFF') && ascii(b, 8, 'WEBP') },
+  mp4: { mime: 'video/mp4', sniff: (b) => ascii(b, 4, 'ftyp') },
+  mov: { mime: 'video/quicktime', sniff: (b) => ascii(b, 4, 'ftyp') },
+  webm: { mime: 'video/webm', sniff: (b) => b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
+};
+// 파일 이름: 경로 조각·제어 문자·글자 방향을 뒤집는 문자를 지우고 120자로 자릅니다(확장자는 남김).
+function feedbackFileName(raw) {
+  let name = String(raw || '');
+  try { name = decodeURIComponent(name); } catch {}
+  name = name.normalize('NFC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ');
+  name = name.split(/[\\/]/).pop().replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  if (name.length > 120) name = `${name.slice(0, 120 - (ext ? ext.length + 1 : 0))}${ext ? `.${ext}` : ''}`;
+  return { name, ext };
+}
+// 메시지에 달 수 있는 반응(정해진 몇 가지만 받습니다)
+export const REACTIONS = ['👍', '✅', '👀', '🙏', '❤️', '😄', '🎉', '🤔'];
+export const POLL_OPTIONS_MAX = 10; // 투표 선택지 수 상한(앱의 core/content.mjs 와 같은 값)
+const THREAD_KINDS = ['chat', 'question', 'ai_draft', 'ai_note']; // 댓글·반응·고정을 달 수 있는 글
+const MAX_PINS = 30;
+const MAX_TARGETS = 10; // 한 질문을 받을 수 있는 사람 수
+const DAY_MS = 864e5;
+const MY_TURN_DAYS = 30; // "내 차례"에 모으는 질문의 기간(판정 요청은 기간과 상관없이 모음)
+
+class HttpError extends Error {
+  // detail: 화면이 안내에 쓰는 덧붙임 정보(예: 누가 언제 비밀번호를 재설정했는지)
+  constructor(status, code, message, detail) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    if (detail) this.detail = detail;
+  }
+}
+const RESET_HOURS = 24; // 임시 비밀번호를 쓸 수 있는 시간
+// 새로 정하는 비밀번호의 최소 길이. 서버는 비밀번호를 받지 않으므로(앱이 비밀번호로 계산한 로그인용 값만 옴) 서버가 길이를 확인할 수 없습니다.
+// /api/health 의 passwordMin 으로 알려 주면 앱이 가입·비밀번호 바꾸기·재설정 마무리에서 이 길이를 씁니다. 인터넷에 열린 서버(공개 모드)는 더 길게 받습니다.
+export const PASSWORD_MIN = 6;
+export const PUBLIC_PASSWORD_MIN = 10;
+// 공개 모드(PUBLIC_MODE=1, 서버가 인터넷에 열림)에서 꼭 있어야 하는 설정을 봅니다. 빠진 것이 있으면 그 까닭을, 없으면 '' 를 돌려줍니다.
+//   · 메일 발송(MAIL_TRANSPORT=ses, MAIL_FROM): 가입할 때 메일로 확인 번호를 보내 주소의 주인인지 확인합니다. 여러 회사가 함께 쓰므로
+//     ALLOWED_DOMAIN 은 요구하지 않고(비우면 모든 도메인), 확인 번호와 관리자 승인으로 아무나 들어오지 못하게 합니다. 확인 번호는 끌 수 없습니다(SIGNUP_CODE=0 거절).
+//   · TRUST_PROXY·TRUSTED_PROXY_IPS: TLS 를 끝내는 프록시(Caddy 등) 뒤에서만 띄웁니다. 없으면 모든 사람이 프록시 주소 하나로 보여
+//     접속 주소별 횟수 제한(로그인·가입)이 한 사람의 실수로 모두를 막거나, 거꾸로 제대로 막지 못합니다.
+//   · PUBLIC_URL 은 https: 설치 안내와 설치 스크립트가 이 주소를 내려 주므로 암호화되지 않은 주소를 퍼뜨리지 않게 합니다.
+export function publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailTransport, mailFrom, signupCode = true }) {
+  if (!(trustProxy === true || Number(trustProxy) >= 1)) return '공개 모드(PUBLIC_MODE=1)에서는 앞에 둔 프록시 수(TRUST_PROXY, 1 이상)를 꼭 적어야 해요.';
+  if (!trustedProxies?.length) return '공개 모드(PUBLIC_MODE=1)에서는 프록시의 접속 주소(TRUSTED_PROXY_IPS)를 꼭 적어야 해요.';
+  let u = null;
+  try { u = new URL(publicUrl); } catch {}
+  if (u?.protocol !== 'https:') return '공개 모드(PUBLIC_MODE=1)에서는 PUBLIC_URL을 https:// 주소로 적어야 해요.';
+  if (mailTransport !== 'ses') return '공개 모드(PUBLIC_MODE=1)에서는 가입 확인 번호를 보낼 메일 발송 설정(MAIL_TRANSPORT=ses)을 꼭 적어야 해요.';
+  if (!mailFrom) return '공개 모드(PUBLIC_MODE=1)에서는 보내는 메일 주소(MAIL_FROM)를 꼭 적어야 해요.';
+  if (signupCode === false) return '공개 모드(PUBLIC_MODE=1)에서는 가입 확인 번호를 끌 수 없어요(SIGNUP_CODE=0 을 지워 주세요).';
+  return '';
+}
+// ---------- 회사(메일 도메인)와 가입 확인 번호 ----------
+// 회사는 메일 도메인(@ 뒤 전체, 소문자)입니다. a@x.com 과 b@sub.x.com 은 다른 회사입니다.
+// 공개 메일 도메인에는 회사가 없습니다(회사 관리자 없음, 같은 도메인이어도 사람 찾기에 서로 보이지 않음). PUBLIC_EMAIL_DOMAINS 로 더합니다.
+export const PUBLIC_EMAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'naver.com', 'daum.net', 'hanmail.net', 'kakao.com', 'nate.com', 'outlook.com', 'hotmail.com',
+  'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'yahoo.co.kr', 'proton.me', 'protonmail.com', 'gmx.com', 'zoho.com', 'aol.com'];
+export const domainOf = (email) => { const e = String(email || '').toLowerCase(); return e.slice(e.lastIndexOf('@') + 1); };
+const INVITE_LINK_TTL_MS = 7 * DAY_MS;
+const INVITE_LINK_RETENTION_MS = 30 * DAY_MS;
+const ACTIVE_INVITE_LINK_LIMIT = 50;
+const INVITE_LINK_LIST_LIMIT = 100;
+const INVITE_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+const inviteLinkHash = (token) => crypto.createHash('sha256').update(token).digest('hex');
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// 메일 주소의 도메인 부분(SQL). 메일은 소문자로 두고 @ 가 하나뿐입니다(가입 때 확인).
+const DOMAIN_SQL = "substr(email, instr(email, '@') + 1)";
+const SIGNUP_CODE_SEC = 600; // 확인 번호가 쓸 수 있는 시간(10분)
+const SIGNUP_CODE_TRIES = 5; // 이만큼 틀리면 그 번호는 무효
+const LOOKUP_DAYS = 7; // 메일 주소 전체로 찾은 다른 회사 사람을 1:1 대화·초대에 쓸 수 있는 날 수
+
+// 메일 보내기: transport 가 'ses' 면 AWS SES(v2 SendEmail, 자격 증명은 SDK 기본값 = EC2 인스턴스 역할), 'log' 면 서버 로그에 남깁니다(개발용,
+// 공개 모드에서는 쓸 수 없음). transport 가 없으면 null 입니다. 시험은 { send({ to, subject, text }) } 모양의 값을 createRoomServer 에 넘깁니다.
+export function createMailer({ transport = '', from = '', region = 'ap-northeast-2' } = {}) {
+  if (!transport) return null;
+  if (transport === 'log') {
+    return { transport, from, send: async ({ to, subject, text }) => { logLine('info', 'mail_log', { to, subject, text }); } };
+  }
+  if (transport !== 'ses') throw new Error(`이메일 발송 방식(MAIL_TRANSPORT)은 ses 나 log 여야 해요: ${transport}`);
+  if (!from) throw new Error('이메일을 보내려면 보내는 주소(MAIL_FROM)가 있어야 해요.');
+  let client = null;
+  return {
+    transport, from,
+    async send({ to, subject, text }) {
+      const { SESv2Client, SendEmailCommand } = await import('@aws-sdk/client-sesv2');
+      client ||= new SESv2Client({ region });
+      await client.send(new SendEmailCommand({
+        FromEmailAddress: from, Destination: { ToAddresses: [to] },
+        Content: { Simple: { Subject: { Data: subject, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' } } } },
+      }));
+    },
+  };
+}
+
+const SIGNUP_LIMIT = 5; // 한 접속 주소(IP)에서 1시간에 받을 가입 요청 수
+const SIGNUP_WINDOW_MS = 3600e3;
+// 앱이 보내는 통신 판 번호(X-Room-Proto 헤더, 소켓 주소의 proto). 없으면 0.3.0 까지의 옛 앱으로 봅니다.
+// 2: 스레드(댓글)·팀 공간·새 비밀번호 정하기 화면이 있는 앱(0.4.0). /api/health 가 올라온 앱 버전을 알려 주는 기준으로만 씁니다.
+// 3: 종단간 암호화를 아는 앱(로그인용 값으로 로그인, 공간·방 열쇠). 이보다 낮은 앱의 요청은 받지 않고 "업데이트가 필요해요"를 알립니다.
+const PROTO_THREADS = 2;
+const PROTO_E2EE = 3;
+const UPDATE_REQUIRED = '앱을 업데이트해야 사용할 수 있어요. 왼쪽 아래 "업데이트"를 눌러 주세요.';
+
+// ---------- 운영 로그 ----------
+// 한 줄에 하나씩 JSON 으로 남깁니다(docker logs 로 보고 grep·jq 로 거르기 쉽게). 비밀값·글 내용·토큰·메일 주소는 넣지 않습니다.
+// 예외는 계정이 없는 서버의 처음 설정 번호(bootstrap_code) 하나입니다(첫 계정이 생기면 더 남지 않음).
+export function logLine(level, msg, fields = {}) {
+  const line = JSON.stringify({ t: new Date().toISOString(), level, msg, ...fields });
+  if (level === 'error' || level === 'warn') console.error(line);
+  else console.log(line);
+}
+// 메일을 보내지 않고 가입 확인 번호를 만듭니다(서버 운영자가 `node src/server.js --signup-code <메일>` 로 씀).
+// 메일을 받을 수 없는 계정을 만들 때 씁니다. 번호는 서버가 POST /api/signup/code 로 만드는 것과 같은 방식으로 저장하므로 가입 때 그대로 확인됩니다.
+export function issueSignupCode(db, rawEmail, now = Date.now()) {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new Error('이메일 주소 형식이 맞지 않아요.');
+  const metaGet = db.prepare('SELECT value FROM meta WHERE key = ?');
+  let secret = metaGet.get('signup_code_secret')?.value;
+  if (!secret) {
+    secret = crypto.randomBytes(32).toString('hex');
+    db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').run('signup_code_secret', secret);
+    secret = metaGet.get('signup_code_secret').value;
+  }
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+  const key = 'sha256:' + crypto.createHash('sha256').update(email).digest('hex');
+  const hash = crypto.createHmac('sha256', secret).update(`${email}|${code}`).digest('hex');
+  db.prepare(`INSERT INTO signup_codes (email_key, code_hash, tries, expires_at, created_at) VALUES (?, ?, 0, ?, ?)
+    ON CONFLICT(email_key) DO UPDATE SET code_hash = excluded.code_hash, tries = 0, expires_at = excluded.expires_at, created_at = excluded.created_at`)
+    .run(key, hash, new Date(now + SIGNUP_CODE_SEC * 1000).toISOString(), new Date(now).toISOString());
+  return { email, code };
+}
+// 오류의 종류와 짧은 설명, 스택 앞부분만 남깁니다(요청 본문이나 SQL 값이 길게 실리지 않게 자름).
+export const errInfo = (e) => ({
+  name: e?.name || typeof e, ...(e?.code ? { code: e.code } : {}), ...(e?.errcode !== undefined ? { errcode: e.errcode } : {}),
+  message: String(e?.message ?? e).slice(0, 300), stack: String(e?.stack || '').split('\n').slice(1, 6).map((x) => x.trim()).join(' | '),
+});
+// 로그에 남기는 경로: 물음표 뒤(검색 값·이어 받을 자리)를 빼고, 번호와 파일 식별자는 가립니다(/api/rooms/12/messages → /api/rooms/:n/messages).
+export const maskPath = (p) => String(p || '').split('?')[0].replace(/\/\d+(?=\/|$)/g, '/:n').replace(/\/[\w-]{16,}(?=\/|$)/g, '/:id').slice(0, 120);
+// 처리하지 못한 오류가 짧은 시간에 여러 번 나면 true 를 돌려줍니다(반쯤 고장 난 채 계속 도느니 끝내고 컨테이너가 다시 띄우게).
+export function errorBurst(max = 5, windowMs = 60e3) {
+  const times = [];
+  return (at = Date.now()) => {
+    times.push(at);
+    while (times.length && at - times[0] > windowMs) times.shift();
+    return times.length >= max;
+  };
+}
+// 매일 백업의 날짜 이름: 한국 시각(UTC+9) 새벽 4시에 날이 바뀝니다(새벽 4시부터 다음 날 새벽 4시 전까지가 한 날).
+export const BACKUP_HOUR_KST = 4;
+const BACKUP_SHIFT_MS = (9 - BACKUP_HOUR_KST) * 3600e3;
+export const backupDay = (t = Date.now()) => new Date(t + BACKUP_SHIFT_MS).toISOString().slice(0, 10);
+// 다음 새벽 4시(KST)까지 남은 시간
+const untilBackupMs = (t = Date.now()) => DAY_MS - ((t + BACKUP_SHIFT_MS) % DAY_MS);
+
+// 로그인 확인(docs/e2ee-design.md 2절). 서버는 비밀번호를 받지 않습니다. 앱이 비밀번호로 계산한 로그인용 값만 받고,
+// 그 값을 한 번 더 해시해 보관합니다(DB 를 읽은 사람이 보관된 값으로 로그인할 수 없게). 대입을 느리게 하는 계산(scrypt)은 앱이 합니다.
+const KDF_MIN_N = 16384; // 앱이 비밀번호 계산에 쓰는 세기(scrypt N)로 받아 주는 범위(2의 거듭제곱)
+const KDF_MAX_N = 1048576;
+const KDF_DEFAULT_N = 131072; // 없는 메일에 내주는 세기(앱이 새 계정에 쓰는 값과 같게)
+const loginHash = (loginKey) => 'sha256:' + crypto.createHash('sha256').update(String(loginKey)).digest('hex');
+// 앱이 올리는 값의 모양. 서버는 이 값들을 풀 수 없으므로 모양만 확인합니다(base64url 글자).
+const LOGIN_KEY_RE = /^[A-Za-z0-9_-]{43}$/; // 로그인용 값(32바이트)
+const PUBLIC_KEY_RE = /^[A-Za-z0-9_-]{43}$/; // 공개 열쇠(X25519, 32바이트)
+const ENC_PRIVATE_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{64}$/; // 잠긴 개인 열쇠: nonce 12바이트 + (열쇠 32 + 확인값 16)바이트
+const WRAPPED_RE = /^v1(?:\.[A-Za-z0-9_-]{1,100}){2,3}$/; // 잠긴 공간·방 열쇠
+const SIGNATURE_RE = /^[A-Za-z0-9_-]{86}$/; // 건넨 사람의 서명(Ed25519, 64바이트)
+const PROOF_RE = /^[A-Za-z0-9_-]{43}$/; // 앞 번호의 열쇠로 만든 증거(HMAC-SHA256, 32바이트)
+const TRUST_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/; // 내 열쇠로 잠근 "열쇠 기억"
+const TRUST_MAX = 600000; // 열쇠 기억 하나의 크기 상한(글자)
+const KEY_LABEL = 'ohabout/e2ee/v1'; // 앱의 e2ee.mjs와 같은 이름표(서명 대상 글을 똑같이 만들어야 서명을 확인할 수 있음)
+const KDF_SALT_RE = /^[0-9a-f]{32}$/;
+const BAD_KEYS = '계정 정보가 맞지 않아요. 앱을 업데이트해 주세요.';
+const MAX_KEY_ROWS = 2000; // 한 번에 올릴 수 있는 잠긴 열쇠 수
+const BOT_ALIAS_MAX = 20; // 사람의 봇 별칭 글자 수(docs/features.md "봇")
+// 봇끼리 부르기: 사람 글에서 시작해 봇이 봇을 부를 때마다 하나씩 오르는 이어 부르기 횟수(meta.botHop)의 기본 상한.
+// 넘으면 서버가 호출을 걸어 두고(state 'held') 사람이 [이어 하기]를 눌러야 이어 가요. 사람이 끼어들면(사람 글·[이어 하기]) 0부터 다시 세요.
+export const BOT_HOP_MAX = 3;
+// 폭 제한(봇끼리 자동으로 이어지는 폭주 막기, 3.7): 봇 글 하나가 부를 수 있는 봇 수와, 한 줄기(사람 글에서 시작)에서 봇이 봇을 부를 수 있는 총 횟수.
+// "남이 부르기 한도 없음"(사람이 부르는 것)과 다른 장치예요. 넘으면 걸어 두고 사람이 [이어 하기]로 이어요(그때 줄기의 횟수를 새로 셈).
+export const BOT_FANOUT_MAX = 2;
+export const BOT_CHAIN_CALLS_MAX = 8;
+// 봇 호출을 끝내지 못한 까닭(주인 Mac 이 알려 줌). 화면이 까닭과 해결 방법을 보여요(app/core/botName.mjs botFailureText).
+// owner_declined·owner_timeout: 남이 부른 호출의 실행 전 승인 카드를 주인이 거절했거나 30분 동안 답하지 않음(owner_timeout 은 옛 앱만 보냄, 지금 카드는 기한 없음). isolation_failed: 격리 실행을 준비하지 못함(2b).
+// owner_busy: 부른 사람의 요청이 이미 주인의 확인을 여럿 기다리고 있어 카드를 더 띄우지 않음. secret_withheld: 봇 답에 가리지 못한 비밀값 모양이 있어 올리지 않음.
+const BOT_FAIL_REASONS = ['acp_others_off', 'owner_declined', 'owner_timeout', 'isolation_failed', 'owner_busy', 'secret_withheld'];
+// 나만 읽는 잠긴 값(user_sealed, app/core/sealed.mjs): 키 모양·종류·body 상한(글자 수)
+// 키는 정해 둔 종류만: botmem:<방 번호>(내가 그 대화의 구성원일 때만 쓰기)
+const SEALED_KEY_RE = /^(botmem):([1-9][0-9]{0,15})$/;
+// 작업 공간(room_workspaces): 상태 값과 잠긴 보이기용 값의 상한(이름·브랜치·요약 3줄을 잠근 크기)
+const WORKSPACE_STATES = ['idle', 'working', 'waiting'];
+const WORKSPACE_SEALED_MAX = 16 * 1024;
+const SEALED_BODY_MAX = 256 * 1024;
+const SEALED_KEYS_MAX = 2000; // 사람마다 둘 수 있는 잠긴 값의 수
+const SEALED_USER_BYTES_MAX = 16 * 1024 * 1024; // 사람마다 잠긴 값을 모두 더한 크기 상한
+// 내 메모(memos, app/core/memos.mjs): 번호 모양·잠긴 글 상한(글자 수, 10,000자 메모를 잠가도 이보다 작음)·사람마다 수
+const MEMO_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const MEMO_SEALED_MAX = 64 * 1024;
+const MEMO_COUNT_MAX = 1000;
+// 봇 이름 겹침을 볼 때의 모양: 유니코드 정규화, 공백 없앰, 소문자("배포 알림"·"배포알림"·"Deploy"·"deploy" 를 같은 이름으로 봄)
+// 알림 문구의 주어: 봇이면 이름 끝 받침에 맞춰 "이·가"(도우미가·○○님의 봇이), 사람이면 "○○님이"
+// 서비스 봇 글이면(fromSvc) "서비스 봇 ‘CI 지킴이’가"(svc_needs_owner 문구와 같은 모양, 앱 core/botName.mjs senderSubject 와 같음)
+const subjectOf = (d) => {
+  if (!d.fromBot) return `${d.from}님이`;
+  const w = String(d.from || ''); const c = w.charCodeAt(w.length - 1) - 0xac00;
+  const josaOf = c >= 0 && c <= 11171 && c % 28 ? '이' : '가';
+  return d.fromSvc ? `서비스 봇 ‘${w}’${josaOf}` : w + josaOf;
+};
+// 알림 종류마다 본문 문구(폰 알림). from 은 보낸 사람(봇이 보낸 것이면 봇 이름, fromBot). 시험: test/personalBot.test.js
+export const PUSH_TEXT = {
+  chat: (d) => `${subjectOf(d)} 메시지를 보냈어요`,
+  mention: (d) => `${subjectOf(d)} 나를 멘션했어요`,
+  reply: (d) => `${subjectOf(d)} 내 메시지에 답장했어요`,
+  thread: (d) => `${subjectOf(d)} 답글을 남겼어요`,
+  question: (d) => `${subjectOf(d)} 질문했어요`,
+  decision_request: () => '판정 요청이 왔어요',
+  answer: (d) => (d.fromBot ? `${subjectOf(d)} 내 질문에 답했어요` : '내 질문에 답이 왔어요'),
+  decision: (d) => (d.outcome === 'reject' ? `${d.from}님이 반려했어요` : d.outcome === 'conditional' ? `${d.from}님이 조건부로 확정했어요` : `${d.from}님이 확정했어요`),
+  due: (d) => (d.phase === 'over' ? '판정 기한이 지났어요' : '판정 기한이 하루 남았어요'),
+  turn: () => '내 차례가 됐어요',
+  game_turn: (d) => `${gameName(d.gameType)}에서 내 차례예요`,
+  flow_start: () => '할 일이 왔어요. [시작]을 눌러야 시작해요',
+  bot_handoff: () => '봇이 작업 공간으로 넘길지 물어요',
+  assign: (d) => `${d.from}님이 할 일을 맡겼어요`,
+  returned: (d) => `${d.from}님이 할 일을 돌려보냈어요`,
+  invited: (d) => `${d.from}님이 채널에 초대했어요`,
+  space_added: (d) => `${d.from}님이 워크스페이스에 추가했어요`,
+  joined: (d) => `${d.name}님이 가입했어요`,
+  pending: (d) => `${d.name}님이 가입을 신청했어요`,
+  org_pending: () => '회사 가입 신청이 왔어요',
+  feedback: (d) => `${d.from}님이 개선 요청을 보냈어요`,
+  // 서비스 봇(서비스 봇 설계안 7.5·3절): 남이 내 봇을 뺌, 주인 Mac 이 꺼져 있어 기다리던 요청이 만료됨
+  svc_bot_removed: (d) => { const n = d.botName || '서비스 봇'; return `${d.from}님이 서비스 봇 ‘${n}’${josa(n, '을/를')} 뺐어요`; },
+  // 서비스 봇 실행이 주인의 확인을 기다림(실행 Mac 이 needs_owner 로 알림). 폰에만 가요(Mac 은 자기 승인 알림을 따로 띄움)
+  svc_needs_owner: (d) => { const n = d.botName || '서비스 봇'; return `서비스 봇 ‘${n}’${josa(n, '이/가')} 확인을 기다려요`; },
+  // 목록 밖 외부 요청·고리 한도 멈춤(svcConnect.js holdAsk): 누가 어디서 불렀는지만(요청 내용은 봉해 둠)
+  svc_ext_ask: (d) => { const n = d.botName || '서비스 봇'; if (d.reason === 'batch') return `서비스 봇 ‘${n}’에 확인할 요청이 ${Number(d.count) || 1}개 더 왔어요`; return d.reason === 'loop' ? `서비스 봇 ‘${n}’${josa(n, '이/가')} 같은 곳에서 너무 자주 불려 멈췄어요. 이어 갈지 확인해 주세요` : `${d.who || '외부 사람'} 님이 ${d.provider || '외부'}${d.where ? ` ${d.where}` : ''}에서 ‘${n}’${josa(n, '을/를')} 불렀어요`; },
+  // 외부 계정 잇기를 다른 ohabout 계정이 로그인으로 가져감(svcConnect.js linkIdentity)
+  svc_identity_moved: (d) => `${d.provider || '외부'} 계정${d.label ? ` ${d.label}` : ''}의 연결이 다른 ohabout 계정으로 옮겨졌어요. 내가 한 일이 아니면 설정 › 연결에서 확인해 주세요`,
+  svc_run_expired: (d) => `서비스 봇 ‘${d.botName || '서비스 봇'}’ 요청을 실행하지 못했어요. 주인 Mac이 24시간 동안 꺼져 있었어요`,
+};
+
+const botNameKey = (name) => String(name || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+// 올라온 공개 열쇠를 쓸 수 있는지 봅니다. 서버는 이 열쇠로 아무것도 풀지 않지만, 쓸 수 없는 열쇠가 계정에 남으면
+// 다른 구성원의 앱이 그 사람용으로 열쇠를 잠그다 실패합니다. 그래서 가입·재설정 때 미리 거절합니다.
+const X25519_SPKI = Buffer.from('302a300506032b656e032100', 'hex');
+const ED25519_SPKI = Buffer.from('302a300506032b6570032100', 'hex');
+const PROBE_KEY = crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b656e04220420', 'hex'), Buffer.alloc(32, 9)]), format: 'der', type: 'pkcs8' });
+// X25519: 시험 삼아 한 번 계산해 봅니다. 차수가 낮은 점(0, 1 같은 값)은 계산이 실패합니다.
+function usablePublicKey(text) {
+  try {
+    crypto.diffieHellman({ privateKey: PROBE_KEY, publicKey: crypto.createPublicKey({ key: Buffer.concat([X25519_SPKI, Buffer.from(text, 'base64url')]), format: 'der', type: 'spki' }) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+// Ed25519: 차수가 낮은 점(과 그 다른 표기)은 아무나 맞는 서명을 만들 수 있어 받지 않습니다.
+const WEAK_SIGN_KEYS = new Set([
+  '0100000000000000000000000000000000000000000000000000000000000000', 'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  '0000000000000000000000000000000000000000000000000000000000000000', '0000000000000000000000000000000000000000000000000000000000000080',
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05', '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a', 'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa',
+  '0100000000000000000000000000000000000000000000000000000000000080', 'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+  'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+  'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+]);
+const signKeyObject = (text) => {
+  const raw = Buffer.from(text, 'base64url');
+  if (raw.length !== 32 || WEAK_SIGN_KEYS.has(raw.toString('hex'))) throw new Error('weak');
+  return crypto.createPublicKey({ key: Buffer.concat([ED25519_SPKI, raw]), format: 'der', type: 'spki' });
+};
+function usableSignKey(text) {
+  try { signKeyObject(text); return true; } catch { return false; }
+}
+// 건넨 사람의 서명이 맞는지 봅니다(공개 서명 열쇠만으로 확인. 서버는 열쇠를 풀지 않습니다). 서명이 맞지 않는 열쇠를 받아 두면
+// 받는 앱이 어차피 버리므로, 올릴 때 걸러 쓰레기 값으로 남을 방해하지 못하게 합니다. 믿을지 말지는 받는 앱이 다시 확인합니다.
+function signedBy(signPublicKey, message, signature) {
+  try {
+    return crypto.verify(null, Buffer.from(message, 'utf8'), signKeyObject(signPublicKey), Buffer.from(signature, 'base64url'));
+  } catch {
+    return false;
+  }
+}
+// 서명 대상 글(앱의 e2ee.mjs grantMessage 와 글자 하나까지 같아야 합니다).
+const grantText = ({ kind, targetId, version, userId, publicKey, by, prev, proof, wrapped }) =>
+  `${KEY_LABEL}/grant|${kind}:${targetId}|v${version}|to${userId}|${publicKey}|by${by}|prev${prev}|${proof}|${wrapped}`;
+const replacementProofText = ({ serverId, userId, publicKey, signPublicKey, expiresAt, requestId }) =>
+  `${KEY_LABEL}/replacement|server:${serverId}|user:${userId}|public:${publicKey}|sign:${signPublicKey}|expires:${expiresAt}${requestId ? `|request:${requestId}` : ''}`;
+const clean = (v, max) => String(v ?? '').trim().slice(0, max);
+// 보이지 않는 글자(제어·서식 문자)를 sub 로 바꿉니다. 다만 그림 글자 사이를 잇는 ZWJ(👩‍💻)는 남깁니다(빼면 이모지가 둘로 쪼개짐).
+// 이모지 이형 선택자(U+FE0E·FE0F)는 서식 문자가 아니라(Mn) 처음부터 남습니다. 글자 사이에 숨긴 ZWJ 는 그대로 뺍니다.
+const HIDDEN_RE = /((?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))|[\p{Cc}\p{Cf}]/gu;
+const stripHidden = (s, sub = '') => s.replace(HIDDEN_RE, (m, zwj) => zwj || sub);
+// 표시 이름: 보이지 않는 글자를 빼고 공백을 하나로 줄입니다(눈으로 구분할 수 없는 이름으로 남을 흉내 내지 못하게).
+// 길이에 맞춰 자른 뒤 끝에 걸린 반쪽(서로게이트)과 잇는 글자(ZWJ)를 뺍니다(자른 자리에 보이지 않는 글자가 남지 않게).
+// 보이는 글자(그래핌) 단위로 자릅니다: 국기(지역 표시 글자 둘)·ZWJ 로 이은 이모지·서로게이트가 가운데에서 갈라지지 않게. 한도는 지금처럼 UTF-16 길이입니다.
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const cutVisible = (s, max) => {
+  if (s.length <= max) return s.trim();
+  let out = '';
+  for (const { segment } of graphemes.segment(s)) { if (out.length + segment.length > max) break; out += segment; }
+  // 첫 글자 하나가 한도보다 길면(결합 문자가 아주 많이 붙은 글자) 그 글자의 앞부분만 남깁니다(빈 값이 되지 않게).
+  if (!out) out = s.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
+  return out.trim();
+};
+const cleanName = (v) => cutVisible(stripHidden(String(v ?? '').normalize('NFKC')).replace(/\s+/g, ' ').trim(), 30);
+// 직함: 이름과 같은 규칙(보이지 않는 글자 빼기·공백 줄이기)
+const cleanTitle = (v) => cutVisible(stripHidden(String(v ?? '')).replace(/\s+/g, ' ').trim(), 30);
+const normIp = (a) => String(a || '').replace(/^::ffff:/, '');
+/**
+ * 받기 주소의 IP 자리를 셀 묶음: IPv4 는 주소 하나, IPv6 는 앞 64비트(/64, 한 사람이 보통 받는 범위라 주소를 바꿔 가며 자리를 늘리지 못하게).
+ * '2001:db8:1:2:aaaa::1' → '2001:db8:1:2::/64'
+ */
+export function ipGroup(ip) {
+  const a = normIp(ip).toLowerCase().replace(/%.*$/, '');
+  if (!a.includes(':')) return a || 'unknown';
+  const [head, tail = ''] = a.split('::');
+  const h = head ? head.split(':') : [];
+  const t = a.includes('::') ? (tail ? tail.split(':') : []) : [];
+  const parts = a.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
+  return `${parts.slice(0, 4).map((x) => (x || '0').replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+// 주소(Host 헤더)로 받아 주는 모양: 이름이나 IP, 뒤에 포트. 그 밖의 글자가 있으면 거절합니다.
+const HOST_RE = /^(?:[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
+
+// 남에게 보여 주는 사용자 정보. 계정 상태와 임시 비밀번호 여부는 본인과 관리자 화면에만 줍니다(selfUser).
+// 프로필에서 화면에 함께 내보내는 값. 사진 자체는 크므로 판 번호만 싣고, 내용은 /api/users/:id/photo 로 따로 받습니다.
+const PHOTO_MAX = 60000; // 사진 data URL 의 글자 수(앱이 96×96 으로 줄여 올립니다)
+const PHOTO_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+// photo_v 는 사진을 바꾸거나 지울 때마다 오르고 되돌아가지 않습니다(앱이 판 번호로 사진을 기억하므로, 같은 번호가 다른 사진을 가리키면 안 됩니다).
+// 사진이 없으면 photoV 를 0 으로 내보냅니다. 사진 열을 읽지 않는 조회는 has_photo 를 함께 읽습니다.
+function profileOf(u) {
+  const hasPhoto = u.has_photo !== undefined ? !!u.has_photo : !!u.photo;
+  return { statusText: u.status_text || '', tone: Number.isInteger(u.tone) ? u.tone : null, photoV: hasPhoto ? u.photo_v || 0 : 0 };
+}
+// 옛 서비스 봇(PR #9 토큰 봇) 계정 줄은 옛 글의 글쓴이로만 남아요. 메일 칸은 자리 값이라 보내지 않고 bot 으로 표시해요(서비스 봇 v2 설계안 8.1).
+function publicUser(u) {
+  return u && { id: u.id, email: u.bot_room ? '' : u.email, name: u.name, title: u.title || '', isAdmin: !!u.is_admin, ...profileOf(u), ...(u.bot_room ? { bot: true } : {}) };
+}
+// 본인과 관리자 화면에 주는 회사 정보: domain(메일 도메인), orgAdmin(그 회사의 관리자), 승인 대기 때 누가 승인하는지(approvalBy 'app'·'org',
+// 승인이 필요 없던 계정은 null), orgAdminCandidate(앱 관리자가 승인하면 회사 관리자가 되는 신청자)
+function selfUserBase(u) {
+  return u && {
+    ...publicUser(u), status: u.status, mustChange: !!u.must_change, moderationReports: true, userBlocks: true,
+    domain: domainOf(u.email), orgAdmin: !!u.org_admin, orgRole: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, orgAdminCandidate: !!u.org_admin_candidate, approvalBy: u.approval_by || null,
+    // 이 서버가 아는 기능(앱이 새 경로를 쓸지 정함). personalBot: 사람의 봇 별칭(/api/me/bot)·대화별 남이 부르기·사용 기록(docs/features.md "봇")
+    // sealed: 나만 읽는 잠긴 값(/api/me/sealed, 방 기억) · botPlatform: 봇 기본 플랫폼과 대화별 고정(PUT /api/me/bot { platform }, /api/me/bot/unpin)
+    // botChain: 봇끼리 부르기(meta.botHop·[이어 하기]·[멈추기]·대화 설정 botChain)
+    // workspaces: 작업 공간 있음·상태(GET/PUT/DELETE /api/rooms/:id/workspace, workspace.changed 알림)
+    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true },
+  };
+}
+
+function rowMessage(m) {
+  const meta = JSON.parse(m.meta || '{}');
+  // 질문을 맡은 기기 번호와 기한 알림을 보냈는지는 서버 안에서만 씁니다.
+  delete meta.claim;
+  delete meta.claims;
+  if (Array.isArray(meta.aiMentions)) {
+    const raw = meta.aiMentionStates && typeof meta.aiMentionStates === 'object' ? meta.aiMentionStates : {};
+    meta.aiMentionStates = Object.fromEntries(meta.aiMentions.map((id) => {
+      const state = raw[String(id)];
+      if (['working', 'review', 'waiting'].includes(state) && !(Date.now() - Date.parse(meta.aiMentionClaims?.[id]?.at) < CLAIM_MS)) return [id, 'pending'];
+      // held: 봇끼리 이어 부르기 상한을 넘어 [이어 하기]를 기다림 · stopped: 봇끼리 대화를 멈춤
+      // waiting: 주인의 확인(봇 승인 카드)을 기다림(2b)
+      return [String(id), ['pending', 'working', 'review', 'waiting', 'answered', 'declined', 'failed', 'held', 'stopped'].includes(state) ? state : 'pending'];
+    }));
+  } else delete meta.aiMentionStates;
+  delete meta.aiMentionClaims;
+  delete meta.dueSent;
+  delete meta.dueDone;
+  // 넘기기 카드의 시도 표(3b 검토 G2)는 글쓴이(봇 주인)의 기기에만 보내요. 여기서는 늘 빼고, decorate·broadcastMessage 가 글쓴이에게만 다시 붙여요.
+  if (meta.botHandoff && typeof meta.botHandoff === 'object' && 'token' in meta.botHandoff) {
+    const { token: _token, ...rest } = meta.botHandoff;
+    meta.botHandoff = rest;
+  }
+  return {
+    id: m.id, roomId: m.room_id, kind: m.kind, authorId: m.author_id, authorName: m.author_name,
+    ...(m.author_bot ? { authorBot: true } : {}), // 옛 서비스 봇(PR #9 토큰 봇)이 쓴 글: 화면이 글쓴이 옆에 "옛 서비스 봇"을 붙여요
+    authorIsAi: !!m.author_is_ai, authorRole: m.author_role, targetUserId: m.target_user_id, targetName: m.target_name || null,
+    // body 는 앱이 방 열쇠로 잠근 값이고 keyVersion 이 그 열쇠의 번호입니다(서버가 만든 안내 글은 평문이고 0).
+    parentId: m.parent_id, threadId: m.thread_id || null, body: m.deleted ? '' : m.body, keyVersion: m.key_version || 0, deleted: !!m.deleted, editedAt: m.edited_at,
+    meta: m.deleted ? {} : meta, createdAt: m.created_at,
+    // 지운 글: 글쓴이의 앱이 지울 때 함께 올린 서명. 받는 앱이 글쓴이의 서명 열쇠로 확인한 뒤에만 자기 Mac 에 받아 둔 내용을 지웁니다
+    // (서버가 "지움"으로만 표시한 글은 화면에서 지운 메시지로 보이지만, 각자의 Mac 에 받아 둔 내용은 남습니다).
+    ...(m.deleted && m.delete_sig ? { deleteSig: m.delete_sig } : {}),
+    // 내용의 판 번호(고칠 때마다 +1). 앱이 "이 판을 이 Mac 의 보관소에 넣었다"고 알릴 때 함께 보냅니다.
+    bodyRev: m.body_rev || 0,
+    // 받을 사람이 모두 받았거나 보관 기한이 지나 서버에서 내용을 지운 글(대화 내용은 각자의 Mac 에 남습니다. 서버에는 누가 언제 어떤 종류의 글을 썼는지만 남음).
+    ...(!m.deleted && m.kind !== 'system' && m.body === '' ? { purged: true } : {}),
+  };
+}
+
+// 질문을 받은 사람들의 번호. 여러 명에게 한 질문은 meta.targets 에, 한 사람에게 한 질문은 target_user_id 에 있습니다.
+function targetIdsOf(row, meta = JSON.parse(row.meta || '{}')) {
+  if (Array.isArray(meta.targets) && meta.targets.length) return meta.targets.map((t) => t.userId);
+  return row.target_user_id ? [row.target_user_id] : [];
+}
+// 판정 요청·판정 글은 그 글이 가리키는 질문을 받을 수 있는 사람에게만 줍니다(질문이 그 사람이 들어오기 전의 글이면 주지 않음).
+// 요청의 제목과 그 요청이 가리키는 답이, 받을 수 없는 질문·스레드의 내용을 옮기지 않게 합니다. a: 글의 별칭, floor: 그 사람의 시작점(SQL 식).
+const linkedOk = (a, floor) => `NOT (${a}.kind IN ('decision_request', 'decision') AND COALESCE(json_extract(${a}.meta, '$.questionId'), 0) BETWEEN 1 AND ${floor})`;
+const authorVisible = (a, viewer) => `NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = ${viewer} AND b.target_id = ${a}.author_id)`;
+// 방 목록(GET /api/rooms) 조회. 방에 들어오기 전의 글(m.from_id 까지)은 안 읽은 수·열린 요청 수에 넣지 않습니다(그 글은 이 사람에게 주지 않음).
+// mentions: 방 본문의 안 읽은 글 가운데 나를 부른 글(이름으로 부름·전체 언급) 수. 안 읽은 수와 같은 범위만 읽어 가볍습니다.
+// 방 목록에는 내가 구성원인 방만 넣습니다(방은 초대받은 사람만 보고 들어옵니다).
+// 측정(scripts/bench-rooms.mjs)과 시험(test/roomsQuery.test.js)이 고치기 전의 조회와 견줄 수 있게 내보냅니다.
+// 스레드 안 읽은 수가 이 조회 시간의 거의 전부라(#18), 댓글만 담은 인덱스(messages_replies)를 thread_floor 뒤부터 읽게 "x.id > m.thread_floor" 를 따로 적었습니다
+// (뒤의 MAX(...) 조건에 이미 들어 있는 조건이라 결과는 같습니다). 내가 그 스레드에 댓글을 달았는지는 messages_thread_authors 로 찾습니다.
+export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted,
+        (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
+        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
+           AND m.user_id IS NOT NULL AND x.id > m.from_id AND ${authorVisible('x', 'm.user_id')} AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = x.id)) AS open_requests,
+        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+           AND x.author_id != ? AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')} AND ${authorVisible('x', 'm.user_id')}) AS unread,
+        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+           AND x.author_id != m.user_id AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')}
+           AND ${authorVisible('x', 'm.user_id')} AND (EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id) OR json_extract(x.meta, '$.mentionAll') = 1)) AS mentions,
+        (SELECT COUNT(*) FROM messages x LEFT JOIN thread_reads tr ON tr.user_id = m.user_id AND tr.thread_id = x.thread_id
+           WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NOT NULL AND x.deleted = 0 AND x.author_id != m.user_id
+             AND x.id > m.thread_floor AND x.id > MAX(COALESCE(tr.last_read_id, 0), m.thread_floor) AND x.thread_id > m.from_id AND ${authorVisible('x', 'm.user_id')}
+             AND (EXISTS (SELECT 1 FROM messages t WHERE (t.id = x.thread_id OR (t.thread_id = x.thread_id AND t.deleted = 0)) AND t.author_id = m.user_id)
+               OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id)
+               OR json_extract(x.meta, '$.mentionAll') = 1)) AS thread_unread,
+        (SELECT x.id FROM messages x WHERE x.room_id = r.id ORDER BY x.id DESC LIMIT 1) AS last_id,
+        -- 목록 순서: 방 본문(스레드 답글 제외)의 안내 줄(system)이 아닌, 이 사람이 받을 수 있는 마지막 메시지 시각(들어오기 전 질문에 걸린 판정 글은 뺌). 링크·지침·설정·단계를 바꿔도(updated_at 이 바뀌어도) 순서는 그대로입니다(앱의 bumpsRoom 과 같은 규칙).
+        COALESCE((SELECT x.created_at FROM messages x WHERE x.room_id = r.id AND x.thread_id IS NULL AND ${authorVisible('x', 'm.user_id')} AND x.kind != 'system' AND ${linkedOk('x', 'm.from_id')} ORDER BY x.id DESC LIMIT 1), r.created_at) AS active_at
+      FROM rooms r LEFT JOIN members m ON m.room_id = r.id AND m.user_id = ?
+        LEFT JOIN room_prefs p ON p.room_id = r.id AND p.user_id = ?
+      WHERE m.user_id IS NOT NULL
+        AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
+        AND r.archived = ?
+      ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`; // 보관함은 보관한(바꾼) 시각순(하위 조회가 한 번만 돌게 나눠 씀)
+// 새 답글이 있는 내 스레드(알림 목록, GET /api/my-threads/unread): 방 목록의 thread_unread 와 같은 조건(원글·답글을 내가 썼거나 답글이 나를 부름, 아직 읽지 않은 남의 답글).
+// 일의 양을 묶어요: 최근 답글(?2: 이 번호보다 뒤의 글, 서버 전체 마지막 글 번호 - UNREAD_THREADS_WINDOW)만 읽어요. 그보다 오래된 안 읽은 답글은 방 목록의 숫자로만 남아요.
+// 댓글만 담은 인덱스(messages_replies: room_id, id)를 방마다 범위로 읽게 "x.id > ?2" 와 thread_floor 조건을 따로 적었어요. 측정: scripts/bench-rooms.mjs
+export const UNREAD_THREADS_WINDOW = 50000;
+export const UNREAD_THREADS_SQL = `SELECT x.room_id AS roomId, x.thread_id AS threadId, COUNT(*) AS unread, MAX(x.id) AS lastId, MAX(x.created_at) AS lastAt
+      FROM members m JOIN rooms r ON r.id = m.room_id JOIN messages x ON x.room_id = m.room_id AND x.thread_id IS NOT NULL
+        LEFT JOIN thread_reads tr ON tr.user_id = m.user_id AND tr.thread_id = x.thread_id
+      WHERE m.user_id = ?1 AND r.archived = 0 AND x.id > ?2 AND x.id > m.thread_floor AND x.deleted = 0 AND x.author_id != m.user_id
+        AND x.id > MAX(COALESCE(tr.last_read_id, 0), m.thread_floor) AND x.thread_id > m.from_id AND ${authorVisible('x', 'm.user_id')}
+        AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ?1 AND s.deleted_at IS NULL)
+        AND (EXISTS (SELECT 1 FROM messages t WHERE (t.id = x.thread_id OR (t.thread_id = x.thread_id AND t.deleted = 0)) AND t.author_id = m.user_id)
+          OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id)
+          OR json_extract(x.meta, '$.mentionAll') = 1)
+      GROUP BY x.room_id, x.thread_id ORDER BY lastId DESC LIMIT 50`;
+// 이 사람($me)이 받은 질문 가운데 아직 답하지 않은 것을 고르는 조건(질문은 m). 답은 그 사람의 AI 초안이나 직접 단 댓글·답장입니다.
+const PENDING_FOR_ME = `(m.target_user_id = $me OR EXISTS (SELECT 1 FROM json_each(m.meta, '$.targets') j WHERE json_extract(j.value, '$.userId') = $me))
+        AND json_extract(m.meta, '$.closed') IS NULL
+        AND NOT EXISTS (SELECT 1 FROM json_each(m.meta, '$.closedBy') j WHERE j.value = $me)
+        AND NOT EXISTS (SELECT 1 FROM messages d WHERE d.parent_id = m.id AND d.kind = 'ai_draft' AND d.deleted = 0 AND d.author_id = $me)
+        AND NOT EXISTS (SELECT 1 FROM messages c WHERE c.room_id = m.room_id AND c.author_id = $me AND c.kind = 'chat' AND c.deleted = 0
+                        AND (json_extract(c.meta, '$.replyTo') = m.id OR c.thread_id = m.id))`;
+// 내가 지금 볼 수 있고 참여 중인, 보관되지 않은 방의 글만 고르는 이음(글은 m).
+// 방에 들어오기 전의 글(me.from_id 까지)은 고르지 않습니다.
+const MY_ROOMS = `JOIN rooms r ON r.id = m.room_id JOIN spaces s ON s.id = r.space_id
+        JOIN members me ON me.room_id = r.id AND me.user_id = $me AND m.id > me.from_id
+        JOIN space_members sm ON sm.space_id = r.space_id AND sm.user_id = $me`;
+
+// 화면의 sortTurn과 같은 순서로 받은 질문·판정을 고른 뒤 각 목록의 상한을 적용합니다.
+const RECEIVED_TURN_ORDER = `due_at ASC NULLS LAST, CASE WHEN due_at IS NULL THEN m.created_at END, m.id`;
+
+// 서버가 내용을 갖고 있는 글(글은 m): 서버가 만든 안내 글과 지운 글, 내용이 비어 있는 옛 글은 뺍니다.
+const HELD = `m.kind != 'system' AND m.deleted = 0 AND m.body != ''`;
+
+// 앱이 방 열쇠로 잠가 올린 값인지 봅니다. 서버는 풀 수 없으므로 모양과 크기만 확인합니다.
+function sealedValue(v, max = SEALED_SMALL_MAX) {
+  if (typeof v !== 'string' || !SEALED_RE.test(v)) throw new HttpError(400, 'not_sealed', '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.');
+  if (v.length > max) throw new HttpError(400, 'too_long', '내용이 너무 길어요. 줄여서 다시 보내 주세요.');
+  return v;
+}
+
+// 설치 스크립트: 방 서버 주소가 들어간 채로 내려갑니다. curl 로 받은 파일에는 macOS 의 "확인되지 않은 개발자" 표시가 붙지 않습니다.
+const INSTALL_SH = `#!/bin/bash
+# ohabout 설치·업데이트 스크립트 (macOS). 여러 번 실행해도 됩니다.
+set -euo pipefail
+SERVER="__ORIGIN__"
+SUPPORT="$HOME/Library/Application Support"
+OLD_CONF="$SUPPORT/협업방"
+DEST="\${INSTALL_DIR:-/Applications}"
+[ "$(uname -s)" = "Darwin" ] || { echo "ohabout은 macOS에서만 사용할 수 있어요."; exit 1; }
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+# 앱 정보를 받습니다. 서버에 닿지 못한 것과, 닿았지만 올라온 앱이 없는 것(404)을 구분해 알려 줍니다.
+CODE="$(curl -sSL -o "$TMP/version.json" -w '%{http_code}' "$SERVER/download/version.json")" || { echo "서버에 연결하지 못했어요. 주소와 네트워크를 확인해 주세요: $SERVER"; exit 1; }
+[ "$CODE" != 404 ] || { echo "서버에 올라온 앱이 아직 없어요. 관리자에게 알려 주세요."; exit 1; }
+[ "$CODE" = 200 ] || { echo "서버가 앱 정보를 주지 못했어요(응답 $CODE). 잠시 뒤에 다시 시도해 주세요: $SERVER"; exit 1; }
+INFO="$(cat "$TMP/version.json")"
+field() { echo "$INFO" | sed -n "s/.*\\"$1\\": *\\"\\([^\\"]*\\)\\".*/\\1/p" | head -1; }
+VERSION="$(field version)"; FILE="$(field file)"; SHA="$(field sha256)"; ARCH="$(field arch)"
+[ -n "$FILE" ] || { echo "서버에 올라온 앱이 아직 없어요. 관리자에게 알려 주세요."; exit 1; }
+# 확인 값(체크섬)이 비어 있으면 내려받은 파일이 아니라 서버의 앱 정보가 잘못된 것이므로 따로 알립니다.
+[ -n "$SHA" ] || { echo "서버의 앱 정보에 확인 값(체크섬)이 없어요. 관리자에게 알려 주세요."; exit 1; }
+# Rosetta 로 도는 터미널에서는 Apple Silicon Mac 인데도 x86_64 로 나옵니다. 그때는 실제 칩(arm64)으로 봅니다.
+MACHINE="$(uname -m)"
+if [ "$MACHINE" = "x86_64" ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then MACHINE="arm64"; fi
+[ "$MACHINE" = "$ARCH" ] || { echo "이 앱은 $ARCH Mac 용이에요. 이 Mac($MACHINE)에서는 사용할 수 없어요. 관리자에게 알려 주세요."; exit 1; }
+# ohabout 배포본(ohabout-<버전>-arm64.zip)만 설치합니다. 예전 이름의 앱·설정 폴더는 건드리지 않습니다.
+case "$FILE" in
+  ohabout-*) ;;
+  *) echo "서버에 올라온 앱 파일($FILE)이 ohabout 배포본이 아니에요. 관리자에게 알려 주세요."; exit 1 ;;
+esac
+LABEL=ohabout
+CONF="$SUPPORT/ohabout"
+APP_NAME="$LABEL.app"
+INSTALL_SERVER="$SERVER"
+echo "$LABEL \${VERSION}을 다운로드하고 있어요..."
+curl -fL --progress-bar "$SERVER/download/$FILE" -o "$TMP/app.zip"
+echo "$SHA  $TMP/app.zip" | shasum -a 256 -c - >/dev/null 2>&1 || { echo "다운로드한 파일이 온전하지 않아요. 다시 실행해 주세요."; exit 1; }
+ditto -x -k "$TMP/app.zip" "$TMP/app"
+[ -d "$TMP/app/$APP_NAME" ] || { echo "다운로드한 파일에 앱이 없어요. 관리자에게 알려 주세요."; exit 1; }
+is_ohabout_bundle() {
+  [ "$(defaults read "$1/Contents/Info.plist" CFBundleIdentifier 2>/dev/null || true)" = "com.ohabout" ]
+}
+if ! is_ohabout_bundle "$TMP/app/$APP_NAME"; then
+  echo "배포 파일의 앱 식별자가 올바르지 않아 설치하지 않았어요."; exit 1
+fi
+# 앱이 선언한 최소 macOS 버전을 먼저 확인합니다. Info.plist가 없는 옛 배포본은
+# 기존 호환 규칙대로 건너뜁니다. 현재 Mac이 지원 범위 밖이면 기존 앱을 건드리지 않습니다.
+version_code() { local a b c; IFS=. read -r a b c <<< "$1"; printf '%03d%03d%03d' "\${a:-0}" "\${b:-0}" "\${c:-0}"; }
+if [ -f "$TMP/app/$APP_NAME/Contents/Info.plist" ]; then
+  MIN_MACOS=""
+  if command -v defaults >/dev/null 2>&1; then
+    MIN_MACOS="$(defaults read "$TMP/app/$APP_NAME/Contents/Info.plist" LSMinimumSystemVersion 2>/dev/null || true)"
+  fi
+  CURRENT_MACOS="$(sw_vers -productVersion 2>/dev/null || true)"
+  if [[ "$MIN_MACOS" =~ ^[0-9]+([.][0-9]+){0,2}$ && "$CURRENT_MACOS" =~ ^[0-9]+([.][0-9]+){0,2}$ ]] && [ "$(version_code "$CURRENT_MACOS")" -lt "$(version_code "$MIN_MACOS")" ]; then
+    echo "이 앱은 macOS $MIN_MACOS 이상이 필요해요. 현재 Mac은 macOS $CURRENT_MACOS라 설치하지 않았어요."; exit 1
+  fi
+fi
+[ -d "$DEST" ] && [ -w "$DEST" ] || DEST="$HOME/Applications"
+mkdir -p "$DEST"
+if [ -e "$DEST/$APP_NAME" ] && ! is_ohabout_bundle "$DEST/$APP_NAME"; then
+  echo "$DEST/$APP_NAME 자리에 다른 앱이 있어 설치하지 않았어요."; exit 1
+fi
+# 설치 위치에서 실행 중인 같은 앱만 종료합니다.
+stop_bundle() {
+  local name="$1" dir path
+  for dir in "$DEST" "\${INSTALL_DIR:-/Applications}" "$HOME/Applications"; do
+    path="$dir/$name"
+    [ -d "$path" ] || continue
+    if ! is_ohabout_bundle "$path"; then continue; fi
+    local escaped
+    escaped="$(printf '%s' "$path/Contents/MacOS/" | sed 's/[][\\.^$*+?(){}|]/\\\\&/g')"
+    pkill -f "^$escaped" >/dev/null 2>&1 && sleep 1 || true
+  done
+}
+stop_bundle "$APP_NAME"
+# 앱 바꾸기: 새 앱을 먼저 같은 폴더에 임시 이름으로 놓은 다음, 기존 앱을 옆으로 치우고 새 앱을 제자리에 둡니다.
+# 어느 단계에서 실패해도 기존 앱이 남습니다(먼저 지우고 옮기다 실패해 앱이 사라지는 일이 없게).
+NEW="$DEST/.$APP_NAME.new.$$"; KEEP="$DEST/.$APP_NAME.old.$$"
+rm -rf "$NEW" "$KEEP"
+mv "$TMP/app/$APP_NAME" "$NEW" || { rm -rf "$NEW"; echo "새 앱을 $DEST에 놓지 못했어요. 쓰던 앱은 그대로예요."; exit 1; }
+if [ -e "$DEST/$APP_NAME" ]; then mv "$DEST/$APP_NAME" "$KEEP" || { rm -rf "$NEW"; echo "쓰던 앱을 바꾸지 못했어요. 쓰던 앱은 그대로예요."; exit 1; }; fi
+if ! mv "$NEW" "$DEST/$APP_NAME"; then
+  if [ -e "$KEEP" ]; then mv "$KEEP" "$DEST/$APP_NAME" || true; fi
+  rm -rf "$NEW"; echo "새 앱으로 바꾸지 못했어요. 쓰던 앱은 그대로예요."; exit 1
+fi
+rm -rf "$KEEP"
+xattr -dr com.apple.quarantine "$DEST/$APP_NAME" 2>/dev/null || true
+# 옛 설정·기록 폴더가 있고 새 폴더가 없으면 먼저 옮깁니다(로그인과 쓰던 글이 그대로 남게). 앱도 시작할 때 같은 일을 합니다.
+MOVE_FAILED=""
+if [ -n "$OLD_CONF" ] && [ -d "$OLD_CONF" ] && [ ! -e "$CONF" ]; then
+  if mv "$OLD_CONF" "$CONF" 2>/dev/null; then echo "쓰던 설정과 기록을 새 폴더로 옮겼어요."; else MOVE_FAILED=1; echo "쓰던 설정과 기록을 옮기지 못했어요. 앱이 열릴 때 다시 옮겨요: $OLD_CONF"; fi
+fi
+# 서버 주소는 설정이 없을 때만 적습니다. 옮기지 못했을 때는 새 폴더를 만들지 않습니다(앱이 옛 폴더를 옮길 수 있게).
+if [ -z "$MOVE_FAILED" ]; then
+  mkdir -p "$CONF"
+  [ -f "$CONF/config.json" ] || printf '{\\n  "serverUrl": "%s"\\n}\\n' "$INSTALL_SERVER" > "$CONF/config.json"
+  # 이미 있던 설정은 그대로 두고, 이 설치에 쓴 서버 주소를 따로 적어 둡니다. 앱이 시작할 때 한 번 읽고 지우며,
+  # 설정의 주소와 다르면(다른 서버의 한 줄 설치로 다시 설치함) 그 주소로 바꿉니다. 옛 서버의 로그인은 새 서버로 보내지 않고 끝냅니다.
+  printf '%s\\n' "$INSTALL_SERVER" > "$CONF/install-server"
+fi
+echo ""
+echo "설치했어요: $DEST/$APP_NAME (버전 $VERSION)"
+if [ -z "\${NO_OPEN:-}" ]; then open "$DEST/$APP_NAME"; echo "$LABEL 앱을 열었어요. 처음이면 앱에서 가입한 뒤 로그인해 주세요(관리자 승인이 필요할 수 있어요)."; fi
+`;
+
+
+// trustProxy: 앞에 둔 프록시 수(0 이면 X-Forwarded-* 를 보지 않음, true 는 1). trustedProxies: 프록시의 접속 주소 목록(기본은 이 서버 자신).
+// publicUrl: 설치 안내·스크립트에 넣을 주소. allowedHosts: 받아 줄 Host 목록(비우면 검사하지 않음). tls: { cert, key } 파일 경로(주면 HTTPS 로 뜸).
+// backupDir: 매일 DB 를 복사해 둘 폴더(주지 않으면 DB 옆의 backups, '' 이면 끔). limits: 아래 LIM 의 값을 바꿀 때(시험용).
+// requestLog: 요청 로그를 남기는 범위 — 'errors'(5xx·느린 요청만, 기본), 'changes'(+ 바꾸는 요청과 4xx), 'all'(모두). slowMs: 느린 요청의 기준.
+// watchMs·watchFails: DB 쓰기 확인을 이 간격으로 해서 연달아 이만큼 실패하면 onFatal(이유)을 부릅니다(운영에서는 프로세스를 끝내 컨테이너가 다시 띄움).
+// feedbackKeepDays: 끝낸 개선 요청의 첨부를 남겨 두는 날 수(0 이면 지우지 않음).
+export function createRoomServer({
+  dbPath = ':memory:', allowedDomain = '', rateLimit = true, trustProxy = 0, trustedProxies = null, publicUrl = '', allowedHosts = null, tls = null,
+  downloadDir = '', filesDir = '', dueCheckMs = 60e3, sessionCheckMs = 30e3, authWaitMs = 5000, limits = {}, backupDir, backupKeep = 14,
+  gitlab = null, github = null, gitlabTickMs = 60e3, clock = Date.now,
+  requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
+  publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
+  // signupCode: 가입할 때 메일 확인 번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 확인 번호를 보내는 곳(createMailer, 시험은 가짜).
+  // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
+  signupCode = false, mailer = null, publicEmailDomains = [], onBootstrapCode = null,
+  // presenceAwayMs: 접속 안 함 알림을 미루는 시간(잠깐 오가는 것은 알리지 않음, 시험은 0 으로 바로). presencePerMin: 한 사람의 접속 알림 1분 상한.
+  // appOrigins: 받을 폰 앱 출처(APP_ORIGINS). push: 폰 알림 발송부 { ios, android }(createPushSenders, 시험은 가짜). 둘 다 없으면 폰 알림은 꺼짐.
+  // pushRetryMs: 보내기 실패를 다시 시도하는 간격들. pushDeferMs: Mac 을 쓰는 중인 사람의 폰 알림을 미루는 시간.
+  // badgeGapMs: 읽음으로 바뀐 앱 아이콘 배지를 한 사람에게 보내는 최소 간격(그사이 바뀐 것은 모아 마지막 값 하나만 보냄).
+  appOrigins = DEFAULT_APP_ORIGINS, presenceAwayMs = 3000, presencePerMin = 6, push = null, pushRetryMs = [5e3, 30e3, 120e3], pushDeferMs = 120e3, badgeGapMs = 2e3,
+  // serviceBots: 서비스 봇 v2(server/src/svcBots.js) 기능 표지(운영 설정 ROOM_SERVICE_BOTS, 기본 꺼짐). svcTickMs: 대기열 정리 간격.
+  serviceBots = false, svcTickMs = 30e3,
+  // 로그인 없는 받기 주소(/hooks/…)의 서비스 거부 막기(보안 검토 7번): IP 마다 동시에 받는 수, 본문을 다 받는 시간(넘으면 연결을 끊음)
+  svcHookPerIp = 4, svcHookBodyMs = 10e3,
+  // svcConnectors: 서비스 봇 외부 연결 바탕(svcConnect.js, 운영 ROOM_SVC_CONNECTORS, 기본 꺼짐. serviceBots 도 켜져 있어야 해요).
+  // svcProviders: 꽂을 공급자 모듈(GitHub·GitLab·Jira·Slack PR 이 더함). svcKeyRotate: 이 값이 지난번과 다르면 켤 때 서버 보관 열쇠를 한 번 바꿔요(ROOM_SVC_KEY_ROTATE).
+  // svcFetch: 공개 주소 확인에 쓰는 fetch(시험용).
+  svcConnectors = false, svcProviders = [], svcKeyRotate = '', svcFetch = globalThis.fetch,
+} = {}) {
+  // 본인 정보에 이 서버가 켠 기능을 더해요(서비스 봇은 표지를 켠 서버만 features.serviceBots).
+  const selfUser = (u) => {
+    const out = selfUserBase(u);
+    if (out?.features && serviceBots) out.features.serviceBots = true;
+    if (out?.features && serviceBots && svcConnectors) out.features.svcBotConnectors = true;
+    return out;
+  };
+  // [시작] 대기 폰 알림을 보낸 도착(3a-2): 사람·방·할 일·도착의 뜻(앱이 보낸 arrival)마다 하루 한 번. 다시 연결·상태 바꾸기·제목 고치기로는 되풀이하지 않고,
+  // 담당이 나로 다시 바뀜·두 번째 답·다시 끊김처럼 뜻이 바뀐 새 도착은 알려요. 뜻을 보내지 않거나 꼴이 맞지 않으면 할 일마다 한 번(빈 값).
+  // arrival 은 앱이 보내는 값이라 믿지 않아요(4차): 앱이 실제로 만드는 꼴(n<시각>:<단계 번호>·a<글 번호>·r<시작 시각>)만 받고,
+  // 기억은 사람마다 따로(남의 기록을 밀어내지 못함, 사람마다 START_PUSH_KEEP 개), 푸시는 사람마다 한 시간에 START_PUSH_PER_HOUR 번까지.
+  // 서버 하나(createRoomServer)마다 따로 둬요.
+  const START_PUSH_MS = 24 * 3600e3;
+  const START_PUSH_KEEP = 200;
+  const START_PUSH_PER_HOUR = 30;
+  const ARRIVAL = /^(?:n[0-9TZ:.-]{0,40}:\d{1,9}|a\d{1,15}|r\d{1,15})$/;
+  const startArrival = (v) => (typeof v === 'string' && ARRIVAL.test(v) ? v : '');
+  const startPushed = new Map(); // userId → Map(`방:할 일:뜻` → 보낸 때)
+  const startPushTimes = new Map(); // userId → 보낸 때들(한 시간 창)
+  const startPushOnce = (userId, roomId, taskId, arrival, at = Date.now()) => {
+    const key = `${roomId}:${taskId}:${startArrival(arrival)}`;
+    let mine = startPushed.get(userId);
+    const seen = mine?.get(key);
+    if (seen && at - seen < START_PUSH_MS) return false;
+    const times = (startPushTimes.get(userId) || []).filter((t) => at - t < 3600e3);
+    if (times.length >= START_PUSH_PER_HOUR) { startPushTimes.set(userId, times); return false; }
+    startPushTimes.set(userId, [...times, at]);
+    if (!mine) startPushed.set(userId, (mine = new Map()));
+    mine.delete(key);
+    mine.set(key, at);
+    while (mine.size > START_PUSH_KEEP) mine.delete(mine.keys().next().value);
+    return true;
+  };
+  // 넘기기 카드 폰 알림(3b 검토 F4): flow_start 와 같은 틀. 같은 사람·같은 방은 10분에 한 번, 사람마다 한 시간에 20번까지.
+  // 남이 내 봇을 자꾸 불러 카드를 붙이게 해도 주인 폰이 알림으로 넘치지 않게 해요(카드 자체는 그대로 붙음). 서버 하나마다 따로.
+  const HANDOFF_PUSH_ROOM_MS = 10 * 60e3;
+  const HANDOFF_PUSH_PER_HOUR = 20;
+  const handoffPushed = new Map(); // userId → Map(방 → 보낸 때)
+  const handoffPushTimes = new Map(); // userId → 보낸 때들(한 시간 창)
+  const handoffPushOnce = (userId, roomId, at = Date.now()) => {
+    let mine = handoffPushed.get(userId);
+    const seen = mine?.get(roomId);
+    if (seen && at - seen < HANDOFF_PUSH_ROOM_MS) return false;
+    const times = (handoffPushTimes.get(userId) || []).filter((t) => at - t < 3600e3);
+    if (times.length >= HANDOFF_PUSH_PER_HOUR) { handoffPushTimes.set(userId, times); return false; }
+    handoffPushTimes.set(userId, [...times, at]);
+    if (!mine) handoffPushed.set(userId, (mine = new Map()));
+    mine.delete(roomId);
+    mine.set(roomId, at);
+    while (mine.size > START_PUSH_KEEP) mine.delete(mine.keys().next().value);
+    return true;
+  };
+  const contactEmail = readSupportEmail(supportEmail);
+  if (!Number.isSafeInteger(reportKeepDays) || reportKeepDays < 1 || !Number.isFinite(new Date(Date.now() - reportKeepDays * DAY_MS).getTime())) {
+    throw new Error('ROOM_REPORT_KEEP_DAYS는 1일 이상의 보존 기간이어야 해요.');
+  }
+  // /api/health 의 app·product 값. Mac 앱·폰 앱·운영 상태 확인(operationalHealth.js)이 이 값으로 ohabout 서버를 알아봅니다.
+  const APP_ID = 'ohabout';
+  const LIM = {
+    fileMax: FILE_MAX, // 첨부 파일 하나
+    uploadsPerMinute: 20, // 한 사람이 1분에 올리는 파일 수
+    uploadBytesPerHour: 200 * 1024 * 1024, // 한 사람이 1시간에 올리는 양
+    feedbackFileMax: 100 * 1024 * 1024, // 개선 요청 첨부 하나(방 첨부와 따로)
+    feedbackBytesPerHour: 500 * 1024 * 1024, // 한 사람이 1시간에 개선 요청에 올리는 양(방 첨부의 1시간 총량과 따로 셈)
+    feedbackPerDay: 30, // 한 사람이 하루에 보낼 수 있는 개선 요청 수
+    pendingFiles: 20, // 한 사람이 글에 붙이지 않고 올려 둘 수 있는 파일 수
+    filesTotalBytes: 100 * 1024 ** 3, // 방 첨부 전체 크기 상한(ROOM_FILES_MAX_MB). 서버가 첨부를 방이 삭제될 때까지 보관하므로 넉넉히 둡니다.
+    feedbackFilesTotalBytes: 1024 ** 3, // 개선 요청 첨부 전체 크기 상한(방 첨부와 따로. 동영상이 방 첨부 자리를 먹지 않게)
+    minFreeBytes: 500 * 1024 * 1024, // 디스크에 이만큼은 남겨 둠(이보다 적으면 글·첨부 쓰기를 507 로 거절하고 /api/health 에 알림)
+    socketsPerUser: 10, // 한 사람이 동시에 여는 소켓 수
+    requestsPerMinute: 600, // 한 사람의 API 요청 수
+    roomsPerMinute: 10,
+    acksPerMinute: 120, // 한 사람이 받았다는 확인을 보내는 횟수(앱이 묶어서 보냄)
+    brokenKeysPerMinute: 30, // 한 사람이 "받은 열쇠를 쓸 수 없어요"라고 알려 다시 받는 횟수
+    loginsPerMinutePerIp: 60, // 한 접속 주소의 로그인·재설정 요청 수
+    accountFailures: 30, // 한 계정이 10분 동안 틀릴 수 있는 횟수(접속 주소와 상관없이)
+    pendingSocketsPerIp: 50, // 한 접속 주소에서 아직 인증하지 않은 소켓 수
+    socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
+    drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
+    signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 확인 번호 수(1분에 한 번은 따로 막음)
+    signupCodesPerIpHour: 30, // 같은 접속 주소에서 1시간에 보내는 확인 번호 수
+    // 원격 내 AI 중계(docs/remote-ai.md): 같은 사용자의 폰 ↔ Mac 사이에 잠긴 body 를 넘기기만 합니다(저장·기록 없음).
+    remoteBodyMax: 256 * 1024, // 메시지 하나의 body(글자 수)
+    remotePerSecond: 40, // 소켓 하나가 1초에 보내는 원격 메시지 수(다른 소켓 메시지와 따로 셈)
+    remoteBytesPer10s: 4 * 1024 * 1024, // 한 사람이 10초에 넘기는 body 의 양(모든 기기 합)
+    remoteQueueBytes: 1024 * 1024, // 받는 소켓에 아직 못 보낸 양이 이만큼을 넘으면 더 넘기지 않음(대기열 상한)
+    ...limits,
+  };
+  // 거절한 요청의 남은 본문을 흘려 버리는 양(파일 한도의 2배, 적어도 8MB). 넘으면 연결을 끊습니다.
+  if (LIM.drainBytes === undefined) LIM.drainBytes = Math.max(LIM.fileMax * 2, 8 * 1024 * 1024);
+  for (const [name, value] of Object.entries(LIM)) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`제한 값 ${name} 이 숫자가 아니에요: ${value}`);
+  }
+  if (trustProxy !== true && trustProxy !== false && !(Number.isInteger(trustProxy) && trustProxy >= 0)) throw new Error(`trustProxy(TRUST_PROXY)는 앞에 둔 프록시 수(0 이상의 정수)여야 해요: ${trustProxy}`);
+  const proxyHops = trustProxy === true ? 1 : Math.max(0, Math.floor(Number(trustProxy) || 0));
+  const proxySet = new Set((trustedProxies?.length ? trustedProxies : ['127.0.0.1', '::1']).map(normIp));
+  let publicOrigin = '';
+  if (publicUrl) {
+    let u;
+    try { u = new URL(publicUrl); } catch { throw new Error(`PUBLIC_URL이 주소 형식이 아니에요: ${publicUrl}`); }
+    if (!['http:', 'https:'].includes(u.protocol)) throw new Error(`PUBLIC_URL은 http:// 나 https:// 로 시작해야 해요: ${publicUrl}`);
+    publicOrigin = u.origin;
+  }
+  if (publicMode) {
+    const why = publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailTransport: mailer ? mailer.transport || 'ses' : '', mailFrom: mailer ? mailer.from || '-' : '', signupCode });
+    if (why) throw new Error(why);
+  }
+  if (signupCode && typeof mailer?.send !== 'function') throw new Error('가입 확인 번호를 보내려면 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요. 개발용이면 MAIL_TRANSPORT=log 나 SIGNUP_CODE=0 을 설정해 주세요.');
+  if (accountRecoveryEnabled && (typeof mailer?.send !== 'function' || mailer.transport === 'log')) {
+    throw new Error('계정 복구에는 확인 번호를 이메일로 보낼 수 있는 발송 설정이 필요해요.');
+  }
+  const publicDomains = new Set([...PUBLIC_EMAIL_DOMAINS, ...publicEmailDomains.map((d) => String(d).trim().toLowerCase()).filter(Boolean)]);
+  const isPublicDomain = (domain) => publicDomains.has(domain);
+  // 그 사람의 회사(공개 메일 도메인이면 '')
+  const orgOf = (u) => { const d = domainOf(u?.email); return d && !isPublicDomain(d) ? d : ''; };
+  const hostSet = allowedHosts?.length ? new Set([...allowedHosts, ...(publicOrigin ? [new URL(publicOrigin).host] : [])].map((h) => String(h).trim().toLowerCase()).filter(Boolean)) : null;
+  if (tls && !(tls.cert && tls.key)) throw new Error('HTTPS로 실행하려면 인증서(ROOM_TLS_CERT)와 키(ROOM_TLS_KEY) 파일 경로가 둘 다 있어야 해요.');
+  // 암호화되는지: 서버가 직접 HTTPS 로 뜨거나, 앞단 프록시가 HTTPS 로 내준다고 알려 준 경우(PUBLIC_URL 이 https)
+  const encrypted = !!tls || publicOrigin.startsWith('https://');
+  // 첨부 파일은 DB 옆의 files 폴더에 둡니다(메모리 DB 로 띄운 시험에서는 임시 폴더).
+  const fileRoot = filesDir || (dbPath === ':memory:' ? mkdtempSync(join(tmpdir(), 'ohabout-files-')) : join(dirname(dbPath), 'files'));
+  mkdirSync(fileRoot, { recursive: true });
+  // 올리는 중인 파일은 .tmp 에 흘려 쓰고, 다 받으면 제자리로 옮깁니다. 서버를 다시 켜면 받다 만 파일을 지웁니다.
+  const tmpRoot = join(fileRoot, '.tmp');
+  rmSync(tmpRoot, { recursive: true, force: true });
+  mkdirSync(tmpRoot, { recursive: true });
+  const filePath = (f) => join(fileRoot, String(f.room_id), f.id);
+  // 개선 요청 첨부는 데이터 폴더의 feedback/<요청 번호>/<파일 번호> 에 둡니다(메모리 DB 로 띄운 시험에서는 임시 폴더).
+  const feedbackRoot = dbPath === ':memory:' ? mkdtempSync(join(tmpdir(), 'ohabout-feedback-')) : join(dirname(dbPath), 'feedback');
+  const feedbackPath = (f) => join(feedbackRoot, String(f.feedback_id), f.id);
+  // 첨부는 크기만 압니다. 이름·종류와 내용을 푸는 열쇠는 글 안에 잠겨 있습니다.
+  const fileOut = (f) => ({ id: f.id, size: f.size });
+  const feedbackOut = (f) => ({
+    id: f.id, kind: f.kind, title: f.title, body: f.body, appVersion: f.app_version, os: f.os, status: f.status, createdAt: f.created_at,
+    user: { id: f.user_id, name: f.user_name, email: f.user_email },
+    files: q.feedbackFiles.all(f.id).map((x) => ({ id: x.id, name: x.name, mime: x.mime, size: x.size })),
+    // GitLab 이슈는 서버 관리자에게만 알립니다(보낸 사람은 GitLab 권한이 없을 수 있음).
+    issueUrl: f.issue_url || '', issueIid: f.issue_iid ?? null, issueState: f.issue_state || 'pending', issueError: f.issue_error || '',
+  });
+  // 내려받기 폴더의 version.json: { version, file, arch, sha256 } (app/scripts/release.mjs 가 만듭니다)
+  function release() {
+    if (!downloadDir) return null;
+    try {
+      const bytes = readFileSync(join(downloadDir, 'version.json'));
+      const info = JSON.parse(bytes);
+      // 파일 이름은 내려받기 폴더 바로 아래의 것만 받습니다(경로 글자가 있으면 없는 것으로 봄).
+      return info.file && /^[\w.-]+$/.test(info.file) && !info.file.startsWith('.') && existsSync(join(downloadDir, info.file)) ? { info, bytes } : null;
+    } catch {
+      return null;
+    }
+  }
+  const db = openDb(dbPath);
+  let svcKey;
+  try {
+    if (svcKeyRotate && dbPath !== ':memory:' && db.prepare("SELECT value FROM meta WHERE key = 'svc_secret_rotate_mark'").get()?.value !== String(svcKeyRotate)) {
+      const { relocked } = rotateSvcSecretKey(db, dbPath, { mark: String(svcKeyRotate) });
+      logLine('info', 'svc_secret_rotated', { relocked });
+    }
+    svcKey = openSvcSecretKey(db, dbPath);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  const existingDeletionJournal = dbPath !== ':memory:' && existsSync(deletionJournalPath(dbPath));
+  let proofKey;
+  const pendingAccountDeletions = new Map();
+  const deletionServerId = db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get()?.value;
+  let deletionJournal;
+  try {
+    const required = !!db.prepare("SELECT 1 FROM meta WHERE key = 'account_deletion_journal'").get();
+    proofKey = signupProofKey(dbPath, { create: !required && !existingDeletionJournal });
+    deletionJournal = openAccountDeletionJournal(dbPath, deletionServerId, { enabled: accountDeletionEnabled, required, proofKey });
+    if (deletionJournal) recoverAccountDeletions(db, deletionJournal, deletionServerId, proofKey);
+  } catch (error) {
+    deletionJournal?.close();
+    db.close();
+    throw error;
+  }
+  db.exec("UPDATE members SET ai_status = 'offline'");
+  const sockets = new Map(); // userId -> Set<ws>
+  const postTimes = new Map(); // userId -> number[]
+  const mentionAllTimes = new Map(); // `${방}:${사용자}` -> number[] (@ALL 을 보낸 때)
+  // 요청 수 제한(정해진 시간 창 안의 횟수). rateLimit 을 끄면(시험) 세지 않습니다.
+  const counters = new Map(); // key -> { at, n }
+  function hit(key, max, message, windowMs = 60e3) {
+    if (!rateLimit) return;
+    const t = Date.now();
+    let c = counters.get(key);
+    if (!c || t - c.at >= windowMs) counters.set(key, (c = { at: t, n: 0 }));
+    if (++c.n > max) throw new HttpError(429, 'too_fast', message);
+  }
+  // 1초에 max 번까지만 바로 실행하고, 넘친 것은 그 1초가 끝날 때 한 번만 실행합니다(마지막 상태는 꼭 전해지게).
+  const gates = new Map(); // key -> { at, n, timer }
+  function throttle(key, max, fn) {
+    const t = Date.now();
+    let g = gates.get(key);
+    if (!g || t - g.at >= 1000) {
+      if (g?.timer) clearTimeout(g.timer);
+      gates.set(key, (g = { at: t, n: 0, timer: null }));
+    }
+    if (g.n < max) { g.n += 1; fn(); return; }
+    if (g.timer) return;
+    g.timer = setTimeout(() => { gates.delete(key); try { fn(); } catch (e) { logLine('error', 'throttled_send_failed', { err: errInfo(e) }); } }, g.at + 1000 - t);
+    g.timer.unref();
+  }
+
+  const exportDecisionsSql = `SELECT d.*, u.name AS decided_by_name, rq.meta AS request_meta
+    FROM decisions d JOIN users u ON u.id = d.decided_by JOIN messages rq ON rq.id = d.request_id
+    WHERE d.room_id = ? AND d.outcome NOT IN ('superseded', 'closed')`;
+  const q = {
+    userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
+    userById: db.prepare('SELECT * FROM users WHERE id = ?'),
+    userCount: db.prepare('SELECT COUNT(*) AS n FROM users'),
+    insertUser: db.prepare('INSERT INTO users (email, name, title, login_hash, kdf_salt, kdf_n, public_key, enc_private_key, sign_public_key, enc_sign_key, status, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    updateUser: db.prepare('UPDATE users SET name = ?, title = ?, status_text = ?, tone = ?, photo = ?, photo_v = ? WHERE id = ?'),
+    userPhoto: db.prepare('SELECT photo FROM users WHERE id = ?'),
+    setLogin: db.prepare('UPDATE users SET login_hash = ?, kdf_salt = ?, kdf_n = ? WHERE id = ?'),
+    setKeyPair: db.prepare('UPDATE users SET public_key = ?, enc_private_key = ?, sign_public_key = ?, enc_sign_key = ? WHERE id = ?'),
+    savePreviousAuthorLookup: db.prepare('INSERT OR IGNORE INTO previous_author_lookups (user_id, lookup) VALUES (?, ?)'),
+    previousAuthorLookups: db.prepare('SELECT lookup FROM previous_author_lookups WHERE user_id = ?'),
+    setEncPrivate: db.prepare('UPDATE users SET enc_private_key = ?, enc_sign_key = ? WHERE id = ?'),
+    // 없는 메일에 내줄 세기: 가입한 계정들이 가장 많이 쓰는 값(없으면 기본값)
+    commonKdfN: db.prepare("SELECT kdf_n AS n FROM users WHERE status != 'deleted' GROUP BY kdf_n ORDER BY COUNT(*) DESC LIMIT 1"),
+    setUserStatus: db.prepare('UPDATE users SET status = ? WHERE id = ?'),
+    setUserAdmin: db.prepare('UPDATE users SET is_admin = ? WHERE id = ?'),
+    adminCount: db.prepare("SELECT COUNT(*) AS n FROM users WHERE is_admin = 1 AND status = 'active'"),
+    allUsers: db.prepare(`SELECT * FROM users WHERE status != 'deleted' ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, name`),
+    // s_* : 세션의 값(사용자 열과 이름이 겹치지 않게 따로 붙임)
+    // 사람의 봇(personal_bots)·남이 부르기(members.bot_others)·사용 기록(bot_calls). docs/features.md "봇"
+    personalBot: db.prepare('SELECT alias, alias_key, updated_at FROM personal_bots WHERE user_id = ?'),
+    putPersonalBot: db.prepare('INSERT INTO personal_bots (user_id, alias, alias_key, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET alias = excluded.alias, alias_key = excluded.alias_key, updated_at = excluded.updated_at'),
+    dropPersonalBot: db.prepare('DELETE FROM personal_bots WHERE user_id = ?'),
+    // 내가 들어 있는 모든 대화의 다른 구성원과 그 사람들의 별칭: 별칭 겹침 확인에 써요.
+    roomMatesOf: db.prepare(`SELECT DISTINCT u.id, u.name, pb.alias_key FROM members me JOIN members x ON x.room_id = me.room_id JOIN users u ON u.id = x.user_id
+      LEFT JOIN personal_bots pb ON pb.user_id = u.id WHERE me.user_id = ? AND u.status != 'deleted'`),
+    setBotOthers: db.prepare('UPDATE members SET bot_others = ? WHERE room_id = ? AND user_id = ?'),
+    insertBotCall: db.prepare('INSERT INTO bot_calls (owner_id, caller_id, room_id, message_id, kind, at) VALUES (?, ?, ?, ?, ?, ?)'),
+    purgeBotCalls: db.prepare('DELETE FROM bot_calls WHERE at < ?'),
+    // 사용 기록 묶음: 지난 30일의 줄을 부른 사람·대화·종류별로 세요(7일 수는 함께). 이름·대화 제목은 지금 값으로 붙여요.
+    botUsage: db.prepare(`SELECT c.caller_id, c.room_id, c.kind, SUM(CASE WHEN c.at >= ?2 THEN 1 ELSE 0 END) AS n7, COUNT(*) AS n30,
+      u.name AS caller_name, r.title AS room_title, r.kind AS room_kind
+      FROM bot_calls c LEFT JOIN users u ON u.id = c.caller_id LEFT JOIN rooms r ON r.id = c.room_id
+      WHERE c.owner_id = ?1 AND c.at >= ?3 GROUP BY c.caller_id, c.room_id, c.kind`),
+    session: db.prepare(`SELECT u.*, s.expires_at, s.token AS s_key, s.sid AS s_sid, s.client AS s_client, s.device AS s_device, s.created_at AS s_created, s.last_seen AS s_seen
+      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`),
+    insertSession: db.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, sid, client, device, last_seen) VALUES (?, ?, ?, ?, lower(hex(randomblob(12))), ?, ?, ?)"),
+    touchSession: db.prepare('UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token = ?'),
+    setSessionDevice: db.prepare('UPDATE sessions SET device = ? WHERE token = ?'),
+    userSessions: db.prepare(`SELECT s.*, (SELECT platform FROM push_devices p WHERE p.session_key = s.token) AS push_platform FROM sessions s
+      WHERE s.user_id = ? AND s.expires_at >= ? ORDER BY COALESCE(s.last_seen, s.created_at) DESC`),
+    sessionBySid: db.prepare('SELECT * FROM sessions WHERE user_id = ? AND sid = ?'),
+    // 폰 알림
+    pushDevicesOf: db.prepare('SELECT p.*, s.sid AS notification_session FROM push_devices p JOIN sessions s ON s.token = p.session_key WHERE p.user_id = ? AND s.expires_at >= ?'),
+    pushDevice: db.prepare('SELECT * FROM push_devices WHERE id = ?'),
+    dropPushFor: db.prepare('DELETE FROM push_devices WHERE token = ? OR session_key = ?'),
+    insertPush: db.prepare('INSERT INTO push_devices (user_id, session_key, platform, token, created_at, last_seen, preview_version) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    dropPushSession: db.prepare('DELETE FROM push_devices WHERE session_key = ?'),
+    pushBySession: db.prepare('SELECT * FROM push_devices WHERE session_key = ?'),
+    touchPush: db.prepare('UPDATE push_devices SET last_seen = ? WHERE id = ?'),
+    dropPushToken: db.prepare('DELETE FROM push_devices WHERE token = ?'),
+    pushPrefs: db.prepare('SELECT push FROM user_prefs WHERE user_id = ?'),
+    userSettings: db.prepare('SELECT key, value, updated_at FROM user_settings WHERE user_id = ?'),
+    userSetting: db.prepare('SELECT value, updated_at FROM user_settings WHERE user_id = ? AND key = ?'),
+    putUserSetting: db.prepare('INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'),
+    setPushPrefs: db.prepare('INSERT INTO user_prefs (user_id, push) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET push = excluded.push'),
+    // 배지 수: 참여 중이고 보관되지 않았고 알림을 켠 채널의 안 읽은 메시지 수(앱의 countsUnread 와 같은 기준, 방 본문만)
+    unreadTotal: db.prepare(`SELECT COALESCE(SUM((SELECT COUNT(*) FROM messages x WHERE x.room_id = m.room_id AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+        AND x.author_id != m.user_id AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')} AND ${authorVisible('x', 'm.user_id')})), 0) AS n
+      FROM members m JOIN rooms r ON r.id = m.room_id LEFT JOIN room_prefs p ON p.room_id = r.id AND p.user_id = m.user_id
+      WHERE m.user_id = ? AND r.archived = 0 AND COALESCE(p.muted, 0) = 0
+        AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces sp ON sp.id = sm.space_id WHERE sm.user_id = m.user_id AND sp.deleted_at IS NULL)`),
+    deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+    deleteUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+    failures: db.prepare('SELECT COUNT(*) AS n FROM login_failures WHERE email = ? AND ip = ? AND at > ?'),
+    addFailure: db.prepare('INSERT INTO login_failures (email, ip, at) VALUES (?, ?, ?)'),
+    deleteOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?'),
+    sessionAlive: db.prepare('SELECT u.status, s.expires_at, s.client, s.created_at, s.last_seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
+    accountFailures: db.prepare('SELECT COUNT(*) AS n FROM login_failures WHERE email = ? AND at > ?'),
+    pendingFiles: db.prepare('SELECT COUNT(*) AS n FROM files WHERE uploaded_by = ? AND message_id IS NULL'),
+    // 방 첨부와 개선 요청 첨부는 상한을 따로 둡니다(개선 요청의 동영상이 방 첨부 자리를 먹지 않게).
+    filesTotal: db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM files'),
+    feedbackFilesTotal: db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM feedback_files'),
+    clearFailures: db.prepare('DELETE FROM login_failures WHERE email = ?'),
+    clearFailuresAt: db.prepare('DELETE FROM login_failures WHERE email = ? AND ip = ?'),
+    // 이 계정으로 로그인에 성공한 적이 있는 접속 주소(계정 단위 잠금에서 본인을 구분하는 데 씀)
+    knownLogin: db.prepare('SELECT 1 AS x FROM known_logins WHERE email = ? AND ip = ?'),
+    rememberLogin: db.prepare('INSERT INTO known_logins (email, ip, at) VALUES (?, ?, ?) ON CONFLICT(email, ip) DO UPDATE SET at = excluded.at'),
+    purgeKnownLogins: db.prepare('DELETE FROM known_logins WHERE at < ?'),
+
+    // 방에 들어오기 전의 글(m.from_id 까지)은 안 읽은 수·열린 요청 수에 넣지 않습니다(그 글은 이 사람에게 주지 않음).
+    rooms: db.prepare(ROOMS_SQL),
+    lastMessage: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, (SELECT pb.alias FROM personal_bots pb WHERE pb.user_id = m.author_id) AS author_bot_alias FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.room_id = ?1 AND m.id > ?2 AND m.deleted = 0 AND m.thread_id IS NULL AND m.kind IN ('chat','question','ai_draft','ai_note','decision') AND ${linkedOk('m', '?2')} AND ${authorVisible('m', '?3')} ORDER BY m.id DESC LIMIT 1`),
+    room: db.prepare('SELECT * FROM rooms WHERE id = ?'),
+    updateRoom: db.prepare('UPDATE rooms SET title = ?, description = ?, kind = ?, visibility = ?, stage = ?, stages = ?, archived = ?, updated_at = ? WHERE id = ?'),
+    touchRoom: db.prepare('UPDATE rooms SET updated_at = ? WHERE id = ?'),
+
+    inviteLink: db.prepare('SELECT * FROM room_invite_links WHERE room_id = ? AND id = ?'),
+    inviteLinkByHash: db.prepare('SELECT * FROM room_invite_links WHERE token_hash = ?'),
+    inviteLinks: db.prepare(`SELECT * FROM room_invite_links WHERE room_id = ?1 AND (?2 OR issued_by = ?3)
+      ORDER BY (revoked_at IS NULL AND accepted_at IS NULL AND expires_at > ?4) DESC, id DESC LIMIT ?5`),
+    addInviteLink: db.prepare(`INSERT INTO room_invite_links (room_id, issued_by, email, role, token_hash, created_at, expires_at)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+      WHERE (SELECT COUNT(*) FROM room_invite_links WHERE room_id = ?1 AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at > ?6) < ?8`),
+    purgeInviteLinks: db.prepare('DELETE FROM room_invite_links WHERE COALESCE(revoked_at, accepted_at, expires_at) <= ?'),
+    revokeInviteLink: db.prepare('UPDATE room_invite_links SET revoked_at = ?1 WHERE id = ?2 AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at > ?1'),
+    consumeInviteLink: db.prepare('UPDATE room_invite_links SET accepted_at = ?1, accepted_by = ?2 WHERE id = ?3 AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at > ?1'),
+
+    // bot_alias: 사람의 봇 별칭(personal_bots, 없으면 NULL).
+    members: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? ORDER BY m.joined_at`),
+    memberFull: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND m.user_id = ?`),
+    memberIds: db.prepare('SELECT user_id, from_id FROM members WHERE room_id = ?'),
+    memberCount: db.prepare('SELECT COUNT(*) AS n FROM members WHERE room_id = ?'),
+    member: db.prepare('SELECT * FROM members WHERE room_id = ? AND user_id = ?'),
+    upsertMember: db.prepare(`INSERT INTO members (room_id, user_id, role, ai, ai_status, last_read_id, joined_at, from_id, thread_floor, ai_chosen) VALUES (?, ?, ?, ?, 'offline', ?, ?, ?, ?, ?)
+      ON CONFLICT(room_id, user_id) DO UPDATE SET role = excluded.role, ai = excluded.ai, ai_chosen = MAX(ai_chosen, excluded.ai_chosen)`),
+    deleteMember: db.prepare('DELETE FROM members WHERE room_id = ? AND user_id = ?'),
+    setAiStatus: db.prepare('UPDATE members SET ai_status = ? WHERE room_id = ? AND user_id = ? AND ai_status != ?'),
+    setAllOffline: db.prepare("UPDATE members SET ai_status = 'offline' WHERE user_id = ?"),
+    setRead: db.prepare('UPDATE members SET last_read_id = MAX(last_read_id, ?) WHERE room_id = ? AND user_id = ?'),
+    memberRooms: db.prepare('SELECT room_id FROM members WHERE user_id = ?'),
+    setAiPinned: db.prepare('UPDATE members SET ai_pinned = ? WHERE room_id = ? AND user_id = ?'),
+    // 나만 읽는 잠긴 값(user_sealed)
+    sealedGet: db.prepare('SELECT rev, body, updated_at FROM user_sealed WHERE user_id = ? AND key = ?'),
+    sealedList: db.prepare('SELECT key, rev, updated_at FROM user_sealed WHERE user_id = ? AND key LIKE ? ORDER BY key'),
+    sealedCount: db.prepare('SELECT COUNT(*) AS n FROM user_sealed WHERE user_id = ?'),
+    sealedBytes: db.prepare('SELECT COALESCE(SUM(LENGTH(body)), 0) AS n FROM user_sealed WHERE user_id = ? AND key != ?'),
+    wsGet: db.prepare('SELECT state, platform, rev, sealed, updated_at FROM room_workspaces WHERE room_id = ? AND user_id = ?'),
+    wsPut: db.prepare('INSERT INTO room_workspaces (room_id, user_id, state, platform, rev, sealed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(room_id, user_id) DO UPDATE SET state = excluded.state, platform = excluded.platform, rev = excluded.rev, sealed = excluded.sealed, updated_at = excluded.updated_at'),
+    wsDelete: db.prepare('DELETE FROM room_workspaces WHERE room_id = ? AND user_id = ?'),
+    wsMine: db.prepare('SELECT w.room_id, w.state, w.platform, w.rev, w.sealed, w.updated_at FROM room_workspaces w JOIN members m ON m.room_id = w.room_id AND m.user_id = w.user_id WHERE w.user_id = ? ORDER BY w.room_id LIMIT 2000'),
+    // 내 메모: 늘 user_id 로 묶어 읽고 써요(남의 메모 번호로는 아무것도 하지 못함)
+    memoList: db.prepare('SELECT id, sealed, rev, pinned, created_at, updated_at FROM memos WHERE user_id = ? ORDER BY pinned DESC, created_at DESC, id LIMIT 1000'),
+    memoGet: db.prepare('SELECT id, user_id, sealed, rev, pinned, created_at, updated_at FROM memos WHERE id = ? AND user_id = ?'),
+    memoTaken: db.prepare('SELECT 1 FROM memos WHERE id = ?'),
+    memoCount: db.prepare('SELECT COUNT(*) AS n FROM memos WHERE user_id = ?'),
+    memoAdd: db.prepare('INSERT INTO memos (id, user_id, sealed, rev, pinned, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?)'),
+    memoEdit: db.prepare('UPDATE memos SET sealed = ?, rev = ?, updated_at = ? WHERE id = ? AND user_id = ? AND rev = ?'),
+    memoPin: db.prepare('UPDATE memos SET pinned = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
+    memoDelete: db.prepare('DELETE FROM memos WHERE id = ? AND user_id = ?'),
+    sealedPut: db.prepare('INSERT INTO user_sealed (user_id, key, rev, body, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET rev = excluded.rev, body = excluded.body, updated_at = excluded.updated_at'),
+    setBotChain: db.prepare('UPDATE rooms SET bot_chain = ?, updated_at = ? WHERE id = ?'),
+    lastThreadOther: db.prepare('SELECT * FROM messages WHERE thread_id = ? AND author_id != ? AND deleted = 0 ORDER BY id DESC LIMIT 1'),
+    // 봇끼리 대화를 멈출 때 볼 이 대화의 최근 봇 호출 글(meta 에 aiMentions 가 있는 글)
+    recentBotCalls: db.prepare("SELECT id, meta FROM messages WHERE room_id = ? AND deleted = 0 AND kind = 'chat' AND meta LIKE '%\"aiMentions\"%' ORDER BY id DESC LIMIT ?"),
+
+    messagesPage: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
+      JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id
+      WHERE m.room_id = ?1 AND m.thread_id IS NULL AND m.id < ?2 AND m.id > ?3 AND ${linkedOk('m', '?3')} ORDER BY m.id DESC LIMIT ?4`),
+    messagesAfter: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
+      JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id
+      WHERE m.room_id = ?1 AND m.thread_id IS NULL AND m.id > ?2 AND m.id > ?3 AND ${linkedOk('m', '?3')} ORDER BY m.id LIMIT ?4`),
+    // ?4: 그 사람의 시작점(받을 수 없는 질문의 판정 요청은 세지 않음)
+    firstUnread: db.prepare(`SELECT MIN(x.id) AS id FROM messages x WHERE x.room_id = ?1 AND x.thread_id IS NULL AND x.id > ?2 AND x.author_id != ?3 AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', '?4')} AND ${authorVisible('x', '?3')}`),
+    unreadCount: db.prepare(`SELECT COUNT(*) AS n FROM messages x WHERE x.room_id = ?1 AND x.thread_id IS NULL AND x.id > ?2 AND x.author_id != ?3 AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', '?4')} AND ${authorVisible('x', '?3')}`),
+    // 회사 관리자가 승인하는 신청(approval_by 'org')은 앱 관리자의 대기 수에 넣지 않습니다.
+    pendingUsers: db.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'pending' AND approval_by != 'org'"),
+    activeCount: db.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'active'"),
+    insertFile: db.prepare('INSERT INTO files (id, room_id, size, uploaded_by, upload_id, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
+    fileByUpload: db.prepare('SELECT * FROM files WHERE room_id = ? AND uploaded_by = ? AND upload_id = ?'),
+    file: db.prepare('SELECT * FROM files WHERE id = ?'),
+    attachFile: db.prepare('UPDATE files SET message_id = ? WHERE id = ?'),
+    filesOfMessage: db.prepare('SELECT * FROM files WHERE message_id = ?'),
+    filesOfRoom: db.prepare('SELECT * FROM files WHERE room_id = ?'),
+    dropFileContent: db.prepare('UPDATE files SET size = 0 WHERE id = ?'),
+    // 1:1 대화 나가기: 두 사람 모두의 시작점(from_id)이 그 글 번호 이상이라 아무도 읽을 수 없게 된 글(스레드 댓글은 원글 번호로 봄).
+    unreadable: db.prepare(`SELECT m.id FROM messages m WHERE m.room_id = ? AND m.kind != 'system' AND m.body != ''
+      AND NOT EXISTS (SELECT 1 FROM members mb WHERE mb.room_id = m.room_id AND mb.from_id < COALESCE(m.thread_id, m.id))`),
+    dropContent: db.prepare("UPDATE messages SET body = '' WHERE id = ?"),
+    dropReceipts: db.prepare('DELETE FROM receipts WHERE message_id = ?'),
+    // 받았다는 확인(옛 앱용): 적어만 두고 아무것도 지우지 않습니다. 옛 앱의 따라잡기(GET /api/delivery)가 끝나게 하는 데만 씁니다.
+    putReceipt: db.prepare(`INSERT INTO receipts (message_id, user_id, body_rev, created_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(message_id, user_id) DO UPDATE SET body_rev = excluded.body_rev, created_at = excluded.created_at`),
+    // 내가 받았다고 알릴 수 있는 글인지: 내가 지금 그 방의 구성원이고(공간 구성원), 내가 들어온 뒤의 글이며, 서버가 지금 갖고 있는 판이어야 합니다.
+    ackable: db.prepare(`SELECT m.id FROM messages m JOIN members me ON me.room_id = m.room_id AND me.user_id = $me AND me.from_id < COALESCE(m.thread_id, m.id)
+      JOIN rooms r ON r.id = m.room_id JOIN spaces s ON s.id = r.space_id AND s.deleted_at IS NULL
+      JOIN space_members sm ON sm.space_id = r.space_id AND sm.user_id = $me
+      WHERE m.id = $id AND m.body_rev = $rev AND ${HELD}`),
+    // 옛 앱의 따라잡기용: 내가 받았다고 알리지 않은 글(내가 참여한 모든 방, 스레드 댓글·내가 쓴 글 포함). 글 번호 순으로 이어 받습니다.
+    undelivered: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
+      JOIN members me ON me.room_id = m.room_id AND me.user_id = $me AND me.from_id < COALESCE(m.thread_id, m.id)
+      JOIN rooms r ON r.id = m.room_id JOIN spaces s ON s.id = r.space_id AND s.deleted_at IS NULL
+      JOIN space_members sm ON sm.space_id = r.space_id AND sm.user_id = $me
+      JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id
+      WHERE m.id > $after AND ${HELD} AND ${linkedOk('m', 'me.from_id')}
+        AND NOT EXISTS (SELECT 1 FROM receipts rc WHERE rc.message_id = m.id AND rc.user_id = $me AND rc.body_rev = m.body_rev)
+      ORDER BY m.id LIMIT $limit`),
+    deleteFile: db.prepare('DELETE FROM files WHERE id = ?'),
+    reportByClient: db.prepare('SELECT * FROM moderation_reports WHERE reporter_id = ? AND client_id = ?'),
+    reportById: db.prepare('SELECT * FROM moderation_reports WHERE id = ?'),
+    reportCount: db.prepare('SELECT COUNT(*) AS n FROM moderation_reports WHERE reporter_id = ? AND created_at > ?'),
+    reportMatching: db.prepare(`SELECT * FROM moderation_reports WHERE reporter_id = ? AND created_at > ?
+      AND target_user_id = ? AND kind = ? AND room_id IS ? AND message_id IS ? AND body_rev IS ? AND reason = ?
+      AND excerpt = ? AND note = ? AND consent_version = ? ORDER BY id DESC LIMIT 1`),
+    reportInsert: db.prepare(`INSERT INTO moderation_reports
+      (client_id, reporter_id, target_user_id, kind, room_id, message_id, body_rev, reason, excerpt, note, consent_version, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    myReports: db.prepare('SELECT * FROM moderation_reports WHERE reporter_id = ? AND (?2 = 0 OR id < ?2) ORDER BY id DESC LIMIT ?3'),
+    adminReports: db.prepare(`SELECT * FROM moderation_reports WHERE (?1 = 0 OR id < ?1)
+      AND (?2 = '' OR status = ?2) ORDER BY id DESC LIMIT ?3`),
+    reportUpdate: db.prepare(`UPDATE moderation_reports SET status = ?1, resolution_note = ?2, resolved_by = ?3,
+      updated_at = ?4, version = version + 1,
+      closed_at = CASE WHEN ?1 IN ('resolved', 'dismissed') THEN COALESCE(closed_at, ?4) ELSE NULL END
+      WHERE id = ?5 AND version = ?6`),
+    reportOverdue: db.prepare("SELECT COUNT(*) AS n FROM moderation_reports WHERE status = 'new' AND created_at <= ?"),
+    purgeReports: db.prepare("DELETE FROM moderation_reports WHERE closed_at IS NOT NULL AND closed_at <= ? AND status IN ('resolved', 'dismissed')"),
+    myBlocks: db.prepare(`SELECT b.target_id AS userId, u.name, b.created_at AS createdAt FROM user_blocks b
+      JOIN users u ON u.id = b.target_id WHERE b.user_id = ? ORDER BY b.created_at DESC, b.target_id`),
+    blockIds: db.prepare('SELECT target_id AS userId FROM user_blocks WHERE user_id = ?'),
+    putBlock: db.prepare('INSERT OR IGNORE INTO user_blocks (user_id, target_id, created_at) VALUES (?, ?, ?)'),
+    removeBlock: db.prepare('DELETE FROM user_blocks WHERE user_id = ? AND target_id = ?'),
+    hasBlock: db.prepare('SELECT created_at AS createdAt FROM user_blocks WHERE user_id = ? AND target_id = ?'),
+    hasBlocks: db.prepare('SELECT 1 FROM user_blocks WHERE user_id = ? LIMIT 1'),
+    pairBlocked: db.prepare('SELECT 1 FROM user_blocks WHERE (user_id = ?1 AND target_id = ?2) OR (user_id = ?2 AND target_id = ?1) LIMIT 1'),
+    insertFeedback: db.prepare('INSERT INTO feedback (user_id, kind, title, body, app_version, os, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+    feedback: db.prepare('SELECT f.*, u.name AS user_name, u.email AS user_email FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.id = ?'),
+    feedbackList: db.prepare('SELECT f.*, u.name AS user_name, u.email AS user_email FROM feedback f JOIN users u ON u.id = f.user_id WHERE ($before = 0 OR f.id < $before) ORDER BY f.id DESC LIMIT $limit'),
+    feedbackSince: db.prepare('SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at > ?'),
+    // 끝냄(done)으로 바꾼 때를 적어 둡니다(이미 끝낸 요청이면 처음 끝낸 때를 그대로, 다시 열면 지움).
+    setFeedbackStatus: db.prepare("UPDATE feedback SET status = ?1, done_at = CASE WHEN ?1 = 'done' THEN CASE WHEN done_at = '' THEN ?2 ELSE done_at END ELSE '' END WHERE id = ?3"),
+    // 끝냈는데 끝낸 때가 비어 있는 요청(이 열을 넣기 전에 끝낸 것): 처음 본 때를 끝낸 때로 적습니다(그때부터 보관 기한을 셈).
+    markDoneAt: db.prepare("UPDATE feedback SET done_at = ? WHERE status = 'done' AND done_at = ''"),
+    // 끝낸 지 오래된 요청의 첨부
+    oldFeedbackFiles: db.prepare("SELECT x.* FROM feedback_files x JOIN feedback f ON f.id = x.feedback_id WHERE f.status = 'done' AND f.done_at != '' AND f.done_at < ?"),
+    deleteFeedbackFile: db.prepare('DELETE FROM feedback_files WHERE id = ?'),
+    submitFeedback: db.prepare("UPDATE feedback SET submitted_at = ? WHERE id = ? AND submitted_at = ''"),
+    issueClaim: db.prepare("UPDATE feedback SET issue_state = 'pending', issue_tries = issue_tries + 1, issue_at = ? WHERE id = ?"),
+    issueDone: db.prepare("UPDATE feedback SET issue_state = 'created', issue_iid = ?, issue_url = ?, issue_error = '' WHERE id = ?"),
+    issueFailed: db.prepare("UPDATE feedback SET issue_state = 'failed', issue_error = ? WHERE id = ?"),
+    issueReset: db.prepare("UPDATE feedback SET issue_state = 'pending', issue_tries = 0, issue_error = '', issue_at = '' WHERE id = ? AND issue_state != 'created' AND issue_state != 'closed'"),
+    issueDue: db.prepare("SELECT f.*, u.name AS user_name, u.email AS user_email FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.issue_state IN ('pending', 'failed') AND f.issue_tries < ? ORDER BY f.id LIMIT 20"),
+    issueOpen: db.prepare("SELECT id, issue_iid, issue_at, status FROM feedback WHERE issue_state = 'created' AND issue_iid IS NOT NULL"),
+    feedbackExportsOf: db.prepare("SELECT id, issue_url, body, issue_tries FROM feedback WHERE user_id = ? AND (issue_url != '' OR issue_tries > 0)"),
+    issueClosed: db.prepare("UPDATE feedback SET issue_state = 'closed', status = 'done', done_at = CASE WHEN done_at = '' THEN ?1 ELSE done_at END WHERE id = ?2"),
+    deleteFeedback: db.prepare('DELETE FROM feedback WHERE id = ?'),
+    feedbackFiles: db.prepare('SELECT * FROM feedback_files WHERE feedback_id = ? ORDER BY created_at, rowid'),
+    feedbackFile: db.prepare('SELECT * FROM feedback_files WHERE id = ? AND feedback_id = ?'),
+    insertFeedbackFile: db.prepare('INSERT INTO feedback_files (id, feedback_id, name, mime, size, path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    staleFiles: db.prepare('SELECT * FROM files WHERE message_id IS NULL AND created_at < ?'),
+    message: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
+      JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id WHERE m.id = ?`),
+    pendingAiMentions: db.prepare(`SELECT m.room_id AS roomId, m.id AS messageId
+      FROM members me JOIN rooms r ON r.id = me.room_id AND r.archived = 0
+      JOIN spaces s ON s.id = r.space_id AND s.deleted_at IS NULL
+      JOIN space_members sm ON sm.space_id = s.id AND sm.user_id = me.user_id
+      JOIN messages m ON m.room_id = me.room_id AND m.id > me.ai_from_id AND COALESCE(m.thread_id, m.id) > me.from_id
+      WHERE me.user_id = $user AND me.ai != 'none' AND m.kind = 'chat' AND m.deleted = 0
+        AND ${authorVisible('m', '$user')}
+        AND json_type(m.meta, '$.aiMentions') = 'array'
+        AND EXISTS (SELECT 1 FROM json_each(m.meta, '$.aiMentions') WHERE value = $user)
+        AND (json_extract(m.meta, '$.aiMentionStates.' || me.user_id) IS NULL
+          OR json_extract(m.meta, '$.aiMentionStates.' || me.user_id) = 'pending'
+          OR (json_extract(m.meta, '$.aiMentionStates.' || me.user_id) IN ('working','review','waiting')
+            AND (json_extract(m.meta, '$.aiMentionClaims.' || me.user_id || '.at') IS NULL
+              OR (strftime('%s','now') - strftime('%s', json_extract(m.meta, '$.aiMentionClaims.' || me.user_id || '.at'))) >= ${CLAIM_MS / 1000})))
+        AND NOT EXISTS (SELECT 1 FROM message_client_receipts rc WHERE rc.room_id = m.room_id AND rc.user_id = $user
+          AND rc.client_id = ('ai-mention-' || m.id || '-' || me.user_id))
+      ORDER BY m.id`),
+    clientReceipt: db.prepare('SELECT first_id, message_ids FROM message_client_receipts WHERE user_id = ? AND room_id = ? AND client_id = ?'),
+    insertClientReceipt: db.prepare('INSERT INTO message_client_receipts (user_id, room_id, client_id, first_id, message_ids) VALUES (?, ?, ?, ?, ?)'),
+    dropClientReceipt: db.prepare('DELETE FROM message_client_receipts WHERE user_id = ? AND room_id = ? AND client_id = ?'),
+    planApproveReceipt: db.prepare('SELECT task_count AS tasks, question_count AS questions, reused_count AS reused FROM plan_approve_receipts WHERE user_id = ? AND room_id = ? AND client_id = ?'),
+    insertPlanApproveReceipt: db.prepare('INSERT INTO plan_approve_receipts (user_id, room_id, client_id, task_count, question_count, reused_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    bumpPlanRevision: db.prepare('UPDATE rooms SET plan_revision = plan_revision + 1 WHERE id = ?'),
+    quoteOriginals: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
+      JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id
+      WHERE m.room_id = ? AND m.id IN (SELECT value FROM json_each(?))`),
+    questionActivityIds: db.prepare(`SELECT id FROM messages WHERE room_id = ? AND (${QUESTION_LINK_SQL}) = ? AND author_id = ?
+      AND deleted = 0 AND (${QUESTION_LINK_SQL}) IS NOT NULL AND id > ? AND id < ? ORDER BY id DESC LIMIT ?`),
+    answerVersions: db.prepare(`SELECT id, body_rev FROM messages WHERE room_id = ? AND (${QUESTION_LINK_SQL}) = ? AND author_id = ?
+      AND deleted = 0 AND kind IN ('chat','ai_draft','decision') AND (${QUESTION_LINK_SQL}) IS NOT NULL AND id > ? ORDER BY id`),
+    childOf: db.prepare('SELECT * FROM messages WHERE parent_id = ? AND kind = ? AND deleted = 0 ORDER BY id DESC LIMIT 1'),
+    insertMessage: db.prepare(`INSERT INTO messages (room_id, kind, author_id, author_is_ai, author_role, target_user_id, parent_id, body, key_version, meta, created_at, thread_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    // 고치면 내용의 판 번호를 올립니다(앞 판을 받았다는 확인은 더 세지 않고, 새 내용을 다시 전달합니다).
+    editMessage: db.prepare('UPDATE messages SET body = ?, key_version = ?, edited_at = ?, body_rev = body_rev + 1 WHERE id = ?'),
+    // 지운 글은 잠긴 내용도 바로 지웁니다.
+    deleteMessage: db.prepare("UPDATE messages SET deleted = 1, body = '', edited_at = ?, delete_sig = ? WHERE id = ?"),
+    openQuestionsFor: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.room_id = $room AND m.kind = 'question' AND m.deleted = 0 AND m.id > $from AND m.created_at > $since
+        AND ${authorVisible('m', '$me')} AND ${PENDING_FOR_ME}
+      ORDER BY m.id`),
+    // 이 사람이 이 질문에 올린 가장 최근 AI 답
+    draftBy: db.prepare("SELECT * FROM messages WHERE parent_id = ? AND kind = 'ai_draft' AND deleted = 0 AND author_id = ? ORDER BY id DESC LIMIT 1"),
+    // 대기 상태를 확인할 때는 답변 본문 없이 AI 답·스레드 댓글·답장을 각각의 인덱스에서 찾습니다.
+    hasAnswerBy: db.prepare(`SELECT 1 FROM messages WHERE parent_id = $question AND author_id = $target AND kind = 'ai_draft' AND deleted = 0
+      UNION ALL SELECT 1 FROM messages WHERE thread_id = $question AND author_id = $target AND room_id = $room AND kind = 'chat' AND deleted = 0
+      UNION ALL SELECT 1 FROM messages WHERE json_extract(meta, '$.replyTo') = $question AND author_id = $target AND room_id = $room AND kind = 'chat' AND deleted = 0
+      LIMIT 1`),
+    // "내 차례": 내 판정을 기다리는 요청, 나에게 온 답 없는 질문, 내가 하고 답·판정을 기다리는 질문(내가 속한 모든 공간·방)
+    turnRequests: db.prepare(`SELECT m.*, r.title AS room_title, r.kind AS room_kind, r.space_id, s.name AS space_name,
+        NULLIF(json_extract(m.meta, '$.dueAt'), '') AS due_at FROM messages m ${MY_ROOMS}
+      WHERE m.kind = 'decision_request' AND m.target_user_id = $me AND r.archived = 0 AND s.deleted_at IS NULL
+        AND ${authorVisible('m', '$me')}
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = $me AND b.target_id = json_extract(m.meta, '$.askerId'))
+        AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)
+      ORDER BY ${RECEIVED_TURN_ORDER} LIMIT 200`),
+    turnQuestions: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, r.title AS room_title, r.kind AS room_kind, r.space_id, s.name AS space_name,
+        NULLIF(json_extract(m.meta, '$.dueAt'), '') AS due_at
+      FROM messages m JOIN users u ON u.id = m.author_id ${MY_ROOMS}
+      WHERE m.kind = 'question' AND m.deleted = 0 AND m.created_at > $since AND r.archived = 0 AND s.deleted_at IS NULL
+        AND ${authorVisible('m', '$me')} AND ${PENDING_FOR_ME} ORDER BY ${RECEIVED_TURN_ORDER} LIMIT 200`),
+    turnAsked: db.prepare(`SELECT m.*, r.title AS room_title, r.kind AS room_kind, r.space_id, s.name AS space_name FROM messages m ${MY_ROOMS}
+      WHERE m.kind = 'question' AND m.author_id = $me AND m.deleted = 0 AND m.created_at > $since AND r.archived = 0 AND s.deleted_at IS NULL
+      ORDER BY NULLIF(json_extract(m.meta, '$.dueAt'), '') ASC NULLS LAST, m.id DESC`),
+    // 기한이 달린 열린 판정 요청과, 기한이 달렸는데 아직 답이 다 오지 않은 질문(기한 알림에 씀)
+    dueRequests: db.prepare(`SELECT m.* FROM messages m JOIN rooms r ON r.id = m.room_id
+      WHERE m.kind = 'decision_request' AND r.archived = 0 AND json_extract(m.meta, '$.dueAt') IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
+    dueQuestions: db.prepare(`SELECT m.* FROM messages m JOIN rooms r ON r.id = m.room_id
+      WHERE m.kind = 'question' AND m.deleted = 0 AND r.archived = 0 AND json_extract(m.meta, '$.dueAt') > ?
+        AND json_extract(m.meta, '$.dueDone') IS NULL`),
+    // 방 전체의 판정(내보내기): 닫히거나 새 답으로 바뀐 요청은 뺍니다.
+    exportDecisions: db.prepare(exportDecisionsSql + ' ORDER BY d.id'),
+    exportDecision: db.prepare(exportDecisionsSql + ' AND d.request_id = ?'),
+    setAiGuide: db.prepare('UPDATE rooms SET ai_guide = ?, ai_guide_key = ?, ai_guide_by = ?, updated_at = ? WHERE id = ?'),
+    setLink: db.prepare('UPDATE rooms SET link = ?, link_key = ?, link_by = ?, updated_at = ? WHERE id = ?'),
+    setQuestionContext: db.prepare('UPDATE rooms SET question_context = ?, updated_at = ? WHERE id = ?'),
+    setHistoryVisible: db.prepare('UPDATE rooms SET history_visible = ?, updated_at = ? WHERE id = ?'),
+    setMeta: db.prepare('UPDATE messages SET meta = ? WHERE id = ?'),
+    // 두 사람이 이 방에서 최근에 쓴 글(질문·대화): AI 끼리 이어진 질문 수를 세는 데 씁니다.
+    pairRecent: db.prepare(`SELECT kind, author_is_ai FROM messages WHERE room_id = ? AND deleted = 0
+      AND kind IN ('question', 'chat', 'decision', 'redraft') AND author_id IN (?, ?) ORDER BY id DESC LIMIT 8`),
+    setAiFrom: db.prepare('UPDATE members SET ai_from_id = ? WHERE room_id = ? AND user_id = ?'),
+    maxMessageId: db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE room_id = ?'),
+    purgeFailures: db.prepare('DELETE FROM login_failures WHERE at < ?'),
+    purgeSessions: db.prepare('DELETE FROM sessions WHERE expires_at < ?'),
+    // 스레드(댓글)
+    threadRepliesBefore: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.thread_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`),
+    threadRepliesAfter: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.thread_id = ? AND m.id > ? ORDER BY m.id ASC LIMIT ?`),
+    threadRepliesLatest: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.thread_id = ? ORDER BY m.id DESC LIMIT ?`),
+    threadReply: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.thread_id = ? AND m.id = ?`),
+    threadReplyExistsBefore: db.prepare('SELECT 1 AS x FROM messages WHERE thread_id = ? AND id < ? LIMIT 1'),
+    threadReplyExistsAfter: db.prepare('SELECT 1 AS x FROM messages WHERE thread_id = ? AND id > ? LIMIT 1'),
+    threadStats: db.prepare(`SELECT thread_id, COUNT(*) AS n, MAX(id) AS last_id, MAX(created_at) AS last_at FROM messages x
+      WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted = 0 AND ${authorVisible('x', '?2')} GROUP BY thread_id`),
+    threadAuthors: db.prepare(`SELECT DISTINCT thread_id, author_id FROM messages x
+      WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted = 0 AND ${authorVisible('x', '?2')}`),
+    threadUnread: db.prepare(`SELECT COUNT(*) AS n FROM messages x WHERE x.thread_id = ?1 AND x.deleted = 0 AND x.author_id != ?2 AND x.id > ?3
+      AND ${authorVisible('x', '?2')} AND (?4 = 1 OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = ?2) OR json_extract(x.meta, '$.mentionAll') = 1)`),
+    threadRead: db.prepare('SELECT last_read_id FROM thread_reads WHERE user_id = ? AND thread_id = ?'),
+    unreadThreads: db.prepare(UNREAD_THREADS_SQL),
+    lastMessageId: db.prepare('SELECT MAX(id) AS id FROM messages'),
+    setThreadRead: db.prepare(`INSERT INTO thread_reads (user_id, thread_id, last_read_id) VALUES (?, ?, ?)
+      ON CONFLICT(user_id, thread_id) DO UPDATE SET last_read_id = MAX(last_read_id, excluded.last_read_id)`),
+    setReadAll: db.prepare('UPDATE members SET last_read_id = MAX(last_read_id, ?), thread_floor = MAX(thread_floor, ?) WHERE room_id = ? AND user_id = ?'),
+    setThreadFloor: db.prepare('UPDATE members SET thread_floor = ? WHERE room_id = ? AND user_id = ?'),
+    clearMember: db.prepare('UPDATE members SET from_id = MAX(from_id, ?1), last_read_id = MAX(last_read_id, ?1), thread_floor = MAX(thread_floor, ?1) WHERE room_id = ?2 AND user_id = ?3'),
+    // 반응·고정
+    reactionsOf: db.prepare(`SELECT r.message_id, r.emoji, r.user_id, u.name FROM reactions r JOIN users u ON u.id = r.user_id
+      WHERE r.message_id IN (SELECT value FROM json_each(?)) ORDER BY r.created_at, r.rowid`),
+    reaction: db.prepare('SELECT 1 AS x FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?'),
+    addReaction: db.prepare('INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)'),
+    removeReaction: db.prepare('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?'),
+    pollVotesOf: db.prepare(`SELECT v.message_id, v.choice, v.user_id, u.name FROM poll_votes v JOIN users u ON u.id = v.user_id
+      WHERE v.message_id IN (SELECT value FROM json_each(?)) ORDER BY v.created_at, v.rowid`),
+    clearPollVotes: db.prepare('DELETE FROM poll_votes WHERE message_id = ? AND user_id = ?'),
+    addPollVote: db.prepare('INSERT OR IGNORE INTO poll_votes (message_id, user_id, choice, created_at) VALUES (?, ?, ?, ?)'),
+    pins: db.prepare(`SELECT p.*, pu.name AS pinned_by_name, m.body, m.key_version, m.kind, m.author_id, m.author_is_ai, m.meta AS message_meta, m.created_at AS message_at, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot
+      FROM pins p JOIN messages m ON m.id = p.message_id JOIN users u ON u.id = m.author_id JOIN users pu ON pu.id = p.pinned_by
+      WHERE p.room_id = ? AND p.message_id > ? AND m.deleted = 0 ORDER BY p.created_at DESC, p.message_id DESC`),
+    pin: db.prepare('SELECT * FROM pins WHERE message_id = ?'),
+    pinCount: db.prepare('SELECT COUNT(*) AS n FROM pins WHERE room_id = ?'),
+    addPin: db.prepare('INSERT OR IGNORE INTO pins (message_id, room_id, pinned_by, created_at) VALUES (?, ?, ?, ?)'),
+    removePin: db.prepare('DELETE FROM pins WHERE message_id = ?'),
+    // 사용자별 방 설정(즐겨찾기·알림 끄기)
+    pref: db.prepare('SELECT favorite, muted FROM room_prefs WHERE user_id = ? AND room_id = ?'),
+    setPref: db.prepare(`INSERT INTO room_prefs (user_id, room_id, favorite, muted) VALUES (?, ?, ?, ?)
+      ON CONFLICT(user_id, room_id) DO UPDATE SET favorite = excluded.favorite, muted = excluded.muted`),
+    // 1:1 대화
+    roomByDm: db.prepare('SELECT * FROM rooms WHERE dm_key = ?'),
+    roomsWithContext: db.prepare('SELECT * FROM rooms WHERE question_context = 1'),
+    dmPeer: db.prepare("SELECT u.id, u.name, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo FROM members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.user_id != ? LIMIT 1"),
+    setMustChange: db.prepare('UPDATE users SET must_change = ? WHERE id = ?'),
+    setReset: db.prepare('UPDATE users SET must_change = 1, reset_at = ?, reset_by = ? WHERE id = ?'),
+    // 감사 기록: 서버 관리자가 한 일을 누가·무엇을·언제로 남깁니다.
+    insertAudit: db.prepare('INSERT INTO audit (at, actor_id, actor_name, action, target_id, target_name, space_id, space_name, detail, actor_email, target_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    recentAudit: db.prepare(`SELECT a.* FROM audit a WHERE (a.space_id IS NULL OR EXISTS (
+      SELECT 1 FROM spaces s WHERE s.id = a.space_id AND s.is_default = 1
+    )) AND a.action NOT GLOB 'org.*' ORDER BY a.id DESC LIMIT ?`),
+    // 구성원이 한 명도 없는 방(공간에서 빠지며 혼자 있던 방이 남은 경우)
+    orphanRooms: db.prepare(`SELECT r.*, u.name AS creator_name FROM rooms r JOIN users u ON u.id = r.created_by
+      WHERE r.space_id = ? AND r.kind != 'dm' AND r.visibility = 'private' AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id) ORDER BY r.updated_at DESC`),
+    // 모두 나가서 구성원이 한 명도 없게 된, 보관되지 않은 방(1:1 대화 제외): 서버를 켤 때 한 번 찾아 지웁니다(purgeEmpty). 보관된 방은 건드리지 않습니다.
+    emptyRooms: db.prepare("SELECT r.* FROM rooms r WHERE r.kind != 'dm' AND r.archived = 0 AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id) ORDER BY r.id"),
+    roomMessageCount: db.prepare('SELECT COUNT(*) AS n FROM messages WHERE room_id = ?'),
+    dropMemberRoomKeys: db.prepare('DELETE FROM room_keys WHERE room_id = ? AND user_id = ?'),
+    archiveRoom: db.prepare('UPDATE rooms SET archived = 1, updated_at = ? WHERE id = ?'),
+    setArchived: db.prepare('UPDATE rooms SET archived = ?, updated_at = ? WHERE id = ?'),
+    allSpaceMembers: db.prepare(`SELECT u.*, sm.is_admin AS space_admin, sm.joined_at FROM space_members sm JOIN users u ON u.id = sm.user_id
+      WHERE sm.space_id = ? AND u.status != 'pending' ORDER BY (u.status != 'active'), sm.is_admin DESC, u.name`),
+    // 팀 공간
+    defaultSpace: db.prepare('SELECT * FROM spaces WHERE is_default = 1'),
+    space: db.prepare('SELECT * FROM spaces WHERE id = ?'),
+    liveSiblingByName: db.prepare(`SELECT id FROM spaces WHERE deleted_at IS NULL AND is_default = 0
+      AND org = ? AND parent_id IS ? AND name = ? COLLATE NOCASE`),
+    insertSpace: db.prepare('INSERT INTO spaces (name, description, is_default, created_by, created_at, org, parent_id) VALUES (?, ?, 0, ?, ?, ?, ?)'),
+    updateSpace: db.prepare('UPDATE spaces SET name = ?, description = ?, default_stages = ? WHERE id = ?'),
+    setSpaceDeleted: db.prepare('UPDATE spaces SET deleted_at = ?, deleted_by = ? WHERE id = ?'),
+    mySpaces: db.prepare(`SELECT s.*, sm.is_admin AS my_admin FROM spaces s JOIN space_members sm ON sm.space_id = s.id AND sm.user_id = ?
+      WHERE s.deleted_at IS NULL ORDER BY s.is_default DESC, s.name`),
+    spacesNeedingAdminHandoff: db.prepare(`SELECT s.id, s.name FROM space_members mine JOIN spaces s ON s.id = mine.space_id
+      WHERE mine.user_id = ? AND mine.is_admin = 1 AND s.is_default = 0 AND s.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM space_members peer WHERE peer.space_id = s.id AND peer.user_id != mine.user_id)
+        AND NOT EXISTS (SELECT 1 FROM space_members peer JOIN users u ON u.id = peer.user_id
+          WHERE peer.space_id = s.id AND peer.user_id != mine.user_id AND peer.is_admin = 1 AND u.status = 'active')
+      ORDER BY s.id`),
+    allSpaces: db.prepare('SELECT * FROM spaces ORDER BY is_default DESC, (deleted_at IS NOT NULL), name'),
+    spaceMember: db.prepare(`SELECT sm.* FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.space_id = ? AND sm.user_id = ? AND s.deleted_at IS NULL`),
+    spaceMemberRow: db.prepare('SELECT * FROM space_members WHERE space_id = ? AND user_id = ?'),
+    spaceMemberIds: db.prepare(`SELECT sm.user_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id JOIN users u ON u.id = sm.user_id
+      WHERE sm.space_id = ? AND s.deleted_at IS NULL AND u.status = 'active'`),
+    spaceMembers: db.prepare(`SELECT u.*, sm.is_admin AS space_admin, sm.joined_at FROM space_members sm JOIN users u ON u.id = sm.user_id
+      WHERE sm.space_id = ? AND u.status = 'active' ORDER BY sm.is_admin DESC, u.name`),
+    spaceAdminCount: db.prepare(`SELECT COUNT(*) AS n FROM space_members sm JOIN users u ON u.id = sm.user_id WHERE sm.space_id = ? AND sm.is_admin = 1 AND u.status = 'active'`),
+    addSpaceMember: db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, ?, ?)'),
+    setSpaceAdmin: db.prepare('UPDATE space_members SET is_admin = ? WHERE space_id = ? AND user_id = ?'),
+    removeSpaceMember: db.prepare('DELETE FROM space_members WHERE space_id = ? AND user_id = ?'),
+    spaceRoomCount: db.prepare("SELECT COUNT(*) AS n FROM rooms WHERE space_id = ? AND kind != 'dm'"),
+    spaceRoomIds: db.prepare('SELECT id FROM rooms WHERE space_id = ?'),
+    spaceRoomsOfUser: db.prepare('SELECT r.* FROM rooms r JOIN members m ON m.room_id = r.id AND m.user_id = ? WHERE r.space_id = ?'),
+    sharedSpace: db.prepare(`SELECT 1 AS x FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
+      WHERE a.user_id = ? AND b.user_id = ? AND s.deleted_at IS NULL LIMIT 1`),
+    spaceUsers: db.prepare(`SELECT u.* FROM users u JOIN space_members sm ON sm.user_id = u.id AND sm.space_id = ?
+      WHERE u.status = 'active' AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?) ORDER BY u.name LIMIT ?`),
+    spaceCandidates: db.prepare(`SELECT u.* FROM users u WHERE u.status = 'active' AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?)
+      AND NOT EXISTS (SELECT 1 FROM space_members sm WHERE sm.space_id = ? AND sm.user_id = u.id) ORDER BY u.name LIMIT 50`),
+    platformUserSpaces: db.prepare(`SELECT sm.user_id, sm.is_admin, s.id, s.name FROM space_members sm JOIN spaces s ON s.id = sm.space_id
+      WHERE s.is_default = 1 AND s.deleted_at IS NULL`),
+    insertRoomIn: db.prepare('INSERT INTO rooms (title, description, kind, visibility, stage, stages, created_by, created_at, updated_at, space_id, flow, stage_at, stage_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
+    insertDmIn: db.prepare("INSERT INTO rooms (title, description, kind, visibility, stage, created_by, created_at, updated_at, dm_key, space_id) VALUES ('', '', 'dm', 'private', NULL, ?, ?, ?, ?, ?)"),
+    offlineSpaceRooms: db.prepare("UPDATE members SET ai_status = 'offline' WHERE room_id IN (SELECT id FROM rooms WHERE space_id = ?)"),
+    // 공간·방 열쇠(잠긴 채로 보관). 받는 사람 번호 0 은 공간 열쇠로 잠근 방 열쇠(공개 방)입니다.
+    // 지금 열쇠의 번호는 spaces·rooms 의 key_version 에 따로 둡니다(내려가지 않음). 그 번호의 줄이 하나도 없으면 "바꿔야 함"으로 봅니다.
+    spaceKeyAt: db.prepare('SELECT 1 AS x FROM space_keys WHERE space_id = ? AND version = ? LIMIT 1'),
+    roomKeyAt: db.prepare('SELECT 1 AS x FROM room_keys WHERE room_id = ? AND version = ? LIMIT 1'),
+    setSpaceKeyVersion: db.prepare('UPDATE spaces SET key_version = ?, key_stale = 0 WHERE id = ?'),
+    setRoomKeyVersion: db.prepare('UPDATE rooms SET key_version = ?, key_stale = 0 WHERE id = ?'),
+    spaceKeysOf: db.prepare('SELECT * FROM space_keys WHERE space_id = ? AND user_id = ? ORDER BY version'),
+    roomKeysOf: db.prepare('SELECT * FROM room_keys WHERE room_id = ? AND user_id = ? ORDER BY version'),
+    spaceKeyRow: db.prepare('SELECT 1 AS x FROM space_keys WHERE space_id = ? AND version = ? AND user_id = ?'),
+    roomKeyRow: db.prepare('SELECT 1 AS x FROM room_keys WHERE room_id = ? AND version = ? AND user_id IN (?, 0)'),
+    spaceKeyVersions: db.prepare('SELECT DISTINCT version FROM space_keys WHERE space_id = ? ORDER BY version'),
+    roomKeyVersions: db.prepare('SELECT DISTINCT version FROM room_keys WHERE room_id = ? ORDER BY version'),
+    insertSpaceKey: db.prepare('INSERT OR IGNORE INTO space_keys (space_id, version, user_id, wrapped, created_by, sig, prev, proof, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    insertRoomKey: db.prepare('INSERT OR IGNORE INTO room_keys (room_id, version, user_id, space_key_version, wrapped, created_by, sig, prev, proof, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    dropSpaceKey: db.prepare('DELETE FROM space_keys WHERE space_id = ? AND version = ? AND user_id = ?'),
+    dropRoomKey: db.prepare('DELETE FROM room_keys WHERE room_id = ? AND version = ? AND user_id = ?'),
+    dropUserSpaceKeys: db.prepare('DELETE FROM space_keys WHERE user_id = ?'),
+    dropUserRoomKeys: db.prepare('DELETE FROM room_keys WHERE user_id = ?'),
+    setSpaceStale: db.prepare('UPDATE spaces SET key_stale = ? WHERE id = ?'),
+    setRoomStale: db.prepare('UPDATE rooms SET key_stale = ? WHERE id = ?'),
+    // 내가 구성원인 방(구성원에게만 열쇠를 줍니다)
+    keyRooms: db.prepare(`SELECT r.id, r.space_id, r.visibility, r.key_stale, r.key_version, r.title, r.kind, m.user_id AS joined FROM rooms r LEFT JOIN members m ON m.room_id = r.id AND m.user_id = ?
+      WHERE m.user_id IS NOT NULL
+        AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
+      ORDER BY r.id`),
+    addKeyRequest: db.prepare('INSERT OR IGNORE INTO key_requests (kind, target_id, user_id, review, created_at) VALUES (?, ?, ?, ?, ?)'),
+    dropKeyRequest: db.prepare('DELETE FROM key_requests WHERE kind = ? AND target_id = ? AND user_id = ?'),
+    dropUserKeyRequests: db.prepare('DELETE FROM key_requests WHERE user_id = ?'),
+    reviewKeyRequest: db.prepare('UPDATE key_requests SET review = 1 WHERE kind = ? AND target_id = ? AND user_id = ?'),
+    myKeyRequests: db.prepare('SELECT kind, target_id, review FROM key_requests WHERE user_id = ?'),
+    // 내가 건네줄 수 있는 열쇠 요청: 내가 그 공간·방의 열쇠를 가진 것만(방은 공간 열쇠로 잠긴 것도 포함)
+    keyRequestsFor: db.prepare(`SELECT kr.kind, kr.target_id, kr.user_id, kr.review FROM key_requests kr WHERE kr.user_id != $me AND (
+        (kr.kind = 'space' AND EXISTS (SELECT 1 FROM space_keys k WHERE k.space_id = kr.target_id AND k.user_id = $me))
+        OR (kr.kind = 'room' AND EXISTS (SELECT 1 FROM room_keys k WHERE k.room_id = kr.target_id AND k.user_id IN ($me, 0))))
+      ORDER BY kr.created_at LIMIT 200`),
+    // 열쇠 기억(사람마다 하나, 그 사람의 앱이 잠가 맡겨 둔 값)
+    trust: db.prepare('SELECT version, blob FROM key_trust WHERE user_id = ?'),
+    insertTrust: db.prepare('INSERT INTO key_trust (user_id, version, blob, updated_at) VALUES (?, ?, ?, ?)'),
+    updateTrust: db.prepare('UPDATE key_trust SET version = ?, blob = ?, updated_at = ? WHERE user_id = ? AND version = ?'),
+    dropTrust: db.prepare('DELETE FROM key_trust WHERE user_id = ?'),
+    // 내 진행 방식(본인 것만)
+    presets: db.prepare('SELECT * FROM stage_presets WHERE user_id = ? ORDER BY id'),
+    preset: db.prepare('SELECT * FROM stage_presets WHERE id = ? AND user_id = ?'),
+    presetCount: db.prepare('SELECT COUNT(*) AS n FROM stage_presets WHERE user_id = ?'),
+    presetByName: db.prepare('SELECT id FROM stage_presets WHERE user_id = ? AND name_key = ?'),
+    insertPreset: db.prepare('INSERT INTO stage_presets (user_id, name, name_key, stages, flow, guide, link, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    updatePreset: db.prepare('UPDATE stage_presets SET name = ?, name_key = ?, stages = ?, flow = ?, guide = ?, link = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
+    deletePreset: db.prepare('DELETE FROM stage_presets WHERE id = ? AND user_id = ?'),
+    metaGet: db.prepare('SELECT value FROM meta WHERE key = ?'),
+    metaSet: db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
+    signupDefaultGrant: db.prepare('SELECT user_id, space_id, public_key, sign_public_key, proof, revoked_at FROM signup_default_grants WHERE user_id = ?'),
+    insertSignupDefaultGrant: db.prepare(`INSERT INTO signup_default_grants (user_id, space_id, public_key, sign_public_key, proof, issued_at, revoked_at)
+      VALUES (?, ?, ?, ?, ?, ?, NULL)
+      ON CONFLICT(user_id) DO UPDATE SET space_id = excluded.space_id, public_key = excluded.public_key, sign_public_key = excluded.sign_public_key, proof = excluded.proof, issued_at = excluded.issued_at, revoked_at = NULL`),
+    revokeSignupDefaultGrant: db.prepare('UPDATE signup_default_grants SET revoked_at = ? WHERE user_id = ?'),
+    finishSignupGrant: db.prepare('UPDATE signup_default_grants SET revoked_at = ? WHERE space_id = ? AND user_id = ? AND revoked_at IS NULL'),
+    // 가입 확인 번호(메일은 해시로만)
+    signupCode: db.prepare('SELECT * FROM signup_codes WHERE email_key = ?'),
+    putSignupCode: db.prepare(`INSERT INTO signup_codes (email_key, code_hash, tries, expires_at, created_at) VALUES (?, ?, 0, ?, ?)
+      ON CONFLICT(email_key) DO UPDATE SET code_hash = excluded.code_hash, tries = 0, expires_at = excluded.expires_at, created_at = excluded.created_at`),
+    signupCodeTried: db.prepare('UPDATE signup_codes SET tries = tries + 1 WHERE email_key = ?'),
+    dropSignupCode: db.prepare('DELETE FROM signup_codes WHERE email_key = ?'),
+    purgeSignupCodes: db.prepare('DELETE FROM signup_codes WHERE expires_at < ?'),
+    codeSendsByEmail: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE email_key = ? AND at > ?'),
+    codeSendsByIp: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE ip = ? AND at > ?'),
+    addCodeSend: db.prepare('INSERT INTO signup_code_log (email_key, ip, at) VALUES (?, ?, ?)'),
+    purgeCodeSends: db.prepare('DELETE FROM signup_code_log WHERE at < ?'),
+    // 회사(메일 도메인). 메일은 소문자로 두고 @ 가 하나뿐이라 @ 뒤 전체를 도메인으로 봅니다.
+    setApproval: db.prepare('UPDATE users SET approval_by = ?, org_admin_candidate = ? WHERE id = ?'),
+    clearCandidate: db.prepare('UPDATE users SET org_admin_candidate = 0 WHERE id = ?'),
+    orgAdmin: db.prepare(`SELECT * FROM users WHERE org_admin = 1 AND status = 'active' AND ${DOMAIN_SQL} = ? ORDER BY id LIMIT 1`),
+    orgAdminsAll: db.prepare(`SELECT * FROM users WHERE org_admin = 1 AND ${DOMAIN_SQL} = ?`),
+    // 그 회사의 관리자 모두(회사 관리자 1 · 서브 관리자 2, 쓸 수 있는 계정만). 회사 관리자가 먼저.
+    orgAdmins: db.prepare(`SELECT * FROM users WHERE org_admin > 0 AND status = 'active' AND ${DOMAIN_SQL} = ? ORDER BY org_admin, name`),
+    orgMembers: db.prepare(`SELECT * FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ? ORDER BY name`),
+    setOrgAdmin: db.prepare('UPDATE users SET org_admin = ?, org_admin_candidate = 0 WHERE id = ?'),
+    orgRepresentative: db.prepare(`SELECT * FROM users WHERE org_admin = 1 AND status != 'deleted' AND ${DOMAIN_SQL} = ? ORDER BY id LIMIT 1`),
+    firstCompanyApplicant: db.prepare(`SELECT id FROM users WHERE status = 'pending' AND ${DOMAIN_SQL} = ? ORDER BY id LIMIT 1`),
+    divertCompanyApplicants: db.prepare(`UPDATE users SET approval_by = 'org', org_admin_candidate = 0 WHERE status = 'pending' AND ${DOMAIN_SQL} = ?`),
+    orgPending: db.prepare(`SELECT * FROM users WHERE status = 'pending' AND approval_by = 'org' AND ${DOMAIN_SQL} = ? ORDER BY created_at, id`),
+    orgSettings: db.prepare('SELECT * FROM org_settings WHERE domain = ?'),
+    setOrgSettings: db.prepare(`INSERT INTO org_settings (domain, auto_approve, updated_at, updated_by) VALUES (?, ?, ?, ?)
+      ON CONFLICT(domain) DO UPDATE SET auto_approve = excluded.auto_approve, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+    orgActiveIds: db.prepare(`SELECT id FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ?`),
+    // 사람 찾기: 같은 회사(공개 메일 도메인 제외)의 쓸 수 있는 사람
+    orgUsers: db.prepare(`SELECT * FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ? AND (name LIKE ? OR email LIKE ? OR title LIKE ?) ORDER BY name LIMIT ?`),
+    // 이 사람이 볼 수 있는 사람(본인, 같은 회사, 팀 공간을 함께 쓰는 사람, 방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람).
+    // 전체 워크스페이스는 모두가 들어가 있어 세지 않습니다(다른 회사 사람이 보이지 않게).
+    // 옛 서비스 봇 계정 줄(users.bot_room)은 누구에게도 "볼 수 있는 사람"이 아닙니다(초대·1:1 대화·사람 찾기에 나오지 않음).
+    visibleIds: db.prepare(`SELECT id FROM (SELECT $me AS id
+      UNION SELECT id FROM users WHERE $org != '' AND ${DOMAIN_SQL} = $org
+      UNION SELECT b.user_id FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
+        WHERE a.user_id = $me AND s.is_default = 0 AND s.deleted_at IS NULL
+      UNION SELECT b.user_id FROM members a JOIN members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id JOIN spaces s ON s.id = r.space_id
+        WHERE a.user_id = $me AND s.deleted_at IS NULL
+      UNION SELECT target_id FROM user_lookups WHERE user_id = $me AND at > $since AND $lookups = 1)
+      WHERE id = $me OR id NOT IN (SELECT id FROM users WHERE bot_room IS NOT NULL)`),
+    putLookup: db.prepare('INSERT INTO user_lookups (user_id, target_id, at) VALUES (?, ?, ?) ON CONFLICT(user_id, target_id) DO UPDATE SET at = excluded.at'),
+    purgeLookups: db.prepare('DELETE FROM user_lookups WHERE at < ?'),
+
+    artifacts: db.prepare('SELECT a.*, u.name AS updated_by_name FROM artifacts a JOIN users u ON u.id = a.updated_by WHERE a.room_id = ? ORDER BY a.id'),
+    artifact: db.prepare('SELECT * FROM artifacts WHERE id = ?'),
+    insertArtifact: db.prepare('INSERT INTO artifacts (room_id, body, key_version, status, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)'),
+    updateArtifact: db.prepare('UPDATE artifacts SET body = ?, key_version = ?, status = ?, updated_by = ?, updated_at = ? WHERE id = ?'),
+    deleteArtifact: db.prepare('DELETE FROM artifacts WHERE id = ?'),
+
+    // 할 일: 순서(sort)대로, 같으면 올린 순서대로
+    tasks: db.prepare('SELECT t.*, u.name AS owner_name FROM tasks t JOIN users u ON u.id = t.owner_id WHERE t.room_id = ? ORDER BY t.sort, t.id'),
+    task: db.prepare('SELECT * FROM tasks WHERE id = ?'),
+    taskWaitReceipt: db.prepare('SELECT question_id FROM task_wait_receipts WHERE user_id = ? AND room_id = ? AND task_id = ? AND client_id = ?'),
+    insertTaskWaitReceipt: db.prepare('INSERT INTO task_wait_receipts (user_id, room_id, task_id, client_id, question_id) VALUES (?, ?, ?, ?, ?)'),
+    insertTask: db.prepare("INSERT INTO tasks (room_id, stage_id, owner_id, body, key_version, status, by_ai, sort, created_at, updated_at, stage_seq, created_by) VALUES (?, ?, ?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?)"),
+    updateTask: db.prepare('UPDATE tasks SET body = ?, key_version = ?, status = ?, question_id = ?, sort = ?, updated_at = ?, done_at = ?, stage_seq = ?, owner_id = ?, created_by = ?, revision = revision + 1 WHERE id = ? AND revision = ?'),
+    stageTasks: db.prepare("SELECT COUNT(*) FILTER (WHERE status != 'dropped') AS n, COALESCE(MAX(sort), 0) AS top FROM tasks WHERE room_id = ? AND stage_id = ?"),
+    // 끝나지 않은 할 일 수. 중지된 계정이 맡은 것은 아무도 끝낼 수 없으니 세지 않습니다(넘기기를 막지 않게).
+    openTasks: db.prepare("SELECT COUNT(*) AS n FROM tasks t JOIN users u ON u.id = t.owner_id WHERE t.room_id = ? AND t.stage_id = ? AND t.status IN ('todo', 'doing', 'waiting') AND u.status = 'active'"),
+    ownerTaskHead: db.prepare("SELECT COALESCE(MAX(id),0) AS id FROM tasks WHERE room_id = ? AND stage_id = ? AND stage_seq = ? AND owner_id = ? AND status != 'dropped'"),
+    stageTaskCounts: db.prepare("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status IN ('todo', 'doing', 'waiting')) AS open, COUNT(*) FILTER (WHERE status IN ('todo', 'doing', 'waiting') AND owner_id = ?3) AS mine FROM tasks WHERE room_id = ?1 AND stage_id = ?2 AND status != 'dropped'"),
+    // "이 단계에서 할 일 없음" 표시(AI가 판단하는 단계에서 구성원마다 하나)
+    passes: db.prepare('SELECT p.*, u.name AS user_name FROM stage_passes p JOIN users u ON u.id = p.user_id WHERE p.room_id = ? ORDER BY p.created_at, p.user_id'),
+    putPass: db.prepare(`INSERT INTO stage_passes (room_id, stage_id, user_id, body, key_version, by_ai, created_at, stage_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(room_id, stage_id, user_id) DO UPDATE SET body = excluded.body, key_version = excluded.key_version, by_ai = excluded.by_ai, created_at = excluded.created_at, stage_seq = excluded.stage_seq`),
+    deletePass: db.prepare('DELETE FROM stage_passes WHERE room_id = ? AND stage_id = ? AND user_id = ?'),
+    deletePassesOf: db.prepare('DELETE FROM stage_passes WHERE room_id = ? AND user_id = ?'),
+    // 이번 방문(stage_seq)에서 그 단계에 올린 내 할 일('안 함' 제외)
+    myStageTasks: db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE room_id = ? AND stage_id = ? AND owner_id = ? AND status != 'dropped' AND stage_seq = ?"),
+    setFlow: db.prepare('UPDATE rooms SET flow = ?, updated_at = ? WHERE id = ?'),
+    // 단계에 (다시) 들어옴: 들어온 때를 적고 번호를 올립니다.
+    enterStage: db.prepare('UPDATE rooms SET stage_at = ?, stage_seq = stage_seq + 1 WHERE id = ?'),
+    touchStage: db.prepare('UPDATE rooms SET stage_at = ? WHERE id = ?'),
+    dropTasksOf: db.prepare("UPDATE tasks SET status = 'dropped', question_id = NULL, updated_at = ?, revision = revision + 1 WHERE room_id = ? AND owner_id = ? AND status IN ('todo', 'doing', 'waiting')"),
+    setStage: db.prepare('UPDATE rooms SET stage = ?, updated_at = ?, stage_at = ?, stage_seq = stage_seq + 1 WHERE id = ?'),
+    // "내 차례가 된 단계"를 볼 방: 내가 구성원인, 보관되지 않은 기능 개발 방(지운 공간 제외)
+    turnRooms: db.prepare(`SELECT r.*, s.name AS space_name FROM rooms r JOIN spaces s ON s.id = r.space_id
+      JOIN members me ON me.room_id = r.id AND me.user_id = ?1 JOIN space_members sm ON sm.space_id = r.space_id AND sm.user_id = ?1
+      WHERE r.kind = 'feature' AND r.flow = 1 AND r.archived = 0 AND r.stage IS NOT NULL AND s.deleted_at IS NULL ORDER BY r.updated_at DESC LIMIT 200`),
+
+    decisions: db.prepare(`SELECT d.*, u.name AS decided_by_name,
+      CASE WHEN rq.deleted = 0 AND json_extract(rq.meta, '$.decisionKind') IN ('tech', 'review') THEN json_extract(rq.meta, '$.decisionKind') END AS request_decision_kind
+      FROM decisions d JOIN users u ON u.id = d.decided_by LEFT JOIN messages rq ON rq.id = d.request_id
+      WHERE d.room_id = ? AND d.outcome NOT IN ('superseded', 'closed') ORDER BY d.id`),
+    decisionByRequest: db.prepare(`SELECT d.*, u.name AS decided_by_name,
+      CASE WHEN rq.deleted = 0 AND json_extract(rq.meta, '$.decisionKind') IN ('tech', 'review') THEN json_extract(rq.meta, '$.decisionKind') END AS request_decision_kind
+      FROM decisions d JOIN users u ON u.id = d.decided_by LEFT JOIN messages rq ON rq.id = d.request_id WHERE d.request_id = ?`),
+    insertDecisionAnswerSnapshot: db.prepare(`INSERT INTO decision_answer_snapshots
+      (request_id, room_id, message_id, author_id, body, key_version, body_rev, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+    decisionAnswerSnapshot: db.prepare('SELECT * FROM decision_answer_snapshots WHERE request_id = ?'),
+    deleteDecisionAnswerSnapshot: db.prepare('DELETE FROM decision_answer_snapshots WHERE message_id = ?'),
+    questionStamp: db.prepare(`SELECT body_rev AS bodyRev, edited_at AS editedAt, json_extract(meta,'$.needsDecision') AS needsDecision
+      FROM messages WHERE id = ? AND room_id = ? AND kind = 'question'`),
+    questionDecisionRows: db.prepare(`SELECT rq.id, rq.kind, rq.meta, rq.created_at, rq.thread_id, rq.target_user_id, json_extract(rq.meta, '$.questionId') AS question_id, d.outcome
+      FROM messages rq LEFT JOIN decisions d ON d.request_id = rq.id
+      WHERE rq.room_id = ? AND rq.kind = 'decision_request' AND rq.deleted = 0
+        AND json_extract(rq.meta, '$.questionId') IN (SELECT value FROM json_each(?))
+      ORDER BY json_extract(rq.meta, '$.questionId'), rq.id`),
+    insertDecision: db.prepare('INSERT INTO decisions (room_id, request_id, body, key_version, outcome, decided_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    openRequestsForQuestion: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request'
+      AND json_extract(m.meta, '$.questionId') = ? AND m.target_user_id = ? AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
+    // 이 사람이 이 질문으로 받은 판정 요청 가운데 이미 끝난 것(판정했거나 방을 나가 닫힌 것)이 있는지. 새 답으로 바뀌어 닫힌 것(superseded)은 빼고 봅니다.
+    settledRequestForQuestion: db.prepare(`SELECT 1 AS x FROM messages m JOIN decisions d ON d.request_id = m.id AND d.outcome != 'superseded'
+      WHERE m.room_id = ? AND m.kind = 'decision_request' AND json_extract(m.meta, '$.questionId') = ? AND m.target_user_id = ? LIMIT 1`),
+    openRequests: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request'
+      AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id) ORDER BY m.id`),
+    openRequestsOf: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request' AND m.target_user_id = ?
+      AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
+  };
+
+  // 가입 시 확인한 열쇠에만 기본 공간 자격을 발급합니다. pending 증명은 별도의 승인 전에는 사용할 수 없습니다.
+  const recordSignup = (spaceId, user) => {
+    if (!proofKey) return;
+    const proof = signupProof(proofKey, user.status, spaceId, user);
+    q.insertSignupDefaultGrant.run(user.id, spaceId, user.public_key, user.sign_public_key, proof, now());
+  };
+  const verifiedSignupGrant = (spaceId, user, phase = 'active') => {
+    if (!proofKey || user.must_change || user.status !== phase || !q.space.get(spaceId)?.is_default) return false;
+    const row = q.signupDefaultGrant.get(user.id);
+    return !!row && !row.revoked_at && row.space_id === spaceId &&
+      row.public_key === user.public_key && row.sign_public_key === user.sign_public_key &&
+      matchesSignupProof(row.proof, signupProof(proofKey, phase, spaceId, user));
+  };
+
+  // ---------- 실시간 중계 ----------
+  // 보낼 수 있는 소켓인지: 열려 있고 세션이 아직 만료되지 않았어야 합니다.
+  // 만료 시각이 지났으면 보내지 않고 바로 닫습니다(30초마다 도는 점검을 기다리는 사이에 글이 새지 않게).
+  function live(ws) {
+    if (ws.readyState !== 1) return false;
+    if (ws.exp > Date.now() && !pendingAccountDeletions.has(ws.userId)) return true;
+    shut(ws, 4401, 'session_ended');
+    return false;
+  }
+  // 소켓을 닫습니다. 닫는 인사에 답하지 않는 상대는 1초 뒤에 그냥 끊습니다(답을 30초 기다리며 붙어 있지 않게).
+  function shut(ws, code, reason) {
+    try { ws.close(code, reason); } catch {}
+    setTimeout(() => ws.terminate(), 1000).unref();
+  }
+  // 소켓으로 보내기. DB 트랜잭션(tx) 안에서는 바로 보내지 않고 모아 두었다가, 커밋한 뒤에 보냅니다(되돌린 변경을 앱에 알리지 않게).
+  let txSends = null;
+  function wsSend(ws, text) {
+    if (txSends) txSends.push([ws, text]);
+    else ws.send(text);
+  }
+  // 트랜잭션 안이면 커밋한 뒤에, 아니면 바로 부릅니다(되돌린 변경으로 폰 알림이 가지 않게).
+  function afterCommit(fn) {
+    if (txSends) txSends.push([null, fn]);
+    else fn();
+  }
+  // 내 메모 한 줄(평문은 번호·판·고정·때만, 글은 잠긴 채)
+  const memoOut = (r) => ({ id: r.id, sealed: r.sealed, rev: r.rev, pinned: !!r.pinned, createdAt: r.created_at, updatedAt: r.updated_at });
+  // 잠긴 메모 글의 모양: "s1.memo.<판>." 으로 시작하는 10조각(app/core/sealed.mjs), 상한 MEMO_SEALED_MAX
+  function memoSealed(body, rev) {
+    if (typeof body !== 'string' || !body || body.length > MEMO_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '메모가 없거나 너무 길어요.');
+    const head = body.split('.', 3);
+    if (head[0] !== 's1' || head[1] !== 'memo' || head[2] !== String(rev) || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 메모의 모양이 맞지 않아요.');
+  }
+  function sendTo(userId, payload) {
+    const set = sockets.get(userId);
+    if (!set) return;
+    const text = JSON.stringify(payload);
+    for (const ws of set) if (live(ws)) wsSend(ws, text);
+  }
+  // 방 구성원 번호는 메모리에 두고, 구성원이 바뀔 때만 다시 읽습니다(이벤트마다 DB 를 읽지 않게).
+  // 함께 두는 값: 구성원마다 "이 번호보다 큰 글만 받음"(from_id, 방에 들어온 때의 마지막 글 번호).
+  const memberIdCache = new Map();
+  const memberFloorCache = new Map();
+  function memberFloors(roomId) {
+    let floors = memberFloorCache.get(roomId);
+    if (!floors) {
+      floors = new Map(q.memberIds.all(roomId).map((r) => [r.user_id, r.from_id || 0]));
+      memberFloorCache.set(roomId, floors);
+    }
+    return floors;
+  }
+  function memberIds(roomId) {
+    let ids = memberIdCache.get(roomId);
+    if (!ids) {
+      ids = new Set(memberFloors(roomId).keys());
+      memberIdCache.set(roomId, ids);
+    }
+    return ids;
+  }
+  // 이 사람이 이 방에서 받을 수 있는 글의 시작점. 이 번호보다 큰 글만 줍니다(들어오기 전의 글은 줄도 내용도 주지 않음).
+  // 구성원이 아니면 글을 하나도 주지 않습니다(방 자체를 볼 수 없어 visibleRoom 에서 먼저 막힙니다).
+  const NO_MESSAGES = Number.MAX_SAFE_INTEGER;
+  function floorOf(roomId, userId) {
+    const from = memberFloors(roomId).get(userId);
+    return from === undefined ? NO_MESSAGES : from;
+  }
+  // 이 사람이 이 글(DB 의 줄)을 받을 수 있는지. 스레드 댓글은 원글로 봅니다(들어오기 전의 원글에 뒤에 달린 댓글도 받지 않음).
+  // 판정 요청·판정 글은 그 글이 가리키는 질문도 받을 수 있어야 합니다(linkedOk 와 같은 규칙).
+  const linkedQuestion = (m) => (['decision_request', 'decision'].includes(m.kind) ? Number((typeof m.meta === 'string' ? JSON.parse(m.meta || '{}') : m.meta || {}).questionId) || 0 : 0);
+  const canRead = (m, userId, floor = floorOf(m.room_id, userId)) => {
+    const linked = linkedQuestion(m);
+    return (m.thread_id || m.id) > floor && (!linked || linked > floor);
+  };
+  // 판정 기록(방의 상태)을 이 사람에게 줄지: 들어온 뒤에 생긴 요청인데 그 질문은 들어오기 전의 글이면 주지 않습니다(요청 글을 주지 않는 것과 같게).
+  // 들어오기 전에 생긴 요청의 판정 기록은 지금처럼 방의 상태로 줍니다.
+  // 1:1 대화는 들어올 사람이 없어 시작점이 "대화 나가기"에서만 올라갑니다. 그 앞의 판정 기록은 지운 대화의 일부라 주지 않습니다(canRead 그대로).
+  const recordOk = (request, userId) => !request || (isDm(q.room.get(request.room_id)) ? canRead(request, userId) : !(request.id > floorOf(request.room_id, userId)) || canRead(request, userId));
+  // fromId: 새로 들어오는 사람이면 지금까지의 마지막 글 번호(그 뒤의 글부터 받음). 방을 만들 때부터 있는 사람은 0.
+  // 이미 구성원이면 역할과 AI 만 바뀌고 시작점은 그대로입니다. 나갔다 다시 들어오면 새 줄이라 다시 들어온 때부터입니다.
+  // chosen: 본인이 이 방의 AI(안 씀 포함)를 정했는지(members.ai_chosen). 한 번 올라가면 내려가지 않습니다. 초대·다시 열기로 생기는 줄은 false.
+  // lastId: 읽은 자리와 스레드 바닥(그때의 마지막 글 번호. 이전 글이 안 읽은 글로 쏟아지지 않게). fromId: 이 번호보다 큰 글만 줍니다(0 이면 처음 글부터).
+  function setMember(roomId, userId, role, ai, lastId, at, fromId = 0, chosen = false) {
+    const floor = Math.max(lastId, fromId);
+    for (const ws of sockets.get(userId) || []) {
+      const ad = ws.aiMention.get(roomId);
+      if (ad && ad.provider !== ai) {
+        ws.aiMention.delete(roomId);
+        publishedMentionStatus.delete(`${userId}:${roomId}`);
+      }
+    }
+    q.upsertMember.run(roomId, userId, role, ai, floor, at, fromId, floor, chosen ? 1 : 0);
+    memberIdCache.delete(roomId);
+    memberFloorCache.delete(roomId);
+  }
+  // 1:1 대화 나가기: 이 사람의 시작점(from_id)을 올립니다. 구성원은 그대로이고 그 번호까지의 글은 줄도 내용도 주지 않습니다.
+  // 읽음 위치·스레드 읽음 자리도 함께 올려 지운 대화가 안 읽은 수에 남지 않게 합니다.
+  function clearMember(roomId, userId, fromId) {
+    q.clearMember.run(fromId, roomId, userId);
+    memberFloorCache.delete(roomId);
+  }
+  function removeMember(roomId, userId) {
+    q.deleteMember.run(roomId, userId);
+    q.wsDelete.run(roomId, userId); // 나간 대화의 작업 공간 줄(앱의 작업 공간 폴더는 그 Mac 에 남아요)
+    // 대화방 게임: 모집·진행·멈춤 판에서 나감으로 처리하고(주인 넘겨받기·규칙 모듈 onLeave), 심판이었으면 기다리던 일을 멈춰요(games.js).
+    games.onMemberRemoved(roomId, userId);
+    publishedMentionStatus.delete(`${userId}:${roomId}`);
+    for (const ws of sockets.get(userId) || []) ws.aiMention.delete(roomId);
+    memberIdCache.delete(roomId);
+    memberFloorCache.delete(roomId);
+    // 서비스 봇: 나간 사람의 봇은 그 방에서 빠지고, 방이 비면 남은 봇도 빠져요(svcBots.js onMemberRemoved)
+    svc.onMemberRemoved(roomId, userId);
+  }
+  // 공간 구성원(쓸 수 있는 계정만)도 메모리에 둡니다. 지운 공간은 구성원이 없는 것으로 봅니다(아무도 못 들어감).
+  const spaceIdCache = new Map();
+  function spaceIds(spaceId) {
+    let ids = spaceIdCache.get(spaceId);
+    if (!ids) {
+      ids = new Set(q.spaceMemberIds.all(spaceId ?? 0).map((r) => r.user_id));
+      spaceIdCache.set(spaceId, ids);
+    }
+    return ids;
+  }
+  const inSpace = (spaceId, userId) => spaceIds(spaceId).has(userId);
+  // 이벤트는 방 구성원 가운데 방이 속한 공간의 구성원에게만 보냅니다(방 구성원으로 남아 있어도 공간에서 빠졌으면 받지 못함).
+  function audience(roomId) {
+    const inside = spaceIds(q.room.get(roomId)?.space_id);
+    return new Set([...memberIds(roomId)].filter((id) => inside.has(id)));
+  }
+  function broadcastRoom(roomId, event, data) {
+    for (const id of audience(roomId)) sendTo(id, { type: 'event', roomId, event, data });
+  }
+  // 입력 중 표시와 AI 진행 상황은 그 방을 보고 있는 화면에만 보냅니다.
+  function broadcastViewers(roomId, event, data) {
+    const text = JSON.stringify({ type: 'event', roomId, event, data });
+    for (const uid of audience(roomId)) for (const ws of sockets.get(uid) || []) if ((ws.viewing === roomId || ws.views?.has(roomId)) && live(ws)) wsSend(ws, text);
+  }
+  // 글이 실린 이벤트(새 글, 고친 글)를 받을 사람: 방 구성원 가운데 그 글이 올라오기 전부터 있던 사람(공간 구성원)만.
+  // 그 글 뒤에 들어온 사람에게는 보내지 않습니다. messageId 는 그 글의 번호(스레드 댓글이면 원글 번호)입니다.
+  function readersOf(roomId, messageId) {
+    const inside = spaceIds(q.room.get(roomId)?.space_id);
+    return [...memberFloors(roomId)].filter(([id, from]) => from < messageId && inside.has(id)).map(([id]) => id);
+  }
+  // 새 메시지·고친 메시지: 잠긴 글 전체를 그대로 보냅니다(잠긴 글은 앞부분만 잘라 보낼 수 없습니다).
+  function broadcastMessage(roomId, m, event = 'message.created', replyRecipient = null) {
+    // 봇 글이면 글쓴이의 봇 별칭을 함께 실어요(대화 목록 미리보기가 구성원 줄 없이도 봇 이름을 같게 씀)
+    // 서비스 봇 글(meta.svcBot)은 봇 이름으로 보이므로 주인의 별칭을 싣지 않아요(실으면 별칭을 먼저 보는 화면이 사람의 봇 이름으로 보임)
+    const botAlias = m.authorIsAi && m.authorId && !m.meta?.svcBot ? q.personalBot.get(m.authorId)?.alias : '';
+    if (botAlias) m = { ...m, authorBotAlias: botAlias };
+    const text = JSON.stringify({ type: 'event', roomId, event, data: m });
+    // 판정 요청·판정 글은 그 질문을 받을 수 있는 사람에게만(질문 번호가 더 앞이므로 그 번호로 거릅니다).
+    const linked = ['decision_request', 'decision'].includes(m.kind) ? Number(m.meta?.questionId) || 0 : 0;
+    const personal = replyRecipient ? JSON.stringify({ type: 'event', roomId, event, data: { ...m, replyToMe: true } }) : text;
+    // 넘기기 카드의 시도 표(G2): 글쓴이(봇 주인)의 기기에만 붙여 보내요(다른 구성원에게 가는 글에는 없음)
+    const ownerToken = m.authorIsAi && m.authorId && m.meta?.botHandoff ? handoffTokenOf(m.id) : '';
+    const ownerText = ownerToken ? JSON.stringify({ type: 'event', roomId, event, data: { ...m, meta: { ...m.meta, botHandoff: { ...m.meta.botHandoff, token: ownerToken } } } }) : '';
+    const group = !isDm(q.room.get(roomId));
+    for (const id of readersOf(roomId, linked || m.threadId || m.id)) {
+      const sessions = sockets.get(id);
+      if (!sessions?.size) continue;
+      const blocked = m.authorId && m.kind !== 'system' && q.hasBlock.get(id, m.authorId);
+      const hiddenDecision = m.decision?.decidedBy && q.hasBlock.get(id, m.decision.decidedBy);
+      let payload = id === replyRecipient ? personal : ownerText && id === m.authorId ? ownerText : text;
+      if (blocked || hiddenDecision || (m.threadRoot && q.hasBlocks.get(id))) {
+        let data = id === replyRecipient ? { ...m, replyToMe: true } : m;
+        if (hiddenDecision) data = { ...data, decision: { ...m.decision, body: '', keyVersion: 0 } };
+        if (blocked) data = group ? concealMessage(m) : { ...m, blockedByViewer: true };
+        if (m.threadRoot) data = { ...data, threadRoot: { id: m.threadRoot.id, thread: messageOut(m.threadRoot.id, id).thread } };
+        payload = JSON.stringify({ type: 'event', roomId, event, data });
+      }
+      for (const ws of sessions) if (live(ws)) wsSend(ws, payload);
+    }
+  }
+  // 판정 기록이 생겼다는 이벤트: 방을 보는 사람 가운데 그 기록을 받을 수 있는 사람에게만 보냅니다(recordOk).
+  function broadcastDecision(roomId, requestId) {
+    const request = q.message.get(requestId);
+    const decision = q.decisionByRequest.get(requestId);
+    for (const id of audience(roomId)) if (recordOk(request, id)) {
+      sendTo(id, { type: 'event', roomId, event: 'decision.created', data: decisionOut(decision, id) });
+    }
+  }
+  // 글에 달린 것의 변화(반응): 그 글을 받을 수 있는 구성원의 모든 앱에 보냅니다(그 방을 앞에 띄워 두지 않았어도).
+  // 받을 사람은 새 글과 같습니다(readersOf): 그 글 뒤에 들어온 사람과 참여하지 않은 사람에게는 보내지 않습니다.
+  function broadcastToReaders(roomId, messageId, event, data) {
+    const text = JSON.stringify({ type: 'event', roomId, event, data });
+    for (const id of readersOf(roomId, messageId)) for (const ws of sockets.get(id) || []) if (live(ws)) wsSend(ws, text);
+  }
+  // 고정된 글 목록: 방 구성원의 모든 앱에, 그 사람이 받을 수 있는 글만 추려 보냅니다(그 방을 앞에 띄워 두지 않았어도).
+  function broadcastPins(roomId) {
+    for (const uid of audience(roomId)) {
+      let text = null;
+      for (const ws of sockets.get(uid) || []) {
+        if (!live(ws)) continue;
+        text ??= JSON.stringify({ type: 'event', roomId, event: 'pins.changed', data: pinsOut(roomId, floorOf(roomId, uid), uid) });
+        wsSend(ws, text);
+      }
+    }
+  }
+  // 한 사람이 앱을 여러 개 켰을 수 있으므로, AI 상태는 켜 둔 앱들의 상태를 모아서 정합니다.
+  // 이 사람이 켜 둔 앱 가운데 작업 흐름을 지원하는 것이 있는지. 예전 앱은 AI 상태만 알리고 흐름에는 응답하지 못합니다.
+  // 앱이 연결되면 flow_capable 을 한 번 알립니다(흐름 상태 flow_status 를 보낸 소켓도 지원하는 것으로 봄).
+  // 폰(client 'mobile')은 AI 를 돌리지 않으므로 작업 흐름의 판정에서 뺍니다(docs/mobile-design.md 1.3). 사람의 접속 표시(presence)는 폰도 셉니다.
+  // macOnline: AI 를 맡을 수 있는 앱(Mac)이 하나라도 켜져 있는지. flowAppOf: 켜 둔 Mac 앱이 작업 흐름을 지원하는지(폰만 켰으면 Mac 이 켜질 때까지 기다림, 예전 앱 아님).
+  const macOnline = (userId) => { for (const ws of sockets.get(userId) || []) if (!ws.mobile) return true; return false; };
+  const flowAppOf = (userId) => { let mac = false; for (const ws of sockets.get(userId) || []) { if (ws.mobile) continue; if (ws.flowCapable) return true; mac = true; } return !mac; };
+  function effectiveAiStatus(userId, roomId) {
+    let best = 'offline';
+    for (const ws of sockets.get(userId) || []) {
+      const st = ws.ai?.get(roomId);
+      if (st === 'busy') return 'busy';
+      if (st === 'online') best = 'online';
+    }
+    return best;
+  }
+  // 채널 멘션은 현재 방에 연결된 앱이 같은 공급자를 실제로 준비했다고 광고한 경우에만 허용합니다.
+  // 예전 앱은 공급자 광고가 없으므로 일반 AI 상태는 유지하되 멘션 상태는 offline으로 둡니다.
+  function effectiveAiMentionStatus(userId, roomId, provider, device = null) {
+    if (!provider || provider === 'none') return 'offline';
+    let result = 'offline';
+    for (const ws of sockets.get(userId) || []) {
+      const ad = ws.aiMention.get(roomId);
+      if (!live(ws) || ad?.provider !== provider || (device && device !== ad.device)) continue;
+      if (ad.status === 'online') return 'online';
+      if (ad.status === 'busy') result = 'busy';
+    }
+    return result;
+  }
+  // 이 대화에서 봇 호출을 받을 준비가 된 기기가 모두 새 호출 표기(@별칭·@○○님의 봇)를 아는 앱인지(ai_status 의 botMention).
+  // 옛 Mac 앱은 글 속의 "@○○님의 AI" 만 알아봐서, 하나라도 옛 앱이면 false 로 알려 부르는 앱이 옛 표기를 넣게 해요. 준비된 기기가 없으면 true.
+  function botMentionOf(userId, roomId, provider) {
+    if (!provider || provider === 'none') return true;
+    for (const ws of sockets.get(userId) || []) {
+      const ad = ws.aiMention.get(roomId);
+      if (live(ws) && ad?.provider === provider && !ad.bot) return false;
+    }
+    return true;
+  }
+  // AI 가 꺼짐으로 보이는 까닭: 앱은 켜져 있는데 AI 가 준비되지 않았을 때 그 앱이 알려 준 것입니다
+  // ('folder' 참고할 폴더를 고르지 않았거나 찾을 수 없음, 'ai' 이 Mac 에서 그 AI 를 실행할 수 없음). 앱이 꺼져 있으면 빈 값입니다.
+  // 질문을 보내는 사람에게 "앱을 켜면 조사해요"가 아니라 실제 까닭을 알려 주는 데만 씁니다. 저장하지 않고 연결된 앱의 값만 봅니다.
+  // 'manual': 준비는 됐지만(online) 남의 질문에 AI를 바로 쓰지 않도록 해 둔 앱. 준비된 앱이 모두 그럴 때만 알립니다
+  // (하나라도 바로 조사하는 앱이 있으면 그 앱이 맡으므로 빈 값). 질문한 사람에게 "곧 조사해요" 대신 "확인한 뒤 답해요"를 보이는 데 씁니다.
+  function aiWhyOf(userId, roomId) {
+    let why = '';
+    let manual = false;
+    for (const ws of sockets.get(userId) || []) {
+      const st = ws.ai?.get(roomId);
+      // 조사 중(busy)인 앱도 같습니다: 내가 누른 질문 하나만 조사하는 중이면 'manual' 을 그대로 알려, 조사하지 않는 다른 질문이 "조사 중"으로 보이지 않게 합니다.
+      if (st === 'busy' || st === 'online') {
+        if (ws.aiWhy?.get(roomId) === 'manual') manual = true;
+        else return '';
+      }
+      if (st === 'offline') why ||= ws.aiWhy?.get(roomId) || '';
+    }
+    return manual ? 'manual' : why;
+  }
+  // 내 AI의 흐름 상태(할 일 정리 중·제안 확인 대기·작업 중·결과 확인 대기)와 그 할 일. 저장하지 않고 연결된 앱이 알려 준 값만 봅니다
+  // (앱이 꺼지면 사라짐). 같은 사람이 앱을 여러 개 켰으면 값을 알려 준 앱 가운데 하나의 것을 씁니다.
+  function flowOf(userId, roomId) {
+    for (const ws of sockets.get(userId) || []) {
+      const f = ws.flow?.get(roomId);
+      if (f) return f;
+    }
+    return null;
+  }
+  const publishedFlow = new Map(); // `${userId}:${roomId}` → 마지막으로 방에 알린 값(바뀔 때만 알리게)
+  // 그 방에서 "내 AI 참여"를 어떻게 정했는지(앱이 알려 준 값: 'on'·'off'·'unset'. 알린 적이 없으면 ''). DB 에 두지 않습니다.
+  function flowAutoOf(userId, roomId) {
+    // 같은 계정으로 켠 앱이 여럿이고 값이 다르면: 하나라도 켜 두었으면 켜짐, 아니면 처음 찾은 값
+    let found = '';
+    for (const ws of sockets.get(userId) || []) {
+      const v = ws.flowAuto?.get(roomId);
+      if (v === 'on') return 'on';
+      if (v && !found) found = v;
+    }
+    return found;
+  }
+  function publishFlow(userId, roomId) {
+    const f = flowOf(userId, roomId);
+    const auto = flowAutoOf(userId, roomId);
+    const key = `${userId}:${roomId}`;
+    const text = f || auto ? `${f?.flow || ''}:${f?.taskId ?? ''}:${auto}` : '';
+    if ((publishedFlow.get(key) || '') === text) return;
+    if (text) publishedFlow.set(key, text);
+    else publishedFlow.delete(key);
+    broadcastRoom(roomId, 'member.flow', { userId, flow: f?.flow || '', flowTaskId: f?.taskId ?? null, flowAuto: auto, flowAt: f?.at || null });
+  }
+  const publishedWhy = new Map(); // `${userId}:${roomId}` → 마지막으로 방에 알린 까닭(까닭만 바뀌어도 알리게)
+  const publishedMentionStatus = new Map(); // `${userId}:${roomId}` → 멘션용 공급자 준비 상태
+  function memberAiStatus(userId, roomId) {
+    const provider = q.member.get(roomId, userId)?.ai || 'none';
+    const why = aiWhyOf(userId, roomId);
+    return { userId, aiStatus: effectiveAiStatus(userId, roomId), aiMentionStatus: effectiveAiMentionStatus(userId, roomId, provider), botMention: botMentionOf(userId, roomId, provider), ...(why ? { aiWhy: why } : {}) };
+  }
+  function publishAiStatus(userId, roomId) {
+    const data = memberAiStatus(userId, roomId);
+    const { aiStatus: status, aiMentionStatus: mentionStatus, aiWhy: why = '' } = data;
+    const key = `${userId}:${roomId}`;
+    const whyChanged = (publishedWhy.get(key) || '') !== why;
+    if (why) publishedWhy.set(key, why);
+    else publishedWhy.delete(key);
+    const changed = q.setAiStatus.run(status, roomId, userId, status).changes || whyChanged;
+    const mentionKey = `${mentionStatus}:${data.botMention}`;
+    if (changed || mentionKey !== (publishedMentionStatus.get(key) || 'offline:true')) {
+      if (mentionKey === 'offline:true') publishedMentionStatus.delete(key); else publishedMentionStatus.set(key, mentionKey);
+      broadcastRoom(roomId, 'member.status', data);
+    }
+  }
+  function roomRow(roomId) {
+    const r = q.room.get(roomId);
+    return { id: r.id, spaceId: r.space_id, title: r.title, description: r.description, kind: r.kind, visibility: r.visibility, stage: r.stage, flow: !!r.flow, archived: !!r.archived, updatedAt: r.updated_at, stageAt: r.stage_at || null, createdBy: r.created_by, memberCount: q.memberCount.get(roomId).n };
+  }
+  // 지금 그 방을 볼 수 있는 사람인지: 방이 속한 공간의 구성원이면서 방 구성원이어야 합니다.
+  function canSeeRoom(roomId, userId) {
+    const room = q.room.get(roomId);
+    return !!room && inSpace(room.space_id, userId) && memberIds(roomId).has(userId);
+  }
+  // 방에 관한 알림(data.roomId 가 있는 것)은 지금 그 방을 볼 수 있는 사람에게만 보냅니다.
+  // 질문한 뒤 공간에서 빠졌거나 방에서 나간 사람에게 답·판정 알림이 따라가지 않게, 이 한 곳에서 막습니다.
+  // 방과 관계없는 알림(가입 신청, 공간에 넣음 등)은 그대로 갑니다.
+  // 받는 사람이 알림을 끈 방이면 muted 를 붙입니다(앱이 멘션·질문·판정 요청과 내 질문의 답·내 판정 결과·내 글의 댓글만 알리게).
+  // 어느 글에 관한 알림이면(data.messageId) 그 글을 받을 수 있는 사람에게만 보냅니다(들어오기 전의 글은 알리지 않음).
+  function notifyUser(userId, kind, data) {
+    if (data.roomId && !canSeeRoom(data.roomId, userId)) return;
+    if (data.roomId && data.messageId && !(floorOf(data.roomId, userId) < (data.threadId || data.messageId))) return;
+    if (data.roomId && data.messageId) {
+      const about = q.message.get(data.messageId);
+      if (about && (!canRead(about, userId) || (about.author_id && q.hasBlock.get(userId, about.author_id)))) return;
+    }
+    const muted = data.roomId ? !!q.pref.get(userId, data.roomId)?.muted : false;
+    const text = JSON.stringify({ type: 'notify', kind, ...data, ...(muted ? { muted: true } : {}) });
+    // 외부 확인 요청은 Mac 최근 알림에 쌓고, 폰은 푸시를 받아 봇 화면을 열어요.
+    for (const ws of sockets.get(userId) || []) if (live(ws) && (kind !== 'svc_ext_ask' || !ws.mobile)) wsSend(ws, text);
+    queuePush(userId, kind, data);
+  }
+  // ---------- 폰 알림(푸시) ----------
+  // notifyUser 의 알림과 폰 전용 새 메시지 알림(chat)을 Apple·Google 로 보냅니다(docs/mobile-design.md 6절).
+  // 대화 본문은 서버가 모르므로 싣지 않고, 제목은 채널 이름(다이렉트 메시지면 보낸 사람), 본문은 종류 문구, 배지는 안 읽은 수입니다.
+  const pushOn = !!(push?.ios || push?.android);
+  const pushSender = (device) => push?.[device.platform];
+  const pushTimers = new Set();
+  const later = (fn, ms) => {
+    const t = setTimeout(() => { pushTimers.delete(t); try { fn(); } catch (e) { logLine('error', 'push_failed', { err: errInfo(e) }); } }, ms);
+    t.unref();
+    pushTimers.add(t);
+  };
+  function pushPrefsOf(userId) {
+    let v = {};
+    try { v = JSON.parse(q.pushPrefs.get(userId)?.push || '{}'); } catch {}
+    return { ...PUSH_DEFAULTS, ...(v && typeof v === 'object' ? v : {}) };
+  }
+  // 방해 금지 시간인지: 사용자가 고른 시간대(tz)의 시각으로 봅니다. from > to 면 자정을 넘는 시간(예: 22:00~08:00)입니다.
+  function inQuiet(prefs, at = Date.now()) {
+    if (!prefs.quiet) return false;
+    let hm;
+    try { hm = new Intl.DateTimeFormat('en-GB', { timeZone: prefs.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at); } catch { return false; }
+    const { from, to } = prefs.quiet;
+    return from < to ? hm >= from && hm < to : hm >= from || hm < to;
+  }
+  // Mac 앱이 최근 1분 안에 입력이 있었다고 알렸는지({ type: 'active' })
+  const macActive = (userId) => [...(sockets.get(userId) || [])].some((ws) => !ws.mobile && ws.activeAt && Date.now() - ws.activeAt < MAC_ACTIVE_MS);
+  // 그 세션의 폰이 앞에 있고 그 채널을 보고 있는지: 뒤로 갈 때 앱이 보낸 view(background)와 최근 활동 시각을 함께 봅니다.
+  const watching = (userId, sid, roomId) => [...(sockets.get(userId) || [])].some((ws) => ws.sid === sid && ws.mobile && ws.readyState === 1 && !ws.background
+    && ws.viewing === roomId && Date.now() - (ws.seenAt || 0) < FRONT_MS);
+  // 그 알림의 메시지를 이미 읽었는지(다른 기기에서 읽음). 메시지가 없는 알림은 읽음을 따지지 않습니다.
+  function alreadyRead(userId, data) {
+    if (!data.roomId || !data.messageId) return false;
+    const m = q.member.get(data.roomId, userId);
+    if (!m) return true;
+    if (data.threadId && data.threadId !== data.messageId) return Math.max(q.threadRead.get(userId, data.threadId)?.last_read_id || 0, m.thread_floor || 0) >= data.messageId;
+    return (m.last_read_id || 0) >= data.messageId;
+  }
+  // 알림의 보낸이: 봇이 보낸 것이면 봇 이름(별칭, 없으면 "○○님의 봇", app/core/botName.mjs 와 같은 규칙)과 fromBot.
+  // 앱은 fromBot 이면 봇 이름에 조사를 붙여 보여요("도우미가 답했어요"). 옛 앱은 from 만 읽어요.
+  // 서비스 봇 글이면(svcName: 서버가 확인한 meta.svcBot.name) 봇 이름 그대로와 fromSvc(앱이 "서비스 봇" 꼬리표를 붙임). 주인 이름·별칭은 쓰지 않아요.
+  function senderOf(userId, name, bot, svcName = '') {
+    if (!bot) return { from: name };
+    if (svcName) return { from: svcName, fromBot: true, fromSvc: true };
+    const alias = userId ? q.personalBot.get(userId)?.alias : '';
+    return { from: alias || `${name}님의 봇`, fromBot: true };
+  }
+  function pushContent(userId, kind, data, room) {
+    const title = room ? (isDm(room) ? String(data.from || dmOf(room, userId).name) : room.title) : (data.spaceName || 'ohabout');
+    const body = (PUSH_TEXT[kind] || (() => '새 알림이 있어요'))(data);
+    const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
+      ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
+      // 서비스 봇 알림: 폰이 누르면 그 봇 자세히·승인 시트로 가요(mobile/src/ui/pushRoute.js)
+      ...(Number.isSafeInteger(data.botId) ? { botId: data.botId } : {}), ...(Number.isSafeInteger(data.runId) ? { runId: data.runId } : {}) };
+    return { title, body, badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : '' };
+  }
+  // 알림을 보낼지 정해 보냅니다. 트랜잭션 안에서 불리면 커밋한 뒤에(되돌린 변경을 알리지 않게), 요청 처리가 끝난 다음 차례에 합니다.
+  function queuePush(userId, kind, data) {
+    if (!pushOn) return;
+    afterCommit(() => later(() => pushNow(userId, kind, data, false), 0));
+  }
+  function pushNow(userId, kind, data, deferred) {
+    if (pendingAccountDeletions.has(userId)) return;
+    const devices = q.pushDevicesOf.all(userId, now()).filter(pushSender);
+    if (!devices.length) return;
+    const prefs = pushPrefsOf(userId);
+    if (!prefs.enabled) return;
+    const room = data.roomId ? q.room.get(data.roomId) : null;
+    if (data.roomId && (!room || !canSeeRoom(room.id, userId))) return;
+    if (data.messageId) {
+      const about = q.message.get(data.messageId);
+      if (!about || about.deleted || !canRead(about, userId) || (about.author_id && q.hasBlock.get(userId, about.author_id))) return;
+    }
+    const muted = room ? !!q.pref.get(userId, room.id)?.muted : false;
+    if (kind === 'chat') {
+      if (muted || (!isDm(room) && prefs.scope !== 'all')) return;
+    } else if (muted && !PUSH_ALWAYS.includes(kind) && !(kind === 'thread' && data.own)) return;
+    if (inQuiet(prefs)) return;
+    if (deferred) {
+      if (alreadyRead(userId, data)) return;
+    } else if (prefs.deferToMac && macActive(userId)) {
+      // Mac 을 쓰는 중: 2분 미뤘다가 그사이 읽지 않았으면 보냅니다.
+      later(() => pushNow(userId, kind, data, true), pushDeferMs);
+      return;
+    }
+    const targets = devices.filter((d) => !(room && watching(userId, d.session_key, room.id)));
+    if (!targets.length) return;
+    const msg = pushContent(userId, kind, data, room);
+    for (const d of targets) {
+      badgeSent.set(badgeKey(d), msg.badge);
+      const scope = { ...msg.data, recipientId: userId, notificationSession: d.notification_session };
+      const preview = d.preview_version === 1 && data.messageId && ['chat', 'mention', 'reply', 'thread', 'question', 'answer', 'decision_request'].includes(kind);
+      deliverPush(d, preview ? { ...msg, preview: true, data: { ...scope, previewVersion: 1 } } : { ...msg, data: scope }, 0);
+    }
+  }
+  // ---------- 앱 아이콘 배지
+  // 폰 알림에 실은 배지(안 읽은 수)는 읽어도 그대로 남으므로, 읽음이 바뀌면 그 사람의 iPhone 에 배지 수만 바꾸는 소리 없는 알림을 보냅니다.
+  // 같은 사람의 읽음이 잇따르면 badgeGapMs 에 한 번만, 그때의 수로 보냅니다. 기기에 마지막으로 보낸 수와 같으면 보내지 않습니다.
+  // Android 는 알림을 띄우지 않고 숫자만 바꿀 수 없어 보내지 않습니다(알림 창의 알림을 지우면 숫자도 줄어듦).
+  const badgeSent = new Map(); // 기기(push_devices 의 번호와 토큰) → 마지막으로 보낸 배지 수
+  const badgeKey = (d) => `${d.id}:${d.token}`;
+  const badgeAt = new Map(); // 사람 → 마지막으로 배지를 보낸 시각
+  const badgeWait = new Set(); // 배지 보내기를 기다리는 사람
+  function queueBadge(userId) {
+    if (!push?.ios?.sendBadge) return;
+    afterCommit(() => {
+      if (badgeWait.has(userId)) return;
+      badgeWait.add(userId);
+      later(() => { badgeWait.delete(userId); badgeNow(userId); }, Math.max(0, (badgeAt.get(userId) || 0) + badgeGapMs - Date.now()));
+    });
+  }
+  function badgeNow(userId) {
+    const devices = q.pushDevicesOf.all(userId, now()).filter((d) => d.platform === 'ios' && pushSender(d)?.sendBadge);
+    if (!devices.length) return;
+    const n = q.unreadTotal.get(userId).n;
+    const targets = devices.filter((d) => badgeSent.get(badgeKey(d)) !== n);
+    if (!targets.length) return;
+    badgeAt.set(userId, Date.now());
+    for (const d of targets) {
+      badgeSent.set(badgeKey(d), n);
+      // 다시 시도하지 않습니다(늦게 닿은 옛 수가 새 수를 덮지 않게). 실패하면 다음 읽음이나 알림 때 다시 맞춥니다.
+      Promise.resolve().then(() => pushSender(d).sendBadge({ token: d.token, badge: n })).then((r) => {
+        if (r?.status === 'ok') return;
+        badgeSent.delete(badgeKey(d));
+        if (r?.status === 'gone') {
+          q.dropPushToken.run(d.token);
+          logLine('info', 'push_token_dropped', { platform: d.platform, user: d.user_id, reason: r.reason || '' });
+          return;
+        }
+        logLine('warn', 'push_badge_failed', { platform: d.platform, user: d.user_id, reason: r?.reason || String(r?.status) });
+      }, (e) => {
+        badgeSent.delete(badgeKey(d));
+        logLine('warn', 'push_badge_failed', { platform: d.platform, user: d.user_id, err: errInfo(e) });
+      });
+    }
+  }
+  // 한 기기로 보내기. 다시 보낼 만한 실패는 pushRetryMs 간격으로 다시 시도하고, 더는 쓸 수 없는 토큰은 지웁니다. 로그에 토큰은 남기지 않습니다.
+  function deliverPush(d, msg, attempt) {
+    if (pendingAccountDeletions.has(d.user_id)) return;
+    if (attempt && msg.data.messageId) {
+      const about = q.message.get(msg.data.messageId);
+      if (!about || about.deleted || (about.author_id && q.hasBlock.get(d.user_id, about.author_id))) return;
+    }
+    const cur = q.pushDevice.get(d.id);
+    const sender = cur && pushSender(cur);
+    if (!sender || cur.token !== d.token) return; // 그사이 로그아웃했거나 토큰이 바뀜
+    Promise.resolve().then(() => sender.send({ token: d.token, ...msg })).then((r) => {
+      const status = r?.status;
+      if (status === 'ok') return;
+      if (status === 'gone') {
+        q.dropPushToken.run(d.token);
+        logLine('info', 'push_token_dropped', { platform: d.platform, user: d.user_id, reason: r.reason || '' });
+        return;
+      }
+      if (status === 'retry' && attempt < pushRetryMs.length) { later(() => deliverPush(d, msg, attempt + 1), pushRetryMs[attempt]); return; }
+      logLine('warn', 'push_failed', { platform: d.platform, user: d.user_id, reason: r?.reason || String(status), tries: attempt + 1 });
+    }, (e) => {
+      if (attempt < pushRetryMs.length) { later(() => deliverPush(d, msg, attempt + 1), pushRetryMs[attempt]); return; }
+      logLine('warn', 'push_failed', { platform: d.platform, user: d.user_id, err: errInfo(e), tries: attempt + 1 });
+    });
+  }
+  // 감사 기록 한 줄. actor 는 한 사람, target 은 당한 사람, space 는 관련 공간입니다.
+  function audit(actor, action, { target = null, space = null, detail = '' } = {}) {
+    // 이름은 겹칠 수 있어 메일도 함께 남깁니다(같은 이름으로 바꾼 사람과 구분).
+    q.insertAudit.run(now(), actor?.id ?? null, actor?.name || '', action, target?.id ?? null, target?.name || '', space?.id ?? null, space?.name || '', String(detail || ''), actor?.email || '', target?.email || '');
+  }
+  const AUDIT_TEXT = {
+    'space.join_self': (a) => `${a.actor_name} 님이 구성원이 아니던 ‘${a.space_name}’ 워크스페이스에 스스로 들어갔어요.`,
+    'space.member_add': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ‘${a.space_name}’ 워크스페이스에 추가했어요.`,
+    'space.member_remove': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ‘${a.space_name}’ 워크스페이스에서 내보냈어요.`,
+    'space.leave_self': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스에서 나갔어요.`,
+    'space.delete': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스를 삭제했어요.`,
+    'space.restore': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스를 되살렸어요.`,
+    'user.reset_password': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 비밀번호를 재설정했어요.`,
+    'user.recover_password': (a) => `${a.target_name} 님이 이메일로 비밀번호를 복구했어요.`,
+    'user.approve': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 가입을 승인했어요.`,
+    'user.reject': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 가입 신청을 거절했어요.`,
+    'user.disable': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 사용을 중지했어요.`,
+    'user.enable': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 다시 사용할 수 있게 했어요.`,
+    'user.admin_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 서버 관리자로 지정했어요.`,
+    'user.admin_revoke': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 서버 관리자에서 해제했어요.`,
+    'settings.approval_off': (a) => `${a.actor_name} 님이 가입할 때 관리자 승인 받기를 껐어요.`,
+    'settings.approval_on': (a) => `${a.actor_name} 님이 가입할 때 관리자 승인 받기를 켰어요.`,
+    'settings.question_context_off': (a) => `${a.actor_name} 님이 질문 조사 때 최근 메시지 참고를 서버 전체에서 막았어요.`,
+    'settings.question_context_on': (a) => `${a.actor_name} 님이 질문 조사 때 최근 메시지 참고를 다시 허용했어요.`,
+    'login.account_locked': (a) => `${a.detail} 계정에 틀린 로그인이 이어져 새 주소의 로그인을 10분 막았어요.`,
+    'org.settings': (a) => `회사 관리자 ${a.actor_name} 님이 가입 승인 설정을 바꿨어요(${a.detail}).`,
+    'signup.org_auto': (a) => `${a.actor_name} 님(${a.detail})이 회사 관리자 승인 없이 가입했어요(회사의 가입 승인이 꺼져 있었음).`,
+    'signup.auto': (a) => `${a.actor_name} 님(${a.detail})이 승인 없이 가입했어요(가입 승인이 꺼져 있었음).`,
+    'signup.code_sent': () => '가입 확인 번호를 메일로 보냈어요(받는 주소는 해시로만 남김).',
+    'org.admin_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 회사 관리자로 지정했어요.`,
+    'org.admin_revoke': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 회사 관리자에서 해제했어요.`,
+    'org.sub_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 서브 관리자로 정했어요.`,
+    'org.sub_revoke': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 서브 관리자에서 해제했어요.`,
+    'org.approve': (a) => `회사 관리자 ${a.actor_name} 님이 ${a.target_name} 님의 가입을 승인했어요.`,
+    'org.reject': (a) => `회사 관리자 ${a.actor_name} 님이 ${a.target_name} 님의 가입 신청을 거절했어요.`,
+    'room.delete': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스의 채널 ‘${a.detail}’을 삭제했어요.`,
+    'room.purge_empty': (a) => `서버를 켤 때 ‘${a.space_name}’ 워크스페이스의 구성원이 없는 채널(채널 번호 ${a.detail})을 정리했어요.`,
+    'room.reopen': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스의 빈 채널 ‘${a.detail}’을 다시 열었어요.`,
+  };
+  const auditOut = (a) => ({
+    id: a.id, at: a.at, action: a.action, actorId: a.actor_id, actorName: a.actor_name, actorEmail: a.actor_email || '', targetId: a.target_id, targetName: a.target_name, targetEmail: a.target_email || '',
+    spaceId: a.space_id, spaceName: a.space_name, detail: a.detail, text: (AUDIT_TEXT[a.action] || (() => a.action))(a),
+  });
+  // 옛 앱(0.3.0 까지)인지: 새 앱은 요청마다 X-Room-Proto 헤더를 보냅니다. /api/health 가 올라온 앱 버전을 알릴지 정하는 데만 씁니다.
+  const isLegacy = (req) => !(Number(req.headers['x-room-proto']) >= PROTO_THREADS);
+  // 1:1 대화는 방 이름 대신 상대 이름을 보여 줍니다.
+  const isDm = (room) => room?.kind === 'dm';
+  function dmOf(room, userId) {
+    if (!isDm(room)) return null;
+    const peer = q.dmPeer.get(room.id, userId);
+    return peer ? { userId: peer.id, name: peer.name, ...profileOf(peer) } : { userId: null, name: '(알 수 없음)' };
+  }
+  function dmContactBlocked(room, userId) {
+    if (!isDm(room) || !room.dm_key) return false;
+    const [a, b] = room.dm_key.split(':').map(Number);
+    return !!q.pairBlocked.get(userId, userId === a ? b : a);
+  }
+  const dmUnavailable = () => new HttpError(409, 'dm_unavailable', '이 사용자와 다이렉트 메시지를 주고받을 수 없어요.');
+  const titleFor = (room, userId) => (isDm(room) ? dmOf(room, userId).name : room.title);
+  const notifyTitle = (room) => (isDm(room) ? '다이렉트 메시지' : room.title);
+  function requireNotDm(room, what) {
+    if (isDm(room)) throw new HttpError(400, 'dm_room', `다이렉트 메시지에서는 ${what} 수 없어요.`);
+  }
+
+  // 프록시(nginx 등) 뒤에서는 TRUST_PROXY 에 프록시 수를 적어야 사람마다 다른 IP 로 봅니다.
+  // X-Forwarded-For 는 클라이언트가 마음대로 적어 보낼 수 있으므로, 믿는 프록시가 붙인 값(오른쪽에서 프록시 수만큼)만 씁니다.
+  // 접속 상대가 프록시 주소(trustedProxies)가 아니면 직접 연결로 보고 헤더를 무시합니다.
+  const warnedPeers = new Set();
+  function fromProxy(req) {
+    if (!proxyHops) return false;
+    const peer = normIp(req.socket.remoteAddress);
+    if (proxySet.has(peer) || proxySet.has('*')) return true;
+    if (req.headers['x-forwarded-for'] && !warnedPeers.has(peer) && warnedPeers.size < 50) {
+      warnedPeers.add(peer);
+      console.warn(`X-Forwarded-For를 무시했어요: 접속 상대 ${peer} 가 믿는 프록시 목록(TRUSTED_PROXY_IPS)에 없어요.`);
+    }
+    return false;
+  }
+  function clientIp(req) {
+    const peer = normIp(req.socket.remoteAddress);
+    if (!fromProxy(req)) return peer;
+    const list = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return list.length ? normIp(list[Math.max(0, list.length - proxyHops)]) : peer;
+  }
+  // 설치 안내와 설치 스크립트에 넣을 서버 주소. PUBLIC_URL 이 있으면 그것만 쓰고, 없으면 Host 를 엄격히 검사해서 씁니다.
+  // X-Forwarded-Proto 는 믿는 프록시가 보낸 "https" 일 때만 반영합니다(그 밖의 값은 스크립트에 들어가지 않음).
+  function originOf(req) {
+    if (publicOrigin) return publicOrigin;
+    const host = String(req.headers.host || '');
+    if (host.length > 255 || !HOST_RE.test(host)) throw new HttpError(400, 'bad_host', '주소(Host)가 올바르지 않아요.');
+    const secure = !!tls || (fromProxy(req) && String(req.headers['x-forwarded-proto'] || '').trim().toLowerCase() === 'https');
+    return `${secure ? 'https' : 'http'}://${host.toLowerCase()}`;
+  }
+
+  // ---------- 서버 설정 ----------
+  // 가입할 때 관리자 승인을 받을지(기본은 받음). meta 표에 두어 서버를 다시 켜도 그대로입니다.
+  // 회사 메일 도메인(ALLOWED_DOMAIN)을 정하지 않은 서버는 승인을 끌 수 없고, 꺼져 있던 값도 켜진 것으로 봅니다
+  // (메일을 보내지 않아 주소의 주인인지 확인할 수 없으므로, 도메인 제한마저 없으면 아무나 들어옵니다).
+  // 공개 모드(인터넷에 열린 서버)에서는 도메인이 있어도 끌 수 없습니다(그 도메인 메일 주소를 적기만 하면 누구나 들어오므로).
+  const approvalLocked = publicMode || !allowedDomain;
+  const allowedDomains = String(allowedDomain || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean);
+  const signupApproval = () => approvalLocked || q.metaGet.get('signup_approval')?.value !== '0';
+  // 가입 요청 횟수 제한: 접속 주소(IP)마다 1시간에 SIGNUP_LIMIT 번. 서버를 다시 켜면 처음부터 셉니다.
+  const signupTimes = new Map(); // ip -> number[]
+  function checkSignupRate(ip) {
+    if (!rateLimit) return;
+    const t = Date.now();
+    const list = (signupTimes.get(ip) || []).filter((x) => t - x < SIGNUP_WINDOW_MS);
+    if (list.length >= SIGNUP_LIMIT) {
+      throw new HttpError(429, 'signup_limited', `가입은 1시간에 ${SIGNUP_LIMIT}번까지예요. 조금 뒤 다시 시도해 주세요.`);
+    }
+    list.push(t);
+    signupTimes.set(ip, list);
+  }
+  // 서버 관리자의 차단 스위치: 끄면 어느 방도 질문 조사 때 방의 최근 대화를 참고하지 않습니다(기본은 허용, 방마다 따로 켜야 동작).
+  const questionContextAllowed = () => q.metaGet.get('question_context_allowed')?.value !== '0';
+  const adminSettings = () => ({ signupApproval: signupApproval(), questionContextAllowed: questionContextAllowed(), allowedDomain, publicMode, pendingUsers: q.pendingUsers.get().n });
+
+  // ---------- 계정 ----------
+  // client·device: 로그인한 앱이 알려 준 기기 종류('mac'·'mobile')와 이름(기기 목록에 보임). 폰 세션은 14일 뒤 끝나고, 쓸 때마다 늘어납니다.
+  function newSession(userId, { client = 'mac', device = '' } = {}) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const t = now();
+    const exp = new Date(Date.now() + (client === 'mobile' ? MOBILE_IDLE_DAYS : SESSION_DAYS) * 864e5).toISOString();
+    q.insertSession.run(sessionKey(token), userId, t, exp, client, device, t); // DB 에는 토큰의 SHA-256만 둡니다.
+    return token;
+  }
+  // 폰 알림이 어느 로그인으로 갔는지 확인하는 값. 로그인 토큰과 별도로 발급한 기기 목록 번호입니다.
+  function sessionUser(session) {
+    const user = selfUser(session);
+    return session.s_client === 'mobile' ? { ...user, notificationSession: session.s_sid } : user;
+  }
+  function loginResult(token, user) {
+    return { token, user: sessionUser(q.session.get(sessionKey(token))), keys: accountKeys(user) };
+  }
+  // 로그인·소켓 인증 요청의 기기 종류와 이름. client 를 주지 않은 앱(지금의 Mac 앱)은 'mac' 입니다.
+  function clientOf(b) {
+    if (b.client !== undefined && !CLIENTS.includes(b.client)) throw new HttpError(400, 'bad_client', '기기 종류가 맞지 않아요.');
+    return { client: b.client || 'mac', device: cutVisible(stripHidden(typeof b.device === 'string' ? b.device : '', ' ').replace(/\s+/g, ' ').trim(), 60) };
+  }
+  // 세션을 썼다고 적습니다(1분에 한 번만 씀). 폰 세션은 만료를 지금부터 14일 뒤로 늘리되 로그인한 때부터 30일을 넘기지 않습니다.
+  // row: { s_key, s_client, s_created, s_seen, expires_at } 모양(q.session 의 줄). 늘어난 만료는 그 세션의 소켓에도 바로 반영합니다(live).
+  function touchSession(row, userId) {
+    const t = Date.now();
+    if (row.s_seen && t - Date.parse(row.s_seen) < TOUCH_MS) return row.expires_at;
+    let exp = row.expires_at;
+    if (row.s_client === 'mobile') exp = new Date(Math.min(Date.parse(row.s_created) + MOBILE_MAX_DAYS * DAY_MS, t + MOBILE_IDLE_DAYS * DAY_MS)).toISOString();
+    q.touchSession.run(new Date(t).toISOString(), exp, row.s_key);
+    for (const ws of sockets.get(userId) || []) if (ws.sid === row.s_key) ws.exp = Date.parse(exp);
+    return exp;
+  }
+  // 세션 하나를 끝냅니다: DB 에서 지우고, 그 세션으로 열어 둔 소켓도 끊습니다.
+  function endSession(key, reason) {
+    q.deleteSession.run(key);
+    for (const set of sockets.values()) for (const ws of set) if (ws.sid === key) ws.close(4401, reason);
+  }
+  // 열려 있는 소켓의 세션이 아직 유효한지 확인합니다(로그아웃·만료·계정 중지 뒤에 소켓만 남지 않게).
+  function checkSessions() {
+    const t = now();
+    for (const set of sockets.values()) {
+      for (const ws of set) {
+        const s = q.sessionAlive.get(ws.sid);
+        if (!s || s.status !== 'active' || s.expires_at < t) { shut(ws, 4401, 'session_ended'); continue; }
+        // 열려 있는 소켓도 쓰는 중으로 칩니다(폰 세션 연장). 다른 소켓·요청이 늘린 만료도 여기서 맞춥니다.
+        ws.exp = Date.parse(touchSession({ s_key: ws.sid, s_client: s.client, s_created: s.created_at, s_seen: s.last_seen, expires_at: s.expires_at }, ws.userId));
+      }
+    }
+  }
+  // 옛 방식(비밀번호를 그대로 보내는) 요청이 오면 받지 않고 업데이트를 알립니다.
+  function refuseOldBody(b, ...names) {
+    if (names.some((n) => b[n] !== undefined)) throw new HttpError(426, 'update_required', UPDATE_REQUIRED);
+  }
+  // 앱이 올린 로그인용 값·소금값·세기의 모양을 확인하고, 보관할 값으로 바꿉니다. 비밀번호 길이 같은 규칙은 앱이 확인합니다(서버는 비밀번호를 모름).
+  function loginValues(b) {
+    const n = b.kdfN;
+    const ok = KDF_SALT_RE.test(String(b.kdfSalt ?? '')) && Number.isInteger(n) && n >= KDF_MIN_N && n <= KDF_MAX_N && !(n & (n - 1)) && LOGIN_KEY_RE.test(String(b.loginKey ?? ''));
+    if (!ok) throw new HttpError(400, 'bad_account_keys', BAD_KEYS);
+    return { hash: loginHash(b.loginKey), salt: b.kdfSalt, n };
+  }
+  // 공개 열쇠 두 개(대화 열쇠를 받는 X25519, 건넨 열쇠에 서명하는 Ed25519)와 잠긴 개인 열쇠 두 개의 모양을 확인합니다.
+  // 쓸 수 없는 공개 열쇠(차수가 낮은 점)는 받지 않습니다. 그런 열쇠가 계정에 남으면 다른 구성원의 앱이 새 열쇠를 만들다 걸립니다.
+  function keyPairValues(b) {
+    const shaped = [b.publicKey, b.signPublicKey].every((v) => PUBLIC_KEY_RE.test(String(v ?? ''))) && [b.encPrivateKey, b.encSignKey].every((v) => ENC_PRIVATE_RE.test(String(v ?? '')));
+    if (!shaped) throw new HttpError(400, 'bad_account_keys', BAD_KEYS);
+    if (!usablePublicKey(b.publicKey) || !usableSignKey(b.signPublicKey)) throw new HttpError(400, 'weak_account_keys', '사용할 수 없는 계정 정보예요. 비밀번호를 다시 정해 주세요.');
+    return { publicKey: b.publicKey, encPrivateKey: b.encPrivateKey, signPublicKey: b.signPublicKey, encSignKey: b.encSignKey };
+  }
+  // 로그인용 값 확인. 없는 계정이어도 같은 계산을 해서, 응답 시간으로 가입한 메일인지 알 수 없게 합니다.
+  function verifyLogin(user, loginKey) {
+    const given = typeof loginKey === 'string' ? loginKey : '';
+    const same = safeEqual(loginHash(given), user && String(user.login_hash).length === 71 ? user.login_hash : loginHash('no-such-user'));
+    return !!user && same && LOGIN_KEY_RE.test(given);
+  }
+  // 로그인한 앱에 돌려주는 내 열쇠: 공개 열쇠와, 열쇠 푸는 값으로 잠근 개인 열쇠(앱이 비밀번호로 풉니다).
+  const accountKeys = (u) => ({ publicKey: u.public_key, encPrivateKey: u.enc_private_key, signPublicKey: u.sign_public_key, encSignKey: u.enc_sign_key });
+  // 로그인 전에 앱이 비밀번호 계산에 쓸 소금값·세기를 내줍니다. 없는 메일에도 그 메일로 늘 같은 가짜 값을 내주어,
+  // 이 응답으로는 가입한 메일인지 알 수 없게 합니다. 가짜 값은 서버만 아는 값(meta 의 prelogin_secret)으로 만들어 서버를 다시 켜도 같습니다.
+  let preloginSecret = '';
+  function prelogin(b, ip = '') {
+    const email = clean(b.email, 120).toLowerCase();
+    hit(`prelogin:${ip}`, LIM.loginsPerMinutePerIp * 2, '요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.');
+    const user = q.userByEmail.get(email);
+    if (user) return { kdfSalt: user.kdf_salt, kdfN: user.kdf_n };
+    if (!preloginSecret) {
+      preloginSecret = q.metaGet.get('prelogin_secret')?.value || crypto.randomBytes(32).toString('hex');
+      q.metaSet.run('prelogin_secret', preloginSecret);
+    }
+    return { kdfSalt: crypto.createHmac('sha256', preloginSecret).update(email).digest('hex').slice(0, 32), kdfN: q.commonKdfN.get()?.n || KDF_DEFAULT_N };
+  }
+  // 로그인 잠금: (메일, 접속 주소)로 10분에 8번, 접속 주소와 상관없이 계정 하나에 10분에 LIM.accountFailures 번.
+  // 계정 단위 잠금은 남이 여러 주소에서 일부러 틀려 본인의 로그인을 막는 데 쓰일 수 있어서,
+  // 그 계정으로 로그인에 성공한 적이 있는 접속 주소는 계정 단위 잠금에서 빼 줍니다(그 주소도 10분에 8번 제한은 그대로).
+  const lockNoted = new Map(); // email -> 감사 기록에 남긴 마지막 시각
+  function requireNotLocked(email, ip, message) {
+    const since = new Date(Date.now() - 10 * 60e3).toISOString();
+    if (q.failures.get(email, ip, since).n >= 8) throw new HttpError(429, 'locked', message);
+    if (q.accountFailures.get(email, since).n >= LIM.accountFailures && !q.knownLogin.get(email, ip)) {
+      // 관리자가 알 수 있게 감사 기록에 남깁니다(계정마다 10분에 한 번, 있는 계정만).
+      const target = q.userByEmail.get(email);
+      if (target && Date.now() - (lockNoted.get(email) || 0) > 10 * 60e3) {
+        lockNoted.set(email, Date.now());
+        audit(null, 'login.account_locked', { target, detail: email });
+      }
+      throw new HttpError(429, 'locked', '로그인 시도가 많아 잠시 막았어요. 10분 뒤 다시 시도해 주세요.');
+    }
+  }
+  // 비밀번호가 맞았을 때: 이 접속 주소에서 센 실패만 지우고(다른 주소에서 틀린 횟수는 그대로 둠), 이 주소를 기억합니다.
+  function passwordOk(email, ip) {
+    q.clearFailuresAt.run(email, ip);
+    q.rememberLogin.run(email, ip, now());
+  }
+
+  // 가입 메일 주소의 모양과 도메인 제한(ALLOWED_DOMAIN, 비우면 모든 도메인)
+  function signupEmail(raw) {
+    const email = clean(raw, 120).toLowerCase();
+    if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', '이메일 주소 형식이 맞지 않아요.');
+    if (allowedDomains.length && !allowedDomains.some((domain) => email.endsWith('@' + domain))) throw new HttpError(400, 'bad_domain', `허용된 회사 도메인(${allowedDomains.join(', ')}) 이메일만 가입할 수 있어요.`);
+    return email;
+  }
+  // 가입 확인 번호: 메일 주소는 해시(emailKey)로만 두고, 번호는 서버만 아는 값으로 만든 HMAC 으로만 둡니다(DB 를 읽어도 번호를 알 수 없게).
+  let codeSecret = '';
+  const emailKey = (email) => 'sha256:' + crypto.createHash('sha256').update(email).digest('hex');
+  function codeHash(email, code) {
+    if (!codeSecret) {
+      codeSecret = q.metaGet.get('signup_code_secret')?.value || crypto.randomBytes(32).toString('hex');
+      q.metaSet.run('signup_code_secret', codeSecret);
+    }
+    return crypto.createHmac('sha256', codeSecret).update(`${email}|${code}`).digest('hex');
+  }
+  const isoAt = (ms) => new Date(ms).toISOString();
+  const passwordRecovery = accountRecoveryEnabled ? createPasswordRecovery(clock) : null;
+  const availableRecovery = (user) => user?.status === 'active' && !pendingAccountDeletions.has(user.id) ? user : null;
+  function recoveryEmail(body) {
+    if (!passwordRecovery) throw new HttpError(404, 'not_found', '없는 경로예요.');
+    const email = clean(body.email, 120).toLowerCase();
+    if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', '이메일 주소 형식이 맞지 않아요.');
+    return email;
+  }
+  function sendRecoveryMail(mail) {
+    Promise.resolve().then(() => mailer.send(mail)).catch(() => logLine('warn', 'password_recovery_mail_failed'));
+  }
+  function startPasswordRecovery(body, ip) {
+    const email = recoveryEmail(body);
+    const { limited, code } = passwordRecovery.start(email, ip, availableRecovery(q.userByEmail.get(email)));
+    if (limited) throw new HttpError(429, 'recovery_limited', '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
+    if (code) sendRecoveryMail({
+      to: email, subject: `[ohabout] 비밀번호 복구 확인 번호 ${code}`,
+      text: `비밀번호 복구 확인 번호는 ${code}예요. ohabout의 복구 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`,
+    });
+    return { ok: true, expiresInSec: RECOVERY_SECONDS };
+  }
+  function startDeviceReplacement(body, ip) {
+    const email = recoveryEmail(body);
+    const user = availableRecovery(q.userByEmail.get(email));
+    const publicKey = String(body?.publicKey || '');
+    const signPublicKey = String(body?.signPublicKey || '');
+    if (!PUBLIC_KEY_RE.test(publicKey) || !PUBLIC_KEY_RE.test(signPublicKey) ||
+        !usablePublicKey(publicKey) || !usableSignKey(signPublicKey)) {
+      throw new HttpError(400, 'bad_replacement_proof', BAD_KEYS);
+    }
+    const result = passwordRecovery.deviceRequest(email, ip, user, body.code, { publicKey, signPublicKey }, body.device);
+    if (result.limited) throw new HttpError(429, 'recovery_limited', '확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
+    if (!result.valid) throw new HttpError(400, 'bad_recovery_code', '확인 번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
+    return result.request;
+  }
+  // 확인 번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
+  // 같은 메일 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소 1시간에 LIM.signupCodesPerIpHour 번까지(429 too_many_codes).
+  function requestSignupCode(b, ip = '') {
+    if (!signupCode) throw new HttpError(400, 'code_off', '이 서버는 가입 확인 번호를 사용하지 않아요. 바로 가입해 주세요.');
+    const email = signupEmail(b?.email);
+    const key = emailKey(email);
+    const t = clock();
+    q.purgeCodeSends.run(isoAt(t - DAY_MS));
+    q.purgeSignupCodes.run(isoAt(t - DAY_MS));
+    const tooMany = (message) => new HttpError(429, 'too_many_codes', message);
+    if (q.codeSendsByEmail.get(key, isoAt(t - 60e3)).n >= 1) throw tooMany('확인 번호는 1분에 한 번만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.');
+    if (q.codeSendsByEmail.get(key, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('오늘은 이 이메일로 확인 번호를 더 받을 수 없어요. 내일 다시 시도해 주세요.');
+    if (q.codeSendsByIp.get(ip, isoAt(t - 3600e3)).n >= LIM.signupCodesPerIpHour) throw tooMany('확인 번호 요청이 너무 많아요. 1시간 뒤 다시 시도해 주세요.');
+    q.addCodeSend.run(key, ip, isoAt(t));
+    if (!q.userByEmail.get(email)) {
+      const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+      q.putSignupCode.run(key, codeHash(email, code), isoAt(t + SIGNUP_CODE_SEC * 1000), isoAt(t));
+      audit(null, 'signup.code_sent', { detail: key });
+      // 처음 설정 번호: 계정이 하나도 없는 서버(첫 가입자가 앱 관리자가 됨)에서는 메일을 보내지 않고, 번호를 서버 로그에만 남깁니다.
+      // 메일을 받을 수 없는 주소(예: admin@<내 도메인>)로 첫 관리자를 만들 수 있게 하려는 것입니다. 로그는 서버 운영자만 보므로,
+      // 서버를 처음 띄운 사람만 첫 계정을 만들 수 있습니다. 첫 계정이 생기면 지금처럼 메일로만 보냅니다.
+      if (q.userCount.get().n === 0) {
+        if (typeof onBootstrapCode === 'function') onBootstrapCode({ email, code });
+        else logLine('warn', 'bootstrap_code', { code, minutes: SIGNUP_CODE_SEC / 60, note: '계정이 없는 서버의 첫 가입(앱 관리자)용 확인 번호예요. 메일은 보내지 않았어요.' });
+        return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
+      }
+      // 메일은 응답을 기다리게 하지 않고 보냅니다(보내는 데 걸리는 시간으로 계정이 있는지 드러나지 않게). 실패는 받는 주소 없이 로그에만 남깁니다.
+      Promise.resolve().then(() => mailer.send({
+        to: email,
+        subject: `[ohabout] 가입 확인 번호 ${code}`,
+        text: `ohabout 가입 확인 번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`,
+      })).catch(() => logLine('warn', 'mail_failed'));
+    }
+    return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
+  }
+  // 가입 때 확인 번호를 확인합니다. 없거나 시간이 지났거나 SIGNUP_CODE_TRIES 번 틀린 번호는 받지 않습니다(detail.left 는 남은 횟수).
+  // 맞으면 그 번호의 열쇠(emailKey)를 돌려줍니다. 번호는 가입이 끝난 뒤에 지웁니다(가입 횟수 제한에 걸려도 같은 번호로 다시 할 수 있게).
+  function checkSignupCode(email, code) {
+    const key = emailKey(email);
+    const row = q.signupCode.get(key);
+    const bad = (left) => new HttpError(400, 'bad_code', left > 0 ? `확인 번호가 맞지 않아요. ${left}번 더 넣어 볼 수 있어요.` : '확인 번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.', { left });
+    if (!row || row.expires_at <= isoAt(clock()) || row.tries >= SIGNUP_CODE_TRIES) throw bad(0);
+    const given = typeof code === 'string' ? code.trim() : typeof code === 'number' ? String(code).padStart(6, '0') : '';
+    if (!/^\d{6}$/.test(given)) throw bad(SIGNUP_CODE_TRIES - row.tries);
+    if (!safeEqual(codeHash(email, given), row.code_hash)) {
+      q.signupCodeTried.run(key);
+      throw bad(SIGNUP_CODE_TRIES - row.tries - 1);
+    }
+    return key;
+  }
+
+  // 가입: 앱이 비밀번호로 계산한 로그인용 값과, 새로 만든 열쇠 쌍(공개 열쇠 + 잠긴 개인 열쇠)을 올립니다.
+  // 메일 확인을 켠 서버(signupCode)는 POST /api/signup/code 로 받은 번호(code)도 함께 받습니다.
+  function signup(b, ip = '') {
+    refuseOldBody(b, 'password');
+    const email = signupEmail(b.email);
+    const name = cleanName(b.name);
+    if (!name) throw new HttpError(400, 'bad_name', '이름을 입력해 주세요.');
+    const login = loginValues(b);
+    const pair = keyPairValues(b);
+    // 확인 번호를 먼저 봅니다: 이미 가입한 메일에는 번호를 보내지 않으므로 여기서 막혀, 메일 확인을 켠 서버에서는 계정이 있는지 드러나지 않습니다.
+    // 번호를 틀린 요청은 아래 가입 횟수에 세지 않습니다(번호마다 틀릴 수 있는 횟수가 따로 있음).
+    const codeKey = signupCode ? checkSignupCode(email, b.code) : null;
+    // 형식이 맞는 요청만 셉니다(오타로 돌려보낸 것은 세지 않음). 이미 가입한 메일인지 묻는 요청도 셉니다.
+    checkSignupRate(ip);
+    if (q.userByEmail.get(email)) throw new HttpError(409, 'exists', '이미 가입한 이메일이에요.');
+    const first = q.userCount.get().n === 0;
+    // 처음 가입한 사람(앱 관리자)과, 승인을 꺼 둔 동안 가입한 사람은 바로 쓸 수 있습니다. 메일 도메인 제한은 위에서 그대로 적용됩니다.
+    const joinOrg = orgOf({ email });
+    // 전역 가입 승인 설정은 회사 계정의 승인 경계를 우회하지 않습니다.
+    // 첫 회사 계정과 이미 대표가 있는 회사의 추가 계정은 회사 경로를 따릅니다.
+    const companyJoin = !first && !!joinOrg;
+    const active = first || (!companyJoin && !signupApproval());
+    q.insertUser.run(email, name, cleanTitle(b.title), login.hash, login.salt, login.n, pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, active ? 'active' : 'pending', first ? 1 : 0, now());
+    if (codeKey) q.dropSignupCode.run(codeKey);
+    let user = q.userByEmail.get(email);
+    // 누가 승인하는지: 공개 메일 도메인은 앱 관리자, 회사 관리자가 없는 회사의 신청자도 앱 관리자(승인하면 그 사람이 회사 관리자가 됨),
+    // 회사 관리자가 있는 회사의 추가 가입은 그 회사에서 승인합니다.
+    const org = orgOf(user);
+    const orgAdmin = org ? q.orgRepresentative.get(org) : null;
+    if (!active) {
+      q.setApproval.run(!org || !orgAdmin ? 'app' : 'org', org && !orgAdmin ? 1 : 0, user.id);
+      user = q.userById.get(user.id);
+    }
+    // 가입한 사람은 전체 공간에만 들어갑니다. 팀 공간은 공간 관리자가 넣어 줍니다.
+    // 기본 공간 열쇠는 가입을 승인한 앱이 함께 주거나, 가입 증명을 확인한 기존 구성원의 앱이 전달합니다.
+    const defaultSpaceId = q.defaultSpace.get().id;
+    q.addSpaceMember.run(defaultSpaceId, user.id, 0, now());
+    recordSignup(defaultSpaceId, user);
+    spaceIdCache.clear();
+    // 관리자에게: 승인이 필요하면 승인 대기를, 아니면 누가 가입했는지를 알립니다. 회사 관리자가 승인할 신청이면 그 회사 관리자에게도 알립니다.
+    // 회사 관리자가 승인할 신청은 앱 관리자에게 승인 대기로 알리지 않습니다(회사 관리자에게만).
+    if (!first && (active || user.approval_by !== 'org')) for (const admin of db.prepare("SELECT id FROM users WHERE is_admin = 1 AND status = 'active'").all()) notifyUser(admin.id, active ? 'joined' : 'pending', { name: user.name });
+    if (user.approval_by === 'org') notifyOrgPending(org, user.name);
+    if (!first && active) audit(user, 'signup.auto', { detail: user.email });
+    return { user: selfUser(user) };
+  }
+
+  // 임시 비밀번호가 아직 쓸 수 있는지와, 화면에 보여 줄 재설정 정보(누가·언제·언제까지)
+  function resetInfo(user) {
+    const at = user.reset_at || null;
+    const expiresAt = at ? new Date(new Date(at).getTime() + RESET_HOURS * 3600e3).toISOString() : null;
+    return { resetBy: (user.reset_by && q.userById.get(user.reset_by)?.name) || '', resetAt: at, expiresAt, expired: !expiresAt || expiresAt < now() };
+  }
+  const RESET_EXPIRED = `임시 비밀번호는 ${RESET_HOURS}시간이 지나 만료됐어요. 관리자에게 다시 요청해 주세요.`;
+
+  function login(b, ip = '') {
+    refuseOldBody(b, 'password');
+    clientOf(b); // 기기 종류가 틀린 요청은 로그인 시도로 세지 않고 돌려보냅니다.
+    const email = clean(b.email, 120).toLowerCase();
+    hit(`login:${ip}`, LIM.loginsPerMinutePerIp, '로그인 요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.');
+    requireNotLocked(email, ip, '로그인 시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+    // 확인보다 먼저 한 번으로 세어 둡니다. 맞으면 아래에서 지웁니다.
+    q.addFailure.run(email, ip, now());
+    const user = q.userByEmail.get(email);
+    // 옛 서비스 봇 계정 줄은 로그인할 수 없어요(글쓴이 표시로만 남음).
+    if (!verifyLogin(user, b.loginKey) || pendingAccountDeletions.has(user.id) || user.bot_room) throw new HttpError(401, 'bad_login', '이메일 또는 비밀번호가 맞지 않아요.');
+    passwordOk(email, ip);
+    if (user.status === 'pending') throw new HttpError(403, 'pending', '관리자 승인을 기다리고 있어요.');
+    if (user.status !== 'active') throw new HttpError(403, 'disabled', '사용이 중지된 계정이에요. 관리자에게 문의해 주세요.');
+    // 관리자가 재설정한 임시 비밀번호로는 들어올 수 없고, 새 비밀번호를 정해야 합니다.
+    if (user.must_change) {
+      const info = resetInfo(user);
+      if (info.expired) throw new HttpError(403, 'reset_expired', RESET_EXPIRED);
+      throw new HttpError(403, 'must_change', '관리자가 비밀번호를 재설정했어요. 새 비밀번호를 정해 주세요.', { resetBy: info.resetBy, resetAt: info.resetAt, expiresAt: info.expiresAt });
+    }
+    return loginResult(newSession(user.id, clientOf(b)), user);
+  }
+
+  // 임시 비밀번호(의 로그인용 값)를 확인하고 새 비밀번호를 정합니다(로그인 전이라 메일과 임시 비밀번호로 본인을 확인).
+  // 예전 비밀번호로 잠근 개인 열쇠는 풀 수 없으므로, 앱이 새 열쇠 쌍(대화용·서명용)을 만들어 함께 올립니다. 예전 공개 열쇠로 잠가 둔
+  // 공간·방 열쇠와 예전 열쇠로 잠근 "열쇠 기억"은 더 풀 수 없어 지웁니다. 공간·방 열쇠는 그 뒤 열쇠 요청으로 다시 받는데,
+  // 열쇠 쌍이 바뀐 사람에게는 다른 구성원의 앱이 자동으로 건네지 않고 사람이 확인한 뒤에 건넵니다(임시 비밀번호를 아는 관리자가
+  // 본인 대신 여기까지 와도 열쇠를 받지 못하게). 그 판단은 서버가 아니라 각자의 앱이 합니다.
+  function finishReset(b, ip = '') {
+    refuseOldBody(b, 'tempPassword', 'newPassword');
+    clientOf(b); // 기기 종류가 틀렸으면 비밀번호를 바꾸기 전에 돌려보냅니다.
+    const email = clean(b.email, 120).toLowerCase();
+    hit(`login:${ip}`, LIM.loginsPerMinutePerIp, '요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.');
+    requireNotLocked(email, ip, '시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+    q.addFailure.run(email, ip, now()); // 로그인과 같이 먼저 세고, 다 끝나면 지웁니다.
+    const user = q.userByEmail.get(email);
+    if (!verifyLogin(user, b.tempLoginKey) || pendingAccountDeletions.has(user.id)) throw new HttpError(401, 'bad_login', '이메일 또는 임시 비밀번호가 맞지 않아요.');
+    if (user.status === 'pending') throw new HttpError(403, 'pending', '관리자 승인을 기다리고 있어요.');
+    if (user.status !== 'active') throw new HttpError(403, 'disabled', '사용이 중지된 계정이에요. 관리자에게 문의해 주세요.');
+    if (!user.must_change) throw new HttpError(400, 'no_reset', '재설정 중인 계정이 아니에요. 로그인해 주세요.');
+    if (resetInfo(user).expired) throw new HttpError(403, 'reset_expired', RESET_EXPIRED);
+    const next = loginValues(b);
+    const pair = keyPairValues(b);
+    const proof = verifyReplacementProof(user, pair, b.replacementProof);
+    // 임시 비밀번호를 그대로 다시 올린 경우(앱도 먼저 확인합니다. 소금값이 같을 때만 여기서 걸립니다).
+    if (next.hash === user.login_hash) throw new HttpError(400, 'same_password', '임시 비밀번호와 다른 비밀번호로 정해 주세요.');
+    const token = resetAccountKeys(user, next, pair, clientOf(b), { proof });
+    passwordOk(email, ip);
+    const fresh = q.userById.get(user.id);
+    return loginResult(token, fresh);
+  }
+
+  function resetAccountKeys(user, next, pair, client, { recovery = false, proof = null } = {}) {
+    return tx(() => {
+      if (user.sign_public_key !== pair.signPublicKey) {
+        q.savePreviousAuthorLookup.run(user.id, authorDeletionLookup(deletionServerId, user.id, user.sign_public_key));
+      }
+      q.setLogin.run(next.hash, next.salt, next.n, user.id);
+      q.setKeyPair.run(pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, user.id);
+      db.prepare('UPDATE users SET key_replacement_proof = ? WHERE id = ?').run(proof ? JSON.stringify(proof) : null, user.id);
+      q.setMustChange.run(0, user.id);
+      q.dropUserSpaceKeys.run(user.id);
+      q.dropUserRoomKeys.run(user.id);
+      q.dropUserKeyRequests.run(user.id);
+      q.dropTrust.run(user.id);
+      if (recovery) {
+        db.prepare('UPDATE users SET reset_at = NULL, reset_by = NULL WHERE id = ?').run(user.id);
+        q.revokeSignupDefaultGrant.run(now(), user.id);
+        q.deleteUserSessions.run(user.id);
+        q.clearFailures.run(user.email);
+        db.prepare('DELETE FROM known_logins WHERE email = ?').run(user.email);
+        audit(null, 'user.recover_password', { target: user });
+      }
+      // 키 교체와 새 내용의 암호화 번호 전환을 같은 트랜잭션으로 처리합니다.
+      for (const s of q.mySpaces.all(user.id)) markSpaceStale(s.id);
+      for (const { room_id } of q.memberRooms.all(user.id)) markRoomStale(room_id);
+      return newSession(user.id, client);
+    });
+  }
+
+  // A recovery proof is optional for legacy email/admin recovery. When present,
+  // it must be signed by the account's still-current signing key and expire soon.
+  // This is the server-side half of trusted-device replacement. Clients that do
+  // not have an old trusted device continue through the existing recovery path,
+  // while changed-key grants remain fail-closed in KeyVault.
+  function verifyReplacementProof(user, pair, proof) {
+    if (proof === undefined) return;
+    if (!proof || proof.userId !== user.id || proof.publicKey !== pair.publicKey ||
+        proof.signPublicKey !== pair.signPublicKey || typeof proof.serverId !== 'string' ||
+        proof.serverId !== deletionServerId || typeof proof.expiresAt !== 'string' ||
+        (proof.requestId !== undefined && (typeof proof.requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(proof.requestId))) ||
+        !SIGNATURE_RE.test(String(proof.signature || ''))) {
+      throw new HttpError(400, 'bad_replacement_proof', '확인된 기기에서 만든 복구 증명이 맞지 않아요.');
+    }
+    const expires = Date.parse(proof.expiresAt);
+    const nowMs = clock();
+    if (!Number.isFinite(expires) || expires <= nowMs || expires > nowMs + 15 * 60e3 ||
+        !signedBy(user.sign_public_key, replacementProofText({ serverId: proof.serverId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey, expiresAt: proof.expiresAt, requestId: proof.requestId }), proof.signature)) {
+      throw new HttpError(400, 'bad_replacement_proof', '복구 증명이 만료됐거나 확인되지 않아요.');
+    }
+    return { serverId: proof.serverId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey,
+      expiresAt: proof.expiresAt, signature: proof.signature, ...(proof.requestId ? { requestId: proof.requestId } : {}) };
+  }
+
+  function replacementOf(user) {
+    if (!user?.key_replacement_proof) return {};
+    try { return { replacementProof: JSON.parse(user.key_replacement_proof) }; } catch { return {}; }
+  }
+
+  function issueReplacementProof(req, body) {
+    const user = auth(req);
+    const pair = { publicKey: String(body?.publicKey || ''), signPublicKey: String(body?.signPublicKey || '') };
+    if (!PUBLIC_KEY_RE.test(pair.publicKey) || !PUBLIC_KEY_RE.test(pair.signPublicKey) ||
+        !usablePublicKey(pair.publicKey) || !usableSignKey(pair.signPublicKey)) {
+      throw new HttpError(400, 'bad_replacement_proof', BAD_KEYS);
+    }
+    const expiresAt = typeof body?.expiresAt === 'string' ? body.expiresAt : '';
+    const signature = typeof body?.signature === 'string' ? body.signature : '';
+    const proof = { serverId: deletionServerId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey, expiresAt, signature, ...(body?.requestId !== undefined ? { requestId: body.requestId } : {}) };
+    const verified = verifyReplacementProof(user, pair, proof);
+    if (body?.requestId !== undefined && !passwordRecovery?.approveDeviceRequest(body.requestId, user, verified)) {
+      throw new HttpError(409, 'replacement_request_stale', '이 복구 요청은 더 이상 유효하지 않아요.');
+    }
+    return { proof };
+  }
+
+  function finishPasswordRecovery(body, ip) {
+    const email = recoveryEmail(body);
+    refuseOldBody(body, 'password', 'currentPassword', 'newPassword', 'tempPassword');
+    const client = clientOf(body);
+    const user = availableRecovery(q.userByEmail.get(email));
+    const { limited, valid } = passwordRecovery.check(email, ip, user, body.code);
+    if (limited) throw new HttpError(429, 'recovery_limited', '확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
+    if (!valid) throw new HttpError(400, 'bad_recovery_code', '확인 번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
+    const next = loginValues(body);
+    const pair = keyPairValues(body);
+    const proof = verifyReplacementProof(user, pair, body.replacementProof);
+    if (proof?.requestId && !passwordRecovery.approvedDeviceRequest(proof.requestId, user, proof)) {
+      throw new HttpError(409, 'replacement_request_stale', '이 복구 요청은 더 이상 유효하지 않아요.');
+    }
+    if (next.hash === user.login_hash) throw new HttpError(400, 'same_password', '기존 비밀번호와 다른 비밀번호로 정해 주세요.');
+    if (pair.publicKey === user.public_key || pair.signPublicKey === user.sign_public_key) {
+      throw new HttpError(400, 'bad_account_keys', '새 계정 정보를 확인하지 못했어요. 복구를 다시 시도해 주세요.');
+    }
+    const token = resetAccountKeys(user, next, pair, client, { recovery: true, proof });
+    passwordRecovery.consume(email);
+    disconnectAccount(user.id, 'password_reset');
+    passwordOk(email, ip);
+    sendRecoveryMail({
+      to: email, subject: '[ohabout] 비밀번호를 복구했어요',
+      text: 'ohabout에서 새 비밀번호를 등록했으며 이전 기기의 로그인을 끝냈어요. 본인이 요청하지 않았다면 ohabout 운영자에게 알려 주세요.',
+    });
+    const fresh = q.userById.get(user.id);
+    return loginResult(token, fresh);
+  }
+
+  function requestedSession(req) {
+    const h = req.headers.authorization || '';
+    return h.startsWith('Bearer ') && h.length > 7 ? sessionKey(h.slice(7)) : '';
+  }
+  function usableSession(user) {
+    // 옛 서비스 봇 계정 줄(users.bot_room)은 글쓴이 표시로만 남아 로그인 세션을 쓰지 않아요(관리자가 비밀번호를 재설정해도 들어올 수 없게).
+    return user?.status === 'active' && user.expires_at >= now() && !pendingAccountDeletions.has(user.id) && !user.bot_room;
+  }
+  function requireSession(key) {
+    const user = key && q.session.get(key);
+    if (!usableSession(user)) throw new HttpError(401, 'unauthorized', '다시 로그인해 주세요.');
+    return user;
+  }
+  function auth(req) {
+    const user = requireSession(requestedSession(req));
+    req.userId = user.id; // 요청 로그에 남길 사용자 번호(이름·메일은 남기지 않음)
+    user.expires_at = touchSession(user, user.id);
+    // 한 사람이 보내는 요청 수를 한 곳에서 셉니다(찾기·방 목록처럼 따로 제한이 없던 요청까지).
+    hit(`req:${user.id}`, LIM.requestsPerMinute, '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.');
+    return user;
+  }
+  function accountDeletionHandoffs(user) {
+    const handoffs = [];
+    // 마지막 운영 관리자 없이 기존 서버를 그대로 두면 가입 승인과 운영 복구를 할 수 없습니다.
+    if (user.is_admin && q.adminCount.get().n === 1) handoffs.push({ kind: 'server' });
+    const domain = orgOf(user);
+    if (user.org_admin === 1 && domain && (q.orgActiveIds.all(domain).some(({ id }) => id !== user.id) || q.orgPending.all(domain).length)) {
+      handoffs.push({ kind: 'organization', domain });
+    }
+    for (const space of q.spacesNeedingAdminHandoff.all(user.id)) {
+      handoffs.push({ kind: 'workspace', spaceId: space.id, name: space.name });
+    }
+    return handoffs;
+  }
+  function eraseAccount(userId, at = now()) {
+    const email = q.userById.get(userId)?.email;
+    const joined = q.memberRooms.all(userId);
+    const associated = new Set(joined.map(({ room_id }) => room_id));
+    for (const { room_id } of db.prepare('SELECT DISTINCT room_id FROM messages WHERE author_id = ?').iterate(userId)) associated.add(room_id);
+    const spaces = q.mySpaces.all(userId);
+    // 대화방 게임: 지우기 전에 그 사람이 속한 방마다 채널에서 빠진 것과 같이 정리해요(removeMember 와 같은 길, games.onMemberRemoved).
+    // 진행·멈춤 판에서는 나감(규칙 모듈 onLeave), 모집 판에서는 빠지고 남은 첫 참가자가 맡고, 심판이면 기다리던 일을 멈춰요('gone').
+    // 이미 지운 계정이면(아래 eraseAccountData 가 false) 할 일이 없어요.
+    if (q.userById.get(userId)?.status !== 'deleted') for (const { room_id: roomId } of joined) tx(() => games.onMemberRemoved(roomId, userId));
+    // 서비스 봇: 지운 사람의 봇이 놓여 있던 방(봇·배치 줄은 eraseAccountData 가 지우고, 지운 뒤 그 방들에 알림)
+    const svcRooms = svc.roomsOfOwner(userId);
+    if (!eraseAccountData(db, userId, at, proofKey)) return false;
+    for (const roomId of svcRooms) if (q.room.get(roomId)) svc.placedChanged(roomId);
+    if (email) passwordRecovery?.consume(email);
+    memberIdCache.clear();
+    memberFloorCache.clear();
+    spaceIdCache.clear();
+    disconnectAccount(userId, 'account_deleted');
+    for (const { room_id: roomId } of joined) {
+      broadcastRoom(roomId, 'member.changed', { left: userId, memberCount: q.memberCount.get(roomId).n });
+      keysChanged(audience(roomId), 'room', roomId);
+    }
+    for (const space of spaces) {
+      keysChanged(spaceIds(space.id), 'space', space.id);
+      spaceChanged(space.id);
+    }
+    const peers = new Set([...associated].flatMap((roomId) => [...audience(roomId)]));
+    for (const uid of peers) sendTo(uid, { type: 'account.deletion.changed' });
+    return true;
+  }
+  function disconnectAccount(userId, reason) {
+    for (const ws of sockets.get(userId) || []) shut(ws, 4401, reason);
+  }
+  function applyDeletionRequest(record) {
+    const user = q.userById.get(record.user_id);
+    if (!user || user.status === 'deleted' || !matchesSignupProof(record.account, deletionIdentity(proofKey, deletionServerId, user))) {
+      pendingAccountDeletions.delete(record.user_id);
+      return 'server_removed';
+    }
+    pendingAccountDeletions.set(user.id, record);
+    try {
+      eraseAccount(user.id, record.requested_at);
+      pendingAccountDeletions.delete(user.id);
+      return 'server_removed';
+    } catch (error) {
+      disconnectAccount(user.id, 'account_deleted');
+      logLine('error', 'account_deletion_apply_failed', { userId: user.id, err: errInfo(error) });
+      return 'processing';
+    }
+  }
+  function confirmAccountDeletion(req, body) {
+    if (!accountDeletionEnabled) throw new HttpError(404, 'not_found', '없는 경로예요.');
+    refuseOldBody(body, 'password', 'currentPassword');
+    const { requestId } = body;
+    if (typeof requestId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestId)) {
+      throw new HttpError(400, 'bad_request_id', '삭제 요청 번호를 다시 만들어 주세요.');
+    }
+    const key = requestedSession(req);
+    const prior = deletionJournal.get(requestId);
+    const receipt = key && deletionReceipt(proofKey, requestId, key);
+    // 이미 받은 요청은 보내던 세션에서만 다시 조회합니다. 이 세션으로 다른 API를 열 수는 없습니다.
+    if (prior && receipt && matchesSignupProof(prior.receipt, receipt) && clock() - Date.parse(prior.requested_at) < 7 * DAY_MS) {
+      return { requestId, state: applyDeletionRequest(prior) };
+    }
+    const user = auth(req);
+    if (prior) throw new HttpError(409, 'request_id_used', '삭제 요청 번호를 다시 만들어 주세요.');
+    // 응답을 받지 못한 앱은 비밀번호를 다시 보내기 전에 접수 여부만 확인합니다.
+    if (body.currentLoginKey === undefined) return { requestId, state: 'not_received' };
+    const ip = clientIp(req);
+    requireNotLocked(user.email, ip, '시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+    q.addFailure.run(user.email, ip, now());
+    if (!verifyLogin(user, body.currentLoginKey)) throw new HttpError(400, 'bad_password', '지금 비밀번호가 맞지 않아요.');
+    passwordOk(user.email, ip);
+    const handoffs = accountDeletionHandoffs(user);
+    if (handoffs.length) throw new HttpError(409, 'account_deletion_handoff', '관리자 권한을 넘긴 뒤 다시 시도해 주세요.', { handoffs });
+    const signature = body.deletionSig;
+    if (typeof signature !== 'string' || !SIGNATURE_RE.test(signature) ||
+        !signedBy(user.sign_public_key, authorDeletionText(deletionServerId, user.id, requestId), signature)) {
+      throw new HttpError(400, 'bad_deletion_signature', '계정 삭제 요청의 서명이 맞지 않아요. 다시 로그인해 주세요.');
+    }
+    if ([...issueBusy].some((id) => q.feedback.get(id)?.user_id === user.id)) {
+      throw new HttpError(409, 'account_deletion_feedback_busy', '개선 요청을 전송 중이에요. 잠시 뒤 다시 시도해 주세요.');
+    }
+    const lookup = authorDeletionLookup(deletionServerId, user.id, user.sign_public_key);
+    const exports = q.feedbackExportsOf.all(user.id).map((entry) => {
+      const originProof = entry.issue_url && feedbackExportProof(proofKey, entry.id, entry.issue_url,
+        legacyIssueOrigin(entry.body, q.feedbackFiles.all(entry.id)));
+      return { id: entry.id, issue_url: entry.issue_url, issue_tries: entry.issue_tries, originProof };
+    });
+    deletionJournal.add(requestId, user.id, deletionIdentity(proofKey, deletionServerId, user), receipt, isoAt(clock()), lookup, signature, exports,
+      q.previousAuthorLookups.all(user.id).map((row) => row.lookup));
+    return { requestId, state: applyDeletionRequest(deletionJournal.get(requestId)) };
+  }
+  function deletedAuthorProofs(req, body) {
+    auth(req);
+    const { lookups } = body;
+    if (!Array.isArray(lookups) || lookups.length > 100 ||
+        lookups.some((value) => typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value))) {
+      throw new HttpError(400, 'bad_deletion_lookups', '삭제 기록을 확인할 값이 올바르지 않아요.');
+    }
+    const proofs = [];
+    const unverified = [];
+    for (const lookup of new Set(lookups)) {
+      const proof = deletionJournal?.authorProof(lookup);
+      if (proof) proofs.push(proof);
+      else if (deletionJournal?.hasUnverifiedLookup(lookup)) unverified.push(lookup);
+    }
+    return { proofs, ...(unverified.length ? { unverified } : {}) };
+  }
+  const adminOnly = (req) => {
+    const u = auth(req);
+    if (!u.is_admin) throw new HttpError(403, 'not_admin', '관리자만 할 수 있어요.');
+    return u;
+  };
+
+  // ---------- 회사(메일 도메인) ----------
+  // 회사 관리자(1)·서브 관리자(2): 자기 회사의 가입 승인과 회사 워크스페이스를 다룹니다. 앱 관리자(서버 관리자) 권한은 아닙니다.
+  // 서브 관리자를 정하고 해제하는 일은 그 회사의 대표 관리자만 합니다.
+  const orgAdminOnly = (req) => {
+    const u = auth(req);
+    if (!u.org_admin || !orgOf(u)) throw new HttpError(403, 'not_org_admin', '회사 관리자만 할 수 있어요.');
+    return u;
+  };
+  /** 이 사람이 그 회사(org)의 관리자(회사 관리자·서브 관리자)인지 */
+  const orgAdminOf = (u, org) => !!org && !!u?.org_admin && orgOf(u) === org;
+  // 이 사람이 볼 수 있는 사람 번호: 본인, 같은 회사(공개 메일 도메인 제외), 팀 공간·방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람(LOOKUP_DAYS 동안).
+  // 전체 워크스페이스는 가입한 사람 모두가 들어가 있어 세지 않습니다. lookups 를 끄면 메일로 찾은 사람은 뺍니다(접속 알림처럼 상대에게 나를 알리는 경우).
+  function visibleSet(user, lookups = true) {
+    return new Set(q.visibleIds.all({ $me: user.id, $org: orgOf(user), $since: isoAt(Date.now() - LOOKUP_DAYS * DAY_MS), $lookups: lookups ? 1 : 0 }).map((r) => r.id));
+  }
+  const canSee = (user, targetId) => visibleSet(user).has(targetId);
+  function updateBlock(user, targetId, blocked) {
+    if (targetId === user.id) throw new HttpError(400, 'block_self', '자신은 차단할 수 없어요.');
+    const target = blocked && q.userById.get(targetId);
+    const previous = blocked && q.hasBlock.get(user.id, targetId);
+    if (previous) return { blocked: true, userId: targetId, ...previous };
+    if (blocked && (!target || target.status === 'deleted' || !canSee(user, targetId))) {
+      throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+    }
+    const change = blocked ? q.putBlock.run(user.id, targetId, now()) : q.removeBlock.run(user.id, targetId);
+    if (change.changes) {
+      sendTo(user.id, { type: 'blocks.changed', userId: user.id, targetId, blocked, blockedUserIds: q.blockIds.all(user.id).map((row) => row.userId) });
+      queueBadge(user.id);
+      const dmKey = `${Math.min(user.id, targetId)}:${Math.max(user.id, targetId)}`;
+      const dm = q.roomByDm.get(dmKey);
+      if (dm) {
+        for (const id of [user.id, targetId]) {
+          if (canSeeRoom(dm.id, id)) sendTo(id, { type: 'event', event: 'room.changed', roomId: dm.id, data: roomOut(dm, id) });
+        }
+      }
+    }
+    return { blocked, userId: targetId, ...(blocked ? q.hasBlock.get(user.id, targetId) : {}) };
+  }
+
+  function reportText(value, max) {
+    if (value === undefined) return '';
+    if (typeof value !== 'string' || value.length > max) {
+      throw new HttpError(400, 'report_text', `신고 내용은 ${max}자까지 입력할 수 있어요.`);
+    }
+    return value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+  }
+
+  function reportOut(row, admin = false) {
+    const result = { id: row.id, kind: row.kind, reason: row.reason, status: row.status,
+      createdAt: row.created_at, updatedAt: row.updated_at };
+    if (row.closed_at) result.expiresAt = isoAt(Date.parse(row.closed_at) + reportKeepDays * DAY_MS);
+    if (!admin) return result;
+    const target = row.target_user_id === null ? null : q.userById.get(row.target_user_id);
+    return { ...result, reporterId: row.reporter_id, targetUserId: row.target_user_id,
+      targetName: target?.name || '', targetDeleted: row.target_user_id === null,
+      roomId: row.room_id, messageId: row.message_id, bodyRev: row.body_rev, excerpt: row.excerpt,
+      note: row.note, consentVersion: row.consent_version, consentedAt: row.created_at,
+      resolutionNote: row.resolution_note, reviewerId: row.resolved_by, version: row.version };
+  }
+
+  function submitReport(user, body) {
+    if (body.consent !== true || body.consentVersion !== REPORT_CONSENT_VERSION) {
+      throw new HttpError(400, 'report_consent', '운영자에게 보낼 내용을 확인해 주세요.');
+    }
+    const { clientId, kind, targetUserId, reason } = body;
+    if (typeof clientId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(clientId) ||
+      !['message', 'user'].includes(kind) || !REPORT_REASONS.includes(reason) ||
+      !Number.isSafeInteger(targetUserId) || targetUserId < 1) {
+      throw new HttpError(400, 'report_input', '신고할 대상과 이유를 확인해 주세요.');
+    }
+    if (targetUserId === user.id) throw new HttpError(400, 'report_self', '자신은 신고할 수 없어요.');
+    const isMessage = kind === 'message';
+    const { roomId = null, messageId = null, bodyRev = null } = body;
+    if (isMessage && (![roomId, messageId, bodyRev].every(Number.isSafeInteger) || roomId < 1 || messageId < 1 || bodyRev < 0)) {
+      throw new HttpError(400, 'report_input', '신고할 메시지를 확인해 주세요.');
+    }
+    if (!isMessage && (roomId !== null || messageId !== null || bodyRev !== null || body.excerpt !== undefined)) {
+      throw new HttpError(400, 'report_input', '사용자 신고에는 설명만 첨부할 수 있어요.');
+    }
+    const excerpt = reportText(body.excerpt, REPORT_LIMITS.excerpt);
+    const note = reportText(body.note, REPORT_LIMITS.note);
+    return tx(() => {
+      const prior = q.reportByClient.get(user.id, clientId);
+      if (prior) {
+        if (prior.target_user_id === null) return { report: reportOut(prior) };
+        if (prior.kind !== kind || prior.target_user_id !== targetUserId || prior.room_id !== roomId ||
+          prior.message_id !== messageId || prior.body_rev !== bodyRev || prior.reason !== reason ||
+          prior.excerpt !== excerpt || prior.note !== note) {
+          throw new HttpError(409, 'report_duplicate', '접수 번호에 다른 신고가 이미 있어요. 신고 내용을 다시 확인해 주세요.');
+        }
+        return { report: reportOut(prior) };
+      }
+      // 앱을 닫아 전송 식별자가 바뀌어도, 최근 24시간 안에 이미 같은 내용을 보냈으면 기존 접수를 보여 줍니다.
+      const since = isoAt(clock() - DAY_MS);
+      const same = q.reportMatching.get(user.id, since, targetUserId, kind, roomId, messageId, bodyRev, reason, excerpt, note, REPORT_CONSENT_VERSION);
+      if (same) return { report: reportOut(same) };
+      const target = q.userById.get(targetUserId);
+      if (!target || target.status === 'deleted' || (!isMessage && !canSee(user, targetUserId))) {
+        throw new HttpError(404, 'report_target', '신고할 대상을 찾을 수 없어요.');
+      }
+      if (isMessage) {
+        visibleRoom(roomId, user.id);
+        const message = q.message.get(messageId);
+        if (!message || message.room_id !== roomId || message.author_id !== targetUserId ||
+          message.kind === 'system' || !canRead(message, user.id)) {
+          throw new HttpError(404, 'report_target', '신고할 메시지를 찾을 수 없어요.');
+        }
+        if (message.deleted || message.body_rev !== bodyRev) {
+          throw new HttpError(409, 'report_message_changed', '메시지가 바뀌었어요. 최신 메시지를 확인하고 다시 신고해 주세요.');
+        }
+      }
+      if (q.reportCount.get(user.id, since).n >= REPORT_LIMITS.daily) {
+        throw new HttpError(429, 'report_limited', '오늘 보낼 수 있는 신고 수를 넘었어요. 내일 다시 시도해 주세요.');
+      }
+      const at = isoAt(clock());
+      const inserted = q.reportInsert.run(clientId, user.id, targetUserId, kind, roomId, messageId, bodyRev, reason, excerpt, note, REPORT_CONSENT_VERSION, at, at);
+      return { report: reportOut(q.reportById.get(inserted.lastInsertRowid)) };
+    });
+  }
+
+  function reportPage(rows, admin) {
+    const page = rows.slice(0, REPORT_PAGE);
+    return { items: page.map((row) => reportOut(row, admin)), next: rows.length > REPORT_PAGE ? page.at(-1).id : null };
+  }
+
+  const overdueReports = () => q.reportOverdue.get(isoAt(clock() - DAY_MS)).n;
+  // 회사 관리자에게 승인할 신청 수를 알립니다(앱 관리자에게 가는 알림과 같은 모양, kind 'org_pending').
+  function notifyOrgPending(org, name = '') {
+    const admins = org ? q.orgAdmins.all(org) : [];
+    const count = admins.length ? q.orgPending.all(org).length : 0;
+    if (count) for (const a of admins) notifyUser(a.id, 'org_pending', { count, ...(name ? { name } : {}) });
+  }
+  // 회사 관리자 정하기·해제. 회사마다 한 명이라, 정하면 그 회사의 다른 회사 관리자는 해제됩니다(서브 관리자는 그대로). 바뀐 사람의 앱에는 org_changed 를 보냅니다.
+  function setOrgAdmin(actor, target, on) {
+    const org = orgOf(target);
+    if (on) {
+      for (const other of q.orgAdminsAll.all(org)) {
+        if (other.id === target.id) continue;
+        q.setOrgAdmin.run(0, other.id);
+        audit(actor, 'org.admin_revoke', { target: other, detail: org });
+        sendTo(other.id, { type: 'org_changed' });
+      }
+      q.setOrgAdmin.run(1, target.id);
+      if (!target.org_admin) audit(actor, 'org.admin_grant', { target, detail: org });
+      notifyOrgPending(org);
+    } else if (target.org_admin) {
+      q.setOrgAdmin.run(0, target.id);
+      audit(actor, 'org.admin_revoke', { target, detail: org });
+    }
+    sendTo(target.id, { type: 'org_changed' });
+  }
+  // 계정 상태 바꾸기(앱 관리자의 승인·거절·중지, 회사 관리자의 승인·거절). 승인할 때 승인하는 사람의 앱이 전체 공간 열쇠를 이 사람용으로 잠가 올립니다(spaceKeys).
+  function changeStatus(actor, target, status, spaceKeys, action) {
+    q.setUserStatus.run(status, target.id);
+    if (status !== target.status) passwordRecovery?.consume(target.email);
+    if (status === 'active' && target.status === 'pending') {
+      const home = q.defaultSpace.get().id;
+      if (verifiedSignupGrant(home, target, 'pending')) recordSignup(home, q.userById.get(target.id));
+    } else if (status !== 'active') {
+      q.revokeSignupDefaultGrant.run(now(), target.id);
+    }
+    if (status === 'active' && spaceKeys.length) storeUserKeys('space', q.defaultSpace.get().id, target, spaceKeys, actor);
+    if (status !== target.status) audit(actor, action, { target });
+    spaceIdCache.clear(); // 쓸 수 있는 계정만 공간 구성원으로 칩니다.
+    if (status !== 'active') {
+      q.deleteUserSessions.run(target.id);
+      for (const ws of sockets.get(target.id) || []) ws.close(4401, 'disabled');
+    }
+    for (const { room_id } of q.memberRooms.all(target.id)) memberChanged(room_id, target.id);
+    for (const a of db.prepare("SELECT id FROM users WHERE is_admin = 1 AND status = 'active'").all()) sendTo(a.id, { type: 'rooms.changed' });
+  }
+
+  // ---------- 방 ----------
+  function visibleRoom(roomId, userId) {
+    const room = q.room.get(roomId);
+    // 방이 속한 공간의 구성원이 아니면(지운 공간 포함) 방이 있는지도 알려 주지 않습니다.
+    // 방은 구성원(초대받은 사람)만 봅니다. 구성원이 아닌 사람에게는 방이 없을 때와 같은 응답을 주어, 방 번호로 방이 있는지 알 수 없게 합니다.
+    if (!room || !inSpace(room.space_id, userId) || !q.member.get(roomId, userId)) throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
+    return room;
+  }
+  // 방의 진행 단계 목록. 1:1 대화는 단계가 없습니다. 목록이 비어 있는 방(옮기기 전)은 예전 5단계로 봅니다.
+  // 단계마다 담당 역할(roles)을 붙여 줍니다. 저장된 값이 없는 단계(담당 역할을 넣기 전의 방)는 이름으로 기본값을 채웁니다(DB 는 고치지 않음).
+  const stagesOf = (room) => (isDm(room) ? [] : withStageRoles(parseStages(room.stages) || LEGACY_STAGES));
+  // 이 공간에서 새 방에 처음 채우는 목록: 공간에 정한 값이 있으면 그것, 없으면 내장 기본값(id 는 새 방에 만들 때 붙음)
+  const spaceDefaultStages = (space) => withStageRoles(parseStages(space.default_stages) || defaultStages());
+  function roomOut(room, userId) {
+    const dm = userId ? dmOf(room, userId) : null;
+    return {
+      ...(dm ? { dm, dmUnavailable: dmContactBlocked(room, userId) } : {}),
+      id: room.id, spaceId: room.space_id, title: dm ? dm.name : room.title, description: room.description, kind: room.kind, visibility: room.visibility,
+      stage: room.stage, stages: stagesOf(room), archived: !!room.archived, createdBy: room.created_by, createdAt: room.created_at, updatedAt: room.updated_at,
+      // 작업 흐름: 이 방에서 켰는지, 지금 단계에 들어온 때와 그 번호(단계가 바뀔 때마다 오름)
+      flow: !!room.flow, stageAt: room.stage_at || null, stageSeq: room.stage_seq || 0,
+      aiGuide: room.ai_guide || '', aiGuideKey: room.ai_guide_key || 0, aiGuideBy: room.ai_guide_by || null, // 방 열쇠로 잠긴 AI 지침, 그 열쇠의 번호, 올린 사람
+      link: room.link || '', linkKey: room.link_key || 0, linkBy: room.link_by || null, // 방 열쇠로 잠긴 참고 링크(http·https 주소 하나), 그 열쇠의 번호, 올린 사람
+      planRevision: Number(room.plan_revision) || 0,
+      // 질문 조사 때 방의 최근 대화 참고: 방에서 켰고 서버 관리자가 막지 않았을 때만 켜짐입니다. 1:1 대화는 늘 꺼짐입니다.
+      questionContext: !isDm(room) && !!room.question_context && questionContextAllowed(),
+      questionContextAllowed: questionContextAllowed(),
+      // 새 구성원에게 이전 대화 보이기(기본 켬). 초대할 때의 값이 그 사람에게 굳습니다. 1:1 대화에는 없습니다.
+      historyVisible: !isDm(room) && !!room.history_visible,
+      // 봇끼리 서로 부르기(기본 켬). 옛 줄(열이 없던 때)은 켜짐으로 봐요.
+      botChain: room.bot_chain !== 0,
+    };
+  }
+  // 새로 들어오는 사람(초대·다시 열기)의 시작점: 이전 대화 보이기가 켜져 있으면 0(처음 글부터), 꺼져 있으면 지금 마지막 글 번호(그 뒤의 글부터).
+  const joinFloor = (room, lastId) => (room.history_visible ? 0 : lastId);
+  // 방의 AI 지침(이 방의 기획)을 고칠 수 있는 사람: 이 방의 구성원 누구나, 그리고 그 공간의 관리자·서버 관리자.
+  // 기획 담당이 방을 만들지 않았어도 기획을 올리고 고칠 수 있어야 해서 구성원에게 엽니다(바꾸면 누가 바꿨는지 방에 한 줄이 남습니다).
+  const platformRoomAdmin = (room, user) => !!user.is_admin && !!q.space.get(room.space_id)?.is_default;
+  // 회사 방은 해당 회사 관리자만 내부 방 관리까지 할 수 있습니다. 앱 관리자는 전체 공간에서만 관리합니다.
+  const orgRoomAdmin = (room, user) => {
+    const space = q.space.get(room.space_id);
+    return !!space?.org && orgAdminOf(user, space.org);
+  };
+  const canEditGuide = (room, user) => room.created_by === user.id || platformRoomAdmin(room, user) || !!q.spaceMember.get(room.space_id, user.id)?.is_admin || !!q.member.get(room.id, user.id);
+  // 방의 최근 대화 참고를 켜고 끌 사람: 방을 만든 사람과 공간·서버 관리자(구성원 전체가 아님).
+  const canEditContext = (room, user) => room.created_by === user.id || platformRoomAdmin(room, user) || !!q.spaceMember.get(room.space_id, user.id)?.is_admin;
+  // 방의 보관을 바꿀 사람: 방을 만든 사람과 서버 관리자. 만든 사람이 공간에서 빠졌으면 그 공간의 관리자도(아무도 못 바꾸는 방이 남지 않게).
+  // 앱은 목록 줄·스냅숏의 canArchive 로 [보관]/[보관 해제]를 보일지 정합니다(구성원이 아니거나 1:1 대화면 false).
+  const canArchive = (room, user) => room.created_by === user.id || platformRoomAdmin(room, user) || (!inSpace(room.space_id, room.created_by) && !!q.spaceMember.get(room.space_id, user.id)?.is_admin);
+  // 어디까지 읽었는지(lastReadId)는 본인 줄에만 넣습니다(남이 어디까지 읽었는지 알 수 없게).
+  // aiFromId 는 앱이 "이 질문을 상대의 AI 가 맡는지"를 그리는 데 써서 그대로 둡니다.
+  // fromId(방에 들어오기 전의 글을 받지 않는 시작점)는 앱이 "고른 글 가운데 이 사람이 들어오기 전 글이 있는지" 알려 주는 데 씁니다.
+  // 1:1 대화에서는 넣지 않습니다(나가기로 올라간 시작점이 상대에게 보이지 않게).
+  const memberOut = (m, viewerId = null, roomId = m.room_id, dm = isDm(q.room.get(roomId))) => ({
+    userId: m.user_id, name: m.name, email: m.email, title: m.title, ...profileOf(m), role: m.role, ai: m.ai, aiStatus: m.ai_status,
+    aiMentionStatus: effectiveAiMentionStatus(m.user_id, roomId, m.ai),
+    ...(['offline', 'online', 'busy'].includes(m.ai_status) && roomId && aiWhyOf(m.user_id, roomId) ? { aiWhy: aiWhyOf(m.user_id, roomId) } : {}),
+    // aiChosen 도 본인 줄에만: 이 방의 AI(안 씀 포함)를 스스로 정했는지. 앱이 기본 AI로 맞출지 정하는 데 씁니다.
+    // aiPinned 도 본인 줄에만: 이 방의 봇 플랫폼을 이 방에서 고정했는지(false 면 봇 기본 플랫폼을 따름, docs/features.md "봇")
+    ...(m.user_id === viewerId ? { lastReadId: m.last_read_id, aiChosen: !!m.ai_chosen, aiPinned: !!m.ai_pinned } : {}),
+    // online: AI 를 맡을 수 있는 앱(Mac)이 켜져 있는지(작업 흐름 판정용, 폰은 세지 않음). 화면의 접속 표시는 presence 이벤트와 /api/online 이 맡습니다.
+    aiFromId: m.ai_from_id || 0, ...(dm ? {} : { fromId: m.from_id || 0 }), disabled: m.user_status !== 'active', online: macOnline(m.user_id),
+    // 사람의 봇(서비스 봇 줄에는 없음): botAlias 는 별칭(없으면 빠짐, 화면은 "○○님의 봇"), botOthersOff 는 이 대화에서 "다른 사람이 내 봇 부르기"가 꺼짐
+    // (대화 값 → 설정 bot.others → 옛 gameReferee.allow 차례, botOthersOf). 꺼진 사람의 봇은 남이 부를 수 없고 게임 심판으로도 고를 수 없어요(games.js 가 다시 확인).
+    // gameRefereeOff 는 옛 앱이 읽는 같은 뜻의 값이라 함께 둬요. botOthers 는 본인 줄에만: 이 대화에서 따로 정한 값('members'·'off', 없으면 null = 기본값 따르기).
+    // botMention: 이 대화에서 봇 호출을 받을 기기가 모두 새 호출 표기(@별칭·@○○님의 봇)를 아는 앱인지. 아니면 부르는 앱이 옛 표기로 넣어요(옛 Mac 앱이 답하게).
+    ...(m.bot_alias ? { botAlias: m.bot_alias } : {}), ...(botOthersOffOf(m) ? { botOthersOff: true, gameRefereeOff: true } : {}), botMention: botMentionOf(m.user_id, roomId, m.ai),
+    ...(m.user_id === viewerId ? { botOthers: BOT_OTHERS.includes(m.bot_others) ? m.bot_others : null } : {}),
+    // 켜 둔 앱이 작업 흐름을 지원하는지(예전 앱이면 false: 그 사람의 AI는 흐름에 응답하지 못함. 폰만 켠 사람은 true)
+    flowApp: flowAppOf(m.user_id),
+    // 그 방에서 "내 AI 참여"를 켰는지('on'·'off'·'unset', 모르면 ''). 끄거나 정하지 않은 사람은 AI 없이 사람으로 응답합니다.
+    flowAuto: roomId ? flowAutoOf(m.user_id, roomId) : '',
+    // 내 AI의 흐름 상태('' 이면 없음)와 그 할 일 번호
+    flow: (roomId && flowOf(m.user_id, roomId)?.flow) || '', flowTaskId: (roomId && flowOf(m.user_id, roomId)?.taskId) ?? null, flowAt: (roomId && flowOf(m.user_id, roomId)?.at) || null,
+  });
+  // 한 사람의 설정 값(JSON). 없거나 깨졌으면 null.
+  function settingOf(userId, key) {
+    const row = q.userSetting.get(userId, key);
+    try { return row ? JSON.parse(row.value) : null; } catch { return null; }
+  }
+  // 설정 한 키를 쓰고 이 사용자의 모든 연결(다른 기기 포함)에 알립니다. 같은 밀리초에도 뒤에 쓴 것이 늦게 보이게 시각을 올려요.
+  function putSetting(userId, key, value) {
+    const prev = q.userSetting.get(userId, key);
+    const prevMs = prev ? Date.parse(prev.updated_at) || 0 : 0;
+    const updatedAt = new Date(Math.max(Date.now(), prevMs + 1)).toISOString();
+    q.putUserSetting.run(userId, key, JSON.stringify(value), updatedAt);
+    sendTo(userId, { type: 'settings.changed', key, value, updatedAt });
+    return updatedAt;
+  }
+  // 사람의 봇 이름표(GET·PUT /api/me/bot). 화면에 보일 이름 규칙은 app/core/botName.mjs 와 같아요(별칭, 없으면 "○○님의 봇").
+  function personalBotOut(user) {
+    const alias = q.personalBot.get(user.id)?.alias || '';
+    const defaultName = `${user.name}님의 봇`;
+    return { alias, defaultName, name: alias || defaultName, platform: cleanBot(settingOf(user.id, 'bot')).platform };
+  }
+  // 봇 기본 플랫폼을 고정하지 않은 내 대화(members.ai_pinned = 0)에 맞춰요. 봇 쉬기('none')로 둔 대화와 이미 같은 대화는 건드리지 않아요.
+  // 바꾼 대화마다 구성원 줄을 다시 알려요(주인 Mac 이 그 대화의 플랫폼을 바꿔 다음 호출부터 새 플랫폼으로 답함). 바꾼 대화 수를 돌려줘요.
+  function followBotPlatform(user, platform) {
+    if (!aiOk(platform) || platform === 'none') return 0;
+    let n = 0;
+    for (const r of q.memberRooms.all(user.id)) {
+      const m = q.member.get(r.room_id, user.id);
+      const room = q.room.get(r.room_id);
+      if (!m || m.ai_pinned || m.ai === 'none' || m.ai === platform || !room || room.archived) continue;
+      setMember(r.room_id, user.id, m.role, platform, m.last_read_id, now(), m.from_id || 0, true);
+      memberChanged(r.room_id, user.id);
+      n++;
+    }
+    return n;
+  }
+  // 별칭이 겹치는지(docs/features.md "봇"): 정규화(botNameKey)한 뒤 내 이름, 내가 있는 대화의 사람 이름,
+  // 다른 사람의 별칭·기본 봇 이름("○○님의 봇")과 견줘요. 전체 멘션 낱말(@전체·@모두·@ALL)과 "님의 봇"·"님의 AI"로 끝나는 이름도 받지 않아요
+  // (다른 사람의 기본 이름처럼 보이지 않게). 나중에 들어온 사람과 겹치면 멘션 후보의 꼬리표("· ○○님의 봇")로 나눠요.
+  function botAliasFree(user, alias) {
+    const key = botNameKey(alias);
+    if (/[@\n]/.test(alias) || ['all', '전체', '모두'].includes(key)) throw new HttpError(400, 'bad_bot_alias', '이 별칭은 정할 수 없어요. 다른 별칭을 입력해 주세요.');
+    // "님의 봇"·"님의 AI"가 어디에 들어 있어도 거절해요("철수님의 봇 도우미"처럼 남의 봇 호출 표기를 흉내 내 호출을 가로채지 못하게)
+    if (/님의(봇|ai)/.test(key)) throw new HttpError(400, 'bad_bot_alias', '별칭에는 ‘님의 봇’을 넣을 수 없어요. 다른 별칭을 입력해 주세요.');
+    const taken = botNameKey(user.name) === key || q.roomMatesOf.all(user.id).some((u) => u.id !== user.id
+      && (botNameKey(u.name) === key || u.alias_key === key || botNameKey(`${u.name}님의 봇`) === key));
+    if (taken) throw new HttpError(409, 'bot_alias_taken', '함께 있는 구성원이나 봇이 이 이름을 써요. 다른 별칭을 입력해 주세요.');
+  }
+  /** 이 대화에서 "다른 사람이 내 봇 부르기"가 꺼졌는지. m 은 구성원 줄(user_id·bot_others). 대화 값이 설정 기본값보다 앞서요. */
+  function botOthersOffOf(m) {
+    return botOthersOf(m?.bot_others, settingOf(m.user_id, 'bot'), settingOf(m.user_id, 'gameReferee')) === 'off';
+  }
+  function membersOut(roomId, viewerId = null) {
+    const dm = isDm(q.room.get(roomId));
+    return q.members.all(roomId).map((m) => memberOut(m, viewerId, roomId, dm));
+  }
+  function memberChanged(roomId, userId) {
+    const m = q.memberFull.get(roomId, userId);
+    if (!m) return;
+    // memberCount: 열어 두지 않은 방의 목록 줄도 구성원 수를 맞추게 함께 싣습니다(혼자 남았는지에 따라 "방 삭제하기"·"방 나가기"가 갈림).
+    const memberCount = q.memberCount.get(roomId).n;
+    for (const id of audience(roomId)) sendTo(id, { type: 'event', roomId, event: 'member.changed', data: { member: memberOut(m, id, roomId), memberCount } });
+  }
+  // 방에 들어오거나 나간 사실을 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문, 내용 없는 사실만).
+  // 들어온 줄은 구성원으로 넣기 전에, 나간 줄은 구성원에서 뺀 뒤에 남깁니다: 남아 있는 사람만 받고,
+  // 들어온 사람이 받는 글은 지금처럼 들어온 뒤의 글부터입니다(이 줄이 그 시작점 앞에 놓임).
+  // 안내 글은 안 읽은 글로 세지 않고 방을 목록 위로 올리지도 않습니다. 1:1 대화에는 남기지 않습니다.
+  function memberNote(room, user, role, joined) {
+    if (isDm(room)) return;
+    const r = q.insertMessage.run(room.id, 'system', user.id, 0, role || '', null, null, joined ? '채널에 들어왔어요.' : '채널에서 나갔어요.', 0, JSON.stringify({ event: joined ? 'member_join' : 'member_leave' }), now(), null);
+    broadcastMessage(room.id, messageOut(Number(r.lastInsertRowid)));
+  }
+  function addInvitedRoomMember(room, target, role, by) {
+    if (q.member.get(room.id, target.id)) return false;
+    memberNote(room, target, role, true);
+    const lastId = q.maxMessageId.get(room.id).id;
+    setMember(room.id, target.id, role, 'none', lastId, now(), joinFloor(room, lastId));
+    q.bumpPlanRevision.run(room.id);
+    memberChanged(room.id, target.id);
+    notifyUser(target.id, 'invited', { roomId: room.id, roomTitle: room.title, from: by.name });
+    sendTo(target.id, { type: 'rooms.changed' });
+    return true;
+  }
+  const invalidInviteLink = () => new HttpError(404, 'invalid_invite', '사용할 수 없는 초대 링크예요.');
+  function inviteLinkOut(link, at) {
+    const status = link.revoked_at ? 'revoked' : link.accepted_at ? 'accepted' : link.expires_at <= at ? 'expired' : 'active';
+    return { id: link.id, email: link.email, role: link.role, createdAt: link.created_at, expiresAt: link.expires_at,
+      revokedAt: link.revoked_at, acceptedAt: link.accepted_at, status };
+  }
+  function acceptInviteLink(token, user) {
+    if (typeof token !== 'string' || !INVITE_LINK_TOKEN_RE.test(token)) throw invalidInviteLink();
+    const at = isoAt(clock());
+    const link = q.inviteLinkByHash.get(inviteLinkHash(token));
+    if (!link || link.email !== user.email || link.revoked_at || link.expires_at <= at) throw invalidInviteLink();
+    const room = q.room.get(link.room_id);
+    const space = room && q.space.get(room.space_id);
+    if (!space || space.deleted_at || room.archived || isDm(room)) throw invalidInviteLink();
+    const result = { roomId: room.id, spaceId: space.id };
+    const inWorkspace = inSpace(space.id, user.id);
+    // 응답을 못 받은 같은 계정은 방에 남아 있을 때만 이어 열 수 있습니다.
+    if (link.accepted_at) {
+      if (link.accepted_by === user.id && inWorkspace && q.member.get(room.id, user.id)) return result;
+      throw invalidInviteLink();
+    }
+
+    const issuer = q.userById.get(link.issued_by);
+    if (issuer?.status !== 'active' || !inSpace(space.id, issuer.id) || !q.member.get(room.id, issuer.id)) throw invalidInviteLink();
+    // 팀 공간에 새 사람을 넣으려면 수락하는 지금도 발급자가 그 공간의 관리자여야 합니다.
+    if (!inWorkspace && (space.is_default || !q.spaceMember.get(space.id, issuer.id)?.is_admin)) throw invalidInviteLink();
+    if (!q.consumeInviteLink.run(at, user.id, link.id).changes) throw invalidInviteLink();
+    if (!inWorkspace) {
+      q.addSpaceMember.run(space.id, user.id, 0, at);
+      spaceIdCache.delete(space.id);
+      spaceChanged(space.id);
+      keysChanged([user.id], 'space', space.id);
+    }
+    if (addInvitedRoomMember(room, user, link.role, issuer)) keysChanged([user.id], 'room', room.id);
+    return result;
+  }
+  function decisionOut(d, viewerId) {
+    // body: 판정한 사람의 앱이 잠근 제목·메모(서버가 닫은 요청은 비어 있음)
+    if (!d) return null;
+    // 판정 종류는 판정 글이 아니라 LEFT JOIN 한 원 요청의 공개 메타데이터에서만 가져옵니다.
+    // 요청이 오래돼 없거나 삭제됐다면 종류를 추측해 붙이지 않아 옛 클라이언트의 기본값을 유지합니다.
+    const decisionKind = d.request_decision_kind;
+    const concealed = viewerId && q.hasBlock.get(viewerId, d.decided_by);
+    return { id: d.id, roomId: d.room_id, requestId: d.request_id, body: concealed ? '' : d.body, keyVersion: concealed ? 0 : d.key_version,
+      outcome: d.outcome, decidedBy: d.decided_by, decidedByName: d.decided_by_name, createdAt: d.created_at, ...(decisionKind ? { decisionKind } : {}) };
+  }
+  function outdatedBasis(meta, postedAt, question) {
+    if (!question?.needsDecision) return false;
+    if (Number.isSafeInteger(meta.questionRev)) return question.bodyRev !== meta.questionRev;
+    // 판 번호가 없는 기존 기록은 게시 이후 수정된 시각이 남아 있을 때만 구분합니다.
+    return !!question.editedAt && !!postedAt && (meta.direct ? question.editedAt > postedAt : question.editedAt >= postedAt);
+  }
+  function requestOutdated(row, meta = JSON.parse(row.meta || '{}')) {
+    return !!meta.questionId && outdatedBasis(meta, row.created_at, q.questionStamp.get(meta.questionId, row.room_id));
+  }
+  function withDecision(m) {
+    if (m.kind !== 'decision_request' && m.kind !== 'ai_draft' && !(m.kind === 'chat' && m.meta.direct)) return m;
+    const questionId = m.kind === 'ai_draft' ? m.parentId : m.meta.questionId;
+    const outdated = questionId && outdatedBasis(m.meta, m.createdAt, q.questionStamp.get(questionId, m.roomId));
+    if (outdated) m = { ...m, meta: { ...m.meta, outdatedQuestion: true } };
+    return m.kind === 'decision_request' ? { ...m, decision: decisionOut(q.decisionByRequest.get(m.id)) } : m;
+  }
+  function concealMessage(m) {
+    return { id: m.id, roomId: m.roomId, threadId: m.threadId, authorId: m.authorId, bodyRev: m.bodyRev,
+      createdAt: m.createdAt, deleted: m.deleted, kind: m.kind, body: '', meta: {}, reactions: [],
+      thread: m.thread, blockedByViewer: true, concealed: true };
+  }
+  // 메시지에 반응과 스레드 요약(댓글 수·마지막 시각·참여자)을 붙입니다. userId 를 주면 그 사람의 안 읽은 댓글 수도 넣습니다.
+  function decorate(list, userId) {
+    if (!list.length) return list;
+    const ids = JSON.stringify(list.map((m) => m.id));
+    const reactions = new Map();
+    for (const r of q.reactionsOf.all(ids)) {
+      const byEmoji = reactions.get(r.message_id) || reactions.set(r.message_id, new Map()).get(r.message_id);
+      (byEmoji.get(r.emoji) || byEmoji.set(r.emoji, []).get(r.emoji)).push({ id: r.user_id, name: r.name });
+    }
+    const votes = new Map(); // 투표 글 → 선택지 → 고른 사람
+    if (list.some((m) => m.meta?.poll)) for (const v of q.pollVotesOf.all(ids)) {
+      const byChoice = votes.get(v.message_id) || votes.set(v.message_id, new Map()).get(v.message_id);
+      (byChoice.get(v.choice) || byChoice.set(v.choice, []).get(v.choice)).push({ id: v.user_id, name: v.name });
+    }
+    // 게임 카드: 공개 상태(글자 없음)를 붙입니다. 사람별 비밀은 여기 넣지 않습니다(글 이벤트는 방 구성원 모두에게 같은 내용으로 감).
+    const gameOuts = list.some((m) => m.meta?.game) ? games.outsFor(list.map((m) => m.id)) : null;
+    const stats = new Map(q.threadStats.all(ids, userId ?? 0).map((t) => [t.thread_id, t]));
+    const authors = new Map();
+    if (stats.size) for (const a of q.threadAuthors.all(ids, userId ?? 0)) (authors.get(a.thread_id) || authors.set(a.thread_id, []).get(a.thread_id)).push(a.author_id);
+    const blocks = userId && !isDm(q.room.get(list[0].roomId)) ? new Set(q.blockIds.all(userId).map((row) => row.userId)) : null;
+    const questionDecisions = new Map();
+    if (userId) {
+      for (const m of list) {
+        if (m.kind === 'question' && !m.deleted && m.meta?.needsDecision) questionDecisions.set(m.id, { records: new Map(), stamp: { bodyRev: m.bodyRev, editedAt: m.editedAt, needsDecision: true } });
+      }
+    }
+    if (questionDecisions.size) {
+      const roomId = list[0].roomId;
+      const floor = floorOf(roomId, userId);
+      for (const row of q.questionDecisionRows.all(roomId, JSON.stringify([...questionDecisions.keys()]))) {
+        if (!canRead(row, userId, floor)) continue;
+        const meta = JSON.parse(row.meta);
+        const { records, stamp } = questionDecisions.get(row.question_id);
+        records.set(row.target_user_id, {
+          requestId: row.id, targetUserId: row.target_user_id, outcome: row.outcome,
+          ...(meta.direct && !Number.isSafeInteger(meta.questionRev) ? {direct:true, createdAt:row.created_at} : {}),
+          ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {}),
+          ...(outdatedBasis(meta, row.created_at, stamp) ? { outdatedQuestion: true } : {}),
+        });
+      }
+    }
+    return list.map((m) => {
+      const out = { ...m, reactions: m.deleted ? [] : [...(reactions.get(m.id) || [])].map(([emoji, users]) => ({ emoji, users })), thread: null };
+      if (m.decision && blocks?.has(m.decision.decidedBy)) out.decision = { ...m.decision, body: '', keyVersion: 0 };
+      if (m.meta?.poll) {
+        // 저장된 마감 시각으로 계산하므로 앱·서버를 꺼 두어도 마감이 밀리지 않습니다.
+        if (!m.meta.poll.closedAt && pollIsClosed(m.meta.poll)) out.meta = { ...m.meta, poll: { ...m.meta.poll, closedAt: m.meta.poll.closesAt } };
+        out.poll = { votes: m.deleted ? [] : [...(votes.get(m.id) || [])].sort(([a], [b]) => a - b).map(([choice, users]) => ({ choice, users })) };
+      }
+      if (m.meta?.game) out.game = gameOuts.get(m.id) || null;
+      if (questionDecisions.has(m.id)) out.questionDecisions = [...questionDecisions.get(m.id).records.values()];
+      const t = stats.get(m.id);
+      if (t) {
+        out.thread = { count: t.n, lastId: t.last_id, lastAt: t.last_at, participants: authors.get(m.id) || [] };
+        if (userId) out.thread.unread = threadUnread(m.roomId, m.id, m.authorId, out.thread.participants, userId);
+      }
+      // 시도 표(G2)는 보는 사람이 글쓴이(봇 주인)일 때만
+      if (userId && m.authorIsAi && m.authorId === userId && m.meta?.botHandoff) {
+        const token = handoffTokenOf(m.id);
+        if (token) out.meta = { ...out.meta, botHandoff: { ...out.meta.botHandoff, token } };
+      }
+      return m.kind !== 'system' && blocks?.has(m.authorId) ? concealMessage(out) : out;
+    });
+  }
+  /** 넘기기 카드에 적힌 시도 표(3b 검토 F2·G2). 글쓴이에게만 붙여 보내요. */
+  function handoffTokenOf(messageId) {
+    const row = q.message.get(messageId);
+    if (!row || row.deleted) return '';
+    const t = JSON.parse(row.meta || '{}').botHandoff?.token;
+    return typeof t === 'string' ? t : '';
+  }
+  // 스레드에서 이 사람이 안 읽은 댓글 수. 원글을 썼거나 댓글을 단 사람은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다.
+  function threadUnread(roomId, rootId, rootAuthorId, participants, userId) {
+    const me = q.member.get(roomId, userId);
+    if (!me) return 0;
+    const from = Math.max(q.threadRead.get(userId, rootId)?.last_read_id || 0, me.thread_floor || 0);
+    const follows = rootAuthorId === userId || participants.includes(userId);
+    return q.threadUnread.get(rootId, userId, from, follows ? 1 : 0).n;
+  }
+  function messageOut(id, userId) {
+    return decorate([withDecision(rowMessage(q.message.get(id)))], userId)[0];
+  }
+  function pinSvcName(p) {
+    if (!p.author_is_ai) return {};
+    let name = '';
+    try { name = JSON.parse(p.message_meta || '{}')?.svcBot?.name; } catch {}
+    return typeof name === 'string' && name.trim() ? { svcName: name.trim().slice(0, 40) } : {};
+  }
+  function pinsOut(roomId, floor, userId) {
+    // 미리보기 글은 앱이 풀어서 만듭니다(서버는 잠긴 글을 그대로 줍니다). floor: 보는 사람이 받을 수 있는 글의 시작점.
+    return q.pins.all(roomId, floor).filter((p) => !p.author_id || !q.hasBlock.get(userId, p.author_id)).map((p) => ({
+      messageId: p.message_id, roomId, kind: p.kind, authorId: p.author_id, authorName: p.author_name, authorIsAi: !!p.author_is_ai, body: p.body, keyVersion: p.key_version,
+      ...pinSvcName(p), // 서비스 봇 글이면 봇 이름(고정 글 줄이 "○○님의 봇"으로 보이지 않게)
+      createdAt: p.message_at, pinnedBy: p.pinned_by, pinnedByName: p.pinned_by_name, pinnedAt: p.created_at,
+    }));
+  }
+  // 반응·고정·댓글을 달 수 있는 글인지 확인하고 돌려줍니다.
+  function targetMessage(roomId, messageId, userId) {
+    const m = q.message.get(Number(messageId));
+    if (!m || m.room_id !== roomId || !canRead(m, userId)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+    if (m.deleted) throw new HttpError(409, 'deleted', '삭제된 메시지예요.');
+    if (!THREAD_KINDS.includes(m.kind)) throw new HttpError(400, 'bad_message', '이 메시지에는 할 수 없어요.');
+    return m;
+  }
+  // ---------- 작업 흐름: 할 일과 단계 넘기기 (docs/flow-design.md)
+  // body: 올린 사람(createdBy)의 앱이 잠근 제목·메모. 앱이 잠긴 내용 안에 적힌 잠근 사람(by)·맡은 사람(owner, 없으면 by)과 견줍니다.
+  // createdBy 는 예전 행(열이 생기기 전)이면 맡은 사람입니다.
+  function addRoomTasks(room, user, b) {
+    const roomId = room.id;
+    requireMember(roomId, user.id);
+    requireFlowRoom(room, '할 일을 쓸');
+    requireWritable(roomId);
+    requireStageVisit(room, b);
+    hit(`task:${user.id}`, 120, '할 일을 너무 자주 올리고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+    if (!Array.isArray(b.items) || !b.items.length || b.items.length > TASKS_PER_POST) throw new HttpError(400, 'bad_items', `할 일은 한 번에 ${TASKS_PER_POST}개까지 올릴 수 있어요.`);
+    requireDiskSpace();
+    const stages = stagesOf(room);
+    const adding = new Map(); // 단계 → 이번에 더하는 수
+    const owners = []; // 할 일마다 맡을 사람
+    for (const it of b.items) {
+      if (!it || typeof it !== 'object' || typeof it.stageId !== 'string' || !stages.some((s) => s.id === it.stageId)) throw new HttpError(400, 'bad_stage', '없는 진행 단계예요. 다시 선택해 주세요.');
+      sealedValue(it.body, SEALED_TASK_MAX);
+      adding.set(it.stageId, (adding.get(it.stageId) || 0) + 1);
+      // 나눠 맡기: 다른 사람에게 맡기는 할 일은 지금 단계에서, 같은 역할의 구성원에게, 그 역할을 맡은 사람(아직 아무도 맡지 않았으면 나)만 올립니다.
+      if (it.ownerId === undefined || it.ownerId === null || it.ownerId === user.id) { owners.push(user.id); continue; }
+      if (!Number.isSafeInteger(it.ownerId) || it.stageId !== room.stage) throw new HttpError(400, 'bad_owner', '지금 단계의 할 일만 분담을 요청할 수 있어요.');
+      const g = sameRoleGroup(room, user.id, it.ownerId);
+      if (g.claimer !== null && g.claimer !== user.id) throw new HttpError(403, 'not_claimer', '이 단계를 담당하는 사람만 분담을 요청할 수 있어요.');
+      requireFlowApp(it.ownerId);
+      owners.push(it.ownerId);
+    }
+    const keyVersion = currentKey(roomId, b.keyVersion);
+    const tops = new Map();
+    for (const [stageId, n] of adding) {
+      const cur = q.stageTasks.get(roomId, stageId);
+      if (cur.n + n > TASKS_PER_STAGE) throw new HttpError(400, 'too_many_tasks', `할 일은 한 단계에 ${TASKS_PER_STAGE}개까지 올릴 수 있어요.`);
+      tops.set(stageId, cur.top);
+    }
+    const t = now();
+    const assigned = [];
+    b.items.forEach((it, i) => {
+      tops.set(it.stageId, tops.get(it.stageId) + 1);
+      // 지금 단계에 올린 할 일에는 이번 방문 번호를 적습니다(다시 들어온 단계에서 예전 할 일과 구분).
+      const r = q.insertTask.run(roomId, it.stageId, owners[i], it.body, keyVersion, it.byAi ? 1 : 0, tops.get(it.stageId), t, t, it.stageId === room.stage ? room.stage_seq || 0 : 0, user.id);
+      if (owners[i] !== user.id) assigned.push([owners[i], Number(r.lastInsertRowid)]);
+    });
+    // 할 일을 올린 단계에 남겨 둔 내 "할 일 없음" 표시는 지웁니다.
+    let cleared = 0;
+    for (const stageId of adding.keys()) cleared += q.deletePass.run(roomId, stageId, user.id).changes;
+    if (cleared) passesChanged(roomId);
+    const out = tasksChanged(roomId);
+    for (const [to, taskId] of assigned) notifyAssigned(room, user, to, taskId);
+    return out;
+  }
+  // 복호화한 본문은 Mac에 둡니다. 서버는 질문·답의 번호와 판만 비교합니다.
+  function answerVersion(roomId, userId, questionIds) {
+    const hash = crypto.createHash('sha256');
+    const floor = floorOf(roomId, userId);
+    for (const id of [...new Set(questionIds)].sort((a,b) => a-b)) {
+      const question = q.message.get(id);
+      if (question?.room_id !== roomId || question.kind !== 'question' || !canRead(question, userId, floor)) continue;
+      hash.update(`q${id}:${question.body_rev}:${question.deleted};`);
+      if (question.deleted) continue;
+      for (const target of [...new Set(targetIdsOf(question))].sort((a,b) => a-b)) {
+        for (const reply of q.answerVersions.iterate(roomId, id, target, floor)) {
+          hash.update(`a${reply.id}:${reply.body_rev};`);
+        }
+      }
+    }
+    return hash.digest('hex');
+  }
+
+  // 두 기기에서 같은 AI 제안을 동시에 승인하는 경우를 막습니다. 앱이 현재 방문의
+  // 담당자별 마지막 할 일 번호를 보냈을 때만 검사해, 예전 앱의 요청은 계속 허용합니다.
+  function requireCurrentTaskHeads(room, user, items, heads) {
+    if (heads === undefined) return;
+    if (!heads || typeof heads !== 'object' || Array.isArray(heads)) throw new HttpError(400, 'bad_task_heads', '할 일 기준 번호가 올바르지 않아요.');
+    const expectedOwners = new Set(items.map(item => Number.isSafeInteger(item?.ownerId) ? item.ownerId : user.id));
+    const supplied = new Map();
+    for (const [rawOwner, rawHead] of Object.entries(heads)) {
+      const owner = Number(rawOwner);
+      if (!Number.isSafeInteger(owner) || owner <= 0 || !Number.isSafeInteger(rawHead) || rawHead < 0) throw new HttpError(400, 'bad_task_heads', '할 일 기준 번호가 올바르지 않아요.');
+      supplied.set(owner, rawHead);
+    }
+    for (const owner of expectedOwners) if (!supplied.has(owner)) throw new HttpError(400, 'bad_task_heads', '담당자별 할 일 기준이 빠졌어요.');
+    for (const [owner, head] of supplied) {
+      if (q.ownerTaskHead.get(room.id, room.stage, room.stage_seq || 0, owner).id !== head) {
+        throw new HttpError(409, 'tasks_changed', '담당자의 할 일이 바뀌었어요. 제안을 다시 확인해 주세요.');
+      }
+    }
+  }
+
+  function tasksOut(roomId) {
+    return q.tasks.all(roomId).map((t) => ({
+      id: t.id, roomId, stageId: t.stage_id, ownerId: t.owner_id, ownerName: t.owner_name, createdBy: t.created_by ?? t.owner_id, body: t.body, keyVersion: t.key_version,
+      status: t.status, byAi: !!t.by_ai, questionId: t.question_id ?? null, order: t.sort, createdAt: t.created_at, updatedAt: t.updated_at, doneAt: t.done_at ?? null, stageSeq: t.stage_seq || 0, revision: Number.isSafeInteger(t.revision) ? t.revision : 0,
+      ownerAt: t.owner_at || t.created_at,
+    }));
+  }
+  function tasksChanged(roomId) {
+    const tasks = tasksOut(roomId);
+    broadcastRoom(roomId, 'tasks.changed', tasks);
+    return { tasks };
+  }
+  // 나눠 맡기·맡기 바꾸기(docs/flow-design.md 3절 "맡기"): 지금 단계에서 같은 역할의 응답할 사람끼리만 할 일을 주고받습니다.
+  // 요청한 사람이 든 같은 역할 묶음(둘 이상)을 돌려주고, 아니면 거절합니다.
+  function sameRoleGroup(room, userId, targetId) {
+    const stage = stagesOf(room).find((s) => s.id === room.stage);
+    const list = stagesOf(room);
+    const g = stage ? claimOf({ stage, members: flowMembers(room.id), tasks: flowTasks(room.id), stageSeq: room.stage_seq || 0, userId, last: list[list.length - 1]?.id === stage.id }) : null;
+    if (!g || !g.ids.includes(targetId)) throw new HttpError(403, 'bad_owner', '지금 단계에서 같은 역할의 구성원에게만 분담을 요청할 수 있어요.');
+    return g;
+  }
+  // 예전 앱(접속해 있지만 작업 흐름을 지원하지 않음)은 분담 요청을 풀지 못해 승인·거절을 할 수 없습니다.
+  function requireFlowApp(targetId) {
+    if (macOnline(targetId) && !flowAppOf(targetId)) throw new HttpError(409, 'old_app', '받을 사람의 앱이 예전 버전이라 분담을 요청할 수 없어요.');
+  }
+  // 할 일을 맡겼다고 맡은 사람에게 알립니다(제목은 싣지 않음. 받은 앱이 그 할 일을 풀어 채웁니다).
+  function notifyAssigned(room, user, targetId, taskId) {
+    if (targetId === user.id || q.pref.get(targetId, room.id)?.muted) return;
+    notifyUser(targetId, 'assign', { roomId: room.id, roomTitle: notifyTitle(room), taskId, from: user.name });
+  }
+  // 할 일과 단계 넘기기는 진행 단계가 있는 방(기능 개발)에서만 씁니다.
+  function requireStageVisit(room, { expectedStageId, expectedStageSeq }) {
+    if ((expectedStageId !== undefined && expectedStageId !== room.stage) ||
+        (expectedStageSeq !== undefined && expectedStageSeq !== (room.stage_seq || 0))) {
+      throw new HttpError(409, 'stage_changed', '진행 단계가 바뀌었어요. 다시 확인해 주세요.', { stage: room.stage });
+    }
+  }
+  function requireFlowRoom(room, what) {
+    requireNotDm(room, what);
+    if (room.kind !== 'feature' || !room.stage) throw new HttpError(400, 'no_stages', '진행 단계가 있는 채널에서만 할 수 있어요.');
+  }
+  // 단계 담당자를 구할 때 쓰는 구성원 목록(앱이 방을 읽은 응답의 members 로 구하는 것과 같은 값)
+  const flowMembers = (roomId) => q.members.all(roomId).map((m) => ({ userId: m.user_id, role: m.role, disabled: m.user_status !== 'active', ai: m.ai, aiStatus: m.ai_status, flow: flowOf(m.user_id, roomId)?.flow || '', online: macOnline(m.user_id), flowApp: flowAppOf(m.user_id), flowAuto: flowAutoOf(m.user_id, roomId) }));
+  // 넘기기 조건을 볼 때 쓰는 방의 모양(앱이 방을 읽은 응답으로 보는 것과 같은 값)
+  // guide: 흐름을 시작할 바탕(AI 지침이나 참고 링크)이 있는지
+  const flowRoom = (room) => ({ stage: room.stage, stages: stagesOf(room), stageSeq: room.stage_seq || 0, stageAt: room.stage_at, archived: !!room.archived, guide: !!room.ai_guide || !!room.link, createdAt: room.created_at });
+  const flowTasks = (roomId) => q.tasks.all(roomId).map((t) => ({ id: t.id, stageId: t.stage_id, ownerId: t.owner_id, createdBy: t.created_by ?? t.owner_id, createdAt: t.created_at, status: t.status, stageSeq: t.stage_seq || 0, doneAt: t.done_at, updatedAt: t.updated_at }));
+  const flowPasses = (roomId) => q.passes.all(roomId).map((p) => ({ stageId: p.stage_id, userId: p.user_id, stageSeq: p.stage_seq || 0, byAi: !!p.by_ai, createdAt: p.created_at }));
+  // 방을 나가거나 공간에서 빠진 사람의 끝나지 않은 할 일은 "안 함"으로 바꿉니다(아무도 끝낼 수 없는 할 일이 단계를 막지 않게).
+  function dropTasksOf(roomId, userId) {
+    if (q.dropTasksOf.run(now(), roomId, userId).changes) tasksChanged(roomId);
+    if (q.deletePassesOf.run(roomId, userId).changes) passesChanged(roomId); // 나간 사람의 "할 일 없음" 표시도 지웁니다.
+  }
+  // "이 단계에서 할 일 없음" 표시. body: 표시한 사람의 앱이 잠근 이유 한 줄. 지난 단계의 표시도 기록으로 남습니다.
+  function passesOut(roomId) {
+    return q.passes.all(roomId).map((p) => ({ roomId, stageId: p.stage_id, stageSeq: p.stage_seq || 0, userId: p.user_id, userName: p.user_name, body: p.body, keyVersion: p.key_version, byAi: !!p.by_ai, createdAt: p.created_at }));
+  }
+  function passesChanged(roomId) {
+    const passes = passesOut(roomId);
+    broadcastRoom(roomId, 'passes.changed', passes);
+    return { passes };
+  }
+  // 진행 단계가 바뀐 것을 방에 한 줄 남기고(서버가 만드는 안내 글: 평문, 단계 이름은 서버가 아는 값), 새 단계의 담당자에게 "내 차례"를 알립니다.
+  const TURN_GAP_MS = 2 * 60e3;
+  const turnSent = new Map(); // "방:사람" → 마지막으로 "내 차례"를 알린 때
+  function stageMoved(roomId, user, from, to) {
+    const room = q.room.get(roomId);
+    const meta = { event: 'stage', from: from ? { id: from.id, label: from.label } : null, to: { id: to.id, label: to.label }, by: user.id };
+    const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, stageMovedText(to.label), 0, JSON.stringify(meta), now(), null);
+    const messageId = Number(r.lastInsertRowid);
+    broadcastMessage(roomId, messageOut(messageId));
+    // "내 차례" 알림: 작업 흐름을 켠 방에서, 새 단계에 응답할 사람에게만 보냅니다. AI가 판단하는 단계는 그 방에서 AI를 쓰는 구성원에게만.
+    // 알림을 끈 방이면 보내지 않고, 같은 방의 알림은 2분 안에 한 번만 보냅니다(단계를 잇달아 넘겨도 쏟아지지 않게).
+    if (!room.flow) return;
+    const list = stagesOf(room);
+    const members = flowMembers(roomId);
+    const last = list.findIndex((s) => s.id === to.id) === list.length - 1;
+    const judged = stageMode(to, members, last) === 'judged';
+    const turn = stageResponders(to, members, last).filter((id) => !judged || members.find((m) => m.userId === id)?.ai !== 'none');
+    for (const id of turn) {
+      if (id === user.id || q.pref.get(id, roomId)?.muted) continue;
+      const key = `${roomId}:${to.id}:${id}`; // 단계마다 따로 셉니다(금방 넘어간 다음 단계의 알림이 빠지지 않게)
+      if (Date.now() - (turnSent.get(key) || 0) < TURN_GAP_MS) continue;
+      if (turnSent.size > 5000) turnSent.clear();
+      turnSent.set(key, Date.now());
+      notifyUser(id, 'turn', { roomId, roomTitle: notifyTitle(room), messageId, stageId: to.id, stageLabel: to.label, from: user.name });
+    }
+  }
+  function artifactsOut(roomId) {
+    // updatedBy: 잠긴 내용 안에 적힌 올린 사람과 앱이 견줍니다.
+    return q.artifacts.all(roomId).map((a) => ({ id: a.id, roomId, body: a.body, keyVersion: a.key_version, status: a.status, updatedBy: a.updated_by, updatedByName: a.updated_by_name, updatedAt: a.updated_at }));
+  }
+
+  // 메시지 창: 기본은 최신 한 쪽, before 는 그 앞쪽, after 는 그 뒤쪽, around 는 그 메시지 앞뒤를 돌려줍니다.
+  // 보는 사람이 방에 들어오기 전의 글은 주지 않습니다(floorOf). 구성원이 아니면 빈 창입니다.
+  // limit: 한 쪽의 글 수(1~PAGE, 기본 PAGE). 화면이 작은 기기(모바일)가 작은 쪽으로 받을 때 씁니다.
+  // floorAtLeast: 이 번호까지의 글은 주지 않아요(봇이 부른 사람이 읽을 수 있는 글만 받을 때, readerFloor).
+  // readableBy 로 받은 사람의 시작점: 그 사람이 이 대화의 구성원이어야 해요(아니면 400). 시작점 값 자체는 돌려주지 않고 거르는 데만 써요.
+  // 쉼표로 여러 사람을 주면(봇끼리 부르기 줄기의 사람들, 3.7) 그 가운데 가장 늦은 시작점으로 걸러요(모두가 읽을 수 있는 글만).
+  function readerFloor(roomId, raw) {
+    const ids = String(raw ?? '').split(',').map(Number);
+    if (!ids.length || ids.length > 50 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0 || !q.member.get(roomId, id))) throw new HttpError(400, 'bad_reader', '읽을 사람을 확인해 주세요.');
+    return Math.max(...ids.map((id) => floorOf(roomId, id)));
+  }
+  function messageWindow(roomId, { before, after, around, limit } = {}, userId, floorAtLeast = 0) {
+    const out = (rows) => decorate(rows.map(rowMessage).map(withDecision), userId);
+    const floor = Math.max(floorOf(roomId, userId), floorAtLeast);
+    const page = Number.isInteger(limit) && limit >= 1 && limit <= PAGE ? limit : PAGE;
+    if (around) {
+      // 그 글부터 뒤쪽이 절반(올림), 앞쪽이 나머지: 합쳐서 page 를 넘지 않습니다(limit=1 이면 그 글 하나).
+      const back = Math.floor(page / 2);
+      const ahead = page - back;
+      const older = back ? q.messagesPage.all(roomId, around, floor, back + 1) : q.messagesPage.all(roomId, around, floor, 1);
+      const newer = q.messagesAfter.all(roomId, around - 1, floor, ahead + 1);
+      return { messages: out([...older.slice(0, back).reverse(), ...newer.slice(0, ahead)]), hasMore: older.length > back, hasNewer: newer.length > ahead };
+    }
+    if (after !== null && after !== undefined) {
+      const newer = q.messagesAfter.all(roomId, after, floor, page + 1);
+      return { messages: out(newer.slice(0, page)), hasNewer: newer.length > page };
+    }
+    const rows = q.messagesPage.all(roomId, before || Number.MAX_SAFE_INTEGER, floor, page + 1);
+    return { messages: out(rows.slice(0, page).reverse()), hasMore: rows.length > page, hasNewer: false };
+  }
+
+  // 다른 사람이 있었던 적: 만든 사람이 아니거나, 다른 구성원(지금), 다른 사람이 쓴 글(들어옴·나감 기록 포함, 지운 글도 셈), 다른 사람이 맡거나 올린 할 일
+  function othersEver(room, userId) {
+    if (room.created_by !== userId) return true;
+    return !!(db.prepare('SELECT 1 FROM members WHERE room_id = ? AND user_id != ? LIMIT 1').get(room.id, userId)
+      || db.prepare('SELECT 1 FROM messages WHERE room_id = ? AND author_id != ? LIMIT 1').get(room.id, userId)
+      || db.prepare('SELECT 1 FROM tasks WHERE room_id = ? AND (owner_id != ? OR COALESCE(created_by, owner_id) != ?) LIMIT 1').get(room.id, userId, userId));
+  }
+
+  function roomSnapshot(roomId, userId, { around = null, latest = false, limit = null } = {}) {
+    const room = visibleRoom(roomId, userId);
+    const me = q.member.get(roomId, userId);
+    const floor = floorOf(roomId, userId);
+    // 어디까지 읽었는지: 들어오기 전의 글은 받지 않으므로 읽은 것으로 칩니다.
+    const readTo = me ? Math.max(me.last_read_id, floor) : 0;
+    // 읽지 않은 첫 글이 최신 한 쪽보다 앞에 있으면 그 글 앞뒤부터 보여 줍니다.
+    const firstUnreadId = me ? q.firstUnread.get(roomId, readTo, userId, floor).id : null;
+    let win = messageWindow(roomId, around ? { around, limit } : { limit }, userId);
+    if (!around && !latest && firstUnreadId && win.hasMore && win.messages.length && firstUnreadId < win.messages[0].id) win = messageWindow(roomId, { around: firstUnreadId, limit }, userId);
+    const { messages, hasMore, hasNewer } = win;
+    return {
+      // 서버의 지금 시각: 기다리는 시간(단계에 들어온 뒤 5분 등)을 이 Mac 의 시계가 아니라 서버 기준으로 셉니다.
+      now: now(),
+      // othersEver(3a-2): 이 방에 나 말고 다른 사람이 있었던 적이 있는지(지금·예전 구성원, 다른 사람이 쓴 글·할 일, 만든 사람).
+      // 흐름 작업은 이 값이 참이면 늘 남의 글 차례로 봐요. 앱은 값이 없으면(옛 서버) 있었던 것으로 봐요.
+      room: { ...roomOut(room, userId), othersEver: othersEver(room, userId) },
+      prefs: { favorite: !!q.pref.get(userId, roomId)?.favorite, muted: !!q.pref.get(userId, roomId)?.muted },
+      pins: pinsOut(roomId, floor, userId),
+      // botOthers: 이 대화에서 정한 "다른 사람이 내 봇 부르기"('members'·'off', 없으면 null = 기본값 따르기). 구성원 줄의 같은 값과 같아요.
+      me: me ? { userId: me.user_id, role: me.role, ai: me.ai, lastReadId: me.last_read_id, aiChosen: !!me.ai_chosen, botOthers: BOT_OTHERS.includes(me.bot_others) ? me.bot_others : null } : null,
+      members: membersOut(roomId, userId),
+      messages,
+      hasMore,
+      hasNewer,
+      firstUnreadId,
+      // 안 읽은 글 수("놓친 내용 요약" 단추를 보일지 정하는 데 씁니다)
+      unreadCount: me ? q.unreadCount.get(roomId, readTo, userId, floor).n : 0,
+      canEditGuide: !!me && !isDm(room) && canEditGuide(room, q.userById.get(userId)),
+      canEditContext: !!me && !isDm(room) && canEditContext(room, q.userById.get(userId)),
+      canArchive: !!me && !isDm(room) && canArchive(room, q.userById.get(userId)),
+      artifacts: artifactsOut(roomId),
+      tasks: tasksOut(roomId),
+      passes: passesOut(roomId),
+      decisions: q.decisions.all(roomId).filter((d) => recordOk(q.message.get(d.request_id), userId)).map((d) => decisionOut(d, userId)),
+      openRequests: q.openRequests.all(roomId).filter((m) => canRead(m, userId) && !q.hasBlock.get(userId, m.author_id)).map((m) => {
+        const meta = JSON.parse(m.meta || '{}');
+        return { id: m.id, roomId, kind: m.kind, authorId: m.author_id, targetUserId: m.target_user_id, body: m.body, keyVersion: m.key_version, ...(meta.questionId ? { questionId: meta.questionId } : {}), ...(meta.direct ? { direct: true } : {}), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {createdAt:m.created_at}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
+      }),
+    };
+  }
+
+  // 지금 방 열쇠로 잠근 것만 받습니다. 구성원이 빠져 열쇠를 바꿔야 하는 방("바꿔야 함" 표시)이거나 지난 번호의 열쇠로 잠근 글이면
+  // 돌려보내고, 앱은 열쇠를 다시 맞춘 뒤(새 열쇠 만들기 포함) 다시 잠가 보냅니다. "구성원이 빠지면 다음 글부터 새 열쇠"를 서버가 지킵니다.
+  function currentKey(roomId, keyVersion) {
+    const room = q.room.get(roomId);
+    const cur = room?.key_version || 0;
+    if (!cur || roomStale(room) || keyVersion !== cur) throw new HttpError(409, 'key_stale', '구성원이 바뀌어 보내지 못했어요. 다시 보내 주세요.');
+    return cur;
+  }
+  // 앱이 골라 보낸 "부른 사람" 목록에서 이 방의 구성원만 남깁니다(나 자신은 빼고).
+  function pickedMentions(picked, members, selfId) {
+    if (!Array.isArray(picked)) return [];
+    const inRoom = new Set(members.map((m) => m.user_id));
+    return [...new Set(picked.map(Number))].filter((id) => inRoom.has(id) && id !== selfId).slice(0, 50);
+  }
+
+  // 봇 호출(meta.aiMentions): 부를 수 있는 사람의 봇만 남깁니다. callerId 는 부른 사람이에요.
+  // 남의 봇은 그 사람이 이 대화에서 "다른 사람이 내 봇 부르기"를 꺼 두었으면(대화 값 → 설정 기본값, botOthersOffOf) 403 bot_others_off 예요.
+  // 한도는 두지 않아요(사용 기록 bot_calls 만 남김, recordBotCalls). 서비스 봇은 부를 수 없어요(봇 줄에는 AI 가 없음).
+  function aiMentionIds(raw, members, spaceId, asAi, callerId) {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new HttpError(400, 'bad_ai_mentions', '부를 봇을 확인해 주세요.');
+    if (asAi) throw new HttpError(400, 'ai_mention_chain', '봇이 다른 봇을 다시 부를 수 없어요.');
+    const byId = new Map(members.map((m) => [m.user_id, m]));
+    const ids = [...new Set(raw)];
+    if (ids.length > 10) throw new HttpError(400, 'too_many_ai_mentions', '한 메시지에서 봇은 10개까지 부를 수 있어요.');
+    const notReady = [];
+    const off = [];
+    for (const id of ids) {
+      const member = byId.get(id);
+      if (!member || member.user_status !== 'active' || !inSpace(spaceId, id) || !member.ai || member.ai === 'none') {
+        throw new HttpError(409, 'ai_mention_unavailable', '부를 수 없는 봇이 있어요. 봇이 쉬고 있는 구성원이 있어요.');
+      }
+      if (id !== callerId && botOthersOffOf(member)) off.push(id);
+      else if (effectiveAiMentionStatus(id, member.room_id, member.ai) === 'offline') notReady.push(id);
+    }
+    if (off.length) {
+      const names = off.map((id) => byId.get(id).name);
+      throw new HttpError(403, 'bot_others_off', `${names.join(', ')}님이 ${thisRoom(q.room.get(byId.get(off[0])?.room_id), '에서는')} 다른 사람의 봇 호출을 받지 않아요.`, { userIds: off });
+    }
+    if (notReady.length) throw new HttpError(409, 'ai_mention_not_ready', '봇 주인의 Mac이 꺼져 있어 지금은 부를 수 없어요.', { userIds: notReady });
+    return ids;
+  }
+  // ── 봇끼리 부르기
+  // 글의 이어 부르기 횟수: 봇이 쓴 글에 서버가 적은 meta.botHop(사람 글·[이어 하기]로 다시 센 글은 0)
+  const hopOf = (m) => {
+    const meta = typeof m?.meta === 'string' ? JSON.parse(m.meta || '{}') : m?.meta || {};
+    return Number.isSafeInteger(meta.botHop) && meta.botHop > 0 ? meta.botHop : 0;
+  };
+  // 글의 줄기 정보(meta.botChain): 줄기를 시작한 사람 글(root), 줄기에 든 사람들(readers: 시작한 사람·[이어 하기]를 누른 사람·중간 봇의 주인·서비스 봇),
+  // 그 사람들이 모두 읽을 수 있는 가장 좁은 시작점(floor, 1:1 대화는 null). 봇끼리 부른 호출을 받은 Mac 은 이 사람들이 모두 읽을 수 있는 글만 넣어요(4.4).
+  // 서버가 정하고 앱이 보낸 값은 믿지 않아요. 사람 글은 meta 가 없어도 { root: 그 글, readers: [글쓴이] } 로 봐요.
+  function chainInfo(m) {
+    const meta = typeof m?.meta === 'string' ? JSON.parse(m.meta || '{}') : m?.meta || {};
+    const c = meta.botChain;
+    if (c && Number.isSafeInteger(c.root) && Array.isArray(c.readers)) return { root: c.root, readers: c.readers.filter(Number.isSafeInteger) };
+    return { root: m.id, readers: [m.author_id] };
+  }
+  function chainMeta(roomId, root, readers) {
+    const list = [...new Set(readers)].slice(0, 50);
+    const room = q.room.get(roomId);
+    return { root, readers: list, floor: isDm(room) ? null : Math.max(...list.map((id) => { const f = floorOf(roomId, id); return f === NO_MESSAGES ? Number.MAX_SAFE_INTEGER : f; })) };
+  }
+  /**
+   * 봇이 쓰는 글의 이어 부르기 횟수와 줄기. 사람의 봇 답은 부른 글(aiMentionReplyTo)의 hop + 1.
+   * 부른 글이 없는 사람의 봇 글(투표·사다리 바로 올리기 등)은 null(봇을 부를 수 없음).
+   */
+  function botChainOf(roomId, user, input) {
+    const inputMeta = input.meta;
+    const srcId = inputMeta?.aiMentionReplyTo;
+    if (!Number.isSafeInteger(srcId) || srcId <= 0) return null;
+    const src = q.message.get(srcId);
+    if (!src || src.room_id !== roomId) return null;
+    const info = chainInfo(src);
+    return { hop: hopOf(src) + 1, parent: src.id, chain: chainMeta(roomId, info.root, [...info.readers, user.id]) };
+  }
+  // 이 대화에서 봇 호출을 받을 준비가 된 기기 가운데 봇끼리 부르기를 아는 앱(ai_status 의 botChain)이 있는지.
+  // 1단계 앱은 봇 글이 부른 호출을 맡지 않아 대기로만 남으므로, 그런 앱만 켜져 있으면 빼요(새 앱이 하나라도 있으면 그 앱이 맡음).
+  function chainReadyOf(userId, roomId, provider) {
+    for (const ws of sockets.get(userId) || []) {
+      const ad = ws.aiMention.get(roomId);
+      if (live(ws) && ad?.provider === provider && ['online', 'busy'].includes(ad.status) && ad.chain) return true;
+    }
+    return false;
+  }
+  /**
+   * 봇이 쓴 글에서 부를 사람의 봇. 사람의 글과 달리 받을 수 없는 봇은 거절하지 않고 빼요(봇의 답 자체는 올라가게).
+   * 대화의 "봇끼리 서로 부르기"가 꺼졌으면 아무도 부르지 않아요. 자기 봇·서비스 봇·쉬는 봇·남이 부르기를 끈 봇·주인 Mac 이 꺼진 봇은 빼요.
+   */
+  // 받을 수 없는 봇은 까닭과 함께 skipped 로 돌려줘 그 글에 안내해요(meta.botCallsSkipped): chain_off·others_off·offline·old_app·fanout.
+  // 한 글이 부를 수 있는 봇은 BOT_FANOUT_MAX 개까지예요.
+  function botCallIds(raw, members, room, callerId, chain) {
+    if (!Array.isArray(raw) || raw.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new HttpError(400, 'bad_ai_mentions', '부를 봇을 확인해 주세요.');
+    if (!chain) throw new HttpError(400, 'ai_mention_chain', '봇은 부름받은 답에서만 다른 봇을 부를 수 있어요.');
+    const byId = new Map(members.map((m) => [m.user_id, m]));
+    const ids = [], skipped = [];
+    for (const id of [...new Set(raw)].slice(0, 10)) {
+      const m = byId.get(id);
+      if (!m || id === callerId || m.user_status !== 'active' || !inSpace(room.space_id, id) || !m.ai || m.ai === 'none') continue;
+      const why = !room?.bot_chain ? 'chain_off' : botOthersOffOf(m) ? 'others_off' : effectiveAiMentionStatus(id, room.id, m.ai) === 'offline' ? 'offline'
+        : !chainReadyOf(id, room.id, m.ai) ? 'old_app' : ids.length >= BOT_FANOUT_MAX ? 'fanout' : '';
+      if (why) skipped.push({ userId: id, why }); else ids.push(id);
+    }
+    return { ids, skipped };
+  }
+  // 봇끼리 대화를 멈춰요: 이 대화의 최근 봇 글이 부른 호출 가운데 아직 끝나지 않은 것(대기·작업 중·걸어 둠)을 'stopped' 로 끝내고,
+  // 그 글이 깨운 서비스 봇의 받지 않은 사건도 지워요. 주인 Mac 은 바뀐 상태를 보고 하던 차례를 멈춰요. 멈춘 호출 수를 돌려줘요.
+  // root 를 주면 그 줄기(meta.botChain.root)만, 없으면 이 대화의 모든 줄기(대화 설정을 끌 때)를 멈춰요.
+  function stopBotChain(roomId, root = null) {
+    let n = 0;
+    for (const row of q.recentBotCalls.all(roomId, 300)) {
+      const meta = JSON.parse(row.meta || '{}');
+      if (!(meta.botHop > 0) && !(meta.botContinued > 0)) continue; // [이어 하기]로 hop 을 0으로 다시 센 봇 글도 봇끼리 대화예요
+      if (root !== null && meta.botChain?.root !== root) continue;
+      const states = { ...(meta.aiMentionStates || {}) };
+      let changed = false;
+      for (const [id, st] of Object.entries(states)) {
+        if (['pending', 'working', 'review', 'waiting', 'held'].includes(st)) { states[id] = 'stopped'; changed = true; n++; }
+      }
+      if (!changed && !meta.botHeld) continue;
+      delete meta.aiMentionClaims;
+      delete meta.botHeld;
+      delete meta.botHeldBots; // 옛 서비스 봇을 걸어 둔 표시(옛 글에만 남음)
+      q.setMeta.run(JSON.stringify({ ...meta, aiMentionStates: states }), row.id);
+      broadcastMessage(roomId, messageOut(row.id), 'message.updated');
+    }
+    return n;
+  }
+  // 남이 내 봇을 부른 것을 사용 기록에 남깁니다(한도에는 쓰지 않음). 내가 내 봇을 부른 것은 남기지 않아요. 90일이 지난 줄은 한 시간에 한 번 지워요.
+  function recordBotCalls(roomId, callerId, messageId, ownerIds, kind = 'call') {
+    const at = now();
+    for (const ownerId of ownerIds) if (ownerId !== callerId) q.insertBotCall.run(ownerId, callerId, roomId, messageId, kind, at);
+  }
+
+  function requireWritable(roomId) {
+    if (q.room.get(roomId)?.archived) throw new HttpError(409, 'archived', '보관된 채널에는 작성할 수 없어요. 보관을 해제한 뒤 작성해 주세요.');
+  }
+
+  function requireMember(roomId, userId) {
+    const m = q.member.get(roomId, userId);
+    // 방 참여자로 남아 있어도 공간에서 빠졌거나 공간이 지워졌으면 쓸 수 없습니다.
+    // 구성원이 아닌 사람에게 그 번호의 방이 있는지·어떤 종류인지 알리지 않게 종류 없는 말로 써요.
+    if (!m || !inSpace(q.room.get(roomId)?.space_id, userId)) throw new HttpError(403, 'not_member', '구성원만 할 수 있어요.');
+    return m;
+  }
+
+  function checkRate(userId) {
+    if (!rateLimit) return;
+    const t = Date.now();
+    const list = (postTimes.get(userId) || []).filter((x) => t - x < 60e3);
+    if (list.length >= 40) throw new HttpError(429, 'too_fast', '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 다시 보내 주세요.');
+    list.push(t);
+    postTimes.set(userId, list);
+  }
+
+  // 넘기기 카드 상태 바꾸기는 한 사람이 1분에 20번까지예요(시험에서 rateLimit 을 꺼도 적용, 3b).
+  function handoffRate(userId) {
+    const t = Date.now();
+    const key = `handoff:${userId}`;
+    const list = (mentionAllTimes.get(key) || []).filter((x) => t - x < 60e3);
+    if (list.length >= 20) throw new HttpError(429, 'too_fast', '넘기기를 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+    list.push(t);
+    mentionAllTimes.set(key, list);
+  }
+  // @ALL 은 한 사람이 한 방에서 1분에 3번까지입니다(시험에서 rateLimit 을 꺼도 적용).
+  function checkMentionAllRate(roomId, userId) {
+    const t = Date.now();
+    const key = `${roomId}:${userId}`;
+    const list = (mentionAllTimes.get(key) || []).filter((x) => t - x < 60e3);
+    if (list.length >= 3) throw new HttpError(400, 'mention_all_too_fast', '잠시 뒤에 다시 멘션해 주세요.');
+    list.push(t);
+    mentionAllTimes.set(key, list);
+    if (mentionAllTimes.size > 5000) for (const [k, v] of mentionAllTimes) if (!v.some((x) => t - x < 60e3)) mentionAllTimes.delete(k);
+  }
+
+  // 같은 식별자로 다시 보낼 때에도 현재 이 사람이 읽을 수 있는 결과만 돌려줍니다.
+  function postedMessages(roomId, userId, clientId) {
+    const receipt = q.clientReceipt.get(userId, roomId, clientId);
+    if (!receipt) return [];
+    const floor = floorOf(roomId, userId);
+    let ids;
+    try { ids = JSON.parse(receipt.message_ids); } catch { ids = null; }
+    if (!Array.isArray(ids) || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+      throw new HttpError(409, 'post_unavailable', '이미 처리된 메시지예요. 지금은 열 수 없어요.');
+    }
+    const rows = ids.map(id => q.message.get(id)).filter(m => m && m.room_id === roomId && canRead(m, userId, floor));
+    if (rows.length !== ids.length || rows[0]?.id !== receipt.first_id) throw new HttpError(409, 'post_unavailable', '이미 처리된 메시지예요. 지금은 열 수 없어요.');
+    return decorate(rows.map(rowMessage).map(withDecision), userId);
+  }
+
+  function requireOpenQuestion(roomId, questionId, targetId, userId) {
+    const existing = q.message.get(questionId);
+    const meta = existing ? JSON.parse(existing.meta || '{}') : {};
+    if (!existing || existing.room_id !== roomId || existing.kind !== 'question' || existing.deleted ||
+        !canRead(existing, userId) || !canRead(existing, targetId) || !canSeeRoom(roomId, targetId) ||
+        q.userById.get(targetId)?.status !== 'active' || !targetIdsOf(existing, meta).includes(targetId) ||
+        meta.closed || (meta.closedBy || []).includes(targetId)) {
+      throw new HttpError(409, 'question_unavailable', '기다릴 질문을 확인할 수 없어요.');
+    }
+  }
+
+  function waitingTask(roomId, taskId, userId) {
+    const task = q.task.get(taskId);
+    if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', '할 일을 찾을 수 없어요.');
+    if (task.owner_id !== userId) throw new HttpError(403, 'not_task_owner', '담당한 사람만 질문을 보낼 수 있어요.');
+    return task;
+  }
+
+  function postedWait(roomId, taskId, userId, clientId) {
+    const receipt = q.taskWaitReceipt.get(userId, roomId, taskId, clientId);
+    if (!receipt) return [];
+    const message = receipt.question_id && q.message.get(receipt.question_id);
+    if (!message || message.room_id !== roomId || message.kind !== 'question' || message.deleted || !canRead(message, userId)) {
+      throw new HttpError(409, 'post_unavailable', '이미 처리한 질문을 지금 볼 수 없어요.');
+    }
+    return [messageOut(message.id, userId)];
+  }
+
+  function requireUnanswered(question, userId, onlyIfUnanswered) {
+    if (onlyIfUnanswered === true) {
+      if (q.hasAnswerBy.get({ $room: question.room_id, $target: userId, $question: question.id }) ||
+          q.settledRequestForQuestion.get(question.room_id, question.id, userId)) {
+        throw new HttpError(409, 'answered', '이 질문에는 이미 담당자의 답변이나 판정이 있어요.');
+      }
+    } else if (q.draftBy.get(question.id, userId)) {
+      throw new HttpError(409, 'answered', '이 질문에는 이미 봇 답이 올라가 있어요.');
+    }
+  }
+
+  function checkQuestionRevision(question, expected) {
+    if (expected === undefined) return;
+    if (!Number.isSafeInteger(expected) || expected < 0) throw new HttpError(400, 'bad_revision', '질문 버전이 올바르지 않아요.');
+    if ((question.body_rev || 0) !== expected) throw new HttpError(409, 'question_changed', '질문이 수정됐어요. 최신 질문으로 다시 조사해 주세요.');
+  }
+
+  function postMessage(roomId, user, input, completedTaskId = null) {
+    const destination = visibleRoom(roomId, user.id);
+    const me = requireMember(roomId, user.id);
+    const clientId = typeof input.clientId === 'string' && CLIENT_ID_RE.test(input.clientId) ? input.clientId : null;
+    if (clientId) {
+      const messages = postedMessages(roomId, user.id, clientId);
+      if (messages.length) return { messages, repeated: true };
+    }
+    if (dmContactBlocked(destination, user.id)) throw dmUnavailable();
+    requireWritable(roomId);
+    checkRate(user.id);
+    requireDiskSpace();
+    const kind = input.kind || 'chat';
+    const asAi = !!input.asAi;
+    // "○○님의 요청" 표시(meta.botRequestBy)는 서버가 정합니다: 봇 호출에 답하는 글(aiMentionReplyTo)에서 원문 글쓴이가 주인이 아닐 때만.
+    // 앱이 보낸 값은 그 원문 글쓴이와 같을 때만 받고, 그 밖의 글(서비스 봇 글 포함)에 붙여 보내면 거절해요(남의 요청인 것처럼 꾸미지 못하게).
+    if (input.meta?.botRequestBy !== undefined) {
+      if (!asAi || kind !== 'chat' || input.meta?.aiMentionReplyTo === undefined || !Number.isSafeInteger(input.meta.botRequestBy)) throw new HttpError(400, 'bad_bot_request_by', '요청 표시는 봇 호출에 답하는 메시지에만 붙일 수 있어요.');
+    }
+    // 첨부: 이 방에 내가 올려 둔, 아직 다른 글에 붙지 않은 파일만 붙일 수 있습니다.
+    const fileIds = Array.isArray(input.files) ? [...new Set(input.files.map(String))] : [];
+    if (fileIds.length > FILES_PER_MESSAGE) throw new HttpError(400, 'too_many_files', `한 번에 파일 ${FILES_PER_MESSAGE}개까지 첨부할 수 있어요.`);
+    const files = fileIds.map((id) => q.file.get(id));
+    if (files.some((f) => !f || f.room_id !== roomId || f.uploaded_by !== user.id || f.message_id)) throw new HttpError(400, 'bad_file', '첨부할 수 없는 파일이 있어요. 다시 올려 주세요.');
+    // ai_note: 내 AI 의 답을 "방에 공유"할 때 AI 가 만든 파일을 함께 붙입니다(사람이 공유 상자에서 고른 것만).
+    // ai_draft: "내 AI에게 맡기기"로 쓴 답을 검토한 사람이 함께 보내기로 고른 파일을 붙입니다(/api/health 의 draftFiles 로 앱이 알아봄).
+    if (files.length && !['chat', 'question', 'ai_note', 'ai_draft'].includes(kind)) throw new HttpError(400, 'bad_file', '이 메시지에는 파일을 첨부할 수 없어요.');
+    // 본문은 앱이 지금 방 열쇠로 잠근 값입니다. 빈 글인지, 몇 글자인지는 앱이 확인합니다.
+    if (input.body === undefined || input.body === null || input.body === '') throw new HttpError(400, 'empty', '내용이 비어 있어요.');
+    const body = sealedValue(input.body, SEALED_MAX);
+    const keyVersion = currentKey(roomId, input.keyVersion);
+    const meta = completedTaskId === null ? {} : { completedTaskId };
+    if (files.length) meta.files = files.map(fileOut);
+    let parentId = input.parentId ? Number(input.parentId) : null;
+    let targetUserId = input.targetUserId ? Number(input.targetUserId) : null;
+    const members = q.members.all(roomId);
+    // 봇끼리 부르기: 봇이 쓴 글(사람의 봇 답)도 봇을 부를 수 있어요.
+    // 이어 부르기 횟수(meta.botHop)는 서버가 부모 글의 hop + 1 로 정하고(사람 글은 0), 앱이 보낸 값이 다르면 거절해요(꾸민 값을 믿지 않음).
+    // 상한(BOT_HOP_MAX)을 넘은 호출은 걸어 두고(state 'held', meta.botHeld) 사람이 [이어 하기]를 눌러야 이어 가요.
+    // 봇이 부른 봇이 받을 수 없으면(대화의 "봇끼리 서로 부르기" 끔·주인이 남이 부르기 끔·주인 Mac 꺼짐) 글은 올리고 그 호출만 빼요.
+    const fromBot = asAi;
+    const chain = kind === 'chat' && fromBot ? botChainOf(roomId, user, input) : null;
+    if (input.meta?.botHop !== undefined && input.meta.botHop !== (chain ? chain.hop : 0)) throw new HttpError(400, 'bad_bot_hop', '이어 부르기 횟수가 맞지 않아요.');
+    const botCalls = kind === 'chat' && fromBot && input.meta?.aiMentions !== undefined ? botCallIds(input.meta.aiMentions, members, q.room.get(roomId), user.id, chain) : null;
+    let aiMentions = botCalls ? botCalls.ids : kind === 'chat' && input.meta?.aiMentions !== undefined
+      ? aiMentionIds(input.meta.aiMentions, members, q.room.get(roomId).space_id, false, user.id) : [];
+    if (chain) {
+      meta.botHop = chain.hop;
+      meta.botChain = chain.chain;
+    }
+    if (botCalls?.skipped.length) meta.botCallsSkipped = botCalls.skipped;
+    // 걸어 두는 때: 이어 부르기 횟수가 상한을 넘거나(hop), 이 줄기에서 봇이 봇을 부른 총 횟수가 상한을 넘을 때(budget)
+    const chainRootRow = chain?.chain.root ? q.message.get(chain.chain.root) : null;
+    const chainUsed = chainRootRow ? Number(JSON.parse(chainRootRow.meta || '{}').botChainCalls) || 0 : 0;
+    const botHeldWhy = !chain ? '' : chain.hop > BOT_HOP_MAX ? 'hop' : chainUsed + (botCalls?.ids.length || 0) > BOT_CHAIN_CALLS_MAX ? 'budget' : '';
+    const botHeld = !!botHeldWhy;
+
+    if (!['chat', 'question', 'ai_draft', 'redraft', 'ai_note'].includes(kind)) throw new HttpError(400, 'bad_kind', '이 종류의 메시지는 직접 올릴 수 없어요.');
+    // 서비스 봇(svcBots.js): 봇 결과 글의 표지(meta.svcBot, 서버가 확인하고 이름·부른 사람을 채움)와 사람 글의 봇 부르기(meta.svcMentions)
+    let svcMentions = [];
+    if (input.meta?.svcBot !== undefined || input.meta?.svcAskedBy !== undefined) {
+      if (!asAi || kind !== 'chat') throw new HttpError(400, 'bad_svc_bot', '서비스 봇 표지는 봇 결과 글에만 붙일 수 있어요.');
+      Object.assign(meta, svc.checkPost(roomId, user, input.meta.svcBot, input.meta.svcAskedBy));
+    }
+    if (input.meta?.svcMentions !== undefined) {
+      if (asAi || kind !== 'chat') throw new HttpError(400, 'bad_svc_mentions', '서비스 봇은 사람이 쓴 일반 글에서만 부를 수 있어요.');
+      svcMentions = svc.checkMentions(roomId, user, input.meta.svcMentions);
+      meta.svcMentions = svcMentions;
+    }
+    if (['ai_draft', 'ai_note'].includes(kind) && !asAi) throw new HttpError(400, 'ai_only', '봇만 올릴 수 있는 메시지예요.');
+    // 투표: 서버는 선택지 수와 여러 개 고르기 여부만 압니다(질문·선택지 글자는 잠긴 본문 안). 방 본문에 올리는 일반 글만
+    // (채널에서 부른 AI 가 요청대로 올리는 AI 글도 됩니다. 그래야 부름받은 사람의 이름으로 올라가지 않음).
+    if (input.meta?.poll !== undefined) {
+      const p = input.meta.poll;
+      if (kind !== 'chat' || input.threadId || input.meta?.replyTo != null || !p || typeof p !== 'object' || Array.isArray(p)
+        || !Number.isSafeInteger(p.options) || p.options < 2 || p.options > POLL_OPTIONS_MAX || (p.multi !== undefined && typeof p.multi !== 'boolean')) {
+        throw new HttpError(400, 'bad_poll', '투표 형식이 올바르지 않아요.');
+      }
+      let closesAt = null;
+      if (p.closesAt !== undefined) {
+        closesAt = pollDeadline(p.closesAt);
+        if (!closesAt || Date.parse(closesAt) <= Date.now()) throw new HttpError(400, 'bad_poll', '마감 날짜와 시간을 지금보다 뒤로 정해 주세요.');
+      }
+      meta.poll = { options: p.options, ...(p.multi ? { multi: true } : {}), ...(closesAt ? { closesAt } : {}) };
+    }
+    // 게임 카드: 서버는 종류·평문 설정·참가자 번호·심판 번호만 압니다(제목은 잠긴 본문). 글을 넣은 뒤 games 표를 만듭니다.
+    let gamePlan = null;
+    if (input.meta?.game !== undefined) {
+      if (kind !== 'chat' || input.threadId || input.meta?.replyTo != null || meta.poll) throw new HttpError(400, 'bad_game', '게임은 본문의 새 메시지로만 열 수 있어요.');
+      gamePlan = games.checkCreate(destination, user, input.meta.game, { members });
+      meta.game = { type: gamePlan.type };
+    }
+    if (['redraft'].includes(kind) && asAi) throw new HttpError(400, 'human_only', '사람만 할 수 있어요.');
+    if (asAi && me.ai === 'none' && !svc.rawResultAllowed(roomId, user, input)) throw new HttpError(400, 'no_ai', `${thisRoom(destination, '에서는')} 봇을 쉬게 했어요.`);
+
+    // 조사 중 질문이 수정됐다는 안내는 AI가 해당 질문을 읽은 뒤에만 남길 수 있습니다.
+    // 일반 글이나 잠긴 개인 초안의 meta에는 이 플래그를 허용하지 않습니다.
+    if (input.meta?.questionChanged !== undefined) {
+      if (kind !== 'ai_note' || !asAi || input.meta.questionChanged !== true || !Number.isSafeInteger(input.meta.replyTo)) {
+        throw new HttpError(400, 'bad_question_changed', '질문 변경 안내의 대상이 올바르지 않아요.');
+      }
+      const linked = q.message.get(input.meta.replyTo);
+      if (!linked || linked.room_id !== roomId || linked.kind !== 'question' || linked.deleted || !canRead(linked, user.id) || !targetIdsOf(linked).includes(user.id)) {
+        throw new HttpError(400, 'bad_question_changed', '질문 변경 안내의 대상이 올바르지 않아요.');
+      }
+      meta.questionChanged = true;
+    }
+
+    if (parentId) {
+      const parent = q.message.get(parentId);
+      if (!parent || parent.room_id !== roomId || !canRead(parent, user.id)) throw new HttpError(400, 'bad_parent', '답할 메시지를 찾을 수 없어요.');
+    }
+
+    // 스레드 댓글: 원글 아래에 달리는 일반 글입니다. 댓글에 단 댓글은 같은 스레드로 들어갑니다.
+    let threadId = input.threadId ? Number(input.threadId) : null;
+    let threadRoot = null;
+    if (threadId) {
+      if (kind !== 'chat') throw new HttpError(400, 'bad_thread', '답글은 일반 메시지에만 달 수 있어요.');
+      threadRoot = q.message.get(threadId);
+      if (threadRoot?.thread_id) threadRoot = q.message.get(threadRoot.thread_id);
+      if (!threadRoot || threadRoot.room_id !== roomId || !(threadRoot.id > me.from_id) || !THREAD_KINDS.includes(threadRoot.kind)) throw new HttpError(400, 'bad_thread', '답글을 달 메시지를 찾을 수 없어요.');
+      threadId = threadRoot.id;
+      // 봇이 쓴 글은 이 스레드를 볼 수 없는 사람의 봇 호출만 빼요(사람은 거절해서 다시 고르게 함).
+      if (fromBot) aiMentions = aiMentions.filter((id) => canRead(threadRoot, id));
+      else if (aiMentions.some(id => !canRead(threadRoot, id))) throw new HttpError(409, 'ai_mention_unavailable', '이 스레드를 볼 수 있는 구성원의 봇만 부를 수 있어요.');
+      if (threadRoot.deleted && !q.threadStats.get(JSON.stringify([threadId]), 0)) throw new HttpError(409, 'deleted', '삭제된 메시지에는 답글을 달 수 없어요.');
+      // 게임 카드 스레드(마피아 낮 토론): 쓰러진 사람·구경하는 사람·밤에는 쓰지 못해요(games.js threadProblem)
+      const gameThread = games.threadProblem(threadId, user.id);
+      if (gameThread) throw new HttpError(409, 'game_thread_closed', gameThread);
+    }
+
+    let replyRecipient = null;
+    let handoffDone = null; // [방에 올리기]로 done 이 될 넘기기 카드 { card, cardMeta }
+    if (input.meta?.botHandoffOf !== undefined && kind !== 'chat') throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드의 답글이 올바르지 않아요.');
+    if (input.meta?.botHandoff !== undefined && kind !== 'chat') throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드는 봇 호출에 답하는 봇 글에만 붙일 수 있어요.');
+    if (kind === 'chat' && input.meta?.replyTo != null && !threadId) {
+      const root = Number.isSafeInteger(input.meta.replyTo) ? q.message.get(input.meta.replyTo) : null;
+      if (root?.room_id !== roomId || root.deleted || root.thread_id ||
+          !THREAD_KINDS.includes(root.kind) || !canRead(root, user.id)) {
+        throw new HttpError(409, 'reply_unavailable', '답장할 원문을 볼 수 없어요.');
+      }
+      if (root.author_id !== user.id && canRead(root, root.author_id)) replyRecipient = root.author_id;
+    }
+    if (kind === 'chat' || kind === 'ai_note') {
+      if (input.meta?.replyTo) meta.replyTo = Number(input.meta.replyTo);
+      if (input.meta?.aiMentionReplyTo !== undefined) {
+        if (!asAi || kind !== 'chat' || !Number.isSafeInteger(input.meta.aiMentionReplyTo)) throw new HttpError(400, 'bad_ai_mention_reply', '봇 호출 답변의 원문이 올바르지 않아요.');
+        const device = clean(input.aiMentionDevice, 100);
+        if (!device) throw new HttpError(400, 'bad_ai_mention_device', '봇 호출 기기 정보가 없어요.');
+        if (!Number.isSafeInteger(input.aiMentionRevision) || input.aiMentionRevision < 0) throw new HttpError(400, 'bad_ai_mention_revision', '봇 호출 원문 판 번호가 올바르지 않아요.');
+        const source = q.message.get(input.meta.aiMentionReplyTo);
+        const sourceMeta = source ? JSON.parse(source.meta || '{}') : {};
+        // 봇 글이 부른 호출(봇끼리 부르기)에도 답해요. 봇 글의 aiMentions 는 서버가 이어 부르기 규칙으로 정한 값이에요.
+        if (!source || source.room_id !== roomId || source.kind !== 'chat' || source.deleted ||
+            !Array.isArray(sourceMeta.aiMentions) || !sourceMeta.aiMentions.includes(user.id) ||
+            source.body_rev !== input.aiMentionRevision || me.ai === 'none' || source.id <= me.ai_from_id || !canRead(source, user.id)) {
+          throw new HttpError(409, 'ai_mention_changed', '봇을 부른 원문이 바뀌었거나 더 이상 사용할 수 없어요.');
+        }
+        const claim = sourceMeta.aiMentionClaims?.[String(user.id)];
+        if (!claim || claim.device !== device || claim.ai !== me.ai || Date.now() - Date.parse(claim.at) >= CLAIM_MS) throw new HttpError(409, 'ai_mention_claim_expired', '봇 호출 권한이 만료됐어요. 다시 맡아 주세요.');
+        const expectedClientId = `ai-mention-${source.id}-${user.id}`;
+        if (clientId !== expectedClientId) throw new HttpError(400, 'bad_ai_mention_client', '봇 호출 재시도 번호가 올바르지 않아요.');
+        meta.aiMentionReplyTo = source.id;
+        // 남이 부른 호출의 답이면 "○○님의 요청" 표시를 붙여요. 앱이 보낸 값은 원문 글쓴이와 같아야 해요(옛 앱은 보내지 않아 서버가 붙임).
+        if (input.meta?.botRequestBy !== undefined && input.meta.botRequestBy !== (source.author_id === user.id ? null : source.author_id)) {
+          throw new HttpError(400, 'bad_bot_request_by', '요청 표시가 봇을 부른 사람과 맞지 않아요.');
+        }
+        if (source.author_id !== user.id) meta.botRequestBy = source.author_id;
+        if (!source.thread_id) meta.replyTo = source.id;
+        else delete meta.replyTo;
+        if (threadId !== source.thread_id) {
+          throw new HttpError(409, 'ai_mention_changed', '봇 호출 답변은 원문과 같은 위치에 남아야 해요.');
+        }
+        const states = { ...(sourceMeta.aiMentionStates || {}) };
+        if (['declined', 'failed', 'stopped', 'held'].includes(states[String(user.id)])) {
+          throw new HttpError(409, 'ai_mention_closed', '이 봇 호출은 이미 종료됐어요.');
+        }
+        states[String(user.id)] = 'answered';
+        delete sourceMeta.aiMentionClaims[user.id];
+        if (!Object.keys(sourceMeta.aiMentionClaims).length) delete sourceMeta.aiMentionClaims;
+        q.setMeta.run(JSON.stringify({ ...sourceMeta, aiMentionStates: states }), source.id);
+        broadcastMessage(roomId, messageOut(source.id), 'message.updated');
+      }
+      // 넘기기 카드(docs/ACP.md "봇 → 작업 공간 넘기기"): 봇 호출에 답하는 봇 글에만 붙어요. 서버는 상태만 알아요(제목·요약은 잠긴 본문 안).
+      // 처음 상태는 늘 ask 이고, 앱이 다른 칸을 보내면 거절해요(꾸민 상태로 카드를 만들지 못하게).
+      if (input.meta?.botHandoff !== undefined) {
+        const h = input.meta.botHandoff;
+        if (!asAi || kind !== 'chat' || meta.aiMentionReplyTo === undefined || !h || typeof h !== 'object' || Array.isArray(h) || h.state !== 'ask'
+          || Object.keys(h).some((k) => !['state', 'open'].includes(k)) || (h.open !== undefined && h.open !== true)) {
+          throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드는 봇 호출에 답하는 봇 글에만 붙일 수 있어요.');
+        }
+        meta.botHandoff = { state: 'ask', ...(h.open ? { open: true } : {}), at: now() };
+      }
+      // [방에 올리기](3b): 작업 공간 결과를 넘기기 카드의 답글로 올려요. 카드의 주인(봇 글을 쓴 사람)이 넘긴(accepted) 카드에만, 같은 묶음 안에서 카드를 done 으로.
+      if (input.meta?.botHandoffOf !== undefined) {
+        const cardId = input.meta.botHandoffOf;
+        if (!asAi || kind !== 'chat' || !Number.isSafeInteger(cardId) || cardId <= 0 || meta.aiMentionReplyTo !== undefined || input.meta?.botHandoff !== undefined) {
+          throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드의 답글이 올바르지 않아요.');
+        }
+        const card = q.message.get(cardId);
+        if (!card || card.room_id !== roomId || card.deleted || card.kind !== 'chat' || !card.author_is_ai || card.author_id !== user.id) throw new HttpError(409, 'handoff_gone', '넘기기 카드를 찾을 수 없어요.');
+        // 카드와 같은 자리: 본문의 카드면 그 카드에 답장(replyTo), 스레드 안의 카드면 같은 스레드의 댓글
+        if (card.thread_id ? threadId !== card.thread_id || input.meta?.replyTo != null : threadId || meta.replyTo !== cardId) throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드와 같은 자리에 올려야 해요.');
+        const cardMeta = JSON.parse(card.meta || '{}');
+        const hs = cardMeta.botHandoff?.state;
+        if (!hs) throw new HttpError(409, 'not_handoff', '넘기기 카드가 아니에요.');
+        if (hs !== 'accepted') throw new HttpError(409, `handoff_${hs}`, hs === 'done' ? '이미 결과를 올린 넘기기 카드예요.' : '넘기지 않은 카드에는 결과를 올릴 수 없어요.', { state: hs });
+        meta.botHandoffOf = cardId;
+        handoffDone = { card, cardMeta };
+      }
+      if (input.meta?.decisionMessageId) meta.decisionMessageId = Number(input.meta.decisionMessageId);
+      if (input.meta?.error) meta.error = true;
+      if (input.meta?.shared) meta.shared = true;
+      targetUserId = null;
+    }
+
+    if (kind === 'question') {
+      // 받는 사람은 한 명(targetUserId)이거나 여러 명(targetUserIds)입니다. 여러 명이어도 방에는 질문 하나로 남고, 각자의 AI 가 따로 답합니다.
+      const many = Array.isArray(input.targetUserIds) && input.targetUserIds.length > 0;
+      const ids = [...new Set((many ? input.targetUserIds : [targetUserId]).map(Number))];
+      if (ids.length > MAX_TARGETS) throw new HttpError(400, 'too_many_targets', `한 번에 ${MAX_TARGETS}명까지 질문할 수 있어요.`);
+      const targets = ids.map((id) => members.find((m) => m.user_id === id));
+      if (targets.some((t) => !t)) throw new HttpError(400, 'bad_target', '담당자를 선택해 주세요.');
+      for (const t of targets) {
+        if (t.user_id === user.id) throw new HttpError(400, 'self_question', '나에게는 질문할 수 없어요.');
+        if (t.user_status !== 'active') throw new HttpError(400, 'target_disabled', `${t.name} 님은 지금 계정을 사용할 수 없어서 질문을 받을 수 없어요.`);
+      }
+      if (asAi && targets.length > 1) throw new HttpError(400, 'ai_single_target', '봇은 한 번에 한 사람에게만 질문할 수 있어요.');
+      const target = targets[0];
+      targetUserId = target.user_id;
+      if (targets.length > 1) meta.targets = targets.map((t) => ({ userId: t.user_id, name: t.name, role: t.role, ai: t.ai }));
+      meta.needsDecision = !!input.meta?.needsDecision;
+      // 판정 기한: 판정이 필요한 질문에만 답니다. 지난 날짜와 너무 먼 날짜는 받지 않습니다.
+      if (meta.needsDecision && input.meta?.dueAt) {
+        const due = Date.parse(input.meta.dueAt);
+        if (!Number.isFinite(due)) throw new HttpError(400, 'bad_due', '기한 날짜가 맞지 않아요.');
+        if (due < Date.now() - 60e3) throw new HttpError(400, 'bad_due', '기한이 이미 지났어요. 다시 선택해 주세요.');
+        if (due > Date.now() + 366 * DAY_MS) throw new HttpError(400, 'bad_due', '기한은 1년 안으로 선택해 주세요.');
+        meta.dueAt = new Date(due).toISOString();
+        // 기한이 하루도 남지 않은 질문은 질문 알림에 기한이 함께 가므로 "하루 전" 알림을 따로 보내지 않습니다.
+        if (due - Date.now() < DAY_MS) meta.dueSent = Object.fromEntries(targets.map((t) => [t.user_id, { soon: true }]));
+      }
+      meta.decisionKind = input.meta?.decisionKind === 'review' ? 'review' : 'tech';
+      meta.targetRole = target.role;
+      meta.targetAi = target.ai;
+      if (asAi) {
+        // 같은 두 사람 사이에서, 사람이 쓴 글 없이 이어진 AI 질문 수를 서버가 셉니다(앱이 알려 주는 값에 기대지 않음).
+        let chain = 0;
+        // 사람이 쓴 글·판정·다시 조사 요청이 끼면 처음부터 다시 셉니다.
+        for (const r of q.pairRecent.all(roomId, user.id, target.user_id)) {
+          if (!(r.kind === 'question' && r.author_is_ai)) break;
+          chain++;
+        }
+        const hop = chain + 1;
+        if (hop > MAX_AI_HOPS) throw new HttpError(429, 'hop_limit', `봇끼리 이어지는 질문(${MAX_AI_HOPS}번)을 넘었어요. 사람이 이어 주세요.`);
+        meta.hop = hop;
+      }
+    }
+
+    if (kind === 'ai_draft') {
+      const question = parentId ? q.message.get(parentId) : null;
+      if (!question || question.kind !== 'question') throw new HttpError(400, 'no_question', '답할 질문을 찾을 수 없어요.');
+      if (!targetIdsOf(question).includes(user.id)) throw new HttpError(403, 'not_target', '나에게 온 질문이 아니에요.');
+      if (question.deleted) throw new HttpError(409, 'question_deleted', '질문이 삭제되어 답을 올리지 않았어요.');
+      checkQuestionRevision(question, input.expectedQuestionRev);
+      // 다시 조사한 답이 아니면, 한 질문에 한 사람은 답을 한 번만 올립니다(같은 계정으로 켠 다른 기기가 또 답하지 않게).
+      // 여러 명에게 한 질문이면 받은 사람마다 자기 답을 하나씩 올립니다.
+      if (!input.meta?.redraft) requireUnanswered(question, user.id, input.onlyIfUnanswered);
+      // 제목과 "조사한 곳"은 본문과 함께 잠겨 있습니다. 판정이 필요한 질문이면 판정 요청에 쓸 제목도 따로 잠가 올립니다(requestBody).
+      if (JSON.parse(question.meta || '{}').needsDecision) {
+        sealedValue(input.requestBody);
+        meta.questionRev = question.body_rev || 0;
+      }
+      meta.redraft = !!input.meta?.redraft;
+      targetUserId = question.author_id;
+    }
+
+    if (kind === 'redraft') {
+      const request = parentId ? q.message.get(parentId) : null;
+      if (!request || request.kind !== 'decision_request') throw new HttpError(400, 'no_request', '판정 요청을 찾을 수 없어요.');
+      if (request.target_user_id !== user.id) throw new HttpError(403, 'not_decider', '내 판정 요청이 아니에요.');
+      if (q.decisionByRequest.get(request.id)) throw new HttpError(409, 'decided', '이미 판정한 요청이에요.');
+      meta.questionId = JSON.parse(request.meta).questionId;
+      targetUserId = user.id;
+    }
+
+    // 부른 사람은 앱이 고른 목록만 받습니다(서버는 본문을 읽지 않음). 이 방의 구성원인지만 확인합니다.
+    const mentions = pickedMentions(input.mentions, members, user.id);
+    if (mentions.length) meta.mentions = mentions;
+    // 전체 언급(@ALL): 본문은 잠겨 있어 서버가 읽을 수 없으니 앱이 meta.mentionAll 로 알립니다. 사람 목록으로 풀어 넣지 않고 표시만 남깁니다(방이 커도 글이 커지지 않음).
+    if (input.meta?.mentionAll !== undefined && typeof input.meta.mentionAll !== 'boolean') throw new HttpError(400, 'bad_mention_all', '전체 언급 값이 맞지 않아요.');
+    const mentionAll = input.meta?.mentionAll === true;
+    if (mentionAll) {
+      checkMentionAllRate(roomId, user.id);
+      meta.mentionAll = true;
+    }
+
+    // 화면이 보고 있던 원문 판을 답글에도 남깁니다. 지연된 답글은 보존하되
+    // 그보다 새 원문을 보고 만든 미결 요청을 이전 답글로 대체하지 않습니다.
+    let directRequest = null;
+    if (kind === 'chat' && !asAi && (threadRoot || meta.replyTo) && typeof input.requestBody === 'string'
+        && input.requestBody.length <= SEALED_SMALL_MAX && SEALED_RE.test(input.requestBody)) {
+      const question = threadRoot || q.message.get(meta.replyTo);
+      if (question?.kind === 'question' && question.room_id === roomId && !question.deleted && canRead(question, user.id)) {
+        const qMeta = JSON.parse(question.meta || '{}');
+        if (qMeta.needsDecision && targetIdsOf(question, qMeta).includes(user.id)) {
+          const currentRev = question.body_rev || 0;
+          const rev = input.expectedQuestionRev === undefined ? currentRev : input.expectedQuestionRev;
+          if (!Number.isSafeInteger(rev) || rev < 0 || rev > currentRev) throw new HttpError(400, 'bad_revision', '질문 버전이 올바르지 않아요.');
+          Object.assign(meta, { direct: true, questionId: question.id, questionRev: rev });
+          if (!q.draftBy.get(question.id, user.id) && !q.settledRequestForQuestion.get(roomId, question.id, user.id)) {
+            const pending = q.openRequestsForQuestion.all(roomId, question.id, user.id);
+            const hasNewer = rev < currentRev && pending.some(r => (JSON.parse(r.meta).questionRev ?? currentRev) > rev);
+            if (!hasNewer) directRequest = { question, qMeta, pending };
+          }
+        }
+      }
+    }
+
+    if (aiMentions.length) {
+      meta.aiMentions = aiMentions;
+      meta.aiMentionStates = Object.fromEntries(aiMentions.map((id) => [String(id), botHeld ? 'held' : 'pending']));
+      if (botHeld) { meta.botHeld = true; meta.botHeldWhy = botHeldWhy; }
+    }
+    // 봇 글이 쓴 플랫폼(그 대화의 봇 플랫폼). 나중에 플랫폼을 바꿔도 지난 글은 쓴 플랫폼 그대로 보여요.
+    if (asAi && me.ai && me.ai !== 'none') meta.botPlatform = me.ai;
+    // 댓글이 달리기 전의 스레드 참여자(원글 작성자와 댓글을 단 사람들): 새 댓글을 알릴 사람입니다.
+    const followers = threadRoot
+      ? [...new Set([threadRoot.author_id, ...q.threadAuthors.all(JSON.stringify([threadId])).map((a) => a.author_id)])].filter((id) => memberIds(roomId).has(id))
+      : [];
+    const res = q.insertMessage.run(roomId, kind, user.id, asAi ? 1 : 0, me.role, targetUserId, parentId, body, keyVersion, JSON.stringify(meta), now(), threadId);
+    if (svcMentions.length) svc.enqueueMentions(roomId, Number(res.lastInsertRowid), user, svcMentions);
+    // 서비스 봇이 새로 시작한 줄기는 그 글이 줄기의 뿌리예요.
+    if (meta.botChain && meta.botChain.root === null) {
+      meta.botChain.root = Number(res.lastInsertRowid);
+      q.setMeta.run(JSON.stringify(meta), Number(res.lastInsertRowid));
+    }
+    // 사용 기록: 사람이 부른 것은 'call', 봇이 부른 것(봇끼리 대화)은 'chain'. 걸어 둔 호출은 [이어 하기] 때 남겨요.
+    if (aiMentions.length && !botHeld) recordBotCalls(roomId, user.id, Number(res.lastInsertRowid), aiMentions, fromBot ? 'chain' : 'call');
+    // 줄기의 봇끼리 호출 수를 뿌리 글에 세어 둬요(폭 제한). 걸어 둔 호출은 [이어 하기] 때 새로 세요.
+    if (chainRootRow && aiMentions.length && !botHeld) {
+      const rootMeta = JSON.parse(q.message.get(chainRootRow.id).meta || '{}');
+      q.setMeta.run(JSON.stringify({ ...rootMeta, botChainCalls: (Number(rootMeta.botChainCalls) || 0) + aiMentions.length }), chainRootRow.id);
+    }
+    for (const f of files) q.attachFile.run(Number(res.lastInsertRowid), f.id);
+    if (gamePlan) games.insert(Number(res.lastInsertRowid), destination, user, gamePlan);
+    // [방에 올리기]: 같은 묶음 안에서 넘기기 카드를 done 으로(결과 글 번호를 적어 카드에서 그 글로 갈 수 있게)
+    if (handoffDone) {
+      const { card, cardMeta } = handoffDone;
+      q.setMeta.run(JSON.stringify({ ...cardMeta, botHandoff: { ...cardMeta.botHandoff, state: 'done', result: Number(res.lastInsertRowid), doneAt: now() } }), card.id);
+    }
+    if (!threadId) q.touchRoom.run(now(), roomId); // 댓글은 방 본문에 보이지 않으니 방을 목록 위로 올리지 않습니다.
+    const created = [messageOut(Number(res.lastInsertRowid))];
+    if (threadId) {
+      // 방 본문의 원글 요약("댓글 N개")과 안 읽음 수를 화면이 바로 고칠 수 있게 함께 보냅니다.
+      created[0].threadRoot = { id: threadId, thread: messageOut(threadId).thread };
+      created[0].followers = followers;
+      q.setThreadRead.run(user.id, threadId, created[0].id); // 내가 단 댓글까지는 읽은 것으로 칩니다.
+    }
+
+    // 판정이 필요한 질문에 AI 초안이 오면, 답한 사람에게 판정 요청을 만듭니다.
+    if (kind === 'ai_draft') {
+      const question = q.message.get(parentId);
+      const qMeta = JSON.parse(question.meta);
+      // 답이 올라갔으니 맡기를 풉니다(다른 기기에서 "다시 조사"를 바로 맡을 수 있게).
+      if (qMeta.claim || qMeta.claims?.[user.id]) {
+        delete qMeta.claim;
+        delete qMeta.claims?.[user.id];
+        q.setMeta.run(JSON.stringify(qMeta), question.id);
+      }
+      if (qMeta.needsDecision) {
+        // 내가 다시 조사해 올린 답이면 내 이전 판정 요청만 닫습니다(같은 질문을 받은 다른 사람의 요청은 그대로).
+        let dueSent = qMeta.dueSent?.[user.id] || null; // 이 질문의 기한 알림을 이미 받았으면 새 요청에서 또 보내지 않습니다.
+        for (const old of q.openRequestsForQuestion.all(roomId, question.id, user.id)) {
+          dueSent = JSON.parse(old.meta).dueSent || dueSent;
+          q.insertDecision.run(roomId, old.id, '', 0, 'superseded', user.id, now());
+          broadcastDecision(roomId, old.id);
+        }
+        const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, draftId: created[0].id, decisionKind: qMeta.decisionKind, askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role };
+        if (qMeta.dueAt) {
+          reqMeta.dueAt = qMeta.dueAt;
+          // 기한이 하루도 남지 않은 채 생긴 요청은 요청 알림에 기한이 함께 가므로 "하루 전" 알림을 따로 보내지 않습니다.
+          reqMeta.dueSent = dueSent || (Date.parse(qMeta.dueAt) - Date.now() < DAY_MS ? { soon: true } : {});
+        }
+        const r = q.insertMessage.run(roomId, 'decision_request', user.id, 0, me.role, user.id, created[0].id, input.requestBody, keyVersion, JSON.stringify(reqMeta), now(), null);
+        created.push(messageOut(Number(r.lastInsertRowid)));
+      }
+    }
+    let replacedRequest = false;
+    if (directRequest) {
+      const { question, qMeta, pending } = directRequest;
+      let dueSent = qMeta.dueSent?.[user.id] || null;
+      for (const old of pending) {
+        dueSent = JSON.parse(old.meta).dueSent || dueSent;
+        q.insertDecision.run(roomId, old.id, '', 0, 'superseded', user.id, now());
+        broadcastDecision(roomId, old.id);
+        replacedRequest = true;
+      }
+      const reqMeta = { questionId: question.id, questionRev: meta.questionRev, draftId: created[0].id, decisionKind: qMeta.decisionKind,
+        askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role, direct: true };
+      if (qMeta.dueAt) {
+        reqMeta.dueAt = qMeta.dueAt;
+        reqMeta.dueSent = dueSent || (Date.parse(qMeta.dueAt) - Date.now() < DAY_MS ? { soon: true } : {});
+      }
+      const r = q.insertMessage.run(roomId, 'decision_request', user.id, 0, me.role, user.id, created[0].id, input.requestBody, keyVersion, JSON.stringify(reqMeta), now(), null);
+      if (threadId) q.touchRoom.run(now(), roomId);
+      created.push(messageOut(Number(r.lastInsertRowid)));
+    }
+    for (const m of created) broadcastMessage(roomId, m, 'message.created', m.id === created[0].id ? replyRecipient : null);
+    if (handoffDone) broadcastMessage(roomId, messageOut(handoffDone.card.id), 'message.updated');
+    if (clientId) {
+      const ids = created.map((m) => m.id);
+      q.insertClientReceipt.run(user.id, roomId, clientId, ids[0], JSON.stringify(ids));
+    }
+
+    const room = q.room.get(roomId);
+    const roomTitle = notifyTitle(room);
+    const thread = threadId ? { threadId } : {};
+    // 알림에는 내용을 싣지 않습니다. 어느 방의 어느 글인지만 알리고, 받은 앱이 그 글을 풀어 보여 줍니다.
+    // 전체 언급이면 이 글을 받을 수 있는 구성원 전원(글쓴이 빼고)이 불린 사람입니다. 방에 나중에 들어온 사람은 받을 수 없는 글이라 빠집니다(readersOf).
+    const called = mentionAll ? [...new Set([...mentions, ...readersOf(roomId, threadId || created[0].id).filter((id) => id !== user.id)])] : mentions;
+    // 보낸이: 봇이 올린 글(asAi)이면 봇 이름(별칭)과 fromBot("도우미가 내 메시지에 답장했어요", 남이 부른 봇의 답이 사람의 답처럼 보이지 않게)
+    const sender = senderOf(user.id, user.name, asAi, asAi ? String(meta.svcBot?.name || '') : '');
+    for (const id of called) notifyUser(id, 'mention', { roomId, roomTitle, messageId: created[0].id, ...thread, ...sender });
+    if (replyRecipient && !called.includes(replyRecipient)) notifyUser(replyRecipient, 'reply', { roomId, roomTitle, messageId: created[0].id, ...sender });
+    // 남이 부른 봇 답에 넘기기 카드가 붙으면 봇 주인(이 글을 올린 사람)의 다른 기기에 한 번 알려요(카드는 한 번만 생김: 같은 clientId 는 위에서 되돌려 줌).
+    if (meta.botHandoff && meta.botRequestBy && handoffPushOnce(user.id, roomId)) notifyUser(user.id, 'bot_handoff', { roomId, roomTitle, messageId: created[0].id, ...thread });
+    // 스레드 댓글은 원글 작성자와 그 스레드에 댓글을 단 사람에게 알립니다(멘션으로 이미 알린 사람은 빼고).
+    // 원글 작성자에게는 own 을 붙입니다(앱이 알림을 끈 방에서도 "내 글에 달린 댓글"은 알리게). 받을 수 있는지는 다른 알림과 같이 notifyUser 가 봅니다.
+    for (const id of followers) if (id !== user.id && !called.includes(id)) notifyUser(id, 'thread', { roomId, roomTitle, messageId: created[0].id, threadId, ...sender, ...(id === threadRoot.author_id ? { own: true } : {}) });
+    if (kind === 'question') {
+      for (const id of targetIdsOf({ target_user_id: targetUserId }, meta)) notifyUser(id, 'question', { roomId, roomTitle, messageId: created[0].id, ...sender, ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) });
+    }
+    // 답을 바꿔 다시 낸 요청은 다시 알리지 않습니다(처음 생길 때 한 번).
+    if (created[1]?.kind === 'decision_request' && !replacedRequest) notifyUser(user.id, 'decision_request', { roomId, roomTitle, messageId: created[1].id, ...(created[1].meta.dueAt ? { dueAt: created[1].meta.dueAt } : {}) });
+    if (kind === 'ai_draft') notifyUser(targetUserId, 'answer', { roomId, roomTitle, messageId: created[0].id, ...senderOf(user.id, user.name, true) });
+    // 폰 전용 새 메시지 알림(chat): 앱이 만드는 일반 새 메시지 알림을 폰은 받지 못하므로 서버가 보냅니다(docs/mobile-design.md 6.1).
+    // 방 본문의 메시지만, 위에서 이미 알린 사람(멘션·답장·질문·답)은 빼고. 채널 범위·알림 끄기·방해 금지는 queuePush 가 봅니다.
+    if (pushOn && !threadId && ['chat', 'question', 'ai_draft'].includes(kind)) {
+      const told = new Set([...called, replyRecipient, ...(kind === 'question' ? targetIdsOf({ target_user_id: targetUserId }, meta) : []), ...(kind === 'ai_draft' ? [targetUserId] : [])]);
+      for (const id of readersOf(roomId, created[0].id)) if (id !== user.id && !told.has(id)) queuePush(id, 'chat', { roomId, roomTitle, messageId: created[0].id, ...sender });
+    }
+    return { messages: created };
+  }
+
+  function editMessage(roomId, user, messageId, { body, keyVersion, remove, mentions: rawPicked, mentionAll: rawAllPicked, aiMentions: aiPicked, deleteSig, expectedBodyRev, svcDevice, svcLease }) {
+    const m = q.message.get(messageId);
+    if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+    if (m.author_id !== user.id) throw new HttpError(403, 'not_author', '내가 작성한 메시지만 수정할 수 있어요.');
+    requireMember(roomId, user.id);
+    requireWritable(roomId);
+    if (expectedBodyRev !== undefined) {
+      if (!Number.isSafeInteger(expectedBodyRev) || expectedBodyRev < 0) throw new HttpError(400, 'bad_message_revision', '메시지 판 번호가 맞지 않아요.');
+      if (m.deleted || (m.body_rev || 0) !== expectedBodyRev) {
+        throw new HttpError(409, 'message_changed', '다른 기기에서 메시지가 바뀌었어요. 닫고 다시 열어 주세요.');
+      }
+    }
+    if (!['chat', 'question', 'ai_note'].includes(m.kind)) throw new HttpError(400, 'not_editable', '이 메시지는 수정할 수 없어요.');
+    if (!remove && JSON.parse(m.meta || '{}').poll) throw new HttpError(400, 'not_editable', '투표는 수정할 수 없어요. 지우고 새로 만들어 주세요.');
+    if (!remove && JSON.parse(m.meta || '{}').game) throw new HttpError(400, 'not_editable', '게임은 수정할 수 없어요. 지우면 게임도 취소돼요.');
+    // 수정 규칙(editRule.mjs, 앱과 같은 값): AI 가 쓴 글("○○님의 AI")은 사람이 본문을 고칠 수 없고, 사람 글도 보낸 뒤 5분까지만 고칩니다.
+    // 시각은 서버 기준(created_at 과 이 서버의 시계)이라 앱의 시계가 달라도 같은 결과입니다. 지우기는 두 규칙과 상관없이 그대로 됩니다.
+    // 서비스 봇 진행 카드(svcBots.js cardEditable): 실행 Mac 이 쥔 실행의 카드만 고쳐요. 실행이 길어도 고칠 수 있게 5분 규칙은 보지 않고,
+    // 카드를 고쳐 사람·봇을 부르지 못하게 멘션·전체 언급·AI 호출은 받지 않아요(앞 판의 표시 그대로).
+    const svcCard = !remove && !!m.author_is_ai && svc.cardEditable(m, user, svcDevice, svcLease);
+    if (svcCard && aiPicked !== undefined) throw new HttpError(400, 'bad_ai_mentions', '진행 카드로는 봇을 부를 수 없어요.');
+    const picked = svcCard ? undefined : rawPicked;
+    const allPicked = svcCard ? undefined : rawAllPicked;
+    if (!remove && m.author_is_ai && !svcCard) throw new HttpError(403, 'ai_not_editable', AI_EDIT_TEXT);
+    if (!remove && !svcCard && !editWindowOpen(m.created_at, clock())) throw new HttpError(403, 'edit_window_passed', EDIT_WINDOW_TEXT);
+    if (remove) {
+      // deleteSig: 글쓴이의 앱이 [방, 글, 글 식별자]에 서명한 값(있으면 보관해 받는 앱에 전합니다. 서버는 글 식별자를 몰라 확인하지 않습니다).
+      q.deleteMessage.run(now(), typeof deleteSig === 'string' && SIGNATURE_RE.test(deleteSig) ? deleteSig : null, messageId);
+      if (m.kind === 'chat') q.deleteDecisionAnswerSnapshot.run(messageId);
+      q.dropReceipts.run(messageId);
+      for (const f of q.filesOfMessage.all(messageId)) removeFile(f); // 지운 글의 첨부는 서버에서도 지웁니다.
+      if (q.removePin.run(messageId).changes) broadcastPins(roomId); // 지운 글은 고정에서도 뺍니다.
+      games.onMessageDeleted(messageId); // 게임 카드를 지우면 게임도 취소돼요(씨앗 공개).
+    }
+    else {
+      // 고친 글도 지금 방 열쇠로 다시 잠가 올립니다(첨부의 이름·열쇠가 든 덩어리째).
+      if (body === undefined || body === null || body === '') throw new HttpError(400, 'empty', '내용이 비어 있어요.');
+      requireDiskSpace();
+      // 고친 글로 AI 를 다시 부르면(aiMentions) 새 글과 같은 확인을 거칩니다: 사람이 쓴 일반 글, 이 공간의 활성 구성원이 연결한 AI,
+      // 이 채널에서 호출을 받을 기기, 그리고 이 글(스레드면 원글)을 받을 수 있고 이 글보다 앞서 AI 를 연결한 사람만.
+      // 보내지 않으면(옛 앱·폰 앱) 아래에서 지금처럼 호출을 지웁니다. 확인은 글을 바꾸기 전에 해서, 거절되면 아무것도 바뀌지 않습니다.
+      let aiMentions = [];
+      if (aiPicked !== undefined) {
+        if (m.kind !== 'chat') throw new HttpError(400, 'bad_ai_mentions', '봇은 일반 메시지에서만 부를 수 있어요.');
+        const members = q.members.all(roomId);
+        aiMentions = aiMentionIds(aiPicked, members, q.room.get(roomId).space_id, !!m.author_is_ai, user.id);
+        const byId = new Map(members.map((x) => [x.user_id, x]));
+        if (aiMentions.some((id) => !canRead(m, id) || !(m.id > (byId.get(id).ai_from_id || 0)))) {
+          throw new HttpError(409, 'ai_mention_unavailable', m.thread_id ? '이 스레드를 볼 수 있는 구성원의 봇만 부를 수 있어요.' : '이 메시지를 볼 수 있는 구성원의 봇만 부를 수 있어요.');
+        }
+        if (aiMentions.length) checkRate(user.id); // AI 를 부르는 수정은 새 글처럼 보내는 빠르기 한도에 셉니다.
+      }
+      // 서버가 내용을 이미 지운 글(모두 받았거나 보관 기한이 지남)도 작성자의 앱이 이 Mac 의 내용으로 다시 잠가 올립니다.
+      // 고친 내용은 새 판이라, 받을 사람 모두가 다시 받아 확인할 때까지 서버가 갖고 있습니다.
+      q.editMessage.run(sealedValue(body, SEALED_MAX), currentKey(roomId, keyVersion), now(), messageId);
+      q.dropReceipts.run(messageId);
+      // 부른 사람은 앱이 다시 골라 보낸 목록으로 바꾸고(보내지 않으면 그대로 둠), 새로 부른 사람에게만 알립니다.
+      const meta = JSON.parse(m.meta || '{}');
+      // 원문을 고치면 진행 중인 AI 호출은 stale 처리합니다(맡아 둔 기기의 답은 판 번호가 달라 거절). 이미 게시된 답변은 기록으로 남깁니다.
+      delete meta.aiMentions;
+      delete meta.aiMentionStates;
+      delete meta.aiMentionClaims;
+      // 고친 글이 다시 부른 AI 는 새 판에 대해 처음부터 기다립니다(이미 답한 AI 도 고친 내용에 다시 답함).
+      // 앞 판 답의 재전송 번호(ai-mention-글-사람)를 지워야 대기 목록·맡기·답 올리기가 새 판을 처리합니다.
+      // 앞 판을 맡았던 기기가 늦게 다시 보내는 답은 판 번호 확인(ai_mention_changed)에서 거절되어 두 번 올라가지 않습니다.
+      if (aiMentions.length) {
+        meta.aiMentions = aiMentions;
+        meta.aiMentionStates = Object.fromEntries(aiMentions.map((id) => [String(id), 'pending']));
+        for (const id of aiMentions) q.dropClientReceipt.run(id, roomId, `ai-mention-${messageId}-${id}`);
+        recordBotCalls(roomId, user.id, messageId, aiMentions); // 고친 글로 다시 부른 것도 새로 부른 것처럼 사용 기록에 남겨요
+      }
+      const before = meta.mentions || [];
+      const next = Array.isArray(picked) ? pickedMentions(picked, q.members.all(roomId), user.id) : before;
+      if (next.length) meta.mentions = next; else delete meta.mentions;
+      // 전체 언급(@ALL)도 고친 글을 따릅니다: 넣으면 표시하고 처음 켜질 때 모두에게 알리며, 빼면 표시를 지웁니다(보내지 않으면 그대로 둠).
+      if (allPicked !== undefined && typeof allPicked !== 'boolean') throw new HttpError(400, 'bad_mention_all', '전체 언급 값이 맞지 않아요.');
+      const room = q.room.get(roomId);
+      const allBefore = meta.mentionAll === true;
+      const allNow = typeof allPicked === 'boolean' ? allPicked && room?.kind !== 'dm' : allBefore;
+      // 한 글에서 전체 알림은 한 번만: 뺐다가 다시 넣어도 다시 알리지 않게, 뺄 때 이미 알렸다는 표시를 남깁니다.
+      const allFresh = allNow && !allBefore && !meta.mentionAllSent;
+      if (allFresh) checkMentionAllRate(roomId, user.id);
+      if (allBefore && !allNow) meta.mentionAllSent = true;
+      if (allNow) meta.mentionAll = true; else delete meta.mentionAll;
+      q.setMeta.run(JSON.stringify(meta), messageId);
+      const called = next.filter((x) => !before.includes(x));
+      if (allFresh) for (const id of readersOf(roomId, m.thread_id || messageId)) if (id !== user.id && !called.includes(id) && !before.includes(id)) called.push(id);
+      for (const id of called) notifyUser(id, 'mention', { roomId, roomTitle: notifyTitle(room), messageId, ...(m.thread_id ? { threadId: m.thread_id } : {}), from: user.name });
+    }
+    const out = messageOut(messageId);
+    broadcastMessage(roomId, out, 'message.updated');
+    // 댓글을 지우면 방 본문 원글의 "댓글 N개"도 맞춥니다.
+    if (remove && m.thread_id) broadcastMessage(roomId, messageOut(m.thread_id), 'message.updated');
+    return { message: out };
+  }
+
+  function removeFile(f) {
+    try { rmSync(filePath(f), { force: true }); } catch {}
+    q.deleteFile.run(f.id);
+  }
+
+  function decide(roomId, user, { requestId, outcome, body, keyVersion, expectedAnswerRev, files: rawFiles }) {
+    requireMember(roomId, user.id);
+    requireWritable(roomId);
+    const request = q.message.get(Number(requestId));
+    if (!request || request.room_id !== roomId || request.kind !== 'decision_request') throw new HttpError(404, 'no_request', '판정 요청을 찾을 수 없어요.');
+    if (request.target_user_id !== user.id) throw new HttpError(403, 'not_decider', '이 판정은 담당자만 할 수 있어요.');
+    if (!OUTCOMES.includes(outcome)) throw new HttpError(400, 'bad_outcome', '판정 값이 맞지 않아요.');
+    // 판정에 붙이는 첨부: 글의 첨부와 같은 규칙(이 방에 내가 올려 둔, 아직 어디에도 붙지 않은 파일, 5개까지).
+    // 파일의 이름·열쇠는 판정 글의 잠긴 내용에 들어 있고, 파일은 방에 남는 판정 글에 붙어 그 글을 볼 수 있는 사람만 받습니다.
+    const fileIds = Array.isArray(rawFiles) ? [...new Set(rawFiles.map(String))] : [];
+    if (fileIds.length > FILES_PER_MESSAGE) throw new HttpError(400, 'too_many_files', `한 번에 파일 ${FILES_PER_MESSAGE}개까지 첨부할 수 있어요.`);
+    const files = fileIds.map((id) => q.file.get(id));
+    if (files.some((f) => !f || f.room_id !== roomId || f.uploaded_by !== user.id || f.message_id)) throw new HttpError(400, 'bad_file', '첨부할 수 없는 파일이 있어요. 다시 올려 주세요.');
+    requireDiskSpace();
+    const prev = q.decisionByRequest.get(request.id);
+    if (prev) throw new HttpError(409, 'decided', prev.outcome === 'superseded' ? '새 답이 올라와 이 요청은 닫혔어요. 새 요청에서 판정해 주세요.' : prev.outcome === 'closed' ? '닫힌 요청이에요.' : '이미 판정한 요청이에요.');
+    const meta = JSON.parse(request.meta);
+    if (requestOutdated(request, meta)) throw new HttpError(409, 'question_changed', '이 답은 수정 전 질문 기준이에요. 수정된 질문에 대한 새 답에서 판정해 주세요.');
+    // 제목과 메모는 판정하는 사람의 앱이 한 덩어리로 잠가 올립니다. 판정 기록과 방에 남는 판정 글에 같은 값을 둡니다.
+    // 첨부가 있으면 그 이름·열쇠가 함께 잠기므로 글 하나와 같은 상한을 씁니다.
+    const sealed = sealedValue(body, files.length ? SEALED_MAX : SEALED_SMALL_MAX);
+    const version = currentKey(roomId, keyVersion);
+    q.insertDecision.run(roomId, request.id, sealed, version, outcome, user.id, now());
+    if (meta.direct) {
+      const answer = q.message.get(meta.draftId);
+      if (!answer || answer.room_id !== roomId || answer.kind !== 'chat' || answer.deleted ||
+          answer.author_id !== request.target_user_id ||
+          (answer.thread_id !== meta.questionId && JSON.parse(answer.meta || '{}').replyTo !== meta.questionId) ||
+          !canRead(answer, user.id) || (expectedAnswerRev !== undefined && answer.body_rev !== expectedAnswerRev)) {
+        throw new HttpError(409, 'answer_changed', '답변이 바뀌었어요. 현재 답변을 확인한 뒤 판정해 주세요.');
+      }
+      q.insertDecisionAnswerSnapshot.run(request.id, roomId, answer.id, answer.author_id, answer.body, answer.key_version, answer.body_rev, answer.created_at);
+    }
+    const { dueSent, ...shown } = meta; // 기한 알림을 보냈는지는 요청 글에서만 씁니다.
+    const r = q.insertMessage.run(roomId, 'decision', user.id, 0, request.author_role, meta.askerId, request.id, sealed, version,
+      JSON.stringify({ ...shown, outcome, requestId: request.id, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
+    for (const f of files) q.attachFile.run(Number(r.lastInsertRowid), f.id);
+    q.touchRoom.run(now(), roomId);
+    const decision = decisionOut(q.decisionByRequest.get(request.id));
+    const msg = messageOut(Number(r.lastInsertRowid));
+    broadcastMessage(roomId, msg);
+    broadcastDecision(roomId, request.id);
+    const room = q.room.get(roomId);
+    if (meta.askerId !== user.id) notifyUser(meta.askerId, 'decision', { roomId, roomTitle: notifyTitle(room), messageId: msg.id, from: user.name, outcome });
+    return { decision, message: msg };
+  }
+
+  function roomsFor(user, archived) {
+    return q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0).map((r) => {
+      // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다.
+      const last = r.my_ai ? q.lastMessage.get(r.id, r.my_from_id || 0, user.id) : null;
+      const dm = dmOf(r, user.id);
+      return {
+        ...(dm ? { dm } : {}), favorite: !!r.favorite, muted: !!r.muted,
+        id: r.id, spaceId: r.space_id, title: dm ? dm.name : r.title, description: r.description, kind: r.kind, visibility: r.visibility, stage: r.stage, flow: !!r.flow, archived: !!r.archived,
+        updatedAt: r.updated_at, activeAt: r.active_at, stageAt: r.stage_at || null, createdBy: r.created_by, memberCount: r.member_count, joined: !!r.my_ai, myRole: r.my_role, myAi: r.my_ai,
+        canArchive: !dm && !!r.my_ai && canArchive(r, user), // [보관]/[보관 해제]를 보일지(만든 사람이 공간에서 빠진 방의 공간 관리자 포함)
+        // 이 방의 AI(안 씀 포함)를 스스로 정했는지: 앱이 고르지 않은 방만 기본 AI로 맞추는 데 씁니다(작업 흐름 채널에 초대받은 경우 등).
+        ...(r.my_ai ? { myAiChosen: !!r.my_ai_chosen } : {}),
+        unread: r.my_ai ? r.unread + r.thread_unread : 0, openRequests: r.open_requests,
+        mentions: r.my_ai ? r.mentions : 0, // 안 읽은 글 가운데 나를 부른 글(방 본문만. 스레드 댓글은 안 읽은 수에만 셈)
+        // 마지막 글(잠긴 채로). 목록에 보이는 미리보기는 앱이 풀어서 만듭니다. 봇 글이면 글쓴이의 봇 별칭(authorBotAlias)도 실어 목록에서도 봇 이름이 같게 보여요.
+        // 서비스 봇 글(meta.svcBot)은 봇 이름으로 보이므로 별칭을 싣지 않아요.
+        last: last ? (() => { const out = rowMessage(last); return { ...out, ...(last.author_is_ai && last.author_bot_alias && !out.meta?.svcBot ? { authorBotAlias: last.author_bot_alias } : {}) }; })() : null,
+      };
+    });
+  }
+
+  // ---------- 내 차례·판정 기한 ----------
+  // 질문을 받은 한 사람이 지금 어떤 상태인지: 방을 나감(gone) / 답을 기다림(waiting) / AI 답을 올리지 않기로 함(closed)
+  // / 답은 왔고 판정을 기다림(decision) / 끝남(answered)
+  function targetState(question, meta, userId) {
+    if (!memberIds(question.room_id).has(userId)) return 'gone';
+    if (q.hasAnswerBy.get({ $room: question.room_id, $target: userId, $question: question.id })) {
+      const request = meta.needsDecision && q.openRequestsForQuestion.all(question.room_id, question.id, userId)[0];
+      if (!request) return 'answered';
+      return outdatedBasis(JSON.parse(request.meta), request.created_at, { bodyRev:question.body_rev, editedAt:question.edited_at, needsDecision:true }) ? 'outdated' : 'decision';
+    }
+    if (meta.closed || (meta.closedBy || []).includes(userId)) return 'closed';
+    return 'waiting';
+  }
+  function myTurn(user) {
+    const since = new Date(Date.now() - MY_TURN_DAYS * DAY_MS).toISOString();
+    const base = (m, meta) => ({
+      roomId: m.room_id, roomTitle: m.room_kind === 'dm' ? `${dmOf({ id: m.room_id, kind: 'dm' }, user.id).name} 님과의 다이렉트 메시지` : m.room_title,
+      spaceId: m.space_id, spaceName: m.space_name, messageId: m.id, createdAt: m.created_at, dueAt: meta.dueAt || null,
+      // 제목은 앱이 이 잠긴 글을 풀어 채웁니다(판정 요청은 그 제목, 질문은 첫 줄).
+      // authorId: 잠긴 글 안에 적힌 글쓴이와 앱이 견줍니다(같은 방의 다른 글과 맞바꾼 것을 알아봄).
+      kind: m.kind, authorId: m.author_id, body: m.body, keyVersion: m.key_version,
+    });
+    // (가) 내 판정을 기다리는 요청
+    const decisions = q.turnRequests.all({ $me: user.id }).map((m) => {
+      const meta = JSON.parse(m.meta || '{}');
+      const asker = meta.askerId ? q.userById.get(meta.askerId) : null;
+      return { type: 'decision', ...base(m, meta), decisionKind: meta.decisionKind || 'tech', ...(asker ? senderOf(asker.id, asker.name, !!meta.askerIsAi) : { from: '' }), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
+    });
+    // (나) 나에게 온 질문 가운데 답이 없는 것
+    const questions = q.turnQuestions.all({ $me: user.id, $since: since }).map((m) => {
+      const meta = JSON.parse(m.meta || '{}');
+      return { type: 'question', ...base(m, meta), needsDecision: !!meta.needsDecision, ...senderOf(m.author_id, m.author_name, !!m.author_is_ai) };
+    });
+    // (다) 내가 한 질문 가운데 답이나 판정이 아직 없는 것(받은 사람마다 따로 봅니다)
+    const waiting = [];
+    const waitingLimit = 200;
+    let waitingHasMore = false;
+    for (const m of q.turnAsked.iterate({ $me: user.id, $since: since })) {
+      const meta = JSON.parse(m.meta || '{}');
+      const waitingFor = [];
+      for (const id of targetIdsOf(m, meta)) {
+        const state = targetState(m, meta, id);
+        if (state === 'waiting' || state === 'decision' || state === 'outdated') {
+          waitingFor.push({ userId: id, name: q.userById.get(id)?.name || '', what: state === 'waiting' ? 'answer' : 'decision',
+            ...(state === 'outdated' ? { outdatedQuestion: true } : {}) });
+        }
+      }
+      if (!waitingFor.length) continue;
+      if (waiting.length === waitingLimit) {
+        waitingHasMore = true;
+        break;
+      }
+      waiting.push({ type: 'waiting', ...base(m, meta), needsDecision: !!meta.needsDecision, waitingFor });
+    }
+    // (라) 내 차례가 된 단계: 내가 지금 단계의 담당자이고, 그 단계에 끝나지 않은 할 일이 있거나 아직 할 일이 없는 방
+    const stages = [];
+    const advances = [];
+    for (const r of q.turnRooms.all(user.id)) {
+      const list = stagesOf(r);
+      const at = list.findIndex((s) => s.id === r.stage);
+      if (at < 0) continue;
+      const n = q.stageTaskCounts.get(r.id, r.stage, user.id);
+      const members = flowMembers(r.id);
+      const last = at === list.length - 1;
+      const judged = stageMode(list[at], members, last) === 'judged';
+      const tasks = flowTasks(r.id);
+      const passes = flowPasses(r.id);
+      // 넘길 차례: 넘기기 조건이 찼고(끝나지 않은 할 일이 없고, 응답할 사람이 모두 응답했거나 기다리는 시간이 지남) 내가 물음을 받을 사람
+      const adv = advanceState({ room: flowRoom(r), members, tasks, passes });
+      if (adv.ready && (adv.askIds.includes(user.id) || adv.open)) {
+        advances.push({ type: 'advance', roomId: r.id, roomTitle: r.title, spaceId: r.space_id, spaceName: r.space_name, stageId: r.stage, stageLabel: list[at].label, stageIndex: at, nextLabel: adv.to.label, empty: adv.empty, ...(adv.unanswered ? { unanswered: true } : {}), updatedAt: r.stage_at || r.updated_at }); // 그 단계가 시작된 시각(링크·지침을 바꿔도 그대로)
+      } else if (!adv.ready && adv.until && (adv.opening || stageResponded(user.id, r.stage, r.stage_seq || 0, tasks, passes))) {
+        // 아직 기다리는 중: 조건이 시간으로 풀리는 때(until)를 알려, 앱이 다시 켜졌을 때도 그때 다시 확인하게 합니다(화면에는 보이지 않는 줄).
+        advances.push({ type: 'advance', pending: true, roomId: r.id, stageId: r.stage, until: new Date(adv.until).toISOString(), updatedAt: r.stage_at || r.updated_at }); // 그 단계가 시작된 시각(링크·지침을 바꿔도 그대로)
+      }
+      // 내 차례: 내가 이 단계에 응답할 사람이고, 이번 방문에서 아직 응답하지 않았거나(할 일도 "할 일 없음" 표시도 없음) 끝나지 않은 내 할 일이 있음
+      if (!stageResponders(list[at], members, last).includes(user.id)) continue;
+      // 같은 역할의 다른 사람이 맡았으면(맡기) 응답한 것으로 봅니다.
+      if (stageCovered(user.id, list[at], { members, tasks, passes, stageSeq: r.stage_seq || 0, last }) && !n.mine) continue;
+      stages.push({ type: 'stage', roomId: r.id, roomTitle: r.title, spaceId: r.space_id, spaceName: r.space_name, stageId: r.stage, stageLabel: list[at].label, stageIndex: at, tasks: n.total, openTasks: n.open, myOpenTasks: n.mine, ...(judged ? { judged: true } : {}), updatedAt: r.stage_at || r.updated_at }); // 그 단계가 시작된 시각(링크·지침을 바꿔도 그대로)
+    }
+    // (마) 대화방 게임에서 내 행동을 기다리는 것(공개 상태만, 제목은 앱이 카드 글을 풀어 채움)
+    const gameTurns = games.turnsFor(user.id).map((g) => {
+      const room = q.room.get(g.roomId);
+      return { type: 'game', roomId: g.roomId, roomTitle: room ? notifyTitle(room) : '', spaceId: room?.space_id ?? null, messageId: g.id, gameType: g.type, deadline: g.deadline, updatedAt: g.startedAt || g.createdAt };
+    });
+    return { now: now(), decisions, questions, waiting, ...(waiting.length === waitingLimit ? { waitingHasMore } : {}), stages, advances, games: gameTurns };
+  }
+  // 판정 기한 알림: 기한 하루 전(soon)과 지난 직후(over)에 판정할 사람에게 한 번씩 알립니다.
+  // 그 사람이 접속해 있을 때만 보내고 보냈다고 적어 두므로, 꺼 두었던 사람은 다음에 켰을 때 받습니다.
+  function checkDue(nowMs = Date.now()) {
+    const phaseOf = (dueAt) => { const due = Date.parse(dueAt); return !Number.isFinite(due) ? null : nowMs >= due ? 'over' : nowMs >= due - DAY_MS ? 'soon' : null; };
+    // 제목은 싣지 않습니다. 받은 앱이 그 글(messageId)을 풀어 제목을 채웁니다.
+    const tell = (roomId, userId, messageId, phase, dueAt) => {
+      if (!sockets.has(userId) || !canSeeRoom(roomId, userId)) return false;
+      notifyUser(userId, 'due', { roomId, roomTitle: notifyTitle(q.room.get(roomId)), messageId, phase, dueAt });
+      return true;
+    };
+    // 답이 와서 판정만 남은 요청
+    for (const r of q.dueRequests.all()) {
+      const meta = JSON.parse(r.meta || '{}');
+      const phase = phaseOf(meta.dueAt);
+      const sent = meta.dueSent || {};
+      if (!phase || sent[phase]) continue;
+      if (!tell(r.room_id, r.target_user_id, r.id, phase, meta.dueAt)) continue;
+      q.setMeta.run(JSON.stringify({ ...meta, dueSent: { ...sent, soon: true, ...(phase === 'over' ? { over: true } : {}) } }), r.id);
+    }
+    // 기한이 달렸는데 아직 답도 오지 않은 질문: 받은 사람(답이 오면 판정할 사람)에게 알립니다. 기한이 이틀 넘게 지난 질문은 더 보지 않습니다.
+    for (const m of q.dueQuestions.all(new Date(nowMs - 2 * DAY_MS).toISOString())) {
+      const meta = JSON.parse(m.meta || '{}');
+      if (!meta.needsDecision) continue;
+      const phase = phaseOf(meta.dueAt);
+      const pending = targetIdsOf(m, meta).filter((id) => targetState(m, meta, id) === 'waiting');
+      let changed = false;
+      if (!pending.length) { meta.dueDone = true; changed = true; }
+      for (const id of phase ? pending : []) {
+        const sent = meta.dueSent?.[id] || {};
+        if (sent[phase] || !tell(m.room_id, id, m.id, phase, meta.dueAt)) continue;
+        meta.dueSent = { ...(meta.dueSent || {}), [id]: { ...sent, soon: true, ...(phase === 'over' ? { over: true } : {}) } };
+        changed = true;
+      }
+      if (changed) q.setMeta.run(JSON.stringify(meta), m.id);
+    }
+  }
+
+  // ---------- 팀 공간 ----------
+  // 내가 구성원인 공간인지 확인합니다. 아니면 공간이 있는지도 알려 주지 않습니다.
+  function requireSpace(spaceId, userId) {
+    const s = q.space.get(spaceId);
+    if (!s || s.deleted_at || !inSpace(s.id, userId)) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+    return s;
+  }
+  // 공간 관리: 그 공간의 관리자, 그 공간을 가진 회사의 관리자(회사 관리자·서브 관리자), 서버 관리자. 전체 공간은 모두가 자동으로 들어가 있어서 관리할 것이 없습니다.
+  const canManageSpace = (s, user) => !s.is_default && !s.deleted_at && (orgAdminOf(user, s.org) || !!q.spaceMember.get(s.id, user.id)?.is_admin);
+  // 공간 지우기·되살리기: 서버 관리자와 그 공간을 가진 회사의 관리자
+  const canDeleteSpace = (s, user) => !s.is_default && (orgAdminOf(user, s.org) || (!s.org && !!q.spaceMember.get(s.id, user.id)?.is_admin));
+  // 새 방의 기본 진행 단계를 고칠 수 있는 사람: 그 공간의 관리자, 그 회사의 관리자, 서버 관리자(전체 공간은 서버 관리자만)
+  const canSetSpaceStages = (s, user) => !s.deleted_at && (s.is_default ? !!user?.is_admin : (orgAdminOf(user, s.org) || !!q.spaceMember.get(s.id, user.id)?.is_admin));
+  function manageSpace(spaceId, user) {
+    const s = q.space.get(spaceId);
+    if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+    if (s.is_default) throw new HttpError(400, 'default_space', '전체 워크스페이스는 바꿀 수 없어요.');
+    if (!canManageSpace(s, user)) throw new HttpError(403, 'not_space_admin', '워크스페이스 관리자만 할 수 있어요.');
+    return s;
+  }
+  // 내 진행 방식의 값 검사. cur 가 있으면(고치기) 주지 않은 항목은 지금 값을 둡니다.
+  // 이름 1~30자(보이지 않는 글자 빼고 빈칸 하나로, 사람 안에서 겹침 불가·대소문자 무시), 단계는 방의 단계와 같은 규칙(id 는 저장하지 않음),
+  // 작업 흐름은 불리언, 서식은 글자(100,000자까지).
+  function presetValues(userId, b, cur = null) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'bad_request', '요청 내용이 올바르지 않아요.');
+    let name = cur?.name;
+    if (b.name !== undefined || !cur) {
+      if (typeof b.name !== 'string') throw new HttpError(400, 'bad_name', '진행 방식 이름을 입력해 주세요.');
+      name = b.name.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
+      if (!name) throw new HttpError(400, 'bad_name', '진행 방식 이름을 입력해 주세요.');
+      if ([...name].length > PRESET.name) throw new HttpError(400, 'bad_name', `진행 방식 이름은 ${PRESET.name}자까지 입력할 수 있어요.`);
+    }
+    const nameKey = name.toLowerCase();
+    const same = q.presetByName.get(userId, nameKey);
+    if (same && same.id !== cur?.id) throw new HttpError(409, 'preset_exists', '같은 이름의 진행 방식이 이미 있어요.');
+    let stages = cur?.stages;
+    if (b.stages !== undefined || !cur) {
+      let list;
+      try { list = normalizeStages(b.stages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+      stages = JSON.stringify(list.map((x) => ({ label: x.label, roles: x.roles })));
+    }
+    let flow = cur ? cur.flow : 1;
+    if (b.flow !== undefined) {
+      if (typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 올바르지 않아요.');
+      flow = b.flow ? 1 : 0;
+    }
+    let guide = cur ? cur.guide : '';
+    if (b.guide !== undefined) {
+      if (typeof b.guide !== 'string') throw new HttpError(400, 'bad_guide', '봇 지침 서식은 글자로 입력해 주세요.');
+      guide = b.guide.replace(/\0/g, '').trim();
+      if (guide.length > PRESET.guide) throw new HttpError(400, 'bad_guide', `봇 지침 서식은 ${PRESET.guide.toLocaleString('ko-KR')}자까지 입력할 수 있어요.`);
+    }
+    // 링크 칸 보이기(새 방 창에서 링크 칸을 보일지). 링크 값은 담지 않습니다.
+    let link = cur ? cur.link || 0 : 0;
+    if (b.link !== undefined) {
+      if (typeof b.link !== 'boolean') throw new HttpError(400, 'bad_link', '링크 칸 값이 올바르지 않아요.');
+      link = b.link ? 1 : 0;
+    }
+    return { name, nameKey, stages, flow, guide, link };
+  }
+  const presetOut = (p) => {
+    let stages = [];
+    try { stages = JSON.parse(p.stages); } catch {}
+    return { id: p.id, name: p.name, stages, flow: !!p.flow, guide: p.guide, link: !!p.link, createdAt: p.created_at, updatedAt: p.updated_at };
+  };
+  // 공간 구성원 가운데 이 사람이 볼 수 있는 사람. 전체 워크스페이스에는 모두가 들어가 있어 볼 수 있는 사람만 추립니다(팀 공간은 모두 보임).
+  const visibleSpaceIds = (s, user) => {
+    const ids = spaceIds(s.id);
+    if (!s.is_default) return ids;
+    const seen = visibleSet(user);
+    return new Set([...ids].filter((id) => seen.has(id)));
+  };
+  function spaceOut(s, user) {
+    const ids = [...visibleSpaceIds(s, user)];
+    const me = q.spaceMember.get(s.id, user.id);
+    return {
+      id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, isAdmin: !!me?.is_admin, canManage: canManageSpace(s, user), canDelete: !s.deleted_at && canDeleteSpace(s, user), org: s.org || '', parentId: s.parent_id || null,
+      memberCount: ids.length, memberIds: ids, createdAt: s.created_at,
+      defaultStages: spaceDefaultStages(s), stagesCustom: !!parseStages(s.default_stages), canStages: canSetSpaceStages(s, user), supportsSettingsPatch: true,
+    };
+  }
+  const spaceMemberOut = (u) => ({ ...publicUser(u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
+  // 구성원 목록: 공간을 관리할 수 있는 사람에게는 사용이 중지된 계정도 보여 줍니다(빼거나 관리자에서 해제할 수 있게).
+  const spaceMembersFor = (s, user) => {
+    const rows = (canManageSpace(s, user) ? q.allSpaceMembers : q.spaceMembers).all(s.id);
+    const seen = s.is_default ? visibleSet(user) : null;
+    return (seen ? rows.filter((u) => seen.has(u.id)) : rows).map(spaceMemberOut);
+  };
+  const spaceOrgAdminIds = (space) => space?.org ? q.orgAdmins.all(space.org).map((user) => user.id) : [];
+  // 공간이 바뀌면 해당 구성원과 회사 관리자에게 다시 읽도록 알립니다.
+  function spaceChanged(spaceId, extra = []) {
+    for (const id of new Set([...spaceIds(spaceId), ...spaceOrgAdminIds(q.space.get(spaceId)), ...extra])) sendTo(id, { type: 'spaces.changed', spaceId });
+  }
+  // 접속 알림은 같은 공간을 하나라도 함께 쓰는 사람에게만 보냅니다.
+  // 다른 회사 사람에게는 같은 팀 공간·방에 있을 때만 보냅니다(전체 워크스페이스만 함께 쓰는 사이는 세지 않음).
+  const presenceAudience = (userId) => {
+    const seen = visibleSet(q.userById.get(userId) || { id: userId }, false);
+    return [...sockets.keys()].filter((id) => id !== userId && seen.has(id) && q.sharedSpace.get(userId, id));
+  };
+  // 사람의 접속 표시: 그 사람의 기기 가운데 하나라도 지금 쓰고 있으면 접속 중이에요.
+  // 기기가 자리를 비웠다고 알리면(away: Mac 의 잠금·잠자기·한동안 입력 없음, 폰 앱이 뒤로 감) 그 기기는 세지 않아요.
+  // 소켓이 붙어 있지 않은 기기(꺼짐·잠자기·연결 끊김)는 심장박동이 끊긴 뒤(30초마다 확인, 늦어도 1분) 빠져요.
+  const deviceActive = (ws) => ws.readyState === 1 && !ws.away && !(ws.mobile && ws.background);
+  const userOnline = (userId) => [...(sockets.get(userId) || [])].some(deviceActive);
+  // 화면에 보이는 값(/api/online·구성원 목록·presence 사건)은 알린 값(shownOnline) 하나로 맞춰요.
+  // 접속 안 함으로 바뀌는 것은 presenceAwayMs(기본 3초) 기다렸다 알려요: 앱 전환·다시 붙기처럼 잠깐 오가는 것은 알리지 않아요. 접속 중으로 바뀌는 것은 바로.
+  // 한 사람의 알림은 1분에 presencePerMin(기본 6) 번까지예요. 넘으면 그 1분이 끝날 때 마지막 상태로 한 번만 알려요(빠르게 오가도 받는 쪽이 넘치지 않게).
+  const shownOnline = new Set(); // 접속 중으로 알린 사람(바뀔 때만 다시 알려요)
+  const presenceWait = new Map(); // userId -> 미뤄 둔 알림 타이머
+  const presenceBudget = new Map(); // userId -> { at, n } 이번 1분 동안 알린 수
+  const isShownOnline = (userId) => shownOnline.has(userId);
+  function syncPresence(user) {
+    clearTimeout(presenceWait.get(user.id));
+    presenceWait.delete(user.id);
+    const on = userOnline(user.id);
+    if (on === shownOnline.has(user.id)) return;
+    if (!on && presenceAwayMs > 0) return void presenceLater(user, presenceAwayMs);
+    announcePresence(user);
+  }
+  function presenceLater(user, ms) {
+    // 서버를 닫는 중이면 미루지 않아요(닫은 DB 를 타이머가 건드리지 않게). 닫을 때 남은 타이머도 close 에서 지워요.
+    if (issueStopping) return;
+    const timer = setTimeout(() => { presenceWait.delete(user.id); if (!issueStopping) announcePresence(user); }, ms);
+    timer.unref?.();
+    presenceWait.set(user.id, timer);
+  }
+  function announcePresence(user) {
+    const on = userOnline(user.id);
+    if (on === shownOnline.has(user.id)) return;
+    const t = Date.now();
+    let b = presenceBudget.get(user.id);
+    if (!b || t - b.at >= 60e3) presenceBudget.set(user.id, (b = { at: t, n: 0 }));
+    if (b.n >= presencePerMin) return void presenceLater(user, b.at + 60e3 - t);
+    b.n += 1;
+    if (on) shownOnline.add(user.id); else shownOnline.delete(user.id);
+    for (const id of presenceAudience(user.id)) sendTo(id, { type: 'presence', userId: user.id, name: user.name, online: on });
+  }
+  // 방에서 나가기: 스스로 나갈 때와, 공간에서 빠져 그 공간의 방에서 함께 빠질 때 씁니다.
+  function leaveRoom(room, user) {
+    const roomId = room.id;
+    // 나가는 사람에게 걸려 있던 판정 요청은 닫습니다(아무도 판정할 수 없는 요청이 남지 않게).
+    for (const r of q.openRequestsOf.all(roomId, user.id)) {
+      q.insertDecision.run(roomId, r.id, '', 0, 'closed', user.id, now());
+      broadcastDecision(roomId, r.id);
+    }
+    const role = q.member.get(roomId, user.id)?.role;
+    if (room.kind === 'feature') q.bumpPlanRevision.run(roomId);
+    removeMember(roomId, user.id);
+    memberNote(room, user, role, false);
+    dropTasksOf(roomId, user.id);
+    // 나간 사람이 방 열쇠를 알고 있으므로, 다음 글부터 새 열쇠를 쓰게 합니다(모든 방이 구성원마다 잠근 방 열쇠를 씁니다).
+    // 나간 사람 몫으로 서버에 둔 잠긴 열쇠 줄과 열쇠 요청도 지웁니다(나간 뒤에는 이 방의 열쇠를 서버에서 받을 길이 없게).
+    // 다만 그 사람이 빠져 구성원이 0명이 된 방(공간에서 빠지며 보관되는 방)은 줄을 남깁니다: 새 글을 쓸 사람이 없고,
+    // 만든 사람이 다시 열었을 때(reopen) 방의 상태(AI 지침·산출물)를 풀 열쇠가 있어야 합니다.
+    q.dropKeyRequest.run('room', roomId, user.id);
+    if (q.memberCount.get(roomId).n > 0) q.dropMemberRoomKeys.run(roomId, user.id);
+    markRoomStale(roomId);
+    for (const ws of sockets.get(user.id) || []) {
+      ws.ai.delete(roomId);
+      ws.aiMention.delete(roomId);
+      ws.flow.delete(roomId);
+      if (ws.progress.delete(roomId)) broadcastViewers(roomId, 'ai.progress', { userId: user.id, name: user.name, label: '', active: false });
+      if (ws.viewing === roomId) ws.viewing = null;
+      ws.views?.delete(roomId);
+    }
+    publishedFlow.delete(`${user.id}:${roomId}`);
+    const memberCount = q.memberCount.get(roomId).n;
+    broadcastRoom(roomId, 'member.changed', { left: user.id, memberCount });
+    sendTo(user.id, { type: 'event', roomId, event: 'member.changed', data: { left: user.id, memberCount } });
+    // 글과 첨부는 방에 그대로 남습니다(서버가 방이 삭제될 때까지 보관. docs/e2ee-design.md 0절).
+  }
+  // 방 삭제: 혼자 남은 구성원이 방을 지울 때(DELETE /api/rooms/:id), 그리고 서버를 켤 때 모두 나간 방을 정리할 때 씁니다(1:1 대화 제외).
+  // user 는 지운 사람. 서버를 켤 때의 정리는 user 없이 부릅니다(감사 기록의 행위자는 비워 두고 방 번호·공간만 남김).
+  // 방과 방에 딸린 모든 줄을 지웁니다. 되돌릴 수 없습니다. 지운 글 수(messages)와 디스크에서 지울 첨부 파일·폴더 경로(paths)를 돌려줍니다.
+  // 부르는 쪽이 트랜잭션(tx) 안에서 부르고, 커밋된 뒤에 removeRoomFiles(paths) 로 디스크의 첨부를 지웁니다
+  // (DB 가 되돌려졌는데 파일만 사라지는 일이 없게). 그 방의 구성원에게 rooms.changed 의 removed 로 알리고,
+  // 지운 사람에게는 mine 을 붙여 그 사람의 앱들이 이 Mac 에 받아 둔 그 방의 대화도 지우게 합니다.
+  const ROOM_MESSAGES = 'SELECT id FROM messages WHERE room_id = ?';
+  const DELETE_ROOM_SQL = [
+    `DELETE FROM reactions WHERE message_id IN (${ROOM_MESSAGES})`,
+    `DELETE FROM poll_votes WHERE message_id IN (${ROOM_MESSAGES})`,
+    'DELETE FROM games WHERE room_id = ?', // 수·참가자·비밀은 함께 지워져요(ON DELETE CASCADE)
+    `DELETE FROM receipts WHERE message_id IN (${ROOM_MESSAGES})`,
+    `DELETE FROM thread_reads WHERE thread_id IN (${ROOM_MESSAGES})`,
+    'DELETE FROM pins WHERE room_id = ?',
+    'DELETE FROM decisions WHERE room_id = ?',
+    'DELETE FROM files WHERE room_id = ?',
+    'DELETE FROM tasks WHERE room_id = ?',
+    'DELETE FROM stage_passes WHERE room_id = ?',
+    'DELETE FROM artifacts WHERE room_id = ?',
+    'DELETE FROM task_wait_receipts WHERE room_id = ?',
+    'DELETE FROM messages WHERE room_id = ?',
+    'DELETE FROM message_client_receipts WHERE room_id = ?',
+    'DELETE FROM plan_approve_receipts WHERE room_id = ?',
+    'DELETE FROM room_prefs WHERE room_id = ?',
+    'DELETE FROM room_keys WHERE room_id = ?',
+    'DELETE FROM room_workspaces WHERE room_id = ?',
+    "DELETE FROM key_requests WHERE kind = 'room' AND target_id = ?",
+    'DELETE FROM members WHERE room_id = ?',
+    'DELETE FROM rooms WHERE id = ?',
+  ].map((sql) => db.prepare(sql));
+  function deleteRoom(room, user = null) {
+    const roomId = room.id;
+    const seen = audience(roomId);
+    if (user) seen.add(user.id);
+    const members = [...memberIds(roomId)];
+    // 되돌릴 수 없는 일이라 지운 사람이 서버 관리자가 아니어도 감사 기록에 남깁니다. 서버를 켤 때의 정리는 제목 없이 방 번호·공간만 남깁니다.
+    if (user) audit(user, 'room.delete', { space: q.space.get(room.space_id), detail: room.title });
+    else audit(null, 'room.purge_empty', { space: q.space.get(room.space_id), detail: String(roomId) });
+    const files = q.filesOfRoom.all(roomId);
+    // 지운 방·글 수를 쌓아 둡니다. 배포 스크립트가 "사람·방·글 수가 줄지 않았는지" 볼 때 이 수를 더해 봅니다(deploy.sh 의 COUNT_JS).
+    const messages = q.roomMessageCount.get(roomId).n;
+    q.metaSet.run('deleted_rooms', String((Number(q.metaGet.get('deleted_rooms')?.value) || 0) + 1));
+    q.metaSet.run('deleted_room_messages', String((Number(q.metaGet.get('deleted_room_messages')?.value) || 0) + messages));
+    games.onRoomDeleted(roomId); // 그 방 게임의 타이머·맡기(메모리)
+    svc.onRoomDeleted(roomId); // 서비스 봇 배치·그 방의 요청(방 줄보다 먼저)
+    for (const stmt of DELETE_ROOM_SQL) stmt.run(roomId);
+    // 메모리에 든 그 방의 상태
+    memberIdCache.delete(roomId);
+    memberFloorCache.delete(roomId);
+    for (const set of sockets.values()) {
+      for (const ws of set) {
+        for (const m of [ws.ai, ws.flow, ws.flowAuto, ws.aiWhy, ws.progress]) m.delete(roomId);
+        if (ws.viewing === roomId) ws.viewing = null;
+        ws.views?.delete(roomId);
+      }
+    }
+    for (const uid of members) {
+      publishedFlow.delete(`${uid}:${roomId}`);
+      publishedWhy.delete(`${uid}:${roomId}`);
+      mentionAllTimes.delete(`${roomId}:${uid}`);
+    }
+    for (const k of turnSent.keys()) if (k.startsWith(`${roomId}:`)) turnSent.delete(k);
+    for (const id of seen) sendTo(id, { type: 'rooms.changed', removed: roomId, deleted: true, ...(id === user?.id ? { mine: true } : {}) });
+    // 디스크의 첨부와 그 방의 첨부 폴더: 여기서 지우지 않고 경로만 돌려줍니다.
+    return { messages, paths: [...files.map(filePath), join(fileRoot, String(roomId))] };
+  }
+  // 지운 방의 첨부를 디스크에서 지웁니다(트랜잭션이 커밋된 뒤에만 부름). 지우지 못해도(권한 등) 방 삭제는 이미 끝났으므로 기록만 남깁니다.
+  function removeRoomFiles(paths) {
+    let failed = 0;
+    let err = null;
+    for (const p of paths) { try { rmSync(p, { recursive: true, force: true }); } catch (e) { failed += 1; err = e; } }
+    if (failed) logLine('error', 'room_files_remove_failed', { failed, err: errInfo(err) });
+  }
+  // 서버를 켤 때 한 번: 모두 나가서 구성원이 한 명도 없게 된, 보관되지 않은 방(1:1 대화 제외)을 찾아 방과 딸린 자료를 모두 지웁니다.
+  // 예전에 마지막 구성원까지 나갈 수 있던 때에 남은 공개 방입니다(이제는 초대로만 들어오므로 아무도 들어갈 수 없음).
+  // 보관된 방(혼자 있던 사람이 공간에서 빠져 보관된 방: 만든 사람·서버 관리자가 다시 열 수 있음)과 구성원이 있는 방은 건드리지 않습니다. 
+  // ROOM_PURGE_EMPTY=0 이면 하지 않습니다.
+  // 방마다 따로 트랜잭션으로 지워, 한 방이 실패해도 다른 방은 그대로 진행하고 실패한 방은 건너뜁니다. 첨부는 그 방의 커밋 뒤에 지웁니다.
+  // 서버 기록에는 방 번호·제목을 남기지 않고 개수와 글 수 합계만 남깁니다(방 번호·공간은 감사 기록에).
+  function purgeEmpty() {
+    const out = { rooms: 0, messages: 0, failed: 0 };
+    for (const room of q.emptyRooms.all()) {
+      try {
+        const done = tx(() => deleteRoom(room));
+        removeRoomFiles(done.paths);
+        out.rooms += 1;
+        out.messages += done.messages;
+      } catch (e) {
+        out.failed += 1;
+        logLine('error', 'empty_room_purge_failed', { err: errInfo(e) });
+      }
+    }
+    if (out.rooms || out.failed) logLine('info', 'empty_rooms_purged', out);
+    return out;
+  }
+  // 한 번만(2026-11-17, 시험 운영 중 사용자 요청): 로그인 계정만 남기고 채팅 자료를 모두 지웁니다.
+  // 남기는 것: 계정(users)·로그인(sessions·known_logins)·구성원 확인 기록(key_trust)·전체 워크스페이스와 그 구성원·열쇠.
+  // 지우는 것: 채널·다이렉트 메시지와 그 안의 모든 것(메시지·첨부·판정·자료·할 일·열쇠), 팀 워크스페이스, 열쇠 요청, 내 방식, 개선 요청, 감사 기록.
+  // ROOM_RESET_CHAT=20261117 일 때만 돌고(배포 스크립트가 넘김), 한 번 하면 meta 표시로 다시 하지 않습니다. 계정이 없는 DB 는 표시만 남깁니다. meta 의 reset_rooms·reset_messages 는 배포 스크립트의 건수 확인이 셉니다.
+  const RESET_KEY = 'reset_chat_20261117';
+  function resetChatOnce() {
+    if (q.metaGet.get(RESET_KEY)) return null;
+    if (!db.prepare('SELECT COUNT(*) AS n FROM users').get().n) { q.metaSet.run(RESET_KEY, 'new_db'); return null; }
+    const out = tx(() => {
+      const rooms = db.prepare('SELECT COUNT(*) AS n FROM rooms').get().n;
+      const messages = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
+      const def = db.prepare('SELECT id FROM spaces WHERE is_default = 1').get();
+      for (const table of ['reactions', 'poll_votes', 'games', 'pins', 'receipts', 'thread_reads', 'decisions', 'files', 'tasks', 'stage_passes', 'artifacts', 'messages',
+        'room_prefs', 'room_keys', 'key_requests', 'members', 'rooms', 'stage_presets', 'feedback_files', 'feedback', 'audit', 'login_failures']) db.exec(`DELETE FROM ${table}`);
+      if (def) {
+        for (const table of ['space_keys', 'space_members']) db.prepare(`DELETE FROM ${table} WHERE space_id != ?`).run(def.id);
+        db.prepare('DELETE FROM spaces WHERE id != ?').run(def.id);
+      }
+      q.metaSet.run('reset_rooms', String((Number(q.metaGet.get('reset_rooms')?.value) || 0) + rooms));
+      q.metaSet.run('reset_messages', String((Number(q.metaGet.get('reset_messages')?.value) || 0) + messages));
+      q.metaSet.run(RESET_KEY, now());
+      return { rooms, messages };
+    });
+    // 첨부(채널마다 폴더)와 개선 요청 첨부는 DB 를 지운 뒤에 지웁니다.
+    for (const root of [fileRoot, feedbackRoot]) {
+      for (const name of readdirSync(root)) if (name !== '.tmp') rmSync(join(root, name), { recursive: true, force: true });
+    }
+    logLine('info', 'chat_reset', out);
+    return out;
+  }
+  // 공간에서 빼기: 그 공간의 방에서도 함께 나갑니다. 글·결정·첨부는 방에 그대로 남습니다.
+  function dropFromSpace(space, target) {
+    for (const room of q.spaceRoomsOfUser.all(target.id, space.id)) {
+      leaveRoom(room, target);
+      // 혼자 있던 방은 볼 사람이 없어지므로 보관해 둡니다(지우지 않음).
+      if (!room.archived && q.memberCount.get(room.id).n === 0) q.archiveRoom.run(now(), room.id);
+    }
+    const roomIds = new Set(q.spaceRoomIds.all(space.id).map((r) => r.id));
+    for (const ws of sockets.get(target.id) || []) {
+      if (roomIds.has(ws.viewing)) ws.viewing = null;
+      for (const rid of roomIds) ws.views?.delete(rid);
+    }
+    q.removeSpaceMember.run(space.id, target.id);
+    spaceIdCache.delete(space.id);
+    // 빠진 사람이 공간 열쇠를 알고 있으므로 새 공간 열쇠를 쓰게 합니다(방 열쇠는 위의 leaveRoom 에서 방마다 바꾸게 했습니다).
+    q.dropKeyRequest.run('space', space.id, target.id);
+    markSpaceStale(space.id);
+    sendTo(target.id, { type: 'spaces.changed', spaceId: space.id, removed: true });
+    sendTo(target.id, { type: 'rooms.changed' });
+    spaceChanged(space.id);
+  }
+
+  // ---------- 공간·방 열쇠 (docs/e2ee-design.md 2·4절) ----------
+  // 서버는 잠긴 열쇠를 보관하고 건네주기만 합니다. 열쇠를 만들고, 잠그고, 푸는 일은 모두 앱이 합니다.
+  // 열쇠 번호(version)는 1부터 오르고, 지금 쓰는 열쇠는 가장 큰 번호입니다. 지난 번호의 열쇠는 지난 글을 읽는 데 계속 씁니다.
+  // 여러 줄을 쓰는 일을 한 트랜잭션으로 묶습니다(중간에 오류가 나면 모두 되돌림: 글은 올라갔는데 판정 요청은 없는 식의 반쯤 쓴 상태가 남지 않게).
+  // 안에서 다시 부르면 바깥 트랜잭션에 합쳐집니다. 그사이 소켓으로 보낼 것은 커밋한 뒤에 보내고, 되돌리면 버립니다.
+  // 되돌리면 구성원 캐시도 비웁니다(트랜잭션 안에서 바뀐 구성원으로 다시 채워졌을 수 있음).
+  let txDepth = 0;
+  function tx(fn) {
+    if (txDepth) return fn();
+    db.exec('BEGIN');
+    txDepth = 1;
+    txSends = [];
+    let sends = null;
+    try {
+      const out = fn();
+      db.exec('COMMIT');
+      sends = txSends;
+      return out;
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch {} // 디스크가 찬 경우 등 SQLite 가 이미 되돌렸으면 ROLLBACK 이 실패합니다.
+      memberIdCache.clear();
+      memberFloorCache.clear();
+      spaceIdCache.clear();
+      throw e;
+    } finally {
+      txDepth = 0;
+      txSends = null;
+      if (sends) for (const [ws, text] of sends) if (!ws) { try { text(); } catch (e) { logLine('error', 'after_commit_failed', { err: errInfo(e) }); } } else if (ws.readyState === 1) { try { ws.send(text); } catch {} }
+    }
+  }
+  // 라우트 처리기를 트랜잭션으로 감쌉니다(여러 줄을 쓰는 라우트).
+  const T = (fn) => (...args) => tx(() => fn(...args));
+  // 지금 열쇠의 번호: spaces·rooms 에 따로 적어 둔 값이고 내려가지 않습니다(남은 줄의 가장 큰 번호로 계산하지 않음).
+  const spaceKeyVersion = (spaceId) => q.space.get(spaceId)?.key_version || 0;
+  const roomKeyVersion = (roomId) => q.room.get(roomId)?.key_version || 0;
+  // "바꿔야 함": 구성원이 빠졌거나(key_stale), 지금 번호의 줄이 하나도 남지 않았을 때입니다(그 번호를 받은 사람이 모두 열쇠 쌍을 바꿨거나
+  // 풀리지 않는다고 알림). 이때 번호를 되돌리지 않고 새 번호(+1)를 만들게 해서, 빠진 사람이 아는 예전 열쇠를 다시 쓰지 않습니다.
+  const spaceStale = (s) => !!s.key_stale || (s.key_version > 0 && !q.spaceKeyAt.get(s.id, s.key_version));
+  const roomStale = (r) => !!r.key_stale || (r.key_version > 0 && !q.roomKeyAt.get(r.id, r.key_version));
+  // 열쇠가 바뀌었다고 앱에 알립니다(앱이 /api/keys 를 다시 읽습니다). 내용은 싣지 않습니다.
+  function keysChanged(ids, kind, targetId) {
+    for (const id of ids) sendTo(id, { type: 'keys.changed', kind, targetId });
+  }
+  // 구성원이 빠졌을 때: 다음 글부터 새 열쇠(번호 +1)를 쓰라는 표시를 남기고 남은 구성원의 앱에 알립니다. 열쇠가 아직 없으면 표시할 것이 없습니다.
+  function markSpaceStale(spaceId) {
+    if (!spaceKeyVersion(spaceId)) return;
+    q.setSpaceStale.run(1, spaceId);
+    keysChanged(spaceIds(spaceId), 'space', spaceId);
+  }
+  function markRoomStale(roomId) {
+    if (!roomKeyVersion(roomId)) return;
+    q.setRoomStale.run(1, roomId);
+    keysChanged(audience(roomId), 'room', roomId);
+  }
+  const badKeys = (message = '올린 값의 모양이 맞지 않아요.') => new HttpError(400, 'bad_keys', message);
+  // 올라온 잠긴 열쇠 목록의 모양을 확인합니다. field 는 줄마다 있어야 하는 번호('version' 이나 'userId')이고, 같은 번호가 두 번 오면 거절합니다.
+  // 줄마다 건넨 사람의 서명(sig)이 있어야 합니다. prev·proof 는 앞 번호의 열쇠로 만든 증거입니다(없으면 prev 0, proof 빈 값).
+  function keyList(value, field) {
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value) || value.length > MAX_KEY_ROWS) throw badKeys();
+    const seen = new Set();
+    return value.map((k) => keyEntry(k, field, seen));
+  }
+  function keyEntry(k, field = null, seen = null) {
+    const n = field ? (k && typeof k === 'object' ? k[field] : null) : 1;
+    const prev = k?.prev === undefined ? 0 : k.prev;
+    const proof = k?.proof === undefined ? '' : k.proof;
+    const ok = k && typeof k === 'object' && Number.isInteger(n) && n > 0 && !seen?.has(n) && WRAPPED_RE.test(String(k.wrapped ?? ''))
+      && Number.isInteger(prev) && prev >= 0 && (prev === 0 ? proof === '' : PROOF_RE.test(String(proof)));
+    if (!ok) throw badKeys();
+    if (!SIGNATURE_RE.test(String(k.sig ?? ''))) throw badKeys('서명이 없어 받지 않았어요. 앱을 업데이트해 주세요.');
+    seen?.add(n);
+    return { ...(field ? { [field]: n } : {}), wrapped: k.wrapped, sig: k.sig, prev, proof, spaceKeyVersion: Number.isInteger(k.spaceKeyVersion) ? k.spaceKeyVersion : null };
+  }
+  const BAD_SIGNATURE = '올린 값의 서명이 맞지 않아요. 잠시 뒤에 다시 시도해 주세요.';
+  // 한 사람용으로 잠근 열쇠에 붙은 서명이 올린 사람의 것인지 봅니다(받는 사람과 그 공개 열쇠, 대상·번호가 서명에 묶여 있음).
+  function requireGrantSigned(kind, targetId, version, k, target, by) {
+    if (k.prev >= version) throw badKeys();
+    const text = grantText({ kind, targetId, version, userId: target.id, publicKey: target.public_key, by: by.id, prev: k.prev, proof: k.proof, wrapped: k.wrapped });
+    if (!signedBy(by.sign_public_key, text, k.sig)) throw badKeys(BAD_SIGNATURE);
+  }
+  const BOT_CALLS_DAYS = 90; // 봇 사용 기록(bot_calls)을 두는 날 수
+  // 이 사람이 아직 받지 못한 열쇠 번호. 방은 공간 열쇠로 잠긴 번호(공개 방이던 때의 지난 번호)를 받은 것으로 칩니다(공간 열쇠로 풀 수 있음. 읽기 전용으로만 남아 있습니다).
+  function missingVersions(kind, targetId, userId) {
+    if (kind === 'space') {
+      const have = new Set(q.spaceKeysOf.all(targetId, userId).map((k) => k.version));
+      return q.spaceKeyVersions.all(targetId).map((k) => k.version).filter((v) => !have.has(v));
+    }
+    const have = new Set([...q.roomKeysOf.all(targetId, userId), ...q.roomKeysOf.all(targetId, 0)].map((k) => k.version));
+    return q.roomKeyVersions.all(targetId).map((k) => k.version).filter((v) => !have.has(v));
+  }
+  // 그 공간·방의 열쇠를 받을 수 있는 사람인지: 공간은 쓸 수 있는 구성원, 방은 참여자이면서 그 공간의 구성원
+  function keyMember(kind, targetId, userId) {
+    if (kind === 'space') {
+      const s = q.space.get(targetId);
+      return !!s && !s.deleted_at && spaceIds(s.id).has(userId);
+    }
+    const room = q.room.get(targetId);
+    return !!room && inSpace(room.space_id, userId) && !!q.member.get(room.id, userId);
+  }
+  // 열쇠 요청을 이 사람(holder)에게 보일지: 전체 워크스페이스의 요청은 요청한 사람을 볼 수 있는 사람과 앱 관리자에게만 보입니다
+  // (다른 회사 사람에게 새 가입자가 알려지지 않게). 팀 공간·방의 요청은 구성원끼리라 그대로 보입니다.
+  function keyRequestShown(kind, targetId, holderId, requesterId) {
+    if (kind !== 'space' || !q.space.get(targetId)?.is_default) return true;
+    const holder = q.userById.get(holderId);
+    return !!holder && (!!holder.is_admin || canSee(holder, requesterId));
+  }
+  // 이미 있는 번호의 열쇠를 한 사람용으로 보관합니다(초대, 공간에 넣기, 가입 승인, 열쇠 건네주기). target 은 받는 사람, by 는 건네는 사람입니다.
+  // 건네는 사람이 그 번호의 열쇠를 받은 적이 있어야 하고(자기가 모르는 번호를 남에게 건넬 수 없음), 줄마다 건네는 사람의 서명이 맞아야 합니다.
+  // 이미 받은 번호는 덮어쓰지 않습니다. 다 받았으면 그 사람의 열쇠 요청을 지웁니다.
+  function storeUserKeys(kind, targetId, target, list, by) {
+    const cur = kind === 'space' ? spaceKeyVersion(targetId) : roomKeyVersion(targetId);
+    if (list.some((k) => k.version > cur)) throw badKeys('아직 없는 번호예요.');
+    for (const k of list) {
+      if (!(kind === 'space' ? q.spaceKeyRow.get(targetId, k.version, by.id) : q.roomKeyRow.get(targetId, k.version, by.id))) throw badKeys('내가 볼 수 없는 메시지는 다른 구성원에게 보여 줄 수 없어요.');
+      requireGrantSigned(kind, targetId, k.version, k, target, by);
+    }
+    let added = 0;
+    const at = now();
+    const completed = tx(() => {
+      for (const k of list) {
+        added += Number((kind === 'space' ? q.insertSpaceKey.run(targetId, k.version, target.id, k.wrapped, by.id, k.sig, k.prev, k.proof, at)
+          : q.insertRoomKey.run(targetId, k.version, target.id, null, k.wrapped, by.id, k.sig, k.prev, k.proof, at)).changes);
+      }
+      const complete = !missingVersions(kind, targetId, target.id).length;
+      if (complete && kind === 'space') q.finishSignupGrant.run(at, targetId, target.id);
+      return complete && q.dropKeyRequest.run(kind, targetId, target.id).changes;
+    });
+    if (completed) {
+      // 요청이 다 채워졌다고 다른 구성원의 앱에 알립니다(그 앱의 화면에 떠 있던 확인을 거두게). 구성원 한 명이 건네주면 됩니다.
+      const holders = kind === 'space' ? spaceIds(targetId) : new Set([...memberIds(targetId)].filter((id) => inSpace(q.room.get(targetId).space_id, id)));
+      for (const id of holders) if (id !== target.id && id !== by.id) sendTo(id, { type: 'keys.request', kind, targetId, userId: target.id, done: true });
+    }
+    if (added) keysChanged([target.id], kind, targetId);
+    return added;
+  }
+  // 나 말고 이 방의 열쇠 줄을 가진 사람이 있는지(중지됐거나 빠진 사람 포함). 공간 열쇠로 잠긴 줄(받는 사람 0, 공개 방이던 때의 것)은
+  // 그것을 풀 수 있을 다른 구성원이 있을 때만 칩니다(혼자 있는 방에서 내가 그 줄을 풀지 못하면 건네줄 사람이 없으므로 내 앱이 새 열쇠를 만들게).
+  const roomHeldByOthers = (roomId, userId) => !!db.prepare('SELECT 1 AS x FROM room_keys WHERE room_id = ? AND user_id NOT IN (?, 0) LIMIT 1').get(roomId, userId)
+    || (!!q.roomKeysOf.all(roomId, 0).length && [...audience(roomId)].some((uid) => uid !== userId));
+  // 새 번호의 열쇠를 올릴 수 있는 때: 열쇠가 아직 없거나(처음 만들기), 구성원이 빠져 바꿔야 할 때뿐입니다. 번호는 지금 번호 + 1 이어야 합니다.
+  function requireNextVersion(version, current, stale) {
+    if (version !== current + 1) throw new HttpError(409, 'key_conflict', '다른 앱이 먼저 바꿨어요. 잠시 뒤에 다시 시도해 주세요.');
+    if (current > 0 && !stale) throw new HttpError(409, 'key_current', '지금은 바꾸지 않아도 돼요.');
+  }
+  // 잠긴 열쇠 한 줄을 앱에 내줄 때의 모양: 잠긴 값과 함께 건넨 사람(by)·서명·앞 번호와의 이음을 줍니다(앱이 확인).
+  const keyOut = (k) => ({ version: k.version, wrapped: k.wrapped, by: k.created_by, sig: k.sig, prev: k.prev, proof: k.proof });
+  function historicalSigner(kind, grant) {
+    if (!grant.history_proof || !proofKey) return null;
+    const signer = q.userById.get(grant.created_by);
+    const serverId = q.metaGet.get('server_id')?.value;
+    if (!serverId || signer?.status !== 'deleted') return null;
+    if (!matchesSignupProof(grant.history_proof, historicalGrantProof(proofKey, serverId, kind, grant, signer))) return null;
+    return { publicKey: signer.public_key, signPublicKey: signer.sign_public_key };
+  }
+  function recipientKeyOut(kind, grant) {
+    const signer = historicalSigner(kind, grant);
+    return { ...keyOut(grant), ...(signer ? { historicalSigner: signer } : {}) };
+  }
+  // 그 공간·방의 구성원 번호(중지된 계정 포함). 앱이 "이 열쇠를 건넨 사람이 구성원인지" 볼 때 씁니다.
+  const spaceMemberIdsAll = (spaceId) => db.prepare('SELECT user_id FROM space_members WHERE space_id = ?').all(spaceId).map((r) => r.user_id);
+  const roomMemberIdsAll = (room) => { const inside = new Set(spaceMemberIdsAll(room.space_id)); return q.memberIds.all(room.id).map((r) => r.user_id).filter((id) => inside.has(id)); };
+  const keyTargetName = (kind, targetId) => (kind === 'space' ? q.space.get(targetId)?.name || '' : (isDm(q.room.get(targetId)) ? '다이렉트 메시지' : q.room.get(targetId)?.title || ''));
+  // 앱이 로그인한 뒤와 열쇠가 바뀔 때마다 읽는 것: 내 공간·방의 잠긴 열쇠, 내가 건네줄 수 있는 열쇠 요청,
+  // 내가 낸 열쇠 요청의 상태, 그리고 내가 맡겨 둔 "열쇠 기억"(잠긴 채로)
+  function keysFor(user) {
+    const spaces = q.mySpaces.all(user.id).map((s) => ({
+      spaceId: s.id, isDefault: !!s.is_default, version: s.key_version, stale: spaceStale(s), members: spaceMemberIdsAll(s.id),
+      keys: q.spaceKeysOf.all(s.id, user.id).map((grant) => recipientKeyOut('space', grant)),
+    }));
+    const rooms = q.keyRooms.all(user.id, user.id).map((r) => ({
+      roomId: r.id, spaceId: r.space_id, visibility: r.visibility, joined: !!r.joined, version: r.key_version, stale: roomStale(r),
+      members: roomMemberIdsAll({ id: r.id, space_id: r.space_id }),
+      keys: q.roomKeysOf.all(r.id, user.id).map((grant) => recipientKeyOut('room', grant)),
+      // shared: 공개 방이던 때에 공간 열쇠로 잠가 둔 지난 번호(그때의 글을 읽는 데만 씁니다. 새로 올릴 수 없습니다).
+      shared: q.roomKeysOf.all(r.id, 0).map((grant) => ({ ...recipientKeyOut('room', grant), spaceKeyVersion: grant.space_key_version })),
+    }));
+    const requests = [];
+    for (const r of q.keyRequestsFor.all({ $me: user.id })) {
+      if (!keyMember(r.kind, r.target_id, user.id) || !keyRequestShown(r.kind, r.target_id, user.id, r.user_id)) continue;
+      const missing = keyMember(r.kind, r.target_id, r.user_id) ? missingVersions(r.kind, r.target_id, r.user_id) : [];
+      // 그사이 빠졌거나 이미 다 받은 사람의 요청은 지웁니다.
+      if (!missing.length) { q.dropKeyRequest.run(r.kind, r.target_id, r.user_id); continue; }
+      const u = q.userById.get(r.user_id);
+      requests.push({
+        kind: r.kind, targetId: r.target_id, userId: r.user_id, publicKey: u.public_key, signPublicKey: u.sign_public_key, ...replacementOf(u), missing,
+        // 화면의 확인 창에 쓰는 이름(서버가 알려 준 값이라 안내용입니다)과, 요청한 사람이 이미 받은 열쇠 줄(누가 건넸는지 앱이 서명으로 확인)
+        name: u.name, email: u.email, targetName: keyTargetName(r.kind, r.target_id), review: !!r.review,
+        evidence: (r.kind === 'space' ? q.spaceKeysOf.all(r.target_id, r.user_id) : q.roomKeysOf.all(r.target_id, r.user_id)).slice(-5).map(keyOut),
+        ...(r.kind === 'space' && verifiedSignupGrant(r.target_id, u) ? { signupGrant: true } : {}),
+      });
+    }
+    const trust = q.trust.get(user.id);
+    // people: 위 공간·방의 구성원 모두의 열쇠 묶음. 앱이 함께 있는 사람의 열쇠를 미리 기억해 두었다가, 나중에 바뀌면(비밀번호 재설정) 알아봅니다.
+    const people = {};
+    for (const id of new Set([...spaces, ...rooms].flatMap((t) => t.members || []))) {
+      const u = q.userById.get(id);
+      if (u && id !== user.id) people[id] = { publicKey: u.public_key, signPublicKey: u.sign_public_key, name: u.name, ...replacementOf(u) };
+    }
+    return {
+      publicKey: user.public_key, signPublicKey: user.sign_public_key, spaces, rooms, requests, people, serverId: deletionServerId,
+      waiting: q.myKeyRequests.all(user.id).map((r) => ({ kind: r.kind, targetId: r.target_id, review: !!r.review })),
+      trust: trust ? { version: trust.version, blob: trust.blob } : null,
+    };
+  }
+
+  // ---------- HTTP ----------
+  async function readJson(req) {
+    const chunks = [];
+    let size = 0;
+    for await (const c of req.iterator({ destroyOnReturn: false })) {
+      size += c.length;
+      if (size > 1_000_000) throw new HttpError(413, 'too_large', '요청이 너무 커요.');
+      chunks.push(c);
+    }
+    if (!chunks.length) return {};
+    // 본문은 JSON 으로만 받습니다. 다른 사이트의 웹 쪽이 브라우저의 단순 요청(text/plain 등)으로 보내는 것을 막습니다.
+    if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) throw new HttpError(415, 'bad_content_type', '본문은 JSON(application/json)으로 보내 주세요.');
+    let body;
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'bad_json', 'JSON 형식이 아니에요.'); }
+    // null·배열·숫자 같은 값은 받지 않습니다(뒤에서 b.email 처럼 읽다가 500 이 나고 로그가 쌓이던 문제).
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'bad_json', 'JSON 객체로 보내 주세요.');
+    return body;
+  }
+
+  // ---------- 첨부 올리기 제한 ----------
+  const uploads = new Map(); // userId -> { list: [{ at, bytes }], inflight }
+  let reservedBytes = 0; // 지금 받고 있는 올리기들이 맡아 둔 크기(디스크 여유 계산에 넣음)
+  const reservedBy = { room: 0, feedback: 0 }; // 그 가운데 방 첨부·개선 요청 첨부의 몫(각자의 상한 계산에 넣음)
+  let storageLoggedAt = 0;
+  // 데이터 폴더(DB·첨부가 있는 디스크)의 남은 공간. 글을 쓸 때마다 묻지 않게 5초 동안 기억합니다.
+  const dataRoot = dbPath === ':memory:' ? fileRoot : dirname(dbPath);
+  let diskSeen = { at: 0, free: Infinity };
+  function diskFree(fresh = false) {
+    if (fresh || Date.now() - diskSeen.at > 5000) {
+      let free = Infinity;
+      try { const st = statfsSync(dataRoot); free = st.bavail * st.bsize; } catch {}
+      diskSeen = { at: Date.now(), free };
+    }
+    return diskSeen.free;
+  }
+  let diskLoggedAt = 0;
+  // 글·판정·할 일처럼 DB 에 내용을 쓰기 전에 부릅니다. 디스크가 거의 차서 쓰다 실패하면(SQLITE_FULL) "서버 오류"로만 보이므로, 먼저 짧은 이유로 거절합니다.
+  function requireDiskSpace() {
+    const free = diskFree();
+    if (free >= LIM.minFreeBytes) return;
+    if (Date.now() - diskLoggedAt > 600e3) {
+      diskLoggedAt = Date.now();
+      logLine('error', 'disk_low', { freeMb: Math.floor(free / 1024 / 1024), minMb: Math.floor(LIM.minFreeBytes / 1024 / 1024), action: '글·첨부 쓰기를 거절함. 데이터 폴더의 디스크를 정리해 주세요.' });
+    }
+    throw new HttpError(507, 'disk_full', '서버 공간이 모자라 올릴 수 없어요. 관리자에게 알려 주세요.');
+  }
+  const mb = (n) => Math.round(n / 1024 / 1024).toLocaleString('ko-KR');
+  const hourBytes = (u, feedback = false) => u.list.reduce((sum, x) => sum + (!!x.feedback === feedback ? x.bytes : 0), 0);
+  function storageFull(used) {
+    // 관리자가 알 수 있게 로그에 남깁니다(10분에 한 번). /api/health 의 warnings 에도 보입니다.
+    if (Date.now() - storageLoggedAt > 600e3) {
+      storageLoggedAt = Date.now();
+      logLine('error', 'files_full', { usedMb: Math.round(used / 1024 / 1024), action: `첨부 저장 공간이 가득 차 올리기를 거절했어요(방 첨부 상한 ${mb(LIM.filesTotalBytes)}MB). ROOM_FILES_MAX_MB를 늘리거나 디스크를 정리해 주세요.` });
+    }
+    return new HttpError(507, 'storage_full', '서버 첨부 공간이 가득 차 올릴 수 없어요. 관리자에게 알려 주세요.');
+  }
+  // 거절한 요청의 남은 본문을 버립니다. 앱(fetch)은 본문을 다 보낸 뒤에야 응답을 읽어서, 서버가 바로 끊으면 거절 사유 대신 "연결 끊김"으로 보입니다.
+  // 그래서 응답은 바로 보내되 연결은 두고, 남은 본문을 정해진 양(max)·시간(LIM.drainMs)까지만 받아 버립니다. 넘으면 끊습니다.
+  function drainBody(req, max = LIM.drainBytes) {
+    let left = max;
+    const stop = () => { clearTimeout(timer); req.off('data', onData); };
+    const cut = () => { stop(); req.socket?.destroy(); };
+    const onData = (c) => { left -= c.length; if (left < 0) cut(); };
+    const timer = setTimeout(cut, LIM.drainMs);
+    timer.unref();
+    req.on('data', onData);
+    req.once('end', stop);
+    req.once('close', stop);
+    req.resume();
+  }
+  // 올리기 전에 제한을 확인하고 자리를 맡아 둡니다(알린 크기만큼). 받는 동안 알린 크기를 넘으면 그만큼 더 맡습니다.
+  // 먼저 맡아 두므로 동시에 여러 개를 올려도 합계가 상한을 넘지 않고, 이미 받기 시작한 올리기가 나중에 온 것 때문에 실패하지 않습니다.
+  // feedback: 개선 요청 첨부면 true(1시간 총량을 방 첨부와 따로 셉니다).
+  function beginUpload(userId, declared, feedback = false, replay = false) {
+    const t = Date.now();
+    let u = uploads.get(userId);
+    if (!u) uploads.set(userId, (u = { list: [], inflight: 0 }));
+    u.list = u.list.filter((x) => x.open || t - x.at < 3600e3);
+    const hourMax = feedback ? LIM.feedbackBytesPerHour : LIM.uploadBytesPerHour;
+    const hourMsg = `1시간 업로드 한도(${mb(hourMax)}MB)를 넘었어요. 조금 뒤 다시 올려 주세요.`;
+    const overHour = (more) => rateLimit && hourBytes(u, feedback) + more > hourMax;
+    // 저장 공간이 모자라면 지금 쓰는 양을, 괜찮으면 -1 을 돌려줍니다(첨부 상한과 디스크 여유를 매번 다시 읽음).
+    // 방 첨부와 개선 요청 첨부는 상한을 따로 봅니다. 디스크 여유는 둘을 합쳐 봅니다.
+    const kind = feedback ? 'feedback' : 'room';
+    const overStorage = (more) => {
+      const used = (feedback ? q.feedbackFilesTotal : q.filesTotal).get().n + reservedBy[kind];
+      if (used + more > (feedback ? LIM.feedbackFilesTotalBytes : LIM.filesTotalBytes)) return used;
+      if (diskFree(true) < LIM.minFreeBytes + reservedBytes + more) return used;
+      return -1;
+    };
+    if (rateLimit && u.list.filter((x) => t - x.at < 60e3).length >= LIM.uploadsPerMinute) {
+      throw new HttpError(429, 'upload_limited', `파일은 1분에 ${LIM.uploadsPerMinute}개까지 올려요. 잠시 뒤 다시 올려 주세요.`);
+    }
+    if (!replay && overHour(declared)) throw new HttpError(429, 'upload_limited', hourMsg);
+    if ((replay ? 0 : q.pendingFiles.get(userId).n) + u.inflight >= LIM.pendingFiles) {
+      throw new HttpError(429, 'too_many_pending', `보내지 않은 첨부가 ${LIM.pendingFiles}개 있어요. 먼저 보내거나 빼 주세요.`);
+    }
+    const full = replay ? -1 : overStorage(declared);
+    if (full >= 0) throw storageFull(full);
+    const entry = { at: t, bytes: replay ? 0 : declared, open: true, feedback };
+    let received = 0;
+    let reserved = entry.bytes;
+    reservedBytes += reserved;
+    reservedBy[kind] += reserved;
+    u.list.push(entry);
+    u.inflight += 1;
+    return {
+      add(n) {
+        received += n;
+        if (replay || received <= reserved) return;
+        // 알린 크기보다 더 오면(크기를 알리지 않은 올리기 포함) 그만큼 더 맡습니다.
+        const more = received - reserved;
+        if (overHour(more)) throw new HttpError(429, 'upload_limited', hourMsg);
+        const used = overStorage(more);
+        if (used >= 0) throw storageFull(used);
+        reserved += more;
+        reservedBytes += more;
+        reservedBy[kind] += more;
+        entry.bytes = reserved;
+      },
+      // saved: 파일이 저장됐는지. 저장되지 않은 올리기는 1시간 총량에 세지 않습니다(1분 횟수에는 셈).
+      end(saved) {
+        u.inflight -= 1;
+        reservedBytes -= reserved;
+        reservedBy[kind] -= reserved;
+        entry.open = false;
+        entry.bytes = saved ? received : 0;
+      },
+    };
+  }
+  // 운영자가 알아야 할 상태. /api/health 에 함께 내보냅니다(로그인 전에도 보이므로 자세한 숫자는 넣지 않음).
+  // lastAt: 가장 최근 사본의 날짜 이름, error: 마지막 백업이 실패한 이유, check: 마지막으로 만든 사본의 무결성 확인 결과('ok'·'failed', 아직 없으면 null).
+  const backupState = { lastAt: null, error: '', check: null };
+  // DB 에 실제로 쓰고 다시 읽어 봅니다(health_probe 한 줄). 디스크가 차거나 파일이 잠겨 쓰기가 막힌 것을 알아챕니다.
+  const probeStmt = { put: db.prepare('INSERT INTO health_probe (id, at) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET at = excluded.at'), get: db.prepare('SELECT at FROM health_probe WHERE id = 1') };
+  function probeDb() {
+    const mark = `${now()}#${crypto.randomBytes(4).toString('hex')}`;
+    try {
+      probeStmt.put.run(mark);
+      return probeStmt.get.get()?.at === mark ? { ok: true } : { ok: false, error: 'read_back_mismatch' };
+    } catch (e) {
+      return { ok: false, error: errInfo(e), full: (Number(e?.errcode) & 0xff) === 13 };
+    }
+  }
+  // 이벤트 루프 지연: 한 스레드가 오래 막히면 그동안 모든 요청·소켓이 멈춥니다. 10초마다 그 사이의 가장 긴 지연을 적고, 최근 1분 것을 봅니다.
+  const loopDelay = monitorEventLoopDelay({ resolution: 20 });
+  loopDelay.enable();
+  const loopWindows = [];
+  const loopTimer = setInterval(() => {
+    loopWindows.push(loopDelay.max / 1e6);
+    if (loopWindows.length > 6) loopWindows.shift();
+    loopDelay.reset();
+  }, 10e3);
+  loopTimer.unref();
+  const loopDelayMs = () => Math.round(Math.max(loopDelay.max / 1e6, ...loopWindows));
+  // 운영자가 알아야 할 상태. /api/health 에 함께 내보냅니다(로그인 전에도 보이므로 자세한 숫자는 넣지 않음).
+  // level: 'error' 는 서버가 제대로 돌지 못하는 상태(healthy 가 false), 'warn' 은 사람이 손봐야 하는 상태.
+  function healthWarnings(db = probeDb()) {
+    const list = [];
+    if (publicMode && !contactEmail) list.push({ code: 'support_email_missing', level: 'warn', message: '고객 지원 이메일을 설정해 주세요.' });
+    if (!db.ok) list.push({ code: 'db_write_failed', level: 'error', message: 'DB 에 쓰지 못하고 있어요. 서버 로그를 확인해 주세요.' });
+    if (!encrypted) list.push({ code: 'no_tls', level: 'warn', message: '연결이 암호화되지 않았어요(HTTP). 로그인 정보가 노출될 수 있어요.' });
+    const used = q.filesTotal.get().n;
+    if (used >= LIM.filesTotalBytes) list.push({ code: 'files_full', level: 'warn', message: '첨부 저장 공간이 가득 차서 파일을 올릴 수 없어요.' });
+    else if (used >= LIM.filesTotalBytes * 0.9) list.push({ code: 'files_nearly_full', level: 'warn', message: '첨부 저장 공간이 거의 찼어요.' });
+    const free = diskFree(true);
+    if (free < LIM.minFreeBytes) list.push({ code: 'disk_full', level: 'warn', message: '서버 디스크 공간이 모자라 메시지·첨부를 받지 못하고 있어요.' });
+    else if (free < LIM.minFreeBytes * 2) list.push({ code: 'disk_low', level: 'warn', message: '서버 디스크 공간이 얼마 남지 않았어요.' });
+    if (backupState.error) list.push({ code: 'backup_failed', level: 'warn', message: 'DB·첨부 백업에 실패했어요. 서버 로그를 확인해 주세요.' });
+    if (pendingAccountDeletions.size) list.push({ code: 'account_deletion_pending', level: 'warn', message: '다시 처리할 계정 삭제 요청이 있어요. 서버 로그를 확인해 주세요.' });
+    if (deletionJournal?.hasExternalErasure()) list.push({ code: 'account_deletion_external_pending', level: 'warn', message: '외부 개선 요청의 삭제 처리가 남아 있어요.' });
+    if (backupState.check === 'failed') list.push({ code: 'backup_check_failed', level: 'warn', message: 'DB 백업 사본의 무결성 확인에 실패했어요. 서버 로그를 확인해 주세요.' });
+    // 백업이 켜져 있는데 이틀 넘게 새 사본이 없으면(서버를 막 켜서 오늘 사본을 만드는 중일 때는 빼고)
+    if (backupRoot && !backupRunning && (!backupState.lastAt || backupState.lastAt < backupDay(Date.now() - 2 * DAY_MS))) list.push({ code: 'backup_stale', level: 'warn', message: '최근 이틀 동안 DB 백업이 없어요.' });
+    if (loopDelayMs() >= 2000) list.push({ code: 'event_loop_slow', level: 'warn', message: '최근 1분 사이에 서버가 2초 넘게 멈춘 적이 있어요.' });
+    return list;
+  }
+
+  // 요청을 처리하다 오류가 났을 때, 응답을 받을 상대가 이미 연결을 끊었는지.
+  // req.destroyed 만 보면 안 됩니다: Node 는 본문을 다 읽은 요청도 destroyed 로 표시해서, 본문을 다 받은 뒤에 난 서버 오류(DB 오류 등)까지
+  // "상대가 끊음"으로 보고 응답하지 않게 됩니다(앱은 연결이 끊길 때까지 기다림). 본문을 다 받았으면(req.complete) 응답 쪽 연결이 살아 있는지를 봅니다.
+  const clientGone = (req, res, e) => req.aborted || e?.code === 'ECONNRESET' || res.destroyed || !!res.socket?.destroyed || (req.destroyed && !req.complete);
+
+  // 파일 올리기·받기 요청이 실패했을 때의 응답(방 첨부와 개선 요청 첨부가 함께 씁니다).
+  // 디스크가 가득 차서 SQLite 가 쓰지 못한 오류(SQLITE_FULL)는 서버 오류 대신 507 과 짧은 이유로 알립니다.
+  const diskFullError = (e) => (!e?.status && (Number(e?.errcode) & 0xff) === 13 ? new HttpError(507, 'disk_full', '서버 디스크 공간이 모자라 저장하지 못했어요. 관리자에게 알려 주세요.') : e);
+  function fileFail(req, res, e) {
+    e = diskFullError(e);
+    const status = e.status || 500;
+    // 올리다가 상대가 끊은 연결은 서버 오류가 아니라서 기록하지 않습니다(응답을 받을 상대도 없음).
+    if (!e.status && clientGone(req, res, e)) return;
+    if (status === 500) res.failure = errInfo(e); // 요청 로그 한 줄에 함께 남깁니다.
+    // 본문을 다 받기 전에 거절할 때는 연결을 바로 끊지 않고 남은 본문을 흘려 버립니다(앱이 거절 사유를 받을 수 있게).
+    if (!req.complete) drainBody(req);
+    if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    return void res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: e.status ? e.message : '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.' } }));
+  }
+  const R = (method, pattern, fn) => [method, new RegExp(`^${pattern}$`), fn];
+  // ---------- 개선 요청 → GitHub(또는 GitLab) 이슈 ----------
+  // GitHub 은 저장소·토큰이(GITHUB_REPO·GITHUB_TOKEN), GitLab 은 주소·프로젝트·토큰이 모두 있어야 켜집니다. 둘 다 있으면 GitHub 을 씁니다.
+  // 꺼져 있으면 아래 함수는 아무것도 하지 않습니다.
+  const githubClient = github ? createGithub(github) : null;
+  const gitlabClient = gitlab ? createGitlab(gitlab) : null;
+  const gitlabOrigin = gitlab && new URL(gitlab.url).origin;
+  const gl = githubClient || gitlabClient;
+  const issueBusy = new Set(); // 지금 올리고 있는 요청(같은 요청으로 이슈가 두 번 생기지 않게)
+  let externalErasureJob = null;
+  let issueStopping = false;
+  let lastIssueSync = 0;
+  const issueReady = (f, t) => {
+    if (f.issue_tries >= ISSUE_MAX_TRIES || !['pending', 'failed'].includes(f.issue_state)) return false;
+    // 앱이 "다 보냈다"고 알렸거나, 알리지 못한 채 만든 지 10분이 지난 요청만 올립니다.
+    if (!f.submitted_at && t - Date.parse(f.created_at) < ISSUE_ORPHAN_MS) return false;
+    return !f.issue_tries || t - Date.parse(f.issue_at) >= issueRetryMs(f.issue_tries);
+  };
+  // 한 요청을 GitLab 에 올립니다. 실패는 요청에 짧은 사유로 남기고(토큰·응답 본문은 남기지 않음) 다음 주기에 다시 시도합니다.
+  async function registerIssue(id, { manual = false } = {}) {
+    if (!gl || issueBusy.has(id)) return;
+    const f = q.feedback.get(id);
+    if (!f || pendingAccountDeletions.has(f.user_id) || (!manual && !issueReady(f, clock()))) return;
+    if (!['pending', 'failed'].includes(f.issue_state)) return;
+    issueBusy.add(id);
+    q.issueClaim.run(new Date(clock()).toISOString(), id);
+    try {
+      let issue = await gl.findByRequest(id);
+      if (!issue && (publicMode || accountDeletionEnabled || deletionJournal)) {
+        issue = await gl.createIssue({ ...issueReference(f), labels: issueLabels(f.kind) });
+      }
+      if (!issue) {
+        const files = [];
+        // 첨부를 하나라도 올리지 못하면 이슈를 만들지 않고 실패로 남겨 다음 주기에 처음부터 다시 올립니다(잠깐의 GitLab 오류로 첨부만 빠진 이슈가 생기지 않게).
+        // ISSUE_UPLOAD_TRIES 번째 시도에도 안 되는 첨부는 그 줄만 안내하고 이슈를 만듭니다(한 파일 때문에 요청이 끝내 올라가지 않는 일이 없게).
+        const lastChance = f.issue_tries + 1 >= ISSUE_UPLOAD_TRIES;
+        for (const x of q.feedbackFiles.all(id)) {
+          // 첨부를 올릴 수 없는 곳(GitHub)은 이름만 적고 ohabout에서 보라고 안내합니다(url null).
+          if (!gl.upload) { files.push({ name: x.name, mime: x.mime, url: null }); continue; }
+          let url = '';
+          try { url = await gl.upload({ name: x.name, mime: x.mime, bytes: await readFile(feedbackPath(x)) }); } catch {}
+          if (!url && !lastChance) throw new Error(`${gl.name}에 첨부를 올리지 못했어요. 잠시 뒤 다시 시도해요.`);
+          files.push({ name: x.name, mime: x.mime, url });
+        }
+        issue = await gl.createIssue({ title: issueTitle(f.kind, f.title), description: issueDescription(f, files), labels: issueLabels(f.kind) });
+      }
+      q.issueDone.run(issue.iid, issue.url, id);
+    } catch (e) {
+      const why = typeof e?.message === 'string' && /^Git(Lab|Hub)/.test(e.message) ? e.message : `${gl.name}에 올리지 못했어요.`;
+      q.issueFailed.run(why, id);
+      console.error(`${gl.name} 이슈 등록 실패(요청 ${id}): ${why}`);
+    } finally {
+      issueBusy.delete(id);
+    }
+  }
+  // 닫힌 이슈의 요청을 ohabout에서도 완료로 바꿉니다. 만든 이슈 가운데 가장 오래된 것 이후에 바뀐 닫힌 이슈만 묶어서 읽습니다.
+  async function syncClosedIssues() {
+    const open = q.issueOpen.all();
+    if (!gl || !open.length) return;
+    const since = new Date(Math.min(...open.map((r) => Date.parse(r.issue_at) || 0)) - 60e3).toISOString();
+    try {
+      const closed = await gl.closedIids(since);
+      for (const r of open) if (closed.has(r.issue_iid)) q.issueClosed.run(now(), r.id);
+    } catch (e) {
+      console.error(`${gl.name} 이슈 상태를 읽지 못했어요: ${e?.message}`);
+    }
+  }
+  // force: 닫힌 이슈 확인 주기를 기다리지 않고 지금 합니다(시험용).
+  async function gitlabTick(force = false) {
+    if (!gl || issueStopping) return;
+    if ((githubClient?.eraseIssue || gitlabClient?.eraseIssue) && deletionJournal) {
+      if (!externalErasureJob) {
+        externalErasureJob = eraseExternalFeedback().finally(() => { externalErasureJob = null; });
+      }
+      await externalErasureJob;
+    }
+    if (issueStopping) return;
+    for (const f of q.issueDue.all(ISSUE_MAX_TRIES)) await registerIssue(f.id);
+    if (force || clock() - lastIssueSync >= ISSUE_SYNC_MS) {
+      lastIssueSync = clock();
+      await syncClosedIssues();
+    }
+  }
+  async function eraseExternalFeedback() {
+    for (const entry of deletionJournal.dueExternalErasure(clock())) {
+      if (issueStopping) break;
+      try {
+        let location;
+        try { location = new URL(entry.issue_url).origin; } catch { /* 계획을 확인할 수 없는 주소 */ }
+        const adapter = location === 'https://github.com' ? githubClient : location === gitlabOrigin ? gitlabClient : null;
+        if (!adapter?.eraseIssue) {
+          deletionJournal.finishExternalErasure(entry, 'queued', 'external_provider_unconfigured', clock() + 3600e3);
+          continue;
+        }
+        const removed = await adapter.eraseIssue({
+          id: entry.feedback_id, url: entry.issue_url, legacyAttempts: entry.legacy_attempts,
+          attachmentsChecked: entry.attachments_checked === 1,
+          recordAttachmentsChecked: () => {
+            if (!deletionJournal.confirmExternalAttachments(entry).changes) throw new Error('첨부 삭제 확인을 기록하지 못했어요.');
+          },
+          verifyOrigin: (origin) => matchesSignupProof(entry.origin_proof, feedbackExportProof(proofKey, entry.feedback_id, entry.issue_url, origin)),
+        });
+        if (removed) {
+          deletionJournal.finishExternalErasure(entry, 'removed', '');
+        }
+      } catch (error) {
+        const reason = error.code || 'external_retry';
+        const manual = ['external_scope', 'external_origin', 'external_missing_issue', 'external_uploads_unknown'].includes(reason);
+        deletionJournal.finishExternalErasure(entry, manual ? 'manual' : 'queued', reason, clock() + 3600e3);
+        logLine('warn', 'account_deletion_external_pending', { feedbackId: entry.feedback_id, reason });
+      }
+    }
+  }
+
+  function adminUserChange(req, b, id) {
+    const admin = adminOnly(req);
+    const target = q.userById.get(Number(id));
+    if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+    if (b.orgAdmin !== undefined && typeof b.orgAdmin !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+    if (b.orgAdmin && !orgOf(target)) throw new HttpError(400, 'public_domain', '공개 이메일 주소를 사용하는 사람은 회사 관리자가 될 수 없어요.');
+    const org = orgOf(target);
+    const firstApproval = b.status === 'active' && target.status === 'pending' && !!org && !q.orgRepresentative.get(org);
+    if (firstApproval && q.firstCompanyApplicant.get(org)?.id !== target.id) {
+      throw new HttpError(409, 'first_company_applicant', '회사의 최초 신청자를 먼저 승인해 주세요.');
+    }
+    if ((b.orgAdmin === true && !firstApproval) || (b.orgAdmin === false && target.org_admin)) {
+      throw new HttpError(403, 'org_owned', '회사 관리자와 내부 역할은 해당 회사에서 관리해요.');
+    }
+    // 승인할 때 관리자의 앱이 전체 공간 열쇠를 이 사람의 공개 열쇠로 잠가 함께 올립니다(spaceKeys). 없으면 그 사람의 앱이 로그인한 뒤 열쇠를 요청합니다.
+    const spaceKeys = keyList(b.spaceKeys, 'version');
+    if (b.status !== undefined) {
+      if (!['active', 'disabled'].includes(b.status)) throw new HttpError(400, 'bad_status', '상태 값이 맞지 않아요.');
+      if (target.id === admin.id && b.status !== 'active') throw new HttpError(400, 'self', '나 자신은 중지할 수 없어요.');
+      if (target.status === 'pending' && (target.approval_by === 'org' || (!!org && q.orgRepresentative.get(org)))) throw new HttpError(403, 'org_approval', '회사 사람의 가입은 그 회사의 회사 관리자가 승인해요.');
+      const action = b.status === 'active' ? (target.status === 'pending' ? 'user.approve' : 'user.enable') : (target.status === 'pending' ? 'user.reject' : 'user.disable');
+      changeStatus(admin, target, b.status, spaceKeys, action);
+      if (firstApproval) {
+        setOrgAdmin(admin, q.userById.get(target.id), true);
+        q.divertCompanyApplicants.run(org);
+        notifyOrgPending(org);
+      }
+    }
+    if (b.isAdmin !== undefined) {
+      if (!b.isAdmin && target.is_admin && q.adminCount.get().n <= 1) throw new HttpError(400, 'last_admin', '관리자가 한 명은 있어야 해요.');
+      q.setUserAdmin.run(b.isAdmin ? 1 : 0, target.id);
+      if (!!b.isAdmin !== !!target.is_admin) audit(admin, b.isAdmin ? 'user.admin_grant' : 'user.admin_revoke', { target });
+    }
+    return { user: selfUser(q.userById.get(target.id)) };
+  }
+
+  // 대화방 게임(games.js): 표·규칙 모듈·마감 타이머·경로. 사람별 비밀은 sendTo 로 본인에게만 갑니다.
+  // notifyTurn: 행동을 기다리게 된 사람에게 "내 차례" 알림(Mac 알림·폰 푸시). 게임 이름만 싣고 비밀은 싣지 않아요.
+  const notifyGameTurn = (userId, room, gameId, gameType) => notifyUser(userId, 'game_turn', { roomId: room.id, roomTitle: notifyTitle(room), spaceId: room.space_id, messageId: gameId, gameType });
+  // macOnline: 심판 Mac 이 꺼져 있으면 판정을 45초 기다리지 않고 잠깐 뒤 멈춰요(AI 심판, games.js).
+  const games = createGames({ db, tx, now, HttpError, auth, visibleRoom, requireMember, requireWritable, canRead, readersOf, sendTo, afterCommit, isDm, q, logLine, errInfo, rateLimit, CLIENT_ID_RE, notifyGameTurn, macOnline, recordBotCalls });
+  const svc = createSvcBots({
+    db, clock, now, HttpError, auth, enabled: serviceBots, visibleRoom, requireMember, requireWritable, q, memberIds,
+    broadcastRoom, broadcastMessage, messageOut, sendTo, notifyUser, queuePush, canSee, hit, PHOTO_MAX, PHOTO_RE,
+  });
+  // 서비스 봇 트리거(svcTriggers.js): 받기 주소의 서명 비밀값은 DB 와 따로 둔 서버 보관 열쇠로 잠가요(svcSeal.js svcSecretKey).
+  // 받기 주소는 PUBLIC_URL(없으면 요청한 주소)을 앞에 붙여 보여 줘요.
+  const svcTrig = createSvcTriggers({
+    db, tx, clock, HttpError, enabled: serviceBots, svc, secretKey: svcKey.key, sendTo, drainBody,
+    hookBase: (req) => { try { return originOf(req).replace(/\/+$/, ''); } catch { return ''; } },
+  });
+  svc.attach(svcTrig);
+  // 외부 연결 바탕(svcConnect.js): 공급자 모듈은 svcProviders 로 꽂아요. ohabout 쪽 메일은 가입 확인 번호를 받는 서버(SIGNUP_CODE)이거나
+  // 허용한 회사 도메인의 메일일 때 "확인된 메일"로 봐요(Slack·Jira 메일 자동 잇기, 결정 22).
+  const svcConnect = createSvcConnect({
+    db, clock, HttpError, enabled: serviceBots && svcConnectors, svc, secretKey: svcKey.key, sendTo, notifyUser, q, memberIds, publicUrl,
+    originOf: (req) => { try { return originOf(req); } catch { return ''; } }, providers: svcProviders, adminOf: (u) => !!u?.is_admin, fetchImpl: svcFetch,
+    emailTrusted: (u) => signupCode || allowedDomains.some((dm) => String(u.email || '').toLowerCase().endsWith(`@${dm}`)),
+    serverId: () => q.metaGet.get('server_id')?.value || '',
+  });
+  if (serviceBots && svcConnectors) { svc.attachConnect(svcConnect); svcTrig.attachConnect(svcConnect); }
+  const routes = [
+    // signupApproval: 가입할 때 관리자 승인이 필요한지(로그인 전의 가입 화면이 안내 문구를 맞추는 데 씁니다)
+    // wsAuth: 'message' 는 소켓 토큰을 주소 대신 첫 메시지({ type: 'auth', token, proto })로 받는다는 표시입니다.
+    // encrypted 가 false 면 암호화 없이(HTTP) 떠 있는 것이고, warnings 에 운영자가 봐야 할 상태가 담깁니다.
+    // app·product는 이미 설치된 앱이 서버를 식별하는 프로토콜 값입니다.
+    // 헤더가 없는 초기 버전은 Collab Room.app만 설치하므로 다른 번들의 업데이트를 안내하지 않습니다.
+    // ok는 이 방 서버의 응답인지, healthy는 DB를 읽고 쓸 수 있는지 나타냅니다.
+    // keeps: 서버가 잠긴 대화와 첨부를 방이 삭제될 때까지 보관한다는 표시(운영 점검용. 앱은 이 값을 읽지 않고, 받았다는 확인은 어느 서버에도 보내지 않습니다).
+    // 서버가 제대로 도는지는 healthy(DB 에 쓸 수 있는지)와 problems(warnings 의 이유 코드)로 봅니다. 컨테이너의 HEALTHCHECK·배포 확인은 healthy 를 봅니다.
+    R('GET', '/api/health', (req) => {
+      const info = release()?.info;
+      const hidden = info && isLegacy(req) && /^ohabout-/.test(info.file);
+      const warnings = healthWarnings();
+      return {
+        ok: true, app: APP_ID, product: APP_ID, version: 2, appVersion: info && !hidden ? info.version || null : null, signupApproval: signupApproval(),
+        // serverId: 이 서버의 고유 번호(DB meta). 앱이 이 Mac 의 자료를 서버 주소 대신 이 번호로 나눕니다(주소가 바뀌어도 같은 자료).
+        // passwordMin: 새로 정하는 비밀번호의 최소 길이(서버는 비밀번호를 모르므로 앱이 확인함).
+        serverId: q.metaGet.get('server_id')?.value || null, passwordMin: publicMode ? PUBLIC_PASSWORD_MIN : PASSWORD_MIN,
+        wsAuth: 'message', wsBeat: true, keeps: true, encrypted, healthy: !warnings.some((w) => w.level === 'error'), problems: warnings.map((w) => w.code),
+        ...(accountDeletionEnabled ? { accountDeletion: true } : {}),
+        ...(passwordRecovery ? { accountRecovery: true, trustedDeviceRecovery: true } : {}),
+        moderationReports: true,
+        ...(deletionJournal ? { accountDeletionProofs: true } : {}),
+        warnings, lastBackup: backupState.lastAt, lastBackupOk: backupState.lastAt ? !backupState.error && backupState.check !== 'failed' : null,
+        // signupCode: 가입에 메일 확인 번호가 필요한지(POST /api/signup/code). orgs: 회사(메일 도메인)·회사 관리자를 아는 서버.
+        signupCode, orgs: true,
+        // draftFiles: AI 답(ai_draft)에 첨부를 붙일 수 있음. decisionFiles: 판정(POST /decisions)에 첨부를 붙일 수 있음. 옛 서버는 두 값이 없어 앱이 첨부 칸을 숨깁니다.
+        draftFiles: true, decisionFiles: true,
+        // games: 대화방 게임 틀(games.js)의 판. 옛 서버는 값이 없고 GET /games 가 404 라, 새 앱의 게임 고르기 창이 "서버를 업데이트하면 게임을 열 수 있어요"를 보이고 사다리만 열어요.
+        games: 1,
+        // push: 폰 알림을 보낼 수 있는지(발송부 키가 있는지). 둘 다 false 면 등록은 받지만 알림은 가지 않습니다.
+        push: { ios: !!push?.ios, android: !!push?.android },
+      };
+    }),
+    ...games.routes(R),
+    ...svc.routes(R, T),
+    ...svcTrig.routes(R, T),
+    ...svcConnect.routes(R, T),
+    R('GET', '/api/admin/settings', (req) => { adminOnly(req); return { settings: adminSettings() }; }),
+    // 승인을 꺼도 이미 기다리던 신청은 그대로 둡니다(관리자가 직접 승인하거나 거절).
+    R('PATCH', '/api/admin/settings', (req, b) => {
+      const admin = adminOnly(req);
+      if (b.signupApproval !== undefined) {
+        if (typeof b.signupApproval !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+        if (!b.signupApproval && publicMode) {
+          throw new HttpError(400, 'public_mode', '인터넷에 열린 서버라 가입 승인을 끌 수 없어요.');
+        }
+        if (!b.signupApproval && !allowedDomain) {
+          throw new HttpError(400, 'no_domain', '회사 이메일 도메인을 정하지 않은 서버라 가입 승인을 끌 수 없어요.');
+        }
+        const before = signupApproval();
+        q.metaSet.run('signup_approval', b.signupApproval ? '1' : '0');
+        if (before !== b.signupApproval) audit(admin, b.signupApproval ? 'settings.approval_on' : 'settings.approval_off');
+      }
+      if (b.questionContextAllowed !== undefined) {
+        if (typeof b.questionContextAllowed !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+        const before = questionContextAllowed();
+        q.metaSet.run('question_context_allowed', b.questionContextAllowed ? '1' : '0');
+        if (before !== b.questionContextAllowed) {
+          audit(admin, b.questionContextAllowed ? 'settings.question_context_on' : 'settings.question_context_off');
+          // 막으면 켜 두었던 방을 모두 끄고 방마다 한 줄 남깁니다. 다시 허용해도 저절로 켜지지 않고, 방에서 다시 켜야 합니다
+          // (방 사람들이 모르는 사이에 다른 사람의 글이 다시 AI 서비스로 나가지 않게).
+          if (!b.questionContextAllowed) {
+            for (const room of q.roomsWithContext.all()) {
+              q.setQuestionContext.run(0, now(), room.id);
+              const r = q.insertMessage.run(room.id, 'system', admin.id, 0, q.member.get(room.id, admin.id)?.role || '', null, null,
+                '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.', 0,
+                JSON.stringify({ event: 'question_context', on: false, by: 'admin' }), now(), null);
+              broadcastMessage(room.id, messageOut(Number(r.lastInsertRowid)));
+              broadcastRoom(room.id, 'room.changed', roomOut(q.room.get(room.id)));
+            }
+          }
+        }
+      }
+      return { settings: adminSettings() };
+    }),
+    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, clientIp(req))),
+    R('POST', '/api/signup', (req, b) => signup(b, clientIp(req))),
+    R('POST', '/api/prelogin', (req, b) => prelogin(b, clientIp(req))),
+    R('POST', '/api/login', (req, b) => login(b, clientIp(req))),
+    // 감사 기록: 서버 관리자가 최근 기록을 봅니다(기본 100건, 많아야 500건).
+    R('GET', '/api/admin/audit', (req, b, p, url) => {
+      adminOnly(req);
+      const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 100, 1), 500);
+      return { entries: q.recentAudit.all(limit).map(auditOut) };
+    }),
+    R('POST', '/api/reports', (req, body) => submitReport(auth(req), body)),
+    R('GET', '/api/reports', (req, b, p, url) => {
+      const user = auth(req);
+      const before = Number(url.searchParams.get('before')) || 0;
+      return reportPage(q.myReports.all(user.id, before, REPORT_PAGE + 1), false);
+    }),
+    R('GET', '/api/admin/reports', (req, b, p, url) => {
+      adminOnly(req);
+      const before = Number(url.searchParams.get('before')) || 0;
+      const status = url.searchParams.get('status') || '';
+      if (status && !REPORT_STATES.includes(status)) throw new HttpError(400, 'report_status', '신고 상태를 확인해 주세요.');
+      return { ...reportPage(q.adminReports.all(before, status, REPORT_PAGE + 1), true), overdue: overdueReports() };
+    }),
+    R('PATCH', '/api/admin/reports/(\\d+)', (req, body, [id]) => {
+      const admin = adminOnly(req);
+      const { status, version } = body;
+      if (!REPORT_STATES.includes(status) || !Number.isSafeInteger(version) || version < 1) {
+        throw new HttpError(400, 'report_status', '신고 상태를 확인해 주세요.');
+      }
+      const note = reportText(body.resolutionNote, REPORT_LIMITS.note);
+      return tx(() => {
+        const current = q.reportById.get(Number(id));
+        if (!current) throw new HttpError(404, 'report_missing', '신고를 찾을 수 없어요.');
+        if (current.target_user_id === null && note) {
+          throw new HttpError(409, 'report_redacted', '탈퇴한 사용자의 신고는 처리 상태만 바꿀 수 있어요.');
+        }
+        const saved = q.reportUpdate.run(status, note, admin.id, isoAt(clock()), current.id, version);
+        if (!saved.changes) throw new HttpError(409, 'report_version_changed', '신고 상태가 바뀌었어요. 목록을 다시 열어 주세요.');
+        return { report: reportOut(q.reportById.get(current.id), true), overdue: overdueReports() };
+      });
+    }),
+    // ---------- 개선 요청: 로그인한 사람이 보내고, 서버 관리자가 읽습니다(내용은 평문 — 방 대화처럼 잠그지 않음) ----------
+    R('POST', '/api/feedback', (req, b) => {
+      const user = auth(req);
+      if (!FEEDBACK_KINDS.includes(b.kind)) throw new HttpError(400, 'bad_kind', '종류를 선택해 주세요.');
+      const title = typeof b.title === 'string' ? b.title.trim() : '';
+      const body = typeof b.body === 'string' ? b.body.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '') : '';
+      if (!title) throw new HttpError(400, 'empty_title', '제목을 입력해 주세요.');
+      if (title.length > FEEDBACK_LIMITS.title) throw new HttpError(400, 'title_too_long', `제목은 ${FEEDBACK_LIMITS.title}자까지 입력할 수 있어요.`);
+      if (!body.trim()) throw new HttpError(400, 'empty_body', '내용을 입력해 주세요.');
+      if (body.length > FEEDBACK_LIMITS.body) throw new HttpError(400, 'body_too_long', `내용은 ${FEEDBACK_LIMITS.body.toLocaleString('ko-KR')}자까지 입력할 수 있어요.`);
+      const appVersion = typeof b.appVersion === 'string' && /^[\w.+-]{1,20}$/.test(b.appVersion) ? b.appVersion : '';
+      const os = typeof b.os === 'string' ? b.os.replace(/[^\p{L}\p{N} ._+()-]/gu, '').trim().slice(0, 40) : '';
+      // 하루 한도는 서버 시계 기준 최근 24시간으로 셉니다(DB 기준이라 서버를 다시 켜도 그대로).
+      if (q.feedbackSince.get(user.id, new Date(Date.now() - DAY_MS).toISOString()).n >= LIM.feedbackPerDay) {
+        throw new HttpError(429, 'feedback_limited', `개선 요청은 하루에 ${LIM.feedbackPerDay}건까지 보낼 수 있어요. 내일 다시 보내 주세요.`);
+      }
+      const id = Number(q.insertFeedback.run(user.id, b.kind, title, body, appVersion, os, 'new', now()).lastInsertRowid);
+      for (const admin of db.prepare("SELECT id FROM users WHERE is_admin = 1 AND status = 'active'").all()) notifyUser(admin.id, 'feedback', { from: user.name });
+      return { id };
+    }),
+    // 서버 관리자만: 최근 것부터 FEEDBACK_PAGE 건씩. before 는 앞 쪽의 마지막 번호(next)입니다.
+    R('GET', '/api/feedback', (req, b, p, url) => {
+      adminOnly(req);
+      const before = Math.max(Number(url.searchParams.get('before')) || 0, 0);
+      const rows = q.feedbackList.all({ before, limit: FEEDBACK_PAGE + 1 });
+      const page = rows.slice(0, FEEDBACK_PAGE);
+      return { items: page.map(feedbackOut), next: rows.length > FEEDBACK_PAGE ? page[page.length - 1].id : null };
+    }),
+    // 앱이 내용 저장과 첨부 올리기를 모두 마친 뒤 부릅니다(작성자 본인, 한 번만). 그때 GitLab 이슈를 올립니다.
+    R('POST', '/api/feedback/(\\d+)/submit', (req, b, [id]) => {
+      const user = auth(req);
+      const f = q.feedback.get(Number(id));
+      if (!f || f.user_id !== user.id) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+      if (q.submitFeedback.run(now(), f.id).changes) setImmediate(() => { registerIssue(f.id).catch((e) => logLine('error', 'gitlab_issue_failed', { err: errInfo(e) })); });
+      return { ok: true };
+    }),
+    // 서버 관리자만: 올리지 못한 요청을 지금 다시 올립니다.
+    R('POST', '/api/feedback/(\\d+)/issue', async (req, b, [id]) => {
+      adminOnly(req);
+      const f = q.feedback.get(Number(id));
+      if (!f) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+      if (!gl) throw new HttpError(409, 'gitlab_off', '이슈 연동이 꺼져 있어요.');
+      if (['created', 'closed'].includes(f.issue_state)) throw new HttpError(409, 'issue_exists', `이미 ${gl.name} 이슈가 있어요.`);
+      if (!issueBusy.has(f.id)) {
+        q.issueReset.run(f.id);
+        await registerIssue(f.id, { manual: true });
+      }
+      return { item: feedbackOut(q.feedback.get(f.id)) };
+    }),
+    R('PATCH', '/api/feedback/(\\d+)', (req, b, [id]) => {
+      adminOnly(req);
+      const f = q.feedback.get(Number(id));
+      if (!f) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+      if (!FEEDBACK_STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status', '상태 값이 맞지 않아요.');
+      q.setFeedbackStatus.run(b.status, now(), f.id);
+      return { item: feedbackOut({ ...f, status: b.status }) };
+    }),
+    R('DELETE', '/api/feedback/(\\d+)', (req, b, [id]) => {
+      adminOnly(req);
+      const f = q.feedback.get(Number(id));
+      if (!f) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+      q.deleteFeedback.run(f.id); // 첨부 줄은 함께 지워집니다(ON DELETE CASCADE).
+      rmSync(join(feedbackRoot, String(f.id)), { recursive: true, force: true });
+      return { ok: true };
+    }),
+    R('POST', '/api/password/reset-finish', (req, b) => finishReset(b, clientIp(req))),
+    R('POST', '/api/me/key-replacement-proof', (req, b) => issueReplacementProof(req, b)),
+    R('GET', '/api/me/key-replacement-requests', (req) => {
+      const user = auth(req);
+      return { requests: (passwordRecovery?.deviceRequestsFor(user) || []).map(request => ({ ...request, serverId: deletionServerId })) };
+    }),
+    R('POST', '/api/me/key-replacement-reject', (req, b) => {
+      const user = auth(req);
+      if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', '이 복구 요청은 더 이상 유효하지 않아요.');
+      return { ok: true };
+    }),
+    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req))),
+    R('POST', '/api/password/recovery/device-request', (req, b) => startDeviceReplacement(b, clientIp(req))),
+    R('POST', '/api/password/recovery/device-status', (req, b) => passwordRecovery ? passwordRecovery.deviceStatus(b?.requestId) : { state: 'expired' }),
+    R('POST', '/api/password/recovery/device-cancel', (req, b) => {
+      passwordRecovery?.cancelDeviceRequest(b?.requestId);
+      return { ok: true };
+    }),
+    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, clientIp(req))),
+    // 로그아웃: 세션을 지우고, 그 세션으로 열어 둔 소켓도 끊습니다.
+    R('POST', '/api/logout', (req) => {
+      const h = req.headers.authorization || '';
+      if (h.startsWith('Bearer ') && h.length > 7) endSession(sessionKey(h.slice(7)), 'logout');
+      return { ok: true };
+    }),
+    // 내 기기(로그인 세션) 목록: 기기 종류·이름, 로그인한 때·마지막으로 쓴 때·끝나는 때, 지금 이 요청의 세션인지(current), 폰 알림을 등록했는지(push).
+    R('GET', '/api/me/devices', (req) => {
+      const user = auth(req);
+      return {
+        devices: q.userSessions.all(user.id, now()).map((s) => ({
+          id: s.sid, client: s.client, device: s.device, createdAt: s.created_at, lastSeen: s.last_seen || s.created_at, expiresAt: s.expires_at,
+          current: s.token === user.s_key, push: s.push_platform || null,
+        })),
+      };
+    }),
+    // 기기 하나의 세션 끝내기(분실한 폰 등): 세션을 지우고 그 세션의 소켓을 닫습니다. 폰 알림 등록도 함께 지워집니다.
+    R('DELETE', '/api/me/devices/([0-9a-f]{24})', (req, b, [sid]) => {
+      const user = auth(req);
+      const s = q.sessionBySid.get(user.id, sid);
+      if (!s) throw new HttpError(404, 'no_device', '기기를 찾을 수 없어요.');
+      endSession(s.token, 'device_removed');
+      return { ok: true, current: s.token === user.s_key };
+    }),
+    // 폰 알림 등록: 이 로그인 세션에 기기 토큰 하나. 같은 토큰이 다른 세션(같은 폰의 예전 로그인)에 있으면 옮겨 옵니다.
+    R('POST', '/api/me/push', (req, b) => {
+      const user = auth(req);
+      if (user.s_client !== 'mobile') throw new HttpError(400, 'not_mobile', '알림 등록은 폰 앱에서만 할 수 있어요.');
+      if (!['ios', 'android'].includes(b.platform)) throw new HttpError(400, 'bad_platform', '알림 종류가 맞지 않아요.');
+      const token = typeof b.token === 'string' ? b.token.trim() : '';
+      if (!PUSH_TOKEN_RE[b.platform].test(token)) throw new HttpError(400, 'bad_push_token', '알림 토큰이 맞지 않아요.');
+      const t = now();
+      const cur = q.pushBySession.get(user.s_key);
+      const previewVersion = b.previewVersion === 1 ? 1 : 0;
+      if (cur && cur.token === token && cur.platform === b.platform && cur.preview_version === previewVersion) q.touchPush.run(t, cur.id);
+      else tx(() => { q.dropPushFor.run(token, user.s_key); q.insertPush.run(user.id, user.s_key, b.platform, token, t, t, previewVersion); });
+      return { ok: true, push: { ios: !!push?.ios, android: !!push?.android } };
+    }),
+    R('DELETE', '/api/me/push', (req) => {
+      const user = auth(req);
+      q.dropPushSession.run(user.s_key);
+      return { ok: true };
+    }),
+    // 폰 알림 설정(사람마다 하나, 모든 폰에 같게): 켬·끔, 범위(important: 멘션·질문·판정·답·결과·차례와 다이렉트 메시지 / all: 모든 새 메시지),
+    // 방해 금지 시간(tz 시간대의 HH:MM~HH:MM, null 이면 없음), Mac 을 쓰는 중이면 2분 미루기(deferToMac).
+    // 사용자별 설정(Mac·폰이 함께 쓰는 값: favoritePeople · chatGroups). 본인만 읽고 씁니다. 마지막에 쓴 것이 이깁니다(updatedAt 이 늦은 쪽).
+    // GET → { settings: { 키: { value, updatedAt } } } · PUT /api/me/settings/:key { value, baseUpdatedAt? } → { key, value, updatedAt, stale }.
+    // stale: baseUpdatedAt 을 보냈는데 그 사이 다른 기기가 먼저 바꿔 둔 경우(그래도 이번 값이 이기고, 화면은 필요하면 다시 읽음).
+    // 쓴 뒤에는 이 사용자의 모든 연결(다른 기기 포함)에 { type: 'settings.changed', key, value, updatedAt } 를 보냅니다.
+    R('GET', '/api/me/settings', (req) => {
+      const out = {};
+      for (const r of q.userSettings.all(auth(req).id)) {
+        if (!SETTING_KEYS.includes(r.key) && !STATUS_KEYS.includes(r.key)) continue;
+        try { out[r.key] = { value: JSON.parse(r.value), updatedAt: r.updated_at }; } catch { /* 깨진 값은 건너뜀 */ }
+      }
+      return { settings: out };
+    }),
+    R('PUT', '/api/me/settings/([A-Za-z]{1,40})', (req, b, [key]) => {
+      const user = auth(req);
+      hit(`settings:${user.id}`, 60, '설정을 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 해 주세요.');
+      if (!SETTING_KEYS.includes(key) && !STATUS_KEYS.includes(key)) throw new HttpError(404, 'unknown_setting', '알 수 없는 설정이에요.');
+      const checked = cleanSetting(key, b?.value);
+      if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.message);
+      // 봇 설정: 기본 플랫폼(platform)은 이 경로로 바꾸지 않고 늘 서버의 지금 값을 지켜요(바꾸기는 PUT /api/me/bot { platform } 하나).
+      // 옛 앱·다른 기기가 오래된 사본({ others, platform })을 통째로 올려도 기본 플랫폼이 되돌아가지 않게 해요.
+      const botBefore = key === 'bot' ? cleanBot(settingOf(user.id, 'bot')) : null;
+      if (key === 'bot') checked.value.platform = botBefore.platform;
+      const prev = q.userSetting.get(user.id, key);
+      const stale = typeof b?.baseUpdatedAt === 'string' && !!prev && prev.updated_at !== b.baseUpdatedAt;
+      const before = botOthersOf(null, settingOf(user.id, 'bot'), settingOf(user.id, 'gameReferee'));
+      const updatedAt = putSetting(user.id, key, checked.value);
+      // 봇 설정과 옛 게임 심판 설정은 같은 뜻이라 함께 맞춰요: 새 앱이 bot 을 바꾸면 옛 앱이 읽는 gameReferee.allow 를,
+      // 옛 앱·옛 폰이 gameReferee 를 바꾸면 bot.others 를 바꿔요. 이미 같으면 쓰지 않아요.
+      if (key === 'bot') {
+        const referee = settingOf(user.id, 'gameReferee');
+        const next = refereeFromBot(checked.value, referee);
+        if (!referee || referee.allow !== next.allow) putSetting(user.id, 'gameReferee', next);
+      } else if (key === 'gameReferee') {
+        const bot = settingOf(user.id, 'bot');
+        const next = { ...cleanBot(bot), others: botFromReferee(checked.value).others };
+        if (!bot || cleanBot(bot).others !== next.others) putSetting(user.id, 'bot', next);
+      }
+      // "다른 사람이 내 봇 부르기" 기본값이 바뀌면 내가 있는 대화의 구성원 줄(botOthersOff·gameRefereeOff)을 다시 알려요(부르는 사람의 후보·심판 고르기가 바로 맞춰지게).
+      if (before !== botOthersOf(null, settingOf(user.id, 'bot'), settingOf(user.id, 'gameReferee'))) {
+        for (const r of q.memberRooms.all(user.id)) memberChanged(r.room_id, user.id);
+      }
+      return { key, value: checked.value, updatedAt, stale };
+    }),
+    // ── 사람의 봇(docs/features.md "봇"). 본인만 읽고 바꿔요.
+    // GET → { bot: { alias, defaultName, name } }  alias 는 별칭(없으면 ''), name 은 화면에 보일 이름(별칭, 없으면 "○○님의 봇").
+    // PUT { alias } → 같은 모양. 빈 값이면 별칭을 지워요(기본 이름으로). 1~20자, 이름 정리 규칙(cleanName)을 따라요.
+    //   내가 들어 있는 대화의 사람 이름(나 포함)·서비스 봇 이름·다른 사람의 별칭·다른 사람의 기본 봇 이름과 겹치면(정규화한 뒤) 409 bot_alias_taken.
+    //   바꾸면 내가 있는 대화의 구성원 줄(botAlias)을 다시 알려요.
+    R('GET', '/api/me/bot', (req) => ({ bot: personalBotOut(auth(req)) })),
+    R('PUT', '/api/me/bot', (req, b) => {
+      const user = auth(req);
+      hit(`settings:${user.id}`, 60, '설정을 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      // 봇 기본 플랫폼(docs/features.md "봇"): 계정 설정 bot.platform 에 두고(Mac·폰이 같이 봄), 고정하지 않은 대화(ai_pinned = 0)를 함께 바꿔요.
+      // 별칭과 따로 보내도 되고(alias 를 빼면 별칭은 그대로), 둘 다 보내면 둘 다 바꿔요. → { bot, rooms: 바뀐 대화 수 }
+      let rooms = 0;
+      if (b?.platform !== undefined) {
+        if (!botPlatformOk(b.platform) || (b.platform !== '' && b.platform !== 'none' && !aiOk(aiValue(b.platform)))) throw new HttpError(400, 'bad_ai', '플랫폼을 선택해 주세요.');
+        const cur = cleanBot(settingOf(user.id, 'bot'));
+        if (cur.platform !== b.platform) {
+          putSetting(user.id, 'bot', { ...cur, platform: b.platform });
+          rooms = followBotPlatform(user, b.platform);
+        }
+        if (b.alias === undefined) return { bot: personalBotOut(user), rooms };
+      }
+      if (b?.alias !== undefined && b.alias !== null && typeof b.alias !== 'string') throw new HttpError(400, 'bad_bot_alias', '별칭을 확인해 주세요.');
+      const alias = cleanName(b?.alias ?? '');
+      if ([...alias].length > BOT_ALIAS_MAX) throw new HttpError(400, 'bad_bot_alias', `별칭은 ${BOT_ALIAS_MAX}자까지 정할 수 있어요.`);
+      const prev = q.personalBot.get(user.id)?.alias || '';
+      if (alias === prev) return { bot: personalBotOut(user), rooms };
+      if (alias) {
+        botAliasFree(user, alias);
+        q.putPersonalBot.run(user.id, alias, botNameKey(alias), now());
+      } else q.dropPersonalBot.run(user.id);
+      for (const r of q.memberRooms.all(user.id)) memberChanged(r.room_id, user.id);
+      return { bot: personalBotOut(user), rooms };
+    }),
+    // 대화의 봇 플랫폼 고정 풀기(docs/features.md "봇") → { unpinned: 푼 대화 수 }
+    //   { roomIds: [번호…] }  그 대화들은 이제 봇 기본 플랫폼을 따라요(대화 정보 › 봇 플랫폼 › 기본 따르기). 봇 쉬기가 아니면 지금 기본 플랫폼으로 바로 맞춰요.
+    //   { platform }          그 플랫폼을 쓰는 내 대화를 모두 풀어요(새 앱이 처음 켤 때, 옛 기본 AI 와 같은 대화를 기본 따르기로 옮김).
+    R('POST', '/api/me/bot/unpin', (req, b) => {
+      const user = auth(req);
+      hit(`settings:${user.id}`, 60, '설정을 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      const ids = b?.roomIds;
+      const platform = b?.platform;
+      if (ids !== undefined && (!Array.isArray(ids) || ids.length > 500 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0))) throw new HttpError(400, 'bad_rooms', '채널·다이렉트 메시지 목록이 맞지 않아요.');
+      if (platform !== undefined && !aiOk(platform)) throw new HttpError(400, 'bad_ai', '플랫폼을 선택해 주세요.');
+      if (ids === undefined && platform === undefined) throw new HttpError(400, 'bad_rooms', '고정을 풀 채널이나 다이렉트 메시지를 알려 주세요.');
+      const target = cleanBot(settingOf(user.id, 'bot')).platform;
+      const want = new Set(ids || []);
+      let unpinned = 0;
+      for (const r of q.memberRooms.all(user.id)) {
+        const m = q.member.get(r.room_id, user.id);
+        if (!m || !m.ai_pinned) continue;
+        if (ids !== undefined ? !want.has(r.room_id) : m.ai !== platform) continue;
+        q.setAiPinned.run(0, r.room_id, user.id);
+        // 대화 정보에서 기본 따르기를 고른 대화는 지금 기본 플랫폼으로 바로 맞춰요(봇 쉬기인 대화는 그대로).
+        const room = q.room.get(r.room_id);
+        if (ids !== undefined && aiOk(target) && target !== 'none' && m.ai !== 'none' && m.ai !== target && room && !room.archived) setMember(r.room_id, user.id, m.role, target, m.last_read_id, now(), m.from_id || 0, true);
+        memberChanged(r.room_id, user.id);
+        unpinned++;
+      }
+      return { unpinned };
+    }),
+    // ── 나만 읽는 잠긴 값(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"). 본인만 읽고 써요. 서버는 내용을 읽지 못하고 크기·판 번호만 봐요.
+    // GET /api/me/sealed?prefix=botmem: → { items: [{ key, rev, updatedAt }] }(내용 없이 목록만)
+    // GET /api/me/sealed/:key → { key, rev, body, updatedAt }(없으면 rev 0, body null)
+    // PUT /api/me/sealed/:key { baseRev, body } → { key, rev, updatedAt }. 서버의 판이 baseRev 와 다르면 409 stale(detail 에 지금 값).
+    //   body 앞머리의 종류·판("s1.<종류>.<판>.")이 키의 종류·새 판(baseRev + 1)과 같아야 해요(다른 키·판으로 잠근 값을 받지 않음).
+    //   쓴 뒤에는 내 모든 연결(다른 기기 포함)에 { type: 'sealed.changed', key, rev, updatedAt } 를 보내요(내용은 싣지 않음).
+    R('GET', '/api/me/sealed', (req, b, p, url) => {
+      const user = auth(req);
+      const prefix = url.searchParams.get('prefix') || '';
+      if (prefix && !/^[a-z]{1,20}:$/.test(prefix)) throw new HttpError(400, 'bad_key', '키가 맞지 않아요.');
+      return { items: q.sealedList.all(user.id, `${prefix}%`).map((r) => ({ key: r.key, rev: r.rev, updatedAt: r.updated_at })) };
+    }),
+    R('GET', '/api/me/sealed/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})', (req, b, [key]) => {
+      const user = auth(req);
+      if (!SEALED_KEY_RE.test(key)) throw new HttpError(404, 'unknown_sealed', '알 수 없는 값이에요.');
+      const row = q.sealedGet.get(user.id, key);
+      return row ? { key, rev: row.rev, body: row.body, updatedAt: row.updated_at } : { key, rev: 0, body: null, updatedAt: null };
+    }),
+    R('PUT', '/api/me/sealed/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})', T((req, b, [key]) => {
+      const user = auth(req);
+      const m = SEALED_KEY_RE.exec(key);
+      if (!m) throw new HttpError(404, 'unknown_sealed', '알 수 없는 값이에요.');
+      // 방 기억은 내가 구성원인 대화에만 써요(다른 번호로 서버 저장소를 쓰지 못하게).
+      if (m[1] === 'botmem' && !q.member.get(Number(m[2]), user.id)) throw new HttpError(403, 'not_member', '구성원만 저장할 수 있어요.'); // 방이 있는지·종류를 알리지 않음
+      hit(`sealed:${user.id}`, 240, '저장을 너무 자주 하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      requireDiskSpace();
+      const baseRev = b?.baseRev;
+      if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
+      const body = b?.body;
+      if (typeof body !== 'string' || !body || body.length > SEALED_BODY_MAX) throw new HttpError(400, 'bad_sealed', `잠긴 값이 없거나 너무 커요(${SEALED_BODY_MAX / 1024}KB까지).`);
+      const head = body.split('.', 3);
+      if (head[0] !== 's1' || head[1] !== m[1] || head[2] !== String(baseRev + 1) || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 값의 모양이 맞지 않아요.');
+      const row = q.sealedGet.get(user.id, key);
+      const cur = row?.rev || 0;
+      if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요. 합친 뒤 다시 저장해 주세요.', { key, rev: cur, body: row?.body ?? null, updatedAt: row?.updated_at ?? null });
+      if (!row && q.sealedCount.get(user.id).n >= SEALED_KEYS_MAX) throw new HttpError(409, 'too_many', '저장할 수 있는 수를 넘었어요.');
+      if (q.sealedBytes.get(user.id, key).n + body.length > SEALED_USER_BYTES_MAX) throw new HttpError(409, 'too_large', '저장할 수 있는 크기를 넘었어요. 사용하지 않는 봇 기억을 삭제해 주세요.');
+      const prevMs = row ? Date.parse(row.updated_at) || 0 : 0;
+      const updatedAt = new Date(Math.max(Date.now(), prevMs + 1)).toISOString();
+      q.sealedPut.run(user.id, key, baseRev + 1, body, updatedAt);
+      sendTo(user.id, { type: 'sealed.changed', key, rev: baseRev + 1, updatedAt });
+      return { key, rev: baseRev + 1, updatedAt };
+    })),
+    // ── 내 메모(홈 대시보드, app/core/memos.mjs). 본인 것만 읽고 써요: 모든 질의가 user_id 로 묶여 남의 번호는 404(있는지 알리지 않음).
+    // GET    /api/me/memos → { memos: [{ id, sealed, rev, pinned, createdAt, updatedAt }] }(고정 먼저, 새것부터)
+    // POST   /api/me/memos { id, sealed, pinned? } → { memo }. sealed 는 "s1.memo.1." 로 시작하는 내 열쇠로 잠근 값, id 는 앱이 만든 22자
+    // PATCH  /api/me/memos/:id { baseRev, sealed } → { memo }(글 고치기, 판이 다르면 409 stale + 지금 값) · { pinned } → { memo }(고정만, 판은 그대로)
+    // DELETE /api/me/memos/:id → { deleted: true }
+    // 쓴 뒤에는 내 모든 연결(다른 기기 포함)에 { type: 'memo.changed', id } 를 보내요(내용은 싣지 않음).
+    R('GET', '/api/me/memos', (req) => ({ memos: q.memoList.all(auth(req).id).map(memoOut) })),
+    R('POST', '/api/me/memos', T((req, b) => {
+      const user = auth(req);
+      hit(`memo:${user.id}`, 240, '메모를 너무 자주 저장하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      requireDiskSpace();
+      const id = b?.id;
+      if (typeof id !== 'string' || !MEMO_ID_RE.test(id)) throw new HttpError(400, 'bad_memo_id', '메모 번호가 맞지 않아요.');
+      memoSealed(b?.sealed, 1);
+      if (q.memoTaken.get(id)) throw new HttpError(409, 'memo_exists', '이미 있는 메모 번호예요.');
+      if (q.memoCount.get(user.id).n >= MEMO_COUNT_MAX) throw new HttpError(409, 'too_many', `메모는 ${MEMO_COUNT_MAX.toLocaleString('ko-KR')}개까지 둘 수 있어요. 쓰지 않는 메모를 지워 주세요.`);
+      const at = new Date().toISOString();
+      q.memoAdd.run(id, user.id, b.sealed, b.pinned === true ? 1 : 0, at, at);
+      sendTo(user.id, { type: 'memo.changed', id });
+      return { memo: memoOut(q.memoGet.get(id, user.id)) };
+    })),
+    R('PATCH', '/api/me/memos/([A-Za-z0-9_-]{22})', T((req, b, [id]) => {
+      const user = auth(req);
+      hit(`memo:${user.id}`, 240, '메모를 너무 자주 저장하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      const row = q.memoGet.get(id, user.id);
+      if (!row) throw new HttpError(404, 'no_memo', '메모를 찾을 수 없어요.');
+      const prevMs = Date.parse(row.updated_at) || 0;
+      const at = new Date(Math.max(Date.now(), prevMs + 1)).toISOString();
+      if (b?.sealed !== undefined) {
+        const baseRev = b?.baseRev;
+        if (!Number.isSafeInteger(baseRev) || baseRev < 1) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
+        if (row.rev !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 고쳤어요. 새로 읽은 뒤 다시 고쳐 주세요.', memoOut(row));
+        requireDiskSpace();
+        memoSealed(b.sealed, baseRev + 1);
+        if (!q.memoEdit.run(b.sealed, baseRev + 1, at, id, user.id, baseRev).changes) throw new HttpError(409, 'stale', '다른 기기에서 먼저 고쳤어요. 새로 읽은 뒤 다시 고쳐 주세요.', memoOut(q.memoGet.get(id, user.id)));
+      } else if (typeof b?.pinned === 'boolean') {
+        q.memoPin.run(b.pinned ? 1 : 0, at, id, user.id);
+      } else throw new HttpError(400, 'bad_request', '바꿀 것이 없어요.');
+      sendTo(user.id, { type: 'memo.changed', id });
+      return { memo: memoOut(q.memoGet.get(id, user.id)) };
+    })),
+    R('DELETE', '/api/me/memos/([A-Za-z0-9_-]{22})', T((req, b, [id]) => {
+      const user = auth(req);
+      hit(`memo:${user.id}`, 240, '메모를 너무 자주 저장하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      if (!q.memoDelete.run(id, user.id).changes) throw new HttpError(404, 'no_memo', '메모를 찾을 수 없어요.');
+      sendTo(user.id, { type: 'memo.changed', id });
+      return { deleted: true };
+    })),
+    // ── 작업 공간(docs/features.md "작업 공간"). 내 줄만 읽고 써요(다른 사람의 작업 공간은 보이지 않음). 대화 구성원만, 서비스 봇은 쓰지 못해요.
+    // GET → { exists, state, platform, rev, sealed, updatedAt }(없으면 exists:false, rev 0)
+    // PUT { baseRev, state: idle|working|waiting, platform, sealed } → { rev, updatedAt }. sealed 는 내 열쇠로 잠근 값("s1.ws.<새 판>." 으로 시작)만 받아요.
+    //   서버 판이 baseRev 와 다르면 409 stale(detail 에 지금 값). 쓴 뒤 내 모든 연결에 { type: 'workspace.changed', roomId, exists, state, platform, rev } 를 보내요.
+    // DELETE → { deleted }([작업 공간 닫기]). 작업 공간은 앱의 [작업 공간 열기]로만 생겨요(서버가 만들지 않음). 쓰기(PUT·DELETE)는 같은 빈도 제한을 함께 써요.
+    // GET /api/me/workspaces → { rows: [{ roomId, state, platform, rev, sealed, updatedAt }] }: 내가 구성원인 방의 내 줄(앱이 시작·다시 연결 때 맞추기에 씀).
+    R('GET', '/api/rooms/(\\d+)/workspace', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      const row = q.wsGet.get(roomId, user.id);
+      return row ? { exists: true, state: row.state, platform: row.platform, rev: row.rev, sealed: row.sealed, updatedAt: row.updated_at } : { exists: false, rev: 0 };
+    }),
+    R('PUT', '/api/rooms/(\\d+)/workspace', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      hit(`workspace:${user.id}`, 240, '작업 공간 상태를 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      const baseRev = b?.baseRev;
+      if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
+      const state = b?.state;
+      if (!WORKSPACE_STATES.includes(state)) throw new HttpError(400, 'bad_state', '작업 공간 상태가 맞지 않아요.');
+      const platform = b?.platform ?? '';
+      if (platform !== '' && !aiOk(platform)) throw new HttpError(400, 'bad_platform', '플랫폼 이름이 맞지 않아요.');
+      const sealed = b?.sealed;
+      if (typeof sealed !== 'string' || !sealed || sealed.length > WORKSPACE_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '잠긴 값이 없거나 너무 커요.');
+      const head = sealed.split('.', 3);
+      if (head[0] !== 's1' || head[1] !== 'ws' || head[2] !== String(baseRev + 1) || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '잠긴 값의 모양이 맞지 않아요.');
+      const row = q.wsGet.get(roomId, user.id);
+      const cur = row?.rev || 0;
+      if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', row ? { exists: true, state: row.state, platform: row.platform, rev: row.rev, sealed: row.sealed, updatedAt: row.updated_at } : { exists: false, rev: 0 });
+      const prevMs = row ? Date.parse(row.updated_at) || 0 : 0;
+      const updatedAt = new Date(Math.max(Date.now(), prevMs + 1)).toISOString();
+      q.wsPut.run(roomId, user.id, state, platform, baseRev + 1, sealed, updatedAt);
+      sendTo(user.id, { type: 'workspace.changed', roomId, exists: true, state, platform, rev: baseRev + 1, updatedAt });
+      return { rev: baseRev + 1, updatedAt };
+    })),
+    R('GET', '/api/me/workspaces', (req) => {
+      const user = auth(req);
+      return { rows: q.wsMine.all(user.id).map((r) => ({ roomId: r.room_id, state: r.state, platform: r.platform, rev: r.rev, sealed: r.sealed, updatedAt: r.updated_at })) };
+    }),
+    R('DELETE', '/api/rooms/(\\d+)/workspace', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      hit(`workspace:${user.id}`, 240, '작업 공간 상태를 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      const deleted = q.wsDelete.run(roomId, user.id).changes > 0;
+      if (deleted) sendTo(user.id, { type: 'workspace.changed', roomId, exists: false });
+      return { deleted };
+    }),
+    // 이 대화에서 "다른 사람이 내 봇 부르기" { value: 'members'|'off'|null }. null 이면 설정의 기본값을 따라요. 본인 구성원 줄만 바꿔요.
+    R('PUT', '/api/rooms/(\\d+)/me/bot-others', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      const value = b?.value ?? null;
+      if (value !== null && !BOT_OTHERS.includes(value)) throw new HttpError(400, 'bad_bot_others', '설정 값이 맞지 않아요.');
+      q.setBotOthers.run(value, roomId, user.id);
+      memberChanged(roomId, user.id);
+      return { botOthers: value, botOthersOff: botOthersOffOf(q.member.get(roomId, user.id)) };
+    }),
+    // 봇 사용 기록: 지난 30일 동안 다른 사람이 내 봇을 부른 횟수(지난 7일 수 함께)와 부른 사람·대화별 수, 게임 심판 판정 수.
+    // → { days7, days30, people: [{ userId, name, n7, n30 }], rooms: [{ roomId, title, dm, n7, n30 }], referee: { n7, n30 } }
+    // 대화 제목은 내가 지금도 그 대화의 구성원일 때만 붙여요(나간 대화는 title 이 null).
+    R('GET', '/api/me/bot/usage', (req) => {
+      const user = auth(req);
+      const t = Date.now();
+      const rows = q.botUsage.all(user.id, isoAt(t - 7 * DAY_MS), isoAt(t - 30 * DAY_MS));
+      const people = new Map();
+      const rooms = new Map();
+      // chain: 봇끼리 대화로 내 봇이 불린 횟수(다른 봇이 부름). 사람이 부른 횟수(days7·days30)와 따로 세요.
+      const out = { days7: 0, days30: 0, people: [], rooms: [], referee: { n7: 0, n30: 0 }, chain: { n7: 0, n30: 0 } };
+      for (const r of rows) {
+        if (r.kind === 'referee') { out.referee.n7 += r.n7; out.referee.n30 += r.n30; continue; }
+        if (r.kind === 'chain') { out.chain.n7 += r.n7; out.chain.n30 += r.n30; continue; }
+        out.days7 += r.n7;
+        out.days30 += r.n30;
+        const p = people.get(r.caller_id) || { userId: r.caller_id, name: r.caller_name || '', n7: 0, n30: 0 };
+        p.n7 += r.n7; p.n30 += r.n30;
+        people.set(r.caller_id, p);
+        const mine = !!q.member.get(r.room_id, user.id);
+        const room = rooms.get(r.room_id) || { roomId: r.room_id, title: mine && r.room_title != null ? r.room_title : null, dm: r.room_kind === 'dm', n7: 0, n30: 0 };
+        room.n7 += r.n7; room.n30 += r.n30;
+        rooms.set(r.room_id, room);
+      }
+      const order = (a, b) => b.n30 - a.n30 || b.n7 - a.n7;
+      out.people = [...people.values()].sort(order);
+      out.rooms = [...rooms.values()].sort(order);
+      return out;
+    }),
+    R('GET', '/api/me/push-prefs', (req) => ({ prefs: pushPrefsOf(auth(req).id) })),
+    // 앱 아이콘 배지 수: 폰 알림에 싣는 것과 같은 기준(알림을 켠 채널의 안 읽은 메시지 수). 폰 앱이 읽은 뒤·앞에 올 때 맞춥니다.
+    R('GET', '/api/me/badge', (req) => ({ n: q.unreadTotal.get(auth(req).id).n })),
+    R('PATCH', '/api/me/push-prefs', (req, b) => {
+      const user = auth(req);
+      const next = pushPrefsOf(user.id);
+      const bad = () => new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+      for (const k of ['enabled', 'deferToMac']) {
+        if (b[k] === undefined) continue;
+        if (typeof b[k] !== 'boolean') throw bad();
+        next[k] = b[k];
+      }
+      if (b.scope !== undefined) {
+        if (!PUSH_SCOPES.includes(b.scope)) throw bad();
+        next.scope = b.scope;
+      }
+      if (b.tz !== undefined) {
+        let ok = typeof b.tz === 'string' && b.tz.length <= 64;
+        try { if (ok) new Intl.DateTimeFormat('en', { timeZone: b.tz }); } catch { ok = false; }
+        if (!ok) throw new HttpError(400, 'bad_tz', '시간대가 맞지 않아요.');
+        next.tz = b.tz;
+      }
+      if (b.quiet !== undefined) {
+        const v = b.quiet;
+        if (v !== null && !(v && typeof v === 'object' && HHMM_RE.test(v.from) && HHMM_RE.test(v.to) && v.from !== v.to)) throw new HttpError(400, 'bad_quiet', '방해 금지 시간이 맞지 않아요.');
+        next.quiet = v === null ? null : { from: v.from, to: v.to };
+      }
+      q.setPushPrefs.run(user.id, JSON.stringify(next));
+      return { prefs: next };
+    }),
+    // 서비스 봇의 토큰으로 부르면 봇에 필요한 값만 줘요(사람의 봇·회사·기능 표시 같은 사람 계정의 값은 주지 않음, 0단계 검토 R-4).
+    R('GET', '/api/me', (req) => ({ user: sessionUser(auth(req)) })),
+    R('GET', '/api/me/blocks', (req) => ({ items: q.myBlocks.all(auth(req).id) })),
+    R('PUT', '/api/me/blocks/(\\d+)', T((req, b, [id]) => updateBlock(auth(req), Number(id), true))),
+    R('DELETE', '/api/me/blocks/(\\d+)', T((req, b, [id]) => updateBlock(auth(req), Number(id), false))),
+    R('GET', '/api/me/account-deletion', (req) => ({ handoffs: accountDeletionHandoffs(auth(req)) })),
+    R('POST', '/api/me/account-deletion', confirmAccountDeletion),
+    R('POST', '/api/me/deleted-author-proofs', deletedAuthorProofs),
+    R('PATCH', '/api/me', (req, b) => {
+      const u = auth(req);
+      refuseOldBody(b, 'newPassword', 'currentPassword');
+      const name = cleanName(b.name ?? u.name);
+      if (!name) throw new HttpError(400, 'bad_name', '이름을 입력해 주세요.');
+      const title = cleanTitle(b.title ?? u.title);
+      // 프로필: 상태 메시지(60자), 아바타 색(0~5 또는 자동), 사진(줄인 data URL, 빈 값이면 지움)
+      // 글자·숫자가 아닌 값(배열·객체·불리언)은 다른 값으로 바꿔 저장하지 않고 거절합니다.
+      if (b.statusText !== undefined && typeof b.statusText !== 'string') throw new HttpError(400, 'bad_status', '상태 메시지는 글자로 입력해 주세요.');
+      // 상태 메시지는 다른 사람의 화면에 이름 옆에 보이므로, 이름처럼 보이지 않는 글자(제어·서식 문자)를 뺍니다.
+      const statusText = b.statusText === undefined ? (u.status_text || '') : cutVisible(stripHidden(b.statusText, ' ').replace(/\s+/g, ' ').trim(), 60);
+      const tone = b.tone === undefined ? (Number.isInteger(u.tone) ? u.tone : null) : b.tone;
+      if (tone !== null && !(typeof tone === 'number' && Number.isInteger(tone) && tone >= 0 && tone <= 5)) throw new HttpError(400, 'bad_tone', '선택할 수 없는 색이에요.');
+      if (b.photo !== undefined && typeof b.photo !== 'string') throw new HttpError(400, 'bad_photo', '사용할 수 없는 사진이에요. 작은 PNG·JPEG·WebP로 올려 주세요.');
+      const photo = b.photo === undefined ? (u.photo || '') : b.photo;
+      if (photo && (photo.length > PHOTO_MAX || !PHOTO_RE.test(photo))) throw new HttpError(400, 'bad_photo', '사용할 수 없는 사진이에요. 작은 PNG·JPEG·WebP로 올려 주세요.');
+      const photoChanged = photo !== (u.photo || '');
+      const photoV = (u.photo_v || 0) + (photoChanged ? 1 : 0); // 지울 때도 올립니다(0 으로 되돌리면 다음 사진이 예전 번호를 다시 쓰게 됩니다).
+      const profileChanged = statusText !== (u.status_text || '') || tone !== (Number.isInteger(u.tone) ? u.tone : null) || photoChanged;
+      // 비밀번호 검증을 통과하기 전에는 같은 요청의 프로필도 저장하거나 알리지 않습니다.
+      // 열쇠 쌍은 그대로이고 개인 열쇠를 잠그는 비밀번호만 바뀝니다.
+      const changingPassword = b.loginKey !== undefined;
+      let next;
+      let pair;
+      if (changingPassword) {
+        const ip = clientIp(req);
+        requireNotLocked(u.email, ip, '시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+        q.addFailure.run(u.email, ip, now());
+        if (!verifyLogin(u, b.currentLoginKey)) throw new HttpError(400, 'bad_password', '지금 비밀번호가 맞지 않아요.');
+        passwordOk(u.email, ip);
+        next = loginValues(b);
+        pair = keyPairValues(b);
+        if (pair.publicKey !== u.public_key || pair.signPublicKey !== u.sign_public_key) throw new HttpError(400, 'bad_account_keys', '비밀번호를 바꿀 때는 계정 정보를 새로 만들 수 없어요.');
+      }
+      tx(() => {
+        q.updateUser.run(name, title, statusText, tone, photo, photoV, u.id);
+        if (changingPassword) {
+          q.setLogin.run(next.hash, next.salt, next.n, u.id);
+          q.setEncPrivate.run(pair.encPrivateKey, pair.encSignKey, u.id);
+          q.deleteOtherSessions.run(u.id, u.s_key);
+        }
+      });
+      if (changingPassword) {
+        for (const ws of sockets.get(u.id) || []) if (ws.sid !== u.s_key) ws.close(4401, 'password_changed');
+      }
+      // 이름·직무·프로필이 바뀌면 함께 있는 방의 참여자 목록에도 바로 반영합니다.
+      if (name !== u.name || title !== (u.title || '') || profileChanged) {
+        for (const { room_id } of q.memberRooms.all(u.id)) {
+          memberChanged(room_id, u.id);
+          // 1:1 대화는 상대 이름이 방 이름이라, 상대의 목록도 다시 읽게 합니다.
+          const room = q.room.get(room_id);
+          if (isDm(room) && (name !== u.name || profileChanged)) for (const id of memberIds(room_id)) if (id !== u.id) sendTo(id, { type: 'rooms.changed' });
+        }
+      }
+      return { user: selfUser(q.userById.get(u.id)) };
+    }),
+    // 내 진행 방식: 새 방을 만들 때 고를 진행 단계·작업 흐름·AI 지침 서식을 사람마다 저장합니다(docs/features.md "진행 방식").
+    // 본인 것만 읽고 씁니다. 남의 번호는 없는 것과 같게 404 입니다.
+    R('GET', '/api/me/stage-presets', (req) => ({ presets: q.presets.all(auth(req).id).map(presetOut) })),
+    R('POST', '/api/me/stage-presets', T((req, b) => {
+      const user = auth(req);
+      if (q.presetCount.get(user.id).n >= PRESET.max) throw new HttpError(400, 'too_many_presets', `내 방식은 ${PRESET.max}개까지예요. 사용하지 않는 방식을 삭제해 주세요.`);
+      const v = presetValues(user.id, b);
+      const t = now();
+      const id = Number(q.insertPreset.run(user.id, v.name, v.nameKey, v.stages, v.flow, v.guide, v.link, t, t).lastInsertRowid);
+      return { preset: presetOut(q.preset.get(id, user.id)) };
+    })),
+    R('PATCH', '/api/me/stage-presets/(\\d+)', T((req, b, [id]) => {
+      const user = auth(req);
+      const cur = q.preset.get(Number(id), user.id);
+      if (!cur) throw new HttpError(404, 'no_preset', '진행 방식을 찾을 수 없어요.');
+      const v = presetValues(user.id, b, cur);
+      q.updatePreset.run(v.name, v.nameKey, v.stages, v.flow, v.guide, v.link, now(), cur.id, user.id);
+      return { preset: presetOut(q.preset.get(cur.id, user.id)) };
+    })),
+    R('DELETE', '/api/me/stage-presets/(\\d+)', (req, b, [id]) => {
+      const user = auth(req);
+      if (!q.deletePreset.run(Number(id), user.id).changes) throw new HttpError(404, 'no_preset', '진행 방식을 찾을 수 없어요.');
+      return { ok: true };
+    }),
+    // 프로필 사진: 내가 볼 수 있는 사람(같은 회사, 팀 공간·방을 함께 쓰는 사람 등. visibleSet)의 것만 받습니다.
+    R('GET', '/api/users/(\\d+)/photo', (req, b, [id]) => {
+      const user = auth(req);
+      const target = Number(id);
+      if (!canSee(user, target)) throw new HttpError(404, 'not_found', '사진을 찾지 못했어요.');
+      return { photo: q.userPhoto.get(target)?.photo || '' };
+    }),
+    // 사람 찾기·초대 목록: 같은 회사 사람만 돌려줍니다(앱 관리자도 같음. 사용자 관리는 /api/admin/users). 공개 메일 도메인 사람은 같은 도메인이어도
+    // 서로 보이지 않습니다. 검색어가 메일 주소 전체와 같으면(대소문자 무시) 다른 회사 사람도 그 한 명만 돌려주고, 그 사람을 LOOKUP_DAYS 동안
+    // 1:1 대화·초대·사진에 쓸 수 있게 기억합니다. spaceId 를 주면 그 공간 구성원 가운데 내가 볼 수 있는 사람 안에서 찾습니다.
+    R('GET', '/api/users', (req, b, p, url) => {
+      const user = auth(req);
+      const text = clean(url.searchParams.get('q'), 120).toLowerCase();
+      const s = `%${text.slice(0, 40)}%`;
+      const spaceId = Number(url.searchParams.get('spaceId')) || null;
+      // limit: 한 번에 받을 사람 수(기본 50, 최대 2000). 사람 고르는 창이 모두를 불러올 때 씁니다. 보이는 사람의 범위는 같습니다.
+      const wanted = Math.floor(Number(url.searchParams.get('limit')));
+      const limit = wanted >= 1 ? Math.min(2000, wanted) : 50;
+      let list;
+      if (spaceId) {
+        requireSpace(spaceId, user.id);
+        const seen = visibleSet(user);
+        list = q.spaceUsers.all(spaceId, s, s, s, limit).filter((u) => seen.has(u.id));
+      } else {
+        const org = orgOf(user);
+        list = org ? q.orgUsers.all(org, s, s, s, limit) : [];
+      }
+      const exact = EMAIL_RE.test(text) ? q.userByEmail.get(text) : null;
+      if (exact && exact.status === 'active' && !list.some((u) => u.id === exact.id) && (!spaceId || inSpace(spaceId, exact.id))) {
+        if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
+        list = [exact];
+      }
+      return { users: list.map(publicUser) };
+    }),
+    // 지금 앱을 켜고 접속해 있는 사람들
+    // spaceId 를 주면 그 공간 구성원만(없으면 전체 공간) 돌려줍니다.
+    R('GET', '/api/online', (req, b, p, url) => {
+      const user = auth(req);
+      // userId: 그 사람 한 명이 지금 접속 중인지(프로필 화면). 공간을 고르지 않아요: 접속 알림을 받는 사이(같은 공간을 함께 씀)면 알려 주고, 아니면 빈 목록.
+      const one = Number(url.searchParams.get('userId'));
+      if (Number.isSafeInteger(one) && one > 0) {
+        const them = q.userById.get(one);
+        const shared = one === user.id || (visibleSet(user, false).has(one) && !!q.sharedSpace.get(user.id, one));
+        return { users: shared && them?.status === 'active' && isShownOnline(one) ? [publicUser(them)] : [] };
+      }
+      const space = requireSpace(Number(url.searchParams.get('spaceId')) || q.defaultSpace.get().id, user.id);
+      const inside = visibleSpaceIds(space, user);
+      const users = [...sockets.keys()].filter((id) => inside.has(id) && isShownOnline(id)).map((id) => q.userById.get(id)).filter((u) => u && u.status === 'active').map(publicUser)
+        .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+      return { users, total: inside.size };
+    }),
+    R('GET', '/api/admin/users', (req) => {
+      adminOnly(req);
+      // 이전 클라이언트 호환을 위해 전체 워크스페이스만 제공합니다.
+      const bySpace = new Map();
+      for (const r of q.platformUserSpaces.all()) {
+        (bySpace.get(r.user_id) || bySpace.set(r.user_id, []).get(r.user_id)).push({ id: r.id, name: r.name, isDefault: true, isAdmin: !!r.is_admin });
+      }
+      return { users: q.allUsers.all().map((u) => ({ ...selfUser(u), spaces: bySpace.get(u.id) || [], canResetPassword: !orgOf(u) })) };
+    }),
+    // 앱 관리자의 사용자 바꾸기: status(승인·거절·중지·다시 쓰기), isAdmin(앱 관리자), orgAdmin(그 회사의 관리자). 앱은 POST 를 쓰고 PATCH 도 같습니다.
+    R('POST', '/api/admin/users/(\\d+)', (req, b, [id]) => adminUserChange(req, b, id)),
+    R('PATCH', '/api/admin/users/(\\d+)', (req, b, [id]) => adminUserChange(req, b, id)),
+    // 비밀번호 재설정: 관리자의 앱이 임시 비밀번호를 만들어 화면에 한 번 보여 주고, 서버에는 그 로그인용 값만 올립니다
+    // (서버는 임시 비밀번호도 받지 않음). 그 사람의 로그인은 모두 끊습니다. 메일은 보내지 않습니다.
+    R('POST', '/api/admin/users/(\\d+)/reset-password', (req, b, [id]) => {
+      const admin = adminOnly(req);
+      const target = q.userById.get(Number(id));
+      if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (target.id === admin.id) throw new HttpError(400, 'self', '내 비밀번호는 설정 › 계정에서 바꿔 주세요.');
+      if (orgOf(target)) throw new HttpError(403, 'org_owned', '회사 계정은 본인이 비밀번호 복구를 진행해 주세요.');
+      // 쓰고 있는 계정만 재설정합니다. 승인 대기 계정을 재설정하면 본인이 정한 비밀번호가 덮여, 승인된 뒤에도 못 들어오게 됩니다.
+      if (target.status !== 'active') {
+        throw new HttpError(400, 'not_active', target.status === 'pending' ? '승인 대기 중인 계정이에요. 먼저 승인해 주세요.' : '사용이 중지된 계정이에요. 먼저 다시 쓰게 해 주세요.');
+      }
+      const temp = loginValues(b);
+      const at = now();
+      q.setLogin.run(temp.hash, temp.salt, temp.n, target.id);
+      q.setReset.run(at, admin.id, target.id);
+      q.revokeSignupDefaultGrant.run(at, target.id);
+      audit(admin, 'user.reset_password', { target });
+      q.clearFailures.run(target.email);
+      q.deleteUserSessions.run(target.id);
+      for (const ws of sockets.get(target.id) || []) ws.close(4401, 'password_reset');
+      return { expiresAt: new Date(new Date(at).getTime() + RESET_HOURS * 3600e3).toISOString(), user: selfUser(q.userById.get(target.id)) };
+    }),
+    // ---------- 회사(메일 도메인) ----------
+    // 내 회사: 도메인, 공개 메일 도메인인지, 회사 관리자(없으면 null), 내가 회사 관리자인지
+    R('GET', '/api/org', (req) => {
+      const user = auth(req);
+      const org = orgOf(user);
+      const admin = org ? q.orgAdmin.get(org) : null;
+      const role = !org ? null : user.org_admin === 1 ? 'main' : user.org_admin === 2 ? 'sub' : null;
+      // admins는 회사 관리자, members는 서브 관리자나 대표로 지정할 수 있는 같은 회사 사람입니다.
+      const admins = org ? q.orgAdmins.all(org).map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.org_admin === 1 ? 'main' : 'sub' })) : [];
+      // 회사 내부 역할은 대표 회사 관리자만 정합니다. 앱 관리자는 서비스 이용 제한만 담당합니다.
+      const canAppoint = !!org && role === 'main';
+      return {
+        domain: domainOf(user.email), isPublic: !org, admin: admin ? { id: admin.id, name: admin.name } : null, admins,
+        me: { orgAdmin: !!role, orgRole: role, canAppoint }, settings: { autoApprove: false },
+        ...(canAppoint ? { members: q.orgMembers.all(org).map((u) => ({ id: u.id, name: u.name, email: u.email, title: u.title || '', role: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null })) } : {}),
+      };
+    }),
+    // 회사 대표가 같은 회사의 활성 구성원을 서브 관리자로 정하거나 해제합니다.
+    R('PATCH', '/api/org/admins/(\\d+)', (req, b, [id]) => {
+      const user = auth(req);
+      const org = orgOf(user);
+      if (!org || user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', '서브 관리자는 회사 대표 관리자가 정해요.');
+      if (typeof b?.sub !== 'boolean') throw new HttpError(400, 'bad_request', '요청 내용이 올바르지 않아요.');
+      const target = q.userById.get(Number(id));
+      if (!target || target.status !== 'active' || orgOf(target) !== org) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (target.org_admin === 1) throw new HttpError(409, 'org_main_admin', '회사 관리자는 서브 관리자로 바꿀 수 없어요.');
+      const next = b.sub ? 2 : 0;
+      if (target.org_admin !== next) {
+        q.setOrgAdmin.run(next, target.id);
+        audit(user, b.sub ? 'org.sub_grant' : 'org.sub_revoke', { target, detail: org });
+        sendTo(target.id, { type: 'org_changed' });
+        if (b.sub) notifyOrgPending(org);
+      }
+      return { user: selfUser(q.userById.get(target.id)) };
+    }),
+    // 회사 대표 관리자 인계: 현재 대표만 같은 회사의 활성 구성원에게 대표 자리를 넘깁니다.
+    R('PATCH', '/api/org/admins/main/(\\d+)', (req, b, [id]) => {
+      const user = orgAdminOnly(req);
+      if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', '회사 대표 관리자만 대표 자리를 넘길 수 있어요.');
+      const org = orgOf(user);
+      const target = q.userById.get(Number(id));
+      if (!target || target.status !== 'active' || orgOf(target) !== org) throw new HttpError(404, 'no_user', '같은 회사의 활성 구성원을 찾을 수 없어요.');
+      if (target.id === user.id) return { user: selfUser(target) };
+      setOrgAdmin(user, target, true);
+      return { user: selfUser(q.userById.get(target.id)) };
+    }),
+    // 회사 워크스페이스(회사 관리자·서브 관리자): 이 회사가 가진 워크스페이스(지운 것 포함). 지운 것은 여기서 되살립니다.
+    R('GET', '/api/org/spaces', (req) => {
+      const user = orgAdminOnly(req);
+      const org = orgOf(user);
+      return {
+        spaces: q.allSpaces.all().filter((s) => !s.is_default && s.org === org).map((s) => ({
+          id: s.id, name: s.name, description: s.description, deletedAt: s.deleted_at || null, member: !!q.spaceMemberRow.get(s.id, user.id),
+          roomCount: q.spaceRoomCount.get(s.id).n, memberCount: q.spaceMembers.all(s.id).length, admins: q.spaceMembers.all(s.id).filter((u) => u.space_admin).map((u) => u.name),
+        })),
+      };
+    }),
+    // 구버전 앱의 요청도 회사 관리자 승인 정책을 유지합니다.
+    R('PATCH', '/api/org/settings', (req, b) => {
+      orgAdminOnly(req);
+      if (typeof b?.autoApprove !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+      if (b.autoApprove) throw new HttpError(409, 'company_approval_required', '회사의 새 구성원은 회사 관리자가 승인해야 해요.');
+      return { settings: { autoApprove: false } };
+    }),
+    // 회사 관리자가 승인할 신청(같은 회사, 승인 대기, approvalBy 'org')
+    R('GET', '/api/org/pending', (req) => {
+      const user = orgAdminOnly(req);
+      return { users: q.orgPending.all(orgOf(user)).map((u) => ({ id: u.id, name: u.name, email: u.email, title: u.title || '', createdAt: u.created_at })) };
+    }),
+    // 회사 관리자의 승인·거절. 같은 회사의 approvalBy 'org' 신청만 다룹니다(거절하면 앱 관리자의 거절처럼 사용 중지 상태가 됨).
+    R('PATCH', '/api/org/users/(\\d+)', (req, b, [id]) => {
+      const user = orgAdminOnly(req);
+      const target = q.userById.get(Number(id));
+      if (!target || target.approval_by !== 'org' || orgOf(target) !== orgOf(user)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (!['active', 'rejected'].includes(b.status)) throw new HttpError(400, 'bad_status', '상태 값이 맞지 않아요.');
+      if (target.status !== 'pending') throw new HttpError(409, 'not_pending', '이미 처리한 신청이에요.');
+      const spaceKeys = b.status === 'active' ? keyList(b.spaceKeys, 'version') : [];
+      changeStatus(user, target, b.status === 'active' ? 'active' : 'disabled', spaceKeys, b.status === 'active' ? 'org.approve' : 'org.reject');
+      return { user: selfUser(q.userById.get(target.id)) };
+    }),
+    // 1:1 대화: 같은 두 사람 사이에는 하나만 있습니다. 있으면 그 대화를, 없으면 새로 만들어 돌려줍니다.
+    R('POST', '/api/dm', T((req, b) => {
+      const user = auth(req);
+      const target = q.userById.get(Number(b.userId));
+      if (!target || target.status !== 'active') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (target.id === user.id) throw new HttpError(400, 'self_dm', '나와는 다이렉트 메시지를 시작할 수 없어요.');
+      // 내가 볼 수 있는 사람(같은 회사, 팀 공간·방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람)과만 열 수 있습니다. 대화는 두 사람 사이에 하나이고,
+      // 저장은 전체 공간에 합니다(팀 공간 구성원이 바뀌어도 대화가 사라지지 않게). 화면에서는 두 사람이 함께 있는 공간마다 보입니다.
+      if (!q.sharedSpace.get(user.id, target.id) || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (q.pairBlocked.get(user.id, target.id)) throw dmUnavailable();
+      const key = `${Math.min(user.id, target.id)}:${Math.max(user.id, target.id)}`;
+      let room = q.roomByDm.get(key);
+      if (!room) {
+        const t = now();
+        const roomId = Number(q.insertDmIn.run(user.id, t, t, key, q.defaultSpace.get().id).lastInsertRowid);
+        setMember(roomId, user.id, '', 'none', 0, t);
+        setMember(roomId, target.id, '', 'none', 0, t);
+        room = q.room.get(roomId);
+        for (const id of [user.id, target.id]) sendTo(id, { type: 'rooms.changed' });
+      }
+      return roomSnapshot(room.id, user.id);
+    })),
+
+    // ---------- 팀 공간 ----------
+    // 내가 속한 공간들. memberIds 는 화면이 "이 공간에 함께 있는 사람"을 가리는 데 씁니다.
+    R('GET', '/api/spaces', (req) => {
+      const user = auth(req);
+      return { spaces: q.mySpaces.all(user.id).map((s) => spaceOut(s, user)) };
+    }),
+    // 회사 관리자와 서브 관리자가 워크스페이스를 만들고 첫 공간 관리자가 됩니다.
+    R('POST', '/api/spaces', (req, b) => {
+      const user = auth(req);
+      if (!(user.org_admin && orgOf(user))) throw new HttpError(403, 'not_admin', '워크스페이스는 회사 관리자만 만들어요.');
+      const name = clean(b.name, 30);
+      if (!name) throw new HttpError(400, 'bad_name', '워크스페이스 이름을 입력해 주세요.');
+      const parentId = b.parentId === undefined || b.parentId === null ? null : Number(b.parentId);
+      if (parentId !== null && (!Number.isSafeInteger(parentId) || parentId <= 0)) throw new HttpError(400, 'bad_parent', '상위 워크스페이스가 올바르지 않아요.');
+      const parent = parentId === null ? null : q.space.get(parentId);
+      if (parentId !== null && (!parent || parent.deleted_at || (!parent.is_default && !canManageSpace(parent, user)))) throw new HttpError(403, 'parent_forbidden', '상위 워크스페이스를 관리할 수 없어요.');
+      const project = b.project === true;
+      if (project && parentId === null) throw new HttpError(400, 'project_parent_required', '여러 회사 프로젝트는 상위 워크스페이스가 필요해요.');
+      if (parent && !parent.is_default && parent.org && parent.org !== orgOf(user) && !project) throw new HttpError(403, 'parent_org_mismatch', '회사 워크스페이스 아래에는 같은 회사 공간만 만들 수 있어요.');
+      const org = project ? '' : orgOf(user);
+      if (q.liveSiblingByName.get(org, parentId, name)) throw new HttpError(409, 'space_exists', '같은 위치에 같은 이름의 워크스페이스가 이미 있어요.');
+      const t = now();
+      const id = Number(q.insertSpace.run(name, clean(b.description, 200), user.id, t, org, parentId).lastInsertRowid);
+      q.addSpaceMember.run(id, user.id, 1, t);
+      spaceIdCache.delete(id);
+      spaceChanged(id);
+      return { space: spaceOut(q.space.get(id), user) };
+    }),
+    R('PATCH', '/api/spaces/(\\d+)', T((req, b, [id]) => {
+      const user = auth(req);
+      const withStages = b.defaultStages !== undefined;
+      const stageOnly = withStages && b.name === undefined && b.description === undefined;
+      const s = stageOnly ? q.space.get(Number(id)) : manageSpace(Number(id), user);
+      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+      if (withStages && !canSetSpaceStages(s, user)) throw new HttpError(403, 'not_space_admin', '워크스페이스 관리자만 할 수 있어요.');
+      const current = spaceOut(s, user);
+      const name = b.name === undefined ? s.name : clean(b.name, 30);
+      const description = b.description === undefined ? s.description : clean(b.description, 200);
+      if (!name) throw new HttpError(400, 'bad_name', '워크스페이스 이름을 입력해 주세요.');
+      let stages = s.default_stages;
+      if (withStages) {
+        if (b.defaultStages === null) stages = null;
+        else {
+          let list;
+          try { list = normalizeStages(b.defaultStages, parseStages(s.default_stages) || []); }
+          catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+          // 새 단계의 ID는 서버가 배정합니다. 응답 유실로 같은 템플릿이 다시 오면 처음 저장한 ID를 씁니다.
+          const definition = values => values.map(({ label, roles }) => ({ label, roles }));
+          if (!current.stagesCustom || !isDeepStrictEqual(definition(list), definition(current.defaultStages))) stages = JSON.stringify(list);
+        }
+      }
+      const changed = { name: name !== s.name, description: description !== s.description, defaultStages: stages !== s.default_stages };
+      if (b.expected !== undefined) {
+        const fields = Object.keys(changed).filter(field => b[field] !== undefined);
+        if (!b.expected || typeof b.expected !== 'object' || Array.isArray(b.expected) || !fields.every(field => Object.hasOwn(b.expected, field))) {
+          throw new HttpError(400, 'bad_request', '수정 전의 설정 값이 필요해요.');
+        }
+        if (fields.some(field => changed[field] && !isDeepStrictEqual(b.expected[field], current[field]))) {
+          throw new HttpError(409, 'space_settings_changed', '다른 관리자가 설정을 수정했어요. 두 값을 확인해 주세요.', {space: current});
+        }
+      }
+      if (changed.name) {
+        const same = q.liveSiblingByName.get(s.org, s.parent_id, name);
+        if (same && same.id !== s.id) throw new HttpError(409, 'space_exists', '같은 위치에 같은 이름의 워크스페이스가 이미 있어요.');
+      }
+      if (!Object.values(changed).some(Boolean)) return {space: current};
+      q.updateSpace.run(name, description, stages, s.id);
+      spaceChanged(s.id);
+      return { space: spaceOut(q.space.get(s.id), user) };
+    })),
+    // 공간 지우기(서버 관리자, 그 공간을 가진 회사의 관리자): 방·글·첨부·구성원 기록은 DB 에 그대로 두고, 공간에 "지움" 표시만 합니다.
+    // 지운 공간의 방은 누구도 볼 수 없고(목록·글·첨부·찾기·이벤트 모두 막힘), 되살리면 그대로 돌아옵니다.
+    R('POST', '/api/spaces/(\\d+)/delete', (req, b, [id]) => {
+      const user = auth(req);
+      const s = q.space.get(Number(id));
+      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+      if (s.is_default) throw new HttpError(400, 'default_space', '전체 워크스페이스는 삭제할 수 없어요.');
+      if (!canDeleteSpace(s, user)) throw new HttpError(403, 'not_admin', '워크스페이스는 그 회사의 관리자만 삭제할 수 있어요.');
+      const rooms = q.spaceRoomCount.get(s.id).n;
+      if (rooms && b.confirm !== true) throw new HttpError(409, 'has_rooms', `채널이 ${rooms}개 남아 있어요.`);
+      const members = [...spaceIds(s.id)];
+      const roomIds = new Set(q.spaceRoomIds.all(s.id).map((r) => r.id));
+      q.setSpaceDeleted.run(now(), user.id, s.id);
+      audit(user, 'space.delete', { space: s });
+      q.offlineSpaceRooms.run(s.id);
+      spaceIdCache.delete(s.id);
+      for (const set of sockets.values()) for (const ws of set) {
+        if (roomIds.has(ws.viewing)) ws.viewing = null;
+        for (const rid of roomIds) { ws.views?.delete(rid); ws.ai.delete(rid); ws.aiMention.delete(rid); ws.progress.delete(rid); }
+      }
+      for (const uid of new Set([...members, ...spaceOrgAdminIds(s)])) {
+        sendTo(uid, { type: 'spaces.changed', spaceId: s.id, removed: true });
+        sendTo(uid, { type: 'rooms.changed' });
+      }
+      return { ok: true, rooms };
+    }),
+    R('POST', '/api/spaces/(\\d+)/restore', (req, b, [id]) => {
+      const admin = auth(req);
+      const s = q.space.get(Number(id));
+      if (!s || !s.deleted_at) throw new HttpError(404, 'no_space', '삭제한 워크스페이스를 찾을 수 없어요.');
+      if (!canDeleteSpace(s, admin)) throw new HttpError(403, 'not_admin', '워크스페이스는 그 회사의 관리자만 되살릴 수 있어요.');
+      if (q.liveSiblingByName.get(s.org, s.parent_id, s.name)) throw new HttpError(409, 'space_exists', '같은 위치에 같은 이름의 워크스페이스가 있어요. 그 이름을 바꾼 뒤 되살려 주세요.');
+      q.setSpaceDeleted.run(null, null, s.id);
+      audit(admin, 'space.restore', { space: s });
+      spaceIdCache.delete(s.id);
+      for (const uid of new Set([...spaceIds(s.id), ...spaceOrgAdminIds(s)])) {
+        sendTo(uid, { type: 'spaces.changed', spaceId: s.id });
+        sendTo(uid, { type: 'rooms.changed' });
+      }
+      return { ok: true };
+    }),
+    // 이전 클라이언트의 앱 관리자 화면에는 전체 워크스페이스만 제공합니다.
+    R('GET', '/api/admin/spaces', (req) => {
+      const user = adminOnly(req);
+      return {
+        spaces: [q.defaultSpace.get()].map((s) => ({
+          id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, parentId: s.parent_id || null, org: s.org || '', deletedAt: s.deleted_at || null,
+          member: !!q.spaceMemberRow.get(s.id, user.id), roomCount: q.spaceRoomCount.get(s.id).n,
+          memberCount: q.spaceMembers.all(s.id).length, admins: q.spaceMembers.all(s.id).filter((u) => u.space_admin).map((u) => u.name),
+          // 워크스페이스 관리자(쓸 수 있는 계정만)의 번호: 사용 중지할 사람이 유일한 관리자인지, 관리자가 없는 워크스페이스인지 화면이 가리는 데 씁니다.
+          adminIds: q.spaceMembers.all(s.id).filter((u) => u.space_admin).map((u) => u.id),
+        })),
+      };
+    }),
+    R('GET', '/api/spaces/(\\d+)/members', (req, b, [id]) => {
+      const user = auth(req);
+      const s = q.space.get(Number(id));
+      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+      return { space: spaceOut(s, user), members: spaceMembersFor(s, user) };
+    }),
+    // 구성원으로 넣을 사람 찾기: 아직 이 공간에 없는 사람 가운데 내가 볼 수 있는 사람(같은 회사 등). 메일 주소 전체를 적으면 다른 회사 사람도 그 한 명(공간 관리자만)
+    R('GET', '/api/spaces/(\\d+)/candidates', (req, b, [id], url) => {
+      const user = auth(req);
+      const s = manageSpace(Number(id), user);
+      const text = clean(url.searchParams.get('q'), 120).toLowerCase();
+      const t = `%${text.slice(0, 40)}%`;
+      const seen = visibleSet(user);
+      let list = q.spaceCandidates.all(t, t, t, s.id).filter((u) => seen.has(u.id));
+      const exact = EMAIL_RE.test(text) ? q.userByEmail.get(text) : null;
+      if (exact && exact.status === 'active' && !q.spaceMemberRow.get(s.id, exact.id) && !list.some((u) => u.id === exact.id)) {
+        if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
+        list = [exact];
+      }
+      return { users: list.map(publicUser) };
+    }),
+    R('POST', '/api/spaces/(\\d+)/members', (req, b, [id]) => {
+      const user = auth(req);
+      const s = manageSpace(Number(id), user);
+      // 구성원을 넣는 일은 그 공간의 구성원인 공간 관리자만 합니다. 서버 관리자여도 그 공간의 구성원이 아니면 스스로 들어가거나
+      // 남을 넣을 수 없습니다(공간의 대화는 구성원만 읽습니다. 서버 관리자가 스스로 구성원이 되어 열쇠를 받는 길을 두지 않습니다).
+      // 공간 관리자가 없어진 공간은 서버 관리자가 기존 구성원 가운데 한 사람을 공간 관리자로 지정해 되살립니다(PATCH …/members/:id).
+      if (!q.spaceMember.get(s.id, user.id)?.is_admin) throw new HttpError(403, 'not_space_member_admin', '구성원은 워크스페이스 관리자만 추가할 수 있어요.');
+      const target = q.userById.get(Number(b.userId));
+      if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      // 넣는 사람의 앱이 공간 열쇠를 새 구성원의 공개 열쇠로 잠가 함께 올립니다(keys). 없으면 새 구성원의 앱이 열쇠를 요청하고,
+      // 열쇠를 가진 구성원이 화면에서 확인한 뒤에 건넵니다.
+      const keys = keyList(b.keys, 'version');
+      const added = !q.spaceMemberRow.get(s.id, target.id);
+      if (added) {
+        q.addSpaceMember.run(s.id, target.id, b.isAdmin ? 1 : 0, now());
+        spaceIdCache.delete(s.id);
+        if (user.is_admin) audit(user, 'space.member_add', { target, space: s });
+        notifyUser(target.id, 'space_added', { spaceId: s.id, spaceName: s.name, from: user.name });
+        sendTo(target.id, { type: 'rooms.changed' });
+        spaceChanged(s.id);
+      }
+      if (keys.length) storeUserKeys('space', s.id, target, keys, user);
+      else if (added) keysChanged([target.id], 'space', s.id);
+      return { members: spaceMembersFor(s, user) };
+    }),
+    R('PATCH', '/api/spaces/(\\d+)/members/(\\d+)', (req, b, [id, uid]) => {
+      const user = auth(req);
+      const s = manageSpace(Number(id), user);
+      const row = q.spaceMemberRow.get(s.id, Number(uid));
+      if (!row) throw new HttpError(404, 'no_user', '이 워크스페이스의 구성원이 아니에요.');
+      if (typeof b.isAdmin !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+      // 마지막 관리자 검사는 쓸 수 있는 계정에만 합니다(중지된 계정은 관리자 수에 들어 있지 않으므로 해제해도 수가 줄지 않음).
+      const targetActive = q.userById.get(row.user_id)?.status === 'active';
+      if (!b.isAdmin && row.is_admin && targetActive && q.spaceAdminCount.get(s.id).n <= 1) throw new HttpError(409, 'last_space_admin', '워크스페이스 관리자가 한 명은 있어야 해요.');
+      q.setSpaceAdmin.run(b.isAdmin ? 1 : 0, s.id, row.user_id);
+      spaceChanged(s.id);
+      return { members: spaceMembersFor(s, user) };
+    }),
+    // 구성원 빼기(공간 관리자) 또는 스스로 나가기(내 번호). 그 공간의 방에서도 함께 나갑니다.
+    R('DELETE', '/api/spaces/(\\d+)/members/(\\d+)', T((req, b, [id, uid]) => {
+      const user = auth(req);
+      const self = Number(uid) === user.id;
+      const s = self ? requireSpace(Number(id), user.id) : manageSpace(Number(id), user);
+      if (s.is_default) throw new HttpError(400, 'default_space', '전체 워크스페이스에서는 나갈 수 없어요.');
+      const row = q.spaceMemberRow.get(s.id, Number(uid));
+      if (!row) throw new HttpError(404, 'no_user', '이 워크스페이스의 구성원이 아니에요.');
+      const target = q.userById.get(row.user_id);
+      if (row.is_admin && target.status === 'active' && q.spaceAdminCount.get(s.id).n <= 1) {
+        throw new HttpError(409, 'last_space_admin', self ? '마지막 관리자라 나갈 수 없어요. 다른 관리자를 먼저 정해 주세요.' : '마지막 관리자는 내보낼 수 없어요. 다른 관리자를 먼저 정해 주세요.');
+      }
+      dropFromSpace(s, target);
+      if (user.is_admin) audit(user, self ? 'space.leave_self' : 'space.member_remove', { target, space: s });
+      return { ok: true };
+    })),
+
+    // ---------- 공간·방 열쇠 ----------
+    // 내 공간·방의 잠긴 열쇠와, 내가 건네줄 수 있는 열쇠 요청
+    R('GET', '/api/keys', (req) => keysFor(auth(req))),
+    // 다른 사람의 공개 열쇠 묶음(대화 열쇠를 받는 공개 열쇠 + 공개 서명 열쇠). 그 사람용으로 열쇠를 잠그거나 그 사람의 서명을 확인할 때 씁니다.
+    // 공간을 하나라도 함께 쓰는 사람의 것만 줍니다(서버 관리자는 승인할 사람의 것도). 앱은 처음 본 값을 기억해 두고, 달라지면 사람에게 묻습니다.
+    R('GET', '/api/keys/users', (req, b, p, url) => {
+      const user = auth(req);
+      const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(Number))].filter((n) => Number.isInteger(n) && n > 0).slice(0, 100);
+      // 회사 관리자는 자기가 승인할 신청자(같은 회사, approvalBy 'org')의 것도 받습니다(승인할 때 전체 공간 열쇠를 잠가 올림).
+      // 전체 워크스페이스만 함께 쓰는 다른 회사 사람은 열쇠를 잠그고 서명을 확인하는 데 필요한 공개 열쇠만 주고 이름은 비웁니다.
+      const seen = visibleSet(user);
+      const org = user.org_admin ? orgOf(user) : '';
+      const pendingForMe = (u) => !!org && u.status === 'pending' && u.approval_by === 'org' && orgOf(u) === org;
+      return {
+        users: ids.map((id) => q.userById.get(id)).filter((u) => u && (u.id === user.id || user.is_admin || pendingForMe(u) || (u.status === 'active' && q.sharedSpace.get(user.id, u.id))))
+          .map((u) => ({ id: u.id, name: user.is_admin || pendingForMe(u) || seen.has(u.id) ? u.name : '', publicKey: u.public_key, signPublicKey: u.sign_public_key, ...replacementOf(u) })),
+      };
+    }),
+    // 열쇠 요청: 내가 구성원인 공간·방의 열쇠 가운데 아직 받지 못한 것이 있다고 알립니다. 열쇠를 가진 구성원의 앱이 보고,
+    // 전에 열쇠를 건넨 적이 있는 같은 열쇠의 사람이면 바로 건네주고, 열쇠가 바뀌었거나 처음 보는 사람이면 화면에서 사람의 확인을 받습니다
+    // (그 판단은 서버가 아니라 각자의 앱이 합니다). review 는 화면 안내에만 쓰는 표시입니다.
+    // broken 은 받았지만 쓸 수 없는 번호입니다(풀리지 않거나, 건넨 사람을 확인할 수 없는 것). 지우고 다시 받습니다.
+    R('POST', '/api/keys/requests', (req, b) => {
+      const user = auth(req);
+      const kind = b.kind === 'space' ? 'space' : b.kind === 'room' ? 'room' : null;
+      const targetId = Number(b.targetId);
+      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', '워크스페이스나 채널·다이렉트 메시지를 찾을 수 없어요.');
+      if (b.broken !== undefined) {
+        if (!Array.isArray(b.broken) || b.broken.length > MAX_KEY_ROWS || b.broken.some((v) => !Number.isInteger(v) || v <= 0)) throw badKeys();
+        // 받은 줄을 지우고 다시 받는 일을 되풀이해 남의 앱을 바쁘게 만들지 못하게 횟수를 둡니다.
+        if (b.broken.length) hit(`broken:${user.id}`, LIM.brokenKeysPerMinute, '다시 받는 요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.');
+        const keys = (kind === 'space' ? q.spaceKeysOf : q.roomKeysOf).all(targetId, user.id);
+        const protectedVersions = b.historicalGrants === true ? new Set() :
+          new Set(keys.filter((grant) => historicalSigner(kind, grant)).map((grant) => grant.version));
+        // 이전 앱은 탈퇴 전 서명을 해석하지 못합니다. 기존에 건넨 열쇠를 그 요청으로 지우지 않습니다.
+        for (const v of b.broken) {
+          if (!protectedVersions.has(v)) (kind === 'space' ? q.dropSpaceKey : q.dropRoomKey).run(targetId, v, user.id);
+        }
+      }
+      const missing = missingVersions(kind, targetId, user.id);
+      if (!missing.length) {
+        q.dropKeyRequest.run(kind, targetId, user.id);
+        return { pending: false, missing, review: false };
+      }
+      // 이미 받은 열쇠나 확인된 기본 공간 가입 증명이 없으면 검토 대기로 표시합니다.
+      const held = (kind === 'space' ? q.spaceKeysOf.all(targetId, user.id) : q.roomKeysOf.all(targetId, user.id)).length;
+      const automatic = held || (kind === 'space' && verifiedSignupGrant(targetId, user));
+      q.addKeyRequest.run(kind, targetId, user.id, automatic ? 0 : 1, now());
+      const review = !!q.myKeyRequests.all(user.id).find((r) => r.kind === kind && r.target_id === targetId)?.review;
+      const holders = kind === 'space' ? spaceIds(targetId) : new Set([...memberIds(targetId)].filter((id) => inSpace(q.room.get(targetId).space_id, id)));
+      for (const id of holders) if (id !== user.id && keyRequestShown(kind, targetId, id, user.id)) sendTo(id, { type: 'keys.request', kind, targetId, userId: user.id });
+      return { pending: true, missing, review };
+    }),
+    // 열쇠 요청에 "사람의 확인을 기다리는 중" 표시 남기기: 열쇠를 가진 구성원의 앱이 이 요청을 자동으로 건네지 않고 화면에 물었을 때 알립니다.
+    // 요청한 사람의 화면이 "○○ 님이 확인하면 돌아와요"로 안내하는 데만 씁니다.
+    R('POST', '/api/keys/requests/review', (req, b) => {
+      const user = auth(req);
+      const kind = b.kind === 'space' ? 'space' : b.kind === 'room' ? 'room' : null;
+      const targetId = Number(b.targetId);
+      const userId = Number(b.userId);
+      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', '워크스페이스나 채널·다이렉트 메시지를 찾을 수 없어요.');
+      if (Number.isInteger(userId) && q.reviewKeyRequest.run(kind, targetId, userId).changes) keysChanged([userId], kind, targetId);
+      return { ok: true };
+    }),
+    // 열쇠 건네주기: 열쇠를 가진 구성원의 앱이, 받지 못한 구성원의 공개 열쇠로 잠가 서명해 올립니다(요청이 없어도 올릴 수 있음).
+    R('POST', '/api/keys/grants', (req, b) => {
+      const user = auth(req);
+      const kind = b.kind === 'space' ? 'space' : b.kind === 'room' ? 'room' : null;
+      const targetId = Number(b.targetId);
+      const userId = Number(b.userId);
+      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', '워크스페이스나 채널·다이렉트 메시지를 찾을 수 없어요.');
+      if (!Number.isInteger(userId) || userId === user.id || !keyMember(kind, targetId, userId)) throw new HttpError(400, 'bad_key_target', '구성원이 아닌 사람에게는 메시지를 보여 줄 수 없어요.');
+      const keys = keyList(b.keys, 'version');
+      if (!keys.length) throw badKeys();
+      return { added: storeUserKeys(kind, targetId, q.userById.get(userId), keys, user), missing: missingVersions(kind, targetId, userId) };
+    }),
+    // 열쇠 기억 맡기기: 앱이 다른 사람의 열쇠를 처음 본 값 등을 내 열쇠로 잠가 올립니다(서버는 풀 수 없음). 어느 Mac 에서든 같은 기억을 씁니다.
+    // base 는 앱이 읽었던 순서 번호입니다. 그사이 다른 Mac 이 먼저 고쳤으면 409 와 함께 지금 값을 돌려주고, 앱이 합쳐서 다시 올립니다.
+    R('POST', '/api/keys/trust', (req, b) => {
+      const user = auth(req);
+      if (typeof b.blob !== 'string' || b.blob.length > TRUST_MAX || !TRUST_RE.test(b.blob) || !Number.isInteger(b.base) || b.base < 0) throw badKeys('구성원 확인 기록의 모양이 맞지 않아요.');
+      const cur = q.trust.get(user.id);
+      const conflict = () => new HttpError(409, 'trust_conflict', '다른 기기에서 구성원 확인 기록을 먼저 고쳤어요. 다시 읽은 뒤에 해 주세요.', { trust: q.trust.get(user.id) ? { version: q.trust.get(user.id).version, blob: q.trust.get(user.id).blob } : null });
+      if (!cur) {
+        if (b.base !== 0) throw conflict();
+        q.insertTrust.run(user.id, 1, b.blob, now());
+        return { version: 1 };
+      }
+      if (b.base !== cur.version || !q.updateTrust.run(cur.version + 1, b.blob, now(), user.id, cur.version).changes) throw conflict();
+      return { version: cur.version + 1 };
+    }),
+    // 공간 열쇠를 받을 사람들(쓸 수 있는 구성원)과 각자 받은 번호. 새 열쇠를 만들어 잠글 때 씁니다.
+    // evidence=1 이면 각자가 받은 열쇠 줄(누가 건넸는지와 그 서명)도 줍니다. 앱이 "이 사람은 내가 아는 구성원에게서 열쇠를 받은 사람"인지 확인합니다.
+    R('GET', '/api/spaces/(\\d+)/keys/members', (req, b, [id], url) => {
+      const user = auth(req);
+      const s = requireSpace(Number(id), user.id);
+      const evidence = url.searchParams.get('evidence') === '1';
+      // 전체 워크스페이스는 다른 회사 사람도 들어 있어, 볼 수 없는 사람은 이름을 비웁니다(열쇠를 잠그는 데는 공개 열쇠만 씀).
+      const seen = s.is_default ? visibleSet(user) : null;
+      return {
+        spaceId: s.id, version: s.key_version, stale: spaceStale(s),
+        // heldByOthers: 나 말고 이 공간의 열쇠 줄을 가진 사람이 있는지(중지됐거나 빠진 사람 포함). 열쇠가 하나도 없는 앱은 이것이 참이면 새 열쇠를 스스로 만들지 않습니다.
+        heldByOthers: !!db.prepare('SELECT 1 AS x FROM space_keys WHERE space_id = ? AND user_id != ? LIMIT 1').get(s.id, user.id),
+        members: q.spaceMembers.all(s.id).map((u) => {
+          const rows = q.spaceKeysOf.all(s.id, u.id);
+          return { userId: u.id, name: !seen || seen.has(u.id) ? u.name : '', publicKey: u.public_key, signPublicKey: u.sign_public_key, ...replacementOf(u), has: rows.map((k) => k.version), ...(evidence ? { rows: rows.slice(-5).map(keyOut) } : {}) };
+        }),
+      };
+    }),
+    // 새 공간 열쇠 올리기(처음 만들기, 또는 구성원이 빠진 뒤 바꾸기). 구성원마다 그 사람의 공개 열쇠로 잠가 서명한 것을 올립니다.
+    // 빠뜨린 구성원은 나중에 열쇠 요청으로 받습니다. 올리는 사람 자신의 것은 꼭 들어 있어야 합니다(아무도 못 푸는 열쇠가 생기지 않게).
+    R('POST', '/api/spaces/(\\d+)/keys', (req, b, [id]) => {
+      const user = auth(req);
+      const s = requireSpace(Number(id), user.id);
+      const cur = s.key_version;
+      requireNextVersion(b.version, cur, spaceStale(s));
+      const keys = keyList(b.keys, 'userId');
+      if (!keys.some((k) => k.userId === user.id)) throw badKeys('올린 값에 올리는 사람의 몫이 들어 있어야 해요.');
+      if (keys.some((k) => !q.spaceMemberRow.get(s.id, k.userId))) throw new HttpError(400, 'bad_key_target', '구성원이 아닌 사람에게는 메시지를 보여 줄 수 없어요.');
+      for (const k of keys) requireGrantSigned('space', s.id, cur + 1, k, q.userById.get(k.userId), user);
+      const at = now();
+      tx(() => {
+        for (const k of keys) {
+          q.insertSpaceKey.run(s.id, cur + 1, k.userId, k.wrapped, user.id, k.sig, k.prev, k.proof, at);
+          if (s.is_default) {
+            const enrollment = q.signupDefaultGrant.get(k.userId);
+            if (enrollment && !enrollment.revoked_at && !missingVersions('space', s.id, k.userId).length) {
+              q.finishSignupGrant.run(at, s.id, k.userId);
+            }
+          }
+        }
+        q.setSpaceKeyVersion.run(cur + 1, s.id);
+      });
+      keysChanged(spaceIds(s.id), 'space', s.id);
+      return { version: cur + 1 };
+    }),
+    // 방 열쇠를 받을 사람들(쓸 수 있는 참여자)과 각자 받은 번호, 그리고 그 방이 속한 공간의 지금 열쇠 번호
+    R('GET', '/api/rooms/(\\d+)/keys/members', (req, b, [id], url) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      const space = q.space.get(room.space_id);
+      const evidence = url.searchParams.get('evidence') === '1';
+      return {
+        roomId, spaceId: room.space_id, visibility: room.visibility, version: room.key_version, stale: roomStale(room),
+        spaceKeyVersion: space.key_version, spaceStale: spaceStale(space),
+        heldByOthers: roomHeldByOthers(roomId, user.id),
+        members: q.members.all(roomId).filter((m) => m.user_status === 'active' && inSpace(room.space_id, m.user_id))
+          // name: 앱이 본문의 @이름 으로 부른 사람을 고를 때 씁니다(서버는 본문을 읽지 않습니다).
+          .map((m) => {
+            const u = q.userById.get(m.user_id);
+            const rows = q.roomKeysOf.all(roomId, m.user_id);
+            return { userId: m.user_id, name: m.name, publicKey: u.public_key, signPublicKey: u.sign_public_key, ...replacementOf(u), has: rows.map((k) => k.version), ...(evidence ? { rows: rows.slice(-5).map(keyOut) } : {}) };
+          }),
+      };
+    }),
+    // 새 방 열쇠 올리기(처음 만들기, 또는 구성원이 빠진 뒤 바꾸기). 줄마다 올리는 사람의 서명이 있어야 합니다.
+    // 모든 방이 같습니다: keys 에 구성원마다 그 사람의 공개 열쇠로 잠근 것을 올립니다(올리는 사람 것은 꼭).
+    // 공간 열쇠로 잠근 방 열쇠(shared·history, 예전의 공개 방)는 더 받지 않습니다. 그렇게 올려 둔 지난 번호는 읽는 데만 남아 있습니다.
+    R('POST', '/api/rooms/(\\d+)/keys', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      const cur = room.key_version;
+      requireNextVersion(b.version, cur, roomStale(room));
+      const at = now();
+      if (b.shared || b.history) throw badKeys('채널·다이렉트 메시지의 값은 구성원마다 따로 올려야 해요.');
+      const keys = keyList(b.keys, 'userId');
+      if (!keys.some((k) => k.userId === user.id)) throw badKeys('올린 값에 올리는 사람의 몫이 들어 있어야 해요.');
+      if (keys.some((k) => !q.member.get(roomId, k.userId))) throw new HttpError(400, 'bad_key_target', '구성원이 아닌 사람에게는 메시지를 보여 줄 수 없어요.');
+      for (const k of keys) requireGrantSigned('room', roomId, cur + 1, k, q.userById.get(k.userId), user);
+      // 앞 번호가 있는 방의 새 번호는 앞 번호와 이어져야 합니다: 올리는 사람이 받은(또는 공간 열쇠로 잠겨 있는) 앞 번호를 prev 로 가리키고 그 증거(proof)를 실어야 합니다.
+      // 서버는 열쇠를 몰라 증거 자체는 확인하지 못하지만(받는 앱이 확인), 앞 번호의 줄이 하나도 없는 사람이 번호만 올려 방을 막는 것은 여기서 막습니다.
+      // 예외: 이 방의 열쇠 줄을 가진 다른 사람이 아무도 없을 때(혼자만 있던 방에서 비밀번호를 재설정함)는 이을 앞 번호가 없으므로 prev 0 을 받습니다.
+      if (cur > 0) {
+        const linked = (k) => (k.prev > 0
+          ? !!q.roomKeyRow.get(roomId, k.prev, user.id) // 내 몫의 줄이거나 공간 열쇠로 잠긴 줄(받는 사람 0)
+          : !roomHeldByOthers(roomId, user.id));
+        if (!keys.every(linked)) throw badKeys('받을 수 없는 값이에요. 다른 구성원의 앱이 새로 올려요.');
+      }
+      tx(() => {
+        for (const k of keys) q.insertRoomKey.run(roomId, cur + 1, k.userId, null, k.wrapped, user.id, k.sig, k.prev, k.proof, at);
+        q.setRoomKeyVersion.run(cur + 1, roomId);
+      });
+      keysChanged(audience(roomId), 'room', roomId);
+      return { version: cur + 1 };
+    }),
+
+    R('GET', '/api/rooms', (req, b, p, url) => {
+      const user = auth(req);
+      const out = { rooms: roomsFor(user, url.searchParams.get('archived') === '1') };
+      if (user.is_admin) out.pendingUsers = q.pendingUsers.get().n; // 관리자에게 승인 대기 수를 함께 알려 줍니다.
+      return out;
+    }),
+    R('POST', '/api/rooms', T((req, b) => {
+      const user = auth(req);
+      hit(`room:${user.id}`, LIM.roomsPerMinute, `채널을 너무 빨리 만들고 있어요. 1분에 ${LIM.roomsPerMinute}개까지 만들 수 있어요.`);
+      const title = clean(b.title, LIMITS.title);
+      if (!title) throw new HttpError(400, 'bad_title', '채널 이름을 입력해 주세요.');
+      const kind = b.kind === 'feature' ? 'feature' : 'discussion';
+      // 방은 늘 초대 전용(visibility 'private')으로 만듭니다. 옛 앱이 공개('public')로 보내도 같습니다
+      // (앱은 서버가 알려 주는 값에 맞춰 방 열쇠를 잠그므로, 구성원마다 잠근 열쇠로 만들어집니다).
+      const visibility = 'private';
+      // 방은 공간 하나에 속합니다. 공간을 주지 않으면(예전 앱) 전체 공간에 만듭니다.
+      // 공간을 줬는데 숫자가 아니거나, 없거나 내가 구성원이 아닌 공간이면 거절합니다(조용히 전체 공간에 만들지 않음).
+      let space;
+      if (b.spaceId === undefined || b.spaceId === null) space = requireSpace(q.defaultSpace.get().id, user.id);
+      else {
+        const sid = typeof b.spaceId === 'number' || (typeof b.spaceId === 'string' && /^\d+$/.test(b.spaceId)) ? Number(b.spaceId) : NaN;
+        const found = Number.isInteger(sid) && sid > 0 ? q.space.get(sid) : null;
+        if (!found || found.deleted_at || !inSpace(found.id, user.id)) throw new HttpError(400, 'bad_space', '워크스페이스를 찾을 수 없어요. 다시 선택해 주세요.');
+        space = found;
+      }
+      // 진행 단계: 주지 않으면 이 공간의 기본값. 준 것은 검사하고 id 는 서버가 새로 붙입니다.
+      let stages;
+      try { stages = normalizeStages(b.stages === undefined || b.stages === null ? spaceDefaultStages(space) : b.stages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+      const t = now();
+      // 작업 흐름: 새로 만드는 기능 개발 방은 켠 채로 만듭니다(만들 때 끌 수 있음). 이미 있던 방은 꺼져 있습니다.
+      if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 맞지 않아요.');
+      const res = q.insertRoomIn.run(title, clean(b.description, LIMITS.desc), kind, visibility, kind === 'feature' ? stages[0].id : null, JSON.stringify(stages), user.id, t, t, space.id, kind === 'feature' && b.flow !== false ? 1 : 0, t);
+      const roomId = Number(res.lastInsertRowid);
+      // 만든 사람은 이 방의 AI를 정한 것으로 둡니다. 기본 AI를 아직 고르지 않은 앱은 chosen: false 를 보내, 고른 뒤 방을 열 때 맞출 수 있게 합니다.
+      setMember(roomId, user.id, clean(b.role, LIMITS.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
+      // 새 대화를 만든 사람의 봇 플랫폼은 기본 플랫폼으로 시작해요(기본 따르기). 앱이 pinned: true 로 보내면 고정해요.
+      if (b.pinned === true) q.setAiPinned.run(1, roomId, user.id);
+      for (const inv of Array.isArray(b.invite) ? b.invite.slice(0, 50) : []) {
+        const u = q.userById.get(Number(inv.userId));
+        if (u && u.status === 'active' && u.id !== user.id && inSpace(space.id, u.id) && canSee(user, u.id)) { // 같은 공간 구성원 가운데 내가 볼 수 있는 사람만 초대됩니다.
+          setMember(roomId, u.id, clean(inv.role, LIMITS.role), 'none', 0, t);
+          notifyUser(u.id, 'invited', { roomId, roomTitle: title, from: user.name });
+        }
+      }
+      for (const id of audience(roomId)) sendTo(id, { type: 'rooms.changed' });
+      return roomSnapshot(roomId, user.id);
+    })),
+    R('GET', '/api/rooms/(\\d+)', (req, b, [id], url) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const before = Number(url.searchParams.get('before')) || null;
+      // after=0 은 "처음부터"입니다(한 번도 읽지 않은 방의 안 읽은 구간을 읽을 때 씁니다).
+      const afterRaw = url.searchParams.get('after');
+      const after = afterRaw !== null && afterRaw !== '' && Number.isFinite(Number(afterRaw)) && Number(afterRaw) >= 0 ? Number(afterRaw) : null;
+      // limit: 한 쪽의 글 수(1~120, 없으면 120). 범위 밖의 값은 400 으로 돌려보냅니다.
+      const limitRaw = url.searchParams.get('limit');
+      const limit = limitRaw === null ? null : Number(limitRaw);
+      if (limit !== null && !(Number.isInteger(limit) && limit >= 1 && limit <= PAGE)) throw new HttpError(400, 'bad_limit', `limit 은 1~${PAGE} 사이의 정수여야 해요.`);
+      // readableBy: 봇 주인의 Mac 이 남이 부른 호출의 맥락을 모을 때, 부른 사람도 읽을 수 있는 글만 받아요.
+      // 그 사람도 이 대화의 구성원이어야 하고, 두 사람의 시작점 가운데 늦은 쪽부터 줘요(들어오기 전 글·그 앞 원글의 스레드는 빠짐). 메시지만 돌려줘요.
+      const readerRaw = url.searchParams.get('readableBy');
+      if (readerRaw !== null) {
+        visibleRoom(roomId, user.id);
+        const around = Number(url.searchParams.get('around')) || null;
+        return messageWindow(roomId, { before, after, around, limit }, user.id, readerFloor(roomId, readerRaw));
+      }
+      // 앞·뒤 쪽을 더 읽을 때는 메시지만 돌려줍니다(참여자·산출물은 다시 보내지 않음).
+      if (before || after !== null) {
+        visibleRoom(roomId, user.id);
+        return messageWindow(roomId, { before, after, limit }, user.id);
+      }
+      return roomSnapshot(roomId, user.id, { around: Number(url.searchParams.get('around')) || null, latest: url.searchParams.get('latest') === '1', limit });
+    }),
+    R('PATCH', '/api/rooms/(\\d+)', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireNotDm(room, '설정을 바꿀');
+      const title = b.title !== undefined ? clean(b.title, LIMITS.title) : room.title;
+      if (!title) throw new HttpError(400, 'bad_title', '채널 이름을 입력해 주세요.');
+      const kind = ['feature', 'discussion'].includes(b.kind) ? b.kind : room.kind;
+      // 진행 단계 목록과 현재 단계: 목록은 검사해서 통째로 바꾸고, 현재 단계는 (바뀐) 목록 안의 id 여야 합니다.
+      const oldStages = stagesOf(room);
+      let stages = oldStages;
+      if (b.stages !== undefined) {
+        try { stages = normalizeStages(b.stages, oldStages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+      }
+      let stage = room.stage;
+      if (b.stage !== undefined && b.stage !== null) {
+        if (typeof b.stage !== 'string' || !stages.some((s) => s.id === b.stage)) throw new HttpError(400, 'bad_stage', '없는 진행 단계예요. 다시 선택해 주세요.');
+        stage = b.stage;
+      }
+      // 현재 단계를 목록에서 지우면 앞 단계(없으면 첫 단계)로 옮깁니다.
+      if (stage && b.stages !== undefined && !(b.stage !== undefined && b.stage !== null)) stage = stageAfterRemoval(oldStages, stages, stage);
+      // 종류를 바꾸면 단계 표시도 맞춥니다(기능 개발은 단계가 있고, 자유 논의는 없음).
+      if (kind !== room.kind) stage = kind === 'feature' ? (stage || stages[0].id) : null;
+      // 공개 범위는 없어졌습니다(모든 방이 초대 전용). 옛 앱이 공개로 바꾸려 하면 거절합니다.
+      if (b.visibility !== undefined && b.visibility !== 'private') throw new HttpError(400, 'invite_only', '채널은 초대받은 사람만 들어올 수 있어요. 공개로 바꿀 수 없어요.');
+      const archived = b.archived !== undefined ? (b.archived ? 1 : 0) : room.archived;
+      // 방을 만든 사람이 공간에서 빠졌으면, 그 공간의 관리자도 보관을 바꿀 수 있습니다(canArchive).
+      if (archived !== room.archived && !canArchive(room, user)) {
+        throw new HttpError(403, 'not_owner', '보관은 채널을 만든 사람이나 관리자만 바꿀 수 있어요.');
+      }
+      if (room.archived && archived && (b.title !== undefined || b.description !== undefined || b.stage !== undefined || b.stages !== undefined || b.kind !== undefined || b.aiGuide !== undefined || b.link !== undefined || b.questionContext !== undefined || b.historyVisible !== undefined)) requireWritable(roomId);
+      // 질문 조사 때 방의 최근 대화 참고: 방을 만든 사람과 공간·서버 관리자만 켜고 끕니다(AI 지침보다 좁게: 다른 사람의 글이 AI 서비스로 가는 설정이라).
+      let questionContext = null;
+      if (b.questionContext !== undefined) {
+        if (typeof b.questionContext !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+        if (!canEditContext(room, user)) throw new HttpError(403, 'not_owner', '이 설정은 채널을 만든 사람이나 관리자만 바꿀 수 있어요.');
+        if (b.questionContext && !questionContextAllowed()) throw new HttpError(403, 'disabled', '서버 관리자가 이 기능을 막아 두었어요.');
+        if (b.questionContext !== !!room.question_context) questionContext = b.questionContext;
+      }
+      // 새 구성원에게 이전 대화 보이기: 최근 대화 참고와 같은 사람(방을 만든 사람과 공간·서버 관리자)이 바꿉니다. 1:1 대화에는 없습니다.
+      // 바꾼 뒤에 들어오는 사람에게만 작용합니다(이미 들어온 사람의 시작점은 그대로).
+      // 봇끼리 서로 부르기: 대화 구성원 누구나 켜고 꺼요(봇 지침처럼). 끄면 봇이 쓴 글의 봇 호출을 서버가 빼요.
+      let botChain = null;
+      if (b.botChain !== undefined) {
+        if (typeof b.botChain !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+        if (!q.member.get(roomId, user.id)) throw new HttpError(403, 'not_member', '이 채널의 구성원만 할 수 있어요.');
+        if (b.botChain !== !!room.bot_chain) botChain = b.botChain;
+      }
+      let historyVisible = null;
+      if (b.historyVisible !== undefined) {
+        if (typeof b.historyVisible !== 'boolean' || isDm(room)) throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+        if (!canEditContext(room, user)) throw new HttpError(403, 'not_owner', '이 설정은 채널을 만든 사람이나 관리자만 바꿀 수 있어요.');
+        if (b.historyVisible !== !!room.history_visible) historyVisible = b.historyVisible;
+      }
+      // 이 방의 AI 지침: 방 구성원과 공간·서버 관리자가 고칩니다. 길면 자르지 않고 돌려보냅니다.
+      let guide = null;
+      if (b.aiGuide !== undefined) {
+        if (!canEditGuide(room, user)) throw new HttpError(403, 'not_owner', '봇 지침은 이 채널의 구성원만 수정할 수 있어요.');
+        // 지침은 앱이 방 열쇠로 잠가 올립니다(글자 수는 앱이 확인). 빈 값은 지우기입니다.
+        const text = b.aiGuide === null || b.aiGuide === '' ? '' : sealedValue(b.aiGuide, SEALED_GUIDE_MAX);
+        if (text) currentKey(roomId, b.aiGuideKey);
+        if (text !== (room.ai_guide || '')) guide = text;
+      }
+      // 이 방의 참고 링크: AI 지침과 같은 사람이 고치고, 앱이 방 열쇠로 잠가 올립니다(주소 검사는 앱이 함). 빈 값은 지우기입니다.
+      let link = null;
+      if (b.link !== undefined) {
+        if (!canEditGuide(room, user)) throw new HttpError(403, 'not_owner', '링크는 이 채널의 구성원만 수정할 수 있어요.');
+        const text = b.link === null || b.link === '' ? '' : sealedValue(b.link, SEALED_SMALL_MAX);
+        if (text) currentKey(roomId, b.linkKey);
+        if (text !== (room.link || '')) link = text;
+      }
+      // 작업 흐름 켜고 끄기: 방 구성원이면 누구나. 기능 개발 방에서만 켭니다.
+      if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 맞지 않아요.');
+      const flow = b.flow !== undefined ? (b.flow && kind === 'feature' ? 1 : 0) : kind === 'feature' ? room.flow : 0;
+      if (flow !== room.flow && room.archived && archived) requireWritable(roomId);
+      const description = b.description !== undefined ? clean(b.description, LIMITS.desc) : room.description;
+      // 바뀌는 값이 없으면(다른 기기에서 같은 보관 요청을 다시 보냄 등) 갱신 시각을 그대로 둡니다(보관함 순서가 이유 없이 올라가지 않게).
+      const roomChanged = title !== room.title || description !== room.description || kind !== room.kind || stage !== room.stage
+        || JSON.stringify(stages) !== JSON.stringify(oldStages) || Number(archived) !== Number(room.archived); // 예전 방(역할 없는 단계)도 채운 값끼리 견줌
+      q.updateRoom.run(title, description, kind, room.visibility, stage, JSON.stringify(stages), archived, roomChanged ? now() : room.updated_at, roomId);
+      const stageChanged = kind === 'feature' && !!stage && stage !== room.stage;
+      if (flow !== room.flow) {
+        q.setFlow.run(flow, now(), roomId);
+        // 켜고 끈 사실을 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문).
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, flow ? '작업 흐름을 켰어요.' : '작업 흐름을 껐어요.', 0, JSON.stringify({ event: 'flow', on: !!flow }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      // 단계가 바뀌었으면 그 단계에 새로 들어온 것으로 칩니다(응답을 처음부터). 흐름을 켰을 때는 기다리는 시간만 지금부터 다시 셉니다.
+      if (stageChanged) q.enterStage.run(now(), roomId);
+      else if (flow && !room.flow) q.touchStage.run(now(), roomId);
+      const stagesChanged = JSON.stringify(stages) !== JSON.stringify(oldStages);
+      if (guide !== null || link !== null || stagesChanged || kind !== room.kind || flow !== room.flow) q.bumpPlanRevision.run(roomId);
+      if (guide !== null) {
+        q.setAiGuide.run(guide, guide ? b.aiGuideKey : 0, guide ? user.id : null, now(), roomId);
+        // 바꾼 사실만 방에 한 줄 남깁니다(내용은 방 정보에서 봅니다).
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, guide ? '봇 지침을 바꿨어요.' : '봇 지침을 삭제했어요.', 0, JSON.stringify({ event: 'ai_guide', cleared: !guide, ...(guide && !room.ai_guide ? { first: true } : {}) }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      if (link !== null) {
+        q.setLink.run(link, link ? b.linkKey : 0, link ? user.id : null, now(), roomId);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, link ? (room.link ? '이 채널의 링크를 바꿨어요.' : '이 채널의 링크를 넣었어요.') : '이 채널의 링크를 삭제했어요.', 0, JSON.stringify({ event: 'link', cleared: !link }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      // 진행 단계가 바뀌었으면(손으로 고르거나, 지금 단계를 목록에서 지워서) 방에 한 줄 남기고 새 단계의 담당자에게 알립니다.
+      if (kind === 'feature' && room.kind === 'feature' && room.stage && stage && stage !== room.stage) {
+        stageMoved(roomId, user, oldStages.find((s) => s.id === room.stage) || null, stages.find((s) => s.id === stage));
+      }
+      if (questionContext !== null) {
+        q.setQuestionContext.run(questionContext ? 1 : 0, now(), roomId);
+        // 켜고 끈 사실을 방의 모두가 보게 한 줄 남깁니다. 예전 앱도 이 문장을 그대로 보여 줍니다.
+        const text = questionContext
+          ? '질문 조사 때 최근 메시지 참고를 켰어요.'
+          : '질문 조사 때 최근 메시지 참고를 껐어요.';
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, text, 0, JSON.stringify({ event: 'question_context', on: questionContext }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      if (botChain !== null) {
+        q.setBotChain.run(botChain ? 1 : 0, now(), roomId);
+        // 끄면 지금 주고받는 봇끼리 대화도 멈춰요(걸어 둔 호출 포함).
+        if (!botChain) stopBotChain(roomId);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, botChain ? '봇끼리 서로 부르기를 켰어요.' : '봇끼리 서로 부르기를 껐어요.', 0, JSON.stringify({ event: 'bot_chain', on: botChain }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      if (historyVisible !== null) {
+        q.setHistoryVisible.run(historyVisible ? 1 : 0, now(), roomId);
+        // 바꾼 사실을 방의 모두가 보게 한 줄 남깁니다(서버가 만드는 안내 글: 평문).
+        const text = historyVisible
+          ? '새 구성원에게 이전 메시지 보이기를 켰어요.'
+          : '새 구성원에게 이전 메시지 보이기를 껐어요.';
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, text, 0, JSON.stringify({ event: 'history_visible', on: historyVisible }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      const out = roomOut(q.room.get(roomId));
+      broadcastRoom(roomId, 'room.changed', out);
+      // 방 목록은 구성원에게만, 바뀐 한 줄만 보냅니다(보관이 바뀌면 목록을 다시 읽게).
+      const row = roomRow(roomId);
+      const archiveChanged = archived !== room.archived;
+      for (const uid of audience(roomId)) sendTo(uid, archiveChanged ? { type: 'rooms.changed' } : { type: 'rooms.changed', room: row });
+      return { room: out };
+    })),
+    R('POST', '/api/rooms/(\\d+)/join', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = q.room.get(roomId);
+      // 스스로 들어갈 수 없습니다. 방 구성원이 초대해야 구성원이 되고, 이 요청은 구성원이 자기 역할·AI 를 정할 때만 씁니다.
+      // 없는 방 번호·다른 공간의 방에도 같은 거절을 주어, 구성원이 아닌 사람이 방 번호로 방이 있는지 알 수 없게 합니다.
+      const existing = room && inSpace(room.space_id, user.id) ? q.member.get(roomId, user.id) : null;
+      if (!existing) throw new HttpError(403, 'invite_only', '초대받은 사람만 들어올 수 있어요.');
+      if (room.archived) throw new HttpError(400, 'archived', '보관된 채널이에요.');
+      b.ai = aiValue(b.ai);
+      if (!aiOk(b.ai)) throw new HttpError(400, 'bad_ai', '플랫폼을 선택해 주세요.');
+      // 시작점(from_id)은 초대받을 때 정해진 그대로입니다(이미 구성원이라 아래 setMember 는 역할·AI 만 바꿉니다).
+      const lastId = existing.last_read_id;
+      // 방을 처음 열 때의 기본 AI 적용은 다른 창에서 명시 선택이 먼저 끝났을 수 있습니다.
+      // 조건부 요청은 최신 DB 줄을 다시 확인해 이미 고른 값은 절대 덮지 않습니다.
+      if (b.onlyIfUnchosen === true && (existing.ai_chosen || existing.ai !== 'none')) return roomSnapshot(roomId, user.id);
+      const role = b.onlyIfUnchosen === true ? existing.role : clean(b.role, LIMITS.role);
+      // 본인이 역할·AI 를 보냈으므로 "정했음"으로 올립니다(앱이 조용히 기본 AI로 맞추는 요청도 같음). chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 앱.
+      setMember(roomId, user.id, role, b.ai, lastId, now(), lastId, b.chosen !== false);
+      // 봇 플랫폼 고정(docs/features.md "봇"): 기본 플랫폼으로 조용히 맞추는 요청(onlyIfUnchosen)·pinned: false 는 기본 따르기, 그 밖에 사람이 고른 플랫폼은 이 대화에 고정.
+      // 역할만 바꾸고 플랫폼은 그대로인 요청은 고정 여부를 바꾸지 않아요.
+      if (b.pinned === false || b.onlyIfUnchosen === true) q.setAiPinned.run(0, roomId, user.id);
+      else if (b.pinned === true || b.ai !== existing.ai) q.setAiPinned.run(1, roomId, user.id);
+      if (role !== existing.role) {
+        q.bumpPlanRevision.run(roomId);
+        // 역할을 바꾸면, 이전 역할로 남긴 "할 일 없음" 판정은 새 역할의 판단을 막으면 안 됩니다.
+        // 같은 단계·사용자 판정만 지우고 다른 구성원의 판정은 유지합니다.
+        if (room.kind === 'feature' && room.stage && q.deletePass.run(roomId, room.stage, user.id).changes) passesChanged(roomId);
+      }
+      // AI 를 새로 켰으면 지금까지의 질문은 맡지 않고, 이후에 오는 질문부터 맡습니다.
+      // 나갔다가 다시 들어온 경우도 AI 를 새로 켠 것으로 봅니다(나가기 전 질문을 몰래 다시 조사하지 않게).
+      if (b.ai !== 'none' && existing.ai === 'none') q.setAiFrom.run(q.maxMessageId.get(roomId).id, roomId, user.id);
+      memberChanged(roomId, user.id);
+      return roomSnapshot(roomId, user.id);
+    })),
+    // 구성원이 없는 방: 혼자 있던 사람이 공간에서 빠지면 방이 보관된 채 남습니다.
+    // 방을 만든 사람(공간에 다시 들어온 경우)과 서버 관리자가, 그 공간의 구성원일 때만 목록을 보고 다시 열 수 있습니다.
+    R('GET', '/api/spaces/(\\d+)/orphan-rooms', (req, b, [id]) => {
+      const user = auth(req);
+      const s = q.space.get(Number(id));
+      if (!s || s.deleted_at || (!inSpace(s.id, user.id) && !orgAdminOf(user, s.org))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+      return {
+        rooms: q.orphanRooms.all(s.id).filter((r) => r.created_by === user.id || (s.is_default && user.is_admin) || (!s.is_default && orgAdminOf(user, s.org)))
+          .map((r) => ({ id: r.id, title: r.title, createdBy: r.created_by, createdByName: r.creator_name, archived: !!r.archived, updatedAt: r.updated_at })),
+      };
+    }),
+    // 다시 열기: 부른 사람이 구성원으로 들어가고 보관을 풉니다(초대 없이 들어가는 단 하나의 관리 경로: 구성원이 0명이라 초대할 사람이 없는 방).
+    // 서버 관리자가 남의 방을 열면 감사 기록에 남깁니다.
+    R('POST', '/api/rooms/(\\d+)/reopen', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = q.room.get(roomId);
+      const mine = room && (room.created_by === user.id || platformRoomAdmin(room, user) || orgRoomAdmin(room, user) || !!q.spaceMember.get(room.space_id, user.id)?.is_admin);
+      if (!room || !inSpace(room.space_id, user.id) || isDm(room) || room.visibility !== 'private' || !mine) throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
+      // 참여자가 있는 방은 이 길로 못 들어갑니다. 그 방의 구성원이 아닌 사람(만든 사람·서버 관리자 포함)에게는 방이 없을 때와 같은 응답을 줍니다.
+      if (q.memberCount.get(roomId).n > 0) {
+        if (!q.member.get(roomId, user.id)) throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
+        throw new HttpError(409, 'has_members', '구성원이 있는 채널이에요. 구성원에게 초대해 달라고 해 주세요.');
+      }
+      const t = now();
+      memberNote(room, user, '', true);
+      const lastId = q.maxMessageId.get(roomId).id;
+      setMember(roomId, user.id, '', 'none', lastId, t, joinFloor(room, lastId)); // 이전 대화 보이기가 켜진 방이면 처음 글부터, 꺼진 방이면 그 뒤의 글부터
+      q.setArchived.run(0, t, roomId);
+      if (room.created_by !== user.id) audit(user, 'room.reopen', { space: q.space.get(room.space_id), detail: room.title });
+      sendTo(user.id, { type: 'rooms.changed' });
+      return roomSnapshot(roomId, user.id);
+    })),
+    R('POST', '/api/rooms/(\\d+)/leave', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      const room = q.room.get(roomId);
+      requireNotDm(room, '나갈');
+      // 마지막 구성원은 나갈 수 없습니다(공개·비공개·보관된 방 모두). 볼 사람이 없는 방이 남지 않게 하되, 나가기가 경고 없이 삭제가 되지 않도록
+      // 삭제는 DELETE /api/rooms/:id 로만 합니다(앱은 이 거절을 받으면 삭제 확인 창을 띄웁니다).
+      if (q.memberCount.get(roomId).n <= 1) throw new HttpError(409, 'last_member', '마지막 구성원이라 나갈 수 없어요.');
+      leaveRoom(room, user);
+      sendTo(user.id, { type: 'rooms.changed' });
+      return { ok: true };
+    })),
+    // 방 삭제: 그 방의 구성원이 나 혼자일 때만(1:1 대화 제외). 보관된 방도 지울 수 있습니다. 대화·파일·판정 기록이 모두 지워지고 되돌릴 수 없습니다.
+    // DB 의 삭제가 커밋된 뒤에 디스크의 첨부를 지웁니다. 첨부를 지우지 못해도 방은 이미 지워졌으므로 기록만 남기고 성공으로 답합니다.
+    R('DELETE', '/api/rooms/(\\d+)', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const { paths } = tx(() => {
+        requireMember(roomId, user.id);
+        const room = q.room.get(roomId);
+        requireNotDm(room, '삭제할');
+        if (q.memberCount.get(roomId).n !== 1) throw new HttpError(409, 'has_members', '다른 구성원이 있는 채널은 삭제할 수 없어요.');
+        return deleteRoom(room, user);
+      });
+      removeRoomFiles(paths);
+      return { ok: true, deleted: true };
+    }),
+    // 1:1 대화 나가기(이전 대화 지우기): 1:1 대화의 구성원만. 구성원은 그대로 두고(두 사람 사이에 하나뿐) 내 시작점만 지금 마지막 글 번호로 올립니다.
+    // 그 번호까지의 글은 나에게 줄도 내용도 주지 않습니다(floorOf). 상대가 아직 볼 수 있는 글은 서버에 그대로 두고,
+    // 두 사람 모두 나가서 아무도 읽을 수 없게 된 글만 내용과 첨부를 지웁니다(dropUnreadable).
+    // 상대의 대화는 그대로입니다. 내 다른 기기도 이 Mac 에 받아 둔 이전 대화를 지우게 알립니다(room.cleared).
+    R('POST', '/api/rooms/(\\d+)/clear', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const { fromId, paths } = tx(() => {
+        requireMember(roomId, user.id);
+        const room = q.room.get(roomId);
+        if (!isDm(room)) throw new HttpError(400, 'not_dm', '다이렉트 메시지만 이렇게 나갈 수 있어요.');
+        const last = q.maxMessageId.get(roomId).id;
+        clearMember(roomId, user.id, last);
+        return { fromId: last, paths: dropUnreadable(roomId) };
+      });
+      removeRoomFiles(paths); // DB 가 커밋된 뒤에 디스크의 첨부를 지웁니다.
+      sendTo(user.id, { type: 'room.cleared', roomId, fromId });
+      sendTo(user.id, { type: 'rooms.changed' });
+      queueBadge(user.id); // 지운 대화의 안 읽은 글도 배지에서 뺍니다.
+      return { ok: true, fromId };
+    }),
+    R('POST', '/api/rooms/(\\d+)/members', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      requireNotDm(q.room.get(roomId), '다른 사람을 초대할');
+      const target = q.userById.get(Number(b.userId));
+      if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (!inSpace(q.room.get(roomId).space_id, target.id)) throw new HttpError(400, 'not_in_space', '이 워크스페이스의 구성원만 초대할 수 있어요.');
+      // 초대하는 사람의 앱이 방 열쇠(지난 번호까지)를 새 구성원의 공개 열쇠로 잠가 함께 올립니다(keys). 없으면 새 구성원의 앱이 열쇠를 요청합니다.
+      // 이전 대화 보이기(rooms.history_visible, 기본 켬)가 켜진 방이면 새 구성원은 처음 글부터 보고, 꺼진 방이면 초대받은 뒤의 글부터 봅니다.
+      // 그때의 설정이 그 사람의 시작점(from_id)에 굳습니다. 읽은 자리는 두 경우 모두 지금 마지막 글이라 이전 글이 안 읽은 글로 쏟아지지 않습니다.
+      // 꺼진 방에서도 열쇠는 지난 번호까지 건넵니다(방의 상태가 지난 번호로 잠겨 있을 수 있음): 이전 글은 서버가 주지 않는 것으로 막습니다.
+      const keys = keyList(b.keys, 'version');
+      const invited = addInvitedRoomMember(q.room.get(roomId), target, clean(b.role, LIMITS.role), user);
+      if (keys.length) storeUserKeys('room', roomId, target, keys, user);
+      else if (invited) keysChanged([target.id], 'room', roomId);
+      return { members: membersOut(roomId, user.id) };
+    })),
+    R('GET', '/api/rooms/(\\d+)/invite-links', (req, b, [id]) => {
+      const user = auth(req);
+      const room = visibleRoom(Number(id), user.id);
+      requireNotDm(room, '초대 링크를 볼');
+      const at = isoAt(clock());
+      return { invites: q.inviteLinks.all(room.id, canEditContext(room, user) ? 1 : 0, user.id, at, INVITE_LINK_LIST_LIMIT).map((link) => inviteLinkOut(link, at)) };
+    }),
+    R('POST', '/api/rooms/(\\d+)/invite-links', (req, b, [id]) => {
+      const user = auth(req);
+      const room = visibleRoom(Number(id), user.id);
+      requireWritable(room.id);
+      requireNotDm(room, '초대 링크를 만들');
+      const rawEmail = typeof b.email === 'string' ? b.email.trim() : '';
+      if (rawEmail.length > 120) throw new HttpError(400, 'bad_email', '이메일 주소 형식이 맞지 않아요.');
+      const email = signupEmail(rawEmail);
+      const space = q.space.get(room.space_id);
+      if (!space.is_default && !q.spaceMember.get(space.id, user.id)?.is_admin) {
+        const target = q.userByEmail.get(email);
+        if (target?.status !== 'active' || !inSpace(space.id, target.id)) {
+          throw new HttpError(403, 'not_space_admin', '워크스페이스에 새 사람을 초대하는 링크는 워크스페이스 관리자만 만들 수 있어요.');
+        }
+      }
+      const token = crypto.randomBytes(32).toString('base64url');
+      const time = clock();
+      const at = isoAt(time);
+      const row = q.addInviteLink.run(room.id, user.id, email, clean(b.role, LIMITS.role), inviteLinkHash(token), at, isoAt(time + INVITE_LINK_TTL_MS), ACTIVE_INVITE_LINK_LIMIT);
+      if (!row.changes) throw new HttpError(429, 'too_many_invite_links', `이 채널에 유효한 초대 링크가 이미 ${ACTIVE_INVITE_LINK_LIMIT}개 있어요. 사용하지 않는 링크를 회수해 주세요.`);
+      return { invite: inviteLinkOut(q.inviteLink.get(room.id, row.lastInsertRowid), at), token };
+    }),
+    R('DELETE', '/api/rooms/(\\d+)/invite-links/(\\d+)', T((req, b, [roomId, id]) => {
+      const user = auth(req);
+      const room = visibleRoom(Number(roomId), user.id);
+      const link = q.inviteLink.get(room.id, Number(id));
+      if (!link || (link.issued_by !== user.id && !canEditContext(room, user))) throw invalidInviteLink();
+      const at = isoAt(clock());
+      q.revokeInviteLink.run(at, link.id);
+      return { ok: true, invite: inviteLinkOut(q.inviteLink.get(room.id, link.id), at) };
+    })),
+    R('POST', '/api/invite-links/accept', T((req, b) => acceptInviteLink(b.token, auth(req)))),
+    R('POST', '/api/rooms/(\\d+)/read', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      // all: "모두 읽음으로 표시". 방 본문과 스레드 댓글을 지금까지 온 것 모두 읽은 것으로 칩니다.
+      const lastId = b.all ? q.maxMessageId.get(roomId).id : Number(b.lastId) || 0;
+      if (b.all) q.setReadAll.run(lastId, lastId, roomId, user.id);
+      else q.setRead.run(lastId, roomId, user.id);
+      // 같은 계정으로 켠 다른 앱의 안 읽음 수도 함께 줄입니다. 폰 아이콘 배지도 맞춥니다.
+      sendTo(user.id, { type: 'read', roomId, lastId, ...(b.all ? { all: true } : {}) });
+      queueBadge(user.id);
+      return { ok: true, lastId };
+    }),
+    // 사용자별 방 설정: 즐겨찾기와 알림 끄기. 서버에 두어 다른 기기에서도 같게 보입니다.
+    R('PATCH', '/api/rooms/(\\d+)/prefs', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const cur = q.pref.get(user.id, roomId) || { favorite: 0, muted: 0 };
+      const favorite = b.favorite !== undefined ? (b.favorite ? 1 : 0) : cur.favorite;
+      const muted = b.muted !== undefined ? (b.muted ? 1 : 0) : cur.muted;
+      q.setPref.run(user.id, roomId, favorite, muted);
+      if (muted !== cur.muted) queueBadge(user.id); // 알림을 끈 채널은 배지 수에 넣지 않으므로 다시 맞춥니다.
+      const prefs = { favorite: !!favorite, muted: !!muted };
+      sendTo(user.id, { type: 'room.prefs', roomId, ...prefs }); // 내 다른 기기의 사이드바도 바로 맞춥니다.
+      return { prefs };
+    }),
+    // 스레드: 원글과 댓글. 쿼리가 없는 옛 호출은 첫 500개를 그대로 반환합니다.
+    R('GET', '/api/rooms/(\\d+)/threads/(\\d+)', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const root = q.message.get(Number(mid));
+      const query = new URL(req.url, 'http://localhost').searchParams;
+      // readableBy: 부른 사람도 읽을 수 있는 스레드만(그 사람이 들어오기 전의 원글이면 주지 않음)
+      const readerFloorOf = query.has('readableBy') ? readerFloor(roomId, query.get('readableBy')) : 0;
+      // 들어오기 전의 원글이면 스레드도 주지 않습니다(댓글은 원글보다 뒤의 글이라 원글만 보면 됩니다).
+      if (!root || root.room_id !== roomId || root.thread_id || !(root.id > Math.max(floorOf(roomId, user.id), readerFloorOf))) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      if (['latest','before','after','around'].filter(key => query.has(key)).length > 1) throw new HttpError(400, 'bad_page', '스레드 페이지 조건은 하나만 사용할 수 있어요.');
+      const rawLimit = query.get('limit');
+      const limit = rawLimit === null ? 500 : Number(rawLimit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new HttpError(400, 'bad_limit', '스레드 페이지 크기는 1에서 500 사이예요.');
+      if (query.has('latest') && query.get('latest') !== '1') throw new HttpError(400, 'bad_page', 'latest 값이 맞지 않아요.');
+      const parseCursor = (key, allowZero = false) => {
+        if (!query.has(key)) return null;
+        const raw = query.get(key);
+        if (!/^\d+$/.test(raw)) throw new HttpError(400, 'bad_page', '스레드 위치가 맞지 않아요.');
+        const value = Number(raw);
+        if (!Number.isSafeInteger(value) || value < (allowZero ? 0 : 1)) throw new HttpError(400, 'bad_page', '스레드 위치가 맞지 않아요.');
+        return value;
+      };
+      const before = parseCursor('before');
+      const after = parseCursor('after', true);
+      const around = parseCursor('around');
+      let rows;
+      if (around !== null) {
+        const target = q.threadReply.get(root.id, around);
+        if (!target) throw new HttpError(404, 'no_message', '답글을 찾을 수 없어요.');
+        const older = q.threadRepliesBefore.all(root.id, around, limit - 1);
+        const newer = q.threadRepliesAfter.all(root.id, around, limit - 1);
+        const back = Math.min(older.length, Math.max(Math.floor((limit - 1) / 2), limit - 1 - newer.length));
+        rows = [...older.slice(0, back).reverse(), target, ...newer.slice(0, limit - 1 - back)];
+      } else if (before !== null) {
+        rows = q.threadRepliesBefore.all(root.id, before, limit).reverse();
+      } else if (query.has('latest')) {
+        rows = q.threadRepliesLatest.all(root.id, limit).reverse();
+      } else {
+        rows = q.threadRepliesAfter.all(root.id, after ?? 0, limit);
+      }
+      const hasMore = rows.length ? !!q.threadReplyExistsBefore.get(root.id, rows[0].id)
+        : after !== null && !!q.threadReplyExistsBefore.get(root.id, after + 1);
+      const hasNewer = rows.length ? !!q.threadReplyExistsAfter.get(root.id, rows.at(-1).id)
+        : before !== null && !!q.threadReplyExistsAfter.get(root.id, before - 1);
+      return {
+        root: messageOut(root.id, user.id),
+        replies: decorate(rows.map(rowMessage).map(withDecision), user.id),
+        hasMore,
+        hasNewer,
+        lastReadId: Math.max(q.threadRead.get(user.id, root.id)?.last_read_id || 0, q.member.get(roomId, user.id)?.thread_floor || 0),
+      };
+    }),
+    R('POST', '/api/rooms/(\\d+)/threads/(\\d+)/read', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      const root = q.message.get(Number(mid));
+      if (!root || root.room_id !== roomId || root.thread_id) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      q.setThreadRead.run(user.id, root.id, Number(b.lastId) || 0);
+      sendTo(user.id, { type: 'read', roomId, threadId: root.id, lastId: Number(b.lastId) || 0 });
+      return { ok: true };
+    }),
+    // 반응: 같은 반응을 다시 누르면 뺍니다. 그 글을 받을 수 있는 구성원에게 알립니다.
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/reactions', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      const m = targetMessage(roomId, mid, user.id);
+      const emoji = String(b.emoji || '');
+      if (!isEmoji(emoji)) throw new HttpError(400, 'bad_emoji', '이모지 하나만 반응으로 사용할 수 있어요.');
+      const has = !!q.reaction.get(m.id, user.id, emoji);
+      const on = b.on === undefined ? !has : !!b.on;
+      if (on && !has) q.addReaction.run(m.id, user.id, emoji, now());
+      if (!on && has) q.removeReaction.run(m.id, user.id, emoji);
+      const reactions = messageOut(m.id).reactions;
+      broadcastToReaders(roomId, m.thread_id || m.id, 'message.reactions', { messageId: m.id, threadId: m.thread_id || null, reactions });
+      return { reactions };
+    }),
+    // 투표하기: 고른 선택지(0부터 센 번호) 목록으로 내 표를 바꿉니다. 빈 목록이면 내 표를 거둡니다. 마감한 투표에는 할 수 없습니다.
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/poll', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      const m = targetMessage(roomId, mid, user.id);
+      const poll = JSON.parse(m.meta || '{}').poll;
+      if (!poll) throw new HttpError(400, 'not_poll', '투표가 아닌 메시지예요.');
+      if (pollIsClosed(poll)) throw new HttpError(409, 'poll_closed', '마감된 투표예요.');
+      const choices = Array.isArray(b.choices) ? [...new Set(b.choices)] : null;
+      if (!choices || choices.some((c) => !Number.isSafeInteger(c) || c < 0 || c >= poll.options) || (!poll.multi && choices.length > 1)) {
+        throw new HttpError(400, 'bad_choice', poll.multi ? '선택할 수 없는 선택지예요.' : '하나만 선택할 수 있어요.');
+      }
+      tx(() => {
+        if (pollIsClosed(poll)) throw new HttpError(409, 'poll_closed', '마감된 투표예요.');
+        q.clearPollVotes.run(m.id, user.id);
+        const at = now();
+        for (const c of choices) q.addPollVote.run(m.id, user.id, c, at);
+      });
+      const out = messageOut(m.id);
+      broadcastMessage(roomId, out, 'message.updated');
+      return { poll: out.poll };
+    }),
+    // 투표 마감: 투표를 만든 사람만 할 수 있습니다. 마감하면 더 투표할 수 없고 결과는 그대로 남습니다.
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/poll/close', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      const m = targetMessage(roomId, mid, user.id);
+      const meta = JSON.parse(m.meta || '{}');
+      if (!meta.poll) throw new HttpError(400, 'not_poll', '투표가 아닌 메시지예요.');
+      if (m.author_id !== user.id) throw new HttpError(403, 'not_author', '투표를 만든 사람만 마감할 수 있어요.');
+      if (!meta.poll.closedAt) {
+        meta.poll = { ...meta.poll, closedAt: pollIsClosed(meta.poll) ? meta.poll.closesAt : now() };
+        q.setMeta.run(JSON.stringify(meta), m.id);
+        broadcastMessage(roomId, messageOut(m.id), 'message.updated');
+      }
+      return { ok: true, closedAt: meta.poll.closedAt };
+    }),
+    // 고정: 방 구성원이면 누구나 고정·해제할 수 있습니다(방 본문의 글만).
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/pin', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      const m = targetMessage(roomId, mid, user.id);
+      if (m.thread_id) throw new HttpError(400, 'bad_message', '스레드 답글은 공지로 올릴 수 없어요.');
+      const on = b.on === undefined ? !q.pin.get(m.id) : !!b.on;
+      if (on && !q.pin.get(m.id)) {
+        if (q.pinCount.get(roomId).n >= MAX_PINS) throw new HttpError(400, 'too_many_pins', `공지는 ${MAX_PINS}개까지예요. 다른 공지를 먼저 내려 주세요.`);
+        q.addPin.run(m.id, roomId, user.id, now());
+      }
+      if (!on) q.removePin.run(m.id);
+      broadcastPins(roomId);
+      return { pins: pinsOut(roomId, floorOf(roomId, user.id), user.id) };
+    }),
+    R('GET', '/api/rooms/(\\d+)/messages/(\\d+)', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const m = q.message.get(Number(mid));
+      // 방에 들어오기 전의 글은 없는 글로 답합니다(구성원이 아니면 어떤 글도 받지 못함).
+      if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      // 봇 글이면 글쓴이의 봇 별칭도 실어요(폰 잠금 화면 미리보기·답장 원문이 구성원 줄 없이도 봇 이름을 쓰게)
+      const out = messageOut(m.id, user.id);
+      const botAlias = out?.authorIsAi && out.authorId && !out.meta?.svcBot ? q.personalBot.get(out.authorId)?.alias : '';
+      return { message: botAlias ? { ...out, authorBotAlias: botAlias } : out };
+    }),
+    R('GET', '/api/rooms/(\\d+)/quote-originals', (req, b, [id], url) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const raw = url.searchParams.get('ids');
+      if (raw === null || raw === '') return { messages: [] };
+      const parts = raw.split(',');
+      if (parts.length > 50) throw new HttpError(400, 'too_many_ids', '인용 메시지는 50개까지 확인할 수 있어요.');
+      const ids = [];
+      const seen = new Set();
+      for (const part of parts) {
+        if (!/^\d{1,15}$/.test(part)) throw new HttpError(400, 'bad_ids', '인용 메시지 번호가 맞지 않아요.');
+        const messageId = Number(part);
+        if (!Number.isSafeInteger(messageId) || messageId <= 0) throw new HttpError(400, 'bad_ids', '인용 메시지 번호가 맞지 않아요.');
+        if (!seen.has(messageId)) { seen.add(messageId); ids.push(messageId); }
+      }
+      const rows = q.quoteOriginals.all(roomId, JSON.stringify(ids));
+      const floor = floorOf(roomId, user.id);
+      const visible = new Map(rows.filter(m => canRead(m, user.id, floor)).map(m => [m.id, m]));
+      return { messages: decorate(ids.map(messageId => visible.get(messageId)).filter(Boolean).map(rowMessage).map(withDecision), user.id) };
+    }),
+    // 흐름 작업이 기다리는 오래된 질문의 답을 찾습니다. 일반 채널 페이지처럼 최근 600개로 자르지 않고,
+    // 지정한 질문과 그 수신자에게 연결된 글만 훑습니다. 본문은 앱에서 풀고 서버는 잠긴 행만 돌려줍니다.
+    R('GET', '/api/rooms/(\\d+)/question-activity', (req, _body, [id], url) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const parts = (url.searchParams.get('ids') || '').split(',');
+      const ids = [...new Set(parts.map(Number))];
+      if (parts.length > 6 || parts.some(part => !/^[1-9]\d*$/.test(part)) || ids.some(id => !Number.isSafeInteger(id))) {
+        throw new HttpError(400, 'bad_ids', '질문 번호는 1개에서 6개까지 입력해 주세요.');
+      }
+      const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+      const limit = Number(url.searchParams.get('limit') ?? 80);
+      if (!Number.isSafeInteger(before) || before <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 80) {
+        throw new HttpError(400, 'bad_page', '질문 답 조회 위치가 맞지 않아요.');
+      }
+      const floor = floorOf(roomId, user.id);
+      const questions = ids.map(id => q.message.get(id)).filter(m => m?.room_id === roomId && m.kind === 'question' && canRead(m, user.id, floor));
+      const candidates = [];
+      for (const question of questions) {
+        if (question.deleted) continue;
+        for (const target of new Set(targetIdsOf(question))) {
+          candidates.push(...q.questionActivityIds.all(roomId, question.id, target, floor, before, limit + 1));
+        }
+      }
+      const recent = candidates.sort((a, b) => b.id - a.id);
+      const page = recent.slice(0, limit).reverse().map(({ id }) => rowMessage(q.message.get(id)));
+      return {
+        answerVersion:answerVersion(roomId, user.id, ids),
+        questions: decorate(questions.map(rowMessage).map(withDecision), user.id),
+        messages: decorate(page.map(withDecision), user.id),
+        hasMore: recent.length > limit,
+      };
+    }),
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/close', (req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      const m = q.message.get(Number(mid));
+      if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', '질문을 찾을 수 없어요.');
+      const meta = JSON.parse(m.meta || '{}');
+      if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', '나에게 온 질문이 아니에요.');
+      checkQuestionRevision(m, b.expectedQuestionRev);
+      // 여러 명에게 한 질문은 닫은 사람만 적어 둡니다(다른 사람의 AI 는 계속 답할 수 있게).
+      if (meta.targets?.length > 1) meta.closedBy = [...new Set([...(meta.closedBy || []), user.id])];
+      else meta.closed = true;
+      q.setMeta.run(JSON.stringify(meta), m.id);
+      broadcastMessage(roomId, messageOut(m.id), 'message.updated'); // 기다리는 사람 화면에서 "답하지 않기로 했어요"로 바뀌게
+      return { ok: true };
+    }),
+    // 질문 맡기: 같은 계정으로 앱을 여러 개 켰을 때 한 기기만 조사하게 합니다.
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/claim', (req, b, [id, mid]) => {
+      const user = auth(req);
+      // 질문은 Mac 이 맡습니다(폰은 AI 를 돌리지 않음, docs/mobile-design.md 1.3). 폰은 직접 답하기·답하지 않기로 처리합니다.
+      if (user.s_client === 'mobile' && !b.release) throw new HttpError(403, 'mobile_claim', '질문 조사는 Mac 앱에서만 할 수 있어요.');
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      const m = q.message.get(Number(mid));
+      if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', '질문을 찾을 수 없어요.');
+      const meta = JSON.parse(m.meta || '{}');
+      if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', '나에게 온 질문이 아니에요.');
+      const device = clean(b.device, 60);
+      if (!device) throw new HttpError(400, 'bad_device', '기기 정보가 없어요.');
+      // 맡기는 받은 사람마다 따로 둡니다(여러 명에게 한 질문을 각자의 기기가 동시에 조사할 수 있게).
+      const mine = meta.claims?.[user.id];
+      if (b.release) {
+        if (mine?.device === device) {
+          delete meta.claims[user.id];
+          q.setMeta.run(JSON.stringify(meta), m.id);
+        }
+        return { ok: true };
+      }
+      if (m.deleted) throw new HttpError(409, 'question_deleted', '질문이 삭제됐어요.');
+      if (meta.closed || (meta.closedBy || []).includes(user.id)) throw new HttpError(409, 'closed', '닫은 질문이에요.');
+      if (!b.redraft) requireUnanswered(m, user.id, b.onlyIfUnanswered);
+      // 다시 조사 요청(after = 그 요청 글 번호) 뒤에 이미 새 답이 올라왔으면, 다른 기기가 또 다시 쓰지 않게 합니다.
+      if (b.after) {
+        const latest = q.draftBy.get(m.id, user.id);
+        if (latest && latest.id > Number(b.after)) throw new HttpError(409, 'answered', '다시 조사한 답이 이미 올라가 있어요.');
+      }
+      const held = mine && mine.device !== device && Date.now() - Date.parse(mine.at) < CLAIM_MS;
+      if (held) throw new HttpError(409, 'claimed', '다른 기기에서 이미 조사하고 있어요.');
+      q.setMeta.run(JSON.stringify({ ...meta, claims: { ...(meta.claims || {}), [user.id]: { device, at: now() } } }), m.id);
+      return { ok: true };
+    }),
+    // 사람이 부른 연결 AI의 대기 글. 본문은 여전히 방 열쇠로 잠겨 있고, 서버는 대상·claim·중복만 관리합니다.
+    R('GET', '/api/ai/mentions/pending', (req) => {
+      const user = auth(req);
+      return { items: q.pendingAiMentions.all({ $user: user.id }) };
+    }),
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/ai-mention-claim', T((req, b, [id, mid]) => {
+      const user = auth(req);
+      if (user.s_client === 'mobile') throw new HttpError(403, 'mobile_claim', '질문 조사는 Mac 앱에서만 할 수 있어요.');
+      const roomId = Number(id), messageId = Number(mid);
+      const room = visibleRoom(roomId, user.id);
+      const member = requireMember(roomId, user.id);
+      if (room.archived) throw new HttpError(409, 'archived', '보관된 채널에서는 봇이 답할 수 없어요.');
+      if (q.userById.get(user.id)?.status !== 'active' || member.ai === 'none') throw new HttpError(409, 'ai_unavailable', '연결된 플랫폼이 없어 답할 수 없어요.');
+      const source = q.message.get(messageId);
+      // 봇 글이 부른 호출(봇끼리 부르기)도 맡아요(aiMentions 는 서버가 이어 부르기 규칙으로 정한 값).
+      if (!source || source.room_id !== roomId || source.kind !== 'chat' || source.deleted || source.id <= member.ai_from_id || !canRead(source, user.id)) throw new HttpError(404, 'ai_mention_unavailable', '봇을 부른 메시지를 찾을 수 없어요.');
+      const meta = JSON.parse(source.meta || '{}');
+      if (!Array.isArray(meta.aiMentions) || !meta.aiMentions.includes(user.id)) throw new HttpError(403, 'not_ai_mention', '이 메시지는 내 봇을 부르지 않았어요.');
+      const device = clean(b.device, 100);
+      if (!device) throw new HttpError(400, 'bad_device', '기기 정보가 없어요.');
+      if (q.clientReceipt.get(user.id, roomId, `ai-mention-${messageId}-${user.id}`)) return { answered: true };
+      const claims = meta.aiMentionClaims || {};
+      const own = claims[user.id];
+      const states = meta.aiMentionStates || {};
+      const state = states[user.id] || 'pending';
+      // stopped: 봇끼리 대화를 누군가 멈춤. held: 이어 부르기 상한을 넘어 [이어 하기]를 기다림(맡지 않음).
+      if (['declined', 'failed', 'answered', 'stopped'].includes(state)) return { closed: true, state };
+      if (state === 'held') return { held: true, state };
+      const held = own && own.ai === member.ai && Date.now() - Date.parse(own.at) < CLAIM_MS;
+      const endState = b.dismiss === true ? 'declined' : b.failed === true ? 'failed' : b.release === true ? 'pending' : null;
+      // review: 공유 전 검토, waiting: 주인 확인(봇 승인 카드) 기다림 — 둘 다 맡아 둔 시간을 이어 가요(카드에 기한이 없어 기다리는 동안 Mac 이 10분마다 다시 보냄)
+      if (endState || b.review === true || b.waiting === true) {
+        if (!held || own.device !== device) throw new HttpError(409, 'claimed', '이 기기가 맡은 호출이 아니에요.');
+        if (endState) delete claims[user.id]; else own.at = now();
+        states[user.id] = endState || (b.waiting === true ? 'waiting' : 'review');
+        // 답하지 못한 까닭(정해 둔 것만): 부른 사람에게 "답변을 받지 못했어요" 대신 까닭과 해결 방법을 보여요(app/core/botName.mjs botFailureText).
+        // 그때의 플랫폼도 함께 남겨요(나중에 플랫폼을 바꿔도 안내가 그때 플랫폼 이름 그대로).
+        const failures = { ...(meta.aiMentionFailures || {}) };
+        const failedOn = { ...(meta.aiMentionFailedOn || {}) };
+        if (endState === 'failed' && BOT_FAIL_REASONS.includes(b.reason)) { failures[user.id] = b.reason; failedOn[user.id] = member.ai; }
+        else { delete failures[user.id]; delete failedOn[user.id]; }
+        if (Object.keys(failures).length) meta.aiMentionFailures = failures; else delete meta.aiMentionFailures;
+        if (Object.keys(failedOn).length) meta.aiMentionFailedOn = failedOn; else delete meta.aiMentionFailedOn;
+      } else {
+        if (held && own.device !== device) throw new HttpError(409, 'claimed', '다른 기기에서 이 봇 호출을 처리하고 있어요.');
+        if (effectiveAiMentionStatus(user.id, roomId, member.ai, device) === 'offline') throw new HttpError(409, 'ai_mention_unavailable', '이 기기의 봇이 호출을 받을 준비가 되지 않았어요.');
+        claims[user.id] = { device, ai: member.ai, at: now() };
+        states[user.id] = 'working';
+      }
+      meta.aiMentionStates = states;
+      if (Object.keys(claims).length) meta.aiMentionClaims = claims; else delete meta.aiMentionClaims;
+      q.setMeta.run(JSON.stringify(meta), messageId);
+      broadcastMessage(roomId, messageOut(messageId), 'message.updated');
+      return { ok: true, revision: source.body_rev, state: states[user.id], ...(b.dismiss ? { dismissed: true } : {}), ...(b.release ? { released: true } : {}) };
+    })),
+    // ── 봇끼리 부르기
+    // [이어 하기]: 이어 부르기 상한을 넘어 걸어 둔 호출을 사람이 이어요. 사람이 끼어든 것이라 hop 을 0 부터 다시 세요.
+    //   대화 구성원(사람)만 할 수 있어요. 걸어 둔 사람의 봇 호출은 대기로 돌려요. 사용 기록은 이때 남겨요.
+    R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/bot-continue', T((req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id), messageId = Number(mid);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      const m = q.message.get(messageId);
+      if (!m || m.room_id !== roomId || m.deleted || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      const meta = JSON.parse(m.meta || '{}');
+      if (!meta.botHeld) return { ok: true, continued: 0 };
+      const states = { ...(meta.aiMentionStates || {}) };
+      const resumed = Object.entries(states).filter(([, st]) => st === 'held').map(([uid]) => Number(uid));
+      for (const uid of resumed) states[uid] = 'pending';
+      delete meta.botHeld;
+      delete meta.botHeldBots; // 옛 서비스 봇을 걸어 둔 표시(옛 글에만 남음)
+      delete meta.botHeldWhy;
+      // 이은 사람도 줄기의 사람이 돼요: 그 뒤의 봇 호출은 이 사람도 읽을 수 있는 글만 넣어요(4.4). 줄기의 봇끼리 호출 수는 새로 세요.
+      const info = chainInfo(m);
+      const root = info.root ?? messageId;
+      const next = { ...meta, aiMentionStates: states, botHop: 0, botContinuedBy: user.id, botContinued: (Number(meta.botContinued) || 0) + 1, botChain: chainMeta(roomId, root, [...info.readers, user.id]) };
+      if (!Object.keys(states).length) delete next.aiMentionStates;
+      q.setMeta.run(JSON.stringify(next), messageId);
+      const rootRow = root !== messageId ? q.message.get(root) : null;
+      if (rootRow) q.setMeta.run(JSON.stringify({ ...JSON.parse(rootRow.meta || '{}'), botChainCalls: resumed.length }), root);
+      else q.setMeta.run(JSON.stringify({ ...next, botChainCalls: resumed.length }), messageId);
+      // 사용 기록은 [이어 하기]를 누른 사람이 부른 것으로 남겨요.
+      if (resumed.length) recordBotCalls(roomId, user.id, messageId, resumed, 'chain');
+      broadcastMessage(roomId, messageOut(messageId), 'message.updated');
+      return { ok: true, continued: resumed.length };
+    })),
+    // ── 넘기기 카드(docs/ACP.md "봇 → 작업 공간 넘기기"): [넘기기]·[아니요] { state: 'accepted'|'declined' }.
+    //   카드(봇 답)를 쓴 사람 = 봇 주인만 바꿀 수 있어요. ask 에서만 바뀌고(두 기기가 함께 눌러도 한쪽만), done 은 [방에 올리기] 글이 만들어요(postMessage botHandoffOf).
+    //   빈도 제한은 시험 설정과 상관없이 늘 걸어요(사람마다 1분에 20번).
+    R('PATCH', '/api/rooms/(\\d+)/messages/(\\d+)/bot-handoff', T((req, b, [id, mid]) => {
+      const user = auth(req);
+      const roomId = Number(id), messageId = Number(mid);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      handoffRate(user.id);
+      // token(3b 검토 F2): [넘기기] 한 번의 시도 표. accepted 와 함께만 받고 카드에 적어요. 같은 표로 다시 오면(응답을 잃은 앱) accepted 여도 같은 결과.
+      if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'state' && k !== 'token') || !['accepted', 'declined'].includes(b.state)
+        || (b.token !== undefined && (b.state !== 'accepted' || typeof b.token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(b.token)))) {
+        throw new HttpError(400, 'bad_bot_handoff', '넘기기 상태가 올바르지 않아요.');
+      }
+      const m = q.message.get(messageId);
+      if (!m || m.room_id !== roomId || m.deleted || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      const meta = JSON.parse(m.meta || '{}');
+      const hs = meta.botHandoff;
+      if (!hs || m.kind !== 'chat' || !m.author_is_ai) throw new HttpError(409, 'not_handoff', '넘기기 카드가 아니에요.');
+      if (m.author_id !== user.id) throw new HttpError(403, 'not_bot_owner', '봇 주인만 넘길 수 있어요.');
+      if (hs.state === 'accepted' && b.state === 'accepted' && b.token && hs.token === b.token) return { ok: true, state: 'accepted', repeated: true };
+      if (hs.state !== 'ask') throw new HttpError(409, `handoff_${hs.state}`, hs.state === 'accepted' ? '이미 넘긴 요청이에요.' : hs.state === 'declined' ? '이미 넘기지 않기로 한 요청이에요.' : '이미 결과를 올린 요청이에요.', { state: hs.state });
+      q.setMeta.run(JSON.stringify({ ...meta, botHandoff: { ...hs, state: b.state, [b.state === 'accepted' ? 'acceptedAt' : 'declinedAt']: now(), ...(b.token ? { token: b.token } : {}) } }), messageId);
+      broadcastMessage(roomId, messageOut(messageId), 'message.updated');
+      return { ok: true, state: b.state };
+    })),
+    // [멈추기] { chain: 줄기 번호(meta.botChain.root), auto? }: 그 줄기의 대기·작업 중·걸어 둔 봇 호출을 끝내요. 대화 구성원 누구나(사람) 할 수 있어요.
+    //   auto 는 주인 Mac 이 같은 내용의 되풀이를 알아보고 스스로 멈춘 것: 그 줄기에 봇이 든 사람만 쓸 수 있고, 까닭(repeat)은 서버가 정해요.
+    //   멈춘 호출이 없으면 대화에 줄을 남기지 않아요. 너무 자주 누르면 잠시 막아요.
+    R('POST', '/api/rooms/(\\d+)/bot-chain/stop', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const me = requireMember(roomId, user.id);
+      hit(`chainstop:${user.id}`, 30, '너무 자주 멈추고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      const root = b?.chain;
+      if (!Number.isSafeInteger(root) || root <= 0) throw new HttpError(400, 'bad_chain', '멈출 봇끼리 대화를 확인해 주세요.');
+      // auto: 이 줄기에서 내 봇이 불린 사람(되풀이를 알아본 봇 주인의 Mac)만
+      const inChain = b?.auto === true && q.recentBotCalls.all(roomId, 300).some((row) => {
+        const meta = JSON.parse(row.meta || '{}');
+        return (row.id === root || meta.botChain?.root === root) && (meta.aiMentions || []).includes(user.id);
+      });
+      const stopped = stopBotChain(roomId, root);
+      if (stopped) {
+        const text = inChain ? `같은 내용이 되풀이되어 ${user.name}님의 봇이 봇끼리 대화를 멈췄어요.` : `${user.name} 님이 봇끼리 대화를 멈췄어요.`;
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, me.role || '', null, null, text, 0, JSON.stringify({ event: 'bot_chain_stop', chain: root, ...(inChain ? { reason: 'repeat' } : {}) }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      return { ok: true, stopped };
+    })),
+    R('GET', '/api/rooms/(\\d+)/open-questions', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      const me = q.member.get(roomId, user.id);
+      const since = new Date(Date.now() - 7 * 864e5).toISOString();
+      return { questions: q.openQuestionsFor.all({ $room: roomId, $me: user.id, $from: Math.max(me.ai_from_id || 0, me.from_id || 0), $since: since }).map(rowMessage) };
+    }),
+    // "내 차례": 내가 속한 모든 공간·방에서 내가 할 일과 내가 기다리는 일을 모읍니다(보관된 방과 지운 공간은 빼고).
+    R('GET', '/api/my-turn', (req) => myTurn(auth(req))),
+    // 새 답글이 있는 내 스레드(Mac·폰의 알림 목록). 원글(root, 잠긴 그대로)을 함께 실어 앱이 한 번에 풀어 미리보기를 채워요(스레드마다 묻지 않게). 읽으면 목록에서 빠져요.
+    R('GET', '/api/my-threads/unread', (req) => {
+      const user = auth(req);
+      const floor = Math.max(0, (q.lastMessageId.get()?.id || 0) - UNREAD_THREADS_WINDOW);
+      const rows = q.unreadThreads.all(user.id, floor).filter((t) => canSeeRoom(t.roomId, user.id));
+      // decorate 는 한 방의 글들을 한 번에 붙이는 함수라(차단·방 종류가 방마다 다름) 방별로 모아 한 번씩만 불러요(스레드마다 부르지 않게).
+      const roots = new Map();
+      const byRoom = new Map();
+      for (const t of rows) {
+        const m = withDecision(rowMessage(q.message.get(t.threadId)));
+        (byRoom.get(m.roomId) || byRoom.set(m.roomId, []).get(m.roomId)).push(m);
+      }
+      for (const list of byRoom.values()) for (const m of decorate(list, user.id)) roots.set(m.id, m);
+      return { threads: rows.map((t) => ({ ...t, root: roots.get(t.threadId) })) };
+    }),
+    // 방 전체의 판정을 질문·AI 답과 함께 돌려줍니다(결정 내보내기). 모두 잠긴 채로 주고, 앱이 풀어서 Markdown 으로 만듭니다. 방을 볼 수 있는 사람만 받습니다.
+    R('GET', '/api/rooms/(\\d+)/decisions/export', (req, b, [id], url) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      // 판정 기록은 방의 상태라 그대로 주고, 함께 싣는 질문·AI 답은 내가 받을 수 있는 글일 때만 싣습니다.
+      // 스레드 댓글(직접 답)은 원글로 봅니다(canRead). 받을 수 없는 질문의 요청에서 나온 판정 기록은 싣지 않습니다(recordOk).
+      const shown = (m) => (m && !m.deleted && m.room_id === roomId && canRead(m, user.id) && !q.hasBlock.get(user.id, m.author_id) ? m : null);
+      const requestId = url.searchParams.get('requestId');
+      const records = requestId === null ? q.exportDecisions.all(roomId) : q.exportDecision.all(roomId, requestId);
+      return {
+        room: { id: room.id, title: titleFor(room, user.id), description: room.description },
+        exportedAt: now(),
+        decisions: records.filter((d) => recordOk(q.message.get(d.request_id), user.id)).map((d) => {
+          const meta = JSON.parse(d.request_meta || '{}');
+          const question = shown(meta.questionId ? q.message.get(meta.questionId) : null);
+          const draft = shown(meta.draftId ? q.message.get(meta.draftId) : null);
+          const snapshot = meta.direct && draft && question ? q.decisionAnswerSnapshot.get(d.request_id) : null;
+          const answerChanged = !!snapshot && (draft.body_rev || 0) !== snapshot.body_rev;
+          const approvedAnswer = answerChanged ? {
+            id: snapshot.message_id, roomId, kind: 'chat', authorId: snapshot.author_id,
+            body: snapshot.body, keyVersion: snapshot.key_version, bodyRev: snapshot.body_rev,
+            createdAt: snapshot.created_at,
+          } : null;
+          return {
+            ...decisionOut(d, user.id), decisionKind: meta.decisionKind || 'tech', dueAt: meta.dueAt || null,
+            question: question ? rowMessage(question) : null,
+            answer: draft ? rowMessage(draft) : null,
+            ...(snapshot ? { answerChanged } : {}),
+            ...(approvedAnswer ? { approvedAnswer } : {}),
+          };
+        }),
+      };
+    }),
+    // 전달 확인(옛 앱 호환). 서버가 대화를 방이 삭제될 때까지 보관하므로(docs/e2ee-design.md 0절) 새 앱은 이 두 요청을 부르지 않습니다.
+    // 옛 앱(0.5.48 까지)이 불러도 오류 없이 끝나게 받아만 줍니다: 확인은 적어 두되 그 때문에 지우는 것은 없습니다.
+    // GET: 내가 받았다고 알리지 않은 글을 글 번호 순으로 돌려줍니다. after 는 이어 받을 자리(마지막으로 받은 글 번호)입니다.
+    R('GET', '/api/delivery', (req, b, p, url) => {
+      const user = auth(req);
+      const after = Math.max(0, Number(url.searchParams.get('after')) || 0);
+      const rows = q.undelivered.all({ $me: user.id, $after: after, $limit: DELIVERY_PAGE + 1 });
+      // 한 번에 보내는 양을 글 수와 크기로 묶습니다(잠긴 글은 하나가 100KB 까지 될 수 있음).
+      const out = [];
+      let size = 0;
+      for (const m of rows.slice(0, DELIVERY_PAGE)) {
+        if (out.length && size + m.body.length > DELIVERY_BYTES) break;
+        size += m.body.length;
+        const message = rowMessage(m);
+        out.push(m.kind !== 'system' && !isDm(q.room.get(m.room_id)) && q.hasBlock.get(user.id, m.author_id)
+          ? concealMessage(message) : message);
+      }
+      return { messages: out, more: out.length < rows.length };
+    }),
+    // POST: items 는 [글 번호, 내용의 판 번호(bodyRev)] 목록입니다. 로그인한 본인 몫으로만 적습니다.
+    R('POST', '/api/delivery/ack', (req, b) => {
+      const user = auth(req);
+      hit(`ack:${user.id}`, LIM.acksPerMinute, '받았다는 확인을 너무 자주 보내고 있어요. 잠시 뒤에 다시 보낼게요.');
+      if (!Array.isArray(b.items) || b.items.length > DELIVERY_ACKS) throw new HttpError(400, 'bad_items', '확인할 메시지 목록이 맞지 않아요.');
+      return { ok: true, confirmed: confirmDelivery(user.id, b.items) };
+    }),
+    // 글 올리기(판정 요청을 함께 만들고 앞 요청을 닫음)·고치기·지우기·판정은 여러 줄을 쓰므로 트랜잭션으로 묶습니다(T).
+    R('GET', '/api/rooms/(\\d+)/messages/sent/([A-Za-z0-9_-]{8,64})', (req, _body, [id, clientId]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      return { messages: postedMessages(roomId, user.id, clientId) };
+    }),
+    R('POST', '/api/rooms/(\\d+)/messages', (req, b, [id]) => {
+      const roomId = Number(id);
+      const user = auth(req);
+      try {
+        return tx(() => postMessage(roomId, user, b));
+      } catch (e) {
+        // 전송이 취소된 뒤, 보낸 사람의 구성원 목록만 현재 호출 상태로 맞춥니다.
+        if (e.code === 'ai_mention_not_ready') {
+          for (const userId of e.detail.userIds) {
+            sendTo(user.id, { type: 'event', roomId, event: 'member.status', data: memberAiStatus(userId, roomId) });
+          }
+        }
+        throw e;
+      }
+    }),
+    R('PATCH', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), b))),
+    R('DELETE', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), { remove: true }))),
+    R('POST', '/api/rooms/(\\d+)/decisions', T((req, b, [id]) => decide(Number(id), auth(req), b))),
+    R('POST', '/api/rooms/(\\d+)/artifacts', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      // 종류·제목·주소·참고 번호는 앱이 한 덩어리로 잠가 올립니다(이름이 비었는지, 주소 모양이 맞는지는 앱이 확인).
+      const body = sealedValue(b.body);
+      const keyVersion = currentKey(roomId, b.keyVersion);
+      const status = b.status === 'confirmed' ? 'confirmed' : 'draft';
+      if (b.id) {
+        const a = q.artifact.get(Number(b.id));
+        if (!a || a.room_id !== roomId) throw new HttpError(404, 'no_artifact', '자료를 찾을 수 없어요.');
+        q.updateArtifact.run(body, keyVersion, status, user.id, now(), a.id);
+      } else {
+        q.insertArtifact.run(roomId, body, keyVersion, status, user.id, now());
+      }
+      const artifacts = artifactsOut(roomId);
+      broadcastRoom(roomId, 'artifacts.changed', artifacts);
+      return { artifacts };
+    }),
+    R('DELETE', '/api/rooms/(\\d+)/artifacts/(\\d+)', (req, b, [id, aid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      requireMember(roomId, user.id);
+      requireWritable(roomId);
+      const a = q.artifact.get(Number(aid));
+      if (!a || a.room_id !== roomId) throw new HttpError(404, 'no_artifact', '자료를 찾을 수 없어요.');
+      q.deleteArtifact.run(a.id);
+      const artifacts = artifactsOut(roomId);
+      broadcastRoom(roomId, 'artifacts.changed', artifacts);
+      return { artifacts };
+    }),
+    R('POST', '/api/rooms/(\\d+)/plans/approve', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', '전송 번호가 올바르지 않아요.');
+      const old = q.planApproveReceipt.get(user.id, roomId, b.clientId);
+      if (old) return { receipt:old, repeated:true };
+      requireFlowRoom(room, '제안을 승인할');
+      requireWritable(roomId);
+      if (b.expectedStageId !== room.stage || b.expectedStageSeq !== room.stage_seq) throw new HttpError(409, 'stage_changed', '진행 단계가 바뀌었어요. 제안을 다시 확인해 주세요.');
+      if (b.expectedPlanRevision !== room.plan_revision) throw new HttpError(409, 'guide_changed', '채널의 자료나 담당이 바뀌었어요. 제안을 다시 확인해 주세요.');
+      const currentStage = stagesOf(room).find(stage => stage.id === room.stage);
+      if (!currentStage || !canActOnStage(currentStage, flowMembers(roomId), user.id)) {
+        throw new HttpError(403, 'not_assignee', '현재 단계의 담당자만 작업 공간의 제안을 승인할 수 있어요.');
+      }
+      if (!Array.isArray(b.items) || !Array.isArray(b.questions) || b.items.length > TASKS_PER_POST || b.questions.length > 2 || (!b.items.length && !b.questions.length)) {
+        throw new HttpError(400, 'bad_items', '승인할 할 일과 질문 개수를 확인해 주세요.');
+      }
+      if (b.items.some(item => item?.stageId !== room.stage)) throw new HttpError(409, 'stage_changed', '지금 단계의 할 일만 승인할 수 있어요.');
+      requireCurrentTaskHeads(room, user, b.items, b.expectedOwnerTaskHeads);
+      if (b.items.length) addRoomTasks(room, user, {...b, items:b.items.map(item => ({...item, byAi:true}))});
+      let reused = 0;
+      for (const question of b.questions) {
+        const target = question?.targetUserId;
+        if (!Number.isSafeInteger(target) || target === user.id) throw new HttpError(400, 'bad_target', '담당자를 선택해 주세요.');
+        if (question.existingId !== undefined) {
+          if (!Number.isSafeInteger(question.existingId) || question.existingId <= 0) throw new HttpError(400, 'bad_question', '질문 번호가 올바르지 않아요.');
+          requireOpenQuestion(roomId, question.existingId, target, user.id);
+          reused++;
+        } else {
+          postMessage(roomId, user, {kind:'question', asAi:true, targetUserId:target, body:question.body,
+            keyVersion:question.keyVersion, mentions:question.mentions});
+        }
+      }
+      const receipt = {tasks:b.items.length, questions:b.questions.length - reused, reused};
+      q.insertPlanApproveReceipt.run(user.id, roomId, b.clientId, receipt.tasks, receipt.questions, receipt.reused, now());
+      return {receipt};
+    })),
+    R('GET', '/api/rooms/(\\d+)/plans/sent/([A-Za-z0-9_-]{8,64})', (req, _body, [id, clientId]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const receipt = q.planApproveReceipt.get(user.id, roomId, clientId);
+      return { receipt:receipt || null };
+    }),
+    // ---------- 작업 흐름 (docs/flow-design.md 4절·8절)
+    R('GET', '/api/rooms/(\\d+)/tasks', (req, b, [id]) => {
+      const roomId = Number(id);
+      visibleRoom(roomId, auth(req).id);
+      return { tasks: tasksOut(roomId) };
+    }),
+    // 할 일 올리기: 방 구성원. 맡은 사람은 올린 사람입니다. 제목·메모는 앱이 한 덩어리로 잠가 올립니다(글자 수는 앱이 확인).
+    R('POST', '/api/rooms/(\\d+)/tasks', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      return addRoomTasks(room, user, b);
+    })),
+    // 할 일 고치기: 맡은 사람. "안 함"(dropped)으로 바꾸는 것만은 방을 만든 사람과 관리자(서버·공간)도 할 수 있습니다.
+    R('PATCH', '/api/rooms/(\\d+)/tasks/(\\d+)', T((req, b, [id, tid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireFlowRoom(room, '할 일을 쓸');
+      const task = q.task.get(Number(tid));
+      if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', '할 일을 찾을 수 없어요.');
+      const mine = task.owner_id === user.id;
+      const creator = task.created_by ?? task.owner_id;
+      // 맡은 사람 바꾸기(나눠 맡기·맡지 않기·내가 맡기): 아직 시작하지 않은 지금 단계의 할 일을 같은 역할의 구성원끼리만 주고받습니다.
+      // 받는 쪽이 풀 때 잠근 사람(createdBy)과 잠긴 내용의 맡을 사람이 맞아야 하므로, 바꾸는 사람이 새로 잠근 body 를 함께 보냅니다.
+      let owner = task.owner_id;
+      if (b.ownerId !== undefined && b.ownerId !== task.owner_id) {
+        if (!Number.isSafeInteger(b.ownerId)) throw new HttpError(400, 'bad_owner', '분담할 사람이 올바르지 않아요.');
+        requireMember(roomId, user.id);
+        // 올린 사람에게 되돌리기(맡은 사람의 돌려보내기, 올린 사람의 거두기)는 다시 잠그지 않습니다: 올린 사람이 잠근 내용 그대로 그 사람의 할 일이 됩니다.
+        // 그 밖(분담 요청·넘겨받기)은 받는 앱이 잠긴 내용으로 맡은 사람을 확인하므로 새로 잠근 내용을 함께 보냅니다.
+        const back = b.ownerId === creator;
+        if (back && b.body !== undefined) throw new HttpError(400, 'bad_owner', '올린 사람에게 되돌릴 때는 내용을 바꿀 수 없어요.');
+        if (!back && b.body === undefined) throw new HttpError(400, 'bad_owner', '분담할 사람을 바꿀 때는 내용을 함께 보내야 해요.');
+        if (task.stage_id !== room.stage || (task.stage_seq || 0) !== (room.stage_seq || 0) || task.status !== 'todo' || (b.status !== undefined && b.status !== 'todo')) throw new HttpError(409, 'task_started', '시작하지 않은 할 일만 분담을 바꿀 수 있어요.');
+        const g = sameRoleGroup(room, user.id, b.ownerId);
+        if (!g.ids.includes(task.owner_id)) throw new HttpError(403, 'bad_owner', '지금 단계에서 같은 역할의 구성원에게만 분담을 요청할 수 있어요.');
+        // 맡은 사람이 넘김: 올린 사람에게 돌려보내기이거나, 담당하는 사람의 분담 요청. 맡지 않은 사람은 자기에게 가져오기(넘겨받기·거두기)만.
+        if (mine ? !back && g.claimer !== user.id : b.ownerId !== user.id) throw new HttpError(403, 'not_task_owner', '담당하는 사람만 분담을 요청할 수 있어요.');
+        if (mine && !back) requireFlowApp(b.ownerId);
+        // 돌려보내기: 올린 사람이 이번 방문에 "할 일 없음"을 남겼으면(담당을 넘김) 돌려보낼 수 없습니다(손을 뗀 사람의 AI가 다시 일하지 않게).
+        const passed = mine && back ? q.passes.all(roomId).find((p) => p.stage_id === room.stage && p.user_id === creator && (p.stage_seq || 0) === (room.stage_seq || 0)) : null;
+        if (passed) throw new HttpError(409, 'creator_passed', `${passed.user_name} 님이 담당을 넘겨서 돌려보낼 수 없어요.`);
+        // 넘겨받기(올린 사람이 아닌 사람이 가져옴): 지금 맡은 사람이 이번 방문에 이미 일을 시작했거나 끝냈으면 받지 않습니다.
+        if (!mine && !back && flowTasks(roomId).some((t) => t.ownerId === task.owner_id && t.stageId === room.stage && (t.stageSeq || 0) === (room.stage_seq || 0) && ['doing', 'waiting', 'done'].includes(t.status))) {
+          throw new HttpError(409, 'task_started', '담당하는 사람이 이미 일을 시작해 넘겨받을 수 없어요.');
+        }
+        owner = b.ownerId;
+      } else if (mine) requireMember(roomId, user.id);
+      else {
+        const manager = room.created_by === user.id || platformRoomAdmin(room, user) || !!q.spaceMember.get(room.space_id, user.id)?.is_admin;
+        const onlyDrop = b.status === 'dropped' && ['title', 'note', 'body', 'questionId', 'order'].every((k) => b[k] === undefined);
+        // 분담을 요청한 사람은 아직 승인되지 않은 그 할 일을 "안 함"으로 바꿀 수 있습니다(담당을 넘길 때 함께 거둠).
+        const pending = creator === user.id && task.owner_id !== creator && task.status === 'todo';
+        if (!(manager || pending) || !onlyDrop) throw new HttpError(403, 'not_task_owner', '담당한 사람만 수정할 수 있어요.');
+      }
+      if (b.expectedRevision !== undefined && (!Number.isSafeInteger(b.expectedRevision) || b.expectedRevision < 0)) {
+        throw new HttpError(400, 'bad_revision', '할 일 버전이 올바르지 않아요.');
+      }
+      requireWritable(roomId);
+      hit(`task:${user.id}`, 240, '할 일을 너무 자주 고치고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      if (b.status !== undefined && !TASK_STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status', '할 일의 상태가 올바르지 않아요.');
+      const status = b.status ?? task.status;
+      let body = task.body;
+      let keyVersion = task.key_version;
+      if (b.body !== undefined) {
+        body = sealedValue(b.body, SEALED_TASK_MAX);
+        keyVersion = currentKey(roomId, b.keyVersion);
+      }
+      // 기다리는 질문: 이 방의 질문이어야 하고, "답 기다림"이 아니면 지웁니다.
+      let questionId = status === 'waiting' ? task.question_id : null;
+      if (status === 'waiting' && b.questionId !== undefined) {
+        questionId = null;
+        if (b.questionId !== null) {
+          const question = q.message.get(Number(b.questionId));
+          // 이 방의 질문이면 기다릴 수 있습니다. 다른 담당자가 같은 것을 이미 물었으면 새로 묻지 않고 그 질문의 답을 함께 기다립니다.
+          if (!question || question.room_id !== roomId || question.kind !== 'question' || question.deleted || !canRead(question, user.id)) throw new HttpError(400, 'bad_question', '기다릴 질문을 찾을 수 없어요.');
+          questionId = question.id;
+        }
+      }
+      let sort = task.sort;
+      if (b.order !== undefined) {
+        if (!Number.isSafeInteger(b.order) || b.order < 0 || b.order > 1e6) throw new HttpError(400, 'bad_order', '순서가 올바르지 않아요.');
+        sort = b.order;
+      }
+      const t = now();
+      // 지금 단계의 할 일을 다시 열거나 시작하거나 끝내면 이번 방문의 응답으로 칩니다(앞선 방문에 올린 할 일도).
+      const seq = b.status !== undefined && b.status !== task.status && b.status !== 'dropped' && task.stage_id === room.stage ? room.stage_seq || 0 : task.stage_seq || 0;
+      // 내용을 새로 잠갔으면 잠근 사람이 올린 사람이 됩니다(받는 앱이 잠긴 내용의 by 와 견줌).
+      const doneAt = status === 'done' ? task.done_at ?? t : null;
+      const changed = q.updateTask.run(body, keyVersion, status, questionId, sort, t, doneAt, seq, owner,
+        b.body !== undefined ? user.id : task.created_by, task.id, b.expectedRevision ?? task.revision);
+      if (changed.changes !== 1) {
+        throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      }
+      const out = tasksChanged(roomId);
+      if (owner !== task.owner_id && owner !== creator) notifyAssigned(room, user, owner, task.id);
+      // 돌려보냈으면 원래 요청한 사람에게 알림 한 줄(카드 없이 그 사람의 할 일로 돌아감)
+      if (owner !== task.owner_id && owner === creator && owner !== user.id && !q.pref.get(owner, room.id)?.muted) notifyUser(owner, 'returned', { roomId: room.id, roomTitle: notifyTitle(room), taskId: task.id, from: user.name });
+      return out;
+    })),
+    // AI 결과와 할 일 완료를 한 트랜잭션으로 저장합니다. clientId 재시도는 두 결과를 함께 돌려줍니다.
+    R('POST', '/api/rooms/(\\d+)/tasks/(\\d+)/complete', T((req, b, [id, tid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const taskId = Number(tid);
+      const room = visibleRoom(roomId, user.id);
+      requireFlowRoom(room, '할 일을 끝낼');
+      requireMember(roomId, user.id);
+      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', '전송 번호가 올바르지 않아요.');
+      const messages = postedMessages(roomId, user.id, b.clientId);
+      if (messages.length) {
+        const message = messages[0];
+        if (messages.length !== 1 || message.kind !== 'ai_note' || message.deleted || message.meta?.completedTaskId !== taskId) {
+          throw new HttpError(409, 'post_unavailable', '이미 처리된 완료 요청을 열 수 없어요.');
+        }
+        return { messages, repeated: true };
+      }
+      requireWritable(roomId);
+      const task = q.task.get(taskId);
+      if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', '할 일을 찾을 수 없어요.');
+      if (task.owner_id !== user.id) throw new HttpError(403, 'not_task_owner', '담당한 사람만 할 일을 끝낼 수 있어요.');
+      if (!Number.isSafeInteger(b.task?.expectedRevision) || b.task.expectedRevision < 0) throw new HttpError(400, 'bad_revision', '할 일 버전이 올바르지 않아요.');
+      if (task.status !== 'doing' || task.revision !== b.task.expectedRevision) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      if (b.answerGuard !== undefined) {
+        const { ids, version } = b.answerGuard || {};
+        if (!Array.isArray(ids) || !ids.length || ids.length > 6 || !ids.every(id => Number.isSafeInteger(id) && id > 0) ||
+            typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)) throw new HttpError(400, 'bad_answer_guard', '답변 확인 정보가 올바르지 않아요.');
+        if (version !== answerVersion(roomId, user.id, ids)) throw new HttpError(409, 'answer_changed', '팀 답변이 바뀌었어요. 결과를 다시 확인해 주세요.');
+      }
+      const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);
+      const taskKeyVersion = currentKey(roomId, b.task.keyVersion);
+      const t = now();
+      const changed = q.updateTask.run(taskBody, taskKeyVersion, 'done', null, task.sort, t, t, task.stage_seq, user.id, user.id, taskId, b.task.expectedRevision);
+      if (changed.changes !== 1) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      // 일반 메시지와 같은 용량·빈도·멘션 규칙을 적용하고 두 변경이 커밋된 뒤 알립니다.
+      const out = postMessage(roomId, user, {
+        kind: 'ai_note', asAi: true, meta: { shared: true }, clientId: b.clientId,
+        body: b.message?.body, keyVersion: b.message?.keyVersion, mentions: b.message?.mentions,
+      }, taskId);
+      tasksChanged(roomId);
+      return out;
+    })),
+    // 막힌 할 일의 질문과 waiting 상태를 한 트랜잭션으로 기록합니다.
+    R('POST', '/api/rooms/(\\d+)/tasks/(\\d+)/wait', T((req, b, [id, tid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const taskId = Number(tid);
+      const room = visibleRoom(roomId, user.id);
+      const task = waitingTask(roomId, taskId, user.id);
+      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', '전송 번호가 올바르지 않아요.');
+      const messages = postedWait(roomId, taskId, user.id, b.clientId);
+      if (messages.length) return { messages, repeated:true };
+      requireFlowRoom(room, '질문을 올릴');
+      requireWritable(roomId);
+      requireDiskSpace();
+      if (!Number.isSafeInteger(b.task?.expectedRevision) || b.task.expectedRevision < 0) throw new HttpError(400, 'bad_revision', '할 일 버전이 올바르지 않아요.');
+      if (task.status !== 'doing' || b.task.expectedRevision !== task.revision) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      const question = b.question || {};
+      const targetId = question.targetUserId;
+      if (!Number.isSafeInteger(targetId) || targetId === user.id) throw new HttpError(400, 'bad_target', '담당자를 선택해 주세요.');
+      let questionId;
+      if (question.existingId !== undefined) {
+        if (!Number.isSafeInteger(question.existingId) || question.existingId <= 0) throw new HttpError(400, 'bad_question', '질문 번호가 올바르지 않아요.');
+        requireOpenQuestion(roomId, question.existingId, targetId, user.id);
+        questionId = question.existingId;
+      } else {
+        const posted = postMessage(roomId, user, {kind:'question', asAi:true, targetUserId:targetId,
+          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions});
+        questionId = posted.messages[0].id;
+      }
+      const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);
+      const keyVersion = currentKey(roomId, b.task.keyVersion);
+      const changed = q.updateTask.run(taskBody, keyVersion, 'waiting', questionId, task.sort, now(), null, task.stage_seq, task.owner_id, user.id, task.id, task.revision);
+      if (changed.changes !== 1) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      q.insertTaskWaitReceipt.run(user.id, roomId, taskId, b.clientId, questionId);
+      tasksChanged(roomId);
+      return { messages: [messageOut(questionId, user.id)] };
+    })),
+    R('GET', '/api/rooms/(\\d+)/tasks/(\\d+)/wait/([A-Za-z0-9_-]{8,64})', (req, _b, [id, tid, clientId]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const taskId = Number(tid);
+      waitingTask(roomId, taskId, user.id);
+      return { messages: postedWait(roomId, taskId, user.id, clientId) };
+    }),
+    // "이 단계에서 할 일 없음" 표시: 방 구성원이 지금 단계에 자기 표시를 남깁니다(모든 단계에서. 담당 단계에서 AI가 할 일을 못 찾았을 때도).
+    // 이유 한 줄은 앱이 잠가 올립니다. 이번 방문에서 그 단계에 올린 내 할 일이 있으면 남길 수 없습니다(할 일을 올리면 표시는 지워짐).
+    R('POST', '/api/rooms/(\\d+)/stage/pass', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireFlowRoom(room, '할 일 없음을 표시할');
+      requireWritable(roomId);
+      requireStageVisit(room, b);
+      if (b.expectedPlanRevision !== undefined && b.expectedPlanRevision !== room.plan_revision) throw new HttpError(409, 'guide_changed', '채널의 자료나 담당이 바뀌었어요. 제안을 다시 확인해 주세요.');
+      hit(`task:${user.id}`, 120, '너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      const stage = stagesOf(room).find((s) => s.id === room.stage);
+      if (typeof b.stageId !== 'string' || !stage || b.stageId !== room.stage) throw new HttpError(409, 'stage_changed', '진행 단계가 이미 바뀌었어요. 다시 확인해 주세요.', { stage: room.stage });
+      if (q.myStageTasks.get(roomId, room.stage, user.id, room.stage_seq || 0).n) throw new HttpError(409, 'has_tasks', '이 단계에 내 할 일이 있어요. 할 일을 끝내거나 ‘안 함’으로 바꿔 주세요.');
+      const body = sealedValue(b.body, SEALED_TASK_MAX);
+      q.putPass.run(roomId, room.stage, user.id, body, currentKey(roomId, b.keyVersion), b.byAi ? 1 : 0, now(), room.stage_seq || 0);
+      return passesChanged(roomId);
+    })),
+    // 내 표시를 지웁니다(없으면 그대로).
+    R('POST', '/api/rooms/(\\d+)/stage/pass/cancel', (req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireFlowRoom(room, '할 일 없음을 표시할');
+      requireWritable(roomId);
+      hit(`task:${user.id}`, 240, '너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      if (typeof b.stageId !== 'string') throw new HttpError(400, 'bad_stage', '없는 진행 단계예요. 다시 선택해 주세요.');
+      return q.deletePass.run(roomId, b.stageId, user.id).changes ? passesChanged(roomId) : { passes: passesOut(roomId) };
+    }),
+    // 단계 넘기기: 지금 단계가 from 일 때만 다음 단계로. 그 단계의 담당자(담당 없음이면 구성원 누구나)만 넘깁니다.
+    R('POST', '/api/rooms/(\\d+)/stage/advance', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireFlowRoom(room, '단계를 넘길');
+      requireWritable(roomId);
+      const stages = stagesOf(room);
+      const at = stages.findIndex((s) => s.id === room.stage);
+      if (typeof b.from !== 'string' || at < 0 || b.from !== room.stage) throw new HttpError(409, 'stage_changed', '진행 단계가 이미 바뀌었어요. 다시 확인해 주세요.', { stage: room.stage });
+      if (at === stages.length - 1) throw new HttpError(400, 'last_stage', '마지막 단계예요. 더 넘길 단계가 없어요.');
+      // 담당자만 넘깁니다. 다만 기다리는 시간이 지나도 응답한 사람이 없으면(담당자가 예전 앱을 쓰거나 자리를 비움) 방 구성원 누구나 넘길 수 있습니다.
+      if (!canActOnStage(stages[at], flowMembers(roomId), user.id)
+        && !(room.flow && advanceState({ room: flowRoom(room), members: flowMembers(roomId), tasks: flowTasks(roomId), passes: flowPasses(roomId) }).open)) {
+        throw new HttpError(403, 'not_assignee', '이 단계의 담당자만 다음 단계로 넘길 수 있어요.');
+      }
+      const open = q.openTasks.get(roomId, room.stage).n;
+      if (open && b.force !== true) throw new HttpError(409, 'open_tasks', `끝나지 않은 할 일이 ${open}개 있어요.`, { open });
+      const next = stages[at + 1];
+      q.setStage.run(next.id, now(), now(), roomId);
+      stageMoved(roomId, user, stages[at], next);
+      const out = roomOut(q.room.get(roomId));
+      broadcastRoom(roomId, 'room.changed', out);
+      // 방 목록에는 구성원에게 바뀐 한 줄만 보냅니다.
+      const row = roomRow(roomId);
+      for (const uid of audience(roomId)) sendTo(uid, { type: 'rooms.changed', room: row });
+      return { room: out };
+    })),
+    // 글 찾기는 서버에 없습니다. 서버는 본문을 읽을 수 없어서, 앱이 받아 푼 글을 이 Mac 에서 찾습니다(docs/e2ee-design.md 5절).
+  ];
+
+  // 폰 앱(Capacitor)의 웹 화면 출처(APP_ORIGINS)인지. 이 출처의 요청은 받고, CORS 머리를 줍니다(docs/mobile-design.md 4.6).
+  const appOriginSet = new Set(appOrigins.map((o) => String(o).trim().toLowerCase().replace(/\/+$/, '')).filter(Boolean));
+  const appOrigin = (req) => appOriginSet.has(String(req.headers.origin || '').toLowerCase());
+  // 브라우저가 다른 사이트의 웹 쪽에서 보낸 요청인지: 브라우저는 Origin 에 주소를 붙입니다. 폰 앱의 출처(APP_ORIGINS)만 받습니다.
+  // Mac 앱(Electron 메인 프로세스의 fetch·WebSocket)은 Origin 을 보내지 않고, 값이 없거나 null·file:// 이면 그대로 받습니다.
+  const browserOrigin = (req) => {
+    const o = String(req.headers.origin || '');
+    return !!o && o !== 'null' && !/^file:/i.test(o) && !appOrigin(req);
+  };
+  // ALLOWED_HOSTS 를 정했으면 그 이름으로 온 요청만 받습니다(다른 이름을 이 서버 IP 로 돌려 붙는 것을 막음).
+  const hostAllowed = (req) => !hostSet || hostSet.has(String(req.headers.host || '').toLowerCase());
+  // 요청 로그 한 줄: 방법·경로(번호는 가림)·상태·걸린 시간·사용자 번호. 5xx 와 느린 요청은 늘 남기고, 나머지는 requestLog 에 따릅니다.
+  // 응답을 다 보내기 전에 끊긴 요청은 status 0 입니다. 파일을 올리고 받는 요청은 오래 걸리는 것이 정상이라 느린 요청으로 치지 않습니다.
+  function logRequest(req, res, t0) {
+    if (requestLog === 'off') return;
+    const ms = Math.round(performance.now() - t0);
+    const status = res.writableFinished ? res.statusCode : 0;
+    const path = maskPath(req.url);
+    const transfer = /\/files(\/|$)/.test(path) || path.startsWith('/download/');
+    const failed = status >= 500 || !!res.failure;
+    const slow = !transfer && ms >= slowMs;
+    let want = failed || slow || requestLog === 'all';
+    if (!want && requestLog === 'changes') want = path !== '/api/health' && (status >= 400 || !['GET', 'HEAD'].includes(req.method));
+    if (!want) return;
+    logLine(failed ? 'error' : slow ? 'warn' : 'info', 'request', {
+      method: req.method, path, status, ms, ...(slow ? { slow: true } : {}), ...(req.userId ? { user: req.userId } : {}), ...(res.failure ? { err: res.failure } : {}),
+    });
+  }
+  // 로그인 없는 받기 주소(POST /hooks/…, 보안 검토 7번): 서명을 확인하기 전에 본문을 천천히 보내는 연결 몇 개로 정상 웹훅이 모두 503 이 되지 않게
+  // IP 마다 동시에 svcHookPerIp 개까지만 받고(넘으면 429), 본문은 svcHookBodyMs 안에 다 받아야 해요(넘으면 연결을 끊음). 브라우저 왕복(GET /o/…)은 그대로예요.
+  const hookInflight = new Map(); // IP 묶음(ipGroup) → 받는 중인 수
+  async function hookGuard(req, res, refuse, run) {
+    if (req.method !== 'POST') return run();
+    const ip = ipGroup(clientIp(req)); // IPv6 는 /64 로 묶어 세요(fix-review 12)
+    req.hookIp = ip; // 공급자 받기(connectors/github.js)도 같은 묶음으로 공평하게 나눠요
+    const n = hookInflight.get(ip) || 0;
+    if (n >= svcHookPerIp) { res.setHeader('Connection', 'close'); return void refuse(429, 'too_many', '잠시 뒤에 다시 보내 주세요.'); }
+    hookInflight.set(ip, n + 1);
+    const deadline = setTimeout(() => { if (!req.complete) { res.failure = { name: 'BodyTimeout' }; req.destroy(); } }, svcHookBodyMs);
+    deadline.unref?.();
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      clearTimeout(deadline);
+      const left = (hookInflight.get(ip) || 1) - 1;
+      if (left > 0) hookInflight.set(ip, left); else hookInflight.delete(ip);
+    };
+    try {
+      return await run();
+    } finally {
+      // 거절(413 등)한 뒤 남은 본문을 흘려 버리는 동안에도 IP 자리와 svcHookBodyMs 마감을 그대로 쥐어요(fix-review 12):
+      // 큰 본문을 보내는 연결 여럿으로 자리·마감을 비켜 가며 연결을 오래 붙잡지 못하게. 본문이 다 오거나 연결이 닫히면 놓아요.
+      if (req.complete || req.destroyed) release();
+      else { req.once('end', release); req.once('close', release); }
+    }
+  }
+  const handler = async (req, res) => {
+    const t0 = performance.now();
+    res.once('close', () => { try { logRequest(req, res, t0); } catch {} });
+    res.setHeader('Cache-Control', 'no-store');
+    const refuse = (status, code, message) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: { code, message } }));
+    };
+    if (!hostAllowed(req)) return void refuse(421, 'bad_host', '이 주소로는 서버를 사용할 수 없어요.');
+    // 폰 앱 출처에만 CORS 머리를 줍니다. 로그인은 쿠키가 아니라 Authorization: Bearer 라 자격 증명(쿠키) 허용은 주지 않습니다.
+    res.setHeader('Vary', 'Origin');
+    if (appOrigin(req)) {
+      res.setHeader('Access-Control-Allow-Origin', String(req.headers.origin));
+      res.setHeader('Access-Control-Expose-Headers', CORS_EXPOSE_HEADERS);
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE', 'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS, 'Access-Control-Max-Age': '600' });
+        return void res.end();
+      }
+    }
+    if (browserOrigin(req) && !['GET', 'HEAD'].includes(req.method)) return void refuse(403, 'cross_site', '웹 쪽에서 보낸 요청은 받지 않아요. ohabout 앱에서 사용해 주세요.');
+    // 서비스 봇 웹훅 받기(svcTriggers.js): 로그인 없이 서명으로만 받아요. 본문은 기록하지 않아요(요청 기록의 경로도 /hooks/sb/:id 로 가림).
+    // 외부 연결 공급자의 로그인 없는 주소(svcConnect.js pathHandler): GitHub 앱 웹훅 /hooks/github-app·브라우저 왕복 /o/github/…, GitLab·Jira 받기 /hooks/gitlab/:연결·/hooks/jira/:연결,
+    // Slack 받기·버튼 /hooks/slack/:연결/:봇(/actions)·설치 /o/slack/callback
+    // 받기는 서명으로만 받고, 본문은 기록하지 않아요(오류 기록도 이름·코드만).
+    const svcPath = serviceBots && svcConnectors ? svcConnect.pathHandler(req.method, String(req.url).split('?')[0]) : null;
+    if (svcPath) {
+      try {
+        await hookGuard(req, res, refuse, () => svcPath(req, res));
+      } catch (e) {
+        res.failure = { name: e?.name || 'Error', ...(e?.code ? { code: e.code } : {}) };
+        if (!res.headersSent) refuse(500, 'server_error', '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      }
+      return;
+    }
+    const svcHook = /^\/hooks\/sb\/([^/?]*)$/.exec(String(req.url).split('?')[0]);
+    if (svcHook) {
+      try {
+        await hookGuard(req, res, refuse, () => svcTrig.handleHook(req, res, svcHook[1]));
+      } catch (e) {
+        // 오류의 문구에 본문 조각이 섞일 수 있어(JSON 해석 오류 등) 이름·코드만 남겨요.
+        res.failure = { name: e?.name || 'Error', ...(e?.code ? { code: e.code } : {}) };
+        if (!res.headersSent) refuse(500, 'server_error', '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      }
+      return;
+    }
+    const path = String(req.url).split('?')[0];
+    if (['GET', 'HEAD'].includes(req.method) && !path.startsWith('/api/')) {
+      if (path.startsWith('/ohabout-assets/')) {
+        try { return await serveOhaboutAsset(req, res, path.slice('/ohabout-assets/'.length)); }
+        catch (error) { return fileFail(req, res, error); }
+      }
+      const page = ohaboutRoute(path);
+      if (page || path === '/install.sh') {
+        // 요청 호스트 검증은 공개 페이지에도 적용하고, 요청에서 구한 주소는 같은 서버에 연결하는 설치 스크립트에만 씁니다.
+        let origin;
+        try { origin = originOf(req); } catch (error) {
+          res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+          return void res.end(`${error.message}\n`);
+        }
+        if (path === '/install.sh') {
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+          return void res.end(req.method === 'HEAD' ? undefined : INSTALL_SH.replace('__ORIGIN__', origin));
+        }
+        const location = legacyOhaboutPath(page, new URLSearchParams(req.url.slice(path.length + 1)));
+        if (location) {
+          res.writeHead(302, { Location: location });
+          return void res.end();
+        }
+        const html = req.method === 'HEAD' ? undefined : renderOhaboutPage({
+          ...page, info: release()?.info, approval: signupApproval(),
+        });
+        res.writeHead(200, { ...ohaboutPageHeaders, 'Content-Language': page.lang });
+        return void res.end(html);
+      }
+      const info = publicInfoPage(path, { supportEmail: contactEmail,
+        accountDeletionEnabled, accountRecoveryEnabled, feedbackKeepDays, reportKeepDays, backupDays: backupRoot ? backupKeep : 0 });
+      if (info) {
+        res.writeHead(200, publicInfoHeaders);
+        return void res.end(req.method === 'HEAD' ? undefined : info);
+      }
+    }
+    // 초대 안내와 앱 배포 파일
+    if (req.method === 'GET' && !path.startsWith('/api/')) {
+      if (path === '/invite') {
+        res.writeHead(200, invitePageHeaders);
+        return void res.end(invitePage);
+      }
+      // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
+      if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {
+        res.writeHead(200, svcOpenPageHeaders);
+        return void res.end(svcOpenPage);
+      }
+      const published = release();
+      const info = published?.info;
+      if (path === '/download/version.json' && info) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        // 분리 서명은 공백을 포함한 원본 바이트 전체를 검증합니다.
+        return void res.end(published.bytes);
+      }
+      // 배포자가 서명한 값(version.json.sig)이 있으면 내줍니다. 앱이 공개 키로 version.json 의 진위를 확인하는 데 씁니다.
+      if (path === '/download/version.json.sig' && info) {
+        const sig = join(downloadDir, 'version.json.sig');
+        let st = null;
+        try { st = statSync(sig); } catch {}
+        if (st?.isFile() && st.size > 0 && st.size <= 16 * 1024) {
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': st.size });
+          return void createReadStream(sig).pipe(res);
+        }
+      }
+      // 올려 둔 그 파일 하나만 내줍니다(다른 경로는 읽지 않음).
+      if (info && path === `/download/${info.file}`) {
+        const file = join(downloadDir, info.file);
+        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': statSync(file).size });
+        return void createReadStream(file).pipe(res);
+      }
+    }
+    // 개선 요청 첨부: 올리기(작성자 본인, 그 요청에 5개까지)와 받기(서버 관리자와 작성자). 이름은 X-File-Name 헤더(URL 인코딩)로 받습니다.
+    const feedbackRoute = String(req.url).split('?')[0].match(/^\/api\/feedback\/(\d+)\/files(?:\/([\w-]+))?$/);
+    if (feedbackRoute && ['POST', 'GET'].includes(req.method)) {
+      try {
+        const user = auth(req);
+        const fb = q.feedback.get(Number(feedbackRoute[1]));
+        // 남의 요청은 있는지도 알려 주지 않습니다(관리자는 받기만 할 수 있음).
+        if (!fb || (fb.user_id !== user.id && !(req.method === 'GET' && user.is_admin))) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+        if (req.method === 'GET' && feedbackRoute[2]) {
+          const f = q.feedbackFile.get(feedbackRoute[2], fb.id);
+          if (!f || !existsSync(feedbackPath(f))) throw new HttpError(404, 'no_file', '파일을 찾을 수 없어요.');
+          res.writeHead(200, {
+            'Content-Type': f.mime, 'Content-Length': f.size, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'",
+            'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+          });
+          return void createReadStream(feedbackPath(f)).pipe(res);
+        }
+        if (req.method === 'POST' && !feedbackRoute[2]) {
+          const { name, ext } = feedbackFileName(req.headers['x-file-name']);
+          const type = FEEDBACK_TYPES[ext];
+          if (!name || !type) throw new HttpError(415, 'bad_type', '이미지와 동영상만 올릴 수 있어요.');
+          if (q.feedbackFiles.all(fb.id).length >= FEEDBACK_LIMITS.files) throw new HttpError(409, 'too_many_files', `파일은 ${FEEDBACK_LIMITS.files}개까지 올릴 수 있어요.`);
+          const declared = Number(req.headers['content-length'] || 0);
+          const tooLarge = () => new HttpError(413, 'file_too_large', `파일 하나는 ${Math.floor(LIM.feedbackFileMax / 1024 / 1024)}MB까지 올릴 수 있어요.`);
+          if (declared > LIM.feedbackFileMax) throw tooLarge();
+          const slot = beginUpload(user.id, declared, true);
+          const id = crypto.randomBytes(16).toString('hex');
+          const tmp = join(tmpRoot, `${id}.part`);
+          let size = 0;
+          let fh = null;
+          let saved = false;
+          let head = Buffer.alloc(0);
+          let checked = false;
+          const checkHead = () => {
+            checked = true;
+            if (!type.sniff(head)) throw new HttpError(415, 'bad_type', `${name} 파일의 내용이 ${ext} 형식이 아니에요.`);
+          };
+          try {
+            fh = await open(tmp, 'wx', 0o600);
+            for await (const c of req.iterator({ destroyOnReturn: false })) {
+              size += c.length;
+              if (size > LIM.feedbackFileMax) throw tooLarge();
+              slot.add(c.length);
+              if (!checked) {
+                head = Buffer.concat([head, c.subarray(0, 16 - head.length)]);
+                if (head.length >= 16) checkHead(); // 앞부분 서명은 처음 받은 조각에서 바로 확인합니다(맞지 않으면 더 받지 않음).
+              }
+              await fh.write(c);
+            }
+            await fh.close();
+            fh = null;
+            if (!size) throw new HttpError(400, 'empty', '빈 파일은 올릴 수 없어요.');
+            if (!checked) checkHead();
+            // 동시에 올린 파일이 5개를 넘지 않게 저장 직전에 다시 셉니다.
+            requireSession(user.s_key);
+            if (q.feedbackFiles.all(fb.id).length >= FEEDBACK_LIMITS.files) throw new HttpError(409, 'too_many_files', `파일은 ${FEEDBACK_LIMITS.files}개까지 올릴 수 있어요.`);
+            const row = { id, feedback_id: fb.id };
+            mkdirSync(join(feedbackRoot, String(fb.id)), { recursive: true });
+            renameSync(tmp, feedbackPath(row));
+            q.insertFeedbackFile.run(id, fb.id, name, type.mime, size, `${fb.id}/${id}`, now());
+            saved = true;
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            return void res.end(JSON.stringify({ file: { id, name, mime: type.mime, size } }));
+          } catch (e) {
+            if (fh) await fh.close().catch(() => {});
+            rmSync(tmp, { force: true });
+            throw e;
+          } finally {
+            slot.end(saved);
+          }
+        }
+        throw new HttpError(404, 'not_found', '없는 경로예요.');
+      } catch (e) {
+        return fileFail(req, res, e);
+      }
+    }
+    const fileRoute = String(req.url).split('?')[0].match(/^\/api\/rooms\/(\d+)\/files(?:\/([\w-]+))?$/);
+    if (fileRoute && ['POST', 'GET', 'DELETE'].includes(req.method)) {
+      try {
+        const user = auth(req);
+        const roomId = Number(fileRoute[1]);
+        if (req.method === 'POST' && !fileRoute[2]) {
+          if (dmContactBlocked(visibleRoom(roomId, user.id), user.id)) throw dmUnavailable();
+          requireMember(roomId, user.id);
+          requireWritable(roomId);
+          const uploadId = String(req.headers['x-upload-id'] || '');
+          if (uploadId && !/^[0-9a-f]{64}$/.test(uploadId)) throw new HttpError(400, 'bad_upload_id', '파일 올리기 번호가 맞지 않아요.');
+          const declared = Number(req.headers['content-length'] || 0);
+          const tooLarge = () => new HttpError(413, 'file_too_large', `파일 하나는 ${Math.floor(LIM.fileMax / 1024 / 1024)}MB까지 올릴 수 있어요.`);
+          if (declared > LIM.fileMax) throw tooLarge();
+          // 사람별 횟수·총량, 붙이지 않은 파일 수, 서버 전체 저장 공간을 먼저 확인합니다(넘으면 이유를 알려 거절).
+          const lookup = () => uploadId && q.fileByUpload.get(roomId, user.id, uploadId);
+          const replay = !!lookup();
+          const slot = beginUpload(user.id, declared, false, replay);
+          const id = crypto.randomBytes(16).toString('hex');
+          const tmp = join(tmpRoot, `${id}.part`);
+          let size = 0;
+          const digest = uploadId ? crypto.createHash('sha256') : null;
+          let fh = null;
+          let saved = false;
+          try {
+            // 본문을 메모리에 모으지 않고 임시 파일에 흘려 쓰면서 크기를 셉니다. 한도를 넘으면 바로 그만 받고 지웁니다.
+            if (!replay) fh = await open(tmp, 'wx', 0o600);
+            for await (const c of req.iterator({ destroyOnReturn: false })) {
+              size += c.length;
+              if (size > LIM.fileMax) throw tooLarge();
+              slot.add(c.length);
+              digest?.update(c);
+              if (fh) await fh.writeFile(c);
+            }
+            if (fh) await fh.close();
+            fh = null;
+            if (!size) throw new HttpError(400, 'empty', '빈 파일은 올릴 수 없어요.');
+            // 내용은 앱이 파일마다 새 열쇠로 잠가 올린 것입니다. 이름과 종류는 받지 않고(글 안에 잠겨 있음) 크기만 적어 둡니다.
+            if (uploadId && uploadId !== digest.digest('hex')) throw new HttpError(409, 'upload_mismatch', '파일 올리기 번호가 내용과 맞지 않아요.');
+            const f = { id, room_id: roomId, size };
+            // 본문을 받는 사이에 방이 삭제·보관됐거나 내가 나갔을 수 있어 다시 확인합니다(없는 방의 첨부 폴더에 파일이 남지 않게).
+            // 여기부터 줄을 넣을 때까지는 기다리는 곳이 없어 그사이에 방이 바뀌지 않습니다.
+            requireSession(user.s_key);
+            if (dmContactBlocked(visibleRoom(roomId, user.id), user.id)) throw dmUnavailable();
+            requireMember(roomId, user.id);
+            requireWritable(roomId);
+            const prior = lookup();
+            if (prior && existsSync(filePath(prior))) {
+              if (!replay) rmSync(tmp, { force: true });
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+              return void res.end(JSON.stringify({ file: fileOut(prior) }));
+            }
+            if (replay || prior) throw new HttpError(409, 'file_changed', '첨부 상태가 바뀌었어요. 파일을 다시 올려 주세요.');
+            mkdirSync(join(fileRoot, String(roomId)), { recursive: true });
+            renameSync(tmp, filePath(f));
+            try {
+              q.insertFile.run(f.id, roomId, size, user.id, uploadId || null, now());
+            } catch (e) {
+              // 줄을 넣지 못했으면 옮긴 파일을 지웁니다(가리키는 줄이 없는 파일이 디스크에 남지 않게). 방이 없어서였다면 방을 찾을 수 없다고 알립니다.
+              rmSync(filePath(f), { force: true });
+              if (!q.room.get(roomId)) {
+                try { rmSync(join(fileRoot, String(roomId)), { recursive: true, force: true }); } catch {}
+                throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
+              }
+              throw e;
+            }
+            saved = true;
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            return void res.end(JSON.stringify({ file: fileOut(f) }));
+          } catch (e) {
+            if (fh) await fh.close().catch(() => {});
+            rmSync(tmp, { force: true });
+            throw e;
+          } finally {
+            slot.end(saved);
+          }
+        }
+        // 아직 글에 붙이지 않은 내 파일을 지웁니다(입력칸에서 붙인 파일을 뺄 때). 글에 붙은 파일은 글을 지울 때 함께 지워집니다.
+        if (req.method === 'DELETE' && fileRoute[2]) {
+          const f = q.file.get(fileRoute[2]);
+          if (!f || f.room_id !== roomId || f.message_id || f.uploaded_by !== user.id) throw new HttpError(404, 'no_file', '파일을 찾을 수 없어요.');
+          removeFile(f);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return void res.end(JSON.stringify({ ok: true }));
+        }
+        if (req.method === 'GET' && fileRoute[2]) {
+          const room = visibleRoom(roomId, user.id); // 방을 볼 수 있는 사람만 첨부를 받을 수 있습니다.
+          const f = q.file.get(fileRoute[2]);
+          // 아직 글에 붙이지 않은 파일은 올린 사람만 받을 수 있습니다(보내기 전에 입력칸에서 미리 보는 데 씁니다).
+          const pendingMine = f && !f.message_id && f.uploaded_by === user.id;
+          // 내가 받을 수 없는 글(방에 들어오기 전의 글, 구성원이 아닌 방의 글)에 붙은 파일은 없는 파일로 답합니다.
+          const owner = f?.message_id ? q.message.get(f.message_id) : null;
+          const mine = pendingMine || (owner && owner.room_id === roomId && canRead(owner, user.id)
+            && (isDm(room) || !q.hasBlock.get(user.id, owner.author_id)));
+          if (!f || f.room_id !== roomId || !mine || !existsSync(filePath(f))) throw new HttpError(404, 'no_file', '파일을 찾을 수 없어요.');
+          // 잠긴 바이트를 그대로 내줍니다(이름·종류는 서버가 모릅니다). X-Message-Id: 이 파일이 붙은 글(앱이 그 글을 풀어 파일의 열쇠를 찾는 데 씁니다).
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': f.size, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment', ...(f.message_id ? { 'X-Message-Id': String(f.message_id) } : {}) });
+          return void createReadStream(filePath(f)).pipe(res);
+        }
+        throw new HttpError(404, 'not_found', '없는 경로예요.');
+      } catch (e) {
+        return fileFail(req, res, e);
+      }
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    try {
+      let url;
+      try { url = new URL(req.url, 'http://x'); } catch { throw new HttpError(400, 'bad_url', '주소 형식이 맞지 않아요.'); }
+      // 종단간 암호화 전의 앱(통신 판 번호가 3보다 낮은 앱)의 요청은 받지 않고 업데이트를 알립니다.
+      // /api/health 만은 답합니다(옛 앱이 새 버전이 올라왔는지 보고 스스로 업데이트할 수 있게).
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health' && !(Number(req.headers['x-room-proto']) >= PROTO_E2EE)) throw new HttpError(426, 'update_required', UPDATE_REQUIRED);
+      const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
+      if (!route) throw new HttpError(404, 'not_found', '없는 경로예요.');
+      const params = url.pathname.match(route[1]).slice(1);
+      const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readJson(req) : {};
+      const out = await route[2](req, body, params, url, res);
+      if (res.writableEnded) return;
+      res.writeHead(200);
+      res.end(JSON.stringify(out));
+    } catch (err) {
+      const e = diskFullError(err);
+      const status = e.status || 500;
+      if (!e.status && clientGone(req, res, e)) return; // 상대가 끊은 연결
+      if (status === 500) res.failure = errInfo(e); // 요청 로그 한 줄에 함께 남깁니다.
+      if (!req.complete) drainBody(req, 8 * 1024 * 1024); // 너무 큰 본문(413)도 사유를 받을 수 있게
+      res.writeHead(status);
+      // 서버 안에서 난 오류(DB 오류 등)는 오류 이름도 내용도 싣지 않습니다(server_error 와 안내 문구만).
+      res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: e.status ? e.message : '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(e.status && e.detail ? { detail: e.detail } : {}) } }));
+    }
+  };
+  // 인증서와 키(ROOM_TLS_CERT·ROOM_TLS_KEY)가 있으면 HTTPS 로 직접 뜹니다(WebSocket 도 같은 서버라 wss 가 됨). 없으면 HTTP.
+  const server = tls ? https.createServer({ cert: readFileSync(tls.cert), key: readFileSync(tls.key) }, handler) : http.createServer(handler);
+  // 느리게 보내며 연결을 붙잡는 요청과 너무 많은 연결을 막습니다.
+  server.headersTimeout = 15e3;
+  server.requestTimeout = 300e3;
+  server.maxConnections = 2000;
+
+  // 소켓 메시지 하나의 상한: 원격 내 AI 메시지만 remoteBodyMax 까지 받고, 그 밖의 메시지는 SOCKET_MSG_MAX(64KB)를 넘으면 버립니다.
+  const wss = new WebSocketServer({ noServer: true, path: '/ws', maxPayload: Math.max(SOCKET_MSG_MAX, LIM.remoteBodyMax + 1024), verifyClient: ({ req }) => hostAllowed(req) && !browserOrigin(req) });
+  // 업그레이드 요청은 모두 /ws 의 처리기가 받습니다. /ws 가 아닌 다른 경로는 그 처리기가 400 으로 거절합니다.
+  server.on('upgrade', (req, socket, head) => {
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  });
+  server.on('clientError', (err, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); });
+  wss.on('error', () => {});
+  wss.on('connection', (ws, req) => {
+    ws.on('error', () => {}); // 잘못된 프레임(너무 큰 메시지 등)으로 서버가 죽지 않게
+    let token = null;
+    let proto = 0;
+    try {
+      const params = new URL(req.url, 'http://x').searchParams;
+      token = params.get('token');
+      proto = Number(params.get('proto')) || 0;
+    } catch {}
+    // 주소에 토큰을 실어 붙는 방식은 받지 않습니다(토큰이 서버·프록시의 접속 기록에 남음). 통신 판 3 의 앱은 아래의 첫 메시지로 인증합니다.
+    // 옛 앱(통신 판 3 미만)이 이렇게 붙으면 4401(update_required)로 닫아 로그인 화면으로 보내고, 거기서 업데이트 안내를 받게 합니다.
+    if (token) return void (proto >= PROTO_E2EE ? shut(ws, 4400, 'token_in_url') : shut(ws, 4401, 'update_required'));
+    // 새 방식: 주소에 토큰 없이 붙은 뒤 첫 메시지로 { type: 'auth', token, proto } 를 보냅니다(토큰이 프록시 접근 로그에 남지 않게).
+    // authWaitMs(5초) 안에 오지 않으면 4400(auth_timeout), 첫 메시지가 auth 가 아니면 4400(bad_handshake)으로 닫습니다.
+    // 4401 은 토큰이 틀리거나 끝난 경우에만 씁니다(앱이 4401 을 "다시 로그인"으로 처리하므로, 순서·시간 문제로 로그아웃되지 않게).
+    // 인증 전 소켓은 접속 주소마다 정해진 수까지만 받습니다(붙기만 하고 인증하지 않는 연결로 자리를 채우지 못하게).
+    const ip = clientIp(req);
+    const waiting = pendingByIp.get(ip) || 0;
+    if (waiting >= LIM.pendingSocketsPerIp) return void shut(ws, 1013, 'try_again_later');
+    pendingByIp.set(ip, waiting + 1);
+    let pending = true;
+    const release = () => {
+      if (!pending) return;
+      pending = false;
+      clearTimeout(timer);
+      const n = (pendingByIp.get(ip) || 1) - 1;
+      if (n > 0) pendingByIp.set(ip, n); else pendingByIp.delete(ip);
+    };
+    const timer = setTimeout(() => { release(); shut(ws, 4400, 'auth_timeout'); }, authWaitMs);
+    ws.once('close', release);
+    ws.once('message', (raw) => {
+      release();
+      if (raw.length > 4096) return void shut(ws, 4400, 'bad_handshake'); // 인증 메시지는 작습니다(큰 프레임 상한은 원격 메시지용)
+      let msg = null;
+      try { msg = JSON.parse(raw); } catch {}
+      if (!msg || msg.type !== 'auth' || typeof msg.token !== 'string' || !msg.token) return void shut(ws, 4400, 'bad_handshake');
+      // client·device: 기기 종류('mac'·'mobile', 없으면 세션의 값)와 이름(60자). 틀린 종류는 받지 않습니다.
+      if (msg.client !== undefined && !CLIENTS.includes(msg.client)) return void shut(ws, 4400, 'bad_client');
+      startSocket(ws, msg.token, Number(msg.proto) || proto, msg);
+    });
+  });
+  const pendingByIp = new Map(); // 접속 주소 -> 아직 인증하지 않은 소켓 수
+
+  function startSocket(ws, token, proto, hello = {}) {
+    // 종단간 암호화 전의 앱은 받지 않습니다. 4401 로 닫아 로그인 화면으로 보내고, 거기서 로그인하면 업데이트 안내를 받습니다.
+    if (!(proto >= PROTO_E2EE)) return void shut(ws, 4401, 'update_required');
+    const key = sessionKey(token);
+    const user = q.session.get(key);
+    if (!usableSession(user)) return void shut(ws, 4401, 'unauthorized');
+    // 한 사람이 여는 소켓 수를 제한합니다. 상한에 닿으면 먼저 응답이 없는(끊긴 것으로 보이는) 소켓을 정리하고,
+    // 그래도 꽉 차 있으면 새 소켓을 받지 않습니다. 가장 오래된 것을 닫는 방식은 옛 앱들이 서로 밀어내며 0.5초마다 다시 붙어서 쓰지 않습니다.
+    // 새 소켓은 바로 닫지 않고 잠시 붙잡았다가 4408 로 닫습니다(옛 앱의 재접속 간격을 늦춤).
+    const open = sockets.get(user.id);
+    if (open && open.size >= LIM.socketsPerUser) {
+      for (const old of [...open]) if (old.isAlive === false && Date.now() - (old.pingAt || 0) > 5000) { old.detach(); old.terminate(); }
+    }
+    if ((sockets.get(user.id)?.size || 0) >= LIM.socketsPerUser) {
+      setTimeout(() => shut(ws, 4408, 'too_many_connections'), LIM.socketHoldMs).unref();
+      return;
+    }
+    ws.userId = user.id;
+    ws.sid = key; // 세션 번호(토큰의 SHA-256). 로그아웃·만료 때 이 세션의 소켓을 찾아 끊습니다.
+    // 폰 소켓: 폰 세션이거나 소켓 인증이 client 'mobile' 이면. AI 상태·작업 흐름 판정과 질문 맡기에서 빠지고, 접속 표시는 그대로입니다.
+    ws.mobile = user.s_client === 'mobile' || hello.client === 'mobile';
+    const { device } = clientOf({ device: hello.device });
+    if (device && device !== user.s_device) q.setSessionDevice.run(device, key);
+    ws.pubSid = user.s_sid || ''; // 기기 목록의 세션 번호(토큰과 무관한 무작위 값). 원격 내 AI 가 기기를 가리킬 때 씁니다.
+    ws.remoteBudget = { at: 0, n: 0 };
+    ws.exp = Date.parse(touchSession(user, user.id)); // 세션 만료 시각. 지나면 이 소켓으로는 아무것도 보내지 않습니다(live).
+    ws.seenAt = Date.now(); // 마지막으로 무엇이든 받은 때(pong 포함). 폰이 앞에 있는지 볼 때 씁니다.
+    ws.background = hello.background === true; // 폰 앱이 뒤로 갔다고 알렸는지(view 의 background, 뒤에서 붙으면 인증에 함께)
+    ws.away = hello.away === true; // 기기가 자리를 비웠다고 알렸는지(presence 의 away, 붙을 때는 인증에 함께)
+    ws.activeAt = 0; // Mac 앱이 입력이 있었다고 알린 때(active)
+    ws.viewing = null;
+    ws.views = new Set(); // 앞에 있지 않은 다른 창들이 보는 방(view 의 roomIds)
+    ws.ai = new Map(); // 방마다 이 앱의 AI 상태
+    ws.aiMention = new Map(); // 방마다 이 앱의 멘션용 준비 상태
+    ws.flow = new Map(); // 방마다 이 앱의 AI 흐름 상태 { flow, taskId }
+    ws.flowAuto = new Map(); // 방마다 이 앱의 "내 AI 참여" 값('on'·'off'·'unset')
+    ws.aiWhy = new Map(); // 방마다, 꺼짐이면 그 까닭('folder'·'ai')
+    ws.progress = new Map(); // 방마다 이 앱의 AI 진행 문구
+    ws.isAlive = true;
+    ws.budget = { at: Date.now(), n: 0, ai: 0 };
+    ws.on('pong', () => { ws.isAlive = true; ws.seenAt = Date.now(); });
+    if (!sockets.has(user.id)) sockets.set(user.id, new Set());
+    sockets.get(user.id).add(ws);
+    // 접속했다는 것을 모두에게 알립니다(같은 사람이 앱을 여러 개 켜도, 쓰고 있는 기기가 처음 생길 때 한 번만).
+    syncPresence(user);
+    // 메시지 하나를 처리하다 오류가 나도(DB 오류 등) 그 소켓은 계속 받습니다. 오류는 로그 한 줄로 남기고 그 메시지만 버립니다
+    // (처리기 밖으로 던지면 처리하지 못한 오류가 되고, 그 소켓이 다음 메시지·pong 을 처리하지 못한 채 남을 수 있음).
+    ws.on('message', (raw) => {
+      try { onSocketMessage(raw); } catch (e) { logLine('error', 'socket_message_failed', { user: user.id, err: errInfo(e) }); }
+    });
+    function onSocketMessage(raw) {
+      let msg;
+      try { msg = JSON.parse(raw); } catch { return; }
+      if (!msg || typeof msg !== 'object') return;
+      if (!live(ws)) return; // 세션이 만료된 소켓이 보낸 것은 받지 않습니다.
+      ws.seenAt = Date.now();
+      // 원격 내 AI: 같은 사용자의 폰 ↔ Mac 사이 중계(따로 세는 상한). 그 밖의 메시지는 예전 상한(64KB)을 넘으면 버립니다.
+      if (msg.type === 'remote') return void relayRemote(ws, msg);
+      if (raw.length > SOCKET_MSG_MAX) return;
+      // 폰은 AI 를 돌리지 않습니다: AI 상태·흐름·진행 알림은 받지 않습니다(다른 구성원에게 폰이 AI 를 맡은 것처럼 보이지 않게).
+      if (ws.mobile && ['flow_capable', 'flow_status', 'ai_status', 'ai_progress'].includes(msg.type)) return;
+      // 이 앱이 작업 흐름을 지원한다는 알림(연결될 때 한 번). 예전 앱은 보내지 않습니다.
+      if ((msg.type === 'flow_capable' || msg.type === 'flow_status') && !ws.flowCapable) {
+        ws.flowCapable = true;
+        // 방을 먼저 읽어 둔 다른 구성원의 앱은 이 사람을 "흐름을 지원하지 않는 앱"으로 알고 있을 수 있습니다. 바뀐 것을 알립니다(예전 앱은 이 값을 무시).
+        for (const id of presenceAudience(user.id)) sendTo(id, { type: 'presence', userId: user.id, name: user.name, online: isShownOnline(user.id), flowApp: true });
+      }
+      if (msg.type === 'flow_capable') return;
+      // 자리 비움(presence)과 확인 신호(ping)에 실린 지금의 자리 비움 값은 아래 상한보다 먼저 받아요(버려지면 접속 표시가 틀린 채 남음).
+      // 알림은 syncPresence 가 모으고 1분 상한을 둬요. ping 의 away 는 놓친 presence 를 30초 안에 바로잡아요(옛 앱의 ping 에는 없음).
+      if (msg.type === 'presence' || (msg.type === 'ping' && typeof msg.away === 'boolean')) {
+        const away = msg.away === true;
+        if (away !== ws.away) { ws.away = away; syncPresence(user); }
+        if (msg.type === 'presence') return;
+      }
+      // 소켓 하나가 1초에 10번 넘게 보내면 버립니다.
+      const t = Date.now();
+      if (t - ws.budget.at > 1000) ws.budget = { at: t, n: 0, ai: 0 };
+      // AI 상태·진행 알림은 방 수만큼 한꺼번에 올 수 있어 따로 넉넉히 셉니다(다 버리면 상대에게 "꺼져 있음"으로 보임).
+      if (['ai_status', 'ai_progress', 'flow_status'].includes(msg.type)) { if (++ws.budget.ai > 400) return; }
+      else if (++ws.budget.n > 10) return;
+      // 앱이 연결이 살아 있는지 묻는 것(조용히 끊긴 연결을 앱이 알아채는 데 씁니다).
+      if (msg.type === 'ping') return void ws.send('{"type":"pong"}');
+      // Mac 앱이 최근 1분 안에 입력이 있었다는 알림: 그동안 폰 알림을 2분 미룹니다(docs/mobile-design.md 6.4).
+      if (msg.type === 'active') { if (!ws.mobile) ws.activeAt = Date.now(); return; }
+      const roomId = Number(msg.roomId);
+      if (msg.type === 'view') {
+        // background: 폰 앱이 뒤로 감(앱은 { type: 'view', roomId: null, background: true } 를 보냄). 앞에 올 때 다시 view 를 보냅니다.
+        ws.background = msg.background === true;
+        syncPresence(user);
+        const room = roomId && q.room.get(roomId);
+        ws.viewing = room && canSeeRoom(roomId, user.id) ? roomId : null; // 구성원만 방을 봅니다.
+        // 한 앱이 창 여러 개로 여러 방을 볼 수 있습니다(roomIds: 열린 모든 창의 방, 앞에 있는 창의 방은 roomId). 예전 앱은 roomId 만 보냅니다.
+        const before = ws.views || new Set();
+        const wanted = Array.isArray(msg.roomIds) ? msg.roomIds.slice(0, 20).map(Number) : [];
+        ws.views = new Set(wanted.filter((id) => Number.isSafeInteger(id) && id > 0 && id !== ws.viewing && canSeeRoom(id, user.id)));
+        // 방을 보기 시작하면, 그 방에서 지금 진행 중인 AI 줄을 바로 알려 줍니다(진행 문구는 보는 화면에만 보내므로).
+        for (const id of [ws.viewing, ...[...ws.views].filter((id) => !before.has(id))]) {
+          if (!id) continue;
+          for (const [uid, set] of sockets) {
+            for (const other of set) {
+              if (!other.progress.has(id)) continue;
+              const u = q.userById.get(uid);
+              ws.send(JSON.stringify({ type: 'event', roomId: id, event: 'ai.progress', data: { userId: uid, name: u.name, ...other.progress.get(id), active: true } }));
+              break;
+            }
+          }
+        }
+        return;
+      }
+      if (!q.member.get(roomId, user.id) || !inSpace(q.room.get(roomId)?.space_id, user.id)) return;
+      if (msg.type === 'ai_status' && ['online', 'busy', 'offline'].includes(msg.status)) {
+        // DB 쓰기와 방 전체 알림은 방마다 1초에 2번까지만 합니다(넘친 것은 1초 끝에 마지막 상태로 한 번). 알림은 상태가 실제로 바뀔 때만 갑니다.
+        // 같은 값을 다시 보낸 것도 반영합니다(방을 나갔다 다시 들어오면 DB 의 상태가 꺼짐으로 돌아가 있어서).
+        ws.ai.set(roomId, msg.status);
+        const member = q.member.get(roomId, user.id);
+        if (member && member.ai !== 'none' && aiValue(msg.mentionProvider) === member.ai && ['online', 'busy'].includes(msg.mentionStatus) && typeof msg.mentionDevice === 'string' && msg.mentionDevice.length > 0 && msg.mentionDevice.length <= 100) {
+          // bot: 새 호출 표기를 아는 앱(botMention: true 를 보냄). 옛 앱은 보내지 않아요.
+          // chain: 봇끼리 부르기(봇 글이 부른 호출)를 받는 앱(botChain: true 를 보냄, 2a). 1단계 앱은 보내지 않아요.
+          ws.aiMention.set(roomId, { provider: member.ai, device: msg.mentionDevice, status: msg.mentionStatus, bot: msg.botMention === true, chain: msg.botChain === true });
+        } else ws.aiMention.delete(roomId);
+        // 꺼짐의 까닭(#20): 아는 두 값만 받습니다. 준비됐거나 까닭을 보내지 않으면 지웁니다.
+        if (msg.status === 'offline' && ['folder', 'ai', 'limit'].includes(msg.why)) ws.aiWhy.set(roomId, msg.why);
+        else if (['online', 'busy'].includes(msg.status) && msg.why === 'manual') ws.aiWhy.set(roomId, msg.why); // 준비됐지만(또는 누른 질문만 조사 중) 남의 질문에 바로 쓰지 않음
+        else ws.aiWhy.delete(roomId);
+        throttle(`st:${user.id}:${roomId}`, 2, () => publishAiStatus(user.id, roomId));
+      }
+      // 내 AI의 흐름 상태: 아는 값만 받습니다(빈 값은 지우기). 할 일 번호는 이 방의 할 일일 때만 둡니다.
+      if (msg.type === 'flow_status' && (msg.flow === '' || msg.flow === null || msg.flow === undefined || FLOWS.includes(msg.flow))) {
+        if (msg.flow) {
+          const task = Number.isSafeInteger(msg.taskId) ? q.task.get(msg.taskId) : null;
+          // at: 이 상태(같은 할 일)가 시작된 때. 다른 구성원의 진행 줄에 "4분째"처럼 경과 시간을 보이는 데 씁니다.
+          const before = ws.flow.get(roomId);
+          const taskId = task && task.room_id === roomId ? task.id : null;
+          // [시작] 대기(3a-2)는 이 방의 할 일이고 보낸 사람이 그 할 일의 담당자일 때만 받아요(남의 할 일로 "시작 대기"를 띄우지 않게).
+          if (msg.flow === 'start_wait' && !(taskId && task.owner_id === user.id)) ws.flow.delete(roomId);
+          else {
+            ws.flow.set(roomId, { flow: msg.flow, taskId, at: before && before.flow === msg.flow && before.taskId === taskId ? before.at : now() });
+            // [시작] 대기가 새로 됨: 내 폰에 한 번 알려요. 같은 도착(사람·방·할 일·도착의 뜻)은 연결이 바뀌거나 상태가 오가도 한 번만(startPushed).
+            if (msg.flow === 'start_wait' && startPushOnce(user.id, roomId, taskId, msg.arrival)) notifyUser(user.id, 'flow_start', { roomId, roomTitle: notifyTitle(q.room.get(roomId)) });
+          }
+        } else ws.flow.delete(roomId);
+        // 함께 온 "내 AI 참여" 값(예전 앱은 보내지 않음)
+        if (['on', 'off', 'unset'].includes(msg.auto)) ws.flowAuto.set(roomId, msg.auto);
+        throttle(`fl:${user.id}:${roomId}`, 2, () => publishFlow(user.id, roomId));
+      }
+      // AI 진행 상황은 저장하지 않고 그 순간만 방에 알립니다(대화 전문은 보내지 않음).
+      if (msg.type === 'ai_progress') {
+        // review: 조사가 끝나고 사람이 답을 확인하는 중(문구가 아니라 종류로 구분)
+        // questionId: 지금 조사하는 질문(있을 때만). 바로 쓰지 않는 방에서 어느 질문을 조사 중인지 화면이 가리는 데 씁니다.
+        if (msg.active) ws.progress.set(roomId, { label: clean(msg.label, 60), review: !!msg.review, ...(Number.isSafeInteger(msg.questionId) && msg.questionId > 0 ? { questionId: msg.questionId } : {}) });
+        else ws.progress.delete(roomId);
+        // 방마다 1초에 5번까지만 알립니다(넘친 것은 1초 끝에 마지막 문구로 한 번).
+        throttle(`pg:${user.id}:${roomId}`, 5, () => {
+          // 다른 앱에서 아직 조사 중이면 그 진행 문구를 이어서 보여 줍니다.
+          let cur = ws.progress.get(roomId);
+          if (!cur) for (const other of sockets.get(user.id) || []) if (other.progress.has(roomId)) cur = other.progress.get(roomId);
+          broadcastViewers(roomId, 'ai.progress', { userId: user.id, name: user.name, label: cur?.label || '', review: !!cur?.review, active: !!cur, ...(cur?.questionId ? { questionId: cur.questionId } : {}) });
+        });
+      }
+      if (msg.type === 'typing') {
+        broadcastViewers(roomId, 'typing', { userId: user.id, name: user.name, stop: !!msg.stop });
+      }
+    }
+    // 소켓을 목록에서 뺍니다(닫힐 때, 또는 응답 없는 소켓을 정리할 때). 두 번 불려도 한 번만 합니다.
+    let detached = false;
+    ws.detach = () => {
+      if (detached) return;
+      detached = true;
+      const set = sockets.get(user.id);
+      set?.delete(ws);
+      if (set && set.size === 0) sockets.delete(user.id);
+      // 이 앱이 맡고 있던 방의 AI 상태만 다시 계산해 알립니다.
+      for (const roomId of ws.ai.keys()) publishAiStatus(user.id, roomId);
+      // 이 앱이 알리던 흐름 상태를 지웁니다(다른 앱이 알린 값이 없으면 방에 "없음"으로 알림).
+      for (const roomId of ws.flow.keys()) publishFlow(user.id, roomId);
+      for (const roomId of ws.progress.keys()) broadcastViewers(roomId, 'ai.progress', { userId: user.id, name: user.name, label: '', active: false });
+      if (!ws.mobile) sendMacStatus(user.id);
+      if (!sockets.has(user.id)) q.setAllOffline.run(user.id);
+      syncPresence(user);
+    };
+    ws.on('close', ws.detach);
+    ws.send(JSON.stringify({ type: 'hello', user: selfUser(user), blockedUserIds: q.blockIds.all(user.id).map((row) => row.userId) }));
+    // 원격 내 AI: 폰에는 붙을 때 한 번 내 Mac 목록을, Mac 이 붙으면 그 사용자의 폰들에 바뀐 목록을 알립니다.
+    if (ws.mobile) sendMacStatus(user.id, ws);
+    else sendMacStatus(user.id);
+  }
+
+  // ---------- 원격 내 AI 중계(docs/remote-ai.md)
+  // 폰(client 'mobile')이 보낸 { type: 'remote', id, toSid?, body } 는 같은 사용자의 Mac 소켓 하나(toSid 가 있으면 그 세션, 없으면 가장 최근에 쓴 Mac)로,
+  // Mac 이 보낸 것은 같은 사용자의 폰 소켓(toSid 가 있으면 그 세션만, 없으면 모든 폰)으로 넘깁니다. 다른 사람에게는 절대 넘기지 않습니다.
+  // body 는 그 사용자 자신의 공개 열쇠로 잠긴 값이라 서버는 풀 수 없고, 저장하거나 기록에 남기지 않습니다(오류 기록에도 body 를 싣지 않음).
+  // 넘길 수 없으면 보낸 소켓에 { type: 'remote_error', id, code } 를 돌려줍니다(code: bad_request·too_big·rate_limited·offline·busy).
+  const remoteBytes = new Map(); // userId -> { at, n } 10초 동안 넘긴 body 의 양
+  const REMOTE_ID = /^[A-Za-z0-9_-]{8,64}$/;
+  const SID = /^[0-9a-f]{24}$/;
+  function relayRemote(ws, msg) {
+    const id = typeof msg.id === 'string' && REMOTE_ID.test(msg.id) ? msg.id : null;
+    const fail = (code) => { if (live(ws)) ws.send(JSON.stringify({ type: 'remote_error', id, code })); };
+    if (!id || typeof msg.body !== 'string' || !msg.body || (msg.toSid !== undefined && msg.toSid !== null && !(typeof msg.toSid === 'string' && SID.test(msg.toSid)))) return fail('bad_request');
+    if (msg.body.length > LIM.remoteBodyMax) return fail('too_big');
+    const t = Date.now();
+    if (t - ws.remoteBudget.at > 1000) ws.remoteBudget = { at: t, n: 0 };
+    if (++ws.remoteBudget.n > LIM.remotePerSecond) return fail('rate_limited');
+    let used = remoteBytes.get(ws.userId);
+    if (!used || t - used.at > 10e3) remoteBytes.set(ws.userId, (used = { at: t, n: 0 }));
+    if (used.n + msg.body.length > LIM.remoteBytesPer10s) return fail('rate_limited');
+    const mine = [...(sockets.get(ws.userId) || [])].filter((o) => o !== ws && o.mobile !== ws.mobile && o.readyState === 1 && o.exp > t);
+    let targets = msg.toSid ? mine.filter((o) => o.pubSid === msg.toSid) : mine;
+    // 폰 → Mac: Mac 한 대에만(지정이 없으면 가장 최근에 입력이 있었거나 무엇이든 보낸 Mac)
+    if (ws.mobile && targets.length > 1) targets = [targets.reduce((a, b) => (Math.max(b.activeAt || 0, b.seenAt || 0) > Math.max(a.activeAt || 0, a.seenAt || 0) ? b : a))];
+    if (!targets.length) return fail('offline');
+    const open = targets.filter((o) => o.bufferedAmount <= LIM.remoteQueueBytes);
+    if (!open.length) return fail('busy');
+    used.n += msg.body.length;
+    const text = JSON.stringify({ type: 'remote', id, fromSid: ws.pubSid, body: msg.body });
+    for (const o of open) if (live(o)) o.send(text);
+  }
+  // 그 사용자의 Mac 목록: 기기 목록(끝나지 않은 Mac 세션)과 지금 붙어 있는지. 붙은 소켓이 있으면 마지막 입력 시각(activeAt)도 함께.
+  function macList(userId) {
+    const open = [...(sockets.get(userId) || [])].filter((o) => !o.mobile && o.readyState === 1);
+    return q.userSessions.all(userId, now()).filter((s) => s.client !== 'mobile').slice(0, 20).map((s) => {
+      const here = open.filter((o) => o.pubSid === s.sid);
+      const activeAt = Math.max(0, ...here.map((o) => o.activeAt || 0));
+      return { sid: s.sid, device: s.device || '', online: here.length > 0, lastSeen: s.last_seen || s.created_at, ...(activeAt ? { activeAt } : {}) };
+    });
+  }
+  // only: 그 소켓에만(폰이 막 붙었을 때). 없으면 그 사용자의 모든 폰 소켓에.
+  function sendMacStatus(userId, only = null) {
+    const phones = only ? [only] : [...(sockets.get(userId) || [])].filter((o) => o.mobile);
+    if (!phones.length) return;
+    const text = JSON.stringify({ type: 'mac_status', macs: macList(userId) });
+    for (const o of phones) if (live(o)) o.send(text);
+  }
+
+  // ---------- 백업 ----------
+  // 하루에 한 번 DB 를 backups/rooms-<날짜>.db 로 복사합니다. backupKeep일 지난 사본은 정기 점검 때 정리합니다.
+  // 한국 시각 새벽 4시에 만들고, 날짜 이름도 새벽 4시에 바뀝니다(backupDay). 서버를 켤 때(듣기 시작한 뒤) 오늘 사본이 없으면 그때 만듭니다.
+  // 사본은 작업 스레드(backupWorker.js)가 따로 연 연결로 만들어 서버를 멈추지 않고, 만든 뒤 무결성을 확인합니다.
+  // 사본에는 글의 잠긴 본문이 그대로 들어 있습니다(서버가 대화의 원본을 보관하므로, 사본으로 되돌려도 대화를 잃지 않게). 첨부 폴더(files/)는
+  // 같은 작업 스레드가 <백업 폴더>/files/ 로 새 파일만 복사하고, 줄이 사라진 첨부(글 지움·방 삭제)는 backupKeep 일 뒤에 그 사본도 지웁니다.
+  const backupRoot = backupDir === undefined ? (dbPath === ':memory:' ? '' : join(dirname(dbPath), 'backups')) : (backupDir || '');
+  // 만들다 만 사본(.tmp, .tmp-journal)을 지웁니다. 실패한 백업이 디스크를 차지한 채 남지 않게, 백업 전과 실패한 뒤에 부릅니다.
+  function cleanBackupTmp() {
+    try {
+      for (const item of readdirSync(backupRoot, { withFileTypes: true })) {
+        if (item.isFile() && /^rooms-\d{4}-\d{2}-\d{2}\.db\.tmp(-journal)?$/.test(item.name)) {
+          rmSync(join(backupRoot, item.name), { force: true });
+        }
+      }
+    } catch {}
+  }
+  let backupRunning = null; // 지금 만드는 중인 백업(끝나면 null)
+  let backupChain = Promise.resolve(); // 백업은 한 번에 하나씩 차례로 합니다.
+  let backupWorker = null;
+  function runBackupWorker(tmp, file, day, create) {
+    return new Promise((resolve) => {
+      const w = new Worker(new URL('./backupWorker.js', import.meta.url), { workerData: { dbPath, tmp, file, filesDir: fileRoot, filesBackup: join(backupRoot, 'files'), day, keepDays: backupKeep, minFree: LIM.minFreeBytes, create } });
+      backupWorker = w;
+      w.unref();
+      let done = false;
+      const finish = (r) => { if (!done) { done = true; backupWorker = null; resolve(r); } };
+      w.once('message', finish);
+      w.once('error', (e) => finish({ ok: false, error: String(e?.message || e) }));
+      w.once('exit', (code) => finish({ ok: false, error: `백업 작업이 끝났어요(코드 ${code}).` }));
+    });
+  }
+  async function backupOnce(day) {
+    const file = join(backupRoot, `rooms-${day}.db`);
+    try {
+      mkdirSync(backupRoot, { recursive: true, mode: 0o700 });
+      cleanBackupTmp();
+      const create = !existsSync(file);
+      const t0 = performance.now();
+      const r = await runBackupWorker(`${file}.tmp`, file, day, create);
+      if (r.check) backupState.check = r.check;
+      if (!r.ok) throw new Error(r.error || '백업을 만들지 못했어요.');
+      if (create) {
+        logLine('info', 'backup_done', { day, ms: Math.round(performance.now() - t0), check: r.check, ...(r.files ? { files: r.files.copied, filesMarked: r.files.marked, filesRemoved: r.files.removed } : {}) });
+      }
+      backupState.lastAt = r.lastAt;
+      backupState.error = r.files?.error || '';
+      if (backupState.error) logLine('error', 'backup_files_failed', { day, err: backupState.error });
+      return file;
+    } catch (e) {
+      cleanBackupTmp();
+      backupState.error = String(e.message || e);
+      logLine('error', 'backup_failed', { day, err: errInfo(e) });
+      return null;
+    }
+  }
+  // 당일 사본이 있으면 새로 만들지 않고 보존 기간만 확인합니다.
+  function backupNow(day = backupDay()) {
+    if (!backupRoot || !Number.isFinite(backupDateMs(day))) return Promise.resolve(null);
+    const run = backupChain.then(() => backupOnce(day));
+    backupChain = run.then(() => {}, () => {});
+    backupRunning = run;
+    run.finally(() => { if (backupRunning === run) backupRunning = null; }).catch(() => {});
+    return run;
+  }
+  // 새벽 4시(KST)마다 백업합니다. 서버를 켜면 듣기 시작한 뒤에 오늘 사본이 없을 때만 만듭니다(듣기 전에 하면 큰 DB 에서 시작이 늦어져 배포 확인이 실패함).
+  let backupTimer = null;
+  function scheduleBackup() {
+    if (!backupRoot) return;
+    backupTimer = setTimeout(() => { backupNow(); scheduleBackup(); }, untilBackupMs());
+    backupTimer.unref();
+  }
+  server.once('listening', () => { if (backupRoot) { backupNow(); scheduleBackup(); } });
+
+  // 서버는 잠긴 글과 첨부를 방이 삭제될 때까지 보관합니다(docs/e2ee-design.md 0절). 내용을 지우는 경우는
+  // 글쓴이의 글 지우기(editMessage), 방 삭제(deleteRoom·purgeEmpty), 그리고 아래의 1:1 대화 나가기뿐입니다.
+  // 1:1 대화에서 두 사람 모두 나가(시작점을 올려) 아무도 읽을 수 없게 된 글의 내용과 첨부를 지웁니다. 한 사람만 나갔으면 상대가 볼 수 있어 남깁니다.
+  // 부르는 쪽이 트랜잭션 안에서 부르고, 돌려받은 첨부 파일 경로는 커밋된 뒤에 지웁니다(removeRoomFiles. DB 가 되돌려졌는데 파일만 사라지지 않게).
+  function dropUnreadable(roomId) {
+    const paths = [];
+    for (const { id } of q.unreadable.all(roomId)) {
+      for (const f of q.filesOfMessage.all(id)) {
+        if (!f.size) continue;
+        paths.push(filePath(f));
+        q.dropFileContent.run(f.id);
+      }
+      q.dropContent.run(id);
+      q.dropReceipts.run(id);
+    }
+    return paths;
+  }
+  // 옛 앱이 받았다고 알린 글들을 적습니다. 본인 몫만 적히고(userId 는 로그인한 사람), 받을 수 없는 글·지금 판이 아닌 확인은 버립니다. 지우는 것은 없습니다.
+  function confirmDelivery(userId, items) {
+    const ids = [];
+    tx(() => {
+      const at = now();
+      for (const it of items) {
+        const [id, rev] = Array.isArray(it) ? it : [];
+        if (!Number.isSafeInteger(id) || !Number.isSafeInteger(rev) || id <= 0 || rev < 0) continue;
+        if (!q.ackable.get({ $me: userId, $id: id, $rev: rev })) continue;
+        q.putReceipt.run(id, userId, rev, at);
+        ids.push(id);
+      }
+    });
+    return ids.length;
+  }
+
+  // 끝낸 지 feedbackKeepDays 일이 지난 개선 요청의 첨부를 지웁니다(요청 글과 GitLab 이슈는 그대로. 동영상이 쌓여 디스크를 채우지 않게).
+  function dropOldFeedbackFiles(at = Date.now()) {
+    q.markDoneAt.run(new Date(at).toISOString());
+    if (!(feedbackKeepDays > 0)) return 0;
+    const rows = q.oldFeedbackFiles.all(new Date(at - feedbackKeepDays * DAY_MS).toISOString());
+    for (const x of rows) {
+      try { rmSync(feedbackPath(x), { force: true }); } catch {}
+      q.deleteFeedbackFile.run(x.id);
+    }
+    return rows.length;
+  }
+  // first: 서버를 켤 때 한 번(듣기 전). 그때는 백업을 하지 않습니다(듣기 시작한 뒤에 따로 함).
+  const purge = (first = false) => {
+    passwordRecovery?.purge();
+    for (const record of pendingAccountDeletions.values()) applyDeletionRequest(record);
+    const accountFiles = drainAccountDeletionFiles(db, fileRoot, feedbackRoot);
+    if (accountFiles.pending) logLine('warn', 'account_deletion_files_pending', { pending: accountFiles.pending });
+    for (const f of q.staleFiles.all(new Date(Date.now() - 864e5).toISOString())) removeFile(f); // 올리고 하루 넘게 글에 붙지 않은 파일
+    q.purgeFailures.run(new Date(Date.now() - 864e5).toISOString());
+    q.purgeSessions.run(now());
+    q.purgeInviteLinks.run(isoAt(clock() - INVITE_LINK_RETENTION_MS));
+    for (const [ip, list] of signupTimes) if (!list.some((x) => Date.now() - x < SIGNUP_WINDOW_MS)) signupTimes.delete(ip);
+    const t = Date.now();
+    for (const [key, c] of counters) if (t - c.at >= 60e3) counters.delete(key);
+    for (const [key, g] of gates) if (!g.timer && t - g.at >= 1000) gates.delete(key);
+    for (const [id, u] of uploads) if (!u.inflight && !u.list.some((x) => t - x.at < 3600e3)) uploads.delete(id);
+    for (const [email, at] of lockNoted) if (t - at > 600e3) lockNoted.delete(email);
+    q.purgeKnownLogins.run(new Date(t - 90 * DAY_MS).toISOString()); // 90일 동안 로그인하지 않은 접속 주소는 잊습니다.
+    dropOldFeedbackFiles();
+    q.purgeReports.run(isoAt(clock() - reportKeepDays * DAY_MS));
+    q.purgeBotCalls.run(isoAt(clock() - BOT_CALLS_DAYS * DAY_MS)); // 봇 사용 기록은 90일만(새 호출이 없어도 매시 정리)
+    // 새벽 4시 백업이 실패했거나 그때 서버가 꺼져 있었으면, 매시 정리 때 다시 해 봅니다(오늘 사본이 있으면 아무것도 하지 않음).
+    if (!first && backupRoot && !backupRunning) backupNow();
+  };
+  // 시작 때의 정리가 쓰지 못해도(디스크 가득 등) 서버는 떠서 읽기·실시간 연결을 이어 갑니다(재시작을 되풀이하지 않게).
+  try { purge(true); } catch (e) { logLine('error', 'purge_failed', { err: errInfo(e) }); }
+  try { if (resetChat) resetChatOnce(); } catch (e) { logLine('error', 'chat_reset_failed', { err: errInfo(e) }); }
+  try { if (purgeEmptyRooms) purgeEmpty(); } catch (e) { logLine('error', 'empty_rooms_purge_failed', { err: errInfo(e) }); }
+  const purgeTimer = setInterval(() => { try { purge(); } catch (e) { logLine('error', 'purge_failed', { err: errInfo(e) }); } }, 3600e3);
+  purgeTimer.unref();
+  // 서버 자체 감시: DB 에 쓰지 못하는 상태가 이어지면(디스크 고장·파일 잠김) 떠 있기만 하고 아무것도 저장하지 못하는 상태로 남지 않게 onFatal 을 부릅니다.
+  // 운영(아래 시작 부분)에서는 프로세스를 끝내고, 컨테이너의 재시작 정책(--restart unless-stopped)이 다시 띄웁니다.
+  let watchFailed = 0;
+  const watchTimer = setInterval(() => {
+    const r = probeDb();
+    if (r.ok) { watchFailed = 0; return; }
+    // 디스크가 가득 차서 쓰지 못하는 것은 다시 띄워도 낫지 않고, 끝내면 읽기·실시간 연결까지 끊깁니다. 이때는 끝내지 않고 507 로 거절하며 버팁니다.
+    const full = r.full || diskFree(true) < LIM.minFreeBytes;
+    watchFailed = full ? 0 : watchFailed + 1;
+    logLine('error', 'db_probe_failed', { count: watchFailed, of: watchFails, err: r.error, ...(full ? { disk_full: true } : {}) });
+    if (!full && watchFailed >= watchFails && onFatal) onFatal('db_write_failed');
+  }, watchMs);
+  watchTimer.unref();
+  // 판정 기한을 주기적으로 확인합니다(기본 1분).
+  // 게임 마감 타이머를 DB 에서 다시 걸어요(서버를 다시 켜도 진행 중인 게임의 마감이 이어지게).
+  try { games.restoreTimers(); } catch (e) { logLine('error', 'game_timers_failed', { err: errInfo(e) }); }
+  const dueTimer = setInterval(() => { try { checkDue(); } catch (e) { logLine('error', 'due_check_failed', { err: errInfo(e) }); } }, dueCheckMs);
+  dueTimer.unref();
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      // 아직 인증하지 않은 소켓(userId 없음)은 인증 대기 시간이 따로 닫습니다.
+      if (!ws.isAlive && ws.userId) { ws.terminate(); continue; }
+      ws.isAlive = false;
+      ws.pingAt = Date.now();
+      ws.ping();
+    }
+  }, 30000);
+  // 열려 있는 소켓의 세션이 아직 유효한지 주기적으로 확인합니다(기본 30초).
+  const sessionTimer = setInterval(() => { try { checkSessions(); } catch (e) { logLine('error', 'session_check_failed', { err: errInfo(e) }); } }, sessionCheckMs);
+  sessionTimer.unref();
+  const gitlabTimer = setInterval(() => { gitlabTick().catch((e) => logLine('error', 'gitlab_tick_failed', { err: errInfo(e) })); }, gitlabTickMs);
+  gitlabTimer.unref();
+  // 서비스 봇 대기열 정리(임대 끝·24시간 만료·오래된 기록)와 예약 평가(svcTriggers.js tick). 표지가 꺼져 있어도 남은 줄은 정리해요.
+  const svcTick = (t = clock()) => tx(() => { svc.sweep(t); svcTrig.tick(t); });
+  const svcTimer = setInterval(() => { try { svcTick(); } catch (e) { logLine('error', 'svc_tick_failed', { err: errInfo(e) }); } }, svcTickMs);
+  svcTimer.unref();
+
+  return {
+    server, db, eraseAccount, gitlabTick, checkDue, checkSessions, backupNow, purge, purgeEmpty, dropOldFeedbackFiles, probeDb, encrypted,
+    svcTick, // 시험용: 서비스 봇 대기열 정리를 지금 시각(또는 준 시각)으로 한 번 돌려요
+    svcConnect, // 공급자 모듈·시험이 부르는 외부 연결 바탕(saveConnection·receive·linkIdentity 등)
+    restoreGameTimers: () => games.restoreTimers(), // 시험용: DB 의 마감으로 게임 타이머를 다시 걸어요(서버를 켤 때와 같은 길)
+    gameMemory: () => games.memoryStats(), // 시험용: 게임이 메모리에 둔 맡기·타이머·행동 속도·씨앗 약속의 수
+    // 지금 만드는 백업이 끝날 때까지 기다립니다(시험용).
+    backupIdle: () => backupChain,
+    close: () => new Promise((r) => {
+      issueStopping = true;
+      clearInterval(heartbeat); clearInterval(purgeTimer); clearInterval(dueTimer); clearInterval(sessionTimer); clearInterval(gitlabTimer); clearInterval(svcTimer);
+      clearInterval(watchTimer); clearInterval(loopTimer); clearTimeout(backupTimer); loopDelay.disable();
+      games.close();
+      // 백업 작업 스레드가 DB 를 쥔 채 남지 않게, 끝난 뒤에 닫았다고 알립니다(바로 같은 DB 를 다시 열 때 database is locked 가 나지 않게).
+      const worker = backupWorker ? backupWorker.terminate().catch(() => {}) : Promise.resolve();
+      for (const g of gates.values()) if (g.timer) clearTimeout(g.timer);
+      for (const t of pushTimers) clearTimeout(t);
+      pushTimers.clear();
+      for (const t of presenceWait.values()) clearTimeout(t);
+      presenceWait.clear();
+      // 업그레이드된 소켓은 HTTP 종료 콜백과 별도로 닫힙니다. DB를 쓰는 detach까지 기다립니다.
+      const socketsClosed = [wss].map(wsServer => new Promise(resolve => wsServer.close(resolve)));
+      for (const c of wss.clients) c.terminate();
+      server.close(() => {
+        Promise.allSettled([worker, externalErasureJob, ...socketsClosed]).then(() => { deletionJournal?.close(); r(); });
+      });
+    }),
+  };
+}
+
+// 환경 변수를 읽어 서버 설정으로 바꿉니다. 잘못 적은 값은 조용히 넘기지 않고 오류로 멈춥니다
+// (예: ROOM_FILES_MAX_MB=abc 면 상한이 꺼지고, TRUST_PROXY=true 면 0 으로 읽혀 꺼지던 문제).
+export function configFromEnv(env = process.env) {
+  const bad = (name, why) => new Error(`환경 변수 ${name} 의 값이 올바르지 않아요: "${env[name]}" (${why})`);
+  const num = (name, def, { min = 0, integer = true } = {}) => {
+    const raw = env[name];
+    if (raw === undefined || raw === '') return def;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < min || (integer && !Number.isInteger(n))) throw bad(name, `${min} 이상의 ${integer ? '정수' : '숫자'}여야 해요.`);
+    return n;
+  };
+  const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  // 인증서·키는 둘 다 있거나 둘 다 없어야 합니다. 하나만 있거나 빈 값이면 HTTP 로 조용히 뜨지 않고 멈춥니다.
+  const tlsNamed = env.ROOM_TLS_CERT !== undefined || env.ROOM_TLS_KEY !== undefined;
+  if (tlsNamed && !(env.ROOM_TLS_CERT && env.ROOM_TLS_KEY)) {
+    throw new Error('ROOM_TLS_CERT와 ROOM_TLS_KEY에는 둘 다 파일 경로를 적어야 해요(하나만 있거나 빈 값이면 HTTPS로 뜰 수 없어요). HTTP로 실행하려면 두 줄을 모두 지워 주세요.');
+  }
+  if (!['', '0', '1'].includes(env.ROOM_BACKUP ?? '')) throw bad('ROOM_BACKUP', '0(끔)이나 1(켬)이어야 해요.');
+  if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_DELETION ?? '')) throw bad('ROOM_ACCOUNT_DELETION', '0(끔)이나 1(켬)이어야 해요.');
+  if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_RECOVERY ?? '')) throw bad('ROOM_ACCOUNT_RECOVERY', '0(끔)이나 1(켬)이어야 해요.');
+  if (env.ROOM_ACCOUNT_RECOVERY === '1' && env.MAIL_TRANSPORT !== 'ses') {
+    throw bad('ROOM_ACCOUNT_RECOVERY', '계정 복구에는 MAIL_TRANSPORT=ses가 필요해요.');
+  }
+  if (!['', 'errors', 'changes', 'all'].includes(env.ROOM_LOG_REQUESTS ?? '')) throw bad('ROOM_LOG_REQUESTS', 'errors·changes·all 가운데 하나여야 해요.');
+  if (!['', '0', '1'].includes(env.ROOM_PURGE_EMPTY ?? '')) throw bad('ROOM_PURGE_EMPTY', '0(모두 나간 채널을 지우지 않음)이나 1(서버를 켤 때 지움, 기본)이어야 해요.');
+  if (!['', '0', '1'].includes(env.PUBLIC_MODE ?? '')) throw bad('PUBLIC_MODE', '0(사내망)이나 1(인터넷에 열린 서버)이어야 해요.');
+  if (!['', '0', '1'].includes(env.ROOM_SERVICE_BOTS ?? '')) throw bad('ROOM_SERVICE_BOTS', '0(서비스 봇 끔, 기본)이나 1(켬)이어야 해요.');
+  if (!['', 'ses', 'log'].includes(env.MAIL_TRANSPORT ?? '')) throw bad('MAIL_TRANSPORT', 'ses(AWS SES)나 log(개발용, 서버 로그에 남김)여야 해요.');
+  if (!['', '0', '1'].includes(env.SIGNUP_CODE ?? '')) throw bad('SIGNUP_CODE', '0(가입 확인 번호 끔, 개발·시험용)이나 1(켬)이어야 해요.');
+  if (env.MAIL_TRANSPORT === 'ses' && !/^(?:[^<>@\s][^<>@]*<)?[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>?$/.test(String(env.MAIL_FROM || '').trim())) {
+    throw new Error(`MAIL_TRANSPORT=ses 로 이메일을 보내려면 보내는 주소(MAIL_FROM, 예: ohabout <no-reply@example.com>)를 적어야 해요: "${env.MAIL_FROM ?? ''}"`);
+  }
+  // 가입 확인 번호: 메일 발송 설정이 있으면 켜집니다(SIGNUP_CODE=0 이면 끔). 메일 설정이 없는 사내 서버는 지금처럼 확인 번호 없이 가입합니다.
+  // SIGNUP_CODE=1 인데 메일 설정이 없으면 번호를 보낼 수 없으므로 멈춥니다. 공개 모드는 아래 publicModeProblem 이 ses 와 확인 번호를 요구합니다.
+  const mail = { transport: env.MAIL_TRANSPORT || '', from: String(env.MAIL_FROM || '').trim(), region: env.AWS_REGION || 'ap-northeast-2' };
+  const signupCode = env.SIGNUP_CODE === '0' ? false : env.SIGNUP_CODE === '1' || !!mail.transport;
+  if (signupCode && !mail.transport) throw new Error('SIGNUP_CODE=1 이면 확인 번호를 보낼 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요.');
+  // 더는 쓰지 않는 설정: 적혀 있어도 읽지 않고(값이 무엇이든 아무것도 지우지 않음), 시작할 때 한 줄 알립니다.
+  const unused = ['ROOM_KEEP_DAYS', 'ROOM_ACK_REQUIRE'].filter((name) => env[name] !== undefined && env[name] !== '');
+  const filesMaxMb = num('ROOM_FILES_MAX_MB', null, { min: 1, integer: false });
+  num('ROOM_DEPLOY_BACKUP_KEEP_DAYS', 14, { min: 1 });
+  // 폰 앱 출처: 쉼표로 적은 출처만 받습니다(비우면 기본값). 출처는 "scheme://host[:port]" 모양만(경로 없이).
+  const appOrigins = env.APP_ORIGINS === undefined || env.APP_ORIGINS === '' ? DEFAULT_APP_ORIGINS : list(env.APP_ORIGINS);
+  for (const o of appOrigins) if (!/^[a-z][a-z0-9+.-]*:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o)) throw bad('APP_ORIGINS', `출처는 capacitor://localhost 처럼 경로 없이 적어야 해요: ${o}`);
+  const push = pushConfigFromEnv(env);
+  const dbPath = env.ROOM_DB || new URL('../data/rooms-v2.db', import.meta.url).pathname;
+  // 공개 모드: 빠진 설정이 있으면 시작하지 않습니다(--check 도 같은 이유로 멈춤).
+  const publicMode = env.PUBLIC_MODE === '1';
+  if (publicMode) {
+    const why = publicModeProblem({ trustProxy: num('TRUST_PROXY', 0), trustedProxies: list(env.TRUSTED_PROXY_IPS), publicUrl: env.PUBLIC_URL || '', mailTransport: mail.transport, mailFrom: mail.from, signupCode });
+    if (why) throw new Error(why);
+  }
+  return {
+    port: num('PORT', 4610, { min: 1 }),
+    host: env.HOST || '0.0.0.0',
+    dbPath,
+    unused,
+    options: {
+      dbPath,
+      downloadDir: env.ROOM_DOWNLOADS || new URL('../downloads', import.meta.url).pathname,
+      tls: tlsNamed ? { cert: env.ROOM_TLS_CERT, key: env.ROOM_TLS_KEY } : null,
+      allowedDomain: env.ALLOWED_DOMAIN || '',
+      publicMode,
+      accountDeletionEnabled: env.ROOM_ACCOUNT_DELETION === '1',
+      accountRecoveryEnabled: env.ROOM_ACCOUNT_RECOVERY === '1',
+      supportEmail: readSupportEmail(env.ROOM_SUPPORT_EMAIL),
+      reportKeepDays: num('ROOM_REPORT_KEEP_DAYS', REPORT_KEEP_DAYS, { min: 1 }),
+      signupCode,
+      mail, // 메일 발송 설정({ transport, from, region }). 시작할 때 createMailer 로 만듭니다(--check 는 만들지 않음).
+      publicEmailDomains: list(env.PUBLIC_EMAIL_DOMAINS),
+      trustProxy: num('TRUST_PROXY', 0), // 앞에 둔 프록시 수
+      trustedProxies: list(env.TRUSTED_PROXY_IPS), // 프록시의 접속 주소(비우면 127.0.0.1·::1)
+      publicUrl: env.PUBLIC_URL || '',
+      allowedHosts: list(env.ALLOWED_HOSTS),
+      filesDir: env.ROOM_FILES || '',
+      limits: filesMaxMb === null ? {} : { filesTotalBytes: filesMaxMb * 1024 * 1024 },
+      backupDir: env.ROOM_BACKUP === '0' ? '' : (env.ROOM_BACKUP_DIR || undefined),
+      backupKeep: num('ROOM_BACKUP_KEEP', 14, { min: 1 }),
+      // 요청 로그: 기본은 5xx·느린 요청과 바꾸는 요청(changes). all 이면 읽는 요청까지 모두.
+      requestLog: env.ROOM_LOG_REQUESTS || 'changes',
+      // 서버를 켤 때 모두 나가서 구성원이 없는, 보관되지 않은 방(1:1 대화 제외)을 지울지. 0 이면 지우지 않고 그대로 둡니다.
+      purgeEmptyRooms: env.ROOM_PURGE_EMPTY !== '0',
+      // 한 번만 하는 채팅 자료 초기화(resetChatOnce): 배포 스크립트가 그 판에서만 ROOM_RESET_CHAT=20261117 을 넘깁니다.
+      resetChat: env.ROOM_RESET_CHAT === '20261117',
+      gitlab: gitlabConfig({ url: env.GITLAB_URL, project: env.GITLAB_PROJECT, token: env.GITLAB_TOKEN, erasureToken: env.GITLAB_FEEDBACK_ERASURE_TOKEN }),
+      github: githubConfig({ repo: env.GITHUB_REPO, token: env.GITHUB_TOKEN, erasureToken: env.GITHUB_FEEDBACK_ERASURE_TOKEN }),
+      appOrigins,
+      // 서비스 봇 v2(server/src/svcBots.js): 출시 전까지 운영은 끔(기본). 시험 서버만 ROOM_SERVICE_BOTS=1.
+      serviceBots: env.ROOM_SERVICE_BOTS === '1',
+      // 서비스 봇 외부 연결 바탕(svcConnect.js): 공급자 PR 이 모두 들어올 때까지 운영은 끔. ROOM_SVC_KEY_ROTATE: 값을 바꿔 띄우면 서버 보관 열쇠를 한 번 바꿔요.
+      svcConnectors: env.ROOM_SVC_CONNECTORS === '1',
+      svcKeyRotate: env.ROOM_SVC_KEY_ROTATE || '',
+      // 꽂을 공급자(svcConnect.js). 하위 표지: ROOM_SVC_GITHUB·ROOM_SVC_GITLAB·ROOM_SVC_JIRA·ROOM_SVC_SLACK·ROOM_SVC_GOOGLE=0 이면 그 연결을 꺼요(기본 켬, 외부 연결 표지가 켜져 있을 때만 쓰임).
+      svcProviders: [
+        ...(env.ROOM_SVC_GITHUB === '0' ? [] : [createGithubProvider()]),
+        // ROOM_SVC_ALLOW_LOCAL=1: 시험·개발용 가짜 GitLab·Jira(http·이 컴퓨터·사설 주소)를 받아요. 운영은 비워 둬요(https·바깥 주소만, 보안 검토 3번).
+        ...(env.ROOM_SVC_GITLAB === '0' ? [] : [createGitlabProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
+        ...(env.ROOM_SVC_JIRA === '0' ? [] : [createJiraProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
+        ...(env.ROOM_SVC_SLACK === '0' ? [] : [createSlackProvider()]),
+        ...(env.ROOM_SVC_GOOGLE === '0' ? [] : createGoogleProviders()),
+      ],
+      push, // 폰 알림 발송부 설정({ apns, fcm }). 시작할 때 createPushSenders 로 키 파일을 읽어 만듭니다(--check 도 읽어서 확인).
+    },
+  };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const stop = (message) => { console.error(message); process.exit(1); };
+  let conf;
+  try { conf = configFromEnv(process.env); } catch (e) { stop(`설정 오류: ${e.message}`); }
+  const { port, host, dbPath, options } = conf;
+  const noteUnused = () => { for (const name of conf.unused) logLine('warn', 'unused_setting', { name, action: `${name} 은(는) 더는 쓰지 않는 설정이에요. 서버는 대화와 첨부를 방이 삭제될 때까지 보관해요. room.env 에서 지워도 돼요.` }); };
+  // --check: 설정만 확인하고 끝냅니다(배포 스크립트가 컨테이너를 바꾸기 전에 부름). DB 는 열지 않습니다.
+  if (process.argv.includes('--check')) {
+    try {
+      if (options.tls) createSecureContext({ cert: readFileSync(options.tls.cert), key: readFileSync(options.tls.key) });
+      if (options.publicUrl) new URL(options.publicUrl);
+      // 메일 발송: 설정 모양을 보고, SES 면 보내는 데 쓰는 SDK 가 이미지에 있는지도 봅니다(메일은 보내지 않음).
+      createMailer(options.mail);
+      if (options.mail.transport === 'ses') await import('@aws-sdk/client-sesv2');
+      // 폰 알림 키: 파일을 읽고 모양만 확인합니다(Apple·Google 로 보내지는 않음).
+      const senders = createPushSenders(options.push);
+      console.log(`폰 알림: iOS ${senders.ios ? '켜짐' : '꺼짐'} · Android ${senders.android ? '켜짐' : '꺼짐'}`);
+      senders.ios?.close();
+    } catch (e) { stop(`설정 오류: ${e.message}`); }
+    console.log('설정 확인: 문제없어요.');
+    process.exit(0);
+  }
+  // DB·첨부·백업 파일은 이 서버를 돌리는 계정만 읽게 만듭니다(새로 만드는 파일 600, 폴더 700).
+  process.umask(0o077);
+  // --signup-code <메일>: 메일을 보내지 않고 그 메일의 가입 확인 번호를 만들어 보여 주고 끝냅니다(10분 유효). 돌고 있는 서버와 같은 DB 를 써도 됩니다.
+  const codeAt = process.argv.indexOf('--signup-code');
+  if (codeAt !== -1) {
+    try {
+      const db = openDb(dbPath);
+      const { email, code } = issueSignupCode(db, process.argv[codeAt + 1]);
+      db.close();
+      console.log(`${email} 의 가입 확인 번호: ${code} (10분 동안 쓸 수 있어요. 메일은 보내지 않았어요.)`);
+      process.exit(0);
+    } catch (e) { stop(`확인 번호를 만들지 못했어요: ${e.message}`); }
+  }
+  // --new-server-id: 서버 고유 번호를 새로 만들고 끝냅니다(운영 DB 사본으로 띄운 시험 서버가 운영 서버와 같은 번호를 내지 않게).
+  // 앱은 이 번호로 이 Mac 의 자료를 나누므로, 같은 번호의 서버 두 곳에 붙으면 두 서버의 자료가 한 곳에 섞입니다.
+  if (process.argv.includes('--new-server-id')) {
+    try {
+      const db = openDb(dbPath);
+      const id = resetServerId(db);
+      db.close();
+      console.log(`서버 고유 번호를 새로 만들었어요: ${id}`);
+      process.exit(0);
+    } catch (e) { stop(`서버 고유 번호를 만들지 못했어요: ${e.message}`); }
+  }
+  const rotateKey = process.argv.includes('--rotate-svc-secret-key');
+  try {
+    const keyLock = lockSvcSecretKey(dbPath);
+    if (keyLock) process.once('exit', () => keyLock.close());
+  } catch (e) { stop(e.message); }
+  // --rotate-svc-secret-key: 서버와 같은 잠금을 쥔 동안 비밀값을 새 열쇠로 다시 잠그고 끝냅니다.
+  if (rotateKey) {
+    try {
+      const db = openDb(dbPath);
+      const r = rotateSvcSecretKey(db, dbPath);
+      db.close();
+      console.log(`서비스 봇 비밀값 열쇠를 바꿨어요: 다시 잠금 ${r.relocked}개`);
+      process.exit(0);
+    } catch (e) { stop(`서비스 봇 비밀값 열쇠를 바꾸지 못했어요: ${e.message}`); }
+  }
+  // 스스로 끝내기: 반쯤 고장 난 채(떠 있지만 저장하지 못하거나 오류가 이어짐) 계속 돌지 않고 끝내, 컨테이너의 재시작 정책이 다시 띄우게 합니다.
+  // 기준은 보수적입니다: DB 쓰기 확인이 30초 간격으로 5번 연달아 실패하거나(약 2분 반), 처리하지 못한 오류가 1분 안에 5번 날 때만.
+  const fatal = (reason, extra = {}) => {
+    logLine('error', 'fatal_exit', { reason, ...extra, action: '프로세스를 끝내요. 컨테이너가 다시 띄워요(--restart unless-stopped).' });
+    setTimeout(() => process.exit(1), 200).unref();
+  };
+  let srv;
+  let push;
+  try { push = createPushSenders(options.push); } catch (e) { stop(`설정 오류: ${e.message}`); }
+  try { srv = createRoomServer({ ...options, push, mailer: createMailer(options.mail), onFatal: (reason) => fatal(reason) }); } catch (e) { stop(`서버를 시작하지 못했어요: ${e.message}`); }
+  // 예전에 644 로 만들어진 DB 파일도 소유자만 읽게 좁힙니다.
+  for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) { try { chmodSync(f, 0o600); } catch {} }
+  const burst = errorBurst(5, 60e3);
+  process.on('uncaughtException', (e) => {
+    logLine('error', 'uncaught', { err: errInfo(e) });
+    if (burst()) fatal('uncaught_burst');
+  });
+  // 컨테이너를 멈출 때(SIGTERM) 연결을 닫고 DB 를 정리한 뒤 끝냅니다(배포 스크립트가 멈춘 DB 를 복사할 수 있게).
+  for (const sig of ['SIGTERM', 'SIGINT']) {
+    process.on(sig, () => {
+      setTimeout(() => process.exit(0), 3000).unref();
+      push.ios?.close();
+      srv.close().then(() => { try { srv.db.close(); } catch {} process.exit(0); });
+    });
+  }
+  // 포트가 이미 쓰이고 있는 등으로 듣지 못하면, 듣지도 않는 채 떠 있지 않고 오류로 끝냅니다.
+  let listening = false;
+  srv.server.on('error', (e) => {
+    if (!listening) stop(`서버가 ${host}:${port} 에서 듣지 못했어요: ${e.message}`);
+    logLine('error', 'server_error', { err: errInfo(e) });
+  });
+  srv.server.listen(port, host, () => {
+    listening = true;
+    console.log(`방 서버 시작: ${options.tls ? 'https' : 'http'}://${host}:${port} (DB ${dbPath})`);
+    noteUnused();
+    console.log(options.github ? `이슈 연동: GitHub(${options.github.repo})` : options.gitlab ? `이슈 연동: GitLab(프로젝트 ${options.gitlab.project})` : '이슈 연동: 꺼짐');
+    console.log(options.signupCode ? `가입 확인 번호: 켜짐(메일 ${options.mail.transport})` : '가입 확인 번호: 꺼짐');
+    console.log(`폰 알림: iOS ${push.ios ? '켜짐' : '꺼짐'} · Android ${push.android ? '켜짐' : '꺼짐'} · 폰 앱 출처 ${options.appOrigins.join(', ')}`);
+    if (options.mail.transport === 'log') console.warn('주의: MAIL_TRANSPORT=log 라 가입 확인 번호가 메일 대신 서버 로그에 남아요(개발용).');
+    if (!options.github && ['GITHUB_REPO', 'GITHUB_TOKEN'].some((n) => process.env[n])) console.warn('주의: GitHub 이슈 연동은 GITHUB_REPO·GITHUB_TOKEN 이 모두 있어야 켜져요.');
+    const glNames = ['GITLAB_URL', 'GITLAB_PROJECT', 'GITLAB_TOKEN'];
+    if (!options.gitlab && glNames.some((n) => process.env[n])) console.warn(`주의: GitLab 연동은 ${glNames.join('·')} 가 모두 있어야 켜져요. 비어 있는 것: ${glNames.filter((n) => !process.env[n]).join(', ')}`);
+    if (!srv.encrypted) console.warn('주의: 연결이 암호화되지 않았어요(HTTP). 대화 내용은 앱이 잠가서 보내지만, 로그인용 값·세션 토큰과 방 이름 같은 정보가 그대로 오가요. ROOM_TLS_CERT·ROOM_TLS_KEY로 HTTPS를 켜거나, 앞단 프록시에서 HTTPS를 끝내고 PUBLIC_URL을 https 주소로 적어 주세요(server/deploy.md).');
+  });
+}

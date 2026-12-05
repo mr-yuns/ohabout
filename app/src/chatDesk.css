@@ -1,0 +1,35 @@
+/* 대화 화면의 탭·분할(components/ChatDesk.jsx). 탭·나눔선·끌어 놓기 표시는 작업 화면(home.css 의 desk-*)과 같은 모양을 씁니다. */
+.chat-desk { order: 2; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+/* 칸 하나: [탭 줄 + 대화 | 그 대화의 옆 칸(스레드·내 AI·대화 정보)]. 옆 칸의 순서·겹쳐 뜨기는 앱 전체의 옆 칸과 같은 규칙(styles.css .pane)을 칸 안에서 씁니다.
+   겹쳐 뜨는 옆 칸(.pane.float)은 이 칸(위치를 가진 상자)의 오른쪽에 붙어, 다른 칸을 가리지 않습니다. */
+.desk-canvas > .chat-pane { position: absolute; min-width: 0; min-height: 0; overflow: hidden; display: flex; background: var(--bg); }
+.chat-pane-main { order: 2; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* 포커스된 칸은 테두리로 감싸지 않아요. 그 칸의 고른 탭만 강조색 밑줄(.desk-tab-group.current)로 알려요(home.css 와 같음). */
+/* 칸마다 탭 줄. 맨 위 칸의 탭 줄은 창을 끄는 자리(예전 대화 머리 줄)이고, 그 아래 대화 머리 줄은 끄는 자리로 쓰지 않습니다. */
+/* 탭 줄 높이·여백은 에이전트 화면의 탭 줄(.session-desk-toolbar)과 같습니다(--tab-h 40px). */
+.chat-tabbar { flex: none; display: flex; align-items: center; gap: 4px; height: var(--tab-h); padding: 0 8px 0 0; box-shadow: inset 0 -1px 0 var(--line-soft); background: var(--bg); } /* 본문과 같은 바탕(막대·목록의 회색 면과 나뉨). 지금 탭은 밑줄로, 탭 줄 아래는 옅은 선 */
+/* 맨 위 칸의 탭 줄에서는 탭·단추만 누르는 자리이고 나머지 빈 곳(탭 목록의 남는 자리 포함)은 창 제목 막대처럼 끌어 옮기고,
+   두 번 누르면 macOS 설정(제목 막대를 두 번 클릭하면: 확대/최소화)대로 창을 키우거나 내립니다. */
+.chat-pane[data-top] :is(.chat-tabbar, .chat-tabs) { -webkit-app-region: drag; }
+.chat-tabbar button, .chat-tabs .desk-tab-group { -webkit-app-region: no-drag; }
+/* 맨 위 줄 칸 옆에 붙은 패널(내 AI·댓글·대화 정보)의 머리 줄도 탭 줄처럼 창을 끌고, 두 번 누르면 최대화·되돌리기(macOS 제목 막대 동작).
+   별도 창에서는 패널이 창 맨 위에 붙으므로 같게. 머리 줄 안의 단추·메뉴·입력은 그대로 누를 수 있게 뺍니다. */
+.chat-pane[data-top] .pane .panel-head, .app.popout .pane .panel-head { -webkit-app-region: drag; }
+:is(.chat-pane[data-top], .app.popout) .pane .panel-head :is(button, a, input, select, textarea, [role="button"], [role="menu"], [role="tab"]) { -webkit-app-region: no-drag; }
+.chat-tabs { position: relative; flex: 1; min-width: 0; display: flex; overflow: auto hidden; height: 100%; align-items: end; gap: 2px; scrollbar-width: none; }
+.chat-tabs .desk-tab-group { height: 40px; } /* 아래 구분선(inset 그림자)까지 덮어 지금 탭이 본문과 틈 없이 이어짐 */
+.chat-tab-tile { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 700; line-height: 1; }
+.chat-tab-badge { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-md); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; text-align: center; }
+.chat-pane-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.chat-pane-body > * { flex: 1; min-width: 0; }
+.chat-pane-body .drag { -webkit-app-region: no-drag; }
+/* 열린 대화가 없는 빈 화면(탭 줄 없음): 맨 위 줄은 예전처럼 창을 끄는 자리입니다. */
+.chat-pane[data-top] .chat-pane-body > .empty-main > .empty-main-top { -webkit-app-region: drag; }
+.chat-blank { container-type: inline-size; text-align: center; }
+.chat-blank .hint { margin: 0; max-width: 320px; }
+/* 포커스가 없는 칸의 미리보기: 스크롤만 되고 글은 누를 수 없습니다(누르면 그 칸이 포커스가 되어 실제 대화가 열림). */
+.chat-preview .thread-inner { pointer-events: none; }
+.chat-preview .room-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chat-preview-avatar { display: inline-flex; flex: none; }
+.chat-preview-composer { margin-bottom: 2px; padding: 13px 14px; border: 1px dashed var(--line-strong); border-radius: var(--cmp-radius); background: var(--surface); color: var(--sub); font-size: var(--fs-sm); cursor: pointer; }
+.chat-preview-wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; color: var(--sub); font-size: var(--fs-sm); }

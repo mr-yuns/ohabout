@@ -1,0 +1,57 @@
+.room-details-trigger {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .05rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: .15rem .35rem;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.room-details-trigger:active { background: var(--press); }
+.room-details-trigger:focus-visible { outline-offset: -2px; }
+
+.room-details-trigger-title { display: flex; align-items: center; gap: .35rem; min-width: 0; max-width: 100%; }
+.room-details-trigger-title svg { flex: none; color: var(--sub); }
+.room-details-trigger-name, .room-details-trigger-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room-details-trigger-sub { max-width: 100%; font-size: var(--fs-sm); font-weight: 400; color: var(--sub); letter-spacing: normal; }
+
+.room-details-about p { margin: 0 0 .85rem; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.room-details-archived { display: block; margin-bottom: .6rem; color: var(--sub); font-size: var(--fs-sm); }
+.room-details-prefs { border-block: 1px solid var(--line); }
+.room-details-prefs .switch-row { padding-inline: .35rem; }
+.room-details-prefs .switch-row + .switch-row { border-top: 1px solid var(--line); }
+.room-details-members h3, .room-details-collection h3, .room-details-bot h3 { margin: .85rem .35rem .3rem; color: var(--sub); font-size: var(--fs-md); }
+/* 봇 줄(다른 사람이 내 봇 부르기·봇 플랫폼): 이름("이 다이렉트 메시지에서 다른 사람이 내 봇 부르기")은 위 h3, 조작 칸은 그 아래.
+   이름은 낱말 중간에서 끊지 않고, 플랫폼 값("이 다이렉트 메시지에서 봇 쉬기")은 줄 너비의 45% 로 자르지 않고 남은 자리를 다 써서 다 보여요(길면 줄 바꿈). */
+.room-details-bot h3 { word-break: keep-all; }
+.room-details-bot .nav-row .nav-text { flex: none; }
+.room-details-bot .nav-row .nav-value { flex: 1 1 auto; min-width: 0; max-width: none; white-space: normal; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
+.room-details-members .sheet-person > svg { flex: none; color: var(--sub); }
+.room-details-error { margin: 0 0 .75rem; color: var(--danger-ink); font-size: var(--fs-md); }
+
+/* 모아보기: 구성원 목록과 같은 왼쪽 선(.35rem)과 줄 구분선 */
+.room-details-collection .chat-chips { padding: .15rem .35rem .5rem; }
+.room-details-collection .chat-chip.on { pointer-events: none; }
+.room-details-collection .sheet-note { margin: .5rem .35rem .75rem; text-align: left; }
+.room-details-collection .nav-row { min-height: 3.4rem; padding: .5rem .35rem; }
+.room-details-collection .nav-row + .nav-row { border-top: .5px solid var(--line); }
+.room-details-collection .nav-row > svg { flex: none; color: var(--sub); }
+.room-details-collection .nav-title { overflow-wrap: anywhere; }
+.room-details-collection .quiet-row { display: flex; align-items: center; gap: .5rem; width: 100%; min-height: var(--tap); padding: 0 .35rem; border: 0; border-top: .5px solid var(--line); background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }
+.room-details-collection .quiet-row:active:not(:disabled) { background: var(--press); }
+.room-details-collection .quiet-row:disabled { color: var(--sub); }
+/* 구성원의 AI: Mac 대화 정보(.member-ai)처럼 점 + "Claude · 호출 가능". 부를 수 있으면 초록, 아니면 회색, 일하는 중이면 도는 표시. */
+.room-details-members .member-ai { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.room-details-members .member-ai > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.member-ai-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.member-ai-dot.online { background: var(--ok); }
+.room-details-bot .sheet-note { margin: 0 .35rem .4rem; text-align: left; }

@@ -1,0 +1,183 @@
+[
+ {
+  "sessionUpdate": "tool_call",
+  "toolCallId": "tooluse_fP7gFB7slxQEu59Uaeflio",
+  "title": "Read File",
+  "kind": "read",
+  "status": "pending",
+  "rawInput": {
+   "path": "/WORK/notes.txt",
+   "offset": null,
+   "limit": null
+  },
+  "locations": [
+   {
+    "path": "/WORK/notes.txt"
+   }
+  ]
+ },
+ {
+  "sessionUpdate": "tool_call_update",
+  "toolCallId": "tooluse_fP7gFB7slxQEu59Uaeflio",
+  "status": "in_progress",
+  "rawInput": {
+   "path": "/WORK/notes.txt",
+   "offset": null,
+   "limit": null
+  },
+  "locations": [
+   {
+    "path": "/WORK/notes.txt"
+   }
+  ]
+ },
+ {
+  "sessionUpdate": "tool_call_update",
+  "toolCallId": "tooluse_fP7gFB7slxQEu59Uaeflio",
+  "status": "completed",
+  "title": "Read File",
+  "rawInput": {
+   "path": "/WORK/notes.txt",
+   "offset": null,
+   "limit": null
+  },
+  "rawOutput": {
+   "message": "<file name=\"/WORK/notes.txt\" language=\"plaintext\" >\n<content>\nline1\nline2\nline3\n\n</content>\n</file>"
+  },
+  "content": [
+   {
+    "type": "content",
+    "content": {
+     "type": "text",
+     "text": "<file name=\"/WORK/notes.txt\" language=\"plaintext\" >\n<content>\nline1\nline2\nline3\n\n</content>\n</file>"
+    }
+   }
+  ],
+  "locations": [
+   {
+    "path": "/WORK/notes.txt"
+   }
+  ]
+ },
+ {
+  "sessionUpdate": "tool_call",
+  "toolCallId": "tooluse_BRhGLJRdMKGPbqsutPEoWP",
+  "title": "Replace in File",
+  "kind": "edit",
+  "status": "in_progress",
+  "rawInput": {
+   "path": "/WORK/notes.txt",
+   "oldStr": "line2",
+   "newStr": "LINE TWO"
+  },
+  "locations": [
+   {
+    "path": "/WORK/notes.txt"
+   }
+  ]
+ },
+ {
+  "sessionUpdate": "tool_call_update",
+  "toolCallId": "tooluse_BRhGLJRdMKGPbqsutPEoWP",
+  "status": "pending",
+  "rawInput": {
+   "path": "/WORK/notes.txt",
+   "oldStr": "line2",
+   "newStr": "LINE TWO",
+   "replace_all": false
+  },
+  "content": [
+   {
+    "type": "diff",
+    "path": "",
+    "newText": "",
+    "oldText": ""
+   }
+  ]
+ },
+ {
+  "sessionUpdate": "tool_call_update",
+  "toolCallId": "tooluse_BRhGLJRdMKGPbqsutPEoWP",
+  "status": "completed",
+  "title": "Replace in File",
+  "rawInput": {
+   "path": "/WORK/notes.txt",
+   "oldStr": "line2",
+   "newStr": "LINE TWO",
+   "replace_all": false
+  },
+  "rawOutput": {
+   "message": "Replaced text in /WORK/notes.txt"
+  },
+  "content": [
+   {
+    "type": "diff",
+    "path": "file:///WORK/notes.txt",
+    "newText": "line1\nLINE TWO\nline3\n",
+    "oldText": "line1\nline2\nline3\n"
+   }
+  ],
+  "locations": [
+   {
+    "path": "/WORK/notes.txt"
+   }
+  ]
+ },
+ {
+  "sessionUpdate": "tool_call",
+  "toolCallId": "run_command_tooluse_d0qhlcVteD5hPN37PVnDRe",
+  "title": "Run Command",
+  "kind": "execute",
+  "status": "pending",
+  "rawInput": {
+   "command": "ls -la",
+   "cwd": "/WORK",
+   "run_in_background": false
+  }
+ },
+ {
+  "sessionUpdate": "tool_call_update",
+  "toolCallId": "run_command_tooluse_d0qhlcVteD5hPN37PVnDRe",
+  "status": "in_progress",
+  "rawInput": {
+   "command": "ls -la",
+   "cwd": "/WORK",
+   "run_in_background": false
+  }
+ },
+ {
+  "sessionUpdate": "tool_call_update",
+  "toolCallId": "run_command_tooluse_d0qhlcVteD5hPN37PVnDRe",
+  "status": "in_progress",
+  "rawInput": {
+   "command": "ls -la",
+   "cwd": "/WORK",
+   "run_in_background": false
+  }
+ },
+ {
+  "sessionUpdate": "tool_call_update",
+  "toolCallId": "run_command_tooluse_d0qhlcVteD5hPN37PVnDRe",
+  "status": "completed",
+  "title": "Run Command",
+  "rawInput": {
+   "command": "ls -la",
+   "cwd": "/WORK",
+   "run_in_background": false
+  },
+  "rawOutput": {
+   "output": "total 8\ndrwxr-xr-x@ 3 me  staff   96 Dec  2 12:00 .\ndrwxr-xr-x@ 8 me  staff  256 Dec  2 12:00 ..\n-rw-r--r--@ 1 me  staff   21 Dec  2 12:00 notes.txt\n",
+   "exitCode": 0,
+   "message": "Output:\ntotal 8\ndrwxr-xr-x@ 3 me  staff   96 Dec  2 12:00 .\ndrwxr-xr-x@ 8 me  staff  256 Dec  2 12:00 ..\n-rw-r--r--@ 1 me  staff   21 Dec  2 12:00 notes.txt\n\n\nExit Code: 0"
+  },
+  "content": [
+   {
+    "type": "content",
+    "content": {
+     "type": "text",
+     "text": "Output:\ntotal 8\ndrwxr-xr-x@ 3 me  staff   96 Dec  2 12:00 .\ndrwxr-xr-x@ 8 me  staff  256 Dec  2 12:00 ..\n-rw-r--r--@ 1 me  staff   21 Dec  2 12:00 notes.txt\n\n\nExit Code: 0"
+    }
+   }
+  ]
+ }
+]

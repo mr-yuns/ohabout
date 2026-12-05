@@ -1,0 +1,180 @@
+/* 대화방(그룹·다이렉트·스레드) 글 줄: Mac 대화 칸(app/src/styles.css .msg)과 같은 배치.
+   남의 글은 Slack 형: 왼쪽 아바타 36 + 이름 줄(이름 16/600 · AI 표시 · 시각 13) + 본문 전체 폭(--fs-base / 1.5).
+   내가 쓴 글은 오른쪽 말풍선(.msg.mine, 아래 '내 글' 묶음). 스레드 화면은 Mac 처럼 모두 Slack 형.
+   사람이 바뀌면 위 10px, 같은 사람이 5분 안에 이어 쓴 글은 머리 없이 3px.
+   mobile.css 의 공용 .msg* 규칙을 덮어야 해서 모든 선택자를 .room-screen 으로 한 단계 더 구체적으로 씁니다
+   (에이전트 대화의 말풍선 ai-row/ai-bubble 은 이 파일과 상관없음). 어두운 화면은 :root[data-theme=dark] 토큰을 그대로 따릅니다. */
+
+.room-screen .scroll.messages { padding-top: 4px; padding-bottom: 12px; }
+
+.room-screen .msg { grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; row-gap: 0; padding: 10px var(--gut) 2px; }
+.room-screen .msg.cont { padding-top: 3px; }
+.room-screen .msg.root { padding-top: 14px; }
+.room-screen .msg-gutter { padding-top: 2px; }
+/* 아바타는 글자 크기와 함께 커지지 않게(큰 글씨에서도 본문 폭을 지킴). AI 는 Mac 처럼 둥근 네모 + 'AI' 글자(mobile.css .avatar.ai) */
+.room-screen .msg .avatar.md { width: 36px; height: 36px; font-size: var(--fs-base); }
+.room-screen .msg .avatar.md.ai { font-size: 12px; }
+
+.room-screen .msg-head { flex-wrap: nowrap; align-items: baseline; gap: 6px; min-width: 0; min-height: 0; margin-bottom: 1px; white-space: nowrap; }
+.room-screen .msg-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-base); font-weight: 600; letter-spacing: -.01em; }
+.room-screen .msg-time { flex: none; color: var(--sub); font-size: var(--fs-sm); }
+.room-screen .msg-edited { flex: none; color: var(--sub); font-size: var(--fs-sm); }
+.room-screen .msg-edited-line { margin: 1px 0 0; line-height: 1.3; }
+/* AI 글의 이름 뒤 회색 플랫폼 이름("Claude ·"), Mac .msg-role 과 같음. 보라 'AI' 꼬리표는 두지 않아요(최종 검토 취향 5). */
+.room-screen .msg-role { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sub); font-size: var(--fs-sm); }
+.room-screen .msg-role::after { content: '·'; margin-left: 6px; opacity: .7; }
+
+.room-screen .msg-body { max-width: none; font-size: var(--fs-base); line-height: 1.5; overflow-wrap: anywhere; }
+.room-screen .msg-body p { margin: 0; }
+.room-screen .msg-body p + p { margin-top: 4px; }
+.room-screen .msg-body pre, .room-screen .msg-body .md-table, .room-screen .msg-body .code-wrap { max-width: 100%; }
+.room-screen .msg-body pre { border-radius: var(--r-ctl); }
+.room-screen .msg-gone, .room-screen .msg-locked { margin: 0; }
+
+/* 날짜: 가는 선 + 가운데 글자(13/600 --sub). 지금의 회색 알약 대신. */
+.room-screen .day { align-items: center; gap: 10px; margin: 14px var(--gut) 2px; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; }
+.room-screen .day::before, .room-screen .day::after { content: ''; flex: 1; border-top: .5px solid var(--sep); }
+.room-screen .day span { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: inherit; font-size: inherit; }
+
+/* 새 메시지: 강조색 1px 선 + 오른쪽 '새 메시지'(12/700 --accent-ink) */
+.room-screen .unread-line { gap: 8px; margin: 12px var(--gut) 0; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 700; }
+.room-screen .unread-line::before { height: 0; border-top: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: none; opacity: 1; }
+
+/* 답장 머리: 본문 위 왼쪽 2px 선 + "○○에게 답장"(600 --ink-2) + 원문 한 줄(--sub). 누르면 원문으로 갑니다. */
+.room-screen .reply-head { display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; min-width: 0; max-width: 100%; margin: 3px 0 6px; padding: 1px 0 1px 10px; border: 0; border-left: 2px solid var(--line-strong); border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.room-screen .reply-head-who, .room-screen .reply-head-text { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-md); line-height: 1.35; }
+.room-screen .reply-head-who { color: var(--ink-2); font-weight: 600; }
+.room-screen .reply-head-text { color: var(--sub); }
+/* 답을 쓴 뒤 원문이 고쳐졌다는 작은 표시(답장 머리 이름 옆, app/src/lib/msgEdit.js) */
+.room-screen .reply-head-edited { margin-left: 6px; color: var(--sub); font-size: var(--fs-xs); font-weight: 400; }
+.room-screen button.reply-head:active .reply-head-text { color: var(--ink-2); }
+.room-screen .msg-card .reply-head { margin-top: 0; }
+/* 바로 위 글에 답한 글: 원문을 다시 인용하지 않고 "↩ ○○에게 답장" 한 줄만(Mac 의 .quote.compact 와 같음) */
+.room-screen .reply-head.compact { flex-direction: row; align-items: center; gap: 4px; width: auto; margin: 1px 0 3px; padding: 0; border: 0; color: var(--muted); }
+.room-screen .reply-head.compact > svg { flex: none; }
+.room-screen .reply-head.compact .reply-head-who { color: var(--sub); font-size: var(--fs-sm); font-weight: 500; }
+
+/* 첨부·인용 */
+.room-screen .files { margin: 6px 0 2px; }
+
+/* 내 글: Mac .msg.mine 과 같은 오른쪽 말풍선. 바탕 --accent-soft, 모서리 16·16·6(오른쪽 아래만 작게)·16, 최대 폭 78%.
+   보낸 시각(13 --sub)은 말풍선 바로 왼쪽 아래, 이어 보낸 글은 오른쪽 위 모서리도 작게 해 위 말풍선과 붙어 보이게.
+   첨부·반응·답글 줄·보내기 실패 안내는 말풍선 아래 오른쪽 맞춤. 답장 원문은 말풍선 안 맨 위(누가 · 원문 한 줄 + 아래 가는 선).
+   에이전트 대화의 내 말(mobile.css .ai-bubble)도 같은 바탕·모서리·폭이에요. */
+.room-screen .msg.mine { display: flex; flex-direction: column; align-items: flex-end; padding: 10px var(--gut) 2px; }
+.room-screen .msg.mine.cont { padding-top: 3px; }
+.room-screen .msg.mine > .msg-main { display: flex; flex-direction: column; align-items: flex-end; max-width: 78%; }
+.room-screen .msg.mine > .msg-main > * { max-width: 100%; }
+.room-screen .mine-line { display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; min-width: 0; }
+.room-screen .mine-line > .msg-time, .room-screen .mine-line > .msg-pending-mark { flex: none; align-self: flex-end; padding-bottom: 3px; font-size: var(--fs-xs); }
+.room-screen .mine-line > .files { min-width: 0; }
+.room-screen .mine-bubble { min-width: 0; padding: 6px 12px; border-radius: var(--r-lg) var(--r-lg) 6px var(--r-lg); background: var(--accent-soft); color: var(--ink); }
+.room-screen .msg.mine.cont .mine-bubble { border-top-right-radius: 6px; }
+.room-screen .mine-bubble.plain { background: none; box-shadow: inset 0 0 0 1px var(--line); } /* 지운 글·잠긴 글은 바탕 없이 테두리만 */
+.room-screen .mine-bubble > .reply-head:not(.compact) { margin: 2px 0 6px; padding: 0 0 6px; border-left: 0; border-bottom: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.room-screen .mine-bubble:has(> .reply-head:not(.compact)) { min-width: min(15rem, 60vw); } /* 짧은 답장도 머리(누가·원문)가 읽히게 */
+.room-screen .mine-bubble .quotes { margin-bottom: 0; }
+.room-screen .msg.mine .files { align-items: flex-end; }
+.room-screen .msg.mine .reactions { justify-content: flex-end; }
+.room-screen .msg.mine .msg-pending-note { justify-content: flex-end; text-align: right; }
+.room-screen .msg.mine .msg-edited-line { text-align: right; }
+.room-screen .msg.mine .activity-preview { align-self: stretch; margin-top: 6px; }
+/* 원문으로 가면(.focus) 줄 대신 말풍선을 강조색 테두리로 잠깐 칠해요(Mac 의 말풍선 강조와 같은 뜻) */
+.room-screen .msg.mine.focus { animation: none; }
+.room-screen .msg.mine.focus .mine-bubble { animation: bubble-found 2.4s ease both; }
+@keyframes bubble-found { 0%, 60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 34%, transparent); } }
+:where(html[data-reduced-motion]) .room-screen .msg.mine.focus .mine-bubble { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 34%, transparent); }
+
+/* 반응: 높이 28 알약, 채운 바탕(--fill). 내가 누른 것은 --accent-soft + 얇은 강조색 테두리. 더하기 단추(웃는 얼굴)는 줄 끝.
+   높이는 min-height 라 큰 글씨에서는 글자와 함께 늘어납니다. 누르는 칸은 mobile.css 의 ::before 로 44pt 그대로. */
+.room-screen .reactions { gap: 6px; margin-top: 6px; }
+.room-screen .reaction { gap: 4px; min-height: 28px; padding: 0 9px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--ink-2); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.room-screen .reaction.on { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent); }
+.room-screen .reaction-emoji { font-size: .875rem; }
+.room-screen .reaction.add { min-width: 34px; padding: 0; justify-content: center; color: var(--sub); }
+
+/* 스레드 줄: 얼굴 18 두세 개 겹침 + "답글 N개"(14/600 --accent-ink) + 마지막 시각(13 --sub). 바탕 없이 글자만. */
+.room-screen .thread-link { gap: 6px; min-height: 28px; margin-top: 6px; padding: 0; border-radius: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
+.room-screen .thread-link:active { background: none; opacity: .6; }
+.room-screen .thread-faces { display: inline-flex; }
+.room-screen .thread-faces .avatar { width: 18px; height: 18px; font-size: .5625rem; box-shadow: 0 0 0 1.5px var(--bg); }
+.room-screen .thread-faces .avatar + .avatar { margin-left: -5px; }
+.room-screen .thread-when { color: var(--sub); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* 판정·질문 카드(.msg-card): 본문 폭 한 겹 카드. 왼쪽 3px 색 띠는 없앱니다. */
+.room-screen .msg-card { margin-top: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: none; }
+.room-screen .msg-card .kind-chip { margin-bottom: 7px; padding: 2px 7px; border-radius: 6px; font-size: var(--fs-xs); font-weight: 700; }
+.room-screen .msg-title { font-weight: 600; }
+
+/* 카드의 주 단추 하나(34pt, 강조색) */
+
+/* 좁은 화면(작은 iPhone, --gut 12px)·큰 글씨: 아바타 칸 32 */
+@media (max-width: 360px) {
+  .room-screen .msg { grid-template-columns: 32px minmax(0, 1fr); column-gap: 8px; }
+  .room-screen .msg .avatar.md { width: 32px; height: 32px; font-size: var(--fs-md); }
+}
+.large-text .room-screen .msg { grid-template-columns: 36px minmax(0, 1fr); }
+.large-text .room-screen .msg .avatar.md { width: 36px; height: 36px; }
+
+/* 투표·사다리 미리보기: 한 겹 카드(머리 칩 / 제목 · 고르는 방식 / 선택지 40pt 줄 + 고르기 표시 / 발: 안내 + 주 단추) */
+.room-screen .activity-preview { display: block; margin: 8px 0 2px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; transition: border-color var(--dur, .22s) ease; }
+.room-screen .activity-preview .act-kind { display: inline-block; margin: 12px 14px 0; padding: 2px 7px; border-radius: 6px; background: var(--t0-bg); color: var(--t0-ink); font-size: var(--fs-xs); font-weight: 700; }
+.room-screen .activity-preview .act-title { margin: 7px 14px 10px; color: var(--ink); font-size: var(--fs-base); font-weight: 600; overflow-wrap: anywhere; }
+.room-screen .activity-preview .act-mode { color: var(--sub); font-size: var(--fs-md); font-weight: 400; }
+.room-screen .activity-preview .act-options { margin: 0; padding: 0 14px; list-style: none; }
+.room-screen .activity-preview .act-options li { display: flex; align-items: center; gap: 10px; min-height: 40px; border-top: .5px solid var(--sep); font-size: var(--fs-base); overflow-wrap: anywhere; }
+.room-screen .activity-preview .act-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.room-screen .activity-preview .act-mark.multi { border-radius: 5px; }
+.room-screen .activity-preview .act-line { margin: 0 14px 8px; color: var(--ink-2); font-size: var(--fs-md); }
+.room-screen .activity-preview .hint { padding: 8px 14px 0; border-top: .5px solid var(--sep); color: var(--sub); font-size: var(--fs-sm); }
+.room-screen .activity-preview .act-foot { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 12px 6px 14px; border-top: .5px solid var(--sep); }
+.room-screen .activity-preview .act-note { flex: 1; min-width: 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.4; }
+.room-screen .activity-preview .act-foot > button { flex: none; min-height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-ctl); background: var(--accent); color: var(--on-accent); font-size: var(--fs-md); font-weight: 600; }
+.room-screen .activity-preview .act-foot > button:disabled { background: var(--chip); color: var(--sub); }
+.room-screen .activity-preview.posted { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.room-screen .activity-preview .error-text { margin: 0; padding: 0 14px 12px; }
+
+
+/* 보내자마자 보이는 내 글(낙관적 보내기, Mac 의 .msg.pending 과 같은 규칙):
+   서버가 받기 전에는 글 칸 55% 흐림 + 시각 자리에 시계(이어 쓴 글은 왼쪽 칸), 1.5초가 지나면 아래에 "보내는 중".
+   보내지 못하면 흐림을 풀고 본문은 회색, 아래에 빨간 안내 + [다시 보내기]·[삭제]. */
+.room-screen .msg.pending .msg-main { opacity: .55; transition: opacity var(--dur) var(--ease-soft); }
+.room-screen .msg.pending.failed .msg-main { opacity: 1; }
+.room-screen .msg.pending.failed .msg-body { color: var(--sub); }
+.room-screen .msg-pending-mark { display: inline-flex; align-items: center; align-self: center; color: var(--muted); }
+.room-screen .msg-pending-mark.failed { color: var(--danger-ink); }
+.room-screen .msg-gutter > .msg-pending-mark { align-self: flex-start; height: 1.5em; font-size: var(--fs-base); } /* 이어 쓴 글: 본문 첫 줄 높이에 맞춤 */
+.room-screen .msg-pending-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; margin: 3px 0 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.4; }
+.room-screen .msg-pending-note.failed { color: var(--danger-ink); }
+.room-screen .msg-pending-actions { display: inline-flex; gap: 4px; }
+.room-screen .msg-pending-note .link-btn { min-height: var(--tap); margin: -10px 0; padding: 0 4px; font-size: var(--fs-sm); }
+.room-screen .file-card.pending { box-shadow: none; }
+
+/* 처음 불러오는 동안의 입력칸 자리(누를 수 없음): 실제 입력칸과 같은 높이·모양 */
+.room-screen .composer-wait { pointer-events: none; }
+.room-screen .composer-wait .composer-attach { color: var(--muted); }
+.room-screen .composer-wait-text { display: block; flex: 1; min-height: 28px; padding: 3px 6px 3px 14px; line-height: 22px; color: var(--muted); font-size: max(15px, .88rem); }
+
+/* 봇 호출 줄(Mac 의 .ai-mention-state·.bot-remembered·.bot-held 와 같은 뜻):
+   답하지 못한 까닭(경고 색), 걸어 둔 호출의 [이어 하기], 내 봇 답 아래 "기억했어요 · [취소]", 봇끼리 대화 중 · [멈추기] */
+.room-screen .bot-lines { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 2px; }
+.room-screen .bot-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; }
+.room-screen .bot-line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.room-screen .bot-line.warn { color: var(--warn-ink); }
+.room-screen .bot-line .btn.sm { flex: none; min-height: 32px; }
+.room-screen .msg.mine .bot-lines { align-items: flex-end; text-align: right; }
+/* 넘기기 카드(3b, Mac 의 HandoffCard·handoff.css 와 같은 틀): 머리·제목·요약은 제자리, 맨 아래 줄만 단추 ↔ 상태 */
+.room-screen .handoff-card { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; text-align: left; }
+.room-screen .handoff-card.handoff-ask { border-color: var(--accent); }
+.room-screen .handoff-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--fs-sm); color: var(--ink); }
+.room-screen .handoff-head svg { color: var(--muted); flex: none; }
+.room-screen .handoff-by { color: var(--sub); }
+.room-screen .handoff-title { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.room-screen .handoff-summary { margin: 0; font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow-y: auto; }
+.room-screen .handoff-foot { display: flex; flex-direction: column; gap: 4px; min-height: 32px; justify-content: center; }
+.room-screen .handoff-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.room-screen .handoff-actions .btn.sm { min-height: 34px; }
+.room-screen .handoff-foot .hint { margin: 0; color: var(--sub); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.room-screen .handoff-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.room-screen .bot-chain-line { display: flex; align-items: center; gap: 8px; margin: 10px var(--gut) 4px; color: var(--sub); font-size: var(--fs-md); }
+.room-screen .bot-chain-line > span { flex: 1; min-width: 0; }

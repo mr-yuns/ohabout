@@ -1,0 +1,198 @@
+// 서비스 봇 Google(Gmail·Google Calendar) 연결(서비스 봇 설계안 4.3 Google·4.4·6.4·7.3.2·7.9, 9절 PR 12, 결정 18·19·20). Orca 와 같이 주인의 Google Cloud 앱이에요.
+// 공통 바탕(svcConnect.js)에 꽂는 공급자 모듈 셋을 돌려줘요:
+//   google    사람의 Google 연결(svc_connections scope user, provider google, ext_account = 메일, label = 이은 Mac 이름). Mac 마다 따로(base_url = 그 Mac 표시).
+//             토큰·OAuth 클라이언트 비밀값은 주인 Mac 키체인에만 있고 서버로 오지 않아요(secret 없음). 서버는 어느 Mac 이 이었는지·상태·테스트 모드·받은 범위만 둬요
+//             (svc_google_macs). 테스트 모드(동의 화면 "외부 · 테스트")면 Google 이 7일 뒤 끊어서 expires_at = 로그인 + 7일(상태 칩 "곧 끝남" → 지나면 "다시 로그인 필요").
+//   gmail     봇마다 켜는 Gmail(기본 꺼짐). 트리거 종류 gmail(새 메일, events = cleanGmailRule). 봇 연결 scopes 는 플래그 ['send'](보내기 허용, 그때도 늘 주인 승인)
+//   calendar  봇마다 켜는 Calendar(기본 꺼짐). 트리거 종류 calendar(곧 시작할 일정·새 초대, events = cleanCalendarRule). scopes ['write'](일정 고치기 허용)
+// 새 메일·일정은 주인 Mac 이 1분마다 확인해(Gmail history.list·Calendar events.list syncToken) 자료를 주인 공개 열쇠로 봉한 뒤 여기로 보내요.
+// 서버는 봉한 본문을 풀지 못하고, 받기 한도·고리 한도·멈춤 확인(svcConnect.receive)만 한 뒤 대기열에 넣어요. 스레드·메일·일정 번호는 Mac 이 해시로 보내요.
+// 원본 답(Gmail 답장 초안·일정 메모)도 실행 Mac 이 주인 토큰으로 직접 쓰고, 여기에는 결과(보냈음·실패)만 알려요.
+//
+// API(사람 계정)
+//   PUT    /api/svc-connect/google { device, deviceName, email, scopes, testing, clientHint, loginAt }   이 Mac 의 Google 로그인을 알림(같은 Mac 이면 고침) → { connection }
+//   POST   /api/svc-connect/google/:id/state { state: 'ok'|'relogin', error? }  토큰 갱신 실패·취소(다시 로그인 필요)·다시 로그인
+//   (끊기는 공통 DELETE /api/svc-connect/connections/:id. Google 에서 토큰 폐기(revoke)는 Mac 이 먼저 해요)
+//   GET    /api/svc-bots/:id/google                    { connections(내 Google 연결), gmail, calendar(봇 연결), host(실행 Mac 표시) }
+//   POST   /api/svc-bots/:id/google/event { provider, triggerId, inboxId, sealed, thread, extId, event, device }   실행 Mac 이 본 새 메일·일정
+//          → { result }(svcConnect.receive 결과). missed: true 면 봉한 본문 없이 감사 기록만("놓침": Mac 이 꺼진 사이 시작한 일정)
+//   POST   /api/svc-bots/runs/:run/local-reply { state: 'sent'|'failed'|'held', error?, extId?, leaseToken }   Mac 이 직접 쓴 원본 답의 결과(실행의 extReply)
+import { CALENDAR_FLAGS, GMAIL_FLAGS, cleanCalendarRule, cleanGmailRule } from '../hookPresets/google.mjs';
+
+export const GOOGLE_TESTING_MS = 7 * 24 * 3600e3; // 동의 화면이 테스트 모드면 Google 이 refresh 토큰을 7일 뒤 끊어요
+const DEVICE_RE = /^[A-Za-z0-9_.:-]{1,100}$/;
+const HASH_RE = /^[a-f0-9]{16,64}$/;
+const INBOX_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const SEALED_MAX = 512 * 1024;
+const SEALED_SKEW_MS = 10 * 60e3;
+const SCOPE_RE = /^(?:openid|email|profile|https:\/\/www\.googleapis\.com\/auth\/[a-z.]{1,60})$/;
+const EMAIL_RE = /^[^@\s]{1,100}@[^@\s]{1,150}$/;
+const clip = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+const json = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
+const iso = (ms) => (ms == null ? null : new Date(ms).toISOString());
+
+export function createGoogleProviders() {
+  let x = null;
+  let q = null;
+
+  function attach(ctx) {
+    x = ctx;
+    const { db } = ctx;
+    q = {
+      connsOf: db.prepare("SELECT * FROM svc_connections WHERE owner_id = ? AND scope = 'user' AND provider = 'google' ORDER BY id"),
+      connOfDevice: db.prepare("SELECT * FROM svc_connections WHERE owner_id = ? AND scope = 'user' AND provider = 'google' AND base_url = ?"),
+      mac: db.prepare('SELECT * FROM svc_google_macs WHERE connection_id = ?'),
+      putMac: db.prepare(`INSERT INTO svc_google_macs (connection_id, device, device_name, testing, scopes, client_hint, login_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(connection_id) DO UPDATE SET device = excluded.device, device_name = excluded.device_name, testing = excluded.testing, scopes = excluded.scopes,
+        client_hint = excluded.client_hint, login_at = excluded.login_at`),
+      dropMac: db.prepare('DELETE FROM svc_google_macs WHERE connection_id = ?'),
+      runReply: db.prepare('UPDATE svc_bot_runs SET ext_reply = ?, ext_reply_error = ? WHERE id = ?'),
+    };
+  }
+
+  /** 연결 모양에 더할 칸(svcConnect connOut): 이은 Mac·테스트 모드·받은 범위·클라이언트 앞부분 */
+  function connExtra(c) {
+    const m = q?.mac.get(c.id);
+    return { google: m ? { device: m.device, deviceName: m.device_name, testing: !!m.testing, scopes: json(m.scopes, []), clientHint: m.client_hint, loginAt: iso(m.login_at) } : null };
+  }
+  const connOut = (c) => ({
+    id: c.id, email: c.ext_account, state: c.state, status: x.connect.connStatus(c, null, x.clock()), lastError: c.last_error, lastErrorAt: iso(c.last_error_at),
+    expiresAt: iso(c.expires_at), lastEventAt: iso(c.last_event_at), ...connExtra(c),
+  });
+  function myConn(user, id) {
+    const c = x.connect.connection(Number(id));
+    if (!c || c.provider !== 'google' || c.scope !== 'user' || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    return c;
+  }
+
+  /** PUT /api/svc-connect/google: 이 Mac 이 로그인을 마쳤거나 다시 했을 때 */
+  function saveMac(req, b) {
+    const user = x.writer(req);
+    const device = typeof b.device === 'string' && DEVICE_RE.test(b.device) ? b.device : '';
+    if (!device) throw new x.HttpError(400, 'bad_device', '이 Mac 표시가 맞지 않아요.');
+    const email = typeof b.email === 'string' && EMAIL_RE.test(b.email.trim()) ? b.email.trim().toLowerCase() : '';
+    if (!email) throw new x.HttpError(400, 'bad_email', 'Google 계정 메일이 맞지 않아요.');
+    if (!Array.isArray(b.scopes) || b.scopes.length > 20 || b.scopes.some((s) => typeof s !== 'string' || !SCOPE_RE.test(s))) throw new x.HttpError(400, 'bad_scopes', '받은 범위가 맞지 않아요.');
+    const loginAt = Number.isSafeInteger(b.loginAt) && Math.abs(b.loginAt - x.clock()) < 30 * 24 * 3600e3 ? b.loginAt : x.clock();
+    const testing = b.testing === true;
+    const cur = q.connOfDevice.get(user.id, device);
+    // 다시 로그인했으면 "다시 로그인 필요"를 풀고 봇마다 token_refresh 를 남겨요(상태가 바뀔 때만)
+    if (cur && cur.state !== 'ok') x.connect.setConnectionState(cur.id, 'ok', '');
+    const id = x.connect.saveConnection({
+      id: cur?.id ?? null, scope: 'user', ownerId: user.id, provider: 'google', baseUrl: device, extAccount: email, label: clip(b.deviceName || 'Mac', 80),
+      state: 'ok', expiresAt: testing ? loginAt + GOOGLE_TESTING_MS : null,
+    });
+    q.putMac.run(id, device, clip(b.deviceName || 'Mac', 80), testing ? 1 : 0, JSON.stringify([...new Set(b.scopes)]), clip(b.clientHint, 40), loginAt);
+    x.sendTo(user.id, { type: 'svc.connections' });
+    return { connection: connOut(x.connect.connection(id)) };
+  }
+
+  /** 실행 Mac 이 본 새 메일·일정을 대기열에(봉한 본문) */
+  function event(req, b, [id]) {
+    const user = x.writer(req);
+    const bot = x.svc.ownBot(user, id);
+    const provider = b.provider;
+    if (!['gmail', 'calendar'].includes(provider)) throw new x.HttpError(400, 'bad_provider', 'Gmail·Calendar 만 받아요.');
+    if (typeof b.device !== 'string' || b.device !== bot.host_device) throw new x.HttpError(409, 'not_host', '이 봇의 실행 Mac 이 아니에요.');
+    const k = x.connect.connectorOf(bot.id, provider);
+    const conn = k?.connection_id ? x.connect.connection(k.connection_id) : null;
+    if (!conn || conn.provider !== 'google' || conn.owner_id !== user.id || conn.base_url !== b.device) throw new x.HttpError(409, 'no_connector', '이 Mac 의 Google 연결을 이 봇에서 켜지 않았어요.');
+    const thread = typeof b.thread === 'string' && HASH_RE.test(b.thread) ? b.thread : '';
+    const extId = typeof b.extId === 'string' && HASH_RE.test(b.extId) ? b.extId : '';
+    if (!thread || !extId) throw new x.HttpError(400, 'bad_ref', '메일·일정 번호(해시)가 맞지 않아요.');
+    const ev = ['mail', 'soon', 'invite'].includes(b.event) ? b.event : '';
+    if (!ev) throw new x.HttpError(400, 'bad_event', '이벤트가 맞지 않아요.');
+    const trig = Number.isSafeInteger(b.triggerId) ? x.db.prepare('SELECT * FROM svc_bot_triggers WHERE id = ? AND bot_id = ?').get(b.triggerId, bot.id) : null;
+    if (!trig || trig.kind !== provider || trig.connector_id !== conn.id) throw new x.HttpError(400, 'bad_trigger', '이 봇의 그 트리거가 아니에요.');
+    if (b.missed === true) {
+      // Mac 이 꺼진 사이 시작한 일정: 실행하지 않고 "놓침"만 남겨요(4.3)
+      x.svc.audit(bot, 'ext_event', { source: provider, extId, detail: `missed:${ev}` });
+      return { result: 'missed' };
+    }
+    if (trig.state !== 'on') { x.svc.audit(bot, 'ext_event', { source: provider, extId, detail: 'paused:trigger' }); return { result: 'paused' }; }
+    if (typeof b.inboxId !== 'string' || !INBOX_ID_RE.test(b.inboxId) || x.svc.s$.inbox?.get?.(b.inboxId)) throw new x.HttpError(400, 'bad_request_id', '요청 번호가 맞지 않아요.');
+    const p = typeof b.sealed === 'string' ? b.sealed.split('.') : [];
+    if (typeof b.sealed !== 'string' || b.sealed.length > SEALED_MAX || p.length !== 9 || p[0] !== 'i1' || !/^\d{1,16}$/.test(p[1]) || Math.abs(x.clock() - Number(p[1])) > SEALED_SKEW_MS) {
+      throw new x.HttpError(400, 'bad_sealed', '봉한 요청의 모양이 맞지 않아요.');
+    }
+    const label = provider === 'gmail' ? '메일 스레드' : '일정'; // 내용 없는 낱말("Gmail 메일 스레드에 답함")
+    const r = x.connect.receive({
+      provider, connection: conn, bot, triggerId: trig.id, kind: 'event', extUser: { id: '' }, ref: { thread: `${provider}:${thread}`, label, postId: `${provider}:${extId}` },
+      sealed: b.sealed, inboxId: b.inboxId,
+    });
+    return { result: r.result, ...(r.runId ? { runId: r.runId } : {}) };
+  }
+
+  /** 실행 Mac 이 직접 쓴 원본 답(Gmail 답장 초안·일정 메모)의 결과 */
+  function localReply(req, b, [id]) {
+    const user = x.writer(req);
+    const run = x.svc.s$.run.get(Number(id));
+    if (!run || run.owner_id !== user.id || !['gmail', 'calendar'].includes(run.source)) throw new x.HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
+    if (!['sent', 'failed', 'held'].includes(b.state)) throw new x.HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+    x.svc.runLease(run, b.leaseToken);
+    if (run.ext_reply === 'sent') throw new x.HttpError(409, 'svc_reply_done', '이 실행은 이미 원본에 답했어요.');
+    const bot = x.svc.s$.bot.get(run.bot_id);
+    const error = b.state === 'sent' ? '' : clip(b.error, 40).replace(/[^a-z0-9_]/g, '') || 'send';
+    q.runReply.run(b.state === 'held' ? 'failed' : b.state, b.state === 'held' ? 'held' : error, run.id);
+    const extId = typeof b.extId === 'string' && HASH_RE.test(b.extId) ? b.extId : '';
+    if (bot) x.svc.audit(bot, 'ext_reply', { source: run.source, extId, detail: b.state === 'sent' ? (run.source === 'gmail' ? 'draft' : 'note') : `${b.state}:${error}` });
+    x.svc.runChanged(run);
+    return { ok: true };
+  }
+
+  function routes(R, T) {
+    return [
+      R('PUT', '/api/svc-connect/google', T(saveMac)),
+      R('POST', '/api/svc-connect/google/(\\d+)/state', T((req, b, [id]) => {
+        const user = x.writer(req);
+        const c = myConn(user, id);
+        if (!['ok', 'relogin'].includes(b.state)) throw new x.HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+        x.connect.setConnectionState(c.id, b.state === 'ok' ? 'ok' : 'needs_action', b.state === 'ok' ? '' : clip(b.error || 'Google 로그인이 끝났어요.', 200));
+        return { connection: connOut(x.connect.connection(c.id)) };
+      })),
+      R('GET', '/api/svc-bots/(\\d+)/google', (req, b, [id]) => {
+        const user = x.person(req);
+        const bot = x.svc.ownBot(user, id);
+        const one = (p) => {
+          const k = x.connect.connectorOf(bot.id, p);
+          return k ? { connectionId: k.connection_id, state: k.state, flags: json(k.scopes, []), lastEventAt: iso(k.last_event_at) } : null;
+        };
+        return { connections: q.connsOf.all(user.id).map(connOut), gmail: one('gmail'), calendar: one('calendar'), host: bot.host_device };
+      }),
+      R('POST', '/api/svc-bots/(\\d+)/google/event', T(event)),
+      R('POST', '/api/svc-bots/runs/(\\d+)/local-reply', T(localReply)),
+    ];
+  }
+
+  /** Google 은 서버에서 폐기할 토큰이 없어요(Mac 이 revoke 한 뒤 끊어요). 이은 Mac 기록만 지워요. */
+  function onDisconnect({ connection }) {
+    q?.dropMac.run(connection.id);
+  }
+
+  const flagCheck = (allowed) => ({ scopes }) => {
+    const bad = scopes.find((s) => !allowed.includes(s));
+    if (bad) throw new x.HttpError(400, 'bad_scopes', `모르는 설정이에요: ${clip(bad, 30)}`);
+  };
+  // 봇에서 켤 때: 그 Mac 이 이 봇의 실행 Mac 이어야 해요(다른 Mac 의 토큰으로는 이 봇이 돌 수 없어서)
+  const hostCheck = (p) => ({ bot, scopes, connection }) => {
+    if (connection.base_url !== bot.host_device) throw new x.HttpError(409, 'google_other_mac', '이 봇의 실행 Mac 에서 이은 Google 연결만 켤 수 있어요.');
+    // 보내기·일정 고치기는 그 범위를 받은 로그인일 때만
+    const m = q.mac.get(connection.id);
+    const got = json(m?.scopes || '[]', []);
+    const need = p === 'gmail' ? { send: 'https://www.googleapis.com/auth/gmail.send' } : { write: 'https://www.googleapis.com/auth/calendar.events' };
+    const miss = scopes.find((s) => need[s] && !got.includes(need[s]));
+    if (miss) throw new x.HttpError(409, 'google_scope_missing', miss === 'send' ? 'Google 로그인에 메일 보내기 동의가 없어요. Google로 다시 로그인해 동의해 주세요.' : 'Google 로그인에 일정 고치기 동의가 없어요. Google로 다시 로그인해 동의해 주세요.', { missing: miss });
+  };
+  const NO_ASK = ['부를 수 없어요'];
+  return [
+    { id: 'google', label: 'Google', scope: 'user', identity: 'none', connExtra, attach, routes, onDisconnect },
+    {
+      id: 'gmail', label: 'Gmail', scope: 'user', identity: 'none', triggers: true, connectionProvider: 'google', cleanEvents: cleanGmailRule,
+      how: () => [...NO_ASK, '새 이메일에 깨어나요'], checkScopes: flagCheck(GMAIL_FLAGS), checkConnect: hostCheck('gmail'),
+    },
+    {
+      id: 'calendar', label: 'Google Calendar', scope: 'user', identity: 'none', triggers: true, connectionProvider: 'google', cleanEvents: cleanCalendarRule,
+      how: () => [...NO_ASK, '곧 시작할 일정·새 초대에 깨어나요'], checkScopes: flagCheck(CALENDAR_FLAGS), checkConnect: hostCheck('calendar'),
+    },
+  ];
+}

@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readPlanDocument } from '../electron/linkPreview.mjs';
+
+const url='https://documents.example.test/policy.md';
+function network(content, type='text/markdown', address='93.184.216.34') {
+  const requests=[];
+  return { requests, lookup:async()=>[{address,family:4}], fetchImpl: async (target, options) => {
+    requests.push({target,options});
+    return new Response(content,{headers:{'content-type':type}});
+  } };
+}
+
+test('명시한 Markdown 본문을 계정 정보 없이 읽고 URL을 원문 발췌에 연결한다', async () => {
+  const client=network('지원 정책을 확정한다.');
+  assert.deepEqual(await readPlanDocument(url,client),{url,text:'지원 정책을 확정한다.'});
+  assert.equal(client.requests.length,1);
+  assert.equal(client.requests[0].options.credentials,'omit');
+  assert.equal(client.requests[0].options.pin.address,'93.184.216.34');
+});
+
+test('원문이 아닌 미리보기·일부 받은 본문·한도 초과 파일을 업무 근거로 사용하지 않는다',async()=>{
+  assert.equal(await readPlanDocument(url,network('<title>정책</title>','text/html')),null);
+  assert.equal(await readPlanDocument(url,network('a'.repeat(65537))),null);
+  const client=network('');
+  assert.equal(await readPlanDocument(url,{...client,fetchImpl:async()=>new Response('일부분',{status:206,headers:{'content-type':'text/plain'}})}),null);
+  assert.equal(await readPlanDocument(url,network(new Uint8Array([0xff]))),null);
+});
+
+test('공개 문서 읽기는 내부 주소와 그쪽으로 향하는 리다이렉트에 접속하지 않는다',async()=>{
+  for(const addr of ['127.0.0.1','10.0.0.9','169.254.169.254','::ffff:a00:1','fd00::1']){
+    const client=network('hidden','text/plain',addr);
+    assert.equal(await readPlanDocument(url,client),null);
+    assert.equal(client.requests.length,0);
+  }
+  let reads=0;
+  const client=network('');
+  const got=await readPlanDocument(url,{...client,fetchImpl:async()=>{reads++;return new Response(null,{status:302,headers:{location:'https://127.0.0.1/private.md'}});}});
+  assert.equal(got,null);
+  assert.equal(reads,1);
+});
+
+test('설정한 링크의 읽기 응답만 원문 근거로 연결한다',async()=>{
+  const {connectorDocuments}=await import('../electron/referenceDocuments.mjs');
+  const read={kind:'tool',group:'mcp',tool:'mcp',target:'get_document',status:'done',input:JSON.stringify({url}),output:'공지 조건'};
+  assert.deepEqual(connectorDocuments([url],[read,{...read,status:'denied'},{...read,target:'set_document'},{...read,input:url+'1'},{...read,input:'another-document',output:'관련 자료 '+url}]),[{url,text:'공지 조건',fromTool:true}]);
+});
+
+test('문서 링크가 특정 제목을 가리키면 그 절과 하위 제목만 근거로 전달한다',async()=>{
+  const spec='# 안내\n## 지원 조건\n첫째 정책\n### 부록\n부록 내용\n## 영업 기준\n타 부서의 일\n## 지원 조건\n둘째 정책';
+  const get=hash=>readPlanDocument(url+hash,network(spec));
+  assert.equal((await get('#'+encodeURIComponent('지원-조건'))).text,'## 지원 조건\n첫째 정책\n### 부록\n부록 내용');
+  assert.equal((await get('#'+encodeURIComponent('지원-조건-1'))).text,'## 지원 조건\n둘째 정책');
+  assert.equal(await get('#없는-제목'),null);
+});
+
+test('이슈 키로 읽은 도구 결과는 겹치지 않는 Jira 링크 한 곳에만 연결한다',async()=>{
+  const {connectorDocuments}=await import('../electron/referenceDocuments.mjs');
+  const issue='https://team.example.test/browse/OPS-120';
+  const tool={kind:'tool',group:'mcp',tool:'mcp__jira__getJiraIssue',status:'done',input:'{"issueIdOrKey":"OPS-120"}',output:'이슈에 적힌 기한'};
+  assert.equal(connectorDocuments([issue],[tool])[0]?.url,issue);
+  assert.deepEqual(connectorDocuments([issue,'https://other.example.test/browse/OPS-120'],[tool]),[]);
+});
+
+test('GitHub에서 복사한 파일 링크로 밑줄 제목의 Markdown 절만 읽고 출처 주소를 보존한다', async () => {
+  const source = 'https://github.com/example/team/blob/main/docs/notice.md#deadlines';
+  const client = network('Policy\n======\nIntro\n\nDeadlines\n---------\nFriday noon.\n\nExceptions\n----------\nMonday.');
+  const doc = await readPlanDocument(source,client);
+  assert.deepEqual(doc, {url:source, text:'Deadlines\n---------\nFriday noon.'});
+  assert.equal(client.requests[0].target.hostname, 'raw.githubusercontent.com');
+  assert.equal(client.requests[0].target.pathname, '/example/team/main/docs/notice.md');
+  assert.equal(client.requests[0].options.credentials,'omit');
+});

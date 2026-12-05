@@ -1,0 +1,86 @@
+/* 불러오기·처리 중 표시(Mac·폰 공용). 규칙은 docs/design/principles.md 8절 '불러오기·처리 중 표시'에 있어요.
+   표시는 다섯 가지만 써요: A 뼈대(.sk) · B 가는 막대(.load-bar) · C 스피너(.spin) · D 반짝 글씨(.ai-shimmer) · E 결정형(고리·막대, 화면마다).
+   계속 움직이는 키프레임은 이 파일의 넷(spin·load-bar·sk-sheen·ai-shimmer)만 둬요.
+   나타나기 지연(300ms)·최소 표시(500ms)는 CSS 가 아니라 lib/loadPhase.js 의 useShownWhile 이 맡아요.
+   색은 두 앱에 모두 있는 토큰(--chip·--line-soft·--accent·--sub·--ink)만 써요.
+   Mac 은 main.jsx 에서 맨 마지막에, 폰은 mobile.css 뒤·ui/motion.css 앞에 불러와요. */
+
+/* ---------- C. 스피너: 도는 모양은 이것 하나예요 ----------
+   90° 호 + 18% 바탕 원, 0.8초 한 바퀴 linear. 색은 둘러싼 글자색(currentColor)을 따라요.
+   sm 12px/1.5px(Mac 글줄·단추·줄 끝) · md 16px/2px(Mac 당기기·띠, 폰 글줄·단추) · lg 22px/2.5px(폰 당기기·넓은 빈 자리). 크기를 안 주면 md 예요.
+   accent 는 'AI가 일하는 중'(목록 줄·탭·도구 줄)과 업데이트에만 써요.
+   아이콘(svg)이나 단추 자체를 돌리지 않아요. 처리 중이면 아이콘 자리에 이 <i class="spin"> 을 둬요. */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin {
+  --spin-s: 16px;
+  --spin-w: 2px;
+  display: inline-block; flex: none; box-sizing: border-box; vertical-align: middle;
+  width: var(--spin-s); height: var(--spin-s); border-radius: 50%;
+  border: var(--spin-w) solid color-mix(in srgb, currentColor 18%, transparent);
+  border-top-color: currentColor;
+  animation: spin .8s linear infinite;
+}
+.spin.sm { --spin-s: 12px; --spin-w: 1.5px; }
+.spin.md { --spin-s: 16px; --spin-w: 2px; }
+.spin.lg { --spin-s: 22px; --spin-w: 2.5px; }
+.spin.accent { color: var(--accent); }
+
+/* 스피너 + 짧은 글(components/LoadingText.jsx): "불러오는 중"·"검색하는 중"처럼 글 앞에 작은 스피너. 300ms 동안은 자리만 지켜요(.waiting). */
+.loading-text { display: inline-flex; align-items: center; gap: 6px; }
+.loading-text.waiting { visibility: hidden; }
+
+/* ---------- B. 가는 막대: 이미 보이는 목록을 자동으로 다시 받을 때 ----------
+   머리 줄 아래선 위 2px 에 길이를 모르는 흐름이 지나가요. 자리(위치·여백)는 쓰는 화면이 정해요.
+   늘 그려 두고 .on 으로 켜고 꺼요. 나타날 때·꺼질 때 200ms 투명도로 바뀌고, 꺼질 때는 끝까지 달리지 않고 그 자리에서 흐려져요. */
+@keyframes load-bar { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+.load-bar { position: relative; height: 2px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 200ms var(--ease-soft, ease); }
+.load-bar.on { opacity: 1; }
+.load-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 2px; background: var(--accent); opacity: .7; animation: load-bar 1.1s ease-in-out infinite; }
+
+/* ---------- A. 뼈대: 보일 내용이 아직 하나도 없을 때 ----------
+   최종 줄과 같은 모양·크기의 회색 덩어리예요(모양·크기·둥글기는 쓰는 화면이 정해요). 모양은 바로 그리고,
+   빛 물결은 300ms 뒤부터 지나가요(빨리 오면 물결 없이 바로 내용이 와요). 줄마다 --sk-i 로 110ms 씩 늦춰 위에서 아래로 흘러요.
+   실패·기다림 안내가 뜨면 .sk-still 을 붙여 멈춰요.
+   빛은 덩어리보다 분명히 밝아야 보여요(예전 --chip → --line-soft 는 두 색이 거의 같아 '가만히 있는' 것처럼 보였어요).
+   기본값: 덩어리는 --chip 에 글자색(--ink)을 4% 섞고(밝은 화면은 조금 어둡게, 어두운 화면은 조금 밝게), 빛은 --chip 에 흰색을
+   밝은 화면 85%·어두운 화면 14% 섞어요. 덩어리와 빛의 밝기 차가 두 화면 모두 약 20 단계예요.
+   쓰는 쪽이 --sk-base·--sk-shine 을 주면 그 색을 써요(Mac 사이드바 위 뼈대 등). 빛 띠는 덩어리 너비의 약 반(38~62%)이라 지나가는 것이 또렷해요. */
+/* 빛 띠(그라데이션 가운데)가 막대 왼쪽 바로 밖(100%)에서 오른쪽 바로 밖(0%)까지만 지나가요. 예전(160%→-60%, ease-in-out)은
+   한 바퀴의 60% 넘게 빛이 막대 밖에 있어 '가만히 있다'고 보였어요. 일정한 빠르기(linear)로 쉬는 틈 없이 계속 흘러요. */
+@keyframes sk-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.sk {
+  --sk-glow: color-mix(in srgb, var(--chip), #fff 85%);
+  background: linear-gradient(100deg, var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%)) 38%, var(--sk-shine, var(--sk-glow)) 50%, var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%)) 62%) 100% 0 / 220% 100% var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%));
+  animation: sk-sheen 1.3s linear infinite;
+  animation-delay: calc(300ms + var(--sk-i, 0) * 110ms);
+}
+.sk.sk-still { animation: none; }
+/* 어두운 화면의 빛: 흰색을 조금만(14%) 섞어요. Mac 은 시스템 설정(@media), 폰은 html[data-theme] 를 봐요. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sk { --sk-glow: color-mix(in srgb, var(--chip), #fff 14%); } }
+:root[data-theme="dark"] .sk { --sk-glow: color-mix(in srgb, var(--chip), #fff 14%); }
+
+/* ---------- D. 반짝 글씨: AI 대화 안의 '지금 하는 일' 한 줄만 ----------
+   글자 위로 밝기가 지나가요("생각하는 중", "명령 실행하는 중 · npm test"). */
+@keyframes ai-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.ai-shimmer {
+  background: linear-gradient(90deg, var(--sub) 30%, var(--ink) 50%, var(--sub) 70%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: ai-shimmer 1.6s linear infinite;
+}
+
+/* ---------- 움직임 줄이기 ----------
+   스피너는 '일하는 중'이라는 정보라서 계속 돌아요(iOS·macOS 시스템 스피너와 같아요). 나머지는 멈춰요:
+   뼈대는 정지 회색 덩어리, 막대는 전체 너비 30% 정지 막대, 반짝 글씨는 정지 --sub 글.
+   Mac 은 시스템 설정(@media), 폰은 ui/motion.js 가 옮긴 html[data-reduced-motion] 을 봐요.
+   Mac 의 전역 멈춤 규칙(styles.css 의 *:not(.spin))은 .spin 을 빼 두었고, 폰의 전역 규칙에도 지지 않게 아래 규칙은 !important 로 둬요. */
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation-duration: .8s !important; animation-iteration-count: infinite !important; }
+  .sk { animation: none; }
+  .load-bar::after { animation: none; width: 100%; opacity: .3; }
+  .ai-shimmer { animation: none; background: none; color: var(--sub); }
+}
+html[data-reduced-motion] .spin { animation-duration: .8s !important; animation-delay: 0s !important; animation-iteration-count: infinite !important; }
+:where(html[data-reduced-motion]) .sk { animation: none; }
+:where(html[data-reduced-motion]) .load-bar::after { animation: none; width: 100%; opacity: .3; }
+:where(html[data-reduced-motion]) .ai-shimmer { animation: none; background: none; color: var(--sub); }

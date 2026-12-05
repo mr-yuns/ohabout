@@ -1,0 +1,5 @@
+.service-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; }
+/* 화면 아래의 조용한 링크: 보조 글 색, 밑줄은 누를 때만(점검: 폰 로그인에서 브라우저 기본 파란 밑줄로 보였음) */
+.service-links a { padding: .35rem 0; color: var(--sub); font-size: var(--fs-sm); text-decoration: none; text-underline-offset: .15em; }
+.service-links a:hover, .service-links a:active { color: var(--ink); text-decoration: underline; }
+.auth .service-links { justify-content: center; margin-top: .9rem; }

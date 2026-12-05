@@ -1,0 +1,78 @@
+// 화면 이름 → 화면. 화면 사이 이동(go('이름', 값))이 이 이름을 씁니다. home 은 아래 탭(홈 · 채널 · DM · 에이전트 · 설정, Tabs.jsx)입니다.
+// notifications 는 탭 머리줄의 알림 단추로 여는 알림 화면(예전 활동 탭)입니다.
+// 홈 대화(homeAi.chat)·채널 AI(channelAi.room)는 내 Mac의 AI를 쓰는 화면입니다(room.remote, docs/remote-ai.md).
+//   p: 화면에 넘긴 값(방 번호 등) · c: MobileApp 이 넘기는 공용 값(room·user·목록·내 차례·이동 함수 등)
+import React from 'react';
+import Tabs from './Tabs.jsx';
+import { HomeUnread } from './Home.jsx';
+import Profile from './Profile.jsx';
+import { DmPick, GroupPick } from './PeoplePick.jsx';
+import { GroupEdit } from './ChatGroups.jsx';
+import RoomScreen from './RoomScreen.jsx';
+import { botOthersOf } from '@core/settings.mjs';
+import { Decisions, Questions } from './Notices.jsx';
+import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, OrgPage, PasswordPage, PushPage, ReportsPage } from './Me.jsx';
+import { SoloChat } from './HomeAi.jsx';
+import Activity from './Activity.jsx';
+import { WorkspaceScreen } from './WorkspaceScreen.jsx';
+import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
+import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
+import { svcEnabled } from './serviceBots.js';
+
+// 새로 만든 대화로 넘어갈 때는 고르던 화면(프로필·새 대화) 자리에 끼웁니다(뒤로 가면 탭으로).
+// 목록이 알려 주는 방 종류(모르면 null)
+const roomDm = (c, id) => { const r = c.rooms.find((x) => x.id === id); return r ? !!r.dm : null; };
+
+const toRoom = (c) => (roomId) => { c.refreshAll(); c.go('room', { roomId }, { replace: true }); };
+
+export const ROUTES = {
+  home: (p, c) => <Tabs c={c} active={p.active} />,
+  homeUnread: (p, c) => <HomeUnread c={c} active={p.active} />,
+  profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} />,
+  dmPick: (p, c) => <DmPick c={c} />,
+  groupPick: (p, c) => <GroupPick c={c} />,
+  chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
+  notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
+  room: (p, c) => (
+    <RoomScreen
+      room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
+      botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)}
+      onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
+      onAskAi={() => c.go('channelAi.room', { roomId: p.roomId })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
+      botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
+      svcOn={svcEnabled(c.user)}
+    />
+  ),
+  thread: (p, c) => (
+    <RoomScreen
+      room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
+      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)}
+    />
+  ),
+  decisions: (p, c) => <Decisions turn={c.turn} onOpen={c.openRoom} onRefresh={c.refreshAll} onBack={c.back} />,
+  questions: (p, c) => <Questions room={c.room} turn={c.turn} onOpen={c.openRoom} onRefresh={c.refreshAll} onBack={c.back} toast={c.toast} />,
+  org: (p, c) => <OrgPage room={c.room} toast={c.toast} onBack={c.back} />,
+  'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
+  'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} />,
+  'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,
+  'settings.push': (p, c) => <PushPage room={c.room} push={c.push} toast={c.toast} onBack={c.back} />,
+  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} shared={c.shared} onShared={c.setShared} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} />,
+  // 봇 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 기억이 있는 채널·다이렉트 메시지 목록 → 한 곳의 기억(정보 화면에서도 바로 들어옴)
+  'settings.botMemory': (p, c) => <BotMemoryRoomsPage room={c.room} rooms={c.rooms} onBack={c.back} onOpen={(roomId) => c.go('botMemory.room', { roomId })} />,
+  'botMemory.room': (p, c) => <BotMemoryPage room={c.room} roomId={p.roomId} title={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} toast={c.toast} onBack={c.back} />,
+  'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} onBack={c.back} />,
+  'settings.devices': (p, c) => <DevicesPage room={c.room} toast={c.toast} onBack={c.back} />,
+  'settings.about': (p, c) => <AboutPage onBack={c.back} />,
+  'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,
+  'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} />,
+  // 설정 › 연결(서비스 봇 외부 연결, 설계안 7.8): 보기와 [끊기]만
+  'settings.connections': (p, c) => <SvcConnectionsPage room={c.room} toast={c.toast} onBack={c.back} />,
+  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} />,
+  // 서비스 봇(설계안 7.8): 에이전트 탭 › 서비스 봇 칸의 [내 봇 N개 ›] → 봇 목록 → 봇 자세히(한 장)
+  svcBots: (p, c) => <SvcBotsScreen room={c.room} onBack={c.back} onOpen={(botId) => c.go('svcBot', { botId })} />,
+  svcQueue: (p, c) => svcEnabled(c.user) && <SvcQueueScreen room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} kind={p.kind} onBack={c.back} />,
+  svcBot: (p, c) => <SvcBotScreen room={c.room} rooms={c.rooms} botId={p.botId} toast={c.toast} onBack={c.back} onRoom={(roomId) => c.openRoom(roomId)} />,
+  'channelAi.room': (p, c) => (
+    <WorkspaceScreen room={c.room} roomId={p.roomId} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.me} toast={c.toast} onBack={c.back} />
+  ),
+};

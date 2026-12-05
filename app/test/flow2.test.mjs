@@ -1,0 +1,38 @@
+// 2차 점검(흐름)에서 고친 것의 시험(순수 함수들).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { attachNotice } from '../src/lib/attachNotice.js';
+import { deletedLine } from '../src/lib/format.js';
+import { emptyRoomText } from '../src/lib/roomItems.js';
+import { nextMenuIndex } from '../src/lib/menuNav.js';
+
+const MB = 1024 * 1024;
+
+test('첨부 안내: 서로 다른 이유가 덮어쓰지 않고 함께 나옴', () => {
+  assert.equal(attachNotice({ maxBytes: 20 * MB, maxFiles: 5 }), '');
+  const text = attachNotice({ maxBytes: 20 * MB, maxFiles: 5, big: ['큰파일.bin'], over: ['a.sh'], problems: ['run.exe 는 붙일 수 없어요.', 'run.exe 는 붙일 수 없어요.'] });
+  assert.equal(text, '큰파일.bin 파일은 20MB를 넘어 첨부하지 못했어요. 한 번에 5개까지라 a.sh 파일은 첨부하지 못했어요. run.exe 는 붙일 수 없어요.');
+  assert.equal(attachNotice({ maxBytes: 100 * MB, maxFiles: 5, big: ['a.mov', 'b.mov'] }), 'a.mov, b.mov 파일은 100MB를 넘어 첨부하지 못했어요.');
+  // 실제로 빠진 파일만 말합니다: 개수 초과가 없으면 개수 문구가 없음
+  assert.ok(!attachNotice({ maxBytes: 20 * MB, maxFiles: 5, big: ['x'] }).includes('개까지'));
+});
+
+test('지운 메시지 줄: 내가 지웠으면 "내가", 시각 병기', () => {
+  assert.equal(deletedLine('이도윤', true, '오후 3:20'), '내가 삭제한 메시지예요. · 오후 3:20');
+  assert.equal(deletedLine('김서연', false, ''), '김서연 님이 삭제한 메시지예요.');
+});
+
+test('빈 방 안내: 제목 한 줄만(들어가지 않은 방은 들어가면 보인다고, 그 밖에는 빈 대화). 권유 문장은 없음', () => {
+  assert.equal(emptyRoomText({ me: null }).title, '채널에 들어가면 메시지를 볼 수 있어요');
+  assert.equal(emptyRoomText({ me: {} }).title, '아직 메시지가 없어요');
+  for (const me of [null, {}]) assert.equal(emptyRoomText({ me }).body, undefined);
+  // 혼자 있는 채널은 설명 대신 [사람 초대] 단추 하나
+  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+  assert.match(room, /members\.filter\(\(x\) => !x\.disabled\)\.length <= 1 && <button type="button" className="btn" onClick=\{\(\) => onRoomAction\(room\.id, 'invite'\)\}>사람 초대<\/button>/);
+});
+
+test('메뉴 Tab 순환은 방향키와 같은 순환 규칙을 씀', () => {
+  assert.equal(nextMenuIndex(3, 2, 'ArrowDown'), 0);
+  assert.equal(nextMenuIndex(3, 0, 'ArrowUp'), 2);
+});

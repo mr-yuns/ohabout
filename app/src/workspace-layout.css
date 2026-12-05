@@ -1,0 +1,130 @@
+/* 한 작업 공간(lib/workspace.js): 둘째 칸 목록 자리와, 채팅 책상·에이전트 책상을 오른쪽 작업 공간에 함께 놓는 틀.
+   이 파일은 컴포넌트가 불러 styles.css·home.css·shell.css 보다 먼저 들어가요. 같은 부품의 옛 정의를 이기려면 선택자를 더 길게 써요. */
+
+/* ---------- 둘째 칸 자리(.list-slot): 에이전트 목록을 Home 이 portal 로 그림 ----------
+   대화 목록 칸(.sidebar)과 같은 이름을 함께 써서, 목록이 열렸는지 보는 기존 규칙(막대 너비·신호등 자리·접기 단추 자리, shell.css)이
+   이 자리에도 그대로 맞아요(data-list="closed" 면 접힌 것으로 봄). 너비는 안의 목록(.solo-list)이 정하고 여닫는 움직임도 그 목록이 해요. */
+.app > .sidebar.list-slot { width: auto; }
+.app > .sidebar.list-slot:is(:empty, [hidden]) { display: none; }
+.app > .sidebar.list-slot > .solo-list { height: 100%; }
+
+/* 목록이 둘째 칸 자리에 있으면 에이전트 화면 안에는 목록이 없어요: 바탕은 창 바탕(카드만 떠 보임), 알림 줄은 화면 가운데. */
+.app > .home-workarea > .main.home.solo:has(> .solo-body.slotted) { background: transparent; }
+.app > .home-workarea > .home.solo:has(> .solo-body.slotted) > .home-strips { left: 50%; width: min(520px, calc(100% - 32px)); }
+
+/* ---------- 두 책상(채팅·에이전트 대화)을 나란히 ----------
+   .app 은 flex 라 자리는 order 로만 바꿔요(요소를 감싸거나 자리를 옮기면 에이전트 화면과 터미널이 다시 만들어져 도는 터미널이 끝나요).
+   앞 책상 비율은 --work-a, 뒤 책상은 --work-b(합 1). 사이 8px 틈(카드 사이 간격) 위에 경계(.work-divider)가 있어요. */
+.app > .chat-desk[hidden] { display: none; }
+.app.work-both > :is(.chat-desk, .home-workarea) { min-width: 0; }
+.app.work-both.first-chat > .chat-desk { order: 2; flex: var(--work-a) 1 0px; }
+.app.work-both.first-chat > .home-workarea { order: 4; flex: var(--work-b) 1 0px; }
+.app.work-both.first-agent > .home-workarea { order: 2; flex: var(--work-a) 1 0px; }
+.app.work-both.first-agent > .chat-desk { order: 4; flex: var(--work-b) 1 0px; }
+.app > .work-divider { order: 3; position: relative; z-index: 6; flex: none; width: 0; outline: none; -webkit-app-region: no-drag; }
+/* 누르는 자리는 앞 책상 오른쪽 8px 틈, 보이는 선은 그 가운데 2px(작업 화면 분할선 .desk-divider 와 같은 색·지연) */
+.app > .work-divider::before { content: ''; position: absolute; top: var(--gap-card, 8px); bottom: var(--gap-card, 8px); left: calc(-1 * var(--gap-card, 8px)); width: var(--gap-card, 8px); cursor: col-resize; }
+.app > .work-divider::after { content: ''; position: absolute; top: var(--gap-card, 8px); bottom: var(--gap-card, 8px); left: calc(-1 * var(--gap-card, 8px) / 2 - 1px); width: 2px; border-radius: 1px; background: var(--focus-ring); opacity: 0; transition: opacity var(--dur-fast, 140ms) ease; pointer-events: none; }
+.app > .work-divider:is(:hover, :focus-visible, .dragging)::after { opacity: 1; transition-delay: 120ms; }
+.app > .work-divider:is(:focus-visible, .dragging)::after { transition-delay: 0s; }
+.app:has(> .work-divider.dragging), .app:has(> .work-divider.dragging) * { cursor: col-resize !important; user-select: none; }
+
+/* ---------- 상하 배치(.work-rows) ----------
+   요소를 감싸지 않고(터미널이 다시 만들어지지 않게) .app 을 grid 로 바꿔 자리만 정해요: [막대 | 둘째 칸 | 앞 책상 / 경계 / 뒤 책상].
+   줄 높이 비율은 App 이 --work-rows 로(minmax(0, a fr) 0px minmax(0, b fr)). 책상마다 카드 위아래에 8px 틈이 있어,
+   뒤(아래) 책상을 8px 끌어올려 두 카드 사이 틈이 좌우 배치처럼 8px 하나예요. 경계는 그 틈 위의 가로선. */
+.app.work-both.work-rows { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: var(--work-rows); }
+/* .app 바로 아래 자식은 모두 자리를 정해 둬요(자동 배치로 빈 칸에 들어가 책상 높이를 줄이지 않게): 맨 앞(막대, 오류면 그 대체 요소)은 첫 칸,
+   그 밖(목록·목록 자리·오류 대체 요소·숨김 요소 등)은 둘째 칸 전체 높이. 책상·경계는 아래에서 셋째 칸. 고정·절대 위치 요소(목록 여닫기 단추 등)는 흐름 밖이에요. */
+.app.work-rows > * { grid-column: 2; grid-row: 1 / -1; min-height: 0; }
+.app.work-rows > :first-child { grid-column: 1; }
+/* .app 바로 아래에 겹쳐 그리는 요소(배경 막·겹쳐 뜬 칸·화면 밖 안내)는 둘째 칸에 갇히지 않게 grid 전체를 차지해요 */
+.app.work-rows > :is(.pane-scrim, .pane, .sr-only) { grid-column: 1 / -1; grid-row: 1 / -1; }
+.app.work-rows > :is(.chat-desk, .home-workarea, .work-divider) { grid-column: 3; min-height: 0; }
+.app.work-rows.first-chat > .chat-desk, .app.work-rows.first-agent > .home-workarea { grid-row: 1; }
+.app.work-rows > .work-divider { grid-row: 2; width: auto; height: 0; }
+.app.work-rows.first-chat > .home-workarea, .app.work-rows.first-agent > .chat-desk { grid-row: 3; margin-top: calc(-1 * var(--gap-card, 8px)); }
+.app.work-rows > .work-divider::before { top: calc(-1 * var(--gap-card, 8px)); bottom: auto; left: 0; right: var(--gap-card, 8px); width: auto; height: var(--gap-card, 8px); cursor: row-resize; }
+.app.work-rows > .work-divider::after { top: calc(-1 * var(--gap-card, 8px) / 2 - 1px); bottom: auto; left: 0; right: var(--gap-card, 8px); width: auto; height: 2px; }
+.app:has(> .work-divider.rows.dragging), .app:has(> .work-divider.rows.dragging) * { cursor: row-resize !important; }
+
+/* 신호등 자리: 목록을 접으면 맨 왼쪽 카드의 탭 줄만 접기 단추만큼 비워요(shell.css). 둘 다 보일 때 왼쪽이 아닌 카드는 비우지 않아요. */
+.app.side-hidden.work-both.first-agent > .chat-desk .chat-pane[data-corner] .chat-tabbar { padding-left: 8px; }
+.app.work-both.first-chat > .home-workarea .solo-body:is(.list-closed, .narrow) .session-desk-toolbar { padding-left: 0; }
+
+/* ---------- 숨은 책상 표시(components/HiddenDesk.jsx): 탭 줄 끝의 작은 알약 ---------- */
+.hidden-desk {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; margin: 0 4px; padding: 0 9px;
+  border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); white-space: nowrap;
+  -webkit-app-region: no-drag; transition: background var(--dur-fast), color var(--dur-fast);
+}
+.hidden-desk:hover, .hidden-desk[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.hidden-desk:focus-visible { outline: none; box-shadow: var(--ring); }
+.session-desk-toolbar > .hidden-desk { align-self: center; }
+/* 숨은 쪽이 채널·다이렉트 메시지: 숨은 방 얼굴(채널 타일·상대 아바타 14)을 겹쳐 보이고 수를 붙여요 */
+.hidden-desk-faces { display: inline-flex; align-items: center; }
+.hidden-desk-faces > :is(.room-tile, .avatar) { width: 14px; height: 14px; font-size: 8.5px; box-shadow: 0 0 0 1.5px var(--chip); }
+.hidden-desk-faces > * + * { margin-left: -4px; }
+.hidden-desk:hover .hidden-desk-faces > *, .hidden-desk[aria-expanded="true"] .hidden-desk-faces > * { box-shadow: 0 0 0 1.5px var(--hover); }
+/* 메뉴 머리: 종류별 수, 아래 줄에 숨은 방 이름(길면 말줄임) */
+.hidden-desk-head small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-xs); }
+
+/* ---------- 작업 공간에 끌어 놓기(components/WorkDrop.jsx) ----------
+   놓을 자리 미리보기는 칸 안 놓을 자리(.session-drop-preview, home.css)와 같은 모양. 자리를 찾기 전에는 책상 전체를 점선으로 옅게. */
+.work-drop-preview {
+  position: fixed; z-index: 85; display: grid; place-items: center; pointer-events: none; box-sizing: border-box;
+  border: 2px solid var(--accent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--ink); font-weight: 600;
+  transition: left var(--dur-fast) var(--ease-soft), top var(--dur-fast) var(--ease-soft), width var(--dur-fast) var(--ease-soft), height var(--dur-fast) var(--ease-soft), background var(--dur-fast);
+}
+.work-drop-preview[data-zone=""] { border-style: dashed; border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.work-drop-preview[data-label-at="top"] { align-items: start; padding-top: 28px; } /* 자리 글은 따라다니는 이름표(포인터 오른쪽 아래)와 반대쪽에(WorkDrop) */
+.work-drop-preview[data-label-at="bottom"] { align-items: end; padding-bottom: 28px; }
+.work-drop-preview:not([data-zone=""])::after { content: attr(data-label); padding: 5px 12px; border-radius: var(--r-md); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); white-space: nowrap; }
+.work-dragging, .work-dragging * { user-select: none; cursor: grabbing !important; }
+@media (prefers-reduced-motion: reduce) { .work-drop-preview { transition: none; } }
+
+/* 두 책상이 다 보일 때 다른 종류의 책상 위에는 놓을 수 없어요: 끄는 동안 그 책상을 흐리고 까닭을 한 줄로. */
+.app > .home-workarea { position: relative; }
+.app > :is(.chat-desk, .home-workarea)::after { content: none; }
+.app.session-dragging[data-drag-kind="chat"] > .home-workarea:not([hidden])::after,
+.app.session-dragging[data-drag-kind="agent"] > .chat-desk:not([hidden])::after {
+  position: absolute; inset: var(--gap-card, 8px) var(--gap-card, 8px) var(--gap-card, 8px) 0; z-index: 40; display: grid; place-items: center;
+  padding: 0 24px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--tray) 72%, transparent);
+  color: var(--sub); font-size: var(--fs-sm); text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
+}
+.app.session-dragging[data-drag-kind="chat"] > .home-workarea:not([hidden])::after { content: '여기에는 에이전트 작업만 놓을 수 있어요'; }
+.app.session-dragging[data-drag-kind="agent"] > .chat-desk:not([hidden])::after { content: '여기에는 채널과 다이렉트 메시지만 놓을 수 있어요'; }
+.app > .chat-desk { position: relative; }
+
+/* ---------- 둘째 칸 목록 바꾸기(components/ListHead.jsx, lib/listSwap.js) ----------
+   머리 줄·정렬과 보기 단추·찾기 칸 테두리는 그대로 두고, 제목·찾기 칸 글자만 짧게 겹쳐 흐리고(140ms), 찾기 칸 아래 내용만 5px 아래에서 올라와요(200ms). */
+.list-head .side-title { position: relative; }
+.list-swap-old { position: absolute; left: 0; top: 50%; transform: translateY(-50%); pointer-events: none; white-space: nowrap; animation: m-out var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
+.list-swap-new { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
+.side-find { position: relative; }
+.side-find > .list-swap-old { left: 31px; font-size: var(--fs-sm); color: var(--sub); }
+.side-find:has(> .list-swap-old) > .kbds { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
+@keyframes list-rise { from { opacity: 0; transform: translateY(5px); } }
+:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .side-foot, .solo-actions, .side-jumps, .solo-list-foot) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .list-swap-old, .list-swap-new, :is(.sidebar, .solo-list).list-swap-in > * { animation: none !important; } }
+
+/* 빈 채팅 책상의 숨은 에이전트 대화 표시: 탭 줄 자리(높이 40) 오른쪽에 같은 모양으로 */
+.chat-pane-main { position: relative; }
+.hidden-desk-float { position: absolute; top: 8px; right: 12px; z-index: 6; height: 24px; display: flex; -webkit-app-region: no-drag; }
+
+/* 두 목록의 첫 줄 아이콘(채팅: 바로 가기, 에이전트: 새 대화)은 같은 크기·같은 색 */
+.solo-actions .solo-new .room-icon { color: var(--muted); }
+/* 바닥 연결 카드: 연결 전 아이콘 칸도 연결된 타일과 같은 높이(카드 높이가 바뀌지 않게) */
+.side-foot .side-foot-icon { width: 32px; height: 32px; }
+/* 제목 자간: 에이전트 목록 제목은 단추라 브라우저 기본(normal)으로 돌아가서, 채팅 목록 제목(-.01em)과 같게 물려받아요 */
+.list-head .solo-list-title { letter-spacing: inherit; }
+
+/* 채팅 칸에 겹쳐 뜬 옆 칸 너비(--ovl-w, App 이 .app 에 넣음)가 나란히 놓인 에이전트 책상의 입력칸까지 줄이지 않게 */
+.app > .home-workarea { --ovl-w: 0px; }
+
+/* 칸보다 넓게 겹쳐 뜬 옆 칸·스레드(나란히 놓인 채팅 책상을 칸으로 나눠 칸이 좁을 때): 칸 오른쪽 끝에 맞추되 보이는 책상 왼쪽 밖으로는 나가지 않게.
+   왼쪽 한계는 틈 두 개(16px): 칸 자신의 너비 손잡이(왼쪽 틈 8px)가 목록 경계 손잡이 위에 겹치지 않게. --pane-x 는 캔버스를 굴린 만큼 뺀 값(ChatDesk).
+   오른쪽 끝은 카드 오른쪽 테두리 안쪽(칸 여백 8 + 테두리 1, shell.css .chat-pane > .pane.float 의 right 와 같음) */
+.chat-desk .chat-pane > .pane.float { right: auto; left: max(calc(2 * var(--gap-card, 8px) - var(--pane-x, 0px)), calc(var(--pane-w, 100%) - var(--gap-card, 8px) - 1px - var(--float-w, 0px))); z-index: 30; }
+.chat-desk .desk-canvas > .chat-pane:has(> .pane.float) { z-index: 25; overflow: visible; } /* 옆 칸 칸 위로 겹쳐 뜨므로 그 칸을 이웃 칸보다 위에 */

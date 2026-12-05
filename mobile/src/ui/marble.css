@@ -1,0 +1,67 @@
+/* 핀볼 경주(폰): 전체 화면(MarbleFull.jsx)과 카드 몸의 폰 크기. 카드 몸 공용 스타일은 @app/components/marble.css.
+   누르는 칸 44pt, 위·아래는 안전 영역(노치·홈 막대)만큼 띄워요. 가로·세로 모두 판이 화면을 채워요. */
+.game-card .marble-live-row .btn.sm, .game-card .marble-actions .btn.sm { min-height: var(--tap, 44px); padding: 0 16px; font-size: var(--fs-md); border-radius: var(--r-md); }
+.game-card .marble-scene { height: 180px; }
+.game-card .marble-chips li { font-size: var(--fs-md); }
+
+/* 전체 화면이지만 시트(.sheet-back 30)·알림(.toast 45)보다 아래에 둡니다. 예전 1000 이면 경주 화면의 [공정성] 이 연 시트와 알림이 경주 화면 뒤에 가려졌어요. 오목 전체 화면(.omok-full 20)과 같은 층. */
+.mfull { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow: hidden; touch-action: none; }
+.mfull-board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mfull-top { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 8px); left: calc(env(safe-area-inset-left, 0px) + 12px); right: calc(env(safe-area-inset-right, 0px) + 12px);
+  display: flex; align-items: center; gap: 8px; }
+.mfull-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
+.mfull-title { flex: 1; min-width: 0; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
+.mfull-title b, .mfull-title small { max-width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
+.mfull-title b { font-size: var(--fs-md); color: var(--ink); }
+.mfull-title small { font-size: var(--fs-xs); color: var(--sub); }
+.mfull-chips { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 60px); left: calc(env(safe-area-inset-left, 0px) + 12px); right: 70px; list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; overflow: hidden; pointer-events: none; }
+.mfull-chips li { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 6px; border-radius: var(--r-pill); font-size: var(--fs-md); color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); white-space: nowrap; }
+.mfull-chips li i { font-style: normal; color: var(--sub); }
+.mfull-chips li.me { box-shadow: inset 0 0 0 1.5px var(--ink), 0 1px 4px rgba(0, 0, 0, .1); }
+.mfull-mini { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 146px); right: calc(env(safe-area-inset-right, 0px) + 8px); width: 40px; height: min(38vh, 300px);
+  padding: 4px; border-radius: var(--r-md); background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.mfull-mini canvas { width: 100%; height: 100%; display: block; border-radius: 6px; }
+.mfull-mode { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 60px); right: calc(env(safe-area-inset-right, 0px) + 8px); height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-pill);
+  font: inherit; font-size: var(--fs-sm); color: var(--ink-2); background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
+.mfull-me { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 12px); right: calc(env(safe-area-inset-right, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: 0 2px 12px rgba(0, 0, 0, .12); }
+.mfull-me-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.mfull-me-text b { font-size: var(--fs-base); color: var(--ink); }
+.mfull-me-text > span { font-size: var(--fs-md); color: var(--sub); }
+.mfull-me-bar { flex-basis: 100%; display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.mfull-me-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.mfull-me-tag { flex: none; padding: 4px 10px; border-radius: var(--r-pill); background: var(--chip); font-size: var(--fs-sm); color: var(--ink-2); }
+.mfull-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 72vh; display: flex; flex-direction: column; gap: 12px;
+  padding: 10px calc(env(safe-area-inset-right, 0px) + 20px) calc(env(safe-area-inset-bottom, 0px) + 16px) calc(env(safe-area-inset-left, 0px) + 20px);
+  border-radius: var(--r-xl, var(--r-lg)) var(--r-xl, var(--r-lg)) 0 0; background: var(--surface); box-shadow: 0 -4px 24px rgba(0, 0, 0, .14); animation: mfull-up var(--dur-slow, 320ms) var(--ease-out, ease-out); }
+.mfull-grip { align-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--line-strong, var(--line)); }
+.mfull-sheet-scroll { min-height: 0; overflow: auto; }
+.mfull-sheet .marble-table li { min-height: 44px; }
+.mfull-sheet .game-fair { align-self: flex-start; }
+.mfull-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.mfull-actions .btn:only-child { grid-column: 1 / -1; }
+.mfull-reduced { position: absolute; inset: 0; display: grid; place-items: center; padding: 120px 24px; text-align: center; color: var(--sub); font-size: var(--fs-md); }
+@keyframes mfull-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mfull-sheet { animation: none; } }
+html[data-reduced-motion] .mfull-sheet { animation: none; }
+/* 가로: 위 막대는 가운데 좁게, 내 구슬 카드는 왼쪽 아래 작게 */
+@media (orientation: landscape) {
+  .mfull-title { flex: 0 1 360px; margin: 0 auto; }
+  .mfull-me { right: auto; width: 320px; }
+  .mfull-mini { height: calc(100vh - env(safe-area-inset-top, 0px) - 166px); }
+  .mfull-sheet { left: 50%; right: auto; width: min(560px, 100vw); transform: translateX(-50%); max-height: 86vh; animation: none; }
+}
+/* 설정 시트 맵 칸: 가로로 넘겨요 */
+.marble-maps.phone { touch-action: pan-x; overscroll-behavior-x: contain; display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scroll-snap-type: x mandatory; }
+.marble-maps.phone .marble-map { flex: none; width: 132px; scroll-snap-align: start; min-height: 44px; }
+.marble-maps.phone .marble-map-pic { height: 64px; }
+/* 빨리 보기(@app/components/GameSpeed.jsx): 판을 누르고 있으면 3배, 오른쪽 위 빠르기. 길게 눌러도 글자 선택·메뉴가 뜨지 않게 해요 */
+.mfull-board { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mfull-speed { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 98px); right: calc(env(safe-area-inset-right, 0px) + 8px); box-shadow: 0 1px 4px rgba(0, 0, 0, .1);
+  background: color-mix(in srgb, var(--surface) 90%, transparent); }
+.mfull-speed button { min-width: 44px; height: 36px; font-size: var(--fs-md); }
+.mfull-speed-tag { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); transform: translateX(-50%); pointer-events: none; }
+.mfull-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sub); font-size: var(--fs-md); pointer-events: none; }

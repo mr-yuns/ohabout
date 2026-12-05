@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const source = readFileSync(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8');
+
+test('새 워크스페이스는 호출자가 전달한 상위의 하위로 만들고, 루트에는 parentId를 보내지 않음', () => {
+  assert.match(source, /parentId = null/);
+  assert.match(source, /const parent = parentId \? spaces\.find/);
+  assert.match(source, /project: !!parent && project/);
+  assert.match(source, /parent\.name/);
+  assert.match(source, /초기 구성원/);
+  assert.match(source, /onCreated\(space, memberIds\)/);
+  assert.doesNotMatch(source, /parentOptions\.map/);
+});
+
+test('선택 칸 표기는 한 방식: Field optional(라벨 옆 "(선택)", .optional)만 쓰고 글로 박은 "(선택)" 라벨은 없음', () => {
+  assert.match(source, /<Field label="초기 구성원" optional>/);
+  assert.match(source, /<Field label="설명" htmlFor="space-desc" optional>/);
+  assert.doesNotMatch(source, /<small className="hint">선택<\/small>/);
+  const report = readFileSync(new URL('../src/components/ReportForm.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(report, /[가-힣] \(선택\)\n/);
+  assert.match(report, /<span className="optional">\(선택\)<\/span>/);
+});

@@ -1,0 +1,353 @@
+// Mac AI의 승인 요청을 앱 어디서든 받는 아래 시트(docs/remote-ai.md 5절 승인 모양).
+//   · 무엇을 실행·수정하는지 명령·바뀌는 내용 전문(길면 접어 두고 "전체 보기"), 한 번 허용·거절, 계획 승인(승인한 뒤 방식), 되묻는 질문 답하기
+//   · canRespond 가 false 면 "Mac에서 승인이 필요해요"와 까닭만(답 단추 없음)
+//   · 한쪽에서 먼저 답하거나 시간이 지나면 approval_closed 로 닫힘. 시트를 닫아 두면 위쪽 알림 줄(배지)과 활동 탭 숫자로 남음
+//   · "계속 허용"·"다시 묻지 않기"는 권한을 넓히는 설정이라 폰에서는 고르지 않습니다(Mac에서만).
+import React, { createContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Markdown } from '@app/lib/markdown.jsx';
+import { aiLabelOf } from '@app/lib/format.js';
+import { remainLabel, remainSoon, FOREIGN_CHOICES } from '@app/lib/aiParts.js';
+import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
+import { HANDOFF_TEXT } from '@core/botHandoff.mjs';
+import { Busy, Icon, Sheet, haptic } from './parts.jsx';
+import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
+import { ApprovalQueue } from './aiFeed.js';
+import { askSheetTitle } from './serviceBots.js';
+import { SERVICE_BOT } from '@core/botName.mjs';
+
+export const ApprovalContext = createContext({ list: [], open: () => {} });
+
+const PLAN_MODES = [{ value: 'plan-default', label: '매번 묻기', description: '파일을 고칠 때마다 물어요.' }, { value: 'plan-acceptEdits', label: '편집 자동 수락', description: '폴더 안의 파일 수정은 묻지 않아요.' }];
+/**
+ * 승인 대기 목록(aiFeed.js 의 ApprovalQueue). 새 요청이 오면 시트를 엽니다. Mac이 다시 켜지거나 앱이 앞에 오면 Mac의 대기 목록을 다시 받습니다.
+ * @returns {{ list: object[], current: object|null, open(id), close(), respond(a, answer) }}
+ */
+export function useApprovals({ room, toast, enabled }) {
+  const queue = useMemo(() => new ApprovalQueue({ remote: room.remote, room, toast, onNew: () => haptic('press') }), [room, toast]);
+  const [state, setState] = useState(queue.state);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const off = queue.subscribe(setState);
+    queue.start();
+    return () => { off(); queue.stop(); setState(queue.state); };
+  }, [enabled, queue]);
+  const current = state.list.find((x) => x.id === state.openId) || null;
+  return { list: state.list, current, refresh: queue.refresh, open: queue.open, close: queue.close, respond: queue.respond };
+}
+
+// 남은 시간 글자(1분 아래면 .soon). 에이전트 탭의 승인 대기 띠도 같이 씁니다.
+export function Remain({ expiresAt }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!expiresAt) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [expiresAt]);
+  const left = remainLabel(expiresAt, now);
+  return left ? <span className={`ap-left${remainSoon(expiresAt, now) ? ' soon' : ''}`}>{left}</span> : null;
+}
+
+// 남은 시간 막대: 옛 Mac(요청이 10분, 봇 승인 카드는 30분 뒤 끝나던 판)이 expiresAt 을 보낼 때만 보여요. 1분 아래면 경고 색.
+// 지금 Mac 은 기한이 없어 expiresAt 을 싣지 않으므로(app/electron/main.mjs askApproval) 막대·남은 시간이 보이지 않아요.
+const APPROVAL_MS = 10 * 60e3;
+const BOT_APPROVAL_MS = 30 * 60e3;
+export function RemainBar({ expiresAt, long = false }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!expiresAt) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [expiresAt]);
+  const left = remainLabel(expiresAt, now);
+  if (!left) return null;
+  const ratio = Math.max(0, Math.min(1, (expiresAt - now) / (long ? BOT_APPROVAL_MS : APPROVAL_MS)));
+  return (
+    <div className={`ap-remain${remainSoon(expiresAt, now) ? ' soon' : ''}`}>
+      <span className="ap-remain-track" aria-hidden="true"><span style={{ width: `${(ratio * 100).toFixed(1)}%` }} /></span>
+      <span className="ap-remain-text">{left}</span>
+    </div>
+  );
+}
+
+/** 명령 전문·바뀌는 내용. 길면 앞부분만 보이고 "전체 보기"로 펼칩니다. 바뀌는 내용은 지우는 줄(- )·넣는 줄(+ )에 색을 입힙니다. */
+export function Detail({ text, diff = false, label = '', lines = 0 }) {
+  const long = isLong(text);
+  const [open, setOpen] = useState(!long);
+  const n = lines || String(text).split('\n').length;
+  return (
+    <div className="ap-detail">
+      {label ? <p className="ap-label">{label}{n > 1 ? ` · ${n}줄` : ''}{diff ? ' · 빨간 줄은 지우고 초록 줄은 넣어요' : ''}</p> : null}
+      <pre className={`ap-pre selectable${open ? '' : ' folded'}`}>
+        {diff ? String(text).split('\n').map((l, i) => <span key={i} className={l.startsWith('+ ') ? 'diff-add' : l.startsWith('- ') ? 'diff-del' : undefined}>{l}{'\n'}</span>) : text}
+      </pre>
+      {/* 한 줄짜리 긴 글(긴 봇 질문 등)은 "1줄" 대신 글자 수로 보여요(실제 화면 확인에서 찾음) */}
+      {long ? <button type="button" className="link-btn ap-more" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>{open ? '접기' : n > 1 ? `전체 보기 · ${n}줄` : `전체 보기 · ${String(text).length.toLocaleString('ko-KR')}자`}</button> : null}
+    </div>
+  );
+}
+
+function Facts({ a }) {
+  return (
+    <dl className="ap-facts">
+      <div><dt>플랫폼</dt><dd>{aiName(a.ai)}</dd></div>
+      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>하려는 일</dt><dd>{toolName(a.tool)}</dd></div> : null}
+      {a.server ? <div><dt>MCP 서버</dt><dd className="mono-text">{a.server}</dd></div> : null}
+      {a.cwd ? <div><dt>폴더</dt><FolderPath cwd={a.cwd} /></div> : null}
+    </dl>
+  );
+}
+
+// 폴더 경로: 길면 끝의 두 폴더만 보이다가 누르면 전체를 펼칩니다(folderShown).
+function FolderPath({ cwd }) {
+  const [open, setOpen] = useState(false);
+  const { full, short } = folderShown(cwd);
+  if (!short) return <dd className="mono-text">{full}</dd>;
+  return (
+    <dd className="mono-text">
+      <button type="button" className="ap-path" aria-expanded={open} aria-label={open ? `폴더 ${full}` : `폴더 ${full}, 전체 경로 보기`} onClick={() => { haptic('select'); setOpen(!open); }}>{open ? full : short}</button>
+    </dd>
+  );
+}
+
+function Warnings({ a }) {
+  const asked = a.context?.kind === 'question';
+  return (
+    <>
+      {a.reason ? <p className="ap-reason">{a.reason}</p> : null}
+      {asked ? <p className="ap-reason warn">내가 시킨 일이 아니라 {a.context.asker ? `${a.context.asker} 님이 보낸` : '받은'} 질문을 조사하다 나온 요청이에요. 꼭 필요한지 확인해 주세요.</p> : null}
+      {a.outside ? <p className="ap-reason warn">{a.scope?.kind === 'solo' ? '이 작업의 폴더' : '참고 폴더'} 밖의 파일이에요. 필요한 파일인지 꼭 확인해 주세요.</p> : null}
+    </>
+  );
+}
+
+function Choices({ a, onAnswer, setError }) {
+  const [picked, setPicked] = useState({});
+  const [typed, setTyped] = useState({});
+  const answer = choiceAnswer(a.questions, picked, typed);
+  const toggle = (q, label) => setPicked((cur) => {
+    const had = cur[q.id] || [];
+    return { ...cur, [q.id]: q.multi ? (had.includes(label) ? had.filter((x) => x !== label) : [...had, label]) : [label] };
+  });
+  return (
+    <>
+      {(a.questions || []).map((q) => (
+        <div key={q.id} className="ap-q">
+          {q.header ? <p className="ap-label">{q.header}</p> : null}
+          <p className="ap-q-text selectable">{q.question}</p>
+          <div className="ap-options" role={q.multi ? 'group' : 'radiogroup'} aria-label={q.question}>
+            {(q.options || []).map((o) => {
+              const on = !String(typed[q.id] || '').trim() && (picked[q.id] || []).includes(o.label);
+              return (
+                <button key={o.label} type="button" className={`ap-option${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { haptic('select'); setTyped((t) => ({ ...t, [q.id]: '' })); toggle(q, o.label); }}>
+                  <b>{o.label}</b>{o.description ? <span>{o.description}</span> : null}
+                  {o.preview ? <pre className="ap-pre ai-q-preview">{o.preview}</pre> : null}
+                </button>
+              );
+            })}
+          </div>
+          <input className="ap-input" maxLength={2000} value={typed[q.id] || ''} placeholder={q.options?.length ? '보기에 없으면 직접 입력해 주세요' : '답을 입력해 주세요'} aria-label={`${q.question} 직접 입력`} onChange={(e) => setTyped((t) => ({ ...t, [q.id]: e.target.value }))} />
+        </div>
+      ))}
+      <div className="ap-btns">
+        <Busy className="btn" onClick={() => onAnswer({})} onError={(e) => setError(e.message)}>선택 안 함</Busy>
+        <Busy className="btn primary" disabled={!answer} onClick={() => onAnswer(answer)} onError={(e) => setError(e.message)}>답 보내기</Busy>
+      </div>
+    </>
+  );
+}
+
+function Plan({ a, onAnswer, setError }) {
+  // Mac이 이름을 준 선택지(Codex 계획 모드는 이름이 다름)가 먼저, 없는 글은 Claude의 이름으로 채웁니다.
+  const choices = a.planChoices?.length ? a.planChoices.map((c) => ({ ...PLAN_MODES.find((m) => m.value === c.value), ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) })) : PLAN_MODES;
+  const [next, setNext] = useState(choices[0]?.value || 'plan-default');
+  const long = isLong(a.detail);
+  const [all, setAll] = useState(!long);
+  return (
+    <>
+      <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={a.detail || ''} names={[]} /></div>
+      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? '접기' : '전체 보기'}</button> : null}
+      <p className="ap-label">승인한 뒤</p>
+      <div className="ap-options" role="radiogroup" aria-label="승인한 뒤의 승인 방식">
+        {choices.map((c) => (
+          <button key={c.value} type="button" role="radio" aria-checked={next === c.value} className={`ap-option${next === c.value ? ' on' : ''}`} onClick={() => { haptic('select'); setNext(c.value); }}>
+            <b>{c.label}</b>{c.description ? <span>{c.description}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div className="ap-btns">
+        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>계속 계획</Busy>
+        <Busy className="btn primary" onClick={() => onAnswer(next)} onError={(e) => setError(e.message)}>승인하고 진행</Busy>
+      </div>
+    </>
+  );
+}
+
+// 봇 승인 카드(남이 부른 봇의 파일 읽기·확인하지 않은 플랫폼의 실행 전 확인): Mac 승인 창과 같은 글(@app/lib/aiParts.js botCardText).
+// 누가·어느 대화·어떤 파일(요청)·왜, [거절]·[이 파일만 허용]/[실행]. 계속 허용은 없어요.
+function BotCard({ a, rooms, onAnswer, setError }) {
+  const t = botCardText(a);
+  return (
+    <>
+      <dl className="ap-facts">
+        <div><dt>부른 사람</dt><dd>{a.bot?.caller || '구성원'}</dd></div>
+        <div><dt>{approvalPlaceLabel(a, rooms)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
+        <div><dt>플랫폼</dt><dd>{aiName(a.bot?.platform || a.ai)}</dd></div>
+        {a.bot?.why ? <div><dt>까닭</dt><dd>{a.bot.why}</dd></div> : null}
+      </dl>
+      {a.detail ? <Detail text={a.detail} label={t.label} lines={approvalLines(a)} /> : null}
+      <p className="ap-note"><Icon.Info size={14} /> {t.note}</p>
+      <div className="ap-btns">
+        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{t.deny}</Busy>
+        <Busy className="btn primary" onClick={() => onAnswer('once')} onError={(e) => setError(e.message)}>{t.allow}</Busy>
+      </div>
+    </>
+  );
+}
+
+// 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2): Mac 승인 창과 같은 글·단추 차례(@core/flowStart.mjs). [취소]·[실행](위험)·[매번 묻기로 실행](기본).
+function FlowCard({ a, rooms, onAnswer, setError }) {
+  return (
+    <>
+      <dl className="ap-facts">
+        <div><dt>{a.flow?.handoff ? HANDOFF_TEXT.gateLabel : FLOW_START_TEXT.foreignTask}</dt><dd>{a.flow?.title || a.detail || ''}</dd></div>
+        <div><dt>{foreignRoomLabel(({ channel: false, dm: true })[approvalPlace(a, rooms)] ?? null)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
+        <div><dt>{FLOW_START_TEXT.foreignPlatform}</dt><dd>{aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)}</dd></div>
+      </dl>
+      {foreignNotes(a.flow?.askMode, a.flow?.foreign).map((line) => <p key={line} className="ap-note"><Icon.Info size={14} /> {line}</p>)}
+      <div className="ap-btns ap-btns-3">
+        {FOREIGN_CHOICES.map((c) => <Busy key={c.answer} className={`btn${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(c.answer === 'run' ? 'once' : c.answer)} onError={(e) => setError(e.message)}>{c.label}</Busy>)}
+      </div>
+    </>
+  );
+}
+
+// 서비스 봇 PC 작업 확인의 "봇이 하려는 일": 봇이 쓴 마크다운을 글로 그리고, 길면 접어 두고 [전체 보기](계획 승인과 같은 모양)
+function SvcWork({ text }) {
+  const long = isLong(text);
+  const [all, setAll] = useState(!long);
+  return (
+    <>
+      <p className="ap-label">봇이 하려는 일</p>
+      <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={text} names={[]} /></div>
+      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => { haptic('select'); setAll(!all); }}>{all ? '접기' : '전체 보기'}</button> : null}
+    </>
+  );
+}
+
+/** 승인 요청 하나의 시트 */
+export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRespond }) {
+  const [error, setError] = useState('');
+  // 닫히는 동안(답했거나 닫힘) 요청이 비어도 마지막으로 보인 요청으로 그립니다. 내려가는 시트의 제목이 기본 문구로 바뀌어
+  // 다른 요청이 온 것처럼 보였어요(최종 검토 G2). 열려 있는지는 지금 요청(current)으로만 정해요.
+  const last = useRef(current);
+  if (current) last.current = current;
+  const a = current || last.current;
+  useEffect(() => setError(''), [a?.id]);
+  // 시트가 뜨면 입력칸의 화면 키보드를 내려 내용과 단추가 가려지지 않게 합니다.
+  useEffect(() => { if (a?.id !== undefined) document.activeElement?.blur?.(); }, [a?.id]);
+  const { label } = approvalTitle(a || {});
+  // 서비스 봇 실행의 확인(설계안 7.8, 목업 34): 제목은 "CI 지킴이가 명령을 실행하려고 해요", 부제는 "서비스 봇 · ‘채널’". 기한 없이 기다려요.
+  const svc = !!a?.svcBot;
+  const question = svc ? askSheetTitle(a) : approvalQuestion(a || {});
+  const answer = (v) => onRespond(a, v);
+  return (
+    <Sheet
+      open={!!current} onClose={onClose} title={question}
+      head={a ? (
+        <div className="ap-head">
+          <span className={`ap-icon${a.canRespond ? '' : ' mac'}`} aria-hidden="true">{a.canRespond ? <Icon.Shield size={22} /> : <Icon.Lock size={22} />}</span>
+          <span className="ap-titles">
+            <span className="ap-title">{question}</span>
+            {/* 부제는 한 줄: "Claude Code · ‘대화 제목’"(길면 끝을 줄임). 경로 조각까지 세 줄로 접히던 것을 고쳤어요(G16). */}
+            <span className="ap-sub">{[svc ? SERVICE_BOT : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
+            {more > 0 ? <span className="ap-more-n">뒤에 {more}건 더</span> : null}
+          </span>
+        </div>
+      ) : null}
+    >
+      {a ? (
+        <div className="ap-body">
+          <RemainBar expiresAt={a.expiresAt} long={isBotCard(a) || a.kind === 'flowForeign'} />
+          {!a.canRespond ? (
+            <div className="ap-maconly" role="note">
+              <Icon.Panel size={20} />
+              <span><b>Mac에서 승인이 필요해요</b><span>{macOnlyText(a.macOnly)}</span></span>
+            </div>
+          ) : null}
+          {/* 순서: 하려는 일 → 실행할 명령(코드 덩이) → 사실 목록 → 단추 */}
+          {approvalSummary(a) && a.kind !== 'plan' && a.kind !== 'flowForeign' && !isBotCard(a) ? <p className="ap-summary">{approvalSummary(a)}</p> : null}
+          {/* PC 작업 확인은 봇이 쓴 할 일·답(마크다운)이라 코드 덩이가 아니라 글로 그려요(Mac 승인 창과 같게) */}
+          {a.canRespond && a.kind === 'tool' && a.detail && a.svcBot?.pcWork ? <SvcWork key={a.id} text={a.detail} /> : null}
+          {a.canRespond && a.kind === 'tool' && a.detail && !a.svcBot?.pcWork ? <Detail text={a.detail} diff={!!a.diff} label={label} lines={approvalLines(a)} /> : null}
+          {a.kind !== 'choice' && a.kind !== 'flowForeign' && !isBotCard(a) ? <Facts a={a} /> : null}
+          {a.canRespond && a.kind !== 'flowForeign' && !isBotCard(a) ? <Warnings a={a} /> : null}
+          {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
+          {a.canRespond && isBotCard(a) ? <BotCard a={a} rooms={rooms} onAnswer={answer} setError={setError} /> : null}
+          {a.canRespond && a.kind === 'flowForeign' ? <FlowCard a={a} rooms={rooms} onAnswer={answer} setError={setError} /> : null}
+          {a.canRespond && a.kind === 'tool' ? (
+            <>
+              <div className="ap-btns">
+                {/* 거절은 되돌릴 수 있는 안전한 선택이라 빨간 위험 단추가 아니라 회색 채움 */}
+                <Busy className="btn" onClick={() => answer('deny')} onError={(e) => setError(e.message)}>거절</Busy>
+                <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
+              </div>
+              <p className="ap-note"><Icon.Info size={14} /> {svc ? '계속 허용은 Mac에서만 할 수 있어요. 기한 없이 기다려요.' : '계속 허용·다시 묻지 않기는 Mac에서만 선택할 수 있어요.'}</p>
+            </>
+          ) : null}
+          {a.canRespond && a.kind === 'plan' ? <Plan a={a} onAnswer={answer} setError={setError} /> : null}
+          {a.canRespond && a.kind === 'choice' ? <Choices a={a} onAnswer={answer} setError={setError} /> : null}
+        </div>
+      ) : null}
+    </Sheet>
+  );
+}
+
+/**
+ * 에이전트 대화 안 승인 카드: 마지막 답 아래에서 시트를 열지 않고 바로 거절·한 번 허용. 명령은 첫 몇 줄만, 자세한 내용은 [자세히]로 시트.
+ * 되묻기·계획·입력 요청이나 Mac에서만 답할 수 있는 요청은 단추 대신 [열기] 하나.
+ */
+export function ApprovalCard({ a, onRespond, onOpen }) {
+  const [error, setError] = useState('');
+  const quick = a.canRespond && a.kind === 'tool';
+  const preview = String(a.detail || '').split('\n').slice(0, 4).join('\n');
+  const { full, short } = folderShown(a.cwd || '');
+  return (
+    <div className="ap-card" role="group" aria-label={approvalQuestion(a)}>
+      <div className="ap-card-head">
+        <span className="ap-card-icon" aria-hidden="true">{a.canRespond ? <Icon.Shield size={16} /> : <Icon.Lock size={16} />}</span>
+        <b>{approvalQuestion(a)}</b>
+        <Remain expiresAt={a.expiresAt} />
+      </div>
+      {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : approvalSummary(a) ? <p className="ap-card-sum">{approvalSummary(a)}</p> : null}
+      {a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+      {quick ? (
+        <div className="ap-btns">
+          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>거절</Busy>
+          <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
+        </div>
+      ) : (
+        <button type="button" className="btn primary wide ap-card-open" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
+      )}
+      {quick ? (
+        <p className="ap-card-foot"><Icon.Info size={14} /><span>계속 허용은 Mac에서 선택해요</span><button type="button" className="link-btn" onClick={() => { haptic('tap'); onOpen(a.id); }}>자세히</button></p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * 시트를 닫아 둔 동안 위쪽에 남는 알림 줄. 누르면 다시 엽니다.
+ * 글은 Mac 띠와 같게 "Claude Code가 승인을 기다려요 · ‘대화 제목’"(둘 이상이면 "(2건)", 한 줄이고 길면 끝을 줄임).
+ */
+export function ApprovalPill({ list, onOpen }) {
+  if (!list?.length) return null;
+  const text = approvalStripText(list);
+  return (
+    <button type="button" className="ap-pill" onClick={() => { haptic('tap'); onOpen(); }} aria-label={`${text}, 열기`}>
+      <Icon.Shield size={16} />
+      <span className="ap-pill-text">{text}</span>
+      <Icon.Right size={14} />
+    </button>
+  );
+}

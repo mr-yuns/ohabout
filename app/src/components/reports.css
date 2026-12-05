@@ -1,0 +1,19 @@
+.report-form, .report-form fieldset, .report-field, .reports-list { display: grid; gap: .7rem; min-width: 0; }
+/* 당겨서 새로 고침 표시(PullRefresh)를 간격 없는 바깥 칸에 두고, 그 안의 목록 칸이 간격을 가집니다. */
+.reports-wrap { min-width: 0; }
+.report-form, .report-form fieldset, .report-field { grid-template-columns: minmax(0, 1fr); }
+.report-form fieldset { border: 0; padding: 0; margin: 0; }
+.report-field { gap: .35rem; font-weight: 600; }
+.report-field textarea, .report-field select { width: 100%; font-weight: normal; }
+.report-field select { min-height: var(--h-input, 34px); }
+.report-field textarea { min-height: 76px; resize: vertical; }
+.report-confirm { display: flex; gap: .55rem; align-items: center; min-height: 2.75rem; }
+.report-confirm input { width: 18px; height: 18px; min-height: 0; flex: none; padding: 0; accent-color: var(--accent); }
+.report-intro, .report-error { margin: 0; overflow-wrap: anywhere; }
+.report-error { color: var(--danger-ink, var(--danger)); }
+.report-card { display: grid; gap: .45rem; border: 1px solid var(--line); border-radius: .7rem; padding: .75rem; overflow-wrap: anywhere; }
+.report-card p { margin: 0; white-space: pre-wrap; }
+.report-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .45rem .75rem; margin: .3rem 0; }
+.report-card dd { margin: 0; white-space: pre-wrap; }
+.block-confirm { display: grid; gap: .5rem; grid-template-columns: 1fr 1fr; margin: .5rem 0; }
+.block-confirm p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }

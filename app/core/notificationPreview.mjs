@@ -1,0 +1,52 @@
+// 미리보기용 글자: 글에 든 Markdown 기호(굵게, 기울임, 취소선, 코드, 링크, 제목·인용·목록 표시)를 걷어 냅니다.
+// 방 목록의 마지막 글, 고정된 글 줄, 알림, 찾기 결과, "내 차례"의 제목처럼 Markdown 을 그리지 않는 한 줄 자리에 씁니다.
+// 화면(src)과 메인 프로세스가 함께 씁니다. 방 화면이 그리는 문법(src/lib/markdown.jsx)과 같은 범위만 걷어 냅니다.
+// AI 가 붙인 투표·사다리 블록(```ohabout-activity)은 JSON 대신 "[투표 제안]" 같은 짧은 표시로 바꿉니다(core/activityRequest.mjs).
+// 폰 알림 미리보기(ios PreviewMessage.swift·android PreviewMessage.java)도 같은 규칙을 따로 갖고 있어 함께 고칩니다.
+import { activityPlainText } from './activityRequest.mjs';
+
+// 블록 찾기(activityBlocks)는 줄 맨 앞에서 시작한 블록만 봅니다. 한 줄 미리보기에서는 줄 중간에서 시작한 블록("앞 글 ```ohabout-activity")과
+// 닫는 울타리 뒤에 바로 이어 쓴 글("…}``` 뒤 글", 줄 맨 앞의 "``` 뒤 글")을 먼저 제 줄로 떼어, JSON 이 새지 않고 블록 뒤의 글도 남게 합니다.
+// 네이티브(PreviewMessage.swift·java 의 activityPlain)도 같은 세 바꾸기를 합니다. 공백은 세 언어가 같게 보도록 [ \t\r\n] 만 셉니다.
+const MIDLINE_OPEN = /([^ \t\r\n`~])[ \t]*((?:`{3,}|~{3,})[ \t]*(?:[A-Za-z0-9_+.-]+[ \t]+)?ohabout[-_ ]?activity)/gi;
+const GLUED_CLOSE = /([}\]])[ \t]*(`{3,}|~{3,})[ \t]*(?=[^ \t\r\n`~])/g;
+// 줄 맨 앞 울타리 뒤의 글이 언어 이름(낱말 하나)이 아니라 문장이면(띄어 쓴 두 낱말 이상이거나 한글 같은 ASCII 밖 글자) 닫는 울타리와 뒤 글로 봅니다.
+// 투표·사다리 여는 줄("``` ohabout-activity …")은 그대로 둡니다.
+const LEADING_CLOSE = /^([ \t]*(?:`{3,}|~{3,}))[ \t]*(?=[^ \t\r\n`~])(?=[^\n]*(?:[^ \t\r\n][ \t]+[^ \t\r\n]|[^\x00-\x7f]))(?![^\n]*ohabout[-_ ]?activity)/gim;
+function splitActivityFences(text) {
+  if (!/ohabout[-_ ]?activity/i.test(text)) return text;
+  return text.replace(MIDLINE_OPEN, '$1\n$2').replace(GLUED_CLOSE, '$1$2\n').replace(LEADING_CLOSE, '$1\n');
+}
+
+export function plainPreview(text) {
+  return activityPlainText(splitActivityFences(String(text ?? '')))
+    .replace(/```[^\n`]*\n?/g, '') // 코드 블록의 울타리 줄(안의 코드는 남김)
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1') // [글](주소) → 글
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/~~([^~\n]+)~~/g, '$1')
+    .replace(/(?<![\w*])\*([^*\s][^*\n]*)\*(?![\w*])/g, '$1')
+    .replace(/^[ \t]*(#{1,6}|>)[ \t]+/gm, '') // 제목·인용 표시
+    .replace(/^[ \t]*[-*][ \t]+/gm, ''); // 목록 표시
+}
+
+// 이 기기에서 푼 본문을 서식 정리 후 최대 120자로 표시합니다.
+export function notificationLine(text) {
+  const flat = plainPreview(text).replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+  const chars = Array.from(flat);
+  return chars.length > 120 ? chars.slice(0, 119).join('') + '…' : flat;
+}
+
+export function messagePreview(message) {
+  if (!message || message.locked || message.deleted) return '';
+  const title = ['decision_request', 'decision', 'ai_draft'].includes(message.kind) ? message.meta?.title : '';
+  const body = notificationLine(title || message.body || '');
+  if (body) return body;
+  const files = Array.isArray(message.meta?.files) ? message.meta.files : [];
+  if (!files.length) return '';
+  return files.every((f) => String(f?.mime || '').startsWith('image/')) ? '사진 ' + files.length + '장' : '첨부 파일 ' + files.length + '개';
+}
+
+export function notificationToast(title, info) {
+  return [title, notificationLine(info.roomTitle), notificationLine(info.body)].filter(Boolean).join('\n');
+}

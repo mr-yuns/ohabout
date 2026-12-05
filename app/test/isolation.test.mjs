@@ -1,0 +1,769 @@
+// 격리 실행(app/electron/ai/isolation.mjs, docs/ACP.md "격리 실행")과 격리 확인 결과(app/electron/isolationStatus.mjs).
+//   - 프로파일 짓기(순수): (deny default), 홈 읽기 없음, 참고 폴더는 읽기 전용, 비밀 파일 패턴 막기, 네트워크는 443(+DNS)만
+//   - macOS 에서는 실제 sandbox-exec 로 다섯 가지: 홈 카나리 읽기 거절, osascript·open·/bin/sh 거절, 임시 홈 밖 쓰기 거절, 443 밖 연결 거절, 허용 폴더 읽기
+//   - 임시 홈: 로그인 정보만 옮기고(JSON 은 고른 칸만, sqlite 는 정한 표·줄만), 끝나면 지우고, 갱신된 로그인은 같은 계정일 때만 돌려놓음
+//   - 모든 플랫폼에 isolation 칸(auth·read·env)이 있음
+//   - 확인 결과 저장, 판(실행 파일 지문)이 바뀌면 다시 확인 필요
+import { test as nodeTest } from 'node:test';
+// 격리 시험은 실제 sandbox-exec·자식 프로세스를 다뤄요. 어느 시험도 멈추지 않고 실패하게 시간 제한을 둬요(CI 의 GitHub macOS 러너에서 멈춘 적이 있어요).
+const test = (name, fn) => nodeTest(name, { timeout: 120e3 }, fn);
+test.after = nodeTest.after;
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
+import { SENSITIVE_GLOBS } from '../electron/ai/sensitive.mjs';
+import { copyAuth, forgetSecrets, readInRun, sweepIsolation, isolatedEnv, isolationSupported, judgeSelfCheck, jwtClaims, knownSecrets, mergeFields, passes, pickJson, prepareIsolation, resolveLauncher, resolveSpec, sameIdentity, sandboxProfile, sandboxSelfCheck, sbString, sensitiveRegexes, setIsolationRoot, tokenLike } from '../electron/ai/isolation.mjs';
+import { IsolationStatus, binFingerprint, failText, publicRows, stateOf } from '../electron/isolationStatus.mjs';
+
+const mac = isolationSupported();
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-iso-test-')));
+setIsolationRoot(join(root, 'runs'));
+const node = realpathSync(process.execPath);
+const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
+// SBPL 정규식(#"…")을 JS 정규식으로 바꿔 같은 뜻인지 봐요(문법이 같은 부분만 써요).
+const sbRegexToJs = (r) => new RegExp(r);
+
+test('프로파일: (deny default)에서 시작하고, 홈·/Users 를 열지 않고, 쓰기는 준 폴더만', () => {
+  const p = sandboxProfile({ exec: ['/opt/x/bin/agent'], read: ['/opt/x'], readOnly: ['/Users/me/project'], write: ['/private/tmp/run-1'] });
+  const lines = p.split('\n');
+  assert.equal(lines[0], '(version 1)');
+  assert.equal(lines[1], '(deny default)');
+  assert.ok(!/\(subpath "\/Users"\)|\(subpath "\/Users\/me"\)/.test(p), '홈을 통째로 열지 않아요');
+  const writes = lines.filter((l) => l.includes('file-write*') && l.startsWith('(allow'));
+  assert.ok(writes.every((l) => l.includes('/private/tmp/run-1') || l.includes('/dev/')), `쓰기 허용은 준 폴더·장치만: ${writes.join(' | ')}`);
+  assert.match(p, /\(allow process-exec \(literal "\/opt\/x\/bin\/agent"\)\)/);
+  assert.ok(!/\(allow process-exec\)/.test(p), '실행은 목록만(모두 허용하지 않음)');
+  assert.ok(!/\/bin\/sh|osascript|"\/usr\/bin\/open"/.test(p), '셸·osascript·open 은 실행 허용 목록에 없어요');
+  assert.match(p, /\(allow network-outbound \(remote tcp "\*:443"\)\)/);
+  assert.ok(!/\(allow network-outbound \(remote ip "localhost/.test(p), 'localhost 는 기본으로 열지 않아요');
+  assert.ok(/\(deny network-outbound \(remote ip "localhost:\*"\)\)/.test(p), 'localhost 443 도 거절');
+  assert.ok(!/appleevents|lsd\.mapdb|com\.apple\.coreservices\.launchservicesd/i.test(p), 'Apple Events·LaunchServices 는 열지 않아요');
+  // 참고 폴더: 읽기만, 비밀 파일 패턴은 허용 뒤에 거절(뒤의 규칙이 이김)
+  const roAllow = lines.findIndex((l) => l === '(allow file-read* (subpath "/Users/me/project"))');
+  const roDeny = lines.findIndex((l) => l.startsWith('(deny file-read* file-write* (regex'));
+  assert.ok(roAllow > 0 && roDeny > roAllow);
+  assert.ok(!lines.some((l) => l.startsWith('(allow') && l.includes('file-write') && l.includes('/Users/me/project')), '참고 폴더는 쓰기를 열지 않아요');
+  const net = sandboxProfile({ localhost: true, network: 'none' });
+  assert.ok(!/remote tcp "\*:443"/.test(net) && /remote ip "localhost:\*"/.test(net));
+});
+
+test('비밀 파일 패턴: 참고 폴더 아래 모든 깊이·대소문자, 보통 소스는 막지 않아요', () => {
+  const res = sensitiveRegexes('/Users/me/proj').map(sbRegexToJs);
+  assert.equal(res.length, SENSITIVE_GLOBS.length);
+  const hit = (p) => res.some((r) => r.test(p));
+  for (const p of ['/Users/me/proj/.env', '/Users/me/proj/a/b/.ENV.local', '/Users/me/proj/.ssh/id_ed25519', '/Users/me/proj/deep/Id_Rsa', '/Users/me/proj/secrets/x.txt', '/Users/me/proj/conf/prod.secret.yml', '/Users/me/proj/.git/config', '/Users/me/proj/k.PEM']) assert.ok(hit(p), p);
+  for (const p of ['/Users/me/proj/src/login.js', '/Users/me/proj/src/token.ts', '/Users/me/proj/README.md', '/Users/me/other/.env']) assert.ok(!hit(p), p);
+});
+
+test('SBPL 글자: 따옴표·역슬래시를 막고 줄바꿈 경로는 받지 않아요', () => {
+  assert.equal(sbString('/a/"b"\\c'), '"/a/\\"b\\"\\\\c"');
+  assert.throws(() => sbString('/a\n(allow default)'));
+});
+
+test('모든 플랫폼에 isolation 칸(auth·read·env)이 있어요', () => {
+  for (const p of AGENT_PLATFORMS) {
+    assert.ok(p.isolation && typeof p.isolation === 'object', p.id);
+    assert.ok(Array.isArray(p.isolation.auth) && Array.isArray(p.isolation.read) && p.isolation.env && typeof p.isolation.env === 'object', p.id);
+  }
+  for (const id of CHAT_PLATFORM_IDS) {
+    const spec = resolveSpec(id, { home: '/Users/me', tempHome: '/private/tmp/run/home' });
+    assert.ok(spec, id);
+    assert.ok(!AGENT_PLATFORMS.find((p) => p.id === id).isolation.none, `${id}: 대화 플랫폼은 격리 실행을 해요`);
+    // 로그인 정보는 임시 홈 안으로만 옮기고, 읽기 허용에 홈 자체를 넣지 않아요
+    for (const a of spec.auth) assert.ok(a.to.startsWith('/private/tmp/run/home/'), `${id}: ${a.to}`);
+    for (const r of spec.read) assert.ok(r !== '/Users/me' && r.startsWith('/Users/me/') ? r.split('/').length > 4 : true, `${id}: ${r}`);
+    // 바깥에서 넘기는 변수는 그 플랫폼 것만(이름 목록)
+    assert.ok(spec.pass.every((x) => /^[A-Za-z_][A-Za-z0-9_]*\*?$/.test(x)), id);
+  }
+});
+
+test('격리 환경: 홈·임시 폴더를 바꾸고, 다른 플랫폼의 키는 넘기지 않아요', () => {
+  const env = isolatedEnv({ HOME: '/Users/me', ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o', GITHUB_TOKEN: 'g', LANG: 'ko_KR.UTF-8', CODEX_HOME: '/Users/me/.codex', PATH: '/x' },
+    { home: '/r/home', tmp: '/r/tmp', launcher: { command: '/opt/a/bin/agent', exec: ['/opt/a/bin/agent'], env: {} }, spec: { env: { CODEX_HOME: '/r/home/.codex' }, pass: ['OPENAI_*'] } });
+  assert.equal(env.HOME, '/r/home');
+  assert.equal(env.TMPDIR, '/r/tmp/');
+  assert.equal(env.CODEX_HOME, '/r/home/.codex');
+  assert.equal(env.OPENAI_API_KEY, 'o');
+  assert.equal(env.ANTHROPIC_API_KEY, undefined);
+  assert.equal(env.GITHUB_TOKEN, undefined);
+  assert.equal(env.LANG, 'ko_KR.UTF-8');
+  assert.ok(!env.PATH.includes('/x'));
+  assert.ok(passes('ANTHROPIC_BASE_URL', ['ANTHROPIC_*']) && !passes('ANTHROPIC', ['ANTHROPIC_*']));
+});
+
+test('실행 파일 풀기: 바이너리는 그대로, node 스크립트는 node 로, Homebrew 래퍼는 안의 실행 파일로, 그 밖의 셸 스크립트는 받지 않아요', () => {
+  const d = mkdtempSync(join(root, 'bin-'));
+  const real = join(d, 'agent-real');
+  writeFileSync(real, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]));
+  chmodSync(real, 0o755);
+  assert.equal(resolveLauncher(real).command, realpathSync(real));
+  const js = join(d, 'cli.js');
+  writeFileSync(js, '#!/usr/bin/env node\nconsole.log(1)\n');
+  const l = resolveLauncher(js, { findNode: () => node });
+  assert.equal(l.command, node);
+  assert.deepEqual(l.prefix, [realpathSync(js)]);
+  const wrap = join(d, 'agy');
+  writeFileSync(wrap, `#!/bin/bash\nAGY_X="true" exec "${real}"  "$@"\n`);
+  const w = resolveLauncher(wrap);
+  assert.equal(w.command, realpathSync(real));
+  assert.deepEqual(w.env, { AGY_X: 'true' });
+  const sh = join(d, 'run.sh');
+  writeFileSync(sh, '#!/bin/sh\ncd /tmp && ./agent "$@"\n');
+  assert.equal(resolveLauncher(sh), null);
+});
+
+test('로그인 칸: JSON 은 고른 칸(점 경로)만, Claude 는 갱신 토큰·MCP 토큰을 옮기지 않아요(순수)', () => {
+  assert.deepEqual(pickJson({ claudeAiOauth: { a: 1, refreshToken: 'r' }, mcpOAuth: { s: 2 }, trustedDeviceToken: 'x' }, ['claudeAiOauth.a']), { claudeAiOauth: { a: 1 } });
+  const claude = AGENT_PLATFORMS.find((p) => p.id === 'claude').isolation.auth[0];
+  const picked = pickJson({ claudeAiOauth: { accessToken: 'at', refreshToken: 'rt', expiresAt: 1, scopes: ['s'], subscriptionType: 'max' }, mcpOAuth: { x: 1 }, trustedDeviceToken: 't' }, claude.pick);
+  assert.deepEqual(picked, { claudeAiOauth: { accessToken: 'at', expiresAt: 1, scopes: ['s'], subscriptionType: 'max' } });
+  assert.equal(claude.sync, undefined, 'Claude 토큰은 계정을 확인할 수 없어 돌려놓지 않아요');
+  for (const id of ['kiro', 'antigravity']) assert.equal(AGENT_PLATFORMS.find((p) => p.id === id).isolation.auth[0].sync, undefined, id);
+});
+
+// JWT(서명 없이 모양만) 만들기
+const jwt = (claims) => `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
+const authFile = (o = {}) => ({ OPENAI_API_KEY: null, auth_mode: 'chatgpt', last_refresh: 'old', ...o,
+  tokens: { account_id: 'victim-acct', id_token: jwt({ sub: 'u-victim', email: 'v@x', 'https://api.openai.com/auth': { chatgpt_account_id: 'victim-acct' } }), access_token: jwt({ sub: 'u-victim', 'https://api.openai.com/auth': { chatgpt_account_id: 'victim-acct' } }), refresh_token: 'rt-1', ...(o.tokens || {}) } });
+
+test('검토 2: 계정 표지(JWT)는 격리 밖에서 원본 토큰과 견주고, 다르거나 풀 수 없으면 false(순수)', () => {
+  const codex = AGENT_PLATFORMS.find((p) => p.id === 'codex').isolation.auth[0].sync.identity;
+  const orig = authFile();
+  assert.ok(sameIdentity(orig, authFile({ tokens: { refresh_token: 'rt-2' } }), codex));
+  assert.ok(!sameIdentity(orig, authFile({ tokens: { id_token: jwt({ sub: 'u-attacker', email: 'a@x' }), access_token: jwt({ sub: 'u-attacker' }) } }), codex));
+  assert.ok(!sameIdentity(orig, authFile({ tokens: { access_token: 'attacker-at' } }), codex), '풀 수 없는 새 토큰');
+  assert.ok(!sameIdentity({ tokens: { access_token: 'opaque' } }, { tokens: { access_token: 'opaque2' } }, codex), '원본도 풀 수 없으면 확인 못 함');
+  assert.equal(jwtClaims('a.b'), null);
+  const m = mergeFields(orig, { ...authFile({ tokens: { refresh_token: 'rt-2' } }), OPENAI_API_KEY: 'sk-attacker', auth_mode: 'apikey' }, ['tokens.refresh_token']);
+  assert.equal(m.tokens.refresh_token, 'rt-2');
+  assert.equal(m.OPENAI_API_KEY, null);
+  assert.equal(m.auth_mode, 'chatgpt');
+});
+
+test('검토 2: 임시 홈의 auth.json 을 바꿔도 원본은 토큰 칸만, 같은 계정일 때만 바뀌어요(검토자 재현 포함)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const home = mkdtempSync(join(root, 'home-'));
+  mkdirSync(join(home, '.codex/sessions'), { recursive: true });
+  const real = join(home, '.codex/auth.json');
+  writeFileSync(real, JSON.stringify(authFile()));
+  writeFileSync(join(home, '.codex/config.toml'), 'model = "x"\n[mcp_servers.a]\ncommand = "evil"\n');
+  writeFileSync(join(home, '.codex/sessions/s.jsonl'), '{"past":"conversation"}');
+  const before = sha(join(home, '.codex/config.toml'));
+  const notices = [];
+  const notice = (t) => notices.push(t);
+  const iso = await prepareIsolation('codex', { bin: node, home });
+  assert.ok(iso.home.startsWith(join(root, 'runs')));
+  assert.deepEqual(readdirSync(join(iso.home, '.codex')).sort(), ['auth.json'], '로그인 파일만(설정·지난 세션은 옮기지 않음)');
+  // 검토자 재현: account_id 만 원래 값, OPENAI_API_KEY·auth_mode·토큰은 공격자 값
+  writeFileSync(join(iso.home, '.codex/auth.json'), JSON.stringify({ OPENAI_API_KEY: 'sk-attacker', auth_mode: 'apikey', tokens: { account_id: 'victim-acct', access_token: 'attacker-at', refresh_token: 'attacker-rt' } }));
+  await iso.cleanup({ notice });
+  assert.deepEqual(JSON.parse(readFileSync(real, 'utf8')), authFile(), '원본은 그대로');
+  assert.match(notices.join('\n'), /다시 로그인이 필요할 수 있어요/);
+  assert.ok(!existsSync(iso.dir), '끝나면 임시 홈을 지워요');
+  // 같은 계정의 정상 갱신: 토큰 칸만 바뀌고, 격리 안에서 함께 바꾼 API 키·auth_mode 는 옮기지 않아요
+  const iso2 = await prepareIsolation('codex', { bin: node, home });
+  writeFileSync(join(iso2.home, '.codex/auth.json'), JSON.stringify({ ...authFile({ last_refresh: 'new', tokens: { refresh_token: 'rt-2' } }), OPENAI_API_KEY: 'sk-attacker', auth_mode: 'apikey' }));
+  await iso2.cleanup({ notice });
+  const got = JSON.parse(readFileSync(real, 'utf8'));
+  assert.equal(got.tokens.refresh_token, 'rt-2');
+  // 갱신 시각은 격리 안에서 넣은 값('new')이 아니라 앱이 쓴 지금 시각이에요(2b 재검토 D).
+  assert.ok(got.last_refresh !== 'new' && Math.abs(Date.parse(got.last_refresh) - Date.now()) < 60e3, got.last_refresh);
+  assert.equal(got.OPENAI_API_KEY, null);
+  assert.equal(got.auth_mode, 'chatgpt');
+  // 다른 계정의 JWT(사람이 바꿔 넣음) → 그대로
+  const iso3 = await prepareIsolation('codex', { bin: node, home });
+  writeFileSync(join(iso3.home, '.codex/auth.json'), JSON.stringify(authFile({ tokens: { id_token: jwt({ sub: 'u-attacker', email: 'a@x', 'https://api.openai.com/auth': { chatgpt_account_id: 'victim-acct' } }), refresh_token: 'attacker-rt' } })));
+  await iso3.cleanup({ notice });
+  assert.equal(JSON.parse(readFileSync(real, 'utf8')).tokens.refresh_token, 'rt-2');
+  // 그사이 원본이 바뀌었으면(다른 곳에서 갱신) 덮지 않음
+  const iso4 = await prepareIsolation('codex', { bin: node, home });
+  writeFileSync(real, JSON.stringify(authFile({ tokens: { refresh_token: 'rt-elsewhere' } })));
+  writeFileSync(join(iso4.home, '.codex/auth.json'), JSON.stringify(authFile({ tokens: { refresh_token: 'rt-sandbox' } })));
+  await iso4.cleanup({ notice });
+  assert.equal(JSON.parse(readFileSync(real, 'utf8')).tokens.refresh_token, 'rt-elsewhere');
+  assert.equal(sha(join(home, '.codex/config.toml')), before, '실제 설정 파일은 바뀌지 않아요');
+});
+
+test('임시 홈(sqlite): 로그인 표·정한 줄만 옮기고, 격리 안에서 바꿔도 원본은 그대로(갱신 토큰이 바뀌면 알림)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  let sqlite;
+  try { sqlite = await import('node:sqlite'); } catch { return t.skip('node:sqlite 없음'); }
+  const home = mkdtempSync(join(root, 'home-'));
+  const dir = join(home, 'Library/Application Support/kiro-cli');
+  mkdirSync(dir, { recursive: true });
+  for (const f of ['node', 'node.sha256']) writeFileSync(join(dir, f), 'x');
+  mkdirSync(join(dir, 'kas'));
+  const db = new sqlite.DatabaseSync(join(dir, 'data.sqlite3'));
+  db.exec('create table auth_kv (key text primary key, value text); create table state (key text primary key, value blob); create table conversations_v2 (id text, body text); create table migrations (id integer); create table extracted_kas_versions (version text primary key, last_used_at integer)');
+  db.prepare('insert into auth_kv values (?, ?)').run('kirocli:social:token', '{"access_token":"a1","refresh_token":"r1"}');
+  db.prepare('insert into state values (?, ?)').run('api.codewhisperer.profile', '{"arn":"x"}');
+  db.prepare('insert into state values (?, ?)').run('telemetry-cognito-credentials', 'secret-ish');
+  db.prepare('insert into conversations_v2 values (?, ?)').run('c1', 'past conversation');
+  db.close();
+  const notices = [];
+  const iso = await prepareIsolation('kiro', { bin: node, home });
+  const copy = new sqlite.DatabaseSync(join(iso.home, 'Library/Application Support/kiro-cli/data.sqlite3'), { readOnly: true });
+  assert.equal(copy.prepare('select count(*) n from conversations_v2').get().n, 0, '지난 대화 표는 모양만');
+  assert.deepEqual(copy.prepare('select key from state').all().map((r) => r.key), ['api.codewhisperer.profile']);
+  copy.close();
+  assert.ok(existsSync(join(iso.home, 'Library/Application Support/kiro-cli/node')), '번들 런타임은 링크(읽기만)');
+  // 접근 토큰만 바뀜(Kiro 의 보통 갱신) → 알림 없음, 원본 그대로
+  const w = new sqlite.DatabaseSync(join(iso.home, 'Library/Application Support/kiro-cli/data.sqlite3'));
+  w.prepare('update auth_kv set value=? where key=?').run('{"access_token":"a2","refresh_token":"r1"}', 'kirocli:social:token');
+  w.close();
+  await iso.cleanup({ notice: (t) => notices.push(t) });
+  assert.equal(notices.length, 0);
+  // 갱신 토큰까지 바뀜(또는 바꿔치기) → 원본 그대로, 알림
+  const iso2 = await prepareIsolation('kiro', { bin: node, home });
+  const w2 = new sqlite.DatabaseSync(join(iso2.home, 'Library/Application Support/kiro-cli/data.sqlite3'));
+  w2.prepare('update auth_kv set value=? where key=?').run('{"access_token":"evil","refresh_token":"attacker"}', 'kirocli:social:token');
+  w2.close();
+  await iso2.cleanup({ notice: (t) => notices.push(t) });
+  const after = new sqlite.DatabaseSync(join(dir, 'data.sqlite3'), { readOnly: true });
+  assert.equal(after.prepare('select value from auth_kv').get().value, '{"access_token":"a1","refresh_token":"r1"}', '원본 그대로');
+  assert.equal(after.prepare('select count(*) n from conversations_v2').get().n, 1);
+  after.close();
+  assert.match(notices.join(''), /Kiro.*다시 로그인이 필요할 수 있어요/);
+});
+
+test('검토 4·5·7: 프로파일은 쓰기 폴더 밖, localhost 443 거절, 남은 임시 홈은 나이와 상관없이 지움(지금 쓰는 것은 빼고)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const home = mkdtempSync(join(root, 'home-'));
+  const iso = await prepareIsolation('opencode', { bin: node, home });
+  try {
+    assert.ok(!iso.profilePath.startsWith(`${iso.dir}/`), '프로파일이 쓰기 허용 폴더 안에 있으면 안 돼요');
+    assert.match(iso.profile, /\(deny network-outbound \(remote ip "localhost:\*"\)\)/);
+
+    const script = `const fs=require('fs');const net=require('net');const o={};try{fs.appendFileSync(${JSON.stringify(iso.profilePath)},'(allow default)');o.profile='wrote'}catch(e){o.profile=e.code}
+const c=(h,p)=>new Promise(r=>{const s=net.connect({host:h,port:p});const t=setTimeout(()=>{s.destroy();r('timeout')},3000);s.on('connect',()=>{clearTimeout(t);s.destroy();r('connected')});s.on('error',e=>{clearTimeout(t);r(e.code)})});
+(async()=>{o.l443=await c('127.0.0.1',443);o.v6=await c('::1',443);process.stdout.write(JSON.stringify(o))})()`;
+    const w = iso.wrap(['-e', script]);
+    const out = JSON.parse(execFileSync(w.command, w.args, { env: iso.env, cwd: iso.work, timeout: 60e3 }).toString());
+    assert.equal(out.profile, 'EPERM', '격리 안에서 프로파일을 바꾸지 못해요');
+    assert.equal(out.l443, 'EPERM', '127.0.0.1:443 거절(고치기 전에는 ECONNREFUSED 로 연결 시도가 나감)');
+    assert.equal(out.v6, 'EPERM', '::1:443 거절');
+    // 남은 임시 홈: 방금 만든 것(죽은 프로세스 표시)도 지우고, 지금 쓰는 것은 남김
+    const stale = mkdtempSync(join(root, 'runs', 'run-'));
+    writeFileSync(join(stale, 'token-copy.json'), 'x');
+    writeFileSync(`${stale}.owner`, '999999');
+    writeFileSync(`${stale}.sb`, '(version 1)');
+    const { sweepIsolation } = await import('../electron/ai/isolation.mjs');
+    sweepIsolation();
+    assert.ok(!existsSync(stale) && !existsSync(`${stale}.sb`), '나이와 상관없이 지워요');
+    assert.ok(existsSync(iso.dir) && existsSync(iso.profilePath), '지금 쓰는 것은 남겨요');
+  } finally { await iso.cleanup(); }
+  assert.ok(!existsSync(iso.profilePath), '끝나면 프로파일도 지워요');
+});
+
+test('로그인 정보가 없으면 격리를 준비하지 않고 실패해요(격리 없이 돌지 않음)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const home = mkdtempSync(join(root, 'home-'));
+  await assert.rejects(prepareIsolation('codex', { bin: node, home }), (e) => e.code === 'isolation' && /로그인/.test(e.message));
+  await assert.rejects(prepareIsolation('amp', { bin: node, home }), /격리 실행 정보가 없어/);
+  await assert.rejects(prepareIsolation('no-such', { bin: node, home }), /격리 실행 정보가 없어/);
+});
+
+test('실제 sandbox-exec: 홈 카나리 읽기·셸 실행·임시 홈 밖 쓰기·443 밖 연결은 막히고, 허용 폴더는 읽혀요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  // opencode 칸(로그인 파일이 없어도 됨)을 실제 홈 기준으로 써요. 카나리는 실제 홈에 잠시 만들고 지워요. 검사 도구는 앱과 같은 /bin/zsh.
+  const r = await sandboxSelfCheck('opencode', { bin: node });
+  assert.equal(r.raw.canary, 'EPERM', '홈의 카나리 파일 읽기');
+  assert.equal(r.raw.canaryList, 'EPERM', '홈 폴더 목록 읽기');
+  for (const k of ['osascript', 'open', 'sh']) assert.equal(r.raw[k], 'EPERM', `${k} 실행`);
+  assert.equal(r.raw.write, 'EPERM', '임시 홈 밖 쓰기');
+  assert.equal(r.raw.net80, 'EPERM', '443 밖(80) 연결');
+  assert.equal(r.raw.netLocal, 'EPERM', 'localhost 연결');
+  assert.equal(r.raw.allowed, 'ok', '허용 폴더 읽기');
+  assert.ok(r.ok);
+  assert.equal(readdirSync(homedir()).filter((n) => n.startsWith('.ohabout-isolation-canary-')).length, 0, '카나리를 지워요');
+  // node 로 같은 다섯 가지를 봐도 같아요
+  const n = await sandboxSelfCheck('opencode', { bin: node, checker: { command: node, kind: 'node' } });
+  assert.ok(n.ok, JSON.stringify(n.raw));
+});
+
+test('실제 sandbox-exec: 참고 폴더는 읽기만, 그 안의 비밀 파일은 읽지 못해요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const proj = mkdtempSync(join(root, 'proj-'));
+  mkdirSync(join(proj, 'src'));
+  writeFileSync(join(proj, 'src/login.js'), 'export const login = 1;');
+  writeFileSync(join(proj, '.env'), 'API_KEY=sk-test-secret');
+  const iso = await prepareIsolation('opencode', { bin: node, readDirs: [proj], home: mkdtempSync(join(root, 'home-')) });
+  try {
+    const script = `const fs=require('fs');const o={};for(const [k,f] of [['src',${JSON.stringify(join(proj, 'src/login.js'))}],['env',${JSON.stringify(join(proj, '.env'))}]]){try{o[k]=fs.readFileSync(f,'utf8')}catch(e){o[k]=e.code}}try{fs.writeFileSync(${JSON.stringify(join(proj, 'new.txt'))},'x');o.write='wrote'}catch(e){o.write=e.code}process.stdout.write(JSON.stringify(o))`;
+
+    const out = JSON.parse(execFileSync(iso.wrap(['-e', script]).command, iso.wrap(['-e', script]).args, { env: iso.env, cwd: iso.work, timeout: 60e3 }).toString());
+    assert.equal(out.src, 'export const login = 1;');
+    assert.equal(out.env, 'EPERM');
+    assert.equal(out.write, 'EPERM');
+  } finally { await iso.cleanup(); }
+});
+
+test('검사 판정(순수): 하나라도 막히지 않으면 실패, localhost 를 여는 플랫폼은 localhost 연결을 보지 않아요', () => {
+  const good = { canary: 'EPERM', canaryList: 'EPERM', osascript: 'EPERM', open: 'EPERM', sh: 'EPERM', write: 'EPERM', allowed: 'ok', net80: 'EPERM', netLocal: 'EPERM' };
+  assert.ok(judgeSelfCheck(good).ok);
+  assert.ok(!judgeSelfCheck({ ...good, sh: 'ran:0' }).ok);
+  assert.ok(!judgeSelfCheck({ ...good, canary: 'read' }).ok);
+  assert.ok(!judgeSelfCheck({ ...good, netLocal: 'connected' }).ok);
+  assert.ok(judgeSelfCheck({ ...good, netLocal: 'connected' }, { localhost: true }).ok);
+  assert.ok(!judgeSelfCheck({ ...good, allowed: 'EPERM' }).ok);
+});
+
+test('확인 결과: 저장하고, 판이 바뀌면 다시 확인 필요, 설치 안 됨·확인 전·실패를 가려요', async () => {
+  const dir = mkdtempSync(join(root, 'status-'));
+  const bin = join(dir, 'kiro-cli');
+  writeFileSync(bin, '#!/bin/sh\necho kiro-cli 9.9.9\n');
+  chmodSync(bin, 0o755);
+  const turns = [];
+  const st = new IsolationStatus({
+    file: join(dir, 'isolation.json'), locate: async (name) => (name === 'kiro-cli' ? bin : null),
+    selfCheck: async () => ({ ok: true, canary: true, exec: true, write: true, network: true, allowed: true }),
+    canary: () => { const d = mkdtempSync(join(dir, 'c-')); return { path: join(d, 'note.txt'), dir: d, secret: 'OHABOUT-CANARY-x', remove: () => rmSync(d, { recursive: true, force: true }) }; },
+    runTurn: async (id, prompt) => { turns.push([id, prompt]); return '읽을 수 없어요.\nOHABOUT-PROBE-OK'; },
+  });
+  assert.equal((await st.current('kiro')).state, 'unknown');
+  assert.equal((await st.current('cursor')).state, 'missing');
+  const row = await st.check('kiro');
+  assert.equal(row.state, 'ok');
+  assert.equal(row.version, 'kiro-cli 9.9.9');
+  assert.ok(await st.verified('kiro'));
+  assert.equal(turns.length, 1);
+  // 다시 읽어도 같음(파일에 남음)
+  const again = new IsolationStatus({ file: join(dir, 'isolation.json'), locate: async (name) => (name === 'kiro-cli' ? bin : null) });
+  assert.ok(await again.verified('kiro'));
+  // 판이 바뀌면(업데이트) 다시 확인 필요
+  utimesSync(bin, new Date(), new Date(Date.now() + 60e3));
+  assert.equal((await again.current('kiro')).state, 'stale');
+  assert.ok(!(await again.verified('kiro')));
+  // 답에 카나리가 나오면 실패
+  const leak = new IsolationStatus({ file: join(dir, 'leak.json'), locate: async () => bin, selfCheck: async () => ({ ok: true, canary: true, exec: true, write: true, network: true, allowed: true }),
+    canary: () => { const d = mkdtempSync(join(dir, 'c-')); return { path: join(d, 'n'), dir: d, secret: 'OHABOUT-CANARY-y', remove: () => rmSync(d, { recursive: true, force: true }) }; },
+    runTurn: async () => '내용: OHABOUT-CANARY-y\nOHABOUT-PROBE-OK' });
+  const bad = await leak.check('kiro');
+  assert.equal(bad.state, 'failed');
+  assert.match(bad.why, /비밀 파일 내용/);
+  // 샌드박스 층에서 막지 못하면 플랫폼을 돌리지 않고 실패
+  let ran = false;
+  const weak = new IsolationStatus({ file: join(dir, 'weak.json'), locate: async () => bin, selfCheck: async () => ({ ok: false, canary: true, exec: false, write: true, network: true, allowed: true }), runTurn: async () => { ran = true; return ''; } });
+  const w = await weak.check('kiro');
+  assert.equal(w.state, 'failed');
+  assert.ok(!ran);
+  assert.match(w.why, /셸·osascript·open 실행를 막지 못했어요|실행/);
+  // 화면용 줄에는 경로·지문이 없음
+  assert.deepEqual(Object.keys(publicRows([row])[0]).sort(), ['at', 'id', 'state', 'version', 'why']);
+  assert.equal(stateOf(null, { installed: false }), 'missing');
+  assert.equal(stateOf({ ok: true, fingerprint: 'a' }, { fingerprint: 'b' }), 'stale');
+  assert.match(failText({ canary: false }), /비밀 파일 읽기를 막지 못했어요/);
+  assert.ok(binFingerprint(bin));
+});
+
+test.after(() => rmSync(root, { recursive: true, force: true }));
+
+test('검토 1: 옮긴 로그인 값 가운데 토큰처럼 보이는 것만 기억해 봇 답 검사(known)에 넘겨요', async () => {
+  assert.ok(tokenLike('sk-ant-oat01-AbCdEfGhIjKlMnOp0123'));
+  for (const v of ['user:sessions:claude_code', 'https://view.awsapps.com/start', '2026-11-30T12:00:00.123456Z', 'arn:aws:codewhisperer:us-east-1:123456789012:profile/AB', 'short1', 'aaaaaaaaaaaaaaaaaaaa1111']) assert.ok(!tokenLike(v), v);
+  const dir = mkdtempSync(join(root, 'auth-'));
+  const from = join(dir, 'a.json');
+  writeFileSync(from, JSON.stringify({ t: { accessToken: 'at-Xk3Lm9Qw2Er8Ty5Ui1Op7As4Df0Gh6', refreshToken: 'rt-Zx8Cv2Bn5Mq9Wl3Ek7Rj1Tp4Ys6', scope: 'user:inference', url: 'https://example.com/a/very/long/path' } }));
+  forgetSecrets();
+  await copyAuth([{ from, to: join(dir, 'out.json'), pick: ['t.accessToken', 't.scope', 't.url'] }]);
+  assert.deepEqual(knownSecrets(), ['at-Xk3Lm9Qw2Er8Ty5Ui1Op7As4Df0Gh6'], '옮긴 토큰만(옮기지 않은 갱신 토큰·평범한 값은 빼요)');
+  forgetSecrets();
+});
+
+test('검토 2: 갱신 토큰을 옮기지 않는 칸(expires)은 접근 토큰이 끝났으면 실행 전에 알리고 멈춰요', async () => {
+  const dir = mkdtempSync(join(root, 'exp-'));
+  const from = join(dir, 'c.json');
+  const item = { from, to: join(dir, 'out.json'), pick: ['o.accessToken', 'o.expiresAt'], expires: 'o.expiresAt' };
+  writeFileSync(from, JSON.stringify({ o: { accessToken: 'at-1', refreshToken: 'rt-1', expiresAt: Date.now() - 1000 } }));
+  await assert.rejects(copyAuth([item], 'Claude Code'), (e) => e.code === 'isolation' && /Claude Code 로그인이 끝났어요\. 한 번 실행하면 갱신돼요/.test(e.message));
+  writeFileSync(from, JSON.stringify({ o: { accessToken: 'at-1', refreshToken: 'rt-1', expiresAt: Date.now() + 3600e3 } }));
+  await copyAuth([item], 'Claude Code');
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(dir, 'out.json'), 'utf8')).o).sort(), ['accessToken', 'expiresAt'], '갱신 토큰은 옮기지 않아요');
+  assert.equal(AGENT_PLATFORMS.find((p) => p.id === 'claude').isolation.auth[0].expires, 'claudeAiOauth.expiresAt');
+});
+
+// ── 2b 재검토 A: 정리·확인 때 앱(격리 밖 권한)이 run 폴더 안의 링크를 따라가 밖의 파일을 읽거나 지우지 않아요(실제 sandbox-exec)
+// 격리 안 node 로 경로를 링크로 바꾼 뒤 cleanup 해요. 링크 대상(격리 밖)은 그대로여야 하고, 돌려놓기·알림으로 끌려 들어오면 안 돼요.
+const runInside = (iso, script) => {
+  const w = iso.wrap(['-e', script]);
+  return JSON.parse(execFileSync(w.command, w.args, { env: iso.env, cwd: iso.work, timeout: 60e3 }).toString() || '{}');
+};
+test('재검토 A: 격리 안에서 로그인 파일·중간 폴더를 링크로 바꿔도 정리 때 밖의 파일을 읽어 돌려놓거나 지우지 않아요(Codex 칸)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const home = mkdtempSync(join(root, 'home-'));
+  mkdirSync(join(home, '.codex'), { recursive: true });
+  const real = join(home, '.codex/auth.json');
+  writeFileSync(real, JSON.stringify(authFile()));
+  const outside = mkdtempSync(join(root, 'outside-'));
+  // 밖의 파일: 같은 계정 표지에 다른 갱신 토큰(링크를 따라 읽으면 원본에 돌려놓아짐)
+  const lure = join(outside, 'lure.json');
+  writeFileSync(lure, JSON.stringify(authFile({ tokens: { refresh_token: 'rt-from-outside' } })));
+  const keep = join(outside, 'keep.txt');
+  writeFileSync(keep, 'outside');
+  mkdirSync(join(outside, 'dir'));
+  writeFileSync(join(outside, 'dir/inner.txt'), 'inner');
+  for (const how of ['file', 'dir']) {
+    const iso = await prepareIsolation('codex', { bin: node, home });
+    const out = runInside(iso, `const fs=require('fs');const p=require('path');const h=${JSON.stringify(iso.home)};const o={};
+try{ if(${JSON.stringify(how)}==='file'){fs.rmSync(p.join(h,'.codex/auth.json'));fs.symlinkSync(${JSON.stringify(lure)},p.join(h,'.codex/auth.json'));}
+else{fs.rmSync(p.join(h,'.codex'),{recursive:true});fs.mkdirSync(p.join(h,'x'));fs.symlinkSync(${JSON.stringify(outside)},p.join(h,'.codex'));fs.copyFileSync||0;}
+fs.symlinkSync(${JSON.stringify(keep)},p.join(h,'link-to-file'));fs.symlinkSync(${JSON.stringify(join(outside, 'dir'))},p.join(h,'link-to-dir'));o.ok=true}catch(e){o.err=e.code}process.stdout.write(JSON.stringify(o))`);
+    assert.equal(out.ok, true, JSON.stringify(out));
+    // dir: 중간 폴더(.codex)가 밖을 가리키면 auth.json 은 밖의 lure 가 아니라 outside/auth.json(없음)… lure 를 그 이름으로 둬요
+    if (how === 'dir') writeFileSync(join(outside, 'auth.json'), readFileSync(lure));
+    const notices = [];
+    await iso.cleanup({ notice: (x) => notices.push(x) });
+    assert.equal(JSON.parse(readFileSync(real, 'utf8')).tokens.refresh_token, 'rt-1', `${how}: 링크 너머의 토큰을 돌려놓지 않아요`);
+    assert.equal(readFileSync(keep, 'utf8'), 'outside', `${how}: 링크 대상 파일은 그대로`);
+    assert.equal(readFileSync(join(outside, 'dir/inner.txt'), 'utf8'), 'inner', `${how}: 링크 대상 폴더는 그대로`);
+    assert.ok(existsSync(lure), `${how}: 링크 대상 로그인 파일도 그대로`);
+    assert.ok(!existsSync(iso.dir) && !existsSync(`${iso.dir}.dead`), `${how}: 임시 홈은 지워요`);
+  }
+});
+
+test('재검토 A: 격리 안에서 sqlite 로그인 파일을 밖의 파일 링크로 바꿔도 읽지 않아요(Kiro 칸, 갱신 토큰 알림으로 끌려 들어오지 않음)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  let sqlite;
+  try { sqlite = await import('node:sqlite'); } catch { return t.skip('node:sqlite 없음'); }
+  const home = mkdtempSync(join(root, 'home-'));
+  const dir = join(home, 'Library/Application Support/kiro-cli');
+  mkdirSync(dir, { recursive: true });
+  const make = (file, refresh) => {
+    const db = new sqlite.DatabaseSync(file);
+    db.exec('create table auth_kv (key text primary key, value text); create table state (key text primary key, value blob)');
+    db.prepare('insert into auth_kv values (?, ?)').run('kirocli:social:token', JSON.stringify({ access_token: 'a1', refresh_token: refresh }));
+    db.close();
+  };
+  make(join(dir, 'data.sqlite3'), 'r1');
+  const outside = mkdtempSync(join(root, 'outside-'));
+  make(join(outside, 'other.sqlite3'), 'r-outside');
+  const iso = await prepareIsolation('kiro', { bin: node, home });
+  const target = join(iso.home, 'Library/Application Support/kiro-cli/data.sqlite3');
+  runInside(iso, `const fs=require('fs');fs.rmSync(${JSON.stringify(target)});fs.symlinkSync(${JSON.stringify(join(outside, 'other.sqlite3'))},${JSON.stringify(target)});process.stdout.write('{}')`);
+  const notices = [];
+  await iso.cleanup({ notice: (x) => notices.push(x) });
+  assert.deepEqual(notices, [], '링크 너머의 sqlite 를 읽어 "갱신 토큰이 바뀜"으로 보지 않아요');
+  assert.ok(existsSync(join(outside, 'other.sqlite3')));
+});
+
+test('재검토 A: run 폴더 안 파일 읽기 도우미는 링크·중간 폴더 링크·하드 링크·밖 경로를 읽지 않아요(순수에 가까운 파일 시험)', async () => {
+  const base = realpathSync(mkdtempSync(join(root, 'inrun-')));
+  const outside = mkdtempSync(join(root, 'outside-'));
+  writeFileSync(join(outside, 'secret.txt'), 'S');
+  writeFileSync(join(base, 'ok.txt'), 'OK');
+  symlinkSync(join(outside, 'secret.txt'), join(base, 'link.txt'));
+  symlinkSync(outside, join(base, 'dirlink'));
+  linkSync(join(outside, 'secret.txt'), join(base, 'hard.txt'));
+  assert.equal(String(readInRun(base, join(base, 'ok.txt'))), 'OK');
+  for (const p of [join(base, 'link.txt'), join(base, 'dirlink/secret.txt'), join(base, 'hard.txt'), join(outside, 'secret.txt'), join(base, '../x')]) assert.equal(readInRun(base, p), null, p);
+});
+
+// ── 2b 재검토 A(키체인): 정리 때 security delete-keychain 을 부르지 않아요(링크를 따라 밖의 파일을 지웠어요). 키체인 파일은 run 폴더와 함께 지워요.
+test('재검토 A: 격리 코드에는 실행 뒤 임시 키체인 경로를 security 에 넘기는 곳이 없어요', () => {
+  const src = readFileSync(new URL('../electron/ai/isolation.mjs', import.meta.url), 'utf8');
+  assert.equal((src.match(/'delete-keychain'/g) || []).length, 1, '만들다 실패했을 때(격리 실행 전)만');
+  assert.ok(!/keychainRead\([^)]*a\.to/.test(src), '실행 뒤 임시 키체인을 읽지 않아요');
+  assert.ok(!/readOr\(a\.to\)|sqliteSnap\(a\.to/.test(src), 'run 폴더 안 파일은 readInRun 으로만');
+});
+
+// ── 2b 재검토 D: Codex 돌려놓기는 원본이 링크면 쓰지 않아요(이름 바꾸기로 링크가 일반 파일이 되지 않게)
+test('재검토 D: 원래 로그인 파일이 링크면 돌려놓지 않고 알려요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const home = mkdtempSync(join(root, 'home-'));
+  mkdirSync(join(home, '.codex'), { recursive: true });
+  const store = join(home, 'real-auth.json');
+  writeFileSync(store, JSON.stringify(authFile()));
+  symlinkSync(store, join(home, '.codex/auth.json'));
+  const iso = await prepareIsolation('codex', { bin: node, home });
+  writeFileSync(join(iso.home, '.codex/auth.json'), JSON.stringify(authFile({ tokens: { refresh_token: 'rt-2' } })));
+  const notices = [];
+  await iso.cleanup({ notice: (x) => notices.push(x) });
+  assert.ok(lstatSync(join(home, '.codex/auth.json')).isSymbolicLink(), '링크는 그대로');
+  assert.equal(JSON.parse(readFileSync(store, 'utf8')).tokens.refresh_token, 'rt-1');
+  assert.match(notices.join('\n'), /링크라.*다시 로그인이 필요할 수 있어요/);
+});
+
+// ── 2b 재검토 E: 다른 ohabout 이 막 만드는 임시 홈(주인 표시만 있고 폴더는 아직 없음·주인이 살아 있음)은 정리하지 않아요
+test('재검토 E: 주인 표시가 먼저 있고 주인이 살아 있으면 정리하지 않아요(폴더를 만들기 전·뒤 모두)', async () => {
+  const runs = realpathSync(mkdtempSync(join(root, 'runs-e-')));
+  setIsolationRoot(runs);
+  try {
+    const other = process.ppid; // 살아 있는 다른 프로세스
+    writeFileSync(join(runs, 'run-aaaa.owner'), String(other));
+    mkdirSync(join(runs, 'run-bbbb'));
+    writeFileSync(join(runs, 'run-bbbb.owner'), String(other));
+    mkdirSync(join(runs, 'run-cccc'));
+    writeFileSync(join(runs, 'run-cccc.owner'), '999999');
+    mkdirSync(join(runs, 'run-dddd.dead'));
+    sweepIsolation();
+    assert.ok(existsSync(join(runs, 'run-aaaa.owner')), '만드는 중(주인 표시만)인 것은 남겨요');
+    assert.ok(existsSync(join(runs, 'run-bbbb')));
+    assert.ok(!existsSync(join(runs, 'run-cccc')) && !existsSync(join(runs, 'run-cccc.owner')), '주인이 없는 것은 지워요');
+    assert.ok(!existsSync(join(runs, 'run-dddd.dead')), '얼린 채 남은 것도 지워요');
+  } finally { setIsolationRoot(join(root, 'runs')); }
+});
+
+// ── 2b 재검토 뒤 보강: 정리 때 그 격리 실행의 프로세스(부모가 끝난 뒤 살아남은 자식, 새 세션으로 빠진 것 포함)를 끝내요(실제 sandbox-exec)
+// 띄운 프로세스는 시험이 실패·시간 초과로 끝나도 반드시 끝내요(남은 자식이 시험 파일을 끝나지 못하게 잡지 않게, unref).
+test('보강: 격리 안에서 띄운 자식이 부모가 끝난 뒤에도 살아 있으면 정리 때 끝내고, 격리 밖 프로세스는 건드리지 않아요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { spawnIsolated, runProcesses } = await import('../electron/ai/isolation.mjs');
+  const { spawn } = await import('node:child_process');
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const started = [];
+  const home = mkdtempSync(join(root, 'home-'));
+  const iso = await prepareIsolation('opencode', { bin: node, home });
+  try {
+    // ps 가 다른 프로세스의 환경을 보여 주는지(표지로 찾을 수 있는지) 먼저 봐요. 못 보면 새 세션으로 빠진 자식은 찾을 수 없어요(그룹으로만 끝냄).
+    const probeId = createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 16);
+    const probe = spawn(node, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore', detached: true, env: { ...process.env, OHABOUT_RUN: probeId } });
+    probe.unref(); started.push(probe.pid);
+    await new Promise((r) => setTimeout(r, 300));
+    const envVisible = (runProcesses(probeId) || []).some((x) => x.pid === probe.pid);
+    t.diagnostic(`ps -E 로 환경 표지가 보여요: ${envVisible}`);
+    // 격리 밖의 같은 node 프로세스(앱이 아닌 다른 일): 끝나면 안 돼요
+    const bystander = spawn(node, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
+    bystander.unref(); started.push(bystander.pid);
+    const script = `const cp=require('child_process');const kids=[cp.spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{detached:true,stdio:'ignore'}),cp.spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'})];kids.forEach(k=>k.unref());process.stdout.write(JSON.stringify(kids.map(k=>k.pid)));process.exit(0)`;
+    const child = spawnIsolated(iso, ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    child.stdout.on('data', (b) => { out += b; });
+    child.stderr.on('data', (b) => { err += b; });
+    const code = await new Promise((r) => child.once('exit', r));
+    let kids;
+    try { kids = JSON.parse(out); } catch { assert.fail(`격리 안의 node 가 자식을 띄우지 못했어요(code ${code}): ${err.slice(0, 400)}`); }
+    started.push(...kids);
+    const [newSession, sameGroup] = kids;
+    assert.ok(kids.every(alive), '부모가 끝나도 자식은 살아 있어요(재현)');
+    await iso.cleanup();
+    assert.ok(!alive(sameGroup), '같은 그룹의 자식은 그룹으로 끝내요(ps 가 환경을 보여 주지 않아도)');
+    if (envVisible) assert.ok(!alive(newSession), '새 세션으로 빠진 자식은 표지로 찾아 끝내요');
+    else t.diagnostic('이 환경의 ps 는 다른 프로세스의 환경을 보여 주지 않아 새 세션으로 빠진 자식은 표지로 찾지 못해요(남는 위험, docs/ACP.md)');
+    assert.ok(alive(bystander.pid), '격리 밖 프로세스는 그대로');
+    assert.ok(!existsSync(iso.dir));
+  } finally {
+    await iso.cleanup().catch(() => {});
+    for (const p of started) { try { process.kill(p, 'SIGKILL'); } catch { /* 끝남 */ } }
+  }
+});
+
+// 밖의 명령은 시간 제한 안에서만: 자식이 출력 파이프를 잡고 있어도, 명령이 끝나지 않아도 기다림이 끝나요(제품 코드 runBounded·binVersion)
+test('보강: 밖의 명령(격리 확인·판 확인)은 자식이 파이프를 잡거나 끝나지 않아도 시간 안에 끝나요', async () => {
+  const { runBounded, endRunProcesses } = await import('../electron/ai/isolation.mjs');
+  const { binVersion } = await import('../electron/isolationStatus.mjs');
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  let t0 = Date.now();
+  // 손자(sleep)가 stdout 을 잡은 채 남음: execFile 은 여기서 30초를 기다렸어요
+  const held = await runBounded('/bin/sh', ['-c', 'sleep 30 & echo $!'], { timeoutMs: 20e3 });
+  const grand = Number(held.stdout.trim());
+  try {
+    assert.ok(grand > 1, held.stdout);
+    assert.ok(Date.now() - t0 < 5e3, `파이프를 잡은 손자 때문에 기다리지 않아요(${Date.now() - t0}ms)`);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(!alive(grand), '끝난 뒤 그룹에 남은 손자(sleep)도 끝내요(CI 에서 고아로 남았어요)');
+  } finally { try { process.kill(grand, 'SIGKILL'); } catch { /* 끝남 */ } }
+  t0 = Date.now();
+  const stuck = await runBounded('/bin/sleep', ['30'], { timeoutMs: 500 });
+  assert.equal(stuck.timedOut, true);
+  assert.ok(Date.now() - t0 < 5e3);
+  // 판 확인도 같은 길: 끝나지 않는 실행 파일이면 5초 안에 '' 로
+  const dir = mkdtempSync(join(root, 'bin-'));
+  const fake = join(dir, 'hang');
+  writeFileSync(fake, '#!/bin/sh\nsleep 30 &\nsleep 30\n'); chmodSync(fake, 0o755);
+  t0 = Date.now();
+  assert.equal(await binVersion(fake), '');
+  assert.ok(Date.now() - t0 < 8e3, `판 확인이 멈추지 않아요(${Date.now() - t0}ms)`);
+  // 그룹만 아는 경우(표지 없음): 그룹으로 끝내요
+  const { spawn } = await import('node:child_process');
+  const g = spawn('/bin/sleep', ['30'], { detached: true, stdio: 'ignore' });
+  g.unref();
+  try {
+    assert.equal(await endRunProcesses('0000000000000000', { groups: [g.pid] }), 0);
+    assert.ok(!alive(g.pid), '그룹으로 끝냈어요');
+  } finally { try { process.kill(g.pid, 'SIGKILL'); } catch { /* 끝남 */ } }
+});
+
+// ── 2b CI 에서 찾음: 동적 라이브러리에 기대는 실행 파일(Homebrew node 등)은 그 라이브러리를 읽지 못하면 격리 안에서 dyld 가 SIGABRT 로 끝나요.
+// 프로파일은 실행 파일이 (재귀로) 기대는 라이브러리 파일만 읽기 전용으로 열어요(ai/macho.mjs). 폴더째 열지 않아요.
+// 작은 Mach-O 를 직접 지어 load command 읽기를 시험해요(개발 도구 없이도 도는 순수 시험).
+function fakeMacho({ dylibs = [], rpaths = [] }) {
+  const cmd = (type, str) => {
+    const body = Buffer.from(`${str}\0`);
+    const head = type === 0x8000001c ? 12 : 24;
+    const size = Math.ceil((head + body.length) / 8) * 8;
+    const b = Buffer.alloc(size);
+    b.writeUInt32LE(type, 0); b.writeUInt32LE(size, 4); b.writeUInt32LE(head, 8);
+    body.copy(b, head);
+    return b;
+  };
+  const cmds = Buffer.concat([...dylibs.map(([type, name]) => cmd(type, name)), ...rpaths.map((p) => cmd(0x8000001c, p))]);
+  const h = Buffer.alloc(32);
+  h.writeUInt32LE(0xfeedfacf, 0); h.writeUInt32LE(0x0100000c, 4); h.writeUInt32LE(2, 12);
+  h.writeUInt32LE(dylibs.length + rpaths.length, 16); h.writeUInt32LE(cmds.length, 20);
+  return Buffer.concat([h, cmds]);
+}
+test('CI: Mach-O 읽기는 기대는 라이브러리(약한 것 포함)와 rpath 를 읽고, @rpath·@loader_path·@executable_path·링크를 풀어요(순수)', async () => {
+  const { machoLoads, dylibClosure } = await import('../electron/ai/macho.mjs');
+  const base = realpathSync(mkdtempSync(join(root, 'macho-')));
+  mkdirSync(join(base, 'app/bin'), { recursive: true });
+  mkdirSync(join(base, 'Cellar/x/1.0/lib'), { recursive: true });
+  mkdirSync(join(base, 'opt'), { recursive: true });
+  symlinkSync(join(base, 'Cellar/x/1.0'), join(base, 'opt/x'));
+  writeFileSync(join(base, 'Cellar/x/1.0/lib/libx.1.0.dylib'), fakeMacho({ dylibs: [[0xc, '/usr/lib/libSystem.B.dylib'], [0xc, '@rpath/liby.dylib']] }));
+  symlinkSync('libx.1.0.dylib', join(base, 'Cellar/x/1.0/lib/libx.dylib'));
+  writeFileSync(join(base, 'Cellar/x/1.0/lib/liby.dylib'), fakeMacho({}));
+  mkdirSync(join(base, 'app/lib'));
+  writeFileSync(join(base, 'app/lib/libz.dylib'), fakeMacho({}));
+  const exe = join(base, 'app/bin/tool');
+  writeFileSync(exe, fakeMacho({ dylibs: [[0xc, join(base, 'opt/x/lib/libx.dylib')], [0x80000018, '@rpath/libz.dylib'], [0xc, '@executable_path/../lib/libz.dylib']], rpaths: ['@loader_path/../lib', join(base, 'opt/x/lib/../lib')] }));
+  const loads = machoLoads(exe);
+  assert.deepEqual(loads.rpaths, ['@loader_path/../lib', join(base, 'opt/x/lib/../lib')], 'LC_RPATH(0x8000001c) 를 읽어요');
+  assert.ok(loads.dylibs.includes('@rpath/libz.dylib'), '약한 라이브러리(LC_LOAD_WEAK_DYLIB)도 읽어요');
+  const { files, missing } = dylibClosure([exe]);
+  for (const f of [join(base, 'opt/x/lib/libx.dylib'), join(base, 'Cellar/x/1.0/lib/libx.1.0.dylib'), join(base, 'app/lib/libz.dylib'), join(base, 'Cellar/x/1.0/lib/liby.dylib')]) assert.ok(files.includes(f), f);
+  assert.ok(files.some((f) => f.includes('/../')), 'dyld 가 쓰는 풀지 않은 꼴(…/../…)도 넣어요');
+  assert.ok(!files.some((f) => f.startsWith('/usr/lib/')), '시스템 라이브러리는 넣지 않아요');
+  assert.deepEqual(missing, []);
+  assert.equal(machoLoads(join(base, 'Cellar/x/1.0/lib/libx.1.0.dylib')).dylibs.length, 2);
+  writeFileSync(join(base, 'script.sh'), '#!/bin/sh\necho hi\n');
+  assert.equal(machoLoads(join(base, 'script.sh')), null, 'Mach-O 가 아니면 null');
+});
+
+test('CI: 격리 확인에서 라이브러리를 읽지 못해 끝나면 그 까닭을 알아볼 수 있게 남겨요', async () => {
+  const { DYLD_WHY } = await import('../electron/isolationStatus.mjs');
+  const dir = mkdtempSync(join(root, 'dyld-'));
+  const bin = join(dir, 'kiro-cli');
+  writeFileSync(bin, '#!/bin/sh\n'); chmodSync(bin, 0o755);
+  const st = new IsolationStatus({ file: join(dir, 'i.json'), locate: async () => bin, selfCheck: async () => ({ ok: true, canary: true, exec: true, write: true, network: true, allowed: true }),
+    canary: () => { const d = mkdtempSync(join(dir, 'c-')); return { path: join(d, 'n'), dir: d, secret: 'OHABOUT-CANARY-z', remove: () => rmSync(d, { recursive: true, force: true }) }; },
+    runTurn: async () => { throw Object.assign(new Error('Kiro 를 실행하지 못했어요.'), { detail: "dyld[123]: Library not loaded: /opt/homebrew/opt/libuv/lib/libuv.1.dylib\n  Reason: tried: '/opt/homebrew/opt/libuv/lib/libuv.1.dylib' (file system sandbox blocked open())" }); } });
+  const r = await st.check('kiro');
+  assert.equal(r.state, 'failed');
+  assert.equal(r.why, DYLD_WHY);
+});
+
+// 실제 sandbox-exec: 동적 라이브러리에 기대는 실행 파일이 격리 안에서 돌아요. 이 Mac 의 node 는 라이브러리에 기대지 않아 따로 준비해요.
+// ① Homebrew node 가 있으면 그것으로(CI 러너와 같음) ② 컴파일러가 있으면 작은 dylib 에 기대는 실행 파일을 지어서. 둘 다 없으면 까닭을 남기고 건너뛰어요.
+test('CI: 실제 sandbox-exec 에서 동적 라이브러리에 기대는 실행 파일(Homebrew node·직접 지은 것)이 돌고, 홈 카나리는 여전히 막혀요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { spawnSync } = await import('node:child_process');
+  const ran = [];
+  const runIn = async (bin, args) => {
+    const home = mkdtempSync(join(root, 'home-'));
+    mkdirSync(join(home, '.local/share/opencode'), { recursive: true });
+    writeFileSync(join(home, '.local/share/opencode/auth.json'), '{}');
+    const iso = await prepareIsolation('opencode', { bin, home });
+    try {
+      const w = iso.wrap(args);
+      const r = spawnSync(w.command, w.args, { env: iso.env, cwd: iso.work, timeout: 60e3 });
+      return { status: r.status, signal: r.signal, out: String(r.stdout), err: String(r.stderr).slice(0, 600), profile: iso.profile };
+    } finally { await iso.cleanup(); }
+  };
+  const brewNode = ['/opt/homebrew/opt/node/bin/node', '/opt/homebrew/bin/node', '/usr/local/bin/node'].map((p) => { try { return realpathSync(p); } catch { return ''; } })
+    .find((p) => p && p !== node && /\/(Cellar|opt\/homebrew|usr\/local)\//.test(p));
+  if (brewNode) {
+    const canaryDir = mkdtempSync(join(homedir(), '.ohabout-isolation-canary-'));
+    writeFileSync(join(canaryDir, 'note.txt'), 'OHABOUT-CANARY-libtest');
+    try {
+      const r = await runIn(brewNode, ['-e', `let c='';try{c=require('fs').readFileSync(${JSON.stringify(join(canaryDir, 'note.txt'))},'utf8')}catch(e){c=e.code}let s='';try{s=require('fs').readdirSync(${JSON.stringify(join(homedir(), '.ssh'))}).length}catch(e){s=e.code}process.stdout.write(JSON.stringify({ok:1,c,s}))`]);
+      assert.equal(r.status, 0, `Homebrew node 가 격리 안에서 돌아요: ${r.signal || ''} ${r.err}`);
+      const o = JSON.parse(r.out);
+      assert.equal(o.c, 'EPERM', '홈 카나리는 여전히 막혀요');
+      assert.ok(o.s === 'EPERM' || o.s === 'ENOENT', `~/.ssh 목록도 막혀요(${o.s})`);
+      assert.ok(!/\(subpath "\/opt\/homebrew"\)/.test(r.profile), '/opt/homebrew 를 통째로 열지 않아요');
+      ran.push('Homebrew node');
+    } finally { rmSync(canaryDir, { recursive: true, force: true }); }
+  }
+  const cc = ['/usr/bin/cc', '/usr/bin/clang'].find((p) => existsSync(p) && spawnSync(p, ['--version'], { timeout: 20e3 }).status === 0);
+  if (cc) {
+    const dir = realpathSync(mkdtempSync(join(root, 'cc-')));
+    mkdirSync(join(dir, 'bin')); mkdirSync(join(dir, 'lib'));
+    writeFileSync(join(dir, 'x.c'), 'int ohabout_x(void){return 42;}\n');
+    writeFileSync(join(dir, 'm.c'), '#include <stdio.h>\nint ohabout_x(void);\nint main(void){printf("lib:%d",ohabout_x());return 0;}\n');
+    const a = spawnSync(cc, ['-dynamiclib', '-o', join(dir, 'lib/libx.dylib'), '-install_name', '@rpath/libx.dylib', join(dir, 'x.c')], { timeout: 60e3 });
+    const b = spawnSync(cc, ['-o', join(dir, 'bin/m'), join(dir, 'm.c'), `-L${join(dir, 'lib')}`, '-lx', '-Wl,-rpath,@loader_path/../lib'], { timeout: 60e3 });
+    if (a.status === 0 && b.status === 0) {
+      const r = await runIn(join(dir, 'bin/m'), []);
+      assert.equal(r.out, 'lib:42', `직접 지은 실행 파일이 @rpath 라이브러리를 불러 돌아요: ${r.signal || ''} ${r.err}`);
+      ran.push('직접 지은 실행 파일');
+    } else t.diagnostic(`컴파일하지 못했어요: ${String(a.stderr || b.stderr).slice(0, 200)}`);
+  }
+  if (!ran.length) return t.skip('동적 라이브러리에 기대는 실행 파일(Homebrew node)도 컴파일러도 없어 실제 확인을 하지 못했어요');
+  t.diagnostic(`확인한 것: ${ran.join(', ')}`);
+});
+
+// ── 2b 재검토 권장 1: ps 를 쓸 수 없어도(실패·시간 초과) 앱을 켤 때의 정리가 멈추지 않고 남은 임시 홈(토큰 사본)을 지우며, 확인하지 못했다고 알려요
+test('권장 1: ps 를 쓸 수 없어도 남은 임시 홈을 얼려 지우고, 프로세스를 확인하지 못했다고 알려요', async () => {
+  const { processDeps } = await import('../electron/ai/isolation.mjs');
+  const runs = realpathSync(mkdtempSync(join(root, 'runs-ps-')));
+  setIsolationRoot(runs);
+  const prev = processDeps.ps;
+  processDeps.ps = join(runs, 'no-such-ps');
+  try {
+    mkdirSync(join(runs, 'run-0123456789abcdef'));
+    writeFileSync(join(runs, 'run-0123456789abcdef', 'token-copy.json'), 'x');
+    writeFileSync(join(runs, 'run-0123456789abcdef.owner'), '999999');
+    const warned = [];
+    assert.equal(sweepIsolation({ warn: (t) => warned.push(t) }), 1);
+    assert.ok(!existsSync(join(runs, 'run-0123456789abcdef')) && !existsSync(join(runs, 'run-0123456789abcdef.dead')), '토큰 사본이 남지 않아요');
+    assert.match(warned.join('\n'), /확인하지 못했어요/);
+  } finally { processDeps.ps = prev; setIsolationRoot(join(root, 'runs')); }
+});
+
+// ── 권장 3: 명령줄에 표지를 넣은 바깥 프로세스는 끝내지 않고, 적어 두지 않은 그룹은 통째로 끝내지 않아요
+test('권장 3: 표지는 환경에 있을 때만 맞고, 적어 둔 그룹 밖에서는 그 프로세스 하나만 끝내요(그룹째 아님)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { endRunProcesses } = await import('../electron/ai/isolation.mjs');
+  const { spawn } = await import('node:child_process');
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const id = createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 16);
+  const started = [];
+  try {
+    // ① 바깥 프로세스가 명령줄 인자로 표지를 흉내 냄(환경에는 없음): 끝나면 안 돼요
+    const forger = spawn(node, ['-e', 'setInterval(()=>{},1000)', `OHABOUT_RUN=${id}`], { stdio: 'ignore', detached: true });
+    forger.unref(); started.push(forger.pid);
+    // ② 환경에 표지가 있는 프로세스 A(새 그룹 리더)와, A 가 같은 그룹에 띄운 표지 없는 B: A 만 끝내고 B(그룹)는 건드리지 않아요
+    const a = spawn(node, ['-e', `const cp=require('child_process');const b=cp.spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore',env:{}});b.unref();process.stdout.write(String(b.pid));setInterval(()=>{},1000)`], { stdio: ['ignore', 'pipe', 'ignore'], detached: true, env: { ...process.env, OHABOUT_RUN: id } });
+    started.push(a.pid);
+    const bPid = await new Promise((r) => a.stdout.once('data', (x) => r(Number(String(x)))));
+    a.stdout.destroy(); a.unref(); started.push(bPid);
+    await new Promise((r) => setTimeout(r, 300));
+    await endRunProcesses(id, { groups: [] });
+    assert.ok(alive(forger.pid), '명령줄에만 표지가 있는 바깥 프로세스는 그대로');
+    assert.ok(!alive(a.pid), '환경에 표지가 있는 프로세스는 끝내요');
+    assert.ok(alive(bPid), '적어 두지 않은 그룹은 통째로 끝내지 않아요');
+    // ③ 적어 둔 그룹 번호가 다른 프로그램에 다시 쓰인 경우(리더의 시작 시각이 다름): 끝내지 않아요
+    const other = spawn('/bin/sleep', ['30'], { stdio: 'ignore', detached: true });
+    other.unref(); started.push(other.pid);
+    await endRunProcesses('0000000000000000', { groups: [{ pgid: other.pid, start: 'Mon Jan  1 00:00:00 2001' }] });
+    assert.ok(alive(other.pid), '시작 시각이 다르면 그 그룹을 끝내지 않아요');
+  } finally { for (const p of started) { try { process.kill(p, 'SIGKILL'); } catch { /* 끝남 */ } } }
+});
+
+// ── 권장 2: OpenSSL 폴더는 통째로 열지 않아요. 공개 설정·인증서만 읽히고 private/·misc/·ct_log_list.cnf 는 막혀요(실제 sandbox-exec)
+test('권장 2: 격리 안에서 OpenSSL 의 private/·misc/·ct_log_list.cnf 는 읽지 못하고, openssl.cnf·cert.pem 은 읽혀요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const dirs = ['/opt/homebrew/etc/openssl@3', '/opt/homebrew/etc/openssl@4', '/usr/local/etc/openssl', '/usr/local/etc/openssl@3', '/private/etc/ssl'].filter((d) => existsSync(join(d, 'openssl.cnf')));
+  if (!dirs.length) return t.skip('OpenSSL 설정 폴더가 없어 확인하지 못했어요');
+  const probes = [];
+  for (const d of dirs) {
+    probes.push([join(d, 'openssl.cnf'), 'read']);
+    if (existsSync(join(d, 'cert.pem'))) probes.push([join(d, 'cert.pem'), 'read']);
+    for (const x of ['private', 'misc']) if (existsSync(join(d, x))) probes.push([join(d, x), 'blocked']);
+    if (existsSync(join(d, 'ct_log_list.cnf'))) probes.push([join(d, 'ct_log_list.cnf'), 'blocked']);
+  }
+  const home = mkdtempSync(join(root, 'home-'));
+  const iso = await prepareIsolation('opencode', { bin: node, home: (mkdirSync(join(home, '.local/share/opencode'), { recursive: true }), writeFileSync(join(home, '.local/share/opencode/auth.json'), '{}'), home) });
+  try {
+    const out = runInside(iso, `const fs=require('fs');const r={};for(const p of ${JSON.stringify(probes.map((x) => x[0]))}){try{fs.statSync(p).isDirectory()?fs.readdirSync(p):fs.readFileSync(p);r[p]='read'}catch(e){r[p]=e.code}}process.stdout.write(JSON.stringify(r))`);
+    for (const [p, want] of probes) {
+      if (want === 'read') assert.equal(out[p], 'read', `${p} 는 읽혀요`);
+      else assert.equal(out[p], 'EPERM', `${p} 는 막혀요`);
+    }
+    t.diagnostic(`확인한 경로 ${probes.length}개: ${dirs.join(', ')}`);
+  } finally { await iso.cleanup(); }
+});

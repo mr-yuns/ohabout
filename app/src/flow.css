@@ -1,0 +1,364 @@
+/* 작업 흐름 화면: 진행 줄(방 머리글 아래), 진행 현황 창, 단계 고치기의 담당 역할. 새 색 없이 기존 토큰만 씁니다. */
+
+/* ---------- 진행 줄 ---------- */
+.flow-bar { flex: none; position: relative; z-index: 4; margin-top: 52px; /* 머리글(.room-header)은 위에 겹쳐 떠 있어 그 아래로 내립니다. */ background: var(--surface); border-bottom: 1px solid var(--line-soft); }
+.flow-bar ~ .notice-bar { margin-top: 0; }
+.flow-bar-btn { display: flex; align-items: center; gap: 8px; width: 100%; max-width: calc(var(--col) + 48px); margin: 0 auto; min-height: 36px; padding: 0 var(--cmp-gutter); font-size: var(--fs-sm); color: var(--ink-2); text-align: left; }
+.flow-bar-btn:hover .flow-bar-chev { background: var(--hover); color: var(--ink); }
+.flow-bar-n { flex: none; color: var(--accent-ink); font-weight: 700; }
+.flow-bar-label { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.flow-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-bar-count { flex: none; font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-bar-checks { flex: none; height: 18px; font-size: var(--fs-xs); font-weight: 600; }
+.flow-bar-chev { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--muted); }
+.flow-bar-btn[aria-expanded="true"] .flow-bar-chev { color: var(--accent-ink); }
+.main.has-notice > .conn-strip { position: static; }
+
+/* ---------- 방 정보(한 화면): 접는 구역, 진행 단계 제목 줄의 작업 흐름 스위치 ---------- */
+.info-panel h3.fold-head { margin: 0; }
+.info-panel section.fold { padding: 4px 0; }
+.info-panel section.fold > [id$='-body'] { padding: 6px 0 14px; }
+.fold-btn { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: 0 6px; border-radius: var(--r-sm); font: inherit; font-weight: 600; color: var(--sub); text-align: left; }
+/* 강조는 위·아래 구분선 폭 안에 둡니다(밖으로 내밀면 양옆이 넘쳐 보임). */
+.fold-btn:hover { background: var(--hover-soft); color: var(--ink); --stack-ring: var(--panel-hover-soft); }
+.fold-chev { flex: none; display: inline-flex; color: var(--sub); }
+.fold-label { flex: none; }
+.info-panel h3 .fold-count { flex: none; font-weight: 400; }
+.fold-sum { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--sub); text-align: right; }
+.fold-stack { display: flex; justify-content: flex-end; align-items: center; }
+.fold-stack .avatar-wrap { position: relative; margin-left: -5px; }
+.fold-stack .avatar { box-shadow: 0 0 0 2px var(--stack-ring, var(--panel)); }
+/* 접속 표시는 옆 동그라미에 가리지 않게 위로 */
+.fold-stack .presence { z-index: 1; width: 6px; height: 6px; border-width: 1.5px; border-color: var(--stack-ring, var(--panel)); right: -2px; bottom: -2px; }
+.fold-note { margin: 0 0 8px; font-size: var(--fs-xs); color: var(--sub); }
+.fold-sub { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
+.fold-sub span { font-weight: 400; }
+.fold-sub .h3-action { margin-left: auto; margin-right: -6px; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 500; color: var(--accent-ink); }
+.fold-sub .h3-action:hover { background: var(--hover); }
+.fold-sub + .section-empty, .fold-sub + ul { margin-top: 0; }
+.artifact-list + .quiet-row + .fold-sub, .section-empty + .artifact-list + .quiet-row + .fold-sub { margin-top: 14px; }
+.guide-empty { display: flex; align-items: center; gap: 8px; padding: 0 0 12px; }
+.guide-empty .hint { flex: 1; min-width: 0; margin: 0; }
+.guide-empty .btn { flex: none; }
+.info-panel h3 .flow-switch { margin-left: auto; font-weight: 400; }
+.flow-stages-sec .flow-auto { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.flow-past { margin: 12px 0 8px; }
+
+/* 내가 확인할 것 */
+.flow-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-bottom: 10px; padding: 12px; border: 1px solid var(--accent-line); border-radius: var(--r-lg); background: var(--accent-bg); }
+.flow-card-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.flow-card-kind { flex: none; font-size: var(--fs-md); font-weight: 600; color: var(--accent-ink); }
+.flow-card-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--sub); }
+.flow-card-head time { flex: none; font-size: var(--fs-xs); color: var(--sub); }
+.flow-card .approval-reason.warn { margin: 0; }
+.flow-card .mini-label { margin: 4px 0 4px; }
+.flow-card .share-input { background: var(--surface); }
+.flow-card-hint { margin: 0; }
+.flow-card-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.flow-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.flow-item-row { display: flex; align-items: center; gap: 4px; }
+.flow-item-title, .flow-add-input { flex: 1; min-width: 0; height: var(--h-md); padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-md); color: var(--ink); user-select: text; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.flow-add-input { flex: 1 1 140px; height: var(--h-sm); font-size: var(--fs-sm); }
+.flow-item-title:focus, .flow-add-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+.flow-item-title:disabled { opacity: .6; }
+.flow-item-note { margin: 4px 2px 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }
+.flow-qs ul, .flow-notes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.flow-qs li { display: flex; align-items: flex-start; gap: 4px; }
+.flow-q-text { flex: 1; min-width: 0; padding-top: 4px; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.flow-notes li { font-size: var(--fs-sm); line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }
+.flow-blocked { margin: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 내 AI가 나에게 물은 것(내 답이 필요한 할 일) */
+.flow-ask-list { list-style: disc; margin: 0 0 6px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.flow-ask-list li { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* 단계 목록 */
+.flow-stage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.flow-stage { border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.flow-stage.now { border-color: var(--accent-line); }
+.flow-stage-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 10px; text-align: left; }
+.flow-stage-head:hover { background: var(--hover-soft); }
+.flow-stage-n { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+.flow-stage.now .flow-stage-n { background: var(--accent); color: var(--on-accent); }
+.flow-stage.done .flow-stage-n { background: var(--ok-bg); color: var(--ok-ink); }
+.flow-stage-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: 600; }
+.flow-stage.done .flow-stage-name, .flow-stage.next .flow-stage-name { color: var(--sub); }
+.flow-stage-count { flex: none; font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; }
+.flow-stage-chev { flex: none; display: grid; place-items: center; color: var(--muted); transition: transform var(--dur-fast) var(--ease-soft); }
+.flow-stage-head[aria-expanded="true"] .flow-stage-chev { transform: rotate(180deg); }
+/* 접힌 카드: 담당자 줄이 단추 안 둘째 줄(번호 동그라미 오른쪽에 맞춤) — 강조가 카드 전체를 고르게 덮음 */
+.flow-stage-head.has-sub { flex-wrap: wrap; row-gap: 0; padding: 8px 10px 9px; }
+.flow-stage-sub { flex: 0 0 100%; min-width: 0; box-sizing: border-box; padding-left: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--sub); }
+.flow-stage-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 12px; border-top: 1px solid var(--line-soft); min-width: 0; }
+.flow-stage-body .section-empty { margin: 0; }
+.flow-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.flow-people li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.flow-person { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.flow-person-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-md); font-weight: 500; }
+.flow-person-name .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-person-name .me-tag, .flow-role { flex: none; }
+.flow-role { font-size: var(--fs-xs); font-weight: 400; color: var(--sub); }
+.flow-person-line { font-size: var(--fs-sm); line-height: 1.45; color: var(--sub); overflow-wrap: anywhere; }
+.flow-roles { margin: -4px 0 0; }
+.flow-claim { margin: 0; font-size: var(--fs-sm); color: var(--ink); overflow-wrap: anywhere; }
+.flow-item-owner-row { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; font-size: var(--fs-sm); color: var(--sub); }
+.flow-item-owner { flex: none; min-width: 96px; max-width: 60%; height: var(--h-sm); padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); color: var(--ink); }
+.flow-item-owner:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+
+/* 할 일 */
+.flow-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; min-width: 0; }
+.flow-task { border-top: 1px solid var(--line-soft); min-width: 0; }
+.flow-task:first-child { border-top: 0; }
+.flow-task-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 4px 0; text-align: left; border-radius: var(--r-sm); }
+.flow-task-st { flex: none; width: 16px; display: grid; place-items: center; color: var(--ok); }
+.flow-task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); line-height: 1.4; }
+.flow-task.open .flow-task-title { white-space: normal; overflow-wrap: anywhere; }
+.flow-task.done .flow-task-title { color: var(--sub); }
+.flow-task.dropped .flow-task-title { color: var(--sub); text-decoration: line-through; }
+.flow-tag { flex: none; height: 16px; padding: 0 5px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; }
+.flow-task-owner { flex: none; max-width: 36%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--sub); }
+.flow-task-live { display: flex; align-items: center; gap: 6px; padding: 0 0 6px 24px; font-size: var(--fs-sm); color: var(--accent-ink); }
+.flow-task-live .btn { margin-left: auto; height: var(--h-xs); }
+.flow-task-q { margin: 0 0 6px 18px; }
+.flow-task-held { margin: 0 0 6px 24px; }
+.flow-task-detail { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 10px 24px; }
+.flow-task-edit { display: flex; flex-direction: column; gap: 8px; }
+.flow-task-edit .flow-item-title, .flow-task-edit .share-input { flex: none; width: 100%; }
+.flow-task-conflict { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; border: 1px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-bg); }
+.flow-task-conflict button { justify-self: start; }
+.flow-task-conflict-value { min-width: 0; max-height: 8em; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; font-size: var(--fs-sm); color: var(--ink-2); }
+.flow-task-detail .section-empty, .flow-task-detail .hint { margin: 0; }
+.flow-task-note { margin: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-task-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.flow-task-quick { display: flex; justify-content: flex-end; padding: 0 0 4px; }
+.flow-task-handoff summary { display: flex; align-items: center; width: fit-content; min-height: 24px; font-size: var(--fs-sm); color: var(--sub); cursor: pointer; }
+.flow-task-handoff[open] summary { margin-bottom: 4px; }
+.flow-task-handoff .ai-text { max-height: 320px; overflow: auto; overflow-wrap: anywhere; }
+.flow-dropped summary { display: flex; align-items: center; width: fit-content; min-height: 24px; font-size: var(--fs-sm); color: var(--sub); cursor: pointer; }
+.flow-dropped[open] summary { margin-bottom: 4px; }
+
+/* 지금 단계의 단추 */
+.flow-stage-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.flow-stage-actions .hint { margin: 0; }
+.flow-action-row, .flow-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.flow-add-owner { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--sub); }
+.flow-task-complete { display: grid; gap: 6px; margin-bottom: 8px; }
+.flow-task-question { display: grid; gap: 6px; margin: 4px 0 8px 20px; }
+.flow-task-question-card { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.flow-task-question-meta { margin: 0; color: var(--sub); font-size: var(--fs-xs); }
+.flow-task-question-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-advance { margin-top: 2px; }
+
+/* 내 차례가 오면 내 AI가 알아서 진행 */
+.flow-auto { display: flex; align-items: center; gap: 12px; }
+.flow-auto-text { flex: 1; min-width: 0; }
+.flow-auto-text b { font-size: var(--fs-md); font-weight: 600; }
+.flow-auto-text .hint { margin: 0 0 4px; }
+.flow-auto .toggle { flex: none; }
+
+/* 내 차례 목록의 단계·확인 줄 */
+.turn-icon.stage, .turn-icon.flow { background: var(--ok-bg); color: var(--ok-ink); }
+
+/* 내 AI 창의 제안·결과 줄 */
+.ai-flow { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.ai-flow.pending { border-color: var(--accent-line); background: var(--accent-bg); }
+.ai-flow-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ai-flow-kind { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.ai-flow-head time { flex: none; font-size: var(--fs-xs); color: var(--sub); }
+.ai-flow-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--sub); }
+.ai-flow ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-flow li { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.ai-flow .ai-flow-share { margin: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-flow .btn { align-self: flex-start; }
+
+/* ---------- 진행 단계: 보기 줄 ---------- */
+.stage-fold { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.stage-fold > .btn { flex: none; }
+.stepper { flex: 1; min-width: 0; display: flex; list-style: none; margin: 0; padding: 0; }
+.step { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.step:not(:first-child)::before { content: ''; position: absolute; top: 11px; left: -50%; right: 50%; height: 2px; background: var(--line-strong); }
+.step-n { position: relative; z-index: 1; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 3px var(--surface); }
+.step.now .step-n { background: var(--accent); color: var(--on-accent); }
+.step.more .step-n { background: var(--surface); border: 1px dashed var(--line-strong); color: var(--sub); }
+.step-name { max-width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+.step.more .step-name { color: var(--sub); font-weight: 400; }
+.step-roles { max-width: 100%; min-height: 15px; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--sub); }
+
+/* ---------- 진행 단계: 편집 줄(한 줄에 단계 하나, 같은 열에 맞춤) ---------- */
+.stage-edit { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.stage-rows { position: relative; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+/* 번호를 세로 선으로 이어 순서가 보이게 */
+.stage-rows::before { content: ''; position: absolute; left: 45px; top: 28px; bottom: 28px; width: 2px; background: var(--line); }
+.stage-row { position: relative; padding: 6px 8px; border-top: 1px solid var(--line-soft); transition: opacity var(--dur-fast); }
+.stage-row:first-child { border-top: 0; }
+.stage-row.dragging { opacity: .45; }
+.stage-row.line-before::before, .stage-row.line-after::after { content: ''; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 1px; background: var(--accent); z-index: 2; }
+.stage-row.line-before::before { top: -1px; }
+.stage-row.line-after::after { bottom: -1px; }
+.stage-row-main { display: grid; grid-template-columns: 16px 24px minmax(96px, 1fr) minmax(0, 152px) 24px; align-items: center; gap: 8px; min-height: 36px; }
+.stage-grip { display: grid; place-items: center; width: 16px; height: 24px; padding: 0; color: var(--idle); opacity: .7; cursor: default; border-radius: var(--r-sm); }
+.stage-grip:hover, .stage-grip:focus-visible { color: var(--sub); opacity: 1; }
+.stage-grip:active { cursor: grabbing; }
+.stage-num { position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 3px var(--surface); }
+.stage-num.now { background: var(--accent); color: var(--on-accent); }
+.stage-name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.stage-name-input { flex: 1; min-width: 0; width: 100%; height: var(--h-md); padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-md); color: var(--ink); user-select: text; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.stage-name-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+.stage-name-input.invalid { border-color: var(--danger); }
+.stage-now { flex: none; height: 18px; padding: 0 7px; line-height: 18px; border-radius: var(--r-md); background: var(--accent-soft); font-size: var(--fs-xs); font-weight: 600; color: var(--accent-ink); }
+.stage-roles-btn { display: flex; align-items: center; gap: 4px; min-width: 0; width: 100%; height: var(--h-md); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--muted); transition: border-color var(--dur-fast), background var(--dur-fast); }
+.stage-roles-btn:hover { background: var(--hover-soft); border-color: var(--line-strong); }
+.stage-roles-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.stage-roles-btn svg { flex: none; margin-left: auto; }
+.role-chip { flex: 0 1 auto; min-width: 0; max-width: 84px; height: 20px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 500; line-height: 20px; }
+.role-more { flex: none; font-size: var(--fs-xs); color: var(--sub); }
+.role-none { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--sub); }
+.stage-x { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--muted); }
+.stage-x:not(:disabled):hover { background: var(--active); color: var(--ink); }
+.stage-x:disabled { opacity: .3; }
+.stage-row-err { margin: 2px 0 2px 56px; font-size: var(--fs-sm); color: var(--danger-ink); }
+.stage-edit > .stage-row-err { margin: 0; }
+.stage-add { display: flex; align-items: center; gap: 8px; height: var(--h-md); padding: 0 8px 0 38px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); color: var(--sub); font-size: var(--fs-md); text-align: left; }
+.stage-add:hover { background: var(--hover-soft); color: var(--ink); border-color: var(--accent-line); }
+.stage-foot { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+/* 담당 역할 고르기 창 */
+.roles-input { padding: 4px 8px 6px; }
+.roles-input .input { width: 100%; height: var(--h-sm); font-size: var(--fs-sm); }
+.roles-hint { padding-top: 6px; border-top: 1px solid var(--line-soft); }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-stage-chev { transition: none; }
+}
+
+/* 방 본문: 내 AI가 끝낸 할 일의 글 */
+.flow-done-title { margin-bottom: 4px; font-size: var(--fs-lg); line-height: 1.5; overflow-wrap: anywhere; }
+
+/* 진행 줄의 바로 가기 단추와, 공지·요약 줄과 함께 있을 때의 낮은 모양 */
+.flow-bar { display: flex; align-items: center; }
+.flow-bar-btn { flex: 1; min-width: 0; }
+.flow-bar-cta { flex: none; margin-right: var(--cmp-gutter); }
+.flow-bar-cta2 { flex: none; margin-right: 4px; }
+.flow-bar.compact .flow-bar-btn { min-height: 28px; font-size: var(--fs-xs); }
+.flow-bar.compact .flow-bar-count { display: none; }
+/* 진행 단계: 할 일의 "답 기다림", 응답 줄의 이유 펼치기 */
+.flow-tag.wait { background: var(--warn-bg); color: var(--warn-ink); }
+.flow-why { display: inline-flex; align-items: center; gap: 4px; padding: 0; text-align: left; }
+.flow-why:hover { color: var(--ink); }
+.flow-person-line.warn { color: var(--warn-ink); }
+.flow-done-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.notice.slim.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.notice.slim.warn .btn.text { color: var(--warn-ink); }
+
+/* 지침 입력칸은 기획 글을 담도록 넉넉하게 */
+.input.area.guide-area { height: 168px; }
+
+/* ---------- 진행 방식(새 방 창): 같은 크기의 카드 격자(기본 세 장 → 내 방식 → [+ 저장]). 넓으면 3열, 좁으면 2열 ---------- */
+/* 진행 방식은 기본 네 가지라 2×2 로 둡니다(3+1 로 한 칸이 외따로 남지 않게). 내 방식이 더해져도 두 칸씩 이어집니다. */
+.preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.preset-card { min-width: 0; text-align: left; }
+.preset-card .seg-label, .preset-card .seg-desc { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 내 방식 카드: 카드 전체가 고르는 단추이고 오른쪽 위 ⋯ 는 따로 눌림 */
+.preset-card.mine { position: relative; padding: 0; justify-content: stretch; }
+.preset-card-pick { display: flex; flex-direction: column; justify-content: center; gap: 3px; width: 100%; height: 100%; min-width: 0; padding: 10px 34px 10px 12px; text-align: left; border-radius: inherit; }
+.preset-card-more { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--sub); }
+.preset-card-more:hover, .preset-card-more[aria-expanded="true"] { color: var(--ink); background: var(--hover); }
+.preset-card.add { border-style: dashed; }
+.preset-card.add[aria-expanded="true"] { border-color: var(--muted); background: var(--hover-soft); }
+.preset-card.add .seg-label { display: flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.preset-card.add[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+/* 내 방식으로 저장: 단추 아래에 열리는 칸 */
+.preset-save-bar { display: flex; margin-top: 8px; }
+.preset-grid ~ .preset-save, .preset-save-bar + .preset-save { margin-top: 8px; }
+.preset-save { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--hover-soft); min-width: 0; }
+.preset-save-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.preset-save-row .input { flex: 1; min-width: 0; }
+.preset-save-row .btn { flex: none; }
+.preset-save-sum { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.preset-save-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
+
+.flow-plan-add { align-self: flex-start; }
+.flow-plan-questions { display: grid; justify-items: start; gap: 8px; }
+.flow-plan-question { display: grid; gap: 5px; width: 100%; min-width: 0; }
+.flow-plan-question .flow-item-row > .icon-btn { margin-left: auto; }
+.flow-plan-person { min-width: 0; }
+.flow-plan-person .btn { max-width: 100%; overflow: hidden; }
+
+.flow-plan-form { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.flow-card-head > .link-btn { flex: none; font-size: var(--fs-xs); }
+.modal.plan-review { width: 740px; }
+.plan-review .flow-plan-form { gap: 14px; }
+.plan-review .flow-items { gap: 16px; }
+.plan-review .flow-items > li { display: grid; gap: 6px; }
+.plan-review .modal-body { padding-bottom: 16px; }
+
+.review-answer-basis { margin: 6px 0; font-size: var(--fs-sm); }
+.review-answer-basis summary { cursor: pointer; }
+.review-answer-basis p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.flow-source { min-width: 0; }
+.flow-source > summary { cursor: pointer; }
+.flow-source blockquote { margin: 6px 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--line-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-source .room-link-a { max-width: 100%; }
+
+/* 작업 흐름 시작 창(dialogs/FlowStartDialog.jsx): AI 줄은 내 AI 선택 창과 같은 항목을 테두리 상자 안에, 모델·승인 방식은 입력칸 위의 단추를 테두리 있는 모양으로 */
+.flow-start { display: flex; flex-direction: column; gap: 16px; }
+.flow-start .field-head.mode-head { padding-right: 0; }
+.flow-start-ai { display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.flow-start-ai .ai-switch-note { padding: 4px 8px; color: var(--sub); font-size: var(--fs-sm); }
+.flow-start-meter .ai-meter { padding: 0; min-height: 0; flex-wrap: wrap; row-gap: 6px; }
+.flow-start-meter .ai-meter .picker { height: 30px; padding: 0 8px; border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+.flow-start-meter .ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line-strong); }
+.flow-start-meter .ai-limits { flex-wrap: wrap; row-gap: 2px; }
+
+/* 자료 읽기 상태(채널 정보의 링크 아래): "AI가 읽은 자료 N/M", 펼치면 자료마다 상태 칩·까닭·고칠 단추 */
+.source-status { margin: 0 0 10px; min-width: 0; }
+.source-status-head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 4px 0; border-radius: var(--r-sm); color: var(--sub); font-size: var(--fs-sm); text-align: start; }
+.source-status-head:hover { color: var(--ink); }
+.source-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-list { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.source-list > li { display: grid; gap: 3px; min-width: 0; }
+.source-row { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-sm); }
+.source-row > svg { flex: none; color: var(--sub); }
+.source-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-row .chip { flex: none; }
+.source-detail { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding-inline-start: 20px; }
+.source-reason { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--sub); overflow-wrap: anywhere; }
+.source-detail .source-fix { flex: none; height: auto; padding: 0 2px; color: var(--accent-ink); font-size: var(--fs-xs); }
+
+/* 채널 이해 요약 확인 카드 */
+.brief-goal { margin: 0; font-size: var(--fs-md); line-height: 1.5; overflow-wrap: anywhere; }
+.brief-goal b { margin-inline-end: 6px; font-weight: 600; }
+.brief-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.brief-group li { font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.brief-group li .evidence-chip { margin-inline-start: 4px; }
+.ai-flow .brief-check { margin: 6px 0 0; }
+.brief-check .flow-card-actions { flex-wrap: wrap; }
+
+/* 근거 칩: 누르면 인용과 원문 열기 */
+.evidence { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.evidence-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.evidence-chip { display: inline-block; max-width: 100%; height: 20px; line-height: 18px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+button.evidence-chip { cursor: pointer; }
+button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: var(--ink); border-color: var(--line-focus); }
+.evidence-chip.unchecked { border-style: dashed; }
+.evidence-quote blockquote { margin: 2px 0 4px; padding-inline-start: 10px; border-inline-start: 2px solid var(--line-strong); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.evidence-quote .room-link-a { max-width: 100%; }
+
+/* 짧은 제안 카드: 제목·확실한 정도·까닭·근거·완료 기준과 카드별 단추 */
+.plan-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.plan-card.on { border-color: var(--accent-line); }
+.plan-card-head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.plan-card-title { flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.plan-card-head .chip { flex: none; }
+.plan-card-why, .plan-card-done { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }
+.plan-card-done b { margin-inline-end: 6px; font-weight: 500; color: var(--ink); }
+.plan-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.plan-card-actions .btn svg { margin-inline-end: 3px; }
+
+/* 접힌 묶음: 기다리는 것, 제안에서 뺀 것, 나중에 볼 할 일 */
+.flow-fold { min-width: 0; font-size: var(--fs-sm); }
+.flow-fold > summary { cursor: pointer; color: var(--sub); }
+.flow-fold ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.flow-fold li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.flow-fold li b { font-weight: 500; }
+.flow-fold-sub { color: var(--sub); }

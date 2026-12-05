@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from '../src/ui/messageEdit.js';
+import { readFileSync } from 'node:fs';
+
+const BASE = { id: 11, roomId: 6, authorId: 7, kind: 'chat', body: '이전 메시지', bodyRev: 0, meta: {} };
+const scope = { roomId: 6, userId: 7, canWrite: true };
+const path = '/api/rooms/6/messages/11';
+const error = (code) => Object.assign(new Error(code), { code });
+
+function fixture(respond) {
+  const calls = [];
+  const room = {
+    epoch: 0,
+    user: { id: scope.userId },
+    api: async (...args) => { calls.push(args); return respond(...args); },
+  };
+  return { room, calls };
+}
+
+test('현재 방의 쓰기 가능한 본인 일반 채팅에만 수정·삭제 동작을 제공한다', () => {
+  assert.equal(mayChangeOwnMessage(BASE, scope), true);
+  assert.equal(mayChangeOwnMessage({ ...BASE, threadId: 4 }, scope), true);
+  assert.equal(mayChangeOwnMessage(BASE, { ...scope, canWrite: false }), false);
+  assert.equal(mayChangeOwnMessage(BASE, { ...scope, roomId: 8 }), false);
+  for (const draft of [
+    { id: -1 }, { deleted: true }, { locked: 'waiting' }, { pending: true }, { authorId: 9 },
+    { kind: 'question' }, { kind: 'decision_request' }, { kind: 'ai_note' }, { kind: 'system' }, { authorIsAi: true },
+    { meta: { poll: {} } }, { meta: { ladder: {} } }, { meta: { direct: true } },
+  ]) assert.equal(mayChangeOwnMessage({ ...BASE, ...draft }, scope), false, JSON.stringify(draft));
+});
+
+test('메시지 수정은 현재 판을 읽고 멘션을 다시 계산한 본문만 PATCH로 보내며 실제 응답을 반영한다', async () => {
+  const updated = { ...BASE, body: '@철수 알림', bodyRev: 1, editedAt: '2026-11-27T00:00:00Z', meta: { mentions: [8] } };
+  const f = fixture((method) => ({ message: method === 'GET' ? BASE : updated }));
+  const result = await submitOwnMessageChange(f.room, { ...scope, message: BASE, mode: 'edit', text: ' @철수 알림 ', members: [{ userId: 8, name: '철수' }] });
+  assert.deepEqual(f.calls, [['GET', path], ['PATCH', path, { body: '@철수 알림', mentions: [8], mentionAll: false, expectedBodyRev: BASE.bodyRev }]]);
+  assert.deepEqual(result, updated);
+});
+
+test('삭제 확인 이후에도 최신 판이 다르면 수정이나 삭제를 전송하지 않는다', async () => {
+  const newer = { ...BASE, body: '다른 기기에서 수정함', bodyRev: 1 };
+  for (const mode of ['edit', 'delete']) {
+    const f = fixture(() => ({ message: newer }));
+    await assert.rejects(submitOwnMessageChange(f.room, { ...scope, message: BASE, mode, text: '내가 수정' }), { code: 'message_changed' });
+    assert.deepEqual(f.calls, [['GET', path]]);
+  }
+});
+
+test('처리한 뒤 응답을 잃은 삭제와 수정은 다시 조회해 확인하고 추가 쓰기 요청을 보내지 않는다', async () => {
+  for (const [mode, stored] of [
+    ['delete', { ...BASE, body: '', deleted: true }],
+    ['edit', { ...BASE, body: '바꾼 메시지', bodyRev: 1 }],
+  ]) {
+    let actual = BASE;
+    const f = fixture((method) => {
+      if (method === 'GET') return { message: actual };
+      actual = stored;
+      throw error('offline');
+    });
+    const submit = () => submitOwnMessageChange(f.room, { ...scope, message: BASE, mode, text: '바꾼 메시지' });
+    await assert.rejects(submit(), { code: 'offline' });
+    assert.deepEqual(await submit(), actual);
+    assert.deepEqual(f.calls.map(([method]) => method), ['GET', mode === 'delete' ? 'DELETE' : 'PATCH', 'GET']);
+  }
+});
+
+test('요청 전 대상 계정이나 판을 잘못 읽었으면 수정·삭제를 전송하지 않는다', async () => {
+  const f = fixture(() => {
+    f.room.epoch++;
+    return { message: BASE };
+  });
+  await assert.rejects(submitOwnMessageChange(f.room, { ...scope, message: BASE, mode: 'delete' }), { code: 'session_changed' });
+  assert.deepEqual(f.calls, [['GET', path]]);
+
+  const other = fixture(() => ({ message: { ...BASE, authorId: 9 } }));
+  await assert.rejects(submitOwnMessageChange(other.room, { ...scope, message: BASE, mode: 'delete' }), { code: 'message_unavailable' });
+  assert.deepEqual(other.calls, [['GET', path]]);
+});
+
+test('읽기 전용·타인 메시지·공백 수정은 요청을 보내지 않는다', async () => {
+  const f = fixture(() => assert.fail('메시지 요청이 없어야 해요.'));
+  for (const [input, code] of [
+    [{ canWrite: false, mode: 'delete' }, 'message_unavailable'],
+    [{ message: { ...BASE, authorId: 12 }, mode: 'delete' }, 'message_unavailable'],
+    [{ mode: 'edit', text: ' \n ' }, 'empty'],
+  ]) {
+    await assert.rejects(submitOwnMessageChange(f.room, { ...scope, message: BASE, ...input }), { code });
+  }
+  assert.deepEqual(f.calls, []);
+});
+
+test('스레드 원글과 답글에 늦게 도착한 이전 수정 응답은 새 판이나 삭제를 되돌리지 않는다', () => {
+  const newer = { ...BASE, body: '새 판', bodyRev: 2, thread: { unread: 3, count: 5 } };
+  assert.equal(mergeMessageRevision(newer, { ...BASE, body: '예전 판', bodyRev: 1 }), newer);
+  const deleted = mergeMessageRevision(newer, { ...newer, body: '', deleted: true, thread: { count: 5 } });
+  assert.equal(deleted.deleted, true);
+  assert.equal(deleted.body, '');
+  assert.equal(deleted.thread.unread, 3);
+  assert.equal(mergeMessageRevision(deleted, newer), deleted);
+  assert.equal(mergeMessageRevision(newer, { ...newer, id: 20 }), newer);
+});
+
+test('메시지를 새로 읽는 동안 받은 최신 판과 삭제는 남기고 받아온 범위만 유지한다', () => {
+  const latest = { ...BASE, body: '최신 본문', bodyRev: 3 };
+  const deleted = { ...BASE, id: 12, body: '', deleted: true };
+  const outside = { ...BASE, id: 2 };
+  const inserted = { ...BASE, id: 13, body: '새 글' };
+  assert.deepEqual(receiveMessageWindow([outside, latest, deleted], [BASE, { ...BASE, id: 12 }, inserted]), [latest, deleted, inserted]);
+});
+
+test('수정 시트에는 기존 본문을 입력값으로 보여 주고 삭제 시트에서만 삭제 확정을 제공한다', async () => {
+  const vite = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { default: MessageChange } = await vite.ssrLoadModule('/src/ui/MobileMessageEdit.jsx');
+    const draw = (mode) => renderToStaticMarkup(React.createElement(MessageChange, { change: { mode, message: BASE }, canWrite: true, onApply() {} }));
+    assert.match(draw('edit'), /<textarea[^>]*>이전 메시지<\/textarea>/);
+    assert.match(draw('edit'), /저장/);
+    assert.doesNotMatch(draw('edit'), />삭제하기<\/button>/);
+    assert.match(draw('delete'), /다시 되돌릴 수 없어요/);
+    assert.match(draw('delete'), />삭제하기<\/button>/);
+    assert.doesNotMatch(draw('delete'), /<textarea/);
+  } finally { await vite.close(); }
+});
+
+// 메시지 수정 규칙(Mac 과 같음, app/core/editRule.mjs·app/src/lib/msgEdit.js): 수정은 보낸 지 5분 안의 사람 글만, 삭제는 5분이 지나도 남음.
+const NOW = Date.parse('2026-11-29T03:00:00.000Z');
+const at = (msAgo) => new Date(NOW - msAgo).toISOString();
+
+test('수정 노출: 보낸 지 5분 안의 내 사람 글만(서버 시각 기준), 삭제는 5분이 지나도 남음', () => {
+  const fresh = { ...BASE, createdAt: at(4 * 60e3) };
+  const old = { ...BASE, createdAt: at(5 * 60e3) };
+  assert.equal(mayEditOwnMessage(fresh, scope, NOW), true);
+  assert.equal(mayEditOwnMessage(old, scope, NOW), false);
+  assert.equal(mayChangeOwnMessage(old, scope), true, '삭제는 그대로');
+  assert.equal(mayEditOwnMessage({ ...fresh, createdAt: undefined }, scope, NOW), false, '보낸 시각을 모르면 수정을 보이지 않음');
+  // 서버 시각이 앞서 있으면(이 폰 시계가 늦음) 서버 기준으로 감춥니다.
+  assert.equal(mayEditOwnMessage(fresh, scope, NOW + 2 * 60e3), false);
+  // AI 글·읽기 전용·남의 글은 시간과 상관없이 수정 없음
+  for (const extra of [{ authorIsAi: true }, { authorId: 9 }, { kind: 'ai_note' }]) assert.equal(mayEditOwnMessage({ ...fresh, ...extra }, scope, NOW), false, JSON.stringify(extra));
+  assert.equal(mayEditOwnMessage(fresh, { ...scope, canWrite: false }, NOW), false);
+  // 방 화면이 메뉴의 [수정]과 [삭제]를 따로 판단하고, 방을 불러올 때 서버 시각을 맞춥니다.
+  const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
+  assert.match(screen, /\{mayEditOwnMessage\(menu, changeScope\) \? <SheetAction icon="Edit"/);
+  assert.match(screen, /\{mayChangeOwnMessage\(menu, changeScope\) \? <SheetAction icon="Trash" danger/);
+  assert.equal((screen.match(/setRoomClockSkew\(Date\.parse\((?:info|out)\.now\) - Date\.now\(\)\)/g) || []).length, 2);
+});
+
+test('시트를 연 채 5분이 지나 저장하면 서버 거절(edit_window_passed)의 안내를 그대로 보임', async () => {
+  const refuse = Object.assign(new Error('보낸 지 5분이 지난 메시지는 수정할 수 없어요.'), { code: 'edit_window_passed' });
+  const f = fixture((method) => { if (method === 'GET') return { message: BASE }; throw refuse; });
+  await assert.rejects(submitOwnMessageChange(f.room, { ...scope, message: BASE, mode: 'edit', text: '늦은 수정' }), { code: 'edit_window_passed', message: refuse.message });
+  assert.deepEqual(f.calls.map(([method]) => method), ['GET', 'PATCH']);
+});
+
+test('답이 달린 메시지 수정: 첫 [저장]은 확인 문구를 보이고 한 번 더 눌러야 저장(Mac 의 확인 창과 같은 뜻)', async () => {
+  const { ANSWERED_ASK } = await import('../src/ui/MobileMessageEdit.jsx').catch(() => ({}));
+  const src = readFileSync(new URL('../src/ui/MobileMessageEdit.jsx', import.meta.url), 'utf8');
+  assert.match(src, /if \(!deleting && answered && !asking\) \{ setAsking\(true\); return; \}/);
+  assert.match(src, /asking \? '그래도 저장' : '저장'/);
+  const ask = ANSWERED_ASK ?? /ANSWERED_ASK = '([^']+)'/.exec(src)[1];
+  assert.match(ask, /원문이 수정됨/);
+  assert.ok([...ask].length <= 50 && (ask.match(/[.?!]/g) || []).length <= 2, ask);
+  const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
+  assert.match(screen, /answered=\{messageChange\.mode === 'edit' && editAnswers\(/);
+});

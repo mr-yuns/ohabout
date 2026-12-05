@@ -1,0 +1,378 @@
+// 입력칸: 글자를 쓰고, @ 로 구성원과 구성원의 봇을 부르고, 폰의 사진·파일을 잠가 올려 붙입니다. 복사한 이미지는 입력칸에 바로 붙여 넣습니다.
+// + 단추: 사진 찍기 · 사진·파일 · 질문하기(방 입력칸) · 사람 부르기(채널). 질문하기를 고르면 입력칸 위에 "○○ 님에게 질문" 줄이 붙고,
+// 보내면 일반 글 대신 그 사람에게 질문으로 올라갑니다(Mac 의 질문 모드와 같은 질문 카드).
+// 화면 키보드가 올라오면 입력칸이 키보드와 같은 움직임으로 따라 올라가 키보드 바로 위에 붙습니다(keyboard.js).
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { TEXT_MAX, FILE_MAX } from '@core/content.mjs';
+import EmojiPicker from '@app/components/EmojiPicker.jsx';
+import { fileSize } from '@app/lib/format.js';
+import { Avatar, Icon, Sheet, SheetAction, Spinner, errorText, haptic } from './parts.jsx';
+import { nativeImagePaste, onImagePaste, readClipboardImage, setPasteTarget } from '../bridge/imageClipboard.js';
+import { useListInput } from '@app/lib/useListInput.js';
+import { viewKind } from './FileViewer.jsx';
+import { replyHead } from './replyHead.js'; // 입력창 답장 머리도 글 줄과 같은 말: 봇 글은 '○○님의 봇에게 답장', 원문은 투표 원문(JSON) 없이 한 줄
+import './conversations.css';
+import { GamePickerSheet, GameSetupSheet } from './Game.jsx';
+import { askableMembers, mentionLabelOf } from '@core/botName.mjs';
+import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
+import { mentionChoices, pickMentionEdit } from './roomDraft.js';
+import { SvcPick } from './ServiceBots.jsx';
+import { josa } from '@core/roomTerms.mjs';
+import { aiLabelOf } from '@app/lib/format.js';
+
+/** 모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 안내 글 */
+export const COMPOSER_PLACEHOLDER = '메시지 입력'; // Mac 입력칸과 같은 말(G10)
+
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/heic', 'image/heif']);
+
+export function clipboardImageFiles(event) {
+  const files = [...(event?.clipboardData?.files || [])].filter((file) => IMAGE_TYPES.has(file.type));
+  if (files.length) return files;
+  return [...(event?.clipboardData?.items || [])]
+    .filter((item) => item.kind === 'file' && IMAGE_TYPES.has(item.type))
+    .map((item) => item.getAsFile?.())
+    .filter(Boolean);
+}
+
+/**
+ * + 메뉴에 보일 항목. 질문은 방 입력칸(스레드가 아님)에서 질문받을 사람이 있을 때만, 사람 부르기는 채널에서만 보입니다.
+ * @returns {Array<'camera'|'files'|'ask'|'game'|'mention'>}
+ */
+// game: 대화방 게임(채널 본문 입력칸에서만, 1:1 대화는 두 사람 게임과 돌림판만 고르기 시트에서 진하게)
+export function composerTools({ thread = false, dm = false, others = 0 } = {}) {
+  return ['camera', 'files', ...(!thread && others > 0 ? ['ask'] : []), ...(!thread ? ['game'] : []), ...(!dm && others > 0 ? ['mention'] : [])];
+}
+
+function AttachmentThumbnail({ blob }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    const url = URL.createObjectURL(blob);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+  return src ? <img className="up-preview" src={src} alt="" draggable={false} /> : null;
+}
+
+// 파일 이름의 확장자(타일 아래 회색 글). 없거나 너무 길면 비웁니다.
+const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpperCase();
+
+// onOpenFile({ name, mime, size, blob }): 붙여 둔 파일 타일을 누르면 받은 첨부와 같은 보기 화면(FileViewer)으로 엽니다.
+// onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
+// onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = false, svcBots = [] }) {
+  const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
+  const [toolMenu, setToolMenu] = useState(false);
+  const [emojiMenu, setEmojiMenu] = useState(false);
+  const [askMenu, setAskMenu] = useState(false);
+  const [gameMenu, setGameMenu] = useState(null); // 게임: 'pick'(고르기 시트) 또는 고른 종류(설정 시트)
+  const [caret, setCaret] = useState(0);
+  const setText = (value) => draft.edit({ text: value });
+  const setFiles = (change) => draft.edit({ files: change(draft.snapshot().files) });
+  const input = useRef(null);
+  const picker = useRef(null);
+  const camera = useRef(null);
+  // 목록 자동 서식: "- " → "• ", 줄 바꿈은 다음 항목, 빈 항목은 목록 끝(@app/lib/useListInput.js). 폰 키보드는 입력 이벤트로 봅니다.
+  const listRef = useListInput();
+  const setInput = useCallback((el) => { input.current = el; listRef(el); }, [listRef]);
+  const others = members.filter((m) => m.userId !== me.id && m.name && !m.disabled);
+  // 질문 받을 사람(Mac 과 같은 core/botName.mjs askableMembers)
+  const askable = askableMembers(others);
+  const tools = composerTools({ thread, dm, others: askable.length });
+
+  useEffect(() => {
+    if (!autoFocus) return undefined;
+    const t = setTimeout(() => input.current?.focus(), 320); // 화면이 다 들어온 뒤 키보드를 올립니다.
+    return () => clearTimeout(t);
+  }, [autoFocus]);
+  useEffect(() => { if (replyTo) input.current?.focus(); }, [replyTo]);
+  // 줄 수에 맞춰 칸 높이를 늘립니다(여섯 줄 남짓까지). 화면을 돌리거나 글자 크기를 바꿔도 다시 맞춥니다.
+  const fit = useCallback(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.value) el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    // scrollHeight 는 정수로 내려 읽혀 칸이 내용보다 1px 안쪽으로 작을 수 있습니다. 그때 스크롤 막대가 오른쪽 끝에 세로줄로 보이지 않게,
+    // 가장 높이(160px)에 닿아 정말 넘칠 때만 스크롤을 켭니다.
+    el.style.overflowY = el.scrollHeight > 160 ? 'auto' : 'hidden';
+  }, []);
+  useEffect(() => { fit(); }, [text, fit]);
+  useEffect(() => {
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [fit]);
+
+  // 지금 쓰는 @이름 조각
+  const at = /(^|\s)@([^\s@]{0,20})$/.exec(text.slice(0, caret));
+  // 후보: 사람 먼저, 이어서 부를 수 있는 봇("@별칭 · ○○님의 봇", Mac 과 같은 aiMentionCandidates). 1:1 대화에서도 봇은 부를 수 있어요.
+  const picks = at ? mentionChoices(members, me.id, at[2], svcBots) : [];
+  const pickMention = (m) => {
+    // 부를 수 없는 서비스 봇은 넣지 않고 까닭만(Mac 과 같은 글: "‘CI 지킴이’는 김주인님만 부를 수 있어요.")
+    if (m.svcBot && !m.canAsk) { haptic('bad'); toast?.(`‘${m.name}’${josa(m.name, '은/는')} ${m.ownerName ? `${m.ownerName}님만` : '주인만'} 부를 수 있어요.`, 'bad'); return; }
+    haptic('select');
+    // 봇을 고른 자리는 따로 기억해요(같은 이름의 사람이 있는 별칭도 봇 호출로 보게, 보낼 때 resolveAiMentions 가 씀). roomDraft.js pickMentionEdit
+    const { text: next, caret: pos, addAiPicks } = pickMentionEdit(text, caret, at[2], m);
+    draft.edit({ text: next, addAiPicks });
+    setCaret(pos);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(pos, pos); });
+  };
+
+  const attach = async (list) => {
+    const slots = Math.max(0, 5 - draft.snapshot().files.length);
+    const candidates = list.filter((f) => {
+      if (f.size <= FILE_MAX) return true;
+      toast(`파일 하나는 20MB까지 올릴 수 있어요. ${f.name} 파일이 더 커요.`, 'bad');
+      return false;
+    });
+    if (candidates.length > slots) toast('한 메시지에 파일은 5개까지 붙일 수 있어요.', 'bad');
+    const uploads = candidates.slice(0, slots).map((blob) => ({
+      key: crypto.randomUUID(), name: blob.name, blob,
+      preview: IMAGE_TYPES.has(blob.type) ? blob : null, pending: true,
+    }));
+    if (!uploads.length) return;
+    const epoch = room.epoch;
+    setFiles((cur) => [...cur, ...uploads]);
+    for (const { key, blob, preview } of uploads) {
+      if (room.epoch !== epoch) return;
+      if (!draft.snapshot().files.some((f) => f.key === key)) continue;
+      try {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (room.epoch !== epoch) return;
+        const up = await room.uploadFile(roomId, bytes, { name: blob.name, mime: blob.type || 'application/octet-stream' });
+        if (room.epoch !== epoch) return;
+        if (!draft.snapshot().files.some((f) => f.key === key)) { room.content?.forgetUpload?.(roomId, up.id); continue; }
+        // 원본(blob)은 보내기 전 타일을 누르면 바로 보기 위해 남깁니다(이 화면의 초안에만 있고, 보내거나 빼면 함께 사라짐).
+        setFiles((cur) => cur.map((f) => f.key === key ? { ...up, key, preview, blob } : f));
+      } catch (e) {
+        if (room.epoch !== epoch) return;
+        setFiles((cur) => cur.filter((f) => f.key !== key));
+        toast(errorText(e), 'bad');
+      }
+    }
+  };
+  const attachRef = useRef(attach);
+  attachRef.current = attach;
+
+  // iOS 앱: 입력칸에 포커스가 있는 동안 앱이 이미지 붙여넣기를 받아 넘겨 줍니다(bridge/imageClipboard.js).
+  useEffect(() => onImagePaste((file, e) => {
+    if (document.activeElement !== input.current) return;
+    if (file) { haptic('tap'); attachRef.current([file]); } else if (e) toast(errorText(e), 'bad');
+  }), [toast]);
+  useEffect(() => () => setPasteTarget(false), []);
+
+  const pasteText = (field, pasted) => {
+    const start = field.selectionStart;
+    const end = field.selectionEnd;
+    const insert = pasted.slice(0, Math.max(0, TEXT_MAX + 1 - (text.length - (end - start))));
+    const next = text.slice(0, start) + insert + text.slice(end);
+    const pos = start + insert.length;
+    setText(next);
+    setCaret(pos);
+    requestAnimationFrame(() => field.setSelectionRange(pos, pos));
+  };
+  const onPaste = (event) => {
+    if (nativeImagePaste()) return; // iOS 앱은 앱이 이미지를 읽어 넘기고, 글자는 웹 화면이 평소처럼 붙입니다.
+    const images = clipboardImageFiles(event);
+    const pasted = event.clipboardData?.getData('text/plain') || '';
+    if (!images.length) {
+      // Android: 이미지만 복사돼 있으면 웹 화면에는 글자가 없거나 content:// 주소만 옵니다. 그때는 앱이 클립보드 이미지를 읽습니다.
+      if (Capacitor.getPlatform() !== 'android' || !Capacitor.isNativePlatform() || (pasted && !/^content:\/\//.test(pasted.trim()))) return;
+      event.preventDefault();
+      const epoch = room.epoch;
+      readClipboardImage().then((image) => { if (epoch === room.epoch) attach([image]); }).catch((e) => { if (!pasted) toast(errorText(e), 'bad'); });
+      return;
+    }
+    event.preventDefault();
+    if (pasted) pasteText(event.currentTarget, pasted);
+    attach(images);
+  };
+
+  // ---------- + 메뉴
+  const closeTools = () => setToolMenu(false);
+  const pickFiles = (el) => { closeTools(); el.current?.click(); };
+  const startAsk = () => {
+    closeTools();
+    // 1:1 대화는 상대가 바로 질문받을 사람입니다.
+    if (askable.length === 1) { chooseAsk(askable[0]); return; }
+    setAskMenu(true);
+  };
+  const chooseAsk = (m) => {
+    haptic('select');
+    setAskMenu(false);
+    draft.edit({ askTo: { userId: m.userId, name: m.name, tone: m.tone, photoV: m.photoV }, replyTo: null });
+    requestAnimationFrame(() => input.current?.focus());
+  };
+  const insertEmoji = (emoji) => {
+    const el = input.current;
+    const start = el?.selectionStart ?? caret;
+    const end = el?.selectionEnd ?? start;
+    setText(text.slice(0, start) + emoji + text.slice(end));
+    setEmojiMenu(false);
+    const next = start + emoji.length;
+    setCaret(next);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(next, next); });
+  };
+  const insertAt = () => {
+    closeTools();
+    const el = input.current;
+    const pos = el ? el.selectionStart ?? text.length : text.length;
+    const lead = pos > 0 && !/\s/.test(text[pos - 1]) ? ' @' : '@';
+    const next = text.slice(0, pos) + lead + text.slice(pos);
+    setText(next);
+    const caretAt = pos + lead.length;
+    setCaret(caretAt);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(caretAt, caretAt); });
+  };
+
+  const ready = files.filter((f) => !f.pending);
+  const over = text.length > TEXT_MAX;
+  const asking = !!askTo;
+  const canSend = !busy && !files.some((f) => f.pending) && (asking ? !!text.trim() : (text.trim() || ready.length)) && !over;
+  const submit = async () => {
+    if (!canSend) return;
+    haptic('tap');
+    if (!asking && onPost) {
+      // 일반 글: 입력칸이 바로 비고 글은 목록 끝에 보여요. 실패는 그 글 아래에 붙어요(입력칸 위 오류 줄이 아님).
+      setCaret(0);
+      await onPost();
+      return;
+    }
+    await draft.send(onSend);
+    if (draft.snapshot().error) haptic('bad');
+    else if (!draft.snapshot().text) setCaret(0);
+  };
+
+  return (
+    <div className="composer">
+      {picks.length > 0 ? (
+        <ul className="mention-picks" role="listbox" aria-label="부를 사람">
+          {picks.map((m) => (
+            <li key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'bot' : 'member'}-${m.userId}`}>
+              <button type="button" role="option" aria-selected="false" className={m.svcBot && !m.canAsk ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
+                {m.svcBot ? <SvcPick c={m} /> : <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />}
+                {m.svcBot ? null : m.aiMention ? (
+                  // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
+                  <><span className="pick-name">@{mentionLabelOf(m, { bot: true }).name}</span>
+                    <small>{[mentionLabelOf(m, { bot: true }).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, me.id)].filter(Boolean).join(' · ')}</small></>
+                ) : (
+                  <><span className="pick-name">{m.name}</span>
+                    {m.title ? <small>{m.title}</small> : null}</>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {askTo ? (
+        <div className="composer-reply composer-ask">
+          <Icon.Question size={16} />
+          <button type="button" className="composer-reply-text composer-ask-who" onClick={() => (askable.length > 1 ? setAskMenu(true) : null)} aria-label={`${askTo.name} 님에게 질문${askable.length > 1 ? ', 받는 사람 바꾸기' : ''}`}>
+            <b>{askTo.name}</b> 님에게 질문
+          </button>
+          <button type="button" className="icon-btn small" onClick={() => draft.edit({ askTo: null })} aria-label="질문 취소"><Icon.Close size={16} /></button>
+        </div>
+      ) : null}
+      {replyTo ? (
+        <div className="composer-reply">
+          <Icon.Reply size={16} />
+          <span className="composer-reply-text"><b>{replyHead(replyTo).who}</b> · {replyHead(replyTo).text}</span>
+          <button type="button" className="icon-btn small" onClick={() => draft.edit({ replyTo: null })} aria-label="답장 취소"><Icon.Close size={16} /></button>
+        </div>
+      ) : null}
+      {sendError ? (
+        <div className="composer-error" role="alert">
+          <Icon.Info size={16} />
+          <span>{sendError}</span>
+          <button type="button" className="link-btn" onClick={submit} disabled={!canSend}>다시 보내기</button>
+        </div>
+      ) : null}
+      {/* 붙여 둔 파일: Mac·Claude 입력칸과 같은 정사각형 타일. 그림은 잘리지 않게 통째로, 그 밖은 아이콘·이름·확장자와 크기.
+          누르면 보기 화면, 오른쪽 위 × 로 뺍니다(터치라 늘 보임). 올리는 중에는 진행 표시를 겹칩니다. */}
+      {files.length > 0 ? (
+        <ul className="composer-files">
+          {files.map((f) => {
+            const size = f.size ?? f.blob?.size;
+            const label = size != null ? `${f.name} · ${fileSize(size)}` : f.name;
+            const meta = [extOf(f.name), size != null ? fileSize(size) : ''].filter(Boolean).join(' · ');
+            // 글자 파일은 보기 화면이 바이트로 그리므로 그때만 읽어 넘깁니다.
+            const open = f.blob && onOpenFile ? async () => {
+              const mime = f.blob.type || f.mime || '';
+              const bytes = viewKind(mime, f.name) === 'text' ? new Uint8Array(await f.blob.arrayBuffer()) : undefined;
+              onOpenFile({ name: f.name, mime, size, blob: f.blob, ...(bytes ? { bytes } : {}) });
+            } : null;
+            const face = f.preview ? <AttachmentThumbnail blob={f.preview} /> : (
+              <>
+                <Icon.Doc size={18} />
+                <span className="up-name">{f.name}</span>
+                <span className="up-meta">{meta}</span>
+              </>
+            );
+            return (
+              <li key={f.key} className={`up-tile${f.preview ? ' is-image' : ' is-file'}${f.pending ? ' pending' : ''}`}>
+                {open ? (
+                  <button type="button" className="up-open" onClick={open} aria-label={`${label}${f.pending ? ' · 올리는 중' : ''} 미리보기`}>{face}</button>
+                ) : (
+                  <span className="up-open" role="img" aria-label={f.pending ? `${f.name} 올리는 중` : label}>{face}</span>
+                )}
+                {f.pending ? <span className="up-busy" aria-hidden="true"><Spinner small /></span> : null}
+                <button type="button" className="up-x" onClick={() => { setFiles((cur) => cur.filter((x) => x.key !== f.key)); if (f.id) room.content?.forgetUpload?.(roomId, f.id); }} aria-label={`${f.name} 빼기`}><Icon.Close size={12} sw={2} /></button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <div className="composer-row">
+        <button type="button" className="composer-attach" onClick={() => { haptic('tap'); setToolMenu(true); }} aria-label="사진·파일 붙이기와 질문하기" aria-haspopup="dialog"><Icon.Plus size={22} sw={1.9} /></button>
+        <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
+        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
+        <div className="composer-field">
+          <textarea
+            ref={setInput} rows={1} value={text} placeholder={COMPOSER_PLACEHOLDER} aria-label={asking ? `${askTo.name} 님에게 질문 입력` : COMPOSER_PLACEHOLDER} enterKeyHint="enter"
+            onPaste={onPaste}
+            onFocus={() => setPasteTarget(true)}
+            onBlur={() => setPasteTarget(false)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setText(next);
+              setCaret(e.target.selectionStart ?? next.length);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+            maxLength={TEXT_MAX + 1}
+          />
+          {/* 보내기는 입력칸 안 오른쪽(메시지 앱과 같음). 눌러도 입력칸의 포커스(키보드)를 지킵니다(슬랙처럼 이어서 쓰게). */}
+          <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? '질문 보내기' : '보내기'}>
+            {/* 처리 중 스피너는 질문 보내기에만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요). */}
+            {busy ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
+          </button>
+        </div>
+      </div>
+      <Sheet open={toolMenu} onClose={closeTools} title="메시지에 추가">
+        {tools.includes('camera') ? <SheetAction icon="Camera" sub="카메라로 찍어 바로 붙여요" onClick={() => pickFiles(camera)}>사진 찍기</SheetAction> : null}
+        {tools.includes('files') ? <SheetAction icon="Photo" sub="사진 보관함이나 파일에서 선택해요" onClick={() => pickFiles(picker)}>사진·파일</SheetAction> : null}
+        {tools.includes('ask') ? <SheetAction icon="Question" sub={askable.length === 1 ? '상대에게 질문으로 보내요' : '선택한 사람에게 질문으로 보내요'} onClick={startAsk}>질문하기</SheetAction> : null}
+        {tools.includes('game') ? <SheetAction icon="Game" sub="돌림판·끝말잇기·오목 등 13가지" onClick={() => { closeTools(); setGameMenu('pick'); }}>게임</SheetAction> : null}
+        <SheetAction icon="Smile" onClick={() => { closeTools(); setEmojiMenu(true); }}>이모지 추가</SheetAction>
+        {tools.includes('mention') ? <SheetAction icon="At" sub="이름을 선택해 알림을 보내요" onClick={insertAt}>사람 부르기</SheetAction> : null}
+      </Sheet>
+      <GamePickerSheet open={gameMenu === 'pick'} room={room} roomId={roomId} dm={dm} onClose={() => setGameMenu(null)} onPick={(type) => setGameMenu(type)} />
+      <GameSetupSheet open={!!gameMenu && gameMenu !== 'pick'} room={room} roomId={roomId} type={gameMenu && gameMenu !== 'pick' ? gameMenu : null} members={members} me={me} dm={dm} toast={toast} onClose={() => setGameMenu(null)} />
+      <Sheet open={emojiMenu} onClose={() => setEmojiMenu(false)} title="이모지 추가">
+        {emojiMenu && <EmojiPicker onPick={insertEmoji} />}
+      </Sheet>
+      <Sheet open={askMenu} onClose={() => setAskMenu(false)} title="누구에게 질문할까요?">
+        <ul className="rows sheet-people">
+          {askable.map((m) => (
+            <li key={m.userId}>
+              <button type="button" className={`sheet-person${askTo?.userId === m.userId ? ' on' : ''}`} onClick={() => chooseAsk(m)}>
+                <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} size="md" />
+                <span className="sheet-person-text"><span className="sheet-person-name">{m.name}</span>{m.title ? <small>{m.title}</small> : null}</span>
+                {askTo?.userId === m.userId ? <Icon.Check size={18} className="choice-mark" /> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+      {over ? <p className="inline-error">한 번에 {TEXT_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요.</p> : null}
+    </div>
+  );
+}

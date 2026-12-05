@@ -1,0 +1,27 @@
+/* 투표·사다리 제안 미리보기(ActivityPreview.jsx)와 내 AI 창의 바로 올림 알림(AiChat.jsx).
+   카드 자체는 styles.css 의 .poll-card·.ladder-card 를 그대로 쓰고, 여기서는 둘레(표시·단추)만 그립니다.
+   AI 답 말풍선 바로 아래에 붙여, 내 AI 글(오른쪽)이면 말풍선과 같은 오른쪽 끝에 맞춥니다(.msg.mine > .msg-main 이 끝 정렬). */
+.activity-proposal { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(420px, 100%); margin-top: 6px; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--r-lg); background: var(--surface); }
+.msg.mine .activity-proposal { align-self: flex-end; }
+/* 안의 투표·사다리 카드는 테두리·바탕을 따로 그리지 않고 바깥 카드에 녹입니다(카드 안의 카드 금지). 종류 표시는 바깥 머리 줄에. */
+.activity-proposal > .poll-card, .activity-proposal > .ladder-card { width: 100%; padding: 0; border: 0; background: none; box-shadow: none; }
+.activity-proposal > .poll-card > .poll-head, .activity-proposal > .ladder-card > .poll-head { display: none; }
+.activity-proposal-label { display: flex; align-items: center; gap: 6px; color: var(--accent-ink); font-size: var(--fs-sm); }
+.activity-proposal-label b { font-weight: 600; }
+.activity-proposal-state { display: inline-flex; align-items: center; gap: 3px; color: var(--sub); font-weight: 500; }
+.activity-proposal-state::before { content: '·'; margin-right: 3px; color: var(--muted); }
+/* 미리보기 카드는 누를 수 없는 견본이라 바깥 테두리를 점선으로 둡니다. 올린 뒤에는 실선·흐리게(실제 글은 채널에 따로 올라옴). */
+.poll-card.preview .poll-option:disabled, .ladder-card.preview .ladder-player:disabled { cursor: default; }
+.ladder-card.preview .ladder-player:disabled:hover { border-color: var(--line); }
+.activity-proposal.posted { border-style: solid; border-color: var(--line); }
+.activity-proposal.posted > .poll-card, .activity-proposal.posted > .ladder-card { opacity: .55; }
+.activity-proposal-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.activity-proposal-note { font-size: var(--fs-xs); color: var(--sub); }
+.activity-proposal > .error-text { margin: 0; }
+.ai-auto-note.error { color: var(--danger-ink); }
+.activity-proposal-dialog { display: contents; }
+
+/* 초안 카드: 질문(또는 사다리 제목)과 아는 것만 보이고, 정할 것은 옅은 안내 한 줄로 */
+.activity-draft-card { display: flex; flex-direction: column; gap: 6px; }
+.activity-draft-list { margin: 0; padding-left: 1.2em; color: var(--ink-2); font-size: var(--fs-md); }
+.activity-draft-hint { margin: 0; color: var(--sub); font-size: var(--fs-sm); }

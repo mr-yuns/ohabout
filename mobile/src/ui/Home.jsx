@@ -1,0 +1,132 @@
+// 홈 탭(2026-12-03 사용자 결정): Mac 홈 대시보드(app/src/components/HomeBoard.jsx)와 같은 섹션을 한 칸으로. 맨 위는 내 메모(HomeMemo.jsx).
+// ① 안 읽은 것(채널·다이렉트 메시지를 가리지 않고 최근 순) ② 채널 ③ 다이렉트 메시지(각각 최근 5개, 안 읽은 수는 배지)
+// ④ 에이전트(승인 요청을 맨 위에, 그다음 손이 가야 할 작업 → 최근 작업으로 5개까지) ⑤ 서비스 봇(내 확인 필요 → 진행 중·기다리는 중 → 다가오는 예정 → 최근 결과, 보일 것이 없으면 숨김, ServiceBots.jsx HomeSvcSection). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
+// 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Header, Icon, Skeleton, haptic, usePull } from './parts.jsx';
+import { RoomRow } from './Rooms.jsx';
+import { BigHead, BigTitle, NoticeBell } from './tabParts.jsx';
+import { ApprovalContext, Remain } from './Approvals.jsx';
+import { useMacs } from './AiParts.jsx';
+import { TaskRow, keepTasks, seenTasks } from './HomeAi.jsx';
+import { BOARD_MAX, boardAgents, boardRecent, boardUnread } from '@app/lib/homeBoard.js';
+import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
+import { SERVICE_BOT } from '@core/botName.mjs';
+import { HomeSvcSection } from './ServiceBots.jsx';
+import HomeMemo from './HomeMemo.jsx';
+import { svcApprovals, svcEnabled } from './serviceBots.js';
+import { roomsInSpace } from './workspace.js';
+import './conversations.css';
+import './tasks.css';
+
+/** 내 Mac 의 에이전트 작업 목록(에이전트 탭과 같은 기억을 함께 씀). 홈·알림 화면을 보고 있을 때만 다시 받아요. */
+export function useTasks(room, active) {
+  const remote = room.remote;
+  const { mac, off } = useMacs(remote);
+  const sid = mac?.sid || '';
+  const [rows, setRows] = useState(() => seenTasks(room, sid));
+  useEffect(() => {
+    setRows(seenTasks(room, sid));
+    if (!active || !sid || off || typeof remote?.solo?.list !== 'function') return undefined;
+    let live = true;
+    const load = () => remote.solo.list().then((list) => {
+      if (!live || remote.mac?.sid !== sid) return;
+      setRows(list);
+      keepTasks(room, sid, list);
+    }, () => {}); // 받지 못하면 기억해 둔 목록을 그대로 둬요(에이전트 탭이 까닭을 보여 줌)
+    load();
+    // Mac 의 작업 목록이 바뀌면(새 답변·다른 기기에서 읽음) 다시 받아요.
+    remote.on?.('solo', load);
+    return () => { live = false; remote.off?.('solo', load); };
+  }, [room, remote, sid, off, active]);
+  return sid && !off ? rows || [] : [];
+}
+
+function Group({ title, n, link = '', onLink = null, children }) {
+  return (
+    <section className="task-group home-group">
+      <h2>{title}{n ? <span>{n}</span> : null}{link && onLink ? <button type="button" className="home-group-link" aria-label={`${title} ${link}`} onClick={() => { haptic('tap'); onLink(); }}>{link}<Icon.Right size={13} /></button> : null}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function HomeUnread({ c, active }) {
+  const unread = boardUnread(roomsInSpace(c.rooms, c.space));
+  const title = useRef(null);
+  const list = useRef(null);
+  const returnTarget = useRef(null);
+
+  const open = (id) => {
+    // 방을 나중에 읽음 처리해도 곧 사라질 행에 포커스가 남지 않도록 다음 방을 기억합니다.
+    const index = unread.findIndex((r) => r.id === id);
+    returnTarget.current = list.current?.querySelectorAll('.room-row')[index + 1] || title.current;
+    c.openRoom(id);
+  };
+  useLayoutEffect(() => {
+    const target = returnTarget.current;
+    if (!active || !target) return;
+    returnTarget.current = null;
+    (target.isConnected ? target : title.current)?.focus({ preventScroll: true });
+  }, [active]);
+  return (
+    <div className="screen">
+      <Header title="안 읽은 것" titleRef={title} onBack={c.back} />
+      <div className="scroll list-scroll">
+        {unread.length ? <ul ref={list} className="rows">{unread.map((r) => <RoomRow key={r.id} r={r} onOpen={open} />)}</ul>
+          : c.listState.loading ? <Skeleton rows={3} /> : <p className="sec-empty">안 읽은 것이 없어요.</p>}
+      </div>
+    </div>
+  );
+}
+
+export default function Home({ c, onOpenTask, onTab = () => {} }) {
+  const approvals = useContext(ApprovalContext);
+  const { bind, indicator } = usePull(c.refreshAll);
+  const loading = c.listState.loading && !c.rooms.length;
+  const spaceRooms = useMemo(() => roomsInSpace(c.rooms, c.space), [c.rooms, c.space]);
+  const unread = useMemo(() => boardUnread(spaceRooms), [spaceRooms]);
+  const channels = useMemo(() => boardRecent(spaceRooms, 'channel'), [spaceRooms]);
+  const dms = useMemo(() => boardRecent(spaceRooms, 'dm'), [spaceRooms]);
+  const svcOn = svcEnabled(c.user);
+  // 서비스 봇 실행의 승인은 서비스 봇 섹션에서 한 번만 보여요(같은 일은 한 번만)
+  const svcAsks = new Set(svcOn ? svcApprovals(approvals?.list).map((a) => a.id) : []);
+  const asks = (approvals?.list || []).filter((a) => !svcAsks.has(a.id));
+  // 작업 목록은 MobileApp 이 한 번만 받아 c.alertTasks 로 줘요(solo 사건마다 remote.solo.list 가 두 번 가지 않게).
+  const tasks = boardAgents(c.alertTasks || [], { max: Math.max(0, BOARD_MAX - asks.length) });
+  const agentN = asks.length + tasks.filter((x) => x.need).length;
+  const open = (id) => c.openRoom(id);
+  const rooms = (list, empty) => (loading ? <Skeleton rows={3} /> : list.length
+    ? <ul className="rows">{list.map((r) => <RoomRow key={r.id} r={r} onOpen={open} />)}</ul>
+    : <p className="sec-empty">{empty}</p>);
+  return (
+    <div className="screen tab-screen home-screen">
+      <BigHead title="홈" right={<NoticeBell c={c} />} />
+      <div className="scroll list-scroll" {...bind}>
+        {indicator}
+        <BigTitle title="홈" />
+        {c.user?.features?.memos === true && <HomeMemo key={c.room.epoch} room={c.room} toast={c.toast} Group={Group} />}
+        <Group title="안 읽은 것" n={unread.length} link={unread.length > BOARD_MAX ? '더 보기' : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), '안 읽은 것이 없어요.')}</Group>
+        <Group title="채널" link="더 보기" onLink={() => onTab('channels')}>{rooms(channels, '참여한 채널이 없어요.')}</Group>
+        <Group title="다이렉트 메시지" link="더 보기" onLink={() => onTab('dms')}>{rooms(dms, '다이렉트 메시지가 없어요.')}</Group>
+        <Group title="에이전트" n={agentN} link="더 보기" onLink={() => onTab('ai')}>
+          {asks.length || tasks.length ? (
+            <ul>
+              {asks.slice(0, BOARD_MAX).map((a) => (
+                <li key={`a:${a.id}`}>
+                  <button type="button" className="task-approval" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
+                    <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
+                    <span className="task-text"><strong>{approvalQuestion(a)}</strong><small>{[a.svcBot ? `${a.svcBot.botName || SERVICE_BOT} · ${SERVICE_BOT}` : aiName(a.ai), a.roomTitle ? approvalWhere(a, c.rooms) : a.summary || a.tool].filter(Boolean).join(' · ')}</small></span>
+                    <Remain expiresAt={a.expiresAt} />
+                  </button>
+                </li>
+              ))}
+              {tasks.map(({ row }) => <TaskRow key={`t:${row.key}`} row={row} onOpen={onOpenTask} />)}
+            </ul>
+          ) : <p className="sec-empty">최근 작업이 없어요.</p>}
+        </Group>
+        {svcOn ? <HomeSvcSection room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} Group={Group} onMore={(kind) => c.go('svcQueue', { kind })} onBot={(botId) => c.go('svcBot', { botId })} /> : null}
+      </div>
+    </div>
+  );
+}

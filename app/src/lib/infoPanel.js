@@ -1,0 +1,62 @@
+// 방 정보 창(한 화면)의 구역과 접힘 규칙(시험: test/infoPanel.test.mjs). 화면(components/InfoPanel.jsx)은 여기서 만든 값을 그리기만 합니다.
+//   기능 개발 방: AI 지침(접힘) → 내가 확인할 것(있을 때만, 늘 펼침) → 진행 단계(늘 펼침) → 구성원(접힘) → 기록(접힘: 산출물·판정 기록)
+//   자유 논의 방: AI 지침 → 구성원 → 기록. 1:1 대화: 구성원(늘 펼침) → 기록.
+//   접힘·펼침은 방마다 이 Mac 에 기억합니다(localStorage, 읽고 쓰기는 실패해도 화면은 그대로).
+
+export const FOLDABLE = ['guide', 'members', 'files', 'records'];
+const DEFAULT_OPEN = { guide: false, members: false, files: false, records: false };
+const foldKey = (roomId) => `infoOpen:${roomId}`;
+
+/** 이 방에서 펼쳐 둔 구역 { guide, members, records }. 기억이 없거나 읽지 못하면 모두 접힘. */
+export function readFolds(storage, roomId) {
+  try {
+    const v = JSON.parse(storage?.getItem(foldKey(roomId)) || 'null');
+    if (!v || typeof v !== 'object') return { ...DEFAULT_OPEN };
+    return Object.fromEntries(FOLDABLE.map((k) => [k, v[k] === true]));
+  } catch {
+    return { ...DEFAULT_OPEN };
+  }
+}
+
+export function writeFolds(storage, roomId, open) {
+  try { storage?.setItem(foldKey(roomId), JSON.stringify(Object.fromEntries(FOLDABLE.map((k) => [k, !!open[k]])))); } catch {}
+}
+
+/** 접힌 AI 지침 제목 옆의 한 줄: 지침의 첫 줄(마크다운 표지는 뗌). 길면 말줄임은 화면(CSS)이 합니다. */
+export function guideSummary(text) {
+  const line = String(text || '').split('\n').map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*|\d+\.\s+)/, '').replace(/[*_`]/g, '').trim()).find(Boolean);
+  return line ? line.slice(0, 200) : '';
+}
+
+/** 접힌 기록 제목 옆의 요약: "산출물 2 · 판정 3"(없는 것은 0). */
+export const recordSummary = (artifacts, decisions) => `자료 ${artifacts || 0} · 판정 ${decisions || 0}`;
+
+/** 접힌 구성원 제목 옆의 아바타 줄: 최대 max 명과 나머지 수. */
+export function avatarRow(members, max = 6) {
+  const list = members || [];
+  return { shown: list.slice(0, max), more: Math.max(0, list.length - max) };
+}
+
+/** 지침을 펼쳐 길어졌을 때 위에 붙는 바로 가기 줄 [[구역 id, 이름]]. */
+export function jumpTargets({ feature, checks }) {
+  return [
+    feature && checks > 0 && ['info-checks', '확인할 것'],
+    feature && ['info-stages', '진행 단계'],
+    ['info-members', '구성원'],
+    ['info-files', '파일·링크'],
+    ['info-records', '기록'],
+  ].filter(Boolean);
+}
+
+/**
+ * 진행 줄·"내 차례"·알림에서 들어올 때 보일 구역. 'flow' 는 확인할 것이 있으면 그 구역, 없으면 진행 단계입니다.
+ * 기능 개발 방이 아니면 흐름 구역이 없어 맨 위에 둡니다(null). 'guide' 는 AI 지침(펼침)입니다.
+ */
+export function focusTarget(section, { feature, checks }) {
+  if (section === 'guide') return 'info-guide';
+  if (section === 'members') return 'info-members';
+  if (section === 'files') return 'info-files';
+  if (!feature) return null;
+  if (section === 'stages') return 'info-stages';
+  return checks > 0 ? 'info-checks' : 'info-stages';
+}

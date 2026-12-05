@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시작 화면: 앱 바탕색 가운데에 아이콘. scripts/icons.mjs 가 만듭니다. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_background" />
+    <item android:gravity="center" android:width="120dp" android:height="120dp" android:drawable="@drawable/splash_icon" />
+</layer-list>

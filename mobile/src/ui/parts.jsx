@@ -1,0 +1,607 @@
+// 폰 화면의 작은 부품: 머리줄, 아이콘 단추, 아바타, 묶음 목록 줄, 켜고 끄는 단추, 아래에서 올라오는 메뉴, 알림 줄,
+// 빈 화면·불러오는 중·오류 화면, 당겨서 새로고침, 길게 누르기.
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon as AppIcon } from '@app/lib/icons.jsx';
+import { initial } from '@app/lib/format.js';
+import { haptic } from './haptics.js';
+import { prefersInstantSheet } from './motion.js';
+import { fieldWatch } from '@app/lib/modal.js';
+import { busyState } from '@app/lib/busy.js';
+import { useShownWhile } from '@app/lib/loadPhase.js';
+
+// 데스크톱 아이콘 묶음에 폰에서만 쓰는 것(사진 찍기·사진·신고 깃발)을 같은 선 굵기·모양으로 더합니다.
+const Line = ({ size = 16, sw = 1.6, children, ...rest }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>{children}</svg>
+);
+export const Icon = {
+  ...AppIcon,
+  Camera: (p) => <Line {...p}><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.4" /></Line>,
+  Photo: (p) => <Line {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.7" /><path d="m20.5 16-4.6-4.6a1.4 1.4 0 0 0-2 0L5 20.2" /></Line>,
+  Flag: (p) => <Line {...p}><path d="M5 21V4" /><path d="M5 4.5c2.2-1.2 4.4-1.2 6.6 0s4.4 1.2 6.6 0v9c-2.2 1.2-4.4 1.2-6.6 0s-4.4-1.2-6.6 0" /></Line>,
+};
+
+export { haptic };
+export const errorText = (e) => (e && typeof e.message === 'string' && e.message) || '잠시 뒤에 다시 시도해 주세요.';
+
+/** 화면 어디서나 폰 다리(room)를 꺼내 씁니다(아바타 사진 받기 등). */
+export const RoomContext = createContext(null);
+export const useRoom = () => useContext(RoomContext);
+
+// 현재 화면의 제목 바로 아래에 연결 상태와 대기 중인 승인 요청을 표시합니다.
+export const HeaderStatusContext = createContext(null);
+export function HeaderStatus() {
+  return useContext(HeaderStatusContext);
+}
+
+// ---------- 머리줄
+
+/**
+ * 화면 위 머리줄. 왼쪽 뒤로 단추, 가운데 제목(작은 부제), 오른쪽 단추들.
+ * @param {{ title: React.ReactNode, sub?: React.ReactNode, onBack?: Function, right?: React.ReactNode, lead?: React.ReactNode }} p
+ */
+// wide: 제목을 뒤로 단추 바로 옆까지 넓힘(대화방처럼 긴 이름). 실기기 WebKit 에서 '.room-screen .bar' 규칙이 새로 그린 머리줄에 걸리지 않아 요소에 직접 클래스를 둠
+export function Header({ title, sub, onBack, right, lead, wide = false, titleRef }) {
+  return (
+    <>
+      <header className={`bar${wide ? ' bar-wide' : ''}`}>
+        <div className="bar-side">
+          {onBack ? <IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} /> : lead}
+        </div>
+        <div className="bar-title">
+          <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
+          {sub ? <p>{sub}</p> : null}
+        </div>
+        <div className="bar-side end">{right}</div>
+      </header>
+      <HeaderStatus />
+    </>
+  );
+}
+
+/** 아이콘만 있는 단추(44pt). label 은 VoiceOver 이름이 됩니다. */
+export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false }) {
+  const Glyph = Icon[icon] || Icon.More;
+  return (
+    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? `${label}, ${badge}개` : label} disabled={disabled}>
+      <Glyph size={size} />
+      {badge > 0 ? <span className="icon-badge" aria-hidden="true">{badge > 99 ? '99+' : badge}</span> : dot ? <span className="icon-dot" aria-hidden="true" /> : null}
+    </button>
+  );
+}
+
+/**
+ * 누르면 일을 하고, 그동안 다시 누를 수 없는 단추. 실패하면 onError 로 알립니다.
+ * 처리 중 표시는 Mac 단추와 같은 규칙(@app/lib/busy.js): 누르면 바로 켜고, 빨리 끝나도 깜빡이지 않게 최소 400ms 보여요.
+ * 처리 중이면 앞 아이콘 자리를 스피너가 대신해요(아이콘·스피너·글이 함께 보이지 않게, mobile.css 의 .btn[aria-busy="true"] > svg).
+ */
+export function Busy({ onClick, children, className = 'btn', disabled = false, onError, ...rest }) {
+  const [busy, setBusy] = useState(false);
+  const machine = useRef(null);
+  if (!machine.current) machine.current = busyState({ onChange: setBusy });
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={disabled || busy}
+      aria-busy={busy}
+      onClick={(e) => {
+        if (disabled) return undefined;
+        // 처리 중(최소 표시 시간 포함)에 다시 누르면 busyState 가 건너뛰어요. 돌려주는 Promise 는 처리와 최소 표시가 모두 끝나면 풀려요.
+        return machine.current.click(async () => {
+          try {
+            haptic('tap');
+            await onClick(e);
+          } catch (err) {
+            haptic('bad');
+            onError?.(err);
+          }
+        }).done;
+      }}
+      {...rest}
+    >
+      {busy ? <Spinner small /> : null}
+      {children}
+    </button>
+  );
+}
+
+/**
+ * 도는 표시(공용 @app/loading.css 의 .spin 하나만 씀). small 은 글줄·단추·줄 끝(md 16px), 기본은 넓은 빈 자리(lg 22px).
+ * accent 는 'AI가 일하는 중'(목록 줄·도구 줄)에만 써요. label 이 있으면 혼자 뜻을 전하는 표시(role=status)예요.
+ */
+export function Spinner({ small = false, accent = false, label = '' }) {
+  return <span className={`spin ${small ? 'md' : 'lg'}${accent ? ' accent' : ''}`} role={label ? 'status' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} />;
+}
+
+/**
+ * 사람이 누르지 않은 기다림(더 불러오기·검색)의 한 줄 표시: 스피너 + 짧은 글("이전 메시지를 불러오는 중").
+ * 300ms 안에 끝나면 보이지 않고, 한 번 보이면 500ms 는 남아요(@app/lib/loadPhase.js 의 useShownWhile). 보이지 않는 동안은 idle 을 그려요.
+ */
+export function LoadingLine({ active, text, idle = null }) {
+  const shown = useShownWhile(active);
+  return shown ? <><Spinner small />{text}</> : idle;
+}
+
+// ---------- 아바타
+
+// 프로필 사진은 처음 보일 때 한 번 받아 둡니다(사람 번호와 사진 판 번호로). 로그아웃하면 지웁니다.
+// 사진은 data:image 주소만 씁니다(다른 주소는 그리지 않음).
+const photos = new Map();
+const PHOTO = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+export const clearPhotos = () => photos.clear();
+
+function usePhoto(id, v) {
+  const room = useRoom();
+  const key = `${id}:${v}`;
+  const [src, setSrc] = useState(() => (typeof photos.get(key) === 'string' ? photos.get(key) : ''));
+  useEffect(() => {
+    if (!id || !v || !room) { setSrc(''); return undefined; }
+    const cached = photos.get(key);
+    if (typeof cached === 'string') { setSrc(cached); return undefined; }
+    let alive = true;
+    const req = cached || room.api('GET', `/api/users/${id}/photo`)
+      .then((r) => { const s = typeof r?.photo === 'string' && PHOTO.test(r.photo) ? r.photo : ''; photos.set(key, s); return s; })
+      .catch(() => { photos.delete(key); return ''; });
+    if (!cached) photos.set(key, req);
+    req.then((s) => { if (alive) setSrc(s); });
+    return () => { alive = false; };
+  }, [room, id, v, key]);
+  return src;
+}
+
+/**
+ * 사람은 동그라미, AI는 둥근 네모(Mac과 같은 규칙). 사진이 있으면 사진, 없으면 이름 첫 글자를 고른 색(없으면 번호로 정한 색) 위에.
+ * size: 'xs'(20) · 'sm'(28) · 'md'(36) · 'lg'(44) · 'xl'(56)
+ */
+// letter: 얼굴 글자를 따로 줄 때(같은 첫 글자를 쓰는 구성원을 구분, @app/lib/format.js 의 distinctInitials). 없으면 이름의 첫 글자.
+export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, channel = false, label, letter }) {
+  const src = usePhoto(ai || channel ? 0 : id, photoV);
+  // AI 는 Mac(ui.jsx Avatar)처럼 프로필 색을 쓰지 않고 글쓴이 번호로 정한 색 + 'AI' 글자(로봇 그림 대신, 최종 검토 취향 5).
+  const t = !ai && Number.isInteger(tone) ? tone : (Number(id) || 0) % 6;
+  const cls = `avatar ${size} tone-${t}${ai ? ' ai' : ''}${channel ? ' channel' : ''}${src ? ' photo' : ''}`;
+  return (
+    <span className={cls} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'}>
+      {src ? <img src={src} alt="" /> : ai ? '봇' : channel ? <span className="avatar-hash">#</span> : letter || initial(name)}
+    </span>
+  );
+}
+
+/** 그린 뒤 값이 바뀌었는지(처음 값과 다르면 true). 숫자 배지가 처음부터 튀지 않고 바뀔 때만 움직이게 씁니다. */
+export function useTick(value) {
+  const first = useRef(value);
+  return value !== first.current;
+}
+
+export function Badge({ n, tone = '', label }) {
+  const tick = useTick(n);
+  if (!n) return null;
+  // 그린 뒤 숫자가 바뀔 때만 새로 그려져 톡 나타납니다(ui/motion.css 의 .tick, Mac 과 같음). 처음 그릴 때·탭을 다시 볼 때는 그대로.
+  return <span key={tick ? n : 'n'} className={`badge ${tone}${tick ? ' tick' : ''}`} aria-label={label || `${n}개`}>{n > 99 ? '99+' : n}</span>;
+}
+
+// ---------- 묶음 목록(설정 화면 같은)
+
+export function Section({ title, footer, children, className = '' }) {
+  return (
+    <section className={`section ${className}`.trim()}>
+      {title ? <h2 className="section-title">{title}</h2> : null}
+      <div className="section-body">{children}</div>
+      {footer ? <p className="section-foot">{footer}</p> : null}
+    </section>
+  );
+}
+
+/** 눌러서 다른 화면으로 가는 줄(오른쪽 꺾쇠). icon 은 색 네모 안의 아이콘. */
+export function NavRow({ icon, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false }) {
+  const Glyph = icon ? Icon[icon] : null;
+  return (
+    <button type="button" className={`nav-row${danger ? ' danger' : ''}`} onClick={() => { haptic('tap'); onClick?.(); }} disabled={disabled}>
+      {Glyph ? <span className={`nav-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span> : null}
+      <span className="nav-text">
+        <span className="nav-title">{title}</span>
+        {sub ? <span className="nav-sub">{sub}</span> : null}
+      </span>
+      {value ? <span className="nav-value">{value}</span> : null}
+      <Badge n={badge} tone="danger" />
+      {chevron && !danger ? <Icon.Right size={16} className="nav-chev" /> : null}
+    </button>
+  );
+}
+
+/** 켜고 끄는 단추(iOS 모양). 줄 전체가 눌리는 칸입니다. */
+export function Switch({ checked, onChange, label, hint, disabled = false }) {
+  return (
+    <label className={`switch-row${disabled ? ' disabled' : ''}`}>
+      <span className="nav-text">
+        <span className="nav-title">{label}</span>
+        {hint ? <span className="nav-sub">{hint}</span> : null}
+      </span>
+      <input type="checkbox" role="switch" className="switch" checked={!!checked} disabled={disabled} onChange={(e) => { haptic('select'); onChange(e.target.checked); }} />
+    </label>
+  );
+}
+
+/** 여럿 가운데 하나 고르기(묶음 목록 줄 + 오른쪽 체크). */
+export function Choice({ checked, onChange, label, hint, disabled = false, name }) {
+  return (
+    <label className={`switch-row${disabled ? ' disabled' : ''}`}>
+      <span className="nav-text">
+        <span className="nav-title">{label}</span>
+        {hint ? <span className="nav-sub">{hint}</span> : null}
+      </span>
+      <input type="radio" name={name} className="choice" checked={!!checked} disabled={disabled} onChange={() => { haptic('select'); onChange(); }} />
+      <Icon.Check size={20} className="choice-mark" />
+    </label>
+  );
+}
+
+export function Field({ label, children, hint }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+// ---------- 빈 화면·불러오는 중·오류
+
+export function Empty({ icon = 'Chat', title, children, action }) {
+  const Glyph = Icon[icon] || Icon.Chat;
+  return (
+    <div className="empty">
+      <span className="empty-icon" aria-hidden="true"><Glyph size={28} /></span>
+      {title ? <p className="empty-title">{title}</p> : null}
+      {children ? <p className="empty-text">{children}</p> : null}
+      {action || null}
+    </div>
+  );
+}
+
+export function ErrorState({ text, onRetry }) {
+  return (
+    <div className="empty error-state" role="alert">
+      <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={28} /></span>
+      <p className="empty-title">불러오지 못했어요</p>
+      <p className="empty-text">{text}</p>
+      {onRetry ? <button type="button" className="btn small" onClick={onRetry}><Icon.Refresh size={16} /> 다시 시도</button> : null}
+    </div>
+  );
+}
+
+// 뼈대(처음 불러오기, 공용 @app/loading.css 의 .sk): 최종 줄과 같은 모양·크기의 회색 덩어리를 바로 그리고, 빛 물결은 300ms 뒤부터 지나가요.
+// kind 마다 그 목록의 줄 모양을 따라요.
+//  - rooms: 대화 목록·사람 고르기(동그라미 + 두 줄)
+//  - agents: 에이전트 목록(36px 둥근 네모 로고 + 두 줄 + 오른쪽 시각)
+//  - messages: 대화방·에이전트 대화(Mac 대화방 뼈대와 같은 글 모양: 아바타 + 이름 줄 + 글 줄, 아래에 붙음)
+//  - rows: 설정 줄(아이콘 없이 제목 + 오른쪽 값)
+// still: 실패·기다림 안내가 함께 보이면 물결을 멈춰요(.sk-still).
+const SK_LABEL = { rooms: '목록을 불러오고 있어요.', agents: '에이전트 작업을 불러오고 있어요.', messages: '메시지를 불러오고 있어요.', rows: '불러오고 있어요.', devices: '기기 목록을 불러오고 있어요.' };
+const SK_MSG_WIDTH = [72, 46, 88, 58, 36, 64, 50];
+export function Skeleton({ rows = 6, kind = 'rooms', label, still = false }) {
+  const sk = `sk${still ? ' sk-still' : ''}`;
+  const row = (i) => {
+    const style = { '--sk-i': i };
+    if (kind === 'messages') return (
+      <div className="sk-row" key={i} aria-hidden="true">
+        <span className={`sk-avatar ${sk}`} style={style} />
+        <span className="sk-lines"><span className={`sk-line name ${sk}`} style={style} /><span className={`sk-line ${sk}`} style={{ ...style, width: `${SK_MSG_WIDTH[i % SK_MSG_WIDTH.length]}%` }} /></span>
+      </div>
+    );
+    // 내 기기: 실제 줄(둥근 아이콘 + 세 줄 + [끝내기])과 같은 모양·높이(최종 검토 G11, 내용이 와도 아래가 밀리지 않게)
+    if (kind === 'devices') return (
+      <div className="sk-row" key={i} aria-hidden="true">
+        <span className={`sk-avatar ${sk}`} style={style} />
+        <span className="sk-lines"><span className={`sk-line w${i % 3} ${sk}`} style={style} /><span className={`sk-line short w${(i + 1) % 3} ${sk}`} style={style} /><span className={`sk-line short w${(i + 2) % 3} ${sk}`} style={style} /></span>
+        <span className={`sk-btn ${sk}`} style={style} />
+      </div>
+    );
+    if (kind === 'rows') return (
+      <div className="sk-row" key={i} aria-hidden="true">
+        <span className={`sk-line w${i % 3} ${sk}`} style={style} /><span className={`sk-value ${sk}`} style={style} />
+      </div>
+    );
+    return (
+      <div className="sk-row" key={i} aria-hidden="true">
+        <span className={`sk-avatar ${sk}`} style={style} />
+        <span className="sk-lines"><span className={`sk-line w${i % 3} ${sk}`} style={style} /><span className={`sk-line short w${(i + 1) % 3} ${sk}`} style={style} /></span>
+        {kind === 'agents' ? <span className={`sk-when ${sk}`} style={style} /> : null}
+      </div>
+    );
+  };
+  if (kind === 'devices') return (
+    <div className="skeleton devices" role="status" aria-label={label || SK_LABEL.devices}>
+      <span className={`sk-title ${sk}`} aria-hidden="true" />
+      <div className="sk-box">{Array.from({ length: rows }, (_, i) => row(i))}</div>
+    </div>
+  );
+  return (
+    <div className={`skeleton ${kind}`} role="status" aria-label={label || SK_LABEL[kind] || SK_LABEL.rows}>
+      {Array.from({ length: rows }, (_, i) => row(i))}
+    </div>
+  );
+}
+
+// ---------- 아래에서 올라오는 메뉴
+
+/**
+ * 아래에서 올라오는 메뉴(길게 누른 글의 메뉴 등). 바깥을 누르거나 손잡이를 아래로 끌거나 Esc 를 누르면 닫힙니다(Mac 앱의 창과 같은 규칙).
+ * 시트 안에서 쓰던 글(메시지 수정·신고 사유 등)이 있으면 바로 닫지 않고 "작성 중인 내용이 있어요. 닫을까요?"를 묻습니다(@app/lib/modal.js 의 fieldWatch).
+ * 바깥 누르기는 누르기를 바깥(배경)에서 시작해 바깥에서 뗀 때만입니다. 시트 안에서 눌러 글을 고르다 배경에서 떼도 닫지 않습니다.
+ * 머리의 × 는 묻지 않고 닫습니다.
+ */
+export function Sheet({ open, onClose, title, children, head }) {
+  const [shown, setShown] = useState(open);
+  const panel = useRef(null);
+  const heading = useRef(null);
+  const drag = useRef(null);
+  const backPress = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const askFrom = useRef(null);
+  // 시트 안 글 칸 지켜보기: 열 때마다 새로 둡니다. 시트에는 바로 저장되는 스위치가 섞일 수 있어 글 쓰는 칸만 봅니다.
+  const watch = useRef(null);
+  if (open && !watch.current) watch.current = fieldWatch({ textOnly: true });
+  if (!open && watch.current) watch.current = null;
+  useEffect(() => { if (!open) { setAsking(false); askFrom.current = null; } }, [open]);
+  const tryClose = () => {
+    if (asking) return;
+    if (watch.current?.changed()) { haptic('press'); setAsking(true); } else onClose();
+  };
+  // [계속 쓰기]: 묻기 전에 쓰던 칸으로 포커스를 돌려줍니다(배경을 누르면 포커스가 칸을 떠나므로, 시트 안에서 마지막으로 포커스가 간 칸을 적어 둡니다).
+  const keepWriting = () => {
+    setAsking(false);
+    const back = askFrom.current;
+    requestAnimationFrame(() => { if (back?.isConnected) back.focus?.({ preventScroll: true }); });
+  };
+  const noteAll = () => watch.current?.noteAll(panel.current);
+  const instant = prefersInstantSheet();
+  useEffect(() => {
+    if (open) { setShown(true); return undefined; }
+    if (!shown) return undefined;
+    if (instant) { setShown(false); return undefined; }
+    const t = setTimeout(() => setShown(false), 180);
+    return () => clearTimeout(t);
+  }, [open, instant, shown]);
+  useEffect(() => {
+    if (!open || !shown) return undefined;
+    const before = document.activeElement;
+    (heading.current || panel.current)?.focus({ preventScroll: true });
+    return () => {
+      if (before?.isConnected && !before.closest('[inert]')) before.focus?.({ preventScroll: true });
+    };
+  }, [open, shown]);
+  if (!shown || (!open && instant)) return null;
+  const onTouchStart = (e) => { drag.current = { y: e.touches[0].clientY, dy: 0 }; };
+  const onTouchMove = (e) => {
+    if (!drag.current || !panel.current) return;
+    const dy = Math.max(0, e.touches[0].clientY - drag.current.y);
+    drag.current.dy = dy;
+    panel.current.style.transform = `translateY(${dy}px)`;
+  };
+  const onTouchEnd = () => {
+    if (!drag.current || !panel.current) return;
+    const { dy } = drag.current;
+    drag.current = null;
+    panel.current.style.transform = '';
+    if (dy > 70) tryClose();
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (asking) keepWriting(); // 묻는 줄이 떠 있으면 Esc 는 그 물음만 닫습니다(계속 쓰기)
+      else tryClose();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const controls = [...panel.current.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]')]
+      .filter((el) => el.getClientRects().length);
+    const edge = e.shiftKey ? controls[0] : controls.at(-1);
+    const active = document.activeElement;
+    if (active === edge || (e.shiftKey && (active === panel.current || active === heading.current))) {
+      e.preventDefault();
+      (e.shiftKey ? controls.at(-1) : controls[0])?.focus();
+    }
+  };
+  // 화면 층(.layer)은 밀어 넣는 움직임(transform) 때문에 그 안의 position: fixed 가 층 안에 갇히고, 뒤에 그린 탭 막대·입력창이 시트 위로 올라옵니다.
+  // 그래서 시트는 문서 맨 끝(body)에 그려 늘 맨 위층에 뜨게 합니다(서버 그리기·시험에서는 그 자리에).
+  const node = (
+    <div className={`sheet-back${open ? '' : ' closing'}`} role="presentation"
+      onPointerDown={(e) => { backPress.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        const fromBack = backPress.current && e.target === e.currentTarget;
+        backPress.current = false;
+        if (fromBack) tryClose();
+      }}>
+      <div ref={panel} tabIndex={-1} inert={!open} className="sheet" role="dialog" aria-modal="true" aria-label={title || '메뉴'} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+        onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
+        <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
+        <div className="sheet-heading">
+          {head || <h2 ref={heading} tabIndex={-1} className="sheet-title">{title || '메뉴'}</h2>}
+          <button type="button" className="sheet-cancel" aria-label="닫기" onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
+        </div>
+        {asking ? (
+          <div className="sheet-ask" role="alertdialog" aria-label="작성 중인 내용이 있어요. 닫을까요?">
+            <p className="sheet-ask-q">작성 중인 내용이 있어요. 닫을까요?</p>
+            <p className="sheet-ask-sub">닫으면 입력한 내용은 사라져요.</p>
+            <div className="sheet-ask-actions">
+              <button type="button" className="btn big" autoFocus onClick={keepWriting}>계속 쓰기</button>
+              <button type="button" className="btn danger big" onClick={() => { setAsking(false); onClose(); }}>닫기</button>
+            </div>
+          </div>
+        ) : null}
+        <div className="sheet-items" hidden={asking}>{children}</div>
+      </div>
+    </div>
+  );
+  return typeof document === 'undefined' ? node : createPortal(node, document.body);
+}
+
+/** 시트의 한 줄 동작. sub 는 이름 아래 작은 설명(있을 때만). */
+export function SheetAction({ icon, children, onClick, danger = false, sub }) {
+  const Glyph = icon ? Icon[icon] : null;
+  return (
+    <button type="button" className={`sheet-item${danger ? ' danger' : ''}${sub ? ' has-sub' : ''}`} onClick={() => { haptic('tap'); onClick(); }}>
+      {Glyph ? <Glyph size={20} /> : null}
+      {sub ? <span className="sheet-item-text"><span>{children}</span><small>{sub}</small></span> : <span>{children}</span>}
+    </button>
+  );
+}
+
+// ---------- 알림 줄
+
+/** 화면 위쪽에 잠깐 뜨는 알림 줄 */
+export function useToast() {
+  const [toast, setToast] = useState(null);
+  // 사라질 때는 짧게 위로 빠지며 흐려진 뒤 지웁니다(ui/motion.css 의 .toast.leaving, --dur-leave 190ms).
+  const [leaving, setLeaving] = useState(false);
+  const dismiss = useCallback(() => setLeaving(true), []);
+  useEffect(() => {
+    setLeaving(false);
+    if (!toast) return undefined;
+    const t = setTimeout(dismiss, toast.ms || 3200);
+    return () => clearTimeout(t);
+  }, [toast, dismiss]);
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const t = setTimeout(() => { setToast(null); setLeaving(false); }, 190);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  const node = toast ? (
+    <div key={toast.at} className={`toast ${toast.tone || ''}${leaving ? ' leaving' : ''}`} role="status" onClick={dismiss}>
+      {toast.tone === 'bad' ? <Icon.Info size={18} /> : toast.tone === 'info' ? <Icon.Bell size={18} /> : <Icon.Check size={18} />}
+      <span>{toast.text}</span>
+    </div>
+  ) : null;
+  // 띄우는 함수는 늘 같은 함수입니다(효과의 의존값으로 써도 그릴 때마다 다시 돌지 않게).
+  const show = useCallback((text, tone = '', ms) => setToast({ text, tone, ms, at: Date.now() }), []);
+  return [node, show];
+}
+
+// ---------- 당겨서 새로고침과 길게 누르기
+
+const PULL_AT = 64;
+/** 당겨서 새로 고침 스피너가 한 번 보이면 남는 최소 시간(ms, 문법 2-6 'C 당기기'). 받기가 빨라도 깜빡이지 않게 표시에만 걸어요. */
+export const PULL_MIN_MS = 500;
+/** 끝난 뒤 칸이 줄어드는 시간(ms). mobile.css 의 .pull height 전환과 같아요. */
+const PULL_CLOSE_MS = 220;
+// 당기는 동안 차오르는 원: .spin.lg 와 같은 크기(22px)·굵기(2.5px)의 SVG. 넘으면(PULL_AT) 75% 까지 차요(놓으면 같은 자리에서 .spin.lg 로 돌아요).
+const PULL_R = 9.75;
+const PULL_C = 2 * Math.PI * PULL_R;
+function PullRing({ progress }) {
+  const arc = Math.max(0, Math.min(1, progress)) * 0.75 * PULL_C;
+  return (
+    <svg className="pull-ring" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="11" cy="11" r={PULL_R} fill="none" stroke="currentColor" strokeOpacity=".18" strokeWidth="2.5" />
+      <circle cx="11" cy="11" r={PULL_R} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${arc} ${PULL_C}`} transform="rotate(-90 11 11)" />
+    </svg>
+  );
+}
+
+/**
+ * 목록을 맨 위에서 아래로 당기면 onRefresh 를 부릅니다. 돌려주는 bind 를 스크롤 칸에, indicator 를 그 칸 맨 위에 둡니다.
+ * iOS 의 튕김은 CSS(overscroll-behavior)로 끄고 같은 모양으로 직접 그립니다(Android 와 똑같이 보이게).
+ * iOS 기본 당겨서 새로 고침처럼 화살표·글 없이 원 하나만: 당기는 동안 원이 차오르고, 놓으면 그 자리에서 돌다가(최소 500ms) 칸이 220ms 에 줄어들어요.
+ * busy: 받는 중(스피너가 보이는 동안). 화면은 이 동안 같은 목록의 막대를 숨겨요(@app/lib/loadPhase.js 의 loadIndicator, 한 영역에 표시 하나).
+ */
+// 가로로 미는 영역: 여기서 시작한 손가락은 당겨서 새로 고침을 일으키지 않아요.
+// 손가락이 처음 움직인 방향: 6px 안이면 아직 모름(wait), 가로가 더 크면 side, 아니면 vertical.
+export function pullDirection(dx, dy, slop = 6) {
+  if (Math.abs(dx) < slop && Math.abs(dy) < slop) return 'wait';
+  return Math.abs(dx) > Math.abs(dy) ? 'side' : 'vertical';
+}
+export const H_SCROLL = '.chat-chips, .marble-maps, pre, .md-table, [data-hscroll]';
+export function usePull(onRefresh) {
+  const [pull, setPull] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const start = useRef(null);
+  const startX = useRef(0);
+  const decided = useRef(false);
+  const armed = useRef(false);
+  const closeTimer = useRef(null);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  const run = useCallback(async () => {
+    const since = Date.now();
+    clearTimeout(closeTimer.current);
+    setClosing(false);
+    setBusy(true);
+    try { await onRefresh?.(); } catch { /* 화면이 오류를 보여 줌 */ }
+    // 표시에만 최소 시간을 겁니다(목록은 이미 바뀌어 있어요).
+    const left = PULL_MIN_MS - (Date.now() - since);
+    if (left > 0) await new Promise((done) => setTimeout(done, left));
+    setBusy(false);
+    setPull(0);
+    setClosing(true);
+    closeTimer.current = setTimeout(() => setClosing(false), PULL_CLOSE_MS);
+  }, [onRefresh]);
+  const bind = {
+    onTouchStart: (e) => {
+      // 가로로 미는 줄(칩 줄·맵 고르기·코드·표)에서 시작한 손가락은 당겨서 새로 고침으로 보지 않아요(좌우로 밀다 새로 고침이 걸리지 않게).
+      const sideways = e.target?.closest?.(H_SCROLL);
+      start.current = e.currentTarget.scrollTop <= 0 && !busy && !sideways ? e.touches[0].clientY : null;
+      startX.current = e.touches[0].clientX;
+      decided.current = false;
+      armed.current = false;
+    },
+    onTouchMove: (e) => {
+      if (start.current === null) return;
+      const dy = e.touches[0].clientY - start.current;
+      // 처음 움직임이 가로 쪽이면 이 손가락은 새로 고침이 아니에요(방향을 한 번 정하면 끝까지 그대로).
+      if (!decided.current) {
+        const way = pullDirection(e.touches[0].clientX - startX.current, dy);
+        if (way === 'wait') return;
+        decided.current = true;
+        if (way === 'side') { start.current = null; if (pull) setPull(0); return; }
+      }
+      if (dy <= 0 || e.currentTarget.scrollTop > 0) { if (pull) setPull(0); return; }
+      const d = Math.min(110, dy * 0.45);
+      if (d >= PULL_AT && !armed.current) { armed.current = true; haptic('select'); }
+      if (d < PULL_AT) armed.current = false;
+      setPull(d);
+    },
+    onTouchEnd: () => {
+      if (start.current === null) return;
+      start.current = null;
+      if (pull >= PULL_AT) run(); else setPull(0);
+    },
+  };
+  const h = busy ? 52 : closing ? 0 : pull;
+  const indicator = (
+    <div className={`pull${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
+      {busy || closing ? <Spinner label={busy ? '새로 고침하는 중' : ''} /> : h > 8 ? <PullRing progress={pull / PULL_AT} /> : null}
+    </div>
+  );
+  return { bind, indicator, busy };
+}
+
+/** 길게 누르기(0.45초). 누르는 동안 손가락이 움직이면(스크롤) 취소합니다. 짧게 누르면 onTap. */
+export function useLongPress(onLong, { onTap, ms = 450 } = {}) {
+  const timer = useRef(null);
+  const origin = useRef(null);
+  const fired = useRef(false);
+  const clear = () => { clearTimeout(timer.current); timer.current = null; };
+  return {
+    onTouchStart: (e) => {
+      fired.current = false;
+      origin.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      clear();
+      timer.current = setTimeout(() => { fired.current = true; haptic('press'); onLong(); }, ms);
+    },
+    onTouchMove: (e) => {
+      const o = origin.current;
+      if (o && (Math.abs(e.touches[0].clientX - o.x) > 8 || Math.abs(e.touches[0].clientY - o.y) > 8)) clear();
+    },
+    onTouchEnd: (e) => {
+      // 길게 눌러 시트가 열린 뒤 손을 뗄 때 생기는 클릭은 시트 바깥으로 전달하지 않습니다.
+      if (fired.current) e.preventDefault();
+      clear();
+    },
+    onTouchCancel: clear,
+    // 마우스(개발 화면)의 오른쪽 단추와 Android 의 길게 누름이 함께 오면 한 번만 엽니다.
+    onContextMenu: (e) => { e.preventDefault(); if (!fired.current) { fired.current = true; onLong(); } },
+    onClick: (e) => { if (fired.current) { e.preventDefault(); fired.current = false; return; } onTap?.(e); },
+  };
+}

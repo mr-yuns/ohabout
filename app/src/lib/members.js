@@ -1,0 +1,87 @@
+import { aiMentionStatus, aiMentionStatusLabel } from '../../electron/aiMentionText.mjs';
+// 구성원 목록과 프로필 창에 보일 것을 정합니다(순수 함수, 시험: test/members.test.mjs). 화면(components/Members.jsx, dialogs/ProfileDialog.jsx)은 그리기만 합니다.
+// 구성원 자료는 방 서버가 주는 줄(userId, name, email, title, statusText, role, ai, aiStatus, disabled)이고, 방 구성원이 아닌 사람은 가진 필드만 씁니다.
+import { aiLabelOf, nameHint } from './format.js';
+import { botNameOf } from '../../core/botName.mjs';
+import { thisRoom } from '../../core/roomTerms.mjs';
+// 질문 받을 사람 규칙은 Mac·폰·메인 프로세스가 같이 쓰는 core/botName.mjs 한곳에 둬요(0단계 검토 R-3·R-12).
+export { askableMembers } from '../../core/botName.mjs';
+
+const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko') || (a.userId || 0) - (b.userId || 0);
+
+/** 구성원 순서: 접속 중인 사람이 위, 그다음 이름순(같은 이름은 번호순). online 을 모르면(null) 이름순만. */
+export function sortMembers(members, online = null) {
+  const on = (m) => (online?.has?.(m.userId) ? 0 : 1);
+  return [...(members || [])].sort((a, b) => on(a) - on(b) || byName(a, b));
+}
+
+/** 이름 아래의 한 줄: 역할 · 직무(같은 이름이 또 있으면 메일 앞부분도). 없으면 빈 글자. */
+export const memberSub = (m, dups = null) => [...new Set([m?.role, m?.title, nameHint(m, dups)].map((x) => String(x || '').trim()).filter(Boolean))].join(' · ');
+
+/** 구성원 목록의 줄들 [{ userId, name, me, online, disabled, sub }]. online: Set(모르면 null, 접속 점을 그리지 않음) */
+export function memberRows(members, { online = null, meId = null, dups = null } = {}) {
+  return sortMembers(members, online).map((m) => ({
+    userId: m.userId, name: m.name || '', me: m.userId === meId, online: !!online?.has?.(m.userId), disabled: !!m.disabled, sub: memberSub(m, dups),
+  }));
+}
+
+/** 접속 중인 구성원 수(접속 정보를 모르면 null). */
+export const onlineCount = (members, online) => (online?.has ? (members || []).filter((m) => online.has(m.userId)).length : null);
+// "구성원 N명"의 수: 사용이 중지된 사람은 세지 않습니다(워크스페이스 설정·전환기의 구성원 수와 같은 규칙. 목록에는 '사용 중지'로 남아 보임).
+export const activeCount = (members) => (members || []).filter((m) => !m.disabled).length;
+
+/**
+ * 프로필 창에 띄울 사람. 방 구성원이면 그 줄을 쓰고(inRoom), 아니면 넘겨받은 것(person: 글쓴이 이름, 접속 목록의 줄)과
+ * 기억해 둔 프로필(profile: 상태 메시지)·내 계정(me)에서 가진 필드만 모읍니다.
+ * 상태 메시지는 방 구성원 줄 → 넘겨받은 줄(방금 읽은 접속 목록) → 내 계정 → 기억해 둔 프로필 순으로 처음 "값이 실린" 것을 씁니다
+ * (기억해 둔 프로필은 끊겨 있던 사이의 변경을 놓쳤을 수 있어 맨 뒤. 비운 상태 메시지('')도 실린 값이라 그대로 따릅니다).
+ */
+export function profilePerson({ userId, person = null, members = [], profile = null, me = null }) {
+  const id = Number(userId);
+  const member = (members || []).find((m) => m.userId === id) || null;
+  const mine = me && me.id === id ? me : null;
+  const pick = (k) => String(member?.[k] ?? person?.[k] ?? mine?.[k] ?? '').trim();
+  return {
+    userId: id,
+    name: pick('name'),
+    email: pick('email'),
+    title: pick('title'),
+    statusText: String(member?.statusText ?? person?.statusText ?? mine?.statusText ?? profile?.statusText ?? '').trim(),
+    inRoom: !!member,
+    role: member ? String(member.role || '').trim() : '',
+    ai: member?.ai || '',
+    botAlias: member?.botAlias || '',
+    aiMentionStatus: member ? aiMentionStatus(member) : '',
+    disabled: !!(member?.disabled ?? person?.disabled),
+    me: !!mine,
+  };
+}
+
+/** 프로필 창의 줄 [{ key, label, value, copy? }]. 빈 필드는 빼고, 방 맥락이 있을 때만 이 방에서의 역할과 쓰는 AI 를 보입니다. dm: 다이렉트 메시지인지(줄 이름의 "이 채널"/"이 다이렉트 메시지", core/roomTerms.mjs) */
+export function profileLines(p, { dm = false } = {}) {
+  const lines = [];
+  if (p.title) lines.push({ key: 'title', label: '직함', value: p.title });
+  if (p.statusText) lines.push({ key: 'status', label: '상태 메시지', value: p.statusText });
+  if (p.email) lines.push({ key: 'email', label: '이메일', value: p.email, copy: true });
+  if (p.inRoom && !p.disabled) {
+    lines.push({ key: 'role', label: `${thisRoom(dm, '에서의')} 역할`, value: p.role || '아직 정하지 않았어요.' });
+    lines.push({ key: 'ai', label: '봇', value: !p.ai || p.ai === 'none' ? `${thisRoom(dm, '에서')} 쉬는 중` : `${botNameOf(p)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` });
+  }
+  return lines;
+}
+
+/** 프로필 창의 단추: 나 자신이면 'edit'(프로필 고치기), 다른 사람이면 'dm'(1:1 대화). 사용 중지된 계정이거나 이미 그 사람과의 1:1 대화 안이면 없음. */
+export function profileAction(p, { dmHere = false } = {}) {
+  if (p.me) return 'edit';
+  if (p.disabled || dmHere || !p.userId) return null;
+  return 'dm';
+}
+
+/** 접속 여부 한 줄(접속 정보를 모르면 빈 글자). */
+export const presenceText = (online, userId) => (!online?.has ? '' : online.has(userId) ? '접속 중' : '오프라인');
+
+/** @이름 을 누르면 열 구성원: 그 이름이 방에 한 명일 때만(같은 이름이 둘 이상이면 누구인지 알 수 없어 열지 않음). */
+export function mentionTarget(name, members) {
+  const hit = (members || []).filter((m) => m.name === name);
+  return hit.length === 1 ? hit[0] : null;
+}

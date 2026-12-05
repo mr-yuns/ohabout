@@ -1,0 +1,162 @@
+// 내 메모(홈 대시보드 맨 위, 2026-12-03 사용자 결정): 메신저에 "나에게 쓰기"가 없어 그 대신 쓰는 나만 보는 글 메모.
+// 맨 위 입력칸은 늘 쓸 수 있게 열려 있고 Enter 로 저장, Shift+Enter 로 줄바꿈(한글 조합 중 Enter 는 조합만 끝냄).
+// 아래는 고정한 것 먼저·새것부터, 카드 안에서 20개까지 스크롤하고 [모두 보기]로 나머지를 그 자리에서 펼쳐요.
+// 줄마다 고정·고치기(그 자리에서, Enter 저장·Esc 취소)·지우기(확인 창). 글의 http·https 주소는 누르면 브라우저로 열려요.
+// 글은 메인 프로세스가 내 열쇠로 잠가 서버에 두고(core/memos.mjs, window.room.memo*) Mac·폰이 함께 써요.
+// 다른 기기에서 바꾸면 서버 이벤트 memo.changed 로 다시 읽어요(주기적으로 읽지 않음). 워크스페이스와 상관없이 늘 같은 메모예요.
+import React, { useEffect, useRef, useState } from 'react';
+import { Confirm, Icon, IconButton, LoadingText } from '../ui.jsx';
+import { BoardSection } from './HomeBoard.jsx';
+import { agoText } from '../lib/serviceBots.js';
+import { externalLinkProps, linkParts } from '../lib/externalLink.js';
+import MemoConflict, { DeletedMemoDraft } from './MemoConflict.jsx';
+import { memoRows } from '../lib/memoRows.js';
+import { useMemoList } from '../lib/useMemoList.js';
+import { MEMO_MAX } from '../../core/memos.mjs';
+
+export const MEMO_SHOWN = 20; // 카드에 먼저 보이는 수(넘으면 [모두 보기])
+
+function subscribe(room, onEvent, later) {
+  window.addEventListener('focus', later);
+  const off = room.onEvent?.(onEvent);
+  return () => { window.removeEventListener('focus', later); off?.(); };
+}
+
+function useMemos(onToast) {
+  const memos = useMemoList(window.room, subscribe);
+  const run = async (fn) => {
+    try {
+      const result = await fn();
+      memos.reload();
+      return result;
+    } catch (e) {
+      if (memos.active()) {
+        if (e.code === 'stale' || e.code === 'no_memo') memos.reload();
+        else onToast(e.message, null, 'error');
+      }
+      throw e;
+    }
+  };
+  return { ...memos, run };
+}
+
+/** 글을 줄바꿈·링크를 살려 그려요 */
+function MemoText({ text }) {
+  return <>{linkParts(text).map((p, i) => (p.href ? <a key={i} className="memo-link" {...externalLinkProps(p.href, (u) => window.room.openExternal(u))}>{p.text}</a> : <React.Fragment key={i}>{p.text}</React.Fragment>))}</>;
+}
+
+/** 쓰기 칸(새 메모·고치기 같이 씀): Enter 저장, Shift+Enter 줄바꿈, Esc(고치기만) 취소. 글에 맞춰 늘어나요(8줄까지). */
+function MemoInput({ value, onChange, onSave, onCancel = null, placeholder, label, autoFocus = false, busy = false }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 8 * 20 + 16)}px`;
+  }, [value]);
+  useEffect(() => { if (autoFocus) { ref.current?.focus(); const n = ref.current?.value.length || 0; ref.current?.setSelectionRange(n, n); } }, [autoFocus]);
+  return (
+    // 저장하는 동안은 읽기만(readOnly·aria-busy): disabled 로 두면 포커스가 빠져 저장 뒤 이어 쓰거나 Esc 를 누를 수 없어요
+    <textarea ref={ref} className="memo-input" rows={1} value={value} placeholder={placeholder} aria-label={label} maxLength={MEMO_MAX} readOnly={busy} aria-busy={busy || undefined}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (!busy) onSave(); }
+        else if (e.key === 'Escape' && onCancel) { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      }} />
+  );
+}
+
+function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onReload }) {
+  const [stale, setStale] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const long = m.text.length > 280 || m.text.split('\n').length > 4;
+  const save = async () => {
+    if (busy || stale || removed || !draft.trim()) return;
+    if (draft === base.text) { setBase(null); return; }
+    setBusy(true);
+    try { await onEdit(base, draft); setBase(null); } catch (e) { if (e.code === 'stale') setStale(true); } finally { setBusy(false); }
+  };
+  return (
+    <div className={`memo-row${m.pinned ? ' pinned' : ''}${base ? ' editing' : ''}`} data-memo={m.id}>
+      {base ? (
+        <div className="memo-edit">
+          <MemoInput value={draft} onChange={setDraft} onSave={save} onCancel={() => setBase(null)} label="메모 수정" autoFocus busy={busy} />
+          {removed && <DeletedMemoDraft text={draft} />}
+          {!removed && stale && <MemoConflict base={base} latest={m} onReload={onReload} onRebase={(next) => { setBase(next); setStale(false); }} />}
+          <div className="memo-edit-foot">{!removed && <small>Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소</small>}
+            <button type="button" className="btn sm text" disabled={busy} onClick={() => setBase(null)}>취소</button>
+            {!removed && <button type="button" className="btn sm primary" disabled={busy || stale || !draft.trim()} onClick={save}>저장</button>}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="memo-body">
+            <div className={`memo-text${long && !open ? ' clamp' : ''}`}>{m.locked ? <span className="memo-locked">이 기기에서 메모를 열 수 없어요.</span> : <MemoText text={m.text} />}</div>
+            <div className="memo-meta">
+              {m.pinned && <span className="memo-pin-mark"><Icon.Pin size={11} />고정</span>}
+              <span>{agoText(m.updatedAt || m.createdAt, now)}</span>
+              {long && <button type="button" className="link-btn memo-more" onClick={() => setOpen(!open)}>{open ? '접기' : '펼치기'}</button>}
+            </div>
+          </div>
+          <div className="memo-acts">
+            <IconButton label={m.pinned ? '고정 풀기' : '맨 위에 고정'} active={m.pinned} onClick={() => onPin(m)}><Icon.Pin size={14} /></IconButton>
+            <IconButton label="수정" disabled={m.locked} onClick={() => { setDraft(m.text); setBase(m); setStale(false); }}><Icon.Edit size={14} /></IconButton>
+            <IconButton label="지우기" onClick={() => onRemove(m)}><Icon.Trash size={14} /></IconButton>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function HomeMemo({ onToast, switchingAccount = false }) {
+  const memos = useMemos(onToast);
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [all, setAll] = useState(false);
+  const [editing, setEditing] = useState(() => new Map());
+  const [ask, setAsk] = useState(null); // 지울 메모
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60e3); return () => clearInterval(t); }, []);
+  const list = memos.list || [];
+  const shown = memoRows(list, editing, all ? Infinity : MEMO_SHOWN);
+  const setBase = (id, base) => setEditing((current) => {
+    const next = new Map(current);
+    if (base) next.set(id, base);
+    else next.delete(id);
+    return next;
+  });
+  const add = async () => {
+    if (!text.trim() || saving) return;
+    setSaving(true);
+    try { await memos.run(() => window.room.memoAdd(text)); setText(''); } catch { /* 쓰던 글은 남김 */ } finally { setSaving(false); }
+  };
+  return (
+    <BoardSection id="memo" title="내 메모" count={list.length} link={list.length > MEMO_SHOWN ? (all ? '접기' : `모두 보기 ${list.length}`) : ''} onLink={() => setAll(!all)}>
+      <div className="board-card memo-card" inert={switchingAccount} style={switchingAccount ? { display: 'none' } : undefined}>
+        <div className="memo-new">
+          <MemoInput value={text} onChange={setText} onSave={add} placeholder="메모를 적어 보세요. Enter 저장 · Shift+Enter 줄바꿈" label="새 메모" busy={saving} />
+          <button type="button" className="btn sm primary memo-save" disabled={!text.trim() || saving} onClick={add}>저장</button>
+        </div>
+        {memos.list === null ? <div className="memo-empty" role="status"><LoadingText /></div>
+          : memos.error && !shown.length ? <div className="memo-empty" role="alert">{memos.error} <button type="button" className="link-btn" onClick={memos.reload}>다시 시도</button></div>
+            : !shown.length ? <div className="memo-empty">아직 메모가 없어요. 나에게 남길 말을 적어 두면 Mac과 폰에서 함께 볼 수 있어요.</div>
+              : (
+                <div className={`memo-list${all ? ' all' : ''}`}>
+                  {shown.map((m) => (
+                    <MemoRow key={m.id} m={m} now={now} base={editing.get(m.id)} setBase={(base) => setBase(m.id, base)} removed={m.removed}
+                      onPin={(x) => memos.run(() => window.room.memoPin(x.id, !x.pinned)).catch(() => {})}
+                      onEdit={(x, t) => memos.run(() => window.room.memoEdit(x.id, x.rev, t))}
+                      onRemove={setAsk} onReload={memos.reload} />
+                  ))}
+                </div>
+              )}
+      </div>
+      {!switchingAccount && ask && <Confirm title="이 메모를 지울까요?" confirmLabel="지우기" danger onClose={() => setAsk(null)}
+        onConfirm={async () => { const m = ask; setAsk(null); await memos.run(() => window.room.memoRemove(m.id)).then(() => { if (memos.active()) onToast('메모를 지웠어요.'); }, () => {}); }} />}
+    </BoardSection>
+  );
+}

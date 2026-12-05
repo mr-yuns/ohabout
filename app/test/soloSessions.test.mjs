@@ -1,0 +1,302 @@
+// 홈의 세션 목록·지난 대화 변환(electron/soloSessions.mjs). 자료는 모두 지어낸 것이고, 모양은 실제 응답(Claude SDK listSessions·getSessionMessages,
+// Codex app-server thread/list·thread/turns/list)에서 확인한 키 이름을 따릅니다.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SessionSource, claudeHistory, claudeRow, claudeUserText, codexHistory, codexRow, sessionRows, HISTORY_PAGE } from '../electron/soloSessions.mjs';
+import { claudeOpenElsewhere } from '../electron/ai/claude.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const C1 = '11111111-1111-4111-8111-111111111111';
+const C2 = '22222222-2222-4222-8222-222222222222';
+const X1 = '019a0000-0000-7000-8000-000000000001';
+
+test('목록 한 줄: Claude 는 내가 붙인 제목 → 지은 제목 → 첫 요청, Codex 는 이름 → 첫 요청(초 단위 시각), 보조 AI·임시 스레드는 뺌', () => {
+  assert.deepEqual(claudeRow({ sessionId: C1, summary: '결제 오류 조사', customTitle: '내가 붙인 이름', firstPrompt: '결제가 왜 실패하지', cwd: '/work/pay', lastModified: 1700000000000 }),
+    { ai: 'claude', id: C1, name: '내가 붙인 이름', cwd: '/work/pay', at: 1700000000000 });
+  assert.equal(claudeRow({ sessionId: C1, summary: '', firstPrompt: '첫 줄\n둘째 줄', lastModified: 1 }).name, '첫 줄 둘째 줄');
+  assert.equal(claudeRow({ sessionId: C1, summary: '가'.repeat(200), lastModified: 1 }).name.length, 80);
+  assert.equal(claudeRow({ sessionId: C1, lastModified: 1 }).cwd, ''); // 폴더를 모르는 세션도 있음(실제 목록에서 확인)
+  assert.equal(claudeRow(null), null);
+  assert.deepEqual(codexRow({ id: X1, name: null, preview: '로그 정리해 줘', cwd: '/work/log', updatedAt: 1700000100, ephemeral: false, parentThreadId: null }),
+    { ai: 'codex', id: X1, name: '로그 정리해 줘', cwd: '/work/log', at: 1700000100000 });
+  assert.equal(codexRow({ id: X1, name: '이름', preview: 'p', cwd: '/w', updatedAt: 1 }).name, '이름');
+  assert.equal(codexRow({ id: X1, ephemeral: true, cwd: '/w', updatedAt: 1 }), null);
+  assert.equal(codexRow({ id: X1, parentThreadId: 'p', cwd: '/w', updatedAt: 1 }), null);
+});
+
+test('목록은 세션 본문 없이 읽지 않은 답 번호만 메타에서 전달합니다', () => {
+  const key = `solo:claude:${C1}`;
+  const rows = sessionRows({
+    claude: [{ ai: 'claude', id: C1, name: '세션', cwd: '/work', at: 10 }],
+    metas: [[key, { ai: 'claude', sessionId: C1, cwd: '/work', unreadReply: 'reply-1', unreadDigest: 'digest-1' }]],
+  });
+  assert.equal(rows[0].unreadReply, 'reply-1');
+  assert.equal(rows[0].unreadDigest, undefined);
+});
+
+test('고정 표시는 메타에서 전달되고 플랫폼의 최근 사용 시각을 바꾸지 않습니다', () => {
+  const key = `solo:claude:${C1}`;
+  const [row] = sessionRows({ claude: [{ ai: 'claude', id: C1, cwd: '/work', at: 10 }], metas: [[key, { ai: 'claude', sessionId: C1, cwd: '/work', at: 2, pinned: true }]] });
+  assert.equal(row.pinned, true);
+  assert.equal(row.at, 10);
+});
+
+test('채널에 연결된 세션에는 공식 목록에서 늦게 보이더라도 개인 새 답변을 노출하지 않습니다', () => {
+  const key = `solo:claude:${C1}`, channel = { roomId: 3, title: '팀' };
+  const meta = { ai: 'claude', sessionId: C1, cwd: '/work', unreadReply: 'reply-a', at: Date.now() };
+  for (const claude of [[], [{ ai: 'claude', id: C1, at: meta.at }]]) {
+    const [row] = sessionRows({ claude, metas: [[key, meta]], channels: new Map([[`claude:${C1}`, channel]]) });
+    assert.deepEqual(row.channel, channel);
+    assert.equal(row.unreadReply, undefined);
+  }
+});
+
+test('로컬 메타만 남은 채널 세션에서도 고정 표시를 노출하지 않습니다', () => {
+  const key = `solo:claude:${C1}`;
+  const [row] = sessionRows({ metas: [[key, { ai: 'claude', sessionId: C1, cwd: '/work', at: Date.now(), pinned: true }]], channels: new Map([[`claude:${C1}`, { roomId: 3, title: '팀' }]]) });
+  assert.equal(row.channel.roomId, 3);
+  assert.equal(row.pinned, undefined);
+});
+
+test('합치기: 최근순, ohabout 에서 바꾼 이름이 먼저, 채널에 묶인 세션은 꼬리표, 일하는 중·다른 앱에서 열림 표시, 새 세션은 임시 이름으로', () => {
+  const NEW = 'solo:claude:new-33333333-3333-4333-8333-333333333333';
+  const STARTED = 'solo:codex:new-44444444-4444-4444-8444-444444444444';
+  const rows = sessionRows({
+    claude: [{ ai: 'claude', id: C1, name: '플랫폼 이름', cwd: '/a', at: 300 }, { ai: 'claude', id: C2, name: '채널 것', cwd: '/b', at: 100 }],
+    codex: [{ ai: 'codex', id: X1, name: '코덱스', cwd: '/a', at: 200 }],
+    metas: [
+      [`solo:claude:${C1}`, { ai: 'claude', sessionId: C1, cwd: '/a', name: '내 이름', custom: true, at: 250 }],
+      [STARTED, { ai: 'codex', sessionId: X1, cwd: '/a', name: '첫 요청', at: 400 }],
+      [NEW, { ai: 'claude', cwd: '/c', at: 500, fresh: true, submitted: true }],
+    ],
+    channels: new Map([[`claude:${C2}`, { roomId: 9, title: '주문 취소' }]]),
+    busy: new Set([STARTED]),
+    elsewhere: new Set([`claude:${C1}`, `claude:${C2}`]),
+  });
+  assert.deepEqual(rows.map((r) => r.key), [NEW, STARTED, `solo:claude:${C1}`, `solo:claude:${C2}`]);
+  assert.deepEqual(rows[0], { key: NEW, ai: 'claude', id: '', cwd: '/c', at: 500, name: '', fresh: true });
+  assert.equal(rows[1].busy, true);
+  assert.equal(rows[1].name, '코덱스'); // 내가 바꾼 이름이 아니면 플랫폼의 이름
+  assert.equal(rows[2].name, '내 이름');
+  assert.equal(rows[2].elsewhere, true);
+  assert.deepEqual(rows[3].channel, { roomId: 9, title: '주문 취소' });
+  assert.equal(rows[3].elsewhere, undefined); // 채널에 묶인 세션은 채널 꼬리표만
+  // 같은 세션이 두 번 오면 한 번만, 모양이 맞지 않는 번호는 뺌
+  assert.equal(sessionRows({ claude: [{ ai: 'claude', id: C1, at: 1 }, { ai: 'claude', id: C1, at: 2 }, { ai: 'claude', id: '../x', at: 3 }] }).length, 1);
+});
+
+// API 키로 연결한 모델(llm)을 없애 두 에이전트만 봅니다.
+test('두 에이전트 공통: 새 draft는 숨기고 실제 첫 제출 시 ID 전에도 한 줄을 보인다', () => {
+  for (const ai of ['claude', 'codex']) {
+    const id = 'new-33333333-3333-4333-8333-333333333333';
+    const key = `solo:${ai}:${id}`;
+    assert.deepEqual(sessionRows({ metas: [[key, { ai, cwd: '/w', at: 10, fresh: true }]] }), []);
+    const rows = sessionRows({ metas: [[key, { ai, cwd: '/w', at: 10, fresh: true, submitted: true }]] });
+    assert.deepEqual(rows.map((r) => [r.key, r.ai, r.fresh]), [[key, ai, true]]);
+  }
+});
+
+test('Claude 의 내 말 다듬기: 앱이 끼워 넣은 것은 빼고 "/" 명령은 명령 모양으로', () => {
+  assert.equal(claudeUserText('버그 고쳐 줘\n<system-reminder>숨은 안내</system-reminder>'), '버그 고쳐 줘');
+  assert.equal(claudeUserText('<command-name>/review</command-name>\n<command-message>review</command-message>\n<command-args>main 브랜치</command-args>'), '/review main 브랜치');
+  assert.equal(claudeUserText('<local-command-stdout>출력</local-command-stdout>'), '');
+  assert.equal(claudeUserText('<system-reminder>이것뿐</system-reminder>'), '');
+  const example = '이 표기를 검토해 주세요.\n```xml\n<command-name>/review</command-name>\n<system-reminder>예시 문구</system-reminder>\n```';
+  assert.equal(claudeUserText(example), example);
+  const inline = '이름은 <command-name>/review</command-name>, 예시는 <system-reminder>텍스트</system-reminder>입니다.';
+  assert.equal(claudeUserText(inline), inline);
+});
+
+const cMsg = (type, uuid, content, extra = {}) => ({ type, uuid, session_id: C1, message: { role: type, content }, parent_tool_use_id: null, parent_agent_id: null, timestamp: '2026-11-01T01:00:00.000Z', ...extra });
+
+test('Claude 지난 대화 → 기록 줄: 내 말, 답(생각·도구·고친 파일·글), 도구 결과, 멈춤, 보조 AI 는 한 일만', () => {
+  const messages = [
+    cMsg('user', 'u1', [{ type: 'text', text: '로그인 오류 봐 줘' }]),
+    cMsg('assistant', 'a1', [{ type: 'thinking', thinking: '파일부터 본다' }, { type: 'text', text: '먼저 코드를 볼게요.' }, { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: '/work/app/login.js' } }]),
+    cMsg('user', 'u2', [{ type: 'tool_result', tool_use_id: 'toolu_1', is_error: false, content: 'const a = 1;' }]),
+    cMsg('assistant', 'a2', [{ type: 'tool_use', id: 'toolu_2', name: 'Edit', input: { file_path: '/work/app/login.js', old_string: 'a = 1', new_string: 'a = 2' } }]),
+    cMsg('user', 'u3', [{ type: 'tool_result', tool_use_id: 'toolu_2', is_error: false, content: [{ type: 'text', text: 'ok' }] }]),
+    cMsg('assistant', 'a3', [{ type: 'tool_use', id: 'toolu_3', name: 'Task', input: { description: '테스트 찾기' } }]),
+    cMsg('assistant', 'a4', [{ type: 'text', text: '보조 AI 의 속말' }, { type: 'tool_use', id: 'toolu_4', name: 'Grep', input: { pattern: 'login' } }], { parent_tool_use_id: 'toolu_3' }),
+    cMsg('user', 'u4', [{ type: 'tool_result', tool_use_id: 'toolu_3', is_error: true, content: '실패' }]),
+    cMsg('assistant', 'a5', [{ type: 'text', text: '값을 2로 고쳤어요.' }]),
+    cMsg('user', 'u5', '다음은 테스트'),
+    cMsg('assistant', 'a6', [{ type: 'tool_use', id: 'toolu_5', name: 'Bash', input: { command: 'npm test' } }]),
+    cMsg('user', 'u6', [{ type: 'text', text: '[Request interrupted by user]' }]),
+  ];
+  const out = claudeHistory(messages);
+  assert.deepEqual(out.map((e) => e.type), ['me', 'ai', 'me', 'ai', 'error']);
+  assert.deepEqual([out[0].id, out[0].text, out[0].history], ['h-u1', '로그인 오류 봐 줘', true]);
+  const reply = out[1];
+  assert.equal(reply.id, 'h-a1');
+  assert.equal(reply.text, '값을 2로 고쳤어요.'); // 끝의 글은 답 글로
+  // 생각 블록은 그 자리에 접힌 생각 칸으로(걸린 시간을 모르니 past: "생각함"만). 예전에는 지난 대화에서 뺐습니다.
+  assert.deepEqual(reply.parts.map((p) => p.kind), ['thinking', 'text', 'tool', 'diff', 'tool', 'tool']);
+  assert.deepEqual([reply.parts[0].text, reply.parts[0].done, reply.parts[0].past, reply.parts[0].startedAt], ['파일부터 본다', true, true, undefined]);
+  assert.deepEqual([reply.parts[2].tool, reply.parts[2].status, reply.parts[2].output], ['Read', 'done', 'const a = 1;']);
+  assert.deepEqual([reply.parts[3].file, reply.parts[3].added, reply.parts[3].removed, reply.parts[3].status], ['login.js', 1, 1, 'done']);
+  assert.equal(reply.parts[4].status, 'error');
+  assert.equal(reply.parts[5].sub, true); // 보조 AI 가 한 일(글은 섞지 않음)
+  assert.ok(!JSON.stringify(reply).includes('속말'));
+  assert.equal(out[2].text, '다음은 테스트');
+  assert.deepEqual([out[3].text, out[3].parts[0].status], ['', 'stopped']); // 결과를 받지 못한 도구는 멈춘 것으로
+  assert.deepEqual([out[4].stopped, out[4].text], [true, '작업을 멈췄어요.']);
+});
+
+test('Claude 지난 대화: 이번 실행에서 ohabout으로 주고받은 뒤(cutAt)의 메시지는 뺍니다', () => {
+  const at = (s) => ({ timestamp: `2026-11-01T01:00:${s}.000Z` });
+  const messages = [cMsg('user', 'u1', '앞', at('01')), cMsg('assistant', 'a1', [{ type: 'text', text: '앞 답' }], at('02')), cMsg('user', 'u2', '뒤', at('10')), cMsg('assistant', 'a2', [{ type: 'text', text: '뒤 답' }], at('11'))];
+  assert.deepEqual(claudeHistory(messages, { cutAt: Date.parse('2026-11-01T01:00:05.000Z') }).map((e) => e.text), ['앞', '앞 답']);
+  assert.equal(claudeHistory(messages).length, 4);
+  const imageOnly = claudeHistory([null, 3, { type: 'user' }, cMsg('user', 'u9', [{ type: 'image', source: {} }])]);
+  assert.deepEqual(imageOnly.map((e) => e.text), ['']);
+  assert.deepEqual(imageOnly[0].files.map((f) => [f.name, f.image, f.imported]), [['이미지 1', undefined, true]]);
+});
+
+test('Claude 첨부는 열린 페이지에서만 이미지로 보이고 캐시와 내보내기에는 이름만 남습니다', async () => {
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6360000000020001e221bc330000000049454e44ae426082', 'hex').toString('base64');
+  const message = cMsg('user', 'files', [
+    { type: 'text', text: '화면을 확인해 주세요.' },
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } },
+    { type: 'image', source: { type: 'url', url: 'https://example.invalid/image.png' } },
+    { type: 'document', name: '설계.pdf', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0x' } },
+  ]);
+  const [entry] = claudeHistory([message]);
+  assert.equal(entry.text, '화면을 확인해 주세요.');
+  assert.doesNotMatch(JSON.stringify(entry), /example\.invalid|JVBER|base64|iVBOR/);
+  const source = new SessionSource({api:{claudeMessages:async () => [message]}});
+  const page = await source.page('claude', C1);
+  assert.deepEqual(page.entries[0].files.map(f => [f.name, !!f.src]), [['이미지 1.png', true], ['이미지 2', false], ['설계.pdf', false]]);
+  assert.doesNotMatch(JSON.stringify(source.history.get(C1)), /base64|iVBOR/);
+  assert.equal(page.entries[0].files[2].documentRef.blockIndex, 3);
+
+});
+
+test('Codex 지난 대화 → 기록 줄: 내 말, 명령·MCP·파일 수정, 답, 이어 넣은 말, 멈춘·실패한 차례', () => {
+  const turns = [
+    { id: 'T1', status: 'completed', startedAt: 1700000000, items: [
+      { type: 'userMessage', id: 'i1', content: [{ type: 'text', text: '빌드 깨진 곳 찾아 줘', text_elements: [] }] },
+      { type: 'reasoning', id: 'i2', summary: ['로그를 본다'], content: [] },
+      { type: 'commandExecution', id: 'i3', command: 'npm run build', status: 'completed', exitCode: 1, aggregatedOutput: 'error TS1' },
+      { type: 'mcpToolCall', id: 'i4', server: 'jira', tool: 'search', arguments: { q: 'build' }, status: 'failed', error: null, result: { content: [{ type: 'text', text: '없음' }] } },
+      { type: 'fileChange', id: 'i5', status: 'completed', changes: [{ path: '/work/src/a.ts', kind: { type: 'update' }, diff: '-old\n+new' }] },
+      { type: 'agentMessage', id: 'i6', text: '중간 설명' },
+      { type: 'userMessage', id: 'i7', content: [{ type: 'text', text: '타입도 봐 줘' }] },
+      { type: 'agentMessage', id: 'i8', text: '고쳤어요.' },
+    ] },
+    { id: 'T2', status: 'interrupted', startedAt: 1700000100, items: [{ type: 'userMessage', id: 'j1', content: [{ type: 'localImage', path: '/tmp/x.png' }] }] },
+    { id: 'T3', status: 'failed', startedAt: 1700000200, error: { message: '한도 초과' }, items: [{ type: 'userMessage', id: 'k1', content: [{ type: 'text', text: '다시' }] }] },
+  ];
+  const out = codexHistory(turns);
+  assert.deepEqual(out.map((e) => e.type), ['me', 'ai', 'me', 'ai', 'me', 'error', 'me', 'error']);
+  assert.equal(out[0].at, new Date(1700000000000).toISOString());
+  const reply = out[1];
+  assert.equal(reply.text, '중간 설명');
+  // 생각 요약(reasoning summary)은 그 자리에 접힌 생각 칸으로. 예전에는 지난 대화에서 뺐습니다.
+  assert.deepEqual(reply.parts.map((p) => p.kind), ['thinking', 'tool', 'tool', 'diff']);
+  assert.deepEqual([reply.parts[0].text, reply.parts[0].done, reply.parts[0].past], ['로그를 본다', true, true]);
+  assert.deepEqual([reply.parts[1].tool, reply.parts[1].status, reply.parts[1].output], ['command', 'error', 'error TS1']);
+  assert.deepEqual([reply.parts[2].tool, reply.parts[2].status], ['mcp', 'error']);
+  assert.deepEqual([reply.parts[3].file, reply.parts[3].path, reply.parts[3].status], ['a.ts', '/work/src/a.ts', 'done']);
+  assert.equal(out[2].text, '타입도 봐 줘');
+  assert.equal(out[3].text, '고쳤어요.');
+  assert.notEqual(out[1].id, out[3].id);
+  assert.equal(out[4].text, '');
+  assert.equal(out[4].files[0].name, 'x.png');
+  assert.equal(out[5].stopped, true);
+  assert.match(out[7].text, /작업을 끝내지 못했어요\. 한도 초과/);
+  // cutAt 뒤에 시작한 차례는 뺌
+  assert.deepEqual(codexHistory(turns, { cutAt: 1700000050000 }).map((e) => e.type), ['me', 'ai', 'me', 'ai']);
+});
+
+test('지난 생각: 빈 생각(서명만)·가린 생각·보조 AI 생각은 칸을 만들지 않고, Codex 는 항목 시각으로 걸린 시간을 보입니다', () => {
+  const claude = claudeHistory([
+    cMsg('user', 'u1', '봐 줘'),
+    cMsg('assistant', 'a1', [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'redacted_thinking', data: 'x' }, { type: 'thinking', thinking: '  ' }]),
+    cMsg('assistant', 'a2', [{ type: 'thinking', thinking: '보조 생각' }], { parent_tool_use_id: 'toolu_9' }),
+    cMsg('assistant', 'a3', [{ type: 'thinking', thinking: '먼저 본다' }, { type: 'text', text: '다 봤어요.' }]),
+  ]);
+  assert.deepEqual(claude[1].parts.map((p) => [p.kind, p.text]), [['thinking', '먼저 본다']]);
+  assert.equal(claude[1].text, '다 봤어요.');
+  assert.doesNotMatch(JSON.stringify(claude), /보조 생각|sig/);
+  const [, reply] = codexHistory([{ id: 'T', status: 'completed', startedAt: 1700000000, items: [
+    { type: 'userMessage', id: 'q', content: [{ type: 'text', text: '고쳐 줘' }] },
+    { type: 'reasoning', id: 'r0', summary: [], content: ['원래 추론'] },
+    { type: 'reasoning', id: 'r1', summary: ['**찾기**', '로그를 본다'], content: ['원래 추론'], startedAtMs: 1700000001000, completedAtMs: 1700000013400 },
+    { type: 'agentMessage', id: 'g', text: '고쳤어요.' },
+  ] }]);
+  assert.deepEqual(reply.parts.map((p) => [p.kind, p.text, p.ms, p.past]), [['thinking', '**찾기**\n\n로그를 본다', 12400, undefined]]);
+  assert.equal(reply.text, '고쳤어요.');
+  assert.doesNotMatch(JSON.stringify(reply), /원래 추론/);
+});
+
+test('읽어 두는 곳: 못 쓰는 AI 는 읽지 않고, 한쪽이 실패해도 다른 쪽은 보이고, Claude 지난 대화는 뒤에서부터 쪽으로, Codex 는 플랫폼의 쪽 그대로', async () => {
+  const many = Array.from({ length: 70 }, (_, i) => cMsg(i % 2 ? 'assistant' : 'user', `m${i}`, i % 2 ? [{ type: 'text', text: `답 ${i}` }] : `말 ${i}`));
+  const calls = [];
+  const api = {
+    listClaude: async (o) => { calls.push(['listClaude', o.limit || 0]); return [{ sessionId: C1, summary: '하나', cwd: '/a', lastModified: 10 }]; },
+    claudeMessages: async (id, dir) => { calls.push(['claudeMessages', id, dir]); return many; },
+    claudeInfo: async () => ({ cwd: '/from-info' }),
+    listCodex: async () => { throw new Error('Codex가 답하지 않아요'); },
+    codexThread: async () => ({ cwd: '/x' }),
+    codexTurns: async (id, o) => { calls.push(['codexTurns', id, o.cursor]); return { turns: [{ id: 'T', status: 'completed', startedAt: 1, items: [{ type: 'userMessage', id: 'q', content: [{ type: 'text', text: o.cursor ? '앞쪽' : '뒤쪽' }] }] }], cursor: o.cursor ? null : 'next-1' }; },
+    claudeElsewhere: async () => [C1],
+  };
+  let ok = { claude: true, codex: true };
+  const src = new SessionSource({ api, available: (ai) => ok[ai] });
+  const r = await src.refresh();
+  assert.deepEqual(r.claude.map((x) => x.id), [C1]);
+  assert.deepEqual(r.codex, []);
+  assert.match(r.errors.codex, /Codex가 답하지 않아요/);
+  assert.equal(r.errors.claude, '');
+  assert.deepEqual([...r.elsewhere], [`claude:${C1}`]);
+  assert.equal(await src.cwdOf('claude', C1), '/a'); // 목록이 아는 폴더
+  assert.equal(await src.cwdOf('claude', C2), '/from-info'); // 목록에 없으면 하나만 물어봄
+  // Claude: 최근 쪽부터, cursor 로 앞쪽
+  const p1 = await src.page('claude', C1, {});
+  assert.equal(p1.entries.length, HISTORY_PAGE);
+  assert.equal(p1.entries.at(-1).text, '답 69');
+  const p2 = await src.page('claude', C1, { cursor: p1.cursor });
+  assert.equal(p2.entries.at(-1).text, '답 39');
+  const p3 = await src.page('claude', C1, { cursor: p2.cursor });
+  assert.deepEqual([p3.entries.length, p3.cursor, p3.entries[0].text], [10, null, '말 0']);
+  assert.equal(calls.filter((c) => c[0] === 'claudeMessages').length, 1, '앞쪽을 읽을 때 세션 파일을 다시 읽지 않음');
+  assert.deepEqual(calls.find((c) => c[0] === 'claudeMessages'), ['claudeMessages', C1, '/a']);
+  // Codex: 플랫폼이 준 자리 그대로
+  const q1 = await src.page('codex', X1, {});
+  assert.deepEqual([q1.entries[0].text, q1.cursor], ['뒤쪽', 'next-1']);
+  assert.equal((await src.page('codex', X1, { cursor: q1.cursor })).cursor, null);
+  // 못 쓰는 AI 는 읽지 않음
+  ok = { claude: false, codex: false };
+  calls.length = 0;
+  const none = await src.refresh();
+  assert.deepEqual([none.claude, none.codex, calls], [[], [], []]);
+});
+
+test('세션이 많으면 최근 것만 먼저 읽어 보이고 전체는 뒤에서 읽어 알립니다', async () => {
+  const all = Array.from({ length: 450 }, (_, i) => ({ sessionId: `${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`, summary: `세션 ${i}`, cwd: `/w/${i % 7}`, lastModified: 10000 - i }));
+  let changed = 0;
+  const src = new SessionSource({ api: { listClaude: async (o) => { if (!o.limit) await new Promise((ok) => setTimeout(ok, 20)); return o.limit ? all.slice(0, o.limit) : all; }, listCodex: async () => [] }, onChange: () => { changed += 1; } });
+  const first = await src.refresh();
+  assert.equal(first.claude.length, 200);
+  assert.equal(first.partial, true);
+  await src.loading.claudeFull;
+  assert.equal(changed, 1);
+  const again = await src.refresh();
+  assert.equal(again.claude.length, 450);
+  assert.equal(again.partial, false);
+  assert.equal(again.claude[0].name, '세션 0');
+});
+
+test('다른 Claude Code 가 열어 둔 세션: sessions/<pid>.json 을 읽고, 살아 있는 프로세스이면서 ohabout 이 띄운 것이 아닌 것만', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ohabout-claude-sessions-'));
+  writeFileSync(join(dir, '100.json'), JSON.stringify({ pid: 100, sessionId: C1 }));
+  writeFileSync(join(dir, '200.json'), JSON.stringify({ pid: 200, sessionId: C2 }));
+  writeFileSync(join(dir, '300.json'), JSON.stringify({ pid: 300, sessionId: 'dead' }));
+  writeFileSync(join(dir, '400.json'), '{ 쓰는 중');
+  writeFileSync(join(dir, 'note.txt'), 'x');
+  assert.deepEqual(claudeOpenElsewhere({ dir, alive: (pid) => pid !== 300, skip: (pid) => pid === 200 }), [C1]);
+  assert.deepEqual(claudeOpenElsewhere({ dir: join(dir, 'none') }), []); // 읽지 못하면 "모름"
+});

@@ -1,0 +1,242 @@
+// 화면 곳곳에서 같이 쓰는 이름표와 날짜·문장 다듬기
+import { splitUrlTail } from './externalLink.js';
+import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isChatPlatform, platformName } from '../../electron/agentPlatforms.mjs';
+import { withJosa } from '../../core/botName.mjs';
+import { josa as roomJosa, latinFinal } from '../../core/roomTerms.mjs';
+
+export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타'];
+
+// 채널의 내 AI(claude·codex·none)와 홈 세션의 에이전트 플랫폼(electron/agentPlatforms.mjs, 예: cursor → 'Cursor')의 이름표.
+// Claude·Codex 는 예전 이름(짧은 'Claude')을 그대로 두고, 나머지 플랫폼은 플랫폼 목록의 이름을 씁니다.
+// 프로토타입이 없는 표예요: 'constructor' 같은 id 로 찾아도 함수 글이 나오지 않게(이름표는 aiLabelOf 로 찾음).
+export const AI_LABEL = Object.assign(Object.create(null), {
+  ...Object.fromEntries(AGENT_PLATFORMS.map((p) => [p.id, p.label])),
+  claude: 'Claude', codex: 'Codex', none: '봇 쉬기',
+});
+/** AI id 의 이름표(표에 있는 것만, Object.hasOwn). 모르는 id 는 ''. */
+export const aiLabelOf = (ai) => (typeof ai === 'string' && Object.hasOwn(AI_LABEL, ai) ? AI_LABEL[ai] : '');
+export const AI_STATUS = { online: '켜져 있음', busy: '조사 중', offline: '꺼져 있음' };
+export const providerDisplayName = (ai) => aiLabelOf(ai) || platformName(ai);
+/** 에이전트 대화에서 부르는 에이전트 이름: 설정 › 에이전트 연결과 같은 이름(claude → 'Claude Code'). 모르면 ''. */
+export const agentLabel = (ai) => AGENT_PLATFORMS.find((p) => p.id === ai)?.label || aiLabelOf(ai);
+/**
+ * 채널의 내 AI 로 고를 수 있는 에이전트(정해 둔 플랫폼 순서): 대화로 쓰는 플랫폼(Claude·Codex·ACP) 가운데 이 Mac 에서 연결한 것(설정 › 에이전트 연결).
+ * 모든 플랫폼이 같은 규칙이에요. 확인 결과가 아직 없으면(check 없음) 빈 목록이에요.
+ */
+export const aiChoices = (check) => CHAT_PLATFORM_IDS.filter((id) => check?.[id]?.connected === true);
+// ohabout 의 업무 제안·진행·결과 흐름을 쓰는 에이전트(Claude·Codex 와 ACP 에이전트: 실행은 orchestrator.runAi 가 나눔)
+export const supportsAgentWork = (ai) => isChatPlatform(ai);
+export const MAX_QUESTION_TARGETS = 10;
+export const MSG_LIMIT = 20000; // 메시지 한 건의 글자 수 한도(서버와 같은 값)
+export const num = (n) => Number(n || 0).toLocaleString('ko-KR');
+
+// 같은 이름을 쓰는 사람이 둘 이상이면 메일 앞부분으로 구분해 보여 줍니다(이름만으로는 누구인지 알 수 없으므로).
+// people: 이름(name)이 든 목록. 같은 사람이 두 번 들어 있어도 되게 번호(userId 또는 id)로 한 번만 셉니다.
+export function dupNameSet(people) {
+  const ids = new Map();
+  for (const p of people || []) {
+    if (!p?.name) continue;
+    const set = ids.get(p.name) || new Set();
+    set.add(p.userId ?? p.id ?? p.email ?? set.size);
+    ids.set(p.name, set);
+  }
+  return new Set([...ids].filter(([, set]) => set.size > 1).map(([name]) => name));
+}
+export const mailId = (email) => String(email || '').split('@')[0];
+// 이름이 겹칠 때만 메일 앞부분을 돌려줍니다. 겹치지 않으면 빈 글자.
+export const nameHint = (person, dups) => (person?.name && dups?.has(person.name) ? mailId(person.email) : '');
+export const FILE_MAX = 20 * 1024 * 1024; // 첨부 파일 하나의 크기 한도(서버와 같은 값)
+export const FILES_PER_MESSAGE = 5;
+export const fileSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`);
+
+// 메시지에 달 수 있는 반응(서버와 같은 목록)
+export const REACTIONS = ['👍', '✅', '👀', '🙏', '❤️', '😄', '🎉', '🤔'];
+
+// 글에 든 http(s) 주소를 앞에서부터 두 개까지 찾습니다(코드 안의 주소는 빼고). 링크 미리보기에 씁니다.
+// 끝의 문장부호·조사·짝 없는 ')' 는 본문 링크와 같은 규칙(externalLink.js splitUrlTail)으로 뗍니다("…/ABC-123를" → "…/ABC-123").
+// max: 찾을 개수(판정 반영 확인은 주소를 모두 봅니다. lib/reflectCheck.js).
+export function linksOf(text, max = 2) {
+  const plain = String(text || '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  const out = [];
+  for (const m of plain.matchAll(/https?:\/\/[^\s<>\]"']+/g)) {
+    const { url } = splitUrlTail(m[0]);
+    if (!/^https?:\/\/[^/?#]/.test(url)) continue;
+    if (!out.includes(url)) out.push(url);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export const DECISION_KIND = { tech: '기술 검토', review: '의견 검토' };
+const OUTCOME = {
+  tech: { approve: '가능', conditional: '조건부 가능', reject: '불가' },
+  review: { approve: '동의', conditional: '조건부 동의', reject: '반대' },
+};
+export const outcomeLabel = (kind, outcome) => (OUTCOME[kind] || OUTCOME.tech)[outcome] || outcome;
+export const OUTCOME_TONE = { approve: 'ok', conditional: 'warn', reject: 'danger' };
+
+// 받침에 따라 조사를 고릅니다. josa('가능', '으로', '로') → '으로'
+// 받침 판단(한글·영문·숫자)은 core/roomTerms.mjs 의 josa 한 곳에서 해요(폰·메인과 같은 규칙). 영문 받침 짐작은 그 파일의 latinFinal.
+export { latinFinal };
+// 받침을 짐작할 수 없는 끝 글자(기호 등)는 예전처럼 받침 있는 쪽을 골라요(core 는 '을(를)'처럼 둘을 적음).
+export const josa = (word, withFinal, without) => { const j = roomJosa(word, `${withFinal}/${without}`); return j.includes('(') ? withFinal : j; };
+/** 이 Mac 에서 그 플랫폼을 쓸 수 없을 때의 안내(이름 뒤 조사는 받침대로). 이름이 없으면 "봇 플랫폼". */
+export const cantUseText = (name, tail) => { const n = name || '봇 플랫폼'; return `이 Mac에서 ${n}${josa(n, '을', '를')} 사용할 수 없어 ${tail}`; };
+
+// 주격 조사 '이'·'가': 한글은 받침으로, 영문 이름은 끝소리로(Cursor·Codex→가, Copilot·Grok·Devin→이), 숫자는 읽는 소리로(2→가, 3→이) 정해요.
+export function subjectJosa(word) {
+  const last = String(word || '').trim().slice(-2);
+  const ch = last.slice(-1);
+  const code = ch.charCodeAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 ? '이' : '가';
+  if (/[a-z]/i.test(ch)) return /[lmnkt]$|ng$/i.test(last) ? '이' : '가';
+  if (/[0-9]/.test(ch)) return '2459'.includes(ch) ? '가' : '이';
+  return '이(가)';
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+
+// 지운 메시지 자리의 문구: 내가 지웠으면 "내가", 아니면 지운 사람 이름. 시각이 있으면 붙입니다.
+export function deletedLine(authorName, mine, when) {
+  return `${mine ? '내가' : `${authorName} 님이`} 삭제한 메시지예요.${when ? ` · ${when}` : ''}`;
+}
+
+export function clock(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`;
+}
+
+function dayDiff(iso) {
+  const d = new Date(iso);
+  const t = new Date();
+  return Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+}
+
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+export function dayLabel(iso) {
+  const d = new Date(iso);
+  const diff = dayDiff(iso);
+  if (diff === 0) return '오늘';
+  if (diff === 1) return '어제';
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}년 `;
+  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일`;
+}
+
+// 목록에 쓰는 짧은 시각
+export function shortWhen(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const diff = dayDiff(iso);
+  if (diff === 0) return clock(iso);
+  if (diff === 1) return '어제';
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+// 날짜와 시각을 함께: "오늘 오후 3:20", "어제 오전 9:05", "11월 9일 오후 3:20"
+export function whenText(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const diff = dayDiff(iso);
+  if (diff === 0) return `오늘 ${clock(iso)}`;
+  if (diff === 1) return `어제 ${clock(iso)}`;
+  if (diff === -1) return `내일 ${clock(iso)}`;
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}년 `;
+  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 ${clock(iso)}`;
+}
+
+// 정해진 날짜(릴리스 날짜·말풍선의 정확한 시각): "11월 21일", 올해가 아니면 "2025년 11월 9일".
+// time 이면 시각을 붙이고(초 없음, clock 모양), full 이면 늘 연도와 요일까지: "2026년 11월 21일 토요일 오후 3:20".
+// 'YYYY-MM-DD' 는 그 날짜 그대로(현지 자정) 읽습니다.
+export function dateText(value, { time = false, full = false } = {}) {
+  if (!value) return '';
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+  const d = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const year = full || d.getFullYear() !== new Date().getFullYear() ? `${d.getFullYear()}년 ` : '';
+  const week = full ? ` ${WEEK[d.getDay()]}요일` : '';
+  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일${week}${time ? ` ${clock(d)}` : ''}`;
+}
+
+export const initial = (name) => Array.from(String(name || '?').trim())[0] || '?';
+
+/**
+ * 얼굴 묶음처럼 여러 사람의 아바타를 나란히 놓을 때 쓸 글자: 첫 글자가 겹치는 사람은 구분되는 글자를 씁니다
+ * (점검: '회사 관리자'·'회사 서브 관리자'·'회사 직원'이 모두 '회'로 보였음). 이름이 여러 낱말이면 서로 다른 낱말의 첫 글자를 고르고, 아니면 둘째 글자.
+ * @returns {Map<string, string>} 이름 → 글자
+ */
+export function distinctInitials(names) {
+  const list = [...new Set((names || []).map((n) => String(n || '').trim()).filter(Boolean))];
+  const count = new Map();
+  for (const n of list) count.set(initial(n), (count.get(initial(n)) || 0) + 1);
+  const out = new Map();
+  for (const n of list) {
+    if (count.get(initial(n)) < 2) { out.set(n, initial(n)); continue; }
+    const words = n.split(/\s+/);
+    // 같은 첫 글자를 쓰는 다른 사람의 이름에 없는 낱말의 첫 글자(예: '회사 서브 관리자' → '서'). 없으면 둘째 낱말, 그것도 없으면 둘째 글자.
+    const others = list.filter((x) => x !== n && initial(x) === initial(n));
+    const inOthers = (w) => others.some((x) => x.split(/\s+/).includes(w));
+    const word = words.slice(1).find((w) => w && !inOthers(w)) || words.slice(1).find(Boolean);
+    out.set(n, word ? initial(word) : Array.from(n)[1] || initial(n));
+  }
+  return out;
+}
+
+// 사람마다 아바타 색을 고정합니다(여섯 가지 차분한 색 가운데 하나).
+export const toneOf = (id) => `tone-${(Number(id) || 0) % 6}`;
+
+// "질문을 조사하는 중" → "질문을 조사하고 있어요"
+export function progressText(label) {
+  const t = String(label || '').trim();
+  if (!t) return '일하고 있어요';
+  if (/는 중$/.test(t)) return t.replace(/는 중$/, '고 있어요');
+  if (/ 중$/.test(t)) return t.replace(/ 중$/, '하고 있어요');
+  return t;
+}
+
+/**
+ * 진행 줄 옆 짧은 글: 원칙 8절 '~하는 중'. "생각하고 있어요" → "생각하는 중", "파일을 만들고 있어요" → "파일을 만드는 중".
+ * 이미 짧은 글("처리하는 중")이나 다른 문장("다른 대화가 끝난 뒤 시작해요")은 그대로 둬요.
+ */
+export function doingText(text) {
+  return String(text || '').trim().replace(/([가-힣])고 있어요/g, (_, ch) => {
+    const code = ch.charCodeAt(0) - 0xac00;
+    // ㄹ 받침 줄기는 ㄹ 이 빠져요(만들 → 만드는, 열 → 여는).
+    const stem = code % 28 === 8 ? String.fromCharCode(ch.charCodeAt(0) - 8) : ch;
+    return `${stem}는 중`;
+  });
+}
+/** 에이전트 대화의 '지금 하는 일' 한 줄: 엔진이 알린 단계가 있으면 그것만, 없으면 요청의 이름("처리하는 중"). 둘을 이어 붙이지 않아요. */
+export function activityLine(activity) {
+  return doingText(activity?.progress || activity?.label) || '일하는 중';
+}
+/**
+ * 에이전트 대화의 조종 줄([중지] 옆) 글과 모양. 답의 첫 조각이 오기 전(empty)에는 이 줄이 그 대화의 유일한 '하는 중' 표시라 반짝 글씨로 두고,
+ * 엔진이 알린 단계가 없으면 "준비하는 중"이라고 써요(요청 이름 "처리하는 중"과 빈 칸의 "준비하는 중"이 두 줄로 겹쳐 보이던 것을 하나로).
+ * 조각이 생긴 뒤에는 정지 글로 지금 하는 일만 적어요. → { text, shimmer }
+ */
+export function liveLine(activity, empty = false) {
+  if (empty) return { text: activity?.progress ? activityLine(activity) : '준비하는 중', shimmer: true };
+  return { text: activityLine(activity), shimmer: false };
+}
+
+// 이 Mac 에서 AI 를 쓸 수 있는지와, 못 쓸 때 무엇을 하면 되는지(text 는 칩에 들어가는 짧은 명사형, help 는 해요체 문장: docs/glossary.md '짧은 상태 표시')
+/** 내 AI 창 머리글에서 이 방의 AI 를 바꿀 수 없는 까닭. 바꿀 수 있으면 ''(일하는 중·승인 대기·줄 선 요청이 다른 AI 로 넘어가지 않게). */
+export function aiSwitchBlock({ working = false, pendingApproval = false, queued = 0 } = {}) {
+  if (pendingApproval) return '승인을 기다리는 요청이 있어요. 승인하거나 거절한 뒤에 바꿀 수 있어요.';
+  if (working) return '작업 공간에서 일하는 중이에요. 끝나거나 멈춘 뒤에 바꿀 수 있어요.';
+  if (queued > 0) return '대기 중인 요청이 있어요. 보내거나 취소한 뒤에 바꿀 수 있어요.';
+  return '';
+}
+
+export function aiCheckLabel(info, name = '플랫폼') {
+  if (!info) return { text: '확인 중', tone: 'idle', ok: true, pending: true };
+  if (info.connected === false) return { text: '연결 안 됨', tone: 'idle', ok: false, help: '설정 › 에이전트 연결에서 연결해 주세요.' };
+  if (!info.available) return { text: '설치 필요', tone: 'idle', ok: false, help: `${withJosa(name, '을를')} 찾지 못했어요. 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.` };
+  // login: 이 Mac 의 ${name} 에 로그인하게 [로그인] 단추를 보입니다(터미널에서 로그인 명령을 엶). 끝나고 앱으로 돌아오면 저절로 다시 확인합니다.
+  if (info.login === 'needed') return { text: '로그인 필요', tone: 'warn', ok: false, login: true, help: `${name}에 로그인되어 있지 않아요. ‘로그인’을 눌러 터미널에서 로그인해 주세요.` };
+  if (info.login === 'unknown') return { text: '로그인 확인 불가', tone: 'warn', ok: true, login: true, help: `사용할 수는 있어요. 답이 오지 않으면 ‘로그인’을 눌러 다시 로그인해 주세요.` };
+  return { text: '사용 가능', tone: 'ok', ok: true };
+}

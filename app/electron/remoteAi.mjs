@@ -1,0 +1,730 @@
+// 원격 내 AI 의 Mac 쪽 실행기(docs/remote-ai.md): 같은 사용자의 폰이 방 서버를 거쳐 보낸 요청을 받아, 이 Mac 의 기존 실행 경로(홈 대화·채널의 내 AI·승인)로
+// 처리하고, 결과와 진행(스트리밍·도구 활동·끝·오류·승인 요청)을 폰으로 돌려보냅니다. 서버는 중계만 하고 내용은 모릅니다(app/core/remote.mjs 로 자기 잠금).
+//
+// 지키는 것
+//   · "폰에서 내 AI 쓰기"(prefs.remoteAi, 기본 켜짐)가 꺼져 있으면 모든 요청을 거절하고 이벤트도 보내지 않습니다.
+//   · 폰의 승인은 "폰에서도 승인 받기"(prefs.remoteApprovals, 기본 켜짐)가 켜져 있을 때만 받습니다. 꺼져 있으면 폰에는 "Mac 에서 승인이 필요해요"만 갑니다.
+//     폰에서 고를 수 있는 답은 한 번 허용·거절(계획은 승인 뒤 방식, 되묻는 선택지는 글자)뿐입니다. "계속 허용"·"다시 묻지 않기"는 권한을 넓히는 설정이라 Mac 에서만 고릅니다.
+//     한쪽에서 답하면 Mac 의 대기 목록에서 빠지므로(먼저 온 답 하나만 반영) 다른 쪽의 같은 요청은 닫힙니다.
+//   · 요청 종류는 정해 둔 것(OPS)만 받습니다. 설정·보안·폴더 권한을 바꾸는 요청은 없습니다. 폴더는 Mac 에서 이미 확인한 것만 씁니다(실행부 deps 가 확인).
+//   · 앱 기록(appLog)에는 요청 종류만 남기고 내용은 남기지 않습니다.
+//   · 받은 요청은 방향(폰 → Mac)·시각(±5분)·번호(처음 보는 것)를 확인한 것만 처리합니다.
+// Electron 을 쓰지 않습니다(시험: test/remoteAi.test.mjs). 실제 실행은 main.mjs 가 넘기는 deps 가 합니다.
+import { isChatPlatform } from './agentPlatforms.mjs';
+import { changedFiles, entryParts, nestParts, runSummary } from '../src/lib/aiParts.js';
+import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
+import * as appLog from './appLog.mjs';
+import { thisRoom } from '../core/roomTerms.mjs';
+
+const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
+export const REMOTE_OPS = ['info', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep'];
+const OPS = new Set(REMOTE_OPS);
+const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
+const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
+const TEXT_MAX = 100000; // 보낼 글
+const IMAGE_MAX = 128 * 1024; // 폰에서 보내는 작은 그림(푼 바이트). base64 를 다시 잠가 base64 로 실으므로 body 상한(256KB) 안에 들게 작게 둠
+const DETAIL_MAX = 100000; // 폰에 보이는 승인 내용(넘으면 폰에서는 답하지 못하고 Mac 에서 답함)
+const PAGE_BUDGET = 120000; // 기록 한 쪽에 싣는 글자 수(여러 줄이 나눠 씀)
+const LOG_PAGE = 30;
+const SID = /^[0-9a-f]{24}$/;
+// 서비스 봇 실행 기록(svcBots.runLog): 원격 한 번(잠근 body 256KB)에 들게 나눠 보내요(ai.image 처럼 Mac 이 줄여서 줌).
+// 첫 쪽(part 0)은 단계·상태 같은 짧은 값만, 다음 쪽부터 결과 글을 RUN_LOG_PART 글자씩(한글 3바이트 × 4/3 base64 → 160KB 안).
+// 결과 글은 RUN_LOG_TEXT_MAX 글자까지(넘으면 cut), 서버의 10초 4MB 한도 안에서 폰이 한 쪽씩 차례로 받아요.
+export const RUN_LOG_PART = 40000;
+export const RUN_LOG_TEXT_MAX = 400000;
+const RUN_LOG_STEPS = 100;
+const SOLO_KEY = /^[a-z]+:[A-Za-z0-9._:-]{1,200}$/;
+
+const refuse = (code, message) => Object.assign(new Error(message), { code, remote: true });
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+/** 범위(조정부의 방 번호·홈 대화 이름) → 폰에 보이는 모양 */
+export function scopeOf(scope) {
+  if (typeof scope === 'string') return { kind: 'solo', key: scope };
+  if (Number.isSafeInteger(scope) && scope > 0) return { kind: 'room', roomId: scope };
+  return null;
+}
+const keyOf = (scope) => (typeof scope === 'string' ? scope : `room:${scope}`);
+
+function soloKeyArg(v) {
+  if (typeof v !== 'string' || !SOLO_KEY.test(v)) throw refuse('bad_request', '작업 번호가 맞지 않아요.');
+  return v;
+}
+function roomArg(v) {
+  if (!Number.isSafeInteger(v) || v <= 0) throw refuse('bad_request', '채널·다이렉트 메시지 번호가 맞지 않아요.');
+  return v;
+}
+function textArg(v) {
+  if (typeof v !== 'string' || !v.trim()) throw refuse('bad_request', '보낼 내용이 비어 있어요.');
+  if (v.length > TEXT_MAX) throw refuse('bad_request', '보낼 글이 너무 길어요.');
+  return v;
+}
+// 작은 그림: { name, data(base64) }. 실제로 그림인지는 실행부가 내용으로 다시 봅니다(aiFiles.stage 의 sniffImage).
+function imageArg(v) {
+  if (v === undefined || v === null) return null;
+  if (!v || typeof v !== 'object' || typeof v.data !== 'string' || !/^[A-Za-z0-9+/_-]+=*$/.test(v.data)) throw refuse('bad_request', '그림 모양이 맞지 않아요.');
+  const bytes = Buffer.from(v.data, 'base64');
+  if (!bytes.length || bytes.length > IMAGE_MAX) throw refuse('too_big', '폰에서는 128KB 이하의 그림만 보낼 수 있어요.');
+  return { name: str(v.name, 200) || '그림', bytes };
+}
+
+/**
+ * 작업 공간 열기·[시작]·[넘기기]에 폰이 함께 보낸 폴더(3b 검토 F9): 없으면 undefined, 있으면 모양만 보고 Mac 이 remoteFolder() 로 다시 판단해요.
+ * ''는 기본 작업 폴더예요(새 홈 대화와 같은 뜻).
+ */
+export function folderArg(v) {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'string' || v.length > 4096 || /[\u0000-\u001f]/.test(v)) throw refuse('bad_request', '폴더가 맞지 않아요.');
+  return v;
+}
+
+/**
+ * 폰이 고른 새 홈 대화의 폴더를 정합니다: 이 Mac 에서 이미 확인한 폴더만(최근 쓴 폴더·기본 작업 폴더). 새 폴더 권한은 주지 않습니다.
+ * folder: ''(기본 작업 폴더) · 경로(최근 쓴 폴더에 있어야 함)
+ * @returns {{ cwd: string }}
+ */
+export function remoteFolder(folder, { recentFolders = [], defaultFolder = '', confirmed = () => false, exists = () => false } = {}) {
+  if (typeof folder !== 'string') throw refuse('bad_request', '폴더가 맞지 않아요.');
+  const cwd = folder === '' ? defaultFolder : folder;
+  const known = folder === '' ? !!cwd : recentFolders.includes(cwd);
+  if (!known || !exists(cwd) || !confirmed(cwd)) throw refuse('folder_unconfirmed', 'Mac에서 이미 사용한 폴더만 폰에서 선택할 수 있어요.');
+  return { cwd };
+}
+
+/**
+ * 폰이 고른 작업 공간 폴더를 이 대화에 연결해도 되는지(3b 검토 F9·G1, 순수). 새 홈 대화와 같은 목록·검사(remoteFolder)를 거치고,
+ * 위험 수준(risk(cwd): folderRisk)이 ok 인 폴더만 받아요(warn 은 Mac 의 확인 창에서만 연결). 쓸 수 있는 폴더가 이미 있는 대화는 바꾸지 않아요.
+ * current: { folder, ok } 지금 대화의 폴더와 쓸 수 있는지 → { cwd, same } (same: 이미 그 폴더)
+ */
+// dm: 폴더를 연결할 방의 종류(room.dm, 모르면 null → 종류 없는 말, core/roomTerms.mjs)
+export function roomFolderFor(folder, { current = {}, risk = () => ({ level: 'ok' }), macOnly = 'Mac에서 연결해 주세요.', dm = null, ...known } = {}) {
+  const { cwd } = remoteFolder(folder, known);
+  const r = risk(cwd) || { level: 'block', reason: '폴더를 확인하지 못했어요.' };
+  if (r.level === 'block') throw refuse('folder_unconfirmed', r.reason || '이 폴더는 선택할 수 없어요.');
+  if (r.level !== 'ok') throw refuse('folder_mac_only', macOnly);
+  if (current.folder && current.ok) {
+    if (current.folder === cwd) return { cwd, same: true };
+    throw refuse('folder_set', `${thisRoom(dm, '에는')} 이미 작업 폴더가 있어요. 폴더를 바꾸려면 Mac 에서 해 주세요.`);
+  }
+  return { cwd, same: false };
+}
+
+/** 스트리밍 조각 하나를 폰용으로 줄입니다(생각 글·도구 입력/출력·diff 본문은 싣지 않음). 모르는 종류는 null. */
+export function slimPart(part, { textMax = 40000 } = {}) {
+  if (!part || typeof part !== 'object' || typeof part.kind !== 'string') return null;
+  const id = String(part.id ?? '');
+  switch (part.kind) {
+    case 'text': { const t = String(part.text ?? ''); return { id, kind: 'text', text: t.length > textMax ? t.slice(-textMax) : t, ...(t.length > textMax ? { cut: true } : {}), ...(part.parent ? { sub: true } : {}) }; }
+    case 'thinking': return { id, kind: 'thinking', done: !!part.done };
+    // group(명령·읽기·찾기·웹…): 폰의 진행 줄이 Mac 과 같은 요약("명령을 실행하는 중", "파일 2개 읽음")을 쓰려면 필요합니다(빠져 있어 "도구를 쓰는 중"으로만 보였음).
+    // 결과 이미지는 참조만(폰이 ai.image 로 작은 그림을 받음), 명령은 종료 코드·걸린 시간까지(Mac 의 "종료 1 · 3.2초"와 같게)
+    case 'tool': return { id, kind: 'tool', tool: str(part.tool, 80), label: str(part.label, 80), target: str(part.target, 200), status: str(part.status, 20), ...(part.group ? { group: str(part.group, 20) } : {}), ...(part.sub ? { sub: true } : {}),
+      ...(Array.isArray(part.images) && part.images.length ? { images: part.images.slice(0, 8).map((x) => String(x?.ref || '')).filter((r) => IMAGE_REF.test(r)) } : {}),
+      ...(Number.isInteger(part.exit) ? { exit: part.exit } : {}), ...(Number(part.ms) > 0 ? { ms: Math.round(Number(part.ms)) } : {}) };
+    case 'diff': return { id, kind: 'diff', file: str(part.file, 200), added: Number(part.added) || 0, removed: Number(part.removed) || 0, status: str(part.status, 20), ...(part.created ? { created: true } : {}) };
+    case 'todo': return { id, kind: 'todo', items: (Array.isArray(part.items) ? part.items : []).slice(0, 50).map((x) => ({ text: str(x?.text, 300), status: str(x?.status, 20) })) };
+    case 'notice': return { id, kind: 'notice', tone: str(part.tone, 20), text: str(part.text, 1000) };
+    case 'question': return slimQuestion(part);
+    case 'approval': return { id, kind: 'approval', approvalId: part.approvalId, tool: str(part.tool, 80), summary: str(part.summary, 300), state: str(part.state, 20), expiresAt: part.expiresAt || null };
+    default: return null;
+  }
+}
+
+/** 질문 카드 조각 → 폰용(질문·보기·고른 답, 미리보기는 앞부분만). */
+function slimQuestion(part) {
+  const answers = part.answers && typeof part.answers === 'object' ? Object.fromEntries(Object.entries(part.answers).slice(0, 8).map(([k, v]) => [str(k, 2000), Array.isArray(v) ? v.slice(0, 20).map((x) => str(x, 500)) : str(v, 2000)])) : null;
+  return {
+    id: String(part.id ?? ''), kind: 'question', state: str(part.state, 20), title: str(part.title, 1000), answers,
+    questions: (Array.isArray(part.questions) ? part.questions : []).slice(0, 4).map((q) => ({ id: str(q?.id, 2000), header: str(q?.header, 60), question: str(q?.question, 2000), multi: !!q?.multi,
+      options: (Array.isArray(q?.options) ? q.options : []).slice(0, 8).map((o) => ({ label: str(o?.label, 200), ...(o?.description ? { description: str(o.description, 500) } : {}), ...(o?.preview ? { preview: str(o.preview, 1000) } : {}) })) })),
+  };
+}
+
+// 조정부의 바뀐 조각(change) 하나 → 폰용. 글 조각의 늘어난 뒷부분은 { from, add } 그대로, 생각 조각의 글은 버립니다.
+function slimChange(change) {
+  const part = change?.part;
+  if (!part) return null;
+  if (has(change, 'add')) {
+    if (part.kind === 'text') return { id: String(change.id), kind: 'text', from: Number(change.from) || 0, add: String(change.add ?? ''), ...(part.parent ? { sub: true } : {}) };
+    if (part.kind === 'thinking') return { id: String(change.id), kind: 'thinking', done: !!part.done };
+    return null;
+  }
+  return slimPart({ ...part, id: change.id });
+}
+
+const changedCount = (e) => { const n = changedFiles(entryParts(e), Array.isArray(e.changed) ? e.changed : []).files.length; return n ? { changed: n } : {}; };
+
+/** 기록 한 줄을 폰용으로(내 말·답·오류·알림 줄). cap: 글의 상한. */
+export function slimEntry(e, cap = 20000) {
+  if (!e || typeof e !== 'object') return null;
+  const text = String(e.text ?? '');
+  return {
+    id: String(e.id ?? ''), type: str(e.type, 20), text: text.slice(0, cap), ...(text.length > cap ? { cut: true } : {}),
+    ...(e.at ? { at: e.at } : {}), ...(e.stopped ? { stopped: true } : {}), ...(e.partial ? { partial: true } : {}),
+    ...(Number.isSafeInteger(e.questionId) ? { questionId: e.questionId } : {}),
+    ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image })) } : {}),
+    // 바뀐 파일 수: Mac 의 "파일 N개 바뀜" 카드와 같은 셈(고친 파일 조각 + 폴더 견주기, 경로마다 한 번). 예전에는 폴더 견주기만 세어 폰이 적게 보였어요(배포 전 확인 G).
+    ...changedCount(e),
+    ...(e.type === 'ai' ? workNote(e.parts) : {}),
+    // 도구 결과 이미지(참조만, 8개까지): 폰이 답 카드 아래에 작은 그림으로(ai.image)
+    ...(e.type === 'ai' && Array.isArray(e.parts) ? entryImages(e.parts) : {}),
+    // AI 가 물은 질문(읽기 전용 카드): 폰도 Mac 처럼 질문·보기·고른 답을 보입니다.
+    ...(e.type === 'ai' && Array.isArray(e.parts) && e.parts.some((p) => p?.kind === 'question') ? { questions: e.parts.filter((p) => p?.kind === 'question').slice(0, 4).map(slimQuestion) } : {}),
+    // 멈춘 줄(error·stopped)은 멈추기 전까지 쓴 답 글과 한 일 요약을 함께 보냅니다. 폰에서 멈추면 쓰던 답이 사라지고 빨간 한 줄만 남았음(실제 Codex 로 확인).
+    ...(e.type === 'error' && e.stopped && Array.isArray(e.parts) ? { ...workNote(e.parts), ...said(e.parts, cap) } : {}),
+    // 넘겨받은 요청(3b): 내 줄은 제목·요청한 사람·상태, 답 줄은 [방에 올리기]에 쓸 카드 여부·올린 글 번호. 넘긴 항목 전체(요청 글·인용)는 Mac 에만 둬요.
+    ...(e.handoff && typeof e.handoff === 'object' ? { handoff: {
+      title: str(e.handoff.title, 200), ...(e.type === 'me' ? { requester: str(e.handoff.requester, 120), state: str(e.handoff.state, 20),
+        ...(e.handoff.stalled === 'accepting' ? { stalled: 'accepting' } : {}), ...(e.handoff.closed ? { closed: str(e.handoff.closed, 40) } : {}) } : {}),
+      ...(Number.isSafeInteger(e.handoff.card) ? { card: e.handoff.card } : {}), ...(e.handoff.fromTask ? { fromTask: true } : {}),
+      ...(e.handoff.posted ? { posted: Number.isSafeInteger(e.handoff.posted) ? e.handoff.posted : true } : {}),
+    } } : {}),
+  };
+}
+function entryImages(parts) {
+  const refs = [...new Set(parts.flatMap((p) => (p?.kind === 'tool' && Array.isArray(p.images) ? p.images.map((x) => String(x?.ref || '')) : [])).filter((r) => IMAGE_REF.test(r)))].slice(0, 8);
+  return refs.length ? { images: refs } : {};
+}
+function said(parts, cap) {
+  const text = parts.filter((p) => p?.kind === 'text' && typeof p.text === 'string').map((p) => p.text.trim()).filter(Boolean).join('\n\n');
+  return text ? { said: text.slice(0, cap), ...(text.length > cap ? { cut: true } : {}) } : {};
+}
+
+/**
+ * 답 줄에 붙일 한 일 요약(Mac 의 접은 줄과 같은 글, src/lib/aiParts.js 의 runSummary): "파일 1개 읽음 · 명령 1개 실행함 · 파일 2개 고침".
+ * 다 끝난 조각(기록 줄의 parts)으로 Mac 이 만들어 보냅니다. 폰이 받은 진행 조각으로 세면 마지막 묶음보다 답 줄이 먼저 와 적게 셌습니다.
+ */
+function workNote(parts) {
+  const tools = (Array.isArray(parts) ? parts : []).filter((p) => p && (p.kind === 'tool' || p.kind === 'diff' || p.kind === 'approval'));
+  if (!tools.some((p) => p.kind !== 'approval')) return {};
+  const s = runSummary(nestParts(tools).top);
+  const note = [s.label, ...s.tail.map((t) => t.text)].filter(Boolean).join(' · ');
+  return note ? { note: str(note, 200) } : {};
+}
+const SHOWN = new Set(['me', 'ai', 'error', 'session', 'shell']);
+function slimPage(entries) {
+  const list = (Array.isArray(entries) ? entries : []).filter((e) => SHOWN.has(e?.type) && !e.rewound);
+  const cap = Math.max(1000, Math.floor(PAGE_BUDGET / Math.max(1, list.length)));
+  return list.map((e) => slimEntry(e, cap));
+}
+
+export class RemoteAi {
+  /**
+   * @param {object} o
+   * @param {(msg: object) => void} o.send 방 서버 소켓으로 보내기
+   * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array}|null)} o.me 내 열쇠(잠겨 있으면 null)
+   * @param {() => ({remoteAi:boolean, remoteApprovals:boolean})} o.prefs 두 스위치
+   * @param {object} o.deps 실제 실행(main.mjs): info·soloList·soloHistory·soloRecent·soloStart·soloSend·soloStop·roomAsk·roomLog·roomStop·
+   *   liveSnapshot·activity·approvalItems·approvalItem·respondApproval
+   */
+  constructor({ send, me, prefs, deps, log = appLog, now = Date.now, flushMs = FLUSH_MS, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) } }) {
+    this.sendFn = send;
+    this.meFn = me;
+    this.prefsFn = prefs;
+    this.deps = deps;
+    this.log = log;
+    this.now = now;
+    this.flushMs = flushMs;
+    this.timers = timers;
+    this.replay = new RemoteReplay({ now });
+    this.watchers = new Map(); // 범위 이름 → Map(폰 세션 번호 → 끝나는 시각)
+    this.wsAware = new Set(); // ws.* 요청을 보낸 폰(작업 공간 알림을 아는 새 폰)
+    this.buf = new Map(); // 범위 이름 → { scope, items, timer } 묶어 보낼 스트리밍 조각
+    this.lastPrefs = null;
+  }
+
+  prefs() {
+    const p = this.prefsFn() || {};
+    return { remoteAi: p.remoteAi !== false, remoteApprovals: p.remoteApprovals !== false };
+  }
+
+  /** 로그아웃·계정 바뀜: 보고 있던 범위와 묶어 둔 것, 받은 번호를 비웁니다. */
+  reset() {
+    for (const b of this.buf.values()) if (b.timer) this.timers.clear(b.timer);
+    if (this.soloTimer) { this.timers.clear(this.soloTimer); this.soloTimer = null; }
+    this.buf.clear();
+    this.watchers.clear();
+    this.wsAware.clear();
+    this.replay.clear();
+  }
+
+  // ---------- 보내기
+
+  // 이벤트·결과 하나를 내 공개 열쇠로 잠가 보냅니다. sid 가 있으면 그 폰에만, 없으면 내 모든 폰에(서버가 나눔).
+  emitTo(sid, value) {
+    const me = this.meFn();
+    if (!me) return false;
+    let sealed = sealToSelf(value, me, { dir: REMOTE_DIR.toPhone, at: this.now() });
+    if (sealed.body.length > REMOTE_BODY_MAX) {
+      this.log.warn('remote', `원격 응답이 너무 커서 보내지 않았어요: ${value?.ev || value?.t || ''}`);
+      if (value?.t !== 'result') return false;
+      sealed = sealToSelf({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: '내용이 너무 커서 폰으로 보내지 못했어요.' } }, me, { dir: REMOTE_DIR.toPhone, at: this.now() });
+    }
+    this.sendFn({ type: 'remote', id: sealed.id, ...(sid ? { toSid: sid } : {}), body: sealed.body });
+    return true;
+  }
+
+  event(sid, ev, data) {
+    return this.emitTo(sid, { t: 'event', ev, ...data });
+  }
+
+  // 그 범위를 보고 있는 폰들
+  watching(scope) {
+    const map = this.watchers.get(keyOf(scope));
+    if (!map) return [];
+    const t = this.now();
+    for (const [sid, until] of map) if (until < t) map.delete(sid);
+    if (!map.size) this.watchers.delete(keyOf(scope));
+    return [...map.keys()];
+  }
+
+  watch(sid, scope) {
+    if (!sid) return;
+    const k = keyOf(scope);
+    if (!this.watchers.has(k)) this.watchers.set(k, new Map());
+    this.watchers.get(k).set(sid, this.now() + WATCH_MS);
+  }
+
+  /** 작업 공간이 바뀜(열기·닫기·차례 끝): 그 방을 보는 새 폰에만 지금 정보를 보내요. */
+  async workspace(roomId) {
+    if (!this.prefs().remoteAi) return;
+    const sids = this.watching(roomId).filter((sid) => this.wsAware.has(sid));
+    if (!sids.length) return;
+    let info;
+    try { info = await this.deps.wsInfo(roomId); } catch { return; }
+    for (const sid of sids) this.event(sid, 'ws', { scope: scopeOf(roomId), workspace: info });
+  }
+
+  toWatchers(scope, ev, data) {
+    if (!this.prefs().remoteAi) return;
+    const shown = scopeOf(scope);
+    if (!shown) return;
+    for (const sid of this.watching(scope)) this.event(sid, ev, { scope: shown, ...data });
+  }
+
+  // ---------- 받기
+
+  /**
+   * 방 서버 소켓의 메시지. 원격 메시지면 처리하고 true(다른 곳에 넘기지 않음), 아니면 false.
+   * 처리 결과는 { t: 'result', re: 요청 번호, ok, value | error: { code, message } } 로 그 폰에 돌려줍니다.
+   */
+  async onMessage(msg) {
+    if (msg?.type === 'remote_error') return true; // Mac 이 보낸 이벤트를 넘기지 못함(폰이 없음 등): 할 일 없음
+    if (msg?.type !== 'remote') return false;
+    const me = this.meFn();
+    if (!me || !isRemoteId(msg.id)) return true;
+    let req;
+    try {
+      req = openFromSelf(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toMac, now: this.now() }).value;
+    } catch (e) {
+      this.log.warn('remote', `원격 요청을 풀지 못했어요(${e?.code || 'error'})`);
+      return true;
+    }
+    if (!this.replay.accept(msg.id)) {
+      this.log.warn('remote', '같은 원격 요청이 다시 와서 버렸어요');
+      return true;
+    }
+    const from = typeof msg.fromSid === 'string' && SID.test(msg.fromSid) ? msg.fromSid : null;
+    const op = req && typeof req.op === 'string' && OPS.has(req.op) ? req.op : '';
+    this.log.info('remote', `원격 요청: ${op || '모르는 종류'}`);
+    let reply;
+    try {
+      if (!this.prefs().remoteAi) throw refuse('remote_off', 'Mac 설정에서 폰의 작업 공간 사용이 꺼져 있어요.');
+      if (!op) throw refuse('bad_op', '이 Mac 이 모르는 요청이에요.');
+      const args = req.args && typeof req.args === 'object' && !Array.isArray(req.args) ? req.args : {};
+      reply = { t: 'result', re: msg.id, ok: true, value: (await this.run(op, args, from)) ?? null };
+    } catch (e) {
+      if (!e?.remote) this.log.info('remote', `원격 요청을 처리하지 못했어요: ${op}`, e);
+      reply = { t: 'result', re: msg.id, ok: false, error: { code: e?.remote || e?.code ? String(e.code || 'failed') : 'failed', message: String(e?.message || '처리하지 못했어요.').slice(0, 300) } };
+    }
+    this.emitTo(from, reply);
+    return true;
+  }
+
+  async run(op, a, from) {
+    const d = this.deps;
+    switch (op) {
+      case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals };
+      case 'solo.list': return { rows: (await d.soloList()).map(slimRow).filter(Boolean) };
+      case 'solo.history': {
+        const key = soloKeyArg(a.key);
+        if (a.cursor !== undefined && a.cursor !== null && (typeof a.cursor !== 'string' || a.cursor.length > 2000)) throw refuse('bad_request', '읽을 자리가 맞지 않아요.');
+        const page = await d.soloHistory(key, a.cursor ?? null);
+        return { entries: slimPage(page?.entries), cursor: typeof page?.cursor === 'string' ? page.cursor : null };
+      }
+      // 폰에서 그 작업을 보고 있음: 새 답변을 읽음으로(Mac 목록·탭의 점도 함께 꺼짐)
+      case 'solo.read': return { read: !!(await d.soloRead(soloKeyArg(a.key))) };
+      case 'solo.start': {
+        if (!isChatPlatform(a.ai)) throw refuse('bad_request', '플랫폼 이름이 맞지 않아요.'); // Claude·Codex 와 ACP 에이전트(Mac 이 다시 연결 여부를 봄)
+        if (typeof a.folder !== 'string') throw refuse('bad_request', '폴더가 맞지 않아요.');
+        if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 120)) throw refuse('bad_request', '모델 이름이 맞지 않아요.');
+        const key = await d.soloStart(a.ai, a.folder, a.model);
+        this.watch(from, key);
+        return { key };
+      }
+      case 'solo.send': {
+        const key = soloKeyArg(a.key);
+        const text = textArg(a.text);
+        const image = imageArg(a.image);
+        this.watch(from, key);
+        await d.soloSend(key, text, image);
+        return { queued: true };
+      }
+      case 'solo.stop': return { stopped: !!(await d.soloStop(soloKeyArg(a.key))) };
+      case 'solo.watch': return this.watchView(from, soloKeyArg(a.key));
+      case 'room.ask': {
+        const roomId = roomArg(a.roomId);
+        const text = textArg(a.text);
+        const image = imageArg(a.image);
+        this.watch(from, roomId);
+        await d.roomAsk(roomId, text, image);
+        return { queued: true };
+      }
+      case 'room.log': {
+        const roomId = roomArg(a.roomId);
+        const all = (await d.roomLog(roomId)) || [];
+        const end = a.cursor === undefined || a.cursor === null ? all.length : Math.max(0, Math.min(all.length, Number.isSafeInteger(a.cursor) ? a.cursor : Number(a.cursor) || 0));
+        const start = Math.max(0, end - LOG_PAGE);
+        return { entries: slimPage(all.slice(start, end)), cursor: start > 0 ? start : null };
+      }
+      case 'room.stop': return { stopped: !!(await d.roomStop(roomArg(a.roomId))) };
+      case 'room.watch': return this.watchView(from, roomArg(a.roomId));
+      // 작업 공간(3a): room.* 는 옛 이름 그대로 작업 공간으로 이어요(옛 폰). ws.* 를 쓴 폰에만 작업 공간 알림(ws 이벤트)을 보내요(옛 폰이 모르는 이벤트를 받지 않게).
+      case 'ws.info': {
+        const roomId = roomArg(a.roomId);
+        if (from) this.wsAware.add(from);
+        this.watch(from, roomId);
+        return { workspace: await d.wsInfo(roomId) };
+      }
+      case 'ws.open': {
+        const roomId = roomArg(a.roomId);
+        const folder = folderArg(a.folder);
+        if (from) this.wsAware.add(from);
+        this.watch(from, roomId);
+        return { workspace: await d.wsOpen(roomId, a.carry === true, folder) };
+      }
+      // 남의 글이 든 세션 알림 닫기(3a-2): Mac 의 [닫기]와 같은 길
+      case 'ws.noticeClose': {
+        const roomId = roomArg(a.roomId);
+        if (from) this.wsAware.add(from);
+        return { workspace: await d.wsNoticeClose(roomId) };
+      }
+      // 남의 글 차례에서 바뀐 작업 기억을 확인함(3a-2 2차): Mac 의 [확인했어요]와 같은 길
+      case 'ws.memoryOk': {
+        const roomId = roomArg(a.roomId);
+        if (from) this.wsAware.add(from);
+        return { workspace: await d.wsMemoryOk(roomId) };
+      }
+      // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac 화면의 IPC 와 같은 길(orchestrator.flowStart·flowNote)이고, 폰이 보낸 값은 모양만 보고 Mac 이 다시 판단해요.
+      // 폰에는 넘겨받기 확인 창이 없어 다른 Mac 에 열린 작업 공간은 열지 않고 안내해요(ws_elsewhere). carry 는 true·false·없음(null: 옛 세션이 있으면 고르게 ws_choose)만.
+      case 'ws.flowStart':
+      case 'ws.flowNote': {
+        const roomId = roomArg(a.roomId);
+        if (!Number.isSafeInteger(a.taskId) || a.taskId <= 0) throw refuse('bad_request', '할 일 번호가 맞지 않아요.');
+        const folder = folderArg(a.folder);
+        if (a.carry !== undefined && a.carry !== null && typeof a.carry !== 'boolean') throw refuse('bad_request', '열기 방식이 맞지 않아요.');
+        const text = op === 'ws.flowNote' ? textArg(a.text) : '';
+        if (from) this.wsAware.add(from);
+        this.watch(from, roomId);
+        const r = op === 'ws.flowNote' ? await d.flowNote(roomId, a.taskId, text, a.carry ?? null, folder) : await d.flowStart(roomId, a.taskId, a.carry ?? null, folder);
+        return { ...r, workspace: await d.wsInfo(roomId) };
+      }
+      // 봇 → 작업 공간 넘기기(3b): 폰의 [넘기기]·[방에 올리기]·[다시 하기]. 폰이 보낸 값은 모양만 보고 Mac 이 카드·기록을 다시 읽어 판단해요.
+      // 폰에는 넘겨받기 확인 창이 없어 다른 Mac 에 열린 작업 공간은 안내만(ws_elsewhere). 폰이 고른 폴더(folder)는 Mac 이 다른 검사를 다 지나 폴더가 없는 자리(no_folder)에서만 연결해요(G5).
+      case 'ws.handoff': {
+        const roomId = roomArg(a.roomId);
+        if (!Number.isSafeInteger(a.messageId) || a.messageId <= 0) throw refuse('bad_request', '메시지 번호가 맞지 않아요.');
+        if (a.carry !== undefined && a.carry !== null && typeof a.carry !== 'boolean') throw refuse('bad_request', '열기 방식이 맞지 않아요.');
+        const folder = folderArg(a.folder);
+        if (from) this.wsAware.add(from);
+        this.watch(from, roomId);
+        const r = await d.wsHandoff(roomId, a.messageId, a.carry ?? null, folder);
+        return { ...r, workspace: await d.wsInfo(roomId) };
+      }
+      case 'ws.handoffPost':
+      case 'ws.handoffRetry': {
+        const roomId = roomArg(a.roomId);
+        if (typeof a.entryId !== 'string' || !/^[0-9a-f-]{8,64}$/i.test(a.entryId)) throw refuse('bad_request', '기록 번호가 맞지 않아요.');
+        if (from) this.wsAware.add(from);
+        if (op === 'ws.handoffRetry') return { ...(await d.wsHandoffRetry(roomId, a.entryId)), workspace: await d.wsInfo(roomId) };
+        return d.wsHandoffPost(roomId, a.entryId, textArg(a.text));
+      }
+      // 작업 공간 플랫폼 바꾸기(4단계): Mac 의 머리줄 고르기와 같은 길(orchestrator.wsSetPlatform). 값은 대화용 플랫폼 id 모양만 보고 Mac 이 연결·준비·바쁨을 다시 봐요.
+      case 'ws.platform': {
+        const roomId = roomArg(a.roomId);
+        if (!isChatPlatform(a.platform)) throw refuse('bad_request', '플랫폼 이름이 맞지 않아요.');
+        if (from) this.wsAware.add(from);
+        const r = await d.wsSetPlatform(roomId, a.platform);
+        return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
+      }
+      case 'unwatch': {
+        const scope = a.scope?.kind === 'room' ? roomArg(a.scope.roomId) : soloKeyArg(a.scope?.key);
+        this.watchers.get(keyOf(scope))?.delete(from);
+        return { ok: true };
+      }
+      // 도구 결과 이미지(참조로만, Mac 이 줄여서 줌). 기본은 작은 그림 한 조각(원격 한 번에 실을 수 있는 크기).
+      // size: 'full' 이면 크게 볼 선명한 그림을 part 번째 조각으로(remoteImage.mjs 의 fullPart, 폰이 차례로 받아 이어 붙임).
+      case 'ai.image': {
+        if (typeof a.ref !== 'string' || !IMAGE_REF.test(a.ref)) throw refuse('bad_request', '이미지 참조가 맞지 않아요.');
+        if (a.size === undefined) return { src: await d.aiImageThumb(a.ref) };
+        if (a.size !== 'full' || !Number.isSafeInteger(a.part) || a.part < 0 || a.part >= AI_FULL_PARTS_MAX) throw refuse('bad_request', '이미지 요청 모양이 맞지 않아요.');
+        const piece = fullPart(await d.aiImageFull(a.ref), a.part);
+        if (!piece) throw refuse('bad_request', '이미지 조각 번호가 맞지 않아요.');
+        return piece;
+      }
+      case 'svcBots.runLog': return this.runLogPart(a);
+      // 기억 정리 [되돌리기](PR 13, 폰 봇 자세히): 봇 폴더는 실행 Mac 에만 있어요. 이 Mac 이 실행 Mac 이 아니면 not_host(폰이 다른 켜진 Mac 에 물음).
+      case 'svcBots.revertUpkeep': {
+        for (const k of ['botId', 'runId']) if (!Number.isSafeInteger(a[k]) || a[k] <= 0) throw refuse('bad_request', '실행 번호가 맞지 않아요.');
+        if (a.force !== undefined && typeof a.force !== 'boolean') throw refuse('bad_request', '되돌리기 값이 맞지 않아요.');
+        return this.deps.svcRevertUpkeep(a.botId, a.runId, a.force === true);
+      }
+      case 'approval.list': return { items: (d.approvalItems() || []).map((item) => this.approvalView(item)) };
+      case 'approval.respond': return this.respond(a.id, a.answer);
+      default: throw refuse('bad_op', '이 Mac 이 모르는 요청이에요.');
+    }
+  }
+
+  /**
+   * 서비스 봇 실행 기록 한 쪽(폰의 실행 시트 [단계 기록 보기]). 기록은 실행한 Mac 의 runs/<실행>.bin 에만 있어요(이 Mac 의 기록 열쇠로 잠금).
+   * 이 Mac 에 기록이 없고 이 Mac 이 그 봇의 실행 Mac 도 아니면 not_host 로 거절해요(폰이 다른 켜진 Mac 에 물어요).
+   * → part 0: { log: { steps, state·시각·플랫폼…, textLength, cut }, parts }, part n(1~): { text, part, parts }
+   */
+  async runLogPart(a) {
+    for (const k of ['botId', 'runId']) if (!Number.isSafeInteger(a[k]) || a[k] <= 0) throw refuse('bad_request', '실행 번호가 맞지 않아요.');
+    const part = a.part === undefined ? 0 : a.part;
+    if (!Number.isSafeInteger(part) || part < 0) throw refuse('bad_request', '기록 쪽 번호가 맞지 않아요.');
+    const { host, log } = (await this.deps.svcRunLog(a.botId, a.runId)) || {};
+    if (!log) {
+      if (!host) throw refuse('not_host', '이 Mac은 이 봇을 실행한 Mac이 아니에요.');
+      return { log: null, parts: 0 };
+    }
+    const full = String(log.text || '');
+    const text = full.slice(0, RUN_LOG_TEXT_MAX);
+    const parts = 1 + Math.ceil(text.length / RUN_LOG_PART);
+    if (part >= parts) throw refuse('bad_request', '기록 쪽 번호가 맞지 않아요.');
+    if (part > 0) return { text: text.slice((part - 1) * RUN_LOG_PART, part * RUN_LOG_PART), part, parts };
+    const steps = (Array.isArray(log.steps) ? log.steps : []).slice(0, RUN_LOG_STEPS).map((s) => str(String(s ?? ''), 300));
+    return {
+      log: {
+        runId: a.runId, botId: a.botId, kind: str(log.kind, 20), mode: str(log.mode, 20), platform: str(log.platform, 40), result: str(log.result, 20),
+        startedAt: str(log.startedAt, 40) || null, endedAt: str(log.endedAt, 40) || null, steps, ...(log.steps?.length > RUN_LOG_STEPS ? { stepsCut: log.steps.length - RUN_LOG_STEPS } : {}),
+        error: str(log.error, 300), note: str(log.note, 2000), branch: str(log.branch, 200),
+        ...(log.pr && typeof log.pr === 'object' ? { pr: { url: str(log.pr.url, 500), number: Number(log.pr.number) || 0 } } : {}),
+        textLength: text.length, ...(full.length > text.length ? { cut: true } : {}),
+      },
+      parts,
+    };
+  }
+
+  // 범위를 보기 시작함: 지금 진행(조각 전체)·활동·이번 실행에서 주고받은 줄(홈 대화)을 돌려줍니다. 이후의 바뀐 조각은 이벤트로 옵니다.
+  async watchView(from, scope) {
+    this.watch(from, scope);
+    this.flush(scope);
+    const snap = (await this.deps.liveSnapshot(scope)) || {};
+    const live = snap.live ? { streamId: snap.live.streamId, kind: str(snap.live.kind, 20), startedAt: snap.live.startedAt || null, parts: (snap.live.parts || []).map((p) => slimPart(p)).filter(Boolean) } : null;
+    const recent = typeof scope === 'string' && this.deps.soloRecent ? slimPage(((await this.deps.soloRecent(scope)) || []).slice(-LOG_PAGE)) : undefined;
+    return { scope: scopeOf(scope), live, queued: Array.isArray(snap.queue) ? snap.queue.length : 0, activity: this.deps.activity(scope) || null, ...(recent ? { recent } : {}) };
+  }
+
+  // ---------- 승인
+
+  /** 폰에서 답할 수 있는 요청인지와 그 까닭(답할 수 없을 때). */
+  respondable(item) {
+    if (!this.prefs().remoteApprovals) return 'off';
+    if (item.form) return 'form';
+    if (item.truncated || String(item.detail ?? '').length > DETAIL_MAX) return 'long';
+    return '';
+  }
+
+  /** 승인 요청을 폰에 보일 모양으로. 폰 승인이 꺼져 있으면 무엇을 하는지는 싣지 않습니다(Mac 에서 확인). */
+  approvalView(item) {
+    const why = this.respondable(item);
+    const base = {
+      id: item.id, scope: scopeOf(item.roomId), roomTitle: str(item.roomTitle, 200), ai: str(item.ai, 20), tool: str(item.tool, 200),
+      // botRead·botRun: 봇 승인 카드(남이 부른 봇의 파일 읽기·격리를 확인하지 않은 플랫폼의 실행 전 확인). 답은 도구 승인과 같이 once·deny.
+      // svcRun(서비스 봇 PC 작업 확인)은 폰이 아는 도구 승인 모양(once·deny)으로 보내고, 어느 봇·실행인지는 svcBot 에 실어요.
+      // pcWork: PC 작업 확인(봇이 쓴 할 일·답을 폰이 글로 그림), 아니면 그 실행의 도구 승인. 폰의 "내 확인 필요" 한 목록이 써요(설계안 7.8).
+      kind: item.choice ? 'choice' : item.form ? 'form' : item.kind === 'plan' ? 'plan' : ['botRead', 'botRun', 'flowForeign'].includes(item.kind) ? item.kind : 'tool',
+      ...(item.svcBot ? { svcBot: { botId: item.svcBot.botId, botName: str(item.svcBot.botName, 60), runId: item.svcBot.runId, ...(item.kind === 'svcRun' ? { pcWork: true } : {}), ...(item.kind === 'svcPush' ? { push: true } : {}), ...(item.svcBot.where ? { where: str(item.svcBot.where, 200) } : {}) } } : {}),
+      // 기한은 없어요(main.mjs askApproval): expiresAt·waitMin 을 싣지 않아 폰은 남은 시간을 보이지 않아요(옛 Mac 이 보낸 값만 보임).
+      // createdAt: 요청이 생긴 시각(폰의 "내 확인 필요" 카드가 "3분 전"으로 보임, 목업 31). 옛 Mac 은 싣지 않아 폰은 시각을 비워요.
+      ...(typeof item.createdAt === 'string' && !Number.isNaN(Date.parse(item.createdAt)) ? { createdAt: item.createdAt } : {}),
+      canRespond: !why, ...(why ? { macOnly: why } : {}),
+      // 방 종류(true 면 다이렉트 메시지). 폰의 방 목록에 없는 방도 채널로 잘못 부르지 않게(boolean 일 때만, 모르면 싣지 않음)
+      ...(typeof item.dm === 'boolean' ? { dm: item.dm } : {}),
+      // 할 일의 종류(Codex·ACP 에이전트의 승인은 도구 이름 대신 이것으로 명령·파일을 알림). 폰이 제목을 "명령을 실행하려고 해요"처럼 고릅니다.
+      ...(item.kind === 'command' || item.kind === 'file' ? { act: item.kind } : {}),
+    };
+    if (why === 'off') return base;
+    if (item.choice) return { ...base, questions: (item.questions || []).map((q) => ({ id: q.id, header: q.header, question: q.question, multi: !!q.multi, options: (q.options || []).map((o) => ({ label: o.label, description: o.description, ...(o.preview ? { preview: str(o.preview, 2000) } : {}) })) })) };
+    const detail = String(item.detail ?? '');
+    return {
+      ...base, summary: str(item.summary, 300), detail: detail.slice(0, DETAIL_MAX), lines: item.lines || 0, diff: !!item.diff,
+      ...(item.server ? { server: str(item.server, 200) } : {}), ...(item.cwd ? { cwd: str(item.cwd, 2000) } : {}), ...(item.outside ? { outside: true } : {}),
+      ...(item.reason ? { reason: str(item.reason, 2000) } : {}), context: item.context || { kind: 'chat' },
+      ...(item.kind === 'plan' ? { planChoices: (item.planChoices || [['plan-default'], ['plan-acceptEdits']]).map((c) => ({ value: c[0], label: c[1] || '', description: c[2] || '' })) } : {}),
+      ...(item.form ? { title: str(item.title || item.message, 300) } : {}),
+      ...(item.bot ? { bot: { caller: str(item.bot.caller, 80), why: str(item.bot.why, 300), platform: str(item.bot.platform, 40), files: (item.bot.files || []).slice(0, 5).map((f) => str(f, 300)) } } : {}),
+      ...(item.flow ? { flow: { title: str(item.flow.title, 200), platform: str(item.flow.platform, 40), askMode: str(item.flow.askMode, 40), foreign: item.flow.foreign === 'external' ? 'external' : 'members', ...(item.flow.handoff ? { handoff: true } : {}) } } : {}),
+    };
+  }
+
+  /** main.mjs 의 승인 대기 목록이 바뀜(새 요청 pending=true, 끝남 pending=false). 폰들에 알립니다. */
+  approval(item, pending, how = 'user') {
+    if (!this.prefs().remoteAi || !item) return;
+    if (pending) this.event(null, 'approval', { approval: this.approvalView(item) });
+    else this.event(null, 'approval_closed', { id: item.id, reason: how === 'abort' ? 'abort' : 'answered' });
+  }
+
+  async respond(rawId, answer) {
+    if (!Number.isSafeInteger(rawId) || rawId < 0) throw refuse('bad_request', '요청 번호가 맞지 않아요.');
+    if (!this.prefs().remoteApprovals) throw refuse('approvals_off', 'Mac 설정에서 폰 승인이 꺼져 있어요. Mac 에서 답해 주세요.');
+    const item = this.deps.approvalItem(rawId);
+    if (!item) throw refuse('answered', '이미 처리된 승인 요청이에요.');
+    const why = this.respondable(item);
+    if (why) throw refuse('mac_only', 'Mac 에서 답해야 하는 요청이에요.');
+    let value;
+    if (item.choice) {
+      // 되묻는 선택지: 물어본 질문의 id 에 대한 글자만(없으면 닫기)
+      const ids = new Set((item.questions || []).map((q) => q.id));
+      const picked = answer && typeof answer === 'object' && !Array.isArray(answer) ? Object.entries(answer).filter(([k, v]) => ids.has(k) && typeof v === 'string' && v.trim()).map(([k, v]) => [k, v.trim().slice(0, 2000)]) : [];
+      value = picked.length ? Object.fromEntries(picked) : null;
+    } else if (item.kind === 'flowForeign') {
+      // 남의 글 확인 카드(3a-2): [실행](once)·[매번 묻기로 실행](ask)·[취소](deny). Mac 과 같은 답만.
+      if (!['once', 'ask', 'deny'].includes(answer)) throw refuse('bad_request', '확인 답이 맞지 않아요.');
+      value = answer;
+    } else if (item.kind === 'plan') {
+      if (!['plan-default', 'plan-acceptEdits', 'deny'].includes(answer)) throw refuse('bad_request', '계획 승인 답이 맞지 않아요.');
+      value = answer;
+    } else {
+      if (answer === 'room' || (typeof answer === 'string' && answer.startsWith('rule'))) throw refuse('mac_only', '계속 허용은 Mac에서만 선택할 수 있어요.');
+      if (!['once', 'deny'].includes(answer)) throw refuse('bad_request', '승인 답이 맞지 않아요.');
+      value = answer;
+    }
+    if (!(await this.deps.respondApproval(rawId, value))) throw refuse('answered', '이미 처리된 승인 요청이에요.');
+    this.log.info('remote', `폰에서 승인 요청에 답했어요(${item.choice ? 'choice' : value === 'deny' ? 'deny' : 'allow'})`);
+    return { answered: true };
+  }
+
+  /** 작업 목록이 바뀜(새 답변·읽음·이름 등): 폰들이 목록을 다시 받게 알려요(1초 안의 여러 번은 한 번으로). 폰의 새 답변 점도 함께 맞춰져요. */
+  soloChanged() {
+    if (!this.prefs().remoteAi || this.soloTimer) return;
+    this.soloTimer = this.timers.set(() => { this.soloTimer = null; this.event(null, 'solo', {}); }, 1000);
+  }
+
+  /** 설정이 바뀜: 폰들에 알리고, 폰 승인 스위치가 바뀌었으면 대기 중인 요청을 새 모양으로 다시 보냅니다. */
+  settingsChanged() {
+    const p = this.prefs();
+    const before = this.lastPrefs;
+    this.lastPrefs = p;
+    if (before && before.remoteAi === p.remoteAi && before.remoteApprovals === p.remoteApprovals) return;
+    this.event(null, 'settings', p);
+    if (!p.remoteAi) { this.watchers.clear(); return; }
+    if (!before || before.remoteApprovals !== p.remoteApprovals) for (const item of this.deps.approvalItems() || []) this.approval(item, true);
+  }
+
+  // ---------- 진행(조정부의 이벤트)
+
+  /** 조정부의 live 이벤트(aiLive.mjs 의 payload): 보는 폰이 있으면 폰용으로 줄여 묶어 보냅니다. */
+  live(scope, payload) {
+    if (!payload || !this.prefs().remoteAi || !this.watching(scope).length) return;
+    let item = null;
+    if (payload.begin) item = { streamId: payload.streamId, begin: true, kind: str(payload.kind, 20) };
+    else if (payload.end) item = { streamId: payload.streamId, end: true };
+    else if (Array.isArray(payload.changes)) {
+      const changes = payload.changes.map(slimChange).filter(Boolean);
+      if (changes.length) item = { streamId: payload.streamId, changes };
+    }
+    if (!item) return;
+    const k = keyOf(scope);
+    let b = this.buf.get(k);
+    if (!b) this.buf.set(k, (b = { scope, items: [], timer: null }));
+    mergeItem(b.items, item);
+    if (item.end) this.flush(scope);
+    else if (!b.timer) b.timer = this.timers.set(() => this.flush(scope), this.flushMs);
+  }
+
+  /** 묶어 둔 스트리밍 조각을 지금 보냅니다. */
+  flush(scope) {
+    const k = keyOf(scope);
+    const b = this.buf.get(k);
+    if (!b) return;
+    if (b.timer) this.timers.clear(b.timer);
+    this.buf.delete(k);
+    if (b.items.length) this.toWatchers(scope, 'stream', { items: b.items });
+  }
+
+  activity(scope, activity) {
+    this.toWatchers(scope, 'activity', { activity: activity ? { label: str(activity.label, 200), progress: str(activity.progress, 200) } : null });
+  }
+
+  /** 기록에 줄이 생김(답·오류·내 말): 진행이 끝난 뒤의 줄이 늦게 닿지 않게 묶어 둔 조각을 먼저 보냅니다. */
+  entry(scope, entry) {
+    if (!entry || !SHOWN.has(entry.type)) return;
+    this.flush(scope);
+    this.toWatchers(scope, 'entry', { entry: slimEntry(entry) });
+  }
+
+  error(scope, message) {
+    this.flush(scope);
+    this.toWatchers(scope, 'error', { message: str(message, 500) });
+  }
+}
+
+/** 폰에 보낼 흐름 작업 시작 줄의 재료(순수, core/flowStart.mjs flowStartRow 가 읽는 칸만, 3a-2). */
+export function publicFlow(f) {
+  const title = (t) => String(t || '').slice(0, 200);
+  const num = (n) => (Number.isSafeInteger(n) && n > 0 ? n : null);
+  // 단계 번호·결과 번호(3a-2 4차): 폰의 blocksStart 가 Mac 과 같은 판정(그 할 일의 것이거나 같은 단계의 것)을 하게. 옛 폰은 모르는 칸이라 무시해요.
+  const sid = (v) => (typeof v === 'string' && v ? { stageId: v.slice(0, 64) } : {});
+  const rid = (v) => (typeof v === 'string' && v ? { id: v.slice(0, 80) } : Number.isSafeInteger(v) ? { id: v } : {});
+  return {
+    auto: f?.auto === true,
+    incoming: (Array.isArray(f?.incoming) ? f.incoming : []).slice(0, 10).map((x) => ({ taskId: num(x.taskId), title: title(x.title), why: ['new', 'answers', 'resume'].includes(x.why) ? x.why : 'new', ...sid(x.stageId) })).filter((x) => x.taskId),
+    confirming: num(f?.confirming), confirmingTitle: title(f?.confirmingTitle),
+    running: f?.running?.kind === 'work' ? { kind: 'work', taskId: num(f.running.taskId) } : null, runningTitle: title(f?.runningTitle),
+    results: (Array.isArray(f?.results) ? f.results : []).slice(0, 10).map((r) => ({ ...rid(r.id), taskId: num(r.taskId), title: title(r.title), outcome: r.outcome === 'done' ? 'done' : String(r.outcome || '').slice(0, 20), publishPending: !!r.publishPending, ...sid(r.stageId) })),
+  };
+}
+
+// 홈 목록의 줄 → 폰용(채널에 묶인 것·보관한 것은 빼고, 세션 번호는 싣지 않음)
+/** 폰에 보낼 작업 공간 정보(순수): 전체 경로는 빼고 폴더 이름·브랜치·플랫폼·크기·상태만. */
+export function publicWorkspace(w) {
+  if (!w || typeof w !== 'object') return { has: false, available: false, carry: false };
+  const name = (p) => String(p || '').replace(/\/+$/, '').split('/').pop().slice(0, 120);
+  const base = { has: !!w.has, available: w.available !== false, carry: !!w.carry, folderLabel: name(w.folder), busy: String(w.busy || '').slice(0, 200), ...(w.flow ? { flow: publicFlow(w.flow) } : {}) };
+  if (!w.has) return base;
+  // 작업 공간 플랫폼 고르기(4단계): 이 Mac 에서 연결한 대화용 플랫폼(이름·준비 여부·까닭). 이 칸이 없으면(옛 Mac) 폰은 고르기를 숨겨요.
+  const platforms = Array.isArray(w.platforms) ? { platforms: w.platforms.slice(0, 20).filter((p) => isChatPlatform(p?.id)).map((p) => ({ id: p.id, name: String(p.name || p.id).slice(0, 40), ok: !!p.ok, connected: p.connected !== false, available: !!p.available, login: ['needed', 'unknown'].includes(p.login) ? p.login : '', ...(p.why ? { why: String(p.why).slice(0, 200) } : {}) })), switchBusy: String(w.switchBusy || '').slice(0, 200) } : {};
+  const kindOf = (k) => (k === 'external' ? 'external' : 'members');
+  return { ...base, ...(w.sharedNotice ? { sharedNotice: kindOf(w.sharedNotice) } : {}), ...(w.memoryTaint ? { memoryTaint: kindOf(w.memoryTaint) } : {}), mode: w.mode === 'worktree' ? 'worktree' : 'direct', branch: String(w.branch || '').slice(0, 120), platform: String(w.platform || '').slice(0, 40), state: String(w.state || 'idle').slice(0, 20),
+    bytes: Number(w.bytes) || 0, ...(w.more ? { more: true } : {}), ...(w.sizing ? { sizing: true } : {}), hidden: (Array.isArray(w.hidden) ? w.hidden : []).slice(0, 5).map((h) => String(h).slice(0, 120)), missing: !!w.missing, linkChanged: !!w.linkChanged, ...(w.elsewhere ? { elsewhere: typeof w.elsewhere === 'string' ? w.elsewhere.slice(0, 60) : true } : {}), migrated: !!w.migrated, ...platforms };
+}
+
+export function slimRow(r) {
+  if (!r || typeof r !== 'object' || typeof r.key !== 'string' || r.archived || r.channel) return null;
+  return {
+    key: r.key, ai: str(r.ai, 20), name: str(r.name || r.title, 200), cwd: str(r.cwd, 2000), at: r.at || null,
+    // 그 대화에서 고른 모델을 함께 보냅니다(고른 적이 없으면 비워 둡니다).
+    ...(typeof r.model === 'string' && r.model ? { model: str(r.model, 300) } : {}),
+    ...(r.busy ? { busy: true } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.unreadReply ? { unread: true } : {}), ...(r.fresh ? { fresh: true } : {}),
+    ...(r.locked ? { locked: str(r.locked, 200) } : {}), ...(r.home ? { home: true } : {}),
+  };
+}
+
+// 묶음에 조각 묶음 하나를 더합니다. 같은 진행의 바뀐 조각은 하나로 합치고, 같은 글 조각의 이어지는 뒷부분은 이어 붙입니다.
+function mergeItem(items, item) {
+  const last = items[items.length - 1];
+  if (!item.changes || !last?.changes || last.streamId !== item.streamId) { items.push(item); return; }
+  for (const c of item.changes) {
+    const i = last.changes.findIndex((x) => x.id === c.id);
+    const prev = i >= 0 ? last.changes[i] : null;
+    if (prev && has(c, 'add') && has(prev, 'add') && prev.from + prev.add.length === c.from) last.changes[i] = { ...prev, ...c, from: prev.from, add: prev.add + c.add };
+    else if (prev && has(c, 'add') && has(prev, 'text') && prev.text.length === c.from) last.changes[i] = { ...prev, text: prev.text + c.add };
+    else if (prev) last.changes[i] = c;
+    else last.changes.push(c);
+  }
+}

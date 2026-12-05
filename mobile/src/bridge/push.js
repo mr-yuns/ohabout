@@ -1,0 +1,141 @@
+// 폰 알림(푸시) 등록: 권한을 묻고, 기기 토큰을 받아 방 서버에 등록합니다(server/deploy.md "폰 알림", docs/mobile-design.md 6.2).
+// - 로그인한 뒤 start(): 권한 확인 → 필요하면 묻기 → register() → 'registration' 의 토큰을 POST /api/me/push 로 올림.
+// - 로그아웃 때 stop(): DELETE /api/me/push 로 이 세션의 등록을 지움(로그아웃 요청 전에 부름).
+// - 알림을 누르면(앱이 꺼져 있다가 열린 경우 포함) data.roomId·messageId·threadId(서비스 봇 알림은 kind·botId·runId)를 onOpen 으로 넘김.
+// - 앱이 앞에 있을 때 알림이 오면 onReceive 를 부름(아이콘 배지를 서버의 수로 다시 맞춤).
+// 알림을 보낼 열쇠가 아직 없으면(iOS 의 APNs 서명·Android 의 google-services.json 이 없음) 등록만 실패하고 앱은 그대로 돕니다.
+
+const id = (v) => {
+  if (typeof v !== 'number' && (typeof v !== 'string' || !/^\d+$/.test(v))) return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+};
+
+/** 알림에 실려 온 값에서 열 곳을 고릅니다(모양이 맞지 않는 값은 버림). */
+// 서비스 봇 알림(svc_*)은 방이 없을 수 있어 봇 번호(botId)·실행 번호(runId)로 갈 곳을 정해요(ui/pushRoute.js).
+const SVC_KINDS = ['svc_needs_owner', 'svc_bot_removed', 'svc_run_expired', 'svc_ext_ask'];
+export function pushTarget(data) {
+  const roomId = id(data?.roomId);
+  const recipientId = id(data?.recipientId);
+  const notificationSession = data?.notificationSession;
+  const svc = SVC_KINDS.includes(data?.kind) ? data.kind : '';
+  if ((!roomId && !svc) || !recipientId || !validNotificationSession(notificationSession)) return null;
+  return {
+    roomId, recipientId, notificationSession, messageId: id(data?.messageId), threadId: id(data?.threadId),
+    ...(svc ? { kind: svc, botId: id(data?.botId), runId: id(data?.runId) } : {}),
+  };
+}
+export const validNotificationSession = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/.test(value);
+
+export class PushFlow {
+  /**
+   * @param {object} o
+   * @param {object} [o.plugin] @capacitor/push-notifications 의 PushNotifications
+   * @param {'ios'|'android'|'web'} o.platform
+   * @param {boolean} o.enabled 이 빌드에서 알림을 쓸 수 있는지(Android 는 google-services.json 을 넣고 빌드했을 때만)
+   * @param {(target: {roomId:number, messageId:number|null, threadId:number|null}) => void} [o.onOpen]
+   * @param {(state: string, detail?: string) => void} [o.onState] off · denied · waiting · registered · failed
+   * @param {() => void} [o.onReceive] 앱이 앞에 있을 때 알림이 옴
+   */
+  constructor({ plugin = null, preview = null, platform, enabled, onOpen = () => {}, onState = () => {}, onReceive = () => {} }) {
+    this.plugin = plugin;
+    this.preview = preview;
+    this.platform = platform;
+    this.enabled = !!plugin && enabled && (platform === 'ios' || platform === 'android');
+    this.onOpen = onOpen;
+    this.onState = onState;
+    this.onReceive = onReceive;
+    this.api = null;
+    this.token = '';
+    this.registered = false; // 이번 로그인 세션에 서버 등록이 됐는지
+    this.sentPreview = 0; // 마지막으로 올린 등록의 미리보기 판(previewChanged 가 바뀐 것만 다시 올림)
+    this.uploads = new Set();
+    this.listening = false;
+    this.state = this.enabled ? 'waiting' : 'off';
+  }
+
+  #set(state, detail = '') {
+    this.state = state;
+    try { this.onState(state, detail); } catch {}
+  }
+
+  /** 앱을 켤 때 한 번: 알림을 누른 것을 받습니다(꺼진 앱이 알림으로 열린 경우도 플러그인이 붙잡아 두었다가 줌). */
+  async listen() {
+    if (!this.enabled || this.listening) return;
+    this.listening = true;
+    await this.plugin.addListener('pushNotificationActionPerformed', (action) => {
+      if (action?.actionId !== 'tap') return;
+      const target = pushTarget(action.notification?.data);
+      if (target) this.onOpen(target);
+    });
+    await this.plugin.addListener('pushNotificationReceived', () => { try { this.onReceive(); } catch {} });
+    await this.plugin.addListener('registration', ({ value }) => {
+      this.token = String(value || '');
+      const api = this.api;
+      this.#upload().catch((e) => { if (api && api === this.api) this.#set('failed', e?.message || ''); });
+    });
+    await this.plugin.addListener('registrationError', ({ error } = {}) => this.#set('failed', String(error || '')));
+  }
+
+  async #upload() {
+    if (!this.api || !this.token) return;
+    const api = this.api;
+    const previewVersion = this.preview?.version === 1 ? 1 : 0;
+    const pending = api('POST', '/api/me/push', {
+      platform: this.platform,
+      token: this.token,
+      ...(previewVersion ? { previewVersion } : {}),
+    });
+    this.uploads.add(pending);
+    try { await pending; } finally { this.uploads.delete(pending); }
+    if (this.api !== api) return; // 그사이 로그아웃함
+    this.registered = true;
+    this.sentPreview = previewVersion;
+    this.#set('registered');
+  }
+
+  /**
+   * 알림 미리보기 준비(이 기기가 메시지를 풀어 알림에 본문을 보일 수 있는지)가 바뀌면 등록을 다시 올려요.
+   * 등록할 때 보관소가 아직 잠겨 있었으면 서버가 미리보기 없이(일반 문장만) 보내던 것을, 준비되는 대로 본문 미리보기로 바꿔요.
+   */
+  async previewChanged() {
+    if (!this.registered || !this.api || !this.token) return;
+    if ((this.preview?.version === 1 ? 1 : 0) === this.sentPreview) return;
+    const api = this.api;
+    await this.#upload().catch((e) => { if (api === this.api) this.#set('failed', e?.message || ''); });
+  }
+
+  /**
+   * 로그인한 뒤: 권한을 묻고 기기 토큰을 받아 등록합니다.
+   * @param {(method: string, path: string, body?: object) => Promise<object>} api 방 서버 요청(로그인 토큰을 실어 보냄)
+   */
+  async start(api) {
+    this.api = api;
+    this.registered = false;
+    if (!this.enabled) return this.#set('off');
+    await this.listen();
+    if (api !== this.api) return;
+    let perm = await this.plugin.checkPermissions();
+    if (api !== this.api) return;
+    if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await this.plugin.requestPermissions();
+    if (api !== this.api) return;
+    if (perm.receive !== 'granted') return this.#set('denied');
+    // 토큰을 이미 받았으면 그대로 올리고, 아니면 받을 때 올립니다(register 를 다시 불러도 같은 토큰이 옵니다).
+    if (this.token) await this.#upload();
+    if (api === this.api) await this.plugin.register();
+  }
+
+  /** 로그아웃 전에: 이 세션의 등록을 서버에서 지웁니다. 서버에 닿지 않아도 세션이 끝나면 서버가 함께 지웁니다. */
+  async stop() {
+    const api = this.api;
+    const pending = [...this.uploads];
+    const was = this.registered || pending.length > 0;
+    this.api = null;
+    this.registered = false;
+    if (api && was) {
+      await Promise.allSettled(pending);
+      try { await api('DELETE', '/api/me/push'); } catch { /* 세션이 끝나면 서버가 함께 지웁니다. */ }
+    }
+    if (this.enabled && !this.api) this.#set('waiting');
+  }
+}

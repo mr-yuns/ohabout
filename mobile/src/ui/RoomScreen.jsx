@@ -1,0 +1,769 @@
+import EmojiPicker from '@app/components/EmojiPicker.jsx';
+// 방과 스레드 화면: 글 목록(위로 올리면 지난 글, 날짜 구분선, 같은 사람의 이어 쓴 글 묶기, 처음 안 읽은 글 표시),
+// 쓰기(멘션·사진·파일), 길게 눌러 메뉴(반응·답글·답장·복사), 왼쪽으로 밀어 답장, 스레드, 판정, 나에게 온 질문에 직접 답하기.
+// 채널이면 머리줄 오른쪽에 "내 AI에게 묻기"(채널 AI 화면, 실행은 내 Mac).
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import Message from './Message.jsx';
+import Composer, { COMPOSER_PLACEHOLDER } from './Composer.jsx';
+import { askBotPatch, botsIn, messageRequest, roomDraft, svcBotsIn } from './roomDraft.js';
+import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
+import { authorOf, mentionNames, replyable } from './replyHead.js';
+import { ASK_BOT, BOT_CHAIN_LIVE, BOT_CHAIN_STOP, askBotQuote } from '@core/botName.mjs';
+import { roomKind } from '@core/roomTerms.mjs';
+import { activeChains } from '@core/botChain.mjs';
+import FileViewer from './FileViewer.jsx';
+import MobileMessageEdit from './MobileMessageEdit.jsx';
+import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
+import { setRoomClockSkew } from '@app/lib/roomCache.js';
+import { editAnswers } from '@app/lib/msgEdit.js';
+import RoomDetails, { RoomDetailsButton } from './RoomDetails.jsx';
+import RoomMessageSearch from './RoomMessageSearch.jsx';
+import { prefersReducedMotion } from './motion.js';
+import { Avatar, Busy, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, errorText, haptic } from './parts.jsx';
+import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
+import { clock, dayLabel, distinctInitials } from '@app/lib/format.js';
+import { isGone } from '@app/lib/locked.js';
+import { copyText } from '@app/lib/copy.js';
+import { activityPlainText } from '@core/activityRequest.mjs'; // 본문 복사: 투표·사다리 블록은 JSON 대신 "[투표 제안]"
+import { questionBasisPreview } from '@core/quotes.mjs';
+import { hideBlockedAuthor, hideDeletedAuthor } from '@core/content.mjs';
+import ReportForm from '@app/components/ReportForm.jsx';
+import { mayReportMessage, messageReport } from '@app/lib/reports.js';
+import './conversations.css';
+import './room.css'; // 대화방 Slack 형 글 줄(이름 줄·본문 전체 폭·날짜 선·새 메시지 선·반응·스레드 줄·답장 머리)
+import { RoomFlowStart } from './WorkspaceScreen.jsx';
+
+const PAGE = 40;
+const GROUP_MS = 5 * 60 * 1000; // 같은 사람이 5분 안에 이어 쓴 글은 한 묶음
+const byIdOf = (list) => new Map(list.map((m) => [m.id, m]));
+const merge = (list, m) => (list.some((x) => x.id === m.id) ? list.map((x) => mergeMessageRevision(x, m)) : [...list, m].sort((a, b) => a.id - b.id));
+const dayKey = (iso) => new Date(iso).toDateString();
+// 볼 수 없게 된 방: 종류를 알면 그 종류로(지운 뒤에는 snap 이 비어 마지막으로 안 종류·목록이 알려 준 종류를 씀)
+const accessProblem = (dm) => (dm == null ? '이 메시지를 볼 수 없어요.' : `이 ${dm ? '다이렉트 메시지' : '채널'}의 정보를 볼 수 없어요.`);
+const restoreScrollPosition = (el, saved) => {
+  const anchor = el.querySelector(`[id="m-${saved.id}"]`);
+  el.scrollTop = anchor
+    ? el.scrollTop + anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset
+    : saved.top;
+};
+
+/** 판정이 필요한 질문에 직접 답할 때 함께 보내는 기준(질문 판 번호와 미리보기). 서버가 이 답으로 판정 요청을 만듭니다. */
+export function directBasis(question, userId) {
+  if (question?.kind !== 'question' || question.locked || question.deleted || !question.meta?.needsDecision || !Number.isSafeInteger(question.bodyRev)) return {};
+  if (question.targetUserId !== userId && !question.meta.targets?.some((t) => t.userId === userId)) return {};
+  return { expectedQuestionRev: question.bodyRev, questionBasis: questionBasisPreview(question.body) };
+}
+
+/** 바로 앞 글과 같은 사람이 이어 쓴 일반 글인지(이름·아바타를 생략할지). */
+export function continues(prev, m) {
+  if (!prev || prev.kind === 'system' || m.kind === 'system' || prev.kind !== 'chat' || m.kind !== 'chat') return false;
+  if (prev.authorId !== m.authorId || !!prev.authorIsAi !== !!m.authorIsAi) return false;
+  if (dayKey(prev.createdAt) !== dayKey(m.createdAt)) return false;
+  return new Date(m.createdAt) - new Date(prev.createdAt) < GROUP_MS && !m.meta?.replyTo;
+}
+
+// 내 말풍선의 시각: 같은 분에 이어 보낸 글 가운데 마지막 글에만 둡니다(Mac 의 markStamps 와 같은 규칙).
+export function stampOf(m, next) {
+  if (!next || !continues(m, next)) return true;
+  return new Date(next.createdAt).setSeconds(0, 0) !== new Date(m.createdAt).setSeconds(0, 0);
+}
+
+// botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 대화 정보에서 "기본값 따르기(켜짐)"처럼 보여요.
+// botPlatform: 봇 기본 플랫폼(설정 › 봇, 대화 정보의 "기본 따르기(…)"), onMemory: 이 대화의 방 기억 화면으로(대화 정보에서)
+export default function RoomScreen({ room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, svcOn = false }) {
+  // 이 방에 둔 서비스 봇과 진행 중인 실행(설계안 7.5·7.6): 진행 카드·멘션 후보·방 정보가 함께 써요(서버가 서비스 봇을 켠 계정만)
+  const svcRoom = useRoomSvc(room, roomId, svcOn);
+  const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
+  const [snap, setSnap] = useState(null); // 방: { room, members, hasMore } · 스레드: { root }
+  const [messages, setMessages] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [hasNewer, setHasNewer] = useState(false);
+  const newer = useRef(false); // 실시간 처리에서 읽는 hasNewer
+  const setHistory = useCallback((value) => {
+    newer.current = !!value;
+    setHasNewer(newer.current);
+  }, []);
+  const [problem, setProblem] = useState('');
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuId, setMenuId] = useState(null);
+  const [messageChange, setMessageChange] = useState(null);
+  const [report, setReport] = useState(null);
+  const changingMessage = useRef(false);
+  const [file, setFile] = useState(null);
+  const [older, setOlder] = useState(false);
+  const [below, setBelow] = useState(0); // 맨 아래를 보지 않는 동안 새로 온 글 수(-1 이면 새 글은 없고 아래로 내려 있음)
+  const scroller = useRef(null);
+  const nearBottom = useRef(true);
+  const keepFrom = useRef(null); // 지난 글을 앞에 붙일 때 보던 자리를 지킴
+  const pendingJump = useRef(null); // 답장 원문 근처를 새로 불러온 뒤 가서 반짝일 글 번호
+  const pendingPosition = useRef(null);
+  const jumping = useRef(null);
+  const loadingOlder = useRef(false);
+  const visible = useRef(active);
+  visible.current = active;
+  const lastRead = useRef(0);
+  const unreadFrom = useRef(null); // 처음 열었을 때 처음 안 읽은 글 번호(그 앞에 '새 메시지' 선)
+  const draft = roomDraft(room, me.id, roomId, threadId);
+  const { outbox } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
+  const initialPosition = useRef(draft.position);
+  const loadVersion = useRef(0);
+  const removedDuringLoad = useRef(new Set());
+  const hadAccess = useRef(false);
+  const accessLost = useRef(false);
+  const spaceId = snap?.room?.spaceId;
+
+  const names = useMemo(() => mentionNames(snap?.members || []), [snap]); // 본문 멘션 칠하기(사람과 그 사람의 봇 표기)
+  const people = useMemo(() => new Map((snap?.members || []).map((m) => [m.userId, m])), [snap]);
+  // 첫 글자가 겹치는 구성원의 얼굴 글자(Mac 얼굴 묶음과 같은 규칙, 최종 검토 G15)
+  const letters = useMemo(() => distinctInitials((snap?.members || []).map((m) => m.name)), [snap]);
+  const all = useMemo(() => (snap?.root ? [snap.root, ...messages] : messages), [snap, messages]);
+  const byId = useMemo(() => byIdOf(all), [all]);
+  const shown = useMemo(() => all.filter((m) => !isGone(m) && (threadId || !m.threadId)), [all, threadId]);
+  // 보내는 중·보내지 못한 내 글은 최신 쪽을 볼 때 맨 끝에 이어 그립니다. 진짜 글이 오면 같은 key(cid)로 같은 자리에서 바뀝니다.
+  const pending = useMemo(() => (hasNewer ? [] : pendingFor(outbox, roomId, threadId, shown)), [outbox, roomId, threadId, shown, hasNewer]);
+  const rendered = useMemo(() => (pending.length ? [...shown, ...pending] : shown), [shown, pending]);
+  const menu = byId.get(menuId);
+  const dm = snap?.room?.dm;
+  const dmKnown = useRef(dmHint); // 마지막으로 안 방 종류(볼 수 없게 돼 snap 을 지운 뒤에도 글에 씀)
+  if (snap?.room) dmKnown.current = !!dm;
+  const canWrite = !!(snap?.me?.userId === me.id && !snap.room?.archived);
+  // 내 봇의 이 대화 기억(2.3): 내 봇 답 아래 "기억했어요 · [취소]"(Mac 과 같음). 다른 기기에서 바뀌면 알림으로 맞춰요.
+  const [memory, setMemory] = useState([]);
+  useEffect(() => {
+    let live = true;
+    if (!room.botMemory || !snap?.me) return undefined;
+    room.botMemory(roomId).then((r) => { if (live) setMemory(r.lines || []); }).catch(() => {});
+    const changed = (x) => { if (live && x?.roomId === roomId) setMemory(x.lines || []); };
+    room.on('botMemory', changed);
+    return () => { live = false; room.off('botMemory', changed); };
+  }, [room, roomId, !!snap?.me]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remembered = useMemo(() => {
+    const map = new Map();
+    for (const l of memory) if (l.msg) map.set(l.msg, [...(map.get(l.msg) || []), l]);
+    return map;
+  }, [memory]);
+  const forgetLine = useCallback((id) => room.botMemoryEdit({ roomId, op: 'remove', id }).then((r) => setMemory(r.lines || [])), [room, roomId]);
+  const changeScope = { roomId, userId: me.id, canWrite };
+  const title = threadId ? '스레드' : snap?.room?.title || '';
+
+  const markRead = useCallback((list) => {
+    const last = list.filter((m) => !m.blockedByViewer && (!m.threadId || threadId)).at(-1)?.id || 0;
+    // 화면 맨 위에 있고 앱이 앞에 있을 때만(뒤로 간 동안 온 글은 앞에 오면 읽음 처리)
+    if (!visible.current || room.backgrounded || !last || last <= lastRead.current) return;
+    lastRead.current = last;
+    const path = threadId ? `/api/rooms/${roomId}/threads/${threadId}/read` : `/api/rooms/${roomId}/read`;
+    room.api('POST', path, { lastId: last }).catch(() => {});
+  }, [room, roomId, threadId]);
+
+  // 다시 보게 되면(위에 쌓인 화면을 닫음·앱이 앞에 옴) 맨 아래를 보고 있는 동안 온 글을 바로 읽음 처리해요(다른 기기의 점·배지도 함께 꺼짐).
+  const shownMessages = useRef(messages);
+  shownMessages.current = messages;
+  useEffect(() => {
+    const again = () => { if (nearBottom.current) markRead(shownMessages.current); };
+    if (active) again();
+    room.on?.('foreground', again);
+    return () => room.off?.('foreground', again);
+  }, [room, active, markRead]);
+
+  const clearAccess = useCallback(() => {
+    accessLost.current = true;
+    loadVersion.current += 1;
+    pendingJump.current = null;
+    pendingPosition.current = null;
+    keepFrom.current = null;
+    setSnap(null);
+    setMessages([]);
+    setHasMore(false);
+    setHistory(false);
+    setBelow(0);
+    setMenuId(null);
+    setMessageChange(null);
+    setFile(null);
+    setDetailsOpen(false);
+    setSearchOpen(false);
+    setProblem(accessProblem(dmKnown.current));
+  }, [setHistory]);
+
+  const load = useCallback(async (latest = false, position = null) => {
+    const version = ++loadVersion.current;
+    removedDuringLoad.current.clear();
+    const around = latest === true ? null : position?.id || focusId || initialPosition.current?.id;
+    setProblem('');
+    try {
+      if (threadId) {
+        const [out, info] = await Promise.all([
+          room.api('GET', `/api/rooms/${roomId}/threads/${threadId}?${around && around !== threadId ? `around=${around}&` : 'latest=1&'}limit=200`),
+          room.api('GET', `/api/rooms/${roomId}?limit=1`),
+        ]);
+        if (version !== loadVersion.current) return;
+        if (info.now) setRoomClockSkew(Date.parse(info.now) - Date.now()); // 수정 5분 같은 판단을 서버 시각으로(Mac 과 같게)
+        if (info.me?.userId !== me.id || removedDuringLoad.current.has(info.room?.spaceId)) { clearAccess(); return; }
+        hadAccess.current = true;
+        accessLost.current = false;
+        pendingPosition.current = position;
+        setHistory(out.hasNewer);
+        setSnap((current) => ({
+          root: current?.root?.id === out.root.id ? mergeMessageRevision(current.root, out.root) : out.root,
+          members: info.members, room: info.room, me: info.me,
+        }));
+        setMessages((current) => receiveMessageWindow(current, out.replies || []));
+        setHasMore(!!out.hasMore);
+        markRead(out.replies || []);
+      } else {
+        const out = await room.api('GET', `/api/rooms/${roomId}?${around ? `around=${around}&` : latest === true ? 'latest=1&' : ''}limit=${PAGE}`);
+        if (version !== loadVersion.current) return;
+        if (out.now) setRoomClockSkew(Date.parse(out.now) - Date.now()); // 수정 5분 같은 판단을 서버 시각으로(Mac 과 같게)
+        const member = out.me?.userId === me.id;
+        if (removedDuringLoad.current.has(out.room?.spaceId) || (!member && (hadAccess.current || accessLost.current))) { clearAccess(); return; }
+        hadAccess.current = member;
+        accessLost.current = false;
+        pendingPosition.current = position;
+        setHistory(out.hasNewer);
+        if (unreadFrom.current === null) {
+          const mine = (out.members || []).find((x) => x.userId === me.id);
+          const first = Object.hasOwn(out, 'firstUnreadId') ? out.firstUnreadId : (out.messages || []).find((x) =>
+            !x.blockedByViewer && !x.threadId && x.id > (mine?.lastReadId || 0) && x.authorId !== me.id && !['system', 'decision'].includes(x.kind))?.id;
+          unreadFrom.current = mine?.lastReadId && first ? first : 0;
+        }
+        setSnap({ room: out.room, members: out.members, openRequests: out.openRequests, keyState: out.keyState, me: out.me });
+        setMessages((current) => receiveMessageWindow(current, out.messages || []));
+        setHasMore(!!out.hasMore);
+        markRead(out.messages || []);
+      }
+    } catch (e) {
+      if (version !== loadVersion.current) return;
+      if (accessLost.current || [403, 404].includes(e?.status)) clearAccess();
+      else setProblem(errorText(e));
+    }
+  }, [room, roomId, threadId, focusId, markRead, me.id, setHistory, clearAccess]);
+
+  useEffect(() => {
+    lastRead.current = 0;
+    unreadFrom.current = null;
+    setSnap(null);
+    setMessages([]);
+    load();
+  }, [load]);
+
+  // HTTP 응답과 소켓 사건 모두 현재 화면에 받아 둔 글과 스레드 원글에 반영합니다.
+  const applyMessageUpdate = useCallback((update) => {
+    setMessages((list) => list.some((m) => m.id === update.id) ? list.map((m) => mergeMessageRevision(m, update)) : list);
+    if (threadId === update.id) setSnap((s) => (s?.root ? { ...s, root: mergeMessageRevision(s.root, update) } : s));
+  }, [threadId]);
+
+  // 실시간 이벤트
+  useEffect(() => {
+    // 재연결이나 열쇠 갱신 뒤 맨 아래에서는 최신 글을, 지난 글을 읽는 중이면 현재 위치 주변을 다시 받습니다.
+    const reload = () => {
+      if (jumping.current !== null || accessLost.current) return;
+      const latest = nearBottom.current && !newer.current;
+      load(latest, latest ? null : draft.position);
+    };
+    const on = (msg) => {
+      if (msg?.type === 'blocks.changed' && msg.userId === me.id) {
+        const authors = new Set(msg.blockedUserIds || []);
+        if (!dm) {
+          const hide = (message) => hideBlockedAuthor(message, authors);
+          setMessages((list) => list.map(hide));
+          setSnap((state) => state?.root ? { ...state, root: hide(state.root) } : state);
+          setMenuId(null);
+          setFile(null);
+          setSearchOpen(false);
+          setBelow(0);
+        }
+        reload();
+        return;
+      }
+      if (msg?.type === 'account.cache.removed') {
+        const authors = new Set(msg.authors);
+        setMessages((list) => list.map((message) => hideDeletedAuthor(message, authors)));
+        setSnap((state) => state?.root ? { ...state, root: hideDeletedAuthor(state.root, authors) } : state);
+        setMenuId(null);
+        setMessageChange(null);
+        setFile(null);
+        setSearchOpen(false);
+        setDetailsOpen(false);
+        return;
+      }
+      const matchingRoom = Number(msg?.roomId) === roomId;
+      const removedSpace = msg?.type === 'spaces.changed' && msg.removed === true ? msg.spaceId : null;
+      if (removedSpace) removedDuringLoad.current.add(removedSpace);
+      if ((removedSpace && removedSpace === spaceId) ||
+          (msg?.type === 'rooms.changed' && msg.removed === roomId) ||
+          (matchingRoom && (msg.type === 'room.accessLost' || (msg.type === 'event' && (msg.event === 'room.deleted' ||
+            (msg.event === 'member.changed' && msg.data?.left === me.id)))))) {
+        clearAccess();
+        return;
+      }
+      if (accessLost.current) return;
+      if (msg?.type !== 'event' || Number(msg.roomId) !== roomId) {
+        if (msg?.type === 'keys' || msg?.type === 'hello') reload();
+        return;
+      }
+      const d = msg.data;
+      if (msg.event === 'message.created' || msg.event === 'message.updated') {
+        if (msg.event === 'message.updated') applyMessageUpdate(d);
+        else if (!newer.current && (threadId ? d.threadId === threadId : !d.threadId)) {
+          // 내가 보내는 중인 글이 이벤트로 먼저 오면 그 줄과 짝을 맞춰(같은 cid) 같은 자리에서 진짜 글로 바꿉니다.
+          const cid = matchPending(draft.snapshot().outbox, d, me.id);
+          if (cid) draft.markSent(cid, d.id);
+          setMessages((list) => (cid ? tagCid(merge(list, d), d.id, cid) : merge(list, d)));
+          if (nearBottom.current) markRead([d]);
+          else if (!d.blockedByViewer && d.authorId !== me.id) setBelow((n) => Math.max(0, n) + 1);
+        }
+        // 댓글이 달리면 방 본문의 원글 요약(답글 수)을 고칩니다.
+        if (!threadId && d.threadRoot) setMessages((list) => list.map((x) => (x.id === d.threadRoot.id ? { ...x, thread: d.threadRoot.thread } : x)));
+        if (d.kind === 'decision_request' || d.kind === 'decision' || d.kind === 'question') onTurnChanged();
+      } else if (msg.event === 'room.changed') {
+        setSnap((s) => (s ? { ...s, room: { ...s.room, ...d } } : s));
+      } else if (msg.event === 'member.changed' && d?.member?.userId) {
+        // 구성원 줄이 바뀌면(AI 연결·게임 심판 허용 gameRefereeOff 등) 그 줄만 바꿔요. 게임 심판 고르기가 까닭을 바로 맞춰 보여요.
+        setSnap((s) => (s?.members?.some((m) => m.userId === d.member.userId) ? { ...s, members: s.members.map((m) => (m.userId === d.member.userId ? { ...d.member } : m)) } : s));
+      } else if (msg.event === 'message.reactions') {
+        const apply = (x) => (x.id === d.messageId ? { ...x, reactions: d.reactions } : x);
+        setMessages((list) => list.map(apply));
+        setSnap((s) => (s?.root ? { ...s, root: apply(s.root) } : s));
+      } else if (msg.event === 'decision.created') {
+        setMessages((list) => list.map((x) => (x.id === d.requestId ? { ...x, decision: d } : x)));
+        onTurnChanged();
+      }
+    };
+    const onKeys = () => reload();
+    room.on('event', on);
+    room.on('keys', onKeys);
+    return () => { room.off('event', on); room.off('keys', onKeys); };
+  }, [room, roomId, threadId, spaceId, load, markRead, onTurnChanged, applyMessageUpdate, me.id, draft, clearAccess, dm]);
+  // 보낸 글이 보내는 중으로 붙으면 맨 아래로 갑니다(위로 올려 읽던 중이어도 보낸 글이 보이게).
+  const pendingCount = pending.length;
+  // 보내는 중인 글은 1.5초 뒤 "보내는 중", 실패하면 안내 줄이 붙어 높이가 늘어요. 맨 아래를 보던 중이면 늘어난 만큼 따라 내려가 입력칸에 가리지 않게 합니다.
+  const pendingKey = pending.map((m) => m.cid).join(' ');
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !pendingKey || typeof ResizeObserver !== 'function') return undefined;
+    const keep = () => { if (nearBottom.current) el.scrollTop = el.scrollHeight; };
+    const watch = new ResizeObserver(keep);
+    for (const node of el.querySelectorAll('article.msg.pending')) watch.observe(node);
+    return () => watch.disconnect();
+  }, [pendingKey]);
+
+  // 새 글이 오면 맨 아래에 있을 때만 따라 내려갑니다. 지난 글을 앞에 붙이면 보던 자리를 지킵니다.
+  // 처음 열 때는 처음 안 읽은 글(또는 알림으로 연 글)부터 보여 줍니다.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (pendingJump.current !== null) {
+      const id = pendingJump.current;
+      const target = el.querySelector(`[id="m-${id}"]`);
+      pendingJump.current = null;
+      pendingPosition.current = null;
+      if (target) {
+        target.scrollIntoView({ block: 'center' });
+        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        draft.position = { id, offset: target.getBoundingClientRect().top - el.getBoundingClientRect().top, top: el.scrollTop };
+        target.classList.add('focus');
+        setTimeout(() => target.classList.remove('focus'), 3200);
+      }
+      return;
+    }
+    if (pendingPosition.current !== null) {
+      const saved = pendingPosition.current;
+      pendingPosition.current = null;
+      keepFrom.current = null;
+      restoreScrollPosition(el, saved);
+      nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      return;
+    }
+    if (keepFrom.current !== null) {
+      el.scrollTop = el.scrollHeight - keepFrom.current;
+      keepFrom.current = null;
+      return;
+    }
+    if (!el.dataset.placed && shown.length) {
+      el.dataset.placed = '1';
+      const target = focusId
+        ? el.querySelector(`[id="m-${Number(focusId)}"]`)
+        : draft.position === null && unreadFrom.current ? el.querySelector('.unread-line') : null;
+      if (target) {
+        target.scrollIntoView({ block: focusId ? 'center' : 'start' });
+        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        if (focusId) { target.classList.add('focus'); setTimeout(() => target.classList.remove('focus'), 3200); }
+        return;
+      }
+      const saved = initialPosition.current;
+      if (!focusId && saved) {
+        restoreScrollPosition(el, saved);
+        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        return;
+      }
+    }
+    if (nearBottom.current) el.scrollTop = el.scrollHeight;
+  }, [messages, snap, focusId, threadId, pendingCount]);
+
+  // 화면 키보드가 올라와 화면이 줄면, 맨 아래를 보던 중이면 계속 맨 아래를 보여 줍니다.
+  // 사진 미리보기는 글이 그려진 뒤에 받아 와 높이가 늘어납니다. 맨 아래를 보던 중이면 늘어난 만큼 따라 내려가 방금 보낸 사진이 가려지지 않게 합니다.
+  useEffect(() => {
+    const keep = () => { const el = scroller.current; if (el && nearBottom.current) el.scrollTop = el.scrollHeight; };
+    window.addEventListener('resize', keep);
+    const el = scroller.current;
+    el?.addEventListener('load', keep, true);
+    return () => { window.removeEventListener('resize', keep); el?.removeEventListener('load', keep, true); };
+  }, []);
+
+  const loadOlder = async () => {
+    if (loadingOlder.current || !hasMore || !messages.length) return;
+    loadingOlder.current = true;
+    setOlder(true);
+    const el = scroller.current;
+    const version = loadVersion.current;
+    try {
+      const first = messages[0].id;
+      const out = threadId
+        ? await room.api('GET', `/api/rooms/${roomId}/threads/${threadId}?before=${first}&limit=100`)
+        : await room.api('GET', `/api/rooms/${roomId}?before=${first}&limit=${PAGE}`);
+      if (version !== loadVersion.current) return;
+      const list = (threadId ? out.replies : out.messages) || [];
+      keepFrom.current = el ? el.scrollHeight - el.scrollTop : null;
+      setMessages((cur) => [...list.filter((m) => !cur.some((c) => c.id === m.id)), ...cur]);
+      setHasMore(!!out.hasMore);
+    } catch (e) {
+      if (version === loadVersion.current) toast(errorText(e), 'bad');
+    } finally {
+      loadingOlder.current = false;
+      setOlder(false);
+    }
+  };
+
+  const onScroll = (e) => {
+    const el = e.currentTarget;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    nearBottom.current = near;
+    if (visible.current && el.dataset.placed) {
+      if (near && !hasNewer) draft.position = null;
+      else {
+        const rect = el.getBoundingClientRect();
+        const anchor = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 12)?.closest('article.msg');
+        if (anchor && el.contains(anchor) && anchor.id) { // 보내는 중인 글(번호 없음)은 자리 기준으로 쓰지 않음
+          const id = Number(anchor.id.slice(2));
+          if (id !== threadId) draft.position = { id, offset: anchor.getBoundingClientRect().top - rect.top, top: el.scrollTop };
+        }
+      }
+    }
+    if (el.scrollTop < 160) loadOlder();
+    if (near) { markRead(messages); if (below) setBelow(0); } else if (!below && el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight) setBelow(-1);
+  };
+  const toBottom = () => {
+    const el = scroller.current;
+    if (!el) return;
+    haptic('tap');
+    nearBottom.current = true;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    setBelow(0);
+  };
+
+  // ---------- 동작
+
+  // 서버로 보낼 글 본문(일반 글·질문 공용)
+  // 부른 봇: @ 목록에서 고른 자리(aiPicks)와 글 속 표기로 정해요(Mac 과 같은 resolveAiMentions). 문제가 있으면 error.
+  const botsOf = (fields) => botsIn(fields, snap?.members || [], me.id);
+  // 서버로 보낼 본문(roomDraft.js messageRequest: 부른 사람·봇을 번호로, 봇 호출 표기는 사람 멘션으로 세지 않음)
+  const requestBody = (fields) => {
+    const question = threadId && snap?.root?.kind === 'question' ? snap.root : null;
+    return messageRequest(fields, { members: snap?.members || [], meId: me.id, dm: !!dm, threadId, basis: question ? directBasis(question, me.id) : null, svcBots: svcRoom?.bots || [] });
+  };
+  // 보낸 결과(진짜 글)를 목록에 넣습니다. cid 가 있으면 보내는 중 줄과 같은 key 를 붙여 같은 자리에서 바뀌게 합니다.
+  const receiveSent = async (out, cid = null) => {
+    if (newer.current) { await load(true); return; }
+    const created = (out.messages || []).filter((m) => (threadId ? m.threadId === threadId : !m.threadId));
+    const mineId = cid ? created.find((m) => m.authorId === me.id)?.id : null;
+    if (created.length) setMessages((list) => {
+      const next = created.reduce(merge, list);
+      return mineId ? tagCid(next, mineId, cid) : next;
+    });
+  };
+  const after = () => { if (threadId && snap?.root?.kind === 'question') onTurnChanged(); };
+
+  // 질문하기(질문 카드): 지금처럼 보내기 원에 처리 중을 두고, 서버가 받은 뒤에 목록에 그립니다.
+  const send = async (fields) => {
+    if (fields.askTo && !threadId && botsOf(fields).ids.length) throw new Error('봇은 일반 메시지에서만 부를 수 있어요. 질문을 취소하고 보내 주세요.');
+    const out = await room.api('POST', `/api/rooms/${roomId}/messages`, requestBody(fields));
+    nearBottom.current = true;
+    unreadFrom.current = 0;
+    await receiveSent(out);
+    after();
+  };
+
+  // 일반 글(낙관적 보내기, Mac 과 같음): 누르면 입력칸을 비우고 글을 바로 목록 끝에 흐리게 그립니다(roomDraft.js 의 post).
+  // 서버 답이 오면 같은 자리에서 진짜 글로 바뀌고, 실패하면 그 글 아래 빨간 안내와 [다시 보내기]·[삭제]가 붙어요.
+  const deliver = async (item) => {
+    const out = await room.api('POST', `/api/rooms/${roomId}/messages`, item.body);
+    await receiveSent(out, item.cid);
+    after();
+  };
+  const post = () => {
+    nearBottom.current = true;
+    unreadFrom.current = 0;
+    // 부를 수 없는 봇이 있으면 보내지 않고 입력칸 위에 까닭을 보여요(글은 입력칸에 그대로)
+    const bots = botsOf(draft.snapshot());
+    if (bots.error) { haptic('bad'); draft.update({ error: bots.error }); return null; }
+    const svc = svcBotsIn(draft.snapshot(), svcRoom?.bots, snap?.members, threadId);
+    if (svc.error) { haptic('bad'); draft.update({ error: svc.error }); return null; }
+    if (newer.current) { draft.position = null; initialPosition.current = null; load(true); } // 예전 범위를 보던 중이면 최신으로 가서 보낸 글이 보이게
+    return draft.post((fields, cid) => outItem({ roomId, threadId, body: requestBody({ ...fields, clientId: cid }), text: fields.text, files: fields.files, me, cid }), deliver);
+  };
+  const deliverRef = useRef(deliver);
+  deliverRef.current = deliver;
+  const retry = useCallback((cid) => { haptic('tap'); nearBottom.current = true; draft.retry(cid, deliverRef.current); }, [draft]);
+  const discard = useCallback((cid) => { haptic('tap'); draft.discard(cid); }, [draft]);
+
+  const react = (m, emoji) => room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/reactions`, { emoji })
+    .then((out) => {
+      const apply = (x) => (x.id === m.id ? { ...x, reactions: out.reactions } : x);
+      setMessages((list) => list.map(apply));
+      setSnap((s) => (s?.root ? { ...s, root: apply(s.root) } : s));
+    })
+    .catch((e) => toast(errorText(e), 'bad'));
+
+  const decide = async (m, outcome, note) => {
+    await room.api('POST', `/api/rooms/${roomId}/decisions`, { requestId: m.id, outcome, note });
+    toast('판정했어요.');
+    onTurnChanged();
+  };
+
+  const closeQuestion = async (m) => {
+    try {
+      await room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/close`, { expectedQuestionRev: m.bodyRev });
+      toast('답하지 않기로 했어요.');
+      onTurnChanged();
+    } catch (e) { toast(errorText(e), 'bad'); }
+  };
+
+  // 답장 원문으로 가기. 받아 둔 글에 있으면 그 말풍선으로 굴려 반짝이고, 스레드 글이면 스레드를 엽니다.
+  // 아주 지난 글이라 받아 둔 범위 밖이면 그 글 근처를 새로 불러와 가운데에 둡니다(아래의 '최근 메시지로 이동'으로 돌아옴).
+  const jump = async (id, source = null, fromSearch = false) => {
+    const missing = fromSearch ? '메시지를 찾을 수 없어요.' : '답장한 원문을 찾지 못했어요.';
+    const el = scroller.current?.querySelector(`[id="m-${Number(id)}"]`);
+    if (el) {
+      const selected = byId.get(Number(id));
+      if (fromSearch && (selected?.deleted || selected?.locked)) { toast(missing, 'bad'); return; }
+      const reduce = prefersReducedMotion();
+      el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+      el.classList.add('focus');
+      setTimeout(() => el.classList.remove('focus'), 3200);
+      return;
+    }
+    if (source?.threadId && source.threadId !== threadId) { onThread(source.threadId, { focusId: Number(id) }); return; }
+    if (threadId && !fromSearch) return;
+    const version = ++loadVersion.current;
+    jumping.current = version;
+    try {
+      const path = threadId ? `/api/rooms/${roomId}/threads/${threadId}` : `/api/rooms/${roomId}`;
+      const out = await room.api('GET', `${path}?around=${Number(id)}&limit=${PAGE}`);
+      if (version !== loadVersion.current) return;
+      const list = (threadId ? out.replies : out.messages) || [];
+      const found = list.find((message) => message.id === Number(id) && !isGone(message));
+      if (!found || (fromSearch && (found.deleted || found.locked))) { toast(missing, 'bad'); return; }
+      pendingJump.current = Number(id);
+      nearBottom.current = false;
+      setHistory(out.hasNewer);
+      setHasMore(!!out.hasMore);
+      setMessages((current) => receiveMessageWindow(current, list));
+    } catch (e) {
+      if (version === loadVersion.current) toast(errorText(e), 'bad');
+    } finally {
+      if (jumping.current === version) jumping.current = null;
+    }
+  };
+
+  const openFile = async (m, f, blob) => {
+    if (blob) {
+      setFile({ name: f.name, mime: blob.type, size: blob.size, blob });
+      return;
+    }
+    const pending = { name: f.name, mime: f.mime, size: f.size, loading: true };
+    setFile(pending);
+    try {
+      const out = await room.downloadFile(roomId, f.id);
+      setFile((current) => current === pending ? { ...out, size: f.size, loading: false } : current);
+    } catch (e) {
+      setFile((current) => current === pending ? null : current);
+      toast(errorText(e), 'bad');
+    }
+  };
+
+  const onMenu = useCallback((m) => { if (!m.deleted) setMenuId(m.id); }, []);
+  const closeMessageMenu = () => {
+    if (changingMessage.current) return;
+    setMenuId(null);
+    setMessageChange(null);
+  };
+  const chooseMessageChange = (mode) => {
+    if (!(mode === 'edit' ? mayEditOwnMessage(menu, changeScope) : mayChangeOwnMessage(menu, changeScope))) return;
+    setMessageChange({ mode, message: menu });
+    setMenuId(null);
+  };
+  const changeOwnMessage = async (text) => {
+    if (!messageChange || changingMessage.current) return;
+    changingMessage.current = true;
+    try {
+      applyMessageUpdate(await submitOwnMessageChange(room, {
+        ...changeScope, ...messageChange, text, members: snap?.members, dm: !!dm,
+      }));
+      setMessageChange(null);
+    } finally {
+      changingMessage.current = false;
+    }
+  };
+  // 답장(인용): 메뉴의 "답장(인용)"과 글을 왼쪽으로 민 것이 같이 씁니다. 입력칸은 답장 대상이 생기면 스스로 포커스를 받습니다.
+  const reply = useCallback((x) => draft.edit({ replyTo: x, askTo: null }), [draft]);
+  // [봇에게 묻기](Mac 과 같음, docs/features.md "봇"): 그 메시지를 인용하고 입력칸 앞에 "@내 봇"을 넣어요.
+  // 방 본문은 인용 답장으로 걸고, 스레드는 인용 답장이 없어 인용 블록("> ")을 입력칸 앞에 넣어요. 내 봇이 쉬고 있으면(플랫폼 없음) 보이지 않아요.
+  const meRow = (snap?.members || []).find((x) => x.userId === me.id);
+  const canAskBot = canWrite && !!meRow?.ai && meRow.ai !== 'none';
+  const askBot = (m) => {
+    const quote = threadId ? askBotQuote(authorOf(m, people.get(m.authorId)), activityPlainText(String(m.body || ''))) : '';
+    draft.edit(askBotPatch(draft.snapshot(), meRow, m, { quote, reply: !threadId && replyable(m) }));
+  };
+  const openThread = useCallback((x) => onThread(x.id), [onThread]);
+  const answer = useCallback((x) => onThread(x.id, { answering: true }), [onThread]);
+
+  const waiting = snap?.keyState === 'waiting';
+  const sub = threadId ? snap?.room?.title || '' : dm ? '다이렉트 메시지' : snap ? `구성원 ${snap.members?.length || 0}명` : '';
+  const lead = !threadId && snap?.room;
+  return (
+    <SvcRoomContext.Provider value={svcRoom}>
+    <div className="screen room-screen">
+      <Header
+        wide={!!lead}
+        title={lead ? <RoomDetailsButton info={snap.room} sub={sub} open={detailsOpen} onClick={() => setDetailsOpen(true)} /> : title}
+        sub={lead ? null : sub}
+        onBack={onBack}
+        right={<>
+          {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? '스레드에서 찾기' : '메시지 찾기'} onClick={() => setSearchOpen(true)} /> : null}
+          {lead && !dm && onAskAi ? <IconButton icon="Bot" label="작업 공간" onClick={onAskAi} size={24} /> : null}
+        </>}
+      />
+      {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap} botDefault={botDefault} botPlatform={botPlatform} onMemory={onMemory ? () => { setDetailsOpen(false); onMemory(); } : null}
+        open={active && detailsOpen} onClose={() => setDetailsOpen(false)} onProfile={onProfile} messages={shown} toast={toast}
+        onJump={id => { void jump(id, null, true); }} /> : null}
+      {/* 흐름 카드의 [시작]·[지시 더하기](3a-2): 작업 흐름 방에서 내 할 일이 [시작]을 기다리면 Mac 과 같은 줄 */}
+      {lead && !dm && snap?.room?.kind === 'feature' && room.remote ? <RoomFlowStart room={room} roomId={roomId} toast={toast} /> : null}
+      <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen}
+        onClose={() => setSearchOpen(false)} onSelect={(id) => { void jump(id, null, true); }} />
+      <div className="msg-area">
+        <div className="scroll messages" ref={scroller} onScroll={onScroll}>
+          {problem && !snap ? <ErrorState text={problem} onRetry={load} /> : null}
+          {problem && snap ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>다시 시도</button></p> : null}
+          {!snap && !problem ? <Skeleton rows={7} kind="messages" label="메시지를 불러오고 있어요." /> : null}
+          {hasMore ? <div className="older" aria-live="polite"><LoadingLine active={older} text="이전 메시지를 불러오는 중" idle="위로 올리면 이전 메시지를 불러와요" /></div> : null}
+          {snap && !hasMore && !threadId && !rendered.length ? (
+            <div className="room-intro">
+              {dm ? <Avatar id={dm.userId} name={snap.room.title} tone={dm.tone} photoV={dm.photoV} size="xl" /> : <Avatar id={roomId} name={title} channel size="xl" />}
+              <p className="room-intro-title">{dm ? snap.room.title : `# ${title}`}</p>
+              <p className="room-intro-text">{dm ? `${snap.room.title} 님에게 첫 메시지를 보내세요.` : snap.room.description || '첫 메시지를 남겨 보세요.'}</p>
+            </div>
+          ) : null}
+          {waiting ? <p className="key-wait"><Icon.Lock size={16} /> 아직 볼 수 없어요. 다른 구성원이 접속하거나 승인하면 저절로 보여요.</p> : null}
+          {snap && shown.length > 0 && !hasMore && !threadId && snap.room.description ? <p className="room-context">{snap.room.description}</p> : null}
+          {rendered.map((m, i) => {
+            const prev = rendered[i - 1];
+            const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
+            const unread = !threadId && unreadFrom.current && m.id === unreadFrom.current;
+            // 날짜 줄은 가는 선 + 가운데 글자, 새 메시지 줄은 강조색 선 + 오른쪽 '새 메시지'(room.css).
+            // 이어 쓴 글은 머리(아바타·이름·시각)를 생략하고, 바로 위 글에 답한 글은 답장 머리를 생략합니다.
+            return (
+              <React.Fragment key={m.cid || m.id}>
+                {newDay ? <div className="day" role="separator"><span>{dayLabel(m.createdAt)}</span></div> : null}
+                {unread ? <div className="unread-line" role="separator"><span>새 메시지</span></div> : null}
+                <Message
+                  m={m} room={room} roomId={roomId} place={roomKind(snap.room)} canPublishActivity={canWrite && !snap.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={names} byId={byId} people={people} letters={letters} inThread={!!threadId}
+                  cont={!newDay && !unread && continues(prev, m)} root={!!threadId && i === 0}
+                  replyAbove={!!prev && m.meta?.replyTo === prev.id}
+                  stamp={stampOf(m, rendered[i + 1])}
+                  openedAt={openedAt.current}
+                  mine={{ question: turn.questions.has(m.id), decision: turn.decisions.has(m.id) }}
+                  remembered={m.authorIsAi && m.authorId === me.id ? remembered.get(m.id) || null : null} onForget={forgetLine}
+                  onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={react} onFile={openFile}
+                  onDecide={decide} onAnswer={answer} onClose={closeQuestion} onJump={jump} onProfile={onProfile}
+                  onRetry={retry} onDiscard={discard}
+                />
+                {threadId && i === 0 ? <div className="thread-sep" role="separator"><span>답글 {messages.filter((x) => !isGone(x) && !x.concealed).length}개</span></div> : null}
+              </React.Fragment>
+            );
+          })}
+          {/* 봇끼리 주고받는 중(Mac 방 화면의 같은 줄, 3.7): 줄기마다 한 줄, 대화 구성원 누구나 [멈추기]로 그 줄기만 */}
+          {!hasNewer && !threadId && canWrite ? activeChains(shown).map((chain) => (
+            <div key={chain} className="bot-chain-line" role="status"><Spinner small /><span>{BOT_CHAIN_LIVE}</span>
+              <Busy className="btn sm" onError={(e) => toast?.(errorText(e), 'error')} onClick={() => room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, { chain })}>{BOT_CHAIN_STOP}</Busy>
+            </div>
+          )) : null}
+          {hasNewer ? <button type="button" className="history-latest link-btn" onClick={() => {
+            nearBottom.current = true;
+            draft.position = null;
+            initialPosition.current = null;
+            load(true);
+          }}>최근 메시지로 이동 <Icon.Down size={15} /></button> : null}
+        </div>
+        {below && !hasNewer ? (
+          <button type="button" className={`to-bottom${below > 0 ? ' has-new' : ''}`} onClick={toBottom} aria-label={below > 0 ? `새 메시지 ${below}개, 맨 아래로` : '맨 아래로'}>
+            <Icon.Down size={18} />{below > 0 ? <span>새 메시지 {below}</span> : null}
+          </button>
+        ) : null}
+      </div>
+      {snap?.room?.dmUnavailable ? <p className="dm-unavailable" role="status">이 사용자와 다이렉트 메시지를 주고받을 수 없어요.</p> : snap ? (
+        <Composer
+          room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={answering}
+          thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []}
+        />
+      ) : !problem ? (
+        // 처음 불러오는 동안에도 입력칸 자리는 같은 모양으로 둬요(글이 오면 아래가 밀려 올라가지 않게). 누를 수 없는 그림이에요.
+        <div className="composer composer-wait" aria-hidden="true">
+          <div className="composer-row">
+            <span className="composer-attach"><Icon.Plus size={22} sw={1.9} /></span>
+            <div className="composer-field"><span className="composer-wait-text">{COMPOSER_PLACEHOLDER}</span></div>
+          </div>
+        </div>
+      ) : null}
+      <Sheet
+        open={active && !!(menu || messageChange || report)} onClose={() => { setReport(null); closeMessageMenu(); }}
+        title={report ? '메시지 신고' : messageChange ? (messageChange.mode === 'delete' ? '메시지를 삭제할까요?' : '메시지 수정') : menu ? `${authorOf(menu, people.get(menu.authorId))}의 메시지` : ''}
+        head={menu ? (
+          <div className="sheet-msg">
+            {/* 이어 쓴 글은 줄에 시각이 없어 메뉴 머리에 보낸 시각을 함께 둡니다(Slack 과 같음). */}
+            <span className="sheet-msg-who">{authorOf(menu, people.get(menu.authorId))} · {clock(menu.createdAt)}</span>
+            <span className="sheet-msg-text">{menu.locked ? '잠긴 메시지' : String(menu.body || '').slice(0, 120)}</span>
+          </div>
+        ) : null}
+      >
+        {messageChange ? (
+          <MobileMessageEdit key={`${messageChange.message.id}:${messageChange.mode}`} change={messageChange} canWrite={canWrite} dm={!!dm} onApply={changeOwnMessage}
+            answered={messageChange.mode === 'edit' && editAnswers(byId.get(messageChange.message.id) || messageChange.message, all).answered} />
+        ) : null}
+        {report && <ReportForm target={report} api={(...args) => room.api(...args)} onSent={(saved) => {
+          setReport((current) => current === report ? null : current);
+          toast(`신고 #${saved.id}을 접수했어요. 설정에서 상태를 확인할 수 있어요.`);
+        }} />}
+        {menu && !menu.deleted && !menu.locked ? (
+          <>
+            <EmojiPicker selected={new Set((menu.reactions || []).filter(value => value.users.some(user => user.id === me.id)).map(value => value.emoji))}
+              onPick={emoji => { haptic('select'); react(menu, emoji); setMenuId(null); }} />
+            {!threadId && !menu.threadId ? <SheetAction icon="Chat" onClick={() => { onThread(menu.id); setMenuId(null); }}>스레드에서 답하기</SheetAction> : null}
+            {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>답장(인용)</SheetAction> : null}
+            {canAskBot && !menu.concealed && menu.kind !== 'system' ? <SheetAction icon="Bot" onClick={() => { askBot(menu); setMenuId(null); }}>{ASK_BOT}</SheetAction> : null}
+            <SheetAction icon="Copy" onClick={async () => { const ok = await copyText(activityPlainText(menu.body || '')); toast(ok ? '복사했어요.' : '복사하지 못했어요.', ok ? '' : 'bad'); setMenuId(null); }}>본문 복사</SheetAction>
+            {/* 수정은 보낸 지 5분 안의 사람 글만(서버 시각 기준), 삭제는 5분이 지나도 남습니다(Mac 과 같은 규칙). */}
+            {mayEditOwnMessage(menu, changeScope) ? <SheetAction icon="Edit" onClick={() => chooseMessageChange('edit')}>수정</SheetAction> : null}
+            {mayChangeOwnMessage(menu, changeScope) ? <SheetAction icon="Trash" danger onClick={() => chooseMessageChange('delete')}>삭제</SheetAction> : null}
+            {mayReportMessage(menu, me) && <SheetAction icon="Megaphone" danger onClick={() => {
+              setReport(messageReport(menu, roomId));
+              setMenuId(null);
+            }}>메시지 신고</SheetAction>}
+          </>
+        ) : null}
+        {menu?.locked ? <p className="sheet-note">아직 볼 수 없는 메시지는 보이게 된 뒤 반응하거나 복사할 수 있어요.</p> : null}
+      </Sheet>
+      {file ? <FileViewer file={file} onClose={() => setFile(null)} /> : null}
+    </div>
+    </SvcRoomContext.Provider>
+  );
+}

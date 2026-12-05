@@ -1,0 +1,49 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.jsx';
+import ConfirmHost from './ConfirmHost.jsx';
+import ChatFontIndicator from './components/ChatFontIndicator.jsx';
+import { ErrorBoundary, reportError } from './ErrorBoundary.jsx';
+import './styles.css';
+import './home.css';
+import './notice.css';
+import './spaces.css';
+import './flow.css';
+import './motion.css';
+import './interact.css'; // 작은 부품의 반응(고른 표시 미끄러짐·반응·체크·보내기). 큰 면의 움직임(motion.css)보다 뒤에 둬 같은 부품의 옛 정의를 이겨요.
+import './shell.css'; // 앱 틀(바탕과 카드 두 겹·대화 색 타일·유리 면). 위 파일들의 같은 부품 옛 정의를 이겨요.
+import './loading.css'; // 불러오기·처리 중 표시(폰과 공용). 옛 같은 이름 정의(motion.css 의 load-bar 등)보다 뒤에 둬 이 파일이 이겨요.
+import { installTitleDoubleClick } from './lib/titleDrag.js';
+
+// 강조색: 이 Mac 에서 마지막으로 쓴 색으로 처음부터 그립니다(로그인 뒤 계정 설정을 받으면 App.jsx 가 다시 맞춤). 밝기는 메인 프로세스(nativeTheme).
+try {
+  const lastAccent = localStorage.getItem('ohabout.accent.last');
+  if (['violet', 'green', 'teal', 'mono'].includes(lastAccent)) document.documentElement.dataset.accent = lastAccent;
+} catch { /* 읽지 못하면 기본(파랑) */ }
+
+// 마지막 입력이 키보드인지 마우스인지 적어 둡니다. 강조 고리를 키보드로 옮겨 다닐 때만 보이게 하는 데 씁니다(styles.css).
+window.addEventListener('keydown', (e) => { if (!['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) document.documentElement.dataset.input = 'key'; }, true);
+window.addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'mouse'; }, true);
+
+// 메인 프로세스와 잇는 다리(window.roomBridge)를 화면에서 쓰기 좋게 감쌉니다.
+// 실패하면 오류 코드(e.code)가 붙은 오류를 던져서, 화면이 상황(승인 대기, 연결 끊김 등)에 맞게 안내할 수 있게 합니다.
+window.room = Object.fromEntries(Object.entries(window.roomBridge).map(([name, fn]) => [name, name.startsWith('on') ? fn : async (...args) => {
+  const r = await fn(...args);
+  if (r.ok) return r.data;
+  const e = new Error(r.error.message);
+  e.code = r.error.code;
+  if (r.error.detail) e.detail = r.error.detail; // 서버가 덧붙인 정보(누가 언제 비밀번호를 재설정했는지 등)
+  throw e;
+}]));
+
+
+window.room.onChatFontSize(size => document.documentElement.style.setProperty('--fs-reading', `${size}px`));
+
+// 그리기 밖에서 난 오류(이벤트 처리기, 처리하지 못한 거부)도 기록에 남깁니다. 화면은 그대로 둡니다.
+window.addEventListener('error', (e) => reportError('window', e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => reportError('promise', e.reason));
+
+// 오류 경계: 앱 전체가 그려지지 않으면 "문제가 생겼어요"와 [다시 불러오기]. 확인 창(승인·거절)은 따로 감싸 앱 화면이 죽어도 남게 합니다.
+// 창 머리(끌기 영역) 더블클릭 → macOS 설정대로 확대/축소·최소화(lib/titleDrag.js)
+installTitleDoubleClick();
+createRoot(document.getElementById('root')).render(<><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></>);

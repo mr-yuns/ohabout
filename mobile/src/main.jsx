@@ -1,0 +1,40 @@
+// 폰 앱의 시작: 통신을 설정한 서버로만 묶는 정책을 먼저 넣고, 폰 다리를 만든 뒤 화면을 그립니다.
+// (불러오기만으로는 아무 통신도 하지 않습니다. 첫 연결은 createRoom 뒤 화면이 로그인을 이어 갈 때 생깁니다.)
+import './mobile.css';
+import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, app/src/loading.css)
+import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이름·길이·곡선)
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { ErrorBoundary } from '@app/ErrorBoundary.jsx';
+import { applyServerCsp, DEFAULT_SERVER } from './bridge/csp.js';
+import { createRoom } from './bridge/platform.js';
+import MobileApp from './ui/MobileApp.jsx';
+import { followMotionPreference } from './ui/motion.js';
+import { applyTheme, lastTheme } from './ui/theme.js';
+
+// ohabout은 운영 서버 하나(DEFAULT_SERVER)만 씁니다. 통신은 그 서버로만 묶습니다.
+applyServerCsp(document, DEFAULT_SERVER);
+// 첫 화면부터 이 기기에서 마지막으로 그린 테마로 그립니다(로그인 뒤 계정의 테마를 받으면 MobileApp 이 다시 맞춤).
+applyTheme(lastTheme());
+await followMotionPreference();
+// 화면 확대(두 손가락)는 막지 않아요: PDF·표·코드를 키워 볼 수 있게. 이미지 보기(ui/ImageViewer.jsx)가 열린 동안만
+// 화면 확대를 막고(viewport·iOS 확대 몸짓) 그림만 손가락 움직임(pointer)으로 키워요.
+
+// 알림을 눌러 열린 것: 로그인이 끝나 화면이 받을 준비가 될 때까지 붙잡아 둡니다.
+const opener = {
+  target: null,
+  fn: null,
+  open(t) { if (this.fn) this.fn(t); else this.target = t; },
+  listen(fn) {
+    this.fn = fn;
+    if (fn && this.target) { const t = this.target; this.target = null; fn(t); }
+  },
+};
+const { room, push, prefs, App } = createRoom({ onPushOpen: (t) => opener.open(t) });
+push.listen().catch(() => {});
+
+createRoot(document.getElementById('root')).render(
+  <ErrorBoundary where="mobile" fallback="app">
+    <MobileApp room={room} push={push} prefs={prefs} App={App} opener={opener} />
+  </ErrorBoundary>,
+);

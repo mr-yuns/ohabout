@@ -1,0 +1,54 @@
+/* 로그인·사람 화면의 제품 표면. 공통 토큰은 mobile.css에서 상속합니다. */
+.auth {
+  align-items: flex-start;
+  background: var(--grouped);
+}
+/* 상태 표시줄 뒤를 가리는 띠도 같은 바탕색(위쪽만 색이 달라 보이지 않게) */
+.auth::before { background: var(--grouped); }
+
+.auth-card {
+  max-width: 25rem;
+  /* 위에서 같은 거리에 둡니다(로그인·가입·안내를 오가도 로고와 제목이 같은 자리). 키보드가 뜨면 아래 여백(html.kb)으로 함께 올라옵니다. */
+  margin: clamp(.5rem, 7vh, 3.5rem) 0 auto;
+  padding: .4rem 0 .75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.auth-card { position: relative; }
+/* 머리: 로고·제목·한 줄 설명을 가운데에(맥 로그인 화면과 같은 구성, docs/design/screens/login.md). 가입·대기·복구 화면도 같은 자리. */
+.auth-brand { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .45rem; margin: 1.6rem 0 .9rem; }
+.auth-brand .brand.md { width: 3.5rem; height: 3.5rem; margin-bottom: .35rem; }
+.auth-back { position: absolute; top: 0; left: -.6rem; }
+.auth-lead { margin: 0; color: var(--sub); font-size: var(--fs-md); line-height: 1.5; }
+.auth-mode { align-self: center; margin: .2rem 0 0; color: var(--sub); font-size: var(--fs-md); }
+.auth-mode .link-btn { font-size: var(--fs-md); font-weight: 600; }
+.auth-info { display: flex; gap: .5rem; align-items: flex-start; margin: 0; padding: .7rem .85rem; border-radius: var(--r-md); background: var(--accent-bg); color: var(--ink-2); font-size: var(--fs-md); line-height: 1.5; }
+.auth-info svg { flex: none; margin-top: .15rem; color: var(--accent-ink); }
+.auth-recovery-link { align-self: center; font-size: var(--fs-md); }
+.auth-recovery-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
+.auth-recovery-actions .link-btn:disabled { opacity: .48; }
+.auth-title { margin: 0; font-size: var(--fs-title); font-weight: 700; letter-spacing: -.03em; line-height: 1.25; }
+.auth-card .form { gap: .7rem; }
+.auth-card .btn.primary { min-height: 3.15rem; margin-top: .15rem; border-radius: var(--r-md); }
+.auth-card input { background: var(--surface); } /* 테두리 없는 칸(2026-11 개편): 묶음 바탕 위 흰(어두운 화면은 한 단계 밝은) 칸 */
+.auth-card .field-label { color: var(--ink-2); font-size: var(--fs-sm); }
+
+.list-head { display: flex; align-items: center; gap: .4rem; letter-spacing: -.01em; }
+.list-head b { color: var(--sub); font-size: var(--fs-sm); font-weight: 500; }
+.group + .group { margin-top: .4rem; }
+/* 프로필 카드와 1:1 대화 단추는 같은 좌우 여백(.pf 의 화면 여백) 안에서 폭을 맞춥니다. */
+.pf-card { padding: 1.1rem 1rem 1.25rem; margin: .85rem 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.pf-go { margin: .85rem 0 0; }
+
+@media (max-width: 360px) {
+  .auth-card { padding-inline: .85rem; border-radius: var(--r-lg); }
+}
+
+/* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 그만큼 아래를 비워, 입력칸과 로그인 단추가 키보드 위 보이는 자리로 함께 올라옵니다. */
+.auth { transition: padding-bottom .26s cubic-bezier(.38, .7, .125, 1); }
+html.kb .auth { padding-bottom: calc(1rem + var(--kb, 0px)); }
+:where(html[data-reduced-motion]) .auth { transition: none; }
+.pf-block { display: grid; margin: .6rem var(--gut) 0; }

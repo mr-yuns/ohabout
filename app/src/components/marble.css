@@ -1,0 +1,115 @@
+/* 핀볼 구슬 경주(Mac·폰 공용: 카드 몸 MarbleRace.jsx, Mac 경주 창 MarbleWindow.jsx). 폰 전체 화면은 mobile/src/ui/marble.css.
+   카드 문법은 다른 게임과 같아요(머리·몸·발, 카드 안에 카드 없음). 판 그림·목록은 옅은 채움으로만 나눠요. */
+.marble-ball { flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1;
+  background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--bc) 58%, #fff) 0 12%, var(--bc) 58%, color-mix(in srgb, var(--bc) 78%, #000)); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+
+/* 준비 카드: 맵 줄 + 구슬 칩 */
+.marble-map-row { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: var(--r-md); background: var(--panel, var(--field)); }
+.marble-thumb { flex: none; width: 88px; height: 56px; border-radius: 6px; display: block; }
+.marble-map-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.marble-map-text b { font-size: var(--fs-md); color: var(--ink); font-weight: 600; }
+.marble-map-text span { font-size: var(--fs-sm); color: var(--sub); }
+.marble-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.marble-chips li { display: inline-flex; align-items: center; gap: 5px; max-width: 160px; padding: 3px 9px 3px 5px; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.marble-chips li.me { box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* 진행 중: 살아 있는 작은 장면 + 1~3위 + [보기] */
+.marble-scene { position: relative; height: 164px; border-radius: var(--r-md); overflow: hidden; background: var(--panel, var(--field)); }
+.marble-scene canvas { display: block; width: 100%; height: 100%; }
+.marble-scene.still { height: 132px; }
+.marble-scene.still > .marble-tag { position: absolute; top: 8px; left: 8px; }
+.marble-tags-row { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; pointer-events: none; }
+.marble-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.marble-tags-row.big { top: 12px; left: 12px; }
+.marble-tags-row.big .marble-tag { height: 26px; padding: 0 11px; font-size: var(--fs-sm); }
+.marble-tag.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.marble-live-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
+.marble-top3 { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+.marble-top3 li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: var(--r-pill); background: var(--chip); font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; }
+.marble-top3 li i { font-style: normal; color: var(--sub); font-variant-numeric: tabular-nums; }
+.marble-top3 li.me { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.marble-watch { flex: none; }
+
+/* 결과 */
+.marble-result { display: flex; flex-direction: column; gap: 8px; }
+.marble-big { display: flex; align-items: center; gap: 12px; }
+.marble-big-text { display: flex; flex-direction: column; min-width: 0; }
+.marble-big-text small { font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; }
+.marble-big-text b { font-size: 22px; line-height: 1.25; color: var(--ink); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marble-big-text b small { margin-left: 6px; font-size: var(--fs-sm); font-weight: 500; }
+.marble-big.last { padding: 8px 10px; border-radius: var(--r-md); background: var(--warn-bg); }
+.marble-big.last .marble-big-text small { color: var(--warn-ink); }
+.marble-rest { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-sm); color: var(--ink-2); }
+.marble-rest i { margin-right: 4px; font-style: normal; color: var(--sub); font-variant-numeric: tabular-nums; }
+.marble-table, .marble-ranks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.marble-table li, .marble-ranks li, .marble-ranks li > button { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 2px 8px; box-sizing: border-box; }
+.marble-table li + li { border-top: 1px solid var(--line-soft); }
+.marble-table li.me, .marble-ranks li.me { background: var(--accent-soft); border-radius: var(--r-md); }
+.marble-table li.last { background: var(--warn-bg); border-radius: var(--r-md); }
+.marble-rank { flex: none; width: 20px; text-align: right; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.marble-name { flex: 1; min-width: 0; font-size: var(--fs-md); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marble-name small { margin-left: 5px; font-size: var(--fs-xs); color: var(--accent-ink); }
+.marble-name small.warn { color: var(--warn-ink); }
+.marble-time { flex: none; font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; }
+.marble-bar { flex: none; width: 64px; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.marble-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.marble-ranks li.done .marble-time { color: var(--ok-ink); }
+.marble-ranks li > button { width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--r-md); }
+.marble-ranks li > button:hover { background: var(--hover, var(--chip)); }
+.marble-ranks li.follow { box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: var(--r-md); }
+.marble-ranks.slide { position: relative; }
+.marble-ranks.slide li { position: absolute; top: 0; left: 0; right: 0; transition: transform 320ms var(--ease-out, ease-out); }
+@media (prefers-reduced-motion: reduce) { .marble-ranks.slide li { transition: none; } }
+.marble-actions { display: flex; justify-content: flex-end; }
+
+/* 설정 창 맵 칸(Mac 580 창: 다섯 칸) */
+.marble-maps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.marble-map { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 6px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.marble-map.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.marble-map-pic { width: 100%; height: 54px; border-radius: 6px; display: block; }
+.marble-map b { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.marble-map small { font-size: var(--fs-xs); color: var(--sub); }
+.marble-level { display: inline-flex; gap: 2px; }
+.marble-level i { width: 5px; height: 5px; border-radius: 50%; background: var(--line-strong, var(--line)); }
+.marble-level i.on { background: var(--accent); }
+
+/* Mac 경주 창: 떠 있는 넓은 창(배경을 덮지 않음) */
+/* 경주 창은 떠 있는 칸이라 창·메뉴·말풍선(.overlay 50·.menu 60·.tip 70)보다 아래, 칸·전체 화면 페이지(.page 48)보다 위에 둡니다.
+   예전 900 이면 경주 창의 [공정성] 을 눌러 연 공정성 창·프로필 창이 경주 창 뒤에 가려졌어요(test/overlayLayers.test.mjs). */
+.marble-win { position: fixed; z-index: 49; display: flex; flex-direction: column; min-width: 720px; min-height: 460px; max-width: 100vw; max-height: 100vh;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-pop); overflow: hidden; resize: both; outline: none; }
+.marble-win-head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line-soft); cursor: default; user-select: none; }
+.marble-win-head:active { cursor: grabbing; }
+.marble-win-head b { font-size: var(--fs-md); color: var(--ink); }
+.marble-win-title { font-size: var(--fs-md); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.marble-win-sub { font-size: var(--fs-sm); color: var(--muted, var(--sub)); white-space: nowrap; }
+.marble-mode { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600; }
+.marble-mode.live { background: var(--danger-bg, var(--warn-bg)); color: var(--danger-ink, var(--warn-ink)); }
+.marble-mode.live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.marble-win-main { flex: 1; min-height: 0; display: flex; }
+.marble-win-board { position: relative; flex: 1; min-width: 0; background: var(--panel); }
+.marble-win-board > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.marble-win-board > .game-line { padding: 24px; }
+.marble-win-side { flex: none; width: 320px; display: flex; flex-direction: column; border-left: 1px solid var(--line-soft); background: var(--panel); }
+.marble-side-head { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line-soft); }
+.marble-side-head b { font-size: var(--fs-md); color: var(--ink); }
+.marble-count { padding: 2px 8px; border-radius: var(--r-pill); background: var(--chip); font-size: var(--fs-xs); color: var(--sub); }
+.marble-side-body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 12px 12px 12px 14px; }
+.marble-mini { flex: none; width: 48px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.marble-mini canvas { width: 48px; flex: 1; min-height: 0; max-height: 360px; display: block; border-radius: 4px; }
+.marble-mini small { font-size: var(--fs-xs); color: var(--sub); }
+.marble-side-scroll { flex: 1; min-width: 0; overflow: auto; padding: 0 4px; }
+.marble-side-note { padding: 16px; }
+.marble-side-foot { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-top: 1px solid var(--line-soft); font-size: var(--fs-xs); color: var(--sub); }
+.marble-side-foot .mono { font-family: var(--mono); }
+.marble-win-foot { flex: none; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 14px; border-top: 1px solid var(--line-soft); }
+.marble-win-foot .seg { width: 168px; }
+.marble-foot-hint { font-size: var(--fs-sm); color: var(--sub); white-space: nowrap; }
+.marble-reduced-note { padding: 24px; }
+/* 빨리 보기(GameSpeed.jsx): 판을 누르고 있으면 3배. 누르는 동안 글자 선택·끌기가 생기지 않게 해요 */
+.marble-win-board.holdable { cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+.marble-speed-tag { position: absolute; right: 12px; top: 12px; pointer-events: none; }
+.marble-win-foot .btn.on { background: var(--chip); color: var(--ink); font-weight: 600; }
+/* 카드 장면: 경주 기록을 계산하는 동안 자리 가운데 짧은 글 */
+.marble-scene-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sub); font-size: var(--fs-sm); }
+.marble-win-foot .marble-foot-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

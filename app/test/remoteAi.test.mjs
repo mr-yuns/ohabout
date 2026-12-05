@@ -1,0 +1,660 @@
+// 원격 내 AI 의 Mac 쪽 실행기(electron/remoteAi.mjs): 폰이 잠가 보낸 요청 → 기존 실행부(가짜) → 폰용 이벤트, 설정 스위치, 승인, 폴더 권한, 재전송·방향, 기록에 내용 없음.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as e2ee from '../core/e2ee.mjs';
+import { openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { readFileSync } from 'node:fs';
+import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace } from '../electron/remoteAi.mjs';
+
+const pair = e2ee.generateKeyPair();
+const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const PHONE = 'a'.repeat(24);
+const PHONE2 = 'b'.repeat(24);
+
+// 연결한 모델(llm) 목록 줄 시험은 그 모델을 없애며 Claude·Codex 로 바꿨어요.
+test('홈 목록 줄은 고른 모델을 보존하고 모델을 고르지 않은 대화는 추측하지 않는다', () => {
+  assert.deepEqual(slimRow({ key: 'solo:codex:old', ai: 'codex', name: '구형', at: 1 }), {
+    key: 'solo:codex:old', ai: 'codex', name: '구형', cwd: '', at: 1,
+  });
+  assert.equal(slimRow({ key: 'claude:a', ai: 'claude', model: 'provider/model-a', at: 2 }).model, 'provider/model-a');
+});
+
+function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = [], info = null } = {}) {
+  const sent = [];
+  const calls = [];
+  const lines = [];
+  const pending = new Map(approvals.map((a) => [a.id, a]));
+  const ws = new Map(); // 방 번호 → 작업 공간 정보(Mac 의 workspaceInfo 모양)
+  const p = { ...prefs };
+  const deps = {
+    info: info || (async () => ({ device: 'MacBook', ais: [{ id: 'claude', ok: true }], folders: ['/work/shop'], defaultFolder: '' })),
+    soloList: async () => [{ key: 'claude:k1', ai: 'claude', name: '주문 정리', cwd: '/work/shop', at: 5, sessionId: 'SECRET-SESSION' }, { key: 'claude:k2', ai: 'claude', channel: { roomId: 1 } }, { key: 'codex:k3', ai: 'codex', archived: true }],
+    soloHistory: async (key, cursor) => { calls.push(['soloHistory', key, cursor]); return { entries: [{ id: 'e1', type: 'me', text: '안녕' }, { id: 'e2', type: 'ai', text: '반가워요', at: 'x' }, { id: 'e3', type: 'tool-noise' }], cursor: 'c2' }; },
+    soloRecent: async () => [{ id: 'r1', type: 'me', text: '방금' }],
+    soloStart: async (ai, folder) => { calls.push(['soloStart', ai, folder]); return 'claude:new1'; },
+    soloSend: async (key, text, image) => { calls.push(['soloSend', key, text, image ? image.bytes.length : 0]); },
+    soloStop: async (key) => { calls.push(['soloStop', key]); return true; },
+    soloRead: async (key) => { calls.push(['soloRead', key]); return key === 'claude:k1'; },
+    roomAsk: async (roomId, text) => { calls.push(['roomAsk', roomId, text]); },
+    roomLog: async () => Array.from({ length: 45 }, (_, i) => ({ id: `l${i}`, type: i % 2 ? 'ai' : 'me', text: `줄 ${i}` })),
+    roomStop: async (roomId) => { calls.push(['roomStop', roomId]); return true; },
+    wsInfo: async (roomId) => { calls.push(['wsInfo', roomId]); return publicWorkspace(ws.get(roomId) || { has: false, available: true, carry: true, folder: '/Users/me/shop' }); },
+    wsOpen: async (roomId, carry, folder) => { calls.push(['wsOpen', roomId, carry, ...(folder !== undefined ? [folder] : [])]); if (folder === '/nope') throw Object.assign(new Error('Mac에서 이미 사용한 폴더만 폰에서 선택할 수 있어요.'), { code: 'folder_unconfirmed', friendly: true }); ws.set(roomId, { has: true, available: true, mode: carry ? 'direct' : 'worktree', folder: '/Users/me/shop', cwd: '/Users/me/app/ws/repo', branch: carry ? '' : 'ohabout/r1-shop', platform: 'kiro', bytes: 10, hidden: ['.kiro/steering/ohabout-work.md'] }); return publicWorkspace(ws.get(roomId)); },
+    liveSnapshot: async () => ({ live: { streamId: 's1', kind: 'chat', startedAt: 1, parts: [{ id: 'p1', kind: 'text', text: '지금까지' }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test', input: 'SECRET-INPUT', output: 'SECRET-OUTPUT', status: 'running' }] }, queue: [{}], extra: {} }),
+    activity: () => ({ label: '답 쓰는 중', progress: '' }),
+    approvalItems: () => [...pending.values()],
+    approvalItem: (id) => pending.get(id) || null,
+    respondApproval: (id, answer) => { calls.push(['respond', id, answer]); return pending.delete(id); },
+    // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac 은 orchestrator.flowStart·flowNote(할 일·차례·작업 공간을 다시 봄)
+    flowStart: async (roomId, taskId, carry, folder) => { calls.push(['flowStart', roomId, taskId, carry, ...(folder !== undefined ? [folder] : [])]); if (taskId === 404) throw Object.assign(new Error('할 일을 찾을 수 없어요.'), { code: 'no_task', friendly: true }); return { cancelled: false }; },
+    flowNote: async (roomId, taskId, text, carry, folder) => { calls.push(['flowNote', roomId, taskId, text, carry, ...(folder !== undefined ? [folder] : [])]); return { how: 'queued' }; },
+    wsNoticeClose: async (roomId) => { calls.push(['wsNoticeClose', roomId]); return publicWorkspace({ has: true, available: true, folder: '/Users/me/shop' }); },
+    // 넘기기(3b): Mac 은 orchestrator.acceptHandoff·postHandoffResult·retryHandoff(카드·기록을 다시 읽어 판단)
+    wsHandoff: async (roomId, messageId, carry, folder) => { calls.push(['wsHandoff', roomId, messageId, carry, ...(folder !== undefined ? [folder] : [])]); if (folder === '/nope') throw Object.assign(new Error('Mac에서 이미 사용한 폴더만 폰에서 선택할 수 있어요.'), { code: 'folder_unconfirmed', friendly: true }); if (messageId === 404) throw Object.assign(new Error('넘기기 카드를 찾지 못했어요.'), { code: 'handoff_gone', friendly: true }); return { started: true, cancelled: false }; },
+    wsHandoffPost: async (roomId, entryId, text) => { calls.push(['wsHandoffPost', roomId, entryId, text]); return { posted: 77 }; },
+    wsHandoffRetry: async (roomId, entryId) => { calls.push(['wsHandoffRetry', roomId, entryId]); return { started: true, cancelled: false }; },
+    // 작업 공간 플랫폼 바꾸기(4단계): Mac 은 orchestrator.wsSetPlatform(연결·준비·바쁨을 다시 봄)
+    wsSetPlatform: async (roomId, platform) => { calls.push(['wsSetPlatform', roomId, platform]); if (platform === 'codex') throw Object.assign(new Error('작업이 끝난 뒤에 바꿀 수 있어요.'), { code: 'ws_busy', friendly: true }); return { changed: true, count: 2 }; },
+  };
+  const timers = { set: (fn) => { const t = { fn }; timers.pending.push(t); return t; }, clear: () => {}, pending: [] };
+  const r = new RemoteAi({
+    send: (m) => sent.push(m), me: () => ME, prefs: () => p, deps, timers,
+    log: { info: (c, m) => lines.push(`${c} ${m}`), warn: (c, m) => lines.push(`${c} ${m}`), error: (c, m) => lines.push(`${c} ${m}`) },
+  });
+  // 폰 흉내: 요청을 잠가 보내고, 받은 것은 풀어 봄
+  const ask = async (op, args, { from = PHONE, at } = {}) => {
+    const { id, body } = sealToSelf({ op, args }, ME, { dir: 'p2m', ...(at ? { at } : {}) });
+    await r.onMessage({ type: 'remote', id, fromSid: from, body });
+    return id;
+  };
+  const open = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'm2p' }).value;
+  const results = () => sent.map((m) => ({ to: m.toSid || null, ...open(m) })).filter((x) => x.t === 'result');
+  const events = (ev) => sent.map((m) => ({ to: m.toSid || null, ...open(m) })).filter((x) => x.t === 'event' && (!ev || x.ev === ev));
+  const resultOf = (id) => results().find((x) => x.re === id);
+  return { r, sent, calls, lines, pending, prefs: p, ask, resultOf, events, results, timers };
+}
+
+test('요청 → 실행부 → 결과: 정보·목록(채널·보관 대화와 세션 번호는 뺌)·기록 쪽·새 대화·보내기·멈추기, 결과는 보낸 폰에만', async () => {
+  const t = setup();
+  const info = t.resultOf(await t.ask('info', {}));
+  assert.deepEqual(info, { to: PHONE, t: 'result', re: info.re, ok: true, value: { device: 'MacBook', ais: [{ id: 'claude', ok: true }], folders: ['/work/shop'], defaultFolder: '', approvals: true } });
+  const list = t.resultOf(await t.ask('solo.list', {})).value.rows;
+  assert.deepEqual(list.map((x) => x.key), ['claude:k1']);
+  assert.ok(!JSON.stringify(list).includes('SECRET-SESSION'));
+  const hist = t.resultOf(await t.ask('solo.history', { key: 'claude:k1', cursor: null })).value;
+  assert.deepEqual(hist.entries.map((e) => e.id), ['e1', 'e2']);
+  assert.equal(hist.cursor, 'c2');
+  assert.equal(t.resultOf(await t.ask('solo.start', { ai: 'claude', folder: '/work/shop' })).value.key, 'claude:new1');
+  const img = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).toString('base64');
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:new1', text: '테스트 돌려 줘', image: { name: 'a.png', data: img } })).ok, true);
+  assert.equal(t.resultOf(await t.ask('solo.stop', { key: 'claude:new1' })).value.stopped, true);
+  // 폰에서 작업을 보고 있으면 새 답변을 읽음으로(Mac 목록·탭의 점도 꺼짐). 모양이 틀린 열쇠는 실행부에 닿지 않음
+  assert.deepEqual(t.resultOf(await t.ask('solo.read', { key: 'claude:k1' })).value, { read: true });
+  assert.equal(t.resultOf(await t.ask('solo.read', { key: '../../etc' })).ok, false);
+  t.calls.splice(t.calls.findIndex((c) => c[0] === 'soloRead'), 1);
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 12, text: '이 채널 요약' })).ok, true);
+  assert.equal(t.resultOf(await t.ask('room.stop', { roomId: 12 })).ok, true);
+  const log = t.resultOf(await t.ask('room.log', { roomId: 12 })).value;
+  assert.equal(log.entries.length, 30);
+  assert.equal(log.cursor, 15);
+  assert.equal(t.resultOf(await t.ask('room.log', { roomId: 12, cursor: 15 })).value.entries.length, 15);
+  assert.deepEqual(t.calls.filter((c) => c[0] !== 'soloHistory'), [
+    ['soloStart', 'claude', '/work/shop'], ['soloSend', 'claude:new1', '테스트 돌려 줘', 7], ['soloStop', 'claude:new1'], ['roomAsk', 12, '이 채널 요약'], ['roomStop', 12],
+  ]);
+  assert.ok(t.results().every((x) => x.to === PHONE));
+  // 모양이 틀린 인자는 실행부에 닿지 않음
+  for (const [op, args, code] of [['solo.send', { key: '../../etc', text: 'x' }, 'bad_request'], ['solo.send', { key: 'claude:k1', text: '' }, 'bad_request'], ['room.ask', { roomId: '12', text: 'x' }, 'bad_request'],
+    ['solo.send', { key: 'claude:k1', text: 'x', image: { data: Buffer.alloc(140 * 1024).toString('base64') } }, 'too_big'], ['solo.start', { ai: 'gpt', folder: '/x' }, 'bad_request']]) {
+    const res = t.resultOf(await t.ask(op, args));
+    assert.equal(res.ok, false, op);
+    assert.equal(res.error.code, code, op);
+  }
+  assert.equal(t.calls.length, 6, "기록 읽기 하나와 실행 다섯");
+});
+
+test('스트리밍: 보는 폰에만, 글 조각은 이어 붙여 묶고 생각 글·도구 입력/출력은 싣지 않으며, 끝·기록 줄·활동·오류가 순서대로', async () => {
+  const t = setup();
+  await t.ask('solo.send', { key: 'claude:k1', text: '시작' }, { from: PHONE });
+  t.r.live('claude:k1', { streamId: 's1', seq: 1, begin: true, kind: 'chat' });
+  t.r.live('claude:k1', { streamId: 's1', seq: 2, changes: [{ id: 'p1', part: { id: 'p1', kind: 'text', text: '안녕' } }, { id: 'th', part: { id: 'th', kind: 'thinking', text: 'SECRET-THOUGHT' } }] });
+  t.r.live('claude:k1', { streamId: 's1', seq: 3, changes: [{ id: 'p1', part: { id: 'p1', kind: 'text' }, from: 2, add: '하세요' }, { id: 't1', part: { id: 't1', kind: 'tool', tool: 'Bash', label: '명령', target: 'ls', input: 'SECRET-INPUT', output: 'SECRET-OUT', status: 'running' } }] });
+  t.r.live('claude:k1', { streamId: 's1', seq: 4, changes: [{ id: 'p1', part: { id: 'p1', kind: 'text' }, from: 5, add: '!' }] });
+  t.r.live('claude:other', { streamId: 'zz', seq: 1, begin: true });
+  assert.equal(t.events('stream').length, 0, '묶는 동안은 보내지 않음');
+  t.r.activity('claude:k1', { label: '답 쓰는 중', progress: '' });
+  t.r.live('claude:k1', { streamId: 's1', seq: 5, end: true });
+  t.r.entry('claude:k1', { id: 'a1', type: 'ai', text: '안녕하세요!', at: 'now', parts: [{ secret: 1 }] });
+  t.r.error('claude:k1', '한도에 닿았어요');
+  const evs = t.events().map((e) => e.ev);
+  assert.deepEqual(evs, ['activity', 'stream', 'entry', 'error']);
+  const stream = t.events('stream')[0];
+  assert.equal(stream.to, PHONE);
+  assert.deepEqual(stream.scope, { kind: 'solo', key: 'claude:k1' });
+  assert.deepEqual(stream.items, [
+    { streamId: 's1', begin: true, kind: 'chat' },
+    { streamId: 's1', changes: [{ id: 'p1', kind: 'text', text: '안녕하세요!' }, { id: 'th', kind: 'thinking', done: false }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령', target: 'ls', status: 'running' }] },
+    { streamId: 's1', end: true },
+  ]);
+  assert.deepEqual(t.events('entry')[0].entry, { id: 'a1', type: 'ai', text: '안녕하세요!', at: 'now' });
+  const all = JSON.stringify(t.events());
+  for (const s of ['SECRET-THOUGHT', 'SECRET-INPUT', 'SECRET-OUT']) assert.ok(!all.includes(s), s);
+  assert.ok(!t.events().some((e) => e.scope?.key === 'claude:other'), '아무도 보지 않는 범위는 보내지 않음');
+  // 중간에 보기 시작한 폰: 지금까지의 조각 전체(도구 입력/출력 없이)·대기 수·활동·이번 실행의 줄
+  const view = t.resultOf(await t.ask('solo.watch', { key: 'claude:k1' }, { from: PHONE2 })).value;
+  assert.deepEqual(view.live.parts, [{ id: 'p1', kind: 'text', text: '지금까지' }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test', status: 'running' }]);
+  assert.deepEqual([view.queued, view.activity.label, view.recent[0].text], [1, '답 쓰는 중', '방금']);
+  t.r.activity('claude:k1', null);
+  assert.deepEqual(t.events('activity').slice(1).map((e) => e.to).sort(), [PHONE, PHONE2]);
+  // 채널 범위
+  await t.ask('room.watch', { roomId: 12 });
+  t.r.entry(12, { id: 'x', type: 'ai', text: '채널 답' });
+  assert.deepEqual(t.events('entry').at(-1).scope, { kind: 'room', roomId: 12 });
+  await t.ask('unwatch', { scope: { kind: 'room', roomId: 12 } });
+  t.r.entry(12, { id: 'y', type: 'ai', text: '안 감' });
+  assert.equal(t.events('entry').at(-1).entry.id, 'x');
+});
+
+test('"폰에서 내 AI 쓰기"가 꺼져 있으면 모든 요청을 거절하고 이벤트·승인도 보내지 않음', async () => {
+  const t = setup({ prefs: { remoteAi: false, remoteApprovals: true }, approvals: [{ id: 1, roomId: 'claude:k1', tool: 'Bash', detail: 'rm -rf build' }] });
+  for (const op of REMOTE_OPS) {
+    const res = t.resultOf(await t.ask(op, { key: 'claude:k1', roomId: 1, text: 'x', id: 1, answer: 'once' }));
+    assert.deepEqual([res.ok, res.error.code], [false, 'remote_off'], op);
+  }
+  assert.equal(t.calls.length, 0);
+  t.r.approval({ id: 1, roomId: 'claude:k1', tool: 'Bash', detail: 'x' }, true);
+  t.r.live('claude:k1', { streamId: 's', begin: true });
+  t.r.entry('claude:k1', { id: 'a', type: 'ai', text: 'x' });
+  assert.equal(t.events().length, 0);
+});
+
+// 승인에는 기한이 없어 Mac 의 요청에 expiresAt 이 없어요(main.mjs askApproval).
+const BASH = { id: 7, roomId: 'claude:k1', roomTitle: '홈', ai: 'claude', tool: 'Bash', summary: '이 Mac에서 아래 명령을 실행해요.', detail: 'npm test -- --watch=false', lines: 1, cwd: '/work/shop', context: { kind: 'chat' } };
+
+test('승인: 폰 승인이 켜져 있으면 무엇을 실행하는지 그대로 싣고, 한 번 허용·거절만 받으며 먼저 온 답 하나만 반영', async () => {
+  const t = setup({ approvals: [BASH, { ...BASH, id: 8, tool: 'Edit', summary: '‘a.js’ 파일에서 1줄을 지우고 1줄을 넣어요.', detail: '파일: /work/shop/a.js\n\n- old\n+ new', diff: true }] });
+  t.r.approval(BASH, true);
+  const ev = t.events('approval')[0];
+  assert.equal(ev.to, null, '승인 요청은 내 모든 폰에');
+  assert.deepEqual(ev.approval, { id: 7, scope: { kind: 'solo', key: 'claude:k1' }, roomTitle: '홈', ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, summary: BASH.summary, detail: BASH.detail, lines: 1, diff: false, cwd: '/work/shop', context: { kind: 'chat' } });
+  const list = t.resultOf(await t.ask('approval.list', {})).value.items;
+  assert.equal(list[1].detail, '파일: /work/shop/a.js\n\n- old\n+ new');
+  // Codex·ACP 에이전트의 명령·파일 승인은 종류(act)를 함께 보내 폰이 '명령을 실행하려고 해요'처럼 제목을 고릅니다.
+  t.r.approval({ ...BASH, id: 9, ai: 'cursor', tool: '명령 실행', kind: 'command' }, true);
+  assert.equal(t.events('approval').at(-1).approval.act, 'command');
+  assert.equal(t.events('approval')[0].approval.act, undefined, 'Claude 의 도구 이름이 있는 승인에는 붙이지 않음');
+  // 계속 허용·다시 묻지 않기는 Mac 에서만
+  for (const answer of ['room', 'rule:local', 'always']) {
+    const res = t.resultOf(await t.ask('approval.respond', { id: 7, answer }));
+    assert.equal(res.ok, false, answer);
+  }
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 7, answer: 'room' })).error.code, 'mac_only');
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 7, answer: 'once' })).value.answered, true);
+  // 같은 요청에 두 번째 답(Mac 에서 먼저 답한 경우와 같음)
+  const again = t.resultOf(await t.ask('approval.respond', { id: 7, answer: 'deny' }));
+  assert.deepEqual([again.ok, again.error.code], [false, 'answered']);
+  t.r.approval(BASH, false, 'user');
+  assert.deepEqual(t.events('approval_closed').map((e) => [e.id, e.reason]), [[7, 'answered']]);
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 8, answer: 'deny' })).ok, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'respond'), [['respond', 7, 'once'], ['respond', 8, 'deny']]);
+  assert.ok(t.lines.every((l) => !l.includes('npm test')), '앱 기록에 명령 내용이 없음');
+});
+
+test('승인: 기한이 없어 폰 공개 모양에 남은 시간(expiresAt·waitMin)을 싣지 않고, 닫힘 까닭은 answered·abort 뿐이에요(봇·남의 글 카드도 같음)', async () => {
+  const t = setup({ approvals: [] });
+  t.r.approval({ ...BASH, id: 21, kind: 'botRun', bot: { caller: '동료', platform: 'kiro' } }, true);
+  const shown = t.events('approval').at(-1).approval;
+  assert.equal('expiresAt' in shown, false);
+  assert.equal('waitMin' in shown, false);
+  t.r.approval({ ...BASH, id: 21, kind: 'botRun' }, false, 'abort');
+  assert.deepEqual(t.events('approval_closed').at(-1), { ...t.events('approval_closed').at(-1), id: 21, reason: 'abort' });
+  assert.equal('waitMin' in t.events('approval_closed').at(-1), false);
+  t.r.approval({ ...BASH, id: 22 }, false, 'user');
+  assert.equal(t.events('approval_closed').at(-1).reason, 'answered');
+});
+
+test('승인: 계획은 승인 뒤 방식, 되묻는 선택지는 물어본 칸의 글자만, 입력 폼·너무 긴 내용은 Mac 에서만', async () => {
+  const plan = { id: 1, roomId: 5, kind: 'plan', tool: 'ExitPlanMode', detail: '계획', planChoices: [['plan-default', '매번 묻기', ''], ['plan-acceptEdits', '수정은 자동', '']] };
+  const choice = { id: 2, roomId: 5, choice: true, questions: [{ id: 'q1', header: 'DB', question: '어느 DB?', multi: false, options: [{ label: 'Postgres', description: '' }] }] };
+  const form = { id: 3, roomId: 5, form: true, tool: 'MCP', fields: [] };
+  const long = { ...BASH, id: 4, detail: 'x'.repeat(100001) };
+  const t = setup({ approvals: [plan, choice, form, long] });
+  const items = t.resultOf(await t.ask('approval.list', {})).value.items;
+  assert.deepEqual(items.map((i) => [i.kind, i.canRespond, i.macOnly || '']), [['plan', true, ''], ['choice', true, ''], ['form', false, 'form'], ['tool', false, 'long']]);
+  assert.deepEqual(items[0].planChoices.map((c) => c.value), ['plan-default', 'plan-acceptEdits']);
+  assert.equal(items[1].questions[0].options[0].label, 'Postgres');
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 1, answer: 'once' })).error.code, 'bad_request');
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 1, answer: 'plan-acceptEdits' })).ok, true);
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 2, answer: { q1: 'Postgres', evil: 'x' } })).ok, true);
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 3, answer: { action: 'accept' } })).error.code, 'mac_only');
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 4, answer: 'once' })).error.code, 'mac_only');
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'respond'), [['respond', 1, 'plan-acceptEdits'], ['respond', 2, { q1: 'Postgres' }]]);
+});
+
+test('"폰에서도 승인 받기"가 꺼져 있으면 폰에는 Mac 에서 승인이 필요하다는 것만 가고(내용 없음), 폰의 답은 거절. 스위치가 바뀌면 다시 알림', async () => {
+  const t = setup({ prefs: { remoteAi: true, remoteApprovals: false }, approvals: [BASH] });
+  t.r.approval(BASH, true);
+  const a = t.events('approval')[0].approval;
+  assert.deepEqual(a, { id: 7, scope: { kind: 'solo', key: 'claude:k1' }, roomTitle: '홈', ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: false, macOnly: 'off' });
+  const res = t.resultOf(await t.ask('approval.respond', { id: 7, answer: 'once' }));
+  assert.deepEqual([res.ok, res.error.code], [false, 'approvals_off']);
+  assert.equal(t.calls.length, 0);
+  t.r.settingsChanged();
+  t.prefs.remoteApprovals = true;
+  t.r.settingsChanged();
+  const settings = t.events('settings');
+  assert.deepEqual(settings.at(-1), { to: null, t: 'event', ev: 'settings', remoteAi: true, remoteApprovals: true });
+  assert.equal(t.events('approval').at(-1).approval.detail, BASH.detail, '켜지면 대기 중인 요청을 내용과 함께 다시 보냄');
+});
+
+test('설정·보안·폴더 권한을 바꾸는 요청은 없음: 모르는 종류는 거절하고, 새 대화의 폴더는 Mac 에서 이미 확인한 것만', async () => {
+  const t = setup();
+  // llm.pick: 예전 폰이 보내던 연결한 모델 고르기. 없앤 기능이라 모르는 종류로 거절합니다.
+  for (const op of ['prefs.set', 'folder.allow', 'solo.attachFolder', 'ai:setOptions', 'approval.rule', 'solo.shell', 'llm.pick', '__proto__', '']) {
+    const res = t.resultOf(await t.ask(op, { remoteApprovals: true, folder: '/', key: 'claude:k1' }));
+    assert.deepEqual([res.ok, res.error.code], [false, 'bad_op'], op);
+  }
+  assert.equal(t.calls.length, 0);
+  const env = { recentFolders: ['/work/shop', '/work/old'], defaultFolder: '/work/main', confirmed: (f) => f !== '/work/old', exists: (f) => f !== '/gone' };
+  // 폴더 없는 대화(연결한 모델만 되던 null)는 없앴습니다. 폴더는 늘 이 Mac 에서 확인한 것만 받습니다.
+  assert.deepEqual(remoteFolder('/work/shop', env), { cwd: '/work/shop' });
+  assert.deepEqual(remoteFolder('', env), { cwd: '/work/main' });
+  const code = (fn) => { try { fn(); return 'ok'; } catch (e) { return e.code; } };
+  assert.equal(code(() => remoteFolder('/Users/me', env)), 'folder_unconfirmed', '최근 폴더가 아닌 새 폴더');
+  assert.equal(code(() => remoteFolder('/work/old', env)), 'folder_unconfirmed', '확인받지 않은 폴더');
+  assert.equal(code(() => remoteFolder('', { ...env, defaultFolder: '' })), 'folder_unconfirmed');
+  assert.equal(code(() => remoteFolder(null, env)), 'bad_request');
+  assert.equal(code(() => remoteFolder(7, env)), 'bad_request');
+});
+
+test('받는 규칙: 재전송·방향이 다른 것·변조·다른 사람 것은 버리고, 앱 기록에는 요청 종류만 남김', async () => {
+  const t = setup();
+  const { id, body } = sealToSelf({ op: 'solo.send', args: { key: 'claude:k1', text: 'MARKER-비밀 내용' } }, ME, { dir: 'p2m' });
+  await t.r.onMessage({ type: 'remote', id, fromSid: PHONE, body });
+  await t.r.onMessage({ type: 'remote', id, fromSid: PHONE, body });
+  assert.equal(t.calls.length, 1, '같은 번호는 한 번만');
+  const back = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, ME, { dir: 'm2p' });
+  await t.r.onMessage({ type: 'remote', ...back, fromSid: PHONE });
+  const stale = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, ME, { dir: 'p2m', at: Date.now() - 6 * 60e3 });
+  await t.r.onMessage({ type: 'remote', ...stale, fromSid: PHONE });
+  const other = e2ee.generateKeyPair();
+  const foreign = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, { userId: 3, publicKey: other.publicKey }, { dir: 'p2m' });
+  await t.r.onMessage({ type: 'remote', ...foreign, fromSid: PHONE });
+  await t.r.onMessage({ type: 'remote', id: 'x', body: 'junk' });
+  assert.equal(t.calls.length, 1);
+  assert.equal(t.results().length, 1);
+  assert.equal(await t.r.onMessage({ type: 'event', event: 'x' }), false, '원격 메시지가 아니면 넘김');
+  assert.equal(await t.r.onMessage({ type: 'remote_error', id, code: 'offline' }), true);
+  assert.ok(t.lines.some((l) => l.includes('원격 요청: solo.send')));
+  assert.ok(!t.lines.some((l) => l.includes('MARKER')), '앱 기록에 내용이 없음');
+});
+
+test('답 줄: 다 끝난 조각으로 만든 한 일 요약(Mac 의 접은 줄과 같은 글)을 붙이고, 조각 자체는 보내지 않음', () => {
+  const e = slimEntry({ id: 'a', type: 'ai', text: '끝', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done', output: '비밀' }, { id: '2', kind: 'tool', group: 'command', status: 'done' }, { id: '3', kind: 'approval', state: 'once' }, { id: '4', kind: 'diff', file: 'a', status: 'done', diff: '+x' }, { id: '5', kind: 'diff', file: 'b', status: 'done' }] });
+  assert.deepEqual(e, { id: 'a', type: 'ai', text: '끝', changed: 2, note: '파일 1개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 2개 고침' }); // changed: Mac 의 "파일 N개 바뀜"과 같은 셈
+  assert.equal(slimEntry({ id: 'b', type: 'ai', text: '답', parts: [{ id: 't', kind: 'text', text: '답' }] }).note, undefined, '한 일이 없으면 요약 없음');
+  assert.equal(slimEntry({ id: 'c', type: 'me', text: '말', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done' }] }).note, undefined);
+});
+
+test('조각 줄이기: 모르는 종류는 버리고, 긴 글은 뒤쪽만', () => {
+  assert.equal(slimPart({ id: 1, kind: 'secret' }), null);
+  const p = slimPart({ id: 'p', kind: 'text', text: 'a'.repeat(50) + 'END' }, { textMax: 10 });
+  assert.deepEqual(p, { id: 'p', kind: 'text', text: 'aaaaaaaEND', cut: true });
+  assert.deepEqual(slimPart({ id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, diff: '+secret', status: 'done', path: '/abs/a.js' }), { id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, status: 'done' });
+  // 도구의 묶음(group)은 남겨 폰의 진행 줄이 Mac 처럼 "명령을 실행하는 중"으로 보이게 합니다(입력·출력은 보내지 않음).
+  assert.deepEqual(slimPart({ id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command', input: '{"command":"npm test"}', output: 'PASS' }), { id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command' });
+});
+
+test('Mac 설정 › AI: 두 스위치(기본 켜짐), 꺼 두었다가 다시 켤 때만 확인 창, 불리언만 받음', async () => {
+
+  const { cleanPrefs, loweredSecurity } = await import('../electron/ipcGuard.mjs');
+  const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  // 두 줄 모두 제목 아래에 무엇을 하는지 설명(desc)을 둡니다(설정 다듬기).
+  // 말씨 기준(docs/glossary.md): '폰에서 내 AI 쓰기' → '폰에서 내 AI 사용'
+  assert.match(settings, /<SetTitle title="폰에서 작업 공간 사용" desc="[^"]+" \/>\s*<Toggle checked=\{prefs\.remoteAi !== false\} onChange=\{\(v\) => onPrefs\(\{ remoteAi: v \}\)\}/);
+  assert.match(settings, /<SetTitle title="폰에서도 승인 받기" desc="[^"]+" \/>\s*<Toggle checked=\{prefs\.remoteApprovals !== false\} disabled=\{prefs\.remoteAi === false\} onChange=\{\(v\) => onPrefs\(\{ remoteApprovals: v \}\)\}/);
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /remoteAi: true, remoteApprovals: true,[^\n]*\.\.\.kept/);
+  assert.match(main, /if \('remoteAi' in clean \|\| 'remoteApprovals' in clean\) remoteAi\.settingsChanged\(\);/);
+  assert.deepEqual(cleanPrefs({ remoteAi: false, remoteApprovals: 'yes' }), { remoteAi: false });
+  assert.equal(loweredSecurity({ remoteAi: false, remoteApprovals: false }, cleanPrefs({ remoteAi: true, remoteApprovals: true })).length, 2);
+  assert.deepEqual(loweredSecurity({}, cleanPrefs({ remoteAi: true, remoteApprovals: true })), [], '기본(켜짐)에서는 묻지 않음');
+  assert.deepEqual(loweredSecurity({ remoteAi: true }, cleanPrefs({ remoteAi: false })), [], '끄는 쪽은 바로');
+});
+
+// 실제 Codex 를 폰에서 멈추니 쓰던 답이 사라지고 빨간 "작업을 멈췄어요." 한 줄만 남았음: 멈춘 줄은 쓰던 답과 한 일 요약을 함께 보냄.
+test('멈춘 줄(error·stopped)은 멈추기 전까지 쓴 답 글과 한 일 요약을 함께 보냅니다', () => {
+  const e = slimEntry({ id: 'x', type: 'error', stopped: true, text: '작업을 멈췄어요.', parts: [{ id: 'n', kind: 'notice', text: '경고' }, { id: '1', kind: 'tool', group: 'command', status: 'error' }, { id: 't', kind: 'text', text: 'src 아래 파일을 먼저 볼게요.' }] });
+  assert.equal(e.said, 'src 아래 파일을 먼저 볼게요.');
+  assert.equal(e.note, '명령 1개 실행함 · 1개 실패');
+  assert.equal(e.stopped, true);
+  assert.equal(slimEntry({ id: 'y', type: 'error', text: '로그인이 필요해요.', parts: [{ id: 't', kind: 'text', text: '중간' }] }).said, undefined, '멈춘 것이 아닌 오류는 그대로');
+});
+
+test('작업 공간(3a): 옛 room.* 이름은 그대로 작업 공간으로 이어지고, ws.info·ws.open 은 경로 없이 이름만, ws 알림은 ws.* 를 쓴 폰에만', async () => {
+  assert.ok(REMOTE_OPS.includes('ws.info') && REMOTE_OPS.includes('ws.open') && REMOTE_OPS.includes('room.ask') && REMOTE_OPS.includes('room.log'));
+  const t = setup();
+  const OLD = 'old-phone-sid-1';
+  // 옛 폰: room.ask·room.log 는 이름 그대로(Mac 이 작업 공간으로 이어 줌)
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 1, text: '안녕' }, { from: OLD })).ok, true);
+  assert.deepEqual(t.calls.at(-1), ['roomAsk', 1, '안녕']);
+  assert.equal(t.resultOf(await t.ask('room.log', { roomId: 1, cursor: null }, { from: OLD })).value.entries.length, 30);
+  // 새 폰: 작업 공간이 없으면 열기·이어 가기를 보이고, 열면 브랜치·플랫폼·숨긴 이름(경로 없음)
+  const before = t.resultOf(await t.ask('ws.info', { roomId: 1 })).value.workspace;
+  assert.deepEqual([before.has, before.carry, before.folderLabel], [false, true, 'shop']);
+  const opened = t.resultOf(await t.ask('ws.open', { roomId: 1, carry: false })).value.workspace;
+  assert.deepEqual([opened.has, opened.mode, opened.branch, opened.platform, opened.folderLabel], [true, 'worktree', 'ohabout/r1-shop', 'kiro', 'shop']);
+  assert.ok(!JSON.stringify(opened).includes('/Users/'), '전체 경로는 폰에 보내지 않음');
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'wsOpen'), [['wsOpen', 1, false]]);
+  // 바뀜 알림: room.watch 만 한 옛 폰은 받지 않고, ws.* 를 쓴 폰만 받음
+  await t.ask('room.watch', { roomId: 1 }, { from: OLD });
+  await t.r.workspace(1);
+  const evs = t.events('ws');
+  assert.ok(evs.length >= 1);
+  assert.ok(evs.every((e) => e.to === PHONE && e.workspace.has === true));
+  // 이상한 방 번호는 거절
+  assert.equal(t.resultOf(await t.ask('ws.open', { roomId: '../1' })).ok, false);
+});
+
+test('폰에 보내는 작업 공간 정보: 없는 값·이상한 값은 걸러요', () => {
+  assert.deepEqual(publicWorkspace(null), { has: false, available: false, carry: false });
+  const p = publicWorkspace({ has: true, mode: 'weird', folder: '/a/b/', branch: 'x'.repeat(500), hidden: 'AGENTS.md', bytes: 'n' });
+  assert.deepEqual([p.mode, p.folderLabel, p.branch.length, p.hidden, p.bytes], ['direct', 'b', 120, [], 0]);
+});
+
+test('흐름 작업 [시작]·[지시 더하기](3a-2): ws.flowStart·ws.flowNote 는 모양만 보고 Mac 의 같은 길로, 시작 줄 재료는 제목·번호만(경로 없음), 확인 카드 답은 세 가지만', async () => {
+  assert.ok(REMOTE_OPS.includes('ws.flowStart') && REMOTE_OPS.includes('ws.flowNote'));
+  const t = setup({ approvals: [{ id: 9, kind: 'flowForeign', roomId: 1, roomTitle: '로그인', ai: 'kiro', tool: '흐름 작업', detail: '로그인 버그', flow: { title: '로그인 버그', platform: 'kiro' }, expiresAt: Date.now() + 60e3 }] });
+  const r1 = t.resultOf(await t.ask('ws.flowStart', { roomId: 1, taskId: 10, carry: null }));
+  assert.equal(r1.ok, true);
+  assert.equal(r1.value.cancelled, false);
+  assert.ok(r1.value.workspace, '바뀐 작업 공간 정보를 함께');
+  assert.equal(t.resultOf(await t.ask('ws.flowNote', { roomId: 1, taskId: 10, text: '테스트도 더해 줘', carry: true })).value.how, 'queued');
+  assert.deepEqual(t.calls.filter((c) => c[0].startsWith('flow')), [['flowStart', 1, 10, null], ['flowNote', 1, 10, '테스트도 더해 줘', true]]);
+  // 모양이 틀린 값은 Mac 의 실행부에 닿지 않음
+  for (const args of [{ roomId: 1, taskId: '10' }, { roomId: 1, taskId: -1 }, { roomId: '1', taskId: 10 }, { roomId: 1, taskId: 10, carry: 'yes' }]) {
+    assert.equal(t.resultOf(await t.ask('ws.flowStart', args)).ok, false, JSON.stringify(args));
+  }
+  assert.equal(t.resultOf(await t.ask('ws.flowNote', { roomId: 1, taskId: 10, text: '' })).ok, false);
+  assert.equal(t.calls.filter((c) => c[0].startsWith('flow')).length, 2);
+  // Mac 이 다시 판단해 거절하면 까닭을 그대로
+  const bad = t.resultOf(await t.ask('ws.flowStart', { roomId: 1, taskId: 404 }));
+  assert.equal(bad.ok, false);
+  // 폰에 보내는 시작 줄 재료: 이름·번호만, 이상한 값은 걸러요
+  const w = publicWorkspace({ has: false, available: true, folder: '/Users/me/shop', flow: { incoming: [{ taskId: 10, title: '로그인', why: 'answers', stageId: 's1' }, { taskId: 'x', title: 'y' }], confirming: 10, confirmingTitle: '로그인', running: { kind: 'plan', taskId: 3 }, runningTitle: '', results: [{ id: 'r', taskId: 10, title: '로그인', outcome: 'done', share: 'SECRET' }] } });
+  assert.deepEqual(w.flow.incoming, [{ taskId: 10, title: '로그인', why: 'answers', stageId: 's1' }]);
+  assert.deepEqual(w.flow.results.map((r) => [r.id, r.taskId, r.stageId]), [['r', 10, undefined]]);
+  assert.deepEqual([w.flow.confirming, w.flow.running], [10, null]);
+  assert.ok(!JSON.stringify(w).includes('SECRET') && !JSON.stringify(w).includes('/Users/'));
+  // 확인 카드: 폰에도 같은 종류로 보이고, 답은 [실행](once)·[매번 묻기로 실행](ask)·[취소](deny)만
+  const card = t.resultOf(await t.ask('approval.list', {})).value.items[0];
+  assert.deepEqual([card.kind, card.canRespond, card.flow.title], ['flowForeign', true, '로그인 버그']);
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 9, answer: 'room' })).ok, false);
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 9, answer: 'plan-default' })).ok, false);
+  assert.equal(t.resultOf(await t.ask('approval.respond', { id: 9, answer: 'ask' })).ok, true);
+  assert.deepEqual(t.calls.at(-1), ['respond', 9, 'ask']);
+});
+
+test('4차: 폰에 보내는 흐름 상태에 단계·결과 번호를 실어 폰의 시작 줄이 Mac 과 같은 단추를 내요(같은 단계의 다른 할 일 결과면 [확인하기], 지난 단계면 [시작] + 보조 [확인하기])', async () => {
+  const { flowStartRow, flowStartButtons } = await import('../core/flowStart.mjs');
+  const labels = (flow) => { const row = flowStartRow(flow); return [row.kind, row.resultId ?? null, flowStartButtons(row).map((b) => `${b.label}${b.primary ? '*' : ''}`)]; };
+  const incoming = [{ taskId: 10, title: '로그인', why: 'new', stageId: 's2', arrival: 'n1:2' }];
+  for (const stageId of ['s2', 's1']) {
+    const mac = { auto: true, incoming, results: [{ id: 'r9', taskId: 9, title: '다른 일', outcome: 'ask', stageId, reason: '까닭', share: 'SECRET' }], running: null, confirming: null };
+    const phone = publicWorkspace({ has: true, available: true, folder: '/x', flow: mac }).flow;
+    assert.deepEqual(labels(phone), labels(mac), `단계 ${stageId}`);
+    assert.ok(!JSON.stringify(phone).includes('SECRET'));
+  }
+  assert.deepEqual(labels({ incoming, results: [{ id: 'r9', taskId: 9, outcome: 'ask', stageId: 's2' }] }), ['check', 'r9', ['확인하기*']]);
+  // 이상한 값은 걸러요(긴 문자열은 자르고, 문자열·번호가 아닌 것은 싣지 않음)
+  const odd = publicWorkspace({ has: true, flow: { incoming: [{ taskId: 1, stageId: { x: 1 } }], results: [{ id: { y: 1 }, taskId: 2, stageId: 'a'.repeat(100) }] } }).flow;
+  assert.deepEqual([odd.incoming[0].stageId, odd.results[0].id, odd.results[0].stageId.length], [undefined, undefined, 64]);
+});
+
+test('남의 글이 든 세션 알림(3a-2): 작업 공간 정보에 sharedNotice 를 싣고, 폰의 [닫기]는 Mac 과 같은 길(ws.noticeClose)', async () => {
+  assert.ok(REMOTE_OPS.includes('ws.noticeClose'));
+  assert.equal(publicWorkspace({ has: true, available: true, folder: '/x', sharedNotice: 'members' }).sharedNotice, 'members');
+  assert.equal(publicWorkspace({ has: true, available: true, folder: '/x', sharedNotice: 'external', memoryTaint: 'external' }).memoryTaint, 'external');
+  assert.equal(publicWorkspace({ has: true, available: true, folder: '/x' }).sharedNotice, undefined);
+  const t = setup();
+  const r = t.resultOf(await t.ask('ws.noticeClose', { roomId: 1 }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'wsNoticeClose'), [['wsNoticeClose', 1]]);
+});
+
+test('승인에는 기한이 없어, 오래 지나 폰에서 답해도 그대로 받아 이어 가요', async () => {
+  const mod = await import('../electron/remoteAi.mjs');
+  assert.equal('APPROVAL_EXPIRED' in mod, false);
+  for (const kind of ['flowForeign', 'tool']) {
+    // 옛 판이 남긴 모양(지난 expiresAt)이 와도 시간으로 거절하지 않아요
+    const t = setup({ approvals: [{ id: 7, kind, roomId: 1, roomTitle: '로그인', ai: 'kiro', tool: 'Bash', detail: 'x', flow: { title: 'x', platform: 'kiro' }, expiresAt: Date.now() - 3 * 24 * 3600e3 }] });
+    const r = t.resultOf(await t.ask('approval.respond', { id: 7, answer: 'once' }));
+    assert.equal(r.ok, true, kind);
+    assert.deepEqual(t.calls.filter((c) => c[0] === 'respond' || c[0] === 'expire'), [['respond', 7, 'once']], `${kind}: 답을 그대로 넘김`);
+  }
+});
+
+test('옛 폰과 새 Mac(3a-2): 옛 폰은 흐름 요청을 보내지 않고, 작업 공간이 없는 방의 room.ask 는 열지 않고 안내 글로 끝나요(작업 공간 시험)·모르는 요청은 bad_op', async () => {
+  const t = setup();
+  const OLD = 'old-phone-sid-2';
+  // 옛 폰이 아는 요청만: 새 요청을 모르는 옛 Mac 은 bad_op 로 답하고, 새 Mac 은 옛 요청을 그대로 받아요
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 1, text: '이어서 해 줘' }, { from: OLD })).ok, true);
+  assert.deepEqual(t.calls.at(-1), ['roomAsk', 1, '이어서 해 줘']);
+  const unknown = t.resultOf(await t.ask('flow.start', { roomId: 1, taskId: 10 }, { from: OLD }));
+  assert.equal(unknown.ok, false);
+  assert.ok(!t.calls.some((c) => c[0] === 'flowStart'), '옛 폰의 요청으로 흐름 작업이 저절로 시작되지 않음');
+});
+
+test('넘기기(3b): ws.handoff·ws.handoffPost·ws.handoffRetry 는 모양만 보고 Mac 의 같은 길로(값은 Mac 이 다시 판단), 확인 카드는 넘긴 요청 표시와 함께 폰에', async () => {
+  for (const op of ['ws.handoff', 'ws.handoffPost', 'ws.handoffRetry']) assert.ok(REMOTE_OPS.includes(op), op);
+  const t = setup({ approvals: [{ id: 5, kind: 'flowForeign', roomId: 1, roomTitle: '로그인', ai: 'kiro', tool: '작업 공간 넘기기', detail: '로그인 버그 고치기', flow: { title: '로그인 버그 고치기', platform: 'kiro', askMode: '', foreign: 'members', handoff: true }, expiresAt: Date.now() + 60e3 }] });
+  const r = t.resultOf(await t.ask('ws.handoff', { roomId: 1, messageId: 12, carry: null }));
+  assert.deepEqual([r.ok, r.value.started, !!r.value.workspace], [true, true, true]);
+  const entry = '3f2a9c1e-0b7d-4f6a-9e21-5c8d7b6a4f30';
+  assert.equal(t.resultOf(await t.ask('ws.handoffPost', { roomId: 1, entryId: entry, text: '고쳤어요.' })).value.posted, 77);
+  assert.equal(t.resultOf(await t.ask('ws.handoffRetry', { roomId: 1, entryId: entry })).value.started, true);
+  for (const [op, args] of [['ws.handoff', { roomId: 1, messageId: '12' }], ['ws.handoff', { roomId: 1, messageId: 0 }], ['ws.handoff', { roomId: 1, messageId: 12, carry: 'yes' }], ['ws.handoffPost', { roomId: 1, entryId: '../x', text: 'a' }], ['ws.handoffPost', { roomId: 1, entryId: entry, text: '' }], ['ws.handoffRetry', { roomId: 1, entryId: 5 }]]) {
+    assert.equal(t.resultOf(await t.ask(op, args)).ok, false, `${op} ${JSON.stringify(args)}`);
+  }
+  assert.deepEqual(t.calls.filter((c) => c[0].startsWith('wsHandoff')).map((c) => c[0]), ['wsHandoff', 'wsHandoffPost', 'wsHandoffRetry'], '모양이 틀린 값은 Mac 의 실행부에 닿지 않음');
+  const gone = t.resultOf(await t.ask('ws.handoff', { roomId: 1, messageId: 404 }));
+  assert.deepEqual([gone.ok, gone.error.code], [false, 'handoff_gone'], 'Mac 이 다시 판단해 거절하면 까닭 그대로');
+  const card = t.resultOf(await t.ask('approval.list', {})).value.items[0];
+  assert.deepEqual([card.kind, card.flow.handoff, card.flow.title], ['flowForeign', true, '로그인 버그 고치기']);
+  // 기록 줄: 넘겨받은 요청 표시만(넘긴 항목 전체는 Mac 에만)
+  const me = slimEntry({ id: 'a', type: 'me', text: '「로그인」 넘겨받은 요청', handoff: { title: '로그인', requester: '박동료', state: 'failed', card: 9 }, handoffEntry: { request: 'SECRET-REQUEST' } });
+  assert.deepEqual(me.handoff, { title: '로그인', requester: '박동료', state: 'failed', card: 9 });
+  assert.ok(!JSON.stringify(me).includes('SECRET-REQUEST'));
+  assert.deepEqual(slimEntry({ id: 'b', type: 'ai', text: '고쳤어요', handoff: { card: 9, title: '로그인', posted: 31 } }).handoff, { title: '로그인', card: 9, posted: 31 });
+});
+
+test('폰에서 고른 작업 폴더(3b 검토 F9·G5): 열기·[시작]·[지시 더하기]·[넘기기]에 함께 오면 Mac 의 같은 길에 폴더를 넘겨(연결은 Mac 이 폴더 없음 자리에서만), 꼴이 틀리면 닿지 않아요', async () => {
+  const t = setup();
+  const pick = (op) => t.calls.filter((c) => c[0] === op).at(-1);
+  assert.equal(t.resultOf(await t.ask('ws.open', { roomId: 1, carry: false, folder: '' })).ok, true);
+  assert.deepEqual(pick('wsOpen'), ['wsOpen', 1, false, '']);
+  assert.equal(t.resultOf(await t.ask('ws.flowStart', { roomId: 1, taskId: 3, carry: null, folder: '/Users/me/shop' })).ok, true);
+  assert.deepEqual(pick('flowStart'), ['flowStart', 1, 3, null, '/Users/me/shop']);
+  assert.equal(t.resultOf(await t.ask('ws.flowNote', { roomId: 1, taskId: 3, text: '테스트도', carry: null, folder: '/Users/me/shop' })).ok, true);
+  assert.deepEqual(pick('flowNote'), ['flowNote', 1, 3, '테스트도', null, '/Users/me/shop']);
+  assert.equal(t.resultOf(await t.ask('ws.handoff', { roomId: 1, messageId: 12, carry: null, folder: '/Users/me/shop' })).ok, true);
+  assert.deepEqual(pick('wsHandoff'), ['wsHandoff', 1, 12, null, '/Users/me/shop']);
+  assert.ok(!t.calls.some((c) => c[0] === 'wsSetFolder'), '폴더를 먼저 따로 연결하지 않음(G5)');
+  const before = t.calls.length;
+  for (const folder of [5, 'x'.repeat(5000), 'a\nb']) assert.equal(t.resultOf(await t.ask('ws.open', { roomId: 1, folder })).ok, false, JSON.stringify(folder).slice(0, 20));
+  assert.equal(t.calls.slice(before).filter((c) => c[0] === 'wsOpen').length, 0, '꼴이 틀린 값은 Mac 에 닿지 않음');
+  const refused = t.resultOf(await t.ask('ws.handoff', { roomId: 1, messageId: 13, folder: '/nope' }));
+  assert.deepEqual([refused.ok, refused.error.code], [false, 'folder_unconfirmed']);
+  assert.equal(t.resultOf(await t.ask('ws.open', { roomId: 1 })).ok, true, '폴더 없이 보내면 그대로(옛 폰)');
+  assert.deepEqual(pick('wsOpen'), ['wsOpen', 1, false]);
+  // Mac: 새 홈 대화와 같은 검사(remoteFolder) + ok 수준만(G1) + 이미 폴더가 있는 대화는 폰에서 바꾸지 않음(roomFolderFor, main.mjs remoteRoomFolder 가 씀)
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const fn = main.slice(main.indexOf('function remoteRoomFolder('), main.indexOf('const phonePick = '));
+  assert.match(fn, /roomFolderFor\(folder, \{\s*recentFolders: soloStore\.recentFolders\(\), defaultFolder: defaultWorkFolderNow\(\)/);
+  assert.match(fn, /risk: phoneFolderRisk/);
+  assert.match(main, /folderLevels: Object\.fromEntries\(/, '폰에 위험 수준을 알림(까닭 글은 싣지 않음)');
+  assert.match(main, /roomFolder: true,/);
+  assert.match(main, /const phonePick = \(roomId, folder\) => \(folder === undefined \? null : \(\) => remoteRoomFolder\(roomId, folder\)\);/);
+  for (const dep of ['wsOpen', 'flowStart', 'flowNote', 'wsHandoff']) assert.match(main, new RegExp(`${dep}: async \\([^)]*folder\\) => \\{[^\\n]*pickFolder: phonePick\\(id, folder\\)`), dep);
+});
+
+test('폰이 고른 작업 공간 폴더(3b 검토 G1): 변조된 폰이 warn 폴더(문서·데스크탑 전체 등)·막는 폴더·목록에 없는 폴더를 보내도 Mac 이 거절하고, ok 폴더만 연결해요', () => {
+  const known = { recentFolders: ['/Users/me/shop', '/Users/me/Documents'], defaultFolder: '/Users/me/work', confirmed: () => true, exists: () => true };
+  const risk = (f) => (f === '/Users/me/Documents' ? { level: 'warn', reason: '~/Documents 전체예요.' } : f === '/Users/me/work' ? { level: 'ok' } : { level: 'ok' });
+  const code = (fn) => { try { fn(); return 'ok'; } catch (e) { return e.code; } };
+  assert.deepEqual(roomFolderFor('/Users/me/shop', { ...known, risk }), { cwd: '/Users/me/shop', same: false });
+  assert.deepEqual(roomFolderFor('', { ...known, risk }), { cwd: '/Users/me/work', same: false }, '기본 작업 폴더');
+  assert.equal(code(() => roomFolderFor('/Users/me/Documents', { ...known, risk })), 'folder_mac_only', 'warn 은 Mac 에서만');
+  assert.equal(code(() => roomFolderFor('/Users/me/shop', { ...known, risk: () => ({ level: 'block', reason: '막아요' }) })), 'folder_unconfirmed');
+  assert.equal(code(() => roomFolderFor('/Users/me/other', { ...known, risk })), 'folder_unconfirmed', '목록에 없는 폴더');
+  assert.equal(code(() => roomFolderFor('/Users/me/shop', { ...known, risk, confirmed: () => false })), 'folder_unconfirmed', 'Mac 에서 확인하지 않은 폴더');
+  assert.equal(code(() => roomFolderFor('/Users/me/shop', { ...known, risk, current: { folder: '/Users/me/x', ok: true } })), 'folder_set', '이미 쓸 수 있는 폴더가 있으면 바꾸지 않음');
+  assert.deepEqual(roomFolderFor('/Users/me/shop', { ...known, risk, current: { folder: '/Users/me/shop', ok: true } }), { cwd: '/Users/me/shop', same: true });
+  assert.deepEqual(roomFolderFor('/Users/me/shop', { ...known, risk, current: { folder: '/gone', ok: false } }), { cwd: '/Users/me/shop', same: false }, '없어진 폴더는 바꿀 수 있음');
+  assert.equal(code(() => roomFolderFor('/Users/me/shop', { ...known, risk: () => null })), 'folder_unconfirmed', '판단을 못 하면 닫힌 쪽');
+});
+
+test('폴더 위험 수준은 실제 경로로도(3b 검토 H1): 링크 → ~/Documents 는 폰에서 folder_mac_only·Mac 확인 글에 까닭, 링크 → 막는 폴더는 막힘, 링크가 아닌 폴더는 그대로, 없는 폴더는 닫힌 쪽', async () => {
+  const { mkdtempSync, mkdirSync, symlinkSync, realpathSync, existsSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { folderRisk, folderRiskReal } = await import('../electron/ipcGuard.mjs');
+  const { folderConfirmText } = await import('../electron/dialogText.mjs');
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-home-')));
+  try {
+    mkdirSync(join(home, 'Documents'));
+    mkdirSync(join(home, '.ssh'));
+    mkdirSync(join(home, 'shop'));
+    symlinkSync(join(home, 'Documents'), join(home, 'work'));
+    symlinkSync(join(home, '.ssh'), join(home, 'keys'));
+    const work = join(home, 'work');
+    assert.equal(folderRisk(work, home).level, 'ok', '적힌 경로만 보면 ok 였음(재현)');
+    assert.equal(folderRiskReal(work, home).level, 'warn', '실제 경로로 보면 ~/Documents 전체');
+    assert.equal(folderRiskReal(join(home, 'keys'), home).level, 'block', '링크 → 막는 폴더는 막힘');
+    assert.equal(folderRiskReal(join(home, 'shop'), home).level, 'ok', '링크가 아닌 보통 폴더는 그대로');
+    assert.equal(folderRiskReal(join(home, 'Documents'), home).level, 'warn');
+    assert.equal(folderRiskReal(join(home, 'nope'), home).level, 'block', '실제 경로를 못 구하면 닫힌 쪽');
+    const known = { recentFolders: [work, join(home, 'keys'), join(home, 'shop')], confirmed: () => true, exists: existsSync, risk: (f) => folderRiskReal(f, home), current: {} };
+    const code = (f) => { try { roomFolderFor(f, known); return 'ok'; } catch (e) { return e.code; } };
+    assert.deepEqual([code(work), code(join(home, 'keys')), code(join(home, 'shop'))], ['folder_mac_only', 'folder_unconfirmed', 'ok'], '폰에서 링크로 붙이지 못함');
+    assert.match(folderConfirmText(work, folderRiskReal(work, home)).message, /~\/Documents 전체예요/, 'Mac 확인 창에 경고 까닭');
+    // main.mjs 의 채팅방 폴더 연결·판정과 홈 대화가 모두 같은 함수
+    const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+    for (const re of [/const phoneFolderRisk = \(f\) => \{ const r = folderRiskReal\(f\);/, /const risk = folderRiskReal\(folder\); \/\/ 실제 경로로도/, /const risk = extraFolderRisk\(f, /, /const pickRisk = folderRiskReal\(picked\);/, /const risk = folderRiskReal\(c\.cwd\);/]) assert.match(main, re);
+    assert.match(readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8'), /const risk = folderRiskReal\(cwd, this\.home\);/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('추가 폴더(3b 검토 J1): 이미 연결해 둔 폴더가 지금 없어도 다른 폴더 더하기·빼기는 되고, 새로 더하는 없는 폴더·링크 → warn/block 은 지금처럼 걸리며, 다시 생긴 폴더는 실행 쪽이 읽기 전에 실제 경로로 다시 봐요', async () => {
+  const { mkdtempSync, mkdirSync, symlinkSync, realpathSync, existsSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { extraFolderRisk } = await import('../electron/ipcGuard.mjs');
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-home-')));
+  try {
+    for (const d of ['Documents', '.ssh', 'shop', 'docs']) mkdirSync(join(home, d));
+    symlinkSync(join(home, 'Documents'), join(home, 'work'));
+    symlinkSync(join(home, '.ssh'), join(home, 'keys'));
+    const gone = join(home, 'external-disk');
+    const had = [gone, join(home, 'shop')];
+    const lv = (f) => extraFolderRisk(f, { had, exists: existsSync, home }).level;
+    assert.equal(lv(gone), 'ok', '이미 연결해 둔 폴더가 지금 없으면 적힌 경로만(저장 전체를 막지 않음)');
+    assert.equal(lv(join(home, 'docs')), 'ok', '그 상태에서 다른 폴더 더하기');
+    assert.equal(lv(join(home, 'new-missing')), 'block', '새로 더하는 없는 폴더는 막힘');
+    assert.equal(lv(join(home, 'work')), 'warn', '링크 → ~/Documents');
+    assert.equal(lv(join(home, 'keys')), 'block', '링크 → 막는 폴더');
+    // main.mjs 가 이 함수를 쓰고, 어느 폴더 때문인지 알림에 적어요
+    const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+    assert.match(main, /const risk = extraFolderRisk\(f, \{ had, exists: \(p\) => existsQuietly\(p, existsSync\) \}\);\n\s*if \(risk\.level === 'block'\) throw new Error\(`\$\{f\.replace\(app\.getPath\('home'\), '~'\)\}: \$\{risk\.reason\}`\);/);
+    // 실행 쪽: 다시 생긴 폴더가 막는 곳을 가리키는 링크면 읽지 않아요(orchestrator.extraFolders)
+    const { Orchestrator } = await import('./support/flowHarness.mjs').then(() => import('../electron/orchestrator.mjs')); // 시험 실행용 electron 대역을 먼저 둠
+    const o = Object.create(Orchestrator.prototype);
+    const ok = join(home, 'docs');
+    const sys = join(home, 'sys');
+    symlinkSync('/usr/bin', sys);
+    o.store = { room: () => ({ folder: join(home, 'shop'), extraFolders: [ok, sys, gone] }) };
+    assert.deepEqual(o.extraFolders(1), [ok], '시스템 폴더를 가리키는 링크·없는 폴더는 열지 않음');
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('홈 대화 폴더 확인(3b 검토 J2): 막는 폴더(없어진 폴더 포함)는 묻지 않고 까닭과 함께 거절하고 확인 표시를 남기지 않아요. 보통 폴더는 그대로 묻지 않고 표시', async () => {
+  const { mkdtempSync, mkdirSync, symlinkSync, realpathSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { SoloRunner } = await import('./support/flowHarness.mjs').then(() => import('../electron/soloRunner.mjs'));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-home-')));
+  try {
+    mkdirSync(join(home, '.ssh'));
+    mkdirSync(join(home, 'shop'));
+    symlinkSync(join(home, '.ssh'), join(home, 'keys'));
+    const marked = [];
+    const asked = [];
+    const store = { markFolderOk: (f) => marked.push(f), folderOk: () => false, isFolderOk: () => false };
+    const r = new SoloRunner({ aiOk: {}, emit: () => {} }, { store, home, confirm: async (q) => { asked.push(q); return { ok: true }; } });
+    r.folderConfirmed = () => false;
+    for (const [f, why] of [[join(home, 'keys'), /로그인 정보·키·앱 설정이 들어 있는 폴더/], [join(home, 'gone'), /폴더를 찾을 수 없어요\(옮겼거나 삭제됐어요\)/]]) {
+      for (const resume of [false, true]) await assert.rejects(r.confirmFolder(f, { resume }), (e) => e.code === 'folder_blocked' && why.test(e.message), `${f} ${resume}`);
+    }
+    assert.deepEqual([marked, asked], [[], []], '막는 폴더는 묻지도 표시하지도 않음');
+    await r.confirmFolder(join(home, 'shop'));
+    assert.deepEqual([marked, asked.length], [[join(home, 'shop')], 0], '보통 폴더는 묻지 않고 표시');
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('작업 공간 플랫폼(4단계): ws.platform 은 대화용 플랫폼 id 모양만 보고 Mac 의 같은 길로, 공개 정보에 고르기 목록·까닭, 옛 Mac 이면 칸 없음', async () => {
+  assert.ok(REMOTE_OPS.includes('ws.platform'));
+  const t = setup();
+  const ok = t.resultOf(await t.ask('ws.platform', { roomId: 1, platform: 'kiro' }));
+  assert.deepEqual([ok.ok, ok.value.changed, ok.value.count, !!ok.value.workspace], [true, true, 2, true]);
+  const busy = t.resultOf(await t.ask('ws.platform', { roomId: 1, platform: 'codex' }));
+  assert.deepEqual([busy.ok, busy.error.code], [false, 'ws_busy'], 'Mac 이 다시 판단해 거절하면 까닭 그대로');
+  for (const args of [{ roomId: 1, platform: 'llm' }, { roomId: 1, platform: '' }, { roomId: 1, platform: '../x' }, { roomId: 1, platform: 'constructor' }, { roomId: 1, platform: 7 }, { roomId: 1 }, { roomId: '1', platform: 'kiro' }]) {
+    assert.equal(t.resultOf(await t.ask('ws.platform', args)).ok, false, JSON.stringify(args));
+  }
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'wsSetPlatform'), [['wsSetPlatform', 1, 'kiro'], ['wsSetPlatform', 1, 'codex']], '모양이 틀린 값은 Mac 의 실행부에 닿지 않음');
+  const w = publicWorkspace({ has: true, mode: 'worktree', platform: 'claude', switchBusy: '작업이 끝난 뒤에 바꿀 수 있어요.', platforms: [
+    { id: 'claude', name: 'Claude Code', ok: true, connected: true, available: true, login: 'local' },
+    { id: 'codex', name: 'Codex', ok: false, connected: true, available: true, login: 'needed', why: '이 Mac에서 Codex를 실행할 수 없어서' },
+    { id: 'evil', name: 'x', ok: true },
+  ] });
+  assert.deepEqual(w.platforms.map((p) => [p.id, p.ok, p.login, p.why || '']), [['claude', true, '', ''], ['codex', false, 'needed', '이 Mac에서 Codex를 실행할 수 없어서']], '모르는 id 는 빼고 로그인 값은 화면에 쓰는 것만');
+  assert.equal(w.switchBusy, '작업이 끝난 뒤에 바꿀 수 있어요.');
+  const old = publicWorkspace({ has: true, mode: 'direct', platform: 'claude' });
+  assert.equal('platforms' in old, false, '옛 Mac: 고르기 칸 없음(폰은 칩만 보임)');
+  assert.equal('switchBusy' in old, false);
+  assert.equal('platforms' in publicWorkspace({ has: false, platforms: [] }), false, '작업 공간이 없으면 고르기 없음');
+});
+
+test('승인: 방 종류(dm)는 boolean 일 때만 폰에 실어요(폰의 방 목록에 없는 방도 채널로 잘못 부르지 않게)', () => {
+  const t = setup({ approvals: [] });
+  const dmCard = { ...BASH, id: 31, roomId: 5, dm: true };
+  t.r.approval(dmCard, true);
+  t.r.approval({ ...BASH, id: 32, roomId: 6, dm: false }, true);
+  t.r.approval({ ...BASH, id: 33, roomId: 7, dm: null }, true);
+  const [a, b, c] = t.events('approval').slice(-3).map((e) => e.approval);
+  assert.equal(a.dm, true);
+  assert.equal(b.dm, false);
+  assert.ok(!('dm' in c), '모르면 싣지 않음');
+});
+
+test('승인: 서비스 봇 실행의 확인은 어느 봇·실행인지(svcBot)와 PC 작업 확인 표지(pcWork)를 실어 폰 "내 확인 필요"가 그려요(설계안 7.8)', async () => {
+  const svc = { ...BASH, id: 20, roomId: 50, roomTitle: '배포 준비', kind: 'svcRun', tool: '서비스 봇 PC 작업', detail: '할 일\n\n**봇이 지금까지 쓴 답**', svcBot: { botId: 3, botName: 'CI 지킴이', runId: 9, askId: 1 } };
+  const t = setup({ approvals: [svc, { ...svc, id: 21, kind: undefined, tool: 'Bash' }] });
+  const [pc, cmd] = t.resultOf(await t.ask('approval.list', {})).value.items;
+  assert.equal(pc.kind, 'tool', '폰이 아는 도구 승인 모양(once·deny)');
+  assert.deepEqual(pc.svcBot, { botId: 3, botName: 'CI 지킴이', runId: 9, pcWork: true });
+  assert.deepEqual(cmd.svcBot, { botId: 3, botName: 'CI 지킴이', runId: 9 }, '그 실행의 도구 승인에는 pcWork 가 없음');
+  assert.equal(pc.expiresAt, undefined, '기한 없음');
+});
+
+test('작업 목록이 바뀌면(새 답변·읽음) 폰들에 solo 를 알려 다시 받게 함: 1초 안의 여러 번은 한 번, 폰에서 쓰기를 끄면 보내지 않음', async () => {
+  const t = setup();
+  t.r.soloChanged();
+  t.r.soloChanged();
+  assert.equal(t.events('solo').length, 0, '모으는 동안은 보내지 않음');
+  assert.equal(t.timers.pending.length, 1, '타이머 하나');
+  t.timers.pending.shift().fn();
+  assert.equal(t.events('solo').length, 1);
+  t.prefs.remoteAi = false;
+  t.r.soloChanged();
+  assert.equal(t.timers.pending.length, 0);
+});

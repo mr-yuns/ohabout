@@ -1,0 +1,154 @@
+// 방마다 "지금 쓰는 중"인 내 AI 의 진행(조각 목록)과 줄 서 있는 요청을 메모리에 들고 있습니다.
+// - 화면이 그 방을 보고 있지 않아도 버리지 않고, 방을 열거나 내 AI 창을 열면 snapshot() 으로 지금까지의 진행을 그대로 받아 갑니다.
+// - 바뀐 조각은 약 50ms 묶어 바뀐 것만 보냅니다. 글·생각 조각은 늘어난 뒷부분만 보냅니다(from·add).
+// - 작업이 끝나면 진행은 기록(privateLog)으로 넘어가고 여기서는 지웁니다. 디스크에는 쓰지 않고, 로그아웃하면 비웁니다.
+// Electron 을 쓰지 않습니다(시험: test/aiLive.test.mjs).
+const TEXTY = new Set(['text', 'thinking']);
+
+export class AiLive {
+  /**
+   * emit(roomId, payload): 화면에 보낼 것. payload 는
+   *   { streamId, seq, begin, kind, startedAt }                 시작
+   *   { streamId, seq, changes: [{ id, part } | { id, part, from, add }] }  바뀐 조각(새 조각은 순서대로 끝에 붙임)
+   *   { streamId, seq, end: true }                               끝
+   *   { queue: [...] }                                           줄 서 있는 요청이 바뀜
+   *   { extra: { tasks?, suggestion?, goal? } }                   진행과 따로 사는 범위의 상태가 바뀜(바뀐 칸만)
+   *     tasks: 열어 둔 세션의 백그라운드 작업(#4) · suggestion: 다음 요청 제안(#18) · goal: Codex 목표(#11)
+   */
+  constructor({ emit, delay = 50, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }, now = Date.now } = {}) {
+    this.emitFn = emit || (() => {});
+    this.delay = delay;
+    this.timers = timers;
+    this.now = now;
+    this.rooms = new Map(); // roomId → { streamId, kind, startedAt, parts, at, seq, dirty, sent, timer }
+    this.queues = new Map(); // roomId → [{ id, kind, label, text, files, held }]
+    this.extras = new Map(); // roomId → { tasks, suggestion, goal } 진행이 끝나도 남는 범위의 상태(메모리만)
+  }
+
+  /** 진행과 따로 사는 범위의 상태를 바꿉니다(바뀐 칸만 보냄). 값이 빈 칸은 지웁니다. */
+  setExtra(roomId, patch = {}) {
+    const cur = { ...(this.extras.get(roomId) || {}) };
+    let changed = false;
+    for (const [k, v] of Object.entries(patch)) {
+      const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+      if (empty ? !(k in cur) : JSON.stringify(cur[k]) === JSON.stringify(v)) continue;
+      if (empty) delete cur[k]; else cur[k] = v;
+      changed = true;
+    }
+    if (!changed) return;
+    if (Object.keys(cur).length) this.extras.set(roomId, cur); else this.extras.delete(roomId);
+    this.emitFn(roomId, { extra: this.extra(roomId) });
+  }
+
+  extra(roomId) {
+    return { ...(this.extras.get(roomId) || {}) };
+  }
+
+  begin(roomId, streamId, { kind = 'chat' } = {}) {
+    this.end(roomId);
+    const st = { streamId, kind, startedAt: this.now(), parts: [], at: new Map(), seq: 1, dirty: new Set(), sent: new Map(), timer: null };
+    this.rooms.set(roomId, st);
+    this.emitFn(roomId, { streamId, seq: st.seq, begin: true, kind, startedAt: st.startedAt });
+  }
+
+  /** 조각 하나가 생기거나 바뀜(새 객체). 그 방의 지금 진행이 아니면 버립니다. */
+  change(roomId, streamId, part) {
+    const st = this.rooms.get(roomId);
+    if (!st || st.streamId !== streamId || !part?.id) return;
+    const i = st.at.get(part.id);
+    if (i === undefined) {
+      st.at.set(part.id, st.parts.length);
+      st.parts.push(part);
+    } else st.parts[i] = part;
+    st.dirty.add(part.id);
+    if (!st.timer) st.timer = this.timers.set(() => this.flush(roomId), this.delay);
+  }
+
+  /** 지금 진행에서 id 가 같은 조각을 찾아 고칩니다(승인 대기 칸의 결과 등). */
+  patch(roomId, streamId, id, patch) {
+    const st = this.rooms.get(roomId);
+    const i = st?.at.get(id);
+    if (!st || st.streamId !== streamId || i === undefined) return;
+    this.change(roomId, streamId, { ...st.parts[i], ...patch });
+  }
+
+  flush(roomId) {
+    const st = this.rooms.get(roomId);
+    if (!st) return;
+    if (st.timer) this.timers.clear(st.timer);
+    st.timer = null;
+    if (!st.dirty.size) return;
+    const changes = [];
+    for (const id of st.dirty) {
+      const part = st.parts[st.at.get(id)];
+      const sent = st.sent.get(id);
+      if (TEXTY.has(part.kind) && sent !== undefined && part.text.length >= sent) {
+        const { text, ...rest } = part;
+        changes.push({ id, part: rest, from: sent, add: text.slice(sent) });
+      } else changes.push({ id, part });
+      if (TEXTY.has(part.kind)) st.sent.set(id, part.text.length);
+    }
+    st.dirty.clear();
+    st.seq += 1;
+    this.emitFn(roomId, { streamId: st.streamId, seq: st.seq, changes });
+  }
+
+  /** 그 방의 진행을 끝냅니다(기록으로 넘어간 뒤). 묶어 두고 아직 보내지 않은 조각은 보내지 않습니다. */
+  end(roomId) {
+    const st = this.rooms.get(roomId);
+    if (!st) return;
+    if (st.timer) this.timers.clear(st.timer);
+    this.rooms.delete(roomId);
+    this.emitFn(roomId, { streamId: st.streamId, seq: st.seq + 1, end: true });
+  }
+
+  /** 지금까지의 조각(기록에 남길 때·오류로 끝날 때) */
+  parts(roomId) {
+    return this.rooms.get(roomId)?.parts.slice() || [];
+  }
+
+  streamId(roomId) {
+    return this.rooms.get(roomId)?.streamId || null;
+  }
+
+  /** 화면이 방을 열 때 받아 가는 지금 상태. 진행이 없으면 live 는 null 입니다. */
+  snapshot(roomId) {
+    const st = this.rooms.get(roomId);
+    const queue = this.queue(roomId);
+    const extra = this.extra(roomId);
+    if (!st) return { live: null, queue, extra };
+    // 이 상태를 받은 화면은 이 seq 보다 오래된 조각 묶음을 버립니다. 그래서 아직 보내지 않은 것도 다음 묶음에 다시 실립니다.
+    return { live: { streamId: st.streamId, kind: st.kind, startedAt: st.startedAt, seq: st.seq, parts: st.parts.slice() }, queue, extra };
+  }
+
+  setQueue(roomId, items) {
+    if (items?.length) this.queues.set(roomId, items.map((x) => ({ ...x })));
+    else this.queues.delete(roomId);
+    this.emitFn(roomId, { queue: this.queue(roomId) });
+  }
+
+  queue(roomId) {
+    return (this.queues.get(roomId) || []).map(({ id, kind, label, text, files, held, quotes, steerAi, via }) => ({
+      id, kind, label, text: text || '', files: files || [], held: !!held,
+      // 실행부가 실제로 받을 수 있는지는 queueAction('steer')가 마지막으로 확인합니다.
+      // 화면은 첨부·인용 요청을 즉시 이어 넣을 수 있는 요청으로 표시하지 않습니다.
+      ...(steerAi ? { canSteer:true } : {}),
+      ...(quotes ? { quotes } : {}),
+      ...(via === 'desk' ? { via } : {}), // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(PR 7)
+    }));
+  }
+
+  /** 삭제된 방: 그 방의 진행과 줄 선 요청을 지웁니다(다른 방은 그대로). */
+  drop(roomId) {
+    this.end(roomId);
+    if (this.queues.has(roomId)) this.setQueue(roomId, []);
+    this.extras.delete(roomId);
+  }
+
+  /** 로그아웃·계정 바뀜: 모두 비웁니다. */
+  clear() {
+    for (const roomId of [...this.rooms.keys()]) this.end(roomId);
+    for (const roomId of [...this.queues.keys()]) this.setQueue(roomId, []);
+    for (const roomId of [...this.extras.keys()]) { this.extras.delete(roomId); this.emitFn(roomId, { extra: {} }); }
+  }
+}
