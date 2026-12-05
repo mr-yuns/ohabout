@@ -117,7 +117,7 @@ export class RemoteAi extends Emitter {
       runLog: (macSid, botId, runId, part = 0) => this.requestTo(macSid, 'svcBots.runLog', { botId, runId, part }),
       revertUpkeep: (macSid, botId, runId, force = false) => this.requestTo(macSid, 'svcBots.revertUpkeep', { botId, runId, force }),
     };
-    // AI에게 묻기(R6 의 Mac 묻기를 원격으로): 상태·시작·멈춤은 요청, 답은 ask 이벤트. 메시지 찾기(find)는 Mac 의 찾기 색인에서 미리보기·방·시각만 받아요.
+    // AI에게 묻기(이 Mac 화면의 묻기를 원격으로): 상태·시작·멈춤은 요청, 답은 ask 이벤트. 메시지 찾기(find)는 Mac 의 찾기 색인에서 미리보기·방·시각만 받아요.
     this.ask = {
       status: () => this.request('ask.status'),
       start: ({ question, spaceId = null, turns = [] }) => this.request('ask.start', { question, spaceId, turns }),

@@ -8,7 +8,7 @@ import { useMacs } from './AiParts.jsx';
 import { matchesQuery } from '../../../app/electron/choseong.mjs';
 import { shortWhen } from '@app/lib/format.js';
 import { roomsInSpace } from './workspace.js';
-import { ASK_CAPTION, ASK_EXAMPLES, askSpaceId, askState } from './ask.js';
+import { ASK_EXAMPLES, askSpaceId, askState } from './ask.js';
 import './search.css';
 
 const NONE = { on() {}, off() {}, mac: null, macs: [], macGen: 0, picked: null, ask: null }; // 시험처럼 Mac 연결이 없는 곳
@@ -95,7 +95,7 @@ export default function Search({ c, onClose, onTab }) {
           <section className="ms-group">
             <h2>{query ? '' : '이렇게 물어볼 수 있어요'}</h2>
             <ul className="ms-actions">{asks.map((text) => <li key={text}><button type="button" className="ms-act" onClick={() => ask(text)}><span className="ms-tile ask" aria-hidden="true"><Icon.Sparkle size={17} /></span><span className="ms-act-text">{query ? `AI에게 묻기 · ‘${text}’` : text}</span><Icon.Right size={16} /></button></li>)}</ul>
-            <p className="ms-cap">{ASK_CAPTION}</p>
+            <p className="ms-cap">{status?.agent?.name || '에이전트'}가 이 Mac에서 답해요</p>
           </section>
         ) : null}
         {query && rows.length ? (

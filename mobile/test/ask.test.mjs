@@ -78,3 +78,13 @@ test('원격 ask 이벤트와 요청은 폰 다리가 정해진 모양으로만 
   assert.match(bridge, /start: \(\{ question, spaceId = null, turns = \[\] \}\) => this\.request\('ask\.start', \{ question, spaceId, turns \}\)/);
   assert.match(bridge, /'ws', 'solo', 'ask'\]\)/);
 });
+
+test('촬영용 가짜 원격 통로: room.remote 는 디버그 묶음 전용 한 줄(BROWSER_SHOT)에서만 열리고, 가짜 Mac 은 촬영 스크립트에만 있어 배포 묶음에는 없음', () => {
+  const main = src('main.jsx');
+  const lines = main.split('\n').filter((l) => l.includes('ohaboutShotSeed'));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^if \(BROWSER_SHOT\) window\.ohaboutShotSeed = \{.*remote: room\.remote \}/);
+  for (const f of ['bridge/remote.js', 'ui/Ask.jsx', 'ui/Search.jsx', 'ui/ask.js']) assert.doesNotMatch(src(f), /ohaboutShotSeed|__fake/, f);
+  const shot = readFileSync(new URL('../scripts/ui-shot.mjs', import.meta.url), 'utf8');
+  assert.match(shot, /opt\.env === 'FAKE_MAC=1'/);
+});

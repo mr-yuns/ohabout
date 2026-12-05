@@ -1,5 +1,5 @@
 /* 찾기 화면(Search.jsx): 홈 위에 덮임. 입력칸 높이 40, 왼쪽 16, 취소와 12, 막대 높이 56, 막대 아래 가는 선 */
-.search-screen { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--tray-img), var(--tray); }
+.search-screen { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--tray-img), var(--tray); }
 .ms-bar { flex: none; display: flex; align-items: center; gap: 12px; height: calc(56px + var(--top)); padding: var(--top) 26px 0 calc(16px + var(--left)); border-bottom: .5px solid var(--sep); }
 .ms-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 12px; border-radius: var(--r-md); background: var(--field); color: var(--sub); }
 .ms-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -21,3 +21,6 @@
 .ms-note-act { padding: 0 var(--gut) 8px; }
 .ms-cap { margin: 6px var(--gut) 8px; padding: 0 2px; color: var(--sub); font-size: var(--fs-md); line-height: 1.4; }
 .ms-hit mark { background: var(--found-bg); color: inherit; border-radius: 3px; }
+.home-screen .search-screen > .scroll { padding-top: 0; } /* 홈 화면의 위 여백(.home-screen .scroll)이 덮개 안 목록에 또 붙지 않게 */
+.ms-hit .room-preview { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.38; overflow-wrap: anywhere; }
+.ms-hit { align-items: flex-start; }
