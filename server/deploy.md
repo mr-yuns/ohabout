@@ -38,7 +38,7 @@ npm ci
 npm start
 ```
 
-`http://localhost:4610` 에서 떠요. DB 는 `server/data/rooms-v2.db` 에 생기고(`ROOM_DB` 로 바꿀 수 있음), 메일 설정이 없으면 확인 번호 없이 가입해요. 처음 가입한 사람이 관리자가 돼요. 띄우지 않고 설정만 확인하려면 `node src/server.js --check` 를 써요.
+`http://localhost:4610` 에서 떠요. DB 는 `server/data/rooms-v2.db` 에 생기고(`ROOM_DB` 로 바꿀 수 있음), 메일 설정이 없으면 인증번호 없이 가입해요. 처음 가입한 사람이 관리자가 돼요. 띄우지 않고 설정만 확인하려면 `node src/server.js --check` 를 써요.
 
 ## 처음 서버 준비하기
 
@@ -162,12 +162,12 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
 
 | 환경 변수 | 기본값 | 설명 |
 |---|---|---|
-| `PUBLIC_MODE` | `0` | `1` 이면 인터넷에 열린 서버로 봐요. `TRUST_PROXY`·`TRUSTED_PROXY_IPS`, `https://` 인 `PUBLIC_URL`, 메일 발송(`MAIL_TRANSPORT=ses`, `MAIL_FROM`)이 모두 있어야 시작해요. 가입 확인 번호와 가입 승인을 끌 수 없고, 비밀번호 최소 길이가 10 이에요(아니면 6) |
+| `PUBLIC_MODE` | `0` | `1` 이면 인터넷에 열린 서버로 봐요. `TRUST_PROXY`·`TRUSTED_PROXY_IPS`, `https://` 인 `PUBLIC_URL`, 메일 발송(`MAIL_TRANSPORT=ses`, `MAIL_FROM`)이 모두 있어야 시작해요. 가입 인증번호와 가입 승인을 끌 수 없고, 비밀번호 최소 길이가 10 이에요(아니면 6) |
 | `ALLOWED_DOMAIN` | (없음) | 이 도메인 메일만 가입 허용. 비우면 모든 도메인을 받고, 이때는 "가입할 때 관리자 승인 받기"를 끌 수 없어요 |
-| `MAIL_TRANSPORT` | (없음) | 가입 확인 번호를 보내는 방법. `ses` 는 AWS SES(v2 `SendEmail`), `log` 는 개발용으로 번호를 서버 로그(`mail_log`)에 남겨요(공개 모드 불가). 비우면 확인 번호 없이 가입해요(공개 모드가 아닐 때만) |
+| `MAIL_TRANSPORT` | (없음) | 가입 인증번호를 보내는 방법. `ses` 는 AWS SES(v2 `SendEmail`), `log` 는 개발용으로 번호를 서버 로그(`mail_log`)에 남겨요(공개 모드 불가). 비우면 인증번호 없이 가입해요(공개 모드가 아닐 때만) |
 | `MAIL_FROM` | (없음) | 보내는 주소(예: `ohabout <no-reply@example.com>`). SES 에서 인증한 도메인이어야 해요 |
 | `AWS_REGION` | `ap-northeast-2` | SES 리전 |
-| `SIGNUP_CODE` | (메일 설정이 있으면 켜짐) | `0` 이면 확인 번호 없이 가입(개발·시험용, 공개 모드에서는 거절). `1` 인데 메일 설정이 없으면 시작하지 않아요 |
+| `SIGNUP_CODE` | (메일 설정이 있으면 켜짐) | `0` 이면 인증번호 없이 가입(개발·시험용, 공개 모드에서는 거절). `1` 인데 메일 설정이 없으면 시작하지 않아요 |
 | `PUBLIC_EMAIL_DOMAINS` | (없음) | 공개 메일 도메인 목록에 더할 것(쉼표). 공개 메일 도메인에는 회사가 없어요 |
 | `ROOM_ACCOUNT_DELETION` | `0` | `1` 이면 앱에서 계정 삭제 요청을 받아요 |
 | `ROOM_ACCOUNT_RECOVERY` | `0` | `1` 이면 가입 이메일로 비밀번호를 복구해요. 메일 발송 설정이 필요해요 |
@@ -400,14 +400,14 @@ DB 를 예전 사본으로 되돌리면 그 뒤에 쓰였던 글·채널·공간
 
 여러 회사 사람이 한 서버를 쓸 수 있어요. **회사**는 메일 도메인(`@` 뒤 전체, 소문자)이고, gmail.com 같은 **공개 메일 도메인**에는 회사가 없어요.
 
-- **가입 확인 번호:** 앱이 `POST /api/signup/code { email }` 로 6자리 번호를 받고, `POST /api/signup` 에 `code` 를 실어 가입해요. 10분 유효, 5번 틀리면 무효예요. 같은 메일 1분에 1번·하루 10번, 같은 접속 주소 1시간에 30번까지예요. DB 와 감사 기록에는 메일 해시만 둬요.
+- **가입 인증번호:** 앱이 `POST /api/signup/code { email }` 로 6자리 번호를 받고, `POST /api/signup` 에 `code` 를 실어 가입해요. 10분 유효, 5번 틀리면 무효예요. 같은 메일 1분에 1번·하루 10번, 같은 접속 주소 1시간에 30번까지예요. DB 와 감사 기록에는 메일 해시만 둬요.
 - **누가 승인하는지:** 첫 가입자는 바로 앱 관리자예요. 그 밖에는 승인 대기이고, 공개 메일 도메인과 회사 관리자가 없는 회사는 앱 관리자가, 회사 관리자가 있는 회사는 회사 관리자가 승인해요. 회사 관리자가 없는 회사의 첫 신청자를 승인하면 그 사람이 회사 관리자가 돼요.
-- **회사 관리자:** 회사마다 0~1명이에요. 자기 회사의 가입을 `GET /api/org/pending`·`PATCH /api/org/users/:id` 로 승인·거절하고, `PATCH /api/org/settings { autoApprove }` 로 켜면 확인 번호로 이메일을 확인한 같은 회사 가입자는 승인 없이 들어와요.
+- **회사 관리자:** 회사마다 0~1명이에요. 자기 회사의 가입을 `GET /api/org/pending`·`PATCH /api/org/users/:id` 로 승인·거절하고, `PATCH /api/org/settings { autoApprove }` 로 켜면 인증번호로 이메일을 확인한 같은 회사 가입자는 승인 없이 들어와요.
 - **사람 찾기:** `GET /api/users` 는 같은 회사 사람만 돌려주고, 검색어가 메일 주소 전체와 같으면 다른 회사 사람도 그 한 명만 돌려줘요. 공개 메일 도메인 사람끼리는 서로 보이지 않아요.
 
 ### 첫 관리자
 
-계정이 하나도 없는 서버에서 확인 번호를 요청하면 메일 대신 서버 로그에만 번호를 남겨요. 메일을 받을 수 없는 주소로도 첫 관리자를 만들 수 있게요.
+계정이 하나도 없는 서버에서 인증번호를 요청하면 메일 대신 서버 로그에만 번호를 남겨요. 메일을 받을 수 없는 주소로도 첫 관리자를 만들 수 있게요.
 
 ```bash
 docker logs ohabout 2>&1 | grep bootstrap_code | tail -1
@@ -418,9 +418,9 @@ docker logs ohabout 2>&1 | grep bootstrap_code | tail -1
 1. SES 에서 보내는 도메인을 인증해요(DKIM). 새 계정은 샌드박스라 운영 전에 프로덕션 사용을 신청해요.
 2. 서버(EC2)의 인스턴스 역할에 `ses:SendEmail` 을 허용해요. 서버는 키 없이 이 역할의 임시 자격 증명을 써요.
 3. 컨테이너에서 인스턴스 메타데이터(IMDSv2)에 닿도록 hop 제한을 2로 둬요(`aws ec2 modify-instance-metadata-options --instance-id <id> --http-put-response-hop-limit 2 --http-tokens required`). 1이면 메일이 `mail_failed` 로 실패해요.
-4. `room.env` 에 `MAIL_TRANSPORT=ses`, `MAIL_FROM=ohabout <no-reply@example.com>`(필요하면 `AWS_REGION`)을 적고 배포해요. 시작 로그에 `가입 확인 번호: 켜짐(메일 ses)` 이 나와요.
+4. `room.env` 에 `MAIL_TRANSPORT=ses`, `MAIL_FROM=ohabout <no-reply@example.com>`(필요하면 `AWS_REGION`)을 적고 배포해요. 시작 로그에 `가입 인증번호: 켜짐(메일 ses)` 이 나와요.
 
-비밀번호 복구(`ROOM_ACCOUNT_RECOVERY=1`)도 같은 메일 설정을 써요. 8자리 번호는 10분 동안 한 번 쓸 수 있고 서버 메모리에만 둬요. 복구가 끝나면 이전 세션과 푸시 등록을 거둬요.
+비밀번호 재설정(`ROOM_ACCOUNT_RECOVERY=1`)도 같은 메일 설정을 써요. 8자리 번호는 10분 동안 한 번 쓸 수 있고 서버 메모리에만 둬요. 복구가 끝나면 이전 세션과 푸시 등록을 거둬요.
 
 ## 감사 기록
 
