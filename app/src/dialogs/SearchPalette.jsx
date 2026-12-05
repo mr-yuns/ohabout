@@ -22,9 +22,9 @@ const ROOM_IDLE_MAX = { channel: 4, dm: 3 }; // 입력 전에는 묶음마다 �
 // 맨 아래 "할 수 있는 일": 입력이 없으면 앞의 3개, 있으면 이름·낱말이 맞는 4개까지(onAction 의 키와 같음)
 const ACTIONS = [
   { id: 'newRoom', label: '새 채널 만들기', kw: '채널 만들기 새', Ic: Icon.Plus, keys: '⌘N' },
-  { id: 'newTask', label: '작업 맡기기', kw: '에이전트 작업 맡기 새 작업', Ic: Icon.Bot },
+  { id: 'newTask', label: '작업 맡기기', kw: '에이전트 작업 맡기 새 작업', Ic: Icon.Bot, keys: '⌘⇧N' },
   { id: 'dm', label: '다이렉트 메시지 보내기', kw: '메시지 사람 dm', Ic: Icon.Dm },
-  { id: 'theme', label: '밝게·어둡게 바꾸기', kw: '테마 밝기 어둡게 다크', Ic: Icon.Moon },
+  { id: 'theme', label: '밝게·어둡게 바꾸기', kw: '테마 밝기 어둡게 다크', Ic: Icon.Moon, keys: '⌘⇧L' },
   { id: 'settings', label: '설정 열기', kw: '설정', Ic: Icon.Gear, keys: '⌘,' },
 ];
 const actionOf = (it) => (it.type === 'ask' ? 'AI에게 묻기' : it.type === 'act' ? '실행' : it.type === 'room' ? (it.r.dm ? '다이렉트 메시지 열기' : '채널 열기') : it.m.threadId ? '스레드에서 보기' : '메시지로 이동');
@@ -159,16 +159,17 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const roomHits = roomGroups.flatMap((g) => g.hits);
 
   // AI 줄(켜져 있을 때만, 맨 위·기본 선택) → 채널·다이렉트 메시지 → 메시지 → 할 수 있는 일. 줄을 고르는 순서도 이 차례예요.
+  const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
   const global = !threadScope && !inRoom;
   const asks = global && askAvailable() ? (query ? [query] : ASK_EXAMPLES) : [];
-  const acts = global && onAction && !filtered ? ACTIONS.filter((a) => !query || a.label.includes(query) || a.kw.includes(query)).slice(0, query ? 4 : 3) : [];
+  const acts = global && onAction && !filtered ? ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.includes(query) || a.kw.includes(query))).slice(0, query ? 4 : 3) : [];
   const items = [
     ...asks.map((text) => ({ key: `a${text}`, type: 'ask', text })),
     ...roomHits.map((r) => ({ key: `r${r.id}`, type: 'room', r })),
     ...selectableHits.map((m) => ({ key: `m${m.id}`, type: 'msg', m })),
     ...acts.map((a) => ({ key: `x${a.id}`, type: 'act', a })),
   ];
-  useEffect(() => setPick(0), [key, hits.length]);
+  useEffect(() => setPick(0), [key, hits.length, query]);
   // 고른 줄 바탕은 줄마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, shell.css 의 .slide-thumb.pal).
   useSlideThumb(listRef, { item: '.palette-item.on', variant: 'pal' });
   useEffect(() => {
@@ -186,18 +187,18 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   function onKeyDown(e) {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Backspace' && inRoom && !q) { e.preventDefault(); widen(); return; }
-    if (e.key === 'ArrowDown') { e.preventDefault(); setPick((i) => Math.max(0, Math.min(items.length - 1, i + 1))); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setPick((i) => Math.max(0, i - 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (items.length) setPick((i) => (i + 1) % items.length); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); if (items.length) setPick((i) => (i - 1 + items.length) % items.length); }
     if (e.key === 'Enter') { e.preventDefault(); choose(items[pick]); }
   }
 
+  const loadingNow = searching || pending || (rootId && connected && !prepared);
   let index = asks.length - 1;
-  const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
   return (
     <div className={`overlay top${box0 ? ' pinned' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget && !menuDismissedBy(e.nativeEvent)) onClose(); }}>
       <div className={`palette${threadScope ? ' thread-search-palette' : ''}`} style={box0 ? { left: box0.left, top: box0.top, width: box0.width } : undefined} ref={box} role="dialog" aria-modal="true" aria-label={threadScope ? '스레드에서 찾기' : inRoom ? '메시지 찾기' : '검색'}>
         <div className="palette-input">
-          <Icon.Search size={16} />
+          <Icon.Search size={18} />
           {inRoom && <span className="scope-chip">{roomScope.title}<button type="button" aria-label="전체에서 검색" title="전체에서 검색" onClick={widen}><Icon.Close size={12} /></button></span>}
           <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId} aria-activedescendant={items.length && !picking ? `${listId}-${pick}` : undefined} value={q} placeholder={threadScope ? '이 스레드에서 원문 또는 답글 검색' : inRoom ? '메시지 검색' : '무엇이든 묻거나 찾기'} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} aria-label={threadScope ? '스레드 검색어' : inRoom ? '메시지 검색어' : '검색어'} />
           {!threadScope && !inRoom && space && !space.isDefault && <span className="space-tag">{space.name}</span>}
@@ -208,7 +209,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           <div className="palette-more chip-choice" role="group" aria-label="검색 필터">
             {person
               ? <button type="button" className="choice on" aria-pressed="true" title="보낸 사람 필터 지우기" aria-label={`보낸 사람 ${person.name} 필터 지우기`} onClick={() => setPerson(null)}>{`${person.name} ×`}</button>
-              : <button type="button" className={`choice dashed${picking ? ' on' : ''}`} aria-expanded={picking} onClick={() => setPicking((v) => !v)}>보낸 사람</button>}
+              : <button type="button" className={`choice dashed${picking ? ' on' : ''}`} aria-expanded={picking} onClick={() => setPicking((v) => !v)}>{<Icon.Person size={13} />}보낸 사람<Icon.Down size={11} /></button>}
             {SEARCH_PERIODS.map((p) => <button key={p.id} type="button" className={`choice${period === p.id ? ' on' : ''}`} aria-pressed={period === p.id} onClick={() => setPeriod(period === p.id ? '' : p.id)}>{p.label}</button>)}
             {SEARCH_KINDS.map((k) => <button key={k.id} type="button" className={`choice${kind === k.id ? ' on' : ''}`} aria-pressed={kind === k.id} onClick={() => setKind(kind === k.id ? '' : k.id)}>{k.label}</button>)}
           </div>
@@ -236,7 +237,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
                 const i = index;
                 return (
                   <button key={r.id} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'room', r })}>
-                    {r.dm ? <span className="palette-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name || r.title} size="sm" /></span> : <span className="palette-face"><RoomTile id={r.id} title={r.title} size={24} /></span>}
+                    {r.dm ? <span className="palette-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name || r.title} size="sm" /></span> : <span className="palette-face"><RoomTile id={r.id} title={r.title} size={26} /></span>}
                     <span className="palette-main"><span className="palette-title">{highlight(r.title, query)}{tagOf(r) && <span className="space-tag">{tagOf(r)}</span>}</span></span>
                     {!r.dm && <span className="palette-meta">{`${r.memberCount}명`}</span>}
                   </button>
@@ -254,16 +255,16 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
               <button key={m.id} role="option" id={`${listId}-${i}`} disabled={pending} aria-selected={!pending && pick === i} tabIndex={-1} className={`palette-item two${!pending && pick === i ? ' on' : ''}`} onMouseMove={pending ? undefined : () => setPick(i)} onClick={() => choose({ type: 'msg', m })}>
                 <span className="palette-face" aria-hidden="true">{m.authorIsAi ? <Avatar ai size="sm" /> : <Avatar id={m.authorId} name={m.authorName} size="sm" />}</span>
                 <span className="palette-main">
-                  <span className="palette-title">{threadScope ? <span className="palette-reply">{m.threadId ? '답글' : '원문'}</span> : m.threadId ? <span className="palette-reply">↳ 스레드</span> : null}{authorLabelOf(m)}{!threadScope && !inRoom && <><span className="palette-room">{m.roomTitle}</span>{tagOf(rooms.find((r) => r.id === m.roomId)) && <span className="space-tag">{tagOf(rooms.find((r) => r.id === m.roomId))}</span>}</>}</span>
+                  <span className="palette-meta-line"><b>{authorLabelOf(m)}</b>{!threadScope && !inRoom && <><span className="palette-room"><RoomTile id={m.roomId} title={m.roomTitle} size={12} />{m.roomTitle}</span>{tagOf(rooms.find((r) => r.id === m.roomId)) && <span className="space-tag">{tagOf(rooms.find((r) => r.id === m.roomId))}</span>}</>}{threadScope ? <span className="palette-reply">{m.threadId ? '답글' : '원문'}</span> : m.threadId ? <span className="palette-reply">↳ 스레드</span> : null}<time>{shortWhen(m.createdAt)}</time></span>
                   <span className="palette-snippet">{highlight(around(m.body, text), text)}</span>
-                  {!threadScope && m.threadId && m.rootText ? <span className="palette-root">{`원본 메시지 · ${m.rootText}`}</span> : null}
                 </span>
-                <span className="palette-meta">{shortWhen(m.createdAt)}</span>
               </button>
             );
           })}
           {hits.length >= 40 && <div className="palette-more">{sentenceLines(threadScope ? '최근 결과 40건만 보여요. 검색어를 더 자세히 입력해 주세요.' : '최근 40건만 보여요. 검색어를 더 자세히 입력해 주세요.')}</div>}
-          {(items.length === acts.length || !searchable) && !failed && !prepared?.denied && <div className={items.length > acts.length ? 'palette-more' : `palette-empty${searchable && !(searching || pending || (rootId && connected && !prepared)) ? ' none' : ''}`} role="status">{searchable && items.length === acts.length && !(searching || pending || (rootId && connected && !prepared)) && <Icon.Search size={20} />}{!searchable ? (inRoom ? `두 글자 이상 입력하면 ${thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의')} 메시지를 검색해요.` : '두 글자 이상 입력하면 메시지 내용도 검색해요.') : searching || pending || (rootId && connected && !prepared) ? <LoadingText text="검색하는 중" /> : sentenceLines(`‘${[text, filterLabel(filters)].filter(Boolean).join(' · ')}’에 맞는 결과가 없어요.${!threadScope && status && !status.saved ? ' 앱을 켠 뒤 받은 메시지만 검색해요.' : ''}`)}</div>}
+          {!searchable && !prepared?.denied && <div className="palette-more hint" role="status"><Icon.Info size={13} />{inRoom ? `두 글자 이상 입력하면 ${thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의')} 메시지를 검색해요.` : '두 글자 이상 입력하면 메시지 내용도 검색해요.'}</div>}
+          {searchable && loadingNow && items.length === acts.length && !failed && !prepared?.denied && <div className="palette-empty" role="status"><LoadingText text="검색하는 중" /></div>}
+          {searchable && !loadingNow && hits.length === 0 && !failed && !prepared?.denied && <div className="palette-empty none" role="status"><Icon.Search size={20} />{sentenceLines(`‘${[text, filterLabel(filters)].filter(Boolean).join(' · ')}’에 맞는 결과가 없어요.${!threadScope && status && !status.saved ? ' 앱을 켠 뒤 받은 메시지만 검색해요.' : ''}`)}</div>}
           {rootId && connected && !prepared && <div className="palette-more" role="status"><LoadingText text="이 스레드의 이전 답글을 확인하는 중" /></div>}
           {rootId && !connected && <div className="palette-more" role="status">오프라인이에요. 이 Mac에 받은 내용에서 찾아요.</div>}
           {rootId && prepared?.partial && <div className="palette-more" role="status">이 Mac에서 읽을 수 있는 원문과 답글만 검색했어요.</div>}
@@ -283,9 +284,9 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
         </div>
         {/* 아래 동작 줄: 왼쪽은 ohabout 표시, 오른쪽은 지금 고른 줄에서 ↵ 를 누르면 일어나는 일 */}
         <div className="palette-foot">
-          <span className="palette-brand"><i className="ohabout-mark palette-mark" aria-hidden="true" />ohabout</span>
-          <span className="grow" />
-          <span><Kbd keys="↑↓" />이동</span>
+          <span className="palette-brand"><i className="palette-mark" aria-hidden="true" />ohabout</span>
+          {text && hits.length > 0 && <span className="palette-count">{`메시지 ${hits.length}건`}</span>}
+          <span><Kbd keys="↑" /><Kbd keys="↓" />이동</span>
           {items[pick] && !picking && <><i className="palette-sep" aria-hidden="true" /><span className="palette-act"><b>{actionOf(items[pick])}</b><Kbd keys="↵" /></span></>}
         </div>
       </div>

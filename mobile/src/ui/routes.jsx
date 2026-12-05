@@ -5,7 +5,6 @@
 import React from 'react';
 import Tabs from './Tabs.jsx';
 import { HomeUnread } from './Home.jsx';
-import Search from './Search.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
@@ -28,7 +27,6 @@ const toRoom = (c) => (roomId) => { c.refreshAll(); c.go('room', { roomId }, { r
 export const ROUTES = {
   home: (p, c) => <Tabs c={c} active={p.active} />,
   homeUnread: (p, c) => <HomeUnread c={c} active={p.active} />,
-  search: (p, c) => <Search c={c} />,
   profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} />,
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,

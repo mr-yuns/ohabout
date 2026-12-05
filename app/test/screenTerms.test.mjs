@@ -229,7 +229,7 @@ const AI_EXCEPTIONS = new Map([
   ['src/lib/outbox.js', /const OLD_NOT_READY = /],
   // 찾기 창 맨 위 "AI에게 묻기" 줄(사용자가 정한 이름, askAvailable() 이 참일 때만 보임)
   ['src/dialogs/SearchPalette.jsx', /AI에게 (묻기|이렇게)/],
-  ['../mobile/src/ui/Search.jsx', /AI에게 (묻기|이렇게)|이렇게 물어볼 수 있어요/],
+  ['../mobile/src/ui/Search.jsx', /AI에게 묻기/],
 ]);
 const aiHits = (file, src) => noComments(src).split('\n').flatMap((line, i) => {
   if (!AI_WORD.test(line) || !/[가-힣]/.test(line)) return [];

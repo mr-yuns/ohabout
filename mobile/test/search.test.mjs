@@ -1,0 +1,35 @@
+// 폰 찾기 화면(ui/Search.jsx): 입력 전에는 AI 줄이 꺼진 채 빈 화면, 입력하면 채널·다이렉트 메시지 묶음 하나와 할 수 있는 일(새 채널 만들기·작업 맡기기)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+async function withServer(run) {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try { await run(server); } finally { await server.close(); }
+}
+
+test('입력 전: AI 줄(꺼짐)·방 묶음·할 수 있는 일 모두 숨김, 막대는 입력칸과 취소', async () => {
+  await withServer(async (server) => {
+    const { default: Search } = await server.ssrLoadModule('/src/ui/Search.jsx');
+    const c = { rooms: [{ id: 1, title: '배포 준비', joined: true }], space: null, go() {}, openRoom() {} };
+    const html = renderToStaticMarkup(React.createElement(Search, { c, onClose() {}, onTab() {} }));
+    assert.match(html, /placeholder="무엇이든 묻거나 찾기"/);
+    assert.match(html, />취소</);
+    assert.doesNotMatch(html, /배포 준비|할 수 있는 일|AI에게/);
+  });
+});
+
+test('소스: 입력하면 묶음 제목 하나(채널·다이렉트 메시지)와 줄 모양 plain, 할 수 있는 일 둘, 결과 없음 문장 없음', () => {
+  const src = readFileSync(new URL('../src/ui/Search.jsx', import.meta.url), 'utf8');
+  assert.match(src, /<h2>채널·다이렉트 메시지<\/h2>/);
+  assert.match(src, /<RoomRow key=\{r\.id\} r=\{r\} plain/);
+  assert.match(src, /label: '새 채널 만들기'/);
+  assert.match(src, /label: '작업 맡기기'/);
+  assert.doesNotMatch(src, /맞는 .* 없어요/);
+  assert.match(readFileSync(new URL('../src/ui/Home.jsx', import.meta.url), 'utf8'), /\{searching && <Search c=\{c\} onClose=/);
+});

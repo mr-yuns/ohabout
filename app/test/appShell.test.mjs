@@ -73,7 +73,7 @@ test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대�
   const room = read('src/components/Room.jsx');
   assert.match(room, /<RoomTile id=\{room\.id\} title=\{room\.title\} size=\{30\} \/>/);
   assert.match(room, /return `구성원 \$\{active\.length\}명\$\{bots \? ` · 봇 \$\{bots\}` : ''\}`;/);
-  assert.match(read('src/dialogs/SearchPalette.jsx'), /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{24\} \/>/);
+  assert.match(read('src/dialogs/SearchPalette.jsx'), /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{26\} \/>/);
 });
 
 test('가입 승인 창: 기다리는 사람을 그 자리에서 승인·거절(설정과 같은 요청), 거절과 회사 관리자 후보 승인은 한 번 물음', () => {

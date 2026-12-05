@@ -270,6 +270,8 @@ export default function App() {
   if (recentKeyNow.current !== recentKey) { recentKeyNow.current = recentKey; setRecentRooms(readRecent(recentKey)); }
   const showAgentListRef = useRef(null);
   const showSvcListRef = useRef(null);
+  const newTaskRef = useRef(null);
+  const toggleLookRef = useRef(null);
   const svcRoomFns = useRef({ key: null, ok: null, rooms: null, archived: null, title: null }); // 서비스 봇 화면·홈 카드에 넘길 roomOk·roomTitle(내용이 바뀔 때만 새 함수, 아래)
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
@@ -2446,6 +2448,8 @@ export default function App() {
         if (cmd === 'svcBots') showSvcListRef.current?.(); // ⌘⇧B: 막대의 서비스 봇 단추와 같음(서비스 봇을 끈 계정이면 아무것도 안 함)
         if (cmd === 'newRoom') setOverlay({ type: 'new' });
         if (cmd === 'newDm') setOverlay({ type: 'dm' });
+        if (cmd === 'newTask') newTaskRef.current?.();
+        if (cmd === 'theme') toggleLookRef.current?.();
         if (cmd === 'search') setOverlay((o) => (o?.type === 'search' && !o.threadScope && !o.roomScope ? null : { type: 'search' }));
         if (cmd === 'settings') setOverlay({ type: 'settings' });
         if (cmd === 'users') setOverlay({ type: 'settings', tab: 'users' });
@@ -3047,10 +3051,13 @@ export default function App() {
     setFocus({ messageId: id, nonce: Date.now() });
   }
   const searchThread = openThreadNow && snap.me ? () => setOverlay({ type: 'search', threadScope: {roomId, rootId: openThreadNow.rootId} }) : undefined;
+  // 밝게·어둡게 바꾸기(⌘⇧L·찾기 창): 지금 보이는 밝기의 반대로 고정
+  const toggleLook = () => savePrefs({ theme: { mode: 'system', accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } });
+  toggleLookRef.current = toggleLook;
   // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
-    theme: () => { close(); savePrefs({ theme: { mode: 'system', accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } }); },
+    theme: () => { close(); toggleLook(); },
   };
   function openSearchResult(id, messageId, rootId) {
     const scope = overlay?.threadScope;
@@ -3585,6 +3592,7 @@ export default function App() {
     goHome();
     homeNewRef.current?.();
   }
+  newTaskRef.current = newBoardAgent;
   function openAgentWaiting(item) {
     if (item.req) return viewRequest(item.req);
     goHome();

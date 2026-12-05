@@ -121,3 +121,20 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   assert.match(app, /onAlertsAll=\{\(\) => showList\('alerts'\)\}/); // 모두 보기 = 알림 목록 화면(둘째 칸)
   assert.match(app, /alerts=\{list === 'alerts' \? alertsProps : null\}/);
 });
+
+test('찾기 창 할 수 있는 일: ACTIONS 의 키와 App 의 searchActions 가 짝이고, 키캡은 실제 메뉴 단축키와 같음(⌘N·⌘⇧N·⌘,·⌘⇧L)', () => {
+  const pal = read('src/dialogs/SearchPalette.jsx');
+  const ids = [...pal.matchAll(/\{ id: '(\w+)', label: '[^']+', kw: '[^']+', Ic: Icon\.\w+(?:, keys: '([^']+)')? \}/g)];
+  assert.deepEqual(ids.map((m) => m[1]), ['newRoom', 'newTask', 'dm', 'theme', 'settings']);
+  const app = read('src/App.jsx');
+  const block = app.slice(app.indexOf('const searchActions = {'), app.indexOf('function openSearchResult'));
+  for (const [, id] of ids) assert.match(block, new RegExp(`\\b${id}:`), `searchActions.${id}`);
+  const menu = read('electron/main.mjs');
+  const accel = { '⌘N': 'CmdOrCtrl+N', '⌘⇧N': 'CmdOrCtrl+Shift+N', '⌘,': 'CmdOrCtrl+,', '⌘⇧L': 'CmdOrCtrl+Shift+L' };
+  for (const [, , keys] of ids) if (keys) assert.ok(menu.includes(`accelerator: '${accel[keys]}'`), keys);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N', click: \(\) => send\('menu:command', 'newTask'\)/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+L', click: \(\) => send\('menu:command', 'theme'\)/);
+  assert.equal(menu.match(/accelerator: 'CmdOrCtrl\+Shift\+[NL]'/g).length, 2); // 다른 단축키와 겹치지 않음
+  assert.match(app, /if \(cmd === 'newTask'\) newTaskRef\.current\?\.\(\);/);
+  assert.match(app, /if \(cmd === 'theme'\) toggleLookRef\.current\?\.\(\);/);
+});
