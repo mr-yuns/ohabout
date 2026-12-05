@@ -108,8 +108,9 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
   const [inbox, reloadInbox] = useInbox(svc);
   const [busy, run] = useBusy();
   const [menu, setMenu] = useState(null); // 외부 요청의 ⋯ 메뉴: { a, anchor }
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60e3); return () => clearInterval(t); }, []); // "3분 전" 글만 고침(자료를 다시 읽지 않음)
+  const [, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60e3); return () => clearInterval(t); }, []); // "3분 전" 글만 고침(자료를 다시 읽지 않음)
+  const now = Date.now();
   const res = useMemo(() => homeSvcItems({ enabled: svc.enabled, bots: svc.bots, asks: svc.asks, extAsks: svc.extAsks, inbox, runs: svc.runs, roomOk, now, max: full ? Infinity : BOARD_SHOWN, kind, keepKind: full }),
     [svc.enabled, svc.bots, svc.asks, svc.extAsks, inbox, svc.runs, roomOk, now, kind, full]);
   const groups = useMemo(() => (full ? null : homeSvcGroups({ enabled: svc.enabled, bots: svc.bots, runs: svc.runs, triggers: svc.triggers, roomOk, roomTitle, now })),

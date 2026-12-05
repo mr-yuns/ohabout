@@ -70,7 +70,7 @@ export const CHANNELS = [
     [D(10, 20), 'lee', '판정·승인 알림을 묶지 않는 쪽으로 바꿔도 될까요?', { ask: { to: ['me', 'park'], judge: true } }],
     [D(9, 30), 'choi', '오늘 회의는 4시로 옮겨요. 회의실은 그대로예요.', { rx: [['👌', ['lee', 'park']]] }],
   ] },
-  { key: 'ops', title: '운영 장애 대응', who: ['lee', 'park', 'choi', 'me'], unread: 2, msgs: [
+  { key: 'ops', title: '운영 장애 대응', who: ['lee', 'park', 'choi', 'me'], unread: 2, muted: true, msgs: [
     [[11, 30, 3, 20], 'park', '@이동료님의 봇 최근 배포 중에 결제 쪽 바뀐 것 찾아 줘'],
     [[12, 5, 9, 5], 'lee', '새벽 경보는 DB 연결 풀 문제였어요. 정리해서 공유할게요.'],
   ] },
@@ -84,7 +84,7 @@ export const DMS = [
   ] },
   { key: 'kim', with: 'kim', msgs: [[Y(18, 2), 'kim', '시안 링크 보냈어요. 내일 같이 봐요.', { rx: [['👀', ['me']]] }]] },
   { key: 'choi', with: 'choi', unread: 1, msgs: [[D(13, 20), 'choi', '아이콘 묶음 정리해서 올렸어요. 확인 부탁해요']] },
-  { key: 'park', with: 'park', msgs: [] },
+  { key: 'park', with: 'park', muted: true, msgs: [] },
 ];
 // 즐겨찾는 대화 묶음(제목, 안에 넣을 채널 key)
 // 내 메모(오래된 것부터 넣음). ago 는 지금(NOW)으로부터 몇 시간 전으로 보일지.
@@ -111,6 +111,30 @@ export const SESSIONS = [
   { ai: 'claude', title: '만날 장소 비교하기', cwd: '/Users/me/memo', ago: 60 },
   { ai: 'claude', title: '움직임 토큰 이름 정리', cwd: '/Users/me/ohabout', ago: 24 * 60 },
 ];
+// 서비스 봇 7개(기준 이름·상태): st = 실행 상태 표지. 봇은 API 로 만들고, 실행 기록은 sqlite 에 직접 넣어요(fixSvcRuns).
+export const SVC_BOTS = [
+  { name: 'CI 지킴이', handle: 'ci-guard', runs: [['needs_owner', 'webhook', 3], ['done', 'webhook', 60]] },
+  { name: '릴리스 봇', handle: 'release', runs: [['running', 'mention', 3]] },
+  { name: 'PR 리뷰 봇', handle: 'pr-review', runs: [['waiting_mac', 'mention', 2], ['done', 'mention', 3]] },
+  { name: '주간 보고 봇', handle: 'weekly', runs: [] },
+  { name: '이슈 정리 봇', handle: 'triage', runs: [['failed', 'webhook', 60]] },
+  { name: '의존성 업데이트', handle: 'deps', runs: [], paused: true },
+  { name: '배포 알림 봇', handle: 'deploy-note', runs: [['done', 'schedule', 180]] },
+];
+// 봇 실행 기록(시각은 NOW 에서 거꾸로, 분 단위)
+export function fixSvcRuns(db) {
+  const bots = db.prepare('SELECT id, owner_id, handle FROM svc_bots').all();
+  for (const spec of SVC_BOTS) {
+    const bot = bots.find((b) => b.handle === spec.handle);
+    if (!bot) continue;
+    for (const [state, kind, ago] of spec.runs) {
+      const t = NOW - ago * 60e3;
+      const ended = ['done', 'failed', 'cancelled'].includes(state) ? t + 120e3 : null;
+      db.prepare('INSERT INTO svc_bot_runs (bot_id, owner_id, kind, state, error, created_at, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(bot.id, bot.owner_id, kind, state, state === 'failed' ? 'forbidden' : '', t, t, ended);
+    }
+    if (spec.paused) db.prepare("UPDATE svc_bots SET state = 'paused' WHERE id = ?").run(bot.id);
+  }
+}
 export const GROUPS = [['출시', ['deploy', 'ops']], ['디자인', ['design']]];
 // 기준에는 있지만 앱에서 만들 수 없어 넣지 못한 것(보고용)
 export const GAPS = [
@@ -244,6 +268,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     await me.vault.sync();
     await sendAll(room.id, ch.msgs, ch.title, ch.who);
     if (ch.favorite) await soft('즐겨찾기', () => me.api('PATCH', `/api/rooms/${room.id}/prefs`, { favorite: true }));
+    if (ch.muted) await soft('알림 끔', () => me.api('PATCH', `/api/rooms/${room.id}/prefs`, { muted: true }));
   }
   for (const dm of empty ? [] : DMS) {
     clock.set(at(11, 20, 8, 0));
@@ -251,6 +276,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     const roomId = snap?.room?.id;
     if (!roomId) continue;
     ids.dms[dm.key] = roomId;
+    if (dm.muted) await soft('알림 끔', () => me.api('PATCH', `/api/rooms/${roomId}/prefs`, { muted: true }));
     roomTimes.set(roomId, { created: at(11, 20, 8, 0), last: 0, key: 'dm-' + dm.key, unread: dm.unread ?? 0, sent: [] });
     await P[dm.with].c.vault.sync();
     await me.vault.sync();
@@ -264,6 +290,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     if (!info.unread) await soft('읽음', () => me.api('POST', `/api/rooms/${roomId}/read`, { all: true }));
     else if (keep > 0) await soft('읽음', () => me.api('POST', `/api/rooms/${roomId}/read`, { lastId: info.sent[keep - 1] }));
   }
+  for (const b of empty ? [] : SVC_BOTS) await soft('서비스 봇 ' + b.name, () => me.req('POST', '/api/svc-bots', { name: b.name, handle: b.handle, hostDevice: 'shot-mac' }));
   // 시각 고치기
   db.exec('BEGIN');
   for (const [id, ms, editedMs] of stamps) db.prepare('UPDATE messages SET created_at = ?, edited_at = COALESCE(?, edited_at) WHERE id = ?').run(isoOf(ms), editedMs ? isoOf(editedMs) : null, id);
