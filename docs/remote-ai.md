@@ -1,6 +1,6 @@
 # 원격 내 AI(폰에서 Mac 의 내 AI 쓰기)
 
-폰 화면: 홈 대화·채널 AI·승인 시트(`mobile/src/ui/HomeAi.jsx`·`ChannelAi.jsx`·`Approvals.jsx`).
+폰 화면: 홈 대화·채널 AI·승인 시트(`mobile/src/ui/HomeAi.jsx`·`WorkspaceScreen.jsx`·`Approvals.jsx`).
 
 ## 요약
 
