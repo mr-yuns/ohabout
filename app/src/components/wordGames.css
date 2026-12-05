@@ -9,7 +9,7 @@
 
 /* 끝말잇기: 다음 글자 */
 .word-next { display: flex; align-items: center; gap: 10px; }
-.word-next-letter { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: 22px; font-weight: 700; }
+.word-next-letter { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: 22px; font-weight: 600; }
 .word-next-text { display: flex; flex-direction: column; min-width: 0; }
 .word-next-text b { font-size: var(--fs-md); color: var(--ink); font-weight: 600; }
 .word-next-text small { font-size: var(--fs-sm); color: var(--sub); }
@@ -45,7 +45,7 @@
 
 /* 초성 */
 .word-cho { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.word-cho-letters { font-size: 26px; font-weight: 700; letter-spacing: .12em; color: var(--ink); }
+.word-cho-letters { font-size: 26px; font-weight: 600; letter-spacing: .12em; color: var(--ink); }
 .word-cho-who { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
 .word-cho-who.ok { color: var(--ok-ink); }
 .word-hint { margin: 0; display: flex; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); }

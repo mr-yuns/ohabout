@@ -5146,6 +5146,9 @@ function applyThemeMode() {
   if (nativeTheme.themeSource !== mode) nativeTheme.themeSource = mode;
 }
 
+const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게
+const WINDOW_BG_DARK = '#14110f'; // --tray 어둡게
+
 function createWindow(popoutRoomId = null) {
   applyThemeMode();
   const window = new BrowserWindow({
@@ -5155,9 +5158,7 @@ function createWindow(popoutRoomId = null) {
     title: app.getName(),
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: trafficLights(process.getSystemVersion?.()).position, // 신호등을 탭 줄 가운데(y=29)에 맞춤. 크기는 OS 버전마다 달라요(trafficLights.mjs, src/shell.css)
-    backgroundColor: '#00000000',
-    vibrancy: 'sidebar',
-    visualEffectState: 'followWindow',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? WINDOW_BG_DARK : WINDOW_BG_LIGHT, // 창 바탕은 화면이 칠합니다(theme/tokens.css 의 --tray). 처음 그릴 때 번쩍이지 않게 같은 색을 미리 깔고, 창 뒤 비침(vibrancy)은 쓰지 않습니다.
     show: false,
     webPreferences: {
       preload: join(here, 'preload.cjs'),

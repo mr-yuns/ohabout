@@ -21,8 +21,9 @@ test('채널 정보의 접기 단추: 강조가 위·아래 구분선 폭 안, �
   assert.match(css, /\.fold-stack \.avatar \{ box-shadow: 0 0 0 2px var\(--stack-ring, var\(--panel\)\); \}/);
   assert.match(css, /\.fold-stack \.presence \{ z-index: 1;[^}]*border-color: var\(--stack-ring, var\(--panel\)\);/);
   const styles = read('src/styles.css');
-  assert.match(styles, /--panel-hover-soft: color-mix\(in srgb, var\(--panel\), rgb\(28 28 26\) 2\.8%\);/);
-  assert.match(styles, /--panel-hover-soft: color-mix\(in srgb, var\(--panel\), rgb\(255 255 255\) 3%\);/);
+  const tokens = read('src/theme/tokens.css');
+  assert.match(tokens, /--panel-hover-soft: color-mix\(in srgb, var\(--panel\), var\(--ink\) 2\.8%\);/);
+  assert.match(tokens, /--panel-hover-soft: color-mix\(in srgb, var\(--panel\), var\(--ink\) 3%\);/);
   assert.match(styles, /\.avatar-stack:hover \{ background: var\(--hover\); --stack-ring: var\(--bg-hover\); \}/);
 });
 

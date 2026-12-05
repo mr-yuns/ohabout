@@ -22,7 +22,7 @@
 .solo-list-head { height: 88px; flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px 10px 14px; box-sizing: border-box; } /* 대화 칸(.sidebar-top)과 같은 신호등 줄·제목 줄·여백 */
 /* 세션 목록을 접은 대화 머리 줄은 펴기 단추가 접기 단추와 같은 자리(왼쪽 끝 12px)에 오게 */
 .solo-body.list-closed .solo-head, .solo-body.list-closed .solo-blank .solo-head { padding-left: 12px; }
-.solo-list-head h2 { flex: 1; min-width: 0; display: flex; align-items: center; min-height: var(--h-sm); font-size: var(--fs-lg); font-weight: 700; color: var(--ink); } /* 대화 칸 제목(.side-title)과 같은 크기·굵기·색·높이 */
+.solo-list-head h2 { flex: 1; min-width: 0; display: flex; align-items: center; min-height: var(--h-sm); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); } /* 대화 칸 제목(.side-title)과 같은 크기·굵기·색·높이 */
 /* 새 대화: 대화 칸의 '새 대화' 줄(.room-row.side-new)과 같은 28px 줄 */
 .solo-actions { flex: none; display: flex; flex-direction: column; padding: 0 6px; margin-bottom: 4px; }
 /* 새 대화 창·지난 대화 가져오기 창의 에이전트 찾기 칸(목록 머리 아래 찾기 칸은 shell.css 의 .side-find) */

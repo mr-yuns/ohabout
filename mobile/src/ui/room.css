@@ -37,7 +37,7 @@
 .room-screen .day span { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: inherit; font-size: inherit; }
 
 /* 새 메시지: 강조색 1px 선 + 오른쪽 '새 메시지'(12/700 --accent-ink) */
-.room-screen .unread-line { gap: 8px; margin: 12px var(--gut) 0; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 700; }
+.room-screen .unread-line { gap: 8px; margin: 12px var(--gut) 0; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; }
 .room-screen .unread-line::before { height: 0; border-top: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: none; opacity: 1; }
 
 /* 답장 머리: 본문 위 왼쪽 2px 선 + "○○에게 답장"(600 --ink-2) + 원문 한 줄(--sub). 누르면 원문으로 갑니다. */
@@ -103,7 +103,7 @@
 
 /* 판정·질문 카드(.msg-card): 본문 폭 한 겹 카드. 왼쪽 3px 색 띠는 없앱니다. */
 .room-screen .msg-card { margin-top: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: none; }
-.room-screen .msg-card .kind-chip { margin-bottom: 7px; padding: 2px 7px; border-radius: 6px; font-size: var(--fs-xs); font-weight: 700; }
+.room-screen .msg-card .kind-chip { margin-bottom: 7px; padding: 2px 7px; border-radius: 6px; font-size: var(--fs-xs); font-weight: 600; }
 .room-screen .msg-title { font-weight: 600; }
 
 /* 카드의 주 단추 하나(34pt, 강조색) */
@@ -118,7 +118,7 @@
 
 /* 투표·사다리 미리보기: 한 겹 카드(머리 칩 / 제목 · 고르는 방식 / 선택지 40pt 줄 + 고르기 표시 / 발: 안내 + 주 단추) */
 .room-screen .activity-preview { display: block; margin: 8px 0 2px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; transition: border-color var(--dur, .22s) ease; }
-.room-screen .activity-preview .act-kind { display: inline-block; margin: 12px 14px 0; padding: 2px 7px; border-radius: 6px; background: var(--t0-bg); color: var(--t0-ink); font-size: var(--fs-xs); font-weight: 700; }
+.room-screen .activity-preview .act-kind { display: inline-block; margin: 12px 14px 0; padding: 2px 7px; border-radius: 6px; background: var(--t0-bg); color: var(--t0-ink); font-size: var(--fs-xs); font-weight: 600; }
 .room-screen .activity-preview .act-title { margin: 7px 14px 10px; color: var(--ink); font-size: var(--fs-base); font-weight: 600; overflow-wrap: anywhere; }
 .room-screen .activity-preview .act-mode { color: var(--sub); font-size: var(--fs-md); font-weight: 400; }
 .room-screen .activity-preview .act-options { margin: 0; padding: 0 14px; list-style: none; }

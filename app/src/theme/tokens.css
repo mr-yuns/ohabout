@@ -1,0 +1,205 @@
+/* 공용 토큰: Mac 과 폰이 함께 읽는 색·그림자·둥글기·움직임(warm-float).
+   색은 이 파일에서만 정의합니다(test/cssTokens.test.mjs 가 지킴). light-dark() 는 쓰지 않습니다(폰 iOS 16 의 Safari 가 못 읽음).
+   밝게 = :root, 어둡게 = :root[data-theme="dark"]. data-theme 은 화면(Mac main.jsx · 폰 ui/theme.js)이 붙입니다.
+   글자 크기·간격·단추 높이는 Mac 은 px, 폰은 rem 이라 각 styles.css · mobile.css 에 둡니다. */
+:root {
+  color-scheme: light;
+  --bg: #fdfbf7;
+  --panel: #f4efe7;
+  --surface: #fdfbf7;
+  --side-bg: #ebe4d9;
+  --side-line: rgba(31,27,22,.1);
+  --side-hover: rgba(31,27,22,.045);
+  --side-on: rgba(31,27,22,.08);
+  --line: rgba(31,27,22,.08);
+  --line-soft: rgba(31,27,22,.06);
+  --line-strong: rgba(31,27,22,.15);
+  --ink: #1f1b16;
+  --ink-2: #3a332b;
+  --sub: #5e554a;
+  --muted: #655c51;
+  --hover: rgba(31,27,22,.05);
+  --active: rgba(31,27,22,.085);
+  --chip: #ebe4d9;
+  --seg-on: #fdfbf7;
+  --accent: #2563d9;
+  --accent-ink: #1f55bb;
+  --ok: #16a34a;
+  --ok-ink: #13693a;
+  --ok-bg: #e3efe1;
+  --warn: #d38a17;
+  --warn-ink: #8a560b;
+  --warn-bg: #f6e8cf;
+  --danger: #c2402e;
+  --danger-ink: #a9341f;
+  --on-danger: #fff8f6;
+  --idle: #b3a99c;
+  --scrim: rgba(60,48,36,.22);
+  --badge: #d0343a;
+  --glass: rgba(253,251,247,.72);
+  --glass-line: rgba(31,27,22,.08);
+  --edge: rgba(255,255,255,.7);
+  --shadow-chrome: 0 8px 24px rgba(40,30,20,.08);
+  --shadow-card: 0 8px 24px rgba(40,30,20,.07), 0 1px 2px rgba(40,30,20,.05);
+  --shadow-thumb: 0 1px 2px rgba(40,30,20,.06), 0 2px 6px -1px rgba(40,30,20,.08);
+  --shadow-pop: 0 0 0 1px rgba(31,27,22,.06), 0 8px 16px -4px rgba(31,27,22,.08), 0 32px 64px -12px rgba(31,27,22,.18);
+  --shadow-menu: 0 8px 28px rgba(40,30,20,.12), 0 1px 3px rgba(40,30,20,.06);
+  --shadow-soft: 0 1px 2px rgba(40,30,20,.06);
+  --t0-bg: #dde5f2;
+  --t0-ink: #2a4c95;
+  --t1-bg: #dde8d8;
+  --t1-ink: #2f5e2a;
+  --t2-bg: #efdcc6;
+  --t2-ink: #86501a;
+  --t3-bg: #e8dff0;
+  --t3-ink: #643f8f;
+  --t4-bg: #f2dcd8;
+  --t4-ink: #97392c;
+  --t5-bg: #e6dfd4;
+  --t5-ink: #554d43;
+  /* 앱 안에서만 쓰는 이름(시안에는 없음): 위 값에서 같은 방향으로 이어 만듦 */
+  --tray: #efe9e0;
+  --tray-img: radial-gradient(60% 70% at 12% 18%, #f8f3eb, transparent 70%), radial-gradient(55% 60% at 88% 85%, #e4dacd, transparent 70%), radial-gradient(40% 40% at 70% 8%, #e3e8f0, transparent 70%);
+  --hover-soft: rgba(31,27,22,.028);
+  --bg-hover: color-mix(in srgb, var(--bg), var(--ink) 5%);
+  --panel-hover-soft: color-mix(in srgb, var(--panel), var(--ink) 2.8%);
+  --rail-on: var(--surface);
+  --rail-on-ring: rgba(31,27,22,.1);
+  --rail-on-closed: var(--side-bg);
+  --ai-pane-bg: var(--panel);
+  --sk-side-shine: rgba(255,255,255,.7);
+  --on-ink: #fdfbf7;
+  --found-bg: color-mix(in srgb, var(--accent) 13%, transparent);
+  --line-focus: #c4baab;
+  --danger-bg: #f6e1db;
+  --danger-hover: color-mix(in srgb, var(--danger) 88%, #000);
+  --on-warn: #241600;
+  --code-bg: #f1ebe1;
+  --code-ink: #2b261f;
+  --scroll: rgba(31,27,22,.16);
+  --shadow-composer: 0 1px 2px rgba(40,30,20,.04), 0 6px 18px rgba(40,30,20,.06);
+  --shadow-float: 0 1px 2px rgba(40,30,20,.07), 0 6px 18px rgba(40,30,20,.07);
+  --switch-off: #cfc6b9;
+  --violet: #7a4fc4;
+  /* 코드 강조·즐겨찾기 별 */
+  --tok-kw: #7a3e9d;
+  --tok-str: #1f6f4a;
+  --tok-com: #8a8880;
+  --tok-num: #a2501a;
+  --tok-prop: #2a51bd;
+  --star: #c98a12;
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --accent-line: color-mix(in srgb, var(--accent) 36%, var(--bg));
+  --accent-bg: color-mix(in srgb, var(--accent) 6%, var(--bg));
+  --focus-ring: color-mix(in srgb, var(--accent) 22%, transparent);
+  --on-accent: #f6f9ff;
+  --badge-ink: #fff8f6;
+  --font: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-soft: cubic-bezier(.25, .8, .25, 1);
+  --ease-in: cubic-bezier(.4, 0, .9, .6);
+  --spring: linear(0, 0.041, 0.14, 0.269, 0.408, 0.542, 0.662, 0.766, 0.85, 0.915, 0.963, 0.997, 1.019, 1.032, 1.037, 1.038, 1.036, 1.032, 1.026, 1.021, 1.016, 1.012, 1.008, 1.005, 1.003, 1.001, 1, 0.999, 1);
+  --spring-pop: linear(0, 0.07, 0.235, 0.44, 0.645, 0.822, 0.959, 1.052, 1.105, 1.125, 1.122, 1.104, 1.079, 1.053, 1.029, 1.01, 0.997, 0.988, 0.985, 0.984, 0.986, 0.989, 0.992, 0.995, 0.998, 1, 1.001, 1.002, 1);
+  --dur-spring: 420ms;
+  --dur-pop: 480ms;
+  --r-chrome: 999px;
+  --r-panel: 20px;
+  --r-card: 16px;
+  --r-ctl: 10px;
+  --r-chip: 6px;
+  --r-key: 4px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --tok-kw: #c79be6;
+  --tok-str: #8fcfa8;
+  --tok-com: #8a8882;
+  --tok-num: #e0a070;
+  --tok-prop: #9bb4f2;
+  --star: #e0b04a;
+  --bg: #1c1916;
+  --panel: #211d1a;
+  --surface: #24201c;
+  --side-bg: #24201c;
+  --side-line: rgba(239,233,222,.1);
+  --side-hover: rgba(239,233,222,.05);
+  --side-on: rgba(239,233,222,.09);
+  --line: rgba(239,233,222,.08);
+  --line-soft: rgba(239,233,222,.06);
+  --line-strong: rgba(239,233,222,.15);
+  --ink: #efe9de;
+  --ink-2: #d9d2c6;
+  --sub: #aaa398;
+  --muted: #a39c91;
+  --hover: rgba(239,233,222,.06);
+  --active: rgba(239,233,222,.1);
+  --chip: #2d2823;
+  --seg-on: #1c1916;
+  --accent: #2a65d8;
+  --accent-ink: #8db6ff;
+  --ok: #4cc38a;
+  --ok-ink: #7dd8ac;
+  --ok-bg: #1f3026;
+  --warn: #e0a440;
+  --warn-ink: #edbb6a;
+  --warn-bg: #3a2d19;
+  --danger: #e8705a;
+  --danger-ink: #f08a76;
+  --on-danger: #24110c;
+  --idle: #6b645b;
+  --scrim: rgba(10,8,7,.55);
+  --badge: #cf3338;
+  --glass: rgba(36,31,27,.66);
+  --glass-line: rgba(239,233,222,.09);
+  --edge: rgba(239,233,222,.05);
+  --shadow-chrome: 0 8px 24px rgba(0,0,0,.32);
+  --shadow-card: 0 8px 24px rgba(0,0,0,.36), 0 1px 2px rgba(0,0,0,.3);
+  --shadow-thumb: 0 1px 2px rgba(0,0,0,.5), 0 2px 6px -1px rgba(0,0,0,.3);
+  --shadow-pop: 0 0 0 1px rgba(239,233,222,.1), 0 8px 16px -4px rgba(0,0,0,.4), 0 32px 64px -12px rgba(0,0,0,.7);
+  --shadow-menu: 0 8px 28px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.3);
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.28);
+  --t0-bg: #2a3348;
+  --t0-ink: #a9bef0;
+  --t1-bg: #26362a;
+  --t1-ink: #9fd19a;
+  --t2-bg: #44321f;
+  --t2-ink: #e9bb84;
+  --t3-bg: #3a2f47;
+  --t3-ink: #c9b0e8;
+  --t4-bg: #4a2d29;
+  --t4-ink: #f0a99a;
+  --t5-bg: #39332c;
+  --t5-ink: #cdc5b8;
+  --tray: #14110f;
+  --tray-img: radial-gradient(60% 70% at 12% 18%, #4a3324, transparent 70%), radial-gradient(55% 60% at 88% 85%, #2e241d, transparent 70%), radial-gradient(40% 40% at 70% 8%, #1d2738, transparent 70%);
+  --hover-soft: rgba(239,233,222,.03);
+  --bg-hover: color-mix(in srgb, var(--bg), var(--ink) 6%);
+  --panel-hover-soft: color-mix(in srgb, var(--panel), var(--ink) 3%);
+  --rail-on: rgba(239,233,222,.1);
+  --rail-on-ring: rgba(239,233,222,.05);
+  --rail-on-closed: rgba(239,233,222,.07);
+  --sk-side-shine: rgba(239,233,222,.16);
+  --on-ink: #1f1b16;
+  --line-focus: #675f54;
+  --danger-bg: #43251e;
+  --danger-hover: color-mix(in srgb, var(--danger) 88%, #fff);
+  --code-bg: #25211d;
+  --code-ink: #e6dfd2;
+  --scroll: rgba(239,233,222,.16);
+  --shadow-composer: 0 1px 2px rgba(0,0,0,.26), 0 6px 18px rgba(0,0,0,.2);
+  --shadow-float: 0 1px 2px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.24);
+  --switch-off: #4a443b;
+  --violet: #b08ef0;
+}
+
+/* 강조색: 채움(--accent) · 글자로 쓸 때(--accent-ink) · 채움 위 글자(--on-accent) 셋만 정하고 나머지는 위에서 섞어 만듦(R2 에서 9종으로 늘림) */
+:root[data-accent="violet"] { --accent: #6446cc; --accent-ink: #5a3fba; --on-accent: #faf8ff; }
+:root[data-accent="green"] { --accent: #1a7a4f; --accent-ink: #125c3b; --on-accent: #f5fbf7; }
+:root[data-accent="teal"] { --accent: #0e6e77; --accent-ink: #0d646c; --on-accent: #f4fbfb; }
+:root[data-accent="mono"] { --accent: #2a2520; --accent-ink: #2a2520; --on-accent: #fdfbf7; }
+:root[data-theme="dark"][data-accent="violet"] { --accent: #6c52d8; --accent-ink: #b9a8f7; --on-accent: #faf8ff; }
+:root[data-theme="dark"][data-accent="green"] { --accent: #1d8253; --accent-ink: #6fd3a3; --on-accent: #f5fbf7; }
+:root[data-theme="dark"][data-accent="teal"] { --accent: #127a83; --accent-ink: #72cfd4; --on-accent: #f4fbfb; }
+:root[data-theme="dark"][data-accent="mono"] { --accent: #efe9de; --accent-ink: #efe9de; --on-accent: #1f1b16; }

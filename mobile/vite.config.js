@@ -11,6 +11,7 @@ const nativeNotices = swiftPins.map(({ identity, state }) => ({
   name: identity, version: state.version, file: here(`./licenses/${identity}-${state.version}.txt`),
 }));
 nativeNotices.push({ name: 'Unicode Emoji 및 CLDR 데이터', version: '18.0', file: here('../app/licenses/unicode-data-license.txt') });
+nativeNotices.push({ name: 'Pretendard 글꼴(SIL OFL 1.1)', version: '1.3.9', file: here('../app/licenses/Pretendard-1.3.9-OFL.txt') });
 const nativePackages = [...readFileSync(here('./ios/App/CapApp-SPM/Package.swift'), 'utf8').matchAll(/node_modules\/([^"]+)/g)]
   .map((match) => here('./node_modules/' + match[1]));
 

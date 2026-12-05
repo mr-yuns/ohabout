@@ -1,6 +1,6 @@
 /* 핀볼 구슬 경주(Mac·폰 공용: 카드 몸 MarbleRace.jsx, Mac 경주 창 MarbleWindow.jsx). 폰 전체 화면은 mobile/src/ui/marble.css.
    카드 문법은 다른 게임과 같아요(머리·몸·발, 카드 안에 카드 없음). 판 그림·목록은 옅은 채움으로만 나눠요. */
-.marble-ball { flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1;
+.marble-ball { flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 600; line-height: 1;
   background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--bc) 58%, #fff) 0 12%, var(--bc) 58%, color-mix(in srgb, var(--bc) 78%, #000)); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
 
 /* 준비 카드: 맵 줄 + 구슬 칩 */
@@ -35,7 +35,7 @@
 .marble-big { display: flex; align-items: center; gap: 12px; }
 .marble-big-text { display: flex; flex-direction: column; min-width: 0; }
 .marble-big-text small { font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; }
-.marble-big-text b { font-size: 22px; line-height: 1.25; color: var(--ink); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marble-big-text b { font-size: 22px; line-height: 1.25; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .marble-big-text b small { margin-left: 6px; font-size: var(--fs-sm); font-weight: 500; }
 .marble-big.last { padding: 8px 10px; border-radius: var(--r-md); background: var(--warn-bg); }
 .marble-big.last .marble-big-text small { color: var(--warn-ink); }

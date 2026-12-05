@@ -10,7 +10,7 @@
 .activity-work-list { padding: 0; }
 .activity-work { min-height: 4.2rem; padding: .72rem var(--gut); border-bottom: 1px solid var(--line-soft); border-radius: 0; background: transparent; }
 .activity-work-open { gap: .15rem; }
-.activity-work-open .kind-chip { margin-bottom: .08rem; padding: 0; border: 0; background: transparent; font-size: var(--fs-xs); font-weight: 700; }
+.activity-work-open .kind-chip { margin-bottom: .08rem; padding: 0; border: 0; background: transparent; font-size: var(--fs-xs); font-weight: 600; }
 .activity-work-open .kind-chip svg { display: none; }
 .activity-work-open strong { font-size: var(--fs-base); font-weight: 600; }
 .activity-work-open > small { color: var(--sub); font-size: var(--fs-sm); }

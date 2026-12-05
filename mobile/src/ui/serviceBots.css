@@ -20,7 +20,7 @@
 /* 에이전트 탭 머리의 나눔 칩 [작업 · 서비스 봇 n] */
 .svc-seg { margin: 4px var(--gut) 12px; }
 .svc-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.svc-seg-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--r-pill); background: var(--warn); color: var(--on-warn); font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+.svc-seg-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--r-pill); background: var(--warn); color: var(--on-warn); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 칸·묶음 */
 .svc-pane { padding-bottom: 24px; }
@@ -85,7 +85,7 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 /* 봇 자세히 */
 .svc-hero { display: flex; align-items: center; gap: 16px; margin: 8px var(--gut) 20px; }
 .svc-hero-text { min-width: 0; }
-.svc-hero-text h2 { margin: 0 0 6px; font-size: var(--fs-xl); font-weight: 700; }
+.svc-hero-text h2 { margin: 0 0 6px; font-size: var(--fs-xl); font-weight: 600; }
 .svc-hero-text p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .svc-hero-sub { color: var(--sub); font-size: var(--fs-md); }
 .svc-pause { margin: 8px var(--gut) 28px; }
@@ -145,7 +145,7 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 
 /* 외부 요청 시트(목업 36, PR 8) */
 .svc-ext-sheet { display: flex; flex-direction: column; gap: 12px; }
-.svc-ext-sheet h3 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.35; }
+.svc-ext-sheet h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.35; }
 .svc-ext-where { margin: -6px 0 0; color: var(--sub); font-size: 14px; }
 .svc-ext-quote { padding: 12px 14px; border-radius: var(--r-lg); background: var(--chip); }
 .svc-ext-quote small { color: var(--sub); font-size: 12px; }
@@ -168,7 +168,7 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-suggest-m p { margin: 2px 0 0; color: var(--sub); white-space: pre-wrap; }
 .svc-diff-m { margin-bottom: 12px; border-radius: var(--r-md); overflow: hidden; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface); }
 .svc-diff-m > div { display: flex; gap: 8px; padding: 1px 10px; white-space: pre-wrap; word-break: break-word; }
-.svc-diff-m > div > span { flex: none; width: 10px; font-weight: 700; }
+.svc-diff-m > div > span { flex: none; width: 10px; font-weight: 600; }
 .svc-diff-m > .add { background: rgba(46, 160, 67, .14); }
 .svc-diff-m > .del { background: rgba(218, 54, 51, .12); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .25); }
 .svc-auto-upkeep .svc-row-text small:first-of-type { -webkit-line-clamp: 3; }

@@ -126,8 +126,8 @@ test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄�
     assert.match(media, new RegExp(`:where\\(html\\[data-reduced-motion\\]\\) ${sel} \\{ animation: none;`), `폰 ${sel}`);
   }
   // 색은 두 앱에 모두 있는 토큰만
-  const macTokens = read('../src/styles.css');
-  const phoneTokens = read('../../mobile/src/mobile.css');
+  const macTokens = read('../src/styles.css') + read('../src/theme/tokens.css');
+  const phoneTokens = read('../../mobile/src/mobile.css') + read('../src/theme/tokens.css');
   for (const t of new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))) {
     // --sk-base·--sk-shine 은 쓰는 쪽이 줄 수 있는 덩어리·빛 색, --sk-glow 는 .sk 안에서 정하는 기본 빛이에요(없으면 --chip·--ink 로 만들어요).
     // 2026-11: 예전 기본 빛(--line-soft)이 덩어리(--chip)와 거의 같아 빛 물결이 보이지 않아 더했어요.
