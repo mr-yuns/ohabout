@@ -40,7 +40,7 @@ test('밑줄 표시는 항목 맨 아래의 가는 막대, 0.1px 안의 차이�
 });
 
 test('붙인 곳: Seg·옆 칸 탭·두 탭 줄·막대·대화 목록·에이전트 목록·설정 메뉴, 원래 바탕·밑줄은 표시가 켜지면 지움', () => {
-  assert.match(read('src/ui.jsx'), /useSlideThumb\(box, \{ item: '\.seg-item\.on', variant: 'ring' \}\);\n\s+return \(\n\s+<div ref=\{box\} className="seg"/);
+  assert.match(read('src/ui.jsx'), /useSlideThumb\(box, \{ item: '\.seg-item\.on', variant: 'seat' \}\);\n\s+return \(\n\s+<div ref=\{box\} className="seg"/);
   assert.match(read('src/App.jsx'), /useSlideThumb\(bar, \{ item: '\[role="tab"\]\[aria-selected="true"\]', variant: 'chip' \}\);[^\n]*\n\s+return \(\n\s+<>\n\s+<div ref=\{bar\} className="compact-pane-switch"/);
   assert.match(read('src/components/ChatDesk.jsx'), /useSlideThumb\(content, \{ box: '\.chat-tabs', item: '\.desk-tab-group\.current', variant: 'pill' \}\);/);
   assert.match(read('src/components/SessionDesk.jsx'), /useSlideThumb\(tabBar, \{ item: '\.desk-tab-group\.current', variant: 'pill' \}\);/); // 채팅 탭과 같은 알약
@@ -70,4 +70,15 @@ test('붙인 곳: Seg·옆 칸 탭·두 탭 줄·막대·대화 목록·에이�
   assert.match(lib, /addEventListener\?\.\('loadingdone', fonts\)/);
   assert.match(lib, /reduce: reduced\(\) \|\| document\.hidden/);
   assert.match(lib, /thumb\.setAttribute\('aria-hidden', 'true'\)/);
+});
+
+test('둘 중 고르기(Seg): 바탕 --panel + 안쪽 선의 길 위로 카드 색 받침(--seg-on + --shadow-thumb)이 미끄러짐', () => {
+  const css = read('src/interact.css');
+  assert.match(css, /\.seg \{[^}]*padding: 3px; border-radius: var\(--r-ctl\); background: var\(--panel\); box-shadow: inset 0 0 0 1px var\(--line\);/);
+  assert.match(css, /\.slide-thumb\.seat \{ background: var\(--seg-on\); border-radius: var\(--r-chip\); box-shadow: var\(--shadow-thumb\), 0 0 0 1px var\(--line\); \}/);
+  // 칸은 테두리·바탕이 없고 글자색만 바뀜(옛 강조색 테두리 고리는 없음)
+  assert.match(css, /\.seg > \.seg-item \{[^}]*border: 0;[^}]*background: transparent; color: var\(--sub\);/);
+  assert.doesNotMatch(css, /\.slide-thumb\.ring/);
+  // 받침은 칸 글자 뒤(z-index -1 기본), 고리처럼 위에 얹지 않음
+  assert.doesNotMatch(css.match(/\.slide-thumb\.seat \{[^}]*\}/)[0], /z-index/);
 });

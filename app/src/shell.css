@@ -108,7 +108,7 @@
 .sidebar .room-dm .presence { border-color: var(--tray); }
 .room-row.active .room-icon { color: var(--accent-ink); }
 .room-row.unread .room-title { color: var(--ink); font-weight: 600; }
-.room-row:not(.muted) .room-badges .badge:not(.accent):not(.quiet) { background: var(--accent); color: var(--on-accent); }
+.room-row.unread:not(.muted) .room-badges .badge { color: var(--ink); } /* 안 읽은 줄의 개수: 무채색 그대로 글자만 진하게 */
 .side-label { padding: 12px 9px 4px; }
 
 /* 맨 아래 에이전트 연결 카드 */

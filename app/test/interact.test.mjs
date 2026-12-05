@@ -97,3 +97,22 @@ test('펼치는 칸: 실제 높이만큼 열림(interpolate-size + @starting-sty
   assert.match(css, /@starting-style \{ \.ai-tools-body, \.agent-row-detail, \.set-advanced-body \{ height: 0; opacity: 0; \} \}/);
   assert.doesNotMatch(css, /\binfinite\b/);
 });
+
+test('키캡(.kbd): 둥글기 4, 테두리 없이 아래 1px 안쪽 그림자, 글자색을 따라 옅게 칠함, 채운 단추 위에서는 선만', () => {
+  const rule = css.match(/\n\.kbd \{[^}]*\}/)[0];
+  assert.match(rule, /border-radius: var\(--r-key\)/);
+  assert.match(rule, /border: 0;/);
+  assert.match(rule, /background: color-mix\(in srgb, currentColor 9%, transparent\)/);
+  assert.match(rule, /box-shadow: inset 0 -1px 0 color-mix\(in srgb, currentColor 24%, transparent\)/);
+  assert.match(css, /\.btn\.primary \.kbd, \.btn\.danger-solid \.kbd \{ background: transparent; box-shadow: inset 0 0 0 1px/);
+});
+
+test('배지: 개수는 무채색, 빨강은 막대·탭 배지만, --ease-out 은 공용 토큰 한 곳', () => {
+  const styles = read('src/styles.css');
+  assert.match(styles, /\n\.badge \{[^}]*background: var\(--chip\); color: var\(--sub\);/);
+  assert.match(styles, /\.rail-badge\.accent \{ background: var\(--badge\); color: var\(--badge-ink\); \}/);
+  assert.match(read('src/chatDesk.css'), /\.chat-tab-badge \{[^}]*background: var\(--badge\); color: var\(--badge-ink\);/);
+  assert.doesNotMatch(read('src/shell.css'), /\.room-badges \.badge[^{]*\{ background: var\(--accent\)/);
+  assert.doesNotMatch(read('src/motion.css').replace(/\/\*[\s\S]*?\*\//g, ''), /--ease-out:/);
+  assert.match(read('src/theme/tokens.css'), /--ease-out: cubic-bezier\(\.22, 1, \.36, 1\);/);
+});

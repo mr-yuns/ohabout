@@ -382,7 +382,16 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  useEscape(onClose, true, 1);
+  // esc 로 닫으면 마우스·키보드와 상관없이 포커스를 연 단추로 돌려 줍니다(아래 정리 단계).
+  const escClosed = useRef(false);
+  useEscape(() => { escClosed.current = true; onClose(); }, true, 1);
+  // 연 단추는 열려 있는 동안 aria-expanded="true", 닫히면 "false" 로 알립니다(단추일 때만. Select 처럼 이미 그리는 곳과 값이 같음).
+  useLayoutEffect(() => {
+    const el = anchor;
+    if (!el?.matches?.('button, [role="button"]')) return undefined;
+    el.setAttribute('aria-expanded', 'true');
+    return () => { if (el.isConnected) el.setAttribute('aria-expanded', 'false'); };
+  }, [anchor]);
   useLayoutEffect(() => {
     if (!anchor || !ref.current) return;
     const r = anchor.getBoundingClientRect();
@@ -460,10 +469,10 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     return () => {
       // 메뉴 항목이 대화상자를 열면, 그 대화상자가 닫힐 때 메뉴를 연 단추로 포커스를 돌려줍니다(lib/focusReturn.js).
       rememberMenuAnchor(anchorRef.current);
-      // 키보드로 쓰던 중이면 닫힐 때 포커스를 연 단추로 돌려 줍니다. 마우스 조작이면 돌려주지 않습니다(단추에 포커스가 남아 떠 있는 창이 생기지 않게).
+      // 키보드로 쓰던 중이거나 esc 로 닫았으면 닫힐 때 포커스를 연 단추로 돌려 줍니다. 마우스로 닫으면 돌려주지 않습니다(단추에 포커스가 남아 떠 있는 창이 생기지 않게).
       // 포커스가 메뉴 안이나 body 에 있을 때만 돌려줍니다. 항목이 연 대화상자·입력칸이 이미 포커스를 가져갔으면 그대로 둡니다.
       // layout 단계에서 정리해, 같은 렌더에서 뜨는 대화상자의 포커스(useFocusTrap, layout 단계)보다 먼저 돌립니다.
-      if (keyNav && keyMode() && returnsMenuFocus(document.activeElement, document.body, menu)) anchorRef.current?.focus?.({ preventScroll: true });
+      if (keyNav && (keyMode() || escClosed.current) && returnsMenuFocus(document.activeElement, document.body, menu)) anchorRef.current?.focus?.({ preventScroll: true });
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = keyNav ? (e) => {
@@ -674,9 +683,9 @@ export function Seg({ value, onChange, options, cols, scratch = false, 'aria-lab
   const fieldLabel = useContext(FieldLabelId);
   const named = ariaLabel ? { 'aria-label': ariaLabel } : { 'aria-labelledby': labelledBy || fieldLabel };
   const tabAt = radioTabs(options.map((o) => value === o.value), options.map((o) => !!o.disabled));
-  // 고른 칸의 강조색 테두리는 칸마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, interact.css 의 .slide-thumb.ring).
+  // 고른 칸의 받침(카드 색 + 옅은 그림자)은 칸마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, interact.css 의 .slide-thumb.seat).
   const box = useRef(null);
-  useSlideThumb(box, { item: '.seg-item.on', variant: 'ring' });
+  useSlideThumb(box, { item: '.seg-item.on', variant: 'seat' });
   return (
     <div ref={box} className="seg" style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: 'row' } : undefined} data-scratch={scratch || undefined} role="radiogroup" {...named} onKeyDown={radioKeys}>
       {options.map((o, i) => (
@@ -887,6 +896,23 @@ export function MessageSkeleton({ widths = [72, 46, 88, 58, 36], still = false, 
   );
 }
 
+// 빈 화면 한 가지 모양: 아이콘 32, 제목(끝 마침표 없음), 한 줄 설명, 주 단추 1 + 보조 단추 1(선택).
+// primary·secondary: { label, onClick, ...단추 속성 }. 제목 끝의 마침표는 그리지 않습니다.
+export function Empty({ icon, title, desc, primary, secondary, className = '' }) {
+  const ttl = String(title || '').replace(/[.。]\s*$/, '');
+  const btn = (b, cls) => b && <button type="button" {...b} className={`btn${cls}${b.className ? ` ${b.className}` : ''}`}>{b.label}</button>;
+  const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
+  return (
+    <div className={`empty${className ? ` ${className}` : ''}`}>
+      {icon && <span className="empty-icon">{icon}</span>}
+      {ttl && <h2>{ttl}</h2>}
+      {desc && <p>{typeof desc === 'string' ? sentenceLines(desc) : desc}</p>}
+      {acts.length > 0 && <div className="empty-actions">{acts.map((a, i) => React.cloneElement(a, { key: i }))}</div>}
+    </div>
+  );
+}
+
+// 호출부가 단추·설명을 직접 그리는 빈 화면(같은 모양). 새 화면은 Empty 를 쓰세요.
 export function EmptyState({ icon, title, children, action }) {
   return (
     <div className="empty">

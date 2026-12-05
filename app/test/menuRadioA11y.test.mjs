@@ -28,7 +28,7 @@ test('메뉴 포커스: 메뉴 안이나 body 에 있을 때만 연 단추로 �
 test('메뉴 포커스: 정리는 layout 단계에서 판정을 거쳐 돌려줌(대화상자의 useFocusTrap 보다 먼저, 빼앗지 않게)', () => {
   const menuFn = ui.slice(ui.indexOf('export function Menu('), ui.indexOf('export function MenuItem('));
   assert.match(menuFn, /useLayoutEffect\(\(\) => \{\n\s*const menu = ref\.current;\n\s*return \(\) => \{/);
-  assert.match(menuFn, /if \(keyNav && keyMode\(\) && returnsMenuFocus\(document\.activeElement, document\.body, menu\)\) anchorRef\.current\?\.focus\?\.\(\{ preventScroll: true \}\);/);
+  assert.match(menuFn, /if \(keyNav && \(keyMode\(\) \|\| escClosed\.current\) && returnsMenuFocus\(document\.activeElement, document\.body, menu\)\) anchorRef\.current\?\.focus\?\.\(\{ preventScroll: true \}\);/);
   // 예전 passive 정리(무조건 anchor 로 돌려줌)는 없음
   assert.ok(!/if \(keyMode\(\)\) anchor\?\.focus/.test(menuFn));
   assert.match(menuFn, /return \(\) => window\.removeEventListener\('keydown', onKey, true\);/);
@@ -212,4 +212,11 @@ test('홈: 이름이 상태로 바뀌는 접기·펼치기 단추에는 aria-pre
 test('홈: 한글을 조합하는 중의 Esc 는 검색어 지우기·이름 바꾸기 취소를 하지 않음', () => {
   assert.match(home, /if \(e\.key !== 'Escape' \|\| e\.nativeEvent\.isComposing \|\| e\.nativeEvent\.keyCode === 229 \|\| !query\) return; e\.stopPropagation\(\); setQuery\(''\);/);
   assert.match(home, /if \(e\.key === 'Escape' && !e\.nativeEvent\.isComposing && e\.nativeEvent\.keyCode !== 229\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); finish\(false\); \}/);
+});
+
+test('메뉴: 연 단추에 aria-expanded(열린 동안 true, 닫히면 false), esc 로 닫으면 마우스로 열었어도 포커스를 연 단추로', () => {
+  const menuFn = ui.slice(ui.indexOf('export function Menu('), ui.indexOf('export function MenuItem('));
+  assert.match(menuFn, /el\.setAttribute\('aria-expanded', 'true'\);\n\s+return \(\) => \{ if \(el\.isConnected\) el\.setAttribute\('aria-expanded', 'false'\); \};/);
+  assert.match(menuFn, /const escClosed = useRef\(false\);/);
+  assert.match(menuFn, /useEscape\(\(\) => \{ escClosed\.current = true; onClose\(\); \}, true, 1\);/);
 });
