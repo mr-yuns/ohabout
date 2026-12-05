@@ -257,7 +257,7 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 .sinfo { width: 300px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 .sinfo.sinfo-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 15; width: min(300px, 92%); box-shadow: var(--shadow-pop); }
 .side-panel.ai-panel { position: relative; }
-.side-panel .sinfo.sinfo-overlay { top: 52px; }
+.side-panel .sinfo.sinfo-overlay { top: var(--head-h); }
 /* 채널의 내 AI 창: 대화가 칸 옆에 남을 만큼 넓지 않으면(칸 300 + 대화 최소 420, AiPanel 이 폭을 재어 info-cover 를 붙임) 칸이 창 전체를 덮습니다.
    반쯤 겹치면 세션 줄·도구 줄·대화가 잘린 채 비쳐 보여서, 머리글의 세션 정보 단추로 여닫는 한 화면으로 둡니다.
    (container-type 은 쓰지 않음: 창 너비가 내용에서 정해지는 배치에서 내 AI 창이 0 으로 줄어듦) */

@@ -1314,7 +1314,8 @@ const withTouched = (scope, value, entries) => { try { if (entries) touched.addE
 const aiImages = remoteImages({ read: imageBytes, sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser() });
 const remoteAi = new RemoteAi({
   send: (msg) => conn.send(msg),
-  me: () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey } : null),
+  me: () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signPublicKey: vault.me.signPublicKey, signKey: vault.me.signKey } : null),
+  device: () => String(store.get('deviceId') || ''),
   prefs: () => { const p = prefsNow(); return { remoteAi: p.remoteAi !== false, remoteApprovals: p.remoteApprovals !== false }; },
   deps: {
     info: remoteInfo,

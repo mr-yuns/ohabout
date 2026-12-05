@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { e2ee, openFromSelf, sealToSelf } from '@core/index.mjs';
+import { e2ee, openSigned as openFromSelf, sealSigned as sealToSelf } from '@core/index.mjs';
 import { RemoteAi, imageData } from '../src/bridge/remote.js';
 import { ZOOM_MAX, ZOOM_TAP, clampPan, clampZoom, doubleTap, fitSize, isDoubleTap, pinch, shouldDismiss, zoomAt } from '../src/ui/zoomMath.js';
 
@@ -77,7 +77,7 @@ test('아래로 끌어 닫기: 120px 넘게, 또는 40px 넘게 빠르게', () =
 
 // 선명한 그림 받기
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const MAC = '1'.repeat(24);
 function fakeMac(answer, opts = {}) {
   const asked = [];

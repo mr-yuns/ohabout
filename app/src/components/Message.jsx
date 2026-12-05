@@ -7,7 +7,8 @@ import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { GameCard } from './Game.jsx';
 import { Markdown } from '../lib/markdown.jsx';
-import { aiLabelOf, DECISION_KIND, deletedLine, OUTCOME_TONE, clock, dateText, josa, linksOf, outcomeLabel, shortWhen, mailId } from '../lib/format.js';
+import { SvcAvatar } from './ServiceBotParts.jsx';
+import { aiLabelOf, platformTone, DECISION_KIND, deletedLine, OUTCOME_TONE, clock, dateText, josa, linksOf, outcomeLabel, shortWhen, mailId } from '../lib/format.js';
 import { MessageFiles } from './Attach.jsx';
 import { dueInfo } from '../lib/myTurn.js';
 import { linkKind } from '../lib/linkKind.js';
@@ -38,7 +39,6 @@ import Sources from './Sources.jsx';
 import { setDecisionView, useDecisionView } from '../lib/decisionView.js';
 import { pickable } from '../lib/pick.js';
 import { QuoteFold } from './Quotes.jsx';
-import { SvcAvatar } from './ServiceBotParts.jsx';
 import { cardOf, chipOf } from '../lib/serviceBots.js';
 import { messageActions, selectedTextIn } from '../lib/msgActions.js';
 import { mayReportMessage, messageReport } from '../lib/reports.js';
@@ -814,6 +814,7 @@ function Body({ m, names, me, onMention, includeAll, aside, top }) {
   );
   return (
     <>
+      {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title="이 글이 달린 스레드 열기" onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? `스레드 답글 · 파일 ${m.meta.fromThreadFiles}개` : '스레드 답글'}</button>}
       {aside ? <div className="mine-line">{aside}{clip}</div> : clip}
       {long && <button className="link-btn more-btn" onClick={() => setOpen(!open)}>{open ? '접기' : '더 보기'}</button>}
     </>
@@ -1198,14 +1199,12 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const flowDone = m.kind === 'ai_note' && m.authorIsAi && !m.deleted ? flowDoneNote(m.body) : null;
 
   const reply = !ctx.inThread && isChannelReply(m);
-  // 채널·DM 본문에서 내가 쓴 글과 내 AI 가 쓴 글은 묶음째 오른쪽에 둡니다. 글자 정렬은 그대로 왼쪽이고, 스레드 창과 AI 답변 초안은 지금처럼 왼쪽에 둡니다.
-  const right = mine && !svcMeta && !ctx.inThread && !(m.authorIsAi && m.kind === 'ai_draft');
-  // 내 AI 글은 오른쪽에 두되 "○○님의 AI" 이름 행을 남겨 내가 직접 쓴 글과 구분합니다(시각은 이름 행에).
-  const rightAi = right && m.authorIsAi;
+  // 채널·DM 본문에서 내가 쓴 글은 묶음째 오른쪽에 둡니다. 글자 정렬은 그대로 왼쪽이에요. 내 봇이 쓴 글(asAi, 넘기기 카드 포함)은 내 글이 아니라 봇 글이라 왼쪽에 두고(시안 chat.room), 스레드 창과 AI 답변 초안도 왼쪽이에요.
+  const right = mine && !m.authorIsAi && !svcMeta && !ctx.inThread;
   // 왼쪽 글끼리의 답장만 원문 아래로 들여 쓰고 꺾인 선을 긋습니다. 원문이 오른쪽(내 글)에 있거나 내 답장이면
   // 선이 반대편을 가리키게 되므로 들여 쓰지 않고, 말풍선 위에 원문 카드(누가 · 원문 두 줄)를 둡니다.
   // 들여 쓰는 깊이는 위로 이어지는 왼쪽 원문 수만큼입니다(중간에 오른쪽 글이 있으면 거기서 끊김).
-  const onRight = (x) => !!x && x.authorId === user.id && !ctx.inThread && !(x.authorIsAi && x.kind === 'ai_draft');
+  const onRight = (x) => !!x && x.authorId === user.id && !x.authorIsAi && !ctx.inThread;
   let nestLevel = 0;
   if (reply && !right && replyDepth) {
     for (let cur = m; nestLevel < replyDepth && isChannelReply(cur); nestLevel += 1) {
@@ -1226,14 +1225,15 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   // 채널·DM 본문의 다른 사람 글(일반 글·AI 메모)도 카카오톡처럼 왼쪽 말풍선에 담습니다(스레드 창은 지금처럼).
   const theirs = !right && !ctx.inThread && ['chat', 'ai_note'].includes(m.kind) && !m.deleted;
   const quoteInBubble = (right || theirs) && bodyShown && !editing;
-  const sideTime = right && !rightAi ? (pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{clock(m.createdAt)}</span>) : null;
+  // 내 글의 시각은 묶음 첫 글의 말풍선 위 오른쪽에(시안 chat.room), 보내는 중이면 시계가 말풍선 왼쪽에 붙어요.
+  const sideTime = right && pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : null;
   const parentLabel = quoted && `${authorLabel(quoted, members)}${quoted.authorIsAi ? '의' : ' 님의'} 원문 보기`;
   return (<>
     {nest && !replyDepth && <div className="reply-context">
       {quoted ? <Quote target={quoted} onJump={ctx.onJump} by={m} members={members} />
         : <ReplySource id={m.meta.replyTo} roomId={m.roomId} ctx={ctx} />}
     </div>}
-    <div className={`msg${right ? ' mine' : ''}${rightAi ? ' mine-ai' : ''}${theirs ? ' theirs' : ''}${replyCard ? ' reply-card' : ''}${fresh ? ' fresh' : ''}${nest ? ' reply-child' : ''}${grouped ? ' grouped' : ''}${(stamp ?? !grouped) ? ' stamp' : ''}${flash ? ' flash' : ''}${toMe || mentioned ? ' to-me' : ''}${anyMenu ? ' menu-open' : ''}${pending ? ` pending ${pending}` : ''}${pickMark ? ` picking pick-${pickMark}` : ''}`} style={nest ? { '--reply-level': Math.min(nestLevel, 3) } : undefined} data-mid={m.id ?? undefined} data-cid={m.cid} data-reply-depth={replyDepth || undefined} ref={setRoot} onContextMenu={onContextMenu} onKeyDown={onMenuKey} {...pickProps} {...cmdPickProps}>
+    <div className={`msg${right ? ' mine' : ''}${theirs ? ' theirs' : ''}${replyCard ? ' reply-card' : ''}${fresh ? ' fresh' : ''}${nest ? ' reply-child' : ''}${grouped ? ' grouped' : ''}${(stamp ?? !grouped) ? ' stamp' : ''}${flash ? ' flash' : ''}${toMe || mentioned ? ' to-me' : ''}${anyMenu ? ' menu-open' : ''}${pending ? ` pending ${pending}` : ''}${pickMark ? ` picking pick-${pickMark}` : ''}`} style={nest ? { '--reply-level': Math.min(nestLevel, 3) } : undefined} data-mid={m.id ?? undefined} data-cid={m.cid} data-reply-depth={replyDepth || undefined} ref={setRoot} onContextMenu={onContextMenu} onKeyDown={onMenuKey} {...pickProps} {...cmdPickProps}>
       {nest && (replyDepth && !picking
         ? <button type="button" className="reply-elbow" aria-label={parentLabel} title={parentLabel} onClick={() => ctx.onJump(m.meta.replyTo)} />
         : <span className="reply-elbow" aria-hidden="true" />)}
@@ -1241,12 +1241,13 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
       {picking && <PickBox state={pickMark} />}
       {/* 오른쪽에 두는 내 글은 아바타 대신 보낸 시각(보내는 중이면 시계)을 글 왼쪽 아래에 둡니다. */}
       <div className="msg-gutter">
-        {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? <SvcAvatar bot={svcBot} size={32} /> : grouped ? (pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{clock(m.createdAt).replace(/^오[전후] /, '')}</span>) : m.authorId
+        {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? (svcBot.photoV ? <SvcAvatar bot={svcBot} size={32} /> : <Avatar ai name={svcBot.name} />) : grouped ? (pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{clock(m.createdAt).replace(/^오[전후] /, '')}</span>) : m.authorId
           // 아바타·이름을 누르면 그 사람의 프로필(키보드로는 이름 단추 하나로 엽니다)
           ? <button type="button" className="who-btn avatar-btn" tabIndex={-1} aria-label={`${m.authorName} 님의 프로필`} onClick={() => showProfile(m, ctx)}><Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} /></button>
           : <Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} />}
       </div>
       <div className="msg-main">
+        {right && !grouped && !pending && <div className="msg-head mine-head"><span className="msg-time">{clock(m.createdAt)}</span></div>}
         {!grouped && svcBot && (
           <div className="msg-head">
             <span className="msg-name">{svcBot.name}</span>
@@ -1256,7 +1257,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             <span className="msg-time">{clock(m.createdAt)}</span>
           </div>
         )}
-        {!grouped && !svcBot && (!right || rightAi) && (
+        {!grouped && !svcBot && !right && (
           <div className="msg-head">
             {m.authorId
               ? <button type="button" className="msg-name who-btn name" title={`${m.authorName} 님의 프로필`} onClick={() => showProfile(m, ctx)}>{authorLabel(m, members)}</button>
@@ -1265,13 +1266,14 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             {ctx.dupNames?.has(m.authorName) && member?.email && <span className="msg-mail" title={member.email}>{mailId(member.email)}</span>}
             {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 서버가 authorBot 으로 알려 줘요(서비스 봇 v2 설계안 8.1) */}
             {legacyBotAuthor(m) && <span className="me-tag">{LEGACY_SERVICE_BOT}</span>}
+            {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 글자 타일 + 이름 칩으로 보여요(시안 chat.room: 이름 · 플랫폼 · 요청자 · 시각). 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}
+            {m.authorIsAi
+              ? m.meta?.botPlatform && m.meta.botPlatform !== 'none' && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(m.meta.botPlatform)}`} aria-hidden="true">{(aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform)[0]}</i>{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span>
+              : m.authorRole && !ctx.inThread && <span className="msg-role">{m.authorRole}</span>}
             {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy) */}
             {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.botRequestBy)?.name || '')}</span>}
-            {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 보여요. 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}
-            {m.authorIsAi
-              ? m.meta?.botPlatform && m.meta.botPlatform !== 'none' && <span className="msg-role msg-platform">{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span>
-              : m.authorRole && <span className="msg-role">{m.authorRole}</span>}
             {pending ? <span className="msg-time msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-time">{clock(m.createdAt)}</span>}
+            {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title="이 글이 달린 스레드 열기" onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? `스레드 답글 · 파일 ${m.meta.fromThreadFiles}개` : '스레드 답글'}</button>}
           </div>
         )}
 
@@ -1342,7 +1344,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
                   <button className="btn sm text" onClick={() => ctx.onDiscard?.(m.cid)}>삭제</button>
                 </div>
               )}
-              {!pending && <Reactions m={m} ctx={ctx} onPick={setPicker} who={who} open={!!picker} />}
+              {!pending && !(ctx.inThread && !m.threadId) && <Reactions m={m} ctx={ctx} onPick={setPicker} who={who} open={!!picker} />}
               {!pending && <ThreadLink m={m} ctx={ctx} />}
             </>
           )}

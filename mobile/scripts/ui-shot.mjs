@@ -317,7 +317,7 @@ const steps = async (list) => {
 
   // 4) 견본 자료를 서버에 넣고(사람마다 따로 가입·로그인), 나주인 계정으로 로그인 → 화면 자료(메모)
   const password = randomUUID();
-  const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty' });
+  const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
   fixSvcRuns(room.db);
   // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
   room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
@@ -332,7 +332,7 @@ const steps = async (list) => {
   console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(room.db);
-  await steps([{ click: '채널', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  await steps([{ click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
   await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
   }
 

@@ -41,12 +41,12 @@ export function HeaderStatus() {
  * @param {{ title: React.ReactNode, sub?: React.ReactNode, onBack?: Function, right?: React.ReactNode, lead?: React.ReactNode }} p
  */
 // wide: 제목을 뒤로 단추 바로 옆까지 넓힘(대화방처럼 긴 이름). 실기기 WebKit 에서 '.room-screen .bar' 규칙이 새로 그린 머리줄에 걸리지 않아 요소에 직접 클래스를 둠
-export function Header({ title, sub, onBack, right, lead, wide = false, titleRef }) {
+export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0 }) {
   return (
     <>
       <header className={`bar${wide ? ' bar-wide' : ''}`}>
         <div className="bar-side">
-          {onBack ? <IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} /> : lead}
+          {onBack ? <><IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} />{backBadge > 0 ? <span className="bar-back-n" aria-label={`다른 곳의 안 읽은 글 ${backBadge}개`}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
         </div>
         <div className="bar-title">
           <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
@@ -162,7 +162,7 @@ export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, ch
   const cls = `avatar ${size} tone-${t}${ai ? ' ai' : ''}${channel ? ' channel' : ''}${src ? ' photo' : ''}`;
   return (
     <span className={cls} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'}>
-      {src ? <img src={src} alt="" /> : ai ? '봇' : channel ? <span className="avatar-hash">#</span> : letter || initial(name)}
+      {src ? <img src={src} alt="" /> : ai ? '봇' : letter || initial(name)}
     </span>
   );
 }

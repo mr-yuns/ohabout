@@ -70,7 +70,7 @@ export function stampOf(m, next) {
 
 // botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 대화 정보에서 "기본값 따르기(켜짐)"처럼 보여요.
 // botPlatform: 봇 기본 플랫폼(설정 › 봇, 대화 정보의 "기본 따르기(…)"), onMemory: 이 대화의 방 기억 화면으로(대화 정보에서)
-export default function RoomScreen({ room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, svcOn = false }) {
+export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, svcOn = false }) {
   // 이 방에 둔 서비스 봇과 진행 중인 실행(설계안 7.5·7.6): 진행 카드·멘션 후보·방 정보가 함께 써요(서버가 서비스 봇을 켠 계정만)
   const svcRoom = useRoomSvc(room, roomId, svcOn);
   const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
@@ -86,6 +86,9 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [alsoChannel, setAlsoChannel] = useState(false); // 스레드 답글을 채널에도 함께 올리기
+  const alsoRef = useRef(false);
+  alsoRef.current = alsoChannel && !!threadId;
   const [menuId, setMenuId] = useState(null);
   const [messageChange, setMessageChange] = useState(null);
   const [report, setReport] = useState(null);
@@ -498,6 +501,12 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
   const deliver = async (item) => {
     const out = await room.api('POST', `/api/rooms/${roomId}/messages`, item.body);
     await receiveSent(out, item.cid);
+    // 채널에도 올리기: 스레드 답글이 서버에 닿은 뒤에만, 같은 글을 채널 본문에 한 번 더 보내요(Mac 과 같음: 멘션·봇 호출·첨부 없이 meta 를 새로 만듦, 첨부는 "파일 N개" 표시만).
+    // 그 줄(item.also)에 붙어 있어 [다시 보내기]에도 이어져요. 실패해도 스레드 답글은 그대로예요.
+    if (item.also) {
+      const { rootId, body, files } = item.also;
+      try { await room.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body, meta: { fromThread: rootId, ...(files ? { fromThreadFiles: files } : {}) } }); } catch (e) { toast(errorText(e), 'bad'); }
+    }
     after();
   };
   const post = () => {
@@ -509,7 +518,13 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
     const svc = svcBotsIn(draft.snapshot(), svcRoom?.bots, snap?.members, threadId);
     if (svc.error) { haptic('bad'); draft.update({ error: svc.error }); return null; }
     if (newer.current) { draft.position = null; initialPosition.current = null; load(true); } // 예전 범위를 보던 중이면 최신으로 가서 보낸 글이 보이게
-    return draft.post((fields, cid) => outItem({ roomId, threadId, body: requestBody({ ...fields, clientId: cid }), text: fields.text, files: fields.files, me, cid }), deliver);
+    const withCopy = alsoRef.current && !!threadId;
+    const posted = draft.post((fields, cid) => {
+      const body = requestBody({ ...fields, clientId: cid });
+      return outItem({ roomId, threadId, body, text: fields.text, files: fields.files, me, cid, also: withCopy ? { rootId: Number(threadId), body: body.body, files: (body.files || []).length } : null });
+    }, deliver);
+    if (posted && withCopy) setAlsoChannel(false); // 보낸 글마다 다시 골라요(첨부를 올리는 중이라 보내지 못했으면(null) 체크를 그대로 둬요)
+    return posted;
   };
   const deliverRef = useRef(deliver);
   deliverRef.current = deliver;
@@ -634,6 +649,7 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
     <SvcRoomContext.Provider value={svcRoom}>
     <div className="screen room-screen">
       <Header
+        backBadge={backBadge}
         wide={!!lead}
         title={lead ? <RoomDetailsButton info={snap.room} sub={sub} open={detailsOpen} onClick={() => setDetailsOpen(true)} /> : title}
         sub={lead ? null : sub}
@@ -678,6 +694,7 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
                 <Message
                   m={m} room={room} roomId={roomId} place={roomKind(snap.room)} canPublishActivity={canWrite && !snap.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={names} byId={byId} people={people} letters={letters} inThread={!!threadId}
                   cont={!newDay && !unread && continues(prev, m)} root={!!threadId && i === 0}
+                  afterDraft={!newDay && !unread && !!prev && m.meta?.draftId != null && prev.id === m.meta.draftId}
                   replyAbove={!!prev && m.meta?.replyTo === prev.id}
                   stamp={stampOf(m, rendered[i + 1])}
                   openedAt={openedAt.current}
@@ -711,10 +728,13 @@ export default function RoomScreen({ room, roomId, dmHint = null, threadId = nul
         ) : null}
       </div>
       {snap?.room?.dmUnavailable ? <p className="dm-unavailable" role="status">이 사용자와 다이렉트 메시지를 주고받을 수 없어요.</p> : snap ? (
+        <>
+        {threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />채널에도 보내기</label> : null}
         <Composer
           room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={answering}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []}
         />
+        </>
       ) : !problem ? (
         // 처음 불러오는 동안에도 입력칸 자리는 같은 모양으로 둬요(글이 오면 아래가 밀려 올라가지 않게). 누를 수 없는 그림이에요.
         <div className="composer composer-wait" aria-hidden="true">

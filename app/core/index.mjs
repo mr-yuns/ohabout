@@ -15,4 +15,4 @@ export { Content, KIND, TEXT_MAX, GUIDE_MAX, FILE_MAX, findMentions } from './co
 export { MemoryStore } from './store.mjs';
 export { Emitter } from './events.mjs';
 export { checkApi, sameOrigin } from './apiPath.mjs';
-export { sealToSelf, openFromSelf, RemoteReplay, REMOTE_DIR, REMOTE_BODY_MAX, REMOTE_SKEW_MS, newRemoteId, isRemoteId } from './remote.mjs';
+export { sealToSelf, openFromSelf, sealSigned, openSigned, RemoteReplay, REMOTE_DIR, REMOTE_BODY_MAX, REMOTE_SKEW_MS, newRemoteId, isRemoteId } from './remote.mjs';

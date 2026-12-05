@@ -66,7 +66,7 @@ function connect(base, token, device) {
 async function withRemotePair({ info, pending, calls }, run) {
   const t = await setupServer();
   const pair = e2ee.generateKeyPair();
-  const me = { userId: t.userId, publicKey: pair.publicKey, privateKey: pair.privateKey };
+  const me = { userId: t.userId, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   let phone;
   let macSocket;
   try {

@@ -265,7 +265,7 @@ test('탭 줄: 두 화면 같은 40px·여백, 빈 곳은 창 끌기(두 번 누
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const home = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
   const chat = readFileSync(new URL('../src/chatDesk.css', import.meta.url), 'utf8');
-  assert.match(styles, /--tab-h: 40px;/);
+  assert.match(styles, /--tab-h: 44px;/);
   assert.match(chat, /\.chat-tabbar \{[^}]*height: var\(--tab-h\); padding: 0 8px 0 0;/);
   // 탭 줄 바탕은 본문과 같은 토큰(--bg, 막대·목록의 회색 면과 나뉨). 지금 탭은 밑줄로, 탭 줄 아래는 옅은 선
   assert.match(chat, /\.chat-tabbar \{[^}]*box-shadow: inset 0 -1px 0 var\(--line-soft\); background: var\(--bg\); \}/); // 구분선은 안쪽 그림자: 지금 탭(40px)이 본문과 틈 없이 이어짐

@@ -3904,6 +3904,21 @@ export function createRoomServer({
     }
     if (kind === 'chat' || kind === 'ai_note') {
       if (input.meta?.replyTo) meta.replyTo = Number(input.meta.replyTo);
+      // 스레드 답글을 채널에도 올린 글: 어느 스레드의 답글인지(원글 번호)만 표시해요. 글 내용은 서버가 읽지 않아요.
+      if (input.meta?.fromThread != null) {
+        const from = Number.isSafeInteger(input.meta.fromThread) ? q.message.get(input.meta.fromThread) : null;
+        if (kind !== 'chat' || threadId || from?.room_id !== roomId || from.deleted || from.thread_id || !canRead(from, user.id)) {
+          throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+        }
+        meta.fromThread = from.id;
+        // 답글에 붙은 파일은 사본에 다시 붙일 수 없어(이미 다른 글에 붙음) 개수만 표시용으로 받아요.
+        if (input.meta.fromThreadFiles !== undefined) {
+          if (!Number.isSafeInteger(input.meta.fromThreadFiles) || input.meta.fromThreadFiles < 1 || input.meta.fromThreadFiles > FILES_PER_MESSAGE) throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+          meta.fromThreadFiles = input.meta.fromThreadFiles;
+        }
+      } else if (input.meta?.fromThreadFiles !== undefined) {
+        throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+      }
       if (input.meta?.aiMentionReplyTo !== undefined) {
         if (!asAi || kind !== 'chat' || !Number.isSafeInteger(input.meta.aiMentionReplyTo)) throw new HttpError(400, 'bad_ai_mention_reply', '봇 호출 답변의 원문이 올바르지 않아요.');
         const device = clean(input.aiMentionDevice, 100);

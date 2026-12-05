@@ -25,8 +25,8 @@ export function Avatar({ id, name, ai, size = 'md', tone, photo, letter }) {
   const src = ai ? '' : photo ?? fetched;
   const picked = ai ? null : tone !== undefined ? tone : profile?.tone;
   return (
-    <span className={`avatar ${size} ${Number.isInteger(picked) ? `tone-${picked}` : toneOf(id)}${ai ? ' ai' : ''}${src ? ' photo' : ''}`} aria-hidden="true">
-      {src ? <img src={src} alt="" /> : ai ? '봇' : letter || initial(name)}
+    <span className={`avatar ${size} ${ai ? 'ai' : Number.isInteger(picked) ? `tone-${picked}` : toneOf(id)}${src ? ' photo' : ''}`} aria-hidden="true">
+      {src ? <img src={src} alt="" /> : ai ? <Icon.Bot size={size === 'sm' || size === 'xs' ? 12 : 16} /> : letter || initial(name)}
     </span>
   );
 }

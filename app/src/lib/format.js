@@ -15,6 +15,8 @@ export const AI_LABEL = Object.assign(Object.create(null), {
 });
 /** AI id 의 이름표(표에 있는 것만, Object.hasOwn). 모르는 id 는 ''. */
 export const aiLabelOf = (ai) => (typeof ai === 'string' && Object.hasOwn(AI_LABEL, ai) ? AI_LABEL[ai] : '');
+/** 플랫폼 글자 타일의 색(0~5): 플랫폼 목록의 순서대로 돌려 써요(시안 logo tone). 모르는 id 는 5. */
+export const platformTone = (ai) => { const at = AGENT_PLATFORMS.findIndex((p) => p.id === ai); return at < 0 ? 5 : at % 6; };
 export const AI_STATUS = { online: '켜져 있음', busy: '조사 중', offline: '꺼져 있음' };
 export const providerDisplayName = (ai) => aiLabelOf(ai) || platformName(ai);
 /** 에이전트 대화에서 부르는 에이전트 이름: 설정 › 에이전트 연결과 같은 이름(claude → 'Claude Code'). 모르면 ''. */

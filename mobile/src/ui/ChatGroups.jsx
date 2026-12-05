@@ -16,7 +16,7 @@ function Chip({ g, on, n, onSelect, onMenu }) {
   const press = useLongPress(() => onMenu(g), { onTap: () => { haptic('select'); onSelect(g.id); } });
   return (
     <button type="button" className={`chat-chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={`${g.name} 그룹${n ? `, 안 읽은 글 ${n}개` : ''}. 길게 누르면 메뉴`} {...press}>
-      <span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
+      <Icon.Star size={14} /><span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
     </button>
   );
 }

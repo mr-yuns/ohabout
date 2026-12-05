@@ -103,7 +103,13 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   const stats = boardStats({ unread });
   const questions = c.turn?.list?.questions || [];
   const waitN = asks.length + questions.length;
-  const switcher = (showSwitcher(c.spaces) || !!c.org?.me?.orgAdmin) && c.space ? <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} userId={c.user?.id} /> : null;
+  const workspaceApi = (method, path, body) => c.room.api(method, path, body);
+  const workspaceCreated = async (_space, failures) => {
+    await c.refreshAll();
+    if (failures.length) c.toast(`워크스페이스를 만들었어요. ${failures.length}명은 추가하지 못했어요.`, 'bad');
+    else c.toast('워크스페이스를 만들었어요.');
+  };
+  const switcher = (showSwitcher(c.spaces) || !!c.org?.me?.orgAdmin) && c.space ? <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={!!c.org?.me?.orgAdmin} userId={c.user?.id} api={workspaceApi} onCreated={workspaceCreated} /> : null;
   const open = (id) => c.openRoom(id);
   const rooms = (list, empty) => (loading ? <Skeleton rows={3} /> : list.length
     ? <ul className="rows">{list.map((r) => <RoomRow key={r.id} r={r} onOpen={open} />)}</ul>
