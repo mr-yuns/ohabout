@@ -14,6 +14,8 @@
 /* ---------- 알림 줄(토스트): 아래 가운데에서 올라와요 ---------- */
 .toast { top: auto; bottom: 18px; align-items: center; gap: 9px; min-height: 36px; padding: 0 6px 0 12px; border-radius: var(--r-ctl); font-size: var(--fs-md); animation: toast-rise .3s var(--ease-out) both; }
 .toast:not(.error) { box-shadow: var(--shadow-pop); }
+/* 대화 입력창이 있는 화면에서는 알림 줄이 입력창을 가리지 않게 입력창 위에 떠요(설정 화면은 입력창이 없는 것으로 봐요). */
+body:has(.composer-wrap):not(:has(.page.settings)) .toast { bottom: 124px; }
 .toast-body { line-height: 1.45; padding: 7px 0; }
 .ghost-toast { animation: toast-sink .19s var(--ease-in) forwards !important; }
 @keyframes toast-rise { from { opacity: 0; transform: translate(-50%, 10px) scale(.96); } }

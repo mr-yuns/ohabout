@@ -739,7 +739,7 @@ function MuteExceptions({ rooms, onRoomMute }) {
         {list.map((r) => (
           <div key={r.id} className="set-row set-mute">
             <span className="set-mute-face" aria-hidden="true">{r.dm ? <Avatar id={r.dm.userId} name={r.dm.name} size="xs" /> : <RoomTile id={r.id} title={r.title} size={24} />}</span>
-            <SetTitle title={r.title} desc="나를 부른 글과 질문, 키워드만 알려요." />
+            <SetTitle title={r.title} desc="멘션과 질문, 키워드만 알려요." />
             <button type="button" className="set-pick" disabled={busy} aria-haspopup="menu" aria-label={`${r.title} 알림 방식`} onClick={(e) => setMenu({ el: e.currentTarget, id: r.id })}><Icon.At size={13} />멘션만<Icon.Down size={12} /></button>
           </div>
         ))}
@@ -837,7 +837,7 @@ function useChatFont() {
 // 미리보기: 간격·링크 카드·글자 크기가 바로 바뀌는 작은 채널 화면
 function LookPreview({ compact, link, size }) {
   return (
-    <div className="set-pv" aria-hidden="true" style={{ '--pv-gap': `${compact ? 3 : 11}px`, '--pv-f': `${(12.5 * size / CHAT_FONT.base).toFixed(2)}px` }}>
+    <div className="set-pv" aria-hidden="true" style={{ '--pv-gap': `${compact ? 3 : 11}px`, '--pv-z': (size / CHAT_FONT.base).toFixed(3) }}>
       <div className="set-pv-head"><RoomTile id={1} title="배포 준비" size={18} /><b>배포 준비</b><span>구성원 4명</span></div>
       <div className="set-pv-msgs">
         <div className="set-pv-msg"><Avatar id={0} name="이동료" tone={1} photo={null} size="sm" /><div><b>이동료</b><span className="m">오후 2:10</span><p>배포 시각 정해요. <span className="set-pv-at">@나</span> 님 어때요?</p>
@@ -906,7 +906,7 @@ function Appearance({ prefs, onPrefs }) {
       </div>
       </div>
       <aside className="set-look-pv" aria-label="미리보기">
-        <span className="set-cap"><Icon.Eye size={13} />미리보기 · 고르면 바로 바뀌어요</span>
+        <span className="set-cap"><Icon.Eye size={13} />미리보기 · 바꾸면 바로 보여요</span>
         <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} />
       </aside>
       </div>
