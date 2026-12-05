@@ -645,7 +645,7 @@ export const documentation = {
         ]],
         ['share-bot', 'Use agents in tasks and chat', [
           'Start an agent task to look through material, then share the parts you choose in a channel or DM. Check your personal bot settings if you want others to be able to mention your agent.',
-          'Your Mac and the app must be online to answer bot mentions. If you are asked to approve other people’s requests before they run, open Bot settings and check the agent under Isolation status (안전 실행 상태). You can run the check again from that list.',
+          'Your Mac and the app must be online to answer bot mentions. If you are asked to approve other people’s requests before they run, open Bot settings and check the agent under Safe run status (안전 실행 상태). You can run the check again from that list.',
         ]],
       ],
       links: [['doc-personal-bots', 'Set up your personal bot'], ['doc-agent-workspace', 'Continue in an agent workspace'], ['doc-troubleshooting', 'Troubleshoot agent connections']],
@@ -831,7 +831,7 @@ export const documentation = {
         ]],
         ['bot', 'A bot is not replying', [
           'Type @ in the conversation and check that the bot appears in the list. A personal bot needs its connected Mac and app online. For a service bot, check its placements, mention setting, caller permissions and whether the execution Mac is online.',
-          'If your personal bot only fails to answer other people, check who can call it in that conversation and look for an approval request on your Mac. After a CLI update, you can recheck Isolation status (안전 실행 상태) under Bot settings.',
+          'If your personal bot only fails to answer other people, check who can call it in that conversation and look for an approval request on your Mac. After a CLI update, you can recheck Safe run status (안전 실행 상태) under Bot settings.',
         ]],
         ['files', 'I cannot see a shared file', [
           'Check the destination conversation and the list of attachments you sent. If the problem repeats, note the app version, the time, and the error shown before reaching out.',

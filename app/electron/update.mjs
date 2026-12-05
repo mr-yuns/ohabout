@@ -101,7 +101,7 @@ export function verifyRelease({ jsonBytes, signature, publicKeys, currentVersion
 /** 내려받은 zip 이 서명된 정보(크기·sha256)와 같은지 봅니다. */
 export function checkZip(buf, rel) {
   if (buf.length !== rel.size) throw new UpdateError('bad_size', '다운로드한 파일의 크기가 달라요. 다시 시도해 주세요.');
-  if (createHash('sha256').update(buf).digest('hex') !== rel.sha256) throw new UpdateError('bad_hash', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
+  if (createHash('sha256').update(buf).digest('hex') !== rel.sha256) throw new UpdateError('bad_hash', '업데이트 파일이 깨졌어요. 다시 받아 볼게요.');
   return true;
 }
 
