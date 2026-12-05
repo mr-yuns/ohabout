@@ -320,3 +320,19 @@ test('실서버: 서버 관리자가 하나뿐이면 먼저 넘겨야 할 권한
   assert.equal(ended.length, 0);
   assert.deepEqual(await record.list(), []);
 });
+
+test('checkAll: 다른 계정이 로그인해 있어도 남은 요청 기록 전부를 확인한다. 확인하지 못한 것은 기록을 남긴다', async () => {
+  const record = newRecord();
+  const ended = [];
+  await record.set({ requestId: 'req-a', serverUrl: 'http://x', base: 'b', token: 'ta', userId: 1 });
+  await record.set({ requestId: 'req-b', serverUrl: 'http://x', base: 'b', token: 'tb', userId: 2 });
+  const deletion = createAccountDeletion({
+    record,
+    session: () => ({ user: { id: 3, email: 'c@example.invalid' }, token: 'tc', serverUrl: 'http://x', base: 'b', epoch: 'e' }), // 지금은 다른 계정(3)이 로그인
+    connect: ({ token }) => ({ api: async (_m, _p, body) => { if (token === 'tb') throw new Error('서버에 닿지 못함'); return removed(body); } }),
+    proof: async () => 'k', sign: () => 's', endLocal: async (rec) => { ended.push(rec.userId); },
+  });
+  assert.equal(await deletion.checkAll(), 1);
+  assert.deepEqual(ended, [1]);
+  assert.deepEqual((await record.list()).map((r) => r.userId), [2]);
+});

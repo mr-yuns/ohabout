@@ -151,6 +151,15 @@ export function createAccountDeletion({ record, session, connect, proof, sign, e
       }
     }),
 
+    /** 남은 요청 기록 전부의 결과를 차례로 확인합니다(다른 계정이 로그인해 있어도). 못 한 것은 다음에 다시 합니다. 처리한 계정 수를 돌려줍니다. */
+    async checkAll() {
+      let done = 0;
+      for (const rec of await record.list()) {
+        try { if (await this.check(accountKey(rec))) done += 1; } catch { /* 지금 확인하지 못한 요청은 기록이 남아 다음에 다시 합니다. */ }
+      }
+      return done;
+    },
+
     /** 응답이 끊긴 요청의 결과만 같은 요청 번호로 다시 묻습니다. key 를 주면 그 계정, 없으면 지금 계정(로그인이 없으면 남은 첫 기록). 기록이 없으면 null. */
     check: (key) => exclusive(async () => {
       const rec = key ? await record.get(key) : currentKey() ? await record.get(currentKey()) : (await record.list())[0];
