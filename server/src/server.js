@@ -5063,7 +5063,7 @@ export function createRoomServer({
   const mb = (n) => Math.round(n / 1024 / 1024).toLocaleString('ko-KR');
   const hourBytes = (u, feedback = false) => u.list.reduce((sum, x) => sum + (!!x.feedback === feedback ? x.bytes : 0), 0);
   function storageFull(used) {
-    // 관리자가 알 수 있게 로그에 남깁니다(10분에 한 번). /api/health 의 warnings 에도 보입니다.
+    // 관리자가 알 수 있게 로그에 남깁니다(10분에 한 번). GET /api/admin/health 의 warnings 에도 보입니다(앱 관리자 전용).
     if (Date.now() - storageLoggedAt > 600e3) {
       storageLoggedAt = Date.now();
       logLine('error', 'files_full', { usedMb: Math.round(used / 1024 / 1024), action: `첨부 저장 공간이 가득 차 올리기를 거절했어요(방 첨부 상한 ${mb(LIM.filesTotalBytes)}MB). ROOM_FILES_MAX_MB를 늘리거나 디스크를 정리해 주세요.` });

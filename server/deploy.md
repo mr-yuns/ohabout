@@ -154,7 +154,7 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
 | `ALLOWED_HOSTS` | (없음) | 받아 줄 `Host` 목록(쉼표, 포트까지). 정하면 다른 이름으로 온 요청은 421 로 거절해요 |
 | `TRUST_PROXY` | (없음) | 앞에 둔 프록시 수. `1` 이면 `X-Forwarded-For` 의 오른쪽 첫 값을 접속 주소로 봐요. 프록시 뒤에서는 꼭 켜요(로그인 잠금과 가입 횟수 제한이 사람별로 걸리도록). **프록시 없이 포트를 바로 열 때는 켜지 마세요** |
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,::1` | 믿을 프록시의 접속 주소(쉼표). 목록에 없는 상대는 직접 연결로 보고 `X-Forwarded-*` 를 무시해요 |
-| `ROOM_TLS_CERT`·`ROOM_TLS_KEY` | (없음) | 인증서와 키 파일(PEM). 둘 다 있으면 서버가 HTTPS 로 직접 떠요. 없으면 HTTP 로 뜨고 앱이 "연결이 암호화되지 않았어요"를 보여 줘요 |
+| `ROOM_TLS_CERT`·`ROOM_TLS_KEY` | (없음) | 인증서와 키 파일(PEM). 둘 다 있으면 서버가 HTTPS 로 직접 떠요. 없으면 HTTP 로 뜨고 앱이 "보안 연결이 아니에요(HTTP)"를 보여 줘요 |
 | `ROOM_SUPPORT_EMAIL` | (없음) | `/support`·`/privacy`·`/terms` 에 보일 문의 주소. 공개 모드에서 비면 `/api/health` 에 `support_email_missing` 이 떠요 |
 | `ROOM_LOG_REQUESTS` | `changes` | 요청 로그 범위. `changes`: 5xx·느린 요청·바꾸는 요청·4xx, `errors`: 5xx·느린 요청만, `all`: 모두 |
 
