@@ -2,7 +2,7 @@
 // 삭제된 계정은 지금 로그인한 계정이 아니라 삭제 기록의 base·userId 로 가려내고, 다른 계정의 자료는 건드리지 않습니다.
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { rmSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 
 const sha1 = (text) => createHash('sha1').update(String(text || '')).digest('hex').slice(0, 10);
 const sha256 = (text) => createHash('sha256').update(String(text || '')).digest('hex').slice(0, 16);
@@ -17,11 +17,32 @@ export function accountScopeFiles(userData, base, userId) {
   ];
 }
 
-/** 위 목록을 지웁니다. 지우지 못한 경로를 돌려줍니다(없으면 빈 목록). */
+/** 작업 공간(workspaces/<서버>/<계정>/room-N)의 잠근 일지 파일 이름(workspace.mjs 의 JOURNAL 과 같음). 사용자의 작업 폴더·파일은 계정 삭제로 지우지 않습니다. */
+const WORKSPACE_SEALED = ['journal.bin', 'journal.bin.tmp'];
+
+/** 그 계정의 홈 세션 정보(solo/<서버>-<계정>.json)에 적힌 세션들의 ACP 대화 기록 이름. 정보 파일을 지우기 전에 읽어 둡니다. chatKey: soloRunner 의 chatKey */
+export function soloChatKeys(userData, base, userId, chatKey) {
+  try {
+    const raw = JSON.parse(readFileSync(join(userData, 'solo', `${sha1(base)}-${userId}.json`), 'utf8'));
+    return Object.values(raw?.sessions && typeof raw.sessions === 'object' ? raw.sessions : {})
+      .filter((s) => s && typeof s.ai === 'string' && typeof s.sessionId === 'string' && s.sessionId)
+      .map((s) => chatKey(s.ai, s.sessionId));
+  } catch { return []; }
+}
+
+/** 위 목록을 지웁니다(작업 공간은 잠근 일지 파일만). 지우지 못한 경로를 돌려줍니다(없으면 빈 목록). */
 export function wipeAccountFiles(userData, base, userId) {
   const failed = [];
   for (const path of accountScopeFiles(userData, base, userId)) {
     try { rmSync(path, { recursive: true, force: true }); } catch { failed.push(path); }
+  }
+  const workspaces = join(userData, 'workspaces', sha1(base), String(userId));
+  let rooms = [];
+  try { rooms = readdirSync(workspaces); } catch { /* 작업 공간이 없음 */ }
+  for (const room of rooms) {
+    for (const name of WORKSPACE_SEALED) {
+      try { rmSync(join(workspaces, room, name), { force: true }); } catch { failed.push(join(workspaces, room, name)); }
+    }
   }
   return failed;
 }

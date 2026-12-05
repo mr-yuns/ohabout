@@ -79,8 +79,9 @@ export class DeletionRecord {
  * @param {(record: object, result: object) => Promise<void>} d.endLocal 이 Mac 의 그 계정 자료·세션 정리(실패하면 던짐: 기록이 남아 다시 확인할 수 있음)
  * @param {(record: object) => void} [d.sending] 서버에 보내기 직전(그 계정의 "삭제 진행 중" 표시)
  * @param {(record: object) => void} [d.settled] 서버 답을 받았거나 보내기가 끝난 뒤
+ * @param {(record: object) => Promise<void>} [d.expired] 확인이 401 이었을 때: 저장된 로그인이 그 요청을 보낸 로그인이면 로그인만 끝냄(자료는 지우지 않음)
  */
-export function createAccountDeletion({ record, session, connect, proof, sign, endLocal, sending = () => {}, settled = () => {}, uuid = randomUUID }) {
+export function createAccountDeletion({ record, session, connect, proof, sign, endLocal, sending = () => {}, settled = () => {}, expired = async () => {}, uuid = randomUUID }) {
   let busy = false;
   const pending = new Set(); // 응답을 아직 모르는 요청이 있는 계정들
   const exclusive = async (fn) => {
@@ -151,6 +152,15 @@ export function createAccountDeletion({ record, session, connect, proof, sign, e
       }
     }),
 
+    /** 남은 요청 기록 전부의 결과를 차례로 확인합니다(다른 계정이 로그인해 있어도). 못 한 것은 다음에 다시 합니다. 처리한 계정 수를 돌려줍니다. */
+    async checkAll() {
+      let done = 0;
+      for (const rec of await record.list()) {
+        try { if (await this.check(accountKey(rec))) done += 1; } catch { /* 지금 확인하지 못한 요청은 기록이 남아 다음에 다시 합니다. */ }
+      }
+      return done;
+    },
+
     /** 응답이 끊긴 요청의 결과만 같은 요청 번호로 다시 묻습니다. key 를 주면 그 계정, 없으면 지금 계정(로그인이 없으면 남은 첫 기록). 기록이 없으면 null. */
     check: (key) => exclusive(async () => {
       const rec = key ? await record.get(key) : currentKey() ? await record.get(currentKey()) : (await record.list())[0];
@@ -160,8 +170,9 @@ export function createAccountDeletion({ record, session, connect, proof, sign, e
         result = await connect(rec).api('POST', DELETION_PATH, { requestId: rec.requestId });
       } catch (e) {
         if (e.status !== 401 || e.code !== 'unauthorized') throw e;
-        // 그 로그인이 이미 끝났으면(서버가 계정을 지웠거나 7일이 지나 요청 조회가 끝남) 그 계정의 이 Mac 자료를 정리하고 기록을 버립니다.
-        await endLocal(rec, { requestId: rec.requestId, state: 'processing' });
+        // 그 로그인이 이미 끝났어요. 서버는 요청을 받았다면 로그인이 끝나도 결과를 알려 주므로 대개 "요청이 닿지 않았고 로그인이 끝남"입니다.
+        // 계정이 살아 있을 수 있어 자료는 지우지 않고 기록만 버립니다(저장된 로그인이 그 로그인이면 로그인만 끝냄). 실제로 삭제된 계정은 서버가 알려 줄 때 정상 경로로 정리됩니다.
+        await expired(rec);
         record.clear(accountKey(rec));
         pending.delete(accountKey(rec));
         return null;
