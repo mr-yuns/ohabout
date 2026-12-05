@@ -22,7 +22,7 @@ try {
   await h.signin(ui, world.me.email, password);
   await h.onboarding(ui);
   // 에이전트 연결 + 기본 에이전트 지정, 처음 안내는 아직 안 본 상태
-  await ui.read(`(async () => { await window.room.connectLocalAgents('all'); await window.room.setPrefs({ defaultAi: 'codex', askAiNoticed: false }); return true; })()`);
+  await ui.read(`(async () => { await window.room.connectLocalAgents('all'); await window.room.setPrefs({ defaultAi: 'codex', askAiNoticed: '' }); return true; })()`);
   await delay(1500);
   await ui.clickCss('.space-switch');
   await ui.click('가나다 팀', '.space-menu-name');

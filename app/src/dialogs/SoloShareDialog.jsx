@@ -104,6 +104,11 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
       {options.length > visibleCount && <button className="link-btn" onClick={() => setVisibleCount(n => n + 40)}>더 보기</button>}
     </> : <>
       <button className="link-btn" disabled={busy || locked} onClick={back}>보낼 곳 변경</button>
+      {target && source.refs?.length > 0 && (() => {
+        const names = [...new Set(source.refs.map((r) => r.roomTitle))];
+        const outside = [...new Set(source.refs.filter((r) => r.roomId !== target.id).map((r) => r.roomTitle))];
+        return <p className="hint" role="note">{`이 답은 ${names.join(', ')}의 메시지를 읽고 만들었어요.${outside.length ? ` ‘${target.name}’ 밖의 메시지(${outside.join(', ')})에서 가져온 내용이 들어 있을 수 있어요. 비공개 채널이나 다이렉트 메시지일 수도 있으니 보내기 전에 확인해 주세요.` : ''}`}</p>;
+      })()}
       {!target ? <p className="hint" role="status">여기에는 보낼 수 없어요. 다른 곳을 선택해 주세요.</p> :
         fingerprint ? <>
           <Seg value={mode} onChange={setMode} cols={2} aria-label="보낼 방식" options={[

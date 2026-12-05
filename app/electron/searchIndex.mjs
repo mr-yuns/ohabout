@@ -624,20 +624,21 @@ export class SearchIndex {
    * 화면 찾기와 달리 글 전문(text)을 돌려주므로, 밖으로 보낼 때는 부르는 쪽이 글자 수를 줄여야 합니다.
    * @returns {Array<{id, roomId, threadId, authorName, authorIsAi, roomTitle, createdAt, text, score}>}
    */
-  excerpts(tokens, spaceId = null, { limit = 40, recent = 6 } = {}) {
+  excerpts(tokens, spaceId = null, { limit = 40, recent = 6, skip = null, recentInHitRooms = false } = {}) {
     const wanted = (Array.isArray(tokens) ? tokens : []).map((t) => String(t || '').normalize('NFC').trim()).filter((t) => t.length >= 2);
     const matchers = wanted.map((t) => [t, queryMatcher(t)]);
     const scored = [];
     const latest = [];
     for (const [roomId, room] of this.rooms) {
       if (spaceId !== null && room.spaceId !== spaceId) continue;
+      if (skip && skip.has(roomId)) continue; // 부르는 쪽이 뺀 방(전체 보기의 다이렉트 메시지)
       for (const m of this.byRoom.get(roomId)?.values() || []) {
         if (this.authorBlocked(m.authorId)) continue;
         let score = 0;
         for (const [t, match] of matchers) if (m.low === null ? findQueryMatch(m.text, t) : match(m.low)) score += 1;
         const hit = { m, score, title: room.title };
         if (score > 0) scored.push(hit);
-        if (recent > 0) {
+        if (recent > 0 && !recentInHitRooms) {
           latest.push(hit);
           if (latest.length > recent * 8) { latest.sort((x, y) => y.m.id - x.m.id); latest.length = recent; }
         }
@@ -645,9 +646,17 @@ export class SearchIndex {
     }
     scored.sort((x, y) => y.score - x.score || y.m.id - x.m.id);
     latest.sort((x, y) => y.m.id - x.m.id);
+    // recentInHitRooms: 흐름용 최근 글은 관련 글이 나온 방 안에서만(관련 없는 방의 글을 덧붙이지 않음)
+    if (recentInHitRooms && recent > 0) {
+      for (const roomId of new Set(scored.slice(0, Math.max(0, limit - recent)).map((h) => h.m.roomId))) {
+        for (const m of this.byRoom.get(roomId)?.values() || []) if (!this.authorBlocked(m.authorId)) latest.push({ m, score: 0, title: this.rooms.get(roomId)?.title || '' });
+      }
+      latest.sort((x, y) => y.m.id - x.m.id);
+    }
+    const flow = latest;
     const seen = new Set();
     const out = [];
-    for (const h of [...scored.slice(0, Math.max(0, limit - recent)), ...latest.slice(0, recent)]) {
+    for (const h of [...scored.slice(0, Math.max(0, limit - recent)), ...flow.slice(0, recent)]) {
       const key = `${h.m.roomId}:${h.m.id}`;
       if (seen.has(key) || out.length >= limit) continue;
       seen.add(key);

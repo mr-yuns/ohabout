@@ -13,7 +13,8 @@ import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen } from '../lib/
 import { sentenceLines } from '../lib/lines.js';
 import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
-import { AiChat, aiDraftFileCount, hasAiDraft, moveAiDraft, useAiLog } from './AiChat.jsx';
+import { AiChat, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
+import { takeAskHandoff } from '../lib/askHandoff.js';
 import SessionInfo, { InfoToggle, useInfoPane } from './SessionInfo.jsx';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
 import { infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
@@ -1119,6 +1120,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
         if ((info.model || '') !== model) continue;
         if (hasAiDraft(draftKeyOf(tab.id)) || !liveDesk.current.tabs.some(t => t.id === tab.id)) continue;
         if (tab.id !== anchor && liveDesk.current.panes.includes(tab.id)) continue;
+        seedAiDraft(draftKeyOf(tab.id), takeAskHandoff());
         show();
         desk.openChat(tab.id);
         focusOpened();
@@ -1139,6 +1141,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
         if (key && root.current) { load(); onToast('새 작업을 만들었어요. 에이전트 목록에서 열 수 있어요.'); }
         return;
       }
+      seedAiDraft(draftKeyOf(key), takeAskHandoff());
       show();
       desk.openChat(key);
       focusOpened();

@@ -10,7 +10,7 @@ import { menuDismissedBy } from '../lib/menuNav.js';
 // 답은 이 Mac 의 기본 에이전트가 이 Mac 에 받아 둔 내가 볼 수 있는 대화만 읽고 만들어요(electron/askRun.mjs). 서버로는 아무것도 가지 않고, 창을 닫으면 답은 사라져요.
 // 순서: 질문 → (처음 한 번 안내) → 만드는 중 → 답(참고한 곳·[채널에 공유]·[작업으로 맡기기]) 또는 실패. 아래 입력칸으로 이어서 물으면 같은 화면에 쌓여요.
 const CAP = '이 Mac의 에이전트가 내가 볼 수 있는 대화만 읽고 답해요';
-const LOST = '이 Mac의 에이전트와 연결이 끊겨 있어요. 에이전트가 켜져 있는지 확인한 뒤 다시 시도해 주세요.';
+const FAILED = '답을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 계속되면 에이전트 연결을 확인해 주세요.';
 
 function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
   const share = useRef(null);
@@ -30,7 +30,7 @@ function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
         <div className="ak-srcs">
           {turn.refs.map((r) => (
             <button key={`${r.roomId}:${r.id}`} type="button" className="ak-src" onClick={() => onOpenSource(r)}>
-              <span className="ak-sic"><RoomTile id={r.roomId} title={r.roomTitle} size={22} /></span>
+              <span className="ak-sic">{r.threadId ? <Icon.Chat size={14} /> : <RoomTile id={r.roomId} title={r.roomTitle} size={22} />}</span>
               <span className="grow"><b>{r.roomTitle}</b><small>{[r.authorName, shortWhen(r.createdAt), r.preview].filter(Boolean).join(' · ')}</small></span>
               <Icon.Chevron size={12} />
             </button>
@@ -86,7 +86,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
       const ev = early.current.get(r.id);
       if (ev) { early.current.delete(r.id); settle(key, ev); } else runs.current.set(key, r.id);
     } catch (e) {
-      apply(key, { st: 'error', why: e.code === 'noagent' || e.code === 'off' ? e.message : '' });
+      apply(key, { st: 'error', why: ['noagent', 'off', 'busy', 'notice'].includes(e.code) ? e.message : '' });
     }
   }
   useEffect(() => { if (noticed && turns[0].st === 'loading' && !runs.current.has(1)) void run(1, question); }, []);
@@ -109,16 +109,17 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
     setTurns((list) => (list.length > 1 ? list.filter((t) => t.key !== key) : list));
     if (turnsRef.current.length <= 1) onClose();
   }
-  function accept(key, q) {
+  async function accept(key, q) {
+    // 메인이 처음 안내를 본 표시를 확인하고 묻기를 받으므로, 표시가 저장된 뒤에 물어요.
+    try { await onNoticed(agent.id); } catch { /* 저장 실패면 메인이 안내를 다시 요구해요 */ }
     setNoticed(true);
-    onNoticed();
     void run(key, q);
   }
 
   return (
     <div className={`overlay top${box ? ' pinned' : ''} ask-overlay`} onMouseDown={(e) => { if (e.target === e.currentTarget && !menuDismissedBy(e.nativeEvent)) onClose(); }}>
       <div className="palette ask-panel" ref={frame} role="dialog" aria-modal="true" aria-label="AI에게 묻기" style={box ? { left: box.left, top: box.top, width: box.width } : undefined}>
-        <div className="ak-hd"><Icon.Sparkle size={15} /><b>AI에게 묻기</b><span className="grow" /><button type="button" className="icon-btn" aria-label="닫기" title="닫기" onClick={onClose}><Icon.Close size={14} /></button></div>
+        <div className="ak-hd"><Icon.Spark size={15} /><b>AI에게 묻기</b><span className="grow" /><button type="button" className="icon-btn" aria-label="닫기" title="닫기" onClick={onClose}><Icon.Close size={14} /></button></div>
         <div className="ak-body" ref={body} aria-live="polite">
           {turns.map((t) => (
             <React.Fragment key={t.key}>
@@ -126,7 +127,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
               {t.st === 'notice' && (
                 <div className="ak-a ak-note" role="group" aria-label="처음 묻기 전 안내">
                   <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>처음 묻기 전에 알려 드려요</b></div>
-                  <p>질문과 관련 있는 메시지 일부가 이 Mac의 {agent.name}에게 전달돼요. 에이전트를 만든 곳으로 갈 수 있어요. 서버로는 가지 않고, 내가 볼 수 있는 메시지만 보내요. 설정에서 끌 수 있어요.</p>
+                  <p>질문과 관련된 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)가 {agent.name}를 만든 곳{agent.maker ? `(${agent.maker})` : ''}으로 보내져 처리돼요. ohabout 서버로는 가지 않아요. {spaceId === null ? '내가 참여한 모든 워크스페이스의 채널이 대상이에요(다이렉트 메시지는 제외).' : '지금 워크스페이스의 채널만 대상이에요.'} 설정에서 끌 수 있어요.</p>
                   <div className="ak-acts"><button type="button" className="btn primary" autoFocus onClick={() => accept(t.key, t.q)}>계속 묻기</button><button type="button" className="btn" onClick={onClose}>그만두기</button></div>
                 </div>
               )}
@@ -140,7 +141,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
               {t.st === 'error' && (
                 <div className="ak-a ak-err" role="alert">
                   <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>답을 만들지 못했어요</b></div>
-                  <p>{t.why || LOST}</p>
+                  <p>{t.why || FAILED}</p>
                   <div className="ak-acts"><button type="button" className="btn primary" onClick={() => void run(t.key, t.q)}>다시 시도</button><button type="button" className="btn" onClick={onAgents}>에이전트 연결 확인</button></div>
                 </div>
               )}
@@ -149,6 +150,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
           ))}
         </div>
         <p className="ak-cap"><Icon.Info size={13} /><span>{CAP}</span></p>
+        {spaceId === null && <p className="ak-cap ak-scope"><Icon.Info size={13} /><span>모든 워크스페이스에서 찾아요</span></p>}
         <form className="ak-form" onSubmit={submit}>
           <input ref={input} className="input" placeholder="이어서 묻기" aria-label="이어서 묻기" data-autofocus autoComplete="off" maxLength={500} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) submit(e); }} disabled={!noticed} />
           <button type="submit" className="send icon-btn" title="보내기" aria-label="보내기" disabled={!noticed}><Icon.Up size={15} /></button>

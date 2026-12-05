@@ -235,7 +235,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           {asks.length > 0 && <div className="palette-label">{query ? 'AI에게 묻기' : 'AI에게 이렇게 물어볼 수 있어요'}</div>}
           {asks.map((text, i) => (
             <button key={text} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'ask', text })}>
-              <span className="palette-tile ask" aria-hidden="true"><Icon.Sparkle size={15} /></span>
+              <span className="palette-tile ask" aria-hidden="true"><Icon.Spark size={15} /></span>
               <span className="palette-main"><span className="palette-title">{query ? `AI에게 묻기 · ‘${text}’` : text}</span>{query && askStatus?.agent && <span className="palette-asksub">{askStatus.agent.name}가 이 Mac에서 답해요</span>}</span>
             </button>
           ))}

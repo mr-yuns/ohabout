@@ -2344,16 +2344,10 @@ export class Orchestrator extends EventEmitter {
    * 빈 폴더에서 안전 실행으로, 권한 요청은 모두 거절하고 기록·세션을 남기지 않아요(게임 심판과 같은 방식). 답은 비밀값 검사를 거치고, 가리지 못하면 돌려주지 않아요.
    */
   async runAsk(platform, { prompt, system, signal }) {
-    if (!(isChatPlatform(platform) || isAcpPlatform(platform)) || !this.localAgentAllowed(platform)) throw Object.assign(friendly('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
+    // Claude·Codex 만: 도구를 막아 둔 실행이라야 해서, 자동으로 쓰는 도구를 확인할 수 없는 ACP 에이전트는 쓰지 않아요.
+    if ((platform !== 'claude' && platform !== 'codex') || !this.localAgentAllowed(platform) || typeof this.runners[platform] !== 'function') throw Object.assign(friendly('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
     mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
-    let r;
-    if (isAcpPlatform(platform)) {
-      if (!this.runners.acp) throw Object.assign(friendly('이 Mac에서 이 에이전트를 사용할 수 없어요.'), { code: 'noagent' });
-      r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', signal });
-    } else {
-      if (typeof this.runners[platform] !== 'function') throw Object.assign(friendly('이 Mac에서 이 에이전트를 사용할 수 없어요.'), { code: 'noagent' });
-      r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
-    }
+    const r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
     const out = this.screenOut(r?.text);
     if (out.withheld) {
       appLog.warn('ai', `AI에게 묻기: 답에 가리지 못한 비밀값 모양이 있어 보여 주지 않았어요 (${out.kinds.join(', ')})`);

@@ -2470,6 +2470,7 @@ async function endSession({ park = false } = {}) {
 }
 // 지금 계정을 세워 둡니다: 열쇠를 그 계정의 파일에 잠가 두고(안전하게 둘 수 없으면 전환하지 않음) 로그아웃 없이 세션을 닫습니다.
 async function parkSession() {
+  abortAsks();
   const me = orchestrator.me;
   const token = store.get('token');
   if (!me || !token || !sessionBase || !vault.unlocked || !vault.me) return;
@@ -2632,6 +2633,7 @@ handle('local:wipe', async () => {
 });
 // 열려 있는 계정의 도는 일·메모리·자료를 멈추고 지웁니다(다시 열거나 다시 받지 않음). 이 Mac 에서 내 자료 지우기와 계정 삭제가 같이 씁니다.
 async function wipeLiveAccount() {
+  abortAsks();
   reviewDrafts.drop();
   closeTerminals();
   for (const roomId of [...orchestrator.jobs.keys()]) orchestrator.cancel(roomId);
@@ -3867,37 +3869,53 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
 // 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
 const askRuns = new Map(); // askId → { ac, sender }
 const ASK_RUN_MS = 3 * 60e3;
+const ASK_MAX_RUNS = 2; // 동시에 돌 수 있는 묻기
+// 묻기는 도구를 막아 둔 Claude·Codex 만 씁니다(ACP 에이전트는 자동으로 쓰는 네트워크 도구가 있는지 이 앱이 확인할 수 없어 쓰지 않아요).
+const ASK_MAKERS = { claude: 'Anthropic', codex: 'OpenAI' };
 const askAgent = () => {
   const ai = defaultAiOf(prefsNow());
-  return ai && ai !== 'none' && (isChatPlatform(ai) || isAcpPlatform(ai)) && localAgentAllowed(ai) ? { id: ai, name: shortAiName(ai) || platformName(ai) } : null;
+  return ai === 'claude' || ai === 'codex' ? (localAgentAllowed(ai) ? { id: ai, name: shortAiName(ai) || platformName(ai), maker: ASK_MAKERS[ai] } : null) : null;
 };
+// 계정을 바꾸거나 이 Mac 의 내 자료를 지울 때: 돌고 있는 묻기를 모두 멈추고 비워요(답이 다른 계정 화면에 가지 않게).
+function abortAsks() {
+  for (const run of askRuns.values()) run.ac.abort('stopped');
+  askRuns.clear();
+}
 handle('ask:status', () => {
   needUser();
   const p = prefsNow();
-  return { enabled: p.askAi !== false, noticed: p.askAiNoticed === true, agent: askAgent() };
+  const agent = askAgent();
+  // noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내)
+  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent };
 });
 handle('ask:start', (e, raw) => {
   needUser();
   if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 물어봐 주세요.');
   const req = askRequest(raw);
-  if (prefsNow().askAi === false) throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' });
+  const prefs = prefsNow();
+  if (prefs.askAi === false) throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' });
   const agent = askAgent();
   if (!agent) throw Object.assign(new Error('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
+  if (prefs.askAiNoticed !== agent.id) throw Object.assign(new Error('처음 묻기 전의 안내를 먼저 확인해 주세요.'), { code: 'notice' });
+  if (askRuns.size >= ASK_MAX_RUNS) throw Object.assign(new Error('이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.'), { code: 'busy' });
   const id = randomUUID();
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort('timeout'), ASK_RUN_MS);
   askRuns.set(id, { ac, sender: e.sender });
-  const emit = (payload) => { if (!e.sender.isDestroyed()) e.sender.send('ask:event', { id, ...payload }); };
+  const emit = (payload) => { if (!ac.signal.aborted || ac.signal.reason === 'timeout') if (!e.sender.isDestroyed()) e.sender.send('ask:event', { id, ...payload }); };
   appLog.info('ask', `AI에게 묻기 시작 (${req.turns.length ? '이어서' : '처음'})`);
-  answerAsk({ index: search, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal,
+  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지를 읽지 않아요. 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
+  const skip = req.spaceId === null ? new Set([...search.rooms.keys()].filter((roomId) => roomStates.get(roomId)?.dm)) : null;
+  const screen = (text) => { const out = orchestrator.screenOut(text); return out.withheld ? null : out.text; };
+  answerAsk({ index: search, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal, skip, screen,
     run: (o) => orchestrator.runAsk(agent.id, o) })
-    .then((r) => { if (!ac.signal.aborted) emit({ state: 'answer', text: r.text, refs: r.refs, sent: r.sent }); })
+    .then((r) => emit({ state: 'answer', text: r.text, refs: r.refs, sent: r.sent, scope: req.spaceId === null ? 'all' : 'space' }))
     .catch((err) => {
       if (ac.signal.aborted && ac.signal.reason !== 'timeout') return;
       appLog.warn('ask', `AI에게 묻기 실패: ${err?.code || 'error'}`);
       emit({ state: 'error', code: ac.signal.reason === 'timeout' ? 'timeout' : err?.code || 'error', message: ac.signal.reason === 'timeout' ? '답이 너무 오래 걸려 멈췄어요.' : err?.friendly ? err.message : '' });
     })
-    .finally(() => { clearTimeout(timer); askRuns.delete(id); });
+    .finally(() => { clearTimeout(timer); if (askRuns.get(id)?.ac === ac) askRuns.delete(id); });
   return { id, agent };
 }, { sender: true });
 handle('ask:stop', (rawId) => {
@@ -4961,7 +4979,7 @@ const prefsNow = () => {
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: false, aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
 };
 handle('prefs:get', () => prefsNow());
 handle('prefs:defaultWorkFolder', () => { needUser(); return defaultWorkFolderNow(); });

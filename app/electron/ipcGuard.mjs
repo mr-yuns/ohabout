@@ -295,8 +295,8 @@ export function quotesInput(opts) {
 }
 
 // 예전 실험실 키(labBookmarks·labCompact·labPopout·labRewrite)는 더 받지 않습니다(북마크·방 별도 창·AI 문장 다듬기는 늘 켜진 정식 기능, 대화 간격은 compactChat).
-// askAi: ⌘K 의 AI에게 묻기(기본 켜짐) · askAiNoticed: 처음 쓸 때의 안내를 본 적 있음(이 Mac 만). remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
-const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy', 'askAi', 'askAiNoticed'];
+// askAi: ⌘K 의 AI에게 묻기(기본 켜짐) · askAiNoticed: 처음 쓸 때의 안내를 본 에이전트 id(이 Mac 만, 기본 에이전트가 바뀌면 다시 안내). remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
+const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy', 'askAi'];
 /**
  * 없앤 설정 키(3a-2): 흐름 작업이 작업 공간으로 옮겨 가며 "ACP 에이전트로 남의 글 다루기" 스위치를 없앴어요. 옛 설정 파일에 남은 값은 읽을 때 버려요(prefsNow·시작 때 한 번 지움).
  */
@@ -349,6 +349,7 @@ export function cleanPrefs(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return out;
   for (const key of BOOL_PREFS) if (typeof patch[key] === 'boolean') out[key] = patch[key];
   if (DEFAULT_AI_VALUES.includes(patch.defaultAi)) out.defaultAi = patch.defaultAi;
+  if (typeof patch.askAiNoticed === 'string' && patch.askAiNoticed.length <= 40) out.askAiNoticed = patch.askAiNoticed;
   // 즐겨찾기한 사람(사용자 번호 목록, 중복·잘못된 값은 버림)
   if (Array.isArray(patch.favoritePeople)) out.favoritePeople = [...new Set(patch.favoritePeople.filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
   // 대화 그룹(칩)과 고른 칩

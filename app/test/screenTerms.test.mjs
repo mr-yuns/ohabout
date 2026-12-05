@@ -234,6 +234,7 @@ const AI_EXCEPTIONS = new Map([
   ['src/dialogs/AskPanel.jsx', /AI에게 묻기/],
   ['src/dialogs/Settings.jsx', /AI에게 묻기/],
   ['src/App.jsx', /AI에게 물은 답/],
+  ['src/lib/askHandoff.js', /AI에게 묻기/],
   ['../mobile/src/ui/Search.jsx', /AI에게 묻기/],
 ]);
 const aiHits = (file, src) => noComments(src).split('\n').flatMap((line, i) => {
