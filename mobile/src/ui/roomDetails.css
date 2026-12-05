@@ -55,3 +55,19 @@
 .member-ai-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .member-ai-dot.online { background: var(--ok); }
 .room-details-bot .sheet-note { margin: 0 .35rem .4rem; text-align: left; }
+
+/* 초대하기 시트(RoomInvite.jsx) */
+.invite-head { min-width: 0; flex: 1; }
+.invite-sub { margin: 2px 0 0; color: var(--sub); font-size: var(--fs-md); }
+.invite-link-row { margin: 12px 0 0; border-radius: var(--r-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.invite-foot { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px calc(-1 * var(--gut)) 0; padding: 12px var(--gut) calc(12px + var(--bottom)); border-top: .5px solid var(--sep); background: var(--surface); color: var(--sub); font-size: var(--fs-base); }
+.invite-pane { display: flex; flex-direction: column; gap: 12px; }
+.invite-back { align-self: flex-start; gap: 2px; }
+.invite-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-md); color: var(--sub); }
+.invite-field input { min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: 16px; }
+.invite-h { margin: 8px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.invite-links { margin: 0; padding: 0; list-style: none; }
+.invite-link { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: .5px solid var(--sep); }
+.invite-link-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.invite-link-mail { font-size: var(--fs-base); overflow-wrap: anywhere; }
+.invite-link-text small { color: var(--sub); font-size: var(--fs-sm); }
