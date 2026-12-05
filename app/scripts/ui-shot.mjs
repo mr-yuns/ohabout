@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from './shotWorld.mjs';
+import { seedSettingsExtras } from './shotExtras.mjs';
 
 const args = process.argv.slice(2);
 const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '', world: '', env: '' };
@@ -42,7 +43,7 @@ const SETTLE = 450;
 const password = randomUUID();
 const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜(shotWorld 의 NOW)에서 이어서 흐름
 // 임시 서버 설정(예: 계정 삭제를 켠 서버 화면). 서비스 봇은 켜 둠(ROOM_SERVICE_BOTS 와 같은 표지).
-const h = await createHarness({ prefix: 'ohabout-ui-shot-', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
+const h = await createHarness({ prefix: 'ohabout-ui-shot-', allowedDomain: 'example.com', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
 
 // 견본 자료 중 내 메모와 화면 시계: 화면(렌더러)의 roomBridge 로 넣어서 앱이 직접 잠가 보냅니다. 나머지(사람·채널·메시지)는 shotWorld.mjs 가 서버에 넣어요.
 const SEED = `(async () => {
@@ -115,6 +116,7 @@ try {
   await h.writeFakes({ sessions: !opt.world || opt.world === 'nowait' || opt.world === 'idle' }); // idle 은 nowait 와 같은 뜻(작업 목록은 있고 승인·질문 대기는 없음)
   await h.startServer();
   const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
+  if (opt.world !== 'empty') console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: h.server.db })));
   fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   // --env KEY=VAL,KEY=VAL: 앱 프로세스에 더 넘길 환경 값(예: ROOM_FAKE_ASK=hang 지어낸 에이전트가 답하지 않고 기다림)

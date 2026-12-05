@@ -114,7 +114,7 @@ test('9 주 창이 없으면 메인이 message.created 를 직접 판단(화면�
   // 방 상태: 방 목록 응답과 room.prefs 로 기억
   const states = new RoomStates();
   states.replace([{ id: 7, title: '배포', joined: true, muted: false, unread: 3 }, { id: 'x' }]);
-  assert.deepEqual(states.get(7), { id: 7, title: '배포', joined: true, muted: false, archived: false, dm: false });
+  assert.deepEqual(states.get(7), { id: 7, title: '배포', joined: true, muted: false, mute: 'on', archived: false, dm: false });
   states.replace([{ id: 9, title: '이동료', kind: 'dm', dm: { id: 2 }, joined: true }]);
   assert.equal(states.get(9).dm, true, '화면 글의 방 종류(다이렉트 메시지)');
   states.replace([{ id: 7, title: '배포', joined: true, muted: false, unread: 3 }]);

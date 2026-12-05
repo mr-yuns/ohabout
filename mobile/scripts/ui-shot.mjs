@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { createRoomServer } from '../../server/src/server.js';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
+import { seedSettingsExtras } from '../../app/scripts/shotExtras.mjs';
 
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SETTLE = 450;
@@ -157,7 +158,7 @@ try {
   const extra = opt['server-options'] ? JSON.parse(opt['server-options']) : {};
   if (extra.mailer) extra.mailer = { ...extra.mailer, send: async () => {} };
   const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜에서 이어서 흐름
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, ...extra });
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.com', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, ...extra });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {
@@ -318,6 +319,7 @@ const steps = async (list) => {
   // 4) 견본 자료를 서버에 넣고(사람마다 따로 가입·로그인), 나주인 계정으로 로그인 → 화면 자료(메모)
   const password = randomUUID();
   const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
+  if (opt.world !== 'empty') console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
   fixSvcRuns(room.db);
   // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
   room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();

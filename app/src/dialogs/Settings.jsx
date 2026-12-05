@@ -1037,6 +1037,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
           <div className="set-row">
             <div>
               <b>가입할 때 관리자 승인 받기</b>
+              {settings.signupApproval && !settings.publicMode && <p className="set-row-desc">켜 두면 관리자가 승인해야 들어올 수 있어요.</p>}
               {/* 승인을 끈 동안 생기는 위험은 말풍선이 아니라 늘 보이게 */}
               {!settings.signupApproval && <p className="hint warn">{`@${settings.allowedDomain} 이메일이면 승인 없이 가입돼요.`}</p>}
               {settings.publicMode && <p className="hint">인터넷에 열린 서버라 끌 수 없어요.</p>}
@@ -1047,6 +1048,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
             <div className="set-row">
               <div>
                 <b>질문 조사 때 채널의 최근 메시지 참고 허용</b>
+                <p className="set-row-desc">끄면 어느 채널도 질문 조사 때 최근 메시지를 참고하지 않아요. 채널마다 따로 켜야 동작해요.</p>
               </div>
               <Toggle checked={settings.questionContextAllowed} onChange={setContextAllowed} label="질문 조사 때 채널의 최근 메시지 참고 허용" />
             </div>
@@ -1377,7 +1379,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     ...(user.isAdmin ? [{ id: 'users', group: '회사와 관리', admin: true, label: '사용자 관리', icon: <Icon.People size={16} />, keys: '사용자 승인 사용 중지 관리자 임시 비밀번호 감사 기록 서버 상태' }, { id: 'feedback', group: '회사와 관리', admin: true, label: '개선 요청', icon: <Icon.Megaphone size={16} />, keys: '의견 개선 요청' }] : []),
     ...(user.isAdmin && user.moderationReports === true ? [{ id: 'moderation', group: '회사와 관리', admin: true, label: '신고 관리', icon: <Icon.Shield size={16} />, keys: '신고 처리' }] : []),
     ...(user.userBlocks === true ? [{ id: 'blocked', group: '개인정보와 안전', label: '차단한 사용자', icon: <Icon.Lock size={16} />, keys: '차단 해제' }] : []),
-    ...(user.moderationReports === true ? [{ id: 'reports', group: '개인정보와 안전', label: '내 신고', icon: <Icon.Shield size={16} />, keys: '신고 기록' }] : []),
+    ...(user.moderationReports === true ? [{ id: 'reports', group: '개인정보와 안전', label: '내 신고', icon: <Icon.Flag size={16} />, keys: '신고 기록' }] : []),
     { id: 'about', group: '앱', label: '앱 정보', icon: <Icon.Info size={16} />, keys: `버전 ${onWhatsNew ? '릴리스 노트 새 소식 ' : ''}고객 지원 개인정보처리방침 이용약관 이 Mac 자료 삭제` },
   ];
   const [query, setQuery] = useState('');
@@ -1420,6 +1422,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
         <div className="set-toolbar" aria-hidden="true" />
         <div className="set-body">
           <span className="set-tile" aria-hidden="true">{tabs.find((t) => t.id === tab)?.icon}</span>
+          {tabs.find((t) => t.id === tab)?.admin && <span className="set-adminpill"><Icon.Shield size={11} />관리자에게만 보여요</span>}
           {/* 계정 탭은 다른 탭으로 옮겨도 내려가지 않게 숨겨 둡니다(저장하지 않은 프로필이 사라지지 않게). */}
           <div className="set-pane" hidden={tab !== 'account'}><Account user={user} onUser={onUser} onLogout={onLogout} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
