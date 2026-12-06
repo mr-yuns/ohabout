@@ -610,11 +610,11 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   const others = botOthersOf(null, prefs.bot, prefs.gameReferee) !== 'off';
   const setOthers = (v) => {
     // 바꾼 칸만 보내요. 기본 플랫폼(platform)은 PUT /api/me/bot 으로만 바뀌고, 이 경로로 보낸 사본은 서버가 지금 값으로 채워 돌려줘요.
-    const next = { others: v ? 'members' : 'off', chain: chainOn && v };
+    const next = { others: v ? 'members' : 'off', chain: chainOn };
     onPrefs({ bot: next, ...pairedSettings('bot', next, prefs) }); // 옛 앱이 읽는 게임 심판 허용도 함께 맞춰요
   };
-  // 봇끼리 서로 부르기(기본 꺼짐): 켜면 내 봇이 부름받은 답에서 다른 구성원의 봇을 부를 수 있어요. 서버가 글쓴이의 이 값을 확인하고 깊이·폭 제한을 강제해요.
-  const chainOn = prefs.bot?.chain === true;
+  // 봇끼리 서로 부르기의 기본값(기본 켜짐): 새 채널의 처음 값이에요. 이미 있는 채널은 채널 정보에서 따로 정해요.
+  const chainOn = prefs.bot?.chain !== false;
   const setChain = (v) => onPrefs({ bot: { others: others ? 'members' : 'off', chain: v } });
   const defaultName = bot?.defaultName || defaultBotName(user?.name);
   const people = usage?.people || [];
@@ -687,8 +687,8 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
           <Toggle checked={others} onChange={setOthers} label={BOT_OTHERS} />
         </div>
         <div className="set-row">
-          <SetTitle title="봇끼리 서로 부르기" desc="켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요." />
-          <Toggle checked={chainOn && others} disabled={!others} onChange={setChain} label="봇끼리 서로 부르기" />
+          <SetTitle title="봇끼리 서로 부르기" desc="새 채널에서 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있게 해요. 채널마다 채널 정보에서 바꿀 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요." />
+          <Toggle checked={chainOn} disabled={!others} onChange={setChain} label="봇끼리 서로 부르기" />
         </div>
       </div>
       {supported && (

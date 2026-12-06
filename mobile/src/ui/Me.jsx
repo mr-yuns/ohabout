@@ -90,7 +90,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
     }
   };
   const others = botOthersOf(null, shared?.bot, shared?.gameReferee) !== 'off';
-  const chainOn = shared?.bot?.chain === true; // 봇끼리 서로 부르기(기본 꺼짐, Mac 과 같은 설정)
+  const chainOn = shared?.bot?.chain !== false; // 봇끼리 서로 부르기의 기본값(새 채널의 처음 값, 기본 켜짐, Mac 과 같은 설정)
   // 봇 기본 플랫폼(Mac 설정 › 봇 › 기본 플랫폼과 같은 값, 3.5): 고정하지 않은 대화도 함께 바뀌어요. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
   const [platformOpen, setPlatformOpen] = useState(false);
   const platform = bot?.platform ?? shared?.bot?.platform ?? '';
@@ -139,8 +139,8 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       ) : null}
       <Section title="다른 사람의 호출" footer="Mac과 같은 설정이에요. 채널·다이렉트 메시지마다 그 정보 화면에서 따로 정할 수 있어요.">
         <Switch checked={others} disabled={!onShared} label={BOT_OTHERS} hint={BOT_OTHERS_HELP}
-          onChange={(v) => onShared?.('bot', { others: v ? 'members' : 'off', chain: chainOn && v })} />{/* 기본 플랫폼은 PUT /api/me/bot 으로만 바뀜 */}
-        <Switch checked={chainOn && others} disabled={!onShared || !others} label="봇끼리 서로 부르기" hint="켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요."
+          onChange={(v) => onShared?.('bot', { others: v ? 'members' : 'off', chain: chainOn })} />{/* 기본 플랫폼은 PUT /api/me/bot 으로만 바뀜 */}
+        <Switch checked={chainOn} disabled={!onShared || !others} label="봇끼리 서로 부르기" hint="새 채널에서 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있게 해요. 채널마다 채널 정보에서 바꿀 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요."
           onChange={(v) => onShared?.('bot', { others: others ? 'members' : 'off', chain: v })} />
       </Section>
       {supported ? (

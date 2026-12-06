@@ -3627,12 +3627,10 @@ export function createRoomServer({
     if (!chain) throw new HttpError(400, 'ai_mention_chain', '봇은 부름받은 답에서만 다른 봇을 부를 수 있어요.');
     const byId = new Map(members.map((m) => [m.user_id, m]));
     const ids = [], skipped = [];
-    // 내 봇이 다른 봇을 부르려면 내가 설정 › 봇의 "봇끼리 서로 부르기"를 켜 둬야 해요(기본 꺼짐). 서버가 여기서 강제해요.
-    const callerChainOn = cleanBot(settingOf(callerId, 'bot')).chain === true;
     for (const id of [...new Set(raw)].slice(0, 10)) {
       const m = byId.get(id);
       if (!m || id === callerId || m.user_status !== 'active' || !inSpace(room.space_id, id) || !m.ai || m.ai === 'none') continue;
-      const why = !callerChainOn ? 'caller_off' : !room?.bot_chain ? 'chain_off' : botOthersOffOf(m) ? 'others_off' : effectiveAiMentionStatus(id, room.id, m.ai) === 'offline' ? 'offline'
+      const why = !room?.bot_chain ? 'chain_off' : botOthersOffOf(m) ? 'others_off' : effectiveAiMentionStatus(id, room.id, m.ai) === 'offline' ? 'offline'
         : !chainReadyOf(id, room.id, m.ai) ? 'old_app' : ids.length >= BOT_FANOUT_MAX ? 'fanout' : '';
       if (why) skipped.push({ userId: id, why }); else ids.push(id);
     }
@@ -6694,6 +6692,8 @@ export function createRoomServer({
       if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 맞지 않아요.');
       const res = q.insertRoomIn.run(title, clean(b.description, LIMITS.desc), kind, visibility, kind === 'feature' ? stages[0].id : null, JSON.stringify(stages), user.id, t, t, space.id, kind === 'feature' && b.flow !== false ? 1 : 0, t);
       const roomId = Number(res.lastInsertRowid);
+      // 봇끼리 서로 부르기는 채널마다 정하는 값(rooms.bot_chain, 기본 켜짐)이고, 설정 › 봇의 bot.chain 은 새 채널의 처음 값이에요. 이미 있는 채널은 건드리지 않아요.
+      if (cleanBot(settingOf(user.id, 'bot')).chain === false) q.setBotChain.run(0, t, roomId);
       // 만든 사람은 이 방의 AI를 정한 것으로 둡니다. 기본 AI를 아직 고르지 않은 앱은 chosen: false 를 보내, 고른 뒤 방을 열 때 맞출 수 있게 합니다.
       setMember(roomId, user.id, clean(b.role, LIMITS.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
       // 새 대화를 만든 사람의 봇 플랫폼은 기본 플랫폼으로 시작해요(기본 따르기). 앱이 pinned: true 로 보내면 고정해요.
