@@ -1143,19 +1143,22 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
 // onAgentList: 에이전트 화면 안에서 목록을 여는 단추(기존 대화 열기 등)가 둘째 칸을 에이전트 목록으로 바꿀 때.
 const agentDrag = (source) => source.dataset.dragKind === 'agent';
 
-export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, connNote, connStrip = '', onReconnect, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultAi = '', defaultFolder = '', usageWarnAt, draftKeyOf, lastAiScope = '', onOpenAi, onSettings, onToast, deskCovered = false }) {
+export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, connNote, connStrip = '', onReconnect, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultAi = '', defaultFolder = '', usageWarnAt, draftKeyOf, lastAiScope = '', onOpenAi, onSettings, onToast, deskCovered = false }) {
   const desk = useContext(TerminalContext);
   const [data, setData] = useState(memo.list);
   const [check, setCheck] = useState(memo.check);
   // 목록 열림·닫힘은 대화 화면과 같은 값 하나(App 의 listOpenPref)를 따릅니다. 좁은 창에서 겹쳐 여닫는 것만 이 화면 안에서 따로 둡니다.
   const [listOpen, setListOpenState] = useState(listOpenPref);
-  const [narrow, setNarrow] = useState(false);
+  const inSlot = listSlot !== undefined;
+  const [narrowSelf, setNarrow] = useState(false);
+  const narrow = inSlot ? !!slotNarrow : narrowSelf; // 둘째 칸 자리가 있으면 창 너비로 정하는 App 의 판단(slotNarrow)을 따라요
   const narrowRef = useRef(false);
   narrowRef.current = narrow;
   // 좁은 창에서 넓은 창으로 돌아오면 저장해 둔 목록 접기 설정으로(좁은 창에서 저절로 닫힌 것을 이어 가지 않게).
   const wasNarrow = useRef(false);
   useEffect(() => {
     if (wasNarrow.current && !narrow) setListOpenState(listOpenPref);
+    else if (!wasNarrow.current && narrow) setListOpenState(false); // 좁아지면 목록은 접어 두고 단추로 겹쳐 열어요
     wasNarrow.current = narrow;
   }, [narrow]); // eslint-disable-line react-hooks/exhaustive-deps
   // 대화 화면에서 목록을 여닫으면 이 화면도 같은 상태로(좁은 창이면 넓어질 때 위에서 맞춤).
@@ -1188,7 +1191,6 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const [listMotion, endListMotion] = useListMotion(listOpen, !narrow && (active || (!!listSlot && listShown)));
   // 에이전트 화면 안에서 목록을 열 때: 둘째 칸이 채팅 목록이면 에이전트 목록으로 바꾼 뒤 펼쳐요.
   const showList = () => { onAgentList?.(); setListOpen(true); };
-  const inSlot = listSlot !== undefined;
   // 목록 찾기 칸: 둘째 칸 자리(portal)는 목록을 바꾼 다음 렌더에야 생겨서, 두 프레임 뒤 문서에서 찾아요.
   const focusListFind = () => requestAnimationFrame(() => requestAnimationFrame(() => (document.querySelector('.app > .list-slot .solo-find input') || root.current?.querySelector('.solo-find input'))?.focus()));
   // 둘째 칸 접기·펼치기 단추는 App 에 하나만 있으므로, 목록 열림 상태를 알리고 그 단추가 부를 토글을 내어 줍니다.
@@ -1559,7 +1561,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
           {onSettings && <button type="button" className="btn sm" onClick={onSettings}>에이전트 연결</button>}
         </div>}
         <div className={`solo-body${listOpen ? '' : ' list-closed'}${narrow ? ' narrow' : ''}${listMotion ? ' list-moving' : ''}${inSlot ? ' slotted' : ''}`}>
-          {listOpen && narrow && <div className="solo-scrim" onMouseDown={(e) => { if (!menuDismissedBy(e.nativeEvent)) setListOpen(false); }} />}
+          {listOpen && narrow && !inSlot && <div className="solo-scrim" onMouseDown={(e) => { if (!menuDismissedBy(e.nativeEvent)) setListOpen(false); }} />}
           {!inSlot && listEl}
           <SessionDesk paneMin={(tab) => (tab.kind === 'chat' ? soloPaneMin(!!infoOpenOf[tab.id]) : 0)} strip={connStrip ? <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} /> : null} work={work} rows={rows} activity={deskActivity} waiting={waiting} failed={failed} agents={connectedChat} listOpen={listOpen} onShowList={() => { showList(); focusListFind(); }} onNewChat={newChat}
           renderChat={(tab, focused, paneW, shown = focused) => rows.find(r => r.key === tab.id)?.channel?.workspace ? workspaceTab(tab, rows.find(r => r.key === tab.id).channel, focused) : <SoloView defaultFolder={defaultFolder} renderWorkspace={(channel) => workspaceTab(tab, channel, focused)} unreadJump={unreadJump?.key === tab.id ? unreadJump : null} obscured={narrow && listOpen} visible={shown && !deskCovered} skey={tab.id} row={rows.find(r => r.key === tab.id)} check={check} activity={activity[tab.id]}
@@ -1576,7 +1578,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
       {importAi && <AgentImport ai={importAi} home={data?.home} onClose={() => setImportAi('')} onToast={onToast}
         onOpen={(key) => { setImportAi(''); if (narrow) setListOpen(false); desk.activate?.(); desk.openChat(key); focusDeskInput(); load(); }} />}
       {ask && <Confirm title={ask.title} onClose={() => setAsk(null)} onConfirm={() => { const a = ask; setAsk(null); return run(a.action, a.rows, { after: a.after, req: a.req }); }} />}
-      {listSlot && listEl && createPortal(listEl, listSlot)}
+      {listSlot && listEl && createPortal(<>{narrow && listOpen && <div className="solo-scrim" onMouseDown={(e) => { if (!menuDismissedBy(e.nativeEvent)) setListOpen(false); }} />}{listEl}</>, listSlot)}
     </main>
   );
 }
