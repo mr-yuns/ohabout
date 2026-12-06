@@ -70,7 +70,7 @@ export function stampOf(m, next) {
 
 // botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 대화 정보에서 "기본값 따르기(켜짐)"처럼 보여요.
 // botPlatform: 봇 기본 플랫폼(설정 › 봇, 대화 정보의 "기본 따르기(…)"), onMemory: 이 대화의 방 기억 화면으로(대화 정보에서)
-export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, svcOn = false }) {
+export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, svcOn = false }) {
   // 이 방에 둔 서비스 봇과 진행 중인 실행(설계안 7.5·7.6): 진행 카드·멘션 후보·방 정보가 함께 써요(서버가 서비스 봇을 켠 계정만)
   const svcRoom = useRoomSvc(room, roomId, svcOn);
   const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
@@ -545,6 +545,17 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     onTurnChanged();
   };
 
+  // 북마크(나만 볼 수 있음): 글 번호만 이 폰에 저장하고, 알림 줄의 [보기]로 목록을 열어요.
+  const toggleBookmark = async (m) => {
+    const on = !room.bookmarks.has(roomId, m.id);
+    setMenuId(null);
+    try {
+      await room.bookmarks.set(roomId, m.id, on);
+      if (on) toast('북마크에 넣었어요.', '', 5000, onBookmarks ? { label: '보기', onClick: onBookmarks } : null);
+      else toast('북마크를 해제했어요.');
+    } catch (e) { toast(errorText(e), 'bad'); }
+  };
+
   const closeQuestion = async (m) => {
     try {
       await room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/close`, { expectedQuestionRev: m.bodyRev });
@@ -771,6 +782,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>답장(인용)</SheetAction> : null}
             {canAskBot && !menu.concealed && menu.kind !== 'system' ? <SheetAction icon="Bot" onClick={() => { askBot(menu); setMenuId(null); }}>{ASK_BOT}</SheetAction> : null}
             <SheetAction icon="Copy" onClick={async () => { const ok = await copyText(activityPlainText(menu.body || '')); toast(ok ? '복사했어요.' : '복사하지 못했어요.', ok ? '' : 'bad'); setMenuId(null); }}>본문 복사</SheetAction>
+            {room.bookmarks ? <SheetAction icon="Bookmark" onClick={() => toggleBookmark(menu)}>{room.bookmarks.has(roomId, menu.id) ? '북마크 해제' : '북마크'}</SheetAction> : null}
             {/* 수정은 보낸 지 5분 안의 사람 글만(서버 시각 기준), 삭제는 5분이 지나도 남습니다(Mac 과 같은 규칙). */}
             {mayEditOwnMessage(menu, changeScope) ? <SheetAction icon="Edit" onClick={() => chooseMessageChange('edit')}>수정</SheetAction> : null}
             {mayChangeOwnMessage(menu, changeScope) ? <SheetAction icon="Trash" danger onClick={() => chooseMessageChange('delete')}>삭제</SheetAction> : null}

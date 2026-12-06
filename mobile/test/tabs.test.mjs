@@ -36,7 +36,7 @@ test('첫 화면의 탭은 홈 · 채널 · DM · 에이전트 · 설정 순서(
       assert.equal(typeof ROUTES[name], 'function', `${name} 화면`);
     }
     assert.equal(ROUTES.newChat, undefined, '옛 새 대화 화면은 없음');
-    assert.deepEqual([ROUTES.decisions, ROUTES.questions], [undefined, undefined], '판정·질문은 알림 화면의 "내 차례"가 직접 그림(이동 경로가 없어 지움)');
+    for (const name of ['decisions', 'questions', 'bookmarks']) assert.equal(typeof ROUTES[name], 'function', `${name}: 알림 화면의 "목록으로 보기"로 들어가는 목록 화면`);
     assert.equal(ROUTES.settings, undefined, '설정은 탭이라 따로 쌓는 화면이 없음');
     const { default: Tabs, TABS } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
     assert.deepEqual(TABS.map((t) => t.label), ['홈', '채널', 'DM', '에이전트', '설정']);

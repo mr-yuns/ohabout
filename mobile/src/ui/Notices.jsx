@@ -1,6 +1,8 @@
-// 알림 화면(Activity.jsx)의 알림 묶음(이번에 받은 알림, 열쇠 확인 요청). 판정·질문은 Activity.jsx 의 "내 차례" 가 직접 그립니다.
+// 알림 화면(Activity.jsx)의 알림 묶음(이번에 받은 알림, 열쇠 확인 요청). 판정·질문은 Activity.jsx 의 "내 차례" 가 직접 그리고, 그 전체 목록 화면(판정·나에게 온 질문)은 이 파일의 TurnList 예요.
 import React from 'react';
-import { Icon, Section, haptic } from './parts.jsx';
+import { Busy, Empty, Header, Icon, Section, errorText, haptic } from './parts.jsx';
+import { dueInfo } from '@app/lib/myTurn.js';
+import { clock } from '@app/lib/format.js';
 import { gameName } from '@core/games/index.mjs';
 import { senderSubject } from '@core/botName.mjs';
 import { FLOW_START_TEXT } from '@core/flowStart.mjs';
@@ -67,4 +69,123 @@ export function NoticeSections({ room, rooms = [], asks, toast }) {
       ))}
     </Section>
   ) : null;
+}
+
+const TURN_TEXT = {
+  decision: { title: '판정', count: (n) => `${n}건 기다림`, icon: 'CheckAll', chipIcon: 'Check', chip: '판정', tone: 'warn', emptyTitle: '기다리는 판정이 없어요', emptyText: '누군가 내 판정을 요청하면 여기에 모여요. 판정은 그 글을 열어 확정·조건부·반려로 해요.' },
+  question: { title: '나에게 온 질문', count: (n) => `${n}건`, icon: 'Question', chipIcon: 'Question', chip: '질문', tone: 'accent', emptyTitle: '답할 질문이 없어요', emptyText: '채널이나 다이렉트 메시지에서 누군가 나에게 질문하면 여기에 모여요.' },
+};
+
+/** 알림 화면 맨 아래 "목록으로 보기": 판정·나에게 온 질문 전체 목록으로 가는 길 */
+export function TurnEntry({ decisions, questions, onOpen }) {
+  const rows = [['decision', decisions, '기다리는 판정이 없어요'], ['question', questions, '답할 질문이 없어요']];
+  return (
+    <Section title="목록으로 보기">
+      {rows.map(([kind, n, none]) => (
+        <button key={kind} type="button" className="note-row tap" onClick={() => { haptic('tap'); onOpen(kind); }}>
+          <KindIcon icon={TURN_TEXT[kind].icon} tone={TURN_TEXT[kind].tone} />
+          <span className="note-text">
+            <span className="note-title">{TURN_TEXT[kind].title}</span>
+            <span className="note-sub">{n ? TURN_TEXT[kind].count(n) : none}</span>
+          </span>
+          <Icon.Right size={14} className="note-go" />
+        </button>
+      ))}
+    </Section>
+  );
+}
+
+/**
+ * 판정 목록·나에게 온 질문 목록(알림 화면의 "목록으로 보기"). 내 차례 자료(c.turn)를 그대로 쓰는 한 장짜리 화면이에요.
+ * 판정은 그 글을 열어 확정·조건부·반려로 하고, 질문은 직접 답하거나 답하지 않기로 닫아요(조사는 내 Mac 이 해요).
+ */
+export function TurnList({ c, kind }) {
+  const T = TURN_TEXT[kind];
+  const question = kind === 'question';
+  const items = question ? c.turn.list.questions : c.turn.list.decisions;
+  const Glyph = Icon[T.chipIcon];
+  const open = (item, answer = false) => c.openRoom(item.roomId, { focusId: item.messageId, ...(answer ? { threadId: item.messageId, answering: true } : {}) });
+  const close = async (item) => {
+    const { message } = await c.room.api('GET', `/api/rooms/${item.roomId}/messages/${item.messageId}`);
+    // 목록에 보이던 질문과 지금 질문이 같은지 견줘요(그 사이 고쳐졌으면 닫지 않고 다시 불러와요). 글을 못 받았으면 닫지 않아요.
+    const body = typeof message?.body === 'string' ? message.body.trim() : '';
+    if (!body || message.locked) throw new Error('질문을 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요.');
+    const shown = String(item.title || '').trim();
+    if (shown && !body.startsWith(shown) && body.split('\n')[0].trim() !== shown) {
+      c.toast('질문이 수정됐어요. 목록을 다시 불러왔어요.', 'bad');
+      c.loadTurn();
+      return;
+    }
+    await c.room.api('POST', `/api/rooms/${item.roomId}/messages/${item.messageId}/close`, { expectedQuestionRev: message?.bodyRev });
+    c.toast('답하지 않기로 했어요.');
+    c.loadTurn();
+  };
+  return (
+    <div className="screen">
+      <Header title={T.title} sub={items.length ? T.count(items.length) : ''} onBack={c.back} />
+      <div className="scroll grouped turn-list">
+        {question ? <p className="lead-note turn-lead"><Icon.Info size={16} />조사는 내 Mac의 작업 공간이 해요. Mac이 꺼져 있으면 폰에서 직접 답하거나 답하지 않기로 닫아 주세요(7일이 지난 질문은 Mac이 다시 집지 않아요).</p> : null}
+        {items.map((item) => {
+          const title = item.locked ? '메시지를 기다리는 중' : item.title || (question ? '질문' : '판정 요청');
+          const dm = c.rooms.some((r) => r.id === item.roomId && r.dm);
+          const sender = [item.roomTitle && (dm ? item.roomTitle : `# ${item.roomTitle}`), item.from || item.authorName].filter(Boolean).join(' · ');
+          const when = question ? clock(item.createdAt) : item.dueAt && dueInfo(item.dueAt) ? `기한 ${clock(item.dueAt)}` : '';
+          return (
+            <article key={`${kind}:${item.messageId}`} className="turn-card">
+              <div className="turn-card-head">
+                <span className={`kind-chip ${T.tone}`}><Glyph size={13} sw={1.9} />{T.chip}</span>
+                {when ? <time className="turn-when">{!question ? <Icon.Clock size={13} /> : null}{when}</time> : null}
+              </div>
+              <button type="button" className="turn-open" onClick={() => { haptic('tap'); open(item); }}>
+                <strong>{title}</strong>
+                <small>{sender}</small>
+                {!question ? <span className="turn-go">열어서 판정하기<Icon.Right size={14} /></span> : null}
+              </button>
+              {question ? (
+                <div className="turn-actions">
+                  <button type="button" className="btn primary" onClick={() => { haptic('tap'); open(item, true); }}><Icon.Reply size={16} /> 직접 답하기</button>
+                  <Busy className="btn" onClick={() => close(item)} onError={(e) => c.toast(errorText(e), 'bad')}>답하지 않기</Busy>
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+        {!items.length ? <Empty icon={T.icon} title={T.emptyTitle}>{T.emptyText}</Empty> : null}
+      </div>
+    </div>
+  );
+}
+
+/** 북마크 목록(나만 볼 수 있음): 글 번호만 이 폰에 있고 본문은 열 때 서버에서 받아 풀어요. 누르면 그 글로, 오른쪽 단추로 해제해요. */
+export function BookmarkList({ c }) {
+  const [items, setItems] = React.useState(null);
+  const [problem, setProblem] = React.useState('');
+  const load = React.useCallback(() => c.room.bookmarks.list().then((list) => { setProblem(''); setItems(list); }).catch((e) => { setProblem(errorText(e)); setItems((x) => x || []); }), [c.room]);
+  React.useEffect(() => { load(); }, [load]);
+  const remove = async (item) => {
+    try {
+      await c.room.bookmarks.set(item.roomId, item.messageId, false);
+      setItems((cur) => cur.filter((x) => x.roomId !== item.roomId || x.messageId !== item.messageId));
+      c.toast('북마크를 해제했어요.');
+    } catch (e) { c.toast(errorText(e), 'bad'); }
+  };
+  return (
+    <div className="screen">
+      <Header title="북마크" sub="나만 볼 수 있어요" onBack={c.back} />
+      <div className="scroll grouped turn-list">
+        {problem ? <p className="lead-note" role="alert"><Icon.Info size={16} />{problem} <button type="button" className="link-btn" onClick={load}>다시 시도</button></p> : null}
+        {items === null && !problem ? <p className="lead-note" role="status">불러오는 중…</p> : null}
+        {(items || []).map((item) => (
+          <article key={`${item.roomId}:${item.messageId}`} className="turn-card bookmark-card">
+            <button type="button" className="turn-open" disabled={item.unavailable} onClick={() => { haptic('tap'); c.openRoom(item.roomId, { focusId: item.messageId, ...(item.threadId ? { threadId: item.threadId } : {}) }); }}>
+              <small className="bookmark-head"><b>{item.roomTitle ? (item.dm ? item.roomTitle : `# ${item.roomTitle}`) : '이름 없는 채널'}</b>{item.unavailable ? '' : [item.svcName || item.authorName, item.createdAt ? clock(item.createdAt) : ''].filter(Boolean).map((t) => ` · ${t}`).join('')}</small>
+              <strong>{item.unavailable ? '삭제됐거나 지금 읽을 수 없는 메시지예요.' : item.body || '(내용 없음)'}</strong>
+            </button>
+            <button type="button" className="icon-btn bookmark-off" aria-label="북마크 해제" onClick={() => { haptic('tap'); remove(item); }}><Icon.Bookmark size={18} filled /></button>
+          </article>
+        ))}
+        {items && !items.length && !problem ? <Empty icon="Bookmark" title="북마크가 없어요">메시지를 길게 눌러 ‘북마크’를 고르면 여기에 모여요.</Empty> : null}
+      </div>
+    </div>
+  );
 }

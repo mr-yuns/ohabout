@@ -55,3 +55,28 @@
 .member-ai-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .member-ai-dot.online { background: var(--ok); }
 .room-details-bot .sheet-note { margin: 0 .35rem .4rem; text-align: left; }
+
+/* 초대하기 시트(RoomInvite.jsx) */
+.invite-head { min-width: 0; flex: 1; }
+.invite-sub { margin: 2px 0 0; color: var(--sub); font-size: var(--fs-md); }
+.invite-link-row { margin: 12px 0 0; border-radius: var(--r-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.invite-foot { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px calc(-1 * var(--gut)) 0; padding: 12px var(--gut) calc(12px + var(--bottom)); border-top: .5px solid var(--sep); background: var(--surface); color: var(--sub); font-size: var(--fs-base); }
+.invite-pane { display: flex; flex-direction: column; gap: 12px; }
+.invite-back { align-self: flex-start; gap: 2px; }
+.invite-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-md); color: var(--sub); }
+.invite-field input { min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: 16px; }
+.invite-h { margin: 8px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.invite-links { margin: 0; padding: 0; list-style: none; }
+.invite-link { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: .5px solid var(--sep); }
+.invite-link-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.invite-link-mail { font-size: var(--fs-base); overflow-wrap: anywhere; }
+.invite-link-text small { color: var(--sub); font-size: var(--fs-sm); }
+/* 초대하기는 정보 시트를 대신해 한 장 가득(아래 단추 줄이 시트 맨 아래에 붙음) */
+.sheet:has(.invite-head) { height: calc(100% - var(--top) - 12px); max-height: none; }
+.sheet:has(.invite-head) .sheet-items { flex: 1; }
+.sheet:has(.invite-head) .invite-foot { margin-top: auto; }
+.sheet:has(.invite-head) .sheet-items { display: flex; flex-direction: column; }
+/* 초대 사람 줄은 카드로 묶고 찾기 칸은 시트 폭을 채워요 */
+.sheet:has(.invite-head) .search { margin: 0 0 12px; width: 100%; }
+.sheet:has(.invite-head) .pick-rows { margin: 0; padding: 0; list-style: none; background: var(--chip); border-radius: var(--r-lg); overflow: hidden; }
+.sheet:has(.invite-head) .pick-box { max-height: none; overflow: visible; margin: 0; border: 0; background: transparent; }

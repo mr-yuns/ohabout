@@ -88,7 +88,7 @@ export function usePeople(room, spaceId, query = '') {
 }
 
 /** 사람 한 줄: 왼쪽 아바타는 따로 누르는 단추(프로필 보기), 나머지를 누르면 고르기·열기. */
-const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onProfile }) {
+const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onProfile, subOf = peopleSub }) {
   return (
     <li className="pick-li">
       <button type="button" className="pick-avatar" aria-label={`${u.name} 프로필 보기`} onClick={() => { haptic('tap'); onProfile(u); }}>
@@ -98,10 +98,10 @@ const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onP
         </span>
       </button>
       <button type="button" className="pick-body" role={checked === null ? undefined : 'checkbox'} aria-checked={checked === null ? undefined : checked}
-        aria-label={[u.name, isOnline ? '접속 중' : '', peopleSub(u, isOnline)].filter(Boolean).join(', ')} onClick={() => { haptic('select'); onPick(u); }}>
+        aria-label={[u.name, isOnline ? '접속 중' : '', subOf(u, isOnline)].filter(Boolean).join(', ')} onClick={() => { haptic('select'); onPick(u); }}>
         <span className="person-main" aria-hidden="true">
           <span className="person-name">{u.name}</span>
-          <span className="person-sub">{peopleSub(u, isOnline)}</span>
+          <span className="person-sub">{subOf(u, isOnline)}</span>
         </span>
         {checked === null ? null : <span className={`check${checked ? ' on' : ''}`} aria-hidden="true">{checked ? <Icon.Check size={14} sw={2.6} /> : null}</span>}
       </button>
@@ -110,11 +110,11 @@ const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onP
 });
 
 /** 검색 + 즐겨찾기 먼저 + 나머지 가나다 목록 */
-export function PickList({ people, query, onQuery, favorites, user, mode, picked = [], onPick, onProfile, boxed = false }) {
+export function PickList({ people, query, onQuery, favorites, user, mode, picked = [], onPick, onProfile, boxed = false, subOf = peopleSub }) {
   const { users, online, problem, load, lookupPending, lookupProblem, retryLookup } = people;
   const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, query), favorites, user.id), [users, query, favorites, user.id]);
   const has = new Set(picked.map((p) => p.id));
-  const row = (u) => <PickRow key={u.id} u={u} isOnline={online.has(u.id)} checked={mode === 'multi' ? has.has(u.id) : null} onPick={onPick} onProfile={onProfile} />;
+  const row = (u) => <PickRow key={u.id} u={u} isOnline={online.has(u.id)} checked={mode === 'multi' ? has.has(u.id) : null} onPick={onPick} onProfile={onProfile} subOf={subOf} />;
   return (
     <>
       <SearchField value={query} onChange={onQuery} placeholder="이름 · 직함 · 이메일 검색" autoFocus={mode === 'single'} />

@@ -3,7 +3,7 @@
 // 홈 대화(homeAi.chat)·채널 AI(channelAi.room)는 내 Mac의 AI를 쓰는 화면입니다(room.remote, docs/remote-ai.md).
 //   p: 화면에 넘긴 값(방 번호 등) · c: MobileApp 이 넘기는 공용 값(room·user·목록·내 차례·이동 함수 등)
 import React from 'react';
-import Tabs from './Tabs.jsx';
+import Tabs, { TabBar } from './Tabs.jsx';
 import { HomeUnread } from './Home.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
@@ -14,6 +14,7 @@ import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, Devic
 import { SoloChat } from './HomeAi.jsx';
 import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
+import { BookmarkList, TurnList } from './Notices.jsx';
 import { WorkspaceScreen } from './WorkspaceScreen.jsx';
 import { ApprovalsScreen } from './Approvals.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
@@ -37,6 +38,11 @@ export const ROUTES = {
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
   approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
+  // 알림 화면의 "목록으로 보기": 판정·나에게 온 질문 전체 목록
+  // 판정·질문 목록은 홈 탭에서 온 화면이라 아래 탭 막대(홈 선택)를 남겨요. 알림 화면은 탭 막대 없이 둬요.
+  decisions: (p, c) => <><TurnList c={c} kind="decision" /><TabBar tab="home" counts={c.counts} onTab={c.showTab} /></>,
+  questions: (p, c) => <><TurnList c={c} kind="question" /><TabBar tab="home" counts={c.counts} onTab={c.showTab} /></>,
+  bookmarks: (p, c) => <BookmarkList c={c} />,
   room: (p, c) => (
     <RoomScreen
       room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
@@ -44,13 +50,13 @@ export const ROUTES = {
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={() => c.go('channelAi.room', { roomId: p.roomId })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
-      svcOn={svcEnabled(c.user)}
+      svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')}
     />
   ),
   thread: (p, c) => (
     <RoomScreen
       room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
-      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)}
+      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')}
     />
   ),
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,
@@ -79,3 +85,10 @@ export const ROUTES = {
     <WorkspaceScreen room={c.room} roomId={p.roomId} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.me} toast={c.toast} onBack={c.back} />
   ),
 };
+
+// 설정에서 들어간 안쪽 화면(계정·테마·폰 알림·봇·비밀번호·기기·회사·차단·내 신고·앱 정보 등)에도 아래 탭 막대를 남겨요(설정 탭이 선택된 채).
+for (const name of Object.keys(ROUTES)) {
+  if (name !== 'org' && !name.startsWith('settings.')) continue;
+  const render = ROUTES[name];
+  ROUTES[name] = (p, c) => <>{render(p, c)}<TabBar tab="settings" counts={c.counts} onTab={c.showTab} /></>;
+}
