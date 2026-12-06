@@ -568,7 +568,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
         const text = v ? cfgName(s, v) : '기본값';
         return (
           <Tip key={s.id} text={`${s.name}: ${v ? cfgName(s, v) : followLabel(agentName)}`} className="picker-tip cfg-tip">{(id) => (
-            <button type="button" className="picker cfg-picker" aria-haspopup="menu" aria-expanded={cfgMenu?.id === s.id} aria-describedby={id} disabled={!info} onClick={(e) => setCfgMenu({ id: s.id, anchor: e.currentTarget })}>
+            <button type="button" className="picker cfg-picker" aria-label={`${s.name}: ${text}`} aria-haspopup="menu" aria-expanded={cfgMenu?.id === s.id} aria-describedby={id} disabled={!info} onClick={(e) => setCfgMenu({ id: s.id, anchor: e.currentTarget })}>
               <Icon.Layers size={13} /><span className="picker-text">{text}</span><Icon.Down size={12} />
             </button>
           )}</Tip>

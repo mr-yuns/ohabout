@@ -535,4 +535,4 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .solo-chat .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 20px; }
 .solo-chat .ai-text.chat-prose li { padding-inline-start: 0; }
 .solo-chat .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: 0; padding-top: 0; border-top: 0; }
-.solo-chat .ai-text code { font: 12px var(--mono); background: var(--chip); color: inherit; padding: 1px 5px; border-radius: var(--r-key); }
+.solo-chat .ai-text code { font: var(--fs-sm) var(--mono); background: var(--chip); color: inherit; padding: 1px 5px; border-radius: var(--r-key); }

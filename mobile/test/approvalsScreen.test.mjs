@@ -12,11 +12,31 @@ test('승인 목록 화면이 띠·경로·알림 줄에 이어져 있어요', (
   assert.match(read('MobileApp.jsx'), /stack\.at\(-1\)\?\.kind !== 'approvals'/);
 });
 
-test('승인 목록 카드: 도구·계획 요청은 카드에서 바로 답하고 나머지는 열어서 답해요', () => {
+test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조사·폴더 밖·긴 내용·계획·도구가 아닌 것은 내용 시트에서 확정', async () => {
+  const { directAllow, approvalPreview } = await import('../src/ui/aiState.js');
+  const ok = { canRespond: true, kind: 'tool', tool: 'Bash', detail: 'npm test', context: { kind: 'chat' } };
+  assert.equal(directAllow(ok), true);
+  assert.equal(directAllow({ ...ok, context: { kind: 'question' } }), false, '질문 조사에서 나온 요청');
+  assert.equal(directAllow({ ...ok, outside: true }), false, '폴더 밖');
+  assert.equal(directAllow({ ...ok, detail: Array.from({ length: 40 }, (_, i) => `l${i}`).join('\n') }), false, '긴 내용');
+  assert.equal(directAllow({ ...ok, kind: 'plan' }), false, '계획');
+  assert.equal(directAllow({ ...ok, tool: 'ExitPlanMode' }), false);
+  assert.equal(directAllow({ ...ok, kind: 'botRun' }), false, '도구가 아닌 요청');
+  assert.equal(directAllow({ ...ok, canRespond: false }), false);
+  assert.equal(approvalPreview(ok), '$ npm test');
+  assert.equal(approvalPreview({ kind: 'plan', detail: '\n# 알림 화면 개편\n1. 나누기' }), '알림 화면 개편');
+  assert.equal(approvalPreview({ kind: 'tool', tool: 'Edit', summary: '‘a.js’ 파일에서 1줄을 넣어요 (1줄).' }), '‘a.js’ 파일에서 1줄을 넣어요.');
   const src = read('Approvals.jsx');
-  assert.match(src, /const quick = a\.canRespond && \(a\.kind === 'tool' \|\| a\.kind === 'plan'\);/);
-  assert.match(src, /\{plan \? '계속 계획' : '거절'\}/);
-  assert.match(src, /\{plan \? '승인하고 진행' : '한 번 허용'\}/);
+  assert.match(src, /const direct = directAllow\(a\);/);
+  assert.match(src, /: <button type="button" className="btn primary" onClick=\{open\}>\{plan \? '승인하고 진행' : '한 번 허용'\}<\/button>\}/);
+  assert.match(src, /기다리는 승인이 없어요/);
+});
+
+test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠 → 칩 줄', () => {
+  const home = read('HomeAi.jsx');
+  assert.match(home, /\{approvalStripText\(visibleApprovals\)\}/);
+  assert.ok(home.indexOf('className="task-approvals"') < home.indexOf('className="task-filters"'));
+  assert.ok(home.indexOf('<AgentSeg') < home.indexOf('className="task-approvals"'));
 });
 
 test('작업 줄 부제는 짧은 에이전트 이름', () => {

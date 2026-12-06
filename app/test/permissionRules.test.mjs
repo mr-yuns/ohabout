@@ -17,10 +17,10 @@ test('규칙 하나를 읽을 수 있는 말로', () => {
 
 test('Claude 제안 → 선택지: 처음 저장 위치는 Claude Code 가 준 곳, 고를 수 있는 곳은 이 세션만·이 프로젝트·내 설정', () => {
   const c = claudeRuleChoice([bash]);
-  assert.deepEqual(c, { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', dests: ['session', 'localSettings', 'userSettings'], dest: 'localSettings' });
+  assert.deepEqual(c, { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', code: true, dests: ['session', 'localSettings', 'userSettings'], dest: 'localSettings' });
   assert.deepEqual(['session', 'localSettings', 'userSettings'].map((d) => DEST_LABEL[d]), ['이 작업만', '이 프로젝트', '내 설정']);
   // 승인 방식 바꾸기(편집 자동 수락)만 있으면 저장 위치는 고르지 않음
-  assert.deepEqual(claudeRuleChoice([{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]), { label: '파일 편집', raw: '', dests: [], dest: '' });
+  assert.deepEqual(claudeRuleChoice([{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]), { label: '파일 편집', raw: '', code: false, dests: [], dest: '' });
   // 보일 수 없는 것: 없음, suppressAlwaysAllowRule, 거절 규칙만, 모든 권한 건너뛰기
   assert.equal(claudeRuleChoice([]), null);
   assert.equal(claudeRuleChoice(undefined), null);

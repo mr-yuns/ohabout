@@ -500,3 +500,16 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .room-tool-group .solo-term-btn:hover:not([aria-disabled]) { background: var(--hover); }
 .room-tool-group .solo-term-btn[aria-disabled] { color: var(--muted); cursor: not-allowed; }
 .room-tool-group .private-note.icon-btn { width: 28px; height: 28px; justify-content: center; border-radius: var(--r-sm); }
+
+/* 칩 띠 넘기기: 양 끝은 흐리고 넘길 곳이 있으면 ‹ › 단추가 떠요. 칩 위에 올리면 오른쪽 위에 + 로 바로 새 작업 */
+.solo-strip-vp { position: relative; flex: 1; min-width: 0; display: flex; }
+.solo-strip-vp > .solo-strip-sc { flex: 1; --fl: 0px; --fr: 18px; mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); scroll-behavior: smooth; }
+.solo-strip-sc.mid-l { --fl: 22px; }
+.solo-strip-sc.end { --fr: 0px; }
+.solo-snav { position: absolute; top: 3px; z-index: 2; width: 22px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-sm); background: var(--side-bg); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.solo-snav.l { left: 0; } .solo-snav.r { right: 0; }
+.solo-strip-vp:hover > .solo-snav.can, .solo-snav.can:focus-visible { opacity: 1; pointer-events: auto; }
+.solo-snav.can:hover { color: var(--ink); background: var(--side-hover); }
+.solo-agent-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; text-align: center; color: var(--sub); }
+.solo-agent-empty b { color: var(--ink); font-weight: 600; font-size: var(--fs-md); }
+.solo-agent-empty span { font-size: var(--fs-sm); }

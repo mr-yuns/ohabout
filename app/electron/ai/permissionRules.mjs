@@ -59,7 +59,9 @@ export function claudeRuleChoice(suggestions, { suppress = false } = {}) {
   const rules = list.filter((s) => RULE_TYPES.has(s.type));
   const given = rules[0]?.destination;
   const dests = rules.length ? [...RULE_DESTS, ...(given && !RULE_DESTS.includes(given) && DEST_LABEL[given] ? [given] : [])] : [];
-  return { label: one(parts.join(', '), 200), raw: one(rawRules(list), 400), dests, dest: rules.length ? (DEST_LABEL[given] ? given : 'localSettings') : '' };
+  // 규칙 원문은 모든 제안이 허용 규칙이고 10개 이하일 때만 그대로 보여요(승인 방식 바꾸기 같은 것이 원문에 가려지지 않게).
+  const code = list.every((s) => s.type === 'addRules' && s.behavior === 'allow') && rules.reduce((n, s) => n + (s.rules?.length || 0), 0) <= 10;
+  return { label: one(parts.join(', '), 200), raw: one(rawRules(list), 400), code, dests, dest: rules.length ? (DEST_LABEL[given] ? given : 'localSettings') : '' };
 }
 
 /** 고른 저장 위치로 바꾼 updatedPermissions(순수 함수). 규칙·폴더 더하기만 위치를 바꾸고, 그 밖(승인 방식 바꾸기)은 Claude Code 가 준 그대로. */

@@ -68,7 +68,7 @@ export function workLive(onPart, onProgress = null) {
   search(feed, 's1', '"invalidate("');
   search(feed, 's2', '"onOrderPlaced"');
   run(feed, 'c1', 'git log -5 --oneline src/pay', { output: 'a1b2c3 결제 캐시 정리' });
-  feed.plan([{ text: '무효화가 먼저 일어나는 경로 찾기', status: 'done' }, { text: 'checkout.ts 에서 순서 바꾸기', status: 'done' }, { text: '시험 더하기', status: 'running' }, { text: '빌드와 시험 돌리기', status: 'pending' }]);
+  feed.plan([{ text: '무효화가 먼저 일어나는 경로 찾기', status: 'completed' }, { text: 'checkout.ts 에서 순서 바꾸기', status: 'completed' }, { text: '시험 더하기', status: 'in_progress' }, { text: '빌드와 시험 돌리기', status: 'pending' }]);
   feed.diff('e1', 'src/pay/checkout.ts', '-  invalidate();\n+  place();\n+  invalidate();', { status: 'done' });
   feed.diff('e2', 'src/pay/cache.test.ts', '+test("주문 확정 뒤에 캐시를 비워요", () => {});', { status: 'done' });
   feed.tool('c2', { tool: 'Bash', label: '명령 실행', target: 'npm run build', group: 'command', input: 'npm run build' });

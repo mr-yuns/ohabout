@@ -441,7 +441,7 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
       </div>
     ) : null}
     {stack.length > 1 && !approvals.current && stack.at(-1)?.kind !== 'approvals' ? (
-      <ApprovalPill list={approvals.list} onOpen={() => approvals.open(approvals.list[0]?.id)} />
+      <ApprovalPill list={approvals.list.filter((a) => !a.svcBot)} onOpen={() => approvals.open(approvals.list.find((a) => !a.svcBot)?.id)} />
     ) : null}
   </>;
   return (

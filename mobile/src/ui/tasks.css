@@ -89,16 +89,17 @@ button.mac-chip:active { opacity: .55; }
 /* 에이전트 작업 줄: 구분선 없이 면으로 이어진 줄, 제목 15px, 부제 "에이전트 · □ 폴더" 13px */
 .task-screen .task-group li + li .task-line::before { display: none; }
 .task-screen .task-line { padding-top: 10px; padding-bottom: 10px; gap: 12px; }
-.task-screen .task-text small { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--sub); }
+.task-screen .task-text small { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-md); color: var(--sub); }
 .task-screen .task-text small .task-dot { margin: 0 2px; }
-.task-screen .task-trailing > span { font-size: 12px; color: var(--sub); }
+.task-screen .task-trailing > span { font-size: var(--fs-sm); color: var(--sub); }
 
 /* 승인 요청 목록 화면 */
-.approvals-screen .ap-list-note { margin: 4px calc(var(--gut) + var(--right)) 10px calc(var(--gut) + var(--left)); color: var(--sub); font-size: 14px; line-height: 1.45; }
+.approvals-screen .ap-list-note { margin: 4px calc(var(--gut) + var(--right)) 10px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-sub); line-height: 1.45; }
 .ap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .ap-lcard { margin: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); padding: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card, none); display: flex; flex-direction: column; gap: 10px; }
 .ap-lcard-head { display: flex; align-items: flex-start; gap: 10px; }
 .ap-lcard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
-.ap-lcard-text b { font-size: 16px; font-weight: 600; line-height: 1.35; }
-.ap-lcard-text small { color: var(--sub); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
-.ap-lcard .ap-btns .btn { height: 38px; font-size: 14.5px; }
+.ap-lcard-text b { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }
+.ap-lcard-text small { color: var(--sub); font-size: var(--fs-md); line-height: 1.35; overflow-wrap: anywhere; }
+.ap-lcard .ap-btns .btn { height: 38px; font-size: var(--fs-base); }
+.task-mac .mac-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-md); }

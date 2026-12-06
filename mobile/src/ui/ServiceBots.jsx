@@ -292,7 +292,7 @@ export function SvcQueueScreen({ room, rooms, space, toast, kind = 'all', onBack
   return (
     <div className="screen svc-queue-screen">
       <Header title="서비스 봇 · 내 확인 필요" onBack={onBack} />
-      <div className="scroll grouped-scroll">
+      <div className="scroll grouped">
         <HomeSvcSection room={room} rooms={rooms} space={space} toast={toast} Group={QueueGroup} initialKind={kind} />
       </div>
     </div>
@@ -385,7 +385,7 @@ export function SvcBotsScreen({ room, onBack, onOpen }) {
   return (
     <div className="screen">
       <Header title={`내 ${SERVICE_BOT}`} onBack={onBack} />
-      <div className="scroll grouped-scroll">
+      <div className="scroll grouped">
         {svc.bots === null ? <p className="svc-loading"><Spinner small /> 불러오는 중</p> : null}
         {svc.bots && !bots.length ? <Empty icon="Bot" title="아직 서비스 봇이 없어요">Mac의 서비스 봇 화면에서 만들어 주세요.</Empty> : null}
         <ul className="svc-rows list">
@@ -455,7 +455,7 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
   return (
     <div className="screen">
       <Header title={bot.name} onBack={onBack} />
-      <div className="scroll grouped-scroll svc-detail">
+      <div className="scroll grouped svc-detail">
         <div className="svc-hero">
           <SvcFace bot={bot} size={64} />
           <div className="svc-hero-text">

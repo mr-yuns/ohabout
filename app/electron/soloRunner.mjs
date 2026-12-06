@@ -17,16 +17,27 @@ import * as appLog from './appLog.mjs';
 import { HOME_SECRET_DIRS, folderRisk, folderRiskReal } from './ipcGuard.mjs';
 import { folderFile } from './folderFile.mjs';
 import { TERMINAL_BUSY, clipName, isSolo, isTerminalScope, newSoloKey, normSessionId, parseSolo, soloKey, soloTitle } from './soloScope.mjs';
-/** 폴더의 git 가지 이름(.git/HEAD 만 읽음, 명령을 부르지 않음). 가지가 아니거나 git 폴더가 아니면 ''. */
+/**
+ * 폴더의 git 가지 이름(.git/HEAD 만 읽음, 명령을 부르지 않음). 가지가 아니거나 git 폴더가 아니면 ''.
+ * 처음 찾은 .git 에서 멈춰요: .git 이 폴더면 그 안의 HEAD, 파일이면(worktree) "gitdir: 경로"가 가리키는 폴더의 HEAD.
+ */
 export function gitBranchOf(cwd, read = (f) => readFileSync(f, 'utf8')) {
   try {
     let dir = String(cwd || '');
     for (let i = 0; i < 6 && dir && dir !== '/'; i++, dir = resolve(dir, '..')) {
+      let head;
       try {
-        const head = read(join(dir, '.git', 'HEAD')).trim();
-        const m = /^ref: refs\/heads\/(.+)$/.exec(head);
-        return m ? m[1].slice(0, 80) : '';
-      } catch (e) { if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR' && e?.code !== 'EISDIR') return ''; }
+        const dot = read(join(dir, '.git')); // 폴더면 EISDIR 로 던져요
+        const m = /^gitdir:\s*(.+)$/m.exec(String(dot));
+        if (!m) return '';
+        head = read(join(resolve(dir, m[1].trim()), 'HEAD'));
+      } catch (e) {
+        if (e?.code === 'EISDIR') { try { head = read(join(dir, '.git', 'HEAD')); } catch { return ''; } }
+        else if (e?.code === 'ENOENT') continue;
+        else return '';
+      }
+      const ref = /^ref: refs\/heads\/(.+)$/.exec(String(head).trim());
+      return ref ? ref[1].slice(0, 80) : '';
     }
   } catch { /* 가지를 몰라도 화면은 그대로 */ }
   return '';
@@ -438,8 +449,9 @@ export class SoloRunner {
     const c = await this.context(key);
     const channel = c.sessionId ? this.channels().get(`${c.ai}:${c.sessionId}`) || null : null;
     const problem = this.folderProblem(c.cwd);
+    const branch = gitBranchOf(c.cwd);
     return {
-      key, ai: c.ai, name: c.name, custom: !!c.meta?.custom, has: !!c.sessionId, cwd: c.cwd, ...(c.model ? {model:c.model} : {}), ...(gitBranchOf(c.cwd) ? { branch: gitBranchOf(c.cwd) } : {}),
+      key, ai: c.ai, name: c.name, custom: !!c.meta?.custom, has: !!c.sessionId, cwd: c.cwd, ...(c.model ? {model:c.model} : {}), ...(branch ? { branch } : {}),
       hasLocalTranscript: !c.sessionId && this.log(key).some(e => !e.rewound && ['me', 'ai', 'error'].includes(e.type)),
       // 작업 공간 세션(channel.workspace)은 막지 않아요: 화면이 같은 작업 공간 범위(채널 번호)로 탭을 열어 이어 가요(PR 7). 옛 방 세션만 채널로 보내요.
       busy: this.orch.sessionBusyReason(key), blocked: channel && !channel.workspace ? `${channelOf(channel)} 작업 공간에서 사용 중이에요. ${thatOf(channel, '에서')} 이어 가 주세요.` : channel ? '' : problem,

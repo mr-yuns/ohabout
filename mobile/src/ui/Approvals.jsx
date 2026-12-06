@@ -10,7 +10,7 @@ import { remainLabel, remainSoon, FOREIGN_CHOICES } from '@app/lib/aiParts.js';
 import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { HANDOFF_TEXT } from '@core/botHandoff.mjs';
 import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
-import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
+import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 import { askSheetTitle } from './serviceBots.js';
 import { SERVICE_BOT } from '@core/botName.mjs';
@@ -361,9 +361,9 @@ export function ApprovalsScreen({ rooms = [], onBack }) {
   const list = (approvals.list || []).filter((a) => !a.svcBot);
   return (
     <div className="screen approvals-screen">
-      <Header title="승인 요청" sub={list.length ? `${list.length}건 기다리는 중` : '기다리는 요청이 없어요'} onBack={onBack} />
-      <div className="scroll grouped-scroll">
-        <p className="ap-list-note">계속 허용·다시 묻지 않기는 Mac에서 정해요. 여기서는 한 번 허용하거나 거절해요.</p>
+      <Header title="승인 요청" sub={list.length ? `${list.length}건 기다리는 중` : '기다리는 승인이 없어요'} onBack={onBack} />
+      <div className="scroll">
+        {list.length ? <p className="ap-list-note">계속 허용·다시 묻지 않기는 Mac에서 정해요. 여기서는 한 번 허용하거나 거절해요.</p> : <p className="ap-list-note">기다리는 승인이 없어요. 새 요청이 오면 여기에 쌓여요.</p>}
         <ul className="ap-list">
           {list.map((a) => <li key={a.id}><ApprovalListCard a={a} rooms={rooms} onRespond={approvals.respond} onOpen={approvals.open} /></li>)}
         </ul>
@@ -376,24 +376,30 @@ function ApprovalListCard({ a, rooms, onRespond, onOpen }) {
   const [error, setError] = useState('');
   const quick = a.canRespond && (a.kind === 'tool' || a.kind === 'plan');
   const plan = a.kind === 'plan';
+  const direct = directAllow(a);
+  const preview = approvalPreview(a);
+  const open = () => { haptic('tap'); onOpen(a.id); };
   return (
     <div className="ap-lcard" role="group" aria-label={approvalQuestion(a)}>
       <div className="ap-lcard-head">
         <span className="ap-card-icon" aria-hidden="true">{a.canRespond ? <Icon.Shield size={16} /> : <Icon.Lock size={16} />}</span>
-        <button type="button" className="ap-lcard-text" onClick={() => { haptic('tap'); onOpen(a.id); }}>
+        <button type="button" className="ap-lcard-text" onClick={open}>
           <b>{approvalQuestion(a)}</b>
-          <small>{[aiName(a.ai), a.roomTitle ? `‘${approvalWhere(a, rooms)}’` : ''].filter(Boolean).join(' · ')}</small>
+          <small>{[aiName(a.ai), a.roomTitle ? approvalWhere(a, rooms) : ''].filter(Boolean).join(' · ')}</small>
         </button>
         <Remain expiresAt={a.expiresAt} />
       </div>
+      {preview ? <p className={`ap-lcard-pre${a.tool === 'Bash' || a.act === 'command' ? ' mono' : ''}`}>{preview}</p> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {quick ? (
         <div className="ap-btns">
-          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>{plan ? '계속 계획' : '거절'}</Busy>
-          <Busy className="btn primary" onClick={() => onRespond(a, plan ? 'plan-default' : 'once')} onError={(e) => setError(e.message)}>{plan ? '승인하고 진행' : '한 번 허용'}</Busy>
+          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>거절</Busy>
+          {direct
+            ? <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
+            : <button type="button" className="btn primary" onClick={open}>{plan ? '승인하고 진행' : '한 번 허용'}</button>}
         </div>
       ) : (
-        <button type="button" className="btn primary wide" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
+        <button type="button" className="btn primary wide" onClick={open}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { ApprovalContext, Remain } from './Approvals.jsx';
-import { agentKinds, aiName, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
+import { agentKinds, aiName, approvalStripText, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import { AgentSeg, SvcPane } from './ServiceBots.jsx';
 import { svcStore } from './serviceBots.js';
@@ -245,7 +245,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   return (
     <div className="screen tab-screen task-screen">
       <BigHead title="에이전트" lead={null}
-        right={<>{offline || svcView ? null : <StartBox key={sid} sid={sid} remote={remote} info={info} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
+        right={<>{offline ? null : <StartBox key={sid} sid={sid} remote={remote} info={info} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': '에이전트 목록을 다시 받는 중' } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
@@ -254,6 +254,21 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
         {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
         <MacConnection remote={remote} macs={macs} mac={mac} off={off} />
+        {visibleApprovals.length ? (
+          <section className="task-approvals" aria-label={`승인 대기 ${visibleApprovals.length}개`}>
+            {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
+            <ul>{visibleApprovals.slice(0, 1).map((a) => (
+              <li key={a.id}>
+                <button type="button" className="task-approval" onClick={() => { haptic('tap'); if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(a.id); }}>
+                  <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
+                  <span className="task-text"><strong>{approvalStripText(visibleApprovals)}</strong><small>{`승인 대기 ${visibleApprovals.length}건`}</small></span>
+                  <Remain expiresAt={a.expiresAt} />
+                  <Icon.Right size={14} />
+                </button>
+              </li>
+            ))}</ul>
+          </section>
+        ) : null}
         {showFilters ? (
           <div className="task-filters">
             {/* 고르기 칸 두 개 대신 칩 한 줄(연결한 에이전트가 둘 이상일 때) + 오른쪽 끝 정렬 글자 단추 */}
@@ -274,21 +289,6 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
               </Section>
             </Sheet>
           </div>
-        ) : null}
-        {visibleApprovals.length ? (
-          <section className="task-approvals" aria-label={`승인 대기 ${visibleApprovals.length}개`}>
-            {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
-            <ul>{visibleApprovals.slice(0, 1).map((a) => (
-              <li key={a.id}>
-                <button type="button" className="task-approval" onClick={() => { haptic('tap'); if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(a.id); }}>
-                  <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
-                  <span className="task-text"><strong>{`${aiName(a.ai)}가 승인을 기다려요${a.roomTitle ? ` · ‘${approvalWhere(a, rooms)}’` : ''}`}</strong><small>{`승인 대기 ${visibleApprovals.length}건`}</small></span>
-                  <Remain expiresAt={a.expiresAt} />
-                  <Icon.Right size={14} />
-                </button>
-              </li>
-            ))}</ul>
-          </section>
         ) : null}
         {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} /> : null}
         {waitingFirst ? <Skeleton rows={4} kind="agents" /> : null}

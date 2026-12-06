@@ -3108,4 +3108,4 @@ li.md-task-item { list-style: none; }
 .ai-sugg:hover { background: var(--hover); border-color: var(--accent-line); color: var(--ink); }
 .ai-sugg .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-sugg-l { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-ink); font-weight: 550; flex: none; }
-.ai-sugg kbd { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--r-chip); background: var(--chip); font: 11px var(--font); color: var(--sub); }
+.ai-sugg kbd { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--r-chip); background: var(--chip); font: var(--fs-xs) var(--font); color: var(--sub); }

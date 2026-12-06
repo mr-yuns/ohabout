@@ -94,7 +94,7 @@ const SPRING_OK = [
   (sel) => /(^|\s)\.toggle[^\s]* i$/.test(sel), // 스위치 손잡이
   (sel) => /^\.send(\.[a-z-]+)*$/.test(last(sel)), // 보내기 단추(30px)
 ];
-const POP_PARTS = /^(\.(reaction|reaction-emoji|reaction-n|num|badge|rail-badge|chat-tab-badge|pick-box|mi-check|accent-swatch|btn-done)|input\[type="checkbox"\])([.:[][^\s]*)?$/;
+const POP_PARTS = /^(\.(reaction|reaction-emoji|reaction-n|num|badge|rail-badge|chat-tab-badge|pick-box|mi-check|accent-swatch|btn-done|solo-cp)|input\[type="checkbox"\])([.:[][^\s]*)?$/;
 const POP_OK = [(sel) => POP_PARTS.test(last(sel))]; // 반응·숫자·배지·체크·강조색 고리·단추 안 끝남 표시
 const usesOf = (css, token) => {
   const out = [];

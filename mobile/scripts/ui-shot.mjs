@@ -116,19 +116,21 @@ const FAKE_MAC = `(async () => {
       ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
     if (op === 'solo.list') return { rows: SOLO_ROWS };
     if (op === 'solo.history') {
-      // 승인을 기다리는 작업: 할 일·바뀐 파일·승인 카드가 한 답에 들어 있어요. 나머지 작업은 짧은 대화.
-      if (args?.key === SOLO_ROWS[0].key) return { entries: [
-        { id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true },
-        { id: 'h2', type: 'ai', text: '테스트 2개가 실패해요. cart.total() 이 수량(qty)을 곱하지 않아서예요.', at: at(17, 8), history: true, parts: [
-          { id: 'td1', kind: 'todo', items: [{ text: '실패 원인 찾기', status: 'done' }, { text: 'src/cart.js 고치기', status: 'running' }, { text: '테스트 다시 돌리기', status: 'pending' }] },
-          { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, diff: '', status: 'done' },
-          { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, diff: '', status: 'done' },
-          { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending', expiresAt: null }] }], cursor: null };
+      if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };
       return { entries: [
         { id: 'h1', type: 'me', text: 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.', at: at(14, 20), history: true },
         { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험을 더했어요.', at: at(14, 25), history: true }], cursor: null };
     }
-    if (op === 'solo.watch') return { watching: true };
+    // 실제 Mac 의 solo.watch(remoteAi.mjs watchView)처럼 지금 도는 진행 조각(할 일·바뀐 파일·기다리는 승인)을 응답에 실어요.
+    if (op === 'solo.watch') {
+      if (args?.key !== SOLO_ROWS[0].key) return { scope: { kind: 'solo', key: args?.key }, live: null, queued: 0, activity: null };
+      return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 60e3, parts: [
+        { id: 't1', kind: 'text', text: '테스트 2개가 실패해요. cart.total() 이 수량(qty)을 곱하지 않아서예요.' },
+        { id: 'todo', kind: 'todo', items: [{ text: '실패 원인 찾기', status: 'done' }, { text: 'src/cart.js 고치기', status: 'running' }, { text: '테스트 다시 돌리기', status: 'pending' }] },
+        { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, diff: '', status: 'done' },
+        { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, diff: '', status: 'done' },
+        { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending' }] } };
+    }
     if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
     if (op === 'ws.info') return { workspace: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, acpOnly: false };
