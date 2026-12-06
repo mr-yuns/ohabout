@@ -2542,6 +2542,7 @@ export default function App() {
         if (cmd === 'users') setOverlay({ type: 'settings', tab: 'users' });
         if (cmd === 'org') setOverlay({ type: 'settings', tab: 'org' });
         if (cmd === 'help') setOverlay({ type: 'help' });
+        if (cmd === 'replaySetup' && userRef.current) { setOverlay(null); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); } // 도움말 메뉴: 처음 설정 다시 보기
         // ⌘J(내 AI 열기·닫기): 내 AI 탭을 보고 있으면 보조 패널을 닫고, 아니면 칸을 열어 내 AI 탭을 골라요.
         if (cmd === 'aiPanel' && snapRef.current?.me) { if (!wideRef.current) setThread(null); openSide(rightRef.current.ai ? null : 'ai'); }
         if (cmd === 'sidebar') toggleListRef.current?.();

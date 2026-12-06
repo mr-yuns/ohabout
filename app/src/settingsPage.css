@@ -231,3 +231,11 @@
 .user-list li:hover .hov-only, .user-list li:focus-within .hov-only, .user-list li .hov-only:focus-visible { opacity: 1; }
 .set-osstag.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .set-osstext { margin: 8px 0 2px; padding: 10px; max-height: 220px; overflow: auto; border-radius: var(--r-ctl); background: var(--panel); color: var(--sub); font-size: var(--fs-xs2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 앱 정보: 서비스 링크는 강조색 + 바깥 열기 표시를 가운데에, 자료 삭제는 한 줄 + 테두리 빨강 단추 */
+.set-body .service-links { justify-content: center; gap: 22px; padding-top: 10px; }
+.set-body .service-links .link { color: var(--accent-ink); display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+.set-body .service-links .link::after { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/></svg>") center / contain no-repeat; }
+.set-wipe { gap: 20px; }
+.set-danger-btn { background: transparent; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line-strong)); color: var(--danger-ink, var(--danger)); flex: none; }
+.set-danger-btn:hover:not(:disabled) { background: var(--danger-bg); }

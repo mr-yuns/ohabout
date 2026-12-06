@@ -96,7 +96,7 @@ function DevicesGroup({ onToast }) {
           <MenuItem danger icon={<Icon.Exit size={15} />} onClick={() => { const d = menu.d; setMenu(null); setAsk(d); }}>이 기기에서 로그아웃</MenuItem>
         </Menu>
       )}
-      {ask && <Confirm title={`${ask.device || '이 기기'}에서 로그아웃할까요?\n그 기기에서 다시 로그인하려면 새 기기 로그인 요청을 거쳐야 해요.`} confirmLabel="로그아웃" danger onClose={() => setAsk(null)}
+      {ask && <Confirm title={`${ask.device || '이 기기'}에서 로그아웃할까요?\n그 기기에서 다시 로그인하려면\n새 기기 로그인 요청을 거쳐야 해요.`} confirmLabel="로그아웃" danger onClose={() => setAsk(null)}
         onConfirm={async () => { try { await window.room.api('DELETE', `/api/me/devices/${ask.id}`); onToast('그 기기의 로그인을 끝냈어요.'); await load(); } catch (e) { onToast(e.message, null, 'error'); } setAsk(null); }} />}
     </>
   );
@@ -269,7 +269,7 @@ function LicensesDialog({ onClose }) {
   );
 }
 
-function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToast }) {
+function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
   const [appVersion, setAppVersion] = useState('');
   const [wiped, setWiped] = useState(false);
   const [error, setError] = useState('');
@@ -301,7 +301,6 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
             {upd.state === 'new'
               ? <BusyButton className="btn sm primary" onClick={() => window.room.installUpdate(true).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Download size={14} />업데이트</BusyButton>
               : <button type="button" className="btn sm" disabled={upd.state === 'checking'} onClick={check}>업데이트 확인</button>}
-            {onReplaySetup && <button type="button" className="btn sm" onClick={onReplaySetup}>처음 설정 다시 보기</button>}
           </span>
         </div>
         <ServiceLinks />
@@ -318,13 +317,16 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
       </div>
       {oss && <LicensesDialog onClose={() => setOss(false)} />}
       <h3>이 Mac에 남은 내 자료</h3>
-      <div className="set-group set-card">
-        <p className="set-row-desc">로그아웃해도 이 Mac에 남는 메시지 사본과 작업 공간 기록을 지워요. 지운 자료는 되살릴 수 없어요.</p>
-        <div className="set-actions left">
-          <BusyButton className="btn danger" onClick={async () => { setWiped(false); setError(''); try { const r = await window.room.wipeLocal(); if (r?.wiped) { setWiped(true); onWiped?.(); } } catch (e) { setError(e.message); } }}>이 Mac에서 내 자료 삭제</BusyButton>
-          {wiped && <span className="hint" role="status">이 Mac의 내 자료를 삭제했어요.</span>}
+      <div className="set-rows">
+        <div className="set-row set-wipe">
+          <div className="set-title-wrap">
+            <div className="set-title"><b>이 Mac에서 내 자료 삭제</b></div>
+            <p className="set-row-desc">로그아웃해도 이 Mac에 남는 메시지 사본과 작업 공간 기록을 지워요. 지운 자료는 되살릴 수 없어요.</p>
+            {wiped && <p className="hint ok" role="status"><Icon.Check size={13} /> 이 Mac의 내 자료를 삭제했어요.</p>}
+            {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
+          </div>
+          <BusyButton className="btn sm set-danger-btn" onClick={async () => { setWiped(false); setError(''); try { const r = await window.room.wipeLocal(); if (r?.wiped) { setWiped(true); onWiped?.(); } } catch (e) { setError(e.message); } }}><Icon.Trash size={14} />이 Mac에서 내 자료 삭제</BusyButton>
         </div>
-        {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
       </div>
     </>
   );
@@ -1618,7 +1620,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}
-          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
+          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}

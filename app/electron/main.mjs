@@ -408,7 +408,7 @@ function showPrimaryWindow() {
   win.focus();
   return win;
 }
-const MAIN_ONLY_COMMANDS = new Set(['home', 'newRoom', 'newDm']);
+const MAIN_ONLY_COMMANDS = new Set(['home', 'newRoom', 'newDm', 'replaySetup']);
 function send(channel, payload) {
   if (channel === 'ui:openRoom' || channel === 'ui:openSolo' || channel === 'ui:openSpace') {
     primaryNavigation.send(channel, payload);
@@ -5751,6 +5751,7 @@ function buildMenu() {
       label: '도움말',
       submenu: [
         { label: '단축키와 사용법', accelerator: 'CmdOrCtrl+/', click: () => send('menu:command', 'help') },
+        { label: '처음 설정 다시 보기', click: () => send('menu:command', 'replaySetup') },
       ],
     },
   ];
