@@ -47,3 +47,5 @@
 
 /* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 그만큼 아래를 비워, 입력칸과 단추가 키보드 위로 함께 올라옵니다. */
 html.kb .m-auth { padding-bottom: calc(var(--bottom) + 20px + var(--kb, 0px)); }
+
+.m-btn.busy:disabled { opacity: 1; } /* 처리 중 표시는 흐려지지 않게 */

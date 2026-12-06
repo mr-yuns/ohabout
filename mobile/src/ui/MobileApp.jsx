@@ -2,6 +2,7 @@
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Auth, { MBrand, MSpin } from './Auth.jsx';
+import { visibleSearchCancel } from './backTargets.js';
 import { Ico } from '@app/components/authParts.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
@@ -382,7 +383,7 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
     App.addListener('backButton', () => {
       const modal = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => !el.closest('[inert]')).at(-1);
       if (modal) { modal.querySelector('.sheet-cancel, button[aria-label="닫기"]')?.click(); return; }
-      const searchCancel = document.querySelector('.search-screen .ms-cancel'); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
+      const searchCancel = visibleSearchCancel(document); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
       if (searchCancel) { searchCancel.click(); return; }
       const authBack = document.querySelector('.auth [data-back]');
       if (authBack) { authBack.click(); return; }
