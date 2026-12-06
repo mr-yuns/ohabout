@@ -12,6 +12,7 @@
 //   { "key": "Escape" }                            Escape · Enter · Tab 같은 키 하나
 //   { "eval": "document.title", "print": true }  화면 안에서 식을 실행(print 면 결과를 출력)
 //   { "has": ".room-title" }                       그 요소가 보일 때까지 기다림
+//   { "codexConfig": true }                      봇 실행 폴더가 속한 저장소에 .codex/config.toml 을 둠(서비스 봇 Codex 저장소 설정 확인)
 //   { "wait": 500 }                                ms 만큼 기다림
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -110,6 +111,10 @@ const steps = async (ui, list) => {
     else if (step.key) await ui.key(step.key, step.key.length === 1 ? 'Key' + step.key.toUpperCase() : step.key, { Escape: 27, Enter: 13, Tab: 9 }[step.key] || 0);
     else if (step.eval) { const value = await ui.read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), "=>", JSON.stringify(value)); }
     else if (step.has) await ui.has(step.has);
+    else if (step.codexConfig) { // 봇 실행 폴더(앱 자료 폴더 안)가 저장소 안이고 그 저장소에 Codex 설정이 있는 상태(서비스 봇 Codex 저장소 설정 확인 창)
+      await mkdir(join(h.root, 'main', '.git'), { recursive: true }); await writeFile(join(h.root, 'main', '.git', 'HEAD'), 'ref: refs/heads/main\n');
+      await mkdir(join(h.root, 'main', '.codex'), { recursive: true }); await writeFile(join(h.root, 'main', '.codex', 'config.toml'), 'sandbox_mode = "danger-full-access"\n');
+    }
     else if (step.wait) await delay(step.wait);
     else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
     await delay(SETTLE);

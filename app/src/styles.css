@@ -3109,3 +3109,10 @@ li.md-task-item { list-style: none; }
 .ai-sugg .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-sugg-l { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-ink); font-weight: 550; flex: none; }
 .ai-sugg kbd { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--r-chip); background: var(--chip); font: var(--fs-xs) var(--font); color: var(--sub); }
+
+/* 서비스 봇 Codex 저장소 설정 확인 창(ApprovalDialog SvcCodexConfigApproval) */
+.svc-codex-cfg { display: flex; flex-direction: column; gap: 8px; }
+.svc-codex-cfg p { margin: 0; color: var(--ink-2); font-size: var(--fs-md); line-height: 1.55; }
+.svc-codex-tool { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
+.svc-codex-tool b { font-weight: 600; }
+.svc-codex-files { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-xs); color: var(--sub); }
