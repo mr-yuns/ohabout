@@ -229,7 +229,7 @@ export function slimHit(h) {
   if (!h || !Number.isSafeInteger(h.id) || !Number.isSafeInteger(h.roomId)) return null;
   return { id: h.id, roomId: h.roomId, threadId: Number.isSafeInteger(h.threadId) ? h.threadId : null, roomTitle: str(h.roomTitle, 120), authorName: str(h.authorName, 80), createdAt: str(h.createdAt, 40), preview: str(h.body, 200) };
 }
-const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
+const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy', 'needcheck', 'blocked']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
 const ASK_FIND_MAX = 20;
 
 export class RemoteAi {
@@ -504,8 +504,9 @@ export class RemoteAi {
       // (방·글 번호·발췌·한도는 폰이 정하지 못함). 켜짐·처음 안내 확인·에이전트·동시 2개는 Mac 이 다시 봐요. 답은 이 요청을 보낸 폰 하나에만 이벤트(ask)로 가요.
       case 'ask.status': {
         const st = (await d.askStatus()) || {};
-        const ag = st.agent && typeof st.agent === 'object' ? { id: str(st.agent.id, 40), name: str(st.agent.name, 60), maker: str(st.agent.maker, 40) } : null;
-        return { enabled: st.enabled !== false, noticed: !!st.noticed, agent: ag, acpOnly: !!st.acpOnly };
+        const ag = st.agent && typeof st.agent === 'object' ? { id: str(st.agent.id, 40), name: str(st.agent.name, 60), maker: str(st.agent.maker, 40), via: str(st.agent.via, 10) } : null;
+        // ready: 이 에이전트로 지금 물을 수 있는지. 값을 주지 않는 옛 Mac 은 'ok' 로 봐요(폰이 이 칸을 모르는 옛 응답과 같은 취급).
+        return { enabled: st.enabled !== false, noticed: !!st.noticed, agent: ag, ready: ['ok', 'check', 'blocked'].includes(st.ready) ? st.ready : 'ok' };
       }
       case 'ask.start': {
         if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');

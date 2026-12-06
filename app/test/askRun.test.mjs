@@ -204,16 +204,57 @@ test('전체 보기: 다이렉트 메시지(skip)는 읽지 않고, 흐름용 �
   assert.doesNotMatch(texts, /박서준/);
 });
 
-test('runAsk: ACP 에이전트는 쓰지 않음(Claude·Codex 만)', async () => {
+test('runAsk: ACP 는 안전 실행 확인을 통과한(ready ok) 것만, 도구 없는 안전 실행으로 한 번', async () => {
   const server = new FakeServer({ stages: [{ id: 's', label: '개발' }], members: [{ userId: 7, name: '나', ai: 'claude' }], flow: false });
   const disk = fakeDisk();
-  let ran = 0;
-  const runner = async () => { ran += 1; return { text: '답', sessionId: 's', blocked: [] }; };
+  const calls = [];
+  const acp = async (o) => { calls.push(o); return { text: '답이에요 sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH', sessionId: 's', blocked: [] }; };
+  const native = async () => ({ text: '답', sessionId: 's', blocked: [] });
   const { Orchestrator } = await import('../electron/orchestrator.mjs');
-  const orch = new Orchestrator({ connection: server.connect({ id: 7, name: '나' }), askApproval: async () => 'allow', deviceId: 'd1', liveDelay: 5, deps: { store: disk.store, logs: disk.logs, localAgentAllowed: () => true, runners: { claude: runner, codex: runner, acp: runner } } });
+  const orch = new Orchestrator({ connection: server.connect({ id: 7, name: '나' }), askApproval: async () => 'allow', deviceId: 'd1', liveDelay: 5, deps: { store: disk.store, logs: disk.logs, localAgentAllowed: () => true, runners: { claude: native, codex: native, acp } } });
   orch.setUser({ id: 7, name: '나' });
-  for (const ai of ['kiro', 'gemini', 'opencode']) await assert.rejects(orch.runAsk(ai, { prompt: 'x', system: '' }), (e) => e.code === 'noagent', ai);
-  assert.equal(ran, 0);
+  let state = 'ok';
+  const marked = [];
+  orch.isolation = { askState: async () => state, markTools: (id, v) => { marked.push([id, v]); } };
+  const text = await orch.runAsk('kiro', { prompt: 'x', system: 'S' });
+  assert.equal(calls.length, 1);
+  const o = calls[0];
+  assert.equal(o.agent, 'kiro');
+  assert.equal(o.cwd, orch.emptyDir);
+  assert.deepEqual([o.once, o.safe, o.approval, o.noTools], [true, true, 'deny', true]);
+  assert.deepEqual(o.isolation, { readDirs: [] });
+  assert.equal(await o.askApproval({}), 'deny');
+  assert.doesNotMatch(text, /sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH/, '답의 비밀값은 Claude·Codex 와 똑같이 가림');
+  // 확인 전·다시 확인 필요 → needcheck, 묻지 않고 도구를 씀 → blocked. 실행기는 부르지 않음
+  state = 'check';
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'needcheck' && /설정 › 봇 › 안전 실행 상태/.test(e.message));
+  state = 'blocked';
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'blocked' && /묻지 않고 인터넷을 쓸 수 있어/.test(e.message));
+  state = 'whatever';
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'needcheck', '모르는 값은 통과가 아님');
+  orch.isolation = { askState: async () => { throw new Error('깨짐'); } };
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'needcheck', '확인을 읽지 못하면 통과가 아님');
+  orch.isolation = null;
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'needcheck', '확인 기록이 없으면 통과가 아님');
+  orch.isolation = { askState: async () => 'ok', markTools: (id, v) => { marked.push([id, v]); } };
+  orch.isolationSupported = () => false;
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'blocked', '이 Mac 에서 안전 실행을 못 하면 쓰지 않음');
+  orch.isolationSupported = () => true;
+  assert.equal(calls.length, 1, '확인을 통과하지 못한 에이전트로는 한 번도 실행하지 않음');
+  // 터미널 전용·모르는 id 는 에이전트 없음
+  for (const ai of ['amp', 'nope']) await assert.rejects(orch.runAsk(ai, { prompt: 'x', system: '' }), (e) => e.code === 'noagent', ai);
+  assert.equal(calls.length, 1);
+  // 권한 없이 도구가 돈 것이 드러난 오류면 그 에이전트를 막아 둠, 묻고 도는 도구(autoRan 아님)는 기록을 바꾸지 않음
+  orch.runners.acp = async () => { throw Object.assign(new Error('x'), { friendly: true, code: 'tools', autoRan: true }); };
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'tools');
+  assert.deepEqual(marked, [['kiro', false]]);
+  orch.runners.acp = async () => { throw Object.assign(new Error('x'), { friendly: true, code: 'tools', autoRan: false }); };
+  await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'tools');
+  assert.equal(marked.length, 1);
+  // Claude·Codex 는 확인 없이 지금처럼
+  assert.equal(await orch.askReady('claude'), 'ok');
+  assert.equal(await orch.askReady('codex'), 'ok');
+  assert.equal(await orch.askReady('amp'), 'blocked');
   orch.stop();
 });
 
@@ -223,7 +264,10 @@ test('ask:start: 처음 안내를 본 에이전트만(메인이 확인), 동시 
   const block = main.slice(from, main.indexOf("handle('isolation:list'", from));
   assert.match(src('electron/askRun.mjs'), /if \(!noticed\) return \{ code: 'notice'/);
   assert.equal(ASK_MAX_RUNS, 2);
-  assert.match(block, /ai === 'claude' \|\| ai === 'codex'/, '묻기는 Claude·Codex 만(ACP 는 에이전트 없음으로 봄)');
+  assert.match(block, /!isChatPlatform\(ai\)/, '묻기 에이전트는 대화 플랫폼(Claude·Codex·ACP)');
+  assert.doesNotMatch(block, /acpOnly/, 'ACP 라서 못 쓴다는 상태는 없음');
+  assert.match(block, /ready: agent \? await orchestrator\.askReady\(agent\.id\) : null/);
+  assert.match(block, /maker: acp \? '' : ASK_MAKERS\[ai\]/, 'ACP 는 만든 곳을 말하지 않음');
   assert.match(block, /noticed: !!agent && p\.askAiNoticed === agent\.id/);
     assert.match(block, /orchestrator\.screenOut\(text\)/);
   assert.match(block, /function abortAsks\(\) \{\n  for \(const run of askRuns\.values\(\)\) run\.ac\.abort\('stopped'\);\n  askRuns\.clear\(\);/);
@@ -268,12 +312,17 @@ test('주입 막기: 폭 없는 글자로 쪼갠 표시나 전각 꺾쇠로 닫�
   assert.equal(prompt.split('<<<').length, 2);
 });
 
-test('askGate: 꺼짐·에이전트 없음(ACP 만 연결한 경우 포함)·처음 안내 안 봄·동시 2개를 이 순서로 막아요', () => {
+test('askGate: 꺼짐·에이전트 없음·확인 필요·묻지 않고 도구를 씀·처음 안내 안 봄·동시 2개를 이 순서로 막아요', () => {
   const ok = { askAi: true, agent: { id: 'codex' }, noticed: true, running: 0 };
   assert.equal(askGate(ok), null);
   assert.equal(askGate({ ...ok, askAi: false }).code, 'off');
   assert.equal(askGate({ ...ok, agent: null }).code, 'noagent');
   assert.equal(askGate({ ...ok, noticed: false }).code, 'notice');
+  assert.equal(askGate({ ...ok, ready: 'ok' }), null);
+  assert.equal(askGate({ ...ok, ready: 'check' }).code, 'needcheck');
+  assert.equal(askGate({ ...ok, ready: 'blocked' }).code, 'blocked');
+  assert.match(askGate({ ...ok, ready: 'check' }).message, /안전 실행 상태에서 먼저 확인/);
+  assert.equal(askGate({ ...ok, ready: 'check', noticed: false }).code, 'needcheck', '확인 필요가 처음 안내보다 먼저');
   assert.equal(askGate({ ...ok, running: 2 }).code, 'busy');
   assert.equal(askGate({ ...ok, running: 1 }), null);
   assert.equal(askGate({ ...ok, askAi: false, agent: null }).code, 'off', '꺼짐이 먼저');

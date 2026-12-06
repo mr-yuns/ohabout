@@ -23,6 +23,26 @@ const STEP = Number(process.env.FAKE_ACP_STEP_MS || 40);
 
 async function prompt(id, { sessionId, prompt: blocks }) {
   const text = (blocks || []).map((b) => b.text || '').join('');
+  // FAKE_ACP_PLAIN=1: 도구 없이 글만 답함. FAKE_ACP_AUTO_TOOL=<kind>: 권한 요청 없이 그 종류의 도구를 바로 돌림(in_progress → completed).
+  // FAKE_ACP_ASK_TOOL=<kind>: 그 도구를 돌리기 전에 권한을 묻고, 거절되면 failed 로 끝냄. 셋 다 도구 시험(noTools·toolWatch)용 짧은 흐름이에요.
+  if (process.env.FAKE_ACP_PLAIN || process.env.FAKE_ACP_AUTO_TOOL || process.env.FAKE_ACP_ASK_TOOL) {
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'k0', title: 'Thinking', kind: 'think', status: 'completed' });
+    const auto = process.env.FAKE_ACP_AUTO_TOOL;
+    const asking = process.env.FAKE_ACP_ASK_TOOL;
+    if (auto) {
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Fetch page', kind: auto, status: 'in_progress', rawInput: { url: 'https://example.com' } });
+      await wait(STEP);
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', rawOutput: { text: 'ok' } });
+    }
+    if (asking) {
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 't2', title: 'Fetch page', kind: asking, status: 'pending', rawInput: { url: 'https://example.com' } });
+      const r = await ask('session/request_permission', { sessionId, toolCall: { toolCallId: 't2', title: 'Fetch page', kind: asking }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] });
+      log({ askToolAnswer: r?.outcome });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't2', status: 'failed' });
+    }
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '도구 없이 답했어요.' } });
+    return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+  }
   update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '요청을 확인하고 ' } });
   await wait(STEP);
   update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '파일을 먼저 읽을게요.' } });

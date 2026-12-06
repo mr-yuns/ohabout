@@ -55,7 +55,7 @@ function around(body, q) {
 // 위 막대의 입력창 칸이 있는 창(sideW·winW 를 받음)에서는 그 칸의 왼쪽·위에서 이어 펼칩니다(lib/topBar.js paletteBox).
 // AI에게 묻기를 쓸 수 있는지(window.room.askStatus): 열 때마다 새로 읽고, 직전 값을 남겨 둬 줄이 늦게 나타나며 아래가 밀리지 않게 해요.
 let lastAsk = null;
-export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null }) {
+export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null }) {
   const [askStatus, setAskStatus] = useState(lastAsk);
   useEffect(() => {
     let alive = true;
@@ -231,7 +231,9 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           </div>
         )}
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label="검색 결과" hidden={picking}>
-          {askMode === 'noagent' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.acpOnly ? 'AI에게 묻기는 Claude·Codex 에이전트에서 사용할 수 있어요' : '에이전트를 연결하면 AI에게 물어볼 수 있어요'}</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>에이전트 연결</button></div>}
+          {askMode === 'noagent' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">에이전트를 연결하면 AI에게 물어볼 수 있어요</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>에이전트 연결</button></div>}
+          {askMode === 'check' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.agent?.name}로 물어보려면 먼저 안전 실행 확인이 필요해요</span><button type="button" className="btn sm" onClick={() => onSafety?.()}>확인하러 가기</button></div>}
+          {askMode === 'blocked' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.agent?.name}는 묻지 않고 인터넷을 쓸 수 있어 AI에게 묻기에 사용하지 않아요</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>기본 에이전트 바꾸기</button></div>}
           {asks.length > 0 && <div className="palette-label">{query ? 'AI에게 묻기' : 'AI에게 이렇게 물어볼 수 있어요'}</div>}
           {asks.map((text, i) => (
             <button key={text} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'ask', text })}>

@@ -137,7 +137,9 @@ export default function Search({ c, onClose, onTab }) {
   const asks = state === 'on' ? (query ? [query] : ASK_EXAMPLES) : [];
   const note = state === 'macoff' ? 'Mac이 켜져 있을 때 AI에게 물어볼 수 있어요'
     : state === 'noagent' ? '에이전트를 연결하면 AI에게 물어볼 수 있어요'
-      : state === 'update' ? 'Mac 앱을 업데이트하면 AI에게 물어볼 수 있어요' : '';
+      : state === 'check' ? 'Mac에서 안전 실행 확인을 마치면 AI에게 물어볼 수 있어요'
+        : state === 'blocked' ? 'Mac의 기본 에이전트로는 AI에게 물어볼 수 없어요'
+          : state === 'update' ? 'Mac 앱을 업데이트하면 AI에게 물어볼 수 있어요' : '';
   const acts = [
     { id: 'newRoom', label: '새 채널 만들기', Ic: Icon.Plus, run: () => c.go('groupPick') },
     { id: 'newTask', label: '작업 맡기기', Ic: Icon.Bot, run: () => { newTaskAsk.pending = true; newTaskAsk.at = Date.now(); onTab('ai'); } },
@@ -157,6 +159,8 @@ export default function Search({ c, onClose, onTab }) {
           <section className="ms-group">
             <p className="ms-note"><Icon.Info size={15} /><span>{note}</span></p>
             {state === 'noagent' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast('Mac 앱의 설정 › 에이전트 연결에서 연결해 주세요', 'info')}>에이전트 연결</button></div> : null}
+            {state === 'check' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(`Mac 앱의 설정 › 봇 › 안전 실행 상태에서 ${status?.agent?.name || '에이전트'}를 확인해 주세요`, 'info')}>확인 방법</button></div> : null}
+            {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast('Mac 앱의 설정에서 기본 에이전트를 바꿔 주세요', 'info')}>기본 에이전트 바꾸기</button></div> : null}
           </section>
         ) : null}
         {asks.length ? (

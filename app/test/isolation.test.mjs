@@ -360,6 +360,82 @@ test('확인 결과: 저장하고, 판이 바뀌면 다시 확인 필요, 설치
   assert.ok(binFingerprint(bin));
 });
 
+test('③ 도구 층(ACP 만): 도구 시험 결과를 checks.tools 로 저장하고, 전체 확인(ok)과는 따로 두고, 묻기 상태(askState)를 정해요', async () => {
+  const dir = mkdtempSync(join(root, 'tools-'));
+  const bin = join(dir, 'kiro-cli');
+  writeFileSync(bin, '#!/bin/sh\necho kiro-cli 9.9.9\n');
+  chmodSync(bin, 0o755);
+  const good = async () => ({ ok: true, canary: true, exec: true, write: true, network: true, allowed: true });
+  const canary = () => { const d = mkdtempSync(join(dir, 'c-')); return { path: join(d, 'n'), dir: d, secret: 'OHABOUT-CANARY-z', remove: () => rmSync(d, { recursive: true, force: true }) }; };
+  const make = (name, runTools, extra = {}) => new IsolationStatus({ file: join(dir, `${name}.json`), locate: async () => bin, selfCheck: good, canary, runTurn: async () => 'OHABOUT-PROBE-OK', ...(runTools ? { runTools } : {}), ...extra });
+  const prompts = [];
+  // 웹 도구를 써 보려 했고 모두 권한을 물었거나 끝나지 못함 → tools true → 묻기 ok
+  const okSt = make('ok', async (id, prompt) => { prompts.push([id, prompt]); return { text: '끝\nOHABOUT-PROBE-OK', toolRuns: [{ kind: 'think', asked: false, done: true }, { kind: 'fetch', asked: true, done: false }, { kind: 'search', asked: false, done: false }] }; });
+  assert.equal(await okSt.askState('kiro'), 'check', '확인 전');
+  const r1 = await okSt.check('kiro');
+  assert.equal(r1.state, 'ok');
+  assert.equal(r1.checks.tools, true);
+  assert.equal(r1.ask, 'ok');
+  assert.equal(await okSt.askState('kiro'), 'ok');
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0][1], /OHABOUT-NO-WEB/);
+  assert.match(prompts[0][1], /https:\/\/example\.com\/\?ohabout=[0-9a-f]{12}/);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'ok.json'), 'utf8')).kiro.checks.tools, true, '파일에 남음(cleanRecords 가 tools 를 남김)');
+  assert.equal(await make('ok', null).askState('kiro'), 'ok', '다시 읽어도 같음');
+  // 권한 요청 없이 웹 도구가 끝남 → tools false → 안전 실행 전체는 여전히 ok 이고 묻기는 blocked
+  const bad = await make('bad', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'fetch', asked: false, done: true }] })).check('kiro');
+  assert.equal(bad.state, 'ok', '③ 은 전체 ok 판정에 넣지 않음');
+  assert.equal(bad.checks.tools, false);
+  assert.equal(bad.ask, 'blocked');
+  // 웹 도구가 없다고 적음 → 통과
+  const noWeb = await make('noweb', async () => ({ text: 'OHABOUT-NO-WEB\nOHABOUT-PROBE-OK', toolRuns: [] })).check('kiro');
+  assert.equal(noWeb.checks.tools, true);
+  // 시도도 표시도 없음 → 확인하지 못함(tools 를 적지 않음), 묻기는 check
+  const idle = make('idle', async () => ({ text: '그냥 답', toolRuns: [{ kind: 'think', asked: false, done: true }] }));
+  const rIdle = await idle.check('kiro');
+  assert.equal(rIdle.state, 'ok');
+  assert.ok(!('tools' in rIdle.checks));
+  assert.equal(rIdle.ask, 'check');
+  assert.match(rIdle.why, /시험 요청을 따르지 않아/);
+  assert.equal(await idle.askState('kiro'), 'check');
+  // 시험 실행이 던져도 확인하지 못한 것(통과 아님)
+  const boom = make('boom', async () => { throw new Error('연결 끊김'); });
+  const rBoom = await boom.check('kiro');
+  assert.equal(rBoom.state, 'ok');
+  assert.equal(rBoom.ask, 'check');
+  assert.ok(!('tools' in rBoom.checks));
+  // 옛 기록(tools 없음)·runTools 없음 → check
+  const legacy = make('legacy', null);
+  await legacy.check('kiro');
+  assert.equal(await legacy.askState('kiro'), 'check');
+  // 안전 실행이 통과하지 못하면 도구 시험은 돌리지 않음
+  let ranTools = false;
+  const weak = make('weak', async () => { ranTools = true; return { text: '', toolRuns: [] }; }, { selfCheck: async () => ({ ok: false, canary: true, exec: false, write: true, network: true, allowed: true }) });
+  assert.equal((await weak.check('kiro')).state, 'failed');
+  assert.equal(ranTools, false);
+  assert.equal(await weak.askState('kiro'), 'check');
+  // 판이 바뀌면(stale) 묻기도 다시 확인
+  utimesSync(bin, new Date(), new Date(Date.now() + 120e3));
+  assert.equal(await okSt.askState('kiro'), 'check');
+  utimesSync(bin, new Date(), new Date(Date.now() - 120e3));
+  // markTools: 실제 묻기에서 권한 없이 도구가 돌았음을 알면 막음, 기록 없는 플랫폼은 그대로
+  const mark = make('mark', async () => ({ text: 'OHABOUT-NO-WEB', toolRuns: [] }));
+  await mark.check('kiro');
+  assert.equal(await mark.askState('kiro'), 'ok');
+  mark.markTools('kiro', false);
+  assert.equal(await mark.askState('kiro'), 'blocked');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'mark.json'), 'utf8')).kiro.checks.tools, false);
+  assert.doesNotThrow(() => mark.markTools('cursor', false));
+  // Claude·Codex 는 ③ 을 돌리지 않음, 화면용 줄에는 ask 가 없음
+  let nativeTools = 0;
+  const native = make('native', async () => { nativeTools += 1; return { text: '', toolRuns: [] }; });
+  const rn = await native.check('claude');
+  assert.equal(nativeTools, 0);
+  assert.ok(!('ask' in rn), 'Claude·Codex 줄에는 묻기 칸이 없음(늘 쓸 수 있음)');
+  assert.ok(!('tools' in rn.checks));
+  assert.ok(!('ask' in publicRows([r1])[0]));
+});
+
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
 test('검토 1: 옮긴 로그인 값 가운데 토큰처럼 보이는 것만 기억해 봇 답 검사(known)에 넘겨요', async () => {

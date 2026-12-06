@@ -98,7 +98,7 @@ async function withAskPair({ index, setup = {} }, run) {
   const me = { userId: t.userId, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const prompts = [];
   const runs = new Map();
-  const state = { prefs: { remoteAi: true, remoteApprovals: true }, askAi: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' }, acpOnly: false, answer: ANSWER, ...setup };
+  const state = { prefs: { remoteAi: true, remoteApprovals: true }, askAi: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' }, ready: 'ok', answer: ANSWER, ...setup };
   const frames = []; // 서버가 중계한 모든 틀(양쪽이 보낸 것과 받은 것)
   let phone;
   let macSocket;
@@ -111,8 +111,8 @@ async function withAskPair({ index, setup = {} }, run) {
       me: () => me,
       prefs: () => state.prefs,
       deps: {
-        askStatus: async () => ({ enabled: state.askAi, noticed: state.noticed, agent: state.agent, acpOnly: state.acpOnly }),
-        askStart: async (req, emit, sid) => startAskRun({ runs, req, owner: `remote:${sid}`, emit, askAi: state.askAi, noticed: state.noticed, agent: state.agent, index,
+        askStatus: async () => ({ enabled: state.askAi, noticed: state.noticed, agent: state.agent, ready: state.ready }),
+        askStart: async (req, emit, sid) => startAskRun({ runs, req, owner: `remote:${sid}`, emit, askAi: state.askAi, noticed: state.noticed, agent: state.agent, ready: state.ready, index,
           run: async (o) => { prompts.push(o); return state.answer; }, timers: { set: () => 0, clear() {} } }),
         askStop: async (id, sid) => { const r = runs.get(id); if (!sid || r?.owner !== `remote:${sid}`) return false; r.ac.abort('stopped'); return true; },
         askAbort: () => {},
@@ -140,7 +140,7 @@ test('폰이 물으면 Mac 이 내가 볼 수 있는 글만 읽고 답하며, �
   const index = await mac(t);
   await withAskPair({ index }, async ({ mobile, prompts, frames, srv }) => {
     const status = await mobile.ask.status();
-    assert.deepEqual(status, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' }, acpOnly: false });
+    assert.deepEqual(status, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' }, ready: 'ok' });
     const answer = nextAsk(mobile);
     // 변조된 폰이 질문 말고 다른 값을 함께 보내도(방 번호·건너뛸 방·발췌 글·한도·검사 끄기·도구) Mac 이 걸러 내요
     const started = await mobile.request('ask.start', { question: QUESTION, spaceId: 10, turns: [], roomIds: [3], skip: [1, 2], excerpts: ['폰이 만든 가짜 발췌'], limit: 9999, screen: false, tools: ['Bash'], cwd: '/' });
@@ -173,11 +173,12 @@ test('메시지 찾기: Mac 의 색인에서 내가 볼 수 있는 글의 미리
   });
 });
 
-test('거절: 에이전트 없음·ACP 만 연결·AI에게 묻기 꺼짐·처음 안내 안 봄·폰에서 쓰기 꺼짐은 Mac 이 실행하지 않고 코드로 알림', async (t) => {
+test('거절: 에이전트 없음·ACP 안전 실행 확인 전·묻지 않고 도구를 씀·AI에게 묻기 꺼짐·처음 안내 안 봄·폰에서 쓰기 꺼짐은 Mac 이 실행하지 않고 코드로 알림', async (t) => {
   const index = await mac(t);
   for (const [setup, code] of [
     [{ agent: null }, 'noagent'],
-    [{ agent: null, acpOnly: true }, 'noagent'],
+    [{ agent: { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, ready: 'check' }, 'needcheck'],
+    [{ agent: { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, ready: 'blocked' }, 'blocked'],
     [{ askAi: false }, 'off'],
     [{ noticed: false }, 'notice'],
     [{ prefs: { remoteAi: false, remoteApprovals: true } }, 'remote_off'],

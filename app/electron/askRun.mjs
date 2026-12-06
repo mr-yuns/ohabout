@@ -6,6 +6,7 @@
 //   · 에이전트에게는 질문과 고른 글 발췌만 넘깁니다. 읽는 범위는 색인이 가진 글(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고,
 //     워크스페이스를 정하면 그 워크스페이스의 방만입니다(searchIndex.excerpts).
 //   · 실행은 도구·작업 폴더 없는 한 번 실행입니다(orchestrator.runAsk: 빈 폴더, 안전 실행, 모든 권한 요청 거절). 이 모듈의 run 은 그 요청만 받습니다.
+//   · Claude·Codex 는 도구를 설정으로 꺼서 쓰고, ACP 에이전트는 이 Mac 에서 도구를 묻지 않고 쓰지 않는지 확인한 것만 씁니다(ready). 확인 결과가 없거나 모르면 통과로 보지 않아요.
 //   · 전체 보기에서는 다이렉트 메시지를 읽지 않고, 흐름용 최근 글도 관련 글이 나온 방 안에서만 고릅니다. 보내기 전에 발췌의 비밀값 모양도 가립니다.
 //   · 넘기는 글 크기에 한도가 있습니다(ASK_LIMITS). 넘으면 관련 높은 순·최근 순으로 자릅니다.
 //   · "참고한 곳"은 실제로 넘긴 글만, 답에서 [번호]로 가리킨 것(없으면 가장 관련 높은 3건)을 보여 줍니다.
@@ -121,10 +122,16 @@ export const ASK_MAX_RUNS = 2; // 이 Mac 화면에서 동시에 돌 수 있는 
 export const ASK_MAX_REMOTE = 1; // 폰에서 시작한 묻기는 화면 칸과 따로 동시에 1개
 export const ASK_RUN_MS = 3 * 60e3;
 
+/** 확인이 끝나지 않았거나(check) 묻지 않고 도구를 써서(blocked) 묻기에 쓰지 않을 때의 안내 글(name: 에이전트 이름). 화면·폰·실행부가 같은 말을 써요. */
+export const askReadyText = (ready, name) => (ready === 'blocked'
+  ? `${name}는 묻지 않고 인터넷을 쓸 수 있어 AI에게 묻기에 사용하지 않아요. 기본 에이전트를 바꿔 주세요.`
+  : `${name}로 물어보려면 설정 › 봇 › 안전 실행 상태에서 먼저 확인해 주세요.`);
+
 /** 묻기를 시작해도 되는지: 막으면 { code, message }, 되면 null. 화면(ask:start)과 폰(원격 ask.start)이 같은 판단을 써요. */
-export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS }) {
+export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS, ready = 'ok' }) {
   if (askAi === false) return { code: 'off', message: '설정에서 AI에게 묻기를 꺼 두었어요.' };
   if (!agent) return { code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' };
+  if (ready === 'check' || ready === 'blocked') return { code: ready === 'blocked' ? 'blocked' : 'needcheck', message: askReadyText(ready, agent.name) };
   if (!noticed) return { code: 'notice', message: '처음 묻기 전의 안내를 먼저 확인해 주세요.' };
   if (running >= max) return { code: 'busy', message: '이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.' };
   return null;
@@ -135,10 +142,10 @@ export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS }) 
  * runs: 돌고 있는 묻기 표(id → { ac, owner }), owner: 'window' | 'remote:<폰 세션>'(폰 묻기는 시작한 폰만 멈출 수 있고 동시에 1개). 시작하지 못하면 code 가 붙은 Error 를 던져요.
  * @returns {{ id: string, agent: object }}
  */
-export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, index, run, screen = null, log = {}, timers = {} }) {
+export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, ready = 'ok', index, run, screen = null, log = {}, timers = {} }) {
   const remote = String(owner).startsWith('remote:');
   const running = [...runs.values()].filter((r) => String(r.owner).startsWith('remote:') === remote).length;
-  const gate = askGate({ askAi, agent, noticed, running, max: remote ? ASK_MAX_REMOTE : ASK_MAX_RUNS });
+  const gate = askGate({ askAi, agent, noticed, ready, running, max: remote ? ASK_MAX_REMOTE : ASK_MAX_RUNS });
   if (gate) throw Object.assign(new Error(gate.message), { code: gate.code });
   const id = randomUUID();
   const ac = new AbortController();

@@ -251,3 +251,58 @@ test('도는 중에 에이전트가 묻지 않는 값으로 바꾸면(watchWide:
     assert.match(r.text, /자동으로 끝까지/);
   } finally { pool.closeAll(); }
 });
+
+// ── AI에게 묻기의 도구 감시: noTools(도구 알림이 오면 끊음)와 toolWatch(끊지 않고 도구마다 기록)
+const ISO = { readDirs: [] };
+const isoRun = (env, extra = {}) => {
+  const kids = [];
+  const pool = new AcpPool({ spawnAgent: (...args) => { const c = fakeSpawn(env)(...args); kids.push(c); return c; } });
+  const run = () => pool.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, isolation: ISO, approval: 'deny', askApproval: async () => 'deny', ...extra });
+  return { pool, kids, run };
+};
+const ended = (c) => c.killed || c.exitCode !== null || c.signalCode !== null;
+
+test('noTools: 도구 없이 글만 답하면 그대로 받아요(생각 알림은 도구로 세지 않음)', async () => {
+  const { pool, run } = isoRun({ FAKE_ACP_PLAIN: '1' }, { noTools: true });
+  try {
+    const r = await run();
+    assert.match(r.text, /도구 없이 답했어요/);
+    assert.equal(r.toolRuns, undefined, 'toolWatch 가 아니면 도구 기록을 돌려주지 않음');
+  } finally { pool.closeAll(); }
+});
+
+test('noTools: 권한 요청 없이 도는 도구(autoRan)는 알림이 오면 끊고 프로세스를 끝내요', async () => {
+  const { pool, kids, run } = isoRun({ FAKE_ACP_AUTO_TOOL: 'fetch' }, { noTools: true });
+  try {
+    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === true && e.friendly === true && /도구를 쓰려고/.test(e.message));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(ended(kids[0]), '프로세스를 끝냄');
+    assert.equal(pool.map.size, 0, '세션을 남기지 않음');
+  } finally { pool.closeAll(); }
+});
+
+test('noTools: 묻고 도는 도구도 끊고(autoRan 아님), 안전 실행 없이 noTools 를 주면 거절해요', async () => {
+  const { pool, kids, run } = isoRun({ FAKE_ACP_ASK_TOOL: 'fetch' }, { noTools: true });
+  try {
+    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === false);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(ended(kids[0]));
+    const bare = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }) });
+    await assert.rejects(bare.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, noTools: true }), /안전 실행/);
+    await assert.rejects(bare.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, toolWatch: true }), /안전 실행/);
+    bare.closeAll();
+  } finally { pool.closeAll(); }
+});
+
+test('toolWatch: 끊지 않고 도구마다 { kind, asked, done } 을 돌려줘요', async () => {
+  const auto = isoRun({ FAKE_ACP_AUTO_TOOL: 'fetch' }, { toolWatch: true });
+  const asking = isoRun({ FAKE_ACP_ASK_TOOL: 'search' }, { toolWatch: true });
+  try {
+    const a = await auto.run();
+    assert.match(a.text, /도구 없이 답했어요/, '끊지 않고 끝까지 받음');
+    assert.deepEqual(a.toolRuns.filter((t) => t.kind === 'fetch'), [{ kind: 'fetch', asked: false, done: true }]);
+    const b = await asking.run();
+    assert.deepEqual(b.toolRuns.filter((t) => t.kind === 'search'), [{ kind: 'search', asked: true, done: false }], '거절돼 끝나지 못한 도구');
+    assert.ok(a.toolRuns.some((t) => t.kind === 'think'));
+  } finally { auto.pool.closeAll(); asking.pool.closeAll(); }
+});

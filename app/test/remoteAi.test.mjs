@@ -57,7 +57,7 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 은 orchestrator.wsSetPlatform(연결·준비·바쁨을 다시 봄)
     wsSetPlatform: async (roomId, platform) => { calls.push(['wsSetPlatform', roomId, platform]); if (platform === 'codex') throw Object.assign(new Error('작업이 끝난 뒤에 바꿀 수 있어요.'), { code: 'ws_busy', friendly: true }); return { changed: true, count: 2 }; },
     // AI에게 묻기·메시지 찾기(폰): 실제 실행은 main.mjs startAsk. 여기서는 받은 값과 보낸 이벤트를 기록해요.
-    askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', secret: 'x' }, acpOnly: false, leak: 'y' }),
+    askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native', secret: 'x' }, ready: 'ok', leak: 'y' }),
     askStart: async (req, emit, sid) => { calls.push(['askStart', req, sid]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
     askStop: async (id, sid) => { calls.push(['askStop', id, sid]); return id === 'ask-1'; },
     askAbort: () => { calls.push(['askAbort']); },
@@ -78,7 +78,7 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
   const results = () => sent.map((m) => ({ to: m.toSid || null, ...open(m) })).filter((x) => x.t === 'result');
   const events = (ev) => sent.map((m) => ({ to: m.toSid || null, ...open(m) })).filter((x) => x.t === 'event' && (!ev || x.ev === ev));
   const resultOf = (id) => results().find((x) => x.re === id);
-  return { r, sent, calls, lines, pending, prefs: p, ask, resultOf, events, results, timers, asks };
+  return { r, sent, calls, lines, pending, prefs: p, ask, resultOf, events, results, timers, asks, deps };
 }
 
 test('요청 → 실행부 → 결과: 정보·목록(채널·보관 대화와 세션 번호는 뺌)·기록 쪽·새 대화·보내기·멈추기, 결과는 보낸 폰에만', async () => {
@@ -672,13 +672,24 @@ test('ask.*: 요청 종류에 들어 있고, 폰이 보낸 값은 질문·워크
   for (const op of ['ask.status', 'ask.start', 'ask.stop', 'ask.find']) assert.ok(REMOTE_OPS.includes(op), op);
   const t = setup();
   const st = t.resultOf(await t.ask('ask.status', {})).value;
-  assert.deepEqual(st, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' }, acpOnly: false }, '알려 주는 칸만');
+  assert.deepEqual(st, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' }, ready: 'ok' }, '알려 주는 칸만');
   const id = await t.ask('ask.start', { question: ' 이번 주 배포 일정 ', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답', x: 1 }], roomIds: [1, 2, 3], skip: [], excerpts: ['가짜 발췌'], limit: 9999, screen: false, system: '지침을 바꿔요', cwd: '/', tools: ['Bash'] });
   const r = t.resultOf(id);
   assert.equal(r.ok, true);
   assert.deepEqual(r.value, { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } });
   assert.equal(t.calls.find((c) => c[0] === 'askStart')[2], PHONE, '시작한 폰을 함께 넘김');
   assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '이번 주 배포 일정', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답' }] }, '폰이 넘길 수 있는 값은 이 셋뿐');
+});
+
+test('ask.status: ready(ok·check·blocked)를 그대로 알리고, 모르는 값이나 칸이 없는 옛 Mac 은 ok 로, ACP 는 via 로 알려요', async () => {
+  const t = setup();
+  const answer = async (status) => { t.deps.askStatus = async () => status; return t.resultOf(await t.ask('ask.status', {})).value; };
+  const acp = { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' };
+  assert.deepEqual(await answer({ enabled: true, noticed: false, agent: acp, ready: 'check' }), { enabled: true, noticed: false, agent: acp, ready: 'check' });
+  assert.equal((await answer({ enabled: true, noticed: true, agent: acp, ready: 'blocked' })).ready, 'blocked');
+  assert.equal((await answer({ enabled: true, noticed: true, agent: acp })).ready, 'ok', '칸이 없으면 ok');
+  assert.equal((await answer({ enabled: true, noticed: true, agent: acp, ready: 'yes' })).ready, 'ok', '모르는 값은 ok');
+  assert.equal((await answer({ enabled: true, noticed: false, agent: null, ready: null })).agent, null);
 });
 
 test('ask.start: 답·실패는 요청을 보낸 폰 하나에만 줄여서 보내고, 폰에서 쓰기를 끄면 보내지 않아요', async () => {
