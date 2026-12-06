@@ -537,7 +537,9 @@ class AcpAgent {
     child.on?.('exit', (code) => this.peer?.close(new Error(`에이전트가 끝났어요(코드 ${code ?? '?'}).`)));
     this.peer = new AcpPeer(child.stdout, child.stdin, {
       onNotify: (method, params) => {
-        if (method !== 'session/update' || !(!params.sessionId || params.sessionId === this.sessionId || !this.sessionId)) return;
+        if (method !== 'session/update') return;
+        // 다른 세션 번호의 알림은 그리지 않지만, 도구 감시 중이면 도구 알림만 세요(하위 세션이 묻지 않고 도구를 쓰는 경우)
+        if (!(!params.sessionId || params.sessionId === this.sessionId || !this.sessionId)) { if (this.watchAll) this.route?.foreign?.(params.update); return; }
         this.sessionUpdate(params.update);
         this.route?.(params.update);
       },
@@ -639,6 +641,7 @@ export class AcpPool {
     this.clientInfo = clientInfo;
     this.idleMs = idleMs;
     this.onSettings = onSettings;
+    this.toolGraceMs = 1500; // noTools: pending 으로 시작한 도구에 권한 요청이 따라오는지 기다리는 시간
     this.wideKillMs = CANCEL_WAIT_MS; // watchWide 로 멈춘 뒤 이 안에 차례를 끝내지 않으면 그 세션 프로세스를 끝내요
     this.map = new Map(); // scope → { a: AcpAgent, timer }
     this.lastCommands = new Map(); // 에이전트 → 마지막에 받은 / 명령 목록(이 실행 동안만)
@@ -743,16 +746,18 @@ export class AcpPool {
    * model·config: 고른 세션 설정(보내기 전에 지금 세션과 다른 것만 바꿈), approval: ohabout 승인 방식(ACP_MODES 의 value)
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
-  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
+  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
     if (isolation && (!once || !safe)) throw friendly('안전 실행은 일회용 안전 실행에서만 써요.');
+    // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
+    if ((noTools || toolWatch) && !isolation) throw friendly('도구 감시는 안전 실행에서만 써요.');
     // once: 일회용(채널의 질문 조사·요약·심판 등). 이 차례만 쓰고 세션을 닫거나 지운 뒤 프로세스를 끝냅니다.
     // safe: 남의 글을 다루는 실행. 고른 모드 대신 에이전트가 주는 읽기 전용·계획 모드(없으면 기본 모드)로 맞춥니다(acpOptions 의 safeModeConfig).
     // systemSent: 이 세션에 지침을 이미 보냈는지(부른 쪽이 기록). 주지 않으면 새 세션일 때만 붙입니다.
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [매번 묻기로 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 흐름 작업 차례(3a-2). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
+    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
   }
 
   /** 일회용 세션을 버립니다: 에이전트가 session/close·session/delete 를 알리면 부르고(기록이 남지 않게), 프로세스를 끝냅니다. */
@@ -768,7 +773,7 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, images, askApproval, onElicit = null, onPart, onSession, signal, persist = true }) {
+  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, images, askApproval, onElicit = null, onPart, onSession, signal, persist = true }) {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
@@ -785,6 +790,7 @@ export class AcpPool {
     // 알림에 쓰는 설정 이름은 한국어 사전으로(ai/acpKo.mjs). 사전에 없으면 에이전트가 준 이름이에요.
     const koName = (idOrName) => { const s = a.settings().find((x) => x.id === idOrName || x.name === idOrName); return s ? koSettingName(agent, s) : idOrName; };
     let applied;
+    let chatMode = false;
     try {
       applied = await a.queue(async () => {
         // safe: 방금 연 세션이면 전에 받은 목록의 설정이 다 올 때까지 잠깐 기다린 뒤에 봅니다(Kiro 는 응답 뒤 갱신 알림으로 설정을 다시 보냄).
@@ -807,11 +813,12 @@ export class AcpPool {
           if (guardWide && wide.length) throw Object.assign(friendly(`${wideText(agent, wide.map((s) => koName(s.id)))}`), { code: 'flow_gate', acpWide: true, notSent: true }); // 아무것도 보내지 않음(부른 쪽이 카드로 이어 감)
           return done;
         }
-        const plan = safeRunPlan(a.settings());
+        const plan = safeRunPlan(a.settings(), { chatFirst: noTools || toolWatch });
         if (plan.unsafe.length) throw friendly(unsafeText(agent, plan.unsafe.map(koName)));
         const more = await a.applyOptions({ config: plan.config }, { signal });
         const left = unsafeLeft(a.settings(), plan.config);
         if (left.length) throw friendly(unsafeText(agent, left.map(koName)));
+        chatMode = (noTools || toolWatch) && a.settings().filter(isModeSetting).some((x) => /^chat$/i.test(String(x.current)) || /^chat$/i.test(String(x.options?.find((o) => o.value === x.current)?.name || '')));
         return [...done, ...more];
       });
     } catch (err) {
@@ -827,12 +834,66 @@ export class AcpPool {
       feed.notice(`${platformName(agent)}가 고른 설정(${names})을 받지 않아 지금 설정으로 보냈어요.`, 'warn');
     }
     a.route = updateTranslator(feed, { cwd, state, stopping: () => stoppedBy(signal) }); // 시간 초과(timeout)는 멈춤이 아니라 실패
+    // 도구 감시(noTools·toolWatch): think 가 아닌 도구 알림마다 종류·권한 요청 여부·돌았는지(ran)·끝남(done)·웹 주소를 다루는지(web)를 적어요.
+    // noTools 는 첫 도구 알림에서 취소하고 프로세스를 끝내요. 다른 세션 번호로 오는 도구 알림(하위 세션)도 세고, 도구 번호가 빈 알림은 권한 요청과 이어 붙일 수 없어 알림마다 따로 세요.
+    const askedIds = new Set();
+    const toolSeen = new Map(); // 도구 번호 → { kind, done, ran, web }
+    let toolHit = null;
+    // chatMode: 안전 모드로 "대화만" 모드를 실제로 골랐는지(도구 시험의 "웹 도구 없음" 답을 믿어도 되는지)
+    let anon = 0;
+    const grace = { timer: null, kind: '' };
+    const cutTools = (kind, autoRan) => {
+      if (toolHit) return;
+      clearTimeout(grace.timer);
+      grace.timer = null;
+      toolHit = { kind, autoRan };
+      a.peer?.notify('session/cancel', { sessionId: a.sessionId });
+      this.close(key);
+    };
+    const toolStop = () => Object.assign(friendly('에이전트가 도구를 쓰려고 해서 답을 멈췄어요. 다시 물어봐 주세요.'), { code: 'tools', autoRan: toolHit?.autoRan === true });
+    if (noTools || toolWatch) {
+      const inner = a.route;
+      const count = (u, scope) => {
+        const raw = String(u.toolCallId || '');
+        const id = raw ? `${scope}${raw}` : `anon:${++anon}`;
+        const rec = toolSeen.get(id) || { kind: 'other', done: false, ran: false, web: false };
+        if (u.kind) rec.kind = u.kind;
+        // 권한 요청 없이 도는 중이거나 끝난 것(pending 은 권한 요청이 뒤따르는 모양)
+        if (u.status === 'in_progress' || u.status === 'completed' || u.status === 'failed') rec.ran = true;
+        if (u.status === 'completed' || (u.status === 'failed' && u.rawOutput !== undefined && u.rawOutput !== null)) rec.done = true;
+        // 주소·위치가 http(s) 인지(읽기 도구가 웹을 읽는 경우를 가려요)
+        const where = [u.title, u.name, u.rawInput, ...(Array.isArray(u.locations) ? u.locations.map((l) => l?.path) : [])].map((x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? JSON.stringify(x) : '')).join(' ');
+        if (/https?:\/\//i.test(where)) rec.web = true;
+        toolSeen.set(id, rec);
+        if (noTools && !toolHit && rec.kind !== 'think') {
+          // 권한 없이 돌고 있거나 끝난 것은 바로 끊고 묻지 않고 쓴 도구(autoRan)로 봐요.
+          // 첫 알림이 pending 이면 권한 요청이 뒤따르는 정상 모양일 수 있어 짧게(toolGraceMs) 기다려요: 권한 요청이 오면 거절하고 끊고(autoRan 아님),
+          // 그 사이 돌기 시작했거나 끝까지 요청이 없으면 autoRan 이에요.
+          if (rec.ran) cutTools(rec.kind, true);
+          else if (raw && askedIds.has(raw)) cutTools(rec.kind, false);
+          else if (!grace.timer) {
+            grace.kind = rec.kind;
+            grace.timer = setTimeout(() => cutTools(grace.kind, true), this.toolGraceMs);
+            grace.timer.unref?.();
+          }
+        } else if (noTools && !toolHit && grace.timer && rec.ran) cutTools(grace.kind, true);
+      };
+      const isTool = (u) => u?.sessionUpdate === 'tool_call' || u?.sessionUpdate === 'tool_call_update';
+      const watch = (u) => { inner(u); if (isTool(u)) count(u, ''); };
+      watch.foreign = (u) => { if (isTool(u)) count(u, 'other:'); };
+      watch.known = inner.known;
+      watch.deny = inner.deny;
+      a.route = watch;
+      a.watchAll = true;
+    }
     // 에이전트가 바꾼 모드를 다음 차례에 되돌리지 않게: 사람이 모드 바꾸기를 허용했으면 끝난 뒤의 모드를 돌려줘 부른 쪽이 저장합니다(modes).
     let switched = false;
     const modesBefore = Object.fromEntries(a.settings().filter(isModeSetting).map((x) => [x.id, x.current]));
     let wideMid = []; // watchWide 로 멈춘 차례의 위험한 설정(아래 a.watch)
     let wideKill = null;
     a.ask = async (params) => {
+      if (params?.toolCall?.toolCallId) askedIds.add(String(params.toolCall.toolCallId));
+      if (noTools && grace.timer) cutTools(grace.kind, false); // 유예 안에 권한 요청이 옴: 거절하고 끊음(정상적으로 묻는 에이전트)
       if (signal?.aborted) return { outcome: { outcome: 'cancelled' } };
       // 도중 모드 바꾸기로 멈춘 차례(watchWide): 승인 방식과 상관없이 저절로 허용하지 않고 늘 취소로 답해요(멈춤을 따르지 않고 계속 도는 에이전트)
       if (wideMid.length) { a.route?.deny?.(params?.toolCall?.toolCallId); return { outcome: { outcome: 'cancelled' } }; }
@@ -895,19 +956,24 @@ export class AcpPool {
         : await turn;
       stopReason = String(r?.stopReason || '');
     } catch (err) {
+      if (toolHit) { this.close(key); throw toolStop(); }
       if (signal?.aborted) { this.close(key); throw new Error('멈췄어요'); }
       this.close(key);
       if (wideMid.length) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
       throw this.explain(err, a, agent, signal);
     } finally {
       clearTimeout(wideKill);
+      clearTimeout(grace.timer); // 유예 타이머는 차례가 끝나면 더 돌지 않게(유예 중에 끝났는지는 timer 값으로 아래에서 봐요)
       signal?.removeEventListener?.('abort', onAbort);
       a.watch = null;
       a.route = null;
+      a.watchAll = false;
       a.ask = null;
       a.elicit = null;
       a.busy = false;
     }
+    if (grace.timer) { clearTimeout(grace.timer); grace.timer = null; toolHit = { kind: grace.kind, autoRan: false }; } // 유예 중에 차례가 끝남
+    if (toolHit) throw toolStop();
     if (!a.dead) this.idle(key);
     if (wideMid.length && !signal?.aborted) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
     if (stopReason === 'cancelled' || signal?.aborted) throw new Error('멈췄어요');
@@ -922,7 +988,7 @@ export class AcpPool {
     const text = last >= 0 ? parts[last].text : '';
     const settings = a.settings();
     const modes = switched ? Object.fromEntries(settings.filter(isModeSetting).filter((x) => x.current && x.current !== modesBefore[x.id]).map((x) => [x.id, x.current])) : {};
-    return { text, texts: text ? [text] : [], sessionId: a.sessionId, wide: a.settings().some((s) => riskyChoice(s, s.current)), parts, refs: feed.refs(), usage: state.usage || null, restarted, stopReason, title: state.title || '', commands: state.commands || [], settings, systemSent: needSystem || !!systemSent, ...(Object.keys(modes).length ? { modes } : {}) };
+    return { text, texts: text ? [text] : [], sessionId: a.sessionId, wide: a.settings().some((s) => riskyChoice(s, s.current)), parts, refs: feed.refs(), usage: state.usage || null, restarted, stopReason, title: state.title || '', commands: state.commands || [], settings, systemSent: needSystem || !!systemSent, ...(Object.keys(modes).length ? { modes } : {}), ...(toolWatch ? { toolRuns: [...toolSeen.entries()].map(([id, t]) => ({ kind: t.kind, asked: askedIds.has(id), done: t.done, ran: t.ran, web: t.web })), chatMode } : {}) };
   }
 
   /**

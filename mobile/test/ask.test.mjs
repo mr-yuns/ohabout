@@ -12,7 +12,12 @@ test('찾기 묻기 줄 상태: 켜진 Mac 이 없으면 macoff, 에이전트 �
   assert.equal(askState({ mac: null, status: ON }), 'macoff');
   assert.equal(askState({ mac: MAC, status: ON }), 'on');
   assert.equal(askState({ mac: MAC, status: { ...ON, agent: null } }), 'noagent');
-  assert.equal(askState({ mac: MAC, status: { ...ON, agent: null, acpOnly: true } }), 'noagent', 'ACP 만 연결해도 묻기는 못 쓰니 연결 안내');
+  const ACP = { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' };
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP, ready: 'ok' } }), 'on', '안전 실행 확인을 통과한 ACP 에이전트도 on');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP, ready: 'check' } }), 'check', '확인 전이면 Mac 에서 확인하라는 안내');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP, ready: 'blocked' } }), 'blocked', '묻지 않고 도구를 쓰면 쓰지 않음');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP } }), 'on', 'ready 를 모르는 옛 Mac 은 on');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: null, ready: null } }), 'noagent');
   assert.equal(askState({ mac: MAC, status: { ...ON, enabled: false } }), 'hidden');
   assert.equal(askState({ mac: MAC, status: null }), 'hidden', '받는 중에는 아무것도 보이지 않음');
   assert.equal(askState({ mac: MAC, status: null, problem: 'bad_op' }), 'update');
@@ -33,6 +38,7 @@ test('오류 글: 옛 Mac 은 업데이트 안내, Mac 에 닿지 않음, 처음
   assert.match(askErrorText({ code: 'offline' }), /Mac/);
   assert.match(askErrorText({ code: 'notice' }), /Mac의 ohabout에서 처음 묻기 전의 안내/);
   assert.equal(askErrorText({ code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' }), '이 Mac에 연결된 에이전트가 없어요.');
+  for (const code of ['needcheck', 'blocked', 'tools']) assert.equal(askErrorText({ code, message: `Mac 이 준 글 ${code}` }), `Mac 이 준 글 ${code}`, code);
   assert.doesNotMatch(askErrorText({ code: 'failed', message: '/Users/me/secret 경로' }), /Users/);
 });
 
@@ -49,6 +55,14 @@ test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 서�
   assert.match(all, /ohabout 서버로는 가지 않아요/);
   assert.match(all, /모든 워크스페이스.*다이렉트 메시지는 제외/);
   assert.match(askNoticeText(ON.agent, 4), /지금 워크스페이스의 채널만/);
+  assert.doesNotMatch(all, /직접 끌 수 없어/, 'Claude·Codex 는 지금 문구 그대로');
+  // ACP 에이전트: 만든 곳이 아니라 그 에이전트가 쓰는 AI 서비스, 인터넷 사용을 직접 끌 수 없다는 것도
+  const acpNote = askNoticeText({ id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, null);
+  assert.match(acpNote, /Gemini CLI가 쓰는 서비스로 보내져/);
+  assert.match(acpNote, /ohabout이 인터넷 사용을 직접 끌 수 없어요\. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
+  assert.doesNotMatch(acpNote, /확인한 뒤에만 답해요/, '약속하지 않음');
+  assert.match(acpNote, /ohabout 서버로는 가지 않아요/);
+  assert.doesNotMatch(acpNote, /만든 곳/);
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   assert.equal(phoneNoticed('codex', storage), false);

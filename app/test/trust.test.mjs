@@ -320,7 +320,8 @@ test('중간 8: 낮은 차수의 공개 열쇠를 가진 참여자가 있어도 
   await c.api('POST', `/api/rooms/${room}/leave`, {});
   await b.req('POST', `/api/rooms/${room}/messages`, { body: '다온이 나간 뒤 글' });
   assert.equal(roomVersion(room), 2);
-  assert.deepEqual(db('SELECT user_id FROM room_keys WHERE room_id = ? AND version = 2 ORDER BY user_id', room).map((r) => r.user_id), [b.user.id]);
+  // 전체 워크스페이스에서는 회사와 상관없이 보여 앱 관리자(공개 메일)도 초대되어 열쇠를 받음. 영(낮은 차수의 열쇠)만 받지 못함
+  assert.deepEqual(db('SELECT user_id FROM room_keys WHERE room_id = ? AND version = 2 ORDER BY user_id', room).map((r) => r.user_id), [admin.user.id, b.user.id].sort((x, y) => x - y));
   await b.vault.sync();
   assert.equal(chats(await b.req('GET', `/api/rooms/${room}`)).at(-1), '나래: 다온이 나간 뒤 글');
   run('UPDATE users SET public_key = ? WHERE id = ?', z.vault.me.publicKey, z.user.id);

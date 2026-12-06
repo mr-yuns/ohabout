@@ -304,6 +304,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 보기·고치기(op: add·edit·remove)·대화 목록, 바뀌면 알림
   isolationList: () => call('isolation:list'),
   isolationCheck: (id) => call('isolation:check', id),
+  isolationUnblock: (id) => call('isolation:unblock', id),
   onIsolation: fn => on('isolation:changed', fn),
   botMemory: (roomId) => call('botMemory:get', roomId),
   botMemoryEdit: (req) => call('botMemory:edit', req),

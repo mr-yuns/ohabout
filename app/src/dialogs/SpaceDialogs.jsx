@@ -58,7 +58,7 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
       {parent && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} /> 여러 회사가 참여하는 프로젝트 워크스페이스</label>}
       {/* 선택 칸 표기는 모든 창에서 Field optional(라벨 옆 "(선택)") 하나로 */}
       <Field label="초기 구성원" optional>
-        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} autoFocus={false} placeholder="이름이나 이메일로 검색해서 추가" renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>추가</button>} />
+        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} spaceId={parent && project ? spaces.find((s) => s.isDefault)?.id : undefined} autoFocus={false} placeholder="이름이나 이메일로 검색해서 추가" renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>추가</button>} />
         {selectedMembers.map((person) => <button key={person.id} type="button" className="btn sm" aria-label={`${person.name} 구성원 빼기`} onClick={() => setSelectedMembers((rows) => rows.filter((row) => row.id !== person.id))}>{person.name} <Icon.Close size={12} /></button>)}
       </Field>
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}

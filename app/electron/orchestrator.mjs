@@ -52,6 +52,7 @@ import { acknowledgeContext, appendLog, readLog, updateLog } from './privateLog.
 import { rewritePrompt, validateRewriteResult } from './rewrite.mjs';
 import { friendlyAiError, limitTime, stoppedBy } from './aiError.mjs';
 import { storedAiOptions, scopedAiOptions, runAiOptions, MODE_KEY } from './aiOptions.mjs';
+import { askReadyText } from './askRun.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { rewindPlan, claudeForkPoint, REWOUND_LINE } from './rewind.mjs';
 import { threadPages } from './threadReplies.mjs';
@@ -2340,14 +2341,60 @@ export class Orchestrator extends EventEmitter {
   }
 
   /**
+   * AI에게 묻기를 이 에이전트로 해도 되는지: { ready: 'ok' | 'check'(이 Mac 의 안전 실행 확인이 필요) | 'blocked'(묻지 않고 도구를 쓰거나 안전하게 실행할 수 없어 쓰지 않음), reason: 화면에 보일 까닭 }.
+   * Claude·Codex 는 도구를 설정으로 꺼서 늘 'ok'. ACP 는 안전 실행 확인(isolationStatus.askState)을 통과한 것만 'ok' 이고, 알 수 없으면 통과로 보지 않아요.
+   */
+  async askReady(platform) {
+    if (platform !== 'claude' && platform !== 'codex') {
+      const name = shortAiName(platform) || platformName(platform);
+      if (!isAcpPlatform(platform)) return { ready: 'blocked', reason: '' };
+      if (this.isolationSupported?.() === false) return { ready: 'blocked', reason: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.' }; // 안전 실행 자체를 못 해요
+      try {
+        const st = await this.isolation?.askInfo?.(platform);
+        if (st?.state === 'ok') return { ready: 'ok', reason: '' };
+        if (st?.state === 'blocked') return { ready: 'blocked', reason: String(st.reason || '') };
+        return { ready: 'check', reason: String(st?.reason || '') };
+      } catch { return { ready: 'check', reason: `${name}의 안전 실행 확인이 필요해요.` }; }
+    }
+    return { ready: 'ok', reason: '' };
+  }
+
+  /**
+   * 안전 실행 확인의 도구 시험(isolationStatus.mjs): ACP 에이전트를 묻기와 같은 모양(빈 폴더·일회용·안전 실행·권한 모두 거절)으로 돌리되,
+   * 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아요. → { text, toolRuns: [{ kind, asked, done }] }
+   */
+  async askToolProbe(platform, prompt, { signal } = {}) {
+    if (!isAcpPlatform(platform) || !this.runners.acp || !this.localAgentAllowed(platform)) throw friendly('이 Mac에서 이 에이전트를 사용할 수 없어요.');
+    mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
+    const r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', toolWatch: true, signal });
+    return { text: String(r?.text || ''), toolRuns: Array.isArray(r?.toolRuns) ? r.toolRuns : [], chatMode: r?.chatMode === true };
+  }
+
+  /**
    * AI에게 묻기(askRun.mjs)의 실행: 이 Mac 의 기본 에이전트에게 도구 없이 한 번 물어 답 글을 돌려줘요.
    * 빈 폴더에서 안전 실행으로, 권한 요청은 모두 거절하고 기록·세션을 남기지 않아요(게임 심판과 같은 방식). 답은 비밀값 검사를 거치고, 가리지 못하면 돌려주지 않아요.
+   * Claude·Codex 는 도구를 설정으로 끈 실행이고, ACP 에이전트는 안전 실행 확인을 통과한 것만 쓰며(askReady) 도구 알림이 하나라도 오면 바로 끊고 답을 버려요(noTools).
    */
   async runAsk(platform, { prompt, system, signal }) {
-    // Claude·Codex 만: 도구를 막아 둔 실행이라야 해서, 자동으로 쓰는 도구를 확인할 수 없는 ACP 에이전트는 쓰지 않아요.
-    if ((platform !== 'claude' && platform !== 'codex') || !this.localAgentAllowed(platform) || typeof this.runners[platform] !== 'function') throw Object.assign(friendly('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
-    mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
-    const r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
+    const noagent = () => Object.assign(friendly('이 Mac에 연결된 에이전트가 없어요.'), { code: 'noagent' });
+    let r;
+    if (isAcpPlatform(platform)) {
+      if (!this.runners.acp || !this.localAgentAllowed(platform)) throw noagent();
+      const { ready, reason } = await this.askReady(platform);
+      if (ready !== 'ok') throw Object.assign(friendly(askReadyText(ready, shortAiName(platform) || platformName(platform), reason)), { code: ready === 'blocked' ? 'blocked' : 'needcheck' });
+      mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
+      try {
+        r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, signal });
+      } catch (e) {
+        // 권한을 묻지 않고 도구를 쓴 것이 드러나면 그 에이전트는 다음부터 묻기에 쓰지 않아요.
+        if (e?.code === 'tools' && e.autoRan) { try { await this.isolation?.markTools?.(platform, false); } catch (err) { appLog.warn('ai', '묻기 도구 시험 결과를 적지 못했어요', err); } }
+        throw e;
+      }
+    } else {
+      if ((platform !== 'claude' && platform !== 'codex') || !this.localAgentAllowed(platform) || typeof this.runners[platform] !== 'function') throw noagent();
+      mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
+      r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
+    }
     const out = this.screenOut(r?.text);
     if (out.withheld) {
       appLog.warn('ai', `AI에게 묻기: 답에 가리지 못한 비밀값 모양이 있어 보여 주지 않았어요 (${out.kinds.join(', ')})`);

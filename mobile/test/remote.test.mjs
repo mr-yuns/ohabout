@@ -283,7 +283,7 @@ test('ask: status·start·stop·find 가 정해진 요청으로 나가고, ask �
   const seen = [];
   t.remote.ask.on((e) => seen.push(e));
   const s = t.remote.ask.status();
-  t.answer(t.opened(t.sent[0]) && t.sent[0], { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex' }, acpOnly: false });
+  t.answer(t.opened(t.sent[0]) && t.sent[0], { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex' }, ready: 'ok' });
   assert.equal((await s).agent.name, 'Codex');
   assert.deepEqual(t.opened(t.sent[0]), { op: 'ask.status', args: {} });
   const st = t.remote.ask.start({ question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], roomIds: [1] });

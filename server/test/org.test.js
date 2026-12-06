@@ -1,7 +1,7 @@
 // 회사(메일 도메인)·메일 인증번호·회사 관리자 시험(회사 공용 LLM 은 없앴어요)(server/deploy.md "회사와 가입 확인")
 //   · 인증번호: 보내기(메일 해시만 감사 기록), 같은 메일·접속 주소 횟수 제한, 10분 만료, 5번 틀리면 무효, 이미 가입한 메일도 같은 응답
 //   · 승인 경로: 공개 메일 도메인 → 앱 관리자, 회사 관리자가 없는 회사 → 앱 관리자(승인하면 회사 관리자), 회사 관리자가 있는 회사 → 회사 관리자
-//   · 회사 관리자 지정·바꾸기와 승인 권한 범위, 사람 찾기 범위(같은 회사·메일 주소 전체)와 다른 경로로 보이지 않게 막기, 회사 LLM
+//   · 회사 관리자 지정·바꾸기와 승인 권한 범위, 사람 찾기 범위(전체 워크스페이스는 모두, 팀 공간은 구성원, spaceId 없는 옛 앱은 같은 회사), 회사 LLM
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -337,70 +337,122 @@ test('사람 찾기: 같은 회사만, 메일 주소 전체면 다른 회사 한
   assert.ok((await call('GET', '/api/admin/users', null, T.admin)).users.some((u) => u.email === 'lee@other.example'));
 });
 
-test('다른 경로로 다른 회사 사람을 보지 못함: 사진·전체 워크스페이스 구성원·접속·1:1 대화·초대·공개 열쇠 이름', async () => {
+test('전체 워크스페이스에서는 회사와 상관없이 모두 보임: 구성원·사진·접속·1:1 대화·초대·열쇠 이름', async () => {
   const all = (await call('GET', '/api/spaces', null, T.cand2)).spaces.find((s) => s.isDefault);
-  // 전체 워크스페이스 구성원·memberIds 에 다른 회사 사람이 없음
+  // 전체 워크스페이스 구성원·memberIds 에 다른 회사·공개 메일 사람도 있음
   const members = (await call('GET', `/api/spaces/${all.id}/members`, null, T.cand2)).members.map((m) => m.email);
-  assert.ok(!members.includes('lee@other.example') && !members.includes('g1@gmail.com') && !members.includes('admin@example.com'), members.join(','));
-  assert.ok(members.includes('boss@acme.example'));
-  assert.ok(!all.memberIds.includes(ID.lee));
-  assert.ok(!(await call('GET', '/api/spaces', null, T.g2)).spaces.find((s) => s.isDefault).memberIds.includes(ID.g1), '공개 메일끼리도 안 보임(g1 은 앞에서 g2 를 메일 주소로 찾았지만 g2 는 찾지 않음)');
+  for (const email of ['lee@other.example', 'g1@gmail.com', 'admin@example.com', 'boss@acme.example']) assert.ok(members.includes(email), email);
+  assert.ok(all.memberIds.includes(ID.lee));
+  assert.ok((await call('GET', '/api/spaces', null, T.g2)).spaces.find((s) => s.isDefault).memberIds.includes(ID.g1), '공개 메일끼리도 보임');
+  // 사람 찾기·초대 목록: 전체 워크스페이스 spaceId 로는 다른 회사 사람까지 모두, spaceId 없는 옛 앱은 같은 회사만
+  const inAll = (await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.cand2)).users.map((u) => u.id);
+  for (const id of [ID.lee, ID.g1, ID.g2, ID.admin, ID.boss]) assert.ok(inAll.includes(id), String(id));
   // 사진
-  assert.equal((await call('GET', `/api/users/${ID.lee}/photo`, null, T.cand2)).status, 404);
+  assert.equal((await call('GET', `/api/users/${ID.lee}/photo`, null, T.cand2)).status, 200);
   assert.equal((await call('GET', `/api/users/${ID.boss}/photo`, null, T.cand2)).status, 200);
   // 접속 중인 사람
   const s1 = await openSocket(WebSocket, base, T.lee);
   const online = (await call('GET', '/api/online', null, T.cand2)).users.map((u) => u.id);
-  assert.ok(!online.includes(ID.lee));
-  // 공개 열쇠: 열쇠를 잠그는 데 필요한 공개 열쇠만 주고 이름은 비움
+  assert.ok(online.includes(ID.lee));
+  // 열쇠: 이름도 보임
   const keyUser = (await call('GET', `/api/keys/users?ids=${ID.lee}`, null, T.cand2)).users[0];
-  assert.equal(keyUser.name, '');
+  assert.ok(keyUser.name);
   assert.ok(keyUser.publicKey);
   const keyMembers = (await call('GET', `/api/spaces/${all.id}/keys/members`, null, T.cand2)).members;
-  assert.equal(keyMembers.find((m) => m.userId === ID.lee).name, '');
+  assert.ok(keyMembers.find((m) => m.userId === ID.lee).name);
   assert.equal(keyMembers.find((m) => m.userId === ID.boss).name, '보스');
-  // 1:1 대화·방 초대: 메일 주소 전체로 찾기 전에는 없는 사람
-  assert.equal((await call('POST', '/api/dm', { userId: ID.lee }, T.cand2)).status, 404);
+  // 1:1 대화·방 초대: 메일 주소로 찾지 않아도 됨
+  assert.ok((await call('POST', '/api/dm', { userId: ID.lee }, T.cand2)).room);
   const room = (await call('POST', '/api/rooms', { title: '함께', invite: [{ userId: ID.lee }, { userId: ID.boss }] }, T.cand2)).room;
   const roomMembers = (await call('GET', `/api/rooms/${room.id}`, null, T.cand2)).members.map((m) => m.userId);
-  assert.ok(!roomMembers.includes(ID.lee), '방을 만들 때의 초대에서도 빠짐');
-  assert.ok(roomMembers.includes(ID.boss));
-  assert.equal((await call('POST', `/api/rooms/${room.id}/members`, { userId: ID.lee }, T.cand2)).status, 404);
-  // 메일 주소 전체로 찾으면 초대·1:1 대화가 됨. 같은 방에 들어오면 서로 보임
-  assert.deepEqual((await call('GET', '/api/users?q=lee@other.example', null, T.cand2)).users.map((u) => u.id), [ID.lee]);
-  assert.equal((await call('POST', `/api/rooms/${room.id}/members`, { userId: ID.lee }, T.cand2)).status, 200);
-  assert.equal((await call('GET', `/api/users/${ID.cand2}/photo`, null, T.lee)).status, 200, '같은 방이면 상대도 봄');
-  assert.equal((await call('GET', `/api/users/${ID.lee}/photo`, null, T.cand2)).status, 200);
-  assert.ok((await call('POST', '/api/dm', { userId: ID.lee }, T.cand2)).room);
-  // 같은 방에 있어도 사람 찾기 목록은 같은 회사만
+  assert.ok(roomMembers.includes(ID.lee) && roomMembers.includes(ID.boss));
+  assert.equal((await call('POST', `/api/rooms/${room.id}/members`, { userId: ID.g1 }, T.cand2)).status, 200);
+  assert.equal((await call('GET', `/api/users/${ID.cand2}/photo`, null, T.lee)).status, 200);
+  // 없는 사용자·중지된 계정은 그대로 막힘
+  assert.equal((await call('POST', '/api/dm', { userId: 999999 }, T.cand2)).status, 404);
+  assert.equal((await call('POST', `/api/rooms/${room.id}/members`, { userId: 999999 }, T.cand2)).status, 404);
+  // 옛 앱처럼 spaceId 없이 찾으면 같은 회사만
   assert.ok(!(await call('GET', '/api/users?q=', null, T.cand2)).users.some((u) => u.id === ID.lee));
-  // 접속 알림: 같은 방에 있는 다른 회사 사람에게는 가고, 아무것도 함께 쓰지 않는 사람에게는 가지 않음
+  // 접속 알림: 전체 워크스페이스를 함께 쓰는 모두에게 감
   const sBoss = await openSocket(WebSocket, base, T.boss);
   const sG1 = await openSocket(WebSocket, base, T.g1);
   const sCand = await openSocket(WebSocket, base, T.cand2);
   await wait(80);
-  assert.ok(s1.events.some((e) => e.type === 'presence' && e.userId === ID.cand2), '같은 방의 다른 회사 사람');
-  assert.ok(!sG1.events.some((e) => e.type === 'presence' && e.userId === ID.cand2), '함께 쓰는 것이 없는 사람');
+  assert.ok(s1.events.some((e) => e.type === 'presence' && e.userId === ID.cand2), '다른 회사 사람');
+  assert.ok(sG1.events.some((e) => e.type === 'presence' && e.userId === ID.cand2), '공개 메일 사람');
   assert.ok(sBoss.events.some((e) => e.type === 'presence' && e.userId === ID.cand2), '같은 회사');
   for (const s of [s1, sBoss, sG1, sCand]) s.close();
 });
 
-test('팀 공간 구성원 후보: 같은 회사와 메일 주소 전체로 찾은 사람만, 팀 공간을 함께 쓰면 서로 보임', async () => {
-  // 앱 관리자가 팀 공간을 만들고 회사 관리자(보스)를 공간 관리자로 넣음
-  const deniedSpace = await call('POST', '/api/spaces', { name: '협업' }, T.admin);
-  assert.equal(deniedSpace.status, 403);
+test('팀 공간은 그 공간 구성원만: 사람 찾기는 구성원만, 회사 워크스페이스에는 같은 회사 사람만, 여러 회사 프로젝트는 모두', async () => {
+  const all = (await call('GET', '/api/spaces', null, T.boss)).spaces.find((s) => s.isDefault);
   const space = (await call('POST', '/api/spaces', { name: '협업' }, T.boss)).space;
-  const viaEmail = (await call('GET', `/api/spaces/${space.id}/candidates?q=cand2@acme.example`, null, T.boss)).users;
-  assert.deepEqual(viaEmail.map((u) => u.id), [ID.cand2]);
-  assert.equal((await call('POST', `/api/spaces/${space.id}/members`, { userId: ID.g1 }, T.boss)).status, 404, '찾지 않은 다른 회사 사람은 넣을 수 없음');
+  assert.equal((await call('POST', '/api/spaces', { name: '협업2' }, T.admin)).status, 403);
   assert.equal((await call('POST', `/api/spaces/${space.id}/members`, { userId: ID.dev, isAdmin: true }, T.boss)).status, 200);
-  // 팀 공간을 함께 쓰면 구성원 목록·사진이 보임
-  const members = (await call('GET', `/api/spaces/${space.id}/members`, null, T.boss)).members.map((m) => m.id);
-  assert.ok(members.includes(ID.boss));
-  assert.equal((await call('GET', `/api/users/${ID.dev}/photo`, null, T.boss)).status, 200);
-  const cands = (await call('GET', `/api/spaces/${space.id}/candidates?q=`, null, T.boss)).users.map((u) => u.email).sort();
-  // 같은 회사 사람과, 앞에서 같은 방에 들어온 다른 회사 사람(lee)만. 아무것도 함께 쓰지 않는 공개 메일 사람은 없음
-  assert.deepEqual(cands, ['cand2@acme.example', 'dev3@acme.example', 'lee@other.example']);
+  // 회사 워크스페이스: 다른 회사 사람은 넣을 수 없고, 후보에도 없음
+  assert.equal((await call('POST', `/api/spaces/${space.id}/members`, { userId: ID.lee }, T.boss)).error.code, 'org_space_member');
+  assert.equal((await call('POST', `/api/spaces/${space.id}/members`, { userId: ID.g1 }, T.boss)).error.code, 'org_space_member');
+  const ids = async (token) => (await call('GET', `/api/users?q=&spaceId=${space.id}&limit=100`, null, token)).users.map((u) => u.id).sort();
+  assert.deepEqual(await ids(T.boss), [ID.boss, ID.dev].sort());
+  assert.equal((await call('GET', `/api/users?q=&spaceId=${space.id}`, null, T.g1)).status, 404, '구성원이 아니면 공간 목록을 못 봄');
+  assert.equal((await call('GET', `/api/spaces/${space.id}/members`, null, T.g1)).status, 404);
+  const cands = (await call('GET', `/api/spaces/${space.id}/candidates?q=`, null, T.boss)).users.map((u) => u.id);
+  assert.ok(cands.includes(ID.cand2) && !cands.includes(ID.lee) && !cands.includes(ID.g1) && !cands.includes(ID.admin), cands.join(','));
+  assert.deepEqual((await call('GET', `/api/spaces/${space.id}/candidates?q=lee@other.example`, null, T.boss)).users, [], '메일 주소 전체로도 다른 회사 사람은 못 넣음');
+  // 팀 공간 채널은 그 공간 구성원만 초대됨
+  const room = (await call('POST', '/api/rooms', { title: '팀 채널', spaceId: space.id }, T.boss)).room;
+  assert.equal((await call('POST', `/api/rooms/${room.id}/members`, { userId: ID.lee }, T.boss)).error.code, 'not_in_space');
+  assert.equal((await call('POST', `/api/rooms/${room.id}/members`, { userId: ID.dev }, T.boss)).status, 200);
+  const made = (await call('POST', '/api/rooms', { title: '초대', spaceId: space.id, invite: [{ userId: ID.lee }, { userId: ID.dev }] }, T.boss)).room;
+  const madeMembers = (await call('GET', `/api/rooms/${made.id}`, null, T.boss)).members.map((m) => m.userId);
+  assert.ok(madeMembers.includes(ID.dev) && !madeMembers.includes(ID.lee));
+  // 여러 회사 프로젝트: 누구나 넣을 수 있음
+  const project = (await call('POST', '/api/spaces', { name: '합동', parentId: all.id, project: true }, T.boss)).space;
+  assert.equal(project.org, '');
+  const pc = (await call('GET', `/api/spaces/${project.id}/candidates?q=`, null, T.boss)).users.map((u) => u.id);
+  assert.ok(pc.includes(ID.lee) && pc.includes(ID.g1) && pc.includes(ID.cand2));
+  assert.equal((await call('POST', `/api/spaces/${project.id}/members`, { userId: ID.lee }, T.boss)).status, 200);
+  assert.deepEqual(await ids2(project.id, T.boss), [ID.boss, ID.lee].sort());
+  async function ids2(spaceId, token) { return (await call('GET', `/api/users?q=&spaceId=${spaceId}&limit=100`, null, token)).users.map((u) => u.id).sort(); }
+});
+
+test('승인 대기·중지 계정은 새로 보이지 않음: 사람 찾기·후보·1:1 대화·방 초대·공간에 넣기·사진', async () => {
+  const all = (await call('GET', '/api/spaces', null, T.cand2)).spaces.find((s) => s.isDefault);
+  const waiting = await signUp('wait@pending.example', '대기자');
+  ID.waiting = waiting.user.id;
+  assert.equal(waiting.user.status, 'pending');
+  // 전체 워크스페이스에 구성원 줄이 남아 있어도(중지·승인 취소) 보이지 않아야 함
+  for (const id of [ID.waiting, ID.dev2]) srv.db.prepare("INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, 0, '2026-01-01')").run(all.id, id);
+  const listed = (await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.lee)).users.map((u) => u.id);
+  assert.ok(!listed.includes(ID.waiting) && !listed.includes(ID.dev2));
+  assert.ok(!(await call('GET', `/api/users?q=wait&spaceId=${all.id}`, null, T.lee)).users.length);
+  const team = (await call('POST', '/api/spaces', { name: '대기 확인' }, T.boss)).space;
+  const cands = (await call('GET', `/api/spaces/${team.id}/candidates?q=`, null, T.boss)).users.map((u) => u.id);
+  assert.ok(!cands.includes(ID.waiting) && !cands.includes(ID.dev2));
+  for (const id of [ID.waiting, ID.dev2]) {
+    assert.equal((await call('POST', '/api/dm', { userId: id }, T.lee)).status, 404, `dm ${id}`);
+    assert.equal((await call('POST', `/api/spaces/${team.id}/members`, { userId: id }, T.boss)).status, 404, `space ${id}`);
+  }
+  const room = (await call('POST', '/api/rooms', { title: '대기 확인 방', invite: [{ userId: ID.waiting }, { userId: ID.dev2 }] }, T.lee)).room;
+  assert.deepEqual((await call('GET', `/api/rooms/${room.id}`, null, T.lee)).members.map((m) => m.userId), [ID.lee]);
+  for (const id of [ID.waiting, ID.dev2]) assert.equal((await call('POST', `/api/rooms/${room.id}/members`, { userId: id }, T.lee)).status, 404);
+  assert.equal((await call('GET', `/api/users/${ID.waiting}/photo`, null, T.lee)).status, 404);
+});
+
+test('전체 워크스페이스 열쇠 요청은 같은 회사 사람과 앱 관리자에게만 감, 함께 쓰는 것이 없는 다른 회사 사람에게는 가지 않음', async () => {
+  const all = (await call('GET', '/api/spaces', null, T.dev)).spaces.find((s) => s.isDefault);
+  const sockets = {};
+  for (const k of ['boss', 'cand2', 'lee', 'g1', 'g2', 'admin']) sockets[k] = await openSocket(WebSocket, base, T[k]);
+  await wait(60);
+  // 회사(acme) 사람이 열쇠를 요청하면: 같은 회사와 앱 관리자에게만
+  srv.db.prepare('DELETE FROM space_keys WHERE space_id = ? AND user_id = ?').run(all.id, ID.dev); // 열쇠를 아직 못 받은 상태
+  const asked = await call('POST', '/api/keys/requests', { kind: 'space', targetId: all.id }, T.dev);
+  assert.equal(asked.status, 200, JSON.stringify(asked));
+  await wait(100);
+  const got = (k) => sockets[k].events.some((e) => e.type === 'keys.request' && e.kind === 'space' && e.userId === ID.dev);
+  assert.ok(got('boss') && got('cand2') && got('admin'), '같은 회사와 앱 관리자');
+  assert.ok(!got('lee') && !got('g1') && !got('g2'), '다른 회사·공개 메일 사람에게는 가지 않음');
+  for (const s of Object.values(sockets)) s.close();
 });
 
 // 회사 공용 LLM(API 키로 연결한 모델)을 없앴습니다. 옛 앱이 부르는 경로는 없는 경로로 답합니다(옛 앱은 404 를 빈 목록으로 봄).
@@ -567,7 +619,7 @@ test('회사 워크스페이스: 회사 관리자·서브 관리자가 만들고
   assert.equal((await call('POST', `/api/spaces/${sid}/delete`, {}, T.dev)).status, 404);
   // 회사 워크스페이스 목록(관리자만)
   const list = await call('GET', '/api/org/spaces', null, T.cand2);
-  assert.deepEqual(list.spaces.map((s) => s.name).sort(), ['에이크미 팀2', '협업'].sort());
+  assert.deepEqual(list.spaces.map((s) => s.name).sort(), ['대기 확인', '에이크미 팀2', '협업'].sort());
   assert.equal((await call('GET', '/api/org/spaces', null, T.dev)).status, 403);
   // 서브 관리자가 지우고 되살림
   assert.equal((await call('POST', `/api/spaces/${sid}/delete`, {}, T.cand2)).ok, true);
