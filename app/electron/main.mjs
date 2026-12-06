@@ -1059,8 +1059,10 @@ orchestrator.searchRoom = (roomId, query, opts) => search.findInRoom(roomId, que
 const isolationStatus = new IsolationStatus({
   file: join(app.getPath('userData'), 'isolation.json'), locate, env: childEnv(),
   runTurn: (id, prompt, o) => orchestrator.isolationProbe(id, prompt, o),
+  runTools: (id, prompt, o) => orchestrator.askToolProbe(id, prompt, o),
 });
 orchestrator.isolation = isolationStatus;
+orchestrator.isolationSupported = isolationSupported;
 // 앱이 켜질 때 남은 안전 실행 임시 홈(로그인 토큰 사본)을 나이와 상관없이 지워요. 같은 Mac 의 다른 ohabout이 지금 쓰는 것(주인 표시의 프로세스가 살아 있음)은 빼요.
 try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) { appLog.warn('isolation', '남은 안전 실행 임시 홈을 지우지 못했어요', e); }
 // 안전 실행이 끝난 뒤 알릴 것(로그인 토큰이 격리 안에서 바뀌었는데 원래 로그인에 돌려놓지 못함 → 다시 로그인이 필요할 수 있음)은 주인 Mac 알림으로 보여요.
@@ -3905,11 +3907,15 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
 // AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 아무것도 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
 // 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
 const askRuns = new Map(); // askId → { ac, owner('window'|'remote:<폰 세션>') }
-// 묻기는 도구를 막아 둔 Claude·Codex 만 씁니다(ACP 에이전트는 자동으로 쓰는 네트워크 도구가 있는지 이 앱이 확인할 수 없어 쓰지 않아요).
+// 묻기에 쓰는 에이전트: 기본 에이전트가 대화 플랫폼(Claude·Codex·ACP)이면 그 에이전트예요. Claude·Codex 는 도구를 설정으로 끈 실행이고(via: 'native'),
+// ACP 는 이 Mac 의 안전 실행 확인(도구를 묻지 않고 쓰지 않는지)을 통과한 것만 실제로 써요(via: 'acp', orchestrator.askReady).
+// ACP 에이전트는 사용자가 고른 다른 AI 회사로 보내는 경우가 많아 만든 곳(maker)을 말하지 않아요.
 const ASK_MAKERS = { claude: 'Anthropic', codex: 'OpenAI' };
 const askAgent = () => {
   const ai = defaultAiOf(prefsNow());
-  return ai === 'claude' || ai === 'codex' ? (localAgentAllowed(ai) ? { id: ai, name: shortAiName(ai) || platformName(ai), maker: ASK_MAKERS[ai] } : null) : null;
+  if (!ai || !isChatPlatform(ai) || !localAgentAllowed(ai)) return null;
+  const acp = isAcpPlatform(ai);
+  return { id: ai, name: shortAiName(ai) || platformName(ai), maker: acp ? '' : ASK_MAKERS[ai], via: acp ? 'acp' : 'native' };
 };
 // 계정을 바꾸거나 이 Mac 의 내 자료를 지울 때: 돌고 있는 묻기를 모두 멈추고 비워요(답이 다른 계정 화면에 가지 않게).
 function abortAsks() {
@@ -3917,37 +3923,38 @@ function abortAsks() {
   askRuns.clear();
 }
 // 상태: 화면(ask:status)과 폰(원격 ask.status)이 같은 값을 받아요. noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내),
-// acpOnly: 기본 에이전트가 ACP 라서 묻기를 쓸 수 없는 경우(찾기 창이 사실대로 안내)
-function askStatusNow() {
+// ready: 이 에이전트로 지금 물을 수 있는지('ok') / 안전 실행 확인이 필요한지('check') / 쓰지 않는지('blocked'). 에이전트가 없으면 null. reason: 그 까닭(화면·폰이 그대로 보임).
+async function askStatusNow() {
   const p = prefsNow();
   const agent = askAgent();
-  const ai = defaultAiOf(p);
-  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent, acpOnly: !agent && !!ai && ai !== 'none' && isAcpPlatform(ai) };
+  const st = agent ? await orchestrator.askReady(agent.id) : null;
+  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent, ready: st ? st.ready : null, reason: st ? st.reason : '' };
 }
-handle('ask:status', () => {
+handle('ask:status', async () => {
   needUser();
   return askStatusNow();
 });
 // 묻기 한 번 시작: 주 창(ask:start)과 폰(원격 ask.start, remoteAi.mjs)이 같은 검사·같은 실행을 써요. 폰이 넘기는 값은 askRequest 가 걸러 낸 질문·워크스페이스·앞선 쌍뿐이고,
 // 읽는 범위(색인의 내가 참여한 방, 차단한 사람·지운 글 제외, 전체 보기는 다이렉트 메시지 제외)·발췌 한도·비밀값 가리기·도구 없는 실행·처음 안내 확인·동시 2개는 모두 이 Mac 에서 정해요.
-function startAsk(req, { emit, owner }) {
+async function startAsk(req, { emit, owner }) {
   const prefs = prefsNow();
   const agent = askAgent();
+  const st = agent ? await orchestrator.askReady(agent.id) : null;
   // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
   const screen = (text) => { const out = orchestrator.screenOut(text); return out.withheld ? null : out.text; };
-  return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === agent.id, agent, index: search, screen,
+  return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === agent.id, agent, ready: st?.ready ?? null, reason: st?.reason || '', index: search, screen,
     run: (o) => orchestrator.runAsk(agent.id, o), log: appLog });
 }
-handle('ask:start', (e, raw) => {
+handle('ask:start', async (e, raw) => {
   needUser();
   if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 물어봐 주세요.');
   const req = askRequest(raw);
-  return startAsk(req, { owner: 'window', emit: (payload) => { if (!e.sender.isDestroyed()) e.sender.send('ask:event', payload); } });
+  return await startAsk(req, { owner: 'window', emit: (payload) => { if (!e.sender.isDestroyed()) e.sender.send('ask:event', payload); } });
 }, { sender: true });
 // 폰의 원격 묻기(remoteAi.mjs ask.*): 폰은 자기가 시작한 묻기만 멈출 수 있고(이 Mac 의 화면이 시작한 것은 못 멈춤), 끄거나 계정이 바뀌면 모두 멈춰요.
 const remoteAsk = {
-  status: () => { needUser(); return askStatusNow(); },
-  start: (req, emit, sid) => { needUser(); return startAsk(req, { owner: `remote:${sid}`, emit }); },
+  status: async () => { needUser(); return askStatusNow(); },
+  start: async (req, emit, sid) => { needUser(); return startAsk(req, { owner: `remote:${sid}`, emit }); },
   stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, '질문 번호')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
   abortAll: () => { for (const run of askRuns.values()) if (String(run.owner).startsWith('remote:')) run.ac.abort('stopped'); },
   // 폰의 메시지 찾기: 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글)에서만. 결과는 줄여서 줘요(remoteAi.mjs slimHit).
@@ -3961,6 +3968,17 @@ handle('ask:stop', (rawId) => {
 });
 // 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태): 대화 플랫폼마다 확인함·확인 전·다시 확인 필요·실패·설치 안 됨. [안전 실행 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요.
 handle('isolation:list', async () => ({ supported: isolationSupported(), rows: await isolationStatus.list() }));
+// 실제 묻기에서 막힌 에이전트(도구를 쓰려 함)의 막힘을 사람이 직접 풂: 주 창에서 방금 실제로 누른 입력만, 풀면 도구 시험 결과가 지워져 다시 확인해야 써요.
+handle('isolation:unblock', async (e, rawId) => {
+  needUser();
+  if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 눌러 주세요.');
+  const id = typeof rawId === 'string' && CHAT_PLATFORM_IDS.includes(rawId) ? rawId : null;
+  if (!id) throw new Error('알 수 없는 플랫폼이에요.');
+  const released = isolationStatus.releaseBlock(id);
+  appLog.info('isolation', `묻기 막힘 풀기: ${id} ${released ? '풀었어요' : '막혀 있지 않았어요'}`);
+  send('isolation:changed', { rows: await isolationStatus.list() });
+  return { released };
+}, { sender: true });
 handle('isolation:check', async (e, rawId) => {
   needUser();
   const id = typeof rawId === 'string' && CHAT_PLATFORM_IDS.includes(rawId) ? rawId : null;

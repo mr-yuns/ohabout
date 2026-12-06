@@ -165,6 +165,13 @@ test('위험한 에이전트 설정: 승인을 건너뛰는 모드는 확인 창
   assert.deepEqual(safeModeConfig(acpSettings(ACP_SHAPES.opencode2)), { mode: 'plan' });
   assert.deepEqual(safeModeConfig(acpSettings(ACP_SHAPES.hermes)), { edit_approval_policy: 'ask' });
   assert.deepEqual(safeModeConfig([]), {});
+  // chatFirst(AI에게 묻기): "대화만" 모드가 있으면 계획보다 먼저 고르고, 없으면 지금처럼
+  const both = [{ id: 'mode', name: 'Mode', category: 'mode', current: 'plan', options: [{ value: 'plan', name: 'Plan' }, { value: 'chat', name: 'Chat' }, { value: 'auto', name: 'Auto' }] }];
+  assert.deepEqual(safeModeConfig(both), { mode: 'plan' });
+  assert.deepEqual(safeModeConfig(both, { chatFirst: true }), { mode: 'chat' });
+  assert.deepEqual(safeModeConfig(kiro, { chatFirst: true }), { mode: 'plan' }, 'chat 이 없으면 지금처럼');
+  assert.deepEqual(safeRunPlan(both, { chatFirst: true }).config, { mode: 'chat' });
+  assert.deepEqual(safeRunPlan(both).config, { mode: 'plan' });
 });
 
 test('기억한 목록: 플랫폼별 마지막 목록을 파일에 두고, 지금 값은 빼고 돌려주며 빈 목록도 "주지 않음"으로 기억', () => {

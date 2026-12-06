@@ -141,7 +141,7 @@ const FAKE_MAC = `(async () => {
     }
     if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
     if (op === 'ws.info') return { workspace: null };
-    if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, acpOnly: false };
+    if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
     if (op === 'ask.stop') return { stopped: true };
     if (op === 'ask.start') {

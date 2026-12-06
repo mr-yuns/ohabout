@@ -203,12 +203,13 @@ export function riskyConfig(settings, next = {}, before = {}) {
 /**
  * 일회용 실행(남의 글을 다루는 요약·질문 조사 등)에 쓸 모드: 모드 설정마다 읽기 전용·계획·대화만 하는 모드, 없으면 기본(묻는) 모드를 골라요.
  * 승인을 건너뛰는 값은 고르지 않아요. 고를 것이 없는 모드 설정은 빠져요(safeRunPlan 이 실행을 거절). → { 설정 id: 값 }
+ * chatFirst: AI에게 묻기처럼 도구가 필요 없는 실행은 "대화만" 모드(chat)를 먼저 골라요.
  */
-export function safeModeConfig(settings) {
+export function safeModeConfig(settings, { chatFirst = false } = {}) {
   const out = {};
   for (const s of (settings || []).filter(isModeSetting)) {
     const pick = (re) => s.options.find((o) => !riskyChoice(s, o.value) && (re.test(o.value) || re.test(o.name)));
-    const o = pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(/^(default|ask|normal|manual|supervised|approve)$/i);
+    const o = (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(/^(default|ask|normal|manual|supervised|approve)$/i);
     if (o) out[s.id] = o.value;
   }
   return out;
@@ -238,8 +239,8 @@ export function calmRunPlan(settings) {
  * - 그 밖의 설정: 지금 값이 승인을 건너뛰게 하면(riskyChoice, 예: Kiro Autopilot on) 위험하지 않은 값으로(off·Supervised 먼저). 없으면 unsafe.
  * → { config: { 설정 id: 값 }, unsafe: [설정 이름] }
  */
-export function safeRunPlan(settings) {
-  const config = safeModeConfig(settings);
+export function safeRunPlan(settings, opts = {}) {
+  const config = safeModeConfig(settings, opts);
   const unsafe = [];
   for (const s of settings || []) {
     if (isModeSetting(s)) { if (!config[s.id]) unsafe.push(s.name); continue; }
