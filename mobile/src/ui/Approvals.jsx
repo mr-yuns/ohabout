@@ -10,7 +10,7 @@ import { remainLabel, remainSoon, FOREIGN_CHOICES } from '@app/lib/aiParts.js';
 import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { HANDOFF_TEXT } from '@core/botHandoff.mjs';
 import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
-import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
+import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 import { askSheetTitle } from './serviceBots.js';
 import { SERVICE_BOT } from '@core/botName.mjs';
@@ -309,7 +309,9 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
 export function ApprovalCard({ a, onRespond, onOpen }) {
   const [error, setError] = useState('');
   const quick = a.canRespond && a.kind === 'tool';
+  const direct = directAllow(a);
   const preview = String(a.detail || '').split('\n').slice(0, 4).join('\n');
+  const summary = approvalCardSummary(a);
   const { full, short } = folderShown(a.cwd || '');
   return (
     <div className="ap-card" role="group" aria-label={approvalQuestion(a)}>
@@ -319,19 +321,21 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
         <Remain expiresAt={a.expiresAt} />
       </div>
       {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
-      {approvalSummary(a) && !(a.kind === 'plan' || a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{approvalSummary(a)}</p> : null}
+      {summary && !(a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{summary}</p> : null}
       {a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {quick ? (
         <div className="ap-btns">
           <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>거절</Busy>
-          <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
+          {direct
+            ? <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
+            : <button type="button" className="btn primary" onClick={() => { haptic('tap'); onOpen(a.id); }}>한 번 허용</button>}
         </div>
       ) : (
         <button type="button" className="btn primary wide ap-card-open" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
       )}
       {quick ? (
-        <p className="ap-card-foot"><button type="button" className="link-btn" title="계속 허용은 Mac에서 선택해요" onClick={() => { haptic('tap'); onOpen(a.id); }}>자세히 보기</button></p>
+        <p className="ap-card-foot"><button type="button" className="link-btn" onClick={() => { haptic('tap'); onOpen(a.id); }}>자세히 보기</button></p>
       ) : null}
     </div>
   );

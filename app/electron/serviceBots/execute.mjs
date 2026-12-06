@@ -23,6 +23,7 @@
 //           격리 홈(sandbox-exec)은 셸·쓰기를 막아 주인 방식의 코드 일을 할 수 없어 고르지 않았어요.
 //   안전 모드는 원래 안전 실행(임시 홈)이라 어느 플랫폼이든 개인 설정이 실리지 않아요.
 // 시험: test/serviceBotPolicy.test.mjs(가짜 실행부)
+import { readFile } from 'node:fs/promises';
 import { isAcpPlatform } from '../agentPlatforms.mjs';
 import { platformAccess } from './policy.mjs';
 import { forcedApproval } from './extGuard.mjs';
@@ -56,6 +57,18 @@ export function forcedAccess(platform, permission, forced = true) {
   if (platform === 'codex') return { approval: base.approval === 'full-access' ? 'auto' : base.approval, reviewer: 'user' };
   if (isAcpPlatform(platform)) return { approval: base.approval === 'bypassPermissions' ? 'acceptEdits' : base.approval };
   return base;
+}
+
+// 저장소 Codex 설정 파일에서 승인·샌드박스를 건너뛰게 할 수 있는 핵심 줄만 짧게 뽑아 확인 창에 보여요(최대 8줄, 줄당 120자). 읽지 못하면 빈 목록.
+const KEY_LINE = /^\s*(sandbox_mode|approval_policy|sandbox_workspace_write|\[mcp_servers[^\]]*\]|command\s*=|.*decision\s*=\s*["']allow["'])/;
+export async function configHighlights(files) {
+  const out = [];
+  for (const f of (files || []).slice(0, 6)) {
+    let text = '';
+    try { text = (await readFile(f, 'utf8')).slice(0, 20000); } catch { continue; }
+    for (const line of text.split('\n')) if (KEY_LINE.test(line) && out.length < 8) out.push(line.trim().slice(0, 120));
+  }
+  return out;
 }
 
 const friendly = (message, code) => Object.assign(new Error(message), { friendly: true, code });
@@ -106,10 +119,11 @@ export function createExecute({ runners, available = () => true, now = Date.now,
       if (platform === 'codex' && mode !== 'safe') {
         const found = await codexProject(cwd).catch(() => []);
         if (found.length) {
+          const keys = await configHighlights(found).catch(() => []);
           const ok = await askApproval({
             kind: 'svcCodexConfig', tool: 'Codex 저장소 설정으로 실행', forced: true, noRemember: true,
             reason: `실행 폴더의 저장소에 Codex 설정이 있어요. 그 안의 allow 규칙·설정은 샌드박스와 승인을 건너뛸 수 있어요. 이 설정 그대로 봇을 실행할까요?`,
-            detail: found.join('\n'),
+            detail: [found.join('\n'), ...(keys.length ? ['', ...keys] : [])].join('\n'),
           }).catch(() => 'deny');
           if (ok !== 'once') throw friendly('저장소에 Codex 설정(.codex)이 있어 주인이 허용하지 않아 실행하지 않았어요.', 'codex_project');
         }

@@ -434,6 +434,7 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, 
       room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
       title={name || '새 작업'} sub={[aiName(ai), folder].filter(Boolean).join(' · ')}
       placeholder={`${aiName(ai)}에게 물어보기`}
+      info={[['에이전트', aiName(ai)], ['작업 폴더', cwd || '이 Mac의 기본 폴더'], ['승인 방식', '매번 묻기 · 바꾸기는 Mac에서']]}
       intro={(
         <Empty icon="Home" title={`${aiName(ai)}와 새 작업`}>
           {folder ? `내 Mac의 ‘${folder}’ 폴더에서 일해요. ` : ''}파일을 고치거나 명령을 실행하려 하면 폰으로 승인 요청이 와요.

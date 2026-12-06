@@ -7,7 +7,7 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ConnStrip from './ConnStrip.jsx';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, Modal, PickBox, Select, Tip } from '../ui.jsx';
+import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, Modal, PickBox, Select, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -1193,6 +1193,15 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const showList = () => { onAgentList?.(); setListOpen(true); };
   // 목록 찾기 칸: 둘째 칸 자리(portal)는 목록을 바꾼 다음 렌더에야 생겨서, 두 프레임 뒤 문서에서 찾아요.
   const focusListFind = () => requestAnimationFrame(() => requestAnimationFrame(() => (document.querySelector('.app > .list-slot .solo-find input') || root.current?.querySelector('.solo-find input'))?.focus()));
+  // 좁은 창에서 겹쳐 연 목록: Esc 로 닫고, 열면 찾기 칸으로, 닫으면 [목록 펼치기] 단추로 포커스가 돌아가요.
+  useEscape(() => setListOpen(false), narrow && listOpen);
+  const floatWas = useRef(false);
+  useEffect(() => {
+    const floating = narrow && listOpen;
+    if (floating && !floatWas.current) focusListFind();
+    else if (!floating && floatWas.current && narrow) requestAnimationFrame(() => document.querySelector('.app > .list-toggle button')?.focus());
+    floatWas.current = floating;
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   // 둘째 칸 접기·펼치기 단추는 App 에 하나만 있으므로, 목록 열림 상태를 알리고 그 단추가 부를 토글을 내어 줍니다.
   useEffect(() => { onListOpen?.(listOpen); }, [listOpen, onListOpen]);
   useEffect(() => { if (listToggleRef) listToggleRef.current = () => setListOpen(!listOpen); });

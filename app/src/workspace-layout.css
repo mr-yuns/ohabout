@@ -142,3 +142,5 @@
 .app > .sidebar.list-slot[data-float] { position: absolute; z-index: 31; top: var(--top-h); bottom: 0; left: var(--rail-col); right: 0; width: auto; padding: 0; } /* 31: 작업 위 알림 줄(.home-strips 30)보다 위 */
 .app > .sidebar.list-slot[data-float] > .solo-scrim { position: absolute; inset: 0; z-index: 21; }
 .app > .sidebar.list-slot[data-float] > .solo-list { position: absolute; z-index: 22; left: 76px; top: 62px; bottom: 16px; height: auto; width: 256px; padding: 12px 8px 6px 10px; box-sizing: border-box; background: var(--tray); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-pop); overflow: hidden; }
+/* 겹쳐 연 목록의 [목록 접기] 단추: 목록 머리 오른쪽(머리 줄이 오른쪽 44px 를 비워 둠). 슬롯(31) 위로 */
+.app:has(> .sidebar.list-slot[data-float]) > .list-toggle { left: 366px !important; top: 138px; z-index: 32; }

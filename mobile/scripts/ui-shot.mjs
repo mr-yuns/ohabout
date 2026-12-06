@@ -1,7 +1,7 @@
 // 폰 앱(웹 묶음)의 로그인 뒤 화면을 headless Chrome(390×844, 배율 2, 모바일 흉내)으로 띄워 장면 목록대로 눌러 png 로 저장합니다.
 // 운영 서버·운영 계정은 쓰지 않아요: 임시 서버(가상 메일 @example.invalid) + 임시 https 인증서 + 임시 프로필만 쓰고, 끝나면 모두 지웁니다.
 // macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
-//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1]
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1] [--safe-area device]
 //   --env FAKE_MAC=1: 켜진 Mac 이 있는 것처럼 폰 다리(room.remote)의 AI에게 묻기·메시지 찾기 요청(ask.*)을 가짜로 받아요(디버그 묶음 전용). 장면 칸의 eval 로 window.__fake({ mac, agent, ask: 'answer'|'loading'|'error' }) 를 바꾸면 그 상태를 그려요.
 //   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
@@ -41,7 +41,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false, auth: '', world: '' }; // world: empty = 채널·다이렉트 메시지가 없는 계정(메모는 그대로)
+const opt = { scenes: '', out: '', only: '', keepOpen: false, auth: '', world: '', 'safe-area': '' }; // world: empty = 채널·다이렉트 메시지가 없는 계정(메모는 그대로)
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
@@ -50,6 +50,8 @@ if (!opt.scenes || !opt.out) {
   console.error('사용법: node scripts/ui-shot.mjs --scenes <장면.json> --out <폴더> [--only 이름,이름] [--keep-open]');
   process.exit(2);
 }
+// 안전 영역: 기본은 시안 비교용(47/21), --safe-area device 는 실제 기기값(59/34)
+const SAFE = opt['safe-area'] === 'device' ? { top: '59px', bottom: '34px' } : { top: '47px', bottom: '21px' };
 const scenes = JSON.parse(readFileSync(resolve(opt.scenes), 'utf8'));
 const only = opt.only ? new Set(opt.only.split(',')) : null;
 const picked = scenes.filter((scene) => !only || only.has(scene.name));
@@ -266,7 +268,7 @@ try {
     await call('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' });
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
     // 기기 안전 영역 흉내(노치·홈 막대): headless 는 0 이라 실제 폰과 머리줄·아래 탭 자리가 달라 보임
-    await call('Runtime.evaluate', { expression: "document.documentElement.style.setProperty('--safe-area-inset-top', '59px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '34px');" });
+    await call('Runtime.evaluate', { expression: "document.documentElement.style.setProperty('--safe-area-inset-top', '" + SAFE.top + "'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '" + SAFE.bottom + "');" });
   };
   await emulate([390, 844], 'light');
 
@@ -382,7 +384,7 @@ const steps = async (list) => {
   for (const scene of picked) {
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
-    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '59px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '34px')"); await delay(SETTLE); }
+    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '" + SAFE.top + "'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '" + SAFE.bottom + "')"); await delay(SETTLE); }
     try { await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
