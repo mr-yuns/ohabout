@@ -80,6 +80,11 @@ const SEED = `(async () => {
         for (const b of listed) if (b.handle !== 'deploy-note') await window.room.api('PATCH', '/api/svc-bots/' + b.id, { hostDevice: device });
       }
     } catch (e) { out.svcHostError = String(e.message || e); }
+    // 즐겨찾는 사람(채널 만들기·다이렉트 메시지 창의 '즐겨찾기' 묶음): 시안 자료처럼 이동료·최유나
+    try {
+      const users = (await window.room.api('GET', '/api/users?q=&limit=50')).users || [];
+      await window.room.setPrefs({ favoritePeople: users.filter((u) => ['이동료', '최유나'].includes(u.name)).map((u) => u.id) });
+    } catch (e) { out.favoriteError = String(e.message || e); }
     for (const m of ${JSON.stringify(opt.world === 'empty' ? [] : MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }

@@ -204,7 +204,7 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
   const { composerWarnings } = await import('../src/lib/sendBlock.js');
   const ok = { connected: true, over: false, length: 10, limit: 8000 };
   assert.deepEqual(composerWarnings(ok), []);
-  assert.deepEqual(composerWarnings({ ...ok, connected: false }), ['연결이 끊겨 있어요. 다시 연결되면 보낼 수 있어요.']);
+  assert.deepEqual(composerWarnings({ ...ok, connected: false }), []); // 연결 띠가 알려요
   assert.deepEqual(composerWarnings({ ...ok, over: true, length: 9000 }), ['지금 9,000자예요. 8,000자까지 보낼 수 있어요.']);
   assert.deepEqual(composerWarnings({ ...ok, fileError: '파일이 너무 커요.', rewriteError: '다듬지 못했어요.', blockNote: '파일을 올리고 있어요.' }), ['다듬지 못했어요.', '파일이 너무 커요.', '파일을 올리고 있어요.']);
   const css = read('src/styles.css');
@@ -252,7 +252,7 @@ test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 �
   const side = read('src/components/Sidebar.jsx');
   // 채널 목록의 빈 상태(시안 nav.ch.empty): 참여한 채널이 없어요 + [새 채널]. 새 채널은 머리의 + 와 ⌘N 으로도
   for (const t of ['label="채널"', '참여한 채널이 없어요.', '새 채널</button>', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
-  assert.match(side, /addLabel="새 채널" addKeys="⌘N"/);
+  assert.match(side, /label="새 채널" shortcut="⌘N"/); // 머리의 +
   assert.doesNotMatch(side, /그룹 채팅|새 채팅/);
   assert.ok(!side.includes('둘러보기') && !side.includes('onBrowse') && !side.includes('room-lock'));
   assert.ok(!read('src/home.css').includes('.home-actions'));

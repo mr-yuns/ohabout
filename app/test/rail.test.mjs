@@ -113,16 +113,16 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   const side = read('src/components/Sidebar.jsx');
   // 머리는 에이전트 목록과 같은 부품(ListHead): 제목 자리 + 오른쪽 단추 자리
   assert.match(side, /<ListHead title=\{headTitle\} label=\{list === 'home' \? '홈' : LIST_TITLE\[list\]\} tip=\{list === 'home' \? space\?\.name : undefined\} from=\{swapFrom\}>/);
-  assert.match(side, /const LIST_TITLE = \{ channel: '채널과 다이렉트 메시지', dm: '다이렉트 메시지', alerts: '알림' \};/);
+  assert.match(side, /const LIST_TITLE = \{ channel: '채널', dm: '다이렉트 메시지', alerts: '알림' \};/);
   assert.match(read('src/components/ListHead.jsx'), /<h2 className="side-title" aria-label=\{label\}>/);
   assert.match(side, /space\.isDefault \? '전체 워크스페이스' : space\.name/);
   assert.doesNotMatch(side, /<SpaceSwitcher/);
-  // 오른쪽 단추: 새로 만들기(홈은 연필 메뉴: 새 채널·새 다이렉트 메시지, 채널·다이렉트 메시지는 목록 머리가 아니라 묶음 머리의 +) 뒤에 정렬과 보기.
+  // 오른쪽 단추: 새로 만들기(홈은 연필 메뉴: 새 채널·새 다이렉트 메시지, 채널·다이렉트 메시지 목록은 머리의 +: 시안 nav.ch·nav.dm) 뒤에 정렬과 보기.
   // 정렬이 맨 오른쪽이라 목록을 바꿔도 제자리. 알림 목록은 단추가 없어요.
   assert.match(side, /\{list === 'home' && <IconButton label="새로 만들기" aria-haspopup="menu"[^\n]*<Icon\.Compose size=\{15\} \/><\/IconButton>\}/);
-  assert.match(side, /<SecLabel label="채널" n=\{plain\.length\} open=\{secOpen\('ch'\)\} onToggle=\{\(\) => toggleSec\('ch'\)\} onAdd=\{onNew\} addLabel="새 채널" addKeys="⌘N" \/>/);
-  assert.match(side, /onAdd=\{onNewDm\} addLabel="새 다이렉트 메시지" \/>/);
-  assert.doesNotMatch(side, /<IconButton label="새 채널"|<IconButton label="새 다이렉트 메시지"/); // 머리 단추는 정렬·접기 둘(시안), + 는 묶음 머리
+  assert.match(side, /\{list === 'channel' && <IconButton label="새 채널" shortcut="⌘N"[^\n]*onClick=\{onNew\}><Icon\.Plus size=\{15\} \/><\/IconButton>\}/);
+  assert.match(side, /\{list === 'dm' && <IconButton label="새 다이렉트 메시지" onClick=\{onNewDm\}><Icon\.Plus size=\{15\} \/><\/IconButton>\}/);
+  assert.doesNotMatch(side, /onAdd=\{onNewDm\}|addLabel="새 채널"/); // 묶음 머리의 +는 워크스페이스 묶음에만
   assert.match(side, /\{list !== 'alerts' && sortButton\}/);
   assert.match(side, /<Select value=\{sort\} options=\{ROOM_SORTS\} aria-label="정렬과 보기"/);
   // 검색 칸·막대의 검색 단추는 없어요: ⌘K 는 위 막대 입력창 칸(components/TopBar.jsx)이 열어요
@@ -161,7 +161,7 @@ test('막대 단추 메뉴(현재 접속자·내 계정 등)는 단추 오른쪽
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} label="계정 메뉴" className="rpop">/);
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} reflow=\{[^\n]+\} label="현재 접속자" className="rpop">/);
   assert.match(rail, /<Menu anchor=\{anchor\} side="right" up keyNav onClose=\{\(\) => setAnchor\(null\)\} width=\{300\} reflow=\{[^\n]+\} label="가입 승인 목록" className="rpop">/);
-  assert.match(read('src/components/SpaceSwitcher.jsx'), /<Menu anchor=\{anchor\} onClose=\{close\} width=\{248\}>/);
+  assert.match(read('src/components/SpaceSwitcher.jsx'), /<Menu anchor=\{anchor\} onClose=\{close\} width=\{280\}>/);
   assert.doesNotMatch(read('src/components/SpaceSwitcher.jsx'), /side="right"/);
 });
 

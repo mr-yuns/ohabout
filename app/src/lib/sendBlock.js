@@ -27,11 +27,12 @@ export const SEND_BLOCK_NOTE = {
 
 /**
  * 입력칸 아래에 줄을 바꿔 전체를 보여 줄 경고·오류 문구 목록(잘리면 안 되는 글). 단축키 안내·글자 수 같은 부가 글은 여기에 넣지 않습니다.
- * 첨부 오류, 다듬기 오류, 연결 끊김, 글자 수 초과, 보낼 수 없는 까닭 순서입니다.
+ * 첨부 오류, 다듬기 오류, 글자 수 초과, 보낼 수 없는 까닭 순서입니다(연결 끊김은 연결 띠가 알려요).
  */
 export function composerWarnings({ fileError = '', rewriteError = '', connected, over, length = 0, limit = 0, blockNote = '', queued = false }) {
   const list = [rewriteError, fileError];
-  if (!connected) list.push(queued ? '연결이 끊겨 있어요. 지금 보내면 연결된 뒤 보내요.' : '연결이 끊겨 있어요. 다시 연결되면 보낼 수 있어요.');
+  // 연결이 끊겼을 때는 방 머리 줄 아래 연결 띠가 알려요(시안 strip.conn.long: 입력칸에는 안내가 없음). 입력칸에는 더 붙이지 않아요.
+  if (!connected) { /* 띠가 알림 */ }
   else if (over) list.push(`지금 ${num(length)}자예요. ${num(limit)}자까지 보낼 수 있어요.`);
   else if (blockNote) list.push(blockNote);
   return list.filter(Boolean);

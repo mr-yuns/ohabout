@@ -18,6 +18,7 @@ import { useSlideThumb } from '../lib/slideThumb.js';
 import { copyLabel, useCopy } from '../lib/copy.js';
 import { putPhoto, loadPhoto, cropPhoto } from '../lib/profiles.js';
 import PhotoCrop from './PhotoCrop.jsx';
+import { SpaceTile } from '../components/SpaceSwitcher.jsx';
 import FeedbackAdmin from './FeedbackAdmin.jsx';
 import ReportHistory from '../components/ReportHistory.jsx';
 import { BlockedUsers } from '../components/UserBlocks.jsx';
@@ -1467,9 +1468,10 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
               {canAppoint && u.role === 'main' && <button className="btn text sm" onClick={() => setHandoff(u)}>대표 인계</button>}
             </li>
           ))}
+          {/* 서브 관리자 추가: 관리자 카드 맨 아래 줄(+ 서브 관리자 추가) */}
+          {canAppoint && !adding && <li className="org-add-row"><button type="button" className="link-btn" onClick={() => setAdding(true)}><Icon.Plus size={14} />서브 관리자 추가</button></li>}
         </ul>
       )}
-      {canAppoint && !adding && <button className="btn sm" onClick={() => setAdding(true)}>서브 관리자 추가</button>}
       {canAppoint && adding && (
         others.length ? (
           <ul className="user-list flat set-card">
@@ -1526,9 +1528,10 @@ function OrgSpaces({ onToast }) {
         />
       )}
       {list && list.length > 0 && (
-        <ul className="user-list flat">
+        <ul className="user-list flat set-card">
           {list.map((sp) => (
             <li key={sp.id}>
+              <SpaceTile space={sp} size="md" />
               <span className="member-text">
                 <span className="member-name">{sp.name}{sp.deletedAt && <span className="me-tag">삭제됨</span>}</span>
                 <span className="member-sub">{[`구성원 ${sp.memberCount}명`, `채널 ${sp.roomCount}개`, sp.admins?.length ? `관리자 ${sp.admins.join(', ')}` : '관리자 없음'].join(' · ')}</span>

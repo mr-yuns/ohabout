@@ -343,6 +343,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   svcBotRunNow: (botId, o) => call('svcBots:runNow', botId, o),
   svcBotExtAsks: () => call('svcBots:extAsks'),
   svcBotExtAct: (askId, action) => call('svcBots:extAct', askId, action),
+  svcBotExtUnallow: (botId, entry) => call('svcBots:extUnallow', botId, entry),
   svcBotResendReply: (botId, runId) => call('svcBots:resendReply', botId, runId),
   onSvcRunOpen: (fn) => on('svcRun:open', fn),
   svcRunPending: () => call('svcRun:pending'),

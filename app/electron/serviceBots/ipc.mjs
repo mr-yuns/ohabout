@@ -275,6 +275,12 @@ export function createSvcIpc(d) {
       if (!['once', 'always', 'ignore'].includes(action)) throw bad('답이 맞지 않아요.');
       return d.api('POST', `/api/svc-bots/ext-asks/${askId}`, { action });
     },
+    /** [늘 허용] 되돌리기: 방금 더한 허용 항목({ provider, id | email })만 허용 목록에서 빼요 */
+    async extUnallow(botId, entry) {
+      const provider = typeof entry?.provider === 'string' ? entry.provider : '';
+      if (!provider || !(entry?.id !== undefined || typeof entry?.email === 'string')) throw bad('뺄 항목이 맞지 않아요.');
+      return d.api('POST', `/api/svc-bots/${botNo(botId)}/ext-allow/remove`, { provider, ...(provider === 'email' ? { email: String(entry.email) } : { id: String(entry.id) }) });
+    },
     /** 원본에 [다시 보내기]: 이 Mac 의 실행 기록(결과 글)으로 다시 보내요. 실행 Mac 이 아니면 not_host */
     async resendReply(botId, runId) {
       const log = d.home.readRunLog(botNo(botId), botNo(runId));

@@ -22,6 +22,7 @@ import { readQuestionDecisions } from '../lib/questionStates.js';
 import { openProfile } from '../lib/profileCard.js';
 import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
+import { waitingBotIds } from '../lib/botWait.js';
 import { mentionTarget } from '../lib/members.js';
 import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, botHeldText, authorLabelOf, botFailureText, botMentionNames, requestByLabel, legacyBotAuthor, LEGACY_SERVICE_BOT, SERVICE_BOT } from '../../core/botName.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
@@ -93,6 +94,27 @@ export function DueChip({ dueAt, done = false }) {
 }
 
 const PENDING_TITLE = { sending: '보내는 중', queued: '연결되면 보내요', failed: '보내지 못했어요' };
+// 부른 봇의 주인 앱이 꺼져 있어 답을 기다리는 동안: 그 봇이 쓴 글처럼 부른 글 아래에 한 줄로 보여요(봇 이름 · 플랫폼 · 요청자 · 시각 / ◷ 봇 연결 대기 중 · 까닭).
+function BotWaitRow({ id, message, members }) {
+  const member = members.find((x) => x.userId === id);
+  const platform = member?.ai && member.ai !== 'none' ? aiLabelOf(member.ai) || member.ai : '';
+  const owner = member?.name ? `${String(member.name).trim()} 님` : '봇 주인';
+  return (
+    <div className="msg theirs bot-wait" role="status">
+      <div className="msg-gutter"><Avatar ai id={id} name={member ? aiMentionLabel(member) : '봇'} /></div>
+      <div className="msg-main">
+        <div className="msg-head">
+          <span className="msg-name">{member ? aiMentionLabel(member) : '봇'}</span>
+          {platform && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(member.ai)}`} aria-hidden="true">{platform[0]}</i>{platform}</span>}
+          <span className="msg-request">{requestByLabel(message.authorName)}</span>
+          <span className="msg-time">{clock(message.createdAt)}</span>
+        </div>
+        <div className="msg-context bot-wait-line"><Icon.Clock size={14} /><b>봇 연결 대기 중</b><span>· {owner}의 앱이 꺼져 있어요. 앱을 켜면 봇이 조사해서 답해요.</span></div>
+      </div>
+    </div>
+  );
+}
+
 // 봇 호출의 진행 줄(사람 글과 봇 글 모두: 봇끼리 부르기). 문구는 core/botName.mjs 에 모았어요.
 // 답하지 못한 까닭을 서버가 알려 주면(meta.aiMentionFailures) "답변을 받지 못했어요" 대신 까닭과 해결 방법을 보여요.
 // 이어 부르기 상한을 넘어 걸어 둔 호출(meta.botHeld)은 "이어서 진행할까요? [이어 하기]"(대화 구성원 누구나)를 보여요.
@@ -107,8 +129,8 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
     const member = members.find(m => m.userId === id);
     const offline = !member || member.disabled || aiMentionStatus(member) === 'offline';
     const why = state === 'failed' ? botFailureText(message.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(message.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }) : '';
-    const label = why || ((state === 'pending' || state === 'working') && offline ? '봇 연결 대기 중'
-      : state === 'pending' ? '답변 대기 중' : botCallStateText(state, { owner: member, mine: id === meId }));
+    if (!why && (state === 'pending' || state === 'working') && offline) return null; // 봇 연결 대기 중: 봇 글 한 줄로 따로(BotWaitRow)
+    const label = why || (state === 'pending' ? '답변 대기 중' : botCallStateText(state, { owner: member, mine: id === meId }));
     if (!label) return null;
     return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : '봇'} · {label}</span></div>;
   });
@@ -1377,6 +1399,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         </Menu>
       )}
     </div>
+    {waitingBotIds(m, members).map((id) => <BotWaitRow key={`wait-${id}`} id={id} message={m} members={members} />)}
     {report && createPortal(<ReportDialog target={report} onClose={() => setReport(null)} onToast={ctx.onToast} />, document.body)}
   </>);
 }

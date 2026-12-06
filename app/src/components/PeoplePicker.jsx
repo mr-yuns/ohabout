@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, Icon, LoadingText } from '../ui.jsx';
+import { Avatar, Icon, Kbd, LoadingText } from '../ui.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { filterPeople, moveActive, peopleSub, splitFavorites } from '../lib/people.js';
 
@@ -67,7 +67,9 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
   };
   return (
     <div className="pick" onKeyDown={onKeyDown}>
-      <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label="사람 검색" role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label="사람 검색" role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)} />
+        {/* 키 안내: ↑↓ 로 줄을 옮기고 ↵ 로 고름(다이렉트 메시지는 열기) */}
+        <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />옮기기<Kbd keys="↵" />선택</span></div>
       {error && !users && <div className="error-text error-line" role="alert">{error}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>다시 시도</button></div>}
       <ul id="pick-list" ref={listRef} className="pick-list" role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label="사람" aria-busy={!users && !error}>
         {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />즐겨찾기</li>}

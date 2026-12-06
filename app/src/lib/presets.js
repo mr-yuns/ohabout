@@ -28,9 +28,9 @@ const mineId = (key) => (typeof key === 'string' && key.startsWith('mine:') ? Nu
 /** 고른 방식의 내 방식(없으면 null). */
 export const minePreset = (key, mine) => (mine || []).find((p) => p.id === mineId(key)) || null;
 
-/** 진행 방식 카드의 짧은 설명 한 줄: "5단계", "3단계", "단계 없음", 내 방식은 "N단계" 또는 "N단계 · 흐름 꺼짐". */
+/** 진행 방식 카드의 짧은 설명 한 줄: "5단계", "3단계", "단계 없이 이야기해요", 내 방식은 "N단계" 또는 "N단계 · 흐름 꺼짐". */
 export function presetCardDesc(key, { space, mine } = {}) {
-  if (key === 'discussion') return '단계 없음';
+  if (key === 'discussion') return '단계 없이 이야기해요';
   const fill = presetFill(key, { space, mine });
   if (!fill) return '';
   return `${fill.stages.length}단계${fill.flow ? '' : ' · 흐름 꺼짐'}`;

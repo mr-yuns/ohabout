@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, LoadingText } from '../ui.jsx';
 import { ExtAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
-import { ORIGIN_TAG, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, triggerTitle, weekUsage } from '../lib/serviceBots.js';
+import { ORIGIN_TAG, extActNotice, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, triggerTitle, weekUsage } from '../lib/serviceBots.js';
 import { EXT_ACT_DONE, EXT_ACT_LOOP, extReplyText, failText } from '../../core/serviceBotText.mjs';
 import { GithubWaiting, useGithubBot } from './ServiceBotGithub.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
@@ -100,7 +100,11 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
     } catch (e) { onToast(e.message, null, 'error'); }
   });
   const extAct = async (a, action) => {
-    try { await svc.actExtAsk(a, action); onToast(a.reason === 'loop' && action === 'once' ? EXT_ACT_LOOP : EXT_ACT_DONE[action]); } catch (e) { onToast(e.message, null, 'error'); }
+    try {
+      const result = await svc.actExtAsk(a, action);
+      const n = extActNotice({ ask: a, action, result, texts: { loop: EXT_ACT_LOOP, done: EXT_ACT_DONE }, undo: async (botId, entry) => { try { await svc.unallowExt(botId, entry); onToast('허용 목록에서 뺐어요.'); } catch (e) { onToast(e.message, null, 'error'); } } });
+      onToast(n.text, null, 'info', n.action);
+    } catch (e) { onToast(e.message, null, 'error'); }
   };
   // 원본에 [다시 보내기](이 Mac 의 실행 기록으로)
   const resend = (r) => run(`resend:${r.id}`, async () => {

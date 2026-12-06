@@ -77,7 +77,7 @@ test('연결 띠: App 이 connStrip(soft·long)을 정하고, 홈·방은 그때
   assert.match(src('shell.css'), /\.session-desk > \.conn-strip \{ position: static; flex: none; \}/);
   assert.match(src('components/Room.jsx'), /className=\{`thread\$\{connStrip \? ' offline' : ''\}/, '띠가 없을 때는 첫 줄 자리를 비우지 않음');
   const strip = src('components/ConnStrip.jsx');
-  assert.match(strip, /\{long \? sentenceLines\(note[^)]*\) : '다시 연결하는 중'\}/);
+  assert.match(strip, /\{long \? note \|\| '[^']*' : '다시 연결하는 중'\}/);
   assert.match(strip, /\{long && <BusyButton className="strip-btn"/, '[지금 다시 연결]은 오래 못 붙을 때만');
   const css = src('styles.css');
   assert.match(css, /\.conn-strip \{[^}]*background: var\(--chip\); color: var\(--sub\);/, '처음은 회색');

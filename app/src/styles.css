@@ -300,6 +300,9 @@ input[type="checkbox"], input[type="radio"] {
 
 .search-field { display: flex; align-items: center; gap: 8px; height: var(--h-input); padding: 0 11px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line-strong); color: var(--sub); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
 .search-field input { flex: 1; min-width: 0; border: 0; background: none; font-size: var(--fs-md); color: var(--ink); user-select: text; }
+.search-field .pick-keys { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-xs); color: var(--muted); } /* 사람 찾기 칸 오른쪽 키 안내 */
+.pick-keys .kbds { margin-left: 4px; }
+.pick-keys .kbds + .kbds { margin-left: 2px; }
 
 .callout { padding: 10px 12px; border-radius: var(--r-md); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; }
 .callout.ok { background: var(--ok-bg); color: var(--ok-ink); }
@@ -416,6 +419,10 @@ input[type="checkbox"], input[type="radio"] {
 .head-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 1px; }
 .conn-strip { position: absolute; top: var(--head-h); left: 0; right: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 7px; height: 28px; background: var(--chip); color: var(--sub); font-size: var(--fs-sm); transition: background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft); }
 .conn-strip.long { background: var(--warn-bg); color: var(--warn-ink); } /* 15초 넘게 못 붙음: 까닭과 [지금 다시 연결](ConnStrip.jsx) */
+.main > .conn-strip { position: static; } /* 방에서는 머리 줄 바로 아래 흐름 속 한 줄(공지·진행 줄보다 위) */
+.main > .room-header ~ .conn-strip { margin-top: var(--head-h); } /* 머리글은 위에 겹쳐 떠 있어 그 아래로 내립니다 */
+.main > .room-header ~ .conn-strip ~ :is([class*="-strip"], .flow-bar, .notice-bar) { margin-top: 0; }
+.main > .room-header ~ .conn-strip ~ .thread { padding-top: 0; }
 
 /* ---------- 대화 ---------- */
 .thread { flex: 1; overflow-y: auto; padding-top: var(--head-h); scrollbar-gutter: stable both-edges; }
@@ -1231,7 +1238,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 
 /* ---------- 3차 점검에서 더한 것 ---------- */
 /* 연결 안내 줄: 지금 다시 연결 */
-.conn-strip { height: auto; min-height: 28px; padding: 4px 12px; flex-wrap: wrap; }
+.conn-strip { height: auto; min-height: 28px; padding: 4px 12px; }
 .strip-btn { margin-left: 6px; padding: 1px 8px; border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 600; color: var(--warn-ink); border: 1px solid currentColor; opacity: .85; }
 .strip-btn:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
 
@@ -1626,7 +1633,6 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .side-label:is(:hover, :focus-within) .side-label-add { opacity: 1; }
 .side-label-add svg { color: inherit; margin: 0; }
 .side-label-add:hover { background: var(--hover); color: var(--ink); }
-.head-meta.fav { color: var(--star); }
 .menu hr { border: 0; height: 1px; background: var(--line-soft); margin: 4px 0; }
 .mi-icon .dot { margin: 0; }
 .member-dm { width: 26px; height: 26px; flex: none; opacity: 0; }
@@ -1875,7 +1881,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .callout.warn { background: var(--warn-bg, var(--chip)); color: var(--warn-ink); }
 
 /* 검토 뒤 고친 것: 묶인 안내, 로그인 화면의 예전 자료 안내, 좁은 창에서 옆 창이 입력칸을 가리지 않게 */
-.conn-strip > span { flex: 1; min-width: 0; }
+.conn-strip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 한 줄(머리 줄 바로 아래 띠) */
 /* 옆 창(내 AI·방 정보)이 대화 위에 겹쳐 열릴 때(--ovl-w), 입력칸과 보내기 단추는 가려지지 않게 그만큼 줄입니다. */
 .composer-wrap { margin-right: clamp(0px, calc(100% - 420px), var(--ovl-w, 0px)); } /* 겹침 폭만큼 줄이되, 입력칸이 420px 아래로 줄지는 않게 */
 
@@ -2531,10 +2537,6 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .rail-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
 /* 활동처럼 수를 점으로만 알리는 단추: 아이콘 오른쪽 위의 작은 점(수는 말풍선·읽어 주는 이름에) */
 .space-tile.lg { width: 32px; height: 32px; border-radius: var(--r-md); font-size: var(--fs-lg); }
-.space-menu-row { display: flex; align-items: center; }
-.space-menu-row .menu-item { flex: 1; width: auto; min-width: 0; }
-.space-menu-add { flex: 0 0 24px; display: inline-flex; align-items: center; justify-content: center; min-height: 24px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--sub); }
-.space-menu-add:hover, .space-menu-add:focus-visible { background: var(--hover); color: var(--ink); }
 
 /* 즐겨찾는 그룹에 넣을 대화 고르기 목록(dialogs/ChatGroupDialog.jsx) */
 .chat-pick-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto; }
@@ -2970,6 +2972,8 @@ button.task-origin:hover { background: var(--bg-hover); }
 /* 설정 카드(docs/design/screens/settings.md): 계정의 프로필·비밀번호, 회사의 사람·워크스페이스 목록은 줄 묶음(.set-rows)과 같은 카드 위에 둡니다. */
 .set-body .set-card { padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .set-body .user-list.set-card { margin: 6px 0 0; padding: 4px var(--sp-4); }
+.user-list .org-add-row { min-height: 40px; } /* 설정 › 회사: 관리자 카드 맨 아래 '+ 서브 관리자 추가' 줄 */
+.org-add-row .link-btn { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .set-body .user-group > .list-empty { margin-top: 6px; }
 .set-body .user-group > .btn { align-self: flex-start; margin-top: 8px; }
 /* 바꿀 수 없는 값: 입력칸 모양 없이 글자로(이메일, 회사 도메인, 가입 방식) */
@@ -3116,3 +3120,7 @@ li.md-task-item { list-style: none; }
 .svc-codex-tool { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
 .svc-codex-tool b { font-weight: 600; }
 .svc-codex-files { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-xs); color: var(--sub); }
+.modal-keys { display: contents; } /* 창 안 키 처리용 감싸개(채널 만들기 ⌘↵): 모양에는 영향 없음 */
+.confirm-card.keyed { position: relative; } /* 동작 ⌘↵ 키캡과 닫기 X 가 있는 확인 창(로그아웃) */
+.confirm-card .confirm-x { position: absolute; top: 8px; right: 8px; }
+.confirm-card.keyed .confirm-q { padding-right: 24px; }

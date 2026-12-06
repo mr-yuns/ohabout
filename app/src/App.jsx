@@ -1,5 +1,6 @@
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
 import { EXT_ACT_DONE, EXT_ACT_LOOP } from '../core/serviceBotText.mjs';
+import { extActNotice } from './lib/serviceBots.js';
 import { HELD_DRAFTS, applyDraftMoves, heldBy, popoutDraftMoves, roomDraftKey, sessionKeys } from './lib/draftKey.js';
 import { roomScope, bannerKey } from './lib/banners.js';
 import { defaultAiTries, saveMine, shouldApplyDefaultAi } from './lib/roomAi.js';
@@ -3100,8 +3101,10 @@ export default function App() {
   }
 
   async function logout() {
-    // 일하는 중이라 묻는 창에서 취소하면(false) 그대로 둡니다.
-    if (await window.room.logout().catch(() => true) === false) return;
+    // 메인이 늘 확인 창을 띄워요(일하는 중이면 그 사실도 알림). 취소하면(false) 그대로 두고, 요청이 실패해도 로그아웃한 것으로 치지 않고 알려요.
+    let done;
+    try { done = await window.room.logout(); } catch (e) { notify(e?.message || '로그아웃하지 못했어요. 다시 시도해 주세요.', null, 'error'); return; }
+    if (done === false) return;
     resetSession(false); // 직접 로그아웃: 쓰던 글도 지웁니다.
   }
 
@@ -3429,7 +3432,11 @@ export default function App() {
   const svcRoomOk = fns.ok;
   // 외부 요청에 답하기(알림 목록·봇 홈): [이번만 실행]·[늘 허용]·[무시]
   const svcExtAct = async (a, action) => {
-    try { await svc.actExtAsk(a, action); notify(a.reason === 'loop' && action === 'once' ? EXT_ACT_LOOP : EXT_ACT_DONE[action]); } catch (e) { notify(e.message, null, 'error'); }
+    try {
+      const result = await svc.actExtAsk(a, action);
+      const n = extActNotice({ ask: a, action, result, texts: { loop: EXT_ACT_LOOP, done: EXT_ACT_DONE }, undo: async (botId, entry) => { try { await svc.unallowExt(botId, entry); notify('허용 목록에서 뺐어요.'); } catch (e) { notify(e.message, null, 'error'); } } });
+      notify(n.text, null, 'info', n.action);
+    } catch (e) { notify(e.message, null, 'error'); }
   };
   // "ohabout에서 열기"(ohabout://svc-run/<실행>): 주인이면 그 봇 홈, 결과 방 구성원이면 그 결과 카드
   const openSvcRun = async (runId) => {
@@ -3693,9 +3700,9 @@ export default function App() {
     ...[...waitingKeys].map(([key, why]) => { const req = soloRequests.find((a) => a.roomId === key); return { key, req, title: approvalRoomName(req) || '에이전트 작업', ai: parseSolo(key)?.ai || req?.ai || '', wait: WAIT_TIP[why] || WAIT_TIP.approval }; }),
     ...desk.tabs.filter((t) => t?.kind === 'terminal' && termStatus[t.id]?.phase === 'waiting' && !(t.resumeKey && waitingKeys.has(t.resumeKey))).map((t) => ({ key: t.id, tab: t, title: t.title || '터미널', ai: '', wait: '입력을 기다려요' })),
   ];
-  // 홈 숫자 카드: 질문은 알림(내 차례), 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
+  // 홈 숫자 카드: 질문은 내 차례 창, 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
   const boardStat = (key) => {
-    if (key === 'ask') showList('alerts');
+    if (key === 'ask') { loadTurnNow(); setOverlay({ type: 'myTurn' }); } // 시안 mod-home: 질문 카드는 내 차례 창
     else if (key === 'unread') document.querySelector('.home-board [data-board="unread"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     else showList('agent');
   };
@@ -3760,7 +3767,7 @@ export default function App() {
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}
-        quick={{ turnN: turns.count || 0, threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, bookmarkN: bookmarkRefs.length, onTurn: () => { loadTurnNow(); setOverlay({ type: 'myTurn' }); }, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
+        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }) }}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}

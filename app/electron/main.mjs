@@ -116,6 +116,7 @@ import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConf
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { FLOW_START_TEXT, foreignTitleOf } from '../core/flowStart.mjs';
 import { QUIT_EXIT_MS, aiBusy, quitPlan } from './quitPlan.mjs';
+import { runLogout } from './logoutAsk.mjs';
 import { ConfirmGate } from './confirmGate.mjs';
 import { approvalHint, PrimaryNavigation } from './primaryNavigation.mjs';
 import { sentenceLines } from './lines.mjs';
@@ -254,13 +255,13 @@ const INDEX_URL = pathToFileURL(INDEX_FILE).href;
 // dismissable: Esc·바깥 누르기가 거절이 아니라 "닫기"(답하지 않음)가 됩니다. 결과: { ok, checked, dismissed }
 // approve·danger: 동작 단추 이름과 빨간 단추(예: 작업 공간 닫기, dialogText.mjs 의 workspaceCloseText). 없으면 질문 문장의 동사로 정합니다.
 const confirmGate = new ConfirmGate();
-async function confirmBox({ message, checkbox = '', dismissable = false, force = false, signal, approve = '', danger = false }) {
+async function confirmBox({ message, checkbox = '', dismissable = false, force = false, signal, approve = '', danger = false, keys = false }) {
   // 개발 실행의 화면 확인용: ROOM_TEST_AUTO=1 은 "확인", check 는 체크까지, deny 는 "취소"를 고른 것으로 칩니다.
   if (devEnv('ROOM_TEST_AUTO')) return { ok: devEnv('ROOM_TEST_AUTO') !== 'deny', checked: devEnv('ROOM_TEST_AUTO') === 'check', dismissed: false };
   if (confirmGate.available) {
     // 꼭 답해야 하는 확인(폴더 연결·보호 낮추기 등)을 방 별도 창에서 시작했으면 주 창을 앞으로 가져옵니다(확인 모달은 주 창에만 떠서, 별도 창에서는 보이지 않은 채 멈춤).
     if (!dismissable && [...roomWindows.values()].includes(BrowserWindow.getFocusedWindow())) showPrimaryWindow();
-    return confirmGate.ask({ message, checkbox, dismissable, force, signal, approve, danger });
+    return confirmGate.ask({ message, checkbox, dismissable, force, signal, approve, danger, keys });
   }
   const opts = { type: 'question', message: sentenceLines(message), buttons: ['취소', approve || '확인'], defaultId: 0, cancelId: 0, noLink: true, ...(signal ? { signal } : {}), ...(checkbox ? { checkboxLabel: checkbox, checkboxChecked: false } : {}) };
   const r = win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
@@ -2582,14 +2583,9 @@ handle('account:remove', async (id) => {
   dropAccount(target.id);
   return true;
 });
-handle('auth:logout', async () => {
-  // 내 AI 가 일하는 중이면 한 번 묻습니다(로그아웃하면 도는 작업이 멈추고 기다리던 승인은 거절됩니다).
-  if (orchestrator.busyRooms().length) {
-    const answer = await confirmBox({ message: '작업 공간이 일하는 중이에요. 로그아웃하면 멈춰요. 로그아웃할까요?' });
-    if (!answer.ok) return false;
-  }
-  await endSession();
-  return true;
+handle('auth:logout', () => {
+  // 로그아웃은 늘 한 번 묻습니다. 내 AI 가 일하는 중이면 그 사실도 알려요(로그아웃하면 도는 작업이 멈추고 기다리던 승인은 거절됩니다). 취소하면 false.
+  return runLogout({ working: orchestrator.busyRooms().length > 0, confirm: confirmBox, end: () => endSession() });
 });
 // 계정 삭제(설정 › 계정): 비밀번호 확인 → 서명 → 요청 기록 → 서버 요청(accountDeletion.mjs). 서버가 받았거나 지웠으면 이 Mac 의 그 계정 자료와 로그인을 정리합니다.
 // 삭제된 계정은 지금 로그인한 계정이 아니라 기록의 base·userId 로 가려내 그 계정 범위만 지웁니다(accountScope.mjs). 다른 계정의 자료는 건드리지 않습니다.
@@ -4062,6 +4058,7 @@ handle('svcBots:extAct', (e, askId, action) => {
   if (action === 'always') needSvcBotInput(e.sender);
   return svcIpc.extAct(askId, action);
 }, { sender: true });
+handle('svcBots:extUnallow', (e, botId, entry) => { needUser(); return svcIpc.extUnallow(botId, entry); }, { sender: true });
 handle('svcBots:resendReply', (e, botId, runId) => { needUser(); needSvcBotInput(e.sender); return svcIpc.resendReply(botId, runId); }, { sender: true });
 handle('svcBots:maxRuns', () => svcIpc.maxRuns());
 handle('svcBots:setMaxRuns', (n) => svcIpc.setMaxRuns(n));

@@ -52,26 +52,20 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
   );
 }
 
-// 목록 맨 위 빠른 줄: 내 차례(개수) · 스레드(새 답글 점) · 북마크(개수). 누르면 그 목록이 열려요(App 의 quick).
+// 목록 맨 위 빠른 줄: 스레드(새 답글 점) 하나. 시안에 스레드를 모아 보는 입구가 없어 이 줄만 남겨요(내 차례는 알림 판·홈 숫자 카드, 북마크는 알림 판·방 머리에서).
 function QuickRows({ quick }) {
-  const row = (icon, label, onClick, n, dot) => (
-    <button type="button" className="row c-qr room-row" onClick={onClick}>
-      <span className="room-icon c-qi" aria-hidden="true">{icon}</span><span className="room-title grow">{label}</span>
-      {n > 0 && <span className="c-qn">{n > 99 ? '99+' : n}</span>}
-      {dot && <i className="c-qdot" title="새 답글이 있어요" />}
-    </button>
-  );
   return (
     <div className="c-quick" role="group" aria-label="바로 가기">
-      {row(<Icon.Hand size={15} />, '내 차례', quick.onTurn, quick.turnN)}
-      {row(<Icon.Reply size={15} />, '스레드', quick.onThreads, 0, quick.threadN > 0)}
-      {row(<Icon.Bookmark size={15} />, '북마크', quick.onBookmarks, quick.bookmarkN)}
+      <button type="button" className="row c-qr room-row" onClick={quick.onThreads}>
+        <span className="room-icon c-qi" aria-hidden="true"><Icon.Reply size={15} /></span><span className="room-title grow">스레드</span>
+        {quick.threadN > 0 && <i className="c-qdot" title="새 답글이 있어요" />}
+      </button>
     </div>
   );
 }
 
 // 묶음 머리: 펼침 화살표 · (별) · 이름 · 개수. 누르면 그 묶음을 접고 펴요.
-// onAdd: 목록 머리에서 뺀 새로 만들기(+)가 이 묶음 머리 오른쪽에 와요(시안: 머리 단추는 정렬·접기 둘뿐). addLabel·addKeys 는 그 단추 이름과 단축키 안내.
+// onAdd: 묶음 머리 오른쪽의 새로 만들기(+, 워크스페이스 묶음용). addLabel·addKeys 는 그 단추 이름과 단축키 안내.
 function SecLabel({ star = false, label, n, open, onToggle, onAdd = null, addLabel = '', addKeys = '' }) {
   return (
     <div className={`side-label c-lab${open ? '' : ' folded'}`}>
@@ -125,7 +119,7 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
 const readFold = (id) => { try { return !!localStorage.getItem(foldKey(id)); } catch { return false; } };
 
 // 목록 머리 제목·찾기 칸 글(목록마다). 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스')이에요.
-const LIST_TITLE = { channel: '채널과 다이렉트 메시지', dm: '다이렉트 메시지', alerts: '알림' };
+const LIST_TITLE = { channel: '채널', dm: '다이렉트 메시지', alerts: '알림' };
 
 // 홈의 '에이전트가 기다려요' 한 줄: 에이전트 아이콘 · 작업 이름 · 기다리는 까닭(주황). 끌어서 작업 공간에 놓으면 그 작업을 열어요(Home 의 끌기).
 function AgentWaitRow({ item, onOpen }) {
@@ -178,10 +172,10 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const sorted = sortRooms(roomList, sort);
   const rooms = freezeOrder(sorted, frozen);
   const joined = rooms.filter((r) => r.joined);
-  // 즐겨찾는 그룹은 목록마다 따로(lib/navLists.js): 채널 목록은 채널만 담긴 것으로, 다이렉트 메시지 목록은 다이렉트 메시지만 담긴 것으로 보여요.
+  // 즐겨찾는 그룹은 목록마다 따로(lib/navLists.js groupsForList): 각 목록에서는 그 종류의 방만 세고 보여요(채널 목록의 칩 수에 다이렉트 메시지 안 읽음은 들지 않음).
   const kindOf = kindIndex([...(roomList || []), ...(archived || [])]);
   const groupKind = list === 'dm' ? 'dm' : 'channel';
-  const shownGroups = list === 'channel' ? chatGroups.filter((g) => groupLists(g, kindOf).includes('channel')) : list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : []; // 채널 단추의 목록은 섞인 그룹도 보이고, 다이렉트 메시지만 든 그룹은 칩에서 빠져요(시안 GROUPS, 칩 한 줄 유지)
+  const shownGroups = list === 'channel' || list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : []; // 채널 목록은 채널이 든 그룹(섞인 그룹은 그 안의 채널만 세고 보임), 다이렉트 메시지 목록은 다이렉트 메시지가 든 그룹. 다른 종류만 든 그룹은 칩에서 빠져요
   const groupSel = listGroupSel(shownGroups, list === 'dm' ? dmGroupSel : chatGroupSel);
   const selectGroup = list === 'dm' ? onDmGroupSel : onChatGroupSel;
   // ⌥↑↓ 가 화면에 보이는 순서(지금 목록·고정·정렬 반영)로 옮기게 App 에 알립니다. 이름순이면 그 순서를 고정 순서로 넘겨요.
@@ -211,11 +205,9 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
 
   // 목록마다의 방: 홈은 안 읽은 것·최근에 본 것, 채널·다이렉트 메시지는 즐겨찾기(별표한 그 종류)·나머지, 고른 그룹이 있으면 그 그룹의 그 종류만.
   const home = list === 'home' ? homeSections(joined, recent) : null;
-  const ofKind = list === 'channel' ? joined : joined.filter((r) => roomKind(r) === groupKind); // 채널 단추의 목록은 채널과 다이렉트 메시지를 한 목록에
-  // 합친 목록의 즐겨찾기는 별표한 채널만이고, 다이렉트 메시지는 별표와 상관없이 다이렉트 메시지 묶음에 모두 둬요(시안 chat.room).
-  const favorites = ofKind.filter((r) => r.favorite && !(list === 'channel' && r.dm));
-  const plain = ofKind.filter((r) => !r.favorite && !(list === 'channel' && r.dm));
-  const plainDms = list === 'channel' ? ofKind.filter((r) => r.dm) : [];
+  const ofKind = joined.filter((r) => roomKind(r) === groupKind); // 채널 단추의 목록은 채널만, 다이렉트 메시지 단추의 목록은 다이렉트 메시지만(시안 nav.ch·nav.dm)
+  const favorites = ofKind.filter((r) => r.favorite);
+  const plain = ofKind.filter((r) => !r.favorite);
   const inGroupRooms = groupSel ? filterByGroup(ofKind, shownGroups, groupSel) : [];
   // 전체 워크스페이스를 보는 중에는 채널을 워크스페이스별 묶음으로 보여 줍니다(팀 워크스페이스를 보는 중에는 그 워크스페이스의 채널뿐이라 묶지 않음).
   const { grouped, groups } = list === 'channel' && space?.isDefault ? spaceGroups(plain, spaces) : { grouped: false, groups: [] };
@@ -290,7 +282,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            <SecLabel label="채널" n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} onAdd={onNew} addLabel="새 채널" addKeys="⌘N" />
+            <SecLabel label="채널" n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} />
             {!secOpen('ch') ? null : grouped ? groups.filter((g) => g.rooms.length > 0).map((g) => {
               const folded = isFolded(g.space.id);
               const name = g.space.isDefault ? '전체 워크스페이스' : g.space.name;
@@ -309,8 +301,6 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
                 </React.Fragment>
               );
             }) : plain.map(row)}
-            <SecLabel label="다이렉트 메시지" n={plainDms.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />
-            {secOpen('dm') && plainDms.map(row)}
             {/* 방 목록을 받는 중이거나 받지 못했으면 "참여한 채널이 없어요" 대신 그 상태를 보입니다. */}
             {/* 불러오는 중: 줄 모양의 뼈대예요. 300ms 뒤부터 빛이 위에서 아래로 지나가요(loading.css 의 .sk). 화면 읽기에는 글로 알려요. */}
             {loadingRows && skeleton}
@@ -337,7 +327,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            <SecLabel label="다이렉트 메시지" n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} onAdd={onNewDm} addLabel="새 다이렉트 메시지" />
+            <SecLabel label="다이렉트 메시지" n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} />
             {secOpen('dm') && plain.map(row)}
             {loadingRows && skeleton}
             {failedRows && failed}
@@ -361,9 +351,11 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       hidden={hidden} aria-label={list === 'home' ? '홈' : LIST_TITLE[list]} onAnimationEnd={onListAnimEnd(onMotionEnd)}>
       {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지·알림은 그 목록 이름. 오른쪽에 새로 만들기와 정렬과 보기(알림은 없음).
           정렬과 보기는 에이전트 목록의 '최근순' 고르기와 같은 부품(Select)·같은 메뉴에 '모두 읽음으로 표시'를 더한 것이고, 자리가 좁아 아이콘 단추로 엽니다.
-          새로 만들기(+)는 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
+          새로 만들기는 홈이 메뉴(새 채널·새 다이렉트 메시지), 채널·다이렉트 메시지 목록은 바로 그 종류를 만드는 +예요. 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
       <ListHead title={headTitle} label={list === 'home' ? '홈' : LIST_TITLE[list]} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
         {list === 'home' && <IconButton label="새로 만들기" aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
+        {list === 'channel' && <IconButton label="새 채널" shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}
+        {list === 'dm' && <IconButton label="새 다이렉트 메시지" onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
         {list !== 'alerts' && sortButton}
       </ListHead>
       {newMenu && (
