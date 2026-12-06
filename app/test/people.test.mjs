@@ -165,14 +165,13 @@ test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명�
   assert.ok(!/api\('POST', '\/api\/dm'/.test(d));
 });
 
-test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 묶음 머리 오른쪽에(목록 머리는 정렬·접기 둘), 비었을 때는 빈 상태의 단추로', () => {
+test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 목록 머리(정렬 왼쪽)에, 비었을 때는 빈 상태의 단추로', () => {
   const side = read('src/components/Sidebar.jsx');
-  assert.match(side, /addLabel="새 채널" addKeys="⌘N"/);
-  assert.match(side, /onAdd=\{onNewDm\} addLabel="새 다이렉트 메시지" \/>/);
+  assert.match(side, /label="새 채널" shortcut="⌘N"[^\n]*onClick=\{onNew\}><Icon\.Plus size=\{15\} \/>/);
+  assert.match(side, /label="새 다이렉트 메시지" onClick=\{onNewDm\}><Icon\.Plus size=\{15\} \/>/);
   assert.match(side, /onClick=\{onNewDm\}><Icon\.Plus size=\{14\} \/>새 다이렉트 메시지<\/button>/);
-  const top = side.slice(side.indexOf('<div className="sidebar-top drag">'), side.indexOf('<div className="room-list"'));
-  assert.ok(!top.includes('Icon.Plus'));
-  assert.ok(!top.includes('SidebarLeft')); // 접기 단추는 App 의 .list-toggle 하나
+  assert.doesNotMatch(side, /onAdd=\{onNewDm\}/);
+  assert.ok(!side.includes('SidebarLeft')); // 접기 단추는 App 의 .list-toggle 하나
 });
 
 test('이름 규칙: 화면 글에 1:1 대화 대신 다이렉트 메시지를 씀', () => {

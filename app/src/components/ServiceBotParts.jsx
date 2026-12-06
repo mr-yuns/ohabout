@@ -107,9 +107,11 @@ export function ExtAskRow({ a, onAct, compact = false, now = Date.now() }) {
         {expired && <small className="svc-mut">답하지 않아 기다림이 끝났어요 · 7일 안에는 다시 보낼 수 있어요</small>}
       </div>
       <div className="svc-ask-btns">
-        <button type="button" className="btn sm" disabled={!!busy} onClick={() => act('ignore')}>무시</button>
-        <button type="button" className="btn sm primary" disabled={!!busy} onClick={() => act('once')}>{expired ? '다시 보내기' : loop ? '이어서 실행' : '이번만 실행'}</button>
-        {!loop && (
+        {/* 알림 목록의 낮은 줄(compact): 작은 [무시] [이번만 실행] [늘 허용] 이 줄 아래에 나란히(알림 판·시안 pop.noti) */}
+        <button type="button" className={`btn sm${compact ? ' text' : ''}`} disabled={!!busy} onClick={() => act('ignore')}>무시</button>
+        <button type="button" className={`btn sm${compact ? '' : ' primary'}`} disabled={!!busy} onClick={() => act('once')}>{expired ? '다시 보내기' : loop ? '이어서 실행' : '이번만 실행'}</button>
+        {compact && !loop && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act('always')}>늘 허용</button>}
+        {!compact && !loop && (
           <>
             <button type="button" className="icon-btn sm" aria-label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={14} /></button>
             {menu && (

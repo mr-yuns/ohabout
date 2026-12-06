@@ -22,7 +22,7 @@ test('홈·채널·다이렉트 메시지·알림 목록: 머리 아래 찾기 �
   assert.doesNotMatch(side, /<ListFind|onSearch/);
   assert.doesNotMatch(side, /Icon\.Search|side-filter|filterOpen|toggleFilter/);
   // 즐겨찾기는 목록마다 그 종류만(채널 목록은 별표한 채널, 다이렉트 메시지 목록은 별표한 다이렉트 메시지)
-  assert.match(side, /const ofKind = list === 'channel' \? joined : joined\.filter\(\(r\) => roomKind\(r\) === groupKind\);[^\n]*\n\s+[^\n]*\n\s+const favorites = ofKind\.filter\(\(r\) => r\.favorite && !\(list === 'channel' && r\.dm\)\);/);
+  assert.match(side, /const ofKind = joined\.filter\(\(r\) => roomKind\(r\) === groupKind\);[^\n]*\n\s+const favorites = ofKind\.filter\(\(r\) => r\.favorite\);/);
 });
 
 test('에이전트 목록: 머리는 대화 목록과 같은 부품(제목 + 정렬과 보기), 바로 아래 같은 찾기 칸에서 바로 쳐서 거름(단축키 없음), 그다음 새 대화 줄·거르기 줄', () => {

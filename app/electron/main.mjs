@@ -2583,11 +2583,13 @@ handle('account:remove', async (id) => {
   return true;
 });
 handle('auth:logout', async () => {
-  // 내 AI 가 일하는 중이면 한 번 묻습니다(로그아웃하면 도는 작업이 멈추고 기다리던 승인은 거절됩니다).
-  if (orchestrator.busyRooms().length) {
-    const answer = await confirmBox({ message: '작업 공간이 일하는 중이에요. 로그아웃하면 멈춰요. 로그아웃할까요?' });
-    if (!answer.ok) return false;
-  }
+  // 로그아웃은 늘 한 번 묻습니다. 내 AI 가 일하는 중이면 그 사실도 알려요(로그아웃하면 도는 작업이 멈추고 기다리던 승인은 거절됩니다).
+  const working = orchestrator.busyRooms().length > 0;
+  const answer = await confirmBox({
+    message: working ? '로그아웃할까요? 작업 공간이 일하는 중이에요. 로그아웃하면 멈춰요.' : '로그아웃할까요? 이 Mac에서 쓰던 글은 지워져요. 다시 로그인하면 메시지는 그대로 있어요.',
+    approve: '로그아웃', danger: true,
+  });
+  if (!answer.ok) return false;
   await endSession();
   return true;
 });

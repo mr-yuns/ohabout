@@ -13,12 +13,12 @@ test('내장 방식은 기능 개발 · 이슈 처리 · 자유 논의 순서', 
   assert.deepEqual(BUILTIN_PRESETS.map((p) => [p.key, p.name]), [['feature', '기능 개발'], ['issue', '이슈 처리'], ['collaboration', '공동 업무'], ['discussion', '자유 논의']]);
 });
 
-test('카드 설명 한 줄: 단계 수, 자유 논의는 단계 없음, 흐름을 끈 내 방식은 표시', () => {
+test('카드 설명 한 줄: 단계 수, 자유 논의는 단계 없이 이야기해요, 흐름을 끈 내 방식은 표시', () => {
   const mine = [{ id: 3, name: '우리 이슈', stages: L('가', '나', '다'), flow: true }, { id: 4, name: '끈 방식', stages: L('가', '나'), flow: false }];
   assert.equal(presetCardDesc('feature', {}), '5단계');
   assert.equal(presetCardDesc('feature', { space: { defaultStages: L('접수', '처리', '종료'), stagesCustom: true } }), '3단계'); // 공간 기본값을 따름
   assert.equal(presetCardDesc('issue', {}), '3단계');
-  assert.equal(presetCardDesc('discussion', {}), '단계 없음');
+  assert.equal(presetCardDesc('discussion', {}), '단계 없이 이야기해요');
   assert.equal(presetCardDesc(mineKey(3), { mine }), '3단계');
   assert.equal(presetCardDesc(mineKey(4), { mine }), '2단계 · 흐름 꺼짐');
   assert.equal(presetCardDesc(mineKey(9), { mine }), '');
@@ -46,8 +46,8 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
   assert.match(ui, /aria-disabled=\{blocked\} title=\{why\}/); // blocked: 가득 참, 또는 목록을 아직 모름(roomSettings11.test.mjs)
   // 같은 크기: 이름·설명은 한 줄 말줄임
   assert.match(css, /\.preset-card \.seg-label, \.preset-card \.seg-desc \{ display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  // 기본 네 가지가 3+1 로 외따로 남지 않게 2×2(디자인 다듬기). 창 너비와 상관없이 두 칸입니다.
-  assert.match(css, /\.preset-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  // 진행 방식 격자는 늘 3열(시안 dlg.newRoom): 기본 네 장 다음 자리에 내 방식·[+ 저장]이 이어져요.
+  assert.match(css, /\.preset-grid \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
   assert.doesNotMatch(dialogs, /PresetPicker|PresetSelect|preset-mine/);
 });
 

@@ -86,7 +86,7 @@ export function PresetCards({ value, onPick, mine, onMine, space, current, canOv
           return (
             <div key={p.id} className={`seg-item tall preset-card mine${on ? ' on' : ''}`}>
               <button type="button" role="radio" aria-checked={on} className="preset-card-pick" title={`${p.name} · ${desc}`} tabIndex={tabAt(BUILTIN_PRESETS.length + i)} onClick={() => pick(mineKey(p.id))}>
-                <span className="seg-label">{p.name}</span>
+                <span className="seg-label"><Icon.Star size={11} className="preset-mine-star" />{p.name}</span>
                 <span className="seg-desc">{desc}</span>
               </button>
               <button type="button" className="preset-card-more" aria-haspopup="menu" aria-expanded={menu?.id === p.id} aria-label={`‘${p.name}’ 방식 이름 바꾸기·덮어쓰기·삭제`} title="이름 바꾸기·덮어쓰기·삭제"

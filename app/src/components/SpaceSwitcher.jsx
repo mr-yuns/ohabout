@@ -22,7 +22,12 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
   const elsewhere = elsewhereMark ? elsewhereMark.count : spaces.filter((s) => s.id !== space.id).reduce((n, s) => n + (badges[s.id]?.unread || 0) + (badges[s.id]?.waiting || 0), 0);
   const waitingElsewhere = elsewhereMark ? elsewhereMark.waiting : spaces.some((s) => s.id !== space.id && badges[s.id]?.waiting > 0);
   const mark = elsewhere > 0 && <i className={`space-dot${waitingElsewhere ? ' accent' : ''}`} title="다른 워크스페이스에 안 읽은 메시지나 판정 요청이 있어요." />;
-  const ordered = orderSpaces(spaces).map((item) => ({ item, depth: item.treeDepth }));
+  const ordered = orderSpaces(spaces).filter((s) => !s.isDefault).map((item) => ({ item, depth: item.treeDepth }));
+  const allSpace = spaces.find((s) => s.isDefault);
+  // 하위 워크스페이스 만들기: 지금 고른 워크스페이스(전체를 보는 중이면 관리할 수 있는 첫 워크스페이스) 아래에 만들어요.
+  const parent = !space.isDefault && space.canManage ? space : ordered.find(({ item }) => item.canManage)?.item;
+  // 둘째 줄: "5명 · 판정 1 · 안 읽은 메시지 3"
+  const subOf = (s) => { const b = badges[s.id] || {}; return [`${s.memberCount}명`, b.waiting > 0 && `판정 ${b.waiting}`, b.unread > 0 && `안 읽은 메시지 ${b.unread > 99 ? '99+' : b.unread}`].filter(Boolean).join(' · '); };
   return (
     <>
       <button className={`space-switch tb-ws glass chrome${anchor ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={`워크스페이스 바꾸기, 지금은 ${shownName}`} title={`워크스페이스: ${shownName}`}
@@ -31,31 +36,32 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
         <span className="tb-ws-name">{shownName}</span><Icon.Down size={14} />
       </button>
       {anchor && (
-        <Menu anchor={anchor} onClose={close} width={248}>
+        <Menu anchor={anchor} onClose={close} width={280}>
           <div className="menu-label">내 워크스페이스</div>
-          {ordered.map(({ item: s, depth }) => {
-            const b = badges[s.id] || {};
-            return (
-              <div className="space-menu-row" role="none" key={s.id}>
-              <MenuItem icon={<SpaceTile space={s} size="sm" />} checked={s.id === space.id} onClick={() => { close(); onSwitch(s.id); }}
-                hint={(b.waiting > 0 || b.unread > 0) && (
-                  <span className="room-badges">
-                    {b.waiting > 0 && <span className="badge accent" title="내 판정을 기다리는 요청">판정 {b.waiting}</span>}
-                    {b.unread > 0 && <span className="badge" title="안 읽은 메시지">{b.unread > 99 ? '99+' : b.unread}</span>}
-                  </span>
-                )}>
-                {/* 긴 이름은 말줄임으로 줄이고(사람 수는 늘 보이게) 전체 이름은 title 로 보여 줍니다. */}
-                <span className="space-menu-name" style={{ paddingInlineStart: `${depth * 14}px` }} title={s.name}>{s.name}</span><span className="mi-sub">{s.memberCount}명</span>
-              </MenuItem>
-              {user.orgAdmin && s.canManage && !s.isDefault && <button type="button" role="menuitem" className="space-menu-add" aria-label={`${s.name} 하위 워크스페이스 만들기`} onClick={() => { close(); onCreate(s.id); }}><Icon.Plus size={14} /></button>}
-              </div>
-            );
-          })}
+          {ordered.map(({ item: s, depth }) => (
+            <MenuItem key={s.id} className="menu-item two-line space-menu-item" icon={<SpaceTile space={s} size="sm" />} checked={s.id === space.id} title={s.name} onClick={() => { close(); onSwitch(s.id); }}>
+              {/* 긴 이름은 말줄임으로 줄이고 전체 이름은 title 로 보여 줍니다. 하위 워크스페이스는 들여써요. */}
+              <span className="mi-name space-menu-name" style={{ paddingInlineStart: `${depth * 14}px` }}>{s.name}</span>
+              <span className="mi-sub-line" style={{ paddingInlineStart: `${depth * 14}px` }}>{subOf(s)}</span>
+            </MenuItem>
+          ))}
+          {user.orgAdmin && parent && (
+            <MenuItem className="menu-item two-line" icon={<Icon.Plus size={16} />} onClick={() => { close(); onCreate(parent.id); }}>
+              <span className="mi-name">{parent.name} 하위 워크스페이스 만들기</span>
+              <span className="mi-sub-line">조직 관리자 · 이 워크스페이스를 관리할 수 있어요</span>
+            </MenuItem>
+          )}
+          {allSpace && (
+            <MenuItem className="menu-item two-line space-menu-item" icon={<SpaceTile space={allSpace} size="sm" />} checked={allSpace.id === space.id} onClick={() => { close(); onSwitch(allSpace.id); }}>
+              <span className="mi-name">전체 워크스페이스</span>
+              <span className="mi-sub-line">전체를 공간별로 묶어 보기</span>
+            </MenuItem>
+          )}
           <hr />
+          {user.orgAdmin && <MenuItem icon={<Icon.Plus size={16} />} onClick={() => { close(); onCreate(null); }}>워크스페이스 만들기</MenuItem>}
           <MenuItem icon={space.canManage || space.canStages ? <Icon.Gear size={16} /> : <Icon.People size={16} />} onClick={() => { close(); onSettings(); }}>
             {space.canManage || space.canStages ? '워크스페이스 설정·구성원 관리' : '워크스페이스 구성원 보기'}
           </MenuItem>
-          {user.orgAdmin && <MenuItem icon={<Icon.Plus size={16} />} onClick={() => { close(); onCreate(null); }}>워크스페이스 만들기</MenuItem>}
         </Menu>
       )}
     </>
