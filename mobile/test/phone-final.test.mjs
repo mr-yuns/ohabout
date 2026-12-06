@@ -1,0 +1,166 @@
+// 폰 화면 마무리(최종 검수에서 나온 모양 차이): 가입 승인 대기, 임시 비밀번호 단계, 가입 인증번호 오류, 앱 정보·회사·신고·차단 줄 모양,
+// 채널 찾기 화면, 촬영 도구의 장면별 안전 영역·로그인 전 촬영.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+const here = fileURLToPath(new URL('..', import.meta.url));
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const noop = () => {};
+
+async function withServer(fn) {
+  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try { await fn(server); } finally { await server.close(); }
+}
+
+test('가입 인증번호: 5자리로 [다음]을 눌러도 계정 완성으로 가지 않고(가입 요청도 없음) 6자리 안내가 나옴', async () => {
+  await withServer(async (server) => {
+    const { signupCodeProblem, CODE_PROBLEM } = await server.ssrLoadModule('/src/ui/Auth.jsx');
+    assert.equal(signupCodeProblem('48291'), CODE_PROBLEM);
+    assert.equal(signupCodeProblem(''), CODE_PROBLEM);
+    assert.equal(signupCodeProblem('482915'), '');
+    assert.equal(CODE_PROBLEM, '이메일로 받은 인증번호 6자리를 입력해 주세요.');
+  });
+  const src = read('src/ui/Auth.jsx');
+  assert.match(src, /<button type="button" className="m-btn" style=\{problem \? \{ marginTop: 14 \} : undefined\} onClick=\{codeNext\}>다음<\/button>/, '6자리 미만에서도 [다음]은 켜져 있음');
+  assert.match(src, /const bad = signupCodeProblem\(code\);\s*if \(bad\) \{ setProblem\(bad\); return; \}\s*setProblem\(''\);\s*setStep\(3\);/, '오류면 단계를 넘기지 않음(room.signup 은 3단계 제출에서만)');
+});
+
+test('임시 비밀번호 단계: 빈 칸·두 칸이 다를 때 먼저 막는 말', async () => {
+  await withServer(async (server) => {
+    const { resetProblem } = await server.ssrLoadModule('/src/ui/Auth.jsx');
+    const ok = { email: 'me@example.com', temp: 't', next: 'abcdef', again: 'abcdef' };
+    assert.equal(resetProblem(ok), '');
+    assert.equal(resetProblem({ ...ok, email: ' ' }), '이메일을 입력해 주세요.');
+    assert.equal(resetProblem({ ...ok, temp: '' }), '임시 비밀번호를 입력해 주세요.');
+    assert.equal(resetProblem({ ...ok, next: '', again: '' }), '새 비밀번호를 입력해 주세요.');
+    assert.equal(resetProblem({ ...ok, again: 'x' }), '새 비밀번호 두 칸이 서로 달라요.');
+  });
+});
+
+test('승인 대기 [다시 확인]: 아직이면 pending, 승인되면 로그인 한 번, 정보가 없으면 nocreds, 다른 오류는 던짐', async () => {
+  await withServer(async (server) => {
+    const { recheckApproval } = await server.ssrLoadModule('/src/ui/Auth.jsx');
+    const who = { email: 'new@example.com', password: 'pw-123456' };
+    const calls = [];
+    const pending = { login: async (...a) => { calls.push(a); throw Object.assign(new Error('대기'), { code: 'pending' }); } };
+    assert.equal(await recheckApproval(pending, who), 'pending');
+    assert.deepEqual(calls, [['new@example.com', 'pw-123456']]);
+    const done = []; 
+    assert.equal(await recheckApproval({ login: async (...a) => { done.push(a); } }, who), 'approved');
+    assert.equal(done.length, 1, '성공하면 한 번만 불림');
+    let touched = 0;
+    assert.equal(await recheckApproval({ login: async () => { touched++; } }, { email: 'a@example.com' }), 'nocreds');
+    assert.equal(touched, 0, '비밀번호가 없으면 로그인을 부르지 않음');
+    await assert.rejects(recheckApproval({ login: async () => { throw Object.assign(new Error('x'), { code: 'offline' }); } }, who), { code: 'offline' });
+  });
+});
+
+test('승인 대기: 처리 중에는 [다시 확인]이 꺼지고, 승인 대기를 떠나면 비밀번호가 지워짐', async () => {
+  await withServer(async (server) => {
+    const { Pending, keepPending } = await server.ssrLoadModule('/src/ui/Auth.jsx');
+    const html = (checking) => renderToStaticMarkup(React.createElement(Pending, { room: {}, who: { email: 'new@example.com', name: '정새봄', password: 'pw' }, checking, setChecking: noop, toast: noop, toastNode: null, onBack: noop }));
+    assert.match(html(true), /<button type="button" class="m-btn gray busy" disabled="">/);
+    assert.doesNotMatch(html(false), /class="m-btn gray" disabled/);
+    const pend = { email: 'a@example.com', password: 'secret' };
+    assert.equal(keepPending(pend, 'pending'), pend);
+    for (const next of ['login', 'signup', 'reset', 'recovery', 'admin']) assert.equal(keepPending(pend, next), null, next);
+  });
+  assert.match(read('src/ui/Auth.jsx'), /setPend\(\(prior\) => keepPending\(prior, next\)\)/, 'go() 가 승인 대기 밖으로 갈 때 지움');
+});
+
+test('임시 비밀번호 단계: 이메일을 알면 이메일 칸이 없고, 모르면 맨 위에 보임', async () => {
+  await withServer(async (server) => {
+    const { Reset } = await server.ssrLoadModule('/src/ui/Auth.jsx');
+    const draw = (email) => renderToStaticMarkup(React.createElement(Reset, { room: {}, email, health: null, problem: '', setProblem: noop, onBack: noop }));
+    assert.doesNotMatch(draw('me@example.com'), /<span>이메일<\/span>/);
+    assert.match(draw(''), /<span>이메일<\/span>/);
+    assert.doesNotMatch(draw('me@example.com'), /<button[^>]*disabled/, '빈 칸이어도 [새 비밀번호로 로그인]은 켜져 있음');
+  });
+});
+
+test('Android 뒤로 가기: 안 보이는 탭·inert 안의 찾기 [취소]는 누르지 않음', async () => {
+  await withServer(async (server) => {
+    const { visibleSearchCancel } = await server.ssrLoadModule('/src/ui/backTargets.js');
+    const btn = (hidden) => ({ closest: (sel) => (hidden && sel.includes('.tab-pane-hidden') ? {} : null) });
+    const root = (list) => ({ querySelectorAll: () => list });
+    const shown = btn(false);
+    assert.equal(visibleSearchCancel(root([btn(true), shown])), shown);
+    assert.equal(visibleSearchCancel(root([btn(true)])), null);
+  });
+  const chats = read('src/ui/Chats.jsx');
+  assert.match(chats, /useEffect\(\(\) => \{ if \(!active\) setFinding\(false\); \}, \[active\]\)/);
+  const tabs = read('src/ui/Tabs.jsx');
+  assert.match(tabs, /<Chats kind="channel" active=\{active && tab === 'channels'\}/);
+  assert.match(tabs, /<Chats kind="dm" active=\{active && tab === 'dms'\}/);
+});
+
+test('폰 메시지 찾기 결과: 가입했고 보관하지 않은 방의 글만', async () => {
+  await withServer(async (server) => {
+    const { knownHits } = await server.ssrLoadModule('/src/ui/Search.jsx');
+    const rooms = [{ id: 1, joined: true }, { id: 2, joined: true, archived: true }, { id: 3, joined: false }];
+    const hits = [{ roomId: 1, id: 10 }, { roomId: 2, id: 11 }, { roomId: 3, id: 12 }, { roomId: 9, id: 13 }];
+    assert.deepEqual(knownHits(hits, rooms), [{ roomId: 1, id: 10 }]);
+  });
+});
+
+test('서브 관리자 지정: 사람을 고르는 것만으로는 지정하지 않고 아래 [지정]으로 확정', () => {
+  const src = read('src/ui/Me.jsx');
+  assert.match(src, /onClick=\{\(\) => \{ haptic\('select'\); setAppointPick\(member\); \}\}/, '고르기는 상태만 바꿈');
+  assert.match(src, /<Busy className="btn big primary" disabled=\{!appointPick\} onClick=\{async \(\) => \{ await setSubAdmin\(appointPick\);/);
+  assert.doesNotMatch(src, /onClick=\{async \(\) => \{ await setSubAdmin\(member\); setAppointing/);
+  assert.match(src, /org\.me\?\.canAppoint && \(subs\.length \|\| appointable\.length\)/, '지정할 사람도 해제할 사람도 없으면 구역을 그리지 않음');
+});
+
+test('비밀번호 재설정 첫 화면: 새 기기 로그인 안내 문구, 메일 재설정을 안 쓰는 서버는 따로 선 안내 화면', () => {
+  const src = read('src/ui/Auth.jsx');
+  assert.match(src, /이메일에 접근할 수 있어야 재설정할 수 있어요\. 기기를 바꿨다면 새 기기 로그인을 이용해 주세요\./);
+  assert.match(src, /onForgot=\{\(\) => go\(health\?\.accountRecovery \? 'recovery' : 'admin'\)\}/);
+  assert.match(src, /if \(mode === 'admin'\) \{[^]*?<h1>비밀번호 재설정<\/h1>[^]*?로그인으로 돌아가기/);
+});
+
+test('앱 정보: 카드 없는 앱 아이콘 머리, 이 앱이 지키는 것은 폰에 두는 것 → 링크 → 채널 내용', async () => {
+  await withServer(async (server) => {
+    const { AboutPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
+    const html = renderToStaticMarkup(React.createElement(AboutPage, { onBack: noop }));
+    assert.match(html, /<div class="about-hero"><span class="m-brand sm">/);
+    assert.doesNotMatch(html, /about-card|kv-row/);
+    const order = ['폰에 두는 것', '링크', '채널 내용', '고객 지원'].map((t) => html.indexOf(`<span class="nav-title">${t}</span>`));
+    assert.ok(order.every((i) => i > 0) && order.every((i, k) => k === 0 || order[k - 1] < i), '줄 순서');
+  });
+});
+
+test('내 신고·차단한 사용자: 당겨서 새로 고침 칸이 맨 위, 빈 목록 안내', async () => {
+  await withServer(async (server) => {
+    const { ReportsList, BlockedList } = await server.ssrLoadModule('/src/ui/ReportsBlocks.jsx');
+    const api = async () => ({ items: [], next: null });
+    assert.match(renderToStaticMarkup(React.createElement(ReportsList, { api })), /<section class="reports-wrap" aria-label="내 신고 목록" aria-busy="true"><div class="pull-refresh"/);
+    assert.match(renderToStaticMarkup(React.createElement(BlockedList, { api })), /<section class="reports-wrap" aria-label="차단한 사용자"><div class="pull-refresh"/);
+  });
+});
+
+test('채널 찾기: 칸을 누르면 열리는 찾기 화면은 칸·[취소]와 결과 묶음, 메시지는 Mac 에 물어 찾음', async () => {
+  await withServer(async (server) => {
+    const { ChatFind } = await server.ssrLoadModule('/src/ui/Search.jsx');
+    const c = { rooms: [], room: null, openRoom: noop };
+    const html = renderToStaticMarkup(React.createElement(ChatFind, { c, joined: [], placeholder: '채널과 메시지 찾기', noun: '채널', none: (q) => `‘${q}’ 없음`, onClose: noop }));
+    assert.match(html, /<header class="ms-bar">.*placeholder="채널과 메시지 찾기".*<button type="button" class="ms-cancel">취소<\/button>/);
+  });
+  const chats = read('src/ui/Chats.jsx');
+  assert.match(chats, /onActivate=\{\(\) => setFinding\(true\)\}/);
+  assert.match(chats, /\{finding \? <ChatFind /);
+  const css = read('src/ui/chatsFidelity.css');
+  assert.match(css, /\.chats-screen \.chat-chip\.add \{ width: 34px; padding: 0;/, '[+] 칩은 안쪽 여백이 없어야 점처럼 줄지 않음');
+});
+
+test('촬영 도구: 장면 칸 safeArea 로 장면마다 안전 영역을 고르고, 로그인 전 촬영은 견본 자료를 만들지 않음', () => {
+  const shot = read('scripts/ui-shot.mjs');
+  assert.match(shot, /SAFE = SAFE_BY\[scene\.safeArea\] \|\| SAFE_BY\[SAFE_DEFAULT\]/);
+  assert.match(shot, /if \(!opt\.auth\) \{\s*world = await buildWorld\(/);
+  assert.match(shot, /const RESET_STEPS = \[\{ clickIf: '취소', scope: '\.ms-cancel' \}/, '장면 시작 전에 열린 찾기 화면·시트를 닫음');
+  assert.match(shot, /failed\+\+; if \(!opt\.auth\) await steps\(RESET_STEPS\)/, '실패한 장면이 열어 둔 시트도 닫음');
+});

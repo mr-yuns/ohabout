@@ -2,11 +2,12 @@
 // 큰 제목, 채운 찾기 칸, 거르기 칩 한 줄([전체][안 읽음] + 그 탭의 종류가 든 즐겨찾는 그룹, ChatGroups.jsx), 그 아래 최근 순 한 목록(즐겨찾기는 맨 위),
 // 채널 탭 끝의 '보관한 채널' 줄(다이렉트 메시지는 보관이 없어요).
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Empty, ErrorState, Icon, IconButton, Skeleton, usePull } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell, SearchField } from './tabParts.jsx';
+import { ChatFind } from './Search.jsx';
 import { GroupChips, RoomGroupSheet } from './ChatGroups.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { ALL_GROUP, filterByGroup, validSelection } from '@app/lib/chatGroups.js';
@@ -30,9 +31,10 @@ export const KIND_TEXT = {
   },
 };
 
-export default function Chats({ c, kind = 'channel', rooms, loading, problem, problemCode, conn, onOpen, onRefresh }) {
+export default function Chats({ c, active = true, kind = 'channel', rooms, loading, problem, problemCode, conn, onOpen, onRefresh }) {
   const T = KIND_TEXT[kind];
-  const [query, setQuery] = useState('');
+  const [finding, setFinding] = useState(false); // 찾기 칸을 눌러 연 찾기 화면(제목·칩이 접히고 [취소])
+  useEffect(() => { if (!active) setFinding(false); }, [active]); // 탭이 바뀌거나 방이 덮이면 닫아요(안 보이는 [취소]를 뒤로 가기가 누르지 않게)
   const [longRoom, setLongRoom] = useState(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archived, setArchived] = useState(null);
@@ -46,8 +48,7 @@ export default function Chats({ c, kind = 'channel', rooms, loading, problem, pr
   const space = c.space || null;
   const joined = useMemo(() => roomsInSpace(roomsOfKind(rooms, kind).filter((r) => r.joined && !r.archived), space), [rooms, kind, space]);
   const archivedShown = useMemo(() => (archived ? roomsInSpace(roomsOfKind(archived, kind), space) : null), [archived, kind, space]);
-  const q = query.trim().toLowerCase();
-  const shown = useMemo(() => byRecent(joined.filter((r) => !q || String(r.title || '').toLowerCase().includes(q))), [joined, q]);
+  const shown = useMemo(() => byRecent(joined), [joined]);
   // 거르기 칩(이 기기에서만 기억): 전체·안 읽음. 즐겨찾는 그룹 칩을 고르면 '전체'로 돌아감
   const [filter, setFilter] = useState('all');
   const inGroup = selected !== ALL_GROUP ? filterByGroup(shown, groups, selected) : null;
@@ -55,10 +56,10 @@ export default function Chats({ c, kind = 'channel', rooms, loading, problem, pr
   const list = inGroup || byFilter(shown);
   const ordered = [...list.filter((r) => r.favorite), ...list.filter((r) => !r.favorite)]; // 즐겨찾기는 맨 위
   // 카드로 묶기: 거르지 않았을 때는 [즐겨찾기] 카드 + [모든 채널] 카드, 거르거나 그룹을 골랐을 때는 그 이름의 카드 하나
-  const filtered = inGroup || filter !== 'all' || !!q;
+  const filtered = inGroup || filter !== 'all';
   const favs = ordered.filter((r) => r.favorite);
   const cards = filtered
-    ? [{ key: 'one', title: inGroup ? groups.find((g) => g.id === selected)?.name || T.title : filter === 'unread' ? '안 읽음' : '검색 결과', n: ordered.length, rows: ordered }]
+    ? [{ key: 'one', title: inGroup ? groups.find((g) => g.id === selected)?.name || T.title : '안 읽음', n: ordered.length, rows: ordered }]
     : [...(favs.length ? [{ key: 'fav', title: '즐겨찾기', n: 0, rows: favs }] : []), { key: 'all', title: `모든 ${T.title}`, n: ordered.length - favs.length, rows: ordered.filter((r) => !r.favorite) }].filter((g) => g.rows.length);
   const unreadN = joined.filter((r) => (r.unread || 0) > 0).length;
   // 소켓이 재연결 중일 때 목록 요청의 일시적인 연결 오류를 중복해서 보여주지 않습니다.
@@ -76,19 +77,20 @@ export default function Chats({ c, kind = 'channel', rooms, loading, problem, pr
 
   return (
     <div className={`screen tab-screen home-screen chats-screen ${kind}-screen`}>
+      {finding ? <ChatFind c={c} joined={joined} placeholder={kind === 'dm' ? '다이렉트 메시지와 메시지 찾기' : '채널과 메시지 찾기'} noun={T.title} none={T.match} onClose={() => setFinding(false)} /> : null}
       <BigHead title={T.title} right={<><IconButton icon="Compose" label={T.compose} onClick={compose} size={22} /><NoticeBell c={c} /></>} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title={T.title} />
-        <SearchField value={query} onChange={setQuery} placeholder={T.search} />
-        <GroupChips c={c} kind={kind} label={T.filter} groups={groups} rooms={joined} selected={selected} onSelect={(id) => { setFilter('all'); setSel(id); }}
+        <SearchField value="" onChange={() => {}} placeholder={T.search} onActivate={() => setFinding(true)} />
+        {!loading && !(problem && !rooms.length) && !joined.length ? null : <GroupChips c={c} kind={kind} label={T.filter} groups={groups} rooms={joined} selected={selected} onSelect={(id) => { setFilter('all'); setSel(id); }}
           kinds={[{ id: 'all', label: '전체' }, { id: 'unread', label: '안 읽음', n: unreadN }]}
-          kindValue={selected === ALL_GROUP ? filter : ''} onKind={(k) => { setFilter(k); setSel(ALL_GROUP); }} />
+          kindValue={selected === ALL_GROUP ? filter : ''} onKind={(k) => { setFilter(k); setSel(ALL_GROUP); }} />}
         {visibleProblem && !rooms.length ? <ErrorState text={visibleProblem} onRetry={onRefresh} /> : null}
         {visibleProblem && rooms.length ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {visibleProblem}</p> : null}
         {loading && !rooms.length ? <Skeleton rows={8} /> : null}
         {!loading && !(problem && !rooms.length) && !joined.length ? (
-          <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<button type="button" className="btn primary" onClick={compose}><Icon.Plus size={18} /> {T.compose}</button>}>{T.noneHint}</Empty>
+          <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<button type="button" className="btn primary" onClick={compose}><Icon.Compose size={18} /> {T.compose}</button>}>{T.noneHint}</Empty>
         ) : null}
         {joined.length ? (ordered.length ? <div className="list-swap" key={`${filter}:${selected}`}>{cards.map((g) => (
           <section key={g.key} className="task-group home-group">
@@ -96,9 +98,9 @@ export default function Chats({ c, kind = 'channel', rooms, loading, problem, pr
             <ul className="rows">{g.rows.map(row)}</ul>
           </section>
         ))}</div> : (
-          inGroup && !q
+          inGroup
             ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} action={<button type="button" className="btn" onClick={() => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind })}>{T.pick}</button>} />
-            : <p className="sec-empty">{q ? T.match(query.trim()) : filter === 'unread' ? T.unread : T.empty}</p>
+            : <p className="sec-empty">{filter === 'unread' ? T.unread : T.empty}</p>
         )) : null}
         {kind === 'channel' && !inGroup && joined.length ? (
           <>

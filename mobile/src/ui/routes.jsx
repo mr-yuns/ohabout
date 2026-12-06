@@ -73,7 +73,7 @@ export const ROUTES = {
   'settings.devices': (p, c) => <DevicesPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.about': (p, c) => <AboutPage onBack={c.back} />,
   'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,
-  'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} />,
+  'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 연결(서비스 봇 외부 연결, 설계안 7.8): 보기와 [끊기]만
   'settings.connections': (p, c) => <SvcConnectionsPage room={c.room} toast={c.toast} onBack={c.back} />,
   'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} />,

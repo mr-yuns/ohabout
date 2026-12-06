@@ -3,6 +3,7 @@
 // macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
 //   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1] [--safe-area device]
 //   --env FAKE_MAC=1: 켜진 Mac 이 있는 것처럼 폰 다리(room.remote)의 AI에게 묻기·메시지 찾기 요청(ask.*)을 가짜로 받아요(디버그 묶음 전용). 장면 칸의 eval 로 window.__fake({ mac, agent, ask: 'answer'|'loading'|'error' }) 를 바꾸면 그 상태를 그려요.
+//   장면 칸 "safeArea": "device"(59/34) | "compare"(47/21): 그 장면만 안전 영역을 다르게(--safe-area 보다 우선).
 //   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
@@ -19,6 +20,7 @@
 //   { "home": true }                               쌓인 화면을 뒤로 가기로 닫고 홈 탭으로 돌아옴
 //   { "wait": 500 }                                ms 만큼 기다림
 // 장면 사이에 상태가 이어지므로 장면은 앞 장면이 남긴 모양에서 시작해도 되게 쓰거나 첫 칸에 홈 탭을 누르는 단계를 넣습니다.
+// 로그인 뒤 촬영은 장면마다 시작 전에(그리고 실패한 뒤에도) 열려 있는 찾기 화면(취소 단추)과 시트를 닫아, 앞 장면이 남긴 모양이 다음 장면에 섞이지 않게 합니다.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,7 +53,10 @@ if (!opt.scenes || !opt.out) {
   process.exit(2);
 }
 // 안전 영역: 기본은 시안 비교용(47/21), --safe-area device 는 실제 기기값(59/34)
-const SAFE = opt['safe-area'] === 'device' ? { top: '59px', bottom: '34px' } : { top: '47px', bottom: '21px' };
+// 장면 칸의 "safeArea": "device" | "compare" 가 이 기본값보다 우선합니다(짝 목록에서 장면마다 고르기).
+const SAFE_BY = { device: { top: '59px', bottom: '34px' }, compare: { top: '47px', bottom: '21px' } };
+const SAFE_DEFAULT = opt['safe-area'] === 'device' ? 'device' : 'compare';
+let SAFE = SAFE_BY[SAFE_DEFAULT];
 const scenes = JSON.parse(readFileSync(resolve(opt.scenes), 'utf8'));
 const only = opt.only ? new Set(opt.only.split(',')) : null;
 const picked = scenes.filter((scene) => !only || only.has(scene.name));
@@ -359,12 +364,16 @@ const steps = async (list) => {
 
   // 4) 견본 자료를 서버에 넣고(사람마다 따로 가입·로그인), 나주인 계정으로 로그인 → 화면 자료(메모)
   const password = randomUUID();
-  const world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
-  if (opt.world !== 'empty') console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
-  fixSvcRuns(room.db);
-  // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
-  room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
-  console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
+  // 로그인 전 촬영(--auth 1)은 견본 자료가 필요 없어요: 서버 옵션(signupCode 등)과 맞지 않아 가입이 막히는 일을 피합니다.
+  let world = null;
+  if (!opt.auth) {
+    world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
+    if (opt.world !== 'empty') console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
+    fixSvcRuns(room.db);
+    // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
+    room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
+    console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
+  }
   await call('Page.navigate', { url: origin + '/' });
   await has('main');
   if (!opt.auth) {
@@ -380,12 +389,15 @@ const steps = async (list) => {
   }
 
   // 5) 장면마다 찍기
+  // 장면 시작 전(실패한 뒤에도): 열려 있는 찾기 화면([취소])과 시트를 닫아, 앞 장면이 남긴 모양이 다음 장면을 막지 않게 합니다.
+  const RESET_STEPS = [{ clickIf: '취소', scope: '.ms-cancel' }, { eval: "document.querySelectorAll('.sheet-cancel').forEach((b) => b.click())" }, { wait: 300 }];
   let failed = 0;
   for (const scene of picked) {
+    SAFE = SAFE_BY[scene.safeArea] || SAFE_BY[SAFE_DEFAULT];
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
     if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '" + SAFE.top + "'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '" + SAFE.bottom + "')"); await delay(SETTLE); }
-    try { await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
+    try { if (!opt.auth) await steps(RESET_STEPS); await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; if (!opt.auth) await steps(RESET_STEPS).catch(() => {}); continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await call('Page.captureScreenshot', { format: 'png' });
