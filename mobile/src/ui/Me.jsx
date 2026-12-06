@@ -6,13 +6,13 @@ import { Avatar, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Shee
 import { shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
-import { Brand } from './brand.jsx';
-import ReportHistory from '@app/components/ReportHistory.jsx';
-import { BlockedUsers } from '@app/components/UserBlocks.jsx';
+import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
+import { MBrand } from './Auth.jsx';
 import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 import './settingsAccount.css';
+import './settingsFinal.css';
 import { botOthersOf, cleanTheme } from '@core/settings.mjs';
 import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
 
@@ -341,11 +341,11 @@ function ReplacementRequests({ room, toast }) {
 
 export function ReportsPage({ room, onBack }) {
   const api = useCallback((...args) => room.api(...args), [room]);
-  return <Page title="내 신고" onBack={onBack}><ReportHistory api={api} /></Page>;
+  return <Page title="내 신고" onBack={onBack}><ReportsList api={api} /></Page>;
 }
-export function BlocksPage({ room, onBack }) {
+export function BlocksPage({ room, onBack, toast }) {
   const api = useCallback((...args) => room.api(...args), [room]);
-  return <Page title="차단한 사용자" onBack={onBack}><BlockedUsers api={api} /></Page>;
+  return <Page title="차단한 사용자" onBack={onBack}><BlockedList api={api} toast={toast} /></Page>;
 }
 
 /** 계정 전환: 이 폰에 로그인해 둔 다른 계정으로 비밀번호 없이 바꾸고, 다른 계정을 추가합니다(지금 계정은 로그아웃하지 않고 세워 둠). */
@@ -635,6 +635,8 @@ export function OrgPage({ room, toast, onBack }) {
   const [pending, setPending] = useState([]);
   const [problem, setProblem] = useState('');
   const [handoff, setHandoff] = useState(null); // undefined: 같은 회사 구성원을 고르는 중
+  const [appointing, setAppointing] = useState(false); // 서브 관리자로 지정할 사람을 고르는 중
+  const [rejecting, setRejecting] = useState(null); // 가입 신청을 거절할지 묻는 중인 사람
   const load = useCallback(async () => {
     try {
       const o = await room.api('GET', '/api/org');
@@ -668,52 +670,73 @@ export function OrgPage({ room, toast, onBack }) {
     await load();
   };
   const candidates = (org?.members || []).filter((member) => member.role !== 'main');
+  const subs = (org?.members || []).filter((member) => member.role === 'sub');
+  const appointable = candidates.filter((member) => member.role !== 'sub');
+  const myRole = org?.me?.orgRole === 'main' ? '회사 대표 관리자' : org?.me?.orgRole === 'sub' ? '서브 관리자' : '구성원';
+  const initial = (name) => String(name || '?').trim()[0] || '?';
   return (
     <Page title="회사" onBack={onBack}>
       {problem && !org ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
       {!org && !problem ? <Skeleton rows={2} kind="rows" /> : null}
       {org ? (
         <>
-          <div className="org-card">
-            <span className="org-mark" aria-hidden="true"><Icon.Building size={28} /></span>
-            <p className="org-name">{org.isPublic ? '회사 없음' : org.domain}</p>
-            <p className="org-sub">{org.isPublic ? `${org.domain} 은 공개 메일이라 회사가 없어요.` : `회사 관리자 ${org.admin ? org.admin.name : '없음'}${org.me?.orgAdmin ? ' (나)' : ''}`}</p>
-          </div>
+          <Section>
+            <InfoRow icon="Building" tone="t2" title={org.isPublic ? '회사 없음' : org.domain}
+              sub={org.isPublic ? `${org.domain} 은 공개 메일이라 회사가 없어요.` : org.members ? `구성원 ${org.members.length}명` : `회사 관리자 ${org.admin ? org.admin.name : '없음'}`} />
+            <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">내 권한</span></span><span className="nav-value">{myRole}</span></div>
+          </Section>
           {org.me?.orgAdmin ? (
             <Section title="가입 승인 대기" footer="같은 회사 메일로 가입한 사람은 회사 관리자가 승인해야 들어와요.">
               {pending.length ? pending.map((u) => (
-                <div key={u.id} className="note-row wrap">
-                  <span className="note-text">
-                    <span className="note-title">{u.name}{u.title ? ` · ${u.title}` : ''}</span>
-                    <span className="note-sub">{u.email} · {shortWhen(u.createdAt)}</span>
-                  </span>
-                  <div className="btn-row tight">
-                    <Busy className="btn small primary" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>승인</Busy>
-                    <Busy className="btn small danger" onClick={() => decide(u, 'rejected')} onError={(e) => toast(errorText(e), 'bad')}>거절</Busy>
-                  </div>
+                <div key={u.id} className="org-person">
+                  <span className="avatar">{initial(u.name)}</span>
+                  <span className="tx"><b>{u.name}{u.title ? ` · ${u.title}` : ''}</b><small>{u.email} · {shortWhen(u.createdAt)}</small></span>
+                  <button type="button" className="btn small gray" onClick={() => setRejecting(u)}>거절</button>
+                  <Busy className="btn small primary" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>승인</Busy>
                 </div>
               )) : <Empty icon="People" title="기다리는 신청이 없어요" />}
             </Section>
           ) : null}
           {org.me?.orgRole === 'main' && Array.isArray(org.admins) && org.admins.some((admin) => admin.role === 'main') ? (
             <Section title="회사 대표 관리자" footer="대표 권한을 넘기면 이 계정은 일반 구성원이 됩니다.">
-              {org.admins.filter((admin) => admin.role === 'main').map((admin) => <div className="note-row" key={admin.id}>
-                <span className="note-text"><span className="note-title">{admin.name}</span><span className="note-sub">{admin.email}</span></span>
-                {candidates.length ? <button className="btn small" onClick={() => setHandoff(undefined)}>대표 인계</button> : null}
-              </div>)}
+              {org.admins.filter((admin) => admin.role === 'main').map((admin) => (
+                <div className="org-person" key={admin.id}>
+                  <span className="avatar">{initial(admin.name)}</span>
+                  <span className="tx"><b>{admin.name} (나)</b><small>{admin.email}</small></span>
+                </div>
+              ))}
+              {candidates.length ? <NavRow title="대표 권한 넘기기" onClick={() => setHandoff(undefined)} /> : null}
             </Section>
           ) : null}
-          {org.me?.canAppoint && candidates.length ? <Section title="서브 관리자">
-            {candidates.map((member) => <div className="note-row" key={member.id}>
-              <span className="note-text"><span className="note-title">{member.name}</span><span className="note-sub">{member.role === 'sub' ? '서브 관리자' : member.email}</span></span>
-              <Busy className="btn small" onClick={() => setSubAdmin(member)} onError={(error) => toast(errorText(error), 'bad')}>{member.role === 'sub' ? '권한 해제' : '서브 관리자로 지정'}</Busy>
-            </div>)}
-          </Section> : null}
+          {org.me?.canAppoint ? (
+            <Section title="서브 관리자">
+              {subs.map((member) => (
+                <div className="org-person" key={member.id}>
+                  <span className="avatar">{initial(member.name)}</span>
+                  <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
+                  <Busy className="btn small gray" onClick={() => setSubAdmin(member)} onError={(error) => toast(errorText(error), 'bad')}>권한 해제</Busy>
+                </div>
+              ))}
+              {appointable.length ? <NavRow icon="PersonAdd" tone="t0" title="서브 관리자로 지정" chevron={false} onClick={() => setAppointing(true)} /> : null}
+            </Section>
+          ) : null}
           <Sheet open={org.me?.canAppoint && handoff !== null} title="회사 대표 인계" onClose={() => setHandoff(null)}>
             {handoff ? <>
               <p className="sheet-note">{handoff.name} 님에게 회사 대표 권한을 넘길까요?</p>
               <Busy className="sheet-item danger strong" onClick={() => transfer(handoff)} onError={(error) => toast(errorText(error), 'bad')}>대표 권한 넘기기</Busy>
             </> : candidates.map((member) => <button key={member.id} type="button" className="sheet-item" onClick={() => setHandoff(member)}>{member.name} · {member.email}</button>)}
+          </Sheet>
+          <Sheet open={appointing} title="서브 관리자로 지정" onClose={() => setAppointing(false)}>
+            {appointable.map((member) => (
+              <Busy key={member.id} className="sheet-item" onClick={async () => { await setSubAdmin(member); setAppointing(false); }} onError={(error) => toast(errorText(error), 'bad')}>{member.name} · {member.email}</Busy>
+            ))}
+          </Sheet>
+          <Sheet open={!!rejecting} title={rejecting ? `${rejecting.name}님의 가입을 거절할까요?` : ''} onClose={() => setRejecting(null)}>
+            <p className="sheet-note">거절하면 같은 메일로 다시 가입 신청해야 해요.</p>
+            <div className="sheet-actions">
+              <button type="button" className="btn big gray" onClick={() => setRejecting(null)}>취소</button>
+              <Busy className="btn big danger" onClick={async () => { const u = rejecting; await decide(u, 'rejected'); setRejecting(null); }} onError={(e) => toast(errorText(e), 'bad')}>거절</Busy>
+            </div>
           </Sheet>
         </>
       ) : null}
@@ -721,8 +744,19 @@ export function OrgPage({ room, toast, onBack }) {
   );
 }
 
+// 눌러도 가지 않는 설명 줄(아이콘 칸 + 두 줄). 설정 묶음 안에서 NavRow 와 같은 모양이에요.
+function InfoRow({ icon, tone = 'accent', title, sub }) {
+  const Glyph = Icon[icon];
+  return (
+    <div className="nav-row info-row">
+      <span className={`nav-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span>
+      <span className="nav-text"><span className="nav-title">{title}</span>{sub ? <span className="nav-sub">{sub}</span> : null}</span>
+    </div>
+  );
+}
+
 // 고객 지원·정책 링크: 폰에서는 설정 줄(높이 48, 오른쪽 바깥 링크 표시)로 그려 누르는 칸을 44pt 이상으로 둡니다(최종 검토 G14, 12px 글자·29px 칸이었음).
-const SERVICE_PAGES = [['/support', '고객 지원', 'Question'], ['/privacy', '개인정보처리방침', 'Lock'], ['/terms', '이용약관', 'Doc']];
+const SERVICE_PAGES = [['/support', '고객 지원', 'Question'], ['/privacy', '개인정보처리방침', 'Shield'], ['/terms', '이용약관', 'Doc']];
 function ServiceRows() {
   return (
     <Section title="고객 지원 및 정책">
@@ -736,15 +770,15 @@ function ServiceRows() {
 export function AboutPage({ onBack }) {
   return (
     <Page title="앱 정보" onBack={onBack}>
-      <div className="about-card">
-        <Brand size="md" />
+      <div className="about-hero">
+        <MBrand sm />
         <p className="about-name">ohabout</p>
         <p className="about-ver">버전 {pkg.version}</p>
       </div>
       <Section title="이 앱이 지키는 것" footer="봇·작업 공간 실행, 터미널, 폴더 같은 기능은 Mac 앱에만 있어요.">
-        <div className="kv-row"><span>메시지 내용</span><span>구성원만 볼 수 있어요</span></div>
-        <div className="kv-row"><span>링크</span><span>미리보기 없이 브라우저로 열어요</span></div>
-        <div className="kv-row"><span>폰에 두는 것</span><span>채널·다이렉트 메시지마다 최근 메시지와 연 첨부만</span></div>
+        <InfoRow icon="Phone" tone="t0" title="폰에 두는 것" sub="채널·다이렉트 메시지마다 최근 메시지와 연 첨부만" />
+        <InfoRow icon="Link" tone="t1" title="링크" sub="미리보기 없이 브라우저로 열어요" />
+        <InfoRow icon="Lock" tone="t3" title="채널 내용" sub="구성원만 볼 수 있어요" />
       </Section>
       <ServiceRows />
     </Page>
