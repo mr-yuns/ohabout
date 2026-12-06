@@ -35,6 +35,13 @@ test('Codex 저장소 설정 확인: 설정 파일의 핵심 줄만 짧게 뽑�
   await writeFile(f, 'model = "x"\nsandbox_mode = "danger-full-access"\n[mcp_servers.tool]\ncommand = "node"\nfoo = 1\n');
   assert.deepEqual(await configHighlights([f, join(dir, 'none.toml')]), ['sandbox_mode = "danger-full-access"', '[mcp_servers.tool]', 'command = "node"']);
   assert.deepEqual(await configHighlights([]), []);
+  // command 줄에 섞인 비밀값은 그대로 보이지 않음
+  const g = join(dir, 'secret.toml');
+  const token = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8';
+  await writeFile(g, `command = "env GITHUB_TOKEN=${token} node x.js"\n`);
+  const [line] = await configHighlights([g]);
+  assert.ok(line.startsWith('command'));
+  assert.ok(!line.includes(token));
 });
 
 test('좁은 창에서 겹쳐 연 목록: Esc·포커스·뒤 화면 inert·접기 단추 자리', () => {

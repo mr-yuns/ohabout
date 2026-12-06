@@ -29,6 +29,7 @@ import { platformAccess } from './policy.mjs';
 import { forcedApproval } from './extGuard.mjs';
 import { ensureCodexGuard, projectCodexFiles } from './codexGuard.mjs';
 import { prepareBotCodexHome } from './botCodexHome.mjs';
+import { maskSecrets } from '../secrets.mjs';
 
 const int = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : 0);
 
@@ -66,7 +67,7 @@ export async function configHighlights(files) {
   for (const f of (files || []).slice(0, 6)) {
     let text = '';
     try { text = (await readFile(f, 'utf8')).slice(0, 20000); } catch { continue; }
-    for (const line of text.split('\n')) if (KEY_LINE.test(line) && out.length < 8) out.push(line.trim().slice(0, 120));
+    for (const line of text.split('\n')) if (KEY_LINE.test(line) && out.length < 8) out.push(maskSecrets(line.trim()).slice(0, 120)); // command 줄 등에 섞인 토큰·비밀값은 가려서 보여 줌
   }
   return out;
 }
