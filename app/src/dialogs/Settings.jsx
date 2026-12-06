@@ -53,7 +53,7 @@ function SavedAccountsRow({ user, onSwitchAccount }) {
         {list.map((a) => (
           <div key={a.id} className={`set-acct${a.current ? ' cur' : ''}`}>
             {a.current ? <Avatar id={user.id} name={user.name} size="sm" /> : <span className="avatar sm tone-5" aria-hidden="true">{String(a.name || a.email)[0]}</span>}
-            <span className="grow"><b>{a.email}</b><small>{host(a.serverUrl)}{a.unread > 0 ? ` · 안 읽은 글 ${a.unread}` : ''}</small></span>
+            <span className="grow"><b>{a.email}</b><small>{host(a.serverUrl)}{a.unread > 0 ? ` · 안 읽은 메시지 ${a.unread}` : ''}</small></span>
             {a.current ? <span className="pill ok">지금 계정</span>
               : expired[a.id] ? <button type="button" className="btn sm" onClick={() => onSwitchAccount(a.id)}>다시 로그인</button>
               : <button type="button" className="btn sm" onClick={() => onSwitchAccount(a.id)}>바꾸기</button>}
