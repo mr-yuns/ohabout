@@ -83,7 +83,9 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   assert.match(src, /function SetTitle\(\{ title, help, desc \}\) \{\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{help && <HelpTip label=\{title\} text=\{help\} \/>\}<\/div>;\n\s*return desc \? <div className="set-title-wrap">\{head\}<p className="set-row-desc">\{desc\}<\/p><\/div> : head;/);
   assert.match(src, /<SetTitle title="작업 흐름에 봇 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
   assert.match(src, /<SetTitle title="방해 금지" desc="[^"]*작업 공간 승인 요청 알림도 오지 않아요\." \/>/);
-  for (const t of ['질문 조사에 내 에이전트 설정 사용', '기본 플랫폼', '기본 작업 폴더']) assert.match(src, new RegExp(`<SetTitle title="${t}" />`), t);
+  assert.match(src, /<SetTitle title="질문 조사에 내 에이전트 설정 사용" \/>/);
+  // 기본값 두 줄은 시안처럼 이름 아래 설명 줄(desc)을 둠
+  for (const t of ['기본 플랫폼', '기본 작업 폴더']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
   for (const t of ['알림', 'Dock 숫자', 'Dock 아이콘 흔들기', '받은 질문 자동 조사', '링크 미리보기']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
   // "공유하기 전에 내가 확인" 도움말은 흐름 결과가 늘 확인을 거치는 사실과 맞게, core/flowStart.mjs 의 글과 같음(3a-2 2차). 폰과 같은 상수를 그대로 써요.
   assert.ok(src.includes('<SetTitle title="공유하기 전에 내가 확인" desc={FLOW_START_TEXT.reviewShareHelp} />'));

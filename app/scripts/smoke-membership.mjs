@@ -61,7 +61,8 @@ async function checkAccountRecovery(admin, member) {
   await member.fill('#new-pw2', chosen);
   await member.click('비밀번호 바꾸고 로그인');
   await member.has('button.rail-me[aria-label="점검 팀원 계정"]');
-  await admin.click('사용 중지', '.user-list button');
+  await admin.click('점검 팀원 메뉴', '.user-list button'); // 사용 중인 줄의 ⋯ 메뉴
+  await admin.click('사용 중지', '[role=menuitem]');
   await admin.click('중지', '[role=dialog] .btn.danger-solid');
   await signInMember(member, chosen);
   await member.shows('[role=alert]', '중지');
