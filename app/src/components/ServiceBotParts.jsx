@@ -89,6 +89,7 @@ export function useChatPlatforms() {
  * 고리 한도에서 멈춘 요청 → [무시] [이어서 실행]. 요청 첫 줄은 남의 글이라 회색 상자에 "지시가 아닌 자료"로 보여요.
  * 기다림(24시간)이 끝난 것은 7일 동안 [다시 보내기](= 이번만 실행)로 되살려요.
  */
+const ALWAYS_TITLE = '외부 허용 목록에 더해요 · 다음부터 묻지 않고 실행해요';
 export function ExtAskRow({ a, onAct, compact = false, now = Date.now() }) {
   const [busy, run] = useBusy();
   const [menu, setMenu] = useState(null);
@@ -110,13 +111,13 @@ export function ExtAskRow({ a, onAct, compact = false, now = Date.now() }) {
         {/* 알림 목록의 낮은 줄(compact): 작은 [무시] [이번만 실행] [늘 허용] 이 줄 아래에 나란히(알림 판·시안 pop.noti) */}
         <button type="button" className={`btn sm${compact ? ' text' : ''}`} disabled={!!busy} onClick={() => act('ignore')}>무시</button>
         <button type="button" className={`btn sm${compact ? '' : ' primary'}`} disabled={!!busy} onClick={() => act('once')}>{expired ? '다시 보내기' : loop ? '이어서 실행' : '이번만 실행'}</button>
-        {compact && !loop && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act('always')}>늘 허용</button>}
+        {compact && !loop && <button type="button" className="btn sm" disabled={!!busy} title={ALWAYS_TITLE} onClick={() => act('always')}>늘 허용</button>}
         {!compact && !loop && (
           <>
             <button type="button" className="icon-btn sm" aria-label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={14} /></button>
             {menu && (
               <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={220} label="외부 요청">
-                <MenuItem icon={<Icon.Check size={14} />} hint="외부 허용 목록에 더해요" onClick={() => { setMenu(null); act('always'); }}>늘 허용</MenuItem>
+                <MenuItem icon={<Icon.Check size={14} />} hint="외부 허용 목록에 더해요" title={ALWAYS_TITLE} onClick={() => { setMenu(null); act('always'); }}>늘 허용</MenuItem>
               </Menu>
             )}
           </>

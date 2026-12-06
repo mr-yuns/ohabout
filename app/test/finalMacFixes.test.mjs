@@ -1,0 +1,125 @@
+// PR #38 검수 뒤 고친 것: 창 안 ⌘↵, 채널 목록 그룹 칩 수, 빠른 줄, 로그아웃 확인, [늘 허용] 되돌리기, 워크스페이스 메뉴 계산, 봇 연결 대기.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isModEnter, modEnterHandler } from '../src/lib/submitKey.js';
+import { waitingBotIds } from '../src/lib/botWait.js';
+import { spaceMenuSub, subSpaceParent } from '../src/lib/spaceMenu.js';
+import { runLogout, logoutAskText } from '../electron/logoutAsk.mjs';
+import { extActNotice } from '../src/lib/serviceBots.js';
+import { groupsForList, kindIndex } from '../src/lib/navLists.js';
+import { groupUnread } from '../src/lib/chatGroups.js';
+import { addConfirm } from '../src/lib/confirmQueue.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+
+const key = (over = {}, target = null, current = null) => ({ metaKey: true, altKey: false, ctrlKey: false, shiftKey: false, key: 'Enter', nativeEvent: {}, preventDefault() { this.stopped = true; }, target, currentTarget: current, ...over });
+
+test('1 ⌘↵ 는 이 창 안(DOM 자손)에서 난 것만 받고, 위에 뜬 다른 창(포털)·다른 조합은 받지 않음', () => {
+  const inside = {}; const outside = {};
+  const box = { contains: (n) => n === inside };
+  let n = 0;
+  const h = modEnterHandler(() => { n++; });
+  h(key({}, inside, box));
+  assert.equal(n, 1);
+  h(key({}, outside, box)); // 확인 창 같은 포털에서 올라온 키
+  assert.equal(n, 1);
+  h(key({ metaKey: false }, inside, box));
+  h(key({ shiftKey: true }, inside, box));
+  h(key({ key: 'a' }, inside, box));
+  h(key({ nativeEvent: { isComposing: true } }, inside, box));
+  assert.equal(n, 1);
+  assert.equal(isModEnter(key()), true);
+  const src = read('src/dialogs/RoomDialogs.jsx');
+  assert.match(src, /foot=\{\(\n\s+<div className="modal-keys" onKeyDown=\{onModEnter\}>/);
+  assert.match(src, /<div className="modal-keys" onKeyDown=\{onModEnter\}>\n\s+<Field label="함께할 사람"/);
+  assert.doesNotMatch(src, /window\.addEventListener\('keydown', on\)/);
+  assert.match(read('src/styles.css'), /\.modal-keys \{ display: contents; \}/);
+});
+
+test('2 채널 목록 그룹 칩은 groupsForList 로 그 종류만 세어 DM 안 읽음이 들지 않음', () => {
+  const rooms = [{ id: 1, joined: true, unread: 2 }, { id: 2, joined: true, unread: 5, dm: { userId: 9 } }];
+  const kindOf = kindIndex(rooms);
+  const mixed = [{ id: 'g1', name: '섞임', roomIds: [1, 2] }];
+  const [g] = groupsForList(mixed, 'channel', kindOf);
+  assert.deepEqual(g.roomIds, [1]);
+  assert.equal(groupUnread(rooms, g), 2);
+  assert.match(read('src/components/Sidebar.jsx'), /const shownGroups = list === 'channel' \|\| list === 'dm' \? groupsForList\(chatGroups, groupKind, kindOf\) : \[\];/);
+});
+
+test('3 빠른 줄은 스레드 하나, 홈 질문 카드는 내 차례 창', () => {
+  const side = read('src/components/Sidebar.jsx');
+  assert.match(side, /<span className="room-title grow">스레드<\/span>/);
+  assert.doesNotMatch(side, /'내 차례'|'북마크'/);
+  const app = read('src/App.jsx');
+  assert.match(app, /if \(key === 'ask'\) \{ loadTurnNow\(\); setOverlay\(\{ type: 'myTurn' \}\); \}/);
+  assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => setOverlay\(\{ type: 'threads' \}\) \}\}/);
+});
+
+test('4 연결 끊김 offline 까닭 글이 되살아 있고 입력칸에는 끊김 안내가 없음', () => {
+  assert.match(read('src/App.jsx'), /conn\.reason === 'offline' \? '서버에 닿지 않아요\. 네트워크 연결을 확인해 주세요\./);
+});
+
+test('5·6 로그아웃: 늘 묻고, 취소하면 끝내지 않고, 키캡·닫기 X 는 keys 로, IPC 실패는 알림', async () => {
+  const calls = [];
+  const deny = await runLogout({ working: false, confirm: async (o) => { calls.push(o); return { ok: false }; }, end: async () => calls.push('end') });
+  assert.equal(deny, false);
+  assert.ok(!calls.includes('end'));
+  assert.deepEqual({ approve: calls[0].approve, danger: calls[0].danger, keys: calls[0].keys }, { approve: '로그아웃', danger: true, keys: true });
+  const ok = await runLogout({ working: true, confirm: async (o) => { calls.push(o.message); return { ok: true }; }, end: async () => calls.push('end') });
+  assert.equal(ok, true);
+  assert.ok(calls.includes('end'));
+  assert.match(logoutAskText(true), /일하는 중/);
+  assert.match(logoutAskText(false), /쓰던 글은 지워져요/);
+  const main = read('electron/main.mjs');
+  assert.match(main, /return runLogout\(\{ working: orchestrator\.busyRooms\(\)\.length > 0, confirm: confirmBox, end: \(\) => endSession\(\) \}\);/);
+  assert.deepEqual(addConfirm([], { id: 'a', message: 'm', keys: true })[0].keys, true);
+  assert.equal(addConfirm([], { id: 'a', message: 'm' })[0].keys, undefined);
+  const ui = read('src/ui.jsx');
+  assert.match(ui, /\{keys && <Kbd keys="⌘↵" \/>\}/);
+  assert.match(ui, /className="icon-btn modal-x confirm-x"/);
+  const app = read('src/App.jsx');
+  assert.match(app, /try \{ done = await window\.room\.logout\(\); \} catch \(e\) \{ notify\(e\?\.message \|\| '로그아웃하지 못했어요\./);
+  assert.match(app, /if \(done === false\) return;/);
+});
+
+test('7 [늘 허용]: title 과 되돌리기(허용 목록에서 방금 더한 항목만 뺌)', async () => {
+  const removed = [];
+  const texts = { loop: '이어서', done: { once: '이번만', always: '더하고 실행', ignore: '무시' } };
+  const undo = async (b, e) => removed.push([b, e]);
+  const n = extActNotice({ ask: { botId: 7, reason: 'unknown' }, action: 'always', result: { allowed: { provider: 'fake', id: 'u1' } }, texts, undo });
+  assert.equal(n.text, '더하고 실행');
+  assert.equal(n.action.label, '되돌리기');
+  await n.action.run();
+  assert.deepEqual(removed, [[7, { provider: 'fake', id: 'u1' }]]);
+  assert.equal(extActNotice({ ask: { botId: 7 }, action: 'once', result: {}, texts, undo }).action, null);
+  assert.equal(extActNotice({ ask: { botId: 7 }, action: 'always', result: {}, texts, undo }).action, null);
+  assert.equal(extActNotice({ ask: { botId: 7, reason: 'loop' }, action: 'once', result: {}, texts, undo }).text, '이어서');
+  assert.match(read('src/components/ServiceBotParts.jsx'), /ALWAYS_TITLE = '외부 허용 목록에 더해요 · 다음부터 묻지 않고 실행해요'/);
+  assert.match(read('electron/preload.cjs'), /svcBotExtUnallow: \(botId, entry\) => call\('svcBots:extUnallow', botId, entry\)/);
+});
+
+test('10·11 워크스페이스 메뉴: 둘째 줄과 하위 만들기 대상', () => {
+  assert.equal(spaceMenuSub({ memberCount: 5 }, { unread: 3 }), '5명 · 안 읽은 메시지 3');
+  assert.equal(spaceMenuSub({ memberCount: 3 }, { waiting: 1 }), '3명 · 판정 1');
+  assert.equal(spaceMenuSub({ memberCount: 2 }), '2명');
+  assert.equal(spaceMenuSub({ memberCount: 2 }, { waiting: 2, unread: 120 }), '2명 · 판정 2 · 안 읽은 메시지 99+');
+  const team = { id: 2, name: '가나다 팀', canManage: true };
+  assert.equal(subSpaceParent(team, true), team);
+  assert.equal(subSpaceParent({ ...team, canManage: false }, true), null); // 관리할 수 없으면 줄 없음
+  assert.equal(subSpaceParent({ id: 1, isDefault: true, canManage: true }, true), null); // 전체를 보는 중
+  assert.equal(subSpaceParent(team, false), null);
+});
+
+test('11 봇 연결 대기: 주인 앱이 꺼진 호출만, 보내는 중·답한 것·켜진 봇은 아님', () => {
+  const members = [{ userId: 1, aiMentionStatus: 'offline' }, { userId: 2, aiMentionStatus: 'online' }, { userId: 3, disabled: true }];
+  const m = (states, extra = {}) => ({ meta: { aiMentions: [1, 2, 3, 4], aiMentionStates: states }, ...extra });
+  assert.deepEqual(waitingBotIds(m({ 1: 'pending', 2: 'pending', 3: 'working', 4: 'pending' }), members), [1, 3, 4]); // 4 는 구성원이 아님 → 연결 대기로 침
+  assert.deepEqual(waitingBotIds(m({ 1: 'answered', 2: 'pending' }), members), []);
+  assert.deepEqual(waitingBotIds(m({ 1: 'pending' }, { pending: 'sending' }), members), []);
+  assert.deepEqual(waitingBotIds({ meta: {} }, members), []);
+  assert.deepEqual(waitingBotIds(null, members), []);
+});

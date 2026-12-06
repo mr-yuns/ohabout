@@ -160,7 +160,7 @@ test('10 별도 창의 ⌘\\ 는 주 창의 사이드바 숨김 설정을 바꾸
 test('10 긴 워크스페이스 이름은 말줄임과 title, 구성원 수는 사용 중지된 사람을 세지 않음', () => {
   const sw = read('src/components/SpaceSwitcher.jsx');
   assert.match(sw, /<span className="mi-name space-menu-name" style=\{\{ paddingInlineStart: `\$\{depth \* 14\}px` \}\}>\{s\.name\}<\/span>/);
-  assert.match(sw, /\[`\$\{s\.memberCount\}명`, b\.waiting > 0 && `판정 \$\{b\.waiting\}`/);
+  assert.match(read('src/lib/spaceMenu.js'), /\[`\$\{space\.memberCount\}명`, badge\.waiting > 0 && `판정 \$\{badge\.waiting\}`/);
   const css = read('src/spaces.css');
   assert.match(css, /\.space-menu-name \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
   assert.equal(activeCount([{ userId: 1 }, { userId: 2, disabled: true }, { userId: 3 }]), 2);

@@ -59,9 +59,9 @@ export function groupDefaultName(names, max = 40) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** 줄 둘째 칸: 직함 · 상태 메시지(없으면 접속 중, 접속하지 않았으면 이메일). 둘 다 없으면 접속 중/자리 비움 */
+/** 줄 둘째 칸(시안 dlg.newRoom): 직함 · (사용 중지 / 접속 중 / 이메일). 모두 없으면 접속 중/자리 비움 */
 export function peopleSub(u, isOnline) {
-  const parts = [u.title, u.statusText || (isOnline ? '접속 중' : u.email)].filter(Boolean);
+  const parts = [u.title, u.disabled ? '사용 중지' : isOnline ? '접속 중' : u.email].filter(Boolean);
   return parts.length ? parts.join(' · ') : isOnline ? '접속 중' : '자리 비움';
 }
 

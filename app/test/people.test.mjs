@@ -105,7 +105,10 @@ test('그룹 대화 기본 이름: 고른 사람 이름을 ", " 로 잇고 길�
 });
 
 test('둘째 줄: 직함 · 상태 메시지, 없으면 접속 중/자리 비움 / 즐겨찾기 켜고 끄기', () => {
-  assert.equal(peopleSub({ title: '개발자', statusText: '회의 중' }, true), '개발자 · 회의 중');
+  assert.equal(peopleSub({ title: '개발자', statusText: '회의 중' }, true), '개발자 · 접속 중'); // 시안: 직함 · (사용 중지 / 접속 중 / 이메일)
+  assert.equal(peopleSub({ title: '개발자', email: 'a@x.com' }, false), '개발자 · a@x.com');
+  assert.equal(peopleSub({ title: '개발자', email: 'a@x.com', disabled: true }, true), '개발자 · 사용 중지');
+  assert.equal(peopleSub({ email: 'a@x.com' }, false), 'a@x.com');
   assert.equal(peopleSub({ title: '기획자' }, false), '기획자');
   assert.equal(peopleSub({}, true), '접속 중');
   assert.equal(peopleSub({}, false), '자리 비움');

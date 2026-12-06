@@ -16,7 +16,8 @@
 //   PUT    /api/svc-bots/:id/connectors/:provider { connectionId, state?, scopes? }   봇에서 [켜기]·[끄기](사람 단위 연결은 남음)
 //   DELETE /api/svc-bots/:id/connectors/:provider  봇에서 연결 빼기(봇 몫 비밀값 지움, 트리거 멈춤)
 //   GET    /api/svc-bots/ext-asks                  내 확인 필요: 목록 밖 요청·고리 한도에서 멈춘 요청(봉한 본문 sealedPayload, 주인만 풀 수 있음)
-//   POST   /api/svc-bots/ext-asks/:id { action: 'once'|'always'|'ignore' }
+//   POST   /api/svc-bots/ext-asks/:id { action: 'once'|'always'|'ignore' }  ('always' 는 더한 허용 항목 allowed 를 돌려줘요)
+//   POST   /api/svc-bots/:id/ext-allow/remove { provider, id|email }          [늘 허용]을 되돌림(허용 목록에서 그 항목만 뺌)
 //   POST   /api/svc-bots/runs/:run/reply { body, leaseToken }  실행 Mac 이 결과를 원본에 답해요(서버가 연결 비밀값으로 씀. 본문은 메모리에서만). 실행마다 한 번(실패면 다시)
 //   GET    /api/svc-runs/:run/where                "ohabout에서 열기": 주인에게 봇·실행, 결과 방 구성원에게 방·카드 글
 //   GET    /o/svc-run/:run                         내용 없는 쪽: 앱 열기(ohabout://svc-run/<번호>)·설치 안내
@@ -850,11 +851,13 @@ export function createSvcConnect(d) {
           sendTo(user.id, { type: 'svc.extAsk', botId: bot.id });
           return { ignored: true };
         }
+        let allowed = null;
         if (b.action === 'always') {
           if (a.reason !== 'unknown') throw new HttpError(400, 'bad_action', '목록 밖 요청만 늘 허용할 수 있어요.');
           const entry = a.provider === 'email' ? { provider: 'email', email: String(extUser.id || '').toLowerCase() } : { provider: a.provider, id: extUser.id, ...(extUser.login ? { login: extUser.login } : {}) };
           const next = cleanExtList([...extListOf(bot), entry]);
           c$.setExtList.run(JSON.stringify(next), clock(), bot.id);
+          allowed = a.provider === 'email' ? { provider: 'email', email: entry.email } : { provider: a.provider, id: entry.id };
           svc.audit(bot, 'ext_allow', { actor: user.id, source: a.provider, extId: clip(extUser.login || extUser.id, 100) });
         }
         // [이번만 실행]은 안전 모드(읽기 전용)에서 시작해요(6.1). 고리 한도에서 멈춘 것을 이어 가는 것은 원래 상한 그대로.
@@ -868,7 +871,23 @@ export function createSvcConnect(d) {
         svc.audit(bot, 'ext_allow', { actor: user.id, source: a.provider, extId: a.id, detail: `${b.action}:${a.reason}` });
         sendTo(user.id, { type: 'svc.extAsk', botId: bot.id });
         changed(bot.id, bot.owner_id);
-        return { queued: true, request: r.id, runId: r.runId };
+        return { queued: true, request: r.id, runId: r.runId, ...(allowed ? { allowed } : {}) };
+      })),
+      // [늘 허용]을 되돌림: 허용 목록에서 그 항목(공급자 + 번호·메일)만 빼요. 이미 없으면 그대로 성공.
+      R('POST', '/api/svc-bots/(\\d+)/ext-allow/remove', T((req, b, [id]) => {
+        const user = writer(req);
+        const bot = svc.ownBot(user, id);
+        const provider = typeof b?.provider === 'string' ? b.provider : '';
+        const key = provider === 'email' ? String(b?.email || '').toLowerCase() : String(b?.id ?? '');
+        if (!provider || !key) throw new HttpError(400, 'bad_entry', '뺄 항목이 맞지 않아요.');
+        const list = extListOf(bot);
+        const next = list.filter((e) => !(e.provider === provider && (provider === 'email' ? String(e.email || '').toLowerCase() === key : String(e.id ?? '') === key)));
+        if (next.length !== list.length) {
+          c$.setExtList.run(JSON.stringify(next), clock(), bot.id);
+          svc.audit(bot, 'ext_allow', { actor: user.id, source: provider, extId: clip(key, 100), detail: 'removed' });
+          changed(bot.id, bot.owner_id);
+        }
+        return { removed: next.length !== list.length };
       })),
       R('POST', '/api/svc-bots/runs/(\\d+)/reply', T(async (req, b, [id]) => {
         const user = writer(req);

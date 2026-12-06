@@ -3120,3 +3120,7 @@ li.md-task-item { list-style: none; }
 .svc-codex-tool { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
 .svc-codex-tool b { font-weight: 600; }
 .svc-codex-files { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-xs); color: var(--sub); }
+.modal-keys { display: contents; } /* 창 안 키 처리용 감싸개(채널 만들기 ⌘↵): 모양에는 영향 없음 */
+.confirm-card.keyed { position: relative; } /* 동작 ⌘↵ 키캡과 닫기 X 가 있는 확인 창(로그아웃) */
+.confirm-card .confirm-x { position: absolute; top: 8px; right: 8px; }
+.confirm-card.keyed .confirm-q { padding-right: 24px; }

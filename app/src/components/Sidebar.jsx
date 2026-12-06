@@ -52,20 +52,14 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
   );
 }
 
-// 목록 맨 위 빠른 줄: 내 차례(개수) · 스레드(새 답글 점) · 북마크(개수). 누르면 그 목록이 열려요(App 의 quick).
+// 목록 맨 위 빠른 줄: 스레드(새 답글 점) 하나. 시안에 스레드를 모아 보는 입구가 없어 이 줄만 남겨요(내 차례는 알림 판·홈 숫자 카드, 북마크는 알림 판·방 머리에서).
 function QuickRows({ quick }) {
-  const row = (icon, label, onClick, n, dot) => (
-    <button type="button" className="row c-qr room-row" onClick={onClick}>
-      <span className="room-icon c-qi" aria-hidden="true">{icon}</span><span className="room-title grow">{label}</span>
-      {n > 0 && <span className="c-qn">{n > 99 ? '99+' : n}</span>}
-      {dot && <i className="c-qdot" title="새 답글이 있어요" />}
-    </button>
-  );
   return (
     <div className="c-quick" role="group" aria-label="바로 가기">
-      {row(<Icon.Hand size={15} />, '내 차례', quick.onTurn, quick.turnN)}
-      {row(<Icon.Reply size={15} />, '스레드', quick.onThreads, 0, quick.threadN > 0)}
-      {row(<Icon.Bookmark size={15} />, '북마크', quick.onBookmarks, quick.bookmarkN)}
+      <button type="button" className="row c-qr room-row" onClick={quick.onThreads}>
+        <span className="room-icon c-qi" aria-hidden="true"><Icon.Reply size={15} /></span><span className="room-title grow">스레드</span>
+        {quick.threadN > 0 && <i className="c-qdot" title="새 답글이 있어요" />}
+      </button>
     </div>
   );
 }
@@ -178,10 +172,10 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const sorted = sortRooms(roomList, sort);
   const rooms = freezeOrder(sorted, frozen);
   const joined = rooms.filter((r) => r.joined);
-  // 즐겨찾는 그룹은 목록마다 따로(lib/navLists.js): 채널 목록은 채널만 담긴 것으로, 다이렉트 메시지 목록은 다이렉트 메시지만 담긴 것으로 보여요.
+  // 즐겨찾는 그룹은 목록마다 따로(lib/navLists.js groupsForList): 각 목록에서는 그 종류의 방만 세고 보여요(채널 목록의 칩 수에 다이렉트 메시지 안 읽음은 들지 않음).
   const kindOf = kindIndex([...(roomList || []), ...(archived || [])]);
   const groupKind = list === 'dm' ? 'dm' : 'channel';
-  const shownGroups = list === 'channel' ? chatGroups.filter((g) => groupLists(g, kindOf).includes('channel')) : list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : []; // 채널 단추의 목록은 섞인 그룹도 보이고, 다이렉트 메시지만 든 그룹은 칩에서 빠져요(시안 GROUPS, 칩 한 줄 유지)
+  const shownGroups = list === 'channel' || list === 'dm' ? groupsForList(chatGroups, groupKind, kindOf) : []; // 채널 목록은 채널이 든 그룹(섞인 그룹은 그 안의 채널만 세고 보임), 다이렉트 메시지 목록은 다이렉트 메시지가 든 그룹. 다른 종류만 든 그룹은 칩에서 빠져요
   const groupSel = listGroupSel(shownGroups, list === 'dm' ? dmGroupSel : chatGroupSel);
   const selectGroup = list === 'dm' ? onDmGroupSel : onChatGroupSel;
   // ⌥↑↓ 가 화면에 보이는 순서(지금 목록·고정·정렬 반영)로 옮기게 App 에 알립니다. 이름순이면 그 순서를 고정 순서로 넘겨요.

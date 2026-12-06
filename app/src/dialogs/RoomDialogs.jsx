@@ -1,6 +1,7 @@
 import { ROOM_KEYS } from '../lib/roomNav.js';
 import { CHAT_TAB_SHORTCUTS } from '../lib/sessionKeys.js';
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { modEnterHandler } from '../lib/submitKey.js';
 import { Avatar, BusyButton, ErrorLine, Field, Icon, IconButton, Kbd, Modal, Seg, Select, Toggle } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { ROLE_PRESETS } from '../lib/format.js';
@@ -252,10 +253,8 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const same = rooms.find((r) => !r.dm && visibleInSpace(r, space) && String(r.title || '').trim().toLowerCase() === finalTitle.toLowerCase());
   const guideOver = kind === 'feature' && guideText.length > GUIDE_MAX;
   const blockReason = (guideLoading && '문서를 읽고 있어요.') || createBlockReason({ title: finalTitle, stagesError, guideOver, guideMax: GUIDE_MAX }) || linkCheck.problem;
-  // [만들기]의 ⌘↵: 칸 어디에 있어도 만들 수 있으면 만들어요(만들 수 없거나 만드는 중이면 아무 일도 없음).
-  const submitKey = useRef(null);
-  submitKey.current = (e) => { if (e.metaKey && !e.altKey && !e.ctrlKey && e.key === 'Enter' && !e.isComposing && !blockReason && !busy) { e.preventDefault(); submit(); } };
-  useEffect(() => { const on = (e) => submitKey.current?.(e); window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on); }, []);
+  // [만들기]의 ⌘↵: 이 창 안(내용 칸·아래 단추)에서 누를 때만, 만들 수 있을 때 만들어요. 위에 뜬 다른 창(내 방식 확인 등)의 ⌘↵ 는 받지 않아요(lib/submitKey.js).
+  const onModEnter = modEnterHandler(() => { if (!blockReason && !busy) submit(); });
   // 내 방식의 지침 서식에 내용을 채우지 않은 제목이 있으면 그 제목은 빼고 올린다고 알립니다.
   // 칸 아래에는 그때그때 바뀌는 상태만(쓴 지침을 둠·빼는 제목). 늘 같은 설명은 제목 옆 도움말(이슈 처리면 이슈용).
   const guideHint = guideKept ? '입력한 지침은 그대로 두었어요.'
@@ -268,11 +267,12 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
 
   return (
     <Modal lockOutside lockEscape={edited} size="pick-dialog" title="채널 만들기" onClose={onClose} foot={(
-      <>
+      <div className="modal-keys" onKeyDown={onModEnter}>
         <button className="btn text" onClick={onClose}>취소</button>
         <BusyButton className="btn primary" busy={busy} busyText="만드는 중" disabled={!!blockReason} title={blockReason || undefined} onClick={submit}>만들기<Kbd keys="⌘↵" /></BusyButton>
-      </>
+      </div>
     )}>
+      <div className="modal-keys" onKeyDown={onModEnter}>
       <Field label="함께할 사람" aside={<span className="hint" aria-live="polite">{invite.length}명 선택{invite.length === 0 ? ' · 나중에 초대해도 돼요' : ''}</span>}>
         {/* 고른 사람 칩 줄은 목록 아래: 고를 때마다 찾기 칸·목록이 밀려 내려가지 않게(다이렉트 메시지 창과 찾기 칸 자리가 같음) */}
         <PeoplePicker autoFocus mode="multi" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={invite.map((u) => u.id)} placeholder="이름 · 직함 · 이메일 검색"
@@ -340,6 +340,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
         </div>
       </details>
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
+      </div>
     </Modal>
   );
 }

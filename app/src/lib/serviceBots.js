@@ -738,3 +738,10 @@ export function connLine(c, now = Date.now()) {
   if (c.lastError) parts.push(`마지막 오류: ${c.lastError}${c.lastErrorAt ? ` · ${agoText(c.lastErrorAt, now)}` : ''}`);
   return parts.filter(Boolean).join(' · ');
 }
+
+/** 외부 요청에 답한 뒤의 알림: [늘 허용]이면 [되돌리기](방금 더한 항목만 허용 목록에서 뺌)를 달아요. 순수 함수(시험: test/svcExtUndo.test.mjs) */
+export function extActNotice({ ask, action, result, texts, undo }) {
+  const text = ask?.reason === 'loop' && action === 'once' ? texts.loop : texts.done[action];
+  if (action === 'always' && result?.allowed && typeof undo === 'function') return { text, action: { label: '되돌리기', run: () => undo(ask.botId, result.allowed) } };
+  return { text, action: null };
+}

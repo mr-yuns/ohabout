@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Icon, Menu, MenuItem } from '../ui.jsx';
 import { orderSpaces } from '../lib/spaceGroups.js';
+import { spaceMenuSub, subSpaceParent } from '../lib/spaceMenu.js';
 
 // 공간 표시: 전체 공간은 겹친 판 아이콘, 팀 공간은 이름 첫 글자
 export function SpaceTile({ space, size = 'md' }) {
@@ -24,10 +25,8 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
   const mark = elsewhere > 0 && <i className={`space-dot${waitingElsewhere ? ' accent' : ''}`} title="다른 워크스페이스에 안 읽은 메시지나 판정 요청이 있어요." />;
   const ordered = orderSpaces(spaces).filter((s) => !s.isDefault).map((item) => ({ item, depth: item.treeDepth }));
   const allSpace = spaces.find((s) => s.isDefault);
-  // 하위 워크스페이스 만들기: 지금 고른 워크스페이스(전체를 보는 중이면 관리할 수 있는 첫 워크스페이스) 아래에 만들어요.
-  const parent = !space.isDefault && space.canManage ? space : ordered.find(({ item }) => item.canManage)?.item;
-  // 둘째 줄: "5명 · 판정 1 · 안 읽은 메시지 3"
-  const subOf = (s) => { const b = badges[s.id] || {}; return [`${s.memberCount}명`, b.waiting > 0 && `판정 ${b.waiting}`, b.unread > 0 && `안 읽은 메시지 ${b.unread > 99 ? '99+' : b.unread}`].filter(Boolean).join(' · '); };
+  // 하위 워크스페이스 만들기: 지금 보는 워크스페이스를 관리할 수 있을 때만 그 이름으로(lib/spaceMenu.js)
+  const parent = subSpaceParent(space, user.orgAdmin);
   return (
     <>
       <button className={`space-switch tb-ws glass chrome${anchor ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={`워크스페이스 바꾸기, 지금은 ${shownName}`} title={`워크스페이스: ${shownName}`}
@@ -42,10 +41,10 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
             <MenuItem key={s.id} className="menu-item two-line space-menu-item" icon={<SpaceTile space={s} size="sm" />} checked={s.id === space.id} title={s.name} onClick={() => { close(); onSwitch(s.id); }}>
               {/* 긴 이름은 말줄임으로 줄이고 전체 이름은 title 로 보여 줍니다. 하위 워크스페이스는 들여써요. */}
               <span className="mi-name space-menu-name" style={{ paddingInlineStart: `${depth * 14}px` }}>{s.name}</span>
-              <span className="mi-sub-line" style={{ paddingInlineStart: `${depth * 14}px` }}>{subOf(s)}</span>
+              <span className="mi-sub-line" style={{ paddingInlineStart: `${depth * 14}px` }}>{spaceMenuSub(s, badges[s.id])}</span>
             </MenuItem>
           ))}
-          {user.orgAdmin && parent && (
+          {parent && (
             <MenuItem className="menu-item two-line" icon={<Icon.Plus size={16} />} onClick={() => { close(); onCreate(parent.id); }}>
               <span className="mi-name">{parent.name} 하위 워크스페이스 만들기</span>
               <span className="mi-sub-line">조직 관리자 · 이 워크스페이스를 관리할 수 있어요</span>

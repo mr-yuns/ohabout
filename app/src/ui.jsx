@@ -12,6 +12,7 @@ import { tipPlace, focusOpensTip, firstFocusTarget, NAV_KEYS, splitKeys, tipWarm
 import { confirmAction, splitConfirmTitle } from './lib/confirmText.js';
 import { busyLeft, busyState, isThenable } from './lib/busy.js';
 import { leave } from './lib/motion.js';
+import { modEnterHandler } from './lib/submitKey.js';
 import { useSlideThumb } from './lib/slideThumb.js';
 import { useListInput } from './lib/useListInput.js';
 
@@ -320,12 +321,14 @@ export function FullPage({ label, onClose, lockEscape = false, className = '', c
 // 확인 창의 기본 모양: 질문 한두 줄, 필요할 때의 체크박스, [거절](빨강) [승인](강조색).
 // 기본 포커스는 거절에 둡니다(Enter 로 실수로 승인하지 않게). 포커스 고리는 키보드로 조작할 때만 보입니다(styles.css).
 // Esc·바깥 누르기는 onClose(기본은 거절). qkey: 줄 서 있던 다음 질문으로 바뀔 때 창(배경)은 그대로 두고 카드만 바꿉니다.
-function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel = '거절', approveLabel = '승인', danger = false }) {
+// keys: [동작 ⌘↵] 키캡과 닫기 X(시안 auth.logout). 이 카드 안에서 ⌘↵ 를 누르면 동작을 합니다.
+function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel = '거절', approveLabel = '승인', danger = false, keys = false }) {
   const [checked, setChecked] = useState(false);
   // "?" 로 끝나는 첫 문장은 질문, 나머지는 보조 글(lib/confirmText.js).
   const { q, sub } = splitConfirmTitle(title);
   return (
-    <div className="confirm-card">
+    <div className={`confirm-card${keys ? ' keyed' : ''}`} onKeyDown={keys ? modEnterHandler(() => { if (!busy) onApprove(checked); }) : undefined}>
+      {keys && <button type="button" className="icon-btn modal-x confirm-x" aria-label="닫기" title="닫기" tabIndex={-1} disabled={busy} onClick={onReject}><Icon.Close size={16} /></button>}
       <div className="confirm-main">
         <h1 className="confirm-q">{sentenceLines(q)}</h1>
         {sub && <p className="confirm-sub">{sentenceLines(sub)}</p>}
@@ -334,16 +337,16 @@ function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel =
       <div className="modal-foot">
         {/* 받아들이기(승인) 창은 [거절](빨강) [승인], 앱 안의 동작 확인은 [취소] [동작](지우는 동작만 빨강). 처음 포커스는 늘 왼쪽 단추입니다. */}
         <button className={rejectLabel === '거절' ? 'btn danger' : 'btn text'} autoFocus data-autofocus disabled={busy} onClick={onReject}>{rejectLabel}</button>
-        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel}</BusyButton>
+        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel}{keys && <Kbd keys="⌘↵" />}</BusyButton>
       </div>
     </div>
   );
 }
 
-export function ConfirmModal({ title, checkbox, busy, qkey, onApprove, onReject, onClose, rejectLabel, approveLabel, danger }) {
+export function ConfirmModal({ title, checkbox, busy, qkey, onApprove, onReject, onClose, rejectLabel, approveLabel, danger, keys = false }) {
   return (
     <Modal bare title={title.replace(/\n/g, ' ')} size="confirm" onClose={onClose || onReject} lockEscape={!!busy} lockOutside={busy ? 'strict' : false}>
-      <ConfirmCard key={qkey} title={title} checkbox={checkbox} busy={busy} onApprove={onApprove} onReject={onReject} rejectLabel={rejectLabel} approveLabel={approveLabel} danger={danger} />
+      <ConfirmCard key={qkey} title={title} checkbox={checkbox} busy={busy} onApprove={onApprove} onReject={onReject} rejectLabel={rejectLabel} approveLabel={approveLabel} danger={danger} keys={keys} />
     </Modal>
   );
 }

@@ -119,7 +119,7 @@ const PLAIN_BODY = [
   // 외부 연결(server/src/svcConnect.js, PR 8): 봇마다 연결 켜기·끄기, 외부 계정 잇기, 목록 밖 요청에 답하기, 공개 주소 확인은 평문(번호·상태·외부 계정 번호)이에요.
   // 원본에 답(reply)의 본문은 서버가 외부(GitHub·Slack 등)에 쓰는 글이라 평문으로 보내고, 서버는 메모리에서만 다뤄요(설계안 4.4·공급자별 정리 표).
   ['PUT', `/api/svc-bots/${ID}/connectors/[a-z][a-z0-9-]{1,20}`], ['POST', '/api/svc-connect/identities'], ['POST', '/api/svc-connect/server/check'],
-  ['POST', '/api/svc-bots/ext-asks/[A-Za-z0-9_-]{22}'], ['POST', `/api/svc-bots/runs/${ID}/reply`],
+  ['POST', '/api/svc-bots/ext-asks/[A-Za-z0-9_-]{22}'], ['POST', `/api/svc-bots/${ID}/ext-allow/remove`], ['POST', `/api/svc-bots/runs/${ID}/reply`],
   // GitHub 앱 연결(server/src/connectors/github.js, PR 9): 앱 만들기·손 입력(관리자가 GitHub 에서 받은 앱 번호·개인 키·웹훅 비밀값을 서버가 받아
   // 서버 보관 열쇠로 잠가 둠), 설치·계정 잇기 시작(봇 번호만)은 서버가 알아야 하는 평문이에요.
   ['POST', '/api/svc-connect/github/(?:manifest|app|app/key|app/webhook-secret|link|install)'],

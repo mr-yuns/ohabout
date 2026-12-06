@@ -22,6 +22,7 @@ import { readQuestionDecisions } from '../lib/questionStates.js';
 import { openProfile } from '../lib/profileCard.js';
 import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
+import { waitingBotIds } from '../lib/botWait.js';
 import { mentionTarget } from '../lib/members.js';
 import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, botHeldText, authorLabelOf, botFailureText, botMentionNames, requestByLabel, legacyBotAuthor, LEGACY_SERVICE_BOT, SERVICE_BOT } from '../../core/botName.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
@@ -94,15 +95,6 @@ export function DueChip({ dueAt, done = false }) {
 
 const PENDING_TITLE = { sending: '보내는 중', queued: '연결되면 보내요', failed: '보내지 못했어요' };
 // 부른 봇의 주인 앱이 꺼져 있어 답을 기다리는 동안: 그 봇이 쓴 글처럼 부른 글 아래에 한 줄로 보여요(봇 이름 · 플랫폼 · 요청자 · 시각 / ◷ 봇 연결 대기 중 · 까닭).
-export const waitingBotIds = (message, members) => {
-  const states = message.meta?.aiMentionStates || {};
-  if (message.pending) return [];
-  return (message.meta?.aiMentions || []).filter((id) => {
-    const state = states[id];
-    const member = members.find((x) => x.userId === id);
-    return (state === 'pending' || state === 'working') && (!member || member.disabled || aiMentionStatus(member) === 'offline');
-  });
-};
 function BotWaitRow({ id, message, members }) {
   const member = members.find((x) => x.userId === id);
   const platform = member?.ai && member.ai !== 'none' ? aiLabelOf(member.ai) || member.ai : '';

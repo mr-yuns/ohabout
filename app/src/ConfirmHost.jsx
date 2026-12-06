@@ -36,6 +36,6 @@ export default function ConfirmHost() {
   const own = req.dismissable ? null : confirmAction(req.message);
   // 메인이 단추 이름을 정해 보냈으면(작업 공간 닫기 등, dialogText.mjs) 질문 동사 대신 그 이름을 씁니다.
   if (own && req.approve) Object.assign(own, { label: req.approve, danger: req.danger === true });
-  return <ConfirmModal qkey={req.id} title={req.message} checkbox={req.checkbox} busy={busy} {...(own ? { rejectLabel: '취소', approveLabel: own.label, danger: own.danger } : {})}
+  return <ConfirmModal qkey={req.id} title={req.message} checkbox={req.checkbox} busy={busy} keys={req.keys === true} {...(own ? { rejectLabel: '취소', approveLabel: own.label, danger: own.danger } : {})}
     onApprove={(checked) => reply('approve', checked)} onReject={() => reply('reject')} onClose={() => reply('close')} />;
 }

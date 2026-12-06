@@ -153,7 +153,7 @@ test('끊겨 있어도 일반 글은 줄을 세우고, 질문은 막음', async 
   assert.equal(sendBlockReason(base), 'offline');
   assert.equal(sendBlockReason({ ...base, queueOffline: true }), '');
   assert.equal(sendBlockReason({ ...base, queueOffline: true, asking: true, targetCount: 1 }), 'offline');
-  assert.deepEqual(composerWarnings({ connected: false, queued: true }), ['연결이 끊겨 있어요. 지금 보내면 연결된 뒤 보내요.']);
+  assert.deepEqual(composerWarnings({ connected: false, queued: true }), []); // 끊김은 연결 띠가 알림(입력칸에는 안내 없음)
 });
 
 test('긴 방 첫 그림: 끝쪽 150줄만 먼저, 보던 글·새 메시지 줄·찾아간 글은 들어가게', async () => {
