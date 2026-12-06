@@ -57,7 +57,7 @@ export function cartLive(onPart) {
 }
 
 /** 작업 화면 "일하는 중": 읽기·찾기·할 일 뒤에 명령 하나가 도는 중이에요. */
-export function workLive(onPart) {
+export function workLive(onPart, onProgress = null) {
   let t = 0;
   const feed = liveFeed(onPart, { persist: false, now: () => t });
   feed.thinking('주문 확정 → 재고 차감 → 가격 캐시 무효화 순서가 맞는지 봐야 해요. 지금은 무효화가 먼저 일어나는 경로가 있어요.');
@@ -72,4 +72,5 @@ export function workLive(onPart) {
   feed.diff('e1', 'src/pay/checkout.ts', '-  invalidate();\n+  place();\n+  invalidate();', { status: 'done' });
   feed.diff('e2', 'src/pay/cache.test.ts', '+test("주문 확정 뒤에 캐시를 비워요", () => {});', { status: 'done' });
   feed.tool('c2', { tool: 'Bash', label: '명령 실행', target: 'npm run build', group: 'command', input: 'npm run build' });
+  onProgress?.('명령을 실행하는 중 · npm run build');
 }
