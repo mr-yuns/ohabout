@@ -137,7 +137,7 @@ export function MacChip({ remote, macs, mac, off = false }) {
   const name = off ? '폰 사용 꺼짐' : mac ? (mac.device || '내 Mac') : macs.length ? 'Mac 꺼짐' : 'Mac 없음';
   const status = on ? '연결됨' : '연결 안 됨';
   const inner = <><span className={`mac-dot${on ? ' on' : ''}`} aria-hidden="true" /><span className="mac-chip-name">{name}</span></>;
-  if (macs.length < 2) return <span className="mac-chip" role="status" aria-label={`실행할 Mac: ${name}, ${status}`}>{inner}</span>;
+  if (macs.length < 2) return <span className="mac-chip" role="status" aria-label={`실행할 Mac: ${name}, ${status}`}>{inner}<Icon.Down size={14} /></span>;
   return (
     <>
       <button type="button" className="mac-chip" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={`실행할 Mac: ${name}, ${status}. 바꾸기`}>

@@ -16,6 +16,7 @@ import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
 import { BookmarkList, TurnList } from './Notices.jsx';
 import { WorkspaceScreen } from './WorkspaceScreen.jsx';
+import { ApprovalsScreen } from './Approvals.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
 import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
 import { svcEnabled } from './serviceBots.js';
@@ -35,6 +36,7 @@ export const ROUTES = {
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
+  approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
   // 알림 화면의 "목록으로 보기": 판정·나에게 온 질문 전체 목록
   // 판정·질문 목록은 홈 탭에서 온 화면이라 아래 탭 막대(홈 선택)를 남겨요. 알림 화면은 탭 막대 없이 둬요.

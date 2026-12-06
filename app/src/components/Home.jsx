@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import ConnStrip from './ConnStrip.jsx';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, Modal, PickBox, Select, Tip } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
-import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen } from '../lib/format.js';
+import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
 import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
@@ -252,6 +252,28 @@ function agentName(agent) {
   return localAgentOf(agent)?.label || aiLabelOf(agent) || '에이전트';
 }
 
+/** 칩 오른쪽 클릭 메뉴: 그 에이전트로 새 작업 · 작업만 보기 · 띠에서 빼기(다시 고정) · 에이전트 연결 열기 */
+function ChipMenu({ chip, at, pinned, onClose, onNew, onOnly, onPin, onSettings }) {
+  const [atEl, setAtEl] = useState(null);
+  if (!chip) return null;
+  const run = (fn) => () => { onClose(); fn?.(); };
+  return (
+    <>
+      {createPortal(<span ref={setAtEl} className="ctx-anchor" aria-hidden="true" style={{ position: 'fixed', left: at.x, top: at.y, width: 0, height: 0 }} />, document.body)}
+      {atEl && (
+        <Menu anchor={atEl} align="left" onClose={onClose} width={230} label={`${agentName(chip.id)} 메뉴`}>
+          <div className="menu-label">{agentName(chip.id)}{chip.off ? ' · 연결 안 됨' : ''}</div>
+          <MenuItem icon={<Icon.Edit size={15} />} disabled={chip.off} onClick={run(onNew)}>이 에이전트로 새 작업</MenuItem>
+          <MenuItem icon={<Icon.Filter size={15} />} onClick={run(onOnly)}>이 에이전트 작업만 보기</MenuItem>
+          <div className="menu-sep" role="separator" />
+          <MenuItem icon={pinned ? <Icon.Close size={15} /> : <Icon.Pin size={15} />} onClick={run(onPin)}>{pinned ? '띠에서 빼기' : '띠에 고정'}</MenuItem>
+          <MenuItem icon={<Icon.Plug size={15} />} onClick={run(onSettings)}>에이전트 연결 열기</MenuItem>
+        </Menu>
+      )}
+    </>
+  );
+}
+
 function SessionList({ shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const [query, setQueryState] = useState(memo.query);
   const [agent, setAgent] = useState(memo.historyFilter);
@@ -308,6 +330,26 @@ function SessionList({ shown = true, beside = false, motion = null, onMotionEnd 
   const rows = data?.rows || [];
   // 필터 칩: 연결한 에이전트 먼저, 연결은 끊겼어도 지난 작업이 남은 에이전트(흐리게). 새 작업 단추의 도착은 고른 에이전트, 없으면 마지막에 쓴 것(없으면 첫 칩).
   const chips = useMemo(() => agentChoices(check, rows, agent), [check, rows, agent]);
+  // 칩 띠: 띠에서 뺀 에이전트(이 Mac 에만 기억, 고른 칩은 늘 보임), 좌우 넘기기 ‹ ›(양 끝 흐림), 칩 오른쪽 클릭 메뉴
+  const [hidden, setHidden] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('home:stripHidden') || '[]')); } catch { return new Set(); } });
+  const setHiddenSaved = (next) => { setHidden(next); try { localStorage.setItem('home:stripHidden', JSON.stringify([...next])); } catch { /* 저장하지 못해도 이번 화면에서는 그대로 */ } };
+  const stripChips = chips.filter((c) => !hidden.has(c.id) || c.id === agent);
+  const stripRef = useRef(null);
+  const [edge, setEdge] = useState({ l: false, r: false });
+  const [chipMenu, setChipMenu] = useState(null); // { id, at }
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return undefined;
+    const measure = () => setEdge({ l: el.scrollLeft > 2, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+    const wheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); el.scrollBy({ left: e.deltaY }); } };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    el.addEventListener('wheel', wheel, { passive: false });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => { el.removeEventListener('scroll', measure); el.removeEventListener('wheel', wheel); ro?.disconnect(); };
+  }, [stripChips.length, agent]);
+  const slide = (dir) => stripRef.current?.scrollBy({ left: dir * 120, behavior: 'smooth' });
   const newTarget = newTaskTarget(check, agent, lastAi);
   const filtered = useMemo(() => {
     const base = filterSessions(rows, { query, agent });
@@ -572,25 +614,34 @@ function SessionList({ shown = true, beside = false, motion = null, onMotionEnd 
         <button type="button" className="solo-new2-more" aria-label="다른 에이전트로 새 작업" title="이번만 다른 에이전트로 새 작업" onClick={() => onNewMore(agent)}><Icon.Down size={13} /></button>
       </div>
       <div className="solo-strip" role="group" aria-label="에이전트 필터">
-        <div className="solo-strip-sc" data-strip>
-          <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} title={`모든 에이전트의 작업 · ${rows.length}개`} onClick={() => pickAgent('')}><span className="solo-chip-nm">전체</span></button>
-          {chips.map(({ id, off }) => {
-            const n = rows.filter((r) => historyAgent(r) === id).length;
-            const waits = rows.some((r) => historyAgent(r) === id && waiting.has(r.key));
-            return (
-              <button key={id} type="button" className={`solo-chip${agent === id ? ' on' : ''}${off ? ' dim' : ''}`} aria-pressed={agent === id} aria-label={`${agentName(id)} · 작업 ${n}개`} title={`${agentName(id)}${off ? ' · 연결 안 됨' : ''} · 작업 ${n}개`} onClick={() => pickAgent(agent === id ? '' : id)}>
-                <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={16} />
-                {waits && <i className="solo-chip-st" aria-hidden="true" />}
-                <span className="solo-chip-nm">{agentName(id)}<small>{n}</small></span>
-              </button>
-            );
-          })}
+        <div className="solo-strip-vp">
+          <button type="button" className={`solo-snav l${edge.l ? ' can' : ''}`} aria-label="왼쪽으로" tabIndex={edge.l ? 0 : -1} onClick={() => slide(-1)}><Icon.Left size={13} /></button>
+          <div className={`solo-strip-sc${edge.l ? ' mid-l' : ''}${edge.r ? '' : ' end'}`} data-strip ref={stripRef}>
+            <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} title={`모든 에이전트의 작업 · ${rows.length}개`} onClick={() => pickAgent('')}><span className="solo-chip-nm">전체</span></button>
+            {stripChips.map(({ id, off }) => {
+              const n = rows.filter((r) => historyAgent(r) === id).length;
+              const waits = rows.some((r) => historyAgent(r) === id && waiting.has(r.key));
+              return (
+                <button key={id} type="button" className={`solo-chip${agent === id ? ' on' : ''}${off ? ' dim' : ''}`} aria-pressed={agent === id} aria-label={`${agentName(id)} · 작업 ${n}개`} title={`${agentName(id)}${off ? ' · 연결 안 됨' : ''} · 작업 ${n}개`} onClick={() => pickAgent(agent === id ? '' : id)}
+                  onContextMenu={(e) => { e.preventDefault(); setChipMenu({ id, at: { x: e.clientX, y: e.clientY } }); }}>
+                  <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={16} />
+                  {waits && <i className="solo-chip-st" aria-hidden="true" />}
+                  <span className="solo-chip-nm">{agentName(id)}<small>{n}</small></span>
+                  {!off && <span className="solo-cp" role="button" aria-label={`${agentName(id)}로 새 작업`} title={`${agentName(id)}로 새 작업`} onClick={(e) => { e.stopPropagation(); onNew(e.currentTarget, id); }}><Icon.Plus size={10} /></span>}
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" className={`solo-snav r${edge.r ? ' can' : ''}`} aria-label="오른쪽으로" tabIndex={edge.r ? 0 : -1} onClick={() => slide(1)}><Icon.Right size={13} /></button>
         </div>
         <Select variant="quiet" size="sm" aria-label="모든 에이전트 보기" value={agent} menuWidth={240}
           trigger={({ expanded, toggle }) => <IconButton className="solo-all" label="모든 에이전트 보기" aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Grid size={14} /></IconButton>}
           options={[{ value: '', label: '전체 에이전트', icon: <Icon.Bot size={14} /> }, ...chips.map(({ id, off }) => ({ value: id, label: agentName(id), icon: <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={14} />, muted: off, hint: off ? '연결 안 됨' : undefined }))]}
           onChange={pickAgent} />
       </div>
+      {chipMenu && <ChipMenu chip={chips.find((c) => c.id === chipMenu.id)} at={chipMenu.at} pinned={!hidden.has(chipMenu.id)} onClose={() => setChipMenu(null)}
+        onNew={() => onNew(null, chipMenu.id)} onOnly={() => pickAgent(chipMenu.id)} onSettings={onSettings}
+        onPin={() => { const next = new Set(hidden); if (next.has(chipMenu.id)) next.delete(chipMenu.id); else next.add(chipMenu.id); setHiddenSaved(next); if (agent === chipMenu.id && next.has(chipMenu.id)) pickAgent(''); }} />}
       {picking && !job && <PickBar rows={picked} allState={pickAllState(picking, picked.length)} onAll={(on) => setPicking((cur) => pickAll(cur, on))} onCancel={() => setPicking(null)} onAction={pickAction} />}
       <div className={`solo-rows${picking ? ' picking' : ''}`} ref={box} onKeyDown={onKeyDown} onScroll={onScroll} onFocus={(e) => { const id = e.target.closest?.('[data-vid]')?.dataset.vid; if (id && id !== focusId) setFocusId(id); }}>
         <PullRefresh pull={pull} />
@@ -606,7 +657,15 @@ function SessionList({ shown = true, beside = false, motion = null, onMotionEnd 
         {/* 진행 숫자는 자주 바뀌어 실시간 영역에 두지 않고, 다 읽었을 때만 아래 숨은 알림으로 한 번 알립니다. */}
         {content?.busy && hits && <div className="solo-content-note"><i className="spin sm" aria-hidden="true" />기록을 읽는 중 · {content.done}/{content.total}</div>}
         <LiveNote text={readNote} />
-        {data && items.length === 0 && <div className="side-empty">{query.trim() ? `‘${query.trim()}’에 맞는 작업이 없어요.` : '작업이 없어요.'}</div>}
+        {data && items.length === 0 && (query.trim() || !agent
+          ? <div className="side-empty">{query.trim() ? `‘${query.trim()}’에 맞는 작업이 없어요.` : '작업이 없어요.'}</div>
+          : (() => { const off = !!chips.find((c) => c.id === agent)?.off; const nm = agentName(agent); return (
+            <div className="side-empty solo-agent-empty">
+              <AgentIcon icon={agentIconOf(agent)} label={nm} size={32} />
+              <b>{nm}{josa(nm, '와', '과')} 나눈 작업이 없어요</b>
+              <span>{off ? '연결하면 새 작업을 열 수 있어요.' : '새 작업을 열어 일을 맡겨 보세요.'}</span>
+              {off ? <button type="button" className="btn sm" onClick={() => onSettings?.()}>에이전트 연결 열기</button> : <button type="button" className="btn sm primary" onClick={(e) => onNew(e.currentTarget, agent)}><Icon.Edit size={14} />{nm}로 새 작업</button>}
+            </div>); })())}
         {items.length > 0 && (
           // 보이는 범위의 줄은 흐름으로 쌓고(첫 줄 자리는 위 여백 slice.pad), 범위 밖에 그려 둘 줄만 제자리에 절대 위치로 둡니다.
           <div className="vlist" style={{ height: lay.total, paddingTop: slice.pad }}>
@@ -1012,26 +1071,28 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         {/* 세션 이름을 누르면 이 세션의 메뉴(목록 줄의 메뉴와 같은 항목) */}
         {edit !== null ? <RenameInput initial={edit} onSave={saveName} onCancel={() => setEdit(null)} /> : <h2 className="solo-title"><button type="button" className="solo-title-btn" title={name} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><span className="solo-title-text">{name}</span><Icon.Down size={13} /></button></h2>}
         <span className="room-sub solo-sub">
+        <span className="solo-sub-ai">{providerLabel}</span>
         {folder.path && (folderFree && !folderBlock
           ? <Tip text={`${folder.path} · 첫 요청을 보내기 전까지 바꿀 수 있어요`} className="solo-folder">{id => <button type="button" className="solo-folder-in" aria-label={`작업 폴더 ${folder.name} 바꾸기`} aria-haspopup="menu" aria-expanded={!!folderMenu} aria-busy={moving || undefined} disabled={moving} aria-describedby={id} onClick={(e) => setFolderMenu(e.currentTarget)}><Icon.Folder size={12} /><span>{folder.name}</span><Icon.Down size={11} /></button>}</Tip>
           : <Tip text={started ? `${folder.path} · 작업을 시작한 뒤에는 폴더를 바꿀 수 없어요` : folderFree && folderBlock ? `${folder.path} · ${folderBlock}` : folder.path} className="solo-folder">{id => <span className="solo-folder-in" tabIndex={0} aria-describedby={id}><Icon.Folder size={12} /><span>{folder.name}</span></span>}</Tip>)}
-        {info?.model && <span className="solo-model">{info.model}</span>}
+        {info?.branch && <span className="solo-branch" title={`가지 ${info.branch}`}><Icon.Branch size={12} /><span>{info.branch}</span></span>}
         </span>
         </span>
         {edit === null && !info?.channel && <IconButton className="room-title-edit" label="작업 이름 바꾸기" onClick={() => setEdit(name === '새 작업' || name === '이름 없는 작업' ? '' : name)}><Icon.Edit size={14} /></IconButton>}
         </div>
         <span className="grow" />
         <div className="room-tools no-drag">
-        {/* 자리가 모자라면 글은 숨기고 자물쇠만 남깁니다(말풍선으로 같은 글). */}
-        <Tip text="나만 볼 수 있어요" className="solo-private">{(id) => <span className="private-note" tabIndex={0} aria-label="나만 볼 수 있어요" aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
-        {/* 도구 묶음: 채팅 머리 줄과 같은 테두리 있는 한 덩어리. 오른쪽 칸 토글은 칸이 닫혀 있으면 여기, 열려 있으면 칸 머리 줄의 같은 자리 */}
+        {/* 도구 묶음(시안 ag.session): 테두리 한 덩어리 [터미널로 보기][잠금][나누기][⋯]. 잠금은 "나만 볼 수 있어요" 말풍선, ⋯ 는 이 작업의 메뉴(제목을 눌렀을 때와 같음).
+            오른쪽 칸 토글은 칸이 닫혀 있으면 여기, 열려 있으면 칸 머리 줄의 같은 자리 */}
         <div className="room-tool-group">
-        {termShown && <IconButton label="터미널로 보기" shortcut="⌘⇧J" title={termBlock || undefined} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={16} /></IconButton>}
+        {termShown && <button type="button" className="btn sm text solo-term-btn" title={termBlock || '터미널로 보기 (⌘⇧J)'} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={14} />터미널로 보기</button>}
+        <Tip text="나만 볼 수 있어요" className="solo-private">{(id) => <span className="private-note icon-btn" tabIndex={0} aria-label="나만 볼 수 있어요" aria-describedby={id}><Icon.Lock size={14} /></span>}</Tip>
         {!infoOpen && <InfoToggle open={false} onToggle={toggleInfo} />}
+        <IconButton label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
         </div>
         </div>
       </header>
-      {menu && <SessionMenu target={target} anchor={menu} align="left" working={working} job={busyJob} onClose={() => setMenu(null)} onAct={act} />}
+      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} onClose={() => setMenu(null)} onAct={act} />}
       {folderMenu && <Menu anchor={folderMenu} align="left" width={260} label="작업 폴더" onClose={() => setFolderMenu(null)}>
         {defaultFolder && <MenuItem checked={sessionFolder === defaultFolder} onClick={() => moveFolder('')}>기본 작업 폴더 · {folderName(defaultFolder, memo.list?.home).name}</MenuItem>}
         {(memo.list?.folders || []).filter((p) => p !== defaultFolder).slice(0, 8).map((p) => <MenuItem key={p} checked={p === sessionFolder} title={folderName(p, memo.list?.home).path} onClick={() => moveFolder(p)}>{folderName(p, memo.list?.home).path}</MenuItem>)}
@@ -1226,11 +1287,12 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   // 플랫폼을 쓸 수 없으면(연결 안 됨·로그인·설치 필요) 까닭을 알리고 그 플랫폼을 고른 창을 띄웁니다.
   // 바로 시작하는 동안 다시 누르면 받지 않습니다(한 번 누르면 대화 하나만 만들어 엶). 누른 순간 도는 다른 시작은 멈춥니다(요청 번호).
   const quickStarting = useRef(false);
-  async function newChat() {
-    const plan = quickStartPlan(check, memo.historyFilter, readLastAi(undefined, lastAiScope));
+  async function newChat(_anchor, only = '') {
+    const filter = typeof only === 'string' && only ? only : memo.historyFilter;
+    const plan = quickStartPlan(check, filter, readLastAi(undefined, lastAiScope));
     if (plan.dialog) {
       if (plan.note) onToast(plan.note);
-      setNewAt({ ai: memo.historyFilter });
+      setNewAt({ ai: filter });
       return undefined;
     }
     if (quickStarting.current) return undefined;

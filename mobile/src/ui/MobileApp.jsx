@@ -440,8 +440,8 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
         <Spinner small /> {connNote.long ? '연결이 끊겼어요 · 다시 연결하는 중' : '다시 연결하는 중'}
       </div>
     ) : null}
-    {stack.length > 1 && !approvals.current ? (
-      <ApprovalPill list={approvals.list} onOpen={() => approvals.open(approvals.list[0]?.id)} />
+    {stack.length > 1 && !approvals.current && stack.at(-1)?.kind !== 'approvals' ? (
+      <ApprovalPill list={approvals.list.filter((a) => !a.svcBot)} onOpen={() => approvals.open(approvals.list.find((a) => !a.svcBot)?.id)} />
     ) : null}
   </>;
   return (

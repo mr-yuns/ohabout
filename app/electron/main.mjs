@@ -478,7 +478,12 @@ function approvalSummary(req) {
   if (req.tool === 'Write' && name) return `‘${name}’ 파일을 새로 쓰거나 통째로 바꿔요 (${String(input.content ?? '').split('\n').length}줄).`;
   if (req.tool === 'Edit' && name) return `‘${name}’ 파일에서 ${count(lineDiff(input.old_string, input.new_string))}`;
   if (req.tool === 'MultiEdit' && name && Array.isArray(input.edits)) return `‘${name}’ 파일의 ${input.edits.length}곳을 고쳐요.`;
-  if (req.tool === 'Bash') return '이 Mac에서 아래 명령을 실행해요.';
+  if (req.tool === 'Bash') {
+    // 에이전트가 쓴 설명은 명령이 짧을 때만(12줄 넘는 명령은 설명으로 가려질 수 있어 고정 글), 에이전트가 쓴 글이라고 밝혀요.
+    const said = typeof input.description === 'string' ? stripBidi(input.description).trim().replace(/\s+/g, ' ').slice(0, 80) : '';
+    const lines = String(input.command ?? '').split('\n').length;
+    return said && lines <= 12 ? `에이전트 설명: ${said}` : '이 Mac에서 아래 명령을 실행해요.';
+  }
   return '';
 }
 // 끝난 까닭(approval:cancel 의 reason): abort(중지·로그아웃·채널 정리·앱 종료) · answered(답함). 기한이 없어 timeout 은 더 만들지 않아요(옛 판의 값).

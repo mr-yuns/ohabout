@@ -262,7 +262,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       <ChangedFiles parts={entryParts(e)} changed={e.changed} sid={sid} />
       {/* 대화 길이·비용은 답마다 두지 않고 입력칸의 컨텍스트 링 하나로 봅니다(Orca 처럼). */}
       {e.undo && (
-        <div className="ai-event">
+        <div className="ai-event ai-undo-row">
           <UndoButton e={e} api={api} working={working} onToast={onToast} />
         </div>
       )}
@@ -270,8 +270,8 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       {box && ShareBox ? <ShareBox initial={plainAnswer} mode={box} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className="ai-reply-actions">
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
-            title={shareLabel(null)}
-            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(null)}</button>}
+            title={shareLabel(false)}
+            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false)}</button>}
           {/* 넘겨받은 요청의 답(3b)은 [방에 올리기](비밀값 검사·넘기기 카드의 답글)로만 나가요. 다른 공유·질문 길은 숨겨요. */}
           {e.handoff && channel?.HandoffPost && <channel.HandoffPost e={e} onToast={onToast} />}
           {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm)}</button>}
@@ -343,10 +343,10 @@ export function UndoButton({ e, api, working, onToast }) {
     }
   }
   return (
-    <span>
-      고친 파일 {e.undo.files.length}개{e.undo.skipped?.length ? ` (보관하지 못해 되돌릴 수 없는 파일 ${e.undo.skipped.length}개 제외)` : ''}
+    <span className="ai-undo">
+      <Icon.Undo size={13} />고친 파일 {e.undo.files.length}개{e.undo.skipped?.length ? ` (보관하지 못해 되돌릴 수 없는 파일 ${e.undo.skipped.length}개 제외)` : ''}
       {' '}
-      <BusyButton className="link-btn" disabled={busy || working} title={`${names}\n명령으로 바꾼 파일은 되돌리지 못해요.`} onClick={armed ? run : () => setArmed(true)} onBlur={() => setArmed(false)}>
+      <BusyButton className="link-btn ai-undo-btn" disabled={busy || working} title={`${names}\n명령으로 바꾼 파일은 되돌리지 못해요.`} onClick={armed ? run : () => setArmed(true)} onBlur={() => setArmed(false)}>
         {armed ? '한 번 더 누르면 되돌려요' : '되돌리기'}
       </BusyButton>
       {conflict && <span className="hint" role="alert"> {conflict}</span>}
@@ -565,10 +565,10 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       {/* ACP 의 모드 종류 설정(Kiro 의 vibe·spec, Gemini 의 default·autoEdit 등): 에이전트가 준 이름 그대로 칩 하나씩 */}
       {modeSettings.map((s) => {
         const v = cfgValue(s);
-        const text = v ? cfgName(s, v) : s.name;
+        const text = v ? cfgName(s, v) : '기본값';
         return (
           <Tip key={s.id} text={`${s.name}: ${v ? cfgName(s, v) : followLabel(agentName)}`} className="picker-tip cfg-tip">{(id) => (
-            <button type="button" className="picker cfg-picker" aria-haspopup="menu" aria-expanded={cfgMenu?.id === s.id} aria-describedby={id} disabled={!info} onClick={(e) => setCfgMenu({ id: s.id, anchor: e.currentTarget })}>
+            <button type="button" className="picker cfg-picker" aria-label={`${s.name}: ${text}`} aria-haspopup="menu" aria-expanded={cfgMenu?.id === s.id} aria-describedby={id} disabled={!info} onClick={(e) => setCfgMenu({ id: s.id, anchor: e.currentTarget })}>
               <Icon.Layers size={13} /><span className="picker-text">{text}</span><Icon.Down size={12} />
             </button>
           )}</Tip>
@@ -1617,8 +1617,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 진행 칸이 생기면 정지 글로 둬요(움직이는 표시는 위 진행 칸의 도는 도구 줄 하나). 예전에는 빈 진행 칸의 "준비하는 중"과
                 이 줄의 "처리하는 중"이 함께 보였어요(liveLine, 원칙 8절 '한 영역에는 표시 하나'). */}
             {activity && (
-              <div className="live-line"><span className="grow">{(() => { const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length); return l.shimmer ? <span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span> : l.text; })()}</span>
-                <Tip text="지금 하는 일을 멈춰요." kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}>중지</BusyButton>}</Tip>
+              <div className="live-line"><span className="grow">{(() => { const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length); return <>{!l.shimmer && /기다리는 중/.test(l.text) && <Icon.Clock size={13} className="live-wait" />}{l.shimmer ? <span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span> : l.text}</>; })()}</span>
+                <Tip text="지금 하는 일을 멈춰요." kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />중지</BusyButton>}</Tip>
               </div>
             )}
             {queued.map((q) => <QueuedRequest key={q.id} q={q} running={activity?.label} onAction={queueAction} />)}
@@ -1647,6 +1647,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             onCancel={() => { setAskBox(null); input.current?.focus(); }}
             onSubmit={channel.onShare} onComplete={() => { setAskBox(null); onToast('질문을 보냈어요.'); }} />
         )}
+        {suggestion && <button type="button" className="ai-sugg" onClick={() => { setText(suggestion); focusEnd(suggestion); }} title="Tab 이나 오른쪽 방향키로도 넣을 수 있어요"><span className="ai-sugg-l"><Icon.Sparkle size={12} />제안</span><span className="grow">{suggestion}</span><kbd>Tab</kbd></button>}
         <div className="composer-wrap" {...(ready ? attach.dragProps : {})}>
           <div className={`composer${ready ? '' : ' disabled'}${attach.dragging ? ' dragging' : ''}${shellMode ? ' shell' : ''}`}>
             <DropHint attach={attach} />
@@ -1725,7 +1726,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               aria-controls={slashOpen ? slashListId : mentionOpen ? mentionListId : undefined}
               aria-activedescendant={slashOpen && shown.length ? `${slashListId}-${Math.min(pick, shown.length - 1)}` : mentionOpen && mentionShown.length ? `${mentionListId}-${Math.min(pick, mentionShown.length - 1)}` : undefined}
               value={text} disabled={!ready} min={24} max={200}
-              placeholder={ready ? (shellMode ? SHELL_PLACEHOLDER : working ? queueHint : suggestion || idleText) : offText}
+              placeholder={ready ? (shellMode ? SHELL_PLACEHOLDER : working ? queueHint : idleText) : offText}
               aria-description={suggestion ? `제안: ${suggestion}. Tab 이나 오른쪽 방향키를 누르면 입력돼요.` : undefined}
               onPaste={attach.onPaste}
               onChange={(e) => {
