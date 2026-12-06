@@ -124,3 +124,9 @@ test('탭은 알약(높이 30): 고른 탭 바탕이 미끄러지고, 분할에�
   assert.match(css, /:is\(\.chat-tabs, \.desk-tabs\) > \.slide-thumb\.pill \{ background: var\(--chip\); border-radius: var\(--r-md\); \}/);
   assert.match(css, /:is\(\.chat-pane\.focused \.chat-tabs, \.session-desk\.focused \.desk-tabs\) > \.slide-thumb\.pill \{ background: var\(--accent-soft\); \}/);
 });
+
+test('목록 너비 손잡이는 평소 선을 그리지 않고 가리킬 때만 보여요', () => {
+  const css = readFileSync(new URL('../src/shell.css', import.meta.url), 'utf8');
+  assert.match(css, /:is\(\.sidebar, \.solo-list\) > \.split-handle::after \{ background: transparent; \}/);
+  assert.match(css, /:is\(\.sidebar, \.solo-list\) > \.split-handle:is\(:hover, :focus-visible, \.dragging\)::after \{ background: var\(--accent\); \}/);
+});

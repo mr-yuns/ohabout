@@ -15,6 +15,9 @@
 .app { background: var(--tray-img), var(--tray); }
 .sidebar { background: transparent; border-right: 0; }
 .solo-list { background: transparent; border-right: 0; }
+/* 목록 너비 손잡이: 목록과 카드 사이 틈에 선을 그리지 않아요. 가리키거나 끌 때만 선이 보여요. */
+:is(.sidebar, .solo-list) > .split-handle::after { background: transparent; }
+:is(.sidebar, .solo-list) > .split-handle:is(:hover, :focus-visible, .dragging)::after { background: var(--accent); }
 .main.home.solo:has(> .solo-body:not(.list-closed):not(.narrow)) { background: transparent; }
 .solo-body.narrow .solo-list { background: var(--panel); } /* 좁은 창에서 떠 있는 목록은 제 바탕 */
 .solo-list-foot { border-top: 0; }
