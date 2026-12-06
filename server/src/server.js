@@ -210,7 +210,7 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const DOMAIN_SQL = "substr(email, instr(email, '@') + 1)";
 const SIGNUP_CODE_SEC = 600; // 인증번호가 쓸 수 있는 시간(10분)
 const SIGNUP_CODE_TRIES = 5; // 이만큼 틀리면 그 번호는 무효
-const LOOKUP_DAYS = 7; // 메일 주소 전체로 찾은 다른 회사 사람을 1:1 대화·초대에 쓸 수 있는 날 수
+const LOOKUP_DAYS = 7; // 메일 주소 전체로 찾은 공간 밖의 사람을 1:1 대화·초대에 쓸 수 있는 날 수
 
 // 메일 보내기: transport 가 'ses' 면 AWS SES(v2 SendEmail, 자격 증명은 SDK 기본값 = EC2 인스턴스 역할), 'log' 면 서버 로그에 남깁니다(개발용,
 // 공개 모드에서는 쓸 수 없음). transport 가 없으면 null 입니다. 시험은 { send({ to, subject, text }) } 모양의 값을 createRoomServer 에 넘깁니다.
@@ -1474,13 +1474,13 @@ export function createRoomServer({
     orgActiveIds: db.prepare(`SELECT id FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ?`),
     // 사람 찾기: 같은 회사(공개 메일 도메인 제외)의 쓸 수 있는 사람
     orgUsers: db.prepare(`SELECT * FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ? AND (name LIKE ? OR email LIKE ? OR title LIKE ?) ORDER BY name LIMIT ?`),
-    // 이 사람이 볼 수 있는 사람(본인, 같은 회사, 팀 공간을 함께 쓰는 사람, 방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람).
-    // 전체 워크스페이스는 모두가 들어가 있어 세지 않습니다(다른 회사 사람이 보이지 않게).
+    // 이 사람이 볼 수 있는 사람(본인, 같은 회사, 워크스페이스를 함께 쓰는 사람, 방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람).
+    // 전체 워크스페이스는 가입한 사람 모두가 구성원이라 회사와 상관없이 모두가 보입니다.
     // 옛 서비스 봇 계정 줄(users.bot_room)은 누구에게도 "볼 수 있는 사람"이 아닙니다(초대·1:1 대화·사람 찾기에 나오지 않음).
     visibleIds: db.prepare(`SELECT id FROM (SELECT $me AS id
       UNION SELECT id FROM users WHERE $org != '' AND ${DOMAIN_SQL} = $org
       UNION SELECT b.user_id FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
-        WHERE a.user_id = $me AND s.is_default = 0 AND s.deleted_at IS NULL
+        WHERE a.user_id = $me AND s.deleted_at IS NULL
       UNION SELECT b.user_id FROM members a JOIN members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id JOIN spaces s ON s.id = r.space_id
         WHERE a.user_id = $me AND s.deleted_at IS NULL
       UNION SELECT target_id FROM user_lookups WHERE user_id = $me AND at > $since AND $lookups = 1)
@@ -2780,8 +2780,8 @@ export function createRoomServer({
   };
   /** 이 사람이 그 회사(org)의 관리자(회사 관리자·서브 관리자)인지 */
   const orgAdminOf = (u, org) => !!org && !!u?.org_admin && orgOf(u) === org;
-  // 이 사람이 볼 수 있는 사람 번호: 본인, 같은 회사(공개 메일 도메인 제외), 팀 공간·방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람(LOOKUP_DAYS 동안).
-  // 전체 워크스페이스는 가입한 사람 모두가 들어가 있어 세지 않습니다. lookups 를 끄면 메일로 찾은 사람은 뺍니다(접속 알림처럼 상대에게 나를 알리는 경우).
+  // 이 사람이 볼 수 있는 사람 번호: 본인, 같은 회사(공개 메일 도메인 제외), 워크스페이스·방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람(LOOKUP_DAYS 동안).
+  // 전체 워크스페이스는 가입한 사람 모두가 구성원이라 회사와 상관없이 모두가 서로 보입니다. lookups 를 끄면 메일로 찾은 사람은 뺍니다(접속 알림처럼 상대에게 나를 알리는 경우).
   function visibleSet(user, lookups = true) {
     return new Set(q.visibleIds.all({ $me: user.id, $org: orgOf(user), $since: isoAt(Date.now() - LOOKUP_DAYS * DAY_MS), $lookups: lookups ? 1 : 0 }).map((r) => r.id));
   }
@@ -4585,15 +4585,9 @@ export function createRoomServer({
     try { stages = JSON.parse(p.stages); } catch {}
     return { id: p.id, name: p.name, stages, flow: !!p.flow, guide: p.guide, link: !!p.link, createdAt: p.created_at, updatedAt: p.updated_at };
   };
-  // 공간 구성원 가운데 이 사람이 볼 수 있는 사람. 전체 워크스페이스에는 모두가 들어가 있어 볼 수 있는 사람만 추립니다(팀 공간은 모두 보임).
-  const visibleSpaceIds = (s, user) => {
-    const ids = spaceIds(s.id);
-    if (!s.is_default) return ids;
-    const seen = visibleSet(user);
-    return new Set([...ids].filter((id) => seen.has(id)));
-  };
+  // 공간 구성원은 그 공간을 쓰는 사람끼리 모두 보입니다(전체 워크스페이스는 가입한 사람 모두, 팀 공간은 그 공간 구성원).
   function spaceOut(s, user) {
-    const ids = [...visibleSpaceIds(s, user)];
+    const ids = [...spaceIds(s.id)];
     const me = q.spaceMember.get(s.id, user.id);
     return {
       id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, isAdmin: !!me?.is_admin, canManage: canManageSpace(s, user), canDelete: !s.deleted_at && canDeleteSpace(s, user), org: s.org || '', parentId: s.parent_id || null,
@@ -4604,17 +4598,14 @@ export function createRoomServer({
   const spaceMemberOut = (u) => ({ ...publicUser(u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
   // 구성원 목록: 공간을 관리할 수 있는 사람에게는 사용이 중지된 계정도 보여 줍니다(빼거나 관리자에서 해제할 수 있게).
   const spaceMembersFor = (s, user) => {
-    const rows = (canManageSpace(s, user) ? q.allSpaceMembers : q.spaceMembers).all(s.id);
-    const seen = s.is_default ? visibleSet(user) : null;
-    return (seen ? rows.filter((u) => seen.has(u.id)) : rows).map(spaceMemberOut);
+    return (canManageSpace(s, user) ? q.allSpaceMembers : q.spaceMembers).all(s.id).map(spaceMemberOut);
   };
   const spaceOrgAdminIds = (space) => space?.org ? q.orgAdmins.all(space.org).map((user) => user.id) : [];
   // 공간이 바뀌면 해당 구성원과 회사 관리자에게 다시 읽도록 알립니다.
   function spaceChanged(spaceId, extra = []) {
     for (const id of new Set([...spaceIds(spaceId), ...spaceOrgAdminIds(q.space.get(spaceId)), ...extra])) sendTo(id, { type: 'spaces.changed', spaceId });
   }
-  // 접속 알림은 같은 공간을 하나라도 함께 쓰는 사람에게만 보냅니다.
-  // 다른 회사 사람에게는 같은 팀 공간·방에 있을 때만 보냅니다(전체 워크스페이스만 함께 쓰는 사이는 세지 않음).
+  // 접속 알림은 같은 공간을 하나라도 함께 쓰는 사람에게만 보냅니다. 전체 워크스페이스는 모두가 함께 쓰므로 가입한 사람 모두에게 갑니다.
   const presenceAudience = (userId) => {
     const seen = visibleSet(q.userById.get(userId) || { id: userId }, false);
     return [...sockets.keys()].filter((id) => id !== userId && seen.has(id) && q.sharedSpace.get(userId, id));
@@ -4938,8 +4929,8 @@ export function createRoomServer({
     const room = q.room.get(targetId);
     return !!room && inSpace(room.space_id, userId) && !!q.member.get(room.id, userId);
   }
-  // 열쇠 요청을 이 사람(holder)에게 보일지: 전체 워크스페이스의 요청은 요청한 사람을 볼 수 있는 사람과 앱 관리자에게만 보입니다
-  // (다른 회사 사람에게 새 가입자가 알려지지 않게). 팀 공간·방의 요청은 구성원끼리라 그대로 보입니다.
+  // 열쇠 요청을 이 사람(holder)에게 보일지: 전체 워크스페이스의 요청은 요청한 사람을 볼 수 있는 사람과 앱 관리자에게 보입니다
+  // (전체 워크스페이스 구성원은 서로 보이므로 사실상 모든 구성원). 팀 공간·방의 요청은 구성원끼리라 그대로 보입니다.
   function keyRequestShown(kind, targetId, holderId, requesterId) {
     if (kind !== 'space' || !q.space.get(targetId)?.is_default) return true;
     const holder = q.userById.get(holderId);
@@ -6081,16 +6072,16 @@ export function createRoomServer({
       if (!q.deletePreset.run(Number(id), user.id).changes) throw new HttpError(404, 'no_preset', '진행 방식을 찾을 수 없어요.');
       return { ok: true };
     }),
-    // 프로필 사진: 내가 볼 수 있는 사람(같은 회사, 팀 공간·방을 함께 쓰는 사람 등. visibleSet)의 것만 받습니다.
+    // 프로필 사진: 내가 볼 수 있는 사람(전체 워크스페이스 구성원 모두, 같은 회사, 팀 공간·방을 함께 쓰는 사람 등. visibleSet)의 것만 받습니다.
     R('GET', '/api/users/(\\d+)/photo', (req, b, [id]) => {
       const user = auth(req);
       const target = Number(id);
       if (!canSee(user, target)) throw new HttpError(404, 'not_found', '사진을 찾지 못했어요.');
       return { photo: q.userPhoto.get(target)?.photo || '' };
     }),
-    // 사람 찾기·초대 목록: 같은 회사 사람만 돌려줍니다(앱 관리자도 같음. 사용자 관리는 /api/admin/users). 공개 메일 도메인 사람은 같은 도메인이어도
-    // 서로 보이지 않습니다. 검색어가 메일 주소 전체와 같으면(대소문자 무시) 다른 회사 사람도 그 한 명만 돌려주고, 그 사람을 LOOKUP_DAYS 동안
-    // 1:1 대화·초대·사진에 쓸 수 있게 기억합니다. spaceId 를 주면 그 공간 구성원 가운데 내가 볼 수 있는 사람 안에서 찾습니다.
+    // 사람 찾기·초대 목록: spaceId 를 주면 그 워크스페이스 구성원 안에서 찾습니다(전체 워크스페이스면 회사와 상관없이 모든 사용자, 팀 공간이면 그 공간 구성원만).
+    // spaceId 가 없는 옛 앱은 같은 회사 사람만 돌려줍니다(공개 메일 도메인 사람은 같은 도메인이어도 서로 보이지 않음. 사용자 관리는 /api/admin/users).
+    // 검색어가 메일 주소 전체와 같으면(대소문자 무시) 그 공간 밖의 사람도 그 한 명만 돌려주고, 그 사람을 LOOKUP_DAYS 동안 1:1 대화·초대·사진에 쓸 수 있게 기억합니다.
     R('GET', '/api/users', (req, b, p, url) => {
       const user = auth(req);
       const text = clean(url.searchParams.get('q'), 120).toLowerCase();
@@ -6127,7 +6118,7 @@ export function createRoomServer({
         return { users: shared && them?.status === 'active' && isShownOnline(one) ? [publicUser(them)] : [] };
       }
       const space = requireSpace(Number(url.searchParams.get('spaceId')) || q.defaultSpace.get().id, user.id);
-      const inside = visibleSpaceIds(space, user);
+      const inside = spaceIds(space.id);
       const users = [...sockets.keys()].filter((id) => inside.has(id) && isShownOnline(id)).map((id) => q.userById.get(id)).filter((u) => u && u.status === 'active').map(publicUser)
         .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
       return { users, total: inside.size };
@@ -6253,7 +6244,7 @@ export function createRoomServer({
       const target = q.userById.get(Number(b.userId));
       if (!target || target.status !== 'active') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
       if (target.id === user.id) throw new HttpError(400, 'self_dm', '나와는 다이렉트 메시지를 시작할 수 없어요.');
-      // 내가 볼 수 있는 사람(같은 회사, 팀 공간·방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람)과만 열 수 있습니다. 대화는 두 사람 사이에 하나이고,
+      // 내가 볼 수 있는 사람(전체 워크스페이스 구성원 모두, 같은 회사, 팀 공간·방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람)과만 열 수 있습니다. 대화는 두 사람 사이에 하나이고,
       // 저장은 전체 공간에 합니다(팀 공간 구성원이 바뀌어도 대화가 사라지지 않게). 화면에서는 두 사람이 함께 있는 공간마다 보입니다.
       if (!q.sharedSpace.get(user.id, target.id) || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
       if (q.pairBlocked.get(user.id, target.id)) throw dmUnavailable();
@@ -6400,7 +6391,7 @@ export function createRoomServer({
       if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
       return { space: spaceOut(s, user), members: spaceMembersFor(s, user) };
     }),
-    // 구성원으로 넣을 사람 찾기: 아직 이 공간에 없는 사람 가운데 내가 볼 수 있는 사람(같은 회사 등). 메일 주소 전체를 적으면 다른 회사 사람도 그 한 명(공간 관리자만)
+    // 구성원으로 넣을 사람 찾기: 아직 이 공간에 없는 사람 가운데 내가 볼 수 있는 사람(전체 워크스페이스 구성원 모두 등). 메일 주소 전체를 적으면 다른 회사 사람도 그 한 명(공간 관리자만)
     R('GET', '/api/spaces/(\\d+)/candidates', (req, b, [id], url) => {
       const user = auth(req);
       const s = manageSpace(Number(id), user);
@@ -6479,7 +6470,7 @@ export function createRoomServer({
       const user = auth(req);
       const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(Number))].filter((n) => Number.isInteger(n) && n > 0).slice(0, 100);
       // 회사 관리자는 자기가 승인할 신청자(같은 회사, approvalBy 'org')의 것도 받습니다(승인할 때 전체 공간 열쇠를 잠가 올림).
-      // 전체 워크스페이스만 함께 쓰는 다른 회사 사람은 열쇠를 잠그고 서명을 확인하는 데 필요한 공개 열쇠만 주고 이름은 비웁니다.
+      // 볼 수 없는 사람(메일 주소로 찾지 않은 사람 등)은 열쇠를 잠그고 서명을 확인하는 데 필요한 공개 열쇠만 주고 이름은 비웁니다.
       const seen = visibleSet(user);
       const org = user.org_admin ? orgOf(user) : '';
       const pendingForMe = (u) => !!org && u.status === 'pending' && u.approval_by === 'org' && orgOf(u) === org;
@@ -6567,7 +6558,7 @@ export function createRoomServer({
       const user = auth(req);
       const s = requireSpace(Number(id), user.id);
       const evidence = url.searchParams.get('evidence') === '1';
-      // 전체 워크스페이스는 다른 회사 사람도 들어 있어, 볼 수 없는 사람은 이름을 비웁니다(열쇠를 잠그는 데는 공개 열쇠만 씀).
+      // 볼 수 없는 사람은 이름을 비웁니다(열쇠를 잠그는 데는 공개 열쇠만 씀).
       const seen = s.is_default ? visibleSet(user) : null;
       return {
         spaceId: s.id, version: s.key_version, stale: spaceStale(s),

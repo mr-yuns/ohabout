@@ -226,7 +226,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
         {picking && (
           // 보낸 사람 고르기: 사람 찾기는 다른 창과 같이 서버의 사람 목록(지금 워크스페이스)에서 합니다. 메시지 거르기는 이 Mac 의 색인에서 합니다.
           <div className="palette-list">
-            <UserSearch autoFocus spaceId={space && !space.isDefault ? space.id : undefined} placeholder="보낸 사람 이름이나 이메일로 검색" emptyText="선택할 수 있는 사람이 없어요."
+            <UserSearch autoFocus spaceId={space?.id} placeholder="보낸 사람 이름이나 이메일로 검색" emptyText="선택할 수 있는 사람이 없어요."
               renderAction={(u) => <button type="button" className="choice" onClick={() => { setPerson({ id: u.id, name: u.name }); setPicking(false); input.current?.focus(); }}>선택</button>} />
           </div>
         )}

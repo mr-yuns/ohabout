@@ -22,6 +22,7 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   const [memberIds, setMemberIds] = useState([]);
   const [error, setError] = useState('');
   const parentOptions = (spaces || []).filter((item) => !item.isDefault && item.canManage);
+  const defaultSpaceId = (spaces || []).find((item) => item.isDefault)?.id ?? null; // 새 워크스페이스의 처음 구성원은 전체 워크스페이스의 모든 사람 가운데에서 고릅니다.
   useEffect(() => {
     if (parentId && !parentOptions.some((item) => String(item.id) === parentId)) {
       setParentId('');
@@ -31,9 +32,9 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   useEffect(() => {
     if (!creating || !api) { setCandidates([]); return undefined; }
     let alive = true;
-    const timer = setTimeout(() => api('GET', `/api/users?q=${encodeURIComponent(memberQuery.trim())}&limit=30`).then((result) => alive && setCandidates((result.users || []).filter((candidate) => candidate.id !== userId))).catch(() => alive && setCandidates([])), 180);
+    const timer = setTimeout(() => api('GET', `/api/users?q=${encodeURIComponent(memberQuery.trim())}&limit=30${defaultSpaceId ? `&spaceId=${defaultSpaceId}` : ''}`).then((result) => alive && setCandidates((result.users || []).filter((candidate) => candidate.id !== userId))).catch(() => alive && setCandidates([])), 180);
     return () => { alive = false; clearTimeout(timer); };
-  }, [creating, memberQuery, api, userId]);
+  }, [creating, memberQuery, api, userId, defaultSpaceId]);
   if (!space) return null;
   const pick = (s) => { haptic('select'); setOpen(false); onSelect(s.id); };
   const close = () => setOpen(false);

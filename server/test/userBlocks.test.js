@@ -44,7 +44,10 @@ test('차단은 본인 목록에만 표시되고 양쪽의 직접 메시지를 �
   const pair = path + '/' + peer.user.id;
   assert.equal((await raw('GET', path)).status, 401);
   assert.equal((await raw('PUT', path + '/' + owner.user.id, undefined, owner.token)).error?.code, 'block_self');
-  assert.equal((await raw('PUT', path + '/' + outsider.user.id, undefined, owner.token)).status, 404);
+  assert.equal((await raw('PUT', path + '/' + 999999, undefined, owner.token)).status, 404, '없는 사용자는 차단할 수 없음');
+  // 전체 워크스페이스에서는 다른 회사 사람도 보이므로 차단할 수 있음
+  assert.equal((await raw('PUT', path + '/' + outsider.user.id, undefined, owner.token)).status, 200);
+  assert.equal((await raw('DELETE', path + '/' + outsider.user.id, undefined, owner.token)).status, 200);
   const saved = await raw('PUT', pair, undefined, owner.token);
   assert.equal(saved.status, 200);
   assert.deepEqual(await raw('PUT', pair, undefined, owner.token), saved);

@@ -153,9 +153,9 @@ test('전체 공간: 가입한 사람 모두가 들어 있고, 고치거나 지�
     assert.equal(list.length, 1);
     assert.equal(list[0].name, '전체 워크스페이스');
     assert.equal(list[0].canManage, false);
-    assert.equal(list[0].memberCount, 3);
+    assert.equal(list[0].memberCount, 4); // 회사와 상관없이 가입한 사람 모두
   }
-  assert.equal((await spaces(T.out))[0].memberCount, 1);
+  assert.equal((await spaces(T.out))[0].memberCount, 4);
   assert.equal((await call('PATCH', `/api/spaces/${S.all}`, { name: '바꾼 이름' }, T.admin)).error.code, 'default_space');
   assert.equal((await call('POST', `/api/spaces/${S.all}/delete`, { confirm: true }, T.admin)).error.code, 'default_space');
   assert.equal((await call('DELETE', `/api/spaces/${S.all}/members/${ID.back}`, null, T.back)).error.code, 'default_space');
@@ -164,13 +164,13 @@ test('전체 공간: 가입한 사람 모두가 들어 있고, 고치거나 지�
 
   await call('POST', '/api/signup', { email: 'new@example.com', name: '새사람', password: 'password-test-3' });
   const pending = (await call('GET', '/api/admin/users', null, T.admin)).users.find((u) => u.email === 'new@example.com');
-  assert.equal((await spaces(T.back))[0].memberCount, 3); // 승인 전에는 세지 않음
+  assert.equal((await spaces(T.back))[0].memberCount, 4); // 승인 전에는 세지 않음
   const freshApproval = await rawCall('PATCH', `/api/org/users/${pending.id}`, { status: 'active' }, T.back);
   assert.equal(freshApproval.status, 200, JSON.stringify(freshApproval));
   T.fresh = (await call('POST', '/api/login', { email: 'new@example.com', password: 'password-test-3' })).token;
   ID.fresh = pending.id;
   assert.deepEqual((await spaces(T.fresh)).map((s) => s.name), ['전체 워크스페이스']);
-  assert.equal((await spaces(T.back))[0].memberCount, 4);
+  assert.equal((await spaces(T.back))[0].memberCount, 5);
   // 설정 › 사용자 관리: 사용자마다 속한 공간이 보임
   const users = (await call('GET', '/api/admin/users', null, T.admin)).users;
   assert.deepEqual(users.find((u) => u.id === ID.fresh).spaces.map((s) => s.name), ['전체 워크스페이스']);
@@ -277,7 +277,7 @@ test('구성원으로 넣으면 보임: 공간별 방 목록·사람 찾기·접
   assert.ok(sBack.events.some((e) => e.event === 'message.created' && e.roomId === T.teamRoom));
   // 사람 찾기·초대 대상은 그 공간 구성원 안에서만
   assert.deepEqual((await call('GET', `/api/users?q=&spaceId=${S.team}`, null, T.back)).users.map((u) => u.id).sort(), [ID.back, ID.pub].sort());
-  assert.equal((await call('GET', `/api/users?q=&spaceId=${S.all}`, null, T.back)).users.length, 4);
+  assert.equal((await call('GET', `/api/users?q=&spaceId=${S.all}`, null, T.back)).users.length, 5); // 전체 워크스페이스는 외부 메일 사람까지 모두
   assert.equal((await call('POST', `/api/rooms/${T.teamRoom}/members`, { userId: ID.pub }, T.back)).status, 200);
   assert.equal((await call('POST', `/api/rooms/${T.teamRoom}/messages`, { kind: 'question', body: '질문', targetUserId: ID.pub }, T.back)).status, 200);
   // 접속 중인 사람: 그 공간 구성원만
@@ -288,7 +288,7 @@ test('구성원으로 넣으면 보임: 공간별 방 목록·사람 찾기·접
   assert.equal(onTeam.total, 2);
   const onAll = await call('GET', `/api/online?spaceId=${S.all}`, null, T.back);
   assert.deepEqual(onAll.users.map((u) => u.id).sort(), [ID.pub].sort());
-  assert.equal(onAll.total, 4);
+  assert.equal(onAll.total, 5);
   // 두 공간의 방에 쓴 글이 각 방의 마지막 글로 보임(다른 구성원의 앱이 풀어서). 초대받으면 그 전의 글도 보임(이전 대화 보이기, 기본 켬)
   await call('POST', `/api/rooms/${T.allRoom}/messages`, { kind: 'chat', body: '들어오기 전의 인사' }, T.pub);
   assert.equal((await rooms(T.back)).find((r) => r.id === T.allRoom), undefined);
@@ -337,7 +337,9 @@ test('공간 관리자 권한: 구성원 넣기·빼기, 관리자 지정·해�
   assert.equal((await spaces(T.pub)).find((s) => s.id === S.team).canManage, true);
   const cands = (await call('GET', `/api/spaces/${S.team}/candidates?q=`, null, T.back)).users.map((u) => u.id);
   assert.ok(!cands.includes(ID.pub) && !cands.includes(ID.back));
-  assert.ok([403, 404].includes((await call('POST', `/api/spaces/${S.team}/members`, { userId: ID.out }, T.pub)).status));
+  // 공간 관리자가 된 구성원은 구성원을 넣고 뺄 수 있음(전체 워크스페이스의 사람은 회사와 상관없이 모두 넣을 수 있음)
+  assert.equal((await call('POST', `/api/spaces/${S.team}/members`, { userId: ID.out }, T.pub)).status, 200);
+  assert.equal((await call('DELETE', `/api/spaces/${S.team}/members/${ID.out}`, null, T.pub)).ok, true);
   assert.equal((await call('PATCH', `/api/spaces/${S.team}`, { name: '플랫폼 1팀', description: '고친 설명' }, T.back)).space.name, '플랫폼 1팀');
   assert.equal((await spaces(T.pub)).find((s) => s.id === S.team).description, '고친 설명');
   // 공간을 지우는 것은 서버 관리자만
