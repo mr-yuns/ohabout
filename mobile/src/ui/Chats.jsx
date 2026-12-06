@@ -2,7 +2,7 @@
 // 큰 제목, 채운 찾기 칸, 거르기 칩 한 줄([전체][안 읽음] + 그 탭의 종류가 든 즐겨찾는 그룹, ChatGroups.jsx), 그 아래 최근 순 한 목록(즐겨찾기는 맨 위),
 // 채널 탭 끝의 '보관한 채널' 줄(다이렉트 메시지는 보관이 없어요).
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Empty, ErrorState, Icon, IconButton, Skeleton, usePull } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
@@ -31,9 +31,10 @@ export const KIND_TEXT = {
   },
 };
 
-export default function Chats({ c, kind = 'channel', rooms, loading, problem, problemCode, conn, onOpen, onRefresh }) {
+export default function Chats({ c, active = true, kind = 'channel', rooms, loading, problem, problemCode, conn, onOpen, onRefresh }) {
   const T = KIND_TEXT[kind];
   const [finding, setFinding] = useState(false); // 찾기 칸을 눌러 연 찾기 화면(제목·칩이 접히고 [취소])
+  useEffect(() => { if (!active) setFinding(false); }, [active]); // 탭이 바뀌거나 방이 덮이면 닫아요(안 보이는 [취소]를 뒤로 가기가 누르지 않게)
   const [longRoom, setLongRoom] = useState(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archived, setArchived] = useState(null);

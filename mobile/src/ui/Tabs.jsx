@@ -53,8 +53,8 @@ export default function Tabs({ c, active }) {
     <div className="screen tabs">
       <div className="tab-body">
         {list('home', <Home c={c} active={active && tab === 'home'} onOpenTask={openTask} onTab={setTab} />)}
-        {list('channels', <Chats kind="channel" {...listProps} />)}
-        {list('dms', <Chats kind="dm" {...listProps} />)}
+        {list('channels', <Chats kind="channel" active={active && tab === 'channels'} {...listProps} />)}
+        {list('dms', <Chats kind="dm" active={active && tab === 'dms'} {...listProps} />)}
         {tab === 'ai' ? <div className="tab-pane"><HomeAi room={c.room} rooms={c.rooms} toast={c.toast} active={active} bell={<NoticeBell c={c} />} onOpen={openTask} segReq={c.tabReq}
           svcOn={svcEnabled(c.user)} onSvcBots={() => c.go('svcBots')} onApprovals={() => c.go('approvals')} onSvcBot={(botId) => c.go('svcBot', { botId })} /></div> : null}
         {tab === 'settings' ? <div className="tab-pane"><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} onReplaySetup={c.replaySetup} /></div> : null}

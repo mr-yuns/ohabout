@@ -6,9 +6,9 @@
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 500; }
-.rep-card p { margin: 0; font-size: 13.5px; color: var(--sub); }
+.rep-card p { margin: 0; font-size: var(--fs-md2); color: var(--sub); }
 .rep-open { align-self: flex-start; min-height: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 15px; }
-.rep-pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.rep-pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs2); font-weight: 500; white-space: nowrap; }
 .rep-pill.new { background: var(--accent-soft); color: var(--accent-ink); }
 .rep-pill.reviewing { background: var(--warn-bg); color: var(--warn-ink); }
 .rep-pill.resolved { background: var(--ok-bg); color: var(--ok-ink); }
@@ -35,7 +35,7 @@
 .block-row .avatar { width: 32px; height: 32px; font-size: 13px; flex: none; }
 .block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .block-row b { font-size: 15px; font-weight: 500; }
-.block-row small { font-size: 12.5px; color: var(--sub); }
-.block-row .btn.small { flex: none; min-height: 32px; padding: 0 12px; font-size: 13.5px; }
+.block-row small { font-size: var(--fs-sm2); color: var(--sub); }
+.block-row .btn.small { flex: none; min-height: 32px; padding: 0 12px; font-size: var(--fs-md2); }
 .reports-wrap > .section-body { margin: 0 var(--gut); }
 .reports-wrap > .section-foot { padding: 7px calc(var(--gut) + 4px) 0; }

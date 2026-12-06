@@ -74,15 +74,15 @@ test('서버 설정이 Mac과 iPhone 사이에서 동기화되고 iPhone 변경�
   await Promise.all([ready, phone.login(CREDENTIALS.email, CREDENTIALS.password)]);
   const snapshot = await phone.api('GET', `/api/rooms/${roomId}?limit=1`);
   assert.equal(snapshot.members[0].name, '대화 설정 시험');
-  assert.deepEqual(snapshot.prefs, { favorite: false, muted: false });
+  assert.deepEqual(snapshot.prefs, { favorite: false, muted: false, mute: 'on' });
 
   const changed = nextEvent(phone, (event) => event.type === 'room.prefs' && event.roomId === roomId && event.favorite);
   const [update, received] = await Promise.all([call('PATCH', path, { favorite: true }, mac.token), changed]);
-  assert.deepEqual(update.prefs, { favorite: true, muted: false });
-  assert.deepEqual(received, { type: 'room.prefs', roomId, favorite: true, muted: false });
+  assert.deepEqual(update.prefs, { favorite: true, muted: false, mute: 'on' });
+  assert.deepEqual(received, { type: 'room.prefs', roomId, favorite: true, muted: false, mute: 'on' });
 
   const { saveRoomPreference } = await vite.ssrLoadModule('/src/ui/RoomDetails.jsx');
   assert.deepEqual(await saveRoomPreference(phone, roomId, 'muted', true), { favorite: true, muted: true });
   const seenOnMac = await call('GET', `/api/rooms/${roomId}`, undefined, mac.token);
-  assert.deepEqual(seenOnMac.prefs, { favorite: true, muted: true });
+  assert.deepEqual(seenOnMac.prefs, { favorite: true, muted: true, mute: 'mention' });
 });

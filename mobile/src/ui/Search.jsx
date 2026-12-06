@@ -48,29 +48,35 @@ function useAskState(remote) {
 
 // 메시지 찾기: 켜진 Mac 의 찾기 색인에서(내가 볼 수 있는 방만). 멈춘 뒤에 한 번, 마지막 입력의 결과만 써요. Mac 이 꺼져 있거나 못 받으면 채널·사람 이름 찾기만 보여요.
 // 홈의 찾기 화면과 채널·DM 탭의 찾기 화면이 함께 씁니다.
+// 폰이 아는 방 목록 기준으로 가입했고 보관하지 않은 방의 글만 남깁니다(나간 방·보관한 방의 글은 뺌).
+export const knownHits = (hits, rooms) => { const known = new Set((rooms || []).filter((r) => r.joined && !r.archived).map((r) => r.id)); return (hits || []).filter((h) => known.has(h.roomId)); };
+
 function useMessageHits(c, query) {
   const remote = c.room?.remote || NONE;
   const { state, status, online } = useAskState(remote);
   const spaceId = askSpaceId(c.space);
   const [hits, setHits] = useState([]);
+  const rooms = c.rooms;
   useEffect(() => {
     setHits([]);
     if (!query || !online || state === 'update' || typeof remote.ask?.find !== 'function') return undefined;
     let live = true;
-    const t = setTimeout(() => { remote.ask.find(query, spaceId).then((list) => { if (live) setHits(list); }, () => {}); }, FIND_MS);
+    const t = setTimeout(() => { remote.ask.find(query, spaceId).then((list) => { if (live) setHits(knownHits(list, rooms)); }, () => {}); }, FIND_MS);
     return () => { live = false; clearTimeout(t); };
-  }, [query, online, state, remote, spaceId]);
+  }, [query, online, state, remote, spaceId, rooms]);
   return { hits, state, status, spaceId };
 }
 
-function MessageHits({ hits, query, onOpen }) {
+function MessageHits({ hits, query, c }) {
   if (!query || !hits.length) return null;
+  const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
+  const shown = hits.slice(0, SHOWN_HITS);
   return (
     <section className="ms-group">
-      <h2>메시지 {hits.length}개</h2>
-      <ul className="rows">{hits.slice(0, SHOWN_HITS).map((h) => (
+      <h2>메시지 {hits.length > SHOWN_HITS ? `${SHOWN_HITS}개 이상` : `${shown.length}개`}</h2>
+      <ul className="rows">{shown.map((h) => (
         <li key={`${h.roomId}:${h.id}`}>
-          <button type="button" className="room-row ms-hit" onClick={() => onOpen(h)}>
+          <button type="button" className="room-row ms-hit" onClick={() => openHit(h)}>
             <Avatar id={0} name={h.authorName} tone={toneOf(h.authorName)} size="md" />
             <span className="room-main">
               <span className="room-line"><span className="room-name">{h.authorName}</span><span className="room-when">{h.roomTitle}</span></span>
@@ -95,7 +101,6 @@ export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
   const query = q.trim();
   const rows = useMemo(() => (query ? byRecent(joined.filter((r) => matchesQuery(r.title, query))) : []), [joined, query]);
   const { hits } = useMessageHits(c, query);
-  const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
   return (
     <div className="search-screen" role="search">
       <header className="ms-bar">
@@ -113,7 +118,7 @@ export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
             <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={{ ...r, unread: 0, mentions: 0 }} onOpen={(id) => c.openRoom(id)} />)}</ul>
           </section>
         ) : null}
-        <MessageHits hits={hits} query={query} onOpen={openHit} />
+        <MessageHits hits={hits} query={query} c={c} />
         {query && !rows.length && !hits.length ? <p className="sec-empty">{none(query)}</p> : null}
       </div>
     </div>
@@ -137,7 +142,6 @@ export default function Search({ c, onClose, onTab }) {
     { id: 'newRoom', label: '새 채널 만들기', Ic: Icon.Plus, run: () => c.go('groupPick') },
     { id: 'newTask', label: '작업 맡기기', Ic: Icon.Bot, run: () => { newTaskAsk.pending = true; newTaskAsk.at = Date.now(); onTab('ai'); } },
   ];
-  const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
   return (
     <div className="search-screen" role="search">
       <header className="ms-bar">
@@ -168,7 +172,7 @@ export default function Search({ c, onClose, onTab }) {
             <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={r} plain onOpen={(id) => c.openRoom(id)} />)}</ul>
           </section>
         ) : null}
-        <MessageHits hits={hits} query={query} onOpen={openHit} />
+        <MessageHits hits={hits} query={query} c={c} />
         {query ? (
           <section className="ms-group">
             <h2>할 수 있는 일</h2>

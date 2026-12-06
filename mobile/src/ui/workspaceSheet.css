@@ -6,7 +6,7 @@
 .ws-item .ws-tile.all { background: var(--chip); color: var(--sub); }
 .ws-item-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ws-item-tx .ws-item-name { font-size: 15.5px; font-weight: 500; }
-.ws-item-tx small { font-size: 12.5px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-item-tx small { font-size: var(--fs-sm2); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-count { flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .ws-mark { flex: none; width: 20px; display: inline-grid; place-items: center; }
 .ws-new { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; background: none; font-size: 15.5px; text-align: left; }

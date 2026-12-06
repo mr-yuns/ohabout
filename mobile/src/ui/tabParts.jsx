@@ -55,7 +55,7 @@ export function SearchField({ value, onChange, placeholder, autoFocus = false, o
   return (
     <div className="search">
       <Icon.Search size={18} />
-      <input ref={input} type="search" enterKeyHint="search" value={value} onChange={(e) => onChange(e.target.value)} onClick={onActivate || undefined} readOnly={!!onActivate} placeholder={placeholder} aria-label={placeholder} autoCapitalize="none" autoCorrect="off" />
+      <input ref={input} type="search" enterKeyHint="search" value={value} onChange={(e) => onChange(e.target.value)} onClick={onActivate || undefined} onKeyDown={onActivate ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(); } } : undefined} readOnly={!!onActivate} aria-haspopup={onActivate ? 'dialog' : undefined} placeholder={placeholder} aria-label={placeholder} autoCapitalize="none" autoCorrect="off" />
       {value ? <button type="button" className="search-clear" onClick={() => { onChange(''); input.current?.focus(); }} aria-label="지우기"><Icon.Close size={14} /></button> : null}
     </div>
   );

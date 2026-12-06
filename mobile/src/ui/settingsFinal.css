@@ -1,7 +1,7 @@
 /* 설정 › 앱 정보·회사: 카드 없는 앱 아이콘 머리, 눌러도 가지 않는 설명 줄, 사람 줄(이름 + 작은 단추) */
 .about-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 26px; }
 .about-hero .about-name { margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: -.02em; }
-.about-hero .about-ver { margin: 0; color: var(--sub); font-size: 13.5px; }
+.about-hero .about-ver { margin: 0; color: var(--sub); font-size: var(--fs-md2); }
 .info-row { cursor: default; }
 .info-row:active { background: none; }
 .info-row .nav-sub { display: block; margin-top: 1px; }
@@ -12,8 +12,8 @@
 .org-person .avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: 13px; font-weight: 600; }
 .org-person .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .org-person b { font-size: 15px; font-weight: 500; }
-.org-person small { font-size: 12.5px; color: var(--sub); overflow-wrap: anywhere; }
-.org-person .btn.small { flex: none; min-height: 32px; padding: 0 12px; font-size: 13.5px; }
+.org-person small { font-size: var(--fs-sm2); color: var(--sub); overflow-wrap: anywhere; }
+.org-person .btn.small { flex: none; min-height: 32px; padding: 0 12px; font-size: var(--fs-md2); }
 .org-person .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
 .org-person + .nav-row::before, .section-body > .org-person + .nav-row::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: .5px solid var(--sep); }
 /* 제목 없는 첫 묶음(회사 맨 위 카드)은 제목이 있는 묶음보다 덜 내려와요 */

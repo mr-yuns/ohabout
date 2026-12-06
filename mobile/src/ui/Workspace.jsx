@@ -111,7 +111,7 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
               </button>
             );
           })}</div> : null}
-          {memberIds.length ? <p className="sheet-note">초기 구성원 {memberIds.length}명을 공간 생성 후 추가합니다.</p> : null}
+          {memberIds.length ? <p className="sheet-note">만든 뒤에 {memberIds.length}명을 함께 넣어요.</p> : null}
           {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
         </div>
         <div className="ws-foot"><Busy className="btn primary big" onClick={create}>만들기</Busy></div>

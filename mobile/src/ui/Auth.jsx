@@ -3,12 +3,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Busy, errorText, haptic, useToast } from './parts.jsx';
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
 import { Ico } from '@app/components/authParts.jsx';
+import { MBrand } from './brand.jsx';
+export { MBrand };
 import ServiceLinks from '@app/components/ServiceLinks.jsx';
 import './authm.css';
 
 const SWITCH_FAIL = { expired: '그 계정의 로그인이 끝났어요. 다시 로그인해 주세요.', locked: '그 계정은 다시 로그인해야 해요.', offline: '서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
-const BRAND = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a3 3 0 013-3h7a3 3 0 013 3v4a3 3 0 01-3 3H9l-4.5 3.5V7zM19.5 9.6A2.6 2.6 0 0121 12v7.5L18 17h-5a2.6 2.6 0 01-2.4-1.6" /></svg>;
-export const MBrand = ({ sm }) => <span className={`m-brand${sm ? ' sm' : ''}`}>{BRAND}</span>;
 export const MSpin = () => <i className="spin md" aria-hidden="true" />;
 const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) % 6, 0);
 
@@ -81,7 +81,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   const [checking, setChecking] = useState(false); // 승인 대기 화면에서 [다시 확인]을 처리하는 중
   const [pend, setPend] = useState(null); // 승인 대기 화면이 보여 줄 사람과 다시 확인에 쓸 로그인 정보 { email, name, password }
   const [toastNode, toast] = useToast();
-  const go = (next) => { haptic('select'); setProblem(''); setChecking(false); setMode(next); };
+  const go = (next) => { haptic('select'); setProblem(''); setChecking(false); setPend((prior) => keepPending(prior, next)); setMode(next); }; // 승인 대기를 떠나면 다시 확인에 쓰던 비밀번호를 메모리에서 지워요
   const open = health?.signupApproval === false; // 승인 없이 바로 가입하는 서버
   const deletion = deletionNotice ? (
     <div className="m-authinfo" role="status"><span>{deletionNotice}{onDeletionCheck ? <> <Busy className="m-link" onClick={onDeletionCheck}>삭제 결과 확인</Busy></> : null}</span></div>
@@ -115,6 +115,24 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   return <Recovery room={room} email={email} setEmail={setEmail} health={health} problem={problem} setProblem={setProblem} busy={recoveryBusy} setBusy={setRecoveryBusy} onBack={() => go('login')} />;
 }
 
+// 승인 대기 화면의 [다시 확인]: 한 번 더 로그인해 보고 결과를 'approved'(들어감) · 'pending'(아직) · 'nocreds'(정보 없음)로 돌려주고, 그 밖의 오류는 던져요.
+export async function recheckApproval(room, who) {
+  if (!who?.email || !who.password) return 'nocreds';
+  try { await room.login(who.email, who.password); return 'approved'; } catch (err) { if (err?.code === 'pending') return 'pending'; throw err; }
+}
+// 승인 대기를 떠나면(다른 화면으로 가면) 다시 확인에 쓰던 비밀번호를 지웁니다.
+export const keepPending = (pend, next) => (next === 'pending' ? pend : null);
+export const CODE_PROBLEM = '이메일로 받은 인증번호 6자리를 입력해 주세요.';
+export const signupCodeProblem = (code) => (/^\d{6}$/.test(code) ? '' : CODE_PROBLEM);
+// 임시 비밀번호 단계에서 빈 칸·두 칸이 다른 것을 먼저 막는 말(없으면 '').
+export function resetProblem({ email, temp, next, again }) {
+  if (!String(email).trim()) return '이메일을 입력해 주세요.';
+  if (!temp) return '임시 비밀번호를 입력해 주세요.';
+  if (!next) return '새 비밀번호를 입력해 주세요.';
+  if (next !== again) return '새 비밀번호 두 칸이 서로 달라요.';
+  return '';
+}
+
 // 가입 승인 대기: 사람 줄(이름 · 이메일) → [다시 확인] → 로그인으로 돌아가기. [다시 확인]은 가입·로그인 때 넣은 정보로 한 번 더 로그인해 보고, 아직 대기 중이면 알려요.
 export function Pending({ room, who, checking, setChecking, toast, toastNode, onBack }) {
   const recheck = async () => {
@@ -122,11 +140,11 @@ export function Pending({ room, who, checking, setChecking, toast, toastNode, on
     haptic('tap');
     setChecking(true);
     try {
-      if (!who?.email || !who.password) { toast('아직 승인되지 않았어요', 'info'); return; }
-      await room.login(who.email, who.password);
+      const result = await recheckApproval(room, who);
+      if (result === 'pending') toast('아직 승인되지 않았어요', 'info');
+      else if (result === 'nocreds') toast('로그인 화면에서 다시 로그인해 주세요.', 'info');
     } catch (err) {
-      if (err?.code === 'pending') toast('아직 승인되지 않았어요', 'info');
-      else { haptic('bad'); toast(errorText(err), 'bad'); }
+      haptic('bad'); toast(errorText(err), 'bad');
     } finally { setChecking(false); }
   };
   const name = who?.name || String(who?.email || '').split('@')[0];
@@ -134,7 +152,7 @@ export function Pending({ room, who, checking, setChecking, toast, toastNode, on
     <main className="m-center" role="status"><span className="ring acc"><Ico n="clock" s={30} /></span><b>가입 승인을 기다리고 있어요</b><p>관리자가 승인하면 이 이메일과 비밀번호로 로그인할 수 있어요.</p>
       {who?.email ? <div className="m-saved" style={{ width: '100%', marginTop: 18, textAlign: 'left' }}><button type="button" style={{ pointerEvents: 'none' }}><span className={`avatar tone${toneOf(who.email)}`}>{name[0]}</span><span className="tx"><b>{name}</b><small>{who.email}</small></span><span className="m-pill warn">승인 대기</span></button></div> : null}
       <div className="acts2">
-        <button type="button" className={`m-btn gray${checking ? ' busy' : ''}`} onClick={recheck}>{checking ? <><MSpin />확인하는 중</> : '다시 확인'}</button>
+        <button type="button" className={`m-btn gray${checking ? ' busy' : ''}`} disabled={checking} onClick={recheck}>{checking ? <><MSpin />확인하는 중</> : '다시 확인'}</button>
         <button type="button" className="m-btn text" onClick={onBack}>로그인으로 돌아가기</button>
       </div>
       {toastNode}
@@ -201,7 +219,8 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   };
   const mail = (e) => { e.preventDefault(); if (needCode) send(2); else { setProblem(''); setStep(3); } };
   const codeNext = () => {
-    if (!/^\d{6}$/.test(code)) { setProblem('이메일로 받은 인증번호 6자리를 입력해 주세요.'); return; }
+    const bad = signupCodeProblem(code);
+    if (bad) { setProblem(bad); return; }
     setProblem('');
     setStep(3);
   };
@@ -272,10 +291,8 @@ export function Reset({ room, email: initial, health, problem, setProblem, onBac
   const min = Number(health?.passwordMin) || 6;
   const submit = async (e) => {
     e.preventDefault();
-    if (!email.trim()) { setProblem('이메일을 입력해 주세요.'); return; }
-    if (!temp) { setProblem('임시 비밀번호를 입력해 주세요.'); return; }
-    if (!next) { setProblem('새 비밀번호를 입력해 주세요.'); return; }
-    if (next !== again) { setProblem('새 비밀번호 두 칸이 서로 달라요.'); return; }
+    const bad = resetProblem({ email, temp, next, again });
+    if (bad) { setProblem(bad); return; }
     setBusy(true);
     setProblem('');
     try { await room.finishReset(email, temp, next); }

@@ -61,6 +61,7 @@ export function ReportsList({ api }) {
       if (mine !== seq.current) return;
       setError('');
       setResult({ items: page.items, next: page.next });
+      setMore('');
     } finally {
       if (mine === seq.current) setLoading(false);
     }

@@ -7,7 +7,7 @@ import { shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
 import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
-import { MBrand } from './Auth.jsx';
+import { MBrand } from './brand.jsx';
 import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
@@ -636,6 +636,7 @@ export function OrgPage({ room, toast, onBack }) {
   const [problem, setProblem] = useState('');
   const [handoff, setHandoff] = useState(null); // undefined: 같은 회사 구성원을 고르는 중
   const [appointing, setAppointing] = useState(false); // 서브 관리자로 지정할 사람을 고르는 중
+  const [appointPick, setAppointPick] = useState(null); // 고른 사람(아래 [지정]으로 확정)
   const [rejecting, setRejecting] = useState(null); // 가입 신청을 거절할지 묻는 중인 사람
   const load = useCallback(async () => {
     try {
@@ -708,7 +709,7 @@ export function OrgPage({ room, toast, onBack }) {
               {candidates.length ? <NavRow title="대표 권한 넘기기" onClick={() => setHandoff(undefined)} /> : null}
             </Section>
           ) : null}
-          {org.me?.canAppoint ? (
+          {org.me?.canAppoint && (subs.length || appointable.length) ? (
             <Section title="서브 관리자">
               {subs.map((member) => (
                 <div className="org-person" key={member.id}>
@@ -717,7 +718,7 @@ export function OrgPage({ room, toast, onBack }) {
                   <Busy className="btn small gray" onClick={() => setSubAdmin(member)} onError={(error) => toast(errorText(error), 'bad')}>권한 해제</Busy>
                 </div>
               ))}
-              {appointable.length ? <NavRow icon="PersonAdd" tone="t0" title="서브 관리자로 지정" chevron={false} onClick={() => setAppointing(true)} /> : null}
+              {appointable.length ? <NavRow icon="PersonAdd" tone="t0" title="서브 관리자로 지정" chevron={false} onClick={() => { setAppointPick(null); setAppointing(true); }} /> : null}
             </Section>
           ) : null}
           <Sheet open={org.me?.canAppoint && handoff !== null} title="회사 대표 인계" onClose={() => setHandoff(null)}>
@@ -728,8 +729,12 @@ export function OrgPage({ room, toast, onBack }) {
           </Sheet>
           <Sheet open={appointing} title="서브 관리자로 지정" onClose={() => setAppointing(false)}>
             {appointable.map((member) => (
-              <Busy key={member.id} className="sheet-item" onClick={async () => { await setSubAdmin(member); setAppointing(false); }} onError={(error) => toast(errorText(error), 'bad')}>{member.name} · {member.email}</Busy>
+              <button key={member.id} type="button" role="radio" aria-checked={appointPick?.id === member.id} className="sheet-item" onClick={() => { haptic('select'); setAppointPick(member); }}>
+                <span className="note-text"><span className="note-title">{member.name}</span><span className="note-sub">{member.email}</span></span>
+                {appointPick?.id === member.id ? <Icon.Check size={20} /> : null}
+              </button>
             ))}
+            <div className="sheet-actions one"><Busy className="btn big primary" disabled={!appointPick} onClick={async () => { await setSubAdmin(appointPick); setAppointing(false); setAppointPick(null); }} onError={(error) => toast(errorText(error), 'bad')}>지정</Busy></div>
           </Sheet>
           <Sheet open={!!rejecting} title={rejecting ? `${rejecting.name}님의 가입을 거절할까요?` : ''} onClose={() => setRejecting(null)}>
             <p className="sheet-note">거절하면 같은 메일로 다시 가입 신청해야 해요.</p>
