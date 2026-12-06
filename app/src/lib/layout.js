@@ -33,6 +33,7 @@ const OVERLAY_GAP = 32; // 겹쳐 뜰 때 왼쪽에 남기는 여백(창 밖으�
 // 칸 너비에서 본문과 옆 칸이 못 쓰는 너비: 칸 오른쪽 여백(shell.css 의 --gap-card 8) + 카드 좌우 테두리(1 × 2). 본문과 옆 칸은 한 카드라 사이 틈이 없고,
 // 사이 세로 선(1)은 옆 칸 너비 안이에요. 별도 창은 창 양쪽 여백 8 + 테두리 1 씩(18). 배치 계산에는 이 값을 뺀 카드 안 너비(paneArea)를 넘겨요.
 export const PANE_GAPS = 10;
+export const AGENT_NARROW = 640; // 에이전트 화면 본문(목록 칸 포함, 창 − 왼쪽 막대)이 이보다 좁으면 목록을 접어 두고 겹쳐 열어요
 export const NARROW_CARD = 700; // 본문 카드(칸 안 너비)가 이 값 이하면 옆 칸(스레드·방 정보)이 카드 전체를 덮고 머리에 ‘‹ 채널 이름’ 뒤로 단추가 생겨요(chatFidelity.css)
 export const POPOUT_GAPS = 18;
 // 칸 기준(squeeze false: 채팅 책상을 칸으로 나눔·두 책상이 나란히 놓임)의 옆 칸(작업 공간·채널 정보) 최소 너비. 본문(CHAT_MIN)과 옆 칸을 이보다 눌러 그리지 않아요.

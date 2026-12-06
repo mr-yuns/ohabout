@@ -280,3 +280,13 @@ export function approvalPreview(a) {
   return approvalSummary(a) || first.trim();
 }
 
+
+/**
+ * 위쪽 승인 띠가 알릴 요청: 서비스 봇 승인은 빼고, 지금 보는 작업 화면의 승인 카드(그 작업의 요청)도 뺀 나머지.
+ * 비면 띠를 숨기고, 누르면 첫 요청을 열어요(다른 작업의 승인이 가려지지 않게).
+ */
+export const stripApprovals = (list, topKey = '') => (list || []).filter((a) => !a.svcBot && !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
+
+/** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
+export const CARD_LINES = 12;
+export const approvalCardSummary = (a) => (approvalLines(a) > CARD_LINES ? `내용이 ${approvalLines(a)}줄로 길어요. 자세히 보기에서 끝까지 확인한 뒤 허용해요.` : approvalSummary(a));

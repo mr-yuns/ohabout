@@ -7,7 +7,7 @@ import { createHarness, until } from './electronHarness.mjs';
 import { buildWorld, fixSvcRuns, makeClock } from './shotWorld.mjs';
 
 const clock = makeClock();
-const h = await createHarness({ prefix: 'ohabout-agdrag-', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true } });
+const h = await createHarness({ prefix: 'ohabout-agdrag-', allowedDomain: 'example.com', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true } });
 const password = randomUUID();
 const ok = (text) => console.log('확인 · ' + text);
 const tabs = (ui) => ui.read(`[...document.querySelectorAll('.session-desk .desk-tabs [role=tab]')].map((t) => t.innerText.trim())`);

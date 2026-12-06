@@ -149,7 +149,25 @@ function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
   );
 }
 
+// 서비스 봇이 Codex 로 일하기 전, 실행 폴더의 저장소에 Codex 설정(.codex)이 있으면 한 번 묻는 창. 늘 묻고 기억하지 않아요(다시 묻지 않기·계속 승인 없음).
+function SvcCodexConfigApproval({ req, more, onAnswer, onDismiss }) {
+  const close = onDismiss || (() => onAnswer('deny'));
+  const bot = req.svcBot || {};
+  return (
+    <Modal title={approvalQuestion(req)} desc={`서비스 봇 ${bot.botName || ''} · ${bot.where || approvalRoomName(req) || '봇 대화'}`.replace(/\s+·/, ' ·') + (more > 0 ? ` 뒤에 ${more}건이 더 기다리고 있어요.` : '')} icon={<span className="head-icon warn"><Icon.Shield size={16} /></span>} size="sm" onClose={close}
+      foot={<><span className="grow" /><BusyButton className="btn text" onClick={() => onAnswer('deny')}>거절</BusyButton><BusyButton className="btn primary" onClick={() => onAnswer('once')}>허용</BusyButton></>}>
+      <div className="svc-codex-cfg">
+        <div className="svc-codex-tool"><Icon.Tool size={14} /><b>{req.tool}</b></div>
+        <p>{sentenceLines(req.reason || '')}</p>
+        {req.detail && <small className="svc-codex-files selectable">{req.detail}</small>}
+        <small className="approval-note">항상 묻기 · 다시 묻지 않기는 없어요</small>
+      </div>
+    </Modal>
+  );
+}
+
 export default function ApprovalDialog({ req, more, onAnswer, onDismiss }) {
+  if (req.kind === 'svcCodexConfig') return <SvcCodexConfigApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   if (isFlowCard(req)) return <FlowForeignApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   if (isBotCard(req)) return <BotApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   return <ToolApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;

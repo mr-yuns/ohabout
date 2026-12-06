@@ -95,7 +95,7 @@ import { foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
 import { SIDEBAR_SHORTCUT, readSidebarHidden, sidebarAttention, writeSidebarHidden } from './lib/sidebarPref.js';
 import { toggleInfoPane } from './components/SessionInfo.jsx';
-import { chatPaneMin, computeLayout, listFoldNeeded, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, TOP_H, AI_DEFAULT } from './lib/layout.js';
+import { chatPaneMin, computeLayout, listFoldNeeded, AGENT_NARROW, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, TOP_H, AI_DEFAULT } from './lib/layout.js';
 
 import MyTurnDialog from './dialogs/MyTurnDialog.jsx';
 import RemindDialog from './dialogs/RemindDialog.jsx';
@@ -3195,6 +3195,8 @@ export default function App() {
     }
   }
   // 넓은 창: 채팅 | 스레드 | 내 AI | 방 정보 를 나란히. 좁은 창(스레드 칸을 낼 수 없음): 스레드가 열려 있는 동안 내 AI·방 정보는 잠시 숨김(lib/layout.js).
+  // 에이전트 화면: 목록 칸을 포함한 본문(창 − 왼쪽 막대)이 AGENT_NARROW 보다 좁은 창이면(예전 Home 의 기준과 같음) 목록은 접어 두고 단추로 겹쳐 열어요(Home 의 slotNarrow).
+  const agentNarrow = !config.windowRoomId && list === 'agent' && view.show !== 'both' && winW > 0 && winW - RAIL_W < AGENT_NARROW;
   const chromeW = config.windowRoomId ? 0 : RAIL_W + (sideHidden || homeShown ? 0 : sideColW); // 왼쪽 막대 + 사이드바(지금 너비)
   // 두 번째 칸의 오른쪽 경계: 끄는 동안은 화면만 바꾸고 놓을 때 기억합니다. 두 번 누르면 처음 너비(264px)로.
   const resizeSide = (w) => { const n = clampSideWidth(w); setSideColW(n); return n; };
@@ -3764,7 +3766,7 @@ export default function App() {
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
       {/* 늘 그려 두고 채팅 목록을 보는 동안은 숨겨요: Home 이 떠 있는 동안(에이전트 탭이 있거나 에이전트 책상·목록을 보는 중)은 목록을 오가도
           에이전트 목록(스크롤·선택 중인 것)이 그대로 남아요. 에이전트 탭이 하나도 없이 채팅 목록으로 바꾸면 Home 이 내려가 처음부터 다시 그려요. */}
-      {!config.windowRoomId && <div className="sidebar list-slot" hidden={list !== 'agent' || undefined} data-list={list === 'agent' && !sideHidden ? 'open' : 'closed'} ref={setListSlot} />}
+      {!config.windowRoomId && <div className="sidebar list-slot" hidden={list !== 'agent' || undefined} data-list={list === 'agent' && !sideHidden && !agentNarrow ? 'open' : 'closed'} data-float={(agentNarrow && homeListOpen) || undefined} ref={setListSlot} />}
       {/* 서비스 봇 화면(설계안 7.1~7.4): 둘째 칸 봇 목록 + 오른쪽 봇 자세히. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.svc-view, serviceBots.css). */}
       {svc.enabled && list === 'svcbot' && <ErrorBoundary key={JSON.stringify([config.serverUrl, user.id, sessionGen.current])} where="svcbots" className="sidebar-error"><ServiceBots svc={svc} user={user} view={svcView} onView={setSvcView} rooms={rooms} roomTitle={svcRoomTitle}
         roomOk={svcRoomOk} onExtAct={svcExtAct} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
@@ -3844,9 +3846,9 @@ export default function App() {
         );
       })()
       ))}
-      {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)}>
+      {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)} inert={(agentNarrow && homeListOpen) || undefined}>
         {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room)}</button>}
-        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null} connNote={connNote} connStrip={stripAt === 'desk' ? connStrip : ''} onReconnect={reconnect}
+        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null} connNote={connNote} connStrip={stripAt === 'desk' ? connStrip : ''} onReconnect={reconnect}
             listWidth={sideColW} listResize={sideHandle} onListOpen={setHomeListOpen} listToggleRef={homeListToggle} listOpenPref={!sideHidden} onListOpenPref={setListShown} active={!!homeShown} sel={soloKey} onSel={setSoloKey} activity={soloActivity} approvals={soloRequests} failed={soloFailed} approvalFocus={approvalFocus} roomActivity={activity} roomApprovals={windowRequests.filter((a) => typeof a.roomId === 'number')}
             defaultAi={prefs.defaultAi} defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} lastAiScope={`${config.serverUrl}:${user.id}`} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>
       </div>}

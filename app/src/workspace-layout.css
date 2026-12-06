@@ -135,3 +135,12 @@
 .app > .sidebar.list-slot > .solo-list .solo-strip { margin-inline: 0; }
 .app > .sidebar.list-slot > .solo-list .solo-rows { padding-left: 0; }
 .app > .home-workarea .room-sub.solo-sub { gap: 0; }
+
+/* ---------- 좁은 창의 에이전트 목록(Home slotNarrow) ----------
+   본문이 좁으면 목록 칸은 접힌 채(data-list="closed")이고, 단추로 열면 둘째 칸 자리(.list-slot[data-float])가 막대 오른쪽 전체를 덮는 막이 되어
+   그 안의 목록이 작업 위에 떠요. 막을 누르거나 작업을 고르면 닫혀요. */
+.app > .sidebar.list-slot[data-float] { position: absolute; z-index: 31; top: var(--top-h); bottom: 0; left: var(--rail-col); right: 0; width: auto; padding: 0; } /* 31: 작업 위 알림 줄(.home-strips 30)보다 위 */
+.app > .sidebar.list-slot[data-float] > .solo-scrim { position: absolute; inset: 0; z-index: 21; }
+.app > .sidebar.list-slot[data-float] > .solo-list { position: absolute; z-index: 22; left: 76px; top: 62px; bottom: 16px; height: auto; width: 256px; padding: 12px 8px 6px 10px; box-sizing: border-box; background: var(--tray); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-pop); overflow: hidden; }
+/* 겹쳐 연 목록의 [목록 접기] 단추: 목록 머리 오른쪽(머리 줄이 오른쪽 44px 를 비워 둠). 슬롯(31) 위로 */
+.app:has(> .sidebar.list-slot[data-float]) > .list-toggle { left: 366px !important; top: 138px; z-index: 32; }
