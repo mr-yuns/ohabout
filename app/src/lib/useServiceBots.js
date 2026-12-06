@@ -147,12 +147,19 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
   /** 외부 요청에 답하기([이번만 실행]·[늘 허용]·[무시]) 뒤 목록·봇을 다시 읽어요 */
   const actExtAsk = useCallback(async (a, action) => {
     if (!isCurrent()) return;
-    await room().svcBotExtAct(a.id, action);
-    if (!isCurrent()) return;
+    const r = await room().svcBotExtAct(a.id, action);
+    if (!isCurrent()) return r;
     setExtAsks((list) => list.filter((x) => x.id !== a.id));
     void loadExtAsks();
     void reloadBot(a.botId);
+    return r; // [늘 허용]이면 더한 허용 항목(allowed)이 들어 있어요(되돌리기에 씀)
   }, [isCurrent, loadExtAsks, reloadBot]);
+
+  /** [늘 허용] 되돌리기: 방금 더한 허용 항목만 허용 목록에서 빼요 */
+  const unallowExt = useCallback(async (botId, entry) => {
+    await room().svcBotExtUnallow(botId, entry);
+    if (isCurrent()) void reloadBot(botId);
+  }, [isCurrent, reloadBot]);
 
   const askCount = useCallback((botId) => asks.filter((a) => a.botId === botId).length + extAsks.filter((a) => a.botId === botId && a.state === 'pending').length, [asks, extAsks]);
   const counts = useMemo(() => ({
@@ -162,7 +169,7 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
 
   return {
     enabled, isCurrent, bots, error, asks, extAsks, active, runs, triggers, device, counts, askCount,
-    reload, reloadBot, loadBot, loadExtAsks, actExtAsk,
+    reload, reloadBot, loadBot, loadExtAsks, actExtAsk, unallowExt,
     setBot: (bot) => {
       if (!isCurrent()) return;
       changed(bot.id);

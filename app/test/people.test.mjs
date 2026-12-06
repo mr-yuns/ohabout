@@ -105,7 +105,10 @@ test('그룹 대화 기본 이름: 고른 사람 이름을 ", " 로 잇고 길�
 });
 
 test('둘째 줄: 직함 · 상태 메시지, 없으면 접속 중/자리 비움 / 즐겨찾기 켜고 끄기', () => {
-  assert.equal(peopleSub({ title: '개발자', statusText: '회의 중' }, true), '개발자 · 회의 중');
+  assert.equal(peopleSub({ title: '개발자', statusText: '회의 중' }, true), '개발자 · 접속 중'); // 시안: 직함 · (사용 중지 / 접속 중 / 이메일)
+  assert.equal(peopleSub({ title: '개발자', email: 'a@x.com' }, false), '개발자 · a@x.com');
+  assert.equal(peopleSub({ title: '개발자', email: 'a@x.com', disabled: true }, true), '개발자 · 사용 중지');
+  assert.equal(peopleSub({ email: 'a@x.com' }, false), 'a@x.com');
   assert.equal(peopleSub({ title: '기획자' }, false), '기획자');
   assert.equal(peopleSub({}, true), '접속 중');
   assert.equal(peopleSub({}, false), '자리 비움');
@@ -167,17 +170,16 @@ test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명�
 
 test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 목록 머리(정렬 왼쪽)에, 비었을 때는 빈 상태의 단추로', () => {
   const side = read('src/components/Sidebar.jsx');
-  assert.match(side, /<IconButton label="새 채널" shortcut="⌘N" aria-keyshortcuts="Meta\+N" onClick=\{onNew\}>/);
-  assert.match(side, /<IconButton label="새 다이렉트 메시지" onClick=\{onNewDm\}>/);
+  assert.match(side, /label="새 채널" shortcut="⌘N"[^\n]*onClick=\{onNew\}><Icon\.Plus size=\{15\} \/>/);
+  assert.match(side, /label="새 다이렉트 메시지" onClick=\{onNewDm\}><Icon\.Plus size=\{15\} \/>/);
   assert.match(side, /onClick=\{onNewDm\}><Icon\.Plus size=\{14\} \/>새 다이렉트 메시지<\/button>/);
-  const top = side.slice(side.indexOf('<div className="sidebar-top drag">'), side.indexOf('<div className="room-list"'));
-  assert.ok(!top.includes('Icon.Plus'));
-  assert.ok(!top.includes('SidebarLeft')); // 접기 단추는 App 의 .list-toggle 하나
+  assert.doesNotMatch(side, /onAdd=\{onNewDm\}/);
+  assert.ok(!side.includes('SidebarLeft')); // 접기 단추는 App 의 .list-toggle 하나
 });
 
 test('이름 규칙: 화면 글에 1:1 대화 대신 다이렉트 메시지를 씀', () => {
   for (const f of ['src/components/Sidebar.jsx', 'src/dialogs/RoomDialogs.jsx', 'src/dialogs/ChatGroupDialog.jsx', 'src/lib/soloShare.js']) assert.ok(!/1:1 대화/.test(read(f).replace(/\/\/[^\n]*/g, '')), f);
-  assert.match(read('src/components/Sidebar.jsx'), /<span>다이렉트 메시지<\/span><span className="side-label-n">\{plain\.length\}/);
+  assert.match(read('src/components/Sidebar.jsx'), /label="다이렉트 메시지" n=\{plain\.length\}/);
   assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /dm: \{ name: '다이렉트 메시지'/);
 });
 

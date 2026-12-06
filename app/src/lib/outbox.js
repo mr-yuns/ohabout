@@ -26,13 +26,15 @@ export function bodyText(text, files = []) {
  * 보낼 글 한 줄.
  * @param {{ roomId, threadId?, body: object, text: string, files?: object[], me: { id, name }, connected?: boolean, cid?: string, now?: number }} p
  *   body: 서버로 보낼 요청 본문(kind·body·mentions·files…), text·files: 화면에 그릴 글과 첨부 이름
+ *   also: { rootId, body, files }(채널에도 보내기) — 서버로 가지 않고 줄에만 붙어 있어요
  */
-export function outItem({ roomId, threadId = null, body, text, files = [], me, connected = true, cid = newCid(), now = Date.now() }) {
+export function outItem({ roomId, threadId = null, body, text, files = [], me, connected = true, cid = newCid(), now = Date.now(), also = null }) {
   return {
     cid, roomId, threadId: threadId || null, state: connected ? 'sending' : 'queued', error: '', createdAt: now, tries: 0,
     body: { ...body, ...(threadId ? { threadId } : {}), clientId: cid },
     text: bodyText(text, files), files: files.map(({ id, name, size, image }) => ({ id, name, size, image: !!image })),
     authorId: me?.id ?? null, authorName: me?.name || '',
+    ...(also ? { also } : {}), // 스레드 답글을 채널에도 올릴 사본(스레드 답글이 서버에 닿은 뒤에 보냄, App.jsx settleSent)
   };
 }
 

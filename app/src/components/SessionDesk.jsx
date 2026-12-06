@@ -171,7 +171,9 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   const markExited = useCallback(id => setExited(cur => (cur.has(id) ? cur : new Set(cur).add(id))), []);
   // 대화 탭의 아이콘은 그 대화의 에이전트 플랫폼(채팅 탭과 섞여 보여도 무엇과의 대화인지 알게). 모르면 대화 아이콘.
   const tabAgent = tab => rows.find(row => row.key === tab.id)?.ai || parseSolo(tab.id)?.ai || '';
-  const name = tab => (tab.kind === 'terminal' && exited.has(tab.id) ? `${deskTabName(tab, tabs, null)} · 종료됨` : deskTabName(tab, tabs, tab.kind === 'chat' ? rows.find(row => row.key === tab.id) : null));
+  // 아직 이름도 보낸 말도 없는 새 작업 탭은 시작 화면과 같이 [+ 에이전트 이름]으로 보입니다(시안 ag.new).
+  const startTab = tab => tab.kind === 'chat' && !String(tab.name || '').trim() && !!parseSolo(tab.id)?.fresh && !rows.find(row => row.key === tab.id)?.name && !rows.find(row => row.key === tab.id)?.id;
+  const name = tab => (startTab(tab) && localAgentOf(tabAgent(tab)) ? localAgentOf(tabAgent(tab)).label : tab.kind === 'terminal' && exited.has(tab.id) ? `${deskTabName(tab, tabs, null)} · 종료됨` : deskTabName(tab, tabs, tab.kind === 'chat' ? rows.find(row => row.key === tab.id) : null));
 
   // 탭에서 ←→·Home·End 는 탭 사이를 옮기고, Delete(Mac 의 delete 키는 Backspace)는 그 탭을 닫습니다.
   // ⌘W 는 메인 프로세스가 먼저 받아 현재 탭을 닫습니다(electron/main.mjs before-input-event → closeSessionTab). 포커스가 있는 탭이 현재 탭이라 같은 탭이 닫힙니다.
@@ -227,7 +229,7 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
           <button type="button" role="tab" data-drag-source="tab" data-drag-kind="agent" data-drag-id={tab.id} data-drag-label={name(tab)} aria-selected={selected === tab.id} id={`desk-tab-${tab.id}`} aria-controls={`desk-view-${tab.id}`}
             title={[name(tab), statusOf(tab).state === 'turn' && tab.kind === 'chat' ? `${statusOf(tab).tip} (⌘⌥Y)` : (statusOf(tab).state === 'failed' || tab.kind === 'terminal') && statusOf(tab).tip, tab.cwd, i < 9 ? `⌘${i + 1}` : ''].filter(Boolean).join(' · ')} tabIndex={selected === tab.id || (!selected && i === 0) ? 0 : -1}
             onClick={() => { desk.select(tab.id); focusDeskInput(); }} onKeyDown={e => focusTab(e, i)}>
-            {(tab.kind === 'terminal' || tab.kind === 'ended') ? <Icon.Terminal size={16} /> : tab.kind === 'new' ? <Icon.Plus size={16} /> : tabAgent(tab)
+            {(tab.kind === 'terminal' || tab.kind === 'ended') ? <Icon.Terminal size={16} /> : tab.kind === 'new' || startTab(tab) ? <Icon.Plus size={16} /> : tabAgent(tab)
               ? <AgentIcon icon={agentIconOf(tabAgent(tab))} label={localAgentOf(tabAgent(tab))?.label || tabAgent(tab)} size={16} /> : <Icon.Chat size={16} />}
             <span className="desk-tab-name">{name(tab)}</span><SessionStatus status={statusOf(tab)} />
           </button>

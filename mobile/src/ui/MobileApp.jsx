@@ -1,11 +1,12 @@
 // 폰 앱의 최상위 화면(데스크톱 App.jsx 와 따로): 로그인 → 아래 탭(홈 · 채널 · DM · 에이전트 · 설정, Tabs.jsx) → 방 → 스레드로 한 화면씩 쌓입니다.
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Auth from './Auth.jsx';
+import Auth, { MBrand, MSpin } from './Auth.jsx';
+import { visibleSearchCancel } from './backTargets.js';
+import { Ico } from '@app/components/authParts.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
 import { forgetRoomDrafts } from './roomDraft.js';
-import { Brand } from './brand.jsx';
 import Nav from './Nav.jsx';
 import { followKeyboard } from './keyboard.js';
 import { ROUTES } from './routes.jsx';
@@ -17,6 +18,7 @@ import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
 import { Busy, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
 import { useShownWhile } from '@app/lib/loadPhase.js';
 import { ApprovalContext, ApprovalPill, ApprovalSheet, useApprovals } from './Approvals.jsx';
+import { stripApprovals } from './aiState.js';
 import { useConnNotice } from './connNotice.js';
 import { useSharedSettings } from './sharedSettings.js';
 import { BOT_OTHERS_MOVED, alertPlace, messageAlert } from '@core/botName.mjs';
@@ -28,6 +30,8 @@ import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.j
 import { pushRoute, svcAskFor } from './pushRoute.js';
 import { ImageOpener } from '@app/lib/markdown.jsx';
 import ImageViewer from './ImageViewer.jsx';
+import Setup from './Setup.jsx';
+import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
 
 const EXPIRED = {
   unauthorized: '로그인이 끝났어요. 다시 로그인해 주세요.',
@@ -100,9 +104,69 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   const setSpace = useCallback((id) => { setSpaceSelId(id); writeSpaceSel(room.prefs, user?.id, id); }, [room, user?.id]);
   const botMovedNotice = useCallback(() => toast(BOT_OTHERS_MOVED, 'info'), [toast]);
   const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id, onNotice: botMovedNotice });
+  // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
+  const setupKey = user?.id ? `setupPhone.${user.id}` : '';
+  const [setupRec, setSetupRec] = useState(null);
+  const [setupOpen, setSetupOpen] = useState(null); // { flow, step, replay }
+  const [pushPerm, setPushPerm] = useState(push?.permission || '');
+  useEffect(() => {
+    if (!push?.watch) return undefined;
+    setPushPerm(push.permission || '');
+    return push.watch((state, perm) => setPushPerm(perm || ''));
+  }, [push, user?.id]);
+  useEffect(() => {
+    if (!setupKey) { setSetupRec(null); return; }
+    try { const v = room.prefs?.get(setupKey); setSetupRec(v ? cleanSetupPhone(JSON.parse(v)) : null); } catch { setSetupRec(null); }
+  }, [room, setupKey]);
+  const writeSetup = useCallback((p) => {
+    setSetupRec((cur) => {
+      const next = cleanSetupPhone({ ...(cur || {}), ...p });
+      try { room.prefs?.set(setupKey, JSON.stringify(next)); } catch { /* 적지 못해도 이번 실행에서는 그대로 */ }
+      return next;
+    });
+  }, [room, setupKey]);
   // 계정이 바뀌거나 로그아웃하면 게임 상태와 본인 몫의 비밀(화면 메모리에만 있음)을 지워요.
   useEffect(() => () => resetGames(), [user?.id]);
 
+  const setupDecision = useMemo(() => {
+    if (phase !== 'main' || !user || !shared.ready || !shared.loaded || listState.loading) return null;
+    return decideSetup({
+      where: 'phone', account: shared.values.onboarding, device: setupRec, loaded: true, permission: pushPerm,
+      busy: inviteState.pending ? 'invite' : false, now: new Date(),
+    });
+  }, [phase, user, shared.ready, shared.loaded, shared.values.onboarding, listState.loading, setupRec, pushPerm, inviteState.pending]);
+  const savedMark = useRef('');
+  useEffect(() => {
+    if (!setupDecision || !user) return;
+    const mark = `${user.id}:${setupDecision.saveAccount ? 'a' : ''}${setupDecision.saveDevice ? 'd' : ''}`;
+    if ((setupDecision.saveAccount || setupDecision.saveDevice) && savedMark.current !== mark) {
+      savedMark.current = mark;
+      if (setupDecision.saveAccount) shared.set('onboarding', setupDecision.saveAccount);
+      if (setupDecision.saveDevice) writeSetup(setupDecision.saveDevice);
+    }
+    if (setupDecision.kind === 'full' || setupDecision.kind === 'device') {
+      const first = setupDecision.flow === 'full' && pushPerm !== 'prompt' ? 'profile' : PHONE_FLOWS[setupDecision.flow][0];
+      const step = setupRec?.step && PHONE_FLOWS[setupDecision.flow].includes(setupRec.step) ? setupRec.step : first;
+      setSetupOpen((cur) => cur || { flow: setupDecision.flow, step, replay: false });
+    }
+  }, [setupDecision]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!user) setSetupOpen(null); }, [user]);
+  const setupProgress = ({ step, done: finished, info }) => {
+    if (setupOpen?.replay) return;
+    if (step) writeSetup({ flow: setupOpen?.flow, step });
+    if (finished === 'push') writeSetup({ push: info?.push === true });
+    if (finished === 'profile' || finished === 'look') shared.set('onboarding', accountAfter(shared.values.onboarding, { [finished]: true }, new Date()));
+    else if (setupOpen?.flow === 'full' && !shared.values.onboarding) shared.set('onboarding', accountAfter(null, {}, new Date())); // 시작하면 계정 기록을 만들어 둠
+  };
+  const setupFinish = (skipped, finished, info) => {
+    if (!setupOpen?.replay) {
+      if (setupOpen?.flow === 'full') shared.set('onboarding', accountAfter(shared.values.onboarding, { done: true }, new Date()));
+      writeSetup({ flow: setupOpen?.flow, step: '', done: true, ...(finished === 'push' ? { push: info?.push === true } : {}) });
+    }
+    setSetupOpen(null);
+    if (skipped || setupOpen?.flow === 'full') toast(skipped ? '남은 설정은 설정 탭에서 언제든 할 수 있어요.' : '설정을 저장했어요. Mac 앱에도 같이 적용돼요.', 'ok');
+  };
+  const replaySetup = () => setSetupOpen({ flow: 'full', step: pushPerm === 'prompt' ? 'push' : 'profile', replay: true });
   // ---------- 시작과 로그인 상태
   const boot = useCallback(async () => {
     const r = await room.restore().catch(() => ({ status: 'offline' }));
@@ -241,6 +305,8 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
     if (!ROUTES[kind]) return;
     setStack((s) => (replace && s.length > 1 ? [...s.slice(0, -1), entry(kind, params)] : [...s, entry(kind, params)]));
   }, []);
+  // 설정 안쪽 화면의 아래 탭 막대: 탭을 누르면 쌓인 화면을 걷고 그 탭으로 가요.
+  const showTab = useCallback((tab) => { setStack([HOME]); setTabReq((q) => ({ tab, n: (q?.n || 0) + 1 })); }, []);
   const back = useCallback(() => {
     setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
     loadList();
@@ -317,6 +383,8 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
     App.addListener('backButton', () => {
       const modal = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => !el.closest('[inert]')).at(-1);
       if (modal) { modal.querySelector('.sheet-cancel, button[aria-label="닫기"]')?.click(); return; }
+      const searchCancel = visibleSearchCancel(document); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
+      if (searchCancel) { searchCancel.click(); return; }
       const authBack = document.querySelector('.auth [data-back]');
       if (authBack) { authBack.click(); return; }
       if (stackRef.current.length > 1) back();
@@ -338,18 +406,18 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
-  if (phase === 'boot') return <main className="splash" aria-busy="true"><Brand /><div className="splash-wait">{bootSlow ? <Spinner label="시작하는 중" /> : null}</div></main>;
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">ohabout</span>{bootSlow ? <div className="wait"><MSpin />시작하는 중</div> : null}</main>;
   if (phase === 'offline') {
     return (
-      <main className="splash">
-        <Brand />
-        <div className="splash-note" role="alert">
-          <p className="splash-title">서버에 연결할 수 없어요</p>
-          <p>네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.</p>
+      <main className="m-center" role="alert">
+        <span className="ring warn"><Ico n="wave" s={30} /></span>
+        <b>서버에 연결할 수 없어요</b>
+        <p>네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.</p>
+        {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
+        <div className="acts2">
+          <Busy className="m-btn" onClick={boot}>지금 다시 시도</Busy>
+          <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>로그아웃</button>
         </div>
-        {/* 누른 동안만 처리 중(스피너가 아이콘 자리를 대신함). 누르지 않은 단추는 돌지 않아요. */}
-        <Busy className="btn primary" onClick={boot}><Icon.Refresh size={16} /> 지금 다시 시도</Busy>
-        <button type="button" className="link-btn" onClick={() => room.logout().then(() => setPhase('auth'))}>로그아웃</button>
       </main>
     );
   }
@@ -364,18 +432,21 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   const ctx = {
     room, push, user, org, spaces, rooms, listState, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports },
-    go, back, openRoom, refreshAll, loadTurn, setUser,
-    shared: shared.values, setShared: shared.set, groupSel, setGroupSel, recent, space, setSpace, tabReq,
+    go, back, showTab, openRoom, refreshAll, loadTurn, setUser,
+    shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.
+  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함). 다른 작업의 승인은 그대로 알려요.
+  const topKey = stack.at(-1)?.kind === 'homeAi.chat' ? stack.at(-1).params?.key || '' : '';
+  const stripList = stripApprovals(approvals.list, topKey);
   const headerStatus = <>
     {connNote.shown ? (
       <div className={`conn-strip${connNote.long ? ' long' : ''}`} role="status">
         <Spinner small /> {connNote.long ? '연결이 끊겼어요 · 다시 연결하는 중' : '다시 연결하는 중'}
       </div>
     ) : null}
-    {stack.length > 1 && !approvals.current ? (
-      <ApprovalPill list={approvals.list} onOpen={() => approvals.open(approvals.list[0]?.id)} />
+    {stack.length > 1 && !approvals.current && stack.at(-1)?.kind !== 'approvals' && stripList.length ? (
+      <ApprovalPill list={stripList} onOpen={() => approvals.open(stripList[0].id)} />
     ) : null}
   </>;
   return (
@@ -396,6 +467,7 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
               openRoom(roomId, { spaceId, fresh: true });
             })}
           />
+          {setupOpen ? <Setup key={`${setupOpen.flow}-${setupOpen.replay}`} room={room} push={push} user={user} shared={shared.values} setShared={shared.set} flow={setupOpen.flow} step={setupOpen.step} onUser={setUser} onProgress={(p) => setupProgress({ ...p, info: p.info })} onFinish={setupFinish} toast={toast} /> : null}
           {toastNode}
           {mdImage ? <ImageViewer src={mdImage.src} alt={mdImage.name} onClose={closeImage} /> : null}
         </div>

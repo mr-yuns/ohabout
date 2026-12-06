@@ -14,7 +14,8 @@ test('홈 목록에서 전체 대화를 보고 연결별로 거르거나 묶는�
   assert.match(home, /agentHistoryItems\(filtered/);
   // 필터 목록은 연결한 Claude·Codex 와 목록에 있는 대화의 에이전트로만 만듭니다(API 공급자 목록은 없음).
   assert.doesNotMatch(home, /check\?\.llm/);
-  // 두 필터는 앱 공통 고르기 칸(Select)의 테두리 없는 칩 모양으로 목록 바탕에 스며듭니다(브라우저 기본 select 아님).
-  assert.match(home, /<Select variant="quiet" size="sm" aria-label="에이전트 필터"/);
-  assert.doesNotMatch(home.slice(home.indexOf('solo-history-controls'), home.indexOf('solo-history-controls') + 2000), /<select/);
+  // 필터는 에이전트 칩(고른 칩만 이름·작업 수가 펼쳐짐)과 모든 에이전트 보기 메뉴(앱 공통 Select, 브라우저 기본 select 아님).
+  assert.match(home, /<div className="solo-strip" role="group" aria-label="에이전트 필터">/);
+  assert.match(home, /<Select variant="quiet" size="sm" aria-label="모든 에이전트 보기"/);
+  assert.doesNotMatch(home.slice(home.indexOf('className="solo-strip"'), home.indexOf('className="solo-strip"') + 3500), /<select/);
 });

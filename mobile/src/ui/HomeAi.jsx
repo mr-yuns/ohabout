@@ -12,13 +12,16 @@ import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { ApprovalContext, Remain } from './Approvals.jsx';
-import { agentKinds, aiName, approvalQuestion, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
+import { agentKinds, aiName, approvalStripText, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import { AgentSeg, SvcPane } from './ServiceBots.jsx';
 import { svcStore } from './serviceBots.js';
 import { needCount } from './serviceBots.js';
 import './tasks.css';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
+
+// 찾기 화면의 [작업 맡기기]: 에이전트 탭으로 옮긴 뒤 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에 오지 않으면 열지 않음).
+export const newTaskAsk = { pending: false, at: 0 };
 
 // Orca처럼 기록은 하나로 모으고, 필요하면 에이전트별로 좁혀 봅니다.
 const PLATFORM_PREF = 'taskPlatform';
@@ -93,7 +96,7 @@ export function TaskRow({ row: r, onOpen, enter = null }) {
   const folder = folderName(r.cwd);
   const name = r.name || '이름 없는 작업';
   const when = shortWhen(r.at);
-  const platformLabel = r.model || aiName(r.ai);
+  const platformLabel = String(r.model || aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, ''); // 줄에는 짧은 이름(Claude · Codex · Kiro …)
   const label = [name, platformLabel, folder, when, r.busy && '진행 중', r.unread && '새 답변', r.pinned && '고정됨', r.locked && '잠김'].filter(Boolean).join(', ');
   return <li className={enter?.className} style={enter?.style}>
     <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} onClick={() => { haptic('tap'); onOpen(r); }}>
@@ -111,10 +114,17 @@ const SEG_PREF = 'agentSeg';
 // segReq: 알림을 눌러 온 칸 바꾸기({ seg, n }, MobileApp tabReq)
 const noSub = () => () => {};
 const noSnap = () => null;
-export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, segReq = null }) {
+export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null }) {
   const [seg, setSegState] = useState(() => (segReq?.seg === 'svc' || room.prefs?.get(SEG_PREF) === 'svc' ? 'svc' : 'tasks'));
   const setSeg = (v) => { setSegState(v); room.prefs?.set(SEG_PREF, v); };
   useEffect(() => { if (segReq?.seg) { setSegState(segReq.seg); room.prefs?.set(SEG_PREF, segReq.seg); } }, [segReq, room]);
+  // 찾기의 [작업 맡기기]로 왔으면 '작업' 칸으로 바꾸고(서비스 봇 칸이면 새 작업 단추가 없음), 15초 안에 못 열면 대기 표시를 지워 나중에 뜬금없이 열리지 않게 해요.
+  useEffect(() => {
+    if (!newTaskAsk.pending) return undefined;
+    setSegState('tasks');
+    const t = setTimeout(() => { newTaskAsk.pending = false; }, Math.max(0, 15e3 - (Date.now() - newTaskAsk.at)));
+    return () => clearTimeout(t);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const svcView = svcOn && seg === 'svc';
   const [platform, setPlatform] = useState(() => savedTaskPlatform(room.prefs));
   const [groupByAgent, setGroupByAgent] = useState(() => room.prefs?.get(GROUP_PREF) === '1');
@@ -234,15 +244,31 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const bar = useShownWhile(loadIndicator({ hasData: !!rows && !waitingFirst, pullBusy, refreshing, offline }) === 'bar');
   return (
     <div className="screen tab-screen task-screen">
-      <BigHead title="에이전트" lead={svcView ? null : <MacChip remote={remote} macs={macs} mac={mac} off={off} />}
-        right={<>{offline || svcView ? null : <StartBox key={sid} sid={sid} remote={remote} info={info} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
+      <BigHead title="에이전트" lead={null}
+        right={<>{offline ? null : <StartBox key={sid} sid={sid} remote={remote} info={info} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': '에이전트 목록을 다시 받는 중' } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title="에이전트" />
+        <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
         {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
         <MacConnection remote={remote} macs={macs} mac={mac} off={off} />
+        {visibleApprovals.length ? (
+          <section className="task-approvals" aria-label={`승인 대기 ${visibleApprovals.length}개`}>
+            {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
+            <ul>{visibleApprovals.slice(0, 1).map((a) => (
+              <li key={a.id}>
+                <button type="button" className="task-approval" onClick={() => { haptic('tap'); if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(a.id); }}>
+                  <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
+                  <span className="task-text"><strong>{approvalStripText(visibleApprovals)}</strong><small>{`승인 대기 ${visibleApprovals.length}건`}</small></span>
+                  <Remain expiresAt={a.expiresAt} />
+                  <Icon.Right size={14} />
+                </button>
+              </li>
+            ))}</ul>
+          </section>
+        ) : null}
         {showFilters ? (
           <div className="task-filters">
             {/* 고르기 칸 두 개 대신 칩 한 줄(연결한 에이전트가 둘 이상일 때) + 오른쪽 끝 정렬 글자 단추 */}
@@ -263,19 +289,6 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
               </Section>
             </Sheet>
           </div>
-        ) : null}
-        {visibleApprovals.length ? (
-          <section className="task-approvals" aria-label={`승인 대기 ${visibleApprovals.length}개`}>
-            <ul>{visibleApprovals.map((a) => (
-              <li key={a.id}>
-                <button type="button" className="task-approval" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
-                  <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
-                  <span className="task-text"><strong>{approvalQuestion(a)}</strong><small>{[aiName(a.ai), a.roomTitle ? approvalWhere(a, rooms) : a.summary || a.tool].filter(Boolean).join(' · ')}</small></span>
-                  <Remain expiresAt={a.expiresAt} />
-                </button>
-              </li>
-            ))}</ul>
-          </section>
         ) : null}
         {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} /> : null}
         {waitingFirst ? <Skeleton rows={4} kind="agents" /> : null}
@@ -361,6 +374,7 @@ function StartBox({ remote, sid, info, platform, onStarted, starter }) {
   const firstAvailable = available.find(entry => entry.id === platform)?.id || available[0]?.id || '';
   useEffect(() => { if (open && !connection && firstAvailable) changeAgent(firstAvailable); }, [open, connection, firstAvailable]); // eslint-disable-line react-hooks/exhaustive-deps
   if (starter) starter.current = begin;
+  useEffect(() => { if (!newTaskAsk.pending || !info) return; newTaskAsk.pending = false; if (Date.now() - newTaskAsk.at < 15e3) begin(); }); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <IconButton icon="Compose" label="새 작업" onClick={begin} />
@@ -420,6 +434,7 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, 
       room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
       title={name || '새 작업'} sub={[aiName(ai), folder].filter(Boolean).join(' · ')}
       placeholder={`${aiName(ai)}에게 물어보기`}
+      info={[['에이전트', aiName(ai)], ['작업 폴더', cwd || '이 Mac의 기본 폴더'], ['승인 방식', '매번 묻기 · 바꾸기는 Mac에서']]}
       intro={(
         <Empty icon="Home" title={`${aiName(ai)}와 새 작업`}>
           {folder ? `내 Mac의 ‘${folder}’ 폴더에서 일해요. ` : ''}파일을 고치거나 명령을 실행하려 하면 폰으로 승인 요청이 와요.

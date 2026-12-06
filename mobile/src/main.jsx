@@ -4,6 +4,7 @@ import '@app/theme/fonts.css'; // 글꼴 Pretendard(Mac 과 공용)
 import '@app/theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(Mac 과 공용). 아래 파일보다 먼저 읽어요.
 import './mobile.css';
 import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, app/src/loading.css)
+import './ui/settingsm.css'; // 설정 화면 줄·묶음 모양
 import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이름·길이·곡선)
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -35,7 +36,7 @@ const opener = {
 const { room, push, prefs, App } = createRoom({ onPushOpen: (t) => opener.open(t) });
 push.listen().catch(() => {});
 // 브라우저에서 촬영용 임시 서버로 연 화면(scripts/ui-shot.mjs)에서만: 견본 자료를 넣을 통로. 일반 빌드에서는 BROWSER_SHOT 이 늘 false 라 이 줄은 묶음에 남지 않아요.
-if (BROWSER_SHOT) window.ohaboutShotSeed = { api: (method, path, body) => room.api(method, path, body), memoAdd: (text) => room.memoAdd(text, false) };
+if (BROWSER_SHOT) window.ohaboutShotSeed = { api: (method, path, body) => room.api(method, path, body), memoAdd: (text, pinned = false) => room.memoAdd(text, pinned === true), remote: room.remote };
 
 createRoot(document.getElementById('root')).render(
   <ErrorBoundary where="mobile" fallback="app">

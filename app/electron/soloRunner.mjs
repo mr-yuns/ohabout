@@ -7,7 +7,7 @@
 // - 채널의 내 AI 가 쓰는 세션은 홈에서 돌리지 않습니다(같은 세션을 두 곳에서 함께 쓰지 않게). 다른 앱에서 열려 있는 세션은 알 수 있을 때 한 번 묻습니다.
 // Electron 을 쓰지 않습니다(시험: test/solo.test.mjs).
 import { bindTranscript, localTranscript } from './exportScope.mjs';
-import { realpathSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { existsQuietly } from './protectedDirs.mjs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -17,6 +17,40 @@ import * as appLog from './appLog.mjs';
 import { HOME_SECRET_DIRS, folderRisk, folderRiskReal } from './ipcGuard.mjs';
 import { folderFile } from './folderFile.mjs';
 import { TERMINAL_BUSY, clipName, isSolo, isTerminalScope, newSoloKey, normSessionId, parseSolo, soloKey, soloTitle } from './soloScope.mjs';
+/**
+ * 폴더의 git 가지 이름(.git/HEAD 만 읽음, 명령을 부르지 않음). 가지가 아니거나 git 폴더가 아니면 ''.
+ * 처음 찾은 .git 에서 멈춰요: .git 이 폴더면 그 안의 HEAD, 파일이면(worktree) "gitdir: 경로"가 가리키는 폴더의 HEAD.
+ */
+export function gitBranchOf(cwd, read = (f) => readFileSync(f, 'utf8')) {
+  try {
+    let dir = String(cwd || '');
+    for (let i = 0; i < 6 && dir && dir !== '/'; i++, dir = resolve(dir, '..')) {
+      let head;
+      try {
+        const dot = read(join(dir, '.git')); // 폴더면 EISDIR 로 던져요
+        const m = /^gitdir:\s*(.+)$/m.exec(String(dot));
+        if (!m) return '';
+        head = read(join(resolve(dir, m[1].trim()), 'HEAD'));
+      } catch (e) {
+        if (e?.code === 'EISDIR') { try { head = read(join(dir, '.git', 'HEAD')); } catch { return ''; } }
+        else if (e?.code === 'ENOENT') continue;
+        else return '';
+      }
+      const ref = /^ref: refs\/heads\/(.+)$/.exec(String(head).trim());
+      return ref ? ref[1].slice(0, 80) : '';
+    }
+  } catch { /* 가지를 몰라도 화면은 그대로 */ }
+  return '';
+}
+
+/** 최근 폴더마다 보관하지 않은 작업 수. 같은 폴더를 다른 이름(심볼릭 링크·대소문자)으로 적은 것도 실제 경로로 같게 셉니다. */
+export function folderCounts(rows, folders, real = (p) => { try { return realpathSync(p); } catch { return p; } }) {
+  const cache = new Map();
+  const keyOf = (p) => { if (!cache.has(p)) cache.set(p, caseKey(real(p))); return cache.get(p); };
+  const counts = new Map();
+  for (const row of rows) if (row.cwd && !row.archived) counts.set(keyOf(row.cwd), (counts.get(keyOf(row.cwd)) || 0) + 1);
+  return Object.fromEntries(folders.map((f) => [f, counts.get(keyOf(f)) || 0]));
+}
 import { SessionSource, sessionRows, claudeHistory, codexHistory, acpRows } from './soloSessions.mjs';
 import { isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
 import { SessionContentIndex } from './sessionContent.mjs';
@@ -257,7 +291,9 @@ export class SoloRunner {
     if (!this.store) return { rows: [], errors: {}, partial: false, folders: [] };
     // 일괄 보관·삭제 중에는 디스크·app-server 를 다시 읽지 않고 읽어 둔 목록(처리한 것은 이미 빠지거나 옮겨짐)을 줍니다. 끝나면 화면이 새로 읽습니다.
     const r = !this.source ? { claude: [], codex: [], codexArchived: [], elsewhere: new Set(), errors: {}, partial: false } : (this.job || cached) ? this.source.snapshot() : await this.source.refresh({ force });
-    return { rows: this.rowsOf(r), errors: r.errors, partial: r.partial, folders: this.store.recentFolders().filter((f) => existsQuietly(f, this.exists, this.home)) }; // 켤 때 문서 폴더 등을 미리 읽어 허용 창이 뜨지 않게
+    const rows = this.rowsOf(r);
+    const folders = this.store.recentFolders().filter((f) => existsQuietly(f, this.exists, this.home)); // 켤 때 문서 폴더 등을 미리 읽어 허용 창이 뜨지 않게
+    return { rows, errors: r.errors, partial: r.partial, folders, folderCounts: folderCounts(rows, folders) };
   }
 
   async unreadRows() {
@@ -413,8 +449,9 @@ export class SoloRunner {
     const c = await this.context(key);
     const channel = c.sessionId ? this.channels().get(`${c.ai}:${c.sessionId}`) || null : null;
     const problem = this.folderProblem(c.cwd);
+    const branch = gitBranchOf(c.cwd);
     return {
-      key, ai: c.ai, name: c.name, custom: !!c.meta?.custom, has: !!c.sessionId, cwd: c.cwd, ...(c.model ? {model:c.model} : {}),
+      key, ai: c.ai, name: c.name, custom: !!c.meta?.custom, has: !!c.sessionId, cwd: c.cwd, ...(c.model ? {model:c.model} : {}), ...(branch ? { branch } : {}),
       hasLocalTranscript: !c.sessionId && this.log(key).some(e => !e.rewound && ['me', 'ai', 'error'].includes(e.type)),
       // 작업 공간 세션(channel.workspace)은 막지 않아요: 화면이 같은 작업 공간 범위(채널 번호)로 탭을 열어 이어 가요(PR 7). 옛 방 세션만 채널로 보내요.
       busy: this.orch.sessionBusyReason(key), blocked: channel && !channel.workspace ? `${channelOf(channel)} 작업 공간에서 사용 중이에요. ${thatOf(channel, '에서')} 이어 가 주세요.` : channel ? '' : problem,

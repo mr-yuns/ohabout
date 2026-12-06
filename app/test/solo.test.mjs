@@ -934,3 +934,32 @@ test('Claude·Codex 앱에서 시작해 ohabout 에서 아직 보내지 않은 �
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /await orchestrator\.solo\.keepOptions\(scope\.key, options\)/);
 });
+
+test('gitBranchOf: .git/HEAD 의 가지 이름만 읽음(위 폴더까지 거슬러 올라가고, 가지가 아니면 비움)', async () => {
+  const { gitBranchOf } = await import('../electron/soloRunner.mjs');
+  const files = { '/w/shop/.git/HEAD': 'ref: refs/heads/fix/cart-total\n', '/w/detached/.git/HEAD': '3f2a9c1\n' };
+  const read = (f) => {
+    if (f in files) return files[f];
+    if (Object.keys(files).some((k) => k.startsWith(`${f}/`))) throw Object.assign(new Error('dir'), { code: 'EISDIR' }); // .git 폴더
+    throw Object.assign(new Error('x'), { code: 'ENOENT' });
+  };
+  assert.equal(gitBranchOf('/w/shop', read), 'fix/cart-total');
+  assert.equal(gitBranchOf('/w/shop/src/payment', read), 'fix/cart-total', '하위 폴더에서도 위의 git 폴더를 찾음');
+  assert.equal(gitBranchOf('/w/detached', read), '', '가지가 아닌 커밋 상태는 비움');
+  assert.equal(gitBranchOf('/w/none', read), '');
+  assert.equal(gitBranchOf('', read), '');
+});
+
+test('gitBranchOf: worktree 의 .git 파일(gitdir:)은 가리키는 폴더의 HEAD 를 읽고, 처음 찾은 .git 에서 멈춤', async () => {
+  const { gitBranchOf } = await import('../electron/soloRunner.mjs');
+  const files = { '/main/.git/HEAD': 'ref: refs/heads/main\n', '/main/.git/worktrees/wt/HEAD': 'ref: refs/heads/redesign/x\n', '/main/wt/.git': 'gitdir: /main/.git/worktrees/wt\n', '/rel/.git': 'gitdir: g\n', '/rel/g/HEAD': 'ref: refs/heads/rel\n', '/bad/.git': 'nonsense\n', '/up/.git/HEAD': 'ref: refs/heads/up\n' };
+  const read = (f) => {
+    if (f in files) return files[f];
+    if (Object.keys(files).some((k) => k.startsWith(`${f}/`))) throw Object.assign(new Error('dir'), { code: 'EISDIR' });
+    throw Object.assign(new Error('x'), { code: 'ENOENT' });
+  };
+  assert.equal(gitBranchOf('/main/wt', read), 'redesign/x', 'worktree 는 부모 저장소(main)가 아니라 자기 가지');
+  assert.equal(gitBranchOf('/main/wt/src', read), 'redesign/x');
+  assert.equal(gitBranchOf('/rel', read), 'rel', '상대 경로 gitdir');
+  assert.equal(gitBranchOf('/bad/sub', read), '', '읽을 수 없는 .git 파일에서 멈추고 위 저장소로 올라가지 않음');
+});

@@ -19,7 +19,7 @@
 
 /* 왼쪽: 세션 목록 */
 .solo-list { position: relative; width: var(--side-w); flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line-soft); background: var(--side-bg); } /* 대화 칸(.sidebar)과 같은 너비·바탕·경계선 */
-.solo-list-head { height: 88px; flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px 10px 14px; box-sizing: border-box; } /* 대화 칸(.sidebar-top)과 같은 신호등 줄·제목 줄·여백 */
+.solo-list-head { height: 38px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 44px 0 14px; box-sizing: border-box; } /* 대화 칸(.sidebar-top)과 같은 제목 줄(오른쪽은 목록 접기 단추 자리) */
 /* 세션 목록을 접은 대화 머리 줄은 펴기 단추가 접기 단추와 같은 자리(왼쪽 끝 12px)에 오게 */
 .solo-body.list-closed .solo-head, .solo-body.list-closed .solo-blank .solo-head { padding-left: 12px; }
 .solo-list-head h2 { flex: 1; min-width: 0; display: flex; align-items: center; min-height: var(--h-sm); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); } /* 대화 칸 제목(.side-title)과 같은 크기·굵기·색·높이 */
@@ -123,6 +123,7 @@
 .solo-tag { display: inline-flex; align-items: flex-start; gap: 3px; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 0 5px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 400; line-height: 18px; }
 .solo-tag svg { flex: none; margin-top: 3.5px; } /* 여러 줄로 넘친 칩도 아이콘은 첫 줄 가운데 */
 .solo-tag > span { min-width: 0; }
+.solo-tag.folder:not(.warn), .solo-tag.home:not(.warn) { background: transparent; padding: 0; } /* 폴더 표시는 바탕 없이 [□ 폴더 이름] (시안 ag.home) */
 .solo-tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .solo-group .solo-tag { flex: none; }
 
@@ -257,7 +258,7 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 .sinfo { width: 300px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 .sinfo.sinfo-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 15; width: min(300px, 92%); box-shadow: var(--shadow-pop); }
 .side-panel.ai-panel { position: relative; }
-.side-panel .sinfo.sinfo-overlay { top: 52px; }
+.side-panel .sinfo.sinfo-overlay { top: var(--head-h); }
 /* 채널의 내 AI 창: 대화가 칸 옆에 남을 만큼 넓지 않으면(칸 300 + 대화 최소 420, AiPanel 이 폭을 재어 info-cover 를 붙임) 칸이 창 전체를 덮습니다.
    반쯤 겹치면 세션 줄·도구 줄·대화가 잘린 채 비쳐 보여서, 머리글의 세션 정보 단추로 여닫는 한 화면으로 둡니다.
    (container-type 은 쓰지 않음: 창 너비가 내용에서 정해지는 배치에서 내 AI 창이 0 으로 줄어듦) */
@@ -415,3 +416,100 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .agent-import-skeleton { padding: 4px 0; }
 /* 가져오기 줄(이름 · 폴더·시각 | 가져오기)과 같은 모양: 아이콘 칸 없이 글 두 줄과 오른쪽 짧은 덩어리 */
 .agent-import-skeleton .solo-skeleton-row { grid-template-columns: minmax(0, 1fr) 44px; padding: 0 10px; }
+
+/* ---------- 에이전트 목록 맨 위: 새 작업 갈라진 단추 · 에이전트 필터 칩 ---------- */
+.solo-new2 { flex: none; display: flex; height: 34px; margin: 0 8px 10px; border-radius: var(--r-md); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); overflow: hidden; box-shadow: var(--shadow-soft); }
+.solo-new2 > button { border: 0; background: transparent; color: inherit; display: flex; align-items: center; transition: background var(--dur-fast), transform var(--dur-press) var(--ease-soft); }
+.solo-new2 > button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.solo-new2 > button:active { transform: scale(.97); }
+.solo-new2-main { flex: 1; min-width: 0; gap: 7px; padding: 0 8px 0 9px; font-size: var(--fs-sm); text-align: left; }
+.solo-new2-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; }
+.solo-new2-text b { font-weight: 600; font-size: var(--fs-sm); }
+.solo-new2-to { min-width: 0; overflow: hidden; white-space: nowrap; color: color-mix(in srgb, var(--accent-ink) 72%, var(--sub)); font-size: var(--fs-xs); display: inline-flex; align-items: center; gap: 4px; }
+.solo-new2 .kbds { flex: none; display: inline-flex; gap: 3px; opacity: .8; }
+.solo-new2 .kbds kbd { min-width: 17px; height: 17px; padding: 0 3px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); border: 1px solid var(--accent-line); font: 500 var(--fs-xs)/15px var(--font); text-align: center; color: inherit; }
+.solo-new2-more { width: 28px; justify-content: center; border-left: 1px solid var(--accent-line) !important; flex: none; }
+.solo-strip { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 8px 6px; }
+.solo-strip-sc { flex: 1; min-width: 0; display: flex; gap: 3px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 3px 2px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.solo-strip-sc::-webkit-scrollbar { display: none; }
+.solo-chip { position: relative; flex: none; height: 28px; min-width: 28px; padding: 0 5px; border: 0; background: transparent; border-radius: var(--r-md); display: inline-flex; align-items: center; gap: 0; color: var(--sub); font-size: var(--fs-xs); transition: color var(--dur-fast), background var(--dur-fast), gap .26s var(--ease-out), padding .26s var(--ease-out); }
+.solo-chip:hover:not(.on) { background: var(--side-hover); }
+.solo-chip.dim .agent-icon { filter: grayscale(1); opacity: .55; }
+.solo-chip-nm { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; transition: max-width .3s var(--ease-out), opacity .2s; }
+.solo-chip-nm small { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.solo-chip.on { color: var(--ink); font-weight: 550; gap: 6px; padding: 0 8px 0 5px; background: var(--surface); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
+.solo-chip.on .solo-chip-nm { max-width: 150px; opacity: 1; }
+.solo-chip.all { padding: 0 9px; font-size: var(--fs-xs); }
+.solo-chip.all .solo-chip-nm { max-width: none; opacity: 1; }
+.solo-chip-st { position: absolute; left: 17px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--tray, var(--bg)); }
+.solo-all { flex: none; width: 28px; height: 28px; border-radius: var(--r-md); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--sub); }
+.solo-all:hover, .solo-all[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+
+/* ---------- 새 작업 시작 화면(아직 보내지 않은 새 탭): 맡길 일 쓰기 → 설정 칩 → 바로 하기 카드 → 최근 폴더 ---------- */
+.solo-chat.is-start > .solo-head { display: none; }
+.solo-chat.is-start { overflow-y: auto; }
+.solo-chat.is-start .ai-log-wrap { flex: none; margin: 0; border: 0; }
+.solo-chat.is-start .ai-log { overflow: visible; flex: none; height: 118px; padding-bottom: 0; } /* 대화 본문은 크기 가둠(container: size)이라 높이를 직접 줘요 */
+.solo-body .solo-chat.is-start .ai-composer-wrap, .solo-chat.is-start .ai-composer-wrap, .solo-chat.is-start .ai-start-more { width: 100%; max-width: 640px; margin: 0 auto; padding-left: 0; padding-right: 0; } /* 제목·입력칸·칩·카드가 한 기둥(640) */
+.solo-chat.is-start .ai-composer-wrap { flex: none; padding-top: 0; }
+.solo-chat.is-start .ai-composer-wrap .composer { min-height: 118px; }
+.solo-chat.is-start .ai-composer-wrap .composer textarea { min-height: 64px; }
+.ai-start-slot, .ai-start-opts { display: contents; }
+/* 모델·승인 방식 칩은 AiChat 이 입력칸 밖 이 칩 줄로 옮겨 그려요(시안 ag.new): 다른 칩과 같은 모양 */
+.ai-start-opts .ai-meter { display: contents; padding: 0; }
+.ai-start-opts .ai-meter .picker { height: 34px; padding: 0 10px; max-width: 100%; border-color: var(--line); background: var(--surface); color: var(--ink-2); font-weight: 400; }
+.ai-start-opts .ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line); }
+.solo-chat.is-start .composer-hint { flex: 1; text-align: right; color: var(--sub); font-size: var(--fs-xs); white-space: nowrap; }
+.solo-chat.is-start .composer-hint kbd { display: inline-block; min-width: 17px; height: 17px; padding: 0 3px; margin-right: 2px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); font: 500 var(--fs-xs)/15px var(--font); text-align: center; color: inherit; }
+.ai-start-hero { width: 100%; max-width: 640px; margin: 36px auto 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.ai-start-tile { flex: none; display: inline-grid; place-items: center; }
+.ai-start-hero h2 { margin: 0; font-size: var(--fs-xxl); font-weight: 600; letter-spacing: -.01em; }
+.ai-start-hero p { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--sub); }
+.ai-start-hero > div { min-width: 0; }
+.ai-start-more { padding: 0 0 28px; display: flex; flex-direction: column; gap: 14px; flex: none; }
+.ai-start-chips { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 4px; min-width: 0; }
+.ai-start-chip { height: 34px; padding: 0 10px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); font-size: var(--fs-sm); box-shadow: var(--shadow-soft); max-width: 100%; }
+.ai-start-chip:hover:not(:disabled) { background: var(--hover); }
+.ai-start-chip small { color: var(--muted); font-size: var(--fs-xs); min-width: 0; overflow: hidden; white-space: nowrap; }
+.ai-start-chip { white-space: nowrap; }
+.ai-start-chip svg:last-child { color: var(--muted); }
+.ai-start-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.ai-start-card { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-soft); min-width: 0; }
+.ai-start-card:hover:not(:disabled) { background: var(--hover-soft); }
+.ai-start-card:disabled { opacity: .6; }
+.ai-start-card-ic { color: var(--accent-ink); margin-bottom: 4px; display: inline-flex; }
+.ai-start-card b { font-weight: 600; font-size: var(--fs-sm); color: var(--ink); }
+.ai-start-card small { color: var(--sub); font-size: var(--fs-xs); line-height: 1.4; }
+.ai-start-folders { display: flex; flex-direction: column; gap: 1px; margin-top: 8px; }
+.ai-start-folders h3 { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 500; color: var(--sub); }
+.ai-start-folder { display: flex; align-items: center; gap: 10px; height: 33px; padding: 0 4px; border: 0; background: transparent; border-radius: var(--r-md); color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
+.ai-start-folder:hover:not(:disabled) { background: var(--side-hover); }
+.ai-start-folder svg { color: var(--muted); flex: none; }
+.ai-start-folder-nm { min-width: 0; overflow: hidden; white-space: nowrap; }
+.ai-start-folder > small { flex: none; white-space: nowrap; }
+.ai-start-folder-nm small { margin-left: 6px; color: var(--muted); font-size: var(--fs-xs); }
+.ai-start-folder > small { color: var(--sub); font-size: var(--fs-xs); }
+.ai-start-folder.on svg:last-child { color: var(--sub); }
+
+/* 작업 화면 머리 줄(시안 ag.session): 부제 [에이전트 · □ 폴더 · ⑂ 가지], 도구 묶음 [터미널로 보기][잠금][나누기][⋯] */
+.solo-sub { display: inline-flex; align-items: center; gap: 0; min-width: 0; }
+.solo-sub > * + *::before { content: '·'; margin: 0 6px; color: var(--muted); }
+.solo-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--sub); font-size: var(--fs-sm); white-space: nowrap; }
+.solo-branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.room-tool-group .solo-term-btn { height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 6px; }
+.room-tool-group .solo-term-btn:hover:not([aria-disabled]) { background: var(--hover); }
+.room-tool-group .solo-term-btn[aria-disabled] { color: var(--muted); cursor: not-allowed; }
+.room-tool-group .private-note.icon-btn { width: 28px; height: 28px; justify-content: center; border-radius: var(--r-sm); }
+
+/* 칩 띠 넘기기: 양 끝은 흐리고 넘길 곳이 있으면 ‹ › 단추가 떠요. 칩 위에 올리면 오른쪽 위에 + 로 바로 새 작업 */
+.solo-strip-vp { position: relative; flex: 1; min-width: 0; display: flex; }
+.solo-strip-vp > .solo-strip-sc { flex: 1; --fl: 0px; --fr: 18px; mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); scroll-behavior: smooth; }
+.solo-strip-sc.mid-l { --fl: 22px; }
+.solo-strip-sc.end { --fr: 0px; }
+.solo-snav { position: absolute; top: 3px; z-index: 2; width: 22px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-sm); background: var(--side-bg); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.solo-snav.l { left: 0; } .solo-snav.r { right: 0; }
+.solo-strip-vp:hover > .solo-snav.can, .solo-snav.can:focus-visible { opacity: 1; pointer-events: auto; }
+.solo-snav.can:hover { color: var(--ink); background: var(--side-hover); }
+.solo-agent-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; text-align: center; color: var(--sub); }
+.solo-agent-empty b { color: var(--ink); font-weight: 600; font-size: var(--fs-md); }
+.solo-agent-empty span { font-size: var(--fs-sm); }

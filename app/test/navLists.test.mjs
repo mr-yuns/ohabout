@@ -38,13 +38,13 @@ test('막대 배지: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메�
   assert.equal(roomKind({}), 'channel');
 });
 
-test('알림 단추의 수: 알림 목록에 보이는 줄과 같은 것(내 차례 + 서비스 봇 확인 필요 + 새 답글 스레드 + 새 답변 작업)', () => {
+test('알림 종 단추의 수: 알림 목록에 보이는 줄과 같은 것(내 차례 + 서비스 봇 확인 필요 + 새 답글 스레드 + 새 답변 작업)', () => {
   assert.equal(alertsCount({}), 0);
   assert.equal(alertsCount({ turn: 2, svcAsks: 1, threads: [{}, {}], agents: [{}] }), 6);
   assert.equal(alertsCount({ turn: 1, threads: null }), 1, '처음 읽는 중(null)은 0');
   // App: 막대의 수는 목록과 같은 자료(lib/useAlertSources.js)로 세요. 최근 알림의 새 알림 점은 없어요.
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /turnCount=\{alertsCount\(\{ turn: turns\.count, svcAsks: svc\.enabled \? svc\.counts\.asks : 0, threads: alertThreads\.items, agents: alertAgents \}\)\}/);
+  assert.match(app, /alertsCount=\{alertsCount\(\{ turn: turns\.count, svcAsks: svc\.enabled \? svc\.counts\.asks : 0, threads: alertThreads\.items, agents: alertAgents \}\)\}/); // 위 막대 종 단추의 배지
   assert.match(app, /threads: alertThreads, agents: alertAgents, onAgent:/);
   assert.doesNotMatch(app, /setNotices|alertsDot|noticeSeen/);
 });
@@ -139,14 +139,20 @@ test('키보드 순서(sidebarOrder)는 지금 보이는 목록의 순서: 홈·
   assert.deepEqual(sidebarOrder(rooms, { list: 'agent' }), [1, 11, 2, 3, 4, 10]);
   // 홈: 안 읽은 것 → 최근에 본 것
   assert.deepEqual(sidebarOrder(rooms, { list: 'home', recent: [4, 2, 11] }), [1, 2, 10, 4, 11]);
-  // 채널: 즐겨찾기(채널만) → 채널
+  // 채널(채널만): 별표한 채널 → 채널(다이렉트 메시지는 다이렉트 메시지 목록에)
   assert.deepEqual(sidebarOrder(rooms, { list: 'channel' }), [1, 2, 3, 4]);
+  // 접은 묶음(secFold)의 방은 건너뜀
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', secFold: { dm: true } }), [1, 2, 3, 4]); // 채널 목록에는 다이렉트 메시지 묶음이 없어 접어도 그대로
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', secFold: { ch: true } }), [1]);
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', secFold: { fav: true } }), [2, 3, 4]);
   // 다이렉트 메시지: 즐겨찾기(다이렉트 메시지만) → 다이렉트 메시지
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm' }), [11, 10]);
   // 고른 그룹: 그 목록의 종류만, 목록 순서대로
   const groups = [{ id: 'g2', name: '디자인', roomIds: [10, 4, 2] }];
-  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups, groupSel: 'g2' }), [2, 4]);
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups, groupSel: 'g2' }), [2, 4]); // 섞인 그룹도 채널 목록에서는 그 안의 채널만
+  assert.deepEqual(sidebarOrder(rooms, { list: 'channel', groups: [{ id: 'd-g1', name: '자주', roomIds: [10, 11] }], groupSel: 'd-g1' }), [1, 2, 3, 4]); // 다이렉트 메시지만 든 그룹은 채널 목록 칩에 없어 전체 순서
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm', groups, groupSel: 'g2' }), [10]);
+  assert.deepEqual(sidebarOrder(rooms, { list: 'dm', secFold: { dm: true } }), [11]); // 다이렉트 메시지 목록도 접은 묶음을 건너뜀
   assert.deepEqual(sidebarOrder(rooms, { list: 'dm', groups, groupSel: 'gone' }), [11, 10]);
   // 전체 워크스페이스: 채널은 워크스페이스 묶음 순서, 접은 묶음은 뺌
   const spaces = [{ id: 1, isDefault: true, name: '전체' }, { id: 2, name: 'A' }, { id: 3, name: 'B' }];

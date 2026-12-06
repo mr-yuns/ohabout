@@ -117,7 +117,8 @@ test('8 검색: 같은 범위의 앞 결과는 새 결과를 기다리는 동안
   assert.match(s, /\.\.\.selectableHits\.map\(/);
   assert.match(s, /disabled=\{pending\} aria-selected=\{!pending && pick === i\}/);
   // 2026-11 불러오기 표시 통일: 검색 중은 작은 스피너 + "검색하는 중"(300ms 뒤에 보임, LoadingText)
-  assert.match(s, /searching \|\| pending \|\| \(rootId && connected && !prepared\) \? <LoadingText text="검색하는 중" \/>/);
+  assert.match(s, /const loadingNow = searching \|\| pending \|\| \(rootId && connected && !prepared\);/);
+  assert.match(s, /searchable && loadingNow && items\.length === acts\.length[^\n]*<LoadingText text="검색하는 중" \/>/);
 });
 
 test('9 개선 요청: 상세를 열면 제목에, 목록으로 돌아오면 보던 줄에 포커스 · 북마크: 해제하면 다음(없으면 이전) 줄로', () => {

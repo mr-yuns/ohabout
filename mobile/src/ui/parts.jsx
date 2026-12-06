@@ -41,12 +41,31 @@ export function HeaderStatus() {
  * @param {{ title: React.ReactNode, sub?: React.ReactNode, onBack?: Function, right?: React.ReactNode, lead?: React.ReactNode }} p
  */
 // wide: 제목을 뒤로 단추 바로 옆까지 넓힘(대화방처럼 긴 이름). 실기기 WebKit 에서 '.room-screen .bar' 규칙이 새로 그린 머리줄에 걸리지 않아 요소에 직접 클래스를 둠
-export function Header({ title, sub, onBack, right, lead, wide = false, titleRef }) {
+export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0 }) {
+  // 머리줄은 맨 위에서는 화면 바탕(번지는 빛)과 하나로 보이고, 목록이 밀려 올라와 겹치면 반투명 재질과 가는 선이 생겨요.
+  // 같은 화면의 .scroll 을 찾지 못하면(스크롤 영역이 다른 모양) 늘 재질을 둬서 글자가 겹쳐 읽기 어렵지 않게 해요.
+  const ref = useRef(null);
+  const [solid, setSolid] = useState(false);
+  const bound = useRef(null);
+  // 화면이 다시 그려져 스크롤 칸이 바뀌면 새 칸을 다시 찾아 붙여요(매번 같은 칸이면 그대로).
+  useEffect(() => {
+    const screen = ref.current?.closest('.screen');
+    const scroll = screen && [...screen.children].find((el) => el.classList.contains('scroll'));
+    if (scroll === bound.current?.el) return;
+    bound.current?.off();
+    bound.current = null;
+    if (!scroll) { setSolid(true); return; }
+    const check = () => setSolid(scroll.scrollTop > 4);
+    check();
+    scroll.addEventListener('scroll', check, { passive: true });
+    bound.current = { el: scroll, off: () => scroll.removeEventListener('scroll', check) };
+  });
+  useEffect(() => () => bound.current?.off(), []);
   return (
     <>
-      <header className={`bar${wide ? ' bar-wide' : ''}`}>
+      <header ref={ref} className={`bar${wide ? ' bar-wide' : ''}${solid ? ' solid' : ''}`}>
         <div className="bar-side">
-          {onBack ? <IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} /> : lead}
+          {onBack ? <><IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} />{backBadge > 0 ? <span className="bar-back-n" aria-label={`다른 곳의 안 읽은 글 ${backBadge}개`}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
         </div>
         <div className="bar-title">
           <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
@@ -162,7 +181,7 @@ export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, ch
   const cls = `avatar ${size} tone-${t}${ai ? ' ai' : ''}${channel ? ' channel' : ''}${src ? ' photo' : ''}`;
   return (
     <span className={cls} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'}>
-      {src ? <img src={src} alt="" /> : ai ? '봇' : channel ? <span className="avatar-hash">#</span> : letter || initial(name)}
+      {src ? <img src={src} alt="" /> : ai ? '봇' : letter || initial(name)}
     </span>
   );
 }
@@ -203,7 +222,7 @@ export function NavRow({ icon, tone = 'accent', title, sub, value, onClick, badg
         {sub ? <span className="nav-sub">{sub}</span> : null}
       </span>
       {value ? <span className="nav-value">{value}</span> : null}
-      <Badge n={badge} tone="danger" />
+      <Badge n={badge} tone="accent" />
       {chevron && !danger ? <Icon.Right size={16} className="nav-chev" /> : null}
     </button>
   );
@@ -248,13 +267,24 @@ export function Field({ label, children, hint }) {
 
 // ---------- 빈 화면·불러오는 중·오류
 
-export function Empty({ icon = 'Chat', title, children, action }) {
+// 빈 화면 한 가지 모양: 아이콘 32, 제목(끝 마침표 없음), 한 줄 설명, 주 단추 1 + 보조 단추 1(선택).
+// 설명은 children(또는 desc), 단추는 action(직접 그림) 또는 primary·secondary({ label, onClick }).
+export function Empty({ icon = 'Chat', title, children, desc, action, primary, secondary }) {
   const Glyph = Icon[icon] || Icon.Chat;
+  const ttl = title ? String(title).replace(/[.。]\s*$/, '') : '';
+  const btn = (b, cls) => {
+    if (!b) return null;
+    const { label, className: extra, ...rest } = b;
+    return <button key={cls} type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
+  };
+  const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
+  const text = children || desc;
   return (
     <div className="empty">
-      <span className="empty-icon" aria-hidden="true"><Glyph size={28} /></span>
-      {title ? <p className="empty-title">{title}</p> : null}
-      {children ? <p className="empty-text">{children}</p> : null}
+      <span className="empty-icon" aria-hidden="true"><Glyph size={32} /></span>
+      {ttl ? <h2 className="empty-title">{ttl}</h2> : null}
+      {text ? <p className="empty-text">{text}</p> : null}
+      {acts.length ? <div className="empty-actions">{acts}</div> : null}
       {action || null}
     </div>
   );
@@ -263,8 +293,8 @@ export function Empty({ icon = 'Chat', title, children, action }) {
 export function ErrorState({ text, onRetry }) {
   return (
     <div className="empty error-state" role="alert">
-      <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={28} /></span>
-      <p className="empty-title">불러오지 못했어요</p>
+      <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={32} /></span>
+      <h2 className="empty-title">불러오지 못했어요</h2>
       <p className="empty-text">{text}</p>
       {onRetry ? <button type="button" className="btn small" onClick={onRetry}><Icon.Refresh size={16} /> 다시 시도</button> : null}
     </div>
@@ -473,10 +503,11 @@ export function useToast() {
     <div key={toast.at} className={`toast ${toast.tone || ''}${leaving ? ' leaving' : ''}`} role="status" onClick={dismiss}>
       {toast.tone === 'bad' ? <Icon.Info size={18} /> : toast.tone === 'info' ? <Icon.Bell size={18} /> : <Icon.Check size={18} />}
       <span>{toast.text}</span>
+      {toast.action ? <button type="button" className="toast-action" onClick={(e) => { e.stopPropagation(); toast.action.onClick(); dismiss(); }}>{toast.action.label}</button> : null}
     </div>
   ) : null;
   // 띄우는 함수는 늘 같은 함수입니다(효과의 의존값으로 써도 그릴 때마다 다시 돌지 않게).
-  const show = useCallback((text, tone = '', ms) => setToast({ text, tone, ms, at: Date.now() }), []);
+  const show = useCallback((text, tone = '', ms, action = null) => setToast({ text, tone, ms: action && !ms ? 5000 : ms, action, at: Date.now() }), []);
   return [node, show];
 }
 

@@ -45,7 +45,7 @@ test('2 별도 창은 자기 대화만 엶(보관한 대화여도 다른 대화�
 });
 
 test('3 별도 창의 ⌘N·⌘⇧H 는 주 창에서 하고, 별도 창에서 만든 대화는 주 창에서 엶', () => {
-  assert.match(main, /const MAIN_ONLY_COMMANDS = new Set\(\['home', 'newRoom', 'newDm'\]\);/);
+  assert.match(main, /const MAIN_ONLY_COMMANDS = new Set\(\['home', 'newRoom', 'newDm', 'replaySetup'\]\);/);
   assert.match(main, /if \(MAIN_ONLY_COMMANDS\.has\(payload\) && focused && !focused\.isDestroyed\(\) && windowRoom\(focused\.webContents\)\) \{\n\s+showPrimaryWindow\(\);\n\s+primaryNavigation\.send\(channel, payload\);\n\s+return;\n\s+\}/);
   assert.match(app, /if \(config\.windowRoomId\) window\.room\.openInMain\(s\.room\.id\)\.catch\(\(e\) => notify\(e\.message, null, 'error'\)\);\n\s+else openRoom\(s\.room\.id\);/);
 });
@@ -137,7 +137,7 @@ test('7 앱 관리자 화면은 회사 공간의 이름과 관리자 지정 기�
   const settings = read('src/dialogs/Settings.jsx');
   const userSettings = settings.slice(settings.indexOf('function Users('), settings.indexOf('function Org('));
   assert.doesNotMatch(userSettings, /\/api\/admin\/spaces|워크스페이스 관리자|팀 워크스페이스/);
-  assert.match(userSettings, /사용을 중지할까요\? 바로 로그아웃돼요/);
+  assert.match(userSettings, /사용을 중지할까요\?\\n바로 로그아웃돼요/);
   assert.match(settings, /'GET', '\/api\/org\/spaces'/);
 });
 
@@ -159,10 +159,10 @@ test('10 별도 창의 ⌘\\ 는 주 창의 사이드바 숨김 설정을 바꾸
 
 test('10 긴 워크스페이스 이름은 말줄임과 title, 구성원 수는 사용 중지된 사람을 세지 않음', () => {
   const sw = read('src/components/SpaceSwitcher.jsx');
-  assert.match(sw, /<span className="space-menu-name" [^>]*title=\{s\.name\}>\{s\.name\}<\/span><span className="mi-sub">\{s\.memberCount\}명<\/span>/);
+  assert.match(sw, /<span className="mi-name space-menu-name" style=\{\{ paddingInlineStart: `\$\{depth \* 14\}px` \}\}>\{s\.name\}<\/span>/);
+  assert.match(read('src/lib/spaceMenu.js'), /\[`\$\{space\.memberCount\}명`, badge\.waiting > 0 && `판정 \$\{badge\.waiting\}`/);
   const css = read('src/spaces.css');
-  assert.match(css, /\.space-menu-name \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  assert.match(css, /\.space-menu-name \+ \.mi-sub \{ flex: none; \}/);
+  assert.match(css, /\.space-menu-name \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
   assert.equal(activeCount([{ userId: 1 }, { userId: 2, disabled: true }, { userId: 3 }]), 2);
   assert.equal(activeCount(null), 0);
   assert.match(read('src/components/Members.jsx'), /구성원 \{activeCount\(members\)\}명/);

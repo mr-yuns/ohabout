@@ -7,14 +7,23 @@ import { acceptChange, dirtyMap, isDefaultSetting, mergeSetting, pairedSettings,
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('키는 favoritePeople · chatGroups · theme · gameReferee · bot 뿐이고(labsWork 는 정식 기능이 되어 없어짐), 값은 같은 규칙으로 정리', () => {
+test('키는 favoritePeople · chatGroups · theme · gameReferee · bot · onboarding 뿐이고(labsWork 는 정식 기능이 되어 없어짐), 값은 같은 규칙으로 정리', () => {
   // theme: 2026-11 디자인 원칙(docs/design/principles.md 2장)의 밝기·강조색. Mac·폰이 함께 씁니다.
   // gameReferee: 옛 앱의 "다른 사람이 내 AI를 게임 심판으로 쓰기". 새 앱은 bot.others 를 쓰고 두 키를 함께 맞춰요(옛 앱 호환).
   // bot: 사람의 봇 설정. others 는 "다른 사람이 내 봇 부르기"의 기본값(docs/features.md "봇")
-  assert.deepEqual(SETTING_KEYS, ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot']);
-  assert.deepEqual(cleanSetting('bot', { others: 'off', extra: 1 }).value, { others: 'off', platform: '' });
-  assert.deepEqual(cleanSetting('bot', { others: 'everyone' }).value, { others: 'members', platform: '' });
-  assert.deepEqual(cleanSetting('bot', {}).value, { others: 'members', platform: '' });
+  assert.deepEqual(SETTING_KEYS, ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding']);
+  // onboarding: 처음 설정 진행(계정 단위). 모르는 값은 "시작하지 않음", 시각은 ISO 모양만
+  assert.deepEqual(cleanSetting('onboarding', { v: 9, profile: true, look: 'yes', done: true, at: '2026-12-06T01:02:03.000Z', extra: 1 }).value, { v: 1, profile: true, look: false, done: true, at: '2026-12-06T01:02:03.000Z' });
+  assert.deepEqual(cleanSetting('onboarding', { at: '어제' }).value, { v: 1, profile: false, look: false, done: false, at: '' });
+  assert.equal(cleanSetting('onboarding', 'done').ok, false);
+  assert.equal(cleanSetting('onboarding', [true]).ok, false);
+  assert.equal(isDefaultSetting('onboarding', { profile: false, look: false, done: false }), true);
+  assert.equal(isDefaultSetting('onboarding', { done: true }), false);
+  // 합치기: 어느 기기에서든 마친 단계는 마친 것으로
+  assert.deepEqual(mergeSetting('onboarding', { profile: true, at: '2026-12-06T01:00:00.000Z' }, { look: true, done: true, at: '2026-12-06T02:00:00.000Z' }), { v: 1, profile: true, look: true, done: true, at: '2026-12-06T02:00:00.000Z' });
+  assert.deepEqual(cleanSetting('bot', { others: 'off', extra: 1 }).value, { others: 'off', platform: '', chain: true });
+  assert.deepEqual(cleanSetting('bot', { others: 'everyone' }).value, { others: 'members', platform: '', chain: true });
+  assert.deepEqual(cleanSetting('bot', {}).value, { others: 'members', platform: '', chain: true });
   assert.equal(cleanSetting('bot', 'off').ok, false);
   assert.equal(cleanSetting('bot', ['off']).ok, false);
   // 마무리 단계: 시간당 판정 한도(hourly, 60·120·300 가운데, 기본 120)가 더해져 정리한 값에 늘 hourly 가 붙어요.
@@ -144,29 +153,29 @@ test('봇 설정: 기본값·합치기(한 값이라 기기 값이 이김)·옛 
   assert.equal(isDefaultSetting('bot', { others: 'members' }), true);
   assert.equal(isDefaultSetting('bot', undefined), true);
   assert.equal(isDefaultSetting('bot', { others: 'off' }), false);
-  assert.deepEqual(mergeSetting('bot', { others: 'members' }, { others: 'off' }), { others: 'off', platform: '' });
-  assert.deepEqual(mergeSetting('bot', 'bad', 'bad'), { others: 'members', platform: '' });
+  assert.deepEqual(mergeSetting('bot', { others: 'members' }, { others: 'off' }), { others: 'off', platform: '', chain: true });
+  assert.deepEqual(mergeSetting('bot', 'bad', 'bad'), { others: 'members', platform: '', chain: true });
   // 옮기기: 서버에 bot 이 없는 옛 사용자는 gameReferee.allow 를 이어받아 적용하고 서버에도 한 번 올려요. 꺼져 있었으면 한 번 알려요.
   const off = planSync({ server: { gameReferee: { value: { allow: false, hourly: 300 }, updatedAt: 'a' } }, local: {} });
-  assert.deepEqual(off.apply.bot, { others: 'off', platform: '' });
-  assert.deepEqual(off.upload, { bot: { others: 'off', platform: '' } });
+  assert.deepEqual(off.apply.bot, { others: 'off', platform: '', chain: true });
+  assert.deepEqual(off.upload, { bot: { others: 'off', platform: '', chain: true } });
   assert.deepEqual(off.notices, ['botOthersOff']);
   const on = planSync({ server: { gameReferee: { value: { allow: true, hourly: 120 }, updatedAt: 'a' } }, local: {} });
-  assert.deepEqual(on.upload, { bot: { others: 'members', platform: '' } });
+  assert.deepEqual(on.upload, { bot: { others: 'members', platform: '', chain: true } });
   assert.deepEqual(on.notices, []);
   // 서버에 bot 이 이미 있으면 옮기지 않고 서버 값을 따라요
   const done = planSync({ server: { gameReferee: { value: { allow: false }, updatedAt: 'a' }, bot: { value: { others: 'members' }, updatedAt: 'b' } }, local: {} });
-  assert.deepEqual(done.apply.bot, { others: 'members', platform: '' });
+  assert.deepEqual(done.apply.bot, { others: 'members', platform: '', chain: true });
   assert.deepEqual(done.upload, {});
   // 이 기기에서 바꿔 두고 올리지 못한 봇 설정이 있으면 그 값이 이겨요(옛 값으로 덮지 않음)
   const mine = planSync({ server: { gameReferee: { value: { allow: false }, updatedAt: 'a' } }, local: { bot: { others: 'members' } }, dirty: { bot: '' } });
-  assert.deepEqual(mine.upload, { bot: { others: 'members', platform: '' } });
+  assert.deepEqual(mine.upload, { bot: { others: 'members', platform: '', chain: true } });
   assert.deepEqual(mine.notices, []);
   // 두 키 함께 맞추기: 시간당 값은 그대로 두고 허용만, 이미 같으면 아무것도 하지 않아요
   assert.deepEqual(pairedSettings('bot', { others: 'off' }, { gameReferee: { allow: true, hourly: 300 } }), { gameReferee: { allow: false, hourly: 300 } });
   assert.deepEqual(pairedSettings('bot', { others: 'off' }, { gameReferee: { allow: false, hourly: 300 } }), {});
   assert.deepEqual(pairedSettings('bot', { others: 'members' }, {}), { gameReferee: { allow: true, hourly: 120 } });
-  assert.deepEqual(pairedSettings('gameReferee', { allow: false }, { bot: { others: 'members' } }), { bot: { others: 'off', platform: '' } });
+  assert.deepEqual(pairedSettings('gameReferee', { allow: false }, { bot: { others: 'members' } }), { bot: { others: 'off', platform: '', chain: true } });
   assert.deepEqual(pairedSettings('gameReferee', { allow: true }, { bot: { others: 'members' } }), {});
   assert.deepEqual(pairedSettings('theme', { mode: 'dark' }, {}), {});
 });
@@ -181,10 +190,10 @@ test('"다른 사람이 내 봇 부르기"의 실제 값: 대화 값 → bot.oth
 });
 
 test('봇 기본 플랫폼(bot.platform, 2단계): 정리·기본값 판단·합치기에서 함께 다니고, 옛 gameReferee 를 바꿔도 지워지지 않아요', () => {
-  assert.deepEqual(cleanSetting('bot', { others: 'off', platform: 'kiro' }).value, { others: 'off', platform: 'kiro' });
-  assert.deepEqual(cleanSetting('bot', { platform: 'Bad Id' }).value, { others: 'members', platform: '' });
+  assert.deepEqual(cleanSetting('bot', { others: 'off', platform: 'kiro' }).value, { others: 'off', platform: 'kiro', chain: true });
+  assert.deepEqual(cleanSetting('bot', { platform: 'Bad Id' }).value, { others: 'members', platform: '', chain: true });
   assert.deepEqual(cleanSetting('bot', { platform: 'constructor' }).value.platform, '');
   assert.equal(isDefaultSetting('bot', { others: 'members', platform: 'claude' }), false, '플랫폼을 고르면 올릴 값');
-  assert.deepEqual(pairedSettings('gameReferee', { allow: false }, { bot: { others: 'members', platform: 'kiro' } }), { bot: { others: 'off', platform: 'kiro' } });
-  assert.deepEqual(mergeSetting('bot', { others: 'members', platform: 'kiro' }, { others: 'off', platform: 'kiro' }), { others: 'off', platform: 'kiro' });
+  assert.deepEqual(pairedSettings('gameReferee', { allow: false }, { bot: { others: 'members', platform: 'kiro' } }), { bot: { others: 'off', platform: 'kiro', chain: true } });
+  assert.deepEqual(mergeSetting('bot', { others: 'members', platform: 'kiro' }, { others: 'off', platform: 'kiro' }), { others: 'off', platform: 'kiro', chain: true });
 });

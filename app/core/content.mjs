@@ -65,7 +65,7 @@ const MESSAGE_FIELDS = ['kind', 'asAi', 'files', 'parentId', 'threadId', 'target
 // botHandoff(넘기기 카드)는 아래에서 따로 다뤄요: 제목·요약은 잠긴 덩어리(handoff)에만, 서버로는 상태 { state:'ask', open? }만 가요.
 // svcMentions·svcBot·svcAskedBy: 서비스 봇 부르기와 봇 결과 글 표지(서버가 확인하는 번호만, server/src/svcBots.js)
 const MESSAGE_META_FIELDS = ['replyTo', 'decisionMessageId', 'error', 'shared', 'needsDecision', 'dueAt', 'decisionKind', 'redraft', 'mentionAll', 'questionChanged', 'botRequestBy', 'botHop', 'botHandoffOf',
-  'svcMentions', 'svcBot', 'svcAskedBy'];
+  'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles', 'draftId']; // fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만), draftId: 판정 요청이 달린 봇 답 글 번호(서버가 정함)
 // 서버가 준 meta 가운데 내용이 들어갈 수 있는 칸. 풀기 전에 지워, 잠긴 덩어리에서 나온 값만 화면·찾기·AI 로 가게 합니다.
 const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder'];
 // 서비스 봇 글의 봇 이름 칸(core/botName.mjs svcNameField 와 같은 규칙. 이 파일은 server/test/support 에 사본이 있어 다른 핵심 모듈을 더 들이지 않아요)
@@ -119,7 +119,7 @@ const PLAIN_BODY = [
   // 외부 연결(server/src/svcConnect.js, PR 8): 봇마다 연결 켜기·끄기, 외부 계정 잇기, 목록 밖 요청에 답하기, 공개 주소 확인은 평문(번호·상태·외부 계정 번호)이에요.
   // 원본에 답(reply)의 본문은 서버가 외부(GitHub·Slack 등)에 쓰는 글이라 평문으로 보내고, 서버는 메모리에서만 다뤄요(설계안 4.4·공급자별 정리 표).
   ['PUT', `/api/svc-bots/${ID}/connectors/[a-z][a-z0-9-]{1,20}`], ['POST', '/api/svc-connect/identities'], ['POST', '/api/svc-connect/server/check'],
-  ['POST', '/api/svc-bots/ext-asks/[A-Za-z0-9_-]{22}'], ['POST', `/api/svc-bots/runs/${ID}/reply`],
+  ['POST', '/api/svc-bots/ext-asks/[A-Za-z0-9_-]{22}'], ['POST', `/api/svc-bots/${ID}/ext-allow/remove`], ['POST', `/api/svc-bots/runs/${ID}/reply`],
   // GitHub 앱 연결(server/src/connectors/github.js, PR 9): 앱 만들기·손 입력(관리자가 GitHub 에서 받은 앱 번호·개인 키·웹훅 비밀값을 서버가 받아
   // 서버 보관 열쇠로 잠가 둠), 설치·계정 잇기 시작(봇 번호만)은 서버가 알아야 하는 평문이에요.
   ['POST', '/api/svc-connect/github/(?:manifest|app|app/key|app/webhook-secret|link|install)'],

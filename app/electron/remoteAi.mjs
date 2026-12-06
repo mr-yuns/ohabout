@@ -9,16 +9,20 @@
 //   · 요청 종류는 정해 둔 것(OPS)만 받습니다. 설정·보안·폴더 권한을 바꾸는 요청은 없습니다. 폴더는 Mac 에서 이미 확인한 것만 씁니다(실행부 deps 가 확인).
 //   · 앱 기록(appLog)에는 요청 종류만 남기고 내용은 남기지 않습니다.
 //   · 받은 요청은 방향(폰 → Mac)·시각(±5분)·번호(처음 보는 것)를 확인한 것만 처리합니다.
+//   · 요청에는 보낸 기기의 서명이 있어야 합니다(core/remote.mjs sealSigned·openSigned). 내 계정의 서명 열쇠로 만든 서명만 받고, 받는 기기(to)가 이 Mac 이어야 합니다.
+//     서명이 없는 요청(옛 폰)은 기본으로 거절하고 폰에 "폰 앱을 업데이트해 주세요"(code: phone_update)를 돌려줍니다(requireSigned: false 면 옛 폰도 받음).
+//     서명이 있는데 맞지 않으면 아무 답 없이 버립니다. Mac 이 보내는 결과·이벤트에도 서명을 붙여 새 폰이 출처를 확인합니다.
 // Electron 을 쓰지 않습니다(시험: test/remoteAi.test.mjs). 실제 실행은 main.mjs 가 넘기는 deps 가 합니다.
 import { isChatPlatform } from './agentPlatforms.mjs';
 import { changedFiles, entryParts, nestParts, runSummary } from '../src/lib/aiParts.js';
-import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { thisRoom } from '../core/roomTerms.mjs';
+import { askRequest } from './ipcGuard.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep'];
+export const REMOTE_OPS = ['info', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -210,18 +214,39 @@ function slimPage(entries) {
   return list.map((e) => slimEntry(e, cap));
 }
 
+// AI에게 묻기(폰): 이벤트·찾기 결과를 폰용으로 줄여요. 폰은 답 글과 참고한 곳(방·글 번호는 Mac 이 넘긴 글 가운데서만 옴)만 받아요.
+const askRefs = (refs) => (Array.isArray(refs) ? refs : []).slice(0, 5).map((r) => ({
+  id: Number(r?.id) || 0, roomId: Number(r?.roomId) || 0, threadId: Number.isSafeInteger(r?.threadId) ? r.threadId : null,
+  roomTitle: str(r?.roomTitle, 120), authorName: str(r?.authorName, 80), createdAt: str(r?.createdAt, 40), preview: str(r?.preview, 120),
+})).filter((r) => r.id > 0 && r.roomId > 0);
+export function slimAsk(payload) {
+  const id = str(payload?.id, 64);
+  if (payload?.state === 'answer') return { id, state: 'answer', text: str(payload.text, 6000), refs: askRefs(payload.refs), sent: Number(payload.sent) || 0, scope: payload.scope === 'all' ? 'all' : 'space' };
+  return { id, state: 'error', code: str(payload?.code, 40) || 'error', message: str(payload?.message, 300) };
+}
+// 메시지 찾기 결과 한 줄(미리보기·방·시각만). 글 전문은 보내지 않아요.
+export function slimHit(h) {
+  if (!h || !Number.isSafeInteger(h.id) || !Number.isSafeInteger(h.roomId)) return null;
+  return { id: h.id, roomId: h.roomId, threadId: Number.isSafeInteger(h.threadId) ? h.threadId : null, roomTitle: str(h.roomTitle, 120), authorName: str(h.authorName, 80), createdAt: str(h.createdAt, 40), preview: str(h.body, 200) };
+}
+const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
+const ASK_FIND_MAX = 20;
+
 export class RemoteAi {
   /**
    * @param {object} o
    * @param {(msg: object) => void} o.send 방 서버 소켓으로 보내기
-   * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array}|null)} o.me 내 열쇠(잠겨 있으면 null)
+   * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array, signPublicKey:string, signKey:Uint8Array}|null)} o.me 내 열쇠(잠겨 있으면 null)
+   * @param {() => string} o.device 이 Mac 의 기기 번호(요청의 받는 기기와 견줌) @param {boolean} [o.requireSigned] 서명 없는 요청 거절(기본 true)
    * @param {() => ({remoteAi:boolean, remoteApprovals:boolean})} o.prefs 두 스위치
    * @param {object} o.deps 실제 실행(main.mjs): info·soloList·soloHistory·soloRecent·soloStart·soloSend·soloStop·roomAsk·roomLog·roomStop·
    *   liveSnapshot·activity·approvalItems·approvalItem·respondApproval
    */
-  constructor({ send, me, prefs, deps, log = appLog, now = Date.now, flushMs = FLUSH_MS, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) } }) {
+  constructor({ send, me, prefs, deps, device = () => '', requireSigned = true, log = appLog, now = Date.now, flushMs = FLUSH_MS, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) } }) {
     this.sendFn = send;
     this.meFn = me;
+    this.deviceFn = device;
+    this.requireSigned = requireSigned;
     this.prefsFn = prefs;
     this.deps = deps;
     this.log = log;
@@ -256,11 +281,12 @@ export class RemoteAi {
   emitTo(sid, value) {
     const me = this.meFn();
     if (!me) return false;
-    let sealed = sealToSelf(value, me, { dir: REMOTE_DIR.toPhone, at: this.now() });
+    const seal = (v) => sealSigned(v, me, { dir: REMOTE_DIR.toPhone, from: this.deviceFn(), at: this.now() });
+    let sealed = seal(value);
     if (sealed.body.length > REMOTE_BODY_MAX) {
       this.log.warn('remote', `원격 응답이 너무 커서 보내지 않았어요: ${value?.ev || value?.t || ''}`);
       if (value?.t !== 'result') return false;
-      sealed = sealToSelf({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: '내용이 너무 커서 폰으로 보내지 못했어요.' } }, me, { dir: REMOTE_DIR.toPhone, at: this.now() });
+      sealed = seal({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: '내용이 너무 커서 폰으로 보내지 못했어요.' } });
     }
     this.sendFn({ type: 'remote', id: sealed.id, ...(sid ? { toSid: sid } : {}), body: sealed.body });
     return true;
@@ -315,18 +341,33 @@ export class RemoteAi {
     if (msg?.type !== 'remote') return false;
     const me = this.meFn();
     if (!me || !isRemoteId(msg.id)) return true;
-    let req;
+    let opened;
     try {
-      req = openFromSelf(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toMac, now: this.now() }).value;
+      opened = openSigned(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toMac, now: this.now() });
     } catch (e) {
       this.log.warn('remote', `원격 요청을 풀지 못했어요(${e?.code || 'error'})`);
       return true;
     }
+    const req = opened.value;
     if (!this.replay.accept(msg.id)) {
       this.log.warn('remote', '같은 원격 요청이 다시 와서 버렸어요');
       return true;
     }
-    const from = typeof msg.fromSid === 'string' && SID.test(msg.fromSid) ? msg.fromSid : null;
+    const sender = typeof msg.fromSid === 'string' && SID.test(msg.fromSid) ? msg.fromSid : null;
+    if (opened.signed) {
+      // 받는 기기가 이 Mac 이어야 합니다. 비어 있는 것은 처음 이 Mac 의 기기 번호를 알아내는 'info' 만 받습니다.
+      const mine = String(this.deviceFn() || '');
+      if (!(opened.to === mine || (opened.to === '' && req?.op === 'info'))) {
+        this.log.warn('remote', '다른 기기로 보낸 원격 요청이라 거절했어요');
+        this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'mac_changed', message: '다른 Mac으로 보낸 요청이에요. 다시 시도해 주세요.' } });
+        return true;
+      }
+    } else if (this.requireSigned) {
+      this.log.warn('remote', '서명 없는 원격 요청을 거절했어요(옛 폰)');
+      this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'phone_update', message: '폰 앱을 업데이트해 주세요.' } });
+      return true;
+    }
+    const from = sender;
     const op = req && typeof req.op === 'string' && OPS.has(req.op) ? req.op : '';
     this.log.info('remote', `원격 요청: ${op || '모르는 종류'}`);
     let reply;
@@ -458,6 +499,35 @@ export class RemoteAi {
         if (from) this.wsAware.add(from);
         const r = await d.wsSetPlatform(roomId, a.platform);
         return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
+      }
+      // AI에게 묻기(폰, docs/remote-ai.md): 화면의 묻기와 같은 길(main.mjs startAsk). 폰이 보낸 값은 askRequest 가 질문·워크스페이스·앞선 쌍만 남기고 걸러요
+      // (방·글 번호·발췌·한도는 폰이 정하지 못함). 켜짐·처음 안내 확인·에이전트·동시 2개는 Mac 이 다시 봐요. 답은 이 요청을 보낸 폰 하나에만 이벤트(ask)로 가요.
+      case 'ask.status': {
+        const st = (await d.askStatus()) || {};
+        const ag = st.agent && typeof st.agent === 'object' ? { id: str(st.agent.id, 40), name: str(st.agent.name, 60), maker: str(st.agent.maker, 40) } : null;
+        return { enabled: st.enabled !== false, noticed: !!st.noticed, agent: ag, acpOnly: !!st.acpOnly };
+      }
+      case 'ask.start': {
+        if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');
+        let req;
+        try { req = askRequest(a); } catch (e) { throw refuse('bad_request', String(e?.message || '물어볼 내용을 확인해 주세요.')); }
+        let started;
+        try {
+          started = await d.askStart(req, (payload) => { if (this.prefs().remoteAi) this.event(from, 'ask', slimAsk(payload)); }, from);
+        } catch (e) {
+          if (ASK_CODES.has(e?.code)) throw refuse(e.code, String(e.message || '').slice(0, 300));
+          throw refuse('failed', '묻지 못했어요.');
+        }
+        return { id: str(started?.id, 64), agent: started?.agent ? { id: str(started.agent.id, 40), name: str(started.agent.name, 60), maker: str(started.agent.maker, 40) } : null };
+      }
+      case 'ask.stop': return { stopped: !!from && !!(await d.askStop(a.id, from)) };
+      case 'ask.find': {
+        if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');
+        const q = typeof a.query === 'string' ? a.query.trim() : '';
+        if (!q || q.length > 200) throw refuse('bad_request', '찾을 말이 맞지 않아요.');
+        if (a.spaceId !== undefined && a.spaceId !== null && (!Number.isSafeInteger(a.spaceId) || a.spaceId <= 0)) throw refuse('bad_request', '워크스페이스 번호가 맞지 않아요.');
+        const hits = (await d.askFind(q, a.spaceId ?? null)) || [];
+        return { hits: hits.map(slimHit).filter(Boolean).slice(0, ASK_FIND_MAX) };
       }
       case 'unwatch': {
         const scope = a.scope?.kind === 'room' ? roomArg(a.scope.roomId) : soloKeyArg(a.scope?.key);
@@ -622,7 +692,7 @@ export class RemoteAi {
     this.lastPrefs = p;
     if (before && before.remoteAi === p.remoteAi && before.remoteApprovals === p.remoteApprovals) return;
     this.event(null, 'settings', p);
-    if (!p.remoteAi) { this.watchers.clear(); return; }
+    if (!p.remoteAi) { this.watchers.clear(); this.deps.askAbort?.(); return; }
     if (!before || before.remoteApprovals !== p.remoteApprovals) for (const item of this.deps.approvalItems() || []) this.approval(item, true);
   }
 

@@ -762,3 +762,88 @@ test('서비스 봇 확인 대기: 실행 Mac 이 needs_owner 로 알리면 주�
     void phone;
   } finally { await t.stop(); }
 });
+
+test('알림 방식 세 가지(모든 글·멘션만·알림 끔): 저장·옛 앱 호환·남의 설정 못 바꿈·폰 알림 거르기', async () => {
+  const f = fakePush();
+  const t = await setup([['a', '가온'], ['b', '나래'], ['c', '다온']], { push: f.senders });
+  try {
+    const { call, P, raw } = t;
+    const phone = await t.phone('b', 'ios');
+    await t.prefs(phone, { scope: 'all' });
+    const r = await room(t, 'a', ['b', 'c']);
+    await settle();
+    f.sent.length = 0;
+    const kinds = async (body, extra) => { const before = f.sent.length; await post(t, r, P.a.token, body, extra); await settle(); return f.sent.slice(before).map((s) => s.data.kind); };
+    const set = (token, b) => call('PATCH', `/api/rooms/${r}/prefs`, b, token);
+    // 기본은 모든 글
+    assert.equal((await call('GET', '/api/rooms', null, P.b.token)).rooms.find((x) => x.id === r).mute, 'on');
+    // 알림 끔: 응답·방 목록에 mute 'off', muted 도 참(옛 앱은 알림 끔으로 읽음)
+    const off = await set(P.b.token, { mute: 'off' });
+    assert.deepEqual(off.prefs, { favorite: false, muted: true, mute: 'off' });
+    const listed = (await call('GET', '/api/rooms', null, P.b.token)).rooms.find((x) => x.id === r);
+    assert.equal(listed.muted, true);
+    assert.equal(listed.mute, 'off');
+    // 알림 끔: 일반 글도 멘션도 폰으로 안 감
+    assert.deepEqual(await kinds('조용히'), []);
+    assert.deepEqual(await kinds('@나래 님', { mentions: [P.b.id] }), []);
+    // 멘션만: 멘션은 감
+    assert.equal((await set(P.b.token, { mute: 'mention' })).prefs.mute, 'mention');
+    assert.deepEqual(await kinds('@나래 님 둘째', { mentions: [P.b.id] }), ['mention']);
+    // 옛 앱의 muted:true 는 지금 방식을 이어가고(알림 끔이면 그대로), muted:false 는 모두 받음
+    await set(P.b.token, { mute: 'off' });
+    assert.equal((await set(P.b.token, { muted: true })).prefs.mute, 'off');
+    assert.deepEqual((await set(P.b.token, { muted: false })).prefs, { favorite: false, muted: false, mute: 'on' });
+    assert.equal(t.db.prepare('SELECT mute_off FROM room_prefs WHERE user_id = ? AND room_id = ?').get(P.b.id, r).mute_off, 0);
+    // 앞 값이 꼬여(muted=0, mute_off=1) 있어도 모두 받음으로 읽고, 알림 끔 표시는 muted 일 때만 붙음
+    t.db.prepare('UPDATE room_prefs SET muted = 0, mute_off = 1 WHERE user_id = ? AND room_id = ?').run(P.b.id, r);
+    assert.equal((await call('GET', '/api/rooms', null, P.b.token)).rooms.find((x) => x.id === r).mute, 'on');
+    await set(P.b.token, { mute: 'on' });
+    // 모르는 방식은 거절
+    assert.equal((await raw('PATCH', `/api/rooms/${r}/prefs`, { mute: 'quiet' }, P.b.token)).status, 400);
+    // 내 설정만 바뀜: 다른 사람(a)의 값은 그대로, 방에 없는 사람은 못 바꿈
+    await set(P.b.token, { mute: 'off' });
+    assert.equal((await call('GET', '/api/rooms', null, P.a.token)).rooms.find((x) => x.id === r).mute, 'on');
+    const out = (await call('POST', '/api/rooms', { title: '다른 방', visibility: 'private', ai: 'none', invite: [] }, P.a.token)).room.id;
+    const denied = await raw('PATCH', `/api/rooms/${out}/prefs`, { mute: 'off' }, P.c.token);
+    assert.ok(denied.status === 403 || denied.status === 404, `status ${denied.status}`);
+    assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM room_prefs WHERE room_id = ?').get(out).n, 0);
+  } finally { await t.stop(); }
+});
+
+test('알림 끔(키워드만) 방은 Mac 소켓 알림에 muteOff 가 붙는다', async () => {
+  const t = await setup([['a', '가온'], ['b', '나래']]);
+  let ws;
+  try {
+    const { call, P } = t;
+    const r = await room(t, 'a', ['b']);
+    await call('PATCH', `/api/rooms/${r}/prefs`, { mute: 'off' }, P.b.token);
+    ws = await socket(t.base, P.b.token);
+    const got = [];
+    ws.on('message', (m) => got.push(JSON.parse(m)));
+    await post(t, r, P.a.token, '@나래 님', { mentions: [P.b.id] });
+    await until(() => got.some((m) => m.type === 'notify' && m.kind === 'mention'));
+    const n = got.find((m) => m.type === 'notify' && m.kind === 'mention');
+    assert.equal(n.muted, true);
+    assert.equal(n.muteOff, true);
+  } finally { ws?.close(); await t.stop(); }
+});
+
+test('옛 DB(mute_off 열이 없음)를 열면 열이 생기고 알림 끈 방은 멘션만으로 보인다', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = mkdtempSync(join(tmpdir(), 'mute-off-'));
+  const dbPath = join(dir, 'room.db');
+  const a = await setup([['a', '가온'], ['b', '나래']], { dbPath });
+  const r = await room(a, 'a', ['b']);
+  await a.call('PATCH', `/api/rooms/${r}/prefs`, { muted: true }, a.P.b.token);
+  const bId = a.P.b.id;
+  await a.stop();
+  const old = new DatabaseSync(dbPath);
+  old.exec('ALTER TABLE room_prefs DROP COLUMN mute_off');
+  old.close();
+  const srv = createRoomServer({ rateLimit: false, dbPath });
+  try {
+    assert.ok(srv.db.prepare('PRAGMA table_info(room_prefs)').all().some((c) => c.name === 'mute_off'));
+    const row = srv.db.prepare('SELECT muted, mute_off FROM room_prefs WHERE user_id = ? AND room_id = ?').get(bId, r);
+    assert.deepEqual({ ...row }, { muted: 1, mute_off: 0 });
+  } finally { srv.close(); }
+});

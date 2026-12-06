@@ -5,7 +5,7 @@ export function addConfirm(queue, req) {
   if (!req || typeof req.id !== 'string' || !req.id) return queue;
   const old = queue.find((r) => r.id === req.id);
   if (old) return req.force && !old.force ? queue.map((r) => (r.id === req.id ? { ...r, force: true } : r)) : queue;
-  return [...queue, { id: req.id, message: String(req.message || ''), checkbox: req.checkbox ? String(req.checkbox) : '', dismissable: req.dismissable === true, force: req.force === true, ...(typeof req.approve === 'string' && req.approve ? { approve: req.approve.slice(0, 40), danger: req.danger === true } : {}) }];
+  return [...queue, { id: req.id, message: String(req.message || ''), checkbox: req.checkbox ? String(req.checkbox) : '', dismissable: req.dismissable === true, force: req.force === true, ...(typeof req.approve === 'string' && req.approve ? { approve: req.approve.slice(0, 40), danger: req.danger === true } : {}), ...(req.keys === true ? { keys: true } : {}) }];
 }
 
 /** 지금 띄울 질문: 닫을 수 있는 물음(작업 흐름의 넘기기·참여 물음)은 다른 대화상자가 열려 있는 동안 미루고, 꼭 답해야 하는 확인은 바로 띄웁니다. */

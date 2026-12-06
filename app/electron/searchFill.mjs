@@ -177,7 +177,7 @@ export class SearchFill {
     this.keysCame = false;
     const rooms = lists.flatMap((l) => l.rooms).filter((r) => r && r.joined)
       .sort((a, b) => String(b.last?.createdAt || '').localeCompare(String(a.last?.createdAt || '')));
-    this.index.setRooms(rooms.map((r) => ({ id: r.id, spaceId: r.spaceId, title: r.title })));
+    this.index.setRooms(rooms.map((r) => ({ id: r.id, spaceId: r.spaceId, title: r.title, dm: r.kind === 'dm' || !!r.dm })));
     this.onRooms?.(rooms.map((r) => r.id));
     // 빠진 방은 따라잡은 방에서도 뺍니다(다시 들어오면 처음부터 받게).
     for (const id of this.caught) if (!rooms.some((r) => r.id === id)) this.caught.delete(id);

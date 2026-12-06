@@ -19,7 +19,7 @@
 
 | 곳 | 파일 | 하는 일 |
 |---|---|---|
-| 방 핵심 | `app/core/remote.mjs` | 자기 잠금(`sealToSelf`·`openFromSelf`), 재전송 막기(`RemoteReplay`) |
+| 방 핵심 | `app/core/remote.mjs` | 자기 잠금(`sealToSelf`·`openFromSelf`), 보낸 기기의 서명(`sealSigned`·`openSigned`), 재전송 막기(`RemoteReplay`) |
 | 서버 | `server/src/server.js` 의 `relayRemote`·`macList`·`sendMacStatus` | 같은 사용자 사이 중계, 크기·속도·대기열 상한, `mac_status` |
 | Mac | `app/electron/remoteAi.mjs`, `main.mjs` 의 `remoteAi`·`remoteInfo`·`remoteSoloStart`·`remoteSoloSend`·`remoteRoomAsk` | 요청 처리, 진행·승인 이벤트 |
 | 폰 | `mobile/src/bridge/remote.js`(`MobileRoom.remote`) | 화면이 쓰는 연결 API, `StreamView` |
@@ -44,6 +44,18 @@
 - 메시지마다 새 32바이트 열쇠를 만들어 내 공개 열쇠로 `sealKey` 하고(맥락 글 `remote/v1|user=<번호>|dir=<p2m|m2p>|id=<번호>|at=<시각>`), 본문 JSON 은 그 열쇠로 `encryptText`(종류 `remote.p2m`·`remote.m2p`) 합니다. 방 열쇠·열쇠 기억과 맥락 글이 다릅니다.
 - `body = "r1.<방향>.<시각>.<잠긴 열쇠>.<잠긴 본문>"`.
 - 받는 쪽은 방향(Mac 은 `p2m` 만, 폰은 `m2p` 만), 시각(±5분), 번호(처음 보는 것, `RemoteReplay` 가 10분 기억)를 확인합니다. 다른 사용자·바뀐 번호/시각/방향·다른 메시지의 본문과 바꿔 끼운 것은 풀리지 않습니다. 폰이 보낸 요청을 서버가 폰에 되돌려 보내도(이벤트인 척) 방향이 달라 버려집니다.
+
+### 3.1 보낸 기기의 서명
+
+잠그기만 하면 내 공개 열쇠를 아는 서버가 내 Mac 에 유효한 요청을 만들어 넣을 수 있어서, 요청·결과·이벤트 본문(JSON)에 `s: { v: 1, from, to, sig }` 한 덩어리를 더합니다. 잠그는 모양(`r1.…` 10조각)은 그대로라 서명을 모르는 옛 앱은 `s` 를 무시하고 예전처럼 동작합니다.
+
+- **서명 대상**: 사용자 번호·방향·메시지 번호·시각·보낸 기기(`from`)·받는 기기(`to`)·값(`s` 를 뺀 JSON 을 키 순서대로 정리한 것의 SHA-256). 요청 종류·본문·방향·시각·번호가 모두 묶여, 다른 값·방향·번호·시각·기기로 옮겨 붙이면 확인에서 거절됩니다.
+- **서명 열쇠와 신뢰 근거**: 로그인한 계정의 서명 열쇠입니다(기기마다 따로 만든 열쇠는 없고, 같은 계정의 폰·Mac 이 같은 열쇠를 가짐). 비밀 열쇠는 기존 보관소(`vault.me.signKey`)에서 꺼내 쓰기만 하고 밖으로 나가지 않으며 기록에도 남기지 않습니다. 받는 쪽은 **자기 보관소의 공개 서명 열쇠**(`vault.me.signPublicKey`, 로그인 때 비밀 열쇠에서 다시 계산해 서버 사본과 같은지 확인한 값)로만 확인하고 서버가 준 사람 목록은 쓰지 않습니다. 그래서 서버가 열쇠를 바꿔치기하거나 새 기기를 끼워 넣어도 서명을 통과시킬 길이 없습니다(새 기기는 비밀번호로 계정 열쇠를 풀어야만 서명할 수 있고, 다른 사용자의 구성원 열쇠 확인 흐름과는 무관).
+- **받는 기기**: Mac 은 자기 기기 번호(`deviceId`)를 서명한 결과·이벤트의 `from` 에 실어 보냅니다. 폰은 그것을 기억해 두었다가 그 Mac 으로 보내는 요청의 `to` 에 싣고, Mac 은 `to` 가 자기 번호인 요청만 실행합니다(다른 Mac 용이면 `mac_changed`). 아직 번호를 모르는 처음 `info` 요청만 `to` 가 비어 있어도 받습니다.
+- **Mac 의 정책**: 서명이 없는 요청(옛 폰, 또는 서버가 만든 요청)은 기본으로 거절하고 보낸 폰에 `phone_update`("폰 앱을 업데이트해 주세요.")를 돌려줍니다. 서명이 있는데 맞지 않으면 아무 답 없이 버리고 앱 기록에 종류만 남깁니다. `RemoteAi` 의 `requireSigned: false` 로 옛 폰 허용 기간을 둘 수 있습니다(틀린 서명은 여전히 버림).
+- **폰의 정책**: 서명이 맞지 않는 결과·이벤트는 버립니다. 서명 없는 것(옛 Mac)은 그 계정이 서명 있는 메시지를 한 번도 받지 못한 동안만 받고, **한 번이라도 받은 뒤에는 서명 없는 것을 모두 버립니다**(계정 단위 표시, 기기 설정 보관소 `remoteSigned:<사용자 번호>` 에 남아 앱을 다시 켜도 유지, 모든 이벤트 종류에 같은 검사). 서버가 붙이는 세션 번호(`fromSid`)는 판단에 쓰지 않습니다. `requireSigned: true` 면 처음부터 모두 버립니다. 응답은 폰이 요청에 실은 받는 기기(`to`)와 응답의 보낸 기기(`from`)가 같아야 받고, Mac 의 기기 번호는 그 요청의 응답에서만 기억합니다(이벤트로는 기억하지 않음). 새 폰이 옛 Mac 에 보내면 옛 Mac 은 `s` 를 무시해 동작이 그대로입니다. 단, 새 Mac 의 서명을 한 번 받은 계정은 옛 Mac 의 서명 없는 답을 더 받지 않으므로 두 종류가 섞인 기간에는 옛 Mac 을 업데이트해야 합니다.
+- **남은 한계**: 같은 계정의 기기는 같은 서명 열쇠를 가지므로 이 서명은 "내 계정의 기기가 보냈다"까지만 증명하고, 털린 폰은 여전히 요청을 보낼 수 있습니다(7절). 폰이 Mac 의 기기 번호를 알기 전의 첫 `info` 는 `to` 가 비어 있어 서버가 같은 계정의 다른 Mac 에 한 번 더 넣을 수 있고(5분 안, `info` 한 종류뿐), 서명을 받은 적 없는 계정(새 Mac 을 아직 쓰지 않은 폰)에서는 서버가 서명 없는 가짜 결과·이벤트를 넣을 수 있습니다(표시 내용의 정확성에만 영향, 실행은 Mac 이 서명을 요구). 서명을 한 번 받은 뒤에는 막힙니다.
+- **배포 순서와 옛 Mac 정리**: 폰 앱을 먼저 배포하고 충분히 퍼진 뒤 Mac 을 배포합니다(Mac 을 먼저 배포하면 옛 폰은 업데이트 전까지 원격이 막힘). 옛 Mac 지원을 끝낼 때 폰의 `requireSigned` 기본값을 true 로 바꿉니다.
 
 ## 4. 요청(폰 → Mac)
 
@@ -72,6 +84,10 @@
 | `unwatch` | `{ scope:{kind:'solo',key}|{kind:'room',roomId} }` | `{ ok }` | — |
 | `ai.image` | `{ ref }` · `{ ref, size:'full', part }` ref: 보관한 이미지 참조(`<64 hex>.png` 등) | `{ src }` 답 카드의 작은 JPEG(긴 변 640px부터, 180K 글자 안 한 조각) · `{ src, part, parts, total }` 크게 볼 선명한 그림의 part 번째 조각(긴 변 2560px, 작은 원본은 그대로, 전체 1M 글자 안, 180K 글자씩 최대 6조각). 폰이 0번 조각의 `parts`·`total` 을 보고 나머지를 차례로 받아 이어 붙여요 | `remoteImage.mjs`(머리 크기 8000px 넘으면 풀지 않음, 한 번에 하나씩, 작은·선명한 그림 따로 기억) |
 | `approval.list` | — | `{ items:[승인 모양] }` 승인 모양에 만든 시각 `createdAt`(폰 "3분 전") | Mac 의 대기 목록 |
+| `ask.status` | `{}` | `{ enabled, noticed, agent: { id, name, maker }\|null, acpOnly }` 화면의 `ask:status` 와 같은 값. 켜진 Mac 이 없으면 폰에는 응답이 없어 offline(폰은 "Mac이 켜져 있을 때 AI에게 물어볼 수 있어요") | `main.mjs askStatusNow` |
+| `ask.start` | `{ question, spaceId?, turns? }` 폰이 넘길 수 있는 값은 이 셋뿐(`askRequest` 가 질문 500자·워크스페이스 번호·앞선 질문과 답 4쌍으로 걸러 그 밖의 값은 버림). 보낸 폰을 알아야 함 | `{ id, agent }` 뒤에 답·실패가 `ask` 이벤트로 그 폰 하나에 옴. 거절: `off`(Mac 설정에서 AI에게 묻기 꺼짐)·`noagent`(Claude·Codex 가 없음, ACP 만 연결한 경우 포함)·`notice`(Mac 에서 처음 안내를 보지 않음)·`busy`(폰 묻기는 동시에 1개, 화면 묻기 2개와 따로)·`bad_request`·`remote_off` | `askRun.mjs startAskRun`(Mac 화면의 `ask:start` 와 같은 함수, owner `remote`) |
+| `ask.stop` | `{ id }` | `{ stopped }` 폰이 시작한 묻기만 멈춤(Mac 화면이 시작한 것·다른 폰이 시작한 것은 `false`) | `main.mjs` `remoteAsk.stop` |
+| `ask.find` | `{ query, spaceId? }` | `{ hits: [{ id, roomId, threadId, roomTitle, authorName, createdAt, preview }] }` 20건까지, 글 전문·작성자 번호는 보내지 않음 | `searchIndex.find`(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외). 보낸 폰을 알아야 함. 폰 메시지 찾기는 전체 보기에서 다이렉트 메시지도 포함(내 폰으로 잠겨 오는 내 글, 묻기와 달리 에이전트에게 가지 않음) |
 | `svcBots.runLog` | `{ botId, runId, part? }` 폰이 켜진 Mac 마다 `toSid` 로 차례로 보냄 | part 0: `{ log:{ steps(100개까지), result·시각·플랫폼·error·note·pr·branch, textLength, cut? }, parts }`, part n: `{ text, part, parts }`(결과 글 4만 자씩, 40만 자까지). 기록이 없고 실행 Mac 도 아니면 `not_host`, 실행 Mac 인데 기록이 없으면 `{ log:null }` | 서비스 봇 `runs/<실행>.bin`(`svcHome.readRunLog`), 실행 Mac 판단은 봇의 `hostDevice` |
 | `approval.respond` | `{ id, answer }` | `{ answered:true }` | Mac 의 승인 창 [승인]·[거절]과 같은 `finish` |
 
@@ -85,6 +101,8 @@
 ## 5. 이벤트(Mac → 폰)
 
 잠긴 본문: `{ t:'event', ev, ...data }`. 진행 이벤트는 그 범위를 보는 폰(그 범위로 요청했거나 watch 한 폰, 30분)에만, 승인·설정 이벤트는 그 사용자의 모든 폰에 갑니다.
+
+`ask` 이벤트(`ask.start` 를 보낸 폰 하나에만): `{ id, state:'answer', text, refs:[{ id, roomId, threadId, roomTitle, authorName, createdAt, preview }], sent, scope }` 또는 `{ id, state:'error', code, message }`. 참고한 곳은 Mac 이 넘긴 글만이고, 폰에서 쓰기(`remoteAi`)를 끄면 이벤트를 보내지 않고 돌던 묻기를 멈춥니다. 질문·읽은 글·답은 서버로 가지 않고, 이 요청·이벤트도 잠겨서 오가요(`mobile/test/integration/remote-ask.test.mjs` 가 서버 틀과 DB 에 평문이 없음을 확인). 옛 Mac 은 모르는 종류로 거절해 폰이 "Mac 앱을 업데이트해 주세요"로 안내합니다.
 
 | ev | data |
 |---|---|
@@ -134,7 +152,7 @@ await remote.approvals.respond(a.id, 'once');
 ## 7. 보안 판단
 
 - **서버는 중계만**: body 는 사용자 공개 열쇠로 잠긴 값이라 서버(또는 서버 DB·기록을 읽는 사람)는 내용을 모릅니다. 서버는 body 를 저장하지 않고 기록에 남기지 않습니다(시험이 DB 의 모든 표와 서버 기록을 확인). 서버가 아는 것은 누가(같은 사용자) 언제 얼마나 큰 메시지를 어느 기기로 보냈는지입니다.
-- **서버가 악의를 가져도**: 같은 사용자의 다른 기기로만 넘기므로 남의 Mac 을 부를 수 없고, 서버가 메시지를 바꾸거나 되돌려 보내거나 다시 보내면 풀리지 않거나 버려집니다. 서버가 메시지를 버리거나 늦출 수는 있습니다(가용성은 못 막음).
+- **서버가 악의를 가져도**: 같은 사용자의 다른 기기로만 넘기므로 남의 Mac 을 부를 수 없고, 서버가 메시지를 바꾸거나 되돌려 보내거나 다시 보내면 풀리지 않거나 버려집니다. 서버가 내 공개 열쇠로 잠가 만든 요청은 보낸 기기의 서명(3.1)이 없어 Mac 이 실행하지 않습니다. 서버가 메시지를 버리거나 늦출 수는 있습니다(가용성은 못 막음).
 - **폰이 털렸을 때**: 폰의 개인 열쇠를 가진 사람은 그 사용자의 Mac 에 원격 요청을 보낼 수 있습니다(폰 화면의 XSS 포함, [모바일 설계](mobile-design.md) 4.4). 그래서 원격 요청은 정해 둔 종류만 받고, Mac 의 설정·보안·폴더 권한을 바꾸지 못하며(폴더는 Mac 에서 이미 확인한 것만, 새 폴더 권한 없음, 확인 창이 필요한 대화는 거절), 승인에서는 "계속 허용"을 줄 수 없습니다. 위험을 줄이려면 Mac 설정에서 "폰에서도 승인 받기"(파일 수정·명령 실행 승인) 또는 "폰에서 내 AI 쓰기" 전체를 끕니다. 다시 켤 때는 Mac 의 확인 창을 거칩니다.
 - **폰 승인은 기본 켜짐**: Mac 의 승인은 "사람이 방금 실제로 누른 입력"(lastRealInput)으로 화면 스크립트의 가짜 누르기를 막지만, 폰의 답에는 그런 경로가 없고 폰의 열쇠로 잠긴 요청인지만 확인합니다. 폰 화면에서 승인 내용을 Mac 승인 창과 같게(명령 전문·바뀌는 내용) 보여 주도록 이벤트에 그대로 싣고, 폰에서 다 보일 수 없는 요청(10만 자 초과·MCP 입력 폼)은 Mac 에서만 답하게 합니다.
 - **같은 안전 규칙**: 원격 요청은 Mac 화면과 같은 함수(`solo.prepare`·`solo.chat`·`orchestrator.chat`·승인 `finish`)를 타므로 위험 폴더 차단, 비밀 파일 보호, 남의 질문 조사 때 읽기 전용, 승인 방식이 그대로 적용됩니다.
@@ -142,7 +160,8 @@ await remote.approvals.respond(a.id, 'once');
 
 ## 8. 시험
 
-- `app/test/coreRemote.test.mjs`: 자기 잠금, 변조·방향 섞기·번호/시각 바꾸기·재전송 거절
+- `app/test/coreRemote.test.mjs`: 자기 잠금, 변조·방향 섞기·번호/시각 바꾸기·재전송 거절, 보낸 기기의 서명(만들기·확인·변조·다른 열쇠·다른 기기·방향·번호·시각·재전송)
+- `mobile/test/integration/remote-sign.test.mjs`: 실제 서버 중계에서 서버가 만든 요청(서명 없음·다른 서명 열쇠·다른 Mac 용)을 Mac 이 거절하고 정상 요청은 실행
 - `server/test/remote.test.js`: 같은 사용자만·방향·여러 Mac 고르기·크기·속도·대기열(busy)·저장/기록 없음·mac_status·인증 전 큰 메시지
 - `app/test/remoteAi.test.mjs`: 가짜 실행부로 요청 → 이벤트, 스트림 묶기, 설정 꺼짐 거절, 폰 승인 꺼짐 거절, 승인 답 규칙(계속 허용 거절·먼저 온 답 하나), 모르는 요청·폴더 권한 거절, 앱 기록에 내용 없음, 설정 스위치
 - `app/test/solo.test.mjs`: 원격 보내기는 확인 창 없이, 확인받지 않은 폴더·홈 폴더·다른 앱에서 열린 대화를 거절

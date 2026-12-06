@@ -538,3 +538,37 @@ test('/api/me 기능 표시: sealed·botPlatform·botChain', async () => {
   assert.equal(me.user.features.botPlatform, true);
   assert.equal(me.user.features.botChain, true);
 });
+
+test('봇끼리 서로 부르기 설정(bot.chain): 새 채널의 처음 값(기본 켜짐)이고, 이미 있는 채널과 봇 호출 규칙은 바뀌지 않으며, 옛 앱이 chain 을 빼고 보내도 값이 지켜져요', async () => {
+  drop();
+  const chainOf = (id) => srv.db.prepare('SELECT bot_chain FROM rooms WHERE id = ?').get(id).bot_chain;
+  // 설정이 없는 사람은 켜짐(기본값) → 새 채널은 켜진 채로 만들어져요
+  srv.db.prepare("DELETE FROM user_settings WHERE user_id = ? AND key = 'bot'").run(ID.me);
+  const mk = async (title) => (await call('POST', '/api/rooms', { title, visibility: 'private', ai: 'claude', invite: [{ userId: ID.peer }] }, T.me)).room.id;
+  const r1 = await mk('기본 켜짐');
+  assert.equal(chainOf(r1), 1);
+  assert.equal((await call('GET', `/api/rooms/${r1}`, null, T.me)).room.botChain, true);
+  // 끄면 그 뒤에 만드는 새 채널만 꺼진 채로 시작하고, 이미 있는 채널은 그대로예요
+  assert.equal((await call('PUT', '/api/me/settings/bot', { value: { others: 'members', chain: false } }, T.me)).status, 200);
+  const r2 = await mk('새 채널 꺼짐');
+  assert.equal(chainOf(r2), 0);
+  assert.equal((await call('GET', `/api/rooms/${r2}`, null, T.me)).room.botChain, false);
+  assert.equal(chainOf(r1), 1, '이미 있는 채널은 그대로');
+  // 설정이 꺼져 있어도 켜진 채널에서는 봇 호출이 지금까지처럼 돼요(설정은 새 채널의 처음 값일 뿐)
+  await call('POST', `/api/rooms/${r1}/join`, { ai: 'claude', role: '개발' }, T.me);
+  await call('POST', `/api/rooms/${r1}/join`, { ai: 'codex', role: '기획' }, T.peer);
+  await ready(T.me, ID.me, [r1]);
+  await ready(T.peer, ID.peer, [r1], { provider: 'codex' });
+  const h = (await call('POST', `/api/rooms/${r1}/messages`, { kind: 'chat', body: '물어요', meta: { aiMentions: [ID.me] } }, T.peer)).messages[0];
+  const on = await answer(T.me, ID.me, h.id, '@동료 봇', { aiMentions: [ID.peer] }, r1);
+  assert.deepEqual(on.messages[0].meta.aiMentions, [ID.peer]);
+  assert.equal(on.messages[0].meta.botCallsSkipped, undefined);
+  // 채널 값을 끄면 호출이 빠지는 것(chain_off)도 그대로
+  assert.equal(chainOf(r2), 0);
+  // 옛 앱이 chain 을 빼고 올려도 꺼 둔 값이 남고, 문자열 같은 모르는 값은 켜짐(기본)으로 정리돼요
+  assert.equal((await call('PUT', '/api/me/settings/bot', { value: { others: 'members' } }, T.me)).status, 200);
+  assert.equal((await call('GET', '/api/me/settings', null, T.me)).settings.bot.value.chain, false);
+  await call('PUT', '/api/me/settings/bot', { value: { others: 'members', chain: true } }, T.me);
+  assert.equal((await call('GET', '/api/me/settings', null, T.me)).settings.bot.value.chain, true);
+  assert.equal((await mk('다시 켬').then(chainOf)), 1);
+});

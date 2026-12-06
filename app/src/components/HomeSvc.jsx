@@ -108,14 +108,15 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
   const [inbox, reloadInbox] = useInbox(svc);
   const [busy, run] = useBusy();
   const [menu, setMenu] = useState(null); // 외부 요청의 ⋯ 메뉴: { a, anchor }
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60e3); return () => clearInterval(t); }, []); // "3분 전" 글만 고침(자료를 다시 읽지 않음)
+  const [, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60e3); return () => clearInterval(t); }, []); // "3분 전" 글만 고침(자료를 다시 읽지 않음)
+  const now = Date.now();
   const res = useMemo(() => homeSvcItems({ enabled: svc.enabled, bots: svc.bots, asks: svc.asks, extAsks: svc.extAsks, inbox, runs: svc.runs, roomOk, now, max: full ? Infinity : BOARD_SHOWN, kind, keepKind: full }),
     [svc.enabled, svc.bots, svc.asks, svc.extAsks, inbox, svc.runs, roomOk, now, kind, full]);
   const groups = useMemo(() => (full ? null : homeSvcGroups({ enabled: svc.enabled, bots: svc.bots, runs: svc.runs, triggers: svc.triggers, roomOk, roomTitle, now })),
     [full, svc.enabled, svc.bots, svc.runs, svc.triggers, roomOk, roomTitle, now]);
   const others = groups ? groups.counts.live + groups.counts.soon + groups.counts.recent : 0;
-  if (!full && !res.total && !others) return null;
+  if (!full && !res.total && !others) return <BoardSection id="svcbot" title="서비스 봇" link="모두 보기" onLink={() => onOpenSvc({})}><div className="board-empty">아직 실행한 서비스 봇이 없어요.</div></BoardSection>;
   const { items, counts } = res;
   const kinds = HOME_SVC_KINDS.filter((k) => k.id === 'all' || k.id === res.kind || counts[k.id] > 0);
   const suggest = (it, action) => run(it.key, async () => {
@@ -158,7 +159,7 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
     </>
   );
   return (
-    <BoardSection id="svcbot" title={full ? '내 확인 필요' : '서비스 봇'} count={full ? items.length : res.total} tone={res.total ? 'warn' : ''} link={full ? '' : '모두 보기'} onLink={() => onOpenSvc({ queueKind: res.kind })}
+    <BoardSection id="svcbot" title={full ? '내 확인 필요' : '서비스 봇'} count={full ? items.length : res.total} tone={full && res.total ? 'warn' : ''} link={full ? '' : '모두 보기'} onLink={() => onOpenSvc({ queueKind: res.kind })}
       tools={full ? kindSeg : null}>
       {full ? need : (
         <div className="hsvc-groups">

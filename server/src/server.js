@@ -75,6 +75,10 @@ const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asi
 // 알림을 끈 채널에서도 보내는 알림(앱의 notifyRules.mjs ALWAYS_NOTIFY 와 같음). 스레드 답글은 내 글에 달린 것(own)만.
 // game_turn: 대화방 게임의 내 차례(design.md 1.4: 방 알림을 꺼도 받음). 알림 글에는 게임 이름만 싣고 비밀은 싣지 않아요.
 const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'game_turn', 'svc_needs_owner', 'svc_ext_ask'];
+// 방 알림 방식(room_prefs): 'on' 모든 글 · 'mention' 멘션만(muted=1, 옛 "알림 끄기") · 'off' 알림 끔(muted=1 + mute_off=1, 키워드만). 앱의 notifyRules.mjs OFF_SILENT 와 같음.
+const MUTE_MODES = ['on', 'mention', 'off'];
+const OFF_SILENT = ['mention', 'question', 'reply', 'decision_request'];
+const muteModeOf = (p) => (!p?.muted ? 'on' : p.mute_off ? 'off' : 'mention');
 const MAC_ACTIVE_MS = 60e3; // Mac 이 이 시간 안에 입력이 있었다고 알렸으면(active) 폰 알림을 미룹니다.
 const FRONT_MS = 30e3; // 폰 소켓이 이 시간 안에 무엇이든 보냈어야(pong 포함) "앞에 있음"으로 봅니다.
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -547,7 +551,7 @@ const authorVisible = (a, viewer) => `NOT EXISTS (SELECT 1 FROM user_blocks b WH
 // 측정(scripts/bench-rooms.mjs)과 시험(test/roomsQuery.test.js)이 고치기 전의 조회와 견줄 수 있게 내보냅니다.
 // 스레드 안 읽은 수가 이 조회 시간의 거의 전부라(#18), 댓글만 담은 인덱스(messages_replies)를 thread_floor 뒤부터 읽게 "x.id > m.thread_floor" 를 따로 적었습니다
 // (뒤의 MAX(...) 조건에 이미 들어 있는 조건이라 결과는 같습니다). 내가 그 스레드에 댓글을 달았는지는 messages_thread_authors 로 찾습니다.
-export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted,
+export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
         (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
         (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
            AND m.user_id IS NOT NULL AND x.id > m.from_id AND ${authorVisible('x', 'm.user_id')} AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = x.id)) AS open_requests,
@@ -1020,6 +1024,8 @@ export function createRoomServer({
     deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
     deleteUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
     failures: db.prepare('SELECT COUNT(*) AS n FROM login_failures WHERE email = ? AND ip = ? AND at > ?'),
+    failureAt: db.prepare('SELECT at FROM login_failures WHERE email = ? AND ip = ? AND at > ? ORDER BY at LIMIT 1 OFFSET ?'),
+    accountFailureAt: db.prepare('SELECT at FROM login_failures WHERE email = ? AND at > ? ORDER BY at LIMIT 1 OFFSET ?'),
     addFailure: db.prepare('INSERT INTO login_failures (email, ip, at) VALUES (?, ?, ?)'),
     deleteOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?'),
     sessionAlive: db.prepare('SELECT u.status, s.expires_at, s.client, s.created_at, s.last_seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
@@ -1316,9 +1322,9 @@ export function createRoomServer({
     addPin: db.prepare('INSERT OR IGNORE INTO pins (message_id, room_id, pinned_by, created_at) VALUES (?, ?, ?, ?)'),
     removePin: db.prepare('DELETE FROM pins WHERE message_id = ?'),
     // 사용자별 방 설정(즐겨찾기·알림 끄기)
-    pref: db.prepare('SELECT favorite, muted FROM room_prefs WHERE user_id = ? AND room_id = ?'),
-    setPref: db.prepare(`INSERT INTO room_prefs (user_id, room_id, favorite, muted) VALUES (?, ?, ?, ?)
-      ON CONFLICT(user_id, room_id) DO UPDATE SET favorite = excluded.favorite, muted = excluded.muted`),
+    pref: db.prepare('SELECT favorite, muted, mute_off FROM room_prefs WHERE user_id = ? AND room_id = ?'),
+    setPref: db.prepare(`INSERT INTO room_prefs (user_id, room_id, favorite, muted, mute_off) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, room_id) DO UPDATE SET favorite = excluded.favorite, muted = excluded.muted, mute_off = excluded.mute_off`),
     // 1:1 대화
     roomByDm: db.prepare('SELECT * FROM rooms WHERE dm_key = ?'),
     roomsWithContext: db.prepare('SELECT * FROM rooms WHERE question_context = 1'),
@@ -1892,8 +1898,9 @@ export function createRoomServer({
       const about = q.message.get(data.messageId);
       if (about && (!canRead(about, userId) || (about.author_id && q.hasBlock.get(userId, about.author_id)))) return;
     }
-    const muted = data.roomId ? !!q.pref.get(userId, data.roomId)?.muted : false;
-    const text = JSON.stringify({ type: 'notify', kind, ...data, ...(muted ? { muted: true } : {}) });
+    const pref = data.roomId ? q.pref.get(userId, data.roomId) : null;
+    const muted = !!pref?.muted;
+    const text = JSON.stringify({ type: 'notify', kind, ...data, ...(muted ? { muted: true } : {}), ...(pref?.muted && pref?.mute_off ? { muteOff: true } : {}) });
     // 외부 확인 요청은 Mac 최근 알림에 쌓고, 폰은 푸시를 받아 봇 화면을 열어요.
     for (const ws of sockets.get(userId) || []) if (live(ws) && (kind !== 'svc_ext_ask' || !ws.mobile)) wsSend(ws, text);
     queuePush(userId, kind, data);
@@ -1970,10 +1977,12 @@ export function createRoomServer({
       const about = q.message.get(data.messageId);
       if (!about || about.deleted || !canRead(about, userId) || (about.author_id && q.hasBlock.get(userId, about.author_id))) return;
     }
-    const muted = room ? !!q.pref.get(userId, room.id)?.muted : false;
+    const pref = room ? q.pref.get(userId, room.id) : null;
+    const muted = !!pref?.muted;
     if (kind === 'chat') {
       if (muted || (!isDm(room) && prefs.scope !== 'all')) return;
-    } else if (muted && !PUSH_ALWAYS.includes(kind) && !(kind === 'thread' && data.own)) return;
+    } else if (muted && pref.mute_off && (OFF_SILENT.includes(kind) || kind === 'thread')) return; // 알림 끔: 키워드만(폰 푸시는 본문을 못 읽어 키워드 알림이 없으니 방 알림은 모두 막음)
+    else if (muted && !PUSH_ALWAYS.includes(kind) && !(kind === 'thread' && data.own)) return;
     if (inQuiet(prefs)) return;
     if (deferred) {
       if (alreadyRead(userId, data)) return;
@@ -2271,17 +2280,21 @@ export function createRoomServer({
   // 계정 단위 잠금은 남이 여러 주소에서 일부러 틀려 본인의 로그인을 막는 데 쓰일 수 있어서,
   // 그 계정으로 로그인에 성공한 적이 있는 접속 주소는 계정 단위 잠금에서 빼 줍니다(그 주소도 10분에 8번 제한은 그대로).
   const lockNoted = new Map(); // email -> 감사 기록에 남긴 마지막 시각
+  // 막힘이 풀리기까지 남은 초: 막힘 기준 아래로 내려가려면 가장 오래된 실패들이 10분 창에서 빠져야 해요(화면의 남은 시간 막대).
+  const lockSeconds = (row) => Math.max(1, Math.min(600, Math.ceil((new Date(row?.at || Date.now()).getTime() + 10 * 60e3 - Date.now()) / 1000)));
   function requireNotLocked(email, ip, message) {
     const since = new Date(Date.now() - 10 * 60e3).toISOString();
-    if (q.failures.get(email, ip, since).n >= 8) throw new HttpError(429, 'locked', message);
-    if (q.accountFailures.get(email, since).n >= LIM.accountFailures && !q.knownLogin.get(email, ip)) {
+    const own = q.failures.get(email, ip, since).n;
+    if (own >= 8) throw new HttpError(429, 'locked', message, { retryAfter: lockSeconds(q.failureAt.get(email, ip, since, own - 8)) });
+    const acct = q.accountFailures.get(email, since).n;
+    if (acct >= LIM.accountFailures && !q.knownLogin.get(email, ip)) {
       // 관리자가 알 수 있게 감사 기록에 남깁니다(계정마다 10분에 한 번, 있는 계정만).
       const target = q.userByEmail.get(email);
       if (target && Date.now() - (lockNoted.get(email) || 0) > 10 * 60e3) {
         lockNoted.set(email, Date.now());
         audit(null, 'login.account_locked', { target, detail: email });
       }
-      throw new HttpError(429, 'locked', '로그인 시도가 많아 잠시 막았어요. 10분 뒤 다시 시도해 주세요.');
+      throw new HttpError(429, 'locked', '로그인 시도가 많아 잠시 막았어요. 10분 뒤 다시 시도해 주세요.', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailures)) });
     }
   }
   // 비밀번호가 맞았을 때: 이 접속 주소에서 센 실패만 지우고(다른 주소에서 틀린 횟수는 그대로 둠), 이 주소를 기억합니다.
@@ -2419,6 +2432,8 @@ export function createRoomServer({
     q.insertUser.run(email, name, cleanTitle(b.title), login.hash, login.salt, login.n, pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, active ? 'active' : 'pending', first ? 1 : 0, now());
     if (codeKey) q.dropSignupCode.run(codeKey);
     let user = q.userByEmail.get(email);
+    // 새 계정 표시: 처음 설정을 아직 끝내지 않은 계정으로 적어 둡니다. 이 키가 없는 계정은 앱이 기존 계정으로 보고 처음 설정을 띄우지 않아요(app/core/onboarding.mjs).
+    q.putUserSetting.run(user.id, 'onboarding', JSON.stringify(cleanSetting('onboarding', { done: false }).value), now());
     // 누가 승인하는지: 공개 메일 도메인은 앱 관리자, 회사 관리자가 없는 회사의 신청자도 앱 관리자(승인하면 그 사람이 회사 관리자가 됨),
     // 회사 관리자가 있는 회사의 추가 가입은 그 회사에서 승인합니다.
     const org = orgOf(user);
@@ -3492,7 +3507,7 @@ export function createRoomServer({
       // othersEver(3a-2): 이 방에 나 말고 다른 사람이 있었던 적이 있는지(지금·예전 구성원, 다른 사람이 쓴 글·할 일, 만든 사람).
       // 흐름 작업은 이 값이 참이면 늘 남의 글 차례로 봐요. 앱은 값이 없으면(옛 서버) 있었던 것으로 봐요.
       room: { ...roomOut(room, userId), othersEver: othersEver(room, userId) },
-      prefs: { favorite: !!q.pref.get(userId, roomId)?.favorite, muted: !!q.pref.get(userId, roomId)?.muted },
+      prefs: { favorite: !!q.pref.get(userId, roomId)?.favorite, muted: !!q.pref.get(userId, roomId)?.muted, mute: muteModeOf(q.pref.get(userId, roomId)) },
       pins: pinsOut(roomId, floor, userId),
       // botOthers: 이 대화에서 정한 "다른 사람이 내 봇 부르기"('members'·'off', 없으면 null = 기본값 따르기). 구성원 줄의 같은 값과 같아요.
       me: me ? { userId: me.user_id, role: me.role, ai: me.ai, lastReadId: me.last_read_id, aiChosen: !!me.ai_chosen, botOthers: BOT_OTHERS.includes(me.bot_others) ? me.bot_others : null } : null,
@@ -3896,6 +3911,21 @@ export function createRoomServer({
     }
     if (kind === 'chat' || kind === 'ai_note') {
       if (input.meta?.replyTo) meta.replyTo = Number(input.meta.replyTo);
+      // 스레드 답글을 채널에도 올린 글: 어느 스레드의 답글인지(원글 번호)만 표시해요. 글 내용은 서버가 읽지 않아요.
+      if (input.meta?.fromThread != null) {
+        const from = Number.isSafeInteger(input.meta.fromThread) ? q.message.get(input.meta.fromThread) : null;
+        if (kind !== 'chat' || threadId || from?.room_id !== roomId || from.deleted || from.thread_id || !canRead(from, user.id)) {
+          throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+        }
+        meta.fromThread = from.id;
+        // 답글에 붙은 파일은 사본에 다시 붙일 수 없어(이미 다른 글에 붙음) 개수만 표시용으로 받아요.
+        if (input.meta.fromThreadFiles !== undefined) {
+          if (!Number.isSafeInteger(input.meta.fromThreadFiles) || input.meta.fromThreadFiles < 1 || input.meta.fromThreadFiles > FILES_PER_MESSAGE) throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+          meta.fromThreadFiles = input.meta.fromThreadFiles;
+        }
+      } else if (input.meta?.fromThreadFiles !== undefined) {
+        throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+      }
       if (input.meta?.aiMentionReplyTo !== undefined) {
         if (!asAi || kind !== 'chat' || !Number.isSafeInteger(input.meta.aiMentionReplyTo)) throw new HttpError(400, 'bad_ai_mention_reply', '봇 호출 답변의 원문이 올바르지 않아요.');
         const device = clean(input.aiMentionDevice, 100);
@@ -4350,7 +4380,7 @@ export function createRoomServer({
       const last = r.my_ai ? q.lastMessage.get(r.id, r.my_from_id || 0, user.id) : null;
       const dm = dmOf(r, user.id);
       return {
-        ...(dm ? { dm } : {}), favorite: !!r.favorite, muted: !!r.muted,
+        ...(dm ? { dm } : {}), favorite: !!r.favorite, muted: !!r.muted, mute: muteModeOf(r),
         id: r.id, spaceId: r.space_id, title: dm ? dm.name : r.title, description: r.description, kind: r.kind, visibility: r.visibility, stage: r.stage, flow: !!r.flow, archived: !!r.archived,
         updatedAt: r.updated_at, activeAt: r.active_at, stageAt: r.stage_at || null, createdBy: r.created_by, memberCount: r.member_count, joined: !!r.my_ai, myRole: r.my_role, myAi: r.my_ai,
         canArchive: !dm && !!r.my_ai && canArchive(r, user), // [보관]/[보관 해제]를 보일지(만든 사람이 공간에서 빠진 방의 공간 관리자 포함)
@@ -5663,6 +5693,8 @@ export function createRoomServer({
       // 옛 앱·다른 기기가 오래된 사본({ others, platform })을 통째로 올려도 기본 플랫폼이 되돌아가지 않게 해요.
       const botBefore = key === 'bot' ? cleanBot(settingOf(user.id, 'bot')) : null;
       if (key === 'bot') checked.value.platform = botBefore.platform;
+      // 봇끼리 서로 부르기(chain)도 모르는 옛 앱이 빼고 보내면 지금 값을 지켜요.
+      if (key === 'bot' && typeof b?.value?.chain !== 'boolean') checked.value.chain = botBefore.chain;
       const prev = q.userSetting.get(user.id, key);
       const stale = typeof b?.baseUpdatedAt === 'string' && !!prev && prev.updated_at !== b.baseUpdatedAt;
       const before = botOthersOf(null, settingOf(user.id, 'bot'), settingOf(user.id, 'gameReferee'));
@@ -6660,6 +6692,8 @@ export function createRoomServer({
       if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 맞지 않아요.');
       const res = q.insertRoomIn.run(title, clean(b.description, LIMITS.desc), kind, visibility, kind === 'feature' ? stages[0].id : null, JSON.stringify(stages), user.id, t, t, space.id, kind === 'feature' && b.flow !== false ? 1 : 0, t);
       const roomId = Number(res.lastInsertRowid);
+      // 봇끼리 서로 부르기는 채널마다 정하는 값(rooms.bot_chain, 기본 켜짐)이고, 설정 › 봇의 bot.chain 은 새 채널의 처음 값이에요. 이미 있는 채널은 건드리지 않아요.
+      if (cleanBot(settingOf(user.id, 'bot')).chain === false) q.setBotChain.run(0, t, roomId);
       // 만든 사람은 이 방의 AI를 정한 것으로 둡니다. 기본 AI를 아직 고르지 않은 앱은 chosen: false 를 보내, 고른 뒤 방을 열 때 맞출 수 있게 합니다.
       setMember(roomId, user.id, clean(b.role, LIMITS.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
       // 새 대화를 만든 사람의 봇 플랫폼은 기본 플랫폼으로 시작해요(기본 따르기). 앱이 pinned: true 로 보내면 고정해요.
@@ -7035,12 +7069,16 @@ export function createRoomServer({
       const user = auth(req);
       const roomId = Number(id);
       visibleRoom(roomId, user.id);
-      const cur = q.pref.get(user.id, roomId) || { favorite: 0, muted: 0 };
+      const cur = q.pref.get(user.id, roomId) || { favorite: 0, muted: 0, mute_off: 0 };
       const favorite = b.favorite !== undefined ? (b.favorite ? 1 : 0) : cur.favorite;
-      const muted = b.muted !== undefined ? (b.muted ? 1 : 0) : cur.muted;
-      q.setPref.run(user.id, roomId, favorite, muted);
+      // mute('on'·'mention'·'off')가 새 방식. 옛 앱의 muted(참/거짓)도 받아요: 켜면 지금 방식을 이어가고(알림 끔이면 그대로), 끄면 모두 받음.
+      if (b.mute !== undefined && !MUTE_MODES.includes(b.mute)) throw new HttpError(400, 'bad_mute', '알림 방식이 맞지 않아요.');
+      let muted = cur.muted; let muteOff = cur.mute_off;
+      if (b.mute !== undefined) { muted = b.mute === 'on' ? 0 : 1; muteOff = b.mute === 'off' ? 1 : 0; }
+      else if (b.muted !== undefined) { muted = b.muted ? 1 : 0; if (!muted) muteOff = 0; }
+      q.setPref.run(user.id, roomId, favorite, muted, muteOff);
       if (muted !== cur.muted) queueBadge(user.id); // 알림을 끈 채널은 배지 수에 넣지 않으므로 다시 맞춥니다.
-      const prefs = { favorite: !!favorite, muted: !!muted };
+      const prefs = { favorite: !!favorite, muted: !!muted, mute: muteModeOf({ muted, mute_off: muteOff }) };
       sendTo(user.id, { type: 'room.prefs', roomId, ...prefs }); // 내 다른 기기의 사이드바도 바로 맞춥니다.
       return { prefs };
     }),

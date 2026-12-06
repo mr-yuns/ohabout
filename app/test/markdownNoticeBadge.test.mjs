@@ -114,7 +114,7 @@ test('9 주 창이 없으면 메인이 message.created 를 직접 판단(화면�
   // 방 상태: 방 목록 응답과 room.prefs 로 기억
   const states = new RoomStates();
   states.replace([{ id: 7, title: '배포', joined: true, muted: false, unread: 3 }, { id: 'x' }]);
-  assert.deepEqual(states.get(7), { id: 7, title: '배포', joined: true, muted: false, archived: false, dm: false });
+  assert.deepEqual(states.get(7), { id: 7, title: '배포', joined: true, muted: false, mute: 'on', archived: false, dm: false });
   states.replace([{ id: 9, title: '이동료', kind: 'dm', dm: { id: 2 }, joined: true }]);
   assert.equal(states.get(9).dm, true, '화면 글의 방 종류(다이렉트 메시지)');
   states.replace([{ id: 7, title: '배포', joined: true, muted: false, unread: 3 }]);
@@ -123,7 +123,7 @@ test('9 주 창이 없으면 메인이 message.created 를 직접 판단(화면�
   assert.equal(states.get(8), null);
   // 메인: 창이 없을 때만 판단하고, 창이 있으면 주 창의 ui:newMessage 만 받습니다(두 번 뜨지 않게).
   assert.match(main, /const primaryClosed = \(\) => !win \|\| win\.isDestroyed\(\);/);
-  assert.match(main, /function watchRoomEvent\(msg\) \{\n  if \(msg\.type === 'room\.prefs'\) roomStates\.patch\(Number\(msg\.roomId\), \{ muted: !!msg\.muted \}\);\n  if \(!primaryClosed\(\) \|\| !orchestrator\.me\) return;/);
+  assert.match(main, /function watchRoomEvent\(msg\) \{\n  if \(msg\.type === 'room\.prefs'\) roomStates\.patch\(Number\(msg\.roomId\), \{ muted: !!msg\.muted, mute: msg\.mute === 'off' \? 'off' : msg\.muted \? 'mention' : 'on' \}\);\n  if \(!primaryClosed\(\) \|\| !orchestrator\.me\) return;/);
   // 키워드 알림: 주 창이 없을 때도 지금 설정의 키워드 목록을 같은 함수에 넘깁니다.
   assert.match(main, /const tell = shouldTellMain\(msg\.data, room, me, \(store\.get\('prefs'\) \|\| \{\}\)\.notifyKeywords\);\n  if \(tell\) notify\(\{ kind: 'chat', \.\.\.tell \}\);/);
   assert.match(main, /send\('server:event', msg\);\n  watchRoomEvent\(msg\);/);
@@ -244,7 +244,7 @@ test('17 로그인 만료 뒤 같은 서버·같은 사용자면 쓰던 글을 �
   assert.equal(heldBy(null, 'https://s', 1), false);
   assert.equal(HELD_DRAFTS, 'heldDrafts');
   // 만료(logout 이 아님)일 때만 남기고, 직접 로그아웃은 지웁니다.
-  assert.match(app, /resetSession\(!\['logout', 'disabled'\]\.includes\(reason\)\);[^\n]*\n\s+setAuthNotice\(withHeldNote\(expiredNotice\(reason\), reason\)\);/);
+  assert.match(app, /resetSession\(!\['logout', 'disabled', \.\.\.DELETED_REASONS\]\.includes\(reason\)\);[^\n]*\n\s+setAuthNotice\(withHeldNote\(expiredNotice\(reason\), reason\)\);/);
   assert.match(app, /resetSession\(false\); \/\/ 직접 로그아웃/);
   assert.match(app, /const HELD_NOTE = '다시 로그인하면 쓰던 글을 되살려요\.';/);
   // 다른 계정이 로그인하면 화면에 올리기 전에 지웁니다(로그인 화면과 저장된 로그인으로 이어 가기 모두).
@@ -273,7 +273,7 @@ test('19 대화 ⋯ 단추는 메뉴를 여는 단추이고, 지금 연 대화 �
 
 test('20 대화 목록의 이름 거르기 칸은 없앰(⌘K 검색 창이 같은 범위의 대화 이름을 찾음)', () => {
   assert.doesNotMatch(sidebar, /side-filter|setFilterOpen|대화 이름 검색/);
-  assert.match(sidebar, /<ListFind placeholder="검색" kbd="⌘K" keyshortcuts="Meta\+K" onOpen=\{onSearch\} from=\{swapFrom\?\.find\} \/>/);
+  assert.doesNotMatch(sidebar, /<ListFind/); // ⌘K 는 위 막대 입력창 칸이 맡음
 });
 
 test('21 알림 줄: 늘 떠 있는 실시간 영역에 글만 바꾸고, 오류는 role=alert 유지', () => {

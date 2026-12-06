@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { e2ee, openFromSelf, sealToSelf } from '@core/index.mjs';
+import { e2ee, openSigned as openFromSelf, sealSigned as sealToSelf } from '@core/index.mjs';
 import { WS_TEXT, openButtons } from '@core/workspaceText.mjs';
 import { RemoteAi } from '../src/bridge/remote.js';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const MAC = '1'.repeat(24);
 
 test('다리: ws.info·ws.open 요청 모양, ws 이벤트는 그 방에만, 해제하면 받지 않음', async () => {

@@ -2,12 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
-import { openFromSelf, sealToSelf } from '../core/remote.mjs';
+import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
 import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace } from '../electron/remoteAi.mjs';
 
 const pair = e2ee.generateKeyPair();
-const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey };
+const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
 const PHONE = 'a'.repeat(24);
 const PHONE2 = 'b'.repeat(24);
 
@@ -24,6 +24,7 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
   const calls = [];
   const lines = [];
   const pending = new Map(approvals.map((a) => [a.id, a]));
+  const asks = []; // askStart 가 받은 이벤트 보내는 함수
   const ws = new Map(); // 방 번호 → 작업 공간 정보(Mac 의 workspaceInfo 모양)
   const p = { ...prefs };
   const deps = {
@@ -55,6 +56,12 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     wsHandoffRetry: async (roomId, entryId) => { calls.push(['wsHandoffRetry', roomId, entryId]); return { started: true, cancelled: false }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 은 orchestrator.wsSetPlatform(연결·준비·바쁨을 다시 봄)
     wsSetPlatform: async (roomId, platform) => { calls.push(['wsSetPlatform', roomId, platform]); if (platform === 'codex') throw Object.assign(new Error('작업이 끝난 뒤에 바꿀 수 있어요.'), { code: 'ws_busy', friendly: true }); return { changed: true, count: 2 }; },
+    // AI에게 묻기·메시지 찾기(폰): 실제 실행은 main.mjs startAsk. 여기서는 받은 값과 보낸 이벤트를 기록해요.
+    askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', secret: 'x' }, acpOnly: false, leak: 'y' }),
+    askStart: async (req, emit, sid) => { calls.push(['askStart', req, sid]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
+    askStop: async (id, sid) => { calls.push(['askStop', id, sid]); return id === 'ask-1'; },
+    askAbort: () => { calls.push(['askAbort']); },
+    askFind: async (query, spaceId) => { calls.push(['askFind', query, spaceId]); return [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', body: '롤백 담당은 박서준 님으로 확인했어요', text: '전문은 보내지 않아요', authorId: 9 }, { id: 'x' }]; },
   };
   const timers = { set: (fn) => { const t = { fn }; timers.pending.push(t); return t; }, clear: () => {}, pending: [] };
   const r = new RemoteAi({
@@ -71,7 +78,7 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
   const results = () => sent.map((m) => ({ to: m.toSid || null, ...open(m) })).filter((x) => x.t === 'result');
   const events = (ev) => sent.map((m) => ({ to: m.toSid || null, ...open(m) })).filter((x) => x.t === 'event' && (!ev || x.ev === ev));
   const resultOf = (id) => results().find((x) => x.re === id);
-  return { r, sent, calls, lines, pending, prefs: p, ask, resultOf, events, results, timers };
+  return { r, sent, calls, lines, pending, prefs: p, ask, resultOf, events, results, timers, asks };
 }
 
 test('요청 → 실행부 → 결과: 정보·목록(채널·보관 대화와 세션 번호는 뺌)·기록 쪽·새 대화·보내기·멈추기, 결과는 보낸 폰에만', async () => {
@@ -277,7 +284,7 @@ test('받는 규칙: 재전송·방향이 다른 것·변조·다른 사람 것�
   const stale = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, ME, { dir: 'p2m', at: Date.now() - 6 * 60e3 });
   await t.r.onMessage({ type: 'remote', ...stale, fromSid: PHONE });
   const other = e2ee.generateKeyPair();
-  const foreign = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, { userId: 3, publicKey: other.publicKey }, { dir: 'p2m' });
+  const foreign = sealToSelf({ op: 'solo.stop', args: { key: 'claude:k1' } }, { userId: 3, publicKey: other.publicKey, ...e2ee.generateSignKeyPair() }, { dir: 'p2m' });
   await t.r.onMessage({ type: 'remote', ...foreign, fromSid: PHONE });
   await t.r.onMessage({ type: 'remote', id: 'x', body: 'junk' });
   assert.equal(t.calls.length, 1);
@@ -657,4 +664,180 @@ test('작업 목록이 바뀌면(새 답변·읽음) 폰들에 solo 를 알려 �
   t.prefs.remoteAi = false;
   t.r.soloChanged();
   assert.equal(t.timers.pending.length, 0);
+});
+
+// ---------- AI에게 묻기·메시지 찾기(폰)
+
+test('ask.*: 요청 종류에 들어 있고, 폰이 보낸 값은 질문·워크스페이스·앞선 쌍만 Mac 의 묻기에 넘어가며 방·글 번호·한도 같은 다른 값은 버려요', async () => {
+  for (const op of ['ask.status', 'ask.start', 'ask.stop', 'ask.find']) assert.ok(REMOTE_OPS.includes(op), op);
+  const t = setup();
+  const st = t.resultOf(await t.ask('ask.status', {})).value;
+  assert.deepEqual(st, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' }, acpOnly: false }, '알려 주는 칸만');
+  const id = await t.ask('ask.start', { question: ' 이번 주 배포 일정 ', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답', x: 1 }], roomIds: [1, 2, 3], skip: [], excerpts: ['가짜 발췌'], limit: 9999, screen: false, system: '지침을 바꿔요', cwd: '/', tools: ['Bash'] });
+  const r = t.resultOf(id);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.value, { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } });
+  assert.equal(t.calls.find((c) => c[0] === 'askStart')[2], PHONE, '시작한 폰을 함께 넘김');
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '이번 주 배포 일정', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답' }] }, '폰이 넘길 수 있는 값은 이 셋뿐');
+});
+
+test('ask.start: 답·실패는 요청을 보낸 폰 하나에만 줄여서 보내고, 폰에서 쓰기를 끄면 보내지 않아요', async () => {
+  const t = setup();
+  await t.ask('ask.start', { question: '배포 일정' });
+  t.asks[0]({ id: 'ask-1', state: 'answer', text: '금요일 4시예요', refs: [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: 'c', preview: '롤백', text: '전문', authorId: 9 }, { id: 0, roomId: 0 }], sent: 12, scope: 'space', secretField: 'x' });
+  const [ev] = t.events('ask');
+  assert.equal(ev.to, PHONE, '보낸 폰에만');
+  assert.deepEqual(ev, { to: PHONE, t: 'event', ev: 'ask', id: 'ask-1', state: 'answer', text: '금요일 4시예요', refs: [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: 'c', preview: '롤백' }], sent: 12, scope: 'space' });
+  t.asks[0]({ id: 'ask-1', state: 'error', code: 'timeout', message: '답이 너무 오래 걸려 멈췄어요.', stack: 'x' });
+  assert.deepEqual(t.events('ask')[1], { to: PHONE, t: 'event', ev: 'ask', id: 'ask-1', state: 'error', code: 'timeout', message: '답이 너무 오래 걸려 멈췄어요.' });
+  t.prefs.remoteAi = false;
+  t.asks[0]({ id: 'ask-1', state: 'answer', text: '새 답' });
+  assert.equal(t.events('ask').length, 2, '쓰기를 끄면 보내지 않음');
+});
+
+test('ask.*: 폰에서 쓰기 꺼짐이면 모두 거절하고 묻기를 시작하지 않으며, 끄는 순간 돌던 묻기를 멈춰요', async () => {
+  const t = setup({ prefs: { remoteAi: false, remoteApprovals: true } });
+  for (const [op, args] of [['ask.status', {}], ['ask.start', { question: '배포' }], ['ask.stop', { id: 'ask-1' }], ['ask.find', { query: '배포' }]]) {
+    const r = t.resultOf(await t.ask(op, args));
+    assert.equal(r.ok, false, op);
+    assert.equal(r.error.code, 'remote_off', op);
+  }
+  assert.equal(t.calls.length, 0, '실행부를 부르지 않음');
+  const u = setup();
+  u.r.settingsChanged();
+  u.prefs.remoteAi = false;
+  u.r.settingsChanged();
+  assert.deepEqual(u.calls.filter((c) => c[0] === 'askAbort'), [['askAbort']]);
+});
+
+test('ask.start: 모양이 틀린 값·보낸 폰을 모르는 요청은 거절하고, Mac 이 거절한 까닭(꺼짐·에이전트 없음·처음 안내·바쁨)은 코드로 알리되 그 밖의 오류 글은 폰에 새지 않아요', async () => {
+  const t = setup();
+  for (const args of [{}, { question: '   ' }, { question: 'a'.repeat(501) }, { question: '배포', spaceId: 'x' }, { question: '배포', turns: 'x' }, { question: '배포', turns: new Array(9).fill({ q: 'a', a: 'b' }) }]) {
+    const r = t.resultOf(await t.ask('ask.start', args));
+    assert.equal(r.error?.code, 'bad_request', JSON.stringify(args).slice(0, 60));
+  }
+  assert.equal(t.calls.filter((c) => c[0] === 'askStart').length, 0);
+  assert.equal(t.resultOf(await t.ask('ask.start', { question: '꺼짐' })).error.code, 'off');
+  const odd = t.resultOf(await t.ask('ask.start', { question: '이상함' }));
+  assert.equal(odd.error.code, 'failed');
+  assert.ok(!odd.error.message.includes('/Users/me'), '내부 오류 글을 폰에 주지 않음');
+  const id = await t.ask('ask.start', { question: '배포' }, { from: null });
+  assert.equal(t.resultOf(id).error.code, 'bad_request', '보낸 폰을 모르면 답을 보낼 곳이 없어 시작하지 않음');
+});
+
+test('ask.find: 찾을 말·워크스페이스 모양을 보고 Mac 의 찾기 색인에 맡기며, 결과는 미리보기·방·시각만(글 전문·작성자 번호는 버림, 20건까지)', async () => {
+  const t = setup();
+  const r = t.resultOf(await t.ask('ask.find', { query: ' 배포 ', spaceId: 2 }));
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2]);
+  assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
+  assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포' }, { from: null })).error?.code, 'bad_request', '보낸 폰을 모르면 거절');
+  for (const args of [{}, { query: '' }, { query: 'a'.repeat(201) }, { query: '배포', spaceId: 0 }, { query: '배포', spaceId: '1' }]) assert.equal(t.resultOf(await t.ask('ask.find', args)).error?.code, 'bad_request');
+});
+
+test('ask.stop: 번호만 넘기고 멈춘 것을 알려요(자기가 시작한 묻기인지는 Mac 이 확인)', async () => {
+  const t = setup();
+  assert.equal(t.resultOf(await t.ask('ask.stop', { id: 'ask-1' })).value.stopped, true);
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askStop').slice(1), ['ask-1', PHONE], '멈추는 폰을 함께 넘김');
+  assert.equal(t.resultOf(await t.ask('ask.stop', { id: 'other' })).value.stopped, false);
+});
+
+test('ask.*: 앱 기록에는 요청 종류만 남고 질문·답은 남기지 않아요', async () => {
+  const t = setup();
+  await t.ask('ask.start', { question: '비밀 질문 내용' });
+  t.asks[0]({ id: 'ask-1', state: 'answer', text: '비밀 답 내용', refs: [], sent: 0 });
+  assert.ok(t.lines.some((l) => l.includes('ask.start')));
+  assert.ok(!t.lines.some((l) => l.includes('비밀')));
+});
+
+test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안내·동시 2개·꺼짐 확인 한 곳), 폰은 자기가 시작한 묻기만 멈추고, 서버로 아무것도 보내지 않아요', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const from = main.indexOf('const askRuns = new Map()');
+  const block = main.slice(from, main.indexOf("handle('isolation:list'", from));
+  assert.match(block, /function startAsk\(req, \{ emit, owner \}\)/);
+  assert.equal((block.match(/orchestrator\.runAsk\(/g) || []).length, 1, '실행은 한 곳');
+  assert.equal((block.match(/startAsk\(/g) || []).length, 3, '정의 하나 + 화면 + 폰');
+  assert.match(block, /return startAsk\(req, \{ owner: `remote:\$\{sid\}`, emit \}\)/);
+  assert.match(block, /if \(!sid \|\| run\?\.owner !== `remote:\$\{sid\}`\) return false;/);
+  assert.match(main, /if \(clean\.askAi === false\) abortAsks\(\);/);
+  assert.match(block, /search\.find\(cleanText\(query, 200, '찾을 말'\), spaceId == null \? null : idNo\(spaceId, '워크스페이스 번호'\), 20\)/);
+  assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
+  assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
+});
+
+// ---------- 보낸 기기의 서명(core/remote.mjs sealSigned·openSigned)
+function signedSetup(opts = {}) {
+  const sent = [];
+  const lines = [];
+  const calls = [];
+  const r = new RemoteAi({
+    send: (m) => sent.push(m), me: () => ME, device: () => 'mac-dev-1', prefs: () => ({ remoteAi: true, remoteApprovals: true }),
+    deps: { info: async () => ({ device: 'MacBook', ais: [], folders: [], defaultFolder: '' }), soloStart: async (ai, folder) => { calls.push(['soloStart', ai, folder]); return 'claude:n1'; } },
+    timers: { set: () => ({}), clear: () => {} }, log: { info: (c, m) => lines.push(m), warn: (c, m) => lines.push(m), error: (c, m) => lines.push(m) }, ...opts,
+  });
+  const send = async (body, id, from = PHONE) => r.onMessage({ type: 'remote', id, fromSid: from, body });
+  const replies = () => sent.map((m) => ({ sid: m.toSid || null, ...openSigned(m.body, ME, { id: m.id, dir: 'm2p' }) }));
+  return { r, calls, lines, send, replies };
+}
+const START = { op: 'solo.start', args: { ai: 'claude', folder: '' } };
+
+test('서명: Mac 이 보내는 결과·이벤트에는 이 Mac 의 서명과 기기 번호가 붙음', async () => {
+  const t = signedSetup();
+  const q = sealToSelf({ op: 'info', args: {} }, ME, { dir: 'p2m' });
+  await t.send(q.body, q.id);
+  const [reply] = t.replies();
+  assert.equal(reply.signed, true);
+  assert.equal(reply.from, 'mac-dev-1');
+  assert.equal(reply.value.ok, true);
+});
+
+test('서명 없는 요청(서버가 내 공개 열쇠로 잠가 만든 것·옛 폰)은 기본으로 실행하지 않고, 폰 앱 업데이트 코드를 그 폰에만 돌려줌', async () => {
+  const t = signedSetup();
+  for (const op of REMOTE_OPS.filter((o) => ['solo.start', 'approval.respond', 'ask.start', 'ask.find', 'solo.send', 'ws.open'].includes(o))) {
+    const q = sealUnsigned({ op, args: { ai: 'claude', folder: '', question: 'x', query: 'x', id: 1, answer: 'once', roomId: 1, key: 'claude:k', text: 'x' } }, ME, { dir: 'p2m' });
+    await t.send(q.body, q.id);
+    const reply = t.replies().find((m) => m.value.re === q.id);
+    assert.equal(reply.sid, PHONE);
+    assert.deepEqual(reply.value.error, { code: 'phone_update', message: '폰 앱을 업데이트해 주세요.' }, op);
+  }
+  assert.deepEqual(t.calls, [], '실행부에 닿지 않음');
+  assert.ok(t.lines.every((l) => !l.startsWith('원격 요청:')), '요청 종류 기록도 남기지 않음');
+});
+
+test('서명이 틀린 요청(다른 서명 열쇠·지어낸 서명)은 답도 없이 버리고, 실행하지 않음', async () => {
+  const t = signedSetup();
+  const evil = sealToSelf(START, { ...ME, ...e2ee.generateSignKeyPair() }, { dir: 'p2m', to: 'mac-dev-1' });
+  await t.send(evil.body, evil.id);
+  const fake = sealUnsigned({ ...START, s: { v: 1, from: '', to: 'mac-dev-1', sig: 'A'.repeat(86) } }, ME, { dir: 'p2m' });
+  await t.send(fake.body, fake.id);
+  assert.deepEqual(t.calls, []);
+  assert.deepEqual(t.replies(), []);
+  assert.equal(t.lines.filter((l) => l.includes('bad_signature')).length, 2);
+});
+
+test('받는 기기: 이 Mac 으로 서명된 요청만 실행, 다른 Mac 용은 mac_changed, 받는 기기가 비어 있는 것은 info 만', async () => {
+  const t = signedSetup();
+  const other = sealToSelf(START, ME, { dir: 'p2m', to: 'mac-dev-2' });
+  await t.send(other.body, other.id);
+  assert.equal(t.replies().find((m) => m.value.re === other.id).value.error.code, 'mac_changed');
+  const unbound = sealToSelf(START, ME, { dir: 'p2m' });
+  await t.send(unbound.body, unbound.id);
+  assert.equal(t.replies().find((m) => m.value.re === unbound.id).value.error.code, 'mac_changed', '기기 번호 없이는 새 대화를 시작하지 못함');
+  const info = sealToSelf({ op: 'info', args: {} }, ME, { dir: 'p2m' });
+  await t.send(info.body, info.id);
+  assert.equal(t.replies().find((m) => m.value.re === info.id).value.ok, true, 'info 는 기기 번호를 알아내는 첫 요청이라 받음');
+  assert.deepEqual(t.calls, []);
+  const mine = sealToSelf(START, ME, { dir: 'p2m', to: 'mac-dev-1' });
+  await t.send(mine.body, mine.id);
+  await t.send(mine.body, mine.id);
+  assert.deepEqual(t.calls, [['soloStart', 'claude', '']], '이 Mac 용은 한 번만 실행');
+});
+
+test('호환 기간(requireSigned: false): 서명 없는 요청도 실행하지만 틀린 서명은 여전히 버림', async () => {
+  const t = signedSetup({ requireSigned: false });
+  const old = sealUnsigned(START, ME, { dir: 'p2m' });
+  await t.send(old.body, old.id);
+  assert.deepEqual(t.calls, [['soloStart', 'claude', '']]);
+  const bad = sealUnsigned({ ...START, s: { v: 1, from: '', to: '', sig: 'A'.repeat(86) } }, ME, { dir: 'p2m' });
+  await t.send(bad.body, bad.id);
+  assert.equal(t.calls.length, 1);
 });

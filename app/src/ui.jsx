@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { sentenceLines } from './lib/lines.js';
 import { createPortal } from 'react-dom';
-import { forgetMenuAnchor, rememberMenuAnchor, rememberOutside, returnsMenuFocus, takeOpener } from './lib/focusReturn.js';
+import { forgetMenuAnchor, opensMenu, rememberMenuAnchor, rememberOutside, returnsMenuFocus, takeOpener } from './lib/focusReturn.js';
 import { Icon } from './lib/icons.jsx';
 import { listenForMenuDismissal, menuDismissedBy, nextMenuIndex, nextRadioIndex, radioTabStop, typeaheadIndex } from './lib/menuNav.js';
 import { initial, toneOf } from './lib/format.js';
@@ -12,6 +12,7 @@ import { tipPlace, focusOpensTip, firstFocusTarget, NAV_KEYS, splitKeys, tipWarm
 import { confirmAction, splitConfirmTitle } from './lib/confirmText.js';
 import { busyLeft, busyState, isThenable } from './lib/busy.js';
 import { leave } from './lib/motion.js';
+import { modEnterHandler } from './lib/submitKey.js';
 import { useSlideThumb } from './lib/slideThumb.js';
 import { useListInput } from './lib/useListInput.js';
 
@@ -25,8 +26,8 @@ export function Avatar({ id, name, ai, size = 'md', tone, photo, letter }) {
   const src = ai ? '' : photo ?? fetched;
   const picked = ai ? null : tone !== undefined ? tone : profile?.tone;
   return (
-    <span className={`avatar ${size} ${Number.isInteger(picked) ? `tone-${picked}` : toneOf(id)}${ai ? ' ai' : ''}${src ? ' photo' : ''}`} aria-hidden="true">
-      {src ? <img src={src} alt="" /> : ai ? '봇' : letter || initial(name)}
+    <span className={`avatar ${size} ${ai ? 'ai' : Number.isInteger(picked) ? `tone-${picked}` : toneOf(id)}${src ? ' photo' : ''}`} aria-hidden="true">
+      {src ? <img src={src} alt="" /> : ai ? <Icon.Bot size={size === 'sm' || size === 'xs' ? 12 : 16} /> : letter || initial(name)}
     </span>
   );
 }
@@ -225,7 +226,7 @@ export function useDialogOpen() {
 // 창 안에서 연 메뉴(Select 목록·이모지 등)가 떠 있을 때 배경을 누르면 메뉴만 닫습니다(맨 위 하나만).
 // onClose 가 없는 창(저장 중이라 닫기를 뗀 창)은 바깥 누르기·Esc 에 흔들어 알립니다.
 // size 는 창의 클래스(.modal.<size>)가 되므로 다른 화면의 클래스 이름(예: 사이드바 단추 .profile)과 겹치지 않는 이름을 씁니다(test/overlayLayers.test.mjs).
-export function Modal({ title, desc, icon, size = 'md', onClose, foot, children, bare, lockOutside = false, lockEscape = false, containFocus = false, dirty }) {
+export function Modal({ title, desc, icon, size = 'md', centered = false, onClose, foot, footLine = false, children, bare, lockOutside = false, lockEscape = false, containFocus = false, dirty }) {
   const box = useRef(null);
   const [asking, setAsking] = useState(false);
   const [nudged, setNudged] = useState(0);
@@ -264,7 +265,7 @@ export function Modal({ title, desc, icon, size = 'md', onClose, foot, children,
   // position: fixed 인 배경이 그 칸 안에 갇혀 창이 좁은 칸에 끼어 그려지고, 칸 밖을 누르면 배경이 아닌 곳이 눌려 포커스가 튀었습니다.
   // React 사건은 포털을 지나 원래 자리로 올라가므로(오른쪽 클릭 막기 등) 동작은 그대로입니다.
   const node = (
-    <div className={`overlay${size === 'confirm' ? ' confirm' : ''}`} onMouseDown={(e) => {
+    <div className={`overlay${size === 'confirm' ? ' confirm' : ''}${centered ? ' center' : ''}`} onMouseDown={(e) => {
       if (e.target !== e.currentTarget) return;
       // 배경 누르기가 포커스·선택을 옮기지 않게 합니다(묻는 창을 닫은 뒤 쓰던 칸으로 그대로 돌아가게).
       e.preventDefault();
@@ -282,7 +283,7 @@ export function Modal({ title, desc, icon, size = 'md', onClose, foot, children,
               {onClose && <button type="button" className="icon-btn modal-x" aria-label="닫기" title="닫기" tabIndex={-1} onClick={onClose}><Icon.Close size={16} /></button>}
             </div>
             {children && <div className="modal-body">{children}</div>}
-            {foot && <div className="modal-foot">{foot}</div>}
+            {foot && <div className={`modal-foot${footLine ? ' line' : ''}`}>{foot}</div>}
           </>
         )}
       </div>
@@ -320,12 +321,14 @@ export function FullPage({ label, onClose, lockEscape = false, className = '', c
 // 확인 창의 기본 모양: 질문 한두 줄, 필요할 때의 체크박스, [거절](빨강) [승인](강조색).
 // 기본 포커스는 거절에 둡니다(Enter 로 실수로 승인하지 않게). 포커스 고리는 키보드로 조작할 때만 보입니다(styles.css).
 // Esc·바깥 누르기는 onClose(기본은 거절). qkey: 줄 서 있던 다음 질문으로 바뀔 때 창(배경)은 그대로 두고 카드만 바꿉니다.
-function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel = '거절', approveLabel = '승인', danger = false }) {
+// keys: [동작 ⌘↵] 키캡과 닫기 X(시안 auth.logout). 이 카드 안에서 ⌘↵ 를 누르면 동작을 합니다.
+function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel = '거절', approveLabel = '승인', danger = false, keys = false }) {
   const [checked, setChecked] = useState(false);
   // "?" 로 끝나는 첫 문장은 질문, 나머지는 보조 글(lib/confirmText.js).
   const { q, sub } = splitConfirmTitle(title);
   return (
-    <div className="confirm-card">
+    <div className={`confirm-card${keys ? ' keyed' : ''}`} onKeyDown={keys ? modEnterHandler(() => { if (!busy) onApprove(checked); }) : undefined}>
+      {keys && <button type="button" className="icon-btn modal-x confirm-x" aria-label="닫기" title="닫기" tabIndex={-1} disabled={busy} onClick={onReject}><Icon.Close size={16} /></button>}
       <div className="confirm-main">
         <h1 className="confirm-q">{sentenceLines(q)}</h1>
         {sub && <p className="confirm-sub">{sentenceLines(sub)}</p>}
@@ -334,16 +337,16 @@ function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel =
       <div className="modal-foot">
         {/* 받아들이기(승인) 창은 [거절](빨강) [승인], 앱 안의 동작 확인은 [취소] [동작](지우는 동작만 빨강). 처음 포커스는 늘 왼쪽 단추입니다. */}
         <button className={rejectLabel === '거절' ? 'btn danger' : 'btn text'} autoFocus data-autofocus disabled={busy} onClick={onReject}>{rejectLabel}</button>
-        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel}</BusyButton>
+        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel}{keys && <Kbd keys="⌘↵" />}</BusyButton>
       </div>
     </div>
   );
 }
 
-export function ConfirmModal({ title, checkbox, busy, qkey, onApprove, onReject, onClose, rejectLabel, approveLabel, danger }) {
+export function ConfirmModal({ title, checkbox, busy, qkey, onApprove, onReject, onClose, rejectLabel, approveLabel, danger, keys = false }) {
   return (
     <Modal bare title={title.replace(/\n/g, ' ')} size="confirm" onClose={onClose || onReject} lockEscape={!!busy} lockOutside={busy ? 'strict' : false}>
-      <ConfirmCard key={qkey} title={title} checkbox={checkbox} busy={busy} onApprove={onApprove} onReject={onReject} rejectLabel={rejectLabel} approveLabel={approveLabel} danger={danger} />
+      <ConfirmCard key={qkey} title={title} checkbox={checkbox} busy={busy} onApprove={onApprove} onReject={onReject} rejectLabel={rejectLabel} approveLabel={approveLabel} danger={danger} keys={keys} />
     </Modal>
   );
 }
@@ -382,7 +385,16 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  useEscape(onClose, true, 1);
+  // esc 로 닫으면 마우스·키보드와 상관없이 포커스를 연 단추로 돌려 줍니다(아래 정리 단계).
+  const escClosed = useRef(false);
+  useEscape(() => { escClosed.current = true; onClose(); }, true, 1);
+  // 메뉴를 여는 단추(aria-haspopup 이 있는 것)는 열려 있는 동안 aria-expanded="true", 닫히면 "false" 로 알립니다(Select 처럼 이미 그리는 곳과 값이 같음).
+  useLayoutEffect(() => {
+    const el = anchor;
+    if (!opensMenu(el)) return undefined;
+    el.setAttribute('aria-expanded', 'true');
+    return () => { if (el.isConnected) el.setAttribute('aria-expanded', 'false'); };
+  }, [anchor]);
   useLayoutEffect(() => {
     if (!anchor || !ref.current) return;
     const r = anchor.getBoundingClientRect();
@@ -460,10 +472,10 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     return () => {
       // 메뉴 항목이 대화상자를 열면, 그 대화상자가 닫힐 때 메뉴를 연 단추로 포커스를 돌려줍니다(lib/focusReturn.js).
       rememberMenuAnchor(anchorRef.current);
-      // 키보드로 쓰던 중이면 닫힐 때 포커스를 연 단추로 돌려 줍니다. 마우스 조작이면 돌려주지 않습니다(단추에 포커스가 남아 떠 있는 창이 생기지 않게).
+      // 키보드로 쓰던 중이거나 esc 로 닫았으면 닫힐 때 포커스를 연 단추로 돌려 줍니다. 마우스로 닫으면 돌려주지 않습니다(단추에 포커스가 남아 떠 있는 창이 생기지 않게).
       // 포커스가 메뉴 안이나 body 에 있을 때만 돌려줍니다. 항목이 연 대화상자·입력칸이 이미 포커스를 가져갔으면 그대로 둡니다.
       // layout 단계에서 정리해, 같은 렌더에서 뜨는 대화상자의 포커스(useFocusTrap, layout 단계)보다 먼저 돌립니다.
-      if (keyNav && keyMode() && returnsMenuFocus(document.activeElement, document.body, menu)) anchorRef.current?.focus?.({ preventScroll: true });
+      if ((escClosed.current || (keyNav && keyMode())) && returnsMenuFocus(document.activeElement, document.body, menu)) anchorRef.current?.focus?.({ preventScroll: true });
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = keyNav ? (e) => {
@@ -674,9 +686,9 @@ export function Seg({ value, onChange, options, cols, scratch = false, 'aria-lab
   const fieldLabel = useContext(FieldLabelId);
   const named = ariaLabel ? { 'aria-label': ariaLabel } : { 'aria-labelledby': labelledBy || fieldLabel };
   const tabAt = radioTabs(options.map((o) => value === o.value), options.map((o) => !!o.disabled));
-  // 고른 칸의 강조색 테두리는 칸마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, interact.css 의 .slide-thumb.ring).
+  // 고른 칸의 받침(카드 색 + 옅은 그림자)은 칸마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, interact.css 의 .slide-thumb.seat).
   const box = useRef(null);
-  useSlideThumb(box, { item: '.seg-item.on', variant: 'ring' });
+  useSlideThumb(box, { item: '.seg-item.on', variant: 'seat' });
   return (
     <div ref={box} className="seg" style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: 'row' } : undefined} data-scratch={scratch || undefined} role="radiogroup" {...named} onKeyDown={radioKeys}>
       {options.map((o, i) => (
@@ -887,6 +899,27 @@ export function MessageSkeleton({ widths = [72, 46, 88, 58, 36], still = false, 
   );
 }
 
+// 빈 화면 한 가지 모양: 아이콘 32, 제목(끝 마침표 없음), 한 줄 설명, 주 단추 1 + 보조 단추 1(선택).
+// primary·secondary: { label, onClick, ...단추 속성 }. 제목 끝의 마침표는 그리지 않습니다.
+export function Empty({ icon, title, desc, primary, secondary, className = '' }) {
+  const ttl = String(title || '').replace(/[.。]\s*$/, '');
+  const btn = (b, cls) => {
+    if (!b) return null;
+    const { label, className: extra, ...rest } = b;
+    return <button type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
+  };
+  const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
+  return (
+    <div className={`empty${className ? ` ${className}` : ''}`}>
+      {icon && <span className="empty-icon">{icon}</span>}
+      {ttl && <h2>{ttl}</h2>}
+      {desc && <p>{typeof desc === 'string' ? sentenceLines(desc) : desc}</p>}
+      {acts.length > 0 && <div className="empty-actions">{acts.map((a, i) => React.cloneElement(a, { key: i }))}</div>}
+    </div>
+  );
+}
+
+// 호출부가 단추·설명을 직접 그리는 빈 화면(같은 모양). 새 화면은 Empty 를 쓰세요.
 export function EmptyState({ icon, title, children, action }) {
   return (
     <div className="empty">

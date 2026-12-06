@@ -68,13 +68,14 @@ function StatusMark({ status }) {
 // 머리 줄은 글 길이만큼만 차지하고 펼침 표시(⌄)는 글 바로 뒤에 둡니다(넓은 창에서 줄 끝으로 떨어져 보이지 않게).
 // extra: 머리글 오른쪽에 둘 단추(머리글 단추 안에 단추를 넣지 않게 옆에 둡니다)
 // match: 대화 안 찾기의 찾는 말이 든 칸(찾는 동안 펼침)
-function Fold({ k, head, children, initial = false, className = '', extra = null, match = false }) {
+function Fold({ k, head, children, initial = false, className = '', extra = null, match = false, caretFirst = false }) {
   const [own, toggle] = useOpen(k, initial);
   const open = own || match;
   const btn = (
     <button type="button" className="part-head" aria-expanded={open} onClick={toggle}>
+      {caretFirst && children && <span className="part-caret">{<Icon.Chevron open={open} size={12} />}</span>}
       {head}
-      {children && <span className="part-caret">{<Icon.Chevron open={open} size={12} />}</span>}
+      {!caretFirst && children && <span className="part-caret">{<Icon.Chevron open={open} size={12} />}</span>}
     </button>
   );
   return (
@@ -90,7 +91,7 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
   const title = thinkingTitle(p.text);
   return (
     <Fold k={k} match={useFound(p)} className="part-think" head={<>
-      <Icon.Bot size={14} className="part-dim" />
+      <Icon.Bulb size={14} className="part-dim" />
       <span className={`part-label${p.done ? '' : ' ai-shimmer'}`}>{!p.done && title ? title : thinkingLabel(p)}</span>
       {p.done && title && <span className="part-target" title={title}>{title}</span>}
     </>}>
@@ -269,7 +270,7 @@ const RunPart = memo(function RunPart({ r, k, sid }) {
   const s = runSummary(r.items);
   return (
     <Fold k={k} match={useFound(r)} className="part-run" head={<>
-      <StatusMark status={s.status} />
+      <StatusMark status={['error', 'denied'].includes(s.status) ? 'done' : s.status} />
       <span className="part-label" title={s.text}>{s.label}</span>
       {s.target && <span className="part-target" title={s.target}>{shownTarget(s.target)}</span>}
       {s.tail.map((t) => <span key={t.status} className={`part-state ${t.status}`}>{t.text}</span>)}
@@ -279,9 +280,13 @@ const RunPart = memo(function RunPart({ r, k, sid }) {
   );
 });
 
-const TodoPart = memo(function TodoPart({ p, k }) {
+const TodoPart = memo(function TodoPart({ p }) {
+  const done = p.items.filter((it) => it.status === 'done').length;
+  const all = p.items.length > 0 && done === p.items.length;
   return (
-    <Fold k={k} initial className="part-todo" head={<><Icon.CheckAll size={14} className="part-dim" /><span className="part-label">{todoLabel(p.items)}</span></>}>
+    <div className="part part-todo">
+      <div className="part-todo-head"><Icon.List size={14} className="part-dim" /><b>{todoLabel(p.items)}</b>{all && <small>모두 끝냈어요</small>}</div>
+      <div className="part-todo-bar" aria-hidden="true"><i style={{ width: `${p.items.length ? (done / p.items.length) * 100 : 0}%` }} /></div>
       <ul className="part-todos">
         {p.items.map((it, i) => (
           <li key={i} className={it.status}>
@@ -290,7 +295,7 @@ const TodoPart = memo(function TodoPart({ p, k }) {
           </li>
         ))}
       </ul>
-    </Fold>
+    </div>
   );
 });
 
@@ -365,7 +370,7 @@ function ApprovalCard({ p, req, onToast }) {
       {req.outside &&<p className="approval-reason warn">{sentenceLines(typeof req.roomId === 'string' ? '이 작업의 폴더 밖 파일이에요. 필요한지 확인해 주세요.' : '참고 폴더 밖 파일이에요. 필요한지 확인해 주세요.')}</p>}
       {req.truncated && <p className="approval-reason warn">{sentenceLines('내용이 너무 길어 승인할 수 없어요.')}</p>}
       {detail && (
-        <Fold k={`approval:${req.id}`} initial={req.lines <= 12} className="part-plain" head={req.diff ? <><span className="part-label" title={label}>{label}</span><DiffCount {...approvalDiffCount(detail)} /></> : <span className="part-label" title={label}>{label}{req.lines > 1 ? ` · ${req.lines}줄` : ''}</span>}>
+        <Fold k={`approval:${req.id}`} initial={req.lines <= 12} className="part-plain" head={req.diff ? <><span className="part-label" title={label}>{label}</span><DiffCount {...approvalDiffCount(detail)} /></> : <span className="part-label" title={label}>{label}{req.lines > 0 ? ` · ${req.lines}줄` : ''}</span>}>
           {/* 좁은 칸에서는 머리글이 잘리므로 색의 뜻(범례)은 펼친 안쪽 첫 줄에 따로 둡니다. */}
           {req.diff && <div className="hint">{DIFF_LEGEND}</div>}
           <ApprovalDetail text={detail} diff={req.diff} />
@@ -591,7 +596,7 @@ export function ChangedFiles({ parts, changed, sid }) {
   const match = useFoundAny(c.files.map((f) => ({ kind: 'diff', file: f.file, diff: f.diff })));
   if (!c.files.length) return null;
   return (
-    <Fold k={`${sid}:changed`} match={match} className="part-files" head={<>
+    <Fold k={`${sid}:changed`} match={match} className="part-files" caretFirst head={<>
       <Icon.Edit size={14} className="part-dim" />
       <span className="part-label">{`파일 ${c.files.length}개 바뀜`}</span>
       <DiffCount added={c.added} removed={c.removed} />

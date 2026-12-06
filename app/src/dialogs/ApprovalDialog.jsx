@@ -18,7 +18,7 @@ import { Markdown } from '../lib/markdown.jsx';
 export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false }) {
   return (
     <span className="rule-choice">
-      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />다시 묻지 않기 · {rule.label}</label>
+      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />다시 묻지 않기 · {rule.code ? <code>{rule.raw}</code> : rule.label}</label>
       {on && rule.dests?.length > 0 && (
         <Select size="sm" className="rule-dest" aria-label="저장할 곳" value={dest || rule.dest} disabled={disabled} onChange={onDest} options={rule.dests.map((d) => ({ value: d, label: DEST_LABEL[d] || d }))} />
       )}
@@ -30,11 +30,14 @@ export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false 
  * 계속 승인 글은 엔진마다 다릅니다(req.rememberLabel: MCP 도구는 입력이 달라도 그 도구를 이 세션 동안 허용). 규칙만 있고 계속 승인 글이 없으면 규칙만 보입니다(예전과 같음).
  */
 export function RememberChoice({ req, remember, onRemember, rule, dest, onRule, onDest, tip }) {
-  const box = !req.outside && !req.noRemember && (!req.rule || !!req.rememberLabel);
+  const box = !req.outside && !req.noRemember;
+  // 두 선택은 함께 고를 수 없어요: 하나를 고르면 다른 하나를 꺼요(다시 묻지 않기가 계속 승인보다 앞서 쓰이던 것이 겉으로 드러나게).
+  const pickRule = (v) => { onRule(v); if (v) onRemember(false); };
+  const pickRemember = (v) => { onRemember(v); if (v && req.rule) onRule(false); };
   return (
     <>
-      {req.rule && <RuleChoice rule={req.rule} on={rule} dest={dest} onToggle={onRule} onDest={onDest} disabled={req.truncated} />}
-      {box && <label className="confirm-check" title={req.rememberTip || tip}><input type="checkbox" checked={remember} disabled={req.truncated} onChange={(e) => onRemember(e.target.checked)} />{req.rememberLabel || '같은 요청 계속 승인'}</label>}
+      {req.rule && <RuleChoice rule={req.rule} on={rule} dest={dest} onToggle={pickRule} onDest={onDest} disabled={req.truncated} />}
+      {box && <label className="confirm-check" title={req.rememberTip || tip}><input type="checkbox" checked={remember} disabled={req.truncated} onChange={(e) => pickRemember(e.target.checked)} />{req.rememberLabel || '같은 요청 계속 승인'}</label>}
     </>
   );
 }
@@ -146,7 +149,25 @@ function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
   );
 }
 
+// 서비스 봇이 Codex 로 일하기 전, 실행 폴더의 저장소에 Codex 설정(.codex)이 있으면 한 번 묻는 창. 늘 묻고 기억하지 않아요(다시 묻지 않기·계속 승인 없음).
+function SvcCodexConfigApproval({ req, more, onAnswer, onDismiss }) {
+  const close = onDismiss || (() => onAnswer('deny'));
+  const bot = req.svcBot || {};
+  return (
+    <Modal title={approvalQuestion(req)} desc={`서비스 봇 ${bot.botName || ''} · ${bot.where || approvalRoomName(req) || '봇 대화'}`.replace(/\s+·/, ' ·') + (more > 0 ? ` 뒤에 ${more}건이 더 기다리고 있어요.` : '')} icon={<span className="head-icon warn"><Icon.Shield size={16} /></span>} size="sm" onClose={close}
+      foot={<><span className="grow" /><BusyButton className="btn text" onClick={() => onAnswer('deny')}>거절</BusyButton><BusyButton className="btn primary" onClick={() => onAnswer('once')}>허용</BusyButton></>}>
+      <div className="svc-codex-cfg">
+        <div className="svc-codex-tool"><Icon.Tool size={14} /><b>{req.tool}</b></div>
+        <p>{sentenceLines(req.reason || '')}</p>
+        {req.detail && <small className="svc-codex-files selectable">{req.detail}</small>}
+        <small className="approval-note">항상 묻기 · 다시 묻지 않기는 없어요</small>
+      </div>
+    </Modal>
+  );
+}
+
 export default function ApprovalDialog({ req, more, onAnswer, onDismiss }) {
+  if (req.kind === 'svcCodexConfig') return <SvcCodexConfigApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   if (isFlowCard(req)) return <FlowForeignApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   if (isBotCard(req)) return <BotApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   return <ToolApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;

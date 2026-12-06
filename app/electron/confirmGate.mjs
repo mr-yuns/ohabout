@@ -40,12 +40,12 @@ export class ConfirmGate {
   }
 
   /** 질문 하나를 화면에 보내고 답을 기다립니다. 결과: { ok, checked, dismissed } */
-  ask({ message, checkbox = '', dismissable = false, force = false, signal, approve = '', danger = false } = {}) {
+  ask({ message, checkbox = '', dismissable = false, force = false, signal, approve = '', danger = false, keys = false } = {}) {
     if (!this.available) return Promise.resolve({ ok: false, checked: false, dismissed: true });
     const id = this.newId();
     return new Promise((resolve) => {
       // approve: 동작 단추 이름(예: 작업 공간 닫기), danger: 빨간 단추. 화면은 이 값만 보여 주고 답은 그대로 approve/reject 예요.
-      const payload = { id, message: String(message || ''), ...(checkbox ? { checkbox: String(checkbox) } : {}), dismissable: !!dismissable, ...(force ? { force: true } : {}), ...(approve ? { approve: String(approve).slice(0, 40) } : {}), ...(danger ? { danger: true } : {}) };
+      const payload = { id, message: String(message || ''), ...(checkbox ? { checkbox: String(checkbox) } : {}), dismissable: !!dismissable, ...(force ? { force: true } : {}), ...(approve ? { approve: String(approve).slice(0, 40) } : {}), ...(danger ? { danger: true } : {}), ...(keys ? { keys: true } : {}) };
       const entry = { resolve, dismissable, checkbox: !!checkbox, payload, signal, onAbort: null };
       this.pending.set(id, entry);
       if (signal) {

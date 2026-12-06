@@ -100,7 +100,7 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
   assert.match(hook, /if \(shown\) \{ e\?\.preventDefault\?\.\(\); return; \}/, '보이는 동안(최소 시간 포함)에는 눌러도 부르지 않음');
   assert.match(hook, /busyLeft\(since\.current, Date\.now\(\)\)/, '밖에서 넘긴 busy 도 최소 시간 동안 보임');
   // 확인 창의 승인도 처리 중 표시
-  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel\}<\/BusyButton>/);
+  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel\}\{keys && <Kbd keys="⌘↵" \/>\}<\/BusyButton>/);
   // CSS(2026-11 불러오기 표시 통일): 옛 도는 모양(.icon-btn.busy.spin svg·.part-spin·.btn-spin)을 지우고 loading.css 의 .spin 하나만 써요.
   // 움직임 줄이기에서도 스피너는 돌고('일하는 중'이라는 정보), 처리 중 단추만 흐려져요. 아이콘·링크 단추도 막히면 흐림.
   const css = read('styles.css');
@@ -148,11 +148,11 @@ const AUDIT = [
   ['components/AiSetup.jsx', /<BusyButton type="button" className="btn text sm" onClick=\{\(\) => setAuto\(null\)\}>기본값 따르기<\/BusyButton>/],
   ['components/InfoPanel.jsx', /<IconButton className="member-dm" label=\{`\$\{m\.name\} 님에게 메시지 보내기`\} busyLabel="다이렉트 메시지를 여는 중"/],
   ['dialogs/BookmarksDialog.jsx', /<IconButton label="북마크 해제" busyLabel="해제하는 중" onClick=\{\(\) => remove\(item\)\}>/],
-  ['components/Auth.jsx', /<BusyButton className="btn primary lg" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
+  ['components/Auth.jsx', /<BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
   ['components/Auth.jsx', /return window\.room\.adoptOldData\(\)/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>저장<\/BusyButton>/],
   // 지운 자료는 되살릴 수 없어 위험 단추(btn danger)로 둡니다(docs/design/screens/settings.md).
-  ['dialogs/Settings.jsx', /<BusyButton className="btn danger"[^\n]*window\.room\.wipeLocal\(\)/],
+  ['dialogs/Settings.jsx', /<BusyButton className="btn sm set-danger-btn"[^\n]*window\.room\.wipeLocal\(\)/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn text danger-text" onClick=\{onLogout\}>/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn sm" disabled=\{a\.busy[^}]*\}[^>]*onClick=\{\(\) => window\.room\.keyAskOpen/],
   // 글자만 바꾸던 저장·보내기 단추(busy ? '…하는 중' : '…')도 BusyButton busyText 로
@@ -161,7 +161,7 @@ const AUDIT = [
   ['components/RoomLink.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중"/],
   ['components/ShareBox.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText=\{asking \|\| personal \? '보내는 중' : '[^']+'\}/],
   ['components/FlowPanel.jsx', /<BusyButton className="btn primary sm" busy=\{bulkBusy\} busyText="[^"]+"/],
-  ['components/Auth.jsx', /<BusyButton className="btn primary lg" type="submit" busy=\{busy\} busyText=\{signup \? '가입하는 중' : '로그인하는 중'\}>/],
+  ['components/Auth.jsx', /<BusyButton type="submit" className="btn primary lg au-go" busy=\{busy\} busyText=\{busyText\}/],
   ['components/WorkspacePanel.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="추가하는 중"/],
   ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="만드는 중"/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn primary" busy=\{busy\} busyText="만드는 중"/],

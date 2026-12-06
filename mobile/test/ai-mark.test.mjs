@@ -83,3 +83,17 @@ test('봇 아바타 모양: 둥근 네모(25%)에 보라 덮어쓰기 없음, �
   assert.match(room, /\.room-screen \.msg-role::after \{ content: '·';/);
   assert.match(read('ui/parts.jsx'), /: ai \? '봇' :/);
 });
+
+test('판정 요청 카드: 바로 앞 글이 그 요청의 봇 답(afterDraft)일 때만 머리(아바타·이름)를 빼고, 아니면 머리를 보여요', async () => {
+  await withServer(async (server) => {
+    const { default: Message } = await server.ssrLoadModule('/src/ui/Message.jsx');
+    const draw = (extra) => renderToStaticMarkup(React.createElement(Message, {
+      m: { id: 60, roomId: 7, kind: 'decision_request', authorId: 3, authorName: '나주인', body: '재시도 3회로 충분한지', createdAt: '2026-11-29T09:00:00Z', reactions: [], meta: { decisionKind: 'tech', draftId: 59 } },
+      room: {}, roomId: 7, me: { id: 3, name: '나주인' }, names: [], byId: new Map(), people: new Map(), onMenu: noop, onReply: noop, onThread: noop, onReact: noop, onFile: noop, ...extra,
+    }));
+    assert.doesNotMatch(draw({ afterDraft: true, cont: true }), /class="msg-author"|class="avatar /);
+    const withHead = draw({ afterDraft: false, cont: true });
+    assert.match(withHead, /class="msg-author"/);
+    assert.match(withHead, /class="avatar /);
+  });
+});

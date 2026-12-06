@@ -11,8 +11,8 @@ const allFiles = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(
 const allCss = Object.fromEntries(allFiles.map((f) => [f, strip(readFileSync(new URL(f, dir), 'utf8'))]));
 const tokens = strip(readFileSync(new URL('theme/tokens.css', dir), 'utf8')); // 색·그림자·둥글기·움직임 토큰(폰과 공용)
 
-// 글자 크기·둥글기·단추 높이는 :root 토큰으로만 씁니다. 아래만 예외입니다(아바타 속 글자, 이모지, 모바일 제목, 막대·표시선).
-const FONT_OK = /^(10\.5px|8\.5px|9px|11px|13px|17px|19px|\.93em)$/;
+// 글자 크기·둥글기·단추 높이는 :root 토큰으로만 씁니다. 아래만 예외입니다(아주 작은 아바타 속 글자 9px·8.5px, 고정폭 글꼴의 상대 크기 .93em).
+const FONT_OK = /^(8\.5px|9px|\.93em)$/;
 
 test('font-size 는 토큰으로만 쓰고, 예외는 아바타·이모지·모바일 제목뿐', () => {
   const bad = [];
@@ -22,7 +22,7 @@ test('font-size 는 토큰으로만 쓰고, 예외는 아바타·이모지·모�
         const val = v[1].trim();
         if (val.startsWith('var(--fs-') || val === 'inherit') continue;
         const sel = m[1].trim();
-        const exempt = /\.avatar|\.emoji-btn|\.mono|\.home-head h1/.test(sel) && FONT_OK.test(val);
+        const exempt = (/\.avatar|\.mono/.test(sel) && FONT_OK.test(val));
         if (!exempt) bad.push(`${f}: ${sel.slice(-60)} { font-size: ${val} }`);
       }
     }
@@ -46,10 +46,11 @@ test('border-radius 는 토큰으로만 쓰고, 3px 이하 막대·표시선만 
   assert.deepEqual(bad, []);
 });
 
-test(':root 에 글자 6단계·단추 높이 3단계가 정의되고, 옛 둥글기 이름은 공용 둥글기의 별칭', () => {
+test(':root 에 글자 6단계(+로그인 전 화면의 반 단계 3개)·단추 높이 3단계가 정의되고, 옛 둥글기 이름은 공용 둥글기의 별칭', () => {
   const root = css['styles.css'];
   const want = {
-    '--fs-xs': '11px', '--fs-sm': '12px', '--fs-md': '13px', '--fs-lg': '14px', '--fs-xl': '16px', '--fs-xxl': '22px',
+    '--fs-2xs': '10.5px', '--fs-xs': '11px', '--fs-xs2': '11.5px', '--fs-sm': '12px', '--fs-sm2': '12.5px', '--fs-md': '13px', '--fs-md2': '13.5px', '--fs-lg': '14px', '--fs-xl': '16px', '--fs-xxl': '22px',
+    '--fs-ob': '27px', '--fs-display': '26px', '--fs-stat': '34px', '--fs-glyph': '17px', '--fs-avatar': '24px',
     '--r-pill': '999px', '--h-sm': '28px', '--h-md': '32px', '--h-lg': '40px',
   };
   for (const [k, v] of Object.entries(want)) assert.match(root, new RegExp(`${k}:\\s*${v}\\b`));
@@ -57,6 +58,11 @@ test(':root 에 글자 6단계·단추 높이 3단계가 정의되고, 옛 둥�
   for (const [k, v] of Object.entries(alias)) assert.match(root, new RegExp(`${k}: var\\(--r-${v}\\)`));
   const shared = { '--r-chrome': '999px', '--r-panel': '20px', '--r-card': '16px', '--r-ctl': '10px', '--r-chip': '6px', '--r-key': '4px' };
   for (const [k, v] of Object.entries(shared)) assert.match(tokens, new RegExp(`${k}:\\s*${v};`));
+});
+
+test('반 단계 글자 이름은 xs2·sm2·md2 하나씩이고, 옛 chip·aux·body 는 같은 단계의 별칭', () => {
+  const root = css['styles.css'];
+  for (const [alias, to] of Object.entries({ chip: 'xs2', aux: 'sm2', body: 'md2' })) assert.match(root, new RegExp(`--fs-${alias}:\\s*var\\(--fs-${to}\\)`));
 });
 
 test('모든 var(--fs-*/--r-*/--h-*) 는 정의된 토큰만 부름', () => {

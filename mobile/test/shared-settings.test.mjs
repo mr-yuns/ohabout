@@ -26,9 +26,9 @@ test('기기 사본: 읽을 때 값을 정리하고 올리지 못한 키(dirty)�
     // gameReferee 는 옛 앱이 읽는 게임 심판 허용(기본 켜짐). 사본에 없으면 기본값.
     // bot 은 "다른 사람이 내 봇 부르기" 기본값(봇·작업 공간 개편 1단계). 정한 적 없으면 null 이고 옛 gameReferee 를 따라요.
     // 마무리 단계: 게임 심판 설정에 시간당 판정 한도(hourly, 기본 120)가 더해졌어요.
-    assert.deepEqual(readCache(prefs, 7), { values: { favoritePeople: [3], chatGroups: [], theme: { mode: 'system', accent: 'blue' }, gameReferee: { allow: true, hourly: 120 }, bot: null }, dirty: { chatGroups: '2026-01-01T00:00:00.000Z' } }); // 올리지 못한 키와 그 바탕 서버 시각
+    assert.deepEqual(readCache(prefs, 7), { values: { favoritePeople: [3], chatGroups: [], theme: { mode: 'system', accent: 'blue' }, gameReferee: { allow: true, hourly: 120 }, bot: null, onboarding: null }, dirty: { chatGroups: '2026-01-01T00:00:00.000Z' } }); // 올리지 못한 키와 그 바탕 서버 시각
     prefs.set('shared.6', JSON.stringify({ values: { bot: { others: 'off', extra: 1 } }, dirty: {} }));
-    assert.deepEqual(readCache(prefs, 6).values.bot, { others: 'off', platform: '' }, '정한 봇 설정은 정리해서 읽음(2단계: 기본 플랫폼 칸 함께)');
+    assert.deepEqual(readCache(prefs, 6).values.bot, { others: 'off', platform: '', chain: true }, '정한 봇 설정은 정리해서 읽음(기본 플랫폼·봇끼리 부르기 칸 함께)');
     prefs.set('shared.5', JSON.stringify({ values: {}, dirty: ['favoritePeople'] })); // 옛 사본(키 목록)
     assert.deepEqual(readCache(prefs, 5).dirty, { favoritePeople: '' });
     assert.deepEqual(readCache(prefs, 8).values, EMPTY); // 계정마다 따로
@@ -52,7 +52,7 @@ test('서버 연결: 시작에 GET /api/me/settings, 바꾸면 PUT, settings.cha
   assert.match(app, /useSharedSettings\(\{ room, enabled: phase === 'main' && !!user, userId: user\?\.id, onNotice: botMovedNotice \}\)/);
   assert.match(app, /toast\(BOT_OTHERS_MOVED, 'info'\)/); // 옛 게임 심판 허용을 꺼 둔 사람에게 한 번 알림(Mac 과 같은 글)
   assert.match(src, /pairedSettings\(key, checked\.value, valuesRef\.current\)/); // 봇 설정과 옛 게임 심판 설정을 함께 맞춤
-  assert.match(app, /shared: shared\.values, setShared: shared\.set, groupSel, setGroupSel/);
+  assert.match(app, /shared: shared\.values, setShared: shared\.set, replaySetup, groupSel, setGroupSel/);
   // 어느 칩을 보는지는 이 폰에만, 채널 탭(예전 대화 탭 값을 이어 씀)·DM 탭 따로
   assert.match(app, /room\.prefs\?\.set\(kind === 'dm' \? 'dmGroupSel' : 'chatGroupSel'/);
 });

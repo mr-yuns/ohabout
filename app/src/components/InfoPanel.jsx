@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PaneBack from './PaneBack.jsx';
 import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Select, Toggle } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
@@ -196,6 +197,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
   return (
     <aside className="side-panel info-panel">
       <header className="panel-head">
+        <PaneBack title={room.title} onClick={onClose} />
         <div className="panel-title"><h2>{infoTitle(room)}</h2></div>
         <IconButton className="pane-head-close" label="옆 칸 닫기" shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>

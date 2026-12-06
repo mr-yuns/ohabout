@@ -44,7 +44,8 @@ export function BigTitle({ title }) {
   return <h1 className="big-title">{title}</h1>;
 }
 
-export function SearchField({ value, onChange, placeholder, autoFocus = false }) {
+// onActivate: 주면 칸은 누르는 단추처럼 쓰여요(키보드를 띄우지 않고 누르면 onActivate, 채널·DM 탭의 찾기 화면을 엽니다).
+export function SearchField({ value, onChange, placeholder, autoFocus = false, onActivate = null }) {
   const input = useRef(null);
   useEffect(() => {
     if (!autoFocus) return undefined;
@@ -54,7 +55,7 @@ export function SearchField({ value, onChange, placeholder, autoFocus = false })
   return (
     <div className="search">
       <Icon.Search size={18} />
-      <input ref={input} type="search" enterKeyHint="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} autoCapitalize="none" autoCorrect="off" />
+      <input ref={input} type="search" enterKeyHint="search" value={value} onChange={(e) => onChange(e.target.value)} onClick={onActivate || undefined} onKeyDown={onActivate ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(); } } : undefined} readOnly={!!onActivate} aria-haspopup={onActivate ? 'dialog' : undefined} placeholder={placeholder} aria-label={placeholder} autoCapitalize="none" autoCorrect="off" />
       {value ? <button type="button" className="search-clear" onClick={() => { onChange(''); input.current?.focus(); }} aria-label="지우기"><Icon.Close size={14} /></button> : null}
     </div>
   );

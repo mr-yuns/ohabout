@@ -183,7 +183,7 @@ test('.app 바로 아래 자식 순서: 막대 → 채팅 목록 → 에이전�
   assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   // 에이전트 책상은 감싸지 않고 늘 같은 div, 숨길 때는 hidden 만
-  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" hidden=\{!\(agentShown \?\? homeShown\)\}>/);
+  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\}>/);
   // 채팅 책상은 주 창에서 늘 같은 요소(ErrorBoundary > ChatDesk)로 그리고 hidden 으로만 숨김
   assert.match(app, /const withChatDesk = \(live\) => \(config\.windowRoomId \? live : \(\n\s+<ErrorBoundary where="chat-desk"/);
   assert.match(app, /<ChatDesk strips=\{chatStrips\} spaceNameOf=\{[^}]*\}[^\n]*?online=\{connected \? online : null\} active=\{!!chatShown && !homeShown\} hidden=\{!view\.chat\}/);
@@ -249,7 +249,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   // 홈·채널·다이렉트 메시지·알림은 한 요소(Sidebar)가 목록 이름(list)을 kind 로 씀: 다섯 목록 모두 머리·찾기 칸이 제자리, 글자만 흐림
   assert.match(side, /useListSwap\(list, headTitle, '검색'\)/);
   assert.match(home, /useListSwap\('agent', '에이전트', '작업 검색', shown\)/);
-  for (const s of [side, home]) assert.match(s, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort size=\{15\} \/><\/IconButton>/);
+  for (const s of [side, home]) assert.match(s, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort2 size=\{15\} \/><\/IconButton>/);
   const swap = src('src/lib/listSwap.js');
   assert.match(swap, /prev\.kind !== kind && performance\.now\(\) - prev\.at < SWAP_MS && !reduced\(\)/);
   // 같은 요소에서 kind 가 바뀌면 남길 글자는 그려졌던 값(shown)에서: 정리 함수 뒤에 도는 효과가 shown 을 새 글자로
@@ -413,7 +413,7 @@ test('M2·M3·L1: 칸이 좁아도 책상 기준으로 겹쳐 띄우고, 잠깐 
   // 칸보다 넓게 겹쳐 뜬 옆 칸은 그 칸을 이웃 칸 위로 올리고 잘리지 않게
   assert.match(src('src/workspace-layout.css'), /\.chat-desk \.desk-canvas > \.chat-pane:has\(> \.pane\.float\) \{ z-index: 25; overflow: visible; \}/);
   // 파일·이미지 미리보기 창은 가운데
-  assert.match(src('src/shell.css'), /\.overlay:not\(\.confirm\):not\(\.top\):not\(:has\(> \.modal\.preview, > \.modal\.image\)\)/);
+  assert.match(src('src/shell.css'), /\.overlay:not\(\.confirm\):not\(\.top\):not\(\.center\):not\(:has\(> \.modal\.preview, > \.modal\.image\)\)/);
 });
 
 test('터미널 탭 머리 줄: 대화형과 같은 틀(solo-head·room-heading·room-tool-group)이 터미널 바깥·위 형제로, [대화형으로 보기]가 [터미널로 보기] 자리에', () => {
@@ -538,7 +538,7 @@ test('네 번째 검토: 겹쳐 뜨는 칸은 하나(옆 칸을 잠깐 열면 �
   assert.match(app, /const dropOverlayThread = \(roomId, width\) => \{\n\s*if \(computeLayout\(\{ width, sidebar: 0, thread: true, squeeze: false \}\)\.threadMode !== 'dock'\) setThread/);
   assert.match(app, /if \(tab\) dropOverlayThread\(roomId, sideWRef\.current\);/);
   assert.match(app, /dropOverlayThread\(id, width\);\n\s*const tab = defaultSideTab\([^\n]*\n\s*setRoomTab\(id, tab\);[^\n]*\n\s*setSidePeek\(\{ roomId: id/);
-  assert.match(app, /const workH = appH \|\| winH;/);
+  assert.match(app, /const workH = appH \|\| winH - TOP_H;/);
   assert.match(app, /view\.dir === 'rows' \? \[workH, DESK_MIN_H\]/);
   const css = src('src/workspace-layout.css');
   assert.match(css, /\.app\.work-rows > \* \{ grid-column: 2; grid-row: 1 \/ -1; min-height: 0; \}\n\.app\.work-rows > :first-child \{ grid-column: 1; \}/);
@@ -550,21 +550,19 @@ test('네 번째 검토: 겹쳐 뜨는 칸은 하나(옆 칸을 잠깐 열면 �
 test('마무리: 미리보기 입력 상자는 실제 입력칸이 접히는 너비(274 이하)에서 같은 114px. 칸을 나누지 않은 한 책상·별도 창은 예전 규칙(함께 줄이기)', () => {
   const css = src('src/shell.css');
   assert.match(css, /\.chat-preview \.dock \{ container-type: inline-size; container-name: preview-dock; \}\n@container preview-dock \(max-width: 274\.9px\) \{ \.chat-preview \.dock \.chat-preview-composer \{ height: calc\(90px \+ max\(var\(--cmp-minh\), var\(--fs-reading\) \* 1\.55\)\); \} \}/);
-  // 실제 입력칸 접힘 경계: styles.css 의 540px 규칙(글 단추는 아이콘만) 아래에서 도구 줄 단추 합이 254 — 바뀌면 위 값도 같이
-  assert.match(src('src/styles.css'), /@container composer \(max-width: 540px\) \{\n  \.composer-row \.tool-btn:not\(\.icon\) \{ width: 28px;/);
+  // 실제 입력칸 접힘 경계: styles.css 의 468px 규칙(글 단추는 아이콘만) 아래에서 도구 줄 단추 합이 254 — 바뀌면 위 값도 같이
+  assert.match(src('src/styles.css'), /@container composer \(max-width: 468px\) \{\n  \.composer-row \.tool-btn:not\(\.icon\) \{ width: 28px;/);
   const app = src('src/App.jsx');
   assert.doesNotMatch(app, /foldRoom/); // 다섯 번째 검토: 한 책상까지 넓힌 결정은 거둠(깜빡임·스레드 나란히 회귀)
   assert.match(app, /squeeze: !paneRule, overWidth: paneRule \? chatDeskW : 0/);
 });
 
-test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기, 잠깐 연 칸도 연 시각, 막대 너비는 CSS 값, 미리보기 아래 상자는 실제 칸과 같은 조건', async () => {
-  const { paneWidthFresh, railWidePx } = await import('../src/lib/workspace.js');
+test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기, 잠깐 연 칸도 연 시각, 미리보기 아래 상자는 실제 칸과 같은 조건', async () => {
+  const { paneWidthFresh } = await import('../src/lib/workspace.js');
   assert.equal(paneWidthFresh({ panes: 1, paneW: 520, deskW: 1048 }), false); // 분할을 닫은 첫 그리기(지난 반쪽 너비)
   assert.equal(paneWidthFresh({ panes: 1, paneW: 1048, deskW: 1048 }), true);
   assert.equal(paneWidthFresh({ panes: 2, paneW: 520, deskW: 1048 }), true);
   assert.equal(paneWidthFresh({ panes: 1, paneW: 0, deskW: 1048 }), true); // 아직 재지 않음
-  assert.equal(railWidePx((k) => ({ '--lights-end': '76px', '--lights-start': '16px' })[k]), 92); // macOS 26
-  assert.equal(railWidePx(() => ''), 84);
   const { panesToClose } = await import('../src/lib/layout.js');
   // M2: 스레드가 나란히 놓인 칸(690)에서 잠깐 연 옆 칸의 시각을 적으면 오래된 스레드부터 닫히고 옆 칸은 남음
   assert.deepEqual(panesToClose({ width: 690, sidebar: 0, open: { thread: true, ai: true }, openedAt: { thread: 100, ai: 200 } }), ['thread']);
@@ -581,7 +579,7 @@ test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기
   assert.match(preview, /const canPost = !!me && !room\.archived && !room\.dmUnavailable; \/\/ Room\.jsx 와 같은 조건/);
   assert.match(preview, /\{canPost \? <div className="chat-preview-composer">/);
   const app = src('src/App.jsx');
-  assert.match(app, /const workWidth = winW - \(sideHidden \? railWide\(\) : RAIL_W \+ sideColW\);/);
+  assert.match(app, /const workWidth = winW - \(RAIL_W \+ \(sideHidden \? 0 : sideColW\)\);/);
   assert.match(src('src/workspace-layout.css'), /\.app\.work-rows > :is\(\.pane-scrim, \.pane, \.sr-only\) \{ grid-column: 1 \/ -1; grid-row: 1 \/ -1; \}/);
 });
 

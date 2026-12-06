@@ -269,3 +269,24 @@ export function choiceAnswer(questions, picked = {}, typed = {}) {
 /** 길게 보이는 내용인지(처음에는 접어 둠) */
 export const FOLD_LINES = 14;
 export const isLong = (text) => String(text || '').split('\n').length > FOLD_LINES || String(text || '').length > 1600;
+
+// 카드에서 바로 허용해도 되는 요청: 한 번에 답할 수 있는 도구 요청 가운데 질문 조사·폴더 밖·긴 내용이 아닌 것. 그 밖은 [허용]이 내용 시트를 열어 거기서 확정해요.
+export const directAllow = (a) => !!a && a.canRespond && a.kind === 'tool' && a.tool !== 'ExitPlanMode' && a.context?.kind !== 'question' && !a.outside && !isLong(a.detail);
+// 카드 한 줄 미리보기: 명령은 "$ 첫 줄", 그 밖은 요약(없으면 내용 첫 줄)
+export function approvalPreview(a) {
+  const first = String(a?.detail || '').split('\n').find((l) => l.trim()) || '';
+  if (a?.tool === 'Bash' || a?.act === 'command') return first ? `$ ${first.trim()}` : '';
+  if (a?.kind === 'plan') return first.replace(/^#+\s*/, '').trim();
+  return approvalSummary(a) || first.trim();
+}
+
+
+/**
+ * 위쪽 승인 띠가 알릴 요청: 서비스 봇 승인은 빼고, 지금 보는 작업 화면의 승인 카드(그 작업의 요청)도 뺀 나머지.
+ * 비면 띠를 숨기고, 누르면 첫 요청을 열어요(다른 작업의 승인이 가려지지 않게).
+ */
+export const stripApprovals = (list, topKey = '') => (list || []).filter((a) => !a.svcBot && !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
+
+/** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
+export const CARD_LINES = 12;
+export const approvalCardSummary = (a) => (approvalLines(a) > CARD_LINES ? `내용이 ${approvalLines(a)}줄로 길어요. 자세히 보기에서 끝까지 확인한 뒤 허용해요.` : approvalSummary(a));

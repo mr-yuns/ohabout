@@ -48,8 +48,8 @@ test('다음 요청 제안(#18): 열어 둔 세션이 promptSuggestions 로 받�
   assert.match(solo, /if \(!attach\) o\.live\.setExtra\(key, \{ suggestion: '' \}\)/);
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /const suggestion = ready && !working && !text && !shellMode && !composer \? String\(live\.extra\?\.suggestion \|\| ''\) : '';/);
-  // 제안은 빈 입력칸의 안내 글(placeholder)로, Tab·→ 로 채움(입력칸 위 제안 줄은 없앰)
+  // 제안은 입력칸 위의 제안 줄(✧ 제안 … Tab)로 보이고, Tab·→ 나 줄을 눌러 채움(입력칸 안내 글은 그대로)
   assert.match(chat, /if \(suggestion && \(e\.key === 'Tab' \|\| e\.key === 'ArrowRight'\) && !e\.shiftKey && !e\.altKey && !e\.metaKey && !e\.ctrlKey && !text && !e\.nativeEvent\.isComposing\)/);
-  assert.match(chat, /placeholder=\{ready \? \(shellMode \? SHELL_PLACEHOLDER : working \? queueHint : suggestion \|\| idleText\) : offText\}/);
-  assert.ok(!chat.includes('className="ai-suggest"'));
+  assert.match(chat, /placeholder=\{ready \? \(shellMode \? SHELL_PLACEHOLDER : working \? queueHint : idleText\) : offText\}/);
+  assert.match(chat, /\{suggestion && <button type="button" className="ai-sugg" onClick=\{\(\) => \{ setText\(suggestion\); focusEnd\(suggestion\); \}\}/);
 });

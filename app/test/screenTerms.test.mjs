@@ -93,6 +93,8 @@ const ACTIVITY_OTHER = /className="part-label">활동</;
 // "1:1 대화"·한글 글 속 "DM" 대신 "다이렉트 메시지". 폰 아래 탭 이름만 "DM"(탭 칸이 좁음)
 const DM_WORD = /1:1 대화|(^|[^A-Za-z])DM([^A-Za-z]|$)/;
 const DM_ALLOWED = /label: 'DM', name: '다이렉트 메시지'/;
+// 폰 홈 숫자 카드 "채널 N개, DM N개"만 예외(카드 글을 두 줄 안에 두려는 짧은 말, 사용자 결정)
+const DM_STAT = /채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개/;
 // 공유 단추·칩은 방 종류로 갈려 core/roomTerms.mjs 의 shareLabel·sharedChip 으로 지어요(코드에 '채널에 공유' 같은 글을 직접 쓰지 않음)
 const SHARE_LITERAL = /['"`](채널|다이렉트 메시지)에 공유['"`]/;
 const screenLines = (f) => noComments(read(f)).split('\n').map((line) => line.replace(/(^|\s)--\s.*$/, '')).filter((line) => !/appLog\.|logLine\(|console\./.test(line) && !AGENT_LINE.test(line));
@@ -103,7 +105,7 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
     const lines = screenLines(f);
     assert.deepEqual(lines.filter((l) => CHAT_WORD.test(l)), [], `${f}: 채팅`);
     assert.deepEqual(lines.filter((l) => ACTIVITY_TAB.test(l) && !ACTIVITY_OTHER.test(l)), [], `${f}: 탭 이름 활동`);
-    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l)), [], `${f}: 1:1 대화·DM`);
+    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l) && !DM_STAT.test(l)), [], `${f}: 1:1 대화·DM`);
     assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
   }
   // 옛 문구 표는 그 파일의 LEGACY_SYSTEM_TEXT 안에만 "채팅"이 있어요(표 밖 글에는 없음)
@@ -127,6 +129,8 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
 // 화면 글에 남는 "대화"는 말을 주고받는 행위뿐이라, 남겨 둔 것을 아래 허용 목록으로 관리해요. 새로 "대화"를 쓰려면 이 목록에 까닭과 함께 더해요.
 const OLD_AGENT_WORDS = /작업으로 보기|작업으로 쓰기|작업으로 사용하는|새 대화|대화 검색|대화 정보|대화 목록|대화 이름|대화 고정|대화 분기|대화 내보내기|여러 대화|에이전트 대화|이전 대화|지난 대화|대화 길이|대화로 이동|대화 단축키|백그라운드 작업|예약 작업/;
 const TALK_ALLOWED = [
+  /내가 볼 수 있는 대화만 읽고 답해요/, // AI에게 묻기 캡션(사용자가 정한 문구)
+  /대화를 읽고 있어요/, // AI에게 묻기: 답을 만드는 중
   /봇끼리 대화/, // 봇들이 서로 말을 주고받는 일(행위)
   /'대화만'|대화만 해요/, // ACP 에이전트의 모드 이름(도구 없이 말만 주고받음)
   /대화를 시작해 보세요/, // 폰 다이렉트 메시지의 빈 줄: 상대와 말을 시작하는 행위
@@ -142,7 +146,7 @@ const SITE_TALK_COPY = new Set(['content.mjs', 'home-content.mjs', 'documentatio
 const siteTalkRemainder = line => line
   .replace(/일상 대화(?=[,"'])|대화와 협업|대화하고,|대화를 시작한 뒤|채널에서 대화하기|대화를 이어가고/g, '')
   .replace(/대화형으로 (?:연결된|사용하는) 에이전트|대화형으로 연결된 ACP 에이전트|대화형 에이전트|‘대화만’|대화 봇[을은]/g, '');
-const TALK_PROMPT_FILES = new Set([LEGACY_TEXT_FILE, 'electron/prompts.mjs', 'electron/aiTask.mjs', 'electron/flow.mjs', 'electron/botContext.mjs', 'electron/botTurn.mjs', 'electron/gameReferee.mjs', 'electron/exportChat.mjs', 'src/lib/ticket.js', 'src/lib/reflectCheck.js']);
+const TALK_PROMPT_FILES = new Set([LEGACY_TEXT_FILE, 'electron/prompts.mjs', 'electron/askRun.mjs', 'electron/aiTask.mjs', 'electron/flow.mjs', 'electron/botContext.mjs', 'electron/botTurn.mjs', 'electron/gameReferee.mjs', 'electron/exportChat.mjs', 'src/lib/ticket.js', 'src/lib/reflectCheck.js']);
 // AI 에게 보내는 지침 줄(곁 질문·세션 이름 짓기·봇 호출 머리말·셸 기록)은 화면 글이 아니에요.
 const TALK_PROMPT_LINE = /이 대화는 봇 주인이|서비스 봇 화면의 대화에서 말했어요|앞 대화|봇 주인과의 대화|대화하듯|'봇 대화' :|곁 질문|대화의 첫 요청|이 대화를 목록에서 알아볼|대화 구성원 \$\{|이 대화에서 부르는 이름|대화체로|아래 대화·채널 기억|'다이렉트 메시지\(채널이 아닌 1:1 대화\)'|\[참고한 대화\]|이 대화의 작업 폴더에서 직접 실행한/;
 test('화면 글: 에이전트 세션의 옛 이름(새 대화·대화 정보·백그라운드 작업·예약 작업·대화 길이 등)을 쓰지 않고, 남은 "대화"는 허용 목록의 행위뿐', () => {
@@ -198,7 +202,9 @@ const PROMPT_FILES = new Set(['src/lib/ticket.js', 'src/lib/reflectCheck.js']);
 
 test('말씨: app/src 의 화면 글과 확인 창 글에 일상어 동사(쓸 수 있어요·골라 주세요·적어 주세요·갈래·띄우다·홈 대화)가 없음', () => {
   const files = [...walk('src'), 'electron/dialogText.mjs'].filter((f) => !PROMPT_FILES.has(f));
-  for (const f of files) assert.deepEqual(hits(read(f), undefined, SPEECH), [], f);
+  // 새 작업 시작 화면의 입력칸 자리 글은 사용자가 시안에서 정한 문구라 이 한 곳만 그대로 둬요.
+  const approved = (f, text) => (f === 'src/components/Home.jsx' ? text.replaceAll('에게 맡길 일을 적어 주세요', '에게 맡길 일을 입력해 주세요') : text);
+  for (const f of files) assert.deepEqual(hits(approved(f, read(f)), undefined, SPEECH), [], f);
 });
 
 test('말씨: 폰(mobile/src)의 화면 글에도 일상어 동사가 없음', () => {
@@ -225,6 +231,16 @@ const AI_WORD = /내 AI|님의 AI|(?<![A-Za-z0-9_$-])AI(?![A-Za-z0-9_-])/;
 const AI_EXCEPTIONS = new Map([
   // 옛 서버가 보내던 거절 문구를 알아보는 상수(서버가 바뀌기 전 응답을 새 문구로 바꿔 보이려고 견줌, 화면에 그대로 내지 않음)
   ['src/lib/outbox.js', /const OLD_NOT_READY = /],
+  // 찾기 창 맨 위 "AI에게 묻기" 줄(사용자가 정한 이름, askAvailable() 이 참일 때만 보임)
+  ['src/dialogs/SearchPalette.jsx', /AI에게 (묻기|이렇게|물어)/],
+  ['src/dialogs/AskPanel.jsx', /AI에게 묻기/],
+  ['src/dialogs/Settings.jsx', /AI에게 묻기/],
+  ['src/App.jsx', /AI에게 물은 답/],
+  ['src/lib/askHandoff.js', /AI에게 묻기/],
+  ['../mobile/src/ui/Search.jsx', /AI에게 (묻기|물어)/],
+  // 폰 묻기 화면(Mac 의 AskPanel 과 같은 이름)과 그 글 계산(공유 글·작업 첫 글·안내)
+  ['../mobile/src/ui/Ask.jsx', /AI에게 묻기/],
+  ['../mobile/src/ui/ask.js', /AI에게 (묻기|물)/],
 ]);
 const aiHits = (file, src) => noComments(src).split('\n').flatMap((line, i) => {
   if (!AI_WORD.test(line) || !/[가-힣]/.test(line)) return [];

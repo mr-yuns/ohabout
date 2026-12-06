@@ -18,7 +18,7 @@
 //   · 내가 참여한 방의 글만 둡니다. 방에서 빠지면(방 목록에서 사라지면) 그 방의 글을 지웁니다.
 //   · 한도: 글 100,000건 또는 4천만 자. 넘으면 오래된 글부터 버리고, 그보다 오래된 글은 더 받지 않습니다.
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as e2ee from './e2ee.mjs';
@@ -123,6 +123,7 @@ export class SearchIndex {
 
   #clear() {
     this.blockedAuthors = new Set();
+    this.kinds = new Map(); // 방 번호 → 다이렉트 메시지인지(메모리에만, 방 목록을 받을 때 채움. AI에게 묻기가 전체 보기에서 다이렉트 메시지를 빼는 데 씀)
     this.rooms = new Map(); // 내가 참여한 방: 방 번호 → { spaceId, title }
     this.byRoom = new Map(); // 방 번호 → Map(글 번호 → { id, roomId, threadId, authorName, authorIsAi, createdAt, text })
     this.cursors = new Map(); // 방 번호 → 지난 글 채우기의 자리 { head, tail, done, walkedAt, retry }
@@ -171,6 +172,7 @@ export class SearchIndex {
 
   /** 로그아웃·앱 종료: 남은 변경을 쓰고 메모리에서 지웁니다. wipe 면 이 계정의 색인을 디스크에서도 지웁니다. */
   close({ wipe = false } = {}) {
+    this.kinds.clear();
     this.turn += 1;
     const dir = this.scope?.dir;
     if (!wipe) this.flush();
@@ -186,6 +188,22 @@ export class SearchIndex {
   wipeAll() {
     this.close();
     try { rmSync(this.dir, { recursive: true, force: true }); } catch {}
+  }
+
+  /** 로그인이 없는 채로 남은 색인 중 keep(계정 목록: { base, userId }) 에 없는 계정의 색인만 지웁니다. 저장된 다른 계정의 색인은 그대로 둡니다. */
+  wipeExcept(keep = []) {
+    this.close();
+    const wanted = new Set(keep.filter((a) => a && Number.isInteger(a.userId)).map((a) => `${createHash('sha256').update(String(a.base || '')).digest('hex').slice(0, 16)}/${a.userId}`));
+    let servers = [];
+    try { servers = readdirSync(this.dir); } catch { return; }
+    for (const server of servers) {
+      let users = [];
+      try { users = readdirSync(join(this.dir, server)); } catch { continue; }
+      for (const user of users) {
+        if (!wanted.has(`${server}/${user}`)) { try { rmSync(join(this.dir, server, user), { recursive: true, force: true }); } catch {} }
+      }
+      try { if (!readdirSync(join(this.dir, server)).length) rmSync(join(this.dir, server), { recursive: true, force: true }); } catch {}
+    }
   }
 
   // 디스크에 둘 수 없을 때: 파일을 지우고 메모리에만 둡니다.
@@ -536,6 +554,8 @@ export class SearchIndex {
    */
   setRooms(rooms) {
     this.#when(() => {
+      for (const r of rooms) if (Number.isSafeInteger(r?.id) && typeof r.dm === 'boolean') this.kinds.set(r.id, r.dm);
+      for (const id of [...this.kinds.keys()]) if (!rooms.some((r) => r?.id === id)) this.kinds.delete(id);
       const next = rooms.filter((r) => Number.isSafeInteger(r?.id)).map((r) => [r.id, Number(r.spaceId) || 0, String(r.title || '').slice(0, 200)]);
       const now = new Set(next.map((r) => r[0]));
       for (const id of new Set([...this.byRoom.keys(), ...this.cursors.keys(), ...this.threads.keys()])) if (!now.has(id)) this.#do(['x', id]);
@@ -616,6 +636,54 @@ export class SearchIndex {
     }
     hits.sort((a, b) => b.id - a.id);
     return hits.slice(0, Math.max(1, Math.min(50, limit))).map((m) => ({ id: m.id, threadId: m.threadId || null, createdAt: m.createdAt, authorId: m.authorId || 0 }));
+  }
+
+  /**
+   * AI에게 묻기(askRun.mjs)가 읽을 글 고르기: 낱말 여러 개 가운데 더 많이 든 글, 같으면 새 글부터 limit 건 + 가장 최근 글 recent 건.
+   * 내가 참여한 방(색인에 있는 방)의 글만, spaceId 를 주면 그 워크스페이스의 방만 봅니다. 풀지 못한 글·지운 글·차단한 사람의 글은 색인에 없거나 여기서 뺍니다.
+   * 화면 찾기와 달리 글 전문(text)을 돌려주므로, 밖으로 보낼 때는 부르는 쪽이 글자 수를 줄여야 합니다.
+   * @returns {Array<{id, roomId, threadId, authorName, authorIsAi, roomTitle, createdAt, text, score}>}
+   */
+  excerpts(tokens, spaceId = null, { limit = 40, recent = 6, skip = null, recentInHitRooms = false } = {}) {
+    const wanted = (Array.isArray(tokens) ? tokens : []).map((t) => String(t || '').normalize('NFC').trim()).filter((t) => t.length >= 2);
+    const matchers = wanted.map((t) => [t, queryMatcher(t)]);
+    const scored = [];
+    const latest = [];
+    for (const [roomId, room] of this.rooms) {
+      if (spaceId !== null && room.spaceId !== spaceId) continue;
+      if (skip && skip.has(roomId)) continue; // 부르는 쪽이 뺀 방
+      if (spaceId === null && this.kinds.get(roomId) !== false) continue; // 전체 보기: 다이렉트 메시지와 종류를 모르는 방은 읽지 않음(실패하면 닫히는 쪽)
+      for (const m of this.byRoom.get(roomId)?.values() || []) {
+        if (this.authorBlocked(m.authorId)) continue;
+        let score = 0;
+        for (const [t, match] of matchers) if (m.low === null ? findQueryMatch(m.text, t) : match(m.low)) score += 1;
+        const hit = { m, score, title: room.title };
+        if (score > 0) scored.push(hit);
+        if (recent > 0 && !recentInHitRooms) {
+          latest.push(hit);
+          if (latest.length > recent * 8) { latest.sort((x, y) => y.m.id - x.m.id); latest.length = recent; }
+        }
+      }
+    }
+    scored.sort((x, y) => y.score - x.score || y.m.id - x.m.id);
+    latest.sort((x, y) => y.m.id - x.m.id);
+    // recentInHitRooms: 흐름용 최근 글은 관련 글이 나온 방 안에서만(관련 없는 방의 글을 덧붙이지 않음)
+    if (recentInHitRooms && recent > 0) {
+      for (const roomId of new Set(scored.slice(0, Math.max(0, limit - recent)).map((h) => h.m.roomId))) {
+        for (const m of this.byRoom.get(roomId)?.values() || []) if (!this.authorBlocked(m.authorId)) latest.push({ m, score: 0, title: this.rooms.get(roomId)?.title || '' });
+      }
+      latest.sort((x, y) => y.m.id - x.m.id);
+    }
+    const flow = latest;
+    const seen = new Set();
+    const out = [];
+    for (const h of [...scored.slice(0, Math.max(0, limit - recent)), ...flow.slice(0, recent)]) {
+      const key = `${h.m.roomId}:${h.m.id}`;
+      if (seen.has(key) || out.length >= limit) continue;
+      seen.add(key);
+      out.push({ id: h.m.id, roomId: h.m.roomId, threadId: h.m.threadId || null, authorName: h.m.authorName, authorIsAi: !!h.m.authorIsAi, roomTitle: h.title, createdAt: h.m.createdAt, text: h.m.text, score: h.score });
+    }
+    return out;
   }
 
   /**

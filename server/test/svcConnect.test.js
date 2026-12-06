@@ -263,6 +263,14 @@ test('목록 밖 사람(결정 21): 대기열에 넣지 않고 안내 답 + 주�
   assert.deepEqual((await call('GET', `/api/svc-bots/${ID.bot}`, null, T.me)).bot.extAskList, [{ provider: 'fake', id: 'u-octo', login: 'octocat' }]);
   assert.equal(ask({ id: 'u-octo', login: 'octocat' }).result, 'queued', '이제 목록 안');
   await drain();
+  // [늘 허용] 되돌리기: 더한 항목만 허용 목록에서 빠지고(두 번째는 그대로 성공), 다시 부르면 확인을 물음
+  assert.deepEqual(always.allowed, { provider: 'fake', id: 'u-octo' });
+  const undo = await call('POST', `/api/svc-bots/${ID.bot}/ext-allow/remove`, always.allowed, T.me);
+  assert.equal(undo.status, 200, JSON.stringify(undo.error));
+  assert.equal(undo.removed, true);
+  assert.equal((await call('POST', `/api/svc-bots/${ID.bot}/ext-allow/remove`, always.allowed, T.me)).removed, false);
+  assert.deepEqual((await call('GET', `/api/svc-bots/${ID.bot}`, null, T.me)).bot.extAskList, []);
+  assert.equal((await call('POST', `/api/svc-bots/${ID.bot}/ext-allow/remove`, { provider: 'fake' }, T.me)).status, 400);
   // [무시]
   assert.equal(ask({ id: 'u-z', login: 'zed' }).result, 'asked');
   ({ asks } = await call('GET', '/api/svc-bots/ext-asks', null, T.me));

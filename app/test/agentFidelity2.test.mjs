@@ -1,0 +1,48 @@
+// 에이전트 작업 화면 후속: 입력칸 제안 줄·기본값 칩, 승인 카드(부제·두 체크), 진행 표시(할 일 막대·바뀐 파일 머리) 규칙을 지켜요.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+
+test('승인 카드: Bash 부제는 도구가 준 설명, 다시 묻지 않기 규칙은 코드로, 같은 요청 계속 승인 칸은 규칙이 있어도 함께', () => {
+  assert.match(read('electron/main.mjs'), /에이전트 설명: \$\{said\}/);
+  const dialog = read('src/dialogs/ApprovalDialog.jsx');
+  assert.match(dialog, /const box = !req\.outside && !req\.noRemember;/);
+  assert.match(dialog, /rule\.code \? <code>\{rule\.raw\}<\/code>/);
+});
+
+test('진행 표시: 할 일은 막대가 있는 카드, 바뀐 파일은 펼침 표시가 앞에, 되돌리기 줄은 아이콘과 글 단추', () => {
+  const parts = read('src/components/AiParts.jsx');
+  assert.match(parts, /className="part-todo-bar"/);
+  assert.match(parts, /className="part part-files"|className="part-files" caretFirst/);
+  assert.match(parts, /<Icon\.Bulb size=\{14\}/);
+  const chat = read('src/components/AiChat.jsx');
+  assert.match(chat, /<Icon\.Undo size=\{13\} \/>고친 파일/);
+  assert.match(chat, /const text = v \? cfgName\(s, v\) : '기본값';/);
+});
+
+test('에이전트 작업 화면 칸: 기록 열과 입력칸이 같은 700, 둘째 칸 슬롯의 목록은 슬롯 여백만큼 줄임', () => {
+  assert.match(read('src/styles.css'), /\.solo-chat \{ --ai-column: 700px;/);
+  assert.match(read('src/shell.css'), /\.solo-body \.solo-chat \.ai-composer-wrap \{ max-width: calc\(var\(--ai-column\) \+ 2 \* var\(--cmp-gutter\)\); \}/);
+  assert.match(read('src/workspace-layout.css'), /\.solo-list \{ height: 100%; width: calc\(var\(--side-w\) - 10px\); \}/);
+});
+
+test('다시 묻지 않기 규칙 원문은 모든 제안이 허용 규칙이고 10개 이하일 때만, 그 밖은 우리말 설명', async () => {
+  const { claudeRuleChoice } = await import('../electron/ai/permissionRules.mjs');
+  const allow = { type: 'addRules', behavior: 'allow', destination: 'session', rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }] };
+  assert.equal(claudeRuleChoice([allow]).code, true);
+  assert.equal(claudeRuleChoice([allow, { type: 'setMode', mode: 'acceptEdits', destination: 'session' }]).code, false, '승인 방식 바꾸기가 섞이면 원문을 쓰지 않음');
+  const many = { ...allow, rules: Array.from({ length: 11 }, (_, i) => ({ toolName: 'Bash', ruleContent: `c${i}:*` })) };
+  assert.equal(claudeRuleChoice([many]).code, false, '규칙이 10개를 넘으면 원문을 쓰지 않음');
+});
+
+test('에이전트 칩 띠: 좌우 넘기기·칩의 + 단추·오른쪽 클릭 메뉴·플랫폼 이름이 든 빈 상태', () => {
+  const home = read('src/components/Home.jsx');
+  assert.match(home, /aria-label="왼쪽으로"/);
+  assert.match(home, /aria-label="오른쪽으로"/);
+  assert.match(home, /className="solo-cp" role="button" aria-label=\{`\$\{agentName\(id\)\}로 새 작업`\}/);
+  assert.match(home, /onContextMenu=\{\(e\) => \{ e\.preventDefault\(\); setChipMenu\(\{ id, at:/);
+  for (const t of ['이 에이전트로 새 작업', '띠에서 빼기', '에이전트 연결 열기']) assert.ok(home.includes(t), t);
+  assert.match(home, /\{nm\}\{josa\(nm, '와', '과'\)\} 나눈 작업이 없어요/);
+});

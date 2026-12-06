@@ -12,7 +12,7 @@ import { nestParts, questionAnswer, QUESTION_STATE_LABEL, runSummary, toolMeta }
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, Empty, ErrorState, Header, Icon, LoadingLine, Section, Sheet, Skeleton, Spinner, errorText, haptic, useRoom } from './parts.jsx';
+import { Choice, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, errorText, haptic, useRoom } from './parts.jsx';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { aiName, approvalSubject, imageProblem, liveText } from './aiState.js';
@@ -137,7 +137,7 @@ export function MacChip({ remote, macs, mac, off = false }) {
   const name = off ? '폰 사용 꺼짐' : mac ? (mac.device || '내 Mac') : macs.length ? 'Mac 꺼짐' : 'Mac 없음';
   const status = on ? '연결됨' : '연결 안 됨';
   const inner = <><span className={`mac-dot${on ? ' on' : ''}`} aria-hidden="true" /><span className="mac-chip-name">{name}</span></>;
-  if (macs.length < 2) return <span className="mac-chip" role="status" aria-label={`실행할 Mac: ${name}, ${status}`}>{inner}</span>;
+  if (macs.length < 2) return <span className="mac-chip" role="status" aria-label={`실행할 Mac: ${name}, ${status}`}>{inner}<Icon.Down size={14} /></span>;
   return (
     <>
       <button type="button" className="mac-chip" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={`실행할 Mac: ${name}, ${status}. 바꾸기`}>
@@ -405,7 +405,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
           // 목록에 있다가 빠진 요청은 방금 답한 것: Mac 이 진행 칸을 고칠 때까지 잠깐 남는 '기다림'을 다시 그리지 않아요
           // (시트를 닫는 순간 대체 카드가 번쩍 비치던 것). 목록이 아직 모르는 요청만 대체 줄로 보여요.
           if (!full && seenApprovals.current.has(w.approvalId)) return null;
-          return full ? <ApprovalCard key={w.id} a={full} onRespond={approvals.respond} onOpen={approvals.open} /> : (
+          return full ? <React.Fragment key={w.id}><ApprovalCard a={full} onRespond={approvals.respond} onOpen={approvals.open} /><p className="ai-wait-line"><Icon.Clock size={14} />승인 기다리는 중</p></React.Fragment> : (
           <div key={w.id} className="ai-wait">
             <Icon.Shield size={16} />
             <span className="ai-wait-text"><b>{approvalSubject({ ai, scope })} 승인을 기다려요</b><span>{w.summary || w.tool}</span></span>
@@ -534,7 +534,8 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
  */
 // head: 머리 아래 줄(작업 공간 칩) · composer: 입력칸 대신 둘 것(작업 공간이 없을 때 [작업 공간 열기])
 // entryExtra(e): 기록 줄 아래에 덧붙일 것(작업 공간의 넘겨받은 요청 줄·[방에 올리기], 3b). 홈 대화는 주지 않아요.
-export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, entryExtra = null }) {
+export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, entryExtra = null, info = null }) {
+  const [infoOpen, setInfoOpen] = useState(false);
   const remote = room.remote;
   const { macs, mac, off } = useMacs(remote);
   const s = useAiScope({ room, remote, scope });
@@ -584,7 +585,15 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
   return (
     <div className="screen ai-screen">
-      <Header title={title} sub={sub} onBack={onBack} />
+      <Header title={title} sub={sub} onBack={onBack} right={info ? <IconButton icon="More" label="작업 정보" onClick={() => setInfoOpen(true)} /> : null} />
+      {info ? (
+        <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title="작업 정보">
+          <dl className="ai-facts">
+            {info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            <div><dt>실행할 Mac</dt><dd>{mac?.device || 'Mac'}</dd></div>
+          </dl>
+        </Sheet>
+      ) : null}
       <MacPick remote={remote} macs={macs} mac={mac} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
       {head}

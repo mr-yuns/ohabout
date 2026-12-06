@@ -9,9 +9,10 @@
 // 두 번째 칸(대화 목록·에이전트 목록)의 너비: 오른쪽 경계를 끌어 바꾸고, 두 화면이 같은 값 하나를 씁니다(이 Mac 에 기억).
 export const SIDE_MIN = 220;
 export const SIDE_MAX = 420;
-export const SIDEBAR_W = 264; // 처음 너비(두 번 누르면 이 너비로 돌아감)
+export const SIDEBAR_W = 236; // 처음 너비(두 번 누르면 이 너비로 돌아감)
 export const SIDE_W_KEY = 'sideWidth';
-export const RAIL_W = 48; // 맨 왼쪽 얇은 아이콘 막대(별도 창에는 없음, styles.css .rail 과 같은 값). 사이드바를 숨겨도 남습니다.
+export const RAIL_W = 76; // 맨 왼쪽 떠 있는 막대 칸(별도 창에는 없음, shell.css --rail-col 과 같은 값). 사이드바를 숨겨도 같은 너비로 남습니다.
+export const TOP_H = 62; // 위 막대 자리(별도 창에는 없음, shell.css --top-h 와 같은 값)
 export const CHAT_MIN = 360;
 // 내 AI 와 대화 정보를 함께 열 때 대화 칸이 지킬 너비. 모자라면 두 칸을 '내 AI | 대화 정보' 전환 탭 하나로 합칩니다
 // (점검: 1360px 창에서 세 칸을 열면 주인공인 대화 칸이 360px 로 가장 좁았음).
@@ -24,14 +25,16 @@ export const AI_MIN = 320;
 export const INFO_MIN = 260; // 방 정보 너비는 이 범위에서 끌어 바꿉니다.
 export const INFO_MAX = 372;
 export const INFO_DEFAULT = 320;
-export const AI_DEFAULT = 372;
+export const AI_DEFAULT = 320;
 export const KEY_STEP = 24;
 export const THREAD_MIN = 320;
-export const THREAD_DEFAULT = 360; // 내 AI 와 함께 놓일 때 스레드 너비(자리가 모자라면 THREAD_MIN 까지 줄어듦)
+export const THREAD_DEFAULT = 320; // 내 AI 와 함께 놓일 때 스레드 너비(자리가 모자라면 THREAD_MIN 까지 줄어듦)
 const OVERLAY_GAP = 32; // 겹쳐 뜰 때 왼쪽에 남기는 여백(창 밖으로 넘치지 않게)
 // 칸 너비에서 본문과 옆 칸이 못 쓰는 너비: 칸 오른쪽 여백(shell.css 의 --gap-card 8) + 카드 좌우 테두리(1 × 2). 본문과 옆 칸은 한 카드라 사이 틈이 없고,
 // 사이 세로 선(1)은 옆 칸 너비 안이에요. 별도 창은 창 양쪽 여백 8 + 테두리 1 씩(18). 배치 계산에는 이 값을 뺀 카드 안 너비(paneArea)를 넘겨요.
 export const PANE_GAPS = 10;
+export const AGENT_NARROW = 640; // 에이전트 화면 본문(목록 칸 포함, 창 − 왼쪽 막대)이 이보다 좁으면 목록을 접어 두고 겹쳐 열어요
+export const NARROW_CARD = 700; // 본문 카드(칸 안 너비)가 이 값 이하면 옆 칸(스레드·방 정보)이 카드 전체를 덮고 머리에 ‘‹ 채널 이름’ 뒤로 단추가 생겨요(chatFidelity.css)
 export const POPOUT_GAPS = 18;
 // 칸 기준(squeeze false: 채팅 책상을 칸으로 나눔·두 책상이 나란히 놓임)의 옆 칸(작업 공간·채널 정보) 최소 너비. 본문(CHAT_MIN)과 옆 칸을 이보다 눌러 그리지 않아요.
 // 예전에는 좁은 칸에서 본문 240·옆 칸 180 까지 함께 줄였는데, 단추가 카드 밖으로 넘치고 말풍선이 한 낱말씩 줄바꿈됐어요.

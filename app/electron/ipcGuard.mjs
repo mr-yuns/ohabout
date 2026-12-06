@@ -198,6 +198,11 @@ export function resultEdit(edited) {
 // 방 서버 요청 주소 확인은 방 핵심(app/core/apiPath.mjs)에 있습니다(폰 앱과 같이 씀). 여기서는 그대로 다시 내보냅니다.
 export { checkApi, sameOrigin } from '../core/apiPath.mjs';
 
+/** 화면이 일반 API 통로로 계정 삭제 요청(조회 말고 보내기)을 직접 보내지 못하게 합니다. 삭제는 account:delete 로만 합니다. */
+export function isAccountDeletionSend(method, path) {
+  return String(method).toUpperCase() !== 'GET' && String(path).split('?')[0] === '/api/me/account-deletion';
+}
+
 /** Claude·Codex 의 CLI 파일·명령을 직접 쓰는 기능(지침 파일·MCP·다른 앱 대화 가져오기 등)의 AI 이름: claude·codex 만. ACP 에이전트는 그 기능이 없어(플랫폼 차이) 받지 않아요. */
 export function aiNo(value) {
   if (value !== 'claude' && value !== 'codex') throw bad('플랫폼 이름이 맞지 않아요.');
@@ -290,8 +295,8 @@ export function quotesInput(opts) {
 }
 
 // 예전 실험실 키(labBookmarks·labCompact·labPopout·labRewrite)는 더 받지 않습니다(북마크·방 별도 창·AI 문장 다듬기는 늘 켜진 정식 기능, 대화 간격은 compactChat).
-// remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
-const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy'];
+// askAi: ⌘K 의 AI에게 묻기(기본 켜짐) · askAiNoticed: 처음 쓸 때의 안내를 본 에이전트 id(이 Mac 만, 기본 에이전트가 바뀌면 다시 안내). remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
+const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy', 'askAi'];
 /**
  * 없앤 설정 키(3a-2): 흐름 작업이 작업 공간으로 옮겨 가며 "ACP 에이전트로 남의 글 다루기" 스위치를 없앴어요. 옛 설정 파일에 남은 값은 읽을 때 버려요(prefsNow·시작 때 한 번 지움).
  */
@@ -344,6 +349,7 @@ export function cleanPrefs(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return out;
   for (const key of BOOL_PREFS) if (typeof patch[key] === 'boolean') out[key] = patch[key];
   if (DEFAULT_AI_VALUES.includes(patch.defaultAi)) out.defaultAi = patch.defaultAi;
+  if (typeof patch.askAiNoticed === 'string' && patch.askAiNoticed.length <= 40) out.askAiNoticed = patch.askAiNoticed;
   // 즐겨찾기한 사람(사용자 번호 목록, 중복·잘못된 값은 버림)
   if (Array.isArray(patch.favoritePeople)) out.favoritePeople = [...new Set(patch.favoritePeople.filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
   // 대화 그룹(칩)과 고른 칩
@@ -358,6 +364,8 @@ export function cleanPrefs(patch) {
   // 옛 게임 심판 허용(gameReferee)과 봇 설정(bot: "다른 사람이 내 봇 부르기"의 기본값): 계정에 저장해 Mac·폰·방 서버가 함께 봐요(core/settings.mjs).
   if (patch.gameReferee && typeof patch.gameReferee === 'object' && !Array.isArray(patch.gameReferee)) out.gameReferee = cleanSetting('gameReferee', patch.gameReferee).value;
   if (patch.bot && typeof patch.bot === 'object' && !Array.isArray(patch.bot)) out.bot = cleanSetting('bot', patch.bot).value;
+  // 처음 설정 진행(onboarding): 계정에 저장해 Mac·폰이 함께 봐요(core/settings.mjs, core/onboarding.mjs).
+  if (patch.onboarding && typeof patch.onboarding === 'object' && !Array.isArray(patch.onboarding)) out.onboarding = cleanSetting('onboarding', patch.onboarding).value;
   if (patch.defaultFolder === '' || (typeof patch.defaultFolder === 'string' && patch.defaultFolder.startsWith('/') && !/[\u0000-\u001f]/.test(patch.defaultFolder))) out.defaultFolder = patch.defaultFolder;
   if (patch.limits && typeof patch.limits === 'object') out.limits = normalizeLimits(patch.limits);
   // 내 AI 사용량 경고를 시작하는 구간(%): 숫자만 받고 범위로 맞춥니다(usage.mjs).
@@ -487,4 +495,20 @@ export { pickProblem } from './fileKinds.mjs';
 // 승인 창·알림에 보일 글에서 글자 방향을 뒤집는 제어 문자를 지웁니다(명령이 다르게 보이지 않게).
 export function stripBidi(value) {
   return String(value ?? '').replace(/[‪-‮⁦-⁩‎‏؜]/g, '');
+}
+
+/**
+ * AI에게 묻기 요청(ask:start): 질문 글, 워크스페이스 번호(없으면 전체 보기), 이어서 묻기의 앞선 질문·답 쌍만 받습니다.
+ * 방 번호나 글 번호는 받지 않아요: 읽을 글은 메인 프로세스가 이 Mac 의 색인에서 정합니다(화면이 범위를 넓힐 수 없음).
+ * @returns {{ question: string, spaceId: number|null, turns: Array<{q: string, a: string}> }}
+ */
+export function askRequest(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('물어볼 내용을 확인해 주세요.');
+  const question = text(raw.question, 500, '질문').trim();
+  if (!question) throw bad('물어볼 내용을 입력해 주세요.');
+  const spaceId = raw.spaceId === undefined || raw.spaceId === null ? null : idNo(raw.spaceId, '워크스페이스 번호');
+  const list = raw.turns === undefined || raw.turns === null ? [] : raw.turns;
+  if (!Array.isArray(list) || list.length > 8) throw bad('앞선 질문과 답을 확인해 주세요.');
+  const turns = list.slice(-4).map((t) => ({ q: text(t?.q, 500, '앞선 질문').trim(), a: text(t?.a, 8000, '앞선 답').trim() }));
+  return { question, spaceId, turns };
 }

@@ -24,7 +24,7 @@ const users = [
 const people = (over = {}) => ({ users, online: new Set([2]), problem: '', load: noop, ...over });
 const me = { id: 1, name: '나' };
 
-test('목록: 즐겨찾기 먼저·가나다순·나는 뺌, 아바타는 따로 누르는 단추("<이름> 프로필 보기"), 접속 점과 "직함 · 상태 메시지"', async () => {
+test('목록: 즐겨찾기 먼저·가나다순·나는 뺌, 아바타는 따로 누르는 단추("<이름> 프로필 보기"), 접속 점과 "직함 · 접속 중/이메일"', async () => {
   await withServer(async (server) => {
     const { PickList } = await server.ssrLoadModule('/src/ui/PeoplePick.jsx');
     const html = renderToStaticMarkup(React.createElement(PickList, { people: people(), query: '', onQuery: noop, favorites: [4], user: me, mode: 'single', onPick: noop, onProfile: noop }));
@@ -33,7 +33,8 @@ test('목록: 즐겨찾기 먼저·가나다순·나는 뺌, 아바타는 따로
     for (const name of ['라온', '가람', '다은']) assert.match(html, new RegExp(`aria-label="${name} 프로필 보기"`));
     assert.match(html, /class="presence"/, '접속 중인 다은에게 점');
     assert.equal((html.match(/class="presence"/g) || []).length, 1);
-    assert.match(html, /디자이너 · 회의 중/);
+    assert.match(html, /디자이너 · 접속 중/); // 둘째 칸: 직함 · (사용 중지 / 접속 중 / 이메일)
+    assert.match(html, /person-sub">garam@example\.com</, '직함이 없고 접속 중이 아니면 이메일');
     assert.match(html, /placeholder="이름 · 직함 · 이메일 검색"/);
     assert.doesNotMatch(html, /role="checkbox"/, '다이렉트 메시지는 체크 칸이 없음');
     // 검색은 이름·직함·이메일
@@ -152,7 +153,8 @@ test('화면 글에 채팅·1:1 을 쓰지 않고 DM 은 탭 이름에만(주석
     const lines = noComments(read(f)).split('\n');
     assert.deepEqual(lines.filter((line) => /채팅|1:1/.test(line)), [], f);
     const dm = lines.filter((line) => /(^|[^A-Za-z])DM([^A-Za-z]|$)/.test(line) && /[가-힣]/.test(line));
-    if (f === 'src/ui/Tabs.jsx') assert.deepEqual(dm.map((l) => l.trim()), ["{ id: 'dms', label: 'DM', name: '다이렉트 메시지', icon: 'Chat', count: 'dms' },"], f);
+    if (f === 'src/ui/Tabs.jsx') assert.deepEqual(dm.map((l) => l.trim()), ["{ id: 'dms', label: 'DM', name: '다이렉트 메시지', icon: 'Dm', count: 'dms' },"], f);
+    else if (f === 'src/ui/Home.jsx') assert.deepEqual(dm.map((l) => l.match(/채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개/)?.[0]), ['채널 ${stats.channels}개, DM ${stats.dms}개'], f); // 홈 숫자 카드 한 자리(사용자 결정)
     else assert.deepEqual(dm, [], f);
   }
 });

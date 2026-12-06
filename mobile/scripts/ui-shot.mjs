@@ -1,21 +1,26 @@
 // 폰 앱(웹 묶음)의 로그인 뒤 화면을 headless Chrome(390×844, 배율 2, 모바일 흉내)으로 띄워 장면 목록대로 눌러 png 로 저장합니다.
 // 운영 서버·운영 계정은 쓰지 않아요: 임시 서버(가상 메일 @example.invalid) + 임시 https 인증서 + 임시 프로필만 쓰고, 끝나면 모두 지웁니다.
 // macOS 에서 새 패키지 없이 시스템 Chrome 과 이 저장소에 있는 것만 씁니다.
-//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open]
+//   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1] [--safe-area device]
+//   --env FAKE_MAC=1: 켜진 Mac 이 있는 것처럼 폰 다리(room.remote)의 AI에게 묻기·메시지 찾기 요청(ask.*)을 가짜로 받아요(디버그 묶음 전용). 장면 칸의 eval 로 window.__fake({ mac, agent, ask: 'answer'|'loading'|'error' }) 를 바꾸면 그 상태를 그려요.
+//   장면 칸 "safeArea": "device"(59/34) | "compare"(47/21): 그 장면만 안전 영역을 다르게(--safe-area 보다 우선).
+//   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
 // 장면 파일(JSON 배열): { "name": "home", "size": [390, 844], "theme": "light" | "dark", "steps": [ ... ] }
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
 //   { "click": "버튼 글자", "scope": "button" }   글자·aria-label·title 이 같은 단추를 손가락으로 탭(scope 는 선택자, 기본 button)
 //                                                  "includes": true 면 글자가 들어 있기만 해도 찾음(줄 전체 aria-label 에서 이름만 쓸 때)
+//   { "clickIf": "글자", "scope": "선택자" }     그 단추가 있을 때만 탭
 //   { "clickCss": ".tab", "nth": 0 }               선택자로 찾은 요소를 탭(nth: 몇 번째, 기본 0)
 //   { "fill": ["선택자", "글자", 0] }              입력칸에 씀(셋째는 몇 번째 칸인지, 기본 0)
 //   { "key": "Escape" }                            Escape · Enter · Tab 같은 키 하나
-//   { "eval": "document.title" }                   화면 안에서 식을 실행
+//   { "eval": "document.title", "print": true }  화면 안에서 식을 실행(print 면 결과를 출력)
 //   { "has": ".room-title" }                       그 요소가 보일 때까지 기다림
 //   { "home": true }                               쌓인 화면을 뒤로 가기로 닫고 홈 탭으로 돌아옴
 //   { "wait": 500 }                                ms 만큼 기다림
 // 장면 사이에 상태가 이어지므로 장면은 앞 장면이 남긴 모양에서 시작해도 되게 쓰거나 첫 칸에 홈 탭을 누르는 단계를 넣습니다.
+// 로그인 뒤 촬영은 장면마다 시작 전에(그리고 실패한 뒤에도) 열려 있는 찾기 화면(취소 단추)과 시트를 닫아, 앞 장면이 남긴 모양이 다음 장면에 섞이지 않게 합니다.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,6 +33,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { createRoomServer } from '../../server/src/server.js';
+import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
+import { seedSettingsExtras } from '../../app/scripts/shotExtras.mjs';
 
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SETTLE = 450;
@@ -36,7 +43,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false };
+const opt = { scenes: '', out: '', only: '', keepOpen: false, auth: '', world: '', 'safe-area': '' }; // world: empty = 채널·다이렉트 메시지가 없는 계정(메모는 그대로)
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
@@ -45,29 +52,107 @@ if (!opt.scenes || !opt.out) {
   console.error('사용법: node scripts/ui-shot.mjs --scenes <장면.json> --out <폴더> [--only 이름,이름] [--keep-open]');
   process.exit(2);
 }
+// 안전 영역: 기본은 시안 비교용(47/21), --safe-area device 는 실제 기기값(59/34)
+// 장면 칸의 "safeArea": "device" | "compare" 가 이 기본값보다 우선합니다(짝 목록에서 장면마다 고르기).
+const SAFE_BY = { device: { top: '59px', bottom: '34px' }, compare: { top: '47px', bottom: '21px' } };
+const SAFE_DEFAULT = opt['safe-area'] === 'device' ? 'device' : 'compare';
+let SAFE = SAFE_BY[SAFE_DEFAULT];
 const scenes = JSON.parse(readFileSync(resolve(opt.scenes), 'utf8'));
 const only = opt.only ? new Set(opt.only.split(',')) : null;
 const picked = scenes.filter((scene) => !only || only.has(scene.name));
 if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit(2); }
 mkdirSync(resolve(opt.out), { recursive: true });
 
-// 견본 자료: 가상 이름과 example.invalid 메일만 씁니다. 화면(디버그 묶음의 window.ohaboutShotSeed)으로 넣어서 앱이 직접 잠가 보냅니다.
+// 견본 자료 중 내 메모와 화면 시계: 화면(디버그 묶음의 window.ohaboutShotSeed)으로 넣어서 앱이 직접 잠가 보냅니다. 나머지(사람·채널·메시지)는 app/scripts/shotWorld.mjs 가 서버에 넣어요(Mac 촬영과 같은 자료).
 const SEED = `(async () => {
   const seed = window.ohaboutShotSeed;
   const out = {};
   try {
-    try { out.space = (await seed.api('POST', '/api/spaces', { name: '가나다 팀' })).space; } catch (e) { out.spaceError = String(e.message || e); } // 회사 관리자가 아니면 새로 못 만들어요(기본 워크스페이스에 만듦)
-    const spaceId = out.space?.id;
-    const rooms = [['배포 준비', ['이번 주 금요일에 배포해도 될까요?', '태그와 릴리스 노트는 제가 맡을게요']], ['점심방', ['오늘 점심 뭐 드실래요?']], ['주말 산책', ['사진 올렸어요. 어느 길이 좋을지 봐 주세요']], ['주간 회의', ['오늘 회의는 4시로 옮겨요']]];
-    out.rooms = [];
-    for (const [title, lines] of rooms) {
-      const { room } = await seed.api('POST', '/api/rooms', { title, kind: 'discussion', ai: 'none', ...(spaceId ? { spaceId } : {}) });
-      for (const body of lines) await seed.api('POST', '/api/rooms/' + room.id + '/messages', { kind: 'chat', body });
-      out.rooms.push(room.id);
-    }
-    for (const text of ['배포 체크리스트: 태그 → 릴리스 노트 → 공지 순서', '점심 예약: 12시 30분, 4명']) { try { await seed.memoAdd(text); } catch {} }
+    // 화면의 "지금"을 기준 날짜로 옮김(날짜 구분선의 오늘·어제, 몇 분 전 같은 표시가 기준과 같아짐)
+    const shift = ${NOW} - Date.now();
+    const RealDate = Date;
+    window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
+    for (const m of ${JSON.stringify(MEMOS)}) { try { await seed.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
+})()`;
+
+
+// 켜진 Mac 이 있는 것처럼(--env FAKE_MAC=1): 디버그 묶음이 열어 준 room.remote 의 요청 함수만 바꿔 ask.* 에 정해진 답을 줘요(다른 요청은 offline). 배포 묶음에는 이 통로가 없어요(src/main.jsx 의 BROWSER_SHOT).
+const FAKE_MAC = `(async () => {
+  const remote = window.ohaboutShotSeed.remote;
+  const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
+  const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
+  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true };
+  const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
+  // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
+  const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
+    ['gemini', 'README 를 한국어로 다듬어 줘', 'docs-site', sessAt(21, 2, 1), {}], ['codex', 'src 폴더의 파일을 하나씩 천천히 읽고 각 파일이 하는 일을 자세히 정리해 줘', 'real-shop', sessAt(14, 15, 1), { pinned: true }], ['cursor', '결제 모듈 리팩터링 계획 세워 줘', 'payments', sessAt(12, 0, 3), {}], ['claude', '로그 수집 스크립트에 날짜 옵션 추가', 'ops-tools', sessAt(12, 0, 16), {}], ['claude', 'PR 설명 초안 써 줘', 'real-shop', sessAt(12, 0, 18), {}]]
+    .map(([ai, name, dir, at, extra], i) => ({ key: 'solo:' + ai + ':shot-' + (i + 1), ai, name, cwd: '/Users/me/' + dir, at, ...extra }));
+  const sid = 'f'.repeat(24);
+  const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook Pro', online: F.mac, lastSeen: new Date().toISOString() }] });
+  window.__fake = (patch) => { Object.assign(F, patch); sync(); return F; };
+  const at = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const agent = { id: 'codex', name: 'Codex', maker: 'OpenAI' };
+  const answer = { state: 'answer', text: '이번 주 배포는 금요일 오후 4시로 잡혀 있어요. 아직 정해야 할 것은 두 가지예요.\\n- 롤백 담당은 박서준 님으로 확인됐어요.\\n- 배포 체크리스트 5개 중 3개를 마쳤고, 시험 서버 확인과 알림 문구가 남았어요.\\n- 디자인 고도화에서 버튼 눌림 크기 확인이 배포 전에 남아 있어요.', sent: 12, scope: 'space', refs: [
+    { id: 11, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(14, 16), preview: '롤백 담당은 박서준 님으로 확인했어요' },
+    { id: 12, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(14, 2), preview: '배포 체크리스트 5개 중 3개를 마쳤어요' },
+    { id: 13, roomId: roomId('디자인 고도화'), threadId: 5, roomTitle: '디자인 고도화', authorName: '김하늘', createdAt: at(10, 4, 1), preview: '배포 전에 버튼 눌림 크기만 한 번 더 봐 주세요' }] };
+  const hits = [
+    { id: 21, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(14, 20), preview: '오늘 배포 순서 정리해 볼게요. 체크리스트는 위키에 올려 두었어요.' },
+    { id: 22, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '나주인', createdAt: at(14, 10), preview: '@이동료님의 봇 오늘 배포 전 확인할 것 정리해 줘' },
+    { id: 23, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료님의 봇', createdAt: at(14, 11), preview: '배포 전에 확인할 것을 정리했어요.1. 결제 재시도 3회가 스테이징에 올라갔는지2....' },
+    { id: 24, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(13, 50), preview: '배포 체크리스트 3번까지 끝났어요. 4번은 @김하늘님이 봐 주세요' },
+    { id: 25, roomId: roomId('디자인 고도화'), threadId: null, roomTitle: '디자인 고도화', authorName: '김하늘', createdAt: at(10, 4, 1), preview: '배포 전에 버튼 눌림 크기만 한 번 더 봐 주세요' }];
+  // 승인 요청(에이전트 탭 승인 띠 3건과 서비스 봇 칸의 내 확인 필요 카드 3건: CI 지킴이 명령·PC 작업, 릴리스 봇 파일 수정)
+  const bots = ((await window.ohaboutShotSeed.api('GET', '/api/svc-bots').catch(() => ({}))).bots) || [];
+  const botOf = (name) => bots.find((b) => b.name === name) || {};
+  const ask = (id, row, extra) => ({ id, scope: { kind: 'solo', key: SOLO_ROWS[row].key }, roomTitle: SOLO_ROWS[row].name, canRespond: true, context: { kind: 'chat' }, lines: 1, diff: false, ...extra });
+  const APPROVALS = [
+    ask('ap1', 0, { ai: 'claude', tool: 'Bash', kind: 'tool', act: 'command', createdAt: at(17, 8), summary: '테스트를 다시 돌려 고친 곳을 확인해요', detail: 'npm test -- cart' }),
+    ask('ap2', 1, { ai: 'claude', tool: 'Edit', kind: 'tool', createdAt: at(16, 40), summary: 'src/ui/Panel.jsx', detail: '- old\\n+ new', diff: true }),
+    ask('ap3', 6, { ai: 'cursor', tool: 'ExitPlanMode', kind: 'plan', createdAt: at(12, 0, 3), summary: '', detail: '결제 모듈 리팩터링 계획', planChoices: [['plan-default', '매번 묻기'], ['plan-acceptEdits', '편집 자동 수락']] }),
+    ask('sv1', 0, { ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: new Date(Date.now() - 3 * 60e3).toISOString(), summary: 'git push origin fix/retry', detail: 'git push origin fix/retry', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 1, where: '인프라 알림' } }),
+    ask('sv2', 0, { ai: 'codex', tool: 'svcRun', kind: 'tool', createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), summary: '', detail: 'CI 지킴이가 이 Mac에서 일해도 될까요?', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 2, pcWork: true } }),
+    ask('sv3', 0, { ai: 'codex', tool: 'Edit', kind: 'tool', createdAt: new Date(Date.now() - 60 * 60e3).toISOString(), summary: 'release.md', detail: '- 1.8.1\\n+ 1.8.2', diff: true, svcBot: { botId: botOf('릴리스 봇').id, botName: '릴리스 봇', runId: 3, where: '배포 준비' } }),
+  ];
+  const err = (code, message) => Object.assign(new Error(message), { code });
+  remote.request = async (op, args) => {
+    if (!F.mac) throw err('offline', '켜져 있는 내 Mac이 없어요.');
+    // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
+    if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
+      ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
+    if (op === 'solo.list') return { rows: SOLO_ROWS };
+    if (op === 'solo.history') {
+      if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };
+      return { entries: [
+        { id: 'h1', type: 'me', text: 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.', at: at(14, 20), history: true },
+        { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험을 더했어요.', at: at(14, 25), history: true }], cursor: null };
+    }
+    // 실제 Mac 의 solo.watch(remoteAi.mjs watchView)처럼 지금 도는 진행 조각(할 일·바뀐 파일·기다리는 승인)을 응답에 실어요.
+    if (op === 'solo.watch') {
+      if (args?.key !== SOLO_ROWS[0].key) return { scope: { kind: 'solo', key: args?.key }, live: null, queued: 0, activity: null };
+      return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 60e3, parts: [
+        { id: 't1', kind: 'text', text: '테스트 2개가 실패해요. cart.total() 이 수량(qty)을 곱하지 않아서예요.' },
+        { id: 'todo', kind: 'todo', items: [{ text: '실패 원인 찾기', status: 'done' }, { text: 'src/cart.js 고치기', status: 'running' }, { text: '테스트 다시 돌리기', status: 'pending' }] },
+        { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, diff: '', status: 'done' },
+        { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, diff: '', status: 'done' },
+        { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending' }] } };
+    }
+    if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
+    if (op === 'ws.info') return { workspace: null };
+    if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, acpOnly: false };
+    if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
+    if (op === 'ask.stop') return { stopped: true };
+    if (op === 'ask.start') {
+      const id = 'fake' + Math.random().toString(16).slice(2, 8);
+      setTimeout(() => { if (F.ask === 'answer') remote.emit('ask', { id, ...answer }); else if (F.ask === 'error') remote.emit('ask', { id, state: 'error', code: 'error', message: '이 Mac의 에이전트와 연결이 끊겨 있어요. 에이전트가 켜져 있는지 확인한 뒤 다시 시도해 주세요.' }); }, 30);
+      return { id, agent };
+    }
+    throw err('offline', '켜져 있는 내 Mac이 없어요.');
+  };
+  sync();
+  return 'fake mac';
 })()`;
 
 async function until(check, description, ms = 25000) {
@@ -115,7 +200,11 @@ try {
   const before = process.env.VITE_ROOM_URL;
   process.env.VITE_ROOM_URL = origin;
   try { await build({ root: mobileDir, mode: 'debug', logLevel: 'silent', build: { outDir: dist, emptyOutDir: true } }); } finally { if (before === undefined) delete process.env.VITE_ROOM_URL; else process.env.VITE_ROOM_URL = before; }
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`] });
+  // --server-options: 임시 서버에 더 넘길 설정(JSON). 공개 모드(비밀번호 10자 이상)로 찍을 때 씁니다.
+  const extra = opt['server-options'] ? JSON.parse(opt['server-options']) : {};
+  if (extra.mailer) extra.mailer = { ...extra.mailer, send: async () => {} };
+  const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜에서 이어서 흐름
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.com', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, svcConnectors: true, ...extra });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {
@@ -183,6 +272,8 @@ try {
     await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await call('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' });
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+    // 기기 안전 영역 흉내(노치·홈 막대): headless 는 0 이라 실제 폰과 머리줄·아래 탭 자리가 달라 보임
+    await call('Runtime.evaluate', { expression: "document.documentElement.style.setProperty('--safe-area-inset-top', '" + SAFE.top + "'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '" + SAFE.bottom + "');" });
   };
   await emulate([390, 844], 'light');
 
@@ -226,49 +317,94 @@ try {
   // 쌓인 화면을 뒤로 가기로 모두 닫고 홈 탭으로 돌아옵니다(장면마다 같은 자리에서 시작).
   const home = async () => {
     const visible = (selector) => `[...document.querySelectorAll(${css(selector)})].filter((el) => el.getBoundingClientRect().width)`;
-    for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back')}.pop()`, '뒤로'); await delay(SETTLE); }
-    await tap(label('홈', '.tabbar button'), '홈 탭');
+    for (let i = 0; i < 8 && !(await read(`(() => { const t = document.querySelector('.tabbar'); const r = t?.getBoundingClientRect(); return !!r?.width && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`)); i++) { await tap(`${visible('.bar-back, .ms-cancel')}.pop()`, '뒤로'); await delay(SETTLE); }
+    await tap(label('홈', '.tabbar button', true), '홈 탭');
   };
-  const steps = async (list) => {
+  // 로그인 전 화면의 React 상태를 직접 지정합니다: { "fiber": { "match": [앞쪽 상태 값들("*" 는 아무 값)], "set": { "자리": 값 } } }.
+// 앞쪽 상태 값들이 모두 맞는 첫 함수 컴포넌트를 찾아 그 자리의 useState 를 바꿉니다(맞는 곳이 없으면 멈춰서, 상태 순서가 바뀐 것을 알려 줍니다).
+const SET_FIBER = (spec) => `(() => {
+  const host = document.getElementById('root'); const key = Object.keys(host).find((k) => k.startsWith('__reactContainer$')); if (!key) return 'no react root';
+  const match = ${JSON.stringify(spec.match)}; const set = ${JSON.stringify(spec.set)};
+  for (const top of [host[key], host[key].alternate]) {
+  const stack = [top];
+  while (stack.length) {
+    const f = stack.pop(); if (!f) continue;
+    if (typeof f.type === 'function' && f.memoizedState) {
+      const hs = []; for (let s = f.memoizedState; s && hs.length < match.length; s = s.next) if (s.queue && s.queue.dispatch) hs.push(s);
+      if (hs.length === match.length && match.every((m, i) => m === '*' || JSON.stringify(hs[i].memoizedState) === JSON.stringify(m))) {
+        for (const [i, v] of Object.entries(set)) hs[+i].queue.dispatch(v);
+        return 'ok';
+      }
+    }
+    if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child);
+  }
+  }
+  return '맞는 컴포넌트가 없어요: ' + JSON.stringify(match);
+})()`;
+const steps = async (list) => {
     for (const step of list) {
       if (step.click) await tap(label(step.click, step.scope || 'button', step.includes), step.click);
+      else if (step.clickIf) { // 있을 때만 탭(앞 장면이 남긴 모양을 닫는 용도)
+        const there = await read(`[...document.querySelectorAll(${css(step.scope || 'button')})].some((el) => el.getBoundingClientRect().width && [el.innerText?.trim(), el.ariaLabel, el.title].some((s) => typeof s === 'string' && s.includes(${css(step.clickIf)})))`);
+        if (there) await tap(label(step.clickIf, step.scope || 'button', true), step.clickIf);
+      }
       else if (step.clickCss) await tap(`document.querySelectorAll(${css(step.clickCss)})[${step.nth || 0}]`, step.clickCss);
       else if (step.fill) await fill(step.fill[0], step.fill[1], step.fill[2] || 0);
       else if (step.key) await key(step.key);
       else if (step.home) await home();
-      else if (step.eval) await read(step.eval);
+      else if (step.eval) { const value = await read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), '=>', JSON.stringify(value)); }
       else if (step.has) await has(step.has);
       else if (step.wait) await delay(step.wait);
+      else if (step.fiber) { const r = await read(SET_FIBER(step.fiber)); if (r !== 'ok') throw new Error('상태 지정 실패: ' + r); }
+      else if (step.stop) { await room.close().catch(() => {}); }
       else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
       await delay(SETTLE);
     }
   };
 
-  // 4) 첫 계정(관리자) 가입 → 로그인 → 견본 자료
+  // 4) 견본 자료를 서버에 넣고(사람마다 따로 가입·로그인), 나주인 계정으로 로그인 → 화면 자료(메모)
+  const password = randomUUID();
+  // 로그인 전 촬영(--auth 1)은 견본 자료가 필요 없어요: 서버 옵션(signupCode 등)과 맞지 않아 가입이 막히는 일을 피합니다.
+  let world = null;
+  if (!opt.auth) {
+    world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
+    if (opt.world !== 'empty') console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
+    fixSvcRuns(room.db);
+    // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
+    room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
+    console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
+  }
   await call('Page.navigate', { url: origin + '/' });
   await has('main');
-  await steps([{ click: '가입 신청' }]);
-  await steps([{ fill: ['input[type=email]', 'haneul@example.invalid'] }, { click: '다음' }]);
-  await steps([{ fill: ['input[autocomplete=name]', '김하늘'] }, { fill: ['input[autocomplete=new-password]', randomUUID(), 0] }]);
-  const password = await read(`document.querySelectorAll('input[autocomplete=new-password]')[0].value`);
-  await steps([{ fill: ['input[autocomplete=new-password]', password, 1] }, { click: '가입 신청하기' }]);
+  if (!opt.auth) {
+  await steps([{ fill: ['input[type=email]', world.me.email] }, { fill: ['input[type=password]', password] }, { click: '로그인', scope: 'form button' }]);
   await has('.tabbar');
   const seeded = await read(SEED);
-  console.log('견본 자료:', JSON.stringify(seeded));
+  if (opt.env === 'FAKE_MAC=1') console.log('가짜 Mac:', await read(FAKE_MAC));
+  console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
-  await delay(2500); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
+  fixMemoTimes(room.db);
+  await steps([{ click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
+  }
 
   // 5) 장면마다 찍기
+  // 장면 시작 전(실패한 뒤에도): 열려 있는 찾기 화면([취소])과 시트를 닫아, 앞 장면이 남긴 모양이 다음 장면을 막지 않게 합니다.
+  const RESET_STEPS = [{ clickIf: '취소', scope: '.ms-cancel' }, { eval: "document.querySelectorAll('.sheet-cancel').forEach((b) => b.click())" }, { wait: 300 }];
+  let failed = 0;
   for (const scene of picked) {
+    SAFE = SAFE_BY[scene.safeArea] || SAFE_BY[SAFE_DEFAULT];
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
-    await steps(scene.steps || []);
+    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '" + SAFE.top + "'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '" + SAFE.bottom + "')"); await delay(SETTLE); }
+    try { if (!opt.auth) await steps(RESET_STEPS); await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; if (!opt.auth) await steps(RESET_STEPS).catch(() => {}); continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(file, Buffer.from(shot.data, 'base64'));
     console.log('저장:', file);
   }
+  if (failed) process.exitCode = 1;
   if (opt.keepOpen) { console.log(`서버 ${origin} 를 열어 둡니다. Ctrl+C 로 끝내세요.`); await new Promise(() => {}); }
 } finally {
   await cleanup();

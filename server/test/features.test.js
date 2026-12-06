@@ -343,10 +343,10 @@ test('즐겨찾기·알림 끄기: 사용자별로 서버에 남고 내 다른 �
   const sPlan = await ws(T.plan);
   assert.deepEqual([(await roomOf(T.back)).favorite, (await roomOf(T.back)).muted], [false, false]);
   const r = await call('PATCH', `/api/rooms/${T.room}/prefs`, { favorite: true }, T.back);
-  assert.deepEqual(r.prefs, { favorite: true, muted: false });
+  assert.deepEqual(r.prefs, { favorite: true, muted: false, mute: 'on' });
   await call('PATCH', `/api/rooms/${T.room}/prefs`, { muted: true }, T.back);
   assert.deepEqual([(await roomOf(T.back)).favorite, (await roomOf(T.back)).muted], [true, true]); // 하나만 바꿔도 다른 값은 그대로
-  assert.deepEqual((await call('GET', `/api/rooms/${T.room}`, null, T.back)).prefs, { favorite: true, muted: true });
+  assert.deepEqual((await call('GET', `/api/rooms/${T.room}`, null, T.back)).prefs, { favorite: true, muted: true, mute: 'mention' });
   // 다른 사람에게는 영향 없음, 볼 수 없는 방은 바꿀 수 없음
   assert.equal((await roomOf(T.plan)).favorite, false);
   assert.equal((await call('PATCH', `/api/rooms/${T.room}/prefs`, { favorite: true }, T.out)).status, 404);

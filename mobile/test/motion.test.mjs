@@ -8,16 +8,21 @@ import { fileURLToPath } from 'node:url';
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const phone = read('../src/ui/motion.css');
 const mac = read('../../app/src/motion.css');
+const shared = read('../../app/src/theme/tokens.css'); // --ease-out 은 Mac·폰 공용 토큰 파일 하나에만 둡니다
 const tokens = (src) => Object.fromEntries([...src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--(?:ease|dur|spring)-?[a-z-]*):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 
-test('움직임 토큰은 Mac 과 같은 이름·값', () => {
+test('움직임 토큰은 Mac 과 같은 이름·값, --ease-out 은 공용 토큰 파일 하나에만', () => {
   const p = tokens(phone);
   const m = tokens(mac);
   // 2026-12: 작은 부품의 스프링 토큰(--spring·--spring-pop·--dur-spring·--dur-pop)도 같은 값(폰 화면 적용은 아직)
-  for (const name of ['--ease-out', '--ease-soft', '--ease-in', '--dur-press', '--dur-fast', '--dur', '--dur-slow', '--dur-leave', '--spring', '--spring-pop', '--dur-spring', '--dur-pop']) {
+  for (const name of ['--ease-soft', '--ease-in', '--dur-press', '--dur-fast', '--dur', '--dur-slow', '--dur-leave', '--spring', '--spring-pop', '--dur-spring', '--dur-pop']) {
     assert.ok(m[name], name);
     assert.equal(p[name], m[name], name);
   }
+  // 곡선은 Mac·폰이 같이 읽는 theme/tokens.css 에만 정의합니다(움직임 파일이 따로 정의해 덮어쓰지 않음).
+  assert.ok(tokens(shared)['--ease-out'], '공용 토큰에 --ease-out');
+  assert.equal(p['--ease-out'], undefined, '폰 움직임 파일에 --ease-out 정의 없음');
+  assert.equal(m['--ease-out'], undefined, 'Mac 움직임 파일에 --ease-out 정의 없음');
 });
 
 // 2026-11 불러오기·처리 중 표시 통일(docs/design/principles.md 8절): 도는 표시는 공용 .spin(@app/loading.css) 하나라

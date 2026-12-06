@@ -55,7 +55,7 @@ test('새 대화·갈래의 줄이 나중에 생겨도 그 줄로 스크롤, 일
 });
 
 test('새 대화: 목록 거르기가 전체면 창, 플랫폼이면 창의 [대화 시작]과 같은 길로 바로 시작(모델은 새 대화 창에서 고름)', () => {
-  assert.match(home, /async function newChat\(\) \{\n    const plan = quickStartPlan\(check, memo\.historyFilter\);/);
+  assert.match(home, /async function newChat\(_anchor, only = ''\) \{\n    const filter = typeof only === 'string' && only \? only : memo\.historyFilter;\n    const plan = quickStartPlan\(check, filter, readLastAi\(undefined, lastAiScope\)\);/);
   assert.match(home, /<Modal title="새 작업"/);
   assert.match(read('src/lib/homeAi.js'), /room\.soloNew\(ai, folder, model\)/);
   assert.doesNotMatch(desk, /Claude Code 터미널|Codex 터미널|셸로 열기/);

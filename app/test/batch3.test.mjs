@@ -55,7 +55,10 @@ test('Esc·바깥 누르기: 메뉴·팝오버가 열려 있으면 그것만 닫
   assert.match(ui, /function onEscKey\(e\) \{\n  if \(e\.key !== 'Escape' \|\| e\.isComposing\) return;\n  const top = escTop\(escStack\);\n  if \(top\) \{ escUsed\.add\(e\); top\.close\(\); \}\n\}/);
   assert.equal((ui.match(/addEventListener\('keydown', onEscKey\)/g) || []).length, 1);
   // 메뉴는 내용 크기가 바뀌면(늦게 불러온 목록) 자리를 다시 잡고, Esc 는 메뉴 층(1)에서 듣습니다.
-  assert.match(ui, /export function Menu\([^)]*\) \{\n  const ref = useRef\(null\);\n  const \[style, setStyle\] = useState\(\{ visibility: 'hidden' \}\);\n[\s\S]{0,700}?new ResizeObserver[\s\S]{0,200}?\n  useEscape\(onClose, true, 1\);/);
+  assert.match(ui, /export function Menu\([^)]*\) \{\n  const ref = useRef\(null\);\n  const \[style, setStyle\] = useState\(\{ visibility: 'hidden' \}\);\n/);
+  const menuEsc = ui.slice(ui.indexOf('export function Menu('), ui.indexOf('export function MenuItem('));
+  assert.match(menuEsc, /const escClosed = useRef\(false\);\n  useEscape\(\(\) => \{ escClosed\.current = true; onClose\(\); \}, true, 1\);/); // esc 로 닫으면 연 단추로 포커스(menuRadioA11y 시험)
+  assert.doesNotMatch(menuEsc, /useEscape\(onClose, true, 1\)/);
   assert.match(ui, /useEscape\(lockEscape \? \(\) => \{\} : onClose\);/);
   // 단계 편집기의 역할 팝오버는 단추 왼쪽 옆에 열려 아래 줄의 역할 단추를 가리지 않음(다른 줄의 단추를 누르면 앞 팝오버가 닫히고 그 줄의 팝오버가 열림)
   const editor = read('src/components/StageEditor.jsx');
@@ -201,7 +204,7 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
   const { composerWarnings } = await import('../src/lib/sendBlock.js');
   const ok = { connected: true, over: false, length: 10, limit: 8000 };
   assert.deepEqual(composerWarnings(ok), []);
-  assert.deepEqual(composerWarnings({ ...ok, connected: false }), ['연결이 끊겨 있어요. 다시 연결되면 보낼 수 있어요.']);
+  assert.deepEqual(composerWarnings({ ...ok, connected: false }), []); // 연결 띠가 알려요
   assert.deepEqual(composerWarnings({ ...ok, over: true, length: 9000 }), ['지금 9,000자예요. 8,000자까지 보낼 수 있어요.']);
   assert.deepEqual(composerWarnings({ ...ok, fileError: '파일이 너무 커요.', rewriteError: '다듬지 못했어요.', blockNote: '파일을 올리고 있어요.' }), ['다듬지 못했어요.', '파일이 너무 커요.', '파일을 올리고 있어요.']);
   const css = read('src/styles.css');
@@ -248,8 +251,8 @@ test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 �
   assert.ok(!home.includes('채팅 둘러보기') && !home.includes('onBrowse'));
   const side = read('src/components/Sidebar.jsx');
   // 채널 목록의 빈 상태(시안 nav.ch.empty): 참여한 채널이 없어요 + [새 채널]. 새 채널은 머리의 + 와 ⌘N 으로도
-  for (const t of ['<span>채널</span>', '참여한 채널이 없어요.', '새 채널</button>', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
-  assert.match(side, /label="새 채널" shortcut="⌘N"/);
+  for (const t of ['label="채널"', '참여한 채널이 없어요.', '새 채널</button>', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
+  assert.match(side, /label="새 채널" shortcut="⌘N"/); // 머리의 +
   assert.doesNotMatch(side, /그룹 채팅|새 채팅/);
   assert.ok(!side.includes('둘러보기') && !side.includes('onBrowse') && !side.includes('room-lock'));
   assert.ok(!read('src/home.css').includes('.home-actions'));

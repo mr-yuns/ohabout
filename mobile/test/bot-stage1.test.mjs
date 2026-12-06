@@ -40,7 +40,7 @@ test('설정 › 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록(
   const me = read('ui/Me.jsx');
   assert.match(me, /room\.api\('PUT', '\/api\/me\/bot', \{ alias: next \}\)/);
   assert.match(me, /room\.api\('GET', '\/api\/me\/bot\/usage'\)/);
-  assert.match(me, /onShared\?\.\('bot', \{ others: v \? 'members' : 'off' \}\)/);
+  assert.match(me, /onShared\?\.\('bot', \{ others: v \? 'members' : 'off', chain: chainOn \}\)/);
 });
 
 test('남이 부른 봇 답에는 "○○님의 요청", 옛 서비스 봇 글에는 "옛 서비스 봇", 별칭이 있으면 글쓴이도 별칭', async () => {
@@ -119,7 +119,7 @@ test('폰 화면 글에 "내 AI"·"○○님의 AI"가 남지 않음(주석과 �
   const hits = [];
   for (const u of walk(dir)) {
     const lines = strip(readFileSync(u, 'utf8')).split('\n');
-    lines.forEach((l, i) => { if (/내 AI|님의 AI|(?<![A-Za-z0-9_$-])AI(?![A-Za-z0-9_-])[가-힣]/.test(l)) hits.push(`${u.pathname.split('/src/')[1]}:${i + 1}: ${l.trim().slice(0, 120)}`); });
+    lines.forEach((l0, i) => { const l = /\/src\/ui\/(Search\.jsx|Ask\.jsx|ask\.js)$/.test(u.pathname) ? l0.replace(/AI에게 (묻기|물어|물은)/g, '') : l0; /* 찾기·묻기 화면의 "AI에게 묻기"는 정해진 이름(물어볼·물은 답 포함) */ if (/내 AI|님의 AI|(?<![A-Za-z0-9_$-])AI(?![A-Za-z0-9_-])[가-힣]/.test(l)) hits.push(`${u.pathname.split('/src/')[1]}:${i + 1}: ${l.trim().slice(0, 120)}`); });
   }
   assert.deepEqual(hits, []);
 });
