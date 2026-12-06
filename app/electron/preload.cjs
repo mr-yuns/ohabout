@@ -270,6 +270,8 @@ contextBridge.exposeInMainWorld('roomBridge', {
   onOpenTerminal: (fn) => on('ui:openTerminal', fn),
   terminalOpen: (options) => call('terminal:open', options),
   updateInfo: () => call('update:info'),
+  updateCheck: () => call('update:check'),
+  openLogs: () => call('logs:open'),
   installUpdate: (confirmFirst) => call('update:install', confirmFirst === true),
   updateProgress: () => call('update:progress'),
   onUpdateProgress: (fn) => on('update:progress', fn),

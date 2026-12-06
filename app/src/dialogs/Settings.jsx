@@ -6,6 +6,7 @@ import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_A
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
+import { OPEN_SOURCE } from '../../core/openSource.mjs';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
 import { roomWord, unnamed } from '../../core/roomTerms.mjs';
@@ -35,7 +36,69 @@ import DeleteAccount from './AccountDelete.jsx';
 
 const TONES = [0, 1, 2, 3, 4, 5]; // 아바타 색(styles.css 의 tone-0 … tone-5)
 
-function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty }) {
+// 설정 › 계정 › 저장된 계정: 이 Mac 에 로그인해 둔 계정. 눌러서 바꾸고, 계정을 더할 수 있어요(로그인 화면의 저장된 계정과 같은 목록).
+function SavedAccountsRow({ user, onSwitchAccount }) {
+  const [list, setList] = useState(null);
+  const [expired, setExpired] = useState({});
+  useEffect(() => {
+    window.room.accounts?.().then((r) => setList(Array.isArray(r) ? r : [])).catch(() => setList([]));
+    window.room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {});
+  }, []);
+  if (!list || !onSwitchAccount) return null;
+  const host = (url) => { try { return new URL(url).host; } catch { return ''; } };
+  return (
+    <div className="set-row stack">
+      <SetTitle title="저장된 계정" desc="이 Mac에 로그인해 둔 계정이에요. 눌러서 바로 바꿔요." />
+      <div className="set-accts">
+        {list.map((a) => (
+          <div key={a.id} className={`set-acct${a.current ? ' cur' : ''}`}>
+            {a.current ? <Avatar id={user.id} name={user.name} size="sm" /> : <span className="avatar sm tone-5" aria-hidden="true">{String(a.name || a.email)[0]}</span>}
+            <span className="grow"><b>{a.email}</b><small>{host(a.serverUrl)}</small></span>
+            {a.current ? <span className="pill ok">지금 계정</span>
+              : expired[a.id] ? <button type="button" className="btn sm" onClick={() => onSwitchAccount(a.id)}>다시 로그인</button>
+              : <button type="button" className="btn sm" onClick={() => onSwitchAccount(a.id)}>바꾸기</button>}
+          </div>
+        ))}
+        <button type="button" className="set-addline" onClick={() => onSwitchAccount(null)}><Icon.Plus size={14} />계정 더하기</button>
+      </div>
+    </div>
+  );
+}
+
+// 설정 › 계정 › 로그인한 기기: 서버가 아는 이 계정의 로그인 기기(폰·Mac). 다른 기기는 로그아웃시킬 수 있어요.
+function DevicesGroup({ onToast }) {
+  const [list, setList] = useState(null);
+  const [menu, setMenu] = useState(null);
+  const [ask, setAsk] = useState(null);
+  const load = () => window.room.api('GET', '/api/me/devices').then((r) => setList(r.devices)).catch(() => setList([]));
+  useEffect(() => { load(); }, []);
+  if (!list || !list.length) return null;
+  const sub = (d) => `${d.client === 'mobile' ? '폰 앱' : 'Mac 앱'} · ${d.current ? '지금 사용 중' : `마지막 사용 ${whenText(d.lastSeen)}`}${d.push ? ' · 알림 등록' : ''}`;
+  return (
+    <>
+      <h3>로그인한 기기{list.length > 0 && <span className="set-countchip">{list.length}</span>}</h3>
+      <p className="set-row-desc set-gdesc">이 기기들에서 로그인돼 있어요. 잃어버린 기기는 로그아웃시켜 주세요.</p>
+      <div className="set-rows" data-k="devices">
+        {list.map((d) => (
+          <div key={d.id} className="set-row set-dev">
+            <span className="set-devic" aria-hidden="true">{d.client === 'mobile' ? <Icon.Phone size={18} /> : <Icon.Laptop size={18} />}</span>
+            <div className="set-title-wrap"><div className="set-title"><b>{d.device || (d.client === 'mobile' ? '폰' : 'Mac')}</b>{d.current && <span className="me-tag">이 Mac</span>}</div><p className="set-row-desc">{sub(d)}</p></div>
+            {!d.current && <button type="button" className="icon-btn" aria-label={`${d.device || '기기'} 메뉴`} aria-haspopup="menu" title="기기 메뉴" onClick={(e) => setMenu({ d, el: e.currentTarget })}><Icon.More size={16} /></button>}
+          </div>
+        ))}
+      </div>
+      {menu && (
+        <Menu anchor={menu.el} align="right" width={220} onClose={() => setMenu(null)}>
+          <MenuItem danger icon={<Icon.Exit size={15} />} onClick={() => { const d = menu.d; setMenu(null); setAsk(d); }}>이 기기에서 로그아웃</MenuItem>
+        </Menu>
+      )}
+      {ask && <Confirm title={`${ask.device || '이 기기'}에서 로그아웃시킬까요?`} onClose={() => setAsk(null)}
+        onConfirm={async () => { try { await window.room.api('DELETE', `/api/me/devices/${ask.id}`); onToast('그 기기의 로그인을 끝냈어요.'); await load(); } catch (e) { onToast(e.message, null, 'error'); } setAsk(null); }} />}
+    </>
+  );
+}
+
+function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwitchAccount }) {
   const [name, setName] = useState(user.name);
   const [title, setTitle] = useState(user.title || '');
   const [statusText, setStatusText] = useState(user.statusText || '');
@@ -113,7 +176,7 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty }) {
             <Avatar id={user.id} name={name} tone={tone} photo={photo} size="xl" />
             <button type="button" className="set-pic-edit" aria-label="사진 선택" title="사진 선택" onClick={() => photoInput.current?.click()}><Icon.Camera size={14} /></button>
           </div>
-          <div className="set-prof-id"><b>{name.trim() || '이름 없음'}</b><span>{title.trim() || '직함 없음'}</span></div>
+          <div className="set-prof-id"><b>{name.trim() || '이름 없음'}</b><span>{title.trim() || '직함 없음'}</span>{statusText.trim() && <span className="set-prof-status">{statusText.trim()}</span>}</div>
           <input ref={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
           <div className="set-prof-pbtn">
             <button type="button" className="btn sm" onClick={() => photoInput.current?.click()}>사진 선택</button>
@@ -150,7 +213,9 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty }) {
           <SetTitle title="비밀번호" desc="지금 비밀번호와 새 비밀번호를 적어 바꿔요." />
           <button type="button" className="btn sm" onClick={() => setPwOpen(true)}><Icon.Lock size={14} />비밀번호 바꾸기</button>
         </div>
+        <SavedAccountsRow user={user} onSwitchAccount={onSwitchAccount} />
       </div>
+      <DevicesGroup onToast={onToast} />
       {pwOpen && (
         <Modal title="비밀번호 바꾸기" size="sm" onClose={closePw}
           foot={<><button type="button" className="btn" onClick={closePw}>취소</button>
@@ -172,24 +237,74 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty }) {
   );
 }
 // 정보: 앱 버전·릴리스 노트·서비스 링크와, 이 Mac 에 남은 내 자료 지우기(계정 탭에서 옮김 — 자주 쓰지 않는 것을 한곳에).
-function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped }) {
+// 오픈소스 고지 창: 이름으로 찾고, 줄을 누르면 사용권 안내가 펼쳐져요.
+function LicensesDialog({ onClose }) {
+  const [q, setQ] = useState('');
+  const list = OPEN_SOURCE.filter((o) => !q.trim() || `${o.name} ${o.license}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <Modal title="오픈소스 고지" size="md" desc={`ohabout은 아래 오픈소스 ${OPEN_SOURCE.length}개를 써요. 각 사용권을 그대로 따라요.`} onClose={onClose}>
+      <label className="set-find"><Icon.Search size={14} /><input autoFocus value={q} placeholder="이름 검색" aria-label="오픈소스 검색" onChange={(e) => setQ(e.target.value)} /></label>
+      <div className="set-oss">
+        {list.map((o) => (
+          <details key={o.name} className="set-ossrow">
+            <summary><b>{o.name}</b>{o.version && <span>{o.version}</span>}<span className="set-osstag">{o.license}</span></summary>
+            <p>{o.name}{o.version ? ` ${o.version}` : ''}은 {o.license} 사용권으로 배포돼요. 사용권 전문은 앱과 함께 받은 licenses 폴더와 각 패키지에 들어 있어요.</p>
+          </details>
+        ))}
+        {!list.length && <p className="hint">맞는 항목이 없어요.</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToast }) {
   const [appVersion, setAppVersion] = useState('');
   const [wiped, setWiped] = useState(false);
   const [error, setError] = useState('');
+  const [upd, setUpd] = useState({ state: 'idle', version: null }); // idle · checking · latest · new
+  const [oss, setOss] = useState(false);
   useEffect(() => { window.room.feedbackEnv?.().then((e) => setAppVersion(e?.appVersion || '')).catch(() => {}); }, []);
+  useEffect(() => { window.room.updateInfo?.().then((i) => i?.version && setUpd({ state: 'new', version: i.version })).catch(() => {}); }, []);
+  const check = async () => {
+    setUpd({ state: 'checking', version: null });
+    try {
+      const i = await window.room.updateCheck();
+      setUpd(i?.version ? { state: 'new', version: i.version } : { state: 'latest', version: null });
+    } catch (e) { setUpd({ state: 'idle', version: null }); onToast?.(e.message || '새 버전을 확인하지 못했어요.', null, 'error'); }
+  };
+  const status = upd.state === 'checking' ? <span className="set-updpill"><i className="spin sm" aria-hidden="true" />확인하는 중</span>
+    : upd.state === 'latest' ? <span className="set-updpill ok">최신이에요</span>
+    : upd.state === 'new' ? <span className="set-updpill acc">새 버전 {upd.version}</span> : null;
   return (
     <>
       <h2>앱 정보</h2>
       <p className="set-sub">{onWhatsNew ? '앱 버전과 새 소식, 이 Mac에 남은 자료를 확인해요.' : '앱 버전과 이 Mac에 남은 자료를 확인해요.'}</p>
       <h3>버전</h3>
       <div className="set-group set-card">
-        <div className="set-actions left">
-          <span className="set-app-version">ohabout {appVersion || ''}</span>
-          {onWhatsNew && <button type="button" className="btn" onClick={onWhatsNew}>{whatsNewDot && <Dot tone="accent" />}릴리스 노트</button>}
-          {onReplaySetup && <button type="button" className="btn" onClick={onReplaySetup}>처음 설정 다시 보기</button>}
+        <div className="set-hero">
+          <span className="set-appic" aria-hidden="true">o</span>
+          <div className="set-hero-text"><b className="set-app-version">ohabout {appVersion || ''}</b>{status}</div>
+          <span className="set-ctl">
+            {onWhatsNew && <button type="button" className="btn sm" onClick={onWhatsNew}>{whatsNewDot && <Dot tone="accent" />}릴리스 노트</button>}
+            {upd.state === 'new'
+              ? <BusyButton className="btn sm primary" onClick={() => window.room.installUpdate(true).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Download size={14} />업데이트</BusyButton>
+              : <button type="button" className="btn sm" disabled={upd.state === 'checking'} onClick={check}>업데이트 확인</button>}
+            {onReplaySetup && <button type="button" className="btn sm" onClick={onReplaySetup}>처음 설정 다시 보기</button>}
+          </span>
         </div>
         <ServiceLinks />
       </div>
+      <div className="set-rows">
+        <div className="set-row">
+          <SetTitle title="오픈소스 고지" desc="ohabout이 쓰는 오픈소스와 그 사용권이에요." />
+          <button type="button" className="btn sm" onClick={() => setOss(true)}>보기</button>
+        </div>
+        <div className="set-row">
+          <SetTitle title="기록 폴더" desc="문제를 알릴 때 이 폴더의 기록을 함께 보내면 빨리 찾아요." />
+          <BusyButton className="btn sm" onClick={() => window.room.openLogs().catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Folder size={14} />Finder에서 열기</BusyButton>
+        </div>
+      </div>
+      {oss && <LicensesDialog onClose={() => setOss(false)} />}
       <h3>이 Mac에 남은 내 자료</h3>
       <div className="set-group set-card">
         <p className="set-row-desc">로그아웃해도 이 Mac에 남는 메시지 사본과 작업 공간 기록을 지워요. 지운 자료는 되살릴 수 없어요.</p>
@@ -978,7 +1093,7 @@ const orgOf = (u) => !!u.domain && !isPublicDomain(u.domain);
 function Users({ me, pendingUsers, onToast, onChanged }) {
   const [users, setUsers] = useState(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
+  const [rowMenu, setRowMenu] = useState(null); // 사용 중 줄의 ⋯ 메뉴 { u, el }
   const [ask, setAsk] = useState(null); // 확인 창에 띄울 것 { u, body, done, title, desc, label }
   const [temp, setTemp] = useState(null); // 방금 재설정한 임시 비밀번호 { u, password } (한 번만 보여 줌)
   const [copied, runCopy] = useCopy(1500);
@@ -1049,8 +1164,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
     }
   }
 
-  const key = q.trim().toLowerCase();
-  const all = (users || []).filter((u) => !key || `${u.name} ${u.email} ${u.title}`.toLowerCase().includes(key));
+  const all = users || [];
   const groups = [
     { key: 'pending', label: '승인 대기', list: all.filter((u) => u.status === 'pending') },
     { key: 'active', label: '사용 중', list: all.filter((u) => u.status === 'active') },
@@ -1102,8 +1216,6 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
       )}
       {error && <ErrorLine text={error} onRetry={!users ? () => { setError(''); window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch(() => {}); load(); } : undefined} />}
       {!users && !error && <p className="hint"><LoadingText /></p>}
-      {users && users.length > 8 && <div className="search-field"><Icon.Search size={16} /><input value={q} placeholder="이름·이메일·직함으로 검색" aria-label="사용자 검색" onChange={(e) => setQ(e.target.value)} /></div>}
-      {users && all.length === 0 && <p className="hint">검색 결과가 없어요.</p>}
       {ask && <Confirm title={ask.title} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done); setAsk(null); }} />}
       {groups.filter((g) => g.list.length).map((g) => (
         <div key={g.key} className="user-group">
@@ -1123,7 +1235,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
                 {g.key === 'pending' && u.approvalBy === 'org' && <span className="hint">회사 관리자가 승인해요</span>}
                 {g.key === 'pending' && u.approvalBy !== 'org' && (
                   <>
-                    <button className="btn text sm" onClick={() => setAsk({ u, body: { status: 'disabled' }, done: `${u.name} 님의 신청을 거절했어요.`, title: `${u.name} 님의 가입 신청을 거절할까요?` })}>거절</button>
+                    <button className="btn sm" onClick={() => setAsk({ u, body: { status: 'disabled' }, done: `${u.name} 님의 신청을 거절했어요.`, title: `${u.name} 님의 가입 신청을 거절할까요?` })}>거절</button>
                     {/* 회사 관리자 후보는 승인하면 그 회사의 관리자가 되므로 한 번 확인합니다. */}
                     {u.orgAdminCandidate
                       ? <button className="btn primary sm" onClick={() => setAsk({ u, body: { status: 'active' }, done: `${u.name} 님을 승인했어요.`, title: `${u.name} 님의 가입을 승인할까요?\n이 사람이 ${u.domain}의 회사 관리자가 돼요.` })}>승인</button>
@@ -1135,11 +1247,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
                     {(u.canResetPassword ?? !orgOf(u)) && <button className="btn text sm" onClick={() => setAsk({
                       u, reset: true, title: `${u.name} 님의 비밀번호를 재설정할까요? 모든 로그인이 끊겨요.`,
                     })}>비밀번호 재설정</button>}
-                    {/* 관리자로 정하면 서버 전체 권한이 생기므로 다른 위험한 동작처럼 한 번 확인합니다. 해제는 바로 합니다. */}
-                    {u.isAdmin
-                      ? <BusyButton className="btn text sm" onClick={() => update(u, { isAdmin: false }, '관리자에서 해제했어요.')}>관리자 해제</BusyButton>
-                      : <button className="btn text sm" onClick={() => setAsk({ u, body: { isAdmin: true }, done: `${u.name} 님을 관리자로 정했어요.`, title: `${u.name} 님을 앱 관리자로 정할까요? 최초 회사 가입 승인과 서비스 이용 제한을 맡게 돼요.` })}>관리자로</button>}
-                    <button className="btn text sm" onClick={() => setAsk({ u, body: { status: 'disabled' }, done: `${u.name} 님의 사용을 중지했어요.`, title: `${u.name} 님의 사용을 중지할까요? 바로 로그아웃돼요.` })}>사용 중지</button>
+                    <button type="button" className="icon-btn" aria-label={`${u.name} 메뉴`} aria-haspopup="menu" title="더 보기" onClick={(e) => setRowMenu({ u, el: e.currentTarget })}><Icon.More size={16} /></button>
                   </>
                 )}
                 {g.key === 'disabled' && <BusyButton className="btn sm" onClick={() => update(u, { status: 'active' }, `${u.name} 님이 다시 사용할 수 있어요.`)}>다시 사용</BusyButton>}
@@ -1149,6 +1257,20 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
           </ul>
         </div>
       ))}
+      {rowMenu && (
+        <Menu anchor={rowMenu.el} align="right" width={250} onClose={() => setRowMenu(null)}>
+          {(rowMenu.u.canResetPassword ?? !orgOf(rowMenu.u))
+            ? <MenuItem icon={<Icon.Lock size={15} />} hint="임시 비밀번호를 만들어요" onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, reset: true, title: `${u.name} 님의 비밀번호를 재설정할까요? 모든 로그인이 끊겨요.` }); }}>비밀번호 재설정</MenuItem>
+            : <MenuItem icon={<Icon.Lock size={15} />} disabled hint="회사 이메일 사용자는 회사 관리자가 도와요">비밀번호 재설정</MenuItem>}
+          {/* 관리자로 정하면 서버 전체 권한이 생기므로 다른 위험한 동작처럼 한 번 확인합니다. 해제는 바로 합니다. */}
+          {rowMenu.u.isAdmin
+            ? <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); update(u, { isAdmin: false }, '관리자에서 해제했어요.'); }}>관리자 해제</MenuItem>
+            : <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { isAdmin: true }, done: `${u.name} 님을 관리자로 정했어요.`, title: `${u.name} 님을 앱 관리자로 정할까요? 최초 회사 가입 승인과 서비스 이용 제한을 맡게 돼요.` }); }}>관리자로</MenuItem>}
+          <MenuItem icon={<Icon.Copy size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); window.room.copyText(u.email).then(() => onToast('이메일을 복사했어요.')).catch(() => onToast('복사하지 못했어요.', null, 'error')); }}>이메일 복사</MenuItem>
+          <div className="menu-sep" role="separator" />
+          <MenuItem danger icon={<Icon.Stop size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { status: 'disabled' }, done: `${u.name} 님의 사용을 중지했어요.`, title: `${u.name} 님의 사용을 중지할까요? 바로 로그아웃돼요.` }); }}>사용 중지</MenuItem>
+        </Menu>
+      )}
       {/* 감사 기록: 서버 관리자가 한 일을 누가·무엇을·언제로 보여 줍니다(최근 것부터). */}
       {audit && (
         <div className="user-group audit-log">
@@ -1381,7 +1503,7 @@ function OrgSpaces({ onToast }) {
 
 // 설정(⌘,): 왼쪽에서 항목을 고르고 오른쪽에서 바꿉니다.
 // org: 방 서버의 회사 정보(GET /api/org, 옛 서버면 null, 아직 읽기 전이면 undefined). orgPending: 회사 관리자에게 온 가입 승인 대기 수.
-export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute, onOpenRoomInfo }) {
+export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute, onOpenRoomInfo, onSwitchAccount }) {
   const [tab, setTab] = useState(initialTab);
   const [accountDirty, setAccountDirty] = useState(false); // 계정 탭에 저장하지 않은 내용이 있음
   const [aiSeen, setAiSeen] = useState(initialTab === 'ai'); // AI 탭을 한 번 열었으면 다른 탭으로 옮겨도 내리지 않습니다.
@@ -1454,7 +1576,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <span className="set-tile" aria-hidden="true">{tabs.find((t) => t.id === tab)?.icon}</span>
           {tabs.find((t) => t.id === tab)?.admin && <span className="set-adminpill"><Icon.Shield size={11} />관리자에게만 보여요</span>}
           {/* 계정 탭은 다른 탭으로 옮겨도 내려가지 않게 숨겨 둡니다(저장하지 않은 프로필이 사라지지 않게). */}
-          <div className="set-pane" hidden={tab !== 'account'}><Account user={user} onUser={onUser} onLogout={onLogout} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} /></div>
+          <div className="set-pane" hidden={tab !== 'account'}><Account user={user} onUser={onUser} onLogout={onLogout} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onSwitchAccount={onSwitchAccount} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
           {(aiSeen || tab === 'ai') && <div className="set-pane" hidden={tab !== 'ai'}><Ai prefs={prefs} onPrefs={onPrefs} onToast={onToast} shown={tab === 'ai'} /></div>}
           {tab === 'connections' && connOn && <SettingsConnections conn={conn} onToast={onToast} />}
@@ -1462,7 +1584,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}
-          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} />}
+          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}

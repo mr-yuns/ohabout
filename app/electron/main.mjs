@@ -5264,6 +5264,10 @@ app.on('browser-window-focus', () => {
   checkUpdate();
 });
 handle('update:info', () => updateInfo());
+// 설정 › 앱 정보 › 업데이트 확인: 지금 한 번 서버에 새 버전이 있는지 물어요.
+handle('update:check', async () => { await checkUpdate(); return updateInfo(); });
+// 설정 › 앱 정보 › 기록 폴더: 문제를 알릴 때 보낼 기록이 있는 폴더를 Finder 로 엽니다.
+handle('logs:open', async () => { const f = appLog.logFile(); if (!f) throw new Error('기록 폴더를 찾지 못했어요.'); shell.showItemInFolder(f); return true; });
 
 // 내려받기 폴더의 파일 하나를 받습니다. 없으면(404) null. 다른 주소로 넘기는 응답은 따르지 않습니다.
 // idleMs: 데이터가 이만큼 오지 않으면 끊습니다(전체 시간은 묶지 않음, update.mjs fetchCapped). onChunk: 받은 양(누적)을 알려 받습니다(새 버전 파일의 진행 줄).
