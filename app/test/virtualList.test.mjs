@@ -101,7 +101,7 @@ test('화면: 가상 목록은 위치 계산으로 스크롤하고(scrollIntoVie
   const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
   assert.match(css, /\.solo-row-name \{[^}]*max-height: 2\.8em; overflow: hidden;/);
   // 대화 머리 줄의 제목·폴더 이름도 예외(B2: 머리 줄은 늘 한 줄)
-  assert.ok(!/line-clamp|text-overflow: ellipsis/.test(css.replace(/\.(?:solo-ai\.llm|solo-row > \.solo-ai > span) \{[^}]*\}/g, '').replace(/\.desk-tab-group \.desk-tab-name \{[^}]*\}/, '').replace(/\.solo-title-text \{[^}]*\}/, '').replace(/\.solo-folder-in > span \{[^}]*\}/, '')), '말줄임표를 넣지 않음(연결한 모델 배지·한 줄 탭 제목·대화 머리 줄만 예외)');
+  assert.ok(!/line-clamp|text-overflow: ellipsis/.test(css.replace(/\.(?:solo-ai\.llm|solo-row > \.solo-ai > span) \{[^}]*\}/g, '').replace(/\.desk-tab-group \.desk-tab-name \{[^}]*\}/, '').replace(/\.solo-title-text \{[^}]*\}/, '').replace(/\.solo-folder-in > span \{[^}]*\}/, '').replace(/\.solo-branch > span \{[^}]*\}/, '')), '말줄임표를 넣지 않음(연결한 모델 배지·한 줄 탭 제목·대화 머리 줄만 예외)');
 });
 
 test('높이 기억(겹침 방지): 소수점 그대로, 모양(보통·선택)마다 따로, 폭이 바뀌면 비운 뒤 그려진 줄을 곧바로 다시 잼', () => {

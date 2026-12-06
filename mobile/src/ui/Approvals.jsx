@@ -3,14 +3,14 @@
 //   · canRespond 가 false 면 "Mac에서 승인이 필요해요"와 까닭만(답 단추 없음)
 //   · 한쪽에서 먼저 답하거나 시간이 지나면 approval_closed 로 닫힘. 시트를 닫아 두면 위쪽 알림 줄(배지)과 활동 탭 숫자로 남음
 //   · "계속 허용"·"다시 묻지 않기"는 권한을 넓히는 설정이라 폰에서는 고르지 않습니다(Mac에서만).
-import React, { createContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { aiLabelOf } from '@app/lib/format.js';
 import { remainLabel, remainSoon, FOREIGN_CHOICES } from '@app/lib/aiParts.js';
 import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { HANDOFF_TEXT } from '@core/botHandoff.mjs';
-import { Busy, Icon, Sheet, haptic } from './parts.jsx';
-import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
+import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
+import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 import { askSheetTitle } from './serviceBots.js';
 import { SERVICE_BOT } from '@core/botName.mjs';
@@ -349,5 +349,58 @@ export function ApprovalPill({ list, onOpen }) {
       <span className="ap-pill-text">{text}</span>
       <Icon.Right size={14} />
     </button>
+  );
+}
+
+/**
+ * 승인 요청 목록 화면: 기다리는 요청을 카드로 쌓고, 한 번에 답할 수 있는 도구 요청은 카드에서 [거절] [한 번 허용],
+ * 그 밖(계획·질문·폰에서 답할 수 없는 것)은 [열어서 답하기]. 에이전트 탭 위쪽 띠가 요청이 여럿일 때 이 화면을 열어요.
+ */
+export function ApprovalsScreen({ rooms = [], onBack }) {
+  const approvals = useContext(ApprovalContext);
+  const list = (approvals.list || []).filter((a) => !a.svcBot);
+  return (
+    <div className="screen approvals-screen">
+      <Header title="승인 요청" sub={list.length ? `${list.length}건 기다리는 중` : '기다리는 승인이 없어요'} onBack={onBack} />
+      <div className="scroll">
+        {list.length ? <p className="ap-list-note">계속 허용·다시 묻지 않기는 Mac에서 정해요. 여기서는 한 번 허용하거나 거절해요.</p> : <p className="ap-list-note">기다리는 승인이 없어요. 새 요청이 오면 여기에 쌓여요.</p>}
+        <ul className="ap-list">
+          {list.map((a) => <li key={a.id}><ApprovalListCard a={a} rooms={rooms} onRespond={approvals.respond} onOpen={approvals.open} /></li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function ApprovalListCard({ a, rooms, onRespond, onOpen }) {
+  const [error, setError] = useState('');
+  const quick = a.canRespond && (a.kind === 'tool' || a.kind === 'plan');
+  const plan = a.kind === 'plan';
+  const direct = directAllow(a);
+  const preview = approvalPreview(a);
+  const open = () => { haptic('tap'); onOpen(a.id); };
+  return (
+    <div className="ap-lcard" role="group" aria-label={approvalQuestion(a)}>
+      <div className="ap-lcard-head">
+        <span className="ap-card-icon" aria-hidden="true">{a.canRespond ? <Icon.Shield size={16} /> : <Icon.Lock size={16} />}</span>
+        <button type="button" className="ap-lcard-text" onClick={open}>
+          <b>{approvalQuestion(a)}</b>
+          <small>{[aiName(a.ai), a.roomTitle ? approvalWhere(a, rooms) : ''].filter(Boolean).join(' · ')}</small>
+        </button>
+        <Remain expiresAt={a.expiresAt} />
+      </div>
+      {preview ? <p className={`ap-lcard-pre${a.tool === 'Bash' || a.act === 'command' ? ' mono' : ''}`}>{preview}</p> : null}
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+      {quick ? (
+        <div className="ap-btns">
+          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>거절</Busy>
+          {direct
+            ? <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
+            : <button type="button" className="btn primary" onClick={open}>{plan ? '승인하고 진행' : '한 번 허용'}</button>}
+        </div>
+      ) : (
+        <button type="button" className="btn primary wide" onClick={open}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
+      )}
+    </div>
   );
 }

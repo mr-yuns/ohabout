@@ -18,7 +18,7 @@ import { Markdown } from '../lib/markdown.jsx';
 export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false }) {
   return (
     <span className="rule-choice">
-      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />다시 묻지 않기 · {rule.label}</label>
+      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />다시 묻지 않기 · {rule.code ? <code>{rule.raw}</code> : rule.label}</label>
       {on && rule.dests?.length > 0 && (
         <Select size="sm" className="rule-dest" aria-label="저장할 곳" value={dest || rule.dest} disabled={disabled} onChange={onDest} options={rule.dests.map((d) => ({ value: d, label: DEST_LABEL[d] || d }))} />
       )}
@@ -30,11 +30,14 @@ export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false 
  * 계속 승인 글은 엔진마다 다릅니다(req.rememberLabel: MCP 도구는 입력이 달라도 그 도구를 이 세션 동안 허용). 규칙만 있고 계속 승인 글이 없으면 규칙만 보입니다(예전과 같음).
  */
 export function RememberChoice({ req, remember, onRemember, rule, dest, onRule, onDest, tip }) {
-  const box = !req.outside && !req.noRemember && (!req.rule || !!req.rememberLabel);
+  const box = !req.outside && !req.noRemember;
+  // 두 선택은 함께 고를 수 없어요: 하나를 고르면 다른 하나를 꺼요(다시 묻지 않기가 계속 승인보다 앞서 쓰이던 것이 겉으로 드러나게).
+  const pickRule = (v) => { onRule(v); if (v) onRemember(false); };
+  const pickRemember = (v) => { onRemember(v); if (v && req.rule) onRule(false); };
   return (
     <>
-      {req.rule && <RuleChoice rule={req.rule} on={rule} dest={dest} onToggle={onRule} onDest={onDest} disabled={req.truncated} />}
-      {box && <label className="confirm-check" title={req.rememberTip || tip}><input type="checkbox" checked={remember} disabled={req.truncated} onChange={(e) => onRemember(e.target.checked)} />{req.rememberLabel || '같은 요청 계속 승인'}</label>}
+      {req.rule && <RuleChoice rule={req.rule} on={rule} dest={dest} onToggle={pickRule} onDest={onDest} disabled={req.truncated} />}
+      {box && <label className="confirm-check" title={req.rememberTip || tip}><input type="checkbox" checked={remember} disabled={req.truncated} onChange={(e) => pickRemember(e.target.checked)} />{req.rememberLabel || '같은 요청 계속 승인'}</label>}
     </>
   );
 }

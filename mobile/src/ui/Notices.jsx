@@ -184,7 +184,7 @@ export function BookmarkList({ c }) {
             <button type="button" className="icon-btn bookmark-off" aria-label="북마크 해제" onClick={() => { haptic('tap'); remove(item); }}><Icon.Bookmark size={18} filled /></button>
           </article>
         ))}
-        {items && !items.length && !problem ? <Empty icon="Bookmark" title="북마크가 없어요">메시지를 길게 눌러 ‘북마크’를 고르면 여기에 모여요.</Empty> : null}
+        {items && !items.length && !problem ? <Empty icon="Bookmark" title="북마크가 없어요">메시지를 길게 눌러 ‘북마크’를 선택하면 여기에 모여요.</Empty> : null}
       </div>
     </div>
   );

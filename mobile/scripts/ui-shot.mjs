@@ -75,9 +75,14 @@ const FAKE_MAC = `(async () => {
   const remote = window.ohaboutShotSeed.remote;
   const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
   const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
-  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer' };
+  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true };
+  const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
+  // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
+  const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
+    ['gemini', 'README 를 한국어로 다듬어 줘', 'docs-site', sessAt(21, 2, 1), {}], ['codex', 'src 폴더의 파일을 하나씩 천천히 읽고 각 파일이 하는 일을 자세히 정리해 줘', 'real-shop', sessAt(14, 15, 1), { pinned: true }], ['cursor', '결제 모듈 리팩터링 계획 세워 줘', 'payments', sessAt(12, 0, 3), {}], ['claude', '로그 수집 스크립트에 날짜 옵션 추가', 'ops-tools', sessAt(12, 0, 16), {}], ['claude', 'PR 설명 초안 써 줘', 'real-shop', sessAt(12, 0, 18), {}]]
+    .map(([ai, name, dir, at, extra], i) => ({ key: 'solo:' + ai + ':shot-' + (i + 1), ai, name, cwd: '/Users/me/' + dir, at, ...extra }));
   const sid = 'f'.repeat(24);
-  const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook', online: F.mac, lastSeen: new Date().toISOString() }] });
+  const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook Pro', online: F.mac, lastSeen: new Date().toISOString() }] });
   window.__fake = (patch) => { Object.assign(F, patch); sync(); return F; };
   const at = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const agent = { id: 'codex', name: 'Codex', maker: 'OpenAI' };
@@ -91,9 +96,43 @@ const FAKE_MAC = `(async () => {
     { id: 23, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료님의 봇', createdAt: at(14, 11), preview: '배포 전에 확인할 것을 정리했어요.1. 결제 재시도 3회가 스테이징에 올라갔는지2....' },
     { id: 24, roomId: roomId('배포 준비'), threadId: null, roomTitle: '배포 준비', authorName: '이동료', createdAt: at(13, 50), preview: '배포 체크리스트 3번까지 끝났어요. 4번은 @김하늘님이 봐 주세요' },
     { id: 25, roomId: roomId('디자인 고도화'), threadId: null, roomTitle: '디자인 고도화', authorName: '김하늘', createdAt: at(10, 4, 1), preview: '배포 전에 버튼 눌림 크기만 한 번 더 봐 주세요' }];
+  // 승인 요청(에이전트 탭 승인 띠 3건과 서비스 봇 칸의 내 확인 필요 카드 3건: CI 지킴이 명령·PC 작업, 릴리스 봇 파일 수정)
+  const bots = ((await window.ohaboutShotSeed.api('GET', '/api/svc-bots').catch(() => ({}))).bots) || [];
+  const botOf = (name) => bots.find((b) => b.name === name) || {};
+  const ask = (id, row, extra) => ({ id, scope: { kind: 'solo', key: SOLO_ROWS[row].key }, roomTitle: SOLO_ROWS[row].name, canRespond: true, context: { kind: 'chat' }, lines: 1, diff: false, ...extra });
+  const APPROVALS = [
+    ask('ap1', 0, { ai: 'claude', tool: 'Bash', kind: 'tool', act: 'command', createdAt: at(17, 8), summary: '테스트를 다시 돌려 고친 곳을 확인해요', detail: 'npm test -- cart' }),
+    ask('ap2', 1, { ai: 'claude', tool: 'Edit', kind: 'tool', createdAt: at(16, 40), summary: 'src/ui/Panel.jsx', detail: '- old\\n+ new', diff: true }),
+    ask('ap3', 6, { ai: 'cursor', tool: 'ExitPlanMode', kind: 'plan', createdAt: at(12, 0, 3), summary: '', detail: '결제 모듈 리팩터링 계획', planChoices: [['plan-default', '매번 묻기'], ['plan-acceptEdits', '편집 자동 수락']] }),
+    ask('sv1', 0, { ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: new Date(Date.now() - 3 * 60e3).toISOString(), summary: 'git push origin fix/retry', detail: 'git push origin fix/retry', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 1, where: '인프라 알림' } }),
+    ask('sv2', 0, { ai: 'codex', tool: 'svcRun', kind: 'tool', createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), summary: '', detail: 'CI 지킴이가 이 Mac에서 일해도 될까요?', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 2, pcWork: true } }),
+    ask('sv3', 0, { ai: 'codex', tool: 'Edit', kind: 'tool', createdAt: new Date(Date.now() - 60 * 60e3).toISOString(), summary: 'release.md', detail: '- 1.8.1\\n+ 1.8.2', diff: true, svcBot: { botId: botOf('릴리스 봇').id, botName: '릴리스 봇', runId: 3, where: '배포 준비' } }),
+  ];
   const err = (code, message) => Object.assign(new Error(message), { code });
   remote.request = async (op, args) => {
     if (!F.mac) throw err('offline', '켜져 있는 내 Mac이 없어요.');
+    // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
+    if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
+      ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
+    if (op === 'solo.list') return { rows: SOLO_ROWS };
+    if (op === 'solo.history') {
+      if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };
+      return { entries: [
+        { id: 'h1', type: 'me', text: 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.', at: at(14, 20), history: true },
+        { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험을 더했어요.', at: at(14, 25), history: true }], cursor: null };
+    }
+    // 실제 Mac 의 solo.watch(remoteAi.mjs watchView)처럼 지금 도는 진행 조각(할 일·바뀐 파일·기다리는 승인)을 응답에 실어요.
+    if (op === 'solo.watch') {
+      if (args?.key !== SOLO_ROWS[0].key) return { scope: { kind: 'solo', key: args?.key }, live: null, queued: 0, activity: null };
+      return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 60e3, parts: [
+        { id: 't1', kind: 'text', text: '테스트 2개가 실패해요. cart.total() 이 수량(qty)을 곱하지 않아서예요.' },
+        { id: 'todo', kind: 'todo', items: [{ text: '실패 원인 찾기', status: 'done' }, { text: 'src/cart.js 고치기', status: 'running' }, { text: '테스트 다시 돌리기', status: 'pending' }] },
+        { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, diff: '', status: 'done' },
+        { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, diff: '', status: 'done' },
+        { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending' }] } };
+    }
+    if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
+    if (op === 'ws.info') return { workspace: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, acpOnly: false };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
     if (op === 'ask.stop') return { stopped: true };
@@ -157,7 +196,7 @@ try {
   const extra = opt['server-options'] ? JSON.parse(opt['server-options']) : {};
   if (extra.mailer) extra.mailer = { ...extra.mailer, send: async () => {} };
   const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜에서 이어서 흐름
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, ...extra });
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.invalid', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, svcConnectors: true, ...extra });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {

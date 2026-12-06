@@ -3057,3 +3057,55 @@ li.md-task-item { list-style: none; }
 .pv-row.mark { background: var(--warn-bg); }
 .pv-row.mark .pv-num { color: var(--ink); font-weight: 600; }
 .preview-doc { padding: 16px 22px; background: var(--surface); min-height: 100%; }
+
+/* 에이전트 작업 화면의 진행 표시: 생각·도구 줄·할 일·바뀐 파일·되돌리기·답 아래 동작(기록 열 700) */
+.solo-chat { --ai-column: 700px; --fs-reading: 13.5px; }
+.solo-chat .ai-log-inner { --turn-gap: 16px; }
+.solo-chat .ai-reply { gap: 10px; }
+.solo-chat .part-head { font-size: var(--fs-sm2); padding: 3px 6px; min-height: 26px; gap: 6px; }
+.solo-chat .part-todo { padding: 10px 12px; border-radius: var(--r-lg); box-shadow: var(--shadow-soft); display: flex; flex-direction: column; gap: 4px; }
+.part-todo-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm2); margin-bottom: 2px; }
+.part-todo-head b { font-weight: 600; }
+.part-todo-head small { margin-left: auto; color: var(--sub); font-size: var(--fs-sm2); font-weight: 400; }
+.part-todo-bar { height: 3px; border-radius: 3px; background: var(--chip); overflow: hidden; margin-bottom: 4px; }
+.part-todo-bar i { display: block; height: 100%; background: var(--ok); border-radius: 3px; transition: width .5s var(--ease-out); }
+.solo-chat .part-todos { gap: 4px; font-size: var(--fs-sm2); }
+.solo-chat .part-files { padding: 0; border-radius: var(--r-lg); box-shadow: var(--shadow-soft); overflow: hidden; }
+.solo-chat .part-files > .part-head, .solo-chat .part-files > .part-head-row > .part-head { width: 100%; min-height: 38px; margin: 0; padding: 0 12px; gap: 8px; border-radius: 0; font-size: var(--fs-md); color: var(--ink); }
+.solo-chat .part-files > .part-head .part-label { font-weight: 550; color: var(--ink); }
+.solo-chat .part-files > .part-head .part-count { margin-left: 0; }
+.solo-chat .part-files > .part-body { padding: 0; gap: 0; }
+.solo-chat .part-files .part-list .part-head { padding: 5px 8px 5px 12px; border-top: 1px solid var(--line-soft); }
+.ai-undo-row { align-items: center; gap: 6px; font-size: var(--fs-sm2); min-height: 28px; }
+.ai-undo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; row-gap: 2px; }
+.ai-undo > svg { color: var(--sub); margin-top: 0; }
+.ai-undo-btn { height: 28px; padding: 0 7px; color: var(--sub); font-size: var(--fs-sm); }
+.solo-chat .ai-reply-actions { gap: 2px; margin: 0 0 0 -6px; }
+.solo-chat .ai-reply-actions .link-btn, .solo-chat .ai-reply-actions .btn { height: 28px; padding: 0 7px; color: var(--sub); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-sm); }
+.solo-chat .ai-reply-actions .link-btn svg { color: var(--muted); }
+.solo-chat .ai-reply-actions .link-btn:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+.solo-chat .ai-approval { padding: 12px; gap: 9px; }
+.solo-chat .ai-approval-head { gap: 8px; font-size: var(--fs-md2); }
+.solo-chat .ai-approval-sum { font-size: var(--fs-sm); color: var(--sub); margin-top: -4px; }
+.solo-chat .ai-approval .part-head { font-size: var(--fs-sm2); color: var(--ink-2); }
+.solo-chat .ai-approval .code-block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; font-size: var(--fs-sm); line-height: 1.55; }
+.solo-chat .ai-approval-foot { gap: 8px; }
+.solo-chat .ai-approval-foot .rule-choice { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; }
+.solo-chat .ai-approval-foot .rule-choice code { font-size: var(--fs-sm); background: var(--chip); padding: 1px 5px; border-radius: var(--r-key); }
+.solo-chat .ai-approval-foot .confirm-check { font-size: var(--fs-sm2); }
+.solo-chat .ctx-ring-track { stroke: var(--accent-line); }
+.solo-chat .ctx-ring-fill { stroke: var(--accent); }
+.solo-chat .ctx-ring circle { stroke-width: 2.4; }
+.solo-chat .ctx-ring.warn .ctx-ring-fill { stroke: var(--warn); }
+.solo-chat .ctx-ring.danger .ctx-ring-fill { stroke: var(--danger); }
+.solo-chat .part-run .part-state { padding: 1px 7px; border-radius: var(--r-pill); font-size: var(--fs-xs2); background: var(--chip); }
+.solo-chat .part-run .part-state.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-ink); }
+.solo-chat .part-run .part-state.denied { background: var(--warn-bg); color: var(--warn-ink); }
+.live-line .live-wait { color: var(--warn-ink); vertical-align: -2px; margin-right: 6px; }
+.live-line .btn svg { margin-right: 2px; }
+/* 다음 요청 제안 줄: 입력칸 위의 점선 단추(Tab 으로 입력칸에 채움) */
+.ai-sugg { width: 100%; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-ctl); background: transparent; font-size: var(--fs-sm2); color: var(--sub); text-align: left; }
+.ai-sugg:hover { background: var(--hover); border-color: var(--accent-line); color: var(--ink); }
+.ai-sugg .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-sugg-l { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-ink); font-weight: 550; flex: none; }
+.ai-sugg kbd { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--r-chip); background: var(--chip); font: var(--fs-xs) var(--font); color: var(--sub); }

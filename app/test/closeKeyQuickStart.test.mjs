@@ -139,7 +139,7 @@ test('새 대화 만들기는 한 함수: ACP 는 모델을 넘기지 않음', (
 });
 
 test('Home: 모든 새 대화 입구가 newChat 으로, 플랫폼을 쓸 수 없을 때만 까닭을 알리고 그 플랫폼을 고른 창', () => {
-  assert.match(home, /if \(plan\.dialog\) \{\n      if \(plan\.note\) onToast\(plan\.note\);\n      setNewAt\(\{ ai: memo\.historyFilter \}\);/);
+  assert.match(home, /if \(plan\.dialog\) \{\n      if \(plan\.note\) onToast\(plan\.note\);\n      setNewAt\(\{ ai: filter \}\);/);
   // 폴더 때문에는 창을 띄우지 않음: 기본 → 최근(새 대화 창의 folders 와 같은 출처) → 폴더 선택 창
   assert.match(home, /const where = quickStartFolder\(await window\.room\.defaultWorkFolder\(\)\.catch\(\(\) => ''\), memo\.list\?\.folders \|\| data\?\.folders\);/);
   assert.match(home, /if \(plan\.start === 'terminal'\) return await startTerminal\(plan\.ai, where\);/);

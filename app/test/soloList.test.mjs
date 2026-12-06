@@ -100,7 +100,7 @@ test('화면 글: 세션 이름·폴더 이름은 "…"로 줄여 쓰지 않고 
   // 세션·폴더 이름에는 말줄임을 쓰지 않습니다(연결한 모델 배지 .solo-ai.llm 은 그 모델을 없애며 뺐어요).
   assert.ok(!/\.solo-ai\.llm/.test(css));
   // 대화 머리 줄은 늘 한 줄이라 그 제목·폴더 이름만 말줄임(최종 디자인 검토 B2: 긴 제목에서 머리 줄이 여러 줄로 깨졌음). 목록 줄은 그대로 말줄임 없음.
-  assert.ok(!/ellipsis/.test(css.replace(/\.solo-row > \.solo-ai > span \{[^}]*\}/g, '').replace(/\.desk-tab-group \.desk-tab-name \{[^}]*\}/, '').replace(/\.solo-title-text \{[^}]*\}/, '').replace(/\.solo-folder-in > span \{[^}]*\}/, '')));
+  assert.ok(!/ellipsis/.test(css.replace(/\.solo-row > \.solo-ai > span \{[^}]*\}/g, '').replace(/\.desk-tab-group \.desk-tab-name \{[^}]*\}/, '').replace(/\.solo-title-text \{[^}]*\}/, '').replace(/\.solo-folder-in > span \{[^}]*\}/, '').replace(/\.solo-branch > span \{[^}]*\}/, '')));
   assert.ok(!home.includes('…'));
   assert.match(home, /<Tip text=\{f\.path\}/);
   // 빈 새 대화는 폴더를 바꾸는 단추, 시작한 대화는 바꿀 수 없다는 말을 덧붙인 말풍선(둘 다 전체 경로)
