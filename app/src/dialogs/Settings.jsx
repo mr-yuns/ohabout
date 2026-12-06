@@ -423,8 +423,9 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
 }
 
 // 에이전트 묶음: 설치된 것을 위로, 아직 없는 것은 아래로 모아 접어 둡니다(Orca 의 에이전트 목록처럼 이름순이 아니라 쓸 수 있는 것 먼저).
-function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, tools, tick, onReload, onSetDefault, collapsed = false }) {
-  const [open, setOpen] = useState(!collapsed);
+function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, tools, tick, onReload, onSetDefault, collapsed = false, search = false }) {
+  const [open0, setOpen] = useState(!collapsed);
+  const open = open0 || search;
   const [more, setMore] = useState(false);
   const usable = (a) => check?.[a.id]?.connected || check?.[a.id]?.available;
   const head = agents.filter(usable);
@@ -435,13 +436,13 @@ function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, 
       <div className="agent-group-title">
         {collapsed
           ? <button type="button" className="agent-group-toggle" aria-expanded={open} onClick={() => setOpen(!open)}><Icon.Chevron open={open} size={13} /><span>{title}</span><span className="agent-group-count">{agents.length}</span></button>
-          : title}
+          : <>{title}<span className="set-countchip">{agents.length}</span></>}
         <span className="agent-group-hint">{hint}</span>{action}
       </div>
       {open && (
         <div className="set-rows agent-rows">
           {head.map(row)}
-          {rest.length > 0 && (head.length === 0 || more ? rest.map(row) : (
+          {rest.length > 0 && (head.length === 0 || more || search ? rest.map(row) : (
             <button type="button" className="agent-more" onClick={() => setMore(true)}>
               <span className="agent-upcoming-icons" aria-hidden="true">{rest.slice(0, 6).map((a) => <AgentIcon key={a.id} icon={a.icon} label={a.label} size={14} />)}</span>
               다른 에이전트 {rest.length}개 보기
@@ -459,6 +460,7 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
   // 확인하는 중: 'manual'(머리의 [다시 확인]을 누름) · 'auto'(처음 열기·탭에 돌아옴·연결 바뀜) · false.
   // 머리 단추는 누른 확인에만 스피너를 보여요. 처음 확인은 줄마다 '확인하는 중' 알약이 이미 말해서 한 번만 말해요.
   const [checking, setChecking] = useState(false);
+  const [agq, setAgq] = useState(''); // 에이전트 검색(이름·명령·만든 곳)
   const [modelsTick, setModelsTick] = useState(0); // 다시 확인을 누를 때마다 바뀜: 기본 모델 줄이 Claude·Codex 모델 목록을 새로 읽음
   // 탭에 돌아올 때마다 다시 읽으므로, 늦게 온 이전 확인 결과가 새 결과를 덮지 않게 마지막 요청만 받습니다.
   const loadSeq = useRef(0);
@@ -487,6 +489,7 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
     onPrefs({ defaultAi: id });
     window.room.api('PUT', '/api/me/bot', { platform: id === 'none' ? 'none' : id }).catch(() => {});
   };
+  const agMatch = (a) => !agq.trim() || `${a.label} ${a.id} ${a.cmd || ''} ${a.maker || ''}`.toLowerCase().includes(agq.trim().toLowerCase());
   const connectAll = async () => {
     try {
       const { connected } = await window.room.connectLocalAgents('all');
@@ -502,22 +505,23 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
         <div className="agent-group-title">기본값</div>
         <div className="set-rows">
           <div className="set-row">
-            <SetTitle title="기본 플랫폼" />
+            <SetTitle title="기본 플랫폼" desc="새 채널의 봇과 새 작업이 이 플랫폼으로 시작해요." />
             {/* 고를 것이 늘어도 한 줄에 맞게 드롭다운으로 둡니다. */}
             <Select size="sm" className="set-select" aria-label="기본 플랫폼" disabled={!check} value={aiChoices.some((row) => row.value === defaultChoice) ? defaultChoice : 'none'} onChange={setDefault} options={aiChoices.map((row) => ({ value: row.value, label: row.label, disabled: row.disabled }))} />
           </div>
           <div className="set-row default-folder-row">
-            <SetTitle title="기본 작업 폴더" />
+            <SetTitle title="기본 작업 폴더" desc="새 작업이 이 폴더에서 시작해요. 폴더 경로는 저장할 뿐 공유하지 않아요." />
             <DefaultFolderField compact value={prefs.defaultFolder || ''} onChange={async (folder) => (await onPrefs({ defaultFolder: folder })) ? true : false} />
           </div>
         </div>
       </div>
+      <div className="set-agfind"><label className="set-find"><Icon.Search size={14} /><input value={agq} placeholder="에이전트 검색 · 이름, 명령, 만든 곳" aria-label="에이전트 검색" onChange={(e) => setAgq(e.target.value)} /></label><span className="hint">목록에 없는 플랫폼도 ACP로 연결돼요.</span></div>
       {/* 2. 대화로 쓰는 에이전트: Claude·Codex 와 ACP 로 붙는 CLI(Orca 의 목록). 설치·로그인한 것만 연결돼요. */}
       <AgentGroup title="대화형으로 사용하는 에이전트" hint="이 Mac에 로그인한 계정을 그대로 사용해요" action={<BusyButton className="btn sm text agent-group-action" onClick={connectAll}>모두 연결</BusyButton>}
-        agents={chatAgents()} check={check} defaultChoice={defaultChoice} tools={tools} tick={modelsTick} onReload={() => load(true)} onSetDefault={setDefault} />
+        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} tick={modelsTick} onReload={() => load(true)} onSetDefault={setDefault} />
       {/* 3. 터미널로 여는 에이전트: ACP 를 내지 않는 CLI. 새 대화에서 고르면 그 폴더의 터미널 탭으로 열려요. */}
       <AgentGroup title="터미널로 여는 에이전트" hint="새 작업에서 선택하면 터미널 탭으로 열려요" collapsed
-        agents={terminalAgents()} check={check} defaultChoice={defaultChoice} tools={tools} tick={modelsTick} onReload={() => load(true)} onSetDefault={setDefault} />
+        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} tick={modelsTick} onReload={() => load(true)} onSetDefault={setDefault} />
     </>
   );
 }
@@ -545,12 +549,19 @@ function LimitRow({ title, value, min, max, unit, onSave }) {
 // 설정 › 봇: 내 봇의 이름(별칭), 다른 사람이 내 봇 부르기(기본값), 사용 기록.
 // 별칭은 서버(/api/me/bot)에, 남이 부르기 기본값은 계정 설정(bot)에 두어 Mac·폰이 같이 써요. 대화마다는 대화 정보에서 따로 정해요.
 // 사용 기록은 다른 사람이 내 봇을 부른 횟수(서버 bot_calls, 지난 30일)예요. 횟수를 제한하지는 않아요.
+// 사용 기록의 가로 막대(가장 큰 값을 한 줄 가득으로)
+function UsageBars({ items }) {
+  const max = Math.max(1, ...items.map((x) => x.n || 0));
+  return <ul className="set-bars">{items.map((x) => <li key={x.key}><span className="set-bn">{x.name}</span><span className="set-bar"><i style={{ width: `${((x.n || 0) / max) * 100}%` }} /></span><span className="set-bv">{num(x.n || 0)}회</span></li>)}</ul>;
+}
+
 function BotSettings({ user, prefs, onPrefs, onToast }) {
   const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(설정의 기본값 스위치만 보임)
   const [bot, setBot] = useState(null); // { alias, defaultName, name }
   const [alias, setAlias] = useState('');
   const [aliasError, setAliasError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [range, setRange] = useState(30); // 사용 기록 기간(7·30일)
   const [usage, setUsage] = useState(null); // null 불러오는 중 · { error } · 서버 묶음
   const load = useCallback(async () => {
     if (!supported) return;
@@ -639,7 +650,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
             </span>
           )}
         </div>
-        {aliasError && <ErrorLine text={aliasError} />}
+        {aliasError ? <ErrorLine text={aliasError} /> : supported && <small className="set-aliaspv"><Avatar ai size="sm" />채널에서는 <b>@{bot?.alias || defaultName}</b>(으)로 보여요</small>}
       </div>
       {platformOn && (
         <>
@@ -661,19 +672,25 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       </div>
       {supported && (
         <>
-          <h3>{BOT_USAGE}</h3>
+          <h3>{BOT_USAGE}{usage && !usage.error && <span className="set-h3-right"><Seg size="sm" aria-label="기간" value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: '지난 7일' }, { value: '30', label: '30일' }]} /></span>}</h3>
           <p className="set-row-desc bot-usage-sub">{BOT_USAGE_HELP}</p>
           {!usage ? <p className="hint" role="status"><LoadingText text="사용 기록을 불러오는 중" /></p>
             : usage.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{usage.error}</span><button type="button" className="btn sm" onClick={() => { setUsage(null); void load(); }}>다시 시도</button></div></div>
+              : (!usage.days30 && !usage.referee?.n30 && !usage.chain?.n30) ? <div className="set-rows"><div className="set-row"><span className="hint">지난 30일 동안 다른 사람이 내 봇을 부르지 않았어요.</span></div></div>
               : (
-                <div className="set-rows bot-usage">
-                  <div className="set-row"><SetTitle title="다른 사람이 부른 횟수" /><span className="bot-usage-n">지난 7일 {num(usage.days7)}회 · 30일 {num(usage.days30)}회</span></div>
-                  {usage.referee?.n30 > 0 && <div className="set-row"><SetTitle title="게임 심판 판정" /><span className="bot-usage-n">지난 7일 {num(usage.referee.n7)}회 · 30일 {num(usage.referee.n30)}회</span></div>}
-                  {usage.chain?.n30 > 0 && <div className="set-row"><SetTitle title={BOT_CHAIN_USAGE} /><span className="bot-usage-n">지난 7일 {num(usage.chain.n7)}회 · 30일 {num(usage.chain.n30)}회</span></div>}
-                  {people.length > 0 && <div className="set-row bot-usage-list"><SetTitle title="부른 사람" /><ul>{people.map((p) => <li key={p.userId}><span className="grow">{p.name || '알 수 없음'}</span><span className="bot-usage-n">{num(p.n30)}회</span></li>)}</ul></div>}
-                  {rooms.length > 0 && <div className="set-row bot-usage-list"><SetTitle title="채널·다이렉트 메시지" /><ul>{rooms.map((r) => <li key={r.roomId}><span className="grow">{r.title == null ? `나간 ${roomWord(r)}` : r.dm ? '다이렉트 메시지' : r.title}</span><span className="bot-usage-n">{num(r.n30)}회</span></li>)}</ul></div>}
-                  {!usage.days30 && !usage.referee?.n30 && !usage.chain?.n30 && <div className="set-row"><span className="hint">지난 30일 동안 다른 사람이 내 봇을 부르지 않았어요.</span></div>}
-                </div>
+                <>
+                  <div className="set-stats">
+                    {[['다른 사람이 부른 횟수', usage.days7, usage.days30], ['게임 심판 판정', usage.referee?.n7 || 0, usage.referee?.n30 || 0], [BOT_CHAIN_USAGE, usage.chain?.n7 || 0, usage.chain?.n30 || 0]].map(([t, n7, n30]) => (
+                      <div key={t}><small>{t}</small><b>{num(range === 7 ? n7 : n30)}<em>회</em></b><span>지난 7일 {num(n7)}회 · 30일 {num(n30)}회</span></div>
+                    ))}
+                  </div>
+                  {(people.length > 0 || rooms.length > 0) && (
+                    <div className="set-usage">
+                      <div><h6>부른 사람</h6><UsageBars items={people.map((p) => ({ key: p.userId, name: p.name || '알 수 없음', n: range === 7 ? p.n7 : p.n30 }))} /></div>
+                      <div><h6>채널</h6><UsageBars items={rooms.map((r) => ({ key: r.roomId, name: r.title == null ? `나간 ${roomWord(r)}` : r.dm ? '다이렉트 메시지' : r.title, n: range === 7 ? r.n7 : r.n30 }))} /></div>
+                    </div>
+                  )}
+                </>
               )}
         </>
       )}

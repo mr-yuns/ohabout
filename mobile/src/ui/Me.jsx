@@ -586,6 +586,7 @@ export function PushPage({ room, push, toast, onBack }) {
 
 export function DevicesPage({ room, toast, onBack }) {
   const [list, setList] = useState(null);
+  const [ask, setAsk] = useState(null); // 로그아웃시킬 기기(확인 시트)
   const [problem, setProblem] = useState('');
   const load = useCallback(() => room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setProblem(''); }).catch((e) => setProblem(errorText(e))), [room]);
   useEffect(() => { load(); }, [load]);
@@ -610,11 +611,15 @@ export function DevicesPage({ room, toast, onBack }) {
                 <span className="note-sub">{d.client === 'mobile' ? '폰 앱' : 'Mac 앱'} · 마지막 사용 {shortWhen(d.lastSeen)}{d.push ? ' · 알림 등록' : ''}</span>
                 <span className="note-sub">{shortWhen(d.expiresAt)}까지 로그인</span>
               </span>
-              {!d.current ? <Busy className="btn small" onClick={() => end(d)} onError={(e) => toast(errorText(e), 'bad')}>끝내기</Busy> : null}
+              {!d.current ? <button type="button" className="btn small device-end" onClick={() => setAsk(d)}>끝내기</button> : null}
             </div>
           ))}
         </Section>
       ) : null}
+      <Sheet open={!!ask} onClose={() => setAsk(null)} title={`${ask?.device || '이 기기'}에서 로그아웃시킬까요?`}>
+        <p className="sheet-note">이 기기는 바로 로그아웃돼요. 다시 쓰려면 이 기기에서 다시 로그인해야 해요.</p>
+        <Busy className="sheet-item danger strong" onClick={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')}><Icon.Exit size={20} /><span>로그아웃</span></Busy>
+      </Sheet>
     </Page>
   );
 }

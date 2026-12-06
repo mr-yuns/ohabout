@@ -196,3 +196,32 @@
 .set-dev { gap: 12px; justify-content: flex-start; }
 .set-dev .set-title-wrap { flex: 1; min-width: 0; }
 .set-devic { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--chip); color: var(--sub); display: grid; place-items: center; flex: none; }
+
+/* 봇: 별칭 미리보기 줄, 사용 기록(기간·숫자 타일·막대) */
+.set-aliaspv { display: flex; align-items: center; gap: 7px; padding: 0 0 10px; color: var(--sub); font-size: var(--fs-sm); }
+.set-aliaspv b { color: var(--ink); font-weight: 500; }
+.page.settings .set-body h3:has(.set-h3-right) { display: flex; align-items: center; }
+.set-h3-right { margin-left: auto; font-weight: 400; }
+.set-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.set-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow-soft); }
+.set-stats small { color: var(--sub); font-size: var(--fs-xs2); }
+.set-stats b { font-size: var(--fs-title, 22px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.set-stats em { font-style: normal; font-size: var(--fs-sm); font-weight: 400; margin-left: 2px; color: var(--sub); }
+.set-stats span { color: var(--muted); font-size: var(--fs-xs2); }
+.set-usage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow-soft); }
+.set-usage h6 { margin: 0 0 8px; font-size: var(--fs-xs2); font-weight: 500; color: var(--sub); }
+.set-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.set-bars li { display: grid; grid-template-columns: minmax(0, 96px) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: var(--fs-sm2); }
+.set-bn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.set-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.set-bv { color: var(--sub); font-variant-numeric: tabular-nums; }
+
+/* 에이전트 연결: 기본 작업 폴더를 한 줄(경로 + 단추)로, 에이전트 검색 칸 */
+.set-body .default-folder-row { align-items: center; }
+.set-body .default-folder.compact { flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: nowrap; }
+.set-body .default-folder.compact .default-folder-value { flex: 0 1 auto; min-height: 0; padding: 0; border: 0; background: transparent; max-width: 220px; overflow: hidden; }
+.set-body .default-folder.compact .default-folder-value .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm2); color: var(--sub); }
+.set-agfind { display: flex; align-items: center; gap: 12px; }
+.set-agfind .set-find { flex: 1; max-width: 420px; }
+.set-agfind .hint { color: var(--muted); font-size: var(--fs-sm); }

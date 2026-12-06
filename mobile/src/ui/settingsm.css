@@ -15,3 +15,7 @@
 .screen:not(.tab-screen) > .scroll.grouped .section-title { padding-bottom: 10px; }
 .screen:not(.tab-screen) .profile-hero { padding-top: 0; margin-top: 4px; }
 .screen:not(.tab-screen) .account-card .form-card { gap: .55rem; }
+
+/* 내 기기: 아이콘 칸은 네모, [끝내기]는 회색으로 채운 단추 */
+.note-row .kind-icon { border-radius: var(--r-md); }
+.device-end { background: var(--chip); color: var(--ink); border: 0; }
