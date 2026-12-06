@@ -1219,17 +1219,17 @@ html.kb-fit .composer { padding-bottom: 7px; }
 .ap-card-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-ink); }
 .ap-card .ap-left { margin: 0; }
 .ap-card-pre { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-ctl); font-size: var(--fs-sub); max-height: 7.5rem; overflow: hidden; }
-.ap-card-sum { margin: 10px 0 0; color: var(--ink-2); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.ap-card-sum { margin: 10px 0 0; color: var(--sub); font-size: var(--fs-md); overflow-wrap: anywhere; }
 .ap-where { display: flex; align-items: center; gap: 5px; margin: 8px 0 0; color: var(--sub); font-size: var(--fs-md); }
 .ap-where svg { flex: none; }
 .ap-where span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-sm); }
 .ap-card .ap-btns { gap: 8px; margin-top: 12px; }
 .ap-card .ap-btns .btn { min-height: 44px; font-size: var(--fs-base); }
 .ap-card-open { margin-top: 12px; min-height: 44px; border-radius: var(--r-md); }
-.ap-card-foot { display: flex; align-items: center; gap: 5px; margin: 10px 0 0; color: var(--sub); font-size: var(--fs-sm); }
+.ap-card-foot { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 8px 0 0; color: var(--sub); font-size: var(--fs-sm); }
 .ap-card-foot svg { flex: none; }
 .ap-card-foot span { flex: 1; min-width: 0; }
-.ap-card-foot .link-btn { flex: none; min-height: 0; padding: 0; color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; }
+.ap-card-foot .link-btn { flex: none; min-height: 0; padding: 4px 8px; color: var(--ink); font-size: var(--fs-md); font-weight: 500; }
 
 /* 설정 묶음(3-15): 테두리 없는 흰 묶음(--r-md), 줄 48, 아이콘 뒤부터 0.5px 선, 아이콘 칸은 아바타 색(t0~t5) */
 .section { margin: 0 var(--gut) 22px; }

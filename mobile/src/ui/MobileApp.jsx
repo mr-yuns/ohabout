@@ -434,13 +434,15 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
     shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.
+  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면(카드에서 바로 답함) 위쪽 띠를 겹쳐 보이지 않아요.
+  const ownCard = (top, list) => top?.kind === 'homeAi.chat' && (list || []).some((a) => !a.svcBot && a.scope?.key === top.params?.key);
   const headerStatus = <>
     {connNote.shown ? (
       <div className={`conn-strip${connNote.long ? ' long' : ''}`} role="status">
         <Spinner small /> {connNote.long ? '연결이 끊겼어요 · 다시 연결하는 중' : '다시 연결하는 중'}
       </div>
     ) : null}
-    {stack.length > 1 && !approvals.current && stack.at(-1)?.kind !== 'approvals' ? (
+    {stack.length > 1 && !approvals.current && stack.at(-1)?.kind !== 'approvals' && !ownCard(stack.at(-1), approvals.list) ? (
       <ApprovalPill list={approvals.list.filter((a) => !a.svcBot)} onOpen={() => approvals.open(approvals.list.find((a) => !a.svcBot)?.id)} />
     ) : null}
   </>;

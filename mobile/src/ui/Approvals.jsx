@@ -318,7 +318,8 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
         <b>{approvalQuestion(a)}</b>
         <Remain expiresAt={a.expiresAt} />
       </div>
-      {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : approvalSummary(a) ? <p className="ap-card-sum">{approvalSummary(a)}</p> : null}
+      {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
+      {approvalSummary(a) && !(a.kind === 'plan' || a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{approvalSummary(a)}</p> : null}
       {a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {quick ? (
@@ -330,7 +331,7 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
         <button type="button" className="btn primary wide ap-card-open" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
       )}
       {quick ? (
-        <p className="ap-card-foot"><Icon.Info size={14} /><span>계속 허용은 Mac에서 선택해요</span><button type="button" className="link-btn" onClick={() => { haptic('tap'); onOpen(a.id); }}>자세히</button></p>
+        <p className="ap-card-foot"><button type="button" className="link-btn" title="계속 허용은 Mac에서 선택해요" onClick={() => { haptic('tap'); onOpen(a.id); }}>자세히 보기</button></p>
       ) : null}
     </div>
   );
