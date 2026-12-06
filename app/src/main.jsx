@@ -17,6 +17,8 @@ import './shell.css'; // 앱 틀(바탕과 카드 두 겹·대화 색 타일·�
 import './ask.css'; // AI에게 묻기 답 창
 import './loading.css'; // 불러오기·처리 중 표시(폰과 공용). 옛 같은 이름 정의(motion.css 의 load-bar 등)보다 뒤에 둬 이 파일이 이겨요.
 import './chatFidelity.css'; // 채널·다이렉트 메시지 화면 틀. shell.css 의 같은 부품 정의를 이겨요.
+import './dialogsFrame.css'; // 창·알림 줄·띠 겉모양
+import './settingsPage.css'; // 설정 화면 틀(바탕 위 왼쪽 메뉴 + 둥근 본문 카드)
 import './accountDelete.css'; // 설정 › 계정의 계정 삭제 카드(설정 화면 전용)
 import { installTitleDoubleClick } from './lib/titleDrag.js';
 import { THEME_ACCENTS } from '../core/settings.mjs';

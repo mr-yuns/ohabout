@@ -32,7 +32,7 @@ test('설정 › 계정: 저장하지 않은 프로필은 Esc·바깥 클릭·�
   assert.match(s, /<FullPage className="settings" label="설정" onClose=\{onClose\} lockEscape=\{dirty\}>/);
   assert.match(s, /<div className="set-pane" hidden=\{tab !== 'account'\}><Account [^>]*onDirty=\{setAccountDirty\}[^>]*\/><\/div>/);
   assert.match(s, /useEffect\(\(\) => \{ onDirty\?\.\(dirty \|\| !!cur \|\| !!next\); \}, \[dirty, cur, next\]\);/);
-  assert.match(s, /\{profileError && <div className="error-text" role="alert">\{sentenceLines\(profileError\)\}<\/div>\}\n        <div className="set-actions"><BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>/);
+  assert.match(s, /\{profileError \? <span className="set-err" role="alert">\{sentenceLines\(profileError\)\}<\/span> : dirty \? [^\n]*\n[^\n]*\n[^\n]*\n\s*<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>/);
   assert.match(read('src/styles.css'), /\.set-pane \{ display: contents; \}[^\n]*\n\.set-pane\[hidden\] \{ display: none; \}/);
 });
 

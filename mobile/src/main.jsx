@@ -4,6 +4,7 @@ import '@app/theme/fonts.css'; // 글꼴 Pretendard(Mac 과 공용)
 import '@app/theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(Mac 과 공용). 아래 파일보다 먼저 읽어요.
 import './mobile.css';
 import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, app/src/loading.css)
+import './ui/settingsm.css'; // 설정 화면 줄·묶음 모양
 import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이름·길이·곡선)
 import React from 'react';
 import { createRoot } from 'react-dom/client';

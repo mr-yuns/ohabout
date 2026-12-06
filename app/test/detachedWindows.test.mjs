@@ -45,7 +45,7 @@ test('2 별도 창은 자기 대화만 엶(보관한 대화여도 다른 대화�
 });
 
 test('3 별도 창의 ⌘N·⌘⇧H 는 주 창에서 하고, 별도 창에서 만든 대화는 주 창에서 엶', () => {
-  assert.match(main, /const MAIN_ONLY_COMMANDS = new Set\(\['home', 'newRoom', 'newDm'\]\);/);
+  assert.match(main, /const MAIN_ONLY_COMMANDS = new Set\(\['home', 'newRoom', 'newDm', 'replaySetup'\]\);/);
   assert.match(main, /if \(MAIN_ONLY_COMMANDS\.has\(payload\) && focused && !focused\.isDestroyed\(\) && windowRoom\(focused\.webContents\)\) \{\n\s+showPrimaryWindow\(\);\n\s+primaryNavigation\.send\(channel, payload\);\n\s+return;\n\s+\}/);
   assert.match(app, /if \(config\.windowRoomId\) window\.room\.openInMain\(s\.room\.id\)\.catch\(\(e\) => notify\(e\.message, null, 'error'\)\);\n\s+else openRoom\(s\.room\.id\);/);
 });
@@ -137,7 +137,7 @@ test('7 앱 관리자 화면은 회사 공간의 이름과 관리자 지정 기�
   const settings = read('src/dialogs/Settings.jsx');
   const userSettings = settings.slice(settings.indexOf('function Users('), settings.indexOf('function Org('));
   assert.doesNotMatch(userSettings, /\/api\/admin\/spaces|워크스페이스 관리자|팀 워크스페이스/);
-  assert.match(userSettings, /사용을 중지할까요\? 바로 로그아웃돼요/);
+  assert.match(userSettings, /사용을 중지할까요\?\\n바로 로그아웃돼요/);
   assert.match(settings, /'GET', '\/api\/org\/spaces'/);
 });
 

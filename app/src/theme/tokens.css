@@ -127,6 +127,9 @@
   --r-ctl: 10px;
   --r-chip: 6px;
   --r-key: 4px;
+  /* 설정 › 화면의 밝기 견본(어느 밝기에서도 같은 모양) */
+  --swatch-light-bg: #fdfbf7; --swatch-light-side: #ebe4d9; --swatch-light-line: rgba(31,27,22,.15);
+  --swatch-dark-bg: #1c1916; --swatch-dark-side: #24201c; --swatch-dark-line: rgba(239,233,222,.15);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;

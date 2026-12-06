@@ -1,0 +1,24 @@
+/* 설정 화면 줄 모양: 아이콘 칸은 무채색(경고·삭제만 색), 묶음은 둥근 카드에 옅은 그림자. mobile.css 의 설정 묶음 규칙 뒤에서 이겨요. */
+.section-body { border-radius: var(--r-card); box-shadow: var(--shadow-soft); }
+.nav-icon { width: 28px; height: 28px; border-radius: var(--r-chip); }
+.nav-icon.t0, .nav-icon.t1, .nav-icon.t2, .nav-icon.t3, .nav-icon.t4, .nav-icon.t5 { --tb: var(--chip); --tc: var(--sub); }
+.nav-row, .switch-row { padding: 8px 16px; }
+.nav-title { font-size: var(--fs-base); letter-spacing: 0; }
+.nav-value { font-size: var(--fs-base); }
+.section-body > :is(.nav-row, .switch-row, .profile-card) + :is(.nav-row, .switch-row)::before { left: 54px; }
+.profile-name { font-size: var(--fs-xl); }
+.profile-sub { font-size: var(--fs-sub); }
+
+/* 설정 안쪽 화면(탭 첫 화면 제외): 제목 줄 아래 첫 묶음이 시안처럼 조금 더 내려오고, 묶음 제목과 카드 사이가 약간 넓어요. */
+.screen:not(.tab-screen) > .scroll.grouped > .section:first-child, .screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 22px; }
+.screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 0; }
+.screen:not(.tab-screen) > .scroll.grouped .section-title { padding-bottom: 10px; }
+.screen:not(.tab-screen) .profile-hero { padding-top: 0; margin-top: 4px; }
+.screen:not(.tab-screen) .account-card .form-card { gap: .55rem; }
+
+/* 내 기기: 아이콘 칸은 네모, [끝내기]는 회색으로 채운 단추 */
+.device-row .kind-icon { border-radius: var(--r-md); }
+.device-row + .device-row { border-top: .5px solid var(--line-soft); }
+.sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 16px 8px; }
+.sheet-actions .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
+.device-end { background: var(--chip); color: var(--ink); border: 0; }

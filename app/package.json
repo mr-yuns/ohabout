@@ -10,11 +10,12 @@
   "scripts": {
     "postinstall": "node scripts/prepare-pty.mjs",
     "dev": "vite",
-    "build": "vite build",
-    "start": "vite build && electron .",
-    "pack": "vite build && electron-builder --mac --arm64 --dir",
-    "dist": "vite build && electron-builder --mac --arm64",
-    "release": "vite build && electron-builder --mac --arm64 --dir && node scripts/release.mjs",
+    "licenses": "node scripts/genLicenses.mjs",
+    "build": "node scripts/genLicenses.mjs && vite build",
+    "start": "node scripts/genLicenses.mjs && vite build && electron .",
+    "pack": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64 --dir",
+    "dist": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64",
+    "release": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64 --dir && node scripts/release.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
@@ -58,6 +59,7 @@
       "src/lib/aiParts.js",
       "src/lib/format.js",
       "src/lib/externalLink.js",
+      "licenses/third-party.json",
       "package.json",
       "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"
     ],
