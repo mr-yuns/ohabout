@@ -8,7 +8,7 @@ import { createHarness, until } from './electronHarness.mjs';
 import { buildWorld, fixSvcRuns, makeClock } from './shotWorld.mjs';
 
 const clock = makeClock();
-const h = await createHarness({ prefix: 'ohabout-svcdesk-', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true } });
+const h = await createHarness({ prefix: 'ohabout-svcdesk-', allowedDomain: 'example.com', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true } });
 const password = randomUUID();
 const ok = (text) => console.log('확인 · ' + text);
 const row = (n) => `.svc-list button.svc-row:nth-of-type(${n})`;

@@ -72,7 +72,7 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.match(app, /\{!config\.windowRoomId && \(!sideHidden \|\| sideMotion === 'closing'\) && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list=\{list\}/); // 홈은 둘째 칸 대신 대시보드(test/homeBoard.test.mjs)
   // 에이전트 목록이면 그 자리에 Home 이 portal 로 목록을 그림
   // 늘 그려 두고 채팅 목록을 보는 동안은 숨김(목록을 오가도 에이전트 목록의 스크롤·선택이 남음)
-  assert.match(app, /\{!config\.windowRoomId && <div className="sidebar list-slot" hidden=\{list !== 'agent' \|\| undefined\} data-list=\{list === 'agent' && !sideHidden \? 'open' : 'closed'\} ref=\{setListSlot\} \/>\}/);
+  assert.match(app, /\{!config\.windowRoomId && <div className="sidebar list-slot" hidden=\{list !== 'agent' \|\| undefined\} data-list=\{list === 'agent' && !sideHidden && !agentNarrow \? 'open' : 'closed'\} data-float=\{\(agentNarrow && homeListOpen\) \|\| undefined\} ref=\{setListSlot\} \/>\}/);
   assert.match(app, /<Rail [^\n]*\n\s+list=\{list\} counts=\{railCounts\(rooms\)\}/); // 막대의 고른 표시 = 지금 보이는 목록
   assert.match(app, /\{!config\.windowRoomId && <ErrorBoundary where="rail"/); // 별도 창에는 막대가 없음
   const rooms = [{ id: 4, joined: false }, { id: 5, joined: true, archived: true }, { id: 6, joined: true }, { id: 7, joined: true }];
