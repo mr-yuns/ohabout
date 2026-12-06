@@ -641,6 +641,7 @@ export class AcpPool {
     this.clientInfo = clientInfo;
     this.idleMs = idleMs;
     this.onSettings = onSettings;
+    this.toolGraceMs = 1500; // noTools: pending 으로 시작한 도구에 권한 요청이 따라오는지 기다리는 시간
     this.wideKillMs = CANCEL_WAIT_MS; // watchWide 로 멈춘 뒤 이 안에 차례를 끝내지 않으면 그 세션 프로세스를 끝내요
     this.map = new Map(); // scope → { a: AcpAgent, timer }
     this.lastCommands = new Map(); // 에이전트 → 마지막에 받은 / 명령 목록(이 실행 동안만)
@@ -840,6 +841,15 @@ export class AcpPool {
     let toolHit = null;
     // chatMode: 안전 모드로 "대화만" 모드를 실제로 골랐는지(도구 시험의 "웹 도구 없음" 답을 믿어도 되는지)
     let anon = 0;
+    const grace = { timer: null, kind: '' };
+    const cutTools = (kind, autoRan) => {
+      if (toolHit) return;
+      clearTimeout(grace.timer);
+      grace.timer = null;
+      toolHit = { kind, autoRan };
+      a.peer?.notify('session/cancel', { sessionId: a.sessionId });
+      this.close(key);
+    };
     const toolStop = () => Object.assign(friendly('에이전트가 도구를 쓰려고 해서 답을 멈췄어요. 다시 물어봐 주세요.'), { code: 'tools', autoRan: toolHit?.autoRan === true });
     if (noTools || toolWatch) {
       const inner = a.route;
@@ -856,11 +866,17 @@ export class AcpPool {
         if (/https?:\/\//i.test(where)) rec.web = true;
         toolSeen.set(id, rec);
         if (noTools && !toolHit && rec.kind !== 'think') {
-          // 권한 요청이 따라오지 않은 채 끊었으면(pending 으로 시작한 것 포함) 묻지 않고 쓰려 한 도구로 봐요.
-          toolHit = { kind: rec.kind, autoRan: !raw || !askedIds.has(raw) };
-          a.peer?.notify('session/cancel', { sessionId: a.sessionId });
-          this.close(key);
-        }
+          // 권한 없이 돌고 있거나 끝난 것은 바로 끊고 묻지 않고 쓴 도구(autoRan)로 봐요.
+          // 첫 알림이 pending 이면 권한 요청이 뒤따르는 정상 모양일 수 있어 짧게(toolGraceMs) 기다려요: 권한 요청이 오면 거절하고 끊고(autoRan 아님),
+          // 그 사이 돌기 시작했거나 끝까지 요청이 없으면 autoRan 이에요.
+          if (rec.ran) cutTools(rec.kind, true);
+          else if (raw && askedIds.has(raw)) cutTools(rec.kind, false);
+          else if (!grace.timer) {
+            grace.kind = rec.kind;
+            grace.timer = setTimeout(() => cutTools(grace.kind, true), this.toolGraceMs);
+            grace.timer.unref?.();
+          }
+        } else if (noTools && !toolHit && grace.timer && rec.ran) cutTools(grace.kind, true);
       };
       const isTool = (u) => u?.sessionUpdate === 'tool_call' || u?.sessionUpdate === 'tool_call_update';
       const watch = (u) => { inner(u); if (isTool(u)) count(u, ''); };
@@ -877,6 +893,7 @@ export class AcpPool {
     let wideKill = null;
     a.ask = async (params) => {
       if (params?.toolCall?.toolCallId) askedIds.add(String(params.toolCall.toolCallId));
+      if (noTools && grace.timer) cutTools(grace.kind, false); // 유예 안에 권한 요청이 옴: 거절하고 끊음(정상적으로 묻는 에이전트)
       if (signal?.aborted) return { outcome: { outcome: 'cancelled' } };
       // 도중 모드 바꾸기로 멈춘 차례(watchWide): 승인 방식과 상관없이 저절로 허용하지 않고 늘 취소로 답해요(멈춤을 따르지 않고 계속 도는 에이전트)
       if (wideMid.length) { a.route?.deny?.(params?.toolCall?.toolCallId); return { outcome: { outcome: 'cancelled' } }; }
@@ -946,6 +963,7 @@ export class AcpPool {
       throw this.explain(err, a, agent, signal);
     } finally {
       clearTimeout(wideKill);
+      clearTimeout(grace.timer); // 유예 타이머는 차례가 끝나면 더 돌지 않게(유예 중에 끝났는지는 timer 값으로 아래에서 봐요)
       signal?.removeEventListener?.('abort', onAbort);
       a.watch = null;
       a.route = null;
@@ -954,6 +972,7 @@ export class AcpPool {
       a.elicit = null;
       a.busy = false;
     }
+    if (grace.timer) { clearTimeout(grace.timer); grace.timer = null; toolHit = { kind: grace.kind, autoRan: false }; } // 유예 중에 차례가 끝남
     if (toolHit) throw toolStop();
     if (!a.dead) this.idle(key);
     if (wideMid.length && !signal?.aborted) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });

@@ -28,6 +28,7 @@ async function prompt(id, { sessionId, prompt: blocks }) {
   // FAKE_ACP_STEPS=<JSON 배열>: 도구 알림을 그대로 보냄(__sid 가 있으면 그 세션 번호로, 없으면 이 세션). FAKE_ACP_TEXT: 마지막 답 글.
   if (process.env.FAKE_ACP_STEPS) {
     for (const u of JSON.parse(process.env.FAKE_ACP_STEPS)) { const { __sid: sid, ...rest } = u; update(sid || sessionId, rest); await wait(20); }
+    if (process.env.FAKE_ACP_HOLD_MS) await wait(Number(process.env.FAKE_ACP_HOLD_MS)); // 알림 뒤 얼마 더 기다렸다가 답함(유예 시험)
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: process.env.FAKE_ACP_TEXT || '도구 없이 답했어요.' } });
     return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   }

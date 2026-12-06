@@ -281,10 +281,10 @@ test('noTools: 권한 요청 없이 도는 도구(autoRan)는 알림이 오면 �
   } finally { pool.closeAll(); }
 });
 
-test('noTools: 권한 요청이 따라오기 전에 끊은 도구도 묻지 않고 쓰려 한 것(autoRan)으로 보고, 안전 실행 없이 noTools 를 주면 거절해요', async () => {
+test('noTools: pending 으로 시작한 도구에 권한 요청이 오면 거절하고 끊되(autoRan 아님, 막지 않음), 안전 실행 없이 noTools 를 주면 거절해요', async () => {
   const { pool, kids, run } = isoRun({ FAKE_ACP_ASK_TOOL: 'fetch' }, { noTools: true });
   try {
-    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === true);
+    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === false);
     await new Promise((r) => setTimeout(r, 200));
     assert.ok(ended(kids[0]));
     const bare = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }) });
@@ -292,6 +292,27 @@ test('noTools: 권한 요청이 따라오기 전에 끊은 도구도 묻지 않�
     await assert.rejects(bare.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, toolWatch: true }), /안전 실행/);
     bare.closeAll();
   } finally { pool.closeAll(); }
+});
+
+test('noTools: pending 뒤 권한 요청 없이 유예가 끝나거나, 유예 안에 in_progress 로 돌기 시작하면 autoRan, 첫 알림이 in_progress 면 바로 끊고 autoRan', async () => {
+  const pend = { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'fetch', status: 'pending' };
+  const run = (list, grace) => {
+    const r = isoRun({ FAKE_ACP_STEPS: JSON.stringify(list), FAKE_ACP_TEXT: '답', ...(grace ? { FAKE_ACP_HOLD_MS: '1500' } : {}) }, { noTools: true });
+    if (grace) r.pool.toolGraceMs = grace;
+    return r;
+  };
+  const waits = run([pend], 150); // 권한 요청 없이 유예 만료
+  const starts = run([pend, { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'in_progress' }], 5000);
+  const first = run([{ ...pend, status: 'in_progress' }], 5000);
+  const ends = run([pend], 5000); // 유예 중에 차례가 끝남: 막지 않고 오류만
+  try {
+    const t0 = Date.now();
+    await assert.rejects(starts.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    await assert.rejects(first.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    assert.ok(Date.now() - t0 < 3000, '유예를 다 기다리지 않고 바로 끊음');
+    await assert.rejects(waits.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    await assert.rejects(ends.run(), (e) => e.code === 'tools' && e.autoRan === false);
+  } finally { for (const r of [waits, starts, first, ends]) r.pool.closeAll(); }
 });
 
 test('toolWatch: 끊지 않고 도구마다 { kind, asked, done } 을 돌려줘요', async () => {
