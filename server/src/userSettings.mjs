@@ -5,10 +5,12 @@
 //   theme           화면 테마 { mode: 밝기, accent: 강조색, custom?: '#rrggbb' 직접 고른 색 }(docs/design/principles.md 2장). 모르는 값은 기본값으로
 //   gameReferee     옛 앱의 "다른 사람이 내 AI를 게임 심판으로 쓰기" { allow(기본 켜짐), hourly(옛 시간당 판정 한도, 더는 쓰지 않음) }.
 //                   새 앱은 bot.others 를 쓰고, 서버가 두 키를 함께 맞춰요(옛 앱·옛 폰이 바꾼 값도 이어받음)
-//   bot             사람의 봇 설정 { others, platform }(docs/features.md "봇"). others 는 "다른 사람이 내 봇 부르기"의 기본값:
+//   bot             사람의 봇 설정 { others, platform, chain }(docs/features.md "봇"). others 는 "다른 사람이 내 봇 부르기"의 기본값:
 //                   'members'(대화 구성원 모두, 처음 값)·'off'(받지 않음). 대화마다 정한 값(서버 members.bot_others)이 이 값보다 앞서요.
 //                   platform 은 봇의 기본 플랫폼('' = 아직 고르지 않음, 'none' = 새 대화에서 봇 쉬기, 그 밖은 플랫폼 id). 고정하지 않은 대화(members.ai_pinned = 0)는
 //                   이 값을 따라요(3.5절). 옛 앱은 platform 을 모르고 보내지 않아요: 서버는 빠진 platform 을 지금 값으로 채워요.
+//                   chain 은 "봇끼리 서로 부르기"의 기본값(기본 켜짐): 내가 새 채널을 만들 때 그 채널의 처음 값(rooms.bot_chain)이 돼요. 채널마다 채널 정보에서 바꾸고, 이미 있는 채널은 이 값과 상관없어요.
+//                   빠진 chain 은 서버가 지금 값으로 채워요.
 //   onboarding      처음 설정 진행 { v, profile, look, done, at }(docs/features.md "처음 설정"). 계정 단위라 Mac·폰이 함께 봐요:
 //                   profile·look 은 그 단계를 마쳤는지, done 은 처음 설정을 끝냈거나 건너뛰었는지, at 은 마지막으로 바꾼 시각(ISO).
 //                   이 기기에서 할 것(에이전트·알림)은 서버가 아니라 기기마다 따로 적어요(core/onboarding.mjs).
@@ -26,7 +28,7 @@ export const GAME_REFEREE_HOURLY = [60, 120, 300];
 export const DEFAULT_GAME_REFEREE = Object.freeze({ allow: true, hourly: 120 });
 // "다른 사람이 내 봇 부르기": 대화 구성원 모두(처음 값) · 받지 않음. 한도는 두지 않아요(사용 기록만 남김).
 export const BOT_OTHERS = ['members', 'off'];
-export const DEFAULT_BOT = Object.freeze({ others: 'members', platform: '' });
+export const DEFAULT_BOT = Object.freeze({ others: 'members', platform: '', chain: true });
 // 플랫폼 id 모양(서버 server.js AI_ID 와 같음): 영문 소문자로 시작, 소문자·숫자·하이픈, 40자까지. 서버는 플랫폼 목록을 따로 두지 않아요.
 const PLATFORM_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const RESERVED = new Set(['constructor', 'prototype', 'tostring', 'valueof', 'hasownproperty', 'isprototypeof', 'propertyisenumerable', 'tolocalestring', '__proto__', '__definegetter__', '__definesetter__', '__lookupgetter__', '__lookupsetter__']);
@@ -84,7 +86,7 @@ export function cleanTheme(value) {
 /** 봇 설정 정리: 모르는 값은 처음 값으로 바꿉니다. */
 export function cleanBot(value) {
   const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  return { others: BOT_OTHERS.includes(v.others) ? v.others : DEFAULT_BOT.others, platform: botPlatformOk(v.platform) ? v.platform : DEFAULT_BOT.platform };
+  return { others: BOT_OTHERS.includes(v.others) ? v.others : DEFAULT_BOT.others, platform: botPlatformOk(v.platform) ? v.platform : DEFAULT_BOT.platform, chain: v.chain !== false };
 }
 
 /** 옛 게임 심판 설정(gameReferee)에서 이어받는 봇 설정: 심판을 꺼 둔 사람은 "다른 사람이 내 봇 부르기"도 꺼요. */

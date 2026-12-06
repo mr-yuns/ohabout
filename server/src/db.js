@@ -568,6 +568,9 @@ export function openDb(path) {
   const fileCols = db.prepare('PRAGMA table_info(files)').all().map((c) => c.name);
   if (!fileCols.includes('upload_id')) db.exec('ALTER TABLE files ADD COLUMN upload_id TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS files_upload ON files(room_id, uploaded_by, upload_id) WHERE upload_id IS NOT NULL');
+  // 알림 끔(키워드만): room_prefs.mute_off=1 이면 muted=1 과 함께 켭니다. 옛 앱은 muted 만 읽어 "알림 끔(멘션·질문은 옴)"으로 보이고 깨지지 않아요.
+  const prefCols = db.prepare('PRAGMA table_info(room_prefs)').all().map((c) => c.name);
+  if (!prefCols.includes('mute_off')) db.exec('ALTER TABLE room_prefs ADD COLUMN mute_off INTEGER NOT NULL DEFAULT 0');
   const mcols = db.prepare('PRAGMA table_info(members)').all().map((c) => c.name);
   // ai_from_id: 이 사람이 방에서 AI 를 켠 시점의 마지막 메시지 번호. 그 뒤에 온 질문만 AI 가 맡습니다.
   if (!mcols.includes('ai_from_id')) db.exec('ALTER TABLE members ADD COLUMN ai_from_id INTEGER NOT NULL DEFAULT 0');

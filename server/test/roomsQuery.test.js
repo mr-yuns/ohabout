@@ -11,10 +11,10 @@ import { ROOMS_SQL } from '../src/server.js';
 import { OLD_ROOMS_SQL, fillRooms, roomRows } from '../scripts/rooms-fixture.mjs';
 
 const USERS = 12;
-// 나를 부른 글 수(mentions)는 새로 더한 값이라 고치기 전의 조회와 견줄 때는 뺍니다(아래 시험에서 따로 봅니다).
+// 알림 방식(mute_off)도 새로 더한 값이라 뺍니다. 나를 부른 글 수(mentions)는 새로 더한 값이라 고치기 전의 조회와 견줄 때는 뺍니다(아래 시험에서 따로 봅니다).
 // 목록 순서 기준(active_at, 안내 줄이 아닌 마지막 메시지 시각)도 새로 더한 값이라 빼고, 순서도 방 번호로 맞춰 견줍니다(순서 규칙은 아래 시험에서 따로 봅니다).
 const byId = (rows) => [...rows].sort((a, b) => a.id - b.id);
-const noMentions = (rows) => byId(rows.map((r) => { const o = Object.assign(Object.create(null), r); delete o.mentions; delete o.active_at; return o; }));
+const noMentions = (rows) => byId(rows.map((r) => { const o = Object.assign(Object.create(null), r); delete o.mentions; delete o.active_at; delete o.mute_off; return o; }));
 
 test('방 목록: 무작위 자료에서 고치기 전의 조회와 방마다 값이 같음', () => {
   const seen = { rows: 0, unread: 0, threadUnread: 0, openRequests: 0, notJoined: 0 };

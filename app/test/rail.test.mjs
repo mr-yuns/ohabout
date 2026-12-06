@@ -182,6 +182,6 @@ test('막대의 테마 단추: 현재 접속자와 내 계정 사이, 누르면 
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);
   assert.match(rail, /<AccentPicker value=\{theme\.accent\} custom=\{theme\.custom\} onChange=\{setTheme\} \/>/);
   assert.match(app, /theme=\{prefs\.theme\} onTheme=\{\(theme\) => savePrefs\(\{ theme \}\)\}/);
-  assert.match(settings, /import \{ AccentPicker, THEME_MODE_OPTIONS, useTheme \} from '\.\.\/components\/ThemePicker\.jsx';/);
+  assert.match(settings, /import \{ ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme \} from '\.\.\/components\/ThemePicker\.jsx';/);
   assert.doesNotMatch(settings, /const ACCENT_OPTIONS = /);
 });

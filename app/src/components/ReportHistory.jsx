@@ -3,6 +3,7 @@ import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES } from '../lib/reports.j
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
+import { Icon } from '../ui.jsx';
 import './reports.css';
 
 function ReportReview({ item, api, onSaved }) {
@@ -56,6 +57,19 @@ function ReportReview({ item, api, onSaved }) {
         {busy && <i className="spin sm" aria-hidden="true" />}{busy ? '저장하는 중' : '처리 저장'}
       </button>
     </form>
+  );
+}
+
+const whenText = (iso) => new Date(iso).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const TRACK = ['new', 'reviewing', 'resolved'];
+// 내 신고: 접수 → 검토 중 → 처리 완료(조치 없이 종료도 마지막 칸). 처리한 단계는 채우고 지금 단계는 강조해요.
+function ReportTrack({ status }) {
+  const now = status === 'dismissed' ? 2 : Math.max(0, TRACK.indexOf(status));
+  const labels = ['접수', '검토 중', status === 'dismissed' ? REPORT_STATES.dismissed : REPORT_STATES.resolved];
+  return (
+    <ol className="rep-track" aria-label="처리 단계">
+      {labels.map((label, i) => <li key={label} className={i < now ? 'done' : i === now ? 'now' : ''}><i>{i < now || (i === now && now === 2) ? <Icon.Check size={10} /> : null}</i>{label}</li>)}
+    </ol>
   );
 }
 
@@ -115,7 +129,7 @@ export default function ReportHistory({ api, admin = false }) {
       <PullRefresh pull={pull} />
       <div className="reports-list">
         {admin && (
-          <label className="report-field">상태로 보기
+          <label className="report-field rep-filter"><span className="rep-filter-lbl">상태로 보기</span><Icon.Filter size={13} />
             <select value={status} onChange={(event) => { setStatus(event.target.value); setActiveReport(null); setResult({ items: [], next: null }); }}>
               <option value="">모든 상태</option>
               {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -123,19 +137,25 @@ export default function ReportHistory({ api, admin = false }) {
           </label>
         )}
         {loading && !result.items.length && <p className="report-intro" role="status"><LoadingText /></p>}
-        {admin && result.overdue > 0 && <p className="report-error" role="status">접수 후 24시간이 지난 미검토 신고 {result.overdue}건이 있어요.</p>}
+        {admin && result.overdue > 0 && <p className="report-error rep-warn" role="status"><Icon.Clock size={15} />접수 후 24시간이 지난 미검토 신고 {result.overdue}건이 있어요.</p>}
         {error && <p className="report-error" role="alert">{error}</p>}
         {/* 처음 읽기에 실패해 보일 목록이 없을 때만 다시 시도(실패한 것 다시 시도는 단추로 둠) */}
         {error && !loading && !result.items.length && <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>다시 시도</button>}
         {!loading && !error && !result.items.length && <p className="report-intro list-empty">신고가 없어요{!admin && <span>메시지 메뉴나 사람의 프로필에서 신고하면 처리 결과가 여기에 보여요.</span>}</p>}
         {result.items.map((item) => (
-          <article className="report-card" key={item.id}>
-            <strong>{item.kind === 'message' ? '메시지 신고' : '사용자 신고'} #{item.id} · {REPORT_STATES[item.status]}</strong>
-            <p>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ko-KR')}</time></p>
-            {item.expiresAt && <p><time dateTime={item.expiresAt}>{new Date(item.expiresAt).toLocaleDateString('ko-KR')}</time> 이후 정리 예정</p>}
-            {admin && <button type="button" className="btn" aria-expanded={activeReport === item.id} onClick={() => setActiveReport(activeReport === item.id ? null : item.id)}>
-              {activeReport === item.id ? '상세 닫기' : `신고 ${item.id} 확인`}
-            </button>}
+          <article className={`report-card${admin && activeReport === item.id ? ' open' : ''}`} key={item.id}>
+            <div className="rep-head">
+              <span className={`rep-ic ${item.kind}`} aria-hidden="true">{item.kind === 'message' ? <Icon.Chat size={15} /> : <Icon.Person size={15} />}</span>
+              <div className="rep-lt">
+                <strong>{item.kind === 'message' ? '메시지 신고' : '사용자 신고'} #{item.id}<span className={`rep-st ${item.status}`}>{REPORT_STATES[item.status]}</span></strong>
+                <small>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{whenText(item.createdAt)}</time></small>
+              </div>
+              {admin && <button type="button" className="btn sm" aria-expanded={activeReport === item.id} onClick={() => setActiveReport(activeReport === item.id ? null : item.id)}>
+                {activeReport === item.id ? '상세 닫기' : `신고 ${item.id} 확인`}
+              </button>}
+            </div>
+            {!admin && <ReportTrack status={item.status} />}
+            {!admin && item.expiresAt && <p className="rep-exp"><time dateTime={item.expiresAt}>{new Date(item.expiresAt).toLocaleDateString('ko-KR')}</time> 이후 정리 예정</p>}
             {admin && activeReport === item.id && (
               <ReportReview key={item.version} item={item} api={api} onSaved={(saved, overdue) => {
                 setResult((prior) => ({

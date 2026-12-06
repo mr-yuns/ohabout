@@ -117,7 +117,7 @@ test('화면: 기본 AI는 에이전트 화면을 열었을 때만 묻고, 대�
   assert.match(rooms, /ai: startAi\(defaultAi\), invite/);
   assert.match(rooms, /role: roleText\(myRole\)/);
   assert.match(rooms, /role: roleText\(u\.role\)/);
-  assert.match(read('src/dialogs/Settings.jsx'), /<SetTitle title="기본 플랫폼" \/>/);
+  assert.match(read('src/dialogs/Settings.jsx'), /<SetTitle title="기본 플랫폼" desc="새 채널의 봇과 새 작업이 이 플랫폼으로 시작해요." \/>/);
   // "AI를 정해 주세요" 배너는 없고, 폴더를 아직 고르지 않은 방은 방 아래에서 묻지 않음
   const roomView = read('src/components/Room.jsx');
   assert.ok(!roomView.includes("'ai-setup'") && !roomView.includes('나를 도울 AI를 정해 주세요'));

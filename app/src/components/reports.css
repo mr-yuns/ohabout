@@ -17,3 +17,10 @@
 .report-card dd { margin: 0; white-space: pre-wrap; }
 .block-confirm { display: grid; gap: .5rem; grid-template-columns: 1fr 1fr; margin: .5rem 0; }
 .block-confirm p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+/* 신고 카드 머리(Mac 설정의 모양은 settingsPage.css 가 .set-body 안에서 입힘). 폰은 아이콘 칸·단계 줄 없이 글만 보여요. */
+.rep-head { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.rep-lt { flex: 1; min-width: 0; display: grid; gap: .1rem; }
+.rep-lt small { color: var(--sub); }
+.rep-st { margin-left: .5rem; font-weight: 400; font-size: .85em; color: var(--sub); }
+.rep-ic, .rep-track, .rep-filter svg, .rep-filter-lbl:empty { display: none; }
+.rep-exp { color: var(--sub); }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
+import { Avatar } from '../ui.jsx';
 import './reports.css';
 
 function useUserBlocks(api) {
@@ -80,8 +81,8 @@ export function BlockedUsers({ api }) {
         {!items && !error ? <p role="status"><LoadingText /></p> : null}
         {items && !items.length ? <p className="list-empty">차단한 사용자가 없어요<span>사람의 프로필에서 차단할 수 있어요.</span></p> : null}
         {items?.map((person) => (
-          <article className="report-card" key={person.userId}>
-            <strong>{person.name}</strong>
+          <article className="report-card block-card" key={person.userId}>
+            <div className="rep-head"><Avatar id={person.userId} name={person.name} /><div className="rep-lt"><strong>{person.name}</strong><small>메시지와 알림을 숨기고 있어요</small></div></div>
             <BlockButton person={person} blocked api={api} onChanged={() => setItems((prior) => prior.filter((item) => item.userId !== person.userId))} />
           </article>
         ))}

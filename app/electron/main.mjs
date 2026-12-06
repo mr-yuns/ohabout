@@ -408,7 +408,7 @@ function showPrimaryWindow() {
   win.focus();
   return win;
 }
-const MAIN_ONLY_COMMANDS = new Set(['home', 'newRoom', 'newDm']);
+const MAIN_ONLY_COMMANDS = new Set(['home', 'newRoom', 'newDm', 'replaySetup']);
 function send(channel, payload) {
   if (channel === 'ui:openRoom' || channel === 'ui:openSolo' || channel === 'ui:openSpace') {
     primaryNavigation.send(channel, payload);
@@ -1760,7 +1760,7 @@ function refreshRoomStates(delay = 1000) {
 }
 // 창이 있으면 지금처럼 화면이 ui:newMessage·ui:badge 로 알리고, 창이 없을 때만 메인이 같은 규칙으로 알립니다(두 번 뜨지 않게).
 function watchRoomEvent(msg) {
-  if (msg.type === 'room.prefs') roomStates.patch(Number(msg.roomId), { muted: !!msg.muted });
+  if (msg.type === 'room.prefs') roomStates.patch(Number(msg.roomId), { muted: !!msg.muted, mute: msg.mute === 'off' ? 'off' : msg.muted ? 'mention' : 'on' });
   if (!primaryClosed() || !orchestrator.me) return;
   if (msg.type === 'blocks.changed') {
     const generation = vault.generation;
@@ -5021,6 +5021,22 @@ const prefsNow = () => {
   return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
 };
 handle('prefs:get', () => prefsNow());
+// 설정 › 알림 › 시험 알림: 알림이 이 Mac 에서 어떻게 보이는지 바로 띄워 봅니다. 받는 시간·방해 금지와 상관없이 띄우고, 알림 읽기 권한은 macOS 가 정해요(앱이 읽을 수 없음).
+let notifyTestAt = 0; // 시험 알림은 2초에 한 번만(연타해도 알림이 쌓이지 않게)
+handle('notify:test', () => {
+  if (!Notification.isSupported()) return { shown: false };
+  if (Date.now() - notifyTestAt < 2000) return { shown: false, throttled: true };
+  notifyTestAt = Date.now();
+  new Notification({ title: '시험 알림', body: '알림이 이렇게 보여요.' }).show();
+  return { shown: true };
+});
+// 설정 › 화면 › 글자 크기: 메뉴의 보기·⌘− ⌘+ ⌘0 과 같은 값(chatFontSize)을 읽고 바꿔요. 바꾸면 모든 창에 알려요(ui:chatFontSize).
+handle('chatFont:get', () => chatFontSize(store.get('chatFontSize')));
+handle('chatFont:step', (command) => {
+  if (!['chatFontUp', 'chatFontDown', 'chatFontReset'].includes(command)) throw new Error('알 수 없는 글자 크기 동작이에요.');
+  changeChatFont(command, null);
+  return chatFontSize(store.get('chatFontSize'));
+});
 // 처음 설정(docs/features.md "처음 설정"): 이 Mac 에서 할 것(에이전트·알림)의 진행은 계정별로 이 Mac 에만 적어요(서버 설정 onboarding 은 계정 단위, 둘의 판단은 core/onboarding.mjs).
 // setup:read → 이 Mac 기록 또는 null(이 Mac 에서 아직 시작하지 않음), setup:write 는 받은 값을 정리해 합쳐 저장합니다.
 handle('setup:read', () => {
@@ -5164,7 +5180,7 @@ handle('ui:newMessage', (e, info) => {
   const clip = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   // 키워드는 지금 설정의 키워드 목록에 있는 것만 받습니다(알림을 끈 방도 알리게 하는 값이라, 화면이 아무 값이나 붙여 보내지 못하게).
   const keyword = keywordList((store.get('prefs') || {}).notifyKeywords).find((k) => k === i.keyword) || '';
-  notify({ kind: 'chat', roomId: roomNo(i.roomId), from: clip(i.from, 100), roomTitle: clip(i.roomTitle, 200), body: clip(i.body, 400), muted: !!i.muted, mine: !!i.mine, ...(keyword ? { keyword } : {}) });
+  notify({ kind: 'chat', roomId: roomNo(i.roomId), from: clip(i.from, 100), roomTitle: clip(i.roomTitle, 200), body: clip(i.body, 400), muted: !!i.muted, ...(i.muteOff === true ? { muteOff: true } : {}), mine: !!i.mine, ...(keyword ? { keyword } : {}) });
   return true;
 }, { sender: true });
 // 승인 창의 답. "허용"은 사람이 방금 마우스나 키보드를 실제로 눌렀을 때만 받습니다.
@@ -5231,13 +5247,14 @@ handle('approval:open', (e, rawId) => {
 // 바꾸기 전에 배포자 서명을 확인합니다(update.mjs). 방 서버나 통신 구간에서 파일을 바꿔도 서명이 맞지 않으면 받지 않습니다.
 let updateVersion = null;
 const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), canInstall: app.isPackaged, command: `curl -fsSL ${store.get('serverUrl')}/install.sh | bash`, insecure: plainHttp(store.get('serverUrl')) });
-async function checkUpdate() {
+async function checkUpdate({ strict = false } = {}) {
   try {
     const h = await conn.api('GET', '/api/health', undefined, { timeout: 8000 });
     updateVersion = typeof h.appVersion === 'string' && /^\d+\.\d+\.\d+$/.test(h.appVersion) && newerVersion(h.appVersion, app.getVersion()) ? h.appVersion : null;
     send('update:available', updateInfo());
   } catch (e) {
     if (conn.connected) appLog.info('update', '새 버전을 확인하지 못했어요', e);
+    if (strict) throw new Error('서버에 닿지 못해 새 버전을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   }
 }
 // 새 버전 확인: 앱을 켤 때·다시 연결될 때 말고도 5분마다, 그리고 창을 앞으로 가져올 때(1분에 한 번까지) 확인합니다.
@@ -5252,7 +5269,25 @@ app.on('browser-window-focus', () => {
   updateFocusAt = Date.now();
   checkUpdate();
 });
+// 설정 › 앱 정보 › 오픈소스 고지: 빌드 때 만든 licenses/third-party.json(scripts/genLicenses.mjs)을 읽어 줍니다.
+handle('licenses:list', () => {
+  try { return JSON.parse(readFileSync(join(app.getAppPath(), 'licenses', 'third-party.json'), 'utf8')); } catch { throw new Error('오픈소스 고지 자료를 읽지 못했어요.'); }
+});
 handle('update:info', () => updateInfo());
+// 설정 › 앱 정보 › 업데이트 확인: 지금 한 번 서버에 새 버전이 있는지 물어요.
+let updateCheckAt = 0; // 업데이트 확인 단추 연타는 5초에 한 번만 서버에 물어요
+handle('update:check', async () => {
+  if (Date.now() - updateCheckAt >= 5000) { updateCheckAt = Date.now(); try { await checkUpdate({ strict: true }); } catch (e) { updateCheckAt = 0; throw e; } }
+  return updateInfo();
+});
+// 설정 › 앱 정보 › 기록 폴더: 문제를 알릴 때 보낼 기록이 있는 폴더를 Finder 로 엽니다.
+handle('logs:open', async () => {
+  const f = appLog.logFile();
+  if (!f) throw new Error('기록 폴더를 찾지 못했어요.');
+  if (existsSync(f)) shell.showItemInFolder(f); // 기록 파일이 아직 없으면 폴더를 엽니다
+  else { const err = await shell.openPath(dirname(f)); if (err) throw new Error('기록 폴더를 열지 못했어요.'); }
+  return true;
+});
 
 // 내려받기 폴더의 파일 하나를 받습니다. 없으면(404) null. 다른 주소로 넘기는 응답은 따르지 않습니다.
 // idleMs: 데이터가 이만큼 오지 않으면 끊습니다(전체 시간은 묶지 않음, update.mjs fetchCapped). onChunk: 받은 양(누적)을 알려 받습니다(새 버전 파일의 진행 줄).
@@ -5721,6 +5756,7 @@ function buildMenu() {
       label: '도움말',
       submenu: [
         { label: '단축키와 사용법', accelerator: 'CmdOrCtrl+/', click: () => send('menu:command', 'help') },
+        { label: '처음 설정 다시 보기', click: () => send('menu:command', 'replaySetup') },
       ],
     },
   ];

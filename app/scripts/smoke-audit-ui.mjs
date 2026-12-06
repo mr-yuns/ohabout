@@ -90,11 +90,12 @@ try {
   await admin.click('승인', '.user-list button');
   await admin.shows('.modal.confirm', '가입을 승인할까요?');
   await admin.click('승인', '.modal.confirm button');
-  await admin.click('관리자로', '.user-list button');
+  await admin.click('점검 팀원 메뉴', '.user-list button'); // 사용 중 줄의 ⋯ 메뉴
+  await admin.click('관리자로', '[role=menuitem]');
   await admin.shows('.modal.confirm, [role=dialog]', '앱 관리자로 정할까요');
   await admin.click('취소', '.modal.confirm button'); // 앱 안 확인 창은 [취소] [동작]
   await delay(300);
-  if (await admin.read(`[...document.querySelectorAll('.user-list button')].some(b => b.innerText.trim() === '관리자 해제')`)) throw new Error('확인 창에서 거절했는데 관리자가 됐어요.');
+  if (await admin.read(`[...document.querySelectorAll('.user-list li')].some(li => li.innerText.includes('점검 팀원') && [...li.querySelectorAll('.me-tag')].some(t => t.innerText.trim() === '관리자'))`)) throw new Error('확인 창에서 거절했는데 관리자가 됐어요.');
   ok('앱 관리자 지정은 확인 창을 거치고, 거절하면 그대로임');
   console.log('통과 · 전수 점검 화면 수정 5가지');
 } finally {

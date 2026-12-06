@@ -152,7 +152,7 @@ const AUDIT = [
   ['components/Auth.jsx', /return window\.room\.adoptOldData\(\)/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>저장<\/BusyButton>/],
   // 지운 자료는 되살릴 수 없어 위험 단추(btn danger)로 둡니다(docs/design/screens/settings.md).
-  ['dialogs/Settings.jsx', /<BusyButton className="btn danger"[^\n]*window\.room\.wipeLocal\(\)/],
+  ['dialogs/Settings.jsx', /<BusyButton className="btn sm set-danger-btn"[^\n]*window\.room\.wipeLocal\(\)/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn text danger-text" onClick=\{onLogout\}>/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn sm" disabled=\{a\.busy[^}]*\}[^>]*onClick=\{\(\) => window\.room\.keyAskOpen/],
   // 글자만 바꾸던 저장·보내기 단추(busy ? '…하는 중' : '…')도 BusyButton busyText 로

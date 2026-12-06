@@ -1,5 +1,5 @@
 // 촬영용 임시 서버에 넣는 견본 자료 한 벌(Mac·폰 촬영이 같은 것을 씁니다).
-// 가상 이름과 example.invalid 메일만 씁니다. 사람마다 Node 에서 실제 앱 핵심(app/core 와 같은 코드)으로 가입·로그인해,
+// 가상 이름과 example.com 메일만 씁니다. 사람마다 Node 에서 실제 앱 핵심(app/core 와 같은 코드)으로 가입·로그인해,
 // 앱이 직접 잠가 보내는 것과 같은 방식으로 방·메시지·반응을 만듭니다(서버는 내용을 볼 수 없는 모양 그대로).
 // 시각은 서버 시계를 장면마다 돌려서 정합니다: buildWorld 가 끝나면 world.live() 로 "지금"이 NOW 에서 이어서 흐르게 합니다.
 //   const clock = makeClock();  createRoomServer({ ..., clock: clock.now })  →  const world = await buildWorld({ base, db, clock });
@@ -25,11 +25,11 @@ export function makeClock() {
 }
 
 export const PEOPLE = {
-  me: { name: '나주인', title: '백엔드', mail: 'me@example.invalid' },
-  lee: { name: '이동료', title: '기획', mail: 'lee@example.invalid' },
-  kim: { name: '김하늘', title: '프론트', mail: 'kim@example.invalid' },
-  park: { name: '박서준', title: 'QA', mail: 'park@example.invalid' },
-  choi: { name: '최유나', title: '디자인', mail: 'choi@example.invalid' },
+  me: { name: '나주인', title: '백엔드', mail: 'me@example.com' },
+  lee: { name: '이동료', title: '기획', mail: 'lee@example.com' },
+  kim: { name: '김하늘', title: '프론트', mail: 'kim@example.com' },
+  park: { name: '박서준', title: 'QA', mail: 'park@example.com' },
+  choi: { name: '최유나', title: '디자인', mail: 'choi@example.com' },
 };
 
 // 채널: who 는 만든 사람(첫 번째)과 초대받는 사람들. 메시지는 [시각, 글쓴이, 글, 옵션].
@@ -297,7 +297,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
   const gaps = [];
   const soft = async (what, fn) => { try { return await fn(); } catch (e) { gaps.push(`${what}: ${String(e.message || e).slice(0, 120)}`); log('건너뜀', what, String(e.message || e)); return null; } };
   clock.set(at(12, 1, 8, 50));
-  // 가입: 첫 계정(나주인)이 앱 관리자. 같은 회사(example.invalid) 계정은 회사 관리자가 승인합니다.
+  // 가입: 첫 계정(나주인)이 앱 관리자. 같은 회사(example.com) 계정은 회사 관리자가 승인합니다.
   for (const key of Object.keys(PEOPLE)) {
     if (key === 'choi') db.prepare("UPDATE sqlite_sequence SET seq = 5 WHERE name = 'users'").run(); // 사람 얼굴 색은 번호를 6으로 나눈 나머지(최유나는 기준과 같은 0번 색)
     const c = makeUser(base, host);
