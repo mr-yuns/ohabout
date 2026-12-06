@@ -794,6 +794,10 @@ test('알림 방식 세 가지(모든 글·멘션만·알림 끔): 저장·옛 �
     assert.equal((await set(P.b.token, { muted: true })).prefs.mute, 'off');
     assert.deepEqual((await set(P.b.token, { muted: false })).prefs, { favorite: false, muted: false, mute: 'on' });
     assert.equal(t.db.prepare('SELECT mute_off FROM room_prefs WHERE user_id = ? AND room_id = ?').get(P.b.id, r).mute_off, 0);
+    // 앞 값이 꼬여(muted=0, mute_off=1) 있어도 모두 받음으로 읽고, 알림 끔 표시는 muted 일 때만 붙음
+    t.db.prepare('UPDATE room_prefs SET muted = 0, mute_off = 1 WHERE user_id = ? AND room_id = ?').run(P.b.id, r);
+    assert.equal((await call('GET', '/api/rooms', null, P.b.token)).rooms.find((x) => x.id === r).mute, 'on');
+    await set(P.b.token, { mute: 'on' });
     // 모르는 방식은 거절
     assert.equal((await raw('PATCH', `/api/rooms/${r}/prefs`, { mute: 'quiet' }, P.b.token)).status, 400);
     // 내 설정만 바뀜: 다른 사람(a)의 값은 그대로, 방에 없는 사람은 못 바꿈

@@ -93,7 +93,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
       {prefs && !noSettings ? (
         <div className="room-details-prefs" aria-busy={busy}>
           <Switch label="즐겨찾기" checked={prefs.favorite} disabled={busy} onChange={(value) => onChange('favorite', value)} />
-          <Switch label="알림 끄기" hint="멘션과 질문은 계속 알려요." checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
+          <Switch label="알림 끄기" hint={prefs.mute === 'off' ? '키워드 알림만 와요.' : '멘션과 질문은 계속 알려요.'} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
         </div>
       ) : !loading ? <p className="sheet-note">이 서버에서는 {roomKindName(place)}별 설정을 바꿀 수 없어요.</p> : null}
       {bot ? <BotOthersChoice {...bot} place={place} /> : null}

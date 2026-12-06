@@ -4,7 +4,7 @@ import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, 
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_MEMORY_HELP, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
-import { AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
+import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
@@ -702,72 +702,102 @@ const timeOptions = (value) => (HALF_HOURS.includes(value) ? HALF_HOURS : [...HA
 function KeywordRow({ keywords, onPrefs }) {
   const list = keywords || [];
   const [draft, setDraft] = useState('');
-  const save = (next) => onPrefs({ notifyKeywords: next.join(', ') });
-  const add = () => {
-    const words = draft.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+  // 지우기(×)와 입력칸을 벗어날 때의 더하기가 거의 동시에 일어나도 서로의 결과를 덮지 않게, 가장 최근 목록을 ref 에 두고 거기서 이어 저장해요.
+  const latest = useRef(list);
+  const shown = useRef(list);
+  shown.current = list;
+  useEffect(() => { latest.current = list; }, [keywords]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 저장이 끝나면(실패해도) 화면에 보이는 목록으로 되돌려 맞춰요.
+  const commit = (update) => {
+    const next = update(latest.current).slice(0, 20);
+    latest.current = next;
+    Promise.resolve(onPrefs({ notifyKeywords: next.join(', ') })).catch(() => {}).finally(() => setTimeout(() => { latest.current = shown.current; }, 0));
+  };
+  const add = (text = draft) => {
+    const words = String(text).split(/[,\n]/).map((w) => w.trim().slice(0, 20)).filter(Boolean);
     setDraft('');
     if (!words.length) return;
-    save([...list, ...words.filter((w) => !list.includes(w))].slice(0, 20));
+    commit((cur) => [...cur, ...words.filter((w, i) => !cur.includes(w) && words.indexOf(w) === i)]);
   };
   return (
     <div className="set-row stack default-folder-row">
       <SetTitle title="키워드 알림" desc="이 낱말이 든 남의 메시지는 알려요. Enter나 쉼표로 더해요." help="알림을 끈 채널이나 다이렉트 메시지여도 남의 메시지에 이 낱말이 있으면 알려요. 쉼표나 줄바꿈으로 나눠 20개까지예요." />
       <div className="set-chips" onClick={(e) => e.currentTarget.querySelector('input')?.focus()}>
-        {list.map((w) => <span key={w} className="set-chip">{w}<button type="button" aria-label={`${w} 지우기`} onClick={() => save(list.filter((x) => x !== w))}><Icon.Close size={11} /></button></span>)}
-        <input className="set-chipin" aria-label="키워드 알림" maxLength={20} disabled={list.length >= 20} placeholder={list.length ? '낱말 더하기' : '예: 배포, 장애'} value={draft}
-          onChange={(e) => (/[,\n]/.test(e.target.value) ? (setDraft(e.target.value), setTimeout(add, 0)) : setDraft(e.target.value))}
-          onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); add(); } else if (e.key === 'Backspace' && !draft && list.length) save(list.slice(0, -1)); }}
-          onBlur={add} />
+        {list.map((w) => <span key={w} className="set-chip">{w}<button type="button" aria-label={`${w} 지우기`} onClick={() => commit((cur) => cur.filter((x) => x !== w))}><Icon.Close size={11} /></button></span>)}
+        <input className="set-chipin" aria-label="키워드 알림" disabled={list.length >= 20} placeholder={list.length ? '낱말 더하기' : '예: 배포, 장애'} value={draft}
+          onChange={(e) => (/[,\n]/.test(e.target.value) ? add(e.target.value) : setDraft(e.target.value))}
+          onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); add(); } else if (e.key === 'Backspace' && !draft && latest.current.length) commit((cur) => cur.slice(0, -1)); }}
+          onBlur={() => add()} />
       </div>
     </div>
   );
 }
 
 // 설정 › 알림: 알림·방해 금지·알림 받는 시간·키워드, Dock.
-// 채널별 알림 예외: 알림을 끈 대화를 한곳에 모아 바꿉니다(대화 메뉴의 "알림 끄기"와 같은 값). 끈 대화도 멘션·질문·키워드는 알려요.
-function MuteExceptions({ rooms, onRoomMute }) {
+// 채널별 알림 예외: 알림 방식을 바꾼 채널(대화 메뉴의 "알림 끄기"와 같은 값)을 한곳에 모아 바꿉니다. 다이렉트 메시지는 모으지 않아요.
+// 멘션만: 나를 부른 글·질문·키워드만 알려요. 알림 끔: 키워드만 알려요.
+function MuteExceptions({ rooms, onRoomMute, onOpenRoomInfo, onToast }) {
   const list = mutedRooms(rooms);
   const options = muteCandidates(rooms);
-  const [menu, setMenu] = useState(null); // { el, id } 줄 메뉴 / { el } 더하기 메뉴
+  const [menu, setMenu] = useState(null); // { el, id, mode } 줄 메뉴 / { el } 더하기 메뉴
+  const [pick, setPick] = useState(null); // 더하기 메뉴에서 고른 채널(방식 고르는 단계)
+  const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
-    const run = async (id, mode) => { setMenu(null); setBusy(true); try { await onRoomMute(id, mode); } finally { setBusy(false); } };
+  const close = () => { setMenu(null); setPick(null); setFind(''); };
+  const run = async (id, mode, note) => { close(); setBusy(true); try { await onRoomMute(id, mode); if (note) onToast?.(note, null); } finally { setBusy(false); } };
+  const shown = options.filter((r) => !find.trim() || r.title.toLowerCase().includes(find.trim().toLowerCase()));
   return (
     <>
-      <h3>채널별 알림 예외{list.length > 0 && <span className="set-count">{list.length}</span>}</h3>
-      <p className="set-row-desc set-gdesc">채널 정보나 사이드바 메뉴에서 알림을 끈 채널이 여기에 모여요.</p>
+      <h3>채널별 알림 예외{list.length > 0 && <span className="set-countchip">{list.length}</span>}</h3>
+      <p className="set-row-desc set-gdesc">채널 정보 › 알림에서 바꾼 채널이 여기에 모여요.</p>
       <div className="set-rows" data-k="mutes">
         {list.length === 0 && <div className="set-row"><span className="hint">모든 채널에서 위 설정대로 알려요.</span></div>}
         {list.map((r) => (
           <div key={r.id} className="set-row set-mute">
-            <span className="set-mute-face" aria-hidden="true">{r.dm ? <Avatar id={r.dm.userId} name={r.dm.name} size="xs" /> : <RoomTile id={r.id} title={r.title} size={24} />}</span>
-            <SetTitle title={r.title} desc={r.mute === 'off' ? '알림을 받지 않아요. 키워드 알림은 와요.' : '멘션과 질문, 키워드만 알려요.'} />
+            <span className="set-mute-face" aria-hidden="true"><RoomTile id={r.id} title={r.title} size={24} /></span>
+            <SetTitle title={r.title} desc={r.mute === 'off' ? '알림을 받지 않아요. 키워드 알림은 와요.' : '나를 부른 글만 알려요.'} />
             <button type="button" className="set-pick" disabled={busy} aria-haspopup="menu" aria-label={`${r.title} 알림 방식`} onClick={(e) => setMenu({ el: e.currentTarget, id: r.id, mode: r.mute === 'off' ? 'off' : 'mention' })}>{r.mute === 'off' ? <><Icon.BellOff size={13} />알림 끔</> : <><Icon.At size={13} />멘션만</>}<Icon.Down size={12} /></button>
           </div>
         ))}
         <button type="button" className="set-addline" disabled={busy || !options.length} aria-haspopup="menu" onClick={(e) => setMenu({ el: e.currentTarget })}><Icon.Plus size={14} />채널 더하기</button>
       </div>
       {menu?.id && (
-        <Menu anchor={menu.el} align="right" width={200} onClose={() => setMenu(null)}>
-          <MenuItem icon={<Icon.Bell size={15} />} onClick={() => run(menu.id, 'on')}>모든 글</MenuItem>
+        <Menu anchor={menu.el} align="right" width={200} onClose={close}>
+          <div className="menu-label">이 채널의 알림</div>
+          <MenuItem icon={<Icon.Bell size={15} />} onClick={() => run(menu.id, 'on', '예외에서 뺐어요')}>모든 글</MenuItem>
           <MenuItem icon={<Icon.At size={15} />} checked={menu.mode === 'mention'} onClick={() => run(menu.id, 'mention')}>멘션만</MenuItem>
           <MenuItem icon={<Icon.BellOff size={15} />} checked={menu.mode === 'off'} onClick={() => run(menu.id, 'off')}>알림 끔</MenuItem>
+          <div className="menu-sep" role="separator" />
+          <MenuItem icon={<Icon.Info size={15} />} onClick={() => { const id = menu.id; close(); onOpenRoomInfo?.(id); }}>채널 정보 열기</MenuItem>
         </Menu>
       )}
-      {menu && !menu.id && (
-        <Menu anchor={menu.el} width={240} onClose={() => setMenu(null)}>
-          {options.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={18} />} onClick={() => run(r.id, 'mention')}>{r.title}</MenuItem>)}
+      {menu && !menu.id && !pick && (
+        <Menu anchor={menu.el} width={240} onClose={close}>
+          <div className="menu-search"><Icon.Search size={14} /><input autoFocus value={find} placeholder="채널 찾기" aria-label="채널 찾기" onChange={(e) => setFind(e.target.value)} /></div>
+          {shown.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={18} />} hint="›" onClick={() => setPick(r)}>{r.title}</MenuItem>)}
+          {!shown.length && <div className="menu-label">맞는 채널이 없어요</div>}
+        </Menu>
+      )}
+      {menu && !menu.id && pick && (
+        <Menu anchor={menu.el} width={240} onClose={close}>
+          <div className="menu-label">{pick.title}</div>
+          <MenuItem icon={<Icon.At size={15} />} onClick={() => run(pick.id, 'mention')}>멘션만</MenuItem>
+          <MenuItem icon={<Icon.BellOff size={15} />} onClick={() => run(pick.id, 'off')}>알림 끔</MenuItem>
+          <div className="menu-sep" role="separator" />
+          <MenuItem icon={<Icon.Left size={15} />} onClick={() => setPick(null)}>다른 채널 선택</MenuItem>
         </Menu>
       )}
     </>
   );
 }
 
-function Notify({ prefs, onPrefs, rooms, onRoomMute, onToast }) {
+function Notify({ prefs, onPrefs, rooms, onRoomMute, onOpenRoomInfo, onToast }) {
   const [testing, setTesting] = useState(false);
   const sendTest = async () => {
     setTesting(true);
     try {
       const r = await window.room.notifyTest();
+      if (r?.throttled) return;
       onToast?.(r?.shown ? '시험 알림을 보냈어요. 안 보이면 macOS 시스템 설정의 알림에서 ohabout 을 켜 주세요.' : '이 Mac에서는 알림을 띄울 수 없어요.', null, r?.shown ? undefined : 'error');
     } catch (e) { onToast?.(e.message || '시험 알림을 보내지 못했어요.', null, 'error'); } finally { setTesting(false); }
   };
@@ -817,7 +847,7 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onToast }) {
           <Toggle checked={prefs.dockBounce !== false} onChange={(v) => onPrefs({ dockBounce: v })} label="Dock 아이콘 흔들기" />
         </div>
       </div>
-      <MuteExceptions rooms={rooms} onRoomMute={onRoomMute} />
+      <MuteExceptions rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />
     </>
   );
 }
@@ -837,21 +867,21 @@ function useChatFont() {
 }
 
 // 미리보기: 간격·링크 카드·글자 크기가 바로 바뀌는 작은 채널 화면
-function LookPreview({ compact, link, size }) {
+function LookPreview({ compact, link, size, name }) {
   return (
     <div className="set-pv" aria-hidden="true" style={{ '--pv-gap': `${compact ? 3 : 11}px`, '--pv-z': (size / CHAT_FONT.base).toFixed(3) }}>
       <div className="set-pv-head"><RoomTile id={1} title="배포 준비" size={18} /><b>배포 준비</b><span>구성원 4명</span></div>
       <div className="set-pv-msgs">
-        <div className="set-pv-msg"><Avatar id={0} name="이동료" tone={1} photo={null} size="sm" /><div><b>이동료</b><span className="m">오후 2:10</span><p>배포 시각 정해요. <span className="set-pv-at">@나</span> 님 어때요?</p>
+        <div className="set-pv-msg"><Avatar id={0} name="이동료" tone={1} photo={null} size="sm" /><div><b>이동료</b><span className="m">오후 2:10</span><p>배포 시각 정해요. <span className="set-pv-at">@{name}</span> 님 어때요?</p>
           {link ? <div className="set-pv-link"><i /><div><b>배포 체크리스트</b><small>wiki.example.com</small></div></div> : <p><span className="set-pv-url">wiki.example.com/deploy</span></p>}</div></div>
         <div className="set-pv-msg me"><div><p className="set-pv-bub">목요일 오후 2시 좋아요</p></div></div>
-        <div className="set-pv-msg"><Avatar id={0} name="봇" ai size="sm" /><div><b>내 봇</b><span className="m">Claude Code</span><p>지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p></div></div>
+        <div className="set-pv-msg"><Avatar id={0} name="봇" ai size="sm" /><div><b>{defaultBotName(name)}</b><span className="m">Claude Code</span><p>지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.</p><span className="set-pv-btn">체크리스트 보기</span></div></div>
       </div>
     </div>
   );
 }
 
-function Appearance({ prefs, onPrefs }) {
+function Appearance({ prefs, onPrefs, user }) {
   const [fontSize, fontStep] = useChatFont();
   // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
   const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
@@ -874,7 +904,7 @@ function Appearance({ prefs, onPrefs }) {
         </div>
         <div className="set-row stack">
           <SetTitle title="강조색" desc="주 단추, 선택한 항목, 멘션에 쓰여요. 9가지 중에서 선택하거나 직접 정할 수 있어요." />
-          <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
+          <div className="set-accrow"><span className="set-accname">{ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label}</span><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
         </div>
       </div>
       <h3>채널</h3>
@@ -887,9 +917,9 @@ function Appearance({ prefs, onPrefs }) {
           <SetTitle title="링크 미리보기" desc="메시지에 든 주소의 제목과 그림을 카드로 보여 줘요." />
           <Toggle checked={prefs.linkPreview !== false} onChange={(v) => onPrefs({ linkPreview: v })} label="링크 미리보기" />
         </div>
-        <div className="set-row">
+        <div className="set-row stack">
           <SetTitle title="글자 크기" desc={`메시지 글자 크기 ${fontSize} (${CHAT_FONT.min}~${CHAT_FONT.max}, 기본 ${CHAT_FONT.base}). 메뉴의 보기와 ⌘− ⌘+ ⌘0 으로도 바꿔요. 이 Mac에만 적용돼요.`} />
-          <span className="set-ctl">
+          <span className="set-ctl set-ctl-left">
             <span className="set-step" role="group" aria-label="글자 크기">
               <button type="button" className="icon-btn" aria-label="작게" title="작게" disabled={fontSize <= CHAT_FONT.min} onClick={() => fontStep('chatFontDown')}><Icon.Minus size={14} /></button>
               <span className="set-stepv" aria-live="polite">{fontSize}</span>
@@ -908,8 +938,8 @@ function Appearance({ prefs, onPrefs }) {
       </div>
       </div>
       <aside className="set-look-pv" aria-label="미리보기">
-        <span className="set-cap"><Icon.Eye size={13} />미리보기 · 바꾸면 바로 보여요</span>
-        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} />
+        <span className="set-cap"><Icon.Eye size={13} />미리보기 · 고르면 바로 바뀌어요</span>
+        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={user?.name || '나'} />
       </aside>
       </div>
     </>
@@ -1351,7 +1381,7 @@ function OrgSpaces({ onToast }) {
 
 // 설정(⌘,): 왼쪽에서 항목을 고르고 오른쪽에서 바꿉니다.
 // org: 방 서버의 회사 정보(GET /api/org, 옛 서버면 null, 아직 읽기 전이면 undefined). orgPending: 회사 관리자에게 온 가입 승인 대기 수.
-export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute }) {
+export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute, onOpenRoomInfo }) {
   const [tab, setTab] = useState(initialTab);
   const [accountDirty, setAccountDirty] = useState(false); // 계정 탭에 저장하지 않은 내용이 있음
   const [aiSeen, setAiSeen] = useState(initialTab === 'ai'); // AI 탭을 한 번 열었으면 다른 탭으로 옮겨도 내리지 않습니다.
@@ -1431,9 +1461,9 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'bot' && <BotSettings user={user} prefs={prefs} onPrefs={onPrefs} onToast={onToast} />}
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
-          {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} />}
+          {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}
           {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} />}
-          {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onToast={onToast} />}
+          {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}
           {tab === 'reports' && user.moderationReports === true && <><h2>내 신고</h2><p className="set-sub">내가 신고한 메시지·사용자와 처리 결과를 봐요.</p><ReportHistory api={window.room.api} /></>}

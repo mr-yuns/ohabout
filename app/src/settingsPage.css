@@ -162,3 +162,8 @@
 .set-adminpill { position: absolute; right: 32px; top: 36px; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs2); }
 
 .page.settings .set-nav-group:first-of-type .set-nav-title { padding-top: 22px; }
+.set-countchip { margin-left: 8px; min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--r-chip); display: inline-flex; align-items: center; justify-content: center; background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.set-accrow { display: flex; align-items: center; gap: 12px; }
+.set-accname { min-width: 28px; color: var(--sub); font-size: var(--fs-sm2); }
+.set-ctl-left { justify-content: flex-start; }
+.set-pv-btn { display: inline-flex; margin-top: 6px; height: 24px; align-items: center; padding: 0 9px; border-radius: var(--r-chip); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 500; }

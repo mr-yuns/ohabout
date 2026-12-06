@@ -78,7 +78,7 @@ const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 
 // 방 알림 방식(room_prefs): 'on' 모든 글 · 'mention' 멘션만(muted=1, 옛 "알림 끄기") · 'off' 알림 끔(muted=1 + mute_off=1, 키워드만). 앱의 notifyRules.mjs OFF_SILENT 와 같음.
 const MUTE_MODES = ['on', 'mention', 'off'];
 const OFF_SILENT = ['mention', 'question', 'reply', 'decision_request'];
-const muteModeOf = (p) => (p?.mute_off ? 'off' : p?.muted ? 'mention' : 'on');
+const muteModeOf = (p) => (!p?.muted ? 'on' : p.mute_off ? 'off' : 'mention');
 const MAC_ACTIVE_MS = 60e3; // Mac 이 이 시간 안에 입력이 있었다고 알렸으면(active) 폰 알림을 미룹니다.
 const FRONT_MS = 30e3; // 폰 소켓이 이 시간 안에 무엇이든 보냈어야(pong 포함) "앞에 있음"으로 봅니다.
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -1900,7 +1900,7 @@ export function createRoomServer({
     }
     const pref = data.roomId ? q.pref.get(userId, data.roomId) : null;
     const muted = !!pref?.muted;
-    const text = JSON.stringify({ type: 'notify', kind, ...data, ...(muted ? { muted: true } : {}), ...(pref?.mute_off ? { muteOff: true } : {}) });
+    const text = JSON.stringify({ type: 'notify', kind, ...data, ...(muted ? { muted: true } : {}), ...(pref?.muted && pref?.mute_off ? { muteOff: true } : {}) });
     // 외부 확인 요청은 Mac 최근 알림에 쌓고, 폰은 푸시를 받아 봇 화면을 열어요.
     for (const ws of sockets.get(userId) || []) if (live(ws) && (kind !== 'svc_ext_ask' || !ws.mobile)) wsSend(ws, text);
     queuePush(userId, kind, data);

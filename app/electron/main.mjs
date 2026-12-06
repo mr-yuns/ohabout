@@ -5017,8 +5017,11 @@ const prefsNow = () => {
 };
 handle('prefs:get', () => prefsNow());
 // 설정 › 알림 › 시험 알림: 알림이 이 Mac 에서 어떻게 보이는지 바로 띄워 봅니다. 받는 시간·방해 금지와 상관없이 띄우고, 알림 읽기 권한은 macOS 가 정해요(앱이 읽을 수 없음).
+let notifyTestAt = 0; // 시험 알림은 2초에 한 번만(연타해도 알림이 쌓이지 않게)
 handle('notify:test', () => {
   if (!Notification.isSupported()) return { shown: false };
+  if (Date.now() - notifyTestAt < 2000) return { shown: false, throttled: true };
+  notifyTestAt = Date.now();
   new Notification({ title: '시험 알림', body: '알림이 이렇게 보여요.' }).show();
   return { shown: true };
 });

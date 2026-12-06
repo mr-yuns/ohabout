@@ -3,11 +3,11 @@
 .nav-icon { width: 28px; height: 28px; border-radius: var(--r-chip); }
 .nav-icon.t0, .nav-icon.t1, .nav-icon.t2, .nav-icon.t3, .nav-icon.t4, .nav-icon.t5 { --tb: var(--chip); --tc: var(--sub); }
 .nav-row, .switch-row { padding: 8px 16px; }
-.nav-title { font-size: 15.5px; letter-spacing: 0; }
-.nav-value { font-size: 15px; }
+.nav-title { font-size: var(--fs-base); letter-spacing: 0; }
+.nav-value { font-size: var(--fs-base); }
 .section-body > :is(.nav-row, .switch-row, .profile-card) + :is(.nav-row, .switch-row)::before { left: 54px; }
-.profile-name { font-size: 19px; }
-.profile-sub { font-size: 14px; }
+.profile-name { font-size: var(--fs-xl); }
+.profile-sub { font-size: var(--fs-sub); }
 
 /* 설정 안쪽 화면(탭 첫 화면 제외): 제목 줄 아래 첫 묶음이 시안처럼 조금 더 내려오고, 묶음 제목과 카드 사이가 약간 넓어요. */
 .screen:not(.tab-screen) > .scroll.grouped > .section:first-child, .screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 22px; }

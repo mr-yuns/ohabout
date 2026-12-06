@@ -5,7 +5,7 @@ import { muteCandidates, mutedRooms } from '../core/notifyRooms.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('알림 예외 목록은 알림을 끈 대화만, 채널 먼저 이름 순', () => {
+test('알림 예외 목록은 알림을 끈 채널만, 이름 순', () => {
   const rooms = [
     { id: 1, title: '점심', joined: true, muted: true },
     { id: 2, title: '배포', joined: true, muted: true },
@@ -14,7 +14,7 @@ test('알림 예외 목록은 알림을 끈 대화만, 채널 먼저 이름 순'
     { id: 5, title: '옛 채널', joined: true, muted: true, archived: true },
     { id: 6, title: '안 들어감', joined: false, muted: true },
   ];
-  assert.deepEqual(mutedRooms(rooms).map((r) => r.id), [2, 1, 3]);
+  assert.deepEqual(mutedRooms(rooms).map((r) => r.id), [2, 1]); // 다이렉트 메시지는 뺌
   assert.deepEqual(mutedRooms(undefined), []);
 });
 
@@ -47,5 +47,5 @@ test('채널별 알림 예외 화면은 세 가지 방식(모든 글·멘션만�
   const app = read('src/App.jsx');
   assert.match(ui, /알림 끔<\/MenuItem>/);
   assert.match(ui, /run\(menu\.id, 'off'\)/);
-  assert.match(app, /\{ mute \}\)/);
+  assert.match(app, /\{ mute, muted: mute !== 'on' \}\)/); // 옛 서버는 muted 만 저장
 });

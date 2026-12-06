@@ -234,3 +234,20 @@ test('알림 끔(키워드만): 멘션·질문·답장·판정 요청·스레드
   // 멘션만(muted 만)은 그대로
   assert.equal(shouldNotify({ kind: 'mention', roomId: 1, muted: true }, {}), true);
 });
+
+test('알림 끔 방의 멘션·나에게 온 답글도 키워드가 맞으면 chat 알림(muteOff, keyword)으로 넘기고, 아니면 서버 알림에 맡김', async () => {
+  const { shouldTellMain } = await import('../electron/notifyRules.mjs');
+  const me = { id: 1, name: '나' };
+  const off = { id: 7, title: '배포', joined: true, muted: true, mute: 'off' };
+  const mention = { id: 9, kind: 'chat', authorId: 2, authorName: '다라', body: '@나 배포 시각 정해요', meta: { mentions: [1] } };
+  const tell = shouldTellMain(mention, off, me, ['배포']);
+  assert.equal(tell.muteOff, true);
+  assert.equal(tell.keyword, '배포');
+  assert.equal(shouldNotify({ ...tell, kind: 'chat' }, {}), true);
+  assert.equal(shouldTellMain({ ...mention, body: '@나 점심 어때요' }, off, me, ['배포']), null);
+  assert.equal(shouldTellMain({ ...mention, replyToMe: true, meta: {} }, off, me, ['배포']).keyword, '배포');
+  // 멘션만 방(muted)은 멘션 글을 여기서 다루지 않음(서버 알림이 와요)
+  assert.equal(shouldTellMain(mention, { ...off, mute: 'mention' }, me, ['배포']), null);
+  // muteOff 는 muted 일 때만
+  assert.equal(shouldTellMain({ ...mention, meta: {} }, { ...off, muted: false }, me, ['배포']).muteOff, undefined);
+});

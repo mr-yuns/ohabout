@@ -13,10 +13,10 @@ export function seedSettingsExtras({ db }) {
   const me = db.prepare("SELECT id FROM users WHERE email LIKE 'me@%'").get()?.id;
   if (!me) return { skipped: 'me 없음' };
   const idOf = (key) => db.prepare('SELECT id FROM users WHERE email LIKE ?').get(`${key}@%`)?.id;
-  const song = ghost(db, { email: 'taeo.song@gmail.com', name: '송태오', title: '외부 협력', tone: 5, at: iso(11, 20, 10, 0) });
-  const ext = ghost(db, { email: 'external@gmail.com', name: '외부 사용자', title: '', at: iso(11, 22, 10, 0) });
+  const song = ghost(db, { email: 'taeo.song@outside.example', name: '송태오', title: '외부 협력', tone: 5, at: iso(11, 20, 10, 0) });
+  const ext = ghost(db, { email: 'external@outside.example', name: '외부 사용자', title: '', at: iso(11, 22, 10, 0) });
   ghost(db, { email: 'jimin@example.com', name: '한지민', title: '마케팅', status: 'disabled', tone: 2, at: iso(11, 1, 10, 0) });
-  ghost(db, { email: 'doyun@newco.kr', name: '한도윤', title: '', status: 'pending', tone: 3, at: iso(12, 5, 9, 0) });
+  ghost(db, { email: 'doyun@newco.example', name: '한도윤', title: '', status: 'pending', tone: 3, at: iso(12, 5, 9, 0) });
   ghost(db, { email: 'seoa@example.com', name: '윤서아', title: '프론트', status: 'pending', tone: 4, at: iso(12, 4, 15, 0) });
   const block = db.prepare('INSERT INTO user_blocks (user_id, target_id, created_at) VALUES (?, ?, ?)');
   block.run(me, ext, iso(12, 2, 9, 0));
