@@ -200,6 +200,7 @@ export const BOT_HELD_BUDGET = '이 봇끼리 대화에서 봇 호출이 8번을
 export const botHeldText = (meta) => (meta?.botHeldWhy === 'budget' ? BOT_HELD_BUDGET : BOT_HELD);
 // 봇 글이 부른 봇 가운데 서버가 뺀 것과 그 까닭(meta.botCallsSkipped). 사람이 부를 때의 "남이 부르기 한도 없음"과 달리, 봇 글 하나는 봇 둘까지 불러요.
 export const BOT_SKIPPED = {
+  caller_off: '내 설정에서 봇끼리 서로 부르기가 꺼져 있어 부르지 않았어요. 설정 › 봇에서 켤 수 있어요.',
   chain_off: '이 채널은 봇끼리 서로 부르기가 꺼져 있어 부르지 않았어요.', // 봇끼리 부르기는 채널에만 있어요
   others_off: '봇 주인이 다른 사람의 호출을 꺼 두어 부르지 않았어요.',
   offline: '봇이 연결되어 있지 않아 부르지 않았어요.',

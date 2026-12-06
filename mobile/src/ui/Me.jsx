@@ -90,6 +90,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
     }
   };
   const others = botOthersOf(null, shared?.bot, shared?.gameReferee) !== 'off';
+  const chainOn = shared?.bot?.chain === true; // 봇끼리 서로 부르기(기본 꺼짐, Mac 과 같은 설정)
   // 봇 기본 플랫폼(Mac 설정 › 봇 › 기본 플랫폼과 같은 값, 3.5): 고정하지 않은 대화도 함께 바뀌어요. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
   const [platformOpen, setPlatformOpen] = useState(false);
   const platform = bot?.platform ?? shared?.bot?.platform ?? '';
@@ -138,7 +139,9 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       ) : null}
       <Section title="다른 사람의 호출" footer="Mac과 같은 설정이에요. 채널·다이렉트 메시지마다 그 정보 화면에서 따로 정할 수 있어요.">
         <Switch checked={others} disabled={!onShared} label={BOT_OTHERS} hint={BOT_OTHERS_HELP}
-          onChange={(v) => onShared?.('bot', { others: v ? 'members' : 'off' })} />{/* 바꾼 칸만(기본 플랫폼은 PUT /api/me/bot 으로만 바뀜) */}
+          onChange={(v) => onShared?.('bot', { others: v ? 'members' : 'off', chain: chainOn && v })} />{/* 기본 플랫폼은 PUT /api/me/bot 으로만 바뀜 */}
+        <Switch checked={chainOn && others} disabled={!onShared || !others} label="봇끼리 서로 부르기" hint="켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요."
+          onChange={(v) => onShared?.('bot', { others: others ? 'members' : 'off', chain: v })} />
       </Section>
       {supported ? (
         <Section title={BOT_USAGE} footer={BOT_USAGE_HELP}>
@@ -604,21 +607,24 @@ export function DevicesPage({ room, toast, onBack }) {
       {list ? (
         <Section title="로그인한 기기" footer="모르는 기기가 있으면 로그인을 끝내고 비밀번호를 바꿔 주세요.">
           {list.map((d) => (
-            <div key={d.id} className="note-row">
+            <div key={d.id} className="note-row device-row">
               <span className="kind-icon gray" aria-hidden="true">{d.client === 'mobile' ? <Icon.Phone size={18} /> : <Icon.Laptop size={18} />}</span>
               <span className="note-text">
                 <span className="note-title">{d.device || (d.client === 'mobile' ? '폰' : 'Mac')}{d.current ? <span className="chip-now">이 기기</span> : null}</span>
                 <span className="note-sub">{d.client === 'mobile' ? '폰 앱' : 'Mac 앱'} · 마지막 사용 {shortWhen(d.lastSeen)}{d.push ? ' · 알림 등록' : ''}</span>
-                <span className="note-sub">{shortWhen(d.expiresAt)}까지 로그인</span>
+                <span className="note-sub">처음 로그인 · {new Date(d.createdAt).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
               </span>
               {!d.current ? <button type="button" className="btn small device-end" onClick={() => setAsk(d)}>끝내기</button> : null}
             </div>
           ))}
         </Section>
       ) : null}
-      <Sheet open={!!ask} onClose={() => setAsk(null)} title={`${ask?.device || '이 기기'}에서 로그아웃시킬까요?`}>
-        <p className="sheet-note">이 기기는 바로 로그아웃돼요. 다시 쓰려면 이 기기에서 다시 로그인해야 해요.</p>
-        <Busy className="sheet-item danger strong" onClick={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')}><Icon.Exit size={20} /><span>로그아웃</span></Busy>
+      <Sheet open={!!ask} onClose={() => setAsk(null)} title={`‘${ask?.device || (ask?.client === 'mobile' ? '폰' : 'Mac')}’의 로그인을 끝낼까요?`}>
+        <p className="sheet-note">그 기기에서 다시 로그인해야 ohabout을 사용할 수 있어요.</p>
+        <div className="sheet-actions">
+          <button type="button" className="btn big gray" onClick={() => setAsk(null)}>취소</button>
+          <Busy className="btn big danger" onClick={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')}>끝내기</Busy>
+        </div>
       </Sheet>
     </Page>
   );

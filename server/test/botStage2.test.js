@@ -36,6 +36,8 @@ before(async () => {
   const third = pending.find((u) => u.email === 'third@example.com');
   assert.equal((await raw('PATCH', `/api/org/users/${third.id}`, { status: 'active', spaceKeys: [] }, T.peer)).status, 200);
   T.third = (await call('POST', '/api/login', { email: 'third@example.com', password: 'password-third-1' })).token;
+  // 봇끼리 서로 부르기는 기본 꺼짐이라 이 시험의 사람들은 모두 켜 두고 시작해요(꺼진 경우는 아래 새 시험).
+  for (const t of [T.me, T.peer, T.third]) assert.equal((await call('PUT', '/api/me/settings/bot', { value: { others: 'members', chain: true } }, t)).status, 200);
   for (const u of (await call('GET', '/api/users?q=', null, T.me)).users) ID[u.email.split('@')[0]] = u.id;
   room = (await call('POST', '/api/rooms', { title: '봇 2단계', visibility: 'private', ai: 'claude', invite: [{ userId: ID.peer }, { userId: ID.third }] }, T.me)).room.id;
   await call('POST', `/api/rooms/${room}/join`, { ai: 'claude', role: '개발' }, T.me);
@@ -537,4 +539,30 @@ test('/api/me 기능 표시: sealed·botPlatform·botChain', async () => {
   assert.equal(me.user.features.sealed, true);
   assert.equal(me.user.features.botPlatform, true);
   assert.equal(me.user.features.botChain, true);
+});
+
+test('봇끼리 서로 부르기 설정(bot.chain): 기본 꺼짐, 끈 사람의 봇은 다른 봇을 못 부르고(서버가 강제), 옛 앱이 chain 을 빼고 보내도 값이 지켜져요', async () => {
+  drop();
+  const r = (await call('POST', '/api/rooms', { title: '내 설정', visibility: 'private', ai: 'claude', invite: [{ userId: ID.peer }] }, T.me)).room.id;
+  await call('POST', `/api/rooms/${r}/join`, { ai: 'claude', role: '개발' }, T.me);
+  await call('POST', `/api/rooms/${r}/join`, { ai: 'codex', role: '기획' }, T.peer);
+  await ready(T.me, ID.me, [r]);
+  await ready(T.peer, ID.peer, [r], { provider: 'codex' });
+  // 처음 값은 꺼짐(설정이 없는 사람)
+  srv.db.prepare("DELETE FROM user_settings WHERE user_id = ? AND key = 'bot'").run(ID.me);
+  assert.equal((await call('GET', '/api/me/settings', null, T.me)).settings.bot, undefined);
+  const h = (await call('POST', `/api/rooms/${r}/messages`, { kind: 'chat', body: '물어요', meta: { aiMentions: [ID.me] } }, T.peer)).messages[0];
+  const off = await answer(T.me, ID.me, h.id, '@동료 봇', { aiMentions: [ID.peer] }, r);
+  assert.equal(off.status, 200, '봇의 답은 올라가요');
+  assert.equal(off.messages[0].meta.aiMentions, undefined, '다른 봇은 부르지 않음');
+  assert.deepEqual(off.messages[0].meta.botCallsSkipped, [{ userId: ID.peer, why: 'caller_off' }]);
+  // 켜면 부를 수 있고, 옛 앱이 chain 을 빼고 올려도 켜진 채로 남아요
+  assert.equal((await call('PUT', '/api/me/settings/bot', { value: { others: 'members', chain: true } }, T.me)).status, 200);
+  assert.equal((await call('PUT', '/api/me/settings/bot', { value: { others: 'members' } }, T.me)).status, 200);
+  assert.equal((await call('GET', '/api/me/settings', null, T.me)).settings.bot.value.chain, true);
+  const h2 = (await call('POST', `/api/rooms/${r}/messages`, { kind: 'chat', body: '다시', meta: { aiMentions: [ID.me] } }, T.peer)).messages[0];
+  const on = await answer(T.me, ID.me, h2.id, '@동료 봇', { aiMentions: [ID.peer] }, r);
+  assert.deepEqual(on.messages[0].meta.aiMentions, [ID.peer]);
+  // 문자열 같은 모르는 값은 꺼짐으로 정리
+  assert.equal((await call('PUT', '/api/me/settings/bot', { value: { others: 'members', chain: 'yes' } }, T.me)).settings?.bot?.value?.chain ?? false, false);
 });

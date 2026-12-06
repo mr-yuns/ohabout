@@ -141,7 +141,7 @@ test('옛 gameReferee 이어받기: bot 이 없는 옛 사용자는 allow 대로
   s.on('message', (raw) => { const m = JSON.parse(raw); if (m.type === 'settings.changed') seen.push(m); });
   assert.equal((await call('PUT', '/api/me/settings/gameReferee', { value: { allow: true, hourly: 300 } }, T.peer)).status, 200);
   const all = (await call('GET', '/api/me/settings', null, T.peer)).settings;
-  assert.deepEqual(all.bot.value, { others: 'members', platform: '' });
+  assert.deepEqual(all.bot.value, { others: 'members', platform: '', chain: false });
   assert.equal((await callBot(T.me, ID.peer)).status, 200);
   // 새 앱이 bot 을 끄면 옛 앱이 읽는 gameReferee.allow 도 꺼지고 시간당 값은 그대로
   assert.equal((await setBot(T.peer, { others: 'off' })).status, 200);

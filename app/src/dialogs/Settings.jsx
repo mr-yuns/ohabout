@@ -53,7 +53,7 @@ function SavedAccountsRow({ user, onSwitchAccount }) {
         {list.map((a) => (
           <div key={a.id} className={`set-acct${a.current ? ' cur' : ''}`}>
             {a.current ? <Avatar id={user.id} name={user.name} size="sm" /> : <span className="avatar sm tone-5" aria-hidden="true">{String(a.name || a.email)[0]}</span>}
-            <span className="grow"><b>{a.email}</b><small>{host(a.serverUrl)}</small></span>
+            <span className="grow"><b>{a.email}</b><small>{host(a.serverUrl)}{a.unread > 0 ? ` · 안 읽은 글 ${a.unread}` : ''}</small></span>
             {a.current ? <span className="pill ok">지금 계정</span>
               : expired[a.id] ? <button type="button" className="btn sm" onClick={() => onSwitchAccount(a.id)}>다시 로그인</button>
               : <button type="button" className="btn sm" onClick={() => onSwitchAccount(a.id)}>바꾸기</button>}
@@ -610,9 +610,12 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   const others = botOthersOf(null, prefs.bot, prefs.gameReferee) !== 'off';
   const setOthers = (v) => {
     // 바꾼 칸만 보내요. 기본 플랫폼(platform)은 PUT /api/me/bot 으로만 바뀌고, 이 경로로 보낸 사본은 서버가 지금 값으로 채워 돌려줘요.
-    const next = { others: v ? 'members' : 'off' };
+    const next = { others: v ? 'members' : 'off', chain: chainOn && v };
     onPrefs({ bot: next, ...pairedSettings('bot', next, prefs) }); // 옛 앱이 읽는 게임 심판 허용도 함께 맞춰요
   };
+  // 봇끼리 서로 부르기(기본 꺼짐): 켜면 내 봇이 부름받은 답에서 다른 구성원의 봇을 부를 수 있어요. 서버가 글쓴이의 이 값을 확인하고 깊이·폭 제한을 강제해요.
+  const chainOn = prefs.bot?.chain === true;
+  const setChain = (v) => onPrefs({ bot: { others: others ? 'members' : 'off', chain: v } });
   const defaultName = bot?.defaultName || defaultBotName(user?.name);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
@@ -682,6 +685,10 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
         <div className="set-row">
           <SetTitle title={BOT_OTHERS} desc={`${BOT_OTHERS_HELP} 채널과 다이렉트 메시지마다 정보 칸에서 따로 정할 수 있어요.`} />
           <Toggle checked={others} onChange={setOthers} label={BOT_OTHERS} />
+        </div>
+        <div className="set-row">
+          <SetTitle title="봇끼리 서로 부르기" desc="켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요." />
+          <Toggle checked={chainOn && others} disabled={!others} onChange={setChain} label="봇끼리 서로 부르기" />
         </div>
       </div>
       {supported && (

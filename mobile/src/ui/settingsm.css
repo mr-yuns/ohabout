@@ -17,5 +17,8 @@
 .screen:not(.tab-screen) .account-card .form-card { gap: .55rem; }
 
 /* 내 기기: 아이콘 칸은 네모, [끝내기]는 회색으로 채운 단추 */
-.note-row .kind-icon { border-radius: var(--r-md); }
+.device-row .kind-icon { border-radius: var(--r-md); }
+.device-row + .device-row { border-top: .5px solid var(--line-soft); }
+.sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 16px 8px; }
+.sheet-actions .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
 .device-end { background: var(--chip); color: var(--ink); border: 0; }

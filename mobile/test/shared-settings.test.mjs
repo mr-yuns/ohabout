@@ -28,7 +28,7 @@ test('기기 사본: 읽을 때 값을 정리하고 올리지 못한 키(dirty)�
     // 마무리 단계: 게임 심판 설정에 시간당 판정 한도(hourly, 기본 120)가 더해졌어요.
     assert.deepEqual(readCache(prefs, 7), { values: { favoritePeople: [3], chatGroups: [], theme: { mode: 'system', accent: 'blue' }, gameReferee: { allow: true, hourly: 120 }, bot: null, onboarding: null }, dirty: { chatGroups: '2026-01-01T00:00:00.000Z' } }); // 올리지 못한 키와 그 바탕 서버 시각
     prefs.set('shared.6', JSON.stringify({ values: { bot: { others: 'off', extra: 1 } }, dirty: {} }));
-    assert.deepEqual(readCache(prefs, 6).values.bot, { others: 'off', platform: '' }, '정한 봇 설정은 정리해서 읽음(2단계: 기본 플랫폼 칸 함께)');
+    assert.deepEqual(readCache(prefs, 6).values.bot, { others: 'off', platform: '', chain: false }, '정한 봇 설정은 정리해서 읽음(기본 플랫폼·봇끼리 부르기 칸 함께)');
     prefs.set('shared.5', JSON.stringify({ values: {}, dirty: ['favoritePeople'] })); // 옛 사본(키 목록)
     assert.deepEqual(readCache(prefs, 5).dirty, { favoritePeople: '' });
     assert.deepEqual(readCache(prefs, 8).values, EMPTY); // 계정마다 따로

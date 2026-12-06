@@ -3627,10 +3627,12 @@ export function createRoomServer({
     if (!chain) throw new HttpError(400, 'ai_mention_chain', '봇은 부름받은 답에서만 다른 봇을 부를 수 있어요.');
     const byId = new Map(members.map((m) => [m.user_id, m]));
     const ids = [], skipped = [];
+    // 내 봇이 다른 봇을 부르려면 내가 설정 › 봇의 "봇끼리 서로 부르기"를 켜 둬야 해요(기본 꺼짐). 서버가 여기서 강제해요.
+    const callerChainOn = cleanBot(settingOf(callerId, 'bot')).chain === true;
     for (const id of [...new Set(raw)].slice(0, 10)) {
       const m = byId.get(id);
       if (!m || id === callerId || m.user_status !== 'active' || !inSpace(room.space_id, id) || !m.ai || m.ai === 'none') continue;
-      const why = !room?.bot_chain ? 'chain_off' : botOthersOffOf(m) ? 'others_off' : effectiveAiMentionStatus(id, room.id, m.ai) === 'offline' ? 'offline'
+      const why = !callerChainOn ? 'caller_off' : !room?.bot_chain ? 'chain_off' : botOthersOffOf(m) ? 'others_off' : effectiveAiMentionStatus(id, room.id, m.ai) === 'offline' ? 'offline'
         : !chainReadyOf(id, room.id, m.ai) ? 'old_app' : ids.length >= BOT_FANOUT_MAX ? 'fanout' : '';
       if (why) skipped.push({ userId: id, why }); else ids.push(id);
     }
@@ -5693,6 +5695,8 @@ export function createRoomServer({
       // 옛 앱·다른 기기가 오래된 사본({ others, platform })을 통째로 올려도 기본 플랫폼이 되돌아가지 않게 해요.
       const botBefore = key === 'bot' ? cleanBot(settingOf(user.id, 'bot')) : null;
       if (key === 'bot') checked.value.platform = botBefore.platform;
+      // 봇끼리 서로 부르기(chain)도 모르는 옛 앱이 빼고 보내면 지금 값을 지켜요.
+      if (key === 'bot' && typeof b?.value?.chain !== 'boolean') checked.value.chain = botBefore.chain;
       const prev = q.userSetting.get(user.id, key);
       const stale = typeof b?.baseUpdatedAt === 'string' && !!prev && prev.updated_at !== b.baseUpdatedAt;
       const before = botOthersOf(null, settingOf(user.id, 'bot'), settingOf(user.id, 'gameReferee'));
