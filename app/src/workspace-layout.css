@@ -139,6 +139,6 @@
 /* ---------- 좁은 창의 에이전트 목록(Home slotNarrow) ----------
    본문이 좁으면 목록 칸은 접힌 채(data-list="closed")이고, 단추로 열면 둘째 칸 자리(.list-slot[data-float])가 막대 오른쪽 전체를 덮는 막이 되어
    그 안의 목록이 작업 위에 떠요. 막을 누르거나 작업을 고르면 닫혀요. */
-.app > .sidebar.list-slot[data-float] { position: absolute; z-index: 22; top: 0; bottom: 0; left: var(--rail-col); right: 0; width: auto; padding: 0; }
+.app > .sidebar.list-slot[data-float] { position: absolute; z-index: 31; top: var(--top-h); bottom: 0; left: var(--rail-col); right: 0; width: auto; padding: 0; } /* 31: 작업 위 알림 줄(.home-strips 30)보다 위 */
 .app > .sidebar.list-slot[data-float] > .solo-scrim { position: absolute; inset: 0; z-index: 21; }
-.app > .sidebar.list-slot[data-float] > .solo-list { position: absolute; z-index: 22; left: 76px; top: 124px; bottom: 16px; height: auto; width: 256px; padding: 12px 8px 6px 10px; box-sizing: border-box; background: var(--tray); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-pop); overflow: hidden; }
+.app > .sidebar.list-slot[data-float] > .solo-list { position: absolute; z-index: 22; left: 76px; top: 62px; bottom: 16px; height: auto; width: 256px; padding: 12px 8px 6px 10px; box-sizing: border-box; background: var(--tray); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-pop); overflow: hidden; }

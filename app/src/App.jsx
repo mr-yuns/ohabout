@@ -3195,8 +3195,8 @@ export default function App() {
     }
   }
   // 넓은 창: 채팅 | 스레드 | 내 AI | 방 정보 를 나란히. 좁은 창(스레드 칸을 낼 수 없음): 스레드가 열려 있는 동안 내 AI·방 정보는 잠시 숨김(lib/layout.js).
-  // 에이전트 화면: 목록 칸을 펼쳐 둔 채로는 본문이 AGENT_NARROW 보다 좁아지는 창이면 목록은 접어 두고 단추로 겹쳐 열어요(Home 의 slotNarrow).
-  const agentNarrow = !config.windowRoomId && list === 'agent' && view.show !== 'both' && winW > 0 && winW - RAIL_W - sideColW < AGENT_NARROW;
+  // 에이전트 화면: 목록 칸을 포함한 본문(창 − 왼쪽 막대)이 AGENT_NARROW 보다 좁은 창이면(예전 Home 의 기준과 같음) 목록은 접어 두고 단추로 겹쳐 열어요(Home 의 slotNarrow).
+  const agentNarrow = !config.windowRoomId && list === 'agent' && view.show !== 'both' && winW > 0 && winW - RAIL_W < AGENT_NARROW;
   const chromeW = config.windowRoomId ? 0 : RAIL_W + (sideHidden || homeShown ? 0 : sideColW); // 왼쪽 막대 + 사이드바(지금 너비)
   // 두 번째 칸의 오른쪽 경계: 끄는 동안은 화면만 바꾸고 놓을 때 기억합니다. 두 번 누르면 처음 너비(264px)로.
   const resizeSide = (w) => { const n = clampSideWidth(w); setSideColW(n); return n; };

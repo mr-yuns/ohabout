@@ -5,10 +5,10 @@ import { AGENT_NARROW } from '../src/lib/layout.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-test('좁은 창: 목록 칸을 펼친 채로는 본문이 640보다 좁아지는 창에서 목록을 접어 두고 겹쳐 열어요', () => {
+test('좁은 창: 본문(목록 칸 포함)이 640보다 좁은 창에서 목록을 접어 두고 겹쳐 열어요', () => {
   assert.equal(AGENT_NARROW, 640);
   const app = read('../src/App.jsx');
-  assert.match(app, /winW - RAIL_W - sideColW < AGENT_NARROW/);
+  assert.match(app, /winW - RAIL_W < AGENT_NARROW/);
   assert.match(app, /slotNarrow=\{agentNarrow\}/);
   const home = read('../src/components/Home.jsx');
   assert.match(home, /const narrow = inSlot \? !!slotNarrow : narrowSelf;/);
