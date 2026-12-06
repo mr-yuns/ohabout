@@ -25,6 +25,12 @@ async function prompt(id, { sessionId, prompt: blocks }) {
   const text = (blocks || []).map((b) => b.text || '').join('');
   // FAKE_ACP_PLAIN=1: 도구 없이 글만 답함. FAKE_ACP_AUTO_TOOL=<kind>: 권한 요청 없이 그 종류의 도구를 바로 돌림(in_progress → completed).
   // FAKE_ACP_ASK_TOOL=<kind>: 그 도구를 돌리기 전에 권한을 묻고, 거절되면 failed 로 끝냄. 셋 다 도구 시험(noTools·toolWatch)용 짧은 흐름이에요.
+  // FAKE_ACP_STEPS=<JSON 배열>: 도구 알림을 그대로 보냄(__sid 가 있으면 그 세션 번호로, 없으면 이 세션). FAKE_ACP_TEXT: 마지막 답 글.
+  if (process.env.FAKE_ACP_STEPS) {
+    for (const u of JSON.parse(process.env.FAKE_ACP_STEPS)) { const { __sid: sid, ...rest } = u; update(sid || sessionId, rest); await wait(20); }
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: process.env.FAKE_ACP_TEXT || '도구 없이 답했어요.' } });
+    return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+  }
   if (process.env.FAKE_ACP_PLAIN || process.env.FAKE_ACP_AUTO_TOOL || process.env.FAKE_ACP_ASK_TOOL) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'k0', title: 'Thinking', kind: 'think', status: 'completed' });
     const auto = process.env.FAKE_ACP_AUTO_TOOL;

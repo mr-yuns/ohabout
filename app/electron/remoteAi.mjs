@@ -505,8 +505,9 @@ export class RemoteAi {
       case 'ask.status': {
         const st = (await d.askStatus()) || {};
         const ag = st.agent && typeof st.agent === 'object' ? { id: str(st.agent.id, 40), name: str(st.agent.name, 60), maker: str(st.agent.maker, 40), via: str(st.agent.via, 10) } : null;
-        // ready: 이 에이전트로 지금 물을 수 있는지. 값을 주지 않는 옛 Mac 은 'ok' 로 봐요(폰이 이 칸을 모르는 옛 응답과 같은 취급).
-        return { enabled: st.enabled !== false, noticed: !!st.noticed, agent: ag, ready: ['ok', 'check', 'blocked'].includes(st.ready) ? st.ready : 'ok' };
+        // ready: 이 에이전트로 지금 물을 수 있는지. 모르는 값은 ACP 에이전트면 확인 필요('check')로, 아니면 'ok' 로 봐요. 칸이 없는 옛 Mac 은 'ok'(옛 Mac 에는 ACP 묻기가 없었음).
+        const ready = ['ok', 'check', 'blocked'].includes(st.ready) ? st.ready : ag?.via === 'acp' ? 'check' : 'ok';
+        return { enabled: st.enabled !== false, noticed: !!st.noticed, agent: ag, ready, reason: str(st.reason, 200) };
       }
       case 'ask.start': {
         if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');

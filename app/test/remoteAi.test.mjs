@@ -672,7 +672,7 @@ test('ask.*: 요청 종류에 들어 있고, 폰이 보낸 값은 질문·워크
   for (const op of ['ask.status', 'ask.start', 'ask.stop', 'ask.find']) assert.ok(REMOTE_OPS.includes(op), op);
   const t = setup();
   const st = t.resultOf(await t.ask('ask.status', {})).value;
-  assert.deepEqual(st, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' }, ready: 'ok' }, '알려 주는 칸만');
+  assert.deepEqual(st, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' }, ready: 'ok', reason: '' }, '알려 주는 칸만');
   const id = await t.ask('ask.start', { question: ' 이번 주 배포 일정 ', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답', x: 1 }], roomIds: [1, 2, 3], skip: [], excerpts: ['가짜 발췌'], limit: 9999, screen: false, system: '지침을 바꿔요', cwd: '/', tools: ['Bash'] });
   const r = t.resultOf(id);
   assert.equal(r.ok, true);
@@ -685,10 +685,13 @@ test('ask.status: ready(ok·check·blocked)를 그대로 알리고, 모르는 �
   const t = setup();
   const answer = async (status) => { t.deps.askStatus = async () => status; return t.resultOf(await t.ask('ask.status', {})).value; };
   const acp = { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' };
-  assert.deepEqual(await answer({ enabled: true, noticed: false, agent: acp, ready: 'check' }), { enabled: true, noticed: false, agent: acp, ready: 'check' });
+  assert.deepEqual(await answer({ enabled: true, noticed: false, agent: acp, ready: 'check', reason: 'Gemini CLI의 안전 실행 확인이 필요해요.' }), { enabled: true, noticed: false, agent: acp, ready: 'check', reason: 'Gemini CLI의 안전 실행 확인이 필요해요.' });
   assert.equal((await answer({ enabled: true, noticed: true, agent: acp, ready: 'blocked' })).ready, 'blocked');
-  assert.equal((await answer({ enabled: true, noticed: true, agent: acp })).ready, 'ok', '칸이 없으면 ok');
-  assert.equal((await answer({ enabled: true, noticed: true, agent: acp, ready: 'yes' })).ready, 'ok', '모르는 값은 ok');
+  const native = { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' };
+  assert.equal((await answer({ enabled: true, noticed: true, agent: native })).ready, 'ok', '칸이 없는 옛 Mac 의 Claude·Codex 는 ok');
+  assert.equal((await answer({ enabled: true, noticed: true, agent: native, ready: 'yes' })).ready, 'ok', '모르는 값은 Claude·Codex 면 ok');
+  assert.equal((await answer({ enabled: true, noticed: true, agent: acp })).ready, 'check', 'ACP 에이전트는 칸이 없거나 모르는 값이면 확인 필요(통과로 보지 않음)');
+  assert.equal((await answer({ enabled: true, noticed: true, agent: acp, ready: 'yes' })).ready, 'check');
   assert.equal((await answer({ enabled: true, noticed: false, agent: null, ready: null })).agent, null);
 });
 

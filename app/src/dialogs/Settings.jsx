@@ -744,10 +744,13 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
 
 // 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태, docs/ACP.md "안전 실행"): 대화 플랫폼마다 이 Mac 에서 안전 실행을 확인했는지.
 // [안전 실행 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요(홈의 가짜 비밀 읽기·셸 실행 거절, 정상 답 받기). 플랫폼 판이 바뀌면 "다시 확인 필요"가 돼요.
-// 묻기 칸(ACP 줄만): 안전 실행을 확인한 에이전트가 AI에게 묻기에 쓸 수 있는지(도구를 묻지 않고 쓰는지 본 결과)
-const askLine = (r) => (r.ask === 'ok' ? 'AI에게 묻기에 사용할 수 있어요' : r.ask === 'blocked' ? '묻지 않고 도구를 써서 AI에게 묻기에는 사용하지 않아요' : r.ask === 'check' && r.state === 'ok' ? 'AI에게 묻기를 쓰려면 다시 확인해 주세요' : '');
+// 묻기 칸(ACP 줄만): 안전 실행을 확인한 에이전트가 AI에게 묻기에 사용할 수 있는지(도구를 묻지 않고 쓰는지 본 결과)와 Mac 이 준 까닭
+const askLine = (r) => (r.ask === 'ok' ? 'AI에게 묻기에 사용할 수 있어요'
+  : r.ask === 'blocked' ? (r.askWhy || '묻지 않고 도구를 써서 AI에게 묻기에는 사용하지 않아요')
+    : r.ask === 'check' && r.state === 'ok' ? (r.askWhy || 'AI에게 묻기를 사용하려면 다시 확인해 주세요') : '');
 function IsolationTable({ onToast }) {
   const [state, setState] = useState(null); // { supported, rows } | { error }
+  const [unblock, setUnblock] = useState(null); // 막힘 풀기 확인 중인 줄
   const load = useCallback(() => window.room.isolationList().then(setState).catch((e) => setState({ error: e.message || '안전 실행 상태를 불러오지 못했어요.' })), []);
   useEffect(() => { void load(); return window.room.onIsolation?.((d) => setState((cur) => ({ ...(cur || {}), rows: d.rows }))); }, [load]);
   const check = async (row) => {
@@ -755,6 +758,13 @@ function IsolationTable({ onToast }) {
       const r = await window.room.isolationCheck(row.id);
       onToast?.(r?.state === 'ok' ? `${row.name} 안전 실행을 확인했어요.${askLine(r) ? ` ${askLine(r)}.` : ''}` : `${row.name} 안전 실행 확인에 실패했어요${r?.why ? `: ${r.why}` : '.'}`, null, r?.state === 'ok' ? 'info' : 'error');
     } catch (e) { onToast?.(e.message || '안전 실행을 확인하지 못했어요.', null, 'error'); }
+    await load();
+  };
+  const release = async (row) => {
+    try {
+      await window.room.isolationUnblock(row.id);
+      onToast?.(`${row.name}의 막힘을 풀었어요. AI에게 묻기에 쓰려면 [다시 확인]을 눌러 주세요.`, null, 'info');
+    } catch (e) { onToast?.(e.message || '막힘을 풀지 못했어요.', null, 'error'); }
     await load();
   };
   return (
@@ -770,11 +780,13 @@ function IsolationTable({ onToast }) {
                 <div key={r.id} className={`set-row isolation-row ${r.state}`}>
                   <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? ISOLATION_MISSING : [r.version ? `${r.version}${r.at ? ` · ${whenText(r.at)} 확인` : ''}` : '', askLine(r)].filter(Boolean).join(' · ') || undefined} />
                   <span className={`isolation-state ${r.state}`} role="status">{ISOLATION_LABEL[r.state] || ISOLATION_LABEL.unknown}</span>
+                  {r.liveBlocked && <button type="button" className="btn sm" onClick={() => setUnblock(r)}>막힘 풀기</button>}
                   <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false} onClick={() => check(r)}>{r.state === 'ok' ? '다시 확인' : '안전 실행 확인'}</BusyButton>
                 </div>
               ))}
             </div>
           )}
+      {unblock && <Confirm title={`${unblock.name}의 막힘을 풀까요?\n도구를 쓰려 해서 묻기를 막아 뒀어요.\n풀어도 숨은 지시로 다시 부를 수 있어요.\n인터넷 사용은 직접 끌 수 없어요.`} confirmLabel="막힘 풀기" danger onClose={() => setUnblock(null)} onConfirm={async () => { const row = unblock; setUnblock(null); await release(row); }} />}
     </>
   );
 }

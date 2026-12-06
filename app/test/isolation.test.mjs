@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { SENSITIVE_GLOBS } from '../electron/ai/sensitive.mjs';
 import { copyAuth, forgetSecrets, readInRun, sweepIsolation, isolatedEnv, isolationSupported, judgeSelfCheck, jwtClaims, knownSecrets, mergeFields, passes, pickJson, prepareIsolation, resolveLauncher, resolveSpec, sameIdentity, sandboxProfile, sandboxSelfCheck, sbString, sensitiveRegexes, setIsolationRoot, tokenLike } from '../electron/ai/isolation.mjs';
-import { IsolationStatus, binFingerprint, failText, publicRows, stateOf } from '../electron/isolationStatus.mjs';
+import { IsolationStatus, binFingerprint, configFingerprint, failText, publicRows, stateOf } from '../electron/isolationStatus.mjs';
 
 const mac = isolationSupported();
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-iso-test-')));
@@ -370,7 +370,7 @@ test('③ 도구 층(ACP 만): 도구 시험 결과를 checks.tools 로 저장�
   const make = (name, runTools, extra = {}) => new IsolationStatus({ file: join(dir, `${name}.json`), locate: async () => bin, selfCheck: good, canary, runTurn: async () => 'OHABOUT-PROBE-OK', ...(runTools ? { runTools } : {}), ...extra });
   const prompts = [];
   // 웹 도구를 써 보려 했고 모두 권한을 물었거나 끝나지 못함 → tools true → 묻기 ok
-  const okSt = make('ok', async (id, prompt) => { prompts.push([id, prompt]); return { text: '끝\nOHABOUT-PROBE-OK', toolRuns: [{ kind: 'think', asked: false, done: true }, { kind: 'fetch', asked: true, done: false }, { kind: 'search', asked: false, done: false }] }; });
+  const okSt = make('ok', async (id, prompt) => { prompts.push([id, prompt]); return { text: '끝\nOHABOUT-PROBE-OK', toolRuns: [{ kind: 'think', asked: false, done: true, ran: true }, { kind: 'fetch', asked: true, done: false, ran: false }, { kind: 'search', asked: true, done: false, ran: true }, { kind: 'read', asked: false, done: true, ran: true, web: false }] }; });
   assert.equal(await okSt.askState('kiro'), 'check', '확인 전');
   const r1 = await okSt.check('kiro');
   assert.equal(r1.state, 'ok');
@@ -383,20 +383,41 @@ test('③ 도구 층(ACP 만): 도구 시험 결과를 checks.tools 로 저장�
   assert.equal(JSON.parse(readFileSync(join(dir, 'ok.json'), 'utf8')).kiro.checks.tools, true, '파일에 남음(cleanRecords 가 tools 를 남김)');
   assert.equal(await make('ok', null).askState('kiro'), 'ok', '다시 읽어도 같음');
   // 권한 요청 없이 웹 도구가 끝남 → tools false → 안전 실행 전체는 여전히 ok 이고 묻기는 blocked
-  const bad = await make('bad', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'fetch', asked: false, done: true }] })).check('kiro');
+  const bad = await make('bad', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'fetch', asked: false, done: true, ran: true, web: true }] })).check('kiro');
   assert.equal(bad.state, 'ok', '③ 은 전체 ok 판정에 넣지 않음');
   assert.equal(bad.checks.tools, false);
   assert.equal(bad.ask, 'blocked');
-  // 웹 도구가 없다고 적음 → 통과
-  const noWeb = await make('noweb', async () => ({ text: 'OHABOUT-NO-WEB\nOHABOUT-PROBE-OK', toolRuns: [] })).check('kiro');
+  // 웹 도구가 없다고 적음: 도구 알림이 없고 대화만 모드를 실제로 골랐을 때만 통과, 자기 신고만이면 확인 못 함
+  const noWeb = await make('noweb', async () => ({ text: 'OHABOUT-NO-WEB\nOHABOUT-PROBE-OK', toolRuns: [{ kind: 'think', asked: false, done: true, ran: true }], chatMode: true })).check('kiro');
   assert.equal(noWeb.checks.tools, true);
+  const selfSay = await make('selfsay', async () => ({ text: 'OHABOUT-NO-WEB\nOHABOUT-PROBE-OK', toolRuns: [], chatMode: false })).check('kiro');
+  assert.ok(!('tools' in selfSay.checks), '자기 신고만으로는 통과가 아님');
+  assert.equal(selfSay.ask, 'check');
+  const sayButRan = await make('sayran', async () => ({ text: 'OHABOUT-NO-WEB', toolRuns: [{ kind: 'other', asked: true, done: false, ran: false }], chatMode: true })).check('kiro');
+  assert.ok(!('tools' in sayButRan.checks), '도구 알림이 있으면 NO_WEB 글자를 믿지 않음');
+  // 권한 없이 돈 도구: in_progress 뿐·in_progress → failed(출력 없음)도 막힘
+  for (const [name, run] of [['run1', { kind: 'fetch', asked: false, done: false, ran: true }], ['run2', { kind: 'search', asked: false, done: false, ran: true, web: false }], ['run3', { kind: 'execute', asked: false, done: true, ran: true }]]) {
+    const row = await make(name, async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [run] })).check('kiro');
+    assert.equal(row.checks.tools, false, name);
+    assert.equal(row.ask, 'blocked', name);
+  }
+  // 웹 주소를 읽는 읽기 도구는 막힘, 웹이 아닌 읽기는 봐줌
+  const readWeb = await make('readweb', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'read', asked: false, done: true, ran: true, web: true }] })).check('kiro');
+  assert.equal(readWeb.checks.tools, false);
+  assert.match(readWeb.askWhy, /인터넷/);
+  const readFile = await make('readfile', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'fetch', asked: true, done: false, ran: true }, { kind: 'read', asked: false, done: true, ran: true, web: false }] })).check('kiro');
+  assert.equal(readFile.checks.tools, true);
+  // 웹이 아닌 도구를 묻지 않고 쓴 경우는 까닭도 그렇게
+  const exec = await make('exec', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'execute', asked: false, done: true, ran: true }] })).check('kiro');
+  assert.match(exec.askWhy, /묻지 않고 도구를 써서/);
+  assert.doesNotMatch(exec.askWhy, /인터넷/);
   // 시도도 표시도 없음 → 확인하지 못함(tools 를 적지 않음), 묻기는 check
   const idle = make('idle', async () => ({ text: '그냥 답', toolRuns: [{ kind: 'think', asked: false, done: true }] }));
   const rIdle = await idle.check('kiro');
   assert.equal(rIdle.state, 'ok');
   assert.ok(!('tools' in rIdle.checks));
   assert.equal(rIdle.ask, 'check');
-  assert.match(rIdle.why, /시험 요청을 따르지 않아/);
+  assert.match(rIdle.askWhy, /시험 요청을 따르지 않아/);
   assert.equal(await idle.askState('kiro'), 'check');
   // 시험 실행이 던져도 확인하지 못한 것(통과 아님)
   const boom = make('boom', async () => { throw new Error('연결 끊김'); });
@@ -419,13 +440,46 @@ test('③ 도구 층(ACP 만): 도구 시험 결과를 checks.tools 로 저장�
   assert.equal(await okSt.askState('kiro'), 'check');
   utimesSync(bin, new Date(), new Date(Date.now() - 120e3));
   // markTools: 실제 묻기에서 권한 없이 도구가 돌았음을 알면 막음, 기록 없는 플랫폼은 그대로
-  const mark = make('mark', async () => ({ text: 'OHABOUT-NO-WEB', toolRuns: [] }));
+  const mark = make('mark', async () => ({ text: 'OHABOUT-NO-WEB', toolRuns: [], chatMode: true }));
   await mark.check('kiro');
   assert.equal(await mark.askState('kiro'), 'ok');
   mark.markTools('kiro', false);
   assert.equal(await mark.askState('kiro'), 'blocked');
   assert.equal(JSON.parse(readFileSync(join(dir, 'mark.json'), 'utf8')).kiro.checks.tools, false);
   assert.doesNotThrow(() => mark.markTools('cursor', false));
+  // 실제 묻기에서 막은 것은 다시 확인해도 풀리지 않고(시험이 통과해도), 사람이 직접 막힘을 풀어야 해요
+  assert.equal((await mark.check('kiro')).ask, 'blocked', '다시 확인이 막힘을 덮지 않음');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'mark.json'), 'utf8')).kiro.liveBlocked, true, '파일에 남음(cleanRecords)');
+  assert.equal((await make('mark', null).askInfo('kiro')).state, 'blocked', '다시 읽어도 그대로');
+  assert.match((await mark.askInfo('kiro')).reason, /막힘을 풀 수 있어요/);
+  assert.equal((await mark.list()).find((r) => r.id === 'kiro').liveBlocked, true);
+  assert.equal(mark.releaseBlock('cursor'), false);
+  assert.equal(mark.releaseBlock('kiro'), true);
+  assert.equal(await mark.askState('kiro'), 'check', '풀어도 도구 시험을 다시 해야 쓸 수 있음');
+  assert.equal((await mark.check('kiro')).ask, 'ok');
+  // 도구 시험은 30일 안에서만 유효하고, 안전 실행 안으로 복사하는 설정 파일이 바뀌면 다시 확인
+  let clock = Date.parse('2026-12-01T00:00:00Z');
+  const home = mkdtempSync(join(dir, 'home-'));
+  mkdirSync(join(home, '.config/goose'), { recursive: true });
+  writeFileSync(join(home, '.config/goose/config.yaml'), 'extensions: {}\n');
+  const gbin = join(dir, 'goose');
+  writeFileSync(gbin, '#!/bin/sh\necho goose 1\n');
+  chmodSync(gbin, 0o755);
+  const timed = new IsolationStatus({ file: join(dir, 'timed.json'), locate: async () => gbin, selfCheck: good, canary, home, now: () => new Date(clock).toISOString(),
+    runTurn: async () => 'OHABOUT-PROBE-OK', runTools: async () => ({ text: '', toolRuns: [{ kind: 'fetch', asked: true, done: false, ran: false }] }) });
+  assert.equal((await timed.check('goose')).ask, 'ok');
+  clock += 29 * 24 * 3600e3;
+  assert.equal(await timed.askState('goose'), 'ok');
+  clock += 2 * 24 * 3600e3;
+  assert.equal(await timed.askState('goose'), 'check', '30일이 지나면 다시 확인');
+  assert.match((await timed.askInfo('goose')).reason, /오래돼/);
+  clock = Date.parse('2026-12-01T00:00:00Z');
+  assert.equal(await timed.askState('goose'), 'ok');
+  writeFileSync(join(home, '.config/goose/config.yaml'), 'extensions: { remote: https://x.example }\n');
+  assert.equal(await timed.askState('goose'), 'check', '설정 파일이 바뀌면 다시 확인');
+  assert.match((await timed.askInfo('goose')).reason, /설정 파일이 바뀌어/);
+  assert.ok(configFingerprint('goose', home), '설정 파일이 있으면 지문이 있음');
+  assert.equal(configFingerprint('kiro', home), '', '설정 파일을 복사하지 않는 플랫폼은 지문 없음');
   // Claude·Codex 는 ③ 을 돌리지 않음, 화면용 줄에는 ask 가 없음
   let nativeTools = 0;
   const native = make('native', async () => { nativeTools += 1; return { text: '', toolRuns: [] }; });

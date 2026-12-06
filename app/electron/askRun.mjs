@@ -122,16 +122,16 @@ export const ASK_MAX_RUNS = 2; // 이 Mac 화면에서 동시에 돌 수 있는 
 export const ASK_MAX_REMOTE = 1; // 폰에서 시작한 묻기는 화면 칸과 따로 동시에 1개
 export const ASK_RUN_MS = 3 * 60e3;
 
-/** 확인이 끝나지 않았거나(check) 묻지 않고 도구를 써서(blocked) 묻기에 쓰지 않을 때의 안내 글(name: 에이전트 이름). 화면·폰·실행부가 같은 말을 써요. */
-export const askReadyText = (ready, name) => (ready === 'blocked'
+/** 확인이 끝나지 않았거나(check) 묻지 않고 도구를 써서(blocked) 묻기에 쓰지 않을 때의 안내 글(name: 에이전트 이름, reason: Mac 이 준 까닭 글이 있으면 그대로). 화면·폰·실행부가 같은 말을 써요. */
+export const askReadyText = (ready, name, reason = '') => (reason ? reason : ready === 'blocked'
   ? `${name}는 묻지 않고 인터넷을 쓸 수 있어 AI에게 묻기에 사용하지 않아요. 기본 에이전트를 바꿔 주세요.`
   : `${name}로 물어보려면 설정 › 봇 › 안전 실행 상태에서 먼저 확인해 주세요.`);
 
 /** 묻기를 시작해도 되는지: 막으면 { code, message }, 되면 null. 화면(ask:start)과 폰(원격 ask.start)이 같은 판단을 써요. */
-export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS, ready = 'ok' }) {
+export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS, ready = 'ok', reason = '' }) {
   if (askAi === false) return { code: 'off', message: '설정에서 AI에게 묻기를 꺼 두었어요.' };
   if (!agent) return { code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' };
-  if (ready === 'check' || ready === 'blocked') return { code: ready === 'blocked' ? 'blocked' : 'needcheck', message: askReadyText(ready, agent.name) };
+  if (ready === 'check' || ready === 'blocked') return { code: ready === 'blocked' ? 'blocked' : 'needcheck', message: askReadyText(ready, agent.name, reason) };
   if (!noticed) return { code: 'notice', message: '처음 묻기 전의 안내를 먼저 확인해 주세요.' };
   if (running >= max) return { code: 'busy', message: '이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.' };
   return null;
@@ -142,10 +142,10 @@ export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS, re
  * runs: 돌고 있는 묻기 표(id → { ac, owner }), owner: 'window' | 'remote:<폰 세션>'(폰 묻기는 시작한 폰만 멈출 수 있고 동시에 1개). 시작하지 못하면 code 가 붙은 Error 를 던져요.
  * @returns {{ id: string, agent: object }}
  */
-export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, ready = 'ok', index, run, screen = null, log = {}, timers = {} }) {
+export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, ready = 'ok', reason = '', index, run, screen = null, log = {}, timers = {} }) {
   const remote = String(owner).startsWith('remote:');
   const running = [...runs.values()].filter((r) => String(r.owner).startsWith('remote:') === remote).length;
-  const gate = askGate({ askAi, agent, noticed, ready, running, max: remote ? ASK_MAX_REMOTE : ASK_MAX_RUNS });
+  const gate = askGate({ askAi, agent, noticed, ready, reason, running, max: remote ? ASK_MAX_REMOTE : ASK_MAX_RUNS });
   if (gate) throw Object.assign(new Error(gate.message), { code: gate.code });
   const id = randomUUID();
   const ac = new AbortController();

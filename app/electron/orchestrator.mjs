@@ -2341,19 +2341,22 @@ export class Orchestrator extends EventEmitter {
   }
 
   /**
-   * AI에게 묻기를 이 에이전트로 해도 되는지: 'ok' | 'check'(이 Mac 의 안전 실행 확인이 필요) | 'blocked'(묻지 않고 도구를 써서 쓰지 않음).
+   * AI에게 묻기를 이 에이전트로 해도 되는지: { ready: 'ok' | 'check'(이 Mac 의 안전 실행 확인이 필요) | 'blocked'(묻지 않고 도구를 쓰거나 안전하게 실행할 수 없어 쓰지 않음), reason: 화면에 보일 까닭 }.
    * Claude·Codex 는 도구를 설정으로 꺼서 늘 'ok'. ACP 는 안전 실행 확인(isolationStatus.askState)을 통과한 것만 'ok' 이고, 알 수 없으면 통과로 보지 않아요.
    */
   async askReady(platform) {
     if (platform !== 'claude' && platform !== 'codex') {
-      if (!isAcpPlatform(platform)) return 'blocked';
-      if (this.isolationSupported?.() === false) return 'blocked'; // 이 Mac 에서는 안전 실행 자체를 못 해요
+      const name = shortAiName(platform) || platformName(platform);
+      if (!isAcpPlatform(platform)) return { ready: 'blocked', reason: '' };
+      if (this.isolationSupported?.() === false) return { ready: 'blocked', reason: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.' }; // 안전 실행 자체를 못 해요
       try {
-        const st = await this.isolation?.askState?.(platform);
-        return st === 'ok' || st === 'blocked' ? st : 'check';
-      } catch { return 'check'; }
+        const st = await this.isolation?.askInfo?.(platform);
+        if (st?.state === 'ok') return { ready: 'ok', reason: '' };
+        if (st?.state === 'blocked') return { ready: 'blocked', reason: String(st.reason || '') };
+        return { ready: 'check', reason: String(st?.reason || '') };
+      } catch { return { ready: 'check', reason: `${name}의 안전 실행 확인이 필요해요.` }; }
     }
-    return 'ok';
+    return { ready: 'ok', reason: '' };
   }
 
   /**
@@ -2364,7 +2367,7 @@ export class Orchestrator extends EventEmitter {
     if (!isAcpPlatform(platform) || !this.runners.acp || !this.localAgentAllowed(platform)) throw friendly('이 Mac에서 이 에이전트를 사용할 수 없어요.');
     mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
     const r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', toolWatch: true, signal });
-    return { text: String(r?.text || ''), toolRuns: Array.isArray(r?.toolRuns) ? r.toolRuns : [] };
+    return { text: String(r?.text || ''), toolRuns: Array.isArray(r?.toolRuns) ? r.toolRuns : [], chatMode: r?.chatMode === true };
   }
 
   /**
@@ -2377,8 +2380,8 @@ export class Orchestrator extends EventEmitter {
     let r;
     if (isAcpPlatform(platform)) {
       if (!this.runners.acp || !this.localAgentAllowed(platform)) throw noagent();
-      const ready = await this.askReady(platform);
-      if (ready !== 'ok') throw Object.assign(friendly(askReadyText(ready, shortAiName(platform) || platformName(platform))), { code: ready === 'blocked' ? 'blocked' : 'needcheck' });
+      const { ready, reason } = await this.askReady(platform);
+      if (ready !== 'ok') throw Object.assign(friendly(askReadyText(ready, shortAiName(platform) || platformName(platform), reason)), { code: ready === 'blocked' ? 'blocked' : 'needcheck' });
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
       try {
         r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, signal });

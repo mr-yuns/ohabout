@@ -59,7 +59,8 @@ test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 서�
   // ACP 에이전트: 만든 곳이 아니라 그 에이전트가 쓰는 AI 서비스, 인터넷 사용을 직접 끌 수 없다는 것도
   const acpNote = askNoticeText({ id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, null);
   assert.match(acpNote, /Gemini CLI가 쓰는 서비스로 보내져/);
-  assert.match(acpNote, /ohabout이 인터넷 사용을 직접 끌 수 없어/);
+  assert.match(acpNote, /ohabout이 인터넷 사용을 직접 끌 수 없어요\. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
+  assert.doesNotMatch(acpNote, /확인한 뒤에만 답해요/, '약속하지 않음');
   assert.match(acpNote, /ohabout 서버로는 가지 않아요/);
   assert.doesNotMatch(acpNote, /만든 곳/);
   const store = new Map();

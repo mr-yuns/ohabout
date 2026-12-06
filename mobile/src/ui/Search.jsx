@@ -138,7 +138,7 @@ export default function Search({ c, onClose, onTab }) {
   const note = state === 'macoff' ? 'Mac이 켜져 있을 때 AI에게 물어볼 수 있어요'
     : state === 'noagent' ? '에이전트를 연결하면 AI에게 물어볼 수 있어요'
       : state === 'check' ? 'Mac에서 안전 실행 확인을 마치면 AI에게 물어볼 수 있어요'
-        : state === 'blocked' ? 'Mac의 기본 에이전트로는 AI에게 물어볼 수 없어요'
+        : state === 'blocked' ? (status?.reason || 'Mac의 기본 에이전트로는 AI에게 물어볼 수 없어요')
           : state === 'update' ? 'Mac 앱을 업데이트하면 AI에게 물어볼 수 있어요' : '';
   const acts = [
     { id: 'newRoom', label: '새 채널 만들기', Ic: Icon.Plus, run: () => c.go('groupPick') },

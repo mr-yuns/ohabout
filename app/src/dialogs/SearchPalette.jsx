@@ -233,7 +233,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label="검색 결과" hidden={picking}>
           {askMode === 'noagent' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">에이전트를 연결하면 AI에게 물어볼 수 있어요</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>에이전트 연결</button></div>}
           {askMode === 'check' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.agent?.name}로 물어보려면 먼저 안전 실행 확인이 필요해요</span><button type="button" className="btn sm" onClick={() => onSafety?.()}>확인하러 가기</button></div>}
-          {askMode === 'blocked' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.agent?.name}는 묻지 않고 인터넷을 쓸 수 있어 AI에게 묻기에 사용하지 않아요</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>기본 에이전트 바꾸기</button></div>}
+          {askMode === 'blocked' && <div className="palette-askno"><Icon.Bot size={16} /><span className="grow">{askStatus?.reason || `${askStatus?.agent?.name}는 묻지 않고 인터넷을 쓸 수 있어 AI에게 묻기에 사용하지 않아요`}</span><button type="button" className="btn sm" onClick={() => onAgents?.()}>기본 에이전트 바꾸기</button></div>}
           {asks.length > 0 && <div className="palette-label">{query ? 'AI에게 묻기' : 'AI에게 이렇게 물어볼 수 있어요'}</div>}
           {asks.map((text, i) => (
             <button key={text} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'ask', text })}>

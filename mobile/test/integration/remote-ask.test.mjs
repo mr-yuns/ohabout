@@ -140,7 +140,7 @@ test('폰이 물으면 Mac 이 내가 볼 수 있는 글만 읽고 답하며, �
   const index = await mac(t);
   await withAskPair({ index }, async ({ mobile, prompts, frames, srv }) => {
     const status = await mobile.ask.status();
-    assert.deepEqual(status, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' }, ready: 'ok' });
+    assert.deepEqual(status, { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' }, ready: 'ok', reason: '' });
     const answer = nextAsk(mobile);
     // 변조된 폰이 질문 말고 다른 값을 함께 보내도(방 번호·건너뛸 방·발췌 글·한도·검사 끄기·도구) Mac 이 걸러 내요
     const started = await mobile.request('ask.start', { question: QUESTION, spaceId: 10, turns: [], roomIds: [3], skip: [1, 2], excerpts: ['폰이 만든 가짜 발췌'], limit: 9999, screen: false, tools: ['Bash'], cwd: '/' });

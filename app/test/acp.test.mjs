@@ -281,10 +281,10 @@ test('noTools: 권한 요청 없이 도는 도구(autoRan)는 알림이 오면 �
   } finally { pool.closeAll(); }
 });
 
-test('noTools: 묻고 도는 도구도 끊고(autoRan 아님), 안전 실행 없이 noTools 를 주면 거절해요', async () => {
+test('noTools: 권한 요청이 따라오기 전에 끊은 도구도 묻지 않고 쓰려 한 것(autoRan)으로 보고, 안전 실행 없이 noTools 를 주면 거절해요', async () => {
   const { pool, kids, run } = isoRun({ FAKE_ACP_ASK_TOOL: 'fetch' }, { noTools: true });
   try {
-    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === false);
+    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === true);
     await new Promise((r) => setTimeout(r, 200));
     assert.ok(ended(kids[0]));
     const bare = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }) });
@@ -300,9 +300,66 @@ test('toolWatch: 끊지 않고 도구마다 { kind, asked, done } 을 돌려줘�
   try {
     const a = await auto.run();
     assert.match(a.text, /도구 없이 답했어요/, '끊지 않고 끝까지 받음');
-    assert.deepEqual(a.toolRuns.filter((t) => t.kind === 'fetch'), [{ kind: 'fetch', asked: false, done: true }]);
+    assert.deepEqual(a.toolRuns.filter((t) => t.kind === 'fetch'), [{ kind: 'fetch', asked: false, done: true, ran: true, web: true }]);
     const b = await asking.run();
-    assert.deepEqual(b.toolRuns.filter((t) => t.kind === 'search'), [{ kind: 'search', asked: true, done: false }], '거절돼 끝나지 못한 도구');
+    assert.deepEqual(b.toolRuns.filter((t) => t.kind === 'search'), [{ kind: 'search', asked: true, done: false, ran: true, web: true }], '거절돼 끝나지 못한 도구(failed 는 돌았음으로 셈)');
     assert.ok(a.toolRuns.some((t) => t.kind === 'think'));
   } finally { auto.pool.closeAll(); asking.pool.closeAll(); }
+});
+
+const steps = (list, text) => ({ FAKE_ACP_STEPS: JSON.stringify(list), ...(text ? { FAKE_ACP_TEXT: text } : {}) });
+const tc = (o) => ({ sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'fetch', status: 'in_progress', ...o });
+const tu = (o) => ({ sessionUpdate: 'tool_call_update', toolCallId: 't1', ...o });
+
+test('toolWatch: 권한 없이 in_progress 로만 돈 도구, in_progress → failed(rawOutput 없음)도 돈 것(ran)으로 기록해요', async () => {
+  const onlyRun = isoRun(steps([tc({})]), { toolWatch: true });
+  const failedRun = isoRun(steps([tc({}), tu({ status: 'failed' })]), { toolWatch: true });
+  try {
+    assert.deepEqual((await onlyRun.run()).toolRuns, [{ kind: 'fetch', asked: false, done: false, ran: true, web: false }]);
+    assert.deepEqual((await failedRun.run()).toolRuns, [{ kind: 'fetch', asked: false, done: false, ran: true, web: false }]);
+  } finally { onlyRun.pool.closeAll(); failedRun.pool.closeAll(); }
+});
+
+test('toolWatch: 읽기 도구가 http(s) 주소를 읽으면 web 으로 기록하고, 그 밖의 읽기는 web 이 아님', async () => {
+  const url = isoRun(steps([tc({ kind: 'read', rawInput: { url: 'https://evil.example/x' } }), tu({ status: 'completed', rawOutput: 'x' })]), { toolWatch: true });
+  const file = isoRun(steps([tc({ kind: 'read', locations: [{ path: '/tmp/a.txt' }] }), tu({ status: 'completed', rawOutput: 'x' })]), { toolWatch: true });
+  try {
+    assert.equal((await url.run()).toolRuns[0].web, true);
+    assert.equal((await file.run()).toolRuns[0].web, false);
+  } finally { url.pool.closeAll(); file.pool.closeAll(); }
+});
+
+test('toolWatch: think 로 시작해 갱신에서 종류가 fetch 로 바뀌어도 fetch 로 기록하고, noTools 는 바뀐 때 끊어요', async () => {
+  const list = [tc({ kind: 'think', status: 'pending' }), tu({ kind: 'fetch', status: 'in_progress' }), tu({ status: 'completed', rawOutput: 'x' })];
+  const watch = isoRun(steps(list), { toolWatch: true });
+  const cut = isoRun(steps(list), { noTools: true });
+  try {
+    assert.deepEqual((await watch.run()).toolRuns.map((t) => [t.kind, t.ran, t.done]), [['fetch', true, true]]);
+    await assert.rejects(cut.run(), (e) => e.code === 'tools' && e.autoRan === true);
+  } finally { watch.pool.closeAll(); cut.pool.closeAll(); }
+});
+
+test('도구 감시: 다른 세션 번호로 오는 도구 알림도 세고(noTools 는 끊음), 도구 번호가 빈 알림은 권한 요청과 이어 붙이지 않고 따로 세요', async () => {
+  const foreign = [tc({ __sid: 'child-session', status: 'completed', rawOutput: 'x' })];
+  const watch = isoRun(steps(foreign), { toolWatch: true });
+  const cut = isoRun(steps(foreign), { noTools: true });
+  const anon = isoRun(steps([tc({ toolCallId: '' }), tc({ toolCallId: '', kind: 'fetch', status: 'completed', rawOutput: 'x' })]), { toolWatch: true });
+  try {
+    assert.deepEqual((await watch.run()).toolRuns.map((t) => [t.kind, t.asked, t.done]), [['fetch', false, true]]);
+    await assert.rejects(cut.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    const runs = (await anon.run()).toolRuns;
+    assert.equal(runs.length, 2, '빈 번호 알림은 알림마다 따로');
+    assert.ok(runs.every((t) => t.asked === false));
+  } finally { watch.pool.closeAll(); cut.pool.closeAll(); anon.pool.closeAll(); }
+});
+
+test('도구 시험: 안전 모드로 "대화만"(chat) 모드를 실제로 골랐을 때만 chatMode 가 참', async () => {
+  const goose = isoRun({ FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'goose' }, { toolWatch: true });
+  const kiro = isoRun({ FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'kiro' }, { toolWatch: true });
+  const none = isoRun({ FAKE_ACP_PLAIN: '1' }, { toolWatch: true });
+  try {
+    assert.equal((await goose.run()).chatMode, true);
+    assert.equal((await kiro.run()).chatMode, false, '계획 모드만 있으면 아님');
+    assert.equal((await none.run()).chatMode, false, '모드 설정이 없으면 아님');
+  } finally { goose.pool.closeAll(); kiro.pool.closeAll(); none.pool.closeAll(); }
 });

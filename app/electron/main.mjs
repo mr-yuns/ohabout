@@ -3923,11 +3923,12 @@ function abortAsks() {
   askRuns.clear();
 }
 // 상태: 화면(ask:status)과 폰(원격 ask.status)이 같은 값을 받아요. noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내),
-// ready: 이 에이전트로 지금 물을 수 있는지('ok') / 안전 실행 확인이 필요한지('check') / 묻지 않고 도구를 써서 쓰지 않는지('blocked'). 에이전트가 없으면 null.
+// ready: 이 에이전트로 지금 물을 수 있는지('ok') / 안전 실행 확인이 필요한지('check') / 쓰지 않는지('blocked'). 에이전트가 없으면 null. reason: 그 까닭(화면·폰이 그대로 보임).
 async function askStatusNow() {
   const p = prefsNow();
   const agent = askAgent();
-  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent, ready: agent ? await orchestrator.askReady(agent.id) : null };
+  const st = agent ? await orchestrator.askReady(agent.id) : null;
+  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent, ready: st ? st.ready : null, reason: st ? st.reason : '' };
 }
 handle('ask:status', async () => {
   needUser();
@@ -3938,10 +3939,10 @@ handle('ask:status', async () => {
 async function startAsk(req, { emit, owner }) {
   const prefs = prefsNow();
   const agent = askAgent();
-  const ready = agent ? await orchestrator.askReady(agent.id) : null;
+  const st = agent ? await orchestrator.askReady(agent.id) : null;
   // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
   const screen = (text) => { const out = orchestrator.screenOut(text); return out.withheld ? null : out.text; };
-  return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === agent.id, agent, ready, index: search, screen,
+  return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === agent.id, agent, ready: st?.ready ?? null, reason: st?.reason || '', index: search, screen,
     run: (o) => orchestrator.runAsk(agent.id, o), log: appLog });
 }
 handle('ask:start', async (e, raw) => {
@@ -3967,6 +3968,17 @@ handle('ask:stop', (rawId) => {
 });
 // 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태): 대화 플랫폼마다 확인함·확인 전·다시 확인 필요·실패·설치 안 됨. [안전 실행 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요.
 handle('isolation:list', async () => ({ supported: isolationSupported(), rows: await isolationStatus.list() }));
+// 실제 묻기에서 막힌 에이전트(도구를 쓰려 함)의 막힘을 사람이 직접 풂: 주 창에서 방금 실제로 누른 입력만, 풀면 도구 시험 결과가 지워져 다시 확인해야 써요.
+handle('isolation:unblock', async (e, rawId) => {
+  needUser();
+  if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 눌러 주세요.');
+  const id = typeof rawId === 'string' && CHAT_PLATFORM_IDS.includes(rawId) ? rawId : null;
+  if (!id) throw new Error('알 수 없는 플랫폼이에요.');
+  const released = isolationStatus.releaseBlock(id);
+  appLog.info('isolation', `묻기 막힘 풀기: ${id} ${released ? '풀었어요' : '막혀 있지 않았어요'}`);
+  send('isolation:changed', { rows: await isolationStatus.list() });
+  return { released };
+}, { sender: true });
 handle('isolation:check', async (e, rawId) => {
   needUser();
   const id = typeof rawId === 'string' && CHAT_PLATFORM_IDS.includes(rawId) ? rawId : null;
