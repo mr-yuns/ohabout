@@ -12,6 +12,9 @@ import { promisify } from 'node:util';
 import { createRoomServer } from '../../server/src/server.js';
 import { createHash } from 'node:crypto';
 import { NOW, SESSIONS, claudeTranscript, codexTurns } from './shotWorld.mjs';
+import { kiroRows } from './shotParts.mjs';
+import { normSessionId } from '../electron/soloScope.mjs';
+import { pathToFileURL } from 'node:url';
 
 // 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
 const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
@@ -52,7 +55,12 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
     // cwd '~' 는 홈 폴더(촬영 홈 = root), '/Volumes/…' 는 없는 디스크(잠긴 폴더)로 둠. 그 밖에는 root/work/<이름> 을 만듦
     const folderOf = (cwd) => (cwd === '~' ? root : cwd.startsWith('/Volumes/') ? cwd : join(root, 'work', cwd.split('/').pop()));
     const list = (sessions ? SESSIONS : []).map((x) => ({ ...x, cwd: folderOf(x.cwd) }));
-    for (const x of list) if (!x.cwd.startsWith('/Volumes/')) await mkdir(x.cwd, { recursive: true });
+    for (const x of list) {
+      if (x.cwd.startsWith('/Volumes/')) continue;
+      await mkdir(x.cwd, { recursive: true });
+      // 작업 화면 머리 줄의 가지 이름(.git/HEAD 만 읽음): real-shop 은 fix/cart-total, 그 밖은 main
+      if (x.cwd !== root) { await mkdir(join(x.cwd, '.git'), { recursive: true }); await writeFile(join(x.cwd, '.git', 'HEAD'), `ref: refs/heads/${x.cwd.endsWith('/real-shop') ? 'fix/cart-total' : 'main'}\n`); }
+    }
     const ids = { claude: 0, codex: 0 };
     const idOf = (x) => (x.ai === 'claude' ? `00000000-0000-4000-8000-0000000001${String(++ids.claude).padStart(2, '0')}` : `00000000-0000-4000-8000-0000000002${String(++ids.codex).padStart(2, '0')}`);
     for (const x of list) if (x.ai === 'claude' || x.ai === 'codex') x.id = idOf(x);
@@ -72,6 +80,8 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     await writeFile(join(root, 'ai.mjs'), `export async function run(o) {
   const p = String(o.prompt || '');
   const hold = (ask) => new Promise((resolve) => { const done = () => resolve({ text: '', sessionId: o.sessionId, threadId: o.threadId }); ask().then(done, done); o.signal?.addEventListener?.('abort', done); });
+  if (p.includes('\u2064')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).workLive(o.onPart); await new Promise((r) => o.signal?.addEventListener?.('abort', r)); });
+  if (p.includes('\u2063')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).cartLive(o.onPart); return o.askApproval({ ai: o.ai || 'codex', tool: 'Bash', input: { command: 'npm test -- cart', description: '시험 실행' }, rule: { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', dests: ['session', 'localSettings', 'userSettings'], dest: 'session' }, onRule() {}, signal: o.signal }); });
   if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
   // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.
@@ -104,6 +114,17 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     // 앱은 서버 주소 대신 서버가 주는 고유 번호(meta server_id)로 범위를 나눠요(serverScope.mjs 의 "ohabout-server:<번호>")
     const serverId = h.server.db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get()?.value;
     const key = createHash('sha1').update(serverId ? `ohabout-server:${serverId}` : String(h.serverUrl)).digest('hex').slice(0, 10);
+    // 작업 화면 촬영용 Kiro 작업: ACP 는 ohabout 이 남긴 기록(agent-chats)을 읽어 보이므로 그 파일을 미리 씀
+    // ACP 에이전트가 알려 준 설정 목록(Kiro 의 모드): 입력칸 도구 줄의 [기본값 ▾] 칩
+    await writeFile(join(root, client, 'acp-settings.json'), JSON.stringify({ kiro: { at: NOW, settings: [{ id: 'mode', name: '모드', via: 'mode', category: 'mode', current: '', options: [{ value: 'default', name: '기본값' }, { value: 'plan', name: '계획' }] }] } }));
+    const kiro = (h.shotSessions || []).find((x) => x.ai === 'kiro' && x.title === '배포 스크립트에 롤백 단계 넣기');
+    if (kiro) {
+      const id = kiro.id || Object.keys(sessions).find((k) => sessions[k].name === kiro.title)?.split(':').pop();
+      const chats = join(root, client, 'agent-chats');
+      await mkdir(chats, { recursive: true });
+      const rows = kiroRows(NOW - kiro.ago * 60e3);
+      await writeFile(join(chats, `${createHash('sha256').update(`kiro:${normSessionId(String(id))}`).digest('hex').slice(0, 32)}.jsonl`), rows.map((r, i) => JSON.stringify({ n: Date.now() * 1000 + i, ...r })).join('\n') + '\n');
+    }
     await writeFile(join(dir, `${key}-${Number(userId)}.json`), JSON.stringify({ sessions, folders: folders.slice(0, 8), okFolders: folders, seq: 0, archived }));
   };
 

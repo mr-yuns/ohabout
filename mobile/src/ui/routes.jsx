@@ -15,6 +15,7 @@ import { SoloChat } from './HomeAi.jsx';
 import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
 import { WorkspaceScreen } from './WorkspaceScreen.jsx';
+import { ApprovalsScreen } from './Approvals.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
 import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
 import { svcEnabled } from './serviceBots.js';
@@ -34,6 +35,7 @@ export const ROUTES = {
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
+  approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
   room: (p, c) => (
     <RoomScreen

@@ -96,7 +96,7 @@ export function TaskRow({ row: r, onOpen, enter = null }) {
   const folder = folderName(r.cwd);
   const name = r.name || '이름 없는 작업';
   const when = shortWhen(r.at);
-  const platformLabel = r.model || aiName(r.ai);
+  const platformLabel = String(r.model || aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, ''); // 줄에는 짧은 이름(Claude · Codex · Kiro …)
   const label = [name, platformLabel, folder, when, r.busy && '진행 중', r.unread && '새 답변', r.pinned && '고정됨', r.locked && '잠김'].filter(Boolean).join(', ');
   return <li className={enter?.className} style={enter?.style}>
     <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} onClick={() => { haptic('tap'); onOpen(r); }}>
@@ -114,7 +114,7 @@ const SEG_PREF = 'agentSeg';
 // segReq: 알림을 눌러 온 칸 바꾸기({ seg, n }, MobileApp tabReq)
 const noSub = () => () => {};
 const noSnap = () => null;
-export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, segReq = null }) {
+export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null }) {
   const [seg, setSegState] = useState(() => (segReq?.seg === 'svc' || room.prefs?.get(SEG_PREF) === 'svc' ? 'svc' : 'tasks'));
   const setSeg = (v) => { setSegState(v); room.prefs?.set(SEG_PREF, v); };
   useEffect(() => { if (segReq?.seg) { setSegState(segReq.seg); room.prefs?.set(SEG_PREF, segReq.seg); } }, [segReq, room]);
@@ -280,7 +280,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
             {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
             <ul>{visibleApprovals.slice(0, 1).map((a) => (
               <li key={a.id}>
-                <button type="button" className="task-approval" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
+                <button type="button" className="task-approval" onClick={() => { haptic('tap'); if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(a.id); }}>
                   <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
                   <span className="task-text"><strong>{`${aiName(a.ai)}가 승인을 기다려요${a.roomTitle ? ` · ‘${approvalWhere(a, rooms)}’` : ''}`}</strong><small>{`승인 대기 ${visibleApprovals.length}건`}</small></span>
                   <Remain expiresAt={a.expiresAt} />

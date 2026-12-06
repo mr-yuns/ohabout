@@ -288,7 +288,7 @@
 .solo-head .room-tools .private-note { color: var(--muted); display: inline-flex; }
 
 /* 에이전트 대화 입력칸은 채팅 입력칸(.dock)과 같은 너비·자리(기록 열 --ai-column 은 그대로) */
-.solo-body .solo-chat .ai-composer-wrap { max-width: calc(var(--col) + 48px); }
+.solo-body .solo-chat .ai-composer-wrap { max-width: calc(var(--ai-column) + 2 * var(--cmp-gutter)); } /* 기록 열(700)과 같은 폭 */
 
 /* ---------- 메시지 ---------- */
 /* 날짜 구분: 가운데 알약. 새 메시지 경계: 양쪽 강조색 선 */
@@ -528,3 +528,11 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 /* ---------- 막대의 테마 창 ---------- 밝게·어둡게 고르기 아래 "Mac 설정을 따르기" 체크 한 줄 */
 .theme-pop-follow { display: flex; align-items: center; gap: 8px; padding: 8px 10px 2px; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
 .theme-pop-follow input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+
+/* 에이전트 작업 화면의 답 글: 글 칸 사이 8px, 목록 들여쓰기 20px, 줄 높이 1.62 */
+.solo-chat .ai-log-inner { --paragraph-gap: 8px; --section-gap: 8px; --item-gap: 0px; }
+.solo-chat .ai-text.chat-prose { line-height: 1.62; }
+.solo-chat .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 20px; }
+.solo-chat .ai-text.chat-prose li { padding-inline-start: 0; }
+.solo-chat .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: 0; padding-top: 0; border-top: 0; }
+.solo-chat .ai-text code { font: 12px var(--mono); background: var(--chip); color: inherit; padding: 1px 5px; border-radius: var(--r-key); }

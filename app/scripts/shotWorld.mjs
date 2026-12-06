@@ -497,28 +497,14 @@ export function claudeTranscript(session, sid) {
       claudeAsk(sid, 3, [{ type: 'text', text: '체크리스트 초안을 정리했어요. 롤백 담당은 박서준 님으로 적고, 결제 회귀 시험은 통과로 표시했어요.' }], ago + 5),
     ];
   }
-  if (session.title === '결제 모듈 캐시 비우는 순서 정리') {
-    const edit = (id, file, from, to) => ({ type: 'tool_use', id, name: 'Edit', input: { file_path: file, old_string: from, new_string: to } });
-    return [
-      claudeUser(sid, 1, '결제 모듈에서 캐시를 비우는 순서가 꼬여 있어요. 승인 → 정산 → 알림 순서로 정리하고 시험도 돌려 줘.', ago + 30),
-      claudeAsk(sid, 1, [{ type: 'thinking', thinking: '캐시를 지우는 곳이 세 군데라 순서를 먼저 확인해야 해요.' }, { type: 'tool_use', id: 'c1', name: 'Read', input: { file_path: 'src/payment/cache.js' } }, { type: 'tool_use', id: 'c2', name: 'Read', input: { file_path: 'src/payment/settle.js' } }], ago + 28),
-      claudeResult(sid, 1, 'c1', 'export function clear() {}', ago + 28),
-      claudeResult(sid, 2, 'c2', 'export function settle() {}', ago + 28),
-      claudeAsk(sid, 2, [{ type: 'tool_use', id: 'c3', name: 'Bash', input: { command: 'npm test -- payment', description: '결제 시험 실행' } }], ago + 26),
-      { ...claudeResult(sid, 3, 'c3', 'FAIL payment/cache.test.js\n  expected clear() before settle()', ago + 26), toolUseResult: { is_error: true } },
-      claudeAsk(sid, 3, [edit('c4', 'src/payment/cache.js', 'clear();\nsettle();', 'settle();\nclear();'), edit('c5', 'src/payment/settle.js', 'notify();', 'clear();\nnotify();'), { type: 'tool_use', id: 'c6', name: 'Bash', input: { command: 'npm test -- payment', description: '결제 시험 다시 실행' } }], ago + 24),
-      claudeResult(sid, 4, 'c4', 'The file has been updated.', ago + 24),
-      claudeResult(sid, 5, 'c5', 'The file has been updated.', ago + 24),
-      claudeResult(sid, 6, 'c6', 'PASS payment/cache.test.js', ago + 23),
-      claudeAsk(sid, 4, [{ type: 'text', text: '캐시를 비우는 순서를 승인 → 정산 → 알림으로 맞췄어요.\n\n- `settle()` 앞에서 비우던 것을 뒤로 옮겼어요.\n- 알림을 보내기 직전에 한 번 더 비워요.\n- 처음 시험은 순서 때문에 실패했고, 고친 뒤 통과했어요.' }], ago + 22),
-    ];
-  }
+  if (session.title === '결제 모듈 캐시 비우는 순서 정리') return []; // 일하는 중 모습은 촬영 중에 보낸 요청으로 그려요(ui-shot SEED)
   return [
     claudeUser(sid, 1, ask, ago + 4),
     claudeAsk(sid, 1, [{ type: 'text', text: `${session.title}을(를) 확인했어요. 바꿀 곳과 이유를 짧게 정리해 두었어요.` }], ago + 3),
   ];
 }
 export function codexTurns(session) {
+  if (session.title === 'cart.js 의 total 계산을 수량 기준으로 고치기') return []; // 요청은 촬영 중에 보내서 실행 중 모습(승인 대기)을 그려요
   const started = Math.floor((NOW - (session.ago + 4) * 60e3) / 1000);
   return [{ id: 'turn-1', status: 'completed', startedAt: started, items: [
     { type: 'userMessage', id: 'u1', content: [{ type: 'text', text: session.ask || `${session.title}을(를) 정리해 줘`, text_elements: [] }] },

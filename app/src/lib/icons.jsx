@@ -59,6 +59,8 @@ export const Icon = {
   ChevronUp: (p) => <I sw={1.8} {...p} d="M6 15l6-6 6 6" />,
   Right: (p) => <I sw={1.8} {...p} d="M9 6l6 6-6 6" />,
   // 펼침 꺾쇠: 접힘(→)과 펼침(↓)을 같은 아이콘을 돌려서 보여 줍니다(motion.css 의 .chev).
+  Bulb: (p) => <I sw={1.7} {...p} d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z" />,
+  List: (p) => <I sw={1.7} {...p} d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
   Chevron: ({ open, className = '', ...p }) => <I sw={1.8} {...p} className={`chev${open ? ' open' : ''} ${className}`.trim()} d="M9 6l6 6-6 6" />,
   Left: (p) => <I sw={1.8} {...p} d="M15 6l-6 6 6 6" />,
   Question: (p) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="M9.6 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.2.9-1.2 1.7M12 16.6h.01" /></I>,

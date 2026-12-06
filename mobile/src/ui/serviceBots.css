@@ -186,3 +186,18 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .home-svc-icon.warn { background: var(--warn-bg, rgba(255, 170, 0, .16)); color: var(--warn-ink, var(--sub)); }
 .home-svc-icon.bad { color: var(--danger, #c9432b); }
 .home-svc-line .svc-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-sm); }
+
+/* 나눔 [작업 | 서비스 봇 N]의 개수 배지와 "내 확인 필요" 카드: 면 카드 + 테두리, 질문은 보통 굵기, 단추 42px */
+.svc-seg-n { background: var(--warn-bg); color: var(--warn-ink); min-width: 18px; height: 18px; font-size: 11.5px; }
+.svc-ask { padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card, none); }
+.svc-ask.gray { background: var(--panel, var(--grouped)); box-shadow: none; }
+.svc-ask-open { padding: 14px 16px 10px; }
+.svc-ask-head b { font-weight: 500; font-size: 14.5px; }
+.svc-ask-q { font-size: 15.5px; font-weight: 400; line-height: 1.45; }
+.svc-ask-q code { font-size: 13.5px; background: var(--chip); color: var(--ink); font-weight: 400; padding: 1px 6px; border-radius: 6px; }
+.svc-ask-sub { font-size: 13px; }
+.svc-ask-btns { margin: 0; padding: 0 16px 14px; }
+.svc-ask-btns .btn { height: 42px; font-size: 15px; }
+.svc-ask-btns .btn:not(.primary) { background: var(--chip); }
+.svc-ask-mac { margin: 0; padding: 4px 16px 14px; font-size: 13px; }
+.svc-ask-icon { width: 26px; height: 26px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-ink); }

@@ -18,7 +18,7 @@ import { Markdown } from '../lib/markdown.jsx';
 export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false }) {
   return (
     <span className="rule-choice">
-      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />다시 묻지 않기 · {rule.label}</label>
+      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />다시 묻지 않기 · {/^\w+\(.*\)$/.test(rule.raw || '') ? <code>{rule.raw}</code> : rule.label}</label>
       {on && rule.dests?.length > 0 && (
         <Select size="sm" className="rule-dest" aria-label="저장할 곳" value={dest || rule.dest} disabled={disabled} onChange={onDest} options={rule.dests.map((d) => ({ value: d, label: DEST_LABEL[d] || d }))} />
       )}
@@ -30,7 +30,7 @@ export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false 
  * 계속 승인 글은 엔진마다 다릅니다(req.rememberLabel: MCP 도구는 입력이 달라도 그 도구를 이 세션 동안 허용). 규칙만 있고 계속 승인 글이 없으면 규칙만 보입니다(예전과 같음).
  */
 export function RememberChoice({ req, remember, onRemember, rule, dest, onRule, onDest, tip }) {
-  const box = !req.outside && !req.noRemember && (!req.rule || !!req.rememberLabel);
+  const box = !req.outside && !req.noRemember;
   return (
     <>
       {req.rule && <RuleChoice rule={req.rule} on={rule} dest={dest} onToggle={onRule} onDest={onDest} disabled={req.truncated} />}

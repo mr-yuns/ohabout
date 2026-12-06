@@ -61,7 +61,8 @@ const SEED = `(async () => {
         const key = (n) => rows.find((r) => r.name === n)?.key;
         const send = (n, t) => { const k = key(n); if (k) window.room.soloChat(k, t, [], {}).catch((e) => { out['sendError:' + n] = String(e.message || e); }); };
         if (${!opt.world}) {
-          send('cart.js 의 total 계산을 수량 기준으로 고치기', '[승인] 명령 실행');
+          send('cart.js 의 total 계산을 수량 기준으로 고치기', 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.\u2063');
+          send('결제 모듈 캐시 비우는 순서 정리', '결제 모듈에서 캐시를 비우는 순서가 꼬여서 가끔 이전 가격이 보여요. 순서를 정리해 줘.\u2064');
           send('주문 내역 CSV 내보내기 추가', '[승인] 파일 수정');
           send('알림 설정 화면 개편 계획', '[질문] 접근성');
         }
@@ -124,6 +125,9 @@ try {
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   // --env KEY=VAL,KEY=VAL: 앱 프로세스에 더 넘길 환경 값(예: ROOM_FAKE_ASK=hang 지어낸 에이전트가 답하지 않고 기다림)
   const shotHome = realpathSync(h.root);
+  // 서비스 봇이 Codex 로 일하려면 봇 전용 Codex 홈에 옮길 로그인 파일(~/.codex/auth.json)이 있어야 해요(지어낸 값, 실제 로그인이 아님)
+  await mkdir(join(shotHome, '.codex'), { recursive: true });
+  await writeFile(join(shotHome, '.codex', 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: 'shot', access_token: 'shot', refresh_token: 'shot' } }));
   const extraEnv = { HOME: shotHome, CFFIXED_USER_HOME: shotHome, ROOM_TEST_PICK_FOLDER: shotHome + '/work/real-shop', // HOME 도 촬영 폴더로: 경로가 시안처럼 ~/work/real-shop 으로 줄어 보여요
     ...Object.fromEntries(String(opt.env || '').split(',').filter(Boolean).map((kv) => kv.split('='))) };
   const ui = await h.openClient('main', { fillMode: 'replace', firstLine: true, cdpTimeout: 60000, extraEnv });
