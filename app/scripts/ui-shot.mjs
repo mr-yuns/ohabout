@@ -106,6 +106,7 @@ const steps = async (ui, list) => {
     else if (step.key) await ui.key(step.key, step.key.length === 1 ? 'Key' + step.key.toUpperCase() : step.key, { Escape: 27, Enter: 13, Tab: 9 }[step.key] || 0);
     else if (step.eval) { const value = await ui.read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), "=>", JSON.stringify(value)); }
     else if (step.has) await ui.has(step.has);
+    else if (step.serverDown) h.server.close(); // 연결 띠 촬영: 서버를 끊음(그 뒤 장면은 같은 서버를 못 씀, 맨 마지막 장면에서만)
     else if (step.wait) await delay(step.wait);
     else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
     await delay(SETTLE);

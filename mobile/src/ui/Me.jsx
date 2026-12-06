@@ -604,13 +604,13 @@ export function DevicesPage({ room, toast, onBack }) {
         <Section title="로그인한 기기" footer="모르는 기기가 있으면 로그인을 끝내고 비밀번호를 바꿔 주세요.">
           {list.map((d) => (
             <div key={d.id} className="note-row">
-              <span className={`kind-icon ${d.client === 'mobile' ? 'accent' : 'gray'}`} aria-hidden="true">{d.client === 'mobile' ? <Icon.Phone size={18} /> : <Icon.Laptop size={18} />}</span>
+              <span className="kind-icon gray" aria-hidden="true">{d.client === 'mobile' ? <Icon.Phone size={18} /> : <Icon.Laptop size={18} />}</span>
               <span className="note-text">
                 <span className="note-title">{d.device || (d.client === 'mobile' ? '폰' : 'Mac')}{d.current ? <span className="chip-now">이 기기</span> : null}</span>
                 <span className="note-sub">{d.client === 'mobile' ? '폰 앱' : 'Mac 앱'} · 마지막 사용 {shortWhen(d.lastSeen)}{d.push ? ' · 알림 등록' : ''}</span>
                 <span className="note-sub">{shortWhen(d.expiresAt)}까지 로그인</span>
               </span>
-              {!d.current ? <Busy className="btn small danger" onClick={() => end(d)} onError={(e) => toast(errorText(e), 'bad')}>끝내기</Busy> : null}
+              {!d.current ? <Busy className="btn small" onClick={() => end(d)} onError={(e) => toast(errorText(e), 'bad')}>끝내기</Busy> : null}
             </div>
           ))}
         </Section>

@@ -8,3 +8,10 @@
 .section-body > :is(.nav-row, .switch-row, .profile-card) + :is(.nav-row, .switch-row)::before { left: 54px; }
 .profile-name { font-size: 19px; }
 .profile-sub { font-size: 14px; }
+
+/* 설정 안쪽 화면(탭 첫 화면 제외): 제목 줄 아래 첫 묶음이 시안처럼 조금 더 내려오고, 묶음 제목과 카드 사이가 약간 넓어요. */
+.screen:not(.tab-screen) > .scroll.grouped > .section:first-child, .screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 22px; }
+.screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 0; }
+.screen:not(.tab-screen) > .scroll.grouped .section-title { padding-bottom: 10px; }
+.screen:not(.tab-screen) .profile-hero { padding-top: 0; margin-top: 4px; }
+.screen:not(.tab-screen) .account-card .form-card { gap: .55rem; }

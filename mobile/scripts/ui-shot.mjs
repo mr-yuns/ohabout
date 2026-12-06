@@ -227,7 +227,7 @@ try {
     await call('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' });
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
     // 기기 안전 영역 흉내(노치·홈 막대): headless 는 0 이라 실제 폰과 머리줄·아래 탭 자리가 달라 보임
-    await call('Runtime.evaluate', { expression: "document.documentElement.style.setProperty('--safe-area-inset-top', '47px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '21px');" });
+    await call('Runtime.evaluate', { expression: "document.documentElement.style.setProperty('--safe-area-inset-top', '59px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '34px');" });
   };
   await emulate([390, 844], 'light');
 
@@ -343,7 +343,7 @@ const steps = async (list) => {
   for (const scene of picked) {
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
-    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '47px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '21px')"); await delay(SETTLE); }
+    if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '59px'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '34px')"); await delay(SETTLE); }
     try { await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
