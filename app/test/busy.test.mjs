@@ -100,7 +100,7 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
   assert.match(hook, /if \(shown\) \{ e\?\.preventDefault\?\.\(\); return; \}/, '보이는 동안(최소 시간 포함)에는 눌러도 부르지 않음');
   assert.match(hook, /busyLeft\(since\.current, Date\.now\(\)\)/, '밖에서 넘긴 busy 도 최소 시간 동안 보임');
   // 확인 창의 승인도 처리 중 표시
-  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel\}<\/BusyButton>/);
+  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel\}\{keys && <Kbd keys="⌘↵" \/>\}<\/BusyButton>/);
   // CSS(2026-11 불러오기 표시 통일): 옛 도는 모양(.icon-btn.busy.spin svg·.part-spin·.btn-spin)을 지우고 loading.css 의 .spin 하나만 써요.
   // 움직임 줄이기에서도 스피너는 돌고('일하는 중'이라는 정보), 처리 중 단추만 흐려져요. 아이콘·링크 단추도 막히면 흐림.
   const css = read('styles.css');
