@@ -127,7 +127,7 @@ export function PickList({ people, query, onQuery, favorites, user, mode, picked
         {users && !favRows.length && !others.length ? (
           lookupPending ? <p className="hint loading-line" role="status"><LoadingLine active text="이메일로 찾는 중" /></p>
             : lookupProblem ? <ErrorState text={lookupProblem} onRetry={retryLookup} />
-              : <Empty icon="People" title={query.trim() ? '찾는 사람이 없어요' : '함께할 수 있는 사람이 없어요'}>{query.trim() ? `‘${query.trim()}’ 이(가) 들어간 이름·직함·이메일이 없어요.` : '다른 회사 사람은 이메일 주소 전체로 찾아 보세요.'}</Empty>
+              : <Empty icon="People" title={query.trim() ? '찾는 사람이 없어요' : '함께할 수 있는 사람이 없어요'}>{query.trim() ? `‘${query.trim()}’ 이(가) 들어간 이름·직함·이메일이 없어요.` : '선택한 워크스페이스의 구성원만 보여요.'}</Empty>
         ) : null}
         {favRows.length ? <h2 className="list-head fav-head"><Icon.Star size={13} filled /> <span>즐겨찾기</span><b>{favRows.length}</b></h2> : null}
         {favRows.length ? <ul className="rows pick-rows">{favRows.map(row)}</ul> : null}
@@ -135,7 +135,7 @@ export function PickList({ people, query, onQuery, favorites, user, mode, picked
         {others.length && single && !favRows.length ? (
           <div className="pick-card"><h2 className="pick-card-head"><span>함께할 수 있는 사람</span><b>{others.length}</b></h2><ul className="rows pick-rows">{others.map(row)}</ul></div>
         ) : others.length ? <ul className="rows pick-rows">{others.map(row)}</ul> : null}
-        {single && others.length && !favRows.length ? <p className="pick-card-note">다른 회사 사람은 이메일 주소 전체로 찾아 보세요.</p> : null}
+        {single && others.length && !favRows.length ? <p className="pick-card-note">선택한 워크스페이스의 구성원만 보여요.</p> : null}
       </div>
     </>
   );

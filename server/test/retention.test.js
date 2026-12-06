@@ -148,7 +148,9 @@ test('글쓴이가 지운 글은 본문과 첨부가 서버에서 지워짐(남�
 
 test('구성원이 없는 보관된 방: 서버를 다시 켜도 내용이 남고, 다시 열면 풀림', async () => {
   // 혼자 쓰던 방의 주인이 팀 공간에서 빠지면 방이 구성원 0명으로 보관됩니다. 예전에는 받을 사람이 없어 시작 때 내용을 비웠습니다.
-  const space = (await call('POST', '/api/spaces', { name: '보관 공간' }, P.c.token)).space.id;
+  // 공개 메일 사람과 함께 쓰는 공간이라 여러 회사 프로젝트로 만듭니다(회사 워크스페이스에는 같은 회사 사람만 들어감).
+  const everyone = (await call('GET', '/api/spaces', null, P.c.token)).spaces.find((x) => x.isDefault).id;
+  const space = (await call('POST', '/api/spaces', { name: '보관 공간', parentId: everyone, project: true }, P.c.token)).space.id;
   await rawCall('GET', `/api/users?q=${encodeURIComponent('b@gmail.com')}`, undefined, P.c.token);
   const addedB = await rawCall('POST', `/api/spaces/${space}/members`, { userId: P.b.id }, P.c.token);
   assert.equal(addedB.status, 200, JSON.stringify(addedB));

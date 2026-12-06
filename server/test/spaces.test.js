@@ -337,9 +337,11 @@ test('공간 관리자 권한: 구성원 넣기·빼기, 관리자 지정·해�
   assert.equal((await spaces(T.pub)).find((s) => s.id === S.team).canManage, true);
   const cands = (await call('GET', `/api/spaces/${S.team}/candidates?q=`, null, T.back)).users.map((u) => u.id);
   assert.ok(!cands.includes(ID.pub) && !cands.includes(ID.back));
-  // 공간 관리자가 된 구성원은 구성원을 넣고 뺄 수 있음(전체 워크스페이스의 사람은 회사와 상관없이 모두 넣을 수 있음)
-  assert.equal((await call('POST', `/api/spaces/${S.team}/members`, { userId: ID.out }, T.pub)).status, 200);
-  assert.equal((await call('DELETE', `/api/spaces/${S.team}/members/${ID.out}`, null, T.pub)).ok, true);
+  // 공간 관리자가 된 구성원은 같은 회사 사람을 넣고 뺄 수 있음. 회사 워크스페이스에는 다른 회사 사람을 넣을 수 없음
+  assert.equal((await call('POST', `/api/spaces/${S.team}/members`, { userId: ID.out }, T.pub)).error.code, 'org_space_member');
+  assert.equal((await call('POST', `/api/spaces/${S.team}/members`, { userId: ID.fresh }, T.pub)).status, 200);
+  assert.equal((await call('DELETE', `/api/spaces/${S.team}/members/${ID.fresh}`, null, T.pub)).ok, true);
+  assert.ok(!(await call('GET', `/api/spaces/${S.team}/candidates?q=`, null, T.back)).users.some((u) => u.id === ID.out), '후보에도 다른 회사 사람은 없음');
   assert.equal((await call('PATCH', `/api/spaces/${S.team}`, { name: '플랫폼 1팀', description: '고친 설명' }, T.back)).space.name, '플랫폼 1팀');
   assert.equal((await spaces(T.pub)).find((s) => s.id === S.team).description, '고친 설명');
   // 공간을 지우는 것은 서버 관리자만

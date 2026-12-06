@@ -484,7 +484,7 @@ CREATE TABLE IF NOT EXISTS signup_code_log (
 );
 CREATE INDEX IF NOT EXISTS signup_code_log_email ON signup_code_log(email_key, at);
 CREATE INDEX IF NOT EXISTS signup_code_log_ip ON signup_code_log(ip, at);
--- 메일 주소 전체로 찾은 다른 회사 사람(사람 찾기). 찾은 사람(user_id)이 찾은 상대(target_id)를 한동안 1:1 대화·초대·사진으로 볼 수 있게 둡니다.
+-- 메일 주소 전체로 찾은 사람(spaceId 없이 찾는 옛 앱의 사람 찾기). 찾은 사람(user_id)이 찾은 상대(target_id)를 한동안 1:1 대화·초대·사진으로 볼 수 있게 둡니다.
 CREATE TABLE IF NOT EXISTS user_lookups (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   target_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

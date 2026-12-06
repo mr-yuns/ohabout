@@ -306,7 +306,9 @@ test('참여자가 빠짐: 다음 글부터 새 열쇠(번호 +1)를 쓰고, 빠
 
 test('팀 공간: 만든 앱이 공간 열쇠를 만들고, 넣을 때 건네주고, 구성원이 빠지면 공간 열쇠와 그 사람이 있던 방의 방 열쇠를 바꿈', async () => {
   const { admin, back, pub } = P;
-  const space = (await viaApp(admin, 'POST', '/api/spaces', { name: '기획팀' })).space;
+  // 공개 메일 사람도 함께 쓰는 공간이라 여러 회사 프로젝트로 만듦(회사 워크스페이스에는 같은 회사 사람만 들어감)
+  const everyone = (await admin.api('GET', '/api/spaces')).spaces.find((s) => s.isDefault).id;
+  const space = (await viaApp(admin, 'POST', '/api/spaces', { name: '기획팀', parentId: everyone, project: true })).space;
   assert.equal(admin.vault.spaceKeys.get(space.id).size, 1);
   for (const p of [back, pub]) {
     await viaApp(admin, 'POST', `/api/spaces/${space.id}/members`, { userId: p.user.id });

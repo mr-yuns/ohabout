@@ -1379,10 +1379,17 @@ export function createRoomServer({
     spaceRoomsOfUser: db.prepare('SELECT r.* FROM rooms r JOIN members m ON m.room_id = r.id AND m.user_id = ? WHERE r.space_id = ?'),
     sharedSpace: db.prepare(`SELECT 1 AS x FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
       WHERE a.user_id = ? AND b.user_id = ? AND s.deleted_at IS NULL LIMIT 1`),
+    // 팀 공간(전체 워크스페이스 제외)이나 방을 함께 쓰는지, 메일 주소 전체로 찾았는지(holder 가 requester 를): 전체 워크스페이스 열쇠 요청을 받을 사람을 정할 때 씁니다.
+    sharedTeam: db.prepare(`SELECT 1 AS x FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
+      WHERE a.user_id = ? AND b.user_id = ? AND s.is_default = 0 AND s.deleted_at IS NULL
+      UNION SELECT 1 FROM members a JOIN members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id JOIN spaces s ON s.id = r.space_id
+      WHERE a.user_id = ? AND b.user_id = ? AND s.deleted_at IS NULL
+      UNION SELECT 1 FROM user_lookups WHERE user_id = ? AND target_id = ? AND at > ? LIMIT 1`),
     spaceUsers: db.prepare(`SELECT u.* FROM users u JOIN space_members sm ON sm.user_id = u.id AND sm.space_id = ?
-      WHERE u.status = 'active' AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?) ORDER BY u.name LIMIT ?`),
-    spaceCandidates: db.prepare(`SELECT u.* FROM users u WHERE u.status = 'active' AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?)
-      AND NOT EXISTS (SELECT 1 FROM space_members sm WHERE sm.space_id = ? AND sm.user_id = u.id) ORDER BY u.name LIMIT 50`),
+      WHERE u.status = 'active' AND u.bot_room IS NULL AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?) ORDER BY u.name LIMIT ?`),
+    // 회사 워크스페이스(org 가 있는 공간)는 그 회사 사람만 넣을 수 있어 org 를 주면 그 회사 사람만 찾습니다(빈 값이면 모두).
+    spaceCandidates: db.prepare(`SELECT u.* FROM users u WHERE u.status = 'active' AND u.bot_room IS NULL AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?)
+      AND (? = '' OR ${DOMAIN_SQL} = ?) AND NOT EXISTS (SELECT 1 FROM space_members sm WHERE sm.space_id = ? AND sm.user_id = u.id) ORDER BY u.name LIMIT 50`),
     platformUserSpaces: db.prepare(`SELECT sm.user_id, sm.is_admin, s.id, s.name FROM space_members sm JOIN spaces s ON s.id = sm.space_id
       WHERE s.is_default = 1 AND s.deleted_at IS NULL`),
     insertRoomIn: db.prepare('INSERT INTO rooms (title, description, kind, visibility, stage, stages, created_by, created_at, updated_at, space_id, flow, stage_at, stage_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
@@ -1475,14 +1482,14 @@ export function createRoomServer({
     // 사람 찾기: 같은 회사(공개 메일 도메인 제외)의 쓸 수 있는 사람
     orgUsers: db.prepare(`SELECT * FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ? AND (name LIKE ? OR email LIKE ? OR title LIKE ?) ORDER BY name LIMIT ?`),
     // 이 사람이 볼 수 있는 사람(본인, 같은 회사, 워크스페이스를 함께 쓰는 사람, 방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람).
-    // 전체 워크스페이스는 가입한 사람 모두가 구성원이라 회사와 상관없이 모두가 보입니다.
+    // 전체 워크스페이스는 가입한 사람 모두가 구성원이라 회사와 상관없이 모두가 보입니다. 워크스페이스·방으로 보이는 사람은 쓸 수 있는 계정(승인 대기·중지 제외)만입니다.
     // 옛 서비스 봇 계정 줄(users.bot_room)은 누구에게도 "볼 수 있는 사람"이 아닙니다(초대·1:1 대화·사람 찾기에 나오지 않음).
     visibleIds: db.prepare(`SELECT id FROM (SELECT $me AS id
       UNION SELECT id FROM users WHERE $org != '' AND ${DOMAIN_SQL} = $org
-      UNION SELECT b.user_id FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
-        WHERE a.user_id = $me AND s.deleted_at IS NULL
-      UNION SELECT b.user_id FROM members a JOIN members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id JOIN spaces s ON s.id = r.space_id
-        WHERE a.user_id = $me AND s.deleted_at IS NULL
+      UNION SELECT b.user_id FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id JOIN users bu ON bu.id = b.user_id
+        WHERE a.user_id = $me AND s.deleted_at IS NULL AND bu.status = 'active'
+      UNION SELECT b.user_id FROM members a JOIN members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id JOIN spaces s ON s.id = r.space_id JOIN users bu ON bu.id = b.user_id
+        WHERE a.user_id = $me AND s.deleted_at IS NULL AND bu.status = 'active'
       UNION SELECT target_id FROM user_lookups WHERE user_id = $me AND at > $since AND $lookups = 1)
       WHERE id = $me OR id NOT IN (SELECT id FROM users WHERE bot_room IS NOT NULL)`),
     putLookup: db.prepare('INSERT INTO user_lookups (user_id, target_id, at) VALUES (?, ?, ?) ON CONFLICT(user_id, target_id) DO UPDATE SET at = excluded.at'),
@@ -4607,8 +4614,7 @@ export function createRoomServer({
   }
   // 접속 알림은 같은 공간을 하나라도 함께 쓰는 사람에게만 보냅니다. 전체 워크스페이스는 모두가 함께 쓰므로 가입한 사람 모두에게 갑니다.
   const presenceAudience = (userId) => {
-    const seen = visibleSet(q.userById.get(userId) || { id: userId }, false);
-    return [...sockets.keys()].filter((id) => id !== userId && seen.has(id) && q.sharedSpace.get(userId, id));
+    return [...sockets.keys()].filter((id) => id !== userId && q.sharedSpace.get(userId, id) && !q.userById.get(id)?.bot_room);
   };
   // 사람의 접속 표시: 그 사람의 기기 가운데 하나라도 지금 쓰고 있으면 접속 중이에요.
   // 기기가 자리를 비웠다고 알리면(away: Mac 의 잠금·잠자기·한동안 입력 없음, 폰 앱이 뒤로 감) 그 기기는 세지 않아요.
@@ -4929,12 +4935,14 @@ export function createRoomServer({
     const room = q.room.get(targetId);
     return !!room && inSpace(room.space_id, userId) && !!q.member.get(room.id, userId);
   }
-  // 열쇠 요청을 이 사람(holder)에게 보일지: 전체 워크스페이스의 요청은 요청한 사람을 볼 수 있는 사람과 앱 관리자에게 보입니다
-  // (전체 워크스페이스 구성원은 서로 보이므로 사실상 모든 구성원). 팀 공간·방의 요청은 구성원끼리라 그대로 보입니다.
+  // 열쇠 요청을 이 사람(holder)에게 보일지: 전체 워크스페이스는 모두가 서로 보이지만, 열쇠를 건네 달라는 요청은 앱 관리자, 같은 회사 사람,
+  // 팀 공간·방을 함께 쓰는 사람에게만 갑니다(다른 회사 사람에게 새 가입자가 알려지지 않게). 팀 공간·방의 요청은 구성원끼리라 그대로 보입니다.
   function keyRequestShown(kind, targetId, holderId, requesterId) {
     if (kind !== 'space' || !q.space.get(targetId)?.is_default) return true;
     const holder = q.userById.get(holderId);
-    return !!holder && (!!holder.is_admin || canSee(holder, requesterId));
+    if (!holder) return false;
+    const org = orgOf(holder);
+    return !!holder.is_admin || (!!org && org === orgOf(q.userById.get(requesterId))) || !!q.sharedTeam.get(holderId, requesterId, holderId, requesterId, holderId, requesterId, isoAt(Date.now() - LOOKUP_DAYS * DAY_MS));
   }
   // 이미 있는 번호의 열쇠를 한 사람용으로 보관합니다(초대, 공간에 넣기, 가입 승인, 열쇠 건네주기). target 은 받는 사람, by 는 건네는 사람입니다.
   // 건네는 사람이 그 번호의 열쇠를 받은 적이 있어야 하고(자기가 모르는 번호를 남에게 건넬 수 없음), 줄마다 건네는 사람의 서명이 맞아야 합니다.
@@ -6093,8 +6101,7 @@ export function createRoomServer({
       let list;
       if (spaceId) {
         requireSpace(spaceId, user.id);
-        const seen = visibleSet(user);
-        list = q.spaceUsers.all(spaceId, s, s, s, limit).filter((u) => seen.has(u.id));
+        list = q.spaceUsers.all(spaceId, s, s, s, limit);
       } else {
         const org = orgOf(user);
         list = org ? q.orgUsers.all(org, s, s, s, limit) : [];
@@ -6391,16 +6398,15 @@ export function createRoomServer({
       if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
       return { space: spaceOut(s, user), members: spaceMembersFor(s, user) };
     }),
-    // 구성원으로 넣을 사람 찾기: 아직 이 공간에 없는 사람 가운데 내가 볼 수 있는 사람(전체 워크스페이스 구성원 모두 등). 메일 주소 전체를 적으면 다른 회사 사람도 그 한 명(공간 관리자만)
+    // 구성원으로 넣을 사람 찾기: 아직 이 공간에 없는 사람. 회사 워크스페이스는 그 회사 사람만, 여러 회사 프로젝트는 모두(공간 관리자만)
     R('GET', '/api/spaces/(\\d+)/candidates', (req, b, [id], url) => {
       const user = auth(req);
       const s = manageSpace(Number(id), user);
       const text = clean(url.searchParams.get('q'), 120).toLowerCase();
       const t = `%${text.slice(0, 40)}%`;
-      const seen = visibleSet(user);
-      let list = q.spaceCandidates.all(t, t, t, s.id).filter((u) => seen.has(u.id));
+      let list = q.spaceCandidates.all(t, t, t, s.org, s.org, s.id);
       const exact = EMAIL_RE.test(text) ? q.userByEmail.get(text) : null;
-      if (exact && exact.status === 'active' && !q.spaceMemberRow.get(s.id, exact.id) && !list.some((u) => u.id === exact.id)) {
+      if (exact && exact.status === 'active' && (!s.org || orgOf(exact) === s.org) && !q.spaceMemberRow.get(s.id, exact.id) && !list.some((u) => u.id === exact.id)) {
         if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
         list = [exact];
       }
@@ -6415,6 +6421,8 @@ export function createRoomServer({
       if (!q.spaceMember.get(s.id, user.id)?.is_admin) throw new HttpError(403, 'not_space_member_admin', '구성원은 워크스페이스 관리자만 추가할 수 있어요.');
       const target = q.userById.get(Number(b.userId));
       if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      // 회사 워크스페이스에는 그 회사 사람만 넣을 수 있습니다(여러 회사 프로젝트는 org 가 없어 누구나).
+      if (s.org && orgOf(target) !== s.org) throw new HttpError(403, 'org_space_member', '회사 워크스페이스에는 같은 회사 사람만 넣을 수 있어요.');
       // 넣는 사람의 앱이 공간 열쇠를 새 구성원의 공개 열쇠로 잠가 함께 올립니다(keys). 없으면 새 구성원의 앱이 열쇠를 요청하고,
       // 열쇠를 가진 구성원이 화면에서 확인한 뒤에 건넵니다.
       const keys = keyList(b.keys, 'version');
@@ -6689,9 +6697,11 @@ export function createRoomServer({
       setMember(roomId, user.id, clean(b.role, LIMITS.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
       // 새 대화를 만든 사람의 봇 플랫폼은 기본 플랫폼으로 시작해요(기본 따르기). 앱이 pinned: true 로 보내면 고정해요.
       if (b.pinned === true) q.setAiPinned.run(1, roomId, user.id);
-      for (const inv of Array.isArray(b.invite) ? b.invite.slice(0, 50) : []) {
+      const invites = Array.isArray(b.invite) ? b.invite.slice(0, 50) : [];
+      const seen = invites.length ? visibleSet(user) : null;
+      for (const inv of invites) {
         const u = q.userById.get(Number(inv.userId));
-        if (u && u.status === 'active' && u.id !== user.id && inSpace(space.id, u.id) && canSee(user, u.id)) { // 같은 공간 구성원 가운데 내가 볼 수 있는 사람만 초대됩니다.
+        if (u && u.status === 'active' && u.id !== user.id && inSpace(space.id, u.id) && seen.has(u.id)) { // 같은 공간 구성원 가운데 내가 볼 수 있는 사람만 초대됩니다.
           setMember(roomId, u.id, clean(inv.role, LIMITS.role), 'none', 0, t);
           notifyUser(u.id, 'invited', { roomId, roomTitle: title, from: user.name });
         }

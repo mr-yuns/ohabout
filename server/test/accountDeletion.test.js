@@ -535,8 +535,10 @@ test('삭제 전 확인에는 로그인한 본인의 인계 항목만 표시하�
 test('다른 구성원이 남는 워크스페이스의 마지막 활성 관리자에게 인계를 표시한다', async (t) => {
   const { raw, call, owner, colleague, updateUser } = await setup(t);
   const member = await colleague('member@example.com', { isAdmin: true });
+  // 회사 워크스페이스에는 같은 회사 사람만 들어가므로, 공개 메일 소유자와 함께 쓰는 공간은 여러 회사 프로젝트로 만듭니다.
+  const everyone = (await raw('GET', '/api/spaces', undefined, member.token)).spaces.find((x) => x.isDefault).id;
   const createWorkspace = async (name) => {
-    const result = await raw('POST', '/api/spaces', { name }, member.token);
+    const result = await raw('POST', '/api/spaces', { name, parentId: everyone, project: true }, member.token);
     assert.equal(result.status, 200);
     return result.space;
   };
@@ -550,7 +552,7 @@ test('다른 구성원이 남는 워크스페이스의 마지막 활성 관리�
     assert.equal((await raw('PATCH', `/api/spaces/${space.id}/members/${owner.user.id}`, { isAdmin: true }, member.token)).status, 200);
     assert.equal((await raw('PATCH', `/api/spaces/${space.id}/members/${member.user.id}`, { isAdmin: false }, member.token)).status, 200);
   }
-  assert.equal((await raw('POST', `/api/spaces/${hidden.id}/delete`, { confirm: true }, member.token)).status, 200);
+  assert.equal((await raw('POST', `/api/spaces/${hidden.id}/delete`, { confirm: true }, owner.token)).status, 200); // 프로젝트 공간은 회사 관리자가 아니라 공간 관리자가 지움
 
   const preview = () => raw('GET', PREVIEW, undefined, owner.token);
   const needsHandoff = { status: 200, handoffs: [{ kind: 'workspace', spaceId: shared.id, name: '함께 쓰는 공간' }] };
