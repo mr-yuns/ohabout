@@ -218,10 +218,16 @@
 .set-bv { color: var(--sub); font-variant-numeric: tabular-nums; }
 
 /* 에이전트 연결: 기본 작업 폴더를 한 줄(경로 + 단추)로, 에이전트 검색 칸 */
-.set-body .default-folder-row { align-items: center; }
-.set-body .default-folder.compact { flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: nowrap; }
+.set-body .default-folder-row:not(.stack) { align-items: center; }
+.set-body .default-folder-row .default-folder.compact { flex: 0 1 auto; flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: nowrap; min-width: 0; }
+.set-body .default-folder-row .default-folder.compact > .set-actions.left { flex-wrap: nowrap; flex: none; gap: 8px; white-space: nowrap; }
 .set-body .default-folder.compact .default-folder-value { flex: 0 1 auto; min-height: 0; padding: 0; border: 0; background: transparent; max-width: 220px; overflow: hidden; }
 .set-body .default-folder.compact .default-folder-value .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm2); color: var(--sub); }
 .set-agfind { display: flex; align-items: center; gap: 12px; }
 .set-agfind .set-find { flex: 1; max-width: 420px; }
 .set-agfind .hint { color: var(--muted); font-size: var(--fs-sm); }
+.set-accent-name { color: var(--accent-ink); }
+.user-list li .hov-only { opacity: 0; transition: opacity .12s; }
+.user-list li:hover .hov-only, .user-list li:focus-within .hov-only, .user-list li .hov-only:focus-visible { opacity: 1; }
+.set-osstag.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.set-osstext { margin: 8px 0 2px; padding: 10px; max-height: 220px; overflow: auto; border-radius: var(--r-ctl); background: var(--panel); color: var(--sub); font-size: var(--fs-xs2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

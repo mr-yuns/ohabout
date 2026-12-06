@@ -4098,7 +4098,7 @@ export default function App() {
       {overlay?.type === 'feedback' && <FeedbackDialog onClose={close} onToast={notify} />}
       {overlay?.type === 'settings' && (
         <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }} onSwitchAccount={(id) => { close(); switchAccount(id); }}
-          onRoomMute={async (id, mute) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { mute, muted: mute !== 'on' }); applyPrefs(id, p); } catch (e) { notify(e.message, null, 'error'); } }}
+          onRoomMute={async (id, mute) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { mute, muted: mute !== 'on' }); applyPrefs(id, p); return true; } catch (e) { notify(e.message, null, 'error'); return false; } }}
           onUser={setUser} onUsersChanged={() => { loadRooms().catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {
             // 저장에 실패하면 스위치·입력칸은 저장된 값 그대로이고(반환값 없음), 메인이 준 이유를 짧게 알립니다.
@@ -4175,6 +4175,7 @@ export default function App() {
           <button key={toast.id} className={`toast-body${toast.slot !== toast.id ? ' swap' : ''}`} title={toast.action?.messageId ? '보낸 메시지 보기' : undefined} onClick={() => {
             const t = toast;
             endToast();
+            if (typeof t.action?.run === 'function') return t.action.run(); // 알림 줄의 [되돌리기] 같은 동작 단추
             if (t.action?.svc) return openSvc(t.action.svc);
             if (t.action === 'agents') { setOverlay({ type: 'settings', tab: 'ai' }); return; }
             if (!t.roomId) return;
@@ -4185,7 +4186,7 @@ export default function App() {
               else if (t.action === 'ai') openAi(t.roomId);
               else openRoom(t.roomId);
             });
-          }}>{sentenceLines(toast.text)}{toast.action?.messageId && <span className="toast-link">메시지 보기</span>}{toast.action?.svc && <span className="toast-link">{toast.action.label}</span>}{toast.action === 'agents' && <span className="toast-link">바꾸기</span>}</button>
+          }}>{sentenceLines(toast.text)}{toast.action?.messageId && <span className="toast-link">메시지 보기</span>}{toast.action?.svc && <span className="toast-link">{toast.action.label}</span>}{typeof toast.action?.run === 'function' && <span className="toast-link">{toast.action.label}</span>}{toast.action === 'agents' && <span className="toast-link">바꾸기</span>}</button>
           <button className="toast-x" aria-label="알림 닫기" title="닫기" onClick={endToast}><Icon.Close size={14} /></button>
         </Leave>
       )}

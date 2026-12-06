@@ -271,6 +271,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   terminalOpen: (options) => call('terminal:open', options),
   updateInfo: () => call('update:info'),
   updateCheck: () => call('update:check'),
+  openSourceList: () => call('licenses:list'),
   openLogs: () => call('logs:open'),
   installUpdate: (confirmFirst) => call('update:install', confirmFirst === true),
   updateProgress: () => call('update:progress'),

@@ -6,7 +6,7 @@ import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_A
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
-import { OPEN_SOURCE } from '../../core/openSource.mjs';
+import { openProfile } from '../lib/profileCard.js';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
 import { roomWord, unnamed } from '../../core/roomTerms.mjs';
@@ -70,9 +70,12 @@ function DevicesGroup({ onToast }) {
   const [list, setList] = useState(null);
   const [menu, setMenu] = useState(null);
   const [ask, setAsk] = useState(null);
-  const load = () => window.room.api('GET', '/api/me/devices').then((r) => setList(r.devices)).catch(() => setList([]));
+  const [loadError, setLoadError] = useState('');
+  const load = () => window.room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setLoadError(''); }).catch((e) => setLoadError(e.message || '기기 목록을 읽지 못했어요.'));
   useEffect(() => { load(); }, []);
-  if (!list || !list.length) return null;
+  if (!list && !loadError) return null;
+  if (loadError && !list) return (<><h3>로그인한 기기</h3><ErrorLine text={loadError} onRetry={() => { setLoadError(''); load(); }} /></>);
+  if (!list.length) return null;
   const sub = (d) => `${d.client === 'mobile' ? '폰 앱' : 'Mac 앱'} · ${d.current ? '지금 사용 중' : `마지막 사용 ${whenText(d.lastSeen)}`}${d.push ? ' · 알림 등록' : ''}`;
   return (
     <>
@@ -89,10 +92,11 @@ function DevicesGroup({ onToast }) {
       </div>
       {menu && (
         <Menu anchor={menu.el} align="right" width={220} onClose={() => setMenu(null)}>
+          <MenuItem icon={<Icon.Edit size={15} />} onClick={() => { setMenu(null); onToast('기기 이름은 그 기기에서 바꿔요.'); }}>이름 바꾸기</MenuItem>
           <MenuItem danger icon={<Icon.Exit size={15} />} onClick={() => { const d = menu.d; setMenu(null); setAsk(d); }}>이 기기에서 로그아웃</MenuItem>
         </Menu>
       )}
-      {ask && <Confirm title={`${ask.device || '이 기기'}에서 로그아웃시킬까요?`} onClose={() => setAsk(null)}
+      {ask && <Confirm title={`${ask.device || '이 기기'}에서 로그아웃할까요?\n그 기기에서 다시 로그인하려면 새 기기 로그인 요청을 거쳐야 해요.`} confirmLabel="로그아웃" danger onClose={() => setAsk(null)}
         onConfirm={async () => { try { await window.room.api('DELETE', `/api/me/devices/${ask.id}`); onToast('그 기기의 로그인을 끝냈어요.'); await load(); } catch (e) { onToast(e.message, null, 'error'); } setAsk(null); }} />}
     </>
   );
@@ -106,6 +110,7 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
   const [photo, setPhoto] = useState(undefined); // undefined: 그대로 · '': 지우기 · data URL: 새 사진
   const photoInput = React.useRef(null);
   const [cropping, setCropping] = useState(null); // 고른 사진(자르기 창이 열려 있는 동안)
+  const [askSwitch, setAskSwitch] = useState(null); // 저장하지 않은 프로필이 있을 때 계정을 바꾸기 전 확인
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
   // 새 비밀번호의 최소 길이(방 서버가 알려 줌. 인터넷에 열린 서버는 더 김)
@@ -213,8 +218,9 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
           <SetTitle title="비밀번호" desc="지금 비밀번호와 새 비밀번호를 적어 바꿔요." />
           <button type="button" className="btn sm" onClick={() => setPwOpen(true)}><Icon.Lock size={14} />비밀번호 바꾸기</button>
         </div>
-        <SavedAccountsRow user={user} onSwitchAccount={onSwitchAccount} />
+        <SavedAccountsRow user={user} onSwitchAccount={(id) => (dirty ? setAskSwitch({ id }) : onSwitchAccount(id))} />
       </div>
+      {askSwitch && <Confirm title={`저장하지 않은 변경이 있어요.\n${askSwitch.id ? '계정을 바꾸면' : '계정을 더하면'} 고친 내용이 사라져요.`} confirmLabel={askSwitch.id ? '바꾸기' : '계정 더하기'} onClose={() => setAskSwitch(null)} onConfirm={() => { const id = askSwitch.id; setAskSwitch(null); onSwitchAccount(id); }} />}
       <DevicesGroup onToast={onToast} />
       {pwOpen && (
         <Modal title="비밀번호 바꾸기" size="sm" onClose={closePw}
@@ -237,21 +243,27 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
   );
 }
 // 정보: 앱 버전·릴리스 노트·서비스 링크와, 이 Mac 에 남은 내 자료 지우기(계정 탭에서 옮김 — 자주 쓰지 않는 것을 한곳에).
-// 오픈소스 고지 창: 이름으로 찾고, 줄을 누르면 사용권 안내가 펼쳐져요.
+// 오픈소스 고지 창: 빌드 때 package-lock.json 에서 만든 목록(licenses/third-party.json)을 이름으로 검색하고, 줄을 누르면 사용권 전문이 펼쳐져요.
 function LicensesDialog({ onClose }) {
   const [q, setQ] = useState('');
-  const list = OPEN_SOURCE.filter((o) => !q.trim() || `${o.name} ${o.license}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const [data, setData] = useState(null); // null 읽는 중 · { error } · { items }
+  useEffect(() => { window.room.openSourceList().then((d) => setData(d)).catch((e) => setData({ error: e.message || '오픈소스 고지 자료를 읽지 못했어요.' })); }, []);
+  const items = data?.items || [];
+  const list = items.filter((o) => !q.trim() || `${o.name} ${o.license}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <Modal title="오픈소스 고지" size="md" desc={`ohabout은 아래 오픈소스 ${OPEN_SOURCE.length}개를 써요. 각 사용권을 그대로 따라요.`} onClose={onClose}>
+    <Modal title="오픈소스 고지" size="md" desc={data?.items ? `ohabout은 아래 ${items.length}개 구성 요소를 써요. 각 사용권을 그대로 따라요.` : undefined} onClose={onClose}>
       <label className="set-find"><Icon.Search size={14} /><input autoFocus value={q} placeholder="이름 검색" aria-label="오픈소스 검색" onChange={(e) => setQ(e.target.value)} /></label>
       <div className="set-oss">
+        {!data && <p className="hint" role="status"><LoadingText /></p>}
+        {data?.error && <ErrorLine text={data.error} />}
         {list.map((o) => (
-          <details key={o.name} className="set-ossrow">
-            <summary><b>{o.name}</b>{o.version && <span>{o.version}</span>}<span className="set-osstag">{o.license}</span></summary>
-            <p>{o.name}{o.version ? ` ${o.version}` : ''}은 {o.license} 사용권으로 배포돼요. 사용권 전문은 앱과 함께 받은 licenses 폴더와 각 패키지에 들어 있어요.</p>
+          <details key={`${o.name}@${o.version}`} className="set-ossrow">
+            <summary><b>{o.name}</b>{o.version && <span>{o.version}</span>}<span className={`set-osstag${o.open ? '' : ' warn'}`}>{o.open ? o.license : '오픈소스 아님'}</span></summary>
+            {!o.open && <p>이 구성 요소는 오픈소스 사용권이 아니라 제공한 회사의 사용 조건({o.license})을 따라요.</p>}
+            {o.text ? <pre className="set-osstext">{o.text}</pre> : <p>사용권 전문은 이 구성 요소와 함께 받은 파일에 들어 있어요.</p>}
           </details>
         ))}
-        {!list.length && <p className="hint">맞는 항목이 없어요.</p>}
+        {data?.items && !list.length && <p className="hint">검색 결과가 없어요.</p>}
       </div>
     </Modal>
   );
@@ -650,7 +662,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
             </span>
           )}
         </div>
-        {aliasError ? <ErrorLine text={aliasError} /> : supported && <small className="set-aliaspv"><Avatar ai size="sm" />채널에서는 <b>@{bot?.alias || defaultName}</b>(으)로 보여요</small>}
+        {aliasError ? <ErrorLine text={aliasError} /> : supported && <small className="set-aliaspv"><Avatar ai size="sm" />채널에서는 <b className="set-accent-name">@{bot?.alias || defaultName}</b>(으)로 보여요</small>}
       </div>
       {platformOn && (
         <>
@@ -672,7 +684,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       </div>
       {supported && (
         <>
-          <h3>{BOT_USAGE}{usage && !usage.error && <span className="set-h3-right"><Seg size="sm" aria-label="기간" value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: '지난 7일' }, { value: '30', label: '30일' }]} /></span>}</h3>
+          <h3>{BOT_USAGE}{usage && !usage.error && <span className="set-h3-right"><Seg aria-label="기간" value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: '지난 7일' }, { value: '30', label: '30일' }]} /></span>}</h3>
           <p className="set-row-desc bot-usage-sub">{BOT_USAGE_HELP}</p>
           {!usage ? <p className="hint" role="status"><LoadingText text="사용 기록을 불러오는 중" /></p>
             : usage.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{usage.error}</span><button type="button" className="btn sm" onClick={() => { setUsage(null); void load(); }}>다시 시도</button></div></div>
@@ -834,6 +846,7 @@ const timeOptions = (value) => (HALF_HOURS.includes(value) ? HALF_HOURS : [...HA
 function KeywordRow({ keywords, onPrefs }) {
   const list = keywords || [];
   const [draft, setDraft] = useState('');
+  const [cut, setCut] = useState(false); // 20자를 넘어 잘린 낱말이 있었음
   // 지우기(×)와 입력칸을 벗어날 때의 더하기가 거의 동시에 일어나도 서로의 결과를 덮지 않게, 가장 최근 목록을 ref 에 두고 거기서 이어 저장해요.
   const latest = useRef(list);
   const shown = useRef(list);
@@ -846,7 +859,9 @@ function KeywordRow({ keywords, onPrefs }) {
     Promise.resolve(onPrefs({ notifyKeywords: next.join(', ') })).catch(() => {}).finally(() => setTimeout(() => { latest.current = shown.current; }, 0));
   };
   const add = (text = draft) => {
-    const words = String(text).split(/[,\n]/).map((w) => w.trim().slice(0, 20)).filter(Boolean);
+    const raw = String(text).split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+    setCut(raw.some((w) => w.length > 20));
+    const words = raw.map((w) => w.slice(0, 20));
     setDraft('');
     if (!words.length) return;
     commit((cur) => [...cur, ...words.filter((w, i) => !cur.includes(w) && words.indexOf(w) === i)]);
@@ -861,6 +876,7 @@ function KeywordRow({ keywords, onPrefs }) {
           onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); add(); } else if (e.key === 'Backspace' && !draft && latest.current.length) commit((cur) => cur.slice(0, -1)); }}
           onBlur={() => add()} />
       </div>
+      {cut && <small className="hint warn" role="status">낱말은 20자까지만 저장해요.</small>}
     </div>
   );
 }
@@ -876,7 +892,7 @@ function MuteExceptions({ rooms, onRoomMute, onOpenRoomInfo, onToast }) {
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   const close = () => { setMenu(null); setPick(null); setFind(''); };
-  const run = async (id, mode, note) => { close(); setBusy(true); try { await onRoomMute(id, mode); if (note) onToast?.(note, null); } finally { setBusy(false); } };
+  const run = async (id, mode, note) => { close(); setBusy(true); try { const ok = await onRoomMute(id, mode); if (ok !== false && note) onToast?.(note, null); } finally { setBusy(false); } };
   const shown = options.filter((r) => !find.trim() || r.title.toLowerCase().includes(find.trim().toLowerCase()));
   return (
     <>
@@ -887,7 +903,7 @@ function MuteExceptions({ rooms, onRoomMute, onOpenRoomInfo, onToast }) {
         {list.map((r) => (
           <div key={r.id} className="set-row set-mute">
             <span className="set-mute-face" aria-hidden="true"><RoomTile id={r.id} title={r.title} size={24} /></span>
-            <SetTitle title={r.title} desc={r.mute === 'off' ? '알림을 받지 않아요. 키워드 알림은 와요.' : '나를 부른 글만 알려요.'} />
+            <SetTitle title={r.title} desc={r.mute === 'off' ? '알림을 받지 않아요. 키워드 알림은 와요.' : '멘션과 질문, 키워드만 알려요'} />
             <button type="button" className="set-pick" disabled={busy} aria-haspopup="menu" aria-label={`${r.title} 알림 방식`} onClick={(e) => setMenu({ el: e.currentTarget, id: r.id, mode: r.mute === 'off' ? 'off' : 'mention' })}>{r.mute === 'off' ? <><Icon.BellOff size={13} />알림 끔</> : <><Icon.At size={13} />멘션만</>}<Icon.Down size={12} /></button>
           </div>
         ))}
@@ -905,9 +921,9 @@ function MuteExceptions({ rooms, onRoomMute, onOpenRoomInfo, onToast }) {
       )}
       {menu && !menu.id && !pick && (
         <Menu anchor={menu.el} width={240} onClose={close}>
-          <div className="menu-search"><Icon.Search size={14} /><input autoFocus value={find} placeholder="채널 찾기" aria-label="채널 찾기" onChange={(e) => setFind(e.target.value)} /></div>
+          <div className="menu-search"><Icon.Search size={14} /><input autoFocus value={find} placeholder="채널 검색" aria-label="채널 검색" onChange={(e) => setFind(e.target.value)} /></div>
           {shown.map((r) => <MenuItem key={r.id} icon={<RoomTile id={r.id} title={r.title} size={18} />} hint="›" onClick={() => setPick(r)}>{r.title}</MenuItem>)}
-          {!shown.length && <div className="menu-label">맞는 채널이 없어요</div>}
+          {!shown.length && <div className="menu-label">검색 결과가 없어요.</div>}
         </Menu>
       )}
       {menu && !menu.id && pick && (
@@ -1070,7 +1086,7 @@ function Appearance({ prefs, onPrefs, user }) {
       </div>
       </div>
       <aside className="set-look-pv" aria-label="미리보기">
-        <span className="set-cap"><Icon.Eye size={13} />미리보기 · 고르면 바로 바뀌어요</span>
+        <span className="set-cap"><Icon.Eye size={13} />미리보기 · 선택하면 바로 바뀌어요</span>
         <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={user?.name || '나'} />
       </aside>
       </div>
@@ -1169,11 +1185,11 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
     }
   }
 
-  async function update(u, body, done) {
+  async function update(u, body, done, undo = null) {
     setError('');
     try {
       await window.room.api('POST', `/api/admin/users/${u.id}`, body);
-      onToast(done);
+      if (undo) onToast(done, null, 'info', { label: '되돌리기', run: () => update(u, undo.body, undo.done) }); else onToast(done);
       await load();
       onChanged?.();
     } catch (e) {
@@ -1233,10 +1249,10 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
       )}
       {error && <ErrorLine text={error} onRetry={!users ? () => { setError(''); window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch(() => {}); load(); } : undefined} />}
       {!users && !error && <p className="hint"><LoadingText /></p>}
-      {ask && <Confirm title={ask.title} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done); setAsk(null); }} />}
+      {ask && <Confirm title={ask.title} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
       {groups.filter((g) => g.list.length).map((g) => (
         <div key={g.key} className="user-group">
-          <div className="mini-label">{g.label} <span>{g.list.length}</span></div>
+          <div className="mini-label">{g.label}<span className="set-countchip">{g.key === 'pending' ? `${g.list.length}명 대기` : g.list.length}</span></div>
           <ul className="user-list flat">
             {g.list.map((u) => (
               <li key={u.id}>
@@ -1261,7 +1277,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
                 )}
                 {g.key === 'active' && u.id !== me.id && (
                   <>
-                    {(u.canResetPassword ?? !orgOf(u)) && <button className="btn text sm" onClick={() => setAsk({
+                    {(u.canResetPassword ?? !orgOf(u)) && <button className="btn text sm hov-only" onClick={() => setAsk({
                       u, reset: true, title: `${u.name} 님의 비밀번호를 재설정할까요? 모든 로그인이 끊겨요.`,
                     })}>비밀번호 재설정</button>}
                     <button type="button" className="icon-btn" aria-label={`${u.name} 메뉴`} aria-haspopup="menu" title="더 보기" onClick={(e) => setRowMenu({ u, el: e.currentTarget })}><Icon.More size={16} /></button>
@@ -1283,9 +1299,10 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
           {rowMenu.u.isAdmin
             ? <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); update(u, { isAdmin: false }, '관리자에서 해제했어요.'); }}>관리자 해제</MenuItem>
             : <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { isAdmin: true }, done: `${u.name} 님을 관리자로 정했어요.`, title: `${u.name} 님을 앱 관리자로 정할까요? 최초 회사 가입 승인과 서비스 이용 제한을 맡게 돼요.` }); }}>관리자로</MenuItem>}
+          <MenuItem icon={<Icon.Person size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); openProfile({ userId: u.id, person: { name: u.name, title: u.title, email: u.email } }); }}>프로필 보기</MenuItem>
           <MenuItem icon={<Icon.Copy size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); window.room.copyText(u.email).then(() => onToast('이메일을 복사했어요.')).catch(() => onToast('복사하지 못했어요.', null, 'error')); }}>이메일 복사</MenuItem>
           <div className="menu-sep" role="separator" />
-          <MenuItem danger icon={<Icon.Stop size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { status: 'disabled' }, done: `${u.name} 님의 사용을 중지했어요.`, title: `${u.name} 님의 사용을 중지할까요? 바로 로그아웃돼요.` }); }}>사용 중지</MenuItem>
+          <MenuItem danger icon={<Icon.Stop size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { status: 'disabled' }, done: `${u.name} 님의 사용을 중지했어요.`, undo: { body: { status: 'active' }, done: `${u.name} 님이 다시 사용할 수 있어요.` }, title: `${u.name} 님의 사용을 중지할까요?\n바로 로그아웃돼요. 다시 사용하게 할 수 있어요.` }); }}>사용 중지</MenuItem>
         </Menu>
       )}
       {/* 감사 기록: 서버 관리자가 한 일을 누가·무엇을·언제로 보여 줍니다(최근 것부터). */}
@@ -1537,7 +1554,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   useEffect(() => { if (tab === 'connections' && !connOn) setTab('account'); }, [tab, connOn]);
   // 왼쪽 메뉴: 묶음(개인·AI·회사와 관리·개인정보와 안전·정보)별로 나누고, 검색은 탭 이름과 그 탭의 항목 이름(keys)에서 찾습니다.
   const tabs = [
-    { id: 'account', group: '개인', label: '계정', icon: <Icon.Person size={16} />, keys: '이름 직함 이메일 상태 메시지 프로필 사진 색 비밀번호 로그아웃 새 기기 로그인' },
+    { id: 'account', group: '개인', label: '계정', icon: <Icon.Person size={16} />, keys: '이름 직함 이메일 상태 메시지 프로필 사진 색 비밀번호 저장된 계정 계정 바꾸기 로그인한 기기 로그아웃 새 기기 로그인' },
     ...(connOn ? [{ id: 'connections', group: '개인', label: '연결', icon: <Icon.Link size={16} />, keys: '외부 연결 GitHub GitLab Jira Slack 서버 공개 주소 외부 계정 잇기 끊기' }] : []),
     { id: 'notify', group: '개인', label: '알림', icon: <Icon.Bell size={16} />, keys: '방해 금지 알림 받는 시간 키워드 시험 알림 채널별 알림 예외 알림 끈 채널 Dock 숫자 흔들기' },
     { id: 'appearance', group: '개인', label: '화면', icon: <Icon.Panel size={16} />, keys: '밝기 강조색 링크 미리보기 메시지 간격 글자 크기 미리보기' },
@@ -1549,7 +1566,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     ...(user.isAdmin && user.moderationReports === true ? [{ id: 'moderation', group: '회사와 관리', admin: true, label: '신고 관리', icon: <Icon.Shield size={16} />, keys: '신고 처리' }] : []),
     ...(user.userBlocks === true ? [{ id: 'blocked', group: '개인정보와 안전', label: '차단한 사용자', icon: <Icon.Lock size={16} />, keys: '차단 해제' }] : []),
     ...(user.moderationReports === true ? [{ id: 'reports', group: '개인정보와 안전', label: '내 신고', icon: <Icon.Flag size={16} />, keys: '신고 기록' }] : []),
-    { id: 'about', group: '앱', label: '앱 정보', icon: <Icon.Info size={16} />, keys: `버전 ${onWhatsNew ? '릴리스 노트 새 소식 ' : ''}고객 지원 개인정보처리방침 이용약관 이 Mac 자료 삭제` },
+    { id: 'about', group: '앱', label: '앱 정보', icon: <Icon.Info size={16} />, keys: `버전 ${onWhatsNew ? '릴리스 노트 새 소식 ' : ''}업데이트 확인 오픈소스 고지 사용권 기록 폴더 고객 지원 개인정보처리방침 이용약관 이 Mac 자료 삭제` },
   ];
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();

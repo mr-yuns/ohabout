@@ -5242,13 +5242,14 @@ handle('approval:open', (e, rawId) => {
 // 바꾸기 전에 배포자 서명을 확인합니다(update.mjs). 방 서버나 통신 구간에서 파일을 바꿔도 서명이 맞지 않으면 받지 않습니다.
 let updateVersion = null;
 const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), canInstall: app.isPackaged, command: `curl -fsSL ${store.get('serverUrl')}/install.sh | bash`, insecure: plainHttp(store.get('serverUrl')) });
-async function checkUpdate() {
+async function checkUpdate({ strict = false } = {}) {
   try {
     const h = await conn.api('GET', '/api/health', undefined, { timeout: 8000 });
     updateVersion = typeof h.appVersion === 'string' && /^\d+\.\d+\.\d+$/.test(h.appVersion) && newerVersion(h.appVersion, app.getVersion()) ? h.appVersion : null;
     send('update:available', updateInfo());
   } catch (e) {
     if (conn.connected) appLog.info('update', '새 버전을 확인하지 못했어요', e);
+    if (strict) throw new Error('서버에 닿지 못해 새 버전을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   }
 }
 // 새 버전 확인: 앱을 켤 때·다시 연결될 때 말고도 5분마다, 그리고 창을 앞으로 가져올 때(1분에 한 번까지) 확인합니다.
@@ -5263,11 +5264,25 @@ app.on('browser-window-focus', () => {
   updateFocusAt = Date.now();
   checkUpdate();
 });
+// 설정 › 앱 정보 › 오픈소스 고지: 빌드 때 만든 licenses/third-party.json(scripts/genLicenses.mjs)을 읽어 줍니다.
+handle('licenses:list', () => {
+  try { return JSON.parse(readFileSync(join(app.getAppPath(), 'licenses', 'third-party.json'), 'utf8')); } catch { throw new Error('오픈소스 고지 자료를 읽지 못했어요.'); }
+});
 handle('update:info', () => updateInfo());
 // 설정 › 앱 정보 › 업데이트 확인: 지금 한 번 서버에 새 버전이 있는지 물어요.
-handle('update:check', async () => { await checkUpdate(); return updateInfo(); });
+let updateCheckAt = 0; // 업데이트 확인 단추 연타는 5초에 한 번만 서버에 물어요
+handle('update:check', async () => {
+  if (Date.now() - updateCheckAt >= 5000) { updateCheckAt = Date.now(); try { await checkUpdate({ strict: true }); } catch (e) { updateCheckAt = 0; throw e; } }
+  return updateInfo();
+});
 // 설정 › 앱 정보 › 기록 폴더: 문제를 알릴 때 보낼 기록이 있는 폴더를 Finder 로 엽니다.
-handle('logs:open', async () => { const f = appLog.logFile(); if (!f) throw new Error('기록 폴더를 찾지 못했어요.'); shell.showItemInFolder(f); return true; });
+handle('logs:open', async () => {
+  const f = appLog.logFile();
+  if (!f) throw new Error('기록 폴더를 찾지 못했어요.');
+  if (existsSync(f)) shell.showItemInFolder(f); // 기록 파일이 아직 없으면 폴더를 엽니다
+  else { const err = await shell.openPath(dirname(f)); if (err) throw new Error('기록 폴더를 열지 못했어요.'); }
+  return true;
+});
 
 // 내려받기 폴더의 파일 하나를 받습니다. 없으면(404) null. 다른 주소로 넘기는 응답은 따르지 않습니다.
 // idleMs: 데이터가 이만큼 오지 않으면 끊습니다(전체 시간은 묶지 않음, update.mjs fetchCapped). onChunk: 받은 양(누적)을 알려 받습니다(새 버전 파일의 진행 줄).
