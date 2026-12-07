@@ -110,6 +110,26 @@ test('matchLocale: 같은 언어의 다른 지역 팩, 중국어 지역 → 글�
   assert.equal(resolveLocale({ languages: ['en-US', 'pt-PT'], region: 'KR', locales: L }), 'ko', '영어가 먼저면 예전 한국어 규칙');
 });
 
+test('matchLocale: 지역 코드 중국어 팩(zh-CN·zh-TW)도 기기 그대로 먼저, 다른 지역은 같은 글자 체계만', () => {
+  const Z = ['en', 'ko', 'zh-CN', 'zh-TW'];
+  assert.equal(matchLocale('zh-TW', Z), 'zh-TW', '정확한 코드가 먼저');
+  assert.equal(matchLocale('zh-CN', Z), 'zh-CN');
+  assert.equal(matchLocale('zh-Hant-TW', Z), 'zh-TW', '번체 기기 → 번체 지역 팩');
+  assert.equal(matchLocale('zh-HK', Z), 'zh-TW');
+  assert.equal(matchLocale('zh-MO', Z), 'zh-TW');
+  assert.equal(matchLocale('zh-SG', Z), 'zh-CN');
+  assert.equal(matchLocale('zh-Hans', Z), 'zh-CN');
+  assert.equal(matchLocale('zh-CN', ['en', 'zh-TW']), '', '간체 기기에 번체 지역 팩을 고르지 않음');
+  assert.equal(matchLocale('zh-TW', ['en', 'zh-CN']), '', '번체 기기에 간체 지역 팩을 고르지 않음');
+  assert.equal(matchLocale('zh-Hant-TW', ['en', 'zh-CN']), '');
+  assert.equal(resolveLocale({ languages: ['zh-HK'], region: 'HK', locales: Z }), 'zh-TW');
+  // 체계가 붙은 팩과 기본 팩이 함께 있으면 지역으로 채운 체계가 기본 팩보다 먼저
+  assert.equal(matchLocale('zh-TW', ['en', 'zh', 'zh-Hant']), 'zh-Hant');
+  assert.equal(matchLocale('zh-CN', ['en', 'zh', 'zh-Hant']), 'zh', '간체 기기는 체계 없는 기본 팩');
+  // 같은 언어의 다른 지역이 여럿이면 등록 순서(LOCALES 는 en 뒤 코드순)로 처음 것
+  assert.equal(matchLocale('pt-PT', ['en', 'pt-AO', 'pt-BR']), 'pt-AO');
+});
+
 test('resolveLocale: 셋째 언어 팩도 고르고, 한국어 규칙과 예전 결과는 그대로', () => {
   const r = (o) => resolveLocale({ ...o, locales: MORE });
   assert.equal(r({ setting: 'pt' }), 'pt', '등록된 설정은 그대로');

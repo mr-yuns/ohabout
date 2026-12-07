@@ -16,26 +16,43 @@ const isKoTag = (l) => /^ko(?:[-_]|$)/i.test(String(l || ''));
 const ZH_SCRIPT = { tw: 'hant', hk: 'hant', mo: 'hant', cn: 'hans', sg: 'hans', my: 'hans' };
 const isScript = (s) => /^[a-z]{4}$/.test(s || '');
 
+// 글자 체계: 조각에 직접 있으면 그것, 중국어는 지역으로 짐작(zh-TW → hant, zh-CN → hans), 모르면 ''.
+const scriptOf = (parts) => (isScript(parts[1]) ? parts[1] : (parts[0] === 'zh' && ZH_SCRIPT[parts[1]]) || '');
+
 /**
  * 기기 언어 하나(예: 'pt_BR', 'zh-Hant-TW')에 맞는 등록된 언어 코드. 대소문자는 보지 않고 '_' 는 '-' 로 읽어요.
- * 1) 정확한 코드, 없으면 뒤 조각을 하나씩 떼어 기본 언어로(zh-Hant-TW → zh-Hant → zh). 중국어는 지역으로 체계를 채워요(zh-TW → zh-Hant-TW).
- * 2) 그래도 없으면 같은 언어의 다른 지역 팩(pt-PT → pt-BR). 글자 체계가 정해진 팩은 체계가 같을 때만(zh-CN 은 zh-Hant 가 아님).
+ * 1) 기기 언어 그대로의 정확한 코드(zh-TW 기기 → zh-TW 팩).
+ * 2) 중국어 지역만 주면 체계를 채워 뒤 조각을 하나씩 떼어 봐요(zh-TW → zh-Hant-TW → zh-Hant → zh).
+ * 3) 기기 언어 그대로 뒤 조각을 하나씩 떼어 기본 언어로(pt-BR → pt, zh-Hant-TW → zh-Hant → zh).
+ * 4) 그래도 없으면 같은 언어의 다른 지역 팩 중 등록 순서로 처음 것(pt-PT → pt-BR). 글자 체계가 있는(또는 지역으로 짐작되는) 팩은
+ *    기기와 체계가 같을 때만 골라요(zh-CN 기기는 zh-Hant 나 zh-TW 팩을 고르지 않음).
  * 없으면 ''.
  */
 export function matchLocale(tag, locales = LOCALES) {
   const byLower = new Map(locales.map((c) => [c.toLowerCase(), c]));
-  let parts = String(tag || '').trim().replace(/_/g, '-').toLowerCase().split('-').filter(Boolean);
+  const parts = String(tag || '').trim().replace(/_/g, '-').toLowerCase().split('-').filter(Boolean);
   if (!parts.length) return '';
-  if (parts[0] === 'zh' && !isScript(parts[1]) && ZH_SCRIPT[parts[1]]) parts = ['zh', ZH_SCRIPT[parts[1]], ...parts.slice(1)];
-  for (let n = parts.length; n > 0; n -= 1) {
-    const hit = byLower.get(parts.slice(0, n).join('-'));
+  const trim = (p) => {
+    for (let n = p.length; n > 0; n -= 1) {
+      const hit = byLower.get(p.slice(0, n).join('-'));
+      if (hit) return hit;
+    }
+    return '';
+  };
+  const exact = byLower.get(parts.join('-'));
+  if (exact) return exact;
+  const script = scriptOf(parts);
+  if (script && !isScript(parts[1])) {
+    const hit = trim([parts[0], script, ...parts.slice(1)]);
     if (hit) return hit;
   }
-  const script = isScript(parts[1]) ? parts[1] : '';
+  const base = trim(parts);
+  if (base) return base;
   for (const code of locales) {
-    const [lang, second] = code.toLowerCase().split('-');
-    if (lang !== parts[0]) continue;
-    if (isScript(second) && second !== script) continue;
+    const own = code.toLowerCase().split('-');
+    if (own[0] !== parts[0]) continue;
+    const ownScript = scriptOf(own);
+    if (ownScript && ownScript !== script) continue;
     return code;
   }
   return '';
