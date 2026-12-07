@@ -6,14 +6,15 @@ import { failText } from '../../core/serviceBotText.mjs';
 import { GithubRuleFields, ghRuleOf, ghRuleOut, ghSentence } from './ServiceBotGithub.jsx';
 import { JiraRuleFields, jiraRuleOf, jiraRuleOut } from './ServiceBotJira.jsx';
 import { SlackRuleFields, slackRuleOf, slackRuleOut } from './ServiceBotSlack.jsx';
-import { slackRuleSentence } from '../../core/hookPresets/slack.mjs';
-import { glRuleSentence } from '../../core/hookPresets/gitlab.mjs';
-import { jiraRuleSentence } from '../../core/hookPresets/jira.mjs';
+import { slackRuleSentence, glRuleSentence, jiraRuleSentence } from '../lib/svcText.js';
 import { CalendarRuleFields, GmailRuleFields, calendarRuleOf, calendarRuleOut, calendarRuleSentence, gmailRuleOf, gmailRuleOut, gmailRuleSentence } from './ServiceBotGoogle.jsx';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
 import {
-  KIND_LABEL, ORIGIN_TAG, PRESET_LABEL, WEEKDAYS, agoText, firstLine, lastRunOf, nextText, scheduleForm, scheduleFromForm, took, triggerFilter, triggerSentence, triggerTitle,
+  KIND_LABEL, ORIGIN_TAG, PRESET_LABEL, weekdayName, agoText, firstLine, lastRunOf, nextText, scheduleForm, scheduleFromForm, took, triggerFilter, triggerSentence, triggerTitle,
 } from '../lib/serviceBots.js';
+import { useT } from '../lib/i18n.jsx';
+import { tTable } from '../lib/tTable.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 봇 자세히의 트리거 탭(서비스 봇 설계안 7.3.3): 목록(거르기 칩·찾기·정렬) + 줄을 열면 개요(폼)·실행 기록.
 // 만드는 길은 대화가 먼저이고(결정 32), [트리거 더하기] 메뉴의 [폼으로 만들기]가 보조예요. 폼으로 만든 트리거는 켜진 채 생겨요(내가 직접 만든 것).
@@ -21,15 +22,15 @@ import {
 // Gmail(새 이메일)·Google Calendar(곧 시작할 일정·새 초대) 규칙(PR 12): 이 Mac 이 1분마다 확인해요. 원본에도 답 = 이메일 스레드에 답장 초안 / 일정 설명에 메모.
 // 연결 규칙은 봇에서 그 연결을 켰을 때만 고를 수 있어요.
 
-const FILTERS = [['all', '전체'], ['on', '켬'], ['paused', '멈춤'], ['failed', '실패'], ['never', '한 번도 안 돎']];
-const EVERY = [{ value: 'hour', label: '매시간' }, { value: 'day', label: '매일' }, { value: 'weekdays', label: '평일' }, { value: 'week', label: '매주' }, { value: 'cron', label: 'cron' }];
-const EVENT_LABEL = {
-  'pull_request.opened': 'PR 열림', 'pull_request.closed': 'PR 닫힘', 'pull_request.merged': 'PR 병합', 'pull_request.reopened': 'PR 다시 열림', 'pull_request.review_requested': '리뷰 요청', 'pull_request.ready_for_review': '리뷰 준비',
-  'issues.opened': '새 이슈', 'issues.closed': '이슈 닫힘', 'issues.reopened': '이슈 다시 열림', 'issues.assigned': '담당 지정', 'workflow_run.failed': 'CI 실패',
-  'merge_request.open': 'MR 열림', 'merge_request.close': 'MR 닫힘', 'merge_request.merge': 'MR 병합', 'merge_request.reopen': 'MR 다시 열림', 'merge_request.approved': 'MR 승인', 'merge_request.reviewers': '리뷰어 지정',
-  'pipeline.failed': '파이프라인 실패', 'note.merge_request': 'MR 답글', 'note.issue': '이슈 답글', 'issue.open': '새 이슈', 'issue.close': '이슈 닫힘', 'issue.reopen': '이슈 다시 열림',
-  issue_created: '새 이슈', issue_status: '상태 바뀜', issue_assignee: '담당 바뀜', comment_created: '새 답글',
-};
+const FILTERS = ['all', 'on', 'paused', 'failed', 'never'].map((k) => [k]);
+const EVERY = [...['hour', 'day', 'weekdays', 'week'].map((value) => ({ value, get label() { return tNow(`bots.tf.every.${value}`); } })), { value: 'cron', label: 'cron' }];
+const EVENT_LABEL = tTable('bots.tf.event', {
+  'pull_request.opened': 'prOpened', 'pull_request.closed': 'prClosed', 'pull_request.merged': 'prMerged', 'pull_request.reopened': 'prReopened', 'pull_request.review_requested': 'reviewRequested', 'pull_request.ready_for_review': 'readyForReview',
+  'issues.opened': 'issueOpened', 'issues.closed': 'issueClosed', 'issues.reopened': 'issueReopened', 'issues.assigned': 'assigned', 'workflow_run.failed': 'ciFailed',
+  'merge_request.open': 'mrOpened', 'merge_request.close': 'mrClosed', 'merge_request.merge': 'mrMerged', 'merge_request.reopen': 'mrReopened', 'merge_request.approved': 'mrApproved', 'merge_request.reviewers': 'reviewers',
+  'pipeline.failed': 'pipelineFailed', 'note.merge_request': 'mrComment', 'note.issue': 'issueComment', 'issue.open': 'issueOpened', 'issue.close': 'issueClosed', 'issue.reopen': 'issueReopened',
+  issue_created: 'issueOpened', issue_status: 'jiraStatus', issue_assignee: 'jiraAssignee', comment_created: 'jiraComment',
+});
 
 /** 폼 값(새 트리거·고치기 함께). draft 는 대화 카드의 [고치기]에서 온 제안. */
 function initialForm(t, draft) {
@@ -57,7 +58,7 @@ const EXT = ['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar'];
 const extEvents = (f) => (f.kind === 'jira' ? jiraRuleOut(f.jira) : f.kind === 'slack' ? slackRuleOut(f.slack) : f.kind === 'gmail' ? gmailRuleOut(f.gmail) : f.kind === 'calendar' ? calendarRuleOut(f.calendar) : ghRuleOut(f.gh));
 const EXT_LABEL = { github: 'GitHub', gitlab: 'GitLab', jira: 'Jira', slack: 'Slack', gmail: 'Gmail', calendar: 'Google Calendar' };
 /** 원본에도 답 달기 옆 설명 */
-const REPLY_NOTE = { github: '그 이슈·PR에 ohabout 앱 이름으로 답글', gitlab: '그 MR·이슈에 봇 사용자로 답글', slack: '그 메시지 스레드에 봇 앱으로 답', jira: '그 이슈에 내 이름 + 머리말로 답글', gmail: '그 이메일 스레드에 답장 초안(보내지 않아요)', calendar: '일정 설명 끝에 메모(봇에서 일정 수정 허용이 필요해요)' };
+const REPLY_NOTE = tTable('bots.tf.reply', ['github', 'gitlab', 'slack', 'jira', 'gmail', 'calendar']);
 const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
 const record = (v) => v != null && Object.getPrototypeOf(v) === Object.prototype;
 export function reapplyTriggerEdits(original, values, latest) {
@@ -67,7 +68,8 @@ export function reapplyTriggerEdits(original, values, latest) {
   return { ...latest, ...Object.fromEntries(changed.map(([key, value]) => [key, reapplyTriggerEdits(original[key], value, latest[key])])) };
 }
 
-function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = false, ext = {} }) {
+function TriggerForm({ bot, trg, draft, svc, roomTitle, onDone, onToast, isNew = false, ext = {} }) {
+  const { t } = useT();
   const github = ext.github || null;
   const [edit, setEdit] = useState(null);
   const [created, setCreated] = useState(null); // 첫 요청은 끝났고 초기 지시문 저장만 남았어요.
@@ -78,7 +80,7 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
   const [hook, setHook] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [busy, run] = useBusy();
-  const latest = t ?? (created && ((svc.triggers[bot.id] || []).find((row) => row.id === created.id) ?? created));
+  const latest = trg ?? (created && ((svc.triggers[bot.id] || []).find((row) => row.id === created.id) ?? created));
   const source = edit ? edit.source : latest;
   const original = initialForm(source, draft);
   const f = edit?.values ?? original;
@@ -92,8 +94,8 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
     setStale(false);
     setError('');
   };
-  const kinds = [{ value: 'schedule', label: '예약' }, { value: 'webhook', label: '웹훅' }, { value: 'mention', label: '멘션', disabled: (svc.triggers[bot.id] || []).some((x) => x.kind === 'mention') },
-    ...EXT.filter((p) => ext[p] || t?.kind === p).map((p) => ({ value: p, label: EXT_LABEL[p] }))];
+  const kinds = [{ value: 'schedule', label: KIND_LABEL.schedule }, { value: 'webhook', label: KIND_LABEL.webhook }, { value: 'mention', label: KIND_LABEL.mention, disabled: (svc.triggers[bot.id] || []).some((x) => x.kind === 'mention') },
+    ...EXT.filter((p) => ext[p] || trg?.kind === p).map((p) => ({ value: p, label: EXT_LABEL[p] }))];
   const places = (bot.places || []).map((p) => ({ value: String(p.roomId), label: roomTitle(p.roomId) }));
   const schedule = scheduleFromForm(f.sched);
   const ro = { room: f.room ? roomTitle(f.room) : '', action: f.action, replySource: f.replySource };
@@ -122,7 +124,7 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
       // 원본 답 전 내 확인(M3)은 지시문과 함께 잠가 둬요(서버가 읽지 못함). 기본 켬이라 끈 것만 저장돼요.
       const confirmChanged = EXT.includes(f.kind) && f.replyConfirm !== (source ? source.replyConfirm !== false : true);
       const saveText = text !== (source?.instructions || '') || confirmChanged;
-      if (saveText && source?.instructionsError) { setError('기존 지시문을 볼 수 있는 Mac에서 다시 저장해 주세요.'); return; }
+      if (saveText && source?.instructionsError) { setError(t('bots.tf.needOtherMac')); return; }
       const options = saveText ? { text, replyConfirm: f.replyConfirm, baseRev: source?.rev } : null;
       if (!creating && (saveText || Object.keys(body).length) && source.configVersion) body.configVersion = source.configVersion;
       const r = creating || saveText || Object.keys(body).length ? await window.room.svcBotSaveTrigger(bot.id, source?.id ?? null, body, options) : { trigger: source };
@@ -131,20 +133,20 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
       if (r.setupError) {
         setCreated(r.trigger);
         setEdit({ source: r.trigger, values: f });
-        setError(`트리거는 만들었어요. 지시문과 확인 옵션을 다시 저장해 주세요. ${r.setupError}`);
+        setError(t('bots.tf.partial', { error: r.setupError }));
         await svc.loadBot(bot.id);
         return;
       }
       await svc.loadBot(bot.id);
       setCreated(null);
       setEdit(null);
-      onToast(r.replayed ? (f.kind === 'webhook' ? '앞서 만든 웹훅을 찾았어요. 비밀값은 연결 탭에서 새로 만들 수 있어요.' : '앞서 만든 트리거를 열었어요.')
-        : creating ? '트리거를 만들었어요. 켜진 채로 시작해요.' : '저장했어요.');
+      onToast(r.replayed ? (f.kind === 'webhook' ? t('bots.tf.foundHook') : t('bots.tf.opened'))
+        : creating ? t('bots.tf.created') : t('bots.tf.saved'));
       if (!hook && !r.hook) onDone(r.trigger.id);
     } catch (e) {
       if (e.code === 'svc_trigger_create_uncertain') {
         setAwaitingCreate(true);
-        setError('트리거가 생성됐는지 확인하지 못했어요. [다시 확인]을 누르면 같은 요청의 결과를 확인해요.');
+        setError(t('bots.tf.unconfirmed'));
         await svc.loadBot(bot.id);
         return;
       }
@@ -155,21 +157,21 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
     }
   });
   const drop = () => run('drop', async () => {
-    try { await window.room.api('DELETE', `/api/svc-bots/${bot.id}/triggers/${t.id}`); await svc.loadBot(bot.id); onToast('트리거를 지웠어요.'); onDone(null); } catch (e) { setDeleting(false); setError(e.message); }
+    try { await window.room.api('DELETE', `/api/svc-bots/${bot.id}/triggers/${trg.id}`); await svc.loadBot(bot.id); onToast(t('bots.tf.deleted')); onDone(null); } catch (e) { setDeleting(false); setError(e.message); }
   });
   const onKey = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } };
   const hookReceipt = hook && (
     <div className="svc-hook-once">
-      <div><span>받기 주소</span><code>{hook.url}</code></div>
-      <div><span>서명 비밀값</span><code>{hook.secret}</code></div>
-      <small><Icon.Lock size={11} />비밀값은 지금 한 번만 보여요. 보내는 쪽에 시각(X-Ohabout-Timestamp: 유닉스 초)과 "시각.본문"의 HMAC-SHA256 서명(X-Ohabout-Signature: sha256=…)을 넣어 주세요. 5분이 지난 요청은 받지 않아요.</small>
+      <div><span>{t('bots.svcChat.hookUrl')}</span><code>{hook.url}</code></div>
+      <div><span>{t('bots.svcChat.hookSecret')}</span><code>{hook.secret}</code></div>
+      <small><Icon.Lock size={11} />{t('bots.tf.secretNote')}</small>
     </div>
   );
   if (hook && !created) {
     return (
       <div className="svc-form">
         {hookReceipt}
-        <div className="svc-form-f"><span className="grow" /><button type="button" className="btn sm primary" onClick={() => onDone(null)}>다 했어요</button></div>
+        <div className="svc-form-f"><span className="grow" /><button type="button" className="btn sm primary" onClick={() => onDone(null)}>{t('bots.tf.done')}</button></div>
       </div>
     );
   }
@@ -177,35 +179,35 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
     <div className="svc-form" onKeyDown={onKey}>
       {hookReceipt}
       <fieldset className="svc-form" style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} disabled={!!busy || awaitingCreate}>
-      {creating && <div className="svc-form-row"><span className="svc-form-k">종류</span><div className="svc-form-v"><Seg value={f.kind} onChange={(kind) => set({ kind })} options={kinds} aria-label="트리거 종류" /></div></div>}
+      {creating && <div className="svc-form-row"><span className="svc-form-k">{t('bots.tf.type')}</span><div className="svc-form-v"><Seg value={f.kind} onChange={(kind) => set({ kind })} options={kinds} aria-label={t('bots.tf.typeAria')} /></div></div>}
       {f.kind === 'schedule' && (
         <div className="svc-form-row">
-          <span className="svc-form-k">언제<small>{f.sched.tz}</small></span>
+          <span className="svc-form-k">{t('bots.tf.when')}<small>{f.sched.tz}</small></span>
           <div className="svc-form-v">
-            <Seg value={f.sched.every} onChange={(every) => setSched({ every })} options={EVERY} aria-label="반복" />
+            <Seg value={f.sched.every} onChange={(every) => setSched({ every })} options={EVERY} aria-label={t('bots.tf.repeat')} />
             <div className="svc-form-line">
-              {f.sched.every === 'week' && <Select size="sm" value={String(f.sched.day)} onChange={(v) => setSched({ day: Number(v) })} aria-label="요일" options={WEEKDAYS.map((d, i) => ({ value: String(i), label: `${d}요일` }))} />}
-              {['day', 'weekdays', 'week'].includes(f.sched.every) && <input className="input sm" type="time" value={f.sched.time} onChange={(e) => setSched({ time: e.target.value })} aria-label="시각" />}
-              {f.sched.every === 'hour' && <label className="svc-inline"><input className="input sm num" type="number" min={0} max={59} value={f.sched.minute} onChange={(e) => setSched({ minute: Math.max(0, Math.min(59, Number(e.target.value) || 0)) })} aria-label="분" />분마다</label>}
-              {f.sched.every === 'cron' && <input className="input sm mono" value={f.sched.cron} placeholder="분 시 일 월 요일 (예: 0 9 * * 1-5)" onChange={(e) => setSched({ cron: e.target.value })} aria-label="cron" />}
-              {t?.nextAt && t.state === 'on' && <span className="svc-mut">다음 {nextText(t.nextAt)}</span>}
+              {f.sched.every === 'week' && <Select size="sm" value={String(f.sched.day)} onChange={(v) => setSched({ day: Number(v) })} aria-label={t('bots.tf.dayAria')} options={Array.from({ length: 7 }, (_, i) => ({ value: String(i), label: weekdayName(i) }))} />}
+              {['day', 'weekdays', 'week'].includes(f.sched.every) && <input className="input sm" type="time" value={f.sched.time} onChange={(e) => setSched({ time: e.target.value })} aria-label={t('bots.tf.time')} />}
+              {f.sched.every === 'hour' && <label className="svc-inline"><input className="input sm num" type="number" min={0} max={59} value={f.sched.minute} onChange={(e) => setSched({ minute: Math.max(0, Math.min(59, Number(e.target.value) || 0)) })} aria-label={t('bots.tf.minute')} />{t('bots.tf.minuteSuffix')}</label>}
+              {f.sched.every === 'cron' && <input className="input sm mono" value={f.sched.cron} placeholder={t('bots.tf.cronPh')} onChange={(e) => setSched({ cron: e.target.value })} aria-label="cron" />}
+              {trg?.nextAt && trg.state === 'on' && <span className="svc-mut">{t('bots.homeTab.next', { when: nextText(trg.nextAt) })}</span>}
             </div>
-            <div className="svc-form-line"><span className="svc-mut">Mac이 꺼져 놓친 예약</span><Seg value={f.missed} onChange={(missed) => set({ missed })} options={[{ value: 'once', label: '한 번 따라잡기' }, { value: 'skip', label: '건너뛰기' }]} aria-label="놓친 예약" /></div>
+            <div className="svc-form-line"><span className="svc-mut">{t('bots.tf.missed')}</span><Seg value={f.missed} onChange={(missed) => set({ missed })} options={[{ value: 'once', label: t('bots.tf.catchUp') }, { value: 'skip', label: t('bots.tf.skip') }]} aria-label={t('bots.tf.missedAria')} /></div>
           </div>
         </div>
       )}
       {f.kind === 'webhook' && (
         <>
           <div className="svc-form-row">
-            <span className="svc-form-k">출처</span>
+            <span className="svc-form-k">{t('bots.tf.source')}</span>
             <div className="svc-form-v">
-              {creating ? <Seg value={f.preset} onChange={(preset) => set({ preset, events: [] })} options={Object.entries(PRESET_LABEL).map(([value, label]) => ({ value, label }))} aria-label="프리셋" /> : <span><b>{PRESET_LABEL[f.preset]}</b> <span className="svc-mut">· 프리셋은 만든 뒤 바꿀 수 없어요</span></span>}
-              <small className="svc-mut">{f.preset === 'generic' ? '아무 도구에서 주소로 POST 하면 받아요. 서명 비밀값은 ohabout이 만들어요.' : `${PRESET_LABEL[f.preset]}의 웹훅 설정에 주소와 비밀값을 넣어요(손 웹훅, 받기만 해요).`}</small>
+              {creating ? <Seg value={f.preset} onChange={(preset) => set({ preset, events: [] })} options={Object.entries(PRESET_LABEL).map(([value, label]) => ({ value, label }))} aria-label={t('bots.tf.presetAria')} /> : <span><b>{PRESET_LABEL[f.preset]}</b> <span className="svc-mut">{t('bots.tf.presetFixed')}</span></span>}
+              <small className="svc-mut">{f.preset === 'generic' ? t('bots.tf.genericNote') : t('bots.tf.presetNote', { preset: PRESET_LABEL[f.preset] })}</small>
             </div>
           </div>
           {f.preset !== 'generic' && (
             <div className="svc-form-row">
-              <span className="svc-form-k">무엇<small>선택하지 않으면 모두</small></span>
+              <span className="svc-form-k">{t('bots.tf.what')}<small>{t('bots.tf.whatHint')}</small></span>
               <div className="svc-form-v">
                 <div className="svc-events">
                   {(EVENTS[f.preset] || []).map((ev) => (
@@ -215,13 +217,13 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
                     </label>
                   ))}
                 </div>
-                <div className="svc-form-line"><span className="svc-mut">브랜치</span><input className="input sm" value={f.branches} placeholder="main, release (비우면 모두)" onChange={(e) => set({ branches: e.target.value })} aria-label="브랜치 거르기" /></div>
+                <div className="svc-form-line"><span className="svc-mut">{t('bots.tf.branch')}</span><input className="input sm" value={f.branches} placeholder={t('bots.tf.branchPh')} onChange={(e) => set({ branches: e.target.value })} aria-label={t('bots.tf.branchAria')} /></div>
               </div>
             </div>
           )}
           <div className="svc-form-row">
-            <span className="svc-form-k">동작</span>
-            <div className="svc-form-v"><Seg value={f.action} onChange={(action) => set({ action })} options={[{ value: 'ai', label: '에이전트에게 맡기기' }, { value: 'raw', label: '그대로 올리기' }]} aria-label="동작" /></div>
+            <span className="svc-form-k">{t('bots.tf.action')}</span>
+            <div className="svc-form-v"><Seg value={f.action} onChange={(action) => set({ action })} options={[{ value: 'ai', label: t('bots.setup.row.handToAgent') }, { value: 'raw', label: t('bots.hk.raw') }]} aria-label={t('bots.tf.action')} /></div>
           </div>
         </>
       )}
@@ -234,26 +236,26 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
             ? <JiraRuleFields rule={f.jira} setRule={(jira) => set({ jira })} scopes={ext.jira?.scopes || []} prefix={ext.jira?.prefix || '/ohabout'} handle={bot.handle} />
             : <GithubRuleFields rule={f.gh} setRule={(gh) => set({ gh })} scopes={ext[f.kind]?.scopes || []} slug={github?.slug || ''} handle={bot.handle} provider={f.kind} />}
           <div className="svc-form-row">
-            <span className="svc-form-k">동작</span>
-            <div className="svc-form-v"><Seg value={f.action} onChange={(action) => set({ action })} options={[{ value: 'ai', label: '에이전트에게 맡기기' }, { value: 'raw', label: '그대로 올리기' }]} aria-label="동작" /></div>
+            <span className="svc-form-k">{t('bots.tf.action')}</span>
+            <div className="svc-form-v"><Seg value={f.action} onChange={(action) => set({ action })} options={[{ value: 'ai', label: t('bots.setup.row.handToAgent') }, { value: 'raw', label: t('bots.hk.raw') }]} aria-label={t('bots.tf.action')} /></div>
           </div>
         </>
       )}
       {f.kind !== 'mention' && !(['webhook', ...EXT].includes(f.kind) && f.action === 'raw') && (
         <div className="svc-form-row">
-          <span className="svc-form-k">지시</span>
-          <div className="svc-form-v"><AutoTextarea className="input svc-textarea" min={56} max={200} value={f.instructions} placeholder="이 트리거로 깨어나면 할 일(비우면 봇의 목적대로)" onChange={(e) => set({ instructions: e.target.value })} aria-label="지시문" /></div>
+          <span className="svc-form-k">{t('bots.tf.instruction')}</span>
+          <div className="svc-form-v"><AutoTextarea className="input svc-textarea" min={56} max={200} value={f.instructions} placeholder={t('bots.tf.instructionPh')} onChange={(e) => set({ instructions: e.target.value })} aria-label={t('bots.svcChat.instructions')} /></div>
         </div>
       )}
       {f.kind !== 'mention' && (
         <div className="svc-form-row">
-          <span className="svc-form-k">결과</span>
+          <span className="svc-form-k">{t('bots.tf.result')}</span>
           <div className="svc-form-v">
-            <Select size="sm" value={f.room ? String(f.room) : ''} onChange={(v) => set({ room: v ? Number(v) : null })} aria-label="결과 올릴 곳"
-              options={[{ value: '', label: '봇 화면에만' }, ...places]} />
-            {!places.length && <small className="svc-mut">결과는 봇을 둔 곳에만 올릴 수 있어요. 연결 탭에서 먼저 두세요.</small>}
-            {EXT.includes(f.kind) && <label className="svc-form-line"><span className="svc-mut">원본에도 답 달기</span><Toggle checked={f.replySource} label="원본에도 답 달기" onChange={(replySource) => set({ replySource })} /><span className="svc-mut">{REPLY_NOTE[f.kind]}</span></label>}
-            {EXT.includes(f.kind) && f.replySource && !['gmail', 'calendar'].includes(f.kind) && <label className="svc-form-line"><span className="svc-mut">답하기 전에 내 확인</span><Toggle checked={f.replyConfirm} label="답하기 전에 내 확인" onChange={(replyConfirm) => set({ replyConfirm })} /><span className="svc-mut">남이 시작한 실행의 답에 봇의 기억·지시문이 섞여 나가지 않게, 보내기 전에 내가 봐요</span></label>}
+            <Select size="sm" value={f.room ? String(f.room) : ''} onChange={(v) => set({ room: v ? Number(v) : null })} aria-label={t('bots.svcChat.targetLabel')}
+              options={[{ value: '', label: t('bots.tf.screenOnly') }, ...places]} />
+            {!places.length && <small className="svc-mut">{t('bots.tf.placeFirst')}</small>}
+            {EXT.includes(f.kind) && <label className="svc-form-line"><span className="svc-mut">{t('bots.tf.alsoReply')}</span><Toggle checked={f.replySource} label={t('bots.tf.alsoReply')} onChange={(replySource) => set({ replySource })} /><span className="svc-mut">{REPLY_NOTE[f.kind]}</span></label>}
+            {EXT.includes(f.kind) && f.replySource && !['gmail', 'calendar'].includes(f.kind) && <label className="svc-form-line"><span className="svc-mut">{t('bots.tf.confirmFirst')}</span><Toggle checked={f.replyConfirm} label={t('bots.tf.confirmFirst')} onChange={(replyConfirm) => set({ replyConfirm })} /><span className="svc-mut">{t('bots.tf.confirmWhy')}</span></label>}
           </div>
         </div>
       )}
@@ -261,31 +263,32 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
       <div className="svc-sentence"><Icon.Bolt size={13} /><span>{sentence}</span></div>
       {error && <p className="svc-setup-error" role="alert">{error}</p>}
       {(conflict || stale) && <div className="svc-setup-error" role="alert">
-        <p>다른 기기에서 설정을 바꿨어요. 내가 고친 값을 다시 반영하면 겹치는 항목은 이 Mac에서 입력한 값으로 바뀌어요.</p>
+        <p>{t('bots.tf.conflict')}</p>
         {conflict ? <>
-          <button type="button" className="btn sm" disabled={!!busy} onClick={() => resolveConflict(false)}>최신 설정만 보기</button>
-          <button type="button" className="btn sm" disabled={!!busy} onClick={() => resolveConflict(true)}>내가 고친 값 다시 반영</button>
-        </> : <button type="button" className="btn sm" disabled={!!busy} onClick={() => run('reload', () => svc.loadBot(bot.id))}>최신 설정 다시 받기</button>}
+          <button type="button" className="btn sm" disabled={!!busy} onClick={() => resolveConflict(false)}>{t('bots.tf.latestOnly')}</button>
+          <button type="button" className="btn sm" disabled={!!busy} onClick={() => resolveConflict(true)}>{t('bots.tf.reapply')}</button>
+        </> : <button type="button" className="btn sm" disabled={!!busy} onClick={() => run('reload', () => svc.loadBot(bot.id))}>{t('bots.tf.reload')}</button>}
       </div>}
       <div className="svc-form-f">
-        {!isNew && <button type="button" className="btn sm danger-text" disabled={!!busy} onClick={() => setDeleting(true)}>지우기</button>}
+        {!isNew && <button type="button" className="btn sm danger-text" disabled={!!busy} onClick={() => setDeleting(true)}>{t('bots.action.delete')}</button>}
         <span className="grow" />
-        <button type="button" className="btn sm text" disabled={!!busy} onClick={() => onDone(created?.id ?? t?.id ?? null, !created)}>취소</button>
-        <button type="button" className="btn sm primary" disabled={!!busy || conflict || stale} onClick={save}>{awaitingCreate ? '다시 확인' : creating ? '만들기' : '저장'} <kbd>⌘↵</kbd></button>
+        <button type="button" className="btn sm text" disabled={!!busy} onClick={() => onDone(created?.id ?? trg?.id ?? null, !created)}>{t('common.cancel')}</button>
+        <button type="button" className="btn sm primary" disabled={!!busy || conflict || stale} onClick={save}>{awaitingCreate ? t('bots.tf.checkAgain') : creating ? t('bots.setup.action.create') : t('common.save')} <kbd>⌘↵</kbd></button>
       </div>
-      {deleting && <Confirm title={t.kind === 'webhook' ? '웹훅을 지울까요? 보내는 쪽 설정도 바꿔야 해요.' : '이 트리거를 지울까요?'} danger confirmLabel="지우기" onConfirm={drop} onClose={() => setDeleting(false)} />}
+      {deleting && <Confirm title={trg.kind === 'webhook' ? t('bots.hk.deleteAsk') : t('bots.tf.deleteAsk')} danger confirmLabel={t('bots.action.delete')} onConfirm={drop} onClose={() => setDeleting(false)} />}
     </div>
   );
 }
 const cronOf = (f) => (f.every === 'hour' ? `${f.minute} * * * *` : f.every === 'week' ? `${Number(f.time.slice(3))} ${Number(f.time.slice(0, 2))} * * ${f.day}` : `${Number(f.time.slice(3))} ${Number(f.time.slice(0, 2))} * * ${f.every === 'day' ? '*' : '1-5'}`);
 
 function RunHistory({ runs, now }) {
-  if (!runs.length) return <p className="svc-mut svc-pad">아직 실행 기록이 없어요.</p>;
+  const { t } = useT();
+  if (!runs.length) return <p className="svc-mut svc-pad">{t('bots.tf.noRuns')}</p>;
   return (
     <div className="svc-hist">
       {runs.map((r) => (
         <div key={r.id} className="svc-run">
-          <span className={`svc-run-st ${r.state}`}>{r.state === 'done' ? '끝' : r.state === 'failed' ? '실패' : r.state === 'cancelled' ? '멈춤' : r.state === 'waiting_mac' ? '대기' : '진행'}</span>
+          <span className={`svc-run-st ${r.state}`}>{r.state === 'done' ? t('bots.homeTab.chip.done') : r.state === 'failed' ? t('bots.homeTab.result.failed') : r.state === 'cancelled' ? t('bots.homeTab.result.cancelled') : r.state === 'waiting_mac' ? t('bots.tf.waiting') : t('bots.tf.running')}</span>
           <b className="svc-run-title">{agoText(r.createdAt, now)}</b>
           <small className="svc-run-where">{r.state === 'failed' ? failText(r.error) : r.summary?.text ? firstLine(r.summary.text, 60) : ''}</small>
           <small className="svc-run-took">{r.usage?.ms ? took(r.usage.ms) : ''}</small>
@@ -326,6 +329,7 @@ function useExtConnectors(bot, user) {
 }
 
 export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast, view, now, user }) {
+  const { t } = useT();
   const ext = useExtConnectors(bot, user);
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -340,76 +344,77 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
   useEffect(() => { if (view?.trigger) setOpen(view.trigger); }, [view?.trigger]);
   const shown = useMemo(() => {
     const key = query.trim().toLowerCase();
-    const list = all.filter((t) => triggerFilter(t, runs, filter) && (!key || `${triggerTitle(t, bot.name)} ${t.instructions || ''}`.toLowerCase().includes(key)));
-    const at = (t) => Date.parse(lastRunOf(t.id, runs)?.createdAt || t.lastAt || '') || 0;
+    const list = all.filter((trg) => triggerFilter(trg, runs, filter) && (!key || `${triggerTitle(trg, bot.name)} ${trg.instructions || ''}`.toLowerCase().includes(key)));
+    const at = (trg) => Date.parse(lastRunOf(trg.id, runs)?.createdAt || trg.lastAt || '') || 0;
     return list.sort((a, b) => (sort === 'name' ? triggerTitle(a, bot.name).localeCompare(triggerTitle(b, bot.name), 'ko') : at(b) - at(a)));
   }, [all, runs, filter, query, sort, bot.name]);
-  const groups = ['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar', 'schedule', 'webhook', 'mention'].map((k) => ({ k, list: shown.filter((t) => t.kind === k) })).filter((g) => g.list.length);
-  const toggle = (t, on) => run(`t:${t.id}`, async () => {
-    try { await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${t.id}`, { state: on ? 'on' : 'paused' }); await svc.loadBot(bot.id); } catch (e) { onToast(e.message, null, 'error'); }
+  const groups = ['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar', 'schedule', 'webhook', 'mention'].map((k) => ({ k, list: shown.filter((trg) => trg.kind === k) })).filter((g) => g.list.length);
+  const toggle = (trg, on) => run(`t:${trg.id}`, async () => {
+    try { await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${trg.id}`, { state: on ? 'on' : 'paused' }); await svc.loadBot(bot.id); } catch (e) { onToast(e.message, null, 'error'); }
   });
   const tabFilter = radioTabs(FILTERS.map(([k]) => filter === k));
   return (
     <div className="svc-scroll">
       <div className="svc-trig-top">
-        <div className="svc-filters" role="radiogroup" aria-label="거르기" onKeyDown={radioKeys}>
-          {FILTERS.map(([k, label], i) => {
-            const n = all.filter((t) => triggerFilter(t, runs, k)).length;
+        <div className="svc-filters" role="radiogroup" aria-label={t('bots.tf.filterAria')} onKeyDown={radioKeys}>
+          {FILTERS.map(([k], i) => {
+            const label = t(`bots.tf.filter.${k}`);
+            const n = all.filter((trg) => triggerFilter(trg, runs, k)).length;
             return <button key={k} type="button" role="radio" aria-checked={filter === k} tabIndex={tabFilter(i)} className={`svc-filter${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{label} <span>{n}</span></button>;
           })}
         </div>
-        <label className="side-find side-find-input svc-trig-find"><Icon.Search size={13} /><input value={query} placeholder="트리거 찾기" aria-label="트리거 찾기" onChange={(e) => setQuery(e.target.value)} /></label>
-        <Select size="sm" value={sort} onChange={setSort} aria-label="정렬" scratch options={[{ value: 'recent', label: '최근 실행' }, { value: 'name', label: '이름' }]} />
-        <button type="button" className="btn sm primary" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.Plus size={13} />트리거 더하기</button>
+        <label className="side-find side-find-input svc-trig-find"><Icon.Search size={13} /><input value={query} placeholder={t('bots.tf.find')} aria-label={t('bots.tf.find')} onChange={(e) => setQuery(e.target.value)} /></label>
+        <Select size="sm" value={sort} onChange={setSort} aria-label={t('bots.tf.sortAria')} scratch options={[{ value: 'recent', label: t('bots.tf.sortRecent') }, { value: 'name', label: t('bots.dlg.name') }]} />
+        <button type="button" className="btn sm primary" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.Plus size={13} />{t('bots.tf.add')}</button>
         {menu && (
-          <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={230} label="트리거 더하기">
-            <MenuItem icon={<Icon.Chat size={14} />} hint="권해요" onClick={() => { setMenu(null); onTab('chat'); }}>대화로 만들기</MenuItem>
-            <MenuItem icon={<Icon.Edit size={14} />} onClick={() => { setMenu(null); setAdding({}); setOpen(null); }}>폼으로 만들기</MenuItem>
+          <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={230} label={t('bots.tf.add')}>
+            <MenuItem icon={<Icon.Chat size={14} />} hint={t('bots.tf.recommended')} onClick={() => { setMenu(null); onTab('chat'); }}>{t('bots.tf.viaChat')}</MenuItem>
+            <MenuItem icon={<Icon.Edit size={14} />} onClick={() => { setMenu(null); setAdding({}); setOpen(null); }}>{t('bots.tf.viaForm')}</MenuItem>
           </Menu>
         )}
       </div>
-      <div className="svc-note"><Icon.Info size={14} /><span>예약·웹훅은 ‘누가 부를 수 있나’와 상관없이 내 권한으로 돌아요. 템플릿·옛 봇에서 온 트리거는 멈춘 채 시작하고, 폼·대화 카드로 직접 만든 것만 켜진 채 생겨요.</span></div>
+      <div className="svc-note"><Icon.Info size={14} /><span>{t('bots.tf.note')}</span></div>
       {adding && (
         <div className="svc-card svc-new">
-          <div className="svc-new-h"><b>새 트리거</b></div>
+          <div className="svc-new-h"><b>{t('bots.tf.newTrigger')}</b></div>
           <TriggerForm bot={bot} svc={svc} draft={adding.draft} roomTitle={roomTitle} onToast={onToast} isNew ext={ext} onDone={(id, cancelled) => { setAdding(null); if (id && !cancelled) setOpen(id); }} />
         </div>
       )}
-      {!all.length && !adding && <div className="svc-home-empty"><p>아직 트리거가 없어요. 대화에서 ‘평일 9시에 …’처럼 말하거나 폼으로 만들어 보세요.</p><button type="button" className="btn sm" onClick={() => setAdding({})}>폼으로 만들기</button></div>}
-      {all.length > 0 && !shown.length && <p className="svc-mut svc-pad">맞는 트리거가 없어요.</p>}
+      {!all.length && !adding && <div className="svc-home-empty"><p>{t('bots.tf.empty')}</p><button type="button" className="btn sm" onClick={() => setAdding({})}>{t('bots.tf.viaForm')}</button></div>}
+      {all.length > 0 && !shown.length && <p className="svc-mut svc-pad">{t('bots.tf.noMatch')}</p>}
       {groups.length > 0 && (
         <div className="svc-card svc-trig-list">
           {groups.map((g) => (
             <React.Fragment key={g.k}>
               <div className="svc-trig-g">{KIND_LABEL[g.k]}</div>
-              {g.list.map((t) => {
-                const last = lastRunOf(t.id, runs);
-                const on = t.state === 'on';
-                const isOpen = open === t.id;
-                const hist = runs.filter((r) => r.triggerId === t.id);
+              {g.list.map((trg) => {
+                const last = lastRunOf(trg.id, runs);
+                const on = trg.state === 'on';
+                const isOpen = open === trg.id;
+                const hist = runs.filter((r) => r.triggerId === trg.id);
                 return (
-                  <div key={t.id} className={`svc-trig${isOpen ? ' open' : ''}`}>
+                  <div key={trg.id} className={`svc-trig${isOpen ? ' open' : ''}`}>
                     <div className="svc-trig-row">
-                      <button type="button" className="svc-trig-main" aria-expanded={isOpen} onClick={() => { setOpen(isOpen ? null : t.id); setSub('form'); }}>
+                      <button type="button" className="svc-trig-main" aria-expanded={isOpen} onClick={() => { setOpen(isOpen ? null : trg.id); setSub('form'); }}>
                         <Icon.Right size={12} className="svc-chev" />
-                        <TriggerIcon kind={t.kind} />
-                        <span className="svc-trig-t">
-                          <b>{triggerTitle(t, bot.name, (c) => (ext.slack?.channels || []).find((x) => x.id === c)?.name || c)}{t.instructions ? ` · ${firstLine(t.instructions, 28)}` : ''}{t.targetRoom && <> <Icon.Right size={11} /> <SvcRoomChip id={t.targetRoom} title={roomTitle(t.targetRoom)} /></>}{!on && ORIGIN_TAG[t.origin] && <span className="svc-chip">{ORIGIN_TAG[t.origin]}</span>}</b>
-                          {t.kind === 'schedule' && on && t.nextAt && <small>다음 {nextText(t.nextAt, now)}</small>}
+                        <TriggerIcon kind={trg.kind} />
+                        <span className="svc-trig-trg">
+                          <b>{triggerTitle(trg, bot.name, (c) => (ext.slack?.channels || []).find((x) => x.id === c)?.name || c)}{trg.instructions ? ` · ${firstLine(trg.instructions, 28)}` : ''}{trg.targetRoom && <> <Icon.Right size={11} /> <SvcRoomChip id={trg.targetRoom} title={roomTitle(trg.targetRoom)} /></>}{!on && ORIGIN_TAG[trg.origin] && <span className="svc-chip">{ORIGIN_TAG[trg.origin]}</span>}</b>
+                          {trg.kind === 'schedule' && on && trg.nextAt && <small>{t('bots.homeTab.next', { when: nextText(trg.nextAt, now) })}</small>}
                         </span>
                       </button>
-                      <span className={`svc-act${t.action === 'raw' ? ' raw' : ''}`}>{t.kind === 'mention' ? '부르기' : t.action === 'raw' ? '그대로' : '에이전트'}</span>
-                      <span className="svc-last"><i className={`svc-dot ${last?.state === 'failed' ? 'bad' : last?.state === 'done' ? 'ok' : 'idle'}`} />{last ? agoText(last.endedAt || last.createdAt, now) : '한 번도 안 돎'}</span>
-                      <Toggle checked={on} label={on ? '켬' : '멈춤'} disabled={!!busy} onChange={(v) => toggle(t, v)} />
+                      <span className={`svc-act${trg.action === 'raw' ? ' raw' : ''}`}>{trg.kind === 'mention' ? t('bots.tf.actCall') : trg.action === 'raw' ? t('bots.tf.actRaw') : t('bots.tf.actAgent')}</span>
+                      <span className="svc-last"><i className={`svc-dot ${last?.state === 'failed' ? 'bad' : last?.state === 'done' ? 'ok' : 'idle'}`} />{last ? agoText(last.endedAt || last.createdAt, now) : t('bots.tf.filter.never')}</span>
+                      <Toggle checked={on} label={on ? t('bots.homeTab.on') : t('bots.paused')} disabled={!!busy} onChange={(v) => toggle(trg, v)} />
                     </div>
                     {isOpen && (
                       <div className="svc-trig-open">
                         <div className="svc-subtabs" role="tablist">
-                          <button type="button" role="tab" aria-selected={sub === 'form'} className={sub === 'form' ? 'on' : ''} onClick={() => setSub('form')}>개요</button>
-                          <button type="button" role="tab" aria-selected={sub === 'runs'} className={sub === 'runs' ? 'on' : ''} onClick={() => setSub('runs')}>실행 기록 {hist.length}</button>
+                          <button type="button" role="tab" aria-selected={sub === 'form'} className={sub === 'form' ? 'on' : ''} onClick={() => setSub('form')}>{t('bots.tf.overview')}</button>
+                          <button type="button" role="tab" aria-selected={sub === 'runs'} className={sub === 'runs' ? 'on' : ''} onClick={() => setSub('runs')}>{t('bots.tf.runsTab', { n: hist.length })}</button>
                         </div>
                         {sub === 'form'
-                          ? <TriggerForm key={t.id} bot={bot} t={t} svc={svc} roomTitle={roomTitle} onToast={onToast} onDone={(id, cancelled) => setOpen(cancelled ? null : id)} ext={ext} />
+                          ? <TriggerForm key={trg.id} bot={bot} trg={trg} svc={svc} roomTitle={roomTitle} onToast={onToast} onDone={(id, cancelled) => setOpen(cancelled ? null : id)} ext={ext} />
                           : <RunHistory runs={hist} now={now} />}
                       </div>
                     )}
@@ -420,7 +425,7 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
           ))}
         </div>
       )}
-      <p className="svc-foot-note"><Icon.ServiceBot size={13} />트리거 더하기는 대화로 열어요(‘어떤 때 깨울까요?’). 폼이 편하면 메뉴의 [폼으로 만들기].</p>
+      <p className="svc-foot-note"><Icon.ServiceBot size={13} />{t('bots.tf.footNote')}</p>
     </div>
   );
 }
