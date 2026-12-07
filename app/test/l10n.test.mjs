@@ -79,9 +79,10 @@ test('withL10n: 글과 번역 칸을 함께 만들고, cleanL10n 은 맞는 모�
   ];
   for (const v of bad) assert.equal(cleanL10n(v), null, JSON.stringify(v));
   assert.ok(cleanL10n({ key: `games.${'a'.repeat(74)}` }));
-  // 4KB 는 바이트로 세요(한글 한 글자 3바이트)
-  assert.equal(cleanL10n({ key: 'games.b', params: { s: '가'.repeat(1400) } }), null);
-  assert.ok(cleanL10n({ key: 'games.b', params: { s: 'a'.repeat(4000) } }));
+  // 64KB 는 바이트로 세요(한글 한 글자 3바이트): 본문 상한(완료 글 20,264자·카드 12,000자)의 한글도 들어가요
+  assert.equal(cleanL10n({ key: 'games.b', params: { s: '가'.repeat(22000) } }), null);
+  assert.ok(cleanL10n({ key: 'games.b', params: { s: '가'.repeat(20264) } }));
+  assert.ok(cleanL10n({ key: 'games.b', params: { s: 'a'.repeat(60000) } }));
 });
 
 test('renderL10n: 아는 키는 보는 사람 언어, 모르는 키·잘못된 칸·없는 t 는 text', () => {
@@ -135,7 +136,7 @@ test('풀기: 맞는 l10n 은 남기고, 크거나 틀린 칸은 버리고, 서�
   const open = (l10n, extra = {}) => content.openMessage(row(sealRaw(vault, { by: 1, mid: `m${nextId}`, rev: 0, text: KO_TEXT, l10n }), extra));
   assert.deepEqual(open({ key: KEY, params: PARAMS }).l10n, { key: KEY, params: PARAMS });
   for (const bad of [
-    { key: 'Bad.Key', params: PARAMS }, { key: `games.${'a'.repeat(75)}` }, { key: KEY, params: { name: 'x'.repeat(5000) } },
+    { key: 'Bad.Key', params: PARAMS }, { key: `games.${'a'.repeat(75)}` }, { key: KEY, params: { name: 'x'.repeat(L10N_PARAMS_MAX) } },
     { key: KEY, params: [] }, { key: KEY, params: { name: { nested: true } } }, { key: KEY, params: { name: null } }, KEY, { key: 'flow.assignedLine', params: PARAMS },
   ]) {
     const m = open(bad);
@@ -276,6 +277,8 @@ test('허용 영역의 글 틀: 어느 언어든 글이 바뀌는 params 값이�
     return names;
   };
   const VALUES = ['ZQX-a', 'ZQX-b', '', 0, 1, 2, 5, true, false];
+  // notes.* 의 코드 값(원본 답 종류·걸음·실패·결과·덧붙임·보류·작업 폴더·Google·한도·방 종류·판정): 코드로 갈리는 갈래도 지나가게
+  const CODES = ['sent', 'held', 'failed', 'googleError', '@work', '@more:1:3', '@prepare', 'secret_withheld', 'run_error', 'mail', 'event', '@suggested', '@noLook', 'pcDenied', 'acpSafe', 'owner', 'outbound', '@secret', 'pushFailed', 'noRemote', '@scope', '@zzz', 'five_hour', 'dm', 'channel', 'tech', 'review', 'approve', 'reject', 'summary'];
   // 다른 params 의 바탕 값: 모두 같은 글, 모두 같은 수, 그리고 이름마다 다른 수(두 params 가 같은지에 기대는 글 틀도 드러나게)
   const BASES = [() => 'ZQX-o', () => 2, (n, i) => 3 + i];
   const render = (code, key, params) => { try { return String(ts[code](key, params)); } catch (e) { return `throw:${e?.message}`; } };
@@ -286,9 +289,10 @@ test('허용 영역의 글 틀: 어느 언어든 글이 바뀌는 params 값이�
     for (const name of names) {
       for (const base of BASES) {
         const others = Object.fromEntries(names.filter((n) => n !== name).map((n, i) => [n, base(n, i)]));
-        const outs = VALUES.map((v) => Object.fromEntries(codes.map((c) => [c, render(c, key, { ...others, [name]: v })])));
-        for (let i = 0; i < VALUES.length; i += 1) {
-          for (let j = i + 1; j < VALUES.length; j += 1) {
+        const values = key.startsWith('notes.') ? [...VALUES, ...CODES] : VALUES;
+        const outs = values.map((v) => Object.fromEntries(codes.map((c) => [c, render(c, key, { ...others, [name]: v })])));
+        for (let i = 0; i < values.length; i += 1) {
+          for (let j = i + 1; j < values.length; j += 1) {
             pairs += 1;
             if (outs[i].ko !== outs[j].ko) continue;
             const moved = codes.filter((c) => outs[i][c] !== outs[j][c]);
@@ -299,7 +303,7 @@ test('허용 영역의 글 틀: 어느 언어든 글이 바뀌는 params 값이�
               const forms = new Set([0, 1, 2, 5].map((n) => render(c, key, { ...others, [name]: n })));
               return forms.has(outs[i][c]) && forms.has(outs[j][c]);
             });
-            assert.ok(pluralOnly, `${tag}: ${JSON.stringify(VALUES[i])} vs ${JSON.stringify(VALUES[j])} 는 ${moved.join(',')} 글만 바꾸고 ko 글은 그대로`);
+            assert.ok(pluralOnly, `${tag}: ${JSON.stringify(values[i])} vs ${JSON.stringify(values[j])} 는 ${moved.join(',')} 글만 바꾸고 ko 글은 그대로`);
             found.add(tag);
           }
         }

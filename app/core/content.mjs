@@ -571,6 +571,16 @@ export class Content {
     return e2ee.encryptText(key, typeof value === 'string' ? value : JSON.stringify(value), { roomId, kind, keyVersion });
   }
 
+  // 번역 칸(l10n)은 본문을 params 에 한 번 더 싣기도 해요(결과 카드·할 일 완료). 잠근 크기가 서버 상한(SEALED_MAX)을 넘으면 칸만 떼고 다시 잠가요
+  // (글은 그대로 올라가고, 받는 쪽은 옛 글처럼 본문을 읽어요. 한글 본문이 대략 12,000자를 넘을 때).
+  #sealFitting(current, roomId, kind, value) {
+    const body = this.#sealWith(current, roomId, kind, value);
+    if (body.length <= SEALED_MAX || !value.l10n) return body;
+    const rest = { ...value };
+    delete rest.l10n;
+    return this.#sealWith(current, roomId, kind, rest);
+  }
+
   #text(value, limit = TEXT_MAX) {
     const text = String(value ?? '').trim();
     if (text.length > limit) throw refuse('too_long', `한 번에 ${count(limit)}자까지 보낼 수 있어요. 지금은 ${count(text.length)}자예요.`);
@@ -703,7 +713,7 @@ export class Content {
       ...(hasBasisRev ? { expectedQuestionRev: b.expectedQuestionRev } : {}),
       ...(content.aiMentionReplyTo ? { aiMentionDevice: b.aiMentionDevice, aiMentionRevision: b.aiMentionRevision } : {}),
       ...(kind === 'ai_draft' && b.onlyIfUnanswered === true ? { onlyIfUnanswered: true } : {}),
-      body: this.#sealWith(current, roomId, KIND.message(kind), { by, mid: newMid(), rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
+      body: this.#sealFitting(current, roomId, KIND.message(kind), { by, mid: newMid(), rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
     };
     if (quoted && out.body.length > SEALED_MAX) throw refuse('too_long', '선택한 메시지와 질문이 너무 길어요. 조금 줄여 주세요.');
     if (pledge) this.seedPledges.set(out, { seedHash: pledge.seedHash, salt: game.salt });
@@ -756,7 +766,7 @@ export class Content {
     delete next.l10n;
     const editL10n = cleanL10n(b.l10n);
     if (editL10n) next.l10n = editL10n;
-    const body = this.#sealWith(current, roomId, KIND.message(kind), next);
+    const body = this.#sealFitting(current, roomId, KIND.message(kind), next);
     if (tail && body.length > SEALED_MAX) throw refuse('too_long', '선택한 메시지와 질문을 합치면 너무 길어요. 질문을 짧게 수정해 주세요.');
     // 전체 언급(@ALL)을 넣거나 뺐으면 앱이 판단한 값을 그대로 넘겨 서버가 표시와 알림을 맞춥니다.
     return {
