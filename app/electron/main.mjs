@@ -1228,7 +1228,7 @@ configureLogs({ dir: join(app.getPath('userData'), 'private'), safeStorage });
 setAiLogProblem((kind, detail) => {
   appLog.warn('ailog', `작업 공간 기록을 열지 못해 새로 시작해요 (${kind}${kind === 'room' || kind === 'write' ? ` 방 ${detail}` : ''})`); // hangul-ok: log
   if (kind === 'key') send('ai:notice', { roomId: null, text: t('main.app.couldntOpenWorkArea') });
-  else if (kind === 'room') send('ai:notice', { roomId: detail, text: t('main.app.workAreaReadFailed', { where: thisRoom(roomStates.get(detail), '의'), kind: roomKind(roomStates.get(detail)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
+  else if (kind === 'room') send('ai:notice', { roomId: detail, text: t('main.app.workAreaReadFailed', { where: thisRoom(roomStates.get(detail), '의', t), kind: roomKind(roomStates.get(detail)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
 });
 // 기록이 넘쳐 오래된 줄이 빠지면 그 줄에 붙어 있던 파일도 지웁니다.
 setTrimHandler((roomId, dropped) => {
@@ -2041,7 +2041,7 @@ async function terminalTarget(scope, mode, parent, previous, { agent = '', folde
   } else if (typeof scope === 'number') {
     const rid = roomNo(scope);
     const snap = await content.request('GET', `/api/rooms/${rid}?limit=1`);
-    if (!snap?.me || snap.room?.archived) throw localError(t('main.app.joinThenOpen', { where: roomWord(snap?.room || roomStates.get(rid), '에'), kind: roomKind(snap?.room || roomStates.get(rid)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (!snap?.me || snap.room?.archived) throw localError(t('main.app.joinThenOpen', { where: roomWord(snap?.room || roomStates.get(rid), '에', t), kind: roomKind(snap?.room || roomStates.get(rid)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     cwd = roomFolderOk(rid);
     // 채널 폴더가 없으면, 앞 터미널에서 사용자가 직접 고른 폴더만 이어받습니다(분할·새 탭마다 다시 묻지 않게. 예전 채널 폴더는 이어받지 않음).
     if (!cwd && previous?.launch?.picked && mode !== 'resume') { cwd = previous.launch.cwd; picked = true; }
@@ -3121,7 +3121,7 @@ handle('ai:shell', async (rawRoom, text) => {
   orchestrator.shell(roomId, command, async () => {
     const snap = await orchestrator.conn.api('GET', `/api/rooms/${roomId}`);
     const bot = snap?.me?.ai;
-    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는'), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는', t), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     const ai = orchestrator.workspaceAi(roomId, bot); // 셸 출력이 붙는 세션은 작업 공간 세션(4단계 검토 K4)
     const local = orchestrator.chatLocal(roomId);
     return { ai, cwd: local.folder || '', threadId: ai === 'codex' ? local.codexThreadId || '' : '' };
@@ -3135,7 +3135,7 @@ handle('ai:side', async (rawRoom, text) => {
   return orchestrator.side(roomId, question, async () => {
     const snap = await orchestrator.conn.api('GET', `/api/rooms/${roomId}`);
     const bot = snap?.me?.ai;
-    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는'), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는', t), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     const ai = orchestrator.workspaceAi(roomId, bot); // 곁 질문은 작업 공간 세션의 맥락(4단계 검토 K4)
     const why = orchestrator.notReadyWhy(roomId, ai);
     if (why) throw localError(t('main.app.questionsCantAskedRight', why));
@@ -3553,7 +3553,7 @@ const optionAi = (ai) => {
 function acpScopeOk(ai, scope) {
   if (!isAcpPlatform(ai) || !scope?.roomId) return;
   const wsAi = orchestrator.workspaceAi(scope.roomId); // 채널의 ACP 세션(room:번호)은 작업 공간 세션이라 작업 공간 플랫폼과 대조(4단계)
-  if (wsAi && wsAi !== ai) throw localError(t('main.app.settingNotForWorkArea', { where: thisRoom(roomStates.get(scope.roomId), '의'), kind: roomKind(roomStates.get(scope.roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+  if (wsAi && wsAi !== ai) throw localError(t('main.app.settingNotForWorkArea', { where: thisRoom(roomStates.get(scope.roomId), '의', t), kind: roomKind(roomStates.get(scope.roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
 }
 // 흐름 작업·넘기기 확인 카드의 미리 보기(orchestrator.flowWide, flowGate.acpWidePredict): 그 방 작업 공간 세션이 열려 있으면 지금 값, 아니면 마지막에 받은 목록.
 function acpSettingsFor(ai, roomId) {
@@ -4632,7 +4632,7 @@ handle('solo:routine', async (rawKey, raw) => {
     if (soloStore.get(key)?.routine) soloStore.put(key, { routine: undefined });
   } else {
     const ch = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
-    if (ch) throw localError(t('main.app.routineWorkAreaBusy', { where: channelOf(ch), title: String(ch?.title || ''), kind: roomKind(ch?.dm) }));
+    if (ch) throw localError(t('main.app.routineWorkAreaBusy', { where: channelOf(ch, t), title: String(ch?.title || ''), kind: roomKind(ch?.dm) }));
     const routine = cleanRoutine(raw, soloStore.get(key)?.routine);
     // 이 Mac 에 정보가 없던 대화는 보낼 때(prepare)와 같은 칸으로 정보를 만들어 둡니다(세션 번호를 잃지 않게).
     const seed = soloStore.get(key) ? {} : { ai: c.ai, sessionId: c.sessionId, cwd: c.cwd, ...(c.name ? { name: c.name } : {}), at: Date.now() };
@@ -4837,7 +4837,7 @@ handle('solo:resume', async (rawKey, action) => {
   const channel = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
   let info;
   // 채널의 내 AI 가 쓰는 세션은 그 채널에서 다룹니다(홈에서 다른 곳으로 열지 않음).
-  if (channel) info = { ...base, reason: t('main.app.openInWorkArea', { where: channelOf(channel), that: thatRoom(channel.dm, '에서'), title: String(channel?.title || ''), kind: roomKind(channel.dm) }) }; // hangul-ok: Korean-only josa argument of a dictionary sentence
+  if (channel) info = { ...base, reason: t('main.app.openInWorkArea', { where: channelOf(channel, t), that: thatRoom(channel.dm, '에서', t), title: String(channel?.title || ''), kind: roomKind(channel.dm) }) }; // hangul-ok: Korean-only josa argument of a dictionary sentence
   else if (!c.sessionId || !validSessionId(c.sessionId)) info = { ...base, reason: t('main.app.openElsewhereAfterSending') };
   else if (!c.cwd || !existsSync(c.cwd)) info = { ...base, reason: t('main.app.couldntFindTasksFolder') };
   else {
@@ -5002,7 +5002,7 @@ handle('ai:export', async (event, rawRoom, rawAi) => {
     owner();
     const now = orchestrator.chatLocal(roomId);
     const selected = orchestrator.workspaceAi(roomId); // 작업 공간 플랫폼(4단계)
-    if (orchestrator.gone.has(roomId) || (selected && selected !== ai) || (now[slot] || '') !== sessionId || now.folder !== local.folder) throw localError(t('main.app.exportTaskChanged', { where: roomWord(roomStates.get(roomId), '의'), kind: roomKind(roomStates.get(roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (orchestrator.gone.has(roomId) || (selected && selected !== ai) || (now[slot] || '') !== sessionId || now.folder !== local.folder) throw localError(t('main.app.exportTaskChanged', { where: roomWord(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
   };
   const session = await orchestrator.sessionInfo(roomId, ai).catch(() => ({}));
   return exportTranscript({ ai, sessionId, cwd: local.folder || '', title: session.name || orchestrator.titles.get(roomId) || '',
@@ -5017,7 +5017,7 @@ handle('solo:export', async (event, rawKey) => {
     const meta = orchestrator.solo.store.get(key);
     if ((c.meta || meta) && (!meta || normSessionId(meta.sessionId || '') !== c.sessionId)) throw localError(t('main.app.taskChangedSelectAgain'));
     const ch = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
-    if (ch) throw localError(t('main.app.exportInWorkArea', { where: roomWord(ch.dm, '에서'), that: thatRoom(ch.dm, '의'), kind: roomKind(ch.dm) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (ch) throw localError(t('main.app.exportInWorkArea', { where: roomWord(ch.dm, '에서', t), that: thatRoom(ch.dm, '의', t), kind: roomKind(ch.dm) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
   };
   // ACP 대화: 원본은 ohabout 기록(agentChats)이라, 이번 실행에서 주고받은 줄(readLocal)과 겹치지 않게 처음 돌린 때 앞의 것만 씁니다.
   const cut = orchestrator.solo.cuts.get(key) || 0;

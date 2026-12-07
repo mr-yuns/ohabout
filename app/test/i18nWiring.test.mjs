@@ -246,3 +246,16 @@ test('3.3d 14 limitHit/limitWarn reset time is deterministic in ko and en', asyn
   assert.match(e, /December 7/);
   assert.match(e, /7:00/);
 });
+
+// 3.3d 15: main.mjs 가 방 말 도우미(roomTerms)를 부를 때 t 를 빼먹지 않아요(en 화면에서 한국어 조사 짝이 새지 않게)
+test('3.3d 15 main.mjs passes t to every roomTerms where helper', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const bare = src.match(/\b(?:thisRoom|roomWord|thatRoom)\((?:[^()]|\([^()]*\))*?, '[^']*'\)/g) || [];
+  assert.deepEqual(bare, []);
+  assert.deepEqual(src.match(/channelOf\((?:ch|channel)\)/g) || [], []);
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const { roomWord } = await import('../core/roomTerms.mjs');
+  assert.doesNotMatch(roomWord('dm', '에서', createI18n('en').t), /[가-힣]/);
+  assert.equal(roomWord('dm', '에서'), '다이렉트 메시지에서');
+});
