@@ -29,7 +29,7 @@ import { createGames } from './games.js';
 import { createI18n } from './i18n/index.mjs';
 import { requestLocale } from './requestLocale.mjs';
 import { gameName } from './games/index.mjs';
-import { AI_EDIT_TEXT, EDIT_WINDOW_TEXT, editWindowOpen } from './editRule.mjs';
+import { editWindowOpen } from './editRule.mjs';
 import { invitePage, invitePageHeaders } from './invitePage.mjs';
 import { publicInfoHeaders, publicInfoPage, readSupportEmail } from './publicInfo.mjs';
 import { ohaboutPageHeaders, serveOhaboutAsset } from './ohaboutAssets.mjs';
@@ -4343,8 +4343,8 @@ export function createRoomServer({
     if (svcCard && aiPicked !== undefined) throw new HttpError(400, 'bad_ai_mentions', 'errors.bad_ai_mentions_2');
     const picked = svcCard ? undefined : rawPicked;
     const allPicked = svcCard ? undefined : rawAllPicked;
-    if (!remove && m.author_is_ai && !svcCard) throw new HttpError(403, 'ai_not_editable', AI_EDIT_TEXT);
-    if (!remove && !svcCard && !editWindowOpen(m.created_at, clock())) throw new HttpError(403, 'edit_window_passed', EDIT_WINDOW_TEXT);
+    if (!remove && m.author_is_ai && !svcCard) throw new HttpError(403, 'ai_not_editable', 'errors.ai_not_editable');
+    if (!remove && !svcCard && !editWindowOpen(m.created_at, clock())) throw new HttpError(403, 'edit_window_passed', 'errors.edit_window_passed');
     if (remove) {
       // deleteSig: 글쓴이의 앱이 [방, 글, 글 식별자]에 서명한 값(있으면 보관해 받는 앱에 전합니다. 서버는 글 식별자를 몰라 확인하지 않습니다).
       q.deleteMessage.run(now(), typeof deleteSig === 'string' && SIGNATURE_RE.test(deleteSig) ? deleteSig : null, messageId);
@@ -5180,7 +5180,8 @@ export function createRoomServer({
     }
     throw new HttpError(507, 'disk_full', 'errors.disk_full');
   }
-  const mb = (n) => Math.round(n / 1024 / 1024).toLocaleString('ko-KR');
+  const mbOf = (n) => Math.round(n / 1024 / 1024);
+  const mb = (n) => mbOf(n).toLocaleString('ko-KR');
   const hourBytes = (u, feedback = false) => u.list.reduce((sum, x) => sum + (!!x.feedback === feedback ? x.bytes : 0), 0);
   function storageFull(used) {
     // 관리자가 알 수 있게 로그에 남깁니다(10분에 한 번). GET /api/admin/health 의 warnings 에도 보입니다(앱 관리자 전용).
@@ -5226,7 +5227,7 @@ export function createRoomServer({
     if (rateLimit && u.list.filter((x) => t - x.at < 60e3).length >= LIM.uploadsPerMinute) {
       throw new HttpError(429, 'upload_limited', 'errors.upload_limited', undefined, { uploadsPerMinute: LIM.uploadsPerMinute });
     }
-    if (!replay && overHour(declared)) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mb(hourMax) });
+    if (!replay && overHour(declared)) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mbOf(hourMax) });
     if ((replay ? 0 : q.pendingFiles.get(userId).n) + u.inflight >= LIM.pendingFiles) {
       throw new HttpError(429, 'too_many_pending', 'errors.too_many_pending', undefined, { pendingFiles: LIM.pendingFiles });
     }
@@ -5245,7 +5246,7 @@ export function createRoomServer({
         if (replay || received <= reserved) return;
         // 알린 크기보다 더 오면(크기를 알리지 않은 올리기 포함) 그만큼 더 맡습니다.
         const more = received - reserved;
-        if (overHour(more)) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mb(hourMax) });
+        if (overHour(more)) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mbOf(hourMax) });
         const used = overStorage(more);
         if (used >= 0) throw storageFull(used);
         reserved += more;

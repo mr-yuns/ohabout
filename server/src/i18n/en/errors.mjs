@@ -1,7 +1,10 @@
 // errors (en). Messages the server puts in API errors. Same keys as ko/errors.mjs.
 import { isDirect, roomKind } from '../../roomTerms.mjs';
+import games from './games.mjs';
 
 // "this channel" / "this direct message" / "this place" (kind unknown)
+// Game name for a game type, never the Korean name the server holds.
+const gameName = (p) => games.names[p.type] || 'This game';
 const here = (room) => (roomKind(room) ? (isDirect(room) ? 'this direct message' : 'this channel') : 'this place');
 
 export default {
@@ -199,7 +202,7 @@ export default {
   disk_full: "The server is out of space, so this can't be uploaded. Please let an admin know.",
   storage_full: "The server's attachment storage is full, so this can't be uploaded. Please let an admin know.",
   upload_limited: (p, h) => `You can upload up to ${h.plural(p.uploadsPerMinute, { one: '# file', other: '# files' })} per minute. Please try again in a moment.`,
-  upload_limited_2: (p) => `You've gone over the hourly upload limit (${p.mb} MB). Please try again in a bit.`,
+  upload_limited_2: (p, h) => `You've gone over the hourly upload limit (${h.number(p.mb)} MB). Please try again in a bit.`,
   too_many_pending: (p, h) => `You have ${h.plural(p.pendingFiles, { one: '# attachment', other: '# attachments' })} that haven't been sent. Send or remove them first.`,
   disk_full_2: "The server is out of disk space, so this couldn't be saved. Please let an admin know.",
   bad_setting: "The setting value isn't valid.",
@@ -374,7 +377,7 @@ export default {
   bad_owner_5: "To change who to split with, send the content too.",
   task_started: "Only to-dos that haven't started can be split differently.",
   not_task_owner_2: "Only the person in charge can request a split.",
-  creator_passed: (p) => `${p.name} handed off the task, so it can't be sent back.`,
+  creator_passed: (p) => `${p.name} handed off this stage, so it can't be sent back.`,
   task_started_2: "The person in charge has already started, so you can't take over.",
   not_task_owner_3: "Only the person in charge can edit this.",
   bad_revision_2: "The to-do version isn't valid.",
@@ -394,7 +397,7 @@ export default {
   no_file: "File not found.",
   bad_type: "Only images and videos can be uploaded.",
   too_many_files_2: (p, h) => `You can upload up to ${h.plural(p.max, { one: '# file', other: '# files' })}.`,
-  file_too_large: (p) => `Each file can be up to ${p.floor} MB.`,
+  file_too_large: (p, h) => `Each file can be up to ${h.number(p.floor)} MB.`,
   bad_type_2: (p) => `The contents of ${p.name} don't match the ${p.ext} format.`,
   empty_2: "Empty files can't be uploaded.",
   bad_upload_id: "The upload number isn't valid.",
@@ -445,14 +448,14 @@ export default {
   bad_game_3: "That game can't be started yet.",
   game_not_in_dm: "This game can't be started in a direct message. You can play it in a channel.",
   too_many_games: (p, h) => `There ${h.plural(p.gamesPerRoom, { one: 'is # game', other: 'are # games' })} in progress. You can start another when one ends.`,
-  bad_game_4: (p) => `${p.name} is posted as a sign-up card, and starts once everyone joins with [Join].`,
+  bad_game_4: (p) => `${gameName(p)} is posted as a sign-up card, and starts once everyone joins with [Join].`,
   bad_game_5: "Please check the players.",
-  bad_game_6: (p) => `${p.name} can be played by ${p.minPlayers} to ${p.maxPlayers} players.`,
+  bad_game_6: (p, h) => (p.minPlayers === p.maxPlayers ? `${gameName(p)} needs exactly ${h.plural(p.maxPlayers, { one: '# player', other: '# players' })}.` : `${gameName(p)} can be played by ${p.minPlayers} to ${h.plural(p.maxPlayers, { one: '# player', other: '# players' })}.`),
   bad_game_7: (p) => `Only members of ${here(p.room)} can join.`,
   bad_salt: "Please update the app and upload again.",
   bad_game_8: "Please choose someone other than yourself as your opponent.",
   bad_game_9: (p) => `You can only choose a member of ${here(p.room)} as your opponent.`,
-  bad_game_10: (p) => `${p.name} has no referee.`,
+  bad_game_10: (p) => `${gameName(p)} has no referee.`,
   bad_game_11: "Choose a referee bot.",
   bad_commit: "Please update the app. This game can be started with the new version.",
   commit_expired: "The preparation time ran out. Please try again in a moment.",
@@ -466,14 +469,14 @@ export default {
   deleted_3: "This game was deleted.",
   too_fast_18: "You're playing too fast. Please try again in a moment.",
   game_started: "This game has already started.",
-  game_full: (p) => `All ${p.maxPlayers} spots are taken.`,
+  game_full: (p, h) => `All ${h.plural(p.maxPlayers, { one: '# spot is', other: '# spots are' })} taken.`,
   not_invited: "Only the chosen opponent can join.",
   bad_salt_2: "Please update the app and join again.",
   not_player: "You aren't in this game.",
   game_over: "This game has ended.",
   not_game_owner: "Only the host or the referee can start it.",
   bad_salt_3: "Please update the app and start again.",
-  not_enough_players: (p) => `It can start once ${p.minPlayers} or more players have joined.`,
+  not_enough_players: (p, h) => `It can start once ${h.plural(p.minPlayers, { one: '# player has', other: '# or more players have' })} joined.`,
   game_not_started: "This game hasn't started yet.",
   game_over_2: "You can't play right now.",
   stale_turn: "It's already the next turn.",
@@ -589,7 +592,7 @@ export default {
   stale_4: "The trigger settings were changed first on another device.",
   bad_filter_3: "Filters can only be set on webhook triggers.",
   not_webhook: "Only webhook triggers have a secret.",
-  gh_repo_not_installed: (p) => `The app isn't installed there, or it's a repository I haven't checked: ${p.clip}`,
+  gh_repo_not_installed: (p) => `The app isn't installed there, or it's a repository you haven't selected: ${p.clip}`,
   admin_only_2: "Only server admins can do this.",
   gh_app_check_failed: "The app ID and the .pem file don't match.",
   gh_app_check_failed_2: "Couldn't verify the app on GitHub. Please check the address and app ID.",
@@ -640,7 +643,7 @@ export default {
   bad_email_3: "Jira Cloud needs both your Atlassian account email and an API token.",
   bad_prefix: "A prefix is a word of up to 20 characters that starts with a symbol like / or a letter (for example, /ohabout).",
   jira_host_changed: "A token can only be replaced for the same Jira site. For a different site, add a new connection.",
-  bad_project_3: (p) => `The Jira project ID isn't valid: ${p.clip}`,
+  bad_project_3: (p) => `The Jira project code (like PROJ) isn't valid: ${p.clip}`,
   jira_project_unreachable: (p) => `This token can't reach this Jira project: ${p.clip}`,
   jira_project_unreachable_2: "Couldn't verify the project on Jira. Please try again in a moment.",
   jira_projects_failed: "Jira rejected the token. Replace the token in Settings › Connections.",
@@ -655,6 +658,8 @@ export default {
   slack_app_failed: (p) => `Couldn't create the Slack app (${p.e || 'connection'}).${p.e2}`,
   slack_app_failed_2: "Slack didn't return all the app info.",
   slack_app_failed_3: (p) => `Couldn't turn on the receiving address for the Slack app (${p.e || 'connection'}). Check that the server's public address is reachable from outside, then select [Recreate app].`,
+  ai_not_editable: "Messages written by a bot can't be edited. You can still delete them.",
+  edit_window_passed: "Messages can't be edited more than 5 minutes after they were sent.",
   slack_app_failed_4: "Couldn't create the Slack app.",
   slack_no_app: "This bot doesn't have a Slack app yet.",
   bad_channel: (p) => `The Slack channel ID isn't valid: ${p.clip}`,
@@ -665,7 +670,7 @@ export default {
   too_many_4: "Please try sending again in a moment.",
   cross_site: "Requests sent from the web aren't accepted. Please use the ohabout app.",
   server_error: "Couldn't process the request. Please try again in a moment.",
-  public_url_unusable: (p) => `Please fix the server's public address first. ${p.problem || ''}`.trim(),
+  public_url_unusable: "Please fix the server's public address first.",
   bad_gitlab_url: "Couldn't find the GitLab address.",
   bad_jira_url: "Couldn't find the Jira address.",
 };

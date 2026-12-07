@@ -343,13 +343,13 @@ export function createGames(d) {
     const byId = new Map(members.map((m) => [m.user_id, m]));
     let players = null;
     // 참가자를 정해 동의 없이 바로 시작하는 것은 바로 결정 게임만(주사위·제비뽑기·돌림판). 그 밖은 모집 카드로 올려 각자 [참가]해요.
-    if (raw.players !== undefined && !mod.directStart && !mod.autoStart) throw new HttpError(400, 'bad_game', 'errors.bad_game_4', undefined, { name: mod.name });
+    if (raw.players !== undefined && !mod.directStart && !mod.autoStart) throw new HttpError(400, 'bad_game', 'errors.bad_game_4', undefined, { name: mod.name, type: mod.type });
     // 바로 시작하는 혼자 게임(돌림판): 참가자를 정하지 않으면 올린 사람이 돌리는 사람이에요. 앱이 보탠 salt 는 아래에서 확인해요.
     if (mod.autoStart && raw.players === undefined) raw = { ...raw, players: [user.id] };
     if (raw.players !== undefined) {
       if (!Array.isArray(raw.players) || !raw.players.every((id) => Number.isSafeInteger(id) && id > 0)) throw new HttpError(400, 'bad_game', 'errors.bad_game_5');
       players = [...new Set(raw.players)];
-      if (players.length < mod.minPlayers || players.length > mod.maxPlayers) throw new HttpError(400, 'bad_game', 'errors.bad_game_6', undefined, { name: mod.name, minPlayers: mod.minPlayers, maxPlayers: mod.maxPlayers });
+      if (players.length < mod.minPlayers || players.length > mod.maxPlayers) throw new HttpError(400, 'bad_game', 'errors.bad_game_6', undefined, { name: mod.name, type: mod.type, minPlayers: mod.minPlayers, maxPlayers: mod.maxPlayers });
       if (players.some((id) => byId.get(id)?.user_status !== 'active')) throw new HttpError(400, 'bad_game', 'errors.bad_game_7', undefined, { room });
       if (typeof raw.salt !== 'string' || !SALT_RE.test(raw.salt)) throw new HttpError(400, 'bad_salt', 'errors.bad_salt');
     }
@@ -360,7 +360,7 @@ export function createGames(d) {
     }
     let referee = null;
     if (raw.referee !== undefined && raw.referee !== null) {
-      if (mod.referee === 'none') throw new HttpError(400, 'bad_game', 'errors.bad_game_10', undefined, { name: mod.name });
+      if (mod.referee === 'none') throw new HttpError(400, 'bad_game', 'errors.bad_game_10', undefined, { name: mod.name, type: mod.type });
       referee = refereeOf(raw.referee, user.id, byId, room);
     } else if (mod.referee === 'required') throw new HttpError(400, 'bad_game', 'errors.bad_game_11');
     // 심판을 고를 수 있는 종류(라이어·마피아): 심판(진행자) AI 가 있는지와 그 주인을 서버가 설정에 적어요(앱이 보낸 값은 쓰지 않아요).
