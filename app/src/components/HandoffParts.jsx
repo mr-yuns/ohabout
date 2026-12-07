@@ -51,7 +51,7 @@ export function HandoffPost({ e, roomId, dm = null, onToast, onJump, archived = 
     );
   }
   if (archived) return null;
-  if (text === null) return <button type="button" className="link-btn" onClick={() => setText(shareText(activityPlainText(String(e?.text || ''), t)))}><Icon.Share size={14} />{HANDOFF_ROOM_TEXT.postButton(dm)}</button>;
+  if (text === null) return <button type="button" className="link-btn" onClick={() => setText(shareText(activityPlainText(String(e?.text || ''))))}><Icon.Share size={14} />{HANDOFF_ROOM_TEXT.postButton(dm)}</button>;
   const send = async () => {
     if (busy || !text.trim()) return;
     setBusy(true);

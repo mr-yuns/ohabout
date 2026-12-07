@@ -126,29 +126,29 @@ export function cleanIsolation(value) {
 
 export function cleanSetting(key, value) {
   if (key === 'botIsolation') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanIsolation(value) };
   }
-  if (!SETTING_KEYS.includes(key)) return { ok: false, message: koT('core.settings.unknown'), key: 'core.settings.unknown' };
+  if (!SETTING_KEYS.includes(key)) return { ok: false, message: koT('errors.unknown_setting'), key: 'errors.unknown_setting' };
   if (key === 'theme') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanTheme(value) };
   }
   if (key === 'language') return { ok: true, value: cleanLanguage(value) };
   if (key === 'gameReferee') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: { allow: value.allow !== false, hourly: GAME_REFEREE_HOURLY.includes(value.hourly) ? value.hourly : DEFAULT_GAME_REFEREE.hourly } };
   }
   if (key === 'bot') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanBot(value) };
   }
   if (key === 'onboarding') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanOnboarding(value) };
   }
-  if (!Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
+  if (!Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
   const cleaned = key === 'favoritePeople' ? cleanFavoritePeople(value) : cleanChatGroups(value);
-  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: koT('core.settings.tooBig'), key: 'core.settings.tooBig' };
+  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: koT('errors.setting_too_big'), key: 'errors.setting_too_big' };
   return { ok: true, value: cleaned };
 }

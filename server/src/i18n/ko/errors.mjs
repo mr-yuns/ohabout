@@ -678,4 +678,5 @@ export default {
   public_url_unusable: (p) => `서버 공개 주소를 먼저 고쳐 주세요. ${p.problem || ''}`.trim(),
   bad_gitlab_url: 'GitLab 주소의 이름을 찾지 못했어요.',
   bad_jira_url: 'Jira 주소의 이름을 찾지 못했어요.',
+  setting_too_big: '설정이 너무 커요.',
 };

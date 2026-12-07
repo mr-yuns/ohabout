@@ -13,6 +13,10 @@ import { ACTIVITY_ELSEWHERE_NOTE, activityLabel, activityPlainText } from '../co
 import { cleanSetting } from '../core/settings.mjs';
 import { makeInviteLink } from '../core/inviteLinks.mjs';
 import { Content } from '../core/content.mjs';
+import { E2eeError, checkPassword } from '../core/e2ee.mjs';
+import * as electronE2ee from '../electron/e2ee.mjs';
+import { ipcErrorKey } from '../electron/ipcErrorKey.mjs';
+import { signup } from '../core/account.mjs';
 
 const tKo = createI18n('ko').t;
 const tEn = createI18n('en').t;
@@ -60,8 +64,9 @@ test('인용·메모·설정·초대: 한국어 message 와 열쇠, en 은 한�
   assert.throws(() => memoText('가'.repeat(MEMO_MAX + 1)), (e) => e.code === 'too_long' && e.message === '메모는 10,000자까지 쓸 수 있어요.' && e.key === 'core.memo.tooLong' && tEn(e.key, e.params) === 'A note can be up to 10,000 characters.');
   assert.throws(() => memoAddBody({}, ' '), (e) => e.code === 'empty' && e.message === '메모를 적어 주세요.' && tEn(e.key, e.params) === 'Write a note.');
   const bad = cleanSetting('theme', 3);
-  assert.deepEqual([bad.ok, bad.message, bad.key], [false, '설정 값이 맞지 않아요.', 'core.settings.badValue']);
-  assert.equal(tEn(bad.key), "That setting value isn't valid.");
+  assert.deepEqual([bad.ok, bad.message, bad.key], [false, '설정 값이 맞지 않아요.', 'errors.bad_setting']);
+  assert.equal(tEn(bad.key), "The setting value isn't valid.");
+  assert.equal(tKo(bad.key), bad.message);
   assert.throws(() => makeInviteLink('x'), (e) => e.message === '초대 링크를 만들지 못했어요.' && tEn(e.key) === "Couldn't create the invite link.");
 });
 
@@ -71,9 +76,11 @@ test('작업 공간 플랫폼 전환 글: ko 는 오늘 글, en 은 한글 없�
   assert.equal(switchLine({ name: 'Codex', count: 3 }), 'Codex로 바꿨어요 · 그사이 한 일 3개를 넘겨요');
   const en = switchText(tEn);
   assert.equal(en.busy, 'You can change this after the task finishes.');
+  assert.equal(en.pickLabel, 'Work area platform');
+  assert.equal(en.notReady('로그인하지 않아서'), "You can't change it right now.");
   assert.equal(en.changed('Claude'), 'Switched to Claude');
-  assert.equal(switchLine({ name: 'Claude', count: 1 }, tEn), 'Switched to Claude · 1 item of what happened meanwhile is handed over');
-  assert.equal(switchLine({ name: 'Claude', count: 3 }, tEn), 'Switched to Claude · 3 items of what happened meanwhile are handed over');
+  assert.equal(switchLine({ name: 'Claude', count: 1 }, tEn), 'Switched to Claude · Handing over 1 item of what happened meanwhile');
+  assert.equal(switchLine({ name: 'Claude', count: 3 }, tEn), 'Switched to Claude · Handing over 3 items of what happened meanwhile');
   for (const k of ['pickLabel', 'pickHelp', 'busy', 'failed', 'oldMac', 'elsewhere', 'cardTitle', 'cardCancelled']) noHangul(en[k]);
   noHangul(en.notReady('Not ready.'));
 });
@@ -98,4 +105,38 @@ test('콘텐츠 오류: message 는 한국어, key·params 로 en 문구', async
   const en = createI18n('en');
   for (const key of ['notSealed', 'noFileKey', 'seedMismatch', 'empty', 'badPoll']) noHangul(en.t(`core.content.${key}`));
   assert.ok(!/\bkey\b/i.test(en.t('core.content.noFileKey')), 'en 은 열쇠를 말하지 않아요');
+});
+
+test('계정·비밀번호·잠금 오류: message 는 한국어, key 로 en 은 한글도 암호 말도 없음', async () => {
+  const CRYPTO = /\b(key|keys|fingerprint|signature|encrypt\w*|decrypt\w*|security number)\b/i;
+  for (const E of [{ checkPassword, E2eeError }, electronE2ee]) {
+    assert.throws(() => E.checkPassword('five5', '', 'newPassword'), (e) => e.message === '새 비밀번호는 6자 이상이어야 해요.' && e.key === 'core.password.newTooShort' && tEn(e.key, e.params) === 'Your new password must be at least 6 characters.');
+    assert.throws(() => E.checkPassword('x'.repeat(201)), (e) => e.message === '비밀번호는 200자까지 입력할 수 있어요.' && tEn(e.key, e.params) === 'Your password can be up to 200 characters.');
+    assert.throws(() => E.checkPassword('me@example.com', 'me@example.com'), (e) => e.key === 'core.password.sameAsEmail');
+    assert.throws(() => E.checkPassword('abc', '', '옛 이름'), (e) => e.code === 'weak_password' && e.key === undefined, '옛 이름표는 열쇠 없이 한국어 그대로');
+    for (const code of ['bad_format', 'decrypt_failed', 'bad_key', 'login_mismatch', 'bad_replacement_proof', 'trust_version']) {
+      const e = new E.E2eeError(code, 'detail');
+      assert.equal(tKo(e.key), e.message, code);
+      noHangul(tEn(e.key));
+      assert.ok(!CRYPTO.test(tEn(e.key)), tEn(e.key));
+    }
+  }
+  assert.equal(tEn('core.e2ee.loginMismatch'), "Your sign-in details don't match. Enter your password again.");
+  const api = async () => ({ kdfN: 1, kdfSalt: '00' });
+  await assert.rejects(signup(api, { email: 'a@b.co', password: 'abc', name: 'n', title: 't' }), (e) => e.key === 'core.password.tooShort' && e.params.n === 6);
+  for (const k of ['waiting', 'lost', 'rollback']) { noHangul(tEn(`core.keys.${k}`)); assert.ok(!CRYPTO.test(tEn(`core.keys.${k}`))); }
+});
+
+test('IPC 오류 열쇠: 안전한 열쇠와 단순한 params 만 화면으로 가요', () => {
+  assert.deepEqual(ipcErrorKey({ key: 'core.memo.tooLong', params: { max: 10000, x: { a: 1 }, y: 's'.repeat(400), z: 'ok' } }), { key: 'core.memo.tooLong', params: { max: 10000, y: 's'.repeat(300), z: 'ok' } });
+  assert.deepEqual(ipcErrorKey({ key: new Uint8Array(32) }), {});
+  assert.deepEqual(ipcErrorKey({ key: 'has space' }), {});
+  assert.deepEqual(ipcErrorKey({ key: 'a'.repeat(81) }), {});
+  assert.deepEqual(ipcErrorKey(null), {});
+  assert.deepEqual(ipcErrorKey({ key: 'errors.empty', params: [1] }), { key: 'errors.empty' });
+});
+
+test('중복이던 core 열쇠는 errors.* 와 같은 글을 써요', () => {
+  assert.equal(tEn('errors.no_task'), 'To-do not found.');
+  assert.equal(tEn('errors.bad_target'), 'Please select an owner.');
 });

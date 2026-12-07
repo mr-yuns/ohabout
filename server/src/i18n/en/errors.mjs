@@ -679,4 +679,5 @@ export default {
   public_url_unusable: "Please fix the server's public address first.",
   bad_gitlab_url: "Couldn't find the GitLab address.",
   bad_jira_url: "Couldn't find the Jira address.",
+  setting_too_big: "The setting is too large.",
 };

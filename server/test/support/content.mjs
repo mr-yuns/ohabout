@@ -514,7 +514,7 @@ export class Content {
     if (method === 'PATCH' && (m = /^\/api\/rooms\/(\d+)\/messages\/(\d+)$/.exec(p))) {
       // 지우기에는 내용이 필요 없습니다. 본문이 함께 와도 싣지 않습니다. 글쓴이의 서명만 함께 올립니다.
       if (body.remove) return this.#sealRemove(Number(m[1]), Number(m[2]), body.expectedBodyRev);
-      if (body.body === undefined) throw refuse('empty', 'core.content.empty');
+      if (body.body === undefined) throw refuse('empty', 'errors.empty');
       return this.#sealEdit(Number(m[1]), Number(m[2]), body);
     }
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/decisions$/.exec(p))) return this.#sealDecision(Number(m[1]), body);
@@ -593,7 +593,7 @@ export class Content {
     const directReply = kind === 'chat' && !b.asAi && (b.threadId || b.meta?.replyTo);
     const hasBasisRev = (kind === 'ai_draft' || directReply) && b.expectedQuestionRev !== undefined;
     if (hasBasisRev && (!Number.isSafeInteger(b.expectedQuestionRev) || b.expectedQuestionRev < 0)) {
-      throw refuse('bad_revision', 'core.content.badRevision');
+      throw refuse('bad_revision', 'errors.bad_revision');
     }
     // 투표: 사람이 방 본문에 올리는 일반 글만. 질문·선택지는 잠긴 덩어리에, 서버에는 선택지 수와 마감 시각만 갑니다.
     let poll = null;
@@ -612,7 +612,7 @@ export class Content {
     }
     let game = null;
     if (b.game !== undefined) {
-      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null || poll || ladder) throw refuse('bad_game', 'core.content.badGame');
+      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null || poll || ladder) throw refuse('bad_game', 'errors.bad_game');
       const problem = gameProblem(b.game, koT); // 게임 안내는 종류마다 열쇠가 달라 한국어 문구 그대로 던집니다(화면은 보내기 전에 같은 확인을 미리 해요)
       if (problem) throw Object.assign(new e2ee.E2eeError('bad_game', problem), { status: 400 });
       game = b.game;
@@ -634,12 +634,12 @@ export class Content {
     const ids = Array.isArray(b.files) ? [...new Set(b.files.map(String))] : [];
     const files = ids.map((id) => {
       const f = this.files.get(id);
-      if (!f || f.roomId !== roomId) throw refuse('bad_file', 'core.content.badFile');
+      if (!f || f.roomId !== roomId) throw refuse('bad_file', 'errors.bad_file');
       return { id, name: f.name, mime: f.mime, size: f.size, key: e2ee.toBase64url(f.key) };
     });
     // 글 없이 파일만 보내면 파일 이름을 본문으로 둡니다.
     const content = { text: text || (files.length ? (files.length === 1 ? files[0].name : `파일 ${files.length}개`) : '') }; // hangul-ok: 잠가 올리는 저장 값의 기본 이름(wire)
-    if (!content.text) throw refuse('empty', 'core.content.empty');
+    if (!content.text) throw refuse('empty', 'errors.empty');
     if (files.length) content.files = files;
     if (poll) content.poll = poll;
     if (ladder) content.ladder = ladder;
@@ -670,7 +670,7 @@ export class Content {
     // 대상 ID는 서버의 전달 경로와 수신자가 복호화하는 원문 양쪽에 기록합니다.
     // 봇 글(asAi)은 부름받은 답(aiMentionReplyTo)에서만 다른 봇을 불러요(봇끼리 부르기).
     if (given?.aiMentions !== undefined) {
-      if (kind !== 'chat' || (b.asAi && given.aiMentionReplyTo === undefined) || !Array.isArray(given.aiMentions) || !given.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', 'core.content.badAiMentions');
+      if (kind !== 'chat' || (b.asAi && given.aiMentionReplyTo === undefined) || !Array.isArray(given.aiMentions) || !given.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', 'errors.bad_ai_mentions');
       const ids = [...new Set(given.aiMentions)];
       if (ids.length) content.aiMentions = meta.aiMentions = ids;
     }
@@ -716,7 +716,7 @@ export class Content {
   // 글 고치기: 지금 글의 덩어리(첨부의 이름·열쇠 포함)를 풀어 본문만 바꾼 뒤, 지금 방 열쇠로 다시 잠급니다.
   async #sealEdit(roomId, messageId, b) {
     const text = this.#text(b.body);
-    if (!text) throw refuse('empty', 'core.content.empty');
+    if (!text) throw refuse('empty', 'errors.empty');
     const { message } = await this.api('GET', `/api/rooms/${roomId}/messages/${messageId}`);
     const kind = MESSAGE_KINDS.includes(message.kind) ? message.kind : 'chat';
     let content = {};
@@ -730,7 +730,7 @@ export class Content {
     }
     // 사다리 게임은 고치면 본문 글자와 사다리가 어긋나므로 고치지 않습니다(서버는 사다리인지 모름).
     if (content.ladder) throw refuse('not_editable', 'core.content.ladderNotEditable');
-    if (content.game) throw refuse('not_editable', 'core.content.gameNotEditable');
+    if (content.game) throw refuse('not_editable', 'errors.not_editable_3');
     // 글 식별자는 그대로 두고 고친 횟수를 올립니다(내가 쓴 글만 고칠 수 있다는 것은 서버가 확인합니다).
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
@@ -743,7 +743,7 @@ export class Content {
     // 보내지 않으면(옛 앱·폰 앱) 지금처럼 호출을 지웁니다. 사람이 쓴 일반 글만 AI 를 부를 수 있습니다(새 글과 같음).
     let aiMentions;
     if (b.aiMentions !== undefined) {
-      if (kind !== 'chat' || message.authorIsAi || !Array.isArray(b.aiMentions) || !b.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', 'core.content.badAiMentions');
+      if (kind !== 'chat' || message.authorIsAi || !Array.isArray(b.aiMentions) || !b.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', 'errors.bad_ai_mentions');
       aiMentions = [...new Set(b.aiMentions)];
     }
     delete next.aiMentions;
@@ -788,7 +788,7 @@ export class Content {
     const ids = Array.isArray(b.files) ? [...new Set(b.files.map(String))] : [];
     const files = ids.map((id) => {
       const f = this.files.get(id);
-      if (!f || f.roomId !== roomId) throw refuse('bad_file', 'core.content.badFile');
+      if (!f || f.roomId !== roomId) throw refuse('bad_file', 'errors.bad_file');
       return { id, name: f.name, mime: f.mime, size: f.size, key: e2ee.toBase64url(f.key) };
     });
     const by = this.#me();
@@ -798,7 +798,7 @@ export class Content {
 
   async #sealArtifact(roomId, b) {
     const title = clean(b.title, 120);
-    if (!title) throw refuse('bad_title', 'core.content.badName');
+    if (!title) throw refuse('bad_title', 'errors.bad_name');
     const url = clean(b.url, 500);
     if (url && !/^https?:\/\//.test(url)) throw refuse('bad_url', 'core.content.badUrl');
     const by = this.#me();
@@ -835,9 +835,9 @@ export class Content {
     const sealedQuestions = [];
     for (const q of questions) {
       const targetUserId = q?.to;
-      if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) throw refuse('bad_target', 'core.content.badTarget');
+      if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) throw refuse('bad_target', 'errors.bad_target');
       if (q.existingId !== undefined) {
-        if (!Number.isSafeInteger(q.existingId) || q.existingId < 1) throw refuse('bad_question', 'core.content.badQuestion');
+        if (!Number.isSafeInteger(q.existingId) || q.existingId < 1) throw refuse('bad_question', 'errors.bad_question');
         sealedQuestions.push({ targetUserId, existingId: q.existingId });
         continue;
       }
@@ -875,11 +875,11 @@ export class Content {
     // 맡을 사람을 바꾸면 내가 다시 잠급니다(잠긴 내용에 맡을 사람을 적음). 제목·메모를 고칠 때도 같습니다.
     if (!reseal && b.title === undefined && b.note === undefined && b.waitReason === undefined && b.returnReason === undefined && b.handoff === undefined && b.ownerId === undefined) return out;
     const now = (await this.api('GET', `/api/rooms/${roomId}/tasks`)).tasks?.find(t => t.id === taskId);
-    if (!now) throw refuse('no_task', 'core.content.noTask', {}, 404);
+    if (!now) throw refuse('no_task', 'errors.no_task', {}, 404);
     // 읽은 직후와 PATCH 사이에도 다른 창이 저장할 수 있으므로 같은 판 번호를 서버까지 보냅니다.
     if (Number.isSafeInteger(now.revision)) {
       if (out.expectedRevision !== undefined && out.expectedRevision !== now.revision) {
-        throw refuse('task_changed', 'core.content.taskChanged', {}, 409);
+        throw refuse('task_changed', 'errors.task_changed', {}, 409);
       }
       out.expectedRevision = now.revision;
     }
@@ -934,7 +934,7 @@ export class Content {
 
   async #sealTaskWait(roomId, taskId, b) {
     if (!b || typeof b !== 'object' || typeof b.clientId !== 'string' || !b.task || !b.question) throw refuse('bad_wait', 'core.content.badWait');
-    if (!Number.isSafeInteger(b.question.to) || b.question.to <= 0) throw refuse('bad_target', 'core.content.badTarget');
+    if (!Number.isSafeInteger(b.question.to) || b.question.to <= 0) throw refuse('bad_target', 'errors.bad_target');
     const task = await this.#sealTaskEdit(roomId, taskId, { waitReason: b.task.waitReason, expectedRevision:b.task.expectedRevision }, { reseal: true });
     if (Number.isSafeInteger(b.question.existingId)) return { clientId: b.clientId, task, question: { targetUserId: b.question.to, existingId: b.question.existingId } };
     const question = await this.#sealMessage(roomId, { kind: 'question', asAi: true, targetUserId: b.question.to, body: b.question.text, mentions: b.question.mentions });

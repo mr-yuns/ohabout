@@ -21,7 +21,7 @@ async function passwordKeys(api, email, password, minN = KDF_N) {
 /** 가입: 열쇠 쌍 두 개(대화 열쇠를 받는 것, 건넨 열쇠에 서명하는 것)를 만들고, 개인 열쇠들을 비밀번호에서 나온 값으로 잠가 올립니다. */
 // code: 가입 메일 인증번호(메일 확인을 켠 서버만). 없으면 싣지 않습니다.
 export async function signup(api, { email, name, title, password, code }, { N = KDF_N, passwordMin } = {}) {
-  checkPassword(password, email, '비밀번호', passwordMin); // hangul-ok: e2ee.checkPassword 가 이 이름으로 한국어 문장을 만듦(e2ee.mjs 는 이 작업 밖)
+  checkPassword(password, email, 'password', passwordMin);
   const { upload } = await passwordBundle(password, { N });
   return api('POST', '/api/signup', { email, name, title, ...upload, ...(code ? { code } : {}) });
 }
@@ -48,8 +48,8 @@ export async function login(api, { email, password }, { minN = KDF_N } = {}) {
  * 다른 구성원이 화면에서 확인한 뒤에 다시 건네줍니다(자동으로 오지 않음).
  */
 export async function finishReset(api, { email, tempPassword, newPassword }, { N = KDF_N, minN = KDF_N, passwordMin } = {}) {
-  checkPassword(newPassword, email, '새 비밀번호', passwordMin); // hangul-ok: e2ee.checkPassword 가 이 이름으로 한국어 문장을 만듦(e2ee.mjs 는 이 작업 밖)
-  if (newPassword === tempPassword) throw shown('same_password', 'core.account.samePassword');
+  checkPassword(newPassword, email, 'newPassword', passwordMin);
+  if (newPassword === tempPassword) throw shown('same_password', 'errors.same_password');
   const temp = await passwordKeys(api, email, tempPassword, minN);
   const made = await passwordBundle(newPassword, { N });
   const out = await api('POST', '/api/password/reset-finish', { email, tempLoginKey: temp.loginKey, ...made.upload });
@@ -59,7 +59,7 @@ export async function finishReset(api, { email, tempPassword, newPassword }, { N
 async function recoveryKeys({ email, code, newPassword }, { N = KDF_N, passwordMin } = {}) {
   const normalized = String(code ?? '').trim();
   if (!/^\d{8}$/.test(normalized)) throw shown('bad_recovery_code', 'core.account.badRecoveryCode');
-  checkPassword(newPassword, email, '새 비밀번호', passwordMin); // hangul-ok: e2ee.checkPassword 가 이 이름으로 한국어 문장을 만듦(e2ee.mjs 는 이 작업 밖)
+  checkPassword(newPassword, email, 'newPassword', passwordMin);
   return { normalized, made: await passwordBundle(newPassword, { N }) };
 }
 
@@ -159,7 +159,7 @@ export async function keyReplacementProof(api, { serverId, userId, requestId = '
  * 열쇠 쌍은 그대로라서 공간·방 열쇠와 대화는 그대로입니다.
  */
 export async function passwordChange(api, { email, currentPassword, newPassword, privateKey, signKey }, { N = KDF_N, minN = KDF_N, passwordMin } = {}) {
-  checkPassword(newPassword, email, '새 비밀번호', passwordMin); // hangul-ok: e2ee.checkPassword 가 이 이름으로 한국어 문장을 만듦(e2ee.mjs 는 이 작업 밖)
+  checkPassword(newPassword, email, 'newPassword', passwordMin);
   if (!privateKey || !signKey) throw shown('locked', 'core.account.loggedOutChange');
   const current = await passwordKeys(api, email, currentPassword, minN);
   const made = await passwordBundle(newPassword, { privateKey, signKey, N });

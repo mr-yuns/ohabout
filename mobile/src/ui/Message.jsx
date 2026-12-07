@@ -13,7 +13,7 @@ import { Markdown } from '@app/lib/markdown.jsx';
 import { dueInfo } from '@app/lib/myTurn.js';
 import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
 import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
-import { Avatar, Busy, Icon, haptic, useLongPress } from './parts.jsx';
+import { Avatar, Busy, Icon, errorText, haptic, useLongPress } from './parts.jsx';
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
 import { authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
 import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, LEGACY_SERVICE_BOT, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf } from '@core/botName.mjs';
@@ -238,7 +238,7 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
   const held = m.meta?.botHeld === true;
   const mineLines = m.authorIsAi && m.authorId === meId ? remembered || [] : [];
   if (!rows.length && !held && !mineLines.length) return null;
-  const fail = (e) => toast?.(e?.message || t('mobile.message.tryLater'), 'error');
+  const fail = (e) => toast?.(errorText(e, t('mobile.message.tryLater')), 'error');
   return (
     <div className="bot-lines">
       {rows}

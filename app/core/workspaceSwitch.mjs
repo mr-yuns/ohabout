@@ -27,6 +27,5 @@ export const SWITCH_TEXT = switchText(koT);
  * name: 새 플랫폼 이름(platformName(id)), count: 다음 차례에 넘길 그사이 한 일의 수. t 를 안 주면 한국어(기록에 남는 글).
  */
 export function switchLine({ name, count = 0 } = {}, t = koT) {
-  const head = t('core.switch.changed', { name: String(name || '') });
-  return Number.isSafeInteger(count) && count > 0 ? `${head}${t('core.switch.handoff', { count })}` : head;
+  return t('core.switch.line', { name: String(name || ''), count: Number.isSafeInteger(count) && count > 0 ? count : 0 });
 }

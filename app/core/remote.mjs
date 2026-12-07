@@ -12,9 +12,9 @@
 // Electron·Node 전용 API 를 쓰지 않습니다(방 핵심의 규칙, app/test/core.test.mjs).
 import { E2eeError, decryptText, encryptText, newKey, openKey, randomBytes, sealKey, sha256Hex, sign, toBase64url, verify } from './e2ee.mjs';
 
-export const REMOTE_DIR = { toMac: 'p2m', toPhone: 'm2p' }; // 폰 → Mac, Mac → 폰 // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
-export const REMOTE_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(글자 수) // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
-export const REMOTE_SKEW_MS = 5 * 60e3; // 보낸 시각과 받은 시각의 차이 허용 범위 // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+export const REMOTE_DIR = { toMac: 'p2m', toPhone: 'm2p' }; // 폰 → Mac, Mac → 폰
+export const REMOTE_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(글자 수)
+export const REMOTE_SKEW_MS = 5 * 60e3; // 보낸 시각과 받은 시각의 차이 허용 범위
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const DIRS = new Set(Object.values(REMOTE_DIR));
 
@@ -111,7 +111,7 @@ export function sealSigned(json, me, { dir, from = '', to = '', id = newRemoteId
   if (!DEVICE.test(from) || !DEVICE.test(to)) throw bad('기기 번호가 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
-  const plain = JSON.parse(JSON.stringify(json)); // 보내는 모양(JSON)으로 먼저 바꿔, 서명한 값과 받는 쪽이 푼 값이 같게 함(Date·undefined 등) // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+  const plain = JSON.parse(JSON.stringify(json)); // 보내는 모양(JSON)으로 먼저 바꿔, 서명한 값과 받는 쪽이 푼 값이 같게 함(Date·undefined 등)
   const sig = sign(me.signKey, signedText(me.userId, dir, id, at, from, to, plain));
   return sealToSelf({ ...plain, s: { v: 1, from, to, sig } }, me, { dir, id, at });
 }
@@ -143,7 +143,7 @@ export class RemoteReplay {
     this.windowMs = windowMs;
     this.max = max;
     this.now = now;
-    this.seen = new Map(); // id → 받은 시각 // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+    this.seen = new Map(); // id → 받은 시각
   }
 
   /** 처음 보는 번호면 기억하고 true, 이미 본 번호면 false. */
