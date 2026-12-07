@@ -43,6 +43,10 @@ export function link(value) {
 }
 // 글(한국어)과 번역 재료를 함께: params 는 날것의 값(글자·수·참거짓)만이에요
 const card = (key, params) => ({ text: koT(key, params), l10n: { key, params } });
+/**
+ * 규칙 모양 오류: 메시지는 한국어(로그·옛 앱), key·params 는 서버가 요청의 언어로 다시 만들 재료(i18n errors 영역, server.js HttpError).
+ */
+export const hookError = (key, params = {}) => Object.assign(new Error(koT(key, params)), { key, params });
 /** 그대로 올리기 글(서비스 봇 연결의 *EventText)용: { rawText(한국어), rawL10n: { key, params } } */
 export const rawCard = (key, params) => {
   const { text, l10n } = card(key, params);

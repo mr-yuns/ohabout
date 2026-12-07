@@ -8,7 +8,7 @@
 //                    excludeDrafts(기본 켬), skipOwn("내 행동 빼기", 기본 켬), anyone(공개 저장소에서도 누구 글이든, 기본 끔), reviewMine, mine }
 //   ghRuleSkip       규칙 하나에 이벤트가 맞는지(맞으면 '', 아니면 까닭). 내 행동·공개 저장소 거르기는 사람 판단이 필요해 서버가 넘겨 줌
 // 외부 글은 events.mjs 의 clean/link 로 정리해요(멘션·링크·서식이 새지 않게).
-import { clean, link, rawCard } from './events.mjs';
+import { clean, hookError, link, rawCard } from './events.mjs';
 
 export const GH_GROUPS = [
   { id: 'new', label: '새 이슈·PR', events: ['issue.opened', 'pr.opened', 'pr.ready'] },
@@ -268,10 +268,10 @@ export function ghCalls(name, b, slug) {
 const LIST_MAX = 50;
 const cleanList = (v, test, what) => {
   if (v === undefined || v === null) return [];
-  if (!Array.isArray(v) || v.length > LIST_MAX) throw new Error(`${what}은(는) ${LIST_MAX}개까지 고를 수 있어요.`);
+  if (!Array.isArray(v) || v.length > LIST_MAX) throw hookError('errors.hookListMax', { what, max: LIST_MAX });
   const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
   const bad = out.find((x) => !test(x));
-  if (bad) throw new Error(`${what} 값이 맞지 않아요: ${bad.slice(0, 40)}`);
+  if (bad) throw hookError('errors.hookBad', { what, value: bad.slice(0, 40) });
   return out;
 };
 const GLOB_RE = /^[A-Za-z0-9_.\-/*]{1,100}$/;
@@ -282,22 +282,22 @@ const bool = (v, d) => (v === undefined ? d : v === true);
  * 저장소·프로젝트 규칙의 events 모양 확인(던지면 400). 묶음을 하나도 고르지 않으면 안 돼요.
  * GitHub(cleanGhRule)·GitLab(gitlab.mjs cleanGlRule)이 같은 칸을 써요(repos 는 GitLab 이면 프로젝트 경로). groupIds·isRepo 로 공급자마다 맞춰요.
  */
-export function cleanRepoRule(raw, { groupIds = GH_GROUP_IDS, isRepo = isGhRepo, repoWhat = '저장소' } = {}) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('고른 이벤트가 맞지 않아요.');
+export function cleanRepoRule(raw, { groupIds = GH_GROUP_IDS, isRepo = isGhRepo, repoWhat = 'repo' } = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw hookError('errors.bad_events');
   const known = ['groups', 'repos', 'branches', 'labels', 'workflows', 'environments', 'securityKinds', 'excludeDrafts', 'skipOwn', 'anyone', 'reviewMine', 'mine'];
   const extra = Object.keys(raw).find((k) => !known.includes(k));
-  if (extra) throw new Error(`모르는 칸이에요: ${extra.slice(0, 30)}`);
-  const groups = cleanList(raw.groups, (x) => groupIds.includes(x), '이벤트 묶음');
-  if (!groups.length) throw new Error('이벤트 묶음을 하나 이상 골라 주세요.');
-  for (const k of ['excludeDrafts', 'skipOwn', 'anyone', 'reviewMine', 'mine']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw new Error('켬·끔 값이 맞지 않아요.');
+  if (extra) throw hookError('errors.hookUnknownField', { field: extra.slice(0, 30) });
+  const groups = cleanList(raw.groups, (x) => groupIds.includes(x), 'groups');
+  if (!groups.length) throw hookError('errors.hookPickGroup');
+  for (const k of ['excludeDrafts', 'skipOwn', 'anyone', 'reviewMine', 'mine']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw hookError('errors.hookBadToggle');
   return {
     groups,
     repos: cleanList(raw.repos, isRepo, repoWhat),
-    branches: cleanList(raw.branches, (x) => GLOB_RE.test(x), '브랜치'),
-    labels: cleanList(raw.labels, (x) => NAME_RE.test(x), '라벨'),
-    workflows: cleanList(raw.workflows, (x) => NAME_RE.test(x), '작업 흐름 이름'),
-    environments: cleanList(raw.environments, (x) => NAME_RE.test(x), '환경'),
-    securityKinds: cleanList(raw.securityKinds, (x) => ['dependency', 'code', 'secret'].includes(x), '보안 알림 종류'),
+    branches: cleanList(raw.branches, (x) => GLOB_RE.test(x), 'branches'),
+    labels: cleanList(raw.labels, (x) => NAME_RE.test(x), 'labels'),
+    workflows: cleanList(raw.workflows, (x) => NAME_RE.test(x), 'workflows'),
+    environments: cleanList(raw.environments, (x) => NAME_RE.test(x), 'environments'),
+    securityKinds: cleanList(raw.securityKinds, (x) => ['dependency', 'code', 'secret'].includes(x), 'securityKinds'),
     excludeDrafts: bool(raw.excludeDrafts, true), skipOwn: bool(raw.skipOwn, true), anyone: bool(raw.anyone, false),
     reviewMine: bool(raw.reviewMine, false), mine: bool(raw.mine, false),
   };

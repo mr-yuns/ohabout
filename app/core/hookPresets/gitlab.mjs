@@ -239,6 +239,6 @@ export function glCalls(b) {
 // ---------- 규칙(트리거 events)
 
 /** 트리거 events 모양 확인(던지면 400). GitHub 와 같은 칸, repos 는 프로젝트 경로 */
-export const cleanGlRule = (raw) => cleanRepoRule(raw, { groupIds: GH_GROUP_IDS, isRepo: isGlProject, repoWhat: '프로젝트' });
+export const cleanGlRule = (raw) => cleanRepoRule(raw, { groupIds: GH_GROUP_IDS, isRepo: isGlProject, repoWhat: 'project' });
 /** 규칙 미리 보기 문장 */
 export const glRuleSentence = (rule, opts = {}) => ghRuleSentence(rule, { ...opts, labelOf: glGroupLabel, scopeWord: '선택한 프로젝트', backText: '그 이슈·MR에도 답글을 달아요.' });

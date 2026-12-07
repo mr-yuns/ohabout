@@ -8,7 +8,7 @@
 //   cleanSlackRule    트리거 events 모양: { channels(채널 번호), words(낱말), people(Slack 사람 번호), threads(스레드 답도), skipOwn(기본 켬) }
 //   slackRuleSkip     규칙 하나에 채널 새 글이 맞는지(맞으면 '', 아니면 까닭)
 // 사람 번호는 `<팀 번호>:<사용자 번호>`(외부 계정 잇기와 같음), 채널은 Slack 채널 번호(C…·G…·D…)예요.
-import { clean, rawCard } from './events.mjs';
+import { clean, hookError, rawCard } from './events.mjs';
 
 /** 봇 앱의 범위(봇 토큰). 사용자 범위는 [Slack 계정 잇기](사람 번호 확인)에만 써요. */
 export const SLACK_BOT_SCOPES = ['app_mentions:read', 'chat:write', 'channels:history', 'groups:history', 'im:history', 'channels:read', 'groups:read', 'reactions:write', 'users:read'];
@@ -110,25 +110,25 @@ export function slackEventText(ev) {
 const LIST_MAX = 50;
 const cleanList = (v, test, what) => {
   if (v === undefined || v === null) return [];
-  if (!Array.isArray(v) || v.length > LIST_MAX) throw new Error(`${what}은(는) ${LIST_MAX}개까지 고를 수 있어요.`);
+  if (!Array.isArray(v) || v.length > LIST_MAX) throw hookError('errors.hookListMax', { what, max: LIST_MAX });
   const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
   const bad = out.find((x) => !test(x));
-  if (bad) throw new Error(`${what} 값이 맞지 않아요: ${bad.slice(0, 40)}`);
+  if (bad) throw hookError('errors.hookBad', { what, value: bad.slice(0, 40) });
   return out;
 };
 const WORD_RE = /^[^\u0000-\u001f]{1,60}$/;
 
 /** 트리거 events 모양 확인(던지면 400). 채널은 하나 이상 골라야 해요(모든 채널의 모든 글로 깨우지 않게). */
 export function cleanSlackRule(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('고른 이벤트가 맞지 않아요.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw hookError('errors.bad_events');
   const known = ['channels', 'words', 'people', 'threads', 'skipOwn'];
   const extra = Object.keys(raw).find((k) => !known.includes(k));
-  if (extra) throw new Error(`모르는 칸이에요: ${extra.slice(0, 30)}`);
-  const channels = cleanList(raw.channels, (x) => isSlackChannel(x) && !x.startsWith('D'), '채널');
-  if (!channels.length) throw new Error('채널을 하나 이상 선택해 주세요.');
-  for (const k of ['threads', 'skipOwn']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw new Error('켬·끔 값이 맞지 않아요.');
+  if (extra) throw hookError('errors.hookUnknownField', { field: extra.slice(0, 30) });
+  const channels = cleanList(raw.channels, (x) => isSlackChannel(x) && !x.startsWith('D'), 'channels');
+  if (!channels.length) throw hookError('errors.hookPickChannel');
+  for (const k of ['threads', 'skipOwn']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw hookError('errors.hookBadToggle');
   return {
-    channels, words: cleanList(raw.words, (x) => WORD_RE.test(x), '낱말'), people: cleanList(raw.people, isSlackPerson, 'Slack 사람'),
+    channels, words: cleanList(raw.words, (x) => WORD_RE.test(x), 'words'), people: cleanList(raw.people, isSlackPerson, 'people'),
     threads: raw.threads === true, skipOwn: raw.skipOwn !== false,
   };
 }

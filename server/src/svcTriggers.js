@@ -197,7 +197,11 @@ export function createSvcTriggers(d) {
     if (raw === undefined || raw === null) return {};
     const p = connect.providers.get(kind);
     if (p.cleanEvents) {
-      try { return p.cleanEvents(raw); } catch (e) { throw new HttpError(400, 'bad_events', e?.message || 'errors.bad_events'); }
+      try { return p.cleanEvents(raw); } catch (e) {
+        // 공급자가 던진 오류는 한국어 글에 사전 키(key·params)를 달고 와요: 요청의 언어로 다시 만들어요(HttpError)
+        if (typeof e?.key === 'string') throw new HttpError(400, 'bad_events', e.key, undefined, e.params);
+        throw new HttpError(400, 'bad_events', e?.message || 'errors.bad_events');
+      }
     }
     if (typeof raw !== 'object' || Array.isArray(raw) || JSON.stringify(raw).length > 4096) throw new HttpError(400, 'bad_events', 'errors.bad_events');
     return raw;
