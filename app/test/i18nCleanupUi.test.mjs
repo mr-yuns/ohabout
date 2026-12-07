@@ -31,6 +31,7 @@ fs.writeFileSync(entry, [
   exp('default as AlertsList', 'components/AlertsList.jsx'),
   exp('default as AlertsBell', 'components/AlertsBell.jsx'),
   exp('default as PaneBack', 'components/PaneBack.jsx'),
+  exp('default as ThreadsDialog', 'dialogs/ThreadsDialog.jsx'),
   `export { setLocale, t } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
 const out = path.join(dir, 'bundle.mjs');
@@ -59,7 +60,7 @@ test('A. 게임 이름: 화면에 보이는 곳은 언어를 따라가고, 한�
   const en = draw('en', m.ActivityPreview, props);
   assert.ok(en.includes('Ticket draw'), 'activity preview en');
   noHangul(en, 'activity preview game en');
-  assert.ok(draw('ko', m.ActivityPreview, props).includes('제비뽑기'));
+  assert.ok(draw('ko', m.ActivityPreview, props).includes(`<b>${as('ko', () => m.t('games.names.lots'))}</b>`) && as('ko', () => m.t('games.names.lots')) === '제비뽑기');
   // AiChat 는 무거워서 그리지 않고, 같은 조회 함수를 쓰는지만 본다.
   assert.match(fs.readFileSync(src('components/AiChat.jsx'), 'utf8'), /import \{ gameName \} from '\.\.\/lib\/gameNames\.js';/);
   for (const f of ['components/ActivityPreview.jsx', 'dialogs/MyTurnDialog.jsx', 'lib/roomActivity.js']) {
@@ -196,4 +197,18 @@ test('H. 티켓 초안: 판정 결과가 없으면 {outcome} 이 찍히지 않�
   const withOutcome = { ...facts, outcome: 'Approved' };
   assert.ok(as('en', () => m.ticketDraft(withOutcome)).includes('- Result: Approved'));
   assert.ok(as('ko', () => m.ticketDraft(withOutcome)).includes('- 결과: Approved'));
+});
+
+test('스레드 대화상자 실패 상태: 열쇠로 둔 실패 글이 [object Object] 없이 그려진다', () => {
+  const base = { items: [], retry() {}, hide() {} };
+  const ko = draw('ko', m.ThreadsDialog, { threads: { ...base, error: m.failure(null, 'alerts.sources.loadFailed') }, onClose() {}, onOpen() {} });
+  assert.ok(ko.includes('스레드를 불러오지 못했어요.'), 'ko original');
+  assert.ok(!ko.includes('[object Object]'));
+  const en = draw('en', m.ThreadsDialog, { threads: { ...base, error: m.failure(null, 'alerts.sources.loadFailed') }, onClose() {}, onOpen() {} });
+  assert.ok(en.includes(as('en', () => m.t('alerts.sources.loadFailed')).replace(/'/g, '&#x27;')), 'en text');
+  assert.ok(!en.includes('[object Object]'));
+  noHangul(en, 'threads dialog error en');
+  const given = draw('ko', m.ThreadsDialog, { threads: { ...base, error: m.failure({ message: '서버가 거절했어요.' }, 'alerts.sources.loadFailed') }, onClose() {}, onOpen() {} });
+  assert.ok(given.includes('서버가 거절했어요.'));
+  assert.ok(!given.includes('스레드를 불러오지 못했어요.'));
 });
