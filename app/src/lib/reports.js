@@ -1,16 +1,9 @@
-export const REPORT_REASONS = {
-  harassment: '괴롭힘·위협',
-  spam: '스팸·사기',
-  privacy: '개인정보 노출',
-  other: '기타',
-};
+import { tTable } from './tTable.js';
 
-export const REPORT_STATES = {
-  new: '접수',
-  reviewing: '검토 중',
-  resolved: '처리 완료',
-  dismissed: '조치 없이 종료',
-};
+// 이름표는 읽을 때 번역해요(언어를 바꾸면 바로 따라감).
+export const REPORT_REASONS = tTable('report.reason', ['harassment', 'spam', 'privacy', 'other']);
+
+export const REPORT_STATES = tTable('report.state', ['new', 'reviewing', 'resolved', 'dismissed']);
 
 export const REPORT_EXCERPT_MAX = 1000;
 export const REPORT_NOTE_MAX = 2000;

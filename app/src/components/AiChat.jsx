@@ -35,7 +35,7 @@ import { usageNotice, usageWarned } from '../../electron/usage.mjs';
 import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
-import { BUSY_PLACEHOLDER, STEER_FALLBACK, aiSendKey, applyLive, emptyLive, entryFlags, entryParts, fromSnapshot, queueNote } from '../lib/aiParts.js';
+import { busyPlaceholder, steerFallback, aiSendKey, applyLive, emptyLive, entryFlags, entryParts, fromSnapshot, queueNote } from '../lib/aiParts.js';
 import { ChangedFiles, FileOpener, FindQuery, MemoMarkdown, PartList, fileParts } from './AiParts.jsx';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
 import Sources from './Sources.jsx';
@@ -1447,7 +1447,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       if (how === 'now' && working) {
         const r = !files.length && !picked.length && body && !isCommand(body) ? await api.steer(body) : { ok: false, reason: 'busy' };
         if (r?.ok) { stick.current = true; return; }
-        if (r?.reason !== 'idle') onToast(STEER_FALLBACK);
+        if (r?.reason !== 'idle') onToast(steerFallback());
       }
       request = submit(body, files.map((f) => f.id), picked);
       if (working && how === 'later') enqueuePending.current = {scopeKey, request};
@@ -1554,7 +1554,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     }
   }
   const queueHint = nextRequest?.canSteer && !shellMode && !attach.files.length && !attach.uploading && !attach.failures.length && !quotes.length
-    ? 'Shift+Enter로 첫 대기 요청 지금 보내기' : BUSY_PLACEHOLDER;
+    ? 'Shift+Enter로 첫 대기 요청 지금 보내기' : busyPlaceholder();
   const AskBox = channel?.ShareBox;
 
   // 목표 줄(#11, Codex /goal): 대화 위에 한 줄. [바꾸기]는 "/goal 목표"를 입력칸에 채우고, [지우기]는 thread/goal/clear.

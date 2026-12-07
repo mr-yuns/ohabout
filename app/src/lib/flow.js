@@ -5,10 +5,12 @@ import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flo
 import { plainPreview } from '../../electron/plainText.mjs';
 import { FLOW_START_TEXT, blocksStart } from '../../core/flowStart.mjs';
 import { josa } from '../../core/roomTerms.mjs';
+import { t } from '../../core/i18n/index.mjs';
+import { tTable } from './tTable.js';
 
 export const OPEN_STATUS = ['todo', 'doing', 'waiting'];
-export const TASK_STATUS = { todo: '할 일', doing: '진행 중', waiting: '답 기다림', done: '완료', dropped: '안 함' };
-export const STAGE_STATE = { done: '끝남', now: '지금', next: '대기' };
+export const TASK_STATUS = tTable('flow.taskStatus', ['todo', 'doing', 'waiting', 'done', 'dropped']);
+export const STAGE_STATE = tTable('flow.stageState', ['done', 'now', 'next']);
 // 내 AI 흐름 상태(방 구성원 줄의 flow) 가운데 사람이 확인해야 하는 것
 const REVIEW = ['plan_review', 'result_review'];
 // 담당자가 여럿일 때 진행 줄에 올릴 흐름의 우선순위(앞에 있을수록 먼저)
@@ -45,8 +47,8 @@ export function assigneeInfo(member, { meId, online } = {}) {
   const usesAi = supportsAgentWork(member.ai);
   // 내 앱은 이 화면이 돌고 있으니 꺼져 있을 수 없습니다. AI 를 쓰지 않는 사람은 앱이 꺼져 있어도 손으로 일할 수 있어 "꺼짐"으로 보지 않습니다.
   const off = !me && !!usesAi && (online instanceof Set ? !online.has(member.userId) : member.aiStatus === 'offline');
-  const notReady = !me && usesAi && !off && member.aiStatus === 'offline' ? (member.aiWhy || '봇이 아직 준비되지 않았어요.') : '';
-  return { userId: member.userId, name: member.name || '구성원', role: member.role || '', me, usesAi: !!usesAi, off, notReady, flow: member.flow || '', flowTaskId: member.flowTaskId ?? null, flowAt: member.flowAt || null, limited: member.aiStatus === 'offline' && member.aiWhy === 'limit' };
+  const notReady = !me && usesAi && !off && member.aiStatus === 'offline' ? (member.aiWhy || t('flow.judge.botNotReady')) : '';
+  return { userId: member.userId, name: member.name || t('flow.member'), role: member.role || '', me, usesAi: !!usesAi, off, notReady, flow: member.flow || '', flowTaskId: member.flowTaskId ?? null, flowAt: member.flowAt || null, limited: member.aiStatus === 'offline' && member.aiWhy === 'limit' };
 }
 
 /** 단계 담당자들(역할이 맞는 구성원, 중지된 계정 제외). */
@@ -77,7 +79,7 @@ export function judgeInfos(stage, { room, members, tasks, passes, meId, online }
   const ids = new Set(stageResponders(stage, members, last));
   // 같은 역할이 여럿이면 먼저 할 일을 올린 사람이 맡습니다(맡기). 지금 단계만 봅니다.
   const groups = now ? [...stageClaims({ stage, members, tasks, stageSeq: seq, last }).values()] : [];
-  const nameOf = (id) => (members || []).find((x) => x.userId === id)?.name || '구성원';
+  const nameOf = (id) => (members || []).find((x) => x.userId === id)?.name || t('flow.member');
   return (members || []).filter((m) => m && ids.has(m.userId)).map((m) => {
     const info = assigneeInfo(m, { meId, online });
     const mine = list.filter((t) => t.ownerId === m.userId);
@@ -96,17 +98,17 @@ export function judgeInfos(stage, { room, members, tasks, passes, meId, online }
 
 /** 응답할 사람 한 줄: 그 사람이 이 단계에서 어떻게 응답했는지(이유는 따로 펼쳐 봅니다). */
 export function judgeLine(info, tasks) {
-  if (info.state === 'pass') return `이 단계에서 할 일 없음${info.pass.byAi ? '(봇 판단)' : '(직접 표시)'}`;
-  if (info.state === 'old') return '앱을 업데이트해야 봇이 참여해요.';
-  if (info.state === 'claimed') return `${info.claimerName} 님이 담당해요.`;
-  if (info.state === 'tasks') return FLOW_ORDER.includes(info.flow) ? assigneeLine(info, tasks) : info.openTasks ? `할 일 ${info.openTasks}개가 남았어요.` : '할 일을 모두 마쳤어요.';
-  if (info.state === 'judging') return info.flow === 'planning' ? '봇이 할 일이 있는지 보고 있어요.' : '봇이 낸 제안을 확인하고 있어요.';
-  if (info.state === 'wait') return '아직 응답하지 않았어요.';
-  if (info.state === 'manual') return '봇 없이 참여해요.';
-  if (info.state === 'self') return '봇 없이 참여해요.';
-  if (info.state === 'unset') return '봇 참여를 아직 정하지 않았어요.';
-  if (info.limited) return '사용 한도로 멈췄어요.';
-  return info.notReady || '앱이 꺼져 있어요.';
+  if (info.state === 'pass') return t(info.pass.byAi ? 'flow.judge.passByBot' : 'flow.judge.passByHand');
+  if (info.state === 'old') return t('flow.judge.old');
+  if (info.state === 'claimed') return t('flow.judge.claimed', { name: info.claimerName });
+  if (info.state === 'tasks') return FLOW_ORDER.includes(info.flow) ? assigneeLine(info, tasks) : info.openTasks ? t('flow.judge.openTasks', { n: info.openTasks }) : t('flow.judge.allDone');
+  if (info.state === 'judging') return t(info.flow === 'planning' ? 'flow.judge.planning' : 'flow.judge.reviewing');
+  if (info.state === 'wait') return t('flow.judge.wait');
+  if (info.state === 'manual') return t('flow.judge.noBot');
+  if (info.state === 'self') return t('flow.judge.noBot');
+  if (info.state === 'unset') return t('flow.judge.unset');
+  if (info.limited) return t('flow.judge.limit');
+  return info.notReady || t('flow.judge.appOff');
 }
 
 /**
@@ -118,7 +120,7 @@ export function claimLines(stage, { room, members, tasks } = {}) {
   const by = new Map((members || []).map((m) => [m.userId, m]));
   return [...stageClaims({ stage, members, tasks, stageSeq: room.stageSeq, last: lastStage(room, stage) }).values()]
     .filter((g) => g.claimer !== null)
-    .map((g) => `${by.get(g.claimer)?.role || '역할'} · ${[g.claimer, ...g.owners.filter((id) => id !== g.claimer)].map((id) => by.get(id)?.name || '구성원').join('·')} 담당`);
+    .map((g) => t('flow.claimLine', { role: by.get(g.claimer)?.role || t('flow.roleDefault'), names: [g.claimer, ...g.owners.filter((id) => id !== g.claimer)].map((id) => by.get(id)?.name || t('flow.member')).join('·') }));
 }
 
 /**
@@ -134,7 +136,7 @@ export function claimView(stage, { room, members, tasks, meId } = {}) {
   const seq = Number(room.stageSeq) || 0;
   const g = claimOf({ stage, members, tasks, stageSeq: seq, userId: meId, last: lastStage(room, stage) });
   if (!g) return none;
-  const nameOf = (id) => (members || []).find((x) => x.userId === id)?.name || '구성원';
+  const nameOf = (id) => (members || []).find((x) => x.userId === id)?.name || t('flow.member');
   const here = stageTasks(tasks, stage.id).filter((t) => (Number(t.stageSeq) || 0) === seq);
   const theirs = g.claimer !== null && g.claimer !== meId ? here.filter((t) => t.ownerId === g.claimer) : [];
   const mine = here.filter((t) => t.ownerId === meId);
@@ -148,7 +150,7 @@ export function claimView(stage, { room, members, tasks, meId } = {}) {
 }
 
 /** 분담 요청 한 줄: "○○ 님이 ‘제목’ 분담을 요청했어요." */
-export const assignedLine = (entry) => `${oneLine(entry?.fromName, 20) || '구성원'} 님이 ‘${oneLine(entry?.title, 30)}’ 분담을 요청했어요.`;
+export const assignedLine = (entry) => t('flow.assignedLine', { from: oneLine(entry?.fromName, 20) || t('flow.member'), title: oneLine(entry?.title, 30) });
 
 /** 내가 분담을 요청했지만 아직 승인되지 않은 할 일인지([거두기]로 내 할 일로 되돌릴 수 있음). */
 export const canRecallTask = (t, meId) => !!t && t.ownerId !== meId && taskCreator(t) === meId && t.status === 'todo' && !t.locked;
@@ -188,15 +190,15 @@ const givenPending = (tasks, userId) => (tasks || []).some((t) => t.ownerId === 
 
 /** 담당자 한 줄(진행 현황 창의 담당자 아래): 그 사람의 AI가 지금 무엇을 하는지. */
 export function assigneeLine(info, tasks) {
-  if (info.flow === 'planning') return '봇이 할 일을 정리하고 있어요.';
-  if (info.flow === 'plan_review') return givenPending(tasks, info.userId) ? '분담 요청을 확인하고 있어요.' : '봇이 낸 제안을 확인하고 있어요.';
-  if (info.flow === 'working') { const t = oneLine(titleOf(tasks, info.flowTaskId)); return t ? `작업 공간에서 ‘${t}’ 작업 중이에요.` : '작업 공간에서 작업 중이에요.'; }
-  if (info.flow === 'result_review') return '작업 공간에서 끝낸 결과를 확인하고 있어요.';
-  if (info.flow === 'start_wait') return '할 일이 와서 [시작]을 기다리고 있어요.';
-  if (info.off) return '앱이 꺼져 있어요.';
-  if (!info.usesAi) return '봇 없이 참여해요.';
+  if (info.flow === 'planning') return t('flow.assignee.organizing');
+  if (info.flow === 'plan_review') return givenPending(tasks, info.userId) ? t('flow.assignee.checkingSplit') : t('flow.judge.reviewing');
+  if (info.flow === 'working') { const title = oneLine(titleOf(tasks, info.flowTaskId)); return title ? t('flow.assignee.workingOn', { title }) : t('flow.assignee.working'); }
+  if (info.flow === 'result_review') return t('flow.assignee.resultReview');
+  if (info.flow === 'start_wait') return t('flow.assignee.startWait');
+  if (info.off) return t('flow.judge.appOff');
+  if (!info.usesAi) return t('flow.judge.noBot');
   if (info.notReady) return info.notReady;
-  return '봇이 대기 중이에요.';
+  return t('flow.assignee.idle');
 }
 
 /**
@@ -233,8 +235,7 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
   const mode = stageMode(stage, members, last);
   const people = judgeInfos(stage, { room, members, tasks, passes, meId, online });
   // 할 일 제안·확인은 봇이, 작업과 결과는 작업 공간에서 해요.
-  const bot = (p) => (p.me ? '내 봇이' : `${p.name}님의 봇이`);
-  const space = (p) => (p.me ? '내 작업 공간에서' : `${p.name}님의 작업 공간에서`);
+  const who = (p) => ({ me: !!p.me, name: p.name });
   const checks = checkCount(flow);
   const me = people.find((p) => p.me) || null;
   const self = (members || []).find((m) => m && m.userId === meId && !m.disabled) || null;
@@ -249,24 +250,24 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
   const view = advanceView({ room, members, tasks, passes, meId, online, now });
   // 넘길 수 있는 사람: 그 단계의 담당자(담당자가 없으면 구성원 누구나), 응답 없이 기다리는 시간이 지났으면 구성원 누구나
   const canAct = isMember && (canActOnStage(stage, members, meId) || view.open);
-  const advance = canAct && !last && !room.archived ? { kind: 'advance', label: '넘기기' } : null;
+  const advance = canAct && !last && !room.archived ? { kind: 'advance', label: t('flow.line.advance') } : null;
   const idle = people.filter((p) => p.state === 'wait');
-  if (last && counts.open === 0) { text = '모두 끝났어요'; tone = 'done'; }
+  if (last && counts.open === 0) { text = t('flow.line.allFinished'); tone = 'done'; }
   else if (!room.flow) {
     // 작업 흐름을 켜지 않은 방: AI가 스스로 움직이지 않습니다(손으로 할 일을 적고 넘길 수는 있음).
     // 새 채널은 작업 흐름을 끈 채로 만들어지므로, 아직 아무 일도 없는 첫 단계면 [시작]으로 보입니다. 단추는 AI·모델·승인 방식·폴더를 고르는 시작 창을 엽니다.
     const fresh = i === 0 && counts.total === 0;
-    text = counts.open ? `할 일 ${counts.open}개가 남았어요` : fresh ? '시작하면 봇이 할 일을 먼저 제안해요' : '작업 흐름이 꺼져 있어요'; tone = 'idle';
-    if (isMember && !room.archived) cta = { kind: 'flow', label: fresh ? '시작' : '켜기' };
+    text = counts.open ? t('flow.line.openLeft', { n: counts.open }) : fresh ? t('flow.line.freshStart') : t('flow.line.flowOff'); tone = 'idle';
+    if (isMember && !room.archived) cta = { kind: 'flow', label: t(fresh ? 'flow.line.start' : 'flow.line.turnOn') };
   } else if (flow?.stopped && !flow?.running) {
     // 사람이 이 방의 흐름 작업을 멈춤: 풀기 전에는 다음 할 일로 넘어가지 않습니다.
-    text = '작업 공간의 작업을 멈췄어요'; tone = 'warn';
-    cta = { kind: 'resume', label: '이어 하기' };
+    text = t('flow.line.stopped'); tone = 'warn';
+    cta = { kind: 'resume', label: t('flow.line.resume') };
   } else if (flow?.paused) {
     // 내 AI가 사용 한도에 걸려 멈춤: 풀리는 때에 스스로 다시 합니다.
-    text = `사용 한도에 걸렸어요${flow.paused.when ? ` · ${flow.paused.when}에 풀려요` : ''}`; tone = 'warn';
+    text = flow.paused.when ? t('flow.line.limitWhen', { when: flow.paused.when }) : t('flow.line.limit'); tone = 'warn';
   } else if (stuck && !flow?.running) {
-    text = `작업 공간이 ‘${oneLine(stuck.title)}’에서 멈췄어요`; tone = 'warn';
+    text = t('flow.line.stuck', { title: oneLine(stuck.title) }); tone = 'warn';
     // 확인할 것(결과·내 답이 필요한 질문·막힌 할 일)이 있으면 [시작] 대신 [확인하기]: 답하지 않은 채 같은 일을 다시 돌리지 않게(3a-2 2차)
     // 막는 것만 [시작]을 [확인하기]로 바꾸고(그 할 일의 것이거나 같은 단계의 것, 할 일 줄·시작 줄과 같은 기준), 막지 않는 확인할 것은 보조 단추(cta2)로 둬요(3a-2 3차)
     const results = flow?.results || [];
@@ -277,55 +278,55 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
   } else if (active) {
     // 실제로 도는 상태(구성원 줄의 흐름 상태)일 때만 "…하는 중"으로 보입니다.
     tone = active.flow === 'working' || active.flow === 'planning' ? 'busy' : 'wait';
-    if (active.flow === 'planning') text = mode === 'judged' ? `${bot(active)} 할 일이 있는지 보는 중` : `${bot(active)} 할 일을 정리하는 중`;
-    else if (active.flow === 'plan_review') text = givenPending(list, active.userId) ? (active.me ? '분담 요청을 확인해 주세요' : `${active.name} 님이 분담 요청을 확인하는 중`) : `${bot(active)} 낸 제안 확인을 기다리는 중`;
-    else if (active.flow === 'working') { const t = oneLine(titleOf(tasks, active.flowTaskId)); text = `${t ? `${space(active)} ‘${t}’ 작업 중` : `${space(active)} 작업 중`}${elapsedNote(active.flowAt, now)}`; }
+    if (active.flow === 'planning') text = t(mode === 'judged' ? 'flow.line.botJudging' : 'flow.line.botOrganizing', who(active));
+    else if (active.flow === 'plan_review') text = givenPending(list, active.userId) ? (active.me ? t('flow.line.checkSplitMe') : t('flow.line.checkSplitOther', { name: active.name })) : t('flow.line.botWaitReview', who(active));
+    else if (active.flow === 'working') { const title = oneLine(titleOf(tasks, active.flowTaskId)); text = `${title ? t('flow.line.workingOn', { ...who(active), title }) : t('flow.line.working', who(active))}${elapsedNote(active.flowAt, now)}`; }
     else if (active.flow === 'start_wait') text = active.me ? FLOW_START_TEXT.waitingMine : FLOW_START_TEXT.waitingOther(active.name);
-    else text = `${space(active)} 끝낸 결과 확인을 기다리는 중`;
+    else text = t('flow.line.resultWait', who(active));
   } else if (waiting.length) {
     tone = 'wait';
-    text = waiting.length === 1 ? `‘${oneLine(waiting[0].title)}’ 답을 기다리는 중` : `할 일 ${waiting.length}개가 답을 기다리는 중`;
-  } else if (limited && list.some((t) => t.ownerId === limited.userId && isOpenTask(t))) { text = `${limited.name}님의 작업 공간이 사용 한도로 멈췄어요`; tone = 'warn'; }
-  else if (counts.open > 0) { text = `할 일 ${counts.open}개가 남았어요`; tone = 'idle'; }
+    text = waiting.length === 1 ? t('flow.line.replyWaitOne', { title: oneLine(waiting[0].title) }) : t('flow.line.replyWaitMany', { n: waiting.length });
+  } else if (limited && list.some((x) => x.ownerId === limited.userId && isOpenTask(x))) { text = t('flow.line.limitedOther', { name: limited.name }); tone = 'warn'; }
+  else if (counts.open > 0) { text = t('flow.line.openLeft', { n: counts.open }); tone = 'idle'; }
   else if (view.ready) {
     // 넘기기 조건이 참: 물음은 한 사람에게만 뜨고, 넘길 수 있는 사람은 누구나 [넘기기]로 직접 넘길 수 있습니다.
     cta = advance;
-    if (view.unanswered) { text = mode === 'judged' ? '응답한 사람이 없어요. 넘길 수 있어요' : '담당자가 응답이 없어요. 넘길 수 있어요'; tone = 'warn'; }
-    else if (view.asker && view.asker !== meId) { text = `${view.askerName || '구성원'} 님에게 넘길지 묻고 있어요`; tone = 'wait'; }
-    else if (!canAct) { text = counts.total ? '할 일을 모두 마쳤어요' : '할 일이 있는 사람이 없어요'; tone = 'done'; }
-    else { text = counts.total ? '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요' : '할 일이 있는 사람이 없어요. 확인하고 넘길 수 있어요'; tone = 'done'; }
+    if (view.unanswered) { text = t(mode === 'judged' ? 'flow.line.noReply' : 'flow.line.ownerNoReply'); tone = 'warn'; }
+    else if (view.asker && view.asker !== meId) { text = t('flow.line.askingAdvance', { name: view.askerName || t('flow.member') }); tone = 'wait'; }
+    else if (!canAct) { text = t(counts.total ? 'flow.line.todosDone' : 'flow.line.nobodyTodo'); tone = 'done'; }
+    else { text = t(counts.total ? 'flow.line.todosDoneAdvance' : 'flow.line.nobodyTodoAdvance'); tone = 'done'; }
   } else if (view.open && advance) {
     // 기획이 없는 방은 스스로 묻지 않지만, 응답한 사람 없이 시간이 지나 열렸으면 누구나 넘길 수 있습니다.
-    text = mode === 'judged' ? '응답한 사람이 없어요. 넘길 수 있어요' : '담당자가 응답이 없어요. 넘길 수 있어요'; tone = 'warn'; cta = advance;
+    text = t(mode === 'judged' ? 'flow.line.noReply' : 'flow.line.ownerNoReply'); tone = 'warn'; cta = advance;
   } else if (!flowBasis(room) && counts.total === 0 && mode !== 'closing') {
     // 기획(AI 지침)도 링크도 없으면 누구의 AI도 시작하지 않습니다.
-    text = '봇 지침을 올리면 시작해요'; tone = 'idle';
-    if (isMember && !room.archived) cta = { kind: 'guide', label: '올리기' };
+    text = t('flow.line.addGuide'); tone = 'idle';
+    if (isMember && !room.archived) cta = { kind: 'guide', label: t('flow.line.addGuideButton') };
   } else if (self && !self.role && (!self.ai || self.ai === 'none') && flowBasis(room) && mode !== 'closing' && !(me && ['tasks', 'pass'].includes(me.state))) {
     // 방에 막 들어와 역할과 AI를 아직 정하지 않은 사람: 어느 단계에서든 보입니다(역할이 없으면 담당자가 있는 단계의 응답할 사람이 아니게 됨).
-    text = '내 역할과 봇 플랫폼을 정하면 시작해요'; tone = 'idle';
-    cta = { kind: 'setup', label: '정하기' };
+    text = t('flow.line.pickRole'); tone = 'idle';
+    cta = { kind: 'setup', label: t('flow.line.choose') };
   } else if (me && me.usesAi && flow && flow.autoSet === false && !['tasks', 'pass', 'judging', 'claimed'].includes(me.state)) {
     // 내 차례인데 내 AI 참여를 아직 정하지 않음: 진행 현황의 스위치로 정합니다.
-    text = '봇 참여를 아직 정하지 않았어요'; tone = 'warn';
-    cta = { kind: 'auto', label: '정하기' };
+    text = t('flow.line.autoUnset'); tone = 'warn';
+    cta = { kind: 'auto', label: t('flow.line.choose') };
   } else if (me && me.usesAi && flow && !flow.ready && !['tasks', 'pass', 'claimed'].includes(me.state)) {
     // 내 AI가 준비되지 않아 내 차례인데도 쉬고 있음: 그 이유와 바로 가는 단추
-    text = `${flow.notReady || '봇 플랫폼을 사용할 수 없어서'} 봇이 쉬고 있어요`; tone = 'warn';
-    cta = { kind: 'setup', label: '내 역할과 봇 플랫폼' };
+    text = flow.notReady ? t('flow.line.restReason', { reason: flow.notReady }) : t('flow.line.restDefault'); tone = 'warn';
+    cta = { kind: 'setup', label: t('flow.line.roleAndPlatform') };
   } else if (people.length && people.every((p) => p.off) && counts.total === 0) {
     tone = 'warn';
-    text = people.length === 1 ? `${people[0].name} 님의 앱이 꺼져 있어요` : '응답할 사람의 앱이 꺼져 있어요';
+    text = people.length === 1 ? t('flow.line.appOffOne', { name: people[0].name }) : t('flow.line.appOffMany');
   } else if (idle.length) {
     // 누구의 응답을 기다리는지(AI는 켜져 있는데 아직 응답하지 않음)
     tone = 'wait';
-    text = idle.length === 1 ? (idle[0].me ? '내 응답을 기다리는 중' : `${idle[0].name} 님의 응답을 기다리는 중`) : `${idle.length}명의 응답을 기다리는 중`;
-  } else if (counts.total === 0 && people.some((p) => p.state === 'pass')) { text = '할 일이 있는 사람이 없어요'; tone = 'done'; cta = advance; }
-  else if (counts.total === 0) { text = '아직 할 일이 없어요'; tone = 'idle'; }
-  else { text = canAct ? '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요' : '할 일을 모두 마쳤어요'; tone = 'done'; cta = advance; }
+    text = idle.length === 1 ? (idle[0].me ? t('flow.line.waitMine') : t('flow.line.waitOne', { name: idle[0].name })) : t('flow.line.waitMany', { n: idle.length });
+  } else if (counts.total === 0 && people.some((p) => p.state === 'pass')) { text = t('flow.line.nobodyTodo'); tone = 'done'; cta = advance; }
+  else if (counts.total === 0) { text = t('flow.line.noTodosYet'); tone = 'idle'; }
+  else { text = t(canAct ? 'flow.line.todosDoneAdvance' : 'flow.line.todosDone'); tone = 'done'; cta = advance; }
 
-  const countText = counts.total ? `할 일 ${counts.done}/${counts.total}` : '';
-  const aria = [`${stageNumber(i)} ${stage.label}`, text, countText, checks ? `확인할 것 ${checks}` : ''].filter(Boolean).join(', ');
+  const countText = counts.total ? t('flow.line.countText', { done: counts.done, total: counts.total }) : '';
+  const aria = [`${stageNumber(i)} ${stage.label}`, text, countText, checks ? t('flow.line.checkAria', { n: checks }) : ''].filter(Boolean).join(', ');
   return { n: stageNumber(i), label: stage.label, text, tone, counts, countText, checks, aria, cta, ...(cta2 ? { cta2 } : {}) };
 }
 
@@ -337,12 +338,12 @@ export const approvableResults = (results) => (results || []).filter((r) => r &&
 
 /** [모두 승인]이 중간에 실패했을 때 알릴 글: 어디까지 됐는지와 실패한 까닭. done: 승인까지 끝난 수 */
 export function bulkApproveText(total, done, error = '') {
-  const head = done > 0 ? `${total}개 중 ${done}개 승인했어요.` : `결과 ${total}개를 승인하지 못했어요.`;
+  const head = done > 0 ? t('flow.bulkApprove.some', { total, done }) : t('flow.bulkApprove.none', { total });
   return [head, String(error || '').trim()].filter(Boolean).join('\n');
 }
 
 export function planReceiptLabel({ tasks, questions, reused }) {
-  return [tasks && `할 일 ${tasks}개`, questions && `새 질문 ${questions}개`, reused && `기존 질문 ${reused}개`].filter(Boolean).join(' · ');
+  return [tasks && t('flow.receipt.tasks', { n: tasks }), questions && t('flow.receipt.questions', { n: questions }), reused && t('flow.receipt.reused', { n: reused })].filter(Boolean).join(' · ');
 }
 
 /** 일하는 중인 시간을 붙일지: 3분이 넘으면 " · 4분째". at: 그 상태가 시작된 때(방 서버가 구성원 줄에 실어 줌). */
@@ -350,7 +351,7 @@ export function elapsedNote(at, now = Date.now()) {
   const start = Date.parse(at || '');
   if (!start) return '';
   const min = Math.floor((now - start) / 60e3);
-  return min >= 3 ? ` · ${min}분째` : '';
+  return min >= 3 ? ` · ${t('flow.line.minutesIn', { min })}` : '';
 }
 
 // ---------- 단계 넘기기
@@ -366,9 +367,9 @@ export function advanceInfo({ room, tasks }) {
 
 /** 넘기기 확인 창의 질문. 끝나지 않은 할 일이 있으면 그 수를 알립니다(force 로 넘김). */
 export function advanceAsk({ open, fromLabel, toLabel }) {
-  if (open > 0) return `끝나지 않은 할 일이 ${open}개 있어요. 그래도 넘길까요?`;
+  if (open > 0) return t('flow.advance.askOpen', { n: open });
   const to = oneLine(toLabel, 20);
-  return `‘${oneLine(fromLabel, 20)}’ 단계를 끝내고 ‘${to}’${hasJong([...to].pop() || '') ? '으로' : '로'} 넘길까요?`;
+  return t('flow.advance.ask', { from: oneLine(fromLabel, 20), to, jo: hasJong([...to].pop() || '') ? '으로' : '로' }); // hangul-ok: josa chosen for the ko sentence
 }
 /**
  * 넘기기가 실패했을 때 할 일. 끝나지 않은 할 일 때문에 막혔으면(open_tasks) 그 수로 다시 묻고({ reask: 수 }),
@@ -376,8 +377,8 @@ export function advanceAsk({ open, fromLabel, toLabel }) {
  */
 export function advanceFailure(e, { force = false, open = 0 } = {}) {
   if (e?.code === 'open_tasks' && !force) return { reask: Number(e.detail?.open) || open || 1 };
-  if (e?.code === 'stage_changed') return { text: '이미 다음 단계로 넘어갔어요.', tone: 'info' };
-  return { text: e?.message || '단계를 넘기지 못했어요.', tone: 'error' };
+  if (e?.code === 'stage_changed') return { text: t('flow.advance.alreadyMoved'), tone: 'info' };
+  return { text: e?.message || t('flow.advance.failed'), tone: 'error' };
 }
 // 받침이 있는 글자인지(없으면 "로", 있으면 "으로". ㄹ 받침은 "로")
 function hasJong(ch) {
@@ -390,43 +391,53 @@ function hasJong(ch) {
 // ---------- 내 차례와 알림
 
 /** "내 차례가 됐어요" 알림 줄(방 서버의 notify turn). */
-export const turnNotifyText = (msg) => `‘${oneLine(msg?.roomTitle, 30)}’ 채널이 ${oneLine(msg?.stageLabel, 20)} 단계가 됐어요. 내 차례예요.`;
+export const turnNotifyText = (msg) => t('flow.notify.turn', { title: oneLine(msg?.roomTitle, 30), stage: oneLine(msg?.stageLabel, 20) });
 /** 목적격 조사: 받침이 있으면 '을', 없으면 '를'. 영문·숫자로 끝나면 읽는 소리로(API→를, HTML→을, 3→을). 그 밖은 '을(를)'. */
 export function objectJosa(word) {
   const last = String(word || '').trim().slice(-1);
   const code = last.charCodeAt(0);
+  // hangul-ok-start: Korean josa picker (the ko dictionary passes its result into the ko sentence; en ignores it)
   if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 ? '을' : '를';
   if (/[a-z]/i.test(last)) return 'lmnr'.includes(last.toLowerCase()) ? '을' : '를';
   if (/[0-9]/.test(last)) return '2459'.includes(last) ? '를' : '을';
   return '을(를)';
+  // hangul-ok-end
 }
 /** 돌려보냄 알림: "○○ 님이 ‘제목’을 돌려보냈어요." */
-export const returnedNotifyText = (msg) => `${oneLine(msg?.from, 20) || '구성원'} 님이 ${msg?.taskTitle ? `‘${oneLine(msg.taskTitle, 30)}’${objectJosa(oneLine(msg.taskTitle, 30))}` : '분담 요청을'} 돌려보냈어요.`;
+export const returnedNotifyText = (msg) => {
+  const from = oneLine(msg?.from, 20) || t('flow.member');
+  if (!msg?.taskTitle) return t('flow.notify.returned', { from });
+  const title = oneLine(msg.taskTitle, 30);
+  return t('flow.notify.returnedTitle', { from, title, obj: objectJosa(title) });
+};
 /** 분담 요청 알림: "○○ 님이 ‘제목’ 분담을 요청했어요." 제목을 풀지 못했으면 "○○ 님이 분담을 요청했어요." */
-export const assignNotifyText = (msg) => `${oneLine(msg?.from, 20) || '구성원'} 님이 ${msg?.taskTitle ? `‘${oneLine(msg.taskTitle, 30)}’ ` : ''}분담을 요청했어요.`;
+export const assignNotifyText = (msg) => {
+  const from = oneLine(msg?.from, 20) || t('flow.member');
+  return msg?.taskTitle ? t('flow.notify.assignTitle', { from, title: oneLine(msg.taskTitle, 30) }) : t('flow.notify.assign', { from });
+};
 
 /** 내 차례 목록의 단계 한 줄: { title, sub }. checks: 그 방에서 내가 확인할 { plans, results }. */
 export function turnStageRow(item, checks) {
   const c = checks || {};
   const parts = [];
-  if (c.plans) parts.push(`확인할 제안 ${c.plans}개`);
-  if (c.results) parts.push(`확인할 결과 ${c.results}개`);
-  if (c.answers) parts.push(`확인할 답 ${c.answers}개`);
-  if (c.assigned) parts.push(`분담 요청 ${c.assigned}개`);
-  if (c.incoming) parts.push(`[시작]을 기다리는 할 일 ${c.incoming}개`);
-  if (c.held) parts.push(`멈춘 할 일 ${c.held}개`);
-  if (c.stopped) parts.push('작업 공간의 작업을 멈췄어요');
+  if (c.plans) parts.push(t('flow.turn.plans', { n: c.plans }));
+  if (c.results) parts.push(t('flow.turn.results', { n: c.results }));
+  if (c.answers) parts.push(t('flow.turn.answers', { n: c.answers }));
+  if (c.assigned) parts.push(t('flow.turn.assigned', { n: c.assigned }));
+  if (c.incoming) parts.push(t('flow.turn.incoming', { n: c.incoming }));
+  if (c.held) parts.push(t('flow.turn.held', { n: c.held }));
+  if (c.stopped) parts.push(t('flow.line.stopped'));
   if (item.type === 'stage') {
     // AI가 판단하는 단계: 아직 응답하지 않았으면 할 일이 있는지 정할 차례
-    parts.push(item.judged && !item.myOpenTasks ? '할 일이 있는지 정할 차례예요' : item.tasks === 0 ? '아직 할 일이 없어요' : `끝나지 않은 할 일 ${item.judged ? item.myOpenTasks : item.openTasks}개`);
-    return { title: `‘${oneLine(item.stageLabel, 20)}’ 단계 · 내 차례예요`, sub: parts.join(' · ') };
+    parts.push(item.judged && !item.myOpenTasks ? t('flow.turn.decide') : item.tasks === 0 ? t('flow.line.noTodosYet') : t('flow.turn.unfinished', { n: item.judged ? item.myOpenTasks : item.openTasks }));
+    return { title: t('flow.turn.myTurn', { stage: oneLine(item.stageLabel, 20) }), sub: parts.join(' · ') };
   }
   // 넘길 차례: 넘기기 조건이 찼고 내가 넘길 수 있는 단계
   if (item.type === 'advance') {
-    parts.push(`‘${oneLine(item.nextLabel, 20)}’ 단계로 넘길 수 있어요`);
-    return { title: `‘${oneLine(item.stageLabel, 20)}’ 단계 · 넘길 차례예요`, sub: parts.join(' · ') };
+    parts.push(t('flow.turn.canAdvance', { next: oneLine(item.nextLabel, 20) }));
+    return { title: t('flow.turn.advanceTurn', { stage: oneLine(item.stageLabel, 20) }), sub: parts.join(' · ') };
   }
-  return { title: '작업 공간이 확인을 기다려요', sub: parts.join(' · ') };
+  return { title: t('flow.turn.workAreaWaits'), sub: parts.join(' · ') };
 }
 
 /** 내 흐름 상태에서 확인 대기인 제안·결과의 번호. */
@@ -443,43 +454,43 @@ export function newArrivals(known, flow, now = Date.now(), windowMs = 120000) {
 
 /** 다른 방을 보고 있을 때 도착을 알리는 알림 줄. */
 export function arrivalText(entries, roomTitle) {
-  const room = `‘${oneLine(roomTitle, 30)}’ 채널`;
+  const title = oneLine(roomTitle, 30);
   if (!entries.length) return '';
-  if (entries.length > 1) return `${room}에서 확인할 것이 ${entries.length}건 생겼어요. 눌러서 확인해 주세요.`;
+  if (entries.length > 1) return t('flow.arrival.many', { title, n: entries.length });
   const e = entries[0];
-  if (e.type === 'plan') return `봇이 ${room}의 할 일을 제안했어요. 눌러서 확인해 주세요.`;
-  if (e.outcome === 'ask') return `작업 공간이 ${room}의 할 일에서 내 답을 기다려요. 눌러서 답해 주세요.`;
-  return e.outcome === 'blocked' ? `작업 공간이 ${room}의 할 일에서 막혔어요. 눌러서 확인해 주세요.` : `작업 공간에서 ${room}의 할 일을 끝냈어요. 눌러서 확인해 주세요.`;
+  if (e.type === 'plan') return t('flow.arrival.plan', { title });
+  if (e.outcome === 'ask') return t('flow.arrival.ask', { title });
+  return t(e.outcome === 'blocked' ? 'flow.arrival.blocked' : 'flow.arrival.done', { title });
 }
 
 /** 승인 창의 안내: 할 일 제안 조사(asker 가 PLAN_ASKER)와 질문 조사는 문구가 다릅니다. */
-export const PLAN_ASKER = '이 채널의 기획(할 일 제안)';
+export const PLAN_ASKER = '이 채널의 기획(할 일 제안)'; // hangul-ok: phase 4 (id the main process sends as context.asker and compares)
 export function approvalContext(req) {
   // 내 채널의 기준 문서 조사: 내 일이라 경고 없이, 무엇을 하다 나온 요청인지만 알립니다(고른 승인 방식이 물을 때만 뜸).
-  if (req?.context?.kind === 'brief') return { asked: false, plan: false, sub: '봇이 이 채널의 기준 문서(현황 조사)를 정리하는 중이에요.', warn: '', note: '이 Mac의 주인만 승인할 수 있어요.' };
+  if (req?.context?.kind === 'brief') return { asked: false, plan: false, sub: t('flow.context.brief'), warn: '', note: t('flow.context.ownerOnly') };
   // 서비스 봇 실행(설계안 7.7): 어느 봇인지와, PC 작업 확인이면 남·웹훅이 시작한 실행이라는 것을 알려요(승인은 주인만, 기한 없음).
   if (req?.svcBot) {
-    const name = String(req.svcBot.botName || '').trim() || '서비스 봇';
+    const name = String(req.svcBot.botName || '').trim() || t('flow.context.serviceBot');
     return {
-      asked: false, plan: false, sub: `서비스 봇 ‘${name}’${josa(name, '이/가')} 실행하는 중이에요. 기한은 없어요.`, note: '이 Mac의 주인만 승인할 수 있어요.',
-      warn: req.kind === 'svcRun' ? '다른 사람·웹훅이 시작한 실행이에요. 허용하면 편집 자동 수락까지의 권한으로 이어서 해요.' : '',
+      asked: false, plan: false, sub: t('flow.context.svcRunning', { name, ga: josa(name, '이/가') }), note: t('flow.context.ownerOnly'), // hangul-ok: josa arg of the core helper
+      warn: req.kind === 'svcRun' ? t('flow.context.svcWarn') : '',
     };
   }
   const asked = req?.context?.kind === 'question';
-  if (!asked) return { asked: false, plan: false, sub: '내 요청을 처리하는 중이에요.', warn: '', note: '이 Mac의 주인만 승인할 수 있어요.' };
+  if (!asked) return { asked: false, plan: false, sub: t('flow.context.mine'), warn: '', note: t('flow.context.ownerOnly') };
   if (req.context.asker === PLAN_ASKER) {
     return {
       asked: true, plan: true,
-      sub: '봇이 기획을 읽고 할 일을 제안하는 중이에요.',
-      note: '이 Mac의 주인만 승인할 수 있어요.',
-      warn: '내가 시킨 일이 아니라 기획과 메시지를 조사하다 나온 요청이에요. 꼭 필요한지 확인해 주세요.',
+      sub: t('flow.context.planSub'),
+      note: t('flow.context.ownerOnly'),
+      warn: t('flow.context.planWarn'),
     };
   }
   return {
     asked: true, plan: false,
-    note: '이 Mac의 주인만 승인할 수 있어요.',
-    sub: `${req.context.asker ? `${req.context.asker} 님이` : '다른 사람이'} 보낸 질문을 조사하는 중이에요.`,
-    warn: '내가 시킨 일이 아니라 받은 질문을 조사하다 나온 요청이에요. 꼭 필요한지 확인해 주세요.',
+    note: t('flow.context.ownerOnly'),
+    sub: req.context.asker ? t('flow.context.askerSub', { name: req.context.asker }) : t('flow.context.otherSub'),
+    warn: t('flow.context.questionWarn'),
   };
 }
 
@@ -489,11 +500,11 @@ export function approvalContext(req) {
 export function statusMoves(task) {
   switch (task?.status) {
     // 손으로 상태만 바꾸는 단추라 작업 공간에서 돌리는 [시작](FLOW_START_TEXT.startButton)과 이름을 겹치지 않게 해요(3a-2 검토)
-    case 'todo': return [{ to: 'doing', label: '진행 중으로' }, { to: 'done', label: '완료' }, { to: 'dropped', label: '안 함' }];
-    case 'doing': return [{ to: 'done', label: '완료' }, { to: 'todo', label: '되돌리기' }, { to: 'dropped', label: '안 함' }];
-    case 'waiting': return [{ to: 'done', label: '완료' }, { to: 'todo', label: '되돌리기' }, { to: 'dropped', label: '안 함' }];
-    case 'done': return [{ to: 'todo', label: '되돌리기' }];
-    case 'dropped': return [{ to: 'todo', label: '되돌리기' }];
+    case 'todo': return [{ to: 'doing', label: t('flow.move.doing') }, { to: 'done', label: t('flow.move.done') }, { to: 'dropped', label: t('flow.move.dropped') }];
+    case 'doing': return [{ to: 'done', label: t('flow.move.done') }, { to: 'todo', label: t('flow.move.undo') }, { to: 'dropped', label: t('flow.move.dropped') }];
+    case 'waiting': return [{ to: 'done', label: t('flow.move.done') }, { to: 'todo', label: t('flow.move.undo') }, { to: 'dropped', label: t('flow.move.dropped') }];
+    case 'done': return [{ to: 'todo', label: t('flow.move.undo') }];
+    case 'dropped': return [{ to: 'todo', label: t('flow.move.undo') }];
     default: return [];
   }
 }
@@ -530,12 +541,10 @@ export function replyTaskTitles(reply) {
  * 역할 이름들을 한 줄로("백엔드, 프론트"). 정하지 않은 단계는 각자의 AI가 할 일이 있는지 판단하므로 "AI가 판단".
  * 흐름을 닫는 마지막 단계("완료" 등)는 판단하지 않으므로 그렇게 적지 않습니다. last: 목록의 마지막 단계인지.
  */
-export const rolesText = (stage, last = false) => stageRoles(stage).join(', ') || (stageClosing(stage, last) ? '정하지 않음' : '봇이 판단');
+export const rolesText = (stage, last = false) => stageRoles(stage).join(', ') || t(stageClosing(stage, last) ? 'flow.roles.none' : 'flow.roles.botDecides');
 
 /** 단계 고치기의 담당 역할 설명(한 줄). 흐름을 닫는 마지막 단계("완료" 등)는 판단하지 않습니다. */
-export const ROLES_HINT = '정하지 않으면 각자의 봇이 이 단계에서 할 일이 있는지 판단해요.';
-export const ROLES_HINT_LAST = '마지막 단계예요. 봇이 판단하지 않아요.';
-export const rolesHint = (stage, last = false) => (stageClosing(stage, last) ? ROLES_HINT_LAST : ROLES_HINT);
+export const rolesHint = (stage, last = false) => t(stageClosing(stage, last) ? 'flow.roles.hintLast' : 'flow.roles.hint');
 
 /** 방의 이 이벤트로 "내 차례"를 다시 읽을지: 내가 참여한, 작업 흐름을 켠 기능 개발 방의 할 일·표시·방 정보가 바뀌었을 때만. */
 export const turnEvent = (event, room) => ['tasks.changed', 'passes.changed', 'room.changed'].includes(event) && !!room && room.joined !== false && room.kind === 'feature' && (room.flow !== false || event === 'room.changed');
@@ -560,7 +569,7 @@ export function checkLists(flow, room) {
 export const hasFlow = (room) => !!room && room.kind === 'feature' && !room.dm && Array.isArray(room.stages) && room.stages.length > 0;
 
 /** 막힌 결과·제안의 질문 한 줄: "@윤백엔드: 질문" */
-export const questionLine = (q) => `@${q.toName || '구성원'}: ${q.text}`;
+export const questionLine = (q) => `@${q.toName || t('flow.member')}: ${q.text}`;
 
 /** 확인할 제안 한 건에서 승인할 수 있는지(올릴 할 일이나 질문이 하나는 남아야 함). */
 export const canApprovePlan = (items, questions) => items.length + questions.length > 0 && items.every((i) => cleanTaskTitle(i.title));
@@ -568,7 +577,7 @@ export const canApprovePlan = (items, questions) => items.length + questions.len
 // ---------- 단계의 담당 역할 고르기(단계 고치기)
 
 /** 담당 역할로 바로 고르는 이름(그 밖의 이름은 직접 입력). */
-export const STAGE_ROLE_CHOICES = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA'];
+export const STAGE_ROLE_CHOICES = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA']; // hangul-ok: phase 4.5 (built-in role names, stored as data)
 
 export const sameRole = (a, b) => roleKey(a) === roleKey(b);
 
@@ -592,7 +601,7 @@ export function addRole(roles, text) {
  * 방 본문이 첫 줄(무슨 할 일인지)을 도드라지게, 요약을 그 아래에 그립니다.
  */
 export function flowDoneNote(body) {
-  const m = /^「([^\n]+)」 할 일을 끝냈어요\.(?:\n+([\s\S]*))?$/.exec(String(body || '').trim());
+  const m = /^「([^\n]+)」 할 일을 끝냈어요\.(?:\n+([\s\S]*))?$/.exec(String(body || '').trim()); // hangul-ok: phase 3.3 (parses the Korean room message body)
   return m ? { title: m[1], summary: String(m[2] || '').trim() } : null;
 }
 
@@ -612,7 +621,7 @@ export function stepperFit(width, count) {
 }
 
 /** 보기 줄에서 이름 아래에 보일 담당 역할: 정한 것은 "백엔드, 프론트", 정하지 않은 단계는 "AI가 판단", 마지막 완료류 단계는 비움. */
-export const stepRoles = (stage, last = false) => stageRoles(stage).join(', ') || (stageClosing(stage, last) ? '' : '봇이 판단');
+export const stepRoles = (stage, last = false) => stageRoles(stage).join(', ') || (stageClosing(stage, last) ? '' : t('flow.roles.botDecides'));
 
 /** 편집 줄의 담당 역할 칸: 칩으로 보일 것(앞에서 max 개)과 가린 수. 비었으면 흐린 글자(text). */
 export function roleCells(stage, last = false, max = 2) {
@@ -627,18 +636,18 @@ export function roleCells(stage, last = false, max = 2) {
 export function stageRowErrors(list, touched = new Set(), label = (s) => String(s || '').replace(/\s+/g, ' ').trim(), max = 20) {
   const names = list.map((s) => label(s.label));
   return names.map((n, i) => {
-    if (!n) return touched.has(i) ? '이름을 입력해 주세요.' : '';
-    if ([...n].length > max) return `이름은 ${max}자까지 입력할 수 있어요.`;
-    return names.some((m, k) => k !== i && m.toLowerCase() === n.toLowerCase()) ? '같은 이름의 단계가 있어요.' : '';
+    if (!n) return touched.has(i) ? t('flow.stageError.empty') : '';
+    if ([...n].length > max) return t('flow.stageError.tooLong', { max });
+    return names.some((m, k) => k !== i && m.toLowerCase() === n.toLowerCase()) ? t('flow.stageError.duplicate') : '';
   });
 }
 
 // 작업 흐름 스위치의 도움말(새 방·방 설정·방 정보의 스위치 옆 말풍선). 처음 쓰는 사람 기준의 쉬운 말로, docs/glossary.md "작업 흐름"과 같은 뜻입니다.
-export const FLOW_HELP = '차례가 오면 봇이 할 일을 먼저 제안해요.';
+export const flowHelp = () => t('flow.help');
 
 /** 내 AI가 일할 수 없는 이유를 문장으로(순수 함수). 메인 프로세스의 이유는 "…없어서"처럼 뒤를 잇는 조각이라 그대로 보이면 문장이 끊깁니다. */
-export function notReadyText(reason, tail = '지금은 작업 공간에서 일할 수 없어요.') {
+export function notReadyText(reason, tail = t('flow.notReady.tail')) {
   const r = String(reason || '').trim();
-  if (!r) return '봇 플랫폼을 사용할 수 없어요.';
-  return /[.?!]$/.test(r) ? r : `${r} ${tail}`;
+  if (!r) return t('flow.notReady.none');
+  return /[.?!]$/.test(r) ? r : t('flow.notReady.withReason', { reason: r, tail });
 }

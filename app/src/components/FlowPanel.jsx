@@ -17,7 +17,7 @@ import {
   STAGE_STATE, TASK_STATUS, advanceAsk, advanceInfo, advanceView, canApprovePlan, canStartWithAi, cleanTaskTitle, judgeInfos, judgeLine, judgeWaiting,
   questionLine, stageKind,
   stageState, stageTasks, statusMoves, taskCounts, TASK_TITLE_LIMIT,
-  approvableResults, bulkApproveText, planReceiptLabel, advanceFailure, checkLists, assignedLine, canDeclineTask, canRecallTask, objectJosa, claimLines, claimView, FLOW_HELP,
+  approvableResults, bulkApproveText, planReceiptLabel, advanceFailure, checkLists, assignedLine, canDeclineTask, canRecallTask, objectJosa, claimLines, claimView, flowHelp,
   notReadyText,
 } from '../lib/flow.js';
 
@@ -1176,7 +1176,7 @@ export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState
 // 스위치는 같은 글을 설명(aria-describedby)으로 읽힙니다. 진행 단계 제목 줄 오른쪽 끝에 둡니다(방 정보·새 방·방 설정).
 export function FlowSwitch({ checked, onChange, disabled }) {
   return (
-    <Tip text={FLOW_HELP} className="flow-switch">
+    <Tip text={flowHelp()} className="flow-switch">
       {(tipId) => (
         <>
           <span className="flow-switch-label" aria-hidden="true">작업 흐름</span>

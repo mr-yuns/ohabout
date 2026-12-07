@@ -14,5 +14,9 @@ import composer from './composer.mjs';
 import account from './account.mjs';
 import auth from './auth.mjs';
 import onboarding from './onboarding.mjs';
+import ai from './ai.mjs';
+import flow from './flow.mjs';
+import report from './report.mjs';
+import session from './session.mjs';
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session };

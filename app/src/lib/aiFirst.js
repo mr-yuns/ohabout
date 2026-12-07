@@ -4,7 +4,8 @@
 // 기다리는 동안 쓰던 글·지시·첨부·고른 범위는 그 자리에 남고(요청 창은 숨기기만 함), 고르지 않고 닫으면 동작만 하지 않습니다.
 import { aiLabelOf } from './format.js';
 import { withJosa } from '../../core/botName.mjs';
-import { thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 // 이 대화의 준비 상태(local)가 지금 고른 AI 로 계산한 것인지. local.ai 를 주지 않는 옛 Mac 쪽 값은 대화만 맞으면 믿습니다.
 const localFor = (snap, local) => !!local && local.roomId === snap.room.id && (local.ai === undefined || (local.ai || 'none') === (snap.me.ai || 'none'));
@@ -15,17 +16,20 @@ const localFor = (snap, local) => !!local && local.roomId === snap.room.id && (l
  * need 'ai': 문장 다듬기·요약처럼 폴더 없이 하는 동작(고른 AI 를 이 Mac 에서 실행할 수 있으면 됨).
  */
 export function aiNeedBlock(need, snap, local) {
-  if (!snap?.me) return `${thisRoom(snap?.room, '의')} 구성원만 작업 공간을 사용할 수 있어요.`;
-  if (snap.room?.archived) return '보관한 채널이라 작업 공간을 사용할 수 없어요.';
-  if (!snap.me.ai || snap.me.ai === 'none') return `${thisRoom(snap.room, '에서는')} 봇이 쉬고 있어요. 봇 플랫폼을 선택하면 사용할 수 있어요.`;
+  if (!snap?.me) return t('ai.first.notMember', { where: thisRoom(snap?.room, '의'), kind: roomKind(snap?.room) }); // hangul-ok: josa arg of the core helper
+  if (snap.room?.archived) return t('ai.first.archived');
+  if (!snap.me.ai || snap.me.ai === 'none') return t('ai.first.botRests', { where: thisRoom(snap.room, '에서는'), kind: roomKind(snap.room) }); // hangul-ok: josa arg of the core helper
   const here = local && local.roomId === snap.room.id ? local : null;
   // 'task'(작업 공간에서 일하는 동작)는 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값).
   const ws = need === 'task' && here && typeof here.wsReady === 'boolean';
   const downAi = ws && here.wsAi && here.wsAi !== 'none' ? here.wsAi : snap.me.ai;
   // 설치·로그인이 안 돼 이 Mac 에서 실행할 수 없는 AI(선택 창의 [로그인]으로 고침). 폴더가 필요 없는 동작도 막습니다.
-  if ((ws ? here.wsAiDown : here?.aiDown) && localFor(snap, here)) return `이 Mac에서 ${aiLabelOf(downAi) ? withJosa(aiLabelOf(downAi), '을를') : '봇 플랫폼을'} 사용할 수 없어 지금은 작업 공간을 사용할 수 없어요.`;
+  if ((ws ? here.wsAiDown : here?.aiDown) && localFor(snap, here)) return aiLabelOf(downAi) ? t('ai.first.aiDown', { name: aiLabelOf(downAi), what: withJosa(aiLabelOf(downAi), '을를') }) : t('ai.first.platformDown'); // hangul-ok: josa arg of the core helper
   if (need === 'ai') return '';
-  if (here && (ws ? here.wsReady : here.ready) === false) return `${(ws ? here.wsNotReady : here.notReady) || '작업 공간이 준비되지 않아서'} 지금은 작업 공간을 사용할 수 없어요.`;
+  if (here && (ws ? here.wsReady : here.ready) === false) {
+    const reason = ws ? here.wsNotReady : here.notReady;
+    return reason ? t('ai.first.notReadyReason', { reason }) : t('ai.first.notReady');
+  }
   return '';
 }
 
@@ -84,7 +88,7 @@ export function createAiGate(deps) {
   return { withAi, settle, waiting: () => wait, busy: () => running };
 }
 
-const STALE_COMPOSER = '입력칸이 닫혀서 이어서 요청하지 못했어요. 쓰던 글은 그대로 있으니 다시 눌러 주세요.';
+const staleComposer = () => t('ai.first.staleComposer');
 /**
  * 입력칸의 [내 AI에게 요청]이 막혀 선택 창을 거친 뒤 이어 맡기기. req.retry() 는 입력칸이 그대로 있으면 다시 맡기고 true,
  * 입력칸이 사라졌으면(좁은 창에서 내 AI 칸을 열며 스레드가 닫힘 등) false 입니다. 그때는 쓰던 글이 남아 있다고 알립니다.
@@ -92,8 +96,8 @@ const STALE_COMPOSER = '입력칸이 닫혀서 이어서 요청하지 못했어�
 export function composerAfterAi(gate, req, notify) {
   // 이어 맡기는 중에 '막힘'으로 다시 오면 입력칸이 사라져 옛 까닭을 가진 delegate 가 부른 것입니다. 문지기는 이제 막힘이 없다고 보므로
   // 그대로 두면 run → retry → 옛 delegate → 여기 → run … 으로 끝없이 되불러 화면이 멈춥니다. 한 번 알리고 멈춥니다.
-  if (gate.busy()) { notify(STALE_COMPOSER); return false; }
+  if (gate.busy()) { notify(staleComposer()); return false; }
   return gate.withAi('task', () => {
-    if (req.retry?.() === false) notify(STALE_COMPOSER);
+    if (req.retry?.() === false) notify(staleComposer());
   });
 }

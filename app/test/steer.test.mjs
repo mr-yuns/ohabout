@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
 import { steerInput } from '../electron/ai/claude.mjs';
 import { codexSteerParams } from '../electron/ai/codex.mjs';
-import { aiSendKey, entryFlags, BUSY_PLACEHOLDER, STEER_FALLBACK } from '../src/lib/aiParts.js';
+import { aiSendKey, entryFlags, busyPlaceholder, steerFallback } from '../src/lib/aiParts.js';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const me = { id: 1, name: '윤시험', email: 'me@test.local' };
@@ -185,8 +185,8 @@ test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 S
   }
   assert.equal(aiSendKey({ key: 'Enter', isComposing: true }, queued), null);
   assert.equal(aiSendKey({ key: 'a' }, queued), null);
-  assert.match(BUSY_PLACEHOLDER, /Enter.*대기/);
-  assert.match(STEER_FALLBACK, /끝난 뒤 보낼게요/);
+  assert.match(busyPlaceholder(), /Enter.*대기/);
+  assert.match(steerFallback(), /끝난 뒤 보낼게요/);
   const entries = [{ type: 'me', text: '처음' }, { type: 'me', text: '덧붙임', steered: true }, { type: 'ai', text: '답' }];
   const f = entryFlags(entries);
   assert.equal(f.lastMe, 0);

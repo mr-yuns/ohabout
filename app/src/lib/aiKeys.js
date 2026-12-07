@@ -53,7 +53,7 @@ export function toggleValue(ai, what, choices = {}, opts = {}) {
     return off ? { key: 'thinking', value: opts.thinking === 'off' ? '' : 'off' } : null;
   }
   if (what === 'fast') {
-    const fast = (choices.speed || []).find((c) => c.value && c.label === '빠르게');
+    const fast = (choices.speed || []).find((c) => c.value && c.label === '빠르게'); // hangul-ok: phase 3 (matches the Korean option label the main process sends)
     return fast ? { key: 'speed', value: opts.speed === fast.value ? '' : fast.value } : null;
   }
   return null;

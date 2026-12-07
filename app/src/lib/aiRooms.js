@@ -1,19 +1,15 @@
 // 어느 방에서든 내 AI·나를 부른 것이 보이게: 사이드바 방 줄 표시, 홈의 "내 AI" 묶음, 내 AI 답 알림의 판단(순수 함수. 시험: test/aiRooms.test.mjs)
 // 비공개 대화(내 AI 와 나눈 말)의 진행은 서버로 보내지 않습니다. 여기 쓰는 값은 모두 이 Mac 의 메인 프로세스가 화면에 알려 준 것입니다.
 
-import { roomPlace } from '../../core/roomTerms.mjs';
+import { roomKind, roomPlace } from '../../core/roomTerms.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 // 방 줄 표시의 우선순위: 확인 대기 > 나를 부름 > AI 작업 중 > 쓰던 글. 한 줄에는 둘까지만 붙입니다.
 export const MARK_ORDER = ['wait', 'mention', 'busy', 'draft'];
 export const MARK_MAX = 2;
 
-const WAIT_TEXT = {
-  approval: '작업 공간이 승인을 기다려요.',
-  choice: '작업 공간이 물어보고 있어요.',
-  review: '봇이 작성한 답을 확인해 주세요.',
-  flow: '봇의 제안·작업 공간의 결과를 확인해 주세요.',
-  incoming: '할 일이 왔어요. [시작]을 눌러야 시작해요.',
-};
+const WAIT_KINDS = ['approval', 'choice', 'review', 'flow', 'incoming'];
+const waitText = (why) => t(`ai.rooms.wait.${WAIT_KINDS.includes(why) ? why : 'approval'}`);
 
 /**
  * 방마다 내 AI 상태를 하나로 모읍니다.
@@ -41,10 +37,10 @@ export function aiRoomStates({ activity = {}, approvals = [], reviews = {}, flow
  */
 export function roomMarks({ ai = null, mentions = 0, draft = false, active = false } = {}) {
   const have = {
-    wait: ai?.state === 'wait' ? { kind: 'wait', title: WAIT_TEXT[ai.why] || WAIT_TEXT.approval } : null,
-    mention: mentions > 0 ? { kind: 'mention', n: mentions, title: `나를 멘션한 메시지가 ${mentions > 99 ? '99개 넘게' : `${mentions}개`} 있어요.` } : null,
-    busy: ai?.state === 'busy' ? { kind: 'busy', title: '작업 공간에서 일하고 있어요.' } : null,
-    draft: draft && !active ? { kind: 'draft', title: '작성 중인 메시지가 있어요.' } : null,
+    wait: ai?.state === 'wait' ? { kind: 'wait', title: waitText(ai.why) } : null,
+    mention: mentions > 0 ? { kind: 'mention', n: mentions, title: mentions > 99 ? t('ai.rooms.mentionOver') : t('ai.rooms.mention', { n: mentions }) } : null,
+    busy: ai?.state === 'busy' ? { kind: 'busy', title: t('ai.rooms.busy') } : null,
+    draft: draft && !active ? { kind: 'draft', title: t('ai.rooms.draft') } : null,
   };
   return MARK_ORDER.map((k) => have[k]).filter(Boolean).slice(0, MARK_MAX);
 }
@@ -88,6 +84,6 @@ export function aiDoneToast({ entry, roomId, currentId, aiShown, prefs = {} }) {
 
 /** 알림 줄 글: ‘○○’ 채널의·○○ 님과의 다이렉트 메시지의 작업 공간에서 답했어요. room: 방 목록 줄 또는 room.dm(모르면 이름만, core/roomTerms.mjs) */
 export function aiDoneText(title, room = null) {
-  const t = String(title || '').trim();
-  return t ? `${roomPlace(room, t, '의')} 작업 공간에서 답했어요.` : '작업 공간에서 답했어요.';
+  const name = String(title || '').trim();
+  return name ? t('ai.rooms.done', { where: roomPlace(room, name, '의'), title: name, kind: roomKind(room) }) : t('ai.rooms.doneNoTitle'); // hangul-ok: josa arg of the core helper
 }

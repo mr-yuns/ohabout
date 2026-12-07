@@ -20,21 +20,30 @@ export function sessionKey(e) {
   return null;
 }
 
-// 대화 보기의 탭·분할(components/ChatDesk.jsx)도 같은 키를 씁니다. ⌘1~9 는 포커스 칸의 n번째 탭이에요.
-export const CHAT_TAB_SHORTCUTS = [
-  ['⌘W', '현재 작업 탭 닫기 · 탭이 없으면 창 닫기'], ['⌘⇧T', '닫은 작업 탭 다시 열기'], ['⌘1 … ⌘9', '번호로 탭 선택'], ['⌃Tab / ⌃⇧Tab', '다음 탭 / 이전 탭'], ['⌘⇧[ / ⌘⇧]', '이전 탭 / 다음 탭'],
-  ['⌘D / ⌘⇧D', '작업 칸 좌우 분할 / 상하 분할'], ['⌘⌥← → ↑ ↓', '옆 칸으로 이동'], ['⌘⌥⇧← → ↑ ↓', '현재 탭을 옆 칸으로 옮기기'],
-  ['⌘⌥⇧[ / ]', '현재 탭을 한 자리 옮기기'], ['⌘⌥[ / ⌘⌥]', '현재 칸 줄이기 / 늘리기'], ['⌘⌥0', '현재 분할을 같은 크기로'],
-  ['⌘⇧Enter', '현재 칸 확대 / 원래 분할로'], ['⌘⌥Enter', '분할 해제'],
-];
+import { t } from '../../core/i18n/index.mjs';
 
-export const SESSION_SHORTCUTS = [
-  ['⌘F', '현재 작업 또는 터미널에서 찾기'], ['⌘↑ / ⌘↓', '셸 출력의 처음 / 끝'], ['⌘G / ⌘⇧G', '터미널 찾기 다음 / 이전 결과'],
-  ['⌘P', '작업으로 이동'], ['⌘⇧J', '터미널로 보기 / 대화형으로 보기'], ['⌘T', '새 탭'], ['⌘⇧T', '닫은 탭 다시 열기'], ['⌘W', '현재 탭 닫기 · 탭이 없으면 창 닫기'], ['⌘1 … ⌘9', '번호로 탭 선택'],
-  ['⌃Tab / ⌃⇧Tab', '다음 탭 / 이전 탭'], ['⌘⇧[ / ⌘⇧]', '이전 탭 / 다음 탭'],
-  ['⌘D / ⌘⇧D', '현재 칸 좌우 분할 / 상하 분할'], ['⌘⌥← → ↑ ↓', '인접한 칸에 입력'],
-  ['⌘⌥⇧← → ↑ ↓', '현재 탭을 인접한 칸과 바꾸기'],
-  ['⌘⌥⇧[ / ]', '현재 탭을 한 자리 옮기기'],
-  ['⌘⌥[ / ⌘⌥]', '현재 칸 줄이기 / 늘리기'], ['⌘⌥0', '현재 분할을 같은 크기로'],
-  ['⌘⇧Enter', '현재 칸 확대 / 원래 분할로 돌아가기'], ['⌘⌥Enter', '분할 해제(현재 칸만 남기기)'], ['⌘⌥T', '셸 탭 열기'], ['⌘⌥Y', '답을 기다리는 다음 요청'], ['⌘⌥U', '다음 새 답변'], ['⌘⌥⇧/', '작업 단축키 보기'],
-];
+// 단축키 줄의 설명은 읽을 때 번역해요(언어를 바꾸면 바로 따라감): [키, 설명] 모양은 그대로예요.
+const rows = (prefix, list) => list.map(([keys, name]) => {
+  const row = [keys, ''];
+  Object.defineProperty(row, 1, { enumerable: true, get: () => t(`${prefix}.${name}`) });
+  return row;
+});
+
+// 대화 보기의 탭·분할(components/ChatDesk.jsx)도 같은 키를 씁니다. ⌘1~9 는 포커스 칸의 n번째 탭이에요.
+export const CHAT_TAB_SHORTCUTS = rows('session.keys.chat', [
+  ['⌘W', 'close'], ['⌘⇧T', 'reopen'], ['⌘1 … ⌘9', 'number'], ['⌃Tab / ⌃⇧Tab', 'nextPrev'], ['⌘⇧[ / ⌘⇧]', 'prevNext'],
+  ['⌘D / ⌘⇧D', 'split'], ['⌘⌥← → ↑ ↓', 'focus'], ['⌘⌥⇧← → ↑ ↓', 'moveAside'],
+  ['⌘⌥⇧[ / ]', 'moveOne'], ['⌘⌥[ / ⌘⌥]', 'resize'], ['⌘⌥0', 'equalize'],
+  ['⌘⇧Enter', 'zoom'], ['⌘⌥Enter', 'unsplit'],
+]);
+
+export const SESSION_SHORTCUTS = rows('session.keys.desk', [
+  ['⌘F', 'find'], ['⌘↑ / ⌘↓', 'shellEnds'], ['⌘G / ⌘⇧G', 'termFind'],
+  ['⌘P', 'goTo'], ['⌘⇧J', 'view'], ['⌘T', 'newTab'], ['⌘⇧T', 'reopen'], ['⌘W', 'close'], ['⌘1 … ⌘9', 'number'],
+  ['⌃Tab / ⌃⇧Tab', 'nextPrev'], ['⌘⇧[ / ⌘⇧]', 'prevNext'],
+  ['⌘D / ⌘⇧D', 'split'], ['⌘⌥← → ↑ ↓', 'focus'],
+  ['⌘⌥⇧← → ↑ ↓', 'swap'],
+  ['⌘⌥⇧[ / ]', 'moveOne'],
+  ['⌘⌥[ / ⌘⌥]', 'resize'], ['⌘⌥0', 'equalize'],
+  ['⌘⇧Enter', 'zoom'], ['⌘⌥Enter', 'unsplit'], ['⌘⌥T', 'shell'], ['⌘⌥Y', 'nextRequest'], ['⌘⌥U', 'nextReply'], ['⌘⌥⇧/', 'help'],
+]);
