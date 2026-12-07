@@ -116,7 +116,7 @@ import { Reminders } from './reminders.mjs';
 import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } from './scheduled.mjs';
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
-import { createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
+import { SHELL_LABEL, createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
 import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { foreignTitleOf } from '../core/flowStart.mjs';
@@ -2140,7 +2140,7 @@ const STATUS_APP = { claude: 'claude', codex: 'codex', grok: 'grok', 'kimi-code'
 function terminalAgentName(entry) {
   const app = entry.status?.app;
   const id = app ? (STATUS_APP[app] || AGENT_PLATFORMS.find((p) => p.cmd === app)?.id) : '';
-  return (id && platformName(id)) || (entry.launch?.label !== '셸' ? entry.launch?.label : '') || t('desktop.notify.agent');
+  return (id && platformName(id)) || (entry.launch?.label !== SHELL_LABEL ? entry.launch?.label : '') || t('desktop.notify.agent');
 }
 function setTerminalStatus(entry, status) {
   const before = statusPhase(entry.status);

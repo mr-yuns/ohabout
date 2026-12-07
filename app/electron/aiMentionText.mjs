@@ -1,7 +1,8 @@
 // 사람 멘션과 따로, 대화의 특정 구성원의 봇을 부르는 표기입니다(docs/features.md "봇").
 // 새 표기는 "@별칭"이나 "@○○님의 봇"이고, 옛 앱의 "@○○님의 AI"도 알아봐요(이름 규칙은 core/botName.mjs). 멘션은 글자가 아니라 사람 번호로 이어요(meta.aiMentions).
 import { botMentionNames, botMentionToken, botNameOf, defaultBotName, withJosa } from '../core/botName.mjs';
-import { thisRoom } from '../core/roomTerms.mjs';
+import { roomKind, thisRoom } from '../core/roomTerms.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 /** 이 사람의 봇 이름(별칭, 없으면 "○○님의 봇") */
 export const aiMentionLabel = member => botNameOf(member);
@@ -11,9 +12,9 @@ export const aiMentionStatus = (member) => {
   return value === 'online' || value === 'busy' ? value : 'offline';
 };
 
-const mentionLabels = { online: '호출 가능', busy: '호출 가능 · 작업 중', offline: '호출 불가' };
+const mentionLabel = (status) => t(`main.aiMentionText.status.${status}`);
 /** 봇 호출 상태 글. meId 를 주면 "다른 사람이 내 봇 부르기"를 꺼 둔 남의 봇은 '호출 받지 않음'이에요. */
-export const aiMentionStatusLabel = (member, meId = null) => (othersOff(member, meId) ? '호출 받지 않음' : mentionLabels[aiMentionStatus(member)]);
+export const aiMentionStatusLabel = (member, meId = null) => (othersOff(member, meId) ? t('main.aiMentionText.status.off') : mentionLabel(aiMentionStatus(member)));
 // 남이 부를 수 없는 봇: 주인이 이 대화에서 "다른 사람이 내 봇 부르기"를 꺼 둠(서버 구성원 줄 botOthersOff). 내 봇은 늘 부를 수 있어요.
 const othersOff = (member, meId) => !!member?.botOthersOff && meId !== null && member.userId !== meId;
 const configured = member => !member.disabled && member.ai && member.ai !== 'none';
@@ -124,15 +125,15 @@ export function resolveAiMentions(text, members, picks = [], { meId = null, dm =
     const available = token.members.filter(connected);
     const owner = pick ? available.find(m => m.userId === pick.userId) : token.members.length === 1 ? available[0] : null;
     if (owner && othersOff(owner, meId)) {
-      error = `${owner.name}님이 ${thisRoom(dm, '에서는')} 다른 사람의 봇 호출을 받지 않아요.`;
+      error = t('main.aiMentionText.ownerOff', { name: owner.name, where: thisRoom(dm, '에서는'), kind: roomKind(dm) });
       break;
     }
     if (!owner) {
       const set = token.members.filter(member => (!pick || member.userId === pick.userId) && configured(member));
       error = !pick && available.length && token.members.length > 1
-        ? `‘${label}’ 이름의 봇이 여럿이에요. @ 목록에서 대상을 선택해 주세요.`
-        : set.length ? `${withJosa(botNameOf(set[0]), '이가')} 지금 쉬고 있어요. 주인의 Mac이 꺼져 있거나 ${thisRoom(dm, '에서')} 호출을 받을 준비가 되지 않았어요. 구성원 목록에 ‘호출 가능’이 표시되면 다시 보내 주세요.`
-          : `‘${label}’ 봇을 부를 수 없어요. @ 목록에서 봇을 선택해 주세요.`;
+        ? t('main.aiMentionText.severalBots', { label })
+        : set.length ? t('main.aiMentionText.botResting', { name: botNameOf(set[0]), who: withJosa(botNameOf(set[0]), '이가'), where: thisRoom(dm, '에서'), kind: roomKind(dm) })
+          : t('main.aiMentionText.cantCall', { label });
       break;
     }
     ids.add(owner.userId);
@@ -140,7 +141,7 @@ export function resolveAiMentions(text, members, picks = [], { meId = null, dm =
     cursor = end;
   }
   question = (question + text.slice(cursor)).trim();
-  if (!error && ids.size && !question) error = '봇에게 보낼 내용을 함께 입력해 주세요.';
+  if (!error && ids.size && !question) error = t('main.aiMentionText.addMessage');
   return { ids: error ? [] : [...ids], question, error };
 }
 

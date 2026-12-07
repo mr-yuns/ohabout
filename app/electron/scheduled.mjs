@@ -12,6 +12,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import { join } from 'node:path';
 import * as e2ee from './e2ee.mjs';
 import { safeBox } from './keyStore.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 const KIND = 'local.scheduled';
 export const SCHEDULE_MAX = 100; // 한 계정에 걸어 둘 수 있는 예약 수
@@ -33,15 +34,15 @@ export const newScheduleId = () => `s${randomBytes(12).toString('base64url')}`;
  * 질문·첨부·스레드 답글·답장은 받지 않습니다. 멘션은 일반 메시지와 같게 넘깁니다(보낼 때 내용 계층이 그때의 구성원으로 다시 맞춤).
  */
 export function cleanPayload(raw, textMax) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('예약할 메시지가 맞지 않아요.');
-  if (raw.kind !== 'chat' || raw.asAi) throw new Error('일반 메시지만 예약할 수 있어요.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('main.scheduled.messageScheduleIsntValid'));
+  if (raw.kind !== 'chat' || raw.asAi) throw new Error(t('main.scheduled.onlyRegularMessagesScheduled'));
   const meta = raw.meta && typeof raw.meta === 'object' && !Array.isArray(raw.meta) ? raw.meta : {};
   if ((Array.isArray(raw.files) && raw.files.length) || raw.threadId != null || raw.parentId != null || meta.replyTo != null || raw.quotes != null) {
-    throw new Error('첨부·스레드 답글·답장은 예약할 수 없어요.');
+    throw new Error(t('main.scheduled.attachmentsThreadRepliesReplies'));
   }
   const body = typeof raw.body === 'string' ? raw.body.trim() : '';
-  if (!body) throw new Error('예약할 내용이 비어 있어요.');
-  if (body.length > textMax) throw new Error('메시지가 너무 길어요.');
+  if (!body) throw new Error(t('main.scheduled.messageScheduleEmpty'));
+  if (body.length > textMax) throw new Error(t('main.scheduled.messageTooLong'));
   const ids = (v, max) => (Array.isArray(v) ? [...new Set(v.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, max) : []);
   const ai = ids(meta.aiMentions, 50);
   return {
@@ -53,7 +54,7 @@ export function cleanPayload(raw, textMax) {
 /** 고른 시각(ISO)을 확인합니다. 맞지 않으면 오류. */
 export function checkAt(at, now = Date.now()) {
   const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-  if (!Number.isFinite(ms) || ms < now - PAST_SLACK_MS || ms > now + MAX_AHEAD_MS) throw new Error('보낼 시각이 맞지 않아요.');
+  if (!Number.isFinite(ms) || ms < now - PAST_SLACK_MS || ms > now + MAX_AHEAD_MS) throw new Error(t('main.scheduled.sendTimeIsntValid'));
   return new Date(ms).toISOString();
 }
 
@@ -80,7 +81,7 @@ export function afterFailure(item, error, now = Date.now(), connected = true) {
   // 연결이 끊긴 동안은 셈하지 않습니다(다시 연결되면 보냄).
   if (unreachable && !connected) return { ...item, state: 'waiting', tryAfter: 0 };
   if (unreachable && tries < MAX_TRIES) return { ...item, state: 'waiting', tries, tryAfter: now + RETRY_MS };
-  return { ...item, state: 'failed', tries, error: String(error?.message || '보내지 못했어요.').slice(0, 300) };
+  return { ...item, state: 'failed', tries, error: String(error?.message || t('main.scheduled.couldntSend')).slice(0, 300) };
 }
 
 /** 앱을 켤 때: 보내는 중에 꺼진 것은 다시 보냅니다(같은 clientId 라 이미 올라갔으면 서버가 새로 만들지 않음). */
@@ -161,7 +162,7 @@ export class Scheduled {
 
   add(roomId, payload, at, now = Date.now()) {
     const scope = this.#need();
-    if (scope.items.length >= SCHEDULE_MAX) throw new Error(`예약 메시지는 ${SCHEDULE_MAX}개까지 둘 수 있어요.`);
+    if (scope.items.length >= SCHEDULE_MAX) throw new Error(t('main.scheduled.haveScheduledMessages', { scheduleMax: SCHEDULE_MAX }));
     const item = { id: newScheduleId(), roomId, at: checkAt(at, now), payload, state: 'waiting', tries: 0, createdAt: new Date(now).toISOString() };
     this.#save(scope, [...scope.items, item]);
     return { ...item };
@@ -207,7 +208,7 @@ export class Scheduled {
   }
 
   #need() {
-    if (!this.scope) throw new Error('예약 메시지를 이 Mac에 둘 수 없어요. 다시 로그인해 주세요.');
+    if (!this.scope) throw new Error(t('main.scheduled.scheduledMessagesCantKept'));
     return this.scope;
   }
 

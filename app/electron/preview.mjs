@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { previewKind, sniffImage, isPdf, textPreview, PDF_PREVIEW_PAGES, TEXT_PREVIEW_MAX } from './previewKind.mjs';
+import { t as tr } from '../core/i18n/index.mjs';
 
 // osascript(자바스크립트) 로 PDFKit 을 불러 쪽을 PNG 로 저장합니다. 경로는 인자로만 넘깁니다(스크립트 글에 끼워 넣지 않음).
 const PDF_SCRIPT = `
@@ -74,10 +75,10 @@ export async function renderPdf(bytes, tmpRoot, { maxPages = PDF_PREVIEW_PAGES, 
     const src = join(dir, 'in.pdf');
     writeFileSync(src, bytes, { mode: 0o600 });
     const out = JSON.parse(await runPdfScript([src, dir, String(maxPages), String(width)]));
-    if (out.error === 'locked') throw new Error('암호가 걸린 PDF라서 미리 볼 수 없어요.');
-    if (out.error) throw new Error('PDF를 열지 못했어요.');
+    if (out.error === 'locked') throw new Error(tr('main.preview.pdfPasswordProtectedSo'));
+    if (out.error) throw new Error(tr('main.preview.couldntOpenPdf'));
     const pages = readdirSync(dir).filter((f) => /^\d{3}\.png$/.test(f)).sort().map((f) => `data:image/png;base64,${readFileSync(join(dir, f)).toString('base64')}`);
-    if (!pages.length) throw new Error('PDF를 그림으로 바꾸지 못했어요.');
+    if (!pages.length) throw new Error(tr('main.preview.couldntConvertPdfImage'));
     return { pages, total: Number(out.total) || pages.length };
   } finally {
     try { rmSync(dir, { recursive: true, force: true }); } catch {}
@@ -93,23 +94,23 @@ export async function buildPreview({ name, mime, bytes }, tmpRoot) {
   const kind = previewKind({ name, mime });
   if (kind === 'image') {
     const real = sniffImage(bytes);
-    if (!real) return { kind: 'none', size, note: '이미지로 읽을 수 없는 파일이에요.' };
+    if (!real) return { kind: 'none', size, note: tr('main.preview.fileCantReadImage') };
     return { kind: 'image', size, src: `data:${real};base64,${bytes.toString('base64')}` };
   }
   if (kind === 'pdf') {
-    if (!isPdf(bytes)) return { kind: 'none', size, note: 'PDF로 읽을 수 없는 파일이에요.' };
+    if (!isPdf(bytes)) return { kind: 'none', size, note: tr('main.preview.fileCantReadPdf') };
     try {
       const { pages, total } = await renderPdf(bytes, tmpRoot);
-      return { kind: 'pdf', size, pages, total, truncated: total > pages.length, note: total > pages.length ? `모두 ${total}쪽 가운데 앞 ${pages.length}쪽만 보여 줘요. 전체는 다운로드해서 봐 주세요.` : '' };
+      return { kind: 'pdf', size, pages, total, truncated: total > pages.length, note: total > pages.length ? tr('main.preview.showingOnlyFirstPages', { total, length: pages.length }) : '' };
     } catch (e) {
-      return { kind: 'none', size, note: e?.message && /PDF/.test(e.message) ? e.message : 'PDF를 미리 볼 수 없어요. 다운로드해서 봐 주세요.' };
+      return { kind: 'none', size, note: e?.message && /PDF/.test(e.message) ? e.message : tr('main.preview.pdfCantPreviewedDownload') };
     }
   }
   if (kind === 'text') {
     const t = textPreview(bytes);
-    if (t.binary) return { kind: 'none', size, note: '글자가 아닌 내용이 섞여 있어 미리 볼 수 없어요.' };
+    if (t.binary) return { kind: 'none', size, note: tr('main.preview.hasNonTextContent') };
     // note: 앞부분만 보이는지와 UTF-8 이 아닌 인코딩으로 읽었는지(EUC-KR)를 함께 알립니다.
-    const note = [t.truncated ? `앞부분(${Math.round(TEXT_PREVIEW_MAX / 1024)}KB)만 보여 줘요.` : '', t.note || ''].filter(Boolean).join(' ');
+    const note = [t.truncated ? tr('main.preview.showingOnlyFirstPart', { round: Math.round(TEXT_PREVIEW_MAX / 1024) }) : '', t.note || ''].filter(Boolean).join(' ');
     return { kind: 'text', size, text: t.text, truncated: t.truncated, note };
   }
   return { kind: 'none', size, note: '' };
