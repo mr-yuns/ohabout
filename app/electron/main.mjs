@@ -3922,6 +3922,7 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
 }, { sender: true });
 // 묻기 세션(askTools.mjs)이 읽는 앱 자료: 읽기 함수만 넘겨요(설정 바꾸기·서버에 쓰는 요청은 없음, 실행은 사용자가 카드를 눌렀을 때 화면에서).
 // 서버에서 읽는 것은 방 구성원 수(GET 방 한 개)와 사람 찾기(GET /api/users, 화면의 사람 찾기와 같은 주소)뿐이고, 둘 다 지금 로그인한 이 서버예요.
+// 사람 찾기에 메일 주소 모양(@)은 보내지 않아요(서버가 메일 주소로 찾은 사람을 기록해 보이는 범위가 넓어짐). 세션도 먼저 거절해요.
 // 차단한 사람·숨긴 사람은 세션의 find_people 이 걸러요. 묻기마다 새로 만들어(새 객체) 동시에 도는 묻기끼리 나눠 쓰지 않아요. screen 은 아래 askScreen.
 function askDeps() {
   return {
@@ -3929,7 +3930,7 @@ function askDeps() {
     screen: askScreen,
     rooms: () => joinedRoomsOf(search.rooms, search.kinds, (id) => roomStates.get(id)),
     roomInfo: (id) => conn.api('GET', `/api/rooms/${id}?limit=1`).then((r) => ({ memberCount: Number(r?.room?.memberCount ?? r?.memberCount) || null })),
-    people: (q, spaceId) => conn.api('GET', `/api/users?q=${encodeURIComponent(q)}&limit=20${spaceId ? `&spaceId=${spaceId}` : ''}`).then((r) => r?.users || []),
+    people: (q, spaceId) => (String(q).includes('@') ? Promise.resolve([]) : conn.api('GET', `/api/users?q=${encodeURIComponent(q)}&limit=20${spaceId ? `&spaceId=${spaceId}` : ''}`).then((r) => r?.users || [])),
     blocked: (id) => !!content.blockedAuthors?.has(id),
     prefs: prefsNow,
     bots: () => svcIpc.list(),

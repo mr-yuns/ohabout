@@ -159,6 +159,9 @@ test('main.mjs: 묻기마다 세션을 만들어 runAskAssist 로 돌리고, 처
   assert.match(start, /noticed: !!agent && prefs\.askAiNoticed === askNoticeKey\(agent\.id\)/);
   assert.doesNotMatch(m.slice(m.indexOf('function askDeps('), m.indexOf('function askDeps(') + 2000), /setPrefs|'POST'|'PATCH'|'PUT'|'DELETE'/);
   assert.match(m, /askReadyTest: devEnv\('ROOM_TEST_ASK_ACP'\) === 'assist'/);
+  const deps = m.slice(m.indexOf('function askDeps('), m.indexOf('function askDeps(') + 2000);
+  const people = deps.slice(deps.indexOf('people:'), deps.indexOf('\n', deps.indexOf('people:')));
+  assert.match(people, /^people: \(q, spaceId\) => \(String\(q\)\.includes\('@'\) \? Promise\.resolve\(\[\]\) : conn\.api\('GET', `\/api\/users\?/, '메일 주소 모양이면 /api/users 를 부르지 않음(서버 조회 기록)');
   assert.match(m, /runMcp: \(id, prompt, o\) => orchestrator\.askMcpProbe\(id, prompt, o\)/);
 });
 

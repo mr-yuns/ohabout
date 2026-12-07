@@ -290,6 +290,20 @@ test('find_people: 차단한 사람·숨긴 사람은 빼고, 워크스페이스
   s.close();
 });
 
+test('find_people: 메일 주소 모양(@)으로는 찾지 않아요(서버에 조회 기록이 남지 않게) — 거절도 호출로 세요', async () => {
+  const asked = [];
+  const s = createAskSession({ deps: fakeDeps({ people: async (q) => { asked.push(q); return [{ id: 5, name: '박서준', title: '' }]; } }) });
+  for (const query of ['a@b.com', '  boss@corp.example ', '박@']) {
+    const r = await s.call('find_people', { query });
+    assert.equal(r.isError, true);
+    assert.equal(r.content[0].text, '메일 주소로는 찾지 않아요. 이름으로 찾아 주세요.');
+  }
+  assert.deepEqual(asked, [], 'deps.people 을 부르지 않음');
+  assert.equal(s.ledger.count(), 3, '거절도 호출 수에 들어가요');
+  assert.deepEqual([...s.known.people], []);
+  s.close();
+});
+
 test('get_settings: 영역 값만, 보안 영역은 "보안 설정"이라고만', async () => {
   const s = createAskSession({ deps: fakeDeps({ prefs: () => ({ dnd: true, notifyKeywords: ['배포'], reviewBeforeShare: false, limits: { concurrent: 9 } }) }) });
   assert.deepEqual(JSON.parse((await s.call('get_settings', { area: 'notify' })).content[0].text).values.dnd, true);
