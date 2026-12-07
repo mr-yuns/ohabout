@@ -4,6 +4,7 @@ export default {
   // 방 종류(채널·다이렉트 메시지)로 갈리는 글. 글을 만드는 규칙은 core/roomTerms.mjs 의 koTerms 에 있어요. p: { kind: 'dm' | 'channel' | null, pair(한국어 조사), title }.
   term: {
     roomKindName: (p) => koTerms.roomKindName(p.kind),
+    kindLabel: (p) => koTerms.roomKindName(p.kind), // 홀로 쓰는 이름표(영어만 첫 글자를 대문자로)
     roomWord: (p) => koTerms.roomWord(p.kind, p.pair),
     thisRoom: (p) => koTerms.thisRoom(p.kind, p.pair),
     thatRoom: (p) => koTerms.thatRoom(p.kind, p.pair),

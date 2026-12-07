@@ -14,8 +14,8 @@ const noHangul = (s, what) => assert.ok(!HANGUL.test(s), `${what}: ${s}`);
 test('영어: 확인 카드 제목·설명·단추', () => {
   assert.equal(foreignTitleOf('members', en), "This turn includes someone else's writing. Run it with all permissions skipped?");
   assert.equal(foreignTitleOf('external', en), 'This turn includes outside text (links or documents). Run it with all permissions skipped?');
-  assert.equal(foreignRoomLabel(true, en), 'direct message');
-  assert.equal(foreignRoomLabel(null, en), 'place');
+  assert.equal(foreignRoomLabel(true, en), 'Direct message');
+  assert.equal(foreignRoomLabel(null, en), 'Place');
   assert.deepEqual(foreignChoices(en).map((c) => c.label), ['Cancel', 'Run', 'Run, asking every time']);
   for (const mode of ['', 'read-only', 'other']) for (const line of foreignNotes(mode, 'external', en)) noHangul(line, mode);
   for (const k of ['members', 'external']) for (const f of [reviewReasonOf, sharedNoticeOf, memoryNoticeOf]) noHangul(f(k, en), k);

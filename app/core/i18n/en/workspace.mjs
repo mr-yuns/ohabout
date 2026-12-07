@@ -244,7 +244,7 @@ export default {
       introText: 'Your Mac does the work, and what you ask and get back stays in the work area history. It is not posted to the {room}.',
     },
     desk: {
-      place: 'Work area of {where}',
+      place: (p) => (p.unknown ? 'Work area elsewhere' : `Work area of ${p.where}`),
       readRule: 'Messages in the {room} are not read automatically. Pick the ones you need from the {from}.',
       emptyTitle: 'Send a follow-up request to the work area',
       emptyText: 'This is the same history as the work area panel of {where}. Requests sent here run with the same folder, branch and work memory (WORK.md).',

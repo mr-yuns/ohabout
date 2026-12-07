@@ -4,6 +4,7 @@
 // 방 종류로 갈리는 글은 WS_ROOM_TEXT 의 함수로(방 또는 room.dm 을 받음, core/roomTerms.mjs).
 import { roomKind, roomPlace, roomWord, thisRoom } from './roomTerms.mjs';
 import { koT } from './i18n/index.mjs';
+import { koLazy, memoByT } from './i18n/lazy.mjs';
 
 // 글은 사전(workspace.core)에 있고, 이 파일은 그 글을 보는 사람의 t 로 모아 줘요. 화면(Mac·폰)은 wsText(t)·wsRoomText(t)·wsDeskText(t) 를 쓰고,
 // 기기를 떠나는 글(메인 프로세스가 폰에 보내는 까닭·일지 줄)은 아래 한국어 판(WS_TEXT·WS_ROOM_TEXT·WS_DESK_TEXT)을 그대로 써요.
@@ -32,19 +33,13 @@ const WS_PARAMS = {
 };
 
 /** 작업 공간 글 모음(보는 사람의 t). 글 이름은 사전 workspace.core.ws.* 와 같아요. */
-export const wsText = (t = koT) => {
+export const wsText = memoByT((t) => {
   const o = {};
   for (const k of WS_PLAIN) Object.defineProperty(o, k, { enumerable: true, get: () => t(`workspace.core.ws.${k}`) });
   for (const k of Object.keys(WS_PARAMS)) o[k] = (...a) => t(`workspace.core.ws.${k}`, WS_PARAMS[k](t, ...a));
   return Object.freeze(o);
-};
+});
 
-// 한국어 판은 처음 쓸 때 만들어요(파일을 읽는 때에는 t 를 부르지 않음)
-export const koLazy = (make) => {
-  let v;
-  const get = () => (v ||= make());
-  return new Proxy({}, { get: (_, k) => get()[k], has: (_, k) => k in get(), ownKeys: () => Reflect.ownKeys(get()), getOwnPropertyDescriptor: (_, k) => ({ enumerable: true, configurable: true, value: get()[k] }) });
-};
 export const WS_TEXT = koLazy(() => wsText(koT));
 
 /**
@@ -60,7 +55,7 @@ export const openButtons = (ws, t = koT) => {
 };
 
 /** 작업 공간이 있는 곳(채널·다이렉트 메시지)의 종류로 갈리는 글. room: 방 객체 또는 room.dm(boolean). 종류를 모르면 종류 없는 말(core/roomTerms.mjs). */
-export const wsRoomText = (t = koT) => {
+export const wsRoomText = memoByT((t) => {
   const k = (name, p) => t(`workspace.core.room.${name}`, p);
   const folderOut = (room) => k('folderOut', { room: roomWord(room, '에', t) }); // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
   return Object.freeze({
@@ -75,7 +70,7 @@ export const wsRoomText = (t = koT) => {
     introTitle: (room) => k('introTitle', { where: thisRoom(room, '의', t) }), // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
     introText: (room) => k('introText', { room: roomWord(room, '에는', t) }), // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
   });
-};
+});
 export const WS_ROOM_TEXT = koLazy(() => wsRoomText(koT));
 
 /** 작업 공간이 없을 때 열기 줄의 안내 한 줄(Mac·폰 같음). */
@@ -121,12 +116,12 @@ export function leftoverReason(x, t = koT) {
  * 에이전트 탭에서 이어 가는 작업 공간(서비스 봇 v2 PR 7): 채널 작업 공간 세션을 에이전트 탭으로 열면 같은 작업 공간 범위(채널 번호)로 보내요.
  * ch: { title, dm }(soloRunner.channels 의 줄). 이름(채널 이름·플랫폼 이름) 뒤에는 조사를 붙이지 않게 지어요.
  */
-export const wsDeskText = (t = koT) => {
+export const wsDeskText = memoByT((t) => {
   const k = (name, p) => t(`workspace.core.desk.${name}`, p);
   const where = (ch) => sessionRoomOf(ch, t);
   return Object.freeze({
     /** 머리 줄 부제: "‘개발’ 채널의 작업 공간" */
-    place: (ch) => k('place', { where: where(ch) }),
+    place: (ch) => k('place', { where: where(ch), unknown: !(String(ch?.title || '').trim() || roomKind(ch?.dm)) }),
     /** 잡담은 읽지 않는다는 안내(빈 화면·입력칸 위) */
     readRule: (ch) => k('readRule', { room: roomWord(ch?.dm, '의', t), from: roomWord(ch?.dm, '에서', t) }), // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
     emptyTitle: k('emptyTitle'),
@@ -143,5 +138,5 @@ export const wsDeskText = (t = koT) => {
     termNeedFirst: k('termNeedFirst'),
     termBusy: k('termBusy'),
   });
-};
+});
 export const WS_DESK_TEXT = koLazy(() => wsDeskText(koT));

@@ -16,7 +16,7 @@ import { viewKind } from './FileViewer.jsx';
 import { replyHead } from './replyHead.js'; // 입력창 답장 머리도 글 줄과 같은 말: 봇 글은 '○○님의 봇에게 답장', 원문은 투표 원문(JSON) 없이 한 줄
 import './conversations.css';
 import { GamePickerSheet, GameSetupSheet } from './Game.jsx';
-import { askableMembers, mentionLabelOf } from '@core/botName.mjs';
+import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { mentionChoices, pickMentionEdit } from './roomDraft.js';
 import { SvcPick } from './ServiceBots.jsx';
@@ -243,7 +243,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
                 {m.svcBot ? <SvcPick c={m} /> : <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />}
                 {m.svcBot ? null : m.aiMention ? (
                   // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
-                  <><span className="pick-name">@{mentionLabelOf(m, { bot: true }, t).name}</span>
+                  <><span className="pick-name">@{botNameOf(m)}</span>
                     <small>{[mentionLabelOf(m, { bot: true }, t).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, me.id)].filter(Boolean).join(' · ')}</small></>
                 ) : (
                   <><span className="pick-name">{m.name}</span>

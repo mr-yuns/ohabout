@@ -6,6 +6,7 @@ export default {
   // Text that depends on the kind of place (channel or direct message). p: { kind: 'dm' | 'channel' | null, pair (Korean particle, ignored here), title }.
   term: {
     roomKindName: (p) => pick(p.kind, 'channel', 'direct message', 'channel or direct message'),
+    kindLabel: (p) => pick(p.kind, 'Channel', 'Direct message', 'Place'), // standalone label (roomKindName is the mid-sentence form)
     roomWord: (p) => pick(p.kind, 'channel', 'direct message', 'channel or direct message'),
     thisRoom: (p) => pick(p.kind, 'this channel', 'this direct message', 'this place'),
     thatRoom: (p) => pick(p.kind, 'that channel', 'that direct message', 'that place'),

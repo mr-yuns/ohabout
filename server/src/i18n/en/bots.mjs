@@ -22,7 +22,10 @@ export default {
       old_app: "Not called because the bot owner's app is a version that doesn't support bots calling each other. Updating the app fixes this.",
       fanout: 'Not called because one bot message can call at most 2 bots.',
     },
-    memoryRestored: (p) => `The server's ${p.name} had gone back to an earlier state, so it was set again from the memory on this device. Please check the ${p.name}.`,
+    memoryRestored: (p) => {
+      const name = String(p.name).charAt(0).toLowerCase() + String(p.name).slice(1); // mid-sentence: "channel memory"
+      return `The server's ${name} had gone back to an earlier state, so it was set again from the memory on this device. Please check the ${name}.`;
+    },
     state: {
       working: 'Preparing a reply',
       review: 'Reviewing before sharing',
@@ -1922,7 +1925,7 @@ export default {
       mineOpenHint: 'If you open the work area, it starts on this request. It only asks once in {where}.',
       posted: (p) => `Shared to the ${p.room}.`,
     },
-    member: 'a member',
+    member: 'A member',
     owner: 'the bot owner',
     gate: 'It has to go through a confirmation card before it runs.',
   },

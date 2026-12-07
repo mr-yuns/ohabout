@@ -12,7 +12,7 @@ import { shortAiName } from '../../../app/electron/agentPlatforms.mjs';
 import { aiCheckLabel, aiLabelOf, fileSize } from '@app/lib/format.js';
 import { SWITCH_TEXT } from '@core/workspaceSwitch.mjs';
 import { headNotes, openButtons, openHint, openedText, wsRoomText, wsText } from '@core/workspaceText.mjs';
-import { isDirect, roomKind, roomKindName } from '@core/roomTerms.mjs';
+import { isDirect, roomKind, roomKindLabel } from '@core/roomTerms.mjs';
 import { flowStartButtons, flowStartRow, flowStartText, memoryNoticeOf, sharedNoticeOf } from '@core/flowStart.mjs';
 const platformName = (id) => shortAiName(id) || String(id || ''); // 고르기 줄·Mac 칩과 같은 이름(4단계 검토 K9)
 
@@ -297,7 +297,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toa
   return (
     <AiChat
       room={room} scope={roomScope(roomId)} me={me} toast={toast} onBack={onBack}
-      title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindName(kind, t)}
+      title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindLabel(kind, t)}
       placeholder={t('ai.chat.idle')}
       entryExtra={handoffExtra}
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)

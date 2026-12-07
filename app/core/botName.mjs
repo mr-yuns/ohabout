@@ -17,15 +17,17 @@ import { koT } from './i18n/index.mjs';
 //   · BOT_* / ASK_BOT / ISOLATION_* 상수·BOT_CALL_STATES: 한국어 값(사전 bots.core.* 의 ko 가 같은 글, test/i18nBotName.test.mjs 가 같음을 확인)
 //   · legacyMentionName·'님의 AI'·/님의 봇$/·nameKey 목록('전체'·'모두'): 서버와 주고받는 글의 표기(기기를 떠나는 글은 한국어 유지)
 //   · askBotInsert 의 인용 머리 '구성원': 프롬프트로 가는 글(한국어 유지)
-// hangul-ok-start
 
+// hangul-ok-start
 export const BOT = '봇';
 export const SERVICE_BOT = '서비스 봇';
 export const LEGACY_SERVICE_BOT = '옛 서비스 봇'; // 없앤 PR #9 토큰 봇이 쓴 옛 글의 글쓴이 꼬리표
 export const WORKSPACE = '작업 공간';
+// hangul-ok-end
 export const BOT_ALIAS_MAX = 20; // 별칭 글자 수(서버 server.js BOT_ALIAS_MAX 와 같음)
 
 // ── 화면 문구(같은 말을 Mac·폰이 같이 씀)
+// hangul-ok-start
 export const ASK_BOT = '봇에게 묻기'; // 메시지 메뉴: 그 메시지를 인용한 @봇 호출을 입력칸에 채움
 export const TASK_LABEL = '작업 맡기기'; // 옛 "내 AI에게 요청"(3b단계에 없앰)
 export const BOT_OTHERS = '다른 사람이 내 봇 부르기';
@@ -43,6 +45,7 @@ export const BOT_ALIAS = '별칭';
 export const BOT_ALIAS_HELP = '다른 사람이 @별칭으로 내 봇을 불러요. 비워 두면 기본 이름을 사용해요.';
 /** 옛 게임 심판 허용을 꺼 두어 "다른 사람이 내 봇 부르기"도 꺼진 채로 옮겨 온 사람에게 한 번 알리는 글 */
 export const BOT_OTHERS_MOVED = '게임 심판 허용을 꺼 두어 ‘다른 사람이 내 봇 부르기’도 꺼 두었어요. 설정 › 봇에서 바꿀 수 있어요.';
+// hangul-ok-end
 
 // 이름 뒤 조사(받침에 맞춰 붙임)는 core/i18n/josa.mjs 에 있어요(사전도 같은 함수를 써요. server/src/i18n 은 같은 사본).
 export { withJosa };
@@ -93,10 +96,12 @@ export function mentionLabelOf(member, { bot = false } = {}, t = koT) {
 // 주인의 앱이 옛 앱이면(서버 구성원 줄의 botMention === false) 부르는 앱이 옛 표기를 넣어 옛 앱도 답하게 해요.
 
 /** 옛 앱이 알아보는 호출 표기(글에만 들어가고 화면 문구로는 쓰지 않음) */
+// hangul-ok-start
 export const legacyMentionName = (name) => `${name}님의 AI`;
 
 /** 본문에 보일 호출 표기: 옛 표기("@○○님의 AI")는 새 이름("@○○님의 봇")으로 보여요. 글 자체는 그대로 둬요(옛 앱이 알아보게). */
 export const shownMentionLabel = (label) => String(label || '').replace(/님의 AI$/, '님의 봇');
+// hangul-ok-end
 
 /** 입력칸에 넣을 이 사람의 봇 호출 표기 */
 export const botMentionToken = (member) => (member?.botMention === false ? legacyMentionName(member.name) : botNameOf(member));
@@ -121,7 +126,9 @@ export function aliasProblem(alias, t = koT) {
   if ([...v].length > BOT_ALIAS_MAX) return t('errors.bad_bot_alias_4', { botAliasMax: BOT_ALIAS_MAX });
   if (v.includes('@') || ['all', '전체', '모두'].includes(nameKey(v))) return t('errors.bad_bot_alias'); // hangul-ok: 전체·모두는 막는 낱말(데이터)
   // 어디에 들어 있어도 거절해요("철수님의 봇 도우미"처럼 남의 봇 호출 표기를 흉내 내지 못하게, 서버도 같음)
+// hangul-ok-start
   if (/님의(봇|ai)/.test(nameKey(v))) return t('errors.bad_bot_alias_2');
+// hangul-ok-end
   return '';
 }
 
@@ -148,7 +155,9 @@ export const promptAuthorTag = ({ legacyBot = false, ai = false, svc = false } =
 export function askBotQuote(author, body) {
   const text = String(body || '').trim();
   const cut = text.length > 600 ? `${text.slice(0, 600)}…` : text;
+// hangul-ok-start
   return [`${String(author || '').trim() || '구성원'}:`, ...cut.split('\n')].map((line) => `> ${line}`.trimEnd()).join('\n') + '\n';
+// hangul-ok-end
 }
 
 /**
@@ -169,12 +178,15 @@ export function askBotInsert(cur, picks, { quote = '', token, userId, name }) {
  * bot: 봇이 보낸 것인지(서버 알림의 fromBot·글의 authorIsAi). 모르면(옛 서버) "○○님의 봇"으로 끝나는지로 봐요.
  * svc: 서비스 봇 글인지(fromSvc) — "서비스 봇 ‘CI 지킴이’가"(서버 폰 알림 문구와 같은 모양).
  */
+// hangul-ok-start
 export const senderSubject = (from, bot = /님의 봇$/.test(String(from || '')), svc = false) => { const name = nameLine(from); return svc ? `${SERVICE_BOT} ‘${name}’${withJosa(name, '이가').slice(name.length)}` : bot ? withJosa(name, '이가') : `${name} 님이`; };
 /** 알림 글의 "누구의": 봇이면 "도우미의"·"○○님의 봇의", 사람이면 "○○ 님의" */
 export const senderOwner = (from, bot = /님의 봇$/.test(String(from || '')), svc = false) => { const name = nameLine(from); return svc ? `${SERVICE_BOT} ‘${name}’의` : bot ? `${name}의` : `${name} 님의`; };
+// hangul-ok-end
 
 // ── 2단계(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 방 기억·봇 플랫폼·봇끼리 부르기 문구(Mac·폰이 같이 씀)
 // 방 기억은 채널과 다이렉트 메시지 모두에 있어요. 방 하나를 보는 자리는 "채널 기억"/"다이렉트 메시지 기억", 여러 방을 모아 보는 자리(설정 목록)는 "봇 기억".
+// hangul-ok-start
 export const BOT_MEMORY_ALL = '봇 기억';
 /** 방 하나의 기억 이름: 채널 기억 | 다이렉트 메시지 기억 | (모름) 봇 기억 */
 export const botMemoryName = (room, t = koT) => t('bots.core.memoryName', { kind: roomKind(room) });
@@ -195,17 +207,21 @@ export const BOT_CHAIN_STOP = '멈추기';
 export const BOT_HELD = '봇끼리 이어 부르기가 3번을 넘었어요. 이어서 진행할까요?';
 // 한 줄기(사람 글에서 시작한 봇끼리 대화)에서 봇이 봇을 부른 횟수가 상한(서버 BOT_CHAIN_CALLS_MAX)을 넘어 걸어 둔 호출(meta.botHeldWhy 'budget')
 export const BOT_HELD_BUDGET = '이 봇끼리 대화에서 봇 호출이 8번을 넘었어요. 이어서 진행할까요?';
+// hangul-ok-end
 export const botHeldText = (meta, t = koT) => t(meta?.botHeldWhy === 'budget' ? 'bots.core.heldBudget' : 'bots.core.held');
 // 봇 글이 부른 봇 가운데 서버가 뺀 것과 그 까닭(meta.botCallsSkipped). 사람이 부를 때의 "남이 부르기 한도 없음"과 달리, 봇 글 하나는 봇 둘까지 불러요.
 export const BOT_SKIPPED = {
+// hangul-ok-start
   chain_off: '이 채널은 봇끼리 서로 부르기가 꺼져 있어 부르지 않았어요.', // 봇끼리 부르기는 채널에만 있어요
   others_off: '봇 주인이 다른 사람의 호출을 꺼 두어 부르지 않았어요.',
   offline: '봇이 연결되어 있지 않아 부르지 않았어요.',
   old_app: '봇 주인의 앱이 봇끼리 부르기를 지원하지 않는 버전이라 부르지 않았어요. 앱을 업데이트하면 받을 수 있어요.',
   fanout: '봇 글 하나는 봇을 2개까지 부를 수 있어 부르지 않았어요.',
+// hangul-ok-end
 };
 /** 방 하나의 기억을 기기 사본으로 다시 맞춘 알림. 방을 모르면 "봇 기억" */
 export const botMemoryRestored = (room, t = koT) => t('bots.core.memoryRestored', { name: botMemoryName(room, t) });
+// hangul-ok-start
 export const BOT_CONTINUE = '이어 하기';
 export const BOT_CHAIN_USAGE = '봇끼리 대화로 불린 횟수';
 /** 봇 호출 상태 글(호출 글 아래 줄). failed 는 까닭이 있으면 botFailureText 를 써요. */
@@ -213,6 +229,7 @@ export const BOT_CALL_STATES = {
   working: '답변 준비 중', review: '공유 전 검토 중', waiting: '주인의 확인을 기다려요',
   declined: '답변을 공유하지 않았어요.', failed: '답변을 받지 못했어요. 다시 호출해 주세요.',
   held: '이어 하기를 기다려요', stopped: '봇끼리 대화를 멈췄어요',
+// hangul-ok-end
 };
 /** 봇 호출 상태 글(주인 이름이 들어가는 것은 이름을 넣어요: waiting 은 "○○님의 확인을 기다려요", 보는 사람이 주인이면 "내 확인을 기다려요"). */
 export function botCallStateText(state, { owner = null, mine = false } = {}, t = koT) {
@@ -240,10 +257,12 @@ export function botFailureText(reason, { owner = null, platform = '', mine = fal
 }
 
 // ── 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태, Mac·폰 같은 글, docs/ACP.md "안전 실행")
+// hangul-ok-start
 export const ISOLATION_TITLE = '안전 실행 상태';
 export const ISOLATION_HELP = '봇은 플랫폼마다 안전 실행(홈·설정·비밀 파일을 읽지 못하고 셸을 실행하지 못함)으로 돌아요. 이 Mac에서 안전 실행을 확인한 플랫폼만 다른 사람의 호출을 바로 처리하고, 확인하지 않은 플랫폼은 실행 전에 내 확인을 받아요.';
 export const ISOLATION_LABEL = { ok: '확인함', stale: '다시 확인 필요', failed: '실패', unknown: '확인 전', missing: '확인 전', checking: '확인하는 중' };
 export const ISOLATION_MISSING = '이 Mac에 설치되어 있지 않아요. 설치한 뒤 [안전 실행 확인]을 눌러 주세요.';
+// hangul-ok-end
 /** 표 줄 차례: 확인함·다시 확인 필요·실패·확인 전을 먼저, 설치 안 됨은 뒤에(설치된 것이 위로) */
 export function isolationRows(rows) {
   const rank = { ok: 0, checking: 1, stale: 1, failed: 2, unknown: 3, missing: 4 };
@@ -265,7 +284,9 @@ const nameLine = (from) => Array.from(notificationLine(from)).slice(0, 40).join(
 export function senderName(from, bot = false, svc = false, t = koT) {
   const name = nameLine(from);
   if (svc) return t('desktop.notify.svcSender', { name });
+// hangul-ok-start
   return bot && !/봇$/.test(name) ? t('desktop.notify.botSender', { name }) : name;
+// hangul-ok-end
 }
 
 /**
@@ -283,4 +304,3 @@ export function messageAlert(m, t = koT) {
 /** 알림 줄에 둘째 줄로 붙일 곳(채널 이름): 다이렉트 메시지처럼 곳 이름이 보낸이 이름과 같으면 빼요(“동료 / 동료 / 내용”이 되지 않게). */
 export const alertPlace = (m) => (m?.roomTitle && m.roomTitle !== m.from ? m.roomTitle : '');
 
-// hangul-ok-end

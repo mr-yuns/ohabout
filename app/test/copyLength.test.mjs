@@ -94,10 +94,14 @@ const ALLOW = {
   '새 버전': '업데이트 서명·형식 오류는 관리자에게 알리는 할 일까지 한 줄',
   '다운로드한 앱': '업데이트 파일 검사 실패는 관리자에게 알리는 할 일까지 한 줄',
   '서버에 있는 버전': '업데이트 버전 비교 결과',
-  // 봇끼리 서로 부르기 도움말: 이어 부르기 한도(3번)와 [이어 하기] 규칙을 함께 알려야 해요. 예전에는 상수(BOT_CHAIN_HELP)라 이 검사에 잡히지 않았고, 사전 키(t)로 옮기며 검사에 들어왔어요(글은 그대로).
-  '켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요.': '봇끼리 서로 부르기 한도 규칙',
 };
 const allowed = (text) => Object.keys(ALLOW).some((k) => text.replace(/\s+/g, ' ').trim().startsWith(k));
+
+// 도움말 길이 검사의 예외(글 전체가 같을 때만): 봇끼리 서로 부르기 도움말은 이어 부르기 한도(3번)와 [이어 하기] 규칙을 함께 알려야 해요. 예전에는 상수(BOT_CHAIN_HELP)라 이 검사에 잡히지 않았고, 사전 키(t)로 옮기며 잡혀요.
+const HELP_ALLOW = new Map([
+  ['켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요.', '봇끼리 서로 부르기 한도 규칙'],
+]);
+const helpAllowed = (text) => HELP_ALLOW.has(text.replace(/\s+/g, ' ').trim());
 
 function confirmProblems(title, where) {
   const { q, sub } = splitConfirmTitle(title);
@@ -196,7 +200,7 @@ test('도움말(? 말풍선의 HelpTip text·help, *_HELP 상수): 70자·두 �
   let count = 0;
   const check = (text, where) => {
     count++;
-    if (allowed(text)) return;
+    if (helpAllowed(text)) return;
     if (len(text) > LIMIT.help) problems.push(`${where}: ${len(text)}자 > ${LIMIT.help} | ${text}`);
     if (sentences(text) > SENTENCES.help) problems.push(`${where}: ${sentences(text)}문장 > ${SENTENCES.help} | ${text}`);
   };

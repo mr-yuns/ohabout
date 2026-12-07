@@ -1,9 +1,9 @@
 // 흐름 작업을 작업 공간에서 시작하기(docs/flow-design.md): 할 일이 와도 바로 시작하지 않고 담당자가 [시작]을 눌러야 돌아요.
 // Mac(FlowPanel·WorkspacePanel)·폰(작업 공간 화면·방 화면)·메인 프로세스(확인 카드·알림)가 같은 문구·순서를 쓰게 한곳에 둬요.
 // 채널 맥락이라 "AI"라는 말을 쓰지 않아요. 할 일 제목 뒤에는 조사를 붙이지 않게 「」로 감싸 문장을 지어요(제목의 받침을 알 수 없어서).
-import { roomKind, roomKindName } from './roomTerms.mjs';
+import { roomKind, roomKindLabel } from './roomTerms.mjs';
 import { koT } from './i18n/index.mjs';
-import { koLazy } from './workspaceText.mjs';
+import { koLazy, memoByT } from './i18n/lazy.mjs';
 
 // 글은 사전(flow.core)에 있고, 이 파일은 그 글을 보는 사람의 t 로 모아 줘요(flowStartText(t)). 기기를 떠나는 글(메인 프로세스가 폰에 보내는 까닭·알림·일지 줄)과
 // 글 그대로 맞춰 보는 값(isForeignReview)은 한국어 판 FLOW_START_TEXT 를 그대로 써요.
@@ -20,7 +20,7 @@ const FLOW_FN = {
   regateFailed: (why = '') => ({ why: why ? String(why).trim() : '' }),
   running: (title) => ({ title }),
   review: (title) => ({ title }),
-  retryHint: (why) => ({ why }),
+  retryHint: (why) => ({ why }), // 한국어 전용(주 프로세스가 만든 Mac 알림): why 는 한국어 서술어라 영어 글은 쓰지 않아요
   waitingOther: (name) => ({ name }),
   checkRow: (title) => ({ title }),
 };
@@ -29,18 +29,18 @@ const DROP_KEYS = ['stage_changed', 'bad_status', 'not_task_owner', 'no_task'];
 const lazyGroup = (t, area, keys) => { const o = {}; for (const k of keys) Object.defineProperty(o, k, { enumerable: true, get: () => t(`flow.core.${area}.${k}`) }); return Object.freeze(o); };
 
 /** 시작 줄·확인 카드 글 모음(보는 사람의 t). 글 이름은 사전 flow.core.* 와 같고, foreignAsk_ 로 시작하는 셋만 foreignAskDefault 처럼 이어 써요. */
-export const flowStartText = (t = koT) => {
+export const flowStartText = memoByT((t) => {
   const o = {};
   for (const k of FLOW_PLAIN) Object.defineProperty(o, k, { enumerable: true, get: () => t(`flow.core.${DICT_KEY[k] || k}`) });
   for (const k of Object.keys(FLOW_FN)) o[k] = (...a) => t(`flow.core.${k}`, FLOW_FN[k](...a));
   o.why = lazyGroup(t, 'why', WHY_KEYS);
   o.noteDropped = lazyGroup(t, 'noteDropped', DROP_KEYS);
   return Object.freeze(o);
-};
+});
 export const FLOW_START_TEXT = koLazy(() => flowStartText(koT));
 
 /** 확인 카드(승인 창·폰 승인 시트)의 줄 이름: 채널 | 다이렉트 메시지 | (모름) 곳. room: 방 객체 또는 room.dm */
-export const foreignRoomLabel = (room, t = koT) => (roomKind(room) ? roomKindName(room, t) : t('flow.core.place'));
+export const foreignRoomLabel = (room, t = koT) => (roomKind(room) ? roomKindLabel(room, t) : t('flow.core.place'));
 
 /** 무엇이 든 차례인지('members' 다른 사람의 글 · 'external' 바깥 글만)에 맞는 카드 제목·결과 확인 까닭·같은 세션 알림·작업 기억 알림. */
 export const foreignTitleOf = (kind, t = koT) => { const w = flowStartText(t); return kind === 'external' ? w.externalTitle : w.foreignTitle; };

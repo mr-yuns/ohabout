@@ -505,7 +505,8 @@ export default {
     running: '"{title}" is running in the work area',
     review: 'Please check the result of "{title}"',
     confirming: 'Waiting for your answer on the confirmation card.',
-    retryHint: 'The task {why} Tap [Start] to try again.',
+    // ko-only wire text: {why} is a Korean verb phrase built by the main process, so the English line does not use it.
+    retryHint: () => 'The task did not finish. Tap [Start] to try again.',
     started: 'Started in the work area.',
     cancelled: "Didn't start.",
     needWorkspace: 'Open a work area and start.',
@@ -561,6 +562,6 @@ export default {
       no_task: "The task is gone, so the instructions you added weren't run.",
     },
     taskFallback: 'task',
-    place: 'place',
+    place: 'Place',
   },
 };

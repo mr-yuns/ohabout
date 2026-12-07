@@ -6,7 +6,7 @@
 import { HANDOFF_STATES, cleanHandoffSummary, cleanHandoffTitle } from './content.mjs';
 import { roomWord, sharedChip, shareLabel, thisRoom } from './roomTerms.mjs';
 import { koT } from './i18n/index.mjs';
-import { koLazy } from './workspaceText.mjs';
+import { koLazy, memoByT } from './i18n/lazy.mjs';
 
 export { HANDOFF_STATES };
 
@@ -29,16 +29,16 @@ const HANDOFF_FN = {
 };
 
 /** 넘기기 카드 글 모음(보는 사람의 t). 글 이름은 사전 bots.handoff.* 와 같아요. */
-export const handoffText = (t = koT) => {
+export const handoffText = memoByT((t) => {
   const o = {};
   for (const k of HANDOFF_PLAIN) Object.defineProperty(o, k, { enumerable: true, get: () => t(`bots.handoff.${k}`) });
   for (const k of Object.keys(HANDOFF_FN)) o[k] = (a) => t(`bots.handoff.${k}`, HANDOFF_FN[k](a, t));
   return Object.freeze(o);
-};
+});
 export const HANDOFF_TEXT = koLazy(() => handoffText(koT));
 
 /** 카드가 있는 곳(채널·다이렉트 메시지)의 종류로 갈리는 글. room: 방 객체 또는 room.dm(boolean). 종류를 모르면 종류 없는 말(core/roomTerms.mjs). */
-export const handoffRoomText = (t = koT) => {
+export const handoffRoomText = memoByT((t) => {
   const k = (name, p) => t(`bots.handoff.room.${name}`, p);
   return Object.freeze({
     openTitle: (room) => k('openTitle', { where: thisRoom(room, '에서', t) }), // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
@@ -48,7 +48,7 @@ export const handoffRoomText = (t = koT) => {
     posted: (room) => k('posted', { share: shareLabel(room, t), room: roomWord(room, '에', t) }), // hangul-ok: 조사 짝
     postedChip: (room) => sharedChip(room, t),
   });
-};
+});
 export const HANDOFF_ROOM_TEXT = koLazy(() => handoffRoomText(koT));
 
 /**

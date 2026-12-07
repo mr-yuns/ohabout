@@ -22,7 +22,7 @@ test('영어: 작업 공간 글에는 한글이 없어요', () => {
   for (const k of Object.keys(r)) noHangul(r[k]('x', false), k);
   const d = wsDeskText(en);
   assert.equal(d.place({ title: 'dev', dm: false }), 'Work area of the "dev" channel');
-  assert.equal(d.place({}), 'Work area of another place');
+  assert.equal(d.place({}), 'Work area elsewhere');
   for (const k of Object.keys(d)) noHangul(typeof d[k] === 'function' ? d[k]({ title: 'dev', dm: false }, 'y') : d[k], k);
 });
 
