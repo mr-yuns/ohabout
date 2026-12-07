@@ -8,13 +8,13 @@ import { DueChip } from '../components/Message.jsx';
 import { lockedText } from '../lib/locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { messageText } from '../../core/l10n.mjs';
-
-// 차례 줄의 글 제목: 앱이 올린 메모(번역 칸이 있음)는 보는 사람 언어로 첫 줄을, 그 밖은 잠긴 글의 첫 줄(item.title) 그대로.
-const itemTitle = (item) => plainPreview(item.l10n ? messageText({ body: item.title, l10n: item.l10n }, tNow).split('\n')[0].slice(0, 80) : item.title);
 import { gameName } from '../lib/gameNames.js';
 import { senderSubject } from '../../core/botName.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
+
+// 차례 줄의 글 제목: 앱이 올린 메모(번역 칸이 있음)는 보는 사람 언어로 첫 줄을, 그 밖은 잠긴 글의 첫 줄(item.title) 그대로.
+const itemTitle = (item) => plainPreview(item.l10n ? messageText({ body: item.title, l10n: item.l10n }, tNow).split('\n')[0].slice(0, 80) : item.title);
 
 const KIND = {
   decision: { icon: <Icon.Check size={14} /> },
