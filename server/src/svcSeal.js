@@ -36,7 +36,7 @@ function gcmSeal(key, plain, aad) {
  */
 export function sealInbox(json, owner, { botId, inboxId, at }) {
   const recipient = Buffer.from(String(owner.publicKey || ''), 'base64url');
-  if (recipient.length !== KEY_BYTES) throw new Error('주인 공개 열쇠가 없어요.');
+  if (recipient.length !== KEY_BYTES) throw new Error('주인 공개 열쇠가 없어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const key = crypto.randomBytes(KEY_BYTES);
   const plain = Buffer.from(JSON.stringify(json ?? null), 'utf8');
   try {
@@ -61,7 +61,7 @@ export function svcSecretKey(dbPath) {
   const path = `${dbPath}.svc-secret.key`;
   const read = () => {
     const key = readFileSync(path);
-    if (key.length !== KEY_BYTES) throw new Error(`서비스 봇 비밀값 열쇠(${path})의 길이가 맞지 않아요.`);
+    if (key.length !== KEY_BYTES) throw new Error(`서비스 봇 비밀값 열쇠(${path})의 길이가 맞지 않아요.`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     return key;
   };
   try { return read(); } catch (err) { if (err.code !== 'ENOENT') throw err; }
@@ -115,7 +115,7 @@ export function lockSvcSecretKey(dbPath) {
     return lock;
   } catch (error) {
     lock.close();
-    if (error.code === 'ERR_SQLITE_ERROR' && error.errcode === 5) throw new Error('이 DB를 쓰는 서버를 내리고 열쇠 교체가 끝난 뒤 다시 시작해 주세요.');
+    if (error.code === 'ERR_SQLITE_ERROR' && error.errcode === 5) throw new Error('이 DB를 쓰는 서버를 내리고 열쇠 교체가 끝난 뒤 다시 시작해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     throw error;
   }
 }
@@ -154,10 +154,10 @@ export function openSvcSecretKey(db, dbPath) {
   const missingKey = !key && rows.length > 0;
   const wrongFingerprint = fp && !matches(key) && (key || pending || rows.length > 0);
   if (missingKey || wrongFingerprint || (key && key.length !== KEY_BYTES) || (pending && !fp)) {
-    throw new Error('서비스 봇 열쇠 바꾸기를 복구할 수 없어요. DB와 같은 시점의 열쇠 파일을 복원한 뒤 다시 시작해 주세요.');
+    throw new Error('서비스 봇 열쇠 바꾸기를 복구할 수 없어요. DB와 같은 시점의 열쇠 파일을 복원한 뒤 다시 시작해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   for (const r of rows) {
-    if (openSecret(key, r.aad, r.locked) === null) throw new Error('서비스 봇 비밀값을 현재 열쇠로 열 수 없어요. DB와 열쇠의 짝을 복원한 뒤 다시 시작해 주세요.');
+    if (openSecret(key, r.aad, r.locked) === null) throw new Error('서비스 봇 비밀값을 현재 열쇠로 열 수 없어요. DB와 열쇠의 짝을 복원한 뒤 다시 시작해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   if (usePending) { renameSync(next, path); syncKeyDirectory(path); }
   else if (pending) { unlinkSync(next); syncKeyDirectory(path); }
@@ -172,7 +172,7 @@ export function openSvcSecretKey(db, dbPath) {
  * 그대로 둬요(지우면 24시간 중복 거르기가 처음부터라 가로챈 요청을 다시 보낼 틈이 생겨요, 보안 검토 11번).
  */
 export function rotateSvcSecretKey(db, dbPath, { mark = '' } = {}) {
-  if (dbPath === ':memory:') throw new Error('메모리 DB 는 열쇠 파일이 없어요.');
+  if (dbPath === ':memory:') throw new Error('메모리 DB 는 열쇠 파일이 없어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const { key: old } = openSvcSecretKey(db, dbPath);
   const path = `${dbPath}.svc-secret.key`;
   const next = `${path}.next`;
@@ -187,7 +187,7 @@ export function rotateSvcSecretKey(db, dbPath, { mark = '' } = {}) {
     try {
       for (const r of svcSecretRows(db)) {
         const plain = openSecret(old, r.aad, r.locked);
-        if (plain === null) throw new Error('서비스 봇 비밀값을 열 수 없어 열쇠 교체를 중단했어요. DB와 같은 시점의 열쇠를 복원해 주세요.');
+        if (plain === null) throw new Error('서비스 봇 비밀값을 열 수 없어 열쇠 교체를 중단했어요. DB와 같은 시점의 열쇠를 복원해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
         const cols = Object.keys(r.where);
         db.prepare(`UPDATE ${r.table} SET secret_enc = ? WHERE ${cols.map((c) => `${c} = ?`).join(' AND ')}`).run(lockSecret(fresh, r.aad, plain), ...cols.map((c) => r.where[c]));
         relocked++;

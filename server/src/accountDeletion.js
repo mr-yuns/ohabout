@@ -48,10 +48,10 @@ export function openAccountDeletionJournal(dbPath, serverId, { enabled, required
   const memory = dbPath === ':memory:';
   const path = deletionJournalPath(dbPath);
   const existing = memory ? null : lstatSync(path, { throwIfNoEntry: false });
-  if (!existing && required) throw new Error('계정 삭제 기록 파일을 먼저 복원해 주세요.');
+  if (!existing && required) throw new Error('계정 삭제 기록 파일을 먼저 복원해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   if (!existing && !enabled) return null;
-  if (existing && !existing.isFile()) throw new Error('계정 삭제 기록은 일반 파일이어야 해요.');
-  if (!proofKey || !serverId) throw new Error('계정 삭제 기록을 확인할 서버 키가 필요해요.');
+  if (existing && !existing.isFile()) throw new Error('계정 삭제 기록은 일반 파일이어야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+  if (!proofKey || !serverId) throw new Error('계정 삭제 기록을 확인할 서버 키가 필요해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 
   const journal = new DatabaseSync(path);
   try {
@@ -83,9 +83,9 @@ export function openAccountDeletionJournal(dbPath, serverId, { enabled, required
     journal.exec('CREATE UNIQUE INDEX IF NOT EXISTS account_deletion_author_lookup ON account_deletion_requests (author_lookup) WHERE author_lookup IS NOT NULL');
     const keyProof = digest(proofKey, 'server', [serverId]);
     const bound = journal.prepare('SELECT id, key_proof FROM account_deletion_server').get();
-    if (existing && !bound) throw new Error('계정 삭제 기록의 서버 정보를 복원해 주세요.');
-    if (bound && bound.id !== serverId) throw new Error('계정 삭제 기록의 서버 번호가 현재 DB와 달라요.');
-    if (bound && !matchesSignupProof(bound.key_proof, keyProof)) throw new Error('계정 삭제 기록을 확인할 서버 키가 일치하지 않아요.');
+    if (existing && !bound) throw new Error('계정 삭제 기록의 서버 정보를 복원해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    if (bound && bound.id !== serverId) throw new Error('계정 삭제 기록의 서버 번호가 현재 DB와 달라요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    if (bound && !matchesSignupProof(bound.key_proof, keyProof)) throw new Error('계정 삭제 기록을 확인할 서버 키가 일치하지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     if (!bound) journal.prepare('INSERT INTO account_deletion_server (id, key_proof) VALUES (?, ?)').run(serverId, keyProof);
     const select = journal.prepare('SELECT * FROM account_deletion_requests WHERE request_id = ?');
     const insert = journal.prepare('INSERT INTO account_deletion_requests (request_id, user_id, account, receipt, requested_at, author_lookup, author_signature) VALUES (?, ?, ?, ?, ?, ?, ?)');

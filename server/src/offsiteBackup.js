@@ -18,19 +18,19 @@ const env = { ...process.env, LC_ALL: 'C' };
 
 function file(path, size) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (!stat?.isFile() || (size !== undefined && size !== stat.size)) throw new Error('필요한 사본 파일이 없거나 크기가 다릅니다.');
+  if (!stat?.isFile() || (size !== undefined && size !== stat.size)) throw new Error('필요한 사본 파일이 없거나 크기가 다릅니다.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   return stat;
 }
 
 function privateFile(path, size) {
-  if (file(path, size).mode & 0o077) throw new Error('복구 키 파일의 권한을 600으로 제한해 주세요.');
+  if (file(path, size).mode & 0o077) throw new Error('복구 키 파일의 권한을 600으로 제한해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 }
 
 function keyFile(path) {
   privateFile(path);
   const stat = file(path);
-  if (stat.size !== 64 && stat.size !== 65) throw new Error('암호화 키는 32바이트 난수를 16진수로 저장한 파일이어야 해요.');
-  if (!/^[a-f0-9]{64}\n?$/.test(readFileSync(path, 'utf8'))) throw new Error('암호화 키 파일 형식이 맞지 않아요.');
+  if (stat.size !== 64 && stat.size !== 65) throw new Error('암호화 키는 32바이트 난수를 16진수로 저장한 파일이어야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+  if (!/^[a-f0-9]{64}\n?$/.test(readFileSync(path, 'utf8'))) throw new Error('암호화 키 파일 형식이 맞지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 }
 
 function withDb(path, fn) {
@@ -49,7 +49,7 @@ function snapshot(src, dst) {
 
 function integrity(db) {
   if (db.prepare('PRAGMA integrity_check').all().some((row) => row.integrity_check !== 'ok')) {
-    throw new Error('백업 DB의 무결성 확인에 실패했어요.');
+    throw new Error('백업 DB의 무결성 확인에 실패했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
 }
 
@@ -62,7 +62,7 @@ function inventory(path) {
     for (const row of assets) {
       if (!Number.isSafeInteger(row.owner) || row.owner < 1 || typeof row.id !== 'string' || !fileId.test(row.id) ||
         !Number.isSafeInteger(row.size) || row.size < 1) {
-        throw new Error('백업 DB의 첨부 식별자 또는 크기가 맞지 않아요.');
+        throw new Error('백업 DB의 첨부 식별자 또는 크기가 맞지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
       }
     }
     return { journal, assets };
@@ -76,7 +76,7 @@ function assetPath(root, { kind, owner, id }) {
 function checkAsset(root, row) {
   const path = assetPath(root, row);
   for (const dir of [join(root, row.kind), dirname(path)]) {
-    if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error('첨부 폴더가 없거나 일반 디렉터리가 아닙니다.');
+    if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error('첨부 폴더가 없거나 일반 디렉터리가 아닙니다.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   file(path, row.size);
   return path;
@@ -91,12 +91,12 @@ async function copyAsset(source, staged, row) {
   try {
     const before = await input.stat();
     if (!before.isFile() || before.size !== row.size || !sameFile(before, file(from, row.size))) {
-      throw new Error('백업 도중 첨부의 상태가 바뀌었어요.');
+      throw new Error('백업 도중 첨부의 상태가 바뀌었어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
     mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
     await pipeline(input.createReadStream({ autoClose: false }), createWriteStream(to, { flags: 'wx', mode: 0o600 }));
     const after = await input.stat();
-    if (!sameFile(after, before) || !sameFile(after, file(from, row.size))) throw new Error('백업 도중 첨부의 상태가 바뀌었어요.');
+    if (!sameFile(after, before) || !sameFile(after, file(from, row.size))) throw new Error('백업 도중 첨부의 상태가 바뀌었어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     file(to, row.size);
   } finally {
     await input.close();
@@ -119,11 +119,11 @@ async function encryptTree(staged, archive, key, home) {
     { env, stdio: ['pipe', 'ignore', 'ignore'] });
   // 파일을 만드는 동안에는 외부 경로에 이름을 공개하지 않습니다.
   const results = await Promise.allSettled([
-    verifiedChild(tar, '백업 파일을 묶지 못했어요.'),
-    verifiedChild(gpg, '백업 파일을 암호화하지 못했어요.'),
+    verifiedChild(tar, '백업 파일을 묶지 못했어요.'), // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    verifiedChild(gpg, '백업 파일을 암호화하지 못했어요.'), // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     pipeline(tar.stdout, gpg.stdin),
   ]);
-  if (results.some((result) => result.status === 'rejected')) throw new Error('백업 자료를 묶거나 암호화하지 못했어요.');
+  if (results.some((result) => result.status === 'rejected')) throw new Error('백업 자료를 묶거나 암호화하지 못했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   chmodSync(archive, 0o600);
 }
 
@@ -131,8 +131,8 @@ function exportPaths(source, destination) {
   const outputParent = realpathSync(dirname(destination));
   const input = realpathSync(source);
   const distance = relative(input, outputParent);
-  if (!distance || (!distance.startsWith(`..${sep}`) && distance !== '..')) throw new Error('외부 사본은 서버 데이터 폴더 밖에 저장해야 해요.');
-  if (lstatSync(destination, { throwIfNoEntry: false })) throw new Error('같은 이름의 백업 파일이 이미 있어요.');
+  if (!distance || (!distance.startsWith(`..${sep}`) && distance !== '..')) throw new Error('외부 사본은 서버 데이터 폴더 밖에 저장해야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+  if (lstatSync(destination, { throwIfNoEntry: false })) throw new Error('같은 이름의 백업 파일이 이미 있어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   return { input, outputParent };
 }
 
@@ -181,13 +181,13 @@ function validateEntries(archive) {
   const names = list(['-tf']);
   const types = list(['-tvf']);
   const seen = new Set();
-  if (names.length !== types.length) throw new Error('백업의 파일 목록을 확인할 수 없어요.');
+  if (names.length !== types.length) throw new Error('백업의 파일 목록을 확인할 수 없어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   for (const [i, raw] of names.entries()) {
     const name = raw.replace(/^\.\//, '').replace(/\/$/, '');
     const allowed = types[i].startsWith('d')
       ? !name || /^(files|feedback)(\/[1-9]\d{0,15})?$/.test(name)
       : types[i].startsWith('-') && ([DB, KEY, JOURNAL].includes(name) || /^(files|feedback)\/[1-9]\d{0,15}\/[A-Za-z0-9_-]{1,100}$/.test(name));
-    if (!allowed || seen.has(name)) throw new Error('백업에 허용하지 않는 파일 항목이 있어요.');
+    if (!allowed || seen.has(name)) throw new Error('백업에 허용하지 않는 파일 항목이 있어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     seen.add(name);
   }
 }
@@ -196,7 +196,7 @@ function decrypt(archive, target, key, home) {
   file(archive);
   try {
     execFileSync('gpg', [...gpgArgs(key, home), '--output', target, '--decrypt', archive], { env, stdio: 'ignore' });
-  } catch { throw new Error('백업을 복호화하지 못했어요. 암호화 키와 사본을 확인해 주세요.'); }
+  } catch { throw new Error('백업을 복호화하지 못했어요. 암호화 키와 사본을 확인해 주세요.'); } // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 }
 
 function ensureJournalExtends(saved, newer) {
@@ -204,7 +204,7 @@ function ensureJournalExtends(saved, newer) {
   if (!existsSync(saved)) return;
   withDb(saved, (embedded) => withDb(newer, (latest) => {
     integrity(embedded);
-    const older = () => new Error('백업보다 이전 삭제 기록이에요. 최신 암호화 삭제 기록을 사용해 주세요.');
+    const older = () => new Error('백업보다 이전 삭제 기록이에요. 최신 암호화 삭제 기록을 사용해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     const hasTable = (db, name) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
     const find = latest.prepare('SELECT * FROM account_deletion_requests WHERE request_id = ?');
     for (const row of embedded.prepare('SELECT * FROM account_deletion_requests').iterate()) {
@@ -235,7 +235,7 @@ function ensureJournalExtends(saved, newer) {
 
 function restore(archive, destination, key, home, latestJournal) {
   file(archive);
-  if (lstatSync(destination, { throwIfNoEntry: false })) throw new Error('복원은 아직 없는 폴더에만 할 수 있어요.');
+  if (lstatSync(destination, { throwIfNoEntry: false })) throw new Error('복원은 아직 없는 폴더에만 할 수 있어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const temp = mkdtempSync(join(dirname(destination), '.ohabout-restore-'));
   const payload = join(temp, 'payload.tar');
   const staged = join(temp, 'state');
@@ -248,7 +248,7 @@ function restore(archive, destination, key, home, latestJournal) {
     const { journal, assets } = inventory(db);
     privateFile(join(staged, KEY), 32);
     const embedded = join(staged, JOURNAL);
-    if (!latestJournal && (journal || existsSync(embedded))) throw new Error('복원 전에 최신 삭제 기록의 암호화 사본을 함께 지정해 주세요.');
+    if (!latestJournal && (journal || existsSync(embedded))) throw new Error('복원 전에 최신 삭제 기록의 암호화 사본을 함께 지정해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     if (journal) file(embedded);
     for (const row of assets) checkAsset(staged, row);
     if (latestJournal) {
@@ -274,7 +274,7 @@ let home;
 try {
   if (!['create', 'restore', 'journal'].includes(mode) || !input || !output || !key || extra.length ||
       (option && (mode !== 'restore' || option !== '--deletion-journal' || !latestJournal))) {
-    throw new Error('사용법: node src/offsiteBackup.js create|restore|journal <원본> <새 사본 경로> <암호화 키 파일> [--deletion-journal <암호화 기록>]');
+    throw new Error('사용법: node src/offsiteBackup.js create|restore|journal <원본> <새 사본 경로> <암호화 키 파일> [--deletion-journal <암호화 기록>]'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   keyFile(resolve(key));
   // macOS의 긴 TMPDIR 아래에 둔 Unix 소켓 경로는 GnuPG가 열지 못할 수 있습니다.
@@ -282,10 +282,10 @@ try {
   const args = [resolve(input), resolve(output), resolve(key), home];
   if (mode === 'journal') {
     exportDeletionJournal(...args);
-    console.log('삭제 기록 암호화 사본을 저장했어요.');
+    console.log('삭제 기록 암호화 사본을 저장했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   } else {
     const count = await (mode === 'create' ? create : restore)(...args, latestJournal && resolve(latestJournal));
-    console.log(`${mode === 'create' ? '암호화 백업' : '별도 폴더 복원'} 완료 · 첨부 ${count}개`);
+    console.log(`${mode === 'create' ? '암호화 백업' : '별도 폴더 복원'} 완료 · 첨부 ${count}개`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
 } catch (error) {
   console.error(error.message);

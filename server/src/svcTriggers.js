@@ -313,9 +313,9 @@ export function createSvcTriggers(d) {
 
   /** server.js 의 요청 처리부가 POST /hooks/sb/:id 를 넘겨요. 응답까지 여기서 써요. */
   async function handleHook(req, res, id) {
-    if (!enabled) return refuse(res, 404, 'not_found', '없는 경로예요.');
-    if (req.method !== 'POST') return refuse(res, 405, 'method_not_allowed', 'POST 로 보내 주세요.');
-    const badSignature = () => refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.');
+    if (!enabled) return refuse(res, 404, 'not_found', '없는 경로예요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    if (req.method !== 'POST') return refuse(res, 405, 'method_not_allowed', 'POST 로 보내 주세요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    const badSignature = () => refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     const h = HOOK_ID_RE.test(id) ? t$.hook.get(id) : null;
     const trig = h && t$.trigger.get(h.trigger_id);
     const bot = trig && svc.s$.bot.get(trig.bot_id);
@@ -327,10 +327,10 @@ export function createSvcTriggers(d) {
       // IP 자리와 본문 마감(svcHookBodyMs)을 쥐고 있어 큰 본문 여럿으로 연결을 오래 붙잡지 못해요(fix-review 12).
       res.setHeader('Connection', 'close');
       if (!req.complete) d.drainBody(req, HOOK_DRAIN_MAX);
-      return refuse(res, 413, 'too_large', '본문은 1MB까지 받아요.');
+      return refuse(res, 413, 'too_large', '본문은 1MB까지 받아요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     };
     if (Number(req.headers['content-length']) > SVC_HOOK_BODY_MAX) return tooLarge();
-    if (inflight >= HOOK_INFLIGHT_MAX) return refuse(res, 503, 'busy', '잠시 뒤에 다시 보내 주세요.');
+    if (inflight >= HOOK_INFLIGHT_MAX) return refuse(res, 503, 'busy', '잠시 뒤에 다시 보내 주세요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     inflight += 1;
     let body;
     try { body = await readHookBody(req); } finally { inflight -= 1; }
@@ -348,7 +348,7 @@ export function createSvcTriggers(d) {
       if (counts.size > 10000) for (const [k, v] of counts) if (v.minute !== minute) counts.delete(k);
       if (n > SVC_HOOK_PER_MINUTE) {
         svc.auditThrottled(bot, 'hook_reject', { source: 'webhook', extId: trig.id, detail: 'rate' }, 'rate');
-        return refuse(res, 429, 'too_many', `받기 주소 하나에 1분에 ${SVC_HOOK_PER_MINUTE}번까지 받아요.`);
+        return refuse(res, 429, 'too_many', `받기 주소 하나에 1분에 ${SVC_HOOK_PER_MINUTE}번까지 받아요.`); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
       }
       return d.tx(() => accept(req, res, h, trig, bot, secret, body));
     } finally {
@@ -359,7 +359,7 @@ export function createSvcTriggers(d) {
     const t = clock();
     const fresh = svc.s$.bot.get(bot.id);
     const now2 = t$.trigger.get(trig.id);
-    if (!fresh || !now2) return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.');
+    if (!fresh || !now2) return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     // 멈춘 동안 온 전달도 받은 것으로 적어요(나중에 같은 전달을 다시 보내 켠 뒤에 실행시키지 못하게, 보안 검토 11번)
     const keys = deliveryKeys(h, h.preset, secret, req.headers, body);
     if (keys.some((k) => t$.seen.get(h.id, k, t - SVC_HOOK_SEEN_MS))) {
@@ -376,11 +376,11 @@ export function createSvcTriggers(d) {
     const type = String(req.headers['content-type'] || '');
     let value;
     if (/^application\/json\b/i.test(type)) {
-      try { value = JSON.parse(body.toString('utf8')); } catch { return refuse(res, 400, 'bad_json', 'JSON 형식이 아니에요.'); }
+      try { value = JSON.parse(body.toString('utf8')); } catch { return refuse(res, 400, 'bad_json', 'JSON 형식이 아니에요.'); } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     } else if (h.preset === 'generic') {
       value = body.toString('utf8');
     } else {
-      return refuse(res, 415, 'json_only', '본문은 JSON(application/json)으로 보내 주세요.');
+      return refuse(res, 415, 'json_only', '본문은 JSON(application/json)으로 보내 주세요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     }
     t$.hookHit.run(t, h.id);
     const filter = json(h.filter, {});
