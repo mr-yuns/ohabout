@@ -266,7 +266,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
             <li key={m.id}>
               <span className="avatar-wrap"><Avatar id={m.id} name={m.name} />{online?.has(m.id) && <i className="presence" />}</span>
               <span className="member-text">
-                <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">나</span>}{m.spaceAdmin && <span className="me-tag">워크스페이스 관리자</span>}{m.disabled && <span className="me-tag" title="사용이 중지된 계정이에요.">사용 중지</span>}{m.hidden && <span className="me-tag" title="구성원 목록과 사람 검색에서 숨긴 계정이에요. 관리하는 사람에게만 보여요.">숨김</span>}</span>
+                <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">나</span>}{m.spaceAdmin && <span className="me-tag">워크스페이스 관리자</span>}{m.disabled && <span className="me-tag" title="사용이 중지된 계정이에요.">사용 중지</span>}{m.hidden && <span className="me-tag" title="구성원 목록과 사람 검색에서 숨긴 계정이에요. 관리하는 사람에게만 보여요.">숨김</span>}{m.selfHidden && <span className="me-tag" title="본인이 구성원 목록과 사람 검색에서 숨었어요. 관리하는 사람에게만 보여요.">본인이 숨김</span>}</span>
                 <span className="member-sub">{[m.title, m.email].filter(Boolean).join(' · ')}</span>
               </span>
               {manage && (

@@ -355,6 +355,39 @@ test('requireSigned: 서명 없는 Mac 의 답은 처음부터 버림', async ()
   await assert.rejects(p, (e) => e.code === 'timeout');
 });
 
+test('거절에 기기 번호가 없으면 info 를 Mac 마다 한 번만 물어 알아낸 뒤 다시 보냄', async () => {
+  const t = pairSetup();
+  const a = t.remote.solo.list();
+  const b = t.remote.limits();
+  for (const i of [0, 1]) t.deliver(sealToSelf({ t: 'result', re: t.sent[i].id, ok: false, error: { code: 'mac_changed', message: 'x' } }, ME, { dir: 'm2p' }));
+  await tick();
+  const infos = t.sent.slice(2).filter((m) => open(m).value.op === 'info');
+  assert.equal(infos.length, 1, 'info 는 한 번만');
+  t.deliver(sealToSelf({ t: 'result', re: infos[0].id, ok: true, value: {} }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await tick();
+  const retried = t.sent.slice(3).map(open);
+  assert.deepEqual(retried.map((o) => [o.value.op, o.to]).sort(), [['limits', 'mac-dev-1'], ['solo.list', 'mac-dev-1']]);
+  for (const m of t.sent.slice(3)) t.deliver(sealToSelf({ t: 'result', re: m.id, ok: true, value: { rows: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  assert.deepEqual(await a, []);
+  assert.ok(await b);
+});
+
+test('info 로 기기 번호를 알아낸 뒤 늦게 온, 빈 받는 기기 요청의 거절은 그 번호를 지우지 않고 info 없이 바로 다시 보냄', async () => {
+  const t = pairSetup();
+  const list = t.remote.solo.list();
+  const info = t.remote.info();
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: true, value: { ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await info;
+  assert.equal(t.remote.deviceOf.get(MAC1), 'mac-dev-1');
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[0].id, ok: false, error: { code: 'mac_changed', message: 'x' } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await tick();
+  assert.equal(t.remote.deviceOf.get(MAC1), 'mac-dev-1', '늦게 온 거절이 번호를 지우지 않음');
+  assert.equal(t.sent.length, 3);
+  assert.deepEqual([open(t.sent[2]).value.op, open(t.sent[2]).to], ['solo.list', 'mac-dev-1']);
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[2].id, ok: true, value: { rows: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  assert.deepEqual(await list, []);
+});
+
 test('새 Mac 이 서명 없는 요청을 거절하면 phone_update 코드로 오고, 다른 Mac 용이라는 mac_changed 를 받으면 기기 번호를 잊음', async () => {
   const t = pairSetup();
   const p = t.remote.info();
@@ -365,6 +398,35 @@ test('새 Mac 이 서명 없는 요청을 거절하면 phone_update 코드로 �
   t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: false, error: { code: 'mac_changed', message: '다른 Mac' } }, ME, { dir: 'm2p', from: 'mac-dev-2' }));
   await assert.rejects(q, (e) => e.code === 'mac_changed');
   assert.equal(t.remote.deviceOf.has(MAC1), false);
+});
+
+// 앱을 새로 켠 직후 에이전트 탭: 기기 번호를 모르는 첫 요청을 Mac 이 mac_changed 로 거절하면, 그 서명된 거절(또는 info)로 기기 번호를 알아내 한 번만 다시 보내요.
+test('기기 번호를 모르는 첫 요청이 mac_changed 로 거절되면 기기 번호를 알아낸 뒤 같은 요청을 한 번 다시 보냄(묶인 요청은 다시 보내지 않음)', async () => {
+  const t = pairSetup();
+  const reject = (i, from = 'mac-dev-1') => t.deliver(sealToSelf({ t: 'result', re: t.sent[i].id, ok: false, error: { code: 'mac_changed', message: '다른 Mac으로 보낸 요청이에요.' } }, ME, { dir: 'm2p', from }));
+  const list = t.remote.solo.list();
+  const limits = t.remote.limits();
+  assert.deepEqual(t.sent.map((m) => [open(m).value.op, open(m).to]), [['solo.list', ''], ['limits', '']]);
+  reject(0);
+  reject(1);
+  await tick();
+  const again = t.sent.slice(2).map(open);
+  assert.deepEqual(again.map((o) => [o.value.op, o.to]).sort(), [['limits', 'mac-dev-1'], ['solo.list', 'mac-dev-1']], '서명된 거절로 알게 된 번호로 바로 다시 보냄');
+  for (const m of t.sent.slice(2)) {
+    const op = open(m).value.op;
+    t.deliver(sealToSelf({ t: 'result', re: m.id, ok: true, value: op === 'solo.list' ? { rows: [{ key: 'a' }] } : { ok: 1 } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  }
+  assert.deepEqual(await list, [{ key: 'a' }]);
+  assert.deepEqual(await limits, { ok: 1 });
+  // 이미 기기 번호를 실어 보낸 요청이 거절되면(서버가 다른 Mac 으로 돌렸을 수 있음) 다시 묶지 않고 바로 오류로 알려요.
+  const third = t.remote.solo.list();
+  const n = t.sent.length - 1;
+  assert.equal(open(t.sent[n]).to, 'mac-dev-1');
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[n].id, ok: false, error: { code: 'mac_changed', message: 'x' } }, ME, { dir: 'm2p', from: 'mac-dev-2' }));
+  await assert.rejects(third, (e) => e.code === 'mac_changed');
+  await tick();
+  assert.equal(t.sent.length, n + 1, 'info 를 묻지도, 다시 보내지도 않음');
+  assert.equal(t.remote.deviceOf.has(MAC1), false, '기기 번호는 잊음(다음 요청은 info 부터)');
 });
 
 test('서명을 받은 계정은 서명 없는 것을 모두 버림: 서버가 새 세션 번호로 넣은 가짜 이벤트도, 앱을 다시 켠 뒤에도', async () => {
