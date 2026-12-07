@@ -3,7 +3,10 @@ import { BusyButton, Icon, IconButton, Modal, Select } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { copyText } from '../lib/copy.js';
 import { agoText, shortWhen } from '../lib/serviceBots.js';
-import { connStatusOf } from '../../core/serviceBotText.mjs';
+import { connStatusOf } from '../lib/svcText.js';
+import { tTable } from '../lib/tTable.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 // GitLab 연결 화면(서비스 봇 설계안 4.3 GitLab·7.3.2·7.9, 목업 07·40, 9절 PR 10). 서버는 server/src/connectors/gitlab.js 예요.
 //   GitlabMineRows   설정 › 연결 › 내 연결: GitLab 연결(주소·토큰 종류·웹훅 수·만료)·[토큰 바꾸기]·[끊기]·[GitLab 계정 잇기]·[GitLab 연결 더하기]
@@ -43,21 +46,23 @@ export function useProviderBot(provider, bot, on = true) {
 }
 
 function CopyLine({ label, value, secret = false, onToast }) {
+  const { t } = useT();
   const [shown, setShown] = useState(!secret);
   return (
     <div className="ext-copy">
       <span className="svc-mut">{label}</span>
       <code>{shown ? value : '•'.repeat(Math.min(24, value.length))}</code>
-      {secret && <button type="button" className="btn sm text" onClick={() => setShown(!shown)}>{shown ? '가리기' : '보기'}</button>}
-      <IconButton label={`${label} 복사`} className="xs" onClick={async () => { await copyText(value); onToast?.(`${label}을(를) 복사했어요.`); }}><Icon.Copy size={12} /></IconButton>
+      {secret && <button type="button" className="btn sm text" onClick={() => setShown(!shown)}>{t(shown ? 'bots.svcGl.hide' : 'bots.svcGl.show')}</button>}
+      <IconButton label={t('bots.svcGl.copy', { label })} className="xs" onClick={async () => { await copyText(value); onToast?.(t('bots.svcGl.copied', { label })); }}><Icon.Copy size={12} /></IconButton>
     </div>
   );
 }
 
 /** Jira 웹훅 이벤트의 Jira 화면 이름 */
-const JIRA_EVENT_NAME = { 'jira:issue_created': '이슈 생성됨(issue created)', 'jira:issue_updated': '이슈 업데이트됨(issue updated)', comment_created: '답글 생성됨(comment created)' };
+const JIRA_EVENT_NAME = tTable('bots.svcGl.jiraEv', { 'jira:issue_created': 'created', 'jira:issue_updated': 'updated', comment_created: 'comment' });
 /** 손으로 웹훅 만들기 안내: GitLab 은 프로젝트 설정 › 웹훅, Jira 는 관리자 웹훅 또는 자동화 "웹 요청 보내기" */
 export function ManualHook({ provider, manual: given, onToast, onRetry = null }) {
+  const { t } = useT();
   // 받기 비밀값은 처음 보여 줄 때부터 10분만 서버가 보여 줘요(secretHidden). 다시 보려면 새로 만들어요(서버 보안 검토 14번).
   const [fresh, setFresh] = useState(null);
   if (!given) return null;
@@ -68,29 +73,27 @@ export function ManualHook({ provider, manual: given, onToast, onRetry = null })
       const r = await window.room.api('POST', `/api/svc-connect/${jira ? 'jira' : 'gitlab'}/${given.connectionId}/secret`, {});
       const next = jira ? r.manual : (r.secret ? { ...given, secret: r.secret, secretHidden: false } : null);
       if (next) setFresh(next);
-      onToast?.(next ? '비밀값을 새로 만들었어요. 웹훅에 새 값을 넣어 주세요(옛 값은 10분 더 받아요).' : '비밀값을 새로 만들어 웹훅에도 넣었어요.');
+      onToast?.(t(next ? 'bots.svcGl.regenNext' : 'bots.svcGl.regenDone'));
     } catch (e) { onToast?.(e.message, null, 'error'); }
   };
   return (
     <div className="ext-manual" role="note">
-      <div className="ext-manual-h"><Icon.Info size={13} /><b>{jira ? '웹훅을 손으로 만들어 주세요' : '이 토큰으로는 웹훅을 만들 수 없어요 · 손으로 만들어 주세요'}</b></div>
-      <p className="svc-mut">{jira
-        ? 'Jira 관리자가 아니라 서버가 웹훅을 만들지 못했어요. Jira 관리자에게 아래 안내를 보내거나, 프로젝트 관리자라면 Jira 자동화 “웹 요청 보내기”로 같은 주소를 부르게 해 주세요(헤더에 비밀값).'
-        : 'GitLab 프로젝트의 설정 › 웹훅에서 아래 주소와 비밀 토큰으로 웹훅을 만들고 이벤트를 켜 주세요. Maintainer 토큰으로 바꾸면 서버가 대신 만들어요.'}</p>
-      <CopyLine label="주소" value={manual.url} onToast={onToast} />
+      <div className="ext-manual-h"><Icon.Info size={13} /><b>{t(jira ? 'bots.svcGl.manualJira' : 'bots.svcGl.manualGl')}</b></div>
+      <p className="svc-mut">{t(jira ? 'bots.svcGl.helpJira' : 'bots.svcGl.helpGl')}</p>
+      <CopyLine label={t('bots.svcGl.address')} value={manual.url} onToast={onToast} />
       {manual.secretHidden
-        ? <div className="gh-line"><small className="svc-mut">{jira ? '비밀값' : '비밀 토큰'}은 처음 한 번만 보여 줘요. 다시 보려면 새로 만들어 웹훅에 넣어 주세요.</small><span className="grow" />{given.connectionId && <BusyButton className="btn sm" onClick={regenerate}>새로 만들기</BusyButton>}</div>
+        ? <div className="gh-line"><small className="svc-mut">{t(jira ? 'bots.svcGl.onceJira' : 'bots.svcGl.onceGl')}</small><span className="grow" />{given.connectionId && <BusyButton className="btn sm" onClick={regenerate}>{t('bots.svcGl.regen')}</BusyButton>}</div>
         : <>
-          <CopyLine label={jira ? '비밀값' : '비밀 토큰'} value={manual.secret} secret onToast={onToast} />
-          {jira && <CopyLine label="자동화 헤더" value={`${manual.header}: ${manual.secret}`} secret onToast={onToast} />}
+          <CopyLine label={t(jira ? 'bots.svcGl.secretJira' : 'bots.svcGl.secretGl')} value={manual.secret} secret onToast={onToast} />
+          {jira && <CopyLine label={t('bots.svcGl.autoHeader')} value={`${manual.header}: ${manual.secret}`} secret onToast={onToast} />}
         </>}
       {jira && manual.jql && <CopyLine label="JQL" value={manual.jql} onToast={onToast} />}
-      <div className="ext-events"><span className="svc-mut">켤 이벤트</span>{(manual.events || []).map((e) => <span key={e} className="svc-chip">{JIRA_EVENT_NAME[e] || e}</span>)}</div>
+      <div className="ext-events"><span className="svc-mut">{t('bots.svcGl.events')}</span>{(manual.events || []).map((e) => <span key={e} className="svc-chip">{JIRA_EVENT_NAME[e] || e}</span>)}</div>
       <div className="gh-line">
-        {jira && <BusyButton className="btn sm" onClick={async () => { await copyText(manual.adminText); onToast?.('Jira 관리자에게 보낼 안내를 복사했어요.'); }}><Icon.Copy size={12} />관리자에게 보낼 안내 복사</BusyButton>}
+        {jira && <BusyButton className="btn sm" onClick={async () => { await copyText(manual.adminText); onToast?.(t('bots.svcGl.adminCopied')); }}><Icon.Copy size={12} />{t('bots.svcGl.adminCopy')}</BusyButton>}
         <span className="grow" />
-        {onRetry && <BusyButton className="btn sm" onClick={onRetry}>다시 만들어 보기</BusyButton>}
-        <small className="svc-mut">첫 전달이 오면 저절로 연결됨으로 바뀌어요.</small>
+        {onRetry && <BusyButton className="btn sm" onClick={onRetry}>{t('bots.svcGl.tryAgain')}</BusyButton>}
+        <small className="svc-mut">{t('bots.svcGl.firstDelivery')}</small>
       </div>
     </div>
   );
@@ -98,6 +101,7 @@ export function ManualHook({ provider, manual: given, onToast, onRetry = null })
 
 /** GitLab 연결 더하기·토큰 바꾸기 창 */
 export function GitlabTokenDialog({ conn = null, onClose, onToast, onSaved }) {
+  const { t } = useT();
   const [baseUrl, setBaseUrl] = useState(conn?.baseUrl || 'https://gitlab.com');
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
@@ -106,24 +110,24 @@ export function GitlabTokenDialog({ conn = null, onClose, onToast, onSaved }) {
     setError('');
     try {
       const r = await window.room.api('POST', '/api/svc-connect/gitlab', { ...(conn ? { id: conn.id } : {}), baseUrl: baseUrl.trim(), token: token.trim() });
-      onToast(conn ? 'GitLab 토큰을 바꿨어요.' : `GitLab ${r.connection.host} 를 이었어요${r.linked ? ' · 내 GitLab 계정도 이었어요' : ''}.`);
+      onToast(conn ? t('bots.svcGl.tokenChanged') : t(r.linked ? 'bots.svcGl.connectedLinked' : 'bots.svcGl.connected', { host: r.connection.host }));
       onSaved?.(r.connection);
       onClose();
     } catch (e) { setError(e.message); }
   });
   return (
-    <Modal title={conn ? 'GitLab 토큰 바꾸기' : 'GitLab 연결 더하기'} desc="설정 › 연결 · 내 연결" icon={<Icon.Branch size={18} />} onClose={onClose} lockOutside={!!busy}
-      foot={<><button type="button" className="btn text" onClick={onClose}>취소</button><BusyButton className="btn primary" busy={busy === 'save'} busyText="확인하는 중" disabled={!baseUrl.trim() || token.trim().length < 16 || !!busy} onClick={save}>확인하고 잇기</BusyButton></>}>
+    <Modal title={conn ? t('bots.svcGl.changeTitle') : t('bots.svcGl.addTitle')} desc={t('bots.svcGl.connDesc')} icon={<Icon.Branch size={18} />} onClose={onClose} lockOutside={!!busy}
+      foot={<><button type="button" className="btn text" onClick={onClose}>{t('bots.svcGh.cancel')}</button><BusyButton className="btn primary" busy={busy === 'save'} busyText={t('bots.svcGl.checking')} disabled={!baseUrl.trim() || token.trim().length < 16 || !!busy} onClick={save}>{t('bots.svcGl.checkLink')}</BusyButton></>}>
       <div className="gh-create">
-        <label className="svc-lab" htmlFor="gl-base">GitLab 주소 <small>gitlab.com 또는 회사 GitLab</small></label>
+        <label className="svc-lab" htmlFor="gl-base">{t('bots.svcGl.url')} <small>{t('bots.svcGl.urlHint')}</small></label>
         <input id="gl-base" className="input" value={baseUrl} disabled={!!conn} placeholder="https://gitlab.example.com" onChange={(e) => setBaseUrl(e.target.value)} />
-        <label className="svc-lab" htmlFor="gl-token">액세스 토큰</label>
+        <label className="svc-lab" htmlFor="gl-token">{t('bots.svcGl.token')}</label>
         <input id="gl-token" className="input mono" type="password" value={token} placeholder="glpat-…" onChange={(e) => setToken(e.target.value)} autoComplete="off" />
         <div className="gl-kinds">
-          <div><b>프로젝트·그룹 액세스 토큰(권해요)</b><small>역할 Maintainer · 범위 api. 답은 GitLab 이 만든 봇 사용자 이름으로 올라가고, 서버가 프로젝트 웹훅을 만들어요.</small></div>
-          <div><b>개인 액세스 토큰</b><small>무료 등급처럼 프로젝트 토큰이 없을 때. 답은 내 이름 + “🤖 ‘봇 이름’ · ohabout 서비스 봇” 머리말로 올라가요.</small></div>
+          <div><b>{t('bots.svcGl.projTokenH')}</b><small>{t('bots.svcGl.projTokenB')}</small></div>
+          <div><b>{t('bots.svcGl.persTokenH')}</b><small>{t('bots.svcGl.persTokenB')}</small></div>
         </div>
-        <small className="svc-mut"><Icon.Lock size={11} />토큰은 서버에 잠가 두고 다시 보이지 않아요. 에이전트에게는 건네지 않아요.</small>
+        <small className="svc-mut"><Icon.Lock size={11} />{t('bots.svcGl.tokenNote')}</small>
         {error && <p className="svc-setup-error" role="alert">{error}</p>}
       </div>
     </Modal>
@@ -131,28 +135,30 @@ export function GitlabTokenDialog({ conn = null, onClose, onToast, onSaved }) {
 }
 
 function LinkDialog({ baseUrl, onClose, onToast, onSaved }) {
+  const { t } = useT();
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
   const [busy, run] = useBusy();
   const save = () => run('save', async () => {
-    try { const r = await window.room.api('POST', '/api/svc-connect/gitlab/link', { baseUrl, token: token.trim() }); onToast(`GitLab ${r.identity.label} 계정을 이었어요.`); onSaved?.(); onClose(); } catch (e) { setError(e.message); }
+    try { const r = await window.room.api('POST', '/api/svc-connect/gitlab/link', { baseUrl, token: token.trim() }); onToast(t('bots.svcGl.linkedAcct', { label: r.identity.label })); onSaved?.(); onClose(); } catch (e) { setError(e.message); }
   });
   return (
-    <Modal title="GitLab 계정 잇기" desc={baseUrl.replace(/^https?:\/\//, '')} icon={<Icon.People size={18} />} onClose={onClose}
-      foot={<><button type="button" className="btn text" onClick={onClose}>취소</button><BusyButton className="btn primary" disabled={token.trim().length < 16 || !!busy} onClick={save}>확인하고 잇기</BusyButton></>}>
+    <Modal title={t('bots.svcGl.linkTitle')} desc={baseUrl.replace(/^https?:\/\//, '')} icon={<Icon.People size={18} />} onClose={onClose}
+      foot={<><button type="button" className="btn text" onClick={onClose}>{t('bots.svcGh.cancel')}</button><BusyButton className="btn primary" disabled={token.trim().length < 16 || !!busy} onClick={save}>{t('bots.svcGl.checkLink')}</BusyButton></>}>
       <div className="gh-create">
-        <p>내 개인 액세스 토큰(범위 read_user)을 한 번 넣으면 서버가 내 GitLab 계정을 확인하고 토큰은 바로 버려요. 이으면 내 답글·MR 은 내 봇을 깨우지 않고, 다른 사람의 봇이 나를 알아봐요.</p>
-        <input className="input mono" type="password" value={token} placeholder="glpat-…" onChange={(e) => setToken(e.target.value)} aria-label="개인 액세스 토큰" autoComplete="off" />
+        <p>{t('bots.svcGl.linkBody')}</p>
+        <input className="input mono" type="password" value={token} placeholder="glpat-…" onChange={(e) => setToken(e.target.value)} aria-label={t('bots.svcGl.persTokenH')} autoComplete="off" />
         {error && <p className="svc-setup-error" role="alert">{error}</p>}
       </div>
     </Modal>
   );
 }
 
-const kindText = (c) => (c.tokenKind === 'personal' ? `@${c.user?.username || c.account} · 개인 토큰(내 이름 + 머리말)` : `봇 사용자 ${c.user?.name || c.account} · ${c.tokenKind === 'group' ? '그룹' : '프로젝트'} 토큰`);
+const kindText = (c) => (c.tokenKind === 'personal' ? tNow('bots.svcGl.kindPersonal', { name: c.user?.username || c.account }) : tNow(c.tokenKind === 'group' ? 'bots.svcGl.kindGroup' : 'bots.svcGl.kindProject', { name: c.user?.name || c.account }));
 
 /** 설정 › 연결 › 내 연결의 GitLab 줄들 */
 export function GitlabMineRows({ gl, onToast, onDrop }) {
+  const { t } = useT();
   const d = gl.data;
   const [dialog, setDialog] = useState(null);
   const [sure, setSure] = useState(null);
@@ -169,23 +175,23 @@ export function GitlabMineRows({ gl, onToast, onDrop }) {
             <span className="conn-icon" aria-hidden="true"><Icon.Branch size={17} /></span>
             <div className="conn-text">
               <b>GitLab · {c.host}</b>
-              <small>{kindText(c)} · 웹훅 {hooks.length}개{needs ? ` (손볼 것 ${needs})` : ''}{c.expiresAt ? ` · 토큰 ${shortWhen(c.expiresAt)}까지` : ''}{c.lastDeliveryAt ? ` · 마지막 전달 ${agoText(c.lastDeliveryAt)}` : ''}</small>
+              <small>{[kindText(c), t('bots.svcGl.hooksLine', { n: hooks.length, needs }), c.expiresAt ? t('bots.svcGl.tokenUntil', { when: shortWhen(c.expiresAt) }) : '', c.lastDeliveryAt ? t('bots.svcGh.lastDelivery', { ago: agoText(c.lastDeliveryAt) }) : ''].filter(Boolean).join(' · ')}</small>
               {c.lastError && c.status === 'relogin' && <small className="conn-bad">{c.lastError}</small>}
-              {c.tokenKind !== 'personal' && !linked.some((l) => l.extId.startsWith(`${c.host}/`)) && <small className="conn-warn">GitLab 계정을 이어야 내 행동을 거를 수 있어요.</small>}
+              {c.tokenKind !== 'personal' && !linked.some((l) => l.extId.startsWith(`${c.host}/`)) && <small className="conn-warn">{t('bots.svcGl.relink')}</small>}
             </div>
             <span className={`svc-st ${chip.tone}`}>{chip.tone === 'ok' ? <Icon.Check size={11} /> : <Icon.Clock size={11} />}{chip.label}</span>
-            {c.tokenKind !== 'personal' && !linked.some((l) => l.extId.startsWith(`${c.host}/`)) && <button type="button" className="btn sm" onClick={() => setDialog({ link: c })}>계정 잇기</button>}
-            <button type="button" className="btn sm" onClick={() => setDialog({ edit: c })}>토큰 바꾸기</button>
+            {c.tokenKind !== 'personal' && !linked.some((l) => l.extId.startsWith(`${c.host}/`)) && <button type="button" className="btn sm" onClick={() => setDialog({ link: c })}>{t('bots.svcGl.linkBtn')}</button>}
+            <button type="button" className="btn sm" onClick={() => setDialog({ edit: c })}>{t('bots.svcGl.changeToken')}</button>
             {sure === c.id
-              ? <><button type="button" className="btn sm text" onClick={() => setSure(null)}>그대로 두기</button><BusyButton className="btn sm danger" onClick={async () => { await onDrop(c); onToast('GitLab 웹훅을 지웠어요. 토큰은 GitLab 설정 › 액세스 토큰에서 지워 주세요.'); setSure(null); }}>끊기</BusyButton></>
-              : <button type="button" className="btn sm" onClick={() => setSure(c.id)} title="끊으면 서버가 만든 웹훅을 지우고 이 연결을 쓰는 트리거가 멈춰요">끊기</button>}
+              ? <><button type="button" className="btn sm text" onClick={() => setSure(null)}>{t('bots.svcGh.keep')}</button><BusyButton className="btn sm danger" onClick={async () => { await onDrop(c); onToast(t('bots.svcGl.dropDone')); setSure(null); }}>{t('bots.svcGh.drop')}</BusyButton></>
+              : <button type="button" className="btn sm" onClick={() => setSure(c.id)} title={t('bots.svcGl.dropTitle')}>{t('bots.svcGh.drop')}</button>}
           </div>
         );
       })}
       <div className="conn-row">
         <span className="conn-icon gray" aria-hidden="true"><Icon.Branch size={16} /></span>
-        <div className="conn-text"><b>GitLab</b><small>{d.connections.length ? '다른 GitLab 주소나 다른 토큰을 더 이을 수 있어요.' : 'gitlab.com 또는 회사 GitLab 을 토큰으로 이어요. 봇에서 프로젝트를 선택하면 서버가 웹훅을 만들어요.'}</small></div>
-        <button type="button" className="btn sm primary" disabled={!d.usable} title={d.usable ? undefined : '서버 공개 주소를 먼저 고쳐야 해요'} onClick={() => setDialog({ add: true })}><Icon.Plus size={12} />GitLab 연결 더하기</button>
+        <div className="conn-text"><b>GitLab</b><small>{d.connections.length ? t('bots.svcGl.moreConn') : t('bots.svcGl.firstConn')}</small></div>
+        <button type="button" className="btn sm primary" disabled={!d.usable} title={d.usable ? undefined : t('bots.svcGl.fixUrl')} onClick={() => setDialog({ add: true })}><Icon.Plus size={12} />{t('bots.svcGl.addTitle')}</button>
       </div>
       {dialog?.add && <GitlabTokenDialog onClose={() => setDialog(null)} onToast={onToast} onSaved={gl.load} />}
       {dialog?.edit && <GitlabTokenDialog conn={dialog.edit} onClose={() => setDialog(null)} onToast={onToast} onSaved={gl.load} />}
@@ -196,6 +202,7 @@ export function GitlabMineRows({ gl, onToast, onDrop }) {
 
 /** 프로젝트 고르기(그 연결의 토큰으로 닿는 것, 찾기) */
 function ProjectPicker({ connId, chosen, onChange, exclude = [] }) {
+  const { t } = useT();
   const [q, setQ] = useState('');
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
@@ -211,16 +218,16 @@ function ProjectPicker({ connId, chosen, onChange, exclude = [] }) {
   const shown = (list || []).filter((p) => !exclude.includes(p.path));
   return (
     <div className="gl-picker">
-      <input className="input sm" value={q} placeholder="프로젝트 찾기" onChange={(e) => setQ(e.target.value)} aria-label="프로젝트 찾기" />
-      {list === null && <p className="svc-mut">프로젝트를 불러오는 중</p>}
+      <input className="input sm" value={q} placeholder={t('bots.svcGl.findProject')} onChange={(e) => setQ(e.target.value)} aria-label={t('bots.svcGl.findProject')} />
+      {list === null && <p className="svc-mut">{t('bots.svcGl.loadingProjects')}</p>}
       {error && <p className="svc-setup-error" role="alert">{error}</p>}
-      {list && !shown.length && !error && <p className="svc-mut gh-empty">이 토큰으로 닿는 프로젝트가 없어요.</p>}
+      {list && !shown.length && !error && <p className="svc-mut gh-empty">{t('bots.svcGl.noProjects')}</p>}
       {shown.length > 0 && (
-        <div className="gh-repos" role="group" aria-label="프로젝트">
+        <div className="gh-repos" role="group" aria-label={t('bots.svcGl.projects')}>
           {shown.map((p) => (
             <label key={p.path} className={`gh-repo${chosen.includes(p.path) ? ' on' : ''}`}>
               <input type="checkbox" checked={chosen.includes(p.path)} onChange={(e) => onChange(e.target.checked ? [...chosen, p.path] : chosen.filter((x) => x !== p.path))} />
-              <Icon.Branch size={13} /><code>{p.path}</code>{p.visibility === 'public' && <span className="svc-chip">공개</span>}
+              <Icon.Branch size={13} /><code>{p.path}</code>{p.visibility === 'public' && <span className="svc-chip">{t('bots.svcGh.public')}</span>}
             </label>
           ))}
         </div>
@@ -231,6 +238,7 @@ function ProjectPicker({ connId, chosen, onChange, exclude = [] }) {
 
 /** 아직 켜지 않은 봇의 GitLab 연결 흐름: 연결 고르기 → 프로젝트 → [연결] → (권한이 없으면) 손으로 만들기 */
 export function GitlabConnect({ bot, gl, preset = [], onToast, onDone, compact = false }) {
+  const { t } = useT();
   const conns = gl.data?.connections || [];
   const [connId, setConnId] = useState(null);
   const [chosen, setChosen] = useState(preset);
@@ -239,12 +247,12 @@ export function GitlabConnect({ bot, gl, preset = [], onToast, onDone, compact =
   const [error, setError] = useState('');
   const [busy, run] = useBusy();
   const cid = connId ?? conns.find((c) => ['ok', 'expiring'].includes(c.status))?.id ?? null;
-  if (!gl.data) return <p className="svc-mut">GitLab 연결을 확인하는 중</p>;
+  if (!gl.data) return <p className="svc-mut">{t('bots.svcGl.checkingConn')}</p>;
   const connect = () => run('on', async () => {
     setError('');
     try {
       const r = await window.room.api('PUT', `/api/svc-bots/${bot.id}/connectors/gitlab`, { connectionId: cid, scopes: chosen });
-      onToast(`GitLab 를 켰어요 · 프로젝트 ${chosen.length}개`);
+      onToast(t('bots.svcGl.on', { n: chosen.length }));
       if (r.setup?.manual) setManual(r.setup.manual);
       else onDone?.();
     } catch (e) { setError(e.message); }
@@ -252,29 +260,29 @@ export function GitlabConnect({ bot, gl, preset = [], onToast, onDone, compact =
   const step = !conns.length ? 0 : manual ? 2 : 1;
   return (
     <div className={`gh-flow${compact ? ' compact' : ''}`}>
-      <ol className="gh-steps" aria-label="연결 단계">
-        {['내 GitLab 연결', '프로젝트 선택', '웹훅'].map((t, i) => <li key={t} className={i < step ? 'done' : i === step ? 'now' : ''}><i aria-hidden="true">{i < step ? <Icon.Check size={10} /> : i + 1}</i>{t}</li>)}
+      <ol className="gh-steps" aria-label={t('bots.svcGh.stepsAria')}>
+        {[t('bots.svcGl.step1'), t('bots.svcGl.step2'), t('bots.svcGl.step3')].map((lb, i) => <li key={i} className={i < step ? 'done' : i === step ? 'now' : ''}><i aria-hidden="true">{i < step ? <Icon.Check size={10} /> : i + 1}</i>{lb}</li>)}
       </ol>
-      <div className="gh-how"><span className="svc-mut">부르는 법</span><code>/ohabout {bot.handle} 할 말</code><span className="svc-mut">또는</span><code>@{bot.handle}</code><span className="svc-mut">또는</span><code>라벨 ohabout:{bot.handle}</code></div>
+      <div className="gh-how"><span className="svc-mut">{t('bots.svcGh.howCall')}</span><code>/ohabout {bot.handle} {t('bots.svcGh.sayWhat')}</code><span className="svc-mut">{t('bots.svcGh.or')}</span><code>@{bot.handle}</code><span className="svc-mut">{t('bots.svcGh.or')}</span><code>{t('bots.svcGh.labelCode', { handle: bot.handle })}</code></div>
       {step === 0 && (
-        <div className="gh-line"><span>먼저 GitLab 주소와 토큰을 이어요. 한 번 이으면 다음 봇부터는 프로젝트만 선택해요.</span>
-          <button type="button" className="btn sm primary" disabled={!gl.data.usable} onClick={() => setAdding(true)}>GitLab 연결 더하기</button></div>
+        <div className="gh-line"><span>{t('bots.svcGl.connFirst')}</span>
+          <button type="button" className="btn sm primary" disabled={!gl.data.usable} onClick={() => setAdding(true)}>{t('bots.svcGl.addTitle')}</button></div>
       )}
       {step === 1 && (
         <>
-          {conns.length > 1 && <Select size="sm" value={String(cid ?? '')} onChange={(v) => setConnId(Number(v))} aria-label="GitLab 연결" options={conns.map((c) => ({ value: String(c.id), label: `${c.host} · ${c.tokenKind === 'personal' ? `@${c.user?.username}` : c.user?.name}` }))} />}
+          {conns.length > 1 && <Select size="sm" value={String(cid ?? '')} onChange={(v) => setConnId(Number(v))} aria-label={t('bots.svcGl.glConn')} options={conns.map((c) => ({ value: String(c.id), label: `${c.host} · ${c.tokenKind === 'personal' ? `@${c.user?.username}` : c.user?.name}` }))} />}
           <ProjectPicker connId={cid} chosen={chosen} onChange={setChosen} />
           <div className="gh-line">
-            <button type="button" className="link-btn" onClick={() => setAdding(true)}>다른 GitLab 연결 더하기</button>
+            <button type="button" className="link-btn" onClick={() => setAdding(true)}>{t('bots.svcGl.moreOther')}</button>
             <span className="grow" />
-            <BusyButton className="btn sm primary" busy={busy === 'on'} busyText="웹훅 만드는 중" disabled={!chosen.length || !cid || !!busy} onClick={connect}>연결</BusyButton>
+            <BusyButton className="btn sm primary" busy={busy === 'on'} busyText={t('bots.svcGl.makingHook')} disabled={!chosen.length || !cid || !!busy} onClick={connect}>{t('bots.svcGh.connect')}</BusyButton>
           </div>
         </>
       )}
       {step === 2 && (
         <>
           <ManualHook provider="gitlab" manual={manual} onToast={onToast} />
-          <div className="gh-line"><span className="grow" /><button type="button" className="btn sm primary" onClick={() => onDone?.()}>다 했어요</button></div>
+          <div className="gh-line"><span className="grow" /><button type="button" className="btn sm primary" onClick={() => onDone?.()}>{t('bots.svcGl.allDone')}</button></div>
         </>
       )}
       {error && <p className="svc-setup-error" role="alert">{error}</p>}
@@ -283,9 +291,10 @@ export function GitlabConnect({ bot, gl, preset = [], onToast, onDone, compact =
   );
 }
 
-const HOOK_LABEL = { ok: '웹훅 받는 중', manual: '손으로 웹훅 만들기 필요', failed: '웹훅을 만들지 못했어요', none: '웹훅 없음' };
+const HOOK_LABEL = tTable('bots.svcGl.hook', ['ok', 'manual', 'failed', 'none']);
 /** 봇 연결 탭 GitLab 카드 안: 프로젝트·웹훅 상태·빼기·더하기 */
 export function GitlabBotBody({ bot, k, glBot, onToast, onReload }) {
+  const { t } = useT();
   const d = glBot.data;
   const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState([]);
@@ -300,7 +309,7 @@ export function GitlabBotBody({ bot, k, glBot, onToast, onReload }) {
     } catch (e) { onToast(e.message, null, 'error'); }
   });
   const retry = (project) => run(`r:${project}`, async () => {
-    try { const r = await window.room.api('POST', `/api/svc-connect/gitlab/${k.connectionId}/hooks`, { project }); if (r.manual) setManual(r.manual); await glBot.load(); onToast(r.hook?.state === 'ok' ? `${project} 웹훅을 만들었어요.` : `${project} 웹훅을 아직 만들 수 없어요.`); } catch (e) { onToast(e.message, null, 'error'); }
+    try { const r = await window.room.api('POST', `/api/svc-connect/gitlab/${k.connectionId}/hooks`, { project }); if (r.manual) setManual(r.manual); await glBot.load(); onToast(t(r.hook?.state === 'ok' ? 'bots.svcGl.hookMade' : 'bots.svcGl.hookNot', { project })); } catch (e) { onToast(e.message, null, 'error'); }
   });
   const hooks = d?.hooks || [];
   const showManual = manual || d?.manual || null;
@@ -311,18 +320,18 @@ export function GitlabBotBody({ bot, k, glBot, onToast, onReload }) {
         return (
           <div key={s} className="svc-conn-row">
             <Icon.Branch size={13} /><code className="svc-scope">{s}</code>
-            <span className={`svc-mut${h.state === 'failed' ? ' bad' : h.state === 'manual' ? ' warn' : ''}`}>{HOOK_LABEL[h.state] || h.state}{h.state === 'ok' && h.lastEventAt ? ` · 마지막 이벤트 ${agoText(h.lastEventAt)}` : ''}</span>
+            <span className={`svc-mut${h.state === 'failed' ? ' bad' : h.state === 'manual' ? ' warn' : ''}`}>{HOOK_LABEL[h.state] || h.state}{h.state === 'ok' && h.lastEventAt ? ` · ${t('bots.svcGh.lastEvent', { ago: agoText(h.lastEventAt) })}` : ''}</span>
             <span className="grow" />
-            {['failed', 'manual'].includes(h.state) && <button type="button" className="btn sm text" disabled={!!busy} onClick={() => retry(s)}>다시</button>}
-            <button type="button" className="btn sm text" disabled={!!busy || scopes.length < 2} title={scopes.length < 2 ? '프로젝트가 하나뿐이면 [이 봇에서 빼기]로 연결을 빼요' : undefined}
-              onClick={() => save(scopes.filter((x) => x !== s), `${s} 를 이 봇에서 뺐어요. 다른 봇이 안 쓰면 웹훅도 지워요.`)}>빼기</button>
+            {['failed', 'manual'].includes(h.state) && <button type="button" className="btn sm text" disabled={!!busy} onClick={() => retry(s)}>{t('bots.svcGl.retry')}</button>}
+            <button type="button" className="btn sm text" disabled={!!busy || scopes.length < 2} title={scopes.length < 2 ? t('bots.svcGl.oneOnly') : undefined}
+              onClick={() => save(scopes.filter((x) => x !== s), t('bots.svcGl.removedProject', { project: s }))}>{t('bots.svcGh.remove')}</button>
           </div>
         );
       })}
       {!adding && (
         <div className="svc-conn-row">
-          <button type="button" className="btn sm" onClick={() => setAdding(true)}><Icon.Plus size={12} />프로젝트 더하기</button>
-          <small className="svc-mut">선택하면 서버가 그 프로젝트에 웹훅을 만들어요</small>
+          <button type="button" className="btn sm" onClick={() => setAdding(true)}><Icon.Plus size={12} />{t('bots.svcGl.addProject')}</button>
+          <small className="svc-mut">{t('bots.svcGl.addProjectHint')}</small>
         </div>
       )}
       {adding && (
@@ -330,13 +339,13 @@ export function GitlabBotBody({ bot, k, glBot, onToast, onReload }) {
           <ProjectPicker connId={k.connectionId} chosen={chosen} onChange={setChosen} exclude={scopes} />
           <div className="gh-line">
             <span className="grow" />
-            <button type="button" className="btn sm text" onClick={() => setAdding(false)}>취소</button>
-            <BusyButton className="btn sm primary" disabled={!chosen.length || !!busy} onClick={() => save([...scopes, ...chosen], `프로젝트 ${chosen.length}개를 더했어요.`)}>더하기</BusyButton>
+            <button type="button" className="btn sm text" onClick={() => setAdding(false)}>{t('bots.svcGh.cancel')}</button>
+            <BusyButton className="btn sm primary" disabled={!chosen.length || !!busy} onClick={() => save([...scopes, ...chosen], t('bots.svcGl.addedProjects', { n: chosen.length }))}>{t('bots.svcGh.add')}</BusyButton>
           </div>
         </div>
       )}
       <ManualHook provider="gitlab" manual={showManual} onToast={onToast} />
-      {d && !d.linked && (d.connections || []).find((c) => c.id === k.connectionId)?.tokenKind !== 'personal' && <div className="svc-conn-band warn"><Icon.Info size={13} /><span>GitLab 계정을 이어야 내 답글·MR 을 거를 수 있어요. 설정 › 연결에서 [계정 잇기]를 눌러 주세요.</span></div>}
+      {d && !d.linked && (d.connections || []).find((c) => c.id === k.connectionId)?.tokenKind !== 'personal' && <div className="svc-conn-band warn"><Icon.Info size={13} /><span>{t('bots.svcGl.linkHint')}</span></div>}
     </div>
   );
 }
@@ -344,5 +353,5 @@ export function GitlabBotBody({ bot, k, glBot, onToast, onReload }) {
 /** GitLab 카드 요약 줄(목업 07): "gitlab.example.com · 프로젝트 2 · 봇 사용자 ohabout · CI 지킴이" */
 export function gitlabSub(k, d) {
   const c = (d?.connections || []).find((x) => x.id === k.connectionId);
-  return [c?.host || k.connection?.label, `프로젝트 ${(k.scopes || []).length}`, c ? (c.tokenKind === 'personal' ? `내 이름 @${c.user?.username}` : `봇 사용자 ${c.user?.name}`) : '', c?.expiresAt ? `토큰 ${shortWhen(c.expiresAt)}까지` : ''].filter(Boolean).join(' · ');
+  return [c?.host || k.connection?.label, tNow('bots.svcGl.projectsN', { n: (k.scopes || []).length }), c ? (c.tokenKind === 'personal' ? tNow('bots.svcGl.myName', { name: c.user?.username }) : tNow('bots.svcGl.botUser', { name: c.user?.name })) : '', c?.expiresAt ? tNow('bots.svcGl.tokenUntil', { when: shortWhen(c.expiresAt) }) : ''].filter(Boolean).join(' · ');
 }
