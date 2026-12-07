@@ -3,6 +3,7 @@ import { splitUrlTail } from './externalLink.js';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isChatPlatform, platformName } from '../../electron/agentPlatforms.mjs';
 import { withJosa } from '../../core/botName.mjs';
 import { josa as roomJosa, latinFinal } from '../../core/roomTerms.mjs';
+import { getLocale, t } from '../../core/i18n/index.mjs';
 
 export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타'];
 
@@ -30,7 +31,18 @@ export const aiChoices = (check) => CHAT_PLATFORM_IDS.filter((id) => check?.[id]
 export const supportsAgentWork = (ai) => isChatPlatform(ai);
 export const MAX_QUESTION_TARGETS = 10;
 export const MSG_LIMIT = 20000; // 메시지 한 건의 글자 수 한도(서버와 같은 값)
-export const num = (n) => Number(n || 0).toLocaleString('ko-KR');
+// 로케일은 부를 때마다 읽어요(언어를 바꾸면 곧바로 따라가게). 한국어 쪽은 예전 손코드 그대로, 영어 쪽은 Intl(en-US).
+const isEn = () => getLocale() === 'en';
+export const num = (n) => Number(n || 0).toLocaleString(isEn() ? 'en-US' : 'ko-KR');
+
+// 이름 정렬 비교: 현재 로케일의 Intl.Collator(로케일·옵션별로 하나씩만 만듭니다). opts 는 { numeric, sensitivity } 같은 Intl.Collator 옵션.
+const collators = new Map();
+export function compareNames(a, b, opts) {
+  const key = `${getLocale()}|${opts ? JSON.stringify(opts) : ''}`;
+  let c = collators.get(key);
+  if (!c) { c = new Intl.Collator(getLocale(), opts); collators.set(key, c); }
+  return c.compare(a, b);
+}
 
 // 같은 이름을 쓰는 사람이 둘 이상이면 메일 앞부분으로 구분해 보여 줍니다(이름만으로는 누구인지 알 수 없으므로).
 // people: 이름(name)이 든 목록. 같은 사람이 두 번 들어 있어도 되게 번호(userId 또는 id)로 한 번만 셉니다.
@@ -91,32 +103,50 @@ export { subjectJosa } from '../../core/i18n/josa.mjs';
 const pad = (n) => String(n).padStart(2, '0');
 export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 
+// 영어 날짜·시각은 Intl(en-US)로 만들어요. 최신 ICU 가 AM/PM 앞에 넣는 좁은 공백(U+202F)은 보통 공백으로 바꿔요.
+const enFormats = new Map();
+function enFormat(opts, d) {
+  const key = JSON.stringify(opts);
+  let f = enFormats.get(key);
+  if (!f) { f = new Intl.DateTimeFormat('en-US', opts); enFormats.set(key, f); }
+  return f.format(d).replace(/\u202f/g, ' ');
+}
+const EN_CLOCK = { hour: 'numeric', minute: '2-digit' };
+const EN_MONTH_DAY = { month: 'short', day: 'numeric' };
+const EN_MONTH_DAY_YEAR = { month: 'short', day: 'numeric', year: 'numeric' };
+const EN_LONG_DAY = { weekday: 'long', month: 'long', day: 'numeric' };
+const EN_LONG_DAY_YEAR = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' };
+const sameYear = (d) => d.getFullYear() === new Date().getFullYear();
+// 한국어 '11월 21일'·'2025년 11월 9일' 조각(시각 문구는 time 사전에서 읽어요).
+const koMonthDay = (d) => t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
+const koYear = (d) => `${t('time.year', { y: d.getFullYear() })} `;
+
 // 지운 메시지 자리의 문구: 내가 지웠으면 "내가", 아니면 지운 사람 이름. 시각이 있으면 붙입니다.
 export function deletedLine(authorName, mine, when) {
-  return `${mine ? '내가' : `${authorName} 님이`} 삭제한 메시지예요.${when ? ` · ${when}` : ''}`;
+  return `${mine ? t('time.deletedMine') : t('time.deletedBy', { name: authorName })}${when ? ` · ${when}` : ''}`;
 }
 
 export function clock(iso) {
   if (!iso) return '';
   const d = new Date(iso);
+  if (isEn()) return Number.isNaN(d.getTime()) ? '' : enFormat(EN_CLOCK, d);
   const h = d.getHours();
-  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`;
+  return `${h < 12 ? t('time.am') : t('time.pm')} ${h % 12 || 12}:${pad(d.getMinutes())}`;
 }
 
 function dayDiff(iso) {
   const d = new Date(iso);
-  const t = new Date();
-  return Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  const n = new Date();
+  return Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
 }
 
-const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 export function dayLabel(iso) {
   const d = new Date(iso);
   const diff = dayDiff(iso);
-  if (diff === 0) return '오늘';
-  if (diff === 1) return '어제';
-  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}년 `;
-  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일`;
+  if (diff === 0) return t('common.today');
+  if (diff === 1) return t('common.yesterday');
+  if (isEn()) return enFormat(sameYear(d) ? EN_LONG_DAY : EN_LONG_DAY_YEAR, d);
+  return `${sameYear(d) ? '' : koYear(d)}${koMonthDay(d)} ${t(`time.weekday.${d.getDay()}`)}`;
 }
 
 // 목록에 쓰는 짧은 시각
@@ -125,33 +155,38 @@ export function shortWhen(iso) {
   const d = new Date(iso);
   const diff = dayDiff(iso);
   if (diff === 0) return clock(iso);
-  if (diff === 1) return '어제';
-  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  if (diff === 1) return t('common.yesterday');
+  return isEn() ? enFormat(EN_MONTH_DAY, d) : koMonthDay(d);
 }
 
-// 날짜와 시각을 함께: "오늘 오후 3:20", "어제 오전 9:05", "11월 9일 오후 3:20"
+// 날짜와 시각을 함께: "오늘 오후 3:20", "어제 오전 9:05", "11월 9일 오후 3:20" (영어: "Today 3:20 PM", "Nov 9, 3:20 PM")
 export function whenText(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   const diff = dayDiff(iso);
-  if (diff === 0) return `오늘 ${clock(iso)}`;
-  if (diff === 1) return `어제 ${clock(iso)}`;
-  if (diff === -1) return `내일 ${clock(iso)}`;
-  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}년 `;
-  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 ${clock(iso)}`;
+  if (diff === 0) return `${t('common.today')} ${clock(iso)}`;
+  if (diff === 1) return `${t('common.yesterday')} ${clock(iso)}`;
+  if (diff === -1) return `${t('common.tomorrow')} ${clock(iso)}`;
+  if (isEn()) return `${enFormat(sameYear(d) ? EN_MONTH_DAY : EN_MONTH_DAY_YEAR, d)}, ${clock(iso)}`;
+  return `${sameYear(d) ? '' : koYear(d)}${koMonthDay(d)} ${clock(iso)}`;
 }
 
 // 정해진 날짜(릴리스 날짜·말풍선의 정확한 시각): "11월 21일", 올해가 아니면 "2025년 11월 9일".
 // time 이면 시각을 붙이고(초 없음, clock 모양), full 이면 늘 연도와 요일까지: "2026년 11월 21일 토요일 오후 3:20".
+// 영어는 "Nov 21" · "Nov 9, 2025" · "Saturday, November 21, 2026 3:20 PM".
 // 'YYYY-MM-DD' 는 그 날짜 그대로(현지 자정) 읽습니다.
 export function dateText(value, { time = false, full = false } = {}) {
   if (!value) return '';
   const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   const d = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  const year = full || d.getFullYear() !== new Date().getFullYear() ? `${d.getFullYear()}년 ` : '';
-  const week = full ? ` ${WEEK[d.getDay()]}요일` : '';
-  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일${week}${time ? ` ${clock(d)}` : ''}`;
+  if (isEn()) {
+    const day = enFormat(full ? EN_LONG_DAY_YEAR : sameYear(d) ? EN_MONTH_DAY : EN_MONTH_DAY_YEAR, d);
+    return `${day}${time ? ` ${clock(d)}` : ''}`;
+  }
+  const year = full || !sameYear(d) ? koYear(d) : '';
+  const week = full ? ` ${t(`time.weekday.${d.getDay()}`)}` : '';
+  return `${year}${koMonthDay(d)}${week}${time ? ` ${clock(d)}` : ''}`;
 }
 
 export const initial = (name) => Array.from(String(name || '?').trim())[0] || '?';

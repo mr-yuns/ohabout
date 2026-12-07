@@ -1,4 +1,5 @@
 // 사람 목록(왼쪽 두 번째 칸)과 이름·아바타 누르기 규칙의 순수 함수. 시험: test/people.test.mjs
+import { compareNames } from './format.js';
 
 /** 한 번 누르기와 두 번 누르기를 가르는 시간(ms): 이 안에 한 번 더 누르면 두 번 누르기입니다. */
 export const CLICK_GAP = 220;
@@ -24,11 +25,9 @@ export function createClickGate({ onSingle, onDouble, gap = CLICK_GAP, setT = se
   };
 }
 
-const collator = new Intl.Collator('ko');
-
 /** 사람 순서: 나 먼저, 나머지는 가나다순 */
 export function sortPeople(users, meId) {
-  return [...(users || [])].sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : collator.compare(a.name || '', b.name || '')));
+  return [...(users || [])].sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : compareNames(a.name || '', b.name || '')));
 }
 
 /** 이름·직함·메일에 검색어(대소문자 무시)가 들어 있는 사람만. 검색어가 비면 모두. */
