@@ -233,14 +233,14 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   const ShareBox = channel?.ShareBox;
 
   // 복사·공유·할 일로 추가에 쓰는 답 글: 투표·사다리 블록은 JSON 대신 "[투표 제안]" 같은 짧은 표시로(core/activityRequest.mjs).
-  const plainAnswer = activityPlainText(e.text || '');
+  const plainAnswer = activityPlainText(e.text || '', t);
   function sharePersonal() {
     const content = reply.current?.querySelector(':scope > .ai-text');
     const selection = window.getSelection();
     const excerpt = content && selection && !selection.isCollapsed && content.contains(selection.anchorNode) && content.contains(selection.focusNode)
       ? selection.toString().trim() : '';
     // 공유 창에 넣는 글에는 투표·사다리 블록(JSON)을 빼고 넣습니다(대화에 그대로 올라가지 않게).
-    openShare({ scope: api.key, turnRef: e.rewind?.ref || e.turnRef, original: e.text, initial: excerpt ? activityPlainText(excerpt) : plainAnswer });
+    openShare({ scope: api.key, turnRef: e.rewind?.ref || e.turnRef, original: e.text, initial: excerpt ? activityPlainText(excerpt, t) : plainAnswer });
   }
   const activityDraft = !e.rewound && e.type === 'ai' ? parseActivityDraft(e.text) : null;
   // 모두 정해진(ready) 제안은 메인 프로세스가 채널에 바로 올리고 결과를 기록에 남깁니다(orchestrator.postReadyActivity).

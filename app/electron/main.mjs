@@ -2007,7 +2007,7 @@ function handle(channel, fn, { sender = false, terminal = false } = {}) {
       }
       return { ok: true, data: await (sender ? fn(e, ...args) : fn(...args)) };
     } catch (e) {
-      return { ok: false, error: { code: e.code || 'error', message: e.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(e.detail ? { detail: e.detail } : {}) } };
+      return { ok: false, error: { code: e.code || 'error', message: e.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(e.detail ? { detail: e.detail } : {}), ...(e.key ? { key: e.key, ...(e.params ? { params: e.params } : {}) } : {}) } };
     }
   });
 }

@@ -206,7 +206,7 @@ function focusAfterDelete(home, id) {
   (next?.querySelector('.msg-actions button') || home.querySelector('.composer-input'))?.focus({ preventScroll: true });
 }
 // 인용 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로 보입니다(core/activityRequest.mjs).
-const snippet = (text, n = 80) => activityPlainText(String(text || '')).replace(/\*\*|`/g, '').replace(/\s+/g, ' ').slice(0, n);
+const snippet = (text, t, n = 80) => activityPlainText(String(text || ''), t).replace(/\*\*|`/g, '').replace(/\s+/g, ' ').slice(0, n);
 
 export function EventLine({ icon, children, id, flash, onContextMenu }) {
   return (
@@ -229,7 +229,7 @@ function Quote({ target, label, onJump, reply, by, compact = false, members = nu
   return (
     <button className="quote" onClick={() => onJump(target.id)}>
       <span className="quote-who">{label || (reply ? t('chat.msg.replyTo', { name: authorLabel(target, members) }) : authorLabel(target, members))}<SourceEdited source={target} reply={by} /></span>
-      <span className="quote-text">{target.deleted ? t('chat.msg.deleted') : lockedText(target) || snippet(messageText(target, t))}</span>
+      <span className="quote-text">{target.deleted ? t('chat.msg.deleted') : lockedText(target) || snippet(messageText(target, t), t)}</span>
     </button>
   );
 }
@@ -289,7 +289,7 @@ function ReplySource({ id, roomId, ctx, reply = false, by }) {
     return (
       <BusyButton className="quote" onClick={open}>
         <span className="quote-who">{t('chat.msg.replyTo', { name: authorLabel(source, ctx.members) })}<SourceEdited source={source} reply={by} /></span>
-        <span className="quote-text">{lockedText(source) || snippet(messageText(source, t))}</span>
+        <span className="quote-text">{lockedText(source) || snippet(messageText(source, t), t)}</span>
       </BusyButton>
     );
   }
@@ -432,7 +432,7 @@ function DecisionCard({ m, ctx, flash }) {
   }
 
   const preview = picked ? reviewedAnswer : directAnswer;
-  const displayTitle = (d ? d.title : preview && !preview.deleted && !preview.locked && activityPlainText(preview.body || '').split('\n')[0].slice(0, 60)) || m.meta?.title || m.body;
+  const displayTitle = (d ? d.title : preview && !preview.deleted && !preview.locked && activityPlainText(preview.body || '', t).split('\n')[0].slice(0, 60)) || m.meta?.title || m.body;
 
   async function pickOutcome(outcome) {
     if (m.meta?.direct) {
@@ -850,7 +850,7 @@ function Body({ m, names, me, onMention, includeAll, aside, top }) {
     <div ref={box} className={`msg-clip${long && !open ? ' clipped' : ''}`}>
       {top}
       <Markdown text={text} names={names} me={me} onMention={onMention} includeAll={includeAll} className={`msg-body${m.meta?.error ? ' error' : ''}`} />
-      {unreadable && <p className="msg-status warn"><Icon.Info size={13} /><span>{ACTIVITY_UNREADABLE_NOTE}</span></p>}
+      {unreadable && <p className="msg-status warn"><Icon.Info size={13} /><span>{t('core.activity.unreadableNote')}</span></p>}
     </div>
   );
   return (
@@ -1140,7 +1140,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const bookmarked = !!ctx.bookmarkRefs?.some((ref) => ref.roomId === bookmarkRoomId && ref.messageId === m.id && (ref.threadId || null) === bookmarkThreadId);
   const reminder = reminderOf(ctx.reminderRefs, bookmarkRoomId, m);
 
-  const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : messageText(m, t)); // 보이는 글 그대로(번역 칸·게임 줄은 보는 사람 언어)
+  const copy = () => runCopy(activityPreview ? activityPlainText(m.body, t) : messageText(m, t)); // 보이는 글 그대로(번역 칸·게임 줄은 보는 사람 언어)
   // 동작 단추의 읽히는 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 글쓴이·시각을 붙입니다(보이는 말풍선은 짧은 이름 그대로).
   const who = t('chat.msg.msgOf', { author: svcBot ? t('chat.msg.svcBotName', { name: svcBot.name }) : authorLabel(m, members), time: clock(m.createdAt) });
   const aiTargets = m.meta?.aiMentions?.length ? members.filter(member => m.meta.aiMentions.includes(member.userId)) : [];

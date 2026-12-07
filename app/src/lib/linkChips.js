@@ -29,7 +29,7 @@ export function addLinks(chips, text, max = LINKS_MAX) {
   const bad = [];
   let problem = '';
   for (const token of splitLinks(text)) {
-    const { value, problem: why } = cleanLink(token);
+    const { value, problem: why } = cleanLink(token, t);
     if (why) { bad.push(token); problem = problem || why; continue; }
     if (!value || next.includes(value)) continue;
     if (next.length >= max) { problem = problem || linksFull(); continue; } // 상한을 넘는 주소는 넣지 않고 알림
@@ -73,6 +73,6 @@ export function editChip(chips, index, draft = '') {
 /** 입력칸 아래에 보일 글: 쓰던 글자가 틀렸으면 그 까닭(주소 기준), 카드가 다 찼으면 안내. */
 export function draftProblem(draft) {
   const tokens = splitLinks(draft);
-  for (const t of tokens) { const { problem } = cleanLink(t); if (problem) return problem; }
+  for (const token of tokens) { const { problem } = cleanLink(token, t); if (problem) return problem; }
   return '';
 }

@@ -10,7 +10,7 @@ import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
 import { roomScope } from './aiState.js';
 import { shortAiName } from '../../../app/electron/agentPlatforms.mjs';
 import { aiCheckLabel, aiLabelOf, fileSize } from '@app/lib/format.js';
-import { SWITCH_TEXT } from '@core/workspaceSwitch.mjs';
+import { switchText } from '@core/workspaceSwitch.mjs';
 import { WS_ROOM_TEXT, WS_TEXT, headNotes, openButtons, openHint, openedText } from '@core/workspaceText.mjs';
 import { isDirect, roomKind, roomKindName } from '@core/roomTerms.mjs';
 import { FLOW_START_TEXT, flowStartButtons, flowStartRow, memoryNoticeOf, sharedNoticeOf } from '@core/flowStart.mjs';
@@ -57,10 +57,11 @@ export function WorkspaceChips({ ws, remote = null, roomId = null, toast = null,
  */
 function PlatformChip({ ws, remote, roomId, toast, onWs }) {
   const { t } = useT();
+  const SW = switchText(t);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const name = platformName(ws.platform);
-  const blocked = ws.switchBusy || (ws.state === 'working' ? SWITCH_TEXT.busy : '');
+  const blocked = ws.switchBusy || (ws.state === 'working' ? SW.busy : '');
   const pick = async (id) => {
     if (busy || id === ws.platform) return;
     setBusy(true);
@@ -69,7 +70,7 @@ function PlatformChip({ ws, remote, roomId, toast, onWs }) {
       if (r?.workspace) onWs?.(r.workspace);
       setOpen(false);
     } catch (e) {
-      toast?.(e?.code === 'bad_op' ? SWITCH_TEXT.oldMac : errorText(e) || SWITCH_TEXT.failed, 'bad');
+      toast?.(e?.code === 'bad_op' ? SW.oldMac : { ws_busy: SW.busy, ws_elsewhere: SW.elsewhere, switch_failed: SW.failed }[e?.code] || errorText(e) || SW.failed, 'bad'); // 코드가 있는 전환 오류는 보는 사람의 언어로
     } finally {
       setBusy(false);
     }
@@ -79,8 +80,8 @@ function PlatformChip({ ws, remote, roomId, toast, onWs }) {
       <button type="button" className="ws-chip ws-chip-pick" aria-haspopup="dialog" aria-label={`${WS_TEXT.platformChip} ${name}`} onClick={() => { haptic('select'); setOpen(true); }}>
         <span className="ws-chip-text">{name}</span><Icon.Down size={10} />
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={SWITCH_TEXT.pickLabel}>
-        <Section footer={blocked || SWITCH_TEXT.pickHelp}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={SW.pickLabel}>
+        <Section footer={blocked || SW.pickHelp}>
           {ws.platforms.map((p) => {
             const label = aiLabelOf(p.id) || p.name; // Mac 고르기 줄(AiRows)과 같은 이름
             const s = aiCheckLabel(p, label);

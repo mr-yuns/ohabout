@@ -26,7 +26,7 @@ export function LadderDialog({ roomId, dm = null, members, me, draft, post, clie
   const results = rows.map((r) => r.result);
   const set = (i, key, v) => setRows((list) => list.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
   async function save() {
-    const problem = ladderProblem({ title, players, results }, { needRungs: false, fresh: true });
+    const problem = ladderProblem({ title, players, results }, { needRungs: false, fresh: true }, t);
     if (problem) { setError(problem); return; }
     setBusy(true);
     setError('');

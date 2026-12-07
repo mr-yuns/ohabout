@@ -58,7 +58,7 @@ export function Quotes({ quotes, people = null }) {
           {quotes.map((q, i) => (
             <li key={i} className="quote">
               <span className="quote-who">{svcNameOf(q) || (q.ai ? botAuthorName(q.author, people?.get(q.authorId)) : q.author)}</span>
-              <span className="quote-text">{activityPlainText(q.text)}</span>
+              <span className="quote-text">{activityPlainText(q.text, t)}</span>
             </li>
           ))}
         </ul>

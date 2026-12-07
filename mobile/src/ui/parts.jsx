@@ -25,7 +25,8 @@ export const Icon = {
 };
 
 export { haptic };
-export const errorText = (e) => (e && typeof e.message === 'string' && e.message) || tCore('mobile.message.tryLater');
+// 코어가 열쇠(key·params)를 실어 던진 오류는 보는 사람의 언어로 풀어요(message 는 한국어 원문).
+export const errorText = (e) => (e?.key && tCore.has(e.key) ? tCore(e.key, e.params) : e && typeof e.message === 'string' && e.message) || tCore('mobile.message.tryLater');
 
 /** 화면 어디서나 폰 다리(room)를 꺼내 씁니다(아바타 사진 받기 등). */
 export const RoomContext = createContext(null);

@@ -30,7 +30,7 @@ export function PollDialog({ roomId, dm = null, draft, post, clientId, onPosted,
   const setOption = (i, v) => setOptions((list) => list.map((o, j) => (j === i ? v : o)));
   async function save() {
     if (deadlineOn && !closesAt) { setError(t('chat.poll.deadlineFuture')); return; }
-    const problem = pollProblem(poll, { fresh: true });
+    const problem = pollProblem(poll, { fresh: true }, t);
     if (problem) { setError(problem); return; }
     setBusy(true);
     setError('');
