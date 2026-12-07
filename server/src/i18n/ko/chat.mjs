@@ -567,4 +567,13 @@ export default {
     more: ' 뒤에 {n}건이 더 있어요.',
     aria: '선택 질문',
   },
+  report: {
+    message: '메시지 신고',
+    user: '사용자 신고',
+    received: '신고 #{id}을 접수했어요. 설정에서 상태를 확인할 수 있어요.',
+  },
+  form: {
+    aria: '입력 요청',
+    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + jo(p.ai, '이', '가') : '작업 공간이'} 사용하는 도구가 물어요.`,
+  },
 };

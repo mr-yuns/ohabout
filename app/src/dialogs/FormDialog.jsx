@@ -2,10 +2,10 @@ import React from 'react';
 import { BusyButton, Icon, Modal, Select } from '../ui.jsx';
 import { aiLabelOf } from '../lib/format.js';
 import { approvalSubject } from '../lib/aiParts.js';
-import { withJosa } from '../../core/botName.mjs';
 import { sentenceLines } from '../lib/lines.js';
 import { usePromptAnswer } from '../lib/usePromptAnswer.js';
 import { usePromptDraft } from '../lib/promptDraft.js';
+import { useT } from '../lib/i18n.jsx';
 
 /**
  * MCP 서버의 입력 요청 폼(#19, MCP elicitation): 승인 카드와 같은 자리·모양의 작은 폼. 칸은 메인이 요청 스키마로 만든 것(글·숫자·불리언·선택)이고,
@@ -14,6 +14,7 @@ import { usePromptDraft } from '../lib/promptDraft.js';
 // onDismiss: 창만 닫기(Esc·×·바깥 누르기). 요청은 내 AI 칸의 같은 카드에 남습니다. 쓴 값이 있으면 닫기 전에 묻습니다(ui.jsx 의 Modal).
 // onDismiss 가 없으면 닫기가 곧 거절이라, 바깥을 눌러도 닫히지 않고 창이 살짝 흔들립니다(lockOutside="strict").
 export function FormCard({ req, modal = false, more = 0, onDismiss }) {
+  const { t } = useT();
   const fields = Array.isArray(req?.fields) ? req.fields : [];
   // 창과 내 AI 칸의 카드가 같은 값을 씁니다(창을 닫아도 카드에 남음, lib/promptDraft.js).
   const [vals, setVals, initial] = usePromptDraft(req.id, 'vals', () => Object.fromEntries(fields.map((f) => [f.key, f.type === 'multi' ? (f.default || []) : f.type === 'boolean' ? f.default === true : f.default ?? ''])));
@@ -42,22 +43,22 @@ export function FormCard({ req, modal = false, more = 0, onDismiss }) {
     return <div key={f.key} className="ai-form-row">{head}<input id={id} className="input" type={number ? 'number' : f.format === 'email' ? 'email' : 'text'} step={f.type === 'integer' ? 1 : undefined} min={f.min} max={f.max} value={vals[f.key]} onChange={(e) => set(f.key, e.target.value)} />{desc}</div>;
   };
   const card = (
-    <div className="ai-approval ai-form pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label="입력 요청">
-      <div className="ai-approval-head"><Icon.Question size={16} /><b>입력을 기다려요</b></div>
+    <div className="ai-approval ai-form pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={t('chat.form.aria')}>
+      <div className="ai-approval-head"><Icon.Question size={16} /><b>{t('chat.turn.wait.form')}</b></div>
       <p className="ai-approval-sum">{req.server || 'MCP'}{req.summary ? ` · ${req.summary}` : ''}</p>
       {req.message && <p className="ai-form-msg selectable">{sentenceLines(req.message)}</p>}
       {fields.length > 0 && <div className="ai-form-fields">{fields.map(input)}</div>}
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
       <div className="ai-approval-foot">
         <span className="grow" />
-        <BusyButton className="btn sm danger" disabled={busy} onClick={() => answer(false)}>거절</BusyButton>
-        <BusyButton className="btn sm primary" disabled={busy} onClick={() => answer(true)}>보내기</BusyButton>
+        <BusyButton className="btn sm danger" disabled={busy} onClick={() => answer(false)}>{t('chat.approval.decline')}</BusyButton>
+        <BusyButton className="btn sm primary" disabled={busy} onClick={() => answer(true)}>{t('composer.send')}</BusyButton>
       </div>
     </div>
   );
   if (!modal) return card;
   return (
-    <Modal title={`${approvalSubject(req)} 입력을 기다려요`} desc={`‘${req.roomTitle}’에서 ${aiLabelOf(req.ai) ? withJosa(aiLabelOf(req.ai), '이가') : '작업 공간이'} 사용하는 도구가 물어요.${more > 0 ? ` 뒤에 ${more}건이 더 있어요.` : ''}`} lockOutside={onDismiss ? true : 'strict'} lockEscape={changed} onClose={onDismiss || (() => answer(false))}>
+    <Modal title={t('chat.turn.aiWait', { subject: approvalSubject(req), what: t('chat.turn.wait.form') })} desc={t('chat.form.desc', { room: req.roomTitle, ai: aiLabelOf(req.ai) || '' }) + (more > 0 ? t('chat.choice.more', { n: more }) : '')} lockOutside={onDismiss ? true : 'strict'} lockEscape={changed} onClose={onDismiss || (() => answer(false))}>
       {card}
     </Modal>
   );

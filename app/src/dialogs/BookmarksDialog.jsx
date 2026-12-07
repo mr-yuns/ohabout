@@ -7,6 +7,7 @@ import { useT } from '../lib/i18n.jsx';
 // 지워졌거나 지금 읽을 수 없는 글(나간 방·열쇠 없음·이 Mac 에 없음)은 열 수 없고 해제만 할 수 있습니다.
 export default function BookmarksDialog({ onClose, onOpen, onToast }) {
   const { t } = useT();
+  const removeLabel = t('chat.bookmarks.remove');
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
   const mounted = useRef(true);
@@ -20,8 +21,8 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
     const rows = listRef.current?.querySelectorAll('.bookmark-row') || [];
     const row = rows[Math.min(at.index, rows.length - 1)];
     // 줄이 하나도 남지 않으면 창으로 옮깁니다(포커스가 창 밖으로 사라지지 않게).
-    (row?.querySelector(`[aria-label="${t('chat.bookmarks.remove')}"]`) || at.dialog)?.focus();
-  }, [items, t]);
+    (row?.querySelector(`[aria-label="${removeLabel}"]`) || at.dialog)?.focus();
+  }, [items, removeLabel]);
 
   const load = useCallback(() => {
     const seq = ++loadSeq.current;

@@ -562,4 +562,13 @@ export default {
     more: (p, h) => ` ${h.plural(p.n, { one: '# more is', other: '# more are' })} waiting.`,
     aria: 'Question',
   },
+  report: {
+    message: 'Report message',
+    user: 'Report user',
+    received: 'Report #{id} received. You can check its status in Settings.',
+  },
+  form: {
+    aria: 'Input request',
+    desc: (p) => `In "${p.room}", a tool used by ${p.ai || 'the work area'} is asking.`,
+  },
 };
