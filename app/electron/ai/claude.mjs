@@ -1264,6 +1264,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     else if (!foreign) {
       const detail = Array.isArray(msg.errors) && msg.errors.length ? ` ${String(msg.errors[0]).slice(0, 200)}` : '';
       const err = ownError(t('agents.claude.unfinished', { subtype: msg.subtype, detail }));
+      if (detail) err.providerMessage = detail.trim(); // 공급자가 준 원문: friendlyAiError 가 이것으로 한도·로그인·연결 안내를 고릅니다.
       err.noOutput = !st.lastAssistant; // 아무 답도 못 쓰고 끝났는지(기록용). 새 세션으로 다시 하는 것은 세션이 없을 때만입니다(sessionMissing).
       throw err;
     }

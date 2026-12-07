@@ -246,3 +246,29 @@ test('m2: 한도 오류를 두 번 분류해도 같은 답이고 원래 code 는
   assert.equal(e.kind, 'codex_turn');
   assert.match(a, /사용 한도/);
 });
+
+test('I3: Claude 가 끝내지 못함(공급자 원문 포함)도 한도·로그인·연결·모델 안내로 분류되고 ai_limit 이 붙어요', () => {
+  const mk = (detail) => ownError(t('agents.claude.unfinished', { subtype: 'error_during_execution', detail: ` ${detail}` }), { providerMessage: detail });
+  const cases = [
+    ['API Error: 429 {"type":"rate_limit_error","message":"You hit your session limit, resets 3pm"}', /사용 한도에 걸렸어요\. 오후 3:00 이후/],
+    ['API Error: 401 authentication_error', /로그인이 필요해요/],
+    ['API Error: 529 overloaded_error', /연결하지 못했어요/],
+    ['model_not_found: claude-x', /이 모델을 사용할 수 없어요/],
+  ];
+  for (const l of ['ko', 'en']) {
+    setLocale(l);
+    for (const [detail, re] of cases) {
+      const e = mk(detail);
+      assert.match(friendlyAiError(e, 'claude'), re, `${l}: ${detail}`);
+    }
+    const e = mk(cases[0][0]);
+    friendlyAiError(e, 'claude');
+    assert.equal(e.code, 'ai_limit');
+    assert.ok(e.resetAt > 0);
+  }
+  setLocale('ko');
+  assert.equal(friendlyAiError(mk('API Error: 429 rate_limit_error'), 'claude'), 'Claude 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.');
+  // 원문이 분류에 걸리지 않으면 앱 문장이 그대로
+  const plain = mk('something odd');
+  assert.equal(friendlyAiError(plain, 'claude'), plain.message.trim());
+});

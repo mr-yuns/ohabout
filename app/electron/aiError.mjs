@@ -23,10 +23,11 @@ export function friendlyAiError(e, ai) {
   if (e?.friendly) return message;
   // stderr에는 다른 세션의 경고도 남습니다. 이 차례에서 받은 공급자 오류만 분류합니다.
   // code 가 ai_limit 로 덮이기 전의 원래 code 는 kind 에 남아, 같은 오류를 다시 분류해도 같은 답이 나옵니다.
-  const turnFailed = (e?.code === 'codex_turn' || e?.kind === 'codex_turn') && e.providerMessage;
-  // 앱이 직접 쓴 오류(설치 안내용 missing 과 공급자 오류를 담은 codex_turn 제외)는 글에 어떤 낱말이 있든 그대로 보여 줍니다.
-  if (e?.own && !turnFailed && e.code !== 'missing' && message.trim()) return message.replace(/\s+/g, ' ').trim().slice(0, 300);
-  const raw = turnFailed ? e.providerMessage : message;
+  // 공급자가 준 원문(providerMessage)이 있으면 앱 문장이 아니라 그 원문으로 분류합니다(Codex 차례 실패, Claude 끝내지 못함).
+  const provider = (e?.code === 'codex_turn' || e?.kind === 'codex_turn' || e?.own) && e.providerMessage ? String(e.providerMessage) : '';
+  // 앱이 직접 쓴 오류(설치 안내용 missing 과 공급자 원문을 담은 것 제외)는 글에 어떤 낱말이 있든 그대로 보여 줍니다.
+  if (e?.own && !provider && e.code !== 'missing' && message.trim()) return message.replace(/\s+/g, ' ').trim().slice(0, 300);
+  const raw = provider || message;
   if (/model_not_found|unsupported_model|\bmodel\b[^\n]{0,160}\b(?:not supported|unsupported|not available|not found|does not exist)\b/i.test(raw)) {
     return `${name}에서 이 모델을 사용할 수 없어요. 모델 메뉴에서 다시 선택해 주세요.`;
   }
