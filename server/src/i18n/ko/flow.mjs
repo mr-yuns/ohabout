@@ -176,4 +176,15 @@ export default {
     nameRequired: '채널 이름을 입력해 주세요.',
     guideTooLong: '봇 지침은 {max}자까지 넣을 수 있어요.',
   },
+  bar: {
+    region: '진행 줄',
+    titleOpen: '옆 칸 닫기 · {aria}',
+    titleClosed: '진행 단계 보기 · {aria}',
+    ariaOpen: '옆 칸 닫기. {aria}',
+    ariaClosed: '진행 단계 보기. {aria}',
+  },
+  start: {
+    title: '「{title}」',
+    titleMore: '「{title}」 외 {more}개',
+  },
 };

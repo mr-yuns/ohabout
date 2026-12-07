@@ -21,5 +21,6 @@ import ai from './ai.mjs';
 import flow from './flow.mjs';
 import report from './report.mjs';
 import session from './session.mjs';
+import agent from './agent.mjs';
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent };

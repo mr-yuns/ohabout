@@ -176,4 +176,15 @@ export default {
     nameRequired: 'Enter a channel name.',
     guideTooLong: 'Bot instructions can be up to {max} characters.',
   },
+  bar: {
+    region: 'Progress line',
+    titleOpen: 'Close side panel · {aria}',
+    titleClosed: 'Show progress stages · {aria}',
+    ariaOpen: 'Close side panel. {aria}',
+    ariaClosed: 'Show progress stages. {aria}',
+  },
+  start: {
+    title: '“{title}”',
+    titleMore: '“{title}” and {more} more',
+  },
 };

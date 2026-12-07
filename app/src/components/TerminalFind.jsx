@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, IconButton } from '../ui.jsx';
 import { findCount } from '../lib/chatFind.js';
 import { findTerminalMatches } from '../lib/terminalFind.js';
+import { useT } from '../lib/i18n.jsx';
 
 function nearest(matches, row, column) {
   let low = 0, high = matches.length;
@@ -47,6 +48,7 @@ function paintVisible(canvas, term, matches, selected) {
 }
 
 export default function TerminalFind({ term, active, request, query, onQuery, caseSensitive, onCase, onClose }) {
+  const { t } = useT();
   const bar = useRef(null), input = useRef(null), move = useRef(null);
   const current = useRef(null), lastSelection = useRef(null), canvas = useRef(null);
   function clearMatchSelection() {
@@ -138,15 +140,15 @@ export default function TerminalFind({ term, active, request, query, onQuery, ca
   }, [active, onClose]);
   return <>
     <canvas ref={canvas} className="terminal-matches" hidden={!active || !query} aria-hidden="true" />
-    <div ref={bar} role="search" aria-label="터미널 출력 검색" className="terminal-find">
+    <div ref={bar} role="search" aria-label={t('session.find.region')} className="terminal-find">
       <Icon.Search size={14} />
-      <input ref={input} className="terminal-find-input" aria-label="터미널에서 찾기" placeholder="터미널에서 찾기" autoComplete="off" spellCheck={false}
+      <input ref={input} className="terminal-find-input" aria-label={t('session.find.input')} placeholder={t('session.find.input')} autoComplete="off" spellCheck={false}
         value={query} onChange={e => onQuery(e.target.value)} />
       <span className="terminal-find-count" aria-live="polite">{query ? findCount(position.index, position.total) : ''}</span>
-      <button type="button" aria-label="대소문자 구분" aria-pressed={caseSensitive} title="대소문자 구분" onMouseDown={e => e.preventDefault()} onClick={() => onCase(!caseSensitive)}>Aa</button>
-      <IconButton label="이전 검색 결과" shortcut="⇧Enter" disabled={!position.total} onMouseDown={e => e.preventDefault()} onClick={() => move.current?.(-1)}><Icon.ChevronUp size={14} /></IconButton>
-      <IconButton label="다음 검색 결과" shortcut="Enter" disabled={!position.total} onMouseDown={e => e.preventDefault()} onClick={() => move.current?.(1)}><Icon.Down size={14} /></IconButton>
-      <IconButton label="터미널 찾기 닫기" title="닫기" shortcut="Esc" onClick={dismiss}><Icon.Close size={14} /></IconButton>
+      <button type="button" aria-label={t('session.find.matchCase')} aria-pressed={caseSensitive} title={t('session.find.matchCase')} onMouseDown={e => e.preventDefault()} onClick={() => onCase(!caseSensitive)}>Aa</button>
+      <IconButton label={t('session.find.prev')} shortcut="⇧Enter" disabled={!position.total} onMouseDown={e => e.preventDefault()} onClick={() => move.current?.(-1)}><Icon.ChevronUp size={14} /></IconButton>
+      <IconButton label={t('session.find.next')} shortcut="Enter" disabled={!position.total} onMouseDown={e => e.preventDefault()} onClick={() => move.current?.(1)}><Icon.Down size={14} /></IconButton>
+      <IconButton label={t('session.find.close')} title={t('common.close')} shortcut="Esc" onClick={dismiss}><Icon.Close size={14} /></IconButton>
     </div>
   </>;
 }

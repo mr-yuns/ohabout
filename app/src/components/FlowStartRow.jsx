@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AutoTextarea, BusyButton } from '../ui.jsx';
 import { FLOW_START_TEXT, flowStartButtons, flowStartRow } from '../../core/flowStart.mjs';
 import { WS_TEXT, openButtons } from '../../core/workspaceText.mjs';
+import { useT } from '../lib/i18n.jsx';
 import './workspace.css';
 
 /** 이 방의 흐름 상태(메인 flow:state + flow:changed). given 이 있으면 그것을 먼저 써요. */
@@ -70,6 +71,7 @@ export function CarryChoice({ busy = false, onPick, onCancel }) {
 }
 
 export default function FlowStartRow({ roomId, flow: given = null, ws = null, archived = false, onPick = null, onToast, onFlowState, onCheck = null }) {
+  const { t } = useT();
   const [flow, setFlow] = useFlow(roomId, given);
   const [busy, setBusy] = useState('');
   const [choose, setChoose] = useState(null); // 옮기지 않은 옛 세션이 있어 이어 갈지 고를 때: { note }
@@ -113,7 +115,7 @@ export default function FlowStartRow({ roomId, flow: given = null, ws = null, ar
     <div className={`flow-go flow-go-${row.kind}`} role="group" aria-label={row.text}>
       <div className="flow-go-text">
         <b>{row.text}</b>
-        {row.kind === 'incoming' && row.title && <span className="flow-go-title" title={row.title}>「{row.title}」{row.more > 0 ? ` 외 ${row.more}개` : ''}</span>}
+        {row.kind === 'incoming' && row.title && <span className="flow-go-title" title={row.title}>{row.more > 0 ? t('flow.start.titleMore', { title: row.title, more: row.more }) : t('flow.start.title', { title: row.title })}</span>}
         {row.sub && <p className="hint">{row.sub}</p>}
       </div>
       {choose ? (
