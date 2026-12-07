@@ -1,4 +1,4 @@
-import { koT } from './i18n/index.mjs';
+import { has, koT } from './i18n/index.mjs';
 
 // 서비스 봇의 한국어 글(실패 까닭·연결 상태·외부 요청). 글은 ko 사전(i18n/ko/bots.mjs 의 bots.*)에 있고, 여기서는 읽을 때 ko 로 그려요
 // (모듈을 읽을 때 번역기를 부르지 않게 값은 getter). Mac 실행기(electron/serviceBots/post.mjs 진행 카드)·테스트가 한국어 글을 쓰고,
@@ -49,4 +49,20 @@ export function extReplyText(run) {
 export function svcRunFromUrl(raw) {
   const m = /^ohabout:\/\/svc-run\/(\d{1,15})\/?$/.exec(String(raw || '').trim());
   return m ? Number(m[1]) : 0;
+}
+
+/**
+ * 잠근 실행 요약(run.summary)의 결과 글·덧붙임 글을 보는 사람 언어(t)로 다시 그려요. 실행기(serviceBots/runner.mjs)는 한국어 글(text·note)과 함께
+ * 번역 재료 l10n(결과 코드 result·rN·덧붙임 tail·작업 폴더 메모와 원본 답의 코드·날것의 값, post.mjs summaryL10n)을 잠가요. 재료가 없는 옛 요약은 그대로.
+ * 봇이 쓴 결과(코드가 아님)는 text 에서 한국어 덧붙임 줄을 떼어 결과로 써요(SUMMARY_MAX 로 잘려 덧붙임이 없으면 text 그대로).
+ */
+export function runSummaryView(s, t) {
+  const p = s && typeof s === 'object' ? s.l10n : null;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return s;
+  const raw = String(s.text ?? '');
+  const tailKey = typeof p.tail === 'string' && /^\w+$/.test(p.tail) ? `notes.svc.tail.${p.tail}` : '';
+  const tailKo = tailKey && has(tailKey) ? koT(tailKey) : '';
+  const bare = tailKo && raw.endsWith(tailKo) ? raw.slice(0, raw.length - tailKo.length).replace(/\n\n$/, '') : raw;
+  const result = p.result || bare;
+  return { ...s, text: raw || p.result ? t('notes.svc.runText', { ...p, result, ...(tailKo && !raw.endsWith(tailKo) ? { tail: '' } : {}) }) : raw, note: t('notes.svc.note', p) };
 }

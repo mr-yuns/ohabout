@@ -10,6 +10,8 @@ import { newRemoteId } from '../../core/remote.mjs';
 import { uncertainPost } from '../postReceipt.mjs';
 import { MAX_RUNS, MAX_RUNS_RANGE } from './runner.mjs';
 import { parseClientJson } from './google/oauth.mjs';
+import { runSummaryView } from '../../core/serviceBotText.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 const TEXT_MAX = 20000;
 const bad = (message) => Object.assign(new Error(message), { code: 'bad_request' });
@@ -63,7 +65,8 @@ export function createSvcIpc(d) {
   };
   const openSummary = (run, keys) => {
     if (!run.summary) return null;
-    try { return openAtRest(run.summary, keys, { key: `svcrun:${run.id}`, rev: 1 }); } catch { return null; }
+    // 결과 글·덧붙임 글은 이 Mac 화면의 언어로(잠근 번역 재료가 있는 요약만, core/serviceBotText.mjs)
+    try { return runSummaryView(openAtRest(run.summary, keys, { key: `svcrun:${run.id}`, rev: 1 }), t); } catch { return null; }
   };
   const requireSameUser = (keys) => {
     const current = me();

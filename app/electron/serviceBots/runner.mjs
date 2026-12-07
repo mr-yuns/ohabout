@@ -40,13 +40,14 @@ import { BotContext } from '../botContext.mjs';
 import { fence, oneLineName } from '../prompts.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { quoteWho } from '../../core/quotes.mjs';
-import { koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트·채널·기록에 남는 글(한국어), t: 이 Mac 의 사람에게만 보이는 글
+import { has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트·채널·기록에 남는 글(한국어), t: 이 Mac 의 사람에게만 보이는 글
 import {
   LOCAL_SOURCES, MORE_MAX, capPermission, cleanSettings, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawText, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
 import { FORCED_REASON, FORCED_TOOLS, forcedApproval, outboundProblem } from './extGuard.mjs';
 import { replyBack, replyText, shouldReply } from './connectTools.mjs';
-import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, screen as screenDefault } from './post.mjs';
+import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
+import { withL10n } from '../../core/l10n.mjs';
 import { addUsage } from './execute.mjs';
 import { isAcpPlatform } from '../agentPlatforms.mjs';
 import { setupRules, takeSetups } from '../../core/serviceBotSetup.mjs';
@@ -68,6 +69,18 @@ const CHAT_HISTORY = 6; // 봇 대화에 넣는 앞 대화 수
 const SETUP_ROOMS_MAX = 60;
 
 const failure = (code, message = FAIL_TEXT[code] || code) => Object.assign(new Error(message), { code, friendly: true });
+// 앱이 쓴 결과('@이름', notes.svc.runText): 한국어 글(text)과 함께 코드를 두어 카드·요약이 보는 사람 언어로 그려요.
+const coded = (code, rN = 0) => ({ text: koT('notes.svc.runText', { result: code, rN }), code, rN });
+// 에이전트가 알린 진행: 실행부가 키를 주면(onProgress(label, { key, params, kind })) 카드에 잠그는 글은 한국어(koT)로, 아니면(옛 실행부) 받은 글 그대로.
+const progressStep = (label, info) => String((info?.key && has(info.key) ? koT(info.key, info.params || {}) : label) || '').slice(0, 80);
+// 작업 폴더 메모: worktree.mjs 가 note 글 곁에 코드와 날것의 값({ code, params })을 주면 카드가 사전 글로 그려요. 없으면(옛 값) note 글 그대로.
+const wtNote = (w) => {
+  const code = w?.noteCode || w?.code || '';
+  const p = w?.noteParams || w?.params || {};
+  return { note: w?.note || '', ...(code ? { noteCode: String(code), nBranch: String(p.branch ?? w.branch ?? ''), nMr: !!p.mr, nMissing: !!p.missing, nProblem: String(p.problem ?? '') } : {}) };
+};
+// 원본 답 도구(connectTools.replyBack)가 준 까닭: 코드(code)와 날것의 값(params.problems)이 있으면 그것을, 없으면 옛 까닭 글(reason)을 실어요.
+const listOf = (v) => (Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : String(v));
 const sleep = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); });
 const lostCode = (e) => e?.status === 409 || e?.status === 404 || ['lease_lost', 'no_svc_request'].includes(e?.code);
 
@@ -279,7 +292,7 @@ export class SvcRunner extends EventEmitter {
         } else {
           const r = await this.#replyBack(job, outcome.text);
           // 결과 카드의 원본 답 한 줄: 종류와 재료만 두고 카드(notes.svc.card.done)가 보는 사람 언어로 그려요.
-          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: item.ext?.label || '', rReason: r.reason || '' };
+          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: item.ext?.label || '', rReason: r.reason || '', rCode: r.code || '', rProblems: listOf(r.params?.problems) };
         }
       } catch (e) {
         // 답하는 동안 주인 확인이 멈추기·앱 끄기·임대 잃음으로 끊김
@@ -295,9 +308,12 @@ export class SvcRunner extends EventEmitter {
     }
     // 결과 카드(또는 카드가 없으면 결과 글)
     if (job.card) {
-      await this.#editCard(job, cardNote({ state: outcome.result, result: outcome.text, note: outcome.note, reply: outcome.reply, chips: outcome.chips, error: outcome.error }), { now: true });
+      await this.#editCard(job, cardNote({ ...outcome, state: outcome.result, result: outcome.code || (outcome.answer ?? outcome.text) }), { now: true });
     } else if (job.roomId && outcome.result === 'done' && outcome.text && !outcome.posted) {
-      await this.#post(job, outcome.text, 'result').catch((e) => this.log.warn('svc', '서비스 봇 결과를 올리지 못했어요', e));
+      // 카드 없이 올리는 결과 글: 앱이 쓴 결과·덧붙임이 있으면 번역 칸을 함께(봇의 답만이면 그 글 그대로)
+      const params = resultParams({ ...outcome, result: outcome.code || (outcome.answer ?? outcome.text) });
+      const note = outcome.code || outcome.tail ? withL10n(koT('notes.svc.runText', params), 'notes.svc.runText', params) : outcome.text;
+      await this.#post(job, note, 'result').catch((e) => this.log.warn('svc', '서비스 봇 결과를 올리지 못했어요', e));
     }
     const me = this.me();
     let summary = '';
@@ -305,6 +321,8 @@ export class SvcRunner extends EventEmitter {
       if (me) {
         summary = sealAtRest({
           text: String(outcome.text || '').slice(0, SUMMARY_MAX), error: outcome.error || '', note: noteText(outcome), pr: outcome.pr || null, branch: outcome.branch || '', files: outcome.files || 0,
+          // 번역 재료(코드·날것의 값): 화면이 결과 글·덧붙임 글을 보는 사람 언어로 다시 그려요(core/serviceBotText.mjs runSummaryView)
+          l10n: summaryL10n(outcome),
           ...(outcome.resultMessageId ? { resultMessageId: outcome.resultMessageId } : {}),
           // 봇 대화: 주인이 쓴 글과 봇의 설정 제안(카드). 다른 실행에는 넣지 않아요.
           ...(job.ask ? { ask: job.ask, ...(job.askOrigin ? { origin: job.askOrigin } : {}) } : {}), ...(outcome.setups?.length ? { setups: outcome.setups } : {}),
@@ -322,7 +340,7 @@ export class SvcRunner extends EventEmitter {
     try {
       this.home.writeRunLog(item.botId, item.runId, {
         runId: item.runId, botId: item.botId, inboxId: item.id, kind: item.kind, source: item.source, mode: job.mode, platform: job.platform, startedAt: new Date(job.startedAt).toISOString(),
-        endedAt: new Date(this.now()).toISOString(), steps: job.steps.map((step) => koT('notes.svc.step', { step })), result: outcome.result, error: outcome.error || '', text: outcome.text || '', note: noteText(outcome), pr: outcome.pr || null, branch: outcome.branch || '', usage: body.usage,
+        endedAt: new Date(this.now()).toISOString(), steps: job.steps.slice(), result: outcome.result, error: outcome.error || '', text: outcome.text || '', note: noteText(outcome), pr: outcome.pr || null, branch: outcome.branch || '', usage: body.usage,
       });
     } catch (e) { this.log.warn('svc', '실행 기록을 남기지 못했어요', e); }
     this.emit('ended', { runId: item.runId, botId: item.botId, result: outcome.result, error: outcome.error || '' });
@@ -457,14 +475,14 @@ export class SvcRunner extends EventEmitter {
     // 결과 올릴 채널이 없으면 확인 줄의 "어디서"를 무엇이 깨웠는지로(외부 이벤트 "GitHub 이벤트(CI 실패) · owner/api#12")
     job.where = job.roomId ? '' : sourceWhere(item, payload, src).where;
     const snap = this.home.snapshot(bot.id, settings.platform);
-    let first, worktree = null, text, setups = [];
+    let first, worktree = null, text, setups = [], tail = '';
     try {
       first = await this.#turns(job, { bot, settings, home, mode: plan.mode, foreign: plan.foreign, src, instructions });
       worktree = first.worktree;
       text = first.text;
       setups = first.setups || [];
       if (plan.mode === 'safe' && first.pcWork && acp) {
-        text = `${first.text}\n\n${koT('notes.svc.acpSafe')}`.trim();
+        tail = 'acpSafe';
       } else if (plan.mode === 'safe' && first.pcWork) {
         const { who } = sourceWhere(item, payload, src);
         const ok = await this.#ask(job, {
@@ -481,7 +499,7 @@ export class SvcRunner extends EventEmitter {
           text = second.text;
           if (second.mailDraft || second.eventNote || second.mailSend) first = { ...first, mailDraft: second.mailDraft || first.mailDraft, eventNote: second.eventNote || first.eventNote, mailSend: second.mailSend || first.mailSend };
         } else {
-          text = `${first.text}\n\n${koT('notes.svc.pcDenied')}`.trim();
+          tail = 'pcDenied';
         }
       }
     } finally {
@@ -498,9 +516,10 @@ export class SvcRunner extends EventEmitter {
     const mailDraft = first?.mailDraft ? this.screen(first.mailDraft) : null;
     const eventNote = first?.eventNote ? this.screen(first.eventNote) : null;
     if (mailDraft?.withheld || eventNote?.withheld) throw failure('secret_withheld');
-    if (!s.text.trim() && !setups.length && !mailDraft?.text && !eventNote?.text) throw failure('empty');
+    if (!s.text.trim() && !tail && !setups.length && !mailDraft?.text && !eventNote?.text) throw failure('empty');
     return {
-      result: 'done', text: s.text, setups, mailDraft: mailDraft?.text || '', eventNote: eventNote?.text || '', mailSend: !!first?.mailSend, note: worktree?.note || '', pr: worktree?.pr || null, branch: worktree?.pushed || worktree?.commits ? worktree.branch : '', files: worktree?.files || 0,
+      // 덧붙임(tail)이 있으면 한국어 글은 예전처럼 답 끝에 붙이고(원본 답·PR·요약이 읽음), 카드는 답(answer)과 tail 로 그려요.
+      result: 'done', text: tail ? koT('notes.svc.runText', { result: s.text, tail }) : s.text, ...(tail ? { answer: s.text, tail } : {}), setups, mailDraft: mailDraft?.text || '', eventNote: eventNote?.text || '', mailSend: !!first?.mailSend, ...wtNote(worktree), pr: worktree?.pr || null, branch: worktree?.pushed || worktree?.commits ? worktree.branch : '', files: worktree?.files || 0,
       chips: { pr: worktree?.pr, files: worktree?.files || 0, ms: this.now() - job.startedAt, branch: worktree?.commits && !worktree?.pr ? worktree.branch : '' },
     };
   }
@@ -515,7 +534,7 @@ export class SvcRunner extends EventEmitter {
     await this.#openCard(job);
     this.#step(job, '@readLinks');
     const g = await lookGather({ api: this.api, botId: bot.id, settings, google: this.google, run: this.lookRun, env: this.env, now: this.now });
-    if (!g.sections.length) return { result: 'done', text: koT('notes.svc.result.noLook'), look: { suggestions: [], checked: [], skipped: 'nothing' } };
+    if (!g.sections.length) return { result: 'done', ...coded('@noLook'), look: { suggestions: [], checked: [], skipped: 'nothing' } };
     const snap = this.home.snapshot(bot.id, settings.platform);
     let r;
     try {
@@ -524,7 +543,7 @@ export class SvcRunner extends EventEmitter {
         platform: settings.platform, mode: 'safe', permission: 'ask', cwd: home, readDirs: [], model: settings.model,
         system: lookSystem(bot.name, this.ownerName()),
         prompt: composePrompt({ files: filesSection(this.home.files(bot.id)), trigger: `둘러보기${payload?.missed ? ' (주인 Mac이 꺼져 있던 동안 놓친 회차를 한 번 따라잡아요)' : ''}`, sections: lookSections({ ...g, slot: payload?.slot || '' }), request: '위 자료를 둘러보고 주인에게 제안할 것만 블록으로 남기세요.' }),
-        askApproval: async () => 'deny', onProgress: (label) => this.#step(job, String(label || '').slice(0, 80)), signal: job.ac.signal, forceAsk: forcedApproval,
+        askApproval: async () => 'deny', onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal, forceAsk: forcedApproval,
       });
     } finally {
       this.home.verify(snap, { foreign: false });
@@ -539,9 +558,10 @@ export class SvcRunner extends EventEmitter {
       suggestions.push({ title: title.slice(0, 80), body: rest.join('\n').trim() });
     }
     const s = this.screen(p.text);
-    const text = (s.withheld ? '' : s.text) || (suggestions.length ? koT('notes.svc.result.suggested', { n: suggestions.length }) : koT('notes.svc.result.noSuggest'));
+    const answer = s.withheld ? '' : s.text;
+    const said = answer ? { text: answer } : suggestions.length ? coded('@suggested', suggestions.length) : coded('@noSuggest');
     if (suggestions.length) this.emit('notice', { botId: bot.id, text: t('notes.local.svc.suggested', { bot: bot.name, n: suggestions.length }), kind: 'info' });
-    return { result: 'done', text, look: { suggestions, checked: g.checked, notes: g.notes.slice(0, 10) } };
+    return { result: 'done', ...said, look: { suggestions, checked: g.checked, notes: g.notes.slice(0, 10) } };
   }
 
   /**
@@ -554,7 +574,7 @@ export class SvcRunner extends EventEmitter {
     const home = this.home.ensure(bot, settings);
     await this.#openCard(job);
     const files = this.home.files(bot.id);
-    if (blankMemory(files.memory)) return { result: 'done', text: koT('notes.svc.result.noMemory'), upkeep: { skipped: 'empty' } };
+    if (blankMemory(files.memory)) return { result: 'done', ...coded('@noMemory'), upkeep: { skipped: 'empty' } };
     const snap = this.home.snapshot(bot.id, settings.platform);
     let r;
     try {
@@ -563,12 +583,12 @@ export class SvcRunner extends EventEmitter {
       r = await this.execute({
         platform: settings.platform, mode: 'safe', permission: 'ask', cwd: home, readDirs: [], model: settings.model,
         system: upkeepSystem(bot.name), prompt: upkeepPrompt({ memory: files.memory, soul: files.soul, today }),
-        askApproval: async () => 'deny', onProgress: (label) => this.#step(job, String(label || '').slice(0, 80)), signal: job.ac.signal, forceAsk: forcedApproval,
+        askApproval: async () => 'deny', onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal, forceAsk: forcedApproval,
       });
       job.usage = addUsage(job.usage, r.usage);
       const p = parseUpkeep(r.text);
       if (!p) throw failure('upkeep_bad');
-      if (p.same || p.memory.trim() === files.memory.trim()) return { result: 'done', text: koT('notes.svc.result.sameMemory'), upkeep: { skipped: 'same' } };
+      if (p.same || p.memory.trim() === files.memory.trim()) return { result: 'done', ...coded('@sameMemory'), upkeep: { skipped: 'same' } };
       const problem = upkeepProblem(files.memory, p.memory);
       if (problem) { this.log.warn('svc', `기억 정리 결과를 쓰지 않았어요 (봇 ${bot.id}): ${problem}`); throw failure('upkeep_bad'); }
       if ((this.home.files(bot.id).memory ?? '') !== files.memory) throw failure('memory_changed'); // 정리하는 동안 주인이 고침
@@ -579,7 +599,7 @@ export class SvcRunner extends EventEmitter {
       this.home.applyUpkeep(bot.id, item.runId, p.memory);
       const summary = this.screen(p.summary || '');
       return {
-        result: 'done', text: (!summary.withheld && summary.text) || koT('notes.svc.result.tidied'),
+        result: 'done', ...((!summary.withheld && summary.text) ? { text: summary.text } : coded('@tidied')),
         upkeep: { changed: true, summary: (!summary.withheld && summary.text) || '', added: diff.added, removed: diff.removed, lines, before: files.memory.length, after: p.memory.length },
       };
     } finally {
@@ -741,7 +761,7 @@ export class SvcRunner extends EventEmitter {
         this.#step(job, round ? '@resume' : mode === 'safe' ? '@safe' : '@work');
         const r = await this.execute({
           platform: settings.platform, mode, permission, cwd, readDirs, readOnlyDirs, prompt, system, model: settings.model, foreign,
-          askApproval: (req) => this.#ask(job, this.#forced(req)), onProgress: (label) => this.#step(job, String(label || '').slice(0, 80)), signal: job.ac.signal,
+          askApproval: (req) => this.#ask(job, this.#forced(req)), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
           forceAsk: forcedApproval,
         });
         job.usage = addUsage(job.usage, r.usage);
@@ -988,7 +1008,8 @@ export class SvcRunner extends EventEmitter {
       if (job.lost) return { state: 'failed' };
       this.log.warn('svc', 'Google 원본 답을 쓰지 못했어요', e);
       await report('failed', e?.code === 'relogin' ? 'relogin' : e?.code === 'scope' ? 'scope' : 'send');
-      return { state: 'failed', ...(e?.code === 'relogin' ? line('relogin') : line('googleError', { rError: e?.message || '' })) };
+      // 까닭은 코드로(Google 오류 글은 이 Mac 의 언어일 수 있어 싣지 않아요). 모르는 코드는 카드가 "Google 오류"로 그려요.
+      return { state: 'failed', ...(e?.code === 'relogin' ? line('relogin') : line('googleError', { rError: e?.code ? `@${e.code}` : '' })) };
     }
   }
 

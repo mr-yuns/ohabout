@@ -273,7 +273,9 @@ function cardFromL10n(l10n) {
     p.files ? { kind: 'plain', label: t('notes.svc.filesChip', { n: p.files }) } : null,
     p.ms ? { kind: 'plain', label: t('notes.svc.took', { ms: p.ms }) } : null,
   ].filter(Boolean);
-  return { ...out, state: 'done', text: [p.result || t('notes.svc.done'), p.note ? `(${p.note})` : ''].filter(Boolean).join('\n\n'), chips };
+  // 결과 글(봇의 답 또는 '@이름' 결과 + 덧붙임)과 덧붙임 글(작업 폴더 메모 + 원본 답 한 줄)은 카드 글과 같은 사전 함수로 그려요.
+  const note = t('notes.svc.note', p);
+  return { ...out, state: 'done', text: [t('notes.svc.runText', p) || t('notes.svc.done'), note ? `(${note})` : ''].filter(Boolean).join('\n\n'), chips };
 }
 
 /**

@@ -27,15 +27,24 @@ export function chips(c = {}) {
 
 // 걸음·기다리는 일: '@이름'(앱이 정한 것)은 사전이 보는 사람 언어로 그리고, 그 밖(에이전트가 알린 글)은 그대로 실어요.
 const one = (v) => (v == null ? '' : String(v));
-// 원본 답 한 줄의 재료 { reply: 종류, rWhere, rSrc, rReason, rError, rSendOff } → 번역 칸 params(빈 칸은 싣지 않음)
-const replyParams = (r) => (r?.reply ? Object.fromEntries(Object.entries({ reply: one(r.reply), rWhere: one(r.rWhere), rSrc: one(r.rSrc), rReason: one(r.rReason), rError: one(r.rError), rSendOff: !!r.rSendOff }).filter(([, v]) => v !== '' && v !== false)) : {});
+const compact = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== 0));
+// 원본 답 한 줄의 재료 { reply: 종류, rWhere, rSrc, rReason, rCode, rProblems, rError, rSendOff } → 번역 칸 params(빈 칸은 싣지 않음).
+// rCode·rError 는 코드('@scope' 등), rReason 은 코드를 모를 때만 쓰는 옛 까닭 글, rProblems 는 나가는 글 검사에 걸린 것들.
+const replyParams = (r) => (r?.reply ? compact({ reply: one(r.reply), rWhere: one(r.rWhere), rSrc: one(r.rSrc), rReason: one(r.rReason), rCode: one(r.rCode), rProblems: one(r.rProblems), rError: one(r.rError), rSendOff: !!r.rSendOff }) : {});
+// 작업 폴더 메모의 재료 { note: 글, noteCode, nBranch, nMr, nMissing, nProblem }(코드가 있으면 화면이 사전 글로 그려요)
+const noteParams = (o) => ({ note: one(o.note), ...compact({ noteCode: one(o.noteCode), nBranch: one(o.nBranch), nMr: !!o.nMr, nMissing: !!o.nMissing, nProblem: one(o.nProblem) }) });
+// 결과 글의 재료 { result: 봇의 답 또는 '@이름', rN, tail }
+export const resultParams = (o) => ({ result: one(o.result), ...compact({ rN: Number(o.rN) || 0, tail: one(o.tail) }) });
 
 /** 끝 카드·실행 기록의 덧붙임 글(한국어): 워크트리 메모 + 원본 답 한 줄 */
-export const noteText = (o = {}) => koT('notes.svc.note', { note: one(o.note), ...replyParams(o.reply) });
+export const noteText = (o = {}) => koT('notes.svc.note', { ...noteParams(o), ...replyParams(o.reply) });
+
+/** 실행 요약에 함께 잠글 번역 재료(코드와 날것의 값만): 결과 글·덧붙임 글을 보는 사람 언어로 다시 그려요(core/serviceBotText.mjs runSummaryView). */
+export const summaryL10n = (o = {}) => ({ ...compact({ result: o.code || '', rN: Number(o.rN) || 0, tail: one(o.tail) }), ...noteParams(o), ...replyParams(o.reply) });
 
 /**
  * 진행 카드의 본문과 번역 칸 → { text, l10n }. text 는 한국어(옛 앱·찾기가 읽음), l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs).
- * @param {{ state:'running'|'needs_owner'|'done'|'failed'|'cancelled'|'requeued', step?:string, steps?:string[], waitFor?:string, result?:string, error?:string, note?:string, chips?:object }} c
+ * @param {{ state:'running'|'needs_owner'|'done'|'failed'|'cancelled'|'requeued', step?:string, steps?:string[], waitFor?:string, result?:string, rN?:number, tail?:string, error?:string, note?:string, noteCode?:string, chips?:object }} c
  *   step·steps·waitFor 는 '@이름'(notes.mjs 의 걸음·기다리는 일) 또는 에이전트가 알린 글. chips 는 { pr, files, ms, branch }(끝 카드).
  *   reply 는 원본 답 한 줄의 재료 { reply: 'sent'|'held'|…, rWhere, rSrc, rReason, rError, rSendOff }(끝 카드).
  */
@@ -49,7 +58,7 @@ export function cardNote(c) {
     case 'needs_owner':
       return of('notes.svc.card.needsOwner', { wait: one(c.waitFor) });
     case 'done':
-      return of('notes.svc.card.done', { result: one(c.result), note: one(c.note), ...replyParams(c.reply), ...chipParams(c.chips) });
+      return of('notes.svc.card.done', { ...resultParams(c), ...noteParams(c), ...replyParams(c.reply), ...chipParams(c.chips) });
     case 'cancelled':
       return of('notes.svc.card.cancelled');
     case 'requeued':

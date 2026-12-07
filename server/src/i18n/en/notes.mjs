@@ -4,6 +4,25 @@
 import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 
+// Names of private safe-run results (notes.local.orch.secret*), decision labels (notes.local.orch.decided)
+const WHAT = { summary: 'summary' };
+const OUTCOME = {
+  tech: { approve: 'possible', conditional: 'possible with conditions', reject: 'not possible' },
+  review: { approve: 'agree', conditional: 'agree with conditions', reject: 'disagree' },
+};
+const kindOf = (r) => ({ dm: 'direct message', channel: 'channel' }[roomKind(r)] || 'channel or direct message');
+
+// Agent usage limit names (notes.local.status.limit*): unknown kinds go unnamed
+const LIMIT = { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', seven_day_overage_included: 'Weekly', overage: 'Extra usage' };
+const resetAt = (p, h) => (Number(p.at) > 0 ? h.date(Number(p.at), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+
+// A place with a work area, by room name (title) and kind (room: 'dm' | 'channel' | '')
+const placeOf = (p) => {
+  const k = roomKind(p.room);
+  if (!p.title) return k ? `the ${k === 'dm' ? 'direct message' : 'channel'}` : 'another place';
+  return k === 'dm' ? `the direct message with ${p.title}` : k === 'channel' ? `the "${p.title}" channel` : `"${p.title}"`;
+};
+
 // Service bot card steps: '@name' (or '@name:a:b') is an app step, anything else is an agent's own progress text.
 const STEP = {
   prepare: 'Getting ready',
@@ -53,9 +72,23 @@ const chipLine = (p, h) => [p.pr ? `PR #${p.pr} ${p.url}` : p.branch ? `Branch $
 const HANDOFF_POINTER = 'Handoff notes are in the progress stages.';
 const SRC = { mail: 'that email', event: 'that event' };
 const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
+const HELD = { secret: 'couldn\'t hide the secrets', owner: 'not confirmed by the owner', outbound: 'it may share something private' }; // problems are Korean labels from the outbound check: ko only
+const heldWhy = (p) => {
+  const id = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  if (!Object.hasOwn(HELD, id)) return p.reason || '';
+  return typeof HELD[id] === 'function' ? HELD[id](p) : HELD[id];
+};
+const GOOGLE = {
+  google: () => 'couldn\'t reach Google.',
+  no_target: (p) => (p.src === 'mail' ? 'couldn\'t find the email to reply to.' : 'couldn\'t find the event for the note.'),
+  scope: (p) => (p.src === 'mail' ? 'the Google sign-in has no consent to send email.' : 'the Google sign-in has no consent to edit events.'),
+  not_connected: () => 'not signed in to Google.',
+  keychain: () => 'can\'t use this Mac\'s keychain, so Google can\'t be connected.',
+};
+const googleWhy = (p) => (typeof p.error === 'string' && p.error.startsWith('@') && Object.hasOwn(GOOGLE, p.error.slice(1)) ? GOOGLE[p.error.slice(1)](p) : '');
 const REPLY = {
   sent: (p) => `Replied on ${at(p)}.`,
-  held: (p) => `Didn't reply on ${at(p)} (${p.reason === '@secret' ? 'couldn\'t hide the secrets' : p.reason || ''}).`,
+  held: (p) => `Didn't reply on ${at(p)} (${heldWhy(p)}).`,
   failed: (p) => `Couldn't reply on ${at(p)}. Tap [Send again] on the bot screen.`,
   stopped: (p) => `Didn't reply on ${at(p)} (the run was stopped).`,
   noGoogle: (p) => `Couldn't reply on ${at(p)} (this Mac isn't connected to Google).`,
@@ -70,10 +103,34 @@ const REPLY = {
   noteDone: (p) => `Left a note at the end of the ${at(p)} description.`,
   notOrganizer: (p) => `${at(p)} isn't an event I created, so no note was left.`,
   relogin: (p) => `Couldn't reply on ${at(p)}. Sign in to Google again.`,
-  googleError: (p) => `Couldn't reply on ${at(p)} (${p.error || 'Google error'}).`,
+  googleError: (p) => `Couldn't reply on ${at(p)} (${googleWhy(p) || 'Google error'}).`,
 };
-const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, error: p.rError, sendOff: p.rSendOff }) : '');
-const noteLine = (p) => [p.note, replyLine(p)].filter(Boolean).join('\n');
+const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, sendOff: p.rSendOff }) : '');
+const WT = {
+  blocked: (p) => `${p.nProblem}. Didn't commit or push.`,
+  noRemote: (p) => `There's no remote (origin), so it was committed only to branch ${p.nBranch}.`,
+  pushHeld: (p) => `The owner didn't allow push or PR, so it was committed only to branch ${p.nBranch}.`,
+  pushFailed: (p) => `Couldn't push branch ${p.nBranch} (check the owner's git sign-in).`,
+  notForge: (p) => `Pushed branch ${p.nBranch}. It's not a GitHub or GitLab repository, so no PR was made.`,
+  noPrUrl: (p) => `Pushed branch ${p.nBranch}. Didn't get the ${p.nMr ? 'MR' : 'PR'} address.`,
+  prFailed: (p) => `Pushed branch ${p.nBranch}. Couldn't make the ${p.nMr ? 'MR' : 'PR'} (${p.nMissing ? `couldn't find ${p.nMr ? 'glab' : 'gh'}` : 'check the owner\'s sign-in'}).`,
+};
+const wtNote = (p) => (typeof p.noteCode === 'string' && Object.hasOwn(WT, p.noteCode) ? WT[p.noteCode](p) : p.note);
+const noteLine = (p) => [wtNote(p), replyLine(p)].filter(Boolean).join('\n');
+const RESULT = {
+  noLook: () => 'Nothing connected to look around, so the agent wasn\'t called.',
+  suggested: (p, h) => h.plural(p.rN, { one: 'Left # suggestion.', other: 'Left # suggestions.' }),
+  noSuggest: () => 'Nothing to suggest.',
+  noMemory: () => 'There was no memory to tidy up.',
+  sameMemory: () => 'Nothing to change.',
+  tidied: () => 'Tidied up the memory.',
+};
+const TAIL = {
+  acpSafe: '(Runs started by someone else\'s message don\'t continue on this Mac with an ACP agent. To do this on the PC, switch the bot\'s platform to Claude or Codex.)',
+  pcDenied: '(The bot\'s owner didn\'t allow the work on this Mac.)',
+};
+const resultText = (p, h) => (typeof p.result === 'string' && p.result.startsWith('@') && Object.hasOwn(RESULT, p.result.slice(1)) ? RESULT[p.result.slice(1)](p, h) : p.result == null ? '' : String(p.result));
+const runText = (p, h) => (typeof p.tail === 'string' && Object.hasOwn(TAIL, p.tail) ? `${resultText(p, h)}\n\n${TAIL[p.tail]}`.trim() : resultText(p, h));
 const here = (dm) => ({ dm: 'this direct message', channel: 'this channel' }[roomKind(dm)] || 'here');
 
 export default {
@@ -97,7 +154,7 @@ export default {
     card: {
       running: (p) => [`⏳ Working · ${stepText(p.step) || STEP.prepare}`, ...[p.s1, p.s2, p.s3].map(stepText).filter(Boolean).map((s) => `· ${s}`)].join('\n'),
       needsOwner: (p) => `🟠 Waiting for the owner's approval${p.wait ? ` · ${waitText(p.wait)}` : ''}`,
-      done: (p, h) => clip([p.result || 'Done.', noteLine(p) ? `(${noteLine(p)})` : '', chipLine(p, h) ? `— ${chipLine(p, h)}` : ''].filter(Boolean).join('\n\n')),
+      done: (p, h) => clip([runText(p, h) || 'Done.', noteLine(p) ? `(${noteLine(p)})` : '', chipLine(p, h) ? `— ${chipLine(p, h)}` : ''].filter(Boolean).join('\n\n')),
       cancelled: '⏹ Run stopped.',
       requeued: '⏸ The owner\'s Mac stopped the run. Waiting again.',
       failed: (p) => `❌ Couldn't run: ${failText(p.code)}`,
@@ -109,16 +166,8 @@ export default {
     branchChip: 'Branch {branch}',
     filesChip: (p, h) => filesChanged(p.n, h),
     took: (p) => took(p.ms),
-    acpSafe: '(Runs started by someone else\'s message don\'t continue on this Mac with an ACP agent. To do this on the PC, switch the bot\'s platform to Claude or Codex.)',
-    pcDenied: '(The bot\'s owner didn\'t allow the work on this Mac.)',
-    result: {
-      noLook: 'Nothing connected to look around, so the agent wasn\'t called.',
-      suggested: (p, h) => h.plural(p.n, { one: 'Left # suggestion.', other: 'Left # suggestions.' }),
-      noSuggest: 'Nothing to suggest.',
-      noMemory: 'There was no memory to tidy up.',
-      sameMemory: 'Nothing to change.',
-      tidied: 'Tidied up the memory.',
-    },
+    runText: (p, h) => runText(p, h),
+    tail: TAIL,
     reply: REPLY,
     note: (p) => noteLine(p),
   },
@@ -127,6 +176,35 @@ export default {
   },
   local: {
     flowRun: {
+      limited: 'Went over the hourly limit. Press again in a moment.',
+      blockedResearch: 'Blocked something not approved during research. Check the suggestions.',
+      recheckIncomplete: 'Couldn\'t finish the extra review of the other source items.',
+      stageClosed: 'The stage changed, so this research was closed.',
+      folderClosed: 'The reference folder changed, so this research was closed.',
+      guideClosed: 'The channel\'s bot guide or reference links changed, so this research was closed.',
+      conditionsClosed: 'The owner or the channel\'s work conditions changed, so this research was closed.',
+      planFormat: 'The answer was in a different format. Check the to-dos.',
+      missingSource: 'Some materials couldn\'t be read. Review the suggestions within the documents that were checked.',
+      notRegistered: 'Not registered yet. Review it, then approve again.',
+      ambiguousAsk: 'Several people have the same name or role. Choose who gets the question.',
+      resultFormat: 'The answer was in a different format. Check the result to post to the channel.',
+      noEvidence: 'This is a verification stage, but there\'s no run evidence. Check the result.',
+      shownLatest: 'Showing the latest public version in the channel.',
+      notPosted: 'Not posted yet. Check it and approve again.',
+      answerChangedCompare: 'The answer you got changed. Compare the latest answer with the result.',
+      autoJoined: 'It\'s my turn, so my bot joins this channel\'s flow. To-dos, results and moving stages on need my approval. To stop, turn off auto progress in the progress view.',
+      questionGone: (p) => `The question "${p.title}" was waiting on can't be seen. Check it, then start again.`,
+      questionUnanswered: (p) => `The to-do "${p.title}" got no answer to the question it was waiting on. Ask directly.`,
+      advanceFailed: 'Couldn\'t move to the next stage.',
+      answerHeld: 'Answer the current hold condition, or if the materials changed, press re-check conditions.',
+      kept: 'The materials and progress are the same, so the earlier decision was kept.',
+      planLimit: (p) => `Went over the hourly limit (${p.limit}), so to-do suggestions stopped.`,
+      workLimit: (p) => `Went over the hourly limit (${p.limit}), so to-dos stopped. Press [Start] to do them again.`,
+      planFailed: (p) => `Couldn't decide the to-dos for the "${p.stage}" stage. Press "Again".`,
+      researchStopped: 'Stopped researching the materials.',
+      briefFormat: 'The base document answer was in a different format, so no to-dos were suggested. Press "Again".',
+      retryStopped: (p) => `Someone else changed the to-do "${p.title}", so automatic retries stopped.`,
+      workStopped: 'Stopped working on the to-do.',
       ownerBusy: 'The owner is working, so the stage wasn\'t advanced.',
       serverPost: 'The server needs an update to post this.',
       accountOrChannel: 'The account or channel changed.',
@@ -187,6 +265,21 @@ export default {
       pendingResult: 'There\'s a result to check. Approve or discard it first.',
     },
     solo: {
+      inUse: (p) => `It's in use in the work area of ${placeOf(p)}.`,
+      inUseOpenThere: (p) => `It's in use in the work area of ${placeOf(p)}. Open it there.`,
+      inUseContinueThere: (p) => `It's in use in the work area of ${placeOf(p)}. Continue there.`,
+      inUseNoPin: (p) => `It's in use in the work area of ${placeOf(p)}, so it can't be pinned in Agents.`,
+      inUseRename: (p) => `It's in use in the work area of ${placeOf(p)}, so rename it there.`,
+      wsPlatformOnly: (p) => `${roomKind(p.room) ? `The work area of ${here(p.room)}` : 'This work area'} uses ${p.ai}. Only ${p.ai} tasks can be continued.`,
+      otherRow: 'This task is in use on another row in Agents.',
+      otherRowSendLater: 'This task is in use on another row in Agents. Send again after it finishes.',
+      agentNotOnMac: (p) => `${p.name} can't be used on this Mac.`,
+      cantRunNow: (p) => `${p.name} can't run on this Mac, so it can't be used right now.`,
+      cantRunWork: (p) => `${p.name} can't run on this Mac, so the agent can't work.`,
+      codexOnly: (p) => `The /${p.op} command only works in Codex.`,
+      whyBusy: 'The agent is working.',
+      whyElsewhere: 'It\'s open in another app (the Claude app or Claude Code).',
+      whyLocked: 'It can\'t be continued in this folder.',
       openInClaudeCode: 'It\'s also open in Claude Code. Continue on your Mac.',
       sendOnMacFirst: 'Send this task once on your Mac, then you can use it on your phone.',
       cantImportAgent: 'This agent can\'t be imported.',
@@ -199,7 +292,7 @@ export default {
       signInChanged: 'Your sign-in changed.',
       signInFirst: 'Sign in first.',
       newNotSent: 'A new task you haven\'t sent yet can\'t be continued.',
-      agentViewBusy: 'This task is being worked on in the agent view. Try again when it finishes.',
+      agentViewBusy: 'This task is being worked on in Agents. Try again when it finishes.',
       busyTapAgain: 'The agent is working. Tap again when it finishes.',
       busyTryAgain: 'The agent is working. Try again when it finishes.',
       busyBranch: 'The agent is working. Branch it when it finishes.',
@@ -232,8 +325,76 @@ export default {
       homeNotContinued: 'The task in the home folder wasn\'t continued.',
     },
     orch: {
-      agentBusy: 'This task is being worked on in the agent view. Try again when it finishes.',
-      isolationFailed: (p) => `${p.owner ? 'My bot' : `The bot ${p.caller || 'a member'} called`} couldn't run in safe mode. Check Settings › Bots › Safe run.`,
+      tool: {
+        handoff: 'Send to workspace',
+        flowTask: 'Flow task',
+        botRun: 'Run bot',
+        botRead: 'Read files',
+        shareAnswer: (p) => `Share answer in the ${kindOf(p.room)}`,
+      },
+      joinToOpen: (p) => `Join the ${kindOf(p.room)} to open the work area.`,
+      handoffMembership: (p) => `Your ${kindOf(p.room)} membership changed, so it wasn't sent.`,
+      botOff: (p) => `The bot is off in ${here(p.room)}. Select one in My role and bot platform.`,
+      adoptNoWs: 'Open the work area first, then you can bring in an agent task.',
+      adoptBranch: 'A branch work area can\'t continue a task from another folder. Close the work area, then bring it in.',
+      adoptOtherFolder: 'This task is from a different folder than this work area. Close the work area, then bring it in.',
+      adopted: (p) => `Continuing the ${p.name ? `'${p.name}' ` : ''}task from Agents in the work area of ${here(p.room)}.${p.earlier ? ' Above is that task\'s earlier history.' : ''}`,
+      newSession: 'Started a new task.',
+      folderNewTask: 'The reference folder changed, so the next request starts a new task.',
+      flowPlatform: (p) => `Flow is on in this channel, so its bot platform was set to the default platform (${p.name}). To change it, tap the bot platform name at the top of the work area.`,
+      refereeBotOff: (p) => `The bot is off in ${here(p.room)}, so it can't referee.`,
+      botRunReason: (p) => `${p.caller} called the bot. ${p.platform} hasn't confirmed safe run on this Mac. If it runs, it runs in safe run.`,
+      botCallStopped: 'Stopped the bot call.',
+      botReadReason: (p) => `Request from ${p.caller}${p.why ? ` · ${p.why}` : ''}`,
+      botReadAs: (p) => `${p.path} (requested as: ${p.name})`,
+      mentionReason: (p) => `Question from ${p.name || 'a member'} · ${p.question}`,
+      secretWithheld: (p) => `The ${WHAT[p.what] || p.what} has something that looks like a secret that couldn't all be hidden, so it isn't shown. Make it again.`,
+      secretHidden: (p) => `Hid something that looks like a secret in the ${WHAT[p.what] || p.what}.`,
+      askNoIsolation: 'This Mac can\'t run it safely, so it isn\'t used for asking AI.',
+      askNeedsCheck: (p) => `${p.name} needs a safe run check.`,
+      decided: (p) => `${p.name} decided on "${p.title}": ${OUTCOME[p.kind]?.[p.outcome] || ''}.${p.note ? ` Note: ${p.note}` : ''}`,
+      stuck: 'It didn\'t stop after the stop signal, so it was cleaned up.',
+      stopped: 'Stopped.',
+      timedOut: (p, h) => `Stopped because it took more than ${p.ms >= 3600000 && p.ms % 3600000 === 0 ? h.plural(p.ms / 3600000, { one: '# hour', other: '# hours' }) : h.plural(Math.round(p.ms / 60000), { one: '# minute', other: '# minutes' })}.`,
+      quitStopped: (p) => `Stopped the task while quitting the app.${p.undo ? ' You can undo the files changed until then below.' : ''}`,
+      taskStopped: 'Stopped the task.',
+      taskFailed: 'Couldn\'t finish the task. {msg}',
+      codexOnly: (p) => `The /${p.op} command is only for Codex.`,
+      gateCard: 'This turn includes someone else\'s message. It runs only after the confirmation card.',
+      gateStart: 'This turn includes someone else\'s message. Tap [Start] again to confirm.',
+      agentUnavailable: (p) => `${p.name} can\'t be used on this Mac.`,
+      attachFailed: 'Couldn\'t prepare the attachment.',
+      attachment: 'attachment',
+      unreadAttach: (p, h) => `${h.plural(p.n, { one: '# attachment wasn\'t', other: '# attachments weren\'t' })} checked (${p.names}${p.more ? ' and more' : ''}). Check the answer.`,
+      questionTask: (p) => `Question from ${p.bot ? `${p.name}'s bot` : p.name}${p.role ? ` (${p.role})` : ''} · ${p.title}`,
+      partial: 'The project research only partly finished. Review what was checked.',
+      secretReview: (p) => `Hid something that looks like a secret in the answer. Check it, then post.`,
+      blockedSecret: 'Blocked reading a file with secrets during research. Check the answer.',
+      blockedOther: 'Blocked something not approved during research. Check the answer.',
+      missingLinks: (p, h) => `Couldn't check the content of ${h.plural(p.n, { one: '# reference link', other: '# reference links' })} named in the question. Check what the answer is based on.`,
+      badFormat: 'The answer is in a different format. Check the part to share.',
+      sensitive: (p) => `Part of it looks like a secret: ${p.kind}${p.hint ? ` — ${p.hint}` : ''}. If it isn't a secret, post it as is.`,
+      recheckBeforePost: 'The current question is checked again before posting.',
+      postFailed: (p) => `Couldn't post to the ${kindOf(p.room)}. Check the connection and post again.`,
+      postedBeforeDelete: (p) => `This answer was posted to the ${kindOf(p.room)} before the question was deleted.`,
+      changedQuestion: 'The question was edited, so the answer researched under the earlier version wasn\'t posted. Research the edited question again.',
+      unknownBasis: 'The question was edited and it\'s unclear which version this draft was based on. Research the current question again.',
+      questionDeleted: 'The original question was deleted, so the review ended.',
+      reresearchEdited: 'Asked to research the edited question again.',
+      answerChanged: (p) => `The ${kindOf(p.room)} or account changed, so handling the answer stopped.`,
+      serverForResult: (p) => `Checking the send result needs a server update. Check the answer in the ${kindOf(p.room)}.`,
+      alreadyPosted: (p) => `This answer was already posted to the ${kindOf(p.room)}.`,
+      shownAsPosted: (p) => `Shown as what was posted to the ${kindOf(p.room)} first.`,
+      postToChannelFailed: 'Couldn\'t post to the channel.',
+      sideCantStart: (p) => `Can't start a side question in ${here(p.room)}.`,
+      sideRoomChanged: (p) => `The ${kindOf(p.room)} or account changed, so the side question stopped.`,
+      summaryAsk: (p, h) => `Summarize what I missed (${h.plural(p.n, { one: '# unread message', other: '# unread messages' })})`,
+      polishStopped: 'Stopped polishing the text.',
+      polishFailed: 'Couldn\'t polish the text. Try again in a moment.',
+      requestDropped: 'Stopped the requested work.',
+      noWorkspace: (p) => `There's no work area in ${here(p.room)}. Tap [Open work area] in the work area panel.`,
+      agentBusy: 'This task is being worked on in Agents. Try again when it finishes.',
+      isolationFailed: (p) => `${p.owner ? 'My bot' : `The bot ${p.caller || 'a member'} called`} couldn't start a safe run. Check Settings › Bots › Safe run.`,
       limitSkipped: (p, h) => `${p.asker ? `${p.asker} sent` : 'My bot got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so this question wasn't researched. Tap 'Research again' if needed.`,
       limitPaused: (p, h) => `${p.asker ? `${p.asker} sent` : 'My bot got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so research is paused for now. You can change the limit in Settings › Work area.`,
       bgEdited: (p, h) => `A background run changed ${h.plural(p.n, { one: '# file', other: '# files' })}.`,
@@ -262,9 +423,9 @@ export default {
       badMode: 'Unknown run mode, so it didn\'t run.',
       requestStopped: 'Request stopped.',
       platformChanged: 'The platform changed, so the command wasn\'t sent. Choose again.',
-      sessionInUse: 'This task is in use on the agent screen. Send again after it finishes.',
-      sessionManaging: 'This task is being tidied up on the agent screen. Send again after it finishes.',
-      foreignIsolated: 'Runs that handle other people\'s messages only run in safe mode.',
+      sessionInUse: 'This task is in use in Agents. Send again after it finishes.',
+      sessionManaging: 'This task is being tidied up in Agents. Send again after it finishes.',
+      foreignIsolated: 'Runs started by other people\'s messages only work as a safe run.',
       backgroundBusy: 'Start again after the work area task finishes running in the background.',
       accountChanged: 'The account changed.',
       questionLocked: 'Can\'t open the question.',
@@ -311,6 +472,22 @@ export default {
       sendFromCard: 'Send it from the review card.',
       taskRunning: 'The work area is doing this. Stop it first.',
     },
+    // One-line agent status notes (electron/ai/statusLine.mjs notice): limit is a limit-kind code, at is the reset time (ms)
+    status: {
+      retrying: 'Retrying',
+      retryingN: (p, h) => `Retrying · attempt ${h.number(p.n)}`,
+      compacting: 'Shortening the history',
+      modelMetadata: (p) => `Couldn't find info for the model ${p.model}, so it's continuing with default info. Some features may not work as expected.`,
+      configIgnored: (p, h) => `${h.plural(p.n, { one: '# unknown Codex setting', other: '# unknown Codex settings' })}${p.keys ? ` (${p.keys})` : ''} will be ignored.`,
+      configDeprecated: (p) => `The Codex setting ${p.key} is no longer used.`,
+      configWarning: (p) => `Codex settings warning: ${p.summary}`,
+      rerouted: (p) => `Answering with ${p.to} instead of ${p.from || 'the chosen model'}.`,
+      compactFailed: 'Couldn\'t shorten the history.',
+      compactedAuto: 'The history got long, so the earlier part was summarized to shorten it.',
+      compacted: 'Summarized the history to shorten it.',
+      limitHit: (p, h) => `Reached the ${Object.hasOwn(LIMIT, p.limit) ? `${LIMIT[p.limit].toLowerCase()} ` : ''}usage limit.${resetAt(p, h) ? ` It resets ${resetAt(p, h)}.` : ''}`,
+      limitWarn: (p, h) => `Used ${typeof p.pct === 'number' ? `${p.pct}% of` : 'almost all of'} the ${Object.hasOwn(LIMIT, p.limit) ? `${LIMIT[p.limit].toLowerCase()} ` : 'usage '}limit.${resetAt(p, h) ? ` It refills ${resetAt(p, h)}.` : ''}`,
+    },
     flow: {
       held: {
         stopped: 'Stopped.',
@@ -328,6 +505,21 @@ export default {
       retry: '"{title}": {why} Tap [Start] to try again.',
     },
     svc: {
+      home: {
+        badBotId: 'The bot number isn\'t right.',
+        signInFirst: 'Sign in to use this.',
+        tidiedTooLong: 'The tidied memory is too long.',
+        badRunId: 'The run number isn\'t right.',
+        noFolder: 'There\'s no bot folder on this Mac.',
+        noFolderRunFirst: 'There\'s no bot folder on this Mac. Run the bot on this Mac once, then you can edit it.',
+        notLatest: 'Only the latest memory tidy-up can be undone.',
+        reverted: 'This memory tidy-up was already undone.',
+        noRevisionHere: 'There\'s no memory to restore on this Mac.',
+        changedSince: 'The memory changed after it was tidied up. Undoing also removes what was added since.',
+        purposeTooLong: 'The purpose text is too long.',
+        memoryTooLong: 'The memory text is too long.',
+        noRevision: 'There\'s no memory to restore.',
+      },
       roomTitle: '{name} · Service bot',
       where: {
         chat: 'Bot chat',
@@ -348,7 +540,7 @@ export default {
       stopped: 'Stopped.',
       leaseLost: 'This Mac no longer holds the request.',
       notReady: 'Still getting ready. Please try again in a moment.',
-      pcWorkReason: (p) => `${p.who ? `${p.who}: ` : ''}"${p.bot}" wants to work on this Mac${p.why ? ` · ${p.why}` : ''}. If allowed, it continues with permission up to auto-accepting edits.`,
+      pcWorkReason: (p) => `${p.who || 'Started by a webhook'}: "${p.bot}" wants to work on this Mac${p.why ? ` · ${p.why}` : ''}. If allowed, it continues with permission up to auto-accepting edits.`,
       pcWorkDetail: (p) => [p.plan, '', '**What the bot has written so far**', '', p.text || '(nothing)'].join('\n'),
       restored: '"{bot}" changed {files}, so it was put back.',
       memoryChanged: '"{bot}" memory changed after a run someone else started. Check it in the Memory tab.',
