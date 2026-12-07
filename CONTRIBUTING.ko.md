@@ -93,6 +93,12 @@ docs/backup-restore-order
 - `app/test/screenTerms.test.mjs` 가 쓰지 않는 말을 검사해요.
 - 화면을 새로 만들거나 고칠 때는 [디자인 원칙](docs/design/principles.md)부터 읽어요.
 
+## 번역
+
+ohabout 은 언어 팩이 있는 언어라면 어떤 언어로도 쓸 수 있어요. 내 언어로 옮기거나 번역을 고치려면 [번역 안내](docs/i18n/README.ko.md)를 따라 주세요. `node ci/i18n-new.mjs` 로 팩을 시작하고 `node ci/i18n-status.mjs` 로 확인하는 방법, pull request 에 넣을 것을 적어 두었어요.
+
+코드에서 화면 글을 더하거나 고칠 때는 사전(`app/core/i18n/ko`, `app/core/i18n/en`, 둘 다 빠짐없이)에 넣고, 화면 코드에서 특정 언어를 묻는 분기를 만들지 않아요.
+
 ## 공식 빌드와 운영
 
 www.ohabout.com 에 나가는 공식 앱의 버전 번호, 서명, 배포는 메인테이너가 따로 맡아요. 기여자는 `main` 에 반영되는 PR 까지만 신경 쓰면 돼요. 직접 서버를 운영하려면 [서버 배포](server/deploy.md)를 봐 주세요.

@@ -95,6 +95,12 @@ Open an issue first for large changes such as new features or changes to the wir
 - `app/test/screenTerms.test.mjs` checks for words the UI must not use.
 - Read the [design principles (Korean)](docs/design/principles.md) before adding or changing screens.
 
+## Translations
+
+ohabout can be used in any language that has a language pack. To translate it into your language, or to improve a translation, follow the [translation guide](docs/i18n/README.md). It shows how to start a pack with `node ci/i18n-new.mjs`, check it with `node ci/i18n-status.mjs`, and what to include in the pull request.
+
+When you add or change UI text in code, put it in the dictionaries (`app/core/i18n/ko` and `app/core/i18n/en`, both complete) and never branch on a specific language in screen code.
+
 ## Official builds and operations
 
 Maintainers handle version numbers, signing and distribution of the official app published at www.ohabout.com. Contributors only need to get their pull request into `main`. To run your own server, see the [server guide (Korean)](server/deploy.md).
