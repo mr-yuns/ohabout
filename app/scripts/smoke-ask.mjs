@@ -8,7 +8,7 @@ import { createHarness, until } from './electronHarness.mjs';
 import { buildWorld, fixSvcRuns, makeClock } from './shotWorld.mjs';
 
 const clock = makeClock();
-const h = await createHarness({ prefix: 'ohabout-ask-', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true } });
+const h = await createHarness({ prefix: 'ohabout-ask-', allowedDomain: 'example.com', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true } });
 const password = randomUUID();
 const ok = (text) => console.log('확인 · ' + text);
 const count = () => h.server.db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
@@ -84,6 +84,22 @@ try {
   ok('확인한 뒤에만 내 글로 정확히 하나 올라감(' + before + ' → ' + count() + ')');
   await until(async () => (await ui.read(`document.body.innerText.includes('AI에게 물은 답')`)) === true, '채널에 올린 글이 보임', 20000);
   ok('올린 글이 그 채널에 내 글로 보임');
+
+  // 6. 앱 사용법 묻기: 사용 안내를 근거로 답하고, 참고한 곳의 "사용 안내 · 제목" 줄은 여는 화면이 없으면 누를 수 없어요
+  await ui.key('Escape', 'Escape', 27);
+  await ui.gone('.ak-panel, .ask-panel');
+  await ui.clickCss('.tb-cmd');
+  await ui.has('.palette');
+  await ui.fill('.palette-input input', '서비스 봇은 어떻게 만들어?');
+  await ui.key('Enter', 'Enter', 13);
+  await until(async () => (await ui.read(`[...document.querySelectorAll('.ak-src b')].some((e) => e.textContent.startsWith('사용 안내'))`)) === true, '사용 안내 참고한 곳', 30000);
+  const guideRefs = await ui.read(`[...document.querySelectorAll('.ak-src b')].map((e) => e.textContent).filter((t) => t.startsWith('사용 안내'))`);
+  if (!guideRefs.includes('사용 안내 · 서비스 봇 만들기')) throw new Error('사용 안내 참고한 곳이 이상해요: ' + guideRefs);
+  const guideAnswer = await ui.read(`document.querySelector('.ak-a:last-of-type')?.innerText || document.querySelector('.ak-body').innerText`);
+  if (/\[G\d+\]/.test(guideAnswer)) throw new Error('답에 [G번호] 표시가 남았어요');
+  if (await ui.read(`!!document.querySelector('button.ak-src.static')`)) throw new Error('여는 화면이 없는 안내 줄이 단추예요');
+  ok('사용법 질문에 사용 안내를 근거로 답하고 참고한 곳에 ' + guideRefs.join(', '));
+  if (process.env.SHOT_DIR) await ui.shot(`${process.env.SHOT_DIR}/ask-guide.png`);
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
