@@ -92,7 +92,7 @@ test('Content-Language: en → 영어 문구(code·detail 은 그대로)', async
   lang = undefined;
   assert.deepEqual([game.code, game.message], ['bad_game', "That game can't be started yet."]);
   const limit = await messageWith('en', 'GET', `/api/rooms/${roomId}?limit=0`, null, token);
-  assert.deepEqual([limit.code, limit.message], ['bad_limit', 'Something went wrong loading this list (1 to 120). Try again.']);
+  assert.deepEqual([limit.code, limit.message], ['bad_limit', "Couldn't load this list. The limit must be a whole number from 1 to 120."]);
   const path = await messageWith('en', 'GET', '/api/nope', null, token);
   assert.equal(path.message, 'Something went wrong with this request. Update the app and try again.');
 });
