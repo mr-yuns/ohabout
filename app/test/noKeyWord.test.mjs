@@ -87,6 +87,8 @@ const ALLOW = {
   'electron/secrets.mjs': /개인 키|지문/,
   'electron/secretText.mjs': /개인 키/,
   // 같은 알림의 영어 사전(main 영역): 가린 SSH·RSA private key 이름
+  'core/i18n/ko/main.mjs': /개인 키/,
+  '../server/src/i18n/ko/main.mjs': /개인 키/,
   'core/i18n/en/main.mjs': /private key/,
   '../server/src/i18n/en/main.mjs': /private key/,
   // 서버 운영자용 메시지: 서버를 켜거나 DB·백업·키 교체를 할 때 운영자에게만 보임
