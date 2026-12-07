@@ -763,7 +763,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
         <span className="flow-task-title">{title}</span>
         {task.status === 'waiting' && <span className="flow-tag wait">{t('flow.panel.task.waitingTag')}</span>}
         {task.byAi && <span className="flow-tag" title={t('flow.panel.task.byBotTitle')}>{t('flow.panel.task.bot')}</span>}
-        <span className="flow-task-owner" title={mine ? t('flow.panel.task.ownerMine', { status: TASK_STATUS[task.status] }) : t('flow.panel.task.ownerOther', { status: TASK_STATUS[task.status], name: shownName(task.ownerName, t) })}>{mine ? t('flow.panel.me') : task.ownerName}</span>
+        <span className="flow-task-owner" title={mine ? t('flow.panel.task.ownerMine', { status: TASK_STATUS[task.status] }) : t('flow.panel.task.ownerOther', { status: TASK_STATUS[task.status], name: shownName(task.ownerName, t) })}>{mine ? t('flow.panel.me') : shownName(task.ownerName, t)}</span>
       </button>
       {actable && !running && !open && !unapproved && ['todo', 'doing'].includes(task.status) && (!canAi || !flow?.auto) && (
         <div className="flow-task-quick">

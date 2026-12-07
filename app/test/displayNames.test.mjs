@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createI18n } from '../core/i18n/index.mjs';
 import { shownName, shownRoom, shownRooms } from '../core/displayNames.mjs';
+import { setLocale } from '../core/i18n/index.mjs';
+import { decisionsMarkdown } from '../src/lib/exportDecisions.js';
+import { ticketFacts, ticketDraft, ticketPrompt } from '../src/lib/ticket.js';
 import { authorLabelOf } from '../core/botName.mjs';
 
 const en = createI18n('en').t;
@@ -36,5 +39,21 @@ test('판정자·만든 사람·담당자 자리는 shownName 을 거친다(소�
   at('../src/dialogs/SpaceDialogs.jsx', /shownName\(r\.createdByName, t\)/);
   at('../src/components/Message.jsx', /shownName\(d\.decidedByName, t\)/);
   at('../src/components/InfoPanel.jsx', /shownName\(d\.decidedByName, t\)/);
-  at('../src/components/FlowPanel.jsx', /shownName\(task\.ownerName, t\)/);
+  at('../src/components/FlowPanel.jsx', /shownName\(task\.ownerName, t\) \}\)\}>\{mine \? t\('flow\.panel\.me'\) : shownName\(task\.ownerName, t\)\}/);
+});
+
+test('저장하는 판정 내보내기와 사람이 읽는 티켓 초안은 보는 사람의 언어, AI 입력은 저장된 이름 그대로', () => {
+  const data = { room: { title: 'R' }, exportedAt: '2026-11-19T05:00:00Z', decisions: [{ requestId: 1, title: 'T', decisionKind: 'tech', outcome: 'approve', decidedByName: '삭제된 계정', createdAt: '2026-11-19T05:00:00Z' }] };
+  const request = { id: 5, meta: { title: 'T', decisionKind: 'tech' }, decision: { outcome: 'approve', note: '', decidedByName: '삭제된 계정' } };
+  const facts = () => ticketFacts({ roomTitle: 'R', request, question: { authorName: 'Q', body: 'q?' }, answer: null });
+  try {
+    setLocale('en');
+    assert.ok(decisionsMarkdown(data).includes('Deleted account'));
+    assert.ok(!decisionsMarkdown(data).includes('삭제된 계정'));
+    assert.ok(ticketDraft(facts()).includes('Deleted account'));
+    assert.ok(ticketPrompt(facts()).includes('삭제된 계정'));
+    setLocale('ko');
+    assert.ok(decisionsMarkdown(data).includes('삭제된 계정'));
+    assert.ok(ticketDraft(facts()).includes('삭제된 계정'));
+  } finally { setLocale('ko'); }
 });

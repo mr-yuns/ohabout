@@ -5,7 +5,7 @@ import { QUOTE_MAX } from '../../electron/quotes.mjs';
 import { activityPlainText } from '../../core/activityRequest.mjs';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { t as tNow } from '../../core/i18n/index.mjs';
-
+import { shownName } from '../../core/displayNames.mjs';
 const pad = (n) => String(n).padStart(2, '0');
 export function stamp(iso) {
   const d = new Date(iso);
@@ -57,7 +57,7 @@ export function decisionsMarkdown(data, bases = new Map(), room = null) {
     const label = outcomeLabel(d.decisionKind, d.outcome);
     out.push(`## ${i + 1}. ${heading(d.title) || tNow('misc.export.noTitle')}`, '');
     out.push(tNow('misc.export.outcome', { label, kind: DECISION_KIND[d.decisionKind] || DECISION_KIND.tech }));
-    out.push(tNow('misc.export.by', { name: d.decidedByName || '', at: stamp(d.createdAt) }));
+    out.push(tNow('misc.export.by', { name: shownName(d.decidedByName || '', tNow), at: stamp(d.createdAt) }));
     if (d.dueAt) out.push(tNow('misc.export.due', { at: stamp(d.dueAt) }));
     out.push(tNow('misc.export.note', { note: d.note ? heading(d.note) : tNow('misc.export.noNote') }), '');
     const basis = bases.get(d.requestId);
