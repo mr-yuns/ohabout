@@ -351,13 +351,13 @@ test('보내는 중 줄·티켓·알림 글: 서버 비교는 한국어, AI 로 
   const prompt = as('en', () => m.ticketPrompt(facts));
   assert.match(prompt, /판정 결과: 가능 \(Ann/);
   assert.match(prompt, /질문\(Bob님의 봇\)/);
-  assert.doesNotMatch(prompt, /Doable|'s bot/);
+  assert.doesNotMatch(prompt, /Feasible|'s bot/);
   const reflect = as('en', () => m.reflectPrompt(facts, [{ url: 'https://x/y', kind: { service: 'jira', label: 'Jira 티켓', title: 'A-1' } }]));
   assert.match(reflect, /판정 결과: 가능/);
-  assert.doesNotMatch(reflect, /Doable/);
+  assert.doesNotMatch(reflect, /Feasible/);
   const draft = as('en', () => m.ticketDraft(facts));
   noHangul(draft, 'ticket draft en');
-  assert.match(draft, /Title: T \(Doable\)/);
+  assert.match(draft, /Title: T \(Feasible\)/);
   assert.match(draft, /Bob's bot/);
   const ko = as('ko', () => m.ticketDraft(as('ko', () => m.ticketFacts({ roomTitle: 'general', request, question: { authorName: 'Bob', authorIsAi: true, body: 'Q' }, answer: { authorName: 'Bot', body: 'A' } }))));
   assert.match(ko, /^제목: T \(가능\)\n\n## 배경\nohabout ‘general’에서 나온 질문이에요 \(Bob님의 봇\)\./);
@@ -387,5 +387,5 @@ test('알림·영어 복수형·상태 문구', () => {
   assert.equal(as('en', () => m.newMessageToast({ from: 'Bot', fromBot: true })), 'Bot (bot) sent a new message.');
   assert.equal(as('ko', () => m.LOCKED_SHORT.waiting), '메시지를 기다리는 중');
   assert.equal(as('en', () => m.LOCKED_SHORT.waiting), 'Waiting for messages');
-  assert.equal(as('en', () => m.decisionHelp('tech')), 'Answer with Doable, Doable with conditions, or Not doable');
+  assert.equal(as('en', () => m.decisionHelp('tech')), 'Answer with Feasible, Feasible with conditions, or Not feasible');
 });

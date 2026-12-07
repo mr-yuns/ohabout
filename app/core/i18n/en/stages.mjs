@@ -11,7 +11,7 @@ export default {
     other: 'Other',
   },
   stage: {
-    planningReview: 'Planning & tech review',
+    planningReview: 'Plan & tech review',
     designDecision: 'Design decisions',
     frontendHandoff: 'Frontend handoff',
     build: 'Build',

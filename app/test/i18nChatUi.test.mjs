@@ -56,7 +56,7 @@ test('사다리 카드: 영어로는 영어 글, 한국어로는 그대로', () 
   const ladder = { players: ['Ann', 'Bob'], results: ['Win', 'Miss'], rows: 4, rungs: [[0], [], [0], []] };
   const en = draw('en', m.LadderCard, { ladder });
   assert.match(en, /Ladder game/);
-  assert.match(en, /Tap a name to ride the ladder/);
+  assert.match(en, /Click a name to ride the ladder/);
   noHangul(en, 'ladder en');
   assert.match(draw('ko', m.LadderCard, { ladder }), /사다리 게임/);
 });
@@ -79,7 +79,7 @@ test('내 차례·스레드 창: 빈 상태가 영어로 나옴', () => {
   const base = { flowChecks: {}, rooms: [], onClose() {}, onOpen() {}, onRetry() {} };
   const turn = { mine: [], waiting: [] };
   const en = draw('en', m.MyTurnDialog, { ...base, turn: { decisions: [], questions: [], waiting: [] }, loading: false });
-  assert.match(en, /My turn/);
+  assert.match(en, /Your turn/);
   noHangul(en, 'my turn en');
   const threads = draw('en', m.ThreadsDialog, { threads: { items: [], error: '', retry() {}, hide() {} }, onClose() {}, onOpen() {} });
   assert.match(threads, /Threads/);

@@ -30,7 +30,7 @@ test('새 그룹 대화: 내 역할 칩은 en 이면 영어(한글 없음), ko �
     const chipsOf = (html) => (html.match(/class="role-chip[^"]*"[^>]*>[^<]*</g) || []).map((s) => s.replace(/^.*>([^<]*)<$/, '$1'));
     const en = draw('en', React.createElement(GroupPick, { c }));
     const enChips = chipsOf(en);
-    for (const s of ['Planning', 'Backend', 'Design', 'Markup', 'Frontend', 'QA', 'Other']) assert.ok(enChips.includes(s), s);
+    for (const s of ['Product', 'Backend', 'Design', 'Markup', 'Frontend', 'QA', 'Other']) assert.ok(enChips.includes(s), s);
     assert.deepEqual(enChips.join(' ').match(hangul), null);
     const koChips = chipsOf(draw('ko', React.createElement(GroupPick, { c })));
     for (const s of ['기획', '백엔드', '디자인', '퍼블리싱', '프론트', 'QA', '기타']) assert.ok(koChips.includes(s), s);
@@ -60,9 +60,9 @@ test('단계 이동 안내 줄(말풍선·대화 목록 미리보기): 기본 �
       React.createElement(Message, { m, me: { id: 1 }, members, rooms: [], onOpen: noop, onProfile: noop, roomId: 10 }),
       React.createElement(RoomRow, { r: { id: 3, title: 'general', last: m }, onOpen: noop }));
     const en = textOf(draw('en', both(line('구현'))));
-    assert.ok(en.includes('Dana advanced the stage to “Build”.'), en);
+    assert.ok(en.includes('Dana advanced the stage to &quot;Build&quot;.'), en);
     assert.deepEqual(en.match(hangul), null);
-    assert.ok(textOf(draw('en', both(line('Growth')))).includes('Dana advanced the stage to “Growth”.'));
+    assert.ok(textOf(draw('en', both(line('Growth')))).includes('Dana advanced the stage to &quot;Growth&quot;.'));
     assert.ok(textOf(draw('ko', both(line('구현')))).includes('Dana 님이 진행 단계를 ‘구현’으로 넘겼어요.'));
   });
 });

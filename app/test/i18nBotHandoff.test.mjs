@@ -12,7 +12,7 @@ test('영어: 넘기기 카드의 글·단추·안내', () => {
   const card = handoffCard({ state: 'ask', title: 'Fix login', summary: 'Fix the login bug' }, { mine: true, byOther: false, room: false }, en);
   assert.equal(card.head, 'Hand off to the work area?');
   assert.deepEqual(card.buttons.map((b) => b.label), ['Hand off', 'No']);
-  assert.equal(card.hint, 'If you hand it off, my work area starts on this request. The result stays in the work area, and it only shows up in the channel after you tap [Share to channel].');
+  assert.equal(card.hint, 'If you hand it off, my work area starts on this request. The result stays in the work area, and it only shows up in the channel after you select [Share to channel].');
   const other = handoffCard({ state: 'ask', title: 'Fix login', open: true }, { mine: false, owner: '', room: true }, en);
   assert.equal(other.head, 'Open a work area in this direct message?');
   assert.equal(other.status, 'Waiting for the bot owner to decide whether to open the work area.');

@@ -43,7 +43,7 @@ test('메뉴: 한국어 글은 옛 글과 같고(순서까지), 영어 메뉴에
     for (const label of en) noHangul(label, 'menu');
     assert.ok(en.includes('New Channel…') && en.includes('Settings…') && en.includes('Quit ohabout'));
     // 맥 메뉴 막대 규칙(Apple HIG): 모든 항목 Title Case, 표준 이름, 입력을 더 받는 창을 여는 항목은 …로 끝나요.
-    for (const label of ['Hide Others', 'Show All', 'Select All', 'Enter Full Screen', 'Bring All to Front', 'New Direct Message…', 'Assign a Task…', 'Search…']) assert.ok(en.includes(label), label);
+    for (const label of ['Hide Others', 'Show All', 'Select All', 'Enter Full Screen', 'Bring All to Front', 'New Direct Message…', 'New Task…', 'Search…']) assert.ok(en.includes(label), label);
     const lower = new Set(['a', 'an', 'the', 'or', 'and', 'of', 'to', 'in', 'on', 'for']);
     for (const label of en) {
       const words = label.replace(/…$/, '').split(/\s+/);
@@ -141,17 +141,17 @@ test('대화상자: 영어에는 한글이 없어요(사용자가 쓴 이름은 
       dlg.workspaceTakeoverText({ name: 'My Mac', at: '2026-11-17T01:00:00Z' }), dlg.leftoversDiscardAllText(1), dlg.leftoversDiscardAllText(4),
     ];
     for (const item of all) noHangul(JSON.stringify(item), 'dialog');
-    assert.equal(dlg.keyAskText({ name: 'Ann', kind: 'room', targetName: 'Launch' }).message, 'Let Ann view messages in “Launch”? They’ll also see earlier messages.');
+    assert.equal(dlg.keyAskText({ name: 'Ann', kind: 'room', targetName: 'Launch' }).message, `Let Ann view messages in "Launch"? They'll also see earlier messages.`);
     // 이름·곳을 모를 때도 문장이 자연스러워요(기본 이름을 문장 가운데에 넣지 않고, 기본 대상에는 따옴표를 붙이지 않음)
     assert.equal(dlg.keyAskText({ name: '', kind: 'room', targetName: '' }).title, 'Let someone view messages in this channel?');
     assert.equal(dlg.keyAskText({ name: 'Ann', kind: 'space', targetName: '' }).title, 'Let Ann view messages in this workspace?');
     assert.equal(dlg.keyAskText({ name: '', reason: 'seen' }).message, 'This is handled automatically once they finish verifying their account.');
     assert.equal(dlg.keyAskText({ name: '', reason: 'seen' }).title, 'Someone signed in again on a new device.');
     assert.equal(dlg.keyChangedNotice(''), 'A member signed in again on a new device.\nYou can see earlier messages again once they finish verifying on the device they used before.');
-    assert.equal(dlg.folderConfirmText('/a/Docs', { level: 'ok' }, null).message, 'Connect “Docs” as the working folder? The folder’s contents may be shared in answers.');
+    assert.equal(dlg.folderConfirmText('/a/Docs', { level: 'ok' }, null).message, `Connect "Docs" as the working folder? The folder's contents may be shared in answers.`);
     assert.equal(dlg.leftoverQuitText({ files: 1 }, 'quit').detail, '• 1 unsent attachment');
     assert.equal(dlg.leftoverQuitText({ files: 2 }, 'quit').detail, '• 2 unsent attachments');
-    assert.equal(dlg.folderConfirmText('/a/Docs', { level: 'ok' }, { dm: true }).message, 'Connect “Docs” as the working folder for this direct message? The folder’s contents may be shared in answers in this direct message.');
+    assert.equal(dlg.folderConfirmText('/a/Docs', { level: 'ok' }, { dm: true }).message, `Connect "Docs" as the working folder for this direct message? The folder's contents may be shared in answers in this direct message.`);
     assert.equal(dlg.workspaceDiscardText({ mode: 'direct' }).message.split('\n')[0], 'Delete the leftover working folder?');
     assert.equal(dlg.busyQuitText([{ title: '', running: '', manage: { action: 'delete', done: 1234, total: 5000 } }], 'quit').detail.split('\n')[0], '• Deleting tasks: 1,234/5,000');
   });
@@ -188,13 +188,13 @@ test('알림 제목: 한국어는 옛 글 그대로, 영어에는 한글이 없�
   });
   withLocale('en', () => {
     for (const [kind, fn] of Object.entries(NOTIFY_TITLE)) {
-      for (const m of [{ from: 'Ann', name: 'Ann', roomTitle: 'Launch', stageLabel: 'Review', gameType: 'omok', taskTitle: 'Login' }, { from: 'Ann’s bot', fromBot: true }, { from: 'CI', fromSvc: true, keyword: 'deploy' }, { phase: 'over' }, {}]) noHangul(fn(m), kind);
+      for (const m of [{ from: 'Ann', name: 'Ann', roomTitle: 'Launch', stageLabel: 'Review', gameType: 'omok', taskTitle: 'Login' }, { from: "Ann's bot", fromBot: true }, { from: 'CI', fromSvc: true, keyword: 'deploy' }, { phase: 'over' }, {}]) noHangul(fn(m), kind);
     }
     assert.equal(NOTIFY_TITLE.question({ from: 'Ann' }), 'Ann asked a question.');
-    assert.equal(NOTIFY_TITLE.question({ from: 'Ann’s bot', fromBot: true }), 'Ann’s bot asked a question.');
-    assert.equal(NOTIFY_TITLE.mention({ from: 'CI', fromSvc: true }), 'Service bot “CI” mentioned you.');
-    assert.equal(NOTIFY_TITLE.returned({ from: 'Ann', taskTitle: 'Login' }), 'Ann sent back “Login”.');
-    assert.equal(NOTIFY_TITLE.chat({ from: 'Ann’s bot', fromBot: true }), 'Ann’s bot sent a new message.');
+    assert.equal(NOTIFY_TITLE.question({ from: "Ann's bot", fromBot: true }), "Ann's bot asked a question.");
+    assert.equal(NOTIFY_TITLE.mention({ from: 'CI', fromSvc: true }), 'Service bot "CI" mentioned you.');
+    assert.equal(NOTIFY_TITLE.returned({ from: 'Ann', taskTitle: 'Login' }), 'Ann sent back "Login".');
+    assert.equal(NOTIFY_TITLE.chat({ from: "Ann's bot", fromBot: true }), "Ann's bot sent a new message.");
   });
 });
 
@@ -215,9 +215,9 @@ test('새 메시지 알림: 봇 보낸이는 한 문장 키로(○○님의 봇 
     const alert = messageAlert({ kind: 'chat', ...tell }, t);
     assert.deepEqual(alert, { title: "Ann's bot", body: 'hello' });
     assert.equal(senderName('Helper', true, false, t), 'Helper (bot)');
-    assert.equal(senderName('CI', true, true, t), 'Service bot “CI”');
+    assert.equal(senderName('CI', true, true, t), 'Service bot "CI"');
     assert.equal(messageAlert({ kind: 'mention', from: 'Ann', body: 'x' }, t).title, 'Ann · Mentioned you');
-    assert.equal(messageAlert({ kind: 'chat', from: 'Ann', keyword: 'deploy', body: 'x' }, t).title, 'Ann · Keyword “deploy”');
+    assert.equal(messageAlert({ kind: 'chat', from: 'Ann', keyword: 'deploy', body: 'x' }, t).title, 'Ann · Keyword "deploy"');
     assert.equal(NOTIFY_TITLE.chat({ from: 'Helper', fromBot: true }), 'Helper (bot) sent a new message.');
     for (const k of ['chat', 'mention', 'thread', 'reply', 'question', 'answer']) noHangul(messageAlert({ kind: k, from: 'Ann', fromBot: true, body: 'x' }, t).title, k);
   });
@@ -310,7 +310,7 @@ test('대화 내보내기: 한국어는 옛 모양 그대로, 영어에는 한�
   withLocale('en', () => {
     const md = chatMarkdown(entries, opts);
     noHangul(md, 'export');
-    for (const piece of ['# Work area history\n\n- Platform: Codex\n- Exported: 11/17/2026, ', '> Saved from the current work history on this Mac.', 'Attached files\n- a.png', '> Ann\n> quoted', '> Bo’s bot\n> bot', '> Member\n> x', '## Me · ', ' (denied)', ' (failed)', '- File created: a.js (+3 −1)', '- File edited: b.js (+1 −0)']) assert.ok(md.includes(piece), piece);
+    for (const piece of ['# Work area history\n\n- Platform: Codex\n- Exported: 11/17/2026, ', '> Saved from the current work history on this Mac.', 'Attached files\n- a.png', '> Ann\n> quoted', "> Bo's bot\n> bot", '> Member\n> x', '## Me · ', ' (denied)', ' (failed)', '- File created: a.js (+3 −1)', '- File edited: b.js (+1 −0)']) assert.ok(md.includes(piece), piece);
     assert.ok(chatMarkdown([], {}).includes('_No history yet._'));
     assert.equal(exportFileName('', new Date(2026, 10, 17)), 'Work area history-2026-11-17.md');
   });
@@ -327,7 +327,7 @@ test('인용 글쓴이(quoteWho): ko 는 옛 글, en 은 영어, 기기 밖으�
   withLocale('en', () => {
     assert.equal(quoteWho({ author: 'Ann' }), 'Ann');
     assert.equal(quoteWho({ author: '' }), 'Member');
-    assert.equal(quoteWho({ author: 'Ann', ai: true }), 'Ann’s bot');
+    assert.equal(quoteWho({ author: 'Ann', ai: true }), "Ann's bot");
     assert.equal(quoteWho({ author: 'x', ai: true, svcName: 'CI' }), 'CI');
     assert.equal(quoteWho({ author: '가온' }, koT), '가온 님');
     assert.equal(quoteWho({ author: '', ai: true }, koT), '구성원님의 봇');
