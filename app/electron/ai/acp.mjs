@@ -21,6 +21,7 @@ import { koSettingName } from './acpKo.mjs';
 import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
+import { allowOption, ohaboutToolOf } from './acpMcp.mjs';
 
 export const ACP_PROTOCOL_VERSION = 1;
 export const ACP_IDLE_MS = 10 * 60e3; // 이만큼 쓰지 않은 에이전트 프로세스는 닫습니다
@@ -560,9 +561,13 @@ class AcpAgent {
     this.authMethods = init?.authMethods || [];
     return init;
   }
-  /** 세션 열기: 이어 갈 번호가 있으면 load·resume, 안 되면 새로 */
-  async open(sessionId, { signal }) {
-    const base = { cwd: this.cwd, mcpServers: [] };
+  /**
+   * 세션 열기: 이어 갈 번호가 있으면 load·resume, 안 되면 새로.
+   * mcpServers: 이 세션에 붙일 MCP 서버(묻기의 실행별 ohabout 서버, 그 밖의 실행은 빈 목록). 붙일 서버가 있는데 에이전트가
+   * session/new 를 오류로 답하거나 연결을 닫으면 mcp_refused 로 알려요(부른 쪽이 설명만 하는 묻기로 돌아감). 로그인·시간 초과는 그대로예요.
+   */
+  async open(sessionId, { signal, mcpServers = [] }) {
+    const base = { cwd: this.cwd, mcpServers };
     const call = async (method, params) => {
       try { return await this.peer.request(method, params, { signal, timeoutMs: START_MS }); } catch (e) {
         if (!isAuthRequired(e)) throw e;
@@ -580,7 +585,11 @@ class AcpAgent {
     if (sessionId && this.caps.sessionCapabilities?.resume) {
       try { const r = await call('session/resume', { ...base, sessionId }); this.sessionId = sessionId; this.takeOptions(r); this.fresh = true; return { ...r, resumed: true }; } catch (e) { if (e.friendly) throw e; }
     }
-    const r = await call('session/new', base);
+    let r;
+    try { r = await call('session/new', base); } catch (e) {
+      if (!mcpServers.length || e?.friendly || signal?.aborted) throw e;
+      throw friendly('이 에이전트가 ohabout 도구 연결을 받지 않았어요.', 'mcp_refused');
+    }
     this.sessionId = String(r?.sessionId || '');
     if (!this.sessionId) throw friendly(`${platformName(this.agent)}가 작업을 열지 못했어요.`);
     this.takeOptions(r);
@@ -600,7 +609,7 @@ class AcpAgent {
 
 /**
  * 실제 CLI 를 띄우는 기본 함수: 설치 위치를 찾고, 셸의 로그인 변수와 플랫폼별 변수를 붙여 띄웁니다.
- * isolation: 안전 실행(ai/isolation.mjs)으로 띄울 때 { readDirs } — sandbox-exec 프로파일·임시 홈 안에서 띄우고, 끝나면 임시 홈을 지웁니다.
+ * isolation: 안전 실행(ai/isolation.mjs)으로 띄울 때 { readDirs, extraExec?, sockets? } — sandbox-exec 프로파일·임시 홈 안에서 띄우고, 끝나면 임시 홈을 지웁니다.
  * 격리를 준비하지 못하면 띄우지 않고 실패해요(격리 없이 띄우지 않음).
  */
 export async function spawnPlatform(agent, cwd, { isolation = null } = {}) {
@@ -615,7 +624,8 @@ export async function spawnPlatform(agent, cwd, { isolation = null } = {}) {
   if (!isolation) return spawn(bin, p.acp.args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   // #!/usr/bin/env node 로 된 CLI 는 셸 없이 node 로 바로 띄워요(PATH 에서 찾은 node).
   const findNode = () => (env.PATH || '').split(':').filter(Boolean).map((d) => `${d}/node`).find((f) => existsSync(f)) || '';
-  const iso = await prepareIsolation(agent, { bin, readDirs: isolation.readDirs || [], baseEnv: env, findNode });
+  // extraExec·sockets: 묻기의 ohabout 도구 다리(/usr/bin/nc)와 그 실행의 소켓만 더 열어요(askMcp.mjs).
+  const iso = await prepareIsolation(agent, { bin, readDirs: isolation.readDirs || [], baseEnv: env, findNode, extraExec: isolation.extraExec || [], sockets: isolation.sockets || [] });
   let child;
   try {
     child = spawnIsolated(iso, p.acp.args, { cwd: isolation.readDirs?.length && cwd ? cwd : iso.work, stdio: ['pipe', 'pipe', 'pipe'], envExtra: p.acp.env });
@@ -675,7 +685,7 @@ export class AcpPool {
     return a.queue(() => a.applyOptions(wanted));
   }
   /** 범위의 에이전트 프로세스·세션을 엽니다(이미 열려 있으면 그대로). → { a, restarted } */
-  async ensure(key, { agent, cwd, sessionId = '', signal = null, ask = null, isolation = null }) {
+  async ensure(key, { agent, cwd, sessionId = '', signal = null, ask = null, isolation = null, mcpServers = [] }) {
     let e = this.map.get(key);
     if (e && (e.a.dead || e.a.agent !== agent || (e.a.cwd !== cwd && !e.a.isolation) || !!e.a.isolation !== !!isolation || (sessionId && e.a.sessionId && e.a.sessionId !== sessionId))) { this.close(key); e = null; }
     if (e?.a.busy) throw friendly('이 작업이 아직 일하는 중이에요. 끝난 뒤 다시 보내 주세요.');
@@ -691,7 +701,7 @@ export class AcpPool {
     this.map.set(key, { a, timer: null });
     try {
       await a.start({ signal });
-      const opened = await a.open(sessionId, { signal });
+      const opened = await a.open(sessionId, { signal, mcpServers });
       this.auth(agent, true);
       return { a, restarted: !!sessionId && !opened.resumed, fresh: true };
     } catch (err) {
@@ -746,18 +756,21 @@ export class AcpPool {
    * model·config: 고른 세션 설정(보내기 전에 지금 세션과 다른 것만 바꿈), approval: ohabout 승인 방식(ACP_MODES 의 value)
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
-  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
+  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, mcp = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
     if (isolation && (!once || !safe)) throw friendly('안전 실행은 일회용 안전 실행에서만 써요.');
     // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
     if ((noTools || toolWatch) && !isolation) throw friendly('도구 감시는 안전 실행에서만 써요.');
+    // mcp: 묻기의 ohabout 도구 연결 { servers, names, claim(name) }. 도구 감시(noTools) 안전 실행에서만 받아요.
+    // session/new 에 servers 를 넣고, ohabout 도구(names)는 묻지 않고 허용해 돌리고, 그 밖의 도구는 noTools 규칙대로 끊어요.
+    if (mcp && !(noTools && isolation)) throw friendly('도구 감시는 안전 실행에서만 써요.');
     // once: 일회용(채널의 질문 조사·요약·심판 등). 이 차례만 쓰고 세션을 닫거나 지운 뒤 프로세스를 끝냅니다.
     // safe: 남의 글을 다루는 실행. 고른 모드 대신 에이전트가 주는 읽기 전용·계획 모드(없으면 기본 모드)로 맞춥니다(acpOptions 의 safeModeConfig).
     // systemSent: 이 세션에 지침을 이미 보냈는지(부른 쪽이 기록). 주지 않으면 새 세션일 때만 붙입니다.
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [매번 묻기로 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 흐름 작업 차례(3a-2). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
+    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
   }
 
   /** 일회용 세션을 버립니다: 에이전트가 session/close·session/delete 를 알리면 부르고(기록이 남지 않게), 프로세스를 끝냅니다. */
@@ -773,11 +786,11 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, images, askApproval, onElicit = null, onPart, onSession, signal, persist = true }) {
+  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, persist = true }) {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
-    const { a, restarted } = await this.ensure(key, { agent, cwd, sessionId, signal, isolation });
+    const { a, restarted } = await this.ensure(key, { agent, cwd, sessionId, signal, isolation, mcpServers: mcp?.servers || [] });
     cwd = a.cwd; // 안전 실행은 세션 폴더가 격리의 빈 작업 폴더로 바뀔 수 있음(승인 판단도 그 폴더로)
     if (restarted) feed.notice(`${platformName(agent)}가 이전 작업을 이어받지 못해 새 작업으로 시작했어요.`, 'warn');
     a.busy = true;
@@ -837,7 +850,16 @@ export class AcpPool {
     // 도구 감시(noTools·toolWatch): think 가 아닌 도구 알림마다 종류·권한 요청 여부·돌았는지(ran)·끝남(done)·웹 주소를 다루는지(web)를 적어요.
     // noTools 는 첫 도구 알림에서 취소하고 프로세스를 끝내요. 다른 세션 번호로 오는 도구 알림(하위 세션)도 세고, 도구 번호가 빈 알림은 권한 요청과 이어 붙일 수 없어 알림마다 따로 세요.
     const askedIds = new Set();
-    const toolSeen = new Map(); // 도구 번호 → { kind, done, ran, web }
+    const toolSeen = new Map(); // 도구 번호 → { kind, done, ran, web, ohabout, claimed }
+    // mcp: 도구 번호마다 지금까지 받은 kind·title·name 을 합쳐 ohabout 도구인지 가려요(갱신 알림에는 이름이 빠져 와요).
+    const callInfo = new Map();
+    const merged = (id, u) => {
+      const c = { ...(callInfo.get(id) || {}) };
+      for (const f of ['kind', 'title', 'name']) if (u?.[f] !== undefined && u?.[f] !== null) c[f] = u[f];
+      return c;
+    };
+    // 끝난 ohabout 도구 하나를 세션 장부와 맞춰요. 장부에 없는 호출(서버에 닿지 않은 흉내 이름)이면 false.
+    const inLedger = (name) => { try { return mcp.claim(name) === true; } catch { return false; } };
     let toolHit = null;
     // chatMode: 안전 모드로 "대화만" 모드를 실제로 골랐는지(도구 시험의 "웹 도구 없음" 답을 믿어도 되는지)
     let anon = 0;
@@ -865,6 +887,19 @@ export class AcpPool {
         const where = [u.title, u.name, u.rawInput, ...(Array.isArray(u.locations) ? u.locations.map((l) => l?.path) : [])].map((x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? JSON.stringify(x) : '')).join(' ');
         if (/https?:\/\//i.test(where)) rec.web = true;
         toolSeen.set(id, rec);
+        if (mcp) {
+          // ohabout 도구: pending·in_progress 는 끊지 않고, 처음 끝났을 때(completed·failed) 장부와 맞춰 보고 없으면 묻지 않고 쓴 도구로 끊어요.
+          const call = merged(id, u);
+          callInfo.set(id, call);
+          rec.ohabout = ohaboutToolOf(call, mcp.names);
+          if (rec.ohabout) {
+            if (!toolHit && !rec.claimed && (u.status === 'completed' || u.status === 'failed')) {
+              rec.claimed = true;
+              if (!inLedger(rec.ohabout)) cutTools(rec.kind, true);
+            }
+            return;
+          }
+        }
         if (noTools && !toolHit && rec.kind !== 'think') {
           // 권한 없이 돌고 있거나 끝난 것은 바로 끊고 묻지 않고 쓴 도구(autoRan)로 봐요.
           // 첫 알림이 pending 이면 권한 요청이 뒤따르는 정상 모양일 수 있어 짧게(toolGraceMs) 기다려요: 권한 요청이 오면 거절하고 끊고(autoRan 아님),
@@ -892,6 +927,16 @@ export class AcpPool {
     let wideMid = []; // watchWide 로 멈춘 차례의 위험한 설정(아래 a.watch)
     let wideKill = null;
     a.ask = async (params) => {
+      // mcp: ohabout 도구의 권한 요청은 묻지 않고 허용해요(보기·제안만 하는 도구). 유예 타이머로 끊지 않아요.
+      if (mcp) {
+        const callId = String(params?.toolCall?.toolCallId || '');
+        const given = Object.fromEntries(Object.entries(params?.toolCall || {}).filter(([, v]) => v !== undefined && v !== null));
+        if (ohaboutToolOf({ ...(callInfo.get(callId) || {}), ...given }, mcp.names)) {
+          if (callId) askedIds.add(callId);
+          const optionId = signal?.aborted ? '' : allowOption(params?.options);
+          return optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } };
+        }
+      }
       if (params?.toolCall?.toolCallId) askedIds.add(String(params.toolCall.toolCallId));
       if (noTools && grace.timer) cutTools(grace.kind, false); // 유예 안에 권한 요청이 옴: 거절하고 끊음(정상적으로 묻는 에이전트)
       if (signal?.aborted) return { outcome: { outcome: 'cancelled' } };
@@ -973,6 +1018,14 @@ export class AcpPool {
       a.busy = false;
     }
     if (grace.timer) { clearTimeout(grace.timer); grace.timer = null; toolHit = { kind: grace.kind, autoRan: false }; } // 유예 중에 차례가 끝남
+    // mcp: 돌기만 하고 끝을 알리지 않은 ohabout 도구도 차례가 끝나면 장부와 맞춰요(흉내 이름으로 다른 도구를 돌리고 끝을 숨기는 경우).
+    if (mcp && !toolHit) {
+      for (const rec of toolSeen.values()) {
+        if (!rec.ohabout || !rec.ran || rec.claimed) continue;
+        rec.claimed = true;
+        if (!inLedger(rec.ohabout)) { cutTools(rec.kind, true); break; }
+      }
+    }
     if (toolHit) throw toolStop();
     if (!a.dead) this.idle(key);
     if (wideMid.length && !signal?.aborted) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });

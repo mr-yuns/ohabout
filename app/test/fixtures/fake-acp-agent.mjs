@@ -4,8 +4,12 @@
 // 보낸 말에 "승인"이 있으면 명령 실행 전에 권한을 묻고, "느리게"가 있으면 멈출 때까지 기다립니다.
 // FAKE_ACP_SHAPE: 세션 설정의 모양(test/fixtures/acp-shapes.mjs 의 이름: kiro·gemini·opencode2·antigravity·hermes·cline·none). 없으면 옛 models 만.
 // "수정 승인"이 있으면 파일 수정(kind edit) 권한을, "비밀 승인"이면 .env 수정 권한을 묻습니다. 받은 요청은 FAKE_ACP_LOG 파일에 한 줄씩 남깁니다.
+// FAKE_ACP_MCP=<JSON [{ tool, args, ask? }]>: session/new 의 첫 MCP 서버를 띄워 이어 두고, 차례에서 단계마다 그 ohabout 도구를 불러요
+// (tool_call → ask 면 권한 요청 → tools/call → completed). FAKE_ACP_NO_MCP=1 이면 MCP 서버가 든 session/new 를 오류로 답해요.
 import { createInterface } from 'node:readline';
 import { appendFileSync } from 'node:fs';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ACP_SHAPES } from './acp-shapes.mjs';
 
 const SHAPE = process.env.FAKE_ACP_SHAPE ? structuredClone(ACP_SHAPES[process.env.FAKE_ACP_SHAPE]) : null;
@@ -20,9 +24,40 @@ const ask = (method, params) => new Promise((resolve) => { const id = ++seq; pen
 const sessions = new Set();
 const cancelled = new Set();
 const STEP = Number(process.env.FAKE_ACP_STEP_MS || 40);
+let mcp = null; // FAKE_ACP_MCP: session/new 에서 이은 MCP 클라이언트(Promise)
+
+/** session/new 의 stdio MCP 서버 하나를 띄워 initialize·notifications/initialized 까지 해요(Client.connect). */
+async function connectMcp(server) {
+  const env = Array.isArray(server.env) && server.env.length ? Object.fromEntries(server.env.map((e) => [e.name, e.value])) : undefined;
+  const client = new Client({ name: 'fake-acp', version: '1' });
+  await client.connect(new StdioClientTransport({ command: server.command, args: server.args || [], ...(env ? { env } : {}) }));
+  return client;
+}
+
+/** FAKE_ACP_MCP 의 단계마다 ohabout 도구를 불러요. 실제 에이전트처럼 도구 알림을 보낸 뒤 MCP 로 부르고, 끝을 알려요. */
+async function mcpTurn(id, sessionId) {
+  const client = await mcp;
+  let n = 0;
+  for (const step of JSON.parse(process.env.FAKE_ACP_MCP)) {
+    const callId = `m${++n}`;
+    const title = `ohabout: ${step.tool}`;
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title, kind: 'other', status: 'pending', rawInput: step.args });
+    if (step.ask) {
+      const r = await ask('session/request_permission', { sessionId, toolCall: { toolCallId: callId, title, kind: 'other' }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] });
+      log({ mcpAskAnswer: r?.outcome });
+      if (r?.outcome?.optionId !== 'yes') { update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'failed' }); continue; }
+    }
+    const out = await client.callTool({ name: step.tool, arguments: step.args || {} });
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: (out.content || []).filter((c) => c.type === 'text').map((c) => ({ type: 'content', content: { type: 'text', text: c.text } })) });
+  }
+  await client.close().catch(() => {});
+  update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '카드를 올렸어요.' } });
+  send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+}
 
 async function prompt(id, { sessionId, prompt: blocks }) {
   const text = (blocks || []).map((b) => b.text || '').join('');
+  if (mcp) return mcpTurn(id, sessionId);
   // FAKE_ACP_PLAIN=1: 도구 없이 글만 답함. FAKE_ACP_AUTO_TOOL=<kind>: 권한 요청 없이 그 종류의 도구를 바로 돌림(in_progress → completed).
   // FAKE_ACP_ASK_TOOL=<kind>: 그 도구를 돌리기 전에 권한을 묻고, 거절되면 failed 로 끝냄. 셋 다 도구 시험(noTools·toolWatch)용 짧은 흐름이에요.
   // FAKE_ACP_STEPS=<JSON 배열>: 도구 알림을 그대로 보냄(__sid 가 있으면 그 세션 번호로, 없으면 이 세션). FAKE_ACP_TEXT: 마지막 답 글.
@@ -157,6 +192,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (method === 'authenticate') return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Authentication required' } });
   if (method === 'session/new') {
     if (process.env.FAKE_ACP_AUTH) return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Authentication required' } });
+    const servers = Array.isArray(params.mcpServers) ? params.mcpServers : [];
+    if (process.env.FAKE_ACP_NO_MCP && servers.length) return send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'mcpServers not supported' } });
+    if (process.env.FAKE_ACP_MCP && servers.length) { mcp = connectMcp(servers[0]); mcp.catch(() => {}); }
     const sid = `fake-acp-${Date.now()}-${sessions.size + 1}`;
     sessions.add(sid);
     const opts = SHAPE ? { ...(SHAPE.configOptions ? { configOptions: SHAPE.configOptions } : {}), ...(SHAPE.modes ? { modes: SHAPE.modes } : {}), ...(SHAPE.models ? { models: SHAPE.models } : {}) }
