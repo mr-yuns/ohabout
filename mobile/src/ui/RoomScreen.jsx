@@ -25,6 +25,7 @@ import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; 
 import { clock, dayLabel, distinctInitials } from '@app/lib/format.js';
 import { isGone } from '@app/lib/locked.js';
 import { copyText } from '@app/lib/copy.js';
+import { messageText } from '@core/l10n.mjs'; // 길게 눌러 여는 메뉴 머리의 미리보기는 보는 사람 언어로(번역 칸·게임 줄)
 import { activityPlainText } from '@core/activityRequest.mjs'; // 본문 복사: 투표·사다리 블록은 JSON 대신 "[투표 제안]"
 import { questionBasisPreview } from '@core/quotes.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '@core/content.mjs';
@@ -777,7 +778,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           <div className="sheet-msg">
             {/* 이어 쓴 글은 줄에 시각이 없어 메뉴 머리에 보낸 시각을 함께 둡니다(Slack 과 같음). */}
             <span className="sheet-msg-who">{authorOf(menu, people.get(menu.authorId), t)} · {clock(menu.createdAt)}</span>
-            <span className="sheet-msg-text">{menu.locked ? t('misc.locked.shortWaiting') : String(menu.body || '').slice(0, 120)}</span>
+            <span className="sheet-msg-text">{menu.locked ? t('misc.locked.shortWaiting') : messageText(menu, t).slice(0, 120)}</span>
           </div>
         ) : null}
       >

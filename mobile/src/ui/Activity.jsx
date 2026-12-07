@@ -5,7 +5,7 @@ import React, { useContext, useEffect, useState } from 'react';
 import { Empty, Icon, IconButton, NavRow, Section, Skeleton, haptic, usePull } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { KindIcon, NoticeSections, TurnEntry, noticePlace } from './Notices.jsx';
-import { loadUnreadThreads, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
+import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
@@ -84,7 +84,7 @@ export default function Activity({ c, active = true, onBack = null }) {
             <button key={`${th.roomId}:${th.threadId}`} type="button" className="note-row tap" onClick={() => { haptic('tap'); c.openRoom(th.roomId, { focusId: th.threadId, threadId: th.threadId }); }}>
               <KindIcon icon="Reply" tone="accent" />
               <span className="note-text">
-                <span className="note-title">{th.body || t('chat.turn.noContent')}</span>
+                <span className="note-title">{threadPreview(th, t) || t('chat.turn.noContent')}</span>
                 <span className="note-sub">{[noticePlace({ roomId: th.roomId, roomTitle: c.rooms.find((r) => r.id === th.roomId)?.title || '' }, c.rooms), t('chat.threads.newReplies', { n: th.unread > 99 ? '99+' : th.unread })].filter(Boolean).join(' · ')}</span>
               </span>
               <span className="note-when">{th.lastAt ? shortWhen(th.lastAt) : ''}</span>

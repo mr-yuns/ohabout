@@ -266,7 +266,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
       {replyTo ? (
         <div className="composer-reply">
           <Icon.Reply size={16} />
-          <span className="composer-reply-text"><b>{replyHead(replyTo).who}</b> · {replyHead(replyTo).text}</span>
+          <span className="composer-reply-text"><b>{replyHead(replyTo, '', null, null, t).who}</b> · {replyHead(replyTo, '', null, null, t).text}</span>
           <button type="button" className="icon-btn small" onClick={() => draft.edit({ replyTo: null })} aria-label={t('composer.cancelReply')}><Icon.Close size={16} /></button>
         </div>
       ) : null}

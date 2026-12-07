@@ -170,7 +170,7 @@ function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
     return () => { alive = false; };
   }, [room, roomId, id, known, authors]);
   const source = authors ? hideBlockedAuthor(known || fetched, authors) : (known || fetched);
-  const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null);
+  const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null, t);
   // 글 줄의 답장 머리는 시안(m-quote)처럼 이름만(굵게) 두고, 화면 읽기에는 "○○에게 답장"을 그대로 읽어요.
   const named = source && !source.concealed && !(source.locked === 'gone' && !source.deleted); // replyHead 가 "○○에게 답장" 으로 쓰는 경우: 이름만 보여요
   const inner = <><span className="reply-head-who">{named ? authorOf(source, people?.get(source.authorId), t) : head.who}{head.edited ? <span className="reply-head-edited">{sourceEdited()}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;

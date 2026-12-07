@@ -1,6 +1,7 @@
 // 북마크(Mac 의 app/electron/bookmarks.mjs 와 같은 규칙): 서버·계정별로 글 번호만 이 폰에 저장하고, 본문은 목록을 열 때 서버에서 받아 풀어 읽어요.
 // 저장소는 비밀이 아닌 설정 보관소(prefs, 문자열 하나)예요. 글 번호만 있어서 본문은 이 폰에 남지 않아요.
 import { t as tNow } from '@core/i18n/index.mjs';
+import { previewFields } from '@core/l10n.mjs';
 
 const MAX = 500;
 const ok = (n) => Number.isSafeInteger(n) && n > 0;
@@ -50,7 +51,7 @@ export function createBookmarks({ prefs, api, scope }) {
         try {
           const { message } = await api('GET', `/api/rooms/${ref.roomId}/messages/${ref.messageId}`);
           if (!message || message.deleted || message.locked) return { ...ref, roomTitle: room.title, dm: !!room.dm, unavailable: true };
-          return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, dm: !!room.dm, body: message.body || message.meta?.title || (message.meta?.ladder ? tNow('mobile.activity.ladderGame') : message.meta?.poll ? tNow('room.activity.poll') : message.meta?.game ? tNow('chat.turn.kind.game') : tNow('mobile.bridge.attached')), authorName: message.authorName || '', svcName: message.svcName || '', createdAt: message.createdAt || '' };
+          return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, dm: !!room.dm, kind: message.kind, ...previewFields(message), body: message.body || message.meta?.title || (message.meta?.ladder ? tNow('mobile.activity.ladderGame') : message.meta?.poll ? tNow('room.activity.poll') : message.meta?.game ? tNow('chat.turn.kind.game') : tNow('mobile.bridge.attached')), authorName: message.authorName || '', svcName: message.svcName || '', createdAt: message.createdAt || '' };
         } catch {
           return { ...ref, roomTitle: room.title, dm: !!room.dm, unavailable: true };
         }
