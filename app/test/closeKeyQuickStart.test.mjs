@@ -56,7 +56,7 @@ test('⌘W: 대화 화면에서 닫을 대화 탭이 없으면 에이전트 화�
   // 메인은 창을 직접 닫지 않고 화면에 묻습니다(창 닫기는 window 'close' 의 남은 것 확인을 거침)
   const main = read('electron/main.mjs');
   assert.match(main, /contents\.send\('menu:command', 'closeSessionTab'\);/);
-  assert.match(main, /\{ label: '탭 또는 창 닫기', accelerator: 'Command\+W'/);
+  assert.match(read('electron/menuTemplate.mjs'), /\{ label: '탭 또는 창 닫기', accelerator: 'Command\+W'/);
   assert.match(main, /app\.on\('activate', \(\) => showPrimaryWindow\(\)\);/);
 });
 

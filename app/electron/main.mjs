@@ -1,5 +1,4 @@
 // ohabout 데스크톱 앱의 메인 프로세스
-import { gameName } from '../core/games/index.mjs';
 import { app, BrowserWindow, ipcMain, dialog, shell, Notification as ElectronNotification, nativeTheme, Menu, powerMonitor, screen, clipboard, ClipboardItem, nativeImage, session, systemPreferences, safeStorage as keychainStorage } from 'electron';
 import { applyTitleDoubleClick } from './titleBar.mjs';
 import { chatFontPercent, chatFontSize, chatFontShortcut, nextChatFont } from './chatFont.mjs';
@@ -52,12 +51,14 @@ import { WorkspaceSync } from './workspaceSync.mjs';
 import { purgeRoom, dropRoomCopy, sweepLeftCopies, markLeft, popoutToClose, accessVerdict, roomGoneError, sweepWorkspaces } from './roomPurge.mjs';
 import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme, THEME_MODES } from '../core/settings.mjs';
-import { cleanLanguage } from '../core/i18n/locale.mjs';
-import { getLocale } from '../core/i18n/index.mjs';
-import { applyLocale } from './locale.mjs';
+import { cleanLanguage, resolveLocale } from '../core/i18n/locale.mjs';
+import { createI18n, getLocale, setLocale, t } from '../core/i18n/index.mjs';
+import { applyLocale, systemLocaleInput } from './locale.mjs';
+import { menuTemplate } from './menuTemplate.mjs';
+import { NOTIFY_TITLE } from './notifyTitle.mjs';
 import { cleanSetupMac } from '../core/onboarding.mjs';
-import { alertPlace, botMemoryRestored, messageAlert, senderOwner, senderSubject } from '../core/botName.mjs';
-import { roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
+import { alertPlace, botMemoryRestored, messageAlert } from '../core/botName.mjs';
+import { roomKind, roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
 import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend } from './ipcGuard.mjs';
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
 import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
@@ -116,9 +117,9 @@ import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } f
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
 import { createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
-import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
+import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
-import { FLOW_START_TEXT, foreignTitleOf } from '../core/flowStart.mjs';
+import { foreignTitleOf } from '../core/flowStart.mjs';
 import { QUIT_EXIT_MS, aiBusy, quitPlan } from './quitPlan.mjs';
 import { runLogout } from './logoutAsk.mjs';
 import { ConfirmGate } from './confirmGate.mjs';
@@ -184,7 +185,8 @@ if (devEnv('ROOM_USER_DATA')) {
     app.setPath('userData', prepareDataDir(app.getPath('appData'), { oldAppRunning }).path);
   } catch (e) {
     try { appLog.configure({ dir: join(app.getPath('appData'), DATA_DIR_NAME, 'logs') }); appLog.error('boot', '데이터 폴더를 준비하지 못했어요', e); } catch {}
-    dialog.showErrorBox('ohabout을 시작하지 못했어요', sentenceLines(`${e?.message || e}\n디스크 공간과 폴더 권한을 확인해 주세요.`));
+    try { setLocale(resolveLocale({ setting: 'auto', ...systemLocaleInput(app) })); } catch {} // 설정을 읽기 전이라 기기 언어로
+    dialog.showErrorBox(t('desktop.dialog.startFailTitle'), sentenceLines(`${e?.message || e}\n${t('desktop.dialog.startFailHint')}`));
     process.exit(1); // 여기서 바로 끝냅니다(아래 코드가 빈 새 폴더를 만들지 않게).
   }
 }
@@ -267,7 +269,7 @@ async function confirmBox({ message, checkbox = '', dismissable = false, force =
     if (!dismissable && [...roomWindows.values()].includes(BrowserWindow.getFocusedWindow())) showPrimaryWindow();
     return confirmGate.ask({ message, checkbox, dismissable, force, signal, approve, danger, keys });
   }
-  const opts = { type: 'question', message: sentenceLines(message), buttons: ['취소', approve || '확인'], defaultId: 0, cancelId: 0, noLink: true, ...(signal ? { signal } : {}), ...(checkbox ? { checkboxLabel: checkbox, checkboxChecked: false } : {}) };
+  const opts = { type: 'question', message: sentenceLines(message), buttons: [t('common.cancel'), approve || t('common.ok')], defaultId: 0, cancelId: 0, noLink: true, ...(signal ? { signal } : {}), ...(checkbox ? { checkboxLabel: checkbox, checkboxChecked: false } : {}) };
   const r = win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
   return { ok: r.response === 1, checked: !!r.checkboxChecked, dismissed: false };
 }
@@ -509,7 +511,7 @@ function openApprovalRequest(item) {
 }
 // 알림 제목: 홈 대화는 어느 에이전트인지 이름을 앞에 둡니다("Cursor · 확인을 기다려요"). 채널은 지금처럼 '내 AI'.
 function notifyWho(scope, ai, what, channelTitle) {
-  return isSolo(scope) ? `${platformName(parseSolo(scope)?.ai || ai) || '에이전트'} · ${what}` : channelTitle;
+  return isSolo(scope) ? t('desktop.notify.withWho', { who: platformName(parseSolo(scope)?.ai || ai) || t('desktop.notify.agent'), what }) : channelTitle;
 }
 function waitForApproval(item, req, title, body) {
   const { id } = item;
@@ -570,9 +572,9 @@ async function askApproval(req) {
     // "다시 묻지 않기"(엔진이 준 규칙 제안, ai/permissionRules.mjs): 보일 글과 고를 수 있는 저장 위치만 화면에 넘깁니다. 질문 조사·폴더 밖 읽기에는 없음.
     ...(req.rule && !req.noRemember && !req.outside && typeof req.onRule === 'function' ? { rule: { label: stripBidi(req.rule.label).slice(0, 300), raw: stripBidi(req.rule.raw || '').slice(0, 500), dests: (req.rule.dests || []).filter((d) => Object.hasOwn(DEST_LABEL, d)), dest: Object.hasOwn(DEST_LABEL, req.rule.dest) ? req.rule.dest : '' } } : {}),
   };
-  const botTitle = item.kind === 'botRead' ? `${item.bot?.caller || '구성원'}님의 봇 요청 · 파일 읽기` : item.kind === 'botRun' ? `${item.bot?.caller || '구성원'}님이 봇을 불렀어요` : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign)
-    : item.svcBot ? `${item.svcBot.botName || '서비스 봇'} · 서비스 봇이 확인을 기다려요` : '';
-  const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, req.ai, '확인을 기다려요', '작업 공간이 확인을 기다리고 있어요'), `${item.roomTitle} · ${item.tool}`);
+  const botTitle = item.kind === 'botRead' ? t('desktop.notify.botReadTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'botRun' ? t('desktop.notify.botRunTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign)
+    : item.svcBot ? t('desktop.notify.svcAskTitle', { bot: item.svcBot.botName || t('desktop.notify.svcFallback') }) : '';
+  const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, req.ai, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), `${item.roomTitle} · ${item.tool}`);
   try { req.onSettled?.(how); } catch {}
   const fixed = (answer === 'room' && (item.noRemember || item.outside)) || (answer === 'rule' && !item.rule) ? 'once' : answer;
   const final = item.truncated && fixed !== 'deny' ? 'deny' : fixed;
@@ -589,7 +591,7 @@ async function askChoice(req) {
   })).filter((q) => q.id && q.question);
   if (!questions.length) return null;
   const item = { id, choice: true, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, questions };
-  const { answer } = await waitForApproval(item, req, notifyWho(item.roomId, req.ai, '내 답을 기다려요', '작업 공간이 물어보고 있어요'), `${item.roomTitle} · ${questions[0].question.slice(0, 80)}`);
+  const { answer } = await waitForApproval(item, req, notifyWho(item.roomId, req.ai, t('desktop.notify.askWait'), t('desktop.notify.askWaitArea')), `${item.roomTitle} · ${questions[0].question.slice(0, 80)}`);
   return answer && typeof answer === 'object' ? answer : null;
 }
 // MCP 서버가 묻는 입력 폼(#19, MCP elicitation). 승인 카드와 같은 자리(내 AI 말풍선·승인 창 줄)에 작은 폼으로 보입니다.
@@ -601,8 +603,8 @@ async function askForm(req) {
   if (!fields) return { action: 'decline' };
   const id = approvalSeq++;
   const server = stripBidi(r.serverName || 'MCP').slice(0, 200);
-  const item = { id, form: true, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, server, tool: `${server} 입력 요청`, summary: stripBidi(r.title || r.displayName || '').slice(0, 200), message: stripBidi(r.message || '').slice(0, 4000), fields };
-  const { answer } = await waitForApproval(item, req, '작업 공간이 입력을 기다리고 있어요', `${item.roomTitle} · ${item.tool}`);
+  const item = { id, form: true, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, server, tool: createI18n('ko').t('desktop.notify.formTool', { server }), summary: stripBidi(r.title || r.displayName || '').slice(0, 200), message: stripBidi(r.message || '').slice(0, 4000), fields };
+  const { answer } = await waitForApproval(item, req, t('desktop.notify.formWaitArea'), `${item.roomTitle} · ${t('desktop.notify.formTool', { server })}`);
   return answer?.action === 'accept' && answer.content && typeof answer.content === 'object' ? { action: 'accept', content: answer.content } : { action: 'decline' };
 }
 // 로그아웃·종료로 닫는 승인은 사람이 거절한 것이 아니라 멈춘 것(abort)으로 끝냅니다(기록에 "멈춰서 답하지 않음").
@@ -844,8 +846,8 @@ function fireReminders() {
       // 한꺼번에 여럿이면(잠자기에서 깸 등) 알림을 쏟지 않고 하나로 묶습니다.
       const first = view.find((r) => r.roomId === due[0].roomId && r.messageId === due[0].messageId) || due[0];
       const n = new Notification(due.length > 1
-        ? { title: '다시 볼 것이 있어요', body: `다시 알림 ${due.length}개가 시각이 됐어요. 내 차례에서 확인해 주세요.` }
-        : { title: '다시 알림', subtitle: first.roomTitle || '', body: plainPreview(first.body || '') || '알림을 건 메시지를 확인해 주세요.' });
+        ? { title: t('desktop.notify.remindMany'), body: t('desktop.notify.remindManyBody', { n: due.length }) }
+        : { title: t('desktop.notify.remindOne'), subtitle: first.roomTitle || '', body: plainPreview(first.body || '') || t('desktop.notify.remindOneFallback') });
       n.on('click', () => {
         showPrimaryWindow();
         if (due.length > 1) primaryNavigation.send('ui:openTurn'); // 주 창에만, 창이 막 열리는 중이면 준비될 때까지 들고 있다가 보냅니다.
@@ -1072,7 +1074,7 @@ try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) 
 // 안전 실행이 끝난 뒤 알릴 것(로그인 토큰이 격리 안에서 바뀌었는데 원래 로그인에 돌려놓지 못함 → 다시 로그인이 필요할 수 있음)은 주인 Mac 알림으로 보여요.
 onIsolationNotice((text) => {
   appLog.warn('isolation', text);
-  if (Notification.isSupported() && !osNotifyOff()) new Notification({ title: '봇 플랫폼 로그인을 확인해 주세요', body: String(text).slice(0, 200) }).show();
+  if (Notification.isSupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.isolationTitle'), body: String(text).slice(0, 200) }).show();
 });
 // 서비스 봇 실행기(서비스 봇 설계안 3절, serviceBots/runner.mjs): 이 Mac 이 봇의 실행 Mac 이면 대기열의 요청을 받아 주인의 에이전트로 실행해요.
 // 서버가 서비스 봇을 켜 둔 계정(features.serviceBots)에서만 돌고(orchestrator.setUser 가 켜고 끔), 앱을 끄거나 로그아웃하면 받은 요청을 돌려놓아요.
@@ -1308,8 +1310,8 @@ function notifyAiDone(roomId, entry) {
   // 홈 대화: "Cursor · 답했어요" / 대화 이름. 채널: 지금처럼 채널 이름만(답 내용은 넣지 않음).
   const soloName = isSolo(roomId) ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '';
   const n = isSolo(roomId)
-    ? new Notification({ title: notifyWho(roomId, '', '답했어요', ''), body: soloName ? `‘${soloName}’ 작업에 답이 왔어요.` : '에이전트 작업에 답이 왔어요.' })
-    : new Notification({ title: '작업 공간이 답했어요', body: title ? `${roomPlace(roomStates.get(roomId), title, '에서')} 작업 공간이 답했어요.` : '작업 공간 창에서 확인해 주세요.' });
+    ? new Notification({ title: notifyWho(roomId, '', t('desktop.notify.aiDoneSolo'), ''), body: soloName ? t('desktop.notify.aiDoneSoloBodyNamed', { name: soloName }) : t('desktop.notify.aiDoneSoloBody') })
+    : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서'), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') });
   n.on('click', () => { showPrimaryWindow(); if (isSolo(roomId)) send('ui:openSolo', { key: roomId }); else send('ui:openRoom', { roomId, ai: true }); });
   n.show();
 }
@@ -1508,14 +1510,14 @@ async function remoteRoomAsk(rawRoom, text, image) {
   return true;
 }
 orchestrator.on('review', (roomId, entry) => {
-  if (win && !win.isFocused() && Notification.isSupported() && !osNotifyOff()) new Notification({ title: '작업 공간 초안을 확인해 주세요', body: entry.title }).show();
+  if (win && !win.isFocused() && Notification.isSupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.draftTitle'), body: entry.title }).show();
 });
 // 작업 흐름: 이 방의 흐름 상태가 바뀌면(제안·결과 도착, 작업 시작·끝, 멈춤) 화면에 알립니다. 확인할 것이 생기면 macOS 알림도 띄웁니다.
 orchestrator.on('flow', (roomId, state) => { send('flow:changed', { roomId, state }); remoteAi.workspace(roomId); }); // 폰의 작업 공간 화면도 시작 줄(할 일 도착·도는 작업)을 다시 받음
 orchestrator.on('flowReview', (roomId, { kind, entry, roomTitle }) => {
   if (!entry || (win && win.isFocused() && currentRoom === roomId) || !Notification.isSupported() || osNotifyOff()) return;
   const n = new Notification({
-    title: kind === 'brief' ? '작업 공간이 이해한 내용을 확인해 주세요' : kind === 'plan' ? '작업 공간이 할 일을 제안했어요' : entry.outcome === 'blocked' ? '작업 공간이 물어볼 것을 확인해 주세요' : entry.outcome === 'ask' ? '작업 공간이 내 답을 기다려요' : '작업 공간이 끝낸 일을 확인해 주세요',
+    title: kind === 'brief' ? t('desktop.notify.flowBrief') : kind === 'plan' ? t('desktop.notify.flowPlan') : entry.outcome === 'blocked' ? t('desktop.notify.flowBlocked') : entry.outcome === 'ask' ? t('desktop.notify.flowAsk') : t('desktop.notify.flowDone'),
     subtitle: stripBidi(roomTitle || '').slice(0, 200), body: plainPreview(kind === 'brief' ? entry.summary?.goal || '' : kind === 'plan' ? (entry.items || []).map((i) => i.title).join(', ') : entry.title || ''),
   });
   n.on('click', () => { showPrimaryWindow(); send('ui:openRoom', { roomId }); });
@@ -1523,16 +1525,17 @@ orchestrator.on('flowReview', (roomId, { kind, entry, roomTitle }) => {
 });
 // 할 일이 왔어요(3a-2): 흐름 작업은 [시작]을 눌러야 돌아요. 새로 온 할 일은 한 번 알려요(그 방을 보고 있으면 화면 줄로 충분).
 // 폰은 서버 알림(flow_start, 서버가 [시작] 대기 상태를 받으면 보냄)으로 받아요.
+const FLOW_WHY_KEY = { new: 'desktop.notify.flowWhyNew', answers: 'desktop.notify.flowWhyAnswers', resume: 'desktop.notify.flowWhyResume' };
 orchestrator.on('flowIncoming', (roomId, { title, why, roomTitle }) => {
   if ((win && win.isFocused() && currentRoom === roomId) || !Notification.isSupported() || osNotifyOff()) return;
-  const n = new Notification({ title: FLOW_START_TEXT.incomingTitle, subtitle: stripBidi(roomTitle || '').slice(0, 200), body: `「${plainPreview(stripBidi(title || '')).slice(0, 60)}」 ${FLOW_START_TEXT.why[why] || FLOW_START_TEXT.why.new}` });
+  const n = new Notification({ title: t('desktop.notify.flowIncoming'), subtitle: stripBidi(roomTitle || '').slice(0, 200), body: t('desktop.notify.flowIncomingBody', { title: plainPreview(stripBidi(title || '')).slice(0, 60), why: t(FLOW_WHY_KEY[why] || FLOW_WHY_KEY.new) }) });
   n.on('click', () => { showPrimaryWindow(); send('ui:openRoom', { roomId }); });
   n.show();
 });
 // 확인 대기 중인 제안·결과가 15분 넘게 남아 있으면 한 번 더 알립니다(방·기록마다 한 번).
 orchestrator.on('flowRemind', (roomId, { roomTitle }) => {
   if (!Notification.isSupported() || osNotifyOff()) return;
-  const n = new Notification({ title: '확인할 것이 기다리고 있어요', body: `‘${plainPreview(stripBidi(roomTitle || '')).slice(0, 60)}’ 채널에서 확인할 것이 기다리고 있어요.` });
+  const n = new Notification({ title: t('desktop.notify.flowRemindTitle'), body: t('desktop.notify.flowRemindBody', { room: plainPreview(stripBidi(roomTitle || '')).slice(0, 60) }) });
   n.on('click', () => { showPrimaryWindow(); send('ui:openRoom', { roomId }); });
   n.show();
 });
@@ -1730,31 +1733,7 @@ conn.on('message', (raw) => {
   vault.onServerMessage(msg);
 });
 
-// 나에게 온 질문·멘션·판정 요청·판정 결과·초대를 macOS 알림으로 알립니다(지금 보고 있는 방이면 생략).
-// 목적격 조사(화면의 lib/flow.js objectJosa 와 같은 규칙)
-const objectJosa = (word) => { const l = String(word || '').trim().slice(-1); const c = l.charCodeAt(0); if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '을' : '를'; if (/[a-z]/i.test(l)) return 'lmnr'.includes(l.toLowerCase()) ? '을' : '를'; if (/[0-9]/.test(l)) return '2459'.includes(l) ? '를' : '을'; return '을(를)'; };
-const NOTIFY_TITLE = {
-  // 보낸이가 봇이면(fromBot) 봇 이름에 조사를 붙여요("도우미가 …", core/botName.mjs senderSubject)
-  question: (m) => `${senderSubject(m.from, m.fromBot, m.fromSvc)} 질문했어요.`,
-  mention: (m) => `${senderSubject(m.from, m.fromBot, m.fromSvc)} 나를 멘션했어요.`,
-  decision_request: () => '내 판정을 기다리고 있어요.',
-  decision: (m) => `${m.from} 님이 판정했어요.`,
-  answer: (m) => `${senderSubject(m.from, m.fromBot, m.fromSvc)} 답했어요.`,
-  reply: (m) => `${senderSubject(m.from, m.fromBot, m.fromSvc)} 내 메시지에 답장했어요.`,
-  invited: (m) => `${m.from} 님이 채널에 초대했어요.`,
-  thread: (m) => `${senderSubject(m.from, m.fromBot, m.fromSvc)} 스레드에 답글을 달았어요.`,
-  due: (m) => (m.phase === 'over' ? '판정 기한이 지났어요.' : '판정 기한이 하루 안 남았어요.'),
-  pending: (m) => `${m.name} 님이 가입을 신청했어요.`,
-  org_pending: (m) => (m.name ? `${m.name} 님이 회사 가입을 신청했어요.` : '회사 가입 승인을 기다리는 사람이 있어요.'),
-  // 키워드 알림이면 어느 키워드가 든 글인지 제목에 보입니다(알림을 끈 채널이어도 온 까닭).
-  chat: (m) => (m.keyword ? `${senderOwner(m.from, m.fromBot, m.fromSvc)} 메시지에 ‘${m.keyword}’ 키워드가 있어요.` : `${senderSubject(m.from, m.fromBot, m.fromSvc)} 새 메시지를 보냈어요.`),
-  space_added: (m) => `${m.from} 님이 워크스페이스에 추가했어요.`,
-  turn: (m) => `${m.roomTitle} 채널이 ${m.stageLabel} 단계가 됐어요. 내 차례예요.`,
-  // 대화방 게임: 게임 이름만(비밀·결과는 싣지 않음). 본문은 카드의 옛 앱용 한 줄이에요.
-  game_turn: (m) => `${gameName(m.gameType)} · 내 차례예요.`,
-  assign: (m) => `${m.from} 님이 ${m.taskTitle ? `‘${m.taskTitle}’ ` : ''}분담을 요청했어요.`,
-  returned: (m) => `${m.from} 님이 ${m.taskTitle ? `‘${m.taskTitle}’${objectJosa(m.taskTitle)}` : '분담 요청을'} 돌려보냈어요.`,
-};
+// 알림 제목(notifyTitle.mjs): 나에게 온 질문·멘션·판정 요청·판정 결과·초대를 macOS 알림으로 알립니다(지금 보고 있는 방이면 생략).
 // 창을 닫아 둔 동안에는 화면이 배지를 고칠 수 없으므로, 그동안 온 새 글을 화면과 같은 규칙(notifyRules.mjs badgeDelta)으로 메인에서 더해 둡니다.
 let badgeBase = 0;
 let badgeExtra = 0;
@@ -1836,7 +1815,7 @@ function holdOutside() {
     const n = heldOutside;
     heldOutside = 0;
     if (!n || !orchestrator.me || !Notification.isSupported()) return;
-    const note = new Notification({ title: '알림 받는 시간이 됐어요', body: `알림 받는 시간 밖에 온 알림 ${n}개가 있어요.` });
+    const note = new Notification({ title: t('desktop.notify.heldTitle'), body: t('desktop.notify.heldBody', { n }) });
     note.on('click', () => showPrimaryWindow());
     note.show();
   }, 60e3);
@@ -2071,7 +2050,7 @@ async function terminalTarget(scope, mode, parent, previous, { agent = '', folde
   if (!cwd && mode !== 'resume') {
     // 개발·시험 실행: ROOM_TEST_PICK_FOLDER 가 있으면 고르기 창 대신 그 폴더(dialog:pickFolder 와 같음)
     const testPick = devEnv('ROOM_TEST_PICK_FOLDER');
-    const chosen = testPick ? { canceled: false, filePaths: [testPick] } : await dialog.showOpenDialog(parent, { properties: ['openDirectory'], message: '터미널에서 사용할 폴더를 선택해 주세요.' });
+    const chosen = testPick ? { canceled: false, filePaths: [testPick] } : await dialog.showOpenDialog(parent, { properties: ['openDirectory'], message: t('desktop.dialog.pick.terminalFolder') });
     if (chosen.canceled || !chosen.filePaths[0]) return null;
     cwd = chosen.filePaths[0];
     picked = true;
@@ -2161,9 +2140,8 @@ const STATUS_APP = { claude: 'claude', codex: 'codex', grok: 'grok', 'kimi-code'
 function terminalAgentName(entry) {
   const app = entry.status?.app;
   const id = app ? (STATUS_APP[app] || AGENT_PLATFORMS.find((p) => p.cmd === app)?.id) : '';
-  return (id && platformName(id)) || (entry.launch?.label !== '셸' ? entry.launch?.label : '') || '에이전트';
+  return (id && platformName(id)) || (entry.launch?.label !== '셸' ? entry.launch?.label : '') || t('desktop.notify.agent');
 }
-const TERMINAL_WAIT = { permission: '승인을 기다려요', question: '내 답을 기다려요', auth: '로그인이 필요해요' };
 function setTerminalStatus(entry, status) {
   const before = statusPhase(entry.status);
   entry.status = status;
@@ -2173,9 +2151,10 @@ function setTerminalStatus(entry, status) {
   if (!phase || phase === before || phase === 'working' || (phase !== 'waiting' && before !== 'working')) return;
   if (BrowserWindow.getFocusedWindow() || !Notification.isSupported() || osNotifyOff({ approval: phase === 'waiting' })) return;
   const who = terminalAgentName(entry);
-  const title = phase === 'waiting' ? `${who} · ${TERMINAL_WAIT[status.kind] || '내 차례예요'}` : phase === 'done' ? `${who} · 일을 마쳤어요` : `${who} · 멈췄어요`;
-  const where = basename(entry.launch?.cwd || '') || '터미널';
-  const n = new Notification({ title, body: plainPreview(stripBidi(status.msg || status.title || `‘${where}’ 터미널`)).slice(0, 140) });
+  const what = phase === 'waiting' ? t(`desktop.notify.terminalWait.${['permission', 'question', 'auth'].includes(status.kind) ? status.kind : 'turn'}`) : phase === 'done' ? t('desktop.notify.terminalDone') : t('desktop.notify.terminalStopped');
+  const title = t('desktop.notify.withWho', { who, what });
+  const where = basename(entry.launch?.cwd || '') || t('desktop.notify.terminal');
+  const n = new Notification({ title, body: plainPreview(stripBidi(status.msg || status.title || t('desktop.notify.terminalBody', { where }))).slice(0, 140) });
   n.on('click', () => { showPrimaryWindow(); if (!entry.owner.isDestroyed()) entry.owner.send('ui:openTerminal', { id: entry.id }); });
   n.show();
 }
@@ -2265,7 +2244,7 @@ handle('config:get', (e) => ({ serverUrl: store.get('serverUrl'), loggedIn: !!st
 handle('local:adoptOld', async () => {
   if (!oldDataFound()) throw new Error('가져올 예전 자료가 없어요.');
   if (oldAppRunning()) throw new Error('이전 앱을 끈 뒤 다시 눌러 주세요.');
-  const answer = await confirmBox({ message: '예전 자료를 가져오고 ohabout을 다시 열까요?' });
+  const answer = await confirmBox({ message: t('desktop.dialog.confirm.importOld') });
   if (!answer.ok) return { adopting: false };
   requestAdoptOld(app.getPath('appData'));
   setTimeout(() => { app.relaunch(); app.quit(); }, 300);
@@ -2557,12 +2536,12 @@ handle('account:expired', async () => {
 //   expired/locked  그 계정의 로그인이 끝나 목록에서 뺌({ email }: 로그인 화면에 채워 넣음)
 // 계정을 바꾸기 전에 물을 것(일하는 중인 작업 공간)이 있으면 묻기 → true(바꿔도 됨)·false(취소).
 // 화면은 이 답을 받은 뒤에야 "바꾸는 중"으로 표시해요(묻는 동안 서비스 봇 화면·메모의 고치던 글이 사라지지 않게). asked: 이미 물었음.
-const SWITCH_ASK = '작업 공간이 일하는 중이에요. 계정을 바꾸면 멈춰요. 바꿀까요?';
+const switchAsk = () => t('desktop.dialog.confirm.switchAsk');
 handle('account:switchAsk', async (id) => {
   const target = typeof id === 'string' ? accountList().find((a) => a.id === id) : null;
   if (target && target.id === activeAccountId()) return true;
   if (!orchestrator.busyRooms().length) return true;
-  return !!(await confirmBox({ message: SWITCH_ASK })).ok;
+  return !!(await confirmBox({ message: switchAsk() })).ok;
 });
 handle('account:switch', async (id, opts) => {
   const asked = opts?.asked === true;
@@ -2571,7 +2550,7 @@ handle('account:switch', async (id, opts) => {
   if (id && !target) throw new Error('저장된 계정을 찾을 수 없어요.');
   if (target && target.id === activeAccountId()) return { status: 'ok', user: orchestrator.me, serverUrl: conn.serverUrl };
   if (!asked && orchestrator.busyRooms().length) {
-    const answer = await confirmBox({ message: SWITCH_ASK });
+    const answer = await confirmBox({ message: switchAsk() });
     if (!answer.ok) return { status: 'cancelled' };
   }
   await parkSession();
@@ -2681,7 +2660,7 @@ handle('account:deletionPending', async () => { await accountDeletion.load(); re
 // 이 Mac 에서 내 자료 지우기: 이 계정의 내 AI 기록·붙인 파일·방별 폴더와 세션 번호·처리한 질문 목록·마지막 이메일을 지웁니다.
 // 화면에 쓰던 글(입력칸 초안)은 화면 쪽이 함께 지우고, 들고 있던 방·스레드도 비운 뒤 다시 읽습니다. Claude·Codex 가 따로 보관하는 세션 기록은 지우지 않습니다.
 handle('local:wipe', async () => {
-  const answer = await confirmBox({ message: '로그아웃해도 이 Mac에 남는 메시지와 작업 공간 기록을 삭제할까요? 작업 공간 기록은 되살릴 수 없어요.' });
+  const answer = await confirmBox({ message: t('desktop.dialog.confirm.logoutPurge') });
   if (!answer.ok) return { wiped: false };
   return wipeLocalData();
 });
@@ -2871,7 +2850,7 @@ handle('room:setFolder', async (rawRoom, folder, reviewOn) => {
     const answer = await confirmBox({
       ...folderConfirmText(folder, risk, roomStates.get(roomId)),
       // 이미 켜져 있거나 이번 저장에서 켜는 중이면 같은 설정을 또 묻지 않습니다.
-      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: `${thisRoom(roomStates.get(roomId), '에서는')} 답을 올리기 전에 내가 먼저 확인하기` }),
+      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: t('desktop.dialog.confirm.reviewCheckbox', { where: thisRoom(roomStates.get(roomId), '에서는'), kind: roomKind(roomStates.get(roomId)) }) }),
     });
     if (!answer.ok) {
       const e = new Error('폴더를 연결하지 않았어요.');
@@ -2906,7 +2885,7 @@ handle('room:setExtraFolders', async (rawRoom, folders) => {
   const added = next.filter((f) => !had.includes(f));
   if (added.length) {
     const names = added.map((f) => f.replace(app.getPath('home'), '~')).join('\n');
-    const answer = await confirmBox({ message: `추가 폴더를 연결할까요?\n${names}\n내용이 답으로 공유될 수 있어요.` });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.extraFolders', { names }) });
     if (!answer.ok) {
       const e = new Error('추가 폴더를 연결하지 않았어요.');
       e.code = 'cancelled';
@@ -2922,7 +2901,7 @@ handle('room:setReview', async (rawRoom, on) => {
   const roomId = roomNo(rawRoom);
   // 끄는 쪽(답을 바로 올리게 됨)만 확인 창을 거칩니다.
   if (on !== true && store.room(roomId).reviewBeforeShare) {
-    const answer = await confirmBox({ message: `${thisRoom(roomStates.get(roomId), '에서')} 작업 공간의 답을 확인 없이 바로 공유하게 바꿀까요?` });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.reviewOff', { where: thisRoom(roomStates.get(roomId), '에서'), kind: roomKind(roomStates.get(roomId)) }) });
     if (!answer.ok) return roomLocal(roomId);
   }
   store.setRoom(roomId, { reviewBeforeShare: on === true });
@@ -2954,7 +2933,7 @@ handle('dialog:pickFolder', async () => {
   const pickUserId = orchestrator.me?.id;
   let picked = devEnv('ROOM_TEST_PICK_FOLDER');
   if (!picked) {
-    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], message: '작업 공간의 참고 폴더를 선택해 주세요.' });
+    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], message: t('desktop.dialog.pick.referenceFolder') });
     if (r.canceled || !r.filePaths[0]) return null;
     picked = r.filePaths[0];
   }
@@ -3069,7 +3048,7 @@ async function saveUndoCopy(scope, entryId) {
   const record = readUndoRecord(orchestrator.undoDir, id);
   if (!record.some(file => file.existed)) return { folder: null, files: [] };
   const dest = devEnv('ROOM_TEST_SAVE_DIR') || (await dialog.showOpenDialog(win, {
-    properties: ['openDirectory', 'createDirectory'], message: '편집 전 파일의 사본을 저장할 폴더를 선택해 주세요.',
+    properties: ['openDirectory', 'createDirectory'], message: t('desktop.dialog.pick.undoFolder'),
   })).filePaths[0];
   if (!dest) return null;
   if (orchestrator.epoch !== epoch || orchestrator.me?.id !== userId || current() !== id) throw new Error('계정이나 편집 기록이 바뀌어 저장을 멈췄어요.');
@@ -3736,7 +3715,7 @@ handle('file:upload', async (rawRoom, file) => {
 handle('file:pick', async (rawRoom, rawFree) => {
   const roomId = roomNo(rawRoom);
   const free = Number.isInteger(rawFree) ? Math.min(FILES_PER_PICK, Math.max(0, rawFree)) : FILES_PER_PICK;
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: `${roomWord(roomStates.get(roomId), '에')} 올릴 파일을 선택해 주세요. 하나에 20MB까지 올릴 수 있어요.` });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.roomFiles', { where: roomWord(roomStates.get(roomId), '에'), kind: roomKind(roomStates.get(roomId)) }) });
   if (r.canceled) return [];
   const picked = r.filePaths.map((path) => {
     const name = fileLabel(basename(path));
@@ -3878,7 +3857,7 @@ async function askSavePath(name, filters, parent = win) {
 async function saveDownloaded(name, write) {
   const kind = executableKind(name);
   if (kind) {
-    const answer = await confirmBox({ message: `‘${fileLabel(name)}’ 파일을 저장할까요? 열면 프로그램이 실행될 수 있어요(.${kind}).` });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.saveFile', { name: fileLabel(name), kind }) });
     if (!answer.ok) return null;
   }
   const path = await askSavePath(name);
@@ -4152,14 +4131,14 @@ handle('keys:replacementApprove', async ({ sender }, rawId) => {
   const current = () => !!serverId && store.scopeBase() === base && orchestrator.epoch === epoch && vault.me === me &&
     !!me?.signKey && request?.serverId === serverId && request.userId === me.userId && Date.parse(request.expiresAt) > Date.now();
   if (!current()) throw new Error('현재 계정의 유효한 로그인 요청을 찾지 못했어요.');
-  const message = '새 기기의 로그인을 승인할까요?';
+  const message = t('desktop.dialog.confirm.deviceApprove');
   let approved;
   if (devEnv('ROOM_TEST_AUTO')) approved = (await confirmBox({ message })).ok;
   else {
     const parent = BrowserWindow.fromWebContents(sender);
     const options = { type: 'warning', message,
-      detail: (request.device || '알 수 없는 기기') + '\n직접 시작한 요청인 경우에만 승인하세요.',
-      buttons: ['취소', '승인'], defaultId: 0, cancelId: 0, noLink: true };
+      detail: (request.device || t('desktop.dialog.confirm.deviceUnknown')) + '\n' + t('desktop.dialog.confirm.deviceHint'),
+      buttons: [t('common.cancel'), t('ui.approve')], defaultId: 0, cancelId: 0, noLink: true };
     const result = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
     approved = result.response === 1;
   }
@@ -4190,7 +4169,7 @@ handle('aiFile:add', (rawRoom, file) => {
 // 원래 첨부는 그대로 두고(맡기기를 취소하면 입력칸에 남음), 맡긴 뒤 화면이 입력칸에서 뺍니다.
 handle('aiFile:pick', async (rawRoom) => {
   const roomId = roomNo(rawRoom);
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: '작업 공간에 보여 줄 파일을 선택해 주세요(하나에 20MB).' });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.workAreaFiles') });
   if (r.canceled) return [];
   return stagePicked(aiFiles, roomId, r.filePaths);
 });
@@ -4388,8 +4367,7 @@ handle('ws:leftoverDiscard', async (rawRoom) => {
   const hit = workspaces.leftovers().find((x) => x.roomId === roomId);
   if (!hit) return { closed: false };
   const check = hit.kind === 'orphan' ? await workspaces.closeCheck(roomId) : null;
-  const ask = check ? workspaceCloseText(check) : { message: '남은 작업 공간 폴더를 지울까요?\n• 정보를 읽지 못한 작업 공간 폴더예요. 안의 파일이 모두 지워지고 되돌릴 수 없어요.', approve: WS_TEXT.leftDiscard, danger: true };
-  if (!(await confirmBox(check ? { ...ask, message: ask.message.replace('작업 공간을 닫을까요?', '남은 작업 폴더를 지울까요?'), approve: WS_TEXT.leftDiscard } : ask)).ok) return { closed: false, cancelled: true };
+  if (!(await confirmBox(workspaceDiscardText(check))).ok) return { closed: false, cancelled: true };
   const r = await workspaces.discard(roomId, { beforeRemove: (rec) => workspaceMemory.remove(rec) });
   send('ws:leftovers');
   return { closed: !!r.closed, keptBranch: r.keptBranch || '' };
@@ -4416,7 +4394,7 @@ handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
     const risk = folderRiskReal(c.cwd);
     if (risk.level === 'block') throw new Error(risk.reason);
     const shown = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
-    const answer = await confirmBox({ message: `${thisRoom(roomStates.get(roomId), '의')} 참고 폴더를 ‘${shown.length > 40 ? `${shown.slice(0, 38)}…` : shown}’ 폴더로 바꿀까요? 이 작업을 쓰던 폴더예요. ${risk.level === 'warn' ? risk.reason : '내용이 답으로 공유될 수 있어요.'}` });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의'), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.confirm.adoptOut') }) });
     if (!answer.ok) throw Object.assign(new Error('작업을 가져오지 않았어요.'), { code: 'cancelled' });
     c = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId)); // 묻는 사이 바뀌었을 수 있어 한 번 더 봄
   }
@@ -4869,7 +4847,7 @@ handle('soloFile:add', (rawKey, file) => {
 handle('soloFile:pick', async (rawKey) => {
   needUser();
   const key = soloNo(rawKey);
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: '에이전트에게 보여 줄 파일을 선택해 주세요(하나에 20MB).' });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.agentFiles') });
   if (r.canceled) return [];
   return stagePicked(soloFiles, soloSlot(key), r.filePaths);
 });
@@ -5059,7 +5037,7 @@ handle('notify:test', () => {
   if (!Notification.isSupported()) return { shown: false };
   if (Date.now() - notifyTestAt < 2000) return { shown: false, throttled: true };
   notifyTestAt = Date.now();
-  new Notification({ title: '시험 알림', body: '알림이 이렇게 보여요.' }).show();
+  new Notification({ title: t('desktop.notify.testTitle'), body: t('desktop.notify.testBody') }).show();
   return { shown: true };
 });
 // 설정 › 화면 › 글자 크기: 메뉴의 보기·⌘− ⌘+ ⌘0 과 같은 값(chatFontSize)을 읽고 바꿔요. 바꾸면 모든 창에 알려요(ui:chatFontSize).
@@ -5086,7 +5064,7 @@ handle('setup:write', (patch) => {
 handle('setup:testNotify', () => new Promise((resolve) => {
   needUser();
   if (!Notification.isSupported()) return resolve({ shown: false, reason: 'unsupported' });
-  const n = new Notification({ title: 'ohabout', body: '이렇게 알려 드릴게요.' });
+  const n = new Notification({ title: 'ohabout', body: t('desktop.notify.setupBody') });
   const finish = (value) => { clearTimeout(timer); resolve(value); };
   const timer = setTimeout(() => finish({ shown: true, reason: '' }), 1500);
   n.once('show', () => finish({ shown: true, reason: '' }));
@@ -5126,7 +5104,7 @@ handle('prefs:set', async (patch) => {
       if (!details) throw new Error('사용할 수 있는 폴더만 개인 기본 폴더로 저장할 수 있어요.');
       const savedApproval = store.scopedPrefs().defaultFolderApproval;
       if (details.risk.level === 'warn' && savedApproval?.real !== details.real) {
-        const message = `‘${details.real}’을 이 Mac의 기본 작업 폴더로 쓸까요? ${details.risk.reason}`;
+        const message = t('desktop.dialog.confirm.defaultFolder', { path: details.real, reason: folderWarnText(details.risk.reason) });
         const answer = await confirmBox({ message });
         if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
         if (answer.ok) personal.defaultFolderApproval = { real: details.real };
@@ -5655,7 +5633,7 @@ function watchRenderer(window, popoutRoomId) {
     reloads = reloads.filter((t) => now - t < RELOAD_WINDOW_MS);
     if (reloads.length >= RELOAD_MAX) {
       appLog.error(label, `화면이 되풀이해 멈춰 다시 불러오지 않아요 (${why})`);
-      dialog.showMessageBox(window, { type: 'warning', message: '화면을 다시 표시하지 못했어요.', detail: 'ohabout을 끈 뒤 다시 열어 주세요.', buttons: ['확인'], noLink: true }).catch(() => {});
+      dialog.showMessageBox(window, { type: 'warning', message: t('desktop.dialog.screenFail.message'), detail: t('desktop.dialog.screenFail.detail'), buttons: [t('common.ok')], noLink: true }).catch(() => {});
       return;
     }
     reloads.push(now);
@@ -5713,98 +5691,11 @@ function updateDockIcon() {
   if (existsSync(path)) app.dock.setIcon(nativeImage.createFromPath(path));
 }
 
-// macOS 한국어 메뉴: 새 방(⌘N) 과 기본 편집·창 메뉴
+// macOS 메뉴 막대: 새 방(⌘N) 과 기본 편집·창 메뉴. 글은 지금 언어로 만들고, 언어가 바뀌면 applyLocaleNow 가 다시 부릅니다(menuTemplate.mjs).
+let menuBuilt = false;
 function buildMenu() {
-  const appName = app.getName();
-  const template = [
-    {
-      label: appName,
-      submenu: [
-        { role: 'about', label: `${appName} 정보` },
-        { type: 'separator' },
-        { role: 'services', label: '서비스' },
-        { type: 'separator' },
-        { role: 'hide', label: `${appName} 가리기` },
-        { role: 'hideOthers', label: '기타 가리기' },
-        { role: 'unhide', label: '모두 보기' },
-        { type: 'separator' },
-        { role: 'quit', label: `${appName} 종료` },
-      ],
-    },
-    {
-      label: '파일',
-      submenu: [
-        { label: '에이전트', accelerator: 'CmdOrCtrl+Shift+H', click: () => send('menu:command', 'home') },
-        // 서비스 봇(서비스 봇 설계안 7.1): 막대의 [서비스 봇] 단추와 같게 둘째 칸 목록만 바꿔요. 서버가 서비스 봇을 끈 계정에서는 화면이 무시해요.
-        { label: '서비스 봇', accelerator: 'CmdOrCtrl+Shift+B', click: () => send('menu:command', 'svcBots') },
-        { label: '새 채널', accelerator: 'CmdOrCtrl+N', click: () => send('menu:command', 'newRoom') },
-        { label: '새 다이렉트 메시지', click: () => send('menu:command', 'newDm') },
-        { label: '작업 맡기기', accelerator: 'CmdOrCtrl+Shift+N', click: () => send('menu:command', 'newTask') },
-        { label: '검색', accelerator: 'CmdOrCtrl+K', click: () => send('menu:command', 'search') },
-        { label: '작업 공간 열기·닫기', accelerator: 'CmdOrCtrl+J', click: () => send('menu:command', 'aiPanel') },
-        { type: 'separator' },
-        { label: '설정…', accelerator: 'CmdOrCtrl+,', click: () => send('menu:command', 'settings') },
-        { type: 'separator' },
-        { label: '탭 또는 창 닫기', accelerator: 'Command+W', click: (_item, focused) => {
-          // 화면이 정합니다(홈: 세션 탭 닫기, 탭이 없는 화면: 창 닫기). 따로 연 채널 창도 같습니다.
-          if (focused && appWindows().includes(focused)) focused.webContents.send('menu:command', 'closeSessionTab');
-        } },
-        { role: 'close', label: '창 닫기', accelerator: 'Command+Shift+W' },
-      ],
-    },
-    {
-      label: '편집',
-      submenu: [
-        { role: 'undo', label: '실행 취소' },
-        { role: 'redo', label: '다시 실행' },
-        { type: 'separator' },
-        { role: 'cut', label: '오려두기' },
-        { role: 'copy', label: '복사하기' },
-        { role: 'paste', label: '붙여넣기' },
-        { role: 'selectAll', label: '모두 선택' },
-      ],
-    },
-    {
-      label: '보기',
-      submenu: [
-        { label: '밝게·어둡게 바꾸기', accelerator: 'CmdOrCtrl+Shift+L', click: () => send('menu:command', 'theme') },
-        { label: '사이드바 숨기기·보이기', accelerator: 'CmdOrCtrl+\\', click: () => send('menu:command', 'sidebar') },
-        { label: '정보 칸 열기·닫기', accelerator: 'CmdOrCtrl+I', click: () => send('menu:command', 'sessionInfo') },
-        { type: 'separator' },
-        { label: '메시지 글자 작게', accelerator: 'CmdOrCtrl+-', click: (_item, focused) => changeChatFont('chatFontDown', focused) },
-        { label: '메시지 글자 크게', accelerator: 'CmdOrCtrl+Plus', click: (_item, focused) => changeChatFont('chatFontUp', focused) },
-        { label: '메시지 글자 기본 크기', accelerator: 'CmdOrCtrl+0', click: (_item, focused) => changeChatFont('chatFontReset', focused) },
-        { label: '화면 전체 배율', submenu: [
-          { role: 'resetZoom', label: '실제 크기', accelerator: '', registerAccelerator: false },
-          { role: 'zoomIn', label: '확대', accelerator: '', registerAccelerator: false },
-          { role: 'zoomOut', label: '축소', accelerator: '', registerAccelerator: false },
-        ] },
-        { type: 'separator' },
-        { role: 'togglefullscreen', label: '전체 화면' },
-        ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'reload', label: '다시 불러오기' }, { role: 'toggleDevTools', label: '개발자 도구' }]),
-      ],
-    },
-    {
-      // windowMenu: macOS 가 이 메뉴 끝에 열린 창 목록(주 창·채널별 별도 창)을 붙입니다.
-      role: 'windowMenu',
-      label: '창',
-      submenu: [
-        { role: 'minimize', label: '최소화' },
-        { role: 'zoom', label: '확대/축소' },
-        { type: 'separator' },
-        { role: 'front', label: '모두 앞으로 가져오기' },
-      ],
-    },
-    {
-      role: 'help',
-      label: '도움말',
-      submenu: [
-        { label: '단축키와 사용법', accelerator: 'CmdOrCtrl+/', click: () => send('menu:command', 'help') },
-        { label: '처음 설정 다시 보기', click: () => send('menu:command', 'replaySetup') },
-      ],
-    },
-  ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  menuBuilt = true;
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ t, appName: app.getName(), isPackaged: app.isPackaged, send, changeChatFont, appWindows })));
 }
 
 conn.configure({ serverUrl: store.get('serverUrl') });
@@ -5826,7 +5717,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   applyLocaleNow(); // 메뉴를 만들고 첫 창을 열기 전에 언어를 정함(화면이 첫 그리기 전에 getLocale 로 받음)
-  buildMenu();
+  if (!menuBuilt) buildMenu(); // 언어가 바뀌어 applyLocaleNow 가 이미 만들었으면 다시 만들지 않음
   createWindow();
   // 접속 표시: 잠자기·잠금·한동안 입력 없음이면 자리 비움으로 알려요(presenceWatch.mjs). 개발 실행은 ROOM_TEST_IDLE_SEC 로 입력 없음 기준을 줄일 수 있어요.
   presence = watchPresence({ powerMonitor, setAway: (away) => { conn.setAway(away); send('presence:away', { away }); }, idleSec: Number(devEnv('ROOM_TEST_IDLE_SEC')) || IDLE_AWAY_SEC });

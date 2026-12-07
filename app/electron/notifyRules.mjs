@@ -6,7 +6,8 @@
 // - 지금 보고 있는 방의 알림은 띄우지 않습니다.
 // - 방 알림이 켜져 있으면 일반 새 글(kind 'chat')도 알립니다(내가 쓴 글 제외).
 import { messagePreview } from '../core/notificationPreview.mjs';
-import { botAuthorName, svcNameOf } from '../core/botName.mjs';
+import { svcNameOf } from '../core/botName.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 // game_turn: 대화방 게임의 내 차례(design.md 1.4, 방 알림을 꺼도 받음). 방 서버의 PUSH_ALWAYS 와 같아요.
 export const ALWAYS_NOTIFY = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'game_turn'];
@@ -127,6 +128,9 @@ export function badgeCount(rooms, prefs = {}) {
 // 배지를 보일 수 있는 설정인지(배지 끄기·방해 금지·알림 끄기면 보이지 않음). badgeCount 와 같은 기준입니다.
 export const badgeAllowed = (prefs = {}) => !(prefs.dockBadge === false || prefs.dnd || prefs.notifications === false);
 
+// 봇 글의 보낸이 이름: 별칭이 있으면 별칭, 없으면 "○○님의 봇"(영어는 "Ann's bot"). 문장 하나로 만들어 언어마다 어순·표기를 따릅니다.
+const botFrom = (authorName, alias) => (typeof alias === 'string' && alias.trim() ? alias.trim() : t('desktop.notify.botOf', { name: authorName.trim() || t('desktop.notify.unknownName') }));
+
 const mentionsUser = (meta, userId) => (meta?.mentions || []).includes(userId) || meta?.mentionAll === true;
 
 /**
@@ -149,7 +153,7 @@ export function shouldTellMain(data, room, user, keywords = []) {
     roomId: room.id,
     // 봇 글이면 봇 이름(새 글 알림에 실린 별칭, 없으면 "○○님의 봇")과 fromBot(알림 글의 조사를 봇 이름에 맞춤)
     // 서비스 봇 글(meta.svcBot)은 봇 이름과 fromSvc(알림·토스트가 "서비스 봇" 꼬리표를 붙임)
-    from: svcNameOf(data) || (data.authorIsAi ? botAuthorName(String(data.authorName || ''), { botAlias: data.authorBotAlias }) : String(data.authorName || '')),
+    from: svcNameOf(data) || (data.authorIsAi ? botFrom(String(data.authorName || ''), data.authorBotAlias) : String(data.authorName || '')),
     ...(data.authorIsAi ? { fromBot: true } : {}),
     ...(svcNameOf(data) ? { fromSvc: true } : {}),
     roomTitle: String(room.title || ''),

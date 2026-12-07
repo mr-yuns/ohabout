@@ -129,7 +129,7 @@ test('메인 통로·화면: git 정보는 메인이 그 세션·채널의 폴�
   const room = main.slice(main.indexOf("handle('ai:gitInfo'")).split('\nhandle(')[0];
   assert.match(room, /orchestrator\.folderState\(roomId\) !== 'ok'/);
   assert.match(main, /const taskNo = \(raw\) => \{ const s = String\(raw \?\? ''\); if \(!\/\^\[\\w\.-\]\{1,120\}\$\/\.test\(s\)\)/);
-  assert.match(main, /\{ label: '정보 칸 열기·닫기', accelerator: 'CmdOrCtrl\+I', click: \(\) => send\('menu:command', 'sessionInfo'\) \}/);
+  assert.match(readFileSync(new URL('../electron/menuTemplate.mjs', import.meta.url), 'utf8'), /\{ label: '정보 칸 열기·닫기', accelerator: 'CmdOrCtrl\+I', click: command\('sessionInfo'\) \}/);
   const git = readFileSync(new URL('../electron/gitInfo.mjs', import.meta.url), 'utf8');
   for (const want of ['guardEnv', '--no-ext-diff', '--no-textconv', 'timeout']) assert.ok(git.includes(want), want);
   const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');

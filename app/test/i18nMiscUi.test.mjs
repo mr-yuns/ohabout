@@ -125,17 +125,19 @@ test('참고 자료·인용 글·차단 단추', () => {
   assert.match(src, /Searched the web for: deploy/);
   assert.match(src, /this channel&#x27;s reference folder/);
   noHangul(src, 'sources en');
-  const quotes = [{ id: 1, authorId: 2, authorName: 'Ann', at: '2026-01-01T00:00:00Z', text: 'Hello' }];
+  const quotes = [{ id: 1, authorId: 2, author: 'Ann', authorName: 'Ann', at: '2026-01-01T00:00:00Z', text: 'Hello' }];
   const getMsg = (id) => ({ id, deleted: false, authorId: 2, authorName: 'Ann', at: '2026-01-01T00:00:00Z', body: 'Changed', kind: 'chat' });
   const list = { quotes, getMsg, onJump() {}, onRemove() {} };
   const ko = draw('ko', m.QuoteList, list);
   assert.match(ko, /빼기/);
   const en = draw('en', m.QuoteList, list);
   assert.match(en, /Remove/);
-  noHangul(en.replace(/구성원 님| 님/g, ''), 'quotes en'); // 가림 사유: quoteWho(electron/quotes.mjs)의 ' 님'·'구성원'은 3단계(electron)에서, core authorLabelOf 는 4단계에서 옮기면 이 가림을 뺀다
+  noHangul(en, 'quotes en');
+  assert.match(en, /Remove message from Ann/);
+  assert.doesNotMatch(en, /Ann 님/);
   const fold = draw('en', m.QuoteFold, { quotes, getMsg, onRemove() {}, onClear() {}, open: true });
   assert.match(fold, /1 selected message/);
-  noHangul(fold.replace(/구성원 님| 님/g, ''), 'quote fold en');
+  noHangul(fold, 'quote fold en');
   assert.match(draw('ko', m.QuoteFold, { quotes, getMsg, onClear() {} }), /선택한 메시지 1개/);
 });
 

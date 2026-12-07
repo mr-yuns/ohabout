@@ -65,5 +65,5 @@ test('대화 목록 머리: 정렬과 보기 메뉴(같은 Select 부품) 아래
   assert.match(app, /const results = await Promise\.allSettled\(ids\.map\(\(id\) => readRoomAll\(id\)\)\);/);
   assert.match(app, /onReadAll=\{readRoomsAll\}/);
   // ⌘N(새 그룹 대화)는 메뉴·묶음 머리 + 에 그대로
-  assert.match(read('electron/main.mjs'), /\{ label: '새 채널', accelerator: 'CmdOrCtrl\+N', click: \(\) => send\('menu:command', 'newRoom'\) \},\n\s+\{ label: '새 다이렉트 메시지', click: \(\) => send\('menu:command', 'newDm'\) \}/);
+  assert.match(read('electron/menuTemplate.mjs'), /\{ label: '새 채널', accelerator: 'CmdOrCtrl\+N', click: command\('newRoom'\) \},\n\s+\{ label: '새 다이렉트 메시지', click: command\('newDm'\) \}/);
 });

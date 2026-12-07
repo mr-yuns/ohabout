@@ -134,11 +134,11 @@ test('찾기 창 할 수 있는 일: ACTIONS 의 키와 App 의 searchActions �
   const app = read('src/App.jsx');
   const block = app.slice(app.indexOf('const searchActions = {'), app.indexOf('function openSearchResult'));
   for (const [, id] of ids) assert.match(block, new RegExp(`\\b${id}:`), `searchActions.${id}`);
-  const menu = read('electron/main.mjs');
+  const menu = read('electron/menuTemplate.mjs');
   const accel = { '⌘N': 'CmdOrCtrl+N', '⌘⇧N': 'CmdOrCtrl+Shift+N', '⌘,': 'CmdOrCtrl+,', '⌘⇧L': 'CmdOrCtrl+Shift+L' };
   for (const [, , keys] of ids) if (keys) assert.ok(menu.includes(`accelerator: '${accel[keys]}'`), keys);
-  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N', click: \(\) => send\('menu:command', 'newTask'\)/);
-  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+L', click: \(\) => send\('menu:command', 'theme'\)/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N', click: command\('newTask'\)/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+L', click: command\('theme'\)/);
   assert.equal(menu.match(/accelerator: 'CmdOrCtrl\+Shift\+[NL]'/g).length, 2); // 다른 단축키와 겹치지 않음
   assert.match(app, /if \(cmd === 'newTask'\) newTaskRef\.current\?\.\(\);/);
   assert.match(app, /if \(cmd === 'theme'\) toggleLookRef\.current\?\.\(\);/);

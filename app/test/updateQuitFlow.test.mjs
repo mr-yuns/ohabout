@@ -188,7 +188,7 @@ test('남은 것 통로: 화면 → ui:dirty → 끄기·업데이트 확인과 
   assert.match(main, /const left = leftovers\(contents\);\n    if \(!hasLeftovers\(left\)\) return;\n    event\.preventDefault\(\);/);
   assert.match(main, /if \(closeAllowed \|\| closingByApp\.has\(window\) \|\| quitReady \|\| quitDecided/);
   assert.match(main, /const text = closeWindowText\(left\);/);
-  assert.match(main, /\{ role: 'close', label: '창 닫기', accelerator: 'Command\+Shift\+W' \}/);
+  assert.match(src('electron/menuTemplate.mjs'), /\{ role: 'close', label: '창 닫기', accelerator: 'Command\+Shift\+W' \}/);
   assert.equal((main.match(/closingByApp\.add\(w\); w\.close\(\);/g) || []).length, 2, '로그아웃·방 정리로 닫는 창은 묻지 않음');
 });
 

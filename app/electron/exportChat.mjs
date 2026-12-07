@@ -7,18 +7,17 @@ import { quoteWho } from './quotes.mjs';
 import { activityPlainText } from '../core/activityRequest.mjs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import { shortAiName } from './agentPlatforms.mjs';
+import { t } from '../core/i18n/index.mjs';
+import { numericDateTime } from '../src/lib/format.js';
 
-const when = (iso, locale = 'ko-KR') => {
-  const t = Date.parse(iso || '');
-  return Number.isFinite(t) ? new Date(t).toLocaleString(locale, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-};
+const when = (iso) => (Number.isFinite(Date.parse(iso || '')) ? numericDateTime(iso) : '');
 const quoteBlock = (text) => String(text || '').split('\n').map((l) => `> ${l}`).join('\n');
 
 function userBlocks(entry) {
   const blocks = [];
   if (entry.text?.trim()) blocks.push(entry.text.trim());
   const names = (entry.files || []).map(file => file?.name?.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (names.length) blocks.push('첨부 파일\n' + names.map(name => '- ' + name).join('\n'));
+  if (names.length) blocks.push(t('desktop.export.files') + '\n' + names.map(name => '- ' + name).join('\n'));
   for (const quote of entry.quotes || []) {
     if (quote?.text) blocks.push(quoteBlock(`${quoteWho(quote)}\n${quote.text}`));
   }
@@ -76,14 +75,14 @@ function answerBlocks(entry, cwd) {
       blocks.push(text);
       if (finals?.[nextFinal]?.trim() === text) nextFinal++;
     }
-    else if (p.kind === 'tool') list.push(`- ${[p.label || p.tool, p.target].filter(Boolean).join(': ')}${p.status === 'denied' ? ' (거절함)' : p.status === 'error' ? ' (실패)' : ''}`);
+    else if (p.kind === 'tool') list.push(`- ${[p.label || p.tool, p.target].filter(Boolean).join(': ')}${p.status === 'denied' ? ` (${t('desktop.export.denied')})` : p.status === 'error' ? ` (${t('desktop.export.failed')})` : ''}`);
     else if (p.kind === 'diff') {
       let path = p.path || p.file;
       if (cwd && isAbsolute(path || '')) {
         const name = relative(cwd, path);
         path = name === '..' || name.startsWith('..' + sep) ? basename(path) : name;
       }
-      list.push(`- 파일 ${p.created ? '만듦' : '수정'}: ${path} (+${p.added || 0} −${p.removed || 0})`);
+      list.push(`- ${t(p.created ? 'desktop.export.created' : 'desktop.export.edited', { path, added: p.added || 0, removed: p.removed || 0 })}`);
     }
     else if (p.kind === 'notice' && p.text) list.push(`- ${p.text}`);
   }
@@ -97,21 +96,21 @@ function answerBlocks(entry, cwd) {
  * 기록 줄 → Markdown. entries: { type: me·ai·error·session, text, at, parts } 목록(오래된 것부터)
  * meta: { title(세션 이름), ai, exportedAt(ISO) }
  */
-export function chatMarkdown(entries, { title = '', ai = '', cwd, exportedAt = new Date().toISOString(), locale = 'ko-KR', localOnly = false } = {}) {
+export function chatMarkdown(entries, { title = '', ai = '', cwd, exportedAt = new Date().toISOString(), localOnly = false } = {}) {
   const name = shortAiName(ai) || 'AI';
-  const lines = [`# ${String(title || '').trim() || '작업 공간 기록'}`, '', `- 플랫폼: ${name}`, `- 내보낸 때: ${when(exportedAt, locale)}`];
-  if (localOnly) lines.push('', '> 이 Mac에 남아 있는 현재 작업 기록으로 저장했어요.');
+  const lines = [`# ${String(title || '').trim() || t('desktop.export.untitled')}`, '', `- ${t('desktop.export.platform', { name })}`, `- ${t('desktop.export.exportedAt', { when: when(exportedAt) })}`];
+  if (localOnly) lines.push('', `> ${t('desktop.export.localOnly')}`);
   let count = 0;
   for (const e of entries || []) {
     if (!e || typeof e !== 'object') continue;
-    const at = when(e.at, locale);
+    const at = when(e.at);
     if (e.type === 'me' || e.type === 'ai') {
       const blocks = e.type === 'me' ? userBlocks(e) : answerBlocks(e, cwd);
       if (!blocks.length) continue;
       count++;
       // AI 답의 투표·사다리 블록(```ohabout-activity)은 JSON 대신 "[투표 제안]"으로 적습니다(core/activityRequest.mjs).
       const text = blocks.join('\n\n');
-      lines.push('', `## ${e.type === 'me' ? '나' : name}${at ? ` · ${at}` : ''}`, '', e.type === 'ai' ? activityPlainText(text) : text);
+      lines.push('', `## ${e.type === 'me' ? t('desktop.export.me') : name}${at ? ` · ${at}` : ''}`, '', e.type === 'ai' ? activityPlainText(text) : text);
     } else if (e.type === 'error' && e.text) {
       count++;
       const progress = answerBlocks({parts:e.parts, changed:e.changed}, cwd);
@@ -121,13 +120,13 @@ export function chatMarkdown(entries, { title = '', ai = '', cwd, exportedAt = n
       lines.push('', '---', '', quoteBlock(e.text));
     }
   }
-  if (!count) lines.push('', '_아직 기록이 없어요._');
+  if (!count) lines.push('', `_${t('desktop.export.empty')}_`);
   return `${lines.join('\n')}\n`;
 }
 
 /** 저장할 파일 이름: "세션 이름-2026-11-17.md"(파일 이름에 못 쓰는 글자는 _ 로) */
 export function exportFileName(title, exportedAt = new Date()) {
-  const base = String(title || '').trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 80) || '작업 공간 기록';
+  const base = String(title || '').trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 80) || t('desktop.export.untitled');
   const d = new Date(exportedAt);
   const day = Number.isFinite(d.getTime()) ? d.toLocaleDateString('sv-SE') : '';
   return `${base}${day ? `-${day}` : ''}.md`;

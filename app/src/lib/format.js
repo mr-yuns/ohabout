@@ -142,6 +142,14 @@ export function clock(iso) {
   return `${h < 12 ? t('time.am') : t('time.pm')} ${h % 12 || 12}:${pad(d.getMinutes())}`;
 }
 
+/** 숫자로만 쓴 날짜와 시각(대화 내보내기 머리 등). ko: "2026. 12. 7. 오후 10:05"(손으로), 그 밖: 그 언어의 Intl. */
+export function numericDateTime(iso) {
+  const d = new Date(iso || '');
+  if (Number.isNaN(d.getTime())) return '';
+  if (!handFormatted()) return intlFormat({ year: 'numeric', month: 'numeric', day: 'numeric', ...I_CLOCK }, d);
+  return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${clock(d.toISOString())}`;
+}
+
 function dayDiff(iso) {
   const d = new Date(iso);
   const n = new Date();
