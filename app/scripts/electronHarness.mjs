@@ -89,6 +89,9 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     const mode = process.env.ROOM_FAKE_ASK || 'answer';
     if (mode === 'fail') throw new Error('연결이 끊겼어요');
     if (mode === 'hang') return new Promise((resolve) => { o.signal?.addEventListener?.('abort', () => resolve({ text: '' })); });
+    // 앱 사용법 질문: 넘긴 사용 안내에 서비스 봇 만들기 항목이 있으면 그 항목([G번호])을 가리켜 답해요.
+    const g = /\\[G(\\d+)\\] 서비스 봇 만들기/.exec(p);
+    if (g) return { text: \`서비스 봇은 왼쪽 막대의 [서비스 봇](⌘⇧B)에서 목록 위 + 를 눌러 만들어요. [G\${g[1]}]\\n- 이름·핸들·한 문장 목적·실행할 플랫폼을 정해요. [G\${g[1]}]\\n- 예: 봇과 대화하며 "매일 아침 9시에 어제 머지된 PR을 #개발 채널에 정리해줘"라고 말해요.\` };
     return { text: '이번 주 배포는 금요일 오후 4시로 잡혀 있어요. 아직 정해야 할 것은 두 가지예요. [1]\\n- 롤백 담당은 박서준 님으로 확인됐어요. [2]\\n- 배포 체크리스트 5개 중 3개를 마쳤고, 시험 서버 확인과 알림 문구가 남았어요. [1]\\n- 디자인 고도화에서 버튼 눌림 크기 확인이 배포 전에 남아 있어요. [3]', sessionId: '', threadId: '' };
   }
   throw new Error('이 검사는 AI를 실행하지 않습니다.');

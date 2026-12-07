@@ -215,10 +215,13 @@ function slimPage(entries) {
 }
 
 // AI에게 묻기(폰): 이벤트·찾기 결과를 폰용으로 줄여요. 폰은 답 글과 참고한 곳(방·글 번호는 Mac 이 넘긴 글 가운데서만 옴)만 받아요.
-const askRefs = (refs) => (Array.isArray(refs) ? refs : []).slice(0, 5).map((r) => ({
-  id: Number(r?.id) || 0, roomId: Number(r?.roomId) || 0, threadId: Number.isSafeInteger(r?.threadId) ? r.threadId : null,
-  roomTitle: str(r?.roomTitle, 120), authorName: str(r?.authorName, 80), createdAt: str(r?.createdAt, 40), preview: str(r?.preview, 120),
-})).filter((r) => r.id > 0 && r.roomId > 0);
+// 사용 안내 줄({ kind: 'guide' })은 항목 이름·제목만 넘겨요(폰은 설정 화면을 열지 않아 open 은 빼요).
+const GUIDE_ID = /^[a-z][a-z0-9-]{0,40}$/;
+const askRef = (r) => (r?.kind === 'guide'
+  ? (GUIDE_ID.test(String(r.id)) ? { kind: 'guide', id: r.id, title: str(r.title, 80) } : null)
+  : { id: Number(r?.id) || 0, roomId: Number(r?.roomId) || 0, threadId: Number.isSafeInteger(r?.threadId) ? r.threadId : null,
+    roomTitle: str(r?.roomTitle, 120), authorName: str(r?.authorName, 80), createdAt: str(r?.createdAt, 40), preview: str(r?.preview, 120) });
+const askRefs = (refs) => (Array.isArray(refs) ? refs : []).map(askRef).filter((r) => r && (r.kind === 'guide' || (r.id > 0 && r.roomId > 0))).slice(0, 5);
 export function slimAsk(payload) {
   const id = str(payload?.id, 64);
   if (payload?.state === 'answer') return { id, state: 'answer', text: str(payload.text, 6000), refs: askRefs(payload.refs), sent: Number(payload.sent) || 0, scope: payload.scope === 'all' ? 'all' : 'space' };

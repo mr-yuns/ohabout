@@ -24,6 +24,9 @@
 .ak-src { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; text-align: left; padding: 7px 10px; border-radius: var(--r-md); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); transition: background .12s, transform .1s var(--ease-soft); }
 .ak-src:hover { background: var(--chip); }
 .ak-src:active { transform: scale(.992); }
+/* 사용 안내 줄(여는 화면 없음): 누를 수 없으니 반응하지 않아요 */
+.ak-src.static:hover { background: var(--panel); }
+.ak-src.static:active { transform: none; }
 .ak-src .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ak-src b { font-weight: 500; font-size: var(--fs-md); }
 .ak-src small { color: var(--sub); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
