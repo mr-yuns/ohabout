@@ -18,7 +18,15 @@ const OUTCOME = {
 
 // 실행부 한도 종류 이름(notes.local.status.limit*): 모르는 종류는 이름 없이
 const LIMIT = { five_hour: '5시간', seven_day: '주간', seven_day_opus: '주간 · Opus', seven_day_sonnet: '주간 · Sonnet', seven_day_overage_included: '주간', overage: '추가 사용량' };
-const resetAt = (p, h) => (Number(p.at) > 0 ? h.date(Number(p.at), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+// 풀리는 시각: 읽는 쪽의 시간대·ICU 와 무관하게 같은 글이 되도록 보낸 쪽 시간대(p.tz, 없으면 Asia/Seoul)로 직접 짭니다(훅 달력 when 과 같은 방식).
+const resetAt = (p) => {
+  const ms = Number(p.at);
+  if (!(ms > 0)) return '';
+  const zone = (z) => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return z; } catch { return ''; } };
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: (typeof p.tz === 'string' && zone(p.tz)) || 'Asia/Seoul', hourCycle: 'h23', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const hour = Number(parts.hour) % 24;
+  return `${Number(parts.month)}월 ${Number(parts.day)}일 ${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${String(parts.minute).padStart(2, '0')}`;
+};
 
 // 작업 공간이 있는 곳의 이름 + '의'(core/workspaceText.mjs sessionRoomOf 와 같은 꼴): title 은 방 이름, room 은 'dm'|'channel'|''
 const placeOf = (p) => (p.title || roomKind(p.room) ? roomPlace(p.room, p.title, '의') : '다른 곳의');

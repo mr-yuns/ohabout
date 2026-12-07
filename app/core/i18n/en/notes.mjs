@@ -18,7 +18,11 @@ const kindOf = (r) => ({ dm: 'direct message', channel: 'channel' }[roomKind(r)]
 
 // Agent usage limit names (notes.local.status.limit*): unknown kinds go unnamed
 const LIMIT = { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', seven_day_overage_included: 'Weekly', overage: 'Extra usage' };
-const resetAt = (p, h) => (Number(p.at) > 0 ? h.date(Number(p.at), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+const resetAt = (p, h) => {
+  if (!(Number(p.at) > 0)) return '';
+  const opts = { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+  try { return h.date(Number(p.at), typeof p.tz === 'string' && p.tz ? { ...opts, timeZone: p.tz } : opts); } catch { return h.date(Number(p.at), opts); }
+};
 
 // A place with a work area, by room name (title) and kind (room: 'dm' | 'channel' | '')
 const placeOf = (p) => {

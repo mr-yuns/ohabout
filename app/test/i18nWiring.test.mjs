@@ -217,3 +217,32 @@ test('9. 암호 처리 오류의 화면 글은 core.e2ee.* 한 벌만 써요(메
   assert.match(src('../electron/main.mjs'), /E2eeError\.localize = \(key\) => \(key \? t\(key\) : ''\);/);
   assert.doesNotMatch(src('../electron/main.mjs'), /E2EE_TEXT_KEY|main\.e2ee\./);
 });
+
+// 3.3d 14: 한도 풀리는 시각은 읽는 쪽 시간대·ICU 와 무관한 같은 글(훅 달력 when 과 같은 방식)
+test('3.3d 14 limitHit/limitWarn reset time is deterministic in ko and en', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const ko = createI18n('ko');
+  const en = createI18n('en');
+  const at = (iso) => Date.parse(iso);
+  const k = (iso, tz) => ko.t('notes.local.status.limitHit', { limit: '', at: at(iso), tz });
+  // 같은 순간이 보낸 쪽 시간대로 읽혀요(읽는 쪽 TZ 환경과 무관).
+  assert.equal(k('2026-12-08T03:00:00Z', 'Asia/Seoul'), '사용 한도에 닿았어요. 12월 8일 오후 12:00에 풀려요.');
+  assert.match(k('2026-12-07T15:00:00Z', 'Asia/Seoul'), /12월 8일 오전 12:00에 풀려요/); // 자정
+  assert.match(k('2026-12-08T03:00:00Z', 'Asia/Seoul'), /12월 8일 오후 12:00에 풀려요/); // 정오
+  assert.match(k('2026-12-08T03:00:00Z', 'America/Los_Angeles'), /12월 7일 오후 7:00에 풀려요/);
+  assert.match(k('2026-12-08T03:05:00Z', 'Asia/Seoul'), /오후 12:05에 풀려요/);
+  // tz 가 없거나 잘못되면 Asia/Seoul
+  assert.match(k('2026-12-08T03:00:00Z', undefined), /12월 8일 오후 12:00/);
+  assert.match(k('2026-12-08T03:00:00Z', 'Not/AZone'), /12월 8일 오후 12:00/);
+  assert.match(ko.t('notes.local.status.limitWarn', { limit: '', pct: 90, at: at('2026-12-08T03:00:00Z'), tz: 'Asia/Seoul' }), /12월 8일 오후 12:00에 다시 채워져요/);
+  const process_tz = process.env.TZ;
+  try {
+    process.env.TZ = 'Pacific/Auckland';
+    assert.match(k('2026-12-08T03:00:00Z', 'Asia/Seoul'), /12월 8일 오후 12:00/);
+  } finally { if (process_tz === undefined) delete process.env.TZ; else process.env.TZ = process_tz; }
+  // en: 같은 순간·보낸 쪽 시간대, 한글 없음
+  const e = en.t('notes.local.status.limitHit', { limit: '', at: at('2026-12-08T03:00:00Z'), tz: 'America/Los_Angeles' });
+  assert.doesNotMatch(e, /[가-힣]/);
+  assert.match(e, /December 7/);
+  assert.match(e, /7:00/);
+});
