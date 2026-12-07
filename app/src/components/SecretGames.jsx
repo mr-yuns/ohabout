@@ -58,8 +58,9 @@ export function SecretBody({ game, nameOf, face, meId, live, now, api, toast, mo
 }
 
 /** 가린 비밀 칸. Mac: 누르면 5초 보이고 다시 가림. 폰: 누르고 있는 동안만(화면 읽기의 두 번 누르기는 3초). */
-export function SecretReveal({ mode = 'mac', label, children, compact = false }) {
+export function SecretReveal({ mode = 'mac', label: labelProp, children, compact = false }) {
   const { t } = useT();
+  const label = labelProp ?? t('games.secretUi.cardLabel');
   const [shown, setShown] = useState(false);
   const [left, setLeft] = useState(0);
   const timer = useRef(null);
@@ -363,9 +364,9 @@ function MafiaEnd({ game, nameOf, face, meId }) {
 }
 
 /** 심판(진행자) 고르기 칸: 내 AI(기본) · 고를 수 있는 사람의 AI · 심판 없이(앱 기본 멘트) */
-export function HostPicker({ members, meId, value, onChange, disabled = false, label }) {
+export function HostPicker({ members, meId, value, onChange, disabled = false, kind = 'host' }) {
   const { t } = useT();
-  const name = label ?? t('games.secretUi.host');
+  const name = kind === 'referee' ? t('games.secretUi.referee') : t('games.secretUi.host');
   const choices = refereeChoices(members, meId);
   return (
     <div className="word-referees" role="radiogroup" aria-label={name}>
@@ -378,7 +379,7 @@ export function HostPicker({ members, meId, value, onChange, disabled = false, l
       ))}
       <button type="button" role="radio" aria-checked={value === 'none'} className={`word-referee${value === 'none' ? ' on' : ''}`} disabled={disabled} onClick={() => onChange('none')}>
         {value === 'none' ? <Icon.Check size={14} /> : <Icon.Close size={14} />}
-        <span><b>{t('games.secretUi.without', { label: name })}</b><small className="why">{t('games.secretUi.appDefault')}</small></span>
+        <span><b>{t(kind === 'referee' ? 'games.secretUi.noReferee' : 'games.secretUi.noHost')}</b><small className="why">{t('games.secretUi.appDefault')}</small></span>
       </button>
     </div>
   );

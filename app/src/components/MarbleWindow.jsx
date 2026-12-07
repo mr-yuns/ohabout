@@ -171,13 +171,13 @@ export function MarbleWindow({ game, meta, meId, start = 'live', onClose, onFair
 
 /** 움직임 줄이기: 경주 장면 대신 결승 순간 정지 장면(끝난 뒤) 또는 안내 */
 function ReducedBoard({ race, game, names, dark }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const ref = useRef(null);
   const ended = game.status === 'ended';
   useEffect(() => {
     if (!ended || !ref.current) return;
     const sc = new MarbleScene(ref.current, race, { mode: 'still', dark, labels: names.labels, letters: names.letters, me: names.me, tags: 'top', hud: false, reduced: true, zoom: [470, 470], focusY: race.map.def.finishY });
     sc.draw(finishFrame(race), 0);
-  }, [ended, dark]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ended, dark, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   return ended ? <canvas ref={ref} aria-hidden="true" /> : <p className="game-line marble-reduced-note">{t('games.winUi.reducedWait')}</p>;
 }

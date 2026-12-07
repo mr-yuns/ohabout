@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MarbleScene, ballColor, ballInk } from '../lib/marbleView.js';
 import {
-  MARBLE_RULE_NAMES, ballLetters, finishText, frameAtMs, HOLD_SPEED, SPEEDS, createPlayClock, liveMs, loadRace, mapInfo, marbleMapLine, msAtStep, peekRace, raceKey, standingsAt,
+  MARBLE_RULE_NAMES, ballLetters, finishText, frameAtMs, HOLD_SPEED, SPEEDS, createPlayClock, liveMs, loadRace, mapInfo, marbleMapDetail, msAtStep, peekRace, raceKey, standingsAt,
 } from '../lib/marble.js';
 import { reducedMotion } from '../lib/games.js';
 import { getMap } from '../../core/games/marble/maps.mjs';
@@ -304,7 +304,7 @@ export function MarbleBody({ game, meta, meId, live = true, onWatch, onPill }) {
       <>
         <div className="marble-map-row">
           <MapThumb mapId={c.map} />
-          <span className="marble-map-text"><b>{mapInfo(c.map)?.name || t('games.raceUi.mapFallback')}</b><span>{marbleMapLine(c).split(' · ').slice(1).join(' · ')}</span></span>
+          <span className="marble-map-text"><b>{mapInfo(c.map)?.name || t('games.raceUi.mapFallback')}</b><span>{marbleMapDetail(c)}</span></span>
         </div>
         <ul className="marble-chips" aria-label={t('games.count.marbles', { n: names.labels.length })}>
           {names.labels.map((l, i) => <li key={i} className={i === names.me ? 'me' : ''}><BallDot i={i} letter={names.letters[i]} dark={dark} size={14} />{l}</li>)}
@@ -318,14 +318,14 @@ export function MarbleBody({ game, meta, meId, live = true, onWatch, onPill }) {
 }
 
 function EndedBody({ game, names, dark, reduced, onWatch }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const ref = useRef(null);
   const race = useRace(reduced ? game : null);
   useEffect(() => {
     if (!reduced || !race || !ref.current) return;
     const scene = new MarbleScene(ref.current, race, { mode: 'still', dark, labels: names.labels, letters: names.letters, me: names.me, tags: 'top', hud: false, reduced: true, rule: game.config?.rule, focusY: race.map.def.finishY });
     scene.draw(finishFrame(race), 0);
-  }, [reduced, race, dark]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reduced, race, dark, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       {reduced && race && <div className="marble-scene still"><canvas ref={ref} aria-hidden="true" /><span className="marble-tag">{t('games.raceUi.stillTag', { map: mapInfo(game.config?.map)?.name })}</span></div>}

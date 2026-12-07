@@ -3,7 +3,6 @@
 // 상태는 서버가 정하고(무작위·점수·차례), 화면은 lib/games.js 의 보관소에서 판 번호가 큰 것을 그려요. 본인 몫의 비밀은 메모리에만 둬요.
 // 폰은 같은 규칙(lib/games.js)으로 mobile/src/ui/Game.jsx 를 따로 그려요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { botNameOf } from '../../core/botName.mjs';
 import { AutoTextarea, Avatar, BusyButton, Confirm, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Seg, Toggle } from '../ui.jsx';
 import { GAME_CATALOG, GAME_GROUPS, GAMES_PER_ROOM, GAME_TITLE_MAX, LIVE_STATUSES, catalogState, gameModule } from '../../core/games/index.mjs';
 import {
@@ -26,6 +25,7 @@ import { aiLabelOf, distinctInitials } from '../lib/format.js';
 import { newCid } from '../lib/outbox.js';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { catalogPeople, catalogReason, catalogTime, groupLabel } from '../lib/gameNames.js';
 
 // 입력칸의 게임 고르기 명령(Composer 가 아직 한국어 명령만 받아요)
 const GAME_COMMAND = '/게임'; // hangul-ok: phase 4 (slash command, Composer)
@@ -137,6 +137,9 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
   const members = ctx.members || [];
   const nameOf = (id) => members.find((x) => x.userId === id)?.name || (id === meId ? ctx.user?.name : '') || t('games.gameUi.unknown');
   const foot = gameFoot(game, meId, nameOf);
+  // 심판 봇 이름: 별칭이 있으면 별칭, 없으면 "○○님의 봇"(core botNameOf 와 같은 규칙, 기본 이름만 사전에서)
+  const refereeAlias = String(members.find((x) => x.userId === game?.referee?.userId)?.botAlias || '').trim();
+  const refereeBotName = refereeAlias || t('games.wordUi.botOf', { name: String(nameOf(game?.referee?.userId) || '').trim() || t('games.gameUi.unknown') });
   const ids = foot.ids;
   // 구분 글자는 방 구성원 전체로 정해요(대화의 얼굴과 같은 글자, 원칙의 distinctInitials).
   const letters = useMemo(() => distinctInitials(members.map((x) => x.name)), [members]);
@@ -243,7 +246,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
         {game?.referee && (
           <div className="game-ref">
             <span>{isSecretGame(meta.type) ? t('games.gameUi.host') : t('games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" />
-            <b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: members.find((x) => x.userId === game.referee.userId)?.botAlias })}</b>{game.referee.ai && <span>{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
+            <b>{refereeBotName}</b>{game.referee.ai && <span>{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
             {game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span>}
           </div>
         )}
@@ -354,7 +357,7 @@ export function GamePicker({ roomId, dm = false, onPick, onClose }) {
       <div className="game-pick">
         {GAME_GROUPS.map((group) => (
           <section key={group.id} className="game-pick-group" aria-labelledby={`game-group-${group.id}`}>
-            <h3 id={`game-group-${group.id}`}>{group.label}</h3>
+            <h3 id={`game-group-${group.id}`}>{groupLabel(group)}</h3>
             <div className="game-pick-grid">
               {GAME_CATALOG.filter((e) => e.group === group.id).map((entry, i) => {
                 const st = catalogState(entry, { dm, live: live ?? 0 });
@@ -362,12 +365,12 @@ export function GamePicker({ roomId, dm = false, onPick, onClose }) {
                 // 수가 가득 찬 것은 받은 뒤 흐리게 바뀌고, 그 사이에 올려도 서버가 막고 까닭을 알려요.
                 const enabled = st.enabled && !(old && !entry.legacy);
                 return (
-                  <button key={entry.type} type="button" className={`game-tile${enabled ? '' : ' dim'}`} disabled={!enabled} title={enabled ? undefined : st.reason || undefined}
+                  <button key={entry.type} type="button" className={`game-tile${enabled ? '' : ' dim'}`} disabled={!enabled} title={enabled ? undefined : catalogReason(entry, { dm, live: live ?? 0 }) || undefined}
                     aria-describedby={`game-tile-${entry.type}`} onClick={() => onPick(entry.type)}>
                     <span className={`game-tile-icon tone-${(i + GAME_GROUPS.findIndex((g) => g.id === group.id) * 2) % 6}`}><GameIcon type={entry.type} size={18} /></span>
                     <span className="game-tile-text">
-                      <b>{entry.name}</b>
-                      <span id={`game-tile-${entry.type}`}>{enabled ? `${entry.people} · ${entry.time}` : st.reason || `${entry.people} · ${entry.time}`}</span>
+                      <b>{gameName(entry.type)}</b>
+                      <span id={`game-tile-${entry.type}`}>{enabled ? `${catalogPeople(entry)} · ${catalogTime(entry)}` : catalogReason(entry, { dm, live: live ?? 0 }) || `${catalogPeople(entry)} · ${catalogTime(entry)}`}</span>
                     </span>
                   </button>
                 );
@@ -427,7 +430,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
       if (submit) await submit(body);
       else await window.room.api('POST', `/api/rooms/${roomId}/messages`, body);
       onPosted?.();
-      onToast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: mod.name, wheel }) : t('games.gameUi.setup.toastRecruit', { name: mod.name }));
+      onToast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: gameName(type), wheel }) : t('games.gameUi.setup.toastRecruit', { name: gameName(type) }));
       onClose();
     } catch (e) {
       setError(gamePostError(e));
@@ -437,7 +440,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
   }
   if (!mod) return null;
   return (
-    <Modal title={mod.name} desc={setupDesc(type)} lockEscape={busy} size={marble ? 'lg' : undefined}
+    <Modal title={gameName(type)} desc={setupDesc(type)} lockEscape={busy} size={marble ? 'lg' : undefined}
       onClose={() => { if (!busy) onClose(); }} foot={<>
         {onBack && <button type="button" className="btn text" disabled={busy} onClick={onBack}>{t('games.gameUi.setup.back')}</button>}
         <span className="grow" />
@@ -571,7 +574,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
       </>}
       {secret && <>
         <Field label={type === 'mafia' ? t('games.gameUi.setup.host') : t('games.gameUi.setup.referee')} hint={type === 'mafia' ? t('games.gameUi.setup.hostMafia') : t('games.gameUi.setup.hostLiar')}>
-          <HostPicker members={members} meId={me?.id} value={referee} onChange={(id) => set({ referee: id })} disabled={busy} label={type === 'mafia' ? t('games.gameUi.setup.host') : t('games.gameUi.setup.referee')} />
+          <HostPicker members={members} meId={me?.id} value={referee} onChange={(id) => set({ referee: id })} disabled={busy} kind={type === 'mafia' ? 'host' : 'referee'} />
         </Field>
         {type === 'liar' && <>
           <Field label={t('games.wordUi.topic')} hint={t('games.gameUi.setup.liarTopicHint')}>

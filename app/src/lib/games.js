@@ -3,7 +3,8 @@
 //   본인 몫(game.private: 역할·비밀)은 이 보관소의 메모리에만 둡니다. 이 Mac·폰의 대화 사본·찾기 색인·알림에 쓰지 않아요.
 // - 카드의 주 단추, 남은 시간, 공정성 표시, 결과 요약 같은 순수 함수.
 import { useSyncExternalStore } from 'react';
-import { SEED_RE, canStartGame, gameName, gameModule, gamePill, gameProblem, isMyGameTurn, newSalt, verifyFairness } from '../../core/games/index.mjs';
+import { SEED_RE, canStartGame, gameModule, gameProblem, isMyGameTurn, newSalt, verifyFairness } from '../../core/games/index.mjs';
+import { gameName, gamePill } from './gameNames.js';
 import { WHEEL_ROUNDS, wheelWeights } from '../../core/games/wheel.mjs';
 import { lastMap, marbleItems, marbleResultText, rememberMap } from './marble.js';
 import { runGameWork } from './gameWork.js';
@@ -13,7 +14,8 @@ import { isSecretGame, nightLogLine, secretPreviewLine, secretResultText } from 
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
 
-export { gamePill, isMyGameTurn, gameName } from '../../core/games/index.mjs';
+export { gamePill, gameName } from './gameNames.js';
+export { isMyGameTurn } from '../../core/games/index.mjs';
 
 const publics = new Map(); // 게임 번호 → 공개 상태
 const privates = new Map(); // 게임 번호 → { v, view, secrets } (메모리에만)
@@ -602,8 +604,8 @@ export function gameRequest(type, f, { everyone = [], nameOf = (id) => String(id
   } else {
     // 방 사람 모두 바로 시작은 바로 결정 게임(directStart)만. 그 밖은 늘 모집 카드
     const all = f.mode === 'all' && !!mod.directStart;
-    if (all && everyone.length > mod.maxPlayers) return { error: t('games.err.maxPlayers', { name: mod.name, max: mod.maxPlayers }) };
-    if (all && everyone.length < mod.minPlayers) return { error: t('games.err.minPlayers', { name: mod.name, min: mod.minPlayers }) };
+    if (all && everyone.length > mod.maxPlayers) return { error: t('games.err.maxPlayers', { name: gameName(type), max: mod.maxPlayers }) };
+    if (all && everyone.length < mod.minPlayers) return { error: t('games.err.minPlayers', { name: gameName(type), min: mod.minPlayers }) };
     let config;
     let prizes = [];
     if (type === 'dice') config = { target: f.target === 'low' ? 'low' : 'high', count: Number(f.count) || 1 };

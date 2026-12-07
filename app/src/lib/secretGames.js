@@ -1,7 +1,8 @@
 // 숨은 역할(라이어·마피아) 카드의 화면 공용 규칙(Mac components/SecretGames.jsx 와 폰이 같이 씀, design.md 5절).
 // 상태는 서버가 정하고 여기는 읽기만 해요. 역할·제시어(본인 몫)는 lib/games.js 보관소의 메모리(game.private)에만 있고,
 // 이 파일의 함수는 공개 상태와 그 본인 몫만 받아 글을 만들어요(대화 사본·알림·찾기 색인에 쓰지 않아요).
-import { LIAR_CATEGORIES, liarCategory } from '../../core/games/liarWords.mjs';
+import { LIAR_CATEGORIES } from '../../core/games/liarWords.mjs';
+import { topicName } from './gameNames.js';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
 
@@ -9,8 +10,8 @@ export const SECRET_TYPES = ['liar', 'mafia'];
 export const isSecretGame = (type) => SECRET_TYPES.includes(type);
 export const ROLE_NAMES = tTable('games.secret.role', ['mafia', 'police', 'doctor', 'citizen']);
 export const NIGHT_QUESTION = tTable('games.secret.night', ['mafia', 'doctor', 'police']);
-export const categoryName = (id) => liarCategory(id)?.name || '';
-export const LIAR_CATEGORY_CHOICES = [{ id: 'any', get name() { return t('games.secret.anyTopic'); } }, ...LIAR_CATEGORIES.map((c) => ({ id: c.id, name: c.name }))];
+export const categoryName = (id) => topicName(id);
+export const LIAR_CATEGORY_CHOICES = [{ id: 'any', get name() { return t('games.secret.anyTopic'); } }, ...LIAR_CATEGORIES.map((c) => ({ id: c.id, get name() { return topicName(c.id); } }))];
 
 const phaseKind = (game) => String(game?.phase || '').split('-')[0];
 export const mafiaPhase = phaseKind;

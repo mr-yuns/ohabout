@@ -349,7 +349,7 @@ function Scores({ game, nameOf, face, meId }) {
       {rows.map((r) => (
         <li key={r.userId} className={`game-row${winners.has(r.userId) ? ' win' : ''}`}>
           {face(r.userId)}<span className="game-row-name">{nameOf(r.userId)}{r.userId === meId ? <small>{t('games.you')}</small> : null}</span>
-          <span className="game-row-val"><b>{r.score}</b>{game.type === 'wordchain' ? t('games.wordUi.unitWords') : t('games.wordUi.unitPoints')}</span>
+          <span className="game-row-val"><b>{r.score}</b>{game.type === 'wordchain' ? t('games.wordUi.unitWords', { n: r.score }) : t('games.wordUi.unitPoints', { n: r.score })}</span>
         </li>
       ))}
     </ul>

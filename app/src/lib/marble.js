@@ -4,8 +4,8 @@
 // - 재생 시각: 서버가 시작을 확정한 시각(startedAt) + 여유(state.leadMs)가 재생 0초예요. 내 시계와 서버 시계 차이는 시간 맞추기(syncClock)로 보정해요.
 //   늦게 들어와도 "지금 시각"으로 그릴 프레임을 바로 구해 지금 위치부터 보여요(기록이 있어 따로 따라잡을 계산이 없음).
 import { MAX_BALLS, MIN_BALLS, PRE_STEPS, frameAtMs, msAtStep } from '../../core/games/marble/engine.mjs';
-import { MAPS, getMap, mapInfo } from '../../core/games/marble/maps.mjs';
-import { MARBLE_RULE_NAMES } from '../../core/games/marble.mjs';
+import { getMap } from '../../core/games/marble/maps.mjs';
+import { MAPS, MARBLE_RULE_NAMES, mapInfo } from './gameNames.js';
 import { distinctInitials } from './format.js';
 import { runGameWork } from './gameWork.js';
 import { t } from '../../core/i18n/index.mjs';
@@ -51,6 +51,13 @@ export function marbleMapLine(config) {
   const m = mapInfo(config?.map);
   if (!m) return '';
   return t('games.marble.mapLine', { map: m.name, level: MARBLE_LEVELS[m.level], sec: MARBLE_SECONDS[m.id], rule: MARBLE_RULE_NAMES[config.rule] || t('games.marble.ruleFirst') });
+}
+
+/** 맵 이름을 뺀 나머지 줄("보통 · 약 25초 · 1등만"): 맵 고르기 칸의 이름 아래 글 */
+export function marbleMapDetail(config) {
+  const m = mapInfo(config?.map);
+  if (!m) return '';
+  return t('games.marble.mapDetail', { level: MARBLE_LEVELS[m.level], sec: MARBLE_SECONDS[m.id], rule: MARBLE_RULE_NAMES[config.rule] || t('games.marble.ruleFirst') });
 }
 
 // ── 경주 계산(한 번만): 게임 번호 + 씨앗 + salt + 설정이 같으면 같은 기록을 다시 써요.
