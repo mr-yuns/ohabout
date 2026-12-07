@@ -164,7 +164,7 @@ test('11. 보내지 못한 글: 열면 쓰던 글은 시간 순서 자리로(새
   // 화면: 항목마다 빼기 단추(확인 창), 열 때는 swapRecovered
   assert.match(composer, /aria-label="목록에서 빼기: \{text\}" title="목록에서 빼기" onClick=\{\(\) => setDropAsk\(i\)\}/);
   assert.match(readFileSync(new URL('../src/components/Composer.jsx', import.meta.url), 'utf8'), /t\('composer\.dropFromListAria', \{ text: draft\.text\.slice\(0, 30\) \}\)/);
-  assert.match(composer, /<Confirm title=\{'이 보내지 못한 글을 목록에서 뺄까요\?\\n되돌릴 수 없어요\.'\} onClose=\{\(\) => setDropAsk\(null\)\} onConfirm=\{\(\) => removeRecovered\(dropAsk\)\} \/>/);
+  assert.match(composer, /<Confirm title="이 보내지 못한 글을 목록에서 뺄까요\?\n되돌릴 수 없어요\." onClose=\{\(\) => setDropAsk\(null\)\} onConfirm=\{\(\) => removeRecovered\(dropAsk\)\} \/>/);
   assert.doesNotMatch(composer, /rest\.unshift\(/);
 });
 
