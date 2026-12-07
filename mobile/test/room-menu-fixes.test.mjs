@@ -28,9 +28,11 @@ test('길게 누르기 안내: 처음 내 글을 보낸 직후 한 번만, 해�
 
 test('설정: 이름·직함 30자 표시, 비밀번호 최소 글자 안내, 폰 알림을 쓸 수 없으면 스위치를 꺼 둬요', () => {
   const src = read('ui/Me.jsx');
-  assert.match(src, /label="이름" hint=\{`\$\{name\.length\}\/30`\}><input value=\{name\} maxLength=\{30\}/);
-  assert.match(src, /label="직함\(선택\)" hint=\{`\$\{title\.length\}\/30`\}><input value=\{title\} maxLength=\{30\}/);
-  assert.match(src, /hint=\{min \? `\$\{min\}자 이상` : undefined\}/);
+  assert.match(src, /label=\{t\('account\.profile\.name'\)\} hint=\{`\$\{name\.length\}\/30`\}><input value=\{name\} maxLength=\{30\}/);
+  assert.match(src, /label=\{t\('mobile\.me\.titleOptional'\)\} hint=\{`\$\{title\.length\}\/30`\}><input value=\{title\} maxLength=\{30\}/);
+  assert.match(src, /hint=\{min \? t\('mobile\.me\.pwMin', \{ min \}\) : undefined\}/);
+  assert.equal(ko('mobile.me.titleOptional'), '직함(선택)');
+  assert.equal(ko('mobile.me.pwMin', { min: 8 }), '8자 이상');
   assert.match(src, /const unavailable = state === 'off'/);
   assert.match(src, /<Switch checked=\{prefs\.enabled && !unavailable\} disabled=\{unavailable\}/);
 });

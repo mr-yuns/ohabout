@@ -2,6 +2,7 @@
 // 값은 Mac 이 받아 둔 것을 'limits' 요청으로 받아요(1분 동안은 폰도 다시 묻지 않음). Mac 이 꺼져 있거나 값이 없으면 아무것도 그리지 않아요.
 import React, { useEffect, useState } from 'react';
 import { Icon, Section, Sheet, haptic } from './parts.jsx';
+import { useT } from '@app/lib/i18n.jsx';
 import { barPercent, cleanLimits, limitLabel, limitLevel, resetText, summaryLine, warnLine } from './aiLimits.js';
 
 const FRESH_MS = 60e3;
@@ -40,11 +41,12 @@ function Bar({ used, level }) {
 
 /** 에이전트 탭 Mac 칩 아래 짧은 줄. 누르면 플랫폼별 자세히 시트. */
 export function LimitStrip({ data }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   if (!data) return null;
   return (
     <>
-      <button type="button" className="limit-strip" aria-label="사용 한도 자세히 보기" onClick={() => { haptic('tap'); setOpen(true); }}>
+      <button type="button" className="limit-strip" aria-label={t('mobile.aiState.detailAria')} onClick={() => { haptic('tap'); setOpen(true); }}>
         <span className="limit-lines">
           {data.platforms.map((p) => (
             <span key={p.id} className="limit-line" aria-label={summaryLine(p)}>
@@ -65,9 +67,10 @@ export function LimitStrip({ data }) {
 
 /** 플랫폼별 자세히: 한도마다 막대와 "오후 3:20에 다시 채워져요". only 가 있으면 그 플랫폼만. */
 export function LimitSheet({ open, onClose, data, only = '' }) {
+  const { t } = useT();
   const list = (data?.platforms || []).filter((p) => !only || p.id === only);
   return (
-    <Sheet open={open} onClose={onClose} title="사용 한도">
+    <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')}>
       {list.map((p) => (
         <Section key={p.id} title={p.name}>
           {p.limits.map((l, i) => {
@@ -75,7 +78,7 @@ export function LimitSheet({ open, onClose, data, only = '' }) {
             const reset = resetText(l.resetsAt);
             return (
               <div key={`${l.label}:${i}`} className={`limit-row ${level}`} role="group" aria-label={limitLabel(l)}>
-                <span className="limit-row-head"><span>{l.label} 한도</span><b>{l.used}% 사용</b></span>
+                <span className="limit-row-head"><span>{t('ai.chat.limitOf', { label: l.label })}</span><b>{t('ai.chat.usedPct', { used: l.used })}</b></span>
                 <Bar used={l.used} level={level} />
                 {reset ? <small>{reset}</small> : null}
               </div>
@@ -83,13 +86,14 @@ export function LimitSheet({ open, onClose, data, only = '' }) {
           })}
         </Section>
       ))}
-      <p className="sheet-note">Mac이 받아 둔 값이라 1분 정도 늦을 수 있어요. 한도 기준은 각 서비스가 정해요.</p>
+      <p className="sheet-note">{t('mobile.aiState.limitNote')}</p>
     </Sheet>
   );
 }
 
 /** 새 작업·작업 화면의 한 줄: 이 에이전트의 한도. 경고 기준을 넘으면 주의 색으로 안내 글도 붙여요. 한도를 모르는 에이전트는 그리지 않아요. */
 export function LimitNote({ data, ai, className = '' }) {
+  const { t } = useT();
   const p = data?.platforms?.find((x) => x.id === ai);
   const [open, setOpen] = useState(false);
   if (!p) return null;
@@ -97,7 +101,7 @@ export function LimitNote({ data, ai, className = '' }) {
   const worst = Math.max(...p.limits.map((l) => l.used));
   return (
     <>
-      <button type="button" className={`limit-note ${limitLevel(worst, data.warnAt)} ${className}`.trim()} aria-label={`${summaryLine(p)}. 자세히 보기`} onClick={() => { haptic('tap'); setOpen(true); }}>
+      <button type="button" className={`limit-note ${limitLevel(worst, data.warnAt)} ${className}`.trim()} aria-label={t('mobile.aiState.moreAria', { line: summaryLine(p) })} onClick={() => { haptic('tap'); setOpen(true); }}>
         <span>{warn || summaryLine(p).replace(`${p.name} · `, '')}</span>
         <Icon.Right size={14} className="nav-chev" />
       </button>

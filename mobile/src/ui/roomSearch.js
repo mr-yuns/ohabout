@@ -1,3 +1,4 @@
+import { t as tNow } from '@core/i18n/index.mjs';
 import { plainPreview } from '@core/notificationPreview.mjs';
 import { findQueryMatch } from '../../../app/electron/choseong.mjs';
 import { authorOf } from './replyHead.js';
@@ -40,7 +41,7 @@ export async function findRoomMessageBatch(room, { roomId, threadId = null, quer
     const out = await room.api('GET', `${path}?${params}&limit=${PAGE_SIZE}`);
     signal?.throwIfAborted();
     if (!threadId && out.me === null) {
-      throw Object.assign(new Error('이 메시지를 볼 수 없어요.'), { code: 'not_member' });
+      throw Object.assign(new Error(tNow('mobile.room.noAccessMsg')), { code: 'not_member' });
     }
     const messages = (threadId ? out.replies : out.messages) || [];
     const newestFirst = messages.slice().reverse();
@@ -53,7 +54,7 @@ export async function findRoomMessageBatch(room, { roomId, threadId = null, quer
     if (!out.hasMore) return { hits, before: null, partial };
     const oldest = messages[0]?.id;
     if (!Number.isSafeInteger(oldest) || oldest < 1 || (cursor !== null && oldest >= cursor)) {
-      throw Object.assign(new Error('이전 메시지를 불러오지 못했어요. 다시 시도해 주세요.'), { code: 'search_window' });
+      throw Object.assign(new Error(tNow('mobile.roomSearch.window')), { code: 'search_window' });
     }
     cursor = oldest;
   }

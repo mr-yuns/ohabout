@@ -1,7 +1,11 @@
 // 폰의 서비스 봇(서비스 봇 설계안 7.8, 결정 7·8): 보기·두기·빼기·승인·[멈춤]·둘러보기 제안 [시키기]·[넘기기](승인과 같은 답하기)만 해요. 만들기·대화로 설정·트리거 고치기·연결·기억·권한 방식은 Mac 에서.
 // 여기는 화면 없는 계산과 자료(서버 GET /api/svc-bots…)만 둬요. 화면은 ServiceBots.jsx, 시험은 test/service-bots.test.mjs.
 // 글·계산은 Mac 과 같은 것을 가져다 써요(@app/lib/serviceBots.js, @core/serviceBotText.mjs).
-import { SERVICE_BOT, askKindName, nextText } from '@app/lib/serviceBots.js';
+import { askKindName, nextText } from '@app/lib/serviceBots.js';
+import { t } from '@core/i18n/index.mjs';
+
+const SUBJ = '이/가'; // hangul-ok: josa patterns for the ko helper (never shown)
+const OBJ = '을/를'; // hangul-ok: josa pattern for the ko helper (never shown)
 import { josa } from '@core/roomTerms.mjs';
 import { suggestionAsk } from '@core/serviceBotAuto.mjs';
 
@@ -24,7 +28,7 @@ export function askWhere(a, title = () => '') {
   const roomId = a?.scope?.roomId;
   if (roomId) return title(roomId) || a.roomTitle || '';
   if (a?.svcBot?.where) return String(a.svcBot.where);
-  return a?.roomTitle || '봇 대화';
+  return a?.roomTitle || t('bots.runKind.chat');
 }
 
 /** 확인 항목의 종류 이름: "PC 작업 확인" · "명령 실행 승인" · "파일 수정 승인" · "<도구> 승인"(Mac 과 같은 함수 askKindName) */
@@ -36,22 +40,25 @@ export const askKind = (a) => askKindName(a);
  */
 export function askQuestion(a) {
   const first = String(a?.detail || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
-  if (a?.svcBot?.pcWork) return { code: '', text: `${botNameOf(a)}${josa(botNameOf(a), '이/가')} 이 Mac에서 일해도 될까요?` };
-  if ((a?.tool === 'Bash' || a?.act === 'command') && first) return { code: first.length > 48 ? `${first.slice(0, 47)}…` : first, text: '을 실행할까요?' };
-  if (a?.act === 'file' || ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(a?.tool)) return { code: '', text: '파일을 고쳐도 될까요?' };
-  const tool = a?.tool || '도구';
-  return { code: '', text: `${tool}${josa(tool, '을/를')} 써도 될까요?` };
+  if (a?.svcBot?.pcWork) return { code: '', before: '', text: t('mobile.svc.askPc', { name: botNameOf(a), subject: `${botNameOf(a)}${josa(botNameOf(a), SUBJ)}` }) };
+  if ((a?.tool === 'Bash' || a?.act === 'command') && first) {
+    const [before, after] = t('mobile.svc.askCmd', { code: '\u0001' }).split('\u0001'); // 명령(코드 모양)이 문장 어디에 오는지는 언어가 정해요
+    return { code: first.length > 48 ? `${first.slice(0, 47)}…` : first, before, text: after };
+  }
+  if (a?.act === 'file' || ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(a?.tool)) return { code: '', before: '', text: t('mobile.svc.askFile') };
+  const tool = a?.tool || t('ai.parts.tool');
+  return { code: '', before: '', text: t('mobile.svc.askTool', { name: tool, object: josa(tool, OBJ) }) };
 }
-export const botNameOf = (a) => String(a?.svcBot?.botName || '').trim() || SERVICE_BOT;
+export const botNameOf = (a) => String(a?.svcBot?.botName || '').trim() || t('chat.msg.svcBot');
 
 /** 승인 시트 제목(목업 34): "CI 지킴이가 명령을 실행하려고 해요" · "… 이 Mac에서 일하려고 해요" */
 export function askSheetTitle(a) {
   const name = botNameOf(a);
-  const who = `${name}${josa(name, '이/가')}`;
-  if (a?.svcBot?.pcWork) return `${who} 이 Mac에서 일하려고 해요`;
-  if (a?.tool === 'Bash' || a?.act === 'command') return `${who} 명령을 실행하려고 해요`;
-  if (a?.act === 'file' || ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(a?.tool)) return `${who} 파일을 고치려고 해요`;
-  return `${who} 도구를 쓰려고 해요`;
+  const p = { name, subject: `${name}${josa(name, SUBJ)}` };
+  if (a?.svcBot?.pcWork) return t('mobile.svc.titlePc', p);
+  if (a?.tool === 'Bash' || a?.act === 'command') return t('mobile.svc.titleCmd', p);
+  if (a?.act === 'file' || ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(a?.tool)) return t('mobile.svc.titleFile', p);
+  return t('mobile.svc.titleTool', p);
 }
 
 /**
@@ -59,13 +66,13 @@ export function askSheetTitle(a) {
  * → { key, tone: 'warn'|'acc'|'bad'|'', text }
  */
 export function botChip(bot, { asks = 0, runs = [], next = '' } = {}, now = Date.now()) {
-  if (asks > 0) return { key: 'asks', tone: 'warn', text: '확인 필요' };
-  if (runs.some((r) => LIVE.includes(r.state))) return { key: 'running', tone: 'acc', text: '일하는 중' };
-  if (runs.some((r) => r.state === 'waiting_mac')) return { key: 'waiting', tone: '', text: '기다리는 중' };
-  if (bot?.state === 'paused') return { key: 'paused', tone: '', text: '멈춤' };
-  if (runs[0]?.state === 'failed') return { key: 'failed', tone: 'bad', text: '최근 실행 실패' };
-  if (next) return { key: 'next', tone: '', text: `다음 ${nextText(next, now)}` };
-  return { key: 'idle', tone: '', text: bot?.places?.length ? `${bot.places.length}곳에 둠` : '아직 둔 곳이 없어요' };
+  if (asks > 0) return { key: 'asks', tone: 'warn', text: t('nav.rail.needsReview') };
+  if (runs.some((r) => LIVE.includes(r.state))) return { key: 'running', tone: 'acc', text: t('home.board.working') };
+  if (runs.some((r) => r.state === 'waiting_mac')) return { key: 'waiting', tone: '', text: t('chat.turn.waiting') };
+  if (bot?.state === 'paused') return { key: 'paused', tone: '', text: t('ai.status.stopped') };
+  if (runs[0]?.state === 'failed') return { key: 'failed', tone: 'bad', text: t('mobile.svc.chipFailed') };
+  if (next) return { key: 'next', tone: '', text: t('mobile.svc.chipNext', { when: nextText(next, now) }) };
+  return { key: 'idle', tone: '', text: bot?.places?.length ? t('mobile.svc.chipPlaced', { n: bot.places.length }) : t('bots.status.noPlaces') };
 }
 
 /** 켜 둔 예약 트리거의 다음 실행 시각(봇이 멈췄으면 없음) */
@@ -101,10 +108,10 @@ export function placeChoices(rooms = [], bot, myBots = []) {
 }
 const rank = (c) => (c.state === 'here' ? 0 : c.state === 'replace' ? 1 : c.room.dm ? 3 : 2);
 /** [두기] 시트 줄 아래 작은 글 */
-export const placeNote = (c) => (c.state === 'here' ? '지금 둔 곳' : c.state === 'replace' ? `내 봇 ${c.other}${josa(c.other, '을/를')} 바꿔요` : '');
+export const placeNote = (c) => (c.state === 'here' ? t('mobile.svc.placeHere') : c.state === 'replace' ? t('mobile.svc.placeReplace', { name: c.other, object: josa(c.other, OBJ) }) : '');
 
 /** 시트·목록에 보일 방 이름(다이렉트 메시지는 "○○ 님과의 다이렉트 메시지") */
-export const placeName = (room) => (room?.dm ? `${room.title || room.dm?.name || ''} 님과의 다이렉트 메시지` : room?.title || '이름 없는 채널');
+export const placeName = (room) => (room?.dm ? t('mobile.rooms.dmLabel', { title: room.title || room.dm?.name || '' }) : room?.title || t('room.unnamedChannel'));
 
 /**
  * 서비스 봇 자료: 내 봇 목록(잠긴 설정은 이 폰 열쇠로 풀어 플랫폼만 봄)·트리거·최근 실행(요약을 풀어 봄)·실행하지 못한 요청.
@@ -160,7 +167,7 @@ export class SvcStore {
       this.set({ bots: list, error: '' });
       await Promise.all([...list.map((b) => this.loadBot(b.id)), this.loadExtAsks()]);
     } catch (e) {
-      this.set({ bots: this.state.bots || [], error: e?.message || '서비스 봇을 불러오지 못했어요.' });
+      this.set({ bots: this.state.bots || [], error: e?.message || t('bots.loadFailed') });
     }
   }
   async loadBot(id, { bot = false } = {}) {
@@ -174,13 +181,13 @@ export class SvcStore {
         if (e?.status === 404) { this.set({ bots: (this.state.bots || []).filter((b) => b.id !== id) }); return; }
       }
     }
-    const [t, r, i] = await Promise.all([
+    const [trg, r, i] = await Promise.all([
       this.room.api('GET', `/api/svc-bots/${id}/triggers`).catch(() => null),
       this.room.api('GET', `/api/svc-bots/${id}/runs?limit=${RUNS_LIMIT}`).catch(() => null),
       this.room.api('GET', `/api/svc-bots/${id}/inbox`).catch(() => null),
     ]);
     const patch = {};
-    if (t) patch.triggers = { ...this.state.triggers, [id]: (t.triggers || []).map(({ sealed, ...x }) => x) }; // 지시문은 폰에서 보이지 않아요(Mac 트리거 탭)
+    if (trg) patch.triggers = { ...this.state.triggers, [id]: (trg.triggers || []).map(({ sealed, ...x }) => x) }; // 지시문은 폰에서 보이지 않아요(Mac 트리거 탭)
     if (r) patch.runs = { ...this.state.runs, [id]: (r.runs || []).map((x) => ({ ...x, summary: x.summary ? this.open(x.summary, `svcrun:${x.id}`, 1) : null })) };
     if (i) patch.inbox = { ...this.state.inbox, [id]: i.inbox || i.items || [] };
     if (Object.keys(patch).length) this.set(patch);
@@ -197,7 +204,7 @@ export class SvcStore {
     } catch (e) {
       if (request !== this.extRequest) return;
       if (e?.status === 404) this.set({ extAsks: [], extError: '', extLoading: false });
-      else this.set({ extError: '외부 요청을 새로 불러오지 못했어요.', extLoading: false });
+      else this.set({ extError: t('mobile.svc.extReloadFailed'), extLoading: false });
       return;
     }
     if (request !== this.extRequest) return;
@@ -278,8 +285,7 @@ export class RoomSvc {
 
 // ---------- 실행 기록(실행한 Mac 에만 있음, 원격 svcBots.runLog)
 
-export const RUN_LOG_OFFLINE = '실행한 Mac이 꺼져 있어요. Mac을 켜면 단계 기록을 볼 수 있어요.';
-export const RUN_LOG_NONE = '실행한 Mac에 이 실행의 단계 기록이 남아 있지 않아요.';
+// 실행 기록 안내 글은 사전(mobile.svc.logOffline · mobile.svc.logNone)에서 읽어요
 
 /**
  * 실행 기록을 실행한 Mac 에서 받아요. 켜진 Mac 마다 차례로 묻고(not_host 면 다음 Mac), 그 Mac 에서 쪽(part)을 이어 붙여요.

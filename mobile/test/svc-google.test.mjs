@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 
@@ -33,6 +34,7 @@ test('설정 › 연결·봇 자세히: Google 줄(보기만)', async () => {
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   assert.match(src, /c\.baseUrl && c\.provider !== 'google'/, 'Google 줄에 기기 번호(baseUrl)를 보이지 않음');
   assert.match(src, /open\.provider === 'google' \? extSubM\(open\) : open\.baseUrl/, '끊기 시트에도 기기 번호 대신 메일·Mac');
-  assert.match(src, /키체인에 있어서, 그 Mac 이 다음 확인 때/);
+  assert.match(src, /mobile\.svc\.dropGoogle/);
+  assert.match(ko('mobile.svc.dropGoogle', { device: 'x' }), /키체인에 있어서, 그 Mac 이 다음 확인 때/);
   assert.doesNotMatch(src, /svc-connect\/google'/, '폰은 Google 로그인을 알리지 않음(Mac 만)');
 });

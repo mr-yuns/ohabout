@@ -121,7 +121,7 @@ test('경주 화면은 메인 스레드에서 경주를 굴리지 않음(useRace
     const src = read(p);
     assert.doesNotMatch(src, /raceOf\(/, `${p}: 그리는 중에 raceOf 로 굴리지 않음`);
     assert.match(src, /useRace\(/, p);
-    assert.match(src, p.startsWith('src/') ? /LoadingText text=\{t\('games\.raceUi\.preparing'\)\}/ : /LoadingText text="경주를 준비하는 중"/, p);
+    assert.match(src, /LoadingText text=\{t\('games\.raceUi\.preparing'\)\}/, p);
   }
   const worker = read('src/lib/gameWork.js');
   assert.match(worker, /new Worker\(new URL\('\.\/gameWork\.worker\.js', import\.meta\.url\), \{ type: 'module' \}\)/);
@@ -136,7 +136,7 @@ test('게임 고르기 창(Mac·폰): 진행 중인 게임 수를 받기 전에�
   assert.equal(ko.games.gameUi.pickWait, '진행 중인 게임 확인하는 중');
   const phone = read('../mobile/src/ui/Game.jsx');
   assert.doesNotMatch(phone, /!entry\.legacy && live != null/);
-  assert.match(phone, /진행 중인 게임 확인하는 중/);
+  assert.match(phone, /LoadingText className="game-pick-wait" text=\{t\('games\.gameUi\.pickWait'\)\}/);
 });
 
 // ── 3. 빨리 보기

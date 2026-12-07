@@ -6,6 +6,8 @@
 // 경주 기록은 화면 밖 일꾼에서 계산해요(useRace). 화면은 바로 열리고, 계산하는 동안 가운데 "경주를 준비하는 중".
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '@app/lib/i18n.jsx';
+import { t as tNow } from '@core/i18n/index.mjs';
 import { Icon, haptic } from './parts.jsx';
 import { MarbleScene } from '@app/lib/marbleView.js';
 import { MARBLE_RULE_NAMES, frameAtMs, mapInfo, standingsAt, standingsLine } from '@app/lib/marble.js';
@@ -21,6 +23,7 @@ const SOUND_KEY = 'ohabout.marble.sound';
 const soundOn = () => { try { return globalThis.localStorage?.getItem(SOUND_KEY) === '1'; } catch { return false; } };
 
 export function MarbleFull({ game, meta, meId, start = 'live', onClose, onFair }) {
+  const { t } = useT();
   const dark = useDark();
   const reduced = useReduced();
   const names = useMemo(() => marbleNames(game, meta, meId), [game?.config?.count, meta, meId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -68,7 +71,7 @@ export function MarbleFull({ game, meta, meId, start = 'live', onClose, onFair }
         marbleBeep(ev.kind === 'finish' ? (ev.rank === 1 ? 'first' : 'finish') : ev.kind);
         if (ev.kind !== 'finish' || ev.item === names.me) haptic(ev.kind === 'finish' ? 'ok' : 'tap');
       }
-      if (ev.kind === 'finish' && ev.rank === 1) setLine(`${names.labels[ev.item]} 1등 도착`);
+      if (ev.kind === 'finish' && ev.rank === 1) setLine(tNow('games.winUi.arrived', { name: names.labels[ev.item] }));
     }
     prevStep.current = step;
     if (now - lastUi.current >= 200) {
@@ -90,31 +93,31 @@ export function MarbleFull({ game, meta, meId, start = 'live', onClose, onFair }
   const mode = play.modeState;
   const showResult = ended && (reduced || atEnd);
   const meRank = st && names.me >= 0 ? st.order.indexOf(names.me) + 1 : 0;
-  const title = meta?.title || '핀볼 경주';
+  const title = meta?.title || t('games.winUi.title');
   const canFast = !!race && !reduced && !showResult;
   const hold = useHold((on) => { if (on) haptic('tap'); play.hold(on); }, canFast);
   const rate = play.rate;
   const node = (
-    <div className={`mfull${dark ? ' dark' : ''}`} role="dialog" aria-modal="true" aria-label={`핀볼 경주, ${title}`}>
-      {reduced ? <div className="mfull-reduced"><p>{ended ? '움직임 줄이기가 켜져 있어 경주 장면 대신 결과를 보여요.' : '경주 중이에요. 결과는 끝나면 나와요.'}</p></div>
+    <div className={`mfull${dark ? ' dark' : ''}`} role="dialog" aria-modal="true" aria-label={t('mobile.marbleFull.windowLabel', { title })}>
+      {reduced ? <div className="mfull-reduced"><p>{ended ? t('mobile.marbleFull.reduced') : t('mobile.marbleFull.racing')}</p></div>
         : <>
           <canvas ref={board} className="mfull-board" aria-hidden="true" {...hold} />
-          {!race && <div className="mfull-wait" aria-live="polite"><LoadingText text="경주를 준비하는 중" /></div>}
+          {!race && <div className="mfull-wait" aria-live="polite"><LoadingText text={t('games.raceUi.preparing')} /></div>}
           <div className="mfull-mini" aria-hidden="true"><canvas ref={mini} /></div>
         </>}
       <div className="mfull-top">
-        <button type="button" className="mfull-btn" data-close aria-label="닫기" onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={20} /></button>
-        <div className="mfull-title"><b>{title}</b><small>{map?.name} · {MARBLE_RULE_NAMES[game.config?.rule || 'first']}{mode === 'replay' ? (ended ? ' · 다시 보는 중' : ' · 내 화면에서 보는 중') : ''}</small></div>
-        <button type="button" className="mfull-btn" aria-label={sound ? '소리·진동 끄기' : '소리·진동 켜기'} aria-pressed={sound} onClick={toggleSound}>{sound ? <Icon.Sound size={20} /> : <Icon.Mute size={20} />}</button>
+        <button type="button" className="mfull-btn" data-close aria-label={t('common.close')} onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={20} /></button>
+        <div className="mfull-title"><b>{title}</b><small>{map?.name} · {MARBLE_RULE_NAMES[game.config?.rule || 'first']}{mode === 'replay' ? (ended ? ` · ${t('games.winUi.watchingAgain')}` : ` · ${t('games.winUi.watchingMine')}`) : ''}</small></div>
+        <button type="button" className="mfull-btn" aria-label={t(sound ? 'mobile.marbleFull.soundOff' : 'mobile.marbleFull.soundOn')} aria-pressed={sound} onClick={toggleSound}>{sound ? <Icon.Sound size={20} /> : <Icon.Mute size={20} />}</button>
       </div>
       {!reduced && st && st.step >= 0 && !showResult && (
-        <ul className="mfull-chips" aria-label="지금 1~3위">
+        <ul className="mfull-chips" aria-label={t('games.raceUi.top3')}>
           {st.order.slice(0, 3).map((i, k) => <li key={i} className={i === names.me ? 'me' : ''}><BallDot i={i} letter={names.letters[i]} dark={dark} size={18} /><i>{k + 1}</i>{names.labels[i]}</li>)}
         </ul>
       )}
       {!reduced && !showResult && !ended && (
         <button type="button" className="mfull-mode" onClick={() => { haptic('tap'); if (mode === 'live') play.replay(0); else play.live(); scenes.current?.main.snap(); }}>
-          {mode === 'live' ? '처음부터' : '실시간으로'}
+          {t(mode === 'live' ? 'games.winUi.fromStart' : 'mobile.marbleFull.live')}
         </button>
       )}
       {canFast && <SpeedPicker className="mfull-speed" value={play.speed} onChange={(n) => { haptic('tap'); play.setSpeed(n); }} />}
@@ -122,19 +125,19 @@ export function MarbleFull({ game, meta, meId, start = 'live', onClose, onFair }
       {!reduced && !showResult && names.me >= 0 && st && (
         <div className="mfull-me">
           <BallDot i={names.me} letter={names.letters[names.me]} dark={dark} size={32} />
-          <span className="mfull-me-text"><b>{names.labels[names.me]}</b><span>{st.done[names.me] ? `${meRank}등 도착` : st.step < 0 ? '출발 준비' : `지금 ${meRank}위`}</span>
+          <span className="mfull-me-text"><b>{names.labels[names.me]}</b><span>{st.done[names.me] ? t('mobile.marbleFull.arrivedRank', { n: meRank }) : st.step < 0 ? t('mobile.marbleFull.getReady') : t('mobile.marbleFull.nowRank', { n: meRank })}</span>
             <i className="mfull-me-bar"><i style={{ width: `${Math.round(st.progress[names.me] * 100)}%` }} /></i></span>
-          <span className="mfull-me-tag">내 구슬</span>
+          <span className="mfull-me-tag">{t('mobile.marbleFull.mine')}</span>
         </div>
       )}
       {showResult && (
-        <div className="mfull-sheet" role="region" aria-label="경주 결과">
+        <div className="mfull-sheet" role="region" aria-label={t('games.raceUi.results')}>
           <span className="mfull-grip" aria-hidden="true" />
           <div className="mfull-sheet-scroll"><MarbleResult game={game} names={names} dark={dark} table /></div>
-          <button type="button" className={`game-fair ${fair.status}`} onClick={onFair}>{fair.status === 'verified' ? null : <Icon.Lock size={12} />}{fair.label || '공정성 약속됨'}</button>
+          <button type="button" className={`game-fair ${fair.status}`} onClick={onFair}>{fair.status === 'verified' ? null : <Icon.Lock size={12} />}{fair.label || t('games.fair.promised')}</button>
           <div className="mfull-actions">
-            {!reduced && <button type="button" className="btn big" onClick={() => { haptic('tap'); setAtEnd(false); play.replay(replayFrom(race)); scenes.current?.main.snap(); }}>다시 보기</button>}
-            <button type="button" className="btn big primary" onClick={() => { haptic('tap'); onClose(); }}>돌아가기</button>
+            {!reduced && <button type="button" className="btn big" onClick={() => { haptic('tap'); setAtEnd(false); play.replay(replayFrom(race)); scenes.current?.main.snap(); }}>{t('games.raceUi.again')}</button>}
+            <button type="button" className="btn big primary" onClick={() => { haptic('tap'); onClose(); }}>{t('mobile.marbleFull.back')}</button>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 // 글쓴이 이름과 답장 머리(카카오톡처럼 말풍선 안 맨 위에 "○○에게 답장"·원문 한 줄)에 쓰는 말,
 // 그리고 지금 받아 둔 글 범위 밖의 답장 원문을 한 번만 받아 두는 곳.
 // 봇 글은 데스크톱과 같게 봇 이름(별칭, 없으면 "○○님의 봇")으로 씁니다(이름 규칙은 core/botName.mjs).
+import { t as tNow } from '@core/i18n/index.mjs';
 import { sourceEditedAfter } from '@app/lib/msgEdit.js';
 import { activityPlainText } from '@core/activityRequest.mjs';
 import { authorLabelOf, botMentionNames, legacyBotAuthor } from '@core/botName.mjs';
@@ -35,13 +36,13 @@ export { legacyBotAuthor };
  * @returns {{ who: string, text: string, open: boolean, edited?: true }}
  */
 export function replyHead(target, locked = '', reply = null, person = null) {
-  if (!target) return { who: '답장', text: '답장한 원문 보기', open: true };
-  if (target.concealed) return { who: '답장', text: '차단한 사용자의 메시지', open: true };
-  if (target.locked === 'gone' && !target.deleted) return { who: '답장', text: '삭제된 메시지예요.', open: false };
-  if (target.deleted) return { who: `${authorOf(target, person)}에게 답장`, text: '삭제된 메시지예요.', open: false };
+  if (!target) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.viewOriginal'), open: true };
+  if (target.concealed) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.blocked'), open: true };
+  if (target.locked === 'gone' && !target.deleted) return { who: tNow('composer.unsentReply'), text: tNow('mobile.message.deleted'), open: false };
+  if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person) }), text: tNow('mobile.message.deleted'), open: false };
   // 원문 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로(core/activityRequest.mjs)
   const text = locked || activityPlainText(String(target.body || '')).replace(/\s+/g, ' ').trim().slice(0, 120);
-  return { who: `${authorOf(target, person)}에게 답장`, text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };
+  return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person) }), text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };
 }
 
 /**

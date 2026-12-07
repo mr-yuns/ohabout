@@ -89,7 +89,7 @@ test('화면: Mac 카드와 폰 홈이 같은 함수·같은 묶음 이름, 내 
   const phoneLib = readKoSource(new URL('../../mobile/src/ui/serviceBots.js', import.meta.url), 'utf8');
   for (const src of [mac, phone]) {
     assert.match(src, /homeSvcGroups\(/);
-    for (const t of ['진행 중·기다리는 중', '다가오는 예정', '최근 결과']) assert.ok(src.includes(`'${t}'`) || (src === mac && readKoSource(new URL('../core/i18n/ko/home.mjs', import.meta.url), 'utf8').includes(`'${t}'`)), t); // 맥 카드의 묶음 이름은 사전 home.svc.group.* 에 있음
+    for (const t of ['진행 중·기다리는 중', '다가오는 예정', '최근 결과']) assert.ok(src.includes(`'${t}'`) || (src === phone && ['live', 'soon', 'recent'].every((k) => src.includes(`'home.svc.group.${k}'`))) || (src === mac && readKoSource(new URL('../core/i18n/ko/home.mjs', import.meta.url), 'utf8').includes(`'${t}'`)), t); // 맥 카드의 묶음 이름은 사전 home.svc.group.* 에 있음
     assert.doesNotMatch(src, /꼭 답해야 할 것만|봇 화면에서 봐요/);
   }
   assert.ok(mac.indexOf('<h3>내 확인 필요</h3>') < mac.indexOf('<div className="hsvc-trio">'));

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TEXT_SIZES, DEFAULT_TEXT_SIZE, cleanTextSize, readTextSize, applyTextSize, saveTextSize } from '../src/ui/textSize.js';
+import { ko } from './support/dict.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
@@ -37,7 +38,9 @@ test('글씨 크기: CSS 는 변수로 text-size-adjust 를 받고, 앱은 첫 �
   const main = read('src/main.jsx');
   assert.ok(main.indexOf('applyTextSize(readTextSize())') > 0 && main.indexOf('applyTextSize(readTextSize())') < main.indexOf('createRoot('), '렌더 전에 적용');
   const me = read('src/ui/Me.jsx');
-  assert.match(me, /aria-label="글씨 크기"/);
-  assert.match(me, /saveTextSize\(t\.value\)/);
+  assert.match(me, /aria-label=\{t\('mobile\.me\.textSize'\)\}/);
+  assert.equal(ko('mobile.me.textSize'), '글씨 크기');
+  assert.deepEqual(TEXT_SIZES.map((s) => ko(`mobile.me.size.${s.value}`)), ['작게', '보통', '크게']);
+  assert.match(me, /saveTextSize\(s\.value\)/);
   assert.doesNotMatch(me, /name="theme-mode"|name="text-size"/, '밝기·글씨 크기는 라디오 목록이 아님');
 });
