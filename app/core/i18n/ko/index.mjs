@@ -9,5 +9,7 @@ import room from './room.mjs';
 import space from './space.mjs';
 import solo from './solo.mjs';
 import ui from './ui.mjs';
+import chat from './chat.mjs';
+import composer from './composer.mjs';
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer };

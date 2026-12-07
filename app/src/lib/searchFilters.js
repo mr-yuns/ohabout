@@ -2,19 +2,22 @@
 // 거르기는 메인 프로세스가 이 Mac 의 검색 색인에서 합니다(electron/searchIndex.mjs 의 searchFilter·filterMatch). 여기서는 칩 목록과 보낼 값만 만듭니다.
 // filters: { person: { id, name } | null, period: '' | 'today' | 'week' | 'month', kind: '' | 'question' | 'decision' | 'file' | 'ai' }
 
+import { t } from '../../core/i18n/index.mjs';
+
 const DAY = 24 * 60 * 60 * 1000;
 
+// label 은 읽을 때 번역해요(언어를 바꾸면 바로 따라가도록 getter).
 export const SEARCH_PERIODS = [
-  { id: 'today', label: '오늘' },
-  { id: 'week', label: '최근 7일' },
-  { id: 'month', label: '최근 30일' },
+  { id: 'today', get label() { return t('chat.search.today'); } },
+  { id: 'week', get label() { return t('chat.search.week'); } },
+  { id: 'month', get label() { return t('chat.search.month'); } },
 ];
 
 export const SEARCH_KINDS = [
-  { id: 'question', label: '질문' },
-  { id: 'decision', label: '판정 결과' }, // '판정'만으로는 무엇을 거르는지 알기 어려웠음
-  { id: 'file', label: '첨부 있음' },
-  { id: 'ai', label: '봇 답' },
+  { id: 'question', get label() { return t('chat.search.question'); } },
+  { id: 'decision', get label() { return t('chat.search.decision'); } }, // '판정'만으로는 무엇을 거르는지 알기 어려웠음
+  { id: 'file', get label() { return t('chat.search.file'); } },
+  { id: 'ai', get label() { return t('chat.search.ai'); } },
 ];
 
 /** 기간 칩이 뜻하는 시작 시각(ms). 오늘은 이 Mac 시간대의 자정, 최근 7일·30일은 지금에서 그만큼 앞. 고르지 않았으면 0. */

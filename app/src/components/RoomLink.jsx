@@ -5,7 +5,7 @@ import { BusyButton, Icon } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { LINKS_MAX, cleanLinks, linkList, linkView } from '../lib/roomLink.js';
-import { LINKS_FULL, addLinks, chipsOf, chipsValue, draftProblem, editChip, isChipKey, popChip } from '../lib/linkChips.js';
+import { linksFull, addLinks, chipsOf, chipsValue, draftProblem, editChip, isChipKey, popChip } from '../lib/linkChips.js';
 
 export const LINK_HINT = '공개 링크는 봇이 본문을 읽어요.';
 // 띄어쓰기로도 카드가 된다는 것이 칸에서 바로 보이게 합니다(Enter·쉼표도 되지만 자리 글은 한 줄로).
@@ -98,7 +98,7 @@ export function LinkInput({ id, value, onChange, disabled = false, autoFocus = f
       </div>
       {problem
         ? <span id={noteId} className="hint warn" role="alert">{sentenceLines(problem)}</span>
-        : full && !disabled && <span id={noteId} className="hint" role="status">{LINKS_FULL}</span>}
+        : full && !disabled && <span id={noteId} className="hint" role="status">{linksFull()}</span>}
     </>
   );
 }

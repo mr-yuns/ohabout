@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LINKS_MAX, cleanLinks } from '../src/lib/roomLink.js';
-import { LINKS_FULL, addLinks, chipsOf, chipsValue, draftProblem, editChip, isChipKey, popChip, splitLinks } from '../src/lib/linkChips.js';
+import { linksFull, addLinks, chipsOf, chipsValue, draftProblem, editChip, isChipKey, popChip, splitLinks } from '../src/lib/linkChips.js';
 
 const A = 'https://jira.example.com/browse/ABC-1';
 const B = 'https://wiki.example.com/x';
@@ -46,11 +46,11 @@ test('상한: 5개가 차면 더 넣지 않고 알림, 합계 4,000자를 넘는
   const over = addLinks(five, 'https://e.example.com/more');
   assert.deepEqual(over.chips, five);
   assert.equal(over.rest, '');
-  assert.equal(over.problem, LINKS_FULL);
+  assert.equal(over.problem, linksFull());
   assert.equal(addLinks(five, five[0]).problem, ''); // 이미 있는 주소는 상한 안내 없이 합침
   const many = addLinks([], Array.from({ length: LINKS_MAX + 2 }, (_, i) => `https://e.example.com/${i}`).join(' '));
   assert.equal(many.chips.length, LINKS_MAX);
-  assert.equal(many.problem, LINKS_FULL);
+  assert.equal(many.problem, linksFull());
   const long = (i) => `https://e.example.com/${i}${'a'.repeat(1500)}`;
   const big = addLinks([long(0), long(1)], long(2));
   assert.equal(big.chips.length, 2);
@@ -96,7 +96,7 @@ test('화면: 입력칸은 카드 방식(한글 조합 중 키 무시, 포커스
   assert.match(line, /if \(e\.nativeEvent\.isComposing\) return;[^\n]*\n\s*onKeyDown\?\.\(e\);/);
   assert.ok(line.includes("if (draft.trim() && !event.relatedTarget?.closest?.('button')) commit(draft)"));
   assert.match(line, /readOnly=\{full\}/);
-  assert.match(line, /<span id=\{noteId\} className="hint" role="status">\{LINKS_FULL\}<\/span>/);
+  assert.match(line, /<span id=\{noteId\} className="hint" role="status">\{linksFull\(\)\}<\/span>/);
   assert.match(line, /if \(e\.key === 'Enter' && \(e\.metaKey \|\| e\.ctrlKey\)\) \{ e\.preventDefault\(\); save\(\); \}/);
   assert.match(line, /if \(e\.key === 'Escape'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); finish\(\); \}/); // 끝낼 때 연필 단추로 포커스를 돌려줌(sidebarInfoFixes11)
   assert.doesNotMatch(line, /한 줄에 하나씩|번째 줄/);

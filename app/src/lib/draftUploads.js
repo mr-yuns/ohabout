@@ -1,3 +1,4 @@
+import { t, getLocale } from '../../core/i18n/index.mjs';
 import { attachNotice } from './attachNotice.js';
 import { FILE_MAX, FILES_PER_MESSAGE } from './format.js';
 
@@ -9,7 +10,7 @@ async function upload(memo, ticket, source, item) {
     if (!memo.valid(ticket)) return;
     uploaded = await source.upload({ name: item.name, mime: item.file.type || 'application/octet-stream', bytes, uploadId: item.uploadId });
   } catch (err) {
-    if (!memo.end(ticket, [], { ...item, error: err.message || '파일을 올리지 못했어요.' }) && memo.sameEpoch(ticket)) source.cancelDraft?.(item.uploadId);
+    if (!memo.end(ticket, [], { ...item, error: err.message || t('chat.attach.uploadFailed') }) && memo.sameEpoch(ticket)) source.cancelDraft?.(item.uploadId);
     return;
   }
   if (!memo.end(ticket, [{ ...uploaded, draftOrder: item.order }]) && memo.sameEpoch(ticket)) source.discard?.(uploaded);
@@ -28,7 +29,7 @@ export async function addDraftFiles(memo, key, source, files) {
     const reason = source.check?.(file);
     if (reason) { problems.push(reason); continue; }
     if (jobs.length >= free) { over.push(file.name); continue; }
-    const name = file.name === 'image.png' ? `붙여넣은 그림 ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}.png` : file.name || '첨부 파일';
+    const name = file.name === 'image.png' ? t('chat.attach.pastedImage', { time: new Date().toLocaleTimeString(getLocale() === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' }) }) : file.name || t('chat.attach.fileFallback');
     const uploadId = crypto.randomUUID();
     const ticket = memo.begin(key, { uploadId, name });
     jobs.push({ ticket, item: { uploadId, file, name, size: file.size, order: ticket.order, cancel: () => source.cancelDraft?.(uploadId) } });
