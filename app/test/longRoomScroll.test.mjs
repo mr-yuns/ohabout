@@ -1,7 +1,7 @@
 // 긴 채널(1,000건 넘음)의 스크롤·이동·불러오기: 확인용 앱에서 재현한 결함을 다시 들이지 않게 지킵니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs'; // 번역 키를 한국어 원문으로 풀어 읽음
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const room = read('src/components/Room.jsx');

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { profileLines, profilePerson } from '../src/lib/members.js';
 import { readKoSource } from './koSource.mjs';
+import { createI18n } from '../core/i18n/index.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).map(String).filter((n) => /\.(jsx?|mjs|cjs)$/.test(n)).map((n) => `${dir}/${n}`);
@@ -35,7 +36,8 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.deepEqual(files.filter((f) => /‘내 역할과 AI’에서|‘내 AI’ 창에서|‘내 AI’에서/.test(read(f))), []);
   assert.ok(read('src/components/Message.jsx').includes('직접 답하거나 작업 공간 창에서 확인해 주세요.'));
   // 말씨 기준(docs/glossary.md): '쓰다' → '사용'. 봇이 쉬는 대화(ai none)는 "봇이 쉬고 있어요"
-  assert.ok(read('src/components/Room.jsx').includes("`${thisRoom(room, '에서는')} 봇이 쉬고 있어요.`"));
+  assert.ok(read('src/components/Room.jsx').includes("'{where} 봇이 쉬고 있어요.'"));
+  assert.equal(createI18n('ko').t('chat.room.aiRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요.');
   assert.ok(read('electron/flow.mjs').includes('봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.'));
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.equal(read('electron/flowRunner.mjs').split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 2);

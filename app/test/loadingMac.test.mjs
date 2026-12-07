@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { connNotice, GRACE_MS, LONG_MS, MIN_SHOW_MS } from '../src/lib/connNotice.js';
 import { rowTags } from '../src/lib/soloList.js';
+import { readKoSource } from './koSource.mjs';
 
 const src = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../src/${dir}`, import.meta.url), { withFileTypes: true })
@@ -112,7 +113,7 @@ test('문구 통일: 표시 옆 짧은 글은 "~하는 중"(마침표·말줄임
     for (const m of text.matchAll(/불러오는 중(?:이에요\.|…)|검색하고 있어요\.|지난 (?:메시지|항목|답글)를/g)) bad.push(`${f}: ${m[0]}`);
   }
   assert.deepEqual(bad, []);
-  assert.match(src('components/Room.jsx'), /<LoadingText text="이전 메시지를 불러오는 중" \/>/);
+  assert.match(readKoSource(new URL('../src/components/Room.jsx', import.meta.url), 'utf8'), /<LoadingText text="이전 메시지를 불러오는 중" \/>/); // 번역 키를 한국어 원문으로 풀어 읽음
   assert.match(src('components/AiChat.jsx'), /busyText="불러오는 중" onClick=\{loadOlder\}>이전 기록 더 보기/);
 });
 

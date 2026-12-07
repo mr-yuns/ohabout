@@ -1,3 +1,6 @@
+import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
 import ConnStrip from './ConnStrip.jsx';
@@ -34,7 +37,7 @@ import { activityPlainText } from '../../core/activityRequest.mjs';
 import { BOT_CHAIN_LIVE, BOT_CHAIN_STOP, authorLabelOf } from '../../core/botName.mjs';
 import { activeChains } from '../../core/botChain.mjs';
 import { useRoomSvcBots } from '../lib/useServiceBots.js';
-import { infoTitle, roomPlace, thisRoom } from '../../core/roomTerms.mjs';
+import { infoTitle, roomKind, roomPlace, thisRoom } from '../../core/roomTerms.mjs';
 // 고른 글에 도착한 뒤 그 글을 가운데에 붙잡아 두는 시간: 강조가 보이는 동안(늦게 그려지는 그림·링크 카드에 밀리지 않게).
 const PIN_MS = FOUND_MS;
 
@@ -43,20 +46,21 @@ const EMPTY = [];
 // 머리글 아래의 공지 줄(방에 고정된 글). 가장 최근에 고정한 글의 첫 줄을 보이고, ⌄ 로 펼치면 전체 내용과 나머지 공지를 봅니다.
 // 접어 두면(최소화) 줄은 사라지고 머리글의 확성기 단추만 남습니다. 새 글이 고정되면 다시 나옵니다(lib/notice.js).
 function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(null);
   const cur = pickNotice(list, sel);
   const others = list.filter((p) => p !== cur);
   const locked = lockedText(cur);
   return (
-    <div className={`notice-bar${open ? ' open' : ''}`} role="region" aria-label="공지">
+    <div className={`notice-bar${open ? ' open' : ''}`} role="region" aria-label={t('chat.room.notice')}>
       <div className="notice-row">
         <span className="notice-ic" aria-hidden="true"><Icon.Megaphone size={13} /></span>
         <button type="button" className="notice-head" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>
-          <b className="notice-label">공지</b>
+          <b className="notice-label">{t('chat.room.notice')}</b>
           <span className="notice-line">{[noticeLine(cur), noticeWho(cur)].filter(Boolean).join(' · ')}</span>
         </button>
-        <button type="button" className="btn text sm notice-toggle" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>{open ? '닫기' : '열기'}</button>
+        <button type="button" className="btn text sm notice-toggle" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>{open ? t('common.close') : t('chat.room.open')}</button>
       </div>
       <div className="notice-panel" id="notice-body" aria-hidden={!open} inert={!open}>
         <div className="notice-panel-in">
@@ -65,16 +69,16 @@ function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
               {locked ? <p className="notice-locked">{locked}</p> : <Markdown text={cur.full || cur.body} names={names} me={me} />}
             </div>
             {others.length > 0 && (
-              <ul className="notice-others" aria-label="다른 공지">
+              <ul className="notice-others" aria-label={t('chat.room.otherNotices')}>
                 {others.map((p) => (
                   <li key={p.messageId}><button type="button" className="notice-other" onClick={() => setSel(p.messageId)}><span className="notice-line">{noticeLine(p)}</span><span className="notice-who">{noticeWho(p)}</span></button></li>
                 ))}
               </ul>
             )}
             <div className="notice-actions">
-              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onFold(); }}>공지 숨기기</button>
-              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onJump(cur.messageId); }}>메시지로 이동</button>
-              {canPost && <BusyButton type="button" className="btn text sm" onClick={() => onUnpin(cur)}>공지 내리기</BusyButton>}
+              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onFold(); }}>{t('chat.room.hideNotice')}</button>
+              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onJump(cur.messageId); }}>{t('chat.room.toMessage')}</button>
+              {canPost && <BusyButton type="button" className="btn text sm" onClick={() => onUnpin(cur)}>{t('chat.room.unpin')}</BusyButton>}
             </div>
           </div>
         </div>
@@ -85,11 +89,12 @@ function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
 
 // 입력칸 위 한 줄 안내(두 줄 글 + 오른쪽 동작). 접을 수 있는 안내(dismissible)에만 오른쪽 끝에 ×(접기)가 붙습니다.
 function Banner({ tone, text, action, onAction, dismissible, onDismiss }) {
+  const { t } = useT();
   return (
     <div className={`notice slim${tone ? ` ${tone}` : ''}`}>
       <span>{sentenceLines(text)}</span>
       {action && <button className="btn text sm" onClick={onAction}>{action}</button>}
-      {dismissible && <button type="button" className="icon-btn banner-x" aria-label="접기" title="접기" onClick={onDismiss}><Icon.Close size={14} /></button>}
+      {dismissible && <button type="button" className="icon-btn banner-x" aria-label={t('chat.room.fold')} title={t('chat.room.fold')} onClick={onDismiss}><Icon.Close size={14} /></button>}
     </div>
   );
 }
@@ -98,20 +103,21 @@ function Banner({ tone, text, action, onAction, dismissible, onDismiss }) {
 // 쓸 수 없는 단추는 막고, 왜 막혔는지는 줄 아래에 한 줄로 보입니다(상태 글).
 // aiFix: 내 AI 가 없거나 아직 일할 수 없지만 내 AI 선택 창에서 고칠 수 있음. 그때 [내 AI에게 묻기]는 누를 수 있고, 선택 창부터 엽니다(고른 메시지는 그대로).
 function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onAskPerson, onCopy, onCancel }) {
+  const { t } = useT();
   const none = count === 0;
   return (
-    <div className="pick-bar" role="region" aria-label="메시지 선택">
+    <div className="pick-bar" role="region" aria-label={t('chat.room.pickBar')}>
       <div className="pick-bar-row">
-        <span className="pick-count" aria-live="polite"><b>{count}개</b> 선택됨</span>
+        <span className="pick-count" aria-live="polite">{tSlots(t, 'chat.room.pickCount', { count: <b>{t('chat.room.pickN', { n: count })}</b> })}</span>
         <span className="grow" />
         <div className="pick-actions">
-          <button type="button" className="btn sm primary" aria-disabled={none || (!!aiBlock && !aiFix) || undefined} onClick={() => !none && (!aiBlock || aiFix) && onAskAi()}><Icon.Lock size={14} />작업 공간에 묻기</button>
-          <button type="button" className="btn sm" aria-disabled={none || !!askBlock || undefined} onClick={() => !none && !askBlock && onAskPerson()}><Icon.Question size={14} />사람에게 질문</button>
-          <button type="button" className="btn sm text" aria-disabled={none || undefined} onClick={() => !none && onCopy()}><Icon.Copy size={14} />복사</button>
-          <button type="button" className="btn sm text" onClick={onCancel}>취소</button>
+          <button type="button" className="btn sm primary" aria-disabled={none || (!!aiBlock && !aiFix) || undefined} onClick={() => !none && (!aiBlock || aiFix) && onAskAi()}><Icon.Lock size={14} />{t('chat.room.askWs')}</button>
+          <button type="button" className="btn sm" aria-disabled={none || !!askBlock || undefined} onClick={() => !none && !askBlock && onAskPerson()}><Icon.Question size={14} />{t('chat.room.askPerson')}</button>
+          <button type="button" className="btn sm text" aria-disabled={none || undefined} onClick={() => !none && onCopy()}><Icon.Copy size={14} />{t('chat.room.copy')}</button>
+          <button type="button" className="btn sm text" onClick={onCancel}>{t('common.cancel')}</button>
         </div>
       </div>
-      {[notice, aiBlock && `작업 공간에 묻기: ${aiBlock}${aiFix ? ' 누르면 봇 플랫폼부터 선택해요.' : ''}`, askBlock && `사람에게 질문: ${askBlock}`].filter(Boolean).map((t) => <div key={t} className="pick-note" role="status">{sentenceLines(t)}</div>)}
+      {[notice, aiBlock && t(aiFix ? 'chat.room.askWsNoteFix' : 'chat.room.askWsNote', { block: aiBlock }), askBlock && t('chat.room.askPersonNote', { block: askBlock })].filter(Boolean).map((line) => <div key={line} className="pick-note" role="status">{sentenceLines(line)}</div>)}
     </div>
   );
 }
@@ -119,7 +125,10 @@ function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onA
 // 대화 머리 줄. 분할·나란히 놓인 칸의 미리보기(ChatPreview, preview)도 같은 부품을 써서, 칸을 눌러 실제 대화가 되어도 얼굴·제목·부제·도구 자리가 같아요.
 // preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
 export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onShowBookmarks, onPopout, onSearch, noticeFolded, onShowNotice, onToast, svcCount = 0 }) {
+  const { t } = useT();
   const { room, members, me } = snap;
+  const thisRoomOf = thisRoom(room, '의'); // hangul-ok: josa arg of the core helper
+  const infoTitleOf = infoTitle(snap.room);
   const [menu, setMenu] = useState(null);
   const [stageMenu, setStageMenu] = useState(null);
   const [people, setPeople] = useState(null); // 구성원 전체 목록을 붙일 곳(아바타 묶음, 좁을 때는 ⋯ 단추)
@@ -136,7 +145,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
       await window.room.api('PATCH', `/api/rooms/${room.id}`, { title: next });
       setTitleEdit(null);
     } catch (e) {
-      onToast?.(e.message || '채널 이름을 바꾸지 못했어요.', null, 'error');
+      onToast?.(e.message || t('chat.room.renameFailed'), null, 'error');
     } finally {
       setTitleBusy(false);
     }
@@ -161,7 +170,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
     <header ref={head} className={`room-header drag${scrolled ? ' scrolled' : ''}`}>
       <div className="room-heading no-drag">
         {titleEdit !== null ? (
-          <input className="input room-title-input" value={titleEdit} maxLength={80} autoFocus disabled={titleBusy} aria-label="채널 이름"
+          <input className="input room-title-input" value={titleEdit} maxLength={80} autoFocus disabled={titleBusy} aria-label={t('chat.room.channelName')}
             onChange={(e) => setTitleEdit(e.target.value)} onBlur={saveTitle} onFocus={(e) => e.currentTarget.select()}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); saveTitle(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTitleEdit(null); } }} />
         ) : (
@@ -173,16 +182,16 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
               {/* 제목 줄: 이름 · 이름 바꾸기(마우스를 올릴 때) · 즐겨찾기(윤곽선 별) · 표시 · 진행 단계 칩이 제목 바로 뒤에 이어져요(시안 chat.room) */}
               <span className="room-nrow">
                 <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
-                {canRename && fit.rename && <IconButton className="room-title-edit" label="채널 이름 바꾸기" onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
-                {info.favorite && !room.dm && <span className="head-meta fav" aria-label="즐겨찾기"><Icon.Star size={14} /></span>}
-                {room.questionContext && <span className="head-meta" title="질문 조사 때 최근 메시지를 참고하는 채널이에요."><Icon.Bot size={14} /></span>}
-                {info.muted && <span className="head-meta" title="알림 꺼짐 · 멘션과 질문은 알려요"><Icon.BellOff size={14} /></span>}
+                {canRename && fit.rename && <IconButton className="room-title-edit" label={t('chat.room.rename')} onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
+                {info.favorite && !room.dm && <span className="head-meta fav" aria-label={t('chat.room.favorite')}><Icon.Star size={14} /></span>}
+                {room.questionContext && <span className="head-meta" title={t('chat.room.questionContext')}><Icon.Bot size={14} /></span>}
+                {info.muted && <span className="head-meta" title={t('chat.room.muted')}><Icon.BellOff size={14} /></span>}
                 {room.kind === 'feature' && (
-                  <button className="stage-chip" onClick={(e) => setStageMenu(e.currentTarget)} title="진행 단계 보기" aria-haspopup="menu" aria-expanded={!!stageMenu}>
+                  <button className="stage-chip" onClick={(e) => setStageMenu(e.currentTarget)} title={t('chat.room.viewStages')} aria-haspopup="menu" aria-expanded={!!stageMenu}>
                     <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stage.label}</span>}<Icon.Down size={11} />
                   </button>
                 )}
-                {room.archived && <span className="chip">보관됨</span>}
+                {room.archived && <span className="chip">{t('chat.room.archived')}</span>}
               </span>
               <span className="room-sub">{headSub(room, members, online)}</span>
             </span>
@@ -191,36 +200,36 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {spaceName && fit.spaceTag && <span className="space-tag">{spaceName}</span>}
       </div>
       <div className="room-tools no-drag">
-        {fit.people && !room.dm && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={`구성원 ${activeCount(members)}명 보기`} title={`구성원 ${activeCount(members)}명`} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
+        {fit.people && !room.dm && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={t('chat.room.viewMembers', { n: activeCount(members) })} title={t('chat.room.membersN', { n: activeCount(members) })} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
           {shown.map((m) => <Avatar key={m.userId} id={m.userId} name={m.name} letter={letters.get(String(m.name || '').trim())} size="sm" />)}
           {ordered.length > shown.length && <span className="stack-more">+{members.length - shown.length}</span>}
-          {headBots(members) > 0 && <Avatar ai id={0} name="봇" size="sm" />}
+          {headBots(members) > 0 && <Avatar ai id={0} name={t('chat.msg.bot')} size="sm" />}
         </button>}
         {/* 서비스 봇 수 칩(설계안 7.5 끝): 구성원 얼굴 옆 플러그 아이콘, 누르면 ⋯ › 서비스 봇 창. 스레드·방 정보를 열어 머리가 좁아져도 남아요. 둔 봇이 없거나 서비스 봇을 끈 계정이면 없음 */}
-        {svcCount > 0 && !room.archived && <button type="button" className="svc-head-chip" aria-label={`서비스 봇 ${svcCount}개 보기`} title={`${thisRoom(room, '의')} 서비스 봇 ${svcCount}개`} onClick={() => onRoomAction(room.id, 'svcBots')}>
+        {svcCount > 0 && !room.archived && <button type="button" className="svc-head-chip" aria-label={t('chat.room.viewSvc', { n: svcCount })} title={t('chat.room.svcN', { n: svcCount, where: thisRoomOf, dm: !!room.dm })} onClick={() => onRoomAction(room.id, 'svcBots')}>
           <Icon.Plug size={14} /><span>{svcCount}</span>
         </button>}
         {/* 도구 묶음: 테두리 있는 한 덩어리(얼굴 묶음은 밖에) */}
         <div className="room-tool-group">
-        {noticeFolded && <IconButton label="공지 보기" onClick={onShowNotice}><Icon.Megaphone size={16} /></IconButton>}
-        {onSearch && fit.search && <IconButton label="메시지 찾기" shortcut="⌘F" onClick={onSearch}><Icon.Search size={16} /></IconButton>}
+        {noticeFolded && <IconButton label={t('chat.room.showNotice')} onClick={onShowNotice}><Icon.Megaphone size={16} /></IconButton>}
+        {onSearch && fit.search && <IconButton label={t('chat.room.find')} shortcut="⌘F" onClick={onSearch}><Icon.Search size={16} /></IconButton>}
         {/* 내 AI·대화 정보는 오른쪽 칸 하나의 두 탭이라 단추도 하나예요(2026-11 사용자 결정). 누르면 내 AI 탭으로 열고, 열려 있으면 칸을 닫아요.
             확인할 답이 있으면(예전 [내 AI] 단추의 점) 내 AI 탭이 보이지 않는 동안 이 단추에 점을 찍어요. */}
-        {fit.extraIcons && onShowBookmarks && <IconButton label="북마크" onClick={onShowBookmarks}><Icon.Bookmark size={16} /></IconButton>}
-        {fit.extraIcons && onPopout && <IconButton label="새 창에서 열기" onClick={onPopout}><Icon.Out size={16} /></IconButton>}
-        <IconButton data-pane-keep={preview || undefined} className="side-pane-btn" label={`작업 공간·${infoTitle(snap.room)}`} shortcut={me ? '⌘J' : ''} active={aiOn || infoOn} aria-pressed={aiOn || infoOn} onClick={() => onPanel('side')}>
+        {fit.extraIcons && onShowBookmarks && <IconButton label={t('chat.room.bookmarks')} onClick={onShowBookmarks}><Icon.Bookmark size={16} /></IconButton>}
+        {fit.extraIcons && onPopout && <IconButton label={t('chat.room.popout')} onClick={onPopout}><Icon.Out size={16} /></IconButton>}
+        <IconButton data-pane-keep={preview || undefined} className="side-pane-btn" label={t('chat.room.wsInfo', { info: infoTitleOf, kind: roomKind(snap.room) })} shortcut={me ? '⌘J' : ''} active={aiOn || infoOn} aria-pressed={aiOn || infoOn} onClick={() => onPanel('side')}>
           <Icon.PanelRight size={16} />{me && aiDot && !aiOn && <i className="head-dot" aria-hidden="true" />}
         </IconButton>
-        <IconButton label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
+        <IconButton label={t('chat.room.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
         </div>
       </div>
       {stageMenu && (
         <Menu anchor={stageMenu} onClose={() => setStageMenu(null)} width={210}>
-          <MenuItem icon={<Icon.Layers size={16} />} onClick={() => { setStageMenu(null); onFlowOpen(); }}>진행 단계 보기</MenuItem>
-          {(room.aiGuide || room.aiGuideLocked) && <MenuItem icon={<Icon.Doc size={16} />} onClick={() => { setStageMenu(null); onGuideOpen(); }}>봇 지침 보기</MenuItem>}
+          <MenuItem icon={<Icon.Layers size={16} />} onClick={() => { setStageMenu(null); onFlowOpen(); }}>{t('chat.room.viewStages')}</MenuItem>
+          {(room.aiGuide || room.aiGuideLocked) && <MenuItem icon={<Icon.Doc size={16} />} onClick={() => { setStageMenu(null); onGuideOpen(); }}>{t('chat.room.viewGuide')}</MenuItem>}
           {me && !room.archived && (
             <>
-              <div className="menu-label">진행 단계 바꾸기</div>
+              <div className="menu-label">{t('chat.room.changeStage')}</div>
               {roomStages(room).map((s, i) => (
                 <MenuItem key={s.id} checked={stage.id === s.id} title={s.label} onClick={() => { setStageMenu(null); quiet(onStage(s.id)); }}>
                   <span className="stage-n">{stageNumber(i)}</span> {s.label}
@@ -234,7 +243,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         onInvite={me && !room.dm && !room.archived ? () => onRoomAction(room.id, 'invite') : undefined} />}
       {/* 머리글이 좁아 아바타 묶음이 숨으면 ⋯ 메뉴의 "구성원"으로 같은 목록을 엽니다. */}
       {menu && <RoomMenu anchor={menu} info={info} user={user} header align="right" onClose={() => setMenu(null)} onAction={onRoomAction}
-        folded={[!fit.people && { label: '구성원', icon: <Icon.People size={16} />, run: () => setPeople(menu) }, !fit.search && onSearch && { label: '메시지 찾기', icon: <Icon.Search size={16} />, run: onSearch }, !fit.rename && canRename && { label: '채널 이름 바꾸기', icon: <Icon.Edit size={16} />, run: () => setTitleEdit(room.title) }, ...(fit.extraIcons ? [] : [onShowBookmarks && { label: '북마크', icon: <Icon.Bookmark size={16} />, run: onShowBookmarks }, onPopout && { label: '새 창에서 열기', icon: <Icon.Out size={16} />, run: onPopout }])].filter(Boolean)} />}
+        folded={[!fit.people && { label: t('chat.room.members'), icon: <Icon.People size={16} />, run: () => setPeople(menu) }, !fit.search && onSearch && { label: t('chat.room.find'), icon: <Icon.Search size={16} />, run: onSearch }, !fit.rename && canRename && { label: t('chat.room.rename'), icon: <Icon.Edit size={16} />, run: () => setTitleEdit(room.title) }, ...(fit.extraIcons ? [] : [onShowBookmarks && { label: t('chat.room.bookmarks'), icon: <Icon.Bookmark size={16} />, run: onShowBookmarks }, onPopout && { label: t('chat.room.popout'), icon: <Icon.Out size={16} />, run: onPopout }])].filter(Boolean)} />}
     </header>
   );
 }
@@ -243,19 +252,21 @@ const headBots = (members) => (members || []).filter((m) => !m.disabled && m.ai 
 
 // 머리 줄 제목 아래 한 줄: 그룹 대화는 "구성원 N명 · 봇 M"(이 대화에서 쉬지 않는 봇만), 다이렉트 메시지는 상대의 접속 상태
 function headSub(room, members, online) {
-  if (room.dm) return online?.has(room.dm.userId) ? '접속 중' : '접속하지 않음';
+  if (room.dm) return online?.has(room.dm.userId) ? tNow('chat.room.online') : tNow('chat.room.offline');
   const active = (members || []).filter((m) => !m.disabled);
   const bots = active.filter((m) => m.ai && m.ai !== 'none').length;
-  return `구성원 ${active.length}명${bots ? ` · 봇 ${bots}` : ''}${room.description ? ` · ${room.description}` : ''}`;
+  return tNow('chat.room.headSub', { n: active.length, bots, desc: room.description || '' });
 }
 
 // 처음 여는 방을 받는 동안의 자리표시: 빈 화면 대신 머리글(방 이름)과 글 자리, 입력칸 자리를 한 번 보입니다.
 // still: 열지 못해 '연결되면 불러와요'·'불러오지 못했어요' 안내가 떠 있으면 뼈대의 빛 물결을 멈춰요(기다림과 실패를 함께 말하지 않게).
 // room: 방 목록 줄(이름표의 "채널"/"다이렉트 메시지", core/roomTerms.mjs). 모르면 종류 없는 말.
 export function RoomSkeleton({ roomId, title, room = null, still = false }) {
+  const { t } = useT();
   useLayoutEffect(() => { perfShown(roomId, 'skeleton'); }, [roomId]);
+  const skeletonPlace = roomPlace(room, title, '을/를'); // hangul-ok: josa arg of the core helper
   return (
-    <main className="main room-skel" aria-busy="true" aria-label={`${roomPlace(room, title, '을/를')} 여는 중`}>
+    <main className="main room-skel" aria-busy="true" aria-label={t('chat.room.opening', { place: skeletonPlace, title: String(title || '').trim(), kind: roomKind(room) })}>
       {/* 불러온 뒤의 머리 줄과 같은 틀(얼굴 타일 30 · 제목/부제 · 도구 묶음 자리): 불러와도 제목·얼굴이 움직이지 않게 */}
       <header className="room-header drag">
         <div className="room-heading no-drag">
@@ -292,6 +303,7 @@ function followNewMessage(el, node) {
 }
 
 export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi }) {
+  const { t } = useT();
   const { room, members, messages, me } = snap;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
   // 공지(고정된 글): 보일 글 목록과 접어 둔 기록(방마다 localStorage). 접은 뒤에 새로 고정된 글이 있을 때만 다시 보입니다(최근 공지를 내리기만 해서는 펼치지 않음, lib/notice.js).
@@ -761,7 +773,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const [stoppingChain, setStoppingChain] = useState(0);
   const stopChain = async (chain) => {
     setStoppingChain(chain);
-    try { await window.room.api('POST', `/api/rooms/${room.id}/bot-chain/stop`, { chain }); } catch (e) { onToast?.(e.message || '봇끼리 대화를 멈추지 못했어요. 다시 시도해 주세요.', null, 'error'); } finally { setStoppingChain(0); }
+    try { await window.room.api('POST', `/api/rooms/${room.id}/bot-chain/stop`, { chain }); } catch (e) { onToast?.(e.message || t('chat.room.chainStopFailed'), null, 'error'); } finally { setStoppingChain(0); }
   };
 
   // 진행 중인 AI: 진행 문구를 받은 것과, 문구는 못 받았지만 조사 중으로 표시된 사람을 함께 보여 줍니다.
@@ -779,25 +791,26 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     folder: needsFolder, 'ai-draft': !!(me && aiDot && !aiOn),
   }, dismissed);
   // 고르기 줄의 단추를 막는 까닭(없으면 빈 글자)
-  const aiBlock = !me ? '' : me.ai === 'none' ? `${thisRoom(room, '에서는')} 봇이 쉬고 있어요.`
-    : room.archived ? '보관한 채널이라 작업 공간에 물을 수 없어요.'
+  const aiBlock = !me ? '' : me.ai === 'none' ? t('chat.room.aiRests', { where: thisRoom(room, '에서는'), dm: !!room.dm }) // hangul-ok: josa arg of the core helper
+    : room.archived ? t('chat.room.archivedNoWs')
     // 작업 공간에 묻기는 작업 공간 플랫폼의 준비로(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값)
-    : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), '지금은 작업 공간에 물을 수 없어요.')
-    : local.folderState !== 'ok' ? '작업 공간의 폴더를 먼저 선택해 주세요.'
-    : !(local.wsReady ?? local.ready) ? `${(typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) || '봇 플랫폼을 사용할 수 없어서'} 지금은 작업 공간에 물을 수 없어요.` : '';
-  const askBlock = !canPost ? `${thisRoom(room, '에는')} 메시지를 보낼 수 없어요.` : !members.some((m) => m.userId !== user.id && !m.disabled) ? '질문할 다른 구성원이 없어요.' : '';
+    : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), t('chat.room.cantAskWsTail'))
+    : local.folderState !== 'ok' ? t('chat.room.pickFolderFirst')
+    : !(local.wsReady ?? local.ready) ? t('chat.room.notReadyWs', { reason: (typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) || t('chat.room.platformDown') }) : '';
+  const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는'), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
+  const goneWhere = thisRoom(room, '은/는'); // hangul-ok: josa arg of the core helper
   async function copyPicked() {
     try {
       await window.room.copyText(quotesText(quotes));
-      onToast?.(`선택한 메시지 ${quotes.length}개를 복사했어요.`);
+      onToast?.(t('chat.room.copied', { n: quotes.length }));
       endPick();
     } catch {
-      onToast?.('복사하지 못했어요.', null, 'error');
+      onToast?.(t('chat.room.copyFailed'), null, 'error');
     }
   }
-  const folderNote = !local ? '' : local.aiDown ? cantUseText(aiLabelOf(me?.ai), '내 봇이 질문에 답하지 않아요.')
-    : local.folderState === 'missing' ? '봇이 참고하던 폴더를 찾을 수 없어요. 다시 선택해 주세요.'
-    : `${local.notReady || '봇 플랫폼을 사용할 수 없어서'} 내 봇이 질문에 답하지 않아요.`;
+  const folderNote = !local ? '' : local.aiDown ? cantUseText(aiLabelOf(me?.ai), t('chat.room.botNoAnswerTail'))
+    : local.folderState === 'missing' ? t('chat.room.folderMissing')
+    : t('chat.room.notReadyBot', { reason: local.notReady || t('chat.room.platformDown') });
 
   return (
     <main className={`main${showBar || flowLine ? ' has-notice' : ''}`} onKeyDown={(e) => {
@@ -817,31 +830,31 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       {/* 안 읽은 글이 많을 때: 내 AI에게 요약을 시킵니다. 요약은 "내 AI" 창에만 보이고 방에는 올라가지 않습니다. AI를 쓰지 않으면 보이지 않습니다. */}
       {missed && hasAi && !room.archived && (
         <div className="missed-strip" role="status">
-          <Icon.Lock size={14} /><span className="grow">{`안 읽은 메시지 ${missed.count}개`}</span>
-          <BusyButton className="btn sm primary" onClick={() => quiet(onSummarize())}>요약</BusyButton>
-          <IconButton label="요약 안내 닫기" title="닫기" onClick={onDismissMissed}><Icon.Close size={14} /></IconButton>
+          <Icon.Lock size={14} /><span className="grow">{t('chat.room.unreadN', { n: missed.count })}</span>
+          <BusyButton className="btn sm primary" onClick={() => quiet(onSummarize())}>{t('chat.room.summarize')}</BusyButton>
+          <IconButton label={t('chat.room.summaryClose')} title={t('common.close')} onClick={onDismissMissed}><Icon.Close size={14} /></IconButton>
         </div>
       )}
 
       {/* 키보드로 쓸 때: 메시지 목록의 단추들을 하나씩 지나지 않고 입력칸으로 바로 갑니다. 포커스를 받을 때만 보입니다. */}
       {canPost && items.length > 0 && !pick && (
-        <button className="skip-link" onClick={(e) => e.currentTarget.closest('.main')?.querySelector('.composer-input')?.focus()}>입력칸으로 건너뛰기</button>
+        <button className="skip-link" onClick={(e) => e.currentTarget.closest('.main')?.querySelector('.composer-input')?.focus()}>{t('chat.room.skipToInput')}</button>
       )}
       <div className={`thread${connStrip ? ' offline' : ''}${pick ? ' picking' : ''}`} ref={thread} onScroll={onScroll}>
         <div className="thread-inner">
-          {snap.hasMore && !from && <div className="older">{loadingOlder ? <LoadingText text="이전 메시지를 불러오는 중" /> : <button className="btn text sm" onClick={loadOlder}>이전 메시지 보기</button>}</div>}
+          {snap.hasMore && !from && <div className="older">{loadingOlder ? <LoadingText text={t('chat.room.loadingOlder')} /> : <button className="btn text sm" onClick={loadOlder}>{t('chat.room.showOlder')}</button>}</div>}
           {/* 이 Mac에 없는 글은 그리지 않으므로, 보이는 글이 하나도 없고 더 불러올 것도 없을 때 빈 방으로 보여 줍니다. */}
           {/* 방에 글이 있었지만 볼 수 없는 경우(이전 대화를 보이지 않는 방에 들어오기 전의 글, 서버가 보관하기 전에 내용이 지워진 옛 글)에는 그렇게 알려 줍니다(없는 글을 줄줄이 보여 주지는 않고 여기 한 곳에서만). */}
           {items.length === 0 && !snap.hasMore && (me && hiddenHistory(snap, info) ? (
-            <EmptyState title="이전 메시지는 볼 수 없어요" />
+            <EmptyState title={t('chat.room.olderGone')} />
           ) : (
             <EmptyState title={emptyRoomText({ me }).title}
-              action={me && !room.dm && !room.archived && members.filter((x) => !x.disabled).length <= 1 && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}>사람 초대</button>} />
+              action={me && !room.dm && !room.archived && members.filter((x) => !x.disabled).length <= 1 && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}>{t('chat.room.invite')}</button>} />
           ))}
           {drawn.map((it, idx) => {
             if (it.type === 'day') return <div key={it.key} className="day-line"><span>{dayLabel(it.at)}</span></div>;
-            if (it.type === 'new') return <div key={it.key} className="new-line"><span>여기부터 새 메시지</span></div>;
-            if (it.type === 'held') return <div key={it.key} className="day-line held-line"><span>보낸 메시지는 최신 메시지 뒤에 올라가요</span></div>;
+            if (it.type === 'new') return <div key={it.key} className="new-line"><span>{t('chat.room.newFromHere')}</span></div>;
+            if (it.type === 'held') return <div key={it.key} className="day-line held-line"><span>{t('chat.room.heldLine')}</span></div>;
             // 인용하는 글(답장·질문에 대한 답)은 인용 대상이 바뀌면(지움·고침) 함께 다시 그려지게 대상을 넘깁니다.
             // 인용 대상이 이 Mac 에 없는 글이면 인용 부분만 생략합니다.
             const replyId = replyTargetId(it.m);
@@ -856,48 +869,48 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             // 봇이 일하는 중이면 강조색 작은 스피너, 사람이 봇의 답을 확인하는 중(사람을 기다림)이면 정지 점이에요.
             <div key={p.id} className="live-line">{p.review ? <Dot tone="accent" /> : <i className="spin sm accent" aria-hidden="true" />}
               {p.review
-                ? <span>{sentenceLines(p.id === user.id ? '봇 답 확인 대기' : `${p.name} 님이 봇이 작성한 답을 확인하고 있어요.`)}</span>
-                : <span>{p.id === user.id ? '내 봇' : `${p.name}님의 봇`}이 {progressText(p.label || '조사하고 있어요')}</span>}
+                ? <span>{sentenceLines(p.id === user.id ? t('chat.room.reviewMine') : t('chat.room.reviewOther', { name: p.name }))}</span>
+                : <span>{t('chat.room.botWork', { bot: p.id === user.id ? t('chat.room.myBot') : t('chat.room.botOf', { name: p.name }), text: progressText(p.label || t('chat.room.researching')) })}</span>}
             </div>
           ))}
           {!snap.hasNewer && botChains.map((chain) => (
             <div key={chain} className="live-line bot-chain" role="status"><i className="spin sm accent" aria-hidden="true" /><span className="grow">{BOT_CHAIN_LIVE}</span>
-              {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText="멈추는 중" onClick={() => stopChain(chain)}>{BOT_CHAIN_STOP}</BusyButton>}
+              {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText={t('chat.room.stopping')} onClick={() => stopChain(chain)}>{BOT_CHAIN_STOP}</BusyButton>}
             </div>
           ))}
           {typers.length > 0 && (
-            <div className="live-line quiet"><span>{typerNames} 님이 입력하고 있어요.</span></div>
+            <div className="live-line quiet"><span>{t('chat.room.typing', { names: typerNames, n: typers.length })}</span></div>
           )}
         </div>
       </div>
 
       <div className="dock">
         {/* 찾기·알림에서 고른 예전 글을 불러오는 동안: 눌렀는데 아무 일도 없는 것처럼 보이지 않게 */}
-        {seeking ? <div className="new-pill seek-pill" role="status"><i className="spin sm" aria-hidden="true" />메시지를 불러오는 중</div>
-          : (newBelow || snap.hasNewer) && <button className="new-pill" aria-label="최신 메시지로 이동" onClick={toBottom}>최신 메시지로<Icon.Down size={12} /></button>}
+        {seeking ? <div className="new-pill seek-pill" role="status"><i className="spin sm" aria-hidden="true" />{t('chat.room.loadingMessages')}</div>
+          : (newBelow || snap.hasNewer) && <button className="new-pill" aria-label={t('chat.room.toLatestAria')} onClick={toBottom}>{t('chat.room.toLatest')}<Icon.Down size={12} /></button>}
         {guideRetry && canPost && (
-          <Banner tone="warn" text="채널을 만들며 입력한 봇 지침·링크를 저장하지 못했어요." action="다시 시도" onAction={onGuideRetry} dismissible onDismiss={onGuideRetryDismiss} />
+          <Banner tone="warn" text={t('chat.room.guideSaveFailed')} action={t('common.retry')} onAction={onGuideRetry} dismissible onDismiss={onGuideRetryDismiss} />
         )}
         {banners.map((b) => {
           if (b.kind === 'key-wait') return (
             <div key={b.kind} className="notice slim" role="status">
               {keyWait && !keyWait.making && keyWait.names.length === 0 ? (
-                <div className="notice-text"><b>{thisRoom(room, '은/는')} 더 이상 사용할 수 없어요.</b></div>
+                <div className="notice-text"><b>{t('chat.room.goneRoom', { where: goneWhere, dm: !!room.dm })}</b></div>
               ) : (
-                <div className="notice-text"><b>메시지를 기다리는 중이에요.</b><span>{keyWaitText(keyWait)}</span></div>
+                <div className="notice-text"><b>{t('chat.room.waitingMsgs')}</b><span>{keyWaitText(keyWait)}</span></div>
               )}
             </div>
           );
           if (b.kind === 'archived') return (
             <div key={b.kind} className="notice">
-              <div className="notice-text"><b>보관한 채널 · 읽기 전용</b></div>
-              {me && owner && <button className="btn" onClick={() => onOpen('unarchive')}>보관 해제</button>}
+              <div className="notice-text"><b>{t('chat.room.archivedNote')}</b></div>
+              {me && owner && <button className="btn" onClick={() => onOpen('unarchive')}>{t('chat.room.unarchive')}</button>}
             </div>
           );
           if (b.kind === 'folder') return (
-            <Banner key={b.kind} text={folderNote} action={local.aiDown || local.folderState === 'ok' ? '확인' : '폴더 선택'} onAction={() => onOpen('join')} dismissible={b.dismissible} onDismiss={() => hideBanner(b.kind)} />
+            <Banner key={b.kind} text={folderNote} action={local.aiDown || local.folderState === 'ok' ? t('common.ok') : t('chat.room.pickFolder')} onAction={() => onOpen('join')} dismissible={b.dismissible} onDismiss={() => hideBanner(b.kind)} />
           );
-          return <Banner key={b.kind} tone="accent" text="내 봇이 답을 썼어요. 작업 공간에서 확인해 주세요." action="확인" onAction={() => onPanel('ai')} />;
+          return <Banner key={b.kind} tone="accent" text={t('chat.room.draftReady')} action={t('common.ok')} onAction={() => onPanel('ai')} />;
         })}
         {pick && (
           <PickBar count={quotes.length} notice={pick.notice} aiBlock={aiBlock} aiFix={!!aiBlock && !!me && !room.archived && !!onNeedAi} askBlock={askBlock}
@@ -908,7 +921,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         )}
         {/* 고르는 동안에는 입력칸을 숨기기만 합니다(쓰던 글·질문 설정이 그대로 남게). */}
         {canPost && <div style={{ display: pick ? 'none' : 'contents' }}><Composer onToast={onToast} roomId={room.id} draftKey={draftKey} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} keyWaiting={snap.keyState === 'waiting'} queueOffline onSend={send} onUpEdit={upEdit} quoteReq={quoteReq} replyTo={replyTo} botAsk={botAsk} svcBots={svcRoom.bots} onReplyCancel={() => setReplyTo(null)} onNeedAi={onNeedAi} /></div>}
-        {room.dmUnavailable && <p className="hint" role="status">이 사용자와 다이렉트 메시지를 주고받을 수 없어요.</p>}
+        {room.dmUnavailable && <p className="hint" role="status">{t('chat.room.dmUnavailable')}</p>}
       </div>
     </main>
   );

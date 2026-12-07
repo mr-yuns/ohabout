@@ -26,7 +26,7 @@ test('머리 줄 단추 하나: 열리면 눌린 모양, 열려 있으면 닫고
   // 예전 [🔒 내 AI] 글 단추와 대화 정보 아이콘 단추 둘이 아이콘 단추 하나로(대화 정보 아이콘 자리)
   assert.doesNotMatch(room, /<Icon\.Lock size=\{14\} \/>내 AI\{aiDot/);
   assert.doesNotMatch(room, /label="채팅 정보"|채팅/);
-  assert.match(room, /<IconButton data-pane-keep=\{preview \|\| undefined\} className="side-pane-btn" label=\{`작업 공간·\$\{infoTitle\(snap\.room\)\}`\} shortcut=\{me \? '⌘J' : ''\} active=\{aiOn \|\| infoOn\} aria-pressed=\{aiOn \|\| infoOn\} onClick=\{\(\) => onPanel\('side'\)\}>/);
+  assert.match(room, /<IconButton data-pane-keep=\{preview \|\| undefined\} className="side-pane-btn" label="작업 공간·\{info\}" shortcut=\{me \? '⌘J' : ''\} active=\{aiOn \|\| infoOn\} aria-pressed=\{aiOn \|\| infoOn\} onClick=\{\(\) => onPanel\('side'\)\}>/);
   // 확인할 답 알림 점(예전 [내 AI] 단추의 점)은 내 AI 탭이 보이지 않는 동안 합친 단추에
   assert.match(room, /\{me && aiDot && !aiOn && <i className="head-dot" aria-hidden="true" \/>\}/);
   assert.doesNotMatch(preview, /<Icon\.Lock size=\{14\} \/>내 AI\n/);

@@ -167,7 +167,7 @@ test('10 긴 워크스페이스 이름은 말줄임과 title, 구성원 수는 �
   assert.equal(activeCount([{ userId: 1 }, { userId: 2, disabled: true }, { userId: 3 }]), 2);
   assert.equal(activeCount(null), 0);
   assert.match(read('src/components/Members.jsx'), /구성원 \{n\}명/);
-  assert.match(read('src/components/Room.jsx'), /aria-label=\{`구성원 \$\{activeCount\(members\)\}명 보기`\} title=\{`구성원 \$\{activeCount\(members\)\}명`\}/);
+  assert.match(read('src/components/Room.jsx'), /aria-label="구성원 \{n\}명 보기" title="구성원 \{n\}명"/);
 });
 
 test('11 열린 모든 창의 방을 서버에 알림(roomIds), 앞에 있는 창의 방은 roomId', () => {
