@@ -370,4 +370,4 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
   );
 }
 
-export { runNow, setState, moveHere };
+export { runNow, setState, moveHere, BotList };

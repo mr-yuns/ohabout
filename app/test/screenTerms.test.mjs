@@ -208,7 +208,8 @@ test('말씨: app/src 의 화면 글과 확인 창 글에 일상어 동사(쓸 �
   const files = [...walk('src'), 'electron/dialogText.mjs'].filter((f) => !PROMPT_FILES.has(f));
   // 새 작업 시작 화면의 입력칸 자리 글은 사용자가 시안에서 정한 문구라 이 한 곳만 그대로 둬요.
   // 설정 › 봇 기억 안내는 core/botName.mjs 의 BOT_MEMORY_HELP 와 같은 글이라(옛 화면 글 그대로) 그 한 문장만 그대로 둬요.
-  const approved = (f, text) => (f === 'src/components/Home.jsx' ? text.replaceAll('에게 맡길 일을 적어 주세요', '에게 맡길 일을 입력해 주세요') : f === 'src/dialogs/Settings.jsx' ? text.replaceAll('다른 사람이 부른 봇은 기억에 쓰지 않아요', '다른 사람이 부른 봇은 기억에 남기지 않아요') : text);
+  const approved = (f, text) => (f === 'src/components/Home.jsx' ? text.replaceAll('에게 맡길 일을 적어 주세요', '에게 맡길 일을 입력해 주세요') : f === 'src/dialogs/Settings.jsx' ? text.replaceAll('다른 사람이 부른 봇은 기억에 쓰지 않아요', '다른 사람이 부른 봇은 기억에 남기지 않아요') : f === 'src/lib/svcText.js' ? text.replaceAll("|| '고른 채널'", "|| '선택한 채널'") : text);
+  // 위 svcText.js 한 줄: Slack 규칙 미리 보기의 '고른 채널'은 core/hookPresets/slack.mjs 의 원문과 같아야 해서 그대로 둬요(core 는 이 시험의 대상이 아니에요).
   for (const f of files) assert.deepEqual(hits(approved(f, read(f)), undefined, SPEECH), [], f);
 });
 

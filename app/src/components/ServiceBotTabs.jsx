@@ -399,7 +399,7 @@ export function ServiceBotMemory({ bot, svc, onToast, now }) {
     return <div className="svc-scroll"><div className="svc-note"><Icon.Info size={14} /><span>{t('bots.mem.remoteNote')}</span></div></div>;
   }
   if (error) return <div className="svc-scroll"><p role="alert" className="hint warn">{error}</p></div>;
-  if (!files) return <div className="svc-loading" role="status"><LoadingText /></div>;
+  if (!files) return <div className="svc-loading" role="status"><LoadingText text={t('common.loading')} /></div>;
   if (!files.exists) {
     return (
       <div className="svc-scroll">

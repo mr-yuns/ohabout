@@ -13,7 +13,11 @@ export { SERVICE_BOT } from '../../core/botName.mjs';
 
 export const SVC_SHORTCUT = '⌘⇧B';
 // 라벨은 읽을 때 번역해요(언어를 바꾸면 바로 따라가도록 getter).
-const labeled = (id, label, sub) => ({ id, get label() { return label(); }, ...(sub ? { get sub() { return sub(); } } : {}) });
+const labeled = (id, label, sub) => {
+  const o = { id, get label() { return label(); } };
+  if (sub) Object.defineProperty(o, 'sub', { enumerable: true, get: () => sub() });
+  return o;
+};
 export const TABS = ['home', 'chat', 'connections', 'triggers', 'memory', 'settings'].map((id) => labeled(id, () => t(`bots.tab.${id}`)));
 
 // 화면 이름(설계안 6.1·6.2)

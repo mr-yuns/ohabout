@@ -168,7 +168,7 @@ export function ServiceBotsRoom({ room, user, svc, onClose, onOpenScreen, onToas
       foot={<button type="button" className="btn primary" onClick={onClose}>{t('common.close')}</button>}>
       <div className="svc-roomwin">
         {error && <p role="alert" className="hint warn">{error}</p>}
-        {!data && !error && <LoadingText />}
+        {!data && !error && <LoadingText text={t('common.loading')} />}
         {data && (
           <>
             <div className="svc-rw-h"><b>{t('bots.dlg.room.mine')}</b><small>{t('bots.dlg.room.oneMax', { where: word, dm: !!room.dm })}</small></div>

@@ -25,6 +25,11 @@ fs.writeFileSync(entry, [
   `export { JiraRuleFields } from ${JSON.stringify(src('components/ServiceBotJira.jsx'))};`,
   `export { SlackRuleFields } from ${JSON.stringify(src('components/ServiceBotSlack.jsx'))};`,
   `export { GmailRuleFields, CalendarRuleFields } from ${JSON.stringify(src('components/ServiceBotGoogle.jsx'))};`,
+  `export { default as ServiceBots, BotList } from ${JSON.stringify(src('components/ServiceBots.jsx'))};`,
+  `export { default as ServiceBotHome } from ${JSON.stringify(src('components/ServiceBotHome.jsx'))};`,
+  `export { default as ServiceBotTriggers } from ${JSON.stringify(src('components/ServiceBotTriggers.jsx'))};`,
+  `export { default as ServiceBotSettings } from ${JSON.stringify(src('components/ServiceBotSettings.jsx'))};`,
+  `export { ConnCard, ProviderCard } from ${JSON.stringify(src('components/ServiceBotTabs.jsx'))};`,
   `export { UpkeepDiff } from ${JSON.stringify(src('components/ServiceBotAuto.jsx'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
@@ -98,15 +103,72 @@ test('ko 조사: 라틴 이름이 붙은 글도 받침을 맞춘다', () => {
   });
 });
 
-test('ko 조사: 봇 이름이 라틴 글자여도 을/를·이/가 짝을 겹치지 않고 붙인다', async () => {
+// ---- 주 화면(자료가 있는 줄): ko 는 원문 그대로, en 은 한글 없이 ----
+const NOW = Date.parse('2026-12-02T09:00:00Z');
+const bot = { id: 7, name: 'CI Guard', handle: 'ci-guard', state: 'on', thisMac: true, mine: true, ownerName: 'Mina', places: [{ roomId: 1, roomName: 'dev' }], permission: 'ask', whoCanAsk: 'owner', whoList: [], purpose: 'Watch CI', ai: 'claude', platform: 'claude', maxRuns: 2, canAsk: true, version: 1 };
+const trigs = [
+  { id: 1, kind: 'schedule', state: 'on', schedule: { every: 'weekdays', time: '09:00', tz: 'Asia/Seoul' }, instructions: 'Daily', nextAt: '2026-12-03T00:00:00Z' },
+  { id: 2, kind: 'webhook', preset: 'github', state: 'on', filter: { events: ['workflow_run.failed'] }, instructions: 'Fix', hook: { url: 'https://x.test/h/1', secret: '' } },
+  { id: 3, kind: 'webhook', preset: 'slack', state: 'on', events: { channels: ['C1'], words: ['배포'], threads: false, skipOwn: true }, instructions: 'x' },
+];
+const svc = {
+  bots: [bot], triggers: { 7: trigs }, runs: { 7: [{ id: 1, kind: 'schedule', state: 'done', at: '2026-12-01T09:00:00Z', summary: { text: 'ok' } }] }, active: [], asks: [], extAsks: [], connections: [], error: '',
+  askCount: () => 0, loadBot: async () => {}, reloadBot: async () => {}, reload: async () => {}, needMe: () => 0, changed: 0, setBot() {}, resend() {}, resent: {},
+};
+const common = { svc, bot, roomTitle: () => 'dev', onTab() {}, onToast() {}, now: NOW, user: { id: 1, name: 'Mina' } };
+const pair = (Comp, props, check) => {
+  const ko = draw('ko', Comp, props);
+  const en = draw('en', Comp, props);
+  noHangul(en, `${Comp.name} en`);
+  check?.({ ko, en });
+  return { ko, en };
+};
+
+test('서비스 봇 목록·홈·트리거·설정·연결 카드: ko 원문, en 한글 없음', () => {
+  const list = pair(m.BotList, { svc, sel: 7, onSel() {}, onCreate() {}, onTemplate() {}, roomTitle: () => 'dev', hidden: false, resize: null, now: NOW, toast() {} });
+  assert.match(list.ko, /CI Guard/);
+  pair(m.ServiceBotHome, common, ({ ko }) => assert.match(ko, /[가-힣]/));
+  pair(m.ServiceBotTriggers, { ...common, view: null }, ({ ko, en }) => {
+    assert.match(ko, /svc-trig-t"/, 'trigger row class kept');
+    assert.match(en, /svc-trig-t"/);
+    assert.match(ko, /전체 <span>3<\/span>/, 'ko filter label exact');
+    assert.match(en, /All <span>3<\/span>/);
+  });
+  pair(m.ServiceBotSettings, common, ({ ko, en }) => {
+    assert.match(ko, /권한 방식/);
+    for (const x of ['매번 묻기', '파일 쓰기·명령마다 승인', '편집 자동 수락', '파일은 바로, 명령은 승인', '나 대신 판단', '되는 플랫폼만', '모든 권한', '묻지 않아요']) assert.ok(ko.includes(x), x);
+    assert.match(en, /Permission mode/);
+    for (const x of ['Ask every time', 'Auto-accept edits', 'Full access']) assert.ok(en.includes(x), x);
+    assert.match(en, /Permission mode/);
+  });
+  pair(m.ConnCard, { icon: null, title: 'GitHub', status: 'ok', sub: 'x' });
+});
+
+test('en 설정 탭: 권한 설명(PERMISSIONS sub)이 영어로 바뀐다(언어를 바꿔도 값이 얼어붙지 않음)', () => {
+  withLocale('ko', () => assert.match(m.sb.PERMISSIONS[0].sub, /[가-힣]/));
+  withLocale('en', () => { for (const p of m.sb.PERMISSIONS) noHangul(`${p.label} ${p.sub}`, p.id); });
+  withLocale('en', () => { for (const w of m.sb.WHO) noHangul(`${w.label} ${w.sub || ''}`, w.id); });
+});
+
+test('ko 원문: Slack 규칙 문장과 단어 따옴표는 core 와 같다', () => {
+  withLocale('ko', () => {
+    const rule = { channels: [], words: ['배포', '장애'], people: [], threads: false, skipOwn: true };
+    assert.match(m.svcText.slackRuleSentence(rule, { room: 'dev', action: 'ai' }), /고른 채널에 ‘배포’·‘장애’ 낱말이 든 새 메시지가 오면/);
+    assert.equal(m.svcText.connStatusOf('ok').label, CONN_STATUS.ok.label);
+  });
+  withLocale('en', () => noHangul(m.svcText.slackRuleSentence({ channels: [], words: ['x', 'y'], people: [], threads: false, skipOwn: true }, { room: 'dev', action: 'ai' }), 'slack en'));
+});
+
+test('ko 원문: 설정 카드 Slack 낱말은 따옴표로 감싸고 복사 알림은 옛 조사 꼴 그대로', async () => {
   const { createI18n } = await import('../core/i18n/index.mjs');
-  const { t } = createI18n('ko');
-  for (const name of ['CI', 'Bot', 'Kim', '배포', '릴리스 봇']) {
-    for (const key of ['bots.toast.running', 'bots.svcSl.made']) {
-      const s = t(key, { name });
-      assert.doesNotMatch(s, /\(를\)|\(을\)|\(가\)|\(이\)/, `${key} ${name}`);
-      assert.match(s, new RegExp(`${name}’[을를]`), `${key} ${name}`);
-    }
-  }
-  assert.doesNotMatch(t('bots.svcGl.copied', { label: 'URL' }), /\(를\)/);
+  const ko = createI18n('ko').t;
+  const en = createI18n('en').t;
+  assert.equal(ko('bots.setup.slack.words', { words: '배포' }), '채널 새 메시지 · ‘배포’ 낱말이 든 메시지');
+  assert.equal(ko('bots.setup.slack.words', { words: ['a', 'b'].join('’·‘') }), '채널 새 메시지 · ‘a’·‘b’ 낱말이 든 메시지');
+  assert.equal(ko('bots.svcGl.copied', { label: 'Webhook URL' }), 'Webhook URL을(를) 복사했어요.');
+  assert.equal(ko('bots.svcSl.made', { name: '배포' }), 'Slack 앱 ‘배포’을(를) 만들었어요. Slack에서 설치를 마쳐 주세요.');
+  assert.equal(ko('bots.rule.scope.channels'), '고른 채널');
+  noHangul(en('bots.setup.slack.words', { words: 'deploy' }), 'en words');
+  assert.match(en('bots.setup.slack.words', { words: 'deploy' }), /‘deploy’/);
+  assert.equal(en('bots.dlg.room.removed', { name: 'X', owner: en('bots.dlg.room.ownerDefault') }), 'Removed "X". The owner was notified.');
 });

@@ -3,17 +3,25 @@
 // {자리표시자}는 그대로 두고, 함수 값은 자리에 {이름}을 채워 풀어요(값이 달라지는 문구는 렌더 시험으로 확인).
 import { readFileSync } from 'node:fs';
 import { createI18n } from '../core/i18n/index.mjs';
+import koDict from '../core/i18n/ko/index.mjs';
 
 const ko = createI18n('ko').t;
 const START = /(=)?(\{)?\b(?:tNow|t)\('([A-Za-z][\w.]*)'/g;
 const marks = new Proxy({}, { get: (_, name) => (typeof name === 'string' ? `{${name}}` : undefined) });
 
+/** 그 키의 한국어 값이 roomJosa 로 조사를 붙이는 함수인지. */
+function usesRoomJosa(key) {
+  let v = koDict;
+  for (const part of key.split('.')) v = v?.[part];
+  return typeof v === 'function' && /roomJosa\(/.test(String(v));
+}
+
 /** 키의 한국어 값을 풀어요(없으면 null). */
 function resolve(key) {
   try {
     const out = ko(key, marks);
-    // 조사 함수(roomJosa)는 자리표시자({이름}) 뒤에서 판단이 안 서 '을(를)' 꼴을 내요: 실제 화면에서는 받침에 맞게 붙으니 {josa} 자리로 풀어요.
-    return typeof out === 'string' && out !== key ? out.replace(/([}’])(이\(가\)|을\(를\)|은\(는\)|과\(와\)|와\(과\)|\(으\)로)/g, '$1{josa}') : null;
+    // roomJosa 로 붙이는 조사는 자리표시자({이름}) 뒤에서 판단이 안 서 '을(를)' 꼴로 풀려요: 그 호출 모양(함수 값의 roomJosa)일 때만 {josa} 자리로 바꿔요.
+    return typeof out === 'string' && out !== key ? (usesRoomJosa(key) ? out.replace(/([}’])(이\(가\)|을\(를\)|은\(는\)|과\(와\)|와\(과\)|\(으\)로)/g, '$1{josa}') : out) : null;
   } catch { return null; }
 }
 

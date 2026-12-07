@@ -500,7 +500,7 @@ export function CalendarRuleFields({ rule, setRule, calendars = [] }) {
       <div className="svc-form-row">
         <span className="svc-form-k">{t('bots.svcGh.what')}</span>
         <div className="svc-form-v">
-          <label className="svc-form-line"><Toggle checked={rule.soon} label={t('bots.svcGg.soonLabel')} onChange={(v) => set({ soon: v })} /><span>{tSlots(t, 'bots.svcGg.soonLine', { sel: <Select size="sm" value={String(rule.minutes)} onChange={(v) => set({ minutes: Number(v) })} aria-label={t('bots.svcGg.minAria')} options={SOON_MINUTES.map((m) => ({ value: String(m), label: t('bots.svcGg.minutesN', { n: m }) }))} /> })}</span></label>
+          <label className="svc-form-line"><Toggle checked={rule.soon} label={t('bots.svcGg.soonLabel')} onChange={(v) => set({ soon: v })} /><span>{t('bots.svcGg.soonPre')}</span><Select size="sm" value={String(rule.minutes)} onChange={(v) => set({ minutes: Number(v) })} aria-label={t('bots.svcGg.minAria')} options={SOON_MINUTES.map((m) => ({ value: String(m), label: t('bots.svcGg.minutesN', { n: m }) }))} /><span>{t('bots.svcGg.soonPost')}</span></label>
           <label className="svc-form-line"><Toggle checked={rule.invites} label={t('bots.svcGg.invitesLabel')} onChange={(v) => set({ invites: v })} /><span>{t('bots.svcGg.invitesBody')}</span></label>
         </div>
       </div>

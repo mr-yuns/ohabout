@@ -244,7 +244,7 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
       <section className="svc-set">
         <div className="svc-set-h">{t('bots.st.logHead')} <small>{t('bots.st.logHint')}</small></div>
         <div className="svc-audit">
-          {audit === null && <LoadingText />}
+          {audit === null && <LoadingText text={t('common.loading')} />}
           {audit?.length === 0 && <small className="svc-mut">{t('bots.st.noLog')}</small>}
           {(audit || []).map((a) => (
             <div key={a.id} className="svc-audit-row">

@@ -398,7 +398,7 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
                       <button type="button" className="svc-trig-main" aria-expanded={isOpen} onClick={() => { setOpen(isOpen ? null : trg.id); setSub('form'); }}>
                         <Icon.Right size={12} className="svc-chev" />
                         <TriggerIcon kind={trg.kind} />
-                        <span className="svc-trig-trg">
+                        <span className="svc-trig-t">
                           <b>{triggerTitle(trg, bot.name, (c) => (ext.slack?.channels || []).find((x) => x.id === c)?.name || c)}{trg.instructions ? ` · ${firstLine(trg.instructions, 28)}` : ''}{trg.targetRoom && <> <Icon.Right size={11} /> <SvcRoomChip id={trg.targetRoom} title={roomTitle(trg.targetRoom)} /></>}{!on && ORIGIN_TAG[trg.origin] && <span className="svc-chip">{ORIGIN_TAG[trg.origin]}</span>}</b>
                           {trg.kind === 'schedule' && on && trg.nextAt && <small>{t('bots.homeTab.next', { when: nextText(trg.nextAt, now) })}</small>}
                         </span>
