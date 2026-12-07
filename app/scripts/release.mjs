@@ -14,6 +14,7 @@ import { loadPrivateKey, publicKeyOf, releaseKeyPath, oldReleaseKeyPath, oldKeyE
 import { RELEASE_PUBLIC_KEYS } from '../electron/releaseKey.mjs';
 import { publishRelease } from './publish-release.mjs';
 import { signBundle } from './code-sign.mjs';
+import { notarizeBundle } from './notarize.mjs';
 import { signatureOk, RELEASE_NAME } from '../electron/update.mjs';
 import { verifyPackedNotices } from './dependencyNotices.mjs';
 
@@ -33,6 +34,9 @@ try {
 } catch {
   throw new Error(`묶은 앱의 서명·번들 무결성을 확인하지 못했어요: ${bundle} (파일 제공자 동기화 폴더가 아닌 로컬 임시 경로에서 npm run pack 을 다시 실행하고, codesign 오류 원문을 확인해 주세요)`);
 }
+// Apple 공증을 받아 앱에 붙이고 macOS 검사(spctl)로 확인합니다(scripts/notarize.mjs). 못 받으면 내려받기 폴더에 아무것도 쓰지 않아요.
+// 공증이 없으면 공식 사이트에서 받은 앱을 macOS 가 "악성 코드가 없음을 확인할 수 없습니다"로 막아요.
+notarizeBundle(bundle);
 // 서명할 수 없으면 올리지 않습니다(서명 없는 version.json 이 올라가면 앱이 업데이트를 거절합니다).
 const privateKey = loadPrivateKey();
 if (!privateKey) throw new Error(oldKeyExists() ? `배포 서명 키가 예전 자리에 있어요. 새 자리로 옮겨 주세요: mkdir -p "${dirname(releaseKeyPath())}" && mv "${oldReleaseKeyPath()}" "${releaseKeyPath()}"` : `배포 서명 키가 없어요: ${releaseKeyPath()} (먼저 node scripts/release-key.mjs)`);
