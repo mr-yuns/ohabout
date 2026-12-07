@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { locate, childEnv } from './locate.mjs';
 import { codexDenyGlobs } from './sensitive.mjs';
 import { codexGuardPaths } from './workGuard.mjs';
+import { sayProgress, sayText } from './progressInfo.mjs';
 import { track } from '../procs.mjs';
 import { codexRunOptions, codexPreset } from '../aiOptions.mjs';
 import { stoppedBy } from '../aiError.mjs';
@@ -23,6 +24,7 @@ import * as appLog from '../appLog.mjs';
 import { maskSecrets } from '../secrets.mjs';
 import { prepareIsolation } from './isolation.mjs';
 import { t as tr } from '../../core/i18n/index.mjs';
+import { ownError } from './ownError.mjs';
 
 // 이번 실행에서 이미 보인 Codex 설정 파일 경고(statusLine.mjs 의 config 표시)
 const SHOWN_CONFIG_NOTES = new Set();
@@ -46,11 +48,12 @@ const STDERR_KEEP = 4096; // 실패했을 때 까닭을 보이려고 남기는 s
 class CodexError extends Error {
   constructor(message, code, detail = '') {
     super(message);
+    this.own = true; // 어댑터가 쓴 오류
     this.code = code;
     if (detail) this.detail = detail;
   }
 }
-const stopped = () => new CodexError('멈췄어요.', 'aborted'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+const stopped = () => new CodexError(tr('agents.stoppedDot'), 'aborted');
 
 class CodexServer {
   // iso: 안전 실행(ai/isolation.mjs prepareIsolation 결과). 있으면 sandbox-exec·임시 홈(CODEX_HOME) 안에서 app-server 를 띄워요.
@@ -277,7 +280,7 @@ export function codexTerminalRows(data) {
 /** 백그라운드 터미널 하나를 멈춥니다. → 멈췄는지 */
 export async function codexTerminate(threadId, processId) {
   const server = hosts.forThread(threadId).server;
-  if (!server?.proc || !server.experimental) throw new Error(tr('agents.codex.cantStop'));
+  if (!server?.proc || !server.experimental) throw ownError(tr('agents.codex.cantStop'));
   const r = await server.request('thread/backgroundTerminals/terminate', { threadId: String(threadId), processId: String(processId) }, info());
   return r?.terminated === true;
 }
@@ -295,7 +298,7 @@ export async function codexCleanTerminals(threadId) {
 async function getServer(signal = null, host = hosts.shared) {
   host.use++;
   const bin = await locate('codex');
-  if (!bin) throw new Error(tr('agents.codex.notFound'));
+  if (!bin) throw ownError(tr('agents.codex.notFound'), { code: 'missing' });
   if (host.retired || signal?.aborted) throw stopped();
   const s = host.server ||= new CodexServer(bin);
   await untilAbort(s.start(), signal);
@@ -423,7 +426,7 @@ export async function codexMcp({ action = 'list', name = '', enabled = true } = 
   const s = await getServer();
   const config = async () => (await s.request('config/read', {}, info()).catch(() => null))?.config || {};
   if (action === 'toggle') {
-    if (!CODEX_MCP_NAME.test(name) || !Object.hasOwn((await config()).mcp_servers || {}, name)) throw new Error(tr('agents.codex.cantToggleMcp'));
+    if (!CODEX_MCP_NAME.test(name) || !Object.hasOwn((await config()).mcp_servers || {}, name)) throw ownError(tr('agents.codex.cantToggleMcp'));
     await s.request('config/value/write', { keyPath: `mcp_servers.${name}.enabled`, value: enabled === true, mergeStrategy: 'upsert' }, info());
   }
   if (action === 'reconnect' || action === 'toggle') {
@@ -588,18 +591,18 @@ async function installedExtras(s, signal) {
     config = (await s.request('config/read', {}, { timeout: 8000, signal }))?.config;
   } catch (e) {
     if (e?.code === 'aborted') throw e;
-    throw new Error(tr('agents.codex.configUnreadable'));
+    throw ownError(tr('agents.codex.configUnreadable'));
   }
-  if (!config || typeof config !== 'object') throw new Error(tr('agents.codex.configUnsafe'));
+  if (!config || typeof config !== 'object') throw ownError(tr('agents.codex.configUnsafe'));
   return { mcpServers: Object.keys(config.mcp_servers || {}), plugins: Object.keys(config.plugins || {}) };
 }
 
 // 격리해서 시작한 스레드에 MCP 서버가 하나라도 붙어 있으면 조사를 하지 않습니다(끄지 못한 도구로 조사가 돌지 않게).
 async function assertNoMcp(s, threadId, signal) {
   const r = await s.request('mcpServerStatus/list', { threadId }, { timeout: 8000, signal }).catch((e) => { if (e?.code === 'aborted') throw e; return null; });
-  if (!r?.data) throw new Error(tr('agents.codex.toolStatusUnknown'));
+  if (!r?.data) throw ownError(tr('agents.codex.toolStatusUnknown'));
   const live = r.data.filter((m) => !['disabled', 'failed', 'stopped'].includes(String(m.runtimeStatus || m.status || '').toLowerCase())).map((m) => m.name);
-  if (live.length) throw new Error(tr('agents.codex.toolsStillOn', { names: live.slice(0, 5).join(', ') }));
+  if (live.length) throw ownError(tr('agents.codex.toolsStillOn', { names: live.slice(0, 5).join(', ') }));
 }
 
 // thread/start 의 sandbox 값과 응답의 sandbox.type(실제 응답으로 확인한 이름)
@@ -793,7 +796,7 @@ export function threadMissing(e) {
 export async function forkCodexThread(threadId) {
   const s = await getServer(null, hosts.forThread(threadId));
   const r = await s.request('thread/fork', { threadId, excludeTurns: true }, { timeout: CODEX_TIMEOUTS.requestMs });
-  if (!r?.thread?.id) throw new Error(tr('agents.codex.forkFailed'));
+  if (!r?.thread?.id) throw ownError(tr('agents.codex.forkFailed'));
   return r.thread.id;
 }
 /** 그 차례(beforeTurnId)와 뒤의 기록을 지웁니다(thread/revert). 파일은 되돌리지 않습니다(app-server 문서). */
@@ -866,7 +869,7 @@ export async function codexSide({ threadId = '', cwd = '', question, model = '',
   let tid = '';
   if (threadId) tid = (await s.request('thread/fork', codexSideFork(threadId, { model }), { signal, timeout: CODEX_TIMEOUTS.requestMs }))?.thread?.id || '';
   else tid = (await s.request('thread/start', { cwd, ephemeral: true, approvalPolicy: 'never', sandbox: 'read-only', developerInstructions: SIDE_CODEX_SYSTEM, ...(model ? { model } : {}) }, { signal, timeout: CODEX_TIMEOUTS.requestMs }))?.thread?.id || '';
-  if (!tid) throw new Error(tr('agents.codex.sideFailed'));
+  if (!tid) throw ownError(tr('agents.codex.sideFailed'));
   let text = '';
   let turnId = null;
   try {
@@ -998,7 +1001,7 @@ async function projectInstructions(server, cwd, note, signal) {
 async function runCodexIsolated(args) {
   if ((args.mode || 'chat') !== 'summary') throw new CodexError(tr('agents.iso.noToolsOnce'), 'isolation');
   const bin = await locate('codex');
-  if (!bin) throw new Error(tr('agents.codex.notFound'));
+  if (!bin) throw ownError(tr('agents.codex.notFound'), { code: 'missing' });
   const iso = await codexDeps.isolate('codex', { bin, baseEnv: childEnv(), readDirs: [] });
   const server = new CodexServer(bin, iso);
   activeRuns++;
@@ -1019,7 +1022,7 @@ export const codexDeps = { isolate: (platform, opts) => prepareIsolation(platfor
  */
 async function runCodexHomed(args) {
   const bin = await locate('codex');
-  if (!bin) throw new Error(tr('agents.codex.notFound'));
+  if (!bin) throw ownError(tr('agents.codex.notFound'), { code: 'missing' });
   const env = { ...childEnv(), CODEX_HOME: args.codexHome };
   const server = new CodexServer(bin, { wrap: (a) => ({ command: bin, args: a }), env, work: args.cwd });
   activeRuns++;
@@ -1154,8 +1157,8 @@ export function commandLook(actions, cwd = '') {
 export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onEdit, onEditDone, fileChanges, stopping = null } = {}) {
   const item = params.item || {};
   const base = (p) => String(p || '').split('/').pop();
-  if (method === 'item/agentMessage/delta') { feed.text(params.delta); onProgress?.(tr('agents.progress.writing')); return; }
-  if (method === 'item/reasoning/summaryTextDelta') { feed.thinking(params.delta); onProgress?.(tr('agents.progress.thinking')); return; }
+  if (method === 'item/agentMessage/delta') { feed.text(params.delta); sayProgress(onProgress, 'agents.progress.writing'); return; }
+  if (method === 'item/reasoning/summaryTextDelta') { feed.thinking(params.delta); sayProgress(onProgress, 'agents.progress.thinking'); return; }
   if (method === 'item/reasoning/summaryPartAdded') { feed.thinkingBreak(); return; }
   if (method === 'item/commandExecution/outputDelta') { feed.output(params.itemId, params.delta); return; }
   if (method === 'turn/plan/updated') { feed.plan((params.plan || []).map((x) => ({ text: x.step, status: x.status }))); return; }
@@ -1163,7 +1166,7 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
   // 끝났을 때 실패·차단됐거나 경고·오류·멈춤·의견을 남긴 훅만 접힌 한 줄로 보입니다. 덧붙인 맥락(context)만 남긴 훅은 잘 끝난 것과 같습니다.
   if ((method === 'hook/started' || method === 'hook/completed') && params.run?.id) {
     const run = params.run;
-    if (method === 'hook/started') { onProgress?.(tr('agents.progress.hook')); return; }
+    if (method === 'hook/started') { sayProgress(onProgress, 'agents.progress.hook'); return; }
     const entries = (Array.isArray(run.entries) ? run.entries : []).filter((e) => String(e?.text || '').trim());
     const said = entries.filter((e) => e?.kind !== 'context');
     if (run.status === 'completed' && !said.length) return;
@@ -1180,14 +1183,14 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
   if (method === 'item/started') {
     if (['agentMessage', 'reasoning'].includes(item.type)) return feed.part();
     if (item.type === 'commandExecution') {
-      onProgress?.(tr('agents.progress.investigating'));
+      sayProgress(onProgress, 'agents.progress.investigating', {}, 'tool');
       const cmd = Array.isArray(item.command) ? item.command.join(' ') : item.command;
       // 명령이 실제로 한 일(commandActions: 읽기·찾기·목록)을 알면 Codex 앱처럼 "파일 읽기 a.js"·"코드 찾기 foo" 로 보입니다.
       const look = commandLook(item.commandActions, cwd);
       return void feed.tool(item.id, { tool: 'command', label: look?.label || tr('agents.look.execute'), target: look?.target || cmd, group: look?.group || 'command', input: cmd, ...(look?.path ? { path: look.path } : {}) });
     }
     if (item.type === 'mcpToolCall') {
-      onProgress?.(tr('agents.progress.mcpTool', { server: item.server || 'MCP' }));
+      sayProgress(onProgress, 'agents.progress.mcpTool', { server: item.server || 'MCP' }, 'tool');
       let args = '';
       try { args = item.arguments === undefined ? '' : JSON.stringify(item.arguments, null, 2); } catch {}
       return void feed.tool(item.id, { tool: 'mcp', label: tr('agents.look.mcpTool', { server: item.server || 'MCP' }), target: item.tool, group: 'mcp', input: args });
@@ -1198,7 +1201,7 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
     }
     // 이미지 보기·만들기(#16): 도구 칸처럼 접힌 한 줄(ThreadItem imageView{path}·imageGeneration{revisedPrompt, savedPath})
     if (item.type === 'imageView') return void feed.tool(item.id, { tool: 'image', label: tr('agents.look.viewImage'), target: base(item.path), group: 'imageView', input: String(item.path || '') });
-    if (item.type === 'imageGeneration') { onProgress?.(tr('agents.progress.makingImage')); return void feed.tool(item.id, { tool: 'image', label: tr('agents.look.makeImage'), target: item.revisedPrompt || '', group: 'imageGen', input: String(item.revisedPrompt || '') }); }
+    if (item.type === 'imageGeneration') { sayProgress(onProgress, 'agents.progress.makingImage', {}, 'tool'); return void feed.tool(item.id, { tool: 'image', label: tr('agents.look.makeImage'), target: item.revisedPrompt || '', group: 'imageGen', input: String(item.revisedPrompt || '') }); }
     if (item.type === 'collabAgentToolCall') {
       const waiting = item.tool === 'wait';
       return void feed.tool(item.id, { tool: 'agent', label: waiting ? tr('agents.look.waitSubAgent') : tr('agents.look.subAgent'), target: item.prompt || (waiting ? '' : item.tool), group: waiting ? 'other' : 'agent', input: item.prompt || '' });
@@ -1457,7 +1460,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
         problem = threadScopeProblem(mode, opened, scope);
       }
       // 그래도 범위가 맞지 않으면 새 세션으로 몰래 넘어가지 않고 알립니다(사용자가 '새 세션으로 시작'을 고를 수 있음).
-      if (problem) throw new Error(tr('agents.codex.resumeFailed', { problem }));
+      if (problem) throw ownError(tr('agents.codex.resumeFailed', { problem }), { code: 'resume_failed', problem });
       // 홈에서 다른 앱의 세션을 넘길 값 없이 이어 갔는데(내 설정 따르기 + 내 설정에 값 없음) 그 세션이 전체 접근·묻지 않음으로 남아 있으면,
       // 사용자가 ohabout 에서 '전체 접근'을 고르지 않았으므로(그 방식은 메인 프로세스의 확인 창을 거침) 그대로 잇지 않습니다.
       // 내려놓은 뒤 읽기 전용(앱의 읽기 프로필)·매번 묻기로 다시 이어 가고, 그래도 넓으면 일을 시키지 않습니다.
@@ -1465,7 +1468,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
         await s.request('thread/unsubscribe', { threadId: tid }, { signal, timeout: CODEX_TIMEOUTS.infoMs }).catch((e) => { if (e?.code === 'aborted') throw e; });
         narrowOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions: { ...(aiOptions || {}), approval: 'read-only' }, work, own, noRecord });
         opened = await s.request('thread/resume', { threadId: tid, ...narrowOptions }, { signal, stuck: true });
-        if (wideScope(opened) || threadScopeProblem(mode, opened, { ...scope, approval: 'read-only' })) throw new Error(tr('agents.codex.wideResume'));
+        if (wideScope(opened) || threadScopeProblem(mode, opened, { ...scope, approval: 'read-only' })) throw ownError(tr('agents.codex.wideResume'));
         narrowed = true;
       }
     }
@@ -1485,7 +1488,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     // 새로 시작할 때는 내 설정 따르기의 값과 견주지 않습니다(관리 설정 등으로 Codex 가 다르게 정했으면 그대로 씀). 고른 프리셋은 견줍니다.
     // 기준 문서 조사는 내 설정에서 읽어 넘긴 승인 방식·자동 검토가 그대로 열렸는지 봅니다(그 값으로 승인 방식을 정했으므로).
     const problem = threadScopeProblem(mode, started, { ...scope, own: brief ? own : null });
-    if (problem) throw new Error(tr('agents.codex.startFailed', { problem }));
+    if (problem) throw ownError(tr('agents.codex.startFailed', { problem }));
     tid = started.thread.id;
   }
   // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
@@ -1605,14 +1608,14 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       // 검토 결과: 검토를 마치며(exitedReviewMode) 돌려준 글을 답으로 씁니다.
       if (method === 'item/completed' && params.item?.type === 'exitedReviewMode' && typeof params.item.review === 'string' && params.item.review.trim()) text = params.item.review;
       // 계획 모드의 계획(실험 API): 끝난 plan 항목이 기준(조각을 이은 글은 다를 수 있음)
-      if (method === 'item/plan/delta') onProgress?.(tr('agents.progress.writingPlan'));
+      if (method === 'item/plan/delta') sayProgress(onProgress, 'agents.progress.writingPlan');
       if (method === 'item/completed' && params.item?.type === 'plan' && typeof params.item.text === 'string' && params.item.text.trim()) planText = params.item.text;
       if (method === 'turn/started') { turnId = params.turn?.id || turnId; clearTimeout(goalTimer); }
       if (method === 'thread/goal/updated' && params.goal) { goalNow = params.goal; goalSeen = true; }
       if (method === 'thread/goal/cleared') { goalNow = null; goalSeen = true; }
       // 경고·모델 바뀜·재시도·대화 줄이기: 진행 줄이나 대화 안 한 줄로(statusLine.mjs)
       const said = codexStatus(method, params);
-      if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) onProgress?.(said.progress);
+      if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) sayText(onProgress, said.progress);
       // 설정 파일 경고는 앱을 켜 둔 동안 같은 글을 한 번만(대화마다 같은 경고가 쌓이지 않게)
       if (said?.notice && mode === 'chat' && !(said.notice.config && SHOWN_CONFIG_NOTES.has(said.notice.text))) {
         if (said.notice.config) SHOWN_CONFIG_NOTES.add(said.notice.text);
@@ -1657,12 +1660,12 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const pinFrom = narrowOptions || threadOptions; // 좁혀 이어 갔으면 그 값을 턴마다 다시 못 박음
     const pin = pinFrom.approvalPolicy ? { approvalPolicy: pinFrom.approvalPolicy, ...(pinFrom.approvalsReviewer ? { approvalsReviewer: pinFrom.approvalsReviewer } : {}) } : {};
     // 목표: 정하면 Codex 가 차례를 스스로 시작합니다. 그 차례를 이 실행이 받아 보이고, 끝난 뒤 이어지는 차례가 없으면 끝냅니다(아래 goalWait).
-    const begin = special === 'goal' ? s.request('thread/goal/set', { threadId: tid, objective: String(prompt).trim().slice(0, 4000), origin: 'user', status: 'active' }, { stuck: true }).then((r) => { goalNow = r?.goal || null; onProgress?.(tr('agents.progress.startGoal')); return r; })
+    const begin = special === 'goal' ? s.request('thread/goal/set', { threadId: tid, objective: String(prompt).trim().slice(0, 4000), origin: 'user', status: 'active' }, { stuck: true }).then((r) => { goalNow = r?.goal || null; sayProgress(onProgress, 'agents.progress.startGoal'); return r; })
       : special === 'compact' ? s.request('thread/compact/start', { threadId: tid }, { stuck: true })
       : special === 'review' ? s.request('review/start', { threadId: tid, target: reviewTargetOf(prompt, reviewTarget), delivery: 'inline' }, { stuck: true })
       : s.request('turn/start', { threadId: tid, input: turnInput, ...pin, ...extra }, { stuck: true });
-    if (special === 'compact') onProgress?.(tr('agents.progress.compacting'));
-    if (special === 'review') onProgress?.(tr('agents.progress.reviewing'));
+    if (special === 'compact') sayProgress(onProgress, 'agents.progress.compacting');
+    if (special === 'review') sayProgress(onProgress, 'agents.progress.reviewing');
     begin.then((r) => {
       if (finished) return;
       // 목표를 정했는데 Codex 가 차례를 시작하지 않으면(멈춘 목표 등) 기다리지 않고 끝냅니다.

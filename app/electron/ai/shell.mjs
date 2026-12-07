@@ -45,7 +45,7 @@ export const loginShell = (env = process.env) => (typeof env.SHELL === 'string' 
  */
 export function runShell({ command, cwd, timeoutMs = SHELL_TIMEOUT_MS, signal = null, onOutput = null, env = childEnv(), shell = loginShell(), spawnFn = spawn } = {}) {
   return new Promise((resolve) => {
-    const out = outputCollector();
+    const out = outputCollector(undefined, koT); // 나중에 모델이 읽는 출력이라 한국어 표시
     let stopped = false;
     let timedOut = false;
     let child;

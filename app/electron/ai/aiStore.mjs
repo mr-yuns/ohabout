@@ -24,6 +24,7 @@ import { sniffImage } from '../previewKind.mjs';
 import { isSensitivePath } from './sensitive.mjs';
 import { safeBox } from '../keyStore.mjs';
 import { t } from '../../core/i18n/index.mjs';
+import { ownError } from './ownError.mjs';
 
 export const AI_IMAGE_MAX = 20 * 1024 * 1024;
 export const AI_TEXT_MAX = 5 * 1024 * 1024;
@@ -238,11 +239,11 @@ export function keepText(text, { persist = true } = {}) {
 
 /** 보관한 이미지의 바이트와 종류(참조 모양이 맞고, 내용이 여전히 그림인 것만). 없으면 오류. */
 export function imageBytes(ref) {
-  if (!base || typeof ref !== 'string' || !IMAGE_REF.test(ref)) throw new Error(t('agents.store.badImageRef'));
+  if (!base || typeof ref !== 'string' || !IMAGE_REF.test(ref)) throw ownError(t('agents.store.badImageRef'));
   const bytes = take(ref);
-  if (!bytes) throw new Error(t('agents.store.imageGone'));
+  if (!bytes) throw ownError(t('agents.store.imageGone'));
   const mime = sniffImage(bytes.subarray(0, 16));
-  if (!mime || mime !== MIME[ref.split('.').pop()]) throw new Error(t('agents.store.imageNotFound'));
+  if (!mime || mime !== MIME[ref.split('.').pop()]) throw ownError(t('agents.store.imageNotFound'));
   return { bytes, mime };
 }
 /** 보관한 이미지를 data URL 로. 없으면 오류. */
@@ -253,9 +254,9 @@ export function readImage(ref) {
 
 /** 보관한 출력 전체를 글로. 없으면 오류. */
 export function readText(ref) {
-  if (!base || typeof ref !== 'string' || !TEXT_REF.test(ref)) throw new Error(t('agents.store.badOutputRef'));
+  if (!base || typeof ref !== 'string' || !TEXT_REF.test(ref)) throw ownError(t('agents.store.badOutputRef'));
   const bytes = take(ref);
-  if (!bytes) throw new Error(t('agents.store.outputGone'));
+  if (!bytes) throw ownError(t('agents.store.outputGone'));
   return bytes.toString('utf8');
 }
 

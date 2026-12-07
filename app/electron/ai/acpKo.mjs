@@ -78,10 +78,10 @@ const THOUGHT = {
   default: v('agents.acp.default', 'agents.acp.descFollowProviderDefault'),
   auto: v('agents.acp.auto', 'agents.acp.descDecidePerMessage'),
   none: v('agents.acp.none'), off: v('agents.acp.off'), on: v('agents.acp.on'),
-  minimal: v('agents.acp.minimal'), low: v('agents.acp.low'), medium: v('agents.acp.normal'), high: v('agents.acp.high'),
+  minimal: v('agents.acp.minimal'), low: v('agents.acp.low'), medium: v('agents.acp.medium'), high: v('agents.acp.high'),
   xhigh: v('agents.acp.veryHigh'), extrahigh: v('agents.acp.veryHigh'), extra: v('agents.acp.veryHigh'), max: v('agents.acp.max'), ultra: v('agents.acp.ultra'),
   thinkingoff: v('agents.acp.noThinking'), thinkingon: v('agents.acp.thinking'),
-  thinkinglow: v('agents.acp.low'), thinkingmedium: v('agents.acp.normal'), thinkinghigh: v('agents.acp.high'), thinkingxhigh: v('agents.acp.veryHigh'), thinkingmax: v('agents.acp.max'),
+  thinkinglow: v('agents.acp.low'), thinkingmedium: v('agents.acp.medium'), thinkinghigh: v('agents.acp.high'), thinkingxhigh: v('agents.acp.veryHigh'), thinkingmax: v('agents.acp.max'),
 };
 // ── 속도·서비스 등급 값
 const SPEED = {
@@ -211,7 +211,7 @@ const PLATFORM = {
   grok: {
     '*': {
       xhigh: v('agents.acp.veryHigh', 'agents.acp.descThinkDeepestHardest'), high: v('agents.acp.high', 'agents.acp.descThinkCarefully'),
-      medium: v('agents.acp.normal', 'agents.acp.descBalanceQualitySpeed'), low: v('agents.acp.low', 'agents.acp.descFastestAnswers'),
+      medium: v('agents.acp.medium', 'agents.acp.descBalanceQualitySpeed'), low: v('agents.acp.low', 'agents.acp.descFastestAnswers'),
     },
   },
 };

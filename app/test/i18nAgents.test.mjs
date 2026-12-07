@@ -4,20 +4,24 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { setLocale } from '../core/i18n/index.mjs';
+import { setLocale, t, koT } from '../core/i18n/index.mjs';
+import { friendlyAiError, limitTime } from '../electron/aiError.mjs';
+import { ownError } from '../electron/ai/ownError.mjs';
+import { sayProgress, sayText } from '../electron/ai/progressInfo.mjs';
 import ko from '../core/i18n/ko/index.mjs';
 import en from '../core/i18n/en/index.mjs';
 import { koSettings, koModels, koOptionName } from '../electron/ai/acpKo.mjs';
 import { acpSettings } from '../electron/ai/acpOptions.mjs';
 import { ACP_SHAPES } from './fixtures/acp-shapes.mjs';
-import { toolStep, toolLabel, MCP_REMEMBER, guardReason } from '../electron/ai/claude.mjs';
+import { toolStep, toolLabel, toolKey, showHookEvent, MCP_REMEMBER, guardReason } from '../electron/ai/claude.mjs';
 import { ruleText, suggestionText, claudeRuleChoice, codexRuleChoice, DEST_LABEL } from '../electron/ai/permissionRules.mjs';
 import { elicitContent } from '../electron/ai/elicit.mjs';
-import { elicitQuestions, elicitAnswers, loginHint, describePermission, toolLook } from '../electron/ai/acp.mjs';
+import { AcpPool, elicitQuestions, elicitAnswers, loginHint, describePermission, toolLook } from '../electron/ai/acp.mjs';
 import { shellStatus, clipShell, shellContext } from '../electron/ai/shell.mjs';
 import { clipOutput, finalParts, timedOutNote } from '../electron/ai/feed.mjs';
 import { imageBytes } from '../electron/ai/aiStore.mjs';
-import { codexPlanChoices } from '../electron/ai/codex.mjs';
+import { outputCollector } from '../electron/ai/shellText.mjs';
+import { codexPlanChoices, threadScopeProblem, showCodexEvent } from '../electron/ai/codex.mjs';
 
 const require = createRequire(import.meta.url);
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
@@ -57,6 +61,7 @@ function shown() {
   out.push(...finalParts([{ kind: 'tool', status: 'running' }], '', { ended: 'timeout' }).map((p) => p.note || ''));
   try { imageBytes('nope'); } catch (e) { out.push(e.message); }
   out.push(...codexPlanChoices().flat());
+  out.push(threadScopeProblem('chat', { sandbox: { type: 'dangerFullAccess' } }, { work: true, cwd: '/w', approval: 'auto' }), threadScopeProblem('chat', {}, {}));
   return out.filter((x) => typeof x === 'string');
 }
 
@@ -142,4 +147,85 @@ test('electron/ai 의 t 호출: 키가 있고 자리표시자를 다 채움', ()
   }
   assert.ok(checked > 100, `검사한 호출 ${checked}`);
   assert.deepEqual(bad, []);
+});
+
+test('I1: friendlyAiError 는 어댑터가 쓴 오류를 언어와 상관없이 그대로 보여 주고, 설치 안내는 코드로 골라요', () => {
+  const own = [ownError(t('agents.codex.exited')), ownError(t('agents.live.busy'), { code: 'live_busy' }), ownError(t('agents.claude.forkFailed'))];
+  const missing = ownError(t('agents.claude.notInstalled'), { code: 'missing' });
+  setLocale('ko');
+  const koOwn = own.map((e) => friendlyAiError(e, 'codex'));
+  const koMissing = friendlyAiError(missing, 'claude');
+  assert.match(koMissing, /설치를 확인해 주세요/);
+  assert.equal(friendlyAiError(new Error('Claude Code가 설치되어 있지 않아요.'), 'claude'), koMissing, '옛 한국어 글도 같은 안내');
+  setLocale('en');
+  const enOwn = [ownError(t('agents.codex.exited')), ownError(t('agents.live.busy')), ownError(t('agents.claude.forkFailed'))].map((e) => friendlyAiError(e, 'codex'));
+  assert.deepEqual(enOwn, ['Codex quit unexpectedly. Try again.', 'The Claude task is busy with something else.', "Claude couldn't branch the task."]);
+  assert.equal(friendlyAiError(ownError(t('agents.claude.notInstalled'), { code: 'missing' }), 'claude'), koMissing);
+  assert.ok(!koOwn.some((x) => x.includes('알려 준 오류를 그대로')));
+  // 공급자의 영어 원문은 그대로 "옮겨요" 문구가 붙어요
+  assert.match(friendlyAiError(new Error('weird provider failure'), 'claude'), /알려 준 오류를 그대로 옮겨요/);
+});
+
+test('M1: 멈춤 표시는 code 로 알아볼 수 있고 영어에서도 한글이 없어요', () => {
+  setLocale('en');
+  const e = new AcpPool().explainOnly(null, {}, 'cursor', { aborted: true });
+  assert.equal(e.code, 'stopped');
+  assert.equal(e.message, 'Stopped');
+  setLocale('ko');
+  assert.equal(new AcpPool().explainOnly(null, {}, 'cursor', { aborted: true }).message, '멈췄어요');
+});
+
+test('I2: 모델이 읽는 셸 출력의 자른 표시는 앱 언어와 상관없이 한국어', () => {
+  setLocale('en');
+  const raw = 'x'.repeat(20000);
+  const display = clipShell(raw, 8000);
+  assert.match(display, /characters omitted/);
+  const note = clipShell(raw, 8000, koT); // orchestrator 가 다음 요청에 붙이는 쪽
+  assert.match(note, /자 생략/);
+  assert.doesNotMatch(shellContext([{ command: 'ls', output: note, exitCode: 0 }], 'b'), /characters omitted/);
+  const c = outputCollector(1000, koT);
+  c.add('y'.repeat(5000));
+  assert.match(c.text(), /자 생략/);
+});
+
+test('계약: 사용 한도 오류는 code ai_limit 과 resetAt(알 때만), 멈춤은 code stopped', () => {
+  const e = new Error('Claude usage limit reached, resets 3pm');
+  friendlyAiError(e, 'claude');
+  assert.equal(e.code, 'ai_limit');
+  const msg = friendlyAiError(e, 'claude');
+  assert.equal(e.resetAt, limitTime(msg).limitUntil - 60e3);
+  assert.ok(e.resetAt > Date.now() - 1000 && e.resetAt <= Date.now() + 25 * 3600e3);
+  const nt = new Error('rate limit exceeded');
+  friendlyAiError(nt, 'codex');
+  assert.equal(nt.code, 'ai_limit');
+  assert.equal(nt.resetAt, undefined);
+  const st = ownError('x', { code: 'stopped' });
+  friendlyAiError(st, 'claude');
+  assert.equal(st.code, 'stopped');
+  for (const l of ['ko', 'en']) { setLocale(l); assert.equal(ownError(t('agents.stopped'), { code: 'stopped' }).code, 'stopped'); }
+});
+
+test('계약: onProgress(label, info) — info 의 key·params 로 label 을 다시 만들 수 있고 도구는 kind tool', () => {
+  const calls = [];
+  const cb = (label, info) => calls.push({ label, info });
+  const feed = { text() {}, thinking() {}, tool() {}, note() {}, hook() {}, patch() {} };
+  showHookEvent(feed, { subtype: 'hook_started', hook_name: 'h', hook_event: 'PreToolUse' }, cb);
+  showCodexEvent(feed, 'item/agentMessage/delta', { delta: 'a' }, { onProgress: cb });
+  showCodexEvent(feed, 'item/reasoning/summaryTextDelta', { delta: 'a' }, { onProgress: cb });
+  sayProgress(cb, ...toolKey('Bash'), 'tool');
+  sayProgress(cb, ...toolKey('mcp__srv__x'), 'tool');
+  sayText(cb, '다시 시도하고 있어요');
+  assert.ok(calls.length >= 5);
+  for (const l of ['ko', 'en']) {
+    setLocale(l);
+    for (const { info } of calls) {
+      if (info.key) assert.equal(typeof t(info.key, info.params), 'string');
+    }
+  }
+  const tools = calls.filter((c) => c.info.kind === 'tool');
+  assert.equal(tools.length, 2);
+  assert.equal(tools[1].info.params.server, 'srv');
+  for (const { label, info } of calls.filter((c) => c.info.key)) { setLocale('ko'); assert.equal(label, t(info.key, info.params)); }
+  assert.equal(calls.at(-1).info.key, null);
+  assert.equal(toolLabel('Bash'), t(...toolKey('Bash')));
 });

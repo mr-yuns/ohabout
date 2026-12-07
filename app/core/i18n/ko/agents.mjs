@@ -1,4 +1,4 @@
-// 에이전트 어댑터(app/electron/ai)가 화면에 내는 글(agents 영역). 모델에게 가는 글과 로그는 여기 없어요.
+// 에이전트 어댑터(app/electron/ai)가 화면에 내는 글(agents 영역; 에이전트 화면의 글은 agent 영역). 모델에게 가는 글과 로그는 여기 없어요.
 export default {
   acp: {
     mode: '모드',
@@ -176,7 +176,6 @@ export default {
     connectionClosed: '에이전트 연결이 닫혔어요.',
     noReply: '에이전트가 {n}초 안에 답하지 않았어요.',
     loginNeeded: '{agent}에 로그인이 필요해요. 터미널에서 `{cmd}`를 실행해 로그인한 뒤 다시 보내 주세요.',
-    confirm: '확인',
     fileLine: '파일: {path}',
     exited: '에이전트가 끝났어요(코드 {code}).',
     openFailed: '{agent}가 작업을 열지 못했어요.',
@@ -197,6 +196,7 @@ export default {
     modelDescExperimental: '{name} 실험 미리보기예요.',
     modelDescLatest: '최신 {name} 모델이에요.',
     modelDescPlain: '{name} 모델이에요.',
+    medium: '보통',
   },
   look: {
     read: '파일 읽기',
@@ -323,7 +323,6 @@ export default {
     unfinished: 'Claude가 일을 끝내지 못했어요 ({subtype}).{detail}',
     restarted: (p) => `실행 설정이 바뀌어 Claude를 다시 시작했어요. 돌던 백그라운드 실행 ${p.n}개는 멈췄어요.`,
     deferred: '백그라운드 실행이 도는 중이라 바뀐 실행 설정은 그 실행이 끝난 뒤 적용해요.',
-    hookNote: '훅 실행',
     guardReason: '보호 파일(.git·.claude·CLAUDE.md 등)이라 늘 물어요.',
   },
   progress: {
@@ -395,5 +394,8 @@ export default {
     reviewerMismatch: '승인할 사람(자동 검토)이 내 Codex 설정과 달라요.',
     apMismatchApp: '승인 방식이 앱이 정한 것과 달라요.',
     reviewerNotOwner: '승인을 이 Mac의 주인이 아니라 자동 검토자가 하게 되어 있어요.',
+    resumeFailedSolo: 'Codex 작업을 이어 가지 못했어요. {problem} 새 작업을 만들어 주세요.',
   },
+  stopped: '멈췄어요',
+  stoppedDot: '멈췄어요.',
 };

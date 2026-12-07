@@ -14,6 +14,7 @@
 // Electron 과 SDK 를 직접 부르지 않습니다(query 를 만드는 start 를 받음). 시험: test/claudeLive.test.mjs
 import * as appLog from '../appLog.mjs';
 import { t } from '../../core/i18n/index.mjs';
+import { ownError } from './ownError.mjs';
 
 export const LIVE_IDLE_MS = 10 * 60e3; // 백그라운드 작업이 없고 이만큼 쓰지 않으면 닫음
 // 열어 둔 세션(Claude Code 프로세스) 전체의 상한. 하나가 수백 MB 를 쓰고 MCP 서버도 따로 띄우므로, 범위를 많이 오가도 이 Mac 이
@@ -196,8 +197,8 @@ class Host {
 
   /** 메시지를 받을 곳을 붙입니다. own: 스스로 시작한 차례를 받아 가는 일. 모아 둔 메시지를 먼저 넘깁니다. */
   attach(sink, { own = false } = {}) {
-    if (this.closed) throw new Error(t('agents.live.closed'));
-    if (this.sink) throw new Error(t('agents.live.busy'));
+    if (this.closed) throw ownError(t('agents.live.closed'));
+    if (this.sink) throw ownError(t('agents.live.busy'));
     this.sink = sink;
     this.sinkOwnsU = own;
     this.lastUsed = this.pool.now();
@@ -320,7 +321,7 @@ export class ClaudeLive {
     let h = this.get(scope);
     let restarted = 0;
     let deferred = false;
-    if (h && h.sink) throw Object.assign(new Error(t('agents.live.busy')), { code: 'live_busy' });
+    if (h && h.sink) throw Object.assign(ownError(t('agents.live.busy')), { code: 'live_busy' });
     const sameSession = h && (sessionId ? h.sessionId === sessionId : !h.sessionId);
     if (h && sameSession && h.sig !== sig && h.busy) {
       // 실행 옵션만 바뀌었는데 백그라운드 작업·받아 갈 차례가 있으면 지금 닫지 않고(그것을 잃지 않게) 쉴 때 다시 엽니다.

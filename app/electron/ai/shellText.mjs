@@ -23,7 +23,7 @@ export function clipShell(text, keep = SHELL_KEEP, tr = t) {
 }
 
 /** 출력 조각을 앞뒤만 들고 모읍니다(긴 출력이 메모리를 끝없이 쓰지 않게). */
-export function outputCollector(keep = SHELL_KEEP) {
+export function outputCollector(keep = SHELL_KEEP, tr = t) {
   const half = Math.floor(keep / 2);
   let head = '';
   let tail = '';
@@ -34,7 +34,7 @@ export function outputCollector(keep = SHELL_KEEP) {
       if (head.length < half) { const room = half - head.length; head += d.slice(0, room); d = d.slice(room); }
       if (d) { const t = tail + d; cut += Math.max(0, t.length - half); tail = t.slice(-half); }
     },
-    text() { return cut ? `${head}\n${t('agents.feed.charsOmitted', { n: cut })}\n${tail}` : head + tail; },
+    text() { return cut ? `${head}\n${tr('agents.feed.charsOmitted', { n: cut })}\n${tail}` : head + tail; },
   };
 }
 

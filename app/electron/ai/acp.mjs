@@ -19,6 +19,7 @@ import { cliName, platformOf, platformName } from '../agentPlatforms.mjs';
 import { elicitFields } from './elicit.mjs';
 import { koSettingName } from './acpKo.mjs';
 import { t } from '../../core/i18n/index.mjs';
+import { ownError } from './ownError.mjs';
 import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
@@ -61,7 +62,7 @@ export class AcpPeer {
         if (line) this.receive(line);
       }
     });
-    input.on('end', () => this.close(new Error(t('agents.acp.closedByAgent'))));
+    input.on('end', () => this.close(ownError(t('agents.acp.closedByAgent'))));
     input.on('error', (e) => this.close(e));
   }
   receive(line) {
@@ -86,12 +87,12 @@ export class AcpPeer {
     try { this.out.write(`${JSON.stringify(obj)}\n`); } catch { /* 닫힌 통로 */ }
   }
   request(method, params, { signal = null, timeoutMs = 0 } = {}) {
-    if (this.closed) return Promise.reject(this.closeError || new Error(t('agents.acp.connectionClosed')));
+    if (this.closed) return Promise.reject(this.closeError || ownError(t('agents.acp.connectionClosed')));
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       let timer = null;
       const done = (fn) => (v) => { clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); fn(v); };
-      const onAbort = () => { this.pending.delete(id); done(reject)(new Error('멈췄어요')); }; // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+      const onAbort = () => { this.pending.delete(id); done(reject)(ownError(t('agents.stopped'), { code: 'stopped' })); };
       this.pending.set(id, { resolve: done(resolve), reject: done(reject) });
       if (timeoutMs) timer = setTimeout(() => { this.pending.delete(id); done(reject)(friendly(t('agents.acp.noReply', { n: Math.round(timeoutMs / 1000) }))); }, timeoutMs);
       signal?.addEventListener?.('abort', onAbort, { once: true });
@@ -102,7 +103,7 @@ export class AcpPeer {
   close(err) {
     if (this.closed) return;
     this.closed = true;
-    this.closeError = err || new Error(t('agents.acp.connectionClosed'));
+    this.closeError = err || ownError(t('agents.acp.connectionClosed'));
     for (const w of this.pending.values()) w.reject(this.closeError);
     this.pending.clear();
     this.onClose(this.closeError);
@@ -361,7 +362,7 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
 
 /** 입력 요청의 폼 칸(elicit.mjs 의 fields) → 질문 카드의 질문(순수 함수). 칸이 없는 확인만의 폼은 메시지 하나를 질문으로. */
 export function elicitQuestions(fields, message = '') {
-  if (!fields?.length) return message ? [{ id: '_', question: String(message), options: [{ label: t('agents.acp.confirm') }] }] : [];
+  if (!fields?.length) return message ? [{ id: '_', question: String(message), options: [{ label: t('common.ok') }] }] : [];
   return fields.map((f) => ({
     id: f.key, header: fields.length > 1 ? f.label : '', question: fields.length > 1 ? f.desc || f.label : [message, f.desc].filter(Boolean).join('\n') || f.label,
     multi: f.type === 'multi', options: f.type === 'boolean' ? [{ label: t('agents.acp.yes') }, { label: t('agents.acp.no') }] : (f.options || []).map((o) => ({ label: o.label })),
@@ -369,7 +370,7 @@ export function elicitQuestions(fields, message = '') {
 }
 /** 입력 요청의 답(content) → 질문 카드의 답(보기는 보이는 이름으로, 순수 함수). */
 export function elicitAnswers(fields, content) {
-  if (!fields?.length) return { _: t('agents.acp.confirm') };
+  if (!fields?.length) return { _: t('common.ok') };
   const c = content && typeof content === 'object' ? content : {};
   const name = (f, v) => f.options?.find((o) => o.value === v)?.label ?? String(v);
   const out = {};
@@ -536,7 +537,7 @@ class AcpAgent {
     child.stderr?.setEncoding?.('utf8');
     child.stderr?.on?.('data', (d) => { this.stderr = (this.stderr + d).slice(-STDERR_KEEP); });
     child.on?.('error', (e) => this.peer?.close(e));
-    child.on?.('exit', (code) => this.peer?.close(new Error(t('agents.acp.exited', { code: code ?? '?' }))));
+    child.on?.('exit', (code) => this.peer?.close(ownError(t('agents.acp.exited', { code: code ?? '?' }))));
     this.peer = new AcpPeer(child.stdout, child.stdin, {
       onNotify: (method, params) => {
         if (method !== 'session/update') return;
@@ -954,12 +955,12 @@ export class AcpPool {
     try {
       const turn = a.peer.request('session/prompt', { sessionId: a.sessionId, prompt: prompts });
       const r = signal
-        ? await Promise.race([turn, new Promise((res, rej) => signal.addEventListener('abort', () => setTimeout(() => rej(new Error('멈췄어요')), CANCEL_WAIT_MS).unref?.(), { once: true }))]) // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+        ? await Promise.race([turn, new Promise((res, rej) => signal.addEventListener('abort', () => setTimeout(() => rej(ownError(t('agents.stopped'), { code: 'stopped' })), CANCEL_WAIT_MS).unref?.(), { once: true }))])
         : await turn;
       stopReason = String(r?.stopReason || '');
     } catch (err) {
       if (toolHit) { this.close(key); throw toolStop(); }
-      if (signal?.aborted) { this.close(key); throw new Error('멈췄어요'); } // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+      if (signal?.aborted) { this.close(key); throw ownError(t('agents.stopped'), { code: 'stopped' }); }
       this.close(key);
       if (wideMid.length) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
       throw this.explain(err, a, agent, signal);
@@ -978,7 +979,7 @@ export class AcpPool {
     if (toolHit) throw toolStop();
     if (!a.dead) this.idle(key);
     if (wideMid.length && !signal?.aborted) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
-    if (stopReason === 'cancelled' || signal?.aborted) throw new Error('멈췄어요'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+    if (stopReason === 'cancelled' || signal?.aborted) throw ownError(t('agents.stopped'), { code: 'stopped' });
     feed.part();
     if (stopReason === 'max_tokens') feed.notice(t('agents.acp.maxTokens'), 'warn');
     if (stopReason === 'max_turn_requests') feed.notice(t('agents.acp.maxTurnRequests'), 'warn');
@@ -1082,7 +1083,7 @@ export class AcpPool {
     return out;
   }
   explainOnly(err, a, agent, signal) {
-    if (signal?.aborted) return new Error('멈췄어요'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+    if (signal?.aborted) return ownError(t('agents.stopped'), { code: 'stopped' });
     if (err?.friendly) return err;
     if (isAuthRequired(err)) return friendly(loginHint(agent), 'login');
     const tail = String(a?.stderr || '').trim().split('\n').filter(Boolean).slice(-3).join(' / ');

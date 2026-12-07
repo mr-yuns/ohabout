@@ -1,4 +1,4 @@
-// Text the agent adapters (app/electron/ai) show on screen (agents area). Text the model reads and logs are not here.
+// Text the agent adapters (app/electron/ai) show on screen (agents area; text in the agent screens is in the agent area). Text the model reads and logs are not here.
 export default {
   acp: {
     mode: 'Mode',
@@ -176,7 +176,6 @@ export default {
     connectionClosed: 'The agent connection closed.',
     noReply: "The agent didn't reply within {n} seconds.",
     loginNeeded: 'You need to sign in to {agent}. Run `{cmd}` in Terminal to sign in, then send again.',
-    confirm: 'OK',
     fileLine: 'File: {path}',
     exited: 'The agent exited (code {code}).',
     openFailed: "{agent} couldn't open the task.",
@@ -197,6 +196,7 @@ export default {
     modelDescExperimental: 'Experimental preview of {name}.',
     modelDescLatest: 'The latest {name} model.',
     modelDescPlain: '{name} model.',
+    medium: 'Medium',
   },
   look: {
     read: 'Read file',
@@ -323,7 +323,6 @@ export default {
     unfinished: "Claude couldn't finish ({subtype}).{detail}",
     restarted: (p, h) => h.plural(p.n, { one: 'Claude restarted because its run settings changed. # background run that was going was stopped.', other: 'Claude restarted because its run settings changed. # background runs that were going were stopped.' }),
     deferred: 'A background run is in progress, so the changed run settings will apply after it finishes.',
-    hookNote: 'Run hook',
     guardReason: "It's a protected file (.git, .claude, CLAUDE.md, and so on), so it always asks.",
   },
   progress: {
@@ -369,7 +368,7 @@ export default {
     noValue: 'no value',
     unnamed: 'unnamed',
     notResponding: "Codex isn't responding ({method}). Try again in a moment.",
-    toolsStillOn: "Couldn't turn off Codex tools ({names}). Turn on 'Use my settings too' in Settings.",
+    toolsStillOn: "Couldn't turn off Codex tools ({names}). Turn on 'Use my agent settings for question research' in Settings.",
     turnFailed: "Codex couldn't answer ({status}).",
     unfinished: "Codex couldn't finish ({status}).",
     resumeFailed: "Couldn't continue the Codex task. {problem} Press 'Start a new task'.",
@@ -395,5 +394,8 @@ export default {
     reviewerMismatch: "The approver (auto review) doesn't match your Codex settings.",
     apMismatchApp: "The approval mode doesn't match what the app set.",
     reviewerNotOwner: 'Approvals are set to be made by the auto reviewer, not the owner of this Mac.',
+    resumeFailedSolo: "Couldn't continue the Codex task. {problem} Create a new task.",
   },
+  stopped: 'Stopped',
+  stoppedDot: 'Stopped.',
 };

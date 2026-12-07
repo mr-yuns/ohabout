@@ -13,6 +13,7 @@ import { join, resolve, sep, dirname, basename } from 'node:path';
 import { locate, childEnv } from './locate.mjs';
 import { isSensitivePath, isSensitivePattern, claudeDenyRules, sensitiveInOutput } from './sensitive.mjs';
 import { guardedPath, guardedPattern, hasGlob } from './workGuard.mjs';
+import { sayProgress, sayText } from './progressInfo.mjs';
 import { track } from '../procs.mjs';
 import { claudeRunOptions, claudeMode, workMode, briefMode } from '../aiOptions.mjs';
 import { claudeSlashItems } from '../aiCommands.mjs';
@@ -26,6 +27,7 @@ import { maskSecrets } from '../secrets.mjs';
 import { turnTracker } from './claudeLive.mjs';
 import { prepareIsolation } from './isolation.mjs';
 import { t } from '../../core/i18n/index.mjs';
+import { ownError } from './ownError.mjs';
 
 // Claude Code 자식 프로세스를 띄웁니다(SDK 가 부름). 따로 묶어 띄우고 적어 둡니다(앱이 꺼질 때 함께 끝내고, 강제로 꺼졌으면 다음에 켤 때 정리).
 // stderr 는 버리지 않고 끝의 몇 KB 를 tail 에 남깁니다(실패했을 때 까닭을 기록과 오류 상세에 보임).
@@ -783,7 +785,7 @@ async function withControl(cwd, { sessionId = '', live = null, wait = 20000 } = 
     if (r !== null && r !== undefined) return r;
   }
   const bin = await locate('claude');
-  if (!bin || !cwd) throw new Error(t('agents.claude.notInstalled'));
+  if (!bin || !cwd) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
   const ac = new AbortController();
   async function* idle() { await new Promise((r) => ac.signal.addEventListener('abort', r)); }
   const options = { ...claudeOptions({ mode: 'chat', cwd, system: '', bin, env: childEnv(), sessionId: sessionId || undefined }), abortController: ac, persistSession: false };
@@ -891,7 +893,7 @@ export async function claudeSessionTitle(sessionId, dir) {
  */
 export async function forkClaudeSession(sessionId, { dir = '', upTo = '', title = '' } = {}) {
   const r = await forkSession(sessionId, { ...(dir ? { dir } : {}), ...(upTo ? { upToMessageId: upTo } : {}), ...(title ? { title } : {}) });
-  if (!r?.sessionId) throw new Error(t('agents.claude.forkFailed'));
+  if (!r?.sessionId) throw ownError(t('agents.claude.forkFailed'));
   return r.sessionId;
 }
 
@@ -1185,7 +1187,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     if (msg.type === 'system' && msg.subtype === 'local_command_output' && typeof msg.content === 'string') st.localOutput += (st.localOutput ? '\n\n' : '') + msg.content;
     // 재시도·대화 줄이기·한도 같은 상태: 진행 줄에 잠깐 보이거나 대화 안에 한 줄로 남깁니다(statusLine.mjs).
     const said = claudeStatus(msg, statusSeen);
-    if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) onProgress?.(said.progress);
+    if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) sayText(onProgress, said.progress);
     if (said?.notice && mode === 'chat') feed.notice(said.notice.text, said.notice.tone);
     // 중간 설명은 답 글로, 생각(thinking_delta)은 생각 칸(기본 접힘, 끝나면 "생각함 · N초")으로 보이고 진행 줄에도 알립니다.
     // 서명(signature_delta)·가린 생각(redacted_thinking)은 글이 없어 보이지 않습니다. 보조 AI 의 생각은 내 말풍선에 섞지 않습니다(!sub).
@@ -1202,7 +1204,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     if (msg.type === 'stream_event' && !sub && msg.event?.type === 'content_block_delta') {
       const d = msg.event.delta || {};
       if (d.type === 'text_delta') feed.text(d.text);
-      if (d.type === 'thinking_delta') { feed.thinking(d.thinking); onProgress?.(t('agents.progress.thinking')); }
+      if (d.type === 'thinking_delta') { feed.thinking(d.thinking); sayProgress(onProgress, 'agents.progress.thinking'); }
     }
     if (msg.type === 'assistant') {
       const content = msg.message?.content || [];
@@ -1220,7 +1222,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
         }
       }
       const tool = content.find((c) => c.type === 'tool_use');
-      if (tool) onProgress?.(toolLabel(tool.name));
+      if (tool) sayProgress(onProgress, ...toolKey(tool.name), 'tool');
       for (const c of content.filter((x) => x.type === 'tool_use')) {
         showTool(feed, c.id, c.name, c.input || {}, sub, tasks, parent, { live: true, cwd });
         if (c.name === 'Bash') toolStarts.set(c.id, Date.now());
@@ -1261,7 +1263,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     else if (msg.subtype === 'error_max_turns' && st.lastAssistant) st.finalText = st.lastAssistant; // 조사 횟수 상한에 닿으면 거기까지 쓴 답을 씁니다.
     else if (!foreign) {
       const detail = Array.isArray(msg.errors) && msg.errors.length ? ` ${String(msg.errors[0]).slice(0, 200)}` : '';
-      const err = new Error(t('agents.claude.unfinished', { subtype: msg.subtype, detail }));
+      const err = ownError(t('agents.claude.unfinished', { subtype: msg.subtype, detail }));
       err.noOutput = !st.lastAssistant; // 아무 답도 못 쓰고 끝났는지(기록용). 새 세션으로 다시 하는 것은 세션이 없을 때만입니다(sessionMissing).
       throw err;
     }
@@ -1294,10 +1296,10 @@ export function setClaudeDepsForTest(patch = {}) {
 async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false }) {
   const bin = await claudeDeps.locate('claude');
   // 못 찾았는데 SDK 에 든 실행 파일로 몰래 돌지 않게, 화면 안내(설치가 필요해요)와 동작을 맞춥니다.
-  if (!bin) throw new Error(t('agents.claude.notInstalled'));
+  if (!bin) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
   // 안전 실행(ai/isolation.mjs): 도구 없는 일회용 실행(요약·봇)만 받아요. sandbox-exec·임시 홈 안에서 Claude Code 를 띄우고, 끝나면 임시 홈을 지워요.
   // 준비하지 못하면 격리 없이 돌지 않고 실패해요.
-  if (isolation && mode !== 'summary') throw new Error(t('agents.iso.noToolsOnce'));
+  if (isolation && mode !== 'summary') throw ownError(t('agents.iso.noToolsOnce'));
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
     return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso });
@@ -1381,7 +1383,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
       turn.handle(msg, { skipResult: !!stopping });
       if (msg.type === 'result' && stopping) input?.close();
     }
-    if (stopping) throw new Error('멈췄어요.'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+    if (stopping) throw ownError(t('agents.stoppedDot'), { code: 'stopped' });
   } catch (e) {
     // 실패한 까닭(CLI 와 SDK 판이 맞지 않음, 옵션 거절 등)은 stderr 에만 나오는 일이 많습니다. 끝의 몇 KB 를 오류 상세와 기록에 남깁니다(비밀값은 가림).
     const detail = tailText(tail);
@@ -1464,7 +1466,7 @@ export const ATTACH_QUIET_MS = 5 * 60e3;
  */
 async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = '', system, sessionId, model, aiOptions, askApproval: askApprovalRaw, askUser: askUserRaw, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], keepDirs = null, attachRoot = '', images = [], promptUuid = '', onProgress, onPart, onBackgroundParts, onInit, onSteer, onSession, onElicit: onElicitRaw = null, signal, quietMs = ATTACH_QUIET_MS, onContextCompacted = null }) {
   const bin = await claudeDeps.locate('claude');
-  if (!bin) throw new Error(t('agents.claude.notInstalled'));
+  if (!bin) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
   // 붙인 파일: 그 범위의 첨부 폴더(attachRoot)를 처음부터 늘 함께 엽니다(없으면 만듦). 붙일 때마다 실행 옵션이 바뀌어 세션을 다시 열지 않게.
   const keep = [...(Array.isArray(keepDirs) ? keepDirs : readDirs)];
   if (attachRoot && typeof attachRoot === 'string' && attachRoot.startsWith('/')) {
@@ -1482,7 +1484,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
   } else {
     ({ host, restarted, deferred } = await pool.ensure(scope, { sig: liveSig(base), sessionId: sessionId || '', model: base.model || '', permissionMode: base.permissionMode || '', start: (h) => claudeDeps.query({ prompt: h.chan.messages, options: liveQueryOptions(h, base) }) }));
   }
-  if (signal?.aborted) throw new Error('멈췄어요.'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+  if (signal?.aborted) throw ownError(t('agents.stoppedDot'), { code: 'stopped' });
   const blocked = [];
   const note = (toolName, verdict) => { blocked.push({ tool: toolName, sensitive: !!verdict.sensitive, outside: !!verdict.outside }); };
   let planMode = '';
@@ -1539,7 +1541,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
         // 스스로 시작한 차례를 받는 중에 Claude Code 가 쉬는 상태로 돌아가면(result 없이 끝남) 기다리지 않고 끝냅니다(그 알림을 켠 CLI 일 때만 옴).
         if (attach && msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle') { host.abandonTurn(); return void finish(); }
         try {
-          if (msg.type === 'result' && stopping && !foreign) { turn.handle(msg, { skipResult: true }); finish(new Error('멈췄어요.')); return; } // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+          if (msg.type === 'result' && stopping && !foreign) { turn.handle(msg, { skipResult: true }); finish(ownError(t('agents.stoppedDot'), { code: 'stopped' })); return; }
           turn.handle(msg, { foreign });
           if (msg.type !== 'result') return;
           // 이 요청이 아닌 차례(함께 받아 간 스스로 시작한 차례)의 result: 그 차례가 줄 선 내 말을 접어 처리했다고 돌려줬으면 이 요청도 끝남
@@ -1552,7 +1554,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
           if (!(msg.queued_turn_count > 0)) { grace = setTimeout(() => finish(), STEER_GRACE_MS); grace.unref?.(); }
         } catch (e) { finish(e); }
       },
-      fail(e) { finish(stopping ? new Error('멈췄어요.') : e); }, // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+      fail(e) { finish(stopping ? ownError(t('agents.stoppedDot'), { code: 'stopped' }) : e); },
     };
     onAbort = () => {
       // result 뒤 처리됐다는 말만 기다리는 중이면(Claude Code 는 쉬는 중) 기다림만 끝냅니다(세션은 그대로). 줄 선 이어 넣은 말이 곧 돌지 않게
@@ -1574,7 +1576,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
     if (!attach) {
       const id = promptUuid || randomUUID();
       tracker.add(id);
-      if (!host.push(userMessage(prompt, { uuid: id, blocks: pictures.blocks }))) return void finish(new Error(t('agents.live.closed')));
+      if (!host.push(userMessage(prompt, { uuid: id, blocks: pictures.blocks }))) return void finish(ownError(t('agents.live.closed')));
     }
     // stopTask·background·control 은 세션이 열려 있는 동안 늘 쓸 수 있지만, 일하는 중의 통로로도 알립니다(일하는 중에 보내기와 같은 자리).
     onSteer?.({
@@ -1608,7 +1610,7 @@ export function claudeSideOptions({ cwd, sessionId = '', model = '', aiOptions =
 }
 export async function claudeSide({ cwd, sessionId = '', question, model = '', aiOptions = {}, signal = null } = {}) {
   const bin = await locate('claude');
-  if (!bin) throw new Error(t('agents.claude.notInstalled'));
+  if (!bin) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
   const ac = new AbortController();
   if (signal?.aborted) ac.abort(); else signal?.addEventListener?.('abort', () => ac.abort(), { once: true });
   const tail = { text: '' };
@@ -1623,7 +1625,7 @@ export async function claudeSide({ cwd, sessionId = '', question, model = '', ai
       if (msg.type === 'result') text = msg.subtype === 'success' ? (msg.result || last) : last;
     }
   } catch (e) {
-    if (ac.signal.aborted) throw new Error('멈췄어요.'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
+    if (ac.signal.aborted) throw ownError(t('agents.stoppedDot'), { code: 'stopped' });
     const detail = tailText(tail);
     if (detail && e && typeof e === 'object' && !e.detail) e.detail = detail;
     throw e;
@@ -1637,7 +1639,7 @@ export async function claudeSide({ cwd, sessionId = '', question, model = '', ai
  */
 export function showHookEvent(feed, msg, onProgress) {
   if (msg?.type !== 'system' || !['hook_started', 'hook_response'].includes(msg.subtype) || !msg.hook_id || !String(msg.hook_name || '').trim()) return false;
-  if (msg.subtype === 'hook_started') { onProgress?.(t('agents.progress.hook')); return true; }
+  if (msg.subtype === 'hook_started') { sayProgress(onProgress, 'agents.progress.hook'); return true; }
   if (msg.outcome === 'success' || msg.outcome === 'cancelled') return true;
   const id = `hook:${msg.hook_id}`;
   feed.tool(id, { tool: 'hook', label: t('agents.look.hook'), target: [msg.hook_event, msg.hook_name].filter(Boolean).join(' · '), group: 'hook' });
@@ -1769,12 +1771,17 @@ export function toolStep(name, input = {}) {
   return [name, '', 'other'];
 }
 
+// 도구 이름 → [사전 키, 값]. 진행 줄 info 와 toolLabel 이 같이 씁니다.
+export function toolKey(name) {
+  if (['Read', 'NotebookRead'].includes(name)) return ['agents.progress.readFiles', {}];
+  if (['Grep', 'Glob', 'LS', 'ToolSearch'].includes(name)) return ['agents.progress.searchCode', {}];
+  if (name === 'Bash') return ['agents.progress.runCommand', {}];
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return ['agents.progress.editFiles', {}];
+  if (name.startsWith('mcp__')) return ['agents.progress.mcpTool', { server: name.split('__')[1] }];
+  if (['WebSearch', 'WebFetch'].includes(name)) return ['agents.progress.webSearch', {}];
+  return ['agents.progress.usingTool', { name }];
+}
 export function toolLabel(name) {
-  if (['Read', 'NotebookRead'].includes(name)) return t('agents.progress.readFiles');
-  if (['Grep', 'Glob', 'LS', 'ToolSearch'].includes(name)) return t('agents.progress.searchCode');
-  if (name === 'Bash') return t('agents.progress.runCommand');
-  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return t('agents.progress.editFiles');
-  if (name.startsWith('mcp__')) return t('agents.progress.mcpTool', { server: name.split('__')[1] });
-  if (['WebSearch', 'WebFetch'].includes(name)) return t('agents.progress.webSearch');
-  return t('agents.progress.usingTool', { name });
+  const [key, params] = toolKey(name);
+  return t(key, params);
 }
