@@ -882,12 +882,12 @@ const History = memo(function History({ entries, flags, api, channel, folder, wo
 });
 
 // 줄 서 있는 내 요청 한 건: 내 말처럼 보이고, 앞의 작업이 끝나면 보낸다는 안내와 [취소](멈춘 뒤에는 [보내기]도)
-function QueuedRequest({ q, running, onAction }) {
+function QueuedRequest({ q, why, onAction }) {
   const { t } = useT();
   return (
     <div className="ai-queued">
       <div className="ai-me queued selectable">{q.text || (q.files.length ? t('ai.chat.queuedFiles', { n: q.files.length }) : q.quotes ? t('ai.chat.queuedQuotes', { n: q.quotes }) : '')}{q.text && q.quotes ? ` · ${t('ai.chat.queuedQuotes', { n: q.quotes })}` : ''}</div>
-      <div className="ai-queue-note"><Icon.Clock size={14} /><span>{queueNote(q, running)}{q.via === 'desk' ? ` · ${deskSent()}` : ''}</span>
+      <div className="ai-queue-note"><Icon.Clock size={14} /><span>{queueNote(q, why)}{q.via === 'desk' ? ` · ${deskSent()}` : ''}</span>
         {q.held && <BusyButton className="btn sm" onClick={() => onAction(q, 'send')}>{t('ai.ask.send')}</BusyButton>}
         <BusyButton className="btn sm text" onClick={() => onAction(q, 'cancel')}>{t('common.cancel')}</BusyButton>
       </div>
@@ -1056,7 +1056,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }, [working, nextRequest, scopeKey]);
   const approvalMap = useMemo(() => new Map(approvals.map((a) => [a.id, a])), [approvals]);
   const orphanApprovals = approvals.filter((a) => !live.parts.some((p) => p.kind === 'approval' && p.approvalId === a.id))
-    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
+    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, ...(a.form ? { form: true, server: a.server || '' } : {}), summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -1636,7 +1636,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip>
               </div>
             )}
-            {queued.map((q) => <QueuedRequest key={q.id} q={q} running={activity?.label} onAction={queueAction} />)}
+            {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
           </div>
           </AgentFiles>
           </FindQuery.Provider>

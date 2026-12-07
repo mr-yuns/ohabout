@@ -256,18 +256,45 @@ export function groupBots(bots = [], askCount = () => 0, query = '') {
 
 // ---------- 진행 카드(채널의 봇 글, 설계안 7.6)
 
+// 번역 칸(notes.svc.card.*)이 있는 카드: 본문을 읽지 않고 params 로 보는 사람 언어의 카드를 만들어요.
+const CARD_KEY = 'notes.svc.card.';
+function cardFromL10n(l10n) {
+  const kind = l10n.key.slice(CARD_KEY.length);
+  const p = l10n.params || {};
+  const step = (v) => t('notes.svc.step', { step: v });
+  const out = { state: 'plain', step: '', steps: [], text: '', chips: [], error: '' };
+  if (kind === 'running') return { ...out, state: 'running', step: step(p.step || '@prepare'), steps: [p.s1, p.s2, p.s3].filter(Boolean).map(step) };
+  if (kind === 'needsOwner') return { ...out, state: 'needs_owner', step: p.wait ? t('notes.svc.wait', { wait: p.wait }) : '' };
+  if (kind === 'failed') return { ...out, state: 'failed', error: failText(p.code) };
+  if (kind === 'cancelled' || kind === 'requeued') return { ...out, state: kind };
+  if (kind !== 'done') return null;
+  const chips = [
+    p.pr ? { kind: 'pr', label: `PR #${p.pr}`, url: String(p.url || '') } : p.branch ? { kind: 'branch', label: t('notes.svc.branchChip', { branch: p.branch }) } : null,
+    p.files ? { kind: 'plain', label: t('notes.svc.filesChip', { n: p.files }) } : null,
+    p.ms ? { kind: 'plain', label: t('notes.svc.took', { ms: p.ms }) } : null,
+  ].filter(Boolean);
+  // 결과 글(봇의 답 또는 '@이름' 결과 + 덧붙임)과 덧붙임 글(작업 폴더 메모 + 원본 답 한 줄)은 카드 글과 같은 사전 함수로 그려요.
+  const note = t('notes.svc.note', p);
+  return { ...out, state: 'done', text: [t('notes.svc.runText', p) || t('notes.svc.done'), note ? `(${note})` : ''].filter(Boolean).join('\n\n'), chips };
+}
+
 /**
- * 봇 글 본문과 실행 상태(svc.run)로 카드 모양을 정해요. 본문은 Mac 실행기(serviceBots/post.mjs cardText)가 쓴 글이에요.
+ * 봇 글 본문과 실행 상태(svc.run)로 카드 모양을 정해요. 본문은 Mac 실행기(serviceBots/post.mjs cardNote)가 쓴 글이에요.
+ * l10n: 푼 메시지의 번역 칸(있으면 본문 대신 그 키·params 로 읽어요. 옛 카드·옛 앱이 쓴 카드는 본문의 한국어 표지로 읽어요).
  * → { state: 'waiting'|'running'|'needs_owner'|'done'|'failed'|'cancelled'|'requeued'|'plain', step, steps, text, chips, error }
+ *   chips 는 본문에서 읽은 글자(chipOf 로 나눔) 또는 { kind, label, url? }
  */
-export function cardOf(body, run = null) {
+export function cardOf(body, run = null, l10n = null) {
   const text = String(body || '');
   const lines = text.split('\n');
   const head = lines[0] || '';
-  const out = { state: 'plain', step: '', steps: [], text, chips: [], error: '' };
-  // 카드 글은 실행 Mac 이 쓴 방 메시지 본문(한국어)이라 그 글을 읽는 표지도 한국어 그대로예요.
-  // hangul-ok-start: phase 3 (방 본문을 읽는 표지)
-  if (head.startsWith('⏳ 일하는 중')) {
+  const keyed = typeof l10n?.key === 'string' && l10n.key.startsWith(CARD_KEY) ? cardFromL10n(l10n) : null;
+  const out = keyed || { state: 'plain', step: '', steps: [], text, chips: [], error: '' };
+  if (keyed) {
+    if (keyed.state === 'done' && !run) out.state = 'plain';
+  // 번역 칸이 없는 카드(옛 Mac 이 쓴 카드)는 방 메시지 본문(한국어)을 읽어요. 그래서 그 글을 읽는 표지도 한국어 그대로예요.
+  // hangul-ok-start: legacy card bodies written before l10n
+  } else if (head.startsWith('⏳ 일하는 중')) {
     out.state = 'running';
     out.step = head.replace(/^⏳ 일하는 중\s*·?\s*/, '');
     out.steps = lines.slice(1).map((l) => l.replace(/^·\s*/, '').trim()).filter(Boolean);
@@ -304,11 +331,12 @@ export function cardOf(body, run = null) {
   }
   return out;
 }
-/** 끝 카드 칩 하나: "PR #128 https://…" → { kind:'pr', label:'PR #128', url } */
+/** 끝 카드 칩 하나: "PR #128 https://…" → { kind:'pr', label:'PR #128', url }(번역 칸에서 만든 칩은 이미 모양이 있어 그대로) */
 export function chipOf(c) {
+  if (c && typeof c === 'object') return c;
   const pr = /^PR #(\d+)\s+(https?:\/\/\S+)$/.exec(c);
   if (pr) return { kind: 'pr', label: `PR #${pr[1]}`, url: pr[2] };
-  if (/^브랜치 /.test(c)) return { kind: 'branch', label: c }; // hangul-ok: phase 3 (방 본문 칩을 읽는 표지)
+  if (/^브랜치 /.test(c)) return { kind: 'branch', label: c }; // hangul-ok: legacy card bodies written before l10n
   return { kind: 'plain', label: c };
 }
 

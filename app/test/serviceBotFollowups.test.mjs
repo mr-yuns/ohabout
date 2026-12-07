@@ -11,6 +11,7 @@ import { approvalContext } from '../src/lib/flow.js';
 import { setupCard, svcMentionsOf } from '../src/lib/serviceBots.js';
 import { josa } from '../core/roomTerms.mjs';
 import { readKoSource } from './koSource.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 // 승인 창(JSX)은 esbuild 로 묶어 가져와요(agentLinks.test.mjs 와 같은 방식).
 const tmp = mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-svcf-'));
@@ -35,8 +36,9 @@ test('PC 작업 확인 창: 봇이 쓴 마크다운을 코드 덩이가 아니�
   // 창은 prose 면 계획 승인과 같은 글 상자(ai-plan-body)에 Markdown 으로
   const src = read('src/dialogs/ApprovalDialog.jsx');
   assert.match(src, /prose \? <div className="ai-plan-body selectable"><Markdown conversation text=\{detail\}/);
-  // 실행기는 구분 줄을 마크다운 굵은 글로 써요(글로 그려도 읽히게)
-  assert.match(read('electron/serviceBots/runner.mjs'), /'\*\*봇이 지금까지 쓴 답\*\*'/);
+  // 실행기는 구분 줄을 마크다운 굵은 글로 써요(글로 그려도 읽히게). 글은 사전(notes.local.svc.pcWorkDetail)에 있어요.
+  assert.match(read('electron/serviceBots/runner.mjs'), /detail: '\{plan\}\\n\\n\*\*봇이 지금까지 쓴 답\*\*/);
+  assert.match(t('notes.local.svc.pcWorkDetail', { plan: '테스트를 고쳐요', text: '- **한 일:** 실패 원인 찾음' }), /^테스트를 고쳐요\n\n\*\*봇이 지금까지 쓴 답\*\*\n\n- \*\*한 일:\*\*/);
 });
 
 test('조사: 봇 이름 받침에 맞춰 이/가·을/를·은/는(“이(가)” 같은 겹친 조사를 쓰지 않음)', () => {

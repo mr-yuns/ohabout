@@ -19,7 +19,7 @@ import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, seal
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { thisRoom } from '../core/roomTerms.mjs';
-import { getLocale, setLocale } from '../core/i18n/index.mjs';
+import { getLocale, koT, setLocale } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
@@ -585,11 +585,13 @@ export class RemoteAi {
     const parts = 1 + Math.ceil(text.length / RUN_LOG_PART);
     if (part >= parts) throw refuse('bad_request', '기록 쪽 번호가 맞지 않아요.');
     if (part > 0) return { text: text.slice((part - 1) * RUN_LOG_PART, part * RUN_LOG_PART), part, parts };
-    const steps = (Array.isArray(log.steps) ? log.steps : []).slice(0, RUN_LOG_STEPS).map((s) => str(String(s ?? ''), 300));
+    // 걸음은 '@이름' 코드로 남아요(serviceBots/runner.mjs). 새 폰은 stepCodes 를 보는 사람 언어로 그리고, 옛 폰은 steps 를 그대로 보여 줘서 steps 는 예전처럼 한국어 글이에요.
+    const stepCodes = (Array.isArray(log.steps) ? log.steps : []).slice(0, RUN_LOG_STEPS).map((s) => str(String(s ?? ''), 300));
+    const steps = stepCodes.map((step) => str(koT('notes.svc.step', { step }), 300));
     return {
       log: {
         runId: a.runId, botId: a.botId, kind: str(log.kind, 20), mode: str(log.mode, 20), platform: str(log.platform, 40), result: str(log.result, 20),
-        startedAt: str(log.startedAt, 40) || null, endedAt: str(log.endedAt, 40) || null, steps, ...(log.steps?.length > RUN_LOG_STEPS ? { stepsCut: log.steps.length - RUN_LOG_STEPS } : {}),
+        startedAt: str(log.startedAt, 40) || null, endedAt: str(log.endedAt, 40) || null, steps, stepCodes, ...(log.steps?.length > RUN_LOG_STEPS ? { stepsCut: log.steps.length - RUN_LOG_STEPS } : {}),
         error: str(log.error, 300), note: str(log.note, 2000), branch: str(log.branch, 200),
         ...(log.pr && typeof log.pr === 'object' ? { pr: { url: str(log.pr.url, 500), number: Number(log.pr.number) || 0 } } : {}),
         textLength: text.length, ...(full.length > text.length ? { cut: true } : {}),

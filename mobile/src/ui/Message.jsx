@@ -292,7 +292,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   );
   const kind = KIND[m.kind];
   const files = m.meta?.files || [];
-  const fileOnly = files.length && (m.body === files[0].name || /^파일 \d+개$/.test(m.body)); // hangul-ok: phase 3.3 (legacy file-only body parser)
+  const fileOnly = files.length && (m.body === files[0].name || m.l10n?.key === 'notes.files.count' || /^파일 \d+개$/.test(m.body)); // hangul-ok: legacy file-only bodies written before l10n
   const shown = messageText(m, t); // 본문은 보는 사람 언어로(번역 칸, core/l10n.mjs). 저장된 body 는 한국어 그대로
   const target = m.kind === 'question' && (m.targetName || (m.meta?.targets || []).map((t) => t.name).join(', '));
   const person = people?.get(m.authorId);

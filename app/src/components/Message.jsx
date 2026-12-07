@@ -779,7 +779,7 @@ function ThreadLink({ m, ctx }) {
  */
 function SvcRunCard({ m, run, ctx, names, me }) {
   const { t } = useT();
-  const card = cardOf(m.body, run);
+  const card = cardOf(m.body, run, m.l10n);
   const owner = m.authorId === ctx.user?.id;
   const ask = owner ? (ctx.svc?.asks || []).find((a) => a.runId === m.meta.svcBot.run) : null;
   const [busy, setBusy] = useState(false);
@@ -1244,7 +1244,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   // 내 AI가 끝낸 할 일을 알리는 글(「제목」 할 일을 끝냈어요. + 요약): 첫 줄을 도드라지게 그립니다.
   const completedTaskId = m.meta?.completedTaskId;
   const showResult = m.kind === 'ai_note' && m.authorIsAi && !m.deleted && !m.locked && ctx.resultTaskIds?.has(completedTaskId);
-  const flowDone = m.kind === 'ai_note' && m.authorIsAi && !m.deleted ? flowDoneNote(m.body) : null;
+  const flowDone = m.kind === 'ai_note' && m.authorIsAi && !m.deleted ? flowDoneNote(m.body, m.l10n) : null;
 
   const reply = !ctx.inThread && isChannelReply(m);
   // 채널·DM 본문에서 내가 쓴 글은 묶음째 오른쪽에 둡니다. 글자 정렬은 그대로 왼쪽이에요. 내 봇이 쓴 글(asAi, 넘기기 카드 포함)은 내 글이 아니라 봇 글이라 왼쪽에 두고(시안 chat.room), 스레드 창과 AI 답변 초안도 왼쪽이에요.
@@ -1264,7 +1264,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const nest = nestLevel > 0;
   const replyCard = reply && !nest;
   // 글 없이 파일만 보낸 경우에는 자동으로 붙은 파일 이름 글을 숨깁니다.
-  const bodyShown = !(m.meta?.files?.length && (m.body === m.meta.files[0].name || /^파일 \d+개$/.test(m.body))) && (!flowDone || flowDone.summary); // hangul-ok: phase 3.3 (reads the Korean file-only body)
+  // 파일만 보낸 메시지(본문이 파일 이름이거나 "파일 N개")는 본문을 따로 보이지 않아요. 옛 메시지는 한국어 본문으로 알아봐요.
+  const bodyShown = !(m.meta?.files?.length && (m.body === m.meta.files[0].name || m.l10n?.key === 'notes.files.count' || /^파일 \d+개$/.test(m.body))) && (!flowDone || flowDone.summary); // hangul-ok: legacy file-only bodies written before l10n
   // 오른쪽 내 글의 보낸 시각(보내는 중이면 시계). 본문이 있으면 말풍선 옆에, 없으면 글 왼쪽 아래(gutter)에 둡니다.
   // 들여 쓰지 않는 답장의 원문. 오른쪽 글은 말풍선 안 맨 위에(메신저처럼 한 덩어리로), 왼쪽 글은 본문 위에 한 줄로 둡니다.
   const replyQuote = !nest && m.kind !== 'ai_draft' && !historicalAnswer && m.meta?.replyTo

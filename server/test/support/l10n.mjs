@@ -25,9 +25,11 @@ import { gameLine } from './games/index.mjs';
  * 번역 칸으로 받을 수 있는 키의 영역(앞부분). 메시지 글 틀만 두고, 3.3(봇·AI·흐름 메모)·4.3(웹훅 카드)이 자기 영역을 여기에 더해요.
  * 이 영역의 사전 함수는 수 값으로 되풀이하거나 크기를 정하지 않아야 해요(app/test/l10n.test.mjs 가 확인).
  */
-export const L10N_KEY_PREFIXES = Object.freeze(['games.']);
+export const L10N_KEY_PREFIXES = Object.freeze(['games.', 'notes.']);
 export const L10N_KEY_MAX = 80;
-export const L10N_PARAMS_MAX = 4096; // params 를 JSON 으로 적은 크기(바이트)
+// params 를 JSON 으로 적은 크기(바이트). 봇 결과 카드·할 일 완료 글은 본문 전체를 params 에 싣으므로, 본문 상한(content.mjs COMPLETION_BODY_MAX
+// 20,264자, 서비스 봇 CARD_TEXT_MAX 12,000자)을 UTF-8(한글 3바이트)로 적은 크기를 덮어요. 잠근 글 전체의 상한(SEALED_MAX)은 content.mjs 가 따로 지켜요.
+export const L10N_PARAMS_MAX = 64 * 1024;
 const KEY_RE = /^[a-z][\w.]*$/;
 const PARAM_RE = /^[A-Za-z_]\w{0,39}$/;
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
@@ -45,7 +47,7 @@ export function withL10n(text, key, params = {}) {
  * 믿을 수 있는 번역 칸만 남겨요(다른 기기가 잠근 값이라 모양을 다시 봐요). → { key, params } 또는 null
  * key: 80자 이하, 소문자로 시작하는 점 이름(/^[a-z][\w.]*$/), L10N_KEY_PREFIXES 의 영역 안.
  * params: 평범한 객체(물려받은 모양·함수 없음), 이름은 낱말 글자, 값은 글자·유한한 수·참거짓만(겹친 객체·배열은 아직 부르는 곳이 없어 받지 않음),
- * JSON 으로 4KB 이하. 하나라도 어긋나면 칸 전체를 버려요(자리표시자가 빈 채로 그려지지 않게).
+ * JSON 으로 64KB 이하. 하나라도 어긋나면 칸 전체를 버려요(자리표시자가 빈 채로 그려지지 않게).
  */
 export function cleanL10n(v) {
   if (!isPlain(v)) return null;

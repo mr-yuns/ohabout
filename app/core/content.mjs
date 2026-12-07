@@ -569,6 +569,16 @@ export class Content {
     return e2ee.encryptText(key, typeof value === 'string' ? value : JSON.stringify(value), { roomId, kind, keyVersion });
   }
 
+  // 번역 칸(l10n)은 본문을 params 에 한 번 더 싣기도 해요(결과 카드·할 일 완료). 잠근 크기가 서버 상한(SEALED_MAX)을 넘으면 칸만 떼고 다시 잠가요
+  // (글은 그대로 올라가고, 받는 쪽은 옛 글처럼 본문을 읽어요. 한글 본문이 대략 12,000자를 넘을 때).
+  #sealFitting(current, roomId, kind, value) {
+    const body = this.#sealWith(current, roomId, kind, value);
+    if (body.length <= SEALED_MAX || !value.l10n) return body;
+    const rest = { ...value };
+    delete rest.l10n;
+    return this.#sealWith(current, roomId, kind, rest);
+  }
+
   #text(value, limit = TEXT_MAX) {
     const text = String(value ?? '').trim();
     if (text.length > limit) throw refuse('too_long', 'core.content.tooLong', { limit, size: text.length });
@@ -637,15 +647,16 @@ export class Content {
       if (!f || f.roomId !== roomId) throw refuse('bad_file', 'errors.bad_file');
       return { id, name: f.name, mime: f.mime, size: f.size, key: e2ee.toBase64url(f.key) };
     });
-    // 글 없이 파일만 보내면 파일 이름을 본문으로 둡니다.
-    const content = { text: text || (files.length ? (files.length === 1 ? files[0].name : `파일 ${files.length}개`) : '') }; // hangul-ok: 잠가 올리는 저장 값의 기본 이름(wire)
+    // 글 없이 파일만 보내면 파일 이름을 본문으로 둡니다(둘 이상이면 "파일 N개", 보는 사람 언어로 그리게 번역 칸을 함께 잠가요).
+    const fileCount = !text && files.length > 1 ? { key: 'notes.files.count', params: { n: files.length } } : null;
+    const content = { text: text || (files.length ? (fileCount ? koT(fileCount.key, fileCount.params) : files[0].name) : '') };
     if (!content.text) throw refuse('empty', 'errors.empty');
     if (files.length) content.files = files;
     if (poll) content.poll = poll;
     if (ladder) content.ladder = ladder;
     if (game) content.game = gameContent(game);
     // 번역 칸(l10n.mjs): 본문 글자가 그 글인 메시지에만(투표·사다리·게임은 본문을 앱이 만듦). 모양이 맞지 않으면 버려요(text 는 그대로 가요).
-    const l10n = poll || ladder || game ? null : cleanL10n(b.l10n);
+    const l10n = poll || ladder || game ? null : fileCount || cleanL10n(b.l10n);
     if (l10n) content.l10n = l10n;
     const given = b.meta && typeof b.meta === 'object' && !Array.isArray(b.meta) ? b.meta : null;
     if (kind === 'ai_draft') {
@@ -700,7 +711,7 @@ export class Content {
       ...(hasBasisRev ? { expectedQuestionRev: b.expectedQuestionRev } : {}),
       ...(content.aiMentionReplyTo ? { aiMentionDevice: b.aiMentionDevice, aiMentionRevision: b.aiMentionRevision } : {}),
       ...(kind === 'ai_draft' && b.onlyIfUnanswered === true ? { onlyIfUnanswered: true } : {}),
-      body: this.#sealWith(current, roomId, KIND.message(kind), { by, mid: newMid(), rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
+      body: this.#sealFitting(current, roomId, KIND.message(kind), { by, mid: newMid(), rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
     };
     if (quoted && out.body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     if (pledge) this.seedPledges.set(out, { seedHash: pledge.seedHash, salt: game.salt });
@@ -753,7 +764,7 @@ export class Content {
     delete next.l10n;
     const editL10n = cleanL10n(b.l10n);
     if (editL10n) next.l10n = editL10n;
-    const body = this.#sealWith(current, roomId, KIND.message(kind), next);
+    const body = this.#sealFitting(current, roomId, KIND.message(kind), next);
     if (tail && body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLongEdit');
     // 전체 언급(@ALL)을 넣거나 뺐으면 앱이 판단한 값을 그대로 넘겨 서버가 표시와 알림을 맞춥니다.
     return {
@@ -925,7 +936,7 @@ export class Content {
       waitReason: '',
       expectedRevision: b.task.expectedRevision,
     }, { reseal: true, completionResult: clean(b.task.note, TASK_NOTE_MAX) });
-    const message = await this.#sealMessage(roomId, { kind: 'ai_note', asAi: true, body: b.message.body, meta: { shared: true } }, COMPLETION_BODY_MAX);
+    const message = await this.#sealMessage(roomId, { kind: 'ai_note', asAi: true, body: b.message.body, l10n: b.message.l10n, meta: { shared: true } }, COMPLETION_BODY_MAX);
     return {
       clientId: b.clientId, task, ...(b.answerGuard ? {answerGuard:b.answerGuard} : {}),
       message: { body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}) },
@@ -1354,7 +1365,8 @@ export class Content {
   #titled(item) {
     const { body, keyVersion, ...out } = item;
     const m = this.openMessage({ id: item.messageId ?? item.id, roomId: item.roomId, kind: item.kind, authorId: item.authorId, keyVersion, body, meta: {} });
-    return { ...out, title: item.kind === 'decision_request' ? m.meta.title || '' : firstLine(m.body, 80), ...(m.locked ? { locked: m.locked } : {}) };
+    // 번역 칸이 있는 글(앱이 올린 메모)은 화면이 보는 사람 언어로 첫 줄을 다시 그리게 칸을 함께 넘겨요(MyTurnDialog).
+    return { ...out, title: item.kind === 'decision_request' ? m.meta.title || '' : firstLine(m.body, 80), ...(m.l10n && item.kind !== 'decision_request' ? { l10n: m.l10n } : {}), ...(m.locked ? { locked: m.locked } : {}) };
   }
 
   /** 방 서버 응답에 든 잠긴 내용을 풉니다. 모양을 모르는 응답은 그대로 돌려줍니다. */

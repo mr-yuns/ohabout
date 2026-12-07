@@ -9,7 +9,9 @@ import {
 import { cleanSetup, setupDone, setupRules, setupsOf, takeSetups } from '../core/serviceBotSetup.mjs';
 import { cleanSchedule } from '../core/serviceBotSchedule.mjs';
 import { EVENTS } from '../core/hookPresets/events.mjs';
-import { cardText, chips } from '../electron/serviceBots/post.mjs';
+import { cardNote, cardText, chips } from '../electron/serviceBots/post.mjs';
+import { l10nMatches, renderL10n } from '../core/l10n.mjs';
+import { setLocale, t } from '../core/i18n/index.mjs';
 import { failText } from '../core/serviceBotText.mjs';
 
 const NOW = Date.parse('2026-12-02T09:00:00+09:00');
@@ -67,7 +69,7 @@ test('진행 카드: 실행기가 쓴 본문(cardText)을 상태·단계·칩으
   assert.deepEqual([running.state, running.step, running.steps], ['running', '테스트 돌리는 중', ['로그 읽기', '원인 찾기']]);
   assert.equal(cardOf(cardText({ state: 'running', step: 'x' }), { state: 'needs_owner' }).state, 'needs_owner');
   assert.equal(cardOf(cardText({ state: 'needs_owner', waitFor: 'Bash' })).step, 'Bash');
-  const done = cardOf(cardText({ state: 'done', result: '원인을 찾았어요.\n- 카드 만료', chipLine: chips({ pr: { number: 131, url: 'https://github.com/o/r/pull/131' }, files: 2, ms: 360000 }) }), { state: 'done' });
+  const done = cardOf(cardText({ state: 'done', result: '원인을 찾았어요.\n- 카드 만료', chips: { pr: { number: 131, url: 'https://github.com/o/r/pull/131' }, files: 2, ms: 360000 } }), { state: 'done' });
   assert.equal(done.state, 'done');
   assert.equal(done.text, '원인을 찾았어요.\n- 카드 만료');
   assert.deepEqual(done.chips.map(chipOf), [{ kind: 'pr', label: 'PR #131', url: 'https://github.com/o/r/pull/131' }, { kind: 'plain', label: '파일 2개 바뀜' }, { kind: 'plain', label: '6분' }]);
@@ -75,6 +77,48 @@ test('진행 카드: 실행기가 쓴 본문(cardText)을 상태·단계·칩으
   assert.equal(cardOf(cardText({ state: 'cancelled' })).state, 'cancelled');
   assert.equal(cardOf(cardText({ state: 'requeued' }), { state: 'waiting_mac' }).state, 'waiting');
   assert.equal(cardOf('그대로 올린 글', null).state, 'plain');
+  assert.equal(chips({ pr: { number: 131, url: 'https://github.com/o/r/pull/131' }, files: 2, ms: 360000 }), 'PR #131 https://github.com/o/r/pull/131 · 파일 2개 바뀜 · 6분');
+});
+
+test('진행 카드: 번역 칸(notes.svc.card.*)으로 보는 사람 언어의 카드를 그리고, ko 글은 옛 카드와 같아요', () => {
+  const run = (c) => cardNote(c);
+  const cases = {
+    running: run({ state: 'running', step: '@work', steps: ['@readChat', '로그 읽기', '@more:2:5'] }),
+    needs: run({ state: 'needs_owner', waitFor: '@push' }),
+    done: run({ state: 'done', result: '원인을 찾았어요.', note: 'owner/api#1에 답했어요.', chips: { pr: { number: 131, url: 'https://github.com/o/r/pull/131' }, files: 1, ms: 3_900_000 } }),
+    failed: run({ state: 'failed', error: 'secret_withheld' }),
+    cancelled: run({ state: 'cancelled' }),
+    requeued: run({ state: 'requeued' }),
+  };
+  // ko 글(text)은 옛 cardText 가 쓰던 글자 그대로
+  assert.equal(cases.running.text, '⏳ 일하는 중 · 일하는 중\n· 앞 대화를 읽는 중\n· 로그 읽기\n· 앞 메시지를 더 읽는 중 (2/5)');
+  assert.equal(cases.needs.text, '🟠 주인의 확인을 기다려요 · push·PR 만들기');
+  assert.equal(cases.done.text, '원인을 찾았어요.\n\n(owner/api#1에 답했어요.)\n\n— PR #131 https://github.com/o/r/pull/131 · 파일 1개 바뀜 · 1시간 5분');
+  assert.equal(cases.failed.text, `❌ 실행하지 못했어요: ${failText('secret_withheld')}`);
+  for (const n of Object.values(cases)) assert.ok(l10nMatches(n.l10n, n.text), n.l10n.key);
+  // 한국어로 볼 때: 번역 칸으로 그린 카드 = 옛 본문으로 읽은 카드
+  const r = { state: 'running' };
+  assert.deepEqual(cardOf(cases.running.text, r, cases.running.l10n), cardOf(cases.running.text, r));
+  assert.deepEqual(cardOf(cases.needs.text, null, cases.needs.l10n).step, 'push·PR 만들기');
+  const koDone = cardOf(cases.done.text, { state: 'done' }, cases.done.l10n);
+  assert.equal(koDone.text, '원인을 찾았어요.\n\n(owner/api#1에 답했어요.)');
+  assert.deepEqual(koDone.chips.map(chipOf).map((c) => c.label), ['PR #131', '파일 1개 바뀜', '1시간 5분']);
+  // 영어로 볼 때: 같은 한국어 글이 번역 칸으로 영어 카드가 돼요(봇이 쓴 결과·덧붙임은 그대로)
+  setLocale('en');
+  try {
+    const en = cardOf(cases.running.text, r, cases.running.l10n);
+    assert.deepEqual([en.state, en.step, en.steps], ['running', 'Working', ['Reading the earlier conversation', '로그 읽기', 'Reading earlier messages (2/5)']]);
+    assert.equal(cardOf(cases.needs.text, null, cases.needs.l10n).step, 'Push and create PR');
+    const d = cardOf(cases.done.text, { state: 'done' }, cases.done.l10n);
+    assert.equal(d.text, '원인을 찾았어요.\n\n(owner/api#1에 답했어요.)');
+    assert.deepEqual(d.chips.map(chipOf).map((c) => c.label), ['PR #131', '1 file changed', '1 hr 5 min']);
+    assert.equal(cardOf(cases.failed.text, null, cases.failed.l10n).error, t('bots.fail.secret_withheld'));
+    assert.equal(cardOf(cases.cancelled.text, null, cases.cancelled.l10n).state, 'cancelled');
+    assert.equal(cardOf(cases.requeued.text, { state: 'waiting_mac' }, cases.requeued.l10n).state, 'waiting');
+    // 번역 칸 없는 옛 카드는 영어 화면에서도 한국어 표지로 읽어요
+    assert.equal(cardOf(cases.running.text, r).step, '일하는 중');
+    assert.equal(renderL10n({ text: cases.done.text, l10n: cases.done.l10n }, t).split('\n').at(-1), '— PR #131 https://github.com/o/r/pull/131 · 1 file changed · 1 hr 5 min');
+  } finally { setLocale('ko'); }
 });
 
 test('멘션: 후보는 이름·핸들로, 부를 수 없는 봇은 "○○님만", 보낼 때 막고 긴 이름부터 맞춤', () => {

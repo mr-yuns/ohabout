@@ -7,6 +7,7 @@ import { GithubWaiting, useGithubBot } from './ServiceBotGithub.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { AutoRunDetail, useSuggestions } from './ServiceBotAuto.jsx';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
+import { runLogSteps } from '../../core/serviceBotText.mjs';
 import { useT } from '../lib/i18n.jsx';
 
 // 봇 자세히의 홈 탭(서비스 봇 설계안 7.3.1): 위에서 아래로 내 확인 필요 → 진행 중 → 기다리는 중 → 트리거 + 맨 아래 최근 끝난 실행.
@@ -250,7 +251,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                   {r.roomId && r.summary?.resultMessageId && <button type="button" className="link-btn" onClick={() => onOpenRoom(r.roomId, r.summary.resultMessageId)}>{t('bots.homeTab.viewPosted')} <Icon.Out size={12} /></button>}
                   {r.summary?.text ? <p>{r.summary.text}</p> : <p className="svc-mut">{t('bots.homeTab.noSummary')}</p>}
                   {['lookaround', 'upkeep'].includes(r.kind) && <AutoRunDetail bot={bot} svc={svc} r={r} onToast={onToast} />}
-                  {runLog?.steps?.length > 0 && <ol>{runLog.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>}
+                  {runLog?.steps?.length > 0 && <ol>{runLogSteps(runLog.steps, t).map((st, i) => <li key={i}>{st}</li>)}</ol>}
                   {runLog === null && bot.thisMac !== false && <small className="svc-mut">{t('bots.homeTab.noLog')}</small>}
                   {bot.thisMac === false && <small className="svc-mut">{t('bots.homeTab.logHost')}</small>}
                 </div>

@@ -18,7 +18,7 @@ import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
-import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolName } from '../dialogs/ApprovalDialog.jsx';
+import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 
 // 답 글: 바뀐 글만 다시 해석합니다.
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
@@ -340,7 +340,7 @@ function ApprovalCard({ p, req, onToast }) {
     return (
       <div className="ai-approval">
         <div className="ai-approval-head"><Icon.Shield size={16} /><b>{APPROVAL_STATE.pending}</b></div>
-        <p className="ai-approval-sum">{toolName(p.tool)}{p.summary ? ` · ${p.summary}` : ''}</p>
+        <p className="ai-approval-sum">{toolLabel(p)}{p.summary ? ` · ${p.summary}` : ''}</p>
         <p className="hint">{sentenceLines(t('ai.parts.approveInMain'))}</p>
       </div>
     );
@@ -377,7 +377,7 @@ function ApprovalCard({ p, req, onToast }) {
   return (
     <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={title}>
       <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b></div>
-      <p className="ai-approval-sum">{toolName(req.tool)}{req.summary ? ` · ${req.summary}` : ''}</p>
+      <p className="ai-approval-sum">{toolLabel(req)}{req.summary ? ` · ${req.summary}` : ''}</p>
       {asked && <p className="approval-reason warn">{sentenceLines(warn)}</p>}
       {/* 묻는 까닭(보호 파일에 닿을 수 있어 앱이 물을 때, Codex 가 알려 준 까닭 등). 승인 창(ApprovalDialog)과 같은 글 */}
       {req.reason && <p className="approval-reason">{sentenceLines(req.reason)}</p>}
@@ -494,7 +494,7 @@ function ApprovalPart({ p, req, onToast }) {
         {ok ? <Icon.Check size={14} className="part-ok" /> : p.state === 'stopped' ? <Icon.Info size={14} className="part-dim" /> : <Icon.Shield size={14} className="part-bad" />}
         {/* 계속 승인의 글은 카드에서 고른 그대로(예: MCP 도구는 "이 세션 동안 이 도구 허용") */}
         <span className="part-label">{p.state === 'room' && p.rememberLabel ? t('ai.parts.approvedWith', { label: p.rememberLabel }) : APPROVAL_STATE[p.state] || p.state}</span>
-        <span className="part-target">{toolName(p.tool)}{p.summary ? ` · ${p.summary}` : ''}</span>
+        <span className="part-target">{toolLabel(p)}{p.summary ? ` · ${p.summary}` : ''}</span>
       </div>
     </div>
   );

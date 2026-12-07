@@ -133,7 +133,7 @@ export async function refreshAccess({ endpoints = REAL_GOOGLE, clientId, clientS
   let r;
   try {
     r = await postForm(fetchImpl, endpoints.token, { client_id: clientId, ...(clientSecret ? { client_secret: clientSecret } : {}), refresh_token: refreshToken, grant_type: 'refresh_token' });
-  } catch (e) { throw fail('network', `Google 에 닿지 못했어요(${e?.code || e?.message || 'network'}).`); }
+  } catch (e) { throw fail('network', `Google 에 닿지 못했어요(${e?.code || e?.message || 'network'}).`, { detail: e?.code || e?.message || 'network' }); }
   if (!r.ok) {
     if (r.body.error === 'invalid_grant' || r.body.error === 'unauthorized_client' || r.body.error === 'invalid_client') {
       throw fail('relogin', r.body.error === 'invalid_grant' ? 'Google 로그인이 끝났어요(토큰이 취소됐거나 테스트 모드 7일이 지났어요).' : 'OAuth 클라이언트를 쓸 수 없어요(지웠거나 비밀이 바뀌었어요).');

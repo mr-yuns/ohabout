@@ -73,6 +73,8 @@ export function describeApproval(req) {
 // 도구 이름은 우리말을 앞에 둡니다(도구 id → 사전 키).
 const TOOL_KEY = { Bash: 'bash', Edit: 'edit', MultiEdit: 'edit', Write: 'write', NotebookEdit: 'notebook', Read: 'read', Grep: 'grep', Glob: 'glob', WebFetch: 'webFetch', WebSearch: 'webSearch', ExitPlanMode: 'exitPlan' };
 export const toolName = (tool) => (TOOL_KEY[tool] ? `${tNow(`chat.approval.tools.${TOOL_KEY[tool]}`)} (${tool})` : tool);
+/** 승인 칸·창의 "하는 일": MCP 입력 요청(form)은 서버 이름으로 보는 사람 언어의 글을(item.tool 은 메인이 한국어로 지은 글), 그 밖은 toolName. */
+export const toolLabel = (x) => (x?.form && x?.server ? tNow('desktop.notify.formTool', { server: x.server }) : toolName(x?.tool));
 
 // 지우는 줄(- )과 넣는 줄(+ )에 색을 입힙니다. 내용은 한 글자도 줄이지 않습니다.
 // 색은 줄 단위 비교(파일 고치기)에만 입힙니다. 명령이나 새로 쓰는 파일의 "- 항목" 같은 줄을 지우는 줄로 칠하지 않습니다.

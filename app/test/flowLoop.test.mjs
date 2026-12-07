@@ -435,7 +435,7 @@ test('멈추기: 도는 작업을 멈추면 할 일은 "할 일"로 돌아가고
   await settle(kim);
   // 할 일 하나가 아니라 이 방의 흐름 작업을 멈춤: 다음 할 일로도 넘어가지 않음([이어 하기]·[AI로 시작]으로 풀림)
   assert.deepEqual(server.tasks.map((t) => t.status), ['todo', 'todo'], '멈추면 다음 일로 넘어가지 않음');
-  assert.deepEqual([kim.state().held, kim.state().stopped], [{ [server.tasks[0].id]: '멈췄어요.' }, true]);
+  assert.deepEqual([kim.state().held, kim.state().stopped], [{ [server.tasks[0].id]: '@stopped' }, true]);
   assert.equal(works(kim).length, 1);
   // [AI로 시작]으로 다른 할 일을 시키면 멈춤이 풀리고 그 일을 함(멈춘 일은 그대로 멈춰 둠)
   await kim.orch.flowStart(1, server.tasks[1].id);
@@ -551,7 +551,7 @@ test('방에 올라가는 글의 규칙: 비밀값처럼 보이거나 형식이 
   await kim.orch.resolveResult(1, pending[0].id, 'discard'); // 버림 → 할 일로 돌아가고 스스로 다시 하지 않음
   await settle(kim);
   assert.equal(server.tasks[0].status, 'todo');
-  assert.equal(kim.state().held[server.tasks[0].id], '결과를 버렸어요.');
+  assert.equal(kim.state().held[server.tasks[0].id], '@discarded');
   pending = kim.state().results; // 다음 일: 형식이 어긋난 답
   assert.deepEqual([pending.length, pending[0].title, pending[0].reason], [1, '형식이 다른 일', '답 형식이 달라 채널에 올릴 결과를 확인해 주세요.']);
   await kim.orch.resolveResult(1, pending[0].id, 'share', { share: '사람이 고쳐 쓴 요약' });
@@ -577,7 +577,7 @@ test('막힘인데 질문을 올리지 못하거나 물어볼 담당자를 찾�
   assert.equal(server.tasks[1].returnReason, undefined);
   const held = kim.state().results.find((r) => r.taskId === server.tasks[1].id);
   assert.deepEqual([held.outcome, held.reason, held.questions], ['blocked', FOREIGN, []]);
-  assert.deepEqual(Object.values(kim.state().held), ['막혔는데 질문을 올리지 못했어요.']);
+  assert.deepEqual(Object.values(kim.state().held), ['@askPostFailed']);
   assert.equal(kim.notices.length, 1);
   assert.equal(works(kim).length, 2, '스스로 다시 하지 않음');
   assert.ok(works(kim).every((c) => !/이번에는 묻지 말고/.test(c.prompt)), '"묻지 말고 완료" 지시가 없음');
@@ -627,7 +627,7 @@ test('나에게 하는 질문(@나·내 이름): 방에 올리지 않고 내 AI 
   await until(() => lee.state().results.length === 1, '내 답이 필요한 할 일(버리기)');
   await lee.orch.resolveResult(1, lee.state().results[0].id, 'discard');
   await settle(lee);
-  assert.deepEqual([server2.tasks[0].status, lee.state().held[server2.tasks[0].id], works(lee).length], ['todo', '결과를 버렸어요.', 1]);
+  assert.deepEqual([server2.tasks[0].status, lee.state().held[server2.tasks[0].id], works(lee).length], ['todo', '@discarded', 1]);
   assert.ok(!server.messages.some((m) => m.body.includes('읽기만 허용해요')));
 });
 
@@ -1222,7 +1222,7 @@ test('수신자의 AI가 실패하면 직접 답을 기다렸다가 [시작]으�
   assert.deepEqual(kim.state().held, {});
   server.post(2, { kind: 'ai_note', asAi: true, body: '질문을 조사하지 못했어요. 박디자인 님이 직접 답하거나 다시 조사할 거예요.', meta: { error: true, replyTo: q.id } });
   await settle(kim);
-  assert.deepEqual([kim.state().held[server.tasks[0].id], server.tasks[0].status, works(kim).length], ['질문받은 사람의 봇이 조사하지 못했어요.', 'waiting', 1]);
+  assert.deepEqual([kim.state().held[server.tasks[0].id], server.tasks[0].status, works(kim).length], ['@askFailed', 'waiting', 1]);
   assert.match(kim.notices.at(-1), /기다리던 질문에 답이 오지 않았어요/);
   server.tasksChanged();
   await settle(kim);

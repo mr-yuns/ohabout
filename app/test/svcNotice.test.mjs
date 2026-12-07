@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import useServiceBots from '../src/lib/useServiceBots.js';
 import { svcNoticeToast } from '../src/lib/svcNotice.js';
 import { toastTone, toastMs } from '../src/lib/toast.js';
+import { koT } from '../core/i18n/index.mjs';
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -30,8 +31,11 @@ test('실행기: 기억 바뀜·되돌림은 security, 제안은 info 로 보냄
   assert.equal(notices.length, 4);
   const kinds = notices.map((n) => n.match(/kind: '(\w+)'/)?.[1]);
   assert.deepEqual(kinds.sort(), ['info', 'security', 'security', 'security']);
-  assert.match(notices.find((n) => n.includes('제안')), /kind: 'info'/);
-  assert.match(notices.find((n) => n.includes('기억이 남이 부른')), /kind: 'security'/);
+  // 글은 사전 키로(보는 사람 언어로 그림): 한국어 글은 예전과 같아요
+  assert.match(notices.find((n) => n.includes('svc.suggested')), /kind: 'info'/);
+  assert.match(notices.find((n) => n.includes('svc.memoryChanged')), /kind: 'security'/);
+  assert.match(koT('notes.local.svc.suggested', { bot: 'x', n: 2 }), /제안 2개/);
+  assert.match(koT('notes.local.svc.memoryChanged', { bot: 'x' }), /기억이 남이 부른/);
 });
 
 test('주 창에서만 받음: 별도 창은 서비스 봇 훅을 끄고, 알림 줄이 봇 화면을 엶', () => {
