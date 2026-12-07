@@ -1,5 +1,6 @@
-// 요청의 언어. Accept-Language 의 q 값을 따라 앞에서부터 등록된 언어 팩에 맞는 첫 언어를 골라요(맞추는 규칙은 i18n/locale.mjs 의 matchLocale).
-// 헤더가 없거나 비었거나 맞는 언어가 없으면 'ko': 헤더를 보내지 않는 옛 앱은 계속 한국어를 받아야 해요.
+// 요청의 언어. 앱이 보내는 X-Room-Lang(앱의 언어 코드) 하나를 등록된 언어 팩에 맞춰요(맞추는 규칙은 i18n/locale.mjs 의 matchLocale).
+// 헤더가 없거나 맞는 언어가 없으면 'ko': 옛 앱은 X-Room-Lang 를 보내지 않고, 폰 웹뷰는 기기 언어의 Accept-Language 를 스스로 붙이므로 그걸로 고르지 않아요.
+// acceptedLanguages 는 Accept-Language 를 읽는 쪽(사이트)을 위해 남겨 둬요.
 import { LOCALES } from './i18n/packs.mjs';
 import { matchLocale } from './i18n/locale.mjs';
 
@@ -16,8 +17,9 @@ export function acceptedLanguages(value) {
     if (!tag || tag === '*') continue;
     let q = 1;
     for (const p of params) {
+      if (!/^q\s*=/i.test(p)) continue;
       const m = /^q\s*=\s*(\d(?:\.\d{0,3})?)$/i.exec(p);
-      if (m) q = Number(m[1]);
+      q = m ? Math.min(1, Number(m[1])) : NaN;
     }
     if (q > 0) list.push({ tag, q, at: list.length });
   }
@@ -26,9 +28,7 @@ export function acceptedLanguages(value) {
 
 /** 요청(req)의 언어 코드: 등록된 언어 팩 중 하나. */
 export function requestLocale(req) {
-  for (const tag of acceptedLanguages(req?.headers?.['accept-language'])) {
-    const hit = matchLocale(tag, LOCALES);
-    if (hit) return hit;
-  }
-  return FALLBACK_LOCALE;
+  const tag = req?.headers?.['x-room-lang'];
+  if (typeof tag !== 'string' || tag.length > 35) return FALLBACK_LOCALE;
+  return matchLocale(tag.trim(), LOCALES) || FALLBACK_LOCALE;
 }

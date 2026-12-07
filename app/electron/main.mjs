@@ -2530,7 +2530,7 @@ async function parkSession() {
 async function logoutParked(a, ms = 5000) {
   try {
     if (!sameServer(a.serverUrl)) return;
-    await fetch(`${a.serverUrl}/api/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, Authorization: `Bearer ${a.token}` }, signal: AbortSignal.timeout(ms) });
+    await fetch(`${a.serverUrl}/api/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'X-Room-Lang': getLocale(), Authorization: `Bearer ${a.token}` }, signal: AbortSignal.timeout(ms) });
   } catch {}
 }
 const sameServer = (url) => { try { const u = new URL(url); return u.protocol === 'https:' || u.protocol === 'http:'; } catch { return false; } };
