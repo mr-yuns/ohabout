@@ -100,5 +100,5 @@ test('화면: 입력칸은 카드 방식(한글 조합 중 키 무시, 포커스
   assert.match(line, /if \(e\.key === 'Enter' && \(e\.metaKey \|\| e\.ctrlKey\)\) \{ e\.preventDefault\(\); save\(\); \}/);
   assert.match(line, /if \(e\.key === 'Escape'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); finish\(\); \}/); // 끝낼 때 연필 단추로 포커스를 돌려줌(sidebarInfoFixes11)
   assert.doesNotMatch(line, /한 줄에 하나씩|번째 줄/);
-  assert.match(line, /export const LINK_PLACEHOLDER = 'https:\/\/ 주소를 넣고 띄어쓰기';/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소를 넣고 띄어쓰기',/);
 });

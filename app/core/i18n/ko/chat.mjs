@@ -1,5 +1,5 @@
 // chat (ko)
-import { infoTitle, josa as roomJosa, roomPlace, roomWord, shareLabel } from '../../roomTerms.mjs';
+import { infoTitle, josa as roomJosa, roomPlace, roomWord, shareLabel, thisRoom } from '../../roomTerms.mjs';
 
 // 받침에 맞춘 조사(을/를 같은 짝). 판단이 서지 않으면 앞쪽을 써요(app/src/lib/format.js 의 josa 와 같음).
 const jo = (word, withFinal, without) => { const j = roomJosa(word, `${withFinal}/${without}`); return j.includes('(') ? withFinal : j; };
@@ -782,5 +782,49 @@ export default {
     unarchive: '보관 해제',
     deleteRoom: '채널 삭제',
     leave: '채널 나가기',
+  },
+  roomLink: {
+    hint: '공개 링크는 봇이 본문을 읽어요.',
+    placeholder: 'https:// 주소를 넣고 띄어쓰기',
+    added: '넣은 링크',
+    editOf: '{name} 수정',
+    deleted: '링크를 삭제했어요.',
+    saveFail: '링크를 저장하지 못했어요.',
+    saveHint: '⌘Enter 로 저장해요.',
+    emptyHint: '비워 두고 저장하면 링크를 삭제해요.',
+    saving: '저장하는 중',
+    save: '저장',
+    waiting: '링크를 기다리는 중이에요.',
+    locked: '링크를 열 수 없어요.',
+    addNew: '링크 새로 넣기',
+    edit: '링크 수정',
+  },
+  markdown: {
+    openHint: '눌러서 열어 봐요.',
+    image: '이미지',
+    open: '열기',
+    external: '외부 이미지 · {name} · 열기',
+    enlargeHint: '눌러서 크게 봐요.',
+    copyCode: '코드 복사',
+    collapse: '접기',
+    showAll: '전체 보기 · {n}줄',
+    todo: '할 일',
+    done: '한 일',
+    details: '자세히',
+  },
+  memo: {
+    otherDevice: '다른 기기에서 저장한 글',
+    continue: '이 판에서 계속 편집',
+    checkLatest: '다시 저장하려면 최신 메모를 확인해 주세요.',
+    deleted: '다른 기기에서 메모를 지웠어요. 작성 중인 초안을 복사할 수 있어요.',
+    copyDraft: '초안 복사',
+  },
+  mention: { foot: 'Enter 멘션 · Esc 닫기' },
+  fontSize: '메시지 글자 크기',
+  handoff: { retry: '다시 하기' },
+  preview: {
+    aria: (p) => `${roomPlace(p.kind, p.name)} 미리보기`,
+    tap: (p) => `누르면 ${thisRoom(p.kind, '을/를')} 이어서 볼 수 있어요`,
+    archived: '보관한 채널 · 읽기 전용',
   },
 };

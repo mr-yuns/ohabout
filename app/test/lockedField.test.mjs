@@ -64,6 +64,6 @@ test('방 설정 화면이 이 규칙을 씀: 지금 방 값과 견주지 않고
   assert.match(dialogs, /disabled=\{!canGuide \|\| guideField\.base === null\}/);
   // 방 정보의 링크 줄: failed 면 새로 넣기 단추, waiting 이면 없음
   const line = readFileSync(new URL('../src/components/RoomLink.jsx', import.meta.url), 'utf8');
-  assert.match(line, /\{room\.linkLocked !== 'waiting' && canEdit && !room\.archived && <button [^>]*aria-label="링크 새로 넣기"/);
+  assert.match(line, /\{room\.linkLocked !== 'waiting' && canEdit && !room\.archived && <button [^>]*aria-label=\{t\('chat\.roomLink\.addNew'\)\}/);
   assert.match(line, /setText\(room\.linkLocked \? '' : room\.link \|\| ''\)/);
 });

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { profileLines, profilePerson } from '../src/lib/members.js';
 import { readKoSource } from './koSource.mjs';
+import { readFileSync } from 'node:fs';
 import { createI18n } from '../core/i18n/index.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -62,7 +63,7 @@ test('확인 창은 열려 있는 메뉴(내 AI 선택 창)보다 위에 떠서 
 });
 
 test('링크 칸 자리 글, 방 둘러보기는 없고 방은 찾기(⌘K)에서 찾음', () => {
-  assert.match(read('src/components/RoomLink.jsx'), /export const LINK_PLACEHOLDER = 'https:\/\/ 주소를 넣고 띄어쓰기';/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소를 넣고 띄어쓰기',/);
   const rooms = read('src/dialogs/RoomDialogs.jsx');
   // 방 둘러보기 창과 그 문구·모양은 없음. 같은 이름의 방 안내는 찾기(⌘K)만 가리킴
   assert.ok(!rooms.includes('BROWSE_NO_DESC') && !rooms.includes('BrowseDialog') && !rooms.includes('둘러보기'));

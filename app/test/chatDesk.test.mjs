@@ -223,7 +223,7 @@ test('미리보기 칸은 대화 캐시를 읽기 전용으로 그리고, 글은
   assert.match(css, /\.chat-preview \.thread-inner \{ pointer-events: none; \}/);
   const src = readFileSync(new URL('../src/components/ChatPreview.jsx', import.meta.url), 'utf8');
   assert.match(src, /canPost: false/);
-  assert.match(src, /누르면 \{thisRoom\(room, '을\/를'\)\} 이어서 볼 수 있어요/);
+  assert.match(src, /t\('chat\.preview\.tap', \{ kind: roomKind\(room\) \|\| '' \}\)/);
   assert.equal(chatPaneOf(open(initialChatDesk(), 4), 4), 'p1');
 });
 

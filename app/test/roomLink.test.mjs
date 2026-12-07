@@ -107,9 +107,9 @@ test('화면: 방 정보 맨 위(구역보다 위) 한 줄, 새 방은 자유 �
   assert.match(line, /linkList\(room\.link\)\.?|const links = linkList\(room\.link\);/);
   assert.match(line, /if \(room\.link === undefined\) return null;/);
   assert.match(dialogs, /const linkOn = linkFieldShown\(preset\);/);
-  assert.match(line, /export const LINK_HINT = '공개 링크는 봇이 본문을 읽어요\.';/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /hint: '공개 링크는 봇이 본문을 읽어요\.',/);
   assert.doesNotMatch(line + dialogs, /Jira·Confluence|사내 이슈 관리/);
-  assert.match(dialogs, /\{linkOn && \(\n\s*<Field label="링크" htmlFor="room-link" optional help=\{LINK_HINT\}>/);
+  assert.match(dialogs, /\{linkOn && \(\n\s*<Field label="링크" htmlFor="room-link" optional help=\{linkHint\(\)\}>/);
   assert.match(dialogs, /\{kind === 'feature' && linkKnown && \(\n\s*<Field label="링크" htmlFor="rs-link"/);
   assert.doesNotMatch(read('components/Room.jsx'), /LinkLine|room\.link\b/);
   assert.doesNotMatch(line + dialogs, /티켓/); // 이 칸은 "링크"라고 부름(Jira 티켓만이 아님)

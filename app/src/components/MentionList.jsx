@@ -5,6 +5,7 @@ import { aiMentionLabel, aiMentionStatusLabel } from '../../electron/aiMentionTe
 import { mentionLabelOf } from '../../core/botName.mjs';
 import { refereeMentionNote } from '../lib/wordGames.js';
 import './editBox.css';
+import { useT } from '../lib/i18n.jsx';
 
 // 이름 옆의 작은 글(Composer 의 목록과 같은 모양):
 //   사람: 역할·직함(동명이인이면 메일) · @ALL: 설명
@@ -28,7 +29,8 @@ function scrollParent(el) {
  * @ 목록(lib/useMentionPicker.js 와 함께 씀). 감싼 칸(position: relative) 위에 뜨고,
  * flip 이면 위쪽 자리가 모자랄 때(대화 맨 위의 글을 고칠 때 등) 아래로 엽니다.
  */
-export default function MentionList({ picker, dupNames, foot = 'Enter 멘션 · Esc 닫기', flip = false, meId = null, dm = false }) {
+export default function MentionList({ picker, dupNames, foot = null, flip = false, meId = null, dm = false }) {
+  const { t } = useT();
   const ref = useRef(null);
   const [below, setBelow] = useState(false);
   const { candidates, pick, setPick, apply, listId, optionId } = picker;
@@ -40,7 +42,7 @@ export default function MentionList({ picker, dupNames, foot = 'Enter 멘션 · 
     setBelow(anchor.getBoundingClientRect().top - el.offsetHeight - 6 < top);
   }, [flip, candidates.length]);
   return (
-    <div ref={ref} className={`mention-list${below ? ' below' : ''}`} id={listId} role="listbox" aria-label="멘션할 사람">
+    <div ref={ref} className={`mention-list${below ? ' below' : ''}`} id={listId} role="listbox" aria-label={t('composer.pickPeople')}>
       {candidates.map((m, i) => (
         <button key={`${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item${i === pick ? ' on' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); apply(m); }}>
           {m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
@@ -48,7 +50,7 @@ export default function MentionList({ picker, dupNames, foot = 'Enter 멘션 · 
           <span className="mention-role">{mentionRole(m, dupNames, { meId, dm })}</span>
         </button>
       ))}
-      <div className="mention-foot">{foot}</div>
+      <div className="mention-foot">{foot ?? t('chat.mention.foot')}</div>
     </div>
   );
 }

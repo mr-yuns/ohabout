@@ -30,9 +30,9 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   // 남는 도움말: 설명(관리자 열람)·링크(AI 전송)
   for (const pattern of [
     /<Field label="설명" htmlFor="room-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
-    /<Field label="링크" htmlFor="room-link" optional help=\{LINK_HINT\}>/,
+    /<Field label="링크" htmlFor="room-link" optional help=\{linkHint\(\)\}>/,
     /<Field label="설명" htmlFor="rs-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
-    /<Field label="링크" htmlFor="rs-link" optional help=\{LINK_HINT\} hint=\{!canGuide \? '링크는 이 채널의 구성원만 고칠 수 있어요\.' : linkField\.base === null \? '링크를 기다리는 중이에요\.' : room\.linkLocked \? '지금 링크를 열 수 없어요\. 새로 넣으면 바뀌어요\.' : undefined\}>/,
+    /<Field label="링크" htmlFor="rs-link" optional help=\{linkHint\(\)\} hint=\{!canGuide \? '링크는 이 채널의 구성원만 고칠 수 있어요\.' : linkField\.base === null \? '링크를 기다리는 중이에요\.' : room\.linkLocked \? '지금 링크를 열 수 없어요\. 새로 넣으면 바뀌어요\.' : undefined\}>/,
   ]) assert.match(room, pattern);
   assert.match(room, /help="서버 관리자도 볼 수 있어요\."/);
   // 이름이 설명하는 칸(AI 지침·이전 대화 보이기)은 도움말이 없음

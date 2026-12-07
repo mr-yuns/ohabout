@@ -7,7 +7,8 @@ import { EmptyState } from '../ui.jsx';
 import { dayLabel, dupNameSet } from '../lib/format.js';
 import { buildItems, emptyRoomText, firstWindow, quotable, replyTargetId } from '../lib/roomItems.js';
 import { roomFiles } from '../lib/fileSource.js';
-import { roomPlace, thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 const NONE = () => {};
 const EMPTY_SET = new Set();
@@ -20,6 +21,7 @@ const EMPTY = [];
 // info: 방 목록의 이 방 한 줄(즐겨찾기·알림 끄기 표시), online: 접속 중인 사람(다이렉트 메시지 부제). 머리 줄은 실제 대화와 같은 부품(RoomHeader).
 // spaceName·prefScope: 실제 대화와 같은 워크스페이스 표시·접은 공지(머리 줄의 '공지 보기' 단추 자리)를 쓰려고 받아요.
 export default function ChatPreview({ snap, user, views, linkPreview, title, info = null, online = null, spaceName = '', prefScope = '', aiOn = false, infoOn = false, onPanel }) {
+  const { t } = useT();
   const { room, members, messages, me } = snap;
   const canPost = !!me && !room.archived && !room.dmUnavailable; // Room.jsx 와 같은 조건
   const thread = useRef(null);
@@ -79,7 +81,7 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
   const markUser = () => { userScroll.current = true; };
 
   return (
-    <main className="main chat-preview" aria-label={`${roomPlace(room, title)} 미리보기`}>
+    <main className="main chat-preview" aria-label={t('chat.preview.aria', { kind: roomKind(room) || '', name: title })}>
       {/* 실제 대화와 같은 머리 줄(얼굴 타일 30·제목·부제·도구 묶음): 칸을 눌러 실제 대화가 되어도 자리가 움직이지 않아요.
           미리보기에서 쓰지 않는 도구는 자리만 지켜요(누르면 칸이 실제 대화가 되고 그다음에 써요). */}
       <RoomHeader preview spaceName={spaceName} snap={snap} user={user} online={online} scrolled={false} aiOn={aiOn} infoOn={infoOn} aiDot={false}
@@ -100,9 +102,9 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
       </div>
       {/* 아래 상자는 실제 칸이 입력칸을 그릴 때만(Room 의 canPost 와 같은 조건). 보관한 채팅·다이렉트 메시지를 쓸 수 없는 채팅은 실제 칸과 같은 안내 줄, 그 밖에 입력칸이 없으면 비워 둬요(누르면 아래쪽이 튀지 않게). 보관 해제 단추 유무는 실제 칸과 같은 목록 줄(info)·snap 으로. */}
       <div className="dock">
-        {canPost ? <div className="chat-preview-composer">누르면 {thisRoom(room, '을/를')} 이어서 볼 수 있어요</div>
-          : room.archived && <div className="notice"><div className="notice-text"><b>보관한 채널 · 읽기 전용</b></div>{me && canArchiveRoom({ createdBy: room.createdBy, canArchive: info?.canArchive ?? snap.canArchive }, user) && <button type="button" className="btn" tabIndex={-1}>보관 해제</button>}</div>}
-        {room.dmUnavailable && <p className="hint" role="status">이 사용자와 다이렉트 메시지를 주고받을 수 없어요.</p>}
+        {canPost ? <div className="chat-preview-composer">{t('chat.preview.tap', { kind: roomKind(room) || '' })}</div>
+          : room.archived && <div className="notice"><div className="notice-text"><b>{t('chat.preview.archived')}</b></div>{me && canArchiveRoom({ createdBy: room.createdBy, canArchive: info?.canArchive ?? snap.canArchive }, user) && <button type="button" className="btn" tabIndex={-1}>{t('chat.roomMenu.unarchive')}</button>}</div>}
+        {room.dmUnavailable && <p className="hint" role="status">{t('chat.threadPanel.dmUnavailable')}</p>}
       </div>
     </main>
   );

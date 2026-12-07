@@ -12,7 +12,7 @@ import { createBlockReason } from '../lib/createBlock.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { FlowSwitch } from '../components/FlowPanel.jsx';
 import { PRESETS_LOAD_FAILED, PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
-import { LINK_HINT, LinkInput } from '../components/RoomLink.jsx';
+import { linkHint, LinkInput } from '../components/RoomLink.jsx';
 import { cleanLinks } from '../lib/roomLink.js';
 import { openProfile } from '../lib/profileCard.js';
 import { baseChanged, baseField, fieldChanged, followField, openField, syncField } from '../lib/lockedField.js';
@@ -300,7 +300,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
         )}
       </Field>
       {linkOn && (
-        <Field label={t('room.dlg.link')} htmlFor="room-link" optional help={LINK_HINT}>
+        <Field label={t('room.dlg.link')} htmlFor="room-link" optional help={linkHint()}>
           <LinkInput id="room-link" value={link} onChange={setLink} />
         </Field>
       )}
@@ -472,7 +472,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
         ]} />
       </Field>
       {kind === 'feature' && linkKnown && (
-        <Field label={t('room.dlg.link')} htmlFor="rs-link" optional help={LINK_HINT} hint={!canGuide ? t('room.dlg.linkMembersOnly') : linkField.base === null ? t('room.dlg.linkWaiting') : room.linkLocked ? t('room.dlg.linkLocked') : undefined}>
+        <Field label={t('room.dlg.link')} htmlFor="rs-link" optional help={linkHint()} hint={!canGuide ? t('room.dlg.linkMembersOnly') : linkField.base === null ? t('room.dlg.linkWaiting') : room.linkLocked ? t('room.dlg.linkLocked') : undefined}>
           <LinkInput id="rs-link" value={link} onChange={setLink} disabled={!linkEditable} />
         </Field>
       )}
