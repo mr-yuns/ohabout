@@ -28,6 +28,7 @@ import { saveMine } from '../lib/roomAi.js';
 import { botOthersOf } from '../../core/settings.mjs';
 import FlowStartRow from './FlowStartRow.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 
 const STATUS_TONE = { online: 'ok', busy: 'accent', offline: 'idle' };
 const store = () => { try { return window.localStorage; } catch { return null; } };
@@ -392,7 +393,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
       if (reply.me === null) {
         setHistory(null);
         setDenied(true);
-        setProblem(t('room.info.collectionDenied', { where: thisRoom(dm, '의') })); // hangul-ok: phase 4.4 (josa arg of the core helper)
+        setProblem(failure(null, 'room.info.collectionDenied', { where: thisRoom(dm, '의') })); // hangul-ok: phase 4.4 (josa arg of the core helper)
         return;
       }
       const page = activityShelfPage(reply, before);
@@ -406,7 +407,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
         setDenied(true);
         setHistory(null);
       }
-      setProblem(error?.message || t('room.info.collectionFailed'));
+      setProblem(failure(error, 'room.info.collectionFailed'));
     } finally {
       if (seq === generation.current) { pending.current = false; setLoading(false); }
     }
@@ -452,7 +453,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
   return <section id="info-activities" className="fold">
     <FoldHead id="info-activities" label={t('room.info.collection')} open={open} onToggle={onToggle} summary={summary} />
     {open && <div id="info-activities-body" aria-busy={loading}>
-      {problem && <p className="section-empty" role="alert">{problem} <button type="button" className="link-btn" onClick={() => load(history?.before ?? null)}>{t('common.retry')}</button></p>}
+      {problem && <p className="section-empty" role="alert">{failureText(t, problem)} <button type="button" className="link-btn" onClick={() => load(history?.before ?? null)}>{t('common.retry')}</button></p>}
       {!items.length && !problem && <p className="section-empty">{loading ? <LoadingText text={t('room.info.collectionLoading')} /> : t('room.info.collectionNone')}</p>}
       {items.length > 0 && <ul className="artifact-list shelf-list">{items.map(item => item.kind === 'game' ? <GameShelfRow key={item.id} item={item} meId={meId} nameOf={nameOf} onOpen={openMessage} /> : (
         <li key={item.id}>

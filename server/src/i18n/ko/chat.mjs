@@ -400,7 +400,7 @@ export default {
   },
   invite: {
     issued: '발급한 초대 링크',
-    status: { active: '사용 가능', expired: '만료됨', revoked: '회수됨', accepted: '참여 완료' },
+    status: { active: '사용 가능', expired: '만료됨', revoked: '회수됨', accepted: '참여 완료', unknown: '알 수 없음' },
     expiresOn: '{date} 만료',
     copyAria: '{email} 링크 복사',
     copy: '링크 복사',
@@ -741,6 +741,7 @@ export default {
   },
   emoji: {
     pick: '이모지 선택',
+    label: '{emoji}',
     search: '이모지 검색',
     use: '{emoji} 선택',
     recent: '최근 사용',

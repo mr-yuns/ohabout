@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadUnreadThreads, threadsEvent, throttle } from './unreadThreads.js';
 import { t } from '../../core/i18n/index.mjs';
+import { failure } from './failure.js';
 
 /**
  * 새 답글이 있는 스레드. active 일 때만 받고(로그인 뒤), 읽음·새 답글·지움 사건(내가 볼 수 있는 방, canSee)이 오면 1.5초에 한 번까지 다시 받아요.
@@ -30,7 +31,7 @@ export function useThreads({ active = true, key = null, canSee = () => true, onT
     } catch (e) {
       if (mine !== seq.current) return;
       setItems((cur) => cur || []);
-      setError(e.message || t('alerts.sources.loadFailed'));
+      setError(failure(e, 'alerts.sources.loadFailed'));
     }
   }, []);
 

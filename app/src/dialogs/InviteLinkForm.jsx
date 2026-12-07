@@ -13,6 +13,7 @@ const linkDate = () => new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'mediu
 const unavailable = (error) => [403, 404, 405, 501].includes(error?.status)
   || ['forbidden', 'not_found', 'no_room', 'not_member', 'no_invite', 'archived', 'dm_room'].includes(error?.code);
 
+const INVITE_STATUSES = ['active', 'expired', 'revoked', 'accepted'];
 function statusAt(invite, now) {
   return invite.status === 'active' && Date.parse(invite.expiresAt) <= now ? 'expired' : invite.status;
 }
@@ -31,7 +32,7 @@ export function InviteLinkList({ invites, issued, onCopy, onRevoke, now = Date.n
             <span className="member-text">
               <span className="member-name" title={email} style={{ display: 'block', overflowWrap: 'anywhere' }}>{email}</span>
               <span className="member-sub">
-                {t(`chat.invite.status.${status}`)}{role && ` · ${role}`}{!showDate ? null : <> · {status === 'active' ? tSlots(t, 'chat.invite.expiresOn', { date: <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time> }) : <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time>}</>}
+                {t(INVITE_STATUSES.includes(status) ? `chat.invite.status.${status}` : 'chat.invite.status.unknown')}{role && ` · ${role}`}{!showDate ? null : <> · {status === 'active' ? tSlots(t, 'chat.invite.expiresOn', { date: <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time> }) : <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time>}</>}
               </span>
             </span>
             {status === 'active' && issued.has(id) && (

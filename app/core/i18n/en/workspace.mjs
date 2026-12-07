@@ -104,7 +104,7 @@ export default {
     ok: 'OK',
     pickFolder: 'Pick a folder and the work area can start working.',
     folderMissing: "The folder it was using can't be found. Please pick it again.",
-    platformUnavailable: 'The bot platform is unavailable, so',
+    notReadyDefault: "The bot platform is unavailable, so the work area can't work right now.",
     notReady: (p) => `${p.reason} the work area can't work right now.`,
     repick: 'Pick again',
     pickFolderBtn: 'Choose folder',

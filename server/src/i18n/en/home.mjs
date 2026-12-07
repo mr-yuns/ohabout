@@ -24,7 +24,7 @@ export default {
     ariaUnread: (p, h) => h.plural(p.n, { one: '# unread message', other: '# unread messages' }),
     ariaJudge: (p, h) => h.plural(p.n, { one: '# decision for me', other: '# decisions for me' }),
     aria: 'Home',
-    sub: '{ask} questions to answer, {wait} tasks to check',
+    sub: (p, h) => `${h.plural(p.ask, { one: '# question', other: '# questions' })} to answer, ${h.plural(p.wait, { one: '# task', other: '# tasks' })} to check`,
     connectTitle: 'Connect an agent to use bots',
     connectBody: 'Connect an agent signed in on this Mac and bots will reply right away in new channels.',
     connect: 'Connect agent',

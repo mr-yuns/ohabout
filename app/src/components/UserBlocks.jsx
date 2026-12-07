@@ -4,7 +4,7 @@ import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
 import { Avatar } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
-import { t as tNow } from '../../core/i18n/index.mjs';
+import { failure, failureText } from '../lib/failure.js';
 import './reports.css';
 
 function useUserBlocks(api) {
@@ -16,7 +16,7 @@ function useUserBlocks(api) {
     const mine = ++seq.current;
     setError('');
     api('GET', '/api/me/blocks').then((out) => { if (mine === seq.current) setItems(out.items); })
-      .catch((e) => { if (mine === seq.current) setError(e.message || tNow('misc.block.listFail')); });
+      .catch((e) => { if (mine === seq.current) setError(failure(e, 'misc.block.listFail')); });
     return () => { seq.current += 1; };
   }, [api, load]);
   // 당겨서 새로 고침용: 실패하면 거부해 PullRefresh 가 알리게 하고, 보이던 목록은 그대로 둡니다.
@@ -74,15 +74,19 @@ export function ProfileBlockAction({ person, api }) {
 }
 
 export function BlockedUsers({ api }) {
+  return <BlockedList api={api} {...useUserBlocks(api)} />;
+}
+
+// 자료를 받아 그리는 부분(시험에서 자료를 채워 그릴 수 있게 따로 둠)
+export function BlockedList({ api, items, setItems, error, reload, refresh }) {
   const { t } = useT();
-  const { items, setItems, error, reload, refresh } = useUserBlocks(api);
   // 목록 새로 고침은 위로 당겨서. 처음 읽기에 실패했을 때의 [다시 불러오기]는 실패한 것 다시 시도라 그대로 둡니다.
   const pull = usePullRefresh(refresh, { failText: t('misc.block.pullFail') });
   return (
     <section className="reports-wrap" aria-label={t('misc.block.aria')}>
       <PullRefresh pull={pull} />
       <div className="reports-list">
-        {error ? <><p className="report-error" role="alert">{error}</p><button type="button" className="btn" onClick={reload}>{t('misc.block.reload')}</button></> : null}
+        {error ? <><p className="report-error" role="alert">{failureText(t, error)}</p><button type="button" className="btn" onClick={reload}>{t('misc.block.reload')}</button></> : null}
         {!items && !error ? <p role="status"><LoadingText /></p> : null}
         {items && !items.length ? <p className="list-empty">{t('misc.block.empty')}<span>{t('misc.block.emptyHint')}</span></p> : null}
         {items?.map((person) => (

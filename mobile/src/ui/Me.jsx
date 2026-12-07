@@ -292,8 +292,8 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
   const [out, setOut] = useState(false);
   const [state, setState] = useState(push?.state || 'off');
   useEffect(() => {
-    const t = setInterval(() => setState(push?.state || 'off'), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setState(push?.state || 'off'), 1000);
+    return () => clearInterval(timer);
   }, [push]);
   const company = org && !org.isPublic ? org.domain : '';
   return (
@@ -592,8 +592,8 @@ export function PushPage({ room, push, toast, onBack }) {
   const [state, setState] = useState(push?.state || 'off');
   useEffect(() => {
     room.api('GET', '/api/me/push-prefs').then((r) => setPrefs(r.prefs)).catch((e) => setProblem(errorText(e)));
-    const t = setInterval(() => setState(push?.state || 'off'), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setState(push?.state || 'off'), 1000);
+    return () => clearInterval(timer);
   }, [room, push]);
   const save = async (patch) => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;

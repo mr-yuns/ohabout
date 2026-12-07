@@ -526,7 +526,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
       )}
       {type === 'lots' && <>
         <Field label={t('games.gameUi.setup.wins')} htmlFor="game-wins" hint={t('games.gameUi.setup.winsHint')}>
-          <span className="game-wins"><input id="game-wins" className="input" type="number" min={1} max={19} value={f.wins} disabled={busy} onChange={(e) => set({ wins: Math.max(1, Math.min(19, Number(e.target.value) || 1)) })} /><span>{t('games.gameUi.setup.winsUnit')}</span></span>
+          <span className="game-wins"><input id="game-wins" className="input" type="number" min={1} max={19} value={f.wins} disabled={busy} onChange={(e) => set({ wins: Math.max(1, Math.min(19, Number(e.target.value) || 1)) })} /><span>{t('games.gameUi.setup.winsUnit', { n: f.wins })}</span></span>
         </Field>
         <Field label={t('games.gameUi.setup.prizes')} optional htmlFor="game-prizes" hint={t('games.gameUi.setup.prizesHint')}>
           <input id="game-prizes" className="input" value={f.prizes} disabled={busy} placeholder={t('games.gameUi.setup.prizesPh')} onChange={(e) => set({ prizes: e.target.value })} />

@@ -8,7 +8,7 @@ import { sentenceLines } from '../lib/lines.js';
 import { highlightLines, langOfFile, langLabel } from '../lib/highlight.js';
 import { Markdown } from '../lib/markdown.jsx';
 import { useT } from '../lib/i18n.jsx';
-import { t as tNow } from '../../core/i18n/index.mjs';
+import { failure, failureText } from '../lib/failure.js';
 
 // 첨부 미리보기 창. 대화창(방 글·스레드·보내기 전 칩)과 "내 AI" 창이 함께 씁니다.
 // - 이미지: 그림으로
@@ -43,7 +43,7 @@ export default function FilePreview({ file, source, onClose, onToast }) {
     setView(quick ? { kind: 'image', src: quick } : null);
     const image = () => (source.full ? source.full(file).catch(() => thumbOf(source, file)) : thumbOf(source, file));
     const load = file.image ? image().then((src) => ({ kind: 'image', src })) : source.preview(file);
-    load.then((r) => alive && setView(r)).catch((e) => alive && setView({ kind: 'none', failed: true, note: e.message || tNow('chat.filePreview.cantPreview') }));
+    load.then((r) => alive && setView(r)).catch((e) => alive && setView({ kind: 'none', failed: true, error: failure(e, 'chat.filePreview.cantPreview') }));
     return () => { alive = false; };
   }, [file.id, source]);
   const kind = view?.kind || 'loading';
@@ -77,7 +77,7 @@ export default function FilePreview({ file, source, onClose, onToast }) {
               <Icon.Doc size={30} />
               <b>{file.name}</b>
               {size != null && <span>{fileSize(size)}</span>}
-              <span>{sentenceLines(view.note || t('chat.filePreview.unsupported'))}</span>
+              <span>{sentenceLines(view.note || failureText(t, view.error) || t('chat.filePreview.unsupported'))}</span>
             </div>
           )}
         </div>

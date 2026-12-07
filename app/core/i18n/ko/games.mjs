@@ -660,7 +660,7 @@ export default {
       unitCount: '{n}개',
       wins: '당첨',
       winsHint: '나머지는 꽝이에요. 제비는 참가자 수만큼 만들어요.',
-      winsUnit: '장',
+      winsUnit: () => '장',
       prizes: '당첨 이름',
       prizesHint: "쉼표로 나눠요. 비우면 '당첨'으로 보여요.",
       prizesPh: '예: 발표, 간식',

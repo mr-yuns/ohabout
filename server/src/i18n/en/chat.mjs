@@ -394,7 +394,7 @@ export default {
   },
   invite: {
     issued: 'Invite links issued',
-    status: { active: 'Available', expired: 'Expired', revoked: 'Revoked', accepted: 'Joined' },
+    status: { active: 'Available', expired: 'Expired', revoked: 'Revoked', accepted: 'Joined', unknown: 'Unknown' },
     expiresOn: 'Expires {date}',
     copyAria: 'Copy link for {email}',
     copy: 'Copy link',
@@ -735,6 +735,7 @@ export default {
   },
   emoji: {
     pick: 'Select an emoji',
+    label: 'Emoji {emoji}',
     search: 'Search emoji',
     use: 'Use {emoji}',
     recent: 'Recently used',

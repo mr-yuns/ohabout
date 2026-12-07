@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
 import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 
 // 북마크 목록: 메인 프로세스의 계정·서버별 저장소(글 번호만)에서 읽고, 내용은 그때그때 방 서버나 이 Mac 의 보관소에서 가져옵니다.
 // 지워졌거나 지금 읽을 수 없는 글(나간 방·열쇠 없음·이 Mac 에 없음)은 열 수 없고 해제만 할 수 있습니다.
@@ -34,7 +35,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
       .catch((e) => {
         if (!mounted.current || seq !== loadSeq.current) return;
         setItems([]);
-        setError(e.message || t('chat.bookmarks.loadFail'));
+        setError(failure(e, 'chat.bookmarks.loadFail'));
       });
   }, []);
 
@@ -70,7 +71,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
 
   return (
     <Modal title={t('chat.bookmarks.title')} desc={t('chat.bookmarks.desc')} size="lg" onClose={onClose}>
-      {error && <ErrorLine text={error} onRetry={() => { setItems(null); load(); }} />}
+      {error && <ErrorLine text={failureText(t, error)} onRetry={() => { setItems(null); load(); }} />}
       {items === null && <p className="hint"><LoadingText /></p>}
       {items?.some(item => item.offline) && <p className="hint">{t('chat.bookmarks.offline')}</p>}
       {items && !items.length && !error && <p className="hint">{t('chat.bookmarks.none')}</p>}

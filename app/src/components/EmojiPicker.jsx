@@ -101,5 +101,5 @@ export default function EmojiPicker({ onPick, selected = new Set(), menu = false
 }
 function EmojiButton({ emoji, name, selected, onPick, menu }) {
   const { t, locale } = useT();
-  return <button type="button" role={menu ? 'menuitem' : undefined} className={`emoji-btn${selected ? ' on' : ''}`} aria-label={`${name || localEmojiName(locale, emoji) || emoji}${selected ? ` ${t('chat.emoji.removeReaction')}` : ''}`} aria-pressed={selected} onClick={() => { rememberEmoji(emoji); onPick(emoji); }}>{emoji}</button>;
+  return <button type="button" role={menu ? 'menuitem' : undefined} className={`emoji-btn${selected ? ' on' : ''}`} aria-label={`${name || localEmojiName(locale, emoji) || t('chat.emoji.label', { emoji })}${selected ? ` ${t('chat.emoji.removeReaction')}` : ''}`} aria-pressed={selected} onClick={() => { rememberEmoji(emoji); onPick(emoji); }}>{emoji}</button>;
 }

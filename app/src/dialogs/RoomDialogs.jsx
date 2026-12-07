@@ -24,6 +24,7 @@ import PeoplePicker from '../components/PeoplePicker.jsx';
 import InviteLinkForm from './InviteLinkForm.jsx';
 import { groupDefaultName } from '../lib/people.js';
 import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
 const artifactKinds = (t) => ['plan', 'design', 'api', 'handoff', 'other'].map((k) => t(`room.dlg.kind.${k}`));
@@ -108,7 +109,7 @@ export function UserSearch({ exclude = [], renderAction, placeholder = tNow('roo
         const r = await window.room.api('GET', path);
         if (alive) setResult({ path, refreshKey, attempt, users: r.users });
       } catch (e) {
-        if (alive) setResult({ path, refreshKey, attempt, error: e.message || t('room.dlg.loadPeopleFailed') });
+        if (alive) setResult({ path, refreshKey, attempt, error: failure(e, 'room.dlg.loadPeopleFailed') });
       }
     }, 180);
     return () => { alive = false; clearTimeout(timer); };
@@ -119,7 +120,7 @@ export function UserSearch({ exclude = [], renderAction, placeholder = tNow('roo
   return (
     <div className="user-search">
       <div className="search-field"><Icon.Search size={16} /><input ref={input} autoFocus={autoFocus} value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} aria-label={t('room.dlg.searchPeople')} /></div>
-      {current?.error && <ErrorLine text={current.error} onRetry={() => { setAttempt(n => n + 1); input.current?.focus(); }} />}
+      {current?.error && <ErrorLine text={failureText(t, current.error)} onRetry={() => { setAttempt(n => n + 1); input.current?.focus(); }} />}
       <ul className="user-list" aria-busy={!current}>
         {list.map((u) => (
           <li key={u.id}>

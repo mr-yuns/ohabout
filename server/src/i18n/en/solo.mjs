@@ -118,7 +118,7 @@ export default {
     unknownFolderTasks: 'Tasks with an unknown folder',
     tidyFolder: 'Manage tasks in "{name}"',
     tidyGroup: 'Manage tasks in "{name}"',
-    groupAria: '{name} · {n} tasks',
+    groupAria: (p, h) => `${p.name} · ${h.plural(p.n, { one: '# task', other: '# tasks' })}`,
     allUnarchive: 'Unarchive all tasks in this folder',
     allArchive: 'Archive all tasks in this folder',
     allDelete: 'Delete all tasks in this folder',

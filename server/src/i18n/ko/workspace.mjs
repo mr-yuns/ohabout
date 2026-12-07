@@ -104,7 +104,7 @@ export default {
     ok: '확인',
     pickFolder: '폴더를 선택하면 작업 공간에서 일해요.',
     folderMissing: '참고하던 폴더를 찾을 수 없어요. 다시 선택해 주세요.',
-    platformUnavailable: '봇 플랫폼을 사용할 수 없어서',
+    notReadyDefault: '봇 플랫폼을 사용할 수 없어서 지금은 작업 공간에서 일할 수 없어요.',
     notReady: (p) => `${p.reason} 지금은 작업 공간에서 일할 수 없어요.`,
     repick: '다시 선택',
     pickFolderBtn: '폴더 선택',

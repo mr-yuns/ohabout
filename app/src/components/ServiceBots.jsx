@@ -18,6 +18,7 @@ import { agentIconOf } from '../lib/agentCatalog.js';
 import { aiLabelOf } from '../lib/format.js';
 import { nextRadioIndex } from '../lib/menuNav.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
+import { failureText } from '../lib/failure.js';
 import { TABS, svcBotWord, TEMPLATES, botStatus, groupBots, weekUsage } from '../lib/serviceBots.js';
 import './serviceBots.css';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
@@ -44,7 +45,7 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
       <ListFind placeholder={t('bots.list.find')} value={query} onChange={setQuery} />
       <div className="room-list svc-list">
         {svc.bots === null && <div className="side-empty side-first" role="status"><LoadingText text={t('common.loading')} /></div>}
-        {svc.error && <div className="side-empty" role="alert">{svc.error} <button type="button" className="link-btn" onClick={svc.reload}>{t('common.retry')}</button></div>}
+        {svc.error && <div className="side-empty" role="alert">{failureText(t, svc.error)} <button type="button" className="link-btn" onClick={svc.reload}>{t('common.retry')}</button></div>}
         {svc.bots && !bots.length && (
           <div className="svc-side-empty">
             <SvcGlyph size={20} />

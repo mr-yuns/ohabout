@@ -38,6 +38,7 @@ import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
 import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
 import { WS_ROOM_TEXT, WS_TEXT } from '../../core/workspaceText.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
 export { clearAiDrafts };
@@ -397,7 +398,7 @@ function NeedLine({ roomId, ai, local, onLocal, onSetup, onToast }) {
   const folderNeed = local.folderState !== 'ok';
   const text = local.folderState === 'none' ? t('workspace.panel.pickFolder')
     : local.folderState === 'missing' ? t('workspace.panel.folderMissing')
-    : t('workspace.panel.notReady', { reason: local.notReady || t('workspace.panel.platformUnavailable') });
+    : (local.notReady ? t('workspace.panel.notReady', { reason: local.notReady }) : t('workspace.panel.notReadyDefault'));
   return (
     <div className="ai-need" role="status">
       <Icon.Folder size={14} /><span className="grow">{sentenceLines(folders.error || text)}</span>
@@ -703,7 +704,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, onClose, onDone, onT
     let alive = true;
     setRows(null);
     setFailed('');
-    window.room.aiHomeSessions(roomId, ai).then((r) => alive && setRows(Array.isArray(r) ? r : [])).catch((e) => { if (alive) { setRows([]); setFailed(e.message || t('workspace.panel.listFailed')); } });
+    window.room.aiHomeSessions(roomId, ai).then((r) => alive && setRows(Array.isArray(r) ? r : [])).catch((e) => { if (alive) { setRows([]); setFailed(failure(e, 'workspace.panel.listFailed')); } });
     return () => { alive = false; };
   }, [roomId, ai, attempt]);
   const q = query.trim().toLowerCase();
@@ -730,7 +731,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, onClose, onDone, onT
         </div>
         <ul className="adopt-list" aria-busy={rows === null || !!busy}>
           {rows === null && <li className="hint"><LoadingText text={t('workspace.panel.pickerLoading')} /></li>}
-          {failed && <li className="hint warn" role="alert">{failed} <button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></li>}
+          {failed && <li className="hint warn" role="alert">{failureText(t, failed)} <button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></li>}
           {rows !== null && !failed && !shown.length && <li className="hint">{rows.length ? t('workspace.panel.noResult') : t('workspace.panel.noneToContinue', { ai: aiLabelOf(ai) || '' })}</li>}
           {shown.map((r) => (
             <li key={r.key}>

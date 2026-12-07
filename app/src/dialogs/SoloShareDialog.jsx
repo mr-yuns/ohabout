@@ -2,11 +2,12 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon, LoadingText, Modal, Seg } from '../ui.jsx';
 import ShareBox from '../components/ShareBox.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 import { loadShareMembers, replyFingerprint, sendReviewedQuestion, sendReviewedReply, shareDestinations, shareReceiptKey } from '../lib/soloShare.js';
 
 // initialRoom: 작업 공간에 나란히 보이는 채팅(한 작업 공간). 보낼 곳으로 미리 골라 둬요(목록으로 돌아가 바꿀 수 있음).
 export default function SoloShareDialog({ initialRoom = null, source, rooms, spaces, server, userId, onClose, onSent, onViewSent }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [query, setQuery] = useState('');
   const [pointed, setPointed] = useState(initialRoom);
   const [destination, setDestination] = useState(() => (initialRoom == null ? null : shareDestinations(rooms, spaces).find((room) => room.id === initialRoom) || null)); // 보낼 수 없는 대화(나감·보관)면 고르지 않음
@@ -27,11 +28,11 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
     let active = true;
     replyFingerprint(source.scope, source.original, source.turnRef).then(key => {
       if (active) setFingerprint(key);
-    }).catch(() => { if (active) setError(t('chat.soloShare.noReceipt')); });
+    }).catch(() => { if (active) setError(failure(null, 'chat.soloShare.noReceipt')); });
     return () => { active = false; };
   }, [source]);
 
-  const options = useMemo(() => shareDestinations(rooms, spaces, query), [rooms, spaces, query]);
+  const options = useMemo(() => shareDestinations(rooms, spaces, query), [rooms, spaces, query, locale]); // 이름·글이 현재 언어로 만들어져서 언어가 바뀌면 다시
   const target = destination && options.find(room => room.id === destination.id);
   const keyFor = roomId => shareReceiptKey(server, userId, roomId, fingerprint);
   const index = Math.max(0, options.findIndex(room => room.id === pointed));
@@ -48,7 +49,7 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
     loadShareMembers(destination.id, userId).then(list => {
       if (active) setMembers(Array.isArray(list) ? list : []);
     }).catch(error => {
-      if (active) setMembersError(error?.message || t('chat.soloShare.membersFail'));
+      if (active) setMembersError(failure(error, 'chat.soloShare.membersFail'));
     });
     return () => { active = false; };
   }, [destination, mode, userId, memberRevision]);
@@ -117,7 +118,7 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
             { value: 'message', label: t('chat.soloShare.message'), disabled: busy || locked },
             { value: 'question', label: t('chat.soloShare.askOwner'), disabled: busy || locked },
           ]} />
-          {mode === 'question' && membersError && <div className="error-text" role="alert">{membersError} <button type="button" className="link-btn" onClick={() => { setMembersError(''); setMemberRevision(revision => revision + 1); }}>{t('common.retry')}</button></div>}
+          {mode === 'question' && membersError && <div className="error-text" role="alert">{failureText(t, membersError)} <button type="button" className="link-btn" onClick={() => { setMembersError(''); setMemberRevision(revision => revision + 1); }}>{t('common.retry')}</button></div>}
           {mode === 'question' && !members && !membersError && <p role="status" className="hint"><LoadingText text={t('chat.soloShare.membersLoading')} /></p>}
           {mode === 'question' && members && !members.length && <p role="status" className="hint">{t('chat.soloShare.noMembers')}</p>}
           <ShareBox key={target.id} initial={draft} mode={mode === 'question' ? 'question' : 'share'} members={mode === 'question' ? (members || []) : []} roomId={target.id} room={target} intentKey={keyFor(target.id)}
@@ -126,6 +127,6 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
         </>
         : !error && <p role="status"><LoadingText text={t('chat.soloShare.checking')} /></p>}
     </>}
-    {error && <p role="alert" className="error-text">{error}</p>}
+    {error && <p role="alert" className="error-text">{failureText(t, error)}</p>}
   </Modal>;
 }

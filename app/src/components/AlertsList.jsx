@@ -7,6 +7,7 @@ import { turnRowParts } from '../dialogs/MyTurnDialog.jsx';
 import { askRow } from '../lib/serviceBots.js';
 import { ExtAskRow } from './ServiceBotParts.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { failureText } from '../lib/failure.js';
 
 // 알림 목록의 한 줄: 아이콘 타일 · 굵은 제목 · 작은 둘째 줄(어디 · 언제), 새것이면 오른쪽 점(시안 nav.noti.b).
 function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false, onOpen, extra = null }) {
@@ -69,7 +70,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
             return <AlertRow key={turnKey(item)} icon={p.icon} tone={p.tone} title={p.title} sub={[p.kind, p.where].filter(Boolean).join(' · ')} onOpen={() => onTurn(item)} />;
           })}
           {(threadRows.length > 0 || threads.error) && <div className="side-label">{t('nav.quick.threads')}{threadRows.length > 0 && <span className="side-label-n">{threadRows.length}</span>}</div>}
-          {threads.error && <div className="side-empty" role="alert">{threads.error} <button type="button" className="link-btn" onClick={threads.retry}>{t('common.retry')}</button></div>}
+          {threads.error && <div className="side-empty" role="alert">{failureText(t, threads.error)} <button type="button" className="link-btn" onClick={threads.retry}>{t('common.retry')}</button></div>}
           {threadRows.map((item) => (
             <AlertRow key={`${item.roomId}:${item.threadId}`} icon="Reply" fresh
               title={item.body || t('alerts.list.noBody')}

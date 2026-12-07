@@ -660,7 +660,7 @@ export default {
       unitCount: '{n}',
       wins: 'Winners',
       winsHint: 'The rest are blanks. There are as many tickets as players.',
-      winsUnit: 'tickets',
+      winsUnit: (p, h) => h.plural(p.n, { one: 'ticket', other: 'tickets' }),
       prizes: 'Prize names',
       prizesHint: "Separate with commas. If empty, it shows 'Winner'.",
       prizesPh: 'e.g. Presentation, Snacks',

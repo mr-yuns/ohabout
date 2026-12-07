@@ -977,14 +977,15 @@ export default function App() {
   useEffect(() => { if (snap?.room?.link && recall(`draft:link:${snap.room.id}`)) remember(`draft:link:${snap.room.id}`, ''); }, [snap?.room?.id, snap?.room?.link]);
 
   // "내 차례" 창을 열 때는 기다리지 않고 바로 읽고, 읽는 중·실패를 창에 보입니다(실패하면 다시 시도).
-  const [turnLoad, setTurnLoad] = useState({ busy: false, error: '' });
+  const [turnLoad, setTurnLoad] = useState({ busy: false, error: '', failed: false });
+  const turnError = turnLoad.error || (turnLoad.failed ? tNow('nav.app.turnFailed') : ''); // 실패 글은 그릴 때 번역(언어를 바꾸면 따라감)
   const loadTurnNow = useCallback(() => {
     const gen = sessionGen.current;
     clearTimeout(timers.current.turn);
     setTurnLoad({ busy: true, error: '' });
     turnListRead(() => api('GET', '/api/my-turn'), (list) => setTurn(list), () => gen === sessionGen.current)
       .then(() => setTurnLoad({ busy: false, error: '' }))
-      .catch((e) => { if (gen === sessionGen.current) setTurnLoad({ busy: false, error: e?.code === 'cancelled' ? '' : (e?.message || tNow('nav.app.turnFailed')) }); });
+      .catch((e) => { if (gen === sessionGen.current) setTurnLoad({ busy: false, error: e?.code === 'cancelled' ? '' : (e?.message || ''), failed: e?.code !== 'cancelled' && !e?.message }); });
   }, [turnListRead]);
 
   const refreshTurn = useCallback(() => {
@@ -3768,7 +3769,7 @@ export default function App() {
     } finally { readingAllRef.current = false; setReadingAll(false); }
   };
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
-  const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnLoad.error, turnError: turnLoad.error, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
+  const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
     threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll } : null;
   return (
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
@@ -3962,7 +3963,7 @@ export default function App() {
           else newBoardAgent();
           setTimeout(markDone, 350);
         }} />}
-      {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnLoad.error)} error={turnLoad.error} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
+      {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {
         setReminderRefs(await window.room.reminderSet(overlay.roomId, overlay.messageId, overlay.threadId, at));
         close();

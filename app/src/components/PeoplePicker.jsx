@@ -3,6 +3,7 @@ import { Avatar, Icon, Kbd, LoadingText } from '../ui.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { filterPeople, moveActive, peopleSub, splitFavorites } from '../lib/people.js';
 import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 
 // 사람 고르는 목록(다이렉트 메시지 보내기·그룹 대화 만들기): 검색칸 + 모든 사람(즐겨찾기 먼저, 가나다). 나는 뺍니다.
 // mode 'single': 한 번 누르면 고르기만, 두 번 누르거나 Enter 면 onOpen. mode 'multi': 누르면 체크가 켜지고 꺼집니다(onToggle).
@@ -20,7 +21,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
     setUsers(null);
     window.room.api('GET', `/api/users?q=&limit=2000${spaceId ? `&spaceId=${spaceId}` : ''}`)
       .then((r) => { if (alive) { setUsers(r.users || []); setError(''); onLoaded?.(r.users || []); } })
-      .catch((e) => { if (alive) setError(e.message || t('nav.people.loadFailed')); });
+      .catch((e) => { if (alive) setError(failure(e, 'nav.people.loadFailed')); });
     return () => { alive = false; };
   }, [spaceId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, q), favorites, user.id), [users, q, favorites, user.id]);
@@ -72,7 +73,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
       <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label={t('nav.people.search')} role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)} />
         {/* 키 안내: ↑↓ 로 줄을 옮기고 ↵ 로 고름(다이렉트 메시지는 열기) */}
         <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.people.keyMove')}<Kbd keys="↵" />{t('ui.select')}</span></div>
-      {error && !users && <div className="error-text error-line" role="alert">{error}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div>}
+      {error && !users && <div className="error-text error-line" role="alert">{failureText(t, error)}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div>}
       <ul id="pick-list" ref={listRef} className="pick-list" role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
         {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('nav.people.favorites')}</li>}
         {favRows.map(row)}
