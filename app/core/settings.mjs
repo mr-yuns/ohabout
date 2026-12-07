@@ -11,7 +11,7 @@
 //                   이 값을 따라요(3.5절). 옛 앱은 platform 을 모르고 보내지 않아요: 서버는 빠진 platform 을 지금 값으로 채워요.
 //                   chain 은 "봇끼리 서로 부르기"의 기본값(기본 켜짐): 내가 새 채널을 만들 때 그 채널의 처음 값(rooms.bot_chain)이 돼요. 채널마다 채널 정보에서 바꾸고, 이미 있는 채널은 이 값과 상관없어요.
 //                   빠진 chain 은 서버가 지금 값으로 채워요.
-//   language        앱 언어 'auto'(기기 따름, 처음 값)·'ko'·'en'. 모르는 값은 'auto'(core/i18n/locale.mjs). Mac·폰이 각자 이 값으로 실제 언어를 정해요
+//   language        앱 언어 'auto'(기기 따름, 처음 값) 또는 등록된 언어 팩 코드('ko'·'en' …, core/i18n/packs.mjs). 모르는 값은 'auto'(core/i18n/locale.mjs). Mac·폰이 각자 이 값으로 실제 언어를 정해요
 //   onboarding      처음 설정 진행 { v, profile, look, done, at }(docs/features.md "처음 설정"). 계정 단위라 Mac·폰이 함께 봐요:
 //                   profile·look 은 그 단계를 마쳤는지, done 은 처음 설정을 끝냈거나 건너뛰었는지, at 은 마지막으로 바꾼 시각(ISO).
 //                   이 기기에서 할 것(에이전트·알림)은 서버가 아니라 기기마다 따로 적어요(core/onboarding.mjs).

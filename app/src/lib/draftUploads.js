@@ -1,6 +1,6 @@
-import { t, getLocale } from '../../core/i18n/index.mjs';
+import { t } from '../../core/i18n/index.mjs';
 import { attachNotice } from './attachNotice.js';
-import { FILE_MAX, FILES_PER_MESSAGE } from './format.js';
+import { FILE_MAX, FILES_PER_MESSAGE, intlLocale } from './format.js';
 
 async function upload(memo, ticket, source, item) {
   let uploaded;
@@ -29,7 +29,7 @@ export async function addDraftFiles(memo, key, source, files) {
     const reason = source.check?.(file);
     if (reason) { problems.push(reason); continue; }
     if (jobs.length >= free) { over.push(file.name); continue; }
-    const name = file.name === 'image.png' ? t('chat.attach.pastedImage', { time: new Date().toLocaleTimeString(getLocale() === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' }) }) : file.name || t('chat.attach.fileFallback');
+    const name = file.name === 'image.png' ? t('chat.attach.pastedImage', { time: new Date().toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) }) : file.name || t('chat.attach.fileFallback');
     const uploadId = crypto.randomUUID();
     const ticket = memo.begin(key, { uploadId, name });
     jobs.push({ ticket, item: { uploadId, file, name, size: file.size, order: ticket.order, cancel: () => source.cancelDraft?.(uploadId) } });

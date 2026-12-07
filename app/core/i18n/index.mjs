@@ -1,11 +1,12 @@
 // 번역 모듈(app/core/i18n). 서버(server/src/i18n 이 이 폴더의 같은 사본)와 Mac, 폰이 같은 규칙으로 문구를 찾습니다.
 // 이 폴더를 고치면 server/src/i18n 도 같이 바꿉니다(app/test/i18nShare.test.mjs 가 두 폴더가 같은지 봄).
 // 번역 모듈: 키로 문구를 찾고, 자리표시자·복수형·날짜·숫자를 로케일에 맞춰 채워요.
-import ko from './ko/index.mjs';
-import en from './en/index.mjs';
+// 언어 팩은 packs.mjs 의 등록표에서 읽어요. 빠진 키는 그 언어 → meta.fallback(이어서) → en → ko 순서로 찾아요.
+import { PACKS, DEFAULT_LOCALE } from './packs.mjs';
 import { subjectJosa } from './josa.mjs';
 
-const BUILTIN = { ko, en };
+const BUILTIN = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [code, p.dict]));
+const BUILTIN_META = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [code, p.meta]));
 const warned = new Set();
 
 function lookup(dict, key) {
@@ -17,17 +18,31 @@ function lookup(dict, key) {
   return cur;
 }
 
-function warnMissing(key) {
-  if (globalThis.__OHABOUT_PROD__ || warned.has(key)) return;
-  warned.add(key);
+// 개발 중에만, 언어마다 키 하나에 한 번 경고해요.
+function warnMissing(locale, key) {
+  const id = `${locale}:${key}`;
+  if (globalThis.__OHABOUT_PROD__ || warned.has(id)) return;
+  warned.add(id);
   console.warn(`[i18n] missing key: ${key}`);
+}
+
+/** 찾는 순서: 그 언어 → meta.fallback 을 따라가며(예: pt-BR → pt) → en → ko. 사전이 없는 코드는 건너뛰어요. */
+function chainOf(locale, dicts, metas) {
+  const chain = [];
+  for (let c = locale; c && Object.hasOwn(dicts, c) && !chain.includes(c); c = metas[c]?.fallback) chain.push(c);
+  for (const c of [DEFAULT_LOCALE, 'ko']) if (Object.hasOwn(dicts, c) && !chain.includes(c)) chain.push(c);
+  return chain;
 }
 
 const toDate = (v) => (v instanceof Date ? v : new Date(v));
 
-/** 로케일 하나에 묶인 번역기. dicts 를 주면 내장 사전 대신 그것을 써요(테스트용). */
-export function createI18n(locale, dicts = BUILTIN) {
-  const loc = locale === 'en' ? 'en' : 'ko';
+/**
+ * 로케일 하나에 묶인 번역기. 등록되지 않은 코드는 기준 언어(en)가 돼요.
+ * dicts(코드 → 사전)·metas(코드 → meta)를 주면 등록표 대신 그것을 써요(시험용).
+ */
+export function createI18n(locale, dicts = BUILTIN, metas = dicts === BUILTIN ? BUILTIN_META : {}) {
+  const loc = typeof locale === 'string' && Object.hasOwn(dicts, locale) ? locale : DEFAULT_LOCALE;
+  const chain = chainOf(loc, dicts, metas);
   // 기본 옵션 포매터는 한 번만 만들고, 옵션을 직접 준 호출만 새로 만들어요.
   const defNumber = new Intl.NumberFormat(loc);
   const defDate = new Intl.DateTimeFormat(loc, { dateStyle: 'medium' });
@@ -50,13 +65,16 @@ export function createI18n(locale, dicts = BUILTIN) {
     const form = forms[rules.select(n)] ?? forms.other;
     return String(form).replace(/#/g, number(n));
   };
-  const helpers = { josa: subjectJosa, plural, number, date };
+  const helpers = { josa: subjectJosa, plural, number, date, list };
 
   const t = (key, params = {}) => {
-    let v = lookup(dicts[loc], key);
-    if (v === undefined && loc !== 'ko') v = lookup(dicts.ko, key);
+    let v;
+    for (const c of chain) {
+      v = lookup(dicts[c], key);
+      if (v !== undefined) break;
+    }
     if (v === undefined || v === null || typeof v === 'object') {
-      warnMissing(key);
+      warnMissing(loc, key);
       return key;
     }
     if (typeof v === 'function') return v(params, helpers);
@@ -70,8 +88,9 @@ export function createI18n(locale, dicts = BUILTIN) {
 let current = createI18n('ko');
 const listeners = new Set();
 
+/** 현재 언어를 바꿔요. 등록되지 않은 코드는 기준 언어(en)예요. */
 export function setLocale(locale) {
-  const next = locale === 'en' ? 'en' : 'ko';
+  const next = Object.hasOwn(BUILTIN, locale) ? locale : DEFAULT_LOCALE;
   if (next === current.locale) return;
   current = createI18n(next);
   for (const fn of [...listeners]) fn(next);

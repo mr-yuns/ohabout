@@ -1,6 +1,6 @@
 // "내 차례"와 판정 기한: 목록을 모으고 줄 세우는 규칙, 기한을 보여 주는 말(화면이 씁니다).
-import { clock } from './format.js';
-import { getLocale, t } from '../../core/i18n/index.mjs';
+import { clock, handFormatted, intlLocale } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 
 const DAY = 864e5;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -24,10 +24,10 @@ export function dueFromChoice(choice, now = new Date()) {
 // 날짜 입력칸(<input type="date">)에 넣는 값
 export const dateInputValue = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-// 기한의 날짜 글: 올해가 아니면 연도까지(영어는 Intl, 한국어는 time 사전의 조각).
+// 기한의 날짜 글: 올해가 아니면 연도까지(한국어는 time 사전의 조각, 다른 언어는 그 언어의 Intl).
 function dueDate(due, now) {
   const sameYear = due.getFullYear() === now.getFullYear();
-  if (getLocale() === 'en') return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }).format(due);
+  if (!handFormatted()) return new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }).format(due);
   return `${sameYear ? '' : `${t('time.year', { y: due.getFullYear() })} `}${t('time.monthDay', { m: due.getMonth() + 1, d: due.getDate() })}`;
 }
 

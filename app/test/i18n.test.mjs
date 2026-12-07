@@ -5,9 +5,11 @@ import { createI18n, setLocale, getLocale, onLocaleChange, t } from '../core/i18
 import { subjectJosa } from '../core/i18n/josa.mjs';
 import { subjectJosa as fromFormat } from '../src/lib/format.js';
 
-test('언어 상수', () => {
-  assert.deepEqual(LOCALES, ['ko', 'en']);
-  assert.deepEqual(LANGUAGE_SETTINGS, ['auto', 'ko', 'en']);
+test('언어 상수(등록표에서: en 먼저, 나머지는 코드 순. 기여자가 팩을 더해도 맞게)', () => {
+  assert.equal(LOCALES[0], 'en');
+  assert.ok(LOCALES.includes('ko'));
+  assert.deepEqual(LOCALES.slice(1), [...LOCALES.slice(1)].sort());
+  assert.deepEqual(LANGUAGE_SETTINGS, ['auto', ...LOCALES]);
 });
 
 test('resolveLocale', () => {

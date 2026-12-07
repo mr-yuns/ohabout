@@ -484,7 +484,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   );
 }
 
-/** 폰의 언어 제공자: 설정(auto·ko·en)을 이 기기 언어로 풀어 번역기를 맞추고, 마지막으로 쓴 언어를 기기에 남깁니다. */
+/** 폰의 언어 제공자: 설정(auto 또는 등록된 언어 팩 코드)을 이 기기 언어로 풀어 번역기를 맞추고, 마지막으로 쓴 언어를 기기에 남깁니다. */
 export default function MobileApp(props) {
   const { deviceLocale } = props;
   const [locale, setLocale] = useState(() => lastLocale(deviceLocale));

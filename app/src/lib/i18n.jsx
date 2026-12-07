@@ -1,14 +1,33 @@
-// 화면의 언어 제공자. 메인 프로세스가 풀어 준 실제 언어('ko'|'en')를 받아 번역기에 적고, 바뀌면 아래 화면을 다시 그립니다.
+// 화면의 언어 제공자. 메인 프로세스가 풀어 준 실제 언어(등록된 언어 팩 코드)를 받아 번역기에 적고, 바뀌면 아래 화면을 다시 그립니다.
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import { createI18n } from '../../core/i18n/index.mjs';
+import { LANGUAGE_SETTINGS, isLocale } from '../../core/i18n/locale.mjs';
+import { packMeta } from '../../core/i18n/packs.mjs';
 
 const Ctx = createContext(createI18n('ko'));
 
-/** 제공자가 쓰는 언어 값('ko'|'en'). 그 밖의 값은 ko. */
-export const pickLocale = (locale) => (locale === 'en' ? 'en' : 'ko');
+/** 제공자가 쓰는 언어 값: 등록된 언어 팩 코드. 그 밖의 값('auto' 등)은 시작 언어인 ko. */
+export const pickLocale = (locale) => (isLocale(locale) ? locale : 'ko');
 
-/** <html lang> 을 맞춥니다(효과에서 부름). */
-export function applyHtmlLang(next, doc = document) { doc.documentElement.lang = next; }
+/** <html lang> 과 <html dir>(팩의 meta.dir: ltr·rtl)을 맞춥니다(효과에서 부름). */
+export function applyHtmlLang(next, doc = document) {
+  doc.documentElement.lang = next;
+  doc.documentElement.dir = packMeta(next)?.dir === 'rtl' ? 'rtl' : 'ltr';
+}
+
+/**
+ * 언어 고르기 목록(Mac 설정·폰 "나" 화면이 같이 씀): 자동 + 등록된 모든 언어 팩.
+ * 언어 이름은 사전이 아니라 팩의 meta.name(그 언어 글자로 쓴 이름)이고, 번역 중인 팩(status 'beta')은 beta 가 참이에요.
+ * 자동(value 'auto')의 이름은 화면 언어의 t('common.languageAuto') 로 그려요.
+ */
+export const languageChoices = () => LANGUAGE_SETTINGS.map((value) => {
+  if (value === 'auto') return { value, name: '', dir: 'ltr', beta: false };
+  const meta = packMeta(value);
+  return { value, name: meta.name, dir: meta.dir === 'rtl' ? 'rtl' : 'ltr', beta: meta.status === 'beta' };
+});
+
+/** 언어 설정값의 이름: 등록된 언어면 그 팩의 meta.name, 아니면(자동) 지금 화면 언어의 "자동" 글. */
+export const languageName = (setting, t) => (isLocale(setting) ? packMeta(setting).name : t('common.languageAuto'));
 
 /**
  * locale: 실제 언어. 'auto' 는 화면이 풀지 않아요(앞에서 풀어서 넘김).

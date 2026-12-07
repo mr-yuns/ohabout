@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BusyButton, Icon, IconButton } from '../ui.jsx';
 import { addDraftFiles, retryDraftFile } from '../lib/draftUploads.js';
-import { FILE_MAX, FILES_PER_MESSAGE, fileSize } from '../lib/format.js';
+import { FILE_MAX, FILES_PER_MESSAGE, fileSize, intlLocale } from '../lib/format.js';
 import { mergeDraftFiles } from '../lib/roomCache.js';
 import { attachNotice } from '../lib/attachNotice.js';
 import { thumbOf, thumbReady } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
 import { useT } from '../lib/i18n.jsx';
-import { t as tNow, getLocale } from '../../core/i18n/index.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 입력칸의 첨부 부분. 대화창 입력칸과 "내 AI" 입력칸이 같은 부품을 씁니다.
 // source(lib/fileSource.js)만 다릅니다: 방에 올리는 것(roomFiles) / 이 Mac 에만 두는 것(aiFiles).
@@ -81,7 +81,7 @@ export function useAttach(source, keep = null) {
       if (problem) { problems.push(problem); continue; }
       if (free <= 0) { over.push(f.name); continue; }
       try {
-        const name = f.name && f.name !== 'image.png' ? f.name : tNow('chat.attachUi.pasted', { time: new Date().toLocaleTimeString(getLocale() === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
+        const name = f.name && f.name !== 'image.png' ? f.name : tNow('chat.attachUi.pasted', { time: new Date().toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
         // keepFile: 보낼 때까지 큰 파일을 메모리에 읽어 두지 않고 File 만 들고 있습니다(개선 요청의 동영상).
         await upload(async (src) => [await src.upload({ name, mime: f.type || 'application/octet-stream', ...(src.keepFile ? { file: f } : { bytes: await f.arrayBuffer() }) })]);
         free -= 1;

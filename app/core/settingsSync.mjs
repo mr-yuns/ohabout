@@ -4,15 +4,17 @@
 //   · 서버에 올리지 못한 값(dirty)은 다시 올립니다. 그 값이 바탕으로 한 서버 updatedAt 보다 서버가 새로워졌으면 합쳐서(mergeSetting) 올립니다.
 //   · 실시간 알림(settings.changed)은 updatedAt 이 지금 아는 것보다 늦을 때만 받습니다(마지막에 쓴 것이 이김).
 import { SETTING_KEYS, botFromReferee, cleanSetting, refereeFromBot } from './settings.mjs';
+import { isLocale } from './i18n/locale.mjs';
 
 /** 기본값(아무것도 정하지 않은 상태)인지: 올릴 가치가 있는 값이 아님 */
 // 테마는 { mode: 'system', accent: 'blue' }(core/settings.mjs 의 DEFAULT_THEME)가 기본값입니다. 그 밖의 키는 빈 목록.
 // 게임 심판 허용(gameReferee)은 { allow: true, hourly: 120 }(켜짐), 봇 설정(bot)은 { others: 'members' }(다른 사람이 내 봇 부르기 켜짐)가 기본값입니다.
+// 언어(language)는 'auto' 가 기본값이에요(등록된 언어 팩 코드만 정한 값으로 봄).
 export const isDefaultSetting = (key, value) => (key === 'theme'
   ? !value || typeof value !== 'object' || ((value.mode ?? 'system') === 'system' && (value.accent ?? 'blue') === 'blue')
   : key === 'gameReferee' ? !value || typeof value !== 'object' || (value.allow !== false && (value.hourly ?? 120) === 120)
   : key === 'bot' ? !value || typeof value !== 'object' || ((value.others ?? 'members') === 'members' && !value.platform)
-  : key === 'language' ? value !== 'en' && value !== 'ko'
+  : key === 'language' ? !isLocale(value)
   : key === 'onboarding' ? !value || typeof value !== 'object' || (!value.profile && !value.look && !value.done)
   : !Array.isArray(value) || value.length === 0);
 

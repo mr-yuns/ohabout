@@ -152,7 +152,8 @@ export default {
   notReady: {
     tail: '지금은 작업 공간에서 일할 수 없어요.',
     none: '봇 플랫폼을 사용할 수 없어요.',
-    withReason: (p) => `${p.reason} ${p.tail}`,
+    // 메인이 주는 이유는 한국어라 한국어에서만 보여요. 이미 끝난 문장이면 그대로, 조각이면 뒤에 tail 을 붙여요.
+    withReason: (p) => (/[.?!]$/.test(p.reason) ? p.reason : `${p.reason} ${p.tail}`),
   },
   brief: {
     sourceLabel: { read: '읽음', partial: '일부만', unread: '못 읽음' },

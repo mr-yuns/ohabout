@@ -12,6 +12,5 @@ export default {
   yesterday: 'Yesterday',
   tomorrow: 'Tomorrow',
   languageAuto: 'Automatic (device)',
-  languageKo: '한국어',
-  languageEn: 'English',
+  languageBeta: 'Beta', // 아직 번역 중인 언어 팩(meta.status 'beta') 옆의 작은 표시. 언어 이름은 팩의 meta.name
 };

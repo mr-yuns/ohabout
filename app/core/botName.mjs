@@ -10,6 +10,7 @@
 // 방 종류(채널·다이렉트 메시지)로 갈리는 글은 방 또는 room.dm 을 받는 함수(botOthersHere·botPlatformHere·botMemoryName·botMemoryRestored, core/roomTerms.mjs)로 정해요.
 import { roomKind, roomWord, thisRoom } from './roomTerms.mjs';
 import { notificationLine } from './notificationPreview.mjs';
+import { withJosa } from './i18n/josa.mjs';
 
 export const BOT = '봇';
 export const SERVICE_BOT = '서비스 봇';
@@ -36,18 +37,8 @@ export const BOT_ALIAS_HELP = '다른 사람이 @별칭으로 내 봇을 불러�
 /** 옛 게임 심판 허용을 꺼 두어 "다른 사람이 내 봇 부르기"도 꺼진 채로 옮겨 온 사람에게 한 번 알리는 글 */
 export const BOT_OTHERS_MOVED = '게임 심판 허용을 꺼 두어 ‘다른 사람이 내 봇 부르기’도 꺼 두었어요. 설정 › 봇에서 바꿀 수 있어요.';
 
-/**
- * 이름 뒤에 조사를 받침에 맞춰 붙여요(별칭은 받침이 있을 수도 없을 수도 있어서). pair 는 '이가'·'은는'·'을를'·'과와'·'으로로'.
- * 한글로 끝나지 않는 이름(영문 등)은 받침 없는 쪽을 써요.
- */
-export function withJosa(word, pair) {
-  const w = String(word || '');
-  const code = w.charCodeAt(w.length - 1) - 0xac00;
-  const batchim = code >= 0 && code <= 11171 ? code % 28 : 0;
-  const [a, b] = pair === '으로로' ? ['으로', '로'] : [pair[0], pair[1]];
-  if (pair === '으로로') return w + (batchim && batchim !== 8 ? a : b); // ㄹ 받침은 '로'
-  return w + (batchim ? a : b);
-}
+// 이름 뒤 조사(받침에 맞춰 붙임)는 core/i18n/josa.mjs 에 있어요(사전도 같은 함수를 써요. server/src/i18n 은 같은 사본).
+export { withJosa };
 
 /** 사람 이름 뒤에 붙는 기본 봇 이름: "○○님의 봇" */
 export const defaultBotName = (name) => `${String(name || '').trim() || '알 수 없음'}님의 봇`;

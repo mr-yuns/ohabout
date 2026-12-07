@@ -362,7 +362,7 @@ export function cleanPrefs(patch) {
   if (['all', 'ask', 'ext', 'suggest', 'missed'].includes(patch.homeSvcKind)) out.homeSvcKind = patch.homeSvcKind;
   // 화면 테마(밝기·강조색): 계정에 저장해 Mac·폰이 함께 씁니다(core/settings.mjs).
   if (patch.theme && typeof patch.theme === 'object' && !Array.isArray(patch.theme)) out.theme = cleanTheme(patch.theme);
-  // 앱 언어(auto·ko·en): 계정에 저장해 Mac·폰이 각자 이 값으로 실제 언어를 정해요(core/settings.mjs). 모르는 값은 버립니다.
+  // 앱 언어(auto 또는 등록된 언어 팩 코드): 계정에 저장해 Mac·폰이 각자 이 값으로 실제 언어를 정해요(core/settings.mjs). 모르는 값은 버립니다.
   if (LANGUAGE_SETTINGS.includes(patch.language)) out.language = patch.language;
   // 옛 게임 심판 허용(gameReferee)과 봇 설정(bot: "다른 사람이 내 봇 부르기"의 기본값): 계정에 저장해 Mac·폰·방 서버가 함께 봐요(core/settings.mjs).
   if (patch.gameReferee && typeof patch.gameReferee === 'object' && !Array.isArray(patch.gameReferee)) out.gameReferee = cleanSetting('gameReferee', patch.gameReferee).value;

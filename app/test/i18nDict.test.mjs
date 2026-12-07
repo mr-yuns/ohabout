@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ko from '../core/i18n/ko/index.mjs';
-import en, { I18N_EN_HANGUL_OK } from '../core/i18n/en/index.mjs';
+import en from '../core/i18n/en/index.mjs';
 import { createI18n } from '../core/i18n/index.mjs';
+import { LOCALES, PACKS } from '../core/i18n/packs.mjs';
+import { packReport } from '../../ci/i18n-status.mjs';
 
 // 사전을 '<영역>.<경로>' 키의 평평한 맵으로 펼쳐요. 함수·배열은 잎으로 봐요.
 function flatten(obj, prefix = '') {
@@ -66,13 +68,20 @@ for (const area of areas) {
     }
   });
 
-  test(`${area}: en 값에 한글이 없어요(허용 목록 제외)`, () => {
+  test(`${area}: en 값에 한글이 없어요`, () => {
     for (const [key, v] of Object.entries(e)) {
-      if (I18N_EN_HANGUL_OK.has(key)) continue;
       if (typeof v === 'string') assert.ok(!HANGUL.test(v), `${key}: ${v}`);
       else if (typeof v === 'function') {
         for (const n of [0, 1, 2]) assert.ok(!HANGUL.test(enI.t(key, sampleParams(n))), `${key} n=${n}`);
       }
     }
+  });
+}
+
+// ko·en 밖의 언어 팩: 빠진 키는 괜찮지만(en 으로 보임) en 에 없는 키·자리표시자 불일치·함수 값 오류·한글은 안 돼요.
+for (const code of LOCALES.filter((c) => c !== 'ko' && c !== 'en')) {
+  test(`${code} 팩: en 에 없는 키·자리표시자 불일치·함수 값 오류·한글이 없어요`, () => {
+    const r = packReport({ code, dict: PACKS[code].dict, en, i18n: createI18n(code) });
+    assert.deepEqual(r.errors, []);
   });
 }
