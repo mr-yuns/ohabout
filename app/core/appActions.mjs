@@ -105,3 +105,60 @@ export function cleanProposal(id, args, known = {}) {
 }
 
 export const actionList = (area = null) => APP_ACTIONS.filter((a) => !area || a.area === area).map(({ id, mode, area: ar, about }) => ({ id, mode, area: ar, about }));
+
+// ── 화면 열기(B 방식): 사용자가 누르면 앱이 그 화면을 열기만 해요. 설정은 바꾸지 않아요. ──
+// 차례와 이름은 Settings.jsx 의 왼쪽 메뉴 그대로예요. need 는 그 탭이 보이는 조건이에요.
+export const SETTINGS_TABS = [
+  { id: 'account', label: '계정', need: null, feature: { area: '17', name: '설정 › 계정 탭 열기' } },
+  { id: 'connections', label: '연결', need: 'connectors', feature: { area: '17', name: '설정 › 연결 탭 열기' } },
+  { id: 'notify', label: '알림', need: null, feature: { area: '17', name: '설정 › 알림 탭 열기' } },
+  { id: 'appearance', label: '화면', need: null, feature: { area: '17', name: '설정 › 화면 탭 열기' } },
+  { id: 'bot', label: '봇', need: null, feature: { area: '17', name: '설정 › 봇 탭 열기' } },
+  { id: 'rules', label: '작업 공간', need: null, feature: { area: '17', name: '설정 › 작업 공간 탭 열기' } },
+  { id: 'ai', label: '에이전트 연결', need: null, feature: { area: '17', name: '설정 › 에이전트 연결 탭 열기' } },
+  { id: 'org', label: '회사', need: 'org', feature: { area: '17', name: '설정 › 회사 탭 열기' } },
+  { id: 'users', label: '사용자 관리', need: 'admin', feature: { area: '17', name: '설정 › 사용자 관리 탭 열기(관리자)' } },
+  { id: 'feedback', label: '개선 요청', need: 'admin', feature: { area: '17', name: '설정 › 개선 요청 탭(관리자)' } },
+  { id: 'moderation', label: '신고 관리', need: 'adminReports', feature: { area: '17', name: '설정 › 신고 관리(관리자)' } },
+  { id: 'blocked', label: '차단한 사용자', need: 'blocks', feature: { area: '17', name: '설정 › 차단한 사용자' } },
+  { id: 'reports', label: '내 신고', need: 'reports', feature: { area: '17', name: '설정 › 내 신고' } },
+  { id: 'about', label: '앱 정보', need: null, feature: { area: '17', name: '설정 › 앱 정보 탭 열기' } },
+];
+
+export const SCREENS = [
+  { id: 'home', menu: 'home', need: null, summary: '홈을 열어요', feature: { area: '7', name: '홈 열기' } },
+  { id: 'svcBots', menu: 'svcBots', need: null, summary: '서비스 봇 화면을 열어요', feature: { area: '7', name: '서비스 봇 화면 열기' } },
+  { id: 'help', menu: 'help', need: null, summary: '바로 가기와 사용법 창을 열어요', feature: { area: '7', name: '바로 가기와 사용법' } },
+  { id: 'replaySetup', menu: 'replaySetup', need: null, summary: '처음 설정을 다시 보여 줘요', feature: { area: '18', name: '처음 설정 다시 보기' } },
+  { id: 'newRoom', menu: 'newRoom', need: null, summary: '새 채널 만들기 창을 열어요', feature: { area: '1', name: '새 채널 만들기' } },
+  { id: 'newDm', menu: 'newDm', need: null, summary: '새 다이렉트 메시지 창을 열어요', feature: { area: '2', name: '새 다이렉트 메시지 열기' } },
+  { id: 'newTask', menu: 'newTask', need: null, summary: '새 작업 입력칸을 열어요', feature: { area: '9', name: '새 작업 시작' } },
+  ...SETTINGS_TABS.map((t) => ({ id: `settings.${t.id}`, tab: t.id, need: t.need, summary: `설정 › ${t.label} 화면을 열어요`, feature: t.feature })),
+];
+
+/** 그 탭·화면을 이 사용자가 열 수 있는지. */
+export function screenAllowed(need, user) {
+  switch (need) {
+    case 'admin': return user?.isAdmin === true;
+    case 'adminReports': return user?.isAdmin === true && user?.moderationReports === true;
+    case 'blocks': return user?.userBlocks === true;
+    case 'reports': return user?.moderationReports === true;
+    case 'connectors': return user?.features?.svcBotConnectors === true;
+    default: return true; // null, 'org'(회사 정보가 있는지는 settingsTabFor 가 봐요)
+  }
+}
+
+/** 화면 열기 제안 하나를 카드 모양으로 정리해요. 1단계는 미리 채우기를 받지 않고 버려요. */
+export function cleanScreen(id, _prefill, user) {
+  const s = SCREENS.find((x) => x.id === id);
+  if (!s || !screenAllowed(s.need, user)) return null;
+  return { kind: 'B', action: s.id, args: {}, summary: s.summary };
+}
+
+/** 설정 창을 열 탭. 모르는 탭·열 수 없는 탭은 계정, 회사는 회사 정보가 있을 때만. */
+export function settingsTabFor(tab, { user, hasOrg = false } = {}) {
+  const t = SETTINGS_TABS.find((x) => x.id === tab);
+  if (!t || !screenAllowed(t.need, user)) return 'account';
+  if (t.need === 'org' && !hasOrg) return 'account';
+  return t.id;
+}

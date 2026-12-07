@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FEATURE_ROWS } from './fixtures/featureTable.mjs';
-import { APP_ACTIONS, X_PREF_KEYS, actionById, actionList, cleanProposal } from '../core/appActions.mjs';
+import { readFileSync } from 'node:fs';
+import { APP_ACTIONS, X_PREF_KEYS, SCREENS, SETTINGS_TABS, actionById, actionList, cleanProposal, cleanScreen, settingsTabFor } from '../core/appActions.mjs';
+const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 const SAMPLE = { 'notify.keywords.add': { words: ['배포'] }, 'notify.dnd': { on: true }, 'notify.enabled': { on: false }, 'appearance.mode': { mode: 'dark' }, 'appearance.accent': { accent: 'green' } };
 const prefsCtx = (start = {}) => {
@@ -88,4 +90,33 @@ test('[적용]·[되돌리기]: 적용 때의 값으로만 되돌리고, 그사�
   assert.deepEqual(ctx2.now().theme, { mode: 'light', accent: 'teal' });
   const full = prefsCtx({ notifyKeywords: Array.from({ length: 20 }, (_, i) => `k${i}`) });
   await assert.rejects(a.run({ words: ['배포'] }, full), /낱말 알림은 20개까지예요/);
+});
+
+test('설정 탭: Settings.jsx 의 탭 14개와 같은 id·이름·차례', () => {
+  const found = [...src('src/dialogs/Settings.jsx').matchAll(/\{ id: '([a-z]+)', group: '[^']+',(?: admin: true,)? label: '([^']+)'/g)].map((m) => [m[1], m[2]]);
+  assert.equal(found.length, 14);
+  assert.deepEqual(found, SETTINGS_TABS.map((t) => [t.id, t.label]));
+});
+
+test('화면 목록: 21개, 모두 기능 표에 있는 줄(설정의 X 탭은 열기만)', () => {
+  assert.equal(SCREENS.length, 21);
+  for (const s of SCREENS) assert.ok(FEATURE_ROWS.some((r) => r.area === s.feature.area && r.name === s.feature.name), s.id);
+});
+
+test('열 수 있는지: 관리자·신고·차단·연결 탭은 그 계정에서만, 미리 채우기는 버려요', () => {
+  assert.equal(cleanScreen('settings.users', {}, { isAdmin: false }), null);
+  assert.deepEqual(cleanScreen('settings.users', {}, { isAdmin: true }), { kind: 'B', action: 'settings.users', args: {}, summary: '설정 › 사용자 관리 화면을 열어요' });
+  assert.equal(cleanScreen('settings.moderation', {}, { isAdmin: true, moderationReports: false }), null);
+  assert.ok(cleanScreen('settings.blocked', {}, { userBlocks: true }));
+  assert.equal(cleanScreen('settings.connections', {}, { features: {} }), null);
+  assert.equal(cleanScreen('nope', {}, {}), null);
+  assert.deepEqual(cleanScreen('home', { x: 1 }, {}), { kind: 'B', action: 'home', args: {}, summary: '홈을 열어요' });
+});
+
+test('settingsTabFor: 모르는 탭·못 여는 탭은 계정, 회사는 회사 정보가 있을 때만', () => {
+  assert.equal(settingsTabFor('blocked', { user: { userBlocks: true } }), 'blocked');
+  assert.equal(settingsTabFor('blocked', { user: {} }), 'account');
+  assert.equal(settingsTabFor('org', { user: {}, hasOrg: false }), 'account');
+  assert.equal(settingsTabFor('org', { user: {}, hasOrg: true }), 'org');
+  assert.equal(settingsTabFor('x', { user: {} }), 'account');
 });
