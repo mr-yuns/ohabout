@@ -14,6 +14,9 @@ export const GUIDE_OVERVIEW_ID = 'overview';
 /** open 에 쓸 수 있는 설정 탭(src/dialogs/Settings.jsx 의 tabs id) */
 export const GUIDE_TABS = Object.freeze(['account', 'connections', 'notify', 'appearance', 'bot', 'rules', 'ai', 'org', 'about']);
 
+/** 사용 안내 줄을 눌러 열 설정 탭. 회사 탭은 회사 정보가 보일 때만(없거나 아직 못 읽었으면 빈 화면이 되니까), 모르는 탭이면 계정 탭이에요. */
+export const guideSettingsTab = (open, { hasOrg = false } = {}) => (open === 'org' && !hasOrg) || !GUIDE_TABS.includes(open) ? 'account' : open;
+
 const g = (id, title, keys, body, examples, open) => Object.freeze({ id, title, keys, body, examples: Object.freeze(examples), ...(open ? { open } : {}) });
 
 export const APP_GUIDE = Object.freeze([

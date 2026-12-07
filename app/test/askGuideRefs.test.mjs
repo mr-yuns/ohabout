@@ -38,7 +38,7 @@ test('Mac 답 창: 사용 안내 줄은 "사용 안내 · 제목", 여는 화면
   assert.match(panel, /<div key=\{`g:\$\{r\.id\}`\} className="ak-src static">/, '여는 화면이 없으면 누를 수 없는 줄');
   assert.match(panel, /앱 사용법도 물어볼 수 있어요/);
   const app = src('src/App.jsx');
-  assert.match(app, /r\.kind === 'guide' \? setOverlay\(\{ type: 'settings', tab: r\.open \}\)/);
+  assert.match(app, /r\.kind === 'guide' \? setOverlay\(\{ type: 'settings', tab: guideSettingsTab\(r\.open, /);
   assert.match(app, /refs: \(turn\.refs \|\| \[\]\)\.filter\(\(r\) => r\.kind !== 'guide'\)/, '공유 확인 창의 출처 채널에 안내 줄을 넣지 않아요');
 });
 
@@ -48,4 +48,14 @@ test('폰 답 창: 사용 안내 줄은 누를 수 없고, 공유 경고의 다�
   assert.match(ask, /사용 안내 · \{r\.title\}/);
   assert.match(ask, /turn\.refs\.filter\(\(r\) => r\.kind !== 'guide' && r\.roomId !== pick\.id\)/);
   assert.match(src('../mobile/src/ui/ask.js'), /앱 사용법도 물어볼 수 있어요/);
+});
+
+test('사용 안내 줄로 여는 설정 탭: 회사 탭은 회사 정보가 보일 때만, 없거나 모르는 탭이면 계정 탭', async () => {
+  const { guideSettingsTab } = await import('../core/appGuide.mjs');
+  assert.equal(guideSettingsTab('bot', { hasOrg: false }), 'bot');
+  assert.equal(guideSettingsTab('org', { hasOrg: true }), 'org');
+  assert.equal(guideSettingsTab('org', { hasOrg: false }), 'account', '회사 정보가 없거나 아직 못 읽었으면 빈 화면 대신 계정 탭');
+  assert.equal(guideSettingsTab('nope', { hasOrg: true }), 'account');
+  assert.equal(guideSettingsTab(null, { hasOrg: true }), 'account');
+  assert.match(src('src/App.jsx'), /tab: guideSettingsTab\(r\.open, \{ hasOrg: hasOrg\(org\) \}\)/);
 });

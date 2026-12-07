@@ -93,12 +93,18 @@ const SYSTEM = [
  * 맞는 낱말이 없는 항목은 넣지 않고, 같은 점수는 안내 차례대로예요. 항목 수(ASK_LIMITS.guide)·글자 수(guideChars) 한도 안에서 담아요.
  * @returns {Array<{g:number, id:string, title:string, body:string, examples:string[], open?:string}>}
  */
+// 사용법을 묻는 말. 이런 말이 없으면 '채널'·'메시지'처럼 대화 내용 질문에도 흔한 말이 맞아도 앱 개요만 넘겨요.
+const HOW_TO = /어떻게|어떡|방법|하려면|하는 ?법|설정|만들|만드|켜|끄|꺼|바꾸|바꿔|쓰는|쓰려|써야|사용|기능|어디서|어디에|수 있|되나|뭐야|뭐예요|뭔가요|무엇|이란|차이|도움말/;
+
 export function pickGuide({ question, turns = [], guide = APP_GUIDE } = {}) {
-  const tokens = questionTokens([question, ...turns.map((t) => t.q)].join(' '));
+  const asked = [question, ...turns.map((t) => t.q)].join(' ');
+  const tokens = HOW_TO.test(asked) ? questionTokens(asked) : [];
   const low = (x) => String(x || '').normalize('NFC').toLowerCase();
   const scored = guide.filter((x) => x.id !== GUIDE_OVERVIEW_ID).map((x, i) => {
     const [title, keys, body] = [low(x.title), low(x.keys), low(x.body)];
-    const score = tokens.reduce((n, t) => n + (title.includes(t) ? 3 : 0) + (keys.includes(t) ? 2 : 0) + (body.includes(t) ? 1 : 0), 0);
+    // 제목·찾을 말에 맞는 말이 있어야 골라요. 본문만 맞는 건(대화 내용 질문에 흔한 말) 순서만 거들어요.
+    const hit = tokens.reduce((n, t) => n + (title.includes(t) ? 3 : 0) + (keys.includes(t) ? 2 : 0), 0);
+    const score = hit ? hit + tokens.filter((t) => body.includes(t)).length : 0;
     return { x, i, score };
   }).filter((r) => r.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
   const overview = guide.find((x) => x.id === GUIDE_OVERVIEW_ID);

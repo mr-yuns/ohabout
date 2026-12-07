@@ -460,11 +460,20 @@ test('사용 안내 고르기: 앱 개요는 늘 맨 앞, 질문과 맞는 항�
   assert.deepEqual(picked.map((x) => x.g), picked.map((_, i) => i + 1), 'G 번호는 1부터 차례로');
   assert.ok(picked.reduce((n, x) => n + x.body.length, 0) <= 5000);
   assert.deepEqual(pickGuide({ question: '안전 실행', turns: [{ q: '서비스 봇 예약' }] }).map((x) => x.id).slice(0, 1), ['overview']);
-  assert.ok(pickGuide({ question: '이것은', turns: [{ q: '서비스 봇 예약 트리거' }] }).some((x) => x.id === 'service-bot-run'), '앞선 질문의 낱말도 봐요');
+  assert.ok(pickGuide({ question: '이것은', turns: [{ q: '서비스 봇 예약 트리거는 어떻게 써?' }] }).some((x) => x.id === 'service-bot-run'), '앞선 질문의 낱말도 봐요');
 });
 
 test('사용 안내 고르기: 대화 내용 질문이면 앱 개요만', () => {
-  assert.deepEqual(pickGuide({ question: '이번 주 배포 일정 알려줘' }).map((x) => x.id), ['overview']);
+  for (const question of ['이번 주 배포 일정 알려줘', '어제 디자인 고도화에서 정한 것만 요약해줘', '지난주 회의에서 정한 거 뭐야', '박서준이 채널에 올린 메시지 요약해줘', '김대리가 스레드에서 질문한 거 답했어?', 'PR 리뷰 누가 했어', '오늘 점심 뭐 먹기로 했어']) {
+    assert.deepEqual(pickGuide({ question }).map((x) => x.id), ['overview'], question);
+  }
+});
+
+test('사용 안내 고르기: 사용법을 묻는 말(어떻게·방법·하려면·설정…)이 있으면 제목·찾을 말이 맞는 항목을 더해요', () => {
+  assert.ok(pickGuide({ question: '채널은 어떻게 만들어?' }).some((x) => x.id === 'channels'));
+  assert.ok(pickGuide({ question: '알림 끄는 방법' }).some((x) => x.id === 'notify'));
+  assert.ok(pickGuide({ question: '다른 사람이 내 봇 못 부르게 하려면?' }).some((x) => x.id === 'bot-others'));
+  assert.ok(pickGuide({ question: '키워드 알림 설정' }).some((x) => x.id === 'notify'));
 });
 
 test('프롬프트: 사용 안내 상자는 대화 발췌 앞에 [G번호]와 예시로, 안의 구분 표시는 무력화', () => {
