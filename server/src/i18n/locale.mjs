@@ -12,16 +12,31 @@ export function cleanLanguage(v, locales = LOCALES) {
 
 const isKoTag = (l) => /^ko(?:[-_]|$)/i.test(String(l || ''));
 
+// 중국어 기기 언어는 글자 체계 없이 지역만 줄 때가 많아요(zh-TW): 지역으로 체계를 짐작해요.
+const ZH_SCRIPT = { tw: 'hant', hk: 'hant', mo: 'hant', cn: 'hans', sg: 'hans', my: 'hans' };
+const isScript = (s) => /^[a-z]{4}$/.test(s || '');
+
 /**
  * 기기 언어 하나(예: 'pt_BR', 'zh-Hant-TW')에 맞는 등록된 언어 코드. 대소문자는 보지 않고 '_' 는 '-' 로 읽어요.
- * 정확한 코드가 먼저, 없으면 뒤 조각을 하나씩 떼어 기본 언어로(zh-Hant-TW → zh-Hant → zh). 없으면 ''.
+ * 1) 정확한 코드, 없으면 뒤 조각을 하나씩 떼어 기본 언어로(zh-Hant-TW → zh-Hant → zh). 중국어는 지역으로 체계를 채워요(zh-TW → zh-Hant-TW).
+ * 2) 그래도 없으면 같은 언어의 다른 지역 팩(pt-PT → pt-BR). 글자 체계가 정해진 팩은 체계가 같을 때만(zh-CN 은 zh-Hant 가 아님).
+ * 없으면 ''.
  */
 export function matchLocale(tag, locales = LOCALES) {
   const byLower = new Map(locales.map((c) => [c.toLowerCase(), c]));
-  const parts = String(tag || '').trim().replace(/_/g, '-').toLowerCase().split('-').filter(Boolean);
+  let parts = String(tag || '').trim().replace(/_/g, '-').toLowerCase().split('-').filter(Boolean);
+  if (!parts.length) return '';
+  if (parts[0] === 'zh' && !isScript(parts[1]) && ZH_SCRIPT[parts[1]]) parts = ['zh', ZH_SCRIPT[parts[1]], ...parts.slice(1)];
   for (let n = parts.length; n > 0; n -= 1) {
     const hit = byLower.get(parts.slice(0, n).join('-'));
     if (hit) return hit;
+  }
+  const script = isScript(parts[1]) ? parts[1] : '';
+  for (const code of locales) {
+    const [lang, second] = code.toLowerCase().split('-');
+    if (lang !== parts[0]) continue;
+    if (isScript(second) && second !== script) continue;
+    return code;
   }
   return '';
 }

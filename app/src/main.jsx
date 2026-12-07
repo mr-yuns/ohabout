@@ -23,6 +23,7 @@ import './accountDelete.css'; // 설정 › 계정의 계정 삭제 카드(설�
 import { installTitleDoubleClick } from './lib/titleDrag.js';
 import { I18nProvider, applyHtmlLang, pickLocale } from './lib/i18n.jsx';
 import { setLocale as setCoreLocale } from '../core/i18n/index.mjs';
+import { DEFAULT_LOCALE } from '../core/i18n/locale.mjs';
 import { THEME_ACCENTS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
 
@@ -78,7 +79,8 @@ function Root({ initial }) {
   }, []);
   return <I18nProvider locale={locale}><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></I18nProvider>;
 }
-window.room.getLocale().catch(() => 'ko').then((initial) => {
+// 메인에게 묻지 못하면(드묾) 기준 언어 en 으로 그리고, 메인이 알려 주면 바로 바뀌어요.
+window.room.getLocale().catch(() => DEFAULT_LOCALE).then((initial) => {
   const locale = pickLocale(initial);
   setCoreLocale(locale);
   applyHtmlLang(locale); // 첫 그리기 전에 <html lang> 도 맞춤(index.html 은 인라인 스크립트를 두지 않아요: CSP)

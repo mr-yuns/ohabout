@@ -12,8 +12,8 @@ import { cleanLanguage, matchLocale, resolveLocale } from '../core/i18n/locale.m
 import { createI18n, getLocale, setLocale } from '../core/i18n/index.mjs';
 import ko from '../core/i18n/ko/index.mjs';
 import en from '../core/i18n/en/index.mjs';
-import { packReport, collectStatus } from '../../ci/i18n-status.mjs';
-import { codeProblem, registerInPacks } from '../../ci/i18n-new.mjs';
+import { packReport, collectStatus, paramsRead } from '../../ci/i18n-status.mjs';
+import { codeProblem, registerInPacks, repointFallback } from '../../ci/i18n-new.mjs';
 import { esbuildSwapPacks } from './fixtures/i18nPacks/swap.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -87,6 +87,27 @@ test('matchLocale: 정확한 코드 → 기본 언어, 대소문자·밑줄 무�
   assert.equal(matchLocale('zh-CN', MORE), '');
   assert.equal(matchLocale('kok-IN', MORE), '');
   assert.equal(matchLocale('', MORE), '');
+});
+
+test('matchLocale: 같은 언어의 다른 지역 팩, 중국어 지역 → 글자 체계', () => {
+  const L = ['en', 'ko', 'pt-BR', 'zh-Hans', 'zh-Hant', 'sr-Latn'];
+  assert.equal(matchLocale('pt-PT', L), 'pt-BR', '같은 언어의 다른 지역');
+  assert.equal(matchLocale('pt', L), 'pt-BR');
+  assert.equal(matchLocale('zh-TW', L), 'zh-Hant');
+  assert.equal(matchLocale('zh_HK', L), 'zh-Hant');
+  assert.equal(matchLocale('zh-MO', L), 'zh-Hant');
+  assert.equal(matchLocale('zh-CN', L), 'zh-Hans');
+  assert.equal(matchLocale('zh-SG', L), 'zh-Hans');
+  assert.equal(matchLocale('zh-Hant-CN', L), 'zh-Hant', '체계를 직접 주면 그 체계');
+  assert.equal(matchLocale('zh-CN', ['en', 'zh-Hant']), '', '간체 기기에 번체 팩을 고르지 않음');
+  assert.equal(matchLocale('zh', ['en', 'zh-Hant']), '', '체계를 모르면 체계가 정해진 팩은 고르지 않음');
+  assert.equal(matchLocale('sr-Cyrl-RS', L), '', '다른 체계');
+  assert.equal(matchLocale('sr-RS', ['en', 'sr']), 'sr');
+  assert.equal(matchLocale('en-GB', L), 'en');
+  assert.equal(matchLocale('kok-IN', L), '', '언어 경계(ko 아님)');
+  assert.equal(resolveLocale({ languages: ['pt-PT'], region: 'PT', locales: L }), 'pt-BR');
+  assert.equal(resolveLocale({ languages: ['zh-TW'], region: 'TW', locales: L }), 'zh-Hant');
+  assert.equal(resolveLocale({ languages: ['en-US', 'pt-PT'], region: 'KR', locales: L }), 'ko', '영어가 먼저면 예전 한국어 규칙');
 });
 
 test('resolveLocale: 셋째 언어 팩도 고르고, 한국어 규칙과 예전 결과는 그대로', () => {
@@ -195,6 +216,29 @@ test('packReport: en 에 없는 키·자리표시자 불일치·한글·고장 �
   assert.match(all, /account\.saved\.unread: returns undefined/);
 });
 
+test('packReport: en 이 함수인 키를 문자열로 옮기면 자리표시자는 en 함수가 읽는 값이어야 해요', () => {
+  const check = (unread) => {
+    const dict = { account: { saved: { unread } } };
+    return packReport({ code: 'ja', dict, en, i18n: createI18n('ja', { ...memDicts, ja: dict }, { ...memMetas, ja: { fallback: 'en' } }) });
+  };
+  const typo = check('未読 {nn} 件');
+  assert.match(typo.errors.join('\n'), /placeholder mismatch account\.saved\.unread: \{nn\} is not a value the en function reads \(it reads \{n\}\)/);
+  const good = check('未読 {n} 件');
+  assert.deepEqual(good.errors, []);
+  assert.deepEqual(good.warnings, []);
+  const dropped = check('未読あり');
+  assert.deepEqual(dropped.errors, []);
+  assert.deepEqual(dropped.warnings, ['account.saved.unread: leaves out {n}, which the en text always shows']);
+  // 화면에서도: 문자열 값은 en 함수가 받는 값으로 채워져요
+  assert.equal(createI18n('ja', { ...memDicts, ja: { account: { saved: { unread: '未読 {n} 件' } } } }, { ...memMetas, ja: { fallback: 'en' } }).t('account.saved.unread', { n: 3 }), '未読 3 件');
+});
+
+test('paramsRead: 삼항의 양쪽에서 읽는 값을 모두 모아요', () => {
+  const r = paramsRead((p, h) => `${p.raw ? p.preset : h.plural(p.n, { one: '#', other: '#' })}`);
+  assert.deepEqual([...r.all].sort(), ['n', 'preset', 'raw']);
+  assert.deepEqual([...r.always], ['raw']);
+});
+
 // ── 화면·설정 코드: 시험용 등록표(pt·ar)로 묶은 것 ──
 const draw = (locale, Comp, props = {}) => {
   m.setLocale(locale);
@@ -253,7 +297,7 @@ test('<html lang·dir> 은 팩의 meta 에서(오른쪽→왼쪽 언어는 rtl)'
   m.applyHtmlLang('pt', doc);
   assert.deepEqual(doc.documentElement, { lang: 'pt', dir: 'ltr' });
   assert.equal(m.pickLocale('pt'), 'pt');
-  assert.equal(m.pickLocale('auto'), 'ko');
+  assert.equal(m.pickLocale('auto'), 'en', '모르는 값은 기준 언어');
   assert.equal(m.languageName('pt', m.t), 'Português');
 });
 
@@ -324,6 +368,25 @@ test('i18n-new → i18n-status: 새 팩이 등록되고 0% beta 로 보이며, �
   const broken = run('i18n-status.mjs', []);
   assert.equal(broken.status, 1);
   assert.match(broken.stdout, /qaa: folder has index\.mjs but app\/core\/i18n\/packs\.mjs doesn't register it/);
+});
+
+test('i18n-new: 기본 언어 팩을 나중에 만들면 그 언어의 지역 팩이 새 팩을 거쳐 영어로 가요(qaa-BR: en → qaa)', async () => {
+  const tmp = fs.mkdtempSync(path.join(dir, 'repo-'));
+  fs.cpSync(path.join(REPO, 'app', 'core'), path.join(tmp, 'app', 'core'), { recursive: true });
+  fs.cpSync(path.join(REPO, 'server', 'src', 'i18n'), path.join(tmp, 'server', 'src', 'i18n'), { recursive: true });
+  const run = (args) => spawnSync(process.execPath, [path.join(REPO, 'ci', 'i18n-new.mjs'), ...args, '--root', tmp], { encoding: 'utf8' });
+  const meta = (code, side = ['app', 'core']) => fs.readFileSync(path.join(tmp, ...side, 'i18n', code, 'index.mjs'), 'utf8').match(/^export const meta = .*$/m)[0];
+  assert.equal(run(['qaa-BR', '--name', 'Ñandé BR', '--english', 'Test regional']).status, 0);
+  assert.match(meta('qaa-BR'), /fallback: 'en'/, '기본 팩이 없을 땐 영어');
+  const base = run(['qaa', '--name', 'Ñandé', '--english', 'Test language']);
+  assert.equal(base.status, 0, base.stderr);
+  assert.match(base.stdout, /qaa-BR\/index\.mjs \(fallback → qaa\)/);
+  assert.match(meta('qaa-BR'), /fallback: 'qaa'/);
+  assert.equal(meta('qaa-BR', ['server', 'src']), meta('qaa-BR'), '서버 사본도 같이');
+  // 이미 다른 팩을 가리키는 지역 팩은 그대로
+  assert.equal(repointFallback("export const meta = { code: 'x-Y', fallback: 'z', status: 'beta' };\n", 'x'), "export const meta = { code: 'x-Y', fallback: 'z', status: 'beta' };\n");
+  const status = await collectStatus({ root: tmp });
+  assert.deepEqual(status.errors, []);
 });
 
 test('i18n-status: 이 저장소의 ko·en 은 100%, 오류 없음', () => {

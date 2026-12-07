@@ -1,13 +1,13 @@
 // 화면의 언어 제공자. 메인 프로세스가 풀어 준 실제 언어(등록된 언어 팩 코드)를 받아 번역기에 적고, 바뀌면 아래 화면을 다시 그립니다.
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import { createI18n } from '../../core/i18n/index.mjs';
-import { LANGUAGE_SETTINGS, isLocale } from '../../core/i18n/locale.mjs';
+import { DEFAULT_LOCALE, LANGUAGE_SETTINGS, isLocale } from '../../core/i18n/locale.mjs';
 import { packMeta } from '../../core/i18n/packs.mjs';
 
 const Ctx = createContext(createI18n('ko'));
 
-/** 제공자가 쓰는 언어 값: 등록된 언어 팩 코드. 그 밖의 값('auto' 등)은 시작 언어인 ko. */
-export const pickLocale = (locale) => (isLocale(locale) ? locale : 'ko');
+/** 제공자가 쓰는 언어 값: 등록된 언어 팩 코드. 그 밖의 값('auto' 등)은 기준 언어 en(core 의 createI18n·setLocale 과 같은 규칙). */
+export const pickLocale = (locale) => (isLocale(locale) ? locale : DEFAULT_LOCALE);
 
 /** <html lang> 과 <html dir>(팩의 meta.dir: ltr·rtl)을 맞춥니다(효과에서 부름). */
 export function applyHtmlLang(next, doc = document) {

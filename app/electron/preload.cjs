@@ -209,7 +209,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   feedbackSave: (feedbackId, fileId, name) => call('feedback:save', feedbackId, fileId, name),
   getPrefs: () => call('prefs:get'),
   onPrefs: (fn) => on('prefs:changed', fn),
-  getLocale: () => call('locale:get'), // 메인이 정한 실제 언어 'ko'|'en'(auto 는 메인이 풀어 줌)
+  getLocale: () => call('locale:get'), // 메인이 정한 실제 언어(등록된 언어 팩 코드, auto 는 메인이 풀어 줌)
   onLocale: (fn) => on('locale:changed', fn),
   onAiChanged: (fn) => on('ai:changed', fn),
   onDefaultAiSet: (fn) => on('ai:defaultSet', fn),

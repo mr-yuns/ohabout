@@ -8,6 +8,8 @@
 //   --root     repository root to change (default: this repository; the tests point it at a temporary copy)
 // It creates app/core/i18n/<code>/ with meta (status 'beta') and an empty file for every area of the en pack,
 // registers the pack in app/core/i18n/packs.mjs, and copies both to server/src/i18n (which must stay identical).
+// A regional pack falls back to its base pack when one exists (pt-BR → pt). Creating a base pack later (pt after pt-BR)
+// also re-points existing regional packs whose fallback is still 'en' (pt-BR: en → pt).
 // Empty areas are fine: every missing key shows in the fallback language (English) until you translate it.
 // Guide: docs/i18n/README.md
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -74,7 +76,7 @@ export async function createPack({ root, code, name, english, rtl = false }) {
   const serverDir = join(root, 'server', 'src', 'i18n');
   const packDir = join(i18nDir, code);
   if (existsSync(packDir)) throw new Error(`app/core/i18n/${code} already exists`);
-  const { LOCALES } = await import(pathToFileURL(join(i18nDir, 'packs.mjs')).href);
+  const { LOCALES, PACKS } = await import(pathToFileURL(join(i18nDir, 'packs.mjs')).href);
   if (LOCALES.includes(code)) throw new Error(`${code} is already registered`);
   const en = (await import(pathToFileURL(join(i18nDir, 'en', 'index.mjs')).href)).default;
   const areas = Object.keys(en);
@@ -101,8 +103,23 @@ export async function createPack({ root, code, name, english, rtl = false }) {
     writeFileSync(join(serverDir, 'packs.mjs'), packs);
     files.push(`server/src/i18n/${code}/`, 'server/src/i18n/packs.mjs');
   }
-  return { dir: packDir, files, fallback };
+  // Regional packs of this language that still fall back straight to en now fall back to the new base pack (pt-BR → pt → en).
+  const repointed = [];
+  for (const other of LOCALES.filter((c) => c.startsWith(`${code}-`) && PACKS[c].meta.fallback === 'en')) {
+    const rel = join(other, 'index.mjs');
+    const src = readFileSync(join(i18nDir, rel), 'utf8');
+    const next = repointFallback(src, code);
+    if (next === src) continue;
+    writeFileSync(join(i18nDir, rel), next);
+    files.push(`app/core/i18n/${other}/index.mjs (fallback → ${code})`);
+    if (existsSync(join(serverDir, rel))) writeFileSync(join(serverDir, rel), next);
+    repointed.push(other);
+  }
+  return { dir: packDir, files, fallback, repointed };
 }
+
+/** A pack's index.mjs with `fallback: 'en'` in its `export const meta = { … }` line changed to the given pack (unchanged if the line isn't found). */
+export const repointFallback = (source, to) => source.replace(/^(export const meta = \{.*\bfallback: )'en'(.*\};)$/m, `$1${quote(to)}$2`);
 
 async function main(argv) {
   const args = [...argv];

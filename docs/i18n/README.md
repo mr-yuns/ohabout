@@ -25,7 +25,7 @@ ohabout is written in Korean first and translated into English. Anyone can add a
 - **One registry.** `app/core/i18n/packs.mjs` imports every pack. The language list, the setting check, automatic language choice and the language pickers on the Mac (Settings › Appearance) and the phone (Me › Language) all come from it. A folder that is not registered fails the tests.
 - **Missing keys fall back.** A key is looked up in the selected pack, then along `meta.fallback` (for example `pt-BR` → `pt`), then English, then Korean. A half-translated pack is usable: untranslated text shows in English.
 - **English is the reference.** Translate from `app/core/i18n/en/`. Keys, `{placeholders}` and function values must match English. English and Korean always have every key.
-- **Automatic language.** With the setting on Automatic, the app walks the device's preferred languages in order and takes the first registered pack: exact code first, then the base language (`pt-BR` device → `pt` pack). Korean devices and the KR region keep using Korean as before, and anything else uses English.
+- **Automatic language.** With the setting on Automatic, the app walks the device's preferred languages in order and takes the first registered pack: exact code first, then the base language (`pt-BR` device → `pt` pack), then another region of the same language (`pt-PT` device → `pt-BR` pack). Chinese regions pick the script first (`zh-TW`, `zh-HK`, `zh-MO` → `zh-Hant`; `zh-CN`, `zh-SG` → `zh-Hans`), and a pack with a script only matches a device with the same script. Korean devices and the KR region keep using Korean as before, and anything else uses English.
 - **Dates, numbers, lists and plurals** use `Intl` with your pack's code. You don't write date formats.
 - **Server copy.** `server/src/i18n/` must be byte-identical to `app/core/i18n/` (`app/test/i18nShare.test.mjs`). Copy your folder there.
 
@@ -42,6 +42,8 @@ Run these from the repository root (Node 22, see `.nvmrc`).
    ```
 
    Your language now appears in both pickers (marked Beta), and everything still shows in English.
+
+   A regional pack falls back to its base pack when that pack exists (`pt-BR` → `pt`). If you create the base pack later, `i18n-new` also points existing regional packs that still fall back to `en` at it (creating `pt` changes `pt-BR` from `en` to `pt`) and lists the files it changed.
 
 2. Translate area by area. Open `app/core/i18n/en/<area>.mjs`, copy the keys you translate into `app/core/i18n/<code>/<area>.mjs` with the same nesting, and translate the values. Start with `common`, `nav` and `settings`; they are on every screen.
 

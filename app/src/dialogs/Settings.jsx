@@ -450,9 +450,12 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
   );
 }
 
-// 에이전트 묶음: 설치된 것을 위로, 아직 없는 것은 아래로 모아 접어 둡니다(Orca 의 에이전트 목록처럼 이름순이 아니라 쓸 수 있는 것 먼저).
 // 설정 검색에서 언어 줄을 어느 언어로 쳐도 찾게 등록된 모든 언어 팩의 "언어" 글을 함께 둡니다(번역이 없는 팩은 en 글이라 한 번만).
-const LANGUAGE_KEYS = [...new Set(LOCALES.map((code) => createI18n(code).t('settings.language.title')))].join(' ');
+// 모듈을 불러올 때가 아니라 설정 창을 처음 그릴 때 한 번 만들어 둡니다.
+let languageKeysCache = null;
+const languageKeys = () => (languageKeysCache ??= [...new Set(LOCALES.map((code) => createI18n(code).t('settings.language.title')))].join(' '));
+
+// 에이전트 묶음: 설치된 것을 위로, 아직 없는 것은 아래로 모아 접어 둡니다(Orca 의 에이전트 목록처럼 이름순이 아니라 쓸 수 있는 것 먼저).
 
 function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, tools, tick, onReload, onSetDefault, collapsed = false, search = false }) {
   const { t } = useT();
@@ -1753,7 +1756,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'account', group: 'personal', label: t('settings.nav.account'), icon: <Icon.Person size={16} />, keys: t('settings.keys.account') },
     ...(connOn ? [{ id: 'connections', group: 'personal', label: t('settings.nav.connections'), icon: <Icon.Link size={16} />, keys: t('settings.keys.connections') }] : []),
     { id: 'notify', group: 'personal', label: t('settings.nav.notify'), icon: <Icon.Bell size={16} />, keys: t('settings.keys.notify') },
-    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance', { language: LANGUAGE_KEYS }) },
+    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance', { language: languageKeys() }) },
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: t('settings.keys.bot') },
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: t('settings.keys.rules') },
     { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: t('settings.keys.ai') },

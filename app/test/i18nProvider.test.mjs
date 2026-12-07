@@ -24,11 +24,11 @@ test('locale 가 바뀌면 아래 화면의 t 결과가 바뀐다', () => {
   assert.match(draw('ko'), /ko:자동/);
 });
 
-test('모르는 값·auto 는 ko 로 둔다', () => {
-  assert.equal(pickLocale('auto'), 'ko');
-  assert.equal(pickLocale(undefined), 'ko');
+test('모르는 값·auto 는 기준 언어 en 으로 둔다(core 의 createI18n·setLocale 과 같음)', () => {
+  assert.equal(pickLocale('auto'), 'en');
+  assert.equal(pickLocale(undefined), 'en');
   assert.equal(pickLocale('en'), 'en');
-  assert.match(draw('auto'), /ko:/);
+  assert.match(draw('auto'), /en:Automatic/);
 });
 
 test('그리는 동안 core 의 언어를 바꾸지 않는다(받는 자리에서 맞춤)', () => {
