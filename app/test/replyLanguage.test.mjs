@@ -68,3 +68,31 @@ test('소스에 한국어 답 강제 문구가 남지 않음', () => {
     assert.doesNotMatch(src, /'- 한국어로, 쉽고|한국어 해요체로 짧게|한국어 명사구로|분위기 있게, 해요체로/, f);
   }
 });
+
+test('흐름 규칙: 표지와 정해진 값은 답 언어와 상관없이 그대로 쓰라고 안내(ko·en)', () => {
+  for (const loc of ['ko', 'en']) for (const r of [systemRules(loc), workTurnRules(loc)]) assert.match(r, /\[상태\]·\[판단\].*"완료"·"막힘"·"있음"·"없음".*그대로/);
+});
+
+test('흐름 파서: 영어 같은 뜻(None·Done·Blocked·Yes·No)도 읽고 한국어는 그대로', async () => {
+  const { parsePlan, parseWork } = await import('../electron/flow.mjs');
+  const plan = (j, t = '- 제목 | 무엇을 | 끝') => parsePlan(`[판단] ${j}\n[할 일]\n${t}\n[질문]\nNone\n[보류]\nN/A`);
+  assert.equal(plan('Yes - reason').verdict, 'yes');
+  assert.equal(plan('No, nothing to do').verdict, 'no');
+  assert.equal(plan('NO').verdict, 'no');
+  assert.equal(plan('있음').verdict, 'yes');
+  assert.equal(plan('없음 이유').verdict, 'no');
+  assert.equal(plan('None').verdict, '');
+  const none = plan('No', 'None');
+  assert.equal(none.items.length, 0);
+  assert.equal(none.questions?.length ?? 0, 0);
+  assert.equal(none.held?.length ?? 0, 0);
+  assert.equal(plan('Yes').items.length, 1);
+  const w = (st) => parseWork(`[상태] ${st}\n[결과]\n정리함\n[넘길 내용]\nNone\n[증거]\nnothing`);
+  assert.equal(w('Done').status, 'done');
+  assert.equal(w('completed').status, 'done');
+  assert.equal(w('BLOCKED').status, 'blocked');
+  assert.equal(w('완료').status, 'done');
+  assert.equal(w('막힘').status, 'blocked');
+  assert.equal(w('Done').handoff, '');
+  assert.equal(w('Done').evidence, '');
+});

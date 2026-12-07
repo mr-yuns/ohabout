@@ -218,7 +218,7 @@ function sectionsOf(text, names) {
   return { raw, has: (name) => out[name] !== undefined, text: (name) => (out[name] || []).join('\n').trim(), lines: (name) => (out[name] || []).map((l) => l.trim()).filter(Boolean) };
 }
 
-const NONE = /^(없음|없어요|없습니다|해당 없음|-)[.。]?$/;
+const NONE = /^(없음|없어요|없습니다|해당 없음|-|none|n\/a|nothing)[.。]?$/i; // 답 언어가 영어여도 같은 뜻으로 읽음(3.4)
 const unbullet = (line) => line.replace(/^(?:[-*•·]|\d{1,2}[.)])\s+/, '').replace(/\*\*/g, '').trim();
 const cut = (text, max) => {
   const t = String(text || '').trim();
@@ -252,8 +252,8 @@ export function parsePlan(text) {
   const s = sectionsOf(takeJson(text).rest, ['판단', '할 일', '보류', '질문', '메모']); // 카드 정보 블록(flowBrief.mjs)은 따로 읽음
   // [판단] 있음|없음 — 이유 한 줄
   const judge = s.text('판단').split('\n')[0] || '';
-  const marker = judge.match(/^["'“”‘’\s]*(있음|없음|있어요|없어요|있습니다|없습니다)(?=$|[\s"'“”‘’—–\-:：·,.。])/);
-  const verdict = marker ? (marker[1].startsWith('있') ? 'yes' : 'no') : '';
+  const marker = judge.match(/^["'“”‘’\s]*(있음|없음|있어요|없어요|있습니다|없습니다|yes|no)(?=$|[\s"'“”‘’—–\-:：·,.。])/i);
+  const verdict = marker ? (/^(있|yes)/i.test(marker[1]) ? 'yes' : 'no') : '';
   const why = oneLineName(judge.slice(marker?.[0].length || 0).replace(/^[”’"']?\s*[—–\-:：·,.。]*\s*/, ''), PASS_NOTE_MAX);
   const items = [];
   const seen = new Set();
@@ -306,7 +306,7 @@ export function parsePlan(text) {
 export function parseWork(text) {
   const s = sectionsOf(text, ['상태', '결과', '넘길 내용', '증거', '질문', '메모']);
   const state = s.text('상태').split('\n')[0];
-  const status = /막힘|막혔/.test(state) ? 'blocked' : /완료/.test(state) ? 'done' : '';
+  const status = /막힘|막혔|\bblocked\b/i.test(state) ? 'blocked' : /완료|\b(?:done|completed?)\b/i.test(state) ? 'done' : '';
   let share = s.text('결과');
   const { questions, loose } = questionLines(s.lines('질문'), WORK_QUESTIONS_MAX);
   const formatOk = !!status && s.has('결과') && (status === 'blocked' || !!share);
