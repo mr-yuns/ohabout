@@ -131,7 +131,7 @@ test('플랫폼 고르기: 다리 ws.platform 요청 모양, 칩 자리·글은 
     assert.doesNotMatch(renderToStaticMarkup(React.createElement(mac.WorkspaceHead, { ws: plain, pick: React.createElement(PlatformChip, { ws: plain, roomId: 7 }) })), /ws-chip-pick/, 'Mac: 목록이 없으면 칩만');
   } finally { await server.close(); }
   const src = read('src/ui/WorkspaceScreen.jsx');
-  assert.match(src, /SWITCH_TEXT\.oldMac/, '옛 Mac 이 요청을 모르면(bad_op) 업데이트 안내');
+  assert.match(src, /SW\.oldMac/, '옛 Mac 이 요청을 모르면(bad_op) 업데이트 안내');
   assert.match(src, /aiCheckLabel\(p, label\)/, 'Mac 봇 플랫폼 고르기와 같은 상태 글');
   assert.match(src, /const label = aiLabelOf\(p\.id\) \|\| p\.name;/, 'Mac 고르기 줄과 같은 이름');
 });
