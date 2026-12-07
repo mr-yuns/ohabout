@@ -7,6 +7,7 @@ import { ApprovalContext } from './Approvals.jsx';
 import { KindIcon, NoticeSections, TurnEntry, noticePlace } from './Notices.jsx';
 import { loadUnreadThreads, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
 import { shortWhen } from '@app/lib/format.js';
+import { useT } from '@app/lib/i18n.jsx';
 import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import './activity.css';
@@ -35,6 +36,7 @@ export function useUnreadThreads(room, active, roomsRef = { current: null }) {
 }
 
 export default function Activity({ c, active = true, onBack = null }) {
+  const { t } = useT();
   const approvals = useContext(ApprovalContext);
   const { bind, indicator } = usePull(c.refreshAll);
   const turn = c.turn;
@@ -51,11 +53,11 @@ export default function Activity({ c, active = true, onBack = null }) {
   const hasWork = approvals.list.length || decisions.length || questions.length || c.asks.length || threads?.length || agents.length;
   return (
     <div className="screen tab-screen">
-      <BigHead title="알림" lead={onBack ? <IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} /> : null} />
+      <BigHead title={t('nav.lists.alerts')} lead={onBack ? <IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} /> : null} />
       <div className="scroll grouped activity-feed" {...bind}>
         {indicator}
-        <BigTitle title="알림" />
-        {approvals.list.length ? <Section title={`작업 공간 승인 요청 ${approvals.list.length}`} footer="계속 허용·다시 묻지 않기는 Mac에서 정해요.">
+        <BigTitle title={t('nav.lists.alerts')} />
+        {approvals.list.length ? <Section title={t('mobile.activity.approvalsTitle', { n: approvals.list.length })} footer={t('mobile.activity.approvalsFooter')}>
           {approvals.list.map((a) => (
             <button key={a.id} type="button" className="note-row tap" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
               <KindIcon icon="Shield" tone="warn" />
@@ -67,9 +69,9 @@ export default function Activity({ c, active = true, onBack = null }) {
             </button>
           ))}
         </Section> : null}
-        {turnLoading && !decisions.length && !questions.length ? <Skeleton kind="rows" rows={2} label="처리할 요청을 불러오고 있어요." /> : null}
-        {turnError ? <section className="activity-state error" role="alert"><Icon.Info size={16} /> 요청을 불러오지 못했어요. <button type="button" className="link-btn" onClick={c.refreshAll}>다시 시도</button></section> : null}
-        {decisions.length || questions.length ? <Section title="내 차례">
+        {turnLoading && !decisions.length && !questions.length ? <Skeleton kind="rows" rows={2} label={t('mobile.activity.loadingTurn')} /> : null}
+        {turnError ? <section className="activity-state error" role="alert"><Icon.Info size={16} /> {t('mobile.activity.turnFailed')} <button type="button" className="link-btn" onClick={c.refreshAll}>{t('common.retry')}</button></section> : null}
+        {decisions.length || questions.length ? <Section title={t('chat.turn.title')}>
           {decisions.length ? <div className="activity-work-list">
             {decisions.map((d) => <WorkItem key={`decision:${d.messageId}`} kind="decision" item={d} rooms={c.rooms} onOpen={c.openRoom} />)}
           </div> : null}
@@ -77,25 +79,25 @@ export default function Activity({ c, active = true, onBack = null }) {
             {questions.map((q) => <WorkItem key={`question:${q.messageId}`} kind="question" item={q} rooms={c.rooms} onOpen={c.openRoom} />)}
           </div> : null}
         </Section> : null}
-        {threads?.length ? <Section title={`스레드 ${threads.length}`}>
-          {threads.map((t) => (
-            <button key={`${t.roomId}:${t.threadId}`} type="button" className="note-row tap" onClick={() => { haptic('tap'); c.openRoom(t.roomId, { focusId: t.threadId, threadId: t.threadId }); }}>
+        {threads?.length ? <Section title={t('mobile.activity.threads', { n: threads.length })}>
+          {threads.map((th) => (
+            <button key={`${th.roomId}:${th.threadId}`} type="button" className="note-row tap" onClick={() => { haptic('tap'); c.openRoom(th.roomId, { focusId: th.threadId, threadId: th.threadId }); }}>
               <KindIcon icon="Reply" tone="accent" />
               <span className="note-text">
-                <span className="note-title">{t.body || '(내용 없음)'}</span>
-                <span className="note-sub">{[noticePlace({ roomId: t.roomId, roomTitle: c.rooms.find((r) => r.id === t.roomId)?.title || '' }, c.rooms), `새 답글 ${t.unread > 99 ? '99+' : t.unread}`].filter(Boolean).join(' · ')}</span>
+                <span className="note-title">{th.body || t('chat.turn.noContent')}</span>
+                <span className="note-sub">{[noticePlace({ roomId: th.roomId, roomTitle: c.rooms.find((r) => r.id === th.roomId)?.title || '' }, c.rooms), t('chat.threads.newReplies', { n: th.unread > 99 ? '99+' : th.unread })].filter(Boolean).join(' · ')}</span>
               </span>
-              <span className="note-when">{t.lastAt ? shortWhen(t.lastAt) : ''}</span>
+              <span className="note-when">{th.lastAt ? shortWhen(th.lastAt) : ''}</span>
             </button>
           ))}
         </Section> : null}
-        {agents.length ? <Section title={`에이전트 ${agents.length}`}>
+        {agents.length ? <Section title={t('mobile.activity.agents', { n: agents.length })}>
           {agents.map((r) => (
             <button key={r.key} type="button" className="note-row tap" onClick={() => { haptic('tap'); openTask(r); }}>
               <KindIcon icon="Bot" tone="accent" />
               <span className="note-text">
-                <span className="note-title">{r.name || '이름 없는 작업'}</span>
-                <span className="note-sub">{`${aiName(r.ai)} · 새 답변`}</span>
+                <span className="note-title">{r.name || t('solo.unnamedTask')}</span>
+                <span className="note-sub">{`${aiName(r.ai)} · ${t('solo.status.unread')}`}</span>
               </span>
               <span className="note-when">{r.at ? shortWhen(new Date(r.at).toISOString()) : ''}</span>
             </button>
@@ -104,8 +106,8 @@ export default function Activity({ c, active = true, onBack = null }) {
         <NoticeSections room={c.room} rooms={c.rooms} asks={c.asks} toast={c.toast} />
         {/* 빈 화면은 다른 탭과 같은 한 모양(원 아이콘 · 제목 · 설명, parts.jsx 의 Empty). 예전에는 테두리 상자 안 초록 ✓ 라 모양이 달랐음 */}
         {/* 관리 묶음이 함께 있으면 큰 빈 화면 대신 그 자리 한 줄만(빈 화면이 묶음을 밀어내지 않게) */}
-        {!hasWork && !turnLoading && !turnError && !disconnected ? <div aria-live="polite">{admin ? <p className="sec-empty activity-none">처리할 일이 없어요</p> : <Empty icon="CheckAll" title="처리할 일이 없어요">새 요청과 알림이 생기면 여기에서 바로 처리할 수 있어요.</Empty>}</div> : null}
-        {admin ? <Section title="관리" className="activity-manage"><NavRow icon="Building" tone="t2" title="회사 관리" sub="가입 승인 · 관리자" onClick={() => c.go('org')} /></Section> : null}
+        {!hasWork && !turnLoading && !turnError && !disconnected ? <div aria-live="polite">{admin ? <p className="sec-empty activity-none">{t('alerts.list.emptyTitle')}</p> : <Empty icon="CheckAll" title={t('alerts.list.emptyTitle')}>{t('mobile.activity.emptyHint')}</Empty>}</div> : null}
+        {admin ? <Section title={t('mobile.activity.manage')} className="activity-manage"><NavRow icon="Building" tone="t2" title={t('mobile.activity.org')} sub={t('mobile.activity.orgSub')} onClick={() => c.go('org')} /></Section> : null}
         <TurnEntry decisions={decisions.length} questions={questions.length} onOpen={(kind) => c.go(kind === 'question' ? 'questions' : 'decisions')} />
       </div>
     </div>
@@ -113,19 +115,20 @@ export default function Activity({ c, active = true, onBack = null }) {
 }
 
 function WorkItem({ kind, item, rooms = [], onOpen }) {
+  const { t } = useT();
   const question = kind === 'question';
   const Glyph = question ? Icon.Question : Icon.CheckAll;
-  const title = item.locked ? '메시지를 기다리는 중' : item.title || (question ? '질문' : '판정 요청');
+  const title = item.locked ? t('misc.locked.shortWaiting') : item.title || (question ? t('mobile.home.question') : t('mobile.activity.decisionRequest'));
   const dm = rooms.some((r) => r.id === item.roomId && r.dm); // 다이렉트 메시지는 # 없이 상대 이름
   const sender = [item.roomTitle && (dm ? item.roomTitle : `# ${item.roomTitle}`), item.from || item.authorName].filter(Boolean).join(' · ');
   const open = (answer = false) => onOpen(item.roomId, { focusId: item.messageId, ...(answer ? { threadId: item.messageId, answering: true } : {}) });
   return <article className="activity-work">
     <button type="button" className="activity-work-open" onClick={() => { haptic('tap'); open(); }}>
-      <span className={`kind-chip ${question ? 'accent' : 'warn'}`}><Glyph size={13} sw={1.9} />{question ? '질문' : '판정'}</span>
+      <span className={`kind-chip ${question ? 'accent' : 'warn'}`}><Glyph size={13} sw={1.9} />{question ? t('mobile.home.question') : t('chat.msg.decision')}</span>
       <strong>{title}</strong>
       <small>{sender}</small>
       {!question ? <Icon.Right size={15} className="work-chevron" /> : null}
     </button>
-    {question ? <button type="button" className="btn primary small activity-answer" onClick={() => { haptic('tap'); open(true); }}><Icon.Reply size={15} /> 직접 답하기</button> : null}
+    {question ? <button type="button" className="btn primary small activity-answer" onClick={() => { haptic('tap'); open(true); }}><Icon.Reply size={15} /> {t('mobile.message.answerDirect')}</button> : null}
   </article>;
 }
