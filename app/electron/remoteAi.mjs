@@ -18,9 +18,10 @@ import { changedFiles, entryParts, nestParts, runSummary } from '../src/lib/aiPa
 import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
-import { thisRoom } from '../core/roomTerms.mjs';
+import { roomKind, thisRoom } from '../core/roomTerms.mjs';
 import { getLocale, setLocale } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find'];
@@ -54,24 +55,24 @@ export function scopeOf(scope) {
 const keyOf = (scope) => (typeof scope === 'string' ? scope : `room:${scope}`);
 
 function soloKeyArg(v) {
-  if (typeof v !== 'string' || !SOLO_KEY.test(v)) throw refuse('bad_request', '작업 번호가 맞지 않아요.');
+  if (typeof v !== 'string' || !SOLO_KEY.test(v)) throw refuse('bad_request', t('main.app.taskNumberIsntValid'));
   return v;
 }
 function roomArg(v) {
-  if (!Number.isSafeInteger(v) || v <= 0) throw refuse('bad_request', '채널·다이렉트 메시지 번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(v) || v <= 0) throw refuse('bad_request', t('main.ipcGuard.channelDirectMessageNumber'));
   return v;
 }
 function textArg(v) {
-  if (typeof v !== 'string' || !v.trim()) throw refuse('bad_request', '보낼 내용이 비어 있어요.');
-  if (v.length > TEXT_MAX) throw refuse('bad_request', '보낼 글이 너무 길어요.');
+  if (typeof v !== 'string' || !v.trim()) throw refuse('bad_request', t('main.remoteAi.theresNothingSend'));
+  if (v.length > TEXT_MAX) throw refuse('bad_request', t('main.remoteAi.messageTooLong'));
   return v;
 }
 // 작은 그림: { name, data(base64) }. 실제로 그림인지는 실행부가 내용으로 다시 봅니다(aiFiles.stage 의 sniffImage).
 function imageArg(v) {
   if (v === undefined || v === null) return null;
-  if (!v || typeof v !== 'object' || typeof v.data !== 'string' || !/^[A-Za-z0-9+/_-]+=*$/.test(v.data)) throw refuse('bad_request', '그림 모양이 맞지 않아요.');
+  if (!v || typeof v !== 'object' || typeof v.data !== 'string' || !/^[A-Za-z0-9+/_-]+=*$/.test(v.data)) throw refuse('bad_request', t('main.remoteAi.imageFormatIsntValid'));
   const bytes = Buffer.from(v.data, 'base64');
-  if (!bytes.length || bytes.length > IMAGE_MAX) throw refuse('too_big', '폰에서는 128KB 이하의 그림만 보낼 수 있어요.');
+  if (!bytes.length || bytes.length > IMAGE_MAX) throw refuse('too_big', t('main.remoteAi.onlyImages128Kb'));
   return { name: str(v.name, 200) || '그림', bytes };
 }
 
@@ -81,7 +82,7 @@ function imageArg(v) {
  */
 export function folderArg(v) {
   if (v === undefined || v === null) return undefined;
-  if (typeof v !== 'string' || v.length > 4096 || /[\u0000-\u001f]/.test(v)) throw refuse('bad_request', '폴더가 맞지 않아요.');
+  if (typeof v !== 'string' || v.length > 4096 || /[\u0000-\u001f]/.test(v)) throw refuse('bad_request', t('main.remoteAi.folderIsntValid'));
   return v;
 }
 
@@ -91,10 +92,10 @@ export function folderArg(v) {
  * @returns {{ cwd: string }}
  */
 export function remoteFolder(folder, { recentFolders = [], defaultFolder = '', confirmed = () => false, exists = () => false } = {}) {
-  if (typeof folder !== 'string') throw refuse('bad_request', '폴더가 맞지 않아요.');
+  if (typeof folder !== 'string') throw refuse('bad_request', t('main.remoteAi.folderIsntValid'));
   const cwd = folder === '' ? defaultFolder : folder;
   const known = folder === '' ? !!cwd : recentFolders.includes(cwd);
-  if (!known || !exists(cwd) || !confirmed(cwd)) throw refuse('folder_unconfirmed', 'Mac에서 이미 사용한 폴더만 폰에서 선택할 수 있어요.');
+  if (!known || !exists(cwd) || !confirmed(cwd)) throw refuse('folder_unconfirmed', t('main.remoteAi.onlyPickFoldersYouve'));
   return { cwd };
 }
 
@@ -104,14 +105,14 @@ export function remoteFolder(folder, { recentFolders = [], defaultFolder = '', c
  * current: { folder, ok } 지금 대화의 폴더와 쓸 수 있는지 → { cwd, same } (same: 이미 그 폴더)
  */
 // dm: 폴더를 연결할 방의 종류(room.dm, 모르면 null → 종류 없는 말, core/roomTerms.mjs)
-export function roomFolderFor(folder, { current = {}, risk = () => ({ level: 'ok' }), macOnly = 'Mac에서 연결해 주세요.', dm = null, ...known } = {}) {
+export function roomFolderFor(folder, { current = {}, risk = () => ({ level: 'ok' }), macOnly = t('main.remoteAi.connectMac'), dm = null, ...known } = {}) {
   const { cwd } = remoteFolder(folder, known);
-  const r = risk(cwd) || { level: 'block', reason: '폴더를 확인하지 못했어요.' };
-  if (r.level === 'block') throw refuse('folder_unconfirmed', r.reason || '이 폴더는 선택할 수 없어요.');
+  const r = risk(cwd) || { level: 'block', reason: t('main.remoteAi.couldntCheckFolder') };
+  if (r.level === 'block') throw refuse('folder_unconfirmed', r.reason || t('main.remoteAi.cantSelectFolder'));
   if (r.level !== 'ok') throw refuse('folder_mac_only', macOnly);
   if (current.folder && current.ok) {
     if (current.folder === cwd) return { cwd, same: true };
-    throw refuse('folder_set', `${thisRoom(dm, '에는')} 이미 작업 폴더가 있어요. 폴더를 바꾸려면 Mac 에서 해 주세요.`);
+    throw refuse('folder_set', t('main.remoteAi.folderAlreadySet', { where: thisRoom(dm, '에는'), kind: roomKind(dm) }));
   }
   return { cwd, same: false };
 }
@@ -291,7 +292,7 @@ export class RemoteAi {
     if (sealed.body.length > REMOTE_BODY_MAX) {
       this.log.warn('remote', `원격 응답이 너무 커서 보내지 않았어요: ${value?.ev || value?.t || ''}`);
       if (value?.t !== 'result') return false;
-      sealed = seal({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: '내용이 너무 커서 폰으로 보내지 못했어요.' } });
+      sealed = seal({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: t('main.remoteAi.contentTooLargeSend') } });
     }
     this.sendFn({ type: 'remote', id: sealed.id, ...(sid ? { toSid: sid } : {}), body: sealed.body });
     return true;
@@ -364,12 +365,12 @@ export class RemoteAi {
       const mine = String(this.deviceFn() || '');
       if (!(opened.to === mine || (opened.to === '' && req?.op === 'info'))) {
         this.log.warn('remote', '다른 기기로 보낸 원격 요청이라 거절했어요');
-        this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'mac_changed', message: '다른 Mac으로 보낸 요청이에요. 다시 시도해 주세요.' } });
+        this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'mac_changed', message: t('main.remoteAi.requestSentDifferentMac') } });
         return true;
       }
     } else if (this.requireSigned) {
       this.log.warn('remote', '서명 없는 원격 요청을 거절했어요(옛 폰)');
-      this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'phone_update', message: '폰 앱을 업데이트해 주세요.' } });
+      this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'phone_update', message: t('main.remoteAi.updateAppPhone') } });
       return true;
     }
     const from = sender;
@@ -377,13 +378,13 @@ export class RemoteAi {
     this.log.info('remote', `원격 요청: ${op || '모르는 종류'}`);
     let reply;
     try {
-      if (!this.prefs().remoteAi) throw refuse('remote_off', 'Mac 설정에서 폰의 작업 공간 사용이 꺼져 있어요.');
-      if (!op) throw refuse('bad_op', '이 Mac 이 모르는 요청이에요.');
+      if (!this.prefs().remoteAi) throw refuse('remote_off', t('main.remoteAi.usingWorkAreasPhone'));
+      if (!op) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
       const args = req.args && typeof req.args === 'object' && !Array.isArray(req.args) ? req.args : {};
       reply = { t: 'result', re: msg.id, ok: true, value: (await this.run(op, args, from)) ?? null };
     } catch (e) {
       if (!e?.remote) this.log.info('remote', `원격 요청을 처리하지 못했어요: ${op}`, e);
-      reply = { t: 'result', re: msg.id, ok: false, error: { code: e?.remote || e?.code ? String(e.code || 'failed') : 'failed', message: String(e?.message || '처리하지 못했어요.').slice(0, 300) } };
+      reply = { t: 'result', re: msg.id, ok: false, error: { code: e?.remote || e?.code ? String(e.code || 'failed') : 'failed', message: String(e?.message || t('main.remoteAi.couldntProcessRequest')).slice(0, 300) } };
     }
     this.emitTo(from, reply);
     return true;
@@ -398,16 +399,16 @@ export class RemoteAi {
       case 'solo.list': return { rows: (await d.soloList()).map(slimRow).filter(Boolean) };
       case 'solo.history': {
         const key = soloKeyArg(a.key);
-        if (a.cursor !== undefined && a.cursor !== null && (typeof a.cursor !== 'string' || a.cursor.length > 2000)) throw refuse('bad_request', '읽을 자리가 맞지 않아요.');
+        if (a.cursor !== undefined && a.cursor !== null && (typeof a.cursor !== 'string' || a.cursor.length > 2000)) throw refuse('bad_request', t('main.remoteAi.readPositionIsntValid'));
         const page = await d.soloHistory(key, a.cursor ?? null);
         return { entries: slimPage(page?.entries), cursor: typeof page?.cursor === 'string' ? page.cursor : null };
       }
       // 폰에서 그 작업을 보고 있음: 새 답변을 읽음으로(Mac 목록·탭의 점도 함께 꺼짐)
       case 'solo.read': return { read: !!(await d.soloRead(soloKeyArg(a.key))) };
       case 'solo.start': {
-        if (!isChatPlatform(a.ai)) throw refuse('bad_request', '플랫폼 이름이 맞지 않아요.'); // Claude·Codex 와 ACP 에이전트(Mac 이 다시 연결 여부를 봄)
-        if (typeof a.folder !== 'string') throw refuse('bad_request', '폴더가 맞지 않아요.');
-        if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 120)) throw refuse('bad_request', '모델 이름이 맞지 않아요.');
+        if (!isChatPlatform(a.ai)) throw refuse('bad_request', t('main.app.platformNameIsntValid')); // Claude·Codex 와 ACP 에이전트(Mac 이 다시 연결 여부를 봄)
+        if (typeof a.folder !== 'string') throw refuse('bad_request', t('main.remoteAi.folderIsntValid'));
+        if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 120)) throw refuse('bad_request', t('main.remoteAi.modelNameIsntValid'));
         const key = await d.soloStart(a.ai, a.folder, a.model);
         this.watch(from, key);
         return { key };
@@ -470,9 +471,9 @@ export class RemoteAi {
       case 'ws.flowStart':
       case 'ws.flowNote': {
         const roomId = roomArg(a.roomId);
-        if (!Number.isSafeInteger(a.taskId) || a.taskId <= 0) throw refuse('bad_request', '할 일 번호가 맞지 않아요.');
+        if (!Number.isSafeInteger(a.taskId) || a.taskId <= 0) throw refuse('bad_request', t('main.remoteAi.doNumberIsntValid'));
         const folder = folderArg(a.folder);
-        if (a.carry !== undefined && a.carry !== null && typeof a.carry !== 'boolean') throw refuse('bad_request', '열기 방식이 맞지 않아요.');
+        if (a.carry !== undefined && a.carry !== null && typeof a.carry !== 'boolean') throw refuse('bad_request', t('main.remoteAi.openModeIsntValid'));
         const text = op === 'ws.flowNote' ? textArg(a.text) : '';
         if (from) this.wsAware.add(from);
         this.watch(from, roomId);
@@ -483,8 +484,8 @@ export class RemoteAi {
       // 폰에는 넘겨받기 확인 창이 없어 다른 Mac 에 열린 작업 공간은 안내만(ws_elsewhere). 폰이 고른 폴더(folder)는 Mac 이 다른 검사를 다 지나 폴더가 없는 자리(no_folder)에서만 연결해요(G5).
       case 'ws.handoff': {
         const roomId = roomArg(a.roomId);
-        if (!Number.isSafeInteger(a.messageId) || a.messageId <= 0) throw refuse('bad_request', '메시지 번호가 맞지 않아요.');
-        if (a.carry !== undefined && a.carry !== null && typeof a.carry !== 'boolean') throw refuse('bad_request', '열기 방식이 맞지 않아요.');
+        if (!Number.isSafeInteger(a.messageId) || a.messageId <= 0) throw refuse('bad_request', t('main.remoteAi.messageNumberIsntValid'));
+        if (a.carry !== undefined && a.carry !== null && typeof a.carry !== 'boolean') throw refuse('bad_request', t('main.remoteAi.openModeIsntValid'));
         const folder = folderArg(a.folder);
         if (from) this.wsAware.add(from);
         this.watch(from, roomId);
@@ -494,7 +495,7 @@ export class RemoteAi {
       case 'ws.handoffPost':
       case 'ws.handoffRetry': {
         const roomId = roomArg(a.roomId);
-        if (typeof a.entryId !== 'string' || !/^[0-9a-f-]{8,64}$/i.test(a.entryId)) throw refuse('bad_request', '기록 번호가 맞지 않아요.');
+        if (typeof a.entryId !== 'string' || !/^[0-9a-f-]{8,64}$/i.test(a.entryId)) throw refuse('bad_request', t('main.remoteAi.recordNumberIsntValid'));
         if (from) this.wsAware.add(from);
         if (op === 'ws.handoffRetry') return { ...(await d.wsHandoffRetry(roomId, a.entryId)), workspace: await d.wsInfo(roomId) };
         return d.wsHandoffPost(roomId, a.entryId, textArg(a.text));
@@ -502,7 +503,7 @@ export class RemoteAi {
       // 작업 공간 플랫폼 바꾸기(4단계): Mac 의 머리줄 고르기와 같은 길(orchestrator.wsSetPlatform). 값은 대화용 플랫폼 id 모양만 보고 Mac 이 연결·준비·바쁨을 다시 봐요.
       case 'ws.platform': {
         const roomId = roomArg(a.roomId);
-        if (!isChatPlatform(a.platform)) throw refuse('bad_request', '플랫폼 이름이 맞지 않아요.');
+        if (!isChatPlatform(a.platform)) throw refuse('bad_request', t('main.app.platformNameIsntValid'));
         if (from) this.wsAware.add(from);
         const r = await d.wsSetPlatform(roomId, a.platform);
         return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
@@ -517,24 +518,24 @@ export class RemoteAi {
         return { enabled: st.enabled !== false, noticed: !!st.noticed, agent: ag, ready, reason: str(st.reason, 200) };
       }
       case 'ask.start': {
-        if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');
+        if (!from) throw refuse('bad_request', t('main.remoteAi.cantTellWhichPhone'));
         let req;
-        try { req = askRequest(a); } catch (e) { throw refuse('bad_request', String(e?.message || '물어볼 내용을 확인해 주세요.')); }
+        try { req = askRequest(a); } catch (e) { throw refuse('bad_request', String(e?.message || t('main.ipcGuard.checkWhatWantAsk'))); }
         let started;
         try {
           started = await d.askStart(req, (payload) => { if (this.prefs().remoteAi) this.event(from, 'ask', slimAsk(payload)); }, from);
         } catch (e) {
           if (ASK_CODES.has(e?.code)) throw refuse(e.code, String(e.message || '').slice(0, 300));
-          throw refuse('failed', '묻지 못했어요.');
+          throw refuse('failed', t('main.remoteAi.couldntAsk'));
         }
         return { id: str(started?.id, 64), agent: started?.agent ? { id: str(started.agent.id, 40), name: str(started.agent.name, 60), maker: str(started.agent.maker, 40) } : null };
       }
       case 'ask.stop': return { stopped: !!from && !!(await d.askStop(a.id, from)) };
       case 'ask.find': {
-        if (!from) throw refuse('bad_request', '보낸 폰을 알 수 없어요.');
+        if (!from) throw refuse('bad_request', t('main.remoteAi.cantTellWhichPhone'));
         const q = typeof a.query === 'string' ? a.query.trim() : '';
-        if (!q || q.length > 200) throw refuse('bad_request', '찾을 말이 맞지 않아요.');
-        if (a.spaceId !== undefined && a.spaceId !== null && (!Number.isSafeInteger(a.spaceId) || a.spaceId <= 0)) throw refuse('bad_request', '워크스페이스 번호가 맞지 않아요.');
+        if (!q || q.length > 200) throw refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
+        if (a.spaceId !== undefined && a.spaceId !== null && (!Number.isSafeInteger(a.spaceId) || a.spaceId <= 0)) throw refuse('bad_request', t('main.remoteAi.workspaceNumberIsntValid'));
         const hits = (await d.askFind(q, a.spaceId ?? null)) || [];
         return { hits: hits.map(slimHit).filter(Boolean).slice(0, ASK_FIND_MAX) };
       }
@@ -546,23 +547,23 @@ export class RemoteAi {
       // 도구 결과 이미지(참조로만, Mac 이 줄여서 줌). 기본은 작은 그림 한 조각(원격 한 번에 실을 수 있는 크기).
       // size: 'full' 이면 크게 볼 선명한 그림을 part 번째 조각으로(remoteImage.mjs 의 fullPart, 폰이 차례로 받아 이어 붙임).
       case 'ai.image': {
-        if (typeof a.ref !== 'string' || !IMAGE_REF.test(a.ref)) throw refuse('bad_request', '이미지 참조가 맞지 않아요.');
+        if (typeof a.ref !== 'string' || !IMAGE_REF.test(a.ref)) throw refuse('bad_request', t('main.remoteAi.imageReferenceIsntValid'));
         if (a.size === undefined) return { src: await d.aiImageThumb(a.ref) };
-        if (a.size !== 'full' || !Number.isSafeInteger(a.part) || a.part < 0 || a.part >= AI_FULL_PARTS_MAX) throw refuse('bad_request', '이미지 요청 모양이 맞지 않아요.');
+        if (a.size !== 'full' || !Number.isSafeInteger(a.part) || a.part < 0 || a.part >= AI_FULL_PARTS_MAX) throw refuse('bad_request', t('main.remoteAi.imageRequestIsntValid'));
         const piece = fullPart(await d.aiImageFull(a.ref), a.part);
-        if (!piece) throw refuse('bad_request', '이미지 조각 번호가 맞지 않아요.');
+        if (!piece) throw refuse('bad_request', t('main.remoteAi.imagePieceNumberIsnt'));
         return piece;
       }
       case 'svcBots.runLog': return this.runLogPart(a);
       // 기억 정리 [되돌리기](PR 13, 폰 봇 자세히): 봇 폴더는 실행 Mac 에만 있어요. 이 Mac 이 실행 Mac 이 아니면 not_host(폰이 다른 켜진 Mac 에 물음).
       case 'svcBots.revertUpkeep': {
-        for (const k of ['botId', 'runId']) if (!Number.isSafeInteger(a[k]) || a[k] <= 0) throw refuse('bad_request', '실행 번호가 맞지 않아요.');
-        if (a.force !== undefined && typeof a.force !== 'boolean') throw refuse('bad_request', '되돌리기 값이 맞지 않아요.');
+        for (const k of ['botId', 'runId']) if (!Number.isSafeInteger(a[k]) || a[k] <= 0) throw refuse('bad_request', t('main.remoteAi.runNumberIsntValid'));
+        if (a.force !== undefined && typeof a.force !== 'boolean') throw refuse('bad_request', t('main.remoteAi.undoValueIsntValid'));
         return this.deps.svcRevertUpkeep(a.botId, a.runId, a.force === true);
       }
       case 'approval.list': return { items: (d.approvalItems() || []).map((item) => this.approvalView(item)) };
       case 'approval.respond': return this.respond(a.id, a.answer);
-      default: throw refuse('bad_op', '이 Mac 이 모르는 요청이에요.');
+      default: throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
     }
   }
 
@@ -572,18 +573,18 @@ export class RemoteAi {
    * → part 0: { log: { steps, state·시각·플랫폼…, textLength, cut }, parts }, part n(1~): { text, part, parts }
    */
   async runLogPart(a) {
-    for (const k of ['botId', 'runId']) if (!Number.isSafeInteger(a[k]) || a[k] <= 0) throw refuse('bad_request', '실행 번호가 맞지 않아요.');
+    for (const k of ['botId', 'runId']) if (!Number.isSafeInteger(a[k]) || a[k] <= 0) throw refuse('bad_request', t('main.remoteAi.runNumberIsntValid'));
     const part = a.part === undefined ? 0 : a.part;
-    if (!Number.isSafeInteger(part) || part < 0) throw refuse('bad_request', '기록 쪽 번호가 맞지 않아요.');
+    if (!Number.isSafeInteger(part) || part < 0) throw refuse('bad_request', t('main.remoteAi.recordPageNumberIsnt'));
     const { host, log } = (await this.deps.svcRunLog(a.botId, a.runId)) || {};
     if (!log) {
-      if (!host) throw refuse('not_host', '이 Mac은 이 봇을 실행한 Mac이 아니에요.');
+      if (!host) throw refuse('not_host', t('main.remoteAi.macIsntOneRan'));
       return { log: null, parts: 0 };
     }
     const full = String(log.text || '');
     const text = full.slice(0, RUN_LOG_TEXT_MAX);
     const parts = 1 + Math.ceil(text.length / RUN_LOG_PART);
-    if (part >= parts) throw refuse('bad_request', '기록 쪽 번호가 맞지 않아요.');
+    if (part >= parts) throw refuse('bad_request', t('main.remoteAi.recordPageNumberIsnt'));
     if (part > 0) return { text: text.slice((part - 1) * RUN_LOG_PART, part * RUN_LOG_PART), part, parts };
     const steps = (Array.isArray(log.steps) ? log.steps : []).slice(0, RUN_LOG_STEPS).map((s) => str(String(s ?? ''), 300));
     return {
@@ -659,12 +660,12 @@ export class RemoteAi {
   }
 
   async respond(rawId, answer) {
-    if (!Number.isSafeInteger(rawId) || rawId < 0) throw refuse('bad_request', '요청 번호가 맞지 않아요.');
-    if (!this.prefs().remoteApprovals) throw refuse('approvals_off', 'Mac 설정에서 폰 승인이 꺼져 있어요. Mac 에서 답해 주세요.');
+    if (!Number.isSafeInteger(rawId) || rawId < 0) throw refuse('bad_request', t('main.remoteAi.requestNumberIsntValid'));
+    if (!this.prefs().remoteApprovals) throw refuse('approvals_off', t('main.remoteAi.phoneApprovalsTurnedOff'));
     const item = this.deps.approvalItem(rawId);
-    if (!item) throw refuse('answered', '이미 처리된 승인 요청이에요.');
+    if (!item) throw refuse('answered', t('main.remoteAi.approvalRequestHasAlready'));
     const why = this.respondable(item);
-    if (why) throw refuse('mac_only', 'Mac 에서 답해야 하는 요청이에요.');
+    if (why) throw refuse('mac_only', t('main.remoteAi.requestMustAnsweredMac'));
     let value;
     if (item.choice) {
       // 되묻는 선택지: 물어본 질문의 id 에 대한 글자만(없으면 닫기)
@@ -673,17 +674,17 @@ export class RemoteAi {
       value = picked.length ? Object.fromEntries(picked) : null;
     } else if (item.kind === 'flowForeign') {
       // 남의 글 확인 카드(3a-2): [실행](once)·[매번 묻기로 실행](ask)·[취소](deny). Mac 과 같은 답만.
-      if (!['once', 'ask', 'deny'].includes(answer)) throw refuse('bad_request', '확인 답이 맞지 않아요.');
+      if (!['once', 'ask', 'deny'].includes(answer)) throw refuse('bad_request', t('main.remoteAi.confirmationAnswerIsntValid'));
       value = answer;
     } else if (item.kind === 'plan') {
-      if (!['plan-default', 'plan-acceptEdits', 'deny'].includes(answer)) throw refuse('bad_request', '계획 승인 답이 맞지 않아요.');
+      if (!['plan-default', 'plan-acceptEdits', 'deny'].includes(answer)) throw refuse('bad_request', t('main.remoteAi.planApprovalAnswerIsnt'));
       value = answer;
     } else {
-      if (answer === 'room' || (typeof answer === 'string' && answer.startsWith('rule'))) throw refuse('mac_only', '계속 허용은 Mac에서만 선택할 수 있어요.');
-      if (!['once', 'deny'].includes(answer)) throw refuse('bad_request', '승인 답이 맞지 않아요.');
+      if (answer === 'room' || (typeof answer === 'string' && answer.startsWith('rule'))) throw refuse('mac_only', t('main.remoteAi.onlyChooseAlwaysAllow'));
+      if (!['once', 'deny'].includes(answer)) throw refuse('bad_request', t('main.remoteAi.approvalAnswerIsntValid'));
       value = answer;
     }
-    if (!(await this.deps.respondApproval(rawId, value))) throw refuse('answered', '이미 처리된 승인 요청이에요.');
+    if (!(await this.deps.respondApproval(rawId, value))) throw refuse('answered', t('main.remoteAi.approvalRequestHasAlready'));
     this.log.info('remote', `폰에서 승인 요청에 답했어요(${item.choice ? 'choice' : value === 'deny' ? 'deny' : 'allow'})`);
     return { answered: true };
   }
