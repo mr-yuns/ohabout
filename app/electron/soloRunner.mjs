@@ -66,6 +66,7 @@ import { Slots, eachLimit } from './limits.mjs';
 import { folderChanges, mayChangeFolder, snapshotFolder } from './folderChanges.mjs';
 import { thatRoom, thisRoom } from '../core/roomTerms.mjs';
 import { sessionRoomOf } from '../core/workspaceText.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 /** 보낸 말 → 임시 대화 이름: 첫 줄, 공백 정리, 60자까지(빗금 명령은 이름으로 쓰지 않음) */
 // 넘치면 띄어쓰기·경로 앞에서 끊고 "…"(clipName): 글자 중간에서 잘린 이름이 머리 줄·탭·목록에 보였음(최종 디자인 검토 G5)
@@ -136,7 +137,7 @@ export const homeMentionSkip = () => [...HOME_SECRET_DIRS];
 export function homeFolderFile(c, raw) {
   const f = folderFile(c.cwd, raw);
   const dirs = Array.isArray(c.protect) ? c.protect : [];
-  if (dirs.some((d) => f.abs === d || f.abs.startsWith(`${d}/`))) throw friendly('홈 폴더 작업에서는 로그인 정보·앱 데이터 폴더의 파일을 열지 않아요.');
+  if (dirs.some((d) => f.abs === d || f.abs.startsWith(`${d}/`))) throw friendly(t('notes.local.solo.homeNoSecrets'));
   return f;
 }
 
@@ -340,29 +341,29 @@ export class SoloRunner {
   /** 그 범위가 가리키는 세션: { key, ai, sessionId, cwd, name, meta(없으면 null) }. 다른 앱에서 만든 세션의 폴더는 플랫폼이 알려 준 값만 씁니다. */
   async context(key) {
     const p = parseSolo(key);
-    if (!p || !this.store) throw friendly('작업 번호가 맞지 않아요.');
-    if (!this.localAgentAllowed(p.ai)) throw friendly('이 에이전트를 연결한 뒤 작업을 열어 주세요.');
+    if (!p || !this.store) throw friendly(t('notes.local.solo.badTaskId'));
+    if (!this.localAgentAllowed(p.ai)) throw friendly(t('notes.local.solo.connectToOpen'));
     const meta = this.store.get(key);
     if (meta) return { key, ai: p.ai, sessionId: normSessionId(meta.sessionId || ''), cwd: meta.cwd || '', name: (meta.custom && meta.name) || (meta.sessionId && this.source?.find(p.ai, meta.sessionId)?.name) || meta.name || '', model: meta.options?.model, meta };
-    if (p.fresh || isAcpPlatform(p.ai)) throw friendly('작업을 찾지 못했어요. 새 작업을 다시 만들어 주세요.');
-    if (this.store.keyOf(p.ai, p.id)) throw friendly('이 작업은 목록의 다른 줄로 열려 있어요. 목록에서 다시 선택해 주세요.');
+    if (p.fresh || isAcpPlatform(p.ai)) throw friendly(t('notes.local.solo.notFoundNew'));
+    if (this.store.keyOf(p.ai, p.id)) throw friendly(t('notes.local.solo.openAsOtherRow'));
     const row = this.source?.find(p.ai, p.id);
     return { key, ai: p.ai, sessionId: p.id, cwd: row?.cwd || (await this.source?.cwdOf(p.ai, p.id)) || '', name: row?.name || '', meta: null };
   }
 
   async pin(key, pinned) {
-    if (!this.orch.me || !this.store) throw friendly('로그인한 뒤 사용해 주세요.');
-    if (typeof pinned !== 'boolean') throw friendly('고정 상태가 맞지 않아요.');
+    if (!this.orch.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
+    if (typeof pinned !== 'boolean') throw friendly(t('notes.local.solo.badPin'));
     const generation = this.gen, scope = this.store.file;
     const c = await this.context(key);
-    if (generation !== this.gen || this.store.file !== scope) throw friendly('계정이 바뀌어 작업 고정을 취소했어요.');
+    if (generation !== this.gen || this.store.file !== scope) throw friendly(t('notes.local.solo.accountChangedPin'));
     const channel = c.sessionId && this.channels().get(`${c.ai}:${c.sessionId}`);
     if (channel) throw friendly(`${channelOf(channel)} 작업 공간에서 사용 중이라 에이전트 화면에서 고정할 수 없어요.`);
     const platform = c.sessionId && this.source?.find(c.ai, c.sessionId);
-    if (!c.meta && !platform) throw friendly('작업을 찾지 못했어요. 목록을 새로 고쳐 주세요.');
+    if (!c.meta && !platform) throw friendly(t('notes.local.solo.notFoundRefresh'));
     if (!!c.meta?.pinned !== pinned) {
       const initial = c.meta ? {} : { ai: c.ai, sessionId: c.sessionId, cwd: c.cwd, name: c.name, at: platform.at };
-      if (!this.store.setPinned(key, pinned, initial)) throw friendly('작업을 고정하지 못했어요.');
+      if (!this.store.setPinned(key, pinned, initial)) throw friendly(t('notes.local.solo.pinFailed'));
       this.orch.emit('soloList', { cached: true });
     }
     return { key, pinned };
@@ -389,11 +390,11 @@ export class SoloRunner {
     // 홈 폴더 전체: 그 세션을 확인 창에서 승인한 뒤에만 열고, ohabout 화면이 직접 읽는 통로(미리보기·@멘션 후보)는 로그인 정보·앱 데이터 폴더를 빼고 보입니다(protect).
     if (this.isHome(c.cwd)) {
       if (!c.meta?.homeOk && confirmForTerminal) { await this.confirmHome(c); return this.fileContext(key); }
-      if (!c.meta?.homeOk) throw friendly('홈 폴더 작업은 확인 창에서 계속을 누른 뒤에 열 수 있어요.', 'unconfirmed');
+      if (!c.meta?.homeOk) throw friendly(t('notes.local.solo.homeConfirmOpen'), 'unconfirmed');
       return { ...c, protect: this.protectDirs() };
     }
     if (!this.folderConfirmed(c.cwd)) {
-      if (!confirmForTerminal) throw friendly('이 작업에서 한 번 보낸 뒤에 열 수 있어요.', 'unconfirmed');
+      if (!confirmForTerminal) throw friendly(t('notes.local.solo.sendOnceToOpen'), 'unconfirmed');
       await this.confirmFolder(c.cwd, { resume: true, terminal: true });
       return this.fileContext(key);
     }
@@ -469,9 +470,9 @@ export class SoloRunner {
    */
   // homeOk: 확인받은 홈 세션에서 이어 만드는 새 세션(/clear)만 홈 폴더를 그대로 씁니다. 화면의 새 세션은 홈 폴더를 고를 수 없습니다.
   async create(ai, cwd, { homeOk = false, model = '' } = {}) {
-    if (!parseSolo(newSoloKey(ai, crypto.randomUUID()))) throw friendly('플랫폼 이름이 맞지 않아요.');
-    if (!this.orch.me || !this.store) throw friendly('로그인한 뒤 사용해 주세요.');
-    if (!this.localAgentAllowed(ai)) throw friendly('이 에이전트를 연결한 뒤 작업을 시작해 주세요.');
+    if (!parseSolo(newSoloKey(ai, crypto.randomUUID()))) throw friendly(t('notes.local.solo.badPlatform'));
+    if (!this.orch.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
+    if (!this.localAgentAllowed(ai)) throw friendly(t('notes.local.solo.connectToStart'));
     const home = homeOk && this.isHome(cwd);
     const problem = this.folderProblem(cwd, { home });
     if (problem) throw friendly(problem.replace('이 작업의 폴더', '이 폴더'));
@@ -491,15 +492,15 @@ export class SoloRunner {
     const o = this.orch;
     const meta = this.store.get(key);
     const ai = meta?.ai;
-    if (!meta?.cwd || !isAcpPlatform(ai)) throw friendly('작업을 찾지 못했어요. 목록에서 다시 선택해 주세요.');
-    if (!this.localAgentAllowed(ai)) throw friendly('이 에이전트를 연결한 뒤 사용해 주세요.');
-    if (o.running.has(key)) throw friendly('에이전트가 일하는 중이에요. 끝난 뒤 다시 시도해 주세요.');
+    if (!meta?.cwd || !isAcpPlatform(ai)) throw friendly(t('notes.local.solo.notFoundSelect'));
+    if (!this.localAgentAllowed(ai)) throw friendly(t('notes.local.solo.connectToUse'));
+    if (o.running.has(key)) throw friendly(t('notes.local.solo.busyTryAgain'));
     const sid = normSessionId(meta.sessionId || '');
     const user = this.usedBy(ai, sid, key);
     if (user) throw friendly(isTerminalScope(user) ? TERMINAL_BUSY : '에이전트 화면의 다른 줄에서 사용하는 작업이에요.');
     const problem = this.folderProblem(meta.cwd);
     if (problem) throw friendly(problem);
-    if (this.isHome(meta.cwd) && !meta.homeOk) throw friendly('홈 폴더 작업은 확인 창에서 계속을 누른 뒤에 이어 갈 수 있어요.');
+    if (this.isHome(meta.cwd) && !meta.homeOk) throw friendly(t('notes.local.solo.homeConfirmContinue'));
     if (!o.runners.acpPrepare) throw friendly(`${aiName(ai)}를 이 Mac에서 사용할 수 없어요.`);
     const opts = scopedAiOptions(o.prefs(), ai, meta.options);
     return o.runners.acpPrepare({ agent: ai, cwd: meta.cwd, sessionId: meta.sessionId || '', scope: key, model: opts.model, config: opts.config || {} });
@@ -510,9 +511,9 @@ export class SoloRunner {
    * → { supported, sessions: [{ id, cwd, title, at, key? }] }
    */
   async acpImportable(ai) {
-    if (!isAcpPlatform(ai)) throw friendly('가져올 수 없는 에이전트예요.');
-    if (!this.orch.me || !this.store) throw friendly('로그인한 뒤 사용해 주세요.');
-    if (!this.localAgentAllowed(ai)) throw friendly('이 에이전트를 연결한 뒤 사용해 주세요.');
+    if (!isAcpPlatform(ai)) throw friendly(t('notes.local.solo.cantImportAgent'));
+    if (!this.orch.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
+    if (!this.localAgentAllowed(ai)) throw friendly(t('notes.local.solo.connectToUse'));
     if (!this.orch.runners.acpList) return { supported: false, sessions: [] };
     const r = await this.orch.runners.acpList({ agent: ai, cwd: this.home });
     return { supported: !!r.supported, sessions: (r.sessions || []).map((x) => { const key = this.store.keyOf(ai, x.id); return key ? { ...x, key } : x; }) };
@@ -525,16 +526,16 @@ export class SoloRunner {
   async acpImport(ai, sessionId) {
     const list = await this.acpImportable(ai);
     const found = list.sessions.find((x) => x.id === sessionId);
-    if (!found) throw friendly('가져올 작업을 찾지 못했어요. 목록을 다시 열어 주세요.');
+    if (!found) throw friendly(t('notes.local.solo.importNotFound'));
     if (found.key) return found.key;
     const cwd = found.cwd;
-    if (!cwd || !this.exists(cwd)) throw friendly('이 작업의 폴더를 이 Mac에서 찾지 못했어요.');
+    if (!cwd || !this.exists(cwd)) throw friendly(t('notes.local.solo.folderNotOnMac'));
     const problem = this.folderProblem(cwd);
     if (problem) throw friendly(problem);
     await this.confirmFolder(cwd, { resume: true });
     const gen = this.gen;
     const rows = await this.orch.runners.acpRead({ agent: ai, sessionId, cwd });
-    if (gen !== this.gen) throw friendly('로그인 상태가 바뀌었어요.');
+    if (gen !== this.gen) throw friendly(t('notes.local.solo.signInChanged'));
     const again = this.store.keyOf(ai, sessionId);
     if (again) return again;
     const sid = normSessionId(sessionId);
@@ -582,12 +583,12 @@ export class SoloRunner {
    */
   async fork(key) {
     const o = this.orch;
-    if (!o.me || !this.store) throw friendly('로그인한 뒤 사용해 주세요.');
+    if (!o.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
     const c = await this.context(key);
-    if (!c.sessionId) throw friendly('한 번 보낸 뒤 분기할 수 있어요.');
+    if (!c.sessionId) throw friendly(t('notes.local.solo.sendOnceToBranch'));
     const channel = this.channels().get(`${c.ai}:${c.sessionId}`);
     if (channel) throw friendly(`${channelOf(channel)} 작업 공간에서 사용 중이에요. ${thatOf(channel, '에서')} 열어 주세요.`);
-    if (o.running.has(key)) throw friendly('에이전트가 일하는 중이에요. 끝난 뒤에 분기해 주세요.');
+    if (o.running.has(key)) throw friendly(t('notes.local.solo.busyBranch'));
     const problem = this.folderProblem(c.cwd);
     if (problem) throw friendly(problem);
     // 목록에서 바로 갈래를 만들 때: 이 앱에서 확인받은 적 없는 폴더(다른 앱에서 만든 세션)는 보낼 때와 같은 확인 창을 거칩니다.
@@ -596,7 +597,7 @@ export class SoloRunner {
     const id = c.ai === 'claude'
       ? await o.sessionApi.claudeFork(c.sessionId, { dir: c.cwd, title: name })
       : c.ai === 'codex' ? await o.sessionApi.codexFork(c.sessionId) : null;
-    if (!id) throw friendly('이 에이전트는 작업 분기를 지원하지 않아요.');
+    if (!id) throw friendly(t('notes.local.solo.noBranch'));
     const next = newSoloKey(c.ai, crypto.randomUUID());
     this.store.put(next, { ai: c.ai, cwd: c.cwd, sessionId: normSessionId(String(id)), name, custom: true, at: Date.now(), ...(c.ai === 'codex' ? { pending: true } : {}), ...(c.meta?.options ? { options: c.meta.options } : {}), ...(c.protect ? { homeOk: true } : {}) });
     if (c.ai === 'codex') Promise.resolve().then(() => o.sessionApi.codexName(id, name)).then(() => this.store.put(next, { pending: undefined })).catch((e) => appLog.warn('session', '갈래 이름을 Codex에 저장하지 못했어요', e));
@@ -625,8 +626,8 @@ export class SoloRunner {
     if (risk.level !== 'warn' && !resume) return void mark(); // 방금 고른 보통 폴더는 묻지 않음
     const name = String(cwd).replace(/\/+$/, '').split('/').pop() || cwd;
     const answer = this.confirm ? await this.confirm({ message: `‘${name}’ 폴더에서 ${terminal ? '터미널을 열까요?' : '에이전트를 쓸까요?'}${risk.level === 'warn' ? ` ${risk.reason.replace(/ [^.]*공유될 수 있어요\.$/, '')}` : ''}` }) : { ok: false };
-    if (this.gen !== generation) throw friendly('계정이 바뀌어 요청을 취소했어요.', 'cancelled');
-    if (!answer?.ok) throw friendly('이 폴더에서 에이전트를 사용하지 않았어요.', 'cancelled');
+    if (this.gen !== generation) throw friendly(t('notes.local.solo.accountChangedRequest'), 'cancelled');
+    if (!answer?.ok) throw friendly(t('notes.local.solo.folderNotUsed'), 'cancelled');
     mark();
   }
 
@@ -643,14 +644,14 @@ export class SoloRunner {
   async askHome(c) {
     const generation = this.gen;
     const answer = this.confirm ? await this.confirm({ message: HOME_ASK }) : { ok: false };
-    if (this.gen !== generation) throw friendly('계정이 바뀌어 요청을 취소했어요.', 'cancelled');
-    if (!answer?.ok) throw friendly('홈 폴더 작업을 이어 가지 않았어요.', 'cancelled');
+    if (this.gen !== generation) throw friendly(t('notes.local.solo.accountChangedRequest'), 'cancelled');
+    if (!answer?.ok) throw friendly(t('notes.local.solo.homeNotContinued'), 'cancelled');
     c.meta = this.store.put(c.key, { ai: c.ai, ...(c.sessionId ? { sessionId: c.sessionId } : {}), cwd: c.cwd, ...(c.meta ? {} : { ...(c.name ? { name: c.name } : {}), at: (c.sessionId && this.source?.find(c.ai, c.sessionId)?.at) || Date.now() }), homeOk: true });
   }
 
   /** 목록에서 홈 폴더 세션을 누름: 확인 창을 거쳐 그 세션을 쓸 수 있게 둡니다. 홈 폴더 세션이 아니면 묻지 않습니다. */
   async allowHome(key) {
-    if (!this.orch.me || !this.store) throw friendly('로그인한 뒤 사용해 주세요.');
+    if (!this.orch.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
     const c = await this.context(key);
     if (!this.isHome(c.cwd) || c.meta?.homeOk) return { ok: true };
     const channel = c.sessionId ? this.channels().get(`${c.ai}:${c.sessionId}`) : null;
@@ -667,28 +668,28 @@ export class SoloRunner {
    */
   async prepare(key, { remote = false } = {}) {
     const o = this.orch;
-    if (!o.me) throw friendly('로그인한 뒤 사용해 주세요.');
+    if (!o.me) throw friendly(t('notes.local.solo.signInFirst'));
     const c = await this.context(key);
     if (o.aiOk[c.ai] === false) throw friendly(`이 Mac에서 ${aiName(c.ai)}를 실행할 수 없어서 지금은 사용할 수 없어요.`);
     const channel = c.sessionId ? this.channels().get(`${c.ai}:${c.sessionId}`) : null;
     if (channel) throw friendly(`${channelOf(channel)} 작업 공간에서 사용 중이에요. ${thatOf(channel, '에서')} 이어 가 주세요.`);
     const other = this.usedBy(c.ai, c.sessionId, key);
     if (other) throw friendly(isTerminalScope(other) ? TERMINAL_BUSY : '에이전트 화면의 다른 줄에서 사용하는 작업이에요. 끝난 뒤 다시 보내 주세요.');
-    if (c.sessionId && o.managing?.has(`${c.ai}:${c.sessionId}`)) throw friendly('이 작업을 보관하거나 삭제하는 중이에요. 끝난 뒤 다시 보내 주세요.');
+    if (c.sessionId && o.managing?.has(`${c.ai}:${c.sessionId}`)) throw friendly(t('notes.local.solo.archiving'));
     const problem = this.folderProblem(c.cwd);
     if (problem) throw friendly(problem);
     // 이 앱에서 확인받은 적 없는 폴더는 한 번 묻습니다(세션 정보가 이미 있어도, 예: 다른 앱 세션의 이름만 먼저 바꾼 경우).
     // 홈 폴더 전체는 그 세션마다 따로 묻습니다(폴더 확인을 다른 홈 세션에 넘기지 않음).
-    if (remote && (this.isHome(c.cwd) ? !c.meta?.homeOk : !this.folderConfirmed(c.cwd))) throw friendly('Mac에서 이 작업을 한 번 보낸 뒤에 폰에서 사용할 수 있어요.', 'unconfirmed');
+    if (remote && (this.isHome(c.cwd) ? !c.meta?.homeOk : !this.folderConfirmed(c.cwd))) throw friendly(t('notes.local.solo.sendOnMacFirst'), 'unconfirmed');
     if (this.isHome(c.cwd)) await this.confirmHome(c);
     else await this.confirmFolder(c.cwd, { resume: true });
     // 다른 Claude Code 가 이 세션을 열어 두었으면(알 수 있을 때만) 한 번 묻습니다. 두 곳에서 함께 쓰면 대화가 엉킬 수 있습니다.
     if (c.sessionId && c.ai === 'claude' && !this.warned.has(key) && !o.running.has(key)) {
       const open = await Promise.resolve().then(() => this.source?.api.claudeElsewhere?.() || []).catch(() => []);
       if (open.map(normSessionId).includes(normSessionId(c.sessionId))) {
-        if (remote) throw friendly('Claude Code에서도 열려 있어요. Mac에서 이어 가 주세요.', 'elsewhere');
+        if (remote) throw friendly(t('notes.local.solo.openInClaudeCode'), 'elsewhere');
         const answer = this.confirm ? await this.confirm({ message: '이 작업을 여기서 이어 갈까요? Claude Code에서도 열려 있어요.' }) : { ok: false };
-        if (!answer?.ok) throw friendly('이 작업을 이어 가지 않았어요.', 'cancelled');
+        if (!answer?.ok) throw friendly(t('notes.local.solo.notContinued'), 'cancelled');
         this.warned.add(key);
       }
     }
@@ -712,17 +713,17 @@ export class SoloRunner {
   async adoptCheck(key, ai, dm = null) {
     const c = await this.context(key);
     if (c.ai !== ai) throw friendly(`${thisRoom(dm, '의')} 작업 공간은 ${shortAiName(ai) || ai}예요. ${shortAiName(ai) || ai} 작업만 이어 갈 수 있어요.`);
-    if (!c.sessionId) throw friendly('아직 보내지 않은 새 작업은 이어 갈 수 없어요.');
+    if (!c.sessionId) throw friendly(t('notes.local.solo.newNotSent'));
     const sid = `${c.ai}:${c.sessionId}`;
     const ch = this.channels().get(sid);
     if (ch) throw friendly(`${channelOf(ch)} 작업 공간에서 사용 중이에요.`);
     const o = this.orch;
-    if (this.busyKeys().has(key) || o.inUse?.has(sid) || o.managing?.has(sid) || (c.ai === 'claude' && o.claudeLive?.busySession(c.sessionId))) throw friendly('에이전트 화면에서 이 작업으로 일하는 중이에요. 끝난 뒤 다시 시도해 주세요.');
+    if (this.busyKeys().has(key) || o.inUse?.has(sid) || o.managing?.has(sid) || (c.ai === 'claude' && o.claudeLive?.busySession(c.sessionId))) throw friendly(t('notes.local.solo.agentViewBusy'));
     if (c.ai === 'claude') {
       const open = new Set((await Promise.resolve().then(() => this.source?.api.claudeElsewhere?.() || []).catch(() => [])).map(normSessionId));
-      if (open.has(c.sessionId)) throw friendly('다른 앱에서 열려 있어요. 그 앱에서 닫은 뒤 이어 가 주세요.');
+      if (open.has(c.sessionId)) throw friendly(t('notes.local.solo.openElsewhere'));
     }
-    if (!c.cwd || !this.exists(c.cwd)) throw friendly('이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).');
+    if (!c.cwd || !this.exists(c.cwd)) throw friendly(t('notes.local.solo.folderMissing'));
     return c;
   }
 
@@ -878,7 +879,7 @@ export class SoloRunner {
     const p = parseSolo(key);
     const meta = this.store.get(key);
     const ai = p.ai;
-    if (!meta?.cwd) throw friendly('작업을 찾지 못했어요. 목록에서 다시 선택해 주세요.');
+    if (!meta?.cwd) throw friendly(t('notes.local.solo.notFoundSelect'));
     if (o.aiOk[ai] === false) throw friendly(`이 Mac에서 ${aiName(ai)}를 실행할 수 없어서 에이전트가 일할 수 없어요.`);
     // 도는 사이 채널이 이 세션을 쓰기 시작했거나 폴더가 사라졌으면 시작하지 않습니다(줄 서 있던 요청 포함).
     const sid0 = normSessionId(meta.sessionId || '');
@@ -886,12 +887,12 @@ export class SoloRunner {
     if (ch0) throw friendly(`${channelOf(ch0)} 작업 공간에서 사용 중이에요. ${thatOf(ch0, '에서')} 이어 가 주세요.`);
     const user0 = this.usedBy(ai, sid0, key);
     if (user0) throw friendly(isTerminalScope(user0) ? TERMINAL_BUSY : '에이전트 화면의 다른 줄에서 사용하는 작업이에요. 끝난 뒤 다시 보내 주세요.');
-    if (sid0 && o.managing?.has(`${ai}:${sid0}`)) throw friendly('이 작업을 보관하거나 삭제하는 중이에요. 끝난 뒤 다시 보내 주세요.');
+    if (sid0 && o.managing?.has(`${ai}:${sid0}`)) throw friendly(t('notes.local.solo.archiving'));
     const problem = this.folderProblem(meta.cwd);
     if (problem) throw friendly(problem);
     const cwd = meta.cwd;
     // 홈 폴더 전체: 확인받은 세션만 돌립니다. 파일 접근은 ohabout 이 덧붙이지 않고 각 플랫폼의 승인 방식·권한 설정을 그대로 따릅니다.
-    if (this.isHome(cwd) && !meta.homeOk) throw friendly('홈 폴더 작업은 확인 창에서 계속을 누른 뒤에 이어 갈 수 있어요.');
+    if (this.isHome(cwd) && !meta.homeOk) throw friendly(t('notes.local.solo.homeConfirmContinue'));
     const title = soloTitle(meta.name);
     if (!this.cuts.has(key)) this.cuts.set(key, Date.now());
     const approval = o.approvalFor(key, { streamId, signal, title, cwd, context: { kind: 'chat' }, noRemember: false });
@@ -913,7 +914,7 @@ export class SoloRunner {
       return { text: r.text, texts: r.texts || [], parts, refs: r.refs || [], usage: r.usage || null, undo: keeper?.save(streamId) || null, changed: await scanned(parts), ...(sid && ref ? { rewind: { ai, sid: normSessionId(String(sid)), ref: String(ref) } } : {}), ...(r.permissionMode ? { permissionMode: r.permissionMode } : {}), ...(r.codexMode ? { codexMode: r.codexMode } : {}) };
     };
     const cmd = command && command.ai === ai ? command : null;
-    if (command && !cmd) throw friendly('이 작업의 에이전트와 맞지 않는 명령이에요.');
+    if (command && !cmd) throw friendly(t('notes.local.solo.wrongAgentCommand'));
     if (op && ai !== 'codex') throw friendly(`/${op} 명령은 Codex에서만 사용할 수 있어요.`);
     const fullPrompt = cmd ? cmd.prompt : op === 'compact' || op === 'review' || op === 'goal' ? prompt : guardPrompt(prompt);
     const models = o.aiModels ? await Promise.resolve().then(() => o.aiModels(ai)).catch(() => null) : null;
@@ -1057,8 +1058,8 @@ export class SoloRunner {
   /** 이번 실행의 한 번의 작업에서 고친 파일을 고치기 전으로 되돌립니다(편집 도구로 고친 파일만). */
   undo(key, entryId) {
     const entry = this.logs.readLog(key).find((x) => x.id === entryId);
-    if (!entry?.undo?.id || entry.undo.done) throw friendly('되돌릴 수 있는 변경이 없어요.');
-    if (this.orch.running.has(key)) throw friendly('에이전트가 일하는 중이에요. 끝난 뒤 다시 눌러 주세요.');
+    if (!entry?.undo?.id || entry.undo.done) throw friendly(t('notes.local.solo.nothingToUndo'));
+    if (this.orch.running.has(key)) throw friendly(t('notes.local.solo.busyTapAgain'));
     const count = undoRestore(this.orch.undoDir, entry.undo.id);
     this.emitLog(key, this.logs.updateLog(key, entryId, { undo: { ...entry.undo, done: true } }));
     return { count };
@@ -1072,7 +1073,7 @@ export class SoloRunner {
   async rename(key, raw) {
     const o = this.orch;
     const name = cleanSessionName(raw);
-    if (!name) throw friendly('작업 이름을 입력해 주세요.');
+    if (!name) throw friendly(t('notes.local.solo.nameRequired'));
     const c = await this.context(key);
     const ch = c.sessionId ? this.channels().get(`${c.ai}:${c.sessionId}`) : null;
     if (ch) throw friendly(`${channelOf(ch)} 작업 공간에서 사용 중이라 ${thatOf(ch, '에서')} 이름을 바꿔 주세요.`);
@@ -1106,9 +1107,9 @@ export class SoloRunner {
    * → { action, total, done, ok, skipped: { channel, busy, elsewhere, fresh, unavailable }, failed, reason, stopped }
    */
   async manage(action, keys, { signal = null, onProgress = () => {}, concurrency = MANAGE_CONCURRENCY } = {}) {
-    if (!MANAGE_ACTIONS.includes(action)) throw friendly('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-    if (!this.orch.me || !this.store || !this.source) throw friendly('로그인한 뒤 사용해 주세요.');
-    if (this.job) throw friendly('작업을 정리하는 중이에요. 끝난 뒤 다시 시도해 주세요.');
+    if (!MANAGE_ACTIONS.includes(action)) throw friendly(t('notes.local.solo.requestFailed'));
+    if (!this.orch.me || !this.store || !this.source) throw friendly(t('notes.local.solo.signInFirst'));
+    if (this.job) throw friendly(t('notes.local.solo.cleaningUp'));
     const o = this.orch;
     const list = [...new Set(keys)];
     const gen = this.gen;
@@ -1122,7 +1123,7 @@ export class SoloRunner {
       const answer = this.confirm ? await this.confirm({ message: deleteAsk(list, { busy: list.filter((k) => busy.has(k)).length }) }) : { ok: false };
       if (!answer?.ok) return { ...out, cancelled: true };
     }
-    if (this.job) throw friendly('작업을 정리하는 중이에요. 끝난 뒤 다시 시도해 주세요.');
+    if (this.job) throw friendly(t('notes.local.solo.cleaningUp'));
     const ac = new AbortController();
     const onAbort = () => ac.abort();
     signal?.addEventListener?.('abort', onAbort, { once: true });
@@ -1207,10 +1208,10 @@ export class SoloRunner {
    * 그때의 전체 목록에서 세션을 다시 계산해(화면의 목록과 같은 거르기) 개수 제한 없이 끝까지 처리합니다.
    */
   async manageScope(action, scope, opts = {}) {
-    if (!MANAGE_ACTIONS.includes(action)) throw friendly('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-    if (!this.orch.me || !this.store || !this.source) throw friendly('로그인한 뒤 사용해 주세요.');
+    if (!MANAGE_ACTIONS.includes(action)) throw friendly(t('notes.local.solo.requestFailed'));
+    if (!this.orch.me || !this.store || !this.source) throw friendly(t('notes.local.solo.signInFirst'));
     const rows = actionRows(scopeRows(await this.allRows(), scope), action);
-    if (!rows.length) throw friendly('정리할 작업이 없어요.');
+    if (!rows.length) throw friendly(t('notes.local.solo.nothingToClean'));
     return this.manage(action, rows.map((r) => r.key), opts);
   }
 

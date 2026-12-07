@@ -216,12 +216,12 @@ export class FlowRunner {
 
   expiredPlan(entry, room, cur) {
     if (!cur || cur.stage.id !== entry.stageId || (entry.visit && entry.visit !== visitKey(cur.stage.id, room.stageSeq))) {
-      return friendly('진행 단계가 바뀌어 이 제안을 닫았어요.', 'stage_changed');
+      return friendly(t('notes.local.flowRun.stageChanged'), 'stage_changed');
     }
-    if (entry.source && entry.source !== this.projectKey(room.id)) return friendly('참고 폴더가 바뀌어 이 제안을 닫았어요.', 'folder_changed');
+    if (entry.source && entry.source !== this.projectKey(room.id)) return friendly(t('notes.local.flowRun.folderChanged'), 'folder_changed');
     if ((entry.guideHash && entry.guideHash !== flowHash(room)) ||
         (Number.isSafeInteger(entry.planRevision) && entry.planRevision !== room.planRevision)) {
-      return friendly('봇 지침·참고 링크 또는 담당이 바뀌어 이 제안을 닫았어요.', 'guide_changed');
+      return friendly(t('notes.local.flowRun.guideChanged'), 'guide_changed');
     }
     return null;
   }
@@ -270,10 +270,10 @@ export class FlowRunner {
     const mark = o.store.room(roomId).brief;
     const entry = mark?.logId === entryId && mark.confirm === 'wait' && mark.source === this.projectKey(roomId)
       ? o.logs.readLog(roomId).find((x) => x.id === entryId && x.type === 'brief') : null;
-    if (!entry) throw friendly('이미 처리했거나 지난 요약이에요.', 'stale_brief');
+    if (!entry) throw friendly(t('notes.local.flowRun.staleBrief'), 'stale_brief');
     if (action === 'correct') {
       const note = String(text || '').trim().slice(0, 1000);
-      if (!note) throw friendly('수정할 내용을 입력해 주세요.', 'bad_answer');
+      if (!note) throw friendly(t('notes.local.flowRun.editRequired'), 'bad_answer');
       o.emit('log', roomId, o.logs.updateLog(roomId, entryId, { corrections: [...(entry.corrections || []), note].slice(-5) }));
     }
     o.store.setRoom(roomId, { brief: action === 'correct' ? { ...mark, confirm: '', redo: true } : { ...mark, confirm: 'ok', reuse: true } });
@@ -855,7 +855,7 @@ export class FlowRunner {
         // 묻는 사이에 담당자가 움직여 넘길 권한이 닫힘: 넘기지 않았다고 알리고, 물은 기록을 지웁니다(이번 실행에서는 같은 구성으로 다시 묻지 않음).
         if (e.code === 'not_assignee') {
           this.setLocal(roomId, { asked: without(this.local(roomId).asked, visit) });
-          o.emit('notice', roomId, '담당자가 일하고 있어 넘기지 않았어요.');
+          o.emit('notice', roomId, t('notes.local.flowRun.ownerBusy'));
           return;
         }
         // 연결 문제로 넘기지 못했으면 물은 것으로 치지 않습니다(다음 확인 때 다시 물음).
@@ -879,11 +879,11 @@ export class FlowRunner {
     const o = this.o;
     const stillMember = o.roomGuard(roomId);
     const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
-    if (!stillMember()) throw friendly('채널 참여 상태가 바뀌었어요.', 'session_changed');
-    if (!snap?.me || snap.me.ai === 'none') throw friendly('이 채널에서는 봇이 쉬고 있어요. 내 역할과 봇 플랫폼에서 선택해 주세요.');
+    if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+    if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
     o.roomAi.set(roomId, snap.me.ai);
     const basis = fresh || reply || skipPrev ? '' : await this.planBasis(this.withConditionAnswers(roomId, snap)).catch(() => '');
-    if (!stillMember()) throw friendly('채널 참여 상태가 바뀌었어요.', 'session_changed');
+    if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
     const cur = currentStage(snap.room);
     const check = planCheck({
       snap, meId: o.me.id, ready: o.isReady(roomId, snap.me.ai), manual: true, busy: this.active.has(roomId),
@@ -893,12 +893,12 @@ export class FlowRunner {
     if (reply) {
       const entry = deferredPlan(o.logs, roomId, this.local(roomId).deferredPlanId);
       if (!entry || entry.id !== reply.id || !entry.held?.includes(reply.condition)) {
-        throw friendly('대기 조건이 바뀌었어요. 현재 조건을 확인해 주세요.', 'stale_condition');
+        throw friendly(t('notes.local.flowRun.waitChanged'), 'stale_condition');
       }
       const expired = this.expiredPlan(entry, snap.room, cur);
       if (expired) throw expired;
       const answer = String(reply.answer || '').trim();
-      if (!answer || answer.length > 4000) throw friendly('조건에 대한 답을 4,000자 이내로 입력해 주세요.', 'bad_answer');
+      if (!answer || answer.length > 4000) throw friendly(t('notes.local.flowRun.answerTooLong'), 'bad_answer');
       const answers = (entry.conditionAnswers || []).filter(item => item.condition !== reply.condition);
       answers.push({condition:reply.condition, answer});
       o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, {conditionAnswers:answers}));
@@ -1108,7 +1108,7 @@ export class FlowRunner {
         streamId, mode: 'question', own, brief: true, planning: true, snap, signal, asker: '이 채널의 기준 문서(현황 조사)', noSession: true,
       });
     } catch (e) {
-      if (!current()) throw friendly('계정이나 채널이 바뀌었어요.', 'session_changed');
+      if (!current()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
       if (source !== this.projectKey(roomId)) { finish('stopped'); return ''; }
       finish(stoppedBy(signal) ? 'stopped' : 'failed');
       if (signal?.aborted) throw e;
@@ -1120,7 +1120,7 @@ export class FlowRunner {
       o.store.setRoom(roomId, { brief: { hash, key, source, revision:snap.room.planRevision, failed: true } });
       return '';
     }
-    if (!current()) throw friendly('계정이나 채널이 바뀌었어요.', 'session_changed');
+    if (!current()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
     if (source !== this.projectKey(roomId)) { finish('stopped'); return ''; }
     const brief = parseBrief(r.text, {documentOnly:this.documentOnly(roomId, snap.me?.ai), noLinks:!links.length && !snap.room.linkLocked});
     const documents = [...sources.documents, ...connectorDocuments(links, r.parts)];
@@ -1212,7 +1212,7 @@ export class FlowRunner {
       const brief = await this.ensureBrief(roomId, snap, { hash, key, signal, manual });
       const briefMark = o.store.room(roomId).brief;
       if (!brief && briefMark?.failed) {
-        throw friendly('기준 문서 조사에 실패해 할 일을 제안하지 않았어요. ‘다시’를 눌러 주세요.', 'unread_basis');
+        throw friendly(t('notes.local.flowRun.baseDocFailed'), 'unread_basis');
       }
       const logId = briefMark?.logId;
       const briefEntry = brief && logId ? o.logs.readLog(roomId).find(row => row.id === logId) : null;
@@ -1222,7 +1222,7 @@ export class FlowRunner {
       const unread = brief ? parseBrief(brief).unread : '';
       missingSource = !!(unread || snap.room.aiGuideLocked || snap.room.linkLocked || (snap.room.link && !brief));
       if (missingSource && !String(snap.room.aiGuide || '').trim() && !grounds?.some(gap => gap.sourceUrl)) {
-        throw friendly('참고 자료를 읽지 못했어요. 링크 권한이나 지침을 확인해 주세요.', 'unread_basis');
+        throw friendly(t('notes.local.flowRun.refsFailed'), 'unread_basis');
       }
       if (!current()) return;
       if (source !== this.projectKey(roomId)) { finish('stopped'); return; }
@@ -1322,7 +1322,7 @@ export class FlowRunner {
       // 구형 형식의 기준 문서는 보여 줄 수 있지만, 원문 근거가 없는 제안을 확정하지 않습니다.
       o.store.setRoom(roomId, {brief:null});
       finish('failed');
-      throw friendly('제안의 근거가 되는 원문을 찾지 못했어요. 다시 조사해 주세요.', 'unread_basis');
+      throw friendly(t('notes.local.flowRun.sourceMissing'), 'unread_basis');
     }
     if (documentOnly && questions.length) {
       const sources = [...String(latest.room.aiGuide || '').split('\n'), ...(grounds || []).map(g => g.quote)];
@@ -1390,7 +1390,7 @@ export class FlowRunner {
       ...(cards ? { cards:true, sources:listed.map(({ path, ...x }) => x), ...(waits.length ? { waits:waits.slice(0, 10) } : {}) } : {}) };
     if (parsed.verdict === 'no' && parsed.items.length) {
       finish('failed');
-      throw friendly('판단과 제안 목록이 서로 달라 업무를 확정할 수 없어요.');
+      throw friendly(t('notes.local.flowRun.mismatch'));
     }
     if (!proposed.length && !questions.length && base.held.length && !removedItems && parsed.formatOk && !notes.length) {
       finish('done');
@@ -1408,7 +1408,7 @@ export class FlowRunner {
       // 이미 등록된 일과 같아서 빠진 것 등은 예전처럼 기록만 남기고 끝냅니다(할 일이 이미 있음).
       if (ungrounded > 0 && ungrounded >= parsed.items.length) {
         finish('failed');
-        throw friendly('봇이 제안한 할 일을 원문에서 확인하지 못해 모두 뺐어요.', 'ungrounded_plan');
+        throw friendly(t('notes.local.flowRun.unverified'), 'ungrounded_plan');
       }
       finish('done');
       this.report(roomId);
@@ -1417,12 +1417,12 @@ export class FlowRunner {
     if (!parsed.items.length && !questions.length && !base.held.length) {
       if (missingSource || r.blocked?.length || notes.length) {
         finish('failed');
-        throw friendly('미확인 자료나 질문이 남았어요. 확인한 뒤 다시 제안받아 주세요.', 'unread_basis');
+        throw friendly(t('notes.local.flowRun.unchecked'), 'unread_basis');
       }
       // 답 형식이 어긋났거나 "있음"인데 할 일이 없으면 판단하지 못한 것입니다(다시 조사).
       if (!parsed.formatOk || parsed.verdict !== 'no') {
         finish('failed');
-        throw friendly('답 형식이 달라 할 일이 있는지 판단하지 못했어요.');
+        throw friendly(t('notes.local.flowRun.badFormat'));
       }
       finish('done');
       // "이 단계에서 내 역할이 할 일이 없다"고 판단했으면 사람의 승인 없이 방에 "할 일 없음"을 표시합니다(담당 단계도 같음).
@@ -1465,7 +1465,7 @@ export class FlowRunner {
       const text = String(q?.text || '').trim().slice(0, 2000);
       const who = (members || []).find((m) => m.userId === q?.to && !m.disabled && m.userId !== meId);
       if (!text) continue;
-      if (!who) throw friendly('담당자를 이 채널에서 찾을 수 없어요.', 'bad_target');
+      if (!who) throw friendly(t('notes.local.flowRun.ownerNotHere'), 'bad_target');
       out.push({ to: who.userId, toName: who.name, text });
     }
     return out;
@@ -1473,7 +1473,7 @@ export class FlowRunner {
 
   // 제안·결과 하나는 한 번에 한 번만 처리합니다(단추를 겹쳐 눌러도 할 일·글이 두 번 올라가지 않게).
   async once(entryId, fn) {
-    if (this.resolving.has(entryId)) throw friendly('이미 처리하고 있어요.', 'busy');
+    if (this.resolving.has(entryId)) throw friendly(t('notes.local.flowRun.alreadyHandling'), 'busy');
     this.resolving.add(entryId);
     try {
       return await fn();
@@ -1492,10 +1492,10 @@ export class FlowRunner {
       const o = this.o;
       const entry = o.logs.readLog(roomId).find((x) => x.id === entryId);
       if (entry?.type === 'plan' && entry.status === 'expired' && entry.code) throw friendly(entry.reason, entry.code);
-      if (!entry || entry.type !== 'plan' || entry.status !== 'pending') throw friendly('이미 처리한 제안이에요.');
+      if (!entry || entry.type !== 'plan' || entry.status !== 'pending') throw friendly(t('notes.local.flowRun.suggestionHandled'));
       const stillMember = o.roomGuard(roomId);
       const ensure = () => {
-        if (!stillMember()) throw friendly('계정이나 채널이 바뀌었어요.', 'session_changed');
+        if (!stillMember()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
       };
       const update = patch => {
         ensure();
@@ -1506,7 +1506,7 @@ export class FlowRunner {
       const lookup = () => o.conn.api('GET', `/api/rooms/${roomId}/plans/sent/${clientId}`);
       const accept = receipt => {
         if (!receipt || ![receipt.tasks, receipt.questions, receipt.reused].every(n => Number.isSafeInteger(n) && n >= 0)) {
-          throw friendly('승인 결과를 확인하지 못했어요.', 'server_error');
+          throw friendly(t('notes.local.flowRun.approvalUnknown'), 'server_error');
         }
         update({ status: 'approved', publishPending:false, receipt, reason:'' });
         if (entry.held?.length && o.logs.readLog(roomId).findLast(e => e.type === 'plan')?.id === entry.id) {
@@ -1555,16 +1555,16 @@ export class FlowRunner {
       const mates = new Map(splitMates(snap, o.me.id).map(m => [m.userId, m.name]));
       const items = (edited.items ?? entry.items ?? []).map(item => {
         const title = oneLineName(item.title, TASK_TITLE_MAX);
-        if (!title) throw friendly('할 일 제목을 입력해 주세요.', 'bad_title');
+        if (!title) throw friendly(t('notes.local.flowRun.titleRequired'), 'bad_title');
         const note = String(item.note || '').trim().slice(0, TASK_NOTE_MAX);
         if (!item.ownerId || item.ownerId === o.me.id) return {title, note};
-        if (!mates.has(item.ownerId)) throw friendly('분담할 사람을 다시 선택해 주세요.', 'bad_owner');
+        if (!mates.has(item.ownerId)) throw friendly(t('notes.local.flowRun.pickSplit'), 'bad_owner');
         return {title, note, ownerId:item.ownerId, ownerName:mates.get(item.ownerId)};
       });
       const questions = this.cleanQuestions(edited.questions ?? entry.questions, snap.members, o.me.id);
-      if (!items.length && !questions.length) throw friendly('올릴 할 일이 없어요. 필요 없으면 거절해 주세요.');
+      if (!items.length && !questions.length) throw friendly(t('notes.local.flowRun.noTodoReject'));
       if (items.some(item => this.matchingTask(snap.tasks || [], item, item.ownerId || o.me.id, entry.stageId, snap.room.stageSeq))) {
-        throw friendly('이미 등록된 할 일이 있어요. 중복 항목을 빼고 승인해 주세요.', 'duplicate_plan_task');
+        throw friendly(t('notes.local.flowRun.duplicate'), 'duplicate_plan_task');
       }
       const ordered = [...items.filter(i => !i.ownerId), ...items.filter(i => i.ownerId)];
       const expectedOwnerTaskHeads = {};
@@ -1601,7 +1601,7 @@ export class FlowRunner {
         } else {
           update({publishPending:false});
         }
-        if (e.code === 'not_found') throw friendly('제안을 등록하려면 서버 업데이트가 필요해요.');
+        if (e.code === 'not_found') throw friendly(t('notes.local.flowRun.serverSuggest'));
         throw e;
       }
     });
@@ -1622,26 +1622,26 @@ export class FlowRunner {
     const meId = o.me.id;
     const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
     const cur = snap?.room && !snap.room.archived ? currentStage(snap.room) : null;
-    if (!cur) throw friendly('지금 단계를 찾을 수 없어요.', 'no_stage');
+    if (!cur) throw friendly(t('notes.local.flowRun.noStage'), 'no_stage');
     const seq = Number(snap.room.stageSeq) || 0;
     const here = (snap.tasks || []).filter((t) => t.stageId === cur.stage.id && t.status !== 'dropped' && (Number(t.stageSeq) || 0) === seq);
     const g = claimOf({ stage: cur.stage, members: snap.members || [], tasks: snap.tasks, stageSeq: seq, userId: meId, last: !cur.next });
     const running = this.active.get(roomId);
     const patch = (t, body) => o.conn.api('PATCH', `/api/rooms/${roomId}/tasks/${t.id}`, taskPatch(t, body));
     if (action === 'take') {
-      if (!g || g.claimer == null || g.claimer === meId) throw friendly('넘겨받을 담당이 없어요.', 'no_claim');
+      if (!g || g.claimer == null || g.claimer === meId) throw friendly(t('notes.local.flowRun.noOwnerToTake'), 'no_claim');
       const theirs = here.filter((t) => t.ownerId === g.claimer);
-      if (theirs.some((t) => t.status !== 'todo')) throw friendly('담당하는 사람이 이미 일을 시작해 넘겨받을 수 없어요.', 'task_started');
+      if (theirs.some((t) => t.status !== 'todo')) throw friendly(t('notes.local.flowRun.ownerStarted'), 'task_started');
       for (const t of theirs) await patch(t, { ownerId: meId });
       if ((snap.passes || []).some((x) => x.stageId === cur.stage.id && x.userId === meId)) await o.conn.api('POST', `/api/rooms/${roomId}/stage/pass/cancel`, { stageId: cur.stage.id }).catch(() => {});
     } else if (action === 'release') {
       const mine = here.filter((t) => t.ownerId === meId);
-      if (mine.some((t) => t.status === 'done')) throw friendly('끝낸 할 일이 있어 담당을 넘길 수 없어요. 남은 할 일을 ‘안 함’으로 바꿔 주세요.', 'has_done');
+      if (mine.some((t) => t.status === 'done')) throw friendly(t('notes.local.flowRun.doneCantHand'), 'has_done');
       // 내 AI가 일하는 중이면 멈춘 뒤 넘깁니다(고친 파일은 그대로, 그 할 일의 결과는 만들지 않음).
       if (running) {
         this.halt(roomId);
         for (let i = 0; i < 600 && this.active.has(roomId); i++) await new Promise((r) => setTimeout(r, 50));
-        if (this.active.has(roomId)) throw friendly('작업 공간의 작업이 멈추지 않았어요. 잠시 뒤에 다시 시도해 주세요.', 'busy');
+        if (this.active.has(roomId)) throw friendly(t('notes.local.flowRun.notStopped'), 'busy');
         this.setLocal(roomId, { stopped: false });
       }
       const fresh = await o.conn.api('GET', `/api/rooms/${roomId}`);
@@ -1653,15 +1653,15 @@ export class FlowRunner {
       await o.conn.api('POST', `/api/rooms/${roomId}/stage/pass`, { stageId: cur.stage.id, note: '', byAi: false });
     } else if (action === 'recall') {
       // 거두기: 내가 분담을 요청했지만 아직 승인되지 않은 할 일을 내 할 일로 되돌립니다(내가 잠근 내용 그대로라 다시 승인할 필요 없음).
-      const t = here.find((x) => x.id === taskId);
-      if (!t || t.ownerId === meId || taskCreator(t) !== meId || t.status !== 'todo') throw friendly('아직 승인되지 않은 내 분담 요청만 거둘 수 있어요.', 'no_task');
-      await patch(t, { ownerId: meId });
+      const task = here.find((x) => x.id === taskId);
+      if (!task || task.ownerId === meId || taskCreator(task) !== meId || task.status !== 'todo') throw friendly(t('notes.local.flowRun.onlyWithdraw'), 'no_task');
+      await patch(task, { ownerId: meId });
     } else if (action === 'decline') {
-      const t = here.find((x) => x.id === taskId);
-      if (!t || t.ownerId !== meId || taskCreator(t) === meId) throw friendly('분담 요청받은 내 할 일만 돌려보낼 수 있어요.', 'no_task');
-      if (t.status !== 'todo' || running?.taskId === t.id) throw friendly('이미 시작한 할 일은 돌려보낼 수 없어요.', 'task_started');
+      const task = here.find((x) => x.id === taskId);
+      if (!task || task.ownerId !== meId || taskCreator(task) === meId) throw friendly(t('notes.local.flowRun.onlySplitReturn'), 'no_task');
+      if (task.status !== 'todo' || running?.taskId === task.id) throw friendly(t('notes.local.flowRun.startedNoReturn'), 'task_started');
       // 다시 잠그지 않고 올린 사람에게 되돌립니다(그 사람이 다시 승인할 필요 없음, 그 사람에게는 알림 한 줄).
-      await patch(t, { ownerId: taskCreator(t) });
+      await patch(task, { ownerId: taskCreator(task) });
     } else throw friendly('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'bad_action');
     this.schedule(roomId);
     return this.state(roomId);
@@ -1676,7 +1676,7 @@ export class FlowRunner {
       const o = this.o;
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
       const task = (snap.tasks || []).find((t) => t.id === taskId);
-      if (!task || !givenTask(task, o.me.id) || task.locked) throw friendly('이미 처리한 할 일이에요.', 'no_task');
+      if (!task || !givenTask(task, o.me.id) || task.locked) throw friendly(t('notes.local.flowRun.todoHandled'), 'no_task');
       const expectedRevision = Number.isSafeInteger(edited?.expectedRevision) ? edited.expectedRevision : task.revision;
       const withRevision = (patch) => Number.isSafeInteger(expectedRevision) && expectedRevision >= 0 ? { ...patch, expectedRevision } : patch;
       if (action === 'decline') {
@@ -1684,7 +1684,7 @@ export class FlowRunner {
       } else {
         // 보내는 꼴은 글쓴이 비교와 같은 함수(core/content.mjs sentTaskTitle·sentTaskNote)
         const title = sentTaskTitle(edited?.title ?? task.title);
-        if (!title) throw friendly('할 일을 입력해 주세요.', 'bad_title');
+        if (!title) throw friendly(t('notes.local.flowRun.todoRequired'), 'bad_title');
         await o.conn.api('PATCH', `/api/rooms/${roomId}/tasks/${taskId}`, withRevision({ title, note: sentTaskNote(edited?.note ?? task.note ?? '') }));
       }
       this.given.set(roomId, this.assigned(roomId).filter((x) => x.id !== taskId));
@@ -1727,23 +1727,23 @@ export class FlowRunner {
     const o = this.o;
     const stillMember = o.roomGuard(roomId);
     // 이 [시작] 뒤에 방에서 나갔거나(dropRoom) 로그아웃했으면(stop) 카드를 띄우거나 줄에 서지 않아요
-    const alive = () => { if (gen !== null && gen !== `${this.stopped || 0}:${this.gen.get(roomId) || 0}`) throw friendly('채널 참여 상태가 바뀌었어요.', 'session_changed'); };
+    const alive = () => { if (gen !== null && gen !== `${this.stopped || 0}:${this.gen.get(roomId) || 0}`) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed'); };
     const own = (r) => replace && r.taskId === taskId && !r.publishPending;
     const read = async () => {
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
-      if (!stillMember()) throw friendly('채널 참여 상태가 바뀌었어요.', 'session_changed');
-      if (!snap?.me || snap.me.ai === 'none') throw friendly('이 채널에서는 봇이 쉬고 있어요. 내 역할과 봇 플랫폼에서 선택해 주세요.');
+      if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+      if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
       o.roomAi.set(roomId, snap.me.ai);
       const task = (snap.tasks || []).find((t) => t.id === taskId);
-      if (!task) throw friendly('할 일을 찾을 수 없어요.', 'no_task');
-      if (task.ownerId !== o.me.id) throw friendly('내가 맡은 할 일만 작업 공간에서 진행할 수 있어요.', 'not_task_owner');
-      if (givenTask(task, o.me.id)) throw friendly('분담 요청은 먼저 승인해 주세요.', 'not_approved');
-      if (task.locked) throw friendly('메시지를 기다리는 중이에요. 다른 구성원이 접속하거나 승인하면 보여요.', 'locked');
-      if (!['todo', 'doing', 'waiting'].includes(task.status)) throw friendly('이미 끝난 할 일이에요.', 'bad_status');
+      if (!task) throw friendly(t('notes.local.flowRun.todoNotFound'), 'no_task');
+      if (task.ownerId !== o.me.id) throw friendly(t('notes.local.flowRun.onlyMine'), 'not_task_owner');
+      if (givenTask(task, o.me.id)) throw friendly(t('notes.local.flowRun.approveSplit'), 'not_approved');
+      if (task.locked) throw friendly(t('notes.local.flowRun.waitingMessages'), 'locked');
+      if (!['todo', 'doing', 'waiting'].includes(task.status)) throw friendly(t('notes.local.flowRun.alreadyDone'), 'bad_status');
       // 차례가 넘어간 뒤 늦게 누른 [시작]: 지난 단계(방문)의 할 일은 시작하지 않아요
       const cur = snap.room && !snap.room.archived ? currentStage(snap.room) : null;
       if (!cur || task.stageId !== cur.stage.id || (Number(task.stageSeq) || 0) !== (Number(snap.room.stageSeq) || 0)) throw friendly(FLOW_START_TEXT.gone, 'stage_changed');
-      if (this.blocking(roomId, task.stageId).some((r) => !own(r))) throw friendly('확인할 결과가 있어요. 먼저 승인하거나 버려 주세요.', 'pending');
+      if (this.blocking(roomId, task.stageId).some((r) => !own(r))) throw friendly(t('notes.local.flowRun.pendingResult'), 'pending');
       return { snap, task };
     };
     let { snap, task } = await read();
@@ -1875,7 +1875,7 @@ export class FlowRunner {
   async note(roomId, taskId, text, opts = {}) {
     const o = this.o;
     const body = String(text || '').trim().slice(0, 4000);
-    if (!body) throw friendly('더할 지시를 입력해 주세요.', 'bad_note');
+    if (!body) throw friendly(t('notes.local.flowRun.addRequired'), 'bad_note');
     const active = this.active.get(roomId);
     if (active?.kind === 'work' && active.taskId === taskId) {
       const r = active.started ? await o.steer(roomId, body).catch(() => ({ ok: false })) : { ok: false };
@@ -2097,7 +2097,7 @@ export class FlowRunner {
     const o = this.o;
     const stillMember = o.roomGuard(roomId);
     const ensure = () => {
-      if (!stillMember()) throw friendly('이 채널을 더 이상 열 수 없어요.', 'session_changed');
+      if (!stillMember()) throw friendly(t('notes.local.flowRun.channelGone'), 'session_changed');
     };
     return readQuestionActivity(async (method, path) => {
       ensure();
@@ -2112,7 +2112,7 @@ export class FlowRunner {
     const o = this.o;
     const stillMember = o.roomGuard(roomId);
     const check = () => {
-      if (!stillMember()) throw friendly('채널 참여 상태가 바뀌었어요.', 'session_changed');
+      if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
       if (signal?.aborted) throw friendly('할 일 작업을 멈췄어요.', 'cancelled');
     };
     const meId = o.me.id;
@@ -2281,18 +2281,18 @@ export class FlowRunner {
   async postBlocked(roomId, draft, clientId) {
     const o = this.o, stillMember = o.roomGuard(roomId);
     const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
-    if (!stillMember()) throw friendly('계정이나 채널이 바뀌었어요.', 'session_changed');
+    if (!stillMember()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
     const current = snap.tasks?.find(t => t.id === draft.taskId);
     if (Number.isSafeInteger(draft.revision) && current?.revision !== draft.revision) {
-      throw friendly('다른 사람이 이 할 일을 바꿨어요. 최신 상태를 확인해 주세요.', 'task_changed');
+      throw friendly(t('notes.local.flowRun.changedByOther'), 'task_changed');
     }
     const question = draft.questions[0];
-    if (!question?.to || !question.text) throw friendly('올릴 질문이 없어요.');
+    if (!question?.to || !question.text) throw friendly(t('notes.local.flowRun.noQuestion'));
     const same = openSimilarQuestion(snap.messages, question.to, question.text);
-    if (!current) throw friendly('할 일을 찾을 수 없어요.', 'no_task');
+    if (!current) throw friendly(t('notes.local.flowRun.todoNotFound'), 'no_task');
     const previous = this.questionsOf(roomId, current).qids;
     if (previous.length >= WAIT_QUESTIONS_MAX && !previous.includes(same?.id)) {
-      throw friendly('이 할 일로 올린 질문이 많아 더 올리지 않았어요.', 'wait_limit');
+      throw friendly(t('notes.local.flowRun.tooManyQuestions'), 'wait_limit');
     }
     return o.conn.api('POST', `/api/rooms/${roomId}/tasks/${draft.taskId}/wait`, {
       clientId, task: taskPatch(draft, { waitReason: (draft.share || '').slice(0, TASK_NOTE_MAX) }),
@@ -2318,7 +2318,7 @@ export class FlowRunner {
     return this.once(entryId, async () => {
       const o = this.o;
       const entry = o.logs.readLog(roomId).find((x) => x.id === entryId);
-      if (!entry || entry.type !== 'result' || entry.status !== 'pending') throw friendly('이미 처리한 결과예요.');
+      if (!entry || entry.type !== 'result' || entry.status !== 'pending') throw friendly(t('notes.local.flowRun.resultHandled'));
       const update = (patch) => o.emit('log', roomId, o.logs.updateLog(roomId, entryId, patch));
       const done = () => {
         this.report(roomId);
@@ -2326,21 +2326,21 @@ export class FlowRunner {
       };
       const stillMember = o.roomGuard(roomId);
       const ensure = () => {
-        if (!stillMember()) throw friendly('이 채널을 더 이상 열 수 없어요.', 'session_changed');
+        if (!stillMember()) throw friendly(t('notes.local.flowRun.channelGone'), 'session_changed');
       };
       const waiting = entry.outcome === 'blocked';
       const clientId = `${waiting ? 'wait' : 'result'}-${entry.id}`;
       const confirm = (response, draft) => {
         ensure();
         const m = response?.messages?.[0];
-        if (m?.locked === 'waiting') throw friendly('아직 채널 내용을 열 수 없어요. 잠시 뒤 다시 확인해 주세요.', 'key_waiting');
+        if (m?.locked === 'waiting') throw friendly(t('notes.local.flowRun.cantOpenYet'), 'key_waiting');
         if (waiting && m && !m.deleted && !m.locked && m.kind === 'question' && questionTargets(m).includes(draft.questions[0]?.to)) {
           this.recordWaiting(roomId, entry.taskId, m.id);
           update({ status:'shared', questions:[{...draft.questions[0], text:m.body}], publishPending:false, postedId:m.id, reason:'' });
           return;
         }
         if (waiting || !m || m.deleted || m.locked || m.kind !== 'ai_note' || m.meta?.completedTaskId !== entry.taskId) {
-          throw friendly('이미 처리한 결과의 공개 글을 열 수 없어요.', 'post_unavailable');
+          throw friendly(t('notes.local.flowRun.handledPublic'), 'post_unavailable');
         }
         const expected = doneBody(entry.title, draft.share, !!(draft.handoff || entry.evidence));
         update({ status: 'shared', share: draft.share, handoff: draft.handoff, publishPending: false, postedId: m.id,
@@ -2379,16 +2379,16 @@ export class FlowRunner {
         return void done();
       }
       if (entry.outcome === 'ask' || action === 'answer') {
-        if (entry.outcome !== 'ask' || action !== 'answer') throw friendly('이 결과에는 답을 적어 이어 하거나 버려 주세요.');
+        if (entry.outcome !== 'ask' || action !== 'answer') throw friendly(t('notes.local.flowRun.answerOrDiscard'));
         const answer = String(edited?.answer || '').trim().slice(0, SELF_ANSWER_MAX);
-        if (!answer) throw friendly('답을 입력해 주세요.');
+        if (!answer) throw friendly(t('notes.local.flowRun.answerRequired'));
         const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
         const task = (snap.tasks || []).find((t) => t.id === entry.taskId);
         if (!task || task.ownerId !== o.me.id || task.locked || ['done', 'dropped'].includes(task.status)) {
-          update({ status: 'discarded', reason: '할 일이 없어졌거나 내 것이 아니에요.' });
+          update({ status: 'discarded', reason: t('notes.local.flowRun.todoGone') });
           this.clearMarks(roomId, entry.taskId);
           done();
-          throw friendly('할 일이 없어졌거나 내 것이 아니에요.');
+          throw friendly(t('notes.local.flowRun.todoGone'));
         }
         // 할 일을 먼저 '할 일'로 돌린 뒤(실패하면 카드는 그대로 남음) 답을 이 기록에 남깁니다. 작업은 그 기록에서 답을 읽어 이어 하므로,
         // 지금 바로 시작하지 못해도(다른 작업이 도는 중, 1시간 한도) 다음에 할 때 답이 실립니다.
@@ -2408,7 +2408,7 @@ export class FlowRunner {
           const snapshot = await o.conn.api('GET', `/api/rooms/${roomId}`);
           ensure();
           const questions = this.cleanQuestions(edited?.questions ?? entry.questions, snapshot.members, o.me.id, WORK_QUESTIONS_MAX);
-          if (!questions.length) throw friendly('올릴 질문이 없어요. 필요 없으면 버려 주세요.');
+          if (!questions.length) throw friendly(t('notes.local.flowRun.noQuestionDiscard'));
           draft = { ...entry, questions };
           update({ questions, publishPending:true });
         } else {
@@ -2423,11 +2423,11 @@ export class FlowRunner {
             }
             if (latest.version) answerGuard = { ids:basis.questionIds, version:latest.version };
             if (entry.basisChanged && edited?.basisStamp !== basis.stamp) {
-              throw friendly('최신 답변을 확인하고 승인해 주세요.', 'answer_changed');
+              throw friendly(t('notes.local.flowRun.checkLatest'), 'answer_changed');
             }
           }
           const share = String(edited?.share ?? entry.share ?? '').trim().slice(0, 20000);
-          if (!share) throw friendly('올릴 내용이 비어 있어요.');
+          if (!share) throw friendly(t('notes.local.flowRun.emptyPost'));
           const handoff = String(edited?.handoff ?? entry.handoff ?? '').trim().slice(0, HANDOFF_MAX);
           draft = { ...entry, share, handoff, answerGuard };
           update({ share, handoff, publishPending:true });
@@ -2445,7 +2445,7 @@ export class FlowRunner {
           if (!receipt?.messages?.length) {
             update({ publishPending:false });
             this.report(roomId);
-            if (e.code === 'not_found') throw friendly('게시하려면 서버 업데이트가 필요해요.');
+            if (e.code === 'not_found') throw friendly(t('notes.local.flowRun.serverPost'));
             if (waiting && ['hop_limit','wait_limit','bad_target','self_question','target_disabled'].includes(e.code)) {
               const detail = `${draft.questions[0].toName} 님에게 질문을 올리지 못했어요. ${e.message}`;
               this.giveUp(roomId, {id:entry.taskId, title:entry.title, revision:entry.revision},
@@ -2463,7 +2463,7 @@ export class FlowRunner {
           update({ status: 'unavailable', publishPending: false, reason: e.message });
           done();
         } else if (e.code === 'task_changed') {
-          update({ status: 'discarded', reason: '다른 사람이 이 할 일을 바꿨어요. 최신 상태를 확인해 주세요.' });
+          update({ status: 'discarded', reason: t('notes.local.flowRun.changedByOther') });
           this.hold(roomId, entry.taskId, '@changed');
           done();
         } else if (GONE.has(e.code) || e.flowHeld) {
