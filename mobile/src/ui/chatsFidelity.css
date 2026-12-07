@@ -2,11 +2,11 @@
 .chats-screen .search { min-height: 40px; margin: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); border-radius: var(--r-lg); font-size: 15px; }
 .chats-screen .search input { font-size: 16px; }
 .chats-screen .chat-chips { gap: 8px; padding: 6px calc(var(--gut) + var(--right)) 10px calc(var(--gut) + var(--left)); min-height: 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--gut)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--gut)), transparent); }
-.chats-screen .chat-chip { min-height: 34px; padding: 0 14px; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.chats-screen .chat-chip { min-height: 34px; padding: 0 14px; font-size: var(--fs-md); font-weight: 400; color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .chats-screen .chat-chip.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent-line); }
 .chats-screen .chat-chip.add { width: 34px; padding: 0; justify-content: center; } /* 안쪽 여백 14 가 남으면 [+] 가 6px 로 줄어 점처럼 보였어요 */
 .chats-screen .chat-chip.add svg { flex: none; }
-.chats-screen .chat-chip-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: 11.5px; font-weight: 500; }
+.chats-screen .chat-chip-count { display: inline-grid; place-items: center; min-width: 18px; min-height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; }
 .chats-screen .home-group .rows { margin: 0; padding: 0; list-style: none; }
 .chats-screen .archive-row { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); width: auto; }
 .chats-screen .chat-chip svg { color: var(--ink); }
