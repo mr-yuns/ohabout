@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import * as e2ee from './e2ee.mjs';
 import { safeBox } from './keyStore.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const KIND = 'local.scheduled';
 export const SCHEDULE_MAX = 100; // 한 계정에 걸어 둘 수 있는 예약 수
@@ -34,15 +35,15 @@ export const newScheduleId = () => `s${randomBytes(12).toString('base64url')}`;
  * 질문·첨부·스레드 답글·답장은 받지 않습니다. 멘션은 일반 메시지와 같게 넘깁니다(보낼 때 내용 계층이 그때의 구성원으로 다시 맞춤).
  */
 export function cleanPayload(raw, textMax) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('main.scheduled.messageScheduleIsntValid'));
-  if (raw.kind !== 'chat' || raw.asAi) throw new Error(t('main.scheduled.onlyRegularMessagesScheduled'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw localError(t('main.scheduled.messageScheduleIsntValid'));
+  if (raw.kind !== 'chat' || raw.asAi) throw localError(t('main.scheduled.onlyRegularMessagesScheduled'));
   const meta = raw.meta && typeof raw.meta === 'object' && !Array.isArray(raw.meta) ? raw.meta : {};
   if ((Array.isArray(raw.files) && raw.files.length) || raw.threadId != null || raw.parentId != null || meta.replyTo != null || raw.quotes != null) {
-    throw new Error(t('main.scheduled.attachmentsThreadRepliesReplies'));
+    throw localError(t('main.scheduled.attachmentsThreadRepliesReplies'));
   }
   const body = typeof raw.body === 'string' ? raw.body.trim() : '';
-  if (!body) throw new Error(t('main.scheduled.messageScheduleEmpty'));
-  if (body.length > textMax) throw new Error(t('main.scheduled.messageTooLong'));
+  if (!body) throw localError(t('main.scheduled.messageScheduleEmpty'));
+  if (body.length > textMax) throw localError(t('main.scheduled.messageTooLong'));
   const ids = (v, max) => (Array.isArray(v) ? [...new Set(v.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, max) : []);
   const ai = ids(meta.aiMentions, 50);
   return {
@@ -54,7 +55,7 @@ export function cleanPayload(raw, textMax) {
 /** 고른 시각(ISO)을 확인합니다. 맞지 않으면 오류. */
 export function checkAt(at, now = Date.now()) {
   const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-  if (!Number.isFinite(ms) || ms < now - PAST_SLACK_MS || ms > now + MAX_AHEAD_MS) throw new Error(t('main.scheduled.sendTimeIsntValid'));
+  if (!Number.isFinite(ms) || ms < now - PAST_SLACK_MS || ms > now + MAX_AHEAD_MS) throw localError(t('main.scheduled.sendTimeIsntValid'));
   return new Date(ms).toISOString();
 }
 
@@ -162,7 +163,7 @@ export class Scheduled {
 
   add(roomId, payload, at, now = Date.now()) {
     const scope = this.#need();
-    if (scope.items.length >= SCHEDULE_MAX) throw new Error(t('main.scheduled.haveScheduledMessages', { scheduleMax: SCHEDULE_MAX }));
+    if (scope.items.length >= SCHEDULE_MAX) throw localError(t('main.scheduled.haveScheduledMessages', { scheduleMax: SCHEDULE_MAX }));
     const item = { id: newScheduleId(), roomId, at: checkAt(at, now), payload, state: 'waiting', tries: 0, createdAt: new Date(now).toISOString() };
     this.#save(scope, [...scope.items, item]);
     return { ...item };
@@ -208,7 +209,7 @@ export class Scheduled {
   }
 
   #need() {
-    if (!this.scope) throw new Error(t('main.scheduled.scheduledMessagesCantKept'));
+    if (!this.scope) throw localError(t('main.scheduled.scheduledMessagesCantKept'));
     return this.scope;
   }
 

@@ -1,6 +1,7 @@
 import { fence, oneLineName } from './prompts.mjs';
 import { activityBlocks, withoutActivity } from '../core/activityRequest.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const REWRITE_STYLES = Object.freeze({
   short: '짧게', // hangul-ok: AI-facing prompt / instruction
@@ -24,23 +25,23 @@ export function rewritePrompt(text, style) {
 }
 
 export function validateRewriteInput(text, style) {
-  if (typeof text !== 'string' || !text.trim()) throw new Error(t('main.rewrite.theresNothingPolish'));
-  if (text.length > MAX_TEXT) throw new Error(t('main.rewrite.textPolishTooLong'));
-  if (!Object.hasOwn(REWRITE_STYLES, style)) throw new Error(t('main.rewrite.polishingStyleIsntValid'));
+  if (typeof text !== 'string' || !text.trim()) throw localError(t('main.rewrite.theresNothingPolish'));
+  if (text.length > MAX_TEXT) throw localError(t('main.rewrite.textPolishTooLong'));
+  if (!Object.hasOwn(REWRITE_STYLES, style)) throw localError(t('main.rewrite.polishingStyleIsntValid'));
   return text.trim();
 }
 
 export function validateRewriteResult(original, result) {
   const source = validateRewriteInput(original, 'short');
-  if (typeof result !== 'string' || !result.trim()) throw new Error(t('main.rewrite.couldntPolishMessageTry'));
+  if (typeof result !== 'string' || !result.trim()) throw localError(t('main.rewrite.couldntPolishMessageTry'));
   // 다듬은 글에 AI가 투표·사다리 블록(```ohabout-activity)을 붙였으면 뺍니다(입력칸에 JSON 이 들어가 그대로 보내지지 않게).
   // 원문에 블록이 있었으면 사람이 쓴 것이라 그대로 둡니다.
   const output = (activityBlocks(source).length ? result : withoutActivity(result)).trim();
-  if (!output) throw new Error(t('main.rewrite.couldntPolishMessageTry'));
-  if (output.length > MAX_TEXT) throw new Error(t('main.rewrite.polishedMessageTooLong'));
+  if (!output) throw localError(t('main.rewrite.couldntPolishMessageTry'));
+  if (output.length > MAX_TEXT) throw localError(t('main.rewrite.polishedMessageTooLong'));
   const sourceMentions = source.match(MENTION) || [];
   const missing = sourceMentions.find((mention) => !output.includes(mention));
-  if (missing) throw new Error(t('main.rewrite.mentionOriginalMissingPolished', { oneLineName: oneLineName(missing, 80) }));
+  if (missing) throw localError(t('main.rewrite.mentionOriginalMissingPolished', { oneLineName: oneLineName(missing, 80) }));
   return output;
 }
 

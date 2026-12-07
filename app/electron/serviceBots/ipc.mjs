@@ -11,9 +11,10 @@ import { uncertainPost } from '../postReceipt.mjs';
 import { MAX_RUNS, MAX_RUNS_RANGE } from './runner.mjs';
 import { parseClientJson } from './google/oauth.mjs';
 import { t } from '../../core/i18n/index.mjs';
+import { localError } from '../localError.mjs';
 
 const TEXT_MAX = 20000;
-const bad = (message) => Object.assign(new Error(message), { code: 'bad_request' });
+const bad = (message) => Object.assign(new Error(message), { code: 'bad_request', local: true });
 export const botNo = (v) => {
   const n = Number(v);
   if (!Number.isSafeInteger(n) || n <= 0) throw bad(t('main.ipc.botNumberIsntValid'));
@@ -45,11 +46,11 @@ const pageOf = ({ before, limit } = {}) => {
 export function createSvcIpc(d) {
   const me = () => {
     const k = d.me();
-    if (!k) throw Object.assign(new Error(t('main.ipc.stillGettingReadyTry')), { code: 'keys_waiting' });
+    if (!k) throw Object.assign(localError(t('main.ipc.stillGettingReadyTry')), { code: 'keys_waiting' });
     return k;
   };
   const google = () => {
-    if (!d.google) throw Object.assign(new Error(t('main.ipc.googleConnectionsCantUsed')), { code: 'no_google' });
+    if (!d.google) throw Object.assign(localError(t('main.ipc.googleConnectionsCantUsed')), { code: 'no_google' });
     return d.google;
   };
   const openSettings = (bot, keys) => {
@@ -109,7 +110,7 @@ export function createSvcIpc(d) {
       const keys = me();
       const session = d.session?.();
       const checkSession = () => {
-        if (session !== expectedSession || session !== d.session?.()) throw Object.assign(new Error(t('main.ipc.signStatusChangedSo')), { code: 'session_changed' });
+        if (session !== expectedSession || session !== d.session?.()) throw Object.assign(localError(t('main.ipc.signStatusChangedSo')), { code: 'session_changed' });
         requireSameUser(keys);
       };
       checkSession();
@@ -249,7 +250,7 @@ export function createSvcIpc(d) {
     /** 봇 폴더 준비(만든 직후·기억 탭): 이 Mac 이 실행 Mac 이면 SOUL.md(목적에서)·MEMORY.md 를 만들어 둬요. → 기억 탭 값 */
     async prepare(botId) {
       const { bot } = await d.api('GET', `/api/svc-bots/${botNo(botId)}`);
-      if (bot.hostDevice !== d.device()) throw Object.assign(new Error(t('main.ipc.botFolderOnlyExists')), { code: 'not_host' });
+      if (bot.hostDevice !== d.device()) throw Object.assign(localError(t('main.ipc.botFolderOnlyExists')), { code: 'not_host' });
       const { settings } = openSettings(bot, me());
       d.home.ensure(bot, settings || cleanSettings({}));
       return d.home.files(bot.id);
@@ -285,7 +286,7 @@ export function createSvcIpc(d) {
     /** 원본에 [다시 보내기]: 이 Mac 의 실행 기록(결과 글)으로 다시 보내요. 실행 Mac 이 아니면 not_host */
     async resendReply(botId, runId) {
       const log = d.home.readRunLog(botNo(botId), botNo(runId));
-      if (!log?.text) throw Object.assign(new Error(t('main.ipc.macDoesntHaveResult')), { code: 'not_host' });
+      if (!log?.text) throw Object.assign(localError(t('main.ipc.macDoesntHaveResult')), { code: 'not_host' });
       return d.api('POST', `/api/svc-bots/runs/${botNo(runId)}/reply`, { body: String(log.text) });
     },
     /** 기억 탭: SOUL.md·MEMORY.md·되돌릴 판·확인 필요 */

@@ -4,6 +4,7 @@ import { readFileSync, lstatSync } from 'node:fs';
 import { looksSensitive } from './secrets.mjs';
 import { isSensitivePath as protectedPath } from './ai/sensitive.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const TEXT_MAX_BYTES = 1024 * 1024;
 export const TEXT_MAX_TOTAL = 4 * TEXT_MAX_BYTES;
@@ -30,16 +31,16 @@ export function textAttachments(attach) {
   let total = 0;
   return saved.map((file) => {
     const label = file.name || t('main.textAttachment.attachment');
-    if (isSensitivePath(file.name) || isSensitivePath(file.path)) throw new Error(t('main.textAttachment.sensitivePathSoCant', { label }));
-    if (!textAllowed({ name: file.name, mime: file.mime, image: file.image })) throw new Error(t('main.textAttachment.onlyUtf8Text', { label }));
+    if (isSensitivePath(file.name) || isSensitivePath(file.path)) throw localError(t('main.textAttachment.sensitivePathSoCant', { label }));
+    if (!textAllowed({ name: file.name, mime: file.mime, image: file.image })) throw localError(t('main.textAttachment.onlyUtf8Text', { label }));
     const st = lstatSync(file.path);
-    if (!st.isFile() || st.size > TEXT_MAX_BYTES || total + st.size > TEXT_MAX_TOTAL) throw new Error(t('main.textAttachment.fileLargeFormatCant'));
+    if (!st.isFile() || st.size > TEXT_MAX_BYTES || total + st.size > TEXT_MAX_TOTAL) throw localError(t('main.textAttachment.fileLargeFormatCant'));
     const bytes = readFileSync(file.path);
-    if (bytes.length > TEXT_MAX_BYTES || (total += bytes.length) > TEXT_MAX_TOTAL) throw new Error(t('main.textAttachment.textAttachments1Mb'));
+    if (bytes.length > TEXT_MAX_BYTES || (total += bytes.length) > TEXT_MAX_TOTAL) throw localError(t('main.textAttachment.textAttachments1Mb'));
     let text;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { throw new Error(t('main.textAttachment.isntUtf8Text', { label })); }
-    if (text.includes('\u0000')) throw new Error(t('main.textAttachment.hasBinaryContentCant', { label }));
-    if (looksSensitive(text) || SENSITIVE_CONTENT.test(text)) throw new Error(t('main.textAttachment.hasSomethingLooksLike', { label }));
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { throw localError(t('main.textAttachment.isntUtf8Text', { label })); }
+    if (text.includes('\u0000')) throw localError(t('main.textAttachment.hasBinaryContentCant', { label }));
+    if (looksSensitive(text) || SENSITIVE_CONTENT.test(text)) throw localError(t('main.textAttachment.hasSomethingLooksLike', { label }));
     return `--- 첨부 파일: ${String(file.name || '파일').replace(/[\r\n]/g, ' ')} ---\n${text}\n--- 첨부 끝 ---`; // hangul-ok: AI-facing attachment wrapper
   }).join('\n\n');
 }

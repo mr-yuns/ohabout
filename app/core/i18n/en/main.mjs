@@ -211,6 +211,12 @@ export default {
     exportTaskChanged: (p) => `The task continued in the work area ${inRoom(p.kind)} has changed. Export again from the current task.`,
     exportInWorkArea: (p) => `This task is continued ${inRoom(p.kind)}. Export it from that work area.`,
     settingItem: (p) => `${p.rawSetting} "${p.rawOption}"`,
+    agentAction: {
+      guideFile: 'instruction files',
+      importAgentTask: 'importing agent tasks',
+      mcpSignIn: 'MCP sign-in',
+      mcp: 'MCP',
+    },
   },
   field: {
     readPosition: 'read position',
@@ -278,7 +284,6 @@ export default {
     answer: 'answer',
     priorQuestion: 'earlier question',
     priorAnswer: 'earlier answer',
-    mcp: 'MCP',
   },
   ipcGuard: {
     channelDirectMessageNumber: "The channel or direct message number isn't valid.",

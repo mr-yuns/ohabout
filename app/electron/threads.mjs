@@ -4,6 +4,7 @@
 // 팔로우 끊기(off)는 목록에서만 뺍니다. 표시를 남겨 두어, 남이 단 답글만으로는 다시 들어오지 않고 내가 답글을 달거나 멘션되면 다시 들어옵니다.
 import { roomNo, idNo } from './ipcGuard.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const KEY = 'threadRefs';
 const MAX = 500; // 따라가는 스레드는 계정마다 이만큼. 앞이 최근 활동이라, 넘치면 뒤(가장 오래 활동이 없던 것)부터 버립니다.
@@ -41,7 +42,7 @@ export class Threads {
 
   scope() {
     const session = this.session();
-    if (!session?.userId) throw new Error(t('main.app.signUse'));
+    if (!session?.userId) throw localError(t('main.app.signUse'));
     return JSON.stringify([session.serverUrl, session.userId]);
   }
 

@@ -11,6 +11,7 @@ import { isSensitivePath } from './ai/sensitive.mjs';
 import { sniffImage } from './previewKind.mjs';
 import { askingDir } from './protectedDirs.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const SCOPES_MAX = 200; // 기억하는 작업 수(오래 안 본 것부터 잊음)
 const PATHS_MAX = 5000; // 작업 하나에 기억하는 파일 수
@@ -64,26 +65,26 @@ export class TouchedFiles {
  * 작업 폴더 밖의 파일 열기 판정. 다룬 파일이 아니면 notTouched 표시가 붙은 오류(부른 쪽이 폴더 판정의 오류를 대신 보임). touched(path, real): 이 작업이 다룬 파일인지. protect: 그림만 여는 폴더들(실제 경로).
  * @returns {{ abs, rel, size, line, end, outside: true }} rel 은 전체 경로(폴더 밖이라)
  */
-const notTouched = () => Object.assign(new Error(t('main.touchedFiles.filesOutsideWorkFolder')), { notTouched: true });
+const notTouched = () => Object.assign(localError(t('main.touchedFiles.filesOutsideWorkFolder')), { notTouched: true });
 export function touchedFile(raw, touched, { protect = [] } = {}) {
   const { path, line, end } = splitLine(raw);
   if (!path || !path.startsWith('/') || /[\u0000-\u001f]/.test(path)) throw notTouched();
-  if (isSensitivePath(path)) throw new Error(t('main.folderFile.fileMayContainSecrets'));
+  if (isSensitivePath(path)) throw localError(t('main.folderFile.fileMayContainSecrets'));
   // 다뤘는지는 실제 경로를 풀기 전에 적힌 경로로 먼저 봅니다(목록에 없는 경로는 디스크를 건드리지 않음).
   const named = touched(path, '');
   if (!named && askingDir(path)) throw notTouched();
   let abs;
-  try { abs = realpathSync.native(path); } catch { throw named ? new Error(t('main.app.couldntFindFileMay')) : notTouched(); }
+  try { abs = realpathSync.native(path); } catch { throw named ? localError(t('main.app.couldntFindFileMay')) : notTouched(); }
   if (!named && !touched(path, abs)) throw notTouched();
-  if (isSensitivePath(abs)) throw new Error(t('main.folderFile.fileMayContainSecrets'));
+  if (isSensitivePath(abs)) throw localError(t('main.folderFile.fileMayContainSecrets'));
   const st = statSync(abs);
-  if (!st.isFile()) throw new Error(t('main.folderFile.isntFileSoCant'));
-  if (st.size > FOLDER_PREVIEW_MAX) throw new Error(t('main.folderFile.fileTooLargePreview'));
+  if (!st.isFile()) throw localError(t('main.folderFile.isntFileSoCant'));
+  if (st.size > FOLDER_PREVIEW_MAX) throw localError(t('main.folderFile.fileTooLargePreview'));
   if (protect.some((d) => abs === d || abs.startsWith(`${d}/`))) {
     const head = Buffer.alloc(16);
     const fd = openSync(abs, 'r');
     try { readSync(fd, head, 0, 16, 0); } finally { closeSync(fd); }
-    if (!sniffImage(head)) throw new Error(t('main.touchedFiles.onlyImagesOpenSign'));
+    if (!sniffImage(head)) throw localError(t('main.touchedFiles.onlyImagesOpenSign'));
   }
   return { abs, rel: abs, size: st.size, line, end, outside: true };
 }

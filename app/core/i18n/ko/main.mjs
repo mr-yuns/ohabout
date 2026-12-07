@@ -209,6 +209,12 @@ export default {
     exportTaskChanged: '{where} 작업 공간에서 이어 가던 작업이 바뀌었어요. 지금 작업에서 다시 내보내 주세요.',
     exportInWorkArea: '{where} 이어 가는 작업이에요. {that} 작업 공간에서 내보내 주세요.',
     settingItem: (p) => `${p.setting} ‘${p.option}’`,
+    agentAction: {
+      guideFile: '지침 파일',
+      importAgentTask: '에이전트 작업 가져오기',
+      mcpSignIn: 'MCP 로그인',
+      mcp: 'MCP',
+    },
   },
   field: {
     readPosition: '읽을 자리',
@@ -276,7 +282,6 @@ export default {
     answer: '답',
     priorQuestion: '앞선 질문',
     priorAnswer: '앞선 답',
-    mcp: 'MCP',
   },
   ipcGuard: {
     channelDirectMessageNumber: '채널·다이렉트 메시지 번호가 맞지 않아요.',

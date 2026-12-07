@@ -5,6 +5,7 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 /** 찾아볼 곳(순수 함수). → [{ id, label, scope: 'project'|'user'|'workspace', path, rel(폴더 안이면 폴더 기준 경로) }] */
 export function memoryCandidates(ai, cwd, { home = homedir(), env = process.env, workspace = null } = {}) {
@@ -45,6 +46,6 @@ export function memoryList(ai, cwd, opts = {}) {
 export function memoryPath(ai, cwd, id, opts = {}) {
   const exists = opts.exists || memoryExists;
   const c = memoryCandidates(ai, cwd, opts).find((x) => x.id === id);
-  if (!c || !exists(c.path, c.root)) throw new Error(t('main.memoryFiles.fileDoesntExistAsk'));
+  if (!c || !exists(c.path, c.root)) throw localError(t('main.memoryFiles.fileDoesntExistAsk'));
   return c.path;
 }

@@ -2,6 +2,7 @@
 // 시각이 되면 메인이 macOS 알림을 띄우고(fired), 그 글은 "내 차례"의 다시 볼 것으로 남습니다. 내 차례에서 열면 지웁니다.
 import { roomNo, idNo } from './ipcGuard.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const KEY = 'reminderRefs';
 const MAX = 200;
@@ -18,7 +19,7 @@ export class Reminders {
 
   scope() {
     const session = this.session();
-    if (!session?.userId) throw new Error(t('main.app.signUse'));
+    if (!session?.userId) throw localError(t('main.app.signUse'));
     return JSON.stringify([session.serverUrl, session.userId]);
   }
 
@@ -36,8 +37,8 @@ export class Reminders {
     const refs = this.refs().filter((r) => r.roomId !== roomId || r.messageId !== messageId);
     if (at != null) {
       const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-      if (!Number.isFinite(ms) || ms < now - PAST_SLACK_MS || ms > now + MAX_AHEAD_MS) throw new Error(t('main.app.reminderTimeIsntValid'));
-      if (refs.length >= MAX) throw new Error(t('main.reminders.setReminders', { max: MAX }));
+      if (!Number.isFinite(ms) || ms < now - PAST_SLACK_MS || ms > now + MAX_AHEAD_MS) throw localError(t('main.app.reminderTimeIsntValid'));
+      if (refs.length >= MAX) throw localError(t('main.reminders.setReminders', { max: MAX }));
       refs.push({ roomId, messageId, threadId, at: new Date(ms).toISOString(), fired: false });
     }
     return this.#write(scope, refs);

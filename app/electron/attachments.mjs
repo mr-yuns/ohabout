@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { svcNameOf } from '../core/botName.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const ATTACH_MAX_FILES = 10; // 한 질문(스레드 포함)에서 내려받는 첨부 수
 export const ATTACH_MAX_BYTES = 20 * 1024 * 1024; // 첨부 하나의 크기(서버 한도와 같음)
@@ -35,7 +36,7 @@ export function safeFileName(name, index = 0, mime = '') {
 // 질문 번호로 첨부 폴더 경로를 만듭니다. 번호가 아닌 값이면 만들지 않습니다(경로에 다른 글자가 끼지 않게).
 export function attachmentDir(root, questionId) {
   const id = Number(questionId);
-  if (!Number.isInteger(id) || id <= 0) throw new Error(t('main.attachments.questionNumberIsntValid'));
+  if (!Number.isInteger(id) || id <= 0) throw localError(t('main.attachments.questionNumberIsntValid'));
   return join(root, String(id));
 }
 

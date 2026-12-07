@@ -6,6 +6,7 @@ import { childEnv } from './ai/locate.mjs';
 import { validSessionId } from './resume.mjs';
 import { cliName, platformOf } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -13,13 +14,13 @@ const require = createRequire(import.meta.url);
 export const SHELL_LABEL = '셸'; // hangul-ok: stable shell-tab label matched by the renderer (sessionSwitcher)
 export function terminalLaunch(cwd, mode, ai, sessionId, bin) {
   if (!cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
-    throw new Error(t('main.terminal.couldntFindWorkFolder'));
+    throw localError(t('main.terminal.couldntFindWorkFolder'));
   }
   if (mode === 'shell') return { cwd, file: userInfo().shell || '/bin/zsh', args: ['-l'], label: SHELL_LABEL };
   if (mode === 'agent') return agentLaunch(cwd, ai, bin);
-  if (!['claude', 'codex'].includes(ai) || !bin || !isAbsolute(bin)) throw new Error(t('main.terminal.couldntFindOfficialCli'));
-  if (mode === 'resume' && !validSessionId(sessionId)) throw new Error(t('main.terminal.theresNoTaskContinue'));
-  if (mode !== 'resume' && mode !== ai) throw new Error(t('main.terminal.terminalLaunchModeIsnt'));
+  if (!['claude', 'codex'].includes(ai) || !bin || !isAbsolute(bin)) throw localError(t('main.terminal.couldntFindOfficialCli'));
+  if (mode === 'resume' && !validSessionId(sessionId)) throw localError(t('main.terminal.theresNoTaskContinue'));
+  if (mode !== 'resume' && mode !== ai) throw localError(t('main.terminal.terminalLaunchModeIsnt'));
   return { cwd, file: bin, args: mode === 'resume' ? [ai === 'claude' ? '--resume' : 'resume', sessionId] : [], label: ai === 'claude' ? 'Claude Code' : 'Codex' };
 }
 
@@ -29,31 +30,24 @@ export function terminalLaunch(cwd, mode, ai, sessionId, bin) {
  */
 export function agentLaunch(cwd, ai, bin, shell = userInfo().shell || '/bin/zsh') {
   const p = platformOf(ai);
-  if (!p || p.connect === 'native') throw new Error(t('main.terminal.agentCantOpenedTerminal'));
-  if (!bin || !isAbsolute(bin)) throw new Error(t('main.terminal.couldntFindInstallThen', { cliName: cliName(p.id) }));
+  if (!p || p.connect === 'native') throw localError(t('main.terminal.agentCantOpenedTerminal'));
+  if (!bin || !isAbsolute(bin)) throw localError(t('main.terminal.couldntFindInstallThen', { cliName: cliName(p.id) }));
   const extra = p.launch ? p.launch.split(/\s+/).slice(1) : [];
   return { cwd, file: shell, args: ['-ilc', 'exec "$0" "$@"', bin, ...extra], label: p.label, pathFirst: dirname(bin) };
 }
 
 export function terminalSize(size) {
-  if (!Number.isSafeInteger(size?.cols) || !Number.isSafeInteger(size?.rows) || size.cols < 1 || size.rows < 1) throw new Error(t('main.terminal.couldntCheckTerminalSize'));
+  if (!Number.isSafeInteger(size?.cols) || !Number.isSafeInteger(size?.rows) || size.cols < 1 || size.rows < 1) throw localError(t('main.terminal.couldntCheckTerminalSize'));
   return { cols: Math.min(size.cols, 1000), rows: Math.min(size.rows, 500) };
 }
 
 export function createTerminal({ cwd, file, args, pathFirst = '' }, size, onData, onExit) {
   // 터미널을 열 때만 네이티브 모듈을 불러옵니다.
   const pty = require('node-pty');
-  let child;
-  try {
-    child = pty.spawn(file, args, {
+  const child = pty.spawn(file, args, {
     name: 'xterm-256color', ...terminalSize(size), cwd,
     env: (() => { const env = { ...childEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor' }; if (pathFirst) env.PATH = `${pathFirst}:${env.PATH || ''}`; return env; })(),
-    });
-  } catch (e) {
-    // 터미널 프로그램(node-pty)이 낸 영문 원문은 화면에 그대로 보이지 않게 표시해 둬요.
-    if (e && typeof e === 'object') e.foreign = true;
-    throw e;
-  }
+  });
   child.onData(onData);
   child.onExit(onExit);
   return child;

@@ -4,6 +4,7 @@
 // 화면에서 온 값은 soloNo() 로만 받습니다(방 번호 검사 roomNo 는 그대로 숫자만 받습니다).
 import { CHAT_PLATFORM_IDS } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 // 홈 세션으로 쓰는 AI: Claude·Codex 와 ACP 로 붙는 플랫폼(electron/agentPlatforms.mjs). 터미널로만 여는 플랫폼은 세션 키가 없습니다.
 const AIS = new Set(CHAT_PLATFORM_IDS);
@@ -47,7 +48,7 @@ export function parseSolo(key) {
 export function soloNo(value) {
   const p = parseSolo(value);
   if (!p) {
-    const e = new Error(t('main.app.taskNumberIsntValid'));
+    const e = localError(t('main.app.taskNumberIsntValid'));
     e.code = 'bad_input';
     throw e;
   }

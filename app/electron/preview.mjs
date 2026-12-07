@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { previewKind, sniffImage, isPdf, textPreview, PDF_PREVIEW_PAGES, TEXT_PREVIEW_MAX } from './previewKind.mjs';
 import { t as tr } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 // osascript(자바스크립트) 로 PDFKit 을 불러 쪽을 PNG 로 저장합니다. 경로는 인자로만 넘깁니다(스크립트 글에 끼워 넣지 않음).
 const PDF_SCRIPT = `
@@ -75,10 +76,10 @@ export async function renderPdf(bytes, tmpRoot, { maxPages = PDF_PREVIEW_PAGES, 
     const src = join(dir, 'in.pdf');
     writeFileSync(src, bytes, { mode: 0o600 });
     const out = JSON.parse(await runPdfScript([src, dir, String(maxPages), String(width)]));
-    if (out.error === 'locked') throw new Error(tr('main.preview.pdfPasswordProtectedSo'));
-    if (out.error) throw new Error(tr('main.preview.couldntOpenPdf'));
+    if (out.error === 'locked') throw localError(tr('main.preview.pdfPasswordProtectedSo'));
+    if (out.error) throw localError(tr('main.preview.couldntOpenPdf'));
     const pages = readdirSync(dir).filter((f) => /^\d{3}\.png$/.test(f)).sort().map((f) => `data:image/png;base64,${readFileSync(join(dir, f)).toString('base64')}`);
-    if (!pages.length) throw new Error(tr('main.preview.couldntConvertPdfImage'));
+    if (!pages.length) throw localError(tr('main.preview.couldntConvertPdfImage'));
     return { pages, total: Number(out.total) || pages.length };
   } finally {
     try { rmSync(dir, { recursive: true, force: true }); } catch {}

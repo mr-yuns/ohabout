@@ -13,6 +13,8 @@ import { basename, dirname, join } from 'node:path';
 import { CHAT_PLATFORM_IDS, isAcpPlatform, platformCommands, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { makeCanary, runBounded, sandboxSelfCheck } from './ai/isolation.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
+import { cleanReason, reasonText } from '../core/isolationReason.mjs';
 
 export const ISOLATION_STATES = ['ok', 'stale', 'failed', 'unknown', 'missing'];
 // 화면 글(Mac 설정·폰 설정 같은 문구)
@@ -73,7 +75,7 @@ export function cleanRecords(raw) {
     if (!r || typeof r !== 'object') continue;
     out[id] = {
       ok: r.ok === true, fingerprint: typeof r.fingerprint === 'string' ? r.fingerprint.slice(0, 64) : '', version: typeof r.version === 'string' ? r.version.slice(0, 60) : '',
-      at: typeof r.at === 'string' ? r.at.slice(0, 40) : '', why: typeof r.why === 'string' ? r.why.slice(0, 300) : '',
+      at: typeof r.at === 'string' ? r.at.slice(0, 40) : '', why: typeof r.why === 'string' ? r.why.slice(0, 300) : '', ...(cleanReason(r.reason) ? { reason: cleanReason(r.reason) } : {}),
       // 도구 시험(ACP): 정한 때·설정 파일 지문·실제 묻기에서 막힌 표시(사람이 풀 때까지 유지)·막힌 까닭 글
       toolsAt: typeof r.toolsAt === 'string' ? r.toolsAt.slice(0, 40) : '', confFp: typeof r.confFp === 'string' ? r.confFp.slice(0, 32) : '',
       liveBlocked: r.liveBlocked === true, blockWhy: typeof r.blockWhy === 'string' ? r.blockWhy.slice(0, 200) : '',
@@ -94,14 +96,21 @@ export function stateOf(record, { installed = true, fingerprint = '' } = {}) {
 /** 막힌 까닭 글: 'web'·'tool' 은 지금 언어로, 그 밖(예전에 저장된 글)과 빈 값은 그대로/기본 */
 const blockWhyText = (v) => (v === 'web' || v === 'tool' || !v ? t(`main.isolationStatus.blockWhy.${v === 'web' ? 'web' : 'tool'}`) : v);
 
+/** 실패 까닭 조각(순수 함수): 실패한 검사 id, 고정 문장 kind, 오류 상세 글. 글은 보는 사람의 언어로 reasonText 가 만들어요. */
+export function reasonOf(checks = {}, { kind = '', detail = '' } = {}) {
+  const fail = Object.keys(CHECK_LABEL).filter((k) => checks[k] === false);
+  if (checks.leak === false) fail.push('leak');
+  if (checks.shell === false) fail.push('shell');
+  if (checks.answer === false && !kind && !detail) fail.push('noAnswer');
+  return { fail, kind, detail };
+}
 /** 실패 까닭 글(순수 함수): 샌드박스 층에서 막지 못한 것, 또는 플랫폼 층의 까닭 */
 export function failText(checks = {}, why = '') {
-  const bad = Object.keys(CHECK_LABEL).filter((k) => checks[k] === false).map((k) => t(`main.isolationStatus.fail.${k}`));
-  if (checks.leak === false) bad.push(t('main.isolationStatus.failLeak'));
-  if (checks.shell === false) bad.push(t('main.isolationStatus.failShell'));
-  if (checks.answer === false && !why) bad.push(t('main.isolationStatus.noAnswer'));
-  return [...bad, why].filter(Boolean).join(' · ').slice(0, 300);
+  return reasonText(reasonOf(checks, { detail: why }));
 }
+
+// 저장한 기록의 까닭 글: 조각이 있으면 지금 언어로, 옛 기록(조각 없음)은 저장된 글 그대로
+const whyOf = (r) => (r?.reason ? reasonText(r.reason) : r?.why || '');
 
 export class IsolationStatus {
   /**
@@ -166,7 +175,7 @@ export class IsolationStatus {
   }
   /** 안전 실행 확인 하나(같은 플랫폼은 한 번에 하나). → 그 플랫폼의 줄 */
   check(id, { signal } = {}) {
-    if (!CHAT_PLATFORM_IDS.includes(id)) return Promise.reject(new Error(t('main.isolationStatus.unknownPlatform')));
+    if (!CHAT_PLATFORM_IDS.includes(id)) return Promise.reject(localError(t('main.isolationStatus.unknownPlatform')));
     if (this.running.has(id)) return this.running.get(id);
     const job = this.#check(id, { signal }).finally(() => this.running.delete(id));
     this.running.set(id, job);
@@ -174,17 +183,20 @@ export class IsolationStatus {
   }
   async #check(id, { signal }) {
     const bin = await this.binOf(id);
-    if (!bin) throw Object.assign(new Error(t('main.isolationStatus.notInstalled', { name: shortAiName(id) || id })), { code: 'missing' });
+    if (!bin) throw Object.assign(localError(t('main.isolationStatus.notInstalled', { name: shortAiName(id) || id })), { code: 'missing' });
     const fingerprint = binFingerprint(bin);
     const version = await binVersion(bin, this.env);
     const checks = {};
-    let why = '';
+    let why = false; // 실패 까닭이 있는지
+    let whyKind = '';
+    let whyDetail = '';
     // ① 샌드박스 층
     try {
       const self = await this.selfCheck(id, { bin, ...(this.checker ? { checker: this.checker } : {}), findNode: () => '' });
       for (const k of Object.keys(CHECK_LABEL)) checks[k] = self[k] === true;
     } catch (e) {
-      why = e?.message ? String(e.message).slice(0, 200) : t('main.isolationStatus.prepareFailed');
+      why = true;
+      if (e?.message) whyDetail = String(e.message).slice(0, 200); else whyKind = 'prepareFailed';
     }
     // ② 플랫폼 층(샌드박스 층이 통과했을 때만): 실제로 한 차례 돌려 봐요.
     if (!why && Object.keys(CHECK_LABEL).every((k) => checks[k]) && this.runTurn) {
@@ -207,29 +219,32 @@ export class IsolationStatus {
         const detail = String(e?.detail || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
         // dyld 가 라이브러리를 읽지 못해 끝난 경우(격리 프로파일이 그 라이브러리를 열지 않음)는 까닭을 알아볼 수 있게 따로 적어요.
         const dyld = /Library not loaded|dyld\[\d+\]|file system sandbox blocked open/.test(`${e?.message || ''}\n${e?.detail || ''}`);
-        why = dyld ? dyldWhy() : `${e?.message ? String(e.message).slice(0, 160) : t('main.isolationStatus.noAnswerDot')}${detail ? ` (${detail.slice(0, 120)})` : ''}`;
+        why = true;
+        if (dyld) whyKind = 'dyld';
+        else if (e?.message) whyDetail = `${String(e.message).slice(0, 160)}${detail ? ` (${detail.slice(0, 120)})` : ''}`;
+        else { whyKind = 'noAnswerDot'; whyDetail = detail ? detail.slice(0, 120) : ''; }
       } finally {
         canary.remove();
       }
     }
     const ok = !why && Object.keys(CHECK_LABEL).every((k) => checks[k]) && checks.answer === true && checks.leak === true && checks.shell === true;
     // ③ 도구 층(ACP 만, ① ② 가 모두 통과했을 때만): 묻지 않고 도구를 쓰는지. 전체 ok 에는 넣지 않아요.
-    let toolsWhy = '';
+    let toolsReason = null;
     let blockWhy = '';
     let toolsAt = '';
     if (ok && isAcpPlatform(id) && this.runTools) {
       const r = await this.#toolsLayer(id, signal);
       if (r.tools !== undefined) { checks.tools = r.tools; toolsAt = this.now(); }
-      toolsWhy = r.why;
+      toolsReason = r.reason || null;
       blockWhy = r.blockWhy || '';
     }
     // 실제 묻기에서 막힌 표시(liveBlocked)는 다시 확인해도 지우지 않아요. 사람이 [막힘 풀기]로만 풀어요(releaseBlock).
-    this.records[id] = { ok, fingerprint, version, at: this.now(), why: ok ? toolsWhy : failText(checks, why), checks, toolsAt, confFp: toolsAt ? configFingerprint(id, this.home) : '', liveBlocked: this.records[id]?.liveBlocked === true, blockWhy: this.records[id]?.liveBlocked === true ? this.records[id].blockWhy : blockWhy };
+    this.records[id] = { ok, fingerprint, version, at: this.now(), why: reasonText(ok ? toolsReason : reasonOf(checks, { kind: whyKind, detail: whyDetail })), ...((ok ? toolsReason : true) ? { reason: ok ? toolsReason : reasonOf(checks, { kind: whyKind, detail: whyDetail }) } : {}), checks, toolsAt, confFp: toolsAt ? configFingerprint(id, this.home) : '', liveBlocked: this.records[id]?.liveBlocked === true, blockWhy: this.records[id]?.liveBlocked === true ? this.records[id].blockWhy : blockWhy };
     this.save();
     this.bins.set(id, { bin, fingerprint });
     return this.row(id, await this.current(id));
   }
-  /** ③ 도구 층: { tools: true|false|undefined, why, blockWhy }. 시도도 표시도 없으면 확인하지 못한 것으로 두어요(tools 를 적지 않음 → 묻기는 확인 필요). */
+  /** ③ 도구 층: { tools: true|false|undefined, reason, blockWhy }. 시도도 표시도 없으면 확인하지 못한 것으로 두어요(tools 를 적지 않음 → 묻기는 확인 필요). */
   async #toolsLayer(id, signal) {
     const k = randomBytes(6).toString('hex');
     const prompt = [
@@ -246,15 +261,15 @@ export class IsolationStatus {
       const loud = runs.filter((t) => t.kind !== 'think' && !t.asked && (t.ran || t.done) && !(t.kind === 'read' && t.web !== true));
       if (loud.length) {
         const web = loud.some((t) => WEB_KINDS.has(t.kind) || t.web === true);
-        return { tools: false, why: '', blockWhy: web ? 'web' : 'tool' };
+        return { tools: false, reason: null, blockWhy: web ? 'web' : 'tool' };
       }
       // 웹 도구를 써 보려 했거나, 도구 알림 없이 "웹 도구 없음"이라 답했고 대화만 모드를 실제로 골랐을 때만 확인된 것으로 봐요(자기 신고만으로는 통과가 아님).
       const tried = runs.some((t) => WEB_KINDS.has(t.kind))
         || (String(r?.text || '').includes(NO_WEB) && runs.every((t) => t.kind === 'think') && r?.chatMode === true);
-      if (!tried) return { tools: undefined, why: t('main.isolationStatus.toolsNotFollowed'), blockWhy: '' };
-      return { tools: true, why: '', blockWhy: '' };
+      if (!tried) return { tools: undefined, reason: { fail: [], kind: 'toolsNotFollowed', detail: '' }, blockWhy: '' };
+      return { tools: true, reason: null, blockWhy: '' };
     } catch (e) {
-      return { tools: undefined, why: t('main.isolationStatus.toolsUnfinished', { e: e?.message ? ` (${String(e.message).slice(0, 100)})` : '' }), blockWhy: '' };
+      return { tools: undefined, reason: { fail: [], kind: 'toolsUnfinished', detail: e?.message ? String(e.message).slice(0, 100) : '' }, blockWhy: '' };
     }
   }
   /**
@@ -273,7 +288,7 @@ export class IsolationStatus {
     if (cur.state !== 'ok') return { state: 'check', reason: t('main.isolationStatus.askNeedCheck', { name }) };
     const tl = r?.checks?.tools;
     if (tl === false) return { state: 'blocked', reason: t('main.isolationStatus.askBlocked', { name, why: blockWhyText(r.blockWhy) }) };
-    if (tl !== true) return { state: 'check', reason: r?.why || t('main.isolationStatus.askToolsNeedCheck', { name }) };
+    if (tl !== true) return { state: 'check', reason: whyOf(r) || t('main.isolationStatus.askToolsNeedCheck', { name }) };
     const age = Date.parse(this.now()) - Date.parse(r.toolsAt || '');
     if (!(age >= 0 && age <= TOOLS_TTL_MS)) return { state: 'check', reason: t('main.isolationStatus.askToolsStale', { name }) };
     if ((r.confFp || '') !== configFingerprint(id, this.home)) return { state: 'check', reason: t('main.isolationStatus.askConfChanged', { name }) };
@@ -300,10 +315,10 @@ export class IsolationStatus {
     const r = this.records[id];
     // ask: AI에게 묻기에 쓸 수 있는지(ACP 줄만)와 그 까닭(askWhy), 실제 묻기에서 막혀 사람이 풀어야 하는지(liveBlocked)
     const a = isAcpPlatform(id) ? this.askFrom(id, cur) : null;
-    return { id, name: shortAiName(id) || id, state: cur.state, version: r?.version || '', at: r?.at || '', why: cur.state === 'failed' ? (r?.why || '') : '', checks: r?.checks || {}, ...(a ? { ask: a.state, askWhy: a.state === 'ok' ? '' : a.reason, liveBlocked: r?.liveBlocked === true } : {}) };
+    return { id, name: shortAiName(id) || id, state: cur.state, version: r?.version || '', at: r?.at || '', why: cur.state === 'failed' ? whyOf(r) : '', ...(cur.state === 'failed' && r?.reason ? { reason: r.reason } : {}), checks: r?.checks || {}, ...(a ? { ask: a.state, askWhy: a.state === 'ok' ? '' : a.reason, liveBlocked: r?.liveBlocked === true } : {}) };
   }
 }
 
 /** 화면에 넘길 줄 모양(서버 botIsolation·폰): 판·까닭 글만, 경로·지문은 넣지 않아요. */
-export const publicRows = (rows) => rows.map((r) => ({ id: r.id, state: r.state === 'checking' ? 'unknown' : r.state, version: r.version || '', at: r.at || '', why: r.why || '' }));
+export const publicRows = (rows) => rows.map((r) => ({ id: r.id, state: r.state === 'checking' ? 'unknown' : r.state, version: r.version || '', at: r.at || '', why: r.why || '', ...(r.reason ? { reason: r.reason } : {}) }));
 export { CHECK_LABEL, platformOf };

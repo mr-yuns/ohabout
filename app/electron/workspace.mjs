@@ -18,6 +18,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { addNamedWorktree, BRANCH_RE, git as gitDefault } from './taskWorktree.mjs';
 import { folderGit, linkedAdmin, repoGit, worktreeGit } from './workspaceGit.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const WORKSPACE_STATES = ['idle', 'working', 'waiting'];
 const FILE = 'workspace.json';
@@ -65,7 +66,7 @@ export function branchSlug(title) {
 /** 브랜치 이름 ohabout/r<방>-<슬러그>(n>1 이면 -n 을 붙여 겹치지 않게). */
 export function branchName(roomId, title, n = 1) {
   const room = posInt(roomId);
-  if (!room) throw new Error(t('main.ipcGuard.channelDirectMessageNumber'));
+  if (!room) throw localError(t('main.ipcGuard.channelDirectMessageNumber'));
   const base = `ohabout/r${room}-${branchSlug(title)}`;
   return n > 1 ? `${base.slice(0, 50)}-${n}` : base;
 }
@@ -73,7 +74,7 @@ export function branchName(roomId, title, n = 1) {
 /** 작업 공간 폴더(순수). 서버 주소는 해시로만, 사용자·방 번호는 숫자만 받아요. */
 export function workspaceDir(root, server, userId, roomId) {
   const user = posInt(userId), room = posInt(roomId);
-  if (!root || !server || !user || !room) throw new Error(t('main.workspace.couldntDecideWherePut'));
+  if (!root || !server || !user || !room) throw localError(t('main.workspace.couldntDecideWherePut'));
   return join(root, createHash('sha1').update(String(server)).digest('hex').slice(0, 10), String(user), `room-${room}`);
 }
 
@@ -211,20 +212,20 @@ export class Workspaces {
    */
   async open(roomId, { folder, platform, title = '', migrate = null } = {}) {
     const room = posInt(roomId);
-    if (!room) throw new Error(t('main.ipcGuard.channelDirectMessageNumber'));
+    if (!room) throw localError(t('main.ipcGuard.channelDirectMessageNumber'));
     if (this.busy.has(room)) throw friendly(t('main.workspace.workAreaBeingPrepared'), 'ws_busy');
     const cur = this.read(room);
     if (cur.state === 'ok') return cur.rec;
     if (cur.state === 'bad') throw friendly(t('main.workspace.couldntReadWorkArea'), 'ws_leftover');
     const home = cur.home;
-    if (!home) throw new Error(t('main.workspace.signOpenWorkArea'));
-    if (typeof folder !== 'string' || !isAbsolute(folder)) throw new Error(t('main.workspace.chooseWorkAreaFolder'));
+    if (!home) throw localError(t('main.workspace.signOpenWorkArea'));
+    if (typeof folder !== 'string' || !isAbsolute(folder)) throw localError(t('main.workspace.chooseWorkAreaFolder'));
     let real;
-    try { real = realpathSync.native(folder); } catch { throw new Error(t('main.workspace.couldntFindWorkArea')); }
-    if (!statSync(real).isDirectory()) throw new Error(t('main.workspace.workAreaFolderIsnt'));
+    try { real = realpathSync.native(folder); } catch { throw localError(t('main.workspace.couldntFindWorkArea')); }
+    if (!statSync(real).isDirectory()) throw localError(t('main.workspace.workAreaFolderIsnt'));
     // 앱의 작업 공간 폴더 안을 고르면(다른 방의 worktree 등) 받지 않아요(작업 공간 안에 작업 공간이 생기지 않게).
     const appRoot = realOr(this.rootFn());
-    if (inside(appRoot, real)) throw new Error(t('main.workspace.cantChooseFolderInside'));
+    if (inside(appRoot, real)) throw localError(t('main.workspace.cantChooseFolderInside'));
     const sessions = {};
     if (migrate && typeof migrate === 'object') for (const [ai, s] of Object.entries(migrate)) if (/^[a-z][a-z0-9-]{0,39}$/.test(ai) && s?.id) sessions[ai] = { ...s, migrated: true };
     const carry = Object.keys(sessions).length > 0;
@@ -242,7 +243,7 @@ export class Workspaces {
       if (top) {
         const realTop = realOr(top);
         const common = realOr(resolve(realTop, await folderGit(this.git, realTop, ['rev-parse', '--git-common-dir'], this.gitOpts())));
-        if (!plainDir(common)) throw new Error(t('main.workspace.couldntFindGitFolder'));
+        if (!plainDir(common)) throw localError(t('main.workspace.couldntFindGitFolder'));
         const dir = join(home, 'repo');
         const repo = { top: realTop, common };
         let branch = '';
@@ -251,7 +252,7 @@ export class Workspaces {
           const taken = await repoGit(this.git, repo, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`], this.gitOpts()).then(() => true, () => false);
           if (!taken) branch = name;
         }
-        if (!branch) throw new Error(t('main.workspace.couldntDecideWorkArea'));
+        if (!branch) throw localError(t('main.workspace.couldntDecideWorkArea'));
         made.worktree = { ...repo, dir };
         made.branch = branch;
         // 시작 커밋은 고른 체크아웃의 HEAD(그 체크아웃이 다른 worktree 여도), 만들기는 공통 git 폴더로.
@@ -260,7 +261,7 @@ export class Workspaces {
         const cwd = sub && inside(realTop, real) ? join(dir, sub) : dir;
         rec = { ...base, mode: 'worktree', top: realTop, common, dir, branch, base: baseRev, cwd };
         const gitdir = linkedAdmin(rec);
-        if (!gitdir) throw new Error(t('main.workspace.couldntCheckGitLink'));
+        if (!gitdir) throw localError(t('main.workspace.couldntCheckGitLink'));
         rec.gitdir = gitdir;
       } else {
         rec = { ...base, mode: 'direct', cwd: real };

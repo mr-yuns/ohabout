@@ -5,6 +5,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 // 내려받기 파일 이름: "<이름>-<버전>-arm64.zip" 꼴만 받습니다(경로·다른 확장자를 넣을 수 없게).
 // 지금 배포본은 ohabout-<버전>-arm64.zip 입니다. 앞의 이름은 글자·숫자만 받되 고정하지 않아, 나중에 이름이 바뀌어도 서명만 맞으면 받습니다.
@@ -29,7 +30,7 @@ const unreachableText = () => t('main.update.unreachable');
 export const MAX_ZIP_BYTES = 600 * 1024 * 1024;
 
 /** 이 앱이 이미 지금 언어로 만든 오류(friendlyUpdateError 가 그대로 보여 줘요) */
-export const localError = (message) => Object.assign(new Error(message), { local: true });
+export { localError };
 
 export class UpdateError extends Error {
   constructor(code, message) {

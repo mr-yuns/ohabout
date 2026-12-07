@@ -9,6 +9,7 @@ import { t } from '../core/i18n/index.mjs';
 function bad(message) {
   const e = new Error(message);
   e.friendly = true;
+  e.local = true;
   return e;
 }
 

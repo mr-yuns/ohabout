@@ -1,6 +1,7 @@
 // 화면과 질문 조사에서 같은 접근 권한으로 원문을 확인합니다. 서버에는 원문 번호만 보냅니다.
 import { QUOTE_MAX } from './quotes.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export async function readQuoteOriginals(request, roomId, ids, signal) {
   const sources = new Map([...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, QUOTE_MAX).map(id => [id, null]));
@@ -11,7 +12,7 @@ export async function readQuoteOriginals(request, roomId, ids, signal) {
   try {
     const page = await request('GET', `${path}/quote-originals?ids=${[...sources.keys()].join(',')}`);
     signal?.throwIfAborted();
-    if (!Array.isArray(page?.messages)) throw new Error(t('main.quoteOriginals.couldntCheckOriginalMessage'));
+    if (!Array.isArray(page?.messages)) throw localError(t('main.quoteOriginals.couldntCheckOriginalMessage'));
     page.messages.forEach(accept);
   } catch (e) {
     if (e.code !== 'not_found') throw e;

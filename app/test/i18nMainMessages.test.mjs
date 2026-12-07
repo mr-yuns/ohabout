@@ -119,9 +119,9 @@ import dictEn from '../core/i18n/en/main.mjs';
 test('cliProvider 의 기능 이름: ko 는 옛 글 그대로, en 에는 id 도 한글도 없다', () => {
   const OLD = { guideFile: '지침 파일', importAgentTask: '에이전트 작업 가져오기', mcpSignIn: 'MCP 로그인', mcp: 'MCP' };
   for (const [id, label] of Object.entries(OLD)) {
-    const ko = withLocale('ko', () => t('main.app.agentDoesntSupport', { action: t(`main.field.${id}`) }));
+    const ko = withLocale('ko', () => t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${id}`) }));
     assert.equal(ko, `이 에이전트는 ${label} 기능을 지원하지 않아요.`);
-    const en = withLocale('en', () => t('main.app.agentDoesntSupport', { action: t(`main.field.${id}`) }));
+    const en = withLocale('en', () => t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${id}`) }));
     assert.ok(!HANGUL.test(en) && (id === 'mcp' || !en.includes(id)), en);
   }
 });
@@ -193,4 +193,64 @@ test('extGuard·codexGuard 사전 문장: en 에는 한글이 없고 ko 와 짝�
     };
     walk(dictKo[group] || dictKo.main?.[group], dictEn[group] || dictEn.main?.[group], group);
   }
+});
+
+// ---- 검토 2회차 N-1: 화면에 그대로 보이는 오류는 우리가 만든 것만
+import { isLocalError, localError } from '../electron/localError.mjs';
+
+test('local 표시: 라이브러리·시스템 오류는 표시가 없고, 우리가 만든 오류에만 있다(ko·en 같음)', () => {
+  const moduleMissing = Object.assign(new Error("Cannot find module 'node-pty'"), { code: 'MODULE_NOT_FOUND' });
+  const execFileFailed = Object.assign(new Error('Command failed: git status\nfatal: /Users/me/x'), { code: 128, cmd: 'git status', killed: false });
+  const abort = Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+  for (const e of [moduleMissing, execFileFailed, abort, new Error('plain library text'), new TypeError('x is not a function')]) assert.equal(isLocalError(e), false, e.message);
+  for (const loc of ['ko', 'en']) {
+    const ours = withLocale(loc, () => localError(t('main.app.agentDoesntSupport', { action: t('main.app.agentAction.mcp') })));
+    assert.equal(isLocalError(ours), true);
+  }
+  // ipcGuard 의 검사 오류도 우리 것
+  assert.equal(isLocalError((() => { try { guard.idNo('a'); } catch (e) { return e; } return null; })()), true);
+  assert.equal(withLocale('ko', () => thrown(() => guard.idNo('a'))), '번호가 맞지 않아요.');
+});
+
+// ---- 검토 2회차 N-2: 안전 실행 실패 까닭은 조각으로 올리고, 보는 쪽 언어로 풀어 쓴다
+import { mkdtempSync as mkTmp, writeFileSync as writeTmp, chmodSync as chmodTmp } from 'node:fs';
+import { IsolationStatus, publicRows } from '../electron/isolationStatus.mjs';
+import { reasonText } from '../core/isolationReason.mjs';
+import { cleanIsolation } from '../../server/src/userSettings.mjs';
+
+test('안전 실행 실패 까닭: en Mac 이 조각(코드)을 올리고, ko 폰·en 폰이 각자 언어로 보인다', async () => {
+  const dir = mkTmp(join(tmpdir(), 'iso-reason-'));
+  const bin = join(dir, 'kiro-cli');
+  writeTmp(bin, '#!/bin/sh\necho kiro-cli 9.9.9\n');
+  chmodTmp(bin, 0o755);
+  const st = new IsolationStatus({
+    file: join(dir, 'isolation.json'), locate: async (name) => (name === 'kiro-cli' ? bin : null),
+    selfCheck: async () => ({ ok: false, canary: true, exec: false, write: true, network: true, allowed: true }),
+  });
+  // en 으로 확인해 기록한다
+  setLocale('en');
+  let row;
+  try { row = await st.check('kiro'); } finally { setLocale('ko'); }
+  assert.equal(row.state, 'failed');
+  assert.deepEqual(row.reason.fail, ['exec']);
+  const pushed = publicRows([row]);
+  assert.deepEqual(pushed[0].reason, { fail: ['exec'], kind: '', detail: '' });
+  assert.ok(pushed[0].why && !HANGUL.test(pushed[0].why), '옛 폰용 글(why)은 쓴 때의 언어');
+  // 서버가 조각을 받아 둔다(모르는 id·kind 는 버림)
+  const stored = cleanIsolation({ platforms: [{ ...pushed[0], reason: { ...pushed[0].reason, fail: ['exec', 'bogus'], kind: 'nope' } }] });
+  assert.deepEqual(stored.platforms[0].reason, { fail: ['exec'], kind: '', detail: '' });
+  const koPhone = withLocale('ko', () => reasonText(stored.platforms[0].reason));
+  const enPhone = withLocale('en', () => reasonText(stored.platforms[0].reason));
+  assert.equal(koPhone, dictKo.isolationStatus.fail.exec);
+  assert.equal(enPhone, dictEn.isolationStatus.fail.exec);
+  assert.ok(HANGUL.test(koPhone) && !HANGUL.test(enPhone));
+  // 같은 기록을 ko 로 다시 보면 Mac 화면도 ko 로 바뀐다(쓴 때의 언어에 묶이지 않음)
+  const koRow = (await st.list()).find((r) => r.id === 'kiro');
+  assert.equal(koRow.why, dictKo.isolationStatus.fail.exec);
+});
+
+test('안전 실행 실패 까닭: 고정 문장(kind)과 오류 상세도 조각으로, 기록이 옛 모양이면 저장된 글 그대로', () => {
+  const r = { fail: ['leak'], kind: 'toolsUnfinished', detail: 'timed out' };
+  assert.equal(withLocale('en', () => reasonText(r)), `${dictEn.isolationStatus.failLeak} · ${dictEn.isolationStatus.toolsUnfinished.replace('{e}', ' (timed out)')}`);
+  assert.equal(withLocale('ko', () => reasonText({ fail: [], kind: '', detail: '직접 쓴 상세' })), '직접 쓴 상세');
 });

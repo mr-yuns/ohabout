@@ -1,4 +1,5 @@
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 // 예약 작업: 홈의 내 대화(홈 세션) 하나에 하나, 정한 반복·시각마다 같은 요청을 그 대화의 내 AI 에게 보냅니다(Claude 앱의 예약 작업과 같은 생각).
 // 설정은 홈 세션 정보(soloStore.mjs 의 routine 칸)에 두어, 계정·서버마다 따로 두고 세션 삭제·"이 Mac에 남은 내 자료 지우기"에서 함께 지워집니다.
 // 여기에는 순수 함수만 둡니다(시각 계산·설정 확인·화면에 넘길 모양). 실행은 메인(main.mjs runRoutine)이 홈 세션의 보내기 길로 합니다.
@@ -58,13 +59,13 @@ export function routineWake(r, now) {
  * 마지막 실행 결과(last)는 이어 둡니다.
  */
 export function cleanRoutine(raw, prev = null, now = Date.now()) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('main.soloRoutine.scheduledRunSettingsArent'));
-  if (!REPEATS.includes(raw.repeat)) throw new Error(t('main.soloRoutine.chooseHowOftenRepeat'));
-  if (raw.repeat === 'weekly' && !(Number.isInteger(raw.day) && raw.day >= 0 && raw.day <= 6)) throw new Error(t('main.soloRoutine.chooseDaysWeek'));
-  if (typeof raw.time !== 'string' || !TIME.test(raw.time)) throw new Error(t('main.soloRoutine.chooseTime30Minute'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw localError(t('main.soloRoutine.scheduledRunSettingsArent'));
+  if (!REPEATS.includes(raw.repeat)) throw localError(t('main.soloRoutine.chooseHowOftenRepeat'));
+  if (raw.repeat === 'weekly' && !(Number.isInteger(raw.day) && raw.day >= 0 && raw.day <= 6)) throw localError(t('main.soloRoutine.chooseDaysWeek'));
+  if (typeof raw.time !== 'string' || !TIME.test(raw.time)) throw localError(t('main.soloRoutine.chooseTime30Minute'));
   const text = typeof raw.text === 'string' ? raw.text.trim() : '';
-  if (!text) throw new Error(t('main.soloRoutine.enterRequestSendAgent'));
-  if (text.length > ROUTINE_TEXT_MAX) throw new Error(t('main.soloRoutine.requestCharacters', { max: ROUTINE_TEXT_MAX.toLocaleString('ko-KR') }));
+  if (!text) throw localError(t('main.soloRoutine.enterRequestSendAgent'));
+  if (text.length > ROUTINE_TEXT_MAX) throw localError(t('main.soloRoutine.requestCharacters', { max: ROUTINE_TEXT_MAX.toLocaleString('ko-KR') }));
   return {
     repeat: raw.repeat, ...(raw.repeat === 'weekly' ? { day: raw.day } : {}), time: raw.time, text, on: raw.on !== false, since: now,
     ...(prev?.last ? { last: prev.last } : {}),

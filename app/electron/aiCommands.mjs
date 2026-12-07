@@ -1,4 +1,5 @@
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 // 내 AI 입력칸의 "/" 목록: 지금 고른 AI 에서 실제로 쓸 수 있는 명령·스킬·MCP 를 모으고 거르는 순수 함수.
 // 화면(AiPanel)과 메인 프로세스가 함께 씁니다.
 // - Claude: Query.supportedCommands() 의 SlashCommand(name, description, argumentHint, aliases, builtin)와
@@ -238,10 +239,10 @@ export function guardPrompt(text) {
  * Codex: 글은 "$이름 인자", 스킬은 입력 항목 { type: 'skill', name, path } 로 함께 넘깁니다.
  */
 export function commandRequest(ai, item, args = '', extra = '') {
-  if (!item || !validCommandName(item.name)) throw new Error(t('main.ipcGuard.commandNameIsntValid'));
+  if (!item || !validCommandName(item.name)) throw localError(t('main.ipcGuard.commandNameIsntValid'));
   const tail = [String(args || '').trim(), String(extra || '').trim()].filter(Boolean).join('\n\n');
   if (ai === 'codex') {
-    if (item.kind !== 'skill' || typeof item.path !== 'string') throw new Error(t('main.aiCommands.onlySkillsSelectedCodex'));
+    if (item.kind !== 'skill' || typeof item.path !== 'string') throw localError(t('main.aiCommands.onlySkillsSelectedCodex'));
     return { prompt: `$${item.name}${tail ? ` ${tail}` : ''}`, skills: [{ name: item.name, path: item.path }] };
   }
   return { prompt: `/${item.name}${tail ? ` ${tail}` : ''}`, skills: [] };

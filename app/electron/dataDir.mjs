@@ -5,6 +5,7 @@
 import { chmodSync, cpSync, existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 // 데이터 폴더 이름. 예전 이름의 폴더가 남아 있어도 읽지 않고 그대로 둡니다(새 서버에서 새로 시작).
 export const DATA_DIR_NAME = 'ohabout';
@@ -125,7 +126,7 @@ export function prepareDataDir(appData, { oldName = OLD_DATA_DIR_NAME, newName =
     cpSync(old, temp, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
     const [from, to] = [listing(old), listing(temp)];
     for (const [key, size] of from) {
-      if (to.get(key) !== size) throw new Error(t('main.dataDir.copiedFileDoesntMatch', { key }));
+      if (to.get(key) !== size) throw localError(t('main.dataDir.copiedFileDoesntMatch', { key }));
     }
     chmodSync(temp, 0o700);
     markMoved(temp, old);

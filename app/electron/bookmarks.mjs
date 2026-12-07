@@ -4,6 +4,7 @@ import { goneRoom, unnamed } from '../core/roomTerms.mjs';
 import { svcNameField } from '../core/botName.mjs';
 import { previewFields } from '../core/l10n.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export class Bookmarks {
   // roomOf: 방 번호 → 메인이 기억하는 방 상태(종류 dm 이 있음, 모르면 null). 대체 이름의 "채널"/"다이렉트 메시지"(core/roomTerms.mjs)
@@ -15,13 +16,13 @@ export class Bookmarks {
 
   scope() {
     const session = this.session();
-    if (!session?.userId) throw new Error(t('main.app.signUse'));
+    if (!session?.userId) throw localError(t('main.app.signUse'));
     return JSON.stringify([session.serverUrl, session.userId]);
   }
 
   assertCurrent(scope, generation = this.generation) {
-    if (generation !== this.generation) throw new Error(t('main.bookmarks.statusChangedSoRequest'));
-    if (this.scope() !== scope) throw new Error(t('main.bookmarks.accountChangedSoRequest'));
+    if (generation !== this.generation) throw localError(t('main.bookmarks.statusChangedSoRequest'));
+    if (this.scope() !== scope) throw localError(t('main.bookmarks.accountChangedSoRequest'));
   }
 
   refs() {
@@ -53,7 +54,7 @@ export class Bookmarks {
       }
       this.assertCurrent(scope, generation);
       if (this.revisions.get(key) !== revision) return this.refs();
-      if (!message || message.deleted || message.locked) throw new Error(t('main.bookmarks.messagesWereDeletedCant'));
+      if (!message || message.deleted || message.locked) throw localError(t('main.bookmarks.messagesWereDeletedCant'));
       threadId = message.threadId || null;
     }
     const refs = this.refs().filter(r => r.roomId !== roomId || r.messageId !== messageId);

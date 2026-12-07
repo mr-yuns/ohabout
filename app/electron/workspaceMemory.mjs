@@ -20,6 +20,7 @@ import { git as gitDefault } from './taskWorktree.mjs';
 import { commonDir, worktreeGit } from './workspaceGit.mjs';
 import { fence } from './prompts.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const WORK_FILE = 'WORK.md';
 export const MEMORY_MAX = 32 * 1024; // 진입 파일·프롬프트에 넣는 작업 기억의 상한(글자)
@@ -220,7 +221,7 @@ export class WorkspaceMemory {
     const text = safeRead(ws.home, WORK_FILE);
     if (typeof text === 'string') return text;
     if (text === undefined) safeUnlink(ws.home, WORK_FILE, { link: true }); // 링크 자체만 지움(가리키는 곳은 그대로)
-    if (!safeWrite(ws.home, WORK_FILE, TEMPLATE).ok) throw new Error(t('main.workspaceMemory.couldntCreateWorkMemory'));
+    if (!safeWrite(ws.home, WORK_FILE, TEMPLATE).ok) throw localError(t('main.workspaceMemory.couldntCreateWorkMemory'));
     return TEMPLATE;
   }
 
@@ -306,10 +307,10 @@ export class WorkspaceMemory {
   // 공통 info/exclude: 레코드의 공통 git 폴더(열 때 원래 저장소에서 정함)에서 구해요. 작업 폴더 안의 git 에 묻지 않아요(S2).
   excludeAt(ws) {
     const common = commonDir(ws);
-    if (!common) throw new Error(t('main.workspace.couldntFindGitFolder'));
+    if (!common) throw localError(t('main.workspace.couldntFindGitFolder'));
     let st = null;
     try { st = lstatSync(join(common, 'info')); } catch { st = null; }
-    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new Error(t('main.workspaceMemory.repositorysInfoFolderIsnt'));
+    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw localError(t('main.workspaceMemory.repositorysInfoFolderIsnt'));
     if (!st) mkdirSync(join(common, 'info'), { mode: 0o755 });
     return { base: common, rel: 'info/exclude' };
   }
@@ -317,10 +318,10 @@ export class WorkspaceMemory {
   async setExclude(ws, names) {
     const at = this.excludeAt(ws);
     const before = safeRead(at.base, at.rel);
-    if (before === undefined) throw new Error(t('main.workspaceMemory.repositorysExcludeFileIsnt'));
+    if (before === undefined) throw localError(t('main.workspaceMemory.repositorysExcludeFileIsnt'));
     const known = [...(Array.isArray(ws.memory?.hidden) ? ws.memory.hidden : []), ...Object.values(ws.memory?.entries || {}).map((x) => (x?.path && ws.dir ? relIn(ws.dir, x.path) : '')).filter(Boolean)];
     const after = rewriteExclude(before || '', ws, names, known);
-    if (after !== (before || '') && !safeWrite(at.base, at.rel, after).ok) throw new Error(t('main.workspaceMemory.couldntWriteRepositorysExclude'));
+    if (after !== (before || '') && !safeWrite(at.base, at.rel, after).ok) throw localError(t('main.workspaceMemory.couldntWriteRepositorysExclude'));
   }
 
   // 한 플랫폼의 진입 파일이 ohabout 이 쓴 뒤 바뀌었으면 원본으로 합쳐요. 길이 맞지 않으면(링크) 읽지 않아요. → 새 memory
@@ -333,7 +334,7 @@ export class WorkspaceMemory {
     if (hash(text) === x.hash) return memory;
     const work = this.readWork(ws);
     const merged = mergeWork(work, memory.workHash, entryBody(text), { label: platformOf(ai)?.label || ai, at: new Date(this.now()).toISOString().slice(0, 16).replace('T', ' ') });
-    if (merged !== work && !safeWrite(ws.home, WORK_FILE, merged).ok) throw new Error(t('main.workspaceMemory.couldntWriteWorkMemory'));
+    if (merged !== work && !safeWrite(ws.home, WORK_FILE, merged).ok) throw localError(t('main.workspaceMemory.couldntWriteWorkMemory'));
     return { ...memory, workHash: hash(merged), entries: { ...memory.entries, [ai]: { ...x, hash: '' } } };
   }
 

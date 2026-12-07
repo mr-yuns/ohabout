@@ -5,6 +5,7 @@
 // - 빈 값('')은 "기본값": 플랫폼 설정을 따르고 아무 옵션도 넘기지 않습니다.
 import { ACP_PLATFORM_IDS, followLabel, isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 // 프로토타입이 없는 표('constructor' 같은 id 로 찾아도 함수가 나오지 않게)
 export const AI_KEYS = Object.assign(Object.create(null), {
@@ -150,28 +151,28 @@ export function sortModels(models = []) {
 /** 화면→메인으로 온 설정을 아는 키·모양만 남깁니다(임의 옵션을 넣을 수 없게). 값이 모델에 맞는지는 normalizeAiOptions 가 봅니다. */
 export function cleanAiOptions(ai, raw) {
   const keys = AI_KEYS[ai];
-  if (!keys) throw new Error(t('main.app.platformNameIsntValid'));
+  if (!keys) throw localError(t('main.app.platformNameIsntValid'));
   if (isAcpPlatform(ai)) return cleanAcpOptions(raw);
   const out = Object.fromEntries(keys.map((k) => [k, '']));
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const k of keys) {
     const v = raw[k];
     if (v === undefined || v === null || v === '') continue;
-    if (typeof v !== 'string') throw new Error(t('main.app.settingValueIsntValid'));
+    if (typeof v !== 'string') throw localError(t('main.app.settingValueIsntValid'));
     // 권한 모드 이름에는 대문자가 있습니다(acceptEdits). 값은 아래에서 아는 이름인지로 다시 봅니다.
-    if (!(k === 'model' ? NAME : k === 'permission' ? /^[A-Za-z]{1,32}$/ : WORD).test(v)) throw new Error(t('main.app.settingValueIsntValid'));
+    if (!(k === 'model' ? NAME : k === 'permission' ? /^[A-Za-z]{1,32}$/ : WORD).test(v)) throw localError(t('main.app.settingValueIsntValid'));
     out[k] = v;
   }
   if (ai === 'claude') {
-    if (out.effort && !CLAUDE_EFFORTS.includes(out.effort)) throw new Error(t('main.aiOptions.reasoningEffortValueIsnt'));
-    if (out.speed && out.speed !== 'fast') throw new Error(t('main.aiOptions.speedValueIsntValid'));
-    if (out.thinking && out.thinking !== 'off') throw new Error(t('main.aiOptions.thinkingValueIsntValid'));
-    if (out.permission && !Object.hasOwn(CLAUDE_PERMISSION(), out.permission)) throw new Error(t('main.aiOptions.permissionModeValueIsnt'));
+    if (out.effort && !CLAUDE_EFFORTS.includes(out.effort)) throw localError(t('main.aiOptions.reasoningEffortValueIsnt'));
+    if (out.speed && out.speed !== 'fast') throw localError(t('main.aiOptions.speedValueIsntValid'));
+    if (out.thinking && out.thinking !== 'off') throw localError(t('main.aiOptions.thinkingValueIsntValid'));
+    if (out.permission && !Object.hasOwn(CLAUDE_PERMISSION(), out.permission)) throw localError(t('main.aiOptions.permissionModeValueIsnt'));
   } else {
-    if (out.approval && !Object.hasOwn(CODEX_APPROVAL(), out.approval)) throw new Error(t('main.aiOptions.approvalModeValueIsnt'));
-    if (out.collab && out.collab !== 'plan') throw new Error(t('main.aiOptions.planModeValueIsnt'));
-    if (out.summary && !CODEX_SUMMARY[out.summary]) throw new Error(t('main.aiOptions.reasoningSummaryValueIsnt'));
-    if (out.verbosity && !CODEX_VERBOSITY[out.verbosity]) throw new Error(t('main.aiOptions.answerLengthValueIsnt'));
+    if (out.approval && !Object.hasOwn(CODEX_APPROVAL(), out.approval)) throw localError(t('main.aiOptions.approvalModeValueIsnt'));
+    if (out.collab && out.collab !== 'plan') throw localError(t('main.aiOptions.planModeValueIsnt'));
+    if (out.summary && !CODEX_SUMMARY[out.summary]) throw localError(t('main.aiOptions.reasoningSummaryValueIsnt'));
+    if (out.verbosity && !CODEX_VERBOSITY[out.verbosity]) throw localError(t('main.aiOptions.answerLengthValueIsnt'));
   }
   return out;
 }
@@ -181,19 +182,19 @@ function cleanAcpOptions(raw) {
   const out = { model: '', approval: '', config: {} };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   if (raw.model !== undefined && raw.model !== null && raw.model !== '') {
-    if (typeof raw.model !== 'string' || !ACP_VALUE.test(raw.model)) throw new Error(t('main.app.settingValueIsntValid'));
+    if (typeof raw.model !== 'string' || !ACP_VALUE.test(raw.model)) throw localError(t('main.app.settingValueIsntValid'));
     out.model = raw.model;
   }
   if (raw.approval !== undefined && raw.approval !== null && raw.approval !== '') {
-    if (typeof raw.approval !== 'string' || !Object.hasOwn(ACP_APPROVAL(), raw.approval)) throw new Error(t('main.aiOptions.approvalModeValueIsnt'));
+    if (typeof raw.approval !== 'string' || !Object.hasOwn(ACP_APPROVAL(), raw.approval)) throw localError(t('main.aiOptions.approvalModeValueIsnt'));
     out.approval = raw.approval;
   }
   if (raw.config !== undefined && raw.config !== null) {
-    if (typeof raw.config !== 'object' || Array.isArray(raw.config)) throw new Error(t('main.app.settingValueIsntValid'));
+    if (typeof raw.config !== 'object' || Array.isArray(raw.config)) throw localError(t('main.app.settingValueIsntValid'));
     const entries = Object.entries(raw.config).filter(([, v]) => v !== '' && v !== null && v !== undefined);
-    if (entries.length > ACP_CONFIG_MAX) throw new Error(t('main.app.settingValueIsntValid'));
+    if (entries.length > ACP_CONFIG_MAX) throw localError(t('main.app.settingValueIsntValid'));
     for (const [id, v] of entries) {
-      if (!ACP_ID.test(id) || typeof v !== 'string' || !ACP_VALUE.test(v) || id === '__proto__') throw new Error(t('main.app.settingValueIsntValid'));
+      if (!ACP_ID.test(id) || typeof v !== 'string' || !ACP_VALUE.test(v) || id === '__proto__') throw localError(t('main.app.settingValueIsntValid'));
       out.config[id] = v;
     }
   }

@@ -19,6 +19,7 @@ import { t as tr } from '../core/i18n/index.mjs';
 const bad = (message) => {
   const e = new Error(message);
   e.code = 'bad_input';
+  e.local = true; // 우리가 쓴 안내(화면에 그대로 보여 줘도 되는 글)
   return e;
 };
 

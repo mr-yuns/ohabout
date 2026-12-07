@@ -11,6 +11,7 @@ import { MODE_KEY, WIDE_MODE, claudeMode } from './aiOptions.mjs';
 import { RISKY } from './ai/acpKo.mjs';
 import { riskyChoice } from './ai/acpOptions.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 /** 그 플랫폼의 "매번 묻기"(이 차례만 쓰는 승인 방식 값). */
 export const ASK_MODE = Object.freeze({ claude: 'default', codex: 'read-only', ...Object.fromEntries(ACP_PLATFORM_IDS.map((id) => [id, ''])) });
@@ -57,7 +58,7 @@ export function acpWidePredict(src, config = {}) {
 /** [매번 묻기로 실행]: 이 차례만 쓰는 승인 방식 묶음(원래 묶음은 바꾸지 않음). calm: ACP 에이전트 설정의 묻지 않는 값을 이 차례만 끔. */
 export function askTurnOptions(ai, opts = {}) {
   const key = MODE_KEY[ai];
-  if (!key || !Object.hasOwn(ASK_MODE, ai)) throw Object.assign(new Error(t('main.flowGate.platformCantRunAsk')), { friendly: true, code: 'ask_unsupported' });
+  if (!key || !Object.hasOwn(ASK_MODE, ai)) throw Object.assign(localError(t('main.flowGate.platformCantRunAsk')), { friendly: true, code: 'ask_unsupported' });
   const out = { ...opts, [key]: ASK_MODE[ai] };
   if (Object.hasOwn(out, 'collab')) out.collab = '';
   if (ACP_PLATFORM_IDS.includes(ai)) {
