@@ -5,5 +5,5 @@ export default {
   signupSubject: '[ohabout] Sign-up verification code {code}',
   signupBody: "Your ohabout sign-up verification code is {code}.\nEnter this code on the app's sign-up screen. It works for 10 minutes.\n\nIf you didn't request this, ignore this email.",
   resetDoneSubject: '[ohabout] Your password was reset',
-  resetDoneBody: "A new password was set in ohabout, and your previous devices were signed out. If you didn't request this, let your ohabout admin know.",
+  resetDoneBody: "A new password was set in ohabout, and your previous devices were signed out. If you didn't request this, let your server admin know.",
 };

@@ -208,3 +208,28 @@ test('등록 때 앱 언어(lang)를 보내고, 언어가 바뀌면 같은 토�
     await flow.stop();
   } finally { setLocale('ko'); }
 });
+
+test('올리는 동안 언어가 바뀌면(첫 등록 중이거나 en→ko→en) 마지막 언어로 한 번 더 올립니다', async () => {
+  setLocale('ko');
+  try {
+    const plugin = fakePlugin({ receive: 'granted' });
+    const flow = new PushFlow({ plugin, platform: 'ios', enabled: true });
+    const sent = [];
+    const release = [];
+    await flow.start((m, p, b) => { if (m !== 'POST') return Promise.resolve({ ok: true }); sent.push(b?.lang); return new Promise((r) => release.push(() => r({ ok: true }))); });
+    await wait();
+    assert.deepEqual(sent, ['ko'], '첫 등록이 올라가는 중');
+    setLocale('en'); // 등록이 끝나기 전(registered 아님)
+    setLocale('ko');
+    setLocale('en');
+    await wait();
+    assert.deepEqual(sent, ['ko']);
+    release.shift()();
+    await wait();
+    assert.deepEqual(sent, ['ko', 'en'], '끝난 뒤 마지막 언어로 한 번 더');
+    release.shift()();
+    await wait();
+    assert.equal(sent.length, 2);
+    await flow.stop();
+  } finally { setLocale('ko'); }
+});

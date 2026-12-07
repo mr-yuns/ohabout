@@ -45,7 +45,7 @@ test('갈 곳: 확인 대기 → 서비스 봇 칸 + 승인 시트, 뺌·만료 
   const server = read('../../server/src/server.js');
   const dict = read('../../server/src/i18n/ko/push.mjs');
   for (const k of SVC_PUSH_KINDS) {
-    assert.match(server, new RegExp(`const PUSH_KINDS = \\[[^\\]]*'${k}'`), k);
+    assert.match(server, /const PUSH_KINDS = Object\.keys\(koPush\)/); // 종류는 한국어 push 사전의 키에서 와요
     assert.match(dict, new RegExp(`  ${k}: `), k);
   }
 });

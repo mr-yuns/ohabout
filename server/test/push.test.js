@@ -217,7 +217,7 @@ test('알림 종류별 발송: 다이렉트 메시지·멘션·질문·초대는
     const current = pushRows(t.db).find((entry) => entry.user_id === P.b.id);
     const sid = t.db.prepare('SELECT sid FROM sessions WHERE token = ?').get(current.session_key).sid;
     assert.match(sid, /^[0-9a-f]{24}$/);
-    assert.deepEqual(f.sent[0], { platform: 'ios', token: IOS('a'), title: '결제 개선', body: '가온님이 메시지를 보냈어요', badge: 2,
+    assert.deepEqual(f.sent[0], { platform: 'ios', token: IOS('a'), title: '결제 개선', body: '가온님이 메시지를 보냈어요', hiddenBody: '새 알림이 있어요.', badge: 2,
       data: { kind: 'chat', roomId: r, messageId: m1.id, recipientId: P.b.id, notificationSession: sid }, threadId: `room-${r}` });
     f.sent.length = 0;
     // 멘션: 중요한 알림이라 다온(기본 범위)에게도 감. 멘션받은 사람에게는 chat 을 따로 보내지 않음

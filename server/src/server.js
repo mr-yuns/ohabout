@@ -28,7 +28,9 @@ import { pollDeadline, pollIsClosed } from './poll.mjs';
 import { createGames } from './games.js';
 import { createI18n } from './i18n/index.mjs';
 import { requestLocale } from './requestLocale.mjs';
-import { isLocale } from './i18n/packs.mjs';
+import { LOCALES } from './i18n/packs.mjs';
+import { matchLocale } from './i18n/locale.mjs';
+import koPush from './i18n/ko/push.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
 import { invitePage, invitePageHeaders } from './invitePage.mjs';
@@ -40,7 +42,6 @@ import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
 import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
-import { josa } from './roomTerms.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
 import { lockSvcSecretKey, openSvcSecretKey, rotateSvcSecretKey } from './svcSeal.js';
@@ -169,14 +170,14 @@ const MY_TURN_DAYS = 30; // "내 차례"에 모으는 질문의 기간(판정 �
 // 사용자에게 보이는 오류 문구는 사전(errors.*)에서 요청의 언어로 만들어요. err.message 는 로그를 위해 늘 한국어예요.
 const ERROR_KEY = /^errors\.\w+$/;
 const i18nByLocale = new Map();
-function errorI18n(locale) {
+function i18nFor(locale) {
   const loc = locale || 'ko';
   let i = i18nByLocale.get(loc);
   if (!i) i18nByLocale.set(loc, (i = createI18n(loc)));
   return i;
 }
 function errorText(locale, key, params) {
-  return errorI18n(locale).t(key, params);
+  return i18nFor(locale).t(key, params);
 }
 class HttpError extends Error {
   // keyOrText: 사전 키('errors.…') 면 문구는 사전에서 요청의 언어로 만들고(params 는 그 문구의 자리 값), 아니면 글자 그대로 보내요.
@@ -366,11 +367,13 @@ const MEMO_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const MEMO_SEALED_MAX = 64 * 1024;
 const MEMO_COUNT_MAX = 1000;
 // 알림 종류마다 본문 문구(폰 알림)는 사전(push.*)에서 받는 사람의 언어로 만들어요. 시험: test/personalBot.test.js
-const PUSH_KINDS = ['chat', 'mention', 'reply', 'thread', 'question', 'decision_request', 'answer', 'decision', 'due', 'turn', 'game_turn', 'flow_start', 'bot_handoff', 'assign', 'returned', 'invited', 'space_added', 'joined', 'pending', 'org_pending', 'feedback', 'svc_bot_removed', 'svc_needs_owner', 'svc_ext_ask', 'svc_identity_moved', 'svc_run_expired'];
+// 종류 목록은 한국어 사전(push.*)의 키에서 와요(종류가 아닌 문구 키는 뺌).
+const PUSH_NON_KINDS = new Set(['fallback', 'hidden', 'botOf', 'botNameless']);
+const PUSH_KINDS = Object.keys(koPush).filter((k) => !PUSH_NON_KINDS.has(k));
 // d 는 알림 자료(보낸 사람 from·봇이면 fromBot·서비스 봇이면 fromSvc). 게임 이름(gameName)은 종류로 찾은 한국어 이름이고, 다른 언어는 사전이 종류(gameType)로 찾아요.
 function pushText(locale, kind, d) {
   const key = `push.${PUSH_KINDS.includes(kind) ? kind : 'fallback'}`;
-  return errorI18n(locale).t(key, kind === 'game_turn' ? { ...d, gameName: gameName(d.gameType) } : d);
+  return i18nFor(locale).t(key, kind === 'game_turn' ? { ...d, gameName: gameName(d.gameType) } : d);
 }
 export const PUSH_TEXT = Object.fromEntries(PUSH_KINDS.map((kind) => [kind, (d) => pushText('ko', kind, d)]));
 
@@ -1976,16 +1979,20 @@ export function createRoomServer({
     if (!bot) return { from: name };
     if (svcName) return { from: svcName, fromBot: true, fromSvc: true };
     const alias = userId ? q.personalBot.get(userId)?.alias : '';
-    return { from: alias || `${name}님의 봇`, fromBot: true };
+    // 별칭이 없으면 from 은 예전 그대로(옛 앱이 읽음), botOwner 는 폰 알림이 받는 사람의 언어로 봇 이름을 만들 때 써요.
+    return { from: alias || `${name}님의 봇`, fromBot: true, ...(alias ? {} : { botOwner: name || '' }) };
   }
   function pushContent(userId, kind, data, room, lang = 'ko') {
-    const title = room ? (isDm(room) ? String(data.from || dmOf(room, userId).name) : room.title) : (data.spaceName || 'ohabout');
-    const body = pushText(lang, kind, data);
+    // 별칭 없는 사람의 봇은 보낸 사람 이름을 받는 사람의 언어로 만들어요(botOwner 가 없으면 from 그대로).
+    const sender = data.fromBot && !data.fromSvc && 'botOwner' in data ? i18nFor(lang).t(data.botOwner ? 'push.botOf' : 'push.botNameless', { name: data.botOwner }) : data.from;
+    const shown = sender === data.from ? data : { ...data, from: sender };
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId).name) : room.title) : (data.spaceName || 'ohabout');
+    const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
       // 서비스 봇 알림: 폰이 누르면 그 봇 자세히·승인 시트로 가요(mobile/src/ui/pushRoute.js)
       ...(Number.isSafeInteger(data.botId) ? { botId: data.botId } : {}), ...(Number.isSafeInteger(data.runId) ? { runId: data.runId } : {}) };
-    return { title, body, badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : '' };
+    return { title, body, hiddenBody: i18nFor(lang).t('push.hidden'), badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : '' };
   }
   // 알림을 보낼지 정해 보냅니다. 트랜잭션 안에서 불리면 커밋한 뒤에(되돌린 변경을 알리지 않게), 요청 처리가 끝난 다음 차례에 합니다.
   function queuePush(userId, kind, data) {
@@ -5762,9 +5769,9 @@ export function createRoomServer({
       const t = now();
       const cur = q.pushBySession.get(user.s_key);
       const previewVersion = b.previewVersion === 1 ? 1 : 0;
-      // 알림 문구의 언어: 등록된 언어 팩의 코드만 받아요. 없으면 한국어(옛 폰은 보내지 않음).
-      if (b.lang != null && !isLocale(b.lang)) throw new HttpError(400, 'bad_push_lang', 'errors.bad_push_lang');
-      const lang = b.lang ?? null;
+      // 알림 문구의 언어: 언어 태그 모양이면 받아 등록된 팩 중 가장 맞는 것을 저장하고(없으면 en), 모양이 틀린 값만 거절해요. 없으면 한국어(옛 폰은 보내지 않음).
+      if (b.lang != null && !(typeof b.lang === 'string' && b.lang.length <= 35 && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(b.lang))) throw new HttpError(400, 'bad_push_lang', 'errors.bad_push_lang');
+      const lang = b.lang == null ? null : matchLocale(b.lang, LOCALES) || 'en';
       if (cur && cur.token === token && cur.platform === b.platform && cur.preview_version === previewVersion && (cur.lang ?? null) === lang) q.touchPush.run(t, cur.id);
       else tx(() => { q.dropPushFor.run(token, user.s_key); q.insertPush.run(user.id, user.s_key, b.platform, token, t, t, previewVersion, lang); });
       return { ok: true, push: { ios: !!push?.ios, android: !!push?.android } };

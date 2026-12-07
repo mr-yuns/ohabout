@@ -14,6 +14,11 @@ const botOf = (p) => p.botName || '서비스 봇';
 
 export default {
   fallback: '새 알림이 있어요',
+  // iOS 알림 확장이 실행되지 못할 때 OS 가 그대로 보여 주는 문구(대화·보낸 사람 이름을 넣지 않아요)
+  hidden: '새 알림이 있어요.',
+  // 별칭 없는 사람의 봇 이름(서버가 보낸 사람 name 을 botOwner 로 실어 줘요)
+  botOf: '{name}님의 봇',
+  botNameless: '알 수 없음님의 봇',
   chat: (p) => `${subject(p)} 메시지를 보냈어요`,
   mention: (p) => `${subject(p)} 나를 멘션했어요`,
   reply: (p) => `${subject(p)} 내 메시지에 답장했어요`,

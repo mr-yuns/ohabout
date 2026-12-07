@@ -67,26 +67,46 @@ async function inviteRoom(t, owner, members, title) {
   return id;
 }
 
-test('기기 등록의 lang: 등록된 언어 코드만 받고(아니면 400), 없으면 비워 두고(한국어), 다시 등록하면 바뀐 언어로 고침', async () => {
+test('기기 등록의 lang: 언어 태그 모양이면 받아 가장 맞는 팩(없으면 en)을 저장, 모양이 틀린 값만 400, 없으면 비워 두고(한국어), 다시 등록하면 고침', async () => {
   const f = fakePush();
   const t = await setup([['a', '가온'], ['b', '나래']], { push: f.senders });
   try {
-    const bad = await phoneWith(t, 'b', 'ios', IOS('a'), 'xx');
-    assert.equal(bad.res.status, 400);
-    assert.equal(bad.res.error.code, 'bad_push_lang');
-    assert.equal((await phoneWith(t, 'b', 'ios', IOS('a'), 'EN')).res.status, 400, '대소문자까지 같은 코드만');
-    assert.equal((await phoneWith(t, 'b', 'ios', IOS('a'), 7)).res.status, 400);
+    for (const bad of [7, 'x', 'not a tag', '한국어', 'en-', 'a'.repeat(36), '__proto__', {}]) {
+      const r = await phoneWith(t, 'b', 'ios', IOS('a'), bad);
+      assert.equal(r.res.status, 400, JSON.stringify(bad));
+      assert.equal(r.res.error.code, 'bad_push_lang');
+    }
     assert.deepEqual(pushLang(t.db), []);
-    // 한국어 안내(기본 언어)와 영어 안내 모두 같은 오류 코드
-    const en = await t.raw('POST', '/api/me/push', { platform: 'ios', token: IOS('a'), lang: 'xx' }, bad.session);
-    assert.equal(en.error.code, 'bad_push_lang');
     const legacy = await phoneWith(t, 'b', 'ios', IOS('a'));
     assert.equal(legacy.res.status, 200);
-    assert.deepEqual(pushLang(t.db), [{ token: IOS('a'), lang: null }]);
-    assert.equal((await t.raw('POST', '/api/me/push', { platform: 'ios', token: IOS('a'), lang: 'en' }, legacy.session)).status, 200);
-    assert.deepEqual(pushLang(t.db), [{ token: IOS('a'), lang: 'en' }], '같은 토큰도 언어가 바뀌면 고침');
-    assert.equal((await t.raw('POST', '/api/me/push', { platform: 'ios', token: IOS('a'), lang: 'ko' }, legacy.session)).status, 200);
-    assert.deepEqual(pushLang(t.db), [{ token: IOS('a'), lang: 'ko' }]);
+    assert.deepEqual(pushLang(t.db), [{ token: IOS('a'), lang: null }], '없으면 NULL(한국어)');
+    const set = async (lang) => { assert.equal((await t.raw('POST', '/api/me/push', { platform: 'ios', token: IOS('a'), lang }, legacy.session)).status, 200); return pushLang(t.db); };
+    assert.deepEqual(await set('en'), [{ token: IOS('a'), lang: 'en' }], '같은 토큰도 언어가 바뀌면 고침');
+    assert.deepEqual(await set('ko'), [{ token: IOS('a'), lang: 'ko' }]);
+    assert.deepEqual(await set('ja'), [{ token: IOS('a'), lang: 'en' }], '모르는 언어는 en');
+    assert.deepEqual(await set('ko-KR'), [{ token: IOS('a'), lang: 'ko' }], '지역이 붙은 코드는 맞는 팩');
+    assert.deepEqual(await set('EN'), [{ token: IOS('a'), lang: 'en' }]);
+  } finally { await t.stop(); }
+});
+
+test('별칭 없는 봇이 보낸 알림: 보낸 사람 이름이 받는 사람의 언어로(en "가온\'s bot", ko 는 예전 그대로)', async () => {
+  const f = fakePush();
+  const t = await setup([['a', '가온'], ['b', '나래']], { push: f.senders });
+  try {
+    await phoneWith(t, 'b', 'ios', IOS('b'), 'en');
+    await phoneWith(t, 'b', 'android', ANDROID('b'));
+    const r = (await t.call('POST', '/api/rooms', { title: '봇 시험', visibility: 'private', ai: 'claude', invite: [{ userId: t.P.b.id }] }, t.P.a.token)).room.id;
+    await t.call.syncAll();
+    f.sent.length = 0;
+    const sent = await t.call('POST', `/api/rooms/${r}/messages`, { kind: 'chat', asAi: true, body: '@나래 님 봇이 보낸 글', mentions: [t.P.b.id] }, t.P.a.token);
+    assert.equal(sent.status, 200, JSON.stringify(sent.error));
+    await until(() => f.sent.some((m) => m.data.kind === 'mention' && m.token === IOS('b')) && f.sent.some((m) => m.data.kind === 'mention' && m.token === ANDROID('b')));
+    const en = f.sent.find((m) => m.token === IOS('b') && m.data.kind === 'mention');
+    const ko = f.sent.find((m) => m.token === ANDROID('b') && m.data.kind === 'mention');
+    assert.equal(en.body, "가온's bot mentioned you");
+    assert.equal(ko.body, '가온님의 봇이 나를 멘션했어요');
+    assert.equal(en.hiddenBody, 'You have a new notification.');
+    assert.equal(ko.hiddenBody, '새 알림이 있어요.');
   } finally { await t.stop(); }
 });
 
@@ -113,6 +133,15 @@ test('발송은 기기의 언어로: en 기기는 영어, lang 이 없는 옛 �
   } finally { await t.stop(); }
 });
 
+test('PUSH_KINDS 는 ko·en 사전의 종류 키와 같다(종류가 아닌 문구 키 제외)', async () => {
+  const { default: koPush } = await import('../src/i18n/ko/push.mjs');
+  const { default: enPush } = await import('../src/i18n/en/push.mjs');
+  const rest = ['fallback', 'hidden', 'botOf', 'botNameless'];
+  const kinds = Object.keys(koPush).filter((k) => !rest.includes(k)).sort();
+  assert.deepEqual(Object.keys(PUSH_TEXT).sort(), kinds);
+  assert.deepEqual(Object.keys(enPush).filter((k) => !rest.includes(k)).sort(), kinds);
+});
+
 test('push 사전: ko 는 예전 PUSH_TEXT 문구 그대로, en 은 모든 종류가 한글 없이 문장으로', () => {
   assert.equal(PUSH_TEXT.chat({ from: '가온' }), '가온님이 메시지를 보냈어요');
   assert.equal(PUSH_TEXT.chat({ from: '봇방', fromBot: true, fromSvc: true }), '서비스 봇 ‘봇방’이 메시지를 보냈어요');
@@ -128,8 +157,9 @@ test('push 사전: ko 는 예전 PUSH_TEXT 문구 그대로, en 은 모든 종�
     assert.ok(text.length > 5 && !text.startsWith('push.'), kind);
   }
   assert.equal(en.t('push.chat', { from: 'Dana' }), 'Dana sent a message');
-  assert.equal(en.t('push.chat', { from: 'CI', fromBot: true, fromSvc: true }), 'Service bot "CI" sent a message');
-  assert.equal(en.t('push.svc_ext_ask', { botName: 'CI', reason: 'batch', count: 1 }), '1 more request for service bot "CI" need your confirmation');
+  assert.equal(en.t('push.chat', { from: 'CI', fromBot: true, fromSvc: true }), 'Service bot “CI” sent a message');
+  assert.equal(en.t('push.svc_ext_ask', { botName: 'CI', reason: 'batch', count: 1 }), '1 more request for service bot “CI” needs your confirmation');
+  assert.equal(en.t('push.svc_ext_ask', { botName: 'CI', reason: 'batch', count: 3 }), '3 more requests for service bot “CI” need your confirmation');
   assert.equal(en.t('push.fallback'), 'You have a new notification');
   assert.equal(createI18n('ko').t('push.fallback'), '새 알림이 있어요');
 });

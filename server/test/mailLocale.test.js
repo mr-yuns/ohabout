@@ -77,6 +77,16 @@ test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 
   await tick();
   const resetMail = sent.at(-1);
   assert.equal(resetMail.subject, '[ohabout] Your password was reset');
-  assert.equal(resetMail.text, "A new password was set in ohabout, and your previous devices were signed out. If you didn't request this, let your ohabout admin know.");
+  assert.equal(resetMail.text, "A new password was set in ohabout, and your previous devices were signed out. If you didn't request this, let your server admin know.");
+  // 재설정 완료(머리 없음): 예전 한국어 그대로
+  advance(2 * 60e3);
+  assert.equal((await raw('POST', '/api/password/recovery/start', { email })).status, 200);
+  await tick();
+  const koCode2 = /(\d{8})$/.exec(sent.at(-1).subject)[1];
+  const keys2 = (await e2ee.passwordBundle('third-recovery-test-fixture', { N: TEST_KDF_N })).upload;
+  assert.equal((await raw('POST', '/api/password/recovery/finish', { email, code: koCode2, ...keys2, client: 'mobile' })).status, 200);
+  await tick();
+  assert.equal(sent.at(-1).subject, '[ohabout] 비밀번호를 재설정했어요');
+  assert.equal(sent.at(-1).text, 'ohabout에서 새 비밀번호를 등록했으며 이전 기기의 로그인을 끝냈어요. 본인이 요청하지 않았다면 ohabout 운영자에게 알려 주세요.');
   assert.doesNotMatch(`${enMail.subject}${enMail.text}${resetMail.subject}${resetMail.text}`, /[가-힣]/);
 });

@@ -58,7 +58,7 @@ export class PushFlow {
     this.state = this.enabled ? 'waiting' : 'off';
     this.permission = this.enabled ? '' : 'unsupported'; // prompt(아직 묻지 않음) · granted · denied · unsupported(이 기기·빌드는 알림을 쓰지 않음) · ''(아직 모름)
     this.watchers = new Set();
-    if (this.enabled) onLocaleChange(() => { this.#languageChanged(); });
+    this.offLocale = null;
   }
 
   #set(state, detail = '') {
@@ -109,6 +109,8 @@ export class PushFlow {
     this.sentPreview = previewVersion;
     this.sentLang = lang;
     this.#set('registered');
+    // 올리는 동안 앱 언어가 또 바뀌었으면 마지막 언어로 한 번 더 올려요(서버에는 늘 지금 언어가 남게).
+    if (getLocale() !== lang) await this.#upload().catch(() => {});
   }
 
   /**
@@ -123,10 +125,11 @@ export class PushFlow {
   }
 
   // 앱 언어가 바뀌면 등록을 다시 올려요(서버가 이 기기의 알림 문구 언어를 바꿈).
+  // 첫 등록이 아직 올라가는 중이면(registered 전) 그 업로드가 끝난 뒤 #upload 가 바뀐 언어를 한 번 더 올려요.
+  // 서버가 거절해도(옛 서버 등) 이미 등록된 기기와 상태는 그대로 두고 예전 언어로 계속 받아요.
   async #languageChanged() {
     if (!this.registered || !this.api || !this.token || getLocale() === this.sentLang) return;
-    const api = this.api;
-    await this.#upload().catch((e) => { if (api === this.api) this.#set('failed', e?.message || ''); });
+    await this.#upload().catch(() => {});
   }
 
   /**
@@ -136,6 +139,7 @@ export class PushFlow {
   async start(api) {
     this.api = api;
     this.registered = false;
+    if (this.enabled && !this.offLocale) this.offLocale = onLocaleChange(() => { this.#languageChanged(); });
     if (!this.enabled) { this.permission = 'unsupported'; return this.#set('off'); }
     await this.listen();
     if (api !== this.api) return;
@@ -173,6 +177,8 @@ export class PushFlow {
     const was = this.registered || pending.length > 0;
     this.api = null;
     this.registered = false;
+    this.offLocale?.();
+    this.offLocale = null;
     if (api && was) {
       await Promise.allSettled(pending);
       try { await api('DELETE', '/api/me/push'); } catch { /* 세션이 끝나면 서버가 함께 지웁니다. */ }
