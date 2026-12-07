@@ -11,6 +11,7 @@
 import { clean, hookError, link, rawCard } from './events.mjs';
 
 export const GH_GROUPS = [
+  // hangul-ok-start: 한국어 원본 이름표(데이터): 화면은 src/lib/svcText.js 가 bots.* 사전으로 그리고 ko 값이 같은지 시험이 봐요
   { id: 'new', label: '새 이슈·PR', events: ['issue.opened', 'pr.opened', 'pr.ready'] },
   { id: 'state', label: '상태·담당', events: ['issue.closed', 'pr.closed', 'issue.assigned'] },
   { id: 'push', label: 'push·태그·릴리스', events: ['push', 'tag', 'release'] },
@@ -24,6 +25,7 @@ export const GH_GROUPS = [
   { id: 'merged', label: '병합', events: ['pr.merged'] },
   { id: 'deploy', label: '배포', events: ['deploy.started', 'deploy.succeeded', 'deploy.failed'] },
   { id: 'security', label: '보안 알림', events: ['security.alert'] },
+  // hangul-ok-end
 ];
 export const GH_GROUP_IDS = GH_GROUPS.map((g) => g.id);
 const GROUP_OF = Object.fromEntries(GH_GROUPS.flatMap((g) => g.events.map((e) => [e, g.id])));
@@ -46,13 +48,15 @@ export const GH_PERMISSIONS = {
 export const GH_SUBSCRIBE = ['issues', 'issue_comment', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'create', 'release',
   'check_suite', 'workflow_run', 'status', 'deployment', 'deployment_status', 'dependabot_alert', 'code_scanning_alert', 'secret_scanning_alert'];
 /** 화면에 보일 권한 칩(목업 41) */
-export const GH_PERMISSION_CHIPS = ['Metadata 읽기', 'Issues 읽기·쓰기', 'Pull requests 읽기·쓰기', 'Checks·Actions 읽기', 'Deployments 읽기', '보안 알림 읽기'];
+export const GH_PERMISSION_CHIPS = ['Metadata 읽기', 'Issues 읽기·쓰기', 'Pull requests 읽기·쓰기', 'Checks·Actions 읽기', 'Deployments 읽기', '보안 알림 읽기']; // hangul-ok: 한국어 원본 이름표(데이터): 화면은 src/lib/svcText.js 가 bots.* 사전으로 그리고 ko 값이 같은지 시험이 봐요
 
 export const GH_EVENT_LABEL = {
+  // hangul-ok-start: 한국어 원본 이벤트 이름(데이터): 카드는 hooks.* 사전으로 그리고(hookCards 시험이 견줌) 에이전트 자료에도 써요
   'issue.opened': '새 이슈', 'pr.opened': '새 PR', 'pr.ready': 'PR 리뷰 준비', 'issue.closed': '이슈 닫힘', 'pr.closed': 'PR 닫힘', 'issue.assigned': '담당 지정',
   push: 'push', tag: '태그', release: '릴리스', comment: '답글', 'review.approved': '리뷰 승인', 'review.changes_requested': '변경 요청', 'review.commented': '리뷰 의견',
   'pr.review_requested': '리뷰 요청', 'label.added': '라벨', 'ci.failed': 'CI 실패', 'ci.passed': 'CI 성공', 'workflow.completed': '작업 흐름 끝',
   'pr.conflict': '병합 충돌', 'pr.merged': '병합', 'deploy.started': '배포 시작', 'deploy.succeeded': '배포 성공', 'deploy.failed': '배포 실패', 'security.alert': '보안 알림',
+  // hangul-ok-end
 };
 
 const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
@@ -123,7 +127,7 @@ export function ghClassify(name, b) {
     case 'push': {
       const ref = str(b.ref);
       if (b.deleted) return null;
-      if (ref.startsWith('refs/tags/')) return of('tag', { tag: clean(ref.slice(10), 100), thread: `github:${repo}@tag`, label: `${repo} 태그 ${clean(ref.slice(10), 60)}`, lk: 'tag', tail: clean(ref.slice(10), 60), url: link(b.compare) });
+      if (ref.startsWith('refs/tags/')) return of('tag', { tag: clean(ref.slice(10), 100), thread: `github:${repo}@tag`, label: `${repo} 태그 ${clean(ref.slice(10), 60)}`, lk: 'tag', tail: clean(ref.slice(10), 60), url: link(b.compare) }); // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
       if (!ref.startsWith('refs/heads/')) return null;
       const branch = ref.slice(11);
       const commits = Array.isArray(b.commits) ? b.commits.slice(-20) : [];
@@ -133,7 +137,7 @@ export function ghClassify(name, b) {
       });
     }
     case 'release':
-      return b.action === 'published' ? of('release', { tag: clean(b.release?.tag_name, 100), title: clean(b.release?.name || b.release?.tag_name, 200), url: link(b.release?.html_url), thread: `github:${repo}@release`, label: `${repo} 릴리스 ${clean(b.release?.tag_name, 60)}`, lk: 'release', tail: clean(b.release?.tag_name, 60), text: body(b.release?.body) }) : null;
+      return b.action === 'published' ? of('release', { tag: clean(b.release?.tag_name, 100), title: clean(b.release?.name || b.release?.tag_name, 200), url: link(b.release?.html_url), thread: `github:${repo}@release`, label: `${repo} 릴리스 ${clean(b.release?.tag_name, 60)}`, lk: 'release', tail: clean(b.release?.tag_name, 60), text: body(b.release?.body) }) : null; // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
     case 'check_suite': {
       if (b.action !== 'completed') return null;
       const s = b.check_suite || {};
@@ -159,13 +163,13 @@ export function ghClassify(name, b) {
       });
     }
     case 'deployment':
-      return b.action === 'created' ? of('deploy.started', { environment: clean(b.deployment?.environment, 60), branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${clean(b.deployment?.environment, 60)}`, label: `${repo} 배포 ${clean(b.deployment?.environment, 60)}`, lk: 'deploy', tail: clean(b.deployment?.environment, 60), url: link(b.deployment?.url ? '' : '') }) : null;
+      return b.action === 'created' ? of('deploy.started', { environment: clean(b.deployment?.environment, 60), branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${clean(b.deployment?.environment, 60)}`, label: `${repo} 배포 ${clean(b.deployment?.environment, 60)}`, lk: 'deploy', tail: clean(b.deployment?.environment, 60), url: link(b.deployment?.url ? '' : '') }) : null; // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
     case 'deployment_status': {
       const st = str(b.deployment_status?.state);
       const event = st === 'success' ? 'deploy.succeeded' : ['failure', 'error'].includes(st) ? 'deploy.failed' : '';
       if (!event) return null;
       const env = clean(b.deployment_status?.environment || b.deployment?.environment, 60);
-      return of(event, { environment: env, branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployment_status?.target_url) });
+      return of(event, { environment: env, branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployment_status?.target_url) }); // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
     }
     case 'dependabot_alert':
     case 'code_scanning_alert':
@@ -174,7 +178,7 @@ export function ghClassify(name, b) {
       const kind = name === 'dependabot_alert' ? 'dependency' : name === 'code_scanning_alert' ? 'code' : 'secret';
       const a = b.alert || {};
       const title = kind === 'dependency' ? clean(a.security_advisory?.summary || a.dependency?.package?.name, 200) : kind === 'code' ? clean(a.rule?.description || a.rule?.id, 200) : clean(a.secret_type_display_name || a.secret_type, 200);
-      return of('security.alert', { securityKind: kind, title, number: num(a.number), thread: `github:${repo}@security:${kind}:${num(a.number)}`, label: `${repo} 보안 알림 #${num(a.number)}`, lk: 'security', tail: `${num(a.number)}`, url: link(a.html_url) });
+      return of('security.alert', { securityKind: kind, title, number: num(a.number), thread: `github:${repo}@security:${kind}:${num(a.number)}`, label: `${repo} 보안 알림 #${num(a.number)}`, lk: 'security', tail: `${num(a.number)}`, url: link(a.html_url) }); // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
     }
     default:
       return null;
@@ -198,12 +202,14 @@ export function ghEventText(ev) {
     labelName: '', who: ev.sender?.login ? clean(ev.sender.login, 40) : '', url: ev.url ? link(ev.url) : '',
   });
   const facts = [
+    // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
     `이벤트: ${what}(${ev.event})`, `저장소: ${ev.repo}`, ev.number ? `번호: #${ev.number}${ev.isPr ? ' (PR)' : ''}` : '', ev.title ? `제목: ${ev.title}` : '',
     ev.branch ? `브랜치: ${clean(ev.branch, 100)}` : '', ev.baseBranch ? `대상 브랜치: ${clean(ev.baseBranch, 100)}` : '', ev.conclusion ? `결론: ${clean(ev.conclusion, 40)}` : '',
     ev.ci ? `CI: ${ev.ci}` : '', ev.workflow ? `작업 흐름: ${ev.workflow}` : '', ev.environment ? `환경: ${ev.environment}` : '', ev.labelName ? `라벨: ${ev.labelName}` : '',
     ev.securityKind ? `보안 알림 종류: ${ev.securityKind}` : '', ev.sender?.login ? `누가: ${clean(ev.sender.login, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
+    // hangul-ok-end
   ].filter(Boolean).join('\n');
-  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts }; // hangul-ok: 에이전트(AI)에게 넘기는 자료 글
 }
 
 // ---------- 부르기(4.2 "부르기", 결정 16)
@@ -339,6 +345,7 @@ export function ghRuleSkip(rule, ev, who = {}) {
 }
 
 /** 규칙 미리 보기 문장(목업 10 아래 줄) */
+// hangul-ok-start: 한국어 원본 규칙 문장: 화면은 src/lib/svcText.js 가 bots.rule.* 로 그리고 ko 가 같은지 시험이 봐요
 export function ghRuleSentence(rule, { room = '', action = 'ai', replySource = false, labelOf = ghGroupLabel, scopeWord = '고른 저장소', backText = '그 이슈·PR에도 답글을 달아요.' } = {}) {
   const r = rule || {};
   const where = r.repos?.length ? r.repos.join(', ') : scopeWord;
@@ -350,4 +357,5 @@ export function ghRuleSentence(rule, { room = '', action = 'ai', replySource = f
   const own = r.skipOwn === false ? ' 내 글로도 깨어나요 · 고리 한도만 막아요.'
     : (r.groups || []).some((g) => ['ci_failed', 'ci_passed', 'workflow', 'merged', 'deploy', 'security', 'conflict'].includes(g)) ? ' 내가 일으킨 결과에도 깨어나요.' : '';
   return `${where}${branch}에서 ${what} 이벤트가 오면 → ${did}.${back}${own}`;
+// hangul-ok-end
 }

@@ -12,8 +12,11 @@
 // Electron·Node 전용 API 를 쓰지 않아요(방 핵심의 규칙). 시험: app/test/botMemory.test.mjs, mobile/test/bot-memory.test.mjs
 import { addLines, cleanMemory, deleteLine, editLine, emptyMemory, liveLines, memoryKey, mergeMemory } from './botMemoryMerge.mjs';
 import { openAtRest, revAcceptable, saveSealed, sealAtRest } from './sealed.mjs';
+import { koT } from './i18n/index.mjs';
 
 const roomOk = (n) => Number.isSafeInteger(n) && n > 0;
+// message 는 한국어 그대로, key 로 화면이 보는 사람의 언어로 그려요.
+const badRoom = () => Object.assign(new Error(koT('core.botMemory.badRoom')), { key: 'core.botMemory.badRoom' });
 
 export class BotMemoryStore {
   /**
@@ -84,7 +87,7 @@ export class BotMemoryStore {
    * @returns {Promise<{ doc: object, rev: number, offline?: boolean, pending?: boolean }>}
    */
   load(roomId) {
-    if (!roomOk(roomId)) return Promise.reject(new Error('채널·다이렉트 메시지 번호가 맞지 않아요.'));
+    if (!roomOk(roomId)) return Promise.reject(badRoom());
     return this.#serial(roomId, async () => {
       const st = this.#readLocal(roomId);
       const me = this.me();
@@ -149,7 +152,7 @@ export class BotMemoryStore {
 
   /** 방 기억을 고쳐요. fn(doc) → 새 문서. 서버 값을 먼저 받아(가능하면) 그 위에 고친 뒤 올려요. */
   update(roomId, fn) {
-    if (!roomOk(roomId)) return Promise.reject(new Error('채널·다이렉트 메시지 번호가 맞지 않아요.'));
+    if (!roomOk(roomId)) return Promise.reject(badRoom());
     return this.load(roomId).catch(() => null).then(() => this.#serial(roomId, async () => {
       const st = { ...this.#readLocal(roomId) };
       delete st.left; // 직접 고칠 때는 한 번 더 올려 봐요(다시 들어온 대화면 그대로 저장)

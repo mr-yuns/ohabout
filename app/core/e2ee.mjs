@@ -90,7 +90,7 @@ function bytesOf(value) {
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   if (Array.isArray(value)) return Uint8Array.from(value);
   if (typeof value === 'string') return utf8(value);
-  throw new TypeError('바이트 값이 아니에요.');
+  throw new TypeError('바이트 값이 아니에요.'); // hangul-ok: 개발자 불변식(바이트가 아닌 값을 넘긴 코드 실수), 화면 안내가 아님
 }
 function concat(...parts) {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -183,8 +183,8 @@ function unb64(text, bytes = null) {
   return buf;
 }
 const b64 = toBase64url;
-function keyBytes(key, what = '값') {
-  if (!isBytes(key) || key.length !== KEY_BYTES) throw new E2eeError('bad_key', `${what}의 길이가 맞지 않아요.`);
+function keyBytes(key, what = '값') { // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
+  if (!isBytes(key) || key.length !== KEY_BYTES) throw new E2eeError('bad_key', `${what}의 길이가 맞지 않아요.`); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return key;
 }
 const validN = (N) => Number.isInteger(N) && N >= KDF_MIN_N && N <= KDF_MAX_N && (N & (N - 1)) === 0;
@@ -197,7 +197,7 @@ const validN = (N) => Number.isInteger(N) && N >= KDF_MIN_N && N <= KDF_MAX_N &&
  */
 export function checkPassword(password, email = '', label = 'password', min = PASSWORD_MIN) {
   // label: 'password' | 'newPassword'(옛 한국어 이름도 받음). 화면에는 문장 전체를 사전 열쇠로 그려요.
-  const isNew = label === 'newPassword' || label === '새 비밀번호';
+  const isNew = label === 'newPassword' || label === '새 비밀번호'; // hangul-ok: 옛 호출자가 넘기는 한국어 이름표를 알아보는 비교(데이터)
   const name = { password: '비밀번호', newPassword: '새 비밀번호' }[label] ?? label; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
   const weak = (message, key, params) => new E2eeError('weak_password', message, key, params);
   const text = String(password ?? '');
@@ -220,8 +220,8 @@ export const newSalt = () => hexOf(randomBytes(16));
  * scrypt 는 잠깐씩 쉬며 계산해(scryptAsync) 그동안에도 다른 일(화면·소켓)이 돕니다.
  */
 export async function derivePasswordKeys(password, saltHex, N = KDF_N) {
-  if (typeof saltHex !== 'string' || !/^[0-9a-f]{32}$/.test(saltHex)) throw new E2eeError('bad_format', '소금값의 모양이 맞지 않아요.');
-  if (!validN(N)) throw new E2eeError('bad_format', '비밀번호 계산 세기가 맞지 않아요.');
+  if (typeof saltHex !== 'string' || !/^[0-9a-f]{32}$/.test(saltHex)) throw new E2eeError('bad_format', '소금값의 모양이 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
+  if (!validN(N)) throw new E2eeError('bad_format', '비밀번호 계산 세기가 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   const salt = fromHex(saltHex);
   const master = await scryptAsync(utf8(String(password ?? '').normalize('NFKC')), salt, { N, r: 8, p: 1, dkLen: KEY_BYTES, maxmem: 128 * 8 * (N + 2) });
   const pick = (name) => hkdf(sha256, master, salt, utf8(`${LABEL}/${name}`), KEY_BYTES);
@@ -233,11 +233,11 @@ export async function derivePasswordKeys(password, saltHex, N = KDF_N) {
 // ---------- 내 열쇠(X25519)
 
 /** 개인 열쇠(32바이트)에서 공개 열쇠(base64url)를 냅니다. */
-export const publicKeyOf = (privateKey) => b64(x25519.getPublicKey(keyBytes(privateKey, '로그인 정보')));
+export const publicKeyOf = (privateKey) => b64(x25519.getPublicKey(keyBytes(privateKey, '로그인 정보'))); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
 
 // X25519 계산. 낮은 차수의 점(0, 1 같은 값과 그 다른 표기)은 계산이 실패합니다(node:crypto 판과 같게 E2eeError 가 아닌 오류).
 const dh = (privateKey, publicKeyText) => {
-  const priv = keyBytes(privateKey, '로그인 정보');
+  const priv = keyBytes(privateKey, '로그인 정보'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return x25519.getSharedSecret(priv, unb64(publicKeyText, KEY_BYTES));
 };
 
@@ -355,11 +355,11 @@ export const replacementProofText = ({ serverId, userId, publicKey, signPublicKe
 
 export const replacementProofMessage = replacementProofText;
 function kindOf(kind) {
-  if (kind !== 'space' && kind !== 'room') throw new E2eeError('bad_format', '값의 종류가 맞지 않아요.');
+  if (kind !== 'space' && kind !== 'room') throw new E2eeError('bad_format', '값의 종류가 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return kind;
 }
 function prevOf(prev) {
-  if (!Number.isSafeInteger(prev) || prev < 0) throw new E2eeError('bad_format', '번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(prev) || prev < 0) throw new E2eeError('bad_format', '번호가 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return prev;
 }
 
@@ -411,7 +411,7 @@ export function checkChainProof(proof, prevKey, about, newKey) {
 
 function gcmSeal(key, plain, aad, nonce = randomBytes(NONCE_BYTES)) {
   nonce = bytesOf(nonce);
-  if (nonce.length !== NONCE_BYTES) throw new E2eeError('bad_format', 'nonce의 길이가 맞지 않아요.');
+  if (nonce.length !== NONCE_BYTES) throw new E2eeError('bad_format', 'nonce의 길이가 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return { nonce, sealed: gcm(keyBytes(key), nonce, utf8(aad)).encrypt(bytesOf(plain)) };
 }
 // 열쇠의 길이가 맞지 않아도(node:crypto 판처럼) 풀 수 없는 값으로 봅니다.
@@ -433,15 +433,15 @@ function parts(text, count) {
 
 /** 개인 열쇠를 열쇠 푸는 값으로 잠급니다. 공개 열쇠를 함께 묶어(AAD), 다른 열쇠 쌍의 것과 바꿔 끼울 수 없게 합니다. */
 export function lockPrivateKey(privateKey, unlockKey, publicKey, { nonce } = {}) {
-  const out = gcmSeal(unlockKey, keyBytes(privateKey, '로그인 정보'), `${LABEL}/private-key|${publicKey}`, nonce);
+  const out = gcmSeal(unlockKey, keyBytes(privateKey, '로그인 정보'), `${LABEL}/private-key|${publicKey}`, nonce); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return `v1.${b64(out.nonce)}.${b64(out.sealed)}`;
 }
 
 /** 잠긴 개인 열쇠를 풉니다. 비밀번호가 틀리면(열쇠 푸는 값이 다르면) 풀리지 않습니다. */
 export function unlockPrivateKey(locked, unlockKey, publicKey) {
   const [nonce, sealed] = parts(locked, 2);
-  const privateKey = gcmOpen(unlockKey, unb64(nonce), unb64(sealed), `${LABEL}/private-key|${publicKey}`, '내 로그인 정보를');
-  if (privateKey.length !== KEY_BYTES || publicKeyOf(privateKey) !== publicKey) throw cannotOpen('내 로그인 정보를');
+  const privateKey = gcmOpen(unlockKey, unb64(nonce), unb64(sealed), `${LABEL}/private-key|${publicKey}`, '내 로그인 정보를'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
+  if (privateKey.length !== KEY_BYTES || publicKeyOf(privateKey) !== publicKey) throw cannotOpen('내 로그인 정보를'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return privateKey;
 }
 
@@ -462,7 +462,7 @@ export function unlockSignKey(locked, unlockKey, signPublicKey) {
 
 // 내 개인 열쇠에서 뽑은 값으로 잠급니다. 서버에 맡겨 두어 어느 기기에서든 같은 기억을 쓰지만, 서버는 내용을 모릅니다.
 // 사용자 번호와 순서 번호(seq)를 함께 묶어, 남의 것이나 다른 순서 번호의 것으로 바꿔 끼우면 풀리지 않습니다.
-const trustKey = (privateKey) => hkdf(sha256, keyBytes(privateKey, '로그인 정보'), new Uint8Array(0), utf8(`${LABEL}/trust`), KEY_BYTES);
+const trustKey = (privateKey) => hkdf(sha256, keyBytes(privateKey, '로그인 정보'), new Uint8Array(0), utf8(`${LABEL}/trust`), KEY_BYTES); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
 const trustAad = (userId, seq) => `${LABEL}/trust|user=${intOf(userId)}|seq=${intOf(seq)}`;
 
 /** 열쇠 기억(JSON 으로 바꿀 수 있는 값)을 잠급니다. 모양: "v1.<nonce>.<잠긴 내용>" */
@@ -488,7 +488,7 @@ export const keyContext = {
   roomBySpace: (roomId, version, spaceId, spaceVersion) => `room:${intOf(roomId)}:v${intOf(version)}|space:${intOf(spaceId)}:v${intOf(spaceVersion)}`,
 };
 function intOf(value) {
-  if (!Number.isSafeInteger(value) || value <= 0) throw new E2eeError('bad_format', '번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(value) || value <= 0) throw new E2eeError('bad_format', '번호가 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return value;
 }
 
@@ -518,9 +518,9 @@ export function openKey(sealed, privateKey, context) {
     shared = dh(privateKey, ephemeralPublic);
   } catch (e) {
     if (e instanceof E2eeError) throw e;
-    throw cannotOpen('받은 값을');
+    throw cannotOpen('받은 값을'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   }
-  const key = gcmOpen(sealSecret(ephemeralPublic, publicKeyOf(privateKey), shared), unb64(nonce), unb64(body), `${LABEL}/seal|${context}`, '받은 값을');
+  const key = gcmOpen(sealSecret(ephemeralPublic, publicKeyOf(privateKey), shared), unb64(nonce), unb64(body), `${LABEL}/seal|${context}`, '받은 값을'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return keyBytes(key);
 }
 
@@ -533,14 +533,14 @@ export function wrapKey(key, wrappingKey, context, { nonce } = {}) {
 }
 export function unwrapKey(wrapped, wrappingKey, context) {
   const [nonce, sealed] = parts(wrapped, 2);
-  return keyBytes(gcmOpen(wrappingKey, unb64(nonce), unb64(sealed), `${LABEL}/wrap|${context}`, '받은 값을'));
+  return keyBytes(gcmOpen(wrappingKey, unb64(nonce), unb64(sealed), `${LABEL}/wrap|${context}`, '받은 값을')); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
 }
 
 // ---------- 글·바이트 잠그기(방 열쇠로)
 
 // 방 번호·글 종류·열쇠 번호를 함께 묶습니다(AAD). 잠긴 글을 다른 방이나 다른 종류의 글로 옮겨 붙이면 풀리지 않습니다.
 function contentAad({ roomId, kind, keyVersion } = {}) {
-  if (typeof kind !== 'string' || !/^[a-z][a-z0-9_.-]{0,39}$/.test(kind)) throw new E2eeError('bad_format', '메시지 종류가 맞지 않아요.');
+  if (typeof kind !== 'string' || !/^[a-z][a-z0-9_.-]{0,39}$/.test(kind)) throw new E2eeError('bad_format', '메시지 종류가 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   return `${LABEL}/content|room=${intOf(roomId)}|kind=${kind}|key=${intOf(keyVersion)}`;
 }
 
@@ -552,7 +552,7 @@ export function encryptBytes(key, bytes, about, { nonce } = {}) {
 export function decryptBytes(key, blob, about) {
   const buf = bytesOf(blob);
   if (buf.length < NONCE_BYTES + TAG_BYTES) throw new E2eeError('bad_format', 'sealed value has a bad length');
-  return gcmOpen(key, buf.subarray(0, NONCE_BYTES), buf.subarray(NONCE_BYTES), contentAad(about), '내용을');
+  return gcmOpen(key, buf.subarray(0, NONCE_BYTES), buf.subarray(NONCE_BYTES), contentAad(about), '내용을'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
 }
 
 // 웹 crypto 의 AES-GCM 열쇠. 열쇠 바이트를 부르는 순간 복사해 넘기므로, 계산하는 동안 받은 열쇠를 0 으로 지워도 영향이 없습니다.
@@ -565,7 +565,7 @@ export async function encryptBytesAsync(key, bytes, about, { nonce } = {}) {
   const plain = bytesOf(bytes);
   const aad = utf8(contentAad(about));
   const iv = bytesOf(nonce ?? randomBytes(NONCE_BYTES));
-  if (iv.length !== NONCE_BYTES) throw new E2eeError('bad_format', 'nonce의 길이가 맞지 않아요.');
+  if (iv.length !== NONCE_BYTES) throw new E2eeError('bad_format', 'nonce의 길이가 맞지 않아요.'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   const k = gcmKey(s, keyBytes(key));
   const sealed = new Uint8Array(await s.encrypt({ name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 }, await k, plain));
   return concat(iv, sealed);
@@ -578,12 +578,12 @@ export async function decryptBytesAsync(key, blob, about) {
   const buf = bytesOf(blob);
   if (buf.length < NONCE_BYTES + TAG_BYTES) throw new E2eeError('bad_format', 'sealed value has a bad length');
   const aad = utf8(contentAad(about));
-  if (!isBytes(key) || key.length !== KEY_BYTES) throw cannotOpen('내용을');
+  if (!isBytes(key) || key.length !== KEY_BYTES) throw cannotOpen('내용을'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   const k = gcmKey(s, key);
   try {
     return new Uint8Array(await s.decrypt({ name: 'AES-GCM', iv: buf.subarray(0, NONCE_BYTES), additionalData: aad, tagLength: 128 }, await k, buf.subarray(NONCE_BYTES)));
   } catch {
-    throw cannotOpen('내용을');
+    throw cannotOpen('내용을'); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
   }
 }
 
@@ -594,7 +594,7 @@ export function encryptText(key, text, about, { nonce } = {}) {
 }
 export function decryptText(key, sealedText, about) {
   const [nonce, sealed] = parts(sealedText, 2);
-  return decoder.decode(gcmOpen(key, unb64(nonce), unb64(sealed), contentAad(about), '메시지를'));
+  return decoder.decode(gcmOpen(key, unb64(nonce), unb64(sealed), contentAad(about), '메시지를')); // hangul-ok: 기록(logDetail) 전용: 이 코드의 오류는 화면에 core.e2ee.* 로 보여요
 }
 
 // ---------- 계정에 올릴 값 묶음

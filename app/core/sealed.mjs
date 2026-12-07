@@ -11,6 +11,7 @@
 // 서버와 주고받기(saveSealed): PUT /api/me/sealed/:key { baseRev, body } 가 409 stale 이면 서버 값을 받아 합친 뒤(merge) 다시 보내요.
 // Electron·Node 전용 API 를 쓰지 않아요(방 핵심의 규칙, app/test/core.test.mjs).
 import { E2eeError, decryptText, encryptText, newKey, openKey, sealKey } from './e2ee.mjs';
+import { koT } from './i18n/index.mjs';
 
 export const SEALED_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(글자 수, 서버 server.js 와 같음)
 // botmem: 방 기억(user_sealed) · ws: 작업 공간의 보이기용 값(room_workspaces.sealed, 키 ws:<방>)
@@ -23,13 +24,15 @@ export const isSealedKey = (key) => typeof key === 'string' && KEY_RE.test(key) 
 export const sealedKind = (key) => (isSealedKey(key) ? key.split(':')[0] : '');
 
 const bad = (message) => new E2eeError('bad_format', message);
+// 화면까지 닿는 안내: message 는 한국어 그대로, key 로 화면이 보는 사람의 언어로 그려요(core.sealed.*).
+const keyed = (code, key) => new E2eeError(code, koT(key), key);
 const userOf = (me) => {
   if (!me || !Number.isSafeInteger(me.userId) || me.userId <= 0 || typeof me.publicKey !== 'string') throw new E2eeError('bad_key', 'no own key');
   return me.userId;
 };
 const checkArgs = (key, rev) => {
   if (!isSealedKey(key)) throw bad('bad key name');
-  if (!Number.isSafeInteger(rev) || rev <= 0) throw bad('판 번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(rev) || rev <= 0) throw bad('판 번호가 맞지 않아요.'); // hangul-ok: bad_format 은 화면에 core.e2ee.openFail 로 보이고 이 글은 기록(logDetail)에만 남아요
 };
 const context = (kind, userId, key, rev) => `sealed/v1|kind=${kind}|user=${userId}|key=${key}|rev=${rev}`;
 const about = (kind, userId, rev) => ({ roomId: userId, kind: `sealed.${kind}`, keyVersion: rev });
@@ -58,7 +61,7 @@ export function sealAtRest(json, me, { key, rev } = {}) {
     // 본문 안에도 키·판을 넣어 풀 때 한 번 더 맞춰 봐요.
     const c = encryptText(k, JSON.stringify({ key, rev, value: json ?? null }), about(kind, userId, rev));
     const body = `s1.${kind}.${rev}.${sealedKey}.${c}`;
-    if (body.length > SEALED_BODY_MAX) throw new E2eeError('too_large', '저장할 값이 너무 커요.');
+    if (body.length > SEALED_BODY_MAX) throw keyed('too_large', 'core.sealed.tooLarge');
     return body;
   } finally {
     k.fill(0);
@@ -102,7 +105,7 @@ export async function loadSealed(api, me, key, { seenMax = 0 } = {}) {
   if (!isSealedKey(key)) throw bad('bad key name');
   const r = await api('GET', `/api/me/sealed/${key}`);
   const rev = Number(r?.rev) || 0;
-  if (!revAcceptable(rev, seenMax)) throw new E2eeError('rollback', '서버의 값이 이 기기가 본 것보다 오래됐어요.');
+  if (!revAcceptable(rev, seenMax)) throw keyed('rollback', 'core.sealed.rollback');
   if (!rev || !r?.body) return { rev, value: null, updatedAt: r?.updatedAt || null };
   return { rev, value: openAtRest(r.body, me, { key, rev }), updatedAt: r.updatedAt || null };
 }
@@ -131,12 +134,12 @@ export async function saveSealed({ api, me, key, value, baseRev = 0, merge, seen
       // 서버가 지금 값을 함께 돌려줘요(없으면 다시 읽음). 이 기기가 본 판보다 낮으면 받지 않아요.
       const cur = e.detail && Number.isSafeInteger(e.detail.rev) ? e.detail : await api('GET', `/api/me/sealed/${key}`);
       const curRev = Number(cur?.rev) || 0;
-      if (!revAcceptable(curRev, Math.max(seenMax, base))) throw new E2eeError('rollback', '서버의 값이 이 기기가 본 것보다 오래됐어요.');
+      if (!revAcceptable(curRev, Math.max(seenMax, base))) throw keyed('rollback', 'core.sealed.rollback');
       const server = curRev && cur.body ? openAtRest(cur.body, me, { key, rev: curRev }) : null;
       mine = merge ? merge(server, mine) : mine;
       base = curRev;
       merged = true;
     }
   }
-  throw new E2eeError('stale', '저장하지 못했어요. 다시 시도해 주세요.');
+  throw keyed('stale', 'core.sealed.stale');
 }
