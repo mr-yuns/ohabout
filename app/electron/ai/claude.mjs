@@ -25,6 +25,7 @@ import * as appLog from '../appLog.mjs';
 import { maskSecrets } from '../secrets.mjs';
 import { turnTracker } from './claudeLive.mjs';
 import { prepareIsolation } from './isolation.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 // Claude Code 자식 프로세스를 띄웁니다(SDK 가 부름). 따로 묶어 띄우고 적어 둡니다(앱이 꺼질 때 함께 끝내고, 강제로 꺼졌으면 다음에 켤 때 정리).
 // stderr 는 버리지 않고 끝의 몇 KB 를 tail 에 남깁니다(실패했을 때 까닭을 기록과 오류 상세에 보임).
@@ -34,11 +35,11 @@ const KILL_AFTER_ABORT_MS = 10e3;
 function spawnClaude({ command, args, cwd, env, signal: procSignal }, { signal = null, tail = null } = {}) {
   const child = track(spawn(command, args, { cwd, env, signal: procSignal, stdio: ['pipe', 'pipe', 'pipe'], detached: true, windowsHide: true }), 'claude');
   child.stderr?.on('data', (chunk) => { if (tail) tail.text = (tail.text + String(chunk)).slice(-STDERR_KEEP * 2); });
-  child.stdin?.on('error', (e) => appLog.warn('claude', 'Claude 에 쓰지 못했어요', e));
+  child.stdin?.on('error', (e) => appLog.warn('claude', 'Claude 에 쓰지 못했어요', e)); // hangul-ok: log line, not shown
   const kill = () => {
     const t = setTimeout(() => {
       if (child.exitCode !== null || child.signalCode !== null) return;
-      appLog.warn('claude', '멈춘 뒤에도 끝나지 않아 Claude 프로세스를 강제로 끝내요');
+      appLog.warn('claude', '멈춘 뒤에도 끝나지 않아 Claude 프로세스를 강제로 끝내요'); // hangul-ok: log line, not shown
       try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
     }, KILL_AFTER_ABORT_MS);
     t.unref?.();
@@ -66,12 +67,12 @@ export function planReply(answer, input = {}) {
   const mode = Object.hasOwn(PLAN_NEXT, answer) ? PLAN_NEXT[answer] : '';
   return mode ? { mode, result: { behavior: 'allow', updatedInput: input } } : { mode: '', result: { behavior: 'deny', message: PLAN_KEEP_MESSAGE } };
 }
-export const PLAN_KEEP_MESSAGE = '담당자가 계획을 더 다듬기를 원합니다. 계획 모드를 그대로 두고 파일을 고치지 마세요. 담당자의 다음 말을 기다리세요.';
+export const PLAN_KEEP_MESSAGE = '담당자가 계획을 더 다듬기를 원합니다. 계획 모드를 그대로 두고 파일을 고치지 마세요. 담당자의 다음 말을 기다리세요.'; // hangul-ok: AI-facing text the model reads
 // 예전 판(승인 카드가 10분 뒤 끝나던 때)이 AI 에게 돌려준 글. 지난 기록의 도구 결과에서 이 글을 보면 "거절함"으로 읽어요(claudeResultStatus).
-const OLD_TIMEOUT_MESSAGES = ['담당자가 10분 안에 계획에 답하지 않았습니다.', '담당자가 10분 안에 답하지 않았습니다.'];
+const OLD_TIMEOUT_MESSAGES = ['담당자가 10분 안에 계획에 답하지 않았습니다.', '담당자가 10분 안에 답하지 않았습니다.']; // hangul-ok: AI-facing text the model reads
 
 // 내 AI 가 도구 사용을 거절당했을 때 돌려주는 글(결과에서 이 글을 보면 "거절함"으로 표시합니다).
-const DENY_MESSAGE = '담당자가 허용하지 않았습니다. 다른 방법으로 이어 가거나, 필요한 것을 담당자에게 알려 주세요.';
+const DENY_MESSAGE = '담당자가 허용하지 않았습니다. 다른 방법으로 이어 가거나, 필요한 것을 담당자에게 알려 주세요.'; // hangul-ok: AI-facing text the model reads
 /**
  * Claude 도구 결과의 상태(순수 함수): 실제 실패만 'error' 로 셉니다(접힌 줄의 "N개 실패").
  * - 거절함(denied): ohabout 승인 카드에서 거절·시간 초과, Claude Code 의 승인 거절(CLI·앱에서 "No"), 권한 규칙·자동 모드 분류기·훅이 막은 호출.
@@ -113,7 +114,7 @@ export function claudeResultStatus(isError, body) {
 }
 // 보호 훅이 Claude Code 의 훅 시간 상한(약 24일, GUARD_HOOK) 안에 답을 받지 못해 끝냈을 때 돌려주는 글(담당자가 거절한 것이 아님).
 // 결과에서 이 글을 보면 역시 "거절함"으로 표시합니다. 승인 카드 자체에는 기한이 없어 canUseTool 로 묻는 것은 이 글로 끝나지 않아요.
-export const TIMEOUT_MESSAGE = '담당자가 오랫동안 답하지 않았습니다. 필요하면 다시 요청하세요.';
+export const TIMEOUT_MESSAGE = '담당자가 오랫동안 답하지 않았습니다. 필요하면 다시 요청하세요.'; // hangul-ok: AI-facing text the model reads
 /** 거절했을 때 AI 에게 돌려줄 글(how: 승인 카드가 끝난 방식, 'timeout' 이면 보호 훅의 기다림이 끝남) */
 export const denyMessage = (how) => (how === 'timeout' ? TIMEOUT_MESSAGE : DENY_MESSAGE);
 
@@ -145,13 +146,13 @@ export function claudeTools(cwd) {
   } catch {}
   try {
     const c = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8'));
-    out.mcpServers.push(...Object.keys(c.mcpServers || {}).map((n) => ({ name: n, scope: '사용자' })));
-    if (cwd && c.projects?.[cwd]?.mcpServers) out.mcpServers.push(...Object.keys(c.projects[cwd].mcpServers).map((n) => ({ name: n, scope: '프로젝트' })));
+    out.mcpServers.push(...Object.keys(c.mcpServers || {}).map((n) => ({ name: n, scope: t('agents.scope.user') })));
+    if (cwd && c.projects?.[cwd]?.mcpServers) out.mcpServers.push(...Object.keys(c.projects[cwd].mcpServers).map((n) => ({ name: n, scope: t('agents.scope.project') })));
   } catch {}
   try {
     if (cwd) {
       const m = JSON.parse(readFileSync(join(cwd, '.mcp.json'), 'utf8'));
-      out.mcpServers.push(...Object.keys(m.mcpServers || {}).map((n) => ({ name: n, scope: '저장소' })));
+      out.mcpServers.push(...Object.keys(m.mcpServers || {}).map((n) => ({ name: n, scope: t('agents.scope.repo') })));
     }
   } catch {}
   return out;
@@ -257,7 +258,7 @@ const INVESTIGATE_MAX_TURNS = 80;
  * @returns {{ decision: 'allow'|'deny'|'ask', reason?: string, outside?: boolean, sensitive?: boolean }}
  */
 export function judgeTool(mode, { cwd, toolName, input, readDirs = [], mine = false }) {
-  if (mode === 'summary') return { decision: 'deny', reason: '요약에서는 도구를 쓰지 않습니다. 받은 글만 보고 답하세요.' };
+  if (mode === 'summary') return { decision: 'deny', reason: '요약에서는 도구를 쓰지 않습니다. 받은 글만 보고 답하세요.' }; // hangul-ok: AI-facing text the model reads
   // 도구 정의를 불러오기만 함(MCP 도구를 쓰기 전에 Claude Code 가 부름). 아무것도 읽거나 바꾸지 않습니다.
   if (mode === 'question-own' && toolName === 'ToolSearch') return { decision: 'allow' };
   const reading = (mode === 'chat' ? READ_ONLY_TOOLS : new Set(INVESTIGATE_TOOLS)).has(toolName);
@@ -266,13 +267,13 @@ export function judgeTool(mode, { cwd, toolName, input, readDirs = [], mine = fa
     return { decision: 'ask', outside: reading };
   }
   if (reading) {
-    if (touchesSensitive(cwd, toolName, input, readDirs)) return { decision: 'deny', sensitive: true, reason: '비밀값이 들어 있을 수 있는 파일(.env, 키·인증서, 자격 증명 등)은 질문 조사에서 읽을 수 없습니다. 이 파일 없이 답하고, 필요하면 담당자가 직접 확인해야 한다고 메모에 적으세요.' };
+    if (touchesSensitive(cwd, toolName, input, readDirs)) return { decision: 'deny', sensitive: true, reason: '비밀값이 들어 있을 수 있는 파일(.env, 키·인증서, 자격 증명 등)은 질문 조사에서 읽을 수 없습니다. 이 파일 없이 답하고, 필요하면 담당자가 직접 확인해야 한다고 메모에 적으세요.' }; // hangul-ok: AI-facing text the model reads
     if (insideFolder(cwd, toolName, input, readDirs)) return { decision: 'allow' };
-    return { decision: 'deny', outside: true, reason: '질문 조사에서는 작업 폴더와 질문의 첨부 폴더 밖을 읽을 수 없습니다. 폴더 안에서 찾은 것으로 답하세요.' };
+    return { decision: 'deny', outside: true, reason: '질문 조사에서는 작업 폴더와 질문의 첨부 폴더 밖을 읽을 수 없습니다. 폴더 안에서 찾은 것으로 답하세요.' }; // hangul-ok: AI-facing text the model reads
   }
-  if (mode === 'question-own' && mine && Object.hasOwn(WORK_EDIT_FIELD, toolName)) return { decision: 'deny', reason: '기준 문서 조사에서는 파일을 고치지 않습니다. 읽어서 알 수 있는 것으로 정리하세요.' };
+  if (mode === 'question-own' && mine && Object.hasOwn(WORK_EDIT_FIELD, toolName)) return { decision: 'deny', reason: '기준 문서 조사에서는 파일을 고치지 않습니다. 읽어서 알 수 있는 것으로 정리하세요.' }; // hangul-ok: AI-facing text the model reads
   if (mode === 'question-own') return { decision: 'ask' };
-  return { decision: 'deny', reason: '질문 조사에서는 파일 읽기·찾기만 할 수 있습니다. 명령 실행, 파일 수정, 웹·외부 도구는 쓸 수 없습니다. 읽어서 알 수 있는 것으로 답하세요.' };
+  return { decision: 'deny', reason: '질문 조사에서는 파일 읽기·찾기만 할 수 있습니다. 명령 실행, 파일 수정, 웹·외부 도구는 쓸 수 없습니다. 읽어서 알 수 있는 것으로 답하세요.' }; // hangul-ok: AI-facing text the model reads
 }
 
 // 흐름 작업에서 묻지 않고 고칠 수 있는 파일 수정 도구와, 그 도구가 대상 경로를 받는 칸
@@ -436,7 +437,7 @@ function dropShellVars(text) {
 function guardedSimple(cwd, part) {
   const targets = [];
   const rest = part
-    .replace(/<<-?\s*(['"]?)[A-Za-z_][\w.-]*\1/g, ' ') // heredoc 여는 표지(본문은 따로 봄)
+    .replace(/<<-?\s*(['"]?)[A-Za-z_][\w.-]*\1/g, ' ') // heredoc 여는 표지(본문은 따로 봄) // hangul-ok: comment (the quote in the regex confuses the comment stripper)
     .replace(/\d*(?:>>?\|?|<(?![<(]))\s*([^\s;&|<>()`]+)/g, (_, t) => { targets.push(t); return ' '; });
   if (targets.some((t) => (hasGlob(t) ? guardedPattern(t, { broad: true }) : guardedWord(cwd, t)))) return true;
   const words = rest.split(SHELL_SPLIT).flatMap((w) => (hasGlob(w) ? [w] : w.split(','))).filter(Boolean);
@@ -531,13 +532,13 @@ export function guardedWrite(cwd, toolName, input) {
 // onFailure: 'block' 은 넣지 않습니다: Claude Code 2.1.308 은 이 옵션을 받지 않아 초기화를 거절합니다(실측). 대신 훅이 실패하지 않게 만듭니다.
 export const GUARD_HOOK = { timeout: 2147483 };
 // 보호 훅이 물을 때 승인 카드에 보일 까닭(Claude Code 가 canUseTool 로 물을 때는 따로 적지 않음)
-export const GUARD_REASON = '보호 파일(.git·.claude·CLAUDE.md 등)이라 늘 물어요.';
+export const guardReason = () => t('agents.claude.guardReason');
 // 훅 안에서 승인 카드의 답을 기다리는 최대 시간: 훅 시간 제한보다 1분 짧게(약 24.8일, setTimeout 상한 2^31-1ms 안). 넘으면 거절.
 export const GUARD_WAIT_MS = (GUARD_HOOK.timeout - 60) * 1000;
 
 // force: 서비스 봇 실행의 바깥 쓰기 강제 승인(serviceBots/extGuard.mjs forcedApproval). 돌려준 값이 있으면 보호 목록과 같이 어느 승인 방식에서든 물어요(기억하지 않음).
 export function chatPreToolUse({ cwd, onEdit, onEditDone, approve, waitMs = GUARD_WAIT_MS, guard = true, force = null }) {
-  const decide = (ok, how = '') => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: ok ? 'allow' : 'deny', permissionDecisionReason: ok ? '담당자가 승인했어요.' : denyMessage(how) } });
+  const decide = (ok, how = '') => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: ok ? 'allow' : 'deny', permissionDecisionReason: ok ? '담당자가 승인했어요.' : denyMessage(how) } }); // hangul-ok: AI-facing text the model reads
   // 훅이 던지거나 시간을 넘기면 Claude Code 는 그 도구를 그냥 진행합니다(onFailure: block 은 지금 판이 받지 않음). 그래서 훅은 실패하지 않게 만듭니다:
   // 판정 전이나 묻는 중에 예외가 나면 보호 대상(또는 아직 모름)은 거절, 아니면 통과. 기다림은 훅 시간 제한보다 먼저 끝내고 답이 없으면 거절.
   return async (input, _toolUseId, opts = {}) => {
@@ -683,7 +684,7 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
 }
 
 // 모델 목록과 사용 한도: 대화를 시작하지 않고(입력을 주지 않고) Claude Code 에 물어봅니다. 토큰은 쓰지 않습니다.
-const LIMIT_LABEL = { five_hour: '5시간', seven_day: '주간', seven_day_opus: '주간 · Opus', seven_day_sonnet: '주간 · Sonnet' };
+const LIMIT_LABEL = { five_hour: 'agents.limit.fiveHour', seven_day: 'agents.limit.weekly', seven_day_opus: 'agents.limit.weeklyOpus', seven_day_sonnet: 'agents.limit.weeklySonnet' }; // 사전 키(보일 때 t 로)
 let infoCache = null;
 let infoLoad = null; // 도는 조회가 있으면 같이 기다립니다(방을 빨리 오갈 때 Claude 를 여러 번 띄우지 않게).
 const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
@@ -722,7 +723,7 @@ async function loadClaudeInfo() {
       data.plan = u?.subscription_type || null;
       for (const [key, label] of Object.entries(LIMIT_LABEL)) {
         const w = u?.rate_limits?.[key];
-        if (w && typeof w.utilization === 'number') data.limits.push({ label, used: Math.round(w.utilization), resetsAt: w.resets_at || null });
+        if (w && typeof w.utilization === 'number') data.limits.push({ label: t(label), used: Math.round(w.utilization), resetsAt: w.resets_at || null });
       }
     }
     infoCache = { at: Date.now(), data };
@@ -782,7 +783,7 @@ async function withControl(cwd, { sessionId = '', live = null, wait = 20000 } = 
     if (r !== null && r !== undefined) return r;
   }
   const bin = await locate('claude');
-  if (!bin || !cwd) throw new Error('Claude Code가 설치되어 있지 않아요.');
+  if (!bin || !cwd) throw new Error(t('agents.claude.notInstalled'));
   const ac = new AbortController();
   async function* idle() { await new Promise((r) => ac.signal.addEventListener('abort', r)); }
   const options = { ...claudeOptions({ mode: 'chat', cwd, system: '', bin, env: childEnv(), sessionId: sessionId || undefined }), abortController: ac, persistSession: false };
@@ -828,7 +829,8 @@ export function allowKey(toolName, input, { wide = true } = {}) {
   return `${toolName}:${JSON.stringify(input ?? {})}`;
 }
 export const isMcpTool = (toolName) => /^mcp__[^_].*__.+/.test(String(toolName || ''));
-export const MCP_REMEMBER = { rememberLabel: '이 작업 동안 이 도구 허용', rememberTip: '이 MCP 도구는 이번 작업 동안 다시 묻지 않아요(보내는 내용이 달라도).' };
+// 읽을 때(펼칠 때) 지금 언어로 찾아요.
+export const MCP_REMEMBER = { get rememberLabel() { return t('agents.remember.label'); }, get rememberTip() { return t('agents.remember.tip'); } };
 
 /**
  * Claude 에게 한 번 일을 시킵니다.
@@ -889,7 +891,7 @@ export async function claudeSessionTitle(sessionId, dir) {
  */
 export async function forkClaudeSession(sessionId, { dir = '', upTo = '', title = '' } = {}) {
   const r = await forkSession(sessionId, { ...(dir ? { dir } : {}), ...(upTo ? { upToMessageId: upTo } : {}), ...(title ? { title } : {}) });
-  if (!r?.sessionId) throw new Error('Claude가 작업을 분기하지 못했어요.');
+  if (!r?.sessionId) throw new Error(t('agents.claude.forkFailed'));
   return r.sessionId;
 }
 
@@ -1033,7 +1035,7 @@ export function gentleStop({ query: q, abort, graceMs = INTERRUPT_GRACE_MS, setT
   if (typeof q?.interrupt !== 'function') { hard(); return { done() {} }; }
   timer = setTimer(hard, graceMs);
   timer?.unref?.();
-  Promise.resolve().then(() => q.interrupt({ cancelQueued: true })).catch((e) => { appLog.warn('claude', 'interrupt 로 멈추지 못해 끊어요', e); hard(); });
+  Promise.resolve().then(() => q.interrupt({ cancelQueued: true })).catch((e) => { appLog.warn('claude', 'interrupt 로 멈추지 못해 끊어요', e); hard(); }); // hangul-ok: log line, not shown
   return { done() { over = true; clearTimer(timer); } };
 }
 
@@ -1103,26 +1105,26 @@ function claudeApprovals({ mode, work, mine = false, cwd, readDirs = [], askAppr
     const wide = !work && !guard && isMcpTool(toolName);
     const key = allowKey(toolName, input, { wide });
     if (!guard && remembers && roomAllowed.has(key)) return true;
-    appLog.info('approval', `승인을 물어요: 출처 ${source}, 도구 ${String(toolName).slice(0, 80)}, 모드 ${mode}`);
-    const answer = await askApproval({ ai: 'claude', tool: toolName, server, input, outside, signal: toolSignal, onSettled: (how) => { if (settled) settled.how = how; }, ...(guard ? { reason: GUARD_REASON, noRemember: true } : {}), ...(rule ? { rule: rule.choice, onRule: rule.onRule } : {}), ...(wide && mode === 'chat' ? MCP_REMEMBER : {}), ...(extra || {}) });
+    appLog.info('approval', `승인을 물어요: 출처 ${source}, 도구 ${String(toolName).slice(0, 80)}, 모드 ${mode}`); // hangul-ok: log line, not shown
+    const answer = await askApproval({ ai: 'claude', tool: toolName, server, input, outside, signal: toolSignal, onSettled: (how) => { if (settled) settled.how = how; }, ...(guard ? { reason: guardReason(), noRemember: true } : {}), ...(rule ? { rule: rule.choice, onRule: rule.onRule } : {}), ...(wide && mode === 'chat' ? MCP_REMEMBER : {}), ...(extra || {}) });
     if (answer === 'room' && !guard && !outside && remembers) roomAllowed.add(key);
     return answer === 'once' || answer === 'room' || answer === 'rule';
   };
   const canUseTool = async (toolName, input, { signal: toolSignal, mcpServer, suggestions, suppressAlwaysAllowRule } = {}) => {
     // 계획 모드의 계획 승인(ExitPlanMode): Claude Code 처럼 계획을 보여 주고 [승인하고 진행](다음 승인 방식 고르기)·[계속 계획] 을 받습니다. 내 비공개 대화에서만.
     if (toolName === 'ExitPlanMode' && mode === 'chat' && !work) {
-      appLog.info('approval', '계획 승인을 물어요');
-      const answer = await askApproval({ ai: 'claude', tool: 'ExitPlanMode', kind: 'plan', detail: planText(input) || '(계획 글을 받지 못했어요.)', input, noRemember: true, signal: toolSignal });
+      appLog.info('approval', '계획 승인을 물어요'); // hangul-ok: log line, not shown
+      const answer = await askApproval({ ai: 'claude', tool: 'ExitPlanMode', kind: 'plan', detail: planText(input) || t('agents.claude.noPlanText'), input, noRemember: true, signal: toolSignal });
       const r = planReply(answer, input);
       if (!r.mode) return r.result;
       onPlanMode?.(r.mode);
-      try { await getQuery()?.setPermissionMode(r.mode); } catch (e) { appLog.warn('claude', '계획을 승인한 뒤 승인 방식을 바꾸지 못했어요', e); }
+      try { await getQuery()?.setPermissionMode(r.mode); } catch (e) { appLog.warn('claude', '계획을 승인한 뒤 승인 방식을 바꾸지 못했어요', e); } // hangul-ok: log line, not shown
       return r.result;
     }
     // 내 AI 가 되묻는 선택지: 내 비공개 대화에서만 담당자에게 보여 주고, 고른 답을 도구 입력에 실어 돌려줍니다.
     if (toolName === 'AskUserQuestion' && mode === 'chat' && askUser) {
       const answers = await askUser((input.questions || []).map((q) => ({ id: q.question, ...q })), toolSignal);
-      if (!answers) return { behavior: 'deny', message: '담당자가 고르지 않았습니다. 가장 무난한 쪽으로 이어 가거나, 필요한 것을 글로 물어봐 주세요.' };
+      if (!answers) return { behavior: 'deny', message: '담당자가 고르지 않았습니다. 가장 무난한 쪽으로 이어 가거나, 필요한 것을 글로 물어봐 주세요.' }; // hangul-ok: AI-facing text the model reads
       return { behavior: 'allow', updatedInput: { ...input, answers } };
     }
     // 내 비공개 대화·흐름 작업: Claude Code 가 묻는 것을 그대로 앱의 승인 카드로 보입니다(앱이 따로 허용·거절하지 않음).
@@ -1200,7 +1202,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     if (msg.type === 'stream_event' && !sub && msg.event?.type === 'content_block_delta') {
       const d = msg.event.delta || {};
       if (d.type === 'text_delta') feed.text(d.text);
-      if (d.type === 'thinking_delta') { feed.thinking(d.thinking); onProgress?.('생각하고 있어요'); }
+      if (d.type === 'thinking_delta') { feed.thinking(d.thinking); onProgress?.(t('agents.progress.thinking')); }
     }
     if (msg.type === 'assistant') {
       const content = msg.message?.content || [];
@@ -1259,7 +1261,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     else if (msg.subtype === 'error_max_turns' && st.lastAssistant) st.finalText = st.lastAssistant; // 조사 횟수 상한에 닿으면 거기까지 쓴 답을 씁니다.
     else if (!foreign) {
       const detail = Array.isArray(msg.errors) && msg.errors.length ? ` ${String(msg.errors[0]).slice(0, 200)}` : '';
-      const err = new Error(`Claude가 일을 끝내지 못했어요 (${msg.subtype}).${detail}`);
+      const err = new Error(t('agents.claude.unfinished', { subtype: msg.subtype, detail }));
       err.noOutput = !st.lastAssistant; // 아무 답도 못 쓰고 끝났는지(기록용). 새 세션으로 다시 하는 것은 세션이 없을 때만입니다(sessionMissing).
       throw err;
     }
@@ -1292,10 +1294,10 @@ export function setClaudeDepsForTest(patch = {}) {
 async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false }) {
   const bin = await claudeDeps.locate('claude');
   // 못 찾았는데 SDK 에 든 실행 파일로 몰래 돌지 않게, 화면 안내(설치가 필요해요)와 동작을 맞춥니다.
-  if (!bin) throw new Error('Claude Code가 설치되어 있지 않아요.');
+  if (!bin) throw new Error(t('agents.claude.notInstalled'));
   // 안전 실행(ai/isolation.mjs): 도구 없는 일회용 실행(요약·봇)만 받아요. sandbox-exec·임시 홈 안에서 Claude Code 를 띄우고, 끝나면 임시 홈을 지워요.
   // 준비하지 못하면 격리 없이 돌지 않고 실패해요.
-  if (isolation && mode !== 'summary') throw new Error('안전 실행은 도구 없는 일회용 실행에서만 써요.');
+  if (isolation && mode !== 'summary') throw new Error(t('agents.iso.noToolsOnce'));
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
     return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso });
@@ -1354,7 +1356,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
           if (verdict.decision === 'allow') return { continue: true };
           if (verdict.decision === 'ask' && brief) return { continue: true };
           if (verdict.decision === 'deny') note(input.tool_name, verdict);
-          return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: verdict.decision, permissionDecisionReason: verdict.reason || '담당자 확인이 필요합니다.' } };
+          return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: verdict.decision, permissionDecisionReason: verdict.reason || '담당자 확인이 필요합니다.' } }; // hangul-ok: AI-facing text the model reads
         }],
       }],
     };
@@ -1379,12 +1381,12 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
       turn.handle(msg, { skipResult: !!stopping });
       if (msg.type === 'result' && stopping) input?.close();
     }
-    if (stopping) throw new Error('멈췄어요.');
+    if (stopping) throw new Error('멈췄어요.'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
   } catch (e) {
     // 실패한 까닭(CLI 와 SDK 판이 맞지 않음, 옵션 거절 등)은 stderr 에만 나오는 일이 많습니다. 끝의 몇 KB 를 오류 상세와 기록에 남깁니다(비밀값은 가림).
     const detail = tailText(tail);
     if (detail && e && typeof e === 'object' && !e.detail) e.detail = detail;
-    if (!signal?.aborted) appLog.warn('claude', `Claude 실행이 실패했어요${detail ? ` stderr: ${detail.slice(-1500)}` : ''}`, e);
+    if (!signal?.aborted) appLog.warn('claude', `Claude 실행이 실패했어요${detail ? ` stderr: ${detail.slice(-1500)}` : ''}`, e); // hangul-ok: log line, not shown
     throw e;
   } finally {
     stopping?.done();
@@ -1419,7 +1421,7 @@ export function liveIdleCtx(host, cwd) {
   const askUser = spec.askUser ? (questions, signal) => host.hold(spec.askUser(questions, signal)) : null;
   const { approve, canUseTool } = claudeApprovals({ mode: 'chat', work: false, cwd, askApproval, askUser, roomAllowed: spec.roomAllowed || new Set(), note: () => {}, getQuery: () => host.q, onPlanMode: () => {} });
   // 선택 창을 띄울 수 없으면 되묻는 선택지는 답 없이 허용하지 않고 거절합니다.
-  const guarded = async (name, input, opts) => (name === 'AskUserQuestion' && !askUser ? { behavior: 'deny', message: '지금은 담당자에게 물을 수 없습니다. 가장 무난한 쪽으로 이어 가거나, 나중에 글로 물어봐 주세요.' } : canUseTool(name, input, opts));
+  const guarded = async (name, input, opts) => (name === 'AskUserQuestion' && !askUser ? { behavior: 'deny', message: '지금은 담당자에게 물을 수 없습니다. 가장 무난한 쪽으로 이어 가거나, 나중에 글로 물어봐 주세요.' } : canUseTool(name, input, opts)); // hangul-ok: AI-facing text the model reads
   return { canUseTool: guarded, preToolUse: chatPreToolUse({ cwd, onEdit: spec.onEdit, onEditDone: spec.onEditDone, approve, guard: false }), postToolUse: chatPostToolUse({ cwd, onEditDone: spec.onEditDone }), elicit: spec.onElicit ? (req, opts) => host.hold(spec.onElicit(req, opts)) : null };
 }
 
@@ -1436,7 +1438,7 @@ export function liveQueryOptions(host, base, { spawn = spawnClaude } = {}) {
   const options = { ...base, abortController: host.ac, includePartialMessages: true, includeHookEvents: true, perTaskStopAffordance: true, promptSuggestions: true };
   options.spawnClaudeCodeProcess = (o) => spawn(o, { signal: host.ac.signal, tail });
   options.canUseTool = async (name, input, opts) => {
-    try { return await host.consumer().canUseTool(name, input, opts); } catch (e) { appLog.warn('claude', '열어 둔 세션의 승인을 받지 못해 거절해요', e); return { behavior: 'deny', message: DENY_MESSAGE }; }
+    try { return await host.consumer().canUseTool(name, input, opts); } catch (e) { appLog.warn('claude', '열어 둔 세션의 승인을 받지 못해 거절해요', e); return { behavior: 'deny', message: DENY_MESSAGE }; } // hangul-ok: log line, not shown
   };
   options.hooks = {
     PreToolUse: [{ ...GUARD_HOOK, hooks: [async (input, id, opts) => { try { return await host.consumer().preToolUse(input, id, opts); } catch { return { continue: true }; } }] }],
@@ -1462,7 +1464,7 @@ export const ATTACH_QUIET_MS = 5 * 60e3;
  */
 async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = '', system, sessionId, model, aiOptions, askApproval: askApprovalRaw, askUser: askUserRaw, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], keepDirs = null, attachRoot = '', images = [], promptUuid = '', onProgress, onPart, onBackgroundParts, onInit, onSteer, onSession, onElicit: onElicitRaw = null, signal, quietMs = ATTACH_QUIET_MS, onContextCompacted = null }) {
   const bin = await claudeDeps.locate('claude');
-  if (!bin) throw new Error('Claude Code가 설치되어 있지 않아요.');
+  if (!bin) throw new Error(t('agents.claude.notInstalled'));
   // 붙인 파일: 그 범위의 첨부 폴더(attachRoot)를 처음부터 늘 함께 엽니다(없으면 만듦). 붙일 때마다 실행 옵션이 바뀌어 세션을 다시 열지 않게.
   const keep = [...(Array.isArray(keepDirs) ? keepDirs : readDirs)];
   if (attachRoot && typeof attachRoot === 'string' && attachRoot.startsWith('/')) {
@@ -1480,7 +1482,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
   } else {
     ({ host, restarted, deferred } = await pool.ensure(scope, { sig: liveSig(base), sessionId: sessionId || '', model: base.model || '', permissionMode: base.permissionMode || '', start: (h) => claudeDeps.query({ prompt: h.chan.messages, options: liveQueryOptions(h, base) }) }));
   }
-  if (signal?.aborted) throw new Error('멈췄어요.');
+  if (signal?.aborted) throw new Error('멈췄어요.'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
   const blocked = [];
   const note = (toolName, verdict) => { blocked.push({ tool: toolName, sensitive: !!verdict.sensitive, outside: !!verdict.outside }); };
   let planMode = '';
@@ -1494,8 +1496,8 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
   const { approve, canUseTool } = claudeApprovals({ mode: 'chat', work: false, cwd, readDirs, askApproval, askUser, roomAllowed, note, getQuery: () => host.q, onPlanMode: (m) => { planMode = m; } });
   const ctx = { canUseTool, preToolUse: chatPreToolUse({ cwd, onEdit, onEditDone, approve, guard: false }), postToolUse: chatPostToolUse({ cwd, onEditDone }), elicit: onElicit };
   const turn = claudeTurn({ mode: 'chat', cwd, readDirs, onPart, onProgress, onInit, onSession, sessionId: host.sessionId || sessionId, note, onContextCompacted });
-  if (restarted) turn.feed.notice(`실행 설정이 바뀌어 Claude를 다시 시작했어요. 돌던 백그라운드 실행 ${restarted}개는 멈췄어요.`, 'warn');
-  if (deferred) turn.feed.notice('백그라운드 실행이 도는 중이라 바뀐 실행 설정은 그 실행이 끝난 뒤 적용해요.', 'info');
+  if (restarted) turn.feed.notice(t('agents.claude.restarted', { n: restarted }), 'warn');
+  if (deferred) turn.feed.notice(t('agents.claude.deferred'), 'info');
   const tracker = turnTracker();
   const pictures = claudeImageBlocks(images);
   let stopping = null;
@@ -1515,7 +1517,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
       if (!err) return resolve(turn.result({ planMode, blocked }));
       const detail = tailText(host.tail);
       if (detail && typeof err === 'object' && !err.detail) err.detail = detail;
-      if (!signal?.aborted) appLog.warn('claude', `열어 둔 Claude 세션의 차례가 실패했어요${detail ? ` stderr: ${detail.slice(-1500)}` : ''}`, err);
+      if (!signal?.aborted) appLog.warn('claude', `열어 둔 Claude 세션의 차례가 실패했어요${detail ? ` stderr: ${detail.slice(-1500)}` : ''}`, err); // hangul-ok: log line, not shown
       reject(err);
     };
     armQuiet = () => {
@@ -1537,7 +1539,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
         // 스스로 시작한 차례를 받는 중에 Claude Code 가 쉬는 상태로 돌아가면(result 없이 끝남) 기다리지 않고 끝냅니다(그 알림을 켠 CLI 일 때만 옴).
         if (attach && msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle') { host.abandonTurn(); return void finish(); }
         try {
-          if (msg.type === 'result' && stopping && !foreign) { turn.handle(msg, { skipResult: true }); finish(new Error('멈췄어요.')); return; }
+          if (msg.type === 'result' && stopping && !foreign) { turn.handle(msg, { skipResult: true }); finish(new Error('멈췄어요.')); return; } // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
           turn.handle(msg, { foreign });
           if (msg.type !== 'result') return;
           // 이 요청이 아닌 차례(함께 받아 간 스스로 시작한 차례)의 result: 그 차례가 줄 선 내 말을 접어 처리했다고 돌려줬으면 이 요청도 끝남
@@ -1550,7 +1552,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
           if (!(msg.queued_turn_count > 0)) { grace = setTimeout(() => finish(), STEER_GRACE_MS); grace.unref?.(); }
         } catch (e) { finish(e); }
       },
-      fail(e) { finish(stopping ? new Error('멈췄어요.') : e); },
+      fail(e) { finish(stopping ? new Error('멈췄어요.') : e); }, // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
     };
     onAbort = () => {
       // result 뒤 처리됐다는 말만 기다리는 중이면(Claude Code 는 쉬는 중) 기다림만 끝냅니다(세션은 그대로). 줄 선 이어 넣은 말이 곧 돌지 않게
@@ -1572,7 +1574,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
     if (!attach) {
       const id = promptUuid || randomUUID();
       tracker.add(id);
-      if (!host.push(userMessage(prompt, { uuid: id, blocks: pictures.blocks }))) return void finish(new Error('Claude 작업이 닫혔어요.'));
+      if (!host.push(userMessage(prompt, { uuid: id, blocks: pictures.blocks }))) return void finish(new Error(t('agents.live.closed')));
     }
     // stopTask·background·control 은 세션이 열려 있는 동안 늘 쓸 수 있지만, 일하는 중의 통로로도 알립니다(일하는 중에 보내기와 같은 자리).
     onSteer?.({
@@ -1588,7 +1590,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
 // 근거: https://code.claude.com/docs/en/interactive-mode "Side questions with /btw"(2026-11-17 확인) — 대화에 이미 있는 것으로만 답하고(도구 없음),
 // 질문과 답은 대화 기록에 들어가지 않으며, 일하는 중에도 쓸 수 있습니다.
 // SDK: resume 로 그 세션을 읽되 forkSession(새 세션 번호로 갈라짐)·persistSession: false(기록 파일을 남기지 않음), 도구 없이 한 번만 답합니다(sdk.d.ts 0.3.322 Options).
-export const SIDE_SYSTEM = '이것은 담당자의 곁 질문입니다. 지금까지의 대화에 이미 있는 내용으로만 짧게 답하세요. 도구를 쓰지 말고, 하던 일을 이어 가지 마세요. 이 질문과 답은 대화 기록에 남지 않습니다.';
+export const SIDE_SYSTEM = '이것은 담당자의 곁 질문입니다. 지금까지의 대화에 이미 있는 내용으로만 짧게 답하세요. 도구를 쓰지 말고, 하던 일을 이어 가지 마세요. 이 질문과 답은 대화 기록에 남지 않습니다.'; // hangul-ok: AI-facing text the model reads
 /** 곁 질문 실행 옵션(순수 함수). sessionId 가 없으면(아직 보내지 않은 대화) 맥락 없이 한 번 답합니다. */
 export function claudeSideOptions({ cwd, sessionId = '', model = '', aiOptions = {}, bin, env } = {}) {
   const base = claudeOptions({ mode: 'chat', cwd, system: SIDE_SYSTEM, sessionId: sessionId || undefined, model, aiOptions, bin, env, userMode: '' });
@@ -1606,13 +1608,13 @@ export function claudeSideOptions({ cwd, sessionId = '', model = '', aiOptions =
 }
 export async function claudeSide({ cwd, sessionId = '', question, model = '', aiOptions = {}, signal = null } = {}) {
   const bin = await locate('claude');
-  if (!bin) throw new Error('Claude Code가 설치되어 있지 않아요.');
+  if (!bin) throw new Error(t('agents.claude.notInstalled'));
   const ac = new AbortController();
   if (signal?.aborted) ac.abort(); else signal?.addEventListener?.('abort', () => ac.abort(), { once: true });
   const tail = { text: '' };
   const options = { ...claudeSideOptions({ cwd, sessionId, model, aiOptions, bin, env: childEnv() }), abortController: ac };
   options.spawnClaudeCodeProcess = (o) => spawnClaude(o, { signal: ac.signal, tail });
-  options.canUseTool = async () => ({ behavior: 'deny', message: '곁 질문에서는 도구를 쓰지 않습니다. 대화에 있는 내용으로만 답하세요.' });
+  options.canUseTool = async () => ({ behavior: 'deny', message: '곁 질문에서는 도구를 쓰지 않습니다. 대화에 있는 내용으로만 답하세요.' }); // hangul-ok: AI-facing text the model reads
   let text = '';
   let last = '';
   try {
@@ -1621,7 +1623,7 @@ export async function claudeSide({ cwd, sessionId = '', question, model = '', ai
       if (msg.type === 'result') text = msg.subtype === 'success' ? (msg.result || last) : last;
     }
   } catch (e) {
-    if (ac.signal.aborted) throw new Error('멈췄어요.');
+    if (ac.signal.aborted) throw new Error('멈췄어요.'); // hangul-ok: stop sentinel matched by text in main/orchestrator (not shown)
     const detail = tailText(tail);
     if (detail && e && typeof e === 'object' && !e.detail) e.detail = detail;
     throw e;
@@ -1635,10 +1637,10 @@ export async function claudeSide({ cwd, sessionId = '', question, model = '', ai
  */
 export function showHookEvent(feed, msg, onProgress) {
   if (msg?.type !== 'system' || !['hook_started', 'hook_response'].includes(msg.subtype) || !msg.hook_id || !String(msg.hook_name || '').trim()) return false;
-  if (msg.subtype === 'hook_started') { onProgress?.('훅 실행하는 중'); return true; }
+  if (msg.subtype === 'hook_started') { onProgress?.(t('agents.progress.hook')); return true; }
   if (msg.outcome === 'success' || msg.outcome === 'cancelled') return true;
   const id = `hook:${msg.hook_id}`;
-  feed.tool(id, { tool: 'hook', label: '훅 실행', target: [msg.hook_event, msg.hook_name].filter(Boolean).join(' · '), group: 'hook' });
+  feed.tool(id, { tool: 'hook', label: t('agents.look.hook'), target: [msg.hook_event, msg.hook_name].filter(Boolean).join(' · '), group: 'hook' });
   const out = [msg.stdout, msg.stderr].map((x) => String(x || '').trim()).filter(Boolean).join('\n') || String(msg.output || '').trim();
   feed.toolDone(id, { status: 'error', output: out });
   return true;
@@ -1750,29 +1752,29 @@ export function finishTool(feed, block, result, { status, answers, ms = 0 } = {}
 // 도구 칸을 펼쳤을 때 보일 입력: 명령은 명령 그대로, 그 밖은 읽기 쉬운 JSON
 function toolInput(name, input) {
   if (name === 'Bash') return String(input.command || '');
-  if (['Read', 'NotebookRead'].includes(name)) return String(input.file_path || input.notebook_path || '') + (input.offset ? ` (${input.offset}줄부터)` : '');
+  if (['Read', 'NotebookRead'].includes(name)) return String(input.file_path || input.notebook_path || '') + (input.offset ? ` ${t('agents.look.fromLine', { n: input.offset })}` : '');
   try { return JSON.stringify(input, null, 2); } catch { return ''; }
 }
 
 // 내 AI 창의 도구 칸 한 줄: [무엇을, 대상, 묶음]. 이 Mac 에서만 보입니다. 같은 묶음이 연달아 나오면 화면이 한 줄로 묶습니다.
 export function toolStep(name, input = {}) {
   const base = (p) => String(p || '').split('/').pop();
-  if (['Read', 'NotebookRead'].includes(name)) return ['파일 읽기', base(input.file_path || input.notebook_path), 'read'];
-  if (['Grep', 'Glob', 'LS', 'ToolSearch'].includes(name)) return ['코드 찾기', input.pattern || input.query || base(input.path), 'search'];
-  if (name === 'Bash') return ['명령 실행', input.description || input.command, 'command'];
-  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return ['파일 수정', base(input.file_path || input.notebook_path), 'edit'];
-  if (name.startsWith('mcp__')) return [`${name.split('__')[1]} 도구`, name.split('__').slice(2).join('__'), 'mcp'];
-  if (['WebSearch', 'WebFetch'].includes(name)) return ['웹 찾아보기', input.query || input.url, 'web'];
-  if (['Task', 'Agent'].includes(name)) return ['보조 에이전트에게 맡김', input.description || input.subagent_type, 'agent'];
+  if (['Read', 'NotebookRead'].includes(name)) return [t('agents.look.read'), base(input.file_path || input.notebook_path), 'read'];
+  if (['Grep', 'Glob', 'LS', 'ToolSearch'].includes(name)) return [t('agents.look.findCode'), input.pattern || input.query || base(input.path), 'search'];
+  if (name === 'Bash') return [t('agents.look.execute'), input.description || input.command, 'command'];
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return [t('agents.look.edit'), base(input.file_path || input.notebook_path), 'edit'];
+  if (name.startsWith('mcp__')) return [t('agents.look.mcpTool', { server: name.split('__')[1] }), name.split('__').slice(2).join('__'), 'mcp'];
+  if (['WebSearch', 'WebFetch'].includes(name)) return [t('agents.look.web'), input.query || input.url, 'web'];
+  if (['Task', 'Agent'].includes(name)) return [t('agents.look.subAgent'), input.description || input.subagent_type, 'agent'];
   return [name, '', 'other'];
 }
 
 export function toolLabel(name) {
-  if (['Read', 'NotebookRead'].includes(name)) return '파일을 읽고 있어요';
-  if (['Grep', 'Glob', 'LS', 'ToolSearch'].includes(name)) return '코드를 찾고 있어요';
-  if (name === 'Bash') return '명령을 실행하고 있어요';
-  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return '파일을 고치고 있어요';
-  if (name.startsWith('mcp__')) return `${name.split('__')[1]} 도구를 쓰고 있어요`;
-  if (['WebSearch', 'WebFetch'].includes(name)) return '웹을 찾아보고 있어요';
-  return `${name} 쓰고 있어요`;
+  if (['Read', 'NotebookRead'].includes(name)) return t('agents.progress.readFiles');
+  if (['Grep', 'Glob', 'LS', 'ToolSearch'].includes(name)) return t('agents.progress.searchCode');
+  if (name === 'Bash') return t('agents.progress.runCommand');
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return t('agents.progress.editFiles');
+  if (name.startsWith('mcp__')) return t('agents.progress.mcpTool', { server: name.split('__')[1] });
+  if (['WebSearch', 'WebFetch'].includes(name)) return t('agents.progress.webSearch');
+  return t('agents.progress.usingTool', { name });
 }

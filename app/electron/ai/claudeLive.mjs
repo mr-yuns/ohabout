@@ -13,6 +13,7 @@
 // - 백그라운드 작업 목록은 background_tasks_changed(전체 목록, 바꿔 끼움)로 들고 onTasks 로 알립니다.
 // Electron 과 SDK 를 직접 부르지 않습니다(query 를 만드는 start 를 받음). 시험: test/claudeLive.test.mjs
 import * as appLog from '../appLog.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 export const LIVE_IDLE_MS = 10 * 60e3; // 백그라운드 작업이 없고 이만큼 쓰지 않으면 닫음
 // 열어 둔 세션(Claude Code 프로세스) 전체의 상한. 하나가 수백 MB 를 쓰고 MCP 서버도 따로 띄우므로, 범위를 많이 오가도 이 Mac 이
@@ -151,7 +152,7 @@ class Host {
       const completed = taskEvent && msg.subtype === 'task_notification';
       if (completed) this.backgroundOwners.delete(toolUseId);
       if (background !== this.sink) {
-        try { background.background(msg, toolUseId, completed); } catch (e) { appLog.warn('claude', '백그라운드 작업의 결과를 기록하지 못했어요', e); }
+        try { background.background(msg, toolUseId, completed); } catch (e) { appLog.warn('claude', '백그라운드 작업의 결과를 기록하지 못했어요', e); } // hangul-ok: log line, not shown
         return;
       }
     }
@@ -166,8 +167,8 @@ class Host {
       if (!this.uOpen) {
         this.uOpen = true;
         // 원인을 알 수 있게 내용 없이 종류만 남깁니다.
-        appLog.info('claude', `스스로 시작한 차례로 봐요: 메시지 ${String(msg?.type || '?').slice(0, 40)}${msg?.subtype ? `/${String(msg.subtype).slice(0, 40)}` : ''}`);
-        try { this.pool.onUnprompted(this.scope); } catch (e) { appLog.warn('claude', '스스로 시작한 차례를 알리지 못했어요', e); }
+        appLog.info('claude', `스스로 시작한 차례로 봐요: 메시지 ${String(msg?.type || '?').slice(0, 40)}${msg?.subtype ? `/${String(msg.subtype).slice(0, 40)}` : ''}`); // hangul-ok: log line, not shown
+        try { this.pool.onUnprompted(this.scope); } catch (e) { appLog.warn('claude', '스스로 시작한 차례를 알리지 못했어요', e); } // hangul-ok: log line, not shown
       }
       this.buffer.push(msg);
       if (msg?.type === 'result') this.uOpen = false;
@@ -180,7 +181,7 @@ class Host {
     const foreign = this.uOpen && !this.sinkOwnsU;
     const own = this.uOpen && this.sinkOwnsU;
     if (msg?.type === 'result' && this.uOpen) this.uOpen = false;
-    try { this.sink?.handle(msg, { foreign, own }); } catch (e) { appLog.warn('claude', '열어 둔 세션의 메시지를 처리하지 못했어요', e); }
+    try { this.sink?.handle(msg, { foreign, own }); } catch (e) { appLog.warn('claude', '열어 둔 세션의 메시지를 처리하지 못했어요', e); } // hangul-ok: log line, not shown
   }
 
   setTasks(list) {
@@ -195,8 +196,8 @@ class Host {
 
   /** 메시지를 받을 곳을 붙입니다. own: 스스로 시작한 차례를 받아 가는 일. 모아 둔 메시지를 먼저 넘깁니다. */
   attach(sink, { own = false } = {}) {
-    if (this.closed) throw new Error('Claude 작업이 닫혔어요.');
-    if (this.sink) throw new Error('Claude 작업이 다른 일을 하고 있어요.');
+    if (this.closed) throw new Error(t('agents.live.closed'));
+    if (this.sink) throw new Error(t('agents.live.busy'));
     this.sink = sink;
     this.sinkOwnsU = own;
     this.lastUsed = this.pool.now();
@@ -204,7 +205,7 @@ class Host {
     const buffered = this.buffer;
     this.buffer = [];
     for (let i = 0; i < buffered.length; i += 1) {
-      try { sink.handle(buffered[i], { foreign: !own, own }); } catch (e) { appLog.warn('claude', '모아 둔 메시지를 처리하지 못했어요', e); }
+      try { sink.handle(buffered[i], { foreign: !own, own }); } catch (e) { appLog.warn('claude', '모아 둔 메시지를 처리하지 못했어요', e); } // hangul-ok: log line, not shown
       if (this.sink !== sink) { // 모아 둔 차례 하나로 끝남: 뒤에 모인 다음 차례는 다음 받는 곳이 받게 남김
         this.buffer = [...buffered.slice(i + 1), ...this.buffer];
         this.armIdle();
@@ -278,7 +279,7 @@ class Host {
     if (!this.ac.signal.aborted) this.ac.abort('ended');
     if (this.pool.hosts.get(this.scope) === this) this.pool.hosts.delete(this.scope);
     if (this.tasks.length) { this.tasks = []; try { this.pool.onTasks(this.scope, []); } catch {} }
-    const err = error || new Error(was ? 'Claude 작업을 닫았어요.' : 'Claude가 끝났어요.');
+    const err = error || new Error(was ? t('agents.live.closing') : t('agents.live.ended'));
     if (this.why) err.closedBy = this.why;
     const sink = this.sink;
     this.sink = null;
@@ -319,7 +320,7 @@ export class ClaudeLive {
     let h = this.get(scope);
     let restarted = 0;
     let deferred = false;
-    if (h && h.sink) throw Object.assign(new Error('Claude 작업이 다른 일을 하고 있어요.'), { code: 'live_busy' });
+    if (h && h.sink) throw Object.assign(new Error(t('agents.live.busy')), { code: 'live_busy' });
     const sameSession = h && (sessionId ? h.sessionId === sessionId : !h.sessionId);
     if (h && sameSession && h.sig !== sig && h.busy) {
       // 실행 옵션만 바뀌었는데 백그라운드 작업·받아 갈 차례가 있으면 지금 닫지 않고(그것을 잃지 않게) 쉴 때 다시 엽니다.
@@ -337,7 +338,7 @@ export class ClaudeLive {
         h.model = model;
         h.permissionMode = permissionMode;
       } catch (e) {
-        appLog.warn('claude', '열어 둔 세션의 모델·승인 방식을 바꾸지 못해 다시 열어요', e);
+        appLog.warn('claude', '열어 둔 세션의 모델·승인 방식을 바꾸지 못해 다시 열어요', e); // hangul-ok: log line, not shown
         restarted = h.tasks.length;
         this.close(scope, 'options', h);
         h = null;
