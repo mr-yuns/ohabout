@@ -19,8 +19,8 @@ export default {
     locked: 'Folder unavailable',
   },
   note: {
-    workspace: (p) => `This is the work area of ${place(p)}. Click to continue here. It has the same history as the work area panel there.`,
-    channel: (p) => `In use in the work area of ${place(p)}. Click to go there.`,
+    workspace: (p) => `This is the work area of ${place(p)}. Select to continue here. It has the same history as the work area panel there.`,
+    channel: (p) => `In use in the work area of ${place(p)}. Select to go there.`,
     busy: 'The agent is working.',
     elsewhere: 'This task is also open in Claude Code, so the two may conflict.',
   },

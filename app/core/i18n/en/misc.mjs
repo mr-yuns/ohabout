@@ -126,7 +126,7 @@ export default {
     modeManual: 'Replies after the owner checks',
     modeAuto: 'Bot researches automatically',
     modeCount: '{mode}: {n}',
-    helpTech: 'Answer with Doable, Doable with conditions, or Not doable',
+    helpTech: 'Answer with Feasible, Feasible with conditions, or Not feasible',
     helpAgree: 'Answer with Agree, Agree with conditions, or Disagree',
   },
   auth: {
@@ -291,7 +291,7 @@ export default {
   },
   slash: {
     ask: 'Ask a person. A list to choose who answers opens next.',
-    decide: 'Ask a question that needs a decision. The person you ask decides yes or no.',
+    decide: 'Ask a question that needs a decision. The person you ask decides: confirm, confirm with conditions or reject.',
     game: 'Choose a game to play together.',
     wheel: 'Post a spinner. Add items separated by commas to spin right away (e.g. /wheel pizza, ramen).',
     dice: 'Roll a die on your own and post the result right away.',

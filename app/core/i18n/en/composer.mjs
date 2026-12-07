@@ -39,7 +39,7 @@ export default {
   needsDecision: 'Needs decision',
   decisionKind: 'Decision type',
   kindLabel: 'Type',
-  kindTechTip: 'Select Doable, Doable with conditions or Not doable.',
+  kindTechTip: 'Select Feasible, Feasible with conditions or Not feasible.',
   kindReviewTip: 'Select Agree, Agree with conditions or Disagree.',
   decisionDue: 'Decision deadline',
   due: 'Due',

@@ -202,7 +202,7 @@ export default {
   },
   accounts: {
     title: 'Switch account',
-    sub: 'These are the accounts signed in on this Mac. Click one to switch without a password.',
+    sub: 'These are the accounts signed in on this Mac. Select one to switch without a password.',
     current: 'Current account',
     add: 'Add another account',
     addSub: 'Your current account stays on this Mac',
