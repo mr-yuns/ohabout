@@ -25,6 +25,7 @@ import * as appLog from '../appLog.mjs';
 import { maskSecrets } from '../secrets.mjs';
 import { turnTracker } from './claudeLive.mjs';
 import { prepareIsolation } from './isolation.mjs';
+import { ASK_TOOL_NAMES, ASK_TOOL_LIMITS } from '../askTools.mjs';
 
 // Claude Code 자식 프로세스를 띄웁니다(SDK 가 부름). 따로 묶어 띄우고 적어 둡니다(앱이 꺼질 때 함께 끝내고, 강제로 꺼졌으면 다음에 켤 때 정리).
 // stderr 는 버리지 않고 끝의 몇 KB 를 tail 에 남깁니다(실패했을 때 까닭을 기록과 오류 상세에 보임).
@@ -244,6 +245,8 @@ export const INVESTIGATE_TOOLS = ['Read', 'Grep', 'Glob'];
 export const BLOCKED_TOOLS = ['Bash', 'BashOutput', 'KillShell', 'KillBash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Task', 'Agent', 'Skill', 'SlashCommand', 'ExitPlanMode'];
 const INVESTIGATE_MAX_TURNS = 80;
 
+const ASK_ALLOWED = ASK_TOOL_NAMES.map((n) => `mcp__ohabout__${n}`);
+
 /**
  * 도구 호출을 어떻게 할지 정합니다(순수 함수).
  * mode:
@@ -254,9 +257,11 @@ const INVESTIGATE_MAX_TURNS = 80;
  *   mine: 그중 내 채널의 기준 문서 조사. 파일 수정은 막고, 그 밖의 도구는 'ask' 로 두되 실행부가 고른 승인 방식에 맡깁니다
  *         (자동이면 Claude Code 처럼 Claude 가 위험하다고 본 것만 canUseTool 로 와서 묻습니다).
  * - summary   놓친 내용 요약: 도구를 쓰지 않음
+ * - ask       상단 AI 묻기: 앱 안 서버의 ohabout 도구(ASK_TOOL_NAMES)만 허용, 나머지는 모두 거절
  * @returns {{ decision: 'allow'|'deny'|'ask', reason?: string, outside?: boolean, sensitive?: boolean }}
  */
 export function judgeTool(mode, { cwd, toolName, input, readDirs = [], mine = false }) {
+  if (mode === 'ask') return ASK_ALLOWED.includes(toolName) ? { decision: 'allow' } : { decision: 'deny', reason: '이 묻기에서는 ohabout 도구만 써요.' };
   if (mode === 'summary') return { decision: 'deny', reason: '요약에서는 도구를 쓰지 않습니다. 받은 글만 보고 답하세요.' };
   // 도구 정의를 불러오기만 함(MCP 도구를 쓰기 전에 Claude Code 가 부름). 아무것도 읽거나 바꾸지 않습니다.
   if (mode === 'question-own' && toolName === 'ToolSearch') return { decision: 'allow' };
@@ -592,8 +597,13 @@ export function chatPostToolUse({ cwd, onEditDone }) {
 // 플러그인·허용 규칙)과 자동 메모리는 싣지 않아요. 봇은 자기 SOUL.md·MEMORY.md(지침에 넣음)로 일해요. 로그인·접속 칸(userLogin)만 옮겨요.
 // readOnlyDirs(botRun 만): 읽기만 여는 폴더(서비스 봇 설정의 "읽을 폴더", 보안 리뷰 H4). additionalDirectories(쓰기까지 자동 수락)로 열지 않고
 //   Read 허용 규칙으로만 열고, Edit·Write 거절 규칙을 둬요(거절 규칙은 어느 권한 방식에서도 이겨요).
-export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], ...args }) {
+export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], mcp = null, ...args }) {
   const options = claudeOptionsBase(args);
+  if (args.mode === 'ask') {
+    options.mcpServers = { ohabout: mcp?.ohabout };
+    options.allowedTools = [...ASK_ALLOWED];
+    options.maxTurns = ASK_TOOL_LIMITS.calls + 2;
+  }
   if (noRecord) {
     options.persistSession = false;
     delete options.resume;
@@ -663,12 +673,12 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
   options.agents = {};
   options.allowedTools = [];
   options.settings = { ...fast, autoMemoryEnabled: false, permissions: { deny: claudeDenyRules() } };
-  if (mode === 'summary') {
-    // 요약: 도구 없이, 이어 가지 않는 일회용 세션에서 한 번만 답합니다. 기록 파일도 남기지 않습니다.
+  if (mode === 'summary' || mode === 'ask') {
+    // 요약·묻기: 도구 없이, 이어 가지 않는 일회용 세션에서 한 번만 답합니다. 기록 파일도 남기지 않습니다.
     options.systemPrompt = system;
     options.tools = [];
     options.disallowedTools = [...INVESTIGATE_TOOLS, ...BLOCKED_TOOLS];
-    options.maxTurns = 1;
+    options.maxTurns = 1; // 묻기는 claudeOptions 에서 도구 호출 수에 맞춰 늘려요.
     options.persistSession = false;
     return options;
   }
@@ -1289,21 +1299,21 @@ export function setClaudeDepsForTest(patch = {}) {
   return () => Object.assign(claudeDeps, prev);
 }
 
-async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false }) {
+async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false, mcp = null }) {
   const bin = await claudeDeps.locate('claude');
   // 못 찾았는데 SDK 에 든 실행 파일로 몰래 돌지 않게, 화면 안내(설치가 필요해요)와 동작을 맞춥니다.
   if (!bin) throw new Error('Claude Code가 설치되어 있지 않아요.');
   // 안전 실행(ai/isolation.mjs): 도구 없는 일회용 실행(요약·봇)만 받아요. sandbox-exec·임시 홈 안에서 Claude Code 를 띄우고, 끝나면 임시 홈을 지워요.
   // 준비하지 못하면 격리 없이 돌지 않고 실패해요.
-  if (isolation && mode !== 'summary') throw new Error('안전 실행은 도구 없는 일회용 실행에서만 써요.');
+  if (isolation && mode !== 'summary' && mode !== 'ask') throw new Error('안전 실행은 도구 없는 일회용 실행에서만 써요.');
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
-    return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso });
+    return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, mcp });
   } finally {
     await iso?.cleanup({ warn: (m, e) => appLog.warn('claude', m, e) });
   }
 }
-async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk = null, botRun = false }) {
+async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk = null, botRun = false, mcp = null }) {
   const abortController = new AbortController();
   // 사용자가 멈추면(중지 단추·Esc) Claude Code 의 Esc 처럼 지금 차례만 interrupt 로 멈춥니다(세션 기록에 멈춘 자리가 남음).
   // 시간 제한·앱 끄기, 아직 query 가 없을 때, 글 하나로 준 실행(interrupt 를 받지 않음)은 예전처럼 바로 끊습니다.
@@ -1320,7 +1330,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
   };
   // mine: 내 채널의 기준 문서 조사(question-own). 그 채널에서 고른 승인 방식(없으면 내 Claude 설정)을 따릅니다.
   const brief = mode === 'question-own' && mine === true;
-  const options = claudeOptions({ mode, cwd, system, readDirs, model, sessionId, bin, env: childEnv(), aiOptions, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [] });
+  const options = claudeOptions({ mode, cwd, system, readDirs, model, sessionId, bin, env: childEnv(), aiOptions, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [], mcp });
   options.abortController = abortController;
   options.includePartialMessages = !!onPart;
   // 훅 실행 표시(#22): 내 비공개 대화에서 내 Claude 설정의 훅이 실패하면 접힌 한 줄로 보입니다(SDK includeHookEvents → hook_started·hook_response, showHookEvent).

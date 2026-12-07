@@ -101,7 +101,9 @@ import { Content, FILE_MAX, TEXT_MAX } from './content.mjs';
 import { KeyStore, restoreSaved } from './keyStore.mjs';
 import { TrustStore } from './trustStore.mjs';
 import { SearchIndex, searchFilter } from './searchIndex.mjs';
-import { startAskRun } from './askRun.mjs';
+import { assistNote, startAskRun } from './askRun.mjs';
+import { createAskSession, joinedRoomsOf } from './askTools.mjs';
+import { askNoticeKey } from '../core/appActions.mjs';
 import { BotMemory } from './botMemory.mjs';
 import { liveLines } from '../core/botMemoryMerge.mjs';
 import { shelf } from './roomShelf.mjs';
@@ -1038,8 +1040,9 @@ const workspaces = new Workspaces({
   onSized: (roomId) => { send('ws:changed', { roomId }); remoteAi?.workspace(roomId); },
 });
 const workspaceMemory = new WorkspaceMemory({ env: () => childEnv() });
+// askReadyTest(개발 실행에서만, ROOM_TEST_ASK_ACP=assist): ACP 묻기를 안전 실행 확인 없이 대신 해 주기가 되는 것으로 봐요(확인용). 설치본에서는 devEnv 가 늘 빈 값이에요.
 const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: store.get('deviceId'), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []),
-  deps: { localAgentAllowed, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
+  deps: { localAgentAllowed, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
 // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 서버에 내 열쇠로 잠가 두고(user_sealed), 이 Mac 에는 잠긴 사본을 둬요. 바뀌면 화면(설정·작업 공간 패널·봇 답의 "기억했어요")에 알려요.
@@ -1061,6 +1064,7 @@ const isolationStatus = new IsolationStatus({
   file: join(app.getPath('userData'), 'isolation.json'), locate, env: childEnv(),
   runTurn: (id, prompt, o) => orchestrator.isolationProbe(id, prompt, o),
   runTools: (id, prompt, o) => orchestrator.askToolProbe(id, prompt, o),
+  runMcp: (id, prompt, o) => orchestrator.askMcpProbe(id, prompt, o),
 });
 orchestrator.isolation = isolationStatus;
 orchestrator.isolationSupported = isolationSupported;
@@ -3916,6 +3920,34 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
   return search.find(q, spaceId == null ? null : idNo(spaceId, '워크스페이스 번호'), 40, scope,
     () => !e.sender.isDestroyed() && searchRuns.get(e.sender) === run, filter);
 }, { sender: true });
+// 묻기 세션(askTools.mjs)이 읽는 앱 자료: 읽기 함수만 넘겨요(설정 바꾸기·서버에 쓰는 요청은 없음, 실행은 사용자가 카드를 눌렀을 때 화면에서).
+// 서버에서 읽는 것은 방 구성원 수(GET 방 한 개)와 사람 찾기(GET /api/users, 화면의 사람 찾기와 같은 주소)뿐이고, 둘 다 지금 로그인한 이 서버예요.
+// 사람 찾기에 메일 주소 모양(@)은 보내지 않아요(서버가 메일 주소로 찾은 사람을 기록해 보이는 범위가 넓어짐). 세션도 먼저 거절해요.
+// 차단한 사람·숨긴 사람은 세션의 find_people 이 걸러요. 묻기마다 새로 만들어(새 객체) 동시에 도는 묻기끼리 나눠 쓰지 않아요. screen 은 아래 askScreen.
+function askDeps() {
+  return {
+    index: search,
+    screen: askScreen,
+    rooms: () => joinedRoomsOf(search.rooms, search.kinds, (id) => roomStates.get(id)),
+    roomInfo: (id) => conn.api('GET', `/api/rooms/${id}?limit=1`).then((r) => ({ memberCount: Number(r?.room?.memberCount ?? r?.memberCount) || null })),
+    people: (q, spaceId) => (String(q).includes('@') ? Promise.resolve([]) : conn.api('GET', `/api/users?q=${encodeURIComponent(q)}&limit=20${spaceId ? `&spaceId=${spaceId}` : ''}`).then((r) => r?.users || [])),
+    blocked: (id) => !!content.blockedAuthors?.has(id),
+    prefs: prefsNow,
+    bots: () => svcIpc.list(),
+    bot: (id) => svcIpc.get(id),
+    triggers: (id) => svcIpc.triggers(id),
+    user: () => orchestrator.me,
+  };
+}
+// 대신 해 주기(ohabout 도구·카드)가 되는 에이전트 이름: 이 Mac 에 연결한 대화 플랫폼 가운데 askReady 가 assist 인 것(Claude, ④ 를 통과한 ACP. Codex 는 1단계에서 설명만).
+async function assistAgentNames() {
+  const names = [];
+  for (const id of CHAT_PLATFORM_IDS) {
+    if (!localAgentAllowed(id)) continue;
+    try { if ((await orchestrator.askReady(id))?.assist === true) names.push(shortAiName(id) || platformName(id)); } catch { /* 모르면 빼요 */ }
+  }
+  return names;
+}
 // AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 아무것도 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
 // 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
 const askRuns = new Map(); // askId → { ac, owner('window'|'remote:<폰 세션>') }
@@ -3929,6 +3961,11 @@ const askAgent = () => {
   const acp = isAcpPlatform(ai);
   return { id: ai, name: shortAiName(ai) || platformName(ai), maker: acp ? '' : ASK_MAKERS[ai], via: acp ? 'acp' : 'native' };
 };
+// 보내는 발췌·봇 목적 글의 비밀값 모양을 가려요(가리지 못하면 null: 그 글은 보내지 않음).
+function askScreen(text) {
+  const out = orchestrator.screenOut(text);
+  return out.withheld ? null : out.text;
+}
 // 계정을 바꾸거나 이 Mac 의 내 자료를 지울 때: 돌고 있는 묻기를 모두 멈추고 비워요(답이 다른 계정 화면에 가지 않게).
 function abortAsks() {
   for (const run of askRuns.values()) run.ac.abort('stopped');
@@ -3936,11 +3973,14 @@ function abortAsks() {
 }
 // 상태: 화면(ask:status)과 폰(원격 ask.status)이 같은 값을 받아요. noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내),
 // ready: 이 에이전트로 지금 물을 수 있는지('ok') / 안전 실행 확인이 필요한지('check') / 쓰지 않는지('blocked'). 에이전트가 없으면 null. reason: 그 까닭(화면·폰이 그대로 보임).
+// assist: 대신 해 주기(카드)가 되는지, note: 안 되면 답 창에 보일 안내(되는 에이전트 이름), noticeKey: 처음 안내를 봤다고 적을 값('<에이전트 id>@<판>').
 async function askStatusNow() {
   const p = prefsNow();
   const agent = askAgent();
   const st = agent ? await orchestrator.askReady(agent.id) : null;
-  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === agent.id, agent, ready: st ? st.ready : null, reason: st ? st.reason : '' };
+  const assist = st?.assist === true;
+  return { enabled: p.askAi !== false, noticed: !!agent && p.askAiNoticed === askNoticeKey(agent.id), noticeKey: agent ? askNoticeKey(agent.id) : '', agent, ready: st ? st.ready : null, reason: st ? st.reason : '',
+    assist, note: agent && !assist ? assistNote(await assistAgentNames()) : '' };
 }
 handle('ask:status', async () => {
   needUser();
@@ -3952,10 +3992,17 @@ async function startAsk(req, { emit, owner }) {
   const prefs = prefsNow();
   const agent = askAgent();
   const st = agent ? await orchestrator.askReady(agent.id) : null;
-  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(가리지 못하면 그 글은 보내지 않음).
-  const screen = (text) => { const out = orchestrator.screenOut(text); return out.withheld ? null : out.text; };
-  return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === agent.id, agent, ready: st?.ready ?? null, reason: st?.reason || '', index: search, screen,
-    run: (o) => orchestrator.runAsk(agent.id, o), log: appLog });
+  const assistNames = await assistAgentNames();
+  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(askScreen).
+  // 세션은 이 묻기 하나만 써요(동시에 도는 묻기와 나누지 않음). 실행이 끝나거나 멈추면 startAskRun 이 닫고, 시작하다 던지면 여기서 닫아요.
+  const session = createAskSession({ spaceId: req.spaceId, context: req.context, prior: req.prior, deps: askDeps() });
+  try {
+    return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === askNoticeKey(agent.id), agent, ready: st?.ready ?? null, reason: st?.reason || '', index: search, screen: askScreen,
+      session, assist: st?.assist === true, assistNames, run: (o) => orchestrator.runAskAssist(agent.id, o), log: appLog });
+  } catch (e) {
+    session.close();
+    throw e;
+  }
 }
 handle('ask:start', async (e, raw) => {
   needUser();

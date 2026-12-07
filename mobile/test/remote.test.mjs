@@ -286,10 +286,10 @@ test('ask: status·start·stop·find 가 정해진 요청으로 나가고, ask �
   t.answer(t.opened(t.sent[0]) && t.sent[0], { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex' }, ready: 'ok' });
   assert.equal((await s).agent.name, 'Codex');
   assert.deepEqual(t.opened(t.sent[0]), { op: 'ask.status', args: {} });
-  const st = t.remote.ask.start({ question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], roomIds: [1] });
+  const st = t.remote.ask.start({ question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], roomIds: [1], context: { roomId: 3, threadId: null } });
   t.answer(t.sent[1], { id: 'run1', agent: { id: 'codex', name: 'Codex' } });
   assert.deepEqual((await st).id, 'run1');
-  assert.deepEqual(t.opened(t.sent[1]), { op: 'ask.start', args: { question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }] } }, '그 밖의 값은 실리지 않음');
+  assert.deepEqual(t.opened(t.sent[1]), { op: 'ask.start', args: { question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], context: { roomId: 3, threadId: null } } }, '보는 채널 말고 그 밖의 값은 실리지 않음');
   const f = t.remote.ask.find('배포', null);
   t.answer(t.sent[2], { hits: [{ id: 1, roomId: 2, roomTitle: '배포 준비', authorName: '가온', createdAt: 'c', preview: '배포', threadId: null }] });
   assert.equal((await f).length, 1);

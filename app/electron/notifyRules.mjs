@@ -6,6 +6,7 @@
 // - 지금 보고 있는 방의 알림은 띄우지 않습니다.
 // - 방 알림이 켜져 있으면 일반 새 글(kind 'chat')도 알립니다(내가 쓴 글 제외).
 import { messagePreview } from '../core/notificationPreview.mjs';
+import { keywordList } from '../core/settings.mjs';
 import { botAuthorName, svcNameOf } from '../core/botName.mjs';
 
 // game_turn: 대화방 게임의 내 차례(design.md 1.4, 방 알림을 꺼도 받음). 방 서버의 PUSH_ALWAYS 와 같아요.
@@ -87,19 +88,7 @@ export function inNotifyHours(prefs = {}, now = new Date()) {
   return t < end && open((day + 6) % 7);
 }
 
-// 키워드 알림(설정 › 알림): 쉼표나 줄바꿈으로 나눈 낱말, 최대 20개, 한 개 40자(넘는 글자는 자름). 대소문자만 다른 것은 하나로.
-export const KEYWORD_MAX = 20;
-export const KEYWORD_LEN = 40;
-export function keywordList(raw) {
-  const parts = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,\n]/) : [];
-  const out = [];
-  for (const p of parts) {
-    const k = typeof p === 'string' ? p.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, KEYWORD_LEN).trim() : '';
-    if (k && !out.some((o) => o.toLowerCase() === k.toLowerCase())) out.push(k);
-    if (out.length >= KEYWORD_MAX) break;
-  }
-  return out;
-}
+export { KEYWORD_MAX, KEYWORD_LEN, keywordList } from '../core/settings.mjs';
 /** 본문에 든 첫 키워드(대소문자 무시, 낱말 부분 일치). 없으면 빈 글자. 본문은 이 Mac 에서 푼 것만 넘깁니다. */
 export function matchKeyword(body, keywords) {
   const text = typeof body === 'string' ? body.toLowerCase() : '';

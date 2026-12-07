@@ -40,6 +40,7 @@ import { useChatDesk } from './lib/useChatDesk.js';
 import { chatDeskStorageKey } from './lib/chatDeskStorage.js';
 import { guideSettingsTab } from '../core/appGuide.mjs';
 import { hasOrg } from './lib/org.js';
+import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
 import { svcDeskStorageKey } from './lib/svcDesk.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
@@ -281,6 +282,7 @@ export default function App() {
   const showAgentListRef = useRef(null);
   const showSvcListRef = useRef(null);
   const newTaskRef = useRef(null);
+  const runMenuRef = useRef(null);
   const toggleLookRef = useRef(null);
   const svcRoomFns = useRef({ key: null, ok: null, rooms: null, archived: null, title: null }); // 서비스 봇 화면·홈 카드에 넘길 roomOk·roomTitle(내용이 바뀔 때만 새 함수, 아래)
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
@@ -2534,25 +2536,7 @@ export default function App() {
           window.room.accounts().then((list) => { const next = (list || []).find((a) => !a.current); if (next) switchAccountRef.current?.(next.id); }).catch(() => {});
         }
       }),
-      window.room.onMenu((cmd) => {
-        if (cmd === 'home') showAgentListRef.current?.(); // ⌘⇧H: 막대의 에이전트 단추와 같게 둘째 칸 목록만 바꿈
-        if (cmd === 'svcBots') showSvcListRef.current?.(); // ⌘⇧B: 막대의 서비스 봇 단추와 같음(서비스 봇을 끈 계정이면 아무것도 안 함)
-        if (cmd === 'newRoom') setOverlay({ type: 'new' });
-        if (cmd === 'newDm') setOverlay({ type: 'dm' });
-        if (cmd === 'newTask') newTaskRef.current?.();
-        if (cmd === 'theme') toggleLookRef.current?.();
-        if (cmd === 'search') setOverlay((o) => (o?.type === 'search' && !o.threadScope && !o.roomScope ? null : { type: 'search' }));
-        if (cmd === 'settings') setOverlay({ type: 'settings' });
-        if (cmd === 'users') setOverlay({ type: 'settings', tab: 'users' });
-        if (cmd === 'org') setOverlay({ type: 'settings', tab: 'org' });
-        if (cmd === 'help') setOverlay({ type: 'help' });
-        if (cmd === 'replaySetup' && userRef.current) { setOverlay(null); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); } // 도움말 메뉴: 처음 설정 다시 보기
-        // ⌘J(내 AI 열기·닫기): 내 AI 탭을 보고 있으면 보조 패널을 닫고, 아니면 칸을 열어 내 AI 탭을 골라요.
-        if (cmd === 'aiPanel' && snapRef.current?.me) { if (!wideRef.current) setThread(null); openSide(rightRef.current.ai ? null : 'ai'); }
-        if (cmd === 'sidebar') toggleListRef.current?.();
-        // 세션 정보 칸은 홈에만 있습니다(채널의 내 AI 에는 두지 않음). 채널에서 누르면 숨은 상태만 바뀌어 나중에 홈에서 엉뚱하게 열리지 않게 무시합니다.
-        if (cmd === 'sessionInfo' && !snapRef.current) toggleInfoPane(soloKeyRef.current);
-      }),
+      window.room.onMenu((cmd) => runMenuRef.current?.(cmd)),
       // ai: 승인을 기다리는 알림에서 옴 → 그 방의 내 AI 창(승인 칸)을 엽니다.
       // flow: 내 차례·분담 요청·돌려보냄 macOS 알림 → 앱 안 알림 줄처럼 그 방의 진행 현황을 엽니다.
       window.room.onOpenRoom(({ roomId, messageId, threadId, ai, requestId, flow }) => viaNotice(() => {
@@ -3163,6 +3147,41 @@ export default function App() {
   // 밝게·어둡게 바꾸기(⌘⇧L·찾기 창): 지금 보이는 밝기의 반대로 고정
   const toggleLook = () => savePrefs({ theme: { mode: 'system', accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } });
   toggleLookRef.current = toggleLook;
+  // 앱 메뉴 명령. 메뉴 단축키와 묻기 창의 카드 [열기]가 같이 써요.
+  function runMenu(cmd) {
+      if (cmd === 'home') showAgentListRef.current?.(); // ⌘⇧H: 막대의 에이전트 단추와 같게 둘째 칸 목록만 바꿈
+      if (cmd === 'svcBots') showSvcListRef.current?.(); // ⌘⇧B: 막대의 서비스 봇 단추와 같음(서비스 봇을 끈 계정이면 아무것도 안 함)
+      if (cmd === 'newRoom') setOverlay({ type: 'new' });
+      if (cmd === 'newDm') setOverlay({ type: 'dm' });
+      if (cmd === 'newTask') newTaskRef.current?.();
+      if (cmd === 'theme') toggleLookRef.current?.();
+      if (cmd === 'search') setOverlay((o) => (o?.type === 'search' && !o.threadScope && !o.roomScope ? null : { type: 'search' }));
+      if (cmd === 'settings') setOverlay({ type: 'settings' });
+      if (cmd === 'users') setOverlay({ type: 'settings', tab: 'users' });
+      if (cmd === 'org') setOverlay({ type: 'settings', tab: 'org' });
+      if (cmd === 'help') setOverlay({ type: 'help' });
+      if (cmd === 'replaySetup' && userRef.current) { setOverlay(null); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); } // 도움말 메뉴: 처음 설정 다시 보기
+      // ⌘J(내 AI 열기·닫기): 내 AI 탭을 보고 있으면 보조 패널을 닫고, 아니면 칸을 열어 내 AI 탭을 골라요.
+      if (cmd === 'aiPanel' && snapRef.current?.me) { if (!wideRef.current) setThread(null); openSide(rightRef.current.ai ? null : 'ai'); }
+      if (cmd === 'sidebar') toggleListRef.current?.();
+      // 세션 정보 칸은 홈에만 있습니다(채널의 내 AI 에는 두지 않음). 채널에서 누르면 숨은 상태만 바뀌어 나중에 홈에서 엉뚱하게 열리지 않게 무시합니다.
+      if (cmd === 'sessionInfo' && !snapRef.current) toggleInfoPane(soloKeyRef.current);
+  }
+  runMenuRef.current = runMenu;
+  // 묻기 창 카드: [열기]는 메뉴와 같은 길로 화면만 열고, [적용]은 설정을 저장하고 되돌릴 값을 돌려줘요.
+  // setPrefs 는 savePrefs 와 달리 저장이 실패하면 던져서 카드에 오류가 보이게 해요.
+  function openScreen(card) {
+    const target = screenTarget(card, { user, hasOrg: hasOrg(org) });
+    if (!target) return false;
+    if (target.settings) setOverlay({ type: 'settings', tab: target.settings });
+    else runMenuRef.current?.(target.menu);
+    return true;
+  }
+  const askCtx = {
+    getPrefs: () => window.room.getPrefs(),
+    setPrefs: (patch) => window.room.setPrefs(patch).then((saved) => { setPrefs(saved); putSharedFrom(patch, saved); return saved; }),
+  };
+  const askCard = { apply: (card) => applyCard(card, askCtx), undo: (card, record) => undoCard(card, record, askCtx) };
   // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
@@ -3171,7 +3190,7 @@ export default function App() {
   // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
   function openAsk(question, box, status) {
     setOverlay(null);
-    setAsk({ key: Date.now(), question, box, status });
+    setAsk({ key: Date.now(), question, box, status, context: askContextOf(snap?.room?.id, thread?.rootId) }); // 묻기를 연 순간 보던 채널·스레드
   }
   function shareAsk(roomId, turn) {
     const name = ask?.status?.agent?.name || '에이전트';
@@ -3892,7 +3911,8 @@ export default function App() {
         sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
         onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
-        onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={(id) => savePrefs({ askAiNoticed: id })} />}
+        onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={() => savePrefs({ askAiNoticed: ask.status.noticeKey })}
+        context={ask.context} onOpenScreen={openScreen} onCard={askCard} />}
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}
       {advanceCta && (

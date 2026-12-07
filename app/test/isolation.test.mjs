@@ -11,7 +11,10 @@ test.after = nodeTest.after;
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createAskSession } from '../electron/askTools.mjs';
+import { listenAskSocket } from '../electron/askMcp.mjs';
+import { dylibClosure } from '../electron/ai/macho.mjs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
@@ -896,4 +899,42 @@ test('권장 2: 격리 안에서 OpenSSL 의 private/·misc/·ct_log_list.cnf �
     }
     t.diagnostic(`확인한 경로 ${probes.length}개: ${dirs.join(', ')}`);
   } finally { await iso.cleanup(); }
+});
+
+const SOCK = `/private/tmp/oha-Ab12Cd/${'a'.repeat(48)}.s`;
+test('프로파일: 소켓은 그 경로 하나만 열고 localhost 는 계속 막아요', () => {
+  const p = sandboxProfile({ sockets: [SOCK] });
+  assert.ok(p.includes(`(allow network-outbound (remote unix-socket (path-literal "${SOCK}")))`));
+  assert.ok(p.includes('(deny network-outbound (remote ip "localhost:*"))'));
+  assert.ok(!sandboxProfile({}).includes('oha-'));
+});
+
+test('실제 샌드박스: nc 는 허용한 소켓에만 닿아요', async (t) => {
+  if (!mac || !existsSync('/usr/bin/nc')) return t.skip('macOS 가 아니에요');
+  const s = createAskSession({ deps: {} });
+  const sock = await listenAskSocket(s);
+  const dir = mkdtempSync(join(tmpdir(), 'sb-'));
+  t.after(() => { s.close(); rmSync(dir, { recursive: true, force: true }); });
+  const init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}\n';
+  // spawnSync 는 이벤트 루프를 막아 같은 프로세스의 소켓 서버가 답하지 못해요. nc 는 입력이 끝나도 끝나지 않아 첫 답 뒤(또는 4초 뒤) 직접 끝내요.
+  const run = (sockets) => new Promise((resolve) => {
+    const prof = join(dir, `${sockets.length}.sb`);
+    writeFileSync(prof, sandboxProfile({ exec: ['/usr/bin/nc'], libs: dylibClosure(['/usr/bin/nc']).files, sockets }));
+    const child = spawn('/usr/bin/sandbox-exec', ['-f', prof, '/usr/bin/nc', '-U', sock.sockPath], { stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = '';
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(timer); child.kill('SIGKILL'); resolve(out); };
+    const timer = setTimeout(finish, 4000);
+    child.stdout.on('data', (d) => { out += d; if (out.includes('serverInfo')) finish(); });
+    child.on('close', finish);
+    child.stdin.on('error', () => {});
+    child.stdin.write(init);
+  });
+  assert.match(await run([sock.sockPath]), /"serverInfo":\{"name":"ohabout"/);
+  assert.doesNotMatch(await run([]), /serverInfo/);
+});
+
+test('prepareIsolation: 모양이 다른 소켓 경로는 받지 않아요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  await assert.rejects(prepareIsolation('claude', { bin: '/bin/echo', sockets: ['/tmp/x.s'] }), /안전 실행에 쓸 수 없는 연결이에요/);
 });
