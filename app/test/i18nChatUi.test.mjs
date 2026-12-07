@@ -108,3 +108,12 @@ test('메시지 줄: 영어로는 영어 글, 본문은 그대로', () => {
   // 메시지 동작 단추 이름(lib/msgActions.js)은 Task 2.7 이 옮겨요.
   noHangul(en.replace(/ message 복사"/g, '"').replace(/<span id="[^"]*" hidden="">복사<\/span>/g, ''), 'message en');
 });
+
+test('chat 사전: 같은 층에 같은 이름의 묶음이 두 번 나오지 않음(뒤의 것이 앞의 것을 덮어씀)', () => {
+  for (const loc of ['ko', 'en']) {
+    const text = fs.readFileSync(new URL(`../core/i18n/${loc}/chat.mjs`, import.meta.url), 'utf8');
+    const seen = new Map();
+    for (const [, key] of text.matchAll(/^  ([A-Za-z0-9_]+): /gm)) seen.set(key, (seen.get(key) || 0) + 1);
+    assert.deepEqual([...seen].filter(([, n]) => n > 1).map(([k]) => k), [], `${loc}/chat.mjs`);
+  }
+});

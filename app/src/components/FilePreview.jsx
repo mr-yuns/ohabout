@@ -64,7 +64,7 @@ export default function FilePreview({ file, source, onClose, onToast }) {
   }, [kind, view?.src]); // eslint-disable-line react-hooks/exhaustive-deps
   const size = file.size ?? view?.size; // 폴더의 파일은 열어 본 뒤에야 크기를 압니다(열지 못하면 모름).
   return createPortal(
-    <Modal bare size={`preview k-${kind}${zoom ? ' zoomed' : ''}`} title={t('chat.attach.previewOf', { name: file.name })} onClose={onClose}>
+    <Modal bare size={`preview k-${kind}${zoom ? ' zoomed' : ''}`} title={t('chat.attachUi.previewOf', { name: file.name })} onClose={onClose}>
       <div className="preview-view">
         <div className="preview-body" tabIndex={-1}>
           {!view && <div className="preview-empty"><LoadingText /></div>}

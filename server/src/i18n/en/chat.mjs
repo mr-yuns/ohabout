@@ -37,6 +37,7 @@ export default {
     none: '0',
   },
   mention: {
+    foot: 'Enter to mention · Esc to close',
     offline: 'Reconnect before calling a bot.',
     allRole: 'Everyone in this channel',
   },
@@ -708,7 +709,7 @@ export default {
     archived: 'This channel is archived, so you can only read it.',
     joinToReply: 'Join the channel to reply.',
   },
-  attach: {
+  attachUi: {
     pasted: 'Pasted image {time}.png',
     count: (p, h) => h.plural(p.n, { one: '# attachment', other: '# attachments' }),
     noRemoveWhileUploading: "You can't remove files while they are uploading.",
@@ -816,7 +817,6 @@ export default {
     deleted: 'The note was deleted on another device. You can copy the draft you were writing.',
     copyDraft: 'Copy draft',
   },
-  mention: { foot: 'Enter to mention · Esc to close' },
   fontSize: 'Message text size',
   handoff: { retry: 'Try again' },
   preview: {

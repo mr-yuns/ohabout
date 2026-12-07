@@ -40,6 +40,7 @@ export default {
     none: '0개',
   },
   mention: {
+    foot: 'Enter 멘션 · Esc 닫기',
     offline: '다시 연결된 뒤 봇을 불러 주세요.',
     allRole: '이 채널의 모든 사람',
   },
@@ -711,7 +712,7 @@ export default {
     archived: '보관한 채널이라 읽을 수만 있어요.',
     joinToReply: '채널에 들어가면 답글을 달 수 있어요.',
   },
-  attach: {
+  attachUi: {
     pasted: '붙여넣은 그림 {time}.png',
     count: (p, h) => `첨부 ${h.number(p.n)}개`,
     noRemoveWhileUploading: '첨부하는 중에는 뺄 수 없어요.',
@@ -819,7 +820,6 @@ export default {
     deleted: '다른 기기에서 메모를 지웠어요. 작성 중인 초안을 복사할 수 있어요.',
     copyDraft: '초안 복사',
   },
-  mention: { foot: 'Enter 멘션 · Esc 닫기' },
   fontSize: '메시지 글자 크기',
   handoff: { retry: '다시 하기' },
   preview: {

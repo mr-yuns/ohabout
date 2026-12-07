@@ -254,7 +254,7 @@ function LocalImage({ r, alt, files }) {
     return () => { alive = false; };
   }, [r.abs, files]);
   if (failed) return <span className="md-image-alt" title={r.abs}>{alt}</span>;
-  if (!src) return <span className="md-image md-image-wait" aria-label={t('chat.attach.loadingOf', { name: alt })} />;
+  if (!src) return <span className="md-image md-image-wait" aria-label={t('chat.attachUi.loadingOf', { name: alt })} />;
   return <ShownImage src={src} alt={alt} onOpen={() => files.open(r.abs)} />;
 }
 function ShownImage({ src, alt, onOpen }) {

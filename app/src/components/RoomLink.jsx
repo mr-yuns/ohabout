@@ -85,7 +85,7 @@ export function LinkInput({ id, value, onChange, disabled = false, autoFocus = f
                   {disabled
                     ? <span className="link-chip-main">{view.label && <span className="link-chip-kind">{view.label}</span>}<span className="link-chip-title">{view.title}</span></span>
                     : <button type="button" className="link-chip-main" aria-label={t('chat.roomLink.editOf', { name })} onClick={() => edit(i)}>{view.label && <span className="link-chip-kind">{view.label}</span>}<span className="link-chip-title">{view.title}</span></button>}
-                  {!disabled && <button type="button" className="link-chip-x" aria-label={t('chat.attach.removeOf', { name })} onClick={() => remove(i)}><Icon.Close size={12} /></button>}
+                  {!disabled && <button type="button" className="link-chip-x" aria-label={t('chat.attachUi.removeOf', { name })} onClick={() => remove(i)}><Icon.Close size={12} /></button>}
                 </span>
               );
             })}

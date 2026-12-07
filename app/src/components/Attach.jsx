@@ -81,7 +81,7 @@ export function useAttach(source, keep = null) {
       if (problem) { problems.push(problem); continue; }
       if (free <= 0) { over.push(f.name); continue; }
       try {
-        const name = f.name && f.name !== 'image.png' ? f.name : tNow('chat.attach.pasted', { time: new Date().toLocaleTimeString(getLocale() === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
+        const name = f.name && f.name !== 'image.png' ? f.name : tNow('chat.attachUi.pasted', { time: new Date().toLocaleTimeString(getLocale() === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
         // keepFile: 보낼 때까지 큰 파일을 메모리에 읽어 두지 않고 File 만 들고 있습니다(개선 요청의 동영상).
         await upload(async (src) => [await src.upload({ name, mime: f.type || 'application/octet-stream', ...(src.keepFile ? { file: f } : { bytes: await f.arrayBuffer() }) })]);
         free -= 1;
@@ -203,9 +203,9 @@ export function AttachChips({ attach, onToast }) {
     <div className={`attach-row${many ? ' many' : ''}`}>
       {many && (
         <div className="attach-head">
-          <span>{t('chat.attach.count', { n: attach.files.length })}</span>
+          <span>{t('chat.attachUi.count', { n: attach.files.length })}</span>
           {/* 올리는 중에는 끕니다(끝난 파일이 뒤늦게 다시 붙지 않게) */}
-          <button type="button" className="link-btn" disabled={attach.uploading > 0} title={attach.uploading > 0 ? t('chat.attach.noRemoveWhileUploading') : undefined} onClick={() => [...attach.files].forEach((f) => attach.remove(f))}>{t('chat.attach.removeAll')}</button>
+          <button type="button" className="link-btn" disabled={attach.uploading > 0} title={attach.uploading > 0 ? t('chat.attachUi.noRemoveWhileUploading') : undefined} onClick={() => [...attach.files].forEach((f) => attach.remove(f))}>{t('chat.attachUi.removeAll')}</button>
         </div>
       )}
       {attach.files.map((f) => {
@@ -213,7 +213,7 @@ export function AttachChips({ attach, onToast }) {
         const ext = extOf(f.name);
         return (
           <div key={f.id} className={`attach-tile${f.image ? ' is-image' : ' is-file'}`}>
-            <button type="button" className="attach-open" title={label} aria-label={t('chat.attach.previewOf', { name: label })} onClick={() => setViewing(f)}>
+            <button type="button" className="attach-open" title={label} aria-label={t('chat.attachUi.previewOf', { name: label })} onClick={() => setViewing(f)}>
               {f.image ? <Thumb className="attach-thumb" source={attach.source} f={f} /> : (
                 <>
                   <Icon.Doc size={18} />
@@ -222,23 +222,23 @@ export function AttachChips({ attach, onToast }) {
                 </>
               )}
             </button>
-            <button type="button" className="attach-x" title={t('chat.poll.remove')} aria-label={t('chat.attach.removeOf', { name: f.name })} onClick={() => attach.remove(f)}><Icon.Close size={12} /></button>
+            <button type="button" className="attach-x" title={t('chat.poll.remove')} aria-label={t('chat.attachUi.removeOf', { name: f.name })} onClick={() => attach.remove(f)}><Icon.Close size={12} /></button>
           </div>
         );
       })}
       {attach.failures.map(f => (
-        <div key={f.uploadId} className="attach-failed" role="group" aria-label={t('chat.attach.uploadFailed', { name: f.name })}>
+        <div key={f.uploadId} className="attach-failed" role="group" aria-label={t('chat.attachUi.uploadFailed', { name: f.name })}>
           <Icon.Info size={14} />
           <div className="attach-failed-text"><strong>{f.name}</strong><span>{f.error}</span></div>
-          <BusyButton type="button" className="btn sm" aria-label={t('chat.attach.retryOf', { name: f.name })} onClick={() => attach.retry(f.uploadId)}>{t('common.retry')}</BusyButton>
-          <IconButton label={t('chat.attach.removeOf', { name: f.name })} onClick={() => attach.removeFailure(f.uploadId)}><Icon.Close size={12} /></IconButton>
+          <BusyButton type="button" className="btn sm" aria-label={t('chat.attachUi.retryOf', { name: f.name })} onClick={() => attach.retry(f.uploadId)}>{t('common.retry')}</BusyButton>
+          <IconButton label={t('chat.attachUi.removeOf', { name: f.name })} onClick={() => attach.removeFailure(f.uploadId)}><Icon.Close size={12} /></IconButton>
         </div>
       ))}
       {attach.uploads.map((u) => (
-        <div key={u.uploadId} className="attach-tile loading" role="group" aria-label={t('chat.attach.uploadingOf', { name: u.name })} title={u.name}>
+        <div key={u.uploadId} className="attach-tile loading" role="group" aria-label={t('chat.attachUi.uploadingOf', { name: u.name })} title={u.name}>
           <span className="attach-busy"><i className="spin sm" aria-hidden="true" />{t('chat.poll.posting')}</span>
           <span className="attach-name">{u.name}</span>
-          <button type="button" className="attach-x" title={t('chat.attach.cancelUpload')} aria-label={t('chat.attach.cancelUploadOf', { name: u.name })} onClick={() => attach.cancelUpload(u.uploadId)}><Icon.Close size={12} /></button>
+          <button type="button" className="attach-x" title={t('chat.attachUi.cancelUpload')} aria-label={t('chat.attachUi.cancelUploadOf', { name: u.name })} onClick={() => attach.cancelUpload(u.uploadId)}><Icon.Close size={12} /></button>
         </div>
       ))}
       {attach.uploading > attach.uploads.length && (
@@ -275,12 +275,12 @@ function FileImage({ f, source, onOpen }) {
     return () => { alive = false; };
   }, [f.id, source, tries]);
   if (failed) return (
-    <button type="button" className="file-chip muted" title={t('chat.attach.reloadOf', { name: f.name })} aria-label={t('chat.attach.reloadFailedOf', { name: f.name })} onClick={() => { setFailed(false); setSrc(null); setTries((n) => n + 1); }}>
-      <Icon.Refresh size={14} /><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attach.loadFailRetry')}</span>
+    <button type="button" className="file-chip muted" title={t('chat.attachUi.reloadOf', { name: f.name })} aria-label={t('chat.attachUi.reloadFailedOf', { name: f.name })} onClick={() => { setFailed(false); setSrc(null); setTries((n) => n + 1); }}>
+      <Icon.Refresh size={14} /><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attachUi.loadFailRetry')}</span>
     </button>
   );
   return (
-    <button className="att-image" disabled={!src} aria-busy={!src || undefined} title={src ? f.name : t('chat.attach.loadingOf', { name: f.name })} onClick={onOpen}>
+    <button className="att-image" disabled={!src} aria-busy={!src || undefined} title={src ? f.name : t('chat.attachUi.loadingOf', { name: f.name })} onClick={onOpen}>
       {src ? <img src={src} alt={f.name} draggable={false} onError={() => setFailed(true)} /> : <span className="att-loading">{f.name}</span>}
     </button>
   );
@@ -293,7 +293,7 @@ export function MessageFiles({ files, source, onToast }) {
   return (
     <div className="attachments">
       {files.map((f) => (source.canOpen && !source.canOpen(f) ? (
-        <span key={f.id} className="file-chip muted"><Icon.Doc size={16} /><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attach.noPreview')}</span></span>
+        <span key={f.id} className="file-chip muted"><Icon.Doc size={16} /><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attachUi.noPreview')}</span></span>
       ) : f.image ? <FileImage key={f.id} f={f} source={source} onOpen={() => setViewing(f)} /> : (
         <button key={f.id} className="file-chip" title={f.name} onClick={() => setViewing(f)}>
           <Icon.Doc size={16} /><span className="file-name">{f.name}</span>{f.size != null && <span className="file-size">{fileSize(f.size)}</span>}
