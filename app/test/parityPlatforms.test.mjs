@@ -3,7 +3,7 @@
 // 숨기지 않고 "이 에이전트는 지원하지 않아요"로 보이는지 봐요(docs/ACP.md "플랫폼 동등성").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform } from '../electron/agentPlatforms.mjs';
 import { aiChoices, AI_LABEL, aiCheckLabel } from '../src/lib/format.js';
 import { DEFAULT_AI_VALUES, cleanPrefs, defaultAiOf, homeAiNo } from '../electron/ipcGuard.mjs';

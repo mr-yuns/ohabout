@@ -111,7 +111,7 @@ test('4 가운데 창의 계획 승인은 계획 카드([계속 계획]·[승인
   assert.match(app, /\{approval\?\.kind === 'plan' && !approval\.choice && !approval\.form && <PlanDialog key=\{approval\.id\} req=\{approval\} more=\{moreApprovals\}/);
   assert.match(app, /\{approval && !approval\.choice && !approval\.form && approval\.kind !== 'plan' && \(\n\s*<ApprovalDialog/);
   const parts = read('src/components/AiParts.jsx');
-  assert.match(parts, /export function PlanDialog\(\{ req, more = 0, onDismiss \}\) \{\n\s*return \(\n\s*<Modal title="계획을 확인해 주세요"[^\n]*lockOutside onClose=\{onDismiss\}>\n\s*<PlanCard p=\{req\} req=\{req\} \/>/);
+  assert.match(parts, /export function PlanDialog\(\{ req, more = 0, onDismiss \}\) \{\n\s*const \{ t \} = useT\(\);\n\s*return \(\n\s*<Modal title="계획을 확인해 주세요"[^\n]*lockOutside onClose=\{onDismiss\}>\n\s*<PlanCard p=\{req\} req=\{req\} \/>/);
   assert.match(parts, />계속 계획<\/button>/);
   assert.match(parts, />승인하고 진행<\/button>/);
   assert.match(parts, /role="radiogroup" aria-label="승인한 뒤의 승인 방식"/);
@@ -173,7 +173,7 @@ test('8 좁은 칸: 라벨은 줄어들며 말줄임(전문은 title), 고칠 �
   const parts = read('src/components/AiParts.jsx');
   assert.match(parts, /<span className="part-label" title=\{p\.label\}>/);
   assert.match(parts, /<span className="part-label" title=\{label\}>\{label\}<\/span>/);
-  assert.match(parts, /\{req\.diff && <div className="hint">\{DIFF_LEGEND\}<\/div>\}/);
+  assert.match(parts, /\{req\.diff && <div className="hint">빨간 줄은 지우고, 초록 줄은 넣어요\.<\/div>\}/);
   const dlg = read('src/dialogs/ApprovalDialog.jsx');
   assert.match(dlg, /req\.diff \? '수정할 내용' : isFile/);
   assert.match(dlg, /\{label\}\{req\.diff && ' · 빨간 줄은 지우고, 초록 줄은 넣어요\.'\}/);

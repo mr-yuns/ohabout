@@ -1,7 +1,7 @@
 // 일하는 중에 보내기: 흘려 넣는 입력(Claude)·turn/steer 인자(Codex)·조정부의 통로와 끝난 뒤 보내기로 돌리기·IPC·입력칸 키
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
 import { steerInput } from '../electron/ai/claude.mjs';
 import { codexSteerParams } from '../electron/ai/codex.mjs';

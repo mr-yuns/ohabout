@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { splitConfirmTitle, updateAskText } from '../src/lib/confirmText.js';
@@ -22,6 +23,7 @@ const SENTENCES = { notice: 2, help: 2 };
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const read = (p) => readFileSync(at(p), 'utf8');
+const readKo = (p) => readKoSource(at(p), 'utf8'); // t('키') 를 한국어 값으로 풀어 글자 수를 잼
 const walk = (dir) => readdirSync(at(dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : /\.(jsx?|mjs)$/.test(d.name) ? [join(dir, d.name)] : []));
 const noComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 const len = (s) => [...s.replace(/\s+/g, ' ').trim()].length;
@@ -110,7 +112,7 @@ test('확인 창(앱 안 Confirm·ConfirmModal): 질문 40자, 보조 글 한 �
   const problems = [];
   let count = 0;
   for (const f of walk('src')) {
-    for (const { text, line } of literalsAfter(read(f), /<Confirm(?:Modal)?\b[^>]*?\btitle=\{?/g)) { count++; problems.push(...confirmProblems(text, `${f}:${line}`)); }
+    for (const { text, line } of literalsAfter(readKo(f), /<Confirm(?:Modal)?\b[^>]*?\btitle=\{?/g)) { count++; problems.push(...confirmProblems(text, `${f}:${line}`)); }
   }
   assert.ok(count >= 15, `확인 창 제목을 ${count}개만 찾았어요(뽑는 규칙을 확인해 주세요).`);
   // 글을 만드는 함수: 보통 이름으로 불러 봅니다.
@@ -185,7 +187,7 @@ test('도움말(? 말풍선의 HelpTip text·help, *_HELP 상수): 70자·두 �
     if (sentences(text) > SENTENCES.help) problems.push(`${where}: ${sentences(text)}문장 > ${SENTENCES.help} | ${text}`);
   };
   for (const f of walk('src')) {
-    const src = read(f);
+    const src = readKo(f);
     for (const { text, line } of literalsAfter(src, /<HelpTip\b[^>]*?\btext=\{?/g)) check(text, `${f}:${line}`);
     for (const { text, line } of literalsAfter(src, /\bhelp=\{?/g)) check(text, `${f}:${line}`);
     for (const { text, line } of literalsAfter(src, /\b(?:export )?const [A-Z_]*HELP\b[^=]*=\s*/g)) check(text, `${f}:${line}`);
@@ -195,7 +197,7 @@ test('도움말(? 말풍선의 HelpTip text·help, *_HELP 상수): 70자·두 �
     }
   }
   // 도움말은 이름만으로 드러나지 않는 칸에만 남겨 개수가 적습니다(뽑는 규칙이 동작하는지만 확인).
-  assert.ok(count >= 5, `도움말을 ${count}개만 찾았어요.`);
+  assert.ok(count >= 3, `도움말을 ${count}개만 찾았어요.`); // 나머지 도움말은 사전(ai.setup.help.*)에 있어 i18nDict 가 지킴
   assert.deepEqual(problems, []);
 });
 

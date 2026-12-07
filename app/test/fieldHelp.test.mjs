@@ -40,9 +40,9 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   // 내 AI 선택 창: 내 역할·참고 폴더만 도움말, 나머지는 제목만
   const setup = read('components/AiSetup.jsx');
   for (const pattern of [
-    /<Head label=\{`\$\{thisRoom\(room, '의'\)\} 봇 플랫폼`\}>\n\s*\{\/\* AI 상태 새로고침/,
-    /<Head label="내 역할" help=\{HELP\.role\} \/>/,
-    /<Head label="참고 폴더" help=\{HELP\.folder\} \/>/,
+    /<Head label="\{where\} 봇 플랫폼">\n\s*\{\/\* AI 상태 새로고침/,
+    /<Head label="내 역할" help=\{helpOf\('role'\)\} \/>/,
+    /<Head label="참고 폴더" help=\{helpOf\('folder'\)\} \/>/,
     /<Head label="추가 폴더" \/>/,
     /<span className="ai-setup-title">받은 질문 자동 조사<\/span>/,
     /<span className="ai-setup-title">공유하기 전에 내가 확인<\/span>/,

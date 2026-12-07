@@ -349,7 +349,8 @@ test('설정 창 규칙(Mac·폰 같음): 돌림판 항목·사람, 주사위 �
 test('AI 답 안내: 올린 게임 종류 이름으로("돌림판을", "가위바위보를")', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
-  assert.match(src, /activityDraft\?\.kind === 'game' \? \(\(\) => \{ const n = gameName\(activityDraft\.draft\?\.type\) \|\| '게임'; return n \+ josa\(n, '을', '를'\); \}\)\(\)/);
+  assert.match(src, /activityKind === 'game' \? gameName\(activityDraft\.draft\?\.type\) \|\| t\('ai\.chat\.gameFallback'\) : ''/);
+  assert.match(src, /game: gameLabel, ko: gameLabel \+ josa\(gameLabel, '을', '를'\)/); // 한국어는 종류 이름 + 목적격 조사
   const { josa } = await import('../src/lib/format.js');
   assert.equal('돌림판' + josa('돌림판', '을', '를'), '돌림판을');
   assert.equal('가위바위보' + josa('가위바위보', '을', '를'), '가위바위보를');

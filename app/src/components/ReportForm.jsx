@@ -70,7 +70,7 @@ export default function ReportForm({ target, api, onSent }) {
       </fieldset>
       {error && <p className="report-error" role="alert">{error}</p>}
       {/* 처리 중 단추는 앞 아이콘 자리에 스피너 + '~하는 중'(말줄임표 없음, BusyButton 과 같은 모양) */}
-      <button type="submit" className={`btn primary${busy ? ' busy' : ''}`} aria-busy={busy || undefined} disabled={!reason || !consent || busy || stale}>{busy && <i className="spin sm" aria-hidden="true" />}{t(busy ? 'report.form.sending' : 'report.form.send')}</button>
+      <button type="submit" className={`btn primary${busy ? ' busy' : ''}`} aria-busy={busy || undefined} disabled={!reason || !consent || busy || stale}>{busy && <i className="spin sm" aria-hidden="true" />}{busy ? t('report.form.sending') : t('report.form.send')}</button>
     </form>
   );
 }

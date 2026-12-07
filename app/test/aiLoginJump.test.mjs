@@ -32,7 +32,7 @@ test('주황 상태는 연결된 것처럼 보이지 않음: 설정 카드·내 
   // 설정 카드의 관리 칸(manage, 연결한 모델의 MCP)을 없애 도구 줄은 초록일 때만 보입니다.
   assert.match(read('src/dialogs/Settings.jsx'), /\{s\.ok && s\.tone === 'ok' && !s\.pending &&/);
   const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /hint=\{k === ai \? \(s\.tone === 'ok' \? '지금' : `지금 · \$\{s\.text\}`\) : s\.text\}/);
+  assert.match(setup, /hint=\{k === ai \? \(s\.tone === 'ok' \? '지금' : '지금 · \{text\}'\) : s\.text\}/);
   // [로그인]은 터미널 로그인 흐름이 있는 Claude·Codex 만(ACP 에이전트는 쓸 때 그 CLI 가 로그인 명령을 알려 줌)
   assert.match(setup, /rows\.filter\(\(\{ s \}\) => s\.login\)\.map\(\(\{ k \}\) => <AiLoginButton/);
   const panel = read('src/components/WorkspacePanel.jsx');

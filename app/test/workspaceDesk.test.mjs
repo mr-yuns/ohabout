@@ -6,7 +6,8 @@
 // 방 서버·플랫폼 실행부만 가짜이고, 조정부·작업 공간(Workspaces)·작업 기억·git 은 실제예요(workspaceSwitch.test.mjs 와 같은 틀).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -178,8 +179,8 @@ test('IPC·화면 연결: ai:chat 의 via, 목록 줄 누르기·끌어 놓기, 
   assert.match(read('src/App.jsx'), /roomActivity=\{activity\} roomApprovals=\{windowRequests\.filter\(\(a\) => typeof a\.roomId === 'number'\)\}/);
   assert.match(read('src/lib/aiBackend.js'), /room\.aiChat\(roomId, text, fileIds, \{ \.\.\.\(opts \|\| \{\}\), via: 'desk' \}\)/);
   const chat = read('src/components/AiChat.jsx');
-  assert.match(chat, /\{e\.via === 'desk' && <div className="ai-me-note">\{DESK_SENT\}<\/div>\}/);
-  assert.match(chat, /q\.via === 'desk' \? ` · \$\{DESK_SENT\}` : ''/);
+  assert.match(chat, /\{e\.via === 'desk' && <div className="ai-me-note">\{deskSent\(\)\}<\/div>\}/);
+  assert.match(chat, /q\.via === 'desk' \? ` · \$\{deskSent\(\)\}` : ''/);
 });
 
 // 탭 부품(JSX)은 esbuild 로 묶어 가져와요(serviceBotFollowups.test.mjs 와 같은 방식). 처음 그리기만 봐요(효과·IPC 없이).

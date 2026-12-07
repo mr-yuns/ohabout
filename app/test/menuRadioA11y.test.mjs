@@ -191,7 +191,8 @@ test('라디오 묶음: Seg·MiniSeg 가 공통 처리를 쓰고, 직접 만든 
 
 test('세션 탭 목록: 감싼 div 는 presentation, 닫기 단추는 Tab 순서 밖, 탭에서 Delete 로 닫기, 포커스 고리는 안쪽', () => {
   assert.match(desk, /<div key=\{tab\.id\} role="presentation" className=\{`desk-tab-group/);
-  assert.match(desk, /'탭 닫기'\}`\} tabIndex=\{-1\} onClick=\{\(\) => closeTab\(tab\.id\)\}>/);
+  assert.match(desk, /'session\.desk\.closeTab', \{ name: name\(tab\) \}\)\} tabIndex=\{-1\} onClick=\{\(\) => closeTab\(tab\.id\)\}>/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/session.mjs', import.meta.url), 'utf8'), /closeTab: '[^']*탭 닫기[^']*'/);
   assert.match(desk, /if \(\(e\.key === 'Delete' \|\| e\.key === 'Backspace'\) && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.shiftKey && !e\.nativeEvent\.isComposing\) \{/);
   assert.match(desk, /void closeTab\(tabs\[i\]\.id\);/);
   // ⌘W 는 메인 프로세스가 받아 현재 탭을 닫음(화면에서 따로 듣지 않음)

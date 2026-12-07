@@ -16,13 +16,13 @@ const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { re
 
 test('보관된 방의 내 AI 선택 창: AI·역할 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음)', () => {
   const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /export const ARCHIVED_NOTE = '보관한 채널이라 봇 플랫폼과 역할을 바꿀 수 없어요\.';/);
+  assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼과 역할을 바꿀 수 없어요\.';/);
   assert.match(setup, /const archived = !!room\.archived;/);
   assert.match(setup, /if \(next === ai \|\| saving \|\| archived\) return;/); // AI 저장을 보내지 않음
   assert.match(setup, /if \(next === savedRole\.current \|\| archived\) return;/); // 역할 저장을 보내지 않음
   assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 1); // '안 씀' 줄
   assert.match(setup, /disabled=\{saving \|\| !!blocked \|\|/); // Claude·Codex 줄(AiRows: 보관된 채널은 blocked 로)
-  assert.match(setup, /blocked=\{archived \? ARCHIVED_NOTE : ''\}/);
+  assert.match(setup, /blocked=\{archived \? archivedNote\(\) : ''\}/);
   assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} disabled=\{archived\}/);
   assert.match(setup, /\{blocked && <div className="menu-label ai-switch-note">\{blocked\}<\/div>\}/);
   const chips = read('src/dialogs/RoomDialogs.jsx');

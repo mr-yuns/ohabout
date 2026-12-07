@@ -70,7 +70,7 @@ test('분할한 칸에서는 그 칸의 폭으로 대화 정보 칸을 붙일지
 test('터미널: 쓰는 중에 끝나면 탭에 종료됨·같은 자리에서 새로 열기, 바탕의 자투리도 터미널 색, 탭을 닫으면 입력으로 포커스', () => {
   assert.match(term, /setEnded\(true\);\n      exitedRef\.current\?\.\(id\);/);
   assert.match(term, /\{ended && onReopen && <button type="button" className="btn sm terminal-reopen" data-terminal-reopen onClick=\{onReopen\}>/);
-  assert.match(desk, /tab\.kind === 'terminal' && exited\.has\(tab\.id\) \? `\$\{deskTabName\(tab, tabs, null\)\} · 종료됨`/);
+  assert.match(desk, /tab\.kind === 'terminal' && exited\.has\(tab\.id\) \? '\{label\} · 종료됨'/);
   assert.match(desk, /onExited=\{markExited\} onReopen=\{\(\) => desk\.reopen\(tab\)\}/);
   // × 단추와 탭의 Delete 가 같은 닫기(닫은 뒤 입력으로 포커스)를 씀
   assert.match(desk, /const closeTab = id => Promise\.resolve\(desk\.close\(id\)\)\.then\(focusDeskInput\);/);

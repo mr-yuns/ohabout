@@ -93,7 +93,7 @@ test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고,
   // 방에 들어가기 창·방 둘러보기 창은 없음: 초대받은 사람은 바로 구성원이고(기본 AI로 시작), 역할은 내 AI 선택 창에서 정함
   assert.ok(!dlg.includes('export function JoinDialog') && !dlg.includes('export function BrowseDialog') && dlg.includes('export function InviteDialog'));
   assert.ok(!app.includes('JoinDialog') && !app.includes("type: 'browse'") && !read('src/components/Room.jsx').includes("b.kind === 'join'"));
-  assert.ok(read('src/components/AiSetup.jsx').includes('<Head label="내 역할" help={HELP.role} />'));
+  assert.ok(read('src/components/AiSetup.jsx').includes('<Head label="내 역할" help={helpOf(\'role\')} />'));
   // 폴더를 골라야 AI가 일한다는 안내는 내 AI 선택 창과 내 AI 창에 접지 않고 보여 줍니다.
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.ok(read('src/components/AiSetup.jsx').includes('폴더를 선택해야 작업 공간에서 일해요.'));

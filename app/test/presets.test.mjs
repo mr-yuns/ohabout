@@ -66,7 +66,7 @@ test('화면: 작업 흐름 스위치는 진행 단계 제목 줄 오른쪽 끝(
   // 방 정보의 진행 단계 제목 줄도 같은 스위치
   assert.match(panel, /<h3>진행 단계 <span>\{stages\.length\}<\/span>\n\s*<FlowSwitch checked=\{!!room\.flow\} /);
   // 스위치: "작업 흐름" 글자 + 도움말 아이콘 + 스위치를 말풍선(Tip)으로 감싸고, 아이콘과 스위치가 같은 설명 글을 읽음. 브라우저 title 은 쓰지 않음
-  assert.match(panel, /<Tip text=\{FLOW_HELP\} className="flow-switch">/);
+  assert.match(panel, /<Tip text=\{flowHelp\(\)\} className="flow-switch">/);
   assert.match(panel, /<HelpIcon label="작업 흐름" describedBy=\{tipId\} \/>/); // 도움말 아이콘은 ui.jsx 의 HelpIcon(Field 의 help 와 같은 단추)
   assert.match(panel, /label="작업 흐름 켜기" describedBy=\{tipId\} \/>/);
   assert.doesNotMatch(ui, /export function Toggle\([^)]*title/);
@@ -82,8 +82,8 @@ test('화면: 작업 흐름 스위치는 진행 단계 제목 줄 오른쪽 끝(
 });
 
 test('작업 흐름 도움말: 한 줄로 짧게(차례가 오면 AI가 먼저 제안)', async () => {
-  const { FLOW_HELP } = await import('../src/lib/flow.js');
-  assert.equal(FLOW_HELP, '차례가 오면 봇이 할 일을 먼저 제안해요.');
+  const { flowHelp } = await import('../src/lib/flow.js');
+  assert.equal(flowHelp(), '차례가 오면 봇이 할 일을 먼저 제안해요.');
 });
 
 test('기능 개발: 공간 기본값이 없으면 내장 5단계와 담당 역할, 작업 흐름 켜짐, 지침 칸은 비움(직접 쓰거나 md 파일)', () => {

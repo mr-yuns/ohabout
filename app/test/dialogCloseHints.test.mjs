@@ -49,5 +49,6 @@ test('대화에서 찾기(⌘F·머리 줄 돋보기): 그 대화 범위(room: t
 
 test('기술 원문(CLI·터미널 영문 오류)은 화면에 그대로 보이지 않음', () => {
   assert.match(read('electron/main.mjs'), /throw new Error\('Claude 앱에서 열지 못했어요\. 앱과 Claude Code를 업데이트해 주세요\.'\);/);
-  assert.match(read('src/components/TerminalView.jsx'), /\/\[가-힣\]\/\.test\(err\?\.message \|\| ''\) \? err\.message : '터미널을 열지 못했어요\. 탭을 닫고 다시 열어 주세요\.'/);
+  assert.match(read('src/components/TerminalView.jsx'), /\/\[가-힣\]\/\.test\(err\?\.message \|\| ''\) \? \{ raw: err\.message \} : \{ key: 'session\.term\.openFailed' \}/);
+  assert.match(read('core/i18n/ko/session.mjs'), /openFailed: '터미널을 열지 못했어요\. 탭을 닫고 다시 열어 주세요\.'/);
 });

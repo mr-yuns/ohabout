@@ -1,7 +1,8 @@
 // ! 셸 모드(#3): 셸 명령 판정·출력 상한·다음 요청에 붙이는 맥락, 실제 셸 실행(임시 폴더에서 무해한 명령), 조정부의 줄·기록·맥락 넘기기, 화면 연결
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
@@ -132,7 +133,8 @@ test('조정부: 명령이 비면 막고, 실행 중 멈추면 멈춤으로 남�
 test('화면·IPC 연결: 입력칸 셸 모드(테두리·자리 글·나가기 키), 셸 줄, 채널·홈 통로', () => {
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /composer\$\{[^}]*\}\$\{[^}]*\}\$\{shellMode \? ' shell' : ''\}/);
-  assert.match(chat, /SHELL_PLACEHOLDER = '실행할 명령 · 이 작업의 폴더에서 바로 실행해요'/);
+  assert.match(chat, /shellPlaceholder = \(\) => coreT\('ai\.chat\.shellPlaceholder'\)/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/ai.mjs', import.meta.url), 'utf8'), /shellPlaceholder: '실행할 명령 · 이 작업의 폴더에서 바로 실행해요'/);
   assert.match(chat, /e\.key === 'Escape' \|\| e\.key === 'Backspace' \|\| \(e\.ctrlKey && e\.code === 'KeyU'\)/);
   assert.match(chat, /e\.type === 'shell'/);
   const backend = readFileSync(new URL('../src/lib/aiBackend.js', import.meta.url), 'utf8');

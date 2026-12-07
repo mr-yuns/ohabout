@@ -1,7 +1,8 @@
 // 홈·세션 탭·터미널·진행 흐름 결함 수정 11차: 단계 편집기 취소·채널 터미널 안내·끝난 터미널 다시 열기·⌘⇧T·포커스·승인 전 할 일·단축키 문구·접근성 이름·좁은 칸 ⌘D
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync as rawFile } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { followStageSnap, snapshotStages, stageKeysStale } from '../src/lib/stages.js';
 import { initialDesk, sessionDesk } from '../src/lib/sessionDesk.js';
 import { SESSION_SHORTCUTS, sessionKey } from '../src/lib/sessionKeys.js';
@@ -40,9 +41,10 @@ test('1. 대화 접근을 잃어 닫힌 터미널: 메인이 까닭과 대화 �
   const ws = src('src/components/TerminalWorkspace.jsx');
   const removed = between(ws, 'window.room.onTerminalRemoved(', '}), [dispatch, onToast]);');
   assert.match(removed, /reason === 'room_access' && !closing\.current\.has\(id\)/);
-  assert.match(removed, /`\$\{roomPlace\(dm, roomName, '에'\)\} 접근할 수 없어 터미널을 닫았어요\.`/);
+  assert.match(removed, /'\{where\} 접근할 수 없어 터미널을 닫았어요\.'/);
+  assert.match(rawFile(new URL('../src/components/TerminalWorkspace.jsx', import.meta.url), 'utf8'), /t\('session\.term\.roomGone', \{ where: roomPlace\(dm, roomName, '에'\), title: roomName, kind: roomKind\(dm\) \}\)/);
   assert.match(removed, /dispatch\(\{ type: 'end', id, note: text \}\);\n\s*onToast\(text\);/);
-  assert.match(src('src/components/SessionDesk.jsx'), /\{tab\.note \|\| `이 탭의 \$\{tab\.label\} 프로세스가 끝났어요\.`\}/);
+  assert.match(src('src/components/SessionDesk.jsx'), /\{tab\.note \|\| '이 탭의 \{label\} 프로세스가 끝났어요\.'\}/);
 
   // 끝난 탭으로 바꿈: 같은 자리·같은 id, 다시 열 수 있는 정보와 까닭을 남김
   let desk = sessionDesk(initialDesk(), { type: 'open', tab: { id: 't1', kind: 'terminal', label: '셸', mode: 'shell', scope: 5, cwd: '/x' } });
@@ -119,7 +121,8 @@ test('7. ⌘⌥Enter 안내는 실제 동작(분할 해제)을 말한다', () =>
 test('8. 담당자·분담할 사람 단추의 읽는 이름에 지금 고른 사람이 들어간다', () => {
   const flow = src('src/components/FlowPanel.jsx');
   assert.match(flow, /aria-label=\{`\$\{label\}: \$\{shown\}`\}/);
-  assert.match(flow, /aria-label=\{`분담할 사람: \$\{teammate\?\.name \|\| \(missing \? '다시 선택' : '나'\)\}`\}/);
+  assert.match(flow, /aria-label="분담할 사람: \{name\}"/);
+  assert.match(rawFile(new URL('../src/components/FlowPanel.jsx', import.meta.url), 'utf8'), /t\('flow\.panel\.add\.assignee', \{ name: teammate\?\.name \|\| \(missing \? t\('flow\.panel\.add\.chooseAgain'\) : t\('flow\.panel\.me'\)\) \}\)/);
   assert.doesNotMatch(flow, /aria-label="분담할 사람"/);
 });
 

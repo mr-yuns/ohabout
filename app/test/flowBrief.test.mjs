@@ -1,7 +1,7 @@
 // 기준 문서의 자료 읽기 상태·채널 이해 요약 확인·짧은 제안 카드(electron/flowBrief.mjs, flowRunner.mjs, src/lib/flowBrief.js, 화면 부품)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { BRIEF, FakeServer, isBrief, settle, startApp } from './support/flowHarness.mjs';
 import { briefPrompt, parseBrief, parsePlan, planPrompt } from '../electron/flow.mjs';
 import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, planCards, sourceStatus, takeJson, withCards } from '../electron/flowBrief.mjs';

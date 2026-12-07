@@ -108,7 +108,8 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
     assert.deepEqual(lines.filter((l) => ACTIVITY_TAB.test(l) && !ACTIVITY_OTHER.test(l)), [], `${f}: 탭 이름 활동`);
     assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l) && !DM_STAT.test(l)), [], `${f}: 1:1 대화·DM`);
     // ShareBox·ApprovalDialog(공유 답장 단추)는 사전의 chat.shareBox.share 로 그려요(ko 는 shareLabel 로 지어서, 소스를 사전 글로 풀면 같은 글이 보임)
-    if (!['src/components/ShareBox.jsx', 'src/dialogs/ApprovalDialog.jsx'].includes(f)) assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
+    // core/i18n/ko/ai.mjs: 질문 창(AskPanel)의 [채널에 공유]는 늘 채널 목록으로 보내는 단추라 사전에 그대로 둠(ai.ask.share)
+    if (!['src/components/ShareBox.jsx', 'src/dialogs/ApprovalDialog.jsx'].includes(f) && !/(^|\/)i18n\/ko\/ai\.mjs$/.test(f)) assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
   }
   // 옛 문구 표는 그 파일의 LEGACY_SYSTEM_TEXT 안에만 "채팅"이 있어요(표 밖 글에는 없음)
   assert.match(read('core/i18n/ko/chat.mjs'), /share: \(p\) => shareLabel\(p\.kind\)/); // ShareBox 의 공유 단추 글은 roomTerms 의 shareLabel 로

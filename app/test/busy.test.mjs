@@ -120,14 +120,14 @@ const AUDIT = [
   ['components/Home.jsx', /<BusyButton className=\"btn text sm\" onClick=\{\(\) => readCheck\(true\)\.then\(\(\) => load\(true\)\)\}>다시 확인<\/BusyButton>/],
   ['components/Home.jsx', /<BusyButton className="btn sm primary" onClick=\{allowHome\}>이어 가기<\/BusyButton>/],
   ['components/SessionInfo.jsx', /const pull = usePullRefresh\(\(\{ silent \}\) => \(silent \? readGit\(\) : Promise\.all\(\[readGit\(\), mcp\.reload\(\)\]\)\)\);/],
-  ['components/SessionInfo.jsx', /<IconButton label="이 작업 멈추기" busyLabel="멈추는 중" onClick=\{\(\) => stop\(t\)\}>/],
+  ['components/SessionInfo.jsx', /<IconButton label="이 작업 멈추기" busyLabel="멈추는 중" onClick=\{\(\) => stop\(task\)\}>/],
   // 2026-11 불러오기 표시 통일: IconButton 의 spin(아이콘 돌리기)을 없앴어요. 처리 중이면 아이콘 자리에 스피너가 돌아요.
   ['components/AiChat.jsx', /<IconButton label="사용량 다시 확인" busy=\{loading\} busyLabel="새로 읽는 중"/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" aria-describedby=\{id\} onClick=\{\(\) => api\.stop\(\)/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => api\.retry\(/],
   ['components/AiChat.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.saveText\(/],
   ['components/AiChat.jsx', /<BusyButton type="button" className="link-btn" onClick=\{\(\) => Promise\.resolve\(api\.memoryOpen/],
-  ['components/McpList.jsx', /<IconButton label=\{`\$\{m\.name\} 다시 연결`\} busy=\{busy === \(m\.id \|\| m\.name\)\} busyLabel="다시 연결하는 중"/],
+  ['components/McpList.jsx', /<IconButton label="\{name\} 다시 연결" busy=\{busy === \(m\.id \|\| m\.name\)\} busyLabel="다시 연결하는 중"/],
   ['components/ConnStrip.jsx', /<BusyButton className="strip-btn" busyText="연결 확인하는 중" onClick=\{onReconnect\}>지금 다시 연결<\/BusyButton>/],
   // 거절은 안전한 선택이라 보통 단추(최종 디자인 검토 B4: 두 앱 같은 [거절] [한 번 허용])
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn" onClick=\{\(\) => onAnswer\('deny'\)\}>\{req.kind === 'mentionReply' \? '공유 안 함' : '거절'\}<\/BusyButton>/],

@@ -1,7 +1,7 @@
 // 계획 승인 카드(Claude ExitPlanMode)와 보조 AI(하위 에이전트) 펼쳐 보기
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { planText, planReply, PLAN_KEEP_MESSAGE, showTool } from '../electron/ai/claude.mjs';
 import { liveFeed, subFeed, finalParts } from '../electron/ai/feed.mjs';
 import { showCodexEvent } from '../electron/ai/codex.mjs';

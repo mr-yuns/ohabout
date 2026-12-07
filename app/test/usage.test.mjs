@@ -1,7 +1,7 @@
 // #89 내 AI 사용량 경고: 경고를 시작하는 구간(설정)과 안내 한 줄
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { usageNotice, usageWarnAt, usageWarned, USAGE_WARN_DEFAULT } from '../electron/usage.mjs';
 import { cleanPrefs, loweredSecurity } from '../electron/ipcGuard.mjs';
 
