@@ -17,7 +17,7 @@ struct PreviewText {
     }
 
     init(locale: String?, resources: Bundle = .main) {
-        guard let locale = locale, !locale.isEmpty else { self.init(bundle: resources, code: nil); return }
+        guard let locale = locale, !locale.isEmpty else { self.init(bundle: resources, code: resources.preferredLocalizations.first); return }
         let code = Self.supported.contains(locale) ? locale : "en"
         if let path = resources.path(forResource: code, ofType: "lproj"), let picked = Bundle(path: path) {
             self.init(bundle: picked, code: code)
@@ -175,6 +175,6 @@ enum PreviewMessage {
         let alias = line(message["authorBotAlias"] as? String ?? "", strings)
         if !alias.isEmpty { return alias }
         let person = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return line(String(format: strings.string("preview.botOf"), person.isEmpty ? strings.string("preview.unknownName") : person), strings)
+        return line(person.isEmpty ? strings.string("preview.botNameless") : String(format: strings.string("preview.botOf"), person), strings)
     }
 }

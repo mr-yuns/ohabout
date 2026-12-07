@@ -5,4 +5,4 @@
 "preview.activity.game" = "[게임 제안]";
 "preview.activity.unknown" = "[투표·사다리 제안]";
 "preview.botOf" = "%@님의 봇";
-"preview.unknownName" = "알 수 없음";
+"preview.botNameless" = "알 수 없음님의 봇";

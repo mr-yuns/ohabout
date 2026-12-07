@@ -17,7 +17,7 @@ final class PreviewMessage {
         String activity(String kind);
         String count(boolean images, int n);
         String botOf(String name);
-        String unknownName();
+        String botNameless();
     }
     private static byte[] decode(String value) { return Base64.decode(value, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING); }
     // app/core/activityRequest.mjs 의 activityPlainText 와 같은 규칙: AI 가 붙인 투표·사다리 블록(```ohabout-activity)을
@@ -115,6 +115,6 @@ final class PreviewMessage {
         String alias = line(message.optString("authorBotAlias"), strings);
         if (!alias.isEmpty()) return alias;
         String person = name.trim();
-        return line(strings.botOf(person.isEmpty() ? strings.unknownName() : person), strings);
+        return line(person.isEmpty() ? strings.botNameless() : strings.botOf(person), strings);
     }
 }

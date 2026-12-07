@@ -35,8 +35,8 @@ public class PreviewMain {
             Map<String, String> items = plurals.get(images ? "preview_photos" : "preview_attachments");
             return (n == 1 && items.containsKey("one") ? items.get("one") : items.get("other")).replace("%d", String.valueOf(n));
         }
-        public String botOf(String name) { return strings.get("preview_bot_of").replace("%1$s", name); }
-        public String unknownName() { return strings.get("preview_unknown_name"); }
+        public String botOf(String name) { return strings.get("preview_bot_of").replace("%1$s", name).replace("\\'", "'"); }
+        public String botNameless() { return strings.get("preview_bot_nameless").replace("\\'", "'"); }
     }
 
     public static void main(String[] args) throws Exception {

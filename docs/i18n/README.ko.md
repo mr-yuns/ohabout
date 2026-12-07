@@ -129,6 +129,7 @@ unread: (p, h) => `未読メッセージ ${h.number(p.n)} 件`,
 - Android: `mobile/android/app/src/main/res/values/strings.xml`(영어)과 `values-<코드>/strings.xml`, 개수는 `<plurals>`.
 - 알림 글은 앱 안에서 고른 언어를 따르고(앱이 네이티브 코드에 저장해 둬요), 운영체제 권한 안내는 기기 언어만 따를 수 있어요.
 - 언어를 더하려면 같은 파일을 코드별로 만들고, `App.xcodeproj` 의 `knownRegions`, 두 `Info.plist` 의 `CFBundleLocalizations`, iOS `PreviewText.supported`(`PreviewShared/PreviewMessage.swift`)와 Android `PreviewText.SUPPORTED` 에 코드를 더해요. `mobile/test/native-strings.test.mjs` 가 두 언어에 같은 이름이 있는지 확인해요.
+- iOS 에서는 `CFBundleLocalizations` 에 코드를 더해야 앱이 기기 언어에서 그 언어를 자동으로 알아봐요.
 
 ### 오른쪽에서 왼쪽으로 쓰는 언어
 

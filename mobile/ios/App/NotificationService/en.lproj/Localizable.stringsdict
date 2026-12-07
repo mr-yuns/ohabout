@@ -11,11 +11,11 @@
 			<key>NSStringFormatSpecTypeKey</key>
 			<string>NSStringPluralRuleType</string>
 			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
+			<string>ld</string>
 			<key>one</key>
-			<string>%d photo</string>
+			<string>%ld photo</string>
 			<key>other</key>
-			<string>%d photos</string>
+			<string>%ld photos</string>
 		</dict>
 	</dict>
 	<key>preview.attachments</key>
@@ -27,11 +27,11 @@
 			<key>NSStringFormatSpecTypeKey</key>
 			<string>NSStringPluralRuleType</string>
 			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
+			<string>ld</string>
 			<key>one</key>
-			<string>%d attachment</string>
+			<string>%ld attachment</string>
 			<key>other</key>
-			<string>%d attachments</string>
+			<string>%ld attachments</string>
 		</dict>
 	</dict>
 </dict>

@@ -40,18 +40,18 @@ function androidStrings(file) {
   }
   return { strings: out, plurals };
 }
-const placeholders = (text) => (text.match(/%(?:\d\$)?[@sd]/g) || []).map((p) => p.replace(/\d\$/, '')).sort().join();
+const placeholders = (text) => (text.match(/%(?:\d\$)?(?:ld|[@sd])/g) || []).map((p) => p.replace(/\d\$/, '')).sort().join();
 
 // 오늘의 원문(한국어): 바뀌면 안 됩니다.
 const KO_NOTIFICATION = {
   'notify.fallback': '새 알림이 있어요.',
   'preview.activity.poll': '[투표 제안]', 'preview.activity.ladder': '[사다리 제안]', 'preview.activity.game': '[게임 제안]', 'preview.activity.unknown': '[투표·사다리 제안]',
-  'preview.botOf': '%@님의 봇', 'preview.unknownName': '알 수 없음',
+  'preview.botOf': '%@님의 봇', 'preview.botNameless': '알 수 없음님의 봇',
 };
 const KO_ANDROID = {
   notification_channel_name: '메시지', notification_fallback: '새 메시지가 있어요',
   preview_activity_poll: '[투표 제안]', preview_activity_ladder: '[사다리 제안]', preview_activity_game: '[게임 제안]', preview_activity_unknown: '[투표·사다리 제안]',
-  preview_bot_of: '%1$s님의 봇', preview_unknown_name: '알 수 없음',
+  preview_bot_of: '%1$s님의 봇', preview_bot_nameless: '알 수 없음님의 봇',
 };
 
 test('iOS: en.lproj 와 ko.lproj 의 .strings 는 같은 이름을 갖고, 한국어는 원문 그대로, 영어에는 한글이 없다', () => {
@@ -79,9 +79,9 @@ test('iOS: 복수형(stringsdict)은 영어 one·other, 한국어 other 이고 �
   const ko = stringsdict(`${IOS}/NotificationService/ko.lproj/Localizable.stringsdict`);
   assert.deepEqual(Object.keys(en).sort(), ['preview.attachments', 'preview.photos']);
   assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort());
-  assert.deepEqual(en['preview.photos'], { one: '%d photo', other: '%d photos' });
-  assert.deepEqual(en['preview.attachments'], { one: '%d attachment', other: '%d attachments' });
-  assert.deepEqual(ko, { 'preview.photos': { other: '사진 %d장' }, 'preview.attachments': { other: '첨부 파일 %d개' } });
+  assert.deepEqual(en['preview.photos'], { one: '%ld photo', other: '%ld photos' });
+  assert.deepEqual(en['preview.attachments'], { one: '%ld attachment', other: '%ld attachments' });
+  assert.deepEqual(ko, { 'preview.photos': { other: '사진 %ld장' }, 'preview.attachments': { other: '첨부 파일 %ld개' } });
 });
 
 test('iOS: Info.plist 는 개발 지역 en·언어 en/ko·영어 기본 문구를 갖고, 프로젝트에 두 언어 파일이 묶여 있다', () => {
@@ -181,8 +181,8 @@ test('플러그인 오류는 안정된 코드로 나가고, 웹 화면이 앱 �
       setLocale('en');
       assert.equal(clip.fileFromClipboard({ data: png }).name, 'Pasted image.png');
       assert.equal(clip.fileFromClipboard({ data: png, name: 'Custom.png' }).name, 'Custom.png');
-      assert.throws(() => clip.fileFromClipboard({}), { message: 'There’s no image on the clipboard.' });
-      assert.throws(() => clip.fileFromClipboard({ data: Buffer.from('not an image').toString('base64') }), { message: 'This image format isn’t supported.' });
+      assert.throws(() => clip.fileFromClipboard({}), { message: "There's no image on the clipboard." });
+      assert.throws(() => clip.fileFromClipboard({ data: Buffer.from('not an image').toString('base64') }), { message: "This image format isn't supported." });
       for (const key of ['clipboardEmpty', 'clipboardNoImage', 'pasteTooLarge', 'imageTooLarge', 'unsupportedImage', 'useSystemPaste', 'clipboardDenied', 'clipboardUnavailable', 'pastedImage']) {
         assert.ok(!HANGUL.test(t(`mobile.native.${key}`)), key);
       }
@@ -199,4 +199,40 @@ test('plutil 이 있으면(macOS) 만지거나 더한 plist·strings·stringsdic
     'NotificationService/en.lproj/Localizable.strings', 'NotificationService/ko.lproj/Localizable.strings',
     'NotificationService/en.lproj/Localizable.stringsdict', 'NotificationService/ko.lproj/Localizable.stringsdict', 'App.xcodeproj/project.pbxproj'];
   for (const file of files) execFileSync('plutil', ['-lint', resolve(root, IOS, file)], { stdio: 'pipe' });
+});
+
+test('네이티브가 가진 언어 목록 6곳이 서로 같고, 모두 등록된 언어 팩이다', async () => {
+  const set = (list) => [...new Set(list)].sort();
+  const quoted = (text) => [...text.matchAll(/"([\w-]+)"/g)].map((m) => m[1]);
+  const dirs = (dir, re) => readdirSync(resolve(root, dir)).map((name) => name.match(re)?.[1]).filter(Boolean);
+  const swift = quoted(read(`${IOS}/PreviewShared/PreviewMessage.swift`).match(/static let supported = \[([^\]]*)\]/)[1]);
+  const java = quoted(read(`${JAVA}/PreviewText.java`).match(/SUPPORTED = Arrays\.asList\(([^)]*)\)/)[1]);
+  const plistCodes = (file) => [...read(file).match(/<key>CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/)[1].matchAll(/<string>([\w-]+)<\/string>/g)].map((m) => m[1]);
+  const regions = [...read(`${IOS}/App.xcodeproj/project.pbxproj`).match(/knownRegions = \(([\s\S]*?)\);/)[1].matchAll(/([\w-]+),/g)].map((m) => m[1]).filter((c) => c !== 'Base');
+  const lprojApp = dirs(`${IOS}/App`, /^([\w-]+)\.lproj$/).filter((c) => c !== 'Base');
+  const lprojExt = dirs(`${IOS}/NotificationService`, /^([\w-]+)\.lproj$/);
+  const values = ['en', ...dirs(RES, /^values-([a-z]{2,3})$/)];
+  const sets = { swift, java, appPlist: plistCodes(`${IOS}/App/Info.plist`), extPlist: plistCodes(`${IOS}/NotificationService/Info.plist`), regions, lprojApp, lprojExt, values };
+  const expected = set(swift);
+  assert.ok(expected.includes('en') && expected.includes('ko'));
+  for (const [name, codes] of Object.entries(sets)) assert.deepEqual(set(codes), expected, name);
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { isLocale } = await server.ssrLoadModule('@core/i18n/packs.mjs');
+    for (const code of expected) assert.ok(isLocale(code), `${code} 는 등록된 언어 팩이 아님`);
+  } finally { await server.close(); }
+});
+
+test('한국어 활동 이름(투표 제안 등)은 core activityLabel 과 같다: 네이티브는 대괄호로 감싼 같은 말', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { activityLabel } = await server.ssrLoadModule('@core/activityRequest.mjs');
+    const ios = strings(`${IOS}/NotificationService/ko.lproj/Localizable.strings`);
+    const android = androidStrings(`${RES}/values-ko/strings.xml`).strings;
+    for (const kind of ['poll', 'ladder', 'game', 'unknown']) {
+      const label = `[${activityLabel(kind === 'unknown' ? undefined : kind)}]`;
+      assert.equal(ios[`preview.activity.${kind}`], label, `ios ${kind}`);
+      assert.equal(android[`preview_activity_${kind}`], label, `android ${kind}`);
+    }
+  } finally { await server.close(); }
 });

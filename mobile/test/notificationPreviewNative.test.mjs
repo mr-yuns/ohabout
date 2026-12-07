@@ -66,8 +66,8 @@ function previewFixtures() {
     localized('en', fixture('```ohabout-activity\n{"kind":"ladder"}\n```'), '[Ladder suggestion]'),
     localized('en', fixture('```ohabout-activity\n{"kind":"game"}\n```'), '[Game suggestion]'),
     localized('en', fixture('```ohabout-activity\n{"oops":true}\n```'), '[Poll or ladder suggestion]'),
-    localized('en', named({ authorIsAi: true }, ''), '다라’s bot · ' + valid.expected),
-    localized('en', named({ authorIsAi: true, authorName: '' }, ''), 'Unknown’s bot · ' + valid.expected),
+    localized('en', named({ authorIsAi: true }, ''), "다라's bot · " + valid.expected),
+    localized('en', named({ authorIsAi: true, authorName: '' }, ''), "Someone's bot · " + valid.expected),
     localized('ko', named({ authorIsAi: true, authorName: '' }, ''), '알 수 없음님의 봇 · ' + valid.expected),
   ];
   const invalid = [

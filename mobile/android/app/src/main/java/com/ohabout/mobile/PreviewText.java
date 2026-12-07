@@ -36,5 +36,5 @@ final class PreviewText implements PreviewMessage.Text {
         return resources.getQuantityString(images ? R.plurals.preview_photos : R.plurals.preview_attachments, n, n);
     }
     @Override public String botOf(String name) { return resources.getString(R.string.preview_bot_of, name); }
-    @Override public String unknownName() { return resources.getString(R.string.preview_unknown_name); }
+    @Override public String botNameless() { return resources.getString(R.string.preview_bot_nameless); }
 }

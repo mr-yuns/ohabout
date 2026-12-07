@@ -6,5 +6,5 @@
 "preview.activity.ladder" = "[Ladder suggestion]";
 "preview.activity.game" = "[Game suggestion]";
 "preview.activity.unknown" = "[Poll or ladder suggestion]";
-"preview.botOf" = "%@’s bot";
-"preview.unknownName" = "Unknown";
+"preview.botOf" = "%@'s bot";
+"preview.botNameless" = "Someone's bot";

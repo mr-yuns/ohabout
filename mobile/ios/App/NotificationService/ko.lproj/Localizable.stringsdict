@@ -11,9 +11,9 @@
 			<key>NSStringFormatSpecTypeKey</key>
 			<string>NSStringPluralRuleType</string>
 			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
+			<string>ld</string>
 			<key>other</key>
-			<string>사진 %d장</string>
+			<string>사진 %ld장</string>
 		</dict>
 	</dict>
 	<key>preview.attachments</key>
@@ -25,9 +25,9 @@
 			<key>NSStringFormatSpecTypeKey</key>
 			<string>NSStringPluralRuleType</string>
 			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
+			<string>ld</string>
 			<key>other</key>
-			<string>첨부 파일 %d개</string>
+			<string>첨부 파일 %ld개</string>
 		</dict>
 	</dict>
 </dict>

@@ -8,7 +8,7 @@
     <string name="preview_activity_game">[게임 제안]</string>
     <string name="preview_activity_unknown">[투표·사다리 제안]</string>
     <string name="preview_bot_of">%1$s님의 봇</string>
-    <string name="preview_unknown_name">알 수 없음</string>
+    <string name="preview_bot_nameless">알 수 없음님의 봇</string>
     <plurals name="preview_photos">
         <item quantity="other">사진 %d장</item>
     </plurals>

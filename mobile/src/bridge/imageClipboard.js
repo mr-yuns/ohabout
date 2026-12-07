@@ -4,7 +4,7 @@
 //   · Android: 웹 화면의 paste 이벤트에 이미지가 오지 않고 content:// 주소만 오면, 사용자가 붙여넣기를 누른 그 차례에 앱이 클립보드 이미지를 읽습니다(readClipboardImage).
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { FILE_MAX } from '@core/content.mjs';
-import { t } from '@core/i18n/index.mjs';
+import { onLocaleChange, t } from '@core/i18n/index.mjs';
 import { sniffImageBytes } from '../ui/imagePreview.js';
 
 const clipboard = registerPlugin('OhaboutImageClipboard');
@@ -47,10 +47,14 @@ export async function readClipboardImage() {
 }
 
 /** 메시지 입력칸에 포커스가 있는지 앱에 알립니다(iOS 앱에서만 뜻이 있음). */
+let pasteActive = false;
 export function setPasteTarget(active) {
   if (!nativeImagePaste()) return;
-  clipboard.setPasteTarget({ active: !!active, name: pastedName() }).catch(() => {});
+  pasteActive = !!active;
+  clipboard.setPasteTarget({ active: pasteActive, name: pastedName() }).catch(() => {});
 }
+// 입력칸에 포커스가 있는 동안 앱 언어가 바뀌어도 붙여넣은 이미지 이름이 새 언어를 따르게 다시 알립니다.
+onLocaleChange(() => { if (nativeImagePaste()) setPasteTarget(pasteActive); });
 
 /**
  * 앱이 붙여넣기에서 읽은 이미지를 받습니다. fn(file) 또는 fn(null, error). 돌려준 함수로 그칩니다.

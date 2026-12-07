@@ -416,14 +416,14 @@ export default {
   // Text for what the phone shell (iOS, Android) reports: the pasted image name and errors (bridge/imageClipboard.js). Text the native code shows itself lives in the ios and android language files.
   native: {
     pastedImage: 'Pasted image',
-    clipboardEmpty: 'There’s no image on the clipboard.',
-    clipboardNoImage: 'There’s no image on the clipboard to paste.',
+    clipboardEmpty: "There's no image on the clipboard.",
+    clipboardNoImage: "There's no image on the clipboard to paste.",
     pasteTooLarge: 'Images up to 20 MB can be pasted.',
     imageTooLarge: 'The clipboard image is larger than 20 MB.',
-    unsupportedImage: 'This image format isn’t supported.',
+    unsupportedImage: "This image format isn't supported.",
     useSystemPaste: 'Use the system Paste option in the message box.',
-    clipboardDenied: 'ohabout isn’t allowed to read the clipboard image.',
-    clipboardUnavailable: 'Couldn’t read the clipboard image.',
+    clipboardDenied: "ohabout isn't allowed to read the clipboard image.",
+    clipboardUnavailable: "Couldn't read the clipboard image.",
   },
   // @@END
 };

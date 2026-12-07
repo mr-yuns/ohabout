@@ -129,6 +129,7 @@ The phone app has a few strings that the operating system or native code shows, 
 - Android: `mobile/android/app/src/main/res/values/strings.xml` (English) and `values-<code>/strings.xml`, with `<plurals>` for counts.
 - Notification text follows the language chosen inside the app (the app saves it for the native code); the OS permission prompts can only follow the device language.
 - To add a language, add the same files for your code, add the code to `knownRegions` in `App.xcodeproj` and `CFBundleLocalizations` in both `Info.plist` files, and to `PreviewText.supported` (iOS, `PreviewShared/PreviewMessage.swift`) and `PreviewText.SUPPORTED` (Android). `mobile/test/native-strings.test.mjs` checks that every name exists in both languages.
+- On iOS, adding a code to `CFBundleLocalizations` is also what lets the app detect that language automatically from the device language.
 
 ### Right-to-left languages
 
