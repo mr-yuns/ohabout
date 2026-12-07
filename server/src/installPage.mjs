@@ -14,6 +14,7 @@ export const installPageHeaders = {
 const TEXT = {
   ko: {
     title: '설치 안내 · ohabout', heading: 'ohabout 설치 안내',
+    command: (origin) => `curl -fsSL ${origin}/install.sh | bash`,
     version: (v, arch) => `<p>이 서버에 올라온 앱: <strong>${v}</strong> · ${arch}</p>`,
     terminal: '<p>Mac에서 터미널을 열고 아래 한 줄을 실행하면 앱을 설치하고 이 서버에 연결해요. 이미 설치했다면 같은 명령으로 업데이트해요.</p>',
     zip: (href, origin) => `<p>터미널을 쓰지 않으려면 <a href="${href}">앱 파일(ZIP)</a>을 내려받아 압축을 풀고 응용 프로그램 폴더로 옮겨요. 이때는 로그인 화면의 서버를 <code>${origin}</code> 로 바꿔 주세요.</p>`,
@@ -24,6 +25,8 @@ const TEXT = {
   },
   en: {
     title: 'Install guide · ohabout', heading: 'Install ohabout',
+    // zsh 는 따옴표 없는 ? 를 글로로 읽어 오류를 내므로 주소를 따옴표로 묶어요.
+    command: (origin) => `curl -fsSL "${origin}/install.sh?lang=en" | bash`,
     version: (v, arch) => `<p>App on this server: <strong>${v}</strong> · ${arch}</p>`,
     terminal: '<p>Open Terminal on your Mac and run the line below to install the app and connect it to this server. If you have already installed it, the same command updates it.</p>',
     zip: (href, origin) => `<p>If you would rather not use Terminal, download the <a href="${href}">app file (ZIP)</a>, unzip it, and move it to your Applications folder. Then change the server on the sign-in screen to <code>${origin}</code>.</p>`,
@@ -39,7 +42,7 @@ const TEXT = {
 export function installPage({ origin, info = null, approval = true, lang = DEFAULT_SITE_LANG }) {
   if (!isSiteLang(lang)) lang = DEFAULT_SITE_LANG;
   const t = TEXT[lang];
-  const command = `curl -fsSL ${origin}/install.sh | bash`;
+  const command = t.command(origin);
   const app = info
     ? `${t.version(htmlText(info.version), htmlText(info.arch))}
   ${t.terminal}

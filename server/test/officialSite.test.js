@@ -76,7 +76,7 @@ test('auto: 다른 주소로 온 요청은 / 를 설치 안내로 보내고 공�
     const install = await get(port, '/install', host);
     assert.equal(install.status, 200);
     assert.ok(!install.body.includes(OHABOUT_SITE_ORIGIN), '공식 주소를 넣지 않음');
-    assert.ok(install.body.includes(`curl -fsSL http://${host}/install.sh | bash`), '이 서버 주소로 설치');
+    assert.ok(install.body.includes(`curl -fsSL &quot;http://${host}/install.sh?lang=en&quot; | bash`), '이 서버 주소로 설치(영어 안내는 ?lang=en)');
     assert.match(install.headers['content-security-policy'], /default-src 'none'/);
     const script = await get(port, '/install.sh', host);
     assert.equal(script.status, 200);
@@ -100,7 +100,7 @@ test('설치 안내는 올라온 앱의 버전과 내려받기 링크를 보여 
   await writeFile(join(dir, 'version.json'), JSON.stringify({ version: '1.2.3<b>', file: 'ohabout-1.2.3-arm64.zip', arch: 'arm64', sha256: 'a'.repeat(64) }));
   const page = await get(port, '/install');
   assert.equal(page.status, 200);
-  assert.ok(page.body.includes('curl -fsSL https://chat.example.com/install.sh | bash'), 'PUBLIC_URL 이 있으면 그 주소');
+  assert.ok(page.body.includes('curl -fsSL &quot;https://chat.example.com/install.sh?lang=en&quot; | bash'), 'PUBLIC_URL 이 있으면 그 주소');
   assert.ok(page.body.includes('1.2.3&lt;b&gt;'));
   assert.ok(!page.body.includes('1.2.3<b>'));
   assert.ok(page.body.includes('href="/download/ohabout-1.2.3-arm64.zip"'));
