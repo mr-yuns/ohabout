@@ -63,8 +63,28 @@ test('Claude: 거절한 다른 도구 호출(blocked)은 답과 함께 알려요
   orch.stop();
 });
 
+// Codex 는 1단계에서 대신 해 주기를 하지 않아요(askReady 가 assist:false). 아래 연결 시험은 다시 켤 때를 위해 askReady 만 바꿔 끼워 그대로 지켜요.
+function codexAssistOn(orch) {
+  const real = orch.askReady.bind(orch);
+  orch.askReady = async (p) => (p === 'codex' ? { ready: 'ok', reason: '', assist: true } : real(p));
+  return orch;
+}
+
+test('Codex: 1단계에서는 ohabout 도구 없이 설명만으로 답해요(소켓·askMcp 없음)', async () => {
+  const { orch, calls } = await world({});
+  const s = createAskSession({ deps: {} });
+  assert.deepEqual(await orch.runAskAssist('codex', { prompt: 'p', system: 'S', session: s }), { text: '답이에요', assist: false });
+  assert.equal(calls.codex.length, 1);
+  assert.equal(calls.codex[0].mode, 'summary');
+  assert.equal(calls.codex[0].askMcp, undefined);
+  assert.equal(calls.codex[0].isolation?.sockets, undefined);
+  s.close();
+  orch.stop();
+});
+
 test('Codex: 소켓을 열어 askMcp·격리 인자를 넘기고, 끝나면 소켓을 지워요', async () => {
   const { orch, calls } = await world({});
+  codexAssistOn(orch);
   const s = createAskSession({ deps: {} });
   assert.deepEqual(await orch.runAskAssist('codex', { prompt: 'p', system: 'S', session: s }), { text: '답이에요', assist: true });
   const a = calls.codex[0];
@@ -82,6 +102,7 @@ test('Codex: 소켓을 열어 askMcp·격리 인자를 넘기고, 끝나면 소�
 test('Codex: 실행이 오류로 끝나도 소켓을 지우고 오류는 그대로', async () => {
   let seen = '';
   const { orch } = await world({ codex: async (o) => { seen = o.askMcp.sock; assert.equal(existsSync(seen), true); throw Object.assign(new Error('깨짐'), { code: 'x' }); } });
+  codexAssistOn(orch);
   const s = createAskSession({ deps: {} });
   await assert.rejects(orch.runAskAssist('codex', { prompt: 'p', system: '', session: s }), /깨짐/);
   assert.equal(existsSync(seen), false);
@@ -132,6 +153,7 @@ test('연결을 받지 않으면(mcp_refused·nomcp) 설명만으로 다시 묻�
   assert.equal(r.calls.acp.length, 2);
   assert.equal(r.calls.acp[1].mcp, undefined, '다시 물을 때는 도구 없이');
   const c = await world({ codexFailOnce: 'nomcp' });
+  codexAssistOn(c.orch);
   assert.deepEqual(await c.orch.runAskAssist('codex', { prompt: 'p', system: '', session: s }), { text: '답이에요', assist: false });
   assert.equal(c.calls.codex.length, 2);
   assert.equal(c.calls.codex[1].askMcp, undefined);

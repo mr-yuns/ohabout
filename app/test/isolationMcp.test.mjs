@@ -159,9 +159,10 @@ test('markMcp: 까닭을 남기고, true·기록 없는 플랫폼은 무시, 다
   assert.equal((await st.check('kiro')).assist, true, '다시 확인하면 새 결과');
 });
 
-test('askReady: Claude·Codex 는 assist, ACP 는 askInfo 를 따르고, 시험용 값이 있으면 그것을', async () => {
+test('askReady: Claude 는 assist, Codex 는 1단계에서 설명만, ACP 는 askInfo 를 따르고, 시험용 값이 있으면 그것을', async () => {
   const orch = await orchWith({ isolation: { askInfo: async () => ({ state: 'ok', reason: '', assist: false }) } });
   assert.deepEqual(await orch.askReady('claude'), { ready: 'ok', reason: '', assist: true });
+  assert.deepEqual(await orch.askReady('codex'), { ready: 'ok', reason: '', assist: false }, 'Codex 는 code mode 로만 도구를 불러 안전 실행 안에서는 대신 해 주기를 못 해요');
   assert.deepEqual(await orch.askReady('kiro'), { ready: 'ok', reason: '', assist: false });
   orch.isolation = { askInfo: async () => ({ state: 'ok', reason: '', assist: true }) };
   assert.deepEqual(await orch.askReady('kiro'), { ready: 'ok', reason: '', assist: true });

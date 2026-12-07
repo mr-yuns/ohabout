@@ -195,6 +195,11 @@ function botHeadOf({ mode, snap, meRow, message, members, owner, canActivity, me
   ].filter(Boolean).join('\n\n');
 }
 
+// Codex 는 아직 대신 해 주기(ohabout 도구·카드)를 하지 않고 설명만으로 답해요. Codex 는 MCP 도구를 code mode 로만 부르는데,
+// code mode 는 안전 실행 안에서 돌 수 없어요(도우미 프로그램 실행이 막힘). 안전 실행을 넓히지 않고, 안전하게 돌릴 수 있게 되면 여기만 true 로 바꿔요.
+// Codex 쪽 연결(runAskAssist 의 Codex 분기, codex.mjs 의 askMcp)은 그대로 두었어요.
+const CODEX_ASK_ASSIST = false;
+
 export class Orchestrator extends EventEmitter {
   constructor({ connection, askApproval, askChoice = null, askForm = null, askConfirm = null, undoDir = '', deviceId, attachRoot = '', aiModels = null, liveDelay = 50, flowDelay = 600, flowWaitMs = undefined, flowOpenMs = undefined, flowTurnMs = undefined, flowGraceMs = undefined, flowRemindMs = undefined, flowLimitRetryMs = undefined, flowPlanTurnMs = undefined, flowPlanBusyMs = undefined, jobTimeoutMs = JOB_TIMEOUT_MS, longJobTimeoutMs = LONG_JOB_TIMEOUT_MS, stuckGraceMs = STUCK_GRACE_MS, deps = {} }) {
     super();
@@ -2347,7 +2352,7 @@ export class Orchestrator extends EventEmitter {
   /**
    * AI에게 묻기를 이 에이전트로 해도 되는지: { ready: 'ok' | 'check'(이 Mac 의 안전 실행 확인이 필요) | 'blocked'(묻지 않고 도구를 쓰거나 안전하게 실행할 수 없어 쓰지 않음), reason: 화면에 보일 까닭,
    * assist: ohabout 도구를 붙여 "대신 해 주기"(카드)를 하는지 }.
-   * Claude·Codex 는 도구를 설정으로 꺼서 늘 'ok' 이고 대신 해 주기도 해요. ACP 는 안전 실행 확인(isolationStatus.askInfo)을 통과한 것만 'ok' 이고, 알 수 없으면 통과로 보지 않아요.
+   * Claude·Codex 는 도구를 설정으로 꺼서 늘 'ok' 이에요. 대신 해 주기는 Claude 만 해요(Codex 는 아래 CODEX_ASK_ASSIST). ACP 는 안전 실행 확인(isolationStatus.askInfo)을 통과한 것만 'ok' 이고, 알 수 없으면 통과로 보지 않아요.
    * ACP 의 assist 는 ④ "ohabout 도구만 쓰는지" 시험을 통과했을 때만이에요(아니면 설명만 하는 묻기).
    */
   async askReady(platform) {
@@ -2363,7 +2368,7 @@ export class Orchestrator extends EventEmitter {
         return { ready: 'check', reason: String(st?.reason || ''), assist: false };
       } catch { return { ready: 'check', reason: `${name}의 안전 실행 확인이 필요해요.`, assist: false }; }
     }
-    return { ready: 'ok', reason: '', assist: true };
+    return { ready: 'ok', reason: '', assist: platform !== 'codex' || CODEX_ASK_ASSIST };
   }
 
   /**

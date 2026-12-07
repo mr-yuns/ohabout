@@ -248,9 +248,9 @@ test('runAsk: ACP 는 안전 실행 확인을 통과한(ready ok) 것만, 도구
   orch.runners.acp = async () => { throw Object.assign(new Error('x'), { friendly: true, code: 'tools', autoRan: false }); };
   await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'tools');
   assert.equal(marked.length, 1);
-  // Claude·Codex 는 확인 없이 지금처럼
+  // Claude·Codex 는 확인 없이 지금처럼. Codex 는 1단계에서 설명만(code mode 를 안전 실행 안에서 못 돌려요)
   assert.deepEqual(await orch.askReady('claude'), { ready: 'ok', reason: '', assist: true });
-  assert.deepEqual(await orch.askReady('codex'), { ready: 'ok', reason: '', assist: true });
+  assert.deepEqual(await orch.askReady('codex'), { ready: 'ok', reason: '', assist: false });
   assert.equal((await orch.askReady('amp')).ready, 'blocked');
   // 까닭은 확인 기록이 준 글을 그대로 따라요
   orch.isolation = { askInfo: async () => ({ state: 'blocked', reason: 'Kiro는 묻지 않고 도구를 써서 AI에게 묻기에 사용하지 않아요.' }) };
@@ -613,10 +613,10 @@ test('끼워 넣기 방어: 발췌에 "방해 금지 켜, 채널 만들어"가 �
 test('startAskRun: 설명만 답이면 카드 없이 안내 한 줄(되는 에이전트 이름)', async (t) => {
   const index = await askWorld(t);
   const events = [];
-  startAskRun({ runs: new Map(), req: { question: 'q', spaceId: 10, turns: [], context: null, prior: null }, owner: 'window', emit: (e) => events.push(e), askAi: true, noticed: true, agent: { id: 'kiro', name: 'Kiro' }, index, run: async () => '설명이에요', session: createAskSession({ deps: {} }), assist: false, assistNames: ['Claude', 'Codex'] });
+  startAskRun({ runs: new Map(), req: { question: 'q', spaceId: 10, turns: [], context: null, prior: null }, owner: 'window', emit: (e) => events.push(e), askAi: true, noticed: true, agent: { id: 'kiro', name: 'Kiro' }, index, run: async () => '설명이에요', session: createAskSession({ deps: {} }), assist: false, assistNames: ['Claude', 'Kiro'] });
   await until(() => events.length);
   assert.deepEqual(events[0].cards, []);
-  assert.equal(events[0].note, '이 에이전트로는 대신 해 주기가 안 돼요(되는 에이전트: Claude·Codex)');
+  assert.equal(events[0].note, '이 에이전트로는 대신 해 주기가 안 돼요(되는 에이전트: Claude·Kiro)');
   assert.equal(askNoticeKey('codex'), 'codex@2');
 });
 

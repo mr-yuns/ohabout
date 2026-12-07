@@ -2,6 +2,7 @@
 //   · Claude(네이티브): SDK 의 앱 안 서버(sdkMcpConfig) — 같은 프로세스 안에서 바로 이어요.
 //   · Codex·ACP 에이전트: 실행마다 여는 유닉스 소켓(listenAskSocket) — 에이전트는 macOS 에 늘 있는 /usr/bin/nc 로
 //     표준 입출력을 그 소켓에 이어요(bridge). 패키지 앱은 Electron 을 Node 로 띄울 수 없어서 따로 돌리는 서버가 없어요.
+//     Codex 는 1단계에서 이 연결을 쓰지 않아요(orchestrator.askReady 가 assist:false, CODEX_ASK_ASSIST).
 //
 // 지키는 것
 //   · 도구는 세션의 call 로만 가요. 앱 상태를 바꾸는 도구는 없고, 목록에도 읽기 전용 표시를 달아요.

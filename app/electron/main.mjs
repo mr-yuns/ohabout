@@ -3939,7 +3939,7 @@ function askDeps() {
     user: () => orchestrator.me,
   };
 }
-// 대신 해 주기(ohabout 도구·카드)가 되는 에이전트 이름: 이 Mac 에 연결한 대화 플랫폼 가운데 askReady 가 assist 인 것(Claude·Codex, ④ 를 통과한 ACP).
+// 대신 해 주기(ohabout 도구·카드)가 되는 에이전트 이름: 이 Mac 에 연결한 대화 플랫폼 가운데 askReady 가 assist 인 것(Claude, ④ 를 통과한 ACP. Codex 는 1단계에서 설명만).
 async function assistAgentNames() {
   const names = [];
   for (const id of CHAT_PLATFORM_IDS) {
