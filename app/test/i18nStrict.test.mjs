@@ -273,6 +273,23 @@ test('외부 곳 이름표(ref.label): 저장은 한국어 그대로, 화면은 
   } finally { setLocale(before); }
 });
 
+test('AI 실행부 오류는 폰이 다시 그릴 열쇠(key·params)를 함께 내요(aiErrorL10n)', async () => {
+  const { aiErrorL10n, friendlyAiError } = await import('../electron/aiError.mjs');
+  const { ipcErrorKey } = await import('../electron/ipcErrorKey.mjs');
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const before = getLocale();
+  try {
+    setLocale('ko');
+    const r = aiErrorL10n(new Error('usage limit reached · resets 3:05pm'), 'claude');
+    assert.equal(r.text, friendlyAiError(new Error('usage limit reached · resets 3:05pm'), 'claude'));
+    assert.equal(r.key, 'agents.aiError.limitAt');
+    assert.equal(en.t(r.key, ipcErrorKey(r).params), 'Claude hit its usage limit. You can try again after 3:05 PM.');
+    assert.equal(aiErrorL10n(new Error('401 Unauthorized'), 'codex').key, 'agents.aiError.login');
+    const own = aiErrorL10n(Object.assign(new Error('앱이 쓴 안내'), { own: true }), 'claude');
+    assert.deepEqual(own, { text: '앱이 쓴 안내' });
+  } finally { setLocale(before); }
+});
+
 test('둘러보기에서 본 곳(checked)의 저장소 낱말은 한국어로 저장하고 화면이 같은 열쇠로 그려요', async () => {
   const { readFileSync } = await import('node:fs');
   const { koT } = await import('../core/i18n/index.mjs');

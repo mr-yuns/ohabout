@@ -50,7 +50,7 @@ import { parseAnswer, shortTitle } from './draft.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { acknowledgeContext, appendLog, readLog, updateLog } from './privateLog.mjs';
 import { rewritePrompt, validateRewriteResult } from './rewrite.mjs';
-import { friendlyAiError, stoppedBy } from './aiError.mjs';
+import { aiErrorL10n, friendlyAiError, stoppedBy } from './aiError.mjs';
 import { storedAiOptions, scopedAiOptions, runAiOptions, MODE_KEY } from './aiOptions.mjs';
 import { askReadyText } from './askRun.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
@@ -3319,7 +3319,9 @@ export class Orchestrator extends EventEmitter {
       // 멈추거나 실패해도 그때까지 고친 파일은 되돌릴 수 있게, 보관분을 오류에 실어 보냅니다.
       let undo = null;
       try { undo = keeper?.save(streamId) || null; } catch {}
-      const err = signal?.aborted ? e : friendly(friendlyAiError(e, me.ai));
+      // key·params: 폰(room.ask)이 자기 언어로 다시 그려요(remoteAi.mjs ipcErrorKey)
+      const said = signal?.aborted ? null : aiErrorL10n(e, me.ai);
+      const err = signal?.aborted ? e : Object.assign(friendly(said.text), said.key ? { key: said.key, params: said.params } : {});
       if (!signal?.aborted && e?.detail) err.detail = e.detail;
       if (!signal?.aborted && ['isolation', 'secret_withheld', 'flow_gate'].includes(e?.code)) err.code = e.code;
       if (!signal?.aborted && e?.code === 'flow_gate' && e.notSent) err.notSent = true; // 아무것도 보내지 않고 멈춤(넘기기·흐름 [시작]이 그 자리에서 카드로 이어 감) // flow_gate: 세션 설정으로 확인 카드 없이 보내지 못한 흐름 작업(실패로 세지 않음) // 봇 호출이 답하지 못한 까닭(answerMention 이 부른 사람·주인에게 알림)·내보내기 검사 보류

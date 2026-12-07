@@ -58,7 +58,7 @@ import { actionRows, scopeRows } from './soloRange.mjs';
 import { cleanSessionName, restartLine } from './aiSession.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { HOME_ACTIVITY_RULE, myFilesNote } from './prompts.mjs';
-import { friendlyAiError, limitTime } from './aiError.mjs';
+import { aiErrorL10n, limitTime } from './aiError.mjs';
 import { scopedAiOptions, runAiOptions } from './aiOptions.mjs';
 import { undoKeeper, undoRestore } from './undo.mjs';
 import { finalParts } from './ai/feed.mjs';
@@ -1021,8 +1021,10 @@ export class SoloRunner {
       let undo = null;
       try { undo = keeper?.save(streamId) || null; } catch {}
       // 채널용 안내 글(Codex 가 범위를 맞추지 못했을 때)은 홈의 낱말로 바꿉니다.
-      const text = signal?.aborted ? '' : e?.code === 'resume_failed' ? t('agents.codex.resumeFailedSolo', { problem: e.problem }) : friendlyAiError(e, ai).replace('‘새 작업으로 시작’을 눌러 주세요', '새 작업을 만들어 주세요'); // 앞은 코드(Part C codex.mjs), 뒤는 옛 한국어 글 대비 // hangul-ok: 옛 한국어 안내 글을 바꾸는 대비(지금 글은 열쇠로 만듦)
-      const err = signal?.aborted ? e : friendly(text);
+      // said: 글과 그 사전 재료(key·params, 폰이 자기 언어로 다시 그려요: remoteAi.mjs ipcErrorKey)
+      const said = signal?.aborted ? { text: '' } : e?.code === 'resume_failed' ? { text: t('agents.codex.resumeFailedSolo', { problem: e.problem }), key: 'agents.codex.resumeFailedSolo', params: { problem: String(e.problem ?? '') } } : aiErrorL10n(e, ai);
+      const text = said.text.replace('‘새 작업으로 시작’을 눌러 주세요', '새 작업을 만들어 주세요'); // 앞은 코드(Part C codex.mjs), 뒤는 옛 한국어 글 대비 // hangul-ok: 옛 한국어 안내 글을 바꾸는 대비(지금 글은 열쇠로 만듦)
+      const err = signal?.aborted ? e : Object.assign(friendly(text), said.key ? { key: said.key, params: said.params } : {});
       const limit = aiLimitOf(e, err);
       if (limit && err && typeof err === 'object') Object.assign(err, limit);
       if (!signal?.aborted && e?.detail && err && typeof err === 'object') err.detail = e.detail;

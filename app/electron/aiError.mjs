@@ -29,23 +29,32 @@ function nextAt({ hour, minute, ap }, now = Date.now()) {
  * @param {string} ai 그 방에서 쓰는 AI(대화로 쓰는 플랫폼 id 모두)
  */
 export function friendlyAiError(e, ai) {
+  return aiErrorL10n(e, ai).text;
+}
+
+/**
+ * friendlyAiError 와 같은 글과 그 사전 재료: { text, key?, params? }.
+ * key·params 는 폰처럼 다른 언어의 기기가 다시 그릴 때 써요(remoteAi.mjs 가 ipcErrorKey 로 실어 보냄). 앱이 쓴 글·원문이면 text 만.
+ */
+export function aiErrorL10n(e, ai) {
   const name = shortAiName(ai) || 'AI';
+  const say = (key, params) => ({ text: t(key, params), key, params });
   const message = typeof e === 'string' ? e : String(e?.message ?? '');
-  if (e?.friendly) return message;
+  if (e?.friendly) return { text: message, ...(typeof e.key === 'string' ? { key: e.key, params: e.params } : {}) };
   // stderr에는 다른 세션의 경고도 남습니다. 이 차례에서 받은 공급자 오류만 분류합니다.
   // code 가 ai_limit 로 덮이기 전의 원래 code 는 kind 에 남아, 같은 오류를 다시 분류해도 같은 답이 나옵니다.
   // 공급자가 준 원문(providerMessage)이 있으면 앱 문장이 아니라 그 원문으로 분류합니다(Codex 차례 실패, Claude 끝내지 못함).
   const provider = (e?.code === 'codex_turn' || e?.kind === 'codex_turn' || e?.own) && e.providerMessage ? String(e.providerMessage) : '';
   // 앱이 직접 쓴 오류(설치 안내용 missing 과 공급자 원문을 담은 것 제외)는 글에 어떤 낱말이 있든 그대로 보여 줍니다.
-  if (e?.own && !provider && e.code !== 'missing' && message.trim()) return message.replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (e?.own && !provider && e.code !== 'missing' && message.trim()) return { text: message.replace(/\s+/g, ' ').trim().slice(0, 300) };
   const raw = provider || message;
   if (/model_not_found|unsupported_model|\bmodel\b[^\n]{0,160}\b(?:not supported|unsupported|not available|not found|does not exist)\b/i.test(raw)) {
-    return t('agents.aiError.model', { name });
+    return say('agents.aiError.model', { name });
   }
-  if (e?.code === 'missing' || /failed to launch|ENOENT|spawn|command not found|executable.*not found|설치되어 있지/i.test(raw)) return t('agents.aiError.launch', { name }); // hangul-ok: 옛 실행부가 낸 한국어 오류도 알아보는 정규식(데이터)
+  if (e?.code === 'missing' || /failed to launch|ENOENT|spawn|command not found|executable.*not found|설치되어 있지/i.test(raw)) return say('agents.aiError.launch', { name }); // hangul-ok: 옛 실행부가 낸 한국어 오류도 알아보는 정규식(데이터)
   if (/rate.?limit|usage limit|session limit|hit your [a-z0-9 -]*limit|limit reached|quota|too many requests|\b429\b/i.test(raw)) {
     const when = resetTime(raw);
-    const text = when ? t('agents.aiError.limitAt', { name, ...when }) : t('agents.aiError.limit', { name });
+    const text = when ? say('agents.aiError.limitAt', { name, ...when }) : say('agents.aiError.limit', { name });
     // 받는 쪽이 글이 아니라 코드로 알아보게: code 'ai_limit', 풀리는 때(epoch ms)는 아는 경우만 resetAt.
     if (e && typeof e === 'object' && e.code !== 'stopped') {
       if (e.code !== 'ai_limit') e.kind = e.code;
@@ -54,15 +63,15 @@ export function friendlyAiError(e, ai) {
     }
     return text;
   }
-  if (/log ?in|unauthor|authenticat|credential|\b401\b|OAuth|api key/i.test(raw)) return t('agents.aiError.login', { name });
+  if (/log ?in|unauthor|authenticat|credential|\b401\b|OAuth|api key/i.test(raw)) return say('agents.aiError.login', { name });
   if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network|fetch failed|socket hang up|connection (error|refused|reset)|timed? ?out|overloaded|\b(502|503|529)\b/i.test(raw)) {
-    return t('agents.aiError.network', { name });
+    return say('agents.aiError.network', { name });
   }
   // 모르는 오류: 이미 우리말로 쓴 안내(앱이 쓴 글)면 그대로 두고, 그 밖의 원문이면 안내 뒤에 한 줄로 붙입니다.
   // (부르는 쪽이 앞에 "작업을 끝내지 못했어요."를 붙이므로 여기서는 까닭만 적습니다.)
   const detail = message.replace(/\s+/g, ' ').trim().slice(0, 300);
-  if (!detail) return t('agents.aiError.unfinished', { name });
-  return e?.own || /[가-힣]/.test(detail) ? detail : t('agents.aiError.relay', { name, detail }); // hangul-ok: 한국어로 쓴 안내인지 알아보는 정규식(데이터)
+  if (!detail) return say('agents.aiError.unfinished', { name });
+  return e?.own || /[가-힣]/.test(detail) ? { text: detail } : say('agents.aiError.relay', { name, detail }); // hangul-ok: 한국어로 쓴 안내인지 알아보는 정규식(데이터)
 }
 
 /** 옛 한국어 한도 안내 글("… 오후 2:40 이후에 다시 할 수 있어요")에서 풀리는 때를 읽습니다: { limitWhen: '14:40', limitUntil: ms }. 모르면 {}. */
