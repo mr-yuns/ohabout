@@ -218,11 +218,11 @@ export default {
       questionGone: (p) => `The question "${p.title}" was waiting on can't be seen. Check it, then start again.`,
       questionUnanswered: (p) => `The to-do "${p.title}" got no answer to the question it was waiting on. Ask directly.`,
       advanceFailed: 'Couldn\'t move to the next stage.',
-      answerHeld: 'Answer the current hold condition, or if the resources changed, select Try again.',
+      answerHeld: 'Answer the current hold condition, or if the resources changed, select [Re-check conditions].',
       kept: 'The materials and progress are the same, so the earlier decision was kept.',
       planLimit: (p) => `Went over the hourly limit (${p.limit}), so to-do suggestions stopped.`,
       workLimit: (p) => `Went over the hourly limit (${p.limit}), so to-dos stopped. Press [Start] to do them again.`,
-      planFailed: (p) => `Couldn't decide the to-dos for the "${p.stage}" stage. Select Try again.`,
+      planFailed: (p) => `Couldn't decide the to-dos for the "${p.stage}" stage. Select [Retry].`,
       advanceAsk: (p) => (p.unanswered
         ? `${p.judged ? `No one has responded in the "${p.from}" stage of the "${p.room}" channel.` : `The person in charge of the "${p.from}" stage of the "${p.room}" channel hasn't responded.`} Move it to the "${p.to}" stage?`
         : p.reviewer
@@ -246,7 +246,7 @@ export default {
       ownerBusy: 'The owner is working, so the stage wasn\'t advanced.',
       serverPost: 'The server needs an update to post this.',
       accountOrChannel: 'The account or channel changed.',
-      baseDocFailed: 'Researching the base document failed, so no to-dos were suggested. Select Try again.',
+      baseDocFailed: 'Researching the base document failed, so no to-dos were suggested. Select [Retry].',
       doneCantHand: 'Some to-dos are done, so you can\'t hand them over. Mark the remaining to-dos \'Skipped\'.',
       onlyMine: 'Only to-dos you own can be worked on in the work area.',
       noOwnerToTake: 'There\'s no owner to take over from.',

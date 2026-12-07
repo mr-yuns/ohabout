@@ -234,7 +234,7 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
     assert.equal(en('mobile.aiParts.changedFiles', { n: 3 }), 'Changed 3 files');
     assert.equal(en('mobile.aiParts.queued', { n: 1 }), '1 request you sent is waiting its turn');
     assert.match(en('mobile.omokFull.boardLabel', { n: 1 }), /1 move(?!s)/);
-    assert.match(en('mobile.game.marbleHint', { n: 1 }), /^1 marble ·/);
+    assert.match(en('mobile.game.marbleHint', { n: 1 }), /^1 ball ·/);
     const parts = await server.ssrLoadModule('/src/ui/AiParts.jsx');
     const box = (locale) => draw(locale, React.createElement(parts.AiComposer, { disabled: true, busy: false, queued: 0, placeholder: 'x', onSend: noop, onStop: noop, toast: noop }));
     assert.ok(all(box('en')).includes('Your Mac needs to be on to send'));

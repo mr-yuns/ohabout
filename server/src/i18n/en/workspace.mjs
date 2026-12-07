@@ -21,7 +21,7 @@ export default {
     oldKept: 'The earlier research result stays only in the work area history.',
     retrying: 'Researching again',
     retry: 'Research the edited question again',
-    shareAria: (p) => `Answer for "${p.share}"`,
+    shareAria: (p) => `Answer to share (${p.share})`,
     sourcesLabel: '"Sources" to share along with it (leave empty to share none)',
     discard: 'Discard',
     sharing: 'Sharing',

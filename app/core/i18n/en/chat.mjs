@@ -42,7 +42,7 @@ export default {
     allRole: 'Everyone in this channel',
   },
   fmt: {
-    botRest: 'Bot paused',
+    botRest: 'Bot resting',
     aiOnline: 'Online',
     aiBusy: 'Researching',
     aiOffline: 'Offline',
@@ -427,7 +427,7 @@ export default {
   },
   turn: {
     kind: {
-      decision: 'Decision request', question: 'Question for me', waiting: 'Question I asked', stage: 'Stage that is my turn',
+      decision: 'Decision request', question: 'Question for me', waiting: 'Question I asked', stage: 'Stage that is your turn',
       advance: 'Stage to advance', flow: 'Bot suggestion or result to review', ai: 'Work area is waiting', remind: 'Reminder', game: 'Game',
     },
     waitingInput: 'Waiting for your input',
@@ -685,7 +685,7 @@ export default {
     badge: 'Ladder game',
     ride: 'Ride the ladder as {name}',
     svg: 'Ladder',
-    previewHint: 'Once posted, select a name to ride the ladder',
+    previewHint: 'Once posted, click a name to ride the ladder',
     tapHint: 'Click a name to ride the ladder',
     tapCover: 'Click a name to ride the ladder',
     players: (p, h) => h.plural(p.n, { one: '# player', other: '# players' }),

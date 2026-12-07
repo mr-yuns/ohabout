@@ -167,7 +167,7 @@ export default {
     weekend: 'Weekend meetup',
     weekendInit: 'W',
     channel: 'Channels',
-    msg1: "Let's select a time to meet. {mention}, how about you?",
+    msg1: "Let's set a time to meet. {mention}, how about you?",
     bot: 'Bots',
     botReply1: 'Looking at past release history, Thursday afternoon was the quietest.',
     step1: 'Read venue options',

@@ -89,9 +89,9 @@ export default {
     followDefault: 'Follow default ({fallback})',
     turnOn: 'On',
     turnOff: 'Off',
-    botRest: 'Bot paused',
+    botRest: 'Bot resting',
     notSet: 'Not set',
-    botRestHere: (p) => `Bot paused in ${p.where}`,
+    botRestHere: (p) => `Bot resting in ${p.where}`,
     closeSide: 'Close side panel',
     meta: {
       members: (p, h) => h.plural(p.n, { one: '# member', other: '# members' }),

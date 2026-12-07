@@ -462,7 +462,7 @@ export default {
       recheck: 'Re-check conditions',
       noTasks: 'No to-dos.',
       skipped: 'Skipped {n}',
-      sorting: 'Sorting to-dos into stages...',
+      sorting: 'Suggesting to-dos...',
       lookAgain: 'Look again',
       askBot: 'Ask the bot for to-dos',
       clearNone: 'Clear "Nothing to do"',

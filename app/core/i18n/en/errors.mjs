@@ -316,7 +316,7 @@ export default {
   bad_title: "Please enter a channel name.",
   bad_space: "Couldn't find the workspace. Please select again.",
   bad_flow_2: "Something went wrong with this request. Update the app and try again.",
-  bad_limit: () => "Something went wrong loading this list. Try again.",
+  bad_limit: (p) => `Something went wrong loading this list (1 to ${p.page}). Try again.`,
   invite_only: "Channels are invite only. This can't be made public.",
   not_owner: "Only the person who created the channel or an admin can change archiving.",
   not_owner_2: "Only the person who created the channel or an admin can change this setting.",

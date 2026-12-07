@@ -201,7 +201,7 @@ export default {
     taskSettings: 'Settings for this task',
     startOther: 'Start with another agent',
     folderFreeTip: '{path} · You can change it until you send the first request',
-    resumeRecent: 'Select up from a recent folder',
+    resumeRecent: 'Continue from a recent folder',
     nothingToResume: 'No tasks to continue yet',
     inFolder: ' · {name} folder',
     openExisting: 'Open an existing task',

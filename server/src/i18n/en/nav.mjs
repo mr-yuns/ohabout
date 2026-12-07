@@ -272,7 +272,7 @@ export default {
     noCols: "The window isn't wide enough to place them side by side.",
     notMember: (p) => `You're no longer a member of ${p.where}, so it was closed.`,
     spaceGone: '"{from}" is no longer available. Switched to "{to}".',
-    placeGone: (p) => `The workspace ${p.place} was in is no longer available, so it was closed.`,
+    placeGone: (p) => `The workspace for ${p.place} is no longer available, so it was closed.`,
     turnFailed: "Couldn't load \"Your turn\".",
     closeFirst: 'Close the open window and it will go there.',
     inviteBadAccount: "This account can't open the invitation. Check the email and link you received.",

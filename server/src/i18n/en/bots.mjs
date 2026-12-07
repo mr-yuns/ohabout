@@ -759,7 +759,7 @@ export default {
   },
   desk: {
     title: 'Create a service bot',
-    lead: 'Just select a name and a one-sentence purpose. After it is created, set up schedules, webhooks and where to place it by chatting with the bot.',
+    lead: 'Just enter a name and a one-sentence purpose. After it is created, set up schedules, webhooks and where to place it by chatting with the bot.',
     fromScratch: 'Create from scratch',
     templates: 'Start from a template · its triggers are created paused',
     note1: {
@@ -803,7 +803,7 @@ export default {
     open: 'Open',
     stop: 'Stop',
     queued: 'One run at a time per bot · starts when the previous run ends',
-    waitHost: (p) => `Waiting for the running Mac to select it up${p.when ? ` · until ${p.when}` : ''}`,
+    waitHost: (p) => `Waiting for the running Mac to pick it up${p.when ? ` · until ${p.when}` : ''}`,
     waitMac: (p) => `Starts soon once the owner's Mac picks it up${p.when ? ` · waits until ${p.when}` : ''}`,
     chipQueued: 'Queued',
     chipMac: 'Waiting for Mac',
@@ -864,7 +864,7 @@ export default {
     intro: 'What should it do? For example: "Summarize what changed yesterday at 9 am on weekdays and post it to the deploy-prep channel" or "When this webhook arrives, look into the cause". Tell me, and I will show the schedule, webhook and place it needs as cards.',
     runNow: 'Run now · {time}',
     sentElsewhere: '(Open the sent message on the running Mac)',
-    waitHost: 'Waiting for the running Mac to select it up',
+    waitHost: 'Waiting for the running Mac to pick it up',
     soon: 'Starting soon',
     needOwner: "Waiting for the owner's confirmation · answer in the Home tab",
     cancelled: 'The run was stopped.',
