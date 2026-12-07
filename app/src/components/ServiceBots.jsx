@@ -43,7 +43,7 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
       </ListHead>
       <ListFind placeholder={t('bots.list.find')} value={query} onChange={setQuery} />
       <div className="room-list svc-list">
-        {svc.bots === null && <div className="side-empty side-first" role="status"><LoadingText /></div>}
+        {svc.bots === null && <div className="side-empty side-first" role="status"><LoadingText text={t('common.loading')} /></div>}
         {svc.error && <div className="side-empty" role="alert">{svc.error} <button type="button" className="link-btn" onClick={svc.reload}>{t('common.retry')}</button></div>}
         {svc.bots && !bots.length && (
           <div className="svc-side-empty">

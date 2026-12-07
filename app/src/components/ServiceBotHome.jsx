@@ -260,7 +260,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
           </div>
         </Section>
       )}
-      {svc.runs[bot.id] === undefined && <div className="svc-loading" role="status"><LoadingText /></div>}
+      {svc.runs[bot.id] === undefined && <div className="svc-loading" role="status"><LoadingText text={t('common.loading')} /></div>}
     </div>
   );
 }
