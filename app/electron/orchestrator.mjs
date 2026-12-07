@@ -39,7 +39,7 @@ import { WorkspaceMemory, memoryPromptBlock, hash as memoryHash } from './worksp
 import { linkedAdmin } from './workspaceGit.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { roomKind, roomKindName, thisRoom } from '../core/roomTerms.mjs';
-import { HANDOFF_STATES, HANDOFF_TEXT, handoffErrorText, shareText } from '../core/botHandoff.mjs';
+import { HANDOFF_STATES, HANDOFF_TEXT, handoffErrorText, handoffText, shareText } from '../core/botHandoff.mjs';
 import { FLOW_START_TEXT } from '../core/flowStart.mjs';
 import { handoffEntry, handoffLogFields, handoffPrints, handoffPrompt, printsMatch, taskHandoffEntry } from './workspaceHandoff.mjs';
 import { delta as journalDelta, deltaBlock, journalEnd, journalId, seenSeq, strongerKind } from './workspaceJournal.mjs';
@@ -74,7 +74,7 @@ import { screenBotAnswer, secretHeldNotice, secretNotice } from './secretText.mj
 import { knownSecrets } from './ai/isolation.mjs';
 import { filesSection, planRead, readPlanned } from './botFiles.mjs';
 import { folderRiskReal, stripBidi } from './ipcGuard.mjs';
-import { has, koT, t } from '../core/i18n/index.mjs';
+import { getLocale, has, koT, setLocale, t } from '../core/i18n/index.mjs';
 import { withL10n } from '../core/l10n.mjs';
 import { localError } from './localError.mjs';
 
@@ -985,7 +985,7 @@ export class Orchestrator extends EventEmitter {
     // 카드의 제목·요약도 방에 올라가는 글이라 같은 내보내기 검사를 거쳐요. 걸리면 카드를 붙이지 않아요(답은 따로 검사를 거쳤음).
     const screened = this.screenOut(`${h.title}\n${h.summary || ''}`);
     if (screened.blocked || screened.withheld) {
-      appLog.warn('ai', `봇: 넘기기 카드에 비밀값 모양이 있어 붙이지 않았어요 (대화 ${roomId} · ${screened.kinds.join(', ')})`);
+      appLog.warn('ai', `봇: 넘기기 카드에 비밀값 모양이 있어 붙이지 않았어요 (대화 ${roomId} · ${screened.logKinds.join(', ')})`);
       return null;
     }
     if (!prints.length) return null; // 부른 글의 지문이 없으면 넘길 때 바뀌었는지 알 수 없어 카드를 붙이지 않아요(F1)
@@ -1358,7 +1358,7 @@ export class Orchestrator extends EventEmitter {
     const body = shareText(activityForPost(shareText(raw)).text); // 앞뒤 가로줄·빈 줄은 걷어요(편집 칸 기본 글과 같은 다듬기)
     if (!body) throw friendly(HANDOFF_TEXT.postEmpty);
     const screened = this.screenOut(body);
-    if (screened.blocked || screened.withheld) throw Object.assign(friendly(HANDOFF_TEXT.secretFound(screened.kinds.slice(0, 3).join(', '))), { code: 'secret' });
+    if (screened.blocked || screened.withheld) throw Object.assign(friendly(handoffText(t).secretFound(screened.kinds.slice(0, 3).join(', '))), { code: 'secret' });
     const clientId = `hp-${String(logId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`;
     const send = (meta, threadId = null) => this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', asAi: true, body, ...(threadId ? { threadId } : {}), meta, clientId });
     let sent = null;
@@ -1845,11 +1845,11 @@ export class Orchestrator extends EventEmitter {
       const r = await pending;
       const out = this.screenOut(r?.text);
       if (out.withheld) {
-        appLog.warn('ai', `게임 심판: 답에 가리지 못한 비밀값 모양이 있어 올리지 않았어요 (대화 ${roomId} · ${out.kinds.join(', ')})`);
+        appLog.warn('ai', `게임 심판: 답에 가리지 못한 비밀값 모양이 있어 올리지 않았어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
         this.emit('notice', roomId, secretHeldNotice(out.kinds));
         throw friendly(t('notes.local.orch.refereeSecret'));
       }
-      if (out.blocked) appLog.warn('ai', `게임 심판: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.kinds.join(', ')})`);
+      if (out.blocked) appLog.warn('ai', `게임 심판: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
       return { ...r, text: out.text };
     };
     const run = ({ ai, prompt, system, signal }) => {
@@ -2141,13 +2141,13 @@ export class Orchestrator extends EventEmitter {
           if (screened?.withheld) {
             await claim({ failed: true, reason: 'secret_withheld' });
             resolved = true;
-            appLog.warn('ai', `봇: 답에 가리지 못한 비밀값 모양이 있어 올리지 않았어요 (대화 ${roomId} · ${screened.kinds.join(', ')})`);
+            appLog.warn('ai', `봇: 답에 가리지 못한 비밀값 모양이 있어 올리지 않았어요 (대화 ${roomId} · ${screened.logKinds.join(', ')})`);
             this.emit('notice', roomId, secretHeldNotice(screened.kinds));
             return;
           }
           if (screened?.blocked) {
             body = screened.text;
-            appLog.warn('ai', `봇: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${screened.kinds.join(', ')})`);
+            appLog.warn('ai', `봇: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${screened.logKinds.join(', ')})`);
           }
           if (!body && !immediate) throw friendly(t('notes.local.orch.emptyBotAnswer'));
           // 봇끼리 부르기에서 내 봇의 앞선 답과 거의 같은 답이면(되풀이) 올리지 않고 멈춰요.
@@ -2278,18 +2278,24 @@ export class Orchestrator extends EventEmitter {
   screenOut(text) {
     let known = [];
     try { known = knownSecrets(); } catch { known = []; }
-    return screenBotAnswer(String(text ?? ''), { known });
+    const out = screenBotAnswer(String(text ?? ''), { known });
+    // 기록 줄(한국어)에 넣을 무엇으로 보였는지: 화면 글의 kinds 는 이 Mac 언어라서, 가린 것이 있으면 한국어로 한 번 더 구해 둬요.
+    if (!out.blocked) return { ...out, logKinds: [] };
+    const was = getLocale();
+    if (was === 'ko') return { ...out, logKinds: out.kinds };
+    setLocale('ko');
+    try { return { ...out, logKinds: screenBotAnswer(String(text ?? ''), { known }).kinds }; } finally { setLocale(was); }
   }
 
   /** 내 기록에만 남는 안전 실행 결과(요약·주간 정리)의 검사: 가리고 알리며, 가리지 못하면 결과 대신 안내 글을 돌려줘요. */
   screenPrivate(roomId, text, what) {
     const out = this.screenOut(text);
     if (out.withheld) {
-      appLog.warn('ai', `${what}: 답에 가리지 못한 비밀값 모양이 있어 남기지 않았어요 (대화 ${roomId} · ${out.kinds.join(', ')})`);
+      appLog.warn('ai', `${what}: 답에 가리지 못한 비밀값 모양이 있어 남기지 않았어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
       return t('notes.local.orch.secretWithheld', { what, kinds: out.kinds.slice(0, 2).join(', ') });
     }
     if (out.blocked) {
-      appLog.warn('ai', `${what}: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.kinds.join(', ')})`);
+      appLog.warn('ai', `${what}: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
       this.emit('notice', roomId, t('notes.local.orch.secretHidden', { what, kinds: out.kinds.slice(0, 3).join(', ') }));
     }
     return out.text;
@@ -2407,7 +2413,7 @@ export class Orchestrator extends EventEmitter {
     }
     const out = this.screenOut(r?.text);
     if (out.withheld) {
-      appLog.warn('ai', `AI에게 묻기: 답에 가리지 못한 비밀값 모양이 있어 보여 주지 않았어요 (${out.kinds.join(', ')})`);
+      appLog.warn('ai', `AI에게 묻기: 답에 가리지 못한 비밀값 모양이 있어 보여 주지 않았어요 (${out.logKinds.join(', ')})`);
       throw friendly(t('notes.local.orch.answerSecret'));
     }
     return out.text;
@@ -3008,7 +3014,7 @@ export class Orchestrator extends EventEmitter {
       if (mode !== 'question') return { text };
       const out = this.screenOut(text);
       if (out.withheld) {
-        appLog.warn('ai', `조사: 답에 가리지 못한 비밀값 모양이 있어 쓰지 않았어요 (대화 ${roomId} · ${out.kinds.join(', ')})`);
+        appLog.warn('ai', `조사: 답에 가리지 못한 비밀값 모양이 있어 쓰지 않았어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
         throw Object.assign(friendly(secretHeldNotice(out.kinds)), { code: 'secret_withheld' });
       }
       return out.blocked ? { text: out.text, secretKinds: out.kinds } : { text };

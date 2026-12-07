@@ -304,3 +304,40 @@ test('3.3d 12 stage labels render in the viewer language, ko text keeps the Kore
   assert.match(asks[6], /^Suggested 1 to-do and 2 questions for the "/);
   assert.equal(advanceQuestion('Orders', label('내가 쓴 단계'), {}, en), 'Move the "Orders" channel to the "내가 쓴 단계" stage?');
 });
+
+// 3.3d 10: 이 Mac 언어로 옮긴 값(비밀값 종류)이 한국어 기록 줄에 섞이지 않고, 영어 화면 글에는 영어로만 들어가요
+test('3.3d 10 secret kinds: Korean for log lines, Mac language for the screen', async () => {
+  const { Orchestrator } = await import('../electron/orchestrator.mjs');
+  const { setLocale, getLocale, koT, t } = await import('../core/i18n/index.mjs');
+  const was = getLocale();
+  const body = '-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----';
+  const screen = (loc) => { setLocale(loc); try { return Orchestrator.prototype.screenOut.call({}, body); } finally { setLocale(was); } };
+  const ko = screen('ko');
+  const en = screen('en');
+  assert.deepEqual(ko.kinds, [koT('main.secretText.privateKey')]);
+  assert.deepEqual(ko.logKinds, ko.kinds);
+  assert.deepEqual(en.logKinds, ko.kinds, '기록 줄에는 어느 언어든 한국어 이름');
+  assert.doesNotMatch(en.kinds.join(), /[가-힣]/);
+  assert.equal(getLocale(), was);
+  assert.deepEqual(Orchestrator.prototype.screenOut.call({}, 'hello').logKinds, []);
+  // 넘기기 카드 글: 이 Mac 언어로(en 은 한글 없음), ko 는 기존 글 그대로
+  const { handoffText } = await import('../core/botHandoff.mjs');
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  assert.doesNotMatch(handoffText(createI18n('en').t).secretFound(en.kinds[0]), /[가-힣]/);
+  assert.equal(handoffText(koT).secretFound('x'), (await import('../core/botHandoff.mjs')).HANDOFF_TEXT.secretFound('x'));
+  void t;
+});
+
+test('3.3d 10 sensitiveReason follows the Mac language (ko unchanged, en has no Hangul)', async () => {
+  const { sensitiveReason } = await import('../electron/flow.mjs');
+  const { setLocale, getLocale } = await import('../core/i18n/index.mjs');
+  const was = getLocale();
+  try {
+    setLocale('ko');
+    assert.match(sensitiveReason('접속 정보', 'password=hunter2hunter2'), /^비밀값처럼 보이는 부분이 있어요: .+ 비밀값이 아니면 그대로 올려 주세요\.$/);
+    setLocale('en');
+    const en = sensitiveReason('login', 'password=hunter2hunter2');
+    assert.match(en, /^Part of it looks like a secret: /);
+    assert.doesNotMatch(en, /[가-힣]/);
+  } finally { setLocale(was); }
+});

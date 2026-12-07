@@ -8,7 +8,7 @@ import { CONTEXT_CHARS, fence, oneLineName, escapeData, summaryLine, workTurnRul
 import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
-import { koT } from '../core/i18n/index.mjs';
+import { koT, t } from '../core/i18n/index.mjs';
 import { withL10n } from '../core/l10n.mjs';
 import { PLAN_READY_MAX, QUOTE_MAX, SUMMARY_ROWS_MAX, sourceLines, takeJson } from './flowBrief.mjs';
 
@@ -588,9 +588,9 @@ export function selfAnswerLines(items) {
 
 /** 방에 올라갈 글에 비밀값처럼 보이는 것이 있는지(있으면 안내 문구, 없으면 ''). */
 export function sensitiveReason(...texts) {
-  for (const t of [...texts, texts.join('\n')]) {
-    const found = explainSensitive(t);
-    if (found) return `비밀값처럼 보이는 부분이 있어요: ${found.kind}${found.hint ? ` — ${found.hint}` : ''}. 비밀값이 아니면 그대로 올려 주세요.`;
+  for (const text of [...texts, texts.join('\n')]) {
+    const found = explainSensitive(text);
+    if (found) return t('notes.local.orch.sensitive', { kind: found.kind, hint: found.hint || '' });
   }
   return '';
 }
