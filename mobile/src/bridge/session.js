@@ -591,7 +591,7 @@ export class MobileRoom extends Emitter {
     const out = {};
     await Promise.all((await this.#parked()).filter((s) => s.serverUrl === this.serverUrl).map(async (s) => {
       try {
-        const res = await this.fetchImpl(`${s.serverUrl}/api/me`, { headers: { 'X-Room-Proto': ROOM_PROTO, 'X-Room-Lang': getLocale(), Authorization: `Bearer ${s.token}` }, signal: AbortSignal.timeout(3000) });
+        const res = await this.fetchImpl(`${s.serverUrl}/api/me`, { headers: { 'X-Room-Proto': ROOM_PROTO, 'Content-Language': getLocale(), Authorization: `Bearer ${s.token}` }, signal: AbortSignal.timeout(3000) });
         if (res.status === 401) out[accountKey(s.serverUrl, s.userId)] = true;
       } catch { /* 닿지 못함: 표시하지 않음 */ }
     }));
@@ -638,7 +638,7 @@ export class MobileRoom extends Emitter {
     await this.#saveParked(list.filter((s) => s !== target));
     if (target.serverUrl === this.serverUrl) {
       try {
-        await this.fetchImpl(`${target.serverUrl}/api/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'X-Room-Lang': getLocale(), Authorization: `Bearer ${target.token}` }, signal: AbortSignal.timeout(5000) });
+        await this.fetchImpl(`${target.serverUrl}/api/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'Content-Language': getLocale(), Authorization: `Bearer ${target.token}` }, signal: AbortSignal.timeout(5000) });
       } catch { /* 닿지 못해도 이 폰에서는 뺌 */ }
       for (const kind of ['chats', 'trust']) await this.dropBackend(this.#dbName(target.userId, kind)).catch(() => {});
     }

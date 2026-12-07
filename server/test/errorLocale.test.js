@@ -1,4 +1,4 @@
-// 서버가 요청의 언어(X-Room-Lang)로 API 오류 문구를 만드는지 봅니다.
+// 서버가 요청의 언어(Content-Language)로 API 오류 문구를 만드는지 봅니다.
 // 헤더가 없거나 맞는 언어가 없으면 한국어(예전 앱은 헤더를 보내지 않음). 사전 키가 두 언어에 다 있는지도 봅니다.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ let srv, base, lang, token, roomId;
 const raw = async (method, path, body, tok) => {
   const res = await fetch(base + path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, ...(lang === undefined ? {} : { 'X-Room-Lang': lang }), ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
+    headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, ...(lang === undefined ? {} : { 'Content-Language': lang }), ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
     body: body == null ? undefined : JSON.stringify(body),
   });
   return { status: res.status, ...(await res.json()) };
@@ -39,16 +39,18 @@ before(async () => {
 });
 after(async () => { await srv.close(); srv.db.close(); });
 
-test('requestLocale: X-Room-Lang 하나만 보고, 없거나 맞는 것이 없으면 ko(Accept-Language 는 보지 않음)', () => {
+test('requestLocale: Content-Language 하나만 보고, 없거나 맞는 것이 없으면 ko(Accept-Language 는 보지 않음)', () => {
   const at = (h) => requestLocale({ headers: h || {} });
   assert.equal(at(), 'ko', '헤더 없음(예전 앱)');
   assert.equal(at({ 'accept-language': 'en-US' }), 'ko', '예전 폰 웹뷰가 스스로 붙인 Accept-Language');
-  assert.equal(at({ 'x-room-lang': 'en' }), 'en');
-  assert.equal(at({ 'x-room-lang': 'fr' }), 'ko');
-  assert.equal(at({ 'x-room-lang': 'en', 'accept-language': 'ko' }), 'en');
-  assert.equal(at({ 'x-room-lang': '' }), 'ko');
-  assert.equal(at({ 'x-room-lang': 'x'.repeat(5000) }), 'ko');
-  assert.equal(at({ 'x-room-lang': 'ko' }), 'ko');
+  assert.equal(at({ 'content-language': 'en' }), 'en');
+  assert.equal(at({ 'content-language': 'fr' }), 'ko');
+  assert.equal(at({ 'content-language': 'en', 'accept-language': 'ko' }), 'en');
+  assert.equal(at({ 'content-language': '' }), 'ko');
+  assert.equal(at({ 'content-language': 'en, ko' }), 'en', '쉼표로 이은 목록은 첫 태그');
+  assert.equal(at({ 'content-language': 'e n<>' }), 'ko', '맞지 않는 글자');
+  assert.equal(at({ 'content-language': 'x'.repeat(5000) }), 'ko');
+  assert.equal(at({ 'content-language': 'ko' }), 'ko');
   assert.equal(requestLocale(undefined), 'ko');
 });
 
@@ -61,7 +63,7 @@ test('acceptedLanguages(사이트용): q 값 순서, q=0·깨진 q 는 뺌, q �
   assert.deepEqual(acceptedLanguages(undefined), []);
 });
 
-test('예전 폰 웹뷰: X-Room-Lang 없이 Accept-Language: en-US 만 보내도 한국어 문구', async () => {
+test('예전 폰 웹뷰: Content-Language 없이 Accept-Language: en-US 만 보내도 한국어 문구', async () => {
   const res = await fetch(`${base}/api/rooms/999999`, { headers: { ...PROTO_HEADER, 'Accept-Language': 'en-US,en;q=0.9', Authorization: `Bearer ${token}` } });
   assert.equal((await res.json()).error.message, '채널이나 다이렉트 메시지를 찾을 수 없어요.');
 });
@@ -80,7 +82,7 @@ test('헤더가 없으면 예전과 같은 한국어 문구: 로그인 실패·�
   assert.deepEqual([path.code, path.message], ['not_found', '없는 경로예요.']);
 });
 
-test('X-Room-Lang: en → 영어 문구(code·detail 은 그대로)', async () => {
+test('Content-Language: en → 영어 문구(code·detail 은 그대로)', async () => {
   const bad = await messageWith('en', 'POST', '/api/login', { email: 'loc@example.com', password: 'wrong-password-1' });
   assert.deepEqual([bad.code, bad.message], ['bad_login', 'The email or password is wrong.']);
   const room = await messageWith('en', 'GET', '/api/rooms/999999', null, token);
@@ -107,7 +109,7 @@ test('없는 언어는 한국어, ko-KR 은 한국어', async () => {
 
 test('앱 버전 확인(426)·서버 오류의 안내 문구도 요청의 언어를 따름', async () => {
   const old = async (header) => {
-    const res = await fetch(`${base}/api/me`, { headers: header === undefined ? {} : { 'X-Room-Lang': header } }); // X-Room-Proto 없음
+    const res = await fetch(`${base}/api/me`, { headers: header === undefined ? {} : { 'Content-Language': header } }); // X-Room-Proto 없음
     return { status: res.status, error: (await res.json()).error };
   };
   const ko426 = await old(undefined);
@@ -118,7 +120,7 @@ test('앱 버전 확인(426)·서버 오류의 안내 문구도 요청의 언어
   assert.equal(en426.error.message, 'You need to update the app to use it. Click "Update" at the bottom left.');
 });
 
-const enFetch = (path, init = {}) => fetch(base + path, { ...init, headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, 'X-Room-Lang': 'en', ...(init.headers || {}) } });
+const enFetch = (path, init = {}) => fetch(base + path, { ...init, headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, 'Content-Language': 'en', ...(init.headers || {}) } });
 
 test('영어: 파일 길(fileFail)·브라우저 출처 거절(refuse)·서버 오류(500)·게임 이름 문구도 영어, detail 은 그대로', async () => {
   const noFile = await (await enFetch(`/api/rooms/${roomId}/files/deadbeef`, { headers: { Authorization: `Bearer ${token}` } })).json();
@@ -132,7 +134,7 @@ test('영어: 파일 길(fileFail)·브라우저 출처 거절(refuse)·서버 �
   const strict = createRoomServer({ rateLimit: false, allowedHosts: ['room.corp.example'], dbPath: join(mkdtempSync(join(tmpdir(), 'ohabout-errloc-')), 'room.db') });
   await new Promise((r) => strict.server.listen(0, '127.0.0.1', r));
   try {
-    const bad = await fetch(`http://127.0.0.1:${strict.server.address().port}/api/me`, { headers: { 'X-Room-Lang': 'en' } });
+    const bad = await fetch(`http://127.0.0.1:${strict.server.address().port}/api/me`, { headers: { 'Content-Language': 'en' } });
     assert.equal(bad.status, 421);
     assert.deepEqual((await bad.json()).error, { code: 'bad_host', message: en.bad_host_2 });
   } finally { await strict.close(); strict.db.close(); }
@@ -142,7 +144,7 @@ test('영어: 파일 길(fileFail)·브라우저 출처 거절(refuse)·서버 �
   try {
     const scBase = `http://127.0.0.1:${sc.server.address().port}`;
     const send = async (l) => appClient(async (method, path, body) => {
-      const res = await fetch(scBase + path, { method, headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, ...(l ? { 'X-Room-Lang': l } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
+      const res = await fetch(scBase + path, { method, headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, ...(l ? { 'Content-Language': l } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
       return { status: res.status, ...(await res.json()) };
     })('POST', '/api/signup', { email: 'a@example.com', name: '가', password: 'password-test-1', code: '123456' });
     const [koErr, enErr] = [(await send()).error, (await send('en')).error];
