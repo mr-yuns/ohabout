@@ -100,7 +100,7 @@ export function ticketDraft(f) {
     f.answer ? quote(f.answer) : f.answerHistorical ? t('misc.export.answerMissing') : t('misc.ticket.aMissing'),
     '',
     t('misc.ticket.decisionH'),
-    t('misc.ticket.result', { outcome: f.outcome }),
+    ...(f.outcome ? [t('misc.ticket.result', { outcome: f.outcome })] : []), // 결과가 없으면 줄째 뺌("{outcome}" 이 그대로 찍히지 않게)
     t('misc.export.note', { note: f.note || t('misc.export.noNote') }),
     t('misc.ticket.by', { who: `${f.decidedBy}${f.decidedAt ? ` · ${f.decidedAt}` : ''}` }),
     '',

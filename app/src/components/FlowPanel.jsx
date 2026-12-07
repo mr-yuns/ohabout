@@ -1087,6 +1087,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
           )}
           {claimAsk && (
             <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stage.label }) : claimAsk === 'release' ? t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stage.label }) : t('flow.panel.stage.planConfirm', { name: cv?.claimer || t('flow.panel.stage.sameRole') })}
+              {...(claimAsk === 'release' && (runningId || planning) ? { confirmLabel: t('misc.confirm.handOff'), danger: false } : {})} // 한국어 단추(넘기기)와 같이: 제목이 "멈추고 넘길까요"라 영어 제목 추측은 Stop(빨강)이 됨
               onClose={() => setClaimAsk(null)} onConfirm={() => (claimAsk === 'plan' ? (setClaimAsk(null), plan()) : claim(claimAsk))} />
           )}
         </div>

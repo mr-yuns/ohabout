@@ -30,7 +30,7 @@ const ACTIONS = [
 // 영어 확인 창: 질문 첫 낱말의 동사로 정합니다. [정규식, 단추 이름 열쇠, 위험 표시]
 const EN_ACTIONS = [
   [/^Stop setting up\b/, 'ok', false], // 한국어 "처음 설정을 그만둘까요?" 와 같이 확인(위험 표시 없음)
-  [/^Unblock\b/, 'unblock', false], [/^Transfer\b/, 'transfer', false], [/\bAdvance anyway\?/, 'advance', false],
+  [/^Unblock\b/, 'unblock', false], [/^Transfer\b/, 'transfer', false], [/\bAdvance anyway\?/, 'advance', false], [/^Finish .* and advance to\b/, 'advance', false],
   [/^Keep the files and rewind\b/, 'rewind', false], [/\bGet suggestions\b/, 'suggest', false], [/\bRevert\?\s*$/, 'undo', false],
   [/^Delete\b/, 'delete', true], [/^Leave\b/, 'leave', true], [/^Remove\b/, 'remove', true], [/^(Stop|Disable)\b/, 'stop', true], [/^(Decline|Reject)\b/, 'reject', true],
   [/^Unarchive\b/, 'unarchive', false], [/^Archive\b/, 'archive', false], [/^Hide\b/, 'hide', false], [/^Turn off\b/, 'off', false], [/^Turn on\b/, 'on', false],
@@ -50,8 +50,8 @@ export function confirmAction(title) {
     const m = re.exec(t);
     if (m && (!best || m.index < best.at)) best = { at: m.index, key: KO_KEY[label], danger };
   }
-  // 영어 제목은 한국어 제목에서 아무것도 못 찾았을 때만 봅니다(한국어 제목이 영어 이름으로 시작해도 한국어 단추가 바뀌지 않게).
-  if (!best) {
+  // 영어 제목은 한국어 제목에서 아무것도 못 찾았고 제목에 한글이 없을 때만 봅니다(한국어 제목이 영어 이름으로 시작해도 한국어 단추가 바뀌지 않게).
+  if (!best && !/[가-힣]/.test(t)) { // hangul-ok: detects Korean titles
     for (const [re, key, danger] of EN_ACTIONS) {
       const m = re.exec(t.trim());
       if (m && (!best || m.index < best.at)) best = { at: m.index, key, danger };
