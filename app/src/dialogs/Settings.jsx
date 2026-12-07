@@ -1763,6 +1763,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   const q = query.trim().toLowerCase();
   const shownTabs = q ? tabs.filter((tb) => `${tb.label} ${tb.keys}`.toLowerCase().includes(q)) : tabs;
   const groups = [...new Set(shownTabs.map((tb) => tb.group))];
+  const groupLabel = { personal: t('settings.group.personal'), agents: t('settings.group.agents'), admin: t('settings.group.admin'), privacy: t('settings.group.privacy'), app: t('settings.group.app') };
   // 고른 메뉴의 흰 타일이 위아래로 미끄러져 옮겨 가요(lib/slideThumb.js). 검색에 걸러져 안 보이면 숨어요.
   const nav = useRef(null);
   useSlideThumb(nav, { item: '.set-tab.on', variant: 'nav' });
@@ -1786,8 +1787,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
             }} />
         </label>
         {groups.map((g) => (
-          <div key={g} className="set-nav-group" role="group" aria-label={t('settings.group.' + g)}>
-            <div className="set-nav-title">{t('settings.group.' + g)}</div>
+          <div key={g} className="set-nav-group" role="group" aria-label={groupLabel[g]}>
+            <div className="set-nav-title">{groupLabel[g]}</div>
             {shownTabs.filter((tb) => tb.group === g).map((tb) => (
               <button key={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && pendingUsers > 0 && <span className="badge accent">{pendingUsers}</span>}{tb.id === 'org' && orgPending > 0 && <span className="badge accent">{orgPending}</span>}{tb.id === 'connections' && conn.needs > 0 && <span className="badge warn">{conn.needs}</span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <Dot tone="accent" />}</button>
             ))}

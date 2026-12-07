@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { muteCandidates, mutedRooms } from '../core/notifyRooms.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('알림 예외 목록은 알림을 끈 채널만, 이름 순', () => {
   const rooms = [

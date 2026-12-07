@@ -20,7 +20,7 @@ test('질문·입력 요청 창: Esc·×는 창만 닫고(요청은 내 AI 칸�
 
 test('임시 비밀번호 창은 바깥 누르기·Esc 로 닫히며, 본인 확인 번호 UI는 노출하지 않는다', () => {
   const s = read('src/dialogs/Settings.jsx');
-  assert.match(s, /님의 임시 비밀번호`\} size="sm" lockOutside="strict" lockEscape onClose=/);
+  assert.match(s, /title="\{name\} 님의 임시 비밀번호" size="sm" lockOutside="strict" lockEscape onClose=/);
   assert.doesNotMatch(s, /내 본인 확인 번호|printFailed|keyFingerprint/);
 });
 

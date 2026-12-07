@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { lineRect, sameRect, thumbStep } from '../src/lib/slideThumb.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const A = { id: 'a' };
 const B = { id: 'b' };
 const r = (x, y, w = 100, h = 28) => ({ x, y, w, h });

@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanPrefs } from '../electron/ipcGuard.mjs';
 import { SETTING_KEYS } from '../core/settings.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(p, import.meta.url), 'utf8');
 const main = read('../electron/main.mjs');
 
 test('windowVibrancy 는 참·거짓만 받고, 계정 설정(서버로 맞추는 키)에는 없음(이 Mac 에만 저장)', () => {

@@ -10,7 +10,7 @@ import { connNotice, GRACE_MS, LONG_MS, MIN_SHOW_MS } from '../src/lib/connNotic
 import { rowTags } from '../src/lib/soloList.js';
 import { readKoSource } from './koSource.mjs';
 
-const src = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../src/${dir}`, import.meta.url), { withFileTypes: true })
   .flatMap((d) => (d.isDirectory() ? walk(`${dir}${d.name}/`) : [`${dir}${d.name}`]));
 const files = walk('').filter((f) => /\.(jsx?|css)$/.test(f));

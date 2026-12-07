@@ -178,7 +178,7 @@ test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 �
   const src = read('src/dialogs/Settings.jsx');
   assert.ok(!src.includes("id: 'collab'") && !src.includes('label: \'협업\''));
   // 탭은 묶음(group)별로 나뉩니다: 알림은 '개인', 내 AI 작업(AiRules)은 'AI' 묶음의 따로 된 탭
-  assert.ok(src.includes("id: 'notify', group: '개인', label: '알림'"));
+  assert.ok(src.includes("id: 'notify', group: 'personal', label: '알림'"));
   const notify = src.slice(src.indexOf('function Notify('), src.indexOf('function Appearance('));
   for (const t of ['<SetTitle title="알림"', '<SetTitle title="방해 금지"', 'Dock 숫자', 'Dock 아이콘 흔들기']) assert.ok(notify.includes(t), t);
   assert.ok(!notify.includes('LimitRow') && !notify.includes('질문 조사 때'));

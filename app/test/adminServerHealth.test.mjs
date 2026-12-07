@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
 
 test('서버 상태는 사용자 관리 탭에서 앱 관리자(user.isAdmin)일 때만 그림', () => {
   assert.match(settings, /\{tab === 'users' && user\.isAdmin && <ServerHealth serverUrl=\{serverUrl\} \/>\}/);

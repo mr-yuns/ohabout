@@ -5,6 +5,7 @@ import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
 import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace } from '../electron/remoteAi.mjs';
+import { readKoSource } from './koSource.mjs';
 
 const pair = e2ee.generateKeyPair();
 const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
@@ -314,7 +315,7 @@ test('조각 줄이기: 모르는 종류는 버리고, 긴 글은 뒤쪽만', ()
 test('Mac 설정 › AI: 두 스위치(기본 켜짐), 꺼 두었다가 다시 켤 때만 확인 창, 불리언만 받음', async () => {
 
   const { cleanPrefs, loweredSecurity } = await import('../electron/ipcGuard.mjs');
-  const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
   // 두 줄 모두 제목 아래에 무엇을 하는지 설명(desc)을 둡니다(설정 다듬기).
   // 말씨 기준(docs/glossary.md): '폰에서 내 AI 쓰기' → '폰에서 내 AI 사용'
   assert.match(settings, /<SetTitle title="폰에서 작업 공간 사용" desc="[^"]+" \/>\s*<Toggle checked=\{prefs\.remoteAi !== false\} onChange=\{\(v\) => onPrefs\(\{ remoteAi: v \}\)\}/);

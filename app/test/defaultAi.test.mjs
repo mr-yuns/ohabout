@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { cleanPrefs, defaultAiOf } from '../electron/ipcGuard.mjs';
 import { defaultAiTries, saveMine, shouldApplyDefaultAi, startAi } from '../src/lib/roomAi.js';
 import { migrateLegacyPrefsData, consumeLegacyPrefsData } from '../electron/personalPrefs.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('설정: 기본 AI는 claude·codex·none 만 받고, 고르지 않았으면 빈 글자. 남의 질문에 바로 쓰기는 불리언만', () => {
   assert.deepEqual([cleanPrefs({ defaultAi: 'claude' }), cleanPrefs({ defaultAi: 'codex' }), cleanPrefs({ defaultAi: 'none' })], [{ defaultAi: 'claude' }, { defaultAi: 'codex' }, { defaultAi: 'none' }]);

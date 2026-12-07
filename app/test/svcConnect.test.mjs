@@ -24,8 +24,9 @@ import { chatPreToolUse } from '../electron/ai/claude.mjs';
 import { SvcRunner } from '../electron/serviceBots/runner.mjs';
 import { SvcHome } from '../electron/serviceBots/home.mjs';
 import { connBand, connSub } from '../src/lib/serviceBots.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('강제 승인 거르기: 병합·force push·브랜치 지우기·PR 승인·이슈 닫기는 권한 방식과 상관없이 주인에게', () => {
   const yes = [
@@ -256,5 +257,5 @@ test('외부 요청 줄(Mac 홈 탭·알림 목록): 누가·어디서·첫 줄(
   assert.match(app, /svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], onSvcExtAct: svcExtAct/);
   assert.match(app, /window\.room\.api\('GET', `\/api\/svc-runs\/\$\{runId\}\/where`\)/);
   assert.match(read('electron/main.mjs'), /const openForApp = \(url\) => inviteForApp\(url\) \|\| svcRunForApp\(url\);/);
-  assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: '개인', label: '연결'/);
+  assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: 'personal', label: '연결'/);
 });

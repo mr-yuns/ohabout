@@ -15,10 +15,11 @@ import { friendlyAiError } from '../electron/aiError.mjs';
 import { optionChoices, cleanAiOptions } from '../electron/aiOptions.mjs';
 import { aiLoginCommand } from '../electron/resume.mjs';
 import { appSlashItems } from '../electron/aiCommands.mjs';
+import { readKoSource } from './koSource.mjs';
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
 const fakeSpawn = (env = {}) => (_agent, cwd) => spawn(process.execPath, [FAKE], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
-const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('ACP 로그인: 세션을 열다 로그인이 필요하다고 답하면 onAuth(false), 열리면 onAuth(true). 메인은 그 에이전트를 "로그인 필요"로 둠', async () => {
   const seen = [];

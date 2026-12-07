@@ -115,7 +115,7 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.match(settings, /<SetTitle title="메시지 간격 줄이기" desc="[^"]+" \/>/); // 설정 다듬기: 무엇이 바뀌는지 설명을 둠
   // 사용자 관리: 제목만, 가입 승인을 끈 동안의 위험은 그 줄 아래에 한 줄로 늘 보임
   assert.match(settings, /<h2 className="set-head">사용자 관리<\/h2>/);
-  assert.match(settings, /\{!settings\.signupApproval && <p className="hint warn">\{`@\$\{settings\.allowedDomain\} 이메일이면 승인 없이 가입돼요\.`\}<\/p>\}/);
+  assert.match(settings, /\{!settings\.signupApproval && <p className="hint warn">@\{domain\} 이메일이면 승인 없이 가입돼요\.<\/p>\}/);
   assert.doesNotMatch(settings, /가입 신청을 여기서 승인해야 들어와요|지금은 가입하면 승인 없이 바로 들어와요/);
   // 방 설정의 내 방식 저장 칸: 지침을 담기로 켠 동안만 서버가 볼 수 있다는 경고를 늘 보임
   assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('서버 관리자가 이 지침을 볼 수 있어요\./);
@@ -129,8 +129,8 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   // 비밀번호 규칙은 칸 아래 글 대신 자리 글(서버가 알려 준 최소 길이, 기본 6자 이상)
   const auth = read('components/Auth.jsx');
   assert.match(auth, /<Fld label="새 비밀번호" htmlFor="new-pw"/);
-  assert.match(auth, /id="new-pw"[^>]*placeholder=\{`\$\{pwMin\}자 이상`\}/);
-  assert.match(auth, /placeholder=\{signup \? `\$\{pwMin\}자 이상` : undefined\}/);
+  assert.match(auth, /id="new-pw"[^>]*placeholder="[^"]*자 이상"/);
+  assert.match(auth, /placeholder=\{signup \? '[^']*자 이상' : undefined\}/);
   assert.doesNotMatch(auth, /잊으면 관리자에게 알려 주세요/);
   // 내 AI 패널: 연결된 도구 줄은 펼치는 단추만(도움말·설명 줄 없음)
   const ai = read('components/WorkspacePanel.jsx');
