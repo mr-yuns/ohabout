@@ -16,7 +16,7 @@ import './settingsFinal.css';
 import { botOthersOf, cleanTheme } from '@core/settings.mjs';
 import { TEXT_SIZES, readTextSize, saveTextSize } from './textSize.js';
 import { cleanLanguage } from '@core/i18n/locale.mjs';
-import { useT } from '@app/lib/i18n.jsx';
+import { useT, languageChoices, languageName } from '@app/lib/i18n.jsx';
 import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
 
 const PUSH_STATE = {
@@ -274,15 +274,14 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   );
 }
 
-// 언어(맥 설정 › 화면의 언어와 같은 값, 계정에 저장해 함께 씀): 자동(기기 따름)·한국어·English. 언어 이름은 늘 그 언어로 적어요.
-const LANGUAGE_CHOICES = [['auto', 'common.languageAuto'], ['ko', 'common.languageKo'], ['en', 'common.languageEn']];
+// 언어(맥 설정 › 화면의 언어와 같은 값, 계정에 저장해 함께 씀): 자동(기기 따름) + 등록된 언어 팩. 언어 이름은 팩의 meta.name(그 언어 글자로)이에요.
 export function LanguagePage({ language, onLanguage, onBack }) {
   const { t } = useT();
   const now = cleanLanguage(language);
   return (
     <Page title={t('settings.language.title')} onBack={onBack}>
       <Section footer={t('settings.language.hintPhone')}>
-        {LANGUAGE_CHOICES.map(([value, key]) => <Choice key={value} name="language" checked={now === value} label={t(key)} onChange={() => onLanguage(value)} />)}
+        {languageChoices().map(({ value, name, dir, beta }) => <Choice key={value} name="language" checked={now === value} label={value === 'auto' ? t('common.languageAuto') : <span lang={value} dir={dir}>{name}</span>} hint={beta ? t('common.languageBeta') : ''} onChange={() => onLanguage(value)} />)}
       </Section>
     </Page>
   );
@@ -313,7 +312,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       </Section>
       <Section title="화면과 알림">
         <NavRow icon="Contrast" tone="t3" title="테마" value={themeSummary(theme)} onClick={() => onGo('settings.display')} />
-        <NavRow icon="Compass" tone="t2" title={t('settings.language.title')} value={t(`common.language${{ auto: 'Auto', ko: 'Ko', en: 'En' }[cleanLanguage(language)]}`)} onClick={() => onGo('settings.language')} />
+        <NavRow icon="Compass" tone="t2" title={t('settings.language.title')} value={languageName(cleanLanguage(language), t)} onClick={() => onGo('settings.language')} />
         <NavRow icon="Megaphone" tone="t4" title="폰 알림" value={state === 'denied' || state === 'failed' ? <span className="nav-warn">{PUSH_SHORT[state]}</span> : PUSH_SHORT[state] || ''} onClick={() => onGo('settings.push')} />
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}

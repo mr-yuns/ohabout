@@ -8,8 +8,8 @@ import { plainPreview } from '../../core/notificationPreview.mjs';
 import { systemText } from '../../core/systemText.mjs';
 import { countsUnread } from '../../electron/notifyRules.mjs';
 import { isGone, lockedText } from './locked.js';
-import { whenText } from './format.js';
-import { getLocale, t } from '../../core/i18n/index.mjs';
+import { whenText, handFormatted, intlLocale } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 
 /** 첫 로그인 안내: 연결 확인(window.room.checkAi 결과)이 끝났고 연결한 에이전트가 하나도 없을 때만(확인 전에는 깜빡이지 않게 false) */
 export const needsAgentConnect = (check) => !!check && !Object.values(check).some((s) => s?.connected);
@@ -62,9 +62,9 @@ export function boardAgents(rows = [], { waiting = new Map(), failed = {}, max =
 }
 
 /** 홈 머리의 날짜 제목: "12월 5일 토요일" */
-export const boardDate = (now = new Date()) => (getLocale() === 'en'
-  ? new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(now)
-  : `${t('time.monthDay', { m: now.getMonth() + 1, d: now.getDate() })} ${t(`time.weekday.${now.getDay()}`)}`);
+export const boardDate = (now = new Date()) => (handFormatted()
+  ? `${t('time.monthDay', { m: now.getMonth() + 1, d: now.getDate() })} ${t(`time.weekday.${now.getDay()}`)}`
+  : new Intl.DateTimeFormat(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric' }).format(now));
 
 const WAIT_KINDS = ['approval', 'question', 'plan', 'form'];
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();

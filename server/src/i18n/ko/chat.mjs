@@ -1,5 +1,5 @@
 // chat (ko)
-import { withJosa } from '../../botName.mjs';
+import { withJosa } from '../josa.mjs';
 import { infoTitle, josa as roomJosa, roomPlace, roomWord, shareLabel, thisRoom, unnamed } from '../../roomTerms.mjs';
 
 // 받침에 맞춘 조사(을/를 같은 짝). 판단이 서지 않으면 앞쪽을 써요(app/src/lib/format.js 의 josa 와 같음).

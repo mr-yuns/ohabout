@@ -5,6 +5,9 @@ import { useT } from '../lib/i18n.jsx';
 
 export const QUICK_EMOJI = ['👍', '✅', '👀', '🙏', '❤️', '😄', '🎉', '🤔'];
 export const EMOJI_NAMES = { '👍': '좋아요 엄지', '✅': '확인 완료 체크', '👀': '눈 보기', '🙏': '기도 감사', '❤️': '하트 사랑', '😄': '웃음 기쁨', '🎉': '축하 파티', '🤔': '생각 고민', '👏': '박수', '🙌': '만세', '👋': '인사 손', '💪': '힘내기', '🤝': '협력 약속', '👌': '좋아요 확인', '💯': '백점', '💡': '아이디어', '🔥': '불꽃 인기', '🚀': '로켓 시작', '⭐': '별 중요', '⚡': '번개 빠름', '🎯': '목표', '📌': '고정', '💬': '대화', '❗': '느낌표', '🌱': '새싹 식물', '🌞': '햇빛 해', '🌈': '무지개', '🌊': '파도 바다', '☕': '커피', '🍕': '피자', '🍰': '케이크', '🍎': '사과 과일', '🍀': '클로버 행운', '🐱': '고양이', '😀': '웃음 기쁨', '😂': '웃음 눈물', '🤣': '웃음', '😊': '미소', '😍': '사랑 하트', '🥳': '축하 파티', '😎': '선글라스', '🤗': '포옹', '😢': '슬픔 울음', '😡': '화남', '✌️': '브이 승리', '🤞': '행운' }; // hangul-ok: Korean search keywords and ko labels, phase 3.3
+// 언어별 이모지 이름표(지금은 한국어만). 없는 언어는 이모지 목록의 이름을 써요.
+const EMOJI_LABELS = { ko: EMOJI_NAMES };
+const localEmojiName = (locale, emoji) => (Object.hasOwn(EMOJI_LABELS, locale) ? EMOJI_LABELS[locale][emoji] : '');
 const GROUP_ID = { 'Smileys & Emotion': 'smileys', 'People & Body': 'people', 'Component': 'component', 'Animals & Nature': 'animals', 'Food & Drink': 'food', 'Travel & Places': 'travel', 'Activities': 'activities', 'Objects': 'objects', 'Symbols': 'symbols', 'Flags': 'flags' };
 const EMOJI_RECENT_KEY = 'ohabout.recent-reactions';
 const GROUP_KO = {
@@ -88,7 +91,7 @@ export default function EmojiPicker({ onPick, selected = new Set(), menu = false
     </>}
     {/* 분류는 위 고르기 칸이 이미 보여 주므로, 소제목은 검색 결과일 때만(같은 말이 두 번 보이지 않게) */}
     <div className="emoji-group">{search && <div className="emoji-group-title">{t('chat.emoji.results')}</div>}
-      <div className="emoji-grid">{matches.slice(0, limit).map(({ emoji, name }) => <EmojiButton key={emoji} emoji={emoji} name={(locale === 'ko' && EMOJI_NAMES[emoji]) || name} selected={selected.has(emoji)} menu={menu} onPick={onPick} />)}</div>
+      <div className="emoji-grid">{matches.slice(0, limit).map(({ emoji, name }) => <EmojiButton key={emoji} emoji={emoji} name={localEmojiName(locale, emoji) || name} selected={selected.has(emoji)} menu={menu} onPick={onPick} />)}</div>
     </div>
     {matches.length === 0 && <p className="hint" role="status">{failed ? t('chat.emoji.loadFail') : catalog ? t('chat.emoji.none') : <LoadingText text={t('chat.emoji.loading')} />}</p>}
     {matches.length > limit && <button type="button" className="emoji-more" onClick={() => setLimit(value => value + 96)}>{t('chat.emoji.more')}</button>}
@@ -98,5 +101,5 @@ export default function EmojiPicker({ onPick, selected = new Set(), menu = false
 }
 function EmojiButton({ emoji, name, selected, onPick, menu }) {
   const { t, locale } = useT();
-  return <button type="button" role={menu ? 'menuitem' : undefined} className={`emoji-btn${selected ? ' on' : ''}`} aria-label={`${name || (locale === 'ko' && EMOJI_NAMES[emoji]) || emoji}${selected ? ` ${t('chat.emoji.removeReaction')}` : ''}`} aria-pressed={selected} onClick={() => { rememberEmoji(emoji); onPick(emoji); }}>{emoji}</button>;
+  return <button type="button" role={menu ? 'menuitem' : undefined} className={`emoji-btn${selected ? ' on' : ''}`} aria-label={`${name || localEmojiName(locale, emoji) || emoji}${selected ? ` ${t('chat.emoji.removeReaction')}` : ''}`} aria-pressed={selected} onClick={() => { rememberEmoji(emoji); onPick(emoji); }}>{emoji}</button>;
 }

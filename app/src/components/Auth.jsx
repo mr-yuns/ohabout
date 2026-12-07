@@ -6,7 +6,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { PUBLIC_SITE_ORIGIN } from '../../core/brand.mjs';
 import { PASSWORD_MIN, passwordMinOf } from '../../electron/passwordRule.mjs';
-import { whenText, clock as fmtClock } from '../lib/format.js';
+import { whenText, clock as fmtClock, handFormatted, intlLocale } from '../lib/format.js';
 import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { SIGNUP_CODE_RESEND_SEC, signupCodeError, waitingText } from '../lib/org.js';
@@ -16,9 +16,9 @@ import '../auth.css';
 
 const PAGES = [['/support', 'support'], ['/privacy', 'privacy'], ['/terms', 'terms']]; // 이름표는 auth.page.<이름> 키
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// 시각 글: 한국어는 lib/format.js 의 clock(오전/오후 + 시:분)이고, 초가 필요한 곳만 ':초'를 덧붙입니다(영어는 12시간제 표기로 초까지).
+// 시각 글: 한국어는 lib/format.js 의 clock(오전/오후 + 시:분)이고, 초가 필요한 곳만 ':초'를 덧붙입니다(다른 언어는 그 언어의 Intl 표기로 초까지).
 const clock = (d = new Date(), locale = 'ko', seconds = false) => {
-  if (locale === 'en') return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+  if (!handFormatted(locale)) return d.toLocaleTimeString(intlLocale(locale), { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
   return `${fmtClock(d.toISOString())}${seconds ? `:${String(d.getSeconds()).padStart(2, '0')}` : ''}`;
 };
 const hostOf = (url) => { try { return new URL(url).host; } catch { return String(url || ''); } };

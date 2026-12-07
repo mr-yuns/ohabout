@@ -5473,7 +5473,7 @@ function applyThemeMode() {
   if (nativeTheme.themeSource !== mode) nativeTheme.themeSource = mode;
 }
 
-// 앱 언어: 계정의 language 설정(auto·ko·en)을 실제 언어로 풀어 번역기·메뉴·열린 창에 씁니다(electron/locale.mjs).
+// 앱 언어: 계정의 language 설정(auto 또는 등록된 언어 팩 코드)을 실제 언어로 풀어 번역기·메뉴·열린 창에 씁니다(electron/locale.mjs).
 // 로그인 전(앱을 막 켰을 때·로그아웃 뒤)에는 이 Mac 에서 마지막으로 쓴 설정을 씁니다(켤 때 다른 언어가 번쩍이지 않게).
 function applyLocaleNow() {
   let setting = cleanLanguage(store.get('lastLanguage'));

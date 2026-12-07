@@ -6,9 +6,9 @@ import { roleText, STAGE_ROLE_MAX } from '../lib/stages.js';
 import { makeInviteLink } from '../../core/inviteLinks.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
-import { getLocale } from '../../core/i18n/index.mjs';
+import { intlLocale } from '../lib/format.js';
 
-const linkDate = () => new Intl.DateTimeFormat(getLocale() === 'en' ? 'en-US' : 'ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
+const linkDate = () => new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 const unavailable = (error) => [403, 404, 405, 501].includes(error?.status)
   || ['forbidden', 'not_found', 'no_room', 'not_member', 'no_invite', 'archived', 'dm_room'].includes(error?.code);

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BusyButton, Chip, Icon } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
-import { clock, dateText, fileSize, outcomeLabel, OUTCOME_TONE } from '../lib/format.js';
-import { t, getLocale } from '../../core/i18n/index.mjs';
+import { clock, dateText, fileSize, outcomeLabel, OUTCOME_TONE, handFormatted } from '../lib/format.js';
+import { t } from '../../core/i18n/index.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { copyText } from '../lib/copy.js';
@@ -29,7 +29,7 @@ function refWhen(iso) {
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
   if (days === 0) return clock(iso);
   if (days > 0 && days < 7) return `${t(`ai.task.weekday.${d.getDay()}`)} ${clock(iso)}`;
-  return getLocale() === 'en' ? dateText(d, { time: true }) : `${t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() })} ${clock(iso)}`;
+  return handFormatted() ? `${t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() })} ${clock(iso)}` : dateText(d, { time: true });
 }
 
 /**

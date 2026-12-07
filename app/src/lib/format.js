@@ -32,9 +32,14 @@ export const aiChoices = (check) => CHAT_PLATFORM_IDS.filter((id) => check?.[id]
 export const supportsAgentWork = (ai) => isChatPlatform(ai);
 export const MAX_QUESTION_TARGETS = 10;
 export const MSG_LIMIT = 20000; // 메시지 한 건의 글자 수 한도(서버와 같은 값)
-// 로케일은 부를 때마다 읽어요(언어를 바꾸면 곧바로 따라가게). 한국어 쪽은 예전 손코드 그대로, 영어 쪽은 Intl(en-US).
-const isEn = () => getLocale() === 'en';
-export const num = (n) => Number(n || 0).toLocaleString(isEn() ? 'en-US' : 'ko-KR');
+// 로케일은 부를 때마다 읽어요(언어를 바꾸면 곧바로 따라가게).
+// 한국어(ko)는 예전 손코드 날짜·시각 글을 그대로 쓰고, 다른 언어는 모두 그 언어 팩의 코드로 Intl 을 써요(언어 팩 설계 8절).
+// 화면 코드는 특정 언어를 묻지 않고 아래 두 함수만 써요.
+/** 날짜·시각을 손으로 만든 한국어 글로 쓰는지(ko 만). locale 을 주면 그 언어로 봐요. */
+export const handFormatted = (locale = getLocale()) => locale === 'ko';
+/** Intl 에 줄 언어 코드: ko 는 예전 그대로 'ko-KR', 다른 언어는 팩 코드(en, pt-BR …). */
+export const intlLocale = (locale = getLocale()) => (handFormatted(locale) ? 'ko-KR' : locale);
+export const num = (n) => Number(n || 0).toLocaleString(intlLocale());
 
 // 이름 정렬 비교: 현재 로케일의 Intl.Collator(로케일·옵션별로 하나씩만 만듭니다). opts 는 { numeric, sensitivity } 같은 Intl.Collator 옵션.
 const collators = new Map();
@@ -102,20 +107,23 @@ export { subjectJosa } from '../../core/i18n/josa.mjs';
 const pad = (n) => String(n).padStart(2, '0');
 export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 
-// 영어 날짜·시각은 Intl(en-US)로 만들어요. 최신 ICU 가 AM/PM 앞에 넣는 좁은 공백(U+202F)은 보통 공백으로 바꿔요.
-const enFormats = new Map();
-function enFormat(opts, d) {
+// ko 가 아닌 언어의 날짜·시각은 그 팩 코드의 Intl 로 만들어요. 최신 ICU 가 AM/PM 앞에 넣는 좁은 공백(U+202F)은 보통 공백으로 바꿔요.
+const intlFormats = new Map();
+function intlFormat(opts, d) {
   if (Number.isNaN(d.getTime())) return ''; // 잘못된 날짜는 던지지 않고 빈 글자
-  const key = JSON.stringify(opts);
-  let f = enFormats.get(key);
-  if (!f) { f = new Intl.DateTimeFormat('en-US', opts); enFormats.set(key, f); }
+  const key = `${getLocale()}|${JSON.stringify(opts)}`;
+  let f = intlFormats.get(key);
+  if (!f) { f = new Intl.DateTimeFormat(getLocale(), opts); intlFormats.set(key, f); }
   return f.format(d).replace(/\u202f/g, ' ');
 }
-const EN_CLOCK = { hour: 'numeric', minute: '2-digit' };
-const EN_MONTH_DAY = { month: 'short', day: 'numeric' };
-const EN_MONTH_DAY_YEAR = { month: 'short', day: 'numeric', year: 'numeric' };
-const EN_LONG_DAY = { weekday: 'long', month: 'long', day: 'numeric' };
-const EN_LONG_DAY_YEAR = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' };
+const I_CLOCK = { hour: 'numeric', minute: '2-digit' };
+const I_MONTH_DAY = { month: 'short', day: 'numeric' };
+const I_MONTH_DAY_YEAR = { month: 'short', day: 'numeric', year: 'numeric' };
+const I_LONG_DAY = { weekday: 'long', month: 'long', day: 'numeric' };
+const I_LONG_DAY_YEAR = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' };
+// 날짜와 시각을 한 번에(어순·쉼표는 그 언어의 Intl 이 정함: en "Nov 9, 2025, 3:20 PM")
+const I_MONTH_DAY_CLOCK = { ...I_MONTH_DAY, ...I_CLOCK };
+const I_MONTH_DAY_YEAR_CLOCK = { ...I_MONTH_DAY_YEAR, ...I_CLOCK };
 const sameYear = (d) => d.getFullYear() === new Date().getFullYear();
 // 한국어 '11월 21일'·'2025년 11월 9일' 조각(시각 문구는 time 사전에서 읽어요).
 const koMonthDay = (d) => t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
@@ -129,7 +137,7 @@ export function deletedLine(authorName, mine, when) {
 export function clock(iso) {
   if (!iso) return '';
   const d = new Date(iso);
-  if (isEn()) return Number.isNaN(d.getTime()) ? '' : enFormat(EN_CLOCK, d);
+  if (!handFormatted()) return intlFormat(I_CLOCK, d);
   const h = d.getHours();
   return `${h < 12 ? t('time.am') : t('time.pm')} ${h % 12 || 12}:${pad(d.getMinutes())}`;
 }
@@ -145,7 +153,7 @@ export function dayLabel(iso) {
   const diff = dayDiff(iso);
   if (diff === 0) return t('common.today');
   if (diff === 1) return t('common.yesterday');
-  if (isEn()) return enFormat(sameYear(d) ? EN_LONG_DAY : EN_LONG_DAY_YEAR, d);
+  if (!handFormatted()) return intlFormat(sameYear(d) ? I_LONG_DAY : I_LONG_DAY_YEAR, d);
   return `${sameYear(d) ? '' : koYear(d)}${koMonthDay(d)} ${t(`time.weekday.${d.getDay()}`)}`;
 }
 
@@ -156,7 +164,7 @@ export function shortWhen(iso) {
   const diff = dayDiff(iso);
   if (diff === 0) return clock(iso);
   if (diff === 1) return t('common.yesterday');
-  return isEn() ? enFormat(EN_MONTH_DAY, d) : koMonthDay(d);
+  return handFormatted() ? koMonthDay(d) : intlFormat(I_MONTH_DAY, d);
 }
 
 // 날짜와 시각을 함께: "오늘 오후 3:20", "어제 오전 9:05", "11월 9일 오후 3:20" (영어: "Today 3:20 PM", "Nov 9, 3:20 PM")
@@ -167,7 +175,7 @@ export function whenText(iso) {
   if (diff === 0) return `${t('common.today')} ${clock(iso)}`;
   if (diff === 1) return `${t('common.yesterday')} ${clock(iso)}`;
   if (diff === -1) return `${t('common.tomorrow')} ${clock(iso)}`;
-  if (isEn()) return Number.isNaN(d.getTime()) ? '' : `${enFormat(sameYear(d) ? EN_MONTH_DAY : EN_MONTH_DAY_YEAR, d)}, ${clock(iso)}`;
+  if (!handFormatted()) return intlFormat(sameYear(d) ? I_MONTH_DAY_CLOCK : I_MONTH_DAY_YEAR_CLOCK, d);
   return `${sameYear(d) ? '' : koYear(d)}${koMonthDay(d)} ${clock(iso)}`;
 }
 
@@ -180,8 +188,8 @@ export function dateText(value, { time = false, full = false } = {}) {
   const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   const d = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  if (isEn()) {
-    const day = enFormat(full ? EN_LONG_DAY_YEAR : sameYear(d) ? EN_MONTH_DAY : EN_MONTH_DAY_YEAR, d);
+  if (!handFormatted()) {
+    const day = intlFormat(full ? I_LONG_DAY_YEAR : sameYear(d) ? I_MONTH_DAY : I_MONTH_DAY_YEAR, d);
     return `${day}${time ? ` ${clock(d)}` : ''}`;
   }
   const year = full || !sameYear(d) ? koYear(d) : '';

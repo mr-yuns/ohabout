@@ -2,11 +2,12 @@
 // 위로 주고받는 값은 지금처럼 "한 줄에 주소 하나"인 글자입니다(cleanLinks 가 받는 모양). 카드는 입력칸 안에서만 씁니다.
 // 주소 하나의 검사 규칙은 cleanLink 를 그대로 씁니다(http·https 만, 아이디·비밀번호 든 주소 거절, 길이 상한).
 import { t } from '../../core/i18n/index.mjs';
+import { num } from './format.js';
 import { LINKS_MAX, LINKS_TEXT_MAX, cleanLink } from '../../electron/roomLink.mjs';
 
 // 언어를 바꾸면 바로 따라가도록 읽을 때 번역해요.
 export const linksFull = () => t('chat.link.full', { max: LINKS_MAX });
-const textFull = () => t('chat.link.textFull', { max: LINKS_TEXT_MAX.toLocaleString('en-US') });
+const textFull = () => t('chat.link.textFull', { max: num(LINKS_TEXT_MAX) });
 
 /** 입력 중에 이 키를 누르면 쓰던 주소를 카드로 만듭니다(띄어쓰기·Enter·쉼표). */
 export const isChipKey = (key) => key === ' ' || key === 'Enter' || key === ',';

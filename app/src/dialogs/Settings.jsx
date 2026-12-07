@@ -6,8 +6,8 @@ import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName,
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
-import { cleanLanguage } from '../../core/i18n/locale.mjs';
-import { useT } from '../lib/i18n.jsx';
+import { cleanLanguage, LOCALES } from '../../core/i18n/locale.mjs';
+import { useT, languageChoices } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
 import { createI18n } from '../../core/i18n/index.mjs';
 import { openProfile } from '../lib/profileCard.js';
@@ -450,9 +450,12 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
   );
 }
 
+// 설정 검색에서 언어 줄을 어느 언어로 쳐도 찾게 등록된 모든 언어 팩의 "언어" 글을 함께 둡니다(번역이 없는 팩은 en 글이라 한 번만).
+// 모듈을 불러올 때가 아니라 설정 창을 처음 그릴 때 한 번 만들어 둡니다.
+let languageKeysCache = null;
+const languageKeys = () => (languageKeysCache ??= [...new Set(LOCALES.map((code) => createI18n(code).t('settings.language.title')))].join(' '));
+
 // 에이전트 묶음: 설치된 것을 위로, 아직 없는 것은 아래로 모아 접어 둡니다(Orca 의 에이전트 목록처럼 이름순이 아니라 쓸 수 있는 것 먼저).
-// 설정 검색에서 언어 줄을 어느 언어로 쳐도 찾게 두 언어의 이름을 함께 둡니다.
-const LANGUAGE_KEYS = `${createI18n('ko').t('settings.language.title')} ${createI18n('en').t('settings.language.title')}`;
 
 function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, tools, tick, onReload, onSetDefault, collapsed = false, search = false }) {
   const { t } = useT();
@@ -1096,8 +1099,12 @@ function Appearance({ prefs, onPrefs, user }) {
         <div className="set-row stack">
           <SetTitle title={t('settings.language.title')} desc={t('settings.language.hint')} />
           <div className="set-ttiles" role="radiogroup" aria-label={t('settings.language.title')}>
-            {[['auto', 'common.languageAuto'], ['ko', 'common.languageKo'], ['en', 'common.languageEn']].map(([value, key]) => (
-              <button key={value} type="button" role="radio" aria-checked={language === value} className={`set-ttile set-lang${language === value ? ' on' : ''}`} onClick={() => onPrefs({ language: value })}>{t(key)}</button>
+            {/* 자동 + 등록된 언어 팩(언어 이름은 팩의 meta.name, 그 언어 글자로). 번역 중인 팩에는 작은 '베타' 표시 */}
+            {languageChoices().map(({ value, name, dir, beta }) => (
+              <button key={value} type="button" role="radio" aria-checked={language === value} data-lang={value} className={`set-ttile set-lang${language === value ? ' on' : ''}`} onClick={() => onPrefs({ language: value })}>
+                {value === 'auto' ? t('common.languageAuto') : <span lang={value} dir={dir}>{name}</span>}
+                {beta ? <span className="set-lang-beta">{t('common.languageBeta')}</span> : null}
+              </button>
             ))}
           </div>
         </div>
@@ -1749,7 +1756,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'account', group: 'personal', label: t('settings.nav.account'), icon: <Icon.Person size={16} />, keys: t('settings.keys.account') },
     ...(connOn ? [{ id: 'connections', group: 'personal', label: t('settings.nav.connections'), icon: <Icon.Link size={16} />, keys: t('settings.keys.connections') }] : []),
     { id: 'notify', group: 'personal', label: t('settings.nav.notify'), icon: <Icon.Bell size={16} />, keys: t('settings.keys.notify') },
-    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance', { language: LANGUAGE_KEYS }) },
+    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance', { language: languageKeys() }) },
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: t('settings.keys.bot') },
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: t('settings.keys.rules') },
     { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: t('settings.keys.ai') },
