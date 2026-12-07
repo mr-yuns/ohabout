@@ -10,7 +10,7 @@ import { authorLabelOf, botMentionNames, legacyBotAuthor } from '@core/botName.m
  * 글쓴이 표시 이름(봇 글이면 봇 이름). 글쓴이·대화 목록 미리보기·고른 메시지가 모두 이 말을 씁니다(Mac 과 같음).
  * person: 글쓴이의 구성원 줄(별칭을 보려고). 없으면 기본 이름 "○○님의 봇".
  */
-export const authorOf = (m, person = null) => authorLabelOf(m, person);
+export const authorOf = (m, person = null, t) => authorLabelOf(m, person, t);
 
 /**
  * 본문에서 칠할 멘션 이름들: 구성원 이름과 그 사람의 봇을 부르는 표기(별칭·"○○님의 봇"·옛 "○○님의 AI").
@@ -39,10 +39,10 @@ export function replyHead(target, locked = '', reply = null, person = null) {
   if (!target) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.viewOriginal'), open: true };
   if (target.concealed) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.blocked'), open: true };
   if (target.locked === 'gone' && !target.deleted) return { who: tNow('composer.unsentReply'), text: tNow('mobile.message.deleted'), open: false };
-  if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person) }), text: tNow('mobile.message.deleted'), open: false };
+  if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text: tNow('mobile.message.deleted'), open: false };
   // 원문 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로(core/activityRequest.mjs)
   const text = locked || activityPlainText(String(target.body || '')).replace(/\s+/g, ' ').trim().slice(0, 120);
-  return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person) }), text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };
+  return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };
 }
 
 /**

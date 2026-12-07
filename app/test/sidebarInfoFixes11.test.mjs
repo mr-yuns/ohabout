@@ -57,7 +57,7 @@ test('7. 좁은 대화 정보에서 AI 상태 글이 줄어들고 줄임표가 �
   assert.doesNotMatch(css, /\.member-ai \{[^}]*flex: none/);
   assert.match(css, /\.member-ai \{[^}]*flex: 0 1 auto; min-width: 0; max-width: 45%;/);
   assert.match(css, /\.member-ai-text \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m\)\} · \{aiLabelOf\(m\.ai\) \|\| m\.ai\} · \{aiMentionStatusLabel\(m, user\.id\)\}<\/span>/);
+  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m, t\)\} · \{aiLabelOf\(m\.ai\) \|\| m\.ai\} · \{aiMentionStatusLabel\(m, user\.id\)\}<\/span>/);
 });
 
 test('8. 대화 링크를 저장하거나 취소하면 연필 단추로 포커스를 돌려줌', () => {

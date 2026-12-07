@@ -51,7 +51,7 @@ test('서버 연결: 시작에 GET /api/me/settings, 바꾸면 PUT, settings.cha
   assert.match(src, /room\.on\('foreground', load\)/);
   const app = read('src/ui/MobileApp.jsx');
   assert.match(app, /useSharedSettings\(\{ room, enabled: phase === 'main' && !!user, userId: user\?\.id, onNotice: botMovedNotice \}\)/);
-  assert.match(app, /toast\(BOT_OTHERS_MOVED, 'info'\)/); // 옛 게임 심판 허용을 꺼 둔 사람에게 한 번 알림(Mac 과 같은 글)
+  assert.match(app, /toast\(t\('bots\.core\.othersMoved'\), 'info'\)/); // 옛 게임 심판 허용을 꺼 둔 사람에게 한 번 알림(Mac 과 같은 글)
   assert.match(src, /pairedSettings\(key, checked\.value, valuesRef\.current\)/); // 봇 설정과 옛 게임 심판 설정을 함께 맞춤
   assert.match(app, /shared: shared\.values, setShared: shared\.set, replaySetup, groupSel, setGroupSel/);
   // 어느 칩을 보는지는 이 폰에만, 채널 탭(예전 대화 탭 값을 이어 씀)·DM 탭 따로

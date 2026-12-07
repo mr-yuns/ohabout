@@ -12,7 +12,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import { createI18n } from '../../core/i18n/index.mjs';
 import { openProfile } from '../lib/profileCard.js';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
-import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
+import { flowStartText } from '../../core/flowStart.mjs';
 import { roomWord, unnamed } from '../../core/roomTerms.mjs';
 import { pairedSettings } from '../../core/settingsSync.mjs';
 import { USAGE_WARN_RANGE, usageWarnAt } from '../../electron/usage.mjs';
@@ -615,7 +615,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   useEffect(() => { void load(); }, [load]);
   const saveAlias = async () => {
     const next = cleanAlias(alias);
-    const problem = aliasProblem(next);
+    const problem = aliasProblem(next, t);
     if (problem) { setAliasError(problem); return; }
     if (next === (bot?.alias || '')) return;
     setSaving(true);
@@ -640,7 +640,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   // 봇끼리 서로 부르기의 기본값(기본 켜짐): 새 채널의 처음 값이에요. 이미 있는 채널은 채널 정보에서 따로 정해요.
   const chainOn = prefs.bot?.chain !== false;
   const setChain = (v) => onPrefs({ bot: { others: others ? 'members' : 'off', chain: v } });
-  const defaultName = bot?.defaultName || defaultBotName(user?.name);
+  const defaultName = bot?.defaultName || defaultBotName(user?.name, t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   // 봇 기본 플랫폼(3.5): 이 Mac 에서 연결한 대화용 에이전트 가운데서 골라요. 바꾸면 고정하지 않은 대화도 따라 바뀌어요.
@@ -732,7 +732,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
                   {(people.length > 0 || rooms.length > 0) && (
                     <div className="set-usage">
                       <div><h6>{t('settings.bot.callers')}</h6><UsageBars items={people.map((p) => ({ key: p.userId, name: p.name || t('settings.bot.unknown'), n: range === 7 ? p.n7 : p.n30 }))} /></div>
-                      <div><h6>{t('settings.bot.channels')}</h6><UsageBars items={rooms.map((r) => ({ key: r.roomId, name: r.title == null ? t('settings.bot.leftRoom', { room: roomWord(r), dm: !!r.dm }) : r.dm ? t('settings.bot.dm') : r.title, n: range === 7 ? r.n7 : r.n30 }))} /></div>
+                      <div><h6>{t('settings.bot.channels')}</h6><UsageBars items={rooms.map((r) => ({ key: r.roomId, name: r.title == null ? t('settings.bot.leftRoom', { room: roomWord(r, '', t), dm: !!r.dm }) : r.dm ? t('settings.bot.dm') : r.title, n: range === 7 ? r.n7 : r.n30 }))} /></div>
                     </div>
                   )}
                 </>
@@ -752,7 +752,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
                     {memRooms.map((r) => (
                       <div key={r.roomId} className="set-row bot-memory-room">
                         <button type="button" className="set-row-btn" aria-expanded={memOpen === r.roomId} onClick={() => setMemOpen(memOpen === r.roomId ? 0 : r.roomId)}>
-                          <Icon.Chevron size={14} open={memOpen === r.roomId} /><span className="grow">{r.title || unnamed(r.dm)}</span><span className="hint">{whenText(r.updatedAt)}</span>
+                          <Icon.Chevron size={14} open={memOpen === r.roomId} /><span className="grow">{r.title || unnamed(r.dm, t)}</span><span className="hint">{whenText(r.updatedAt)}</span>
                         </button>
                         {memOpen === r.roomId && <BotMemoryEditor roomId={r.roomId} room={r.dm} onToast={onToast} />}
                       </div>
@@ -836,7 +836,7 @@ function AiRules({ prefs, onPrefs }) {
       <h3>{t('settings.rules.tasks')}</h3>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title={t('settings.rules.review')} desc={FLOW_START_TEXT.reviewShareHelp} />
+          <SetTitle title={t('settings.rules.review')} desc={flowStartText(t).reviewShareHelp} />
           <Toggle checked={!!prefs.reviewBeforeShare} onChange={(v) => onPrefs({ reviewBeforeShare: v })} label={t('settings.rules.reviewLabel')} />
         </div>
         <div className="set-row">
@@ -1077,7 +1077,7 @@ function LookPreview({ compact, link, size, name }) {
         <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.peer')} tone={1} photo={null} size="sm" /><div><b>{t('settings.look.peer')}</b><span className="m">{t('settings.look.time')}</span><p>{tSlots(t, 'settings.look.ask', { name: <span className="set-pv-at">@{name}</span> })}</p>
           {link ? <div className="set-pv-link"><i /><div><b>{t('settings.look.checklist')}</b><small>wiki.example.com</small></div></div> : <p><span className="set-pv-url">wiki.example.com/deploy</span></p>}</div></div>
         <div className="set-pv-msg me"><div><p className="set-pv-bub">{t('settings.look.reply')}</p></div></div>
-        <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.bot')} ai size="sm" /><div><b>{defaultBotName(name)}</b><span className="m">Claude Code</span><p>{t('settings.look.botReply')}</p><span className="set-pv-btn">{t('settings.look.viewChecklist')}</span></div></div>
+        <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.bot')} ai size="sm" /><div><b>{defaultBotName(name, t)}</b><span className="m">Claude Code</span><p>{t('settings.look.botReply')}</p><span className="set-pv-btn">{t('settings.look.viewChecklist')}</span></div></div>
       </div>
     </div>
   );

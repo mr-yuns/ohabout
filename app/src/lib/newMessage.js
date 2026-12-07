@@ -9,7 +9,7 @@ export { shouldTellMain } from '../../electron/notifyRules.mjs';
 /** 앱이 앞에 있을 때 안에서 띄우는 알림 줄의 글(macOS 는 앞에 있는 앱의 Dock 을 튀기지 않습니다). */
 export function newMessageToast(info) {
   // 이 기기가 푼 내용이 있으면 보낸이와 내용을 보여요(“○○ 님이 새 메시지를 보냈어요” 대신). 없으면 아래 문장.
-  const alert = messageAlert({ kind: 'chat', ...info });
+  const alert = messageAlert({ kind: 'chat', ...info }, t);
   if (alert) return notificationToast(alert.title, { ...info, roomTitle: alertPlace(info) });
   // 키워드 알림이면 어느 키워드가 든 글인지 보입니다(메인의 macOS 알림 제목과 같은 글).
   const head = info.keyword

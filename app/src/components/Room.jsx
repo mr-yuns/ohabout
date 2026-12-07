@@ -35,7 +35,7 @@ import { MembersMenu } from './Members.jsx';
 import { activeCount } from '../lib/members.js';
 import { directReplyBasis, questionStates } from '../lib/questionStates.js';
 import { activityPlainText } from '../../core/activityRequest.mjs';
-import { BOT_CHAIN_LIVE, BOT_CHAIN_STOP, authorLabelOf } from '../../core/botName.mjs';
+import { authorLabelOf } from '../../core/botName.mjs';
 import { activeChains } from '../../core/botChain.mjs';
 import { useRoomSvcBots } from '../lib/useServiceBots.js';
 import { infoTitle, roomKind, roomPlace, thisRoom } from '../../core/roomTerms.mjs';
@@ -128,8 +128,8 @@ function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onA
 export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onShowBookmarks, onPopout, onSearch, noticeFolded, onShowNotice, onToast, svcCount = 0 }) {
   const { t } = useT();
   const { room, members, me } = snap;
-  const thisRoomOf = thisRoom(room, '의'); // hangul-ok: josa arg of the core helper
-  const infoTitleOf = infoTitle(snap.room);
+  const thisRoomOf = thisRoom(room, '의', t); // hangul-ok: josa arg of the core helper
+  const infoTitleOf = infoTitle(snap.room, t);
   const [menu, setMenu] = useState(null);
   const [stageMenu, setStageMenu] = useState(null);
   const [people, setPeople] = useState(null); // 구성원 전체 목록을 붙일 곳(아바타 묶음, 좁을 때는 ⋯ 단추)
@@ -265,7 +265,7 @@ function headSub(room, members, online) {
 export function RoomSkeleton({ roomId, title, room = null, still = false }) {
   const { t } = useT();
   useLayoutEffect(() => { perfShown(roomId, 'skeleton'); }, [roomId]);
-  const skeletonPlace = roomPlace(room, title, '을/를'); // hangul-ok: josa arg of the core helper
+  const skeletonPlace = roomPlace(room, title, '을/를', t); // hangul-ok: josa arg of the core helper
   return (
     <main className="main room-skel" aria-busy="true" aria-label={t('chat.room.opening', { place: skeletonPlace, title: String(title || '').trim(), kind: roomKind(room) })}>
       {/* 불러온 뒤의 머리 줄과 같은 틀(얼굴 타일 30 · 제목/부제 · 도구 묶음 자리): 불러와도 제목·얼굴이 움직이지 않게 */}
@@ -732,9 +732,9 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     decisionOf: (requestId) => { for (const x of latest.current.byId.values()) if (x.kind === 'decision' && x.parentId === requestId && !x.deleted) return x; return null; },
     onThread: (...a) => latest.current.onThread(...a),
     // body: 한국어 그대로(답장 막대는 kind·previewFields 로 보는 사람 언어로 그림, Composer messageText)
-    onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId)), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() }),
+    onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() }),
     // [봇에게 묻기](docs/features.md "봇"): 그 메시지를 인용 답장으로 걸고 입력칸 앞에 "@내 봇"을 넣어요. 내 봇이 이 대화에 있을 때만.
-    ...(hasAi ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId)), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() } }) } : {}),
+    ...(hasAi ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() } }) } : {}),
     onReact: (...a) => latest.current.onReact(...a),
     onPin: (...a) => latest.current.onPin(...a),
     onJump: (id) => latest.current.jump(id),
@@ -793,14 +793,14 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     folder: needsFolder, 'ai-draft': !!(me && aiDot && !aiOn),
   }, dismissed);
   // 고르기 줄의 단추를 막는 까닭(없으면 빈 글자)
-  const aiBlock = !me ? '' : me.ai === 'none' ? t('chat.room.aiRests', { where: thisRoom(room, '에서는'), dm: !!room.dm }) // hangul-ok: josa arg of the core helper
+  const aiBlock = !me ? '' : me.ai === 'none' ? t('chat.room.aiRests', { where: thisRoom(room, '에서는', t), dm: !!room.dm }) // hangul-ok: josa arg of the core helper
     : room.archived ? t('chat.room.archivedNoWs')
     // 작업 공간에 묻기는 작업 공간 플랫폼의 준비로(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값)
     : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), 'ws')
     : local.folderState !== 'ok' ? t('chat.room.pickFolderFirst')
     : !(local.wsReady ?? local.ready) ? ((typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) ? t('chat.room.notReadyWs', { reason: typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady }) : t('chat.room.notReadyWsDefault')) : '';
-  const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는'), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
-  const goneWhere = thisRoom(room, '은/는'); // hangul-ok: josa arg of the core helper
+  const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는', t), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
+  const goneWhere = thisRoom(room, '은/는', t); // hangul-ok: josa arg of the core helper
   async function copyPicked() {
     try {
       await window.room.copyText(quotesText(quotes));
@@ -876,8 +876,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             </div>
           ))}
           {!snap.hasNewer && botChains.map((chain) => (
-            <div key={chain} className="live-line bot-chain" role="status"><i className="spin sm accent" aria-hidden="true" /><span className="grow">{BOT_CHAIN_LIVE}</span>
-              {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText={t('chat.room.stopping')} onClick={() => stopChain(chain)}>{BOT_CHAIN_STOP}</BusyButton>}
+            <div key={chain} className="live-line bot-chain" role="status"><i className="spin sm accent" aria-hidden="true" /><span className="grow">{t('bots.core.chainLive')}</span>
+              {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText={t('chat.room.stopping')} onClick={() => stopChain(chain)}>{t('bots.core.chainStop')}</BusyButton>}
             </div>
           ))}
           {typers.length > 0 && (

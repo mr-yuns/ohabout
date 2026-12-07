@@ -57,8 +57,8 @@ export function folderConfirmText(folder, risk = {}, room = null) {
   const name = String(folder || '').replace(/\/+$/, '').split('/').pop() || String(folder || '');
   const shortName = name.length > 40 ? `${name.slice(0, 38)}…` : name;
   const kind = roomKind(room);
-  const ask = t('desktop.dialog.folder.ask', { name: shortName, where: thisRoom(room, '의'), kind });
-  return { message: `${ask} ${risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.folder.out', { where: roomWord(room, '에'), kind })}` };
+  const ask = t('desktop.dialog.folder.ask', { name: shortName, where: thisRoom(room, '의', t), kind });
+  return { message: `${ask} ${risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.folder.out', { where: roomWord(room, '에', t), kind })}` };
 }
 
 /** 폴더를 고를 때 ipcGuard 의 folderRisk 가 돌려준 경고 까닭(한국어)을 지금 언어의 글로. 아는 두 가지가 아니면 일반 안내. */

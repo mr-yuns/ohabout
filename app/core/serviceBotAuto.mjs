@@ -3,10 +3,14 @@
 //   기억 정리(upkeep)     새 실행이 있던 날 밤 도구 없이 MEMORY.md 를 정돈해요(기본: 매일 03:00, 주인 시간대). SOUL.md 는 건드리지 않아요.
 // 둘 다 서버의 예약 트리거 틀(svc_bot_triggers, kind 'lookaround'·'upkeep', 봇마다 하나씩)을 써요. 이 파일은 화면 폼 ↔ 예약 값, 화면 글만 다뤄요.
 // 순수 함수만(Mac 화면·폰 화면·시험이 함께 써요). 시각 계산은 serviceBotSchedule.mjs 그대로예요(서버가 같은 사본으로 next_at 을 정함).
+import { koT } from './i18n/index.mjs';
 
 export const AUTO_KINDS = ['lookaround', 'upkeep'];
 export const isAutoKind = (kind) => AUTO_KINDS.includes(kind);
-export const AUTO_LABEL = { lookaround: '둘러보기', upkeep: '기억 정리' };
+// 화면 글은 사전(bots.auto·bots.hour·bots.upkeep)에 있고, 아래 글 함수는 마지막 자리에 보는 사람의 t 를 받아요(주지 않으면 한국어).
+export const autoLabel = (kind, t = koT) => t(`bots.auto.label.${kind}`);
+export const AUTO_LABEL = {};
+for (const id of AUTO_KINDS) Object.defineProperty(AUTO_LABEL, id, { enumerable: true, get: () => autoLabel(id) });
 
 export const LOOK_EVERY = [2, 3, 4, 6];
 export const LOOK_DEFAULT = { every: 4, from: 8, to: 20, days: 'weekdays' };
@@ -50,25 +54,22 @@ export function upkeepForm(schedule) {
   return { time: `${pad(Number(m[2]))}:${pad(Number(m[1]))}`, custom: false };
 }
 
-/** 시각 글 "오전 3:00"·"오후 8:00" */
-export function hourText(h, mi = 0) {
-  const ampm = h < 12 ? '오전' : '오후';
-  const hh = h % 12 === 0 ? 12 : h % 12;
-  return `${ampm} ${hh}:${pad(mi)}`;
+/** 시각 글: ko "오전 3:00", en "3:00 AM" */
+export function hourText(h, mi = 0, t = koT) {
+  return t(h < 12 ? 'bots.hour.am' : 'bots.hour.pm', { h: h % 12 === 0 ? 12 : h % 12, mm: pad(mi) });
 }
 
 /** 화면 한 줄: "평일 8~20시 · 4시간마다" · "매일 오전 3:00" */
-export function autoScheduleText(kind, schedule) {
+export function autoScheduleText(kind, schedule, t = koT) {
   if (kind === 'lookaround') {
     const f = lookAroundForm(schedule);
-    if (f.custom) return '정한 예약대로';
-    const range = f.from === f.to ? `${f.from}시` : `${f.from}~${f.to}시`;
-    return `${f.days === 'daily' ? '매일' : '평일'} ${range}${f.from === f.to ? '' : ` · ${f.every}시간마다`}`;
+    if (f.custom) return t('bots.auto.custom');
+    return t('bots.auto.look', { days: t(`bots.auto.days.${f.days === 'daily' ? 'daily' : 'weekdays'}`), from: f.from, to: f.to, every: f.every });
   }
   const f = upkeepForm(schedule);
-  if (f.custom) return '정한 예약대로';
+  if (f.custom) return t('bots.auto.custom');
   const [h, mi] = f.time.split(':').map(Number);
-  return `새 실행이 있던 날 밤 ${hourText(h, mi)}`;
+  return t('bots.auto.upkeep', { time: hourText(h, mi, t) });
 }
 
 /** 봇의 트리거 목록에서 스스로 하는 일 트리거 하나(없으면 null) */
@@ -110,7 +111,7 @@ export function suggestionAsk(s) {
   return { text: `${SUGGESTION_ASK_PREFIX}${s.title}\n${s.body}`.trim(), origin: 'look' };
 }
 
-const SUGGESTION_ASK_PREFIX = '둘러보기에서 남긴 제안대로 해 주세요.\n\n제안: ';
+const SUGGESTION_ASK_PREFIX = '둘러보기에서 남긴 제안대로 해 주세요.\n\n제안: '; // hangul-ok: 봇에게 가는 요청 글(AI 프롬프트, 기기를 떠나므로 한국어 유지, isSuggestionAsk 가 옛 기록도 이 글로 알아봄)
 
 /** 출처 필드가 생기기 전에 만들었던 요청과 대화 기록도 둘러보기 자료로 다뤄요. */
 export function isSuggestionAsk({ text, origin } = {}) {
@@ -118,12 +119,12 @@ export function isSuggestionAsk({ text, origin } = {}) {
 }
 
 /** 기억 정리 결과 한 줄: "겹친 줄 4개를 합쳤어요 · +2 −6" */
-export function upkeepLine(r) {
+export function upkeepLine(r, t = koT) {
   const u = r?.summary?.upkeep;
-  if (!u) return r?.state === 'failed' ? '정리하지 못했어요' : '';
-  if (u.skipped) return u.skipped === 'empty' ? '정리할 기억이 없었어요' : '바꿀 것이 없었어요';
+  if (!u) return r?.state === 'failed' ? t('bots.upkeep.failed') : '';
+  if (u.skipped) return u.skipped === 'empty' ? t('bots.upkeep.empty') : t('bots.upkeep.nothing');
   const counts = [u.added ? `+${u.added}` : '', u.removed ? `−${u.removed}` : ''].filter(Boolean).join(' ');
-  return [String(u.summary || '기억을 정리했어요'), counts].filter(Boolean).join(' · ');
+  return [String(u.summary || t('bots.upkeep.done')), counts].filter(Boolean).join(' · ');
 }
 
 /** 이 기억 정리 실행을 되돌릴 수 있는지(가장 최근에 바꾼 정리 하나만, 이미 되돌리지 않음) */

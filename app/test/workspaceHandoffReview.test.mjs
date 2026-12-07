@@ -353,8 +353,8 @@ test('F10: 이미 작업 공간으로 넘긴 옛 맡긴 일은 [작업 공간에
     assert.equal(m.runs().length, 0);
   } finally { m.done(); }
   const card = readFileSync(new URL('../src/components/AiTaskCard.jsx', import.meta.url), 'utf8');
-  assert.match(card, /\{!e\.carried && <BusyButton[^\n]*HANDOFF_TEXT\.carryButton/);
-  assert.match(card, /e\.carried && <Chip tone="ok">\{HANDOFF_TEXT\.carriedChip\}/);
+  assert.match(card, /\{!e\.carried && <BusyButton[^\n]*handoffText\(t\)\.carryButton/);
+  assert.match(card, /e\.carried && <Chip tone="ok">\{handoffText\(t\)\.carriedChip\}/);
 });
 
 // ── 3b 2차 검토(G5~G7) ─────────────────────────────────────────────

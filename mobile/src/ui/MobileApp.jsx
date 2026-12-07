@@ -21,10 +21,11 @@ import { ApprovalContext, ApprovalPill, ApprovalSheet, useApprovals } from './Ap
 import { stripApprovals } from './aiState.js';
 import { useConnNotice } from './connNotice.js';
 import { useSharedSettings } from './sharedSettings.js';
-import { BOT_OTHERS_MOVED, alertPlace, messageAlert } from '@core/botName.mjs';
+import { alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
 import { useTheme } from './theme.js';
 import { I18nProvider, useT } from '@app/lib/i18n.jsx';
+import { t as tNow } from '@core/i18n/index.mjs';
 import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
@@ -107,7 +108,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const spaceSelRef = useRef(spaceSelId);
   spaceSelRef.current = spaceSelId;
   const setSpace = useCallback((id) => { setSpaceSelId(id); writeSpaceSel(room.prefs, user?.id, id); }, [room, user?.id]);
-  const botMovedNotice = useCallback(() => toast(BOT_OTHERS_MOVED, 'info'), [toast]);
+  const botMovedNotice = useCallback(() => toast(t('bots.core.othersMoved'), 'info'), [toast]);
   const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id, onNotice: botMovedNotice });
   // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
   const setupKey = user?.id ? `setupPhone.${user.id}` : '';
@@ -296,7 +297,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const top = stackRef.current.at(-1);
       if (m.roomId && top?.params?.roomId === Number(m.roomId)) return;
       // 메시지 알림은 이 폰이 푼 내용이 있으면 보낸이와 그 내용을, 없으면 예전 문장을 보여요(core/botName.mjs messageAlert).
-      const alert = messageAlert(m);
+      const alert = messageAlert(m, tNow);
       if (notifyText(m) && !m.muted) toast(alert ? notificationToast(alert.title, { ...m, roomTitle: alertPlace(m) }) : notificationToast(notifyText(m), m), 'info');
     };
     // 열쇠를 새로 받으면 목록과 내 차례(질문·판정 제목)를 다시 풀어 옵니다.
