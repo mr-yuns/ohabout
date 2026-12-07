@@ -209,11 +209,11 @@ function ProjectPicker({ connId, chosen, onChange, exclude = [] }) {
   useEffect(() => {
     if (!connId) return undefined;
     let live = true;
-    const t = setTimeout(() => {
+    const tm = setTimeout(() => {
       window.room.api('GET', `/api/svc-connect/gitlab/${connId}/projects${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`)
         .then((r) => { if (live) { setList(r.projects || []); setError(''); } }, (e) => { if (live) { setList([]); setError(e.message); } });
     }, 250);
-    return () => { live = false; clearTimeout(t); };
+    return () => { live = false; clearTimeout(tm); };
   }, [connId, q]);
   const shown = (list || []).filter((p) => !exclude.includes(p.path));
   return (
