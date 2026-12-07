@@ -8,11 +8,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Busy, Icon, errorText } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { HANDOFF_ROOM_TEXT, HANDOFF_TEXT, handoffCard, handoffErrorText, handoffRowView, shareText } from '@core/botHandoff.mjs';
-import { WS_TEXT, openButtons } from '@core/workspaceText.mjs';
+import { openButtons, wsText } from '@core/workspaceText.mjs';
 import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
 
 // place: 카드가 있는 방의 종류('dm'·'channel', 모르면 null): 제목·안내의 "이 채널"/"이 다이렉트 메시지"(core/roomTerms.mjs)
 export default function HandoffCard({ m, room, roomId, place = null, people, meId, canPost = true, toast, onJump }) {
+  const { t } = useT();
   const [choose, setChoose] = useState(false);
   const pick = useFolderPick(room?.remote, place);
   const picked = useRef(undefined); // 고른 폴더: Mac 이 옛 대화 고르기(ws_choose)로 멈춰도 같은 폴더로 이어 보내요(Mac 은 폴더 없음 자리에서만 연결, G5)
@@ -26,14 +27,14 @@ export default function HandoffCard({ m, room, roomId, place = null, people, meI
     toast?.(handoffErrorText(e) || errorText(e), 'bad');
   };
   const accept = async (carry = null, folder = picked.current) => {
-    if (!room?.remote?.ws?.handoff) throw Object.assign(new Error(WS_TEXT.phoneOpenMac), { code: 'no_mac' });
+    if (!room?.remote?.ws?.handoff) throw Object.assign(new Error(wsText(t).phoneOpenMac), { code: 'no_mac' });
     let r;
     try { r = await room.remote.ws.handoff(roomId, m.id, { carry, folder }); } catch (e) {
       if (e?.code !== 'no_folder' || folder !== undefined) throw e;
       // 작업 공간에 폴더가 없음: 폴더를 고르고(취소하면 아무것도 바뀌지 않음) 같은 [넘기기]를 다시 해요
       const p = await pick.ask();
       if (!p) { toast?.(HANDOFF_TEXT.cancelled); return; }
-      if (p.none) { toast?.(pickNoneText(p, HANDOFF_TEXT.phoneFolder), 'bad'); return; } // 고를 폴더가 없을 때만 Mac 에서 고르라는 안내
+      if (p.none) { toast?.(pickNoneText(p, HANDOFF_TEXT.phoneFolder, t), 'bad'); return; } // 고를 폴더가 없을 때만 Mac 에서 고르라는 안내
       picked.current = p.folder;
       return accept(carry, p.folder);
     }
@@ -52,9 +53,9 @@ export default function HandoffCard({ m, room, roomId, place = null, people, meI
       <div className="handoff-foot">
         {choose ? (
           <>
-            <p className="hint">{WS_TEXT.carryHelp}</p>
+            <p className="hint">{wsText(t).carryHelp}</p>
             <div className="handoff-actions">
-              {openButtons({ carry: true }).map((b) => <Busy key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} onError={fail} onClick={() => accept(b.carry)}>{b.label}</Busy>)}
+              {openButtons({ carry: true }, t).map((b) => <Busy key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} onError={fail} onClick={() => accept(b.carry)}>{b.label}</Busy>)}
               <button type="button" className="btn sm text" onClick={() => setChoose(false)}>{HANDOFF_TEXT.postCancel}</button>
             </div>
           </>

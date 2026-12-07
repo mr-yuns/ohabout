@@ -89,8 +89,8 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   for (const t of ['기본 플랫폼', '기본 작업 폴더']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
   for (const t of ['알림', 'Dock 숫자', 'Dock 아이콘 흔들기', '받은 질문 자동 조사', '링크 미리보기']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
   // "공유하기 전에 내가 확인" 도움말은 흐름 결과가 늘 확인을 거치는 사실과 맞게, core/flowStart.mjs 의 글과 같음(3a-2 2차). 폰과 같은 상수를 그대로 써요.
-  assert.ok(src.includes('<SetTitle title="공유하기 전에 내가 확인" desc={FLOW_START_TEXT.reviewShareHelp} />'));
-  assert.match(src, /import \{ FLOW_START_TEXT \} from '\.\.\/\.\.\/core\/flowStart\.mjs';/);
+  assert.ok(src.includes('<SetTitle title="공유하기 전에 내가 확인" desc={flowStartText(t).reviewShareHelp} />'));
+  assert.match(src, /import \{ flowStartText \} from '\.\.\/\.\.\/core\/flowStart\.mjs';/);
   assert.match(FLOW_START_TEXT.reviewShareHelp, /^켜면 봇과 작업 공간의 답이 채널이나 다이렉트 메시지에 올라가기 전에/);
   // 알림 받는 시간은 승인 요청만 그대로 알리는 것, 키워드 알림은 알림을 끈 채널에도 알리는 것이 이름만으로 드러나지 않습니다.
   assert.match(src, /<SetTitle title="알림 받는 시간" desc="[^"]+" help="[^"]*승인 요청은 [^"]*그대로 알려요\." \/>/);

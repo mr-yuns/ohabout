@@ -572,7 +572,7 @@ async function askApproval(req) {
     // "다시 묻지 않기"(엔진이 준 규칙 제안, ai/permissionRules.mjs): 보일 글과 고를 수 있는 저장 위치만 화면에 넘깁니다. 질문 조사·폴더 밖 읽기에는 없음.
     ...(req.rule && !req.noRemember && !req.outside && typeof req.onRule === 'function' ? { rule: { label: stripBidi(req.rule.label).slice(0, 300), raw: stripBidi(req.rule.raw || '').slice(0, 500), dests: (req.rule.dests || []).filter((d) => Object.hasOwn(DEST_LABEL, d)), dest: Object.hasOwn(DEST_LABEL, req.rule.dest) ? req.rule.dest : '' } } : {}),
   };
-  const botTitle = item.kind === 'botRead' ? t('desktop.notify.botReadTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'botRun' ? t('desktop.notify.botRunTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign)
+  const botTitle = item.kind === 'botRead' ? t('desktop.notify.botReadTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'botRun' ? t('desktop.notify.botRunTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign, t)
     : item.svcBot ? t('desktop.notify.svcAskTitle', { bot: item.svcBot.botName || t('desktop.notify.svcFallback') }) : '';
   const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, req.ai, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), `${item.roomTitle} · ${item.tool}`);
   try { req.onSettled?.(how); } catch {}

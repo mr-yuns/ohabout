@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Icon, Menu, Tip } from '../ui.jsx';
 import { AiRows, Head } from './AiSetup.jsx';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
-import { WS_TEXT } from '../../core/workspaceText.mjs';
+import { wsText } from '../../core/workspaceText.mjs';
 import { SWITCH_TEXT } from '../../core/workspaceSwitch.mjs';
 import { useT } from '../lib/i18n.jsx';
 
@@ -40,7 +40,7 @@ export function PlatformChip({ ws, roomId, busy, onChanged, onToast }) {
   return (
     <>
       <Tip text={`${name}\n${SWITCH_TEXT.pickHelp}`}>{(id) => (
-        <button type="button" className="ws-chip ws-chip-platform ws-chip-pick" aria-haspopup="menu" aria-expanded={!!menu} aria-label={`${WS_TEXT.platformChip} ${name}`} aria-describedby={id}
+        <button type="button" className="ws-chip ws-chip-platform ws-chip-pick" aria-haspopup="menu" aria-expanded={!!menu} aria-label={`${wsText(t).platformChip} ${name}`} aria-describedby={id}
           onClick={(e) => { setMenu(e.currentTarget); runCheck(false); }}>
           <span className="ws-chip-text">{name}</span><Icon.Down size={10} />
         </button>

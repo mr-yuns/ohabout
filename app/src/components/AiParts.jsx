@@ -12,11 +12,11 @@ import { externalLinkProps, splitUrlTail } from '../lib/externalLink.js';
 import { aiImageSource, thumbOf } from '../lib/fileSource.js';
 import { sentenceLines } from '../lib/lines.js';
 import { approvalContext } from '../lib/flow.js';
-import { FLOW_START_TEXT, foreignNotes } from '../../core/flowStart.mjs';
+import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { HANDOFF_TEXT } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { APPROVAL_STATE, FOREIGN_CHOICES, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolName } from '../dialogs/ApprovalDialog.jsx';
 
@@ -364,12 +364,12 @@ function ApprovalCard({ p, req, onToast }) {
     return (
       <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={title}>
         <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b></div>
-        <p className="ai-approval-sum">{req.flow?.handoff ? HANDOFF_TEXT.gateLabel : FLOW_START_TEXT.foreignTask} · 「{req.flow?.title || req.detail || ''}」</p>
-        {foreignNotes(req.flow?.askMode, req.flow?.foreign).map((line) => <p key={line} className="approval-reason">{sentenceLines(line)}</p>)}
+        <p className="ai-approval-sum">{req.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(t).foreignTask} · 「{req.flow?.title || req.detail || ''}」</p>
+        {foreignNotes(req.flow?.askMode, req.flow?.foreign, t).map((line) => <p key={line} className="approval-reason">{sentenceLines(line)}</p>)}
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
         <div className="ai-approval-foot">
           <span className="grow" />
-          {FOREIGN_CHOICES.map((c) => <button key={c.answer} type="button" className={`btn sm${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} disabled={busy} onClick={() => answer(c.answer === 'run' ? 'once' : c.answer)}>{c.label}</button>)}
+          {foreignChoices(t).map((c) => <button key={c.answer} type="button" className={`btn sm${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} disabled={busy} onClick={() => answer(c.answer === 'run' ? 'once' : c.answer)}>{c.label}</button>)}
         </div>
       </div>
     );

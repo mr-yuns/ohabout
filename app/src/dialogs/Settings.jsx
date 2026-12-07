@@ -12,7 +12,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import { createI18n } from '../../core/i18n/index.mjs';
 import { openProfile } from '../lib/profileCard.js';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
-import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
+import { flowStartText } from '../../core/flowStart.mjs';
 import { roomWord, unnamed } from '../../core/roomTerms.mjs';
 import { pairedSettings } from '../../core/settingsSync.mjs';
 import { USAGE_WARN_RANGE, usageWarnAt } from '../../electron/usage.mjs';
@@ -836,7 +836,7 @@ function AiRules({ prefs, onPrefs }) {
       <h3>{t('settings.rules.tasks')}</h3>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title={t('settings.rules.review')} desc={FLOW_START_TEXT.reviewShareHelp} />
+          <SetTitle title={t('settings.rules.review')} desc={flowStartText(t).reviewShareHelp} />
           <Toggle checked={!!prefs.reviewBeforeShare} onChange={(v) => onPrefs({ reviewBeforeShare: v })} label={t('settings.rules.reviewLabel')} />
         </div>
         <div className="set-row">

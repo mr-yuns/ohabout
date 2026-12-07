@@ -4,9 +4,10 @@
 // 개인 파일이 많은 폴더(Mac 이 알려 준 위험 수준 warn, 3b 검토 G1)는 "Mac에서 연결해 주세요"로 고를 수 없게 보이고 Mac 도 다시 거절해요.
 // 고른 뒤는 Mac 의 3a-1 규칙 그대로예요(git 저장소면 worktree, 옛 대화 이어 가기 고르기 등). 고를 폴더가 없거나 옛 Mac 이면 Mac 에서 고르라는 안내만 보여요.
 import React, { useCallback, useRef, useState } from 'react';
+import { useT } from '@app/lib/i18n.jsx';
 import { Busy, Sheet } from './parts.jsx';
 import { folderOptions } from './aiState.js';
-import { WS_ROOM_TEXT, WS_TEXT } from '@core/workspaceText.mjs';
+import { wsRoomText, wsText } from '@core/workspaceText.mjs';
 
 /**
  * const pick = useFolderPick(remote, place); … const r = await pick.ask(); → { folder } | { none: 'old'|'empty' } | null(취소)
@@ -15,6 +16,7 @@ import { WS_ROOM_TEXT, WS_TEXT } from '@core/workspaceText.mjs';
  * pick.sheet 를 화면에 함께 두세요.
  */
 export function useFolderPick(remote, place = null) {
+  const { t } = useT();
   const [state, setState] = useState(null); // { opts, value }
   const done = useRef(null);
   const finish = (r) => { const fn = done.current; done.current = null; setState(null); fn?.(r); };
@@ -27,19 +29,19 @@ export function useFolderPick(remote, place = null) {
     return new Promise((resolve) => { done.current = resolve; setState({ opts, value: first.value }); });
   }, [remote]);
   const sheet = (
-    <Sheet open={!!state} onClose={() => finish(null)} title={WS_TEXT.pickSheetTitle}>
+    <Sheet open={!!state} onClose={() => finish(null)} title={wsText(t).pickSheetTitle}>
       {state ? (
         <>
-          <label className="task-field"><span>{WS_TEXT.pickField}</span>
-            <select value={state.value} onChange={(e) => setState({ ...state, value: e.target.value })} aria-label={WS_TEXT.pickField}>
-              {state.opts.map((o) => <option key={o.value} value={o.value} disabled={o.level !== 'ok'}>{o.level === 'ok' ? o.label : `${o.label} · ${WS_TEXT.pickMacOnly}`}</option>)}
+          <label className="task-field"><span>{wsText(t).pickField}</span>
+            <select value={state.value} onChange={(e) => setState({ ...state, value: e.target.value })} aria-label={wsText(t).pickField}>
+              {state.opts.map((o) => <option key={o.value} value={o.value} disabled={o.level !== 'ok'}>{o.level === 'ok' ? o.label : `${o.label} · ${wsText(t).pickMacOnly}`}</option>)}
             </select>
           </label>
-          <p className="sheet-note">{WS_ROOM_TEXT.pickSheetHelp(place)}</p>
-          {state.opts.some((o) => o.level !== 'ok') ? <p className="sheet-note">{WS_TEXT.pickMacOnlyWhy}</p> : null}
+          <p className="sheet-note">{wsRoomText(t).pickSheetHelp(place)}</p>
+          {state.opts.some((o) => o.level !== 'ok') ? <p className="sheet-note">{wsText(t).pickMacOnlyWhy}</p> : null}
           <div className="folder-pick-actions">
-            <button type="button" className="btn" onClick={() => finish(null)}>{WS_TEXT.pickSheetCancel}</button>
-            <Busy className="btn primary" disabled={state.opts.find((o) => o.value === state.value)?.level !== 'ok'} onClick={() => finish({ folder: state.value })}>{WS_TEXT.pickSheetGo}</Busy>
+            <button type="button" className="btn" onClick={() => finish(null)}>{wsText(t).pickSheetCancel}</button>
+            <Busy className="btn primary" disabled={state.opts.find((o) => o.value === state.value)?.level !== 'ok'} onClick={() => finish({ folder: state.value })}>{wsText(t).pickSheetGo}</Busy>
           </div>
         </>
       ) : null}
@@ -49,4 +51,4 @@ export function useFolderPick(remote, place = null) {
 }
 
 /** 고를 수 없을 때의 안내: 옛 Mac 이면 업데이트 안내, 고를 폴더가 없으면 empty(넘기기 카드는 HANDOFF_TEXT.phoneFolder). */
-export const pickNoneText = (r, empty = WS_TEXT.pickNone) => (r?.none === 'old' ? WS_TEXT.pickOldMac : empty);
+export const pickNoneText = (r, empty, t) => (r?.none === 'old' ? wsText(t).pickOldMac : empty ?? wsText(t).pickNone);

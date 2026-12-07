@@ -136,7 +136,7 @@ import { useListMotion } from './lib/listMotion.js';
 import { useSlideThumb } from './lib/slideThumb.js';
 import { useConnNotice } from './lib/connNotice.js';
 import { openFlowResult } from './components/FlowStartRow.jsx'; // 진행 줄 [확인하기]: 확인할 것의 카드로
-import { FLOW_START_TEXT } from '../core/flowStart.mjs';
+import { flowStartText } from '../core/flowStart.mjs';
 import { activityPlainText } from '../core/activityRequest.mjs';
 import useServiceBots from './lib/useServiceBots.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
@@ -3839,7 +3839,7 @@ export default function App() {
               if (!aiNeedBlock('task', snap, local)) return go();
               withAi('task', go);
             }
-            else if (kind === 'review') { showRight('flow', true); requestAnimationFrame(() => openFlowResult(cta.resultId, { onMissing: () => notify(FLOW_START_TEXT.checkInFlow) })); } // 확인할 것의 카드로
+            else if (kind === 'review') { showRight('flow', true); requestAnimationFrame(() => openFlowResult(cta.resultId, { onMissing: () => notify(flowStartText(tNow).checkInFlow) })); } // 확인할 것의 카드로
             else if (kind === 'auto') showRight('stages'); // 내 AI 참여: 진행 단계 맨 아래의 스위치로 정합니다
             else openOverlay(kind === 'guide' ? 'roomSettings' : 'join');
           }}

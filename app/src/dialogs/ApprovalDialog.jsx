@@ -4,8 +4,8 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import { BusyButton, Icon, Modal, Select } from '../ui.jsx';
 import { aiLabelOf, agentLabel } from '../lib/format.js';
-import { approvalQuestion, approvalRoomName, botCardText, isBotCard, isFlowCard, FOREIGN_CHOICES } from '../lib/aiParts.js';
-import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel, foreignTitleOf } from '../../core/flowStart.mjs';
+import { approvalQuestion, approvalRoomName, botCardText, isBotCard, isFlowCard, foreignChoices } from '../lib/aiParts.js';
+import { flowStartText, foreignNotes, foreignRoomLabel, foreignTitleOf } from '../../core/flowStart.mjs';
 import { roomKind, roomPlace, roomWord, thisRoom } from '../../core/roomTerms.mjs';
 import { HANDOFF_TEXT } from '../../core/botHandoff.mjs';
 import { approvalAnswer } from '../lib/confirmQueue.js';
@@ -57,7 +57,7 @@ const FILE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
 // 허용할 내용은 메인 프로세스가 전문을 만들어 줍니다. 여기서는 줄이거나 고르지 않고 그대로 보여 줍니다.
 export function describeApproval(req) {
-  if (isFlowCard(req)) return { title: foreignTitleOf(req.flow?.foreign), detail: req.flow?.title || req.detail || '', label: req.flow?.handoff ? HANDOFF_TEXT.gateLabel : FLOW_START_TEXT.foreignTask };
+  if (isFlowCard(req)) return { title: foreignTitleOf(req.flow?.foreign, tNow), detail: req.flow?.title || req.detail || '', label: req.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(tNow).foreignTask };
   if (req.kind === 'mentionReply') return { title: tNow('chat.approval.shareReply', { where: roomWord(req.dm, '에', tNow), kind: roomKind(req.dm) }), detail: req.detail, label: tNow('chat.approval.replyToShare') }; // hangul-ok: josa arg of the core helper
   if (isBotCard(req)) { const card = botCardText(req); return { title: card.title, detail: req.detail || '', label: card.label }; }
   const isCommand = req.kind === 'command' || req.tool === 'Bash';
@@ -107,7 +107,7 @@ function BotApproval({ req, more, onAnswer, onDismiss }) {
       <div className="modal-body">
         <dl className="approval-facts">
           <div><dt>{t('chat.approval.caller')}</dt><dd>{req.bot?.caller || t('composer.member')}</dd></div>
-          <div><dt>{foreignRoomLabel(req.dm)}</dt><dd>{approvalRoomName(req)}</dd></div>
+          <div><dt>{foreignRoomLabel(req.dm, t)}</dt><dd>{approvalRoomName(req)}</dd></div>
           <div><dt>{t('chat.approval.platform')}</dt><dd>{aiLabelOf(req.bot?.platform || req.ai) || t('chat.msg.bot')}</dd></div>
           {req.bot?.why && <div><dt>{t('chat.approval.why')}</dt><dd>{req.bot.why}</dd></div>}
         </dl>
@@ -133,26 +133,26 @@ function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
   const close = onDismiss || (() => onAnswer('deny'));
   const value = (a) => (a === 'run' ? 'once' : a);
   return (
-    <Modal bare title={foreignTitleOf(req.flow?.foreign)} size="md" onClose={close}>
+    <Modal bare title={foreignTitleOf(req.flow?.foreign, t)} size="md" onClose={close}>
       <div className="modal-head" tabIndex={-1} data-autofocus>
         <span className="head-icon warn"><Icon.Shield size={16} /></span>
         <div className="modal-titles">
-          <h1>{sentenceLines(foreignTitleOf(req.flow?.foreign))}</h1>
+          <h1>{sentenceLines(foreignTitleOf(req.flow?.foreign, t))}</h1>
           <p>{t('chat.approval.myWs', { place: wsPlace, name: approvalRoomName(req) || '', kind: roomKind(req.dm) })}{more > 0 ? t('chat.approval.moreWaiting', { n: more }) : ''}</p>
         </div>
         <button type="button" className="icon-btn modal-x" aria-label={t('common.close')} title={t('common.close')} tabIndex={-1} onClick={close}><Icon.Close size={16} /></button>
       </div>
       <div className="modal-body">
         <dl className="approval-facts">
-          <div><dt>{req.flow?.handoff ? HANDOFF_TEXT.gateLabel : FLOW_START_TEXT.foreignTask}</dt><dd>{req.flow?.title || req.detail || ''}</dd></div>
-          <div><dt>{foreignRoomLabel(req.dm)}</dt><dd>{approvalRoomName(req)}</dd></div>
-          <div><dt>{FLOW_START_TEXT.foreignPlatform}</dt><dd>{aiLabelOf(req.flow?.platform || req.ai) || t('chat.approval.workArea')}</dd></div>
+          <div><dt>{req.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(t).foreignTask}</dt><dd>{req.flow?.title || req.detail || ''}</dd></div>
+          <div><dt>{foreignRoomLabel(req.dm, t)}</dt><dd>{approvalRoomName(req)}</dd></div>
+          <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(req.flow?.platform || req.ai) || t('chat.approval.workArea')}</dd></div>
         </dl>
-        {foreignNotes(req.flow?.askMode, req.flow?.foreign).map((line) => <p key={line} className="approval-note"><Icon.Info size={14} />{sentenceLines(line)}</p>)}
+        {foreignNotes(req.flow?.askMode, req.flow?.foreign, t).map((line) => <p key={line} className="approval-note"><Icon.Info size={14} />{sentenceLines(line)}</p>)}
       </div>
       <div className="modal-foot">
         <span className="grow" />
-        {FOREIGN_CHOICES.map((c) => <BusyButton key={c.answer} className={`btn${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(value(c.answer))}>{c.label}</BusyButton>)}
+        {foreignChoices(t).map((c) => <BusyButton key={c.answer} className={`btn${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(value(c.answer))}>{c.label}</BusyButton>)}
       </div>
     </Modal>
   );

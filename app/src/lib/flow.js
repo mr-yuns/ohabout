@@ -3,7 +3,7 @@ import { supportsAgentWork } from './format.js';
 // 화면(components/FlowBar.jsx, FlowPanel.jsx)은 여기서 만든 값을 그리기만 합니다.
 import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, roleText, roomStages, stageAssignees, stageClaims, stageClosing, stageMode, stageNumber, stageResponders, stageRoles, taskCreator } from './stages.js';
 import { plainPreview } from '../../electron/plainText.mjs';
-import { FLOW_START_TEXT, blocksStart } from '../../core/flowStart.mjs';
+import { blocksStart, flowStartText } from '../../core/flowStart.mjs';
 import { josa } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
@@ -272,8 +272,8 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
     // 막는 것만 [시작]을 [확인하기]로 바꾸고(그 할 일의 것이거나 같은 단계의 것, 할 일 줄·시작 줄과 같은 기준), 막지 않는 확인할 것은 보조 단추(cta2)로 둬요(3a-2 3차)
     const results = flow?.results || [];
     const block = results.find((r) => blocksStart(r, stuck.id, stuck.stageId));
-    const review = (r) => ({ kind: 'review', label: FLOW_START_TEXT.checkButton, resultId: r.id, taskId: r.taskId });
-    cta = block ? review(block) : { kind: 'start', label: FLOW_START_TEXT.startButton, taskId: stuck.id };
+    const review = (r) => ({ kind: 'review', label: flowStartText(t).checkButton, resultId: r.id, taskId: r.taskId });
+    cta = block ? review(block) : { kind: 'start', label: flowStartText(t).startButton, taskId: stuck.id };
     if (!block && results.length) cta2 = review(results[0]);
   } else if (active) {
     // 실제로 도는 상태(구성원 줄의 흐름 상태)일 때만 "…하는 중"으로 보입니다.
@@ -281,7 +281,7 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
     if (active.flow === 'planning') text = t(mode === 'judged' ? 'flow.line.botJudging' : 'flow.line.botOrganizing', who(active));
     else if (active.flow === 'plan_review') text = givenPending(list, active.userId) ? (active.me ? t('flow.line.checkSplitMe') : t('flow.line.checkSplitOther', { name: active.name })) : t('flow.line.botWaitReview', who(active));
     else if (active.flow === 'working') { const title = oneLine(titleOf(tasks, active.flowTaskId)); text = `${title ? t('flow.line.workingOn', { ...who(active), title }) : t('flow.line.working', who(active))}${elapsedNote(active.flowAt, now)}`; }
-    else if (active.flow === 'start_wait') text = active.me ? FLOW_START_TEXT.waitingMine : FLOW_START_TEXT.waitingOther(active.name);
+    else if (active.flow === 'start_wait') text = active.me ? flowStartText(t).waitingMine : flowStartText(t).waitingOther(active.name);
     else text = t('flow.line.resultWait', who(active));
   } else if (waiting.length) {
     tone = 'wait';
@@ -499,7 +499,7 @@ export function approvalContext(req) {
 /** 내 할 일에서 누를 수 있는 상태 바꾸기 단추: [{ to, label, hint }] (AI로 시작·멈추기는 따로 다룸). */
 export function statusMoves(task) {
   switch (task?.status) {
-    // 손으로 상태만 바꾸는 단추라 작업 공간에서 돌리는 [시작](FLOW_START_TEXT.startButton)과 이름을 겹치지 않게 해요(3a-2 검토)
+    // 손으로 상태만 바꾸는 단추라 작업 공간에서 돌리는 [시작](flowStartText(t).startButton)과 이름을 겹치지 않게 해요(3a-2 검토)
     case 'todo': return [{ to: 'doing', label: t('flow.move.doing') }, { to: 'done', label: t('flow.move.done') }, { to: 'dropped', label: t('flow.move.dropped') }];
     case 'doing': return [{ to: 'done', label: t('flow.move.done') }, { to: 'todo', label: t('flow.move.undo') }, { to: 'dropped', label: t('flow.move.dropped') }];
     case 'waiting': return [{ to: 'done', label: t('flow.move.done') }, { to: 'todo', label: t('flow.move.undo') }, { to: 'dropped', label: t('flow.move.dropped') }];

@@ -65,8 +65,8 @@ test('남의 글 확인 카드: 제목·할 일·대화·플랫폼, [취소]·[�
   // 채팅 안 카드(AiParts)·폰 시트도 같은 표(FOREIGN_CHOICES·foreignNotes)로 그려요(단추 차례·위험·기본·설명이 한 곳에서)
   for (const rel of ['../src/components/AiParts.jsx', '../../mobile/src/ui/Approvals.jsx']) {
     const src = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-    assert.match(src, /FOREIGN_CHOICES\.map\(\(c\) => [^\n]*\$\{c\.primary \? ' primary' : ''\}\$\{c\.danger \? ' danger' : ''\}/, rel);
-    assert.match(src, /foreignNotes\([a-z]+\.flow\?\.askMode, [a-z]+\.flow\?\.foreign\)/, rel);
+    assert.match(src, /foreignChoices\(t\)\.map\(\(c\) => [^\n]*\$\{c\.primary \? ' primary' : ''\}\$\{c\.danger \? ' danger' : ''\}/, rel);
+    assert.match(src, /foreignNotes\([a-z]+\.flow\?\.askMode, [a-z]+\.flow\?\.foreign, t\)/, rel);
   }
   assert.doesNotMatch(html, /\bAI\b/);
   assert.ok(!html.includes('같은 요청 계속 승인'), '계속 허용은 없음');
@@ -133,7 +133,7 @@ test('3차 D: [확인하기]가 카드를 찾지 못하면(진행 현황이 닫�
     assert.deepEqual([details.open, el.focused, missed.length], [true, true, 1]);
     // 알림을 거는 곳: 시작 줄 [확인하기]·작업 공간 패널·진행 줄
     const src = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
-    for (const f of ['../src/components/FlowStartRow.jsx', '../src/components/WorkspacePanel.jsx', '../src/App.jsx']) assert.match(src(f), /openFlowResult\([^)]*\{ onMissing: \(\) => (?:onToast\?\.|notify)\(FLOW_START_TEXT\.checkInFlow\)/, f);
+    for (const f of ['../src/components/FlowStartRow.jsx', '../src/components/WorkspacePanel.jsx', '../src/App.jsx']) assert.match(src(f), /openFlowResult\([^)]*\{ onMissing: \(\) => (?:onToast\?\.|notify)\(flowStartText\((?:t|tNow)\)\.checkInFlow\)/, f);
   } finally { Object.assign(globalThis, saved); }
 });
 

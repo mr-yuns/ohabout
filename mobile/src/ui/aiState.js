@@ -224,7 +224,7 @@ export function approvalPlace(a, rooms = []) {
 }
 
 /** 승인 시트의 줄 이름(채널 · 다이렉트 메시지 · 작업) */
-export const approvalPlaceLabel = (a, rooms = []) => ({ channel: tNow('mobile.aiState.placeChannel'), dm: tNow('mobile.aiState.placeDm'), task: tNow('solo.ui.task'), room: foreignRoomLabel(null) })[approvalPlace(a, rooms)];
+export const approvalPlaceLabel = (a, rooms = []) => ({ channel: tNow('mobile.aiState.placeChannel'), dm: tNow('mobile.aiState.placeDm'), task: tNow('solo.ui.task'), room: foreignRoomLabel(null, tNow) })[approvalPlace(a, rooms)];
 
 /** 어디서 온 요청인지: 에이전트 작업은 "‘…’", 채널은 "‘…’ 채널", 다이렉트 메시지는 "○○ 님과의 다이렉트 메시지"(앞에 에이전트 이름을 붙여 한 줄로 씀) */
 export function approvalWhere(a, rooms = []) {

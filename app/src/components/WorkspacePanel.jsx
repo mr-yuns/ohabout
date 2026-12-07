@@ -35,8 +35,8 @@ import BotMemoryEditor from './BotMemory.jsx';
 import { useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
 import { PlatformChip } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
-import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
-import { WS_ROOM_TEXT, WS_TEXT } from '../../core/workspaceText.mjs';
+import { flowStartText } from '../../core/flowStart.mjs';
+import { wsRoomText, wsText } from '../../core/workspaceText.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
@@ -520,8 +520,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     try {
       // 메인이 늘 확인 창(지워지는 것·남는 것, [작업 공간 닫기]·[취소])으로 물어요.
       const r = await window.room.wsClose(room.id);
-      if (r?.closed) onToast(r.keptBranch ? WS_TEXT.closedKept(r.keptBranch) : WS_TEXT.closed);
-    } catch (e) { onToast(e?.message || WS_TEXT.closeFailed, null, 'error'); }
+      if (r?.closed) onToast(r.keptBranch ? wsText(t).closedKept(r.keptBranch) : wsText(t).closed);
+    } catch (e) { onToast(e?.message || wsText(t).closeFailed, null, 'error'); }
   }
   // 줄 서 있는 내 요청·승인 대기: 일하는 중·승인 대기·줄 선 요청이 있으면 이 채널의 AI 를 바꾸지 않습니다(아래 switchBlock).
   const queued = live.queue.filter((q) => ['chat', 'summary'].includes(q.kind) && (q.held || working));
@@ -604,7 +604,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 내 봇의 이 대화 기억: 봇 호출에 들어가는 결정·진행·사실. 내 모든 Mac·iPhone 에서 같아요. */}
           {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room, t) })}</MenuItem>}
           {ws?.has && <hr />}
-          {ws?.has && <MenuItem icon={<Icon.Close size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyClose') : WS_TEXT.closeHelp} onClick={closeWorkspace}>{WS_TEXT.closeMenu}</MenuItem>}
+          {ws?.has && <MenuItem icon={<Icon.Close size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyClose') : wsText(t).closeHelp} onClick={closeWorkspace}>{wsText(t).closeMenu}</MenuItem>}
           {entries.length > 0 && <hr />}
           {entries.length > 0 && <MenuItem icon={<Icon.Trash size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyDelete') : undefined} onClick={() => { setMenu(null); setAskClear(true); }}>{t('workspace.panel.clearLog')}</MenuItem>}
         </Menu>
@@ -666,14 +666,14 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         <>
           <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
-          <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(FLOW_START_TEXT.checkInFlow) })); }} />
+          <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
           {renaming && session?.has && <SessionBar roomId={room.id} ai={wsAi} session={session} onSaved={setSession} onToast={onToast} onDone={() => setRenaming(false)} />}
           {/* AI 자체를 실행할 수 없으면(로그인 필요 등) "연결된 도구"를 보이지 않습니다(연결된 것처럼 보이지 않게). 폴더만 없을 때는 그대로. */}
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
           <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
-            empty={wsGate ? <EmptyState title={WS_ROOM_TEXT.noneTitle(room)} /> : firstAction && <EmptyState action={firstAction} />}
+            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} /> : firstAction && <EmptyState action={firstAction} />}
             composer={wsGate ? <WorkspaceOpenBar ws={ws} roomId={room.id} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} /> : null}
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}

@@ -7,8 +7,8 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiLabelOf } from '@app/lib/format.js';
-import { remainLabel, remainSoon, FOREIGN_CHOICES } from '@app/lib/aiParts.js';
-import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
+import { remainLabel, remainSoon, foreignChoices } from '@app/lib/aiParts.js';
+import { flowStartText, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { HANDOFF_TEXT } from '@core/botHandoff.mjs';
 import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
 import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
@@ -215,16 +215,17 @@ function BotCard({ a, rooms, onAnswer, setError }) {
 
 // 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2): Mac 승인 창과 같은 글·단추 차례(@core/flowStart.mjs). [취소]·[실행](위험)·[매번 묻기로 실행](기본).
 function FlowCard({ a, rooms, onAnswer, setError }) {
+  const { t } = useT();
   return (
     <>
       <dl className="ap-facts">
-        <div><dt>{a.flow?.handoff ? HANDOFF_TEXT.gateLabel : FLOW_START_TEXT.foreignTask}</dt><dd>{a.flow?.title || a.detail || ''}</dd></div>
-        <div><dt>{foreignRoomLabel(({ channel: false, dm: true })[approvalPlace(a, rooms)] ?? null)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
-        <div><dt>{FLOW_START_TEXT.foreignPlatform}</dt><dd>{aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)}</dd></div>
+        <div><dt>{a.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(t).foreignTask}</dt><dd>{a.flow?.title || a.detail || ''}</dd></div>
+        <div><dt>{foreignRoomLabel(({ channel: false, dm: true })[approvalPlace(a, rooms)] ?? null, t)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
+        <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)}</dd></div>
       </dl>
-      {foreignNotes(a.flow?.askMode, a.flow?.foreign).map((line) => <p key={line} className="ap-note"><Icon.Info size={14} /> {line}</p>)}
+      {foreignNotes(a.flow?.askMode, a.flow?.foreign, t).map((line) => <p key={line} className="ap-note"><Icon.Info size={14} /> {line}</p>)}
       <div className="ap-btns ap-btns-3">
-        {FOREIGN_CHOICES.map((c) => <Busy key={c.answer} className={`btn${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(c.answer === 'run' ? 'once' : c.answer)} onError={(e) => setError(e.message)}>{c.label}</Busy>)}
+        {foreignChoices(t).map((c) => <Busy key={c.answer} className={`btn${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(c.answer === 'run' ? 'once' : c.answer)} onError={(e) => setError(e.message)}>{c.label}</Busy>)}
       </div>
     </>
   );
