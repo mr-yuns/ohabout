@@ -199,6 +199,17 @@ export function resultEdit(edited) {
 // 방 서버 요청 주소 확인은 방 핵심(app/core/apiPath.mjs)에 있습니다(폰 앱과 같이 씀). 여기서는 그대로 다시 내보냅니다.
 export { checkApi, sameOrigin } from '../core/apiPath.mjs';
 
+/**
+ * 화면이 보낸 글 고치기(PATCH /api/rooms/:방/messages/:글)에서는 번역 칸(l10n)을 떼요. 사람이 고친 글은 그 사람의 말이고,
+ * 번역 칸을 새로 실어 고치는 것은 메인 프로세스가 고치는 앱 카드뿐이에요(core/l10n.mjs, content.mjs #sealEdit).
+ */
+export function withoutEditL10n(method, path, body) {
+  if (String(method).toUpperCase() !== 'PATCH' || !/^\/api\/rooms\/\d+\/messages\/\d+$/.test(String(path).split('?')[0])) return body;
+  if (!body || typeof body !== 'object' || !Object.hasOwn(body, 'l10n')) return body;
+  const { l10n, ...rest } = body;
+  return rest;
+}
+
 /** 화면이 일반 API 통로로 계정 삭제 요청(조회 말고 보내기)을 직접 보내지 못하게 합니다. 삭제는 account:delete 로만 합니다. */
 export function isAccountDeletionSend(method, path) {
   return String(method).toUpperCase() !== 'GET' && String(path).split('?')[0] === '/api/me/account-deletion';

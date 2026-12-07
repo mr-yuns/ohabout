@@ -7,16 +7,20 @@ const keyOf = (roomId, threadId) => `${roomId}:${threadId}`;
 
 /**
  * 새 답글이 있는 스레드 목록. hidden: 이 기기에서 숨긴 스레드([{ roomId, threadId }], Mac 의 끊은 표시)는 빼요.
- * → [{ roomId, threadId, unread, lastId, lastAt, body, authorName }] (최근 답글 순, 서버 순서 그대로)
+ * → [{ roomId, threadId, unread, lastId, lastAt, body, root, authorName }] (최근 답글 순, 서버 순서 그대로)
+ * body 는 불러온 때의 언어로 만든 미리보기(폰 Activity 가 씀), root 는 푼 원글(Mac 은 threadPreview 로 그릴 때마다 지금 언어로 만듦).
  */
 export async function loadUnreadThreads(api, { hidden = [] } = {}) {
   const { threads = [] } = await api('GET', '/api/my-threads/unread');
   const off = new Set((hidden || []).map((h) => keyOf(h.roomId, h.threadId)));
   return (Array.isArray(threads) ? threads : []).filter((t) => t && !off.has(keyOf(t.roomId, t.threadId))).map((t) => ({
     roomId: t.roomId, threadId: t.threadId, unread: t.unread || 0, lastId: t.lastId || 0, lastAt: t.lastAt || '',
-    body: t.root && !t.root.deleted ? messagePreview(t.root) : '', authorName: t.root?.authorName || '',
+    body: t.root && !t.root.deleted ? messagePreview(t.root) : '', root: t.root && !t.root.deleted ? t.root : null, authorName: t.root?.authorName || '',
   }));
 }
+
+/** 스레드 줄의 원글 미리보기를 보는 사람 언어로(언어를 바꾸면 다시 그릴 때 따라감). 원글이 없는 줄은 불러올 때 만든 body. */
+export const threadPreview = (item, tr) => (item?.root ? messagePreview(item.root, tr) : item?.body || '');
 
 /**
  * 이 사건이 새 답글 스레드 목록을 바꿀 수 있는지: 읽음·새 답글·지움·구성원 바뀜·방 목록 바뀜. 방이 있는 사건은 내가 볼 수 있는 방(canSee)의 것만.

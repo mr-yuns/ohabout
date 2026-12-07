@@ -25,6 +25,7 @@ import * as e2ee from './e2ee.mjs';
 import { safeBox } from './keyStore.mjs';
 import { findQueryMatch, queryMatcher } from './choseong.mjs';
 import { SVC_NAME_MAX, svcNameOf } from '../core/botName.mjs';
+import { cleanL10n } from '../core/l10n.mjs';
 
 const MAGIC = Buffer.from('HDLSRCH1'); // 파일 머리(형식 1)
 const KIND = 'local.search'; // 묶음을 잠글 때 함께 묶는 이름
@@ -32,6 +33,20 @@ const FRAME_OPS = 2000; // 한 묶음에 넣는 변경 수
 const FRAME_MAX = 64 * 1024 * 1024; // 한 묶음의 크기 상한(깨진 길이 값을 믿지 않게)
 const TEXT_MAX = 24000; // 글 하나에서 찾기 대상으로 두는 글자 수(본문 20,000자 + 제목·파일 이름)
 const SNIPPET = { before: 80, after: 240 }; // 화면에 넘기는 조각(찾은 말 앞뒤)
+
+// 보는 사람 언어로 조각을 다시 그릴 재료(이 Mac 안에만 둠, core/l10n.mjs): 번역 칸과 대화방 게임 한 줄에 쓰는 칸(종류·제목·주제·칸 이름).
+// 찾는 글(text)은 늘 한국어 그대로예요. 화면(SearchPalette)은 번역한 글에서도 찾는 말이 보일 때만 그 글로 조각을 보여요.
+const str = (v) => typeof v === 'string';
+function smallGame(g) {
+  if (!g || typeof g !== 'object' || !str(g.type) || !g.type) return null;
+  return { type: g.type, ...(str(g.title) && g.title ? { title: g.title } : {}), ...(str(g.topic) && g.topic ? { topic: g.topic } : {}),
+    ...(Array.isArray(g.labels) && g.labels.every(str) ? { labels: g.labels.slice() } : {}) };
+}
+function langOf(src) {
+  const l10n = cleanL10n(src?.l10n);
+  const game = smallGame(src?.game);
+  return l10n || game ? { ...(l10n ? { l10n } : {}), ...(game ? { game } : {}) } : null;
+}
 const tick = () => new Promise((r) => setImmediate(r));
 const SCAN_STEP = 256; // 찾을 때 이만큼 훑을 때마다 시간을 봅니다
 // 찾기에 쓰는 소문자 사본. 소문자로 바꿔도 같은 글(한글만 있는 글 등)은 원문을 그대로 가리켜 메모리를 더 쓰지 않습니다.
@@ -305,7 +320,10 @@ export class SearchIndex {
       for (const [roomId, c] of this.cursors) await push(['c', roomId, c]);
       for (const [roomId, seen] of this.threads) for (const [rootId, lastId] of seen) await push(['t', roomId, rootId, lastId]);
       // 종류·글쓴이 번호(거르기 칩)는 첨부 번호 뒤에 붙으므로 첨부 번호도 함께 적습니다(옛 항목처럼 없으면 null).
-      for (const list of this.byRoom.values()) for (const m of list.values()) await push(['m', m.roomId, m.id, m.threadId, m.authorName, m.authorIsAi ? 1 : 0, m.createdAt, m.text, m.of || 0, m.files || null, m.kind || '', m.authorId || 0, ...(m.svcName ? [m.svcName] : [])]);
+      for (const list of this.byRoom.values()) for (const m of list.values()) {
+        const lang = langOf(m);
+        await push(['m', m.roomId, m.id, m.threadId, m.authorName, m.authorIsAi ? 1 : 0, m.createdAt, m.text, m.of || 0, m.files || null, m.kind || '', m.authorId || 0, ...(m.svcName || lang ? [m.svcName || ''] : []), ...(lang ? [lang] : [])]);
+      }
       if (turn !== this.turn) throw new Error('closed');
       if (part.length) writeSync(fd, this.#frame(part, (frames += 1)));
     } catch (e) {
@@ -362,7 +380,9 @@ export class SearchIndex {
       // files: 서버가 그 글에 붙었다고 알려 주어 열쇠를 받은 첨부의 번호들(채널 정보의 파일·링크가 이것만 씀, roomShelf.mjs). 예전 기록에는 없습니다(undefined).
       // kind·authorId: 글의 종류와 글쓴이 번호(⌘K 거르기 칩이 씀). 예전 기록에는 없습니다(undefined, filterMatch 가 알 수 없음으로 다룸).
       // svcName: 서비스 봇 글이면 봇 이름(meta.svcBot.name, 찾기 결과·파일 선반이 "○○님의 봇" 대신 씀). 예전 기록에는 없습니다.
-      const [, roomId, id, threadId, authorName, authorIsAi, createdAt, text, of, files, kind, authorId, svcName] = op;
+      // lang: 보는 사람 언어로 조각을 다시 그릴 재료 { l10n?, game? }(langOf). 예전 기록에는 없습니다. 읽을 때도 다시 확인해요.
+      const [, roomId, id, threadId, authorName, authorIsAi, createdAt, text, of, files, kind, authorId, svcName, rawLang] = op;
+      const lang = langOf(rawLang);
       if (!Number.isSafeInteger(roomId) || !Number.isSafeInteger(id) || typeof text !== 'string') return;
       const list = this.byRoom.get(roomId) || this.byRoom.set(roomId, new Map()).get(roomId);
       const had = list.get(id);
@@ -370,7 +390,7 @@ export class SearchIndex {
       else this.count += 1;
       this.chars += text.length;
       list.set(id, { id, roomId, threadId: Number(threadId) || 0, authorName: String(authorName || ''), authorIsAi: !!authorIsAi, createdAt: String(createdAt || ''), text, low: lowerCopy(text), of: Number.isSafeInteger(of) && of > 0 ? of : 0, ...(Array.isArray(files) ? { files: files.map(String) } : {}),
-        ...(typeof kind === 'string' && kind ? { kind } : {}), ...(Number.isSafeInteger(authorId) && authorId > 0 ? { authorId } : {}), ...(authorIsAi && typeof svcName === 'string' && svcName ? { svcName: svcName.slice(0, SVC_NAME_MAX) } : {}) });
+        ...(typeof kind === 'string' && kind ? { kind } : {}), ...(Number.isSafeInteger(authorId) && authorId > 0 ? { authorId } : {}), ...(authorIsAi && typeof svcName === 'string' && svcName ? { svcName: svcName.slice(0, SVC_NAME_MAX) } : {}), ...(lang || {}) });
     } else if (type === 'd') this.#drop(a, b);
     else if (type === 'x') {
       for (const id of [...(this.byRoom.get(a)?.keys() || [])]) this.#drop(a, id);
@@ -440,9 +460,10 @@ export class SearchIndex {
     const kind = String(m.kind || '').slice(0, 40);
     const authorId = Number.isSafeInteger(m.authorId) && m.authorId > 0 ? m.authorId : 0;
     const svcName = svcNameOf(m);
-    const sameMeta = (had?.kind || '') === kind && (had?.authorId || 0) === authorId && (had?.svcName || '') === svcName;
+    const lang = langOf({ l10n: m.l10n, game: m.kind === 'chat' ? m.meta?.game : null });
+    const sameMeta = (had?.kind || '') === kind && (had?.authorId || 0) === authorId && (had?.svcName || '') === svcName && JSON.stringify(langOf(had)) === JSON.stringify(lang);
     if (had && had.text === text && had.authorName === authorName && had.threadId === threadId && (had.of || 0) === of && sameFiles && sameMeta) return; // 같은 글이면 다시 적지 않습니다.
-    this.#do(['m', m.roomId, m.id, threadId, authorName, m.authorIsAi ? 1 : 0, String(m.createdAt || ''), text, of, files, kind, authorId, ...(svcName ? [svcName] : [])]);
+    this.#do(['m', m.roomId, m.id, threadId, authorName, m.authorIsAi ? 1 : 0, String(m.createdAt || ''), text, of, files, kind, authorId, ...(svcName || lang ? [svcName || ''] : []), ...(lang ? [lang] : [])]);
   }
 
   // 한도를 넘으면 오래된 글(번호가 작은 것)부터 버립니다. 버린 자리보다 오래된 글은 다시 받지 않습니다.
@@ -746,7 +767,7 @@ export class SearchIndex {
       const root = original && !this.authorBlocked(original.authorId) ? rootLine(original.text) : '';
       return {
         id: m.id, roomId: m.roomId, threadId: m.threadId || null, authorName: m.authorName, authorIsAi: m.authorIsAi, ...(m.svcName ? { svcName: m.svcName } : {}), roomTitle: title,
-        body: m.text.slice(Math.max(0, at - SNIPPET.before), end + SNIPPET.after), createdAt: m.createdAt,
+        body: m.text.slice(Math.max(0, at - SNIPPET.before), end + SNIPPET.after), createdAt: m.createdAt, ...(m.l10n ? { l10n: m.l10n } : {}), ...(m.game ? { game: m.game } : {}),
         ...(root ? { rootText: root } : {}),
       };
     });

@@ -3,6 +3,7 @@ import { ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
 import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { failureText } from '../lib/failure.js';
+import { threadPreview } from '../lib/unreadThreads.js';
 
 // 스레드 대화상자(시안 dlg.threads): 새 답글이 있는 스레드를 모아 보고, 누르면 그 스레드를 열고, ✕ 로 이 Mac 의 목록에서 숨겨요.
 // 데이터는 알림 목록의 스레드와 같은 것(App 의 alertThreads: items·error·retry·hide)이고, 목록 줄은 북마크 대화상자와 같은 모양이에요.
@@ -22,7 +23,7 @@ export default function ThreadsDialog({ threads, roomTitle = () => '', onClose, 
               <li key={`${item.roomId}:${item.threadId}`} className="bookmark-row">
                 <button className="bookmark-open" onClick={() => { onClose(); onOpen(item); }}>
                   <span className="bookmark-head"><b>{roomTitle(item.roomId) || t('chat.bookmarks.unnamed')}</b><span>{[t('chat.threads.newReplies', { n: item.unread > 99 ? '99+' : item.unread }), shortWhen(item.lastAt)].filter(Boolean).join(' · ')}</span></span>
-                  <span className="bookmark-body">{item.body || t('chat.turn.noContent')}</span>
+                  <span className="bookmark-body">{threadPreview(item, t) || t('chat.turn.noContent')}</span>
                 </button>
                 <IconButton label={t('chat.threads.hide')} title={t('chat.threads.hideTitle')} busyLabel={t('chat.threads.hiding')} onClick={() => threads.hide(item)}><Icon.Close size={15} /></IconButton>
               </li>

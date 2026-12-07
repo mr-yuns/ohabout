@@ -9,10 +9,11 @@ const BUILTIN = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [cod
 const BUILTIN_META = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [code, p.meta]));
 const warned = new Set();
 
+// 사전에 직접 적힌 칸만 따라가요(constructor·toString 같은 물려받은 이름은 없는 키). 다른 기기가 보낸 키(l10n.mjs)도 이 길로 찾아요.
 function lookup(dict, key) {
   let cur = dict;
   for (const part of String(key).split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined;
+    if (cur == null || typeof cur !== 'object' || !Object.hasOwn(cur, part)) return undefined;
     cur = cur[part];
   }
   return cur;
@@ -67,21 +68,33 @@ export function createI18n(locale, dicts = BUILTIN, metas = dicts === BUILTIN ? 
   };
   const helpers = { josa: subjectJosa, plural, number, date, list };
 
-  const t = (key, params = {}) => {
-    let v;
+  // 찾는 순서(chain)에서 처음 적힌 값. t 와 has 가 같은 규칙을 써요(앞 팩에 묶음·null 이 있으면 그 키는 글이 없는 것).
+  const resolve = (key) => {
     for (const c of chain) {
-      v = lookup(dicts[c], key);
-      if (v !== undefined) break;
+      const v = lookup(dicts[c], key);
+      if (v !== undefined) return v;
     }
+    return undefined;
+  };
+  // 그 키의 글(글자나 함수)이 있는지. 글을 만들어 키와 견주지 않아요.
+  const has = (key) => {
+    const v = resolve(key);
+    return typeof v === 'string' || typeof v === 'function';
+  };
+
+  const t = (key, params = {}) => {
+    const v = resolve(key);
     if (v === undefined || v === null || typeof v === 'object') {
       warnMissing(loc, key);
       return key;
     }
     if (typeof v === 'function') return v(params, helpers);
-    return String(v).replace(/\{(\w+)\}/g, (m, name) => (params && params[name] != null ? String(params[name]) : m));
+    // params 에 직접 적힌 값만(물려받은 toString 같은 이름을 자리표시자에 넣지 않게)
+    return String(v).replace(/\{(\w+)\}/g, (m, name) => (params && Object.hasOwn(params, name) && params[name] != null ? String(params[name]) : m));
   };
 
-  return { locale: loc, t, plural, date, time, number, list, compare };
+  t.has = has; // t 만 받는 곳(l10n.mjs renderL10n)도 같은 순서로 키가 있는지 볼 수 있게
+  return { locale: loc, t, has, plural, date, time, number, list, compare };
 }
 
 // 현재 로케일: 시작할 때는 'ko' 이고, 시작 코드가 진짜 언어로 바꿔요.
@@ -105,7 +118,11 @@ export function onLocaleChange(fn) {
 }
 
 export const t = (key, params) => current.t(key, params);
+/** 지금 언어의 찾는 순서에 그 키가 있는지(l10n.mjs 가 모르는 키를 가려낼 때 씀). */
+export const has = (key) => current.has(key);
+t.has = has;
 
 let koI18n = null;
 /** 화면 언어와 상관없이 한국어로 풀어요(AI 로 가는 글·옛 앱이 읽는 글·잠긴 본문처럼 기기를 떠나는 글은 한국어를 지켜요). 처음 쓸 때 만들어요(불러올 때 t 를 부르지 않음). */
 export const koT = (key, params) => (koI18n ||= createI18n('ko')).t(key, params);
+koT.has = (key) => (koI18n ||= createI18n('ko')).has(key);

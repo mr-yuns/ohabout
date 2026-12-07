@@ -5,6 +5,7 @@
 // 폰 알림 미리보기(ios PreviewMessage.swift·android PreviewMessage.java)도 같은 규칙을 따로 갖고 있어 함께 고칩니다.
 import { activityPlainText } from './activityRequest.mjs';
 import { t } from './i18n/index.mjs';
+import { messageText } from './l10n.mjs';
 
 // 블록 찾기(activityBlocks)는 줄 맨 앞에서 시작한 블록만 봅니다. 한 줄 미리보기에서는 줄 중간에서 시작한 블록("앞 글 ```ohabout-activity")과
 // 닫는 울타리 뒤에 바로 이어 쓴 글("…}``` 뒤 글", 줄 맨 앞의 "``` 뒤 글")을 먼저 제 줄로 떼어, JSON 이 새지 않고 블록 뒤의 글도 남게 합니다.
@@ -38,14 +39,15 @@ export function notificationLine(text) {
   return chars.length > 120 ? chars.slice(0, 119).join('') + '…' : flat;
 }
 
-export function messagePreview(message) {
+// 본문은 보는 사람 언어로(번역 칸·게임 줄, l10n.mjs messageText). tr 을 주지 않으면 이 기기의 지금 언어예요.
+export function messagePreview(message, tr = t) {
   if (!message || message.locked || message.deleted) return '';
   const title = ['decision_request', 'decision', 'ai_draft'].includes(message.kind) ? message.meta?.title : '';
-  const body = notificationLine(title || message.body || '');
+  const body = notificationLine(title || messageText(message, tr) || '');
   if (body) return body;
   const files = Array.isArray(message.meta?.files) ? message.meta.files : [];
   if (!files.length) return '';
-  return files.every((f) => String(f?.mime || '').startsWith('image/')) ? t('desktop.notify.photos', { n: files.length }) : t('desktop.notify.attachments', { n: files.length });
+  return files.every((f) => String(f?.mime || '').startsWith('image/')) ? tr('desktop.notify.photos', { n: files.length }) : tr('desktop.notify.attachments', { n: files.length });
 }
 
 export function notificationToast(title, info) {

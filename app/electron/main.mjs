@@ -59,7 +59,7 @@ import { NOTIFY_TITLE } from './notifyTitle.mjs';
 import { cleanSetupMac } from '../core/onboarding.mjs';
 import { alertPlace, botMemoryRestored, messageAlert } from '../core/botName.mjs';
 import { roomKind, roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
-import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend } from './ipcGuard.mjs';
+import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend, withoutEditL10n } from './ipcGuard.mjs';
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
 import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
@@ -2717,8 +2717,9 @@ async function wipeLocalData() {
   return { wiped: true };
 }
 // 화면이 방 서버 API 를 부르는 통로: 정해진 메서드와 /api/ 로 시작하는 경로만 받습니다(다른 호스트로 토큰이 가지 않게).
-handle('api', async (rawMethod, rawPath, body) => {
+handle('api', async (rawMethod, rawPath, rawBody) => {
   const { method, path } = checkApi(rawMethod, rawPath);
+  let body = withoutEditL10n(method, path, rawBody); // 화면이 보낸 글 고치기는 번역 칸 없이(사람의 말)
   if (isServiceBotControlApi(method, path, body)) throw new Error('서비스 봇 화면에서 이 항목을 직접 처리해 주세요.');
   if (isAccountDeletionSend(method, path)) throw new Error('계정 삭제는 설정 › 계정에서 해 주세요.');
   const generation = vault.generation;

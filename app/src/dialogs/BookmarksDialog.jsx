@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
 import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
+import { messageText } from '../../core/l10n.mjs';
 import { failure, failureText } from '../lib/failure.js';
 
 // 북마크 목록: 메인 프로세스의 계정·서버별 저장소(글 번호만)에서 읽고, 내용은 그때그때 방 서버나 이 Mac 의 보관소에서 가져옵니다.
@@ -81,7 +82,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
             <li key={`${item.roomId}:${item.messageId}:${item.threadId || ''}`} className="bookmark-row">
               <button className="bookmark-open" disabled={item.unavailable} onClick={() => { onClose(); onOpen(item.roomId, item.messageId, item.threadId); }}>
                 <span className="bookmark-head"><b>{item.roomTitle || t('chat.bookmarks.unnamed')}</b>{!item.unavailable && <span>{[item.svcName || item.authorName, shortWhen(item.createdAt)].filter(Boolean).join(' · ')}</span>}</span>
-                <span className="bookmark-body">{item.unavailable ? t('chat.bookmarks.gone') : (item.body || t('chat.turn.noContent'))}</span>
+                <span className="bookmark-body">{item.unavailable ? t('chat.bookmarks.gone') : (messageText(item, t) || t('chat.turn.noContent'))}</span>
               </button>
               <IconButton data-bm-remove label={t('chat.bookmarks.remove')} busyLabel={t('chat.bookmarks.removing')} onClick={() => remove(item)}><Icon.Bookmark size={16} filled /></IconButton>
             </li>

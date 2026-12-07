@@ -814,9 +814,9 @@ export default {
     },
     index: {
       check: '게임 내용을 확인해 주세요.',
-      signUpCard: (p) => `${withJosa(p.name, '은는')} 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`,
+      signUpCard: (p) => `${withJosa(String(p.name ?? ''), '은는')} 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`,
       players: '참가자를 확인해 주세요.',
-      playerRange: (p) => `${withJosa(p.name, '은는')} ${p.min}~${p.max}명이 할 수 있어요.`,
+      playerRange: (p) => `${withJosa(String(p.name ?? ''), '은는')} ${p.min}~${p.max}명이 할 수 있어요.`,
       referee: '심판을 확인해 주세요.',
       noReferee: (p) => `${p.name}에는 심판이 없어요.`,
     },

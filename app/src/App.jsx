@@ -20,7 +20,7 @@ import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup,
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
-import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
+import { BOT_OTHERS_MOVED } from '../core/botName.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
@@ -115,7 +115,7 @@ import { isGone } from './lib/locked.js';
 import { mentionsMe } from './lib/mentions.js';
 import { editRequest } from './lib/mentionPick.js';
 import { newMessageToast, shouldTellMain } from './lib/newMessage.js';
-import { readTarget, bumpsRoom } from './lib/roomItems.js';
+import { readTarget, bumpsRoom, liveLast } from './lib/roomItems.js';
 import { rollbackSent } from './lib/readSent.js';
 import { applyThreadPost, appendPosted, postOutcome, postQuestion } from './lib/postSent.js';
 import { knowsMember } from './lib/spaces.js';
@@ -137,7 +137,6 @@ import { useSlideThumb } from './lib/slideThumb.js';
 import { useConnNotice } from './lib/connNotice.js';
 import { openFlowResult } from './components/FlowStartRow.jsx'; // 진행 줄 [확인하기]: 확인할 것의 카드로
 import { FLOW_START_TEXT } from '../core/flowStart.mjs';
-import { activityPlainText } from '../core/activityRequest.mjs';
 import useServiceBots from './lib/useServiceBots.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
 import ServiceBots from './components/ServiceBots.jsx';
@@ -2214,7 +2213,7 @@ export default function App() {
             mentions: counts && mentionsMe(data.meta, user.id, data.authorId) ? (r.mentions || 0) + 1 : r.mentions, // 나를 부른 글(방 본문만, 서버와 같은 규칙)
             openRequests: data.kind === 'decision_request' && data.targetUserId === user.id ? (r.openRequests || 0) + 1 : r.openRequests,
             last: ['chat', 'question', 'ai_draft', 'ai_note', 'decision'].includes(data.kind)
-              ? { authorId: data.authorId, authorName: data.authorName, authorIsAi: data.authorIsAi, ...svcNameField(data), ...(data.authorBotAlias ? { authorBotAlias: data.authorBotAlias } : {}), kind: data.kind, body: activityPlainText(String(data.body)).replace(/\s+/g, ' ').slice(0, 90), createdAt: data.createdAt, ...(data.locked ? { locked: data.locked } : {}) }
+              ? liveLast(data) // 받아 온 목록과 같은 모양(보는 사람 언어로 다시 그릴 재료 포함, lib/roomItems.js)
               : r.last,
           };
         }).sort(byRecent)); // 새 글이 온 방을 위로 올립니다.
