@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askErrorText, askNoticeText, askSpaceId, askState, answerBlocks, handoffText, notePhoneNoticed, phoneNoticed, shareText } from '../src/ui/ask.js';
+import { MAC_ONLY_CARDS, askViewedRoom, askErrorText, askNoticeText, askSpaceId, askState, answerBlocks, handoffText, notePhoneNoticed, phoneNoticed, shareText } from '../src/ui/ask.js';
 
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const MAC = { sid: 'a'.repeat(24) };
@@ -74,7 +74,7 @@ test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 서�
 
 test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·글 번호를 정하지 않음), 화면을 떠나면 멈추고, 올리기 전에 확인하고, 폰에 받아 둔 글은 쓰지 않음', () => {
   const ask = src('ui/Ask.jsx');
-  assert.match(ask, /remote\.ask\.start\(\{ question: q, spaceId, turns: past \}\)/);
+  assert.match(ask, /remote\.ask\.start\(\{ question: q, spaceId, turns: past, context: c\.askContext\(\) \}\)/);
   assert.match(ask, /remote\.ask\.stop\(r\.id\)/);
   assert.match(ask, /<Busy className="btn primary" onClick=\{async \(\) => \{ await onPost\(pick, turn\); \}\}>올리기<\/Busy>/);
   assert.match(ask, /다시 선택/);
@@ -95,7 +95,7 @@ test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·�
 
 test('원격 ask 이벤트와 요청은 폰 다리가 정해진 모양으로만 보내요', () => {
   const bridge = src('bridge/remote.js');
-  assert.match(bridge, /start: \(\{ question, spaceId = null, turns = \[\] \}\) => this\.request\('ask\.start', \{ question, spaceId, turns \}\)/);
+  assert.match(bridge, /start: \(\{ question, spaceId = null, turns = \[\], context = null \}\) => this\.request\('ask\.start', \{ question, spaceId, turns, \.\.\.\(context \? \{ context \} : \{\}\) \}\)/);
   assert.match(bridge, /'ws', 'solo', 'ask'\]\)/);
 });
 
@@ -107,4 +107,28 @@ test('촬영용 가짜 원격 통로: room.remote 는 디버그 묶음 전용 �
   for (const f of ['bridge/remote.js', 'ui/Ask.jsx', 'ui/Search.jsx', 'ui/ask.js']) assert.doesNotMatch(src(f), /ohaboutShotSeed|__fake/, f);
   const shot = readFileSync(new URL('../scripts/ui-shot.mjs', import.meta.url), 'utf8');
   assert.match(shot, /opt\.env === 'FAKE_MAC=1'/);
+});
+
+test('보는 채널: 찾기 아래의 가장 가까운 채널·스레드', () => {
+  assert.deepEqual(askViewedRoom([{ kind: 'home' }, { kind: 'room', params: { roomId: 3 } }, { kind: 'search' }]), { roomId: 3, threadId: null });
+  assert.deepEqual(askViewedRoom([{ kind: 'thread', params: { roomId: 3, threadId: 9 } }, { kind: 'search' }]), { roomId: 3, threadId: 9 });
+  assert.equal(askViewedRoom([{ kind: 'home' }, { kind: 'search' }]), null);
+  assert.equal(askViewedRoom([{ kind: 'room', params: { roomId: 3 } }]), null, '맨 위(묻기 화면 자신)는 보지 않음');
+  assert.equal(askViewedRoom([]), null);
+});
+
+test('폰 카드: 누를 수 없게 보이고 Mac 에서 물어 달라고 안내, 안내 판은 Mac 과 같아요', () => {
+  const s = src('ui/Ask.jsx');
+  assert.match(s, /className="ak-card static"/);
+  assert.match(s, /MAC_ONLY_CARDS/);
+  assert.equal(MAC_ONLY_CARDS, '이 일은 Mac 의 상단 막대에서 물어 주세요');
+  assert.doesNotMatch(s.slice(s.indexOf('ak-card static'), s.indexOf('ak-card static') + 400), /onClick|<button/);
+  assert.match(askNoticeText(ON.agent, null), /채널·사람 목록, 내 설정, 서비스 봇 정보도 필요할 때 함께 보내져요/);
+  const mem = new Map();
+  const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  notePhoneNoticed('codex', store);
+  assert.equal(phoneNoticed('codex', store), true);
+  store.setItem([...mem.keys()][0], 'codex');
+  assert.equal(phoneNoticed('codex', store), false, '옛 판(에이전트 id 만)으로 본 안내는 다시 보여 줘요');
+  assert.match(src('ui/ask.css'), /\.ak-card\.static/);
 });

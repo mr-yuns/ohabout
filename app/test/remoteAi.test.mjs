@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
-import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace } from '../electron/remoteAi.mjs';
+import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace, slimAsk, slimCard } from '../electron/remoteAi.mjs';
 
 const pair = e2ee.generateKeyPair();
 const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
@@ -681,6 +681,36 @@ test('ask.*: 요청 종류에 들어 있고, 폰이 보낸 값은 질문·워크
   assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '이번 주 배포 일정', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답' }], context: null, prior: null }, '폰이 넘길 수 있는 값은 이 셋(과 askRequest 가 다시 확인하는 보는 채널·앞선 카드)뿐');
 });
 
+test('slimAsk: 카드는 요약만(값·실행 정보 없음) 8장까지, 진행 줄은 정해 둔 글만', () => {
+  const cards = Array.from({ length: 10 }, (_, i) => ({ id: `0c6f1d1e-1b2a-4c3d-8e9f-0011223344${String(i).padStart(2, '0')}`, kind: 'D', action: 'notify.dnd', args: { on: true }, summary: '방해 금지를 켜요' }));
+  const a = slimAsk({ id: 'x', state: 'answer', text: 't', refs: [], cards, note: 'n' });
+  assert.equal(a.cards.length, 8);
+  assert.deepEqual(Object.keys(a.cards[0]).sort(), ['id', 'kind', 'summary']);
+  assert.equal(a.note, 'n');
+  assert.deepEqual(slimAsk({ id: 'x', state: 'answer', text: 't' }).cards, [], '카드가 없으면 빈 목록');
+  assert.deepEqual(slimAsk({ id: 'x', state: 'progress', label: '채널 목록을 보는 중…' }), { id: 'x', state: 'progress', label: '채널 목록을 보는 중…' });
+  assert.equal(slimAsk({ id: 'x', state: 'progress', label: '<script>' }), null);
+  assert.equal(slimCard({ id: 'bad', kind: 'Q', summary: 's' }), null);
+  assert.equal(slimCard({ id: cards[0].id, kind: 'A', summary: 's' }), null, 'kind 는 B·C·D 만');
+  assert.equal(slimCard({ id: cards[0].id, kind: 'C', summary: 'x'.repeat(300) }).summary.length, 200);
+});
+
+test('ask.start: 보는 채널은 Mac 이 askRequest 로 걸러 받고, 폰이 보낸 앞선 카드·고른 메시지는 버려요', async () => {
+  const t = setup();
+  await t.ask('ask.start', { question: '배포', context: { roomId: 3, threadId: null }, prior: { cards: [], known: { rooms: [1] } }, selection: ['x'] });
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '배포', spaceId: null, turns: [], context: { roomId: 3, threadId: null }, prior: null });
+  const bad = t.resultOf(await t.ask('ask.start', { question: '배포', context: { roomId: 'x' } }));
+  assert.equal(bad.error.code, 'bad_request', '틀린 채널 번호는 거절');
+});
+
+test('ask.start: 진행 줄이 정해 둔 글이 아니면 폰에 보내지 않아요', async () => {
+  const t = setup();
+  await t.ask('ask.start', { question: '배포' });
+  t.asks[0]({ id: 'ask-1', state: 'progress', label: '채널 목록을 보는 중…' });
+  t.asks[0]({ id: 'ask-1', state: 'progress', label: '/Users/me/secret' });
+  assert.deepEqual(t.events('ask').map((e) => e.label), ['채널 목록을 보는 중…']);
+});
+
 test('ask.status: ready(ok·check·blocked)를 그대로 알리고, 모르는 값이나 칸이 없는 옛 Mac 은 ok 로, ACP 는 via 로 알려요', async () => {
   const t = setup();
   const answer = async (status) => { t.deps.askStatus = async () => status; return t.resultOf(await t.ask('ask.status', {})).value; };
@@ -701,7 +731,7 @@ test('ask.start: 답·실패는 요청을 보낸 폰 하나에만 줄여서 보�
   t.asks[0]({ id: 'ask-1', state: 'answer', text: '금요일 4시예요', refs: [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: 'c', preview: '롤백', text: '전문', authorId: 9 }, { id: 0, roomId: 0 }], sent: 12, scope: 'space', secretField: 'x' });
   const [ev] = t.events('ask');
   assert.equal(ev.to, PHONE, '보낸 폰에만');
-  assert.deepEqual(ev, { to: PHONE, t: 'event', ev: 'ask', id: 'ask-1', state: 'answer', text: '금요일 4시예요', refs: [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: 'c', preview: '롤백' }], sent: 12, scope: 'space' });
+  assert.deepEqual(ev, { to: PHONE, t: 'event', ev: 'ask', id: 'ask-1', state: 'answer', text: '금요일 4시예요', refs: [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: 'c', preview: '롤백' }], sent: 12, scope: 'space', cards: [], note: '' });
   t.asks[0]({ id: 'ask-1', state: 'error', code: 'timeout', message: '답이 너무 오래 걸려 멈췄어요.', stack: 'x' });
   assert.deepEqual(t.events('ask')[1], { to: PHONE, t: 'event', ev: 'ask', id: 'ask-1', state: 'error', code: 'timeout', message: '답이 너무 오래 걸려 멈췄어요.' });
   t.prefs.remoteAi = false;
