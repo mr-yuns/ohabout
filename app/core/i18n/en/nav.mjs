@@ -173,7 +173,7 @@ export default {
   search: {
     act: {
       newRoom: 'New channel',
-      newTask: 'Assign a task',
+      newTask: 'New task',
       dm: 'Send a direct message',
       theme: 'Switch light or dark',
       settings: 'Open settings',
@@ -201,7 +201,7 @@ export default {
       all: 'Search',
     },
     input: {
-      thread: "Search this thread's original post and replies",
+      thread: "Search this thread's original message and replies",
       room: 'Search messages',
       label: {
         thread: 'Thread search',
@@ -219,7 +219,7 @@ export default {
     results: 'Search results',
     noAgent: 'Connect an agent to ask AI',
     connectAgent: 'Connect agent',
-    needCheck: 'To ask with {name}, confirm safe execution first',
+    needCheck: 'To ask with {name}, check safe run first',
     goCheck: 'Go confirm',
     blocked: "{name} can use the internet without asking, so it isn't used for Ask AI",
     changeAgent: 'Change default agent',
@@ -237,7 +237,7 @@ export default {
     retry: 'Try again',
     messages: 'Messages',
     reply: 'Reply',
-    original: 'Original post',
+    original: 'Original message',
     thread: '↳ Thread',
     latest40Thread: 'Showing only the 40 latest results. Try a more specific search.',
     latest40: 'Showing only the latest 40. Try a more specific search.',
@@ -248,7 +248,7 @@ export default {
     onlyReceived: ' Only messages received since the app was opened are searched.',
     checkingThread: 'Checking earlier replies in this thread',
     offline: "You're offline. Searching what's already on this Mac.",
-    partial: 'Only the original post and replies readable on this Mac were searched.',
+    partial: 'Only the original message and replies readable on this Mac were searched.',
     recheck: 'Check replies again',
     actions: 'Things you can do',
     count: (p, h) => h.plural(p.n, { one: '# message', other: '# messages' }),

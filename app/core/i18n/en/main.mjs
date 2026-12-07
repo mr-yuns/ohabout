@@ -479,7 +479,7 @@ const main = {
     reasoningEffortValueIsnt: "The reasoning effort value isn't valid.",
     speedValueIsntValid: "The speed value isn't valid.",
     thinkingValueIsntValid: "The thinking value isn't valid.",
-    permissionModeValueIsnt: "The permission mode value isn't valid.",
+    permissionModeValueIsnt: "This approval mode isn't supported. Update the app.",
     approvalModeValueIsnt: "The approval mode value isn't valid.",
     planModeValueIsnt: "The plan mode value isn't valid.",
     reasoningSummaryValueIsnt: "The reasoning summary value isn't valid.",
@@ -539,7 +539,7 @@ const main = {
     codexMode: {
       default: {
         label: 'Default settings',
-        desc: 'Uses the sandbox, approval mode and auto review from my Codex settings as they are.',
+        desc: 'Uses safe run, approval mode and auto review from my Codex settings as they are.',
       },
       readOnly: {
         label: 'Read only',
@@ -551,7 +551,7 @@ const main = {
       },
       fullAccess: {
         label: 'Full access',
-        desc: 'Reads and writes this whole Mac without a sandbox or asking, and can use the network too.',
+        desc: 'Reads and writes this whole Mac without safe run or asking, and can use the network too.',
       },
       plan: {
         label: 'Plan mode',
@@ -877,7 +877,7 @@ const main = {
     runsStartedOtherPeoples: "Runs started by other people's messages don't work on this Mac through ACP agents.",
     codexForcedApprovalRules: "Codex forced-approval rules couldn't be placed in the run folder, so it wasn't run.",
     runRepositorysCodexSettings: "Run with the repository's Codex settings",
-    repositoryRunFolderHas: 'The repository in the run folder has Codex settings. Their allow rules and settings can skip the sandbox and approvals. Run the bot with these settings?',
+    repositoryRunFolderHas: 'The repository in the run folder has Codex settings. Their allow rules and settings can skip safe run and approvals. Run the bot with these settings?',
     repositoryHasCodexSettings: "The repository has Codex settings (.codex) that you didn't allow, so it wasn't run.",
     botCantUsePlatform: "The bot can't use this platform.",
   },

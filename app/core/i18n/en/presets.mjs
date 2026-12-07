@@ -8,7 +8,7 @@ export default {
     discussion: 'Open discussion',
   },
   card: {
-    loadFailed: 'Couldn\'t load My styles.',
+    loadFailed: "Couldn't load your styles.",
     loadWait: 'You can save after My styles finish loading.',
     groupLabel: 'Workflow style',
     moreLabel: 'Rename, overwrite or delete the "{name}" style',
@@ -23,7 +23,7 @@ export default {
     saveFailed: 'Couldn\'t save it.',
     stages: (p, h) => `${h.plural(p.n, { one: '# stage', other: '# stages' })}${p.flowOff ? ' · Flow off' : ''}`,
     summary: (p, h) => [h.plural(p.n, { one: '# stage', other: '# stages' }), p.flowOff ? 'Flow off' : 'Flow on', p.guide ? 'Has bot instruction template' : ''].filter(Boolean).join(' · '),
-    noStages: 'Chat without stages',
+    noStages: 'Talk without stages',
   },
   save: {
     full: 'You can keep up to {max} styles. Delete one you don\'t use.',

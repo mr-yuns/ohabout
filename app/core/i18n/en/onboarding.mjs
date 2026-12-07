@@ -59,7 +59,7 @@ export default {
     hours: {
       off: 'Always',
       weekdays: 'Weekdays only',
-      daily: 'Set hours',
+      daily: 'Every day',
     },
     hoursText: {
       off: 'Always',
@@ -93,9 +93,9 @@ export default {
     },
     scanCur: 'Checking {label} · {cmd}',
     noLogin: "Couldn't find a {label} sign-in on this Mac. Install and sign in, then press again.",
-    connectFailed: 'Could not connect.',
+    connectFailed: "Couldn't connect.",
     disconnected: 'Disconnected {label}.',
-    terminalFailed: 'Could not open the terminal.',
+    terminalFailed: "Couldn't open the terminal.",
     connectedDesc: 'Connected · use it in channels and on the Agents screen',
     loggingIn: 'Signing in in the terminal',
     loggedIn: 'Signed in · ready to connect',
@@ -135,9 +135,9 @@ export default {
   me: 'Me',
   botName: "{name}'s bot",
   err: {
-    profile: 'Could not save your profile. Please try again.',
+    profile: "Couldn't save your profile. Please try again.",
     alias: "Couldn't save the nickname. Try again.",
-    platform: 'Could not change the default platform.',
+    platform: "Couldn't change the default platform.",
   },
   eyebrow: {
     welcome: 'Nice to meet you, {name}',

@@ -26,7 +26,7 @@ export default {
   historyOff: { named: '{name} turned off showing earlier messages to new members.', plain: 'Turned off showing earlier messages to new members.' },
   questionContextOn: { named: '{name} turned on using recent messages when researching a question.', plain: 'Turned on using recent messages when researching a question.' },
   questionContextOff: { named: '{name} turned off using recent messages when researching a question.', plain: 'Turned off using recent messages when researching a question.' },
-  questionContextAdmin: 'Using recent messages when researching a question was turned off because a server admin blocked it.',
+  questionContextAdmin: 'A server admin turned off using recent messages for question research.',
   // {label}: progress stage name (user data, shown as is). Stage names get translated at the stageLabel hook in core/systemText.mjs.
   stage: { named: '{name} advanced the stage to "{label}".', plain: 'Advanced the stage to "{label}".' },
   // {name}: the author of the line, the person who stopped the bots (same wording as the server's stored text in Korean).

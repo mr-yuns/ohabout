@@ -21,7 +21,7 @@ export default {
     serviceBots: 'Service Bots',
     newChannel: 'New Channel…',
     newDm: 'New Direct Message…',
-    newTask: 'Assign a Task…',
+    newTask: 'New Task…',
     search: 'Search…',
     workspace: 'Open or Close the Work Area',
     settings: 'Settings…',
@@ -75,9 +75,9 @@ export default {
       notice: (p) => `${p.who} signed in again on a new device.\nYou can see earlier messages again once ${p.anon ? 'they finish' : `${p.who} finishes`} verifying on the device they used before.`,
     },
     trustBroken: {
-      local: "Check needed\nThe channel and direct message member info on the server doesn't match what's saved on this Mac. Continue with this Mac's records? If you cancel, it stays paused and asks again the next time you sign in.",
+      local: "Check needed\nThe member info on the server doesn't match what's saved on this Mac. Continue with this Mac's records? If you cancel, it stays paused and asks again next time you sign in.",
       localApprove: "Continue with this Mac's records",
-      fresh: "Check needed\nCouldn't load your channel and direct message member info from the server. If you start fresh, other members' devices are treated as new devices again. If you cancel, it stays paused and asks again the next time you sign in.",
+      fresh: "Check needed\nCouldn't load member info from the server. If you start fresh, other members' devices are treated as new devices. If you cancel, it stays paused and asks again next time you sign in.",
       freshApprove: 'Start fresh',
     },
     folder: {

@@ -118,7 +118,7 @@ export default {
     runTitle: '{who} called your bot',
     runLabel: 'Request',
     run: 'Run',
-    runNote: "Safe run couldn't be verified for this platform on this Mac. It will still run in safe run, but if you check it in Settings › Bot › Safe run status, it won't ask next time.",
+    runNote: "Safe run couldn't be verified for this platform on this Mac. It still runs in safe run. Check it in Settings › Bot › Safe run status and it won't ask next time.",
   },
   question: {
     svcRun: 'Let the service bot work on this Mac?',
@@ -345,7 +345,7 @@ export default {
   chat: {
     shellPlaceholder: "Command to run · runs right away in this task's folder",
     goalState: { active: 'In progress', paused: 'Paused', blocked: 'Blocked', usageLimited: 'Hit the limit', budgetLimited: 'Budget used up', complete: 'Achieved' },
-    contextField: { artifacts: 'Materials', stage: 'Progress stages', members: 'Members', links: 'Reference links', decisions: 'Confirmed decisions', tasks: 'To-dos', guide: 'Bot instructions' },
+    contextField: { artifacts: 'Resources', stage: 'Progress stages', members: 'Members', links: 'Reference links', decisions: 'Confirmed decisions', tasks: 'To-dos', guide: 'Bot instructions' },
     contextRoom: (p) => `${p.kind === 'dm' ? 'Direct message' : p.kind === 'channel' ? 'Channel' : 'Place'} · my role`,
     contextSent: (p) => `${p.kind === 'dm' ? 'Direct message' : p.kind === 'channel' ? 'Channel' : 'Place'} info sent`,
     contextReuse: (p) => `Reused the ${p.kind === 'dm' ? 'direct message' : p.kind === 'channel' ? 'channel' : 'place'} info from the previous turn.`,

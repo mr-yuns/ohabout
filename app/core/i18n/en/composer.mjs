@@ -10,7 +10,7 @@ export default {
   rewriteFailed: "Couldn't polish the text.",
   cantSchedule: "You can't schedule right now. See the note below the input.",
   botNormalOnly: 'You can only call a bot in a regular message. Turn off question mode and send again.',
-  svcOffline: 'Reconnect before calling a service bot.',
+  svcOffline: "You're offline. Reconnect, then call the service bot.",
   scheduleFailed: "Couldn't schedule it. Try again.",
   scheduledAt: 'Scheduled to send {when}.',
   sendFailed: 'Failed to send.',
@@ -89,6 +89,6 @@ export default {
   menuPollSub: 'Post options and collect opinions',
   menuGame: 'Games',
   menuGameNew: 'New',
-  menuGameSub: 'Spinner, word chain, Omok and more',
+  menuGameSub: 'Wheel, word chain, Omok and more',
   styleTitle: 'Polish style',
 };

@@ -24,7 +24,7 @@ export default {
     rename: 'Rename',
     signOut: 'Sign out of this device',
     thisDevice: 'this device',
-    askSignOut: 'Sign out of {name}?\nTo sign in again on that device,\nit needs a new device sign-in request.',
+    askSignOut: 'Sign out of {name}?\nTo sign in again on that device, it needs a new device sign-in request.',
     signedOut: 'Signed out of that device.',
   },
   signOut: 'Sign out',

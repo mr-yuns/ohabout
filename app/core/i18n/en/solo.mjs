@@ -78,7 +78,7 @@ export default {
       unarchive: (p, h) => `Unarchived ${h.plural(p.n, { one: '# task', other: '# tasks' })}.`,
       delete: (p, h) => `Deleted ${h.plural(p.n, { one: '# task', other: '# tasks' })}.`,
     },
-    stopped: (p, h) => `Stopped, so ${h.plural(p.n, { one: '# task is', other: '# tasks are' })} left.`,
+    stopped: (p, h) => `Stopped. ${h.plural(p.n, { one: '# task is', other: '# tasks are' })} left.`,
     skipOne: {
       channel: (p) => `Couldn't ${p.verb}: it is used in a channel or direct message.`,
       elsewhere: (p) => `Couldn't ${p.verb}: it is open in another app (Claude app or Claude Code).`,
@@ -228,7 +228,7 @@ export default {
     cantHere: "Can't continue in this folder.",
     newOtherFolder: 'New task in another folder',
     homeWide: 'This task used your whole home folder.',
-    confirmOnce: 'We confirm once before continuing.',
+    confirmOnce: "You'll be asked to confirm once before it continues.",
     continue: 'Continue',
     goTo: (p) => `Go to ${p.where}`,
     created: 'New task created. You can open it from the agent list.',

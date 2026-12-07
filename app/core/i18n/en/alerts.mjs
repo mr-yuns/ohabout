@@ -34,7 +34,7 @@ export default {
   attention: {
     approvals: 'There are requests waiting for approval.',
     updateFailed: 'The update failed.',
-    turn: 'It\'s your turn on something.',
+    turn: "It's your turn.",
     keyAsks: 'There are requests to view messages.',
     pendingUsers: 'Someone is waiting for sign-up approval.',
     unread: 'You have unread messages.',
