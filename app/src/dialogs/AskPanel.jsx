@@ -12,7 +12,49 @@ import { menuDismissedBy } from '../lib/menuNav.js';
 const CAP = '이 Mac의 에이전트가 내가 볼 수 있는 대화만 읽고 답해요';
 const FAILED = '답을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 계속되면 에이전트 연결을 확인해 주세요.';
 
-function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
+const KIND = { B: '화면 열기', C: '승인이 필요해요', D: '바로 바꾸기' };
+const UNDO_CHANGED = '그사이 설정이 바뀌어 되돌리지 않았어요';
+const DONE = '바꿨어요';
+const UNDONE = '되돌렸어요';
+const DROPPED = '버렸어요';
+const CARD_FAILED = '실행하지 못했어요. 다시 시도해 주세요.';
+
+// 대신 해 주기 카드: 누른 뒤에만 실행돼요. 상태는 이 창 안(메모리)에만 있어요.
+function Card({ card, onOpenScreen, onCard, onFix }) {
+  const [st, setSt] = useState('idle'); // idle | busy | done | undone | kept | dropped | opened
+  const [record, setRecord] = useState(null);
+  const [why, setWhy] = useState('');
+  async function go(fn) {
+    setSt('busy'); setWhy('');
+    try { await fn(); } catch (e) { setSt('idle'); setWhy(e?.message || CARD_FAILED); }
+  }
+  const open = () => { if (onOpenScreen(card)) setSt('opened'); else setWhy('이 화면은 지금 열 수 없어요'); };
+  const apply = () => go(async () => { setRecord(await onCard.apply(card)); setSt('done'); });
+  const undo = () => go(async () => { setSt((await onCard.undo(card, record)) === 'undone' ? 'undone' : 'kept'); });
+  const busy = st === 'busy';
+  return (
+    <div className="ak-card" data-kind={card.kind}>
+      <span className="ak-card-kind">{KIND[card.kind] || '카드'}</span>
+      <p className="ak-card-sum">{card.summary}</p>
+      <div className="ak-card-acts">
+        {card.kind === 'B' && st === 'idle' && <button type="button" className="btn" onClick={open}>열기</button>}
+        {card.kind === 'D' && st === 'idle' && <button type="button" className="btn primary" onClick={apply}>적용</button>}
+        {card.kind === 'D' && st === 'done' && <><span className="ak-card-res">{DONE}</span><button type="button" className="btn" disabled={busy} onClick={undo}>되돌리기</button></>}
+        {card.kind === 'D' && st === 'undone' && <span className="ak-card-res">{UNDONE}</span>}
+        {card.kind === 'D' && st === 'kept' && <span className="ak-card-res">{UNDO_CHANGED}</span>}
+        {card.kind === 'C' && st === 'idle' && <><button type="button" className="btn primary" onClick={apply}>승인</button>
+          <button type="button" className="btn" onClick={onFix}>고치기</button>
+          <button type="button" className="btn text" onClick={() => setSt('dropped')}>버리기</button></>}
+        {card.kind === 'C' && st === 'done' && <span className="ak-card-res">{DONE}</span>}
+        {st === 'dropped' && <span className="ak-card-res">{DROPPED}</span>}
+        {busy && <span className="ak-card-res">잠시만요</span>}
+      </div>
+      {why && <p className="ak-card-err" role="alert">{why}</p>}
+    </div>
+  );
+}
+
+function Answer({ turn, agent, onOpenSource, onShare, onTask, onOpenScreen, onCard, onFix }) {
   const share = useRef(null);
   const [menu, setMenu] = useState(false);
   const lines = turn.text.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -25,6 +67,7 @@ function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
     <div className="ak-a">
       <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={14} /></span><b>{agent.name}</b><small>방금</small></div>
       {blocks.map((b, i) => (b.list ? <ul key={i}>{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul> : <p key={i}>{b.p}</p>))}
+      {turn.cards.length > 0 && <div className="ak-cards">{turn.cards.map((c) => <Card key={c.id} card={c} onOpenScreen={onOpenScreen} onCard={onCard} onFix={onFix} />)}</div>}
       {turn.refs.length > 0 && <>
         <div className="ak-sh">참고한 곳<span>{turn.refs.length}</span></div>
         <div className="ak-srcs">
@@ -64,7 +107,7 @@ function Answer({ turn, agent, onOpenSource, onShare, onTask }) {
   );
 }
 
-export default function AskPanel({ question, spaceId, status, rooms = [], box, me, onClose, onOpenSource, onShare, onTask, onAgents, onNoticed }) {
+export default function AskPanel({ question, spaceId, status, rooms = [], box, me, onClose, onOpenSource, onShare, onTask, onAgents, onNoticed, context, onOpenScreen, onCard }) {
   const agent = status.agent;
   const [turns, setTurns] = useState([{ key: 1, q: question, st: status.noticed ? 'loading' : 'notice' }]);
   const [value, setValue] = useState('');
@@ -83,20 +126,24 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
 
   const apply = (key, patch) => setTurns((list) => list.map((t) => (t.key === key ? { ...t, ...patch } : t)));
   const settle = (key, ev) => {
-    if (ev.state === 'answer') apply(key, { st: 'answer', text: ev.text || '', refs: Array.isArray(ev.refs) ? ev.refs : [] });
+    if (ev.state === 'answer') apply(key, { st: 'answer', text: ev.text || '', refs: Array.isArray(ev.refs) ? ev.refs : [], cards: Array.isArray(ev.cards) ? ev.cards : [], known: ev.known || null, note: ev.note || '' });
     else apply(key, { st: 'error', why: ev.message || '' });
   };
   // 진행 번호가 같은 이벤트만 그 질문 칸에 반영해요(여러 번 물어도 섞이지 않음).
   useEffect(() => window.room.onAsk((ev) => {
     const hit = [...runs.current].find(([, id]) => id === ev.id);
+    if (ev.state === 'progress') { if (hit) apply(hit[0], { label: ev.label || '' }); return; }
     if (hit) { runs.current.delete(hit[0]); settle(hit[0], ev); } else early.current.set(ev.id, ev);
   }), []);
 
   async function run(key, q) {
-    apply(key, { st: 'loading', why: '' });
-    const done = turnsRef.current.filter((t) => t.key !== key && t.st === 'answer').map((t) => ({ q: t.q, a: t.text }));
+    apply(key, { st: 'loading', why: '', label: '' });
+    const answered = turnsRef.current.filter((t) => t.key !== key && t.st === 'answer');
+    const done = answered.map((t) => ({ q: t.q, a: t.text }));
+    const priorCards = answered.flatMap((t) => t.cards || []);
+    const lastKnown = [...answered].reverse().find((t) => t.known)?.known || null;
     try {
-      const r = await window.room.askStart({ question: q, spaceId, turns: done });
+      const r = await window.room.askStart({ question: q, spaceId, turns: done, context, prior: { cards: priorCards.slice(-8), known: lastKnown } });
       const ev = early.current.get(r.id);
       if (ev) { early.current.delete(r.id); settle(key, ev); } else runs.current.set(key, r.id);
     } catch (e) {
@@ -125,7 +172,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
   }
   async function accept(key, q) {
     // 메인이 처음 안내를 본 표시를 확인하고 묻기를 받으므로, 표시가 저장된 뒤에 물어요.
-    try { await onNoticed(agent.id); } catch { /* 저장 실패면 메인이 안내를 다시 요구해요 */ }
+    try { await onNoticed(); } catch { /* 저장 실패면 메인이 안내를 다시 요구해요 */ }
     setNoticed(true);
     void run(key, q);
   }
@@ -142,6 +189,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
                 <div className="ak-a ak-note" role="group" aria-label="처음 묻기 전 안내">
                   <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>처음 묻기 전에 알려 드려요</b></div>
                   <p>질문과 관련된 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)가 {agent.via === 'acp' ? `${agent.name}가 쓰는 서비스로` : `${agent.name}를 만든 곳${agent.maker ? `(${agent.maker})` : ''}으로`} 보내져 처리돼요. ohabout 서버로는 가지 않아요. {spaceId === null ? '내가 참여한 모든 워크스페이스의 채널이 대상이에요(다이렉트 메시지는 제외).' : '지금 워크스페이스의 채널만 대상이에요.'} 설정에서 끌 수 있어요.</p>
+                  <p>이제 채널·사람 목록, 내 설정, 서비스 봇 정보도 필요할 때 함께 보내져요. AI는 화면을 열거나 설정을 바꾸는 카드만 보여 주고, 실제로 바꾸는 건 내가 단추를 눌렀을 때예요.</p>
                   <p>앱 사용법도 물어볼 수 있어요. 앱에 들어 있는 사용 안내를 함께 읽고 답해요.</p>
                   {agent.via === 'acp' && <p>{agent.name}의 인터넷 사용은 앱에서 직접 끌 수 없어요. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요.</p>}
                   <div className="ak-acts"><button type="button" className="btn primary" autoFocus onClick={() => accept(t.key, t.q)}>계속 묻기</button><button type="button" className="btn" onClick={onClose}>그만두기</button></div>
@@ -149,7 +197,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
               )}
               {t.st === 'loading' && (
                 <div className="ak-a ak-load" role="status">
-                  <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={14} /></span><b>{agent.name}</b><small><LoadingText text="대화를 읽고 있어요" /></small></div>
+                  <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={14} /></span><b>{agent.name}</b><small><LoadingText text={t.label || '대화를 읽고 있어요'} /></small></div>
                   <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
                   <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(t.key)}>그만두기</button></div>
                 </div>
@@ -161,7 +209,8 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
                   <div className="ak-acts"><button type="button" className="btn primary" onClick={() => void run(t.key, t.q)}>다시 시도</button><button type="button" className="btn" onClick={onAgents}>에이전트 연결 확인</button></div>
                 </div>
               )}
-              {t.st === 'answer' && <Answer turn={t} agent={agent} onOpenSource={onOpenSource} onShare={{ rooms, pick: onShare }} onTask={onTask} />}
+              {t.st === 'answer' && <Answer turn={t} agent={agent} onOpenSource={onOpenSource} onShare={{ rooms, pick: onShare }} onTask={onTask} onOpenScreen={onOpenScreen} onCard={onCard} onFix={() => input.current?.focus()} />}
+              {t.st === 'answer' && t.note && <p className="ak-cap ak-assistnote"><Icon.Info size={13} /><span>{t.note}</span></p>}
             </React.Fragment>
           ))}
         </div>

@@ -72,7 +72,8 @@ test('화면 글: app/src 의 문자열·JSX 글과 확인 창 글(dialogText.mj
   assert.ok(files.length > 50);
   for (const f of files) {
     // Confluence 의 '공간'(linkKind.js)과 내보내는 파일 이름('방', exportDecisions.js)은 화면 낱말이 아닙니다. 금지 구문에 들지 않아 그대로 통과합니다.
-    assert.deepEqual(hits(read(f)), [], f);
+    // 답 창 승인 카드(C)의 [고치기]: 사용자가 정한 단추 글(카드를 고쳐 달라고 이어 묻는 단추)이라 그 줄만 비켜 가요.
+    assert.deepEqual(hits(read(f), (line) => !(f === 'src/dialogs/AskPanel.jsx' && />고치기<\/button>/.test(line))), [], f);
   }
 });
 
@@ -233,7 +234,7 @@ const AI_EXCEPTIONS = new Map([
   ['src/lib/outbox.js', /const OLD_NOT_READY = /],
   // 찾기 창 맨 위 "AI에게 묻기" 줄(사용자가 정한 이름, askAvailable() 이 참일 때만 보임)
   ['src/dialogs/SearchPalette.jsx', /AI에게 (묻기|이렇게|물어)/],
-  ['src/dialogs/AskPanel.jsx', /AI에게 묻기/],
+  ['src/dialogs/AskPanel.jsx', /AI에게 묻기|AI는 화면을 열거나 설정을 바꾸는 카드만/],
   ['src/dialogs/Settings.jsx', /AI에게 묻기/],
   ['src/App.jsx', /AI에게 물은 답/],
   ['src/lib/askHandoff.js', /AI에게 묻기/],
