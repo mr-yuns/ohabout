@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 import * as account from '../electron/account.mjs';
 import { KDF_MIN_N } from '../electron/e2ee.mjs';
 import { domainOf, hasOrg, isPublicDomain, signupCodeError, waitingText } from '../src/lib/org.js';
@@ -152,5 +153,5 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 설정 › 회�
   const appSrc = read('src/App.jsx');
   assert.match(appSrc, /api\('GET', '\/api\/online\?presence=1'\)/);
   assert.match(appSrc, /space\.memberIds\.filter\(\(id\) => online\.has\(id\) && !\(space\.hiddenIds \|\| \[\]\)\.includes\(id\)\)/);
-  assert.match(read('src/dialogs/SpaceDialogs.jsx'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
+  assert.match(readKoSource(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
 });
