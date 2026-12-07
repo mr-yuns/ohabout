@@ -22,7 +22,11 @@ export function friendlyAiError(e, ai) {
   const message = typeof e === 'string' ? e : String(e?.message ?? '');
   if (e?.friendly) return message;
   // stderr에는 다른 세션의 경고도 남습니다. 이 차례에서 받은 공급자 오류만 분류합니다.
-  const raw = e?.code === 'codex_turn' && e.providerMessage ? e.providerMessage : message;
+  // code 가 ai_limit 로 덮이기 전의 원래 code 는 kind 에 남아, 같은 오류를 다시 분류해도 같은 답이 나옵니다.
+  const turnFailed = (e?.code === 'codex_turn' || e?.kind === 'codex_turn') && e.providerMessage;
+  // 앱이 직접 쓴 오류(설치 안내용 missing 과 공급자 오류를 담은 codex_turn 제외)는 글에 어떤 낱말이 있든 그대로 보여 줍니다.
+  if (e?.own && !turnFailed && e.code !== 'missing' && message.trim()) return message.replace(/\s+/g, ' ').trim().slice(0, 300);
+  const raw = turnFailed ? e.providerMessage : message;
   if (/model_not_found|unsupported_model|\bmodel\b[^\n]{0,160}\b(?:not supported|unsupported|not available|not found|does not exist)\b/i.test(raw)) {
     return `${name}에서 이 모델을 사용할 수 없어요. 모델 메뉴에서 다시 선택해 주세요.`;
   }
@@ -32,6 +36,7 @@ export function friendlyAiError(e, ai) {
     const text = `${name} 사용 한도에 걸렸어요. ${when ? `${when} 이후에 다시 할 수 있어요.` : '한도가 풀린 뒤 다시 시도해 주세요.'}`;
     // 받는 쪽이 글이 아니라 코드로 알아보게: code 'ai_limit', 풀리는 때(epoch ms)는 아는 경우만 resetAt.
     if (e && typeof e === 'object' && e.code !== 'stopped') {
+      if (e.code !== 'ai_limit') e.kind = e.code;
       e.code = 'ai_limit';
       const until = limitTime(text).limitUntil;
       if (until) e.resetAt = until - 60e3;

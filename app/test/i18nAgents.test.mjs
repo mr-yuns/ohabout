@@ -229,3 +229,20 @@ test('계약: onProgress(label, info) — info 의 key·params 로 label 을 다
   assert.equal(calls.at(-1).info.key, null);
   assert.equal(toolLabel('Bash'), t(...toolKey('Bash')));
 });
+
+test('m1: 앱이 쓴 영어 Codex 오류는 "network" 낱말이 있어도 연결 오류로 바뀌지 않아요', () => {
+  setLocale('en');
+  const e = ownError(`Couldn't start Codex. ${t('agents.codex.sbNetwork')}`);
+  assert.match(friendlyAiError(e, 'codex'), /sandbox has network access/);
+  assert.match(friendlyAiError(ownError('x', { code: 'missing' }), 'codex'), /설치/);
+});
+
+test('m2: 한도 오류를 두 번 분류해도 같은 답이고 원래 code 는 kind 에 남아요', () => {
+  const e = Object.assign(new Error('Codex task failed'), { code: 'codex_turn', providerMessage: 'You hit your usage limit, resets 3pm', own: true });
+  const a = friendlyAiError(e, 'codex');
+  const b = friendlyAiError(e, 'codex');
+  assert.equal(a, b);
+  assert.equal(e.code, 'ai_limit');
+  assert.equal(e.kind, 'codex_turn');
+  assert.match(a, /사용 한도/);
+});
