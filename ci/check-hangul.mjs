@@ -4,7 +4,7 @@
 //   --json    { total, files: { 경로: 개수 } } 를 출력
 //   --strict  하나라도 남아 있으면 종료 코드 1
 // 세는 곳: app/src, app/core, app/electron, mobile/src, server/src 의 .js/.jsx/.mjs/.cjs 에서 한글이 든 줄.
-// 건너뛰는 것: 주석 줄(//, /*, *), **/i18n/ko/** , 시험 폴더, ci/hangul-allow.txt 의 글로,
+// 건너뛰는 것: 주석 줄(//, /*, *), **/i18n/** (사전 파일: en 의 한글은 app/test/i18nDict.test.mjs 가 지킴) , 시험 폴더, ci/hangul-allow.txt 의 글로,
 //   그 줄에 `// hangul-ok` 가 있는 줄, `// hangul-ok-start` ~ `// hangul-ok-end` 사이.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
@@ -31,17 +31,41 @@ export function parseAllow(text) {
   return text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map(globToRegExp);
 }
 
-const isComment = (t) => t.startsWith('//') || t.startsWith('/*') || t.startsWith('*');
+/** 문자열·템플릿 밖의 // 주석을 떼어 낸 코드 부분(따옴표 상태만 간단히 따라감). */
+export function stripLineComment(line) {
+  let q = '';
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (q) { if (c === '\\') i += 1; else if (c === q) q = ''; } else if (c === "'" || c === '"' || c === '`') q = c;
+    else if (c === '/' && line[i + 1] === '/' && (i === 0 || line[i - 1] !== ':')) return line.slice(0, i);
+  }
+  return line;
+}
+
+/** 줄 안의 /* … *\/ 블록(JSX 의 {/* … *\/} 포함)을 뗍니다. */
+const stripInlineBlocks = (line) => line.replace(/\/\*.*?\*\//g, '');
 
 /** 한 파일의 소스에서 번역하지 않은 한글 줄 수. */
 export function countHangul(source) {
   let skipping = false;
+  let block = false;
   let n = 0;
-  for (const line of source.split('\n')) {
-    if (line.includes('// hangul-ok-start')) { skipping = true; continue; }
-    if (line.includes('// hangul-ok-end')) { skipping = false; continue; }
-    if (skipping || line.includes('// hangul-ok')) continue;
-    if (isComment(line.trim())) continue;
+  for (const raw of source.split('\n')) {
+    if (raw.includes('// hangul-ok-start')) { skipping = true; continue; }
+    if (raw.includes('// hangul-ok-end')) { skipping = false; continue; }
+    if (skipping || raw.includes('// hangul-ok')) continue;
+    if (!block && raw.trim().startsWith('*') && !raw.trim().startsWith('*/')) continue; // 블록 주석 안쪽 줄(앞에 * 가 붙은 모양)
+    let line = raw;
+    if (block) {
+      const end = line.indexOf('*/');
+      if (end < 0) continue; // 여러 줄 블록 주석의 안쪽 줄
+      line = line.slice(end + 2);
+      block = false;
+    }
+    line = stripInlineBlocks(line);
+    const open = line.indexOf('/*');
+    if (open >= 0) { block = true; line = line.slice(0, open); }
+    line = stripLineComment(line);
     if (HANGUL.test(line)) n += 1;
   }
   return n;
@@ -61,7 +85,7 @@ export function scan(root, allow = []) {
     try { statSync(base); } catch { continue; }
     for (const file of walk(base)) {
       const rel = relative(root, file).split(sep).join('/');
-      if (/(^|\/)i18n\/ko\//.test(rel) || allow.some((re) => re.test(rel))) continue;
+      if (/(^|\/)i18n\//.test(rel) || allow.some((re) => re.test(rel))) continue;
       const n = countHangul(readFileSync(file, 'utf8'));
       if (n > 0) files[rel] = n;
     }

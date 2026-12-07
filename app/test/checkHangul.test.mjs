@@ -28,3 +28,20 @@ test('허용 글로: ** 는 하위 폴더 전체, * 는 한 단계', () => {
   assert.ok(globToRegExp('a/*.js').test('a/b.js'));
   assert.ok(!globToRegExp('a/*.js').test('a/b/c.js'));
 });
+
+test('줄 끝 // 주석·JSX 주석·여러 줄 블록 안쪽은 세지 않고, 문자열 안의 //는 센다', () => {
+  assert.equal(countHangul("const a = 1; // 한국어 설명"), 0);
+  assert.equal(countHangul("{/* 한국어 */}"), 0);
+  assert.equal(countHangul("<b>{/* 주석 */}</b>"), 0);
+  assert.equal(countHangul('/*\n 한국어 안쪽\n한국어 끝 */\nconst a = 1;'), 0);
+  assert.equal(countHangul('/* 앞 */ const a = "한글";'), 1);
+  assert.equal(countHangul("const u = 'http://x.test/한글';"), 1);
+  assert.equal(countHangul("const u = '// 한글';"), 1);
+  assert.equal(countHangul('const a = "한글"; // 설명'), 1);
+});
+
+test('모든 i18n 사전 폴더는 건너뛴다', async () => {
+  const { scan } = await import('../../ci/check-hangul.mjs');
+  const r = scan(new URL('../../', import.meta.url).pathname);
+  assert.ok(!Object.keys(r.files).some((f) => /\/i18n\//.test(f)));
+});

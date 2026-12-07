@@ -281,7 +281,7 @@ export function LanguagePage({ language, onLanguage, onBack }) {
   const now = cleanLanguage(language);
   return (
     <Page title={t('settings.language.title')} onBack={onBack}>
-      <Section footer={t('settings.language.hint')}>
+      <Section footer={t('settings.language.hintPhone')}>
         {LANGUAGE_CHOICES.map(([value, key]) => <Choice key={value} name="language" checked={now === value} label={t(key)} onChange={() => onLanguage(value)} />)}
       </Section>
     </Page>
