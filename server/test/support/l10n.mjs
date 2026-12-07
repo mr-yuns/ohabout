@@ -25,7 +25,7 @@ import { gameLine } from './games/index.mjs';
  * 번역 칸으로 받을 수 있는 키의 영역(앞부분). 메시지 글 틀만 두고, 3.3(봇·AI·흐름 메모)·4.3(웹훅 카드)이 자기 영역을 여기에 더해요.
  * 이 영역의 사전 함수는 수 값으로 되풀이하거나 크기를 정하지 않아야 해요(app/test/l10n.test.mjs 가 확인).
  */
-export const L10N_KEY_PREFIXES = Object.freeze(['games.']);
+export const L10N_KEY_PREFIXES = Object.freeze(['games.', 'notes.']);
 export const L10N_KEY_MAX = 80;
 export const L10N_PARAMS_MAX = 4096; // params 를 JSON 으로 적은 크기(바이트)
 const KEY_RE = /^[a-z][\w.]*$/;

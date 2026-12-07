@@ -16,7 +16,7 @@ import { gameLine } from '../core/games/index.mjs';
 const HANGUL = /[가-힣]/;
 const original = getLocale();
 after(() => setLocale(original));
-// 번역 칸으로 받는 영역(L10N_KEY_PREFIXES)은 지금 games.* 뿐이라 그 안의 글 틀을 써요.
+// 번역 칸으로 받는 영역(L10N_KEY_PREFIXES)의 글 틀 하나(games.*)로 시험해요.
 const KEY = 'games.omok.note.undoOther'; // ko '{name}님이 방금 둔 수를 무르자고 해요' / en '{name} asked to undo the last move'
 const PARAMS = { name: 'Dana' };
 const KO_TEXT = 'Dana님이 방금 둔 수를 무르자고 해요';
@@ -276,7 +276,8 @@ test('허용 영역의 글 틀: 어느 언어든 글이 바뀌는 params 값이�
     return names;
   };
   const VALUES = ['ZQX-a', 'ZQX-b', '', 0, 1, 2, 5, true, false];
-  const BASES = ['ZQX-o', 2];
+  // 다른 params 의 바탕 값: 모두 같은 글, 모두 같은 수, 그리고 이름마다 다른 수(두 params 가 같은지에 기대는 글 틀도 드러나게)
+  const BASES = [() => 'ZQX-o', () => 2, (n, i) => 3 + i];
   const render = (code, key, params) => { try { return String(ts[code](key, params)); } catch (e) { return `throw:${e?.message}`; } };
   const found = new Set();
   let pairs = 0;
@@ -284,7 +285,7 @@ test('허용 영역의 글 틀: 어느 언어든 글이 바뀌는 params 값이�
     const names = [...namesOf(key)];
     for (const name of names) {
       for (const base of BASES) {
-        const others = Object.fromEntries(names.filter((n) => n !== name).map((n) => [n, base]));
+        const others = Object.fromEntries(names.filter((n) => n !== name).map((n, i) => [n, base(n, i)]));
         const outs = VALUES.map((v) => Object.fromEntries(codes.map((c) => [c, render(c, key, { ...others, [name]: v })])));
         for (let i = 0; i < VALUES.length; i += 1) {
           for (let j = i + 1; j < VALUES.length; j += 1) {
