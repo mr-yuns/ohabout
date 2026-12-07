@@ -30,7 +30,7 @@ test('영어: 열기 단추·안내·남은 폴더·모두 지우기 결과', ()
   assert.deepEqual(openButtons({ carry: true }, en).map((b) => b.label), ['Continue by opening work area', 'Open new work area']);
   noHangul(openHint({ carry: false }, {}, en), 'openHint');
   assert.equal(openedText({ mode: 'worktree', branch: 'b' }, en), 'Opened the work area. It works on this branch: b');
-  assert.deepEqual(headNotes({ elsewhere: 'Studio' }, false, en).map((n) => n.text), ['The work area of this channel is also open on another Mac(Studio). Close it on one of them so only one Mac uses it.']);
+  assert.deepEqual(headNotes({ elsewhere: 'Studio' }, false, en).map((n) => n.text), ['The work area of this channel is also open on another Mac (Studio). Close it on one of them so only one Mac uses it.']);
   assert.deepEqual(leftoverReason({ kind: 'orphan', why: { dirty: 2, ignored: 1 } }, en), ['No channel or direct message', '2 uncommitted changes', '1 files ignored by git']);
   const failed = [1, 2, 3, 4].map((i) => ({ name: `w${i}`, why: '' }));
   const out = discardAllText({ closed: 1, failed }, en);

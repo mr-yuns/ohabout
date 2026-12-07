@@ -730,9 +730,9 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     // 판정 요청에 달린 판정 글(판정에 붙인 첨부를 판정 카드에 보이는 데 씀. 판정 글은 카드 바로 뒤면 따로 그리지 않음)
     decisionOf: (requestId) => { for (const x of latest.current.byId.values()) if (x.kind === 'decision' && x.parentId === requestId && !x.deleted) return x; return null; },
     onThread: (...a) => latest.current.onThread(...a),
-    onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId)), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), nonce: crypto.randomUUID() }),
+    onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), nonce: crypto.randomUUID() }),
     // [봇에게 묻기](docs/features.md "봇"): 그 메시지를 인용 답장으로 걸고 입력칸 앞에 "@내 봇"을 넣어요. 내 봇이 이 대화에 있을 때만.
-    ...(hasAi ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId)), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), nonce: crypto.randomUUID() } }) } : {}),
+    ...(hasAi ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), nonce: crypto.randomUUID() } }) } : {}),
     onReact: (...a) => latest.current.onReact(...a),
     onPin: (...a) => latest.current.onPin(...a),
     onJump: (id) => latest.current.jump(id),

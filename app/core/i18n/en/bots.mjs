@@ -3,7 +3,7 @@ export default {
   // Bot names, call states and failure reasons from core/botName.mjs. Mention markers (@alias etc.) go into message text, so they are not here.
   core: {
     othersHere: 'Let others call my bot in {where}',
-    othersMoved: 'Because game referee access was off, “Let others call my bot” was turned off too. You can change it in Settings › Bot.',
+    othersMoved: 'Because game referee access was off, "Let others call my bot" was turned off too. You can change it in Settings › Bot.',
     legacyServiceBot: 'Old service bot',
     memoryName: (p) => (p.kind === 'dm' ? 'Direct message memory' : p.kind === 'channel' ? 'Channel memory' : 'Bot memory'),
     remembered: 'Remembered',

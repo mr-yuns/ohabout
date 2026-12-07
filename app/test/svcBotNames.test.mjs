@@ -135,5 +135,5 @@ test('AI 맥락·작업 공간 일지·첨부: 서비스 봇 글은 "봇 이름(
 });
 
 test('답장 머리(입력칸 초안을 되살릴 때)도 봇 이름', () => {
-  assert.match(read('src/components/Composer.jsx'), /authorName:authorLabelOf\(message, members\.find\(\(x\) => x\.userId === message\.authorId\)\)/);
+  assert.match(read('src/components/Composer.jsx'), /authorName:authorLabelOf\(message, members\.find\(\(x\) => x\.userId === message\.authorId\), tNow\)/);
 });

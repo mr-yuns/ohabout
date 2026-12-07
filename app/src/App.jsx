@@ -20,7 +20,6 @@ import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup,
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
-
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { svcNameField, withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';

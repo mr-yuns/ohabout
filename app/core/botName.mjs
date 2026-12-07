@@ -12,7 +12,7 @@
 import { roomKind, roomWord, thisRoom } from './roomTerms.mjs';
 import { notificationLine } from './notificationPreview.mjs';
 import { withJosa } from './i18n/josa.mjs';
-import { koT, t as nowT } from './i18n/index.mjs';
+import { koT } from './i18n/index.mjs';
 // 아래 한글은 모두 한국어 데이터예요(화면 글은 위 t 로 사전에서 가져오고, 여기 상수는 시험이 고정한 ko 값과 보낼 글):
 //   · BOT_* / ASK_BOT / ISOLATION_* 상수·BOT_CALL_STATES: 한국어 값(사전 bots.core.* 의 ko 가 같은 글, test/i18nBotName.test.mjs 가 같음을 확인)
 //   · legacyMentionName·'님의 AI'·/님의 봇$/·nameKey 목록('전체'·'모두'): 서버와 주고받는 글의 표기(기기를 떠나는 글은 한국어 유지)
@@ -262,7 +262,7 @@ const nameLine = (from) => Array.from(notificationLine(from)).slice(0, 40).join(
  * 알림의 보낸이 이름(조사 없이): 서비스 봇은 "서비스 봇 ‘X’", 봇은 "X · 봇"(이름이 이미 '봇'으로 끝나면 그대로), 사람은 이름.
  * 이름은 한 줄로 다듬어요(제어·방향 바꾸기 글자를 빼고 40자까지, notificationLine): 이름으로 알림 제목을 속이지 못하게.
  */
-export function senderName(from, bot = false, svc = false, t = nowT) {
+export function senderName(from, bot = false, svc = false, t = koT) {
   const name = nameLine(from);
   if (svc) return t('desktop.notify.svcSender', { name });
   return bot && !/봇$/.test(name) ? t('desktop.notify.botSender', { name }) : name;
@@ -272,7 +272,7 @@ export function senderName(from, bot = false, svc = false, t = nowT) {
  * 내용을 보여 줄 메시지 알림이면 { title: 보낸이(· 종류·키워드), body: 본문 한 줄 }, 아니면 null.
  * m: 알림({ kind, from, fromBot?, fromSvc?, keyword?, body })
  */
-export function messageAlert(m, t = nowT) {
+export function messageAlert(m, t = koT) {
   if (!m || !MESSAGE_TAGS.includes(m.kind) || !m.from) return null;
   const body = notificationLine(m.body || '');
   if (!body) return null;

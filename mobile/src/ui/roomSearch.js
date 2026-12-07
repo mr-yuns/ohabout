@@ -6,7 +6,7 @@ import { authorOf } from './replyHead.js';
 const PAGE_SIZE = 60;
 const PAGES_PER_BATCH = 3;
 
-export function findRoomMessageHit(message, query) {
+export function findRoomMessageHit(message, query, t = tNow) {
   if (!message || message.blockedByViewer || message.kind === 'system' || message.deleted || message.locked || !Number.isSafeInteger(message.id)) return null;
   const text = plainPreview(message.body).replace(/\s+/g, ' ').trim().normalize('NFC');
   const match = findQueryMatch(text, query);
@@ -16,15 +16,15 @@ export function findRoomMessageHit(message, query) {
   return {
     id: message.id,
     bodyRev: message.bodyRev,
-    author: message.authorName ? authorOf(message) : '', // AI 글은 "○○님의 AI"
+    author: message.authorName ? authorOf(message, null, t) : '', // AI 글은 "○○님의 AI"
     createdAt: message.createdAt,
     snippet: (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : ''),
   };
 }
 
-export function refreshRoomSearchHit(hit, changed, query) {
+export function refreshRoomSearchHit(hit, changed, query, t = tNow) {
   if (!changed || (!changed.deleted && hit.bodyRev > changed.bodyRev)) return hit;
-  return findRoomMessageHit(changed, query);
+  return findRoomMessageHit(changed, query, t);
 }
 
 /** 검색어는 기기 안에서만 사용합니다. 바뀌거나 닫힌 검색은 다음 페이지를 요청하지 않습니다. */

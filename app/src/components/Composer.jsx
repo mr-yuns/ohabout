@@ -288,7 +288,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       if (!message || message.id !== id || message.deleted || message.locked || message.roomId !== roomId) {
         setReply({id, error: t('composer.replyGone')});
       } else {
-        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId)), body:activityPlainText(String(message.body || '')).replace(/\s+/g, ' ').slice(0,120)});
+        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId), tNow), body:activityPlainText(String(message.body || '')).replace(/\s+/g, ' ').slice(0,120)});
       }
     }, () => { if (current) setReply({id, error: t('composer.replyCheckFailed')}); });
     return () => { current = false; };

@@ -172,7 +172,7 @@ function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
   const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null);
   // 글 줄의 답장 머리는 시안(m-quote)처럼 이름만(굵게) 두고, 화면 읽기에는 "○○에게 답장"을 그대로 읽어요.
   const named = source && !source.concealed && !(source.locked === 'gone' && !source.deleted); // replyHead 가 "○○에게 답장" 으로 쓰는 경우: 이름만 보여요
-  const inner = <><span className="reply-head-who">{named ? authorOf(source, people?.get(source.authorId)) : head.who}{head.edited ? <span className="reply-head-edited">{sourceEdited()}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
+  const inner = <><span className="reply-head-who">{named ? authorOf(source, people?.get(source.authorId), t) : head.who}{head.edited ? <span className="reply-head-edited">{sourceEdited()}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
   if (!head.open) return <div className="reply-head">{inner}</div>;
   return (
     <button type="button" className="reply-head" onClick={() => { haptic('tap'); onJump(id, source); }} aria-label={t('mobile.message.replyAria', { who: head.who, text: head.text })}>{inner}</button>
@@ -324,8 +324,8 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const head = svcMeta ? <SvcHead m={m} people={people} /> : (
     <div className="msg-head">
       {m.authorId && onProfile ? (
-        <button type="button" className="msg-author who-btn" aria-label={t('nav.people.viewProfileOf', { name: m.authorName })} onClick={() => onProfile(profilePerson)}>{authorOf(m, person)}</button>
-      ) : <span className="msg-author">{authorOf(m, person)}</span>}
+        <button type="button" className="msg-author who-btn" aria-label={t('nav.people.viewProfileOf', { name: m.authorName })} onClick={() => onProfile(profilePerson)}>{authorOf(m, person, t)}</button>
+      ) : <span className="msg-author">{authorOf(m, person, t)}</span>}
       {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy, Mac 과 같은 자리: 이름 바로 뒤) */}
       {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '', t)}</span> : null}
       {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
@@ -373,7 +373,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
     </button>
   ) : null;
 
-  const menuButton = pending ? null : <button type="button" className="sr-only" onClick={() => onMenu(m)}>{t('mobile.message.menuFor', { name: authorOf(m, person) })}</button>;
+  const menuButton = pending ? null : <button type="button" className="sr-only" onClick={() => onMenu(m)}>{t('mobile.message.menuFor', { name: authorOf(m, person, t) })}</button>;
 
   if (!card) {
     // 일반 글: 이름 줄 아래에 답장 머리, 본문(또는 지운·잠긴 글 안내), 고른 메시지, 첨부를 본문 폭 그대로 차례로 둡니다.
