@@ -10,7 +10,7 @@
 //   · 질문·답·카드는 서버로 보내지 않아요. 이 모듈은 네트워크를 쓰지 않아요.
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { actionList, cleanProposal, cleanScreen, SCREENS, X_PREF_KEYS } from '../core/appActions.mjs';
+import { actionList, cleanProposal, cleanScreen, proposalProblem, SCREENS, X_PREF_KEYS } from '../core/appActions.mjs';
 import { fence, line, pickExcerpts, questionTokens, scoreGuide } from './askRun.mjs';
 
 export const ASK_TOOL_LIMITS = Object.freeze({
@@ -296,7 +296,12 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
     propose: ({ action, args }) => {
       if (cards.length >= ASK_TOOL_LIMITS.cards) return refuse(ASK_TOOL_TEXT.cards);
       const clean = typeof action === 'string' ? cleanProposal(action, args, known) : null;
-      return clean ? addCard(clean) : refuse(ASK_TOOL_TEXT.noAction);
+      if (!clean) return refuse(ASK_TOOL_TEXT.noAction);
+      // 지금 설정으로는 실행할 수 없는 카드(예: 낱말 알림 한도)는 올리지 않아요. 실행할 때도 다시 확인해요.
+      let prefs = null;
+      try { prefs = d.prefs?.(); } catch { /* 못 읽으면 실행할 때 확인해요 */ }
+      const problem = proposalProblem(clean.action, clean.args, prefs);
+      return problem ? refuse(problem) : addCard(clean);
     },
   };
 

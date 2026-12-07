@@ -39,6 +39,16 @@ async function undoPatch(record, ctx) {
   return 'undone';
 }
 
+// 낱말 알림에 더할 수 있는지: 있던 낱말(대소문자만 다른 것은 같은 낱말)에 없는 새 낱말까지 세어 한도를 넘으면 안내 글, 괜찮으면 ''.
+// 일부만 넣고 "바꿨어요"라고 하지 않게, 넘치면 카드 전체를 거절해요.
+function keywordsProblem(prefs, words) {
+  const before = keywordList(prefs?.notifyKeywords);
+  const fresh = words.filter((w) => !before.some((b) => b.toLowerCase() === w.toLowerCase()));
+  if (before.length + fresh.length <= KEYWORD_MAX) return '';
+  const room = Math.max(0, KEYWORD_MAX - before.length);
+  return `낱말 알림은 ${KEYWORD_MAX}개까지예요(지금 ${before.length}개라 ${room ? `${room}개만 더할 수 있어요` : '더 넣을 수 없어요'}). 설정 › 알림에서 지운 뒤 다시 해 주세요.`;
+}
+
 const onOff = (args) => (isObject(args) && typeof args.on === 'boolean' ? { on: args.on } : null);
 
 export const APP_ACTIONS = [
@@ -58,10 +68,11 @@ export const APP_ACTIONS = [
       return words.length >= 1 && words.length <= KEYWORDS_PER_PROPOSAL ? { words } : null;
     },
     summary: (args) => `${args.words.map((w) => `‘${w}’`).join('·')}가 들어간 메시지가 오면 알려요`,
+    problem: (args, prefs) => keywordsProblem(prefs, args.words),
     run: (args, ctx) => applyPatch((prefs) => {
-      const before = keywordList(prefs.notifyKeywords);
-      if (before.length >= KEYWORD_MAX) throw new Error(`낱말 알림은 ${KEYWORD_MAX}개까지예요. 설정 › 알림에서 지운 뒤 다시 해 주세요.`);
-      return { notifyKeywords: keywordList([...before, ...args.words]) };
+      const problem = keywordsProblem(prefs, args.words);
+      if (problem) throw new Error(problem);
+      return { notifyKeywords: keywordList([...keywordList(prefs.notifyKeywords), ...args.words]) };
     }, args, ctx),
     undo: undoPatch,
   },
@@ -107,6 +118,15 @@ export function cleanProposal(id, args, known = {}) {
   if (!a) return null;
   const clean = a.clean(args, known);
   return clean ? { kind: a.mode, action: a.id, args: clean, summary: a.summary(clean) } : null;
+}
+
+/**
+ * 정리한 제안(cleanProposal 의 args)을 지금 설정으로는 실행할 수 없는지 미리 봐요. 실행할 수 없으면 안내 글, 괜찮거나 모르면 ''.
+ * 카드를 올리기 전에 이 Mac 의 설정으로만 확인해요. 실행할 때도 같은 확인을 다시 해요.
+ */
+export function proposalProblem(id, args, prefs) {
+  const a = actionById(id);
+  return a?.problem && isObject(prefs) ? a.problem(args, prefs) : '';
 }
 
 export const actionList = (area = null) => APP_ACTIONS.filter((a) => !area || a.area === area).map(({ id, mode, area: ar, about }) => ({ id, mode, area: ar, about }));

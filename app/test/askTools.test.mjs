@@ -73,6 +73,18 @@ test('propose: 모르는 일·X 일·틀린 값은 카드 없이 거절, 맞으�
   s.close();
 });
 
+test('propose: 낱말 알림이 20개를 넘게 되는 카드는 올리지 않아요(지금 설정을 이 Mac 에서 확인)', async () => {
+  const k18 = Array.from({ length: 18 }, (_, i) => `k${i}`);
+  const s = createAskSession({ deps: fakeDeps({ prefs: () => ({ dnd: false, notifyKeywords: k18 }) }) });
+  const r = await s.call('propose', { action: 'notify.keywords.add', args: { words: ['a', 'b', 'c'] } });
+  assert.equal(r.isError, true);
+  assert.equal(r.content[0].text, '낱말 알림은 20개까지예요(지금 18개라 2개만 더할 수 있어요). 설정 › 알림에서 지운 뒤 다시 해 주세요.');
+  assert.equal(s.cards.length, 0);
+  assert.equal((await s.call('propose', { action: 'notify.keywords.add', args: { words: ['a', 'k0'] } })).isError, undefined);
+  assert.equal(s.cards.length, 1);
+  s.close();
+});
+
 test('open_screen: 열 수 있는 화면만 B 카드, 관리자 화면은 관리자에게만', async () => {
   const s = createAskSession({ deps: fakeDeps({ user: () => ({ id: 7, isAdmin: false }) }) });
   assert.equal((await s.call('open_screen', { screen: 'settings.users' })).content[0].text, '이 화면은 열 수 없어요.');

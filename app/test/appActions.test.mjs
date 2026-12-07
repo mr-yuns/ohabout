@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FEATURE_ROWS } from './fixtures/featureTable.mjs';
 import { readFileSync } from 'node:fs';
-import { APP_ACTIONS, X_PREF_KEYS, SCREENS, SETTINGS_TABS, actionById, actionList, cleanProposal, cleanScreen, settingsTabFor } from '../core/appActions.mjs';
+import { APP_ACTIONS, X_PREF_KEYS, SCREENS, SETTINGS_TABS, actionById, actionList, cleanProposal, cleanScreen, proposalProblem, settingsTabFor } from '../core/appActions.mjs';
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 const SAMPLE = { 'notify.keywords.add': { words: ['배포'] }, 'notify.dnd': { on: true }, 'notify.enabled': { on: false }, 'appearance.mode': { mode: 'dark' }, 'appearance.accent': { accent: 'green' } };
@@ -90,6 +90,22 @@ test('[적용]·[되돌리기]: 적용 때의 값으로만 되돌리고, 그사�
   assert.deepEqual(ctx2.now().theme, { mode: 'light', accent: 'teal' });
   const full = prefsCtx({ notifyKeywords: Array.from({ length: 20 }, (_, i) => `k${i}`) });
   await assert.rejects(a.run({ words: ['배포'] }, full), /낱말 알림은 20개까지예요/);
+});
+
+test('낱말 알림 카드: 있던 낱말과 새 낱말이 20개를 넘으면 일부만 넣지 않고 거절해요', async () => {
+  const a = actionById('notify.keywords.add');
+  const k18 = Array.from({ length: 18 }, (_, i) => `k${i}`);
+  const ctx = prefsCtx({ notifyKeywords: k18 });
+  await assert.rejects(a.run({ words: ['a', 'b', 'c', 'd', 'e'] }, ctx), /낱말 알림은 20개까지예요\(지금 18개라 2개만 더할 수 있어요\)/);
+  assert.deepEqual(ctx.now().notifyKeywords, k18, '아무것도 바뀌지 않아요');
+  assert.deepEqual(ctx.writes, []);
+  // 이미 있는 낱말(대소문자만 다른 것 포함)은 새 낱말로 세지 않아요
+  const rec = await a.run({ words: ['K0', 'k1', 'a', 'b'] }, ctx);
+  assert.deepEqual(rec.applied.notifyKeywords, [...k18, 'a', 'b']);
+  assert.equal(proposalProblem('notify.keywords.add', { words: ['a', 'b', 'c'] }, { notifyKeywords: k18 }), '낱말 알림은 20개까지예요(지금 18개라 2개만 더할 수 있어요). 설정 › 알림에서 지운 뒤 다시 해 주세요.');
+  assert.equal(proposalProblem('notify.keywords.add', { words: ['K0', 'a'] }, { notifyKeywords: k18 }), '');
+  assert.equal(proposalProblem('notify.keywords.add', { words: ['a'] }, {}), '');
+  assert.equal(proposalProblem('notify.dnd', { on: true }, { notifyKeywords: k18 }), '');
 });
 
 test('설정 탭: Settings.jsx 의 탭 14개와 같은 id·이름·차례', () => {
