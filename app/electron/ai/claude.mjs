@@ -1187,7 +1187,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     if (msg.type === 'system' && msg.subtype === 'local_command_output' && typeof msg.content === 'string') st.localOutput += (st.localOutput ? '\n\n' : '') + msg.content;
     // 재시도·대화 줄이기·한도 같은 상태: 진행 줄에 잠깐 보이거나 대화 안에 한 줄로 남깁니다(statusLine.mjs).
     const said = claudeStatus(msg, statusSeen);
-    if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) sayText(onProgress, said.progress);
+    if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) { if (said.progressKey) sayProgress(onProgress, said.progressKey, said.progressParams); else sayText(onProgress, said.progress); }
     if (said?.notice && mode === 'chat') feed.notice(said.notice.text, said.notice.tone);
     // 중간 설명은 답 글로, 생각(thinking_delta)은 생각 칸(기본 접힘, 끝나면 "생각함 · N초")으로 보이고 진행 줄에도 알립니다.
     // 서명(signature_delta)·가린 생각(redacted_thinking)은 글이 없어 보이지 않습니다. 보조 AI 의 생각은 내 말풍선에 섞지 않습니다(!sub).
