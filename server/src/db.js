@@ -738,7 +738,8 @@ export function openDb(path) {
   if (!ucols.includes('org_admin')) db.exec('ALTER TABLE users ADD COLUMN org_admin INTEGER NOT NULL DEFAULT 0');
   if (!ucols.includes('approval_by')) db.exec("ALTER TABLE users ADD COLUMN approval_by TEXT NOT NULL DEFAULT ''");
   if (!ucols.includes('org_admin_candidate')) db.exec('ALTER TABLE users ADD COLUMN org_admin_candidate INTEGER NOT NULL DEFAULT 0');
-  // directory_hidden: 1 이면 워크스페이스 구성원 목록·사람 찾기·접속 중 목록에서 숨긴 계정이에요(앱 관리자나 그 회사 관리자가 정함).
+  // directory_hidden: 0 이 아니면 워크스페이스 구성원 목록·사람 찾기·접속 중 목록에서 숨긴 계정이에요.
+  // 1(앱 관리자나 그 회사 관리자가 숨김)과 2(본인이 숨김)를 더한 값이에요(server.js HIDDEN_ADMIN·HIDDEN_SELF).
   // 화면의 사람 목록에서만 빠지고, 로그인·공간·방 구성원·열쇠·이미 있는 대화는 그대로예요.
   if (!ucols.includes('directory_hidden')) db.exec('ALTER TABLE users ADD COLUMN directory_hidden INTEGER NOT NULL DEFAULT 0');
   // API 키로 연결한 LLM 기능을 없앴습니다: 회사 공용 LLM 표를 지우고(API 키는 두지 않던 표, 색인도 함께 지워짐),

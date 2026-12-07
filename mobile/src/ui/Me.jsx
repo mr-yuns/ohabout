@@ -415,6 +415,25 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
     return () => { active = false; };
   }, [room]);
   const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim());
+  // 구성원 목록에서 나 숨기기(서버가 features.selfHide 를 알릴 때만). 관리자가 숨긴 것은 여기서 알 수 없고 풀 수도 없어요.
+  const [selfHidden, setSelfHidden] = useState(!!user.selfHidden);
+  const [hideBusy, setHideBusy] = useState(false);
+  useEffect(() => { setSelfHidden(!!user.selfHidden); }, [user.selfHidden]);
+  const changeHidden = async (hidden) => {
+    setHideBusy(true);
+    setSelfHidden(hidden);
+    try {
+      const out = await room.api('PUT', '/api/me/directory-hidden', { hidden });
+      if (out?.user) onUser(out.user);
+      haptic('ok');
+      toast(hidden ? '구성원 목록에서 나를 숨겼어요.' : '구성원 목록에 내가 다시 보여요.');
+    } catch (e) {
+      setSelfHidden(!hidden);
+      toast(errorText(e), 'bad');
+    } finally {
+      setHideBusy(false);
+    }
+  };
   const save = async () => {
     const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim() });
     onUser(out.user);
@@ -435,6 +454,12 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
           <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>저장</Busy>
         </div>
       </Section>
+      {user.features?.selfHide === true ? (
+        <Section title="구성원 목록">
+          <Switch checked={selfHidden} disabled={hideBusy} label="구성원 목록에서 나 숨기기"
+            hint="켜면 워크스페이스 구성원 목록, 사람 검색, 접속 중 목록에 내가 보이지 않아요. 이미 함께 있는 채널과 다이렉트 메시지는 그대로예요." onChange={changeHidden} />
+        </Section>
+      ) : null}
       {canDelete ? <Section><NavRow icon="Trash" tone="danger" title="계정 삭제" danger onClick={onDelete} /></Section> : null}
     </Page>
   );
@@ -725,9 +750,10 @@ export function OrgPage({ room, toast, onBack }) {
     toast(hidden ? `${member.name} 님을 구성원 목록에서 숨겼어요.` : `${member.name} 님이 구성원 목록에 다시 보여요.`);
     await load();
   };
-  const hiddenMembers = (org?.members || []).filter((member) => member.hidden);
+  // hidden: 관리자가 숨김(다시 보이게 할 수 있음) · selfHidden: 본인이 숨김(본인만 바꿈, '본인이 숨김'으로만 보여 줘요)
+  const hiddenMembers = (org?.members || []).filter((member) => member.hidden || member.selfHidden);
   // canHide: 서브 관리자는 회사 관리자·앱 관리자 계정을 바꾸지 못해요(서버가 알려 줌, 옛 서버는 값이 없어 모두 바꿀 수 있는 것으로 봐요).
-  const hideable = (org?.members || []).filter((member) => !member.hidden && member.canHide !== false);
+  const hideable = (org?.members || []).filter((member) => !member.hidden && !member.selfHidden && member.canHide !== false);
   const candidates = (org?.members || []).filter((member) => member.role !== 'main');
   const subs = (org?.members || []).filter((member) => member.role === 'sub');
   const appointable = candidates.filter((member) => member.role !== 'sub');
@@ -792,7 +818,9 @@ export function OrgPage({ room, toast, onBack }) {
                 <div className="org-person" key={member.id}>
                   <span className="avatar">{initial(member.name)}</span>
                   <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
-                  {member.canHide !== false && <Busy className="btn small gray" onClick={() => setHidden(member, false)} onError={(error) => toast(errorText(error), 'bad')}>다시 보이기</Busy>}
+                  {member.hidden && member.canHide !== false
+                    ? <Busy className="btn small gray" onClick={() => setHidden(member, false)} onError={(error) => toast(errorText(error), 'bad')}>다시 보이기</Busy>
+                    : !member.hidden ? <span className="nav-value">본인이 숨김</span> : null}
                 </div>
               ))}
               {hideable.length ? <NavRow icon="Eye" tone="t3" title="숨길 계정 선택" chevron={false} onClick={() => { setHidePick(null); setHiding(true); }} /> : null}

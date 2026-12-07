@@ -1,0 +1,62 @@
+// 화면이 본문과 함께 보내는 요청은 모두 잠그기 계층(core/content.mjs seal)을 지나야 해요.
+// 새 경로를 화면에 쓰고 잠그기 규칙·평문 목록(PLAIN_BODY)에 넣지 않으면 앱이 "이 요청은 내용을 잠가 보내는 방법을 몰라서 보내지 않았어요."로 막아요
+// (회사 가입 방식 '승인 없이 바로 가입' 저장이 이렇게 막혔음). Mac(app/src)·폰(mobile/src) 화면의 api 부르기를 훑어 막히는 것이 없는지 봐요.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Content } from '../electron/content.mjs';
+import { passwordRequestKind } from '../core/account.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const files = (dir) => readdirSync(dir).flatMap((name) => {
+  const p = join(dir, name);
+  return statSync(p).isDirectory() ? files(p) : /\.(?:jsx?|mjs)$/.test(name) ? [p] : [];
+});
+// api('PATCH', '/api/...', { ... }) · api('POST', `/api/x/${id}`, body) 처럼 주소가 글자 그대로이고 본문이 있는 부르기
+// 폰 다리(mobile/src/bridge/session.js DIRECT)가 잠그기 계층을 거치지 않고 바로 보내는 요청
+const MOBILE_DIRECT = [['PATCH', /^\/api\/me\/push-prefs$/], ['PATCH', /^\/api\/org\/users\/\d+$/], ['PATCH', /^\/api\/org\/admins\/(?:main\/)?\d+$/]];
+// 주소 속 ${…} 자리에 넣어 볼 값(번호·이름·22자 식별자)
+const FILL = ['7', 'name', 'A'.repeat(22)];
+const fills = (path) => {
+  const n = (path.match(/\$\{[^}]*\}/g) || []).length;
+  const out = [];
+  for (let i = 0; i < FILL.length ** n; i += 1) {
+    let k = i;
+    out.push(path.replace(/\$\{[^}]*\}/g, () => { const v = FILL[k % FILL.length]; k = Math.floor(k / FILL.length); return v; }));
+  }
+  return out;
+};
+// 마지막 자리가 동작 이름 변수라 넣어 볼 값을 알 수 없는 부르기(투표·게임 동작, 공간의 지우기·되살리기). 동작마다 PLAIN_BODY 에 있어요.
+const DYNAMIC_ACTION = new Set([
+  '/api/rooms/${m.roomId}/messages/${m.id}/${path}', '/api/rooms/${game.roomId}/games/${game.id}/${path}',
+  '/api/rooms/${game.roomId}/games/${game.id}/${action.path}', '/api/spaces/${sp.id}/${kind}',
+]);
+// 알고 두는 한계: 메서드나 주소가 변수인 부르기(api(method, …)), 감싼 함수로 부르는 것, 큰따옴표 주소는 훑지 못해요.
+// 방 서버로 바로 가는 통로(conn.api, 로그인 전 요청 등)는 빼요.
+const CALL = /(?<!conn\.)\bapi\(\s*'(POST|PATCH|PUT)'\s*,\s*(['`])(\/api\/[^'`]*)\2\s*,\s*(?!undefined\b|null\b)/g;
+
+test('Mac·폰 화면이 본문과 함께 보내는 요청은 잠그기 계층이 막지 않음', async () => {
+  const content = new Content({ api: async () => ({}) });
+  const calls = [];
+  for (const dir of ['app/src', 'mobile/src']) {
+    // 폰 알림 등록(bridge/push.js)은 방 서버로 바로 가는 통로(notificationApi)를 받아 써요.
+    for (const file of files(join(root, dir)).filter((f) => !f.endsWith(join('bridge', 'push.js')))) {
+      for (const m of readFileSync(file, 'utf8').matchAll(CALL)) calls.push({ file: file.slice(root.length + 1), method: m[1], paths: fills(m[3]), raw: m[3] });
+    }
+  }
+  assert.ok(calls.some((c) => c.raw === '/api/org/settings'), '훑기가 회사 가입 방식 저장을 찾음');
+  const passes = async (method, path, file) => {
+    if (passwordRequestKind(method, path, { newPassword: 'x', password: 'x' })) return true;
+    if (file.startsWith('mobile/') && MOBILE_DIRECT.some(([m, re]) => m === method && re.test(path))) return true;
+    try { await content.seal(method, path, {}); return true; } catch (e) { return e?.code !== 'not_sealed'; }
+  };
+  const blocked = [];
+  for (const c of calls) {
+    let ok = false;
+    for (const path of c.paths) if (await passes(c.method, path, c.file)) { ok = true; break; }
+    if (!ok && !DYNAMIC_ACTION.has(c.raw)) blocked.push(`${c.method} ${c.raw} (${c.file})`);
+  }
+  assert.deepEqual(blocked, []);
+});

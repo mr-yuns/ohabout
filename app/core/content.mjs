@@ -83,7 +83,10 @@ const ID = '\\d+';
 const PLAIN_BODY = [
   ['POST', `/api/rooms`], ['POST', `/api/dm`], ['POST', `/api/spaces`],
   ['POST', `/api/rooms/${ID}/invite-links`], ['POST', '/api/invite-links/accept'],
-  ['PATCH', `/api/me`], ['PATCH', `/api/admin/settings`], ['POST', `/api/admin/users/${ID}`],
+  ['PATCH', `/api/me`], ['PATCH', `/api/admin/settings`], ['POST', `/api/admin/users/${ID}`], ['PATCH', `/api/admin/users/${ID}`],
+  // 회사 관리(가입 승인·거절, 서브·대표 관리자, 가입 방식, 구성원 목록에서 숨기기)와 나를 구성원 목록에서 숨기기는 상태·번호·켬/끔만 담는 평문이에요.
+  ['PATCH', `/api/org/users/${ID}`], ['PATCH', `/api/org/users/${ID}/hidden`], ['PATCH', `/api/org/admins/${ID}`], ['PATCH', `/api/org/admins/main/${ID}`],
+  ['PATCH', `/api/org/settings`], ['PUT', `/api/me/directory-hidden`],
   ['PATCH', `/api/spaces/${ID}`], ['POST', `/api/spaces/${ID}/(?:delete|restore|members|keys)`], ['PATCH', `/api/spaces/${ID}/members/${ID}`],
   ['POST', `/api/keys/(?:requests|requests/review|grants|trust)`],
   ['POST', `/api/rooms/${ID}/(?:join|reopen|leave|clear|members|read|keys)`], ['POST', `/api/rooms/${ID}/stage/(?:advance|pass/cancel)`], ['PATCH', `/api/rooms/${ID}/prefs`],
