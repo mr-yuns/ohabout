@@ -178,3 +178,24 @@ test('Google 원본 답 실패: 코드와 HTTP 상태로 싣고, ko 글은 googl
   assert.equal(view('en', card('@scope')), "Done.\n\n(Couldn't reply on that event (the Google sign-in has no consent to edit events).)");
   setLocale('ko');
 });
+
+test('Google 연결 오류·모르는 오류: 날것(detail·Google 쪽 글)으로 ko 글은 예전과 한 글자도 같고, en 에는 그 글을 넣지 않아요', () => {
+  // 실행기(runner.mjs)가 Google 오류 e 로 싣는 재료와 같은 모양, 예전 ko 글은 `${where}에 답하지 못했어요(${e.message || 'Google 오류'}).`
+  const paramsOf = (e) => ({ reply: 'googleError', rWhere: '‘주간 회의’ 일정', rSrc: 'event', rError: e?.code ? `@${e.code}${/^\d{3}$/.test(String(e.status ?? '')) ? `:${e.status}` : ''}` : '', rDetail: e?.detail ?? '', rReason: String(e?.message || '') });
+  const errors = [
+    Object.assign(new Error('Google 에 닿지 못했어요(20초).'), { code: 'network', detail: 20 }),
+    Object.assign(new Error('Google 에 닿지 못했어요(ECONNRESET).'), { code: 'network', detail: 'ECONNRESET' }),
+    Object.assign(new Error('Google 에 닿지 못했어요(network).'), { code: 'network', detail: 'network' }),
+    Object.assign(new Error('로그인한 뒤에 Google 을 이을 수 있어요.'), { code: 'logged_out' }),
+    Object.assign(new Error('Google 이 500로 답했어요.'), { code: 'google', status: 500 }),
+    new Error('fetch failed'),
+  ];
+  for (const e of errors) {
+    const n = cardNote({ state: 'done', result: '', reply: paramsOf(e) });
+    assert.equal(n.text, `끝났어요.\n\n(‘주간 회의’ 일정에 답하지 못했어요(${e.message || 'Google 오류'}).)`, e.message);
+    assert.equal(view('ko', n), n.text);
+    assert.ok(!HANGUL.test(view('en', n).replace('‘주간 회의’ 일정', '')), view('en', n));
+  }
+  assert.equal(cardNote({ state: 'done', result: '', reply: { reply: 'googleError', rSrc: 'event' } }).text, '끝났어요.\n\n(그 일정에 답하지 못했어요(Google 오류).)');
+  setLocale('ko');
+});

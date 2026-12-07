@@ -28,9 +28,9 @@ export function chips(c = {}) {
 // 걸음·기다리는 일: '@이름'(앱이 정한 것)은 사전이 보는 사람 언어로 그리고, 그 밖(에이전트가 알린 글)은 그대로 실어요.
 const one = (v) => (v == null ? '' : String(v));
 const compact = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== 0));
-// 원본 답 한 줄의 재료 { reply: 종류, rWhere, rSrc, rReason, rCode, rProblems, rError, rSendOff } → 번역 칸 params(빈 칸은 싣지 않음).
+// 원본 답 한 줄의 재료 { reply: 종류, rWhere, rSrc, rReason, rCode, rProblems, rError, rDetail, rSendOff } → 번역 칸 params(빈 칸은 싣지 않음).
 // rCode·rError 는 코드('@scope' 등), rReason 은 코드를 모를 때만 쓰는 옛 까닭 글, rProblems 는 나가는 글 검사에 걸린 것들.
-const replyParams = (r) => (r?.reply ? compact({ reply: one(r.reply), rWhere: one(r.rWhere), rSrc: one(r.rSrc), rReason: one(r.rReason), rCode: one(r.rCode), rProblems: one(r.rProblems), rError: one(r.rError), rSendOff: !!r.rSendOff }) : {});
+const replyParams = (r) => (r?.reply ? compact({ reply: one(r.reply), rWhere: one(r.rWhere), rSrc: one(r.rSrc), rReason: one(r.rReason), rCode: one(r.rCode), rProblems: one(r.rProblems), rError: one(r.rError), rDetail: typeof r.rDetail === 'number' ? r.rDetail : one(r.rDetail), rSendOff: !!r.rSendOff }) : {});
 // 작업 폴더 메모의 재료 { note: 글, noteCode, nBranch, nMr, nMissing, nProblem }(코드가 있으면 화면이 사전 글로 그려요)
 const noteParams = (o) => ({ note: one(o.note), ...compact({ noteCode: one(o.noteCode), nBranch: one(o.nBranch), nMr: !!o.nMr, nMissing: !!o.nMissing, nProblem: one(o.nProblem) }) });
 // 결과 글의 재료 { result: 봇의 답 또는 '@이름', rN, tail }

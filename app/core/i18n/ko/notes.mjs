@@ -79,7 +79,7 @@ const heldWhy = (p) => {
 // Google 원본 답 실패의 까닭(serviceBots/google/service.mjs): '@코드' 또는 '@코드:상태'(Google API 의 HTTP 상태). 글은 google/service.mjs·store.mjs 의 오류 글과 같고, 모르는 코드는 'Google 오류'로.
 const GOOGLE = {
   google: (p, status) => (status ? `Google 이 ${status}로 답했어요.` : 'Google 에 닿지 못했어요.'),
-  network: () => 'Google 에 닿지 못했어요.',
+  network: (p) => `Google 에 닿지 못했어요(${typeof p.detail === 'number' ? `${p.detail}초` : p.detail || 'network'}).`, // detail: 시간 초과면 초(수), 아니면 연결 오류 코드
   no_target: (p) => (p.src === 'mail' ? '답할 메일을 찾지 못했어요.' : '메모를 달 일정을 찾지 못했어요.'),
   scope: (p, status) => (status ? `Google 이 ${status}로 답했어요.` : p.src === 'mail' ? 'Google 로그인에 메일 보내기 동의가 없어요.' : 'Google 로그인에 일정 고치기 동의가 없어요.'),
   not_connected: () => 'Google 에 로그인하지 않았어요.',
@@ -108,10 +108,10 @@ const REPLY = {
   noteDone: (p) => `${at(p)} 설명 끝에 메모를 남겼어요.`,
   notOrganizer: (p) => `${at(p)}${roomJosa(at(p), '은/는')} 내가 만든 일정이 아니라 메모를 남기지 않았어요.`,
   relogin: (p) => `${at(p)}에 답하지 못했어요. Google 다시 로그인이 필요해요.`,
-  googleError: (p) => `${at(p)}에 답하지 못했어요(${googleWhy(p) || 'Google 오류'}).`,
+  googleError: (p) => `${at(p)}에 답하지 못했어요(${googleWhy(p) || p.reason || 'Google 오류'}).`, // reason: 모르는 코드일 때 Google 쪽 오류 글 그대로(ko 만)
 };
 // 카드 params 의 원본 답(reply: 종류, rWhere·rSrc·rReason·rError·rSendOff) → 한 줄
-const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, sendOff: p.rSendOff }) : '');
+const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 // 작업 폴더(worktree) 메모(serviceBots/worktree.mjs): noteCode 가 아는 코드면 아래 글(nBranch·nMr·nMissing·nProblem 은 날것의 값), 아니면 note 글 그대로.
 const WT = {
   blocked: (p) => `${p.nProblem}. 커밋·push 하지 않았어요.`,

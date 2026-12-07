@@ -109,9 +109,9 @@ const REPLY = {
   noteDone: (p) => `Left a note at the end of the ${at(p)} description.`,
   notOrganizer: (p) => `${at(p)} isn't an event I created, so no note was left.`,
   relogin: (p) => `Couldn't reply on ${at(p)}. Sign in to Google again.`,
-  googleError: (p) => `Couldn't reply on ${at(p)} (${googleWhy(p) || 'Google error'}).`,
+  googleError: (p) => `Couldn't reply on ${at(p)} (${googleWhy(p) || 'Google error'}).`, // reason (the provider's own message) is shown in ko only
 };
-const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, sendOff: p.rSendOff }) : '');
+const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 const WT = {
   blocked: () => 'Found a problem in the changes, so didn\'t commit or push.', // nProblem is a Korean label from the worktree check: ko only
   noRemote: (p) => `There's no remote (origin), so it was committed only to branch ${p.nBranch}.`,

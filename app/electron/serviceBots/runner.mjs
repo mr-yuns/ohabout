@@ -1008,8 +1008,8 @@ export class SvcRunner extends EventEmitter {
       if (job.lost) return { state: 'failed' };
       this.log.warn('svc', 'Google 원본 답을 쓰지 못했어요', e);
       await report('failed', e?.code === 'relogin' ? 'relogin' : e?.code === 'scope' ? 'scope' : 'send');
-      // 까닭은 코드로(Google 오류 글은 이 Mac 의 언어일 수 있어 싣지 않아요). 모르는 코드는 카드가 "Google 오류"로 그려요.
-      return { state: 'failed', ...(e?.code === 'relogin' ? line('relogin') : line('googleError', { rError: e?.code ? `@${e.code}${/^\d{3}$/.test(String(e.status ?? '')) ? `:${e.status}` : ''}` : '' })) };
+      // 까닭은 코드로(+ HTTP 상태·연결 오류 detail). 모르는 코드면 ko 카드가 Google 쪽 오류 글(rReason)을 예전처럼 그대로 보이고, en 은 "Google error".
+      return { state: 'failed', ...(e?.code === 'relogin' ? line('relogin') : line('googleError', { rError: e?.code ? `@${e.code}${/^\d{3}$/.test(String(e.status ?? '')) ? `:${e.status}` : ''}` : '', rDetail: e?.detail ?? '', rReason: String(e?.message || '') })) };
     }
   }
 
