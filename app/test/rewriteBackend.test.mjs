@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { rewritePrompt, validateRewriteInput, validateRewriteResult } from '../electron/rewrite.mjs';
 import { screenBotAnswer } from '../electron/secretText.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { jobLabel } from '../core/jobLabel.mjs';
 // 다듬기 결과의 내보내기 검사(Orchestrator.screenOut 과 같은 검사)
 const screenOut = (t) => screenBotAnswer(t);
 
@@ -11,7 +12,7 @@ const orchestratorSource = readFileSync(new URL('../electron/orchestrator.mjs', 
 const rewriteMethodStart = orchestratorSource.indexOf('  async rewrite(roomId, text, style)');
 const rewriteMethodEnd = orchestratorSource.indexOf('\n  // 사람이 확인하고 고친 글만 방에 올립니다.', rewriteMethodStart);
 const friendly = (message) => Object.assign(new Error(message), { friendly: true });
-const rewriteMethod = new Function('rewritePrompt', 'validateRewriteResult', 'friendly', 't', `return {${orchestratorSource.slice(rewriteMethodStart + 2, rewriteMethodEnd)}}.rewrite;`)(rewritePrompt, validateRewriteResult, friendly, t);
+const rewriteMethod = new Function('rewritePrompt', 'validateRewriteResult', 'friendly', 't', 'jobLabel', `return {${orchestratorSource.slice(rewriteMethodStart + 2, rewriteMethodEnd)}}.rewrite;`)(rewritePrompt, validateRewriteResult, friendly, t, jobLabel);
 
 test('문장 다듬기 입력은 세 가지 방식만 받고 공백을 정리한다', () => {
   assert.equal(validateRewriteInput('  안녕하세요  ', 'short'), '안녕하세요');
