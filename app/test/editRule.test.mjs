@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EDIT_WINDOW_MS, EDIT_WINDOW_TEXT, AI_EDIT_TEXT, editWindowOpen, editWindowLeft } from '../core/editRule.mjs';
-import { SOURCE_EDITED, canEditMessage, editAnswers, editConfirmText, editableKind, sourceEditedAfter } from '../src/lib/msgEdit.js';
+import { sourceEdited, canEditMessage, editAnswers, editConfirmText, editableKind, sourceEditedAfter } from '../src/lib/msgEdit.js';
 import { messageActions } from '../src/lib/msgActions.js';
 import { splitConfirmTitle, confirmAction } from '../src/lib/confirmText.js';
 
@@ -72,10 +72,10 @@ test('원문이 수정됨: 답을 쓴 뒤에 원문이 고쳐졌을 때만', () 
   assert.equal(sourceEditedAfter(mine(), reply), false); // 고친 적 없음
   assert.equal(sourceEditedAfter({ ...mine(), editedAt: ago(10e3), deleted: true }, reply), false); // 지운 원문은 "삭제된 메시지"로 보임
   assert.equal(sourceEditedAfter(null, reply), false);
-  assert.equal(SOURCE_EDITED, '원문이 수정됨');
+  assert.equal(sourceEdited(), '원문이 수정됨');
   // Mac 의 인용 머리(Quote·ReplySource)가 답 글(by)을 받아 표시를 붙입니다.
   const src = read('src/components/Message.jsx');
-  assert.match(src, /function SourceEdited\(\{ source, reply \}\) \{\n  return sourceEditedAfter\(source, reply\) \? <span className="quote-edited">\{SOURCE_EDITED\}<\/span> : null;/);
+  assert.match(src, /function SourceEdited\(\{ source, reply \}\) \{\n  return sourceEditedAfter\(source, reply\) \? <span className="quote-edited">\{sourceEdited\(\)\}<\/span> : null;/);
   // 2026-11 대화 화면 개편: 원문이 바로 위에 있으면 답장 머리를 한 줄로 줄이고(compact), 그때도 '원문이 수정됨'은 그대로 붙입니다.
   assert.match(src, /<Quote target=\{quoted\} onJump=\{ctx\.onJump\} reply by=\{m\} compact=\{followsTarget\} members=\{members\} \/>/);
   assert.match(src, /if \(compact\) return <button type="button" className="quote compact"[^\n]*<SourceEdited source=\{target\} reply=\{by\} \/>/);

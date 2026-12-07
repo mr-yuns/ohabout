@@ -103,7 +103,7 @@ test('기다림 글(LoadingText): 작은 스피너 + "~하는 중", 처음 그�
   assert.match(fs.readFileSync(new URL('../src/loading.css', import.meta.url), 'utf8'), /\.loading-text\.waiting \{ visibility: hidden; \}/);
   // 폰도 함께 쓰는 부품(ReportHistory·UserBlocks)이 가져다 써서 React 와 loadPhase 만 씀
   const own = src('components/LoadingText.jsx').match(/^import .+$/gm);
-  assert.deepEqual(own, ["import React from 'react';", "import { useShownWhile } from '../lib/loadPhase.js';"]);
+  assert.deepEqual(own, ["import React from 'react';", "import { useShownWhile } from '../lib/loadPhase.js';", "import { useT } from '../lib/i18n.jsx';"]);
 });
 
 test('문구 통일: 표시 옆 짧은 글은 "~하는 중"(마침표·말줄임표 없음), 예전 글은 "이전"', () => {

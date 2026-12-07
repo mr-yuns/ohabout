@@ -99,7 +99,7 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   const bell = read('src/components/AlertsBell.jsx');
   assert.match(bell, /export const ALERTS_W = 400;/);
   assert.match(bell, /className=\{`tb-bell glass chrome\$\{anchor \? ' open' : ''\}`\} aria-label=\{named\} aria-describedby=\{id\} aria-haspopup="dialog" aria-expanded=\{!!anchor\}/);
-  assert.match(bell, /const named = count > 0 \? `알림 · 처리할 알림 \$\{shown\}` : '알림';/);
+  assert.match(bell, /const named = count > 0 \? '알림 · 처리할 알림 \{n\}' : '알림';/);
   assert.match(bell, /right: Math\.round\(window\.innerWidth - fresh\.right\)/); // 오른쪽 끝 = 종 오른쪽 끝
   assert.match(bell, /top: Math\.round\(fresh\.bottom \+ ALERTS_GAP\)/);
   assert.match(bell, /<AlertsList \{\.\.\.list\} \/>/);

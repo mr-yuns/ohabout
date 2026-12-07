@@ -16,7 +16,7 @@ test('Mac channel messages render AI activity proposals as previews without raw 
   assert.match(preview, /<PollCard poll=\{draft\} preview \/>/);
   assert.match(preview, /<LadderCard ladder=\{ladder\} preview \/>/);
   assert.match(preview, /올리기/);
-  assert.match(preview, />수정</);
+  assert.match(preview, />\{t\('common\.edit'\)\}</);
 });
 
 test('iPhone channel messages offer a preview and require write access to publish', () => {

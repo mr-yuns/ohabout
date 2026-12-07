@@ -269,7 +269,7 @@ test('AI 대화 화면(AiChat): 영어에는 한글이 없고 한국어는 정�
   assert.ok(en.includes('2 edited files (1 file excluded because it was not kept and cannot be reverted)'), 'en undo');
   assert.ok(en.includes('Please fix the bug') && en.includes('Done, I fixed it.'));
   // 에이전트 이름·셸·명령 이름 등 main/core 가 한국어로 주는 부품(aiCommands, aiOptions)은 이번 범위 밖이라 그 글만 빼고 본다.
-  const own = en.replace(/<[^>]*>/g, '\n').split('\n').map((x) => x.trim()).filter((x) => /[가-힣]/.test(x) && x !== '복사'); // [복사]는 lib/copy.js·markdown.jsx(다른 작업 범위)
+  const own = en.replace(/<[^>]*>/g, '\n').split('\n').map((x) => x.trim()).filter((x) => /[가-힣]/.test(x));
   assert.deepEqual(own, [], 'hangul left in AiChat en');
 });
 

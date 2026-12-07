@@ -210,8 +210,9 @@ test('포커스와 보임: 에이전트 책상은 포커스(active)일 때만 �
 
 test('새 화면 글: 채널·다이렉트 메시지·에이전트 작업 명칭, 해요체, 금지 낱말 없음', () => {
   const hd = src('src/components/HiddenDesk.jsx');
-  assert.match(hd, /chat: '채널·다이렉트 메시지', agent: '에이전트 작업'/);
-  assert.match(hd, /\$\{KIND_NAME\[kind\]\}\$\{jong\(KIND_NAME\[kind\]\) \? '을' : '를'\} 옆에 놓기/); // 분할 메뉴: 채널·다이렉트 메시지를 · 에이전트 작업을 옆에 놓기
+  assert.match(hd, /chat: 'kindChat', agent: 'kindAgent'|KIND_NAME = tTable\('misc\.work'/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/misc.mjs', import.meta.url), 'utf8'), /kindChat: '채널·다이렉트 메시지'[\s\S]*kindAgent: '에이전트 작업'/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/misc.mjs', import.meta.url), 'utf8'), /placeChat: '채널·다이렉트 메시지를 옆에 놓기'[\s\S]*placeAgent: '에이전트 작업을 옆에 놓기'/); // 분할 메뉴: 채널·다이렉트 메시지를 · 에이전트 작업을 옆에 놓기
   // 숨은 책상 표시 메뉴(시안 nav.names): 머리에 숨은 것의 수·이름, 항목은 종류 없이
   assert.match(hd, />옆에 나란히 놓기</);
   assert.match(hd, />이쪽으로 바꿔 보기</);
@@ -227,7 +228,7 @@ test('작업 공간에 끌어 놓기: 숨은 종류의 목록 줄만 맡고, 가
   const wd = src('src/components/WorkDrop.jsx');
   assert.match(wd, /if \(dragOwner\(\{ kind, chatShown: chat, agentShown: agent \}\) !== 'work'\) return;/);
   assert.match(wd, /'\[data-drag-source="list"\]\[data-drag-kind\]'/);
-  assert.match(wd, /const centerLabel = \(kind, dm\) => \(kind === 'chat' \? switchTo\(dm === '1' \? true : dm === '0' \? false : null\) : '이 작업으로 바꿔 보기'\);/);
+  assert.match(wd, /const centerLabel = \(kind, dm\) => \(kind === 'chat' \? '이 채널로 바꿔 보기' : '이 작업으로 바꿔 보기'\);/);
   assert.match(wd, /centerLabel\(drag\.kind, drag\.source\.dataset\.dragDm\)/);
   // 실제 포인터 이벤트로만(끈 뒤 클릭 막기·Esc 로 그만두기)
   assert.match(wd, /window\.addEventListener\('pointermove', move\);/);
@@ -501,7 +502,8 @@ test('상하 배치 연결: .app 을 grid 로(요소를 감싸지 않음), 경�
   const hd = src('src/components/HiddenDesk.jsx');
   assert.match(hd, /\{turn === 'rows' \? '위아래로 놓기' : '좌우로 놓기'\}/);
   const wd = src('src/components/WorkDrop.jsx');
-  assert.match(wd, /top: '위에 나란히 놓기', bottom: '아래에 나란히 놓기'/);
+  assert.match(wd, /SIDE_KEY = \{ left: 'misc\.work\.sideLeft'/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/misc.mjs', import.meta.url), 'utf8'), /sideTop: '위에 나란히 놓기'[\s\S]*sideBottom: '아래에 나란히 놓기'/);
   assert.match(wd, /p\.dataset\.labelAt = drag\.y > rect\.top \+ rect\.height \/ 2 \? 'top' : 'bottom';/);
 });
 

@@ -295,7 +295,7 @@ test('적용: 목록 새로 고침 단추를 없애고 위로 당겨서 새로 �
   assert.match(invite, /onRetry=\{refresh\}/, '처음 읽기 실패의 [다시 시도]는 그대로');
   const blocks = src('components/UserBlocks.jsx');
   assert.match(blocks, /<PullRefresh pull=\{pull\} \/>/);
-  assert.match(blocks, /차단 상태 다시 확인/, '한 사람의 차단 상태 재확인(목록 아님)은 단추로 둠');
+  assert.match(koSrc('components/UserBlocks.jsx'), /차단 상태 다시 확인/, '한 사람의 차단 상태 재확인(목록 아님)은 단추로 둠');
   const feedback = src('dialogs/FeedbackAdmin.jsx');
   assert.match(feedback, /<h2 ref=\{headRef\} tabIndex=\{-1\}>\{t\('chat\.feedback\.title'\)\}<\/h2>\n\s*<PullRefresh pull=\{pull\} \/>/);
 });
