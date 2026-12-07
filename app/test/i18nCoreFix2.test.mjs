@@ -39,3 +39,26 @@ test('builders are built once per t', () => {
   assert.equal(f(en).n, 1);
   assert.equal(f(ko).n, 2);
 });
+
+test('memoized builders built with the global t follow a language switch (no precomputed strings)', async () => {
+  const { t: tGlobal, setLocale, getLocale } = await import('../core/i18n/index.mjs');
+  const { wsRoomText } = await import('../core/workspaceText.mjs');
+  const { flowStartText } = await import('../core/flowStart.mjs');
+  const { handoffRoomText } = await import('../core/botHandoff.mjs');
+  const builders = { wsText, wsRoomText, wsDeskText, flowStartText, handoffText, handoffRoomText };
+  const snap = (o) => JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(o).filter((k) => typeof o[k] !== 'function').map((k) => [k, o[k]]))));
+  const before = getLocale();
+  try {
+    const views = Object.fromEntries(Object.entries(builders).map(([n, b]) => [n, b(tGlobal)]));
+    for (const loc of ['en', 'ko', 'en']) {
+      setLocale(loc);
+      const fresh = createI18n(loc).t;
+      for (const [n, b] of Object.entries(builders)) assert.deepEqual(snap(views[n]), snap(b(fresh)), `${n} in ${loc}`);
+    }
+    setLocale('en');
+    const d = wsDeskText(tGlobal);
+    assert.equal(d.emptyTitle, 'Send a follow-up request to the work area');
+    setLocale('ko');
+    assert.ok(/[가-힣]/.test(d.emptyTitle) && /[가-힣]/.test(d.termNeedFirst) && /[가-힣]/.test(d.termBusy));
+  } finally { setLocale(before); }
+});

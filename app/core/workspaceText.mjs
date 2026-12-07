@@ -124,7 +124,7 @@ export const wsDeskText = memoByT((t) => {
     place: (ch) => k('place', { where: where(ch), unknown: !(String(ch?.title || '').trim() || roomKind(ch?.dm)) }),
     /** 잡담은 읽지 않는다는 안내(빈 화면·입력칸 위) */
     readRule: (ch) => k('readRule', { room: roomWord(ch?.dm, '의', t), from: roomWord(ch?.dm, '에서', t) }), // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
-    emptyTitle: k('emptyTitle'),
+    get emptyTitle() { return k('emptyTitle'); },
     emptyText: (ch) => k('emptyText', { where: where(ch) }),
     open: (ch) => k('open', { room: roomWord(ch?.dm, '으로/로', t) }), // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
     closed: (ch) => k('closed', { where: where(ch) }),
@@ -135,8 +135,8 @@ export const wsDeskText = memoByT((t) => {
     switched: (row) => k('switched', { row }),
     idle: (name) => k('idle', { name }),
     off: (ch) => k('off', { room: roomWord(ch?.dm, '에서', t) }), // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
-    termNeedFirst: k('termNeedFirst'),
-    termBusy: k('termBusy'),
+    get termNeedFirst() { return k('termNeedFirst'); },
+    get termBusy() { return k('termBusy'); },
   });
 });
 export const WS_DESK_TEXT = koLazy(() => wsDeskText(koT));
