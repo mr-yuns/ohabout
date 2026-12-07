@@ -13,7 +13,7 @@ class GithubError extends Error {}
 export function githubConfig({ repo, token, erasureToken } = {}) {
   if (!repo || !token) return null;
   const r = String(repo).trim();
-  if (!REPO.test(r)) throw new Error(`GITHUB_REPO는 "주인/저장소" 모양이어야 해요: ${repo}`);
+  if (!REPO.test(r)) throw new Error(`GITHUB_REPO는 "주인/저장소" 모양이어야 해요: ${repo}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const deletion = String(erasureToken || '').trim();
   return { repo: r, token: String(token).trim(), ...(deletion ? { erasureToken: deletion } : {}) };
 }
@@ -31,7 +31,7 @@ export function createGithub(conf, { fetchImpl = fetch } = {}) {
     try {
       res = await fetchImpl(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      throw new GithubError(e?.name === 'TimeoutError' ? 'GitHub이 제때 답하지 않았어요.' : 'GitHub에 연결하지 못했어요.');
+      throw new GithubError(e?.name === 'TimeoutError' ? 'GitHub이 제때 답하지 않았어요.' : 'GitHub에 연결하지 못했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
     if (redirectTarget) {
       // GitHub redirects renamed slugs to the same numeric repository. Never follow a supplied URL.
@@ -39,15 +39,15 @@ export function createGithub(conf, { fetchImpl = fetch } = {}) {
       if (res.status === 301 && location && new URL(location, target).href === redirectTarget) return true;
       if (res.status === 200 || res.status === 404 || (res.status >= 300 && res.status < 400)) return false;
     }
-    if (res.status >= 300 && res.status < 400) throw new GithubError('GitHub이 다른 주소로 보내려 해요. 저장소 설정을 확인해 주세요.');
+    if (res.status >= 300 && res.status < 400) throw new GithubError('GitHub이 다른 주소로 보내려 해요. 저장소 설정을 확인해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     if (res.status === 401 || res.status === 403) {
-      throw Object.assign(new GithubError(`GitHub이 권한 오류(${res.status})로 답했어요. 토큰의 Issues 권한을 확인해 주세요.`), { status: res.status });
+      throw Object.assign(new GithubError(`GitHub이 권한 오류(${res.status})로 답했어요. 토큰의 Issues 권한을 확인해 주세요.`), { status: res.status }); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
-    if (!res.ok) throw Object.assign(new GithubError(`GitHub이 오류(${res.status})로 답했어요.`), { status: res.status });
-    try { return await res.json(); } catch { throw new GithubError('GitHub의 답을 읽지 못했어요.'); }
+    if (!res.ok) throw Object.assign(new GithubError(`GitHub이 오류(${res.status})로 답했어요.`), { status: res.status }); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    try { return await res.json(); } catch { throw new GithubError('GitHub의 답을 읽지 못했어요.'); } // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   const call = (method, path, options) => request(method, new URL(base + path), options);
-  const erasureError = (code) => Object.assign(new GithubError('GitHub의 외부 개선 요청 삭제를 확인하지 못했어요.'), { code });
+  const erasureError = (code) => Object.assign(new GithubError('GitHub의 외부 개선 요청 삭제를 확인하지 못했어요.'), { code }); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const issuesOnly = (list) => (Array.isArray(list) ? list : []).filter((i) => !i.pull_request);
   return {
     name: 'GitHub',
@@ -64,7 +64,7 @@ export function createGithub(conf, { fetchImpl = fetch } = {}) {
     },
     async createIssue({ title, description, labels }) {
       const out = await call('POST', '/issues', { json: { title, body: description, labels } });
-      if (!Number.isInteger(out?.number)) throw new GithubError('GitHub의 답을 읽지 못했어요.');
+      if (!Number.isInteger(out?.number)) throw new GithubError('GitHub의 답을 읽지 못했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
       return { iid: out.number, url: String(out.html_url || '') };
     },
     ...(erasureToken ? {

@@ -77,8 +77,8 @@ CREATE TABLE IF NOT EXISTS users (
   is_admin INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
--- sid: 기기 목록에서 세션을 가리키는 번호(토큰과 무관한 무작위 값). client: 'mac'·'mobile'. device: 기기 이름(앱이 알려 줌, 60자).
--- last_seen: 마지막으로 쓴 때(1분 단위로만 고침). 폰 세션은 쓸 때마다 만료가 늘어납니다(server.js 의 touchSession).
+/* sid: 기기 목록에서 세션을 가리키는 번호(토큰과 무관한 무작위 값). client: 'mac'·'mobile'. device: 기기 이름(앱이 알려 줌, 60자). */
+/* last_seen: 마지막으로 쓴 때(1분 단위로만 고침). 폰 세션은 쓸 때마다 만료가 늘어납니다(server.js 의 touchSession). */
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_room ON messages(room_id, id);
 CREATE INDEX IF NOT EXISTS messages_target ON messages(target_user_id, kind);
--- 원문이 물리적으로 제거되면 번호를 비워, 예전 요청이 글을 다시 만들지 않도록 합니다.
+/* 원문이 물리적으로 제거되면 번호를 비워, 예전 요청이 글을 다시 만들지 않도록 합니다. */
 CREATE TABLE IF NOT EXISTS message_client_receipts (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
@@ -251,7 +251,7 @@ CREATE TABLE IF NOT EXISTS reactions (
   created_at TEXT NOT NULL,
   PRIMARY KEY (message_id, user_id, emoji)
 );
--- 투표: 글(meta.poll 이 있는 일반 글)마다 누가 몇 번째 선택지를 골랐는지. 질문·선택지 글자는 잠긴 본문 안에만 있습니다.
+/* 투표: 글(meta.poll 이 있는 일반 글)마다 누가 몇 번째 선택지를 골랐는지. 질문·선택지 글자는 잠긴 본문 안에만 있습니다. */
 CREATE TABLE IF NOT EXISTS poll_votes (
   message_id INTEGER NOT NULL REFERENCES messages(id),
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -341,7 +341,7 @@ CREATE TABLE IF NOT EXISTS key_requests (
   created_at TEXT NOT NULL,
   PRIMARY KEY (kind, target_id, user_id)
 );
--- 서버가 직접 활성화한 가입자의 기본 공간 열쇠 자동 전달 자격. 공개 열쇠와 HMAC 증명을 함께 묶어 둡니다.
+/* 서버가 직접 활성화한 가입자의 기본 공간 열쇠 자동 전달 자격. 공개 열쇠와 HMAC 증명을 함께 묶어 둡니다. */
 CREATE TABLE IF NOT EXISTS signup_default_grants (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   space_id INTEGER NOT NULL REFERENCES spaces(id),
@@ -422,7 +422,7 @@ CREATE TABLE IF NOT EXISTS user_blocks (
   CHECK (user_id <> target_id)
 );
 CREATE INDEX IF NOT EXISTS user_blocks_target ON user_blocks(target_id);
--- 파일은 DB 커밋 뒤 지웁니다. 중간에 서버가 끊겨도 다음 처리에서 경로를 다시 찾습니다.
+/* 파일은 DB 커밋 뒤 지웁니다. 중간에 서버가 끊겨도 다음 처리에서 경로를 다시 찾습니다. */
 CREATE TABLE IF NOT EXISTS account_deletion_files (
   kind TEXT NOT NULL CHECK (kind IN ('room', 'feedback')),
   scope_id INTEGER NOT NULL,
@@ -443,7 +443,7 @@ CREATE TABLE IF NOT EXISTS login_failures (
   ip TEXT NOT NULL DEFAULT '',
   at TEXT NOT NULL
 );
--- 상태 확인(/api/health)과 서버 자체 감시가 DB 에 실제로 쓸 수 있는지 보는 한 줄짜리 표입니다.
+/* 상태 확인(/api/health)과 서버 자체 감시가 DB 에 실제로 쓸 수 있는지 보는 한 줄짜리 표입니다. */
 CREATE TABLE IF NOT EXISTS health_probe (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS known_logins (
   email TEXT NOT NULL,
@@ -451,9 +451,9 @@ CREATE TABLE IF NOT EXISTS known_logins (
   at TEXT NOT NULL,
   PRIMARY KEY (email, ip)
 );
--- 내 진행 방식: 사람마다 저장해 두고 새 방을 만들 때 고르는 진행 단계·작업 흐름·AI 지침 서식. 본인만 읽고 씁니다.
--- 방 열쇠로 잠그지 않는 평문입니다(방 설명처럼 서버가 볼 수 있음). stages 는 [{ label, roles }] JSON(id 없음), name_key 는 겹침 검사용 소문자 이름.
--- link 는 새 방 창에서 링크 칸을 보일지(1)입니다. 링크 값은 담지 않습니다.
+/* 내 진행 방식: 사람마다 저장해 두고 새 방을 만들 때 고르는 진행 단계·작업 흐름·AI 지침 서식. 본인만 읽고 씁니다. */
+/* 방 열쇠로 잠그지 않는 평문입니다(방 설명처럼 서버가 볼 수 있음). stages 는 [{ label, roles }] JSON(id 없음), name_key 는 겹침 검사용 소문자 이름. */
+/* link 는 새 방 창에서 링크 칸을 보일지(1)입니다. 링크 값은 담지 않습니다. */
 CREATE TABLE IF NOT EXISTS stage_presets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -467,8 +467,8 @@ CREATE TABLE IF NOT EXISTS stage_presets (
   updated_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS stage_presets_name ON stage_presets(user_id, name_key);
--- 가입 인증번호(server/deploy.md "회사와 가입 확인"). 메일 주소 대신 그 해시(email_key)로 찾고, 번호도 해시(code_hash)로만 둡니다.
--- tries 는 틀린 횟수(5번이면 그 번호는 무효), expires_at 은 보낸 때에서 10분 뒤입니다.
+/* 가입 인증번호(server/deploy.md "회사와 가입 확인"). 메일 주소 대신 그 해시(email_key)로 찾고, 번호도 해시(code_hash)로만 둡니다. */
+/* tries 는 틀린 횟수(5번이면 그 번호는 무효), expires_at 은 보낸 때에서 10분 뒤입니다. */
 CREATE TABLE IF NOT EXISTS signup_codes (
   email_key TEXT PRIMARY KEY,
   code_hash TEXT NOT NULL,
@@ -476,7 +476,7 @@ CREATE TABLE IF NOT EXISTS signup_codes (
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
--- 인증번호를 보낸 기록(횟수 제한용): 메일 해시와 접속 주소, 보낸 때. 하루가 지난 줄은 지웁니다.
+/* 인증번호를 보낸 기록(횟수 제한용): 메일 해시와 접속 주소, 보낸 때. 하루가 지난 줄은 지웁니다. */
 CREATE TABLE IF NOT EXISTS signup_code_log (
   email_key TEXT NOT NULL,
   ip TEXT NOT NULL DEFAULT '',
@@ -484,16 +484,16 @@ CREATE TABLE IF NOT EXISTS signup_code_log (
 );
 CREATE INDEX IF NOT EXISTS signup_code_log_email ON signup_code_log(email_key, at);
 CREATE INDEX IF NOT EXISTS signup_code_log_ip ON signup_code_log(ip, at);
--- 메일 주소 전체로 찾은 사람(spaceId 없이 찾는 옛 앱의 사람 찾기). 찾은 사람(user_id)이 찾은 상대(target_id)를 한동안 1:1 대화·초대·사진으로 볼 수 있게 둡니다.
+/* 메일 주소 전체로 찾은 사람(spaceId 없이 찾는 옛 앱의 사람 찾기). 찾은 사람(user_id)이 찾은 상대(target_id)를 한동안 1:1 대화·초대·사진으로 볼 수 있게 둡니다. */
 CREATE TABLE IF NOT EXISTS user_lookups (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   target_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   at TEXT NOT NULL,
   PRIMARY KEY (user_id, target_id)
 );
--- 회사별 설정: auto_approve 가 1 이면 회사 관리자가 있는 회사의 가입자 중 이메일 인증번호를 거친 사람은 승인 없이 바로 들어옵니다(기본 0).
--- 폰 알림을 받을 기기: 로그인 세션 하나에 하나. session_key 는 세션 토큰의 SHA-256(sessions.token 과 같은 값, 원문은 두지 않음)이라
--- 로그아웃·만료 정리·기기별 로그아웃·계정 중지로 세션 줄이 지워지면 함께 지워집니다(ON DELETE CASCADE).
+/* 회사별 설정: auto_approve 가 1 이면 회사 관리자가 있는 회사의 가입자 중 이메일 인증번호를 거친 사람은 승인 없이 바로 들어옵니다(기본 0). */
+/* 폰 알림을 받을 기기: 로그인 세션 하나에 하나. session_key 는 세션 토큰의 SHA-256(sessions.token 과 같은 값, 원문은 두지 않음)이라 */
+/* 로그아웃·만료 정리·기기별 로그아웃·계정 중지로 세션 줄이 지워지면 함께 지워집니다(ON DELETE CASCADE). */
 CREATE TABLE IF NOT EXISTS push_devices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -504,12 +504,12 @@ CREATE TABLE IF NOT EXISTS push_devices (
   last_seen TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS push_devices_user ON push_devices(user_id);
--- 사용자별 서버 설정. push 는 폰 알림 설정 JSON({ enabled, scope, quiet, tz, deferToMac }).
+/* 사용자별 서버 설정. push 는 폰 알림 설정 JSON({ enabled, scope, quiet, tz, deferToMac }). */
 CREATE TABLE IF NOT EXISTS user_prefs (
   user_id INTEGER PRIMARY KEY REFERENCES users(id),
   push TEXT NOT NULL DEFAULT '{}'
 );
--- 사용자별 설정 한 줄에 하나(키마다): Mac·폰이 함께 쓰는 값(즐겨찾는 사람·대화 그룹). value 는 JSON, updated_at 은 ISO 시각(마지막에 쓴 것이 이김).
+/* 사용자별 설정 한 줄에 하나(키마다): Mac·폰이 함께 쓰는 값(즐겨찾는 사람·대화 그룹). value 는 JSON, updated_at 은 ISO 시각(마지막에 쓴 것이 이김). */
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id INTEGER NOT NULL REFERENCES users(id),
   key TEXT NOT NULL,
@@ -540,13 +540,13 @@ export function openDb(path) {
   const hasUsers = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
   const hasMeta = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get();
   if (hasUsers && !hasMeta) {
-    throw new Error(`이전 판(시험판) DB예요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`);
+    throw new Error(`이전 판(시험판) DB예요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   // 종단간 암호화를 넣기 전의 계정 표(비밀번호 해시를 서버가 보관하던 모양)는 새 모양으로 다시 만듭니다.
   // 그때의 계정은 로그인용 값과 열쇠가 없어 쓸 수 없으므로, 계정이 하나라도 남아 있으면 열지 않습니다(조용히 못 쓰는 계정이 남지 않게).
   if (hasUsers && db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'password_hash')) {
     if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n) {
-      throw new Error(`종단간 암호화를 넣기 전에 만든 계정이 남아 있는 DB예요. 그 계정들은 새 방식으로 로그인할 수 없어요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`);
+      throw new Error(`종단간 암호화를 넣기 전에 만든 계정이 남아 있는 DB예요. 그 계정들은 새 방식으로 로그인할 수 없어요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
     db.exec('DROP TABLE users');
   }
@@ -869,20 +869,20 @@ export function assertLegacyBotsRetired(db) {
   const remaining = [];
   const check = (label, query) => {
     const { n } = db.prepare(`SELECT count(*) AS n FROM ${query}`).get();
-    if (n) remaining.push(`${label} ${n}건`);
+    if (n) remaining.push(`${label} ${n}건`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   };
-  if (cols.includes('bot_token')) check('토큰', 'users WHERE bot_token IS NOT NULL');
+  if (cols.includes('bot_token')) check('토큰', 'users WHERE bot_token IS NOT NULL'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const bots = 'SELECT id FROM users WHERE bot_room IS NOT NULL';
   if (cols.includes('bot_room') && db.prepare(`${bots} LIMIT 1`).get()) {
-    check('미종료 계정', "users WHERE bot_room IS NOT NULL AND status NOT IN ('disabled', 'deleted')");
-    for (const [table, label] of [['members', '채널 구성원'], ['room_keys', '방 열쇠'], ['key_requests', '열쇠 요청']]) {
+    check('미종료 계정', "users WHERE bot_room IS NOT NULL AND status NOT IN ('disabled', 'deleted')"); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    for (const [table, label] of [['members', '채널 구성원'], ['room_keys', '방 열쇠'], ['key_requests', '열쇠 요청']]) { // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
       if (hasTable.get(table)) check(label, `${table} WHERE user_id IN (${bots})`);
     }
   }
-  for (const [table, label] of [['bot_events', '대기 사건'], ['bot_wakes', '깨운 글 기록']]) {
+  for (const [table, label] of [['bot_events', '대기 사건'], ['bot_wakes', '깨운 글 기록']]) { // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     if (hasTable.get(table)) check(label, table);
   }
-  if (remaining.length) throw new Error(`옛 서비스 봇(#9) 데이터가 남아 있어요 (${remaining.join(', ')}). 이전 버전에서 요청 처리를 마치고 봇을 채널에서 뺀 뒤 다시 배포해 주세요. 잔여 기록 확인과 v2 전환 절차는 server/deploy.md의 ‘옛 서비스 봇 전환’을 참고하세요.`);
+  if (remaining.length) throw new Error(`옛 서비스 봇(#9) 데이터가 남아 있어요 (${remaining.join(', ')}). 이전 버전에서 요청 처리를 마치고 봇을 채널에서 뺀 뒤 다시 배포해 주세요. 잔여 기록 확인과 v2 전환 절차는 server/deploy.md의 ‘옛 서비스 봇 전환’을 참고하세요.`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 }
 
 function retireLegacyBots(db) {
@@ -1342,7 +1342,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
       return false;
     }
     const serverId = db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get()?.value;
-    if (!grantProofKey || !serverId) throw new Error('탈퇴 전 열쇠를 확인할 서버 키가 필요해요.');
+    if (!grantProofKey || !serverId) throw new Error('탈퇴 전 열쇠를 확인할 서버 키가 필요해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     for (const kind of ['space', 'room']) {
       const scope = kind + '_id';
       const rows = db.prepare(`SELECT * FROM ${kind}_keys WHERE created_by = ?1 AND user_id != ?1`).all(userId);
@@ -1466,6 +1466,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
     const emailKey = 'sha256:' + createHash('sha256').update(user.email).digest('hex');
     db.prepare('DELETE FROM signup_codes WHERE email_key = ?').run(emailKey);
     db.prepare('DELETE FROM signup_code_log WHERE email_key = ?').run(emailKey);
+    // hangul-ok-start: 계정을 지울 때 남기는 저장 이름(데이터). 옛 앱도 읽으니 한국어로 두고, 화면은 앱이 보는 사람의 언어로 그림
     db.prepare(`UPDATE audit SET actor_name = '삭제된 계정', actor_email = '',
       detail = replace(replace(detail, ?2, ''), ?3, '') WHERE actor_id = ?1 OR actor_email = ?2`).run(userId, user.email, emailKey);
     db.prepare(`UPDATE audit SET target_name = '삭제된 계정', target_email = '',
@@ -1475,6 +1476,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
       tone = NULL, photo = '', photo_v = 0, login_hash = '', kdf_salt = '', kdf_n = 0, enc_private_key = '',
       enc_sign_key = '', status = 'deleted', is_admin = 0, must_change = 0, reset_at = NULL, reset_by = NULL,
       org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0 WHERE id = ?`).run(userId);
+    // hangul-ok-end
     db.exec('COMMIT');
     return true;
   } catch (error) {
@@ -1528,7 +1530,7 @@ function dropUnsignedKeys(db, path) {
   if (!old.length) return;
   for (const table of old) {
     if (table !== 'key_requests' && db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n) {
-      throw new Error(`서명 열쇠를 넣기 전에 만든 계정이나 열쇠가 남아 있는 DB예요. 새 앱은 서명이 없는 열쇠를 받아들이지 않아요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`);
+      throw new Error(`서명 열쇠를 넣기 전에 만든 계정이나 열쇠가 남아 있는 DB예요. 새 앱은 서명이 없는 열쇠를 받아들이지 않아요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
   }
   db.exec('PRAGMA foreign_keys = OFF');
@@ -1545,7 +1547,7 @@ function dropPlainContent(db, path) {
   if (!old.length) return;
   for (const table of old) {
     if (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n) {
-      throw new Error(`종단간 암호화로 내용을 잠그기 전에 쓴 글·판정·산출물·첨부가 남아 있는 DB예요. 평문을 그대로 둘 수 없어요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`);
+      throw new Error(`종단간 암호화로 내용을 잠그기 전에 쓴 글·판정·산출물·첨부가 남아 있는 DB예요. 평문을 그대로 둘 수 없어요. 새 DB 경로를 쓰거나 파일을 옮겨 두세요: ${path}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
   }
   // 글을 가리키는 표(반응·고정·스레드 읽음·받았다는 확인)도 함께 다시 만듭니다. 글이 없으니 이 표들도 비어 있습니다.
@@ -1554,7 +1556,7 @@ function dropPlainContent(db, path) {
   db.exec('PRAGMA foreign_keys = ON');
 }
 
-export const DEFAULT_SPACE_NAME = '전체 워크스페이스';
+export const DEFAULT_SPACE_NAME = '전체 워크스페이스'; // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 
 // 팀 공간: 공간이 없던 DB 를 열면 "전체 공간"을 만들고 기존 사용자와 방(1:1 대화 포함)을 모두 그 안으로 옮깁니다.
 // 여러 번 열어도 결과가 같습니다(빠진 것만 채움). 중간에 실패하면 아무것도 바꾸지 않습니다.
@@ -1566,12 +1568,12 @@ function migrateSpaces(db, roomCols) {
     let def = db.prepare('SELECT id FROM spaces WHERE is_default = 1').get();
     if (!def) {
       const t = new Date().toISOString();
-      const id = db.prepare('INSERT INTO spaces (name, description, is_default, created_by, created_at) VALUES (?, ?, 1, NULL, ?)').run(DEFAULT_SPACE_NAME, '가입한 사람 모두가 함께 쓰는 워크스페이스예요.', t).lastInsertRowid;
+      const id = db.prepare('INSERT INTO spaces (name, description, is_default, created_by, created_at) VALUES (?, ?, 1, NULL, ?)').run(DEFAULT_SPACE_NAME, '가입한 사람 모두가 함께 쓰는 워크스페이스예요.', t).lastInsertRowid; // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
       def = { id: Number(id) };
     }
     // 화면 이름이 '전체 워크스페이스'로 바뀌었습니다. 예전 이름·설명 그대로인 것만 새 말로 고칩니다(여러 번 열어도 같음).
-    db.prepare("UPDATE spaces SET name = ? WHERE id = ? AND name = '전체 공간'").run(DEFAULT_SPACE_NAME, def.id);
-    db.prepare("UPDATE spaces SET description = '가입한 사람 모두가 함께 쓰는 워크스페이스예요.' WHERE id = ? AND description = '가입한 사람 모두가 함께 쓰는 공간이에요.'").run(def.id);
+    db.prepare("UPDATE spaces SET name = ? WHERE id = ? AND name = '전체 공간'").run(DEFAULT_SPACE_NAME, def.id); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    db.prepare("UPDATE spaces SET description = '가입한 사람 모두가 함께 쓰는 워크스페이스예요.' WHERE id = ? AND description = '가입한 사람 모두가 함께 쓰는 공간이에요.'").run(def.id); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     db.prepare('UPDATE rooms SET space_id = ? WHERE space_id IS NULL').run(def.id);
     db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) SELECT ?, id, 0, created_at FROM users').run(def.id);
     db.exec('CREATE INDEX IF NOT EXISTS rooms_space ON rooms(space_id)');

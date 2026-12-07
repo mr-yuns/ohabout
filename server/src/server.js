@@ -200,7 +200,7 @@ class HttpError extends Error {
   }
 }
 // 오류 응답의 message: HttpError 는 요청의 언어로, 서버 안에서 난 오류는 오류 내용 없이 안내 문구만.
-const errorMessage = (req, e) => (e.status ? (e instanceof HttpError ? e.textFor(req.locale) : e.message) : errorText(req.locale, 'errors.server_error'));
+const errorMessage = (req, e) => (e.status ? (e instanceof HttpError ? e.textFor(req.locale) : e.key && ERROR_KEY.test(e.key) ? errorText(req.locale, e.key, e.params) : e.message) : errorText(req.locale, 'errors.server_error'));
 const RESET_HOURS = 24; // 임시 비밀번호를 쓸 수 있는 시간
 // 새로 정하는 비밀번호의 최소 길이. 서버는 비밀번호를 받지 않으므로(앱이 비밀번호로 계산한 로그인용 값만 옴) 서버가 길이를 확인할 수 없습니다.
 // /api/health 의 passwordMin 으로 알려 주면 앱이 가입·비밀번호 바꾸기·재설정 마무리에서 이 길이를 씁니다. 인터넷에 열린 서버(공개 모드)는 더 길게 받습니다.
@@ -213,14 +213,14 @@ export const PUBLIC_PASSWORD_MIN = 10;
 //     접속 주소별 횟수 제한(로그인·가입)이 한 사람의 실수로 모두를 막거나, 거꾸로 제대로 막지 못합니다.
 //   · PUBLIC_URL 은 https: 설치 안내와 설치 스크립트가 이 주소를 내려 주므로 암호화되지 않은 주소를 퍼뜨리지 않게 합니다.
 export function publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailTransport, mailFrom, signupCode = true }) {
-  if (!(trustProxy === true || Number(trustProxy) >= 1)) return '공개 모드(PUBLIC_MODE=1)에서는 앞에 둔 프록시 수(TRUST_PROXY, 1 이상)를 꼭 적어야 해요.';
-  if (!trustedProxies?.length) return '공개 모드(PUBLIC_MODE=1)에서는 프록시의 접속 주소(TRUSTED_PROXY_IPS)를 꼭 적어야 해요.';
+  if (!(trustProxy === true || Number(trustProxy) >= 1)) return '공개 모드(PUBLIC_MODE=1)에서는 앞에 둔 프록시 수(TRUST_PROXY, 1 이상)를 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!trustedProxies?.length) return '공개 모드(PUBLIC_MODE=1)에서는 프록시의 접속 주소(TRUSTED_PROXY_IPS)를 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   let u = null;
   try { u = new URL(publicUrl); } catch {}
-  if (u?.protocol !== 'https:') return '공개 모드(PUBLIC_MODE=1)에서는 PUBLIC_URL을 https:// 주소로 적어야 해요.';
-  if (mailTransport !== 'ses') return '공개 모드(PUBLIC_MODE=1)에서는 가입 인증번호를 보낼 메일 발송 설정(MAIL_TRANSPORT=ses)을 꼭 적어야 해요.';
-  if (!mailFrom) return '공개 모드(PUBLIC_MODE=1)에서는 보내는 메일 주소(MAIL_FROM)를 꼭 적어야 해요.';
-  if (signupCode === false) return '공개 모드(PUBLIC_MODE=1)에서는 가입 인증번호를 끌 수 없어요(SIGNUP_CODE=0 을 지워 주세요).';
+  if (u?.protocol !== 'https:') return '공개 모드(PUBLIC_MODE=1)에서는 PUBLIC_URL을 https:// 주소로 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (mailTransport !== 'ses') return '공개 모드(PUBLIC_MODE=1)에서는 가입 인증번호를 보낼 메일 발송 설정(MAIL_TRANSPORT=ses)을 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!mailFrom) return '공개 모드(PUBLIC_MODE=1)에서는 보내는 메일 주소(MAIL_FROM)를 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (signupCode === false) return '공개 모드(PUBLIC_MODE=1)에서는 가입 인증번호를 끌 수 없어요(SIGNUP_CODE=0 을 지워 주세요).'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   return '';
 }
 // ---------- 회사(메일 도메인)와 가입 인증번호 ----------
@@ -249,8 +249,8 @@ export function createMailer({ transport = '', from = '', region = 'ap-northeast
   if (transport === 'log') {
     return { transport, from, send: async ({ to, subject, text }) => { logLine('info', 'mail_log', { to, subject, text }); } };
   }
-  if (transport !== 'ses') throw new Error(`이메일 발송 방식(MAIL_TRANSPORT)은 ses 나 log 여야 해요: ${transport}`);
-  if (!from) throw new Error('이메일을 보내려면 보내는 주소(MAIL_FROM)가 있어야 해요.');
+  if (transport !== 'ses') throw new Error(`이메일 발송 방식(MAIL_TRANSPORT)은 ses 나 log 여야 해요: ${transport}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!from) throw new Error('이메일을 보내려면 보내는 주소(MAIL_FROM)가 있어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   let client = null;
   return {
     transport, from,
@@ -285,7 +285,7 @@ export function logLine(level, msg, fields = {}) {
 // 메일을 받을 수 없는 계정을 만들 때 씁니다. 번호는 서버가 POST /api/signup/code 로 만드는 것과 같은 방식으로 저장하므로 가입 때 그대로 확인됩니다.
 export function issueSignupCode(db, rawEmail, now = Date.now()) {
   const email = String(rawEmail || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new Error('이메일 주소 형식이 맞지 않아요.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new Error('이메일 주소 형식이 맞지 않아요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   const metaGet = db.prepare('SELECT value FROM meta WHERE key = ?');
   let secret = metaGet.get('signup_code_secret')?.value;
   if (!secret) {
@@ -551,6 +551,8 @@ const authorVisible = (a, viewer) => `NOT EXISTS (SELECT 1 FROM user_blocks b WH
 // 측정(scripts/bench-rooms.mjs)과 시험(test/roomsQuery.test.js)이 고치기 전의 조회와 견줄 수 있게 내보냅니다.
 // 스레드 안 읽은 수가 이 조회 시간의 거의 전부라(#18), 댓글만 담은 인덱스(messages_replies)를 thread_floor 뒤부터 읽게 "x.id > m.thread_floor" 를 따로 적었습니다
 // (뒤의 MAX(...) 조건에 이미 들어 있는 조건이라 결과는 같습니다). 내가 그 스레드에 댓글을 달았는지는 messages_thread_authors 로 찾습니다.
+// (SQL 안 설명) 목록 순서: 방 본문(스레드 답글 제외)의 안내 줄(system)이 아닌, 이 사람이 받을 수 있는 마지막 메시지 시각(들어오기 전 질문에 걸린 판정 글은 뺌). 링크·지침·설정·단계를 바꿔도(updated_at 이 바뀌어도) 순서는 그대로입니다(앱의 bumpsRoom 과 같은 규칙).
+// 보관함은 보관한(바꾼) 시각순(하위 조회가 한 번만 돌게 나눠 씀)
 export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
         (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
         (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
@@ -567,14 +569,13 @@ export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_cho
                OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id)
                OR json_extract(x.meta, '$.mentionAll') = 1)) AS thread_unread,
         (SELECT x.id FROM messages x WHERE x.room_id = r.id ORDER BY x.id DESC LIMIT 1) AS last_id,
-        -- 목록 순서: 방 본문(스레드 답글 제외)의 안내 줄(system)이 아닌, 이 사람이 받을 수 있는 마지막 메시지 시각(들어오기 전 질문에 걸린 판정 글은 뺌). 링크·지침·설정·단계를 바꿔도(updated_at 이 바뀌어도) 순서는 그대로입니다(앱의 bumpsRoom 과 같은 규칙).
         COALESCE((SELECT x.created_at FROM messages x WHERE x.room_id = r.id AND x.thread_id IS NULL AND ${authorVisible('x', 'm.user_id')} AND x.kind != 'system' AND ${linkedOk('x', 'm.from_id')} ORDER BY x.id DESC LIMIT 1), r.created_at) AS active_at
       FROM rooms r LEFT JOIN members m ON m.room_id = r.id AND m.user_id = ?
         LEFT JOIN room_prefs p ON p.room_id = r.id AND p.user_id = ?
       WHERE m.user_id IS NOT NULL
         AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
         AND r.archived = ?
-      ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`; // 보관함은 보관한(바꾼) 시각순(하위 조회가 한 번만 돌게 나눠 씀)
+      ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`;
 // 새 답글이 있는 내 스레드(알림 목록, GET /api/my-threads/unread): 방 목록의 thread_unread 와 같은 조건(원글·답글을 내가 썼거나 답글이 나를 부름, 아직 읽지 않은 남의 답글).
 // 일의 양을 묶어요: 최근 답글(?2: 이 번호보다 뒤의 글, 서버 전체 마지막 글 번호 - UNREAD_THREADS_WINDOW)만 읽어요. 그보다 오래된 안 읽은 답글은 방 목록의 숫자로만 남아요.
 // 댓글만 담은 인덱스(messages_replies: room_id, id)를 방마다 범위로 읽게 "x.id > ?2" 와 thread_floor 조건을 따로 적었어요. 측정: scripts/bench-rooms.mjs
@@ -812,7 +813,7 @@ export function createRoomServer({
   };
   const contactEmail = readSupportEmail(supportEmail);
   if (!Number.isSafeInteger(reportKeepDays) || reportKeepDays < 1 || !Number.isFinite(new Date(Date.now() - reportKeepDays * DAY_MS).getTime())) {
-    throw new Error('ROOM_REPORT_KEEP_DAYS는 1일 이상의 보존 기간이어야 해요.');
+    throw new Error('ROOM_REPORT_KEEP_DAYS는 1일 이상의 보존 기간이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
   // /api/health 의 app·product 값. Mac 앱·폰 앱·운영 상태 확인(operationalHealth.js)이 이 값으로 ohabout 서버를 알아봅니다.
   const APP_ID = 'ohabout';
@@ -849,31 +850,31 @@ export function createRoomServer({
   // 거절한 요청의 남은 본문을 흘려 버리는 양(파일 한도의 2배, 적어도 8MB). 넘으면 연결을 끊습니다.
   if (LIM.drainBytes === undefined) LIM.drainBytes = Math.max(LIM.fileMax * 2, 8 * 1024 * 1024);
   for (const [name, value] of Object.entries(LIM)) {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`제한 값 ${name} 이 숫자가 아니에요: ${value}`);
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`제한 값 ${name} 이 숫자가 아니에요: ${value}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
-  if (trustProxy !== true && trustProxy !== false && !(Number.isInteger(trustProxy) && trustProxy >= 0)) throw new Error(`trustProxy(TRUST_PROXY)는 앞에 둔 프록시 수(0 이상의 정수)여야 해요: ${trustProxy}`);
+  if (trustProxy !== true && trustProxy !== false && !(Number.isInteger(trustProxy) && trustProxy >= 0)) throw new Error(`trustProxy(TRUST_PROXY)는 앞에 둔 프록시 수(0 이상의 정수)여야 해요: ${trustProxy}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   const proxyHops = trustProxy === true ? 1 : Math.max(0, Math.floor(Number(trustProxy) || 0));
   const proxySet = new Set((trustedProxies?.length ? trustedProxies : ['127.0.0.1', '::1']).map(normIp));
   let publicOrigin = '';
   if (publicUrl) {
     let u;
-    try { u = new URL(publicUrl); } catch { throw new Error(`PUBLIC_URL이 주소 형식이 아니에요: ${publicUrl}`); }
-    if (!['http:', 'https:'].includes(u.protocol)) throw new Error(`PUBLIC_URL은 http:// 나 https:// 로 시작해야 해요: ${publicUrl}`);
+    try { u = new URL(publicUrl); } catch { throw new Error(`PUBLIC_URL이 주소 형식이 아니에요: ${publicUrl}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+    if (!['http:', 'https:'].includes(u.protocol)) throw new Error(`PUBLIC_URL은 http:// 나 https:// 로 시작해야 해요: ${publicUrl}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     publicOrigin = u.origin;
   }
   if (publicMode) {
     const why = publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailTransport: mailer ? mailer.transport || 'ses' : '', mailFrom: mailer ? mailer.from || '-' : '', signupCode });
     if (why) throw new Error(why);
   }
-  if (signupCode && typeof mailer?.send !== 'function') throw new Error('가입 인증번호를 보내려면 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요. 개발용이면 MAIL_TRANSPORT=log 나 SIGNUP_CODE=0 을 설정해 주세요.');
+  if (signupCode && typeof mailer?.send !== 'function') throw new Error('가입 인증번호를 보내려면 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요. 개발용이면 MAIL_TRANSPORT=log 나 SIGNUP_CODE=0 을 설정해 주세요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (accountRecoveryEnabled && (typeof mailer?.send !== 'function' || mailer.transport === 'log')) {
-    throw new Error('비밀번호 재설정에는 인증번호를 이메일로 보낼 수 있는 발송 설정이 필요해요.');
+    throw new Error('비밀번호 재설정에는 인증번호를 이메일로 보낼 수 있는 발송 설정이 필요해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
   const publicDomains = new Set([...PUBLIC_EMAIL_DOMAINS, ...publicEmailDomains.map((d) => String(d).trim().toLowerCase()).filter(Boolean)]);
   const isPublicDomain = (domain) => publicDomains.has(domain);
   // 그 사람의 회사(공개 메일 도메인이면 '')
   const orgOf = (u) => { const d = domainOf(u?.email); return d && !isPublicDomain(d) ? d : ''; };
-  if (!OFFICIAL_SITE_MODES.includes(officialSite)) throw new Error(`officialSite(ROOM_OFFICIAL_SITE)는 ${OFFICIAL_SITE_MODES.join('·')} 중 하나여야 해요: ${officialSite}`);
+  if (!OFFICIAL_SITE_MODES.includes(officialSite)) throw new Error(`officialSite(ROOM_OFFICIAL_SITE)는 ${OFFICIAL_SITE_MODES.join('·')} 중 하나여야 해요: ${officialSite}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   // 공식 사이트는 공식 주소(www.ohabout.com)와 그 www 없는 주소로 온 요청에만 냅니다. 운영은 앞단 Caddy 가 Host 를 그대로 넘깁니다.
   const officialHost = new URL(OHABOUT_SITE_ORIGIN).host;
   const officialHosts = new Set([officialHost, officialHost.replace(/^www\./, '')]);
@@ -882,7 +883,7 @@ export function createRoomServer({
   // 이 서버가 공식 사이트를 내는지(auto 는 PUBLIC_URL 이 공식 주소일 때)
   const servesOfficialSite = officialSite === 'on' || (officialSite === 'auto' && !!publicOrigin && officialHosts.has(new URL(publicOrigin).host));
   const hostSet = allowedHosts?.length ? new Set([...allowedHosts, ...(publicOrigin ? [new URL(publicOrigin).host] : [])].map((h) => String(h).trim().toLowerCase()).filter(Boolean)) : null;
-  if (tls && !(tls.cert && tls.key)) throw new Error('HTTPS로 실행하려면 인증서(ROOM_TLS_CERT)와 키(ROOM_TLS_KEY) 파일 경로가 둘 다 있어야 해요.');
+  if (tls && !(tls.cert && tls.key)) throw new Error('HTTPS로 실행하려면 인증서(ROOM_TLS_CERT)와 키(ROOM_TLS_KEY) 파일 경로가 둘 다 있어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   // 암호화되는지: 서버가 직접 HTTPS 로 뜨거나, 앞단 프록시가 HTTPS 로 내준다고 알려 준 경우(PUBLIC_URL 이 https)
   const encrypted = !!tls || publicOrigin.startsWith('https://');
   // 첨부 파일은 DB 옆의 files 폴더에 둡니다(메모리 DB 로 띄운 시험에서는 임시 폴더).
@@ -1984,7 +1985,7 @@ export function createRoomServer({
     if (svcName) return { from: svcName, fromBot: true, fromSvc: true };
     const alias = userId ? q.personalBot.get(userId)?.alias : '';
     // 별칭이 없으면 from 은 예전 그대로(옛 앱이 읽음), botOwner 는 폰 알림이 받는 사람의 언어로 봇 이름을 만들 때 써요.
-    return { from: alias || `${name}님의 봇`, fromBot: true, ...(alias ? {} : { botOwner: name || '' }) };
+    return { from: alias || `${name}님의 봇`, fromBot: true, ...(alias ? {} : { botOwner: name || '' }) }; // hangul-ok: 저장하는 기본 봇 이름·예약어 검사(데이터). 화면은 botName 이 그림
   }
   function pushContent(userId, kind, data, room, lang = 'ko') {
     // 별칭 없는 사람의 봇은 보낸 사람 이름을 받는 사람의 언어로 만들어요(botOwner 가 없으면 from 그대로).
@@ -2119,50 +2120,15 @@ export function createRoomServer({
     // 이름은 겹칠 수 있어 메일도 함께 남깁니다(같은 이름으로 바꾼 사람과 구분).
     q.insertAudit.run(now(), actor?.id ?? null, actor?.name || '', action, target?.id ?? null, target?.name || '', space?.id ?? null, space?.name || '', String(detail || ''), actor?.email || '', target?.email || '');
   }
-  const AUDIT_TEXT = {
-    'space.join_self': (a) => `${a.actor_name} 님이 구성원이 아니던 ‘${a.space_name}’ 워크스페이스에 스스로 들어갔어요.`,
-    'space.member_add': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ‘${a.space_name}’ 워크스페이스에 추가했어요.`,
-    'space.member_remove': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ‘${a.space_name}’ 워크스페이스에서 내보냈어요.`,
-    'space.leave_self': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스에서 나갔어요.`,
-    'space.delete': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스를 삭제했어요.`,
-    'space.restore': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스를 되살렸어요.`,
-    'user.reset_password': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 비밀번호를 재설정했어요.`,
-    'user.recover_password': (a) => `${a.target_name} 님이 이메일로 비밀번호를 재설정했어요.`,
-    'user.approve': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 가입을 승인했어요.`,
-    'user.reject': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 가입 신청을 거절했어요.`,
-    'user.disable': (a) => `${a.actor_name} 님이 ${a.target_name} 님의 사용을 중지했어요.`,
-    'user.enable': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 다시 사용할 수 있게 했어요.`,
-    'user.admin_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 서버 관리자로 지정했어요.`,
-    'user.admin_revoke': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 서버 관리자에서 해제했어요.`,
-    'settings.approval_off': (a) => `${a.actor_name} 님이 가입할 때 관리자 승인 받기를 껐어요.`,
-    'settings.approval_on': (a) => `${a.actor_name} 님이 가입할 때 관리자 승인 받기를 켰어요.`,
-    'settings.question_context_off': (a) => `${a.actor_name} 님이 질문 조사 때 최근 메시지 참고를 서버 전체에서 막았어요.`,
-    'settings.question_context_on': (a) => `${a.actor_name} 님이 질문 조사 때 최근 메시지 참고를 다시 허용했어요.`,
-    'login.account_locked': (a) => `${a.detail} 계정에 틀린 로그인이 이어져 새 주소의 로그인을 10분 막았어요.`,
-    'org.settings': (a) => `회사 관리자 ${a.actor_name} 님이 가입 승인 설정을 바꿨어요(${a.detail}).`,
-    'org.auto_approve_on': (a) => `${a.actor_name} 님이 ${a.detail} 가입 방식을 ‘승인 없이 바로 가입’으로 바꿨어요(이메일 인증을 마친 사람만).`,
-    'org.auto_approve_off': (a) => `${a.actor_name} 님이 ${a.detail} 가입 방식을 ‘회사 관리자 승인’으로 바꿨어요.`,
-    'signup.org_auto': (a) => `${a.actor_name} 님(${a.detail})이 이메일 인증을 마치고 회사 관리자 승인 없이 가입했어요(회사가 바로 가입을 허용함).`,
-    'signup.auto': (a) => `${a.actor_name} 님(${a.detail})이 승인 없이 가입했어요(가입 승인이 꺼져 있었음).`,
-    'signup.code_sent': () => '가입 인증번호를 메일로 보냈어요(받는 주소는 해시로만 남김).',
-    'org.admin_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 회사 관리자로 지정했어요.`,
-    'org.admin_revoke': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 회사 관리자에서 해제했어요.`,
-    'org.sub_grant': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 서브 관리자로 정했어요.`,
-    'org.sub_revoke': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 ${a.detail} 서브 관리자에서 해제했어요.`,
-    'user.directory_hide': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 워크스페이스 구성원 목록과 사람 찾기에서 숨겼어요.`,
-    'user.directory_show': (a) => `${a.actor_name} 님이 ${a.target_name} 님을 워크스페이스 구성원 목록과 사람 찾기에 다시 보이게 했어요.`,
-    'org.directory_hide': (a) => `회사 관리자 ${a.actor_name} 님이 ${a.target_name} 님을 워크스페이스 구성원 목록과 사람 찾기에서 숨겼어요.`,
-    'org.directory_show': (a) => `회사 관리자 ${a.actor_name} 님이 ${a.target_name} 님을 워크스페이스 구성원 목록과 사람 찾기에 다시 보이게 했어요.`,
-    'org.approve': (a) => `회사 관리자 ${a.actor_name} 님이 ${a.target_name} 님의 가입을 승인했어요.`,
-    'org.reject': (a) => `회사 관리자 ${a.actor_name} 님이 ${a.target_name} 님의 가입 신청을 거절했어요.`,
-    'room.delete': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스의 채널 ‘${a.detail}’을 삭제했어요.`,
-    'room.purge_empty': (a) => `서버를 켤 때 ‘${a.space_name}’ 워크스페이스의 구성원이 없는 채널(채널 번호 ${a.detail})을 정리했어요.`,
-    'room.reopen': (a) => `${a.actor_name} 님이 ‘${a.space_name}’ 워크스페이스의 빈 채널 ‘${a.detail}’을 다시 열었어요.`,
+  const auditOut = (a, locale) => {
+    const key = `server.audit.${a.action.replace(/\./g, '_')}`;
+    return {
+      id: a.id, at: a.at, action: a.action, actorId: a.actor_id, actorName: a.actor_name, actorEmail: a.actor_email || '', targetId: a.target_id, targetName: a.target_name, targetEmail: a.target_email || '',
+      spaceId: a.space_id, spaceName: a.space_name, detail: a.detail,
+      // 줄 글은 보는 관리자의 언어로. 모르는 action 은 action 이름 그대로.
+      text: i18nFor(locale).has(key) ? errorText(locale, key, { actor: a.actor_name, target: a.target_name, space: a.space_name, detail: a.detail }) : a.action,
+    };
   };
-  const auditOut = (a) => ({
-    id: a.id, at: a.at, action: a.action, actorId: a.actor_id, actorName: a.actor_name, actorEmail: a.actor_email || '', targetId: a.target_id, targetName: a.target_name, targetEmail: a.target_email || '',
-    spaceId: a.space_id, spaceName: a.space_name, detail: a.detail, text: (AUDIT_TEXT[a.action] || (() => a.action))(a),
-  });
   // 옛 앱(0.3.0 까지)인지: 새 앱은 요청마다 X-Room-Proto 헤더를 보냅니다. /api/health 가 올라온 앱 버전을 알릴지 정하는 데만 씁니다.
   const isLegacy = (req) => !(Number(req.headers['x-room-proto']) >= PROTO_THREADS);
   // 1:1 대화는 방 이름 대신 상대 이름을 보여 줍니다.
@@ -2194,7 +2160,7 @@ export function createRoomServer({
     if (proxySet.has(peer) || proxySet.has('*')) return true;
     if (req.headers['x-forwarded-for'] && !warnedPeers.has(peer) && warnedPeers.size < 50) {
       warnedPeers.add(peer);
-      console.warn(`X-Forwarded-For를 무시했어요: 접속 상대 ${peer} 가 믿는 프록시 목록(TRUSTED_PROXY_IPS)에 없어요.`);
+      console.warn(`X-Forwarded-For를 무시했어요: 접속 상대 ${peer} 가 믿는 프록시 목록(TRUSTED_PROXY_IPS)에 없어요.`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     }
     return false;
   }
@@ -2434,7 +2400,7 @@ export function createRoomServer({
       // 서버를 처음 띄운 사람만 첫 계정을 만들 수 있습니다. 첫 계정이 생기면 지금처럼 메일로만 보냅니다.
       if (q.userCount.get().n === 0) {
         if (typeof onBootstrapCode === 'function') onBootstrapCode({ email, code });
-        else logLine('warn', 'bootstrap_code', { code, minutes: SIGNUP_CODE_SEC / 60, note: '계정이 없는 서버의 첫 가입(앱 관리자)용 인증번호예요. 메일은 보내지 않았어요.' });
+        else logLine('warn', 'bootstrap_code', { code, minutes: SIGNUP_CODE_SEC / 60, note: '계정이 없는 서버의 첫 가입(앱 관리자)용 인증번호예요. 메일은 보내지 않았어요.' }); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
         return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
       }
       // 메일은 응답을 기다리게 하지 않고 보냅니다(보내는 데 걸리는 시간으로 계정이 있는지 드러나지 않게). 실패는 받는 주소 없이 로그에만 남깁니다.
@@ -3121,7 +3087,7 @@ export function createRoomServer({
   // 사람의 봇 이름표(GET·PUT /api/me/bot). 화면에 보일 이름 규칙은 app/core/botName.mjs 와 같아요(별칭, 없으면 "○○님의 봇").
   function personalBotOut(user) {
     const alias = q.personalBot.get(user.id)?.alias || '';
-    const defaultName = `${user.name}님의 봇`;
+    const defaultName = `${user.name}님의 봇`; // hangul-ok: 저장하는 기본 봇 이름·예약어 검사(데이터). 화면은 botName 이 그림
     return { alias, defaultName, name: alias || defaultName, platform: cleanBot(settingOf(user.id, 'bot')).platform };
   }
   // 봇 기본 플랫폼을 고정하지 않은 내 대화(members.ai_pinned = 0)에 맞춰요. 봇 쉬기('none')로 둔 대화와 이미 같은 대화는 건드리지 않아요.
@@ -3144,11 +3110,11 @@ export function createRoomServer({
   // (다른 사람의 기본 이름처럼 보이지 않게). 나중에 들어온 사람과 겹치면 멘션 후보의 꼬리표("· ○○님의 봇")로 나눠요.
   function botAliasFree(user, alias) {
     const key = botNameKey(alias);
-    if (/[@\n]/.test(alias) || ['all', '전체', '모두'].includes(key)) throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias');
+    if (/[@\n]/.test(alias) || ['all', '전체', '모두'].includes(key)) throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias'); // hangul-ok: 저장하는 기본 봇 이름·예약어 검사(데이터). 화면은 botName 이 그림
     // "님의 봇"·"님의 AI"가 어디에 들어 있어도 거절해요("철수님의 봇 도우미"처럼 남의 봇 호출 표기를 흉내 내 호출을 가로채지 못하게)
-    if (/님의(봇|ai)/.test(key)) throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias_2');
+    if (/님의(봇|ai)/.test(key)) throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias_2'); // hangul-ok: 저장하는 기본 봇 이름·예약어 검사(데이터). 화면은 botName 이 그림
     const taken = botNameKey(user.name) === key || q.roomMatesOf.all(user.id).some((u) => u.id !== user.id
-      && (botNameKey(u.name) === key || u.alias_key === key || botNameKey(`${u.name}님의 봇`) === key));
+      && (botNameKey(u.name) === key || u.alias_key === key || botNameKey(`${u.name}님의 봇`) === key)); // hangul-ok: 저장하는 기본 봇 이름·예약어 검사(데이터). 화면은 botName 이 그림
     if (taken) throw new HttpError(409, 'bot_alias_taken', 'errors.bot_alias_taken');
   }
   /** 이 대화에서 "다른 사람이 내 봇 부르기"가 꺼졌는지. m 은 구성원 줄(user_id·bot_others). 대화 값이 설정 기본값보다 앞서요. */
@@ -3172,7 +3138,7 @@ export function createRoomServer({
   // 안내 글은 안 읽은 글로 세지 않고 방을 목록 위로 올리지도 않습니다. 1:1 대화에는 남기지 않습니다.
   function memberNote(room, user, role, joined) {
     if (isDm(room)) return;
-    const r = q.insertMessage.run(room.id, 'system', user.id, 0, role || '', null, null, joined ? '채널에 들어왔어요.' : '채널에서 나갔어요.', 0, JSON.stringify({ event: joined ? 'member_join' : 'member_leave' }), now(), null);
+    const r = q.insertMessage.run(room.id, 'system', user.id, 0, role || '', null, null, joined ? '채널에 들어왔어요.' : '채널에서 나갔어요.', 0, JSON.stringify({ event: joined ? 'member_join' : 'member_leave' }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
     broadcastMessage(room.id, messageOut(Number(r.lastInsertRowid)));
   }
   function addInvitedRoomMember(room, target, role, by) {
@@ -4645,7 +4611,7 @@ export function createRoomServer({
     let stages = cur?.stages;
     if (b.stages !== undefined || !cur) {
       let list;
-      try { list = normalizeStages(b.stages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+      try { list = normalizeStages(b.stages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.key || e.message, undefined, e.params); throw e; }
       stages = JSON.stringify(list.map((x) => ({ label: x.label, roles: x.roles })));
     }
     let flow = cur ? cur.flow : 1;
@@ -5169,7 +5135,7 @@ export function createRoomServer({
     if (free >= LIM.minFreeBytes) return;
     if (Date.now() - diskLoggedAt > 600e3) {
       diskLoggedAt = Date.now();
-      logLine('error', 'disk_low', { freeMb: Math.floor(free / 1024 / 1024), minMb: Math.floor(LIM.minFreeBytes / 1024 / 1024), action: '글·첨부 쓰기를 거절함. 데이터 폴더의 디스크를 정리해 주세요.' });
+      logLine('error', 'disk_low', { freeMb: Math.floor(free / 1024 / 1024), minMb: Math.floor(LIM.minFreeBytes / 1024 / 1024), action: '글·첨부 쓰기를 거절함. 데이터 폴더의 디스크를 정리해 주세요.' }); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     }
     throw new HttpError(507, 'disk_full', 'errors.disk_full');
   }
@@ -5180,7 +5146,7 @@ export function createRoomServer({
     // 관리자가 알 수 있게 로그에 남깁니다(10분에 한 번). GET /api/admin/health 의 warnings 에도 보입니다(앱 관리자 전용).
     if (Date.now() - storageLoggedAt > 600e3) {
       storageLoggedAt = Date.now();
-      logLine('error', 'files_full', { usedMb: Math.round(used / 1024 / 1024), action: `첨부 저장 공간이 가득 차 올리기를 거절했어요(방 첨부 상한 ${mb(LIM.filesTotalBytes)}MB). ROOM_FILES_MAX_MB를 늘리거나 디스크를 정리해 주세요.` });
+      logLine('error', 'files_full', { usedMb: Math.round(used / 1024 / 1024), action: `첨부 저장 공간이 가득 차 올리기를 거절했어요(방 첨부 상한 ${mb(LIM.filesTotalBytes)}MB). ROOM_FILES_MAX_MB를 늘리거나 디스크를 정리해 주세요.` }); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     }
     return new HttpError(507, 'storage_full', 'errors.storage_full');
   }
@@ -5287,22 +5253,22 @@ export function createRoomServer({
   function healthWarnings(db = probeDb()) {
     const list = [];
     // 지원 메일은 공식 사이트의 지원·정책 페이지에만 보이므로, 그 페이지를 내는 서버에서만 알립니다.
-    if (publicMode && servesOfficialSite && !contactEmail) list.push({ code: 'support_email_missing', level: 'warn', message: '고객 지원 이메일을 설정해 주세요.' });
-    if (!db.ok) list.push({ code: 'db_write_failed', level: 'error', message: 'DB 에 쓰지 못하고 있어요. 서버 로그를 확인해 주세요.' });
-    if (!encrypted) list.push({ code: 'no_tls', level: 'warn', message: '보안 연결이 아니에요(HTTP). 로그인 정보가 노출될 수 있어요.' });
+    if (publicMode && servesOfficialSite && !contactEmail) list.push({ code: 'support_email_missing', level: 'warn' });
+    if (!db.ok) list.push({ code: 'db_write_failed', level: 'error' });
+    if (!encrypted) list.push({ code: 'no_tls', level: 'warn' });
     const used = q.filesTotal.get().n;
-    if (used >= LIM.filesTotalBytes) list.push({ code: 'files_full', level: 'warn', message: '첨부 저장 공간이 가득 차서 파일을 올릴 수 없어요.' });
-    else if (used >= LIM.filesTotalBytes * 0.9) list.push({ code: 'files_nearly_full', level: 'warn', message: '첨부 저장 공간이 거의 찼어요.' });
+    if (used >= LIM.filesTotalBytes) list.push({ code: 'files_full', level: 'warn' });
+    else if (used >= LIM.filesTotalBytes * 0.9) list.push({ code: 'files_nearly_full', level: 'warn' });
     const free = diskFree(true);
-    if (free < LIM.minFreeBytes) list.push({ code: 'disk_full', level: 'warn', message: '서버 디스크 공간이 모자라 메시지·첨부를 받지 못하고 있어요.' });
-    else if (free < LIM.minFreeBytes * 2) list.push({ code: 'disk_low', level: 'warn', message: '서버 디스크 공간이 얼마 남지 않았어요.' });
-    if (backupState.error) list.push({ code: 'backup_failed', level: 'warn', message: 'DB·첨부 백업에 실패했어요. 서버 로그를 확인해 주세요.' });
-    if (pendingAccountDeletions.size) list.push({ code: 'account_deletion_pending', level: 'warn', message: '다시 처리할 계정 삭제 요청이 있어요. 서버 로그를 확인해 주세요.' });
-    if (deletionJournal?.hasExternalErasure()) list.push({ code: 'account_deletion_external_pending', level: 'warn', message: '외부 개선 요청의 삭제 처리가 남아 있어요.' });
-    if (backupState.check === 'failed') list.push({ code: 'backup_check_failed', level: 'warn', message: 'DB 백업 사본의 무결성 확인에 실패했어요. 서버 로그를 확인해 주세요.' });
+    if (free < LIM.minFreeBytes) list.push({ code: 'disk_full', level: 'warn' });
+    else if (free < LIM.minFreeBytes * 2) list.push({ code: 'disk_low', level: 'warn' });
+    if (backupState.error) list.push({ code: 'backup_failed', level: 'warn' });
+    if (pendingAccountDeletions.size) list.push({ code: 'account_deletion_pending', level: 'warn' });
+    if (deletionJournal?.hasExternalErasure()) list.push({ code: 'account_deletion_external_pending', level: 'warn' });
+    if (backupState.check === 'failed') list.push({ code: 'backup_check_failed', level: 'warn' });
     // 백업이 켜져 있는데 이틀 넘게 새 사본이 없으면(서버를 막 켜서 오늘 사본을 만드는 중일 때는 빼고)
-    if (backupRoot && !backupRunning && (!backupState.lastAt || backupState.lastAt < backupDay(Date.now() - 2 * DAY_MS))) list.push({ code: 'backup_stale', level: 'warn', message: '최근 이틀 동안 DB 백업이 없어요.' });
-    if (loopDelayMs() >= 2000) list.push({ code: 'event_loop_slow', level: 'warn', message: '최근 1분 사이에 서버가 2초 넘게 멈춘 적이 있어요.' });
+    if (backupRoot && !backupRunning && (!backupState.lastAt || backupState.lastAt < backupDay(Date.now() - 2 * DAY_MS))) list.push({ code: 'backup_stale', level: 'warn' });
+    if (loopDelayMs() >= 2000) list.push({ code: 'event_loop_slow', level: 'warn' });
     return list;
   }
 
@@ -5366,16 +5332,16 @@ export function createRoomServer({
           if (!gl.upload) { files.push({ name: x.name, mime: x.mime, url: null }); continue; }
           let url = '';
           try { url = await gl.upload({ name: x.name, mime: x.mime, bytes: await readFile(feedbackPath(x)) }); } catch {}
-          if (!url && !lastChance) throw new Error(`${gl.name}에 첨부를 올리지 못했어요. 잠시 뒤 다시 시도해요.`);
+          if (!url && !lastChance) throw new Error(`${gl.name}에 첨부를 올리지 못했어요. 잠시 뒤 다시 시도해요.`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
           files.push({ name: x.name, mime: x.mime, url });
         }
         issue = await gl.createIssue({ title: issueTitle(f.kind, f.title), description: issueDescription(f, files), labels: issueLabels(f.kind) });
       }
       q.issueDone.run(issue.iid, issue.url, id);
     } catch (e) {
-      const why = typeof e?.message === 'string' && /^Git(Lab|Hub)/.test(e.message) ? e.message : `${gl.name}에 올리지 못했어요.`;
+      const why = typeof e?.message === 'string' && /^Git(Lab|Hub)/.test(e.message) ? e.message : `${gl.name}에 올리지 못했어요.`; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
       q.issueFailed.run(why, id);
-      console.error(`${gl.name} 이슈 등록 실패(요청 ${id}): ${why}`);
+      console.error(`${gl.name} 이슈 등록 실패(요청 ${id}): ${why}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     } finally {
       issueBusy.delete(id);
     }
@@ -5389,7 +5355,7 @@ export function createRoomServer({
       const closed = await gl.closedIids(since);
       for (const r of open) if (closed.has(r.issue_iid)) q.issueClosed.run(now(), r.id);
     } catch (e) {
-      console.error(`${gl.name} 이슈 상태를 읽지 못했어요: ${e?.message}`);
+      console.error(`${gl.name} 이슈 상태를 읽지 못했어요: ${e?.message}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     }
   }
   // force: 닫힌 이슈 확인 주기를 기다리지 않고 지금 합니다(시험용).
@@ -5423,7 +5389,7 @@ export function createRoomServer({
           id: entry.feedback_id, url: entry.issue_url, legacyAttempts: entry.legacy_attempts,
           attachmentsChecked: entry.attachments_checked === 1,
           recordAttachmentsChecked: () => {
-            if (!deletionJournal.confirmExternalAttachments(entry).changes) throw new Error('첨부 삭제 확인을 기록하지 못했어요.');
+            if (!deletionJournal.confirmExternalAttachments(entry).changes) throw new Error('첨부 삭제 확인을 기록하지 못했어요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
           },
           verifyOrigin: (origin) => matchesSignupProof(entry.origin_proof, feedbackExportProof(proofKey, entry.feedback_id, entry.issue_url, origin)),
         });
@@ -5566,7 +5532,7 @@ export function createRoomServer({
     // 운영 상세(앱 관리자 전용): 서버 경고 메시지와 마지막 백업. 앱의 설정 › 사용자 관리 › 서버 상태가 읽습니다.
     R('GET', '/api/admin/health', (req) => {
       adminOnly(req);
-      const warnings = healthWarnings();
+      const warnings = healthWarnings().map((w) => ({ ...w, message: errorText(req.locale, `server.health.${w.code}`) }));
       return {
         healthy: !warnings.some((w) => w.level === 'error'), encrypted, warnings,
         lastBackup: backupState.lastAt, lastBackupOk: backupState.lastAt ? !backupState.error && backupState.check !== 'failed' : null,
@@ -5604,7 +5570,7 @@ export function createRoomServer({
             for (const room of q.roomsWithContext.all()) {
               q.setQuestionContext.run(0, now(), room.id);
               const r = q.insertMessage.run(room.id, 'system', admin.id, 0, q.member.get(room.id, admin.id)?.role || '', null, null,
-                '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.', 0,
+                '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.', 0, // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
                 JSON.stringify({ event: 'question_context', on: false, by: 'admin' }), now(), null);
               broadcastMessage(room.id, messageOut(Number(r.lastInsertRowid)));
               broadcastRoom(room.id, 'room.changed', roomOut(q.room.get(room.id)));
@@ -5622,7 +5588,7 @@ export function createRoomServer({
     R('GET', '/api/admin/audit', (req, b, p, url) => {
       adminOnly(req);
       const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 100, 1), 500);
-      return { entries: q.recentAudit.all(limit).map(auditOut) };
+      return { entries: q.recentAudit.all(limit).map((a) => auditOut(a, req.locale)) };
     }),
     R('POST', '/api/reports', (req, body) => submitReport(auth(req), body)),
     R('GET', '/api/reports', (req, b, p, url) => {
@@ -6463,7 +6429,7 @@ export function createRoomServer({
         else {
           let list;
           try { list = normalizeStages(b.defaultStages, parseStages(s.default_stages) || []); }
-          catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+          catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.key || e.message, undefined, e.params); throw e; }
           // 새 단계의 ID는 서버가 배정합니다. 응답 유실로 같은 템플릿이 다시 오면 처음 저장한 ID를 씁니다.
           const definition = values => values.map(({ label, roles }) => ({ label, roles }));
           if (!current.stagesCustom || !isDeepStrictEqual(definition(list), definition(current.defaultStages))) stages = JSON.stringify(list);
@@ -6837,7 +6803,7 @@ export function createRoomServer({
       }
       // 진행 단계: 주지 않으면 이 공간의 기본값. 준 것은 검사하고 id 는 서버가 새로 붙입니다.
       let stages;
-      try { stages = normalizeStages(b.stages === undefined || b.stages === null ? spaceDefaultStages(space) : b.stages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+      try { stages = normalizeStages(b.stages === undefined || b.stages === null ? spaceDefaultStages(space) : b.stages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.key || e.message, undefined, e.params); throw e; }
       const t = now();
       // 작업 흐름: 새로 만드는 기능 개발 방은 켠 채로 만듭니다(만들 때 끌 수 있음). 이미 있던 방은 꺼져 있습니다.
       if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', 'errors.bad_flow_2');
@@ -6900,7 +6866,7 @@ export function createRoomServer({
       const oldStages = stagesOf(room);
       let stages = oldStages;
       if (b.stages !== undefined) {
-        try { stages = normalizeStages(b.stages, oldStages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
+        try { stages = normalizeStages(b.stages, oldStages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.key || e.message, undefined, e.params); throw e; }
       }
       let stage = room.stage;
       if (b.stage !== undefined && b.stage !== null) {
@@ -6972,7 +6938,7 @@ export function createRoomServer({
       if (flow !== room.flow) {
         q.setFlow.run(flow, now(), roomId);
         // 켜고 끈 사실을 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문).
-        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, flow ? '작업 흐름을 켰어요.' : '작업 흐름을 껐어요.', 0, JSON.stringify({ event: 'flow', on: !!flow }), now(), null);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, flow ? '작업 흐름을 켰어요.' : '작업 흐름을 껐어요.', 0, JSON.stringify({ event: 'flow', on: !!flow }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
       // 단계가 바뀌었으면 그 단계에 새로 들어온 것으로 칩니다(응답을 처음부터). 흐름을 켰을 때는 기다리는 시간만 지금부터 다시 셉니다.
@@ -6983,12 +6949,12 @@ export function createRoomServer({
       if (guide !== null) {
         q.setAiGuide.run(guide, guide ? b.aiGuideKey : 0, guide ? user.id : null, now(), roomId);
         // 바꾼 사실만 방에 한 줄 남깁니다(내용은 방 정보에서 봅니다).
-        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, guide ? '봇 지침을 바꿨어요.' : '봇 지침을 삭제했어요.', 0, JSON.stringify({ event: 'ai_guide', cleared: !guide, ...(guide && !room.ai_guide ? { first: true } : {}) }), now(), null);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, guide ? '봇 지침을 바꿨어요.' : '봇 지침을 삭제했어요.', 0, JSON.stringify({ event: 'ai_guide', cleared: !guide, ...(guide && !room.ai_guide ? { first: true } : {}) }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
       if (link !== null) {
         q.setLink.run(link, link ? b.linkKey : 0, link ? user.id : null, now(), roomId);
-        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, link ? (room.link ? '이 채널의 링크를 바꿨어요.' : '이 채널의 링크를 넣었어요.') : '이 채널의 링크를 삭제했어요.', 0, JSON.stringify({ event: 'link', cleared: !link }), now(), null);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, link ? (room.link ? '이 채널의 링크를 바꿨어요.' : '이 채널의 링크를 넣었어요.') : '이 채널의 링크를 삭제했어요.', 0, JSON.stringify({ event: 'link', cleared: !link }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
       // 진행 단계가 바뀌었으면(손으로 고르거나, 지금 단계를 목록에서 지워서) 방에 한 줄 남기고 새 단계의 담당자에게 알립니다.
@@ -6999,8 +6965,8 @@ export function createRoomServer({
         q.setQuestionContext.run(questionContext ? 1 : 0, now(), roomId);
         // 켜고 끈 사실을 방의 모두가 보게 한 줄 남깁니다. 예전 앱도 이 문장을 그대로 보여 줍니다.
         const text = questionContext
-          ? '질문 조사 때 최근 메시지 참고를 켰어요.'
-          : '질문 조사 때 최근 메시지 참고를 껐어요.';
+          ? '질문 조사 때 최근 메시지 참고를 켰어요.' // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+          : '질문 조사 때 최근 메시지 참고를 껐어요.'; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, text, 0, JSON.stringify({ event: 'question_context', on: questionContext }), now(), null);
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
@@ -7008,15 +6974,15 @@ export function createRoomServer({
         q.setBotChain.run(botChain ? 1 : 0, now(), roomId);
         // 끄면 지금 주고받는 봇끼리 대화도 멈춰요(걸어 둔 호출 포함).
         if (!botChain) stopBotChain(roomId);
-        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, botChain ? '봇끼리 서로 부르기를 켰어요.' : '봇끼리 서로 부르기를 껐어요.', 0, JSON.stringify({ event: 'bot_chain', on: botChain }), now(), null);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, botChain ? '봇끼리 서로 부르기를 켰어요.' : '봇끼리 서로 부르기를 껐어요.', 0, JSON.stringify({ event: 'bot_chain', on: botChain }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
       if (historyVisible !== null) {
         q.setHistoryVisible.run(historyVisible ? 1 : 0, now(), roomId);
         // 바꾼 사실을 방의 모두가 보게 한 줄 남깁니다(서버가 만드는 안내 글: 평문).
         const text = historyVisible
-          ? '새 구성원에게 이전 메시지 보이기를 켰어요.'
-          : '새 구성원에게 이전 메시지 보이기를 껐어요.';
+          ? '새 구성원에게 이전 메시지 보이기를 켰어요.' // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+          : '새 구성원에게 이전 메시지 보이기를 껐어요.'; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, text, 0, JSON.stringify({ event: 'history_visible', on: historyVisible }), now(), null);
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
@@ -7629,7 +7595,7 @@ export function createRoomServer({
       });
       const stopped = stopBotChain(roomId, root);
       if (stopped) {
-        const text = inChain ? `같은 내용이 되풀이되어 ${user.name}님의 봇이 봇끼리 대화를 멈췄어요.` : `${user.name} 님이 봇끼리 대화를 멈췄어요.`;
+        const text = inChain ? `같은 내용이 되풀이되어 ${user.name}님의 봇이 봇끼리 대화를 멈췄어요.` : `${user.name} 님이 봇끼리 대화를 멈췄어요.`; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, me.role || '', null, null, text, 0, JSON.stringify({ event: 'bot_chain_stop', chain: root, ...(inChain ? { reason: 'repeat' } : {}) }), now(), null);
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
@@ -8818,7 +8784,7 @@ export function createRoomServer({
       const finish = (r) => { if (!done) { done = true; backupWorker = null; resolve(r); } };
       w.once('message', finish);
       w.once('error', (e) => finish({ ok: false, error: String(e?.message || e) }));
-      w.once('exit', (code) => finish({ ok: false, error: `백업 작업이 끝났어요(코드 ${code}).` }));
+      w.once('exit', (code) => finish({ ok: false, error: `백업 작업이 끝났어요(코드 ${code}).` })); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     });
   }
   async function backupOnce(day) {
@@ -8830,7 +8796,7 @@ export function createRoomServer({
       const t0 = performance.now();
       const r = await runBackupWorker(`${file}.tmp`, file, day, create);
       if (r.check) backupState.check = r.check;
-      if (!r.ok) throw new Error(r.error || '백업을 만들지 못했어요.');
+      if (!r.ok) throw new Error(r.error || '백업을 만들지 못했어요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
       if (create) {
         logLine('info', 'backup_done', { day, ms: Math.round(performance.now() - t0), check: r.check, ...(r.files ? { files: r.files.copied, filesMarked: r.files.marked, filesRemoved: r.files.removed } : {}) });
       }
@@ -9006,54 +8972,54 @@ export function createRoomServer({
 // 환경 변수를 읽어 서버 설정으로 바꿉니다. 잘못 적은 값은 조용히 넘기지 않고 오류로 멈춥니다
 // (예: ROOM_FILES_MAX_MB=abc 면 상한이 꺼지고, TRUST_PROXY=true 면 0 으로 읽혀 꺼지던 문제).
 export function configFromEnv(env = process.env) {
-  const bad = (name, why) => new Error(`환경 변수 ${name} 의 값이 올바르지 않아요: "${env[name]}" (${why})`);
+  const bad = (name, why) => new Error(`환경 변수 ${name} 의 값이 올바르지 않아요: "${env[name]}" (${why})`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   const num = (name, def, { min = 0, integer = true } = {}) => {
     const raw = env[name];
     if (raw === undefined || raw === '') return def;
     const n = Number(raw);
-    if (!Number.isFinite(n) || n < min || (integer && !Number.isInteger(n))) throw bad(name, `${min} 이상의 ${integer ? '정수' : '숫자'}여야 해요.`);
+    if (!Number.isFinite(n) || n < min || (integer && !Number.isInteger(n))) throw bad(name, `${min} 이상의 ${integer ? '정수' : '숫자'}여야 해요.`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     return n;
   };
   const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
   // 인증서·키는 둘 다 있거나 둘 다 없어야 합니다. 하나만 있거나 빈 값이면 HTTP 로 조용히 뜨지 않고 멈춥니다.
   const tlsNamed = env.ROOM_TLS_CERT !== undefined || env.ROOM_TLS_KEY !== undefined;
   if (tlsNamed && !(env.ROOM_TLS_CERT && env.ROOM_TLS_KEY)) {
-    throw new Error('ROOM_TLS_CERT와 ROOM_TLS_KEY에는 둘 다 파일 경로를 적어야 해요(하나만 있거나 빈 값이면 HTTPS로 뜰 수 없어요). HTTP로 실행하려면 두 줄을 모두 지워 주세요.');
+    throw new Error('ROOM_TLS_CERT와 ROOM_TLS_KEY에는 둘 다 파일 경로를 적어야 해요(하나만 있거나 빈 값이면 HTTPS로 뜰 수 없어요). HTTP로 실행하려면 두 줄을 모두 지워 주세요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
-  if (!['', '0', '1'].includes(env.ROOM_BACKUP ?? '')) throw bad('ROOM_BACKUP', '0(끔)이나 1(켬)이어야 해요.');
-  if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_DELETION ?? '')) throw bad('ROOM_ACCOUNT_DELETION', '0(끔)이나 1(켬)이어야 해요.');
-  if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_RECOVERY ?? '')) throw bad('ROOM_ACCOUNT_RECOVERY', '0(끔)이나 1(켬)이어야 해요.');
+  if (!['', '0', '1'].includes(env.ROOM_BACKUP ?? '')) throw bad('ROOM_BACKUP', '0(끔)이나 1(켬)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_DELETION ?? '')) throw bad('ROOM_ACCOUNT_DELETION', '0(끔)이나 1(켬)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!['', '0', '1'].includes(env.ROOM_ACCOUNT_RECOVERY ?? '')) throw bad('ROOM_ACCOUNT_RECOVERY', '0(끔)이나 1(켬)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (env.ROOM_ACCOUNT_RECOVERY === '1' && env.MAIL_TRANSPORT !== 'ses') {
-    throw bad('ROOM_ACCOUNT_RECOVERY', '비밀번호 재설정에는 MAIL_TRANSPORT=ses가 필요해요.');
+    throw bad('ROOM_ACCOUNT_RECOVERY', '비밀번호 재설정에는 MAIL_TRANSPORT=ses가 필요해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
-  if (!['', 'errors', 'changes', 'all'].includes(env.ROOM_LOG_REQUESTS ?? '')) throw bad('ROOM_LOG_REQUESTS', 'errors·changes·all 가운데 하나여야 해요.');
-  if (!['', '0', '1'].includes(env.ROOM_PURGE_EMPTY ?? '')) throw bad('ROOM_PURGE_EMPTY', '0(모두 나간 채널을 지우지 않음)이나 1(서버를 켤 때 지움, 기본)이어야 해요.');
-  if (!['', '0', '1'].includes(env.PUBLIC_MODE ?? '')) throw bad('PUBLIC_MODE', '0(사내망)이나 1(인터넷에 열린 서버)이어야 해요.');
-  if (!['', '0', '1'].includes(env.ROOM_SERVICE_BOTS ?? '')) throw bad('ROOM_SERVICE_BOTS', '0(서비스 봇 끔, 기본)이나 1(켬)이어야 해요.');
-  if (!['', 'ses', 'log'].includes(env.MAIL_TRANSPORT ?? '')) throw bad('MAIL_TRANSPORT', 'ses(AWS SES)나 log(개발용, 서버 로그에 남김)여야 해요.');
-  if (!['', '0', '1'].includes(env.SIGNUP_CODE ?? '')) throw bad('SIGNUP_CODE', '0(가입 인증번호 끔, 개발·시험용)이나 1(켬)이어야 해요.');
+  if (!['', 'errors', 'changes', 'all'].includes(env.ROOM_LOG_REQUESTS ?? '')) throw bad('ROOM_LOG_REQUESTS', 'errors·changes·all 가운데 하나여야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!['', '0', '1'].includes(env.ROOM_PURGE_EMPTY ?? '')) throw bad('ROOM_PURGE_EMPTY', '0(모두 나간 채널을 지우지 않음)이나 1(서버를 켤 때 지움, 기본)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!['', '0', '1'].includes(env.PUBLIC_MODE ?? '')) throw bad('PUBLIC_MODE', '0(사내망)이나 1(인터넷에 열린 서버)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!['', '0', '1'].includes(env.ROOM_SERVICE_BOTS ?? '')) throw bad('ROOM_SERVICE_BOTS', '0(서비스 봇 끔, 기본)이나 1(켬)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!['', 'ses', 'log'].includes(env.MAIL_TRANSPORT ?? '')) throw bad('MAIL_TRANSPORT', 'ses(AWS SES)나 log(개발용, 서버 로그에 남김)여야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (!['', '0', '1'].includes(env.SIGNUP_CODE ?? '')) throw bad('SIGNUP_CODE', '0(가입 인증번호 끔, 개발·시험용)이나 1(켬)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (env.MAIL_TRANSPORT === 'ses' && !/^(?:[^<>@\s][^<>@]*<)?[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>?$/.test(String(env.MAIL_FROM || '').trim())) {
-    throw new Error(`MAIL_TRANSPORT=ses 로 이메일을 보내려면 보내는 주소(MAIL_FROM, 예: ohabout <no-reply@example.com>)를 적어야 해요: "${env.MAIL_FROM ?? ''}"`);
+    throw new Error(`MAIL_TRANSPORT=ses 로 이메일을 보내려면 보내는 주소(MAIL_FROM, 예: ohabout <no-reply@example.com>)를 적어야 해요: "${env.MAIL_FROM ?? ''}"`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
   // 가입 인증번호: 메일 발송 설정이 있으면 켜집니다(SIGNUP_CODE=0 이면 끔). 메일 설정이 없는 사내 서버는 지금처럼 인증번호 없이 가입합니다.
   // SIGNUP_CODE=1 인데 메일 설정이 없으면 번호를 보낼 수 없으므로 멈춥니다. 공개 모드는 아래 publicModeProblem 이 ses 와 인증번호를 요구합니다.
   const mail = { transport: env.MAIL_TRANSPORT || '', from: String(env.MAIL_FROM || '').trim(), region: env.AWS_REGION || 'ap-northeast-2' };
   const signupCode = env.SIGNUP_CODE === '0' ? false : env.SIGNUP_CODE === '1' || !!mail.transport;
-  if (signupCode && !mail.transport) throw new Error('SIGNUP_CODE=1 이면 인증번호를 보낼 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요.');
+  if (signupCode && !mail.transport) throw new Error('SIGNUP_CODE=1 이면 인증번호를 보낼 이메일 발송 설정(MAIL_TRANSPORT)이 있어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   // 더는 쓰지 않는 설정: 적혀 있어도 읽지 않고(값이 무엇이든 아무것도 지우지 않음), 시작할 때 한 줄 알립니다.
   const unused = ['ROOM_KEEP_DAYS', 'ROOM_ACK_REQUIRE'].filter((name) => env[name] !== undefined && env[name] !== '');
   const filesMaxMb = num('ROOM_FILES_MAX_MB', null, { min: 1, integer: false });
   num('ROOM_DEPLOY_BACKUP_KEEP_DAYS', 14, { min: 1 });
   // 폰 앱 출처: 쉼표로 적은 출처만 받습니다(비우면 기본값). 출처는 "scheme://host[:port]" 모양만(경로 없이).
   const appOrigins = env.APP_ORIGINS === undefined || env.APP_ORIGINS === '' ? DEFAULT_APP_ORIGINS : list(env.APP_ORIGINS);
-  for (const o of appOrigins) if (!/^[a-z][a-z0-9+.-]*:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o)) throw bad('APP_ORIGINS', `출처는 capacitor://localhost 처럼 경로 없이 적어야 해요: ${o}`);
+  for (const o of appOrigins) if (!/^[a-z][a-z0-9+.-]*:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o)) throw bad('APP_ORIGINS', `출처는 capacitor://localhost 처럼 경로 없이 적어야 해요: ${o}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   const push = pushConfigFromEnv(env);
   const dbPath = env.ROOM_DB || new URL('../data/rooms-v2.db', import.meta.url).pathname;
   // 공개 모드: 빠진 설정이 있으면 시작하지 않습니다(--check 도 같은 이유로 멈춤).
   const publicMode = env.PUBLIC_MODE === '1';
   // 공식 사이트: 비우거나 auto 면 공식 주소로 온 요청에만, 1 이면 늘, 0 이면 내지 않음
   const officialSite = new Map([['', 'auto'], ['auto', 'auto'], ['1', 'on'], ['0', 'off']]).get(env.ROOM_OFFICIAL_SITE ?? '');
-  if (!officialSite) throw bad('ROOM_OFFICIAL_SITE', 'auto·1·0 중 하나');
+  if (!officialSite) throw bad('ROOM_OFFICIAL_SITE', 'auto·1·0 중 하나'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (publicMode) {
     const why = publicModeProblem({ trustProxy: num('TRUST_PROXY', 0), trustedProxies: list(env.TRUSTED_PROXY_IPS), publicUrl: env.PUBLIC_URL || '', mailTransport: mail.transport, mailFrom: mail.from, signupCode });
     if (why) throw new Error(why);
@@ -9116,9 +9082,9 @@ export function configFromEnv(env = process.env) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const stop = (message) => { console.error(message); process.exit(1); };
   let conf;
-  try { conf = configFromEnv(process.env); } catch (e) { stop(`설정 오류: ${e.message}`); }
+  try { conf = configFromEnv(process.env); } catch (e) { stop(`설정 오류: ${e.message}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   const { port, host, dbPath, options } = conf;
-  const noteUnused = () => { for (const name of conf.unused) logLine('warn', 'unused_setting', { name, action: `${name} 은(는) 더는 쓰지 않는 설정이에요. 서버는 대화와 첨부를 방이 삭제될 때까지 보관해요. room.env 에서 지워도 돼요.` }); };
+  const noteUnused = () => { for (const name of conf.unused) logLine('warn', 'unused_setting', { name, action: `${name} 은(는) 더는 쓰지 않는 설정이에요. 서버는 대화와 첨부를 방이 삭제될 때까지 보관해요. room.env 에서 지워도 돼요.` }); }; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   // --check: 설정만 확인하고 끝냅니다(배포 스크립트가 컨테이너를 바꾸기 전에 부름). DB 는 열지 않습니다.
   if (process.argv.includes('--check')) {
     try {
@@ -9129,10 +9095,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (options.mail.transport === 'ses') await import('@aws-sdk/client-sesv2');
       // 폰 알림 키: 파일을 읽고 모양만 확인합니다(Apple·Google 로 보내지는 않음).
       const senders = createPushSenders(options.push);
-      console.log(`폰 알림: iOS ${senders.ios ? '켜짐' : '꺼짐'} · Android ${senders.android ? '켜짐' : '꺼짐'}`);
+      console.log(`폰 알림: iOS ${senders.ios ? '켜짐' : '꺼짐'} · Android ${senders.android ? '켜짐' : '꺼짐'}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
       senders.ios?.close();
-    } catch (e) { stop(`설정 오류: ${e.message}`); }
-    console.log('설정 확인: 문제없어요.');
+    } catch (e) { stop(`설정 오류: ${e.message}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+    console.log('설정 확인: 문제없어요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     process.exit(0);
   }
   // DB·첨부·백업 파일은 이 서버를 돌리는 계정만 읽게 만듭니다(새로 만드는 파일 600, 폴더 700).
@@ -9144,9 +9110,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const db = openDb(dbPath);
       const { email, code } = issueSignupCode(db, process.argv[codeAt + 1]);
       db.close();
-      console.log(`${email} 의 가입 인증번호: ${code} (10분 동안 쓸 수 있어요. 메일은 보내지 않았어요.)`);
+      console.log(`${email} 의 가입 인증번호: ${code} (10분 동안 쓸 수 있어요. 메일은 보내지 않았어요.)`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
       process.exit(0);
-    } catch (e) { stop(`인증번호를 만들지 못했어요: ${e.message}`); }
+    } catch (e) { stop(`인증번호를 만들지 못했어요: ${e.message}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
   // --new-server-id: 서버 고유 번호를 새로 만들고 끝냅니다(운영 DB 사본으로 띄운 시험 서버가 운영 서버와 같은 번호를 내지 않게).
   // 앱은 이 번호로 이 Mac 의 자료를 나누므로, 같은 번호의 서버 두 곳에 붙으면 두 서버의 자료가 한 곳에 섞입니다.
@@ -9155,9 +9121,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const db = openDb(dbPath);
       const id = resetServerId(db);
       db.close();
-      console.log(`서버 고유 번호를 새로 만들었어요: ${id}`);
+      console.log(`서버 고유 번호를 새로 만들었어요: ${id}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
       process.exit(0);
-    } catch (e) { stop(`서버 고유 번호를 만들지 못했어요: ${e.message}`); }
+    } catch (e) { stop(`서버 고유 번호를 만들지 못했어요: ${e.message}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
   const rotateKey = process.argv.includes('--rotate-svc-secret-key');
   try {
@@ -9170,20 +9136,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const db = openDb(dbPath);
       const r = rotateSvcSecretKey(db, dbPath);
       db.close();
-      console.log(`서비스 봇 비밀값 열쇠를 바꿨어요: 다시 잠금 ${r.relocked}개`);
+      console.log(`서비스 봇 비밀값 열쇠를 바꿨어요: 다시 잠금 ${r.relocked}개`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
       process.exit(0);
-    } catch (e) { stop(`서비스 봇 비밀값 열쇠를 바꾸지 못했어요: ${e.message}`); }
+    } catch (e) { stop(`서비스 봇 비밀값 열쇠를 바꾸지 못했어요: ${e.message}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
   // 스스로 끝내기: 반쯤 고장 난 채(떠 있지만 저장하지 못하거나 오류가 이어짐) 계속 돌지 않고 끝내, 컨테이너의 재시작 정책이 다시 띄우게 합니다.
   // 기준은 보수적입니다: DB 쓰기 확인이 30초 간격으로 5번 연달아 실패하거나(약 2분 반), 처리하지 못한 오류가 1분 안에 5번 날 때만.
   const fatal = (reason, extra = {}) => {
-    logLine('error', 'fatal_exit', { reason, ...extra, action: '프로세스를 끝내요. 컨테이너가 다시 띄워요(--restart unless-stopped).' });
+    logLine('error', 'fatal_exit', { reason, ...extra, action: '프로세스를 끝내요. 컨테이너가 다시 띄워요(--restart unless-stopped).' }); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     setTimeout(() => process.exit(1), 200).unref();
   };
   let srv;
   let push;
-  try { push = createPushSenders(options.push); } catch (e) { stop(`설정 오류: ${e.message}`); }
-  try { srv = createRoomServer({ ...options, push, mailer: createMailer(options.mail), onFatal: (reason) => fatal(reason) }); } catch (e) { stop(`서버를 시작하지 못했어요: ${e.message}`); }
+  try { push = createPushSenders(options.push); } catch (e) { stop(`설정 오류: ${e.message}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  try { srv = createRoomServer({ ...options, push, mailer: createMailer(options.mail), onFatal: (reason) => fatal(reason) }); } catch (e) { stop(`서버를 시작하지 못했어요: ${e.message}`); } // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   // 예전에 644 로 만들어진 DB 파일도 소유자만 읽게 좁힙니다.
   for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) { try { chmodSync(f, 0o600); } catch {} }
   const burst = errorBurst(5, 60e3);
@@ -9202,20 +9168,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // 포트가 이미 쓰이고 있는 등으로 듣지 못하면, 듣지도 않는 채 떠 있지 않고 오류로 끝냅니다.
   let listening = false;
   srv.server.on('error', (e) => {
-    if (!listening) stop(`서버가 ${host}:${port} 에서 듣지 못했어요: ${e.message}`);
+    if (!listening) stop(`서버가 ${host}:${port} 에서 듣지 못했어요: ${e.message}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     logLine('error', 'server_error', { err: errInfo(e) });
   });
   srv.server.listen(port, host, () => {
     listening = true;
-    console.log(`방 서버 시작: ${options.tls ? 'https' : 'http'}://${host}:${port} (DB ${dbPath})`);
+    console.log(`방 서버 시작: ${options.tls ? 'https' : 'http'}://${host}:${port} (DB ${dbPath})`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     noteUnused();
-    console.log(options.github ? `이슈 연동: GitHub(${options.github.repo})` : options.gitlab ? `이슈 연동: GitLab(프로젝트 ${options.gitlab.project})` : '이슈 연동: 꺼짐');
-    console.log(options.signupCode ? `가입 인증번호: 켜짐(메일 ${options.mail.transport})` : '가입 인증번호: 꺼짐');
-    console.log(`폰 알림: iOS ${push.ios ? '켜짐' : '꺼짐'} · Android ${push.android ? '켜짐' : '꺼짐'} · 폰 앱 출처 ${options.appOrigins.join(', ')}`);
-    if (options.mail.transport === 'log') console.warn('주의: MAIL_TRANSPORT=log 라 가입 인증번호가 메일 대신 서버 로그에 남아요(개발용).');
-    if (!options.github && ['GITHUB_REPO', 'GITHUB_TOKEN'].some((n) => process.env[n])) console.warn('주의: GitHub 이슈 연동은 GITHUB_REPO·GITHUB_TOKEN 이 모두 있어야 켜져요.');
+    console.log(options.github ? `이슈 연동: GitHub(${options.github.repo})` : options.gitlab ? `이슈 연동: GitLab(프로젝트 ${options.gitlab.project})` : '이슈 연동: 꺼짐'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+    console.log(options.signupCode ? `가입 인증번호: 켜짐(메일 ${options.mail.transport})` : '가입 인증번호: 꺼짐'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+    console.log(`폰 알림: iOS ${push.ios ? '켜짐' : '꺼짐'} · Android ${push.android ? '켜짐' : '꺼짐'} · 폰 앱 출처 ${options.appOrigins.join(', ')}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+    if (options.mail.transport === 'log') console.warn('주의: MAIL_TRANSPORT=log 라 가입 인증번호가 메일 대신 서버 로그에 남아요(개발용).'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+    if (!options.github && ['GITHUB_REPO', 'GITHUB_TOKEN'].some((n) => process.env[n])) console.warn('주의: GitHub 이슈 연동은 GITHUB_REPO·GITHUB_TOKEN 이 모두 있어야 켜져요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
     const glNames = ['GITLAB_URL', 'GITLAB_PROJECT', 'GITLAB_TOKEN'];
-    if (!options.gitlab && glNames.some((n) => process.env[n])) console.warn(`주의: GitLab 연동은 ${glNames.join('·')} 가 모두 있어야 켜져요. 비어 있는 것: ${glNames.filter((n) => !process.env[n]).join(', ')}`);
-    if (!srv.encrypted) console.warn('주의: 연결이 암호화되지 않았어요(HTTP). 대화 내용은 앱이 잠가서 보내지만, 로그인용 값·세션 토큰과 방 이름 같은 정보가 그대로 오가요. ROOM_TLS_CERT·ROOM_TLS_KEY로 HTTPS를 켜거나, 앞단 프록시에서 HTTPS를 끝내고 PUBLIC_URL을 https 주소로 적어 주세요(server/deploy.md).');
+    if (!options.gitlab && glNames.some((n) => process.env[n])) console.warn(`주의: GitLab 연동은 ${glNames.join('·')} 가 모두 있어야 켜져요. 비어 있는 것: ${glNames.filter((n) => !process.env[n]).join(', ')}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+    if (!srv.encrypted) console.warn('주의: 연결이 암호화되지 않았어요(HTTP). 대화 내용은 앱이 잠가서 보내지만, 로그인용 값·세션 토큰과 방 이름 같은 정보가 그대로 오가요. ROOM_TLS_CERT·ROOM_TLS_KEY로 HTTPS를 켜거나, 앞단 프록시에서 HTTPS를 끝내고 PUBLIC_URL을 https 주소로 적어 주세요(server/deploy.md).'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   });
 }

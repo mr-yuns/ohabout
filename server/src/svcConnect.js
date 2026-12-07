@@ -45,6 +45,7 @@
 //   공급자 모듈이 부르는 함수는 createSvcConnect 가 돌려주는 값(saveConnection·receive·recordPost 등)이에요.
 import crypto from 'node:crypto';
 import { lockSecret, openSecret, sealInbox } from './svcSeal.js';
+import { createI18n } from './i18n/index.mjs';
 import { standalonePage } from './ohabout-site/standalone.mjs';
 
 export const EXT_PROVIDERS = ['github', 'gitlab', 'jira', 'slack', 'email'];
@@ -93,13 +94,13 @@ export function replyBody(text, link) {
   const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n');
   const cut = lines.length > EXT_REPLY_LINES;
   const head = lines.slice(0, EXT_REPLY_LINES).join('\n').slice(0, REPLY_MAX);
-  return [head, cut ? '…나머지는 ohabout에서 볼 수 있어요.' : '', link ? `ohabout에서 열기: ${link}` : ''].filter(Boolean).join('\n\n');
+  return [head, cut ? '…나머지는 ohabout에서 볼 수 있어요.' : '', link ? `ohabout에서 열기: ${link}` : ''].filter(Boolean).join('\n\n'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 }
 
 /** 목록 밖 사람에게 보낼 안내(Slack 나만 보기·GitHub/GitLab/Jira 공개 답글이 같은 문구) */
 export function guidanceText(botName, ownerName) {
-  const o = ownerName || '주인';
-  return `이 봇(‘${botName}’)은 ${o}님만 부를 수 있어요. ${o}님에게 요청을 전했어요.`;
+  const o = ownerName || '주인'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+  return `이 봇(‘${botName}’)은 ${o}님만 부를 수 있어요. ${o}님에게 요청을 전했어요.`; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 }
 
 /** "ohabout에서 열기" 쪽(내용 없음): 앱 열기 + 설치 안내. 실행 번호만 주소에 있어요. */
@@ -125,7 +126,7 @@ export function createSvcConnect(d) {
   } = d;
   const providers = new Map();
   for (const p of list) {
-    if (!p || !PROVIDER_RE.test(p.id) || providers.has(p.id) || !['server', 'user'].includes(p.scope)) throw new Error(`서비스 봇 연결 공급자 모양이 맞지 않아요: ${p?.id}`);
+    if (!p || !PROVIDER_RE.test(p.id) || providers.has(p.id) || !['server', 'user'].includes(p.scope)) throw new Error(`서비스 봇 연결 공급자 모양이 맞지 않아요: ${p?.id}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     providers.set(p.id, p);
   }
   const c$ = {
@@ -219,13 +220,13 @@ export function createSvcConnect(d) {
   /** 연결 하나를 만들거나 고쳐요(공급자 모듈이 OAuth·토큰 붙여 넣기를 끝낸 뒤). secret 은 서버 보관 열쇠로 잠가 둬요. → 연결 번호 */
   function saveConnection({ id = null, scope, ownerId = null, provider, baseUrl = '', extAccount = '', label = '', state = 'ok', secret, expiresAt = null }) {
     providerOf(provider);
-    if (!['server', 'user'].includes(scope) || (scope === 'user' && !Number.isSafeInteger(ownerId))) throw new Error('연결 범위가 맞지 않아요.');
-    if (!CONN_STATES.includes(state)) throw new Error('연결 상태가 맞지 않아요.');
+    if (!['server', 'user'].includes(scope) || (scope === 'user' && !Number.isSafeInteger(ownerId))) throw new Error('연결 범위가 맞지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    if (!CONN_STATES.includes(state)) throw new Error('연결 상태가 맞지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     const t = clock();
     let connId = id;
     if (connId) {
       const cur = c$.conn.get(connId);
-      if (!cur || cur.provider !== provider) throw new Error('연결을 찾을 수 없어요.');
+      if (!cur || cur.provider !== provider) throw new Error('연결을 찾을 수 없어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
       c$.setConn.run(clip(baseUrl, 300), clip(extAccount, 200), clip(label, LABEL_MAX), state, expiresAt, t, connId);
     } else {
       connId = Number(c$.addConn.run(scope, ownerId, provider, clip(baseUrl, 300), clip(extAccount, 200), clip(label, LABEL_MAX), state, expiresAt, t, t).lastInsertRowid);
@@ -238,7 +239,7 @@ export function createSvcConnect(d) {
   const openConnectionSecret = (connId) => { const c = c$.conn.get(connId); return c ? open(connAad(c.id), c.secret_enc) : null; };
   /** 연결 상태 바꾸기(토큰 갱신 실패·관리자 승인 대기 등). 감사 기록은 그 연결을 켠 봇마다 token_fail·token_refresh */
   function setConnectionState(connId, state, error = '') {
-    if (!CONN_STATES.includes(state)) throw new Error('연결 상태가 맞지 않아요.');
+    if (!CONN_STATES.includes(state)) throw new Error('연결 상태가 맞지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     const c = c$.conn.get(connId);
     if (!c) return;
     const t = clock();
@@ -256,7 +257,7 @@ export function createSvcConnect(d) {
   }
   function saveConnectorSecret(botId, provider, secret, { extApp, tokenExpiresAt } = {}) {
     const k = c$.connector.get(botId, provider);
-    if (!k) throw new Error('봇 연결을 찾을 수 없어요.');
+    if (!k) throw new Error('봇 연결을 찾을 수 없어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     const t = clock();
     c$.setConnectorSecret.run(secret == null ? '' : lock(connectorAad(botId, provider), secret), t, botId, provider);
     if (extApp !== undefined || tokenExpiresAt !== undefined) c$.setConnectorApp.run(extApp !== undefined ? clip(extApp, 200) : k.ext_app, tokenExpiresAt !== undefined ? tokenExpiresAt : k.token_expires_at, t, botId, provider);
@@ -297,16 +298,21 @@ export function createSvcConnect(d) {
 
   // ---------- 서버 공개 주소
 
-  const urlState = { reachable: null, checkedAt: null, problem: '' };
-  function serverInfo() {
+  const urlState = { reachable: null, checkedAt: null, problem: '', status: null }; // problem: 서버 공개 주소를 쓸 수 없는 까닭의 코드(사전 server.urlProblem.<코드>)
+  const i18nByLocale = new Map();
+  // locale: 까닭 글을 그릴 언어(요청의 언어, 없으면 한국어)
+  function serverInfo(locale = 'ko') {
     let https = false;
     try { https = new URL(publicUrl).protocol === 'https:'; } catch {}
-    const problem = !publicUrl ? 'PUBLIC_URL 이 비어 있어요.' : !https ? 'PUBLIC_URL 이 https 주소가 아니에요.' : urlState.problem;
-    return { publicUrl, https, reachable: urlState.reachable, checkedAt: iso(urlState.checkedAt), problem, usable: !!publicUrl && https && urlState.reachable !== false };
+    const problemCode = !publicUrl ? 'empty' : !https ? 'notHttps' : urlState.problem;
+    const problemStatus = urlState.status;
+    if (!i18nByLocale.has(locale)) i18nByLocale.set(locale, createI18n(locale));
+    const problem = problemCode ? i18nByLocale.get(locale).t(`server.urlProblem.${problemCode}`, { status: problemStatus }) : '';
+    return { publicUrl, https, reachable: urlState.reachable, checkedAt: iso(urlState.checkedAt), problem, problemCode, problemStatus, usable: !!publicUrl && https && urlState.reachable !== false };
   }
   async function checkPublicUrl() {
     urlState.checkedAt = clock();
-    if (!publicUrl) { urlState.reachable = false; urlState.problem = 'PUBLIC_URL 이 비어 있어요.'; return serverInfo(); }
+    if (!publicUrl) { urlState.reachable = false; urlState.problem = 'empty'; return serverInfo(); }
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 5000);
     timer.unref?.();
@@ -315,10 +321,11 @@ export function createSvcConnect(d) {
       const body = await res.json().catch(() => null);
       const same = res.ok && body?.app && (!serverId() || body.serverId === serverId());
       urlState.reachable = !!same;
-      urlState.problem = same ? '' : res.ok ? '그 주소가 이 서버가 아닌 다른 서버로 가요.' : `그 주소가 ${res.status}로 답했어요.`;
+      urlState.problem = same ? '' : res.ok ? 'otherServer' : 'status';
+      urlState.status = res.status;
     } catch (e) {
       urlState.reachable = false;
-      urlState.problem = e?.name === 'AbortError' ? '그 주소에서 5초 안에 답이 없어요.' : '그 주소에 닿지 못했어요.';
+      urlState.problem = e?.name === 'AbortError' ? 'timeout' : 'unreachable';
     } finally { clearTimeout(timer); }
     return serverInfo();
   }
@@ -558,7 +565,7 @@ export function createSvcConnect(d) {
         const ownerName = q.userById.get(bot.owner_id)?.name || '';
         return { result: ev(bot, 'asked', held.merged ? 'merged' : 'unknown'), guidance: guidanceText(bot.name, ownerName) };
       }
-    } else if (kind !== 'event') throw new Error('받는 종류가 맞지 않아요.');
+    } else if (kind !== 'event') throw new Error('받는 종류가 맞지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     // 고리 막기 4: 같은 스레드에서 같은 봇 실행은 10분에 3번·하루 20번까지
     const thread = clip(ref.thread || ref.postId || '', 300);
     if (thread) {
@@ -766,7 +773,7 @@ export function createSvcConnect(d) {
         const user = person(req);
         const admin = !!adminOf(user);
         return {
-          server: serverInfo(),
+          server: serverInfo(req.locale),
           admin,
           serverConnections: admin ? c$.serverConns.all().map((c) => connOut(c)) : [],
           mine: c$.connsOf.all(user.id).map((c) => connOut(c)),

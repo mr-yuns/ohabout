@@ -37,6 +37,7 @@
 //   POST   /api/svc-bots/:id/slack/dm { on }            DM 받기 켬·끔
 // 브라우저 쪽(로그인 없음): GET /o/slack/start/:state(설치·계정 잇기의 첫 주소: 이 브라우저에 쿠키를 심고 어느 ohabout 계정인지 보여 준 뒤 Slack 으로,
 //   보안 검토 2번, oauthStart.js) · GET /o/slack/callback(설치·계정 잇기, 시작 쪽의 쿠키가 있어야 받음)
+import { keyedError } from '../keyedError.mjs';
 import crypto from 'node:crypto';
 import { standalonePage } from '../ohabout-site/standalone.mjs';
 import { SLACK_BOT_SCOPES, SLACK_SCOPE_CHIPS, SLACK_USER_SCOPES, cleanSlackRule, isSlackChannel, isSlackTeam, isSlackTs, isSlackUser, mentionsBot, slackEventText, slackManifest, slackPlain, slackRuleSkip, toMrkdwn } from '../hookPresets/slack.mjs';
@@ -54,9 +55,9 @@ const AUTH_ERRORS = new Set(['invalid_auth', 'not_authed', 'token_revoked', 'tok
 const NAME_CACHE_MS = 10 * 60e3;
 export const RETRY_ACTION = 'ohabout_retry';
 export const OPEN_ACTION = 'ohabout_open';
-export const RETRY_TEXT = '다시 이어 하기';
-export const RETRY_NOTE = '실행하지 못했어요. 봇 주인이나 부른 사람이 [다시 이어 하기]를 누르면 다시 해요.';
-export const RETRIED_TEXT = '다시 시작했어요. 끝나면 이 글에 결과를 적을게요.';
+export const RETRY_TEXT = '다시 이어 하기'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+export const RETRY_NOTE = '실행하지 못했어요. 봇 주인이나 부른 사람이 [다시 이어 하기]를 누르면 다시 해요.'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+export const RETRIED_TEXT = '다시 시작했어요. 끝나면 이 글에 결과를 적을게요.'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 
 const htmlEsc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const newState = () => crypto.randomBytes(32).toString('base64url');
@@ -177,16 +178,16 @@ export function createSlackProvider({
         body: form.toString(),
       });
     } catch {
-      throw Object.assign(new Error('Slack 에 닿지 못했어요.'), { status: 502 });
+      throw keyedError('errors.slack_unreachable', undefined, { status: 502 });
     } finally { clearTimeout(timer); }
     const ra = Number(res.headers.get('retry-after'));
-    if (res.status === 429) throw Object.assign(new Error('Slack 이 잠시 기다리라고 했어요.'), { status: 429, retryAfter: Number.isFinite(ra) && ra > 0 ? ra : 1, slack: 'ratelimited' });
+    if (res.status === 429) throw keyedError('errors.slack_rate_limited', undefined, { status: 429, retryAfter: Number.isFinite(ra) && ra > 0 ? ra : 1, slack: 'ratelimited' });
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw Object.assign(new Error(`Slack 이 ${res.status}로 답했어요.`), { status: res.status });
+    if (!res.ok) throw keyedError('errors.slack_status', { status: res.status }, { status: res.status });
     if (!data?.ok) {
       const code = clip(data?.error || 'unknown', 60);
       const status = AUTH_ERRORS.has(code) ? 401 : code === 'ratelimited' ? 429 : 400;
-      throw Object.assign(new Error(`Slack 이 ${code} 로 답했어요.`), { status, slack: code, ...(status === 429 ? { retryAfter: 1 } : {}), ...(Array.isArray(data?.errors) ? { details: data.errors.slice(0, 5).map((e) => clip(e?.message || e, 200)) } : {}) });
+      throw keyedError('errors.slack_code', { code }, { status, slack: code, ...(status === 429 ? { retryAfter: 1 } : {}), ...(Array.isArray(data?.errors) ? { details: data.errors.slice(0, 5).map((e) => clip(e?.message || e, 200)) } : {}) });
     }
     return data;
   }
@@ -196,7 +197,7 @@ export function createSlackProvider({
   /** refresh 토큰으로 새 접근 토큰 → { accessToken, refreshToken, accessExp, teamId, userId } */
   async function rotate(refreshToken) {
     const r = await slack('tooling.tokens.rotate', { refresh_token: refreshToken });
-    if (!r.token || !r.refresh_token) throw Object.assign(new Error('Slack 이 토큰을 돌려주지 않았어요.'), { status: 502 });
+    if (!r.token || !r.refresh_token) throw keyedError('errors.slack_no_token', undefined, { status: 502 });
     return { accessToken: r.token, refreshToken: r.refresh_token, accessExp: Number(r.exp) ? Number(r.exp) * 1000 : x.clock() + 12 * 3600e3, teamId: clip(r.team_id, 30), userId: clip(r.user_id, 30) };
   }
   /** 워크스페이스 연결의 구성 접근 토큰(끝나기 5분 전이면 갱신). 토큰이 없으면 409 */
@@ -254,7 +255,7 @@ export function createSlackProvider({
   /** 봇 앱 만들기: 이벤트 주소 없이 만들고 서명 비밀값을 잠근 뒤, 이벤트·버튼 주소를 켜요 */
   async function createApp(bot, conn) {
     const info = x.connect.serverInfo();
-    if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problem: info.problem });
+    if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problemCode: info.problemCode, status: info.problemStatus });
     const token = await configToken(conn);
     const path = hookPath(conn.id, bot.id);
     let r;
@@ -330,13 +331,13 @@ export function createSlackProvider({
 
   /** 답 글: 끝 줄 "ohabout에서 열기: 주소"는 단추로, 본문은 mrkdwn 으로(3000자씩 나눔) */
   function blocksOf(body) {
-    const m = /\n*ohabout에서 열기: (\S+)\s*$/.exec(body);
+    const m = /\n*ohabout에서 열기: (\S+)\s*$/.exec(body); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     const link = m && /^https:\/\//.test(m[1]) ? m[1] : '';
-    const text = toMrkdwn(m ? body.slice(0, m.index) : body).trim() || '(빈 답)';
+    const text = toMrkdwn(m ? body.slice(0, m.index) : body).trim() || '(빈 답)'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     const chunks = [];
     for (let i = 0; i < text.length && chunks.length < 45; i += 2900) chunks.push(text.slice(i, i + 2900));
     const blocks = chunks.map((t) => ({ type: 'section', text: { type: 'mrkdwn', text: t } }));
-    if (link) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: OPEN_ACTION, text: { type: 'plain_text', text: 'ohabout에서 열기' }, url: link }] });
+    if (link) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: OPEN_ACTION, text: { type: 'plain_text', text: 'ohabout에서 열기' }, url: link }] }); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     return { text: text.slice(0, 3000), blocks };
   }
   const retryBlocks = (runId, note = RETRY_NOTE) => ({
@@ -348,7 +349,7 @@ export function createSlackProvider({
   /** 봇 토큰으로 부르고, 토큰이 취소됐으면 봇 앱을 "다시 연결 필요"로 */
   async function asBot(botId, method, params) {
     const s = appSecret(botId);
-    if (!s.botToken) throw Object.assign(new Error('Slack 앱이 아직 설치되지 않았어요.'), { status: 409 });
+    if (!s.botToken) throw keyedError('errors.slack_not_installed', undefined, { status: 409 });
     try { return await slack(method, params, s.botToken); } catch (e) {
       if (e?.status === 401) markRevoked(botId);
       throw e;
@@ -365,7 +366,7 @@ export function createSlackProvider({
   async function reply({ ref, body, runId, connector }) {
     const t = ref?.target || {};
     const botId = Number(t.bot) || 0;
-    if (!botId || !isSlackChannel(t.channel) || !isSlackTs(t.ts)) throw Object.assign(new Error('Slack 에 답할 곳이 없어요.'), { status: 409 });
+    if (!botId || !isSlackChannel(t.channel) || !isSlackTs(t.ts)) throw keyedError('errors.slack_no_target', undefined, { status: 409 });
     void connector;
     const call = runId ? q.call.get(runId) : null;
     const threadTs = t.threadTs || t.ts;
@@ -435,19 +436,19 @@ export function createSlackProvider({
     return conn && bot && k && k.connection_id === conn.id ? { conn, bot } : null;
   };
   // 없는 연결·봇은 본문을 읽지 않고 서명이 틀린 것과 같은 401(보안 검토 7번)
-  const unknownHook = (res) => { res.setHeader('Connection', 'close'); return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); };
+  const unknownHook = (res) => { res.setHeader('Connection', 'close'); return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); }; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
   async function readSigned(req, res, conn, bot) {
-    if (Number(req.headers['content-length']) > SLACK_BODY_MAX) { res.setHeader('Connection', 'close'); refuse(res, 413, 'too_large', '본문이 너무 커요.'); return null; }
-    if (inflight >= INFLIGHT_MAX) { refuse(res, 503, 'busy', '잠시 뒤에 다시 보내 주세요.'); return null; }
+    if (Number(req.headers['content-length']) > SLACK_BODY_MAX) { res.setHeader('Connection', 'close'); refuse(res, 413, 'too_large', '본문이 너무 커요.'); return null; } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    if (inflight >= INFLIGHT_MAX) { refuse(res, 503, 'busy', '잠시 뒤에 다시 보내 주세요.'); return null; } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     inflight += 1;
     let body;
     try { body = await readBody(req, SLACK_BODY_MAX); } finally { inflight -= 1; }
-    if (body === null) { res.setHeader('Connection', 'close'); refuse(res, 413, 'too_large', '본문이 너무 커요.'); return null; }
+    if (body === null) { res.setHeader('Connection', 'close'); refuse(res, 413, 'too_large', '본문이 너무 커요.'); return null; } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     const s = appSecret(bot.id);
     if (!slackVerify(s.signingSecret, req.headers, body, x.clock())) {
       body.fill(0);
       x.svc.auditThrottled(bot, 'ext_reject', { source: 'slack', extId: conn.id, detail: 'signature' }, 'signature'); // 봇마다 1분에 한 줄(보안 검토 7번)
-      refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.');
+      refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
       return null;
     }
     return { body, s };
@@ -461,7 +462,7 @@ export function createSlackProvider({
     const { body, s } = got;
     try {
       let value;
-      try { value = JSON.parse(body.toString('utf8')); } catch { return refuse(res, 400, 'bad_json', 'JSON 형식이 아니에요.'); }
+      try { value = JSON.parse(body.toString('utf8')); } catch { return refuse(res, 400, 'bad_json', 'JSON 형식이 아니에요.'); } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
       if (value?.type === 'url_verification') return send(res, 200, { challenge: clip(value.challenge, 200) });
       if (value?.type !== 'event_callback' || !value.event) return send(res, 200, { ok: true });
       const t = x.clock();
@@ -564,7 +565,7 @@ export function createSlackProvider({
       q.putThread.run(bot.id, m.channel, m.threadTs || m.ts, x.clock());
       track(react(bot.id, m.channel, m.ts, 'eyes'));
     } else if (r.result === 'asked' && r.guidance) {
-      const hint = 'ohabout 을 쓰고 있다면 설정 › 연결의 [Slack 계정 잇기]로 계정을 이어 주세요. 이은 뒤 봇 주인이 허용한 사람이면 바로 불러요.';
+      const hint = 'ohabout 을 쓰고 있다면 설정 › 연결의 [Slack 계정 잇기]로 계정을 이어 주세요. 이은 뒤 봇 주인이 허용한 사람이면 바로 불러요.'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       track(x.connect.guide('slack', { connection: conn, bot, ref, extUser, text: `${r.guidance}\n${hint}` }).catch(() => {}));
     }
     return `call:${r.result}`;
@@ -588,7 +589,7 @@ export function createSlackProvider({
       const extUser = await extUserOf(bot, m.team, m.user, m.fromBot);
       const ref = await refOf(conn, bot, m, 'event');
       const text = slackPlain(m.text, { botUser: s.botUserId });
-      const { rawText, text: evText } = slackEventText({ event: 'message', channel: m.channel, channelName: ref.label.replace(/^#| 스레드$/g, ''), text, sender: extUser, url: ref.url });
+      const { rawText, text: evText } = slackEventText({ event: 'message', channel: m.channel, channelName: ref.label.replace(/^#| 스레드$/g, ''), text, sender: extUser, url: ref.url }); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       const r = x.connect.receive({
         provider: 'slack', connection: conn, bot, triggerId: t.id, kind: 'event', extUser, ref, fromBot: m.fromBot,
         payload: { source: 'slack', kind: 'event', event: 'message', text: evText, context: m.inThread ? await contextOf(bot, m.channel, m.threadTs, m.ts) : [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText },
@@ -630,21 +631,21 @@ export function createSlackProvider({
     const target = run ? json(run.ext_ref, {})?.target || {} : {};
     const old = run ? q.call.get(run.id) : null;
     const event = json(old?.target, {}).event || 'mention';
-    if (!run || run.bot_id !== bot.id || run.source !== 'slack' || target.kind !== 'call' || !isSlackChannel(target.channel) || !isSlackTs(target.ts)) return say('다시 이어 할 요청을 찾을 수 없어요.');
+    if (!run || run.bot_id !== bot.id || run.source !== 'slack' || target.kind !== 'call' || !isSlackChannel(target.channel) || !isSlackTs(target.ts)) return say('다시 이어 할 요청을 찾을 수 없어요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     const clicker = `${team}:${user}`;
     const ohaboutUser = x.connect.resolveIdentity('slack', { id: clicker });
-    if (ohaboutUser !== bot.owner_id && `${target.team}:${target.user}` !== clicker) return say('봇 주인이나 처음 부른 사람만 다시 이어 할 수 있어요.');
-    if (!['failed', 'cancelled'].includes(run.state) || old?.state === 'retried') return say('이미 다시 하고 있어요.');
+    if (ohaboutUser !== bot.owner_id && `${target.team}:${target.user}` !== clicker) return say('봇 주인이나 처음 부른 사람만 다시 이어 할 수 있어요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    if (!['failed', 'cancelled'].includes(run.state) || old?.state === 'retried') return say('이미 다시 하고 있어요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     let text = '';
     try {
       const r = await asBot(bot.id, 'conversations.replies', { channel: target.channel, ts: target.threadTs || target.ts, inclusive: true, limit: 200 });
       text = (Array.isArray(r.messages) ? r.messages : []).find((m) => m.ts === target.ts)?.text || '';
     } catch {}
-    if (!text) return say('원래 글을 찾을 수 없어 다시 하지 못했어요(지워졌을 수 있어요).');
+    if (!text) return say('원래 글을 찾을 수 없어 다시 하지 못했어요(지워졌을 수 있어요).'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     if (old) q.setCall.run('retried', '', '', run.id);
     x.svc.audit(bot, 'retry', { actor: ohaboutUser || null, room: run.room_id, source: 'slack', extId: clip(clicker, 100) });
     const out = await onCall(conn, bot, { team: target.team || team, channel: target.channel, ts: target.ts, threadTs: target.threadTs || '', user: isSlackUser(target.user) ? target.user : '', text, event, fromBot: false, waitPost: isSlackTs(msgTs) ? msgTs : '' });
-    if (out !== 'call:queued') return say(`다시 하지 못했어요(${out.replace(/^call:/, '')}).`);
+    if (out !== 'call:queued') return say(`다시 하지 못했어요(${out.replace(/^call:/, '')}).`); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     if (isSlackChannel(channel) && isSlackTs(msgTs)) await asBot(bot.id, 'chat.update', { channel, ts: msgTs, text: RETRIED_TEXT, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: RETRIED_TEXT } }] }).catch(() => null);
     await react(bot.id, target.channel, target.ts, 'x', false);
     return null;
@@ -761,7 +762,7 @@ export function createSlackProvider({
       if (run.state === 'failed' || run.state === 'cancelled') {
         if (target.kind === 'call' && isSlackTs(target.ts)) track((async () => { await react(c.bot_id, target.channel, target.ts, 'eyes', false); await react(c.bot_id, target.channel, target.ts, 'x'); })());
         const canRetry = run.state === 'failed' && target.kind === 'call';
-        const note = run.error === 'expired' ? `${EXPIRED_TEXT} 봇 주인이나 부른 사람이 [다시 이어 하기]를 누르면 다시 해요.` : run.state === 'cancelled' ? CANCELLED_TEXT : RETRY_NOTE;
+        const note = run.error === 'expired' ? `${EXPIRED_TEXT} 봇 주인이나 부른 사람이 [다시 이어 하기]를 누르면 다시 해요.` : run.state === 'cancelled' ? CANCELLED_TEXT : RETRY_NOTE; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
         if (canRetry) write('ended', note, true, retryBlocks(run.id, note));
         else write('ended', note, run.state !== 'cancelled' || !!c.wait_post);
         continue;
@@ -834,7 +835,7 @@ export function createSlackProvider({
       R('POST', '/api/svc-connect/slack', async (req, b) => {
         const user = x.writer(req);
         const info = x.connect.serverInfo();
-        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problem: info.problem });
+        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problemCode: info.problemCode, status: info.problemStatus });
         const { id, linked, teamName } = await saveWorkspace(user, b);
         return { connection: connRowOut(connOf(id)), linked: !!linked, message: `${teamName} Slack 워크스페이스로 확인했어요` };
       }),

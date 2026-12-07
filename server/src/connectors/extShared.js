@@ -1,3 +1,4 @@
+import { keyedError } from '../keyedError.mjs';
 // GitLab·Jira 연결(connectors/gitlab.js·jira.js, 서비스 봇 설계안 9절 PR 10)이 함께 쓰는 받기·내보내기 조각.
 // GitHub(github.js)는 9단계 그대로 두고, 두 사람 단위 연결이 같은 일을 두 번 짜지 않게 여기 모았어요.
 //   readBody·send·refuse     받기 주소의 본문 읽기(크기 한도, 읽은 조각은 0 으로 지움)와 JSON 답
@@ -7,10 +8,10 @@
 //   apiFetch                 공급자 API 부르기(10초, 실패는 { status, retryAfter? } 를 단 오류. 본문은 싣지 않음: 비밀값이 섞일 수 있어서)
 export const EXT_SEEN_MS = 24 * 3600e3;
 export const EXT_WAIT_AFTER_MS = 60e3;
-export const WAIT_TEXT = '주인 Mac이 꺼져 있어 기다려요(최대 24시간). 실행이 시작되면 이 글을 고쳐 쓸게요.';
-export const START_TEXT = '실행을 시작했어요. 끝나면 이 글에 결과를 적을게요.';
-export const EXPIRED_TEXT = '실행하지 못했어요. 주인 Mac이 24시간 동안 받지 않았어요.';
-export const CANCELLED_TEXT = '실행이 멈췄어요.';
+export const WAIT_TEXT = '주인 Mac이 꺼져 있어 기다려요(최대 24시간). 실행이 시작되면 이 글을 고쳐 쓸게요.'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+export const START_TEXT = '실행을 시작했어요. 끝나면 이 글에 결과를 적을게요.'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+export const EXPIRED_TEXT = '실행하지 못했어요. 주인 Mac이 24시간 동안 받지 않았어요.'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+export const CANCELLED_TEXT = '실행이 멈췄어요.'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 
 export const HOOK_SECRET_SHOW_MS = 10 * 60e3; // 손으로 만들 웹훅의 받기 비밀값을 보여 주는 시간(처음 보여 줄 때·새로 만들 때부터)
 /**
@@ -58,7 +59,7 @@ export const refuse = (res, status, code, message) => send(res, status, { error:
  * 공급자 API 부르기. 실패는 { status, retryAfter? } 를 단 오류. 429·Retry-After 는 svcConnect 내보내기 줄이 기다렸다 다시 해요.
  * → 답 JSON(없으면 null)
  */
-export async function apiFetch(fetchImpl, url, { method = 'GET', headers = {}, body, label = '공급자', clock = Date.now } = {}) {
+export async function apiFetch(fetchImpl, url, { method = 'GET', headers = {}, body, label = '', clock = Date.now } = {}) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 10e3);
   timer.unref?.();
@@ -71,7 +72,7 @@ export async function apiFetch(fetchImpl, url, { method = 'GET', headers = {}, b
     const text = await res.text();
     const data = text ? json(text, null) : null;
     if (!res.ok) {
-      const e = Object.assign(new Error(`${label}가 ${res.status}로 답했어요.`), { status: res.status });
+      const e = keyedError('errors.ext_status', { label, status: res.status }, { status: res.status });
       const ra = res.headers.get('retry-after');
       const reset = Number(res.headers.get('ratelimit-reset') || res.headers.get('x-ratelimit-reset'));
       if (ra !== null && Number.isFinite(Number(ra))) e.retryAfter = Number(ra);
@@ -82,7 +83,7 @@ export async function apiFetch(fetchImpl, url, { method = 'GET', headers = {}, b
     return data;
   } catch (e) {
     if (e?.status) throw e;
-    throw Object.assign(new Error(`${label}에 닿지 못했어요.`), { status: 502 });
+    throw keyedError('errors.ext_unreachable', { label }, { status: 502 });
   } finally { clearTimeout(timer); }
 }
 
