@@ -40,7 +40,7 @@ import { cleanQuotes, quoteProblem, quoteTail, withoutTail, questionBasisPreview
 import { cleanPoll, pollProblem, pollText } from './poll.mjs';
 import { cleanLadder, ladderProblem, ladderText } from './ladder.mjs';
 import { activityForPost } from './activityRequest.mjs';
-import { cleanL10n, LAST_PREVIEW_MAX } from './l10n.mjs';
+import { cleanL10n, l10nMatches, previewFields, LAST_PREVIEW_MAX } from './l10n.mjs';
 import { COMMIT_RE, SEED_RE, gameLine, gameProblem, gameContent, gamePlainMeta, gameText, matchGame, seedHashOf, startsAtCreate } from './games/index.mjs';
 export { POLL_OPTIONS_MAX, POLL_QUESTION_MAX, POLL_OPTION_MAX, pollProblem, cleanPoll, pollText } from './poll.mjs';
 
@@ -750,7 +750,11 @@ export class Content {
     }
     delete next.aiMentions;
     if (aiMentions?.length) next.aiMentions = aiMentions;
-    delete next.l10n; // 사람이 고친 글은 그 사람의 말이에요(번역 칸으로 다시 그리지 않음)
+    // 사람이 고친 글은 그 사람의 말이에요(번역 칸을 떼요). 앱이 고치는 카드(메인 프로세스)만 새로 만든 l10n 을 넘겨요.
+    // 화면(렌더러)이 보낸 고치기에는 l10n 이 오지 않아요(main.mjs 의 api 통로가 ipcGuard withoutEditL10n 으로 뗌).
+    delete next.l10n;
+    const editL10n = cleanL10n(b.l10n);
+    if (editL10n) next.l10n = editL10n;
     const body = this.#sealWith(current, roomId, KIND.message(kind), next);
     if (tail && body.length > SEALED_MAX) throw refuse('too_long', '선택한 메시지와 질문을 합치면 너무 길어요. 질문을 짧게 수정해 주세요.');
     // 전체 언급(@ALL)을 넣거나 뺐으면 앱이 판단한 값을 그대로 넘겨 서버가 표시와 알림을 맞춥니다.
@@ -1139,11 +1143,7 @@ export class Content {
       out.body = out.meta.title || '';
       if (typeof content.questionBasis === 'string' && content.questionBasis) out.meta.questionBasis = content.questionBasis;
     }
-    else {
-      out.body = text;
-      const l10n = cleanL10n(content.l10n);
-      if (l10n) out.l10n = l10n;
-    }
+    else out.body = text;
     // 투표: 서버가 아는 선택지 수와 잠긴 덩어리의 선택지가 맞을 때만 투표로 보입니다(아니면 본문 글자만).
     if (m.kind === 'chat' && serverPoll && content.poll && !pollProblem(content.poll)) {
       const poll = cleanPoll(content.poll);
@@ -1163,6 +1163,13 @@ export class Content {
       const quotes = cleanQuotes(content.quotes).filter((q) => !this.blockedAuthors.has(q.authorId));
       if (quotes.length) out.meta.quotes = quotes;
       out.body = withoutTail(text, content.quotes.length);
+    }
+    // 번역 칸(l10n.mjs): 본문이 그 글인 메시지에서, 잠긴 text 와 맞을 때만 붙여요(l10nMatches: ko 사전으로 그린 글 === text).
+    // 맞는지를 보면 보이는 글과 찾기·AI·복사·신고가 읽는 text 가 다른 말일 수 없어서, 글쓴이나 글 종류로는 막지 않아요.
+    // 3.3 의 흐름 메모처럼 사람 계정으로(그 사람의 Mac 이) 올리는 글도 번역 칸을 실을 수 있어야 하기 때문이에요.
+    if (!['decision', 'decision_request'].includes(m.kind) && !out.meta.game) {
+      const l10n = cleanL10n(content.l10n);
+      if (l10n && l10nMatches(l10n, out.body)) out.l10n = l10n;
     }
     out.meta.files = this.#rememberFiles(m, content.files);
     if (!out.meta.files.length) delete out.meta.files;
@@ -1342,7 +1349,7 @@ export class Content {
     const svc = svcNameField(m);
     // l10n·meta.game: 화면이 보는 사람 언어로 다시 그리는 데 써요(l10n.mjs messageText, body 는 한국어 그대로).
     return { id: m.id, authorName: m.authorName, authorIsAi: m.authorIsAi, ...svc, ...(m.authorIsAi && !svc.svcName && typeof m.authorBotAlias === 'string' && m.authorBotAlias ? { authorBotAlias: m.authorBotAlias.slice(0, 40) } : {}), kind: m.kind, body: oneLine(m.body, LAST_PREVIEW_MAX), createdAt: m.createdAt, ...(m.locked ? { locked: m.locked } : {}),
-      ...(m.l10n ? { l10n: m.l10n } : {}), ...(m.meta?.game ? { meta: { game: m.meta.game } } : {}) };
+      ...previewFields(m) };
   }
 
   // 제목만 필요한 줄(내 차례, 열린 판정 요청): 판정 요청은 그 제목, 질문은 첫 줄

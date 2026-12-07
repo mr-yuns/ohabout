@@ -8,6 +8,7 @@ import { askRow } from '../lib/serviceBots.js';
 import { ExtAskRow } from './ServiceBotParts.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { failureText } from '../lib/failure.js';
+import { threadPreview } from '../lib/unreadThreads.js';
 
 // 알림 목록의 한 줄: 아이콘 타일 · 굵은 제목 · 작은 둘째 줄(어디 · 언제), 새것이면 오른쪽 점(시안 nav.noti.b).
 function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false, onOpen, extra = null }) {
@@ -73,7 +74,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
           {threads.error && <div className="side-empty" role="alert">{failureText(t, threads.error)} <button type="button" className="link-btn" onClick={threads.retry}>{t('common.retry')}</button></div>}
           {threadRows.map((item) => (
             <AlertRow key={`${item.roomId}:${item.threadId}`} icon="Reply" fresh
-              title={item.body || t('alerts.list.noBody')}
+              title={threadPreview(item, t) || t('alerts.list.noBody')}
               sub={[svcRoomTitle(item.roomId), t('alerts.list.newReplies', { n: item.unread, shown: item.unread > 99 ? '99+' : item.unread }), shortWhen(item.lastAt)].filter(Boolean).join(' · ')}
               onOpen={() => onThread(item)}
               extra={<IconButton className="room-more" label={t('chat.threads.hide')} title={t('alerts.list.hideTip')} busyLabel={t('chat.threads.hiding')} onClick={() => threads.hide(item)}><Icon.Close size={14} /></IconButton>} />

@@ -68,24 +68,29 @@ export function createI18n(locale, dicts = BUILTIN, metas = dicts === BUILTIN ? 
   };
   const helpers = { josa: subjectJosa, plural, number, date, list };
 
-  // 찾는 순서(chain)의 사전 어딘가에 그 키의 글(글자나 함수)이 있는지. 글을 만들어 키와 견주지 않아요.
-  const has = (key) => chain.some((c) => {
-    const v = lookup(dicts[c], key);
+  // 찾는 순서(chain)에서 처음 적힌 값. t 와 has 가 같은 규칙을 써요(앞 팩에 묶음·null 이 있으면 그 키는 글이 없는 것).
+  const resolve = (key) => {
+    for (const c of chain) {
+      const v = lookup(dicts[c], key);
+      if (v !== undefined) return v;
+    }
+    return undefined;
+  };
+  // 그 키의 글(글자나 함수)이 있는지. 글을 만들어 키와 견주지 않아요.
+  const has = (key) => {
+    const v = resolve(key);
     return typeof v === 'string' || typeof v === 'function';
-  });
+  };
 
   const t = (key, params = {}) => {
-    let v;
-    for (const c of chain) {
-      v = lookup(dicts[c], key);
-      if (v !== undefined) break;
-    }
+    const v = resolve(key);
     if (v === undefined || v === null || typeof v === 'object') {
       warnMissing(loc, key);
       return key;
     }
     if (typeof v === 'function') return v(params, helpers);
-    return String(v).replace(/\{(\w+)\}/g, (m, name) => (params && params[name] != null ? String(params[name]) : m));
+    // params 에 직접 적힌 값만(물려받은 toString 같은 이름을 자리표시자에 넣지 않게)
+    return String(v).replace(/\{(\w+)\}/g, (m, name) => (params && Object.hasOwn(params, name) && params[name] != null ? String(params[name]) : m));
   };
 
   t.has = has; // t 만 받는 곳(l10n.mjs renderL10n)도 같은 순서로 키가 있는지 볼 수 있게

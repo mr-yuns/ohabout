@@ -1140,7 +1140,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const bookmarked = !!ctx.bookmarkRefs?.some((ref) => ref.roomId === bookmarkRoomId && ref.messageId === m.id && (ref.threadId || null) === bookmarkThreadId);
   const reminder = reminderOf(ctx.reminderRefs, bookmarkRoomId, m);
 
-  const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : m.body);
+  const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : messageText(m, t)); // 보이는 글 그대로(번역 칸·게임 줄은 보는 사람 언어)
   // 동작 단추의 읽히는 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 글쓴이·시각을 붙입니다(보이는 말풍선은 짧은 이름 그대로).
   const who = t('chat.msg.msgOf', { author: svcBot ? t('chat.msg.svcBotName', { name: svcBot.name }) : authorLabel(m, members), time: clock(m.createdAt) });
   const aiTargets = m.meta?.aiMentions?.length ? members.filter(member => m.meta.aiMentions.includes(member.userId)) : [];
@@ -1167,7 +1167,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     if (id === 'bookmark') return quiet(ctx.onBookmark?.(m, !bookmarked));
     if (id === 'remind') return quiet(ctx.onRemind?.(m, reminder)); // 걸려 있으면 지우고, 없으면 시각 고르기 창
     if (id === 'edit') return void startEdit(m);
-    if (id === 'report') return setReport(messageReport(m, bookmarkRoomId));
+    if (id === 'report') return setReport(messageReport(m, bookmarkRoomId, t));
     if (id === 'delete') {
       const home = root.current?.closest('.main, .thread-panel');
       deleteFrom.current = home ? { home, at: Date.now() } : null;

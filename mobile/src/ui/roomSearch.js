@@ -1,4 +1,6 @@
 import { plainPreview } from '@core/notificationPreview.mjs';
+import { t } from '@core/i18n/index.mjs';
+import { messageText } from '@core/l10n.mjs';
 import { findQueryMatch } from '../../../app/electron/choseong.mjs';
 import { authorOf } from './replyHead.js';
 
@@ -7,9 +9,15 @@ const PAGES_PER_BATCH = 3;
 
 export function findRoomMessageHit(message, query) {
   if (!message || message.blockedByViewer || message.kind === 'system' || message.deleted || message.locked || !Number.isSafeInteger(message.id)) return null;
-  const text = plainPreview(message.body).replace(/\s+/g, ' ').trim().normalize('NFC');
-  const match = findQueryMatch(text, query);
-  if (!match) return null;
+  const flat = (body) => plainPreview(body).replace(/\s+/g, ' ').trim().normalize('NFC');
+  const stored = flat(message.body);
+  const found = findQueryMatch(stored, query); // 찾기는 늘 저장된 한국어 본문으로
+  if (!found) return null;
+  // 조각은 보는 사람 언어의 글(번역 칸·게임 줄, core/l10n.mjs)에서도 찾는 말이 보이면 그 글로, 아니면 저장된 본문으로(찾은 자리를 잃지 않게).
+  const shown = messageText(message, t);
+  const view = shown === message.body ? null : flat(shown);
+  const viewMatch = view ? findQueryMatch(view, query) : null;
+  const [text, match] = viewMatch ? [view, viewMatch] : [stored, found];
   const start = Math.max(0, match.start - 36);
   const end = Math.min(text.length, Math.max(match.end + 32, start + 112));
   return {

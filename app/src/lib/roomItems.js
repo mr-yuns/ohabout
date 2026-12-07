@@ -9,8 +9,9 @@ import { t } from '../../core/i18n/index.mjs';
 import { systemLine } from '../../core/systemText.mjs';
 import { isGone } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
-import { authorLabelOf } from '../../core/botName.mjs';
-import { messageText, LAST_PREVIEW_MAX } from '../../core/l10n.mjs';
+import { authorLabelOf, svcNameField } from '../../core/botName.mjs';
+import { messageText, previewFields, LAST_PREVIEW_MAX } from '../../core/l10n.mjs';
+import { activityPlainText } from '../../core/activityRequest.mjs';
 
 const PLAIN = ['chat', 'ai_note'];
 export const replyTargetId = (m) => Number.isSafeInteger(m?.meta?.aiMentionReplyTo)
@@ -113,6 +114,16 @@ export function buildReplyItems(root, replies) {
 export const quotable = (target) => (target && !isGone(target) ? target : undefined);
 
 /**
+ * 실시간으로 온 새 글(내용 계층이 푼 글)로 방 목록의 마지막 글(r.last)을 만들어요(App.jsx 의 server:event 처리).
+ * 받아 온 목록의 모양(content.mjs #preview)과 같이 body 는 한국어로 LAST_PREVIEW_MAX 자까지, 보는 사람 언어로 다시 그릴 재료(previewFields)를 함께 실어요.
+ */
+export function liveLast(data) {
+  return { authorId: data.authorId, authorName: data.authorName, authorIsAi: data.authorIsAi, ...svcNameField(data), ...(data.authorBotAlias ? { authorBotAlias: data.authorBotAlias } : {}), kind: data.kind,
+    body: activityPlainText(String(data.body)).replace(/\s+/g, ' ').slice(0, LAST_PREVIEW_MAX), createdAt: data.createdAt, ...(data.locked ? { locked: data.locked } : {}), ...previewFields(data) };
+}
+
+/**
+ * (화면에서는 부르지 않음: Mac 목록 줄은 homeBoard.roomPreview 를 써요. 시험들이 이 규칙을 보려고 남겨 둠)
  * 방 목록의 마지막 글 미리보기에 쓸 글(Markdown 기호는 걷어 냄). 이 Mac 에 없는 글이면 비워 둡니다(빈 글자). 마지막 글이 아예 없으면 null.
  * 본문은 보는 사람 언어로(번역 칸·게임 줄, core/l10n.mjs messageText).
  */

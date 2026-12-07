@@ -6,13 +6,25 @@
 // - params 는 날것의 값(시각은 타임스탬프, 수는 숫자)만. 받는 기기가 자기 언어로 형식을 맞춰요.
 // 이 파일의 사본이 server/test/support/ 에 있어요(content.mjs·notificationPreview.mjs 가 부름). 고치면 사본도 같게 맞춰요.
 //
-// 쓰는 법(3.3 봇·AI·흐름 메모, 4.3 웹훅 카드가 이렇게 부를 예정):
+// - 받는 앱은 풀 때 text 와 맞는지 봐요(l10nMatches): ko 사전으로 그린 글이 text 와 다르면 칸을 버려요.
+//   그래서 보이는 글과 찾기·AI·복사·신고가 읽는 text 가 서로 다른 말이 될 수 없어요(ko 는 늘 text 그대로).
+// - 키는 L10N_KEY_PREFIXES 의 영역만 받아요(다른 기기가 앱의 아무 문구나 함수를 부르지 못하게).
+//
+// 쓰는 법(3.3 봇·AI·흐름 메모, 4.3 웹훅 카드가 이렇게 부를 예정. 먼저 그 키의 영역을 L10N_KEY_PREFIXES 에 더해요):
 //   const { text, l10n } = withL10n(koT('flow.note.done', { title }), 'flow.note.done', { title });
 //   await api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: text, l10n }); // content.mjs 가 l10n 을 본문과 함께 잠가요
 //   // 웹훅 카드: const { text, l10n } = withL10n(koT(`hooks.github.${ev}`, params), `hooks.github.${ev}`, params);
-import { has } from './i18n/index.mjs';
+//   // 앱이 고치는 카드(서비스 봇 진행 카드 등): 메인 프로세스가 고칠 때 새로 만든 l10n 을 함께 넘겨요(content.mjs #sealEdit).
+//   //   await content.request('PATCH', `/api/rooms/${roomId}/messages/${id}`, { body: text, l10n, svcDevice, svcLease });
+//   //   화면(렌더러)이 보낸 고치기에서는 l10n 을 떼요(ipcGuard withoutEditL10n). 사람이 고친 글은 칸이 없어요.
+import { has, koT } from './i18n/index.mjs';
 import { gameLine } from './games/index.mjs';
 
+/**
+ * 번역 칸으로 받을 수 있는 키의 영역(앞부분). 메시지 글 틀만 두고, 3.3(봇·AI·흐름 메모)·4.3(웹훅 카드)이 자기 영역을 여기에 더해요.
+ * 이 영역의 사전 함수는 수 값으로 되풀이하거나 크기를 정하지 않아야 해요(app/test/l10n.test.mjs 가 확인).
+ */
+export const L10N_KEY_PREFIXES = Object.freeze(['games.']);
 export const L10N_KEY_MAX = 80;
 export const L10N_PARAMS_MAX = 4096; // params 를 JSON 으로 적은 크기(바이트)
 const KEY_RE = /^[a-z][\w.]*$/;
@@ -30,14 +42,14 @@ export function withL10n(text, key, params = {}) {
 
 /**
  * 믿을 수 있는 번역 칸만 남겨요(다른 기기가 잠근 값이라 모양을 다시 봐요). → { key, params } 또는 null
- * key: 80자 이하, 소문자로 시작하는 점 이름(/^[a-z][\w.]*$/).
+ * key: 80자 이하, 소문자로 시작하는 점 이름(/^[a-z][\w.]*$/), L10N_KEY_PREFIXES 의 영역 안.
  * params: 평범한 객체(물려받은 모양·함수 없음), 이름은 낱말 글자, 값은 글자·유한한 수·참거짓만(겹친 객체·배열은 아직 부르는 곳이 없어 받지 않음),
  * JSON 으로 4KB 이하. 하나라도 어긋나면 칸 전체를 버려요(자리표시자가 빈 채로 그려지지 않게).
  */
 export function cleanL10n(v) {
   if (!isPlain(v)) return null;
   const { key } = v;
-  if (typeof key !== 'string' || key.length > L10N_KEY_MAX || !KEY_RE.test(key)) return null;
+  if (typeof key !== 'string' || key.length > L10N_KEY_MAX || !KEY_RE.test(key) || !L10N_KEY_PREFIXES.some((p) => key.startsWith(p))) return null;
   const raw = v.params ?? {};
   if (!isPlain(raw)) return null;
   const params = {};
@@ -48,6 +60,19 @@ export function cleanL10n(v) {
   }
   if (bytes(JSON.stringify(params)) > L10N_PARAMS_MAX) return null;
   return { key, params };
+}
+
+/**
+ * 번역 칸이 잠긴 글(text)과 맞는지: 이 기기의 ko 사전에 그 키가 없으면(새 앱이 보낸 키) 맞는 것으로 두고(어차피 text 를 그림),
+ * 있으면 koT(key, params) 가 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을 번역 칸에 실은 것이라 버려요(content.mjs openMessage).
+ */
+export function l10nMatches(l10n, text) {
+  if (!l10n || !koT.has(l10n.key)) return true;
+  try {
+    return koT(l10n.key, l10n.params) === text;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -67,8 +92,18 @@ export function renderL10n(content, t) {
   }
 }
 
-/** 방 목록 마지막 글 미리보기의 글자 수(content.mjs #preview 와 화면이 같은 수로 자름) */
+/** 방 목록 마지막 글 미리보기의 글자 수(content.mjs #preview·화면의 실시간 갱신 roomItems liveLast 가 같은 수로 자름) */
 export const LAST_PREVIEW_MAX = 90;
+
+/**
+ * 줄인 사본(방 목록 마지막 글·북마크·답장 막대)에 함께 실을 "보는 사람 언어로 다시 그릴 재료": 번역 칸과 대화방 게임(meta.game).
+ * 푼 메시지(openMessage)에서 나온 값만 받아요. → { l10n?, meta?: { game } } (없으면 빈 객체). body 는 부르는 쪽이 한국어로 둬요.
+ */
+export function previewFields(m) {
+  const l10n = cleanL10n(m?.l10n);
+  const game = m?.kind === 'chat' && m.meta?.game && typeof m.meta.game.type === 'string' ? m.meta.game : null;
+  return { ...(l10n ? { l10n } : {}), ...(game ? { meta: { game } } : {}) };
+}
 
 /**
  * 푼 메시지(openMessage 의 모양: body, l10n?, meta.game?)를 보는 사람 언어의 글로. 화면·목록·알림 미리보기가 이 함수를 지나요.
