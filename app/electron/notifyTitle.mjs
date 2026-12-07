@@ -3,6 +3,7 @@
 import { gameName } from '../src/lib/gameNames.js';
 import { senderOwner, senderSubject } from '../core/botName.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { stageLabel } from './stageRoles.mjs';
 
 // 목적격 조사(화면의 lib/flow.js objectJosa 와 같은 규칙)
 export const objectJosa = (word) => { const l = String(word || '').trim().slice(-1); const c = l.charCodeAt(0); if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '을' : '를'; if (/[a-z]/i.test(l)) return 'lmnr'.includes(l.toLowerCase()) ? '을' : '를'; if (/[0-9]/.test(l)) return '2459'.includes(l) ? '를' : '을'; return '을(를)'; };
@@ -23,7 +24,7 @@ export const NOTIFY_TITLE = {
   // 키워드 알림이면 어느 키워드가 든 글인지 제목에 보입니다(알림을 끈 채널이어도 온 까닭).
   chat: (m) => (m.keyword ? t('alerts.newMessage.keywordFrom', { ...sender(m), keyword: m.keyword }) : t('alerts.newMessage.from', sender(m))),
   space_added: (m) => t('desktop.notify.spaceAdded', { name: m.from }),
-  turn: (m) => t('desktop.notify.turn', { room: m.roomTitle, stage: m.stageLabel }),
+  turn: (m) => t('desktop.notify.turn', { room: m.roomTitle, stage: stageLabel({ label: m.stageLabel }, t) }), // 기본 단계 이름은 앱 언어로
   // 대화방 게임: 게임 이름만(비밀·결과는 싣지 않음). 본문은 카드의 옛 앱용 한 줄이에요.
   game_turn: (m) => t('desktop.notify.gameTurn', { game: gameName(m.gameType) }),
   assign: (m) => (m.taskTitle ? t('desktop.notify.assignTitled', { name: m.from, title: m.taskTitle }) : t('desktop.notify.assign', { name: m.from })),
