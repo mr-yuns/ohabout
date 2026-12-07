@@ -228,6 +228,9 @@ export default {
         : p.reviewer
           ? `${p.reviewer}${Number(p.reviewers) > 1 ? ` and ${Number(p.reviewers) - 1} ${Number(p.reviewers) - 1 === 1 ? 'other is' : 'others are'}` : ' is'} reviewing the suggestions in the "${p.room}" channel. Move it to the "${p.to}" stage?`
           : p.empty ? `Move the "${p.room}" channel to the "${p.to}" stage with no to-dos?` : `Move the "${p.room}" channel to the "${p.to}" stage?`),
+      passed: (p) => `Your role has no to-dos in the "${p.stage}" stage.${p.why ? ` ${p.why}` : ''}`,
+      dupDone: (p) => `Similar to finished to-dos: ${p.list}.`,
+      dupOpen: (p) => `Similar to to-dos already posted: ${p.list}.`,
       joinAsk: (p) => `Should your bot join the flow in the "${p.room}" channel too?`,
       planSummary: (p, h) => {
         const items = Number(p.items) || 0;

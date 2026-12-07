@@ -242,6 +242,9 @@ export default {
         : p.reviewer
           ? `‘${p.room}’ 채널에서 ${p.reviewer} 님${Number(p.reviewers) > 1 ? ` 외 ${Number(p.reviewers) - 1}명` : ''}이 제안을 확인하는 중인데 ‘${p.to}’ 단계로 넘길까요?`
           : p.empty ? `‘${p.room}’ 채널을 할 일 없이 ‘${p.to}’ 단계로 넘길까요?` : `‘${p.room}’ 채널을 ‘${p.to}’ 단계로 넘길까요?`),
+      passed: (p) => `‘${p.stage}’ 단계에서는 내 역할이 할 일이 없다고 판단했어요.${p.why ? ` ${p.why}` : ''}`,
+      dupDone: (p) => `끝낸 할 일과 비슷해요: ${p.list}.`,
+      dupOpen: (p) => `이미 올라온 할 일과 비슷해요: ${p.list}.`,
       joinAsk: (p) => `‘${p.room}’ 채널의 작업 흐름에 내 봇도 참여할까요?`,
       planSummary: (p) => {
         const items = Number(p.items) || 0;

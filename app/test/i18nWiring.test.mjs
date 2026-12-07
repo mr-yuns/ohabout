@@ -396,3 +396,25 @@ test('3.3d 4 en reasons glue into whole sentences', async () => {
   // ko 는 그대로
   assert.equal(ko('workspace.panel.notReady', { reason: '내 봇이 쉬어서' }), '내 봇이 쉬어서 지금은 작업 공간에서 일할 수 없어요.');
 });
+
+// 3.3d 12 (fix round 1): 할 일 없음·제안 없음 기록과 비슷한 할 일 까닭도 영어 화면에서는 영어로 그려요
+test('3.3d 12 passed / empty plan / duplicate lines render per language', async () => {
+  const { createI18n, koT } = await import('../core/i18n/index.mjs');
+  const en = createI18n('en').t;
+  const label = (n) => (await_stage ? await_stage({ label: n }, en) : n);
+  const { stageLabel: await_stage } = await import('../electron/stageRoles.mjs');
+  assert.equal(koT('notes.local.flowRun.passed', { stage: '검증·확정', why: '' }), '‘검증·확정’ 단계에서는 내 역할이 할 일이 없다고 판단했어요.');
+  assert.equal(koT('notes.local.flowRun.passed', { stage: '구현', why: '범위 밖' }), '‘구현’ 단계에서는 내 역할이 할 일이 없다고 판단했어요. 범위 밖');
+  assert.equal(koT('notes.local.flowRun.planSummary', { stage: '구현', items: 0, questions: 0, held: 0 }), '지금 제안할 할 일이나 질문이 없어요.');
+  assert.equal(koT('notes.local.flowRun.dupDone', { list: '「a」' }), '끝낸 할 일과 비슷해요: 「a」.');
+  assert.equal(koT('notes.local.flowRun.dupOpen', { list: '「a」' }), '이미 올라온 할 일과 비슷해요: 「a」.');
+  const lines = [
+    en('notes.local.flowRun.passed', { stage: label('검증·확정'), why: 'Out of scope' }),
+    en('notes.local.flowRun.planSummary', { stage: label('구현'), items: 0, questions: 0, held: 0 }),
+    en('notes.local.flowRun.dupDone', { list: '「a」' }),
+    en('notes.local.flowRun.dupOpen', { list: '「a」' }),
+  ];
+  for (const l of lines.slice(0, 2)) assert.doesNotMatch(l, /[가-힣]/, l);
+  assert.doesNotMatch(lines[2].replace(/「a」/g, ''), /[가-힣]/);
+  assert.doesNotMatch(lines[3].replace(/「a」/g, ''), /[가-힣]/);
+});

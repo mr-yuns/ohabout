@@ -37,7 +37,7 @@ import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
 import { uncertainPost } from './postReceipt.mjs';
 import { ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
-import { t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
+import { koT, t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
 
 const GONE = new Set(['no_task', 'not_task_owner', 'no_room', 'not_member', 'private_room']);
 const ADVANCE_QUIET = new Set(['stage_changed', 'open_tasks', 'last_stage']);
@@ -1438,15 +1438,15 @@ export class FlowRunner {
         if (PASS_QUIET.has(e.code)) return; // 그 사이 단계가 넘어갔거나 내가 할 일을 올렸으면 표시할 필요가 없습니다.
         throw e;
       }
-      const text = `‘${label}’ 단계에서는 내 역할이 할 일이 없다고 판단했어요.${parsed.why ? ` ${parsed.why}` : ''}`;
-      o.emit('log', roomId, o.logs.appendLog(roomId, { ...base, status: 'passed', why: parsed.why, text }));
-      o.emit('notice', roomId, text);
+      const params = { stage: label, why: parsed.why || '' };
+      o.emit('log', roomId, o.logs.appendLog(roomId, { ...base, status: 'passed', why: parsed.why, text: koT('notes.local.flowRun.passed', params) })); // 기록 글은 한국어, 화면은 단계 이름·까닭으로 다시 그려요
+      o.emit('notice', roomId, t('notes.local.flowRun.passed', { ...params, stage: oneLineName(stageNameOf({ label }, t), 40) }));
       return;
     }
     finish('done');
     const duplicateReason = [
-      dupes.length ? `끝낸 할 일과 비슷해요: ${dupes.map((t) => `「${short(t)}」`).join(', ')}.` : '',
-      openDupes.length ? `이미 올라온 할 일과 비슷해요: ${openDupes.map((t) => `「${short(t)}」`).join(', ')}.` : '',
+      dupes.length ? t('notes.local.flowRun.dupDone', { list: dupes.map((x) => `「${short(x)}」`).join(', ') }) : '',
+      openDupes.length ? t('notes.local.flowRun.dupOpen', { list: openDupes.map((x) => `「${short(x)}」`).join(', ') }) : '',
     ].filter(Boolean).join(' ');
     const reason = !parsed.formatOk ? t('notes.local.flowRun.planFormat')
       : (secretKinds.size ? t('notes.local.orch.secretReview', { kinds: [...secretKinds].slice(0, 3).join(', ') }) : '')

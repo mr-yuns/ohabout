@@ -41,6 +41,14 @@ import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
+// 제안 기록에 항목이 없을 때의 한 줄: 기록 글(e.text)은 한국어라서, 단계 이름·까닭으로 보는 사람 언어로 다시 그려요(옛 기록은 글 그대로).
+function planNoteText(e, t) {
+  if (!e.stageLabel) return e.text || '';
+  const stage = stageLabelOf({ label: e.stageLabel }, t);
+  if (e.status === 'passed') return t('notes.local.flowRun.passed', { stage, why: e.why || '' });
+  return t('notes.local.flowRun.planSummary', { stage, items: 0, questions: 0, held: 0 });
+}
+
 export { clearAiDrafts };
 
 // 채널의 내 AI 와 나눈 기록(이 Mac 에만 있음)과 지금 쓰는 중인 진행. 읽고 이어 붙이는 일은 공통 부품(AiChat.jsx 의 useAiLog)이 합니다.
@@ -170,7 +178,7 @@ function FlowEntry({ e, onFlowOpen, currentDeferredId }) {
           {questions.map((q, i) => <li key={`q${i}`} className="selectable">{t('workspace.flow.askTo', { name: q.toName || t('workspace.flow.member'), text: q.text })}</li>)}
           {e.held?.map((text, i) => <li key={`h${i}`} className="selectable">{t('workspace.flow.held', { text })}</li>)}
         </ul>
-      ) : plan ? <p className="ai-flow-share">{sentenceLines(e.text || '')}</p> : (
+      ) : plan ? <p className="ai-flow-share">{sentenceLines(planNoteText(e, t))}</p> : (
         <>
           {e.status === 'unavailable' ? <p className="hint">{e.reason}</p> : e.share && <p className="ai-flow-share selectable">{e.status === 'shared' && e.reason && e.postedBody ? e.postedBody : e.share}</p>}
           {questions.length > 0 && <ul>{questions.map((q, i) => <li key={i} className="selectable">{e.outcome === 'ask' ? t('workspace.flow.askMe', { text: q.text }) : t('workspace.flow.askTo', { name: q.toName || t('workspace.flow.member'), text: q.text })}</li>)}</ul>}
