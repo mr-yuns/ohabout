@@ -6,6 +6,7 @@ import { BriefCheck, EvidenceChips } from './FlowBrief.jsx';
 import { CERTAINTY_HELP, CERTAINTY_LABEL, CERTAINTY_TONE, cardDone, cardPlan, cardWhy, waitRows } from '../lib/flowBrief.js';
 import { Markdown } from '../lib/markdown.jsx';
 import { clock, supportsAgentWork } from '../lib/format.js';
+import { useT } from '../lib/i18n.jsx';
 import { lockedText } from '../lib/locked.js';
 import { mergeTaskEdit } from '../lib/taskEdit.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -35,12 +36,13 @@ function CardHead({ kind, sub, at, children }) {
 }
 
 function Memo({ text }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   if (!text) return null;
   return (
     <>
       <button type="button" className="memo-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {<Icon.Chevron open={open} size={12} />}나만 보는 메모
+        {<Icon.Chevron open={open} size={12} />}{t('flow.panel.memo')}
       </button>
       {open && <Markdown text={text} className="ai-text memo" />}
     </>
@@ -48,6 +50,7 @@ function Memo({ text }) {
 }
 
 function ConditionAnswer({ roomId, entry, onToast, onDone, disabled }) {
+  const { t } = useT();
   const conditions = entry.held || [];
   const [selected, setSelected] = useState(0);
   // 조건마다 쓰던 답을 따로 둡니다(다른 조건을 골랐다 돌아와도 쓰던 글이 남게). 쓰지 않은 조건은 저장된 답을 보입니다.
@@ -74,19 +77,20 @@ function ConditionAnswer({ roomId, entry, onToast, onDone, disabled }) {
     }
   }
 
-  return <div className="flow-condition-answer" role="group" aria-label="조건 대기 답변">
-    <p className="hint">나와 내 작업 공간만 봐요.</p>
-    {conditions.length > 1 ? <><label className="flow-condition-label" htmlFor={`condition-${entry.id}`}>답할 조건</label>
+  return <div className="flow-condition-answer" role="group" aria-label={t('flow.panel.cond.group')}>
+    <p className="hint">{t('flow.panel.cond.mineOnly')}</p>
+    {conditions.length > 1 ? <><label className="flow-condition-label" htmlFor={`condition-${entry.id}`}>{t('flow.panel.cond.pick')}</label>
     <Select id={`condition-${entry.id}`} className="flow-condition-select" value={selected} disabled={busy} onChange={setSelected} options={conditions.map((condition, index) => ({ value: index, label: condition }))} /></> : <p className="selectable">{current}</p>}
     <AutoTextarea className="share-input flow-condition-input" value={answer} disabled={busy} min={48} max={160} maxLength={4000}
-      aria-label="조건에 대한 답변" placeholder="답변 입력" onChange={event => setAnswer(event.target.value)} />
-    <BusyButton className="btn sm primary" busy={busy} busyText="답변하는 중" disabled={disabled || !current || !answer.trim()} onClick={submit}>답하고 제안받기</BusyButton>
+      aria-label={t('flow.panel.cond.answerLabel')} placeholder={t('flow.panel.cond.placeholder')} onChange={event => setAnswer(event.target.value)} />
+    <BusyButton className="btn sm primary" busy={busy} busyText={t('flow.panel.cond.busy')} disabled={disabled || !current || !answer.trim()} onClick={submit}>{t('flow.panel.cond.submit')}</BusyButton>
   </div>;
 }
 
 // 질문 목록: 승인하면 그 구성원에게 내 AI 이름으로 올라가요. 하나씩 뺄 수 있어요.
 // offline: 지금 앱이 꺼져 있는 구성원 번호(그 사람에게 가는 질문 옆에 "앱이 꺼져 있어요"를 붙임. 뺄지는 사람이 정함)
 function QuestionList({ list, onRemove, label, offline = null, disabled = false, recipients, onRecipient }) {
+  const { t } = useT();
   if (!list.length) return null;
   return (
     <div className="flow-qs">
@@ -96,9 +100,9 @@ function QuestionList({ list, onRemove, label, offline = null, disabled = false,
           <li key={q.k}>
             <span className="flow-q-text selectable">{questionLine(q)}</span>
             {recipients && onRecipient && <PlanPerson people={recipients} value={q.to} missingName={q.toName}
-              label={`‘${q.text}’ 수신자 선택`} disabled={disabled} onChange={person => onRecipient(q.k, person)} />}
-            {offline?.has(q.to) && <Chip tone="warn" title="이 구성원의 앱이 꺼져 있어 답이 늦을 수 있어요.">앱이 꺼져 있어요</Chip>}
-            <IconButton disabled={disabled} label={`${q.toName || '구성원'}에게 보낼 질문 빼기`} onClick={() => onRemove(q.k)}><Icon.Close size={12} /></IconButton>
+              label={t('flow.panel.q.pickRecipient', { text: q.text })} disabled={disabled} onChange={person => onRecipient(q.k, person)} />}
+            {offline?.has(q.to) && <Chip tone="warn" title={t('flow.panel.q.offlineTitle')}>{t('flow.panel.q.offline')}</Chip>}
+            <IconButton disabled={disabled} label={t('flow.panel.q.remove', { name: q.toName || t('flow.panel.someone') })} onClick={() => onRemove(q.k)}><Icon.Close size={12} /></IconButton>
           </li>
         ))}
       </ul>
@@ -107,6 +111,7 @@ function QuestionList({ list, onRemove, label, offline = null, disabled = false,
 }
 
 const withKeys = (list) => (list || []).map((x, k) => ({ ...x, k }));
+const sourceLabel = (it, t) => it.sourceAnswer ? t('flow.panel.src.answer') : it.sourceReported ? t('flow.panel.src.reported') : it.sourceTool ? t('flow.panel.src.tool') : t('flow.panel.src.doc');
 
 // 내 AI가 제안한 할 일: 항목마다 제목을 고치거나 뺄 수 있고, [승인]하면 방에 올라갑니다.
 // mates: 나눠 맡길 수 있는 같은 역할 구성원(내가 맡았거나 아직 아무도 맡지 않았을 때). 있으면 항목마다 맡을 사람을 고릅니다(기본은 AI의 제안).
@@ -121,10 +126,11 @@ export function clearPlanDrafts(roomId) {
 }
 
 function PlanPerson({ people, value, missingName, self, label, disabled, onChange }) {
+  const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const who = people.find(p => p.userId === value);
   const missing = value != null && !who;
-  const shown = who?.name || (missing ? `${missingName || '구성원'} · 다시 선택` : self ? '나' : '수신자 선택');
+  const shown = who?.name || (missing ? t('flow.panel.reselect', { name: missingName || t('flow.panel.someone') }) : self ? t('flow.panel.me') : t('flow.panel.pickRecipient'));
   return <div className="flow-plan-person">
     {/* 읽어 주는 이름에도 지금 고른 사람을 넣습니다(aria-label 이 단추 글자를 가리므로). */}
     <button type="button" className="btn sm" aria-label={`${label}: ${shown}`}
@@ -132,7 +138,7 @@ function PlanPerson({ people, value, missingName, self, label, disabled, onChang
       {shown} <Icon.Down size={12} />
     </button>
     {anchor && !disabled && <Menu anchor={anchor} width={210} onClose={() => setAnchor(null)}>
-      {self && <MenuItem checked={value == null} onClick={() => { onChange(null); setAnchor(null); }}>나</MenuItem>}
+      {self && <MenuItem checked={value == null} onClick={() => { onChange(null); setAnchor(null); }}>{t('flow.panel.me')}</MenuItem>}
       {people.map(p => <MenuItem key={p.userId} checked={p.userId === value} hint={people.some(other => other.userId !== p.userId && other.name === p.name) ? p.email || p.role : p.role || p.email} onClick={() => { onChange(p); setAnchor(null); }}>{p.name}</MenuItem>)}
     </Menu>}
   </div>;
@@ -141,6 +147,7 @@ function PlanPerson({ people, value, missingName, self, label, disabled, onChang
 // 짧은 카드 형식(entry.cards): 할 일마다 제목·까닭·확실한 정도·근거 칩·완료 기준과 [승인][수정][나중에][질문]. 승인을 누른 카드만 등록합니다.
 // 다른 사람을 기다리는 것은 접힌 "기다리는 것"에, 나중에로 뺀 카드는 접힌 목록에 두고 되돌릴 수 있습니다. 예전 제안은 제목·메모 칸으로 보입니다.
 function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToast, onDone }) {
+  const { t } = useT();
   const cards = cardPlan(entry);
   const [draft, setDraft] = useState(() => planDrafts.get(entry.id) || {items:withKeys(entry.items), questions:withKeys(entry.questions), picked:[], later:[]});
   const [editing, setEditing] = useState(null); // 카드 형식에서 [수정]을 누른 할 일
@@ -163,13 +170,13 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
     questions.every(q => q.text.trim() && recipients.some(p => p.userId === q.to));
   // 승인할 수 없을 때 까닭(단추 아래에 보임)
   const blockedWhy = pending || ok ? ''
-    : cards && items.length && !sending.length && !questions.length ? '등록할 할 일에서 ‘승인’을 눌러 주세요.'
-    : !items.length && !questions.length ? '올릴 할 일과 질문이 없어요. 이 단계에서 할 일이 없으면 ‘할 일 없음으로 표시’를 눌러 주세요.'
-    : !items.every(item => item.ownerId == null || mates.some(p => p.userId === item.ownerId)) ? '담당자가 채널에서 빠졌어요. 담당자를 다시 선택해 주세요.'
-    : !questions.every(q => q.text.trim() && recipients.some(p => p.userId === q.to)) ? '질문 내용과 받을 사람을 확인해 주세요.'
-    : '할 일 제목과 내용을 확인해 주세요.';
-  const existing = new Map((tasks || []).filter(t => t.stageId === entry.stageId && !t.locked && ['todo', 'doing', 'waiting'].includes(t.status))
-    .map(t => [cleanTaskTitle(t.title).toLocaleLowerCase(), t]));
+    : cards && items.length && !sending.length && !questions.length ? t('flow.panel.why.noneSelected')
+    : !items.length && !questions.length ? t('flow.panel.why.empty')
+    : !items.every(item => item.ownerId == null || mates.some(p => p.userId === item.ownerId)) ? t('flow.panel.why.ownerGone')
+    : !questions.every(q => q.text.trim() && recipients.some(p => p.userId === q.to)) ? t('flow.panel.why.question')
+    : t('flow.panel.why.check');
+  const existing = new Map((tasks || []).filter(task => task.stageId === entry.stageId && !task.locked && ['todo', 'doing', 'waiting'].includes(task.status))
+    .map(task => [cleanTaskTitle(task.title).toLocaleLowerCase(), task]));
 
   useLayoutEffect(() => {
     if (focusKey.current) {
@@ -217,11 +224,11 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
         questions:questions.map(q => ({to:q.to,text:q.text.trim()})),
       } : undefined;
       const result = await window.room.flowResolvePlan(roomId, entry.id, action, edited);
-      if (result?.unposted) onToast('등록된 항목이 없어요. 제안을 수정하거나 다시 승인할 수 있어요.');
+      if (result?.unposted) onToast(t('flow.panel.unposted'));
       else {
         planDrafts.delete(entry.id);
         if (action !== 'decline') {
-          onToast(`승인했어요. ${planReceiptLabel(result)}`);
+          onToast(t('flow.panel.approved', { receipt: planReceiptLabel(result) }));
         }
       }
       await onDone?.();
@@ -232,11 +239,11 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
     }
   }
 
-  const owner = (it, i) => (mates.length > 0 || it.ownerId) && <div className="flow-item-owner-row"><span>담당자</span><PlanPerson people={mates} value={it.ownerId} missingName={it.ownerName} self label={`할 일 ${i+1} 담당자`}
+  const owner = (it, i) => (mates.length > 0 || it.ownerId) && <div className="flow-item-owner-row"><span>{t('flow.panel.owner')}</span><PlanPerson people={mates} value={it.ownerId} missingName={it.ownerName} self label={t('flow.panel.ownerOf', { n: i + 1 })}
     disabled={locked} onChange={p => patch('items',it.k,{ownerId:p?.userId,ownerName:p?.name})} /></div>;
   const source = it => it.sourceQuote && (
     <details className="flow-source">
-      <summary>{it.sourceAnswer ? '내가 입력한 조건 답변' : it.sourceReported ? '봇 인용 · 원문 확인 필요' : it.sourceTool ? '연결된 도구에서 확인한 근거' : '문서 근거'}</summary>
+      <summary>{sourceLabel(it, t)}</summary>
       <blockquote className="selectable">{it.sourceQuote}</blockquote>
       {it.sourceUrl && <RoomReferenceLink url={it.sourceUrl} />}
     </details>
@@ -251,25 +258,25 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
       const done = cardDone(it);
       return <li key={it.k} className={`plan-card${on ? ' on' : ''}`}>
         {open ? <>
-          <input className="flow-item-title" data-plan-input={'items'+it.k} value={it.title} maxLength={TASK_TITLE_LIMIT} aria-label={`할 일 ${i+1} 제목`} placeholder="할 일 제목" onChange={e => patch('items',it.k,{title:e.target.value})} />
+          <input className="flow-item-title" data-plan-input={'items'+it.k} value={it.title} maxLength={TASK_TITLE_LIMIT} aria-label={t('flow.panel.itemTitle', { n: i + 1 })} placeholder={t('flow.panel.itemTitlePh')} onChange={e => patch('items',it.k,{title:e.target.value})} />
           <AutoTextarea className="share-input" value={it.note || ''} min={42} max={180} maxLength={2000}
-            placeholder="작업 메모와 완료 기준" aria-label={`할 일 ${i+1} 작업 메모와 완료 기준`} onChange={e => patch('items',it.k,{note:e.target.value})} />
+            placeholder={t('flow.panel.notePh')} aria-label={t('flow.panel.itemNote', { n: i + 1 })} onChange={e => patch('items',it.k,{note:e.target.value})} />
         </> : <>
           <div className="plan-card-head">
-            <span className="plan-card-title selectable">{it.title || '제목 없음'}</span>
+            <span className="plan-card-title selectable">{it.title || t('flow.panel.untitled')}</span>
             {it.certainty && <Chip tone={CERTAINTY_TONE[it.certainty]} title={CERTAINTY_HELP[it.certainty]}>{CERTAINTY_LABEL[it.certainty]}</Chip>}
           </div>
           {why && <p className="plan-card-why selectable">{why}</p>}
           {it.evidence?.length ? <EvidenceChips sources={entry.sources} items={it.evidence} id={`ev-${entry.id}-${it.k}`} /> : source(it)}
-          {done && <p className="plan-card-done selectable"><b>완료 기준</b> {done}</p>}
+          {done && <p className="plan-card-done selectable"><b>{t('flow.panel.doneCriteria')}</b> {done}</p>}
         </>}
-        {overlap && <p className="hint warn">같은 제목의 할 일이 있어요 · {overlap.ownerName || '구성원'} · {TASK_STATUS[overlap.status]}</p>}
+        {overlap && <p className="hint warn">{t('flow.panel.overlap', { owner: overlap.ownerName || t('flow.panel.someone'), status: TASK_STATUS[overlap.status] })}</p>}
         {owner(it, i)}
         {!pending && <div className="plan-card-actions">
-          <button type="button" className={`btn sm${on ? ' primary' : ''}`} aria-pressed={on} disabled={locked || !cleanTaskTitle(it.title)} onClick={() => togglePick(it.k)}>{on ? <><Icon.Check size={12} />승인함</> : '승인'}</button>
-          <button type="button" className="btn text sm" aria-expanded={open} disabled={locked} onClick={() => setEditing(open ? null : it.k)}>{open ? '수정 끝' : '수정'}</button>
-          <button type="button" className="btn text sm" disabled={locked} onClick={() => putOff(it)}>나중에</button>
-          {recipients.length > 0 && <button type="button" className="btn text sm" disabled={locked || questions.length >= 2} title={questions.length >= 2 ? '질문은 두 개까지 보낼 수 있어요.' : undefined} onClick={() => add('questions', `「${cleanTaskTitle(it.title)}」 `)}>질문</button>}
+          <button type="button" className={`btn sm${on ? ' primary' : ''}`} aria-pressed={on} disabled={locked || !cleanTaskTitle(it.title)} onClick={() => togglePick(it.k)}>{on ? <><Icon.Check size={12} />{t('flow.panel.approvedBtn')}</> : t('flow.panel.approve')}</button>
+          <button type="button" className="btn text sm" aria-expanded={open} disabled={locked} onClick={() => setEditing(open ? null : it.k)}>{open ? t('flow.panel.editDone') : t('flow.panel.edit')}</button>
+          <button type="button" className="btn text sm" disabled={locked} onClick={() => putOff(it)}>{t('flow.panel.later')}</button>
+          {recipients.length > 0 && <button type="button" className="btn text sm" disabled={locked || questions.length >= 2} title={questions.length >= 2 ? t('flow.panel.questionLimit') : undefined} onClick={() => add('questions', `「${cleanTaskTitle(it.title)}」 `)}>{t('flow.panel.ask')}</button>}
         </div>}
       </li>;
     })}
@@ -281,68 +288,68 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
         const overlap = existing.get(cleanTaskTitle(it.title).toLocaleLowerCase());
         return <li key={it.k}>
           <div className="flow-item-row">
-            <input className="flow-item-title" data-plan-input={'items'+it.k} value={it.title} maxLength={TASK_TITLE_LIMIT} aria-label={`할 일 ${i+1} 제목`} placeholder="할 일 제목" disabled={locked} onChange={e => patch('items',it.k,{title:e.target.value})} />
-            <IconButton label={`할 일 ${i+1} 빼기`} disabled={locked} onClick={() => change('items', items.filter(x=>x.k!==it.k))}><Icon.Close size={12} /></IconButton>
+            <input className="flow-item-title" data-plan-input={'items'+it.k} value={it.title} maxLength={TASK_TITLE_LIMIT} aria-label={t('flow.panel.itemTitle', { n: i + 1 })} placeholder={t('flow.panel.itemTitlePh')} disabled={locked} onChange={e => patch('items',it.k,{title:e.target.value})} />
+            <IconButton label={t('flow.panel.itemRemove', { n: i + 1 })} disabled={locked} onClick={() => change('items', items.filter(x=>x.k!==it.k))}><Icon.Close size={12} /></IconButton>
           </div>
           <AutoTextarea className="share-input" value={it.note || ''} min={42} max={180} maxLength={2000} disabled={locked}
-            placeholder="작업 메모와 완료 기준" aria-label={`할 일 ${i+1} 작업 메모와 완료 기준`} onChange={e => patch('items',it.k,{note:e.target.value})} />
+            placeholder={t('flow.panel.notePh')} aria-label={t('flow.panel.itemNote', { n: i + 1 })} onChange={e => patch('items',it.k,{note:e.target.value})} />
           {it.sourceQuote && (
             <details className="flow-source">
-              <summary>{it.sourceAnswer ? '내가 입력한 조건 답변' : it.sourceReported ? '봇 인용 · 원문 확인 필요' : it.sourceTool ? '연결된 도구에서 확인한 근거' : '문서 근거'}</summary>
+              <summary>{sourceLabel(it, t)}</summary>
               <blockquote className="selectable">{it.sourceQuote}</blockquote>
               {it.sourceUrl && <RoomReferenceLink url={it.sourceUrl} />}
             </details>
           )}
-          {overlap && <p className="hint warn">같은 제목의 할 일이 있어요 · {overlap.ownerName || '구성원'} · {TASK_STATUS[overlap.status]}</p>}
+          {overlap && <p className="hint warn">{t('flow.panel.overlap', { owner: overlap.ownerName || t('flow.panel.someone'), status: TASK_STATUS[overlap.status] })}</p>}
           {owner(it, i)}
         </li>;
       })}
     </ul>}
     {later.length > 0 && <details className="flow-fold">
-      <summary>{`나중에 볼 할 일 ${later.length}`}</summary>
-      <ul>{later.map(it => <li key={it.k}><span className="selectable">{it.title}</span><button type="button" className="link-btn" disabled={locked} onClick={() => bringBack(it)}>되돌리기</button></li>)}</ul>
+      <summary>{t('flow.panel.laterSummary', { n: later.length })}</summary>
+      <ul>{later.map(it => <li key={it.k}><span className="selectable">{it.title}</span><button type="button" className="link-btn" disabled={locked} onClick={() => bringBack(it)}>{t('flow.panel.putBack')}</button></li>)}</ul>
     </details>}
-    {!pending && <button className="link-btn flow-plan-add" type="button" disabled={busy || items.length >= 20} onClick={() => add('items')}><Icon.Plus size={14}/>할 일 추가</button>}
+    {!pending && <button className="link-btn flow-plan-add" type="button" disabled={busy || items.length >= 20} onClick={() => add('items')}><Icon.Plus size={14}/>{t('flow.panel.addTask')}</button>}
     {(questions.length > 0 || recipients.length > 0) && <div className="flow-plan-questions">
-      {questions.length > 0 && <div className="mini-label">구성원에게 보낼 질문</div>}
+      {questions.length > 0 && <div className="mini-label">{t('flow.panel.questionsLabel')}</div>}
       {questions.map((q,i) => <div key={q.k} className="flow-plan-question">
         <div className="flow-item-row">
-          <PlanPerson people={recipients} value={q.to} missingName={q.toName} label={`질문 ${i+1} 받을 사람`} disabled={locked} onChange={p=>patch('questions',q.k,{to:p.userId,toName:p.name})} />
-          {offline?.has(q.to) && <Chip tone="warn">오프라인</Chip>}
-          <IconButton label={`질문 ${i+1} 빼기`} disabled={locked} onClick={() => change('questions',questions.filter(x=>x.k!==q.k))}><Icon.Close size={12}/></IconButton>
+          <PlanPerson people={recipients} value={q.to} missingName={q.toName} label={t('flow.panel.qRecipient', { n: i + 1 })} disabled={locked} onChange={p=>patch('questions',q.k,{to:p.userId,toName:p.name})} />
+          {offline?.has(q.to) && <Chip tone="warn">{t('flow.panel.offlineChip')}</Chip>}
+          <IconButton label={t('flow.panel.qRemove', { n: i + 1 })} disabled={locked} onClick={() => change('questions',questions.filter(x=>x.k!==q.k))}><Icon.Close size={12}/></IconButton>
         </div>
-        <AutoTextarea className="share-input" data-plan-input={'questions'+q.k} aria-label={`질문 ${i+1} 내용`} placeholder="확인이 필요한 내용" value={q.text} disabled={locked} maxLength={2000} min={42} max={150} onChange={e=>patch('questions',q.k,{text:e.target.value})} />
+        <AutoTextarea className="share-input" data-plan-input={'questions'+q.k} aria-label={t('flow.panel.qContent', { n: i + 1 })} placeholder={t('flow.panel.qPh')} value={q.text} disabled={locked} maxLength={2000} min={42} max={150} onChange={e=>patch('questions',q.k,{text:e.target.value})} />
       </div>)}
-      {!pending && !!recipients.length && <button className="link-btn" type="button" disabled={busy || questions.length >= 2} onClick={()=>add('questions')}><Icon.Plus size={14}/>질문 추가</button>}
+      {!pending && !!recipients.length && <button className="link-btn" type="button" disabled={busy || questions.length >= 2} onClick={()=>add('questions')}><Icon.Plus size={14}/>{t('flow.panel.addQuestion')}</button>}
     </div>}
     {cards ? <>
       {waits.length > 0 && <details className="flow-fold">
-        <summary>{`기다리는 것 ${waits.length}`}</summary>
+        <summary>{t('flow.panel.waitSummary', { n: waits.length })}</summary>
         <ul>{waits.map((w, i) => <li key={i}><b className="selectable">{w.title}</b>{(w.who || w.what) && <span className="flow-fold-sub selectable">{[w.who, w.what].filter(Boolean).join(' · ')}</span>}</li>)}</ul>
       </details>}
       {!!entry.notes?.length && <details className="flow-fold">
-        <summary>{`제안에서 뺀 것 ${entry.notes.length}`}</summary>
+        <summary>{t('flow.panel.droppedSummary', { n: entry.notes.length })}</summary>
         <ul>{entry.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
       </details>}
     </> : <>
-      {!!entry.held?.length && <div className="flow-notes"><div className="mini-label">보류 중인 일</div><ul>{entry.held.map((n,i)=><li key={i}>{n}</li>)}</ul></div>}
-      {!!entry.notes?.length && <div className="flow-notes"><div className="mini-label">제안에서 제외한 내용</div><ul>{entry.notes.map((n,i)=><li key={i}>{n}</li>)}</ul></div>}
+      {!!entry.held?.length && <div className="flow-notes"><div className="mini-label">{t('flow.panel.held')}</div><ul>{entry.held.map((n,i)=><li key={i}>{n}</li>)}</ul></div>}
+      {!!entry.notes?.length && <div className="flow-notes"><div className="mini-label">{t('flow.panel.excluded')}</div><ul>{entry.notes.map((n,i)=><li key={i}>{n}</li>)}</ul></div>}
     </>}
     <Memo text={entry.memo}/>
-    {pending && <p className="hint" role="status">등록 여부 확인하는 중</p>}
+    {pending && <p className="hint" role="status">{t('flow.panel.checking')}</p>}
   </div>;
   const actions = <div className="flow-card-actions">
       {blockedWhy && <p className="hint flow-card-hint" role="status">{blockedWhy}</p>}
-      {!pending && <button className="btn danger sm" disabled={busy} onClick={()=>resolve('decline')}>{hasWait ? '제안 닫기' : '할 일 없음으로 표시'}</button>}
-      <BusyButton className="btn primary sm" busy={busy} busyText={pending ? '확인하는 중' : '등록하는 중'} disabled={!pending && !ok} onClick={()=>resolve(pending ? 'check' : 'approve')}>{pending ? '승인 결과 확인' : cards ? (sending.length ? `승인한 ${sending.length}개 등록` : questions.length ? '질문 보내기' : '등록') : '승인'}</BusyButton>
+      {!pending && <button className="btn danger sm" disabled={busy} onClick={()=>resolve('decline')}>{hasWait ? t('flow.panel.closeSuggestion') : t('flow.panel.markNone')}</button>}
+      <BusyButton className="btn primary sm" busy={busy} busyText={pending ? t('flow.panel.checkingBusy') : t('flow.panel.adding')} disabled={!pending && !ok} onClick={()=>resolve(pending ? 'check' : 'approve')}>{pending ? t('flow.panel.checkResult') : cards ? (sending.length ? t('flow.panel.addApproved', { n: sending.length }) : questions.length ? t('flow.panel.sendQuestions') : t('flow.panel.register')) : t('flow.panel.approve')}</BusyButton>
   </div>;
-  return <div className="flow-card" role="group" aria-label="할 일 제안 검토">
-    <CardHead kind="할 일 제안" sub={`‘${entry.stageLabel}’ 단계`} at={entry.at}>
-      <button type="button" className="link-btn" aria-label="제안 넓게 보기" aria-haspopup="dialog" onClick={() => setExpanded(true)}>넓게 보기</button>
+  return <div className="flow-card" role="group" aria-label={t('flow.panel.review')}>
+    <CardHead kind={t('flow.panel.suggestion')} sub={t('flow.panel.stageSub', { stage: entry.stageLabel })} at={entry.at}>
+      <button type="button" className="link-btn" aria-label={t('flow.panel.expandLabel')} aria-haspopup="dialog" onClick={() => setExpanded(true)}>{t('flow.panel.expand')}</button>
     </CardHead>
     {expanded ? createPortal(
       // 넓게 보기: 고친 내용은 카드(이 컴포넌트)에 남으므로 창을 닫아도 잃지 않습니다. 바깥 누르기·Esc 에 "쓴 내용이 사라져요"를 묻지 않습니다.
-      <Modal title="할 일 제안 검토" desc={`‘${entry.stageLabel}’ 단계`} size="plan-review" dirty={false} onClose={() => setExpanded(false)} foot={actions}>
+      <Modal title={t('flow.panel.review')} desc={t('flow.panel.stageSub', { stage: entry.stageLabel })} size="plan-review" dirty={false} onClose={() => setExpanded(false)} foot={actions}>
         {fields}
       </Modal>, document.body,
     ) : <>{fields}{actions}</>}
@@ -351,6 +358,7 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
 
 // 남이 보낸 질문에 내 AI가 쓴 답: 내가 확인해야 방에 올라갑니다(답을 기다리는 다른 담당자의 일이 멈추지 않게 여기에서 바로 확인).
 function AnswerCard({ entry, roomId, onToast, onDone }) {
+  const { t } = useT();
   const [text, setText] = useState(entry.share || '');
   const [busy, setBusy] = useState(false);
   async function resolve(action) {
@@ -366,14 +374,14 @@ function AnswerCard({ entry, roomId, onToast, onDone }) {
   }
   return (
     <div className="flow-card">
-      <CardHead kind="답 확인" sub={`「${entry.title}」`} at={entry.at} />
+      <CardHead kind={t('flow.panel.reply.kind')} sub={`「${entry.title}」`} at={entry.at} />
       {entry.reason && <p className="approval-reason warn">{sentenceLines(entry.reason)}</p>}
-      <AutoTextarea className="share-input" value={text} min={64} max={240} disabled={busy} aria-label="채널에 올릴 답" onChange={(e) => setText(e.target.value)} />
+      <AutoTextarea className="share-input" value={text} min={64} max={240} disabled={busy} aria-label={t('flow.panel.reply.label')} onChange={(e) => setText(e.target.value)} />
       <Memo text={entry.memo} />
-      <p className="hint flow-card-hint">승인하면 이 답을 채널에 공유해요.</p>
+      <p className="hint flow-card-hint">{t('flow.panel.reply.hint')}</p>
       <div className="flow-card-actions">
-        <button className="btn danger sm" disabled={busy} onClick={() => resolve('discard')}>버리기</button>
-        <BusyButton className="btn primary sm" busy={busy} busyText="공유하는 중" disabled={!text.trim()} onClick={() => resolve('share')}>승인</BusyButton>
+        <button className="btn danger sm" disabled={busy} onClick={() => resolve('discard')}>{t('flow.panel.discard')}</button>
+        <BusyButton className="btn primary sm" busy={busy} busyText={t('flow.panel.sharing')} disabled={!text.trim()} onClick={() => resolve('share')}>{t('flow.panel.approve')}</BusyButton>
       </div>
     </div>
   );
@@ -381,6 +389,7 @@ function AnswerCard({ entry, roomId, onToast, onDone }) {
 
 // 같은 역할 구성원이 나에게 맡긴 할 일: 내가 승인해야 내 AI가 작업합니다(제목·메모를 고쳐 승인할 수 있음). 거절하면 맡긴 사람에게 돌려보냅니다.
 function AssignedCard({ entry, roomId, userId, onToast, onFlowState }) {
+  const { t } = useT();
   const [draft, setDraft] = useState(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -391,9 +400,9 @@ function AssignedCard({ entry, roomId, userId, onToast, onFlowState }) {
     setBusy(true);
     try {
       const snap = await window.room.api('GET', `/api/rooms/${roomId}`);
-      const task = snap.tasks?.find(t => t.id === entry.id);
+      const task = snap.tasks?.find(item => item.id === entry.id);
       if (!task || task.locked || task.status !== 'todo' || task.ownerId !== userId || taskCreator(task) === userId || task.stageId !== snap.room.stage) {
-        onToast('이 분담 요청을 더 이상 처리할 수 없어요.');
+        onToast(t('flow.panel.assigned.gone'));
         return;
       }
       setDraft({ title: task.title, note: task.note || '', revision: task.revision });
@@ -417,14 +426,14 @@ function AssignedCard({ entry, roomId, userId, onToast, onFlowState }) {
   }
   return (
     <div className="flow-card">
-      <CardHead kind="분담 요청" sub={`${entry.fromName || '구성원'} 님이 분담을 요청했어요`} at={entry.at} />
-      <div className="flow-item-row"><input className="flow-item-title" value={title} maxLength={TASK_TITLE_LIMIT} aria-label="분담 요청 할 일 제목" title={assignedLine(entry)} disabled={busy} onChange={(e) => change({ title: e.target.value })} /></div>
-      <AutoTextarea className="share-input" value={note} min={48} max={200} maxLength={2000} disabled={busy} placeholder="메모가 없어요." aria-label="분담 요청 할 일 메모" onChange={(e) => change({ note: e.target.value })} />
-      {stale && <p className="hint warn" role="alert">분담 요청이 바뀌었어요. <button type="button" className="link-btn" disabled={busy} onClick={reload}>최신 요청으로 입력 바꾸기</button></p>}
-      <p className="hint flow-card-hint">승인하면 내 할 일이 돼요.</p>
+      <CardHead kind={t('flow.panel.assigned.kind')} sub={t('flow.panel.assigned.sub', { name: entry.fromName || t('flow.panel.someone') })} at={entry.at} />
+      <div className="flow-item-row"><input className="flow-item-title" value={title} maxLength={TASK_TITLE_LIMIT} aria-label={t('flow.panel.assigned.titleLabel')} title={assignedLine(entry)} disabled={busy} onChange={(e) => change({ title: e.target.value })} /></div>
+      <AutoTextarea className="share-input" value={note} min={48} max={200} maxLength={2000} disabled={busy} placeholder={t('flow.panel.assigned.noNote')} aria-label={t('flow.panel.assigned.noteLabel')} onChange={(e) => change({ note: e.target.value })} />
+      {stale && <p className="hint warn" role="alert">{t('flow.panel.assigned.changed')} <button type="button" className="link-btn" disabled={busy} onClick={reload}>{t('flow.panel.assigned.useLatest')}</button></p>}
+      <p className="hint flow-card-hint">{t('flow.panel.assigned.hint')}</p>
       <div className="flow-card-actions">
-        <button className="btn danger sm" disabled={busy || stale} onClick={() => resolve('decline')}>거절</button>
-        <BusyButton className="btn primary sm" busy={busy} busyText="처리하는 중" disabled={stale || !cleanTaskTitle(title)} onClick={() => resolve('approve')}>승인</BusyButton>
+        <button className="btn danger sm" disabled={busy || stale} onClick={() => resolve('decline')}>{t('flow.panel.decline')}</button>
+        <BusyButton className="btn primary sm" busy={busy} busyText={t('flow.panel.processing')} disabled={stale || !cleanTaskTitle(title)} onClick={() => resolve('approve')}>{t('flow.panel.approve')}</BusyButton>
       </div>
     </div>
   );
@@ -433,6 +442,7 @@ function AssignedCard({ entry, roomId, userId, onToast, onFlowState }) {
 // 내 AI가 끝낸(또는 막힌) 할 일의 결과: 끝낸 결과는 방에 올릴 글을 고칠 수 있고, 막힌 결과는 이유와 올릴 질문을 봅니다.
 // locked: [모두 승인]이 도는 동안에는 이 카드의 칸과 단추도 막습니다(같은 결과를 두 번 올리지 않게).
 function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, onDirty, onWorking, locked = false }) {
+  const { t } = useT();
   const done = entry.outcome === 'done';
   const ask = entry.outcome === 'ask'; // 내 AI가 나에게 물은 것: 여기서 답하면 그 답으로 이어 함
   const saved = resultDrafts.get(entry.id);
@@ -470,58 +480,58 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
 
   return (
     <div className="flow-card" data-flow-result={entry.id} tabIndex={-1}>
-      <CardHead kind={done ? '결과 확인' : ask ? '내 답이 필요한 할 일' : '막힌 할 일'} sub={`「${entry.title}」`} at={entry.at} />
+      <CardHead kind={done ? t('flow.panel.result.kindDone') : ask ? t('flow.panel.result.kindAsk') : t('flow.panel.result.kindBlocked')} sub={`「${entry.title}」`} at={entry.at} />
       {entry.reason && <p className="approval-reason warn">{sentenceLines(entry.reason)}</p>}
       {done ? (
         <>
           {entry.basis?.lines?.length > 0 && <details className="review-answer-basis" open={!!entry.basisChanged}>
-            <summary>{entry.basisChanged ? '변경된 팀 답변' : '참고한 팀 답변'}</summary>
+            <summary>{entry.basisChanged ? t('flow.panel.result.basisChanged') : t('flow.panel.result.basis')}</summary>
             <p className="selectable">{entry.basis.lines.join('\n')}</p>
-            {entry.basis.questionIds.map((id, i) => <button type="button" className="link-btn" key={id} onClick={() => onOpenThread?.(id)}>질문 원문 보기{entry.basis.questionIds.length > 1 ? ' ' + (i + 1) : ''}</button>)}
+            {entry.basis.questionIds.map((id, i) => <button type="button" className="link-btn" key={id} onClick={() => onOpenThread?.(id)}>{entry.basis.questionIds.length > 1 ? t('flow.panel.result.viewQuestionN', { n: i + 1 }) : t('flow.panel.result.viewQuestion')}</button>)}
           </details>}
-          <AutoTextarea className="share-input" value={entry.publishPending ? entry.share : text} min={64} max={240} disabled={busy || entry.publishPending} aria-label="채널에 올릴 결과" onChange={(e) => setText(e.target.value)} />
-          <div className="mini-label">넘길 내용</div>
-          <AutoTextarea className="share-input" value={entry.publishPending ? entry.handoff : handoff} min={64} max={320} maxLength={4000} disabled={busy || entry.publishPending} placeholder="넘길 내용이 없어요." aria-label="다음 담당자에게 넘길 내용" onChange={(e) => setHandoff(e.target.value)} />
+          <AutoTextarea className="share-input" value={entry.publishPending ? entry.share : text} min={64} max={240} disabled={busy || entry.publishPending} aria-label={t('flow.panel.result.label')} onChange={(e) => setText(e.target.value)} />
+          <div className="mini-label">{t('flow.panel.handoff')}</div>
+          <AutoTextarea className="share-input" value={entry.publishPending ? entry.handoff : handoff} min={64} max={320} maxLength={4000} disabled={busy || entry.publishPending} placeholder={t('flow.panel.noHandoff')} aria-label={t('flow.panel.handoffFor')} onChange={(e) => setHandoff(e.target.value)} />
           {entry.evidence && (
             <>
-              <div className="mini-label">실행 증거</div>
+              <div className="mini-label">{t('flow.panel.result.evidence')}</div>
               <p className="flow-blocked selectable">{entry.evidence}</p>
             </>
           )}
         </>
       ) : ask ? (
         <>
-          <div className="mini-label">막힌 이유</div>
-          <p className="flow-blocked selectable">{entry.share || '이유를 적지 않았어요.'}</p>
-          <div className="mini-label">작업 공간의 질문</div>
+          <div className="mini-label">{t('flow.panel.blockedWhy')}</div>
+          <p className="flow-blocked selectable">{entry.share || t('flow.panel.result.noReason')}</p>
+          <div className="mini-label">{t('flow.panel.result.areaQuestions')}</div>
           <ul className="flow-ask-list">{(entry.questions || []).map((q, i) => <li key={i} className="selectable">{q.text}</li>)}</ul>
-          <AutoTextarea className="share-input" value={answer} min={64} max={240} maxLength={4000} disabled={busy} placeholder="내 답을 입력해 주세요." aria-label="작업 공간의 질문에 대한 내 답" onChange={(e) => setAnswer(e.target.value)} />
+          <AutoTextarea className="share-input" value={answer} min={64} max={240} maxLength={4000} disabled={busy} placeholder={t('flow.panel.result.answerPh')} aria-label={t('flow.panel.result.answerLabel')} onChange={(e) => setAnswer(e.target.value)} />
           {entry.notes?.length > 0 && (
             <div className="flow-notes">
-              <div className="mini-label">질문으로 만들지 못한 것</div>
+              <div className="mini-label">{t('flow.panel.result.notQuestions')}</div>
               <ul>{entry.notes.map((n, i) => <li key={i} className="selectable">{n}</li>)}</ul>
             </div>
           )}
         </>
       ) : (
         <>
-          <div className="mini-label">막힌 이유</div>
-          <p className="flow-blocked selectable">{entry.share || '이유를 적지 않았어요.'}</p>
-          <QuestionList list={entry.publishPending ? withKeys(entry.questions) : qs} label="올릴 질문" recipients={recipients} onRecipient={(key, person) => setQs(list => list.map(q => q.k === key ? { ...q, to:person.userId, toName:person.name } : q))}
+          <div className="mini-label">{t('flow.panel.blockedWhy')}</div>
+          <p className="flow-blocked selectable">{entry.share || t('flow.panel.result.noReason')}</p>
+          <QuestionList list={entry.publishPending ? withKeys(entry.questions) : qs} label={t('flow.panel.result.toPost')} recipients={recipients} onRecipient={(key, person) => setQs(list => list.map(q => q.k === key ? { ...q, to:person.userId, toName:person.name } : q))}
             disabled={busy || entry.publishPending} onRemove={(k) => setQs((l) => l.filter((x) => x.k !== k))} />
           {entry.notes?.length > 0 && (
             <div className="flow-notes">
-              <div className="mini-label">질문으로 만들지 못한 것</div>
+              <div className="mini-label">{t('flow.panel.result.notQuestions')}</div>
               <ul>{entry.notes.map((n, i) => <li key={i} className="selectable">{n}</li>)}</ul>
             </div>
           )}
         </>
       )}
       <Memo text={entry.memo} />
-      <p className="hint flow-card-hint">{sentenceLines(entry.publishPending ? '먼저 채널에 결과가 공유됐는지 확인해 주세요.' : done ? '승인하면 채널에 공유해요.' : ask ? '답하면 작업 공간에서 그 답으로 이어서 해요.' : '승인하면 질문이 올라가요.')}</p>
+      <p className="hint flow-card-hint">{sentenceLines(entry.publishPending ? t('flow.panel.result.hintPending') : done ? t('flow.panel.result.hintDone') : ask ? t('flow.panel.result.hintAsk') : t('flow.panel.result.hintBlocked'))}</p>
       <div className="flow-card-actions">
-        {!entry.publishPending && <button className="btn danger sm" disabled={busy} title="할 일로 돌아가 멈춰 둬요" onClick={() => resolve('discard')}>버리기</button>}
-        <BusyButton className="btn primary sm" busy={working} busyText={entry.publishPending ? '확인하는 중' : ask ? '보내는 중' : '공유하는 중'} disabled={locked || (!entry.publishPending && (done ? !text.trim() : ask ? !answer.trim() : !readyQuestions))} onClick={() => resolve('share')}>{entry.publishPending ? '게시 결과 확인' : ask ? '답하고 이어 하기' : entry.basisChanged ? '최신 답 확인 후 승인' : '승인'}</BusyButton>
+        {!entry.publishPending && <button className="btn danger sm" disabled={busy} title={t('flow.panel.result.discardTitle')} onClick={() => resolve('discard')}>{t('flow.panel.discard')}</button>}
+        <BusyButton className="btn primary sm" busy={working} busyText={entry.publishPending ? t('flow.panel.checkingBusy') : ask ? t('flow.panel.result.sending') : t('flow.panel.sharing')} disabled={locked || (!entry.publishPending && (done ? !text.trim() : ask ? !answer.trim() : !readyQuestions))} onClick={() => resolve('share')}>{entry.publishPending ? t('flow.panel.result.checkPosted') : ask ? t('flow.panel.result.answerContinue') : entry.basisChanged ? t('flow.panel.result.approveLatest') : t('flow.panel.approve')}</BusyButton>
       </div>
     </div>
   );
@@ -537,6 +547,7 @@ function StatusGlyph({ status, running }) {
 }
 
 function WaitingQuestion({ roomId, id, userId, onAnswer }) {
+  const { t } = useT();
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -556,21 +567,23 @@ function WaitingQuestion({ roomId, id, userId, onAnswer }) {
     });
     return () => { current = false; off(); };
   }, [roomId, id, retry]);
-  if (!result) return <p className="hint" role="status"><LoadingText text="질문 원문을 불러오는 중" /></p>;
+  if (!result) return <p className="hint" role="status"><LoadingText text={t('flow.panel.waitQ.loading')} /></p>;
   const m = result.message;
-  if (!m) return <p className="hint warn" role="alert">{result.missing ? '질문 원문을 볼 수 없어요.' : '질문을 불러오지 못했어요.'} <button type="button" className="link-btn" onClick={() => { setResult(null); setRetry(n => n + 1); }}>다시 시도</button></p>;
+  if (!m) return <p className="hint warn" role="alert">{result.missing ? t('flow.panel.waitQ.missing') : t('flow.panel.waitQ.failed')} <button type="button" className="link-btn" onClick={() => { setResult(null); setRetry(n => n + 1); }}>{t('flow.panel.waitQ.retry')}</button></p>;
   const targets = m.meta?.targets?.length ? m.meta.targets : [{userId: m.targetUserId, name: m.targetName}];
-  const mine = targets.some(t => t.userId === userId);
+  const mine = targets.some(target => target.userId === userId);
   const declinedAi = m.meta?.closed || m.meta?.closedBy?.includes(userId);
   return <div className="flow-task-question-card">
-    <p className="flow-task-question-meta">{targets.map(t => t.name || '담당자').join(', ')}에게 보낸 질문</p>
+    <p className="flow-task-question-meta">{t('flow.panel.waitQ.sentTo', { names: targets.map(target => target.name || t('flow.panel.ownerFallback')).join(', ') })}</p>
     <p className="flow-task-question-body selectable">{lockedText(m) || m.body}</p>
-    {declinedAi && <p className="hint">봇의 답변은 닫혔어요. 직접 작성한 답글은 할 일에 전달돼요.</p>}
-    {mine && !m.locked && onAnswer && <button type="button" className="btn sm" onClick={() => onAnswer(id)}>질문에 답하기</button>}
+    {declinedAi && <p className="hint">{t('flow.panel.waitQ.closed')}</p>}
+    {mine && !m.locked && onAnswer && <button type="button" className="btn sm" onClick={() => onAnswer(id)}>{t('flow.panel.waitQ.answer')}</button>}
   </div>;
 }
 
+const HELD_STOPPED = '멈췄어요.'; // hangul-ok: core text (flow.held value) compared verbatim, not a display string
 function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, running, held, flow, canAi, archived, onTasks, onJump, onOpenThread, onToast, onFlowState }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const rowButton = useRef(null);
   const handoffBox = useRef(null);
@@ -626,7 +639,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
 
   useEffect(() => {
     if (!editing) return undefined;
-    const focus = requestAnimationFrame(() => document.querySelector(`[aria-label="할 일 제목 수정"][data-task-id="${task.id}"]`)?.focus());
+    const focus = requestAnimationFrame(() => document.querySelector(`[data-task-edit="title"][data-task-id="${task.id}"]`)?.focus());
     return () => cancelAnimationFrame(focus);
   }, [editing, task.id]);
 
@@ -641,7 +654,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
     if (!editable || editConflict || Object.keys(fieldConflicts).length) return;
     const titleValue = cleanTaskTitle(editTitle);
     if (!titleValue) {
-      onToast('할 일 제목을 입력해 주세요.', null, 'error');
+      onToast(t('flow.panel.task.needTitle'), null, 'error');
       return;
     }
     const patch = {};
@@ -673,7 +686,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
     const latest = latestTasks.find((item) => item.id === task.id);
     if (!latest) {
       cancelEdit();
-      onToast('이 할 일이 더 이상 보이지 않아요.', null, 'error');
+      onToast(t('flow.panel.task.gone'), null, 'error');
       return;
     }
     onTasks(latestTasks);
@@ -737,85 +750,85 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
   const checkFirst = (flow?.results || []).find((r) => blocksStart(r, task.id, stageId)) || null;
   const stop = () => run(async () => {
     const stopped = await window.room.flowStop(roomId);
-    if (stopped === false) onToast?.('지금 멈출 작업이 없어요. 이미 끝났을 수 있어요.');
+    if (stopped === false) onToast?.(t('flow.panel.task.nothingToStop'));
   });
   // [시작]은 작업 공간 플랫폼의 준비로(4단계, 옛 Mac 이면 봇 플랫폼의 값)
-  const startBlock = !(flow?.wsReady ?? flow?.ready) ? notReadyText(flow?.wsReady === undefined ? flow?.notReady : flow?.wsNotReady) : flow?.running ? '이 채널의 작업 공간에서 일하고 있어요.' : '';
+  const startBlock = !(flow?.wsReady ?? flow?.ready) ? notReadyText(flow?.wsReady === undefined ? flow?.notReady : flow?.wsNotReady) : flow?.running ? t('flow.panel.areaRunning') : '';
 
   return (
     <li className={`flow-task ${task.status}${open ? ' open' : ''}`}>
       <button type="button" ref={rowButton} className="flow-task-row" data-task-row={task.id} aria-expanded={open} title={title} onClick={() => setOpen(!open)}>
         <span className="flow-task-st" title={TASK_STATUS[task.status]}><StatusGlyph status={task.status} running={running} /></span>
         <span className="flow-task-title">{title}</span>
-        {task.status === 'waiting' && <span className="flow-tag wait">답 기다림</span>}
-        {task.byAi && <span className="flow-tag" title="봇이 제안한 할 일이에요.">봇</span>}
-        <span className="flow-task-owner" title={`${TASK_STATUS[task.status]} · ${mine ? '내가' : `${task.ownerName} 님이`} 담당해요.`}>{mine ? '나' : task.ownerName}</span>
+        {task.status === 'waiting' && <span className="flow-tag wait">{t('flow.panel.task.waitingTag')}</span>}
+        {task.byAi && <span className="flow-tag" title={t('flow.panel.task.byBotTitle')}>{t('flow.panel.task.bot')}</span>}
+        <span className="flow-task-owner" title={mine ? t('flow.panel.task.ownerMine', { status: TASK_STATUS[task.status] }) : t('flow.panel.task.ownerOther', { status: TASK_STATUS[task.status], name: task.ownerName })}>{mine ? t('flow.panel.me') : task.ownerName}</span>
       </button>
       {actable && !running && !open && !unapproved && ['todo', 'doing'].includes(task.status) && (!canAi || !flow?.auto) && (
         <div className="flow-task-quick">
-          <button type="button" className="btn sm" disabled={busy} title="이 할 일을 끝냈어요." aria-label={`‘${title}’ 완료`} onClick={() => move('done')}>완료</button>
+          <button type="button" className="btn sm" disabled={busy} title={t('flow.panel.task.finished')} aria-label={t('flow.panel.task.doneLabel', { title })} onClick={() => move('done')}>{t('flow.panel.task.done')}</button>
         </div>
       )}
       {running && (
         <div className="flow-task-live">
-          <i className="spin sm accent" aria-hidden="true" /><span>작업 공간에서 작업 중이에요.</span>
-          {mine && <button type="button" className="btn sm" disabled={busy} onClick={stop} aria-label="작업 공간의 작업 멈추기" title="지금 하는 일을 멈춰요.">멈추기</button>}
+          <i className="spin sm accent" aria-hidden="true" /><span>{t('flow.panel.task.working')}</span>
+          {mine && <button type="button" className="btn sm" disabled={busy} onClick={stop} aria-label={t('flow.panel.task.stopLabel')} title={t('flow.panel.task.stopTitle')}>{t('flow.panel.task.stop')}</button>}
         </div>
       )}
       {task.status === 'waiting' && task.questionId && (
         <div className="flow-task-question">
-          <button type="button" className="link-btn flow-task-q" onClick={() => onJump(task.questionId)}><Icon.Question size={14} />기다리는 질문 보기</button>
+          <button type="button" className="link-btn flow-task-q" onClick={() => onJump(task.questionId)}><Icon.Question size={14} />{t('flow.panel.task.viewWaiting')}</button>
           {open && <WaitingQuestion key={`${roomId}:${task.questionId}`} roomId={roomId} id={task.questionId} userId={user.id} onAnswer={archived ? null : onOpenThread} />}
         </div>
       )}
-      {stopped && <p className="hint warn flow-task-held">{sentenceLines(held === '멈췄어요.' ? '멈춰 뒀어요.' : `멈춰 뒀어요. ${held}`)}</p>}
+      {stopped && <p className="hint warn flow-task-held">{sentenceLines(held === HELD_STOPPED ? t('flow.panel.task.paused') : t('flow.panel.task.pausedWith', { held }))}</p>}
       {open && (
         <div className="flow-task-detail">
-          {handoffDraft && actable && ['todo', 'doing', 'waiting'].includes(task.status) && <div className="flow-task-complete" role="group" aria-label="완료 내용">
-            <AutoTextarea autoFocus className="share-input" value={handoffDraft.text} min={42} max={180} maxLength={4000} placeholder="다음 담당자에게 남길 내용" aria-label="다음 담당자에게 남길 내용" disabled={busy} onChange={(e) => setHandoffDraft({ ...handoffDraft, text: e.target.value })} />
-            {handoffDraft.revision !== task.revision && <p role="alert" className="hint warn">작성 중 할 일이 바뀌었어요. <button className="link-btn" onClick={() => setHandoffDraft({ ...handoffDraft, revision: task.revision })}>최신 내용 확인했어요</button></p>}
-            <div className="flow-task-actions"><BusyButton className="btn sm primary" busy={busy} busyText="저장하는 중" disabled={handoffDraft.revision !== task.revision} onClick={() => move('done', handoffDraft)}>완료 저장</BusyButton><button type="button" className="btn sm text" disabled={busy} onClick={() => setHandoffDraft(null)}>취소</button></div>
+          {handoffDraft && actable && ['todo', 'doing', 'waiting'].includes(task.status) && <div className="flow-task-complete" role="group" aria-label={t('flow.panel.task.completion')}>
+            <AutoTextarea autoFocus className="share-input" value={handoffDraft.text} min={42} max={180} maxLength={4000} placeholder={t('flow.panel.task.handoffLeave')} aria-label={t('flow.panel.task.handoffLeave')} disabled={busy} onChange={(e) => setHandoffDraft({ ...handoffDraft, text: e.target.value })} />
+            {handoffDraft.revision !== task.revision && <p role="alert" className="hint warn">{t('flow.panel.task.changedWhileWriting')} <button className="link-btn" onClick={() => setHandoffDraft({ ...handoffDraft, revision: task.revision })}>{t('flow.panel.task.checkedLatest')}</button></p>}
+            <div className="flow-task-actions"><BusyButton className="btn sm primary" busy={busy} busyText={t('flow.panel.saving')} disabled={handoffDraft.revision !== task.revision} onClick={() => move('done', handoffDraft)}>{t('flow.panel.task.saveDone')}</BusyButton><button type="button" className="btn sm text" disabled={busy} onClick={() => setHandoffDraft(null)}>{t('flow.panel.cancel')}</button></div>
           </div>}
           {editing ? (
-            <div className="flow-task-edit" role="group" aria-label="할 일 수정">
-              <input className="flow-item-title" data-task-id={task.id} value={editTitle} maxLength={TASK_TITLE_LIMIT} aria-label="할 일 제목 수정" disabled={busy}
+            <div className="flow-task-edit" role="group" aria-label={t('flow.panel.task.editGroup')}>
+              <input className="flow-item-title" data-task-edit="title" data-task-id={task.id} value={editTitle} maxLength={TASK_TITLE_LIMIT} aria-label={t('flow.panel.task.editTitle')} disabled={busy}
                 onChange={(e) => setEditTitle(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); } }} />
-              <AutoTextarea className="share-input" value={editNote} min={42} max={180} maxLength={2000} placeholder="작업 메모와 완료 기준 (선택)" aria-label="할 일 작업 메모와 완료 기준 수정" disabled={busy}
+              <AutoTextarea className="share-input" value={editNote} min={42} max={180} maxLength={2000} placeholder={t('flow.panel.task.notePhOptional')} aria-label={t('flow.panel.task.editNote')} disabled={busy}
                 onChange={(e) => setEditNote(e.target.value)} />
-              {editConflict && <p className="hint warn" role="alert">{editable ? '할 일이 바뀌었어요. 최신 내용과 내 수정을 비교해 주세요.' : '담당이나 상태가 바뀌어 이 수정을 저장할 수 없어요.'}</p>}
+              {editConflict && <p className="hint warn" role="alert">{editable ? t('flow.panel.task.conflictCompare') : t('flow.panel.task.conflictCannot')}</p>}
               {Object.entries(fieldConflicts).map(([field, values]) => (
-                <div className="flow-task-conflict" key={field} role="group" aria-label={`${field === 'title' ? '제목' : '메모'} 충돌 해결`}>
-                  <span className="mini-label">{field === 'title' ? '제목' : '작업 메모'} 충돌</span>
-                  <span className="flow-task-conflict-value">내 수정 · {(field === 'title' ? editTitle : editNote) || '(비어 있음)'}</span>
-                  <button type="button" className="btn sm" disabled={busy} onClick={() => chooseConflict(field, field === 'title' ? editTitle : editNote)}>내 수정 사용</button>
-                  <span className="flow-task-conflict-value">최신 저장본 · {values.remote || '(비어 있음)'}</span>
-                  <button type="button" className="btn sm" disabled={busy} onClick={() => chooseConflict(field, values.remote)}>최신 값 사용</button>
+                <div className="flow-task-conflict" key={field} role="group" aria-label={field === 'title' ? t('flow.panel.conflict.titleResolve') : t('flow.panel.conflict.noteResolve')}>
+                  <span className="mini-label">{field === 'title' ? t('flow.panel.conflict.title') : t('flow.panel.conflict.note')}</span>
+                  <span className="flow-task-conflict-value">{t('flow.panel.conflict.mine', { value: (field === 'title' ? editTitle : editNote) || t('flow.panel.conflict.empty') })}</span>
+                  <button type="button" className="btn sm" disabled={busy} onClick={() => chooseConflict(field, field === 'title' ? editTitle : editNote)}>{t('flow.panel.conflict.useMine')}</button>
+                  <span className="flow-task-conflict-value">{t('flow.panel.conflict.latest', { value: values.remote || t('flow.panel.conflict.empty') })}</span>
+                  <button type="button" className="btn sm" disabled={busy} onClick={() => chooseConflict(field, values.remote)}>{t('flow.panel.conflict.useLatest')}</button>
                 </div>
               ))}
               <div className="flow-task-actions">
-                <BusyButton className="btn sm primary" busy={busy} busyText="저장하는 중" disabled={editConflict || Object.keys(fieldConflicts).length > 0 || !editable || !cleanTaskTitle(editTitle)} onClick={saveEdit}>저장</BusyButton>
-                {editConflict && <button type="button" className="btn sm" disabled={busy} onClick={refreshEdit}>최신 내용 불러오기</button>}
-                <button type="button" className="btn sm text" disabled={busy} onClick={cancelEdit}>취소</button>
+                <BusyButton className="btn sm primary" busy={busy} busyText={t('flow.panel.saving')} disabled={editConflict || Object.keys(fieldConflicts).length > 0 || !editable || !cleanTaskTitle(editTitle)} onClick={saveEdit}>{t('flow.panel.save')}</BusyButton>
+                {editConflict && <button type="button" className="btn sm" disabled={busy} onClick={refreshEdit}>{t('flow.panel.task.loadLatest')}</button>}
+                <button type="button" className="btn sm text" disabled={busy} onClick={cancelEdit}>{t('flow.panel.cancel')}</button>
               </div>
             </div>
           ) : (
             <>
               {task.note && <p className="flow-task-note selectable">{task.note}</p>}
-              {blockedReason && <div className="flow-task-wait-reason"><div className="mini-label">막힌 이유</div><p className="flow-task-note selectable">{blockedReason}</p></div>}
+              {blockedReason && <div className="flow-task-wait-reason"><div className="mini-label">{t('flow.panel.blockedWhy')}</div><p className="flow-task-note selectable">{blockedReason}</p></div>}
             </>
           )}
           {task.status !== 'done' && task.approvedResult && <div>
-            <div className="mini-label">이전 승인 결과</div><p className="flow-task-note selectable">{task.approvedResult}</p>
+            <div className="mini-label">{t('flow.panel.task.prevApproved')}</div><p className="flow-task-note selectable">{task.approvedResult}</p>
           </div>}
           {task.handoff && (
             <details ref={handoffBox} className="flow-task-handoff" open={task.handoff.length <= 600}>
-              <summary>넘길 내용</summary>
+              <summary>{t('flow.panel.handoff')}</summary>
               <Markdown text={task.handoff} className="ai-text memo selectable" />
             </details>
           )}
           {actable && !editing && (!handoffDraft || ['done', 'dropped'].includes(task.status)) && (
             <div className="flow-task-actions">
-              {editable && <button type="button" className="btn sm" disabled={busy} onClick={beginEdit}>수정</button>}
+              {editable && <button type="button" className="btn sm" disabled={busy} onClick={beginEdit}>{t('flow.panel.edit')}</button>}
               {canAi && canStartWithAi(task) && !running && !unapproved && !inStartRow && !choosing && (checkFirst
                 ? <button type="button" className="btn sm primary" onClick={() => openFlowResult(checkFirst.id)}>{FLOW_START_TEXT.checkButton}</button>
                 : <button type="button" className="btn sm primary" disabled={busy || !!startBlock} title={startBlock || undefined} onClick={() => start()}>{FLOW_START_TEXT.startButton}</button>
@@ -824,26 +837,26 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
               {!unapproved && statusMoves(task).map((m) => (
                 <button key={m.to} type="button" className="btn sm" disabled={busy} onClick={() => move(m.to)}>{m.label}</button>
               ))}
-              {!running && !unapproved && ['todo', 'doing', 'waiting'].includes(task.status) && <button className="btn sm" disabled={busy} onClick={() => setHandoffDraft({ text: task.handoff || '', revision: task.revision })}>인계하고 완료</button>}
-              {declinable && <button type="button" className="btn sm" disabled={busy} onClick={() => setDeclining(true)}>돌려보내기</button>}
+              {!running && !unapproved && ['todo', 'doing', 'waiting'].includes(task.status) && <button className="btn sm" disabled={busy} onClick={() => setHandoffDraft({ text: task.handoff || '', revision: task.revision })}>{t('flow.panel.task.handoffDone')}</button>}
+              {declinable && <button type="button" className="btn sm" disabled={busy} onClick={() => setDeclining(true)}>{t('flow.panel.task.sendBack')}</button>}
             </div>
           )}
           {recallable && (
             <div className="flow-task-actions">
-              <button type="button" className="btn sm" disabled={busy} onClick={() => setRecalling(true)}>거두기</button>
+              <button type="button" className="btn sm" disabled={busy} onClick={() => setRecalling(true)}>{t('flow.panel.task.recall')}</button>
             </div>
           )}
           {choosing && <CarryChoice busy={busy} onPick={(carry) => { setChoosing(false); start(carry); }} onCancel={() => setChoosing(false)} />}
           {actable && canAi && canStartWithAi(task) && !running && !unapproved && !inStartRow && startBlock && <p className="hint">{sentenceLines(startBlock)}</p>}
-          {unapproved && <p className="hint">승인 대기</p>}
+          {unapproved && <p className="hint">{t('flow.panel.task.awaitingApproval')}</p>}
         </div>
       )}
       {recalling && (
-        <Confirm title={`‘${title}’ 분담 요청을 거둘까요?`} onClose={() => setRecalling(false)}
+        <Confirm title={t('flow.panel.task.recallConfirm', { title })} onClose={() => setRecalling(false)}
           onConfirm={() => run(async () => { onFlowState(await window.room.flowClaim(roomId, 'recall', task.id)); setRecalling(false); })} />
       )}
       {declining && (
-        <Confirm title={`‘${title}’${objectJosa(title)} ${creatorName ? `${creatorName} 님에게` : '요청한 사람에게'} 돌려보낼까요?`} onClose={() => setDeclining(false)}
+        <Confirm title={creatorName ? t('flow.panel.task.sendBackTo', { title, josa: objectJosa(title), name: creatorName }) : t('flow.panel.task.sendBackToAsker', { title, josa: objectJosa(title) })} onClose={() => setDeclining(false)}
           onConfirm={() => run(async () => { onFlowState(await window.room.flowClaim(roomId, 'decline', task.id)); setDeclining(false); })} />
       )}
     </li>
@@ -856,6 +869,7 @@ const taskDrafts = new Map(); // roomId → { stageId, stageLabel, text, note }
 export const hasTaskDraft = (roomId) => taskDrafts.has(roomId);
 
 function AddTask({ roomId, stageId, stageLabel = '', mates = [], onTasks, onToast, onClose }) {
+  const { t } = useT();
   const draft = taskDrafts.get(roomId);
   const [text, setText] = useState(draft?.text || '');
   const [note, setNote] = useState(draft?.note || '');
@@ -901,25 +915,25 @@ function AddTask({ roomId, stageId, stageLabel = '', mates = [], onTasks, onToas
   }
   return (
     <div className="flow-add">
-      <input ref={ref} className="flow-add-input" value={text} maxLength={TASK_TITLE_LIMIT} placeholder="할 일 한 줄" aria-label="추가할 할 일" disabled={busy}
+      <input ref={ref} className="flow-add-input" value={text} maxLength={TASK_TITLE_LIMIT} placeholder={t('flow.panel.add.line')} aria-label={t('flow.panel.add.label')} disabled={busy}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') { e.preventDefault(); add(); }
           if (e.key === 'Escape') { e.stopPropagation(); close(); }
         }} />
-      {moved && <p className="hint flow-add-moved" role="status">‘{moved}’ 단계가 넘어가서 지금 단계에 추가해요.</p>}
+      {moved && <p className="hint flow-add-moved" role="status">{t('flow.panel.add.moved', { stage: moved })}</p>}
       <AutoTextarea className="share-input" value={note} min={42} max={160} maxLength={2000} disabled={busy}
-        placeholder="작업 메모와 완료 기준 (선택)" aria-label="추가할 할 일의 작업 메모와 완료 기준" onChange={(e) => setNote(e.target.value)} />
+        placeholder={t('flow.panel.task.notePhOptional')} aria-label={t('flow.panel.add.noteLabel')} onChange={(e) => setNote(e.target.value)} />
       {(mates.length > 0 || missing) && <div className="flow-add-owner">
-        <span>담당자</span><button type="button" className="btn sm" aria-label={`분담할 사람: ${teammate?.name || (missing ? '다시 선택' : '나')}`} aria-haspopup="menu" aria-expanded={!!anchor} disabled={busy} onClick={e => setAnchor(e.currentTarget)}>{teammate?.name || (missing ? '다시 선택' : '나')} <Icon.Down size={12} /></button>
+        <span>{t('flow.panel.owner')}</span><button type="button" className="btn sm" aria-label={t('flow.panel.add.assignee', { name: teammate?.name || (missing ? t('flow.panel.add.chooseAgain') : t('flow.panel.me')) })} aria-haspopup="menu" aria-expanded={!!anchor} disabled={busy} onClick={e => setAnchor(e.currentTarget)}>{teammate?.name || (missing ? t('flow.panel.add.chooseAgain') : t('flow.panel.me'))} <Icon.Down size={12} /></button>
         {anchor && <Menu anchor={anchor} onClose={() => setAnchor(null)} width={210}>
-          <MenuItem checked={ownerId === null} onClick={() => { setOwnerId(null); setAnchor(null); }}>나</MenuItem>
+          <MenuItem checked={ownerId === null} onClick={() => { setOwnerId(null); setAnchor(null); }}>{t('flow.panel.me')}</MenuItem>
           {mates.map(member => <MenuItem key={member.userId} checked={ownerId === member.userId} onClick={() => { setOwnerId(member.userId); setAnchor(null); }}>{member.name}</MenuItem>)}
         </Menu>}
       </div>}
-      <button type="button" className="btn sm primary" disabled={busy || !title || missing} onClick={add}>{teammate ? '분담 요청' : '추가'}</button>
-      <button type="button" className="btn sm text" disabled={busy} onClick={close}>닫기</button>
+      <button type="button" className="btn sm primary" disabled={busy || !title || missing} onClick={add}>{teammate ? t('flow.panel.add.split') : t('flow.panel.add.add')}</button>
+      <button type="button" className="btn sm text" disabled={busy} onClick={close}>{t('flow.panel.close')}</button>
     </div>
   );
 }
@@ -927,9 +941,10 @@ function AddTask({ roomId, stageId, stageLabel = '', mates = [], onTasks, onToas
 // ---------- 단계 하나
 
 function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, online, flow, roomId, clock, onTasks, onRoomPatch, onJump, onOpenThread, onToast, onFlowState, onAsk }) {
+  const { t } = useT();
   const { room, members, tasks, me } = snap;
   const list = useMemo(() => stageTasks(tasks, stage.id), [tasks, stage.id]);
-  const dropped = useMemo(() => (tasks || []).filter((t) => t.stageId === stage.id && t.status === 'dropped'), [tasks, stage.id]);
+  const dropped = useMemo(() => (tasks || []).filter((task) => task.stageId === stage.id && task.status === 'dropped'), [tasks, stage.id]);
   const counts = taskCounts(list);
   // 응답할 사람들: 담당자들, 담당자가 없는 단계("AI가 판단하는 단계")는 구성원 모두. 흐름을 닫는 마지막 단계는 없음.
   const kind = stageKind(room, stage, members);
@@ -952,7 +967,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   const info = advanceInfo({ room, tasks });
   const runningId = flow?.running?.kind === 'work' ? flow.running.taskId : null;
   const planning = flow?.running?.kind === 'plan';
-  const planBlock = !flow ? '' : !flow.ready ? notReadyText(flow.notReady) : flow.plans?.length ? '확인할 제안이 있어요. 먼저 승인하거나 거절해 주세요.' : flow.running ? '이 채널의 작업 공간에서 일하고 있어요.' : '';
+  const planBlock = !flow ? '' : !flow.ready ? notReadyText(flow.notReady) : flow.plans?.length ? t('flow.panel.planPending') : flow.running ? t('flow.panel.areaRunning') : '';
 
   async function plan(fresh = false) {
     setPlanBusy(true);
@@ -974,7 +989,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
     // 서버가 돌려준 표시 목록을 바로 반영합니다(이벤트를 기다리는 사이 단추가 다시 눌려 같은 요청이 두 번 가지 않게).
     try { const passes = await window.room.flowPass(roomId, stage.id, on, ''); if (Array.isArray(passes)) onRoomPatch?.({ passes }); } catch (e) { onToast(e.message, null, 'error'); } finally { setPassBusy(false); }
   }
-  const subNames = judged ? '봇이 판단하는 단계' : people.length ? people.map((p) => p.name).join(', ') : '';
+  const subNames = judged ? t('flow.panel.judgedStage') : people.length ? people.map((p) => p.name).join(', ') : '';
   const ready = !!view?.ready && (view.mine || view.open);
   const planFailed = now && flow?.planFailed === stage.id; // 내 AI가 할 일이 있는지 판단하지 못함
 
@@ -998,17 +1013,17 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                 <li key={p.userId}>
                   <Avatar id={p.userId} name={p.name} size="sm" />
                   <span className="flow-person">
-                    <span className="flow-person-name"><span className="nm">{p.name}</span>{p.me && <span className="me-tag">나</span>}{p.role && <span className="flow-role">{p.role}</span>}</span>
+                    <span className="flow-person-name"><span className="nm">{p.name}</span>{p.me && <span className="me-tag">{t('flow.panel.me')}</span>}{p.role && <span className="flow-role">{p.role}</span>}</span>
                     {/* 한 줄로 보이고, "할 일 없음"의 이유는 눌러서 펼칩니다. */}
                     {p.me && planFailed && p.state !== 'tasks' && p.state !== 'pass'
-                      ? <span className="flow-person-line warn">할 일이 있는지 판단하지 못했어요.</span>
+                      ? <span className="flow-person-line warn">{t('flow.panel.stage.judgeFailed')}</span>
                       : p.state === 'pass' && (lockedText(p.pass) || p.pass.note)
-                        ? <button type="button" className="flow-person-line flow-why" aria-expanded={whyOpen === p.userId} title="이유 보기" onClick={() => setWhyOpen(whyOpen === p.userId ? null : p.userId)}>{judgeLine(p, tasks)}<Icon.Down size={12} /></button>
+                        ? <button type="button" className="flow-person-line flow-why" aria-expanded={whyOpen === p.userId} title={t('flow.panel.stage.seeWhy')} onClick={() => setWhyOpen(whyOpen === p.userId ? null : p.userId)}>{judgeLine(p, tasks)}<Icon.Down size={12} /></button>
                         : <span className="flow-person-line">{judgeLine(p, tasks)}</span>}
                     {p.state === 'pass' && whyOpen === p.userId && <span className="flow-person-line selectable">{lockedText(p.pass) || p.pass.note}</span>}
                   </span>
-                  {p.me && planFailed && p.state !== 'tasks' && p.state !== 'pass' && canAi && <button type="button" className="btn sm" disabled={planBusy || planning || !!planBlock} title={planBlock || '봇이 다시 판단해요.'} onClick={() => plan()}>다시</button>}
-                  {p.off && <Chip tone="warn" title="이 구성원의 앱이 꺼져 있어서 봇이 일하지 않아요.">앱 꺼짐</Chip>}
+                  {p.me && planFailed && p.state !== 'tasks' && p.state !== 'pass' && canAi && <button type="button" className="btn sm" disabled={planBusy || planning || !!planBlock} title={planBlock || t('flow.panel.stage.retryTitle')} onClick={() => plan()}>{t('flow.panel.stage.retry')}</button>}
+                  {p.off && <Chip tone="warn" title={t('flow.panel.stage.offTitle')}>{t('flow.panel.stage.off')}</Chip>}
                 </li>
               ))}
             </ul>
@@ -1016,33 +1031,33 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
           {claims.map((line) => <p key={line} className="flow-claim">{line}</p>)}
           {people.length > 0 && !(claims.length && !waitingOn.length && !(view?.ready && view.asker && view.asker !== user.id && !view.unanswered) && !view?.unanswered && !judged) && (
             <p className="hint flow-roles">{waitingOn.length
-              ? `${waitingOn.map((p) => (p.me ? '나' : p.name)).join(', ')}의 응답을 기다려요.`
-              : view?.ready && view.asker && view.asker !== user.id && !view.unanswered ? `${view.askerName || '구성원'} 님에게 넘길지 묻고 있어요.`
-                : view?.unanswered ? '응답이 없어 구성원 누구나 넘길 수 있어요.'
-              : judged ? (roles.length ? `‘${roles.join('’, ‘')}’ 역할의 구성원이 없어 각자의 봇이 판단해요.` : '각자의 봇이 할 일이 있는지 판단해요.') : `담당 역할 · ${roles.join(', ')}`}</p>
+              ? t('flow.panel.stage.waitingOn', { names: waitingOn.map((p) => (p.me ? t('flow.panel.me') : p.name)).join(', ') })
+              : view?.ready && view.asker && view.asker !== user.id && !view.unanswered ? t('flow.panel.stage.asking', { name: view.askerName || t('flow.panel.someone') })
+                : view?.unanswered ? t('flow.panel.stage.anyoneCan')
+              : judged ? (roles.length ? t('flow.panel.stage.noRoleMembers', { roles: roles.join('\n') }) : t('flow.panel.stage.eachBot')) : t('flow.panel.stage.roles', { roles: roles.join(', ') })}</p>
           )}
 
             {now && flow?.deferredPlan?.stageId === stage.id && <div className="flow-notes">
-              <div className="mini-label">내 업무가 기다리는 조건</div>
+              <div className="mini-label">{t('flow.panel.stage.myConditions')}</div>
               {canAct && canAi && !archived
                 ? <ConditionAnswer key={flow.deferredPlan.id} roomId={roomId} entry={flow.deferredPlan} onToast={onToast} onDone={onFlowState} disabled={!!planBlock || planBusy || planning} />
                 : <ul>{flow.deferredPlan.held.map((line, i) => <li key={i}>{line}</li>)}</ul>}
-              {canAct && canAi && !archived && <button type="button" className="link-btn" disabled={planBusy || planning || !!planBlock} onClick={() => plan(true)}>조건 다시 조사</button>}
+              {canAct && canAi && !archived && <button type="button" className="link-btn" disabled={planBusy || planning || !!planBlock} onClick={() => plan(true)}>{t('flow.panel.stage.recheck')}</button>}
             </div>}
-          {list.length === 0 ? <p className="section-empty">할 일이 없어요.</p> : (
+          {list.length === 0 ? <p className="section-empty">{t('flow.panel.stage.noTasks')}</p> : (
             <ul className="flow-tasks">
-              {list.map((t) => (
-                <TaskRow key={t.id} task={t} reveal={reveal?.taskId === t.id ? reveal : null} stageId={stage.id} roomId={roomId} user={user} creatorName={members.find((m) => m.userId === taskCreator(t))?.name || ''} mine={t.ownerId === user.id} running={runningId === t.id}
-                  held={flow?.held?.[t.id]} flow={flow} canAi={canAi} archived={archived} onTasks={onTasks} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} onFlowState={onFlowState} />
+              {list.map((task) => (
+                <TaskRow key={task.id} task={task} reveal={reveal?.taskId === task.id ? reveal : null} stageId={stage.id} roomId={roomId} user={user} creatorName={members.find((m) => m.userId === taskCreator(task))?.name || ''} mine={task.ownerId === user.id} running={runningId === task.id}
+                  held={flow?.held?.[task.id]} flow={flow} canAi={canAi} archived={archived} onTasks={onTasks} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} onFlowState={onFlowState} />
               ))}
             </ul>
           )}
           {dropped.length > 0 && (
             <details className="flow-dropped">
-              <summary>안 함 {dropped.length}개</summary>
+              <summary>{t('flow.panel.stage.skipped', { n: dropped.length })}</summary>
               <ul className="flow-tasks">
-                {dropped.map((t) => (
-                  <TaskRow key={t.id} task={t} reveal={reveal?.taskId === t.id ? reveal : null} stageId={stage.id} roomId={roomId} user={user} mine={t.ownerId === user.id} running={false}
+                {dropped.map((task) => (
+                  <TaskRow key={task.id} task={task} reveal={reveal?.taskId === task.id ? reveal : null} stageId={stage.id} roomId={roomId} user={user} mine={task.ownerId === user.id} running={false}
                     held={undefined} flow={flow} canAi={false} archived={archived} onTasks={onTasks} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} onFlowState={onFlowState} />
                 ))}
               </ul>
@@ -1056,22 +1071,22 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                 ? <AddTask roomId={roomId} stageId={stage.id} stageLabel={stage.label} mates={cv?.mates || []} onTasks={onTasks} onToast={onToast} onClose={() => setAdding(false)} />
                 : (
                   <div className="flow-action-row">
-                    <button type="button" className="btn sm" onClick={() => setAdding(true)}><Icon.Plus size={14} />할 일 추가</button>
-                    {canAi && flow?.deferredPlan?.stageId !== stage.id && <BusyButton className="btn sm" busy={planning} busyText="정리하는 중" disabled={planBusy || !!planBlock} title={planBlock || undefined} onClick={mine?.state === 'pass' ? () => plan(true) : askPlan}>{mine?.state === 'pass' ? '다시 조사' : '봇에게 할 일 제안받기'}</BusyButton>}
-                    {mine && mine.state === 'pass' && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(false)}>할 일 없음 취소</button>}
-                    {mine && !['pass', 'tasks', 'claimed'].includes(mine.state) && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(true)}>할 일 없음으로 표시</button>}
-                    {cv?.take && <button type="button" className="btn sm" onClick={() => setClaimAsk('take')}>넘겨받기</button>}
-                    {cv?.release && <button type="button" className="btn sm" title="남은 할 일은 ‘안 함’이 돼요" onClick={() => setClaimAsk('release')}>담당 넘기기</button>}
+                    <button type="button" className="btn sm" onClick={() => setAdding(true)}><Icon.Plus size={14} />{t('flow.panel.addTask')}</button>
+                    {canAi && flow?.deferredPlan?.stageId !== stage.id && <BusyButton className="btn sm" busy={planning} busyText={t('flow.panel.stage.sorting')} disabled={planBusy || !!planBlock} title={planBlock || undefined} onClick={mine?.state === 'pass' ? () => plan(true) : askPlan}>{mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBot')}</BusyButton>}
+                    {mine && mine.state === 'pass' && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(false)}>{t('flow.panel.stage.clearNone')}</button>}
+                    {mine && !['pass', 'tasks', 'claimed'].includes(mine.state) && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(true)}>{t('flow.panel.markNone')}</button>}
+                    {cv?.take && <button type="button" className="btn sm" onClick={() => setClaimAsk('take')}>{t('flow.panel.stage.takeOver')}</button>}
+                    {cv?.release && <button type="button" className="btn sm" title={t('flow.panel.stage.releaseTitle')} onClick={() => setClaimAsk('release')}>{t('flow.panel.stage.handOver')}</button>}
                   </div>
                 )}
               {canAi && !adding && flow && !flow.ready && <p className="hint">{sentenceLines(notReadyText(flow.notReady))}</p>}
               {info && !info.last && (
-                <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>다음 단계로 넘기기<Icon.Right size={14} /></button>
+                <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>{t('flow.panel.stage.next')}<Icon.Right size={14} /></button>
               )}
             </div>
           )}
           {claimAsk && (
-            <Confirm title={claimAsk === 'take' ? `‘${stage.label}’ 담당을 넘겨받을까요?` : claimAsk === 'release' ? `${runningId || planning ? '작업 공간의 작업을 멈추고 ' : ''}‘${stage.label}’ 담당을 다른 사람에게 넘길까요?` : `${cv?.claimer || '같은 역할의 구성원'} 님이 담당하고 있어요. 분담할 일을 제안받을까요?`}
+            <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stage.label }) : claimAsk === 'release' ? t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stage.label }) : t('flow.panel.stage.planConfirm', { name: cv?.claimer || t('flow.panel.stage.sameRole') })}
               onClose={() => setClaimAsk(null)} onConfirm={() => (claimAsk === 'plan' ? (setClaimAsk(null), plan()) : claim(claimAsk))} />
           )}
         </div>
@@ -1105,6 +1120,7 @@ export function FlowAuto({ roomId, flow, onFlowState, onToast }) {
 
 // 내가 확인할 것(있을 때만, 늘 펼침): 채널 이해 요약 확인·분담 요청·할 일 제안·결과·답 확인 카드와, 지난 단계의 결과.
 export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState, onFlowReload, onToast }) {
+  const { t } = useT();
   const { room } = snap;
   const roomId = room.id;
   const stages = roomStages(room);
@@ -1150,21 +1166,21 @@ export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState
   }
   if (!total) return null;
   return (
-    <section id="info-checks" className="flow-checks" aria-label="내가 확인할 것">
-      <h3>내가 확인할 것 <span>{total}</span></h3>
+    <section id="info-checks" className="flow-checks" aria-label={t('flow.panel.checks.title')}>
+      <h3>{t('flow.panel.checks.title')} <span>{total}</span></h3>
       {brief && <BriefCheck roomId={roomId} brief={brief} onToast={onToast} onDone={reload} />}
       {assigned.map((a) => <AssignedCard key={`${roomId}:${a.id}`} entry={a} roomId={roomId} userId={user.id} onToast={onToast} onFlowState={onFlowState} />)}
       {plans.map((p) => <PlanCard key={p.id} entry={p} roomId={roomId} tasks={snap.tasks} recipients={recipients} mates={p.stageId === room.stage ? claimView(stages.find((s) => s.id === room.stage), { room, members: snap.members, tasks: snap.tasks, meId: user.id }).mates : []} offline={offlineIds} onToast={onToast} onDone={reload} />)}
       {bulk.length > 1 && (
         <div className="flow-card-actions">
-          <BusyButton className="btn primary sm" busy={bulkBusy} busyText="공유하는 중" disabled={submitting || editing} title={editing ? '수정하는 중인 결과가 있어요. 그 카드에서 승인해 주세요.' : '아래 결과를 적힌 그대로 채널에 공유해요.'} onClick={approveAll}>{`결과 ${bulk.length}개 모두 승인`}</BusyButton>
+          <BusyButton className="btn primary sm" busy={bulkBusy} busyText={t('flow.panel.sharing')} disabled={submitting || editing} title={editing ? t('flow.panel.checks.editingTitle') : t('flow.panel.checks.shareTitle')} onClick={approveAll}>{t('flow.panel.checks.approveAll', { n: bulk.length })}</BusyButton>
         </div>
       )}
       {results.map((r) => <ResultCard onOpenThread={onOpenThread} recipients={recipients} key={r.id} entry={r} roomId={roomId} onToast={onToast} onDirty={markDirty} onWorking={markWorking} onDone={reload} locked={bulkBusy} />)}
       {answers.map((a) => <AnswerCard key={a.id} entry={a} roomId={roomId} onToast={onToast} onDone={reload} />)}
       {pastResults.length > 0 && (
         <>
-          <div className="mini-label flow-past">이전 단계의 결과</div>
+          <div className="mini-label flow-past">{t('flow.panel.checks.past')}</div>
           {pastResults.map((r) => <ResultCard onOpenThread={onOpenThread} recipients={recipients} key={r.id} entry={r} roomId={roomId} onToast={onToast} onDone={reload} />)}
         </>
       )}
@@ -1175,13 +1191,14 @@ export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState
 // 작업 흐름 스위치: "작업 흐름" 글자 + 도움말 아이콘 + 스위치. 셋 중 어디에 마우스를 올리거나 포커스해도 도움말 말풍선이 뜨고(ui.jsx 의 Tip),
 // 스위치는 같은 글을 설명(aria-describedby)으로 읽힙니다. 진행 단계 제목 줄 오른쪽 끝에 둡니다(방 정보·새 방·방 설정).
 export function FlowSwitch({ checked, onChange, disabled }) {
+  const { t } = useT();
   return (
     <Tip text={flowHelp()} className="flow-switch">
       {(tipId) => (
         <>
-          <span className="flow-switch-label" aria-hidden="true">작업 흐름</span>
-          <HelpIcon label="작업 흐름" describedBy={tipId} />
-          <Toggle checked={checked} onChange={onChange} disabled={disabled} label="작업 흐름 켜기" describedBy={tipId} />
+          <span className="flow-switch-label" aria-hidden="true">{t('flow.panel.flow')}</span>
+          <HelpIcon label={t('flow.panel.flow')} describedBy={tipId} />
+          <Toggle checked={checked} onChange={onChange} disabled={disabled} label={t('flow.panel.flowOn')} describedBy={tipId} />
         </>
       )}
     </Tip>
@@ -1190,6 +1207,7 @@ export function FlowSwitch({ checked, onChange, disabled }) {
 
 // 진행 단계(늘 펼침): 제목 줄의 작업 흐름 스위치, 단계 목록(지금 단계만 펼침), 맨 아래 "내 AI 자동 진행" 스위치.
 export function FlowStages({ snap, taskFocus, user, online, flow, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
+  const { t } = useT();
   const { room, me } = snap;
   const roomId = room.id;
   const stages = roomStages(room);
@@ -1222,7 +1240,7 @@ export function FlowStages({ snap, taskFocus, user, online, flow, clock = undefi
 
   return (
     <section id="info-stages" className="flow-stages-sec">
-      <h3>진행 단계 <span>{stages.length}</span>
+      <h3>{t('flow.panel.stages')} <span>{stages.length}</span>
         <FlowSwitch checked={!!room.flow} disabled={flowBusy || !me || !!room.archived} onChange={setFlowOn} />
       </h3>
       <ol className="flow-stage-list">
