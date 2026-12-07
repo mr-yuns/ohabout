@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BusyButton, Chip, Icon } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
-import { clock, fileSize, outcomeLabel, OUTCOME_TONE } from '../lib/format.js';
+import { clock, dateText, fileSize, outcomeLabel, OUTCOME_TONE } from '../lib/format.js';
+import { t, getLocale } from '../../core/i18n/index.mjs';
+import { useT } from '../lib/i18n.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { copyText } from '../lib/copy.js';
 import { aiFiles } from '../lib/fileSource.js';
@@ -15,19 +17,19 @@ import { HANDOFF_TEXT, handoffErrorText } from '../../core/botHandoff.mjs';
 import { CarryChoice } from './FlowStartRow.jsx';
 import './taskScope.css';
 import { botAuthorName } from '../../core/botName.mjs';
-import { thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 
 // 맡긴 일의 상태 표시(옛 기록 카드 머리의 칩)
-const STATUS = {
-  queued: ['차례 기다림'], running: ['쓰고 있어요', 'accent'], pending: ['검토 대기', 'accent'], done: ['나만 보기', 'ok'],
-  sent: ['보냄', 'ok'], discarded: ['버림'], failed: ['하지 못함', 'warn'], stopped: ['멈춤', 'warn'],
-};
+const STATUS_TONE = { running: 'accent', pending: 'accent', done: 'ok', sent: 'ok', failed: 'warn', stopped: 'warn' };
+const STATUS_KEYS = ['queued', 'running', 'pending', 'done', 'sent', 'discarded', 'failed', 'stopped'];
 // 참고한 대화의 때: 오늘이면 시각만, 일주일 안이면 요일과 시각("화 오후 3:12"), 그 밖은 날짜와 시각
 function refWhen(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
-  return days === 0 ? clock(iso) : days > 0 && days < 7 ? `${'일월화수목금토'[d.getDay()]} ${clock(iso)}` : `${d.getMonth() + 1}월 ${d.getDate()}일 ${clock(iso)}`;
+  if (days === 0) return clock(iso);
+  if (days > 0 && days < 7) return `${t(`ai.task.weekday.${d.getDay()}`)} ${clock(iso)}`;
+  return getLocale() === 'en' ? dateText(d, { time: true }) : `${t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() })} ${clock(iso)}`;
 }
 
 /**
@@ -46,24 +48,21 @@ export function splitTaskBody(e) {
 export function readLine(e) {
   const c = e?.contextRange;
   if (!c) return '';
-  if (c.scope === 'one') return '이 메시지만 읽었어요';
-  const where = c.range ? `선택한 기간 ${rangeText(c.range)} · ` : '';
-  if (!c.count) return `${where}넘겨받은 메시지 없이 했어요`;
-  const span = c.from && c.to ? ` · ${refWhen(c.from)} ~ ${refWhen(c.to)}` : '';
-  const deeper = c.steps ? ` · 더 앞의 메시지를 ${c.steps}번 더 읽음` : '';
-  const cut = c.omitted ? ` · 길어서 ${c.omitted}개는 뺌` : '';
-  return `${where}읽은 메시지 ${c.count}개${span}${deeper}${cut}`;
+  if (c.scope === 'one') return t('ai.task.readOne');
+  const range = c.range ? rangeText(c.range) : '';
+  return t('ai.task.readLine', { range, count: c.count || 0, from: c.from && c.to ? refWhen(c.from) : '', to: c.from && c.to ? refWhen(c.to) : '', steps: c.steps || 0, omitted: c.omitted || 0 });
 }
 
 /** 내 지시 줄: "내 지시: … · 다시: … · 첨부 N" */
 function NoteLine({ e }) {
+  const { t } = useT();
   const notes = (e.rounds || []).map((r) => r.note).filter(Boolean);
   const files = taskFiles(e).length;
-  if (!notes.length && !files) return <p className="task-note-line">내 지시 없음</p>;
+  if (!notes.length && !files) return <p className="task-note-line">{t('ai.task.noteNone')}</p>;
   return (
     <p className="task-note-line selectable">
-      {notes.length > 0 && <>내 지시: {notes[0]}{notes.slice(1).map((n, i) => <span key={i}> · 다시: {n}</span>)}</>}
-      {files > 0 && <span>{notes.length ? ' · ' : ''}첨부 {files}</span>}
+      {notes.length > 0 && <>{t('ai.task.note')} {notes[0]}{notes.slice(1).map((n, i) => <span key={i}> · {t('ai.task.again')} {n}</span>)}</>}
+      {files > 0 && <span>{notes.length ? ' · ' : ''}{t('ai.task.attach')} {files}</span>}
     </p>
   );
 }
@@ -76,6 +75,7 @@ function NoteLine({ e }) {
  */
 // dm: 방 종류(room.dm): "이 채널"/"이 다이렉트 메시지"(core/roomTerms.mjs)
 export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onToast, members = null, me = null }) {
+  const { t } = useT();
   const r = e.result || {};
   const [busy, setBusy] = useState(false);
   const [choose, setChoose] = useState(false); // 옮기지 않은 옛 기록이 있어 이어 갈지 정할 때
@@ -90,7 +90,9 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
   useEffect(() => { if (!fresh) return undefined; const t = setTimeout(() => tick((n) => n + 1), 15e3); return () => clearTimeout(t); }, [fresh, e.since]);
   const stale = live && !working && !fresh;
   const status = stale ? 'stopped' : e.status;
-  const [label, tone] = STATUS[status] || [''];
+  const label = STATUS_KEYS.includes(status) ? t(`ai.task.status.${status}`) : '';
+  const tone = STATUS_TONE[status];
+  const goRoom = t('ai.task.goRoom', { where: thisRoom(dm, '으로/로'), kind: roomKind(dm) }); // hangul-ok: josa arg of the core helper
   const o = e.origin || {};
   const split = splitTaskBody(e);
   const act = e.dest !== 'decision' && split.activity?.kind && split.activity.key ? split.activity : null;
@@ -131,11 +133,11 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
       </div>
       {o.composer ? (
         // 입력칸에서 맡긴 일: 맡긴 메시지가 없어 "이 대화"·"이 스레드"로 보이고, 누르면 그 대화의 기준 글(스레드면 그 스레드)로 갑니다.
-        <button type="button" className="task-origin small" disabled={!o.id && !o.threadId} onClick={() => onJump(o.threadId || o.id, o.threadId || null)} title={o.threadId ? '이 스레드로 가기' : `${thisRoom(dm, '으로/로')} 가기`}>
-          <b>{originLabel(o, dm)}</b><span className="task-origin-text">입력칸에서 내 지시로 요청</span><Icon.Right size={12} />
+        <button type="button" className="task-origin small" disabled={!o.id && !o.threadId} onClick={() => onJump(o.threadId || o.id, o.threadId || null)} title={o.threadId ? t('ai.task.goThread') : goRoom}>
+          <b>{originLabel(o, dm)}</b><span className="task-origin-text">{t('ai.task.fromComposer')}</span><Icon.Right size={12} />
         </button>
       ) : (
-        <button type="button" className="task-origin small" onClick={() => onJump(o.id, o.threadId || null)} title="요청한 메시지로 가기">
+        <button type="button" className="task-origin small" onClick={() => onJump(o.id, o.threadId || null)} title={t('ai.task.goRequest')}>
           <b>{originLabel(o, dm)}</b><span className="task-origin-text">{o.text}</span><Icon.Right size={12} />
         </button>
       )}
@@ -144,8 +146,8 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
 
       {live && !stale && (
         <div className="ai-task-wait" role="status">
-          <i className="spin sm" aria-hidden="true" /><span>{e.status === 'queued' ? '앞의 일이 끝나면 시작해요.' : '작업 공간에서 일하고 있어요. 진행은 아래에 보여요.'}</span>
-          <button type="button" className="btn text sm" onClick={cancel}>그만두기</button>
+          <i className="spin sm" aria-hidden="true" /><span>{e.status === 'queued' ? t('ai.task.queued') : t('ai.task.running')}</span>
+          <button type="button" className="btn text sm" onClick={cancel}>{t('ai.ask.giveUp')}</button>
         </div>
       )}
 
@@ -153,9 +155,9 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
         <>
           {e.dest === 'decision' ? (
             <div className="ai-task-decision">
-              {r.outcome && <div><span className="mini-label">작업 공간 제안</span> <Chip tone={OUTCOME_TONE[r.outcome]}>{outcomeLabel(o.decisionKind || 'tech', e.edited?.outcome || r.outcome)}</Chip></div>}
+              {r.outcome && <div><span className="mini-label">{t('ai.task.suggestion')}</span> <Chip tone={OUTCOME_TONE[r.outcome]}>{outcomeLabel(o.decisionKind || 'tech', e.edited?.outcome || r.outcome)}</Chip></div>}
               {(e.edited?.decisionNote ?? r.decisionNote) && <p className="selectable">{e.edited?.decisionNote ?? r.decisionNote}</p>}
-              {r.basis && <p className="task-hint">근거: {r.basis}</p>}
+              {r.basis && <p className="task-hint">{t('ai.task.basis')} {r.basis}</p>}
             </div>
           ) : split.body ? <Markdown conversation text={split.body} className="ai-text chat-prose" /> : null}
 
@@ -167,7 +169,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
 
           {files.length > 0 && (
             <div className="ai-task-files">
-              <div className="mini-label">내가 첨부한 파일</div>
+              <div className="mini-label">{t('ai.task.myFiles')}</div>
               {files.map((f) => (
                 <div key={f.ref} className="ai-task-file">
                   <button type="button" className="file-chip" title={f.name} onClick={() => setViewing(f)}><Icon.Doc size={14} /><span className="file-name">{f.name}</span>{f.size != null && <span className="file-size">{fileSize(f.size)}</span>}</button>
@@ -179,9 +181,9 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
           {(r.refs?.length > 0 || read) && (
             <div className="ai-task-refs">
               {/* 제목 한 줄에 읽은 범위까지(예전 두 줄 안내를 합침). 줄마다 내용이 앞, 시각·이름은 뒤에 작게(내용이 잘리지 않게). */}
-              <div className="mini-label">참고한 메시지{read && <span className="ai-task-read" title={e.contextRange?.asked?.length ? `작업 공간이 더 읽은 까닭: ${e.contextRange.asked.join(' / ')}` : undefined}> · {read}</span>}</div>
+              <div className="mini-label">{t('ai.task.refs')}{read && <span className="ai-task-read" title={e.contextRange?.asked?.length ? t('ai.task.askedWhy', { list: e.contextRange.asked.join(' / ') }) : undefined}> · {read}</span>}</div>
               {(r.refs || []).map((ref, i, all) => (
-                <button key={ref.id} type="button" className="ai-task-ref" onClick={() => onJump(ref.id, ref.threadId || null)} title="그 메시지로 가기">
+                <button key={ref.id} type="button" className="ai-task-ref" onClick={() => onJump(ref.id, ref.threadId || null)} title={t('ai.task.goMessage')}>
                   <span className="ai-task-ref-text">{ref.snippet}</span>
                   <span className="ai-task-ref-meta">{all[i - 1]?.authorName === ref.authorName && all[i - 1]?.authorIsAi === ref.authorIsAi ? '' : `${ref.authorIsAi ? botAuthorName(ref.authorName) : ref.authorName} · `}{refWhen(ref.createdAt)}</span>
                   <Icon.Right size={12} />
@@ -189,10 +191,10 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
               ))}
             </div>
           )}
-          {r.examined?.length > 0 && <p className="task-hint selectable">조사한 파일: {r.examined.join(' · ')}</p>}
+          {r.examined?.length > 0 && <p className="task-hint selectable">{t('ai.task.examined')} {r.examined.join(' · ')}</p>}
           {r.memo && (
             <>
-              <button type="button" className="memo-toggle" onClick={() => setMemo(!memo)} aria-expanded={memo}><Icon.Chevron open={memo} size={12} />나만 보는 메모</button>
+              <button type="button" className="memo-toggle" onClick={() => setMemo(!memo)} aria-expanded={memo}><Icon.Chevron open={memo} size={12} />{t('ai.task.memo')}</button>
               {memo && <Markdown text={r.memo} className="ai-text memo" />}
             </>
           )}
@@ -207,18 +209,18 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
             <CarryChoice busy={busy} onPick={(c) => carry(c)} onCancel={() => setChoose(false)} />
           ) : (
             <div className="share-actions">
-              {split.body && <button type="button" className="btn text sm" onClick={() => copyText(split.body).then((ok) => onToast(ok ? '복사했어요.' : '복사하지 못했어요.'))}>복사</button>}
-              {e.dest === 'decision' && e.status === 'pending' && <button type="button" className="btn sm" onClick={() => onJump(o.id, o.threadId || null)}>판정 카드에서 판정</button>}
+              {split.body && <button type="button" className="btn text sm" onClick={() => copyText(split.body).then((ok) => onToast(ok ? t('ai.task.copied') : t('ai.task.copyFailed')))}>{t('ai.task.copy')}</button>}
+              {e.dest === 'decision' && e.status === 'pending' && <button type="button" className="btn sm" onClick={() => onJump(o.id, o.threadId || null)}>{t('ai.task.judge')}</button>}
               {/* 이미 넘긴 항목은 위 칩만 보이고 다시 넘기지 않아요(메인도 carried 면 거절) */}
-              {!e.carried && <BusyButton className="btn sm primary" busy={busy} busyText="넘기는 중" onClick={() => carry()}>{HANDOFF_TEXT.carryButton}</BusyButton>}
+              {!e.carried && <BusyButton className="btn sm primary" busy={busy} busyText={t('ai.task.carrying')} onClick={() => carry()}>{HANDOFF_TEXT.carryButton}</BusyButton>}
             </div>
           )}
         </>
       ) : null}
       {e.status === 'sent' && e.sent?.messageId && (
         <div className="ai-task-sent">
-          {e.sent.messageId !== e.sent.activityId && <button type="button" className="link-btn" onClick={() => onJump(e.sent.messageId, e.sent.threadId || null)}>{e.dest === 'decision' ? '판정 보기' : '보낸 메시지 보기'}<Icon.Right size={12} /></button>}
-          {e.sent.activityId && <button type="button" className="link-btn" onClick={() => onJump(e.sent.activityId, null)}>올린 {activityName(e.sent.activityKind)} 보기<Icon.Right size={12} /></button>}
+          {e.sent.messageId !== e.sent.activityId && <button type="button" className="link-btn" onClick={() => onJump(e.sent.messageId, e.sent.threadId || null)}>{e.dest === 'decision' ? t('ai.task.viewJudge') : t('ai.task.viewSent')}<Icon.Right size={12} /></button>}
+          {e.sent.activityId && <button type="button" className="link-btn" onClick={() => onJump(e.sent.activityId, null)}>{t('ai.task.viewPosted', { name: activityName(e.sent.activityKind) })}<Icon.Right size={12} /></button>}
         </div>
       )}
       {viewing && <FilePreview file={{ ...viewing, id: viewing.ref }} source={source} onClose={() => setViewing(null)} onToast={onToast} />}
