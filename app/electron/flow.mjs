@@ -162,19 +162,12 @@ export function advanceCheck({ snap, meId, now = Date.now(), waitMs = ADVANCE_WA
 }
 
 /** 단계를 넘길지 묻는 확인 창의 질문. */
-export function advanceQuestion(roomTitle, toLabel, { empty = false, unanswered = false, judged = false, fromLabel = '', reviewer = '', reviewers = 0 } = {}) {
-  const room = oneLineName(roomTitle, 24);
-  const to = oneLineName(toLabel, 20);
-  // 기다려도 응답한 사람이 없어 구성원 모두에게 열린 단계
-  if (unanswered) return `‘${room}’ 채널의 ‘${oneLineName(fromLabel, 20)}’ ${judged ? '단계에 응답한 사람이 없는데' : '담당자가 응답이 없는데'} ‘${to}’ 단계로 넘길까요?`;
-  // 제안을 확인하는 중인 사람을 여는 시간까지 기다렸지만 아직 확인하지 않음
-  if (reviewer) return `‘${room}’ 채널에서 ${oneLineName(reviewer, 12)} 님${reviewers > 1 ? ` 외 ${reviewers - 1}명` : ''}이 제안을 확인하는 중인데 ‘${to}’ 단계로 넘길까요?`;
-  // 아무도 할 일이 없던 단계: 사람의 확인이 곧 그 단계의 확정입니다.
-  return empty ? `‘${room}’ 채널을 할 일 없이 ‘${to}’ 단계로 넘길까요?` : `‘${room}’ 채널을 ‘${to}’ 단계로 넘길까요?`;
+export function advanceQuestion(roomTitle, toLabel, { empty = false, unanswered = false, judged = false, fromLabel = '', reviewer = '', reviewers = 0 } = {}, tr = koT) {
+  return tr('notes.local.flowRun.advanceAsk', { room: oneLineName(roomTitle, 24), to: oneLineName(toLabel, 20), from: oneLineName(fromLabel, 20), reviewer: oneLineName(reviewer, 12), reviewers, empty: !!empty, unanswered: !!unanswered, judged: !!judged });
 }
 
 /** 내 AI가 이 방의 작업 흐름에 참여할지 묻는 확인 창의 질문 한 줄. */
-export const joinQuestion = (roomTitle) => `‘${oneLineName(roomTitle, 24)}’ 채널의 작업 흐름에 내 봇도 참여할까요?`;
+export const joinQuestion = (roomTitle, tr = koT) => tr('notes.local.flowRun.joinAsk', { room: oneLineName(roomTitle, 24) });
 
 /** 방 구성원 줄에 알리는 내 AI의 흐름 상태. */
 export function flowOf({ active = null, results = [], plans = [], given = [], incoming = [], confirming = null }) {
@@ -618,12 +611,8 @@ export const doneBody = (title, share, hasHandoff = false) => doneNote(title, sh
 export const handoffPointer = () => koT('notes.flow.handoffPointer');
 
 /** 제안 기록의 한 줄 요약("내 AI" 창에 보이는 글). */
-export function planText(stageLabel, items, questions, held = []) {
-  if (!items.length && !questions.length) {
-    return held.length ? `‘${oneLineName(stageLabel, 40)}’ 단계에서 보류한 일이 ${held.length}개 있어요.` : '지금 제안할 할 일이나 질문이 없어요.';
-  }
-  const parts = [items.length ? `할 일 ${items.length}개` : '', questions.length ? `질문 ${questions.length}개` : ''].filter(Boolean).join('와 ');
-  return `‘${oneLineName(stageLabel, 40)}’ 단계에서 ${parts}를 제안했어요.\n${items.map((i) => `- ${i.title}`).join('\n')}`.trim();
+export function planText(stageLabel, items, questions, held = [], tr = koT) {
+  return tr('notes.local.flowRun.planSummary', { stage: oneLineName(stageLabel, 40), items: items.length, questions: questions.length, held: held.length, lines: items.map((i) => `- ${i.title}`).join('\n') });
 }
 
 // ---------- 프롬프트

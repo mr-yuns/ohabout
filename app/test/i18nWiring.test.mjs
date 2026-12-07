@@ -271,3 +271,36 @@ test('3.3d 11 remote log keeps wsSwitch on session lines', async () => {
   assert.equal(slimEntry({ id: 's3', type: 'me', text: 'x', wsSwitch: { to: 'claude', count: 1 } }).wsSwitch, undefined);
   assert.deepEqual(slimEntry({ ...line, wsSwitch: { to: 'codex', count: -2 } }).wsSwitch, { to: 'codex', name: 'Codex', count: 0 });
 });
+
+// 3.3d 12: 단계 이름이 든 확인 창·알림은 보는 사람 언어로, 기록(text)은 한국어 그대로(단계 이름은 저장된 이름)
+test('3.3d 12 stage labels render in the viewer language, ko text keeps the Korean stage name', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const { advanceQuestion, joinQuestion, planText } = await import('../electron/flow.mjs');
+  const { stageLabel } = await import('../electron/stageRoles.mjs');
+  const en = createI18n('en').t;
+  const label = (name) => stageLabel({ label: name }, en);
+  // ko: 한국어 그대로(기본 인자 koT)
+  assert.equal(advanceQuestion('주문 취소 개선', '기획 확정'), '‘주문 취소 개선’ 채널을 ‘기획 확정’ 단계로 넘길까요?');
+  assert.equal(planText('기획(기술검토 포함)', [{ title: '표 만들기' }], [{}]), '‘기획(기술검토 포함)’ 단계에서 할 일 1개와 질문 1개를 제안했어요.\n- 표 만들기');
+  assert.equal(planText('디자인 결정', [], [], [1, 2]), '‘디자인 결정’ 단계에서 보류한 일이 2개 있어요.');
+  assert.equal(planText('디자인 결정', [], []), '지금 제안할 할 일이나 질문이 없어요.');
+  assert.equal(joinQuestion('개발'), '‘개발’ 채널의 작업 흐름에 내 봇도 참여할까요?');
+  // en: 기본 단계 이름은 영어 이름으로, 직접 쓴 이름은 그대로, 한글 없음
+  const asks = [
+    advanceQuestion('Orders', label('디자인 결정'), {}, en),
+    advanceQuestion('Orders', label('디자인 결정'), { empty: true }, en),
+    advanceQuestion('Orders', label('검증·확정'), { unanswered: true, judged: true, fromLabel: label('구현') }, en),
+    advanceQuestion('Orders', label('검증·확정'), { unanswered: true, fromLabel: label('구현') }, en),
+    advanceQuestion('Orders', label('검증·확정'), { reviewer: 'Sam', reviewers: 3 }, en),
+    joinQuestion('Orders', en),
+    planText(label('기획(기술검토 포함)'), [{ title: 'Write spec' }], [{}, {}], [], en),
+    planText(label('구현'), [], [], [1], en),
+    planText(label('구현'), [], [], [], en),
+  ];
+  for (const a of asks) assert.doesNotMatch(a, /[가-힣]/, a);
+  assert.match(asks[0], /"Orders" channel to the ".+" stage\?$/);
+  assert.equal(asks[0], `Move the "Orders" channel to the "${en('stages.stage.designDecision')}" stage?`);
+  assert.match(asks[4], /^Sam and 2 others are reviewing/);
+  assert.match(asks[6], /^Suggested 1 to-do and 2 questions for the "/);
+  assert.equal(advanceQuestion('Orders', label('내가 쓴 단계'), {}, en), 'Move the "Orders" channel to the "내가 쓴 단계" stage?');
+});

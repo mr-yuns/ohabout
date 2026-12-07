@@ -35,7 +35,7 @@ import { linkList } from './roomLink.mjs';
 import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
 import { uncertainPost } from './postReceipt.mjs';
-import { ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageResponders, taskCreator } from './stageRoles.mjs';
+import { ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
 import { t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
 
 const GONE = new Set(['no_task', 'not_task_owner', 'no_room', 'not_member', 'private_room']);
@@ -792,7 +792,7 @@ export class FlowRunner {
     this.joinOpen.add(roomId);
     this.withdraw(roomId, '', { again: true }); // 두 물음이 겹쳐 뜨지 않게: 떠 있던 넘기기 물음은 참여 물음에 답한 뒤에 다시 묻습니다.
     const stillMember = o.roomGuard(roomId);
-    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: joinQuestion(snap.room.title) }));
+    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: joinQuestion(snap.room.title, t) }));
     asked.catch(() => null).then((answer) => this.track((async () => {
       if (!stillMember()) return;
       this.joinOpen.delete(roomId);
@@ -832,7 +832,7 @@ export class FlowRunner {
     const ask = { key, abort: new AbortController(), withdrawn: false };
     this.open.set(roomId, ask);
     // 창이 떠 있는 동안은 "도는 일"로 세지 않습니다(사람의 답을 기다리는 것). 답이 온 뒤의 처리만 셉니다.
-    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: advanceQuestion(snap.room.title, a.toLabel, { empty: a.empty, unanswered: a.unanswered, judged: a.judged, fromLabel: a.fromLabel, reviewer: a.reviewer, reviewers: a.reviewers }), signal: ask.abort.signal }));
+    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: advanceQuestion(snap.room.title, stageNameOf({ label: a.toLabel }, t), { empty: a.empty, unanswered: a.unanswered, judged: a.judged, fromLabel: stageNameOf({ label: a.fromLabel }, t), reviewer: a.reviewer, reviewers: a.reviewers }, t), signal: ask.abort.signal }));
     asked.catch(() => null).then((answer) => this.track((async () => {
       if (this.open.get(roomId) === ask) this.open.delete(roomId);
       if (!stillMember() || ask.withdrawn) return;
@@ -959,7 +959,7 @@ export class FlowRunner {
     const tries = (l.tries?.[key] || 0) + 1;
     if (e?.flowWhy !== 'user' && e?.code !== 'unread_basis' && tries < PLAN_TRIES_MAX) return void this.setLocal(roomId, { tries: lastOf({ ...without(l.tries, key), [key]: tries }), planned: without(l.planned, key) });
     this.setLocal(roomId, { tries: lastOf({ ...without(l.tries, key), [key]: tries }), failed: { key, stageId: stage.id } });
-    if (e?.flowWhy !== 'user') this.o.emit('notice', roomId, t('notes.local.flowRun.planFailed', { stage: oneLineName(stage.label, 40) }));
+    if (e?.flowWhy !== 'user') this.o.emit('notice', roomId, t('notes.local.flowRun.planFailed', { stage: oneLineName(stageNameOf(stage, t), 40) }));
   }
 
   finished(roomId, stillMember) {

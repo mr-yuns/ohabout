@@ -236,6 +236,20 @@ export default {
       planLimit: (p) => `1시간 한도(${p.limit}개)를 넘어 할 일 제안을 멈췄어요.`,
       workLimit: (p) => `1시간 한도(${p.limit}개)를 넘어 할 일을 멈췄어요. [시작]을 누르면 다시 해요.`,
       planFailed: (p) => `‘${p.stage}’ 단계의 할 일을 판단하지 못했어요. ‘다시’를 눌러 주세요.`,
+      // 단계 넘기기·참여 확인 창과 제안 기록 한 줄(작업 흐름). 단계 이름은 보는 사람 언어의 이름을 부르는 쪽이 넣어요(기록 글은 날것 한국어 이름).
+      advanceAsk: (p) => (p.unanswered
+        ? `‘${p.room}’ 채널의 ‘${p.from}’ ${p.judged ? '단계에 응답한 사람이 없는데' : '담당자가 응답이 없는데'} ‘${p.to}’ 단계로 넘길까요?`
+        : p.reviewer
+          ? `‘${p.room}’ 채널에서 ${p.reviewer} 님${Number(p.reviewers) > 1 ? ` 외 ${Number(p.reviewers) - 1}명` : ''}이 제안을 확인하는 중인데 ‘${p.to}’ 단계로 넘길까요?`
+          : p.empty ? `‘${p.room}’ 채널을 할 일 없이 ‘${p.to}’ 단계로 넘길까요?` : `‘${p.room}’ 채널을 ‘${p.to}’ 단계로 넘길까요?`),
+      joinAsk: (p) => `‘${p.room}’ 채널의 작업 흐름에 내 봇도 참여할까요?`,
+      planSummary: (p) => {
+        const items = Number(p.items) || 0;
+        const questions = Number(p.questions) || 0;
+        if (!items && !questions) return Number(p.held) > 0 ? `‘${p.stage}’ 단계에서 보류한 일이 ${Number(p.held)}개 있어요.` : '지금 제안할 할 일이나 질문이 없어요.';
+        const parts = [items ? `할 일 ${items}개` : '', questions ? `질문 ${questions}개` : ''].filter(Boolean).join('와 ');
+        return `‘${p.stage}’ 단계에서 ${parts}를 제안했어요.\n${p.lines || ''}`.trim();
+      },
       researchStopped: '자료 조사를 중단했어요.',
       briefFormat: '기준 문서의 답 형식이 달라 할 일을 제안하지 않았어요. ‘다시’를 눌러 주세요.',
       retryStopped: (p) => `「${p.title}」 할 일이 다른 사람에 의해 바뀌어 자동 재시도를 멈췄어요.`,

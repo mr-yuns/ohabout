@@ -223,6 +223,19 @@ export default {
       planLimit: (p) => `Went over the hourly limit (${p.limit}), so to-do suggestions stopped.`,
       workLimit: (p) => `Went over the hourly limit (${p.limit}), so to-dos stopped. Press [Start] to do them again.`,
       planFailed: (p) => `Couldn't decide the to-dos for the "${p.stage}" stage. Press "Again".`,
+      advanceAsk: (p) => (p.unanswered
+        ? `${p.judged ? `No one has responded in the "${p.from}" stage of the "${p.room}" channel.` : `The person in charge of the "${p.from}" stage of the "${p.room}" channel hasn't responded.`} Move it to the "${p.to}" stage?`
+        : p.reviewer
+          ? `${p.reviewer}${Number(p.reviewers) > 1 ? ` and ${Number(p.reviewers) - 1} ${Number(p.reviewers) - 1 === 1 ? 'other is' : 'others are'}` : ' is'} reviewing the suggestions in the "${p.room}" channel. Move it to the "${p.to}" stage?`
+          : p.empty ? `Move the "${p.room}" channel to the "${p.to}" stage with no to-dos?` : `Move the "${p.room}" channel to the "${p.to}" stage?`),
+      joinAsk: (p) => `Should your bot join the flow in the "${p.room}" channel too?`,
+      planSummary: (p, h) => {
+        const items = Number(p.items) || 0;
+        const questions = Number(p.questions) || 0;
+        if (!items && !questions) return Number(p.held) > 0 ? `${h.plural(Number(p.held), { one: '# to-do is', other: '# to-dos are' })} on hold in the "${p.stage}" stage.` : 'No to-dos or questions to suggest right now.';
+        const parts = [items ? h.plural(items, { one: '# to-do', other: '# to-dos' }) : '', questions ? h.plural(questions, { one: '# question', other: '# questions' }) : ''].filter(Boolean).join(' and ');
+        return `Suggested ${parts} for the "${p.stage}" stage.\n${p.lines || ''}`.trim();
+      },
       researchStopped: 'Stopped researching the materials.',
       briefFormat: 'The base document answer was in a different format, so no to-dos were suggested. Press "Again".',
       retryStopped: (p) => `Someone else changed the to-do "${p.title}", so automatic retries stopped.`,
