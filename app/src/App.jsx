@@ -40,7 +40,7 @@ import { useChatDesk } from './lib/useChatDesk.js';
 import { chatDeskStorageKey } from './lib/chatDeskStorage.js';
 import { guideSettingsTab } from '../core/appGuide.mjs';
 import { hasOrg } from './lib/org.js';
-import { applyCard, screenTarget, undoCard } from './lib/askCards.js';
+import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
 import { svcDeskStorageKey } from './lib/svcDesk.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
@@ -3190,7 +3190,7 @@ export default function App() {
   // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
   function openAsk(question, box, status) {
     setOverlay(null);
-    setAsk({ key: Date.now(), question, box, status, context: { roomId: snap?.room?.id ?? null, threadId: thread?.rootId ?? null } }); // 묻기를 연 순간 보던 채널·스레드
+    setAsk({ key: Date.now(), question, box, status, context: askContextOf(snap?.room?.id, thread?.rootId) }); // 묻기를 연 순간 보던 채널·스레드
   }
   function shareAsk(roomId, turn) {
     const name = ask?.status?.agent?.name || '에이전트';

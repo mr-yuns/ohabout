@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { applyCard, undoCard, screenTarget } from '../src/lib/askCards.js';
+import { applyCard, undoCard, screenTarget, askContextOf } from '../src/lib/askCards.js';
 import { SCREENS } from '../core/appActions.mjs';
 
 const prefsCtx = (start = {}) => {
@@ -33,6 +33,14 @@ test('App: 메뉴 명령과 카드 [열기]가 같은 runMenu 를 쓰고, 묻기
   const a = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(a, /window\.room\.onMenu\(\(cmd\) => runMenuRef\.current\?\.\(cmd\)\)/);
   assert.match(a, /screenTarget\(card, \{ user, hasOrg: hasOrg\(org\) \}\)/);
-  assert.match(a, /context: \{ roomId: snap\?\.room\?\.id \?\? null, threadId: thread\?\.rootId \?\? null \}/);
+  assert.match(a, /context: askContextOf\(snap\?\.room\?\.id, thread\?\.rootId\)/);
   assert.match(a, /savePrefs\(\{ askAiNoticed: ask\.status\.noticeKey \}\)/);
+});
+
+test('보던 채널: 홈처럼 채널이 없으면 null 이라 묻기가 막히지 않아요', () => {
+  assert.equal(askContextOf(null, null), null);
+  assert.equal(askContextOf(undefined, 5), null, '채널 없이 스레드만 있을 수는 없어요');
+  assert.deepEqual(askContextOf(12, null), { roomId: 12, threadId: null });
+  assert.deepEqual(askContextOf(12, 34), { roomId: 12, threadId: 34 });
+  assert.match(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /context: askContextOf\(snap\?\.room\?\.id, thread\?\.rootId\)/);
 });

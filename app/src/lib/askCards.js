@@ -25,3 +25,9 @@ export function screenTarget(card, { user, hasOrg = false } = {}) {
   if (s.tab) return { settings: settingsTabFor(s.tab, { user, hasOrg }) };
   return s.menu ? { menu: s.menu } : null;
 }
+
+/** 묻기를 연 순간 보던 채널·스레드. 홈처럼 채널이 없으면 null(맥 쪽 검사는 번호가 있을 때만 해요). */
+export function askContextOf(roomId, threadId) {
+  if (roomId === null || roomId === undefined) return null;
+  return { roomId, threadId: threadId ?? null };
+}
