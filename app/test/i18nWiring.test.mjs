@@ -372,3 +372,27 @@ test('3.3d 10 keyed friendly errors: Korean message, key/params render without H
   assert.match(cases[3].message, /바꿀 수 없어요\.$/);
   assert.match(en(ipcErrorKey(cases[3]).key, ipcErrorKey(cases[3]).params), /^.+ You can't change it right now\.$/);
 });
+
+// 3.3d 4 (fix round 1): 영어 화면은 까닭 문장 뒤에 이어 붙는 문장이 대문자로 시작하고 한글이 없어요(문장이 깨지지 않게)
+test('3.3d 4 en reasons glue into whole sentences', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const en = createI18n('en').t;
+  const ko = createI18n('ko').t;
+  for (const code of ['left', 'badPlatform', 'noFolder', 'folderGone', 'cantRun']) {
+    const reason = en(`main.notReady.${code}`, { code, name: 'Claude', room: 'channel' });
+    const outs = [
+      en('workspace.panel.notReady', { reason }),
+      en('flow.notReady.withReason', { reason, tail: en('flow.notReady.tail') }),
+      en('chat.room.notReadyWs', { reason }),
+      en('chat.room.notReadyBot', { reason }),
+      en('core.switch.notReady', { code, name: 'Claude', room: 'channel' }),
+    ];
+    for (const o of outs) {
+      assert.doesNotMatch(o, /[가-힣]/, o);
+      assert.doesNotMatch(o, /[.?!] [a-z]/, `문장이 소문자로 이어짐: ${o}`);
+    }
+    assert.ok(outs[1].startsWith(reason), outs[1]);
+  }
+  // ko 는 그대로
+  assert.equal(ko('workspace.panel.notReady', { reason: '내 봇이 쉬어서' }), '내 봇이 쉬어서 지금은 작업 공간에서 일할 수 없어요.');
+});
