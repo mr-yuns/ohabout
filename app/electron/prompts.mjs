@@ -23,6 +23,8 @@ export function escapeData(text) {
 
 // 이름·제목처럼 한 줄이어야 하는 값(oneLineName)은 core/content.mjs 에 하나만 둬요(할 일 글쓴이 비교가 보내는 쪽과 같은 함수를 쓰게, 3a-2 4차).
 import { oneLineName } from '../core/content.mjs';
+import { createI18n } from '../core/i18n/index.mjs';
+const koT = createI18n('ko').t; // 이 글은 AI 에게 가는 프롬프트라 지금 언어와 상관없이 한국어로 둡니다(AI 답 언어는 3.4)
 import { svcNameOf } from '../core/botName.mjs';
 export { oneLineName };
 
@@ -492,7 +494,7 @@ export function quotesNote(raw, from = 'me', originals = null) {
     const check = from === 'asker' ? quoteCheck(q, original) : null;
     const metadata = check && check.state !== 'unknown' ? quoteOf(original) : q;
     const stamp = stampOf(metadata.at);
-    const who = oneLineName(quoteWho(metadata), 100);
+    const who = oneLineName(quoteWho(metadata, koT), 100);
     const mark = check ? ` · [${CHECKED[check.state]}${check.state === 'diff' ? `, 원래 글쓴이: ${who}, 원래 시각: ${stamp}` : check.state === 'unknown' ? ', 인용된 글쓴이·시각을 신뢰하지 않음' : ''}]` : '';
     if (check?.state === 'diff' && metadata.text !== q.text) {
       const excerpt = metadata.text.slice(0, currentChars);

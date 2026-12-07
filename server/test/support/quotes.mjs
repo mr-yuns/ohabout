@@ -10,6 +10,8 @@
 //   text     본문(AI 답이면 맨 앞에 「제목」 한 줄)
 // 사람에게 하는 질문에서는 질문 글의 잠긴 덩어리 안(quotes)에 들어갑니다. 서버는 내용을 모릅니다(docs/e2ee-design.md).
 
+import { t as tNow } from '../../src/i18n/index.mjs';
+
 export const QUOTE_MAX = 50; // 한 번에 고를 수 있는 글 수
 export const QUOTE_CHARS = 12000; // 고른 글 본문의 글자 수 합 상한
 export const QUOTE_KINDS = ['chat', 'question', 'ai_draft', 'ai_note'];
@@ -102,8 +104,11 @@ export function stampOf(iso) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** 글쓴이 표시: "가온 님", "가온님의 봇", 서비스 봇 글이면 봇 이름("CI 지킴이")*/
-export const quoteWho = (q) => (q.ai && q.svcName ? q.svcName : `${q.author || '구성원'}${q.ai ? '님의 봇' : ' 님'}`);
+/**
+ * 글쓴이 표시: "가온 님", "가온님의 봇", 서비스 봇 글이면 봇 이름("CI 지킴이"). 글은 지금 언어로 만들어요.
+ * 질문·AI 요청처럼 이 기기 밖으로 나가는 글은 한국어로 고정해 부르세요: quoteWho(q, createI18n('ko').t)
+ */
+export const quoteWho = (q, t = tNow) => (q.ai && q.svcName ? q.svcName : t(q.ai ? 'desktop.quote.bot' : 'desktop.quote.person', { name: q.author || t('desktop.quote.member') }));
 
 /** 복사용 글: 글마다 "글쓴이 · 시각" 줄 다음에 본문. */
 export function quotesText(quotes) {

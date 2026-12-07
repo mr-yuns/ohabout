@@ -41,6 +41,8 @@ import { fence, oneLineName } from '../prompts.mjs';
 import { josa } from '../../core/roomTerms.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { quoteWho } from '../../core/quotes.mjs';
+import { createI18n } from '../../core/i18n/index.mjs';
+const koT = createI18n('ko').t; // 봇 프롬프트에 들어가는 글이라 지금 언어와 상관없이 한국어로 둡니다
 import {
   LOCAL_SOURCES, MORE_MAX, capPermission, cleanSettings, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawText, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
@@ -618,7 +620,7 @@ export class SvcRunner extends EventEmitter {
         }
       }
       for (const q of (Array.isArray(message.meta?.quotes) ? message.meta.quotes : []).slice(0, 10)) {
-        if (q?.text) sections.push(messageSection('부른 메시지에 붙인 인용:', { author: quoteWho(q), text: q.text, own: q.authorId === me.userId && !q.ai }));
+        if (q?.text) sections.push(messageSection('부른 메시지에 붙인 인용:', { author: quoteWho(q, koT), text: q.text, own: q.authorId === me.userId && !q.ai }));
       }
       return {
         trigger: `‘${oneLineName(job.roomTitle || '채널', 80)}’에서 ${asker}님이 봇을 불렀어요(${own ? '봇 주인' : '다른 구성원'}).`,
