@@ -39,7 +39,7 @@ test('조정부 문장 다듬기 계약은 요약 모드·비기록 큐·실패 
   assert.match(orchestratorSource, /async rewrite\(roomId, text, style\)/);
   assert.match(orchestratorSource, /runAi\(roomId, prompt, \{ mode: 'summary', signal \}\)/);
   // 다듬기는 설정 스위치 없이 늘 쓸 수 있음(로그인만 확인)
-  assert.match(readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8'), /handle\('ai:rewrite', \(roomId, text, style\) => \{\n  if \(!orchestrator\.me\) throw new Error\(t\('main\.app\.signUse'\)\);/);
+  assert.match(readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8'), /handle\('ai:rewrite', \(roomId, text, style\) => \{\n  if \(!orchestrator\.me\) throw localError\(t\('main\.app\.signUse'\)\);/);
   assert.match(orchestratorSource, /\{ private: true, propagate: true, silent: true \}/);
   assert.match(orchestratorSource, /if \(propagate\) throw e;/);
 });
