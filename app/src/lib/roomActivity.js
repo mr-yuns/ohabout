@@ -1,5 +1,5 @@
 import { pollIsClosed } from '../../core/poll.mjs';
-import { gameName } from '../../core/games/index.mjs';
+import { gameName } from './gameNames.js';
 import { t } from '../../core/i18n/index.mjs';
 
 export function activityShelfItems(messages, now = Date.now()) {

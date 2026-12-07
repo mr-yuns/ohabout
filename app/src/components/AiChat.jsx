@@ -12,7 +12,7 @@ import { useShownWhile } from '../lib/loadPhase.js';
 import { MiniSeg } from './MiniSeg.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
 import { roomKind, roomWord, shareLabel } from '../../core/roomTerms.mjs';
-import { gameName } from '../../core/games/index.mjs';
+import { gameName } from '../lib/gameNames.js';
 import { sessionHistoryFiles, logFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
 import { AgentFiles } from './AgentFiles.jsx';

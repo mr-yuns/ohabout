@@ -7,7 +7,7 @@ import { turnStageRow } from '../lib/flow.js';
 import { DueChip } from '../components/Message.jsx';
 import { lockedText } from '../lib/locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
-import { gameName } from '../../core/games/index.mjs';
+import { gameName } from '../lib/gameNames.js';
 import { senderSubject } from '../../core/botName.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';

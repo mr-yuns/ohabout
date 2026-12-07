@@ -11,7 +11,7 @@ import { secureRandom } from '../lib/ladder.js';
 import { PollCard, PollDialog } from './Poll.jsx';
 import { LadderCard, LadderDialog } from './Ladder.jsx';
 import { GameCard, GameIcon, GameSetupDialog } from './Game.jsx';
-import { gameName } from '../../core/games/index.mjs';
+import { gameName } from '../lib/gameNames.js';
 import { setupFromDraft } from '../lib/games.js';
 import { useT } from '../lib/i18n.jsx';
 import './activity.css';
