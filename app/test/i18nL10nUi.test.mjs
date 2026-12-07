@@ -1,0 +1,77 @@
+// 번역 칸(l10n)이 있는 글을 Mac 화면에서 보는 사람 언어로: 말풍선(Message.jsx)·목록 미리보기(roomItems·homeBoard)·공지 줄(notice.js).
+// 보낸 기기는 한국어 text 를 함께 잠가요. en 으로 보면 영어 문장(한글 없음), ko 로 보면 보낸 글 그대로, 모르는 키면 text.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+
+const HANGUL = /[가-힣]/;
+const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-i18n-l10n-'));
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+const src = (p) => new URL(`../src/${p}`, import.meta.url).pathname;
+const entry = path.join(dir, 'entry.jsx');
+fs.writeFileSync(entry, [
+  `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
+  `export { default as Message } from ${JSON.stringify(src('components/Message.jsx'))};`,
+  `export { lastPreview } from ${JSON.stringify(src('lib/roomItems.js'))};`,
+  `export { roomPreview } from ${JSON.stringify(src('lib/homeBoard.js'))};`,
+  `export { noticeLine } from ${JSON.stringify(src('lib/notice.js'))};`,
+  `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
+].join('\n'));
+const out = path.join(dir, 'bundle.mjs');
+await build({ entryPoints: [entry], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' } });
+globalThis.window = globalThis.window || { room: {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+const m = await import(pathToFileURL(out).href);
+const React = (await import('react')).default;
+const { renderToStaticMarkup } = await import('react-dom/server');
+const draw = (locale, props) => {
+  m.setLocale(locale);
+  try { return renderToStaticMarkup(React.createElement(m.I18nProvider, { locale }, React.createElement(m.Message, props))); } finally { m.setLocale('ko'); }
+};
+const inLocale = (locale, fn) => { m.setLocale(locale); try { return fn(); } finally { m.setLocale('ko'); } };
+
+const KO_TEXT = 'Dana 님이 ‘Deploy’ 분담을 요청했어요.';
+const EN_TEXT = 'Dana sent a split request for “Deploy”.';
+const l10n = { key: 'flow.assignedLine', params: { from: 'Dana', title: 'Deploy' } };
+const note = { id: 5, roomId: 7, kind: 'ai_note', authorId: 2, authorName: 'Dana', authorIsAi: true, body: KO_TEXT, l10n, meta: {}, createdAt: new Date().toISOString() };
+const ctx = { user: { id: 1, name: 'Mina' }, members: [{ userId: 1, name: 'Mina' }, { userId: 2, name: 'Dana' }], names: ['Mina', 'Dana'], room: { id: 7, title: 'general', dm: false }, onToast() {} };
+
+test('Mac 말풍선: 한국어로 보낸 번역 칸 글이 en 에서는 영어, ko 에서는 보낸 글, 모르는 키는 text', () => {
+  const en = draw('en', { m: note, ctx });
+  assert.ok(en.includes(EN_TEXT), en.slice(0, 400));
+  assert.ok(!en.includes('분담'));
+  const ko = draw('ko', { m: note, ctx });
+  assert.ok(ko.includes(KO_TEXT));
+  const unknown = draw('en', { m: { ...note, l10n: { key: 'flow.fromNewerApp', params: {} } }, ctx });
+  assert.ok(unknown.includes(KO_TEXT));
+  // 말풍선 본문은 Markdown 을 그대로 지나요(params 는 사용자 자료라 같은 방식으로 이스케이프)
+  const tricky = draw('en', { m: { ...note, l10n: { key: 'flow.assignedLine', params: { from: '<b>x</b>', title: 'T' } } }, ctx });
+  assert.ok(tricky.includes('&lt;b&gt;x&lt;/b&gt;'));
+  assert.ok(!tricky.includes('<b>x</b>'));
+});
+
+test('목록 미리보기(roomItems·homeBoard)와 공지 줄: en 은 영어, ko 는 지금과 같은 글', () => {
+  const last = { ...note, body: KO_TEXT };
+  const en = inLocale('en', () => [m.lastPreview(last), m.roomPreview({ last, dm: null }), m.noticeLine({ body: KO_TEXT, full: KO_TEXT, l10n })]);
+  assert.ok(en[0].endsWith(`: ${EN_TEXT}`), en[0]);
+  assert.ok(en[1].endsWith(`: ${EN_TEXT}`), en[1]);
+  assert.equal(en[2], EN_TEXT);
+  for (const s of en) assert.ok(!s.includes('분담'), s);
+  assert.ok(m.lastPreview(last).endsWith(`: ${KO_TEXT}`));
+  assert.ok(m.roomPreview({ last, dm: null }).endsWith(`: ${KO_TEXT}`));
+  assert.equal(m.noticeLine({ body: KO_TEXT, full: KO_TEXT, l10n }), KO_TEXT);
+  // 모르는 키는 text
+  assert.ok(inLocale('en', () => m.lastPreview({ ...last, l10n: { key: 'flow.fromNewerApp' } })).endsWith(`: ${KO_TEXT}`));
+});
+
+test('게임 글 목록 미리보기: en 은 한글 없이, ko 는 저장된 한 줄 그대로', () => {
+  const last = { id: 9, kind: 'chat', authorId: 2, authorName: 'Dana', body: '🎲 주사위: lunch', meta: { game: { type: 'dice', title: 'lunch' } }, createdAt: new Date().toISOString() };
+  const en = inLocale('en', () => [m.lastPreview(last), m.roomPreview({ last, dm: {} })]);
+  assert.equal(en[0], 'Dana: 🎲 Dice: lunch');
+  assert.equal(en[1], '🎲 Dice: lunch');
+  for (const s of en) assert.doesNotMatch(s, HANGUL);
+  assert.equal(m.lastPreview(last), 'Dana: 🎲 주사위: lunch');
+  assert.equal(m.roomPreview({ last, dm: {} }), '🎲 주사위: lunch');
+});

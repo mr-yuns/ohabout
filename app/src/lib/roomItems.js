@@ -10,6 +10,7 @@ import { systemLine } from '../../core/systemText.mjs';
 import { isGone } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
+import { messageText, LAST_PREVIEW_MAX } from '../../core/l10n.mjs';
 
 const PLAIN = ['chat', 'ai_note'];
 export const replyTargetId = (m) => Number.isSafeInteger(m?.meta?.aiMentionReplyTo)
@@ -111,11 +112,14 @@ export function buildReplyItems(root, replies) {
 /** 답장 인용·질문에 대한 답의 인용 대상: 이 Mac 에 없는 글이면 인용을 생략합니다(undefined). */
 export const quotable = (target) => (target && !isGone(target) ? target : undefined);
 
-/** 방 목록의 마지막 글 미리보기에 쓸 글(Markdown 기호는 걷어 냄). 이 Mac 에 없는 글이면 비워 둡니다(빈 글자). 마지막 글이 아예 없으면 null. */
+/**
+ * 방 목록의 마지막 글 미리보기에 쓸 글(Markdown 기호는 걷어 냄). 이 Mac 에 없는 글이면 비워 둡니다(빈 글자). 마지막 글이 아예 없으면 null.
+ * 본문은 보는 사람 언어로(번역 칸·게임 줄, core/l10n.mjs messageText).
+ */
 export function lastPreview(last) {
   if (!last) return null;
   if (last.kind === 'system' && !isGone(last)) return systemLine(last, t, { name: last.authorName }); // 안내 줄은 채팅 안과 같은 글
-  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias })}: ${last.locked ? '' : plainPreview(last.body)}`;
+  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias })}: ${last.locked ? '' : plainPreview(messageText(last, t, LAST_PREVIEW_MAX))}`;
 }
 
 /**

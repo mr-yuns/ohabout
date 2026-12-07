@@ -21,6 +21,7 @@ import { plainPreview } from '../../electron/plainText.mjs';
 import { sentenceLines } from '../lib/lines.js';
 import { Markdown } from '../lib/markdown.jsx';
 import { noticeList, pickNotice, noticeLine, noticeWho, isNoticeFolded, loadFolded, saveFolded } from '../lib/notice.js';
+import { renderL10n } from '../../core/l10n.mjs';
 import { headerFit } from '../lib/layout.js';
 import { visibleBanners, loadDismissed, dismissBanner } from '../lib/banners.js';
 import { roomNow, scrollPlan } from '../lib/roomCache.js';
@@ -66,7 +67,7 @@ function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
         <div className="notice-panel-in">
           <div className="notice-inner">
             <div className="notice-full">
-              {locked ? <p className="notice-locked">{locked}</p> : <Markdown text={cur.full || cur.body} names={names} me={me} />}
+              {locked ? <p className="notice-locked">{locked}</p> : <Markdown text={renderL10n({ text: cur.full || cur.body, l10n: cur.l10n }, t)} names={names} me={me} />}
             </div>
             {others.length > 0 && (
               <ul className="notice-others" aria-label={t('chat.room.otherNotices')}>

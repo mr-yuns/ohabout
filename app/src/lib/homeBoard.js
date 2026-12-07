@@ -10,6 +10,7 @@ import { countsUnread } from '../../electron/notifyRules.mjs';
 import { isGone, lockedText } from './locked.js';
 import { whenText, handFormatted, intlLocale } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
+import { messageText, LAST_PREVIEW_MAX } from '../../core/l10n.mjs';
 
 /** 첫 로그인 안내: 연결 확인(window.room.checkAi 결과)이 끝났고 연결한 에이전트가 하나도 없을 때만(확인 전에는 깜빡이지 않게 false) */
 export const needsAgentConnect = (check) => !!check && !Object.values(check).some((s) => s?.connected);
@@ -37,14 +38,14 @@ export function boardRecent(rooms = [], kind = 'channel', max = BOARD_MAX) {
   return joinedRooms(rooms).filter((r) => (kind === 'dm' ? !!r.dm : !r.dm)).sort(newestFirst).slice(0, Math.max(0, max));
 }
 
-/** 줄의 마지막 글 한 줄(폰 대화 목록 줄과 같은 정리): 채널은 "글쓴이: 내용", 다이렉트 메시지는 내용만 */
+/** 줄의 마지막 글 한 줄(폰 대화 목록 줄과 같은 정리): 채널은 "글쓴이: 내용", 다이렉트 메시지는 내용만. 내용은 보는 사람 언어로(core/l10n.mjs messageText) */
 export function roomPreview(r) {
   const last = r?.last;
   if (!last || isGone(last)) return r?.description || t('room.noMessages');
   if (last.locked) return lockedText(last);
   if (last.kind === 'system') return systemLine(last, t, { name: last.authorName });
   const who = !r.dm && last.authorName ? `${last.authorBotAlias || last.authorName}: ` : '';
-  const body = plainPreview(String(last.body || '')).replace(/\s+/g, ' ').trim();
+  const body = plainPreview(messageText(last, t, LAST_PREVIEW_MAX)).replace(/\s+/g, ' ').trim();
   return `${who}${body || t('room.attachment')}`;
 }
 
