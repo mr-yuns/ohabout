@@ -19,9 +19,9 @@ const req = (tls ? https : http).get({ host: '127.0.0.1', port: Number(process.e
     let h = null;
     try { h = JSON.parse(s); } catch {}
     if (h?.healthy === true) process.exit(0);
-    console.error(`unhealthy: ${h ? (h.problems || []).join(',') || 'healthy 값 없음' : `응답 ${r.statusCode}`}`);
+    console.error(`unhealthy: ${h ? (h.problems || []).join(',') || 'healthy 값 없음' : `응답 ${r.statusCode}`}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     process.exit(1);
   });
 });
-req.on('timeout', () => { req.destroy(); console.error('unhealthy: 응답 없음'); process.exit(1); });
+req.on('timeout', () => { req.destroy(); console.error('unhealthy: 응답 없음'); process.exit(1); }); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 req.on('error', (e) => { console.error(`unhealthy: ${e.message}`); process.exit(1); });

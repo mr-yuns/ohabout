@@ -21,7 +21,7 @@ const FILE_ID = /^[A-Za-z0-9_-]{1,100}$/;
 function backupFiles(rows) {
   const out = { copied: 0, marked: 0, removed: 0, error: '' };
   mkdirSync(filesBackup, { recursive: true, mode: 0o700 });
-  if (!lstatSync(filesBackup).isDirectory()) throw new Error('첨부 백업 폴더를 확인해 주세요.');
+  if (!lstatSync(filesBackup).isDirectory()) throw new Error('첨부 백업 폴더를 확인해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   // DB 의 파일 번호·방 번호를 경로에 붙이기 전에 모양을 확인합니다(번호가 아닌 값으로 백업 폴더 밖을 읽거나 쓰지 않게).
   const files = rows.filter((f) => typeof f.id === 'string' && FILE_ID.test(f.id) && Number.isSafeInteger(f.room_id) && f.room_id > 0);
   const live = new Set(files.map((f) => `${f.room_id}/${f.id}`));
@@ -37,7 +37,7 @@ function backupFiles(rows) {
     try { const st = lstatSync(dst); if (st.isFile() && st.size === size) continue; if (!st.isFile()) rmSync(dst, { force: true }); } catch {}
     let free = Infinity;
     try { const st = statfsSync(filesBackup); free = st.bavail * st.bsize; } catch {}
-    if (free < size + minFree) { out.error = '디스크 여유가 모자라 첨부 백업을 끝내지 못했어요.'; break; }
+    if (free < size + minFree) { out.error = '디스크 여유가 모자라 첨부 백업을 끝내지 못했어요.'; break; } // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const part = `${dst}.tmp`;
     rmSync(part, { force: true });
@@ -75,7 +75,7 @@ function run() {
     if (create) {
       const size = src.prepare('PRAGMA page_count').get().page_count * src.prepare('PRAGMA page_size').get().page_size;
       const free = statfsSync(dirname(file));
-      if (free.bavail * free.bsize < size + minFree) throw new Error('디스크 여유가 모자라 백업을 만들지 않았어요.');
+      if (free.bavail * free.bsize < size + minFree) throw new Error('디스크 여유가 모자라 백업을 만들지 않았어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
       src.prepare('VACUUM INTO ?').run(tmp);
     } else if (filesDir && filesBackup) {
       rows = src.prepare('SELECT id, room_id, size FROM files WHERE size > 0').all();
@@ -95,7 +95,7 @@ function run() {
     }
     if (check !== 'ok') {
       rmSync(tmp, { force: true });
-      return { ok: false, check: 'failed', error: `백업 사본의 무결성 확인에 실패했어요: ${check.slice(0, 200)}` };
+      return { ok: false, check: 'failed', error: `백업 사본의 무결성 확인에 실패했어요: ${check.slice(0, 200)}` }; // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
     renameSync(tmp, file);
   }

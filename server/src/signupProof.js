@@ -21,7 +21,7 @@ export function signupProofKey(dbPath, { create = true } = {}) {
   } catch {
     return null;
   } finally {
-    try { unlinkSync(tmp); } catch (err) { if (err.code !== 'ENOENT') console.warn('가입 증명 임시 파일 정리가 필요합니다.'); }
+    try { unlinkSync(tmp); } catch (err) { if (err.code !== 'ENOENT') console.warn('가입 증명 임시 파일 정리가 필요합니다.'); } // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
 }
 

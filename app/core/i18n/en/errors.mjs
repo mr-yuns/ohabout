@@ -1,12 +1,15 @@
 // errors (en). Messages the server puts in API errors. Same keys as ko/errors.mjs.
 import { isDirect, roomKind } from '../../roomTerms.mjs';
 import games from './games.mjs';
+import server from './server.mjs';
 
 // "this channel" / "this direct message" / "this place" (kind unknown)
 // Game name for a game type, never the Korean name the server holds.
 const gameName = (p) => games.names[p.type] || 'This game';
 const here = (room) => (roomKind(room) ? (isDirect(room) ? 'this direct message' : 'this channel') : 'this place');
 
+// Why the server's public address can't be used (code to text)
+const urlProblem = (p) => { const v = server.urlProblem[p.problemCode]; return typeof v === 'function' ? v(p) : v || ''; };
 // cron 칸 이름(예약 오류 글에 쓰는 낱말)
 const EN_CRON_FIELD = { minute: 'minute', hour: 'hour', dom: 'day-of-month', month: 'month', dow: 'day-of-week' };
 const HOOK_WHAT = { groups: 'event groups', repo: 'repositories', project: 'projects', branches: 'branches', labels: 'labels', workflows: 'workflow names', environments: 'environments', securityKinds: 'security alert kinds', channels: 'channels', words: 'words', people: 'Slack people', jiraProjects: 'Jira project keys', statuses: 'status names', issueTypes: 'issue types', calendars: 'calendars' };
@@ -521,7 +524,7 @@ export default {
   svc_bots_off: "Service bots aren't available on this server.",
   bad_svc_mentions_2: (p, h) => `You can call up to ${h.plural(p.mentionsMax, { one: '# service bot', other: '# service bots' })} at a time.`,
   svc_bot_not_placed: "That service bot isn't in this channel or direct message.",
-  svc_bot_not_allowed: (p) => `Only ${p.owner} can call ‘${p.name}’.`,
+  svc_bot_not_allowed: (p) => `Only ${p.owner || 'the owner'} can call '${p.name}'.`,
   bad_svc_bot_2: "You can't post as this service bot.",
   bad_svc_asked_by: "The request label isn't valid.",
   bad_who_can_ask: "Please select who can call it.",
@@ -680,7 +683,7 @@ export default {
   too_many_4: "Please try sending again in a moment.",
   cross_site: "Requests sent from the web aren't accepted. Please use the ohabout app.",
   server_error: "Couldn't process the request. Please try again in a moment.",
-  public_url_unusable: "Please fix the server's public address first.",
+  public_url_unusable: (p) => `Please fix the server's public address first. ${urlProblem(p)}`.trim(),
   bad_gitlab_url: "Couldn't find the GitLab address.",
   bad_jira_url: "Couldn't find the Jira address.",
   setting_too_big: "The setting is too large.",
@@ -727,4 +730,53 @@ export default {
   hookQueryMax: 'The filter can be up to {max} characters.',
   hookPickKind: 'Turn on upcoming events or new invitations.',
   hookBadMinutes: 'Pick the reminder time from {list} minutes.',
+  bad_stages: "The progress stages list isn't valid.",
+  bad_stages_2: (p) => `You can set from ${p.min} to ${p.max} progress stages.`,
+  bad_stages_3: 'Enter a progress stage name.',
+  bad_stages_4: (p, h) => `A progress stage name can be up to ${h.plural(p.max, { one: '# character', other: '# characters' })}.`,
+  bad_stages_5: 'There is already a progress stage with that name.',
+  svc_url_blocked: "The address isn't valid.",
+  svc_url_blocked_2: 'Only https addresses can be used.',
+  svc_url_blocked_3: "Don't put a username or password in the address.",
+  svc_url_blocked_4: "Addresses that point to an internal network (private, loopback, link-local and the like) can't be used.",
+  ext_dns_failed: "Couldn't find that address.",
+  ext_too_big: 'The response is too large.',
+  ext_status: (p) => `${p.label || 'The provider'} answered with ${p.status}.`,
+  ext_unreachable: (p) => `Couldn't reach ${p.label || 'the provider'}.`,
+  slack_unreachable: "Couldn't reach Slack.",
+  slack_rate_limited: 'Slack asked to wait a moment.',
+  slack_status: (p) => `Slack answered with ${p.status}.`,
+  slack_code: (p) => `Slack answered with ${p.code}.`,
+  slack_no_token: "Slack didn't return a token.",
+  slack_not_installed: "The Slack app isn't installed yet.",
+  slack_no_target: "There's nowhere to reply in Slack.",
+  gh_url_invalid: "The GitHub address isn't valid.",
+  gh_url_https: 'The GitHub address must start with https.',
+  gh_status: (p) => `GitHub answered with ${p.status}.`,
+  gh_no_install_token: "Couldn't get an installation token.",
+  gh_no_target: "Couldn't find where to reply.",
+  gh_repo_owner_lost: "The owner can't use this repository anymore.",
+  gh_no_issue_pr: "This event has no issue or PR, so there's nowhere to reply on GitHub.",
+  jira_url_invalid: "The Jira address isn't valid.",
+  jira_url_https: 'The Jira address must start with https.',
+  jira_url_parts: "Don't put a username, password, question mark or # in the Jira address.",
+  jira_cloud_path: 'Enter a Jira Cloud address without a path, like https://<site>.atlassian.net.',
+  jira_no_token: 'There is no Jira token.',
+  jira_no_issue: 'There is no Jira issue to reply to.',
+  gl_url_invalid: "The GitLab address isn't valid.",
+  gl_url_https: 'The GitLab address must start with https.',
+  gl_url_parts: "Don't put a username, password, question mark or # in the GitLab address.",
+  gl_url_path: 'Enter a GitLab address without a path, like https://host.',
+  gl_no_token: 'There is no GitLab token.',
+  gl_no_target: "This event has no MR or issue, so there's nowhere to reply on GitLab.",
+  issue_timeout: (p) => `${p.name} didn't answer in time.`,
+  issue_unreachable: (p) => `Couldn't connect to ${p.name}.`,
+  issue_redirect: (p) => `${p.name} tried to redirect to another address. Check the repository settings.`,
+  issue_redirect_2: (p) => `${p.name} tried to redirect to another address. Check the address settings.`,
+  issue_forbidden: (p) => `${p.name} answered with a permission error (${p.status}). Check the token's Issues permission.`,
+  issue_status: (p) => `${p.name} answered with an error (${p.status}).`,
+  issue_bad_reply: (p) => `Couldn't read the answer from ${p.name}.`,
+  issue_erasure: (p) => `Couldn't confirm that the feedback request was deleted from ${p.name}.`,
+  issue_failed: (p) => `Couldn't post to ${p.name}.`,
+  issue_attach: (p) => `Couldn't upload the attachment to ${p.name}. Trying again in a moment.`,
 };

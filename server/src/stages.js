@@ -2,6 +2,7 @@
 // 이름과 담당 역할은 방 제목처럼 서버가 아는 값입니다(평문). id 는 서버가 만들고, 이름을 바꿔도 그대로입니다.
 // roles 는 그 단계의 담당 역할(0~5개)입니다. 저장된 값이 없는 단계(예전 방)는 읽을 때 이름으로 기본값을 채웁니다(stageRoles.mjs).
 import { randomBytes } from 'node:crypto';
+import { koT } from './i18n/index.mjs';
 import { FEATURE_STAGES, cleanStageRoles, copyStages, defaultStageRoles } from './stageRoles.mjs';
 
 export { stageAssignees, stageUnassigned, stageOpen, stageJudged, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, planTurn, canActOnStage, stageRoles, withStageRoles, defaultStageRoles, stageMovedText, storedRole } from './stageRoles.mjs';
@@ -14,22 +15,28 @@ export const STAGE_LABEL_MAX = 20;
 // 앱의 "기능 개발" 진행 방식과 같은 목록입니다(stageRoles.mjs 의 FEATURE_STAGES).
 export const defaultStages = () => copyStages(FEATURE_STAGES);
 // 진행 단계를 고를 수 있게 되기 전의 방이 쓰던 5단계. 기존 방은 이 목록(id 그대로, 이름은 예전 표시 이름)으로 옮깁니다.
-export const LEGACY_STAGES = [
+export const LEGACY_STAGES = [ // hangul-ok-start: 옛 방에 저장된 이름(데이터). 화면은 stageLabel 이 보는 사람의 언어로 그림
   { id: 'plan', label: '기획' },
   { id: 'design', label: '디자인 결정' },
   { id: 'handoff', label: '프론트 전달' },
   { id: 'build', label: '구현' },
   { id: 'verify', label: '검증·확정' },
-];
+]; // hangul-ok-end
 
+// keyOrText: 'errors.…' 사전 키면 한국어 문구는 사전에서 만들고 key·params 를 함께 둬요(HTTP 층이 요청의 언어로 다시 그림). 아니면 글 그대로.
 export class StagesError extends Error {
-  constructor(code, message) {
-    super(message);
+  constructor(code, keyOrText, params) {
+    const isKey = /^errors\.\w+$/.test(keyOrText);
+    super(isKey ? koT(keyOrText, params) : keyOrText);
     this.code = code;
+    if (isKey) {
+      this.key = keyOrText;
+      if (params) this.params = params;
+    }
   }
 }
 
-const bad = (message) => new StagesError('bad_stages', message);
+const bad = (keyOrText, params) => new StagesError('bad_stages', keyOrText, params);
 const newId = (taken) => {
   let id;
   do id = 's' + randomBytes(5).toString('hex'); while (taken.has(id));
@@ -40,24 +47,24 @@ const newId = (taken) => {
 // 그 밖의 항목(id 가 없거나 모르는 id)에는 새 id 를 붙입니다(id 는 받은 값을 믿지 않고 서버가 정함).
 // 담당 역할(roles)을 주지 않은 항목은 그 단계에 저장돼 있던 값을, 없으면 이름으로 정한 기본값을 넣습니다(roles 를 모르는 예전 앱이 고쳐도 지워지지 않게).
 export function normalizeStages(input, existing = []) {
-  if (!Array.isArray(input)) throw bad('진행 단계 목록이 올바르지 않아요.');
-  if (input.length < STAGES_MIN || input.length > STAGES_MAX) throw bad(`진행 단계는 ${STAGES_MIN}개부터 ${STAGES_MAX}개까지 정할 수 있어요.`);
+  if (!Array.isArray(input)) throw bad('errors.bad_stages');
+  if (input.length < STAGES_MIN || input.length > STAGES_MAX) throw bad('errors.bad_stages_2', { min: STAGES_MIN, max: STAGES_MAX });
   const known = new Set(existing.map((s) => s.id));
   const kept = new Map(existing.filter((s) => Array.isArray(s.roles)).map((s) => [s.id, s.roles]));
   const used = new Set();
   const labels = new Set();
   const out = [];
   for (const item of input) {
-    if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.label !== 'string') throw bad('진행 단계 목록이 올바르지 않아요.');
+    if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.label !== 'string') throw bad('errors.bad_stages');
     // 보이지 않는 글자를 빼고 공백을 하나로 줄입니다(눈으로 구분할 수 없는 이름이 겹쳐 들어가지 못하게).
     const label = item.label.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
-    if (!label) throw bad('진행 단계 이름을 입력해 주세요.');
-    if ([...label].length > STAGE_LABEL_MAX) throw bad(`진행 단계 이름은 ${STAGE_LABEL_MAX}자까지 입력할 수 있어요.`);
+    if (!label) throw bad('errors.bad_stages_3');
+    if ([...label].length > STAGE_LABEL_MAX) throw bad('errors.bad_stages_4', { max: STAGE_LABEL_MAX });
     const key = label.toLowerCase();
-    if (labels.has(key)) throw bad('같은 이름의 진행 단계가 있어요.');
+    if (labels.has(key)) throw bad('errors.bad_stages_5');
     labels.add(key);
     let id = typeof item.id === 'string' && known.has(item.id) ? item.id : null;
-    if (id && used.has(id)) throw bad('진행 단계 목록이 올바르지 않아요.');
+    if (id && used.has(id)) throw bad('errors.bad_stages');
     if (id) used.add(id);
     let roles = (id && kept.get(id)) || defaultStageRoles(label);
     if (item.roles !== undefined) {
