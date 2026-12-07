@@ -2004,7 +2004,7 @@ export class FlowRunner {
       if (extra) this.carryNotes(roomId, taskId, [extra]);
       appLog.info('flow', `확인 카드로 다시 걸지 못했어요 (대화 ${roomId})`, e);
       // 실행된 것은 없지만 왜 시작하지 않았는지 알 수 있게 작업 공간 기록에 안내 줄(오류 색 아님)
-      if (o.roomGuard(roomId)()) o.emit('log', roomId, o.logs.appendLog(roomId, { type: 'session', flowTaskId: taskId, text: FLOW_START_TEXT.regateFailed(e?.friendly && e.key ? e.message : '') }));
+      if (o.roomGuard(roomId)()) o.emit('log', roomId, o.logs.appendLog(roomId, { type: 'session', flowTaskId: taskId, text: FLOW_START_TEXT.regateFailed(e?.friendly && /[\uAC00-\uD7A3]/.test(e.message) ? e.message : '') }));
     });
     this.track(retry);
   }
