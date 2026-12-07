@@ -554,7 +554,7 @@ async function askApproval(req) {
   const item = {
     id, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, tool: stripBidi(req.tool).slice(0, 200), server: req.server ? stripBidi(req.server).slice(0, 200) : undefined, kind: req.kind,
     // 계획 승인 카드는 계획 전체를 보여야 승인할 수 있어, 계획 글의 상한(PLAN_MAX, 200KB)까지 싣습니다.
-    detail: full.slice(0, req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), truncated: full.length > (req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), lines: full.split('\n').length, outside: !!req.outside, cwd: req.cwd, reason: req.reason ? stripBidi(req.reason).slice(0, 2000) : undefined, summary: approvalSummary(req), diff: (['Edit', 'MultiEdit'].includes(req.tool) && req.detail == null) || req.diff === true,
+    detail: full.slice(0, req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), truncated: full.length > (req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), lines: full.split('\n').length, headLines: req.detail == null && ['Write', 'Edit', 'MultiEdit'].includes(req.tool) && typeof req.input?.file_path === 'string' ? 2 : 0, outside: !!req.outside, cwd: req.cwd, reason: req.reason ? stripBidi(req.reason).slice(0, 2000) : undefined, summary: approvalSummary(req), diff: (['Edit', 'MultiEdit'].includes(req.tool) && req.detail == null) || req.diff === true,
     // 누구의 일인지: 내 요청(chat)인지, 누가 보낸 질문을 조사하는 중(question)인지. 질문 조사에서는 "계속 허용"을 받지 않습니다.
     // brief: 내 채널의 기준 문서 조사(내 일이지만 링크·지침 같은 채널 글을 읽다 나온 요청)
     context: req.context?.kind === 'question' || req.context?.kind === 'brief' ? { kind: req.context.kind, asker: stripBidi(req.context.asker || '').slice(0, 120) } : { kind: 'chat' },
@@ -1004,7 +1004,7 @@ function probeAcp(ai, { force = false } = {}) {
       acpProbes.delete(ai);
     } catch (e) {
       entry.state = 'failed';
-      entry.error = String(e?.message || e || '').replace(/^멈췄어요$/, t('main.app.didntRespondTime')).slice(0, 300) || t('main.app.couldntGetList'); // hangul-ok: matches the Part C (agents) stop text until it switches to a code
+      entry.error = (e?.code === 'stopped' || e?.code === 'aborted' ? t('main.app.didntRespondTime') : String(e?.message || e || '').replace(/^멈췄어요$/, t('main.app.didntRespondTime'))).slice(0, 300) || t('main.app.couldntGetList'); // hangul-ok: legacy fallback (older stop text without a code; the code is checked first)
       appLog.warn('acp', `${platformName(ai)} 고를 목록을 미리 받지 못했어요`, e); // hangul-ok: log
     }
     if (epoch === orchestrator.epoch) send('ai:acpCatalog', { ai, state: acpProbes.get(ai)?.state || 'saved' });
@@ -2002,6 +2002,8 @@ function trustedSender(e) {
     return false;
   }
 }
+// 우리가 직접 만든 안내(t 로 쓴 글)인지: 시스템 오류(errno·syscall)·네이티브 모듈 오류·프로그램 오류는 아니에요. 화면이 이 표시로 "그대로 보여 줄 글"을 가려요(언어와 무관).
+const isLocalError = (e) => e?.local === true || !(e?.foreign || e?.syscall || e?.errno !== undefined || e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError);
 function handle(channel, fn, { sender = false, terminal = false } = {}) {
   ipcMain.handle(channel, async (e, ...args) => {
     if (!trustedSender(e)) return { ok: false, error: { code: 'forbidden', message: t('main.app.featureIsntAvailableScreen') } };
@@ -2012,7 +2014,7 @@ function handle(channel, fn, { sender = false, terminal = false } = {}) {
       }
       return { ok: true, data: await (sender ? fn(e, ...args) : fn(...args)) };
     } catch (e) {
-      return { ok: false, error: { code: e.code || 'error', message: e.message || t('main.app.couldntProcessRequestPlease'), ...(e.detail ? { detail: e.detail } : {}) } };
+      return { ok: false, error: { code: e.code || 'error', ...(isLocalError(e) ? { local: true } : {}), message: e.message || t('main.app.couldntProcessRequestPlease'), ...(e.detail ? { detail: e.detail } : {}) } };
     }
   });
 }
@@ -3574,7 +3576,7 @@ function acpChoices(ai, scope) {
 // 화면(Mac·폰)에 넘길 모양: 설정·모델의 이름과 설명을 한국어 사전(ai/acpKo.mjs)으로 바꿔요. 위험 판정(risky)은 원문으로 이미 했어요.
 const acpView = (ai, c) => ({ ...c, models: koModels(ai, c.models), settings: koSettings(ai, c.settings) });
 const cliProvider = (ai, action) => {
-  if (!CLI_PROVIDERS.has(ai)) throw new Error(t('main.app.agentDoesntSupport', { action }));
+  if (!CLI_PROVIDERS.has(ai)) throw new Error(t('main.app.agentDoesntSupport', { action: t(`main.field.${action}`) }));
   return ai;
 };
 // options: 모델과 세부 설정(추론 강도·속도 등). 모델 목록에 맞지 않게 된 값은 기본값으로 돌려 보여 줍니다.
@@ -3643,7 +3645,7 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
       const name = platformName(ai);
       // 확인 창은 범위·내용마다 따로: 같은 범위의 같은 값만 떠 있는 창의 답을 함께 기다립니다(다른 요청이 이 답을 빌려 쓰지 않게).
       const askKey = JSON.stringify([ai, scope || null, risky.map((r) => `${r.id}=${r.value}`)]);
-      riskyAsk[askKey] ||= confirmBox({ message: t('main.app.useRunEditWithout', { name, join: risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; return `${koSettingName(ai, s)} ‘${koOptionName(ai, s, r.value)}’`; }).join(', '), name2: name }) }).finally(() => { delete riskyAsk[askKey]; });
+      riskyAsk[askKey] ||= confirmBox({ message: t('main.app.useRunEditWithout', { name, join: risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; const opt = (s.options || []).find((o) => o.value === r.value); return t('main.app.settingItem', { setting: koSettingName(ai, s), option: koOptionName(ai, s, r.value), rawSetting: String(s.name || s.id || ''), rawOption: String(opt?.name || r.value) }); }).join(', '), name2: name }) }).finally(() => { delete riskyAsk[askKey]; });
       const answer = await riskyAsk[askKey];
       if (!answer.ok) throw Object.assign(new Error(t('main.app.settingWasntChanged')), { code: 'cancelled' });
       // 확인한 값을 남겨, 실행부가 쓰는 때 다시 볼 수 있게 합니다(allowRisky).
@@ -4512,7 +4514,7 @@ const MCP_ACTIONS = new Set(['list', 'reconnect', 'toggle']);
 async function mcpControl(ai, cwd, scope, action, rawName, enabled) {
   if (!MCP_ACTIONS.has(action)) throw new Error(t('main.app.couldntProcessRequestPlease'));
   const name = action === 'list' ? '' : cleanText(rawName, 200, 'mcpServerName');
-  cliProvider(ai, 'MCP');
+  cliProvider(ai, 'mcp');
   if (fakeAi?.mcp) return fakeAi.mcp(ai, action, name, enabled === true);
   if (!cwd || !existsSync(cwd)) return [];
   const live = orchestrator.steers.get(scope)?.control || null;
@@ -4668,7 +4670,7 @@ handle('solo:manage', async (action, rawKeys) => {
   needUser();
   if (!MANAGE_ACTIONS.includes(action)) throw new Error(t('main.app.couldntProcessRequestPlease'));
   if (!Array.isArray(rawKeys) || !rawKeys.length) throw new Error(t('main.app.noTaskSelected'));
-  if (rawKeys.length > SOLO_MANAGE_MAX) throw new Error(t('main.app.tasksAtOnce', { max: SOLO_MANAGE_MAX.toLocaleString('ko-KR') }));
+  if (rawKeys.length > SOLO_MANAGE_MAX) throw new Error(t('main.app.tasksAtOnce', { max: SOLO_MANAGE_MAX }));
   const keys = [...new Set(rawKeys.map((k) => soloNo(k)))];
   return runManage((opts) => orchestrator.solo.manage(action, keys, opts));
 });
@@ -5110,7 +5112,7 @@ handle('prefs:set', async (patch) => {
       if (!details) throw new Error(t('main.app.onlyUsableFoldersSaved'));
       const savedApproval = store.scopedPrefs().defaultFolderApproval;
       if (details.risk.level === 'warn' && savedApproval?.real !== details.real) {
-        const message = t('desktop.dialog.confirm.defaultFolder', { path: details.real, reason: folderWarnText(details.risk.reason) });
+        const message = t('desktop.dialog.confirm.defaultFolder', { path: details.real, reason: folderWarnText(details.risk) });
         const answer = await confirmBox({ message });
         if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error(t('main.app.accountChangedSoSaving'));
         if (answer.ok) personal.defaultFolderApproval = { real: details.real };

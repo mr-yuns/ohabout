@@ -156,7 +156,7 @@ export default {
     accountChangedPleaseTry: '계정이 바뀌었어요. 다시 시도해 주세요.',
     taskBeingTidiedTry: '작업을 정리하는 중이에요. 끝난 뒤 다시 시도해 주세요.',
     noTaskSelected: '선택한 작업이 없어요.',
-    tasksAtOnce: '한 번에 {max}개까지 처리할 수 있어요.',
+    tasksAtOnce: (p, h) => `한 번에 ${h.number(p.max)}개까지 처리할 수 있어요.`,
     commandOnlyAvailableCodex: '/{op} 명령은 Codex에서만 사용할 수 있어요.',
     openElsewhereAfterSending: '한 번 보낸 뒤 다른 곳에서 열 수 있어요.',
     couldntFindTasksFolder: '이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).',
@@ -208,6 +208,7 @@ export default {
     openInWorkArea: '{where} 작업 공간에서 사용 중이에요. {that} 열어 주세요.',
     exportTaskChanged: '{where} 작업 공간에서 이어 가던 작업이 바뀌었어요. 지금 작업에서 다시 내보내 주세요.',
     exportInWorkArea: '{where} 이어 가는 작업이에요. {that} 작업 공간에서 내보내 주세요.',
+    settingItem: (p) => `${p.setting} ‘${p.option}’`,
   },
   field: {
     readPosition: '읽을 자리',
@@ -275,6 +276,7 @@ export default {
     answer: '답',
     priorQuestion: '앞선 질문',
     priorAnswer: '앞선 답',
+    mcp: 'MCP',
   },
   ipcGuard: {
     channelDirectMessageNumber: '채널·다이렉트 메시지 번호가 맞지 않아요.',
@@ -1259,5 +1261,17 @@ export default {
   connectTools: {
     ownerCheck: '주인 확인',
     outboundProblems: '{problems}',
+  },
+  flowBrief: {
+    reason: {
+      guideLocked: '이 기기에서 봇 지침을 열 수 없어요.',
+      linkLocked: '이 기기에서 참고 링크를 열 수 없어요.',
+      linkUnverified: '본문을 읽었는지 확인하지 못했어요.',
+      folderMissing: '이 Mac에서 폴더를 찾을 수 없어요.',
+      partial: '일부만 읽었어요.',
+      unread: '읽지 못했어요.',
+    },
+    guideTitle: '봇 지침',
+    linkTitle: '참고 링크',
   },
 };

@@ -106,3 +106,91 @@ test('원본 답 보류 사유: code 가 따라오고 ko 문장은 옛 글 그�
   assert.equal(withLocale('ko', () => t('main.connectTools.outboundProblems', bad.params)), bad.reason);
   assert.ok(bad.params.problems);
 });
+
+// ---- 검토 1회차: 번역 뒤에도 같은 뜻으로 알아보는 곳들
+import { readFileSync } from 'node:fs';
+import { folderRisk } from '../electron/ipcGuard.mjs';
+import { folderWarnText, saveErrorText } from '../electron/dialogText.mjs';
+import { sourceStatus } from '../electron/flowBrief.mjs';
+import { guardRules } from '../electron/serviceBots/codexGuard.mjs';
+import dictKo from '../core/i18n/ko/main.mjs';
+import dictEn from '../core/i18n/en/main.mjs';
+
+test('cliProvider 의 기능 이름: ko 는 옛 글 그대로, en 에는 id 도 한글도 없다', () => {
+  const OLD = { guideFile: '지침 파일', importAgentTask: '에이전트 작업 가져오기', mcpSignIn: 'MCP 로그인', mcp: 'MCP' };
+  for (const [id, label] of Object.entries(OLD)) {
+    const ko = withLocale('ko', () => t('main.app.agentDoesntSupport', { action: t(`main.field.${id}`) }));
+    assert.equal(ko, `이 에이전트는 ${label} 기능을 지원하지 않아요.`);
+    const en = withLocale('en', () => t('main.app.agentDoesntSupport', { action: t(`main.field.${id}`) }));
+    assert.ok(!HANGUL.test(en) && (id === 'mcp' || !en.includes(id)), en);
+  }
+});
+
+test('한 번에 처리할 수: 숫자를 그대로 받아 ko 는 옛 글, en 은 NaN 없이', () => {
+  assert.equal(withLocale('ko', () => t('main.app.tasksAtOnce', { max: 2000 })), '한 번에 2,000개까지 처리할 수 있어요.');
+  assert.equal(withLocale('en', () => t('main.app.tasksAtOnce', { max: 2000 })), 'You can process up to 2,000 tasks at once.');
+});
+
+test('에이전트 설정 한 줄: en 에는 한글과 굽은 따옴표가 없다', () => {
+  const p = { setting: '권한', option: '전체', rawSetting: 'Permission', rawOption: 'Full' };
+  assert.equal(withLocale('ko', () => t('main.app.settingItem', p)), '권한 ‘전체’');
+  const en = withLocale('en', () => t('main.app.settingItem', p));
+  assert.equal(en, 'Permission "Full"');
+});
+
+test('폴더 경고: 코드로 알아보고(en 에서도 구체적인 글), 옛 한국어 까닭 글도 알아본다', () => {
+  const volume = withLocale('en', () => folderRisk('/Volumes/Work', '/Users/me'));
+  const docs = withLocale('en', () => folderRisk('/Users/me/Documents', '/Users/me'));
+  assert.equal(volume.code, 'volume');
+  assert.equal(docs.code, 'homeBroad');
+  assert.equal(withLocale('en', () => folderWarnText(volume)), 'This is an entire disk. Every file on it could be shared in answers.');
+  assert.equal(withLocale('en', () => folderWarnText(docs)), 'This is all of ~/Documents. Personal files could be shared in answers.');
+  const koVolume = withLocale('ko', () => folderRisk('/Volumes/Work', '/Users/me'));
+  assert.equal(withLocale('ko', () => folderWarnText(koVolume)), koVolume.reason);
+  assert.equal(withLocale('en', () => folderWarnText({ reason: koVolume.reason })), 'This is an entire disk. Every file on it could be shared in answers.');
+});
+
+test('저장 오류 안내: local 표시가 있는 글은 그대로, 시스템 영문 오류는 일반 안내', () => {
+  const local = Object.assign(new Error('The file is too large.'), { local: true });
+  assert.equal(withLocale('en', () => saveErrorText(local)), 'The file is too large.');
+  const raw = withLocale('en', () => saveErrorText(new Error('fetch failed')));
+  assert.ok(raw && raw !== 'fetch failed' && !HANGUL.test(raw));
+});
+
+test('취소·표시 판별은 코드와 표시를 먼저 보고, 한국어 글은 옛 입력용으로만 남는다', () => {
+  for (const f of ['src/components/FlowBrief.jsx', 'src/components/AiSetup.jsx', 'src/components/ServiceBotGoogle.jsx']) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.match(src, /e\?\.code !== 'cancelled' && !\//, f);
+  }
+  assert.match(readFileSync(new URL('../src/components/TerminalView.jsx', import.meta.url), 'utf8'), /err\?\.local === true \|\|/);
+  assert.match(readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8'), /e\?\.code === 'stopped' \|\| e\?\.code === 'aborted'/);
+});
+
+test('기준 자료 상태 까닭: 앱이 정한 까닭에는 reasonCode 가 붙고 en 문장에 한글이 없다', () => {
+  const rows = sourceStatus([{ id: 'S1', kind: 'folder', title: 'x', path: '/nope' }, { id: 'S2', kind: 'guide', title: '봇 지침', locked: true }, { id: 'S3', kind: 'link', title: '참고 링크', locked: true }], [], { missing: new Set(['/nope']) });
+  assert.deepEqual(rows.map((r) => r.reasonCode), ['folderMissing', 'guideLocked', 'linkLocked']);
+  for (const r of rows) {
+    assert.equal(withLocale('ko', () => t(`main.flowBrief.reason.${r.reasonCode}`)), r.reason);
+    const en = withLocale('en', () => t(`main.flowBrief.reason.${r.reasonCode}`));
+    assert.ok(en && !HANGUL.test(en), en);
+  }
+});
+
+test('codexGuard: 다른 언어로 쓴 우리 규칙 파일도 우리 것으로 알아본다(두 언어 글이 서로 다르다)', () => {
+  assert.notEqual(guardRules('ko'), guardRules('en'));
+  assert.ok(!HANGUL.test(guardRules('en').split('\n').slice(1).join('\n')));
+  assert.ok(HANGUL.test(guardRules('ko')));
+});
+
+test('extGuard·codexGuard 사전 문장: en 에는 한글이 없고 ko 와 짝이 맞는다', () => {
+  for (const group of ['extGuard', 'codexGuard']) {
+    const walk = (ko, en, path) => {
+      for (const k of Object.keys(ko)) {
+        if (ko[k] && typeof ko[k] === 'object') { walk(ko[k], en?.[k] || {}, `${path}.${k}`); continue; }
+        assert.ok(k in (en || {}), `${path}.${k} en 없음`);
+        if (typeof en[k] === 'string') assert.ok(!HANGUL.test(en[k]), `${path}.${k}: ${en[k]}`);
+      }
+    };
+    walk(dictKo[group] || dictKo.main?.[group], dictEn[group] || dictEn.main?.[group], group);
+  }
+});

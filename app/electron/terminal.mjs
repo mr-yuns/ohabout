@@ -43,10 +43,17 @@ export function terminalSize(size) {
 export function createTerminal({ cwd, file, args, pathFirst = '' }, size, onData, onExit) {
   // 터미널을 열 때만 네이티브 모듈을 불러옵니다.
   const pty = require('node-pty');
-  const child = pty.spawn(file, args, {
+  let child;
+  try {
+    child = pty.spawn(file, args, {
     name: 'xterm-256color', ...terminalSize(size), cwd,
     env: (() => { const env = { ...childEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor' }; if (pathFirst) env.PATH = `${pathFirst}:${env.PATH || ''}`; return env; })(),
-  });
+    });
+  } catch (e) {
+    // 터미널 프로그램(node-pty)이 낸 영문 원문은 화면에 그대로 보이지 않게 표시해 둬요.
+    if (e && typeof e === 'object') e.foreign = true;
+    throw e;
+  }
   child.onData(onData);
   child.onExit(onExit);
   return child;

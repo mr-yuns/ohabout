@@ -421,11 +421,11 @@ export function folderRisk(folder, home = homedir(), { fold = process.platform =
       if (path.startsWith(k(d) + sep)) return { level: 'block', reason: tr('main.ipcGuard.foldersUnderSystemFolder', { dir: d }) };
     }
     if (/^\/(private\/)?(var|etc)(\/|$)/i.test(path) && !/^\/(private\/)?var\/folders\//i.test(path)) return { level: 'block', reason: tr('main.ipcGuard.foldersUnderSystemFolders') };
-    if (/^\/Volumes\/[^/]+$/i.test(path)) return { level: 'warn', reason: tr('main.ipcGuard.wholeDiskAllFiles') };
+    if (/^\/Volumes\/[^/]+$/i.test(path)) return { level: 'warn', reason: tr('main.ipcGuard.wholeDiskAllFiles'), code: 'volume' };
     if (/^\/Users\/[^/]+$/i.test(path)) return { level: 'block', reason: tr('main.ipcGuard.anotherUsersWholeHome') };
   }
   for (const d of HOME_BROAD_DIRS) {
-    if (path === k(resolve(h, d))) return { level: 'warn', reason: tr('main.ipcGuard.allPersonalFilesCould', { dir: d }) };
+    if (path === k(resolve(h, d))) return { level: 'warn', reason: tr('main.ipcGuard.allPersonalFilesCould', { dir: d }), code: 'homeBroad', dir: d };
   }
   return { level: 'ok' };
 }

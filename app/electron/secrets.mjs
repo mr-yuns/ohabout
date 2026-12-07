@@ -49,18 +49,18 @@ const URL_CRED = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:([^\s/@]+)@/gi;
 // ---------- 값이 "글자 그대로의 값"인지
 const classes = (s) => (/[a-z]/.test(s) ? 1 : 0) + (/[A-Z]/.test(s) ? 1 : 0) + (/\d/.test(s) ? 1 : 0) + (/[^A-Za-z0-9]/.test(s) ? 1 : 0);
 // 자리표시: <토큰>, ****, xxx, ..., changeme, your-token, 예시
-const PLACEHOLDER = /^(<[^>]*>|\[[^\]]*\]|\*{2,}|x{3,}|\.{2,}|…+|-+|_+|changeme|change[-_]?it|your[-_a-z]*|my[-_]?(password|secret|token)|example[-_a-z]*|sample[-_a-z]*|dummy[-_a-z]*|test[-_a-z]*|placeholder|redacted|hidden|masked|secret|password|passwd|pass|pw|pwd|token|key|user|username|admin|root|null|none|nil|undefined|true|false|string|str|text|varchar|number|int|integer|bool|boolean|required|optional|empty|bearer|basic|필수|선택|없음|문자열|비밀|생략|가림)$/i; // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+const PLACEHOLDER = /^(<[^>]*>|\[[^\]]*\]|\*{2,}|x{3,}|\.{2,}|…+|-+|_+|changeme|change[-_]?it|your[-_a-z]*|my[-_]?(password|secret|token)|example[-_a-z]*|sample[-_a-z]*|dummy[-_a-z]*|test[-_a-z]*|placeholder|redacted|hidden|masked|secret|password|passwd|pass|pw|pwd|token|key|user|username|admin|root|null|none|nil|undefined|true|false|string|str|text|varchar|number|int|integer|bool|boolean|required|optional|empty|bearer|basic|필수|선택|없음|문자열|비밀|생략|가림)$/i; // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
 // 값이 식인지: 변수·함수 호출·환경 변수·묶음·틀 표기·경로
 function isExpression(v) {
   if (!v) return true;
   if (PLACEHOLDER.test(v)) return true;
-  if (/\.{3}|\u2026/.test(v)) return true; // 줄임표가 든 값은 보기로 적은 것(scrypt$65536$...) // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  if (/\.{3}|\u2026/.test(v)) return true; // 줄임표가 든 값은 보기로 적은 것(scrypt$65536$...) // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   if (/^[$%{<([`@#]/.test(v)) return true; // $VAR, ${…}, {…}, {{ … }}, <…>, (…), [..], `…`, @Value, #{…}
-  if (/[(){}]|=>|\$\{|%\{/.test(v)) return true; // 함수 호출·묶음·틀 표기가 섞임 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  if (/[(){}]|=>|\$\{|%\{/.test(v)) return true; // 함수 호출·묶음·틀 표기가 섞임 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   if (/^(process\.env|os\.environ|System\.getenv|env|ENV|config|settings|props|this|self|req|res|ctx|args|params|options|opts|data|body|headers|secrets|vault|Deno\.env|import\.meta)\b[.[]/.test(v)) return true;
-  if (/^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)+;?$/.test(v)) return true; // a.b.c 꼴의 값 읽기 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
-  if (/^(\.{0,2}|~)?\/[\w./-]+$/.test(v) || /^[A-Za-z]:\\/.test(v)) return true; // 경로 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return true; // 주소(주소 안의 비밀번호는 따로 봅니다) // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  if (/^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)+;?$/.test(v)) return true; // a.b.c 꼴의 값 읽기 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+  if (/^(\.{0,2}|~)?\/[\w./-]+$/.test(v) || /^[A-Za-z]:\\/.test(v)) return true; // 경로 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return true; // 주소(주소 안의 비밀번호는 따로 봅니다) // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   return false;
 }
 // 글자만으로 된 낱말·식별자(AuthFilter, cluster_id, encoded): 값이 아니라 이름으로 봅니다.
@@ -94,11 +94,11 @@ const BEARER = /\b(?:Basic|Bearer)\s+(?<value>[A-Za-z0-9._~+/-]{12,}=*)/g;
 function literalValue(value, { quoted = false, envStyle = false } = {}) {
   const v = value.replace(/[)\]}>.,;]+$/, '');
   if (v.length < 2 || isExpression(v)) return '';
-  if (/[가-힣]/.test(v)) return ''; // 한글 설명("사용자가", "발급됩니다", "8~64자") // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
-  if (quoted) return isWordLike(v) && v.length < 6 ? '' : v; // 따옴표 안은 글자만이어도 값("hunter") // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
-  if (envStyle) return v; // NAME=value (환경 변수 파일 꼴): 식이 아니면 값 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
-  if (isWordLike(v)) return ''; // 맨 낱말은 이름·형식 설명으로 봅니다(password: string, auth: AuthFilter) // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
-  if (/^\d+$/.test(v)) return v.length >= 2 ? v : ''; // 숫자만: 이름이 비밀번호 자체일 때만 여기까지 옵니다 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  if (/[가-힣]/.test(v)) return ''; // 한글 설명("사용자가", "발급됩니다", "8~64자") // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+  if (quoted) return isWordLike(v) && v.length < 6 ? '' : v; // 따옴표 안은 글자만이어도 값("hunter") // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+  if (envStyle) return v; // NAME=value (환경 변수 파일 꼴): 식이 아니면 값 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+  if (isWordLike(v)) return ''; // 맨 낱말은 이름·형식 설명으로 봅니다(password: string, auth: AuthFilter) // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+  if (/^\d+$/.test(v)) return v.length >= 2 ? v : ''; // 숫자만: 이름이 비밀번호 자체일 때만 여기까지 옵니다 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   return classes(v) >= 2 ? v : '';
 }
 
@@ -127,7 +127,7 @@ function randomToken(tok, before) {
   // 대문자·소문자·숫자가 모두 있어야 합니다. 숫자는 보통 둘 이상, "/"·"+" 가 든 base64 꼴의 긴 키는 하나여도 봅니다.
   const digits = (letters.match(/\d/g) || []).length;
   if (!(/[a-z]/.test(letters) && /[A-Z]/.test(letters) && (digits >= 2 || (digits >= 1 && /[/+]/.test(tok) && tok.length >= 32)))) return false;
-  if (/[a-z]{8,}/.test(tok) || /[A-Z]{16,}/.test(tok)) return false; // 긴 낱말이 들어 있으면 식별자·경로 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  if (/[a-z]{8,}/.test(tok) || /[A-Z]{16,}/.test(tok)) return false; // 긴 낱말이 들어 있으면 식별자·경로 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   // "/" 나 "-"·"_" 로 나뉘는 조각이 낱말들이면 경로·이름입니다(src/main/java, acme-cluster-provisioner-7d9f8b6c5d-x2k4q).
   const parts = tok.split(/[/_-]/).filter(Boolean);
   if (parts.length >= 3 && parts.filter((p) => /^[a-z]+$/.test(p) || /^[A-Z]+$/.test(p) || /^\d+$/.test(p)).length >= parts.length / 2) return false;
@@ -177,7 +177,7 @@ function scan(text) {
     const v = literalValue(value, { envStyle });
     if (!v) continue;
     // 숫자만인 값은 이름이 비밀번호 그 자체일 때만(PASSWORD: 1234). "minLength=8" 같은 설정 숫자는 지나갑니다.
-    if (/^\d+$/.test(v) && !/^(pass(word|wd)?|pwd|pw|pin|비밀번호|비번|암호)$/i.test(name)) continue; // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+    if (/^\d+$/.test(v) && !/^(pass(word|wd)?|pwd|pw|pin|비밀번호|비번|암호)$/i.test(name)) continue; // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
     return hit(t('main.secrets.secretValueAssignment'), v, name);
   }
   // 명령줄 인자로 준 비밀번호: 글자 종류가 섞였거나 숫자뿐인 값만(낱말 하나는 자리표시·설명으로 봅니다)
@@ -196,13 +196,13 @@ function scan(text) {
     if (v && !NOT_VALUE_NAME.test(m.groups.name)) return hit(t('main.secrets.secretValueAssignment'), v, m.groups.name);
   }
   for (const m of text.matchAll(KO_SENTENCE)) {
-    if (/\.{3}|\u2026/.test(m.groups.value)) continue; // 줄임표가 든 값은 보기로 적은 것 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+    if (/\.{3}|\u2026/.test(m.groups.value)) continue; // 줄임표가 든 값은 보기로 적은 것 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
     const value = m.groups.value.replace(/[.,)]+$/, '');
-    if (isExpression(value) || /^(다음|아래|위|이|그|저|각|모든|없|있|같|다른|새|옛|기존|임시|최소|최대|영문|숫자|특수|대문자|소문자|필수|선택|환경|설정|운영자|관리자|사용자|서버|응답|요청|헤더|발급|만료|저장|입력|변경|확인|재설정|초기화)/.test(value)) continue; // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+    if (isExpression(value) || /^(다음|아래|위|이|그|저|각|모든|없|있|같|다른|새|옛|기존|임시|최소|최대|영문|숫자|특수|대문자|소문자|필수|선택|환경|설정|운영자|관리자|사용자|서버|응답|요청|헤더|발급|만료|저장|입력|변경|확인|재설정|초기화)/.test(value)) continue; // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
     const ascii = /^[!-~]+$/.test(value);
-    if (/^(sha|md|aes|des|rsa|hmac|bcrypt|scrypt|argon|pbkdf|jwt|oauth|base|utf|ecdsa|ed|hs|rs|es|tls|ssl)[-_]?\d*[a-z]{0,3}$/i.test(value)) continue; // 방식 이름(SHA256, AES256, OAuth2) // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+    if (/^(sha|md|aes|des|rsa|hmac|bcrypt|scrypt|argon|pbkdf|jwt|oauth|base|utf|ecdsa|ed|hs|rs|es|tls|ssl)[-_]?\d*[a-z]{0,3}$/i.test(value)) continue; // 방식 이름(SHA256, AES256, OAuth2) // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
     // "…는 V 입니다" 처럼 값을 알려 주는 문장이거나, 값이 글자 그대로의 값처럼 생겼을 때
-    if (m.groups.tail ? (ascii ? !isWordLike(value) || /\d/.test(value) : /\d/.test(value) && !/(자|개|글자|자리|일|시간|분|초|회|번|바이트|비트)$/.test(value)) : ascii && classes(value) >= 3 && /\d/.test(value)) { // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+    if (m.groups.tail ? (ascii ? !isWordLike(value) || /\d/.test(value) : /\d/.test(value) && !/(자|개|글자|자리|일|시간|분|초|회|번|바이트|비트)$/.test(value)) : ascii && classes(value) >= 3 && /\d/.test(value)) { // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
       return hit(t('main.secrets.passwordSentence'), value);
     }
   }
@@ -214,7 +214,7 @@ function scan(text) {
     // "이름 / 값" 꼴에서는 값에 점이 있어도(Hunter2.Pass9) 대문자·소문자·숫자가 섞인 8자 이상이면 값 읽기 표현(a.b)으로 보지 않습니다.
     // order.reason·req.body.note 같은 진짜 값 읽기는 섞여 있지 않아 그대로 빠집니다. 이 예외는 이 쌍 규칙에만 적용합니다.
     const dotted = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+;?$/.test(v) && v.length >= 8 && /[A-Z]/.test(v) && /[a-z]/.test(v) && /\d/.test(v)
-      && !/^(process|os|System|env|ENV|config|settings|props|this|self|req|res|ctx|args|params|options|opts|data|body|headers|secrets|vault|Deno|import)\./.test(v); // 흔한 객체에서 값을 읽는 표현은 그대로 뺌 // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+      && !/^(process|os|System|env|ENV|config|settings|props|this|self|req|res|ctx|args|params|options|opts|data|body|headers|secrets|vault|Deno|import)\./.test(v); // 흔한 객체에서 값을 읽는 표현은 그대로 뺌 // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
     const expression = dotted ? isExpression(v.replace(/\./g, '-')) : isExpression(v);
     if (classes(v) >= 3 && /\d/.test(v) && /[^A-Za-z0-9]/.test(v) && !expression && !/[/\\]/.test(v)) return hit(t('main.secrets.accountPassword'), v);
   }
@@ -326,17 +326,17 @@ export function looksSensitive(text) {
  */
 export function maskSecrets(input) {
   const all = (re) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
-  const hide = (m, value) => (value ? m.split(value).join('[가림]') : m); // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  const hide = (m, value) => (value ? m.split(value).join('[가림]') : m); // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   let text = String(input ?? '');
-  for (const [, re] of FORMATS) text = text.replace(all(re), (m) => m.replace(/[\w-][\s\S]*$/, '[가림]')); // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  for (const [, re] of FORMATS) text = text.replace(all(re), (m) => m.replace(/[\w-][\s\S]*$/, '[가림]')); // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   text = text.replace(all(HASH_LINE), (m, value) => hide(m, value));
   text = text.replace(URL_CRED, (m, value) => hide(m, value));
   for (const re of [AUTH_HEADER, BEARER, ASSIGN_QUOTED, ASSIGN_BARE, ...CLI]) {
     text = text.replace(re, (...a) => {
       const groups = a.at(-1);
-      return groups?.value && !PLACEHOLDER.test(groups.value) && !groups.value.includes('가림') ? hide(a[0], groups.value) : a[0]; // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+      return groups?.value && !PLACEHOLDER.test(groups.value) && !groups.value.includes('가림') ? hide(a[0], groups.value) : a[0]; // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
     });
   }
-  text = text.replace(/[A-Za-z0-9+/=_-]{24,}/g, (tok, at, whole) => (randomToken(tok.replace(/^[/=_-]+|[/_-]+$/g, ''), whole.slice(Math.max(0, at - 60), at)) ? '[가림]' : tok)); // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
-  return text.split('\n').map((line) => (explainSensitive(line) ? '[가림: 비밀값처럼 보이는 줄]' : line)).join('\n'); // hangul-ok: mask mark written to logs and text sent out (not shown on screen)
+  text = text.replace(/[A-Za-z0-9+/=_-]{24,}/g, (tok, at, whole) => (randomToken(tok.replace(/^[/=_-]+|[/_-]+$/g, ''), whole.slice(Math.max(0, at - 60), at)) ? '[가림]' : tok)); // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+  return text.split('\n').map((line) => (explainSensitive(line) ? '[가림: 비밀값처럼 보이는 줄]' : line)).join('\n'); // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
 }

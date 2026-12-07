@@ -7,6 +7,15 @@ import { linkList } from './roomLink.mjs';
 
 export const SOURCE_STATUS = ['read', 'partial', 'unread'];
 export const CERTAINTY = ['doc', 'guess', 'missing'];
+// 앱이 직접 정한 상태 까닭: 코드(화면이 main.flowBrief.reason.<code> 문장으로 보여 줘요)와 옛 한국어 글(코드가 없던 옛 기록용).
+const REASON_TEXT = {
+  guideLocked: '이 기기에서 봇 지침을 열 수 없어요.', // hangul-ok: legacy status text kept next to the reason code
+  linkLocked: '이 기기에서 참고 링크를 열 수 없어요.', // hangul-ok: legacy status text kept next to the reason code
+  linkUnverified: '본문을 읽었는지 확인하지 못했어요.', // hangul-ok: legacy status text kept next to the reason code
+  folderMissing: '이 Mac에서 폴더를 찾을 수 없어요.', // hangul-ok: legacy status text kept next to the reason code
+  partial: '일부만 읽었어요.', // hangul-ok: legacy status text kept next to the reason code
+  unread: '읽지 못했어요.', // hangul-ok: legacy status text kept next to the reason code
+};
 export const SUMMARY_ROWS_MAX = 4; // 범위·정해진 것·아직 정하지 않은 것의 줄 수
 export const PLAN_READY_MAX = 3; // 카드 형식 제안에서 "지금 할 일"의 수
 export const QUOTE_MAX = 120; // 근거 인용 한 개의 글자 수
@@ -74,7 +83,7 @@ function reasonIn(unread, needle) {
   if (!needle) return '';
   // 앱이 덧붙인 "본문 확인이 필요한 링크: …" 줄은 까닭이 아니라 목록이라 보지 않습니다.
   const hit = String(unread || '').split('\n').find((l) => l.includes(needle) && !l.startsWith('본문 확인이 필요한 링크')); // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
-  return hit ? line(hit.replace(/^(?:[-*•·]|\d{1,2}[.)])\s+/, '').replace(needle, '').replace(/^[\s|:：,·-]+/, ''), 100) || '읽지 못했어요.' : ''; // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
+  return hit ? line(hit.replace(/^(?:[-*•·]|\d{1,2}[.)])\s+/, '').replace(needle, '').replace(/^[\s|:：,·-]+/, ''), 100) || REASON_TEXT.unread : ''; // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
 }
 
 /**
@@ -92,28 +101,30 @@ export function sourceStatus(sources, reported, { readUrls = new Set(), unread =
     let reason = line(r?.reason, 100);
     if (s.kind === 'guide') {
       status = s.locked ? 'unread' : status === 'partial' ? 'partial' : 'read';
-      if (s.locked) reason = '이 기기에서 봇 지침을 열 수 없어요.'; // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
+      if (s.locked) reason = REASON_TEXT.guideLocked;
     } else if (s.kind === 'link') {
-      if (s.locked) { status = 'unread'; reason = '이 기기에서 참고 링크를 열 수 없어요.'; } // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
+      if (s.locked) { status = 'unread'; reason = REASON_TEXT.linkLocked; }
       else if (readUrls.has(s.url)) status = status === 'partial' ? 'partial' : 'read';
       else {
         status = 'unread';
-        if (!reason || r?.status === 'read') reason = reasonIn(unread, s.url) || '본문을 읽었는지 확인하지 못했어요.'; // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
+        if (!reason || r?.status === 'read') reason = reasonIn(unread, s.url) || REASON_TEXT.linkUnverified;
       }
     } else if (s.kind === 'folder') {
-      if (missing.has(s.path)) { status = 'unread'; reason = '이 Mac에서 폴더를 찾을 수 없어요.'; } // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
+      if (missing.has(s.path)) { status = 'unread'; reason = REASON_TEXT.folderMissing; }
       else if (!status) {
         reason = reasonIn(unread, s.path) || reasonIn(unread, s.title);
         status = reason ? 'unread' : 'read';
       }
     }
     if (status === 'read') reason = '';
-    else if (!reason) reason = status === 'partial' ? '일부만 읽었어요.' : '읽지 못했어요.'; // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
+    else if (!reason) reason = status === 'partial' ? REASON_TEXT.partial : REASON_TEXT.unread;
     const fix = status === 'read' || s.locked ? ''
       : s.kind === 'folder' ? 'folder'
       : s.kind === 'link' ? (['jira', 'confluence'].includes(linkKind(s.url)?.service) || /커넥터|connector|mcp|인증|로그인|권한|토큰|연결|login|auth/i.test(reason) ? 'connector' : 'open') // hangul-ok: flow brief card data and a text match on the line the flow appends (Part A flow)
       : '';
-    return { ...s, status, ...(reason ? { reason } : {}), ...(fix ? { fix } : {}) };
+    // 앱이 직접 정한 까닭이면 코드를 함께 실어, 화면이 지금 언어로 보여 줘요(모델이 쓴 까닭은 코드가 없어 그대로).
+    const reasonCode = Object.keys(REASON_TEXT).find((k) => REASON_TEXT[k] === reason) || '';
+    return { ...s, status, ...(reason ? { reason } : {}), ...(reasonCode ? { reasonCode } : {}), ...(fix ? { fix } : {}) };
   });
 }
 

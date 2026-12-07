@@ -58,14 +58,18 @@ export function folderConfirmText(folder, risk = {}, room = null) {
   const shortName = name.length > 40 ? `${name.slice(0, 38)}…` : name;
   const kind = roomKind(room);
   const ask = t('desktop.dialog.folder.ask', { name: shortName, where: thisRoom(room, '의'), kind }); // hangul-ok: Korean-only josa argument of a dictionary sentence
-  return { message: `${ask} ${risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.folder.out', { where: roomWord(room, '에'), kind })}` }; // hangul-ok: Korean-only josa argument of a dictionary sentence
+  return { message: `${ask} ${risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.folder.out', { where: roomWord(room, '에'), kind })}` }; // hangul-ok: Korean-only josa argument of a dictionary sentence
 }
 
-/** 폴더를 고를 때 ipcGuard 의 folderRisk 가 돌려준 경고 까닭(한국어)을 지금 언어의 글로. 아는 두 가지가 아니면 일반 안내. */
-export function folderWarnText(reason) {
-  const text = String(reason || '');
-  if (/^디스크 전체예요/.test(text)) return t('desktop.dialog.folder.warnVolume'); // hangul-ok: Korean-only josa argument of a dictionary sentence
-  const home = /^~\/(.+) 전체예요/.exec(text); // hangul-ok: Korean-only josa argument of a dictionary sentence
+/**
+ * 폴더를 고를 때 ipcGuard 의 folderRisk 가 돌려준 경고(코드 volume·homeBroad)를 지금 언어의 글로. 코드가 없으면 일반 안내.
+ * 코드 없이 까닭 글만 오는 옛 입력은 한국어 글로 알아봐요.
+ */
+export function folderWarnText(risk) {
+  const r = typeof risk === 'string' ? { reason: risk } : risk || {};
+  const text = String(r.reason || '');
+  if (r.code === 'volume' || /^디스크 전체예요/.test(text)) return t('desktop.dialog.folder.warnVolume'); // hangul-ok: legacy input pattern (older Korean reason text; the code is checked first)
+  const home = r.code === 'homeBroad' ? [null, r.dir] : /^~\/(.+) 전체예요/.exec(text); // hangul-ok: legacy input pattern (older Korean reason text; the code is checked first)
   if (home) return t('desktop.dialog.folder.warnHome', { dir: home[1] });
   return t('desktop.dialog.folder.warnOther');
 }
@@ -178,7 +182,7 @@ export function saveErrorText(e) {
   if (/ENOSPC|No space left/i.test(raw)) return t('desktop.dialog.saveError.noSpace');
   if (/EROFS|read-only file system/i.test(raw)) return t('desktop.dialog.saveError.readOnly');
   if (/EACCES|EPERM|Permission denied|Operation not permitted/i.test(raw)) return t('desktop.dialog.saveError.denied');
-  if (/[가-힣]/.test(String(e?.message || ''))) return String(e.message); // hangul-ok: Korean-only josa argument of a dictionary sentence
+  if (e?.local === true || /[가-힣]/.test(String(e?.message || ''))) return String(e.message); // hangul-ok: legacy fallback (older Korean message; the local flag is checked first)
   return t('desktop.dialog.saveError.other');
 }
 

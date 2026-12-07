@@ -252,7 +252,7 @@ export const approvalSummary = (a) => String(a?.summary || '').replace(/\s*\(\d+
  */
 export function approvalLines(a) {
   const text = String(a?.detail || '');
-  const head = /^파일: [^\n]*\n\n/.test(text) ? 2 : 0; // hangul-ok: matches the ko header the Mac prepends (translated in Phase 4)
+  const head = a?.headLines === 2 || /^파일: [^\n]*\n\n/.test(text) ? 2 : 0; // hangul-ok: legacy fallback (older Mac sends no headLines; the field is checked first)
   const all = Number(a?.lines) > 0 ? Number(a.lines) : text.split('\n').length;
   return Math.max(1, all - head);
 }

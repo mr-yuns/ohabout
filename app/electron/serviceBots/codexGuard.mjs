@@ -18,7 +18,7 @@
 import { execFile } from 'node:child_process';
 import { appendFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { t as tr } from '../../core/i18n/index.mjs';
+import { t as tr, createI18n } from '../../core/i18n/index.mjs';
 
 export const GUARD_FILE = join('.codex', 'rules', 'ohabout-guard.rules');
 const MARK = '# ohabout 서비스 봇 강제 승인 규칙(앱이 만들고 고쳐요. 지우면 다음 실행에서 다시 만들어요)'; // hangul-ok: 규칙 파일의 표지 주석(파일이 우리 것인지 알아보는 값이라 언어와 상관없이 같아야 해요)
@@ -64,9 +64,10 @@ export const GUARD_PREFIXES = [
 ];
 
 /** 규칙 파일 글(Starlark prefix_rule) */
-export function guardRules() {
+export function guardRules(locale) {
+  const tr2 = locale ? createI18n(locale).t : tr;
   const q = (s) => JSON.stringify(s);
-  return [MARK, ...GUARD_PREFIXES.map(([p, why]) => `prefix_rule(pattern=[${p.map(q).join(', ')}], decision="prompt", justification=${q(tr('main.codexGuard.justification', { why: tr(`main.codexGuard.why.${why}`) }))})`), ''].join('\n');
+  return [MARK, ...GUARD_PREFIXES.map(([p, why]) => `prefix_rule(pattern=[${p.map(q).join(', ')}], decision="prompt", justification=${q(tr2('main.codexGuard.justification', { why: tr2(`main.codexGuard.why.${why}`) }))})`), ''].join('\n');
 }
 
 const run = (cmd, args, cwd) => new Promise((res) => execFile(cmd, args, { cwd, timeout: 5000 }, (err, out) => res(err ? '' : String(out).trim())));
@@ -125,7 +126,7 @@ export async function projectCodexFiles(cwd, { maxUp = 30 } = {}) {
       if (f === guard) {
         let text = '';
         try { text = await readFile(f, 'utf8'); } catch {}
-        if (text === guardRules()) continue; // 우리가 둔 그대로인 가드
+        if (text === guardRules() || text === guardRules('ko') || text === guardRules('en')) continue; // 우리가 둔 그대로인 가드(언어를 바꾼 뒤에 쓴 것이어도)
       }
       out.push(f);
     }

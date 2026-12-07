@@ -42,7 +42,7 @@ export function useFolderPick(roomId, onLocal) {
       return next || null;
     } catch (e) {
       // 확인 창에서 취소한 것은 오류로 보이지 않습니다.
-      if (alive.current && !/연결하지 않았어요/.test(String(e?.message))) setError(e.message); // hangul-ok: phase 3 (matches the main process's Korean error)
+      if (alive.current && e?.code !== 'cancelled' && !/연결하지 않았어요/.test(String(e?.message))) setError(e.message); // hangul-ok: legacy fallback (older Korean cancel text; the code is checked first)
       return null;
     } finally {
       if (alive.current) setBusy(false);

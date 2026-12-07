@@ -52,6 +52,7 @@ window.room = Object.fromEntries(Object.entries(window.roomBridge).map(([name, f
   if (r.ok) return r.data;
   const e = new Error(r.error.message);
   e.code = r.error.code;
+  if (r.error.local) e.local = true; // 메인이 직접 쓴 안내(그대로 보여 줘도 되는 글)
   if (r.error.detail) e.detail = r.error.detail; // 서버가 덧붙인 정보(누가 언제 비밀번호를 재설정했는지 등)
   throw e;
 }]));
