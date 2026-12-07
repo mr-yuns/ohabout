@@ -134,6 +134,12 @@ test('matchLocale: 지역 코드 중국어 팩(zh-CN·zh-TW)도 기기 그대로
   assert.equal(matchLocale('zh-CN', ZT), 'zh');
   assert.equal(matchLocale('zh-HK', ['en', 'zh']), 'zh', '같은 체계 팩이 없으면 예전처럼 zh');
   assert.equal(matchLocale('zh', ['en', 'zh-CN', 'zh-TW']), 'zh-CN');
+  // 체계 팩(zh-Hant)은 체계가 있는 기기 태그에서도 같은 체계 지역 팩보다 먼저
+  for (const d of ['zh-Hant-HK', 'zh-Hant-MO', 'zh-HK']) assert.equal(matchLocale(d, ['en', 'zh-Hant', 'zh-TW']), 'zh-Hant', d);
+  // 같은 체계 지역 팩이 여럿이면 기기 지역과 같은 것이 먼저
+  assert.equal(matchLocale('zh-Hant-TW', ['en', 'zh-HK', 'zh-TW']), 'zh-TW');
+  assert.equal(matchLocale('zh-Hans-SG', ['en', 'zh-CN', 'zh-SG']), 'zh-SG');
+  assert.equal(matchLocale('zh-MO', ['en', 'zh-HK', 'zh-TW']), 'zh-HK', '같은 지역이 없으면 등록 순서');
 });
 
 test('resolveLocale: 셋째 언어 팩도 고르고, 한국어 규칙과 예전 결과는 그대로', () => {
