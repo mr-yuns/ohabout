@@ -12,6 +12,8 @@ import {
 import { reducedMotion } from '../lib/games.js';
 import { getMap } from '../../core/games/marble/maps.mjs';
 import LoadingText from './LoadingText.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 import './marble.css';
 
 // ── 작은 도우미
@@ -78,7 +80,7 @@ function useVisible(ref) {
 /** 항목 이름·구슬 글자·내 구슬 번호 */
 export function marbleNames(game, meta, meId) {
   const n = game?.config?.count || meta?.labels?.length || 0;
-  const labels = Array.from({ length: n }, (_, i) => meta?.labels?.[i] ?? `${i + 1}번`);
+  const labels = Array.from({ length: n }, (_, i) => meta?.labels?.[i] ?? tNow('games.marble.ballN', { n: i + 1 }));
   const people = Array.isArray(meta?.people) ? meta.people : null;
   return { labels, letters: ballLetters(labels), me: people && meId != null ? people.indexOf(meId) : -1, people };
 }
@@ -222,19 +224,20 @@ export function BallDot({ i, letter, dark, size = 18 }) {
  * table: 늘 전체 표(폰 결과 시트·움직임 줄이기)
  */
 export function MarbleResult({ game, names, dark, table = false }) {
+  const { t } = useT();
   const r = game.result;
-  if (!r?.order) return <p className="game-line">{r?.stopped ? '여기서 끝냈어요' : '결과를 기다리는 중'}</p>;
+  if (!r?.order) return <p className="game-line">{r?.stopped ? t('games.result.stopped') : t('games.raceUi.waiting')}</p>;
   const rule = game.config?.rule || 'first';
   const first = r.finishMs?.[r.order[0]] ?? null;
   const photoOf = new Set((r.photo || []).flat());
   const big = rule === 'last' ? r.order[r.order.length - 1] : r.order[0];
   const bigRank = rule === 'last' ? r.order.length : 1;
   const rows = (
-    <ol className="marble-table" aria-label="경주 결과">
+    <ol className="marble-table" aria-label={t('games.raceUi.results')}>
       {r.order.map((i, k) => (
         <li key={i} className={`${i === names.me ? 'me' : ''}${rule === 'last' && k === r.order.length - 1 ? ' last' : ''}`}>
           <span className="marble-rank">{k + 1}</span><BallDot i={i} letter={names.letters[i]} dark={dark} />
-          <span className="marble-name">{names.labels[i]}{i === names.me && <small>나</small>}{rule === 'last' && k === r.order.length - 1 && <small className="warn">꼴등</small>}{photoOf.has(i) && <small>사진 판정</small>}</span>
+          <span className="marble-name">{names.labels[i]}{i === names.me && <small>{t('games.you')}</small>}{rule === 'last' && k === r.order.length - 1 && <small className="warn">{t('games.raceUi.last')}</small>}{photoOf.has(i) && <small>{t('games.raceUi.photo')}</small>}</span>
           <span className="marble-time">{finishText(r.finishMs?.[i], k === 0 ? null : first)}</span>
         </li>
       ))}
@@ -246,8 +249,8 @@ export function MarbleResult({ game, names, dark, table = false }) {
         <div className={`marble-big${rule === 'last' ? ' last' : ''}`}>
           <BallDot i={big} letter={names.letters[big]} dark={dark} size={40} />
           <span className="marble-big-text">
-            <small>{rule === 'last' ? `꼴등 · ${bigRank}등` : '1등'}{r.finishMs?.[big] != null ? ` · ${finishText(r.finishMs[big], null)} 도착` : ''}</small>
-            <b>{names.labels[big]}{big === names.me && <small>나</small>}</b>
+            <small>{t('games.raceUi.bigLine', { last: rule === 'last', rank: bigRank, time: r.finishMs?.[big] != null ? finishText(r.finishMs[big], null) : '' })}</small>
+            <b>{names.labels[big]}{big === names.me && <small>{t('games.you')}</small>}</b>
           </span>
         </div>
       )}
@@ -260,19 +263,20 @@ export function MarbleResult({ game, names, dark, table = false }) {
 
 /** 실시간 순위 줄(DOM). onPick(i): 그 구슬 따라가기(Mac 창) */
 export function RankRows({ race, st, names, dark, follow = null, onPick, limit = Infinity, slide = false, rowH = 36 }) {
+  const { t } = useT();
   const firstFin = st.finished ? race.rec.fin[st.order[0]] : null;
   return (
     // slide: 줄이 새 자리로 미끄러져요(같은 줄 요소를 옮기고 CSS 가 transform 을 움직임, 움직임 줄이기면 CSS 가 바로 바꿈)
-    <ol className={`marble-ranks${slide ? ' slide' : ''}`} aria-label="실시간 순위" style={slide ? { height: Math.min(limit, st.order.length) * rowH } : undefined}>
+    <ol className={`marble-ranks${slide ? ' slide' : ''}`} aria-label={t('games.raceUi.standings')} style={slide ? { height: Math.min(limit, st.order.length) * rowH } : undefined}>
       {st.order.slice(0, limit).map((i, k) => {
         const done = st.done[i];
-        const gap = done ? (k === 0 ? finishText(Math.round((race.rec.fin[i] * 1000) / 245760), null) : `+${(((race.rec.fin[i] - firstFin) * 1000) / 245760 / 1000).toFixed(2)}초`) : null;
+        const gap = done ? (k === 0 ? finishText(Math.round((race.rec.fin[i] * 1000) / 245760), null) : t('games.marble.behind', { s: (((race.rec.fin[i] - firstFin) * 1000) / 245760 / 1000).toFixed(2) })) : null;
         const body = (<>
           <span className="marble-rank">{k + 1}</span><BallDot i={i} letter={names.letters[i]} dark={dark} />
-          <span className="marble-name">{names.labels[i]}{i === names.me && <small>나</small>}</span>
+          <span className="marble-name">{names.labels[i]}{i === names.me && <small>{t('games.you')}</small>}</span>
           {done ? <span className="marble-time">{gap}</span> : <span className="marble-bar" aria-hidden="true"><i style={{ width: `${Math.round(st.progress[i] * 100)}%` }} /></span>}
         </>);
-        const label = `${k + 1}위, ${names.labels[i]}${i === names.me ? ', 나' : ''}, ${done ? `도착 ${gap}` : `진행 ${Math.round(st.progress[i] * 100)}%`}`;
+        const label = t('games.raceUi.rankLabel', { n: k + 1, label: names.labels[i], me: i === names.me, done: !!done, gap, pct: Math.round(st.progress[i] * 100) });
         return (
           <li key={i} className={`${i === names.me ? 'me' : ''}${done ? ' done' : ''}${follow === i ? ' follow' : ''}`} aria-label={label}
             style={slide ? { transform: `translateY(${k * rowH}px)`, height: rowH } : undefined}>
@@ -290,29 +294,31 @@ export function RankRows({ race, st, names, dark, follow = null, onPick, limit =
  * 핀볼 경주 카드 몸. onWatch(mode): [보기]('live')·[다시 보기]('replay') → Mac 경주 창 / 폰 전체 화면. onPill(pill|null): 카운트다운 알약
  */
 export function MarbleBody({ game, meta, meId, live = true, onWatch, onPill }) {
+  const { t, locale } = useT();
   const dark = useDark();
   const reduced = useReduced();
-  const names = useMemo(() => marbleNames(game, meta, meId), [game?.config?.count, meta, meId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = useMemo(() => marbleNames(game, meta, meId), [game?.config?.count, meta, meId, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const c = game.config || {};
   if (game.status === 'open' || (game.status === 'cancelled' && !game.startedAt)) {
     return (
       <>
         <div className="marble-map-row">
           <MapThumb mapId={c.map} />
-          <span className="marble-map-text"><b>{mapInfo(c.map)?.name || '맵'}</b><span>{marbleMapLine(c).split(' · ').slice(1).join(' · ')}</span></span>
+          <span className="marble-map-text"><b>{mapInfo(c.map)?.name || t('games.raceUi.mapFallback')}</b><span>{marbleMapLine(c).split(' · ').slice(1).join(' · ')}</span></span>
         </div>
-        <ul className="marble-chips" aria-label={`구슬 ${names.labels.length}개`}>
+        <ul className="marble-chips" aria-label={t('games.count.marbles', { n: names.labels.length })}>
           {names.labels.map((l, i) => <li key={i} className={i === names.me ? 'me' : ''}><BallDot i={i} letter={names.letters[i]} dark={dark} size={14} />{l}</li>)}
         </ul>
       </>
     );
   }
-  if (game.status === 'cancelled') return <p className="game-line">취소된 경주예요</p>;
+  if (game.status === 'cancelled') return <p className="game-line">{t('games.raceUi.cancelled')}</p>;
   if (game.status === 'ended') return <EndedBody game={game} names={names} dark={dark} reduced={reduced} onWatch={live ? onWatch : null} />;
   return <RunningBody game={game} names={names} dark={dark} reduced={reduced} onWatch={live ? onWatch : null} onPill={onPill} live={live} />;
 }
 
 function EndedBody({ game, names, dark, reduced, onWatch }) {
+  const { t } = useT();
   const ref = useRef(null);
   const race = useRace(reduced ? game : null);
   useEffect(() => {
@@ -322,14 +328,15 @@ function EndedBody({ game, names, dark, reduced, onWatch }) {
   }, [reduced, race, dark]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      {reduced && race && <div className="marble-scene still"><canvas ref={ref} aria-hidden="true" /><span className="marble-tag">{mapInfo(game.config?.map)?.name} · 결승 순간</span></div>}
+      {reduced && race && <div className="marble-scene still"><canvas ref={ref} aria-hidden="true" /><span className="marble-tag">{t('games.raceUi.stillTag', { map: mapInfo(game.config?.map)?.name })}</span></div>}
       <MarbleResult game={game} names={names} dark={dark} table={reduced} />
-      {onWatch && !game.result?.stopped && <div className="marble-actions"><button type="button" className="btn sm" onClick={() => onWatch('replay')}>다시 보기</button></div>}
+      {onWatch && !game.result?.stopped && <div className="marble-actions"><button type="button" className="btn sm" onClick={() => onWatch('replay')}>{t('games.raceUi.again')}</button></div>}
     </>
   );
 }
 
 function RunningBody({ game, names, dark, reduced, onWatch, onPill, live }) {
+  const { t } = useT();
   const box = useRef(null);
   const cv = useRef(null);
   const visible = useVisible(box);
@@ -339,7 +346,7 @@ function RunningBody({ game, names, dark, reduced, onWatch, onPill, live }) {
   const scene = useRef(null);
   const [st, setSt] = useState(null);
   const [left, setLeft] = useState(null);
-  const lastUi = useRef(0); const lastDraw = useRef(0); const pillRef = useRef('');
+  const lastUi = useRef(0); const lastDraw = useRef(0); const pillRef = useRef(0);
   useEffect(() => {
     if (!race || !cv.current || reduced) return undefined;
     scene.current = new MarbleScene(cv.current, race, { mode: 'camera', dark, labels: names.labels, letters: names.letters, me: names.me, tags: 'top', rule: game.config?.rule, pillTop: 8 });
@@ -361,30 +368,30 @@ function RunningBody({ game, names, dark, reduced, onWatch, onPill, live }) {
     }
     if (now - lastUi.current >= 250) {
       lastUi.current = now;
-      const pill = ms < race.gateMs ? `곧 출발 ${Math.max(1, Math.ceil((race.gateMs - ms) / 1000))}` : '';
-      if (pill !== pillRef.current) { pillRef.current = pill; onPill?.(pill ? { key: 'running', label: pill } : null); }
+      const pill = ms < race.gateMs ? Math.max(1, Math.ceil((race.gateMs - ms) / 1000)) : 0;
+      if (pill !== pillRef.current) { pillRef.current = pill; onPill?.(pill ? { key: 'running', label: t('games.raceUi.soon', { n: pill }) } : null); }
       setSt(standingsAt(race, frame));
       setLeft(Math.max(0, Math.ceil((Date.parse(game.deadline || 0) - Date.now()) / 1000)));
     }
   }, !!race && live);
   // 경주 기록은 화면 밖에서 계산해요(useRace). 그동안 장면 자리를 지키고 "경주를 준비하는 중"을 보여요.
-  if (!race && reduced) return <p className="game-line"><LoadingText text="경주를 준비하는 중" /></p>;
+  if (!race && reduced) return <p className="game-line"><LoadingText text={t('games.raceUi.preparing')} /></p>;
   return (
     <>
-      {reduced ? <p className="game-line">{pillRef.current ? `${pillRef.current.replace('곧 출발 ', '')}초 뒤 출발해요` : `경주 중 · 결과는 약 ${left ?? '…'}초 뒤에 나와요`}</p>
+      {reduced ? <p className="game-line">{pillRef.current ? t('games.raceUi.startsIn', { n: pillRef.current }) : t('games.raceUi.racing', { left: left ?? '…' })}</p>
         : <div className="marble-scene" ref={box} aria-busy={!race || undefined}>
           <canvas ref={cv} aria-hidden="true" />
-          {!race && <span className="marble-scene-wait"><LoadingText text="경주를 준비하는 중" /></span>}
+          {!race && <span className="marble-scene-wait"><LoadingText text={t('games.raceUi.preparing')} /></span>}
           <span className="marble-tags-row"><span className="marble-tag">{mapInfo(game.config?.map)?.short}</span><span className="marble-tag">{MARBLE_RULE_NAMES[game.config?.rule || 'first']}</span></span>
         </div>}
       <div className="marble-live-row">
         {!reduced && st && st.step >= 0 && (
-          <ul className="marble-top3" aria-label="지금 1~3위">
+          <ul className="marble-top3" aria-label={t('games.raceUi.top3')}>
             {st.order.slice(0, 3).map((i, k) => <li key={i} className={i === names.me ? 'me' : ''}><BallDot i={i} letter={names.letters[i]} dark={dark} size={16} /><i>{k + 1}</i>{names.labels[i]}</li>)}
           </ul>
         )}
         <span className="grow" />
-        {onWatch && <button type="button" className="btn sm primary marble-watch" onClick={() => onWatch('live')}>보기</button>}
+        {onWatch && <button type="button" className="btn sm primary marble-watch" onClick={() => onWatch('live')}>{t('games.raceUi.watch')}</button>}
       </div>
     </>
   );

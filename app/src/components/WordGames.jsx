@@ -8,25 +8,22 @@ import React, { useEffect, useState } from 'react';
 import { Icon } from '../lib/icons.jsx';
 import { cancelLine, peekGame, putGame, putPrivate, runGameAction } from '../lib/games.js';
 import { TWENTY_ANSWER_NAMES, aiName, wordResultText, humanReason, judgingText, letterText, pausedRefereeChoices, pauseText, refereeChoices, scoreRows, verdictLine, voteView, wordProblem } from '../lib/wordGames.js';
-import { thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { useT } from '../lib/i18n.jsx';
 import './wordGames.css';
 
 const BTN = {
   mac: { base: 'btn sm', primary: 'btn sm primary', text: 'btn text sm' },
   phone: { base: 'btn small', primary: 'btn small primary', text: 'btn small text' },
 };
-// 모집 중 카드의 한 줄(무엇을 하게 되는지)
-const OPEN_NOTE = {
-  wordchain: '모이면 [시작]을 눌러요. 순서와 첫 글자는 서버가 뽑아요.',
-  choseong: '시작하면 심판 봇이 문제를 내요. 문제는 모두에게 같은 순간에 보여요.',
-  quiz: '시작하면 심판 봇이 문제를 내요. 문제는 심판 봇 주인에게도 미리 보이지 않아요.',
-  twenty: '시작하면 심판 봇이 정답을 정해요. 모두 한 팀이에요.',
-};
+// 모집 중 카드의 한 줄(무엇을 하게 되는지): 사전 games.wordUi.openNote.<종류>
+const OPEN_NOTE_TYPES = ['wordchain', 'choseong', 'quiz', 'twenty'];
 const Spin = () => <i className="spin sm accent" aria-hidden="true" />;
 
 /** 말놀이 카드 몸. api(method, path, body): 방 서버 호출. toast(글, 종류). members: 방 구성원 줄(심판 바꾸기). */
 // dm: 게임이 있는 방의 종류(room.dm, 모르면 null → 종류 없는 말)
 export function WordBody({ game, meta, nameOf, face, meId, live, now, api, toast, members = [], dm = null, mode = 'mac', canPost = true, haptic = () => {} }) {
+  const { t } = useT();
   const [busy, setBusy] = useState('');
   const b = BTN[mode] || BTN.mac;
   const joined = (game.players || []).some((p) => p.userId === meId);
@@ -69,10 +66,10 @@ export function WordBody({ game, meta, nameOf, face, meId, live, now, api, toast
   const judging = game.status === 'running' ? judgingText(game, nameOf, now) : null;
   return (
     <div className={`word-body ${mode}`}>
-      {meta?.topic ? <p className="word-topic"><span>{game.type === 'twenty' ? '범주' : '주제'}</span>{meta.topic}</p> : null}
-      {game.status === 'open' ? <p className="word-note">{OPEN_NOTE[game.type]}</p> : null}
+      {meta?.topic ? <p className="word-topic"><span>{game.type === 'twenty' ? t('games.wordUi.category') : t('games.wordUi.topic')}</span>{meta.topic}</p> : null}
+      {game.status === 'open' ? <p className="word-note">{OPEN_NOTE_TYPES.includes(game.type) ? t(`games.wordUi.openNote.${game.type}`) : ''}</p> : null}
       {/* 저절로 취소된 판(멈춘 채 30분)은 그 까닭을 보여요 */}
-      {game.status === 'cancelled' ? <p className="word-note">{cancelLine(game) || '취소된 게임이에요'}</p> : null}
+      {game.status === 'cancelled' ? <p className="word-note">{cancelLine(game) || t('games.cancel.done')}</p> : null}
       {game.status === 'paused' ? <PausedPanel {...common} members={members} dm={dm} call={call} /> : null}
       {game.startedAt && game.status !== 'cancelled' ? <>
         {game.type === 'wordchain' ? <Wordchain {...common} /> : null}
@@ -82,7 +79,7 @@ export function WordBody({ game, meta, nameOf, face, meId, live, now, api, toast
       </> : null}
       {game.state?.vote && game.status === 'running' ? <VotePanel {...common} /> : null}
       {/* 출제는 늘, 판정은 20초가 넘으면 한 줄(판정 중인 말은 종류별 몸에 이미 보여요) */}
-      {judging && (judging.make || judging.slow) ? <p className="word-judging" role="status"><Spin />{judging.text}{judging.slow ? ' · 조금 늦어지고 있어요' : ''}</p> : null}
+      {judging && (judging.make || judging.slow) ? <p className="word-judging" role="status"><Spin />{judging.slow ? t('games.word.judging.slowLine', { text: judging.text }) : judging.text}</p> : null}
       {game.status === 'ended' && game.type !== 'twenty' ? <p className="game-result">{wordResultText(game, nameOf)}</p> : null}
       {game.status === 'ended' && game.type !== 'twenty' ? <Scores game={game} nameOf={nameOf} face={face} meId={meId} /> : null}
     </div>
@@ -91,6 +88,7 @@ export function WordBody({ game, meta, nameOf, face, meId, live, now, api, toast
 
 /** 멈춤 칸: 안내 한 줄 + [여기서 끝내기](글자) [심판 바꾸기](보통) [사람끼리 판정](주). 참가자·만든 사람만 단추를 봐요. */
 function PausedPanel({ game, nameOf, meId, live, busy, b, played, members, dm = null, call }) {
+  const { t } = useT();
   const [picking, setPicking] = useState(false);
   const can = live && (played || game.createdBy === meId);
   const human = humanReason(game);
@@ -100,21 +98,21 @@ function PausedPanel({ game, nameOf, meId, live, busy, b, played, members, dm = 
     <div className="word-paused" role="alert">
       <p className="word-paused-line"><Icon.Pause size={14} />{pauseText(game, nameOf, dm)}</p>
       {can ? <div className="word-paused-acts">
-        <button type="button" className={b.text} disabled={!!busy} onClick={() => call('end', {}, 'end')}>{busy === 'end' ? <Spin /> : null}여기서 끝내기</button>
+        <button type="button" className={b.text} disabled={!!busy} onClick={() => call('end', {}, 'end')}>{busy === 'end' ? <Spin /> : null}{t('games.wordUi.end')}</button>
         <span className="grow" />
-        <button type="button" className={b.base} disabled={!!busy} aria-expanded={picking} onClick={() => setPicking((v) => !v)}>심판 바꾸기</button>
-        <button type="button" className={b.primary} disabled={!!busy || !!human} title={human || undefined} onClick={() => call('human', {}, 'human')}>{busy === 'human' ? <Spin /> : null}사람끼리 판정</button>
-      </div> : <p className="word-note">참가자가 이어 갈 방법을 정하는 중이에요.</p>}
+        <button type="button" className={b.base} disabled={!!busy} aria-expanded={picking} onClick={() => setPicking((v) => !v)}>{t('games.wordUi.changeReferee')}</button>
+        <button type="button" className={b.primary} disabled={!!busy || !!human} title={human || undefined} onClick={() => call('human', {}, 'human')}>{busy === 'human' ? <Spin /> : null}{t('games.wordUi.humanJudge')}</button>
+      </div> : <p className="word-note">{t('games.wordUi.waitingPick')}</p>}
       {can && human ? <p className="word-note">{human}</p> : null}
       {can && picking ? (
-        <div className="word-referees" role="radiogroup" aria-label="새 심판">
+        <div className="word-referees" role="radiogroup" aria-label={t('games.wordUi.newReferee')}>
           {choices.length ? choices.map((c) => (
             <button key={c.id} type="button" role="radio" aria-checked={false} className="word-referee" disabled={!c.ok || !!busy}
               onClick={async () => { if (await call('referee', { userId: c.id }, `ref${c.id}`)) setPicking(false); }}>
               {busy === `ref${c.id}` ? <Spin /> : <Icon.Sparkle size={14} />}
-              <span><b>{c.mine ? '내 봇' : `${c.name}님의 봇`}</b>{c.ai ? <small> · {aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
+              <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small> · {aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
             </button>
-          )) : <p className="word-note">바꿀 수 있는 봇이 없어요.</p>}
+          )) : <p className="word-note">{t('games.wordUi.noSwitch')}</p>}
         </div>
       ) : null}
     </div>
@@ -123,20 +121,21 @@ function PausedPanel({ game, nameOf, meId, live, busy, b, played, members, dm = 
 
 /** 사람끼리 판정: 항목마다 [인정]·[불인정](답을 낸 사람은 못 해요), 던진 표 수 */
 function VotePanel({ game, nameOf, meId, live, busy, send, b }) {
+  const { t } = useT();
   const v = voteView(game, meId);
   if (!v) return null;
   return (
-    <div className="word-vote" role="group" aria-label="사람끼리 판정">
-      <p className="word-vote-head">사람끼리 판정 · 15초 안에 정해요{v.q ? ` · ${v.q}` : ''}</p>
+    <div className="word-vote" role="group" aria-label={t('games.wordUi.voteGroup')}>
+      <p className="word-vote-head">{t('games.wordUi.voteHead', { q: v.q })}</p>
       {v.items.map((it) => (
         <div key={it.key} className="word-vote-item">
-          <span className="word-vote-text"><b>‘{it.text || '(빈 답)'}’</b> <small>{nameOf(it.userId)}님{it.answer ? ` · 정답 ${it.answer}` : ''}</small></span>
-          <span className="word-vote-count">인정 {it.yes} · 불인정 {it.no}</span>
+          <span className="word-vote-text"><b>‘{it.text || t('games.wordUi.emptyAnswer')}’</b> <small>{t('games.wordUi.voteWho', { name: nameOf(it.userId), answer: it.answer || '' })}</small></span>
+          <span className="word-vote-count">{t('games.wordUi.voteCount', { yes: it.yes, no: it.no })}</span>
           {it.can && live ? <span className="word-vote-acts">
             <button type="button" className={`${b.base}${it.mine === true ? ' on' : ''}`} aria-pressed={it.mine === true} disabled={!!busy} onClick={() => send({ path: 'move', body: { kind: 'vote', data: { key: it.key, ok: true } } }, `y${it.key}`)}>
-              {busy === `y${it.key}` ? <Spin /> : <Icon.Check size={14} />}인정</button>
+              {busy === `y${it.key}` ? <Spin /> : <Icon.Check size={14} />}{t('games.wordUi.accept')}</button>
             <button type="button" className={`${b.base}${it.mine === false ? ' on' : ''}`} aria-pressed={it.mine === false} disabled={!!busy} onClick={() => send({ path: 'move', body: { kind: 'vote', data: { key: it.key, ok: false } } }, `n${it.key}`)}>
-              {busy === `n${it.key}` ? <Spin /> : <Icon.Close size={14} />}불인정</button>
+              {busy === `n${it.key}` ? <Spin /> : <Icon.Close size={14} />}{t('games.wordUi.reject')}</button>
           </span> : null}
         </div>
       ))}
@@ -146,6 +145,7 @@ function VotePanel({ game, nameOf, meId, live, busy, send, b }) {
 
 /** 한 줄 입력 + [보내기]. check: 보내기 전에 화면에서 거르는 규칙(서버와 같은 규칙) */
 export function Entry({ placeholder, label, onSend, busy, b, check = null, maxLength = 40, autoFocus = false }) {
+  const { t } = useT();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const sending = busy === 'entry';
@@ -164,7 +164,7 @@ export function Entry({ placeholder, label, onSend, busy, b, check = null, maxLe
     <form className="word-entry" onSubmit={submit}>
       <input className="word-input" value={text} maxLength={maxLength} placeholder={placeholder} aria-label={label} autoFocus={autoFocus} enterKeyHint="send"
         aria-invalid={!!error || undefined} onChange={(e) => { setText(e.target.value); setError(''); }} />
-      <button type="submit" className={b.primary} disabled={!text.trim() || !!busy}>{sending ? <Spin /> : null}보내기</button>
+      <button type="submit" className={b.primary} disabled={!text.trim() || !!busy}>{sending ? <Spin /> : null}{t('games.wordUi.send')}</button>
       {error ? <p className="word-error" role="alert">{error}</p> : null}
     </form>
   );
@@ -173,6 +173,7 @@ export function Entry({ placeholder, label, onSend, busy, b, check = null, maxLe
 // ── 끝말잇기
 
 function Wordchain({ game, nameOf, face, meId, live, busy, send, b }) {
+  const { t } = useT();
   const st = game.state || {};
   const chain = st.chain || [];
   const recent = chain.slice(-4);
@@ -184,32 +185,32 @@ function Wordchain({ game, nameOf, face, meId, live, busy, send, b }) {
     <>
       {game.status !== 'ended' ? (
         <div className="word-next">
-          <span className="word-next-letter" aria-label={`다음 글자 ${letterText(st.letter)}`}>{st.letter}</span>
+          <span className="word-next-letter" aria-label={t('games.wordUi.nextLetter', { letter: letterText(st.letter) })}>{st.letter}</span>
           <span className="word-next-text">
-            <b>{chain.length ? `‘${letterText(st.letter)}’(으)로 시작` : `첫 글자 ‘${letterText(st.letter)}’`}</b>
-            <small>{game.phase === 'turn' && st.turn ? (st.turn === meId ? '내 차례예요' : `${nameOf(st.turn)}님 차례`) : game.phase === 'vote' ? '사람끼리 판정하는 중' : ''}</small>
+            <b>{chain.length ? t('games.wordUi.startsWith', { letter: letterText(st.letter) }) : t('games.wordUi.firstLetter', { letter: letterText(st.letter) })}</b>
+            <small>{game.phase === 'turn' && st.turn ? (st.turn === meId ? t('games.wordUi.myTurn') : t('games.wordUi.turnOf', { name: nameOf(st.turn) })) : game.phase === 'vote' ? t('games.wordUi.peopleJudging') : ''}</small>
           </span>
         </div>
       ) : null}
       {(recent.length || pending) && game.status !== 'ended' ? (
-        <ol className="word-chain" aria-label="이어진 말">
-          {chain.length > recent.length ? <li className="more">…{chain.length - recent.length}개</li> : null}
+        <ol className="word-chain" aria-label={t('games.wordUi.chainAria')}>
+          {chain.length > recent.length ? <li className="more">{t('games.wordUi.more', { n: chain.length - recent.length })}</li> : null}
           {recent.map((c, i) => <li key={`${c.w}-${i}`}><b>{c.w}</b><small>{nameOf(c.by)}</small></li>)}
-          {pending ? <li className="pending"><b>{pending.word}</b><small>{game.status === 'paused' ? '판정을 기다리는 중' : <><Spin />판정 중</>}</small></li> : null}
+          {pending ? <li className="pending"><b>{pending.word}</b><small>{game.status === 'paused' ? t('games.wordUi.waitJudge') : <><Spin />{t('games.wordUi.judgingNow')}</>}</small></li> : null}
         </ol>
       ) : null}
       {last && game.status !== 'ended' ? (
         <p className={`word-verdict ${last.ok ? 'ok' : 'bad'}`}>{last.ok ? <Icon.Check size={14} /> : <Icon.Close size={14} />}{last.word ? <b>‘{last.word}’</b> : null}{last.text}</p>
       ) : null}
       {order.length && game.status !== 'ended' ? (
-        <ul className="word-lives" aria-label="목숨">
+        <ul className="word-lives" aria-label={t('games.wordUi.lives')}>
           {order.map((id) => {
             const out = !(st.alive || []).includes(id);
-            return <li key={id} className={`${st.turn === id && game.phase === 'turn' ? 'on' : ''}${out ? ' out' : ''}`}>{face(id)}<span>{nameOf(id)}</span><small>{out ? '탈락' : `♥${st.lives?.[id] ?? 0}`}</small></li>;
+            return <li key={id} className={`${st.turn === id && game.phase === 'turn' ? 'on' : ''}${out ? ' out' : ''}`}>{face(id)}<span>{nameOf(id)}</span><small>{out ? t('games.wordUi.out') : `♥${st.lives?.[id] ?? 0}`}</small></li>;
           })}
         </ul>
       ) : null}
-      {myTurn && live ? <Entry key={`${game.turnSeq}`} autoFocus placeholder={`${letterText(st.letter)}(으)로 시작하는 낱말`} label="낱말" b={b} busy={busy}
+      {myTurn && live ? <Entry key={`${game.turnSeq}`} autoFocus placeholder={t('games.wordUi.wordPlaceholder', { letter: letterText(st.letter) })} label={t('games.wordUi.wordLabel')} b={b} busy={busy}
         check={(v) => wordProblem(st, v)} maxLength={15}
         onSend={async (word) => { const out = await send({ path: 'move', body: { kind: 'word', data: { word } } }, 'entry'); return out; }} /> : null}
       {game.status === 'ended' && chain.length ? <p className="word-line">{chain.map((c) => c.w).join(' → ')}</p> : null}
@@ -220,6 +221,7 @@ function Wordchain({ game, nameOf, face, meId, live, busy, send, b }) {
 // ── 초성 퀴즈
 
 function Choseong({ game, nameOf, live, busy, send, b, joined }) {
+  const { t } = useT();
   const st = game.state || {};
   const solved = st.solved || [];
   const reveal = String(game.phase).startsWith('reveal-') ? solved[solved.length - 1] : null;
@@ -228,20 +230,20 @@ function Choseong({ game, nameOf, live, busy, send, b, joined }) {
     <>
       {game.phase === 'prepare' ? null : game.status !== 'ended' ? (
         <div className="word-cho">
-          <span className="word-cho-letters" aria-label={`초성 ${[...(st.cho || '')].join(' ')}`}>{reveal ? reveal.word : st.cho}</span>
-          {reveal ? <span className={`word-cho-who ${reveal.by ? 'ok' : ''}`}>{reveal.by ? <><Icon.Check size={14} />{nameOf(reveal.by)}님 +{reveal.points}</> : '아무도 못 맞혔어요'}</span> : null}
+          <span className="word-cho-letters" aria-label={t('games.wordUi.initials', { cho: [...(st.cho || '')].join(' ') })}>{reveal ? reveal.word : st.cho}</span>
+          {reveal ? <span className={`word-cho-who ${reveal.by ? 'ok' : ''}`}>{reveal.by ? <><Icon.Check size={14} />{t('games.wordUi.plusPoints', { name: nameOf(reveal.by), points: reveal.points })}</> : t('games.wordUi.nobody')}</span> : null}
         </div>
       ) : null}
-      {asking ? <p className="word-hint">{st.hint ? <><b>뜻풀이</b>{st.hint}</> : '20초가 지나면 뜻풀이가 나와요 · 먼저 맞히면 2점'}</p> : null}
-      {asking && joined && live ? <Entry key={game.turnSeq} placeholder="정답" label="정답" b={b} busy={busy} maxLength={30}
+      {asking ? <p className="word-hint">{st.hint ? <><b>{t('games.wordUi.hint')}</b>{st.hint}</> : t('games.wordUi.hintLater')}</p> : null}
+      {asking && joined && live ? <Entry key={game.turnSeq} placeholder={t('games.wordUi.answer')} label={t('games.wordUi.answer')} b={b} busy={busy} maxLength={30}
         onSend={async (text) => {
           const before = game.phase;
           const out = await send({ path: 'move', body: { kind: 'answer', data: { text } } }, 'entry');
-          return out?.ok && peekGame(game.id)?.phase === before ? { ok: true, note: `‘${text}’은(는) 아니에요` } : out;
+          return out?.ok && peekGame(game.id)?.phase === before ? { ok: true, note: t('games.wordUi.notThat', { text }) } : out;
         }} /> : null}
       {solved.length && (game.status === 'ended' || solved.length > 1) ? (
-        <ol className="word-chain" aria-label="지난 문제">
-          {solved.slice(game.status === 'ended' ? 0 : -3).map((s) => <li key={s.n}><b>{s.word}</b><small>{s.by ? `${nameOf(s.by)} +${s.points}` : '못 맞힘'}</small></li>)}
+        <ol className="word-chain" aria-label={t('games.wordUi.pastQuestions')}>
+          {solved.slice(game.status === 'ended' ? 0 : -3).map((s) => <li key={s.n}><b>{s.word}</b><small>{s.by ? `${nameOf(s.by)} +${s.points}` : t('games.wordUi.missed')}</small></li>)}
         </ol>
       ) : null}
     </>
@@ -251,6 +253,7 @@ function Choseong({ game, nameOf, live, busy, send, b, joined }) {
 // ── AI 퀴즈
 
 function Quiz({ game, nameOf, meId, live, busy, send, b, joined }) {
+  const { t } = useT();
   const st = game.state || {};
   const asking = game.status === 'running' && String(game.phase).startsWith('q-') && st.current;
   const shown = String(game.phase).startsWith('a-') ? st.past?.[st.past.length - 1] : null;
@@ -263,7 +266,7 @@ function Quiz({ game, nameOf, meId, live, busy, send, b, joined }) {
         <div className="word-quiz">
           <p className="word-quiz-q"><span>{st.n}/{st.count}</span>{st.current.q}</p>
           {st.current.choices ? (
-            <div className="word-choices" role="radiogroup" aria-label="보기">
+            <div className="word-choices" role="radiogroup" aria-label={t('games.wordUi.choices')}>
               {st.current.choices.map((c, i) => (
                 <button key={i} type="button" role="radio" aria-checked={picked === i} className={`word-choice${picked === i ? ' on' : ''}`} disabled={!joined || mineDone || !live || !!busy}
                   onClick={async () => { setPicked(i); await send({ path: 'move', body: { kind: 'answer', data: { choice: i } } }, `c${i}`); }}>
@@ -271,27 +274,28 @@ function Quiz({ game, nameOf, meId, live, busy, send, b, joined }) {
                 </button>
               ))}
             </div>
-          ) : joined && !mineDone && live ? <Entry key={st.n} placeholder="답" label="답" b={b} busy={busy} onSend={(text) => send({ path: 'move', body: { kind: 'answer', data: { text } } }, 'entry')} /> : null}
-          <p className="word-note">{mineDone ? `답했어요 · ${(st.answered || []).length}/${(game.players || []).length}명 답함` : `${(st.answered || []).length}/${(game.players || []).length}명 답함`}</p>
+          ) : joined && !mineDone && live ? <Entry key={st.n} placeholder={t('games.wordUi.shortAnswer')} label={t('games.wordUi.shortAnswer')} b={b} busy={busy} onSend={(text) => send({ path: 'move', body: { kind: 'answer', data: { text } } }, 'entry')} /> : null}
+          <p className="word-note">{t(mineDone ? 'games.wordUi.answeredMine' : 'games.wordUi.answeredCount', { a: (st.answered || []).length, b: (game.players || []).length })}</p>
         </div>
       ) : null}
-      {String(game.phase).startsWith('judging-') ? <p className="word-judging" role="status"><Spin />{game.referee ? `${nameOf(game.referee.userId)}님의 봇이` : '심판 봇이'} 답을 채점하는 중</p> : null}
+      {String(game.phase).startsWith('judging-') ? <p className="word-judging" role="status"><Spin />{t('games.word.judging.grading', { name: game.referee ? nameOf(game.referee.userId) : '' })}</p> : null}
       {shown ? <QuizReveal item={shown} format={st.format} meId={meId} nameOf={nameOf} /> : null}
       {game.status === 'ended' && st.past?.length ? <QuizReveal item={st.past[st.past.length - 1]} format={st.format} meId={meId} nameOf={nameOf} /> : null}
     </>
   );
 }
 function QuizReveal({ item, format, meId, nameOf }) {
+  const { t } = useT();
   const answer = format === 'choice' ? item.choices?.[item.answer] : item.answer;
   const mine = item.results?.[meId];
   const right = Object.entries(item.results || {}).filter(([, r]) => r.ok).sort((a, b) => b[1].pts - a[1].pts);
   return (
     <div className="word-reveal">
       <p className="word-quiz-q"><span>{item.n}</span>{item.q}</p>
-      <p className="word-verdict ok"><Icon.Check size={14} />정답 <b>{format === 'choice' ? `${item.answer + 1}. ${answer}` : answer}</b></p>
+      <p className="word-verdict ok"><Icon.Check size={14} />{t('games.wordUi.answer')} <b>{format === 'choice' ? `${item.answer + 1}. ${answer}` : answer}</b></p>
       {item.explain ? <p className="word-note">{item.explain}</p> : null}
-      {mine ? <p className={`word-verdict ${mine.ok ? 'ok' : 'bad'}`}>{mine.ok ? <Icon.Check size={14} /> : <Icon.Close size={14} />}내 답 {format === 'choice' ? `${(mine.choice ?? -1) + 1}번` : `‘${mine.text}’`}{mine.ok ? ` · +${mine.pts}점` : ''}</p> : null}
-      {right.length ? <p className="word-note">맞힌 사람 {right.map(([id]) => `${nameOf(Number(id))}님`).join(', ')}</p> : null}
+      {mine ? <p className={`word-verdict ${mine.ok ? 'ok' : 'bad'}`}>{mine.ok ? <Icon.Check size={14} /> : <Icon.Close size={14} />}{t('games.wordUi.quizMine', { byChoice: format === 'choice', n: (mine.choice ?? -1) + 1, text: mine.text, ok: mine.ok, pts: mine.pts })}</p> : null}
+      {right.length ? <p className="word-note">{t('games.wordUi.rightOnes', { names: right.map(([id]) => nameOf(Number(id))) })}</p> : null}
     </div>
   );
 }
@@ -299,6 +303,7 @@ function QuizReveal({ item, format, meId, nameOf }) {
 // ── 스무고개
 
 function Twenty({ game, nameOf, meId, live, busy, send, b }) {
+  const { t } = useT();
   const st = game.state || {};
   const [kind, setKind] = useState('ask');
   const myTurn = game.status === 'running' && game.phase === 'ask' && st.turn === meId;
@@ -307,26 +312,26 @@ function Twenty({ game, nameOf, meId, live, busy, send, b }) {
   return (
     <>
       {game.phase !== 'prepare' ? (
-        <p className="word-twenty-left"><b>남은 질문 {st.left}</b>{game.status === 'running' && game.phase === 'ask' ? <small>{st.turn === meId ? '내 차례예요' : `${nameOf(st.turn)}님 차례`}</small> : null}</p>
+        <p className="word-twenty-left"><b>{t('games.wordUi.questionsLeft', { n: st.left })}</b>{game.status === 'running' && game.phase === 'ask' ? <small>{st.turn === meId ? t('games.wordUi.myTurn') : t('games.wordUi.turnOf', { name: nameOf(st.turn) })}</small> : null}</p>
       ) : null}
       {log.length || pending ? (
-        <ol className="word-log" aria-label="질문 기록">
+        <ol className="word-log" aria-label={t('games.wordUi.logAria')}>
           {log.slice(-5).map((l, i) => (
-            <li key={i} className={l.answer}><span className="q">{l.kind === 'guess' ? '정답?' : 'Q'}</span><span className="t">{l.text}<small>{nameOf(l.by)}</small></span><b>{TWENTY_ANSWER_NAMES[l.answer] || ''}</b></li>
+            <li key={i} className={l.answer}><span className="q">{l.kind === 'guess' ? t('games.wordUi.guessQ') : 'Q'}</span><span className="t">{l.text}<small>{nameOf(l.by)}</small></span><b>{TWENTY_ANSWER_NAMES[l.answer] || ''}</b></li>
           ))}
-          {pending ? <li className="pending"><span className="q">{pending.task === 'judge_guess' ? '정답?' : 'Q'}</span><span className="t">{pending.text}<small>{nameOf(pending.userId)}</small></span><b>{game.status === 'paused' ? '답을 기다리는 중' : <><Spin />답하는 중</>}</b></li> : null}
+          {pending ? <li className="pending"><span className="q">{pending.task === 'judge_guess' ? t('games.wordUi.guessQ') : 'Q'}</span><span className="t">{pending.text}<small>{nameOf(pending.userId)}</small></span><b>{game.status === 'paused' ? t('games.wordUi.waitAnswer') : <><Spin />{t('games.wordUi.answering')}</>}</b></li> : null}
         </ol>
       ) : null}
       {game.status === 'ended' && game.result && !game.result.stopped ? (
-        <p className={`word-verdict ${game.result.winner === 'team' ? 'ok' : 'bad'}`}>{game.result.winner === 'team' ? <Icon.Check size={14} /> : <Icon.Close size={14} />}정답 <b>{game.result.answer}</b>{game.result.winner === 'team' ? ` · ${nameOf(game.result.by)}님이 맞혔어요` : ' · 봇이 이겼어요'}</p>
+        <p className={`word-verdict ${game.result.winner === 'team' ? 'ok' : 'bad'}`}>{game.result.winner === 'team' ? <Icon.Check size={14} /> : <Icon.Close size={14} />}{t('games.wordUi.answer')} <b>{game.result.answer}</b>{t('games.wordUi.winTail', { team: game.result.winner === 'team', name: game.result.winner === 'team' ? nameOf(game.result.by) : '' })}</p>
       ) : null}
-      {game.phase === 'vote' && st.answer ? <p className="word-note">정답은 ‘{st.answer}’예요. 같은 것을 말했는지 정해 주세요.</p> : null}
+      {game.phase === 'vote' && st.answer ? <p className="word-note">{t('games.wordUi.voteNote', { answer: st.answer })}</p> : null}
       {myTurn && live ? <>
-        <div className="word-seg" role="radiogroup" aria-label="할 일">
-          <button type="button" role="radio" aria-checked={kind === 'ask'} className={kind === 'ask' ? 'on' : ''} onClick={() => setKind('ask')}>질문</button>
-          <button type="button" role="radio" aria-checked={kind === 'guess'} className={kind === 'guess' ? 'on' : ''} onClick={() => setKind('guess')}>정답 말하기</button>
+        <div className="word-seg" role="radiogroup" aria-label={t('games.wordUi.actionGroup')}>
+          <button type="button" role="radio" aria-checked={kind === 'ask'} className={kind === 'ask' ? 'on' : ''} onClick={() => setKind('ask')}>{t('games.wordUi.ask')}</button>
+          <button type="button" role="radio" aria-checked={kind === 'guess'} className={kind === 'guess' ? 'on' : ''} onClick={() => setKind('guess')}>{t('games.wordUi.guess')}</button>
         </div>
-        <Entry key={`${game.turnSeq}-${kind}`} autoFocus placeholder={kind === 'ask' ? '예/아니요로 답할 질문' : '정답'} label={kind === 'ask' ? '질문' : '정답'} b={b} busy={busy} maxLength={80}
+        <Entry key={`${game.turnSeq}-${kind}`} autoFocus placeholder={kind === 'ask' ? t('games.wordUi.askPlaceholder') : t('games.wordUi.answer')} label={kind === 'ask' ? t('games.wordUi.ask') : t('games.wordUi.answer')} b={b} busy={busy} maxLength={80}
           onSend={(text) => send({ path: 'move', body: { kind, data: { text } } }, 'entry')} />
       </> : null}
     </>
@@ -335,15 +340,16 @@ function Twenty({ game, nameOf, meId, live, busy, send, b }) {
 
 /** 끝난 판의 점수 줄(높은 순) */
 function Scores({ game, nameOf, face, meId }) {
+  const { t } = useT();
   const rows = scoreRows(game);
   const winners = new Set(game.result?.winners || []);
   if (!rows.length || game.result?.stopped && !rows.some((r) => r.score)) return null;
   return (
-    <ul className="game-rows" aria-label="점수">
+    <ul className="game-rows" aria-label={t('games.wordUi.scores')}>
       {rows.map((r) => (
         <li key={r.userId} className={`game-row${winners.has(r.userId) ? ' win' : ''}`}>
-          {face(r.userId)}<span className="game-row-name">{nameOf(r.userId)}{r.userId === meId ? <small>나</small> : null}</span>
-          <span className="game-row-val"><b>{r.score}</b>{game.type === 'wordchain' ? '단어' : '점'}</span>
+          {face(r.userId)}<span className="game-row-name">{nameOf(r.userId)}{r.userId === meId ? <small>{t('games.you')}</small> : null}</span>
+          <span className="game-row-val"><b>{r.score}</b>{game.type === 'wordchain' ? t('games.wordUi.unitWords') : t('games.wordUi.unitPoints')}</span>
         </li>
       ))}
     </ul>
@@ -352,15 +358,16 @@ function Scores({ game, nameOf, face, meId }) {
 
 /** 심판 고르기 칸(설정 창·시트): 내 AI(기본) · 고를 수 있는 사람의 AI · 고를 수 없으면 흐리게 + 까닭 */
 export function RefereePicker({ members, meId, dm = null, value, onChange, disabled = false }) {
+  const { t } = useT();
   const choices = refereeChoices(members, meId, dm);
-  if (!choices.length) return <p className="word-note">{thisRoom(dm, '에')} 봇을 켠 사람이 없어요. 내 역할과 봇 플랫폼에서 봇을 켜면 심판을 볼 수 있어요.</p>;
+  if (!choices.length) return <p className="word-note">{t('games.wordUi.noBots', { kind: roomKind(dm) })}</p>;
   return (
-    <div className="word-referees" role="radiogroup" aria-label="심판 봇">
+    <div className="word-referees" role="radiogroup" aria-label={t('games.wordUi.refereeBot')}>
       {choices.map((c) => (
         <button key={c.id} type="button" role="radio" aria-checked={value === c.id} className={`word-referee${value === c.id ? ' on' : ''}`} disabled={disabled || !c.ok}
           title={c.reason || undefined} onClick={() => onChange(c.id)}>
           {value === c.id ? <Icon.Check size={14} /> : <Icon.Sparkle size={14} />}
-          <span><b>{c.mine ? '내 봇' : `${c.name}님의 봇`}</b>{c.ai ? <small> · {aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
+          <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small> · {aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
         </button>
       ))}
     </div>

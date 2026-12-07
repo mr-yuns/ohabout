@@ -15,15 +15,17 @@ import {
 } from './MarbleRace.jsx';
 import { SpeedPicker, SpeedTag, useHold } from './GameSpeed.jsx';
 import LoadingText from './LoadingText.jsx';
+import { useT } from '../lib/i18n.jsx';
 
 const SOUND_KEY = 'ohabout.marble.sound';
 const soundOn = () => { try { return globalThis.localStorage?.getItem(SOUND_KEY) === '1'; } catch { return false; } };
 const clock = (ms) => { const s = Math.max(0, ms) / 1000; const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`; };
 
 export function MarbleWindow({ game, meta, meId, start = 'live', onClose, onFair }) {
+  const { t, locale } = useT();
   const dark = useDark();
   const reduced = useReduced();
-  const names = useMemo(() => marbleNames(game, meta, meId), [game?.config?.count, meta, meId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = useMemo(() => marbleNames(game, meta, meId), [game?.config?.count, meta, meId, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const race = useRace(game);
   const play = usePlayback(game, race);
   const ended = game.status === 'ended';
@@ -65,7 +67,7 @@ export function MarbleWindow({ game, meta, meId, start = 'live', onClose, onFair
     const step = frame * race.rec.stride - 720;
     for (const ev of raceEvents(race, prevStep.current, step)) {
       if (sound) marbleBeep(ev.kind === 'finish' ? (ev.rank === 1 ? 'first' : 'finish') : ev.kind);
-      if (ev.kind === 'finish' && ev.rank === 1) setLine(`${names.labels[ev.item]} 1등 도착`);
+      if (ev.kind === 'finish' && ev.rank === 1) setLine(t('games.winUi.arrived', { name: names.labels[ev.item] }));
     }
     prevStep.current = step;
     if (now - lastUi.current >= 200) {
@@ -113,53 +115,53 @@ export function MarbleWindow({ game, meta, meId, start = 'live', onClose, onFair
     if (e.key === ' ') { e.preventDefault(); if (!e.repeat) play.hold(down); return; }
     if (down && ['1', '2', '4'].includes(e.key)) { e.preventDefault(); play.setSpeed(Number(e.key)); }
   }
-  const title = meta?.title || '핀볼 경주';
+  const title = meta?.title || t('games.winUi.title');
   const node = (
-    <div ref={box} className="marble-win" role="dialog" aria-label={`핀볼 경주 창, ${title}`} tabIndex={-1}
+    <div ref={box} className="marble-win" role="dialog" aria-label={t('games.winUi.windowLabel', { title })} tabIndex={-1}
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} onKeyDown={(e) => onKey(e, true)} onKeyUp={(e) => onKey(e, false)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) play.hold(false); }}>
       <div className="marble-win-head" onPointerDown={drag}>
-        <b>핀볼 경주</b>{meta?.title && <span className="marble-win-title">· {meta.title}</span>}
+        <b>{t('games.winUi.title')}</b>{meta?.title && <span className="marble-win-title">· {meta.title}</span>}
         <span className="marble-win-sub">{map?.name} · {MARBLE_RULE_NAMES[game.config?.rule || 'first']}</span>
         <span className="grow" />
-        <span className={`marble-mode${mode === 'live' && !ended ? ' live' : ''}`}>{mode === 'replay' ? (ended ? '다시 보는 중' : '내 화면에서 보는 중') : ended ? '끝' : '실시간'}</span>
-        <IconButton label={sound ? '소리 끄기' : '소리 켜기'} onClick={toggleSound}>{sound ? <Icon.Sound size={16} /> : <Icon.Mute size={16} />}</IconButton>
-        <IconButton label="닫기" shortcut="Esc" onClick={onClose}><Icon.Close size={16} /></IconButton>
+        <span className={`marble-mode${mode === 'live' && !ended ? ' live' : ''}`}>{mode === 'replay' ? (ended ? t('games.winUi.watchingAgain') : t('games.winUi.watchingMine')) : ended ? t('games.winUi.ended') : t('games.winUi.live')}</span>
+        <IconButton label={sound ? t('games.winUi.soundOff') : t('games.winUi.soundOn')} onClick={toggleSound}>{sound ? <Icon.Sound size={16} /> : <Icon.Mute size={16} />}</IconButton>
+        <IconButton label={t('common.close')} shortcut="Esc" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </div>
       <div className="marble-win-main">
         <div className={`marble-win-board${canFast ? ' holdable' : ''}`} {...hold}>
-          {!race ? <p className="game-line" aria-live="polite"><LoadingText text="경주를 준비하는 중" /></p>
+          {!race ? <p className="game-line" aria-live="polite"><LoadingText text={t('games.raceUi.preparing')} /></p>
             : reduced ? <ReducedBoard race={race} game={game} names={names} dark={dark} />
               : <>
                 <canvas ref={board} aria-hidden="true" />
-                <span className="marble-tags-row big"><span className="marble-tag">{map?.short}</span><span className="marble-tag">{MARBLE_RULE_NAMES[game.config?.rule || 'first']}</span><span className="marble-tag mono">{time < 0 ? '출발 전' : clock(time)}</span></span>
+                <span className="marble-tags-row big"><span className="marble-tag">{map?.short}</span><span className="marble-tag">{MARBLE_RULE_NAMES[game.config?.rule || 'first']}</span><span className="marble-tag mono">{time < 0 ? t('games.winUi.beforeStart') : clock(time)}</span></span>
                 <span className="marble-speed-tag"><SpeedTag rate={rate} /></span>
               </>}
         </div>
         <aside className="marble-win-side">
-          <div className="marble-side-head"><b>{reduced && ended ? '결과' : '실시간 순위'}</b><span className="marble-count">{game.config?.count}개</span></div>
+          <div className="marble-side-head"><b>{reduced && ended ? t('games.winUi.result') : t('games.raceUi.standings')}</b><span className="marble-count">{t('games.winUi.count', { n: game.config?.count })}</span></div>
           {reduced ? (ended ? <div className="marble-side-scroll"><MarbleResult game={game} names={names} dark={dark} table /></div>
-            : <p className="game-line marble-side-note">움직임 줄이기가 켜져 있어 경주 장면 대신 결과 표를 보여요. 결과는 경주가 끝나면 나와요.</p>)
+            : <p className="game-line marble-side-note">{t('games.winUi.reducedNote')}</p>)
             : <div className="marble-side-body">
-              <div className="marble-mini"><canvas ref={mini} aria-hidden="true" /><small>전체 판</small></div>
+              <div className="marble-mini"><canvas ref={mini} aria-hidden="true" /><small>{t('games.winUi.fullBoard')}</small></div>
               <div className="marble-side-scroll">{race && st && <RankRows race={race} st={st} names={names} dark={dark} follow={follow} onPick={pickFollow} slide />}</div>
             </div>}
           <div className="marble-side-foot">
-            <button type="button" className={`game-fair ${fair.status}`} onClick={onFair}>{fair.status === 'verified' ? null : <Icon.Lock size={12} />}{fair.label || '공정성 약속됨'}</button>
+            <button type="button" className={`game-fair ${fair.status}`} onClick={onFair}>{fair.status === 'verified' ? null : <Icon.Lock size={12} />}{fair.label || t('games.fair.promised')}</button>
           </div>
         </aside>
       </div>
       <div className="marble-win-foot">
         {canFast && <>
-          {!ended && <button type="button" className={`btn sm${mode === 'live' ? ' on' : ''}`} aria-pressed={mode === 'live'} onClick={() => { play.live(); scenes.current?.main.snap(); }}>실시간</button>}
-          <button type="button" className="btn sm" onClick={() => { play.replay(ended ? replayFrom(race) : 0); scenes.current?.main.snap(); }}>처음부터</button>
+          {!ended && <button type="button" className={`btn sm${mode === 'live' ? ' on' : ''}`} aria-pressed={mode === 'live'} onClick={() => { play.live(); scenes.current?.main.snap(); }}>{t('games.winUi.live')}</button>}
+          <button type="button" className="btn sm" onClick={() => { play.replay(ended ? replayFrom(race) : 0); scenes.current?.main.snap(); }}>{t('games.winUi.fromStart')}</button>
           <SpeedPicker value={play.speed} onChange={(n) => play.setSpeed(n)} />
         </>}
-        <span className="marble-foot-hint">{follow != null ? `${names.labels[follow]} 따라가는 중 · 순위 줄을 다시 누르면 선두로`
-          : !canFast ? (ended ? '끝난 경주예요' : '늦게 들어와도 지금 위치부터 봐요')
-            : play.holding ? '손을 떼면 원래 빠르기로 돌아가요'
-              : mode === 'live' ? '판을 누르고 있으면 3배로 빨라져요' : ended ? '판을 누르고 있으면 3배로 빨라져요' : '내 화면에서만 보고 있어요. [실시간]으로 모두와 같은 장면'}</span>
-        <span className="grow" /><span className="marble-foot-hint">{canFast ? 'Space 빨리 · 1·2·4 빠르기 · Esc 닫기' : 'Esc 닫기'}</span>
+        <span className="marble-foot-hint">{follow != null ? t('games.winUi.following', { name: names.labels[follow] })
+          : !canFast ? (ended ? t('games.winUi.hintEnded') : t('games.winUi.hintLate'))
+            : play.holding ? t('games.winUi.hintRelease')
+              : mode === 'live' ? t('games.winUi.hintHold') : ended ? t('games.winUi.hintHold') : t('games.winUi.hintMine')}</span>
+        <span className="grow" /><span className="marble-foot-hint">{canFast ? t('games.winUi.keysFast') : t('games.winUi.keysClose')}</span>
       </div>
       <span className="sr-only" aria-live="polite">{line}</span>
     </div>
@@ -169,6 +171,7 @@ export function MarbleWindow({ game, meta, meId, start = 'live', onClose, onFair
 
 /** 움직임 줄이기: 경주 장면 대신 결승 순간 정지 장면(끝난 뒤) 또는 안내 */
 function ReducedBoard({ race, game, names, dark }) {
+  const { t } = useT();
   const ref = useRef(null);
   const ended = game.status === 'ended';
   useEffect(() => {
@@ -176,5 +179,5 @@ function ReducedBoard({ race, game, names, dark }) {
     const sc = new MarbleScene(ref.current, race, { mode: 'still', dark, labels: names.labels, letters: names.letters, me: names.me, tags: 'top', hud: false, reduced: true, zoom: [470, 470], focusY: race.map.def.finishY });
     sc.draw(finishFrame(race), 0);
   }, [ended, dark]); // eslint-disable-line react-hooks/exhaustive-deps
-  return ended ? <canvas ref={ref} aria-hidden="true" /> : <p className="game-line marble-reduced-note">경주 중이에요. 결과는 끝나면 오른쪽에 나와요.</p>;
+  return ended ? <canvas ref={ref} aria-hidden="true" /> : <p className="game-line marble-reduced-note">{t('games.winUi.reducedWait')}</p>;
 }
