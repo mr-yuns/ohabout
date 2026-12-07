@@ -17,6 +17,10 @@ function flatten(obj, prefix = '') {
 const placeholders = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 const uniq = (a) => [...new Set(a)];
 const HANGUL = /[가-힣]/;
+// 함수 값에 줄 견본 인자: 어떤 이름을 읽어도 'Sample' 이 나와요.
+const sampleParams = (n) => new Proxy({ n }, {
+  get: (o, p) => (p in o ? o[p] : typeof p === 'string' ? 'Sample' : undefined),
+});
 
 const areas = Object.keys(ko);
 const koI = createI18n('ko');
@@ -50,9 +54,7 @@ for (const area of areas) {
         const other = (loc === 'ko' ? e : k)[key];
         const named = typeof other === 'string' ? placeholders(other) : [];
         for (const n of [0, 1, 2]) {
-          const params = new Proxy({ n }, {
-            get: (o, p) => (p in o ? o[p] : typeof p === 'string' ? 'Sample' : undefined),
-          });
+          const params = sampleParams(n);
           for (const name of named) params[name] ??= 'Sample';
           const out = i.t(key, params);
           assert.equal(typeof out, 'string', `${loc} ${key} n=${n}`);
@@ -69,7 +71,7 @@ for (const area of areas) {
       if (I18N_EN_HANGUL_OK.has(key)) continue;
       if (typeof v === 'string') assert.ok(!HANGUL.test(v), `${key}: ${v}`);
       else if (typeof v === 'function') {
-        for (const n of [0, 1, 2]) assert.ok(!HANGUL.test(enI.t(key, { n })), `${key} n=${n}`);
+        for (const n of [0, 1, 2]) assert.ok(!HANGUL.test(enI.t(key, sampleParams(n))), `${key} n=${n}`);
       }
     }
   });

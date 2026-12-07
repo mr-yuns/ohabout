@@ -85,7 +85,7 @@ export const josa = (word, withFinal, without) => { const j = roomJosa(word, `${
 /** 이 Mac 에서 그 플랫폼을 쓸 수 없을 때의 안내(이름 뒤 조사는 받침대로). 이름이 없으면 "봇 플랫폼". */
 export const cantUseText = (name, tail) => { const n = name || '봇 플랫폼'; return `이 Mac에서 ${n}${josa(n, '을', '를')} 사용할 수 없어 ${tail}`; };
 
-// 주격 조사 '이'·'가'(본체는 core/i18n/josa.mjs 한 곳에만 있어요).
+// 주격 조사 '이'·'가'(원본은 core/i18n/josa.mjs 에 있고 server/src/i18n 은 똑같은 사본이에요. 폰은 @core 별칭으로 원본을 써요).
 export { subjectJosa } from '../../core/i18n/josa.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
