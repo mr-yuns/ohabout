@@ -3,6 +3,7 @@
 // 동의 화면·데스크톱 OAuth 클라이언트는 Google 이 gcloud·API 로 만들게 열어 두지 않아 콘솔 화면을 열어 드려요(약관 동의도 본인이).
 import { execFile } from 'node:child_process';
 import { isProjectId } from '../../../core/googleSteps.mjs';
+import { t } from '../../../core/i18n/index.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code, friendly: true });
 const run = (exec, args, env, timeoutMs = 120e3) => new Promise((resolve) => {
@@ -23,22 +24,22 @@ export function createGcloud({ exec = execFile, env = () => process.env } = {}) 
     },
     /** 1걸음: 프로젝트 만들기(이미 내 것이면 그대로 써요) */
     async project(projectId) {
-      if (!isProjectId(projectId)) throw fail('bad_project', '프로젝트 ID 는 소문자로 시작하는 6~30자(소문자·숫자·-)예요.');
+      if (!isProjectId(projectId)) throw fail('bad_project', t('main.gcloud.projectId630'));
       const r = await run(exec, ['projects', 'create', projectId, '--name=ohabout bots', '--quiet'], env());
       if (r.ok) return { projectId, created: true };
       if (/already (exists|in use)/i.test(r.stderr)) {
         const d = await run(exec, ['projects', 'describe', projectId, '--format=value(projectId)'], env(), 30e3);
         if (d.ok && d.stdout.trim() === projectId) return { projectId, created: false };
-        throw fail('project_taken', '그 프로젝트 ID 는 다른 사람이 쓰고 있어요. 다른 ID 를 넣어 주세요.');
+        throw fail('project_taken', t('main.gcloud.someoneElseUsingProject'));
       }
-      if (/terms of service|ToS/i.test(r.stderr)) throw fail('tos', 'Google Cloud 약관에 아직 동의하지 않았어요. [Cloud 콘솔 열기]에서 직접 동의한 뒤 다시 눌러 주세요.');
-      throw fail('gcloud', `gcloud 가 프로젝트를 만들지 못했어요: ${r.stderr.trim().split('\n').pop()?.slice(0, 160) || r.code}`);
+      if (/terms of service|ToS/i.test(r.stderr)) throw fail('tos', t('main.gcloud.haventAcceptedGoogleCloud'));
+      throw fail('gcloud', t('main.gcloud.gcloudCouldntCreateProject', { code: r.stderr.trim().split('\n').pop()?.slice(0, 160) || r.code }));
     },
     /** 2걸음: Gmail API·Calendar API 켜기 */
     async apis(projectId) {
-      if (!isProjectId(projectId)) throw fail('bad_project', '프로젝트 ID 가 맞지 않아요.');
+      if (!isProjectId(projectId)) throw fail('bad_project', t('main.gcloud.projectIdIsntValid'));
       const r = await run(exec, ['services', 'enable', 'gmail.googleapis.com', 'calendar-json.googleapis.com', `--project=${projectId}`, '--quiet'], env(), 240e3);
-      if (!r.ok) throw fail('gcloud', `gcloud 가 API 를 켜지 못했어요: ${r.stderr.trim().split('\n').pop()?.slice(0, 160) || r.code}`);
+      if (!r.ok) throw fail('gcloud', t('main.gcloud.gcloudCouldntTurnApi', { code: r.stderr.trim().split('\n').pop()?.slice(0, 160) || r.code }));
       return { projectId, enabled: ['gmail.googleapis.com', 'calendar-json.googleapis.com'] };
     },
   };

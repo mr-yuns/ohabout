@@ -1,5 +1,6 @@
 import { answerOf, failureOf, questionTargets } from './flow.mjs';
 import { threadPages } from './threadReplies.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 // 구형 서버에서는 조회를 시작한 시점의 최신 글까지만 순회합니다.
 async function* legacyActivity(request, roomId, ids) {
@@ -8,7 +9,7 @@ async function* legacyActivity(request, roomId, ids) {
   for (const id of ids) {
     try {
       const { message } = await request('GET', `${room}/messages/${id}`);
-      if (message?.id !== id) throw new Error('기다리는 질문을 확인하지 못했어요.');
+      if (message?.id !== id) throw new Error(t('main.questionActivity.couldntCheckWaitingQuestions'));
       questions.push(message);
     } catch (e) {
       if (e.code !== 'no_message') throw e;
@@ -19,16 +20,16 @@ async function* legacyActivity(request, roomId, ids) {
   let cursor = Math.min(...ids), end;
   for (;;) {
     const page = await request('GET', `${room}?after=${cursor}`);
-    if (!Array.isArray(page?.messages)) throw new Error('질문에 온 답을 확인하지 못했어요.');
+    if (!Array.isArray(page?.messages)) throw new Error(t('main.questionActivity.couldntCheckAnswersQuestion'));
     if (page.hasNewer && end === undefined) {
       const latest = await request('GET', `${room}?latest=1&limit=1`);
       end = latest?.messages?.at(-1)?.id;
-      if (!Number.isSafeInteger(end)) throw new Error('최근 메시지를 확인하지 못했어요.');
+      if (!Number.isSafeInteger(end)) throw new Error(t('main.questionActivity.couldntCheckRecentMessages'));
     }
     yield { messages: page.messages.filter(m => end === undefined || m.id <= end) };
     if (!page.hasNewer) break;
     const next = page.messages.at(-1)?.id;
-    if (!Number.isSafeInteger(next) || next <= cursor) throw new Error('다음 메시지를 불러오지 못했어요.');
+    if (!Number.isSafeInteger(next) || next <= cursor) throw new Error(t('main.questionActivity.couldntLoadNextMessages'));
     if (next >= end) break;
     cursor = next;
   }
@@ -50,11 +51,11 @@ async function* activityPages(request, roomId, ids) {
       yield* legacyActivity(request, roomId, ids);
       return;
     }
-    if (!Array.isArray(page?.questions) || !Array.isArray(page.messages)) throw new Error('질문의 답을 읽지 못했어요.');
+    if (!Array.isArray(page?.questions) || !Array.isArray(page.messages)) throw new Error(t('main.questionActivity.couldntReadAnswersQuestion'));
     yield page;
     if (!page.hasMore) return;
     const next = page.messages[0]?.id;
-    if (!Number.isSafeInteger(next) || next <= 0 || (before !== undefined && next >= before)) throw new Error('질문의 이전 답을 불러오지 못했어요.');
+    if (!Number.isSafeInteger(next) || next <= 0 || (before !== undefined && next >= before)) throw new Error(t('main.questionActivity.couldntLoadEarlierAnswers'));
     before = next;
   }
 }
@@ -66,7 +67,7 @@ export async function readQuestionActivity(request, roomId, questionIds, meId) {
   const targets = new Map();
   for await (const page of ids.length ? activityPages(request, roomId, ids) : []) {
     if (page.answerVersion) {
-      if (version && version !== page.answerVersion) throw Object.assign(new Error('읽는 중 팀 답변이 바뀌었어요. 다시 확인해 주세요.'), {code:'answer_changed'});
+      if (version && version !== page.answerVersion) throw Object.assign(new Error(t('main.questionActivity.teamsAnswersChangedWhile')), {code:'answer_changed'});
       version = page.answerVersion;
     }
     if (page.questions) {

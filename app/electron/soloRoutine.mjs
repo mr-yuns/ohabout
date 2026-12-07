@@ -1,3 +1,4 @@
+import { t } from '../core/i18n/index.mjs';
 // 예약 작업: 홈의 내 대화(홈 세션) 하나에 하나, 정한 반복·시각마다 같은 요청을 그 대화의 내 AI 에게 보냅니다(Claude 앱의 예약 작업과 같은 생각).
 // 설정은 홈 세션 정보(soloStore.mjs 의 routine 칸)에 두어, 계정·서버마다 따로 두고 세션 삭제·"이 Mac에 남은 내 자료 지우기"에서 함께 지워집니다.
 // 여기에는 순수 함수만 둡니다(시각 계산·설정 확인·화면에 넘길 모양). 실행은 메인(main.mjs runRoutine)이 홈 세션의 보내기 길로 합니다.
@@ -57,13 +58,13 @@ export function routineWake(r, now) {
  * 마지막 실행 결과(last)는 이어 둡니다.
  */
 export function cleanRoutine(raw, prev = null, now = Date.now()) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('예약 실행 설정이 맞지 않아요.');
-  if (!REPEATS.includes(raw.repeat)) throw new Error('반복을 선택해 주세요.');
-  if (raw.repeat === 'weekly' && !(Number.isInteger(raw.day) && raw.day >= 0 && raw.day <= 6)) throw new Error('요일을 선택해 주세요.');
-  if (typeof raw.time !== 'string' || !TIME.test(raw.time)) throw new Error('시각은 30분 단위로 선택해 주세요.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('main.soloRoutine.scheduledRunSettingsArent'));
+  if (!REPEATS.includes(raw.repeat)) throw new Error(t('main.soloRoutine.chooseHowOftenRepeat'));
+  if (raw.repeat === 'weekly' && !(Number.isInteger(raw.day) && raw.day >= 0 && raw.day <= 6)) throw new Error(t('main.soloRoutine.chooseDaysWeek'));
+  if (typeof raw.time !== 'string' || !TIME.test(raw.time)) throw new Error(t('main.soloRoutine.chooseTime30Minute'));
   const text = typeof raw.text === 'string' ? raw.text.trim() : '';
-  if (!text) throw new Error('에이전트에게 보낼 요청을 입력해 주세요.');
-  if (text.length > ROUTINE_TEXT_MAX) throw new Error(`요청은 ${ROUTINE_TEXT_MAX.toLocaleString('ko-KR')}자까지 입력할 수 있어요.`);
+  if (!text) throw new Error(t('main.soloRoutine.enterRequestSendAgent'));
+  if (text.length > ROUTINE_TEXT_MAX) throw new Error(t('main.soloRoutine.requestCharacters', { max: ROUTINE_TEXT_MAX.toLocaleString('ko-KR') }));
   return {
     repeat: raw.repeat, ...(raw.repeat === 'weekly' ? { day: raw.day } : {}), time: raw.time, text, on: raw.on !== false, since: now,
     ...(prev?.last ? { last: prev.last } : {}),
@@ -77,7 +78,7 @@ export function cleanRoutine(raw, prev = null, now = Date.now()) {
 export function routineView(r, now = Date.now(), running = false) {
   if (!r) return null;
   const last = r.last
-    ? (r.last.result === 'running' && !running ? { at: r.last.at, result: 'failed', why: '앱이 꺼지거나 계정이 바뀌어 끝까지 하지 못했어요.' } : { at: r.last.at, result: r.last.result, why: r.last.why || '' })
+    ? (r.last.result === 'running' && !running ? { at: r.last.at, result: 'failed', why: t('main.soloRoutine.appClosedAccountChanged') } : { at: r.last.at, result: r.last.result, why: r.last.why || '' })
     : null;
   return { repeat: r.repeat, ...(r.repeat === 'weekly' ? { day: r.day } : {}), time: r.time, text: r.text, on: !!r.on, next: r.on ? nextSlot(r, now) : null, last };
 }

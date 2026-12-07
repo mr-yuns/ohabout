@@ -3,6 +3,7 @@
 // 요청은 내용 계층(Content.request)을 거치므로, 받은 글은 거기서 풀려 색인에 들어갑니다. 여기서는 어디까지 받았는지만 챙깁니다.
 // Electron 을 쓰지 않는 순수 모듈입니다.
 import { threadPages } from './threadReplies.mjs';
+import { t } from '../core/i18n/index.mjs';
 //
 // 순서 (한 번에 요청 하나, 요청 사이에 gapMs 만큼 쉼)
 //   1) 방 목록을 받아 내가 참여한 방(보관된 방 포함)을 색인에 알립니다. 빠진 방의 글은 색인이 지웁니다.
@@ -114,7 +115,7 @@ export class SearchFill {
   #fillReplies(turn, roomId, rootId, interactive = false) {
     const key = `${roomId}:${rootId}`;
     if (this.threadReads.has(key)) return this.threadReads.get(key);
-    const current = () => { if (turn !== this.turn) throw Object.assign(new Error('로그인 상태가 바뀌었어요.'), { code: 'session_changed' }); };
+    const current = () => { if (turn !== this.turn) throw Object.assign(new Error(t('main.searchFill.signStatusChanged')), { code: 'session_changed' }); };
     const get = async path => {
       current();
       const response = interactive ? await this.request('GET', path) : await this.#get(turn, path);
@@ -127,7 +128,7 @@ export class SearchFill {
       if (!this.index.rooms.has(roomId)) {
         // 막 참여한 방이 아직 백그라운드 목록에 없을 때 서버에서 참여 여부를 확인합니다.
         const snap = await get(`/api/rooms/${roomId}?limit=1`);
-        if (!snap.me || snap.room?.id !== roomId) throw Object.assign(new Error('참여한 채널과 다이렉트 메시지에서만 찾을 수 있어요.'), {code:'not_member'});
+        if (!snap.me || snap.room?.id !== roomId) throw Object.assign(new Error(t('main.searchFill.onlySearchChannelsDirect')), {code:'not_member'});
         if (!this.index.rooms.has(roomId)) {
           const rooms = [...this.index.rooms].map(([id, room]) => ({ ...room, id }));
           this.index.setRooms([...rooms, snap.room]);
@@ -138,7 +139,7 @@ export class SearchFill {
       let partial = false;
       for await (const page of threadPages((_, path) => get(path), roomId, rootId)) {
         current();
-        if (!this.index.rooms.has(roomId)) throw Object.assign(new Error('참여한 채널과 다이렉트 메시지에서만 찾을 수 있어요.'), {code:'not_member'});
+        if (!this.index.rooms.has(roomId)) throw Object.assign(new Error(t('main.searchFill.onlySearchChannelsDirect')), {code:'not_member'});
         const end = page.replies.at(-1)?.id ?? last;
         partial ||= !!page.root?.locked || page.replies.some(m => !!m.locked)
           || (page.hasNewer === undefined && (page.root?.thread?.lastId || 0) > end);
@@ -172,7 +173,7 @@ export class SearchFill {
     const redo = this.fresh || this.keysCame; // 못 푼 글이 있던 방을 다시 받을 때인지
     const lists = [await this.#get(turn, '/api/rooms'), await this.#get(turn, '/api/rooms?archived=1')];
     // 방 목록이 아닌 답(방 서버가 아닌 것이 200 으로 답함 등)이면 이번 바퀴를 그만둡니다. 빈 목록으로 보고 색인과 사본을 지우지 않게.
-    if (!lists.every((l) => Array.isArray(l?.rooms))) throw Object.assign(new Error('채널·다이렉트 메시지 목록을 받지 못했어요.'), { code: 'bad_room_list' });
+    if (!lists.every((l) => Array.isArray(l?.rooms))) throw Object.assign(new Error(t('main.searchFill.couldntGetListChannels')), { code: 'bad_room_list' });
     this.fresh = false;
     this.keysCame = false;
     const rooms = lists.flatMap((l) => l.rooms).filter((r) => r && r.joined)
@@ -250,7 +251,7 @@ export class SearchFill {
   async #page(turn, roomId, before) {
     const beforeRead = before === TOP ? this.index.lastIndexedId(roomId, 0) : 0;
     const out = await this.#get(turn, `/api/rooms/${roomId}?before=${before}`);
-    if (!Array.isArray(out?.messages)) throw new Error('메시지 목록을 받지 못했어요.');
+    if (!Array.isArray(out?.messages)) throw new Error(t('main.searchFill.couldntGetMessageList'));
     const list = out.messages;
     const min = list[0]?.id ?? 0;
     const max = list.at(-1)?.id ?? 0;

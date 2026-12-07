@@ -4,6 +4,7 @@
 // electron 을 불러오지 않는 순수 함수라, 임시 폴더로 시험할 수 있습니다.
 import { chmodSync, cpSync, existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
 
 // 데이터 폴더 이름. 예전 이름의 폴더가 남아 있어도 읽지 않고 그대로 둡니다(새 서버에서 새로 시작).
 export const DATA_DIR_NAME = 'ohabout';
@@ -106,9 +107,9 @@ export function prepareDataDir(appData, { oldName = OLD_DATA_DIR_NAME, newName =
     // 옛 앱으로 돌아가 쓰는 사람의 로그인과 방별 설정을 끊지 않기 위해서입니다. 다 옮긴 뒤 옛 폴더를 지우는 것은 사람이 합니다.
     return { path: next, state: 'existing' };
   }
-  if (existsSync(next)) throw new DataDirError(`데이터 폴더 자리에 폴더가 아닌 것이 있어요: ${next}`);
+  if (existsSync(next)) throw new DataDirError(t('main.dataDir.somethingIsntFolderWhere', { next }));
   if (!isDir(old)) return { path: next, state: 'fresh' };
-  if (oldAppRunning()) throw new DataDirError('이전 앱을 끈 뒤 ohabout을 다시 열어 주세요.');
+  if (oldAppRunning()) throw new DataDirError(t('main.dataDir.closePreviousAppThen'));
   // 복사하다 멈춘 흔적이 있으면 지우고 다시 합니다.
   for (const name of readdirSync(appData)) {
     if (name.startsWith(`${newName}.moving-`)) { try { rmSync(join(appData, name), { recursive: true, force: true }); } catch {} }
@@ -124,14 +125,14 @@ export function prepareDataDir(appData, { oldName = OLD_DATA_DIR_NAME, newName =
     cpSync(old, temp, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
     const [from, to] = [listing(old), listing(temp)];
     for (const [key, size] of from) {
-      if (to.get(key) !== size) throw new Error(`복사한 파일이 달라요: ${key}`);
+      if (to.get(key) !== size) throw new Error(t('main.dataDir.copiedFileDoesntMatch', { key }));
     }
     chmodSync(temp, 0o700);
     markMoved(temp, old);
     renameSync(temp, next);
   } catch (e) {
     try { rmSync(temp, { recursive: true, force: true }); } catch {}
-    throw new DataDirError(`예전 데이터 폴더(${old})를 새 폴더(${next})로 옮기지 못했어요. ${e?.message || ''}`.trim());
+    throw new DataDirError(t('main.dataDir.couldntMoveOldData', { old, next, e: e?.message || '' }).trim());
   }
   try {
     writeFileSync(join(old, MOVED_MARK), `이 폴더의 내용은 ${next}에 복사해 옮겼어요(${new Date().toISOString()}).\nohabout은 이제 새 폴더만 사용해요. 새 앱에서 로그인과 작업 공간 기록이 그대로 보이면 이 폴더는 지워도 돼요.\n`, { mode: 0o600 });
