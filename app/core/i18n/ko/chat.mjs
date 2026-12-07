@@ -1,5 +1,5 @@
 // chat (ko)
-import { josa as roomJosa, roomPlace, roomWord, shareLabel } from '../../roomTerms.mjs';
+import { infoTitle, josa as roomJosa, roomPlace, roomWord, shareLabel } from '../../roomTerms.mjs';
 
 // 받침에 맞춘 조사(을/를 같은 짝). 판단이 서지 않으면 앞쪽을 써요(app/src/lib/format.js 의 josa 와 같음).
 const jo = (word, withFinal, without) => { const j = roomJosa(word, `${withFinal}/${without}`); return j.includes('(') ? withFinal : j; };
@@ -748,5 +748,39 @@ export default {
       smileys: '표정과 감정', people: '사람과 몸', component: '이모지 구성 요소', animals: '동물과 자연', food: '음식과 음료',
       travel: '여행과 장소', activities: '활동', objects: '사물', symbols: '기호', flags: '깃발',
     },
+  },
+  filePreview: {
+    cantPreview: '미리 볼 수 없어요.',
+    copied: '이미지를 복사했어요.',
+    copyFail: '이미지를 복사하지 못했어요.',
+    page: '{name} {n}쪽',
+    unsupported: '이 형식은 미리 볼 수 없어요. 다운로드해서 열어 주세요.',
+    pages: '{total}쪽',
+    copyImage: '이미지 복사',
+    openApp: '기본 앱에서 열기',
+    reveal: 'Finder에서 보기',
+    download: '다운로드',
+    view: '보기',
+    doc: '문서',
+    source: '원문',
+    contentOf: '{name} 내용',
+  },
+  roomMenu: {
+    beside: '옆에 나란히 열기',
+    unfavorite: '즐겨찾기 해제',
+    favorite: '즐겨찾기에 추가',
+    unmute: '알림 켜기',
+    mute: '알림 끄기',
+    readAll: '모두 읽음으로 표시',
+    addToGroup: '그룹에 넣기',
+    newGroup: '새 그룹 만들기…',
+    files: '파일·링크',
+    myRole: '내 역할과 봇 플랫폼',
+    svcBots: '서비스 봇',
+    info: (p) => infoTitle(p.kind),
+    leaveDm: '다이렉트 메시지 나가기',
+    unarchive: '보관 해제',
+    deleteRoom: '채널 삭제',
+    leave: '채널 나가기',
   },
 };

@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('크게 보기: 글자를 고르지 않은 ⌘C(copy 이벤트)와 [복사] 단추가 그림을 복사하고, GIF 는 보이는 장면을 PNG 로 그려 원본과 함께 넘김', () => {
   const src = read('src/components/FilePreview.jsx');
