@@ -6,6 +6,7 @@ import { canSaveSpace, changeSpaceField, receiveSpaceEdits, resolveSpaceField, s
 import { defaultStageList, roleLabel, spaceStages, stageLabelOf, stagesProblem } from '../lib/stages.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { shownName } from '../../core/displayNames.mjs';
 
 const api = (...args) => window.room.api(...args);
 
@@ -291,7 +292,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
                 <li key={r.id}>
                   <span className="member-text">
                     <span className="member-name">{r.title}</span>
-                    <span className="member-sub">{`${t('space.dlg.createdBy', { name: r.createdByName })}${r.archived ? t('space.dlg.archivedSuffix') : ''}`}</span>
+                    <span className="member-sub">{`${t('space.dlg.createdBy', { name: shownName(r.createdByName, t) })}${r.archived ? t('space.dlg.archivedSuffix') : ''}`}</span>
                   </span>
                   <BusyButton className="btn sm" onClick={() => reopen(r)}>{t('space.dlg.reopen')}</BusyButton>
                 </li>

@@ -29,3 +29,12 @@ test('글쓴이 이름도 같은 규칙', () => {
   assert.equal(authorLabelOf({ authorName: '삭제된 계정' }, null, en), 'Deleted account');
   assert.equal(authorLabelOf({ authorName: '삭제된 계정' }, null, ko), '삭제된 계정');
 });
+
+test('판정자·만든 사람·담당자 자리는 shownName 을 거친다(소스 확인)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const at = (p, re) => assert.match(readFileSync(new URL(p, import.meta.url), 'utf8'), re, p);
+  at('../src/dialogs/SpaceDialogs.jsx', /shownName\(r\.createdByName, t\)/);
+  at('../src/components/Message.jsx', /shownName\(d\.decidedByName, t\)/);
+  at('../src/components/InfoPanel.jsx', /shownName\(d\.decidedByName, t\)/);
+  at('../src/components/FlowPanel.jsx', /shownName\(task\.ownerName, t\)/);
+});
