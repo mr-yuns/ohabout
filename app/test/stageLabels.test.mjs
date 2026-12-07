@@ -93,6 +93,8 @@ test('직접 쓴 "Growth" 는 두 언어에서 쓴 그대로이고 자기 자신
 
 test('같은 역할로 보는 표기는 겹친 역할로 하나만 남고, 같은 역할 묶음(맡기)도 함께 묶임', () => {
   assert.deepEqual(cleanStageRoles(['디자인', 'Design', '프론트', 'fe']).roles, ['디자인', '프론트']);
+  // 예전 앱이 맞추지 못하는 기본 역할 표기는 저장 이름(한국어)으로, 예전 앱도 맞추는 표기·직접 쓴 이름은 그대로(리뷰 r1 I-2)
+  assert.deepEqual(cleanStageRoles(['Design', 'markup', 'Other', 'fe', 'Growth']).roles, ['디자인', '퍼블리싱', '기타', 'fe', 'Growth']);
   assert.equal(roleKey('Design'), roleKey('디자인'));
   assert.equal(roleKey('Growth'), 'growth');
   const groups = stageClaims({ stage: { id: 'b', label: '구현', roles: ['백엔드'] }, members: [{ userId: 5, role: '백엔드' }, { userId: 6, role: 'Backend' }], tasks: [], stageSeq: 0 });

@@ -68,13 +68,14 @@ export function roleIdOf(label) {
 export const stageIdOf = (label) => STAGE_BY_NAME.get(roleText(label)) ?? null;
 
 /**
- * 화면에 보일 역할 이름: 저장된 글자가 기본 역할 이름(한국어 이름 그대로)이면 보는 사람의 언어로, 직접 쓴 이름이면 쓴 글자 그대로.
+ * 화면에 보일 역할 이름: 저장된 글자가 기본 역할 이름(한국어 이름과 글자 그대로 같음)이면 보는 사람의 언어로, 직접 쓴 이름이면 쓴 글자 그대로.
  * 직접 쓴 'Design'·'design' 은 맞출 때만 기본 역할로 보고(roleKey), 보일 때는 쓴 그대로입니다.
  * @param {string} role 저장된 역할 이름
  * @param {(key: string) => string} t 보는 사람의 번역기
  */
 export function roleLabel(role, t) {
-  const id = ROLE_BY_NAME.get(roleText(role));
+  // 글자 그대로 찾습니다(다듬지 않음): 입력칸이 이 값을 보여 주므로, '기획 ' 처럼 적는 중인 빈칸이 사라지지 않게.
+  const id = ROLE_BY_NAME.get(String(role ?? ''));
   return id ? t(`stages.role.${id}`) : String(role ?? '');
 }
 /**
@@ -84,8 +85,26 @@ export function roleLabel(role, t) {
  */
 export function stageLabel(stage, t) {
   const label = String(stage?.label ?? '');
-  const id = STAGE_BY_NAME.get(roleText(label));
+  const id = STAGE_BY_NAME.get(label); // 글자 그대로(입력칸이 적는 중인 빈칸을 잃지 않게). 저장된 이름은 서버가 이미 다듬어 둠
   return id ? t(`stages.stage.${id}`) : label;
+}
+
+// 이름표 이전의 맞추기 열쇠(예전 앱의 roleKey). 예전 앱이 같은 역할로 보는지 가릴 때만 씁니다.
+// hangul-ok-start: 예전 앱의 별명표(데이터)
+const LEGACY_DEV_ROLES = new Map([['fe', '프론트'], ['frontend', '프론트'], ['프론트엔드', '프론트'], ['be', '백엔드'], ['backend', '백엔드']]);
+// hangul-ok-end
+const legacyKey = (value) => {
+  const key = roleText(value).toLowerCase();
+  return LEGACY_DEV_ROLES.get(key) ?? key;
+};
+/**
+ * 저장할 역할 이름: 기본 역할을 다른 표기('Design', 'markup', 'Other' 등)로 적었는데 예전 앱이 그 표기를 기본 역할로 맞추지 못하면
+ * 기본 역할의 저장 이름(한국어 이름)으로 바꿉니다. 예전 앱도 같은 역할로 맞추는 표기(fe, backend, QA 등)와 직접 쓴 이름은 쓴 그대로 둡니다.
+ * 그래야 예전 앱·새 앱·서버가 단계 담당자를 같게 셉니다. 보일 때는 기본 역할이면 보는 사람의 언어로 보입니다(roleLabel).
+ */
+export function storedRole(text) {
+  const id = roleIdOf(text);
+  return id && legacyKey(text) !== legacyKey(ROLE_NAMES[id]) ? ROLE_NAMES[id] : text;
 }
 
 // 화면에는 구성원이 입력한 직무명을 보존하고, 단계·분담·질문 대상을 찾을 때만 같은 표기로 봅니다.
@@ -106,7 +125,7 @@ export function cleanStageRoles(input) {
   const seen = new Set();
   const roles = [];
   for (const raw of input) {
-    const role = roleText(raw);
+    const role = storedRole(roleText(raw)); // 예전 앱이 맞추지 못하는 기본 역할 표기는 저장 이름으로
     if (!role) return { roles: [], problem: '담당 역할 이름을 입력해 주세요.' };
     if ([...role].length > STAGE_ROLE_MAX) return { roles: [], problem: `담당 역할 이름은 ${STAGE_ROLE_MAX}자까지 입력할 수 있어요.` };
     const key = roleKey(role);

@@ -18,13 +18,13 @@ fs.writeFileSync(entry, [
   exp('default as StageEditor', 'components/StageEditor.jsx'),
   exp('FlowStages', 'components/FlowPanel.jsx'),
   exp('RoomHeader', 'components/Room.jsx'),
-  exp('ChipChoice', 'dialogs/RoomDialogs.jsx'),
+  exp('ChipChoice, RoleField', 'dialogs/RoomDialogs.jsx'),
   exp('mentionRole', 'components/MentionList.jsx'),
   exp('memberSub, profileLines, profilePerson', 'lib/members.js'),
   exp('advanceAsk, claimLines, progressLine, turnNotifyText, turnStageRow, rolesText', 'lib/flow.js'),
   exp('roomPreview', 'lib/homeBoard.js'),
   exp('ROLE_PRESETS', 'lib/format.js'),
-  exp('FEATURE_STAGES, copyStages, roleLabel', 'lib/stages.js'),
+  exp('FEATURE_STAGES, copyStages, roleLabel, stageLabelOf', 'lib/stages.js'),
   `export { setLocale, t } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
   `export { NOTIFY_TITLE } from ${JSON.stringify(new URL('../electron/notifyTitle.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
@@ -141,4 +141,37 @@ test('도우미 글: 구성원 줄·프로필·맡기 줄·진행 줄·넘기기
   assert.match(preview, /Build/);
   assert.match(as('ko', () => m.roomPreview({ last })), /‘구현’/);
   assert.match(as('en', () => m.roomPreview({ last: { ...last, meta: { event: 'stage', to: { id: 's3', label: 'Growth' } } } })), /Growth/);
+});
+
+// 리뷰 r1 I-1: 입력칸은 보일 이름을 값으로 보여 주므로, 기본 이름 뒤에 적는 빈칸('기획 ')이 사라지면 안 됨(ko 는 원래처럼 쓴 글자 그대로).
+// 글쇠를 하나씩 누르는 흉내: 칸에 보이는 값 + 누른 글자 → onChange 로 저장 → 다시 그린 칸의 값.
+const typeInto = (shown, keys) => {
+  let stored = '';
+  for (const ch of keys) stored = shown(stored) + ch;
+  return shown(stored);
+};
+test('입력칸에 기본 이름 뒤 빈칸을 적어도 사라지지 않음(단계 이름 칸·역할 칸, ko·en)', () => {
+  const src = fs.readFileSync(new URL('../src/components/StageEditor.jsx', import.meta.url), 'utf8');
+  assert.match(src, /className=\{`stage-name-input[^`]*`\} value=\{stageLabelOf\(s, t\)\}/, '단계 이름 칸은 stageLabelOf 로 보임');
+  assert.match(src, /onChange=\{\(e\) => set\(i, \{ label: e\.target\.value \}\)\}/, '적은 글자 그대로 저장');
+  // ko: 글쇠를 하나씩 눌러도 원래처럼 쓴 글자 그대로
+  const stageShown = (label) => as('ko', () => m.stageLabelOf({ label }, m.t));
+  assert.equal(typeInto(stageShown, '기획 회의'), '기획 회의', 'ko 단계 이름 칸');
+  assert.equal(typeInto(stageShown, '기획 '), '기획 ');
+  const roleShown = (value) => as('ko', () => m.roleLabel(value, m.t));
+  assert.equal(typeInto(roleShown, '기획 리드'), '기획 리드', 'ko 역할 칸');
+  assert.equal(typeInto(roleShown, '기획 '), '기획 ');
+  // en 도 기본 이름 뒤 빈칸이 붙은 값은 기본 이름이 아니므로 쓴 그대로(빈칸이 사라지지 않음)
+  for (const locale of ['ko', 'en']) {
+    assert.equal(as(locale, () => m.stageLabelOf({ label: '기획 ' }, m.t)), '기획 ', locale);
+    assert.equal(as(locale, () => m.roleLabel('디자인 ', m.t)), '디자인 ', locale);
+  }
+  // 다 적은 기본 이름은 en 에서 영어로 보임(고치지 않으면 한국어 이름 그대로 저장)
+  assert.equal(as('en', () => m.stageLabelOf({ label: '기획' }, m.t)), 'Planning');
+  // 실제 역할 칸(RoleField)을 그려 봄: 적는 중인 '기획 ' 은 ko·en 모두 그대로, 저장된 '디자인' 은 en 에서 Design
+  const field = (locale, value) => draw(locale, m.RoleField, { label: 'role', value, onChange() {}, options: m.ROLE_PRESETS });
+  assert.match(field('ko', '기획 '), /value="기획 "/);
+  assert.match(field('en', '기획 '), /value="기획 "/);
+  assert.match(field('ko', '디자인'), /value="디자인"/);
+  assert.match(field('en', '디자인'), /value="Design"/);
 });

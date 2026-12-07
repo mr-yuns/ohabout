@@ -37,7 +37,7 @@ const roleOptions = (stages) => [...new Set([...stages.flatMap(stageRoles), ...R
  * 역할 입력칸: 적으면서 앱 모양의 추천 목록에서 고릅니다(브라우저 기본 목록 대신). 방향키·Enter 로 고르고 Esc 로 목록만 닫습니다.
  * 기본 역할은 보는 사람의 언어로 보이고, 고르면 저장하는 이름(한국어)이 값이 됩니다. 직접 적은 글자는 그대로 값입니다.
  */
-function RoleField({ label, value, onChange, options, disabled = false }) {
+export function RoleField({ label, value, onChange, options, disabled = false }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
