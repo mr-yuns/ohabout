@@ -118,8 +118,17 @@ When English is a function, your value can still be a plain string: write the va
 
 - Identifiers: keys, codes, stage ids, file names, commands and anything the app stores or compares.
 - What people and bots write: message bodies, names, channel names.
-- Some text is still moving into the dictionaries and shows in Korean or English for now: messages that bots, AI agents and the server put into channels, built-in workflow stage names, the phone's native system prompts and the official website. Those parts will read from your pack once they move.
+- Some text is still moving into the dictionaries and shows in Korean or English for now: messages that bots, AI agents and the server put into channels, built-in workflow stage names and the official website. Those parts will read from your pack once they move.
 - Language names in the picker always use each language's own script (`meta.name`), so they are never translated.
+
+### Phone native strings
+
+The phone app has a few strings that the operating system or native code shows, outside the dictionaries. They exist for English and Korean only for now; any other language shows the English ones.
+
+- iOS: `mobile/ios/App/App/<code>.lproj/InfoPlist.strings` (permission prompts, follow the device language) and `mobile/ios/App/NotificationService/<code>.lproj/` (`InfoPlist.strings`, `Localizable.strings`, `Localizable.stringsdict` for notification text and counts).
+- Android: `mobile/android/app/src/main/res/values/strings.xml` (English) and `values-<code>/strings.xml`, with `<plurals>` for counts.
+- Notification text follows the language chosen inside the app (the app saves it for the native code); the OS permission prompts can only follow the device language.
+- To add a language, add the same files for your code, add the code to `knownRegions` in `App.xcodeproj` and `CFBundleLocalizations` in both `Info.plist` files, and to `PreviewText.supported` (iOS, `PreviewShared/PreviewMessage.swift`) and `PreviewText.SUPPORTED` (Android). `mobile/test/native-strings.test.mjs` checks that every name exists in both languages.
 
 ### Right-to-left languages
 

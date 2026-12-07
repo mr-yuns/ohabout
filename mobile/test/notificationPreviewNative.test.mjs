@@ -27,7 +27,7 @@ test('iOS 네이티브가 JS 암호문·서식·첨부·이모지에 호환되�
     { saved, delivery: { ...delivery, notificationSession: 'b'.repeat(24) }, expected: '' },
     { saved, delivery: { recipientId: 2 }, expected: '' },
     { saved, delivery, token: 'ended-session-token', expected: '' }];
-  const actual = JSON.parse(execFileSync(binary, [], {input:JSON.stringify(fixtures),encoding:'utf8'}));
+  const actual = JSON.parse(execFileSync(binary, [fileURLToPath(new URL('../ios/App/NotificationService', import.meta.url))], {input:JSON.stringify(fixtures),encoding:'utf8'}));
   assert.deepEqual(actual, fixtures.map((f)=>f.expected));
 });
 
@@ -56,12 +56,26 @@ function previewFixtures() {
     named({ authorIsAi: true, meta: { svcBot: { id: 4, name: 'CI 지킴이' } } }, 'CI 지킴이'),
     named({ authorIsAi: true, authorBotAlias: '도우미', meta: { svcBot: { id: 4, name: ' CI  지킴이 ' } } }, 'CI 지킴이'),
     named({ meta: { svcBot: { id: 4, name: 'CI 지킴이' } } }, '다라')];
+  // 알림 글의 언어: 앱이 저장한 언어(locale)가 en 이면 영어, ko 면 한국어, 그 밖의 언어 코드는 영어(네이티브는 en·ko 만 가짐)
+  const localized = (locale, f, expected) => ({ ...f, locale, expected });
+  const photos = (n, mime = 'image/png') => fixture('', { files: Array.from({ length: n }, () => ({ mime })) });
+  const english = [
+    localized('en', photos(1), '1 photo'), localized('en', photos(2), '2 photos'), localized('en', photos(1, 'application/pdf'), '1 attachment'),
+    localized('en', photos(3, 'application/pdf'), '3 attachments'), localized('ko', photos(1), '사진 1장'), localized('ja', photos(2), '2 photos'),
+    localized('en', fixture('```ohabout-activity\n{"kind":"poll"}\n```'), '[Poll suggestion]'),
+    localized('en', fixture('```ohabout-activity\n{"kind":"ladder"}\n```'), '[Ladder suggestion]'),
+    localized('en', fixture('```ohabout-activity\n{"kind":"game"}\n```'), '[Game suggestion]'),
+    localized('en', fixture('```ohabout-activity\n{"oops":true}\n```'), '[Poll or ladder suggestion]'),
+    localized('en', named({ authorIsAi: true }, ''), '다라’s bot · ' + valid.expected),
+    localized('en', named({ authorIsAi: true, authorName: '' }, ''), 'Unknown’s bot · ' + valid.expected),
+    localized('ko', named({ authorIsAi: true, authorName: '' }, ''), '알 수 없음님의 봇 · ' + valid.expected),
+  ];
   const invalid = [
     {...valid,roomId:8}, {...valid,messageId:11}, {...valid,keys:{}},
     {...valid,message:{...valid.message,authorId:3}}, {...valid,message:{...valid.message,kind:'question'}},
     {...valid,message:{...valid.message,deleted:true}}, {...valid,message:{...valid.message,body:valid.message.body + '!'}},
   ].map((f)=>({...f,expected:''}));
-  return [...good,...senders,...invalid];
+  return [...good,...senders,...english,...invalid];
 }
 
 
@@ -78,7 +92,7 @@ test('Android AES-GCM 코드가 JS 암호문에 호환되고 잘못된 방·글�
     fileURLToPath(new URL('../android/app/src/main/java/com/ohabout/mobile/PreviewMessage.java', import.meta.url)),
   ]);
   const fixtures = previewFixtures();
-  const output = execFileSync(join(javaHome, 'bin/java'), ['-cp', temp + ':' + jsonJar, 'com.ohabout.mobile.PreviewMain'], {
+  const output = execFileSync(join(javaHome, 'bin/java'), ['-cp', temp + ':' + jsonJar, 'com.ohabout.mobile.PreviewMain', fileURLToPath(new URL('../android/app/src/main/res', import.meta.url))], {
     input:JSON.stringify(fixtures), encoding:'utf8',
   });
   assert.deepEqual(JSON.parse(output), fixtures.map((f)=>f.expected));

@@ -41,11 +41,11 @@ public class OhaboutImageClipboardPlugin extends Plugin {
                 if (result.name != null && !result.name.isEmpty()) out.put("name", result.name);
                 call.resolve(out);
             } catch (TooLargeException e) {
-                call.reject("클립보드 이미지가 20MB를 넘어요.", "image_too_large");
+                call.reject("The clipboard image is larger than 20 MB.", "image_too_large");
             } catch (SecurityException e) {
-                call.reject("클립보드 이미지를 읽을 권한이 없어요.", "clipboard_denied");
+                call.reject("Not allowed to read the clipboard image.", "clipboard_denied");
             } catch (Exception e) {
-                call.reject("클립보드 이미지를 읽지 못했어요.", "clipboard_unavailable");
+                call.reject("Could not read the clipboard image.", "clipboard_unavailable");
             }
         });
     }

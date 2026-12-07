@@ -12,10 +12,13 @@ test('폰 앱, 홈 화면, 알림이 동일한 제품 이름과 com.ohabout.mobi
   assert.ok(file('index.html').includes('<title>ohabout</title>'));
   assert.match(file('ios/App/App/Info.plist'), /<key>CFBundleDisplayName<\/key>\s*<string>ohabout<\/string>/);
   assert.match(file('ios/App/App.xcodeproj/project.pbxproj'), /PRODUCT_BUNDLE_IDENTIFIER = com\.ohabout\.mobile;/);
-  assert.match(file('ios/App/NotificationService/Info.plist'), /<key>CFBundleDisplayName<\/key>\s*<string>ohabout 알림<\/string>/);
+  // 알림 확장 이름은 언어별 InfoPlist.strings 로 옮겼어요(기본값은 영어).
+  assert.match(file('ios/App/NotificationService/Info.plist'), /<key>CFBundleDisplayName<\/key>\s*<string>ohabout notifications<\/string>/);
+  assert.match(file('ios/App/NotificationService/ko.lproj/InfoPlist.strings'), /"CFBundleDisplayName" = "ohabout 알림";/);
+  assert.match(file('ios/App/NotificationService/en.lproj/InfoPlist.strings'), /"CFBundleDisplayName" = "ohabout notifications";/);
   assert.match(file('android/app/build.gradle'), /applicationId "com\.ohabout\.mobile"/);
   assert.match(file('android/app/build.gradle'), /namespace = "com\.ohabout\.mobile"/);
   assert.ok(file('android/app/src/main/java/com/ohabout/mobile/MainActivity.java').startsWith('package com.ohabout.mobile;'));
   const labels = file('android/app/src/main/res/values/strings.xml');
-  for (const key of ['app_name', 'title_activity_main']) assert.ok(labels.includes(`<string name="${key}">ohabout</string>`));
+  for (const key of ['app_name', 'title_activity_main']) assert.ok(labels.includes(`<string name="${key}" translatable="false">ohabout</string>`));
 });

@@ -1,4 +1,5 @@
 import { toBase64url } from '@core/e2ee.mjs';
+import { getLocale, onLocaleChange } from '@core/i18n/index.mjs';
 import { validNotificationSession } from './push.js';
 
 // 알림 확장에 개인·서명 열쇠는 건네지 않습니다. 현재 로그인과 참여 중인 방의 열쇠만
@@ -9,17 +10,22 @@ export class NativeNotificationPreview {
     this.pending = Promise.resolve();
     this.version = 0;
     this.generation = 0;
+    this.last = null; // 마지막 update 인자: 언어가 바뀌면 같은 값으로 다시 저장해 알림 확장이 새 언어를 쓰게 함
+    if (plugin) onLocaleChange(() => { if (this.last) this.update(this.last); });
   }
 
-  update({ serverUrl, token, userId, notificationSession, vault }) {
+  update(args) {
+    const { serverUrl, token, userId, notificationSession, vault } = args;
     if (!this.plugin || !token || !userId || !validNotificationSession(notificationSession) || !vault.unlocked) return Promise.resolve(false);
+    this.last = args;
     const generation = this.generation;
     const keys = {};
     for (const [roomId, versions] of vault.roomKeys) {
       if (!vault.rooms.get(roomId)?.joined) continue;
       for (const [version, key] of versions) keys[`${roomId}:${version}`] = toBase64url(key);
     }
-    const session = { serverUrl, token, userId, notificationSession, keys };
+    // locale: 앱에서 고른 언어. 앱이 꺼져 있을 때 네이티브가 알림 글(대체 문구·사진 N장 등)의 언어를 고르는 데 씁니다(ios PreviewText, android PreviewText).
+    const session = { serverUrl, token, userId, notificationSession, keys, locale: getLocale() };
     return this.pending = this.pending.catch(() => {}).then(async () => {
       if (generation !== this.generation) return false;
       try {
@@ -36,6 +42,7 @@ export class NativeNotificationPreview {
   }
 
   clear() {
+    this.last = null;
     this.generation++;
     this.version = 0;
     if (!this.plugin) return Promise.resolve();
