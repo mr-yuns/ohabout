@@ -544,7 +544,7 @@ test('설치: 안내 쪽·설치 스크립트·앱 파일을 방 서버가 내�
   assert.ok(sh.includes(`SERVER="${b2}"`));
   assert.ok((await (await fetch(b2)).text()).includes('href="/download/app.zip"'));
   // 직접 운영하는 서버의 설치 안내는 이 서버 주소로 설치함(공식 사이트는 공식 주소로 온 요청에만, officialSite.test.js)
-  assert.ok((await (await fetch(`${b2}/install`)).text()).includes(`curl -fsSL ${b2}/install.sh | bash`));
+  assert.ok((await (await fetch(`${b2}/install`)).text()).includes(`curl -fsSL &quot;${b2}/install.sh?lang=en&quot; | bash`));
   assert.equal(await (await fetch(`${b2}/download/app.zip`)).text(), 'zip-bytes');
   assert.equal((await fetch(`${b2}/download/secret.txt`)).status, 404); // 올려 둔 파일만
   assert.equal((await fetch(`${b2}/download/../version.json`)).status, 404);

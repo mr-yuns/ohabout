@@ -26,6 +26,7 @@ import { applyGameEvent, resetGames } from '@app/lib/games.js';
 import { useTheme } from './theme.js';
 import { I18nProvider, useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
+import { shownRooms } from '@core/displayNames.mjs';
 import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
@@ -253,7 +254,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     try {
       const [s, r] = await Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]);
       setSpaces(s.spaces || []);
-      setRooms(r.rooms || []);
+      setRooms(shownRooms(r.rooms || [], tNow));
       setListState({ loading: false, problem: '' });
     } catch (e) {
       setListState({ loading: false, problem: errorText(e), code: e?.code });

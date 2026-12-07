@@ -208,10 +208,12 @@ test('멈춘 트리거·봇에서 끈 연결은 받지 않아요 · 원본 답 �
 test('다시 로그인 필요(토큰 취소) → 켤 수 없고 칩이 빨강 · 다시 로그인하면 돌아와요 · 끊으면 트리거가 멈춰요', async () => {
   const bad = await call('POST', `/api/svc-connect/google/${ID.conn}/state`, { state: 'relogin', error: 'Google 로그인이 끝났어요(토큰 취소).' }, T.me);
   assert.equal(bad.connection.status, 'relogin');
+  assert.equal(bad.connection.lastError, 'Google 로그인이 끝났어요(토큰 취소).', '기기가 보낸 글은 그대로');
   const k = (await call('GET', `/api/svc-bots/${ID.bot}/connectors`, null, T.me)).connectors.find((c) => c.provider === 'gmail');
   assert.equal(k.status, 'relogin');
   assert.equal((await call('PUT', `/api/svc-bots/${ID.bot}/connectors/calendar`, { connectionId: ID.conn, state: 'on' }, T.me)).error?.code, 'connection_not_ready');
   assert.ok(audits().some((a) => a.action === 'token_fail' && a.source === 'google'));
+  assert.equal((await call('POST', `/api/svc-connect/google/${ID.conn}/state`, { state: 'relogin' }, T.me)).connection.lastError, 'Google 로그인이 끝났어요.', '글이 없으면 코드로 저장하고 ko 는 예전 글 그대로');
   assert.equal((await call('POST', `/api/svc-connect/google/${ID.conn}/state`, { state: 'relogin' }, T.peer)).status, 404);
   await call('PUT', '/api/svc-connect/google', { device: DEVICE, deviceName: 'MacBook Pro', email: 'kim@example.com', scopes: [...BASE_SCOPES, SEND], testing: false, loginAt: now }, T.me);
   assert.equal((await call('GET', `/api/svc-bots/${ID.bot}/connectors`, null, T.me)).connectors.find((c) => c.provider === 'gmail').status, 'ok');

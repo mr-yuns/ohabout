@@ -779,4 +779,8 @@ export default {
   issue_erasure: (p) => `Couldn't confirm that the feedback request was deleted from ${p.name}.`,
   issue_failed: (p) => `Couldn't post to ${p.name}.`,
   issue_attach: (p) => `Couldn't upload the attachment to ${p.name}. Trying again in a moment.`,
+  bad_stage_roles: "The roles in charge aren't valid.",
+  bad_stage_roles_2: 'Enter a role name.',
+  bad_stage_roles_3: (p, h) => `A role name can be up to ${h.plural(p.max, { one: '# character', other: '# characters' })}.`,
+  bad_stage_roles_4: (p, h) => `A stage can have up to ${h.plural(p.max, { one: '# role', other: '# roles' })} in charge.`,
 };

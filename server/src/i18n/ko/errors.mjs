@@ -778,4 +778,8 @@ export default {
   issue_erasure: (p) => `${p.name}의 외부 개선 요청 삭제를 확인하지 못했어요.`,
   issue_failed: (p) => `${p.name}에 올리지 못했어요.`,
   issue_attach: (p) => `${p.name}에 첨부를 올리지 못했어요. 잠시 뒤 다시 시도해요.`,
+  bad_stage_roles: '담당 역할이 올바르지 않아요.',
+  bad_stage_roles_2: '담당 역할 이름을 입력해 주세요.',
+  bad_stage_roles_3: (p) => `담당 역할 이름은 ${p.max}자까지 입력할 수 있어요.`,
+  bad_stage_roles_4: (p) => `담당 역할은 단계마다 ${p.max}개까지 정할 수 있어요.`,
 };

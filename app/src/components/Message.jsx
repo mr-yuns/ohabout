@@ -1,5 +1,6 @@
 import { isChannelReply, replyTargetId } from '../lib/roomItems.js';
 import { useT } from '../lib/i18n.jsx';
+import { shownName } from '../../core/displayNames.mjs';
 import { stageLabelOf } from '../lib/stages.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -502,7 +503,7 @@ function DecisionCard({ m, ctx, flash }) {
       {d && !closed && (
         <div className="decision-result">
           <Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(kind, d.outcome)}</Chip>
-          <span className="decision-by">{d.decidedByName} · {clock(d.createdAt)}</span>
+          <span className="decision-by">{shownName(d.decidedByName, t)} · {clock(d.createdAt)}</span>
           {d.note && <p className="decision-note selectable">{d.note}</p>}
           {/* 판정에 붙인 첨부(첨부를 받는 서버에서만): 방에 남은 판정 글에 붙어 있습니다. */}
           {decisionFiles.length > 0 && <MessageFiles files={decisionFiles} source={ctx.files} onToast={ctx.onToast} />}

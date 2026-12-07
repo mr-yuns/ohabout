@@ -46,7 +46,8 @@
 import crypto from 'node:crypto';
 import { lockSecret, openSecret, sealInbox } from './svcSeal.js';
 import { createI18n } from './i18n/index.mjs';
-import { standalonePage } from './ohabout-site/standalone.mjs';
+import { standalonePage, escapeHtml as esc } from './ohabout-site/standalone.mjs';
+import { noteText, tOf, withHtml } from './connectors/connText.mjs';
 
 export const EXT_PROVIDERS = ['github', 'gitlab', 'jira', 'slack', 'email'];
 export const EXT_LOOP_WINDOW_MS = 10 * 60e3; // 같은 스레드 10분에
@@ -107,17 +108,21 @@ export function guidanceText(botName, ownerName) {
 const OPEN_SCRIPT = "const m = /^\\/o\\/svc-run\\/(\\d{1,15})$/.exec(location.pathname); if (m) { const a = document.getElementById('open'); a.href = 'ohabout://svc-run/' + m[1]; a.hidden = false; }";
 const OPEN_HASH = crypto.createHash('sha256').update(OPEN_SCRIPT).digest('base64');
 export const openPageHeaders = {
-  'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+  'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', Vary: 'Accept-Language',
   'Content-Security-Policy': `default-src 'none'; script-src 'sha256-${OPEN_HASH}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
 };
-export const openPage = standalonePage({
-  title: 'ohabout 서비스 봇 실행', glyph: 'link',
-  body: `<h1>ohabout에서 열기</h1>
-<p>서비스 봇이 한 일은 ohabout 앱에서 볼 수 있어요. 결과를 올린 채널의 구성원에게는 결과 카드가, 봇 주인에게는 실행 기록이 열려요.</p>
-<div class="acts"><a id="open" class="btn" hidden>ohabout 앱에서 열기</a></div>
-<p class="small">앱이 없다면 <a href="/install">설치 안내</a>를 확인한 뒤 이 링크를 다시 열어 주세요.</p>`,
-  script: `<script>${OPEN_SCRIPT}</script>`,
-});
+/** 열기 쪽 화면(언어별): 앱 밖에서 브라우저로 여는 링크라 요청의 Accept-Language 로 정해요(acceptedLocale). */
+export function openPageFor(locale = 'ko') {
+  const t = tOf(locale);
+  return standalonePage({
+    title: t('server.conn.open.title'), glyph: 'link', lang: locale,
+    body: `<h1>${esc(t('server.conn.open.heading'))}</h1>
+<p>${esc(t('server.conn.open.text'))}</p>
+<div class="acts"><a id="open" class="btn" hidden>${esc(t('server.conn.open.button'))}</a></div>
+<p class="small">${withHtml(t('server.conn.open.noApp'), { link: `<a href="/install">${esc(t('server.conn.open.installGuide'))}</a>` })}</p>`,
+    script: `<script>${OPEN_SCRIPT}</script>`,
+  });
+}
 
 export function createSvcConnect(d) {
   const {
@@ -267,23 +272,23 @@ export function createSvcConnect(d) {
 
   // ---------- 바깥으로 보이는 모양
 
-  function connOut(c, { withBots = true } = {}) {
+  function connOut(c, { withBots = true, locale } = {}) {
     const p = providers.get(c.provider);
     return {
       id: c.id, scope: c.scope, provider: c.provider, providerLabel: p?.label || c.provider, baseUrl: c.base_url, extAccount: c.ext_account, label: c.label,
-      state: c.state, status: connStatus(c, null, clock()), lastError: c.last_error, lastErrorAt: iso(c.last_error_at), expiresAt: iso(c.expires_at), lastEventAt: iso(c.last_event_at),
+      state: c.state, status: connStatus(c, null, clock()), lastError: noteText(c.last_error, locale), lastErrorAt: iso(c.last_error_at), expiresAt: iso(c.expires_at), lastEventAt: iso(c.last_event_at),
       hasSecret: !!c.secret_enc, createdAt: iso(c.created_at), updatedAt: iso(c.updated_at),
       ...(withBots ? { bots: new Set(c$.connectorsOfConn.all(c.id).map((k) => k.bot_id).filter((id) => svc.s$.bot.get(id))).size } : {}),
       ...(p?.connExtra ? p.connExtra(c) : {}),
     };
   }
-  function connectorOut(bot, k) {
+  function connectorOut(bot, k, locale) {
     const c = k.connection_id ? c$.conn.get(k.connection_id) : null;
     const p = providers.get(k.provider);
     return {
       provider: k.provider, providerLabel: p?.label || k.provider, connectionId: k.connection_id, state: k.state, status: connStatus(c, k, clock()),
       extApp: k.ext_app, scopes: json(k.scopes, []), tokenExpiresAt: iso(k.token_expires_at), lastEventAt: iso(k.last_event_at), hasSecret: !!k.secret_enc,
-      connection: c ? connOut(c, { withBots: false }) : null, how: p?.how ? p.how(bot, c) : [],
+      connection: c ? connOut(c, { withBots: false, locale }) : null, how: p?.how ? p.how(bot, c, tOf(locale)) : [],
       ...(p?.status ? { status: (k.state !== 'off' && p.status(bot, k, c)) || connStatus(c, k, clock()) } : {}),
     };
   }
@@ -750,7 +755,7 @@ export function createSvcConnect(d) {
     if (state === 'off') c$.pauseBotProviderTriggers.run(t, bot.id, provider);
     svc.audit(bot, state === 'on' ? 'connect' : 'disconnect', { actor: user.id, source: provider, extId: conn.id, detail: cur ? 'edit' : 'new' });
     changed(bot.id, bot.owner_id);
-    return { connector: connectorOut(bot, c$.connector.get(bot.id, provider)) };
+    return { connector: connectorOut(bot, c$.connector.get(bot.id, provider), req.locale) };
   }
   /** 공급자의 비동기 범위 확인(verifyScopes): 저장 전에 공급자 API 로 프로젝트 접근 등을 봐요(던지면 그 오류) */
   async function verifyFirst(req, b, [id, provider], p) {
@@ -776,8 +781,8 @@ export function createSvcConnect(d) {
         return {
           server: serverInfo(req.locale),
           admin,
-          serverConnections: admin ? c$.serverConns.all().map((c) => connOut(c)) : [],
-          mine: c$.connsOf.all(user.id).map((c) => connOut(c)),
+          serverConnections: admin ? c$.serverConns.all().map((c) => connOut(c, { locale: req.locale })) : [],
+          mine: c$.connsOf.all(user.id).map((c) => connOut(c, { locale: req.locale })),
           identities: c$.identsOf.all(user.id).map(identOut),
           providers: [...providers.values()].map((p) => ({ id: p.id, label: p.label || p.id, scope: p.scope, identity: p.identity || 'none' })),
         };
@@ -811,7 +816,7 @@ export function createSvcConnect(d) {
       })),
       R('GET', '/api/svc-bots/(\\d+)/connectors', (req, b, [id]) => {
         const bot = own(req, id);
-        return { connectors: c$.connectorsOf.all(bot.id).map((k) => connectorOut(bot, k)) };
+        return { connectors: c$.connectorsOf.all(bot.id).map((k) => connectorOut(bot, k, req.locale)) };
       }),
       // 공급자가 범위(프로젝트 등)를 공급자 API 로 확인해야 하면(verifyScopes, 비동기) 먼저 확인하고, 저장한 뒤 afterScopes(웹훅 만들기 등)를 불러요.
       R('PUT', '/api/svc-bots/(\\d+)/connectors/([a-z][a-z0-9-]{1,20})', async (req, b, params) => {
@@ -823,7 +828,7 @@ export function createSvcConnect(d) {
           const bot = svc.s$.bot.get(Number(params[0]));
           const k = c$.connector.get(bot.id, p0.id);
           out.setup = await p0.afterScopes({ bot, connector: k, connection: c$.conn.get(k.connection_id), scopes: json(k.scopes, []), prevScopes: prev ? json(prev.scopes, []) : [], prevConnectionId: prev?.connection_id ?? null, pre, locale: req.locale });
-          out.connector = connectorOut(bot, c$.connector.get(bot.id, p0.id));
+          out.connector = connectorOut(bot, c$.connector.get(bot.id, p0.id), req.locale);
         }
         return out;
       }),
