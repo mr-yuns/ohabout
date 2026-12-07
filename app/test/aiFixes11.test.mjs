@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
 
-const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const src = (path) => readKoSource(new URL(`../${path}`, import.meta.url), 'utf8');
 const me = { id: 7, name: '나' };
 
 async function makeOrch() {
@@ -37,6 +38,6 @@ test('1. 자동 조사 스위치를 끄면 받은 질문 자동 조사만 멈추
 test('8. 채널 공유에서도 MSG_LIMIT 를 넘으면 글자 수를 알리고 단추를 막는다', () => {
   const box = src('src/components/ShareBox.jsx');
   assert.match(box, /const tooLong = text\.length > MSG_LIMIT;/);
-  assert.match(box, /\{asking \|\| personal \? '보낼' : '공유할'\} 내용을/);
+  assert.match(readFileSync(new URL('../src/components/ShareBox.jsx', import.meta.url), 'utf8'), /t\('chat\.shareBox\.tooLong', \{ n: text\.length, max: MSG_LIMIT, send: asking \|\| personal \}\)/);
   assert.match(box, /disabled=\{tooLong \|\|/);
 });

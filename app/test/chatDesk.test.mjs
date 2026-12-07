@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 import { chatActiveRoom, chatCloseTarget, chatDesk, chatDropPreview, chatDropZone, chatGeometry, chatLeaves, chatPaneOf, chatRooms, initialChatDesk, restoreClosedChat, captureClosedChat } from '../src/lib/chatDesk.js';
 import { chatDeskStorageKey, isChatDeskStorageKey, readChatDesk, savedChatDesk, writeChatDesk } from '../src/lib/chatDeskStorage.js';
 import { reduceChatDesk } from '../src/lib/useChatDesk.js';
@@ -244,7 +245,7 @@ test('배포 전 점검: 작업 화면의 워크스페이스 바꾸기·보관�
   assert.match(app, /dispatchChat\(\{ type: 'reset' \}\);/);
   // 미리보기를 받지 못하면 2초·5초·15초 뒤에 다시, 그 뒤에는 [다시 불러오기]
   assert.match(app, /const PREVIEW_RETRY = \[2000, 5000, 15000\];/);
-  assert.match(readFileSync(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8'), /onClick=\{\(\) => onRetryPreview\(pane\.active\)\}>다시 불러오기<\/button>/);
+  assert.match(readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8'), /onClick=\{\(\) => onRetryPreview\(pane\.active\)\}>다시 불러오기<\/button>/);
   // 탭 고르기로 바뀐 방은 openRoom 과 같게 앞 방의 글 표시·할 일을 버림
   assert.match(app, /if \(openedVia\.current !== currentId && currentId != null\) \{\n\s+setFocus\(null\);\n\s+pendingThread\.current = null;/);
 });
@@ -253,9 +254,9 @@ test('탭 제목: 대화·에이전트 탭 모두 한 줄로 줄이고("…"), �
   const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
   assert.match(css, /\.desk-tab-group \.desk-tab-name \{ flex: 0 1 auto; min-width: 0; line-height: 1\.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/);
   assert.match(css, /\.desk-tab-group \{ flex: none; max-width: 224px;/);
-  const chat = readFileSync(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
+  const chat = readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
   const desk = readFileSync(new URL('../src/components/SessionDesk.jsx', import.meta.url), 'utf8');
-  assert.match(chat, /title=\{\[unread \? `\$\{name\} · 안 읽은 메시지 \$\{unread\}개` : name, focused && i < 9 \? `⌘\$\{i \+ 1\}` : ''\]\.filter\(Boolean\)\.join\(' · '\)\}/);
+  assert.match(chat, /title=\{\[unread \? `\$\{name\} · \$\{unreadText\}` : name, focused && i < 9 \? `⌘\$\{i \+ 1\}` : ''\]\.filter\(Boolean\)\.join\(' · '\)\}/);
   assert.match(chat, /<span className="desk-tab-name">\{name\}<\/span>/);
   assert.match(desk, /title=\{\[name\(tab\), /);
   assert.match(desk, /<span className="desk-tab-name">\{name\(tab\)\}<\/span>/);
@@ -325,7 +326,7 @@ test('빈 칸에 놓기: 열린 대화가 없는 빈 화면·비어 있는 칸�
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
   // 대화 보기면 열린 대화가 없어도 탭·분할 화면(놓을 곳)을 그리고, 빈 칸은 탭 줄 없이 App 의 안내를 보임
   assert.match(app, /const chatShown = !config\.windowRoomId && mainView === 'chat' && !!user;/);
-  const desk = readFileSync(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
+  const desk = readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
   assert.match(desk, /const blank = !split && !pane\.tabs\.length;/);
   assert.match(desk, /if \(blank\) return live;/);
   assert.match(desk, /\{!blank && <div className="chat-tabbar">/);
@@ -334,7 +335,7 @@ test('빈 칸에 놓기: 열린 대화가 없는 빈 화면·비어 있는 칸�
 
 test('칸 하나 = 카드 하나: 탭 줄이 카드 위를 가로로 다 쓰고, 그 아래 [본문 | 옆 칸]이 세로 선 하나로만 나뉨(요소는 그대로, CSS grid)', () => {
   const shell = readFileSync(new URL('../src/shell.css', import.meta.url), 'utf8');
-  const desk = readFileSync(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
+  const desk = readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
   // 요소 자리는 그대로: 탭 줄과 본문은 .chat-pane-main 안, 옆 칸은 그 형제(실제 채팅·옆 칸이 다시 만들어지지 않게)
   assert.match(desk, /<div className="chat-pane-main">[\s\S]*\{!blank && <div className="chat-tabbar">[\s\S]*<div className="chat-pane-body">[\s\S]*<\/div>\n\s+<\/div>\n\s+\{paneSides\(pid, focused, inner\)\}/);
   // 칸은 grid(1줄: 탭 줄, 2줄: 본문·옆 칸들), 탭 줄이 있으면 .chat-pane-main 은 풀려(display: contents) 탭 줄·본문이 칸의 grid 에 바로 놓임
@@ -372,7 +373,7 @@ test('배치 계산은 카드 안 너비: 칸 너비에서 칸 오른쪽 8 + 카
     }
   }
   // 채팅 책상은 칸 너비에서 같은 만큼 뺀 너비로 미리보기 칸의 옆 칸을 정하고, App 은 같은 함수(paneArea)로 뺌
-  const desk = readFileSync(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
+  const desk = readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
   assert.match(desk, /const inner = Math\.max\(0, rect\.width - PANE_GAPS\);/);
   assert.match(desk, /\{paneBody\(pid, focused, blank, inner\)\}/);
   assert.match(desk, /\{paneSides\(pid, focused, inner\)\}/);
