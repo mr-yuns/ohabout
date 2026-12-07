@@ -958,3 +958,43 @@ test('#63 원글 미리보기: 첫 줄만, 길면 줄임, 비면 빈 문자열',
   assert.equal(rootLine(''), '');
   assert.equal(rootLine(undefined), '');
 });
+
+test('색인: 찾는 글은 한국어 그대로, 번역 칸·작은 게임 정보는 옆에 두어 결과에 돌려줌(기록 다시 읽기·다시 쓰기 뒤에도)', async (t) => {
+  const dir = tmp();
+  const index = new SearchIndex({ dir, safeStorage: fakeSafeStorage() });
+  t.after(() => { index.close(); rmSync(dir, { recursive: true, force: true }); });
+  await index.open('http://a', 7);
+  index.setRooms([{ id: 1, spaceId: 10, title: '방' }]);
+  const l10n = { key: 'games.omok.note.undoOther', params: { name: 'Dana' } };
+  const game = { type: 'dice', title: 'lunch', topic: null, labels: ['a'], rolls: [1, 2, 3], players: [{ id: 1 }] };
+  index.put([
+    msg(1, 'Dana님이 방금 둔 수를 무르자고 해요', { l10n }),
+    msg(2, '🎲 주사위: lunch', { meta: { game } }),
+    msg(3, '그냥 글', { l10n: { key: 'common.ok' } }), // 허용 영역 밖은 버림
+    msg(4, '질문 글', { kind: 'question', meta: { game } }), // 게임 정보는 채팅 글만
+    msg(5, '나중에 지울 글 '.repeat(200), { authorId: 9 }),
+  ]);
+  const check = () => {
+    const [note] = index.search('무르자고', 10);
+    assert.deepEqual(note.l10n, l10n);
+    assert.equal(note.body.includes('무르자고'), true);
+    const [dice] = index.search('주사위', 10);
+    assert.deepEqual(dice.game, { type: 'dice', title: 'lunch', labels: ['a'] });
+    assert.equal(index.search('Dice', 10).length, 0); // 번역 글로는 찾지 않음
+    for (const q of ['그냥', '질문']) {
+      const [hit] = index.search(q, 10);
+      assert.ok(!('l10n' in hit) && !('game' in hit), q);
+    }
+  };
+  check();
+  index.flush();
+  await index.open('http://a', 7); // 기록 다시 읽기
+  check();
+  await index.removeAuthors([9]); // 지금 상태만 담아 다시 쓰기
+  await index.open('http://a', 7);
+  check();
+  assert.deepEqual(index.search('나중에 지울', 10), []);
+  // 같은 글이 다시 들어오면 번역 칸이 바뀐 것도 반영
+  index.put([msg(1, 'Dana님이 방금 둔 수를 무르자고 해요')]);
+  assert.ok(!('l10n' in index.search('무르자고', 10)[0]));
+});

@@ -6,6 +6,7 @@ import { Avatar, Badge, Icon, haptic, useLongPress } from './parts.jsx';
 import { shortWhen } from '@app/lib/format.js';
 import { isGone, lockedText } from '@app/lib/locked.js';
 import { plainPreview } from '@core/notificationPreview.mjs';
+import { messageText, LAST_PREVIEW_MAX } from '@core/l10n.mjs';
 import { authorOf } from './replyHead.js';
 import { svcNameOf } from '@core/botName.mjs';
 import { byRecent, roomWhen } from './navLists.js';
@@ -20,7 +21,8 @@ function preview(r, t) {
   const who = svcNameOf(last) ? `${t('bots.serviceBot')}: ` : last.authorName ? `${authorOf(last, { botAlias: last.authorBotAlias }, t)}: ` : ''; // 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇", 글쓴이 줄과 같은 말)
   // 미리보기는 한 줄 글자로: 알림·Mac 대화 목록과 같은 정리(plainPreview)를 씁니다. 투표·사다리 블록은 "[투표 제안]"으로 바뀌고,
   // 줄바꿈이 합쳐져 줄 중간에 온 블록도 원문(JSON)이 남지 않습니다(2026-11 점검: 따로 만든 정리가 `-activity {"kind":…}` 를 남겼음).
-  const body = plainPreview(String(last.body || '')).replace(/\s+/g, ' ').trim();
+  // 본문은 보는 사람 언어로(번역 칸·게임 줄, core/l10n.mjs messageText).
+  const body = plainPreview(messageText(last, t, LAST_PREVIEW_MAX)).replace(/\s+/g, ' ').trim();
   return `${r.dm ? '' : who}${body || t('room.attachment')}`;
 }
 const when = roomWhen;

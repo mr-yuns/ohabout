@@ -28,18 +28,21 @@ import { pollDeadline, pollIsClosed } from './poll.mjs';
 import { createGames } from './games.js';
 import { createI18n } from './i18n/index.mjs';
 import { requestLocale } from './requestLocale.mjs';
+import { LOCALES } from './i18n/packs.mjs';
+import { matchLocale } from './i18n/locale.mjs';
+import koPush from './i18n/ko/push.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
-import { invitePage, invitePageHeaders } from './invitePage.mjs';
+import { invitePageFor, invitePageHeaders } from './invitePage.mjs';
 import { publicInfoHeaders, publicInfoPage, readSupportEmail } from './publicInfo.mjs';
 import { ohaboutPageHeaders, serveOhaboutAsset } from './ohaboutAssets.mjs';
-import { ohaboutRoute, legacyOhaboutPath } from './ohabout-site/routes.mjs';
+import { ohaboutRoute, legacyOhaboutPath, legacyDefaultLangPath, sitePageRoute, DEFAULT_SITE_LANG } from './ohabout-site/routes.mjs';
+import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-site/visitorLang.mjs';
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
 import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
-import { josa } from './roomTerms.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
 import { lockSvcSecretKey, openSvcSecretKey, rotateSvcSecretKey } from './svcSeal.js';
@@ -168,11 +171,14 @@ const MY_TURN_DAYS = 30; // "내 차례"에 모으는 질문의 기간(판정 �
 // 사용자에게 보이는 오류 문구는 사전(errors.*)에서 요청의 언어로 만들어요. err.message 는 로그를 위해 늘 한국어예요.
 const ERROR_KEY = /^errors\.\w+$/;
 const i18nByLocale = new Map();
-function errorText(locale, key, params) {
+function i18nFor(locale) {
   const loc = locale || 'ko';
   let i = i18nByLocale.get(loc);
   if (!i) i18nByLocale.set(loc, (i = createI18n(loc)));
-  return i.t(key, params);
+  return i;
+}
+function errorText(locale, key, params) {
+  return i18nFor(locale).t(key, params);
 }
 class HttpError extends Error {
   // keyOrText: 사전 키('errors.…') 면 문구는 사전에서 요청의 언어로 만들고(params 는 그 문구의 자리 값), 아니면 글자 그대로 보내요.
@@ -361,49 +367,18 @@ const SEALED_USER_BYTES_MAX = 16 * 1024 * 1024; // 사람마다 잠긴 값을 �
 const MEMO_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const MEMO_SEALED_MAX = 64 * 1024;
 const MEMO_COUNT_MAX = 1000;
-// 봇 이름 겹침을 볼 때의 모양: 유니코드 정규화, 공백 없앰, 소문자("배포 알림"·"배포알림"·"Deploy"·"deploy" 를 같은 이름으로 봄)
-// 알림 문구의 주어: 봇이면 이름 끝 받침에 맞춰 "이·가"(도우미가·○○님의 봇이), 사람이면 "○○님이"
-// 서비스 봇 글이면(fromSvc) "서비스 봇 ‘CI 지킴이’가"(svc_needs_owner 문구와 같은 모양, 앱 core/botName.mjs senderSubject 와 같음)
-const subjectOf = (d) => {
-  if (!d.fromBot) return `${d.from}님이`;
-  const w = String(d.from || ''); const c = w.charCodeAt(w.length - 1) - 0xac00;
-  const josaOf = c >= 0 && c <= 11171 && c % 28 ? '이' : '가';
-  return d.fromSvc ? `서비스 봇 ‘${w}’${josaOf}` : w + josaOf;
-};
-// 알림 종류마다 본문 문구(폰 알림). from 은 보낸 사람(봇이 보낸 것이면 봇 이름, fromBot). 시험: test/personalBot.test.js
-export const PUSH_TEXT = {
-  chat: (d) => `${subjectOf(d)} 메시지를 보냈어요`,
-  mention: (d) => `${subjectOf(d)} 나를 멘션했어요`,
-  reply: (d) => `${subjectOf(d)} 내 메시지에 답장했어요`,
-  thread: (d) => `${subjectOf(d)} 답글을 남겼어요`,
-  question: (d) => `${subjectOf(d)} 질문했어요`,
-  decision_request: () => '판정 요청이 왔어요',
-  answer: (d) => (d.fromBot ? `${subjectOf(d)} 내 질문에 답했어요` : '내 질문에 답이 왔어요'),
-  decision: (d) => (d.outcome === 'reject' ? `${d.from}님이 반려했어요` : d.outcome === 'conditional' ? `${d.from}님이 조건부로 확정했어요` : `${d.from}님이 확정했어요`),
-  due: (d) => (d.phase === 'over' ? '판정 기한이 지났어요' : '판정 기한이 하루 남았어요'),
-  turn: () => '내 차례가 됐어요',
-  game_turn: (d) => `${gameName(d.gameType)}에서 내 차례예요`,
-  flow_start: () => '할 일이 왔어요. [시작]을 눌러야 시작해요',
-  bot_handoff: () => '봇이 작업 공간으로 넘길지 물어요',
-  assign: (d) => `${d.from}님이 할 일을 맡겼어요`,
-  returned: (d) => `${d.from}님이 할 일을 돌려보냈어요`,
-  invited: (d) => `${d.from}님이 채널에 초대했어요`,
-  space_added: (d) => `${d.from}님이 워크스페이스에 추가했어요`,
-  joined: (d) => `${d.name}님이 가입했어요`,
-  pending: (d) => `${d.name}님이 가입을 신청했어요`,
-  org_pending: () => '회사 가입 신청이 왔어요',
-  feedback: (d) => `${d.from}님이 개선 요청을 보냈어요`,
-  // 서비스 봇(서비스 봇 설계안 7.5·3절): 남이 내 봇을 뺌, 주인 Mac 이 꺼져 있어 기다리던 요청이 만료됨
-  svc_bot_removed: (d) => { const n = d.botName || '서비스 봇'; return `${d.from}님이 서비스 봇 ‘${n}’${josa(n, '을/를')} 뺐어요`; },
-  // 서비스 봇 실행이 주인의 확인을 기다림(실행 Mac 이 needs_owner 로 알림). 폰에만 가요(Mac 은 자기 승인 알림을 따로 띄움)
-  svc_needs_owner: (d) => { const n = d.botName || '서비스 봇'; return `서비스 봇 ‘${n}’${josa(n, '이/가')} 확인을 기다려요`; },
-  // 목록 밖 외부 요청·고리 한도 멈춤(svcConnect.js holdAsk): 누가 어디서 불렀는지만(요청 내용은 봉해 둠)
-  svc_ext_ask: (d) => { const n = d.botName || '서비스 봇'; if (d.reason === 'batch') return `서비스 봇 ‘${n}’에 확인할 요청이 ${Number(d.count) || 1}개 더 왔어요`; return d.reason === 'loop' ? `서비스 봇 ‘${n}’${josa(n, '이/가')} 같은 곳에서 너무 자주 불려 멈췄어요. 이어 갈지 확인해 주세요` : `${d.who || '외부 사람'} 님이 ${d.provider || '외부'}${d.where ? ` ${d.where}` : ''}에서 ‘${n}’${josa(n, '을/를')} 불렀어요`; },
-  // 외부 계정 잇기를 다른 ohabout 계정이 로그인으로 가져감(svcConnect.js linkIdentity)
-  svc_identity_moved: (d) => `${d.provider || '외부'} 계정${d.label ? ` ${d.label}` : ''}의 연결이 다른 ohabout 계정으로 옮겨졌어요. 내가 한 일이 아니면 설정 › 연결에서 확인해 주세요`,
-  svc_run_expired: (d) => `서비스 봇 ‘${d.botName || '서비스 봇'}’ 요청을 실행하지 못했어요. 주인 Mac이 24시간 동안 꺼져 있었어요`,
-};
+// 알림 종류마다 본문 문구(폰 알림)는 사전(push.*)에서 받는 사람의 언어로 만들어요. 시험: test/personalBot.test.js
+// 종류 목록은 한국어 사전(push.*)의 키에서 와요(종류가 아닌 문구 키는 뺌).
+const PUSH_NON_KINDS = new Set(['fallback', 'hidden', 'botOf', 'botNameless']);
+const PUSH_KINDS = Object.keys(koPush).filter((k) => !PUSH_NON_KINDS.has(k));
+// d 는 알림 자료(보낸 사람 from·봇이면 fromBot·서비스 봇이면 fromSvc). 게임 이름(gameName)은 종류로 찾은 한국어 이름이고, 다른 언어는 사전이 종류(gameType)로 찾아요.
+function pushText(locale, kind, d) {
+  const key = `push.${PUSH_KINDS.includes(kind) ? kind : 'fallback'}`;
+  return i18nFor(locale).t(key, kind === 'game_turn' ? { ...d, gameName: gameName(d.gameType) } : d);
+}
+export const PUSH_TEXT = Object.fromEntries(PUSH_KINDS.map((kind) => [kind, (d) => pushText('ko', kind, d)]));
 
+// 봇 이름 겹침을 볼 때의 모양: 유니코드 정규화, 공백 없앰, 소문자("배포 알림"·"배포알림"·"Deploy"·"deploy" 를 같은 이름으로 봄)
 const botNameKey = (name) => String(name || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -761,6 +736,7 @@ export function createRoomServer({
   requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
+  krRanges, // 시험용: 한국 IP 범위를 직접 넘겨요(비우면 kr-ranges.json, null 이면 IP 판단 없음)
   // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
   // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
   signupCode = false, mailer = null, publicEmailDomains = [], onBootstrapCode = null,
@@ -1043,7 +1019,7 @@ export function createRoomServer({
     pushDevicesOf: db.prepare('SELECT p.*, s.sid AS notification_session FROM push_devices p JOIN sessions s ON s.token = p.session_key WHERE p.user_id = ? AND s.expires_at >= ?'),
     pushDevice: db.prepare('SELECT * FROM push_devices WHERE id = ?'),
     dropPushFor: db.prepare('DELETE FROM push_devices WHERE token = ? OR session_key = ?'),
-    insertPush: db.prepare('INSERT INTO push_devices (user_id, session_key, platform, token, created_at, last_seen, preview_version) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    insertPush: db.prepare('INSERT INTO push_devices (user_id, session_key, platform, token, created_at, last_seen, preview_version, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     dropPushSession: db.prepare('DELETE FROM push_devices WHERE session_key = ?'),
     pushBySession: db.prepare('SELECT * FROM push_devices WHERE session_key = ?'),
     touchPush: db.prepare('UPDATE push_devices SET last_seen = ? WHERE id = ?'),
@@ -2005,16 +1981,20 @@ export function createRoomServer({
     if (!bot) return { from: name };
     if (svcName) return { from: svcName, fromBot: true, fromSvc: true };
     const alias = userId ? q.personalBot.get(userId)?.alias : '';
-    return { from: alias || `${name}님의 봇`, fromBot: true };
+    // 별칭이 없으면 from 은 예전 그대로(옛 앱이 읽음), botOwner 는 폰 알림이 받는 사람의 언어로 봇 이름을 만들 때 써요.
+    return { from: alias || `${name}님의 봇`, fromBot: true, ...(alias ? {} : { botOwner: name || '' }) };
   }
-  function pushContent(userId, kind, data, room) {
-    const title = room ? (isDm(room) ? String(data.from || dmOf(room, userId).name) : room.title) : (data.spaceName || 'ohabout');
-    const body = (PUSH_TEXT[kind] || (() => '새 알림이 있어요'))(data);
+  function pushContent(userId, kind, data, room, lang = 'ko') {
+    // 별칭 없는 사람의 봇은 보낸 사람 이름을 받는 사람의 언어로 만들어요(botOwner 가 없으면 from 그대로).
+    const sender = data.fromBot && !data.fromSvc && 'botOwner' in data ? i18nFor(lang).t(data.botOwner ? 'push.botOf' : 'push.botNameless', { name: data.botOwner }) : data.from;
+    const shown = sender === data.from ? data : { ...data, from: sender };
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId).name) : room.title) : (data.spaceName || 'ohabout');
+    const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
       // 서비스 봇 알림: 폰이 누르면 그 봇 자세히·승인 시트로 가요(mobile/src/ui/pushRoute.js)
       ...(Number.isSafeInteger(data.botId) ? { botId: data.botId } : {}), ...(Number.isSafeInteger(data.runId) ? { runId: data.runId } : {}) };
-    return { title, body, badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : '' };
+    return { title, body, hiddenBody: i18nFor(lang).t('push.hidden'), badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : '' };
   }
   // 알림을 보낼지 정해 보냅니다. 트랜잭션 안에서 불리면 커밋한 뒤에(되돌린 변경을 알리지 않게), 요청 처리가 끝난 다음 차례에 합니다.
   function queuePush(userId, kind, data) {
@@ -2049,12 +2029,21 @@ export function createRoomServer({
     }
     const targets = devices.filter((d) => !(room && watching(userId, d.session_key, room.id)));
     if (!targets.length) return;
-    const msg = pushContent(userId, kind, data, room);
+    // 기기마다 등록한 언어(push_devices.lang, 비어 있으면 한국어)로 문구를 만들어요: 같은 언어끼리 묶어 한 번씩만 만들어 보내요.
+    const byLang = new Map();
     for (const d of targets) {
-      badgeSent.set(badgeKey(d), msg.badge);
-      const scope = { ...msg.data, recipientId: userId, notificationSession: d.notification_session };
-      const preview = d.preview_version === 1 && data.messageId && ['chat', 'mention', 'reply', 'thread', 'question', 'answer', 'decision_request'].includes(kind);
-      deliverPush(d, preview ? { ...msg, preview: true, data: { ...scope, previewVersion: 1 } } : { ...msg, data: scope }, 0);
+      const lang = d.lang || 'ko';
+      if (!byLang.has(lang)) byLang.set(lang, []);
+      byLang.get(lang).push(d);
+    }
+    for (const [lang, group] of byLang) {
+      const msg = pushContent(userId, kind, data, room, lang);
+      for (const d of group) {
+        badgeSent.set(badgeKey(d), msg.badge);
+        const scope = { ...msg.data, recipientId: userId, notificationSession: d.notification_session };
+        const preview = d.preview_version === 1 && data.messageId && ['chat', 'mention', 'reply', 'thread', 'question', 'answer', 'decision_request'].includes(kind);
+        deliverPush(d, preview ? { ...msg, preview: true, data: { ...scope, previewVersion: 1 } } : { ...msg, data: scope }, 0);
+      }
     }
   }
   // ---------- 앱 아이콘 배지
@@ -2391,16 +2380,18 @@ export function createRoomServer({
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', 'errors.bad_email');
     return email;
   }
+  // 메일의 제목·본문은 사전(mail.*)에서 메일을 일으킨 요청의 언어로 만들어요.
+  const mailText = (locale, key, params) => errorText(locale, `mail.${key}`, params);
   function sendRecoveryMail(mail) {
     Promise.resolve().then(() => mailer.send(mail)).catch(() => logLine('warn', 'password_recovery_mail_failed'));
   }
-  function startPasswordRecovery(body, ip) {
+  function startPasswordRecovery(body, ip, locale = 'ko') {
     const email = recoveryEmail(body);
     const { limited, code } = passwordRecovery.start(email, ip, availableRecovery(q.userByEmail.get(email)));
     if (limited) throw new HttpError(429, 'recovery_limited', 'errors.recovery_limited');
     if (code) sendRecoveryMail({
-      to: email, subject: `[ohabout] 비밀번호 재설정 인증번호 ${code}`,
-      text: `비밀번호 재설정 인증번호는 ${code}예요. ohabout의 비밀번호 재설정 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`,
+      to: email, subject: mailText(locale, 'recoverySubject', { code }),
+      text: mailText(locale, 'recoveryBody', { code }),
     });
     return { ok: true, expiresInSec: RECOVERY_SECONDS };
   }
@@ -2420,7 +2411,7 @@ export function createRoomServer({
   }
   // 인증번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
   // 같은 메일 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소 1시간에 LIM.signupCodesPerIpHour 번까지(429 too_many_codes).
-  function requestSignupCode(b, ip = '') {
+  function requestSignupCode(b, ip = '', locale = 'ko') {
     if (!signupCode) throw new HttpError(400, 'code_off', 'errors.code_off');
     const email = signupEmail(b?.email);
     const key = emailKey(email);
@@ -2447,8 +2438,8 @@ export function createRoomServer({
       // 메일은 응답을 기다리게 하지 않고 보냅니다(보내는 데 걸리는 시간으로 계정이 있는지 드러나지 않게). 실패는 받는 주소 없이 로그에만 남깁니다.
       Promise.resolve().then(() => mailer.send({
         to: email,
-        subject: `[ohabout] 가입 인증번호 ${code}`,
-        text: `ohabout 가입 인증번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`,
+        subject: mailText(locale, 'signupSubject', { code }),
+        text: mailText(locale, 'signupBody', { code }),
       })).catch(() => logLine('warn', 'mail_failed'));
     }
     return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
@@ -2657,7 +2648,7 @@ export function createRoomServer({
     return { proof };
   }
 
-  function finishPasswordRecovery(body, ip) {
+  function finishPasswordRecovery(body, ip, locale = 'ko') {
     const email = recoveryEmail(body);
     refuseOldBody(body, 'password', 'currentPassword', 'newPassword', 'tempPassword');
     const client = clientOf(body);
@@ -2680,8 +2671,8 @@ export function createRoomServer({
     disconnectAccount(user.id, 'password_reset');
     passwordOk(email, ip);
     sendRecoveryMail({
-      to: email, subject: '[ohabout] 비밀번호를 재설정했어요',
-      text: 'ohabout에서 새 비밀번호를 등록했으며 이전 기기의 로그인을 끝냈어요. 본인이 요청하지 않았다면 ohabout 운영자에게 알려 주세요.',
+      to: email, subject: mailText(locale, 'resetDoneSubject'),
+      text: mailText(locale, 'resetDoneBody'),
     });
     const fresh = q.userById.get(user.id);
     return loginResult(token, fresh);
@@ -5621,7 +5612,7 @@ export function createRoomServer({
       }
       return { settings: adminSettings() };
     }),
-    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, clientIp(req))),
+    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, clientIp(req), req.locale)),
     R('POST', '/api/signup', (req, b) => signup(b, clientIp(req))),
     R('POST', '/api/prelogin', (req, b) => prelogin(b, clientIp(req))),
     R('POST', '/api/login', (req, b) => login(b, clientIp(req))),
@@ -5738,14 +5729,14 @@ export function createRoomServer({
       if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', 'errors.replacement_request_stale');
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req))),
+    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req), req.locale)),
     R('POST', '/api/password/recovery/device-request', (req, b) => startDeviceReplacement(b, clientIp(req))),
     R('POST', '/api/password/recovery/device-status', (req, b) => passwordRecovery ? passwordRecovery.deviceStatus(b?.requestId) : { state: 'expired' }),
     R('POST', '/api/password/recovery/device-cancel', (req, b) => {
       passwordRecovery?.cancelDeviceRequest(b?.requestId);
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, clientIp(req))),
+    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, clientIp(req), req.locale)),
     // 로그아웃: 세션을 지우고, 그 세션으로 열어 둔 소켓도 끊습니다.
     R('POST', '/api/logout', (req) => {
       const h = req.headers.authorization || '';
@@ -5780,8 +5771,11 @@ export function createRoomServer({
       const t = now();
       const cur = q.pushBySession.get(user.s_key);
       const previewVersion = b.previewVersion === 1 ? 1 : 0;
-      if (cur && cur.token === token && cur.platform === b.platform && cur.preview_version === previewVersion) q.touchPush.run(t, cur.id);
-      else tx(() => { q.dropPushFor.run(token, user.s_key); q.insertPush.run(user.id, user.s_key, b.platform, token, t, t, previewVersion); });
+      // 알림 문구의 언어: 언어 태그 모양이면 받아 등록된 팩 중 가장 맞는 것을 저장하고(없으면 en), 모양이 틀린 값만 거절해요. 없으면 한국어(옛 폰은 보내지 않음).
+      if (b.lang != null && !(typeof b.lang === 'string' && b.lang.length <= 35 && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(b.lang))) throw new HttpError(400, 'bad_push_lang', 'errors.bad_push_lang');
+      const lang = b.lang == null ? null : matchLocale(b.lang, LOCALES) || 'en';
+      if (cur && cur.token === token && cur.platform === b.platform && cur.preview_version === previewVersion && (cur.lang ?? null) === lang) q.touchPush.run(t, cur.id);
+      else tx(() => { q.dropPushFor.run(token, user.s_key); q.insertPush.run(user.id, user.s_key, b.platform, token, t, t, previewVersion, lang); });
       return { ok: true, push: { ios: !!push?.ios, android: !!push?.android } };
     }),
     R('DELETE', '/api/me/push', (req) => {
@@ -8189,6 +8183,31 @@ export function createRoomServer({
         try { return await serveOhaboutAsset(req, res, path.slice('/ohabout-assets/'.length)); }
         catch (error) { return fileFail(req, res, error); }
       }
+      const query = String(req.url).slice(path.length);
+      if (official) {
+        // 언어 전환(/lang?to=ko&next=/features): 고른 언어를 쿠키로 남기고 그 언어의 같은 페이지로 보내요. 보낼 주소는 사이트 경로 표에서 새로 만들어요(열린 리다이렉트 없음).
+        if (path === '/lang') {
+          const choice = languageSwitch(new URLSearchParams(query));
+          if (!choice) {
+            res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+            return void res.end('Unsupported language\n');
+          }
+          res.writeHead(302, { Location: choice.location, 'Set-Cookie': langCookie(choice.lang), 'Cache-Control': 'private, no-store' });
+          return void res.end();
+        }
+        // 옛 '/en/…' 주소는 영어가 기본 주소가 되면서 '/…' 로 옮겼어요.
+        const moved = legacyDefaultLangPath(path);
+        if (moved) {
+          res.writeHead(301, { Location: moved + query });
+          return void res.end();
+        }
+        // 쿠키가 ko 이거나(쿠키가 없으면) 한국 IP·한국어 브라우저인 방문자가 영어 주소의 사이트 페이지를 열면 /ko… 로 보내요(en 쿠키와 검색 로봇은 제외). 방문자마다 달라서 캐시에 남기지 않아요.
+        const visit = sitePageRoute(path) ? visitorLang(req, { official, krRanges }) : null;
+        if (visit?.redirect) {
+          res.writeHead(302, { Location: visit.redirect, 'Cache-Control': 'private, no-store', Vary: VARY_LANG });
+          return void res.end();
+        }
+      }
       const page = official ? ohaboutRoute(path) : null;
       const selfInstall = !official && (path === '/' || path === '/install');
       if (page || selfInstall || path === '/install.sh') {
@@ -8207,10 +8226,11 @@ export function createRoomServer({
             res.writeHead(302, { Location: '/install' });
             return void res.end();
           }
-          res.writeHead(200, installPageHeaders);
-          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval() }));
+          const { lang } = visitorLang(req, { official, krRanges });
+          res.writeHead(200, { ...installPageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval(), lang }));
         }
-        const location = legacyOhaboutPath(page, new URLSearchParams(req.url.slice(path.length + 1)));
+        const location = legacyOhaboutPath(page, new URLSearchParams(query.slice(1)));
         if (location) {
           res.writeHead(302, { Location: location });
           return void res.end();
@@ -8218,21 +8238,26 @@ export function createRoomServer({
         const html = req.method === 'HEAD' ? undefined : renderOhaboutPage({
           ...page, info: release()?.info, approval: signupApproval(),
         });
-        res.writeHead(200, { ...ohaboutPageHeaders, 'Content-Language': page.lang });
+        // 영어 주소는 쿠키·IP·브라우저 언어에 따라 /ko… 로 보내질 수 있어서 공유 캐시에 남기지 않아요. /ko… 는 늘 같아요.
+        res.writeHead(200, {
+          ...ohaboutPageHeaders, 'Content-Language': page.lang,
+          ...(page.lang === DEFAULT_SITE_LANG ? { Vary: VARY_LANG, 'Cache-Control': 'private, no-cache' } : {}),
+        });
         return void res.end(html);
       }
       const info = official && publicInfoPage(path, { supportEmail: contactEmail,
         accountDeletionEnabled, accountRecoveryEnabled, feedbackKeepDays, reportKeepDays, backupDays: backupRoot ? backupKeep : 0 });
       if (info) {
-        res.writeHead(200, publicInfoHeaders);
+        res.writeHead(200, sitePageRoute(path).lang === DEFAULT_SITE_LANG ? { ...publicInfoHeaders, Vary: VARY_LANG } : publicInfoHeaders);
         return void res.end(req.method === 'HEAD' ? undefined : info);
       }
     }
     // 초대 안내와 앱 배포 파일
     if (req.method === 'GET' && !path.startsWith('/api/')) {
       if (path === '/invite') {
-        res.writeHead(200, invitePageHeaders);
-        return void res.end(invitePage);
+        const { lang } = visitorLang(req, { official: officialSiteFor(req), krRanges });
+        res.writeHead(200, { ...invitePageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+        return void res.end(invitePageFor(lang));
       }
       // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
       if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {

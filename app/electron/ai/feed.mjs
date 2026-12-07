@@ -20,6 +20,7 @@
 //   보조 AI 칸과 백그라운드 명령(bg: Claude 의 run_in_background)에는 startedAt 과, 실행부가 알려 준 작업 상태
 //   task({ id, state: running·completed·failed·stopped, endedAt? })가 붙습니다(세션 정보 칸의 백그라운드 작업).
 import { keepText } from './aiStore.mjs';
+import { t as tr } from '../../core/i18n/index.mjs';
 
 export const OUTPUT_HEAD = 2000; // 도구 결과(명령 출력 등)는 앞뒤 일부만 둡니다.
 export const OUTPUT_TAIL = 2000;
@@ -163,14 +164,14 @@ export function diffStats(text) {
     else if (l.startsWith('-')) removed++;
   }
   const more = lines.length - DIFF_LINES;
-  return { added, removed, diff: (more > 0 ? [...lines.slice(0, DIFF_LINES), `… (${more}줄 더 있어요)`] : lines).join('\n') };
+  return { added, removed, diff: (more > 0 ? [...lines.slice(0, DIFF_LINES), tr('agents.feed.moreLines', { n: more })] : lines).join('\n') };
 }
 
 // 출력 앞뒤만 남깁니다. 가운데를 덜어 냈으면 몇 글자를 뺐는지 적습니다.
 export function clipOutput(text, head = OUTPUT_HEAD, tail = OUTPUT_TAIL) {
   const s = String(text ?? '');
   if (s.length <= head + tail) return s;
-  return `${s.slice(0, head)}\n… (${(s.length - head - tail).toLocaleString('ko-KR')}자 생략) …\n${s.slice(-tail)}`;
+  return `${s.slice(0, head)}\n${tr('agents.feed.charsOmitted', { n: s.length - head - tail })}\n${s.slice(-tail)}`;
 }
 
 /**
@@ -264,7 +265,7 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
         o.tail = tail.slice(-OUTPUT_TAIL);
       }
       outs.set(id, o);
-      set(i, { output: o.cut ? `${o.head}\n… (${o.cut.toLocaleString('ko-KR')}자 생략) …\n${o.tail}` : o.head + o.tail });
+      set(i, { output: o.cut ? `${o.head}\n${tr('agents.feed.charsOmitted', { n: o.cut })}\n${o.tail}` : o.head + o.tail });
     },
     // 사람에게 묻는 질문 칸(읽기 전용 기록). 끝낼 때는 toolDone 에 answers 를 함께 줍니다.
     question(id, { title = '', questions = [], parent = '' } = {}) {
@@ -388,11 +389,11 @@ export function answerIndex(parts, answer = '') {
  */
 // ended: 차례가 끝난 까닭. 'stopped'(사람이 멈춤·정상 끝, 기본)면 끝나지 않은 도구는 멈춤, 'timeout'(시간 초과)이면 실패로 두고
 // "시간이 지나 끝났어요"를 붙입니다. 모든 플랫폼(Claude·Codex·ACP)이 같은 규칙이에요(test/agentFailures.test.mjs).
-export const TIMED_OUT = '시간이 지나 끝났어요.';
+export const timedOutNote = () => tr('agents.feed.timedOut');
 export function finalParts(parts, answer = '', { budget = 120000, ended = 'stopped' } = {}) {
   let list = (parts || []).filter(Boolean).map((p) => {
     if (p.kind === 'thinking' && !p.done) return { ...p, done: true, ms: p.ms || 0 };
-    if ((p.kind === 'tool' || p.kind === 'diff') && p.status === 'running') return ended === 'timeout' ? { ...p, status: 'error', note: TIMED_OUT } : { ...p, status: 'stopped' };
+    if ((p.kind === 'tool' || p.kind === 'diff') && p.status === 'running') return ended === 'timeout' ? { ...p, status: 'error', note: timedOutNote() } : { ...p, status: 'stopped' };
     if (p.kind === 'approval' && p.state === 'pending') return { ...p, state: 'stopped' }; // 답 없이 멈춘 승인(거절한 것이 아님)
     if (p.kind === 'question' && p.state === 'asking') return { ...p, state: 'stopped' }; // 답을 받기 전에 끝난 질문
     return p;

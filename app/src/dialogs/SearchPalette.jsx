@@ -14,7 +14,8 @@ import { UserSearch } from './RoomDialogs.jsx';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { t as tNow } from '../../core/i18n/index.mjs';
+import { t as tNow, koT } from '../../core/i18n/index.mjs';
+import { messageText } from '../../core/l10n.mjs';
 import { topBarCols, paletteBox } from '../lib/topBar.js';
 import { askState, askExamples } from '../lib/askAvailable.js';
 
@@ -47,6 +48,18 @@ function around(body, q) {
   const end = match?.end ?? i + q.length;
   const start = Math.max(0, i - 24);
   return (start > 0 ? '…' : '') + flat.slice(start, Math.max(start + 110, end));
+}
+
+/**
+ * 찾은 글의 조각: 번역 칸·게임 줄이 있는 글(색인의 l10n·game, electron/searchIndex.mjs)은 보는 사람 언어로 그린 글에서도 찾는 말이 보이면
+ * 그 글로, 아니면 지금처럼 색인의 한국어 조각으로(찾은 자리를 잃지 않게). 그린 글이 한국어로 그린 글과 같으면 언제나 한국어 조각이에요.
+ */
+export function hitSnippet(m, q, t) {
+  if (!m.l10n && !m.game) return around(m.body, q);
+  const source = { kind: 'chat', body: '', l10n: m.l10n, meta: m.game ? { game: m.game } : {} };
+  const shown = messageText(source, t);
+  if (!shown || shown === messageText(source, koT)) return around(m.body, q);
+  return String(q || '').trim().length < 2 || findQueryMatch(plainPreview(shown).replace(/\s+/g, ' '), q) ? around(shown, q) : around(m.body, q);
 }
 
 // ⌘K: 방 이름과 메시지를 한 번에 찾습니다.
@@ -274,7 +287,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
                 <span className="palette-face" aria-hidden="true">{m.authorIsAi ? <Avatar ai size="sm" /> : <Avatar id={m.authorId} name={m.authorName} size="sm" />}</span>
                 <span className="palette-main">
                   <span className="palette-meta-line"><b>{authorLabelOf(m, null, t)}</b>{!threadScope && !inRoom && <><span className="palette-room"><RoomTile id={m.roomId} title={m.roomTitle} size={12} />{m.roomTitle}</span>{tagOf(rooms.find((r) => r.id === m.roomId)) && <span className="space-tag">{tagOf(rooms.find((r) => r.id === m.roomId))}</span>}</>}{threadScope ? <span className="palette-reply">{m.threadId ? t('nav.search.reply') : t('nav.search.original')}</span> : m.threadId ? <span className="palette-reply">{t('nav.search.thread')}</span> : null}<time>{shortWhen(m.createdAt)}</time></span>
-                  <span className="palette-snippet">{highlight(around(m.body, text), text)}</span>
+                  <span className="palette-snippet">{highlight(hitSnippet(m, text, t), text)}</span>
                 </span>
               </button>
             );

@@ -3,6 +3,7 @@ import { roomNo, idNo } from './ipcGuard.mjs';
 import { goneRoom, unnamed } from '../core/roomTerms.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { svcNameField } from '../core/botName.mjs';
+import { previewFields } from '../core/l10n.mjs';
 
 export class Bookmarks {
   // roomOf: 방 번호 → 메인이 기억하는 방 상태(종류 dm 이 있음, 모르면 null). 대체 이름의 "채널"/"다이렉트 메시지"(core/roomTerms.mjs)
@@ -89,7 +90,7 @@ export class Bookmarks {
       try {
         const { message } = await this.request('GET', `/api/rooms/${ref.roomId}/messages/${ref.messageId}`);
         if (!message || message.deleted || message.locked) return { ...ref, roomTitle: room.title, unavailable: true };
-        return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, body: message.body || message.meta?.title || '첨부 메시지', authorName: message.authorName, ...svcNameField(message), createdAt: message.createdAt }; // svcName: 서비스 봇 글이면 봇 이름
+        return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, body: message.body || message.meta?.title || '첨부 메시지', authorName: message.authorName, ...svcNameField(message), createdAt: message.createdAt, kind: message.kind, ...previewFields(message) }; // svcName: 서비스 봇 글이면 봇 이름, kind·previewFields: 화면이 보는 사람 언어로 다시 그릴 재료(core/l10n.mjs)
       } catch (error) {
         if (error.code === 'offline') return this.cached(ref);
         return { ...ref, roomTitle: room.title, unavailable: true };

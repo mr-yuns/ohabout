@@ -235,6 +235,7 @@ export default {
   not_mobile: "Notifications can only be registered from the phone app.",
   bad_platform: "The notification type isn't valid.",
   bad_push_token: "The notification token isn't valid.",
+  bad_push_lang: "The notification language isn't valid.",
   unknown_setting: "Unknown setting.",
   bad_ai: "Please select a platform.",
   bad_bot_alias_3: "Please check the nickname.",

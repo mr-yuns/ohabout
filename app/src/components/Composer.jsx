@@ -34,6 +34,7 @@ import { quoteRequestStep, quotesWhileAsking } from '../lib/quoteFlow.js';
 import { useTimers } from '../lib/timers.js';
 import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '../../core/botName.mjs';
+import { messageText, previewFields } from '../../core/l10n.mjs';
 import { mentionRole } from './MentionList.jsx';
 import { svcMentionCandidates, svcMentionRole, svcMentionsOf } from '../lib/serviceBots.js';
 
@@ -288,7 +289,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       if (!message || message.id !== id || message.deleted || message.locked || message.roomId !== roomId) {
         setReply({id, error: t('composer.replyGone')});
       } else {
-        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId), tNow), body:activityPlainText(String(message.body || '')).replace(/\s+/g, ' ').slice(0,120)});
+        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId), tNow), body:activityPlainText(String(message.body || '')).replace(/\s+/g, ' ').slice(0,120), kind: message.kind, ...previewFields(message)});
       }
     }, () => { if (current) setReply({id, error: t('composer.replyCheckFailed')}); });
     return () => { current = false; };
@@ -926,7 +927,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         </details>}
         {reply && !asking && (
           <div className="composer-reply" role="status">
-            <Icon.Reply size={14} /><span>{reply.loading ? t('composer.replyChecking') : reply.error ? reply.error : <>{tSlots(t, 'composer.replyTo', { name: <b>{reply.authorName || t('composer.member')}</b> })} · {reply.body}</>}</span>
+            <Icon.Reply size={14} /><span>{reply.loading ? t('composer.replyChecking') : reply.error ? reply.error : <>{tSlots(t, 'composer.replyTo', { name: <b>{reply.authorName || t('composer.member')}</b> })} · {messageText(reply, t, 120)}</>}</span>
             {reply.error && <button type="button" className="link-btn" onClick={() => setReply({id:reply.id, loading:true})}>{t('common.retry')}</button>}
             <button type="button" className="icon-btn" aria-label={t('composer.cancelReply')} title={t('composer.cancelReplyTip')} onClick={() => { setReply(null); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
           </div>

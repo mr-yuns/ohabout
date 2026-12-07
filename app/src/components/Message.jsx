@@ -37,6 +37,7 @@ import MentionList from './MentionList.jsx';
 import { mentionsMe } from '../lib/mentions.js';
 import { toWire } from '../lib/listInput.js';
 import { systemRef } from '../../core/systemText.mjs';
+import { messageText } from '../../core/l10n.mjs';
 import { flowDoneNote } from '../lib/flow.js';
 import { cachedLoad } from '../lib/previewCache.js';
 import Sources from './Sources.jsx';
@@ -229,7 +230,7 @@ function Quote({ target, label, onJump, reply, by, compact = false, members = nu
   return (
     <button className="quote" onClick={() => onJump(target.id)}>
       <span className="quote-who">{label || (reply ? t('chat.msg.replyTo', { name: authorLabel(target, members) }) : authorLabel(target, members))}<SourceEdited source={target} reply={by} /></span>
-      <span className="quote-text">{target.deleted ? t('chat.msg.deleted') : lockedText(target) || snippet(target.body)}</span>
+      <span className="quote-text">{target.deleted ? t('chat.msg.deleted') : lockedText(target) || snippet(messageText(target, t))}</span>
     </button>
   );
 }
@@ -289,7 +290,7 @@ function ReplySource({ id, roomId, ctx, reply = false, by }) {
     return (
       <BusyButton className="quote" onClick={open}>
         <span className="quote-who">{t('chat.msg.replyTo', { name: authorLabel(source, ctx.members) })}<SourceEdited source={source} reply={by} /></span>
-        <span className="quote-text">{lockedText(source) || snippet(source.body)}</span>
+        <span className="quote-text">{lockedText(source) || snippet(messageText(source, t))}</span>
       </BusyButton>
     );
   }
@@ -833,6 +834,10 @@ function Body({ m, names, me, onMention, includeAll, aside, top }) {
   const box = useRef(null);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
+  // AI 글 끝에 붙은 '투표·사다리 제안을 읽지 못해 뺐어요' 안내는 본문에서 떼어 작은 상태 줄로 그립니다(AI가 한 말처럼 읽히지 않게).
+  const unreadable = m.authorIsAi && typeof m.body === 'string' && m.body.trimEnd().endsWith(ACTIVITY_UNREADABLE_NOTE);
+  // 본문은 보는 사람 언어로(번역 칸, core/l10n.mjs). 저장된 body 는 한국어 그대로예요.
+  const text = unreadable ? m.body.trimEnd().slice(0, -ACTIVITY_UNREADABLE_NOTE.length).trimEnd() : messageText(m, t);
   useLayoutEffect(() => {
     const content = box.current?.querySelector(':scope > .msg-body');
     if (!content) return undefined;
@@ -841,10 +846,7 @@ function Body({ m, names, me, onMention, includeAll, aside, top }) {
     const observer = new ResizeObserver(measure);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [m.body]);
-  // AI 글 끝에 붙은 '투표·사다리 제안을 읽지 못해 뺐어요' 안내는 본문에서 떼어 작은 상태 줄로 그립니다(AI가 한 말처럼 읽히지 않게).
-  const unreadable = m.authorIsAi && typeof m.body === 'string' && m.body.trimEnd().endsWith(ACTIVITY_UNREADABLE_NOTE);
-  const text = unreadable ? m.body.trimEnd().slice(0, -ACTIVITY_UNREADABLE_NOTE.length).trimEnd() : m.body;
+  }, [text]);
   const clip = (
     <div ref={box} className={`msg-clip${long && !open ? ' clipped' : ''}`}>
       {top}
@@ -1139,7 +1141,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const bookmarked = !!ctx.bookmarkRefs?.some((ref) => ref.roomId === bookmarkRoomId && ref.messageId === m.id && (ref.threadId || null) === bookmarkThreadId);
   const reminder = reminderOf(ctx.reminderRefs, bookmarkRoomId, m);
 
-  const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : m.body);
+  const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : messageText(m, t)); // 보이는 글 그대로(번역 칸·게임 줄은 보는 사람 언어)
   // 동작 단추의 읽히는 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 글쓴이·시각을 붙입니다(보이는 말풍선은 짧은 이름 그대로).
   const who = t('chat.msg.msgOf', { author: svcBot ? t('chat.msg.svcBotName', { name: svcBot.name }) : authorLabel(m, members), time: clock(m.createdAt) });
   const aiTargets = m.meta?.aiMentions?.length ? members.filter(member => m.meta.aiMentions.includes(member.userId)) : [];
@@ -1166,7 +1168,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     if (id === 'bookmark') return quiet(ctx.onBookmark?.(m, !bookmarked));
     if (id === 'remind') return quiet(ctx.onRemind?.(m, reminder)); // 걸려 있으면 지우고, 없으면 시각 고르기 창
     if (id === 'edit') return void startEdit(m);
-    if (id === 'report') return setReport(messageReport(m, bookmarkRoomId));
+    if (id === 'report') return setReport(messageReport(m, bookmarkRoomId, t));
     if (id === 'delete') {
       const home = root.current?.closest('.main, .thread-panel');
       deleteFrom.current = home ? { home, at: Date.now() } : null;
@@ -1352,7 +1354,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {ladder && <LadderCard m={m} ladder={ladder} aside={right ? sideTime : null} />}
               {game && <GameCard m={m} meta={game} ctx={ctx} aside={right ? sideTime : null} />}
               {svcCard && <SvcRunCard m={m} run={ctx.svc?.runs?.get(svcMeta.run) || null} ctx={ctx} names={displayedNames} me={user.name} />}
-              {bodyShown && !poll && !ladder && !game && !svcCard && (!activityShown || activityShown.text) && <Body m={activityShown ? { ...m, body: activityShown.text } : flowDone ? { ...m, body: flowDone.summary } : m} names={displayedNames} me={user.name} onMention={mentionProfile} includeAll={!ctx.dm} aside={right && !editing ? sideTime : null} top={quoteInBubble ? replyQuote : null} />}
+              {bodyShown && !poll && !ladder && !game && !svcCard && (!activityShown || activityShown.text) && <Body m={activityShown ? { ...m, body: activityShown.text, l10n: null } : flowDone ? { ...m, body: flowDone.summary, l10n: null } : m} names={displayedNames} me={user.name} onMention={mentionProfile} includeAll={!ctx.dm} aside={right && !editing ? sideTime : null} top={quoteInBubble ? replyQuote : null} />}
               {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} roomId={ctx.roomId || m.roomId} inThread={!!m.threadId} members={ctx.members} meId={ctx.user?.id} referee={m.authorIsAi ? m.authorId : ctx.user?.id} post={ctx.canPost && !ctx.dm && (m.authorIsAi || mine) ? (payload) => window.room.api('POST', `/api/rooms/${ctx.roomId || m.roomId}/messages`, payload) : null} />}
               {(m.meta?.aiMentions?.length > 0 || m.meta?.botHeld || m.meta?.botCallsSkipped?.length > 0) && <MentionProgress message={m} members={members} meId={ctx.user?.id} canAct={!!ctx.canPost} roomId={ctx.roomId || m.roomId} />}
               {/* 넘기기 카드(3b): 단추는 봇 주인에게만(글을 쓸 수 있는 방에서), 다른 구성원은 상태만 */}

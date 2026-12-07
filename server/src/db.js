@@ -563,6 +563,8 @@ export function openDb(path) {
   // 기존 폰은 OS가 표시하는 일반 푸시를 유지합니다. 새 네이티브 복호화 기기만 1.
   const pushColumns = db.prepare('PRAGMA table_info(push_devices)').all().map((column) => column.name);
   if (!pushColumns.includes('preview_version')) db.exec('ALTER TABLE push_devices ADD COLUMN preview_version INTEGER NOT NULL DEFAULT 0');
+  // 알림 문구의 언어(언어 팩 코드). 비어 있으면(옛 폰) 한국어.
+  if (!pushColumns.includes('lang')) db.exec('ALTER TABLE push_devices ADD COLUMN lang TEXT');
   const cols = db.prepare('PRAGMA table_info(login_failures)').all().map((c) => c.name);
   if (!cols.includes('ip')) db.exec("ALTER TABLE login_failures ADD COLUMN ip TEXT NOT NULL DEFAULT ''");
   const fileCols = db.prepare('PRAGMA table_info(files)').all().map((c) => c.name);

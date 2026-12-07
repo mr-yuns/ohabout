@@ -3,6 +3,7 @@ import { isGone, lockedText } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { t as tNow } from '../../core/i18n/index.mjs';
+import { renderL10n } from '../../core/l10n.mjs';
 
 /** 공지로 보일 글 목록: 이 Mac 에 없는 글은 건너뛰고, 가장 최근에 고정한 글이 맨 앞. */
 export function noticeList(pins) {
@@ -34,7 +35,9 @@ export function noticeLine(p) {
   if (!p) return '';
   const locked = lockedText(p);
   if (locked) return locked;
-  const first = String(p.body || p.title || '').split('\n').find((l) => plainPreview(l).trim());
+  // 번역 칸이 있는 글은 보는 사람 언어로(core/l10n.mjs). 글이 바뀌지 않으면 지금처럼 한 줄 미리보기(body)에서 찾아요.
+  const shown = renderL10n({ text: p.full, l10n: p.l10n }, tNow);
+  const first = String((shown !== (p.full ?? '') ? shown : p.body) || p.title || '').split('\n').find((l) => plainPreview(l).trim());
   return plainPreview(first || '').trim();
 }
 

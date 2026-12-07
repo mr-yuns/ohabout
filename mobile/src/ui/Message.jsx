@@ -21,6 +21,7 @@ import { sourceEdited } from '@app/lib/msgEdit.js';
 import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
 import { hideBlockedAuthor } from '@core/content.mjs';
 import { systemLine } from '@core/systemText.mjs';
+import { messageText } from '@core/l10n.mjs';
 import { parseActivityDraft } from '@app/lib/activityDraft.js';
 import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
 import { GameCard } from './Game.jsx';
@@ -291,6 +292,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const kind = KIND[m.kind];
   const files = m.meta?.files || [];
   const fileOnly = files.length && (m.body === files[0].name || /^파일 \d+개$/.test(m.body)); // hangul-ok: phase 3.3 (legacy file-only body parser)
+  const shown = messageText(m, t); // 본문은 보는 사람 언어로(번역 칸, core/l10n.mjs). 저장된 body 는 한국어 그대로
   const target = m.kind === 'question' && (m.targetName || (m.meta?.targets || []).map((t) => t.name).join(', '));
   const person = people?.get(m.authorId);
   const card = !!kind;
@@ -403,7 +405,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
       const when = pending ? <PendingMark failed={pending === 'failed'} /> : stamp ? <time className="msg-time">{clock(m.createdAt)}</time> : null;
       const quotes = !m.deleted && !m.locked && m.meta?.quotes?.length ? <Quotes quotes={m.meta.quotes} people={people} /> : null;
       const basis = !m.deleted && !m.locked && m.meta?.questionBasis ? <details className="basis"><summary>{t('chat.msg.thenQuestion')}</summary><p>{m.meta.questionBasis}</p></details> : null;
-      const text = bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? m.body} names={names} me={me.name} /> : null;
+      const text = bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? shown} names={names} me={me.name} /> : null;
       const gone = m.deleted ? <p className="msg-gone">{t('mobile.message.deleted')}</p>
         : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p> : null;
       const inner = gone || replyBox || text || quotes || basis;
@@ -447,7 +449,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
                   {ladder ? <LadderCard ladder={ladder} />
                     : game ? <GameCard m={m} meta={game} room={room} me={me} people={people} letters={letters} toast={toast} canPost={canPost} onThread={!inThread && onThread ? () => onThread(m) : null} />
                     : svcCard ? <SvcRunCard m={m} names={names} me={me} />
-                    : bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? m.body} names={names} me={me.name} /> : null}
+                    : bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? shown} names={names} me={me.name} /> : null}
                   {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
                   {m.meta?.questionBasis ? <div className="basis-box"><b>{t('chat.msg.thenQuestion')}</b> {m.meta.questionBasis}</div> : null}
                   <Quotes quotes={m.meta?.quotes} people={people} />
@@ -493,7 +495,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
                   ) : null}
                   {m.kind === 'ai_draft' && m.meta?.title ? <p className="msg-title">{m.meta.title}</p> : null}
                   {!fileOnly && m.kind !== 'decision_request' && (m.kind !== 'decision' || m.meta?.note) ? (
-                    (!activityPreview || activityPreview.text) && <Markdown text={m.kind === 'decision' ? m.meta.note : activityPreview?.text ?? m.body} names={names} me={me.name} />
+                    (!activityPreview || activityPreview.text) && <Markdown text={m.kind === 'decision' ? m.meta.note : activityPreview?.text ?? shown} names={names} me={me.name} />
                   ) : null}
                   {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
                   {m.meta?.questionBasis ? <div className="basis-box"><b>{t('chat.msg.thenQuestion')}</b> {m.meta.questionBasis}</div> : null}

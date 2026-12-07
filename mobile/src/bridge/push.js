@@ -6,6 +6,8 @@
 // - 앱이 앞에 있을 때 알림이 오면 onReceive 를 부름(아이콘 배지를 서버의 수로 다시 맞춤).
 // 알림을 보낼 열쇠가 아직 없으면(iOS 의 APNs 서명·Android 의 google-services.json 이 없음) 등록만 실패하고 앱은 그대로 돕니다.
 
+import { getLocale, onLocaleChange } from '@core/i18n/index.mjs';
+
 const id = (v) => {
   if (typeof v !== 'number' && (typeof v !== 'string' || !/^\d+$/.test(v))) return null;
   const n = Number(v);
@@ -50,11 +52,13 @@ export class PushFlow {
     this.token = '';
     this.registered = false; // 이번 로그인 세션에 서버 등록이 됐는지
     this.sentPreview = 0; // 마지막으로 올린 등록의 미리보기 판(previewChanged 가 바뀐 것만 다시 올림)
+    this.sentLang = ''; // 마지막으로 올린 등록의 언어(앱 언어가 바뀌면 다시 올려 서버가 알림 문구를 새 언어로 보내게 함)
     this.uploads = new Set();
     this.listening = false;
     this.state = this.enabled ? 'waiting' : 'off';
     this.permission = this.enabled ? '' : 'unsupported'; // prompt(아직 묻지 않음) · granted · denied · unsupported(이 기기·빌드는 알림을 쓰지 않음) · ''(아직 모름)
     this.watchers = new Set();
+    this.offLocale = null;
   }
 
   #set(state, detail = '') {
@@ -91,9 +95,11 @@ export class PushFlow {
     if (!this.api || !this.token) return;
     const api = this.api;
     const previewVersion = this.preview?.version === 1 ? 1 : 0;
+    const lang = getLocale();
     const pending = api('POST', '/api/me/push', {
       platform: this.platform,
       token: this.token,
+      lang,
       ...(previewVersion ? { previewVersion } : {}),
     });
     this.uploads.add(pending);
@@ -101,7 +107,10 @@ export class PushFlow {
     if (this.api !== api) return; // 그사이 로그아웃함
     this.registered = true;
     this.sentPreview = previewVersion;
+    this.sentLang = lang;
     this.#set('registered');
+    // 올리는 동안 앱 언어가 또 바뀌었으면 마지막 언어로 한 번 더 올려요(서버에는 늘 지금 언어가 남게).
+    if (getLocale() !== lang) await this.#upload().catch(() => {});
   }
 
   /**
@@ -115,6 +124,14 @@ export class PushFlow {
     await this.#upload().catch((e) => { if (api === this.api) this.#set('failed', e?.message || ''); });
   }
 
+  // 앱 언어가 바뀌면 등록을 다시 올려요(서버가 이 기기의 알림 문구 언어를 바꿈).
+  // 첫 등록이 아직 올라가는 중이면(registered 전) 그 업로드가 끝난 뒤 #upload 가 바뀐 언어를 한 번 더 올려요.
+  // 서버가 거절해도(옛 서버 등) 이미 등록된 기기와 상태는 그대로 두고 예전 언어로 계속 받아요.
+  async #languageChanged() {
+    if (!this.registered || !this.api || !this.token || getLocale() === this.sentLang) return;
+    await this.#upload().catch(() => {});
+  }
+
   /**
    * 로그인한 뒤: 권한을 묻고 기기 토큰을 받아 등록합니다.
    * @param {(method: string, path: string, body?: object) => Promise<object>} api 방 서버 요청(로그인 토큰을 실어 보냄)
@@ -122,6 +139,7 @@ export class PushFlow {
   async start(api) {
     this.api = api;
     this.registered = false;
+    if (this.enabled && !this.offLocale) this.offLocale = onLocaleChange(() => { this.#languageChanged(); });
     if (!this.enabled) { this.permission = 'unsupported'; return this.#set('off'); }
     await this.listen();
     if (api !== this.api) return;
@@ -159,6 +177,8 @@ export class PushFlow {
     const was = this.registered || pending.length > 0;
     this.api = null;
     this.registered = false;
+    this.offLocale?.();
+    this.offLocale = null;
     if (api && was) {
       await Promise.allSettled(pending);
       try { await api('DELETE', '/api/me/push'); } catch { /* 세션이 끝나면 서버가 함께 지웁니다. */ }
