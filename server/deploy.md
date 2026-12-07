@@ -296,6 +296,8 @@ GITHUB_TOKEN=<fine-grained 토큰>
    ```
 
     `server/downloads/` 에 `ohabout-<버전>-arm64.zip`, `version.json`, `version.json.sig` 가 생겨요. 서명 키는 `ROOM_RELEASE_KEY` 또는 `~/.config/ohabout/release-key.pem` 에 있어야 해요.
+    `npm run release` 는 앱 안의 실행 파일을 안쪽부터 하나씩 Developer ID 인증서로 서명하고(hardened runtime, `app/build/entitlements.mac.plist`), Apple 공증을 받아 앱에 붙인 뒤 macOS 검사(`spctl`)를 통과해야만 ZIP 을 만들어요(`app/scripts/code-sign.mjs`, `app/scripts/notarize.mjs`). 공증하지 않은 앱은 웹에서 받으면 macOS 가 "악성 코드가 없음을 확인할 수 없습니다"라며 열지 않아요.
+    공증에는 App Store Connect API 키(개발자 이상 역할)가 필요해요: `OHABOUT_NOTARY_KEY_PATH`(.p8)·`OHABOUT_NOTARY_KEY_ID`·`OHABOUT_NOTARY_ISSUER` 환경 변수, 또는 자격 파일 `~/.config/ohabout/appstore/asc.env`(`ASC_KEY_PATH`·`ASC_KEY_ID`·`ASC_ISSUER_ID`, 위치는 `OHABOUT_NOTARY_ENV` 로 바꿈). 첫 공증은 Apple 쪽에서 30분 넘게 걸릴 수 있어요. 시간이 다 되면 제출 번호를 알려 주고 멈추니, `xcrun notarytool wait <번호>` 로 결과를 받은 뒤 다시 실행해요.
 2. `server/deploy.sh app` 으로 서버의 `downloads/` 에 올려요. 서버를 다시 띄울 필요는 없어요. 올리기 전에 서명과 ZIP 의 이름·길이·SHA-256 을 확인하고, 다르면 서버에 접속하지 않고 멈춰요. 올린 뒤 서버가 새 버전을 알리는지 확인해요.
 3. 팀원에게 서버 주소를 알려 줘요. 브라우저로 열면 이 서버용 설치 안내(`/install`)가 나오고, 터미널에서는 `curl -fsSL <서버 주소>/install.sh | bash` 한 줄이에요.
 4. 켜져 있는 앱은 다시 연결될 때(또는 3시간마다) 새 버전을 알아채고 "업데이트"를 보여 줘요. 설치된 앱은 같은 서명과 체크섬을 다시 확인한 뒤 업데이트해요.
