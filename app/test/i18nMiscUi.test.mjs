@@ -55,7 +55,7 @@ fs.writeFileSync(entry, [
   exp('default as AlertsBell', 'components/AlertsBell.jsx'),
   exp('default as SvcDesk', 'components/SvcDesk.jsx'),
   exp('svcDesk, initialSvcDesk', 'lib/svcDesk.js'),
-  exp('BlockedUsers', 'components/UserBlocks.jsx'),
+  exp('BlockedUsers, BlockedList', 'components/UserBlocks.jsx'),
   exp('default as ActivityPreview', 'components/ActivityPreview.jsx'),
   exp('outItem, matchPending', 'lib/outbox.js'),
   exp('ticketFacts, ticketPrompt, ticketDraft', 'lib/ticket.js'),
@@ -280,6 +280,15 @@ test('진행 단계 편집기·알림 목록·종·서비스 봇 책상(자료 �
   assert.match(en, /3 new replies/);
   noHangul(en, 'alerts list en');
   noHangul(draw('en', m.AlertsList, { threads: { items: [], error: '', retry() {}, hide() {} } }), 'alerts empty en');
+  // 에이전트 줄(새 답변)이 있는 목록
+  const withAgents = { threads: { items: [], error: '', retry() {}, hide() {} }, agents: [{ key: 'claude:1', ai: 'claude', platform: 'claude', title: 'Fix login', name: 'Fix login', at: Date.parse('2026-01-01T00:00:00Z') }], onBookmarks() {}, bookmarkCount: 0, onThread() {}, svcRoomTitle: () => 'general' };
+  const koAgents = draw('ko', m.AlertsList, withAgents);
+  assert.ok(koAgents.includes('에이전트'), 'ko agents label');
+  assert.ok(koAgents.includes('새 답변을 남겼어요'), 'ko agent row');
+  const enAgents = draw('en', m.AlertsList, withAgents);
+  assert.ok(enAgents.includes('Agents'), 'en agents label');
+  assert.ok(enAgents.includes('left a new answer'), 'en agent row');
+  noHangul(enAgents, 'alerts agents en');
   assert.match(draw('ko', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), /알림 · 처리할 알림 2/);
   noHangul(draw('en', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), 'alerts bell en');
   const desk = { desk: m.svcDesk(m.initialSvcDesk(), { type: 'open', room: 5 }), act() {}, appRef: { current: null }, botOf: (id) => ({ id, name: 'Deploy bot' }), renderBot: () => React.createElement('i'), emptyBody: React.createElement('i') };
@@ -291,9 +300,18 @@ test('진행 단계 편집기·알림 목록·종·서비스 봇 책상(자료 �
 
 test('차단 목록(자료 있음)·활동 제안 미리보기·담당자 고르기', async () => {
   const api = async () => ({ items: [{ userId: 2, name: 'Bob', createdAt: '2026-01-01T00:00:00Z' }] });
-  // 정적 그리기는 비동기 자료를 기다리지 못하므로 빈 상태까지만 본다(처음 그릴 때의 글).
+  // 정적 그리기는 비동기 자료를 기다리지 못하므로, 자료를 받은 뒤의 모습은 받아 그리는 부분(BlockedList)에 자료를 채워 그린다.
+  const loaded = { api, items: [{ userId: 2, name: 'Bob', createdAt: '2026-01-01T00:00:00Z' }], setItems() {}, error: '', reload() {}, refresh: async () => {} };
+  const koRow = draw('ko', m.BlockedList, loaded);
+  assert.ok(koRow.includes('메시지와 알림을 숨기고 있어요'), 'ko data row');
+  assert.ok(koRow.includes('Bob'));
+  const enRow = draw('en', m.BlockedList, loaded);
+  assert.ok(enRow.includes('Their messages and notifications are hidden'), 'en data row');
+  assert.ok(enRow.includes('Bob'));
+  noHangul(enRow, 'blocked list en');
+  // 처음 읽기(자료 없음)
   noHangul(draw('en', m.BlockedUsers, { api }), 'blocked users en');
-  assert.match(draw('ko', m.BlockedUsers, { api }), /차단한 사용자/);
+  assert.ok(draw('ko', m.BlockedUsers, { api }).includes('차단한 사용자'));
   const poll = { kind: 'poll', draft: { question: 'Lunch?', options: ['A', 'B'] }, incomplete: false };
   const props = { proposal: poll, post: async () => {}, sourceId: 1, roomId: 1 };
   const ko = draw('ko', m.ActivityPreview, props);
@@ -308,12 +326,15 @@ test('차단 목록(자료 있음)·활동 제안 미리보기·담당자 고르
   const others = [{ userId: 1, name: 'Ann', role: 'QA' }, { userId: 2, name: 'Bob', disabled: true }];
   const doc = globalThis.document;
   globalThis.document = { documentElement: { dataset: {} }, activeElement: null, addEventListener() {}, removeEventListener() {} };
-  const menu = { anchor: { getBoundingClientRect: () => ({ top: 0, left: 0, right: 10, bottom: 10, width: 10, height: 10 }) }, others, targets: [1], onPick() {}, onClose() {} };
+  try {
+    const menu = { anchor: { getBoundingClientRect: () => ({ top: 0, left: 0, right: 10, bottom: 10, width: 10, height: 10 }) }, others, targets: [1], onPick() {}, onClose() {} };
     const enMenu = draw('en', m.TargetMenu, menu);
     assert.match(enMenu, /Choose an owner/);
     noHangul(enMenu, 'target menu en');
-    assert.match(draw('ko', m.TargetMenu, menu), /담당자를 선택해 주세요/);
-  globalThis.document = doc;
+    assert.ok(draw('ko', m.TargetMenu, menu).includes('담당자를 선택해 주세요'));
+  } finally {
+    globalThis.document = doc;
+  }
 });
 
 test('보내는 중 줄·티켓·알림 글: 서버 비교는 한국어, AI 로 가는 글은 한국어, 사람이 가져가는 글은 보는 언어', () => {
