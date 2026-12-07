@@ -21,7 +21,8 @@ import './dialogsFrame.css'; // 창·알림 줄·띠 겉모양
 import './settingsPage.css'; // 설정 화면 틀(바탕 위 왼쪽 메뉴 + 둥근 본문 카드)
 import './accountDelete.css'; // 설정 › 계정의 계정 삭제 카드(설정 화면 전용)
 import { installTitleDoubleClick } from './lib/titleDrag.js';
-import { I18nProvider } from './lib/i18n.jsx';
+import { I18nProvider, applyHtmlLang, pickLocale } from './lib/i18n.jsx';
+import { setLocale as setCoreLocale } from '../core/i18n/index.mjs';
 import { THEME_ACCENTS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
 
@@ -67,7 +68,19 @@ installTitleDoubleClick();
 // 언어: 메인 프로세스가 정한 실제 언어(auto 는 메인이 풀어 줌)를 첫 그리기 전에 받아 다른 언어가 번쩍이지 않게 하고, 바뀌면 열린 화면이 바로 따라가요.
 function Root({ initial }) {
   const [locale, setLocale] = useState(initial);
-  useEffect(() => window.room.onLocale((next) => setLocale(next === 'en' ? 'en' : 'ko')), []);
+  useEffect(() => {
+    // 번역기를 직접 쓰는 곳(core 의 t)이 아래 화면보다 먼저 같은 언어가 되도록 받는 자리에서 맞춥니다.
+    const apply = (next) => { const l = pickLocale(next); setCoreLocale(l); setLocale(l); };
+    const off = window.room.onLocale(apply);
+    // 처음 받은 뒤 구독하기 전에 바뀐 값을 놓치지 않게 한 번 더 맞춥니다.
+    window.room.getLocale().then(apply, () => {});
+    return off;
+  }, []);
   return <I18nProvider locale={locale}><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></I18nProvider>;
 }
-window.room.getLocale().catch(() => 'ko').then((initial) => createRoot(document.getElementById('root')).render(<Root initial={initial === 'en' ? 'en' : 'ko'} />));
+window.room.getLocale().catch(() => 'ko').then((initial) => {
+  const locale = pickLocale(initial);
+  setCoreLocale(locale);
+  applyHtmlLang(locale); // 첫 그리기 전에 <html lang> 도 맞춤(index.html 은 인라인 스크립트를 두지 않아요: CSP)
+  createRoot(document.getElementById('root')).render(<Root initial={locale} />);
+});

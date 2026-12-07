@@ -1632,7 +1632,7 @@ async function expireSession(reason = 'expired') {
   primaryNavigation.clear();
   closeRoomWindows();
   denyAllApprovals();
-  orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
+  orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기·언어로(로그아웃하면 시스템·기기 언어)
   stopPersonalCodex();
   forgetKeys();
   forgetLocal();
@@ -1949,7 +1949,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
   aiFiles.setScope(base, user.id);
   soloFiles.setScope(base, user.id);
   soloStore.setScope(base, user.id);
-  orchestrator.setUser(user); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
+  orchestrator.setUser(user); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기·언어로(로그아웃하면 시스템·기기 언어)
   scheduleReminders(); // 이 계정의 다시 알림을 다시 겁니다(앱을 꺼 둔 사이 지난 것은 곧바로 알림).
   // 이 계정의 예약 메시지를 엽니다. 앱을 꺼 둔 사이 지난 것은 연결되면 곧바로 보내고 늦게 보냈다고 알립니다.
   if (!(await scheduled.open(base, user.id))) appLog.warn('scheduled', '예약 메시지를 열지 못했어요');
@@ -2491,7 +2491,7 @@ async function endSession({ park = false } = {}) {
   bookmarks.invalidate();
   primaryNavigation.clear();
   closeRoomWindows();
-  orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
+  orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기·언어로(로그아웃하면 시스템·기기 언어)
   stopPersonalCodex(); // 도는 AI 작업부터 멈춥니다.
   denyAllApprovals();
   remoteAi.reset();

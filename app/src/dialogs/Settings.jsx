@@ -8,6 +8,7 @@ import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../c
 import { botOthersOf } from '../../core/settings.mjs';
 import { cleanLanguage } from '../../core/i18n/locale.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { createI18n } from '../../core/i18n/index.mjs';
 import { openProfile } from '../lib/profileCard.js';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
@@ -442,6 +443,9 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
 }
 
 // 에이전트 묶음: 설치된 것을 위로, 아직 없는 것은 아래로 모아 접어 둡니다(Orca 의 에이전트 목록처럼 이름순이 아니라 쓸 수 있는 것 먼저).
+// 설정 검색에서 언어 줄을 어느 언어로 쳐도 찾게 두 언어의 이름을 함께 둡니다.
+const LANGUAGE_KEYS = `${createI18n('ko').t('settings.language.title')} ${createI18n('en').t('settings.language.title')}`;
+
 function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, tools, tick, onReload, onSetDefault, collapsed = false, search = false }) {
   const [open0, setOpen] = useState(!collapsed);
   const open = open0 || search;
@@ -1719,7 +1723,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'account', group: '개인', label: '계정', icon: <Icon.Person size={16} />, keys: '이름 직함 이메일 상태 메시지 프로필 사진 색 비밀번호 저장된 계정 계정 바꾸기 로그인한 기기 로그아웃 새 기기 로그인' },
     ...(connOn ? [{ id: 'connections', group: '개인', label: '연결', icon: <Icon.Link size={16} />, keys: '외부 연결 GitHub GitLab Jira Slack 서버 공개 주소 외부 계정 잇기 끊기' }] : []),
     { id: 'notify', group: '개인', label: '알림', icon: <Icon.Bell size={16} />, keys: '방해 금지 알림 받는 시간 키워드 시험 알림 채널별 알림 예외 알림 끈 채널 Dock 숫자 흔들기' },
-    { id: 'appearance', group: '개인', label: '화면', icon: <Icon.Panel size={16} />, keys: '밝기 강조색 링크 미리보기 메시지 간격 글자 크기 미리보기' },
+    { id: 'appearance', group: '개인', label: '화면', icon: <Icon.Panel size={16} />, keys: `밝기 강조색 링크 미리보기 메시지 간격 글자 크기 미리보기 ${LANGUAGE_KEYS}` },
     { id: 'bot', group: '봇과 에이전트', label: '봇', icon: <Icon.Bot size={16} />, keys: '봇 이름 별칭 다른 사람이 내 봇 부르기 호출 사용 기록 게임 심판' },
     { id: 'rules', group: '봇과 에이전트', label: '작업 공간', icon: <Icon.Sparkle size={16} />, keys: '공유 전 확인 자동 조사 작업 흐름 자동 참여 폰 승인 질문 조사 한도 사용량 경고 에이전트 설정 ACP 남의 글' },
     { id: 'ai', group: '봇과 에이전트', label: '에이전트 연결', icon: <Icon.Plug size={16} />, keys: 'Claude Codex Kiro 기본 플랫폼 모델 승인 방식 작업 폴더 MCP 도구' },
