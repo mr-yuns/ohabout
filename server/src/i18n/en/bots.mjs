@@ -860,7 +860,7 @@ export default {
     repoNote: 'With a code repository, each run makes fixes in a new worktree and goes as far as a PR. The running Mac is this Mac.',
     needPlatform: 'Select the platform the bot will use.',
     rawAfter: 'After creating it, place it in a channel from the Connections tab. In the Triggers tab, select the channel for results and turn on the webhook.',
-    createNote: 'After it is created, the bot asks about connections, triggers and where to place it in chat. At first only I can call it, and it starts with {ask}.',
+    createNote: 'After it is created, the bot asks about connections, triggers and where to place it in chat. Who can call it starts as {me}, and permissions start as {ask}.',
     room: {
       title: (p) => `Service bots in this ${p.dm ? 'direct message' : 'channel'}`,
       desc: (p, h) => `${p.room} · ${h.plural(p.n, { one: '# service bot', other: '# service bots' })}`,
