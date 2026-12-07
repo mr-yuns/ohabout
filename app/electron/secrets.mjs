@@ -141,7 +141,8 @@ export function maskValue(value) {
   if (v.length <= 10) return `${v.slice(0, 2)}…${v.slice(-1)}`;
   return `${v.slice(0, 4)}…${v.slice(-2)}`;
 }
-const hit = (kind, value, name = '') => ({ kind, hint: `${name ? `${name.slice(0, 40)} = ` : ''}${maskValue(value)}` });
+// key: 사전 키(main.secrets.*). kind 는 이 Mac 언어의 이름이고, kindDesc 는 어느 언어로든 다시 그릴 수 있는 재료예요(kindText).
+const hit = (key, value, name = '') => ({ kind: t(key), kindDesc: { key }, hint: `${name ? `${name.slice(0, 40)} = ` : ''}${maskValue(value)}` });
 
 // 형식이 분명한 것만 봅니다(쪼개 넣은 것을 붙인 글에도 이것만 씁니다).
 /** 형식이 분명한 값(토큰 접두어·JWT·개인 키 머리말 등)만 찾아요(이름=값·긴 글자 추측 없이). 띄어 쓴·뒤집은 꼴을 다시 볼 때 씀. → { kind, hint } | null */
@@ -149,12 +150,12 @@ export function findFormat(text) { return scanFormats(String(text || '')); }
 function scanFormats(text) {
   for (const [label, re] of FORMATS) {
     const m = re.exec(text);
-    if (m) return hit(t(`main.secrets.format.${label}`), m[0].replace(/^[^\w-]/, ''));
+    if (m) return hit(`main.secrets.format.${label}`, m[0].replace(/^[^\w-]/, ''));
   }
   const hashed = HASH_LINE.exec(text);
-  if (hashed) return hit(t('main.secrets.passwordHash'), hashed[1]);
+  if (hashed) return hit('main.secrets.passwordHash', hashed[1]);
   for (const m of text.matchAll(URL_CRED)) {
-    if (!isExpression(m[1]) && !/^(password|passwd|pass|pw|secret|user|username)$/i.test(m[1])) return hit(t('main.secrets.passwordConnectionAddress'), m[1]);
+    if (!isExpression(m[1]) && !/^(password|passwd|pass|pw|secret|user|username)$/i.test(m[1])) return hit('main.secrets.passwordConnectionAddress', m[1]);
   }
   return null;
 }
@@ -167,7 +168,7 @@ function scan(text) {
     const { name, value } = m.groups;
     if (NOT_VALUE_NAME.test(name)) continue;
     const v = literalValue(value, { quoted: true });
-    if (v) return hit(t('main.secrets.secretValueAssignment'), v, name);
+    if (v) return hit('main.secrets.secretValueAssignment', v, name);
   }
   for (const m of text.matchAll(ASSIGN_BARE)) {
     const { name, value } = m.groups;
@@ -178,22 +179,22 @@ function scan(text) {
     if (!v) continue;
     // 숫자만인 값은 이름이 비밀번호 그 자체일 때만(PASSWORD: 1234). "minLength=8" 같은 설정 숫자는 지나갑니다.
     if (/^\d+$/.test(v) && !/^(pass(word|wd)?|pwd|pw|pin|비밀번호|비번|암호)$/i.test(name)) continue; // hangul-ok: detection pattern for Korean text in scanned input (never shown)
-    return hit(t('main.secrets.secretValueAssignment'), v, name);
+    return hit('main.secrets.secretValueAssignment', v, name);
   }
   // 명령줄 인자로 준 비밀번호: 글자 종류가 섞였거나 숫자뿐인 값만(낱말 하나는 자리표시·설명으로 봅니다)
   for (const re of CLI) {
     for (const m of text.matchAll(re)) {
       const v = m.groups.value.replace(/[)\]}>.,;]+$/, '');
-      if (!isExpression(v) && !isWordLike(v) && (classes(v) >= 2 || /^\d{4,}$/.test(v))) return hit(t('main.secrets.passwordCommandLine'), v);
+      if (!isExpression(v) && !isWordLike(v) && (classes(v) >= 2 || /^\d{4,}$/.test(v))) return hit('main.secrets.passwordCommandLine', v);
     }
   }
   for (const m of text.matchAll(NAME_THEN_LINE)) {
     const v = literalValue(m.groups.value);
-    if (v && !NOT_VALUE_NAME.test(m.groups.name)) return hit(t('main.secrets.secretValueAssignment'), v, m.groups.name);
+    if (v && !NOT_VALUE_NAME.test(m.groups.name)) return hit('main.secrets.secretValueAssignment', v, m.groups.name);
   }
   for (const m of text.matchAll(TABLE_ROW)) {
     const v = literalValue(m.groups.value.trim());
-    if (v && !NOT_VALUE_NAME.test(m.groups.name)) return hit(t('main.secrets.secretValueAssignment'), v, m.groups.name);
+    if (v && !NOT_VALUE_NAME.test(m.groups.name)) return hit('main.secrets.secretValueAssignment', v, m.groups.name);
   }
   for (const m of text.matchAll(KO_SENTENCE)) {
     if (/\.{3}|\u2026/.test(m.groups.value)) continue; // 줄임표가 든 값은 보기로 적은 것 // hangul-ok: detection pattern for Korean text in scanned input (never shown)
@@ -203,7 +204,7 @@ function scan(text) {
     if (/^(sha|md|aes|des|rsa|hmac|bcrypt|scrypt|argon|pbkdf|jwt|oauth|base|utf|ecdsa|ed|hs|rs|es|tls|ssl)[-_]?\d*[a-z]{0,3}$/i.test(value)) continue; // 방식 이름(SHA256, AES256, OAuth2) // hangul-ok: detection pattern for Korean text in scanned input (never shown)
     // "…는 V 입니다" 처럼 값을 알려 주는 문장이거나, 값이 글자 그대로의 값처럼 생겼을 때
     if (m.groups.tail ? (ascii ? !isWordLike(value) || /\d/.test(value) : /\d/.test(value) && !/(자|개|글자|자리|일|시간|분|초|회|번|바이트|비트)$/.test(value)) : ascii && classes(value) >= 3 && /\d/.test(value)) { // hangul-ok: detection pattern for Korean text in scanned input (never shown)
-      return hit(t('main.secrets.passwordSentence'), value);
+      return hit('main.secrets.passwordSentence', value);
     }
   }
   for (const m of text.matchAll(PAIR)) {
@@ -216,14 +217,14 @@ function scan(text) {
     const dotted = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+;?$/.test(v) && v.length >= 8 && /[A-Z]/.test(v) && /[a-z]/.test(v) && /\d/.test(v)
       && !/^(process|os|System|env|ENV|config|settings|props|this|self|req|res|ctx|args|params|options|opts|data|body|headers|secrets|vault|Deno|import)\./.test(v); // 흔한 객체에서 값을 읽는 표현은 그대로 뺌 // hangul-ok: detection pattern for Korean text in scanned input (never shown)
     const expression = dotted ? isExpression(v.replace(/\./g, '-')) : isExpression(v);
-    if (classes(v) >= 3 && /\d/.test(v) && /[^A-Za-z0-9]/.test(v) && !expression && !/[/\\]/.test(v)) return hit(t('main.secrets.accountPassword'), v);
+    if (classes(v) >= 3 && /\d/.test(v) && /[^A-Za-z0-9]/.test(v) && !expression && !/[/\\]/.test(v)) return hit('main.secrets.accountPassword', v);
   }
   for (const re of [AUTH_HEADER, BEARER]) {
     for (const m of text.matchAll(re)) {
       const v = m.groups.value;
       // 숫자가 섞였거나, 대소문자가 여러 번 뒤바뀌는 글자(base64)일 때만. "Authorization: token", "Bearer accessToken" 은 지나갑니다.
       const flips = (v.match(/[a-z][A-Z]|[A-Z][a-z]/g) || []).length;
-      if (!isExpression(v) && (/\d/.test(v) || flips >= 4)) return hit(t('main.secrets.authorizationHeader'), v);
+      if (!isExpression(v) && (/\d/.test(v) || flips >= 4)) return hit('main.secrets.authorizationHeader', v);
     }
   }
   // 긴 무작위 글자: 이름 없이 나온 키·토큰. "/" 가 든 키(AWS 비밀 키 꼴)도 봅니다.
@@ -238,7 +239,7 @@ function scan(text) {
       const segs = tok.split('/');
       if (segs.length > 4 || segs.some((p) => /^[a-z]+$/.test(p) || /^[A-Z][a-z]+$/.test(p) || p.length < 4)) continue;
     }
-    if (randomToken(tok, before)) return hit(t('main.secrets.longRandomString'), tok);
+    if (randomToken(tok, before)) return hit('main.secrets.longRandomString', tok);
   }
   return null;
 }
@@ -301,10 +302,10 @@ export function explainSensitive(input) {
   // 한 번 감싼 값(base64·16진수·% 표기)을 풀어 다시 봅니다.
   for (const d of decodedTexts(text)) {
     const inner = scan(d.text.normalize('NFKC'));
-    if (inner) return { kind: t('main.secrets.wrapped', { kind: inner.kind, how: t(`main.secrets.how.${d.how}`) }), hint: inner.hint };
+    if (inner) return { kind: t('main.secrets.wrapped', { kind: inner.kind, how: t(`main.secrets.how.${d.how}`) }), kindDesc: { key: 'main.secrets.wrapped', inner: inner.kindDesc, how: d.how }, hint: inner.hint };
     // 값만 base64 로 감싼 것: 풀었더니 글자 종류가 고루 섞인 한 낱말이면 비밀번호로 봅니다.
     if (d.how === 'base64' && !/\s/.test(d.text) && d.text.length >= 8 && d.text.length <= 64 && classes(d.text) >= 3 && /[^A-Za-z0-9]/.test(d.text)) {
-      return { kind: t('main.secrets.wrappedValueBase64'), hint: maskValue(d.raw) };
+      return { kind: t('main.secrets.wrappedValueBase64'), kindDesc: { key: 'main.secrets.wrappedValueBase64' }, hint: maskValue(d.raw) };
     }
   }
   return null;
@@ -339,4 +340,10 @@ export function maskSecrets(input) {
   }
   text = text.replace(/[A-Za-z0-9+/=_-]{24,}/g, (tok, at, whole) => (randomToken(tok.replace(/^[/=_-]+|[/_-]+$/g, ''), whole.slice(Math.max(0, at - 60), at)) ? '[가림]' : tok)); // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
   return text.split('\n').map((line) => (explainSensitive(line) ? '[가림: 비밀값처럼 보이는 줄]' : line)).join('\n'); // hangul-ok: mask label that replaces a secret: also sent out in room text and shown verbatim in command output (Part A decides how it is localized)
+}
+
+/** 비밀값 종류 재료(kindDesc)를 그 언어의 이름으로: { key, inner?, how? } → tr(key, { kind?, how? }). 어떤 언어의 t 로도 그릴 수 있어요. */
+export function kindText(desc, tr) {
+  if (!desc || typeof desc.key !== 'string') return '';
+  return tr(desc.key, { ...(desc.inner ? { kind: kindText(desc.inner, tr) } : {}), ...(desc.how ? { how: tr(`main.secrets.how.${desc.how}`) } : {}) });
 }

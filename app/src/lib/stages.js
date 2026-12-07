@@ -65,8 +65,8 @@ export function stagesProblem(list) {
     if (seen.has(label.toLowerCase())) return t('presets.stages.nameDup');
     seen.add(label.toLowerCase());
     if (s.roles !== undefined) {
-      const { problem } = cleanStageRoles(s.roles);
-      if (problem) return problem;
+      const { problem, problemKey, problemParams } = cleanStageRoles(s.roles);
+      if (problem) return problemKey ? t(problemKey, problemParams) : problem;
     }
   }
   return '';

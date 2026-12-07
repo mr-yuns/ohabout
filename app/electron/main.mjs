@@ -56,7 +56,7 @@ import { cleanLanguage, resolveLocale } from '../core/i18n/locale.mjs';
 import { createI18n, getLocale, setLocale, t } from '../core/i18n/index.mjs';
 import { applyLocale, systemLocaleInput } from './locale.mjs';
 import { menuTemplate } from './menuTemplate.mjs';
-import { NOTIFY_TITLE } from './notifyTitle.mjs';
+import { NOTIFY_TITLE, notifyRoomTitle } from './notifyTitle.mjs';
 import { cleanSetupMac } from '../core/onboarding.mjs';
 import { alertPlace, botMemoryRestored, messageAlert } from '../core/botName.mjs';
 import { roomKind, roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
@@ -65,7 +65,7 @@ import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, 
 import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
 import { isLocalError } from './localError.mjs';
-import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
+import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, installCommand, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
 import { markQuarantine } from './quarantine.mjs';
@@ -1843,6 +1843,7 @@ const lastNotified = new Map();
 const lastHeld = new Map(); // 알림 받는 시간 밖이라 묶어 알릴 것의 20초 간격(띄운 알림의 간격과 따로)
 function notify(m) {
   if (!NOTIFY_TITLE[m.kind]) return;
+  m = { ...m, ...(m.roomTitle !== undefined ? { roomTitle: notifyRoomTitle(m, roomStates.get(Number(m.roomId)), t) } : {}) };
   const focusedWin = BrowserWindow.getFocusedWindow();
   const ctx = { focusedRoom: focusedWin ? viewedRooms.get(focusedWin.webContents.id) : null };
   bounceDock(m, ctx);
@@ -5265,7 +5266,7 @@ handle('approval:open', (e, rawId) => {
 // ---------- 업데이트: 방 서버에 올라온 버전이 더 새것이면 알려 주고, 앱 안에서 바로 바꿉니다.
 // 바꾸기 전에 배포자 서명을 확인합니다(update.mjs). 방 서버나 통신 구간에서 파일을 바꿔도 서명이 맞지 않으면 받지 않습니다.
 let updateVersion = null;
-const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), canInstall: app.isPackaged, command: `curl -fsSL ${store.get('serverUrl')}/install.sh | bash`, insecure: plainHttp(store.get('serverUrl')) });
+const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), canInstall: app.isPackaged, command: installCommand(store.get('serverUrl'), getLocale()), insecure: plainHttp(store.get('serverUrl')) });
 async function checkUpdate({ strict = false } = {}) {
   try {
     const h = await conn.api('GET', '/api/health', undefined, { timeout: 8000 });

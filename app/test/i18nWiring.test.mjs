@@ -418,3 +418,67 @@ test('3.3d 12 passed / empty plan / duplicate lines render per language', async 
   assert.doesNotMatch(lines[2].replace(/「a」/g, ''), /[가-힣]/);
   assert.doesNotMatch(lines[3].replace(/「a」/g, ''), /[가-힣]/);
 });
+
+// 3.3d 10 M-2: 비밀값 종류는 코드(재료)로 실어 각 쪽이 자기 언어로 그려요
+test('3.3d 10 secret kind codes render per language; Korean record stays byte-identical', async () => {
+  const { screenBotAnswer, kindNames } = await import('../electron/secretText.mjs');
+  const { createI18n, koT, setLocale, getLocale } = await import('../core/i18n/index.mjs');
+  const { handoffText } = await import('../core/botHandoff.mjs');
+  const en = createI18n('en').t;
+  const ko = createI18n('ko').t;
+  const was = getLocale();
+  const key = '-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----';
+  const wrapped = `config: ${Buffer.from('password=hunter2hunter2!').toString('base64')}`;
+  try {
+    for (const body of [key, 'token=ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCD', wrapped]) {
+      setLocale('en');
+      const out = screenBotAnswer(body, {});
+      assert.ok(out.kindDescs.length, body);
+      assert.doesNotMatch(out.kinds.join(), /[가-힣]/, 'en 화면 이름에는 한글 없음');
+      const codes = JSON.stringify(out.kindDescs.slice(0, 3));
+      const msgEn = en('bots.handoff.secretFound', { codes });
+      assert.doesNotMatch(msgEn, /[가-힣]/, msgEn);
+      assert.ok(msgEn.includes(out.kinds.slice(0, 3).join(', ')), msgEn);
+      // 한국어 쪽(폰이 한국어): 이 Mac 이 영어여도 한국어 이름
+      const koNames = kindNames(out.kindDescs, koT);
+      assert.ok(ko('bots.handoff.secretFound', { codes }).includes(`(${koNames.slice(0, 3).join(', ')})`));
+      assert.equal(ko('bots.handoff.secretFound', { codes }), handoffText(koT).secretFound(koNames.slice(0, 3).join(', ')), '한국어 기록 글은 그대로');
+    }
+  } finally { setLocale(was); }
+  assert.equal(ko('bots.handoff.secretFound', { kinds: '개인 키' }), '비밀값처럼 보이는 글이 있어 공유하지 않았어요(개인 키). 수정한 뒤 다시 공유해 주세요.');
+});
+
+// 데스크톱 알림: 서버의 한국어 DM 제목은 이 Mac 언어로
+test('3.3d desktop notification DM title is rendered with the Mac t', async () => {
+  const { notifyRoomTitle } = await import('../electron/notifyTitle.mjs');
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const en = createI18n('en').t;
+  const ko = createI18n('ko').t;
+  const dm = { roomId: 5, from: 'Sam', roomTitle: '다이렉트 메시지' };
+  assert.equal(notifyRoomTitle(dm, { dm: true }, en), 'Sam');
+  assert.doesNotMatch(notifyRoomTitle({ ...dm, from: '' }, { dm: true }, en), /[가-힣]/);
+  assert.equal(notifyRoomTitle({ ...dm, from: '' }, null, ko), '다이렉트 메시지');
+  assert.equal(notifyRoomTitle({ roomTitle: '개발' }, { dm: false }, en), '개발');
+});
+
+// 담당 역할 검사 오류: 서버에는 한국어 글, 화면은 key 로 보는 사람 언어
+test('3.3d stage role problems carry a dictionary key', async () => {
+  const { cleanStageRoles } = await import('../electron/stageRoles.mjs');
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const en = createI18n('en').t;
+  for (const input of ['x', [''], ['가'.repeat(30)], ['a', 'b', 'c', 'd', 'e', 'f']]) {
+    const r = cleanStageRoles(input);
+    assert.match(r.problem, /[가-힣]/);
+    assert.ok(en.has(r.problemKey), r.problemKey);
+    assert.doesNotMatch(en(r.problemKey, r.problemParams), /[가-힣]/);
+  }
+});
+
+test('3.3d install command carries ?lang for registered non-ko languages only', async () => {
+  const { installCommand } = await import('../electron/update.mjs');
+  const url = 'https://room.example.com';
+  assert.equal(installCommand(url, 'ko'), `curl -fsSL ${url}/install.sh | bash`);
+  assert.equal(installCommand(url, 'en'), `curl -fsSL ${url}/install.sh?lang=en | bash`);
+  assert.equal(installCommand(url, 'xx; rm -rf'), `curl -fsSL ${url}/install.sh | bash`);
+  assert.equal(installCommand(url, undefined), `curl -fsSL ${url}/install.sh | bash`);
+});

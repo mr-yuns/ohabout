@@ -70,11 +70,11 @@ import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, autoAnswerNo
 import { TERMINAL_BUSY, isSolo, isTerminalScope, normSessionId, parseSolo, soloTitle } from './soloScope.mjs';
 import { SoloRunner, aiLimitOf } from './soloRunner.mjs';
 import { ClaudeLive } from './ai/claudeLive.mjs';
-import { screenBotAnswer, secretHeldNotice, secretNotice } from './secretText.mjs';
+import { kindNames, screenBotAnswer, secretHeldNotice, secretNotice } from './secretText.mjs';
 import { knownSecrets } from './ai/isolation.mjs';
 import { filesSection, planRead, readPlanned } from './botFiles.mjs';
 import { folderRiskReal, stripBidi } from './ipcGuard.mjs';
-import { getLocale, has, koT, setLocale, t } from '../core/i18n/index.mjs';
+import { has, koT, t } from '../core/i18n/index.mjs';
 import { withL10n } from '../core/l10n.mjs';
 import { localError } from './localError.mjs';
 import { keyedFriendly } from './keyedError.mjs';
@@ -1359,7 +1359,7 @@ export class Orchestrator extends EventEmitter {
     const body = shareText(activityForPost(shareText(raw)).text); // 앞뒤 가로줄·빈 줄은 걷어요(편집 칸 기본 글과 같은 다듬기)
     if (!body) throw keyedFriendly((tr) => handoffText(tr).postEmpty);
     const screened = this.screenOut(body);
-    if (screened.blocked || screened.withheld) throw Object.assign(friendly(HANDOFF_TEXT.secretFound(screened.logKinds.slice(0, 3).join(', '))), { code: 'secret', local: true, key: 'bots.handoff.secretFound', params: { kinds: screened.kinds.slice(0, 3).join(', ') } }); // 글은 한국어, 화면은 key 로 이 Mac 언어의 종류 이름과 함께
+    if (screened.blocked || screened.withheld) throw Object.assign(friendly(HANDOFF_TEXT.secretFound(screened.logKinds.slice(0, 3).join(', '))), { code: 'secret', local: true, key: 'bots.handoff.secretFound', params: { codes: JSON.stringify(screened.kindDescs.slice(0, 3)) } }); // 글은 한국어, 화면은 key 로 이 Mac 언어의 종류 이름과 함께
     const clientId = `hp-${String(logId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`;
     const send = (meta, threadId = null) => this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', asAi: true, body, ...(threadId ? { threadId } : {}), meta, clientId });
     let sent = null;
@@ -2280,26 +2280,8 @@ export class Orchestrator extends EventEmitter {
     let known = [];
     try { known = knownSecrets(); } catch { known = []; }
     const out = screenBotAnswer(String(text ?? ''), { known });
-    // 기록 줄(한국어)에 넣을 무엇으로 보였는지: 화면 글의 kinds 는 이 Mac 언어라서, 가린 것이 있으면 한국어로 한 번 더 구해 둬요.
-    if (!out.blocked) return { ...out, logKinds: [] };
-    const was = getLocale();
-    if (was === 'ko') return { ...out, logKinds: out.kinds };
-    setLocale('ko');
-    try { return { ...out, logKinds: screenBotAnswer(String(text ?? ''), { known }).kinds }; } finally { setLocale(was); }
-  }
-
-  /** 내 기록에만 남는 안전 실행 결과(요약·주간 정리)의 검사: 가리고 알리며, 가리지 못하면 결과 대신 안내 글을 돌려줘요. */
-  screenPrivate(roomId, text, what) {
-    const out = this.screenOut(text);
-    if (out.withheld) {
-      appLog.warn('ai', `${what}: 답에 가리지 못한 비밀값 모양이 있어 남기지 않았어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
-      return t('notes.local.orch.secretWithheld', { what, kinds: out.kinds.slice(0, 2).join(', ') });
-    }
-    if (out.blocked) {
-      appLog.warn('ai', `${what}: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
-      this.emit('notice', roomId, t('notes.local.orch.secretHidden', { what, kinds: out.kinds.slice(0, 3).join(', ') }));
-    }
-    return out.text;
+    // 기록 줄(한국어)에 넣을 이름: 화면 글의 kinds 는 이 Mac 언어라서, 같은 재료(kindDescs)를 한국어로 그려요(언어를 바꾸지 않고).
+    return { ...out, logKinds: kindNames(out.kindDescs, koT) };
   }
 
   /** 그 플랫폼의 격리를 이 Mac 에서 확인했는지(판이 바뀌었으면 아님). 확인 결과가 없으면 false(늘 카드). */

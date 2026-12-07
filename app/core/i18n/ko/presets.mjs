@@ -54,6 +54,10 @@ export default {
     nameEmpty: '진행 단계 이름을 입력해 주세요.',
     nameMax: '진행 단계 이름은 {max}자까지 입력할 수 있어요.',
     nameDup: '같은 이름의 진행 단계가 있어요.',
+    roleBad: '담당 역할이 올바르지 않아요.',
+    roleEmpty: '담당 역할 이름을 입력해 주세요.',
+    roleMax: '담당 역할 이름은 {max}자까지 입력할 수 있어요.',
+    roleCount: '담당 역할은 단계마다 {max}개까지 정할 수 있어요.',
     minTip: '진행 단계는 {min}개 이상이어야 해요.',
   },
   editor: {

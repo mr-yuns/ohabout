@@ -5,6 +5,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { t } from '../core/i18n/index.mjs';
+import { isLocale } from '../core/i18n/locale.mjs';
 import { localError } from './localError.mjs';
 
 // 내려받기 파일 이름: "<이름>-<버전>-arm64.zip" 꼴만 받습니다(경로·다른 확장자를 넣을 수 없게).
@@ -323,4 +324,10 @@ export const SWAP_SCRIPT = [
 
 export function swapArgs({ pid, bundle, fresh, dir, target = bundle }) {
   return ['-c', SWAP_SCRIPT, 'ohabout-update', String(Number(pid)), String(bundle), String(fresh), String(dir), String(target)];
+}
+
+/** 처음 설치·수동 업데이트 명령: 한국어(서버가 쿼리 없이 주는 언어)면 예전 그대로 짧은 주소, 다른 등록된 언어면 서버가 그 언어로 주는 ?lang=<언어 코드>. */
+export function installCommand(serverUrl, locale) {
+  const lang = isLocale(locale) && locale !== 'ko' ? `?lang=${encodeURIComponent(locale)}` : '';
+  return `curl -fsSL ${serverUrl}/install.sh${lang} | bash`;
 }
