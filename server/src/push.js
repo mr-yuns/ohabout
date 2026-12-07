@@ -24,22 +24,22 @@ export const PUSH_TOKEN_RE = { ios: /^[0-9a-fA-F]{32,200}$/, android: /^[A-Za-z0
 
 /** 환경 변수에서 발송부 설정을 읽습니다. 잘못 적은 값은 오류로 멈춥니다(키 파일은 아직 읽지 않음). */
 export function pushConfigFromEnv(env = process.env) {
-  const bad = (name, why) => new Error(`환경 변수 ${name} 의 값이 올바르지 않아요: "${env[name]}" (${why})`);
+  const bad = (name, why) => new Error(`환경 변수 ${name} 의 값이 올바르지 않아요: "${env[name]}" (${why})`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   let apns = null;
   const apnsNames = ['APNS_KEY_FILE', 'APNS_KEY_ID', 'APNS_TEAM_ID'];
   // 알림은 com.ohabout.mobile 앱 하나로만 보냅니다. 예전 두 앱용 설정이 남아 있으면 지우라고 알립니다.
   for (const name of ['APNS_TOPIC', 'APNS_OHABOUT_ENV']) {
-    if (env[name] !== undefined) throw new Error(`환경 변수 ${name} 는 더 쓰지 않아요. room.env 에서 지워 주세요(알림 앱 식별자는 ${APNS_TOPIC} 로 고정).`);
+    if (env[name] !== undefined) throw new Error(`환경 변수 ${name} 는 더 쓰지 않아요. room.env 에서 지워 주세요(알림 앱 식별자는 ${APNS_TOPIC} 로 고정).`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   if (apnsNames.some((n) => env[n])) {
     const missing = apnsNames.filter((n) => !env[n]);
-    if (missing.length) throw new Error(`iOS 알림(APNs)을 켜려면 ${apnsNames.join('·')} 가 모두 있어야 해요. 비어 있는 것: ${missing.join(', ')}`);
-    if (!/^[A-Z0-9]{10}$/.test(env.APNS_KEY_ID)) throw bad('APNS_KEY_ID', 'Apple 키 ID 10자(영문 대문자·숫자)여야 해요.');
-    if (!/^[A-Z0-9]{10}$/.test(env.APNS_TEAM_ID)) throw bad('APNS_TEAM_ID', 'Apple 팀 ID 10자(영문 대문자·숫자)여야 해요.');
-    if (!['', 'production', 'development'].includes(env.APNS_ENV ?? '')) throw bad('APNS_ENV', 'production 이나 development 여야 해요.');
+    if (missing.length) throw new Error(`iOS 알림(APNs)을 켜려면 ${apnsNames.join('·')} 가 모두 있어야 해요. 비어 있는 것: ${missing.join(', ')}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    if (!/^[A-Z0-9]{10}$/.test(env.APNS_KEY_ID)) throw bad('APNS_KEY_ID', 'Apple 키 ID 10자(영문 대문자·숫자)여야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    if (!/^[A-Z0-9]{10}$/.test(env.APNS_TEAM_ID)) throw bad('APNS_TEAM_ID', 'Apple 팀 ID 10자(영문 대문자·숫자)여야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    if (!['', 'production', 'development'].includes(env.APNS_ENV ?? '')) throw bad('APNS_ENV', 'production 이나 development 여야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     apns = { keyFile: env.APNS_KEY_FILE, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: APNS_TOPIC, env: env.APNS_ENV || 'production' };
   } else if (env.APNS_ENV) {
-    throw new Error('APNS_ENV 는 APNS_KEY_FILE·APNS_KEY_ID·APNS_TEAM_ID 와 함께 적어야 해요.');
+    throw new Error('APNS_ENV 는 APNS_KEY_FILE·APNS_KEY_ID·APNS_TEAM_ID 와 함께 적어야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   const fcm = env.FCM_SERVICE_ACCOUNT_FILE ? { serviceAccountFile: env.FCM_SERVICE_ACCOUNT_FILE } : null;
   return { apns, fcm };
@@ -77,9 +77,9 @@ function h2request(session, headers, body) {
 export function createApns({ keyFile, keyId, teamId, topic = APNS_TOPIC, env = 'production', key = null, origin = null, clock = Date.now }) {
   let signKey;
   try { signKey = crypto.createPrivateKey(key ?? readFileSync(keyFile, 'utf8')); } catch (e) {
-    throw new Error(`iOS 알림 키(APNS_KEY_FILE)를 읽을 수 없어요: ${e.code === 'ENOENT' ? '파일이 없어요' : e.code === 'EACCES' ? '읽을 권한이 없어요' : 'PEM 형식의 .p8 키가 아니에요'}`);
+    throw new Error(`iOS 알림 키(APNS_KEY_FILE)를 읽을 수 없어요: ${e.code === 'ENOENT' ? '파일이 없어요' : e.code === 'EACCES' ? '읽을 권한이 없어요' : 'PEM 형식의 .p8 키가 아니에요'}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
-  if (signKey.asymmetricKeyType !== 'ec') throw new Error('iOS 알림 키(APNS_KEY_FILE)는 Apple 에서 받은 .p8(EC) 키여야 해요.');
+  if (signKey.asymmetricKeyType !== 'ec') throw new Error('iOS 알림 키(APNS_KEY_FILE)는 Apple 에서 받은 .p8(EC) 키여야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const host = origin || APNS_HOSTS[env] || APNS_HOSTS.production;
   let jwt = null;
   let jwtAt = 0;
@@ -132,7 +132,7 @@ export function createApns({ keyFile, keyId, teamId, topic = APNS_TOPIC, env = '
   }
   return {
     platform: 'ios',
-    async send({ token, title, body, hiddenBody = '새 알림이 있어요.', badge, data = {}, threadId = '', preview = false }) {
+    async send({ token, title, body, hiddenBody = '새 알림이 있어요.', badge, data = {}, threadId = '', preview = false }) { // hangul-ok: 알림 본문 숨김 기본값(기기로 가는 글, 푸시 확장은 언어를 몰라 한국어)
       if (!PUSH_TOKEN_RE.ios.test(String(token))) return { status: 'gone', reason: 'BadDeviceToken' };
       const inspectSession = typeof data.notificationSession === 'string' && /^[0-9a-f]{24}$/.test(data.notificationSession);
       const useExtension = preview || inspectSession;
@@ -160,13 +160,13 @@ export function createApns({ keyFile, keyId, teamId, topic = APNS_TOPIC, env = '
 export function createFcm({ serviceAccountFile, account = null, endpoint = FCM_ENDPOINT, fetchImpl = fetch, clock = Date.now }) {
   let acc;
   try { acc = account ?? JSON.parse(readFileSync(serviceAccountFile, 'utf8')); } catch (e) {
-    throw new Error(`Android 알림 서비스 계정(FCM_SERVICE_ACCOUNT_FILE)을 읽을 수 없어요: ${e.code === 'ENOENT' ? '파일이 없어요' : e.code === 'EACCES' ? '읽을 권한이 없어요' : 'JSON 형식이 아니에요'}`);
+    throw new Error(`Android 알림 서비스 계정(FCM_SERVICE_ACCOUNT_FILE)을 읽을 수 없어요: ${e.code === 'ENOENT' ? '파일이 없어요' : e.code === 'EACCES' ? '읽을 권한이 없어요' : 'JSON 형식이 아니에요'}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   if (!acc || typeof acc !== 'object' || !acc.project_id || !acc.client_email || !acc.private_key) {
-    throw new Error('Android 알림 서비스 계정(FCM_SERVICE_ACCOUNT_FILE)에 project_id·client_email·private_key 가 있어야 해요.');
+    throw new Error('Android 알림 서비스 계정(FCM_SERVICE_ACCOUNT_FILE)에 project_id·client_email·private_key 가 있어야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   let signKey;
-  try { signKey = crypto.createPrivateKey(acc.private_key); } catch { throw new Error('Android 알림 서비스 계정의 private_key 가 PEM 형식이 아니에요.'); }
+  try { signKey = crypto.createPrivateKey(acc.private_key); } catch { throw new Error('Android 알림 서비스 계정의 private_key 가 PEM 형식이 아니에요.'); } // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const tokenUri = acc.token_uri || 'https://oauth2.googleapis.com/token';
   const sendUrl = `${endpoint}/v1/projects/${encodeURIComponent(acc.project_id)}/messages:send`;
   let access = null; // { token, exp }

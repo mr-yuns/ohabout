@@ -242,7 +242,7 @@ export function createSvcBots(d) {
   // 이 방에서 봇 이름이 사람·사람의 봇(별칭·"○○님의 봇")·다른 서비스 봇 이름과 겹치는지(@이름 멘션이 둘을 함께 부르지 않게)
   function nameFree(roomId, nameKey, botId) {
     const clash = q.members.all(roomId).some((m) => m.user_status !== 'deleted' && (nameKeyOf(m.name) === nameKey
-      || (m.bot_alias && nameKeyOf(m.bot_alias) === nameKey) || nameKeyOf(`${m.name}님의 봇`) === nameKey))
+      || (m.bot_alias && nameKeyOf(m.bot_alias) === nameKey) || nameKeyOf(`${m.name}님의 봇`) === nameKey)) // hangul-ok: 저장하는 기본 봇 이름 검사(데이터)
       || s$.placesOfRoom.all(roomId).some((p) => p.bot_id !== botId && p.name_key === nameKey);
     if (clash) throw new HttpError(409, 'svc_bot_name_taken', 'errors.svc_bot_name_taken');
   }
@@ -350,7 +350,7 @@ export function createSvcBots(d) {
       const bot = s$.bot.get(id);
       if (!bot || !s$.place.get(id, roomId)) throw new HttpError(400, 'svc_bot_not_placed', 'errors.svc_bot_not_placed');
       if (!canAsk(bot, user.id, roomId)) {
-        const owner = q.userById.get(bot.owner_id)?.name || '주인';
+        const owner = q.userById.get(bot.owner_id)?.name || '';
         throw new HttpError(403, 'svc_bot_not_allowed', 'errors.svc_bot_not_allowed', { botId: bot.id }, { name: bot.name, owner });
       }
     }

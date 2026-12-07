@@ -34,8 +34,9 @@ import notes from './notes.mjs';
 import core from './core.mjs';
 import agents from './agents.mjs';
 import stages from './stages.mjs';
+import server from './server.mjs';
 
 // 언어 팩 정보(packs.mjs 가 읽음). 이름은 늘 그 언어 글자로 써요.
 export const meta = { code: 'ko', name: '한국어', englishName: 'Korean', dir: 'ltr', fallback: 'en', status: 'complete' };
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc, errors, mobile, desktop, system, push, mail, notes, core, agents, stages };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc, errors, mobile, desktop, system, push, mail, notes, core, agents, stages, server };

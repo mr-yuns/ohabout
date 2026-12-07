@@ -50,8 +50,8 @@ export function pruneGoneBackups(root, day, keepDays) {
 }
 
 export function pruneDeploymentBackups(root, { now = Date.now(), keepDays }) {
-  if (!Number.isSafeInteger(keepDays) || keepDays <= 0) throw new Error('배포 사본 보존 기간은 1일 이상이어야 해요.');
-  if (!stat(root)?.isDirectory()) throw new Error('배포 사본 폴더를 확인해 주세요.');
+  if (!Number.isSafeInteger(keepDays) || keepDays <= 0) throw new Error('배포 사본 보존 기간은 1일 이상이어야 해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+  if (!stat(root)?.isDirectory()) throw new Error('배포 사본 폴더를 확인해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const snapshots = readdirSync(root, { withFileTypes: true }).flatMap((item) => {
     const match = DEPLOYED.exec(item.name);
     if (!item.isDirectory() || !match) return [];

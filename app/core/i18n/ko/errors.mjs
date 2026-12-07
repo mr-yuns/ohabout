@@ -2,10 +2,13 @@
 import { isDirect, josa, roomWord, thisRoom } from '../../roomTerms.mjs';
 import { withJosa } from '../josa.mjs';
 import games from './games.mjs';
+import server from './server.mjs';
 
 // 게임 이름은 화면 언어(모듈 전역)가 아니라 종류(type)로 찾아요. 서버가 넘기는 name 은 쓰지 않아요.
 const gameName = (p) => games.names[p.type] || p.name;
 
+// 서버 공개 주소를 쓸 수 없는 까닭(코드 → 글)
+const urlProblem = (p) => { const v = server.urlProblem[p.problemCode]; return typeof v === 'function' ? v(p) : v || ''; };
 // cron 칸 이름(예약 오류 글에 쓰는 낱말)
 const KO_CRON_FIELD = { minute: '분', hour: '시', dom: '일', month: '월', dow: '요일' };
 export default {
@@ -518,7 +521,7 @@ export default {
   svc_bots_off: '서비스 봇을 사용할 수 없는 서버예요.',
   bad_svc_mentions_2: (p) => `서비스 봇은 한 번에 ${p.mentionsMax}개까지 부를 수 있어요.`,
   svc_bot_not_placed: '이 채널이나 다이렉트 메시지에 없는 서비스 봇이에요.',
-  svc_bot_not_allowed: (p) => `‘${p.name}’${josa(p.name, '은/는')} ${p.owner}님만 부를 수 있어요.`,
+  svc_bot_not_allowed: (p) => `‘${p.name}’${josa(p.name, '은/는')} ${p.owner || '주인'}님만 부를 수 있어요.`,
   bad_svc_bot_2: '이 서비스 봇의 글로 올릴 수 없어요.',
   bad_svc_asked_by: '요청 표시가 맞지 않아요.',
   bad_who_can_ask: '부를 수 있는 사람을 선택해 주세요.',
@@ -677,7 +680,7 @@ export default {
   too_many_4: '잠시 뒤에 다시 보내 주세요.',
   cross_site: '웹 쪽에서 보낸 요청은 받지 않아요. ohabout 앱에서 사용해 주세요.',
   server_error: '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
-  public_url_unusable: (p) => `서버 공개 주소를 먼저 고쳐 주세요. ${p.problem || ''}`.trim(),
+  public_url_unusable: (p) => `서버 공개 주소를 먼저 고쳐 주세요. ${urlProblem(p)}`.trim(),
   bad_gitlab_url: 'GitLab 주소의 이름을 찾지 못했어요.',
   bad_jira_url: 'Jira 주소의 이름을 찾지 못했어요.',
   setting_too_big: '설정이 너무 커요.',
@@ -713,4 +716,53 @@ export default {
   sched_pick_one: '반복·cron·RRULE 가운데 하나로 정해 주세요.',
   sched_never: '앞으로 돌 회차가 없는 예약이에요.',
   sched_too_often: '예약은 5분에 한 번보다 잦게 돌 수 없어요.',
+  bad_stages: '진행 단계 목록이 올바르지 않아요.',
+  bad_stages_2: (p) => `진행 단계는 ${p.min}개부터 ${p.max}개까지 정할 수 있어요.`,
+  bad_stages_3: '진행 단계 이름을 입력해 주세요.',
+  bad_stages_4: (p) => `진행 단계 이름은 ${p.max}자까지 입력할 수 있어요.`,
+  bad_stages_5: '같은 이름의 진행 단계가 있어요.',
+  svc_url_blocked: '주소가 맞지 않아요.',
+  svc_url_blocked_2: 'https 주소만 쓸 수 있어요.',
+  svc_url_blocked_3: '주소에 사용자 정보를 넣지 않아요.',
+  svc_url_blocked_4: '내부 주소(사설·루프백·링크 로컬 등)로 가는 주소는 쓸 수 없어요.',
+  ext_dns_failed: '주소의 이름을 찾지 못했어요.',
+  ext_too_big: '답이 너무 커요.',
+  ext_status: (p) => `${p.label || '공급자'}가 ${p.status}로 답했어요.`,
+  ext_unreachable: (p) => `${p.label || '공급자'}에 닿지 못했어요.`,
+  slack_unreachable: 'Slack 에 닿지 못했어요.',
+  slack_rate_limited: 'Slack 이 잠시 기다리라고 했어요.',
+  slack_status: (p) => `Slack 이 ${p.status}로 답했어요.`,
+  slack_code: (p) => `Slack 이 ${p.code} 로 답했어요.`,
+  slack_no_token: 'Slack 이 토큰을 돌려주지 않았어요.',
+  slack_not_installed: 'Slack 앱이 아직 설치되지 않았어요.',
+  slack_no_target: 'Slack 에 답할 곳이 없어요.',
+  gh_url_invalid: 'GitHub 주소가 맞지 않아요.',
+  gh_url_https: 'GitHub 주소는 https 로 시작해야 해요.',
+  gh_status: (p) => `GitHub 가 ${p.status}로 답했어요.`,
+  gh_no_install_token: '설치 토큰을 받지 못했어요.',
+  gh_no_target: '답할 곳을 찾을 수 없어요.',
+  gh_repo_owner_lost: '주인이 더는 쓸 수 없는 저장소예요.',
+  gh_no_issue_pr: '이슈·PR 이 없는 이벤트라 GitHub 에 답할 곳이 없어요.',
+  jira_url_invalid: 'Jira 주소가 맞지 않아요.',
+  jira_url_https: 'Jira 주소는 https 로 시작해야 해요.',
+  jira_url_parts: 'Jira 주소에는 사용자·물음표·# 을 넣지 않아요.',
+  jira_cloud_path: 'Jira Cloud 주소는 경로 없이 https://<사이트>.atlassian.net 으로 넣어 주세요.',
+  jira_no_token: 'Jira 토큰이 없어요.',
+  jira_no_issue: '답할 Jira 이슈가 없어요.',
+  gl_url_invalid: 'GitLab 주소가 맞지 않아요.',
+  gl_url_https: 'GitLab 주소는 https 로 시작해야 해요.',
+  gl_url_parts: 'GitLab 주소에는 사용자·물음표·# 을 넣지 않아요.',
+  gl_url_path: 'GitLab 주소는 경로 없이 https://호스트 로 넣어 주세요.',
+  gl_no_token: 'GitLab 토큰이 없어요.',
+  gl_no_target: 'MR·이슈가 없는 이벤트라 GitLab 에 답할 곳이 없어요.',
+  issue_timeout: (p) => `${p.name}이 제때 답하지 않았어요.`,
+  issue_unreachable: (p) => `${p.name}에 연결하지 못했어요.`,
+  issue_redirect: (p) => `${p.name}이 다른 주소로 보내려 해요. 저장소 설정을 확인해 주세요.`,
+  issue_redirect_2: (p) => `${p.name}이 다른 주소로 보내려 해요. 주소 설정을 확인해 주세요.`,
+  issue_forbidden: (p) => `${p.name}이 권한 오류(${p.status})로 답했어요. 토큰의 Issues 권한을 확인해 주세요.`,
+  issue_status: (p) => `${p.name}이 오류(${p.status})로 답했어요.`,
+  issue_bad_reply: (p) => `${p.name}의 답을 읽지 못했어요.`,
+  issue_erasure: (p) => `${p.name}의 외부 개선 요청 삭제를 확인하지 못했어요.`,
+  issue_failed: (p) => `${p.name}에 올리지 못했어요.`,
+  issue_attach: (p) => `${p.name}에 첨부를 올리지 못했어요. 잠시 뒤 다시 시도해요.`,
 };

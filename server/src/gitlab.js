@@ -5,9 +5,9 @@ const ZW = '​'; // 폭 없는 공백
 export const ISSUE_LABEL = 'ohabout-feedback';
 export const FEEDBACK_LABELS = [ISSUE_LABEL];
 export const KIND_LABELS = { request: 'kind::request', issue: 'kind::issue' };
-const KIND_TITLE = { request: '요청', issue: '이슈' };
+const KIND_TITLE = { request: '요청', issue: '이슈' }; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 export const marker = (id, label = ISSUE_LABEL) => `${label}-${id}`;
-const markerLine = (id, label = ISSUE_LABEL) => `| ohabout 요청 번호 | ${marker(id, label)} |`;
+const markerLine = (id, label = ISSUE_LABEL) => `| ohabout 요청 번호 | ${marker(id, label)} |`; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 
 export function isFeedbackExport(body, id, labels = FEEDBACK_LABELS) {
   return FEEDBACK_LABELS.some(label => labels.includes(label) &&
@@ -16,8 +16,8 @@ export function isFeedbackExport(body, id, labels = FEEDBACK_LABELS) {
 
 export function issueReference({ id, kind }, label = ISSUE_LABEL) {
   return {
-    title: issueTitle(kind, `ohabout 개선 요청 #${id}`),
-    description: [`요청 내용과 첨부는 ohabout 설정 › 개선 요청에서 확인할 수 있어요.`, '', '| 항목 | 내용 |', '| --- | --- |', markerLine(id, label)].join('\n'),
+    title: issueTitle(kind, `ohabout 개선 요청 #${id}`), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    description: [`요청 내용과 첨부는 ohabout 설정 › 개선 요청에서 확인할 수 있어요.`, '', '| 항목 | 내용 |', '| --- | --- |', markerLine(id, label)].join('\n'), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
   };
 }
 
@@ -49,13 +49,13 @@ function legacyUploads(description, id, verifyOrigin, legacyAttempts) {
   const normal = description.replace(/\r\n/g, '\n').trimEnd();
   if (FEEDBACK_LABELS.some(label => normal === issueReference({ id }, label).description)) return [];
   const divider = '\n\n---\n\n';
-  const tableStart = '\n\n| 항목 | 내용 |\n| --- | --- |\n';
+  const tableStart = '\n\n| 항목 | 내용 |\n| --- | --- |\n'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
   const split = normal.lastIndexOf(divider);
   const table = normal.lastIndexOf(tableStart);
   // 첨부가 없으면 기존 생성 형식에서 구분선 바로 다음에 표가 나옵니다.
   if (split < 0 || table < split + 3 || !isFeedbackExport(normal, id)) return null;
   const metadata = normal.slice(table + tableStart.length).split('\n');
-  if (metadata.length !== 5 || !['보낸 사람', '앱 버전', 'macOS', '보낸 때'].every((label, index) => metadata[index].startsWith(`| ${label} | `))) return null;
+  if (metadata.length !== 5 || !['보낸 사람', '앱 버전', 'macOS', '보낸 때'].every((label, index) => metadata[index].startsWith(`| ${label} | `))) return null; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
   const section = normal.slice(split + divider.length, table);
   const names = [];
   const paths = [];
@@ -93,29 +93,38 @@ export function issueDescription(row, files) {
   const lines = [body, '', '---', ''];
   for (const f of files) {
     const name = linkText(f.name);
-    if (f.url === null) lines.push(`첨부: ${name} (ohabout 설정 › 개선 요청에서 보기)`, '');
-    else if (!f.url) lines.push(`첨부를 올리지 못했어요: ${name}`, '');
+    if (f.url === null) lines.push(`첨부: ${name} (ohabout 설정 › 개선 요청에서 보기)`, ''); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    else if (!f.url) lines.push(`첨부를 올리지 못했어요: ${name}`, ''); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     else lines.push(`${String(f.mime).startsWith('image/') ? '!' : ''}[${name}](${f.url})`, '');
   }
   lines.push(
-    '| 항목 | 내용 |', '| --- | --- |',
-    `| 보낸 사람 | ${cell(row.user_name)} |`,
-    `| 앱 버전 | ${cell(row.app_version)} |`,
+    '| 항목 | 내용 |', '| --- | --- |', // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    `| 보낸 사람 | ${cell(row.user_name)} |`, // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    `| 앱 버전 | ${cell(row.app_version)} |`, // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     `| macOS | ${cell(String(row.os || '').replace(/^macOS\s*/i, ''))} |`,
-    `| 보낸 때 | ${cell(kst(row.created_at))} |`,
+    `| 보낸 때 | ${cell(kst(row.created_at))} |`, // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     markerLine(row.id),
   );
   return lines.join('\n');
 }
 
-class GitlabError extends Error {}
+import { koT } from './i18n/index.mjs';
+
+// key·params: 사전(errors.issue_*)의 오류 문구. message 는 한국어(로그), 앱 관리자에게 보이는 글은 저장한 key 로 요청의 언어로 다시 그려요.
+class GitlabError extends Error {
+  constructor(key, params) {
+    super(koT(key, params));
+    this.key = key;
+    if (params) this.params = params;
+  }
+}
 
 // url·project·token 이 모두 있어야 켜집니다(하나라도 비면 null).
 export function gitlabConfig({ url, project, token, erasureToken } = {}) {
   if (!url || !project || !token) return null;
   let u;
-  try { u = new URL(url); } catch { throw new Error(`GITLAB_URL이 주소 형식이 아니에요: ${url}`); }
-  if (!['http:', 'https:'].includes(u.protocol)) throw new Error(`GITLAB_URL은 http:// 나 https:// 로 시작해야 해요: ${url}`);
+  try { u = new URL(url); } catch { throw new Error(`GITLAB_URL이 주소 형식이 아니에요: ${url}`); } // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+  if (!['http:', 'https:'].includes(u.protocol)) throw new Error(`GITLAB_URL은 http:// 나 https:// 로 시작해야 해요: ${url}`); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const deletion = String(erasureToken || '').trim();
   return { url: u.origin + u.pathname.replace(/\/+$/, ''), project: String(project).trim(), token, ...(deletion ? { erasureToken: deletion } : {}) };
 }
@@ -132,15 +141,15 @@ export function createGitlab(conf, { fetchImpl = fetch } = {}) {
     try {
       res = await fetchImpl(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      throw new GitlabError(e?.name === 'TimeoutError' ? 'GitLab이 제때 답하지 않았어요.' : 'GitLab에 연결하지 못했어요.');
+      throw new GitlabError(e?.name === 'TimeoutError' ? 'errors.issue_timeout' : 'errors.issue_unreachable', { name: 'GitLab' });
     }
-    if (res.status >= 300 && res.status < 400) throw new GitlabError('GitLab이 다른 주소로 보내려 해요. 주소 설정을 확인해 주세요.');
-    if (!res.ok) throw Object.assign(new GitlabError(`GitLab이 오류(${res.status})로 답했어요.`), { status: res.status });
+    if (res.status >= 300 && res.status < 400) throw new GitlabError('errors.issue_redirect_2', { name: 'GitLab' });
+    if (!res.ok) throw Object.assign(new GitlabError('errors.issue_status', { name: 'GitLab', status: res.status }), { status: res.status });
     if (raw) return res;
-    try { return await res.json(); } catch { throw new GitlabError('GitLab의 답을 읽지 못했어요.'); }
+    try { return await res.json(); } catch { throw new GitlabError('errors.issue_bad_reply', { name: 'GitLab' }); }
   }
   const call = (method, path, options) => request(method, new URL(base + path), options);
-  const erasureError = (code) => Object.assign(new GitlabError('GitLab의 외부 개선 요청 삭제를 확인하지 못했어요.'), { code });
+  const erasureError = (code) => Object.assign(new GitlabError('errors.issue_erasure', { name: 'GitLab' }), { code });
   const sameOrigin = (uri) => uri.origin === new URL(url).origin && !uri.username && !uri.password && !uri.search && !uri.hash;
   const safeUrl = (u) => (typeof u === 'string' && /^\/uploads\/[^\s<>]+$/.test(u) ? u.replace(/\(/g, '%28').replace(/\)/g, '%29') : '');
   return {
@@ -163,7 +172,7 @@ export function createGitlab(conf, { fetchImpl = fetch } = {}) {
     },
     async createIssue({ title, description, labels }) {
       const out = await call('POST', '/issues', { json: { title, description, labels: labels.join(',') } });
-      if (!Number.isInteger(out?.iid)) throw new GitlabError('GitLab의 답을 읽지 못했어요.');
+      if (!Number.isInteger(out?.iid)) throw new GitlabError('errors.issue_bad_reply', { name: 'GitLab' });
       return { iid: out.iid, url: String(out.web_url || '') };
     },
     ...(erasureToken ? {
