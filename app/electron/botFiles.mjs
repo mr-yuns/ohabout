@@ -7,6 +7,7 @@
 import { constants as FS, fstatSync, openSync, readSync, closeSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isSensitivePath } from './ai/sensitive.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export const READ_FILES_MAX = 5; // 블록 하나에 읽는 파일 수
 export const READ_ROUNDS_MAX = 2; // 호출 하나에서 읽기 블록을 받는 횟수(botTurn 이 셈)
@@ -30,25 +31,25 @@ export function planRead(folder, paths) {
   for (const raw of paths || []) {
     const p = String(raw || '').trim();
     const refuse = (why) => out.refused.push({ path: p.slice(0, 200), why });
-    if (!base) { refuse('참고 폴더가 없어요'); continue; }
-    if (!p || /[\0\n\r]/.test(p)) { refuse('경로가 맞지 않아요'); continue; }
-    if (p.startsWith('~')) { refuse('참고 폴더 밖이에요'); continue; }
+    if (!base) { refuse(t('main.botFiles.referenceFolderDoesntExist')); continue; }
+    if (!p || /[\0\n\r]/.test(p)) { refuse(t('main.botFiles.pathIsntValid')); continue; }
+    if (p.startsWith('~')) { refuse(t('main.botFiles.itsOutsideReferenceFolder')); continue; }
     // 절대 경로는 참고 폴더(실제 경로나 고른 경로) 안일 때만, 상대 경로는 참고 폴더 기준
     const rel = isAbsolute(p)
       ? [base, resolve(folder)].map((b) => relative(b, resolve(p))).find((r) => r && !r.startsWith('..') && !isAbsolute(r)) || ''
       : relative(base, resolve(base, p));
-    if (!rel || rel.startsWith('..') || isAbsolute(rel)) { refuse('참고 폴더 밖이에요'); continue; }
-    if (isSensitivePath(rel)) { refuse('비밀값이 들기 쉬운 파일이라 읽지 않아요'); continue; }
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) { refuse(t('main.botFiles.itsOutsideReferenceFolder')); continue; }
+    if (isSensitivePath(rel)) { refuse(t('main.botFiles.itsFileMayHold')); continue; }
     const real = realOf(join(base, rel));
-    if (!real) { refuse('파일이 없어요'); continue; }
-    if (!inside(base, real)) { refuse('참고 폴더 밖을 가리키는 링크예요'); continue; }
+    if (!real) { refuse(t('main.botFiles.fileDoesntExist')); continue; }
+    if (!inside(base, real)) { refuse(t('main.botFiles.itsLinkPointsOutside')); continue; }
     const realRel = relative(base, real);
-    if (isSensitivePath(realRel)) { refuse('비밀값이 들기 쉬운 파일이라 읽지 않아요'); continue; }
+    if (isSensitivePath(realRel)) { refuse(t('main.botFiles.itsFileMayHold')); continue; }
     let st;
-    try { st = statSync(real); } catch { refuse('파일이 없어요'); continue; }
-    if (!st.isFile()) { refuse('파일이 아니에요(폴더는 읽지 않아요)'); continue; }
+    try { st = statSync(real); } catch { refuse(t('main.botFiles.fileDoesntExist')); continue; }
+    if (!st.isFile()) { refuse(t('main.botFiles.isntFileFoldersArent')); continue; }
     if (out.ok.some((x) => x.abs === real)) continue;
-    if (out.ok.length >= READ_FILES_MAX) { refuse(`한 번에 ${READ_FILES_MAX}개까지 읽어요`); continue; }
+    if (out.ok.length >= READ_FILES_MAX) { refuse(t('main.botFiles.filesReadTime', { readFilesMax: READ_FILES_MAX })); continue; }
     // rel: 요청한 이름, real: 링크를 푼 실제 자리(참고 폴더 기준, 승인 카드에 보임), dev·ino: 연 파일이 이 파일인지 견줄 표지
     out.ok.push({ rel: rel.split(sep).join('/'), real: realRel.split(sep).join('/'), abs: real, dev: st.dev, ino: st.ino });
   }
@@ -65,20 +66,20 @@ export function readPlanned(folder, planned) {
   const again = planRead(folder, planned.map((x) => x.rel));
   for (const want of planned) {
     const ok = again.ok.find((x) => x.rel === want.rel && x.abs === want.abs);
-    if (!ok) { out.push({ rel: want.rel, text: '', why: '허용한 뒤 파일이 바뀌어 읽지 않았어요' }); continue; }
+    if (!ok) { out.push({ rel: want.rel, text: '', why: t('main.botFiles.fileChangedAfterAllowed') }); continue; }
     let fd = null;
     try {
       fd = openSync(ok.abs, FS.O_RDONLY | FS.O_NOFOLLOW);
       const st = fstatSync(fd);
       const same = (x) => x.dev === st.dev && x.ino === st.ino;
-      if (!st.isFile() || !same(ok) || (want.ino !== undefined && !same(want))) { out.push({ rel: ok.rel, text: '', why: '허용한 뒤 파일이 바뀌어 읽지 않았어요' }); continue; }
+      if (!st.isFile() || !same(ok) || (want.ino !== undefined && !same(want))) { out.push({ rel: ok.rel, text: '', why: t('main.botFiles.fileChangedAfterAllowed') }); continue; }
       const buf = Buffer.alloc(READ_BYTES_MAX + 1);
       const n = readSync(fd, buf, 0, buf.length, 0);
       const body = buf.subarray(0, Math.min(n, READ_BYTES_MAX));
-      if (body.includes(0)) { out.push({ rel: ok.rel, text: '', why: '글자 파일이 아니라 읽지 않았어요' }); continue; }
+      if (body.includes(0)) { out.push({ rel: ok.rel, text: '', why: t('main.botFiles.isntTextFileSo') }); continue; }
       out.push({ rel: ok.rel, text: body.toString('utf8'), cut: n > READ_BYTES_MAX });
     } catch (e) {
-      out.push({ rel: ok.rel, text: '', why: e?.code === 'ELOOP' ? '링크라 읽지 않았어요' : '읽지 못했어요' });
+      out.push({ rel: ok.rel, text: '', why: e?.code === 'ELOOP' ? t('main.botFiles.itsLinkSoWasnt') : t('main.botFiles.couldntRead') });
     } finally { if (fd !== null) closeSync(fd); }
   }
   return out;

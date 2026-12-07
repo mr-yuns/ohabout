@@ -12,6 +12,7 @@
 //   · "참고한 곳"은 실제로 넘긴 글만, 답에서 [번호]로 가리킨 것(없으면 가장 관련 높은 3건)을 보여 줍니다.
 
 import { randomUUID } from 'node:crypto';
+import { t } from '../core/i18n/index.mjs';
 
 export const ASK_LIMITS = Object.freeze({
   question: 500, // 질문 한 줄의 글자 수
@@ -124,16 +125,16 @@ export const ASK_RUN_MS = 3 * 60e3;
 
 /** 확인이 끝나지 않았거나(check) 묻지 않고 도구를 써서(blocked) 묻기에 쓰지 않을 때의 안내 글(name: 에이전트 이름, reason: Mac 이 준 까닭 글이 있으면 그대로). 화면·폰·실행부가 같은 말을 써요. */
 export const askReadyText = (ready, name, reason = '') => (reason ? reason : ready === 'blocked'
-  ? `${name}는 묻지 않고 인터넷을 쓸 수 있어 AI에게 묻기에 사용하지 않아요. 기본 에이전트를 바꿔 주세요.`
-  : `${name}로 물어보려면 설정 › 봇 › 안전 실행 상태에서 먼저 확인해 주세요.`);
+  ? t('main.askRun.useInternetWithoutAsking', { name })
+  : t('main.askRun.askCheckFirstSettings', { name }));
 
 /** 묻기를 시작해도 되는지: 막으면 { code, message }, 되면 null. 화면(ask:start)과 폰(원격 ask.start)이 같은 판단을 써요. */
 export function askGate({ askAi, agent, noticed, running, max = ASK_MAX_RUNS, ready = 'ok', reason = '' }) {
-  if (askAi === false) return { code: 'off', message: '설정에서 AI에게 묻기를 꺼 두었어요.' };
-  if (!agent) return { code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' };
+  if (askAi === false) return { code: 'off', message: t('main.askRun.askAiTurnedOff') };
+  if (!agent) return { code: 'noagent', message: t('main.askRun.noAgentConnectedMac') };
   if (ready === 'check' || ready === 'blocked') return { code: ready === 'blocked' ? 'blocked' : 'needcheck', message: askReadyText(ready, agent.name, reason) };
-  if (!noticed) return { code: 'notice', message: '처음 묻기 전의 안내를 먼저 확인해 주세요.' };
-  if (running >= max) return { code: 'busy', message: '이미 묻고 있어요. 답이 오면 다시 물어봐 주세요.' };
+  if (!noticed) return { code: 'notice', message: t('main.askRun.readFirstTimeNotice') };
+  if (running >= max) return { code: 'busy', message: t('main.askRun.youreAlreadyAskingAsk') };
   return null;
 }
 
@@ -159,7 +160,7 @@ export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, rea
       if (ac.signal.aborted && ac.signal.reason !== 'timeout') return;
       log.warn?.('ask', `AI에게 묻기 실패: ${err?.code || 'error'}`);
       const timedOut = ac.signal.reason === 'timeout';
-      send({ state: 'error', code: timedOut ? 'timeout' : err?.code || 'error', message: timedOut ? '답이 너무 오래 걸려 멈췄어요.' : err?.friendly ? err.message : '' });
+      send({ state: 'error', code: timedOut ? 'timeout' : err?.code || 'error', message: timedOut ? t('main.askRun.answerTookTooLong') : err?.friendly ? err.message : '' });
     })
     .finally(() => { (timers.clear || clearTimeout)(timer); if (runs.get(id)?.ac === ac) runs.delete(id); });
   return { id, agent };

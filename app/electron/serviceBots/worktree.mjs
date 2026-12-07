@@ -14,6 +14,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { git as gitDefault } from '../taskWorktree.mjs';
+import { t as tr } from '../../core/i18n/index.mjs';
 
 /** 실행기 git 에 늘 얹는 설정(-c, 그리고 gh·glab 이 부르는 git 에는 GIT_CONFIG_COUNT 로) */
 export const GIT_HARDEN = [['core.hooksPath', '/dev/null'], ['core.fsmonitor', 'false'], ['protocol.ext.allow', 'never'], ['core.pager', 'cat'], ['gc.auto', '0'], ['maintenance.auto', 'false']];
@@ -93,7 +94,7 @@ const BODY_MAX = 60000;
 export function branchOf(botId, runId, hint = '') {
   const slug = String(hint || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '');
   const name = `ohabout/sb${Number(botId)}-${slug ? `${slug}-` : ''}r${Number(runId)}`;
-  if (!SVC_BRANCH_RE.test(name)) throw new Error('브랜치 이름이 맞지 않아요.');
+  if (!SVC_BRANCH_RE.test(name)) throw new Error(tr('main.worktree.branchNameIsntValid'));
   return name;
 }
 
@@ -111,12 +112,12 @@ export function runTool(cmd, args, { cwd, env = process.env, timeout = 120e3 } =
  * @param {{ repo:string, dir:string, branch:string, gitRun?:Function, env?:object }} o
  */
 export async function openWorktree({ repo, dir, branch, gitRun = gitDefault, env }) {
-  if (!SVC_BRANCH_RE.test(branch)) throw new Error('브랜치 이름이 맞지 않아요.');
-  if (!repo || !existsSync(repo)) throw Object.assign(new Error('봇 저장소 폴더를 찾지 못했어요.'), { code: 'repo_missing' });
+  if (!SVC_BRANCH_RE.test(branch)) throw new Error(tr('main.worktree.branchNameIsntValid'));
+  if (!repo || !existsSync(repo)) throw Object.assign(new Error(tr('main.worktree.couldntFindBotsRepository')), { code: 'repo_missing' });
   const run = svcGit(gitRun);
   const opts = (cwd) => ({ cwd, ...(env ? { env } : {}) });
   const top = await run(['rev-parse', '--show-toplevel'], opts(repo)).catch(() => '');
-  if (!top) throw Object.assign(new Error('봇 저장소가 git 저장소가 아니에요.'), { code: 'repo_not_git' });
+  if (!top) throw Object.assign(new Error(tr('main.worktree.botsRepositoryIsntGit')), { code: 'repo_not_git' });
   const base = await run(['rev-parse', '--verify', 'HEAD^{commit}'], opts(top));
   if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
@@ -127,7 +128,7 @@ export async function openWorktree({ repo, dir, branch, gitRun = gitDefault, env
   let name = branch;
   for (let t = 1; ; t++) {
     name = t === 1 ? branch : `${branch}-t${t}`;
-    if (!SVC_BRANCH_RE.test(name) || t > TRIES) throw Object.assign(new Error('이 실행의 브랜치를 더 만들 수 없어요.'), { code: 'branch_exists' });
+    if (!SVC_BRANCH_RE.test(name) || t > TRIES) throw Object.assign(new Error(tr('main.worktree.noMoreBranchesMade')), { code: 'branch_exists' });
     const exists = await run(['rev-parse', '--verify', '--quiet', `refs/heads/${name}`], opts(top)).then(Boolean, () => false);
     if (!exists) break;
     const extra = Number(await run(['rev-list', '--count', `${base}..refs/heads/${name}`], opts(top)).catch(() => '1')) || 0;

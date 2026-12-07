@@ -532,7 +532,7 @@ test('K7: 되돌리기에서 앞 플랫폼 진입 파일 다시 만들기도 실
 test('K4: 작업 공간 세션을 쓰는 메인 길(터미널에서 이어 열기·셸 명령·곁 질문)은 작업 공간 플랫폼으로, 봇이 쉬면 그대로 거절', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /if \(mode === 'resume'\) \{\n\s+ai = orchestrator\.workspaceAi\(rid, snap\.me\.ai\);/);
-  assert.match(main, /const reason = orchestrator\.notReadyReason\(roomId, orchestrator\.workspaceAi\(roomId\)\);\n\s+if \(reason\) throw new Error\(`\$\{reason\} 지금은 명령을 실행할 수 없어요\.`\);/);
+  assert.match(main, /const reason = orchestrator\.notReadyReason\(roomId, orchestrator\.workspaceAi\(roomId\)\);\n\s+if \(reason\) throw new Error\(t\('main\.app\.workAreaCantUsed', \{ reason \}\)\);/);
   assert.equal((main.match(/const ai = orchestrator\.workspaceAi\(roomId, bot\);/g) || []).length, 2, '셸 명령·곁 질문');
   assert.equal((main.match(/if \(!bot \|\| bot === 'none'\) throw new Error\(`\$\{thisRoom\(snap\?\.room, '에서는'\)\} 봇을 쉬게 했어요\.`\);/g) || []).length, 2);
 });
