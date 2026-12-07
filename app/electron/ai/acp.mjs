@@ -18,6 +18,8 @@ import { childEnv, locate } from './locate.mjs';
 import { cliName, platformOf, platformName } from '../agentPlatforms.mjs';
 import { elicitFields } from './elicit.mjs';
 import { koSettingName } from './acpKo.mjs';
+import { t } from '../../core/i18n/index.mjs';
+import { ownError } from './ownError.mjs';
 import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
@@ -34,9 +36,9 @@ const SETTLE_MS = 3e3; // 방금 연 세션에서 설정 목록 갱신(config_op
 const friendly = (message, code) => Object.assign(new Error(message), { friendly: true, ...(code ? { code } : {}) });
 /** 남의 글을 다루는 실행을 안전한 설정으로 맞추지 못했을 때의 안내 */
 // [매번 묻기로 실행]으로 돌리지 못함(3a-2): 조용히 원래 방식으로 돌리지 않고 실행하지 않아요. 이름 뒤에 조사를 붙이지 않아요.
-const wideText = (agent, names) => `확인 카드가 필요한 차례(다른 사람의 글이나 바깥 글이 든 차례)인데 ${platformName(agent)}의 지금 설정(${names.join(', ')})이 묻지 않고 실행해요. 다시 시작하면([시작]·넘겨받은 요청의 [다시 하기]) 확인 카드로 물어요.`;
-const calmText = (agent, names) => `이 차례를 매번 묻기로 돌리지 못해 실행하지 않았어요. 묻지 않게 하는 ${platformName(agent)} 설정: ${names.join(', ')}`;
-const unsafeText = (agent, names) => `${platformName(agent)}를 묻지 않고 실행하지 않는 설정으로 바꾸지 못해 이 일을 하지 않았어요(${names.join(', ')}).`;
+const wideText = (agent, names) => t('agents.acp.wideText', { agent: platformName(agent), names: names.join(', ') });
+const calmText = (agent, names) => t('agents.acp.calmText', { agent: platformName(agent), names: names.join(', ') });
+const unsafeText = (agent, names) => t('agents.acp.unsafeText', { agent: platformName(agent), names: names.join(', ') });
 
 /** 줄 단위 JSON-RPC 2.0 통로. 에이전트가 보낸 요청(onRequest)과 알림(onNotify)을 받고, 내 요청은 request() 로 보냅니다. */
 export class AcpPeer {
@@ -60,7 +62,7 @@ export class AcpPeer {
         if (line) this.receive(line);
       }
     });
-    input.on('end', () => this.close(new Error('에이전트가 연결을 닫았어요.')));
+    input.on('end', () => this.close(ownError(t('agents.acp.closedByAgent'))));
     input.on('error', (e) => this.close(e));
   }
   receive(line) {
@@ -77,7 +79,7 @@ export class AcpPeer {
     const wait = this.pending.get(msg.id);
     if (!wait) return;
     this.pending.delete(msg.id);
-    if (msg.error) wait.reject(Object.assign(new Error(msg.error.message || 'ACP 오류'), { rpcCode: msg.error.code, data: msg.error.data }));
+    if (msg.error) wait.reject(Object.assign(new Error(msg.error.message || t('agents.acp.rpcError')), { rpcCode: msg.error.code, data: msg.error.data }));
     else wait.resolve(msg.result);
   }
   send(obj) {
@@ -85,14 +87,14 @@ export class AcpPeer {
     try { this.out.write(`${JSON.stringify(obj)}\n`); } catch { /* 닫힌 통로 */ }
   }
   request(method, params, { signal = null, timeoutMs = 0 } = {}) {
-    if (this.closed) return Promise.reject(this.closeError || new Error('에이전트 연결이 닫혔어요.'));
+    if (this.closed) return Promise.reject(this.closeError || ownError(t('agents.acp.connectionClosed')));
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       let timer = null;
       const done = (fn) => (v) => { clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); fn(v); };
-      const onAbort = () => { this.pending.delete(id); done(reject)(new Error('멈췄어요')); };
+      const onAbort = () => { this.pending.delete(id); done(reject)(ownError(t('agents.stopped'), { code: 'stopped' })); };
       this.pending.set(id, { resolve: done(resolve), reject: done(reject) });
-      if (timeoutMs) timer = setTimeout(() => { this.pending.delete(id); done(reject)(friendly(`에이전트가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않았어요.`)); }, timeoutMs);
+      if (timeoutMs) timer = setTimeout(() => { this.pending.delete(id); done(reject)(friendly(t('agents.acp.noReply', { n: Math.round(timeoutMs / 1000) }))); }, timeoutMs);
       signal?.addEventListener?.('abort', onAbort, { once: true });
       this.send({ jsonrpc: '2.0', id, method, params });
     });
@@ -101,7 +103,7 @@ export class AcpPeer {
   close(err) {
     if (this.closed) return;
     this.closed = true;
-    this.closeError = err || new Error('에이전트 연결이 닫혔어요.');
+    this.closeError = err || ownError(t('agents.acp.connectionClosed'));
     for (const w of this.pending.values()) w.reject(this.closeError);
     this.pending.clear();
     this.onClose(this.closeError);
@@ -115,20 +117,21 @@ export const isAuthRequired = (e) => e?.rpcCode === -32000 || /auth(entication)?
 export function loginHint(agent) {
   const p = platformOf(agent);
   const cmd = p?.login || p?.cmd || agent;
-  return `${platformName(agent)}에 로그인이 필요해요. 터미널에서 \`${cmd}\`를 실행해 로그인한 뒤 다시 보내 주세요.`;
+  return t('agents.acp.loginNeeded', { agent: platformName(agent), cmd });
 }
 
+// label 은 사전 키예요(보이는 곳에서 t 로 찾아요: 모듈을 불러올 때 글을 굳히지 않음).
 const KIND = {
-  read: { group: 'read', label: '파일 읽기' },
-  edit: { group: 'edit', label: '파일 수정' },
-  delete: { group: 'edit', label: '파일 삭제' },
-  move: { group: 'edit', label: '파일 이동' },
-  search: { group: 'search', label: '찾기' },
-  execute: { group: 'command', label: '명령 실행' },
-  fetch: { group: 'web', label: '웹 읽기' },
-  think: { group: 'other', label: '생각' },
-  switch_mode: { group: 'other', label: '모드 바꾸기' },
-  other: { group: 'mcp', label: '도구' },
+  read: { group: 'read', label: 'agents.look.read' },
+  edit: { group: 'edit', label: 'agents.look.edit' },
+  delete: { group: 'edit', label: 'agents.look.delete' },
+  move: { group: 'edit', label: 'agents.look.move' },
+  search: { group: 'search', label: 'agents.look.search' },
+  execute: { group: 'command', label: 'agents.look.execute' },
+  fetch: { group: 'web', label: 'agents.look.fetch' },
+  think: { group: 'other', label: 'agents.look.think' },
+  switch_mode: { group: 'other', label: 'agents.look.switchMode' },
+  other: { group: 'mcp', label: 'agents.look.other' },
 };
 const EDITS = new Set(['edit', 'delete', 'move']);
 // 도구 상태(ACP tool_call 의 status). 끝난 상태 failed·cancelled 는 finish 가 거절함·멈춤·실패로 나눠요(acpEndStatus).
@@ -223,7 +226,7 @@ export function toolLook(call, cwd = '') {
   const loc = first ? `${shortPath(first.path, cwd)}${line ? `:${line}` : ''}` : '';
   const cmd = typeof raw.command === 'string' ? raw.command : Array.isArray(raw.command) ? raw.command.join(' ') : '';
   const target = call?.kind === 'execute' ? (cmd || call?.title || '') : (loc || raw.pattern || raw.query || raw.url || call?.title || '');
-  const label = call?.kind && KIND[call.kind] && call.kind !== 'other' ? k.label : (call?.title || call?.name || k.label);
+  const label = call?.kind && KIND[call.kind] && call.kind !== 'other' ? t(k.label) : (call?.title || call?.name || t(k.label));
   const input = Object.keys(raw).length ? JSON.stringify(raw, null, 2) : '';
   const abs = first && isAbsolute(String(first.path)) ? String(first.path) : '';
   const url = typeof raw.url === 'string' ? raw.url : '';
@@ -359,22 +362,22 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
 
 /** 입력 요청의 폼 칸(elicit.mjs 의 fields) → 질문 카드의 질문(순수 함수). 칸이 없는 확인만의 폼은 메시지 하나를 질문으로. */
 export function elicitQuestions(fields, message = '') {
-  if (!fields?.length) return message ? [{ id: '_', question: String(message), options: [{ label: '확인' }] }] : [];
+  if (!fields?.length) return message ? [{ id: '_', question: String(message), options: [{ label: t('common.ok') }] }] : [];
   return fields.map((f) => ({
     id: f.key, header: fields.length > 1 ? f.label : '', question: fields.length > 1 ? f.desc || f.label : [message, f.desc].filter(Boolean).join('\n') || f.label,
-    multi: f.type === 'multi', options: f.type === 'boolean' ? [{ label: '예' }, { label: '아니요' }] : (f.options || []).map((o) => ({ label: o.label })),
+    multi: f.type === 'multi', options: f.type === 'boolean' ? [{ label: t('agents.acp.yes') }, { label: t('agents.acp.no') }] : (f.options || []).map((o) => ({ label: o.label })),
   }));
 }
 /** 입력 요청의 답(content) → 질문 카드의 답(보기는 보이는 이름으로, 순수 함수). */
 export function elicitAnswers(fields, content) {
-  if (!fields?.length) return { _: '확인' };
+  if (!fields?.length) return { _: t('common.ok') };
   const c = content && typeof content === 'object' ? content : {};
   const name = (f, v) => f.options?.find((o) => o.value === v)?.label ?? String(v);
   const out = {};
   for (const f of fields) {
     if (!Object.hasOwn(c, f.key)) continue;
     const v = c[f.key];
-    out[f.key] = f.type === 'multi' ? (Array.isArray(v) ? v : [v]).map((x) => name(f, x)) : f.type === 'boolean' ? (v ? '예' : '아니요') : name(f, v);
+    out[f.key] = f.type === 'multi' ? (Array.isArray(v) ? v : [v]).map((x) => name(f, x)) : f.type === 'boolean' ? (v ? t('agents.acp.yes') : t('agents.acp.no')) : name(f, v);
   }
   return out;
 }
@@ -395,11 +398,11 @@ export function describePermission(agent, params, cwd = '') {
   const diffs = callDiffs(call);
   const kind = call.kind === 'execute' ? 'command' : EDITS.has(call.kind) ? 'file' : 'other';
   const detail = diffs.length
-    ? diffs.map((d) => `파일: ${shortPath(d.path, cwd)}\n${diffBlock(d.oldText ?? '', d.newText ?? '')}`).join('\n\n')
+    ? diffs.map((d) => `${t('agents.acp.fileLine', { path: shortPath(d.path, cwd) })}\n${diffBlock(d.oldText ?? '', d.newText ?? '')}`).join('\n\n')
     : kind === 'command' ? look.target : [call.title, look.input].filter(Boolean).join('\n\n');
   const always = (params?.options || []).some((o) => o.kind === 'allow_always');
   // 제목은 Codex 승인 카드처럼 할 일의 종류로(명령·파일은 내용이 detail 에 있어 되풀이하지 않음)
-  const tool = kind === 'command' ? '명령 실행' : kind === 'file' ? '파일 수정' : (call.title || look.label);
+  const tool = kind === 'command' ? t('agents.look.execute') : kind === 'file' ? t('agents.look.edit') : (call.title || look.label);
   // diff: 바뀌는 줄(-·+)을 보인다는 표시(승인 카드의 "바뀌는 내용"과 빨강·초록 안내, Claude 의 Edit 과 같게)
   return { ai: agent, kind, tool, detail, cwd, ...(diffs.length ? { diff: true } : {}), ...(always ? {} : { noRemember: true }) };
 }
@@ -534,7 +537,7 @@ class AcpAgent {
     child.stderr?.setEncoding?.('utf8');
     child.stderr?.on?.('data', (d) => { this.stderr = (this.stderr + d).slice(-STDERR_KEEP); });
     child.on?.('error', (e) => this.peer?.close(e));
-    child.on?.('exit', (code) => this.peer?.close(new Error(`에이전트가 끝났어요(코드 ${code ?? '?'}).`)));
+    child.on?.('exit', (code) => this.peer?.close(ownError(t('agents.acp.exited', { code: code ?? '?' }))));
     this.peer = new AcpPeer(child.stdout, child.stdin, {
       onNotify: (method, params) => {
         if (method !== 'session/update') return;
@@ -547,7 +550,7 @@ class AcpAgent {
         if (method === 'session/request_permission') return this.ask ? this.ask(params) : { outcome: { outcome: 'cancelled' } };
         // 입력 요청(ACP elicitation, 폼): 이 세션의 차례 안에서 물을 곳이 있을 때만 묻고, 그 밖(세션 밖·일회용·주소 열기)은 거절합니다.
         if (method === 'elicitation/create') return this.elicit && params?.sessionId === this.sessionId ? this.elicit(params) : { action: 'decline' };
-        throw Object.assign(new Error(`지원하지 않는 요청이에요: ${method}`), { rpcCode: -32601 });
+        throw Object.assign(new Error(`지원하지 않는 요청이에요: ${method}`), { rpcCode: -32601 }); // hangul-ok: protocol error replied to the agent process, not shown
       },
       onClose: () => { this.dead = true; },
     });
@@ -582,7 +585,7 @@ class AcpAgent {
     }
     const r = await call('session/new', base);
     this.sessionId = String(r?.sessionId || '');
-    if (!this.sessionId) throw friendly(`${platformName(this.agent)}가 작업을 열지 못했어요.`);
+    if (!this.sessionId) throw friendly(t('agents.acp.openFailed', { agent: platformName(this.agent) }));
     this.takeOptions(r);
     this.fresh = true;
     this.blank = true; // 아직 아무 말도 보내지 않은 새 세션(지침을 첫 말 앞에 붙임)
@@ -605,10 +608,10 @@ class AcpAgent {
  */
 export async function spawnPlatform(agent, cwd, { isolation = null } = {}) {
   const p = platformOf(agent);
-  if (!p?.acp) throw friendly(`${platformName(agent)}는 앱 작업으로 연결할 수 없어요.`);
+  if (!p?.acp) throw friendly(t('agents.acp.notAppTask', { agent: platformName(agent) }));
   let bin = null;
   for (const name of [p.cmd, ...(p.aliases || [])]) { bin = await locate(name); if (bin) break; }
-  if (!bin) throw friendly(`${cliName(p.id)}를 찾지 못했어요. 설치한 뒤 다시 시도해 주세요(${p.homepage}).`, 'missing');
+  if (!bin) throw friendly(t('agents.acp.notFound', { cli: cliName(p.id), url: p.homepage }), 'missing');
   // npm·nvm 으로 깐 CLI(#!/usr/bin/env node)가 node 를 찾을 수 있게 실행 파일이 있는 폴더를 PATH 맨 앞에 둡니다.
   const env = { ...childEnv(), ...p.acp.env };
   env.PATH = `${dirname(bin)}:${env.PATH || ''}`;
@@ -678,7 +681,7 @@ export class AcpPool {
   async ensure(key, { agent, cwd, sessionId = '', signal = null, ask = null, isolation = null }) {
     let e = this.map.get(key);
     if (e && (e.a.dead || e.a.agent !== agent || (e.a.cwd !== cwd && !e.a.isolation) || !!e.a.isolation !== !!isolation || (sessionId && e.a.sessionId && e.a.sessionId !== sessionId))) { this.close(key); e = null; }
-    if (e?.a.busy) throw friendly('이 작업이 아직 일하는 중이에요. 끝난 뒤 다시 보내 주세요.');
+    if (e?.a.busy) throw friendly(t('agents.acp.stillWorking'));
     if (e) return { a: e.a, restarted: false, fresh: false };
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
     if (isolation) a.isolation = isolation; // 안전 실행(sandbox-exec·임시 홈)으로 띄움
@@ -748,9 +751,9 @@ export class AcpPool {
    */
   async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
-    if (isolation && (!once || !safe)) throw friendly('안전 실행은 일회용 안전 실행에서만 써요.');
+    if (isolation && (!once || !safe)) throw friendly(t('agents.acp.safeOnceOnly'));
     // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
-    if ((noTools || toolWatch) && !isolation) throw friendly('도구 감시는 안전 실행에서만 써요.');
+    if ((noTools || toolWatch) && !isolation) throw friendly(t('agents.acp.toolWatchSafeOnly'));
     // once: 일회용(채널의 질문 조사·요약·심판 등). 이 차례만 쓰고 세션을 닫거나 지운 뒤 프로세스를 끝냅니다.
     // safe: 남의 글을 다루는 실행. 고른 모드 대신 에이전트가 주는 읽기 전용·계획 모드(없으면 기본 모드)로 맞춥니다(acpOptions 의 safeModeConfig).
     // systemSent: 이 세션에 지침을 이미 보냈는지(부른 쪽이 기록). 주지 않으면 새 세션일 때만 붙입니다.
@@ -779,7 +782,7 @@ export class AcpPool {
     const state = {};
     const { a, restarted } = await this.ensure(key, { agent, cwd, sessionId, signal, isolation });
     cwd = a.cwd; // 안전 실행은 세션 폴더가 격리의 빈 작업 폴더로 바뀔 수 있음(승인 판단도 그 폴더로)
-    if (restarted) feed.notice(`${platformName(agent)}가 이전 작업을 이어받지 못해 새 작업으로 시작했어요.`, 'warn');
+    if (restarted) feed.notice(t('agents.acp.restarted', { agent: platformName(agent) }), 'warn');
     a.busy = true;
     clearTimeout(this.map.get(key)?.timer);
     onSession?.(a.sessionId);
@@ -827,11 +830,11 @@ export class AcpPool {
       applied = [];
     }
     const unconfirmed = applied.filter((x) => x.error === 'unconfirmed');
-    if (unconfirmed.length) feed.notice(`확인하지 않은 위험한 설정(${unconfirmed.map((x) => koName(x.id)).join(', ')})은 쓰지 않았어요. 다시 선택하면 확인 창이 떠요.`, 'warn');
+    if (unconfirmed.length) feed.notice(t('agents.acp.unconfirmedSkipped', { names: unconfirmed.map((x) => koName(x.id)).join(', ') }), 'warn');
     const failed = applied.filter((x) => !x.ok && x.error !== 'unconfirmed');
     if (failed.length) {
       const names = failed.map((x) => koName(x.id)).join(', ');
-      feed.notice(`${platformName(agent)}가 고른 설정(${names})을 받지 않아 지금 설정으로 보냈어요.`, 'warn');
+      feed.notice(t('agents.acp.settingsRejected', { agent: platformName(agent), names }), 'warn');
     }
     a.route = updateTranslator(feed, { cwd, state, stopping: () => stoppedBy(signal) }); // 시간 초과(timeout)는 멈춤이 아니라 실패
     // 도구 감시(noTools·toolWatch): think 가 아닌 도구 알림마다 종류·권한 요청 여부·돌았는지(ran)·끝남(done)·웹 주소를 다루는지(web)를 적어요.
@@ -850,7 +853,7 @@ export class AcpPool {
       a.peer?.notify('session/cancel', { sessionId: a.sessionId });
       this.close(key);
     };
-    const toolStop = () => Object.assign(friendly('에이전트가 도구를 쓰려고 해서 답을 멈췄어요. 다시 물어봐 주세요.'), { code: 'tools', autoRan: toolHit?.autoRan === true });
+    const toolStop = () => Object.assign(friendly(t('agents.acp.toolStopped')), { code: 'tools', autoRan: toolHit?.autoRan === true });
     if (noTools || toolWatch) {
       const inner = a.route;
       const count = (u, scope) => {
@@ -952,12 +955,12 @@ export class AcpPool {
     try {
       const turn = a.peer.request('session/prompt', { sessionId: a.sessionId, prompt: prompts });
       const r = signal
-        ? await Promise.race([turn, new Promise((res, rej) => signal.addEventListener('abort', () => setTimeout(() => rej(new Error('멈췄어요')), CANCEL_WAIT_MS).unref?.(), { once: true }))])
+        ? await Promise.race([turn, new Promise((res, rej) => signal.addEventListener('abort', () => setTimeout(() => rej(ownError(t('agents.stopped'), { code: 'stopped' })), CANCEL_WAIT_MS).unref?.(), { once: true }))])
         : await turn;
       stopReason = String(r?.stopReason || '');
     } catch (err) {
       if (toolHit) { this.close(key); throw toolStop(); }
-      if (signal?.aborted) { this.close(key); throw new Error('멈췄어요'); }
+      if (signal?.aborted) { this.close(key); throw ownError(t('agents.stopped'), { code: 'stopped' }); }
       this.close(key);
       if (wideMid.length) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
       throw this.explain(err, a, agent, signal);
@@ -976,11 +979,11 @@ export class AcpPool {
     if (toolHit) throw toolStop();
     if (!a.dead) this.idle(key);
     if (wideMid.length && !signal?.aborted) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
-    if (stopReason === 'cancelled' || signal?.aborted) throw new Error('멈췄어요');
+    if (stopReason === 'cancelled' || signal?.aborted) throw ownError(t('agents.stopped'), { code: 'stopped' });
     feed.part();
-    if (stopReason === 'max_tokens') feed.notice('답이 너무 길어 중간에 끊겼어요.', 'warn');
-    if (stopReason === 'max_turn_requests') feed.notice('한 번에 할 수 있는 단계를 다 써서 멈췄어요. 이어서 하려면 다시 보내 주세요.', 'warn');
-    if (stopReason === 'refusal') feed.notice(`${platformName(agent)}가 이 요청에 답하지 않기로 했어요.`, 'warn');
+    if (stopReason === 'max_tokens') feed.notice(t('agents.acp.maxTokens'), 'warn');
+    if (stopReason === 'max_turn_requests') feed.notice(t('agents.acp.maxTurnRequests'), 'warn');
+    if (stopReason === 'refusal') feed.notice(t('agents.acp.refusal', { agent: platformName(agent) }), 'warn');
     const parts = feed.parts();
     // 답 글은 마지막 본 글 하나입니다(중간 설명 글은 조각에 남음). texts 에 중간 글을 넣으면 화면이 답에 한 번 더 붙입니다(Claude 실행부와 같게).
     let last = -1;
@@ -1056,7 +1059,7 @@ export class AcpPool {
     };
     try {
       await a.start({ signal });
-      if (!a.caps?.loadSession) throw friendly(`${platformName(agent)}는 이전 기록을 불러올 수 없어요.`);
+      if (!a.caps?.loadSession) throw friendly(t('agents.acp.noHistory', { agent: platformName(agent) }));
       a.sessionId = sessionId;
       a.route = route;
       await a.peer.request('session/load', { sessionId, cwd, mcpServers: [] }, { signal, timeoutMs: START_MS });
@@ -1080,12 +1083,12 @@ export class AcpPool {
     return out;
   }
   explainOnly(err, a, agent, signal) {
-    if (signal?.aborted) return new Error('멈췄어요');
+    if (signal?.aborted) return ownError(t('agents.stopped'), { code: 'stopped' });
     if (err?.friendly) return err;
     if (isAuthRequired(err)) return friendly(loginHint(agent), 'login');
     const tail = String(a?.stderr || '').trim().split('\n').filter(Boolean).slice(-3).join(' / ');
     if (/auth|login|sign.?in|unauthori[sz]ed|credential/i.test(tail)) return friendly(loginHint(agent), 'login');
     const why = String(err?.message || err || '').replace(/\s+/g, ' ').slice(0, 300);
-    return friendly(`${platformName(agent)}가 일을 마치지 못했어요: ${why}${tail && !why.includes(tail) ? ` (${tail.slice(0, 300)})` : ''}`);
+    return friendly(t('agents.acp.failed', { agent: platformName(agent), why, tail: tail && !why.includes(tail) ? ` (${tail.slice(0, 300)})` : '' }));
   }
 }

@@ -55,5 +55,5 @@ test('실행부: 사용자 멈춤만 interrupt, 멈춘 차례의 result 뒤에�
   assert.match(src, /signal\.reason === 'user' && q && input && !input\.closed\) stopping = gentleStop/);
   // 멈춘 차례의 result 는 결과로 세지 않고(skipResult) 입력을 닫음
   assert.match(src, /turn\.handle\(msg, \{ skipResult: !!stopping \}\);\n\s+if \(msg\.type === 'result' && stopping\) input\?\.close\(\);/);
-  assert.match(src, /if \(stopping\) throw new Error\('멈췄어요\.'\);/);
+  assert.match(src, /if \(stopping\) throw ownError\(t\('agents\.stoppedDot'\), \{ code: 'stopped' \}\);/);
 });

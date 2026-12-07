@@ -2,5 +2,5 @@
 # 줄 하나만 건너뛰려면 그 줄에 `// hangul-ok`, 여러 줄은 `// hangul-ok-start` ~ `// hangul-ok-end` 로 감싸요.
 # (app/core/systemText.mjs 의 LEGACY_SYSTEM_TEXT 는 마커 주석으로 허용)
 app/electron/prompts.mjs
-app/electron/ai/**
+app/electron/ai/statusLine.mjs
 server/src/ohabout-site/**

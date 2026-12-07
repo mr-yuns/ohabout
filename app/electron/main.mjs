@@ -999,7 +999,7 @@ function probeAcp(ai, { force = false } = {}) {
       acpProbes.delete(ai);
     } catch (e) {
       entry.state = 'failed';
-      entry.error = String(e?.message || e || '').replace(/^멈췄어요$/, '시간 안에 답하지 않았어요.').slice(0, 300) || '목록을 받지 못했어요.';
+      entry.error = (e?.code === 'stopped' ? '시간 안에 답하지 않았어요.' : String(e?.message || e || '').replace(/^멈췄어요$/, '시간 안에 답하지 않았어요.')).slice(0, 300) || '목록을 받지 못했어요.';
       appLog.warn('acp', `${platformName(ai)} 고를 목록을 미리 받지 못했어요`, e);
     }
     if (epoch === orchestrator.epoch) send('ai:acpCatalog', { ai, state: acpProbes.get(ai)?.state || 'saved' });

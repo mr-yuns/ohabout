@@ -8,6 +8,7 @@ import { ACP_ID, ACP_VALUE } from '../aiOptions.mjs';
 import { isSensitivePath, isSensitivePattern } from './sensitive.mjs';
 import { guardedPath } from './workGuard.mjs';
 import { RISKY } from './acpKo.mjs';
+import { koT } from '../../core/i18n/index.mjs'; // 원본 설정 이름은 언어와 상관없이 같게(보이는 이름은 acpKo 가 id 로 찾음)
 
 const SETTINGS_MAX = 12; // 한 에이전트에서 받는 설정 수
 const OPTIONS_MAX = 200; // 설정 하나의 고를 것 수
@@ -68,11 +69,11 @@ export function acpSettings({ configOptions, modes, models } = {}) {
   // configOptions 에 모드가 없을 때만 modes 로 대신합니다(둘 다 주는 에이전트는 같은 값이라 configOptions 를 씀).
   if (!out.some(isModeSetting) && Array.isArray(modes?.availableModes) && modes.availableModes.length) {
     const options = flatOptions(modes.availableModes, { value: (m) => m?.id, name: (m) => m?.name });
-    if (options.length) out.push({ id: 'mode', name: '모드', via: 'mode', category: 'mode', current: typeof modes.currentModeId === 'string' ? modes.currentModeId : '', options });
+    if (options.length) out.push({ id: 'mode', name: koT('agents.acp.mode'), via: 'mode', category: 'mode', current: typeof modes.currentModeId === 'string' ? modes.currentModeId : '', options });
   }
   if (!out.some(isModelSetting) && Array.isArray(models?.availableModels) && models.availableModels.length) {
     const options = flatOptions(models.availableModels, { value: (m) => m?.modelId, name: (m) => m?.name });
-    if (options.length) out.push({ id: 'model', name: '모델', via: 'model', category: 'model', current: typeof models.currentModelId === 'string' ? models.currentModelId : '', options });
+    if (options.length) out.push({ id: 'model', name: koT('agents.acp.model'), via: 'model', category: 'model', current: typeof models.currentModelId === 'string' ? models.currentModelId : '', options });
   }
   return out.slice(0, SETTINGS_MAX);
 }
