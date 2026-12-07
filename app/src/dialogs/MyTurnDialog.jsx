@@ -7,6 +7,10 @@ import { turnStageRow } from '../lib/flow.js';
 import { DueChip } from '../components/Message.jsx';
 import { lockedText } from '../lib/locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
+import { messageText } from '../../core/l10n.mjs';
+
+// 차례 줄의 글 제목: 앱이 올린 메모(번역 칸이 있음)는 보는 사람 언어로 첫 줄을, 그 밖은 잠긴 글의 첫 줄(item.title) 그대로.
+const itemTitle = (item) => plainPreview(item.l10n ? messageText({ body: item.title, l10n: item.l10n }, tNow).split('\n')[0].slice(0, 80) : item.title);
 import { gameName } from '../lib/gameNames.js';
 import { senderSubject } from '../../core/botName.mjs';
 import { useT } from '../lib/i18n.jsx';
@@ -37,10 +41,10 @@ export function turnRowParts(item) {
   const where = [item.roomTitle, item.spaceName, at ? shortWhen(at) : ''].filter(Boolean).join(' · ');
   let title;
   if (item.type === 'ai') title = aiWaitTitle(item);
-  else if (item.type === 'remind') title = plainPreview(item.title) || tNow('chat.turn.noContent');
+  else if (item.type === 'remind') title = itemTitle(item) || tNow('chat.turn.noContent');
   else if (item.type === 'game') title = tNow('chat.turn.gameTurn', { game: gameName(item.gameType) });
   else if (['stage', 'advance', 'flow'].includes(item.type)) title = turnStageRow(item, item.checks).title;
-  else title = lockedText(item) || plainPreview(item.title) || tNow('chat.turn.noContent');
+  else title = lockedText(item) || itemTitle(item) || tNow('chat.turn.noContent');
   return { icon: KIND_ICON[item.type] || 'Bell', tone: KIND_TONE[item.type] || '', title, kind: item.outdatedQuestion ? tNow('chat.turn.outdated') : kind, where };
 }
 
@@ -48,7 +52,7 @@ function TurnRow({ item, onOpen }) {
   const { t } = useT();
   const kind = { ...KIND[item.type], label: kindLabel(item.type) };
   if (item.type === 'ai' || item.type === 'remind') {
-    const title = item.type === 'ai' ? aiWaitTitle(item) : plainPreview(item.title) || tNow('chat.turn.noContent');
+    const title = item.type === 'ai' ? aiWaitTitle(item) : itemTitle(item) || tNow('chat.turn.noContent');
     const sub = item.type === 'ai' ? (item.n > 1 ? t('chat.turn.count', { n: item.n }) : '') : item.svcName ? t('chat.turn.svcMsg', { name: item.svcName }) : item.authorName ? t('chat.turn.userMsg', { name: item.authorName }) : ''; // 서비스 봇 글은 봇 이름
     return (
       <li>
@@ -98,7 +102,7 @@ function TurnRow({ item, onOpen }) {
       <button className="turn-row" onClick={() => onOpen(item)}>
         <span className={`turn-icon ${item.type}`} aria-hidden="true">{kind.icon}</span>
         <span className="turn-text">
-          <span className="turn-title">{lockedText(item) || plainPreview(item.title) || tNow('chat.turn.noContent')}</span>
+          <span className="turn-title">{lockedText(item) || itemTitle(item) || tNow('chat.turn.noContent')}</span>
           <span className="turn-sub">
             <span>{item.outdatedQuestion ? t('chat.turn.outdated') : kind.label}{item.type === 'decision' ? ` · ${DECISION_KIND[item.decisionKind] || DECISION_KIND.tech}` : item.needsDecision ? ` · ${t('chat.turn.needsDecision')}` : ''}</span>
             {item.type !== 'waiting' && item.from && <span>{t('chat.turn.asked', { who: senderSubject(item.from, item.fromBot, item.fromSvc) })}</span>}

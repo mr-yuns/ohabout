@@ -13,13 +13,14 @@ import { sentenceLines } from '../lib/lines.js';
 import { roomStages, stageRoles, canActOnStage, taskCreator } from '../lib/stages.js';
 import { askableMembers } from '../../core/botName.mjs';
 import { FLOW_START_TEXT, blocksStart, flowStartRow } from '../../core/flowStart.mjs';
+import { messageText } from '../../core/l10n.mjs';
 import { CarryChoice, openFlowResult, startFlowTask } from './FlowStartRow.jsx';
 import {
   STAGE_STATE, TASK_STATUS, advanceAsk, advanceInfo, advanceView, canApprovePlan, canStartWithAi, cleanTaskTitle, judgeInfos, judgeLine, judgeWaiting,
   questionLine, stageKind,
   stageState, stageTasks, statusMoves, taskCounts, TASK_TITLE_LIMIT,
   approvableResults, bulkApproveText, planReceiptLabel, advanceFailure, checkLists, assignedLine, canDeclineTask, canRecallTask, objectJosa, claimLines, claimView, flowHelp,
-  notReadyText,
+  notReadyText, heldStopped, heldText,
 } from '../lib/flow.js';
 
 // ---------- 확인할 것: AI가 제안한 할 일, AI가 끝낸 일의 결과
@@ -575,13 +576,12 @@ function WaitingQuestion({ roomId, id, userId, onAnswer }) {
   const declinedAi = m.meta?.closed || m.meta?.closedBy?.includes(userId);
   return <div className="flow-task-question-card">
     <p className="flow-task-question-meta">{t('flow.panel.waitQ.sentTo', { names: targets.map(target => target.name || t('flow.panel.ownerFallback')).join(', ') })}</p>
-    <p className="flow-task-question-body selectable">{lockedText(m) || m.body}</p>
+    <p className="flow-task-question-body selectable">{lockedText(m) || messageText(m, t)}</p>
     {declinedAi && <p className="hint">{t('flow.panel.waitQ.closed')}</p>}
     {mine && !m.locked && onAnswer && <button type="button" className="btn sm" onClick={() => onAnswer(id)}>{t('flow.panel.waitQ.answer')}</button>}
   </div>;
 }
 
-const HELD_STOPPED = '멈췄어요.'; // hangul-ok: core text (flow.held value) compared verbatim, not a display string
 function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, running, held, flow, canAi, archived, onTasks, onJump, onOpenThread, onToast, onFlowState }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -781,7 +781,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
           {open && <WaitingQuestion key={`${roomId}:${task.questionId}`} roomId={roomId} id={task.questionId} userId={user.id} onAnswer={archived ? null : onOpenThread} />}
         </div>
       )}
-      {stopped && <p className="hint warn flow-task-held">{sentenceLines(held === HELD_STOPPED ? t('flow.panel.task.paused') : t('flow.panel.task.pausedWith', { held }))}</p>}
+      {stopped && <p className="hint warn flow-task-held">{sentenceLines(heldStopped(held) ? t('flow.panel.task.paused') : t('flow.panel.task.pausedWith', { held: heldText(held) }))}</p>}
       {open && (
         <div className="flow-task-detail">
           {handoffDraft && actable && ['todo', 'doing', 'waiting'].includes(task.status) && <div className="flow-task-complete" role="group" aria-label={t('flow.panel.task.completion')}>

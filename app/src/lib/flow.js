@@ -5,7 +5,7 @@ import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flo
 import { plainPreview } from '../../electron/plainText.mjs';
 import { FLOW_START_TEXT, blocksStart } from '../../core/flowStart.mjs';
 import { josa } from '../../core/roomTerms.mjs';
-import { t } from '../../core/i18n/index.mjs';
+import { has, t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
 
 export const OPEN_STATUS = ['todo', 'doing', 'waiting'];
@@ -597,11 +597,25 @@ export function addRole(roles, text) {
 }
 
 /**
- * 내 AI가 방에 올린 "할 일을 끝냈어요" 글(flow.mjs doneBody: 「제목」 할 일을 끝냈어요. + 빈 줄 + 요약)을 나눕니다. 그 모양이 아니면 null.
+ * 멈춘 할 일의 까닭(flowRunner 의 flow.held): '@이름'은 보는 사람 언어의 글로, 옛 값(한국어 글)은 그대로.
+ * heldStopped: 사람이 [멈추기]로 멈춘 것인지(옛 값 '멈췄어요.' 도 함께).
+ */
+export const heldText = (held) => (typeof held === 'string' && held.startsWith('@') && has(`notes.local.flow.held.${held.slice(1)}`) ? t(`notes.local.flow.held.${held.slice(1)}`) : String(held || ''));
+export const heldStopped = (held) => held === '@stopped' || held === '멈췄어요.'; // hangul-ok: legacy flow.held value stored before codes
+
+/**
+ * 내 AI가 방에 올린 "할 일을 끝냈어요" 글(flow.mjs doneNote)을 제목과 요약으로 나눕니다. 그 글이 아니면 null.
+ * 번역 칸(l10n 키 notes.flow.done)이 있으면 그 params 로 나누고 넘길 내용 안내를 보는 사람 언어로 붙여요.
+ * 번역 칸이 없는 옛 글은 한국어 본문(「제목」 할 일을 끝냈어요. + 빈 줄 + 요약)으로 알아봐요.
  * 방 본문이 첫 줄(무슨 할 일인지)을 도드라지게, 요약을 그 아래에 그립니다.
  */
-export function flowDoneNote(body) {
-  const m = /^「([^\n]+)」 할 일을 끝냈어요\.(?:\n+([\s\S]*))?$/.exec(String(body || '').trim()); // hangul-ok: phase 3.3 (parses the Korean room message body)
+export function flowDoneNote(body, l10n = null) {
+  if (l10n?.key === 'notes.flow.done') {
+    const p = l10n.params || {};
+    const summary = [String(p.summary ?? '').trim(), p.handoff ? t('notes.flow.handoffPointer') : ''].filter(Boolean).join('\n\n');
+    return { title: String(p.title ?? ''), summary };
+  }
+  const m = /^「([^\n]+)」 할 일을 끝냈어요\.(?:\n+([\s\S]*))?$/.exec(String(body || '').trim()); // hangul-ok: legacy flow-done bodies written before l10n
   return m ? { title: m[1], summary: String(m[2] || '').trim() } : null;
 }
 

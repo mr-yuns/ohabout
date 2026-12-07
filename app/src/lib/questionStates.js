@@ -10,8 +10,9 @@ export function directReplyBasis(question, userId) {
   return { expectedQuestionRev: question.bodyRev, questionBasis: questionBasisPreview(question.body) };
 }
 
-// 질문 한도에 걸려 조사하지 않았다는 안내 줄(조정부의 LIMIT_NOTE 와 같은 머리말)
-const isLimitNote = (m) => m?.kind === 'ai_note' && !m.deleted && !!m.meta?.error && String(m.body || '').startsWith('질문이 많아 '); // hangul-ok: phase 3 (matches the server's Korean limit note)
+// 질문 한도에 걸려 조사하지 않았다는 안내 줄(조정부 limitNote): 번역 칸의 키로, 번역 칸이 없는 옛 글은 한국어 머리말로 알아봐요.
+const isLimitNote = (m) => m?.kind === 'ai_note' && !m.deleted && !!m.meta?.error
+  && (m.l10n?.key === 'notes.question.limit' || String(m.body || '').startsWith('질문이 많아 ')); // hangul-ok: legacy limit notes written before l10n
 
 const WEEK_MS = 7 * 864e5;
 

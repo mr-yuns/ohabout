@@ -93,7 +93,7 @@ function Facts({ a }) {
   return (
     <dl className="ap-facts">
       <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.ai)}</dd></div>
-      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{toolName(a.tool)}</dd></div> : null}
+      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{a.kind === 'form' && a.server ? t('desktop.notify.formTool', { server: a.server }) : toolName(a.tool)}</dd></div> : null}
       {a.server ? <div><dt>{t('chat.approval.mcp')}</dt><dd className="mono-text">{a.server}</dd></div> : null}
       {a.cwd ? <div><dt>{t('mobile.approvals.folder')}</dt><FolderPath cwd={a.cwd} /></div> : null}
     </dl>

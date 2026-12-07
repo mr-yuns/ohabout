@@ -15,7 +15,7 @@
 //   flow.wait(할 일 → 올린 질문 번호·질문받은 사람·어디까지 답을 봤는지), flow.live(이어 볼 것이 남았는지)
 // "단계 방문"은 단계 번호와 방의 stageSeq 를 묶은 열쇠입니다(같은 단계에 다시 들어오면 새로 시작).
 import {
-  advanceCheck, advanceQuestion, answerBasis, briefPrompt, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
+  advanceCheck, advanceQuestion, answerBasis, briefPrompt, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
   questionTargets, relativePaths, repliedQuestion, resolveQuestions, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX,
   FAILS_MAX, HANDOFF_MAX, PLAN_ITEMS_MAX, PLAN_QUESTIONS_MAX, PLAN_TRIES_MAX, PLAN_WHY, TASK_NOTE_MAX, TASK_TITLE_MAX, WAIT_QUESTIONS_MAX, WORK_QUESTIONS_MAX,
 } from './flow.mjs';
@@ -36,6 +36,7 @@ import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
 import { uncertainPost } from './postReceipt.mjs';
 import { ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageResponders, taskCreator } from './stageRoles.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 const GONE = new Set(['no_task', 'not_task_owner', 'no_room', 'not_member', 'private_room']);
 const ADVANCE_QUIET = new Set(['stage_changed', 'open_tasks', 'last_stage']);
@@ -44,7 +45,13 @@ export const REMIND_MS = 15 * 60e3; // 확인 대기 중인 제안·결과를 �
 const PASS_QUIET = new Set(['stage_changed', 'has_tasks']);
 const BLOCKED_NOTE = '조사 중 승인되지 않은 일을 막았어요. 제안을 확인해 주세요.';
 const LIMIT_RETRY_MS = 30 * 60e3; // AI 사용 한도에 걸렸는데 풀리는 때를 모르면 이만큼 뒤에 다시 해 봄
-const WAITING_AFTER_AI_FAILURE = '질문받은 사람의 봇이 조사하지 못했어요.';
+// 멈춘 할 일의 까닭(flow.held): '@이름'으로 두고 화면이 보는 사람 언어로 그려요(src/lib/flow.js heldText). 옛 값은 한국어 글이라 함께 알아봐요.
+const WAITING_AFTER_AI_FAILURE = '@askFailed';
+const isAskFailed = (why) => why === WAITING_AFTER_AI_FAILURE || why === '질문받은 사람의 봇이 조사하지 못했어요.'; // hangul-ok: legacy flow.held value stored before codes
+const isStopped = (why) => why === '@stopped' || why === '멈췄어요.'; // hangul-ok: legacy flow.held value stored before codes
+// 알림 한 줄의 까닭(이 Mac 의 언어)
+const heldLine = (why) => (typeof why === 'string' && why.startsWith('@') ? t(`notes.local.flow.held.${why.slice(1)}`) : why);
+const retryNotice = (title, why) => t('notes.local.flow.retry', { title: short(title), why: heldLine(why) });
 const LIMITED = '1시간 한도를 넘었어요. 잠시 뒤 다시 눌러 주세요.';
 
 function deferredPlan(logs, roomId, id) {
@@ -685,13 +692,13 @@ export class FlowRunner {
     if (wsReady) {
       const local = this.local(roomId);
       const held = local.held || {};
-      const mine = tasks.filter(t => t.ownerId === meId && t.stageId === cur.stage.id && !t.locked && (!held[t.id] || (t.status === 'waiting' && held[t.id] === WAITING_AFTER_AI_FAILURE)));
+      const mine = tasks.filter(t => t.ownerId === meId && t.stageId === cur.stage.id && !t.locked && (!held[t.id] || (t.status === 'waiting' && isAskFailed(held[t.id]))));
       // 이어 하기: 답을 기다리던 내 할 일에 질문받은 사람의 답이 왔으면 그 일부터 보여요([시작]을 누르면 받은 답과 함께 이어서 함).
       for (const t of mine.filter((x) => x.status === 'waiting' && x.questionId)) {
         const got = await this.newAnswers(roomId, t);
         if (!stillMember()) return;
         if (got.fresh) {
-          if (held[t.id] === WAITING_AFTER_AI_FAILURE) this.clearMarks(roomId, t.id, ['wait', 'fails']);
+          if (isAskFailed(held[t.id])) this.clearMarks(roomId, t.id, ['wait', 'fails']);
           arrive(t, 'answers', `a${got.last || 0}`);
           continue;
         }
@@ -699,7 +706,7 @@ export class FlowRunner {
         if (got.gone) {
           await o.conn.api('PATCH', `/api/rooms/${roomId}/tasks/${t.id}`, taskPatch(t, { status: 'todo' }));
           if (!stillMember()) return;
-          this.hold(roomId, t.id, '기다리던 질문이 없어졌어요.');
+          this.hold(roomId, t.id, '@questionGone');
           const text = `「${short(t.title)}」에서 기다리던 질문을 볼 수 없어요. 확인한 뒤 다시 시작해 주세요.`;
           o.emit('log', roomId, o.logs.appendLog(roomId, { type: 'error', text, flowTaskId: t.id }));
           o.emit('notice', roomId, text);
@@ -933,7 +940,7 @@ export class FlowRunner {
         throw e;
       });
     };
-    this.track(o.slots.run(() => (stillMember() ? o.enqueue(roomId, '할 일을 정리하고 있어요', job, { propagate: true }) : undefined))
+    this.track(o.slots.run(() => (stillMember() ? o.enqueue(roomId, '할 일을 정리하고 있어요', job, { propagate: true, why: 'flow' }) : undefined))
       .catch((e) => (stillMember() ? this.planFailed(roomId, key, stage, e) : undefined)) // 실패 글은 조정부가 "내 AI" 창과 화면에 알립니다.
       .catch((e) => appLog.warn('flow', '할 일 정리 실패를 처리하지 못했어요', e))
       .finally(() => this.finished(roomId, stillMember)));
@@ -1910,7 +1917,7 @@ export class FlowRunner {
     const allowed = o.flowLimiter.take(`work:${roomId}`);
     if (!allowed.ok) {
       if (!manual) {
-        this.hold(roomId, task.id, '1시간 한도를 넘어 멈췄어요.');
+        this.hold(roomId, task.id, '@hourLimit');
         if (allowed.notify) o.emit('notice', roomId, `1시간 한도(${allowed.limit}개)를 넘어 할 일을 멈췄어요. [시작]을 누르면 다시 해요.`);
         this.report(roomId);
       }
@@ -1940,7 +1947,7 @@ export class FlowRunner {
         throw e;
       });
     };
-    this.track(o.workSlots.run(() => (stillMember() ? o.enqueue(roomId, '할 일을 작업하고 있어요', job, { propagate: true, long: true }) : undefined))
+    this.track(o.workSlots.run(() => (stillMember() ? o.enqueue(roomId, '할 일을 작업하고 있어요', job, { propagate: true, long: true, why: 'flow' }) : undefined))
       .catch((e) => (stillMember() ? this.workFailed(roomId, task, e) : undefined))
       .catch((e) => appLog.warn('flow', '할 일 작업 실패를 처리하지 못했어요', e))
       .finally(() => {
@@ -2018,7 +2025,7 @@ export class FlowRunner {
       // 다른 작업이 이긴 뒤에는 최신 상태를 다시 읽어 되돌리지 않습니다.
       // 내가 성공시킨 doing revision과 정확히 일치한 경우에만 위 PATCH가 적용됩니다.
       if (rollbackError?.code === 'task_changed') {
-        this.hold(roomId, task.id, '다른 사람이 이 할 일을 바꿨어요. 최신 상태를 확인해 주세요.');
+        this.hold(roomId, task.id, '@changed');
         o.emit('notice', roomId, `「${short(task.title)}」 할 일이 다른 사람에 의해 바뀌어 자동 재시도를 멈췄어요.`);
       }
     }
@@ -2039,9 +2046,9 @@ export class FlowRunner {
     // 앱을 끄면서 멈춤: 할 일만 되돌리고(위) 실패 수·멈춤 표시는 남기지 않습니다. 다음에 켜면 [시작]을 기다려요.
     if (e?.flowWhy === 'quit') return void this.setLocal(roomId, { mine: (l.mine || []).filter((id) => id !== task.id) });
     const fails = (l.fails?.[task.id] || 0) + 1;
-    const why = e?.flowWhy === 'user' ? '멈췄어요.' : e?.flowWhy === 'timeout' ? '20분이 넘게 걸려 멈췄어요.' : fails >= FAILS_MAX ? '두 번 연달아 끝내지 못했어요.' : '';
+    const why = e?.flowWhy === 'user' ? '@stopped' : e?.flowWhy === 'timeout' ? '@timeout' : fails >= FAILS_MAX ? '@fails' : '';
     this.setLocal(roomId, { fails: { ...(l.fails || {}), [task.id]: fails }, mine: (l.mine || []).filter((id) => id !== task.id), ...(why ? { held: { ...(l.held || {}), [task.id]: why } } : {}) });
-    if (why && e?.flowWhy !== 'user') o.emit('notice', roomId, `「${short(task.title)}」 ${FLOW_START_TEXT.retryHint(why)}`);
+    if (why && e?.flowWhy !== 'user') o.emit('notice', roomId, retryNotice(task.title, why));
   }
 
   // 더 하지 않고 사람에게 넘깁니다: 할 일을 '할 일'로 되돌리고 멈춰 둡니다.
@@ -2049,7 +2056,7 @@ export class FlowRunner {
     const o = this.o;
     this.clearMarks(roomId, task.id, ['fails', 'wait']);
     this.hold(roomId, task.id, why);
-    const text = `「${short(task.title)}」 ${FLOW_START_TEXT.retryHint(why)}`;
+    const text = retryNotice(task.title, why);
     o.emit('log', roomId, o.logs.appendLog(roomId, { type: 'error', text, flowTaskId: task.id }));
     o.emit('notice', roomId, text);
     this.track(o.conn.api('PATCH', `/api/rooms/${roomId}/tasks/${task.id}`, taskPatch(task, { status: 'todo', ...(detail ? { returnReason: detail.slice(0, TASK_NOTE_MAX) } : {}) })).catch(() => {}).finally(() => this.report(roomId)));
@@ -2154,7 +2161,7 @@ export class FlowRunner {
     if (r.partial) {
       o.emit('log', roomId, o.logs.appendLog(roomId, {type:'ai', partial:true, flowWork:true, flowTaskId:task.id, text:withoutActivity(r.text), streamId,
         ...(r.refs?.length ? {refs:r.refs} : {}), ...(r.usage ? {usage:r.usage} : {}), ...(r.undo ? {undo:r.undo} : {}), ...(r.changed?.length ? {changed:r.changed} : {})}));
-      this.giveUp(roomId, task, '조사 한도에서 멈췄어요. 작업 공간에 부분 결과를 남겼어요.');
+      this.giveUp(roomId, task, '@researchLimit');
       return;
     }
     // 이어 넣은 말로 답이 여럿이면, 뒤에서부터 형식([상태]·[결과])이 맞는 답을 씁니다(덧붙인 말에 대한 짧은 답이 결과를 가리지 않게).
@@ -2222,7 +2229,7 @@ export class FlowRunner {
         const detail = [parsed.share, ...notes].filter(Boolean).join('\n');
         const hold = sensitiveReason(detail) || (foreign ? reviewReasonOf(foreign) : '');
         if (hold) return void review({ ...base, outcome: 'blocked', share: parsed.share, questions: [], notes, text: `「${short(task.title)}」 할 일이 막혔는데 물어볼 담당자를 찾지 못했어요.`, reason: hold });
-        return void this.giveUp(roomId, task, '막혔는데 물어볼 담당자를 찾지 못했어요.', detail);
+        return void this.giveUp(roomId, task, '@noAsker', detail);
       }
       if (self.length) notes = [...notes, ...self.map((q) => `나에게 하는 질문은 다른 사람의 답을 받은 뒤 다시 물어요: ${short(q.text)}`)];
       const draft = { ...base, outcome: 'blocked', share: parsed.share, questions, notes, text: `「${short(task.title)}」 할 일이 막혀 ${questions.map((q) => `${q.toName} 님`).join(', ')}에게 물어보려고 해요.` };
@@ -2266,7 +2273,7 @@ export class FlowRunner {
     // 넘길 내용은 할 일의 잠긴 내용에 함께 둡니다(다음 단계의 제안·작업 프롬프트에 전문이 실리고, 진행 단계에서 펼쳐 봄).
     return this.o.conn.api('POST', `/api/rooms/${roomId}/tasks/${d.taskId}/complete`, {
       clientId, ...(d.answerGuard ? {answerGuard:d.answerGuard} : {}), task: taskPatch(d, { note: d.share.slice(0, TASK_NOTE_MAX), handoff }),
-      message: { body: doneBody(d.title, d.share, !!handoff) },
+      message: (({ text, l10n }) => ({ body: text, l10n }))(doneNote(d.title, d.share, !!handoff)),
     });
   }
 
@@ -2368,7 +2375,7 @@ export class FlowRunner {
         ensure();
         update({ status: 'discarded' });
         this.clearMarks(roomId, entry.taskId, ['wait']);
-        if (reverted) this.hold(roomId, entry.taskId, '결과를 버렸어요.');
+        if (reverted) this.hold(roomId, entry.taskId, '@discarded');
         return void done();
       }
       if (entry.outcome === 'ask' || action === 'answer') {
@@ -2442,7 +2449,7 @@ export class FlowRunner {
             if (waiting && ['hop_limit','wait_limit','bad_target','self_question','target_disabled'].includes(e.code)) {
               const detail = `${draft.questions[0].toName} 님에게 질문을 올리지 못했어요. ${e.message}`;
               this.giveUp(roomId, {id:entry.taskId, title:entry.title, revision:entry.revision},
-                '막혔는데 질문을 올리지 못했어요.', [entry.share, detail].filter(Boolean).join('\n'));
+                '@askPostFailed', [entry.share, detail].filter(Boolean).join('\n'));
               e.flowHeld = true;
             }
             throw e;
@@ -2457,7 +2464,7 @@ export class FlowRunner {
           done();
         } else if (e.code === 'task_changed') {
           update({ status: 'discarded', reason: '다른 사람이 이 할 일을 바꿨어요. 최신 상태를 확인해 주세요.' });
-          this.hold(roomId, entry.taskId, '다른 사람이 이 할 일을 바꿨어요. 최신 상태를 확인해 주세요.');
+          this.hold(roomId, entry.taskId, '@changed');
           done();
         } else if (GONE.has(e.code) || e.flowHeld) {
           update({ status: 'discarded', reason: e.message });
@@ -2485,7 +2492,7 @@ export class FlowRunner {
   /** 진행 줄의 [이어 하기]: 멈춘 흐름 작업을 풉니다(멈춘 할 일도 다시 함). */
   resume(roomId) {
     const l = this.local(roomId);
-    const held = Object.fromEntries(Object.entries(l.held || {}).filter(([, why]) => why !== '멈췄어요.'));
+    const held = Object.fromEntries(Object.entries(l.held || {}).filter(([, why]) => !isStopped(why)));
     this.setLocal(roomId, { stopped: false, held });
     this.report(roomId);
     this.schedule(roomId);

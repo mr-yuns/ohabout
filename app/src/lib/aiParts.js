@@ -306,12 +306,11 @@ export function todoLabel(items) {
   return t('ai.todoLabel', { done: list.filter((i) => i.status === 'done').length, total: list.length });
 }
 
-/** 줄 서 있는 내 요청의 안내 한 줄. running: 지금 도는 일의 이름(activity.label) */
-export function queueNote(item, running) {
+const QUEUE_WHY = new Set(['question', 'flow', 'summary', 'polish']);
+/** 줄 서 있는 내 요청의 안내 한 줄. why: 지금 도는 일의 종류(activity.why: question·flow·summary·polish, 그 밖이면 까닭 없이) */
+export function queueNote(item, why) {
   if (item.held) return t('ai.queue.held');
-  // running 은 메인 프로세스가 한국어로 지은 일의 이름(activity.label)이라 한국어 낱말로 가려요.
-  const why = running ? (/질문/.test(running) ? 'question' : /할 일/.test(running) ? 'flow' : /요약/.test(running) ? 'summary' : /다듬/.test(running) ? 'polish' : '') : ''; // hangul-ok: phase 3 (reads the label the main process made)
-  return why ? t('ai.queue.afterWhy', { why: t(`ai.queue.why.${why}`) }) : t('ai.queue.after');
+  return QUEUE_WHY.has(why) ? t('ai.queue.afterWhy', { why: t(`ai.queue.why.${why}`) }) : t('ai.queue.after');
 }
 
 // 후속 입력은 Enter로 대기시킵니다. 빈 입력칸에서만 Shift+Enter를 대기 요청에 사용합니다.

@@ -74,6 +74,8 @@ import { screenBotAnswer, secretHeldNotice, secretNotice } from './secretText.mj
 import { knownSecrets } from './ai/isolation.mjs';
 import { filesSection, planRead, readPlanned } from './botFiles.mjs';
 import { folderRiskReal, stripBidi } from './ipcGuard.mjs';
+import { koT, t } from '../core/i18n/index.mjs';
+import { withL10n } from '../core/l10n.mjs';
 
 // 도구 하나만 취소해도, 그 도구가 속한 차례 전체를 중지해도 대기 중인 요청을 거둡니다.
 function requestSignal(turn, tool) {
@@ -101,8 +103,10 @@ const lastParagraph = (text, max = 300) => [...(String(text || '').trim().split(
 export const acpForeign = ({ mode, noRecord = false, attachLive = false } = {}) => !(mode === 'chat' && !noRecord && !attachLive);
 /** runAi 가 받는 실행 방식(3b 검토 G4: 옛 맡긴 일의 task 는 없앰). 그 밖은 실행하지 않아요. */
 export const RUN_MODES = Object.freeze(['chat', 'question', 'summary']);
-// 질문 한도에 걸려 조사하지 않았다는 방 안내. 화면(Room.jsx 의 isLimitNote)이 이 머리말("질문이 많아 ")로 알아보고 연달아 온 것을 묶습니다.
-export const limitNote = (name, asker) => `질문이 많아 ${name}님의 봇이 ${asker} 님의 질문을 잠시 조사하지 않아요.`;
+// 방에 올리는 안내 글: 한국어 글(text)과 번역 칸(l10n)을 함께 만들어요. 받는 사람은 자기 언어로 봐요(core/l10n.mjs).
+const roomNote = (key, params = {}) => withL10n(koT(key, params), key, params);
+// 질문 한도에 걸려 조사하지 않았다는 방 안내. 화면(questionStates.js 의 isLimitNote)이 이 키로 알아보고 연달아 온 것을 묶습니다.
+export const limitNote = (name, asker) => roomNote('notes.question.limit', { name, asker });
 // 시간 제한: 남이 보낸 질문의 조사·할 일 제안·요약처럼 스스로 도는 일에만 겁니다(그 방의 줄을 오래 막지 않게).
 // 내 대화와 내가 승인한 흐름 작업은 Claude·Codex 를 직접 쓸 때처럼 시간 제한이 없습니다. 멈추려면 [중지]·[멈추기]를 누릅니다.
 // 승인 카드를 기다리는 시간은 세지 않아요(카드에 기한이 없음, enqueue 의 clock). 그동안 그 방의 줄은 답하거나 멈출 때까지 기다려요.
@@ -1463,7 +1467,7 @@ export class Orchestrator extends EventEmitter {
 
   activity(roomId) {
     const a = this.running.get(roomId);
-    return a ? { label: a.label, progress: a.progress } : null;
+    return a ? { label: a.label, progress: a.progress, ...(a.why ? { why: a.why } : {}) } : null;
   }
 
   // ---------- 방의 내 AI 세션(방마다 실행부별 하나, aiSession.mjs)
@@ -2116,7 +2120,8 @@ export class Orchestrator extends EventEmitter {
                 reason: why ? `${callerName}님의 요청 · ${why}` : `${callerName}님의 요청`, detail: plan.ok.map((f) => (f.real === f.rel ? f.abs : `${f.abs} (요청한 이름: ${f.rel})`)).join('\n'),
                 bot: { caller: callerName, files: plan.ok.map((f) => f.real), why, platform: provider } });
               if (!r.ok) {
-                const note = r.how === 'busy' ? `${ownerName}님의 확인을 기다리는 요청이 많아 파일을 읽지 못했어요` : `${ownerName}님이 파일 읽기를 허용하지 않았어요`;
+                // 봇의 답 끝에 붙는 한 줄: 답 본문은 봇이 쓴 글이라 번역 칸이 없어 한국어(koT)로 붙여요.
+                const note = koT(r.how === 'busy' ? 'notes.bot.readBusy' : 'notes.bot.readDenied', { owner: ownerName });
                 return { text: `봇 주인이 이 파일 읽기를 허용하지 않았어요. 파일 없이 답하세요.${plan.refused.length ? `\n\n${filesSection([], plan.refused, fence)}` : ''}`, note };
               }
             }
@@ -2159,8 +2164,11 @@ export class Orchestrator extends EventEmitter {
           // 남의 부탁으로 심판이 필요한 게임을 열 때는 이 대화의 "다른 사람이 내 봇 부르기"를 봐요(위에서 이미 봤지만 게임 심판은 판마다 다시 확인).
           const refereeGame = proposal?.kind === 'game' && gameModule(proposal.draft?.type)?.referee === 'required';
           const refereeOff = fromOther && !this.botOthersAllowed(roomId);
+          let refusedNote = null;
           if (refereeGame && refereeOff) {
-            body = `${thisRoom(this.roomDm(roomId), '에서는')} 다른 사람의 봇 호출을 받지 않아 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.`;
+            const dm = this.roomDm(roomId);
+            refusedNote = roomNote('notes.bot.refereeOff', typeof dm === 'boolean' ? { dm } : {});
+            body = refusedNote.text;
           }
           const refused = refereeGame && refereeOff;
           // 심판을 고를 수 있는 게임(라이어·마피아)은 스위치를 꺼 두었으면 심판(진행자) 없이 올려요(앱 기본 멘트로 진행).
@@ -2212,6 +2220,7 @@ export class Orchestrator extends EventEmitter {
           if (handoff?.open) this.store.setRoom(roomId, { botAskedWorkspace: new Date().toISOString() });
           const sent = await this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
             kind: 'chat', asAi: true, body,
+            ...(refusedNote && body === refusedNote.text ? { l10n: refusedNote.l10n } : {}),
             ...(message.threadId ? { threadId: message.threadId } : {}),
             // 남이 부른 호출의 답이면 "○○님의 요청" 표시(서버가 원문 글쓴이와 같은지 확인하고, 보내지 않아도 서버가 붙임)
             meta: { aiMentionReplyTo: messageId, ...(message.threadId ? {} : { replyTo: messageId }), ...(fromOther ? { botRequestBy: message.authorId } : {}), ...(calls.length ? { aiMentions: calls } : {}), ...(handoff ? { botHandoff: handoff } : {}) },
@@ -2563,7 +2572,7 @@ export class Orchestrator extends EventEmitter {
         const noteKey = `${roomId}:${m.authorId}`;
         if (Date.now() - (this.limitNoted.get(noteKey) || 0) > 3600e3) {
           this.limitNoted.set(noteKey, Date.now());
-          this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: limitNote(this.me.name, m.authorName), meta: { error: true, replyTo: m.id } }).catch(() => this.limitNoted.delete(noteKey));
+          this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, ...(({ text, l10n }) => ({ body: text, l10n }))(limitNote(this.me.name, m.authorName)), meta: { error: true, replyTo: m.id } }).catch(() => this.limitNoted.delete(noteKey));
         }
         // 내 화면의 알림은 같은 사유로 1시간에 한 번만 띄웁니다.
         if (allowed.notify) this.emit('notice', roomId, `${who} 조사를 잠시 멈췄어요. 설정 › 작업 공간에서 한도를 바꿀 수 있어요.`);
@@ -2626,10 +2635,8 @@ export class Orchestrator extends EventEmitter {
         }
         // 질문한 사람이 기다리지 않도록 방에 한 줄 남깁니다(질문마다 한 번만).
         if (this.me && !TAKEN.has(e.code) && first) {
-          const body = stoppedBy(signal)
-            ? `조사를 멈췄어요. ${this.me.name} 님이 직접 답하거나 다시 조사할 거예요.`
-            : `질문을 조사하지 못했어요. ${this.me.name} 님이 직접 답하거나 다시 조사할 거예요.`;
-          this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body, meta: { error: true, replyTo: questionId } }).catch(() => {});
+          const note = roomNote(stoppedBy(signal) ? 'notes.question.stopped' : 'notes.question.failed', { name: this.me.name });
+          this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: note.text, l10n: note.l10n, meta: { error: true, replyTo: questionId } }).catch(() => {});
         }
         if (!TAKEN.has(e.code)) throw e;
       }
@@ -2641,7 +2648,7 @@ export class Orchestrator extends EventEmitter {
   // [보내기]를 누르면 그때 맨 뒤로 새로 줄을 서고, [취소]·로그아웃이면 바로 끝냅니다. 돌려주는 약속은 실제로 돈 일의 결과입니다.
   // automatic: 받은 질문 자동 조사(자동 조사 스위치를 끄면 이 작업만 멈춤, main.mjs room:setAutoAnswer).
   // onHold: 승인 카드를 기다리는 동안 BOT_WAIT_REFRESH_MS 마다 부를 일(질문 조사가 서버에 맡아 둔 것을 이어 감).
-  enqueue(roomId, label, job, { private: isPrivate = false, questionId = null, propagate = false, silent = false, queued = null, long = false, mentionReply = false, automatic = false, onHold = null } = {}) {
+  enqueue(roomId, label, job, { private: isPrivate = false, questionId = null, propagate = false, silent = false, queued = null, long = false, mentionReply = false, automatic = false, onHold = null, why = questionId ? 'question' : '' } = {}) {
     const epoch = this.epoch;
     const current = this.roomGuard(roomId);
     const soloGen = this.solo?.gen; // 홈 세션: 이 Mac 에서 내 자료 삭제 뒤에는 멈춘 작업의 기록 줄을 남기지 않음
@@ -2674,7 +2681,7 @@ export class Orchestrator extends EventEmitter {
         },
       };
       arm();
-      this.running.set(roomId, { label, progress: '', private: isPrivate, ...(mentionReply ? { mentionReply } : {}), ...(automatic ? { automatic: true } : {}), id: item.id, questionId: questionId || null, clock });
+      this.running.set(roomId, { label, why, progress: '', private: isPrivate, ...(mentionReply ? { mentionReply } : {}), ...(automatic ? { automatic: true } : {}), id: item.id, questionId: questionId || null, clock });
       this.reportStatus(roomId);
       // questionId: 지금 조사하는 질문(질문 조사일 때만). 화면이 어느 질문을 조사 중인지 가리는 데 씁니다.
       if (!isPrivate) this.conn.send({ type: 'ai_progress', roomId, label, active: true, ...(questionId ? { questionId } : {}) });
@@ -3561,7 +3568,7 @@ export class Orchestrator extends EventEmitter {
     }
     this.redrafting.add(questionId);
     try {
-      const response = await this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'redraft', parentId: requestId, body: '답을 다시 조사해 달라고 했어요.' });
+      const response = await this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'redraft', parentId: requestId, ...(({ text, l10n }) => ({ body: text, l10n }))(roomNote('notes.question.redraft')) });
       const after = response.messages?.[0]?.id;
       this.enqueueAnswer(roomId, questionId, { label: '답을 다시 쓰고 있어요', redraft: true, note, after }).finally(() => this.redrafting.delete(questionId));
     } catch (e) {
@@ -3645,7 +3652,7 @@ export class Orchestrator extends EventEmitter {
     // 여러 창이나 기기가 같은 판의 폐기를 알아도 채널에는 안내 한 건만 남깁니다.
     this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
       kind: 'ai_note', asAi: true, clientId: `question-change-${draft.questionId}-${this.me.id}-${draft.questionRev ?? 'old'}`,
-      body: `질문이 수정되어 ${this.me.name}님의 봇이 이번 조사 결과를 올리지 않았어요. 수정된 질문으로 다시 조사할 수 있어요.`,
+      ...(({ text, l10n }) => ({ body: text, l10n }))(roomNote('notes.question.changed', { name: this.me.name })),
       meta: { replyTo: draft.questionId, questionChanged: true },
     }).catch(() => {});
   }
@@ -4263,7 +4270,7 @@ export class Orchestrator extends EventEmitter {
       // 안전 실행 결과라 내보내기 검사를 거쳐요(내 기록에서 [공유]로 방에 올릴 수 있어서). 가리지 못하면 요약을 남기지 않아요.
       const text = this.screenPrivate(roomId, withoutActivity(answer.text), '요약');
       this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text, ...(answer.partial ? {partial:true} : {}), streamId, summary: true, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}) }));
-    }, { private: true, queued: { kind: 'summary', text: ask } });
+    }, { private: true, queued: { kind: 'summary', text: ask }, why: 'summary' });
     return { count: used + skipped };
   }
 
@@ -4380,7 +4387,7 @@ export class Orchestrator extends EventEmitter {
         const added = this.screenOut(String(answer.text ?? '').split(/\s+/).filter((w) => w && !text.includes(w)).join(' '));
         if (added.blocked) throw friendly('다듬은 글에 비밀값처럼 보이는 것이 있어 쓰지 않았어요.');
         try { return validateRewriteResult(text, answer.text); } catch (e) { throw friendly(e.message); } // 결과 검사(빈 답·빠진 멘션)는 그 까닭을 그대로 알림
-      }, { private: true, propagate: true, silent: true });
+      }, { private: true, propagate: true, silent: true, why: 'polish' });
     } catch (e) {
       // 멈춤·시간 초과·실행부가 멈춘 채 끝나지 않음: 실행부의 오류 글 대신 무슨 일인지 알립니다.
       if (epoch !== this.epoch) throw friendly('로그인 상태가 바뀌어 문장 다듬기를 취소했어요.');

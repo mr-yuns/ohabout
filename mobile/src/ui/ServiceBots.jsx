@@ -792,7 +792,7 @@ export function SvcRunCard({ m, names, me }) {
   const approvals = useContext(ApprovalContext);
   const [error, setError] = useState('');
   const run = ctx?.runs?.get(m.meta.svcBot.run) || null;
-  const card = cardOf(m.body, run);
+  const card = cardOf(m.body, run, m.l10n);
   const owner = m.authorId === me?.id;
   const ask = owner ? svcApprovals(approvals?.list).find((a) => Number(a.svcBot.runId) === m.meta.svcBot.run) : null;
   const state = card.state === 'plain' ? 'done' : card.state;
