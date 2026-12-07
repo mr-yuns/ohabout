@@ -347,7 +347,7 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
     const list = all.filter((trg) => triggerFilter(trg, runs, filter) && (!key || `${triggerTitle(trg, bot.name)} ${trg.instructions || ''}`.toLowerCase().includes(key)));
     const at = (trg) => Date.parse(lastRunOf(trg.id, runs)?.createdAt || trg.lastAt || '') || 0;
     return list.sort((a, b) => (sort === 'name' ? triggerTitle(a, bot.name).localeCompare(triggerTitle(b, bot.name), 'ko') : at(b) - at(a)));
-  }, [all, runs, filter, query, sort, bot.name]);
+  }, [all, runs, filter, query, sort, bot.name, t]); // 이름 검색·정렬이 번역된 제목을 쓰므로 언어가 바뀌면 다시
   const groups = ['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar', 'schedule', 'webhook', 'mention'].map((k) => ({ k, list: shown.filter((trg) => trg.kind === k) })).filter((g) => g.list.length);
   const toggle = (trg, on) => run(`t:${trg.id}`, async () => {
     try { await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${trg.id}`, { state: on ? 'on' : 'paused' }); await svc.loadBot(bot.id); } catch (e) { onToast(e.message, null, 'error'); }
