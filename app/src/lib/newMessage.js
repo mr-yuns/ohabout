@@ -2,6 +2,7 @@
 // 판단 규칙(shouldTellMain)은 주 창을 닫아 둔 동안 메인 프로세스도 같은 코드를 쓰도록 electron/notifyRules.mjs 에 있습니다.
 import { notificationToast } from '../../core/notificationPreview.mjs';
 import { alertPlace, messageAlert, senderOwner, senderSubject } from '../../core/botName.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 export { shouldTellMain } from '../../electron/notifyRules.mjs';
 
@@ -11,6 +12,8 @@ export function newMessageToast(info) {
   const alert = messageAlert({ kind: 'chat', ...info });
   if (alert) return notificationToast(alert.title, { ...info, roomTitle: alertPlace(info) });
   // 키워드 알림이면 어느 키워드가 든 글인지 보입니다(메인의 macOS 알림 제목과 같은 글).
-  const head = info.keyword ? `${info.from ? `${senderOwner(info.from, info.fromBot, info.fromSvc)} 메시지` : '새 메시지'}에 ‘${info.keyword}’ 키워드가 있어요.` : info.from ? `${senderSubject(info.from, info.fromBot, info.fromSvc)} 새 메시지를 보냈어요.` : '새 메시지가 왔어요.';
+  const head = info.keyword
+    ? (info.from ? t('alerts.newMessage.keywordFrom', { owner: senderOwner(info.from, info.fromBot, info.fromSvc), name: info.from, keyword: info.keyword }) : t('alerts.newMessage.keyword', { keyword: info.keyword }))
+    : info.from ? t('alerts.newMessage.from', { subject: senderSubject(info.from, info.fromBot, info.fromSvc), name: info.from }) : t('alerts.newMessage.plain');
   return notificationToast(head, info);
 }

@@ -11,7 +11,7 @@ import { roleText, roomStages, sameStages, spaceStages, stageRoles, STAGE_ROLE_M
 import { createBlockReason } from '../lib/createBlock.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { FlowSwitch } from '../components/FlowPanel.jsx';
-import { PRESETS_LOAD_FAILED, PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
+import { PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
 import { linkHint, LinkInput } from '../components/RoomLink.jsx';
 import { cleanLinks } from '../lib/roomLink.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -481,7 +481,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
           <StageEditor value={stages} onChange={setStages} defaults={spaceStages(space)} current={room.stage} />
           <div className="preset-save-bar"><PresetSaveButton open={saving} onClick={() => setSaving((v) => !v)} /></div>
           {saving && <PresetSaveForm mine={mine} stages={stages} flow={flow} guide={aiGuide} withGuideChoice onClose={() => setSaving(false)} onSaved={(p) => setMine([...(mine || []), p])} />}
-          {saving && presetsLoad.failed && <ErrorLine text={PRESETS_LOAD_FAILED} onRetry={presetsLoad.retry} />}
+          {saving && presetsLoad.failed && <ErrorLine text={t('presets.card.loadFailed')} onRetry={presetsLoad.retry} />}
         </Field>
       )}
       {/* 이 방의 AI 지침: 이 방에서 만들 기능의 기획입니다. 각자의 AI에게 작업 기준 데이터로 넘어갑니다. 앱의 시스템 규칙(비밀값·작업 폴더 밖 금지 등)보다 우선하지 않습니다. */}

@@ -3,6 +3,8 @@
 //   자유 논의 방: AI 지침 → 구성원 → 기록. 1:1 대화: 구성원(늘 펼침) → 기록.
 //   접힘·펼침은 방마다 이 Mac 에 기억합니다(localStorage, 읽고 쓰기는 실패해도 화면은 그대로).
 
+import { t } from '../../core/i18n/index.mjs';
+
 export const FOLDABLE = ['guide', 'members', 'files', 'records'];
 const DEFAULT_OPEN = { guide: false, members: false, files: false, records: false };
 const foldKey = (roomId) => `infoOpen:${roomId}`;
@@ -29,7 +31,7 @@ export function guideSummary(text) {
 }
 
 /** 접힌 기록 제목 옆의 요약: "산출물 2 · 판정 3"(없는 것은 0). */
-export const recordSummary = (artifacts, decisions) => `자료 ${artifacts || 0} · 판정 ${decisions || 0}`;
+export const recordSummary = (artifacts, decisions) => t('presets.record.summary', { a: artifacts || 0, d: decisions || 0 });
 
 /** 접힌 구성원 제목 옆의 아바타 줄: 최대 max 명과 나머지 수. */
 export function avatarRow(members, max = 6) {
@@ -40,11 +42,11 @@ export function avatarRow(members, max = 6) {
 /** 지침을 펼쳐 길어졌을 때 위에 붙는 바로 가기 줄 [[구역 id, 이름]]. */
 export function jumpTargets({ feature, checks }) {
   return [
-    feature && checks > 0 && ['info-checks', '확인할 것'],
-    feature && ['info-stages', '진행 단계'],
-    ['info-members', '구성원'],
-    ['info-files', '파일·링크'],
-    ['info-records', '기록'],
+    feature && checks > 0 && ['info-checks', t('presets.jump.checks')],
+    feature && ['info-stages', t('room.dlg.stages')],
+    ['info-members', t('room.info.members')],
+    ['info-files', t('room.info.shelf')],
+    ['info-records', t('room.info.records')],
   ].filter(Boolean);
 }
 

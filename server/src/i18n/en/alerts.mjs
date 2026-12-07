@@ -1,0 +1,63 @@
+// alerts (영어)
+
+export default {
+  bell: {
+    title: 'Notifications',
+    titleCount: 'Notifications · {n} to handle',
+    readAllBusy: 'Marking as read',
+    filter: 'Filter',
+    view: 'View',
+    all: 'All',
+    unreadOnly: 'Unread only',
+  },
+  list: {
+    newDot: 'New notification',
+    emptyTitle: 'Nothing to handle',
+    emptyHint: 'Your turn, new replies and new agent answers show up here.',
+    noBody: '(No content)',
+    newReplies: (p, h) => `${p.shown} new ${h.plural(p.n, { one: 'reply', other: 'replies' })}`,
+    hideTip: 'Hides it from this Mac\'s list. Notifications follow the channel settings.',
+    agents: 'Agents',
+    agentNewReply: '{subject} left a new answer',
+  },
+  read: {
+    some: 'Marked {done} as read. Up to {max} can be marked at a time, so {left} are left. Select it once more.',
+    partial: 'Marked only {done} as read. {failed} couldn\'t be marked. Try again.',
+    failed: 'Couldn\'t mark them as read. Try again.',
+    done: 'Marked everything as read.',
+  },
+  sources: {
+    hideDone: 'Hidden from this Mac\'s list. It shows again when someone replies or mentions you.',
+    loadFailed: 'Couldn\'t load threads.',
+    hideFailed: 'Couldn\'t hide the thread from the list.',
+  },
+  attention: {
+    approvals: 'There are requests waiting for approval.',
+    updateFailed: 'The update failed.',
+    turn: 'It\'s your turn on something.',
+    keyAsks: 'There are requests to view messages.',
+    pendingUsers: 'Someone is waiting for sign-up approval.',
+    unread: 'You have unread messages.',
+    updating: 'Updating.',
+    newVersion: 'A new version is available.',
+    whatsNew: 'There are new release notes.',
+  },
+  notice: {
+    passwordReset: 'An admin reset your password. Sign in with the temporary password you received.',
+    passwordChanged: 'You were signed out because your password was changed elsewhere. Sign in with your new password.',
+    deviceRemoved: 'Another device ended this Mac\'s sign-in. Please sign in again.',
+    disabled: 'An admin turned off this account. Contact your admin.',
+    expired: 'You were signed out because it has been a while. Please sign in again.',
+    accountDeleted: 'You were signed out because you requested account deletion.',
+    deletionRemoved: 'Your account was deleted from the ohabout server.',
+    deletionUnconfirmed: 'We haven\'t been able to confirm the account deletion yet.',
+    deletionProcessing: 'We received your account deletion request. The server is processing it.',
+    locked: 'You were signed out. Sign in again with your password.',
+  },
+  newMessage: {
+    keywordFrom: (p) => `A message from ${p.name} has the keyword “${p.keyword}”.`,
+    keyword: 'A new message has the keyword “{keyword}”.',
+    from: (p) => `${p.name} sent a new message.`,
+    plain: 'You have a new message.',
+  },
+};
