@@ -84,7 +84,7 @@
 
 | 쓰는 말 | English | 쓰지 않는 말 | 비고 |
 | --- | --- | --- | --- |
-| 홈 / 채널 / 다이렉트 메시지 / 에이전트 / 알림 | Home / Channels / Direct messages / Agents / Notifications (DM on the phone tab) | 채팅, 그룹 채팅, 활동 | Mac 왼쪽 막대와 폰 아래 탭의 이름. 폰 탭만 "다이렉트 메시지" 대신 "DM". 승인 요청·내 차례·스레드 모음은 "알림"에 있음 |
+| 홈 / 채널 / 다이렉트 메시지 / 에이전트 / 알림 | Home / Channels / Direct messages / Agents / Notifications (DM on the phone tab; a tab name may use the plural "DMs") | 채팅, 그룹 채팅, 활동 | Mac 왼쪽 막대와 폰 아래 탭의 이름. 폰 탭만 "다이렉트 메시지" 대신 "DM". 승인 요청·내 차례·스레드 모음은 "알림"에 있음 |
 
 ## 조사
 

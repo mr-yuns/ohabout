@@ -131,8 +131,32 @@ test('승인 시트(ApprovalSheet): 단추와 안내가 영어/한국어로(명�
     const a = { id: 'a1', ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, detail: 'npm test', scope: { kind: 'room', roomId: 10 }, roomTitle: 'product-dev' };
     const sheet = (locale) => draw(locale, React.createElement(ApprovalSheet, { a, rooms: [], onClose: noop, onRespond: noop }));
     const en = textOf(sheet('en'));
-    for (const s of ['Platform', 'Action', 'Decline', 'Allow once', 'Allow always and Don\'t ask again can only be chosen on your Mac.']) assert.ok(en.replaceAll('&#x27;', '\'').includes(s), s);
+    for (const s of ['Platform', 'Action', 'Decline', 'Allow once', 'Allow always and Don’t ask again can only be chosen on your Mac.']) assert.ok(en.replaceAll('&#x27;', '’').includes(s), s);
     const ko = textOf(sheet('ko'));
     for (const s of ['플랫폼', '하려는 일', '거절', '한 번 허용', '계속 허용·다시 묻지 않기는 Mac에서만 선택할 수 있어요.']) assert.ok(ko.includes(s), s);
+  });
+});
+
+test('채널·다이렉트 메시지 목록(Chats): en 은 영어에 한글 없음, ko 는 원래 글 그대로', async () => {
+  await withScreens(async (server, draw) => {
+    const { default: Chats } = await server.ssrLoadModule('/src/ui/Chats.jsx');
+    const screen = (locale, kind) => {
+      const p = people[locale];
+      const c = ctx(p);
+      return draw(locale, React.createElement(Chats, { c, kind, rooms: c.rooms, loading: false, problem: '', conn: c.conn, onOpen: noop, onRefresh: async () => {} }));
+    };
+    const enCh = screen('en', 'channel');
+    assert.ok(textOf(enCh).includes('Channels') || attrs(enCh).includes('Channels'));
+    assert.ok(textOf(enCh).includes('product-dev'));
+    assert.doesNotMatch(textOf(enCh), hangul);
+    assert.doesNotMatch(attrs(enCh).replace('aria-label="알림, 4"', ''), hangul); // 알림 종 aria-label(tabParts.jsx)은 5.1b
+    const enDm = screen('en', 'dm');
+    assert.ok(textOf(enDm).includes('Direct messages'));
+    assert.doesNotMatch(textOf(enDm), hangul);
+    const koCh = screen('ko', 'channel');
+    assert.ok(textOf(koCh).includes('채널'));
+    assert.ok(textOf(koCh).includes('제품-개발'));
+    const koDm = screen('ko', 'dm');
+    assert.ok(textOf(koDm).includes('다이렉트 메시지'));
   });
 });

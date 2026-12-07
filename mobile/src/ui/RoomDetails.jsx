@@ -165,7 +165,7 @@ export function roomCollection(messages) {
   return [...messages].reverse().flatMap(message => {
     if (message.deleted || message.locked || message.concealed || message.blockedByViewer || !Number.isSafeInteger(message.id)) return [];
     const rows = [];
-    const add = (kind, label) => rows.push({ id: message.id, kind, label: String(label || kind).slice(0, 160) });
+    const add = (kind, label) => rows.push({ id: message.id, kind, label: String(label || '').slice(0, 160) });
     for (const file of message.files || []) {
       if (file?.name) add('file', file.name);
     }
@@ -187,7 +187,7 @@ const COLLECTION_KINDS = ['', 'file', 'link', 'poll', 'game']; // 값은 id 예�
 const KIND_KEYS = { file: 'room.info.files', link: 'room.info.links', poll: 'mobile.details.kindPoll', game: 'mobile.details.kindGame' };
 const EMPTY_KEYS = { file: 'mobile.details.emptyFile', link: 'mobile.details.emptyLink', poll: 'mobile.details.emptyPoll', game: 'mobile.details.emptyGame' };
 
-function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, onJump }) {
+export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, onJump }) {
   const { t } = useT();
   const [filter, setFilter] = useState('');
   const [visible, setVisible] = useState(60);
@@ -203,7 +203,7 @@ function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, onJump }
     {!list.length && <p className="sheet-note">{filter ? t(EMPTY_KEYS[filter]) : t('mobile.details.emptyAll')}</p>}
     {list.slice(0, visible).map((item, index) =>
       <button key={`${item.kind}:${item.id}:${index}`} type="button" className="nav-row" onClick={() => onJump(item.id)}>
-        <span className="nav-text"><span className="nav-title">{item.label}</span><span className="nav-sub">{t(KIND_KEYS[item.kind])}</span></span>
+        <span className="nav-text"><span className="nav-title">{item.label || t(KIND_KEYS[item.kind])}</span><span className="nav-sub">{t(KIND_KEYS[item.kind])}</span></span>
         <Icon.Right size={16} />
       </button>)}
     {list.length > visible && <button type="button" className="quiet-row" onClick={() => setVisible(visible + 60)}>{t('mobile.details.moreItems')}</button>}

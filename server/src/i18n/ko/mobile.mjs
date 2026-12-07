@@ -318,8 +318,8 @@ export default {
     dockNone: '채널 이름을 입력하거나 함께할 사람을 선택해 주세요.',
   },
   approvals: {
-    lineCount: ' · {n}줄',
-    diffHint: ' · 빨간 줄은 지우고 초록 줄은 넣어요',
+    detailLabel: (p) => `${p.label}${p.n > 1 ? ` · ${p.n}줄` : ''}${p.diff ? ' · 빨간 줄은 지우고 초록 줄은 넣어요' : ''}`,
+    unknownCaller: '구성원',
     viewAllChars: (p, h) => `전체 보기 · ${h.number(p.n)}자`,
     folder: '폴더',
     pathAria: '폴더 {path}',
@@ -371,6 +371,7 @@ export default {
     results: '결과 · {summary}',
   },
   notices: {
+    unknownRequester: '구성원',
     chat: (p) => `${p.subject} 새 메시지를 보냈어요.`,
     question: (p) => `${p.subject} 질문했어요.`,
     mention: (p) => `${p.subject} 나를 멘션했어요.`,

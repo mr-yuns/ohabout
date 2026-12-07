@@ -78,7 +78,7 @@ export function Detail({ text, diff = false, label = '', lines = 0 }) {
   const n = lines || String(text).split('\n').length;
   return (
     <div className="ap-detail">
-      {label ? <p className="ap-label">{label}{n > 1 ? t('mobile.approvals.lineCount', { n }) : ''}{diff ? t('mobile.approvals.diffHint') : ''}</p> : null}
+      {label ? <p className="ap-label">{t('mobile.approvals.detailLabel', { label, n, diff })}</p> : null}
       <pre className={`ap-pre selectable${open ? '' : ' folded'}`}>
         {diff ? String(text).split('\n').map((l, i) => <span key={i} className={l.startsWith('+ ') ? 'diff-add' : l.startsWith('- ') ? 'diff-del' : undefined}>{l}{'\n'}</span>) : text}
       </pre>
@@ -198,7 +198,7 @@ function BotCard({ a, rooms, onAnswer, setError }) {
   return (
     <>
       <dl className="ap-facts">
-        <div><dt>{t('chat.approval.caller')}</dt><dd>{a.bot?.caller || t('workspace.flow.member')}</dd></div>
+        <div><dt>{t('chat.approval.caller')}</dt><dd>{a.bot?.caller || t('mobile.approvals.unknownCaller')}</dd></div>
         <div><dt>{approvalPlaceLabel(a, rooms)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
         <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.bot?.platform || a.ai)}</dd></div>
         {a.bot?.why ? <div><dt>{t('chat.approval.why')}</dt><dd>{a.bot.why}</dd></div> : null}

@@ -65,7 +65,7 @@ export function NoticeSections({ room, rooms = [], asks, toast }) {
         <div key={a.id} className="note-row">
           <KindIcon icon="Lock" tone="warn" />
           <span className="note-text">
-            <span className="note-title">{a.name || t('workspace.flow.member')}{a.email ? ` (${a.email})` : ''}</span>
+            <span className="note-title">{a.name || t('mobile.notices.unknownRequester')}{a.email ? ` (${a.email})` : ''}</span>
             <span className="note-sub">{a.type === 'trust' ? t('mobile.notices.trust') : askTarget(a, rooms)}</span>
           </span>
           <button type="button" className="btn small danger" onClick={() => { haptic('tap'); room.denyAsk(a.id); toast(t('mobile.notices.denied')); }}>{t('chat.approval.decline')}</button>
