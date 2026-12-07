@@ -10,7 +10,7 @@ import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, e
 import { SearchField } from './tabParts.jsx';
 import { filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
 import { BUILTIN_PRESETS, guideToUpload, linkFieldShown, mineKey, presetCardDesc, presetFill } from '@app/lib/presets.js';
-import { roleText, sameStages, spaceStages, stageRoles, stagesPayload, stagesProblem } from '@app/lib/stages.js';
+import { roleLabel, roleText, sameStages, spaceStages, stageLabelOf, stageRoles, stagesPayload, stagesProblem } from '@app/lib/stages.js';
 import { ROLE_PRESETS } from '@app/lib/format.js';
 import { cleanLinks } from '@app/lib/roomLink.js';
 import { GUIDE_MAX } from '@app/lib/guideFile.js';
@@ -306,7 +306,7 @@ export function GroupPick({ c }) {
               </div>
               <ol className="stage-list">
                 {fill.stages.map((s, i) => (
-                  <li key={`${i}-${s.label}`}><span className="stage-no">{i + 1}</span><span className="stage-name">{s.label}</span>{stageRoles(s).length ? <small>{stageRoles(s).join(' · ')}</small> : null}</li>
+                  <li key={`${i}-${s.label}`}><span className="stage-no">{i + 1}</span><span className="stage-name">{stageLabelOf(s, t)}</span>{stageRoles(s).length ? <small>{stageRoles(s).map((r) => roleLabel(r, t)).join(' · ')}</small> : null}</li>
                 ))}
               </ol>
               {/* 작업 흐름은 AI·폴더를 고르는 Mac 시작 창에서만 켤 수 있어 폰에는 스위치를 두지 않습니다. */}
@@ -316,7 +316,7 @@ export function GroupPick({ c }) {
           <div className="field">
             <span className="field-label" id="my-role-label">{t('room.dlg.myRole')} <small>{t('ui.optional')}</small></span>
             <div className="role-chips" role="group" aria-labelledby="my-role-label">
-              {options.map((r) => <button key={r} type="button" className={`role-chip${myRole === r ? ' on' : ''}`} aria-pressed={myRole === r} onClick={() => { haptic('select'); setMyRole(myRole === r ? '' : r); }}>{r}</button>)}
+              {options.map((r) => <button key={r} type="button" className={`role-chip${myRole === r ? ' on' : ''}`} aria-pressed={myRole === r} onClick={() => { haptic('select'); setMyRole(myRole === r ? '' : r); }}>{roleLabel(r, t)}</button>)}
             </div>
           </div>
           {picked.length ? (
@@ -329,7 +329,7 @@ export function GroupPick({ c }) {
                     <span className="role-person">{p.name}</span>
                     <select aria-label={t('room.dlg.roleOf', { name: p.name })} value={roles[p.id] || ''} onChange={(e) => setRoles((m) => ({ ...m, [p.id]: e.target.value }))}>
                       <option value="">{t('room.info.notSet')}</option>
-                      {options.map((r) => <option key={r} value={r}>{r}</option>)}
+                      {options.map((r) => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
                     </select>
                   </li>
                 ))}

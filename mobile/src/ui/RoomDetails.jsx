@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
+import { roleLabel } from '@app/lib/stages.js';
 import { tSlots } from '@app/lib/tSlots.jsx';
 import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
@@ -127,7 +128,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
               // 첫 글자가 겹치는 구성원은 Mac 얼굴 묶음처럼 구분되는 글자로('회사 관리자'·'회사 직원' → '관'·'직', 최종 검토 G15)
               const letters = lettersOf(all);
               const profile = () => { haptic('tap'); onProfile({ ...member, id: member.userId }); };
-              const sub = [...new Set([member.role, member.title, member.disabled ? t('settings.users.disabled') : ''].filter(Boolean))].join(' · ');
+              const sub = [...new Set([roleLabel(member.role, t), member.title, member.disabled ? t('settings.users.disabled') : ''].filter(Boolean))].join(' · ');
               const person = (
                 <>
                   <Avatar id={member.userId} name={member.name} tone={member.tone} photoV={member.photoV} size="md" letter={letters.get(String(member.name || '').trim())} />

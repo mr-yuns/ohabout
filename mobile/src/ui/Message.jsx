@@ -9,6 +9,7 @@
 // 글을 왼쪽으로 밀면 답장합니다(카카오톡처럼, 데스크톱과 같은 규칙 @app/lib/swipeReply.js).
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
+import { stageLabelOf } from '@app/lib/stages.js';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { dueInfo } from '@app/lib/myTurn.js';
 import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
@@ -279,7 +280,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const press = useLongPress(() => { cancelSwipe(); onMenu(m); });
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄: Mac 과 같은 글(core/systemText.mjs). 옛 방에 저장된 옛 문구도 지금 문구로, 들어옴·나감 등에는 Mac 처럼 이름을 붙여요.
-    return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName })}</span></div>;
+    return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName, stageLabel: (label) => stageLabelOf({ label }, t) })}</span></div>;
   }
   if (m.concealed) return (
     <article className="msg-system" id={`m-${m.id}`}>
