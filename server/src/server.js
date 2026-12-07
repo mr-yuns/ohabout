@@ -27,7 +27,7 @@ import { PUSH_TOKEN_RE, createPushSenders, pushConfigFromEnv } from './push.js';
 import { pollDeadline, pollIsClosed } from './poll.mjs';
 import { createGames } from './games.js';
 import { createI18n } from './i18n/index.mjs';
-import { requestLocale } from './requestLocale.mjs';
+import { acceptedLocale, requestLocale } from './requestLocale.mjs';
 import { LOCALES } from './i18n/packs.mjs';
 import { matchLocale } from './i18n/locale.mjs';
 import { keyedError } from './keyedError.mjs';
@@ -53,7 +53,7 @@ import { createJiraProvider } from './connectors/jira.js';
 import { createSlackProvider } from './connectors/slack.js';
 import { createGoogleProviders } from './connectors/google.js';
 import { installLang, installScript } from './installScript.mjs';
-import { createSvcConnect, openPage as svcOpenPage, openPageHeaders as svcOpenPageHeaders } from './svcConnect.js';
+import { createSvcConnect, openPageFor as svcOpenPageFor, openPageHeaders as svcOpenPageHeaders } from './svcConnect.js';
 
 // 채널의 내 AI: 대화로 쓰는 모든 플랫폼(Claude·Codex·Kiro·Gemini 등, 앱의 app/electron/agentPlatforms.mjs)을 같은 규칙으로 받아요.
 // 서버는 플랫폼 목록을 따로 두지 않고 id 형식만 봐요(영문 소문자로 시작, 소문자·숫자·하이픈, 40자까지). 그래서 앱에 플랫폼이 늘어도 서버를 고치지 않아요.
@@ -8141,7 +8141,7 @@ export function createRoomServer({
       // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
       if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {
         res.writeHead(200, svcOpenPageHeaders);
-        return void res.end(svcOpenPage);
+        return void res.end(svcOpenPageFor(acceptedLocale(req)));
       }
       const published = release();
       const info = published?.info;

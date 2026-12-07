@@ -625,6 +625,62 @@ test('GitHub: 쿠키 없는 콜백 뒤에도 시작한 브라우저에서 연결
   assert.match((await browser.browse(url)).text, /GitHub 를 이었어요/);
 });
 
+test('언어: 시작할 때 적은 앱의 언어(en)로 시작·끝 화면과 매니페스트 쪽이 나오고, 줄에 언어가 없으면 한국어, how 목록도 요청의 언어', async () => {
+  const withLang = async (method, path, body, token, lang) => (await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', 'Content-Language': lang, Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined })).json();
+  const rowOf = (url) => srv.db.prepare('SELECT * FROM svc_gh_states WHERE state = ?').get(new URL(url).pathname.split('/').at(-1));
+  const noStyle = (html) => html.replace(/<style[\s\S]*?<\/style>/g, '');
+  // 계정 잇기: 시작 쪽 → 끝 쪽(성공)
+  const en = await withLang('POST', '/api/svc-connect/github/link', {}, T.me, 'en');
+  assert.equal(JSON.parse(rowOf(en.url).data).lang, 'en', '시작할 때 줄의 data JSON 에 앱의 언어를 적어요');
+  const b = createBrowser([[() => PUBLIC, () => base]]);
+  const shown = await b.browse(en.url, {}, { confirm: false });
+  assert.match(shown.text, /<html lang="en">/);
+  assert.match(shown.text, /Connect your GitHub account/);
+  assert.match(shown.text, /ohabout account:/);
+  assert.doesNotMatch(noStyle(shown.text).replace('나주인', ''), /[가-힣]/);
+  gh.st.installAs = 101;
+  const done = await b.browse(en.url);
+  assert.match(done.text, /GitHub connected/);
+  assert.match(done.text, /Your account @kim is connected and \d+ installations? (was|were) imported/);
+  assert.doesNotMatch(noStyle(done.text), /[가-힣]/);
+  // 끝 쪽 오류(쿠키가 다른 브라우저)도 영어
+  const en2 = await withLang('POST', '/api/svc-connect/github/link', {}, T.me, 'en');
+  await createBrowser([[() => PUBLIC, () => base]]).browse(en2.url, {}, { confirm: false });
+  assert.match(await (await fetch(`${base}/o/github/callback?code=x&state=${new URL(en2.url).pathname.split('/').at(-1)}`)).text(), /This link doesn&#39;t match/);
+  // 로그인이 끝나지 않은 채 돌아옴(코드 없음) → 영어 안내
+  const en3 = await withLang('POST', '/api/svc-connect/github/link', {}, T.me, 'en');
+  const b3 = createBrowser([[() => PUBLIC, () => base]]);
+  await b3.browse(en3.url, {}, { confirm: false });
+  const back = await b3.browse(`${base}/o/github/callback?state=${new URL(en3.url).pathname.split('/').at(-1)}`);
+  assert.equal(back.status, 400);
+  assert.match(back.text, /GitHub sign-in wasn&#39;t finished/);
+  // 매니페스트(앱 만들기) 쪽: 폼 쪽 문장과 문서 언어, 돌아오는 쪽 오류
+  const man = await withLang('POST', '/api/svc-connect/github/manifest', { name: 'ohabout · lang', baseUrl: ghUrl }, T.me, 'en');
+  assert.equal(JSON.parse(rowOf(man.url).data).lang, 'en');
+  const form = await browse(man.url);
+  assert.match(form.text, /<html lang="en">/);
+  assert.match(form.text, /<title>Create a GitHub app<\/title>/);
+  assert.match(form.text, /Taking you to GitHub\.\.\. If nothing happens, <button type="submit">go to GitHub<\/button>/);
+  const bad = await browse(`${base}/o/github/created?code=%21%21&state=${new URL(man.url).pathname.split('/').at(-1)}`);
+  assert.equal(bad.status, 400);
+  assert.match(bad.text, /Couldn&#39;t create the app/);
+  // 줄에 언어가 없으면(옛 줄)·헤더 없이 시작하면 한국어
+  const old = await call('POST', '/api/svc-connect/github/link', {}, T.me);
+  assert.equal(JSON.parse(rowOf(old.url).data).lang, 'ko');
+  const data = JSON.parse(rowOf(old.url).data);
+  delete data.lang;
+  srv.db.prepare('UPDATE svc_gh_states SET data = ? WHERE state = ?').run(JSON.stringify(data), new URL(old.url).pathname.split('/').at(-1));
+  const ko = await createBrowser([[() => PUBLIC, () => base]]).browse(old.url, {}, { confirm: false });
+  assert.match(ko.text, /<html lang="ko">/);
+  assert.match(ko.text, /GitHub 계정 잇기/);
+  // how 목록
+  const howOf = async (lang) => (await withLang('GET', `/api/svc-bots/${ID.bot}/connectors`, null, T.me, lang)).connectors.find((c) => c.provider === 'github')?.how;
+  const ko1 = await howOf('ko');
+  assert.ok(ko1?.length === 2 && ko1[0].endsWith(' 할 말') && ko1[1].startsWith('라벨 ohabout:'), JSON.stringify(ko1));
+  const en1 = await howOf('en');
+  assert.ok(en1[0].endsWith(' your message') && en1[1].startsWith('Label ohabout:'), JSON.stringify(en1));
+});
+
 test('평문이 디스크·기록에 없고, 앱을 끊으면 설치 기록·트리거가 정리돼요', async () => {
   assert.equal(onDisk('MARK-CALL-1'), false);
   assert.equal(onDisk(gh.st.app.clientSecret), false);

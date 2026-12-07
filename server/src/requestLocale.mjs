@@ -32,3 +32,13 @@ export function requestLocale(req) {
   if (!tag || tag.length > 35 || !/^[A-Za-z0-9_-]+$/.test(tag)) return FALLBACK_LOCALE;
   return matchLocale(tag, LOCALES) || FALLBACK_LOCALE;
 }
+
+/** 앱 밖(브라우저로 직접 연 링크)에서 온 요청의 언어: Accept-Language 의 태그를 선호 순서로 보며 처음 맞는 등록 언어, 없으면 'ko'(헤더가 없는 curl 등은 예전 그대로). */
+export function acceptedLocale(req) {
+  for (const tag of acceptedLanguages(req?.headers?.['accept-language'])) {
+    if (tag.length > 35 || !/^[A-Za-z0-9_-]+$/.test(tag)) continue;
+    const hit = matchLocale(tag, LOCALES);
+    if (hit) return hit;
+  }
+  return FALLBACK_LOCALE;
+}

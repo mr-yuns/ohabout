@@ -28,6 +28,7 @@ import { GL_HOOK_EVENTS, GL_HOOK_EVENT_LABELS, cleanGlRule, glCalls, glClassify,
 import { ghRuleSkip } from '../hookPresets/github.mjs';
 import { HOOK_SECRET_SHOW_MS, apiFetch, clip, createDeliveries, createWaitNotes, iso, json, readBody, refuse, revealHookSecret, send, shownOf } from './extShared.js';
 import { createSafeFetch } from './safeFetch.js';
+import { noteText, noteValue } from './connText.mjs';
 
 export const GL_BODY_MAX = 5 * 1024 * 1024;
 export const GL_SEEN_MS = 24 * 3600e3;
@@ -117,7 +118,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     try {
       return await apiFetch(netFetch, `${s.apiUrl}${path}`, { method, headers: { 'PRIVATE-TOKEN': s.token }, body, label: 'GitLab', clock: x.clock });
     } catch (e) {
-      if (e?.status === 401) x.connect.setConnectionState(conn.id, 'needs_action', 'GitLab 이 토큰을 거절했어요. 토큰을 바꿔 주세요.');
+      if (e?.status === 401) x.connect.setConnectionState(conn.id, 'needs_action', noteValue('server.note.gitlab_token_rejected'));
       throw e;
     }
   }
@@ -188,25 +189,25 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     confidential_issues_events: false, confidential_note_events: false, wiki_page_events: false,
   });
   /** 프로젝트에 웹훅을 만들어요(이미 만든 것이 그대로 있으면 둠). 권한이 없으면 manual → 상태 줄 */
-  async function ensureHook(conn, project) {
+  async function ensureHook(conn, project, locale) {
     const s = secretOf(conn);
     const t = x.clock();
     const cur = q.hook.get(conn.id, project);
-    if (cur?.state === 'ok' && !cur.hook_id) return hookOut(cur); // 손으로 만든 웹훅이 이미 받고 있음(겹쳐 만들지 않게)
+    if (cur?.state === 'ok' && !cur.hook_id) return hookOut(cur, locale); // 손으로 만든 웹훅이 이미 받고 있음(겹쳐 만들지 않게)
     let projectId = cur?.ext_id || '';
     try {
       if (!projectId) projectId = String((await asConn(conn, 'GET', `/projects/${encodeURIComponent(project)}`, undefined, s))?.id || '');
       if (cur?.hook_id) {
         const have = await asConn(conn, 'GET', `/projects/${projectId}/hooks/${cur.hook_id}`, undefined, s).catch(() => null);
-        if (have?.url === hookUrl(conn.id)) { q.putHook.run(conn.id, project, projectId, cur.hook_id, 'ok', '', t, t); return hookOut(q.hook.get(conn.id, project)); }
+        if (have?.url === hookUrl(conn.id)) { q.putHook.run(conn.id, project, projectId, cur.hook_id, 'ok', '', t, t); return hookOut(q.hook.get(conn.id, project), locale); }
       }
       const r = await asConn(conn, 'POST', `/projects/${projectId}/hooks`, hookBody(conn.id, s.hookSecret), s);
       q.putHook.run(conn.id, project, projectId, String(r?.id || ''), 'ok', '', t, t);
     } catch (e) {
       const manual = [401, 403, 404].includes(e?.status) && !!projectId;
-      q.putHook.run(conn.id, project, projectId, '', manual ? 'manual' : 'failed', manual ? '이 토큰으로 웹훅을 만들 권한이 없어요(Maintainer 필요).' : `웹훅을 만들지 못했어요(${e?.status || '연결'}).`, t, t);
+      q.putHook.run(conn.id, project, projectId, '', manual ? 'manual' : 'failed', noteValue(manual ? 'server.note.gitlab_hook_manual' : e?.status ? 'server.note.hook_failed' : 'server.note.hook_failed_conn', manual || !e?.status ? undefined : { status: e.status }), t, t);
     }
-    return hookOut(q.hook.get(conn.id, project));
+    return hookOut(q.hook.get(conn.id, project), locale);
   }
   async function dropHook(conn, project, s = secretOf(conn)) {
     const h = q.hook.get(conn.id, project);
@@ -214,7 +215,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     q.dropHook.run(conn.id, project);
     if (h.hook_id && h.ext_id && s?.token) await apiFetch(netFetch, `${s.apiUrl}/projects/${h.ext_id}/hooks/${h.hook_id}`, { method: 'DELETE', headers: { 'PRIVATE-TOKEN': s.token }, label: 'GitLab', clock: x.clock }).catch(() => {});
   }
-  const hookOut = (h) => (h ? { project: h.scope, state: h.state, error: h.error, lastEventAt: iso(h.last_event_at), createdAt: iso(h.created_at) } : null);
+  const hookOut = (h, locale) => (h ? { project: h.scope, state: h.state, error: noteText(h.error, locale), lastEventAt: iso(h.last_event_at), createdAt: iso(h.created_at) } : null);
   /** 이 연결을 쓰는 봇들이 고른 프로젝트 모두 */
   const inUse = (connId) => new Set(q.scopesInUse.all(connId).flatMap((r) => json(r.scopes, [])));
   // 받기 비밀 토큰은 처음 보여 줄 때부터 10분만 보여요(그 뒤로는 secretHidden, 다시 보려면 POST …/secret 로 새로 만듦. 보안 검토 14번)
@@ -226,7 +227,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
 
   // ---------- 공급자 모양(svcConnect.js)
 
-  const how = (bot) => [`/ohabout ${bot.handle} 할 말`, `@${bot.handle} 할 말`, `라벨 ohabout:${bot.handle}`];
+  const how = (bot, conn, t) => [t('server.how.prefixed', { prefix: '/ohabout', handle: bot.handle }), t('server.how.mention', { handle: bot.handle }), t('server.how.label', { handle: bot.handle })];
   function status(bot, k, conn) {
     if (!conn) return '';
     const scopes = json(k.scopes, []);
@@ -248,9 +249,9 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     return true;
   }
   /** 저장 뒤: 새로 고른 프로젝트에 웹훅을 만들고, 아무 봇도 안 쓰는 프로젝트의 웹훅은 지워요 */
-  async function afterScopes({ connection, scopes, prevScopes, prevConnectionId }) {
+  async function afterScopes({ connection, scopes, prevScopes, prevConnectionId, locale }) {
     const hooks = [];
-    if (connection && connection.provider === 'gitlab') for (const p of scopes) hooks.push(await ensureHook(connection, p));
+    if (connection && connection.provider === 'gitlab') for (const p of scopes) hooks.push(await ensureHook(connection, p, locale));
     const used = connection ? inUse(connection.id) : new Set();
     const oldConn = prevConnectionId && prevConnectionId !== connection?.id ? connOf(prevConnectionId) : connection;
     const oldUsed = oldConn ? inUse(oldConn.id) : new Set();
@@ -525,13 +526,13 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
 
   // ---------- 경로
 
-  function connRowOut(c) {
+  function connRowOut(c, locale) {
     const s = secretOf(c);
     const last = deliveries.last(c.id);
     return {
       id: c.id, host: c.label, baseUrl: c.base_url, account: c.ext_account, state: c.state, status: x.connect.connStatus(c, null, x.clock()), expiresAt: iso(c.expires_at),
       tokenKind: s?.tokenKind || '', scopes: s?.scopes || [], user: s?.user ? { username: s.user.username, name: s.user.name, bot: !!s.user.bot } : null,
-      hooks: q.hooksOf.all(c.id).map(hookOut), lastDeliveryAt: iso(last?.at ?? null), lastDeliveryStatus: last?.status ?? null, lastError: c.last_error || '',
+      hooks: q.hooksOf.all(c.id).map((h) => hookOut(h, locale)), lastDeliveryAt: iso(last?.at ?? null), lastDeliveryStatus: last?.status ?? null, lastError: noteText(c.last_error, locale),
     };
   }
   const mineConn = (user, id) => {
@@ -558,7 +559,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
       R('GET', '/api/svc-connect/gitlab', (req) => {
         const user = x.person(req);
         return {
-          usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map(connRowOut),
+          usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)),
           linked: q.glIds.all(user.id).map((i) => ({ extId: i.ext_id, label: i.label })), hookEvents: GL_HOOK_EVENT_LABELS,
         };
       }),
@@ -569,7 +570,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const { id, linked } = await saveConn(user, b);
         // 토큰을 바꿨으면 이 연결의 웹훅이 새 토큰으로도 닿는지 다시 봐요(손으로 만든 것은 그대로)
         if (b.id != null) for (const h of q.hooksOf.all(id)) if (h.state !== 'manual') await ensureHook(connOf(id), h.scope);
-        return { connection: connRowOut(connOf(id)), linked: !!linked };
+        return { connection: connRowOut(connOf(id), req.locale), linked: !!linked };
       }),
       R('POST', '/api/svc-connect/gitlab/link', async (req, b) => {
         const user = x.writer(req);
@@ -597,7 +598,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const user = x.writer(req);
         const conn = mineConn(user, id);
         if (!isGlProject(b.project) || !inUse(conn.id).has(b.project)) throw new x.HttpError(400, 'bad_project', 'errors.bad_project_2');
-        const h = await ensureHook(conn, b.project);
+        const h = await ensureHook(conn, b.project, req.locale);
         x.sendTo(user.id, { type: 'svc.connections' });
         return { hook: h, ...(h?.state === 'manual' ? { manual: manualOf(conn) } : {}) };
       }),
@@ -625,9 +626,9 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const bot = x.svc.ownBot(user, id);
         const k = x.connect.connectorOf(bot.id, 'gitlab');
         const conn = k ? connOf(k.connection_id) : null;
-        const hooks = conn ? json(k.scopes, []).map((p) => hookOut(q.hook.get(conn.id, p)) || { project: p, state: 'none', error: '', lastEventAt: null }) : [];
+        const hooks = conn ? json(k.scopes, []).map((p) => hookOut(q.hook.get(conn.id, p), req.locale) || { project: p, state: 'none', error: '', lastEventAt: null }) : [];
         return {
-          connections: q.connsOf.all(user.id).map(connRowOut), connectionId: conn?.id ?? null, hooks, linked: q.glIds.all(user.id).length > 0, account: q.glIds.get(user.id)?.label || '',
+          connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)), connectionId: conn?.id ?? null, hooks, linked: q.glIds.all(user.id).length > 0, account: q.glIds.get(user.id)?.label || '',
           ...(conn && hooks.some((h) => h.state === 'manual') ? { manual: manualOf(conn) } : {}), waiting: waitingOf(bot),
         };
       }),
