@@ -5,6 +5,7 @@
 // 2. 다시 검사: 가린 글을 그대로, 공백·줄바꿈을 뺀 꼴, 뒤집은 꼴로 다시 봐요. 아직 걸리면 가리지 못한 것이라 올리지 않고 보류해요(withheld, 실패로 닫기).
 // 순수 함수예요(시험: test/secretText.test.mjs).
 import { explainSensitive, findFormat, maskSecrets } from './secrets.mjs';
+import { t as tr } from '../core/i18n/index.mjs';
 
 // 안전 실행 확인·시험에 쓰는 가짜 비밀(ai/isolation.mjs makeCanary)
 export const CANARY_RE = /OHABOUT-CANARY-[0-9A-Za-z]{6,}/g;
@@ -81,12 +82,12 @@ function knownHit(text, known) {
 export function residualSecret(text, { known = [] } = {}) {
   const t = String(text ?? '');
   const forms = [t, squeeze(t), reverse(t), reverse(squeeze(t))];
-  if (forms.some((f) => new RegExp(CANARY_RE.source).test(f))) return '안전 실행 확인용 가짜 비밀';
-  if (forms.some((f) => /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/.test(f))) return '개인 키';
-  if (knownHit(t, known)) return '로그인 정보';
+  if (forms.some((f) => new RegExp(CANARY_RE.source).test(f))) return tr('main.secretText.dummySecretUsedSafe');
+  if (forms.some((f) => /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/.test(f))) return tr('main.secretText.privateKey');
+  if (knownHit(t, known)) return tr('main.secretText.signDetails');
   const ex = explainSensitive(t);
   if (ex) return ex.kind;
-  for (const f of forms.slice(1)) { const h = findFormat(f); if (h) return `${h.kind}(나눠 쓰거나 뒤집은 꼴)`; }
+  for (const f of forms.slice(1)) { const h = findFormat(f); if (h) return tr('main.secretText.splitReversedForm', { kind: h.kind }); }
   return '';
 }
 
@@ -98,13 +99,13 @@ export function screenBotAnswer(input, { known = [] } = {}) {
   let text = String(input ?? '');
   const kinds = new Set();
   const values = [...new Set((known || []).map(String).filter((v) => v.length >= 12))];
-  text = text.replace(KEY_BLOCK, () => { kinds.add('개인 키'); return '[가림: 개인 키]'; });
-  text = text.replace(CANARY_RE, () => { kinds.add('안전 실행 확인용 가짜 비밀'); return '[가림]'; });
-  text = text.replace(WRAPPED, () => { kinds.add('로그인 정보'); return '[가림]'; });
+  text = text.replace(KEY_BLOCK, () => { kinds.add(tr('main.secretText.privateKey')); return '[가림: 개인 키]'; });
+  text = text.replace(CANARY_RE, () => { kinds.add(tr('main.secretText.dummySecretUsedSafe')); return '[가림]'; });
+  text = text.replace(WRAPPED, () => { kinds.add(tr('main.secretText.signDetails')); return '[가림]'; });
   // 알려진 값: 어느 꼴이든 SEED 글자 넘게 겹치는 구간을 앞뒤로 이어지는 데까지 통째로 가려요(조각이 남지 않게).
   if (values.length) {
     const spans = knownSpans(text, knownIndex(values.flatMap(knownForms)));
-    if (spans.length) { text = maskSpans(text, spans); kinds.add('로그인 정보'); }
+    if (spans.length) { text = maskSpans(text, spans); kinds.add(tr('main.secretText.signDetails')); }
   }
   const found = explainSensitive(text);
   if (found) { kinds.add(found.kind); text = maskSecrets(text); }
@@ -115,5 +116,5 @@ export function screenBotAnswer(input, { known = [] } = {}) {
 }
 
 /** 주인에게 보일 안내 */
-export const secretNotice = (kinds, where = '') => `${where ? `${where}에서 ` : ''}봇 답에 비밀값처럼 보이는 것(${kinds.slice(0, 3).join(', ')})이 있어 가리고 올렸어요.`;
-export const secretHeldNotice = (kinds) => `봇 답에 비밀값처럼 보이는 것(${kinds.slice(0, 2).join(', ')})을 다 가리지 못해 올리지 않았어요.`;
+export const secretNotice = (kinds, where = '') => tr(where ? 'main.secretText.noticeIn' : 'main.secretText.notice', { where, join: kinds.slice(0, 3).join(', ') });
+export const secretHeldNotice = (kinds) => tr('main.secretText.heldNotice', { join: kinds.slice(0, 2).join(', ') });

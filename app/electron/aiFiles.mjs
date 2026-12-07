@@ -8,6 +8,7 @@ import { basename, join } from 'node:path';
 import crypto from 'node:crypto';
 import { safeFileName, isInside } from './attachments.mjs';
 import { extOf, sniffImage } from './previewKind.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export const AI_FILE_MAX = 20 * 1024 * 1024; // 파일 하나(대화창 첨부와 같은 값)
 // 내 AI 에게 한 번에 붙일 수 있는 수. 채널 글(서버가 5개로 정함)과 달리 이 Mac 에만 두는 파일이라 사실상 제한을 두지 않고,
@@ -26,7 +27,7 @@ function dir700(path) {
 
 const roomNo = (roomId) => {
   const id = Number(roomId);
-  if (!Number.isInteger(id) || id <= 0) throw new Error('채널·다이렉트 메시지 번호가 맞지 않아요.');
+  if (!Number.isInteger(id) || id <= 0) throw new Error(t('main.ipcGuard.channelDirectMessageNumber'));
   return id;
 };
 
@@ -46,7 +47,7 @@ export class AiFiles {
   }
 
   roomDir(roomId) {
-    if (!this.scope) throw new Error('로그인한 뒤에 사용할 수 있어요.');
+    if (!this.scope) throw new Error(t('main.aiFiles.useAfterSign'));
     return join(this.root, this.scope.key, String(this.scope.userId), `room-${roomNo(roomId)}`);
   }
 
@@ -58,17 +59,17 @@ export class AiFiles {
   /** 붙여넣기·끌어다 놓기로 온 파일을 임시 폴더에 둡니다. */
   stage(roomId, { name, bytes }) {
     roomNo(roomId);
-    if (!this.scope) throw new Error('로그인한 뒤에 사용할 수 있어요.');
+    if (!this.scope) throw new Error(t('main.aiFiles.useAfterSign'));
     const buf = Buffer.from(bytes);
     const label = basename(String(name || '파일').normalize('NFC').replace(/[\u0000-\u001f]/g, ' ')).slice(0, 200) || '파일';
-    if (buf.length > AI_FILE_MAX) throw new Error(`파일 하나는 20MB까지 첨부할 수 있어요. ${label} 파일이 더 커요.`);
-    if ([...this.staged.values()].filter((r) => r.roomId === Number(roomId)).length >= AI_STAGED_MAX) throw new Error('첨부해 둔 파일이 너무 많아요. 먼저 보내거나 빼 주세요.');
+    if (buf.length > AI_FILE_MAX) throw new Error(t('main.aiFiles.eachFile20Mb', { label }));
+    if ([...this.staged.values()].filter((r) => r.roomId === Number(roomId)).length >= AI_STAGED_MAX) throw new Error(t('main.aiFiles.tooManyFilesAttached'));
     const id = crypto.randomUUID();
     const imageMime = sniffImage(buf); // 이름·종류 표기를 믿지 않고 내용으로 이미지인지 봅니다.
     const dir = dir700(join(dir700(join(dir700(this.root), 'staging')), id));
     const file = safeFileName(label, 0, imageMime || '');
     const path = join(dir, file);
-    if (!isInside(dir, path)) throw new Error('사용할 수 없는 파일 이름이에요.');
+    if (!isInside(dir, path)) throw new Error(t('main.aiFiles.fileNameCantUsed'));
     writeFileSync(path, buf, { mode: 0o600 });
     const rec = { id, roomId: Number(roomId), name: label, file, path, size: buf.length, mime: imageMime || MIME[extOf(label)] || 'application/octet-stream', image: !!imageMime };
     this.staged.set(id, rec);
@@ -78,7 +79,7 @@ export class AiFiles {
   /** 파일 고르기 창에서 고른 파일을 임시 폴더에 복사합니다. */
   stagePath(roomId, path) {
     const size = statSync(path).size;
-    if (size > AI_FILE_MAX) throw new Error(`파일 하나는 20MB까지 첨부할 수 있어요. ${basename(path)} 파일이 더 커요.`);
+    if (size > AI_FILE_MAX) throw new Error(t('main.aiFiles.eachFile20Mb', { label: basename(path) }));
     return this.stage(roomId, { name: basename(path), bytes: readFileSync(path) });
   }
 
@@ -127,15 +128,15 @@ export class AiFiles {
   resolve(roomId, ref = {}) {
     if (ref.id && this.staged.has(String(ref.id))) {
       const rec = this.staged.get(String(ref.id));
-      if (rec.roomId !== Number(roomId)) throw new Error('여기에 첨부한 파일이 아니에요.');
+      if (rec.roomId !== Number(roomId)) throw new Error(t('main.aiFiles.isntFileAttachedHere'));
       return { path: rec.path, name: rec.name };
     }
     const batch = String(ref.batch || '');
     const file = String(ref.file || '');
-    if (!UUID.test(batch) || !file || file !== basename(file) || file.startsWith('.')) throw new Error('파일을 찾을 수 없어요.');
+    if (!UUID.test(batch) || !file || file !== basename(file) || file.startsWith('.')) throw new Error(t('main.app.fileNotFound'));
     const dir = join(this.roomDir(roomId), batch);
     const path = join(dir, file);
-    if (!isInside(dir, path) || !existsSync(path)) throw new Error('파일을 찾을 수 없어요. 기록을 삭제했거나 파일이 없어졌어요.');
+    if (!isInside(dir, path) || !existsSync(path)) throw new Error(t('main.aiFiles.couldntFindFileRecord'));
     return { path, name: file };
   }
 

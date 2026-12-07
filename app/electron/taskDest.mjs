@@ -5,10 +5,11 @@
 
 const pad2 = (n) => String(n).padStart(2, '0');
 /** 기간을 사람이 읽는 짧은 글로("11월 28일 09:00 ~ 11월 29일 18:30") */
-import { thisRoom } from '../core/roomTerms.mjs';
+import { roomKind, thisRoom } from '../core/roomTerms.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export function rangeText(range) {
-  const f = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  const f = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : t('main.taskDest.dateTime', { month: d.getMonth() + 1, day: d.getDate(), time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}` }); };
   const a = f(range?.from); const b = f(range?.to);
   return a && b ? `${a} ~ ${b}` : '';
 }
@@ -19,27 +20,31 @@ export const taskActivitySource = (activity) => `task-${activity?.key || ''}`;
 /** 블록을 빼지 않고 저장된 예전 결과(또는 고친 글에 남은 블록)의 제안에 쓰는 번호: 요청한 일 번호에서 만들어 카드와 보내기가 같게 */
 export const taskLegacyKey = (entryId) => `l${String(entryId || '').replace(/[^0-9a-f]/gi, '').slice(0, 15)}`;
 /** 결과의 투표·사다리 이름(안내 글에 씀) */
-export const activityName = (kind) => (kind === 'ladder' ? '사다리' : kind === 'game' ? '게임' : '투표');
+export const activityName = (kind) => t(`main.taskDest.activity.${kind === 'ladder' ? 'ladder' : kind === 'game' ? 'game' : 'poll'}`);
 
-const KIND_LABEL = { chat: '메시지', question: '질문', ai_draft: '봇 답', ai_note: '봇 메모', decision: '판정', decision_request: '판정 요청' };
-const who = (m) => `${String(m?.authorName || '알 수 없음').replace(/\s+/g, ' ').trim().slice(0, 80)}${m?.authorIsAi ? '님의 봇' : ''}`;
+const KINDS = ['chat', 'question', 'ai_draft', 'ai_note', 'decision', 'decision_request'];
+const kindLabel = (k) => t(`main.taskDest.kind.${KINDS.includes(k) ? k : 'chat'}`);
+const who = (m) => {
+  const name = String(m?.authorName || t('main.taskDest.unknown')).replace(/\s+/g, ' ').trim().slice(0, 80);
+  return m?.authorIsAi ? t('main.taskDest.botOf', { name }) : name;
+};
 
 /** 맡긴 메시지의 짧은 이름(카드·작업 기록에 씀): "최유나의 질문", "박지민의 메시지", "판정 요청". 입력칸에서 맡긴 일은 "이 채널"·"이 다이렉트 메시지"·"이 스레드"
  *  dm: 방 종류(room.dm, 모르면 null → "이곳", core/roomTerms.mjs) */
 export function originLabel(origin, dm = null) {
-  if (!origin) return '메시지';
-  if (origin.composer) return origin.threadId ? '이 스레드' : thisRoom(dm);
-  if (origin.kind === 'decision_request') return '판정 요청';
-  return `${who(origin)}의 ${KIND_LABEL[origin.kind] || '메시지'}`;
+  if (!origin) return t('main.taskDest.kind.chat');
+  if (origin.composer) return origin.threadId ? t('main.taskDest.thisThread') : t('main.taskDest.thisRoom', { where: thisRoom(dm), kind: roomKind(dm) });
+  if (origin.kind === 'decision_request') return t('main.taskDest.kind.decision_request');
+  return t('main.taskDest.originOf', { who: who(origin), kind: kindLabel(origin.kind) });
 }
 
 /** 검토 카드의 제목: 보낼 곳마다("최유나의 질문에 보낼 답", "박지민 메시지에 보낼 답장", "판정 초안") */
 export function taskTitle(entry, dm = null) {
   const o = entry?.origin || {};
   const name = String(o.authorName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-  if (entry?.dest === 'answer') return `${name || '질문한 사람'}의 질문에 보낼 답`;
-  if (entry?.dest === 'decision') return '판정 초안';
-  if (entry?.dest === 'post') return o.threadId ? '이 스레드에 보낼 글' : `${thisRoom(dm, '에')} 보낼 글`;
-  if (entry?.dest === 'reply') return `${name ? `${name}${o.authorIsAi ? '님의 봇' : ''} ` : ''}메시지에 보낼 답장`;
-  return `${originLabel(o, dm)} · 나만 보기`;
+  if (entry?.dest === 'answer') return t('main.taskDest.answerTo', { name: name || t('main.taskDest.asker') });
+  if (entry?.dest === 'decision') return t('main.taskDest.decisionDraft');
+  if (entry?.dest === 'post') return o.threadId ? t('main.taskDest.postThread') : t('main.taskDest.postRoom', { where: thisRoom(dm, '에'), kind: roomKind(dm) });
+  if (entry?.dest === 'reply') return name ? t('main.taskDest.replyTo', { who: o.authorIsAi ? t('main.taskDest.botOf', { name }) : name }) : t('main.taskDest.replyPlain');
+  return t('main.taskDest.onlyYou', { originLabel: originLabel(o, dm) });
 }
