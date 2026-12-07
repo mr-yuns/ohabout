@@ -71,7 +71,7 @@ test('MobileApp 연결: 서버 설정을 받은 뒤에만 판단하고, 처음 �
 test('처음 설정 3/3: 아직 권한을 묻지 않은 폰은 [폰 알림 받기]를 켤 때 처음 묻고, 허용했을 때만 켠 채로 둠', () => {
   const setup = read('src/ui/Setup.jsx');
   assert.match(setup, /if \(v && push\?\.permission === 'prompt'\) \{[\s\S]{0,300}push\.allow\(\)[\s\S]{0,400}savePrefs\(\{ enabled: granted \}\)/);
-  assert.match(setup, /sub=\{PERM_SUB\[perm\]\}/); // 권한 상태 글(묻기 전·꺼짐·지원 안 함)
+  assert.match(setup, /sub=\{permSub\(t\)\[perm\]\}/); // 권한 상태 글(묻기 전·꺼짐·지원 안 함)
 });
 
 test('폰 스위치 크기는 작은 토글(36×21, 손잡이 17)이고 누를 때 넓어지는 움직임도 같은 크기를 따름', () => {
