@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/index.mjs';
 // 셸 명령 글을 낱말로 나누기(bash·zsh 문법의 흔한 부분). 서비스 봇 강제 승인 검사(extGuard.forcedCommand)가 써요.
 // 따옴표('…', "…", $'…')·이스케이프·줄 이음을 풀고, 명령 나눔(; & && || | 줄바꿈)·리다이렉트·heredoc 을 가려요.
 // 셸이 실행할 때에야 정해지는 것(변수·명령 치환·글롭·중괄호 펼침)은 낱말에 dynamic 표시를 달고, 치환 안의 글은 subs 에 담아요.
@@ -88,7 +89,7 @@ export function parseShell(src) {
   let pending = []; // 이 줄이 끝나면 읽을 heredoc { delim, quoted, strip, cmd }
   const end = (pipeNext) => {
     if (cmd.words.length || cmd.redirects.length || cmd.heredocs.length) out.commands.push(cmd);
-    else if (pipeNext) problem('빈 파이프');
+    else if (pipeNext) problem(t('main.shellWords.emptyPipe'));
     cmd = newCmd(pipeNext);
   };
 
@@ -99,7 +100,7 @@ export function parseShell(src) {
       let e = i + 2;
       let body = '';
       for (; e < s.length && s[e] !== "'"; e++) { if (s[e] === '\\' && e + 1 < s.length) { body += s[e] + s[e + 1]; e++; } else body += s[e]; }
-      if (e >= s.length) problem('닫히지 않은 따옴표');
+      if (e >= s.length) problem(t('main.shellWords.unclosedQuote'));
       w.text += ansiC(body);
       w.quoted = true;
       return e + 1;
@@ -109,7 +110,7 @@ export function parseShell(src) {
       if (s[i + 2] === '(') {
         // 산술 $(( … )): 값은 알 수 없고, 안에 명령 치환이 있으면 따로 봐요
         const e = closeParen(s, i + 1);
-        if (e < 0) { problem('닫히지 않은 괄호'); return s.length; }
+        if (e < 0) { problem(t('main.shellWords.unclosedParenthesis')); return s.length; }
         const inner = s.slice(i + 3, e - 2);
         if (/\$\(|`/.test(inner)) w.subs.push(inner);
         w.dynamic = true;
@@ -117,7 +118,7 @@ export function parseShell(src) {
         return e;
       }
       const e = closeParen(s, i + 1);
-      if (e < 0) { problem('닫히지 않은 괄호'); return s.length; }
+      if (e < 0) { problem(t('main.shellWords.unclosedParenthesis')); return s.length; }
       w.subs.push(s.slice(i + 2, e - 1));
       w.dynamic = true;
       w.text += '$(…)';
@@ -125,7 +126,7 @@ export function parseShell(src) {
     }
     if (n === '{') {
       const e = s.indexOf('}', i + 2);
-      if (e < 0) { problem('닫히지 않은 괄호'); return s.length; }
+      if (e < 0) { problem(t('main.shellWords.unclosedParenthesis')); return s.length; }
       const inner = s.slice(i + 2, e);
       if (/\$\(|`/.test(inner)) w.subs.push(inner);
       w.dynamic = true;
@@ -151,7 +152,7 @@ export function parseShell(src) {
       }
       if (c === "'") {
         const e = s.indexOf("'", i + 1);
-        if (e < 0) { problem('닫히지 않은 따옴표'); w.text += s.slice(i + 1); i = s.length; break; }
+        if (e < 0) { problem(t('main.shellWords.unclosedQuote')); w.text += s.slice(i + 1); i = s.length; break; }
         w.text += s.slice(i + 1, e);
         w.quoted = true;
         i = e + 1;
@@ -173,7 +174,7 @@ export function parseShell(src) {
           if (d === '$') { k = dollar(k, w, true); continue; }
           if (d === '`') {
             const b = backtick(s, k);
-            if (!b) { problem('닫히지 않은 따옴표'); k = s.length; break; }
+            if (!b) { problem(t('main.shellWords.unclosedQuote')); k = s.length; break; }
             w.subs.push(b.inner);
             w.dynamic = true;
             w.text += '`…`';
@@ -183,14 +184,14 @@ export function parseShell(src) {
           w.text += d;
           k++;
         }
-        if (k >= s.length) problem('닫히지 않은 따옴표');
+        if (k >= s.length) problem(t('main.shellWords.unclosedQuote'));
         i = k + 1;
         continue;
       }
       if (c === '$') { i = dollar(i, w, false); continue; }
       if (c === '`') {
         const b = backtick(s, i);
-        if (!b) { problem('닫히지 않은 따옴표'); i = s.length; break; }
+        if (!b) { problem(t('main.shellWords.unclosedQuote')); i = s.length; break; }
         w.subs.push(b.inner);
         w.dynamic = true;
         w.text += '`…`';
@@ -218,7 +219,7 @@ export function parseShell(src) {
         if (cmpLine === h.delim) { found = true; break; }
         body += `${line}\n`;
       }
-      if (!found) problem('닫히지 않은 heredoc');
+      if (!found) problem(t('main.shellWords.unclosedHeredoc'));
       const doc = { body, quoted: h.quoted, subs: [] };
       if (!h.quoted) {
         // 따옴표 없는 heredoc 본문은 셸이 펼쳐요: 안의 $( )·` ` 는 실행돼요
@@ -243,12 +244,12 @@ export function parseShell(src) {
       i = nl < 0 ? s.length : nl;
       continue;
     }
-    if (c === ';') { if (s[i + 1] === ';') problem('case 문'); end(false); i += s[i + 1] === ';' ? 2 : 1; continue; }
+    if (c === ';') { if (s[i + 1] === ';') problem(t('main.shellWords.caseStatement')); end(false); i += s[i + 1] === ';' ? 2 : 1; continue; }
     if (c === '&' && s[i + 1] === '&') { end(false); i += 2; continue; }
     if (c === '|' && s[i + 1] === '|') { end(false); i += 2; continue; }
     if (c === '|') { end(true); i += s[i + 1] === '&' ? 2 : 1; continue; }
     if (c === '(' || c === ')') {
-      problem(cmd.words.length && c === '(' ? '함수 정의' : '하위 셸·묶음');
+      problem(cmd.words.length && c === '(' ? t('main.shellWords.functionDefinition') : t('main.extGuard.subshellGrouping'));
       i++;
       continue;
     }
@@ -257,7 +258,7 @@ export function parseShell(src) {
     if ((c === '<' || c === '>' || c === '&' || /\d/.test(c)) && red && (c !== '&' || /^&>/.test(red[0])) && (!/^\d/.test(red[0]) || /\D/.test(red[0]))) {
       const op = red[0].replace(/^\d+/, '');
       i += red[0].length;
-      if ((op === '<' || op === '>') && s[i] === '(') { problem('프로세스 치환'); const e = closeParen(s, i); i = e < 0 ? s.length : e; continue; }
+      if ((op === '<' || op === '>') && s[i] === '(') { problem(t('main.shellWords.processSubstitution')); const e = closeParen(s, i); i = e < 0 ? s.length : e; continue; }
       while (SPACE.has(s[i])) i++;
       const r = word(i);
       i = r.next;

@@ -1,5 +1,6 @@
 import { fence, oneLineName } from './prompts.mjs';
 import { activityBlocks, withoutActivity } from '../core/activityRequest.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export const REWRITE_STYLES = Object.freeze({
   short: '짧게',
@@ -23,23 +24,23 @@ export function rewritePrompt(text, style) {
 }
 
 export function validateRewriteInput(text, style) {
-  if (typeof text !== 'string' || !text.trim()) throw new Error('다듬을 내용이 비어 있어요.');
-  if (text.length > MAX_TEXT) throw new Error('다듬을 내용이 너무 길어요.');
-  if (!Object.hasOwn(REWRITE_STYLES, style)) throw new Error('문장 다듬기 방식이 맞지 않아요.');
+  if (typeof text !== 'string' || !text.trim()) throw new Error(t('main.rewrite.theresNothingPolish'));
+  if (text.length > MAX_TEXT) throw new Error(t('main.rewrite.textPolishTooLong'));
+  if (!Object.hasOwn(REWRITE_STYLES, style)) throw new Error(t('main.rewrite.polishingStyleIsntValid'));
   return text.trim();
 }
 
 export function validateRewriteResult(original, result) {
   const source = validateRewriteInput(original, 'short');
-  if (typeof result !== 'string' || !result.trim()) throw new Error('문장을 다듬지 못했어요. 다시 시도해 주세요.');
+  if (typeof result !== 'string' || !result.trim()) throw new Error(t('main.rewrite.couldntPolishMessageTry'));
   // 다듬은 글에 AI가 투표·사다리 블록(```ohabout-activity)을 붙였으면 뺍니다(입력칸에 JSON 이 들어가 그대로 보내지지 않게).
   // 원문에 블록이 있었으면 사람이 쓴 것이라 그대로 둡니다.
   const output = (activityBlocks(source).length ? result : withoutActivity(result)).trim();
-  if (!output) throw new Error('문장을 다듬지 못했어요. 다시 시도해 주세요.');
-  if (output.length > MAX_TEXT) throw new Error('다듬은 문장이 너무 길어요.');
+  if (!output) throw new Error(t('main.rewrite.couldntPolishMessageTry'));
+  if (output.length > MAX_TEXT) throw new Error(t('main.rewrite.polishedMessageTooLong'));
   const sourceMentions = source.match(MENTION) || [];
   const missing = sourceMentions.find((mention) => !output.includes(mention));
-  if (missing) throw new Error(`원문의 ${oneLineName(missing, 80)} 멘션이 다듬은 문장에서 빠졌어요.`);
+  if (missing) throw new Error(t('main.rewrite.mentionOriginalMissingPolished', { oneLineName: oneLineName(missing, 80) }));
   return output;
 }
 
