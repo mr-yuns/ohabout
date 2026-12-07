@@ -9,6 +9,10 @@
 // - 문자열: 방 kind('dm' 이면 다이렉트 메시지)
 // 종류를 알 수 없으면(null·undefined·빈 객체) 채널로 짐작하지 않고 종류 없는 말을 돌려줘요.
 
+// 아래 한글은 모두 한국어를 만드는 데이터·규칙이에요(i18n 을 가져올 수 없어 한국어 판이 여기 있고, ko 사전 room.term 이 이 함수들(koTerms)을 불러 같은 글을 내요):
+//   · CHANNEL·DIRECT·BOTH 이름표, 조사 규칙(josa·latinFinal), ko* 함수의 문장 틀: 한국어 말투 계산
+//   · serviceBotNote: 서버가 저장하는 안내 글(기기를 떠나는 글, 늘 한국어)
+// hangul-ok-start
 export const CHANNEL = '채널';
 export const DIRECT = '다이렉트 메시지';
 /** 두 종류를 함께 가리키는 말: 문장 속 */
@@ -159,3 +163,4 @@ export function serviceBotNote(meta) {
       return { text: `${m.byOwner || !owner ? '' : `${owner}님의 `}서비스 봇 ${quoted}${josa(name, '을/를')} 뺐어요`, who: true };
   }
 }
+// hangul-ok-end
