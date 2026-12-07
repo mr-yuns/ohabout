@@ -85,16 +85,8 @@ export const josa = (word, withFinal, without) => { const j = roomJosa(word, `${
 /** 이 Mac 에서 그 플랫폼을 쓸 수 없을 때의 안내(이름 뒤 조사는 받침대로). 이름이 없으면 "봇 플랫폼". */
 export const cantUseText = (name, tail) => { const n = name || '봇 플랫폼'; return `이 Mac에서 ${n}${josa(n, '을', '를')} 사용할 수 없어 ${tail}`; };
 
-// 주격 조사 '이'·'가': 한글은 받침으로, 영문 이름은 끝소리로(Cursor·Codex→가, Copilot·Grok·Devin→이), 숫자는 읽는 소리로(2→가, 3→이) 정해요.
-export function subjectJosa(word) {
-  const last = String(word || '').trim().slice(-2);
-  const ch = last.slice(-1);
-  const code = ch.charCodeAt(0);
-  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 ? '이' : '가';
-  if (/[a-z]/i.test(ch)) return /[lmnkt]$|ng$/i.test(last) ? '이' : '가';
-  if (/[0-9]/.test(ch)) return '2459'.includes(ch) ? '가' : '이';
-  return '이(가)';
-}
+// 주격 조사 '이'·'가'(본체는 core/i18n/josa.mjs — 폰·서버와 같은 규칙).
+export { subjectJosa } from '../../core/i18n/josa.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
