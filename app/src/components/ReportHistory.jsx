@@ -4,9 +4,11 @@ import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
 import { Icon } from '../ui.jsx';
+import { useT } from '../lib/i18n.jsx';
 import './reports.css';
 
 function ReportReview({ item, api, onSaved }) {
+  const { t } = useT();
   const [status, setStatus] = useState(item.status);
   const [note, setNote] = useState(item.resolutionNote);
   const [error, setError] = useState('');
@@ -24,56 +26,58 @@ function ReportReview({ item, api, onSaved }) {
       onSaved(report, overdue);
     } catch (err) {
       setStale(err?.code === 'report_version_changed' || err?.code === 'report_missing');
-      setError(err?.message || '신고를 처리하지 못했어요.');
+      setError(err?.message || t('report.history.reviewFailed'));
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   }
   return (
-    <form className="report-form" onSubmit={save} aria-label={`신고 ${item.id} 처리`}>
+    <form className="report-form" onSubmit={save} aria-label={t('report.history.reviewLabel', { id: item.id })}>
       <dl>
-        <dt>신고자</dt><dd>사용자 {item.reporterId}</dd>
-        <dt>신고 대상</dt><dd>{item.targetDeleted ? '탈퇴한 사용자' : `${item.targetName || '사용자'} (${item.targetUserId})`}</dd>
-        {item.messageId && <><dt>메시지</dt><dd>채널·다이렉트 메시지 {item.roomId} · 메시지 {item.messageId} · 버전 {item.bodyRev}</dd></>}
-        {item.excerpt && <><dt>신고자 제공 발췌문</dt><dd>{item.excerpt}</dd></>}
-        {item.note && <><dt>추가 설명</dt><dd>{item.note}</dd></>}
-        {item.reviewerId && <><dt>최근 담당자</dt><dd>운영자 {item.reviewerId}</dd></>}
+        <dt>{t('report.history.reporter')}</dt><dd>{t('report.history.userId', { id: item.reporterId })}</dd>
+        <dt>{t('report.form.target')}</dt><dd>{item.targetDeleted ? t('report.history.deletedUser') : `${item.targetName || t('report.history.user')} (${item.targetUserId})`}</dd>
+        {item.messageId && <><dt>{t('report.history.message')}</dt><dd>{t('report.history.messageRef', { room: item.roomId, id: item.messageId, rev: item.bodyRev })}</dd></>}
+        {item.excerpt && <><dt>{t('report.history.excerpt')}</dt><dd>{item.excerpt}</dd></>}
+        {item.note && <><dt>{t('report.form.note')}</dt><dd>{item.note}</dd></>}
+        {item.reviewerId && <><dt>{t('report.history.reviewer')}</dt><dd>{t('report.history.operator', { id: item.reviewerId })}</dd></>}
       </dl>
       <fieldset disabled={busy || stale}>
-        <label className="report-field">처리 상태
+        <label className="report-field">{t('report.history.status')}
           <select value={status} onChange={(event) => setStatus(event.target.value)}>
             {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
         {!item.targetDeleted && (
-          <label className="report-field">운영자 전용 메모
+          <label className="report-field">{t('report.history.opNote')}
             <textarea rows={2} maxLength={REPORT_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
         )}
       </fieldset>
       {error && <p className="report-error" role="alert">{error}</p>}
       <button type="submit" className={`btn primary${busy ? ' busy' : ''}`} aria-busy={busy || undefined} disabled={busy || stale || (status === item.status && note === item.resolutionNote)}>
-        {busy && <i className="spin sm" aria-hidden="true" />}{busy ? '저장하는 중' : '처리 저장'}
+        {busy && <i className="spin sm" aria-hidden="true" />}{busy ? t('report.history.saving') : t('report.history.save')}
       </button>
     </form>
   );
 }
 
-const whenText = (iso) => new Date(iso).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const WHEN = { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' };
 const TRACK = ['new', 'reviewing', 'resolved'];
 // 내 신고: 접수 → 검토 중 → 처리 완료(조치 없이 종료도 마지막 칸). 처리한 단계는 채우고 지금 단계는 강조해요.
 function ReportTrack({ status }) {
+  const { t } = useT();
   const now = status === 'dismissed' ? 2 : Math.max(0, TRACK.indexOf(status));
-  const labels = ['접수', '검토 중', status === 'dismissed' ? REPORT_STATES.dismissed : REPORT_STATES.resolved];
+  const labels = [REPORT_STATES.new, REPORT_STATES.reviewing, status === 'dismissed' ? REPORT_STATES.dismissed : REPORT_STATES.resolved];
   return (
-    <ol className="rep-track" aria-label="처리 단계">
+    <ol className="rep-track" aria-label={t('report.history.track')}>
       {labels.map((label, i) => <li key={label} className={i < now ? 'done' : i === now ? 'now' : ''}><i>{i < now || (i === now && now === 2) ? <Icon.Check size={10} /> : null}</i>{label}</li>)}
     </ol>
   );
 }
 
 export default function ReportHistory({ api, admin = false }) {
+  const { t, date } = useT();
   const [status, setStatus] = useState('');
   const [result, setResult] = useState({ items: [], next: null });
   const [activeReport, setActiveReport] = useState(null);
@@ -98,10 +102,10 @@ export default function ReportHistory({ api, admin = false }) {
     fetchPage(null).then((page) => {
       if (mine === seq.current) setResult({ items: page.items, next: page.next, overdue: page.overdue });
     }).catch((err) => {
-      if (mine === seq.current) setError(err?.message || '신고 목록을 열지 못했어요.');
+      if (mine === seq.current) setError(err?.message || t('report.history.openFailed'));
     }).finally(() => { if (mine === seq.current) setLoading(false); });
     return () => { seq.current += 1; };
-  }, [fetchPage, attempt]);
+  }, [fetchPage, attempt, t]);
   // 목록 새로 고침은 위로 당겨서(단추 없음). 실패하면 PullRefresh 가 목록 위에 한 줄로 알리고, 보던 목록과 펼친 상세는 그대로 둡니다.
   const pull = usePullRefresh(async () => {
     const mine = ++seq.current;
@@ -113,49 +117,49 @@ export default function ReportHistory({ api, admin = false }) {
     } finally {
       if (mine === seq.current) setLoading(false);
     }
-  }, { failText: '신고 목록을 새로 읽지 못했어요.' });
+  }, { failText: t('report.history.refreshFailed') });
   const loadMore = () => {
     const mine = seq.current;
     setMore(true);
     fetchPage(result.next).then((page) => {
       if (mine === seq.current) setResult((prior) => ({ items: [...prior.items, ...page.items], next: page.next, overdue: page.overdue }));
     }).catch((err) => {
-      if (mine === seq.current) setError(err?.message || '신고 목록을 열지 못했어요.');
+      if (mine === seq.current) setError(err?.message || t('report.history.openFailed'));
     }).finally(() => setMore(false));
   };
   return (
     // 당겨서 새로 고침 표시는 간격(grid gap)이 있는 목록 칸 바깥 맨 위에 둡니다(나타날 때 목록이 간격만큼 튀지 않게).
-    <section className="reports-wrap" aria-label={admin ? '운영자 신고 목록' : '내 신고 목록'} aria-busy={loading}>
+    <section className="reports-wrap" aria-label={admin ? t('report.history.adminList') : t('report.history.myList')} aria-busy={loading}>
       <PullRefresh pull={pull} />
       <div className="reports-list">
         {admin && (
-          <label className="report-field rep-filter"><span className="rep-filter-lbl">상태로 보기</span><Icon.Filter size={13} />
+          <label className="report-field rep-filter"><span className="rep-filter-lbl">{t('report.history.filter')}</span><Icon.Filter size={13} />
             <select value={status} onChange={(event) => { setStatus(event.target.value); setActiveReport(null); setResult({ items: [], next: null }); }}>
-              <option value="">모든 상태</option>
+              <option value="">{t('report.history.allStates')}</option>
               {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
         )}
         {loading && !result.items.length && <p className="report-intro" role="status"><LoadingText /></p>}
-        {admin && result.overdue > 0 && <p className="report-error rep-warn" role="status"><Icon.Clock size={15} />접수 후 24시간이 지난 미검토 신고 {result.overdue}건이 있어요.</p>}
+        {admin && result.overdue > 0 && <p className="report-error rep-warn" role="status"><Icon.Clock size={15} />{t('report.history.overdue', { n: result.overdue })}</p>}
         {error && <p className="report-error" role="alert">{error}</p>}
         {/* 처음 읽기에 실패해 보일 목록이 없을 때만 다시 시도(실패한 것 다시 시도는 단추로 둠) */}
-        {error && !loading && !result.items.length && <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>다시 시도</button>}
-        {!loading && !error && !result.items.length && <p className="report-intro list-empty">신고가 없어요{!admin && <span>메시지 메뉴나 사람의 프로필에서 신고하면 처리 결과가 여기에 보여요.</span>}</p>}
+        {error && !loading && !result.items.length && <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>{t('report.history.retry')}</button>}
+        {!loading && !error && !result.items.length && <p className="report-intro list-empty">{t('report.history.empty')}{!admin && <span>{t('report.history.emptyHint')}</span>}</p>}
         {result.items.map((item) => (
           <article className={`report-card${admin && activeReport === item.id ? ' open' : ''}`} key={item.id}>
             <div className="rep-head">
               <span className={`rep-ic ${item.kind}`} aria-hidden="true">{item.kind === 'message' ? <Icon.Chat size={15} /> : <Icon.Person size={15} />}</span>
               <div className="rep-lt">
-                <strong>{item.kind === 'message' ? '메시지 신고' : '사용자 신고'} #{item.id}<span className={`rep-st ${item.status}`}>{REPORT_STATES[item.status]}</span></strong>
-                <small>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{whenText(item.createdAt)}</time></small>
+                <strong>{item.kind === 'message' ? t('report.history.messageReport') : t('report.history.userReport')} #{item.id}<span className={`rep-st ${item.status}`}>{REPORT_STATES[item.status]}</span></strong>
+                <small>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{date(item.createdAt, WHEN)}</time></small>
               </div>
               {admin && <button type="button" className="btn sm" aria-expanded={activeReport === item.id} onClick={() => setActiveReport(activeReport === item.id ? null : item.id)}>
-                {activeReport === item.id ? '상세 닫기' : `신고 ${item.id} 확인`}
+                {activeReport === item.id ? t('report.history.closeDetail') : t('report.history.check', { id: item.id })}
               </button>}
             </div>
             {!admin && <ReportTrack status={item.status} />}
-            {!admin && item.expiresAt && <p className="rep-exp"><time dateTime={item.expiresAt}>{new Date(item.expiresAt).toLocaleDateString('ko-KR')}</time> 이후 정리 예정</p>}
+            {!admin && item.expiresAt && <p className="rep-exp"><time dateTime={item.expiresAt}>{date(item.expiresAt, {})}</time> {t('report.history.expires')}</p>}
             {admin && activeReport === item.id && (
               <ReportReview key={item.version} item={item} api={api} onSaved={(saved, overdue) => {
                 setResult((prior) => ({
@@ -165,7 +169,7 @@ export default function ReportHistory({ api, admin = false }) {
             )}
           </article>
         ))}
-        {result.next && <button type="button" className="btn" disabled={loading || more} onClick={loadMore}>{more ? <><i className="spin sm" aria-hidden="true" />불러오는 중</> : '이전 신고 더 보기'}</button>}
+        {result.next && <button type="button" className="btn" disabled={loading || more} onClick={loadMore}>{more ? <><i className="spin sm" aria-hidden="true" />{t('report.history.loading')}</> : t('report.history.more')}</button>}
       </div>
     </section>
   );
