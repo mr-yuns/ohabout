@@ -6,6 +6,11 @@ import { cleanTheme, THEME_ACCENTS, THEME_MODES, keywordList, KEYWORD_MAX, KEYWO
 // AI가 절대 건드리면 안 되는 보안·공유 설정 키(X 방식). 어떤 일도 이 키를 쓰지 않아요.
 export const X_PREF_KEYS = ['reviewBeforeShare', 'investigateWithMySettings', 'aiAutoAnswer', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'limits', 'usageWarnAt', 'askAiNoticed'];
 
+// AI에게 묻기의 처음 안내 판. 묻기가 읽는 것이 넓어지면(채널·사람 목록·내 설정·서비스 봇 정보, DESIGN §4.6) 올려서 새 안내를 한 번 다시 보여 줘요.
+// 안내를 본 기록(askAiNoticed)은 '<에이전트 id>@<판>' 이에요.
+export const ASK_NOTICE_VERSION = 2;
+export const askNoticeKey = (agentId) => `${agentId}@${ASK_NOTICE_VERSION}`;
+
 export const ACCENT_LABEL = { blue: '파랑', indigo: '남색', violet: '보라', pink: '분홍', red: '빨강', orange: '주황', green: '초록', teal: '청록', mono: '무채색' };
 
 const KEYWORDS_PER_PROPOSAL = 5;

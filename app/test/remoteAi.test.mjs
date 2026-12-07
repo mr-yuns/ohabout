@@ -678,7 +678,7 @@ test('ask.*: 요청 종류에 들어 있고, 폰이 보낸 값은 질문·워크
   assert.equal(r.ok, true);
   assert.deepEqual(r.value, { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } });
   assert.equal(t.calls.find((c) => c[0] === 'askStart')[2], PHONE, '시작한 폰을 함께 넘김');
-  assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '이번 주 배포 일정', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답' }] }, '폰이 넘길 수 있는 값은 이 셋뿐');
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '이번 주 배포 일정', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답' }], context: null, prior: null }, '폰이 넘길 수 있는 값은 이 셋(과 askRequest 가 다시 확인하는 보는 채널·앞선 카드)뿐');
 });
 
 test('ask.status: ready(ok·check·blocked)를 그대로 알리고, 모르는 값이나 칸이 없는 옛 Mac 은 ok 로, ACP 는 via 로 알려요', async () => {

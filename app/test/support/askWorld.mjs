@@ -9,7 +9,8 @@ export const fakeSafeStorage = () => ({ isEncryptionAvailable: () => true, encry
 export const msg = (id, body, more = {}) => ({ id, roomId: 1, kind: 'chat', threadId: null, authorId: 5, authorName: '가온', authorIsAi: false, createdAt: `2026-12-05T00:${String(id % 60).padStart(2, '0')}:00.000Z`, body, meta: {}, ...more });
 
 // 방 1·2: 지금 워크스페이스(10)에서 내가 참여한 방, 방 3: 다른 워크스페이스(20)의 방. 방 4 는 내가 나간 방(방 목록에 없음).
-export async function askWorld(t) {
+// extra: 더 넣을 글 [{ id, body, ...msg 칸 }](기본은 방 1 의 가온 글).
+export async function askWorld(t, { extra = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ohabout-ask-'));
   const index = new SearchIndex({ dir, safeStorage: fakeSafeStorage() });
   t.after(() => { index.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -24,6 +25,7 @@ export async function askWorld(t) {
     msg(6, '차단한 사람이 쓴 배포 일정', { authorId: 99, authorName: '차단됨' }),
     msg(7, '지운 글의 배포 일정', { deleted: true }),
     msg(8, '아직 풀지 못한 배포 일정', { locked: 'waiting' }),
+    ...extra.map(({ id, body, ...more }) => msg(id, body, more)),
   ]);
   index.setRooms([{ id: 1, spaceId: 10, title: '배포 준비', dm: false }, { id: 2, spaceId: 10, title: '점심방', dm: false }, { id: 3, spaceId: 20, title: '다른 회사 배포', dm: false }]); // 방 4 는 나감
   index.setBlockedAuthors([99]);
