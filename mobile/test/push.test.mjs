@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PushFlow, pushTarget } from '../src/bridge/push.js';
+import { setLocale } from '@core/i18n/index.mjs';
 
 function fakePlugin({ receive = 'prompt', grant = 'granted', token = 'a'.repeat(64) } = {}) {
   const listeners = {};
@@ -35,7 +36,7 @@ test('로그인만으로는 권한을 묻지 않고, 알림 안내에서 허용�
   assert.equal(await flow.allow(), 'granted');
   await wait();
   assert.deepEqual(plugin.calls.filter((c) => c[0] !== 'listen').map((c) => c[0]), ['check', 'request', 'register']);
-  assert.deepEqual(sent, [['POST', '/api/me/push', { platform: 'ios', token: 'a'.repeat(64) }]]);
+  assert.deepEqual(sent, [['POST', '/api/me/push', { platform: 'ios', token: 'a'.repeat(64), lang: 'ko' }]]);
   assert.equal(flow.state, 'registered');
   await flow.stop();
   assert.deepEqual(sent.at(-1), ['DELETE', '/api/me/push', undefined]);
@@ -185,4 +186,25 @@ test('미리 보기 준비가 등록 뒤에 바뀌면 등록을 다시 올려 �
   assert.equal(requests[1].previewVersion, 1);
   await flow.previewChanged();
   assert.equal(requests.length, 2);
+});
+
+test('등록 때 앱 언어(lang)를 보내고, 언어가 바뀌면 같은 토큰을 새 언어로 다시 올립니다', async () => {
+  setLocale('en');
+  try {
+    const plugin = fakePlugin({ receive: 'granted' });
+    const flow = new PushFlow({ plugin, platform: 'ios', enabled: true });
+    const sent = [];
+    await flow.start(async (m, p, b) => { sent.push([m, p, b]); return { ok: true }; });
+    await wait();
+    assert.deepEqual(sent.map((x) => x[2]?.lang), ['en']);
+    setLocale('ko');
+    await wait();
+    assert.deepEqual(sent.map((x) => x[2]?.lang), ['en', 'ko']);
+    assert.equal(sent[1][2].token, 'a'.repeat(64));
+    // 같은 언어로 다시 정해도 다시 올리지 않아요
+    setLocale('ko');
+    await wait();
+    assert.equal(sent.length, 2);
+    await flow.stop();
+  } finally { setLocale('ko'); }
 });

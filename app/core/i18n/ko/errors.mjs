@@ -232,6 +232,7 @@ export default {
   not_mobile: '알림 등록은 폰 앱에서만 할 수 있어요.',
   bad_platform: '알림 종류가 맞지 않아요.',
   bad_push_token: '알림 토큰이 맞지 않아요.',
+  bad_push_lang: '알림 언어가 맞지 않아요.',
   unknown_setting: '알 수 없는 설정이에요.',
   bad_ai: '플랫폼을 선택해 주세요.',
   bad_bot_alias_3: '별칭을 확인해 주세요.',

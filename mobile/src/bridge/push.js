@@ -6,6 +6,8 @@
 // - 앱이 앞에 있을 때 알림이 오면 onReceive 를 부름(아이콘 배지를 서버의 수로 다시 맞춤).
 // 알림을 보낼 열쇠가 아직 없으면(iOS 의 APNs 서명·Android 의 google-services.json 이 없음) 등록만 실패하고 앱은 그대로 돕니다.
 
+import { getLocale, onLocaleChange } from '@core/i18n/index.mjs';
+
 const id = (v) => {
   if (typeof v !== 'number' && (typeof v !== 'string' || !/^\d+$/.test(v))) return null;
   const n = Number(v);
@@ -50,11 +52,13 @@ export class PushFlow {
     this.token = '';
     this.registered = false; // 이번 로그인 세션에 서버 등록이 됐는지
     this.sentPreview = 0; // 마지막으로 올린 등록의 미리보기 판(previewChanged 가 바뀐 것만 다시 올림)
+    this.sentLang = ''; // 마지막으로 올린 등록의 언어(앱 언어가 바뀌면 다시 올려 서버가 알림 문구를 새 언어로 보내게 함)
     this.uploads = new Set();
     this.listening = false;
     this.state = this.enabled ? 'waiting' : 'off';
     this.permission = this.enabled ? '' : 'unsupported'; // prompt(아직 묻지 않음) · granted · denied · unsupported(이 기기·빌드는 알림을 쓰지 않음) · ''(아직 모름)
     this.watchers = new Set();
+    if (this.enabled) onLocaleChange(() => { this.#languageChanged(); });
   }
 
   #set(state, detail = '') {
@@ -91,9 +95,11 @@ export class PushFlow {
     if (!this.api || !this.token) return;
     const api = this.api;
     const previewVersion = this.preview?.version === 1 ? 1 : 0;
+    const lang = getLocale();
     const pending = api('POST', '/api/me/push', {
       platform: this.platform,
       token: this.token,
+      lang,
       ...(previewVersion ? { previewVersion } : {}),
     });
     this.uploads.add(pending);
@@ -101,6 +107,7 @@ export class PushFlow {
     if (this.api !== api) return; // 그사이 로그아웃함
     this.registered = true;
     this.sentPreview = previewVersion;
+    this.sentLang = lang;
     this.#set('registered');
   }
 
@@ -111,6 +118,13 @@ export class PushFlow {
   async previewChanged() {
     if (!this.registered || !this.api || !this.token) return;
     if ((this.preview?.version === 1 ? 1 : 0) === this.sentPreview) return;
+    const api = this.api;
+    await this.#upload().catch((e) => { if (api === this.api) this.#set('failed', e?.message || ''); });
+  }
+
+  // 앱 언어가 바뀌면 등록을 다시 올려요(서버가 이 기기의 알림 문구 언어를 바꿈).
+  async #languageChanged() {
+    if (!this.registered || !this.api || !this.token || getLocale() === this.sentLang) return;
     const api = this.api;
     await this.#upload().catch((e) => { if (api === this.api) this.#set('failed', e?.message || ''); });
   }
