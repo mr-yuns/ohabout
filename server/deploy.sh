@@ -197,7 +197,7 @@ manual() {
   fi
   echo "    ls $(dirname "$copy")/                   # 배포 전 DB 사본(pre-deploy-<시각>)"
   if [ -n "$MOVE_FROM" ]; then echo "    ls -d $MOVE_FROM $BASE           # 옛 폴더를 옮겼는지(옛 컨테이너는 $MOVE_FROM/data 를 붙임)"; fi
-  echo "    손으로 되돌리기: server/deploy.md 의 \"되돌리기\"·\"ohabout 전환\" (이미지 $IMG:prev 또는 $IMG:prev-<시각>)"
+  echo "    손으로 되돌리기: server/deploy.md 의 \"손으로 되돌리기\"·\"예전 이름의 서버 폴더 옮기기\" (이미지 $IMG:prev 또는 $IMG:prev-<시각>)"
 }
 # 컨테이너를 지우기 전에 그 로그를 data/logs/<시각>-<이름표>.log 로 남깁니다(컨테이너를 지우면 docker logs 도 함께 사라짐).
 # 한 파일은 뒤쪽 LOG_MAX_BYTES 까지, 파일은 최근 LOG_KEEP 개만 남깁니다. 남기지 못해도 배포는 이어갑니다.
@@ -274,7 +274,8 @@ restore_room_db() {
 }
 # 사람·방·글 수를 "사람 방 글" 한 줄로 냅니다(읽기 전용으로 엶).
 # 방을 삭제하면(혼자 남은 구성원의 삭제, 구성원이 없는 방 정리) 방·글 수가 줄므로, 서버가 meta 에 쌓아 둔 "지운 방·글 수"를 더해 셉니다
-# (새 서버가 켜지며 구성원이 없는 방을 지워도 "줄었다"로 보지 않게). 그 값이 없는 옛 DB 는 0 으로 봅니다.
+# (새 서버가 켜지며 구성원이 없는 방을 지워도 "줄었다"로 보지 않게). reset_rooms·reset_messages 는 2026-11 일회성 채팅 초기화가 남긴 값이에요.
+# 그 값이 없는 옛 DB 는 0 으로 봅니다.
 COUNT_JS="/*count*/ const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.env.ROOM_DB || '/data/rooms.db', { readOnly: true }); const n = (t) => db.prepare('SELECT COUNT(*) AS n FROM ' + t).get().n; const gone = (k) => { try { return Number((db.prepare('SELECT value FROM meta WHERE key = ?').get(k) || {}).value) || 0; } catch (e) { return 0; } }; console.log([n('users'), n('rooms') + gone('deleted_rooms') + gone('reset_rooms'), n('messages') + gone('deleted_room_messages') + gone('reset_messages')].join(' ')); db.close();"
 is_counts() { [[ "$1" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]]; }
 # 켤 때의 정리·전환 대상을 "정리대상방 그방들의글 공개방 지운방누계 정리켜짐" 한 줄로 냅니다(읽기 전용으로 엶. 방 번호·제목은 내지 않음).
@@ -501,7 +502,7 @@ if [ -z "$CUR" ]; then
   while IFS= read -r c; do
     [ -n "$c" ] && [ "$c" != "$NAME-new" ] || continue
     if docker inspect --format '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$c" 2>/dev/null | tr ' ' '\n' | grep -qx "$PORT"; then
-      die "다른 컨테이너($c)가 포트 $PORT 로 돌고 있어요. 예전 이름의 서버를 옮기려면 ROOM_MOVE_FROM=<옛 폴더> 를 붙여 다시 실행해 주세요(server/deploy.md \"ohabout 전환\")."
+      die "다른 컨테이너($c)가 포트 $PORT 로 돌고 있어요. 예전 이름의 서버를 옮기려면 ROOM_MOVE_FROM=<옛 폴더> 를 붙여 다시 실행해 주세요(server/deploy.md \"예전 이름의 서버 폴더 옮기기\")."
     fi
   done < <(docker ps --format '{{.Names}}')
 fi

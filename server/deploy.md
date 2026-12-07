@@ -117,8 +117,22 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com server/deplo
 | `ROOM_PORT` | 호스트 쪽 포트(기본 `8768`, 항상 `127.0.0.1` 에만 묶음) |
 | `ROOM_HEALTH_WAIT` | 새 서버 상태 확인의 전체 대기 시간(초, 기본 30) |
 | `ROOM_SKIP_ONLINE_COPY` | `1` 이면 돌고 있는 DB 의 사본 뜨기를 건너뜀(아래 "배포 스크립트가 하는 순서") |
+| `ROOM_MOVE_FROM` | 예전 이름의 서버 폴더(절대 경로)를 `ROOM_BASE` 로 한 번 옮김(아래 "예전 이름의 서버 폴더 옮기기") |
 
 `server/deploy.sh app` 은 Mac 앱 파일만 올려요(아래 "팀원 설치용 앱 올리기"). 공개 CI 는 시험만 하고 운영 배포는 하지 않아요([CI](../docs/ci.md)).
+
+### 예전 이름의 서버 폴더 옮기기
+
+제품 이름이 바뀌기 전의 폴더(예: `/srv/<옛 이름>`)에서 돌던 서버는 `ROOM_MOVE_FROM` 으로 한 번 옮겨요.
+
+```bash
+ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com ROOM_MOVE_FROM=/srv/<옛 이름> server/deploy.sh
+```
+
+- 옛 폴더가 있고 `ROOM_BASE` 가 없거나 비어 있을 때만 옮겨요. 이미 옮겼으면 건너뛰므로 다시 실행해도 돼요.
+- 옛 폴더의 `data` 를 쓰는 컨테이너를 찾아 멈추고, DB·서비스 봇 열쇠·설정을 복사해 확인한 뒤 폴더를 옮겨요.
+- 실패하면 폴더를 되돌리고 옛 컨테이너를 다시 띄워요. 같은 디스크 안의 절대 경로만 받아요.
+- `ROOM_MOVE_FROM` 없이 배포했는데 예전 이름의 컨테이너가 같은 포트를 쓰고 있으면, 배포 스크립트는 서버 폴더를 만들지 않고 멈춰요.
 
 ### 배포 스크립트가 하는 순서
 

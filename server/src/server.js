@@ -745,7 +745,7 @@ export function createRoomServer({
   dbPath = ':memory:', allowedDomain = '', rateLimit = true, trustProxy = 0, trustedProxies = null, publicUrl = '', allowedHosts = null, tls = null,
   downloadDir = '', filesDir = '', dueCheckMs = 60e3, sessionCheckMs = 30e3, authWaitMs = 5000, limits = {}, backupDir, backupKeep = 14,
   gitlab = null, github = null, gitlabTickMs = 60e3, clock = Date.now,
-  requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
+  requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
   // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
@@ -4872,36 +4872,6 @@ export function createRoomServer({
     if (out.rooms || out.failed) logLine('info', 'empty_rooms_purged', out);
     return out;
   }
-  // 한 번만(2026-11-17, 시험 운영 중 사용자 요청): 로그인 계정만 남기고 채팅 자료를 모두 지웁니다.
-  // 남기는 것: 계정(users)·로그인(sessions·known_logins)·구성원 확인 기록(key_trust)·전체 워크스페이스와 그 구성원·열쇠.
-  // 지우는 것: 채널·다이렉트 메시지와 그 안의 모든 것(메시지·첨부·판정·자료·할 일·열쇠), 팀 워크스페이스, 열쇠 요청, 내 방식, 개선 요청, 감사 기록.
-  // ROOM_RESET_CHAT=20261117 일 때만 돌고(배포 스크립트가 넘김), 한 번 하면 meta 표시로 다시 하지 않습니다. 계정이 없는 DB 는 표시만 남깁니다. meta 의 reset_rooms·reset_messages 는 배포 스크립트의 건수 확인이 셉니다.
-  const RESET_KEY = 'reset_chat_20261117';
-  function resetChatOnce() {
-    if (q.metaGet.get(RESET_KEY)) return null;
-    if (!db.prepare('SELECT COUNT(*) AS n FROM users').get().n) { q.metaSet.run(RESET_KEY, 'new_db'); return null; }
-    const out = tx(() => {
-      const rooms = db.prepare('SELECT COUNT(*) AS n FROM rooms').get().n;
-      const messages = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
-      const def = db.prepare('SELECT id FROM spaces WHERE is_default = 1').get();
-      for (const table of ['reactions', 'poll_votes', 'games', 'pins', 'receipts', 'thread_reads', 'decisions', 'files', 'tasks', 'stage_passes', 'artifacts', 'messages',
-        'room_prefs', 'room_keys', 'key_requests', 'members', 'rooms', 'stage_presets', 'feedback_files', 'feedback', 'audit', 'login_failures']) db.exec(`DELETE FROM ${table}`);
-      if (def) {
-        for (const table of ['space_keys', 'space_members']) db.prepare(`DELETE FROM ${table} WHERE space_id != ?`).run(def.id);
-        db.prepare('DELETE FROM spaces WHERE id != ?').run(def.id);
-      }
-      q.metaSet.run('reset_rooms', String((Number(q.metaGet.get('reset_rooms')?.value) || 0) + rooms));
-      q.metaSet.run('reset_messages', String((Number(q.metaGet.get('reset_messages')?.value) || 0) + messages));
-      q.metaSet.run(RESET_KEY, now());
-      return { rooms, messages };
-    });
-    // 첨부(채널마다 폴더)와 개선 요청 첨부는 DB 를 지운 뒤에 지웁니다.
-    for (const root of [fileRoot, feedbackRoot]) {
-      for (const name of readdirSync(root)) if (name !== '.tmp') rmSync(join(root, name), { recursive: true, force: true });
-    }
-    logLine('info', 'chat_reset', out);
-    return out;
-  }
   // 공간에서 빼기: 그 공간의 방에서도 함께 나갑니다. 글·결정·첨부는 방에 그대로 남습니다.
   function dropFromSpace(space, target) {
     for (const room of q.spaceRoomsOfUser.all(target.id, space.id)) {
@@ -8910,7 +8880,6 @@ export function createRoomServer({
   };
   // 시작 때의 정리가 쓰지 못해도(디스크 가득 등) 서버는 떠서 읽기·실시간 연결을 이어 갑니다(재시작을 되풀이하지 않게).
   try { purge(true); } catch (e) { logLine('error', 'purge_failed', { err: errInfo(e) }); }
-  try { if (resetChat) resetChatOnce(); } catch (e) { logLine('error', 'chat_reset_failed', { err: errInfo(e) }); }
   try { if (purgeEmptyRooms) purgeEmpty(); } catch (e) { logLine('error', 'empty_rooms_purge_failed', { err: errInfo(e) }); }
   const purgeTimer = setInterval(() => { try { purge(); } catch (e) { logLine('error', 'purge_failed', { err: errInfo(e) }); } }, 3600e3);
   purgeTimer.unref();
@@ -9067,8 +9036,6 @@ export function configFromEnv(env = process.env) {
       requestLog: env.ROOM_LOG_REQUESTS || 'changes',
       // 서버를 켤 때 모두 나가서 구성원이 없는, 보관되지 않은 방(1:1 대화 제외)을 지울지. 0 이면 지우지 않고 그대로 둡니다.
       purgeEmptyRooms: env.ROOM_PURGE_EMPTY !== '0',
-      // 한 번만 하는 채팅 자료 초기화(resetChatOnce): 배포 스크립트가 그 판에서만 ROOM_RESET_CHAT=20261117 을 넘깁니다.
-      resetChat: env.ROOM_RESET_CHAT === '20261117',
       gitlab: gitlabConfig({ url: env.GITLAB_URL, project: env.GITLAB_PROJECT, token: env.GITLAB_TOKEN, erasureToken: env.GITLAB_FEEDBACK_ERASURE_TOKEN }),
       github: githubConfig({ repo: env.GITHUB_REPO, token: env.GITHUB_TOKEN, erasureToken: env.GITHUB_FEEDBACK_ERASURE_TOKEN }),
       appOrigins,
