@@ -108,7 +108,16 @@ export function issueDescription(row, files) {
   return lines.join('\n');
 }
 
-class GitlabError extends Error {}
+import { koT } from './i18n/index.mjs';
+
+// key·params: 사전(errors.issue_*)의 오류 문구. message 는 한국어(로그), 앱 관리자에게 보이는 글은 저장한 key 로 요청의 언어로 다시 그려요.
+class GitlabError extends Error {
+  constructor(key, params) {
+    super(koT(key, params));
+    this.key = key;
+    if (params) this.params = params;
+  }
+}
 
 // url·project·token 이 모두 있어야 켜집니다(하나라도 비면 null).
 export function gitlabConfig({ url, project, token, erasureToken } = {}) {
@@ -132,15 +141,15 @@ export function createGitlab(conf, { fetchImpl = fetch } = {}) {
     try {
       res = await fetchImpl(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      throw new GitlabError(e?.name === 'TimeoutError' ? 'GitLab이 제때 답하지 않았어요.' : 'GitLab에 연결하지 못했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+      throw new GitlabError(e?.name === 'TimeoutError' ? 'errors.issue_timeout' : 'errors.issue_unreachable', { name: 'GitLab' });
     }
-    if (res.status >= 300 && res.status < 400) throw new GitlabError('GitLab이 다른 주소로 보내려 해요. 주소 설정을 확인해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
-    if (!res.ok) throw Object.assign(new GitlabError(`GitLab이 오류(${res.status})로 답했어요.`), { status: res.status }); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    if (res.status >= 300 && res.status < 400) throw new GitlabError('errors.issue_redirect_2', { name: 'GitLab' });
+    if (!res.ok) throw Object.assign(new GitlabError('errors.issue_status', { name: 'GitLab', status: res.status }), { status: res.status });
     if (raw) return res;
-    try { return await res.json(); } catch { throw new GitlabError('GitLab의 답을 읽지 못했어요.'); } // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    try { return await res.json(); } catch { throw new GitlabError('errors.issue_bad_reply', { name: 'GitLab' }); }
   }
   const call = (method, path, options) => request(method, new URL(base + path), options);
-  const erasureError = (code) => Object.assign(new GitlabError('GitLab의 외부 개선 요청 삭제를 확인하지 못했어요.'), { code }); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+  const erasureError = (code) => Object.assign(new GitlabError('errors.issue_erasure', { name: 'GitLab' }), { code });
   const sameOrigin = (uri) => uri.origin === new URL(url).origin && !uri.username && !uri.password && !uri.search && !uri.hash;
   const safeUrl = (u) => (typeof u === 'string' && /^\/uploads\/[^\s<>]+$/.test(u) ? u.replace(/\(/g, '%28').replace(/\)/g, '%29') : '');
   return {
@@ -163,7 +172,7 @@ export function createGitlab(conf, { fetchImpl = fetch } = {}) {
     },
     async createIssue({ title, description, labels }) {
       const out = await call('POST', '/issues', { json: { title, description, labels: labels.join(',') } });
-      if (!Number.isInteger(out?.iid)) throw new GitlabError('GitLab의 답을 읽지 못했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+      if (!Number.isInteger(out?.iid)) throw new GitlabError('errors.issue_bad_reply', { name: 'GitLab' });
       return { iid: out.iid, url: String(out.web_url || '') };
     },
     ...(erasureToken ? {

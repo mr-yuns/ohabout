@@ -312,7 +312,7 @@ export function createSvcConnect(d) {
   }
   async function checkPublicUrl() {
     urlState.checkedAt = clock();
-    if (!publicUrl) { urlState.reachable = false; urlState.problem = 'empty'; return serverInfo(); }
+    if (!publicUrl) { urlState.reachable = false; urlState.problem = 'empty'; urlState.status = null; return serverInfo(); }
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 5000);
     timer.unref?.();
@@ -322,10 +322,11 @@ export function createSvcConnect(d) {
       const same = res.ok && body?.app && (!serverId() || body.serverId === serverId());
       urlState.reachable = !!same;
       urlState.problem = same ? '' : res.ok ? 'otherServer' : 'status';
-      urlState.status = res.status;
+      urlState.status = same || res.ok ? null : res.status;
     } catch (e) {
       urlState.reachable = false;
       urlState.problem = e?.name === 'AbortError' ? 'timeout' : 'unreachable';
+      urlState.status = null;
     } finally { clearTimeout(timer); }
     return serverInfo();
   }
@@ -784,7 +785,8 @@ export function createSvcConnect(d) {
       R('POST', '/api/svc-connect/server/check', T(async (req) => {
         const user = writer(req);
         if (!adminOf(user)) throw new HttpError(403, 'admin_only', 'errors.admin_only');
-        return { server: await checkPublicUrl() };
+        await checkPublicUrl();
+        return { server: serverInfo(req.locale) };
       })),
       R('DELETE', '/api/svc-connect/connections/(\\d+)', T((req, b, [id]) => {
         const user = writer(req);

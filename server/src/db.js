@@ -1556,7 +1556,7 @@ function dropPlainContent(db, path) {
   db.exec('PRAGMA foreign_keys = ON');
 }
 
-export const DEFAULT_SPACE_NAME = '전체 워크스페이스'; // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+export const DEFAULT_SPACE_NAME = '전체 워크스페이스'; // hangul-ok: 저장하는 기본 워크스페이스 이름·설명(데이터). 앱이 isDefault 로 보는 사람의 언어로 그림
 
 // 팀 공간: 공간이 없던 DB 를 열면 "전체 공간"을 만들고 기존 사용자와 방(1:1 대화 포함)을 모두 그 안으로 옮깁니다.
 // 여러 번 열어도 결과가 같습니다(빠진 것만 채움). 중간에 실패하면 아무것도 바꾸지 않습니다.
@@ -1568,12 +1568,12 @@ function migrateSpaces(db, roomCols) {
     let def = db.prepare('SELECT id FROM spaces WHERE is_default = 1').get();
     if (!def) {
       const t = new Date().toISOString();
-      const id = db.prepare('INSERT INTO spaces (name, description, is_default, created_by, created_at) VALUES (?, ?, 1, NULL, ?)').run(DEFAULT_SPACE_NAME, '가입한 사람 모두가 함께 쓰는 워크스페이스예요.', t).lastInsertRowid; // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+      const id = db.prepare('INSERT INTO spaces (name, description, is_default, created_by, created_at) VALUES (?, ?, 1, NULL, ?)').run(DEFAULT_SPACE_NAME, '가입한 사람 모두가 함께 쓰는 워크스페이스예요.', t).lastInsertRowid; // hangul-ok: 저장하는 기본 워크스페이스 이름·설명(데이터). 앱이 isDefault 로 보는 사람의 언어로 그림
       def = { id: Number(id) };
     }
     // 화면 이름이 '전체 워크스페이스'로 바뀌었습니다. 예전 이름·설명 그대로인 것만 새 말로 고칩니다(여러 번 열어도 같음).
-    db.prepare("UPDATE spaces SET name = ? WHERE id = ? AND name = '전체 공간'").run(DEFAULT_SPACE_NAME, def.id); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
-    db.prepare("UPDATE spaces SET description = '가입한 사람 모두가 함께 쓰는 워크스페이스예요.' WHERE id = ? AND description = '가입한 사람 모두가 함께 쓰는 공간이에요.'").run(def.id); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    db.prepare("UPDATE spaces SET name = ? WHERE id = ? AND name = '전체 공간'").run(DEFAULT_SPACE_NAME, def.id); // hangul-ok: 저장하는 기본 워크스페이스 이름·설명(데이터). 앱이 isDefault 로 보는 사람의 언어로 그림
+    db.prepare("UPDATE spaces SET description = '가입한 사람 모두가 함께 쓰는 워크스페이스예요.' WHERE id = ? AND description = '가입한 사람 모두가 함께 쓰는 공간이에요.'").run(def.id); // hangul-ok: 저장하는 기본 워크스페이스 이름·설명(데이터). 앱이 isDefault 로 보는 사람의 언어로 그림
     db.prepare('UPDATE rooms SET space_id = ? WHERE space_id IS NULL').run(def.id);
     db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) SELECT ?, id, 0, created_at FROM users').run(def.id);
     db.exec('CREATE INDEX IF NOT EXISTS rooms_space ON rooms(space_id)');

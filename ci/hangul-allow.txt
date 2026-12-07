@@ -4,7 +4,7 @@
 app/electron/prompts.mjs
 app/electron/ai/statusLine.mjs
 server/src/ohabout-site/**
-# 공개 안내 페이지(지원·정책·설치·초대)는 주소의 언어(/en, /ko)별 표를 따로 갖고, 한국어 표가 이 파일들 안에 있어요(영어 표와 쌍).
+# 공개 안내 페이지(지원·정책·설치·초대)는 방문자의 언어별 표를 따로 갖고, 한국어 표가 이 파일들 안에 있어요(영어 표와 쌍. 영어 쪽에 한글이 없는지는 server/test/serverRestLocale.test.js 가 봐요).
 server/src/publicInfo.mjs
 server/src/installPage.mjs
 server/src/invitePage.mjs

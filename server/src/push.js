@@ -132,7 +132,7 @@ export function createApns({ keyFile, keyId, teamId, topic = APNS_TOPIC, env = '
   }
   return {
     platform: 'ios',
-    async send({ token, title, body, hiddenBody = '새 알림이 있어요.', badge, data = {}, threadId = '', preview = false }) { // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+    async send({ token, title, body, hiddenBody = '새 알림이 있어요.', badge, data = {}, threadId = '', preview = false }) { // hangul-ok: 알림 본문 숨김 기본값(기기로 가는 글, 푸시 확장은 언어를 몰라 한국어)
       if (!PUSH_TOKEN_RE.ios.test(String(token))) return { status: 'gone', reason: 'BadDeviceToken' };
       const inspectSession = typeof data.notificationSession === 'string' && /^[0-9a-f]{24}$/.test(data.notificationSession);
       const useExtension = preview || inspectSession;

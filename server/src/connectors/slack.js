@@ -38,6 +38,7 @@
 // 브라우저 쪽(로그인 없음): GET /o/slack/start/:state(설치·계정 잇기의 첫 주소: 이 브라우저에 쿠키를 심고 어느 ohabout 계정인지 보여 준 뒤 Slack 으로,
 //   보안 검토 2번, oauthStart.js) · GET /o/slack/callback(설치·계정 잇기, 시작 쪽의 쿠키가 있어야 받음)
 import { keyedError } from '../keyedError.mjs';
+import { createI18n } from '../i18n/index.mjs';
 import crypto from 'node:crypto';
 import { standalonePage } from '../ohabout-site/standalone.mjs';
 import { SLACK_BOT_SCOPES, SLACK_SCOPE_CHIPS, SLACK_USER_SCOPES, cleanSlackRule, isSlackChannel, isSlackTeam, isSlackTs, isSlackUser, mentionsBot, slackEventText, slackManifest, slackPlain, slackRuleSkip, toMrkdwn } from '../hookPresets/slack.mjs';
@@ -324,7 +325,7 @@ export function createSlackProvider({
       const now = appSecret(bot.id);
       return now.botToken ? { installed: true } : { installUrl: installUrl(user, bot, connection) };
     } catch (e) {
-      return { error: (e instanceof x.HttpError ? e : new x.HttpError(502, 'slack_app_failed', e?.message || 'errors.slack_app_failed_4')).textFor(locale) };
+      return { error: (e instanceof x.HttpError ? e : new x.HttpError(502, 'slack_app_failed', e?.key || e?.message || 'errors.slack_app_failed_4', undefined, e?.params)).textFor(locale) };
     }
   }
   const outKey = (ref) => `chan:${ref?.target?.team || ''}/${ref?.target?.channel || ''}`;
@@ -837,7 +838,7 @@ export function createSlackProvider({
         const info = x.connect.serverInfo();
         if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problemCode: info.problemCode, status: info.problemStatus });
         const { id, linked, teamName } = await saveWorkspace(user, b);
-        return { connection: connRowOut(connOf(id)), linked: !!linked, message: `${teamName} Slack 워크스페이스로 확인했어요` };
+        return { connection: connRowOut(connOf(id)), linked: !!linked, message: createI18n(req.locale).t('server.slackConfirmed', { team: teamName }) };
       }),
       R('POST', '/api/svc-connect/slack/(\\d+)/forget', (req, b, [id]) => {
         const user = x.writer(req);

@@ -17,7 +17,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { signupProofKey, signupProof, matchesSignupProof } from './signupProof.js';
 import { authorDeletionLookup, authorDeletionText, deletionIdentity, deletionJournalPath, deletionReceipt, feedbackExportProof, openAccountDeletionJournal, recoverAccountDeletions } from './accountDeletion.js';
 import { isDeepStrictEqual } from 'node:util';
-import { drainAccountDeletionFiles, eraseAccountData, historicalGrantProof, openDb, now, resetServerId, sessionKey, QUESTION_LINK_SQL } from './db.js';
+import { DEFAULT_SPACE_NAME, drainAccountDeletionFiles, eraseAccountData, historicalGrantProof, openDb, now, resetServerId, sessionKey, QUESTION_LINK_SQL } from './db.js';
 import { createGitlab, gitlabConfig, issueDescription, issueLabels, issueReference, issueTitle, legacyIssueOrigin } from './gitlab.js';
 import { createGithub, githubConfig } from './github.js';
 import { backupDateMs } from './backupRetention.js';
@@ -30,6 +30,7 @@ import { createI18n } from './i18n/index.mjs';
 import { requestLocale } from './requestLocale.mjs';
 import { LOCALES } from './i18n/packs.mjs';
 import { matchLocale } from './i18n/locale.mjs';
+import { keyedError } from './keyedError.mjs';
 import koPush from './i18n/ko/push.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
@@ -201,6 +202,16 @@ class HttpError extends Error {
 }
 // 오류 응답의 message: HttpError 는 요청의 언어로, 서버 안에서 난 오류는 오류 내용 없이 안내 문구만.
 const errorMessage = (req, e) => (e.status ? (e instanceof HttpError ? e.textFor(req.locale) : e.key && ERROR_KEY.test(e.key) ? errorText(req.locale, e.key, e.params) : e.message) : errorText(req.locale, 'errors.server_error'));
+// 개선 요청의 이슈 등록 실패 까닭: { key, params } JSON 이면 요청의 언어로, 아니면(옛 줄) 저장된 한국어 글 그대로.
+function issueErrorText(stored, locale) {
+  if (typeof stored !== 'string' || !stored.startsWith('{')) return stored || '';
+  try {
+    const v = JSON.parse(stored);
+    return typeof v?.key === 'string' && ERROR_KEY.test(v.key) ? errorText(locale, v.key, v.params) : '';
+  } catch { return ''; }
+}
+const koIssueError = (stored) => issueErrorText(stored, 'ko');
+const DELETED_ACCOUNT_NAME = '삭제된 계정'; // hangul-ok: 계정을 지울 때 db.js 가 남기는 저장 이름과 견주는 값(데이터)
 const RESET_HOURS = 24; // 임시 비밀번호를 쓸 수 있는 시간
 // 새로 정하는 비밀번호의 최소 길이. 서버는 비밀번호를 받지 않으므로(앱이 비밀번호로 계산한 로그인용 값만 옴) 서버가 길이를 확인할 수 없습니다.
 // /api/health 의 passwordMin 으로 알려 주면 앱이 가입·비밀번호 바꾸기·재설정 마무리에서 이 길이를 씁니다. 인터넷에 열린 서버(공개 모드)는 더 길게 받습니다.
@@ -899,12 +910,12 @@ export function createRoomServer({
   const feedbackPath = (f) => join(feedbackRoot, String(f.feedback_id), f.id);
   // 첨부는 크기만 압니다. 이름·종류와 내용을 푸는 열쇠는 글 안에 잠겨 있습니다.
   const fileOut = (f) => ({ id: f.id, size: f.size });
-  const feedbackOut = (f) => ({
+  const feedbackOut = (f, locale = 'ko') => ({
     id: f.id, kind: f.kind, title: f.title, body: f.body, appVersion: f.app_version, os: f.os, status: f.status, createdAt: f.created_at,
     user: { id: f.user_id, name: f.user_name, email: f.user_email },
     files: q.feedbackFiles.all(f.id).map((x) => ({ id: x.id, name: x.name, mime: x.mime, size: x.size })),
     // GitLab 이슈는 서버 관리자에게만 알립니다(보낸 사람은 GitLab 권한이 없을 수 있음).
-    issueUrl: f.issue_url || '', issueIid: f.issue_iid ?? null, issueState: f.issue_state || 'pending', issueError: f.issue_error || '',
+    issueUrl: f.issue_url || '', issueIid: f.issue_iid ?? null, issueState: f.issue_state || 'pending', issueError: issueErrorText(f.issue_error, locale),
   });
   // 내려받기 폴더의 version.json: { version, file, arch, sha256 } (app/scripts/release.mjs 가 만듭니다)
   function release() {
@@ -2122,11 +2133,15 @@ export function createRoomServer({
   }
   const auditOut = (a, locale) => {
     const key = `server.audit.${a.action.replace(/\./g, '_')}`;
+    const i18n = i18nFor(locale);
+    // 저장된 이름 가운데 한국어 글(지운 계정·전체 워크스페이스)은 영어 문장에 그대로 넣지 않고 보는 사람의 언어로 바꿔요. 이름이 비어 있는 옛 줄은 '알 수 없음'.
+    const who = (name) => (name === DELETED_ACCOUNT_NAME ? i18n.t('server.names.deletedAccount') : name || i18n.t('server.names.unknown'));
+    const where = a.space_id != null && (q.space.get(a.space_id)?.is_default || a.space_name === DEFAULT_SPACE_NAME) ? i18n.t('nav.allWorkspaces') : a.space_name || i18n.t('server.names.unknown');
     return {
       id: a.id, at: a.at, action: a.action, actorId: a.actor_id, actorName: a.actor_name, actorEmail: a.actor_email || '', targetId: a.target_id, targetName: a.target_name, targetEmail: a.target_email || '',
       spaceId: a.space_id, spaceName: a.space_name, detail: a.detail,
       // 줄 글은 보는 관리자의 언어로. 모르는 action 은 action 이름 그대로.
-      text: i18nFor(locale).has(key) ? errorText(locale, key, { actor: a.actor_name, target: a.target_name, space: a.space_name, detail: a.detail }) : a.action,
+      text: i18n.has(key) ? i18n.t(key, { actor: who(a.actor_name), target: who(a.target_name), space: where, detail: a.detail }) : a.action,
     };
   };
   // 옛 앱(0.3.0 까지)인지: 새 앱은 요청마다 X-Room-Proto 헤더를 보냅니다. /api/health 가 올라온 앱 버전을 알릴지 정하는 데만 씁니다.
@@ -4461,10 +4476,10 @@ export function createRoomServer({
     if (meta.closed || (meta.closedBy || []).includes(userId)) return 'closed';
     return 'waiting';
   }
-  function myTurn(user) {
+  function myTurn(user, locale = 'ko') {
     const since = new Date(Date.now() - MY_TURN_DAYS * DAY_MS).toISOString();
     const base = (m, meta) => ({
-      roomId: m.room_id, roomTitle: m.room_kind === 'dm' ? `${dmOf({ id: m.room_id, kind: 'dm' }, user.id).name} 님과의 다이렉트 메시지` : m.room_title,
+      roomId: m.room_id, roomTitle: m.room_kind === 'dm' ? errorText(locale, 'server.dm.with', { name: dmOf({ id: m.room_id, kind: 'dm' }, user.id).name }) : m.room_title,
       spaceId: m.space_id, spaceName: m.space_name, messageId: m.id, createdAt: m.created_at, dueAt: meta.dueAt || null,
       // 제목은 앱이 이 잠긴 글을 풀어 채웁니다(판정 요청은 그 제목, 질문은 첫 줄).
       // authorId: 잠긴 글 안에 적힌 글쓴이와 앱이 견줍니다(같은 방의 다른 글과 맞바꾼 것을 알아봄).
@@ -5049,10 +5064,10 @@ export function createRoomServer({
   // 그 공간·방의 구성원 번호(중지된 계정 포함). 앱이 "이 열쇠를 건넨 사람이 구성원인지" 볼 때 씁니다.
   const spaceMemberIdsAll = (spaceId) => db.prepare('SELECT user_id FROM space_members WHERE space_id = ?').all(spaceId).map((r) => r.user_id);
   const roomMemberIdsAll = (room) => { const inside = new Set(spaceMemberIdsAll(room.space_id)); return q.memberIds.all(room.id).map((r) => r.user_id).filter((id) => inside.has(id)); };
-  const keyTargetName = (kind, targetId) => (kind === 'space' ? q.space.get(targetId)?.name || '' : (isDm(q.room.get(targetId)) ? '다이렉트 메시지' : q.room.get(targetId)?.title || ''));
+  const keyTargetName = (kind, targetId, locale = 'ko') => (kind === 'space' ? (q.space.get(targetId)?.is_default ? errorText(locale, 'nav.allWorkspaces') : q.space.get(targetId)?.name || '') : (isDm(q.room.get(targetId)) ? errorText(locale, 'server.dm.title') : q.room.get(targetId)?.title || ''));
   // 앱이 로그인한 뒤와 열쇠가 바뀔 때마다 읽는 것: 내 공간·방의 잠긴 열쇠, 내가 건네줄 수 있는 열쇠 요청,
   // 내가 낸 열쇠 요청의 상태, 그리고 내가 맡겨 둔 "열쇠 기억"(잠긴 채로)
-  function keysFor(user) {
+  function keysFor(user, locale = 'ko') {
     const spaces = q.mySpaces.all(user.id).map((s) => ({
       spaceId: s.id, isDefault: !!s.is_default, version: s.key_version, stale: spaceStale(s), members: spaceMemberIdsAll(s.id),
       keys: q.spaceKeysOf.all(s.id, user.id).map((grant) => recipientKeyOut('space', grant)),
@@ -5074,7 +5089,7 @@ export function createRoomServer({
       requests.push({
         kind: r.kind, targetId: r.target_id, userId: r.user_id, publicKey: u.public_key, signPublicKey: u.sign_public_key, ...replacementOf(u), missing,
         // 화면의 확인 창에 쓰는 이름(서버가 알려 준 값이라 안내용입니다)과, 요청한 사람이 이미 받은 열쇠 줄(누가 건넸는지 앱이 서명으로 확인)
-        name: u.name, email: u.email, targetName: keyTargetName(r.kind, r.target_id), review: !!r.review,
+        name: u.name, email: u.email, targetName: keyTargetName(r.kind, r.target_id, locale), review: !!r.review,
         evidence: (r.kind === 'space' ? q.spaceKeysOf.all(r.target_id, r.user_id) : q.roomKeysOf.all(r.target_id, r.user_id)).slice(-5).map(keyOut),
         ...(r.kind === 'space' && verifiedSignupGrant(r.target_id, u) ? { signupGrant: true } : {}),
       });
@@ -5332,16 +5347,17 @@ export function createRoomServer({
           if (!gl.upload) { files.push({ name: x.name, mime: x.mime, url: null }); continue; }
           let url = '';
           try { url = await gl.upload({ name: x.name, mime: x.mime, bytes: await readFile(feedbackPath(x)) }); } catch {}
-          if (!url && !lastChance) throw new Error(`${gl.name}에 첨부를 올리지 못했어요. 잠시 뒤 다시 시도해요.`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+          if (!url && !lastChance) throw keyedError('errors.issue_attach', { name: gl.name });
           files.push({ name: x.name, mime: x.mime, url });
         }
         issue = await gl.createIssue({ title: issueTitle(f.kind, f.title), description: issueDescription(f, files), labels: issueLabels(f.kind) });
       }
       q.issueDone.run(issue.iid, issue.url, id);
     } catch (e) {
-      const why = typeof e?.message === 'string' && /^Git(Lab|Hub)/.test(e.message) ? e.message : `${gl.name}에 올리지 못했어요.`; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+      // 실패 까닭은 사전 키(JSON)로 저장하고 보여 줄 때 요청의 언어로 그려요(옛 줄은 한국어 글 그대로).
+      const why = JSON.stringify(typeof e?.key === 'string' && /^errors\.issue_/.test(e.key) ? { key: e.key, params: e.params } : { key: 'errors.issue_failed', params: { name: gl.name } });
       q.issueFailed.run(why, id);
-      console.error(`${gl.name} 이슈 등록 실패(요청 ${id}): ${why}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+      console.error(`${gl.name} 이슈 등록 실패(요청 ${id}): ${koIssueError(why)}`); // hangul-ok: 운영자가 보는 로그(요청한 사람에게 보이지 않음)
     } finally {
       issueBusy.delete(id);
     }
@@ -5647,7 +5663,7 @@ export function createRoomServer({
       const before = Math.max(Number(url.searchParams.get('before')) || 0, 0);
       const rows = q.feedbackList.all({ before, limit: FEEDBACK_PAGE + 1 });
       const page = rows.slice(0, FEEDBACK_PAGE);
-      return { items: page.map(feedbackOut), next: rows.length > FEEDBACK_PAGE ? page[page.length - 1].id : null };
+      return { items: page.map((f) => feedbackOut(f, req.locale)), next: rows.length > FEEDBACK_PAGE ? page[page.length - 1].id : null };
     }),
     // 앱이 내용 저장과 첨부 올리기를 모두 마친 뒤 부릅니다(작성자 본인, 한 번만). 그때 GitLab 이슈를 올립니다.
     R('POST', '/api/feedback/(\\d+)/submit', (req, b, [id]) => {
@@ -5668,7 +5684,7 @@ export function createRoomServer({
         q.issueReset.run(f.id);
         await registerIssue(f.id, { manual: true });
       }
-      return { item: feedbackOut(q.feedback.get(f.id)) };
+      return { item: feedbackOut(q.feedback.get(f.id), req.locale) };
     }),
     R('PATCH', '/api/feedback/(\\d+)', (req, b, [id]) => {
       adminOnly(req);
@@ -5676,7 +5692,7 @@ export function createRoomServer({
       if (!f) throw new HttpError(404, 'no_feedback', 'errors.no_feedback');
       if (!FEEDBACK_STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status', 'errors.bad_status');
       q.setFeedbackStatus.run(b.status, now(), f.id);
-      return { item: feedbackOut({ ...f, status: b.status }) };
+      return { item: feedbackOut({ ...f, status: b.status }, req.locale) };
     }),
     R('DELETE', '/api/feedback/(\\d+)', (req, b, [id]) => {
       adminOnly(req);
@@ -6589,7 +6605,7 @@ export function createRoomServer({
 
     // ---------- 공간·방 열쇠 ----------
     // 내 공간·방의 잠긴 열쇠와, 내가 건네줄 수 있는 열쇠 요청
-    R('GET', '/api/keys', (req) => keysFor(auth(req))),
+    R('GET', '/api/keys', (req) => keysFor(auth(req), req.locale)),
     // 다른 사람의 공개 열쇠 묶음(대화 열쇠를 받는 공개 열쇠 + 공개 서명 열쇠). 그 사람용으로 열쇠를 잠그거나 그 사람의 서명을 확인할 때 씁니다.
     // 공간을 하나라도 함께 쓰는 사람의 것만 줍니다(서버 관리자는 승인할 사람의 것도). 앱은 처음 본 값을 기억해 두고, 달라지면 사람에게 묻습니다.
     R('GET', '/api/keys/users', (req, b, p, url) => {
@@ -7610,7 +7626,7 @@ export function createRoomServer({
       return { questions: q.openQuestionsFor.all({ $room: roomId, $me: user.id, $from: Math.max(me.ai_from_id || 0, me.from_id || 0), $since: since }).map(rowMessage) };
     }),
     // "내 차례": 내가 속한 모든 공간·방에서 내가 할 일과 내가 기다리는 일을 모읍니다(보관된 방과 지운 공간은 빼고).
-    R('GET', '/api/my-turn', (req) => myTurn(auth(req))),
+    R('GET', '/api/my-turn', (req) => myTurn(auth(req), req.locale)),
     // 새 답글이 있는 내 스레드(Mac·폰의 알림 목록). 원글(root, 잠긴 그대로)을 함께 실어 앱이 한 번에 풀어 미리보기를 채워요(스레드마다 묻지 않게). 읽으면 목록에서 빠져요.
     R('GET', '/api/my-threads/unread', (req) => {
       const user = auth(req);

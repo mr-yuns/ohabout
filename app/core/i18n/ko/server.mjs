@@ -1,5 +1,8 @@
 // server (ko). 서버가 앱 관리자에게 보여 주는 글(감사 기록 줄, 서버 상태 경고). 요청의 언어로 그려요.
 export default {
+  names: { deletedAccount: '삭제된 계정', unknown: '알 수 없음' },
+  dm: { title: '다이렉트 메시지', with: '{name} 님과의 다이렉트 메시지' },
+  slackConfirmed: '{team} Slack 워크스페이스로 확인했어요',
   audit: {
     space_join_self: '{actor} 님이 구성원이 아니던 ‘{space}’ 워크스페이스에 스스로 들어갔어요.',
     space_member_add: '{actor} 님이 {target} 님을 ‘{space}’ 워크스페이스에 추가했어요.',

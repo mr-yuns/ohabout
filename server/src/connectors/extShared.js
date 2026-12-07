@@ -1,4 +1,3 @@
-import { keyedError } from '../keyedError.mjs';
 // GitLab·Jira 연결(connectors/gitlab.js·jira.js, 서비스 봇 설계안 9절 PR 10)이 함께 쓰는 받기·내보내기 조각.
 // GitHub(github.js)는 9단계 그대로 두고, 두 사람 단위 연결이 같은 일을 두 번 짜지 않게 여기 모았어요.
 //   readBody·send·refuse     받기 주소의 본문 읽기(크기 한도, 읽은 조각은 0 으로 지움)와 JSON 답
@@ -6,6 +5,7 @@ import { keyedError } from '../keyedError.mjs';
 //   createWaitNotes          부르기로 시작한 실행의 "기다려요" 답 글(4.4 "Mac이 꺼져 있을 때", svc_ext_calls): 1분 넘게 기다리면 달고, 시작·만료·멈춤에 고쳐 쓰고,
 //                            결과 답은 그 글을 고쳐 써요(reply 가 waitPostOf 로 물어봄)
 //   apiFetch                 공급자 API 부르기(10초, 실패는 { status, retryAfter? } 를 단 오류. 본문은 싣지 않음: 비밀값이 섞일 수 있어서)
+import { keyedError } from '../keyedError.mjs';
 export const EXT_SEEN_MS = 24 * 3600e3;
 export const EXT_WAIT_AFTER_MS = 60e3;
 export const WAIT_TEXT = '주인 Mac이 꺼져 있어 기다려요(최대 24시간). 실행이 시작되면 이 글을 고쳐 쓸게요.'; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)

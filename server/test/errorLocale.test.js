@@ -180,7 +180,7 @@ test('영어 게임 문구에 한국어 게임 이름이 섞이지 않음(주사
 
 test('사전: 서버 코드가 쓰는 errors.* 키는 두 언어에 모두 있고, 두 언어의 키가 같고, 쓰지 않는 키가 없음', () => {
   const dir = new URL('../src/', import.meta.url).pathname;
-  const files = ['server.js', 'games.js', 'svcBots.js', 'svcConnect.js', 'svcTriggers.js', 'serviceBotSchedule.mjs', 'userSettings.mjs', 'stages.js', ...readdirSync(join(dir, 'connectors')).filter((f) => f.endsWith('.js')).map((f) => `connectors/${f}`)];
+  const files = ['server.js', 'games.js', 'svcBots.js', 'svcConnect.js', 'svcTriggers.js', 'serviceBotSchedule.mjs', 'userSettings.mjs', 'stages.js', 'github.js', 'gitlab.js', ...readdirSync(join(dir, 'connectors')).filter((f) => f.endsWith('.js')).map((f) => `connectors/${f}`)];
   const used = new Set();
   for (const f of files) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/'errors\.(\w+)'/g)) used.add(m[1]);
   assert.ok(used.size > 500, `서버 코드에서 찾은 키 ${used.size}개`);

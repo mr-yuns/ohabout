@@ -1,5 +1,8 @@
 // server (en). Text the server shows to app admins (audit log lines, server status warnings), rendered in the request's language.
 export default {
+  names: { deletedAccount: 'Deleted account', unknown: 'Unknown' },
+  dm: { title: 'Direct message', with: 'Direct message with {name}' },
+  slackConfirmed: 'Confirmed with the {team} Slack workspace',
   audit: {
     space_join_self: '{actor} joined the workspace "{space}" without being a member.',
     space_member_add: '{actor} added {target} to the workspace "{space}".',
