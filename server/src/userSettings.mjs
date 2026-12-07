@@ -11,15 +11,18 @@
 //                   이 값을 따라요(3.5절). 옛 앱은 platform 을 모르고 보내지 않아요: 서버는 빠진 platform 을 지금 값으로 채워요.
 //                   chain 은 "봇끼리 서로 부르기"의 기본값(기본 켜짐): 내가 새 채널을 만들 때 그 채널의 처음 값(rooms.bot_chain)이 돼요. 채널마다 채널 정보에서 바꾸고, 이미 있는 채널은 이 값과 상관없어요.
 //                   빠진 chain 은 서버가 지금 값으로 채워요.
+//   language        앱 언어 'auto'(기기 따름, 처음 값)·'ko'·'en'. 모르는 값은 'auto'(core/i18n/locale.mjs). Mac·폰이 각자 이 값으로 실제 언어를 정해요
 //   onboarding      처음 설정 진행 { v, profile, look, done, at }(docs/features.md "처음 설정"). 계정 단위라 Mac·폰이 함께 봐요:
 //                   profile·look 은 그 단계를 마쳤는지, done 은 처음 설정을 끝냈거나 건너뛰었는지, at 은 마지막으로 바꾼 시각(ISO).
 //                   이 기기에서 할 것(에이전트·알림)은 서버가 아니라 기기마다 따로 적어요(core/onboarding.mjs).
+import { cleanLanguage } from './i18n/locale.mjs';
+
 export const GROUP_NAME_MAX = 20;
 export const GROUP_MAX = 50;
 export const GROUP_ROOMS_MAX = 500;
 export const FAVORITE_PEOPLE_MAX = 500;
 export const ALL_GROUP = '전체';
-export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding'];
+export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding', 'language'];
 // 상태 키(사람이 고르는 설정이 아니라 Mac 이 알려 주는 상태, 폰이 읽기만 함). Mac 의 설정 맞추기(settingsSync)에는 넣지 않아요.
 //   botIsolation  이 Mac 의 안전 실행 상태 표 { at, platforms: [{ id, state, version, at, why }] }(docs/ACP.md "안전 실행")
 export const STATUS_KEYS = ['botIsolation'];
@@ -38,6 +41,7 @@ export const botPlatformOk = (v) => v === '' || (typeof v === 'string' && PLATFO
 export const THEME_MODES = ['system', 'light', 'dark'];
 export const THEME_ACCENTS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono', 'custom'];
 export const DEFAULT_THEME = Object.freeze({ mode: 'system', accent: 'blue' });
+export const DEFAULT_LANGUAGE = 'auto';
 export const SETTING_BYTES_MAX = 64 * 1024;
 export const ONBOARDING_VERSION = 1;
 
@@ -129,6 +133,7 @@ export function cleanSetting(key, value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
     return { ok: true, value: cleanTheme(value) };
   }
+  if (key === 'language') return { ok: true, value: cleanLanguage(value) };
   if (key === 'gameReferee') {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
     return { ok: true, value: { allow: value.allow !== false, hourly: GAME_REFEREE_HOURLY.includes(value.hourly) ? value.hourly : DEFAULT_GAME_REFEREE.hourly } };

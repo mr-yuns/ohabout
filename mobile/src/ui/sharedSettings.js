@@ -3,14 +3,14 @@
 // 올리지 못하면 바탕으로 한 서버 시각과 함께 표시해 뒀다가 다시 올림: 그 사이 서버가 바뀌었으면 합쳐서),
 // 다른 기기가 바꾸면 실시간(settings.changed)으로 받습니다. 맞추는 규칙은 app/core/settingsSync.mjs(Mac 과 같음).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_GAME_REFEREE, DEFAULT_THEME, SETTING_KEYS, cleanSetting } from '@core/settings.mjs';
+import { DEFAULT_GAME_REFEREE, DEFAULT_LANGUAGE, DEFAULT_THEME, SETTING_KEYS, cleanSetting } from '@core/settings.mjs';
 import { acceptChange, dirtyMap, pairedSettings, planSync, sameSetting } from '@core/settingsSync.mjs';
 import { createKeyedWriter } from '@core/settingsWriter.mjs';
 
 // gameReferee: 옛 앱의 게임 심판 허용(새 앱은 bot.others 를 쓰고 두 키를 함께 맞춰요, Mac 과 같음)
 // bot: 사람의 봇 설정 { others }("다른 사람이 내 봇 부르기"의 기본값). 아직 정한 적 없으면 null 이고 옛 gameReferee.allow 를 따라요(core/settings.mjs botOthersOf).
 // onboarding: 처음 설정 진행(core/onboarding.mjs). 서버에 아직 없으면 null — 있어야 "기존 계정"과 "새 계정"을 가를 수 있어요.
-export const EMPTY = { favoritePeople: [], chatGroups: [], theme: DEFAULT_THEME, gameReferee: DEFAULT_GAME_REFEREE, bot: null, onboarding: null };
+export const EMPTY = { favoritePeople: [], chatGroups: [], theme: DEFAULT_THEME, gameReferee: DEFAULT_GAME_REFEREE, bot: null, onboarding: null, language: DEFAULT_LANGUAGE };
 const cacheKey = (userId) => `shared.${userId}`;
 
 /** 기기 사본: { values, dirty: { 키: 바탕 서버 updatedAt } }. 옛 사본(dirty 가 키 목록)도 읽습니다. */

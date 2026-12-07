@@ -52,6 +52,9 @@ import { WorkspaceSync } from './workspaceSync.mjs';
 import { purgeRoom, dropRoomCopy, sweepLeftCopies, markLeft, popoutToClose, accessVerdict, roomGoneError, sweepWorkspaces } from './roomPurge.mjs';
 import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme, THEME_MODES } from '../core/settings.mjs';
+import { cleanLanguage } from '../core/i18n/locale.mjs';
+import { getLocale } from '../core/i18n/index.mjs';
+import { applyLocale } from './locale.mjs';
 import { cleanSetupMac } from '../core/onboarding.mjs';
 import { alertPlace, botMemoryRestored, messageAlert, senderOwner, senderSubject } from '../core/botName.mjs';
 import { roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
@@ -1629,7 +1632,7 @@ async function expireSession(reason = 'expired') {
   primaryNavigation.clear();
   closeRoomWindows();
   denyAllApprovals();
-  orchestrator.setUser(null); applyThemeMode(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
+  orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
   stopPersonalCodex();
   forgetKeys();
   forgetLocal();
@@ -1946,7 +1949,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
   aiFiles.setScope(base, user.id);
   soloFiles.setScope(base, user.id);
   soloStore.setScope(base, user.id);
-  orchestrator.setUser(user); applyThemeMode(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
+  orchestrator.setUser(user); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
   scheduleReminders(); // 이 계정의 다시 알림을 다시 겁니다(앱을 꺼 둔 사이 지난 것은 곧바로 알림).
   // 이 계정의 예약 메시지를 엽니다. 앱을 꺼 둔 사이 지난 것은 연결되면 곧바로 보내고 늦게 보냈다고 알립니다.
   if (!(await scheduled.open(base, user.id))) appLog.warn('scheduled', '예약 메시지를 열지 못했어요');
@@ -2488,7 +2491,7 @@ async function endSession({ park = false } = {}) {
   bookmarks.invalidate();
   primaryNavigation.clear();
   closeRoomWindows();
-  orchestrator.setUser(null); applyThemeMode(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
+  orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기로(로그아웃하면 시스템)
   stopPersonalCodex(); // 도는 AI 작업부터 멈춥니다.
   denyAllApprovals();
   remoteAi.reset();
@@ -5045,9 +5048,11 @@ const prefsNow = () => {
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
 };
 handle('prefs:get', () => prefsNow());
+// 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
+handle('locale:get', () => getLocale());
 // 설정 › 알림 › 시험 알림: 알림이 이 Mac 에서 어떻게 보이는지 바로 띄워 봅니다. 받는 시간·방해 금지와 상관없이 띄우고, 알림 읽기 권한은 macOS 가 정해요(앱이 읽을 수 없음).
 let notifyTestAt = 0; // 시험 알림은 2초에 한 번만(연타해도 알림이 쌓이지 않게)
 handle('notify:test', () => {
@@ -5109,7 +5114,7 @@ handle('prefs:set', async (patch) => {
   if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
   const autoBefore = prefsNow().aiAutoAnswer === true;
   const personal = {};
-  for (const key of ['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding']) if (key in clean) personal[key] = clean[key];
+  for (const key of ['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
   const common = Object.fromEntries(Object.entries(clean).filter(([key]) => !(key in personal)));
   let folderDeclined = false; // 폴더 확인을 거절함: 폴더만 빼고 나머지(기본 AI 등)는 저장한 뒤 알립니다
   if (Object.keys(personal).length) {
@@ -5135,6 +5140,7 @@ handle('prefs:set', async (patch) => {
     if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
     store.setScopedPrefs(personal);
     if ('theme' in personal) applyThemeMode();
+    if ('language' in personal) applyLocaleNow();
     if ('defaultFolder' in personal) orchestrator.emit('soloList', { cached: true });
   }
   if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
@@ -5465,6 +5471,17 @@ function applyThemeMode() {
     if (store.get('lastThemeMode') !== mode) store.set('lastThemeMode', mode);
   }
   if (nativeTheme.themeSource !== mode) nativeTheme.themeSource = mode;
+}
+
+// 앱 언어: 계정의 language 설정(auto·ko·en)을 실제 언어로 풀어 번역기·메뉴·열린 창에 씁니다(electron/locale.mjs).
+// 로그인 전(앱을 막 켰을 때·로그아웃 뒤)에는 이 Mac 에서 마지막으로 쓴 설정을 씁니다(켤 때 다른 언어가 번쩍이지 않게).
+function applyLocaleNow() {
+  let setting = cleanLanguage(store.get('lastLanguage'));
+  if (orchestrator?.me) {
+    setting = cleanLanguage(store.scopedPrefs().language);
+    if (store.get('lastLanguage') !== setting) store.set('lastLanguage', setting);
+  }
+  return applyLocale({ setting, app, windows: appWindows, onChange: () => buildMenu() });
 }
 
 const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게
@@ -5808,6 +5825,7 @@ app.whenReady().then(async () => {
   // 앱 화면은 카메라·마이크·위치·알림 같은 권한을 쓰지 않습니다. 화면이 요청해도 모두 거절합니다.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  applyLocaleNow(); // 메뉴를 만들고 첫 창을 열기 전에 언어를 정함(화면이 첫 그리기 전에 getLocale 로 받음)
   buildMenu();
   createWindow();
   // 접속 표시: 잠자기·잠금·한동안 입력 없음이면 자리 비움으로 알려요(presenceWatch.mjs). 개발 실행은 ROOM_TEST_IDLE_SEC 로 입력 없음 기준을 줄일 수 있어요.

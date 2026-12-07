@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import ConfirmHost from './ConfirmHost.jsx';
@@ -21,6 +21,7 @@ import './dialogsFrame.css'; // 창·알림 줄·띠 겉모양
 import './settingsPage.css'; // 설정 화면 틀(바탕 위 왼쪽 메뉴 + 둥근 본문 카드)
 import './accountDelete.css'; // 설정 › 계정의 계정 삭제 카드(설정 화면 전용)
 import { installTitleDoubleClick } from './lib/titleDrag.js';
+import { I18nProvider } from './lib/i18n.jsx';
 import { THEME_ACCENTS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
 
@@ -63,4 +64,10 @@ window.addEventListener('unhandledrejection', (e) => reportError('promise', e.re
 // 오류 경계: 앱 전체가 그려지지 않으면 "문제가 생겼어요"와 [다시 불러오기]. 확인 창(승인·거절)은 따로 감싸 앱 화면이 죽어도 남게 합니다.
 // 창 머리(끌기 영역) 더블클릭 → macOS 설정대로 확대/축소·최소화(lib/titleDrag.js)
 installTitleDoubleClick();
-createRoot(document.getElementById('root')).render(<><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></>);
+// 언어: 메인 프로세스가 정한 실제 언어(auto 는 메인이 풀어 줌)를 첫 그리기 전에 받아 다른 언어가 번쩍이지 않게 하고, 바뀌면 열린 화면이 바로 따라가요.
+function Root({ initial }) {
+  const [locale, setLocale] = useState(initial);
+  useEffect(() => window.room.onLocale((next) => setLocale(next === 'en' ? 'en' : 'ko')), []);
+  return <I18nProvider locale={locale}><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></I18nProvider>;
+}
+window.room.getLocale().catch(() => 'ko').then((initial) => createRoot(document.getElementById('root')).render(<Root initial={initial === 'en' ? 'en' : 'ko'} />));

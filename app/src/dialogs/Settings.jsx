@@ -6,6 +6,8 @@ import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_A
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
+import { cleanLanguage } from '../../core/i18n/locale.mjs';
+import { useT } from '../lib/i18n.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
@@ -1059,6 +1061,8 @@ function Appearance({ prefs, onPrefs, user }) {
   const [fontSize, fontStep] = useChatFont();
   // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
   const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
+  const { t } = useT(); // 언어 줄의 글(언어가 바뀌면 바로 다시 그려짐)
+  const language = cleanLanguage(prefs.language);
   return (
     <>
       <h2>화면</h2>
@@ -1066,6 +1070,14 @@ function Appearance({ prefs, onPrefs, user }) {
       <div className="set-look">
       <div className="set-look-c">
       <div className="set-rows">
+        <div className="set-row stack">
+          <SetTitle title={t('settings.language.title')} desc={t('settings.language.hint')} />
+          <div className="set-ttiles" role="radiogroup" aria-label={t('settings.language.title')}>
+            {[['auto', 'common.languageAuto'], ['ko', 'common.languageKo'], ['en', 'common.languageEn']].map(([value, key]) => (
+              <button key={value} type="button" role="radio" aria-checked={language === value} className={`set-ttile set-lang${language === value ? ' on' : ''}`} onClick={() => onPrefs({ language: value })}>{t(key)}</button>
+            ))}
+          </div>
+        </div>
         <div className="set-row stack">
           <SetTitle title="밝기" />
           <div className="set-ttiles" role="radiogroup" aria-label="밝기">

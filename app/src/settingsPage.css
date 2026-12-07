@@ -117,6 +117,7 @@
 @media (max-width: 900px) { .set-look { grid-template-columns: minmax(0, 1fr); } .set-look-pv { position: static; } }
 .set-ttiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
 .set-ttile { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 6px 6px 8px; display: flex; flex-direction: column; gap: 7px; background: var(--surface); font-size: var(--fs-sm2); text-align: center; color: var(--sub); }
+.set-ttile.set-lang { padding: 10px 8px; min-width: 0; overflow-wrap: anywhere; } /* 언어 이름은 그 언어 글자로 길이가 달라서 줄을 바꿔요 */
 .set-ttile:hover { border-color: var(--muted); }
 .set-ttile.on { border-color: var(--accent); box-shadow: var(--ring); color: var(--ink); font-weight: 500; }
 .set-tthumb { height: 62px; border-radius: var(--r-chip); overflow: hidden; display: flex; border: 1px solid var(--line); }

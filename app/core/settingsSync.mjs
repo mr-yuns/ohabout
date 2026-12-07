@@ -12,6 +12,7 @@ export const isDefaultSetting = (key, value) => (key === 'theme'
   ? !value || typeof value !== 'object' || ((value.mode ?? 'system') === 'system' && (value.accent ?? 'blue') === 'blue')
   : key === 'gameReferee' ? !value || typeof value !== 'object' || (value.allow !== false && (value.hourly ?? 120) === 120)
   : key === 'bot' ? !value || typeof value !== 'object' || ((value.others ?? 'members') === 'members' && !value.platform)
+  : key === 'language' ? value !== 'en' && value !== 'ko'
   : key === 'onboarding' ? !value || typeof value !== 'object' || (!value.profile && !value.look && !value.done)
   : !Array.isArray(value) || value.length === 0);
 
@@ -48,9 +49,10 @@ export function dirtyMap(dirty) {
  *   theme           합칠 수 없는 한 값이라 이 기기에서 마지막으로 고른 값(올리지 못했던 값)이 이깁니다
  *   gameReferee     theme 과 같아요(한 값)
  *   bot             theme 과 같아요(한 값)
+ *   language        theme 과 같아요(한 값)
  *   onboarding      단계마다 한 번 마치면 되돌리지 않으므로 어느 쪽이든 마친 것은 마친 것으로(합집합), 시각은 더 늦은 쪽
  */
-const SINGLE = ['theme', 'gameReferee', 'bot'];
+const SINGLE = ['theme', 'gameReferee', 'bot', 'language'];
 export function mergeSetting(key, server, local) {
   const a = cleanSetting(key, server);
   const b = cleanSetting(key, local);
