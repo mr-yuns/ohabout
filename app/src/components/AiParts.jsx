@@ -14,7 +14,8 @@ import { sentenceLines } from '../lib/lines.js';
 import { approvalContext } from '../lib/flow.js';
 import { FLOW_START_TEXT, foreignNotes } from '../../core/flowStart.mjs';
 import { HANDOFF_TEXT } from '../../core/botHandoff.mjs';
-import { thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
+import { useT } from '../lib/i18n.jsx';
 import { APPROVAL_STATE, FOREIGN_CHOICES, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolName } from '../dialogs/ApprovalDialog.jsx';
@@ -54,10 +55,11 @@ function useOpen(key, initial = false) {
 const Awaiting = createContext(false);
 
 function StatusMark({ status }) {
+  const { t } = useT();
   const awaiting = useContext(Awaiting);
-  if (status === 'running' && awaiting) return <Icon.Clock size={14} className="part-dim" role="img" aria-hidden={false} aria-label="승인 기다리는 중" />;
+  if (status === 'running' && awaiting) return <Icon.Clock size={14} className="part-dim" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} />;
   // 도는 표시는 글자가 없어 role="img" 로 화면 읽기 프로그램이 "하는 중"을 읽게 합니다(<i> 에 aria-label 만 달면 읽지 않음).
-  if (status === 'running') return <i className="spin sm accent" role="img" aria-label="하는 중" />;
+  if (status === 'running') return <i className="spin sm accent" role="img" aria-label={t('ai.parts.working')} />;
   if (status === 'error') return <Icon.Close size={14} className="part-bad" />;
   if (status === 'denied') return <Icon.Shield size={14} className="part-bad" />;
   if (status === 'stopped') return <Icon.Info size={14} className="part-dim" />;
@@ -101,8 +103,10 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
 });
 
 /** 도구 결과의 이미지 작은 그림 줄: 누르면 크게 봅니다(내 에이전트 대화에서만). 받지 못하면 "이미지를 찾지 못했어요". */
-export function ToolImages({ images, label = '이미지' }) {
+export function ToolImages({ images, label }) {
+  const { t } = useT();
   const opener = useContext(FileOpener);
+  label = label || t('ai.parts.image');
   if (!images?.length) return null;
   return (
     <div className="part-images">
@@ -111,6 +115,7 @@ export function ToolImages({ images, label = '이미지' }) {
   );
 }
 function ToolImage({ im, name, onOpen }) {
+  const { t } = useT();
   const [src, setSrc] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -119,9 +124,9 @@ function ToolImage({ im, name, onOpen }) {
     thumbOf(aiImageSource, { id: im.ref }).then((s) => alive && setSrc(s), () => alive && setFailed(true));
     return () => { alive = false; };
   }, [im.ref]);
-  if (failed) return <span className="part-image missing">{sentenceLines('이미지를 찾지 못했어요.')}</span>;
-  const img = src ? <img src={src} alt={name} draggable={false} /> : <i className="part-image-wait" aria-label={`${name} 불러오는 중`} />;
-  return onOpen ? <button type="button" className="part-image" title={`${name}\n눌러서 크게 봐요.`} onClick={onOpen}>{img}</button> : <span className="part-image">{img}</span>;
+  if (failed) return <span className="part-image missing">{sentenceLines(t('ai.parts.imageMissing'))}</span>;
+  const img = src ? <img src={src} alt={name} draggable={false} /> : <i className="part-image-wait" aria-label={t('ai.parts.imageLoading', { name })} />;
+  return onOpen ? <button type="button" className="part-image" title={t('ai.parts.imageOpen', { name })} onClick={onOpen}>{img}</button> : <span className="part-image">{img}</span>;
 }
 
 // 출력의 한 줄에서 웹 주소와 파일 경로(찾기·읽기·목록 결과의 "경로:줄:")를 눌러 열 수 있게 나눕니다(내 에이전트 대화에서만 파일).
@@ -154,6 +159,7 @@ function ToolOutput({ text, paths }) {
 
 // 도구 칸을 펼친 안: 명령은 "$ 명령" 머리, 결과는 주소·경로를 눌러 여는 글, 잘린 결과는 [전체 보기], 결과 이미지는 작은 그림 줄
 function ToolBody({ p }) {
+  const { t } = useT();
   const opener = useContext(FileOpener);
   if (!p.input && !p.output && !p.images?.length) return null;
   const command = p.group === 'command' || p.tool === 'command' || p.tool === 'Bash';
@@ -161,9 +167,9 @@ function ToolBody({ p }) {
   return (
     <>
       {p.input && (command ? <pre className="code-block part-pre part-cmd selectable"><span className="part-prompt" aria-hidden="true">$ </span>{p.input}</pre> : <pre className="code-block part-pre selectable">{p.input}</pre>)}
-      <ToolImages images={p.images} label={p.group === 'imageGen' ? '만든 이미지' : '결과 이미지'} />
+      <ToolImages images={p.images} label={p.group === 'imageGen' ? t('ai.parts.madeImage') : t('ai.parts.resultImage')} />
       {p.output && <>
-        <div className="part-out-head"><span className="mini-label">결과</span>{p.full && opener?.output && <button type="button" className="link-btn" onClick={() => opener.output(p.full, `${p.label || '도구'} 결과 전체`)}>전체 보기</button>}</div>
+        <div className="part-out-head"><span className="mini-label">{t('ai.parts.result')}</span>{p.full && opener?.output && <button type="button" className="link-btn" onClick={() => opener.output(p.full, t('ai.parts.fullResult', { name: p.label || t('ai.parts.tool') }))}>{t('ai.parts.viewAll')}</button>}</div>
         <ToolOutput text={p.output} paths={paths} />
       </>}
     </>
@@ -171,6 +177,7 @@ function ToolBody({ p }) {
 }
 
 const ToolPart = memo(function ToolPart({ p, k }) {
+  const { t } = useT();
   const kids = useContext(SubParts)?.kids.get(p.id);
   const tail = p.group === 'agent' ? agentStats(kids || [], p.stats) : '';
   // 보조 AI 칸: 펼치면 그 보조 AI 가 한 일(도구·고친 파일·글)과 맡긴 일·결과를 보입니다.
@@ -185,14 +192,14 @@ const ToolPart = memo(function ToolPart({ p, k }) {
   const meta = toolMeta(p);
   // 대상 열기: 다룬 파일(읽은 파일·본 이미지·만든 이미지)은 미리보기로, 읽은 웹 페이지는 브라우저로(머리 단추 안에 단추를 넣지 않게 옆에 둠)
   const file = opener && p.path && p.status !== 'running' ? localFileRef(p.path, opener.folder, opener.allowed) : null;
-  const extra = file ? <button type="button" className="link-btn part-open" title={`${p.path}${p.line ? `:${p.line}` : ''}\n눌러서 열어 봐요.`} onClick={() => opener.open(file.abs, p.line || 0, p.line || 0)}>열기</button>
-    : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>열기</a> : null;
+  const extra = file ? <button type="button" className="link-btn part-open" title={t('ai.parts.openFile', { path: `${p.path}${p.line ? `:${p.line}` : ''}` })} onClick={() => opener.open(file.abs, p.line || 0, p.line || 0)}>{t('ai.parts.open')}</button>
+    : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>{t('ai.parts.open')}</a> : null;
   return (
     <Fold k={k} match={useFound(p)} extra={extra} className={`part-tool${p.sub ? ' sub' : ''}${kids?.length ? ' has-sub' : ''}`} head={<>
       <StatusMark status={p.status} />
       <span className="part-label" title={p.label}>{p.sub ? '↳ ' : ''}{p.label}</span>
       {p.target && <span className="part-target" title={p.target}>{shownTarget(p.target)}</span>}
-      {p.images?.length > 0 && <span className="part-state">{`이미지 ${p.images.length}개`}</span>}
+      {p.images?.length > 0 && <span className="part-state">{t('ai.parts.imageCount', { n: p.images.length })}</span>}
       {meta && <span className={`part-state${Number.isInteger(p.exit) && p.exit !== 0 ? ' error' : ''}`}>{meta}</span>}
       {tail && <span className="part-state">{tail}</span>}
       {STATUS_LABEL[p.status] && p.status !== 'running' && <span className={`part-state ${p.status}`}>{STATUS_LABEL[p.status]}</span>}
@@ -218,15 +225,16 @@ const GroupPart = memo(function GroupPart({ g, k }) {
 // 고친 내용: 줄 번호를 아는 diff(Claude 가 실제로 적용한 것·Codex unified diff)는 옛·새 줄 번호 칸을 두고, 건너뛴 곳은 "⋯" 줄로.
 // 넣은 줄·지운 줄은 +/− 표시와 색으로(글자 앞의 +/− 는 칸으로 떼어 복사할 때 섞이지 않게). 같은 줄은 흐리게.
 export function DiffText({ text, onLine = null }) {
+  const { t } = useT();
   const { rows, numbered } = diffRows(text);
   return (
-    <div className={`code-block part-pre diff-view selectable${numbered ? ' numbered' : ''}`} role="table" aria-label="고친 내용">
+    <div className={`code-block part-pre diff-view selectable${numbered ? ' numbered' : ''}`} role="table" aria-label={t('ai.parts.diffLabel')}>
       {rows.map((r, i) => (r.kind === 'hunk' ? (
         <div key={i} className="diff-row diff-hunk" role="row"><span className="diff-gut" aria-hidden="true">⋯</span>{numbered && <span className="diff-gut" aria-hidden="true" />}<span className="diff-mark" aria-hidden="true" /><span className="diff-text">{r.text}</span></div>
       ) : (
         <div key={i} className={`diff-row${r.kind === 'add' ? ' diff-add' : r.kind === 'del' ? ' diff-del' : r.kind === 'meta' ? ' diff-meta' : ''}`} role="row">
           {numbered && <span className="diff-gut" aria-hidden="true">{r.old || ''}</span>}
-          {numbered && (onLine && r.new ? <button type="button" className="diff-gut link" tabIndex={-1} title={`${r.new}번째 줄을 열어 봐요.`} onClick={() => onLine(r.new)}>{r.new}</button> : <span className="diff-gut" aria-hidden="true">{r.new || ''}</span>)}
+          {numbered && (onLine && r.new ? <button type="button" className="diff-gut link" tabIndex={-1} title={t('ai.parts.openLine', { n: r.new })} onClick={() => onLine(r.new)}>{r.new}</button> : <span className="diff-gut" aria-hidden="true">{r.new || ''}</span>)}
           <span className="diff-mark" aria-hidden="true">{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ''}</span>
           <span className="diff-text">{r.text || '\u200b'}</span>
         </div>
@@ -236,22 +244,23 @@ export function DiffText({ text, onLine = null }) {
 }
 
 const DiffPart = memo(function DiffPart({ p, k }) {
+  const { t } = useT();
   const opener = useContext(FileOpener);
   const can = opener && openable(p, opener.folder);
-  const extra = can ? <button type="button" className="link-btn part-open" title={`${p.path}\n고친 뒤의 파일을 열어 봐요.`} onClick={() => opener.open(p.path)}>열기</button> : null;
+  const extra = can ? <button type="button" className="link-btn part-open" title={t('ai.parts.openEdited', { path: p.path })} onClick={() => opener.open(p.path)}>{t('ai.parts.open')}</button> : null;
   // 실패·거절한 고침: 왜 안 됐는지(도구가 돌려준 글, 예: "String to replace not found")를 diff 아래에 보입니다.
   const why = ['error', 'denied'].includes(p.status) && p.output ? p.output : '';
   return (
     <Fold k={k} match={useFound(p)} className="part-diff" extra={extra} head={<>
       {p.status === 'running' || ['error', 'denied', 'stopped'].includes(p.status) ? <StatusMark status={p.status} /> : <Icon.Edit size={14} className="part-dim" />}
-      <span className="part-label">{p.sub ? '↳ 파일 고침' : '파일 고침'}</span>
+      <span className="part-label">{p.sub ? t('ai.parts.editedSub') : t('ai.parts.edited')}</span>
       <span className="part-target mono" title={p.file}>{p.file}</span>
       <DiffCount added={p.added} removed={p.removed} />
-      {p.hidden && <span className="part-state">내용은 보이지 않아요</span>}
+      {p.hidden && <span className="part-state">{t('ai.parts.hidden')}</span>}
       {STATUS_LABEL[p.status] && p.status !== 'running' && <span className={`part-state ${p.status}`}>{STATUS_LABEL[p.status]}</span>}
     </>}>{p.diff || why ? <>
       {p.diff ? <DiffText text={p.diff} onLine={can ? (line) => opener.open(p.path, line) : null} /> : null}
-      {why && <><div className="mini-label">{p.status === 'denied' ? '거절한 까닭' : '실패한 까닭'}</div><pre className="code-block part-pre part-out part-why selectable">{why}</pre></>}
+      {why && <><div className="mini-label">{p.status === 'denied' ? t('ai.parts.deniedWhy') : t('ai.parts.failedWhy')}</div><pre className="code-block part-pre part-out part-why selectable">{why}</pre></>}
     </> : null}</Fold>
   );
 });
@@ -281,11 +290,12 @@ const RunPart = memo(function RunPart({ r, k, sid }) {
 });
 
 const TodoPart = memo(function TodoPart({ p }) {
+  const { t } = useT();
   const done = p.items.filter((it) => it.status === 'done').length;
   const all = p.items.length > 0 && done === p.items.length;
   return (
     <div className="part part-todo">
-      <div className="part-todo-head"><Icon.List size={14} className="part-dim" /><b>{todoLabel(p.items)}</b>{all && <small>모두 끝냈어요</small>}</div>
+      <div className="part-todo-head"><Icon.List size={14} className="part-dim" /><b>{todoLabel(p.items)}</b>{all && <small>{t('ai.parts.allDone')}</small>}</div>
       <div className="part-todo-bar" aria-hidden="true"><i style={{ width: `${p.items.length ? (done / p.items.length) * 100 : 0}%` }} /></div>
       <ul className="part-todos">
         {p.items.map((it, i) => (
@@ -313,10 +323,11 @@ export function approvalDiffCount(detail) {
 }
 
 // 고칠 내용 칸의 색 뜻: 머리글("수정할 내용")과 나눠 짧게 둡니다(좁은 칸에서 머리글이 넘치지 않게).
-const DIFF_LEGEND = '빨간 줄은 지우고, 초록 줄은 넣어요.';
 
 // 승인 대기 칸: 이 Mac 의 주 창에서만 [거절]/[승인]을 누를 수 있습니다(답은 메인 프로세스가 사람이 실제로 누른 입력인지 확인한 뒤 받음).
 function ApprovalCard({ p, req, onToast }) {
+  const { t } = useT();
+  const whereIn = thisRoom(req?.dm, '에서'); // hangul-ok: josa arg of the core helper
   const [remember, setRemember] = useState(false);
   const [rule, setRule] = useState(false); // 다시 묻지 않기(엔진이 준 규칙 제안이 있을 때)
   const [dest, setDest] = useState(req?.rule?.dest || '');
@@ -327,7 +338,7 @@ function ApprovalCard({ p, req, onToast }) {
       <div className="ai-approval">
         <div className="ai-approval-head"><Icon.Shield size={16} /><b>{APPROVAL_STATE.pending}</b></div>
         <p className="ai-approval-sum">{toolName(p.tool)}{p.summary ? ` · ${p.summary}` : ''}</p>
-        <p className="hint">{sentenceLines('주 창의 작업 공간에서 승인해 주세요.')}</p>
+        <p className="hint">{sentenceLines(t('ai.parts.approveInMain'))}</p>
       </div>
     );
   }
@@ -367,21 +378,21 @@ function ApprovalCard({ p, req, onToast }) {
       {asked && <p className="approval-reason warn">{sentenceLines(warn)}</p>}
       {/* 묻는 까닭(보호 파일에 닿을 수 있어 앱이 물을 때, Codex 가 알려 준 까닭 등). 승인 창(ApprovalDialog)과 같은 글 */}
       {req.reason && <p className="approval-reason">{sentenceLines(req.reason)}</p>}
-      {req.outside &&<p className="approval-reason warn">{sentenceLines(typeof req.roomId === 'string' ? '이 작업의 폴더 밖 파일이에요. 필요한지 확인해 주세요.' : '참고 폴더 밖 파일이에요. 필요한지 확인해 주세요.')}</p>}
-      {req.truncated && <p className="approval-reason warn">{sentenceLines('내용이 너무 길어 승인할 수 없어요.')}</p>}
+      {req.outside &&<p className="approval-reason warn">{sentenceLines(t(typeof req.roomId === 'string' ? 'ai.parts.outsideTask' : 'ai.parts.outsideRef'))}</p>}
+      {req.truncated && <p className="approval-reason warn">{sentenceLines(t('ai.parts.tooLong'))}</p>}
       {detail && (
-        <Fold k={`approval:${req.id}`} initial={req.lines <= 12} className="part-plain" head={req.diff ? <><span className="part-label" title={label}>{label}</span><DiffCount {...approvalDiffCount(detail)} /></> : <span className="part-label" title={label}>{label}{req.lines > 0 ? ` · ${req.lines}줄` : ''}</span>}>
+        <Fold k={`approval:${req.id}`} initial={req.lines <= 12} className="part-plain" head={req.diff ? <><span className="part-label" title={label}>{label}</span><DiffCount {...approvalDiffCount(detail)} /></> : <span className="part-label" title={label}>{label}{req.lines > 0 ? ` · ${t('ai.parts.lines', { n: req.lines })}` : ''}</span>}>
           {/* 좁은 칸에서는 머리글이 잘리므로 색의 뜻(범례)은 펼친 안쪽 첫 줄에 따로 둡니다. */}
-          {req.diff && <div className="hint">{DIFF_LEGEND}</div>}
+          {req.diff && <div className="hint">{t('ai.parts.diffLegend')}</div>}
           <ApprovalDetail text={detail} diff={req.diff} />
         </Fold>
       )}
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
       <div className="ai-approval-foot">
-        <RememberChoice req={req} remember={remember} onRemember={setRemember} rule={rule} dest={dest} onRule={setRule} onDest={setDest} tip={typeof req.roomId === 'string' ? '이 작업에서 똑같은 요청은 다시 묻지 않아요.' : `${thisRoom(req.dm, '에서')} 똑같은 요청은 다시 묻지 않아요.`} />
+        <RememberChoice req={req} remember={remember} onRemember={setRemember} rule={rule} dest={dest} onRule={setRule} onDest={setDest} tip={typeof req.roomId === 'string' ? t('ai.parts.noAskTask') : t('ai.parts.noAskRoom', { where: whereIn, kind: roomKind(req.dm) })} />
         <span className="grow" />
         {/* 거절은 보통 단추, 주 단추([한 번 허용])는 줄 오른쪽 끝(폰 승인 시트와 같은 단추·차례). */}
-        <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>거절</button>
+        <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>{t('ui.reject')}</button>
         <button type="button" className="btn sm primary" disabled={busy || req.truncated} onClick={() => answer(approveAnswer(req, { remember, rule, dest }))}>{allowLabel(req, { remember, rule })}</button>
       </div>
     </div>
@@ -390,10 +401,11 @@ function ApprovalCard({ p, req, onToast }) {
 
 // 계획 승인 카드(Claude 계획 모드의 ExitPlanMode): 계획을 Markdown 으로 보이고, [승인하고 진행](다음 승인 방식 고르기)·[계속 계획].
 // Claude Code 의 "Yes, and auto-accept edits / Yes, and manually approve edits / No, keep planning" 과 같은 선택입니다.
-const PLAN_MODES = [['plan-default', '매번 묻기', '파일을 고칠 때마다 물어요.'], ['plan-acceptEdits', '편집 자동 수락', '폴더 안의 파일 수정은 묻지 않아요.']];
+const planModes = (t) => [['plan-default', t('ai.parts.planAsk'), t('ai.parts.planAskDesc')], ['plan-acceptEdits', t('ai.parts.planAuto'), t('ai.parts.planAutoDesc')]];
 // 긴 계획은 처음에 접어 두고(앞부분만), [전체 펼치기]로 모두 봅니다.
 export const PLAN_FOLD_LINES = 40;
 function PlanCard({ p, req, onToast }) {
+  const { t } = useT();
   const [next, setNext] = useState('plan-default');
   const [all, setAll] = useState(false);
   const lines = String(req?.detail || '').split('\n').length;
@@ -403,8 +415,8 @@ function PlanCard({ p, req, onToast }) {
   if (!req) {
     return (
       <div className="ai-approval ai-plan">
-        <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>계획을 확인해 주세요</b></div>
-        <p className="hint">{sentenceLines('주 창의 작업 공간에서 승인해 주세요.')}</p>
+        <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>{t('ai.parts.planCheck')}</b></div>
+        <p className="hint">{sentenceLines(t('ai.parts.approveInMain'))}</p>
       </div>
     );
   }
@@ -414,22 +426,22 @@ function PlanCard({ p, req, onToast }) {
     try { await window.room.respondApproval(req.id, a); } catch (e) { setError(e.message); onToast?.(e.message, null, 'error'); } finally { setBusy(false); }
   }
   return (
-    <div className="ai-approval ai-plan pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label="계획 승인">
-      <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>계획을 확인해 주세요</b></div>
+    <div className="ai-approval ai-plan pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={t('ai.parts.planApproval')}>
+      <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>{t('ai.parts.planCheck')}</b></div>
       <div className={`ai-plan-body selectable${long && !all ? ' folded' : ''}`}><MemoMarkdown conversation text={req.detail || ''} className="ai-text chat-prose" /></div>
-      {long && <button type="button" className="link-btn ai-plan-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? '접기' : `전체 펼치기 · ${lines}줄`}</button>}
-      {req.truncated && <p className="approval-reason warn">{sentenceLines('계획이 200KB를 넘어 승인할 수 없어요. 계속 계획으로 나눠 달라고 해 주세요.')}</p>}
-      <div className="ai-plan-next" role="radiogroup" aria-label="승인한 뒤의 승인 방식">
-        <span className="menu-label">승인한 뒤</span>
-        {(Array.isArray(req.planChoices) && req.planChoices.length ? req.planChoices : PLAN_MODES).map(([v, label, desc]) => (
+      {long && <button type="button" className="link-btn ai-plan-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? t('session.info.less') : t('ai.parts.expandAll', { n: lines })}</button>}
+      {req.truncated && <p className="approval-reason warn">{sentenceLines(t('ai.parts.planTooLong'))}</p>}
+      <div className="ai-plan-next" role="radiogroup" aria-label={t('ai.parts.afterLabel')}>
+        <span className="menu-label">{t('ai.parts.after')}</span>
+        {(Array.isArray(req.planChoices) && req.planChoices.length ? req.planChoices : planModes(t)).map(([v, label, desc]) => (
           <label key={v} className="confirm-check" title={desc}><input type="radio" name={`plan-${req.id}`} checked={next === v} onChange={() => setNext(v)} />{label}</label>
         ))}
       </div>
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
       <div className="ai-approval-foot">
         <span className="grow" />
-        <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>계속 계획</button>
-        <button type="button" className="btn sm primary" disabled={busy || req.truncated} onClick={() => answer(next)}>승인하고 진행</button>
+        <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>{t('ai.parts.keepPlanning')}</button>
+        <button type="button" className="btn sm primary" disabled={busy || req.truncated} onClick={() => answer(next)}>{t('ai.parts.approveGo')}</button>
       </div>
     </div>
   );
@@ -440,19 +452,21 @@ function PlanCard({ p, req, onToast }) {
  * 말풍선의 계획 카드와 같은 제목·Markdown·[계속 계획]·[승인하고 진행]·승인한 뒤의 방식을 보입니다. ×·Esc 는 창만 닫습니다(카드에 남음).
  */
 export function PlanDialog({ req, more = 0, onDismiss }) {
+  const { t } = useT();
   return (
-    <Modal title="계획을 확인해 주세요" desc={`‘${approvalRoomName(req)}’에서 ${approvalSubject(req)} 세운 계획이에요. 승인하면 이 계획대로 진행해요.${more > 0 ? ` 뒤에 ${more}건이 더 있어요.` : ''}`} size="lg" lockOutside onClose={onDismiss}>
+    <Modal title={t('ai.parts.planCheck')} desc={t('ai.parts.planDesc', { room: approvalRoomName(req), subject: approvalSubject(req), more })} size="lg" lockOutside onClose={onDismiss}>
       <PlanCard p={req} req={req} />
     </Modal>
   );
 }
 
 function ApprovalPart({ p, req, onToast }) {
+  const { t } = useT();
   if (req?.primaryOnly && p.state === 'pending') {
-    const label = `${approvalSubject(req)} ${req.choice ? '묻고 있어요' : req.form ? '입력을 기다려요' : '승인을 기다려요'}`;
+    const label = t(req.choice ? 'chat.turn.aiWaitChoice' : req.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval', { subject: approvalSubject(req) });
     return <div className="ai-approval pending" role="group" aria-label={label} tabIndex={-1} data-request-id={req.id}>
       <div className="ai-approval-head"><Icon.Question size={16} /><b>{label}</b></div>
-      <div className="ai-approval-foot"><BusyButton className="btn sm primary" onClick={() => window.room.openPendingApproval(req.id).catch(e => onToast?.(e.message, null, 'error'))}>주 창에서 응답</BusyButton></div>
+      <div className="ai-approval-foot"><BusyButton className="btn sm primary" onClick={() => window.room.openPendingApproval(req.id).catch(e => onToast?.(e.message, null, 'error'))}>{t('ai.parts.replyInMain')}</BusyButton></div>
     </div>;
   }
   if (req?.choice) return p.state === 'pending' ? <ChoiceCard req={req} /> : null;
@@ -476,7 +490,7 @@ function ApprovalPart({ p, req, onToast }) {
       <div className="part-head static">
         {ok ? <Icon.Check size={14} className="part-ok" /> : p.state === 'stopped' ? <Icon.Info size={14} className="part-dim" /> : <Icon.Shield size={14} className="part-bad" />}
         {/* 계속 승인의 글은 카드에서 고른 그대로(예: MCP 도구는 "이 세션 동안 이 도구 허용") */}
-        <span className="part-label">{p.state === 'room' && p.rememberLabel ? `승인함 · ${p.rememberLabel}` : APPROVAL_STATE[p.state] || p.state}</span>
+        <span className="part-label">{p.state === 'room' && p.rememberLabel ? t('ai.parts.approvedWith', { label: p.rememberLabel }) : APPROVAL_STATE[p.state] || p.state}</span>
         <span className="part-target">{toolName(p.tool)}{p.summary ? ` · ${p.summary}` : ''}</span>
       </div>
     </div>
@@ -488,16 +502,17 @@ function ApprovalPart({ p, req, onToast }) {
  * 질문, 보기(설명·미리보기), 여러 개 고르기 여부, 고른 답(직접 입력 포함)을 보입니다. 답을 기다리는 동안은 승인 줄의 선택 카드가 답을 받으므로 한 줄만 둡니다.
  */
 export function QuestionPart({ p }) {
+  const { t } = useT();
   if (p.state === 'asking') return <div className="ai-event"><Icon.Question size={14} /><span>{QUESTION_STATE_LABEL.asking}</span></div>;
   return (
-    <div className="ai-question" role="group" aria-label="작업 공간의 질문">
-      <div className="ai-question-head"><Icon.Question size={14} /><b>작업 공간의 질문</b><span className={`part-state${p.state === 'answered' ? '' : ' dim'}`}>{QUESTION_STATE_LABEL[p.state] || ''}</span></div>
+    <div className="ai-question" role="group" aria-label={t('ai.parts.question')}>
+      <div className="ai-question-head"><Icon.Question size={14} /><b>{t('ai.parts.question')}</b><span className={`part-state${p.state === 'answered' ? '' : ' dim'}`}>{QUESTION_STATE_LABEL[p.state] || ''}</span></div>
       {p.title && p.questions.length > 1 ? <p className="choice-text selectable">{p.title}</p> : null}
       {p.questions.map((q) => {
         const a = questionAnswer(q, p.answers?.[q.id]);
         return (
           <div key={q.id} className="choice-q">
-            {(q.header || q.multi) && <div className="mini-label">{[q.header, q.multi ? '여러 개 선택' : ''].filter(Boolean).join(' · ')}</div>}
+            {(q.header || q.multi) && <div className="mini-label">{[q.header, q.multi ? t('ai.parts.multi') : ''].filter(Boolean).join(' · ')}</div>}
             <p className="choice-text selectable">{q.question}</p>
             {q.options.length ? (
               <ul className="ai-question-options">
@@ -513,8 +528,8 @@ export function QuestionPart({ p }) {
                 })}
               </ul>
             ) : null}
-            {a.typed ? <p className="ai-question-typed selectable"><span className="mini-label">{q.options.length ? '직접 입력' : '답'}</span>{a.typed}</p> : null}
-            {a.none && p.state === 'answered' ? <p className="hint">이 질문에는 답하지 않았어요.</p> : null}
+            {a.typed ? <p className="ai-question-typed selectable"><span className="mini-label">{q.options.length ? t('ai.parts.typed') : t('ai.parts.answer')}</span>{a.typed}</p> : null}
+            {a.none && p.state === 'answered' ? <p className="hint">{t('ai.parts.noAnswer')}</p> : null}
           </div>
         );
       })}
@@ -528,8 +543,9 @@ function NoticePart({ p }) {
 
 // 예전 기록의 진행 글(조각으로 나누기 전): 한 덩어리 "활동"으로 접어 둡니다.
 const ActivityPart = memo(function ActivityPart({ p, k }) {
+  const { t } = useT();
   return (
-    <Fold k={k} match={useFound(p)} className="part-plain" head={<><Icon.Layers size={14} className="part-dim" /><span className="part-label">활동</span></>}>
+    <Fold k={k} match={useFound(p)} className="part-plain" head={<><Icon.Layers size={14} className="part-dim" /><span className="part-label">{t('ai.parts.activity')}</span></>}>
       <MemoMarkdown text={p.text} className="ai-text part-activity" />
     </Fold>
   );
@@ -573,14 +589,15 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
 
 // 바뀐 파일 카드의 파일 한 줄: 경로·새 파일 표시·+/−, 펼치면 고친 내용, 열어 볼 수 있으면 [열기]
 function ChangedFile({ f, k, opener }) {
-  const extra = opener && openable(f.part, opener.folder) ? <button type="button" className="link-btn part-open" title={`${f.path}\n고친 뒤의 파일을 열어 봐요.`} onClick={() => opener.open(f.path)}>열기</button> : null;
+  const { t } = useT();
+  const extra = opener && openable(f.part, opener.folder) ? <button type="button" className="link-btn part-open" title={t('ai.parts.openEdited', { path: f.path })} onClick={() => opener.open(f.path)}>{t('ai.parts.open')}</button> : null;
   return (
     <Fold k={k} match={useFoundAny([{ kind: 'diff', file: f.file, diff: f.diff }])} className="part-diff" extra={extra} head={<>
       <Icon.Doc size={14} className="part-dim" />
       <span className="part-target mono" title={f.path || f.file}>{f.file}</span>
-      {f.created && <span className="part-state new">새 파일</span>}
+      {f.created && <span className="part-state new">{t('session.info.newFile')}</span>}
       <DiffCount added={f.added} removed={f.removed} />
-      {f.hidden && <span className="part-state">내용은 보이지 않아요</span>}
+      {f.hidden && <span className="part-state">{t('ai.parts.hidden')}</span>}
     </>}>{f.diff ? <DiffText text={f.diff} onLine={extra ? (line) => opener.open(f.path, line) : null} /> : null}</Fold>
   );
 }
@@ -591,6 +608,7 @@ function ChangedFile({ f, k, opener }) {
  * 명령으로 바뀐 파일은 되돌리기 보관에 들어가지 않으므로, 그런 파일이 있을 때만 그 사실을 한 줄로 알립니다.
  */
 export function ChangedFiles({ parts, changed, sid }) {
+  const { t } = useT();
   const opener = useContext(FileOpener);
   const c = changedFiles(parts, changed);
   const match = useFoundAny(c.files.map((f) => ({ kind: 'diff', file: f.file, diff: f.diff })));
@@ -598,20 +616,21 @@ export function ChangedFiles({ parts, changed, sid }) {
   return (
     <Fold k={`${sid}:changed`} match={match} className="part-files" caretFirst head={<>
       <Icon.Edit size={14} className="part-dim" />
-      <span className="part-label">{`파일 ${c.files.length}개 바뀜`}</span>
+      <span className="part-label">{t('ai.parts.filesChanged', { n: c.files.length })}</span>
       <DiffCount added={c.added} removed={c.removed} />
     </>}>
       <div className="part-list">{c.files.map((f) => <ChangedFile key={f.key} f={f} k={`${sid}:changed:${f.key}`} opener={opener} />)}</div>
-      {c.command && <p className="hint">{sentenceLines('명령으로 바뀐 파일은 되돌리기에 잡히지 않아요.')}</p>}
+      {c.command && <p className="hint">{sentenceLines(t('ai.parts.commandChanged'))}</p>}
     </Fold>
   );
 }
 
 // 조사 과정처럼 답 아래에 접어 두는 진행(질문에 대한 답 카드)
-export function PartsFold({ parts, sid, label = '조사 과정', onToast }) {
+export function PartsFold({ parts, sid, label, onToast }) {
+  const { t } = useT();
   if (!parts?.length) return null;
   return (
-    <Fold k={`${sid}:fold`} className="part-plain" head={<><Icon.Layers size={14} className="part-dim" /><span className="part-label">{label}</span></>}>
+    <Fold k={`${sid}:fold`} className="part-plain" head={<><Icon.Layers size={14} className="part-dim" /><span className="part-label">{label || t('ai.parts.research')}</span></>}>
       <PartList parts={parts} sid={sid} onToast={onToast} />
     </Fold>
   );
