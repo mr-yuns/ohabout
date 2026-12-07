@@ -16,7 +16,7 @@ test('공개 지원·정책 페이지에서 같은 문서의 반대 언어 및 �
     const ko = publicInfoPage('/ko/' + slug, options);
     const en = publicInfoPage('/' + slug, options);
     assert.match(ko, /<html lang="ko">/);
-    assert.ok(ko.includes(`href="/${slug}" lang="en" hreflang="en"`));
+    assert.ok(ko.includes(`href="/lang?to=en&amp;next=%2Fko%2F${slug}" rel="nofollow" lang="en"`));
     assert.match(en, /<html lang="en">/);
     assert.ok(en.includes(`<title>${title} · ohabout</title>`));
     assert.ok(en.includes('<meta property="og:site_name" content="ohabout">'));
@@ -28,7 +28,7 @@ test('공개 지원·정책 페이지에서 같은 문서의 반대 언어 및 �
       assert.ok(html.includes(`hreflang="ko" href="https://www.ohabout.com/ko/${slug}"`));
       assert.ok(html.includes(`hreflang="x-default" href="https://www.ohabout.com/${slug}"`));
     }
-    assert.ok(en.includes(`href="/ko/${slug}" lang="ko" hreflang="ko"`));
+    assert.ok(en.includes(`href="/lang?to=ko&amp;next=%2F${slug}" rel="nofollow" lang="ko"`));
     assert.ok(en.includes(`href="/${slug}" aria-current="page"`));
     assert.ok(ko.includes(`href="/ko/${slug}" aria-current="page"`));
     assert.ok(en.includes('href="/" aria-label="ohabout home"'));

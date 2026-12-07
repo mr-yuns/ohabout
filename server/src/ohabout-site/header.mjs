@@ -9,9 +9,10 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => escapes[cha
 export function renderSiteHeader({ lang, route, t }) {
   const docsActive = route === 'docs' || route.startsWith('doc-') || route === 'guides' || route.startsWith('guide-');
   const current = on => on ? ' aria-current="page"' : '';
+  // 언어 전환은 /lang 을 거쳐요: 고른 언어를 쿠키로 기억하고(visitorLang.mjs), 이 쪽의 같은 페이지로 보내요.
   const language = cls => SITE_LANGS.filter(code => code !== lang).map(code => {
     const name = siteLangName(code);
-    return `<a class="nl${cls}" href="${esc(url(code, route))}" lang="${code}" hreflang="${code}" aria-label="${esc(t.language)}: ${name}">${name}</a>`;
+    return `<a class="nl${cls}" href="${esc(`/lang?to=${code}&next=${encodeURIComponent(url(lang, route))}`)}" rel="nofollow" lang="${code}" hreflang="${code}" aria-label="${esc(t.language)}: ${name}">${name}</a>`;
   }).join('');
   const github = cls => `<button class="nl${cls}" type="button" data-say="${esc(t.githubPending)}">GitHub</button>`;
   return `<a class="skip" href="#content">${t.skip}</a>

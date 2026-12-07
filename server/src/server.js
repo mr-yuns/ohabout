@@ -30,10 +30,11 @@ import { createI18n } from './i18n/index.mjs';
 import { requestLocale } from './requestLocale.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
-import { invitePage, invitePageHeaders } from './invitePage.mjs';
+import { invitePageFor, invitePageHeaders } from './invitePage.mjs';
 import { publicInfoHeaders, publicInfoPage, readSupportEmail } from './publicInfo.mjs';
 import { ohaboutPageHeaders, serveOhaboutAsset } from './ohaboutAssets.mjs';
-import { ohaboutRoute, legacyOhaboutPath, legacyDefaultLangPath } from './ohabout-site/routes.mjs';
+import { ohaboutRoute, legacyOhaboutPath, legacyDefaultLangPath, sitePageRoute, DEFAULT_SITE_LANG } from './ohabout-site/routes.mjs';
+import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-site/visitorLang.mjs';
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
@@ -8189,11 +8190,30 @@ export function createRoomServer({
         try { return await serveOhaboutAsset(req, res, path.slice('/ohabout-assets/'.length)); }
         catch (error) { return fileFail(req, res, error); }
       }
-      // 옛 '/en/…' 주소는 영어가 기본 주소가 되면서 '/…' 로 옮겼어요.
-      const moved = official ? legacyDefaultLangPath(path) : null;
-      if (moved) {
-        res.writeHead(301, { Location: moved + req.url.slice(path.length) });
-        return void res.end();
+      const query = String(req.url).slice(path.length);
+      if (official) {
+        // 언어 전환(/lang?to=ko&next=/features): 고른 언어를 쿠키로 남기고 그 언어의 같은 페이지로 보내요. 보낼 주소는 사이트 경로 표에서 새로 만들어요(열린 리다이렉트 없음).
+        if (path === '/lang') {
+          const choice = languageSwitch(new URLSearchParams(query));
+          if (!choice) {
+            res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+            return void res.end('Unsupported language\n');
+          }
+          res.writeHead(302, { Location: choice.location, 'Set-Cookie': langCookie(choice.lang), 'Cache-Control': 'private, no-store' });
+          return void res.end();
+        }
+        // 옛 '/en/…' 주소는 영어가 기본 주소가 되면서 '/…' 로 옮겼어요.
+        const moved = legacyDefaultLangPath(path);
+        if (moved) {
+          res.writeHead(301, { Location: moved + query });
+          return void res.end();
+        }
+        // 언어 쿠키가 없는 첫 방문이 한국 IP·한국어 브라우저면 영어 주소의 사이트 페이지를 /ko… 로 보내요(검색 로봇 제외). 방문자마다 달라서 캐시에 남기지 않아요.
+        const visit = sitePageRoute(path) ? visitorLang(req, { official }) : null;
+        if (visit?.redirect) {
+          res.writeHead(302, { Location: visit.redirect, 'Cache-Control': 'private, no-store', Vary: VARY_LANG });
+          return void res.end();
+        }
       }
       const page = official ? ohaboutRoute(path) : null;
       const selfInstall = !official && (path === '/' || path === '/install');
@@ -8213,10 +8233,10 @@ export function createRoomServer({
             res.writeHead(302, { Location: '/install' });
             return void res.end();
           }
-          res.writeHead(200, installPageHeaders);
-          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval() }));
+          res.writeHead(200, { ...installPageHeaders, Vary: VARY_LANG });
+          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval(), lang: visitorLang(req, { official }).lang }));
         }
-        const location = legacyOhaboutPath(page, new URLSearchParams(req.url.slice(path.length + 1)));
+        const location = legacyOhaboutPath(page, new URLSearchParams(query.slice(1)));
         if (location) {
           res.writeHead(302, { Location: location });
           return void res.end();
@@ -8224,21 +8244,25 @@ export function createRoomServer({
         const html = req.method === 'HEAD' ? undefined : renderOhaboutPage({
           ...page, info: release()?.info, approval: signupApproval(),
         });
-        res.writeHead(200, { ...ohaboutPageHeaders, 'Content-Language': page.lang });
+        // 영어 주소는 쿠키·IP·브라우저 언어에 따라 /ko… 로 보내질 수 있어서 공유 캐시에 남기지 않아요. /ko… 는 늘 같아요.
+        res.writeHead(200, {
+          ...ohaboutPageHeaders, 'Content-Language': page.lang,
+          ...(page.lang === DEFAULT_SITE_LANG ? { Vary: VARY_LANG, 'Cache-Control': 'private, no-cache' } : {}),
+        });
         return void res.end(html);
       }
       const info = official && publicInfoPage(path, { supportEmail: contactEmail,
         accountDeletionEnabled, accountRecoveryEnabled, feedbackKeepDays, reportKeepDays, backupDays: backupRoot ? backupKeep : 0 });
       if (info) {
-        res.writeHead(200, publicInfoHeaders);
+        res.writeHead(200, sitePageRoute(path).lang === DEFAULT_SITE_LANG ? { ...publicInfoHeaders, Vary: VARY_LANG } : publicInfoHeaders);
         return void res.end(req.method === 'HEAD' ? undefined : info);
       }
     }
     // 초대 안내와 앱 배포 파일
     if (req.method === 'GET' && !path.startsWith('/api/')) {
       if (path === '/invite') {
-        res.writeHead(200, invitePageHeaders);
-        return void res.end(invitePage);
+        res.writeHead(200, { ...invitePageHeaders, Vary: VARY_LANG });
+        return void res.end(invitePageFor(visitorLang(req, { official: officialSiteFor(req) }).lang));
       }
       // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
       if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {
