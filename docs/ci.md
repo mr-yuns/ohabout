@@ -16,6 +16,7 @@
 |---|---|---|
 | `pr-title`(`pr-title.yml`) | `ubuntu-latest` | PR 제목이 영어 Conventional Commits 인지(squash 병합 때 그대로 `main` 의 커밋 메시지가 됨), 이 저장소 안 브랜치 이름이 `<type>/<짧은-설명>` 인지 확인([기여 안내](../CONTRIBUTING.md#commit-messages-and-pull-request-titles)). Dependabot 은 제목 길이·브랜치 이름 검사에서 빠짐 |
 | `changes` | `ubuntu-latest` | 바뀐 파일을 보고 돌릴 작업을 정함(수동 실행이면 모두) |
+| `hangul` | `ubuntu-latest` | 앱·폰·서버 코드에 번역하지 않은 한글이 남았는지 검사(`node ci/check-hangul.mjs --strict`, 의존성 설치 없음). 늘 돕니다 |
 | `server-test` | `ubuntu-latest` | 서버 코드·배포 스크립트 시험, 외부 백업 시험. 첫 실행이 실패하면 간헐 실패인지 보려고 한 번 더 돌림 |
 | `server-stage` | `ubuntu-24.04-arm` | `main` 또는 수동 실행에서 서버 이미지가 바뀌었을 때 ARM64 이미지 빌드, 새 데이터 볼륨과 외부 연결을 끈 컨테이너에서 상태 검사(`ci/server-stage.sh`), 시험한 이미지와 커밋·이미지 ID·SHA-256 기록을 산출물로 7일 보관 |
 | `mobile-test` | `ubuntu-latest` | 모바일 화면 빌드와 단위 시험, Java 21의 Android 암호문 호환 시험, 격리 방 서버와의 연동 시험 |
