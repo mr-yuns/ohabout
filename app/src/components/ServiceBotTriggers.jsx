@@ -200,7 +200,7 @@ function TriggerForm({ bot, t, draft, svc, roomTitle, onDone, onToast, isNew = f
             <span className="svc-form-k">출처</span>
             <div className="svc-form-v">
               {creating ? <Seg value={f.preset} onChange={(preset) => set({ preset, events: [] })} options={Object.entries(PRESET_LABEL).map(([value, label]) => ({ value, label }))} aria-label="프리셋" /> : <span><b>{PRESET_LABEL[f.preset]}</b> <span className="svc-mut">· 프리셋은 만든 뒤 바꿀 수 없어요</span></span>}
-              <small className="svc-mut">{f.preset === 'generic' ? '아무 도구에서 주소로 POST 하면 받아요. 서명 비밀값은 ohabout이 만들어요.' : `${PRESET_LABEL[f.preset]}의 웹훅 설정에 주소와 비밀값을 넣어요(손 웹훅, 받기만 해요).`}</small>
+              <small className="svc-mut">{f.preset === 'generic' ? '아무 도구에서 주소로 POST 하면 받아요. 서명 비밀값은 자동으로 만들어요.' : `${PRESET_LABEL[f.preset]}의 웹훅 설정에 주소와 비밀값을 넣어요(손 웹훅, 받기만 해요).`}</small>
             </div>
           </div>
           {f.preset !== 'generic' && (

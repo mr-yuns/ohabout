@@ -227,7 +227,7 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
       </>
     ),
     // 커넥터(MCP) 목록을 알려 주지 않는 플랫폼(ACP 에이전트)도 구획은 두고 까닭을 한 줄로 보여요(모든 플랫폼이 같은 구획).
-    connectors: support.connectors ? <McpList ai={ai} mcp={mcp} more empty="연결된 커넥터가 없어요." /> : <p className="hint">이 에이전트는 지원하지 않아요. 연결된 커넥터 목록을 ohabout에 알려 주지 않아요.</p>,
+    connectors: support.connectors ? <McpList ai={ai} mcp={mcp} more empty="연결된 커넥터가 없어요." /> : <p className="hint">이 에이전트는 지원하지 않아요. 연결된 커넥터 목록을 알려 주지 않아요.</p>,
     outputs: !outputs.length ? <p className="hint">아직 만들거나 고친 파일이 없어요.</p> : (
       <More items={outputs} render={(f) => (
         <button key={f.path || f.file} type="button" className="sinfo-row sinfo-file" disabled={!f.path} onClick={() => setViewing({ id: f.path, name: f.file })}>

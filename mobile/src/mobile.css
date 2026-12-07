@@ -87,12 +87,11 @@ html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--ink); line-height: 1.45; word-break: keep-all; overflow-wrap: break-word; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, .selectable, .msg-body, .viewer-text, .mono { -webkit-user-select: text; user-select: text; }
 button, input, textarea, select { font: inherit; color: inherit; }
-/* 글씨 크기 '작게'(바탕 글자 90%)에서도 글 입력칸은 줄이지 않아요: 16px 아래로 내려가면 iOS 가 포커스 때 화면을 확대해요. */
-input, textarea, select, [contenteditable] { -webkit-text-size-adjust: 100%; }
+/* 입력칸 글씨도 글씨 크기 설정(작게·보통·크게)을 함께 따라요. 16px 아래 칸을 누를 때 iOS 가 화면을 확대하는 것은 focusZoom.js 가 막아요. */
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input, textarea, select { background: var(--field); border: 1px solid transparent; border-radius: var(--r-md); padding: .7rem .85rem; width: 100%; min-height: 3rem; font-size: max(16px, var(--fs-lg)); transition: border-color .15s, box-shadow .15s; }
+input, textarea, select { background: var(--field); border: 1px solid transparent; border-radius: var(--r-md); padding: .7rem .85rem; width: 100%; min-height: 3rem; font-size: var(--fs-base); transition: border-color .15s, box-shadow .15s; }
 /* Keep the iOS picker recognizable while giving every full-width field the
    same ohabout spacing, weight, and focus treatment. */
 /* 고르기 칸의 꺾쇠: Mac 과 같은 가는 꺾쇠 그림(색은 --sub, 어두운 화면은 --chevron 을 바꿔 씀) */
@@ -921,9 +920,8 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .report-card p { margin: 0; color: var(--sub); font-size: var(--fs-md); }
 /* 안내 글이 길어도 입력칸은 한 줄 높이로(글을 쓰면 줄 수만큼 늘어남) */
 .composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 입력칸 글씨는 iOS 기본 글씨(17pt)보다 한 단계 작게: 쓰는 글은 16px(이보다 작으면 iOS 가 화면을 확대), 안내 글은 15px 로 가볍게 */
-.composer textarea { font-size: max(16px, .94rem); }
-.composer textarea::placeholder { font-size: max(15px, .88rem); }
+/* 입력칸 글씨(쓰는 글·안내 글)는 목록 이름 줄과 같은 단계 */
+.composer textarea { font-size: var(--fs-base); }
 /* 큰 글씨(iOS 손쉬운 사용)에서는 입력칸 글씨도 함께 커져, 칸 높이(rem)와 글씨가 어긋나 안내 글이 위에 붙지 않게 합니다. */
 .large-text .msg { grid-template-columns: 2rem minmax(0, 1fr); }
 .large-text .msg .avatar.md { width: 2rem; height: 2rem; }
@@ -1053,7 +1051,7 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 /* 로그인 화면의 이 폰에 로그인한 계정(계정 전환으로 세워 둔 계정) */
 .task-field { display: flex; flex-direction: column; gap: .35rem; margin: .15rem 0 .7rem; }
 .task-field > span { color: var(--sub); font-size: var(--fs-md); font-weight: 600; } /* 라벨 한 가지(--fs-md 600 --sub) */
-.task-field select, .task-field textarea { width: 100%; min-height: 3rem; padding: .6rem .8rem; border: 1px solid transparent; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: 16px; } /* 시트 안 칸은 --field(어두운 화면에서 패여 보이지 않게) */
+.task-field select, .task-field textarea { width: 100%; min-height: 3rem; padding: .6rem .8rem; border: 1px solid transparent; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: var(--fs-base); } /* 시트 안 칸은 --field(어두운 화면에서 패여 보이지 않게) */
 .task-field textarea { line-height: 1.45; }
 
 
@@ -1134,7 +1132,7 @@ ul.picked { margin: 0; list-style: none; }
 .accent-pick { position: relative; width: 2.25rem; height: 2.25rem; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; flex: none; }
 .accent-pick input { position: absolute; inset: -.4rem; width: 3.5rem; height: 3.5rem; min-height: 0; border: 0; padding: 0; background: none; }
 .accent-hash { color: var(--sub); font-size: var(--fs-lg); margin-right: -.25rem; }
-.accent-hex { width: 6.5rem; min-height: 2.25rem; padding: 0 .6rem; border: 0; border-radius: var(--r-ctl); background: var(--fill); color: var(--ink); font-family: var(--mono); font-size: max(16px, var(--fs-lg)); }
+.accent-hex { width: 6.5rem; min-height: 2.25rem; padding: 0 .6rem; border: 0; border-radius: var(--r-ctl); background: var(--fill); color: var(--ink); font-family: var(--mono); font-size: var(--fs-base); }
 .accent-hex.bad { box-shadow: inset 0 0 0 1px var(--danger); }
 .accent-preview { display: inline-flex; border-radius: var(--r-sm); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-strong); flex: none; }
 .accent-preview i { width: 1.1rem; height: 2.25rem; display: block; }
@@ -1143,7 +1141,7 @@ ul.picked { margin: 0; list-style: none; }
 /* ================= 2026-11 시각 개편(실기기 검토: "구식 느낌") — 목록·찾기·칩·배지 =================
    한 문법: [앞머리] [제목 16/600 + 미리보기 두 줄] [오른쪽 위 시각, 아래 배지]. 선은 글 시작선부터 0.5px. 찾기·칩은 테두리 없는 채움. */
 .search { min-height: 36px; margin: 0 var(--gut) 10px; padding: 0 10px 0 9px; gap: 6px; border: 0; border-radius: var(--r-ctl); background: var(--fill); color: var(--sub); box-shadow: none; }
-.search input { font-size: max(16px, var(--fs-lg)); }
+.search input { font-size: var(--fs-base); }
 .search input::placeholder { color: var(--sub); }
 .search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .chat-chips { min-height: 0; padding: 0 var(--gut) 6px; gap: 6px; }

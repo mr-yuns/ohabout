@@ -52,7 +52,7 @@ export function binFingerprint(bin) {
   } catch { return ''; }
 }
 /** 격리 안에서 실행 파일이 기대는 라이브러리를 읽지 못해 끝났을 때 보일 까닭 */
-export const DYLD_WHY = '실행 파일이 쓰는 라이브러리를 안전 실행에서 읽지 못했어요. ohabout을 업데이트한 뒤 다시 확인해 주세요.';
+export const DYLD_WHY = '실행 파일이 쓰는 라이브러리를 안전 실행에서 읽지 못했어요. Mac 앱을 업데이트한 뒤 다시 확인해 주세요.';
 /** 플랫폼 판 글(--version 첫 줄, 5초 안에 답하지 않으면 '') */
 export async function binVersion(bin, env = process.env) {
   // 판 명령이 자식을 남겨 출력 파이프를 잡고 있어도 5초 뒤에는 끝나요(runBounded).

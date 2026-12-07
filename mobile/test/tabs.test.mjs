@@ -162,7 +162,7 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.match(ch, /aria-label="빈 그룹 그룹\./, '아직 방이 없는 그룹은 두 탭 모두에');
     assert.doesNotMatch(ch, /사람만/, '이 종류가 없는 그룹은 빠짐');
     assert.match(ch, /aria-label="즐겨찾는 그룹 만들기"/);
-    assert.match(ch, /placeholder="채널 찾기"/);
+    assert.match(ch, /placeholder="채널 검색"/);
     const dm = draw('dm');
     assert.match(dm, /<h1 class="big-title">다이렉트 메시지<\/h1>/);
     assert.match(dm, /마에스트로/);
@@ -170,7 +170,7 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.match(dm, /aria-label="다이렉트 메시지 거르기"/);
     assert.match(dm, /사람만/);
     assert.match(dm, /섞인 그룹/);
-    assert.match(dm, /placeholder="다이렉트 메시지 찾기"/);
+    assert.match(dm, /placeholder="다이렉트 메시지 검색"/);
     // 즐겨찾는 그룹을 고르면 그 탭의 종류만
     const picked = draw('channel', { groupSel: { channel: 'g1', dm: '전체' } });
     assert.match(picked, /제품-개발/);

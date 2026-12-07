@@ -549,7 +549,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
         <div className="au-wait" role="status"><span className="au-live" /><b>{waitEmail}</b><small>5초마다 확인해요</small></div>
         <div className="au-stepw"><Steps items={[['done', '가입 신청을 보냈어요', `오늘 ${clock(new Date(waitSince || Date.now()))}`],
           ...(needCode ? [['done', '이메일을 확인했어요', waitEmail]] : []),
-          ['now', `${who} 승인`, `${who}가 확인하면 바로 이어져요`], ['todo', 'ohabout 시작', '승인되면 바로 들어가요']]} /></div>
+          ['now', `${who} 승인`, `${who}가 확인하면 바로 이어져요`], ['todo', '사용 시작', '승인되면 바로 들어가요']]} /></div>
         <button type="button" className="btn lg au-full" onClick={() => switchMode('login')}>로그인 화면으로</button>
       </Shell>
     );
@@ -606,7 +606,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
         </>
       ) : (
         <>
-          <Head title={signup ? (approval ? '가입 신청' : '가입하기') : 'ohabout에 로그인'}
+          <Head title={signup ? (approval ? '가입 신청' : '가입하기') : '로그인'}
             sub={signup ? (approval ? '회사 관리자가 승인하면 바로 사용할 수 있어요.' : '회사 이메일로 가입해요.') : '팀과 각자의 봇이 함께 일하는 곳이에요.'} />
           {!signup && notice && <Note><Lines text={notice} /></Note>}
           {!signup && onDeletionCheck && <BusyButton className="btn wide" onClick={onDeletionCheck}>삭제 결과 확인</BusyButton>}

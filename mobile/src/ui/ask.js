@@ -37,10 +37,10 @@ export function askState({ mac, status, problem = '' }) {
 /** 묻기를 시작하지 못했을 때 화면에 낼 글(Mac 이 사실대로 준 글이 있으면 그대로) */
 export function askErrorText(e) {
   const code = String(e?.code || '');
-  if (code === 'bad_op') return 'Mac 앱을 업데이트해 주세요. 이 Mac의 ohabout이 아직 AI에게 묻기를 받지 못해요.';
+  if (code === 'bad_op') return 'Mac 앱을 업데이트해 주세요. 이 Mac 앱은 아직 AI에게 묻기를 받지 못해요.';
   if (code === 'offline' || code === 'timeout') return '켜져 있는 Mac에 닿지 않았어요. Mac이 켜져 있는지 확인해 주세요.';
   if (code === 'remote_off') return 'Mac 설정에서 폰의 작업 공간 사용이 꺼져 있어요.';
-  if (code === 'notice') return 'Mac의 ohabout에서 처음 묻기 전의 안내를 먼저 확인해 주세요.';
+  if (code === 'notice') return 'Mac 앱에서 처음 묻기 전의 안내를 먼저 확인해 주세요.';
   if (['noagent', 'off', 'busy', 'needcheck', 'blocked', 'tools'].includes(code)) return String(e?.message || '') || ASK_FAILED;
   return ASK_FAILED;
 }
@@ -69,7 +69,7 @@ export function askNoticeText(agent, spaceId) {
   const maker = agent?.maker ? `(${agent.maker})` : '';
   const where = agent?.via === 'acp' ? `${name}가 쓰는 서비스로` : `그 에이전트를 만든 곳${maker}으로`;
   const scope = spaceId === null ? '내가 참여한 모든 워크스페이스의 채널이 대상이에요(다이렉트 메시지는 제외).' : '지금 워크스페이스의 채널만 대상이에요.';
-  const acp = agent?.via === 'acp' ? ` ${name}는 ohabout이 인터넷 사용을 직접 끌 수 없어요. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요.` : '';
+  const acp = agent?.via === 'acp' ? ` ${name}의 인터넷 사용은 앱에서 직접 끌 수 없어요. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요.` : '';
   return `질문과 관련된 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)를 이 Mac의 ${name}가 읽고, ${where} 보내져 처리돼요. ohabout 서버로는 가지 않아요. ${scope} Mac 앱 설정에서 끌 수 있어요. 앱 사용법도 물어볼 수 있어요. 앱에 들어 있는 사용 안내를 함께 읽고 답해요.${acp}`;
 }
 

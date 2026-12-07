@@ -402,7 +402,7 @@ export default function App() {
     return () => { updated = true; off(); };
   }, [user?.id]);
   const connNote = conn.status === 'connecting' ? '서버의 연결 응답을 기다리고 있어요.'
-    : conn.reason === 'limited' ? '다른 기기에서 열린 ohabout 연결이 많아요. 사용하지 않는 창을 닫고 다시 연결해 주세요.'
+    : conn.reason === 'limited' ? '다른 기기에서 열린 연결이 많아요. 사용하지 않는 창을 닫고 다시 연결해 주세요.'
     : conn.reason === 'busy' ? '서버가 지금 연결을 더 받을 수 없어요. 잠시 후 자동으로 다시 시도해요.'
     : conn.reason === 'timeout' ? '서버가 연결 요청에 응답하지 않았어요. 자동으로 다시 시도해요.'
     : conn.reason === 'unavailable' ? '서버가 잠시 응답하지 않아요. 자동으로 다시 시도해요.'
@@ -3924,7 +3924,7 @@ export default function App() {
       {setupOpen && !approval && <Onboarding flow={setupOpen.flow} step={setupOpen.step} resumed={setupOpen.resumed} user={user} prefs={prefs} onPrefs={savePrefs} onUser={setUser} onProgress={setupProgress} onFinish={setupFinish} onQuit={setupQuit} onToast={notify} />}
       {setupResume && !approval && !overlay && <ResumeCard progress={resumeProgress(setupResume.flow, setupMac?.step)}
         onGo={() => { writeSetupMac({ quit: false }); setSetupOpen({ flow: setupResume.flow, step: setupMac?.step || MAC_FLOWS[setupResume.flow][0], resumed: true, replay: false }); }}
-        onLater={() => { setSetupLater(true); notify('다음에 ohabout을 열 때 다시 물어볼게요.', null, 'info'); }} onClose={() => setSetupLater(true)} />}
+        onLater={() => { setSetupLater(true); notify('다음에 앱을 열 때 다시 물어볼게요.', null, 'info'); }} onClose={() => setSetupLater(true)} />}
       {startListShown && !approval && !overlay && <StartList done={setupMac.list.done} folded={setupMac.list.folded}
         onToggle={(i) => writeSetupMac({ list: { ...setupMac.list, done: setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i] } })}
         onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}

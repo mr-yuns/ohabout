@@ -143,7 +143,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
                   <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>처음 묻기 전에 알려 드려요</b></div>
                   <p>질문과 관련된 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)가 {agent.via === 'acp' ? `${agent.name}가 쓰는 서비스로` : `${agent.name}를 만든 곳${agent.maker ? `(${agent.maker})` : ''}으로`} 보내져 처리돼요. ohabout 서버로는 가지 않아요. {spaceId === null ? '내가 참여한 모든 워크스페이스의 채널이 대상이에요(다이렉트 메시지는 제외).' : '지금 워크스페이스의 채널만 대상이에요.'} 설정에서 끌 수 있어요.</p>
                   <p>앱 사용법도 물어볼 수 있어요. 앱에 들어 있는 사용 안내를 함께 읽고 답해요.</p>
-                  {agent.via === 'acp' && <p>{agent.name}는 ohabout이 인터넷 사용을 직접 끌 수 없어요. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요.</p>}
+                  {agent.via === 'acp' && <p>{agent.name}의 인터넷 사용은 앱에서 직접 끌 수 없어요. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요.</p>}
                   <div className="ak-acts"><button type="button" className="btn primary" autoFocus onClick={() => accept(t.key, t.q)}>계속 묻기</button><button type="button" className="btn" onClick={onClose}>그만두기</button></div>
                 </div>
               )}

@@ -677,7 +677,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         sub={lead ? null : sub}
         onBack={onBack}
         right={<>
-          {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? '스레드에서 찾기' : '메시지 찾기'} onClick={() => setSearchOpen(true)} /> : null}
+          {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? '스레드에서 검색' : '메시지 검색'} onClick={() => setSearchOpen(true)} /> : null}
           {lead && !dm && onAskAi ? <IconButton icon="Bot" label="작업 공간" onClick={onAskAi} size={24} /> : null}
         </>}
       />

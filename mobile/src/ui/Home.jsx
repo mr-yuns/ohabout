@@ -141,7 +141,7 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
         {indicator}
         <BigTitle title="홈" />
         {switcher && <div className="home-wsrow">{switcher}</div>}
-        <button type="button" className="m-find" onClick={() => { haptic('tap'); setSearching(true); }}><Icon.Search size={18} /><span>무엇이든 묻거나 찾기</span></button>
+        <button type="button" className="m-find" onClick={() => { haptic('tap'); setSearching(true); }}><Icon.Search size={18} /><span>무엇이든 묻거나 검색</span></button>
         {/* 숫자 카드는 누르면 그 대상으로 가요: 허용만 있으면 승인 목록, 질문만 있으면 질문 목록, 둘 다면 아래 묶음으로 내려가고, 없으면 에이전트 탭.
             안 읽은 메시지는 안 읽은 것 전체 목록으로. */}
         <div className="home-stat">

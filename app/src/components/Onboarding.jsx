@@ -17,13 +17,13 @@ import '../onboarding.css';
 // 왼쪽은 고르는 곳, 오른쪽은 고른 것이 바로 보이는 미리보기예요. 고른 것은 그 자리에서 저장하고(화면·에이전트·봇·알림), 이름·직함·사진은 [계속]을 누를 때 저장해요.
 // 판단은 core/onboarding.mjs, 진행 기록은 App.jsx 가 서버 설정(onboarding)과 이 Mac 기록(setup:write)에 적어요. 이 파일의 상태는 모두 st 하나에 둡니다.
 const STEPS = {
-  welcome: { t: 'ohabout에 오신 걸 환영해요', s: '사람과 각자의 봇이 한 채널에서 함께 일해요. 준비는 2분이면 끝나요.', cap: '', label: '환영' },
+  welcome: { t: '환영해요', s: '사람과 각자의 봇이 한 채널에서 함께 일해요. 준비는 2분이면 끝나요.', cap: '', label: '환영' },
   profile: { t: '어떻게 보이고 싶으세요?', s: '채널에서 다른 사람에게 보이는 내 모습이에요.', cap: '이름을 누르면 뜨는 프로필 카드예요.', label: '프로필' },
   look: { t: '내 화면처럼 꾸며 보세요', s: '선택하는 즉시 뒤의 앱까지 바뀌어요. 설정 › 화면에서 언제든 바꿀 수 있어요.', cap: '밝기와 강조색이 앱 전체에 적용돼요.', label: '화면' },
-  agents: { t: '이 Mac의 에이전트를 연결해요', s: 'ohabout은 각자 쓰는 에이전트를 그대로 써요. 로그인도 사용량도 내 것 그대로예요.', cap: '연결한 에이전트는 채널과 에이전트 화면에서 바로 써요.', label: '에이전트 연결' },
+  agents: { t: '이 Mac의 에이전트를 연결해요', s: '각자 쓰는 에이전트를 그대로 써요. 로그인도 사용량도 내 것 그대로예요.', cap: '연결한 에이전트는 채널과 에이전트 화면에서 바로 써요.', label: '에이전트 연결' },
   bot: { t: '내 봇을 준비해요', s: '채널에서 @로 부르는 봇이에요. 내 Mac에서 답해요.', cap: '동료가 채널에서 내 봇을 부르면 이렇게 보여요.', label: '내 봇' },
   notify: { t: '놓치지 않게 알려 드릴까요?', s: '나에게 온 질문, 멘션, 승인 요청을 Mac 알림으로 알려요.', cap: '알림과 Dock 숫자가 이렇게 보여요.', label: '알림' },
-  done: { t: '준비가 끝났어요', s: '선택한 것은 모두 설정에서 다시 바꿀 수 있어요.', cap: '이 모습 그대로 ohabout이 열려요.', label: '준비 끝' },
+  done: { t: '준비가 끝났어요', s: '선택한 것은 모두 설정에서 다시 바꿀 수 있어요.', cap: '이 모습 그대로 열려요.', label: '준비 끝' },
 };
 const MODES = [['system', 'Mac 설정 따르기'], ['light', '밝게'], ['dark', '어둡게']];
 const HOURS = [['off', '항상'], ['weekdays', '평일만'], ['daily', '시간 정하기']];
@@ -190,7 +190,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); next(); }
   };
 
-  const eyebrow = key === 'welcome' ? `${name} 님, 반가워요` : st.flow === 'device' && st.i === 0 ? '새 Mac에서 ohabout을 처음 열었어요' : st.resumed ? '이어서 할게요' : '';
+  const eyebrow = key === 'welcome' ? `${name} 님, 반가워요` : st.flow === 'device' && st.i === 0 ? '이 Mac에서 처음 열었어요' : st.resumed ? '이어서 할게요' : '';
   const sub = st.flow === 'device' && key === 'agents' ? '프로필과 화면은 다른 기기에서 정한 그대로예요. 이 Mac에서만 정할 두 가지를 마저 해요.' : STEPS[key].s;
   const toneNow = st.tone ?? TONE_AUTO(user?.id);
 
@@ -224,11 +224,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
             {key !== 'done' && <button type="button" className="btn text" onClick={skip}>{key === 'welcome' ? '전부 나중에 하기' : '나중에 하기'}</button>}
             <span className="grow" />
             {st.i > 0 && <button type="button" className="btn" onClick={() => go(st.i - 1)}>이전</button>}
-            <button type="button" className="btn primary" disabled={st.saving} onClick={next}>{key === 'welcome' ? '시작하기' : key === 'done' ? 'ohabout 시작하기' : '계속'}<span className="kbds"><span className="kbd">⌘</span><span className="kbd">↵</span></span></button>
+            <button type="button" className="btn primary" disabled={st.saving} onClick={next}>{key === 'welcome' ? '시작하기' : key === 'done' ? '시작하기' : '계속'}<span className="kbds"><span className="kbd">⌘</span><span className="kbd">↵</span></span></button>
           </div>
         </div>
         <div className="ob-right">
-          <span className="cap">{key === 'welcome' ? 'ohabout에서는' : '미리보기 · 선택하면 바로 바뀌어요'}</span>
+          <span className="cap">{key === 'welcome' ? '이렇게 함께 일해요' : '미리보기 · 선택하면 바로 바뀌어요'}</span>
           <div className="pvwrap"><Preview k={key} st={st} name={name} botName={botName} toneNow={toneNow} user={user} connected={connected} platNow={platNow} replay={tick} /></div>
           <span className="cap">{STEPS[key].cap}</span>
         </div>
@@ -243,7 +243,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
         </Menu>
       )}
       {st.quit && (
-        <Modal size="confirm" footLine title="처음 설정을 그만둘까요?" desc="지금까지 선택한 것은 저장돼요. 남은 단계는 다음에 ohabout을 열 때 이어서 할 수 있어요." onClose={() => patch({ quit: false })} foot={<>
+        <Modal size="confirm" footLine title="처음 설정을 그만둘까요?" desc="지금까지 선택한 것은 저장돼요. 남은 단계는 다음에 앱을 열 때 이어서 할 수 있어요." onClose={() => patch({ quit: false })} foot={<>
           <button type="button" className="btn" onClick={() => patch({ quit: false })}>계속 설정하기</button>
           <button type="button" className="btn primary" onClick={() => onQuit?.(key)}>그만두기<Kbd keys="⌘↵" /></button>
         </>} />

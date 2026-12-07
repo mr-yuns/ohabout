@@ -2,7 +2,7 @@
 .reports-wrap { min-width: 0; margin-top: -8px; }
 .rep-filter { margin: 4px var(--gut) 10px; }
 .rep-filter label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); }
-.rep-filter select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+.rep-filter select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-base); }
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 500; }

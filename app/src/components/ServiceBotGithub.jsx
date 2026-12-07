@@ -409,7 +409,7 @@ export function GithubMineRows({ gh, onToast }) {
   const [busy, run] = useBusy();
   if (!d?.app) return null;
   const forget = (i) => run(`f:${i.installationId}`, async () => {
-    try { await window.room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); onToast(`${i.account} 설치를 ohabout 에서 잊었어요.`); await gh.load(); } catch (e) { onToast(e.message, null, 'error'); }
+    try { await window.room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); onToast(`${i.account} 설치를 이 목록에서 뺐어요.`); await gh.load(); } catch (e) { onToast(e.message, null, 'error'); }
   });
   const linked = d.linked?.[0];
   return (

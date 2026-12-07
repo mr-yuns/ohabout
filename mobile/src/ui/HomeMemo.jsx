@@ -1,5 +1,5 @@
 // 홈 맨 위 "내 메모"(2026-12-03, Mac 홈 대시보드의 내 메모와 같은 메모): 메신저에 "나에게 쓰기"가 없어 그 대신 쓰는 나만 보는 글 메모.
-// 쓰기 칸 + [저장](폰 자판의 줄바꿈 키는 줄을 바꾸고 저장은 단추로), 아래 고정한 것 먼저·새것부터 5개, [더 보기]로 그 자리에서 모두 펼침.
+// 쓰기 칸 + 글을 쓰면 칸 아래 오른쪽에 나오는 [저장](폰 자판의 줄바꿈 키는 줄을 바꾸고 저장은 단추로), 아래 고정한 것 먼저·새것부터 5개, [더 보기]로 그 자리에서 모두 펼침.
 // 줄을 누르면 시트: 고정·고정 풀기 · 고치기 · 지우기(한 번 더 묻기). 글의 http·https 주소는 누르면 브라우저로 열려요.
 // 글은 이 폰 열쇠로 잠가 서버에 두고(bridge/session.js memo*, core/memos.mjs) Mac 과 함께 써요. 다른 기기에서 바뀌면 memo.changed 로 다시 읽어요.
 import React, { useState } from 'react';
@@ -63,8 +63,13 @@ export default function HomeMemo({ room, toast, Group }) {
   return (
     <Group title="내 메모" n={memos.length} link={memos.length > SHOWN ? (all ? '접기' : '더 보기') : ''} onLink={() => setAll(!all)}>
       <div className="memo-new">
-        <AutoTextarea className="memo-input" rows={2} value={text} maxLength={MEMO_MAX} placeholder="메모를 적어 보세요" aria-label="새 메모" onChange={(e) => setText(e.target.value)} />
-        <Busy className="btn primary small memo-save" disabled={!text.trim()} onClick={() => run(() => room.memoAdd(text)).then(() => setText((current) => current === text ? '' : current), () => {})}>저장</Busy>
+        <AutoTextarea className="memo-input" rows={1} value={text} maxLength={MEMO_MAX} placeholder="메모를 적어 보세요" aria-label="새 메모" onChange={(e) => setText(e.target.value)} />
+        {/* [저장]은 글을 쓰기 시작하면 칸 아래 오른쪽에 나와요(빈 칸 옆에 꺼진 단추가 늘 붙어 있지 않게) */}
+        {text.trim() ? (
+          <div className="memo-new-foot">
+            <Busy className="btn primary small memo-save" onClick={() => run(() => room.memoAdd(text)).then(() => setText((current) => current === text ? '' : current), () => {})}>저장</Busy>
+          </div>
+        ) : null}
       </div>
       {list === null ? <p className="sec-empty"><Spinner small /> 메모를 불러오는 중</p>
         : error && !memos.length ? <p className="sec-empty" role="alert">{error} <button type="button" className="link-btn" onClick={reload}>다시 시도</button></p>
