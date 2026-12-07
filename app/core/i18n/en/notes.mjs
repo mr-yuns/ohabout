@@ -305,7 +305,7 @@ export default {
       recipientUnknown: (p) => `Couldn't tell from the sources who in another stage should get "${p.question}". Choose a recipient.`,
       ownerUnknown: (p) => `Couldn't find the owner '${p.owner}' for "${p.title}", so it was left out of the suggestion.`,
       alreadyListed: (p) => `"${p.title}" is already listed for the same owner with the same done criteria.`,
-      trimmed: (p) => `There were too many to-dos, so only the first ${p.max} were kept: ${[].concat(p.titles ?? []).map((x) => `"${x}"`).join(', ')}.`,
+      trimmed: (p, h) => `There were too many to-dos, so only ${h.plural(p.max, { one: 'the first one was', other: 'the first # were' })} kept: ${[].concat(p.titles ?? []).map((x) => `"${x}"`).join(', ')}.`,
       // The second column of a held line ("what | who or what it waits for")
       heldDecision: 'The owner needs to decide.',
       heldEnv: 'Needs the owner to connect a work environment or provide run results.',

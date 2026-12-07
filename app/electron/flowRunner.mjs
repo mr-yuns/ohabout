@@ -1310,7 +1310,7 @@ export class FlowRunner {
       parsed.verdict = 'yes';
     }
     if (recheckNote) parsed.memo = [parsed.memo, recheckNote].filter(Boolean).join('\n');
-    const resolved = resolveQuestions(parsed.questions, latest.members, meId, parsed.loose, {keepAmbiguous:true});
+    const resolved = resolveQuestions(parsed.questions, latest.members, meId, parsed.loose, {keepAmbiguous:true, tr: t}); // 메모는 이 Mac 의 제안 기록에만 보여요
     const questions = uniqueQuestions(resolved.ok);
     const notes = resolved.notes;
     const mates = splitMates(latest, meId, { forAi: true });
@@ -1359,11 +1359,11 @@ export class FlowRunner {
         continue;
       }
       if (workScope === '사람 결정' || (undecidedPolicy(item.sourceQuote || '') && !/비교표|선택지|대안 분석|영향 분석|대안 비교/u.test(item.sourceQuote))) { // hangul-ok: AI 답의 수행 조건 값과 원문을 읽는 파서
-        waiting.push(`${item.title} | ${t('notes.local.flowRun.heldDecision')}`);
+        waiting.push(`${item.title} | ${koT('notes.local.flowRun.heldDecision')}`); // 보류 줄은 한국어(조건 답·AI 프롬프트에 다시 들어가요)
         continue;
       }
       if (documentOnly && (workScope !== '채널 자료' || needsWorkEnvironment(item))) { // hangul-ok: AI 답의 수행 조건 값(프롬프트가 정한 한국어 값)
-        waiting.push(`${item.title} | ${t('notes.local.flowRun.heldEnv')}`);
+        waiting.push(`${item.title} | ${koT('notes.local.flowRun.heldEnv')}`);
         continue;
       }
       proposed.push(assignee ? { ...item, ownerId: assignee.userId, ownerName: assignee.name } : item);
@@ -1371,7 +1371,7 @@ export class FlowRunner {
     // 모델이 이미 선택권자와 조건을 적었으면 앱이 만든 일반적인 '담당자 결정' 안내는 덧붙이지 않습니다.
     const decisionsOnHold = new Set(parsed.held.filter(line => /결정|승인|확정|선택/u.test(line.slice(line.indexOf('|') + 1))) // hangul-ok: AI 가 쓴 보류 줄을 읽는 파서
       .map(line => dependencyKey(line.split('|')[0])));
-    const additional = waiting.filter(line => !line.endsWith(`| ${t('notes.local.flowRun.heldDecision')}`) ||
+    const additional = waiting.filter(line => !line.endsWith(`| ${koT('notes.local.flowRun.heldDecision')}`) ||
       !decisionsOnHold.has(dependencyKey(line.split('|')[0])));
     parsed.held = uniqueHeld([...parsed.held, ...additional]);
     const removedItems = parsed.items.length !== proposed.length + waiting.length;
@@ -2169,9 +2169,12 @@ export class FlowRunner {
     // 이어 넣은 말로 답이 여럿이면, 뒤에서부터 형식([상태]·[결과])이 맞는 답을 씁니다(덧붙인 말에 대한 짧은 답이 결과를 가리지 않게).
     const candidates = [...(r.texts || []), r.text].reverse().map(parseWork);
     const parsed = candidates.find((x) => x.formatOk) || candidates[0];
-    const { ok: questions, self, notes } = parsed.status === 'blocked'
-      ? resolveQuestions(parsed.questions, snap.members, meId, parsed.loose, { askSelf: true, keepAmbiguous:true })
+    // 메모(notes)는 이 Mac 의 검토 기록에 보는 언어로, koNotes 는 같은 메모의 한국어(반환 사유처럼 구성원이 보는 칸에 써요)
+    const blocked = parsed.status === 'blocked';
+    const { ok: questions, self, notes } = blocked
+      ? resolveQuestions(parsed.questions, snap.members, meId, parsed.loose, { askSelf: true, keepAmbiguous:true, tr: t })
       : { ok: [], self: [], notes: [] };
+    const koNotes = blocked ? resolveQuestions(parsed.questions, snap.members, meId, parsed.loose, { askSelf: true, keepAmbiguous:true }).notes : [];
     // "내 AI" 창에는 표지([상태]·[결과]…)를 걷어 낸 모양으로 한 번만 보입니다: 결과·질문은 바로 아래의 결과 기록이 보여 주므로 여기에는 싣지 않고,
     // 결과 기록이 생기지 않는 경우(막혔는데 물어볼 사람이 없음)에만 막힌 이유를 글로 남깁니다.
     const card = parsed.status !== 'blocked' || questions.length > 0 || self.length > 0;
@@ -2193,7 +2196,7 @@ export class FlowRunner {
       const kind = cur.wsForeign === wsRec.id && cur.wsForeignKind === 'members' ? 'members' : foreign; // 다른 사람의 글이 든 적이 있으면 그 글이 이겨요
       if (cur.wsForeign !== wsRec.id || cur.wsForeignKind !== kind) { o.store.setRoom(roomId, { wsForeign: wsRec.id, wsForeignKind: kind }); o.emit('workspace', roomId); }
     }
-    await this.settle(roomId, snap, task, parsed, questions, notes, self, basis, { foreign });
+    await this.settle(roomId, snap, task, parsed, questions, notes, self, basis, { foreign, koNotes });
     // 도는 동안 이어 넣지 못한 [지시 더하기]: 이 차례가 끝나면 같은 세션에서 이어서 해요(finished → start. 새 차례가 줄에 선 뒤 방금 만든 결과를 접음).
     const queued = this.notes.get(roomId);
     if (queued?.taskId === task.id && queued.texts.length) {
@@ -2205,7 +2208,7 @@ export class FlowRunner {
   // 작업이 끝난 뒤: 완료면 결과를 담당자가 승인한 뒤에만 방에 올리고, 막힘이면 질문을 올리고 답을 기다립니다.
   // 담당자(나)에게 하는 질문이면 내 AI 창에 "내 답이 필요한 할 일"로 띄우고, 내가 답하면 그 답으로 이어 합니다.
   // 막혔는데 물어볼 사람이 없으면 "묻지 말고 끝내라"로 다시 돌리지 않습니다(하지 못한 일이 완료로 올라가지 않게). 멈추고 사람에게 알립니다.
-  async settle(roomId, snap, task, given, questions, notes, self = [], basis = null, { foreign = false } = {}) {
+  async settle(roomId, snap, task, given, questions, notes, self = [], basis = null, { foreign = false, koNotes = notes } = {}) {
     const o = this.o;
     // 방에 올릴 글에서 내 Mac 의 작업 폴더 절대 경로는 상대 경로로 바꿉니다.
     const root = o.store.room(roomId).folder;
@@ -2228,7 +2231,8 @@ export class FlowRunner {
       if (!questions.length) {
         // 물어볼 사람을 못 찾은 막힘: 에이전트가 쓴 [결과]·메모를 반환 사유로 방에 올리던 길(3a-2 2차 N1).
         // 남의 글·바깥 글 차례이거나 비밀값처럼 보이면 올리지 않고 담당자 확인(막힌 할 일, 질문을 고르거나 버림)으로 보내요.
-        const detail = [parsed.share, ...notes].filter(Boolean).join('\n');
+        // 반환 사유(returnReason)는 구성원 모두가 보는 칸이라 메모를 한국어로 실어요
+        const detail = [parsed.share, ...koNotes].filter(Boolean).join('\n');
         const hold = sensitiveReason(detail) || (foreign ? reviewReasonOf(foreign) : '');
         if (hold) return void review({ ...base, outcome: 'blocked', share: parsed.share, questions: [], notes, text: t('notes.local.flowRun.blockedNoAsker', { title: short(task.title) }), reason: hold });
         return void this.giveUp(roomId, task, '@noAsker', detail);
@@ -2269,9 +2273,9 @@ export class FlowRunner {
 
   // 서버가 할 일과 공개 글을 한 트랜잭션에 기록합니다. 식별자는 이 검토 기록을 다시 열어도 같습니다.
   async postDone(roomId, d, clientId) {
-    // 실행 증거는 넘길 내용 끝에 붙여 다음 담당자도 봅니다(넘길 내용의 글자 수 안에서).
+    // 실행 증거는 넘길 내용 끝에 붙여 다음 담당자도 봅니다(넘길 내용의 글자 수 안에서). 넘길 내용은 구성원이 보는 칸이라 머리말은 한국어예요.
     const proof = String(d.evidence || '').trim();
-    const handoff = [String(d.handoff || '').trim(), proof ? `${t('notes.local.flowRun.proofHead')}\n${proof}` : ''].filter(Boolean).join('\n\n').slice(0, HANDOFF_MAX);
+    const handoff = [String(d.handoff || '').trim(), proof ? `${koT('notes.local.flowRun.proofHead')}\n${proof}` : ''].filter(Boolean).join('\n\n').slice(0, HANDOFF_MAX);
     // 넘길 내용은 할 일의 잠긴 내용에 함께 둡니다(다음 단계의 제안·작업 프롬프트에 전문이 실리고, 진행 단계에서 펼쳐 봄).
     return this.o.conn.api('POST', `/api/rooms/${roomId}/tasks/${d.taskId}/complete`, {
       clientId, ...(d.answerGuard ? {answerGuard:d.answerGuard} : {}), task: taskPatch(d, { note: d.share.slice(0, TASK_NOTE_MAX), handoff }),
@@ -2449,7 +2453,7 @@ export class FlowRunner {
             this.report(roomId);
             if (e.code === 'not_found') throw friendly(t('notes.local.flowRun.serverPost'));
             if (waiting && ['hop_limit','wait_limit','bad_target','self_question','target_disabled'].includes(e.code)) {
-              const detail = t('notes.local.flowRun.askPostFailedTo', { name: draft.questions[0].toName, error: e.message });
+              const detail = koT('notes.local.flowRun.askPostFailedTo', { name: draft.questions[0].toName, error: e.message }); // 반환 사유: 구성원이 보는 칸(한국어)
               this.giveUp(roomId, {id:entry.taskId, title:entry.title, revision:entry.revision},
                 '@askPostFailed', [entry.share, detail].filter(Boolean).join('\n'));
               e.flowHeld = true;

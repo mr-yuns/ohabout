@@ -3440,7 +3440,8 @@ export class Orchestrator extends EventEmitter {
       // hangul-ok-start: AI 프롬프트(질문 조사)
       excerpt ? '채널 지침에서 질문이 가리키는 절과 관련 조건을 원문으로 발췌했습니다. 보내진 자료로 판단할 수 없는 사항은 확인이 필요하다고 적습니다.' : '',
       '채널의 다른 담당자가 나(담당자)에게 질문했습니다. 질문한 사람과 질문 내용은 아래 데이터 블록에 있습니다.',
-      fence(`질문한 사람: ${oneLineName(asker, 120)}\n\n${question.body}`),
+      // AI 프롬프트의 질문한 사람은 한국어(koT), 승인 카드에 보이는 asker 는 이 Mac 의 언어예요
+      fence(`질문한 사람: ${oneLineName(koT('notes.local.orch.asker', { name: question.authorName, bot: !!question.authorIsAi, role: question.authorRole || '' }), 120)}\n\n${question.body}`),
       // 질문한 사람이 질문에 붙인 고른 글(질문 글과 함께 잠겨 온 것). 옛 앱은 이 칸을 몰라 고른 글 없이 조사합니다.
       // 글마다 이 Mac 의 원래 글과 견준 결과(확인됨·다름·확인 못 함)를 붙입니다.
       quotesNote(question.meta?.quotes, 'asker', quoted),

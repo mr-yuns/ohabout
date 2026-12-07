@@ -623,7 +623,8 @@ export class SvcRunner extends EventEmitter {
       job.roomTitle = snap?.room?.title || '';
       const members = snap?.members || [];
       const own = message.authorId === me.userId && !message.authorIsAi;
-      const asker = oneLineName(message.authorName || t('flow.member'), 80);
+      const asker = oneLineName(message.authorName || koT('flow.member'), 80); // AI 프롬프트용(한국어)
+      const shownAsker = oneLineName(message.authorName || t('flow.member'), 80); // 이 Mac 의 승인 카드용
       const place = (bot.places || []).find((p) => p.roomId === room);
       const ctx = new SvcContext({ roomId: room, source: message, members, api: (m, p) => this.api(m, p), caller: { userId: message.authorId, fromId: null }, placedAt: place?.placedAt });
       const sections = [];
@@ -642,7 +643,7 @@ export class SvcRunner extends EventEmitter {
       }
       return {
         trigger: `‘${oneLineName(job.roomTitle || '채널', 80)}’에서 ${asker}님이 봇을 불렀어요(${own ? '봇 주인' : '다른 구성원'}).`, // hangul-ok: AI 프롬프트(이번 실행)
-        sections, request: `${asker}님의 요청(답할 것):\n${fence(question, own ? 'room_message' : 'flow_input')}`, mention: true, ctx, asker: own ? '' : asker, slug: '', // hangul-ok: AI 프롬프트(요청)
+        sections, request: `${asker}님의 요청(답할 것):\n${fence(question, own ? 'room_message' : 'flow_input')}`, mention: true, ctx, asker: own ? '' : shownAsker, slug: '', // hangul-ok: AI 프롬프트(요청)
       };
     }
     if (item.kind === 'chat' || item.kind === 'manual') return this.#ownerSource(job, { bot, payload, me });

@@ -5,7 +5,7 @@ import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flo
 import { plainPreview } from '../../electron/plainText.mjs';
 import { blocksStart, flowStartText } from '../../core/flowStart.mjs';
 import { josa } from '../../core/roomTerms.mjs';
-import { has, t } from '../../core/i18n/index.mjs';
+import { has, koT, t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
 
 export const OPEN_STATUS = ['todo', 'doing', 'waiting'];
@@ -606,6 +606,19 @@ export function addRole(roles, text) {
  * heldStopped: 사람이 [멈추기]로 멈춘 것인지(옛 값 '멈췄어요.' 도 함께).
  */
 export const heldText = (held) => (typeof held === 'string' && held.startsWith('@') && has(`notes.local.flow.held.${held.slice(1)}`) ? t(`notes.local.flow.held.${held.slice(1)}`) : String(held || ''));
+/**
+ * 제안의 보류 줄(entry.held) 하나를 보는 사람 언어로. 앱이 붙인 낱말은 한국어로 저장돼요(조건 답·AI 프롬프트에 다시 들어가서, electron/flow.mjs parsePlan·flowRunner).
+ * 그 낱말만 사전으로 바꾸고, AI 가 쓴 줄은 그대로예요. 조건 답을 보낼 때는 저장된 줄 그대로 써야 해요(이 함수는 보이기만).
+ */
+export function heldLineText(line) {
+  const s = String(line ?? '');
+  if (s === koT('notes.local.flow.heldCredential')) return t('notes.local.flow.heldCredential');
+  for (const k of ['heldDecision', 'heldEnv']) {
+    const ko = `| ${koT(`notes.local.flowRun.${k}`)}`;
+    if (s.endsWith(ko)) return `${s.slice(0, -ko.length)}| ${t(`notes.local.flowRun.${k}`)}`;
+  }
+  return s;
+}
 export const heldStopped = (held) => held === '@stopped' || held === '멈췄어요.'; // hangul-ok: legacy flow.held value stored before codes
 
 /**

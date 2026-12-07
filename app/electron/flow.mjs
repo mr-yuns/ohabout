@@ -289,7 +289,7 @@ export function parsePlan(text) {
   const { questions, loose } = questionLines(s.lines('질문'), PLAN_QUESTIONS_MAX);
   const held = s.lines('보류').map(unbullet).filter(l => l && !NONE.test(l)).slice(0, 10).map(line =>
     /(?:비밀번호|비밀키|토큰|TOKEN|PASSWORD|PASSPHRASE)(?:[\s`*_)]*(?:의|실제|원문|값|을|를))*\s*(?:제공|전달|공유)(?:\s|[|:：]|$)/iu.test(line)
-      ? t('notes.local.flow.heldCredential') : oneLineName(line, 300));
+      ? koT('notes.local.flow.heldCredential') : oneLineName(line, 300)); // 보류 줄은 한국어(조건 답·AI 프롬프트에 다시 들어가요). 화면은 src/lib/flow.js heldLineText
   // 외부 대기만 남은 경우에도 지금 실행할 일은 없을 수 있습니다.
   const contradictory = verdict === 'no' && items.length > 0;
   const formatOk = !contradictory && (!judge || !!marker) && (s.has('할 일') || verdict === 'no');
@@ -560,26 +560,27 @@ const QUESTION_PROBLEM = { none: 'askNone', ambiguous: 'askAmbiguous', me: 'askM
  * AI 가 적은 질문 목록을 올릴 수 있는 질문과 메모로 나눕니다.
  * askSelf: 작업 중 막힘일 때. 담당자 본인("@나", 내 이름)에게 하는 질문은 버리지 않고 self 로 돌려줍니다(내 AI 창에서 내가 답함).
  * 이 방에 나 말고 구성원이 없으면 누구에게 묻는지 적지 않은 질문도 나에게 하는 질문으로 봅니다.
+ * tr: 메모(notes)를 그릴 함수. 기본은 한국어(koT): 반환 사유처럼 다른 구성원이 보는 칸·AI 에 들어가요. 이 Mac 화면에만 보일 때 t 를 넘겨요.
  * @returns {{ ok: { to: number, toName: string, text: string }[], self: { text: string }[], notes: string[] }}
  */
-export function resolveQuestions(questions, members, meId, loose = [], { askSelf = false, keepAmbiguous = false } = {}) {
+export function resolveQuestions(questions, members, meId, loose = [], { askSelf = false, keepAmbiguous = false, tr = koT } = {}) {
   const ok = [];
   const self = [];
   const notes = [];
   const solo = !(members || []).some((m) => m && !m.disabled && m.userId !== meId);
-  const withheld = t('notes.local.flow.credential');
+  const withheld = tr('notes.local.flow.credential');
   for (const q of questions || []) {
     if (asksForCredentials(q.text)) { notes.push(withheld); continue; }
     const who = SELF.has(memberKey(q.name)) ? { problem: 'me' } : resolveMember(q.name, members, meId);
     if (who.problem === 'me' && askSelf) self.push({ text: q.text });
     else if (who.problem === 'ambiguous' && keepAmbiguous) ok.push({ to:null, toName:oneLineName(q.name, 80), text:q.text });
-    else if (who.problem) notes.push(t(`notes.local.flow.${QUESTION_PROBLEM[who.problem]}`, { name: oneLineName(q.name, 80), text: oneLineName(q.text, 300) }));
+    else if (who.problem) notes.push(tr(`notes.local.flow.${QUESTION_PROBLEM[who.problem]}`, { name: oneLineName(q.name, 80), text: oneLineName(q.text, 300) }));
     else ok.push({ to: who.userId, toName: who.name, text: q.text });
   }
   for (const line of loose || []) {
     if (asksForCredentials(line)) { notes.push(withheld); continue; }
     if (askSelf && solo) self.push({ text: line });
-    else notes.push(t('notes.local.flow.askUnknown', { text: oneLineName(line, 300) }));
+    else notes.push(tr('notes.local.flow.askUnknown', { text: oneLineName(line, 300) }));
   }
   return { ok, self, notes };
 }

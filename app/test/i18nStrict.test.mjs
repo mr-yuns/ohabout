@@ -127,12 +127,14 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
   const { groundedPlanItems, resolveQuestions, parsePlan } = await import('../electron/flow.mjs');
   const { getLocale, setLocale, koT, t } = await import('../core/i18n/index.mjs');
   const members = [{ userId: 1, name: '나' }, { userId: 2, name: '지영' }, { userId: 3, name: '민수' }, { userId: 4, name: '민수' }];
+  const { heldLineText } = await import('../src/lib/flow.js');
+  const QS = [{ name: '없는사람', text: '언제 해요?' }, { name: '민수', text: '어느 쪽?' }, { name: '나', text: '내 질문' }, { name: '지영', text: '비밀번호를 알려 주세요' }];
+  // 이 Mac 화면에 보이는 모양: 메모는 tr: t, 보류 줄은 heldLineText
   const run = () => {
     const notes = [];
     groundedPlanItems([{ title: '로그인 화면', note: '그리기', evidenceId: 'G9' }], [{ id: 'G1', title: '다른 것', quote: '원문' }], notes);
-    const r = resolveQuestions([{ name: '없는사람', text: '언제 해요?' }, { name: '민수', text: '어느 쪽?' }, { name: '나', text: '내 질문' }, { name: '지영', text: '비밀번호를 알려 주세요' }],
-      members, 1, ['누구에게 물을지 모르는 줄']);
-    const held = parsePlan('[판단]\n있음\n[할 일]\n없음\n[보류]\n- 운영 DB 비밀번호 제공 | 담당자\n').held;
+    const r = resolveQuestions(QS, members, 1, ['누구에게 물을지 모르는 줄'], { tr: t });
+    const held = parsePlan('[판단]\n있음\n[할 일]\n없음\n[보류]\n- 운영 DB 비밀번호 제공 | 담당자\n').held.map(heldLineText);
     return [...notes, ...r.notes, ...held];
   };
   const before = getLocale();
@@ -153,6 +155,15 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
     assert.equal(t('agents.session.branch', { name: t('agents.session.untitled') }), '작업 분기');
     assert.equal(koT('notes.local.orch.asker', { name: '지영', bot: true, role: '기획' }), '지영님의 봇 (기획)');
     setLocale('en');
+    // 구성원이 보는 칸·AI 에 들어가는 모양은 영어 Mac 에서도 한국어(기본 tr 은 koT, 저장하는 보류 줄도 한국어)
+    const shared = resolveQuestions(QS, members, 1, ['누구에게 물을지 모르는 줄']).notes;
+    assert.equal(shared.length, 5);
+    for (const line of shared) assert.match(line, HANGUL, line);
+    assert.equal(shared[4], '누구에게 묻는지 알 수 없어 올리지 않았어요: 누구에게 물을지 모르는 줄');
+    assert.deepEqual(parsePlan('[판단]\n있음\n[할 일]\n없음\n[보류]\n- 운영 DB 비밀번호 제공 | 담당자\n').held, ['접근 권한 확인 | 인증 정보를 관리하는 담당자의 확인이 필요해요.']);
+    assert.equal(heldLineText('로그인 | 담당자의 결정이 필요해요.'), `로그인 | ${t('notes.local.flowRun.heldDecision')}`);
+    assert.doesNotMatch(heldLineText(`x | ${koT('notes.local.flowRun.heldEnv')}`), HANGUL);
+    assert.equal(heldLineText('AI 가 쓴 줄 | 그대로'), 'AI 가 쓴 줄 | 그대로');
     const shown = run().map((line) => line.replace(/로그인 화면|없는사람|언제 해요\?|민수|어느 쪽\?|내 질문|누구에게 물을지 모르는 줄/g, ''));
     for (const line of shown) assert.doesNotMatch(line, HANGUL, line);
     for (const [key, p] of [
@@ -173,4 +184,26 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
     }
     assert.equal(t('notes.local.orch.asker', { name: 'Kim', bot: true, role: 'QA' }), "Kim's bot (QA)");
   } finally { setLocale(before); }
+});
+
+test('막혔는데 물어볼 사람이 없음(@noAsker): 반환 사유에는 한국어 메모(koNotes)를 실어요', async () => {
+  const { FlowRunner } = await import('../electron/flowRunner.mjs');
+  const calls = [];
+  const self = { o: { store: { room: () => ({ folder: '/work', extraFolders: [] }) } }, giveUp: (...a) => calls.push(a) };
+  const task = { id: 5, title: '배포', stageId: 's1' };
+  await FlowRunner.prototype.settle.call(self, 1, { room: {} }, task, { status: 'blocked', share: '범위를 정하지 못했어요.', handoff: '' }, [],
+    ["Didn't post the question because it's unclear who it's for: x"], [], null, { koNotes: ['누구에게 묻는지 알 수 없어 올리지 않았어요: x'] });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][2], '@noAsker');
+  assert.equal(calls[0][3], '범위를 정하지 못했어요.\n누구에게 묻는지 알 수 없어 올리지 않았어요: x');
+});
+
+test('둘러보기에서 본 곳(checked)의 저장소 낱말은 한국어로 저장하고 화면이 같은 열쇠로 그려요', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { koT } = await import('../core/i18n/index.mjs');
+  assert.equal(koT('bots.svcAuto.checkedRepo'), '코드 저장소');
+  assert.equal(en.t('bots.svcAuto.checkedRepo'), 'Code repository');
+  const src = readFileSync(new URL('../electron/serviceBots/lookAround.mjs', import.meta.url), 'utf8');
+  assert.match(src, /checked\.push\(koT\('bots\.svcAuto\.checkedRepo'\)\)/);
+  assert.match(readFileSync(new URL('../src/components/ServiceBotAuto.jsx', import.meta.url), 'utf8'), /x === koT\('bots\.svcAuto\.checkedRepo'\) \? t\('bots\.svcAuto\.checkedRepo'\)/);
 });
