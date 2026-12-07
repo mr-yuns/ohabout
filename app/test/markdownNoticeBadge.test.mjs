@@ -184,7 +184,7 @@ test('13 "내 차례"에서 지금 보는 대화의 항목을 눌러도 창이 �
 
 test('14 방 목록을 받는 중·받지 못함을 "참여한 대화가 없어요"와 구분', () => {
   assert.match(app, /const \[roomsLoad, setRoomsLoad\] = useState\('loading'\);/);
-  assert.match(app, /setRooms\(r\.rooms\);\n\s+setRoomsLoad\('ready'\);/);
+  assert.match(app, /setRooms\(shownRooms\(r\.rooms, tNow\)\);\n\s+setRoomsLoad\('ready'\);/);
   assert.match(app, /setRoomsLoad\(\(cur\) => \(cur === 'ready' \? cur : 'failed'\)\);/);
   assert.match(app, /roomsLoad=\{roomsLoad\} onRetryRooms=\{retryRooms\}/);
   assert.ok(sidebar.includes('목록을 불러오지 못했어요.'));
