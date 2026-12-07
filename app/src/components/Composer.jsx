@@ -804,7 +804,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   }
 
   const who = targetMember?.name;
-  const polishWhere = thisRoom(dm, '에서는'); // hangul-ok: josa arg of the core helper
+  const polishWhere = thisRoom(dm, '에서는', t); // hangul-ok: josa arg of the core helper
   const placeholder = threadMode ? t('composer.ph.reply') : !asking ? t('composer.ph.message')
     : !targetMember ? t('composer.ph.pickOwner')
     : t('composer.ph.question');

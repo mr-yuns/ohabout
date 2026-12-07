@@ -330,7 +330,7 @@ export function approvalDiffCount(detail) {
 // 승인 대기 칸: 이 Mac 의 주 창에서만 [거절]/[승인]을 누를 수 있습니다(답은 메인 프로세스가 사람이 실제로 누른 입력인지 확인한 뒤 받음).
 function ApprovalCard({ p, req, onToast }) {
   const { t } = useT();
-  const whereIn = thisRoom(req?.dm, '에서'); // hangul-ok: josa arg of the core helper
+  const whereIn = thisRoom(req?.dm, '에서', t); // hangul-ok: josa arg of the core helper
   const [remember, setRemember] = useState(false);
   const [rule, setRule] = useState(false); // 다시 묻지 않기(엔진이 준 규칙 제안이 있을 때)
   const [dest, setDest] = useState(req?.rule?.dest || '');

@@ -209,17 +209,17 @@ const PREVIEW_RETRY = [2000, 5000, 15000]; // 분할한 대화 화면의 미리�
 function SideTabs({ tab, aiOk, aiDot = false, onPick, onClose = null, room = null }) {
   useT();
   const why = aiOk ? undefined : tNow('nav.app.membersOnlyWs', {
-    where: thisRoom(room, '의'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+    where: thisRoom(room, '의', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
   });
   const bar = useRef(null);
   useSlideThumb(bar, { item: '[role="tab"][aria-selected="true"]', variant: 'chip' }); // 고른 탭 바탕이 미끄러져 옮겨 감(lib/slideThumb.js)
   return (
     <>
-    <div ref={bar} className="compact-pane-switch" role="tablist" aria-label={tNow('nav.app.wsTabs', { title: infoTitle(room) })}>
+    <div ref={bar} className="compact-pane-switch" role="tablist" aria-label={tNow('nav.app.wsTabs', { title: infoTitle(room, tNow) })}>
       <button type="button" role="tab" aria-selected={tab === 'ai'} aria-disabled={!aiOk || undefined} title={why} onClick={() => { if (aiOk) onPick('ai'); }}>
         <Icon.Lock size={12} />{tNow('workspace.name')}{aiDot && tab !== 'ai' && <i className="head-dot" aria-label={tNow('nav.app.hasAnswer')} />}
       </button>
-      <button type="button" role="tab" aria-selected={tab === 'info'} onClick={() => onPick('info')}>{infoTitle(room)}</button>
+      <button type="button" role="tab" aria-selected={tab === 'info'} onClick={() => onPick('info')}>{infoTitle(room, tNow)}</button>
     </div>
     {onClose && <IconButton className="side-tabs-close" label={tNow('room.info.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>}
     </>
@@ -879,8 +879,8 @@ export default function App() {
       setSnap(null);
       setThread(null);
       notify(tNow('nav.app.notMember', {
-          where: thisRoom(gone, '의'), // hangul-ok: phase 4.4 (josa arg of the core helper)
-          what: roomWord(gone, '을/를'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(gone, '의', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          what: roomWord(gone, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
         }));
     }
   }, [notify, roomListRead, closeRoomView]);
@@ -947,8 +947,8 @@ export default function App() {
       if (lost) {
         closeRoomView(open.id); // 모든 칸에서 그 대화의 탭을 닫습니다(그 칸의 다음 탭이 보임).
         if (!told) notify(tNow('nav.app.placeGone', {
-          place: roomPlace(open, open.title, '이/가'), // hangul-ok: phase 4.4 (josa arg of the core helper)
-          what: roomWord(open, '을/를'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          place: roomPlace(open, open.title, '이/가', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          what: roomWord(open, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
         }));
       }
       setSpaces(r.spaces);
@@ -1715,7 +1715,7 @@ export default function App() {
     if (currentRef.current !== id) return;
     const waiting = ROOM_WAIT.has(e?.code) && connStatusRef.current !== 'connected'; // 연결은 됐는데 읽기만 실패하면 '연결되면'이 아니라 오류와 [다시 시도]
     if (!waiting || connStatusRef.current === 'connected') notify(e?.message || tNow('nav.app.loadRoomFailed', {
-        what: roomWord(roomsRef.current.find((r) => r.id === id), '을/를'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+        what: roomWord(roomsRef.current.find((r) => r.id === id), '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
       }), null, 'error');
     if (snapRef.current?.room.id !== id) setRoomWait({ roomId: id, waiting });
   }, [notify, closeRoomView]);
@@ -2262,7 +2262,7 @@ export default function App() {
               if (!['no_room', 'private_room'].includes(e.code) || currentRef.current !== roomId) return;
               closeRoomView(roomId);
               notify(tNow('nav.app.left', {
-        where: roomWord(snapRef.current?.room?.id === roomId ? snapRef.current.room : roomsRef.current.find((r) => r.id === roomId), '에서'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+        where: roomWord(snapRef.current?.room?.id === roomId ? snapRef.current.room : roomsRef.current.find((r) => r.id === roomId), '에서', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
       }));
             });
           }
@@ -2495,7 +2495,7 @@ export default function App() {
         const row = roomsRef.current.find((r) => r.id === id);
         const title = row?.title;
         notify(tNow('nav.app.wsFailed', {
-        where: title && id !== currentRef.current ? roomPlace(row, title, '의') : '', // hangul-ok: phase 4.4 (josa arg of the core helper)
+        where: title && id !== currentRef.current ? roomPlace(row, title, '의', tNow) : '', // hangul-ok: phase 4.4 (josa arg of the core helper)
         message,
       }), id !== currentRef.current || !aiShownRef.current ? id : null, 'error', 'ai');
       }),
@@ -2815,7 +2815,7 @@ export default function App() {
         const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, patch);
         applyPrefs(id, p);
         if (type === 'mute') notify(tNow(p.muted ? 'nav.app.muted' : 'nav.app.unmuted', {
-        where: thisRoom(row, '의'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+        where: thisRoom(row, '의', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
       }));
         return;
       }
@@ -2981,7 +2981,7 @@ export default function App() {
     pin: (m, on) => act(async () => {
       const { pins } = await api('POST', `/api/rooms/${roomId}/messages/${m.id}/pin`, { on });
       setSnap((s) => (s && s.room.id === roomId ? { ...s, pins } : s));
-      notify(on ? tNow('nav.app.pinned', { where: roomWord(snapRef.current?.room) }) : tNow('nav.app.unpinned'));
+      notify(on ? tNow('nav.app.pinned', { where: roomWord(snapRef.current?.room, '', tNow) }) : tNow('nav.app.unpinned'));
     }).catch(() => {}),
     // 놓친 내용 요약: 내 AI 에게 맡기고 "내 AI" 창을 엽니다. 결과는 그 창(이 Mac)에만 남습니다.
     // 요약은 참고 폴더 없이도 하므로(orchestrator 의 summary) AI 만 골라 두면 됩니다. 없으면 선택 창부터 열고 고른 뒤 요약합니다.
@@ -3875,7 +3875,7 @@ export default function App() {
             {chatStrips}
             <div className="skel-wait" role="status">
               <span>{roomWait.waiting ? tNow('nav.app.loadWhenConnected') : tNow('nav.app.loadRoomFailed', {
-            what: roomWord(skelRow, '을/를'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+            what: roomWord(skelRow, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
           })}</span>
               <button type="button" className="btn sm" onClick={retryRoom}>{tNow('common.retry')}</button>
             </div>
@@ -3884,7 +3884,7 @@ export default function App() {
       })()
       ))}
       {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)} inert={(agentNarrow && homeListOpen) || undefined}>
-        {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room)}</button>}
+        {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room, tNow)}</button>}
         <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null} connNote={connNote} connStrip={stripAt === 'desk' ? connStrip : ''} onReconnect={reconnect}
             listWidth={sideColW} listResize={sideHandle} onListOpen={setHomeListOpen} listToggleRef={homeListToggle} listOpenPref={!sideHidden} onListOpenPref={setListShown} active={!!homeShown} sel={soloKey} onSel={setSoloKey} activity={soloActivity} approvals={soloRequests} failed={soloFailed} approvalFocus={approvalFocus} roomActivity={activity} roomApprovals={windowRequests.filter((a) => typeof a.roomId === 'number')}
             defaultAi={prefs.defaultAi} defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} lastAiScope={`${config.serverUrl}:${user.id}`} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>

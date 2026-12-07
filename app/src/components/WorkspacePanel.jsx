@@ -83,7 +83,7 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
         {pending && <Chip tone="accent">{t('workspace.ans.pending')}</Chip>}
         {stale && <Chip tone="warn">{t('workspace.ans.stale')}</Chip>}
         {e.status === 'question_deleted' && <Chip>{t('workspace.ans.deleted')}</Chip>}
-        {e.status === 'shared' && <Chip tone="ok">{sharedChip(dm)}</Chip>}
+        {e.status === 'shared' && <Chip tone="ok">{sharedChip(dm, t)}</Chip>}
         {e.status === 'discarded' && <Chip>{t('workspace.ans.discarded')}</Chip>}
         {e.status === 'superseded' && <Chip>{t('workspace.ans.superseded')}</Chip>}
       </div>
@@ -106,14 +106,14 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
       ) : pending ? (
         <>
           {e.reason && <p className="approval-reason warn">{sentenceLines(e.reason)}</p>}
-          <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm) })} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
+          <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm, t) })} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
           <label className="share-sources">
             <span>{t('workspace.ans.sourcesLabel')}</span>
             <input className="input sm" value={sources} maxLength={2000} disabled={busy} onChange={(ev) => edit('sources', ev.target.value)} />
           </label>
           <div className="share-actions">
             <button className="btn text sm" disabled={busy} onClick={() => review('discard')}>{t('workspace.ans.discard')}</button>
-            <BusyButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.sharing')} disabled={!text.trim()} onClick={() => review('share')}>{shareLabel(dm)}</BusyButton>
+            <BusyButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.sharing')} disabled={!text.trim()} onClick={() => review('share')}>{shareLabel(dm, t)}</BusyButton>
           </div>
         </>
       ) : <Markdown conversation text={e.share} className="ai-text chat-prose" />}
@@ -580,7 +580,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         </div>
         {me && <AiSwitch snap={snap} local={local} busyReason={switchBlock} openNonce={setupOpen} closeNonce={setupClose} onSetupClose={onSetupClose} onMine={room.archived ? undefined : onMine} onLocal={onLocal} onToast={onToast} />}
         {onSwap && <IconButton label={t('workspace.panel.swap', {
-        what: roomWord(room, '과/와'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+        what: roomWord(room, '과/와', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
       })} onClick={onSwap}><Icon.Swap size={16} /></IconButton>}
         <IconButton label={t('workspace.panel.more')} data-ws-more aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
         {/* 칸마다 닫기 단추가 있어 이름에 칸을 넣습니다(화면 읽기 프로그램의 단추 목록에서 구분). */}
@@ -627,7 +627,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
             if (next) onLocal?.(next);
             // 옮긴 지난 대화와 구분 줄을 다시 읽어 보입니다(줄마다 알리지 않고 한 번에).
             window.room.aiLog(room.id).then((list) => setEntries(Array.isArray(list) ? list : [])).catch(() => {});
-            onToast(t('workspace.panel.continued', { name: r.name || t('workspace.panel.unnamedTask'), where: thisRoom(room, '에서') })); // hangul-ok: phase 4.4 (josa arg of the core helper)
+            onToast(t('workspace.panel.continued', { name: r.name || t('workspace.panel.unnamedTask'), where: thisRoom(room, '에서', t) })); // hangul-ok: phase 4.4 (josa arg of the core helper)
           }} />
       )}
       {askNew && (
@@ -639,7 +639,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       )}
       {askClear && (
         <Confirm title={t('workspace.panel.askClear', {
-          where: thisRoom(room, '의'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(room, '의', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })} onClose={() => setAskClear(false)}
           onConfirm={async () => {
             // 지우지 못하면 목록을 비우지 않고 알립니다. 남긴 항목(확인 대기)은 다시 읽어 보입니다.
@@ -651,7 +651,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       {memoryOpen && (
         <section className="ai-memory-sec" aria-label={botMemoryName(room)}>
           <header className="ai-memory-head"><b>{botMemoryName(room)}</b><span className="hint grow">{t('workspace.panel.memoryHere', {
-          where: thisRoom(room, '에서'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(room, '에서', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })}</span>
             <IconButton label={t('workspace.panel.closeNamed', { name: botMemoryName(room) })} onClick={() => setMemoryOpen(false)}><Icon.Close size={14} /></IconButton></header>
           <p className="hint ai-memory-help">{BOT_MEMORY_HELP}</p>
@@ -660,7 +660,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       )}
       {!hasAi ? (
         <EmptyState title={t('workspace.panel.botResting', {
-          where: thisRoom(room, '에서는'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(room, '에서는', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })} action={!room.archived && <button className="btn" onClick={() => onOpen('join')}>{t('workspace.panel.botOn')}</button>} />
       ) : (
         <>
@@ -748,8 +748,8 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, onClose, onDone, onT
       {ask && (
         <Confirm title={t('workspace.panel.askContinue', {
           name: name(ask),
-          where: thisRoom(dm, '에서'), // hangul-ok: phase 4.4 (josa arg of the core helper)
-          of: thisRoom(dm, '의'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(dm, '에서', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          of: thisRoom(dm, '의', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })} onClose={() => setAsk(null)}
           onConfirm={async () => { const r = ask; setAsk(null); await adopt(r); }} />
       )}

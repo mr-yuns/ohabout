@@ -90,7 +90,7 @@ function BotPlatformRow({ room, me, prefs, onToast }) {
   const options = [
     { value: 'follow', label: `${FOLLOW_DEFAULT}(${defLabel})`, disabled: !def || def === 'none' },
     ...chatAgents().filter((a) => check?.[a.id]?.connected || a.id === me.ai).map((a) => ({ value: a.id, label: a.label })),
-    { value: 'none', label: t('room.info.botRestHere', { where: thisRoom(room, '에서') }) }, // hangul-ok: phase 4.4 (josa arg of the core helper)
+    { value: 'none', label: t('room.info.botRestHere', { where: thisRoom(room, '에서', t) }) }, // hangul-ok: phase 4.4 (josa arg of the core helper)
   ];
   const change = async (next) => {
     if (next === value) return;
@@ -132,7 +132,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
   const hidden = hiddenIds(useDecisionView(snap.room.id));
-  const hiddenWhere = roomWord(snap.room, '에서'); // hangul-ok: phase 4.4 (josa arg of the core helper)
+  const hiddenWhere = roomWord(snap.room, '에서', t); // hangul-ok: phase 4.4 (josa arg of the core helper)
   const [exportMenu, setExportMenu] = useState(null);
   const [guideLong, setGuideLong] = useState(false); // 지침 전체를 펼쳤는지(길면 [더 보기])
   const scroll = useRef(null);
@@ -205,7 +205,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
     <aside className="side-panel info-panel">
       <header className="panel-head">
         <PaneBack title={room.title} onClick={onClose} />
-        <div className="panel-title"><h2>{infoTitle(room)}</h2></div>
+        <div className="panel-title"><h2>{infoTitle(room, t)}</h2></div>
         <IconButton className="pane-head-close" label={t('room.info.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>
       {/* 둘째 머리 줄(52px): 옆 대화 칸 머리 줄과 같은 높이라 아래 선이 이어집니다. 무엇의 정보인지(대화 이름·구성원 수)를 보여 줍니다. */}
@@ -393,7 +393,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
       if (reply.me === null) {
         setHistory(null);
         setDenied(true);
-        setProblem(failure(null, 'room.info.collectionDenied', { where: thisRoom(dm, '의') })); // hangul-ok: phase 4.4 (josa arg of the core helper)
+        setProblem(failure(null, 'room.info.collectionDenied', { where: thisRoom(dm, '의', t) })); // hangul-ok: phase 4.4 (josa arg of the core helper)
         return;
       }
       const page = activityShelfPage(reply, before);

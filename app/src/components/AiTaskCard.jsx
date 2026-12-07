@@ -92,7 +92,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
   const status = stale ? 'stopped' : e.status;
   const label = STATUS_KEYS.includes(status) ? t(`ai.task.status.${status}`) : '';
   const tone = STATUS_TONE[status];
-  const goRoom = t('ai.task.goRoom', { where: thisRoom(dm, '으로/로'), kind: roomKind(dm) }); // hangul-ok: josa arg of the core helper
+  const goRoom = t('ai.task.goRoom', { where: thisRoom(dm, '으로/로', t), kind: roomKind(dm) }); // hangul-ok: josa arg of the core helper
   const o = e.origin || {};
   const split = splitTaskBody(e);
   const act = e.dest !== 'decision' && split.activity?.kind && split.activity.key ? split.activity : null;

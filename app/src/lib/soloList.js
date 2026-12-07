@@ -231,8 +231,8 @@ export function groupTags(group) {
 /** 세션 줄의 도움말(마우스를 올렸을 때): 채널에 묶인 세션, 일하는 중. 다른 앱에서 열림은 꼬리표의 말풍선(elsewhereTip)이 알려 줍니다. */
 export function sessionNote(row) {
   // 작업 공간 세션(channel.workspace)은 여기서 이어 가요(서비스 봇 v2 PR 7). 옮기지 않은 옛 방 세션만 채널로 보내요.
-  if (row?.channel?.workspace) return t('solo.note.workspace', { ...whereOf(row.channel), room: thatRoom(row.channel.dm, '의') }); // hangul-ok: phase 4.4 (core josa argument)
-  if (row?.channel) return t('solo.note.channel', { ...whereOf(row.channel), room: thatRoom(row.channel.dm, '의') }); // hangul-ok: phase 4.4 (core josa argument)
+  if (row?.channel?.workspace) return t('solo.note.workspace', { ...whereOf(row.channel), room: thatRoom(row.channel.dm, '의', t) }); // hangul-ok: phase 4.4 (core josa argument)
+  if (row?.channel) return t('solo.note.channel', { ...whereOf(row.channel), room: thatRoom(row.channel.dm, '의', t) }); // hangul-ok: phase 4.4 (core josa argument)
   if (row?.busy) return t('solo.note.busy');
   if (row?.elsewhere) return t('solo.note.elsewhere');
   return '';

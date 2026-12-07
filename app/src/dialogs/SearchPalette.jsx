@@ -70,7 +70,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const [q, setQ] = useState('');
   // 채널에서 찾기(⌘F): 그 채널의 메시지만 찾습니다. 입력칸 앞의 채널 칩을 지우면(× 또는 빈 칸에서 Backspace) 전체 검색으로 넓힙니다.
   const [inRoom, setInRoom] = useState(!!roomScope);
-  const roomHint = inRoom ? thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의') : ''; // hangul-ok: phase 4.4 (josa arg of the core helper)
+  const roomHint = inRoom ? thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의', t) : ''; // hangul-ok: phase 4.4 (josa arg of the core helper)
   const input = useRef(null);
   const listId = useId(); // 스크린 리더: 입력칸(combobox)이 결과 목록(listbox)과 ↑↓로 고른 줄을 가리킴
   const widen = () => { setInRoom(false); input.current?.focus(); };

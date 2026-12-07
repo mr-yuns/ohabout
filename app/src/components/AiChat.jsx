@@ -140,7 +140,7 @@ const CONTEXT_FIELDS = tTable('ai.chat.contextField', ['artifacts', 'stage', 'me
 // dm: 방 종류(channel.dm): "채널 정보"/"다이렉트 메시지 정보"(core/roomTerms.mjs)
 function ChannelContext({ info, dm = null }) {
   const { t } = useT();
-  const word = roomWord(dm);
+  const word = roomWord(dm, '', t);
   const kind = roomKind(dm);
   const fields = (info.fields || []).map(key => (key === 'room' ? t('ai.chat.contextRoom', { word, kind }) : CONTEXT_FIELDS[key])).filter(Boolean);
   return <details className="ai-context-details">
@@ -228,7 +228,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   }
   function shared(opts) {
     setBox(null);
-    onToast(opts.questionTo ? t('ai.chat.questionSent') : t('ai.chat.shared', { label: shareLabel(channel?.dm) }));
+    onToast(opts.questionTo ? t('ai.chat.questionSent') : t('ai.chat.shared', { label: shareLabel(channel?.dm, t) }));
   }
   const ShareBox = channel?.ShareBox;
 
@@ -277,11 +277,11 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       {box && ShareBox ? <ShareBox initial={plainAnswer} mode={box} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className="ai-reply-actions">
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
-            title={shareLabel(false)}
-            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false)}</button>}
+            title={shareLabel(false, t)}
+            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false, t)}</button>}
           {/* 넘겨받은 요청의 답(3b)은 [방에 올리기](비밀값 검사·넘기기 카드의 답글)로만 나가요. 다른 공유·질문 길은 숨겨요. */}
           {e.handoff && channel?.HandoffPost && <channel.HandoffPost e={e} onToast={onToast} />}
-          {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm)}</button>}
+          {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm, t)}</button>}
           {activityDraft?.kind && !activityPost?.posted && channel?.onActivityDraft && <button type="button" className="link-btn" onClick={() => channel.onActivityDraft(activityDraft)}>
             <Icon.Edit size={14} />{activityDraft.kind === 'poll' ? t('ai.chat.openPollDraft') : t('ai.chat.openLadderDraft')}
           </button>}

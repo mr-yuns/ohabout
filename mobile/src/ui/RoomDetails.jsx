@@ -70,7 +70,7 @@ function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
 function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
-  const name = (id) => (id === 'none' ? t('room.info.botRestHere', { where: thisRoom(place, '에서') }) : aiLabelOf(id) || id); // hangul-ok: phase 4.4 (josa arg of the core helper)
+  const name = (id) => (id === 'none' ? t('room.info.botRestHere', { where: thisRoom(place, '에서', t) }) : aiLabelOf(id) || id); // hangul-ok: phase 4.4 (josa arg of the core helper)
   const now = value === 'follow' ? `${FOLLOW_DEFAULT}(${def && def !== 'none' ? name(def) : t('room.info.notSet')})` : name(value);
   return (
     <section className="room-details-bot" aria-busy={busy}>
@@ -109,13 +109,13 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           <Switch label={t('chat.room.favorite')} checked={prefs.favorite} disabled={busy} onChange={(value) => onChange('favorite', value)} />
           <Switch label={t('chat.roomMenu.mute')} hint={prefs.mute === 'off' ? t('mobile.details.muteKeywords') : t('mobile.details.muteMentions')} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
         </div>
-      ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place) })}</p> : null}
+      ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place, t) })}</p> : null}
       {bot ? <BotOthersChoice {...bot} place={place} /> : null}
       {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
       {chain || onMemory ? (
         <div className="room-details-prefs">
           {chain ? <Switch label={BOT_CHAIN} hint={BOT_CHAIN_HELP} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
-          {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place)} sub={t('mobile.details.memorySub', { where: thisRoom(place, '에서') })} // hangul-ok: phase 4.4 (josa arg of the core helper)
+          {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place)} sub={t('mobile.details.memorySub', { where: thisRoom(place, '에서', t) })} // hangul-ok: phase 4.4 (josa arg of the core helper)
              onClick={onMemory} /> : null}
         </div>
       ) : null}

@@ -58,7 +58,7 @@ const FILE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 // 허용할 내용은 메인 프로세스가 전문을 만들어 줍니다. 여기서는 줄이거나 고르지 않고 그대로 보여 줍니다.
 export function describeApproval(req) {
   if (isFlowCard(req)) return { title: foreignTitleOf(req.flow?.foreign), detail: req.flow?.title || req.detail || '', label: req.flow?.handoff ? HANDOFF_TEXT.gateLabel : FLOW_START_TEXT.foreignTask };
-  if (req.kind === 'mentionReply') return { title: tNow('chat.approval.shareReply', { where: roomWord(req.dm, '에'), kind: roomKind(req.dm) }), detail: req.detail, label: tNow('chat.approval.replyToShare') }; // hangul-ok: josa arg of the core helper
+  if (req.kind === 'mentionReply') return { title: tNow('chat.approval.shareReply', { where: roomWord(req.dm, '에', tNow), kind: roomKind(req.dm) }), detail: req.detail, label: tNow('chat.approval.replyToShare') }; // hangul-ok: josa arg of the core helper
   if (isBotCard(req)) { const card = botCardText(req); return { title: card.title, detail: req.detail || '', label: card.label }; }
   const isCommand = req.kind === 'command' || req.tool === 'Bash';
   const isFile = req.kind === 'file' || FILE_TOOLS.includes(req.tool);
@@ -91,7 +91,7 @@ export function ApprovalDetail({ text, diff }) {
 // 봇 승인 카드(남이 부른 봇의 파일 읽기·확인하지 않은 플랫폼의 실행 전 확인): 누가·어느 대화·어떤 파일(요청)·왜. 계속 허용은 없어요.
 function BotApproval({ req, more, onAnswer, onDismiss }) {
   const { t } = useT();
-  const botPlace = roomPlace(req.dm, approvalRoomName(req), '에서'); // hangul-ok: josa arg of the core helper
+  const botPlace = roomPlace(req.dm, approvalRoomName(req), '에서', t); // hangul-ok: josa arg of the core helper
   const card = botCardText(req);
   const close = onDismiss || (() => onAnswer('deny'));
   return (
@@ -129,7 +129,7 @@ function BotApproval({ req, more, onAnswer, onDismiss }) {
 // [취소](deny)·[실행](once, 위험)·[매번 묻기로 실행](ask, 기본). 폰 승인 시트와 같은 글·차례(core/flowStart.mjs). 계속 허용은 없어요.
 function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
   const { t } = useT();
-  const wsPlace = roomPlace(req.dm, approvalRoomName(req), '의'); // hangul-ok: josa arg of the core helper
+  const wsPlace = roomPlace(req.dm, approvalRoomName(req), '의', t); // hangul-ok: josa arg of the core helper
   const close = onDismiss || (() => onAnswer('deny'));
   const value = (a) => (a === 'run' ? 'once' : a);
   return (
@@ -184,8 +184,8 @@ export default function ApprovalDialog({ req, more, onAnswer, onDismiss }) {
 }
 function ToolApproval({ req, more, onAnswer, onDismiss }) {
   const { t } = useT();
-  const toolPlace = roomPlace(req.dm, approvalRoomName(req), req.kind === 'mentionReply' ? '의' : '에서'); // hangul-ok: josa arg of the core helper
-  const tipWhere = thisRoom(req.dm, '에서'); // hangul-ok: josa arg of the core helper
+  const toolPlace = roomPlace(req.dm, approvalRoomName(req), req.kind === 'mentionReply' ? '의' : '에서', t); // hangul-ok: josa arg of the core helper
+  const tipWhere = thisRoom(req.dm, '에서', t); // hangul-ok: josa arg of the core helper
   const { title, detail, label, prose } = describeApproval(req);
   // 내 요청인지, 남이 보낸 질문을 조사하다 나온 요청인지 알려 줍니다(질문 글에 든 지시 때문일 수 있으므로).
   const { asked, sub, warn, note } = approvalContext(req);

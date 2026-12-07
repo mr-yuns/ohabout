@@ -1,5 +1,28 @@
 // 채널·다이렉트 메시지 창과 정보 문구(영어).
+// channel / direct message / unknown, in that order
+const pick = (kind, channel, dm, unknown) => (kind === 'dm' ? dm : kind === 'channel' ? channel : unknown);
+
 export default {
+  // Text that depends on the kind of place (channel or direct message). p: { kind: 'dm' | 'channel' | null, pair (Korean particle, ignored here), title }.
+  term: {
+    roomKindName: (p) => pick(p.kind, 'channel', 'direct message', 'channel or direct message'),
+    roomWord: (p) => pick(p.kind, 'channel', 'direct message', 'channel or direct message'),
+    thisRoom: (p) => pick(p.kind, 'this channel', 'this direct message', 'this place'),
+    thatRoom: (p) => pick(p.kind, 'that channel', 'that direct message', 'that place'),
+    roomPlace: (p) => {
+      const title = String(p.title ?? '').trim();
+      if (!title) return pick(p.kind, 'the channel', 'the direct message', 'this place');
+      return pick(p.kind, `the "${title}" channel`, `your direct message with ${title}`, `"${title}"`);
+    },
+    shareLabel: (p) => pick(p.kind, 'Share to channel', 'Share to direct message', 'Share'),
+    sharedChip: (p) => pick(p.kind, 'Shared to channel', 'Shared to direct message', 'Shared'),
+    infoTitle: (p) => pick(p.kind, 'Channel info', 'Direct message info', 'Info'),
+    backTo: (p) => pick(p.kind, 'Back to channel', 'Back to direct message', 'Back'),
+    switchTo: (p) => pick(p.kind, 'Switch to this channel', 'Switch to this direct message', 'Switch to this place'),
+    openLabel: (p) => pick(p.kind, 'Open channel', 'Open direct message', 'Open'),
+    goneRoom: (p) => pick(p.kind, 'Inaccessible channel', 'Inaccessible direct message', 'Inaccessible place'),
+    unnamed: (p) => pick(p.kind, 'Unnamed channel', 'Direct message', 'Unnamed'),
+  },
   attachment: 'Attachment',
   unnamedChannel: 'Untitled channel',
   noMessages: 'No messages yet.',

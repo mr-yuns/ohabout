@@ -142,7 +142,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
             <WorkspaceNotes ws={ws} roomId={roomId} onChanged={() => readWs()} />
             <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
               approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} onToast={onToast}
-              idleText={WS_DESK_TEXT.idle(name)} offText={archived ? t('workspace.archivedOff', { room: roomWord(place) }) : WS_DESK_TEXT.off(place)}
+              idleText={WS_DESK_TEXT.idle(name)} offText={archived ? t('workspace.archivedOff', { room: roomWord(place, '', t) }) : WS_DESK_TEXT.off(place)}
               empty={<EmptyState title={WS_DESK_TEXT.emptyTitle}>{`${WS_DESK_TEXT.emptyText(place)} ${WS_DESK_TEXT.readRule(place)}`}</EmptyState>}
               top={other ? (
                 <div className="ai-need" role="status">

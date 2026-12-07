@@ -383,7 +383,7 @@ function AiDecisionDraft({ m, ctx, draft, kind, busy, setBusy, onSent }) {
 
 function DecisionCard({ m, ctx, flash }) {
   const { t } = useT();
-  const leftWhere = roomWord(ctx.dm, '을/를'); // hangul-ok: josa arg of the core helper
+  const leftWhere = roomWord(ctx.dm, '을/를', t); // hangul-ok: josa arg of the core helper
   const { user, members } = ctx;
   const kind = m.meta?.decisionKind || 'tech';
   const d = m.decision;
@@ -901,7 +901,7 @@ function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx
   if (!state) return null;
   const who = name || m.targetName || t('chat.msg.owner');
   const whoMid = name || m.targetName || t('chat.msg.ownerMid');
-  const leftWhere = roomWord(ctx.dm, '을/를'); // hangul-ok: josa arg of the core helper
+  const leftWhere = roomWord(ctx.dm, '을/를', t); // hangul-ok: josa arg of the core helper
   if (state === 'answered') return <div className="q-state answered"><Icon.Check size={14} /><span>{toMe ? t('chat.msg.qs.answeredMe') : t('chat.msg.qs.answered', { who })}</span></div>;
   if (state === 'decided') {
     const label = outcomeLabel(m.meta?.decisionKind || 'tech', outcome);

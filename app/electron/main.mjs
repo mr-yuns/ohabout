@@ -822,7 +822,7 @@ function reminderView() {
   return reminders.refs().map((r) => {
     if (!r.fired) return r;
     const m = localMessage(r);
-    return { ...r, roomTitle: m?.roomTitle || roomStates.get(r.roomId)?.title || unnamed(roomStates.get(r.roomId)), body: m?.body || '', authorName: m?.authorName || '', ...(m?.svcName ? { svcName: m.svcName } : {}) };
+    return { ...r, roomTitle: m?.roomTitle || roomStates.get(r.roomId)?.title || unnamed(roomStates.get(r.roomId), t), body: m?.body || '', authorName: m?.authorName || '', ...(m?.svcName ? { svcName: m.svcName } : {}) };
   });
 }
 // 다음 다시 알림 시각에 깨어납니다. 잠자기·시계 변경에 늦지 않게 한 번에 1시간까지만 기다리고 다시 잽니다.
@@ -1311,7 +1311,7 @@ function notifyAiDone(roomId, entry) {
   const soloName = isSolo(roomId) ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '';
   const n = isSolo(roomId)
     ? new Notification({ title: notifyWho(roomId, '', t('desktop.notify.aiDoneSolo'), ''), body: soloName ? t('desktop.notify.aiDoneSoloBodyNamed', { name: soloName }) : t('desktop.notify.aiDoneSoloBody') })
-    : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서'), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') });
+    : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서', t), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') });
   n.on('click', () => { showPrimaryWindow(); if (isSolo(roomId)) send('ui:openSolo', { key: roomId }); else send('ui:openRoom', { roomId, ai: true }); });
   n.show();
 }
@@ -2850,7 +2850,7 @@ handle('room:setFolder', async (rawRoom, folder, reviewOn) => {
     const answer = await confirmBox({
       ...folderConfirmText(folder, risk, roomStates.get(roomId)),
       // 이미 켜져 있거나 이번 저장에서 켜는 중이면 같은 설정을 또 묻지 않습니다.
-      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: t('desktop.dialog.confirm.reviewCheckbox', { where: thisRoom(roomStates.get(roomId), '에서는'), kind: roomKind(roomStates.get(roomId)) }) }),
+      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: t('desktop.dialog.confirm.reviewCheckbox', { where: thisRoom(roomStates.get(roomId), '에서는', t), kind: roomKind(roomStates.get(roomId)) }) }),
     });
     if (!answer.ok) {
       const e = new Error('폴더를 연결하지 않았어요.');
@@ -2901,7 +2901,7 @@ handle('room:setReview', async (rawRoom, on) => {
   const roomId = roomNo(rawRoom);
   // 끄는 쪽(답을 바로 올리게 됨)만 확인 창을 거칩니다.
   if (on !== true && store.room(roomId).reviewBeforeShare) {
-    const answer = await confirmBox({ message: t('desktop.dialog.confirm.reviewOff', { where: thisRoom(roomStates.get(roomId), '에서'), kind: roomKind(roomStates.get(roomId)) }) });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.reviewOff', { where: thisRoom(roomStates.get(roomId), '에서', t), kind: roomKind(roomStates.get(roomId)) }) });
     if (!answer.ok) return roomLocal(roomId);
   }
   store.setRoom(roomId, { reviewBeforeShare: on === true });
@@ -3715,7 +3715,7 @@ handle('file:upload', async (rawRoom, file) => {
 handle('file:pick', async (rawRoom, rawFree) => {
   const roomId = roomNo(rawRoom);
   const free = Number.isInteger(rawFree) ? Math.min(FILES_PER_PICK, Math.max(0, rawFree)) : FILES_PER_PICK;
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.roomFiles', { where: roomWord(roomStates.get(roomId), '에'), kind: roomKind(roomStates.get(roomId)) }) });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.roomFiles', { where: roomWord(roomStates.get(roomId), '에', t), kind: roomKind(roomStates.get(roomId)) }) });
   if (r.canceled) return [];
   const picked = r.filePaths.map((path) => {
     const name = fileLabel(basename(path));
@@ -4394,7 +4394,7 @@ handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
     const risk = folderRiskReal(c.cwd);
     if (risk.level === 'block') throw new Error(risk.reason);
     const shown = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
-    const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의'), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.confirm.adoptOut') }) });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.confirm.adoptOut') }) });
     if (!answer.ok) throw Object.assign(new Error('작업을 가져오지 않았어요.'), { code: 'cancelled' });
     c = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId)); // 묻는 사이 바뀌었을 수 있어 한 번 더 봄
   }

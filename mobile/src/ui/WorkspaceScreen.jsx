@@ -292,7 +292,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toa
   return (
     <AiChat
       room={room} scope={roomScope(roomId)} me={me} toast={toast} onBack={onBack}
-      title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindName(kind)}
+      title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindName(kind, t)}
       placeholder={t('ai.chat.idle')}
       entryExtra={handoffExtra}
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)

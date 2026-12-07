@@ -236,7 +236,7 @@ export function approvalWhere(a, rooms = []) {
     return who ? tNow('mobile.rooms.dmLabel', { title: who }) : tNow('mobile.aiState.placeDm');
   }
   if (place === 'channel') return name ? tNow('mobile.aiState.channelOf', { name }) : tNow('mobile.aiState.placeChannel');
-  if (place === 'room') return roomPlace(null, name);
+  if (place === 'room') return roomPlace(null, name, '', tNow);
   return name ? `‘${name}’` : tNow('solo.agentTask');
 }
 

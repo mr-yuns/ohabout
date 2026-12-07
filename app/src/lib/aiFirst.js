@@ -16,9 +16,9 @@ const localFor = (snap, local) => !!local && local.roomId === snap.room.id && (l
  * need 'ai': 문장 다듬기·요약처럼 폴더 없이 하는 동작(고른 AI 를 이 Mac 에서 실행할 수 있으면 됨).
  */
 export function aiNeedBlock(need, snap, local) {
-  if (!snap?.me) return t('ai.first.notMember', { where: thisRoom(snap?.room, '의'), kind: roomKind(snap?.room) }); // hangul-ok: josa arg of the core helper
+  if (!snap?.me) return t('ai.first.notMember', { where: thisRoom(snap?.room, '의', t), kind: roomKind(snap?.room) }); // hangul-ok: josa arg of the core helper
   if (snap.room?.archived) return t('ai.first.archived');
-  if (!snap.me.ai || snap.me.ai === 'none') return t('ai.first.botRests', { where: thisRoom(snap.room, '에서는'), kind: roomKind(snap.room) }); // hangul-ok: josa arg of the core helper
+  if (!snap.me.ai || snap.me.ai === 'none') return t('ai.first.botRests', { where: thisRoom(snap.room, '에서는', t), kind: roomKind(snap.room) }); // hangul-ok: josa arg of the core helper
   const here = local && local.roomId === snap.room.id ? local : null;
   // 'task'(작업 공간에서 일하는 동작)는 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값).
   const ws = need === 'task' && here && typeof here.wsReady === 'boolean';

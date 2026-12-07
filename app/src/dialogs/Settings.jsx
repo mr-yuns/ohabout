@@ -732,7 +732,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
                   {(people.length > 0 || rooms.length > 0) && (
                     <div className="set-usage">
                       <div><h6>{t('settings.bot.callers')}</h6><UsageBars items={people.map((p) => ({ key: p.userId, name: p.name || t('settings.bot.unknown'), n: range === 7 ? p.n7 : p.n30 }))} /></div>
-                      <div><h6>{t('settings.bot.channels')}</h6><UsageBars items={rooms.map((r) => ({ key: r.roomId, name: r.title == null ? t('settings.bot.leftRoom', { room: roomWord(r), dm: !!r.dm }) : r.dm ? t('settings.bot.dm') : r.title, n: range === 7 ? r.n7 : r.n30 }))} /></div>
+                      <div><h6>{t('settings.bot.channels')}</h6><UsageBars items={rooms.map((r) => ({ key: r.roomId, name: r.title == null ? t('settings.bot.leftRoom', { room: roomWord(r, '', t), dm: !!r.dm }) : r.dm ? t('settings.bot.dm') : r.title, n: range === 7 ? r.n7 : r.n30 }))} /></div>
                     </div>
                   )}
                 </>
@@ -752,7 +752,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
                     {memRooms.map((r) => (
                       <div key={r.roomId} className="set-row bot-memory-room">
                         <button type="button" className="set-row-btn" aria-expanded={memOpen === r.roomId} onClick={() => setMemOpen(memOpen === r.roomId ? 0 : r.roomId)}>
-                          <Icon.Chevron size={14} open={memOpen === r.roomId} /><span className="grow">{r.title || unnamed(r.dm)}</span><span className="hint">{whenText(r.updatedAt)}</span>
+                          <Icon.Chevron size={14} open={memOpen === r.roomId} /><span className="grow">{r.title || unnamed(r.dm, t)}</span><span className="hint">{whenText(r.updatedAt)}</span>
                         </button>
                         {memOpen === r.roomId && <BotMemoryEditor roomId={r.roomId} room={r.dm} onToast={onToast} />}
                       </div>

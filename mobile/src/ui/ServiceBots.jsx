@@ -880,7 +880,7 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
             <Busy className="btn small" onClick={() => remove(mine)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
           </li>
         ) : myBots.length ? (
-          <li><button type="button" className="svc-row svc-add" onClick={() => { haptic('tap'); setPick(true); }}><span className="svc-run-icon acc" aria-hidden="true"><Icon.Plus size={16} /></span><span className="svc-row-text"><b>{t('mobile.svc.putMine')}</b><small>{t('mobile.svc.putMineSub', { where: thisRoom(place, AT), dm: place === 'dm' })}</small></span></button></li>
+          <li><button type="button" className="svc-row svc-add" onClick={() => { haptic('tap'); setPick(true); }}><span className="svc-run-icon acc" aria-hidden="true"><Icon.Plus size={16} /></span><span className="svc-row-text"><b>{t('mobile.svc.putMine')}</b><small>{t('mobile.svc.putMineSub', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</small></span></button></li>
         ) : null}
         {others.map((b) => (
           <li key={b.id} className="svc-row">
@@ -890,9 +890,9 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           </li>
         ))}
       </ul>
-      {!ctx.bots.length && !myBots.length ? <p className="sheet-note">{t('mobile.svc.noBotsHere', { where: thisRoom(place, AT), dm: place === 'dm' })}</p> : null}
+      {!ctx.bots.length && !myBots.length ? <p className="sheet-note">{t('mobile.svc.noBotsHere', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</p> : null}
       <Sheet open={pick} onClose={() => setPick(false)} title={mine ? t('mobile.svc.replaceTitle') : t('mobile.svc.putTitle')}>
-        <p className="sheet-note">{t('mobile.svc.pickNote', { where: thisRoom(place, AT), dm: place === 'dm' })}</p>
+        <p className="sheet-note">{t('mobile.svc.pickNote', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</p>
         <ul className="svc-place-list">
           {myBots.map((b) => (
             <li key={b.id}>
@@ -905,7 +905,7 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
         </ul>
       </Sheet>
       <Sheet open={!!removing} onClose={() => setRemoving(null)} title={removing ? t('mobile.svc.askRemove', { name: removing.name, object: josa(removing.name, OBJ) }) : t('chat.poll.remove')}>
-        <p className="sheet-note">{t('mobile.svc.removeNote', { owner: removing?.ownerName || t('mobile.svc.ownerFallback'), where: thisRoom(place, AT), dm: place === 'dm' })}</p>
+        <p className="sheet-note">{t('mobile.svc.removeNote', { owner: removing?.ownerName || t('mobile.svc.ownerFallback'), where: thisRoom(place, AT, t), dm: place === 'dm' })}</p>
         <div className="ap-btns">
           <button type="button" className="btn" onClick={() => setRemoving(null)}>{t('common.cancel')}</button>
           <Busy className="btn danger" onClick={async () => { await remove(removing); setRemoving(null); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>

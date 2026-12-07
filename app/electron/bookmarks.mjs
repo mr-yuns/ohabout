@@ -1,6 +1,7 @@
 // 북마크에는 서버·계정별 메시지 번호만 저장합니다. 본문은 기존 암호화 보관소를 거쳐 읽습니다.
 import { roomNo, idNo } from './ipcGuard.mjs';
 import { goneRoom, unnamed } from '../core/roomTerms.mjs';
+import { t } from '../core/i18n/index.mjs';
 import { svcNameField } from '../core/botName.mjs';
 
 export class Bookmarks {
@@ -84,7 +85,7 @@ export class Bookmarks {
     const joined = new Map(rooms.filter(r => r.joined).map(r => [r.id, r]));
     const result = await Promise.all(refs.map(async ref => {
       const room = joined.get(ref.roomId);
-      if (!room) return { ...ref, roomTitle: goneRoom(rooms.find(r => r.id === ref.roomId) || this.roomOf(ref.roomId)), unavailable: true };
+      if (!room) return { ...ref, roomTitle: goneRoom(rooms.find(r => r.id === ref.roomId) || this.roomOf(ref.roomId), t), unavailable: true };
       try {
         const { message } = await this.request('GET', `/api/rooms/${ref.roomId}/messages/${ref.messageId}`);
         if (!message || message.deleted || message.locked) return { ...ref, roomTitle: room.title, unavailable: true };
@@ -100,7 +101,7 @@ export class Bookmarks {
 
   cached(ref) {
     const message = this.localMessage(ref);
-    return message ? { ...ref, ...message, offline: true } : { ...ref, roomTitle: unnamed(this.roomOf(ref.roomId)), offline: true, unavailable: true };
+    return message ? { ...ref, ...message, offline: true } : { ...ref, roomTitle: unnamed(this.roomOf(ref.roomId), t), offline: true, unavailable: true };
   }
 
   /** 1:1 대화 나가기: 이 방의 upTo 번호까지의 글에 단 북마크를 지우고 남은 목록을 돌려줍니다. 로그인 전이면 null. */
