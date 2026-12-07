@@ -1,7 +1,7 @@
 // 사다리 게임(#12): 모양 확인, 무작위 사다리, 길 따라가기, 잠그기·풀기(평문이 나가지 않음), 만들기 창 기본값, 화면 연결
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs'; // 번역 키를 한국어 원문으로 풀어 읽음
 import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';

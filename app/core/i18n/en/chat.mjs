@@ -39,7 +39,7 @@ export default {
     allRole: 'Everyone in this channel',
   },
   fmt: {
-    botRest: 'Bot resting',
+    botRest: 'Bot rests',
     aiOnline: 'Online',
     aiBusy: 'Researching',
     aiOffline: 'Offline',

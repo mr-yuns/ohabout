@@ -1,7 +1,7 @@
 // 투표(#11): 잠그기·풀기(질문·선택지는 잠긴 덩어리에만), 모양 확인, 결과 계산, 화면 연결
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs'; // 번역 키를 한국어 원문으로 풀어 읽음
 import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
