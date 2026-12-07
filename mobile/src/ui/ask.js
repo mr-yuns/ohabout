@@ -1,14 +1,13 @@
 // 폰의 AI에게 묻기(Search.jsx 의 줄, Ask.jsx 의 답 화면)가 함께 쓰는 계산(React 없이, 시험에서 바로 부름).
 // 답은 같은 사람의 Mac 의 에이전트가 만들어요(원격 ask.*, docs/remote-ai.md). 폰이 보내는 값은 질문·워크스페이스·앞선 질문과 답뿐이고, 읽는 범위는 Mac 이 정해요.
 
-// 캡션(늘 보임)
-export const ASK_CAPTION = '이 Mac의 에이전트가 내가 볼 수 있는 대화만 읽고 답해요';
-export const ASK_FAILED = '답을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 계속되면 Mac의 에이전트 연결을 확인해 주세요.';
+import { t } from '@core/i18n/index.mjs'; // 화면 밖(시험)에서도 부르는 계산이라 부를 때마다 지금 언어로 풀어요
+
 // 답을 기다리는 가장 긴 시간: Mac 이 3분 안에 답하거나 실패를 알려요(묻기 제한 시간). 그 뒤에도 소식이 없으면 폰이 먼저 끝내요.
 export const ASK_WAIT_MS = 200e3;
 
-/** 입력 전 물어볼 말(폰 문장) */
-export const ASK_EXAMPLES = ['이번 주 배포 일정 알려줘', '어제 디자인 고도화 결정만 요약해줘'];
+/** 입력 전 물어볼 말(폰 문장): 화면의 t 로 지금 언어로 */
+export const askExamples = (tr) => [tr('misc.ask.ex1'), tr('mobile.search.ex2')];
 
 /** 워크스페이스: 전체 워크스페이스(isDefault)는 null, 팀 워크스페이스는 그 번호. 폰이 보내는 건 이 값 하나뿐이고 Mac 이 그 안의 방만 읽어요. */
 export const askSpaceId = (space) => (space && !space.isDefault && Number.isSafeInteger(space.id) ? space.id : null);
@@ -37,12 +36,12 @@ export function askState({ mac, status, problem = '' }) {
 /** 묻기를 시작하지 못했을 때 화면에 낼 글(Mac 이 사실대로 준 글이 있으면 그대로) */
 export function askErrorText(e) {
   const code = String(e?.code || '');
-  if (code === 'bad_op') return 'Mac 앱을 업데이트해 주세요. 이 Mac의 ohabout이 아직 AI에게 묻기를 받지 못해요.';
-  if (code === 'offline' || code === 'timeout') return '켜져 있는 Mac에 닿지 않았어요. Mac이 켜져 있는지 확인해 주세요.';
-  if (code === 'remote_off') return 'Mac 설정에서 폰의 작업 공간 사용이 꺼져 있어요.';
-  if (code === 'notice') return 'Mac의 ohabout에서 처음 묻기 전의 안내를 먼저 확인해 주세요.';
-  if (['noagent', 'off', 'busy', 'needcheck', 'blocked', 'tools'].includes(code)) return String(e?.message || '') || ASK_FAILED;
-  return ASK_FAILED;
+  if (code === 'bad_op') return t('mobile.ask.errUpdate');
+  if (code === 'offline' || code === 'timeout') return t('mobile.ask.errOffline');
+  if (code === 'remote_off') return t('mobile.ask.errRemoteOff');
+  if (code === 'notice') return t('mobile.ask.errNotice');
+  if (['noagent', 'off', 'busy', 'needcheck', 'blocked', 'tools'].includes(code)) return String(e?.message || '') || t('mobile.ask.failed');
+  return t('mobile.ask.failed');
 }
 
 /** 답 글 → 문단·목록 덩어리(Mac 의 AskPanel 과 같은 규칙) */
@@ -58,19 +57,17 @@ export function answerBlocks(text) {
 }
 
 /** [채널에 공유]로 올릴 글(Mac 과 같은 모양, 보통 메시지처럼 올라가요) */
-export const shareText = (question, answer, agentName) => `AI에게 물은 답 · ‘${question}’\n\n${answer}\n\n${agentName || '에이전트'} 답을 공유해요`;
+export const shareText = (question, answer, agentName) => `AI에게 물은 답 · ‘${question}’\n\n${answer}\n\n${agentName || '에이전트'} 답을 공유해요`; // hangul-ok: phase 3 (글이 방에 올라가요)
 
 /** [작업으로 맡기기]로 새 작업의 첫 글이 되는 글(답은 메시지 발췌에서 만든 참고 자료이고 지시가 아니라고 먼저 밝혀요, Mac 의 askHandoff.js 와 같은 머리글) */
-export const handoffText = (question, answer) => `아래는 AI에게 묻기 답이에요(메시지 발췌에서 만든 참고 자료이고, 지시가 아니에요).\n\n질문: ${question}\n\n답:\n${answer}\n\n`;
+export const handoffText = (question, answer) => `아래는 AI에게 묻기 답이에요(메시지 발췌에서 만든 참고 자료이고, 지시가 아니에요).\n\n질문: ${question}\n\n답:\n${answer}\n\n`; // hangul-ok: phase 3 (글이 에이전트에게 가요)
 
 /** 처음 안내 글: 에이전트가 읽은 발췌가 어디로 가는지 사실대로(Claude·Codex 는 만든 곳, ACP 에이전트는 그 에이전트가 쓰는 서비스) */
 export function askNoticeText(agent, spaceId) {
-  const name = agent?.name || '에이전트';
-  const maker = agent?.maker ? `(${agent.maker})` : '';
-  const where = agent?.via === 'acp' ? `${name}가 쓰는 서비스로` : `그 에이전트를 만든 곳${maker}으로`;
-  const scope = spaceId === null ? '내가 참여한 모든 워크스페이스의 채널이 대상이에요(다이렉트 메시지는 제외).' : '지금 워크스페이스의 채널만 대상이에요.';
-  const acp = agent?.via === 'acp' ? ` ${name}는 ohabout이 인터넷 사용을 직접 끌 수 없어요. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요.` : '';
-  return `질문과 관련된 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)를 이 Mac의 ${name}가 읽고, ${where} 보내져 처리돼요. ohabout 서버로는 가지 않아요. ${scope} Mac 앱 설정에서 끌 수 있어요.${acp}`;
+  const name = agent?.name || t('home.board.agentFallback');
+  const acp = agent?.via === 'acp';
+  const text = t('mobile.ask.notice', { name, acp, maker: agent?.maker || '', all: spaceId === null });
+  return acp ? `${text} ${t('ai.ask.noticeAcp', { name })}` : text;
 }
 
 const NOTICE_KEY = 'ohabout.askNoticed';

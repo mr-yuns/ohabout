@@ -8,8 +8,9 @@ import { useMacs } from './AiParts.jsx';
 import { newTaskAsk } from './HomeAi.jsx';
 import { matchesQuery } from '../../../app/electron/choseong.mjs';
 import { shortWhen } from '@app/lib/format.js';
+import { useT } from '@app/lib/i18n.jsx';
 import { roomsInSpace } from './workspace.js';
-import { ASK_EXAMPLES, askSpaceId, askState } from './ask.js';
+import { askExamples, askSpaceId, askState } from './ask.js';
 import './search.css';
 
 const NONE = { on() {}, off() {}, mac: null, macs: [], macGen: 0, picked: null, ask: null }; // 시험처럼 Mac 연결이 없는 곳
@@ -61,19 +62,20 @@ function useMessageHits(c, query) {
     setHits([]);
     if (!query || !online || state === 'update' || typeof remote.ask?.find !== 'function') return undefined;
     let live = true;
-    const t = setTimeout(() => { remote.ask.find(query, spaceId).then((list) => { if (live) setHits(knownHits(list, rooms)); }, () => {}); }, FIND_MS);
-    return () => { live = false; clearTimeout(t); };
+    const timer = setTimeout(() => { remote.ask.find(query, spaceId).then((list) => { if (live) setHits(knownHits(list, rooms)); }, () => {}); }, FIND_MS);
+    return () => { live = false; clearTimeout(timer); };
   }, [query, online, state, remote, spaceId, rooms]);
   return { hits, state, status, spaceId };
 }
 
 function MessageHits({ hits, query, c }) {
+  const { t } = useT();
   if (!query || !hits.length) return null;
   const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
   const shown = hits.slice(0, SHOWN_HITS);
   return (
     <section className="ms-group">
-      <h2>메시지 {hits.length > SHOWN_HITS ? `${SHOWN_HITS}개 이상` : `${shown.length}개`}</h2>
+      <h2>{hits.length > SHOWN_HITS ? t('mobile.search.hitsMore', { n: SHOWN_HITS }) : t('mobile.search.hits', { n: shown.length })}</h2>
       <ul className="rows">{shown.map((h) => (
         <li key={`${h.roomId}:${h.id}`}>
           <button type="button" className="room-row ms-hit" onClick={() => openHit(h)}>
@@ -95,9 +97,10 @@ function MessageHits({ hits, query, c }) {
  * 결과는 그 탭 종류의 이름("채널") 묶음과 "메시지 n개" 묶음(Mac 에 물어 찾기, 켜진 Mac 이 없으면 이름만).
  */
 export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
+  const { t } = useT();
   const [q, setQ] = useState('');
   const input = useRef(null);
-  useEffect(() => { const t = setTimeout(() => input.current?.focus(), 320); return () => clearTimeout(t); }, []);
+  useEffect(() => { const timer = setTimeout(() => input.current?.focus(), 320); return () => clearTimeout(timer); }, []);
   const query = q.trim();
   const rows = useMemo(() => (query ? byRecent(joined.filter((r) => matchesQuery(r.title, query))) : []), [joined, query]);
   const { hits } = useMessageHits(c, query);
@@ -107,9 +110,9 @@ export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
         <label className={`ms-field${query ? ' has' : ''}`}>
           <Icon.Search size={16} />
           <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label={placeholder} autoCapitalize="none" autoCorrect="off" />
-          {q ? <button type="button" className="search-clear" onClick={() => { setQ(''); input.current?.focus(); }} aria-label="지우기"><Icon.Close size={14} /></button> : null}
+          {q ? <button type="button" className="search-clear" onClick={() => { setQ(''); input.current?.focus(); }} aria-label={t('mobile.search.clear')}><Icon.Close size={14} /></button> : null}
         </label>
-        <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>취소</button>
+        <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>
       </header>
       <div className="scroll list-scroll">
         {query && rows.length ? (
@@ -126,60 +129,62 @@ export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
 }
 
 export default function Search({ c, onClose, onTab }) {
+  const { t } = useT();
   const [q, setQ] = useState('');
   const input = useRef(null);
-  useEffect(() => { const t = setTimeout(() => input.current?.focus(), 320); return () => clearTimeout(t); }, []);
+  useEffect(() => { const timer = setTimeout(() => input.current?.focus(), 320); return () => clearTimeout(timer); }, []);
   const query = q.trim();
   const { hits, state, status, spaceId } = useMessageHits(c, query);
   const joined = useMemo(() => roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived), [c.rooms, c.space]);
   const rows = useMemo(() => (query ? joined.filter((r) => matchesQuery(r.title, query)) : []), [joined, query]);
   const ask = (text) => { haptic('tap'); c.go('ask', { question: text, spaceId, status }); };
-  const asks = state === 'on' ? (query ? [query] : ASK_EXAMPLES) : [];
-  const note = state === 'macoff' ? 'Mac이 켜져 있을 때 AI에게 물어볼 수 있어요'
-    : state === 'noagent' ? '에이전트를 연결하면 AI에게 물어볼 수 있어요'
-      : state === 'check' ? 'Mac에서 안전 실행 확인을 마치면 AI에게 물어볼 수 있어요'
-        : state === 'blocked' ? (status?.reason || 'Mac의 기본 에이전트로는 AI에게 물어볼 수 없어요')
-          : state === 'update' ? 'Mac 앱을 업데이트하면 AI에게 물어볼 수 있어요' : '';
+  const asks = state === 'on' ? (query ? [query] : askExamples(t)) : [];
+  const agentName = status?.agent?.name || t('home.board.agentFallback');
+  const note = state === 'macoff' ? t('mobile.search.noteMacoff')
+    : state === 'noagent' ? t('nav.search.noAgent')
+      : state === 'check' ? t('mobile.search.noteCheck')
+        : state === 'blocked' ? (status?.reason || t('mobile.search.noteBlocked'))
+          : state === 'update' ? t('mobile.search.noteUpdate') : '';
   const acts = [
-    { id: 'newRoom', label: '새 채널 만들기', Ic: Icon.Plus, run: () => c.go('groupPick') },
-    { id: 'newTask', label: '작업 맡기기', Ic: Icon.Bot, run: () => { newTaskAsk.pending = true; newTaskAsk.at = Date.now(); onTab('ai'); } },
+    { id: 'newRoom', label: t('nav.search.act.newRoom'), Ic: Icon.Plus, run: () => c.go('groupPick') },
+    { id: 'newTask', label: t('nav.search.act.newTask'), Ic: Icon.Bot, run: () => { newTaskAsk.pending = true; newTaskAsk.at = Date.now(); onTab('ai'); } },
   ];
   return (
     <div className="search-screen" role="search">
       <header className="ms-bar">
         <label className={`ms-field${query ? ' has' : ''}`}>
           <Icon.Search size={16} />
-          <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && query && state === 'on') ask(query); }} placeholder="무엇이든 묻거나 찾기" aria-label="무엇이든 묻거나 찾기" autoCapitalize="none" autoCorrect="off" />
-          {q ? <button type="button" className="search-clear" onClick={() => { setQ(''); input.current?.focus(); }} aria-label="지우기"><Icon.Close size={14} /></button> : null}
+          <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && query && state === 'on') ask(query); }} placeholder={t('nav.topBar.placeholder')} aria-label={t('nav.topBar.placeholder')} autoCapitalize="none" autoCorrect="off" />
+          {q ? <button type="button" className="search-clear" onClick={() => { setQ(''); input.current?.focus(); }} aria-label={t('mobile.search.clear')}><Icon.Close size={14} /></button> : null}
         </label>
-        <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>취소</button>
+        <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>
       </header>
       <div className="scroll list-scroll">
         {note ? (
           <section className="ms-group">
             <p className="ms-note"><Icon.Info size={15} /><span>{note}</span></p>
-            {state === 'noagent' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast('Mac 앱의 설정 › 에이전트 연결에서 연결해 주세요', 'info')}>에이전트 연결</button></div> : null}
-            {state === 'check' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(`Mac 앱의 설정 › 봇 › 안전 실행 상태에서 ${status?.agent?.name || '에이전트'}를 확인해 주세요`, 'info')}>확인 방법</button></div> : null}
-            {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast('Mac 앱의 설정에서 기본 에이전트를 바꿔 주세요', 'info')}>기본 에이전트 바꾸기</button></div> : null}
+            {state === 'noagent' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastConnect'), 'info')}>{t('nav.search.connectAgent')}</button></div> : null}
+            {state === 'check' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastCheck', { name: agentName }), 'info')}>{t('mobile.search.checkHow')}</button></div> : null}
+            {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastChange'), 'info')}>{t('nav.search.changeAgent')}</button></div> : null}
           </section>
         ) : null}
         {asks.length ? (
           <section className="ms-group">
-            <h2>{query ? '' : '이렇게 물어볼 수 있어요'}</h2>
-            <ul className="ms-actions">{asks.map((text) => <li key={text}><button type="button" className="ms-act" onClick={() => ask(text)}><span className="ms-tile ask" aria-hidden="true"><Icon.Sparkle size={17} /></span><span className="ms-act-text">{query ? `AI에게 묻기 · ‘${text}’` : text}</span><Icon.Right size={16} /></button></li>)}</ul>
-            <p className="ms-cap">{status?.agent?.name || '에이전트'}가 이 Mac에서 답해요</p>
+            <h2>{query ? '' : t('mobile.search.examplesTitle')}</h2>
+            <ul className="ms-actions">{asks.map((text) => <li key={text}><button type="button" className="ms-act" onClick={() => ask(text)}><span className="ms-tile ask" aria-hidden="true"><Icon.Sparkle size={17} /></span><span className="ms-act-text">{query ? t('nav.search.askQuery', { text }) : text}</span><Icon.Right size={16} /></button></li>)}</ul>
+            <p className="ms-cap">{t('nav.search.answersHere', { name: agentName })}</p>
           </section>
         ) : null}
         {query && rows.length ? (
           <section className="ms-group">
-            <h2>채널·다이렉트 메시지</h2>
+            <h2>{t('misc.work.kindChat')}</h2>
             <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={r} plain onOpen={(id) => c.openRoom(id)} />)}</ul>
           </section>
         ) : null}
         <MessageHits hits={hits} query={query} c={c} />
         {query ? (
           <section className="ms-group">
-            <h2>할 수 있는 일</h2>
+            <h2>{t('nav.search.actions')}</h2>
             <ul className="ms-actions">{acts.map((a) => <li key={a.id}><button type="button" className="ms-act" onClick={() => { haptic('tap'); a.run(); }}><a.Ic size={17} /><span className="ms-act-text">{a.label}</span></button></li>)}</ul>
           </section>
         ) : null}
