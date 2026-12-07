@@ -76,15 +76,20 @@ const heldWhy = (p) => {
   if (!Object.hasOwn(HELD, id)) return p.reason || '';
   return typeof HELD[id] === 'function' ? HELD[id](p) : HELD[id];
 };
-// Google 원본 답 오류 코드(serviceBots/google/service.mjs). 모르는 코드는 비워 두고 'Google 오류'로.
+// Google 원본 답 실패의 까닭(serviceBots/google/service.mjs): '@코드' 또는 '@코드:상태'(Google API 의 HTTP 상태). 글은 google/service.mjs·store.mjs 의 오류 글과 같고, 모르는 코드는 'Google 오류'로.
 const GOOGLE = {
-  google: () => 'Google 에 닿지 못했어요.',
+  google: (p, status) => (status ? `Google 이 ${status}로 답했어요.` : 'Google 에 닿지 못했어요.'),
+  network: () => 'Google 에 닿지 못했어요.',
   no_target: (p) => (p.src === 'mail' ? '답할 메일을 찾지 못했어요.' : '메모를 달 일정을 찾지 못했어요.'),
-  scope: (p) => (p.src === 'mail' ? 'Google 로그인에 메일 보내기 동의가 없어요.' : 'Google 로그인에 일정 고치기 동의가 없어요.'),
+  scope: (p, status) => (status ? `Google 이 ${status}로 답했어요.` : p.src === 'mail' ? 'Google 로그인에 메일 보내기 동의가 없어요.' : 'Google 로그인에 일정 고치기 동의가 없어요.'),
   not_connected: () => 'Google 에 로그인하지 않았어요.',
-  keychain: () => '이 Mac 키체인을 쓸 수 없어 Google 을 이을 수 없어요.',
+  keychain: () => '이 Mac 키체인을 쓸 수 없어 Google 연결을 열 수 없어요.',
 };
-const googleWhy = (p) => (typeof p.error === 'string' && p.error.startsWith('@') && Object.hasOwn(GOOGLE, p.error.slice(1)) ? GOOGLE[p.error.slice(1)](p) : '');
+const googleWhy = (p) => {
+  if (typeof p.error !== 'string' || !p.error.startsWith('@')) return '';
+  const [id, status = ''] = p.error.slice(1).split(':');
+  return Object.hasOwn(GOOGLE, id) ? GOOGLE[id](p, /^\d{3}$/.test(status) ? status : '') : '';
+};
 const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : '원본');
 const REPLY = {
   sent: (p) => `${at(p)}에 답했어요.`,

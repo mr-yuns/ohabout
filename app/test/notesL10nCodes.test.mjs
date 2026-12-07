@@ -2,6 +2,7 @@
 // ko 글은 예전 글과 한 글자도 같고, en 글에는 한국어 문장이 섞이지 않아요(봇이 쓴 답 같은 날것은 그대로).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import './support/flowHarness.mjs'; // electron 대역(조정부를 가져오기 전에)
 import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
@@ -10,7 +11,7 @@ import { createI18n, getLocale, koT, setLocale } from '../core/i18n/index.mjs';
 import { L10N_PARAMS_MAX, cleanL10n } from '../core/l10n.mjs';
 import { cardNote, summaryL10n, noteText } from '../electron/serviceBots/post.mjs';
 import { cardOf } from '../src/lib/serviceBots.js';
-import { runSummaryView } from '../core/serviceBotText.mjs';
+import { runLogSteps, runSummaryView } from '../core/serviceBotText.mjs';
 import { claudeStatus, codexStatus } from '../electron/ai/statusLine.mjs';
 import { clipShell } from '../electron/ai/shell.mjs';
 import { aiLimitOf } from '../electron/soloRunner.mjs';
@@ -155,4 +156,25 @@ test('번역 칸 크기: 본문 상한(UTF-8)까지 싣고, 넘으면 번역 칸
   assert.ok(big.out.body.length <= 100000);
   assert.equal(big.opened.l10n, undefined);
   assert.equal(big.opened.body, big.body);
+});
+
+test('실행 기록의 걸음: 남긴 "@…" 코드는 보는 사람 언어의 글로, 에이전트가 알린 글은 그대로(Mac 홈 탭·폰)', () => {
+  const steps = ['@work', '@more:1:3', 'Bash 실행'];
+  assert.deepEqual(runLogSteps(steps, tKo), ['일하는 중', '앞 메시지를 더 읽는 중 (1/3)', 'Bash 실행']);
+  assert.deepEqual(runLogSteps(steps, tEn), ['Working', 'Reading earlier messages (1/3)', 'Bash 실행']);
+  assert.deepEqual(runLogSteps(['저장소 읽기'], tEn), ['저장소 읽기']); // 옛 기록(한국어 글)은 그대로
+  assert.deepEqual(runLogSteps(undefined, tEn), []);
+  // 기록을 그리는 두 화면이 모두 이 함수를 거쳐요(폰은 새 Mac 의 stepCodes 를 먼저)
+  assert.match(readFileSync(new URL('../src/components/ServiceBotHome.jsx', import.meta.url), 'utf8'), /runLogSteps\(runLog\.steps, t\)/);
+  assert.match(readFileSync(new URL('../../mobile/src/ui/ServiceBots.jsx', import.meta.url), 'utf8'), /runLogSteps\(full\.log\.stepCodes \|\| full\.log\.steps, t\)/);
+});
+
+test('Google 원본 답 실패: 코드와 HTTP 상태로 싣고, ko 글은 google/service.mjs 의 오류 글과 같아요', () => {
+  const card = (rError) => cardNote({ state: 'done', result: '', reply: { reply: 'googleError', rSrc: 'event', rError } });
+  assert.equal(card('@google:403').text, '끝났어요.\n\n(그 일정에 답하지 못했어요(Google 이 403로 답했어요.).)');
+  assert.equal(card('@google').text, '끝났어요.\n\n(그 일정에 답하지 못했어요(Google 에 닿지 못했어요.).)');
+  assert.equal(card('@keychain').text, '끝났어요.\n\n(그 일정에 답하지 못했어요(이 Mac 키체인을 쓸 수 없어 Google 연결을 열 수 없어요.).)');
+  assert.equal(view('en', card('@google:403')), "Done.\n\n(Couldn't reply on that event (Google answered with 403).)");
+  assert.equal(view('en', card('@scope')), "Done.\n\n(Couldn't reply on that event (the Google sign-in has no consent to edit events).)");
+  setLocale('ko');
 });

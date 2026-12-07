@@ -13,6 +13,7 @@ import { aiLabelOf, clock, dateText, initial } from '@app/lib/format.js';
 import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, failText, autoScheduleText, upkeepLine } from '@app/lib/svcText.js';
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
+import { runLogSteps } from '@core/serviceBotText.mjs';
 import { Busy, Empty, Header, Icon, RoomContext, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { roomsInSpace } from './workspace.js';
@@ -741,7 +742,7 @@ export function RunSheet({ run, bot, triggers = [], roomTitle = () => '', onClos
           {full?.log ? (
             <div className="svc-run-log">
               <p className="ap-label">{t('mobile.svc.runSteps')}</p>
-              {full.log.steps?.length ? <ol className="svc-log-steps">{full.log.steps.map((st, i) => <li key={i}>{t('notes.svc.step', { step: st })}</li>)}</ol> : <p className="sheet-note">{t('mobile.svc.runNoSteps')}</p>}
+              {full.log.steps?.length ? <ol className="svc-log-steps">{runLogSteps(full.log.stepCodes || full.log.steps, t).map((st, i) => <li key={i}>{st}</li>)}</ol> : <p className="sheet-note">{t('mobile.svc.runNoSteps')}</p>}
               {full.log.stepsCut ? <p className="sheet-note">{t('mobile.svc.runStepsCut', { n: full.log.stepsCut })}</p> : null}
               {full.log.error ? <p className="ap-reason warn">{full.log.error}</p> : null}
               {full.log.text ? <><p className="ap-label">{t('mobile.svc.runFullText')}</p><div className="ap-plan selectable"><Markdown text={full.log.text} names={[]} /></div></> : null}

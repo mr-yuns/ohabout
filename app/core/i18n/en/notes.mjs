@@ -78,14 +78,20 @@ const heldWhy = (p) => {
   if (!Object.hasOwn(HELD, id)) return p.reason || '';
   return typeof HELD[id] === 'function' ? HELD[id](p) : HELD[id];
 };
+// Why a Google reply failed: '@code' or '@code:status' (the Google API's HTTP status).
 const GOOGLE = {
-  google: () => 'couldn\'t reach Google.',
-  no_target: (p) => (p.src === 'mail' ? 'couldn\'t find the email to reply to.' : 'couldn\'t find the event for the note.'),
-  scope: (p) => (p.src === 'mail' ? 'the Google sign-in has no consent to send email.' : 'the Google sign-in has no consent to edit events.'),
-  not_connected: () => 'not signed in to Google.',
-  keychain: () => 'can\'t use this Mac\'s keychain, so Google can\'t be connected.',
+  google: (p, status) => (status ? `Google answered with ${status}` : 'couldn\'t reach Google'),
+  network: () => 'couldn\'t reach Google',
+  no_target: (p) => (p.src === 'mail' ? 'couldn\'t find the email to reply to' : 'couldn\'t find the event for the note'),
+  scope: (p, status) => (status ? `Google answered with ${status}` : p.src === 'mail' ? 'the Google sign-in has no consent to send email' : 'the Google sign-in has no consent to edit events'),
+  not_connected: () => 'not signed in to Google',
+  keychain: () => 'can\'t use this Mac\'s keychain, so Google can\'t be connected',
 };
-const googleWhy = (p) => (typeof p.error === 'string' && p.error.startsWith('@') && Object.hasOwn(GOOGLE, p.error.slice(1)) ? GOOGLE[p.error.slice(1)](p) : '');
+const googleWhy = (p) => {
+  if (typeof p.error !== 'string' || !p.error.startsWith('@')) return '';
+  const [id, status = ''] = p.error.slice(1).split(':');
+  return Object.hasOwn(GOOGLE, id) ? GOOGLE[id](p, /^\d{3}$/.test(status) ? status : '') : '';
+};
 const REPLY = {
   sent: (p) => `Replied on ${at(p)}.`,
   held: (p) => `Didn't reply on ${at(p)} (${heldWhy(p)}).`,
@@ -107,7 +113,7 @@ const REPLY = {
 };
 const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, sendOff: p.rSendOff }) : '');
 const WT = {
-  blocked: (p) => `${p.nProblem}. Didn't commit or push.`,
+  blocked: () => 'Found a problem in the changes, so didn\'t commit or push.', // nProblem is a Korean label from the worktree check: ko only
   noRemote: (p) => `There's no remote (origin), so it was committed only to branch ${p.nBranch}.`,
   pushHeld: (p) => `The owner didn't allow push or PR, so it was committed only to branch ${p.nBranch}.`,
   pushFailed: (p) => `Couldn't push branch ${p.nBranch} (check the owner's git sign-in).`,

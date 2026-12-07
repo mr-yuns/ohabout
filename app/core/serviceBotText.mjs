@@ -51,6 +51,9 @@ export function svcRunFromUrl(raw) {
   return m ? Number(m[1]) : 0;
 }
 
+/** 실행 기록(run log)의 걸음: 실행기는 '@이름' 코드(또는 에이전트가 알린 글)를 남기고, 화면이 보는 사람 언어(t)로 그려요(Mac 홈 탭·폰). */
+export const runLogSteps = (steps, t) => (Array.isArray(steps) ? steps : []).map((step) => t('notes.svc.step', { step }));
+
 /**
  * 잠근 실행 요약(run.summary)의 결과 글·덧붙임 글을 보는 사람 언어(t)로 다시 그려요. 실행기(serviceBots/runner.mjs)는 한국어 글(text·note)과 함께
  * 번역 재료 l10n(결과 코드 result·rN·덧붙임 tail·작업 폴더 메모와 원본 답의 코드·날것의 값, post.mjs summaryL10n)을 잠가요. 재료가 없는 옛 요약은 그대로.
