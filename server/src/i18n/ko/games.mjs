@@ -408,7 +408,7 @@ export default {
       open: (p) => `${p.target === 'lose' ? '진 한 사람' : '이긴 한 사람'}이 정해져요 · 모이면 시작해요`,
       reveal: '{n}라운드 공개',
       noThrow: '안 냄',
-      finding: (p) => `${p.target === 'lose' ? '진 한 사람' : '이긴 한 사람'} 찾기 · 모두 내면 한꺼번에 공개해요`,
+      finding: (p) => `${{ lose: '진 한 사람', win: '이긴 한 사람' }[p.target] ?? p.target} 찾기 · 모두 내면 한꺼번에 공개해요`,
       chips: '낸 사람',
       threw: '냈어요',
       choosing: '고르는 중',
