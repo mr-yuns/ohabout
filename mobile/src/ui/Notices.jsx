@@ -8,6 +8,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서도 부르는 글 계산이라 부를 때마다 지금 언어로 풀어요
 import { senderSubject } from '@core/botName.mjs';
 import { flowStartText } from '@core/flowStart.mjs';
+import { messageText } from '@core/l10n.mjs';
 
 const who = (m) => ({ subject: senderSubject(m.from, m.fromBot, m.fromSvc), name: m.from, bot: !!m.fromBot, svc: !!m.fromSvc });
 const NOTIFY = {
@@ -186,7 +187,7 @@ export function BookmarkList({ c }) {
           <article key={`${item.roomId}:${item.messageId}`} className="turn-card bookmark-card">
             <button type="button" className="turn-open" disabled={item.unavailable} onClick={() => { haptic('tap'); c.openRoom(item.roomId, { focusId: item.messageId, ...(item.threadId ? { threadId: item.threadId } : {}) }); }}>
               <small className="bookmark-head"><b>{item.roomTitle ? (item.dm ? item.roomTitle : `# ${item.roomTitle}`) : t('room.unnamedChannel')}</b>{item.unavailable ? '' : [item.svcName || item.authorName, item.createdAt ? clock(item.createdAt) : ''].filter(Boolean).map((part) => ` · ${part}`).join('')}</small>
-              <strong>{item.unavailable ? t('chat.bookmarks.gone') : item.body || t('chat.turn.noContent')}</strong>
+              <strong>{item.unavailable ? t('chat.bookmarks.gone') : messageText(item, t) || t('chat.turn.noContent')}</strong>
             </button>
             <button type="button" className="icon-btn bookmark-off" aria-label={t('chat.bookmarks.remove')} onClick={() => { haptic('tap'); remove(item); }}><Icon.Bookmark size={18} filled /></button>
           </article>

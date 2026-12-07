@@ -4,6 +4,7 @@
 import { t as tNow } from '@core/i18n/index.mjs';
 import { sourceEditedAfter } from '@app/lib/msgEdit.js';
 import { activityPlainText } from '@core/activityRequest.mjs';
+import { messageText } from '@core/l10n.mjs';
 import { authorLabelOf, botMentionNames, legacyBotAuthor } from '@core/botName.mjs';
 
 /**
@@ -33,15 +34,16 @@ export { legacyBotAuthor };
  * @param {string} [locked] 원문이 잠겨 있으면 그 자리에 보일 말
  * @param {object} [reply] 이 답장 글. 답장을 쓴 뒤에 원문이 고쳐졌으면 edited 를 붙입니다(이름 옆 "원문이 수정됨", Mac 과 같게).
  * @param {object} [person] 원문 글쓴이의 구성원 줄(봇 글이면 별칭을 보려고)
+ * @param {Function} [t] 보는 사람의 번역기(화면의 useT). 원문 한 줄을 그 언어로 그려요(번역 칸·게임 줄). 없으면 지금 언어
  * @returns {{ who: string, text: string, open: boolean, edited?: true }}
  */
-export function replyHead(target, locked = '', reply = null, person = null) {
+export function replyHead(target, locked = '', reply = null, person = null, t = tNow) {
   if (!target) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.viewOriginal'), open: true };
   if (target.concealed) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.blocked'), open: true };
   if (target.locked === 'gone' && !target.deleted) return { who: tNow('composer.unsentReply'), text: tNow('mobile.message.deleted'), open: false };
   if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text: tNow('mobile.message.deleted'), open: false };
   // 원문 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로(core/activityRequest.mjs)
-  const text = locked || activityPlainText(String(target.body || ''), tNow).replace(/\s+/g, ' ').trim().slice(0, 120);
+  const text = locked || activityPlainText(messageText(target, t), t).replace(/\s+/g, ' ').trim().slice(0, 120);
   return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };
 }
 
