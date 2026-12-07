@@ -142,9 +142,8 @@ import { trafficLights, trafficLightsArg, trafficLightsCss } from './trafficLigh
 import { memoAddBody, memoEditBody, memoRevGuard, sortMemos } from '../core/memos.mjs';
 import { E2eeError } from './e2ee.mjs';
 
-// 암호 처리 오류의 화면 글을 지금 언어로 바꿔요(e2ee.mjs 는 사전을 직접 가져오지 않음). 부를 때마다 t 를 쓰므로 모듈을 불러올 때 글을 만들지 않아요.
-const E2EE_TEXT_KEY = { bad_format: 'openFail', decrypt_failed: 'openFail', swapped: 'openFail', login_mismatch: 'loginMismatch', bad_replacement_proof: 'badReplacementProof' };
-E2eeError.localize = (code) => t(`main.e2ee.${E2EE_TEXT_KEY[code] || 'otherFail'}`);
+// 암호 처리 오류의 화면 글을 지금 언어로 바꿔요(e2ee.mjs 는 사전을 직접 가져오지 않음). 사전 키는 화면(core/e2ee.mjs)과 같은 core.e2ee.* 한 벌이고, 부를 때마다 t 를 쓰므로 모듈을 불러올 때 글을 만들지 않아요.
+E2eeError.localize = (key) => (key ? t(key) : '');
 
 // 앱이 띄운 macOS 알림을 계정별로 기억해 두었다가, 그 계정이 삭제되거나 로그아웃·로그인이 끝나면 알림 센터에서 거둡니다(남의 메시지 미리보기가 남지 않게).
 const shownNotifications = new Set();

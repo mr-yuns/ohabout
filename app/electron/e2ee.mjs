@@ -61,7 +61,7 @@ const PLAIN_KEY = {
 export class E2eeError extends Error {
   // key·params: 코드가 PLAIN 표에 없을 때 화면이 그릴 사전 열쇠(표에 있는 코드는 표의 열쇠를 씁니다)
   constructor(code, message, key, params) {
-    super(PLAIN[code] === undefined ? message : (E2eeError.localize?.(code) || PLAIN[code])); // localize: 메인이 넣는 "코드 → 지금 언어의 화면 글" 함수(없으면 우리말). 이 파일은 서버 시험이 사본으로 쓰므로 사전을 직접 가져오지 않아요.
+    super(PLAIN[code] === undefined ? message : (E2eeError.localize?.(PLAIN_KEY[code]) || PLAIN[code])); // localize: 메인이 넣는 "사전 열쇠(PLAIN_KEY, 화면과 같은 core.e2ee.*) → 지금 언어의 화면 글" 함수(없으면 우리말). 이 파일은 서버 시험이 사본으로 쓰므로 사전을 직접 가져오지 않아요.
     this.code = code;
     this.logDetail = message;
     const shown = PLAIN_KEY[code] ?? key;

@@ -14,6 +14,8 @@ import { autoAnswerNotice } from '../electron/autoAnswer.mjs';
 import { koSettingName, koOptionName } from '../electron/ai/acpKo.mjs';
 import { acpSettings } from '../electron/ai/acpOptions.mjs';
 import { ACP_SHAPES } from './fixtures/acp-shapes.mjs';
+import { E2eeError } from '../electron/e2ee.mjs';
+import { E2eeError as CoreE2eeError } from '../core/e2ee.mjs';
 import { PLAN_WHY } from '../electron/flow.mjs';
 import { replyBack } from '../electron/serviceBots/connectTools.mjs';
 import { outboundCodes, outboundProblem } from '../electron/serviceBots/extGuard.mjs';
@@ -189,4 +191,29 @@ test('8. 위험한 설정을 확인하는 줄은 agents 사전의 설정·값 �
   assert.ok(ko.some((x) => /‘.+’$/.test(x)) && ko.every((x) => /^.+ ‘.+’$/.test(x)));
   for (const x of en) { assert.doesNotMatch(x, HANGUL); assert.match(x, /^.+ ".+"$/); }
   assert.match(src('../electron/main.mjs'), /t\('main\.app\.settingItem', \{ setting: koSettingName\(ai, s\), option: koOptionName\(ai, s, r\.value\) \}\)/);
+});
+
+test('9. 암호 처리 오류의 화면 글은 core.e2ee.* 한 벌만 써요(메인의 main.e2ee.* 는 없어요)', () => {
+  const codes = ['bad_format', 'bad_key', 'decrypt_failed', 'swapped', 'key_mismatch', 'key_unlinked', 'trust_broken', 'trust_version', 'login_mismatch', 'bad_replacement_proof'];
+  const seen = [];
+  E2eeError.localize = (key) => { seen.push(key); return key ? t(key) : ''; };
+  try {
+    for (const loc of ['ko', 'en']) {
+      setLocale(loc);
+      for (const code of codes) {
+        const mac = new E2eeError(code, 'detail');
+        const screen = new CoreE2eeError(code, 'detail');
+        assert.match(seen.at(-1), /^core\.e2ee\./, code);
+        assert.equal(mac.message, t(screen.key), `${loc} ${code}: Mac 의 글과 화면의 글이 같아요`);
+        if (loc === 'en') assert.doesNotMatch(mac.message, HANGUL);
+        if (loc === 'en') assert.doesNotMatch(mac.message, /\b(key|fingerprint|signature|cipher|encrypt|decrypt|security number)/i);
+      }
+    }
+    // 한국어는 훅이 없을 때(서버 시험의 사본)의 글과 한 글자도 같아요
+    setLocale('ko');
+    E2eeError.localize = undefined;
+    for (const code of codes) assert.equal(new E2eeError(code, 'detail').message, t(new CoreE2eeError(code, 'detail').key), code);
+  } finally { delete E2eeError.localize; }
+  assert.match(src('../electron/main.mjs'), /E2eeError\.localize = \(key\) => \(key \? t\(key\) : ''\);/);
+  assert.doesNotMatch(src('../electron/main.mjs'), /E2EE_TEXT_KEY|main\.e2ee\./);
 });

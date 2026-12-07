@@ -1275,12 +1275,6 @@ const main = {
       free_space: 'Free space',
     },
   },
-  e2ee: {
-    openFail: "Couldn't open the message. Update the app or try again in a moment.",
-    otherFail: "Couldn't process this. Try again in a moment.",
-    loginMismatch: "Couldn't verify your sign-in details. Enter your password again.",
-    badReplacementProof: "Couldn't verify your sign-in request. Request it again.",
-  },
   connectTools: {
     ownerCheck: 'Owner check',
     // problems: codes of what was found, comma separated (names in extGuard.problem); unknown codes (older Korean labels) pass through
