@@ -2284,6 +2284,20 @@ export class Orchestrator extends EventEmitter {
     return { ...out, logKinds: kindNames(out.kindDescs, koT) };
   }
 
+  /** 내 기록에만 남는 안전 실행 결과(요약·주간 정리)의 검사: 가리고 알리며, 가리지 못하면 결과 대신 안내 글을 돌려줘요. */
+  screenPrivate(roomId, text, what) {
+    const out = this.screenOut(text);
+    if (out.withheld) {
+      appLog.warn('ai', `${what}: 답에 가리지 못한 비밀값 모양이 있어 남기지 않았어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
+      return t('notes.local.orch.secretWithheld', { what, kinds: out.kinds.slice(0, 2).join(', ') });
+    }
+    if (out.blocked) {
+      appLog.warn('ai', `${what}: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`);
+      this.emit('notice', roomId, t('notes.local.orch.secretHidden', { what, kinds: out.kinds.slice(0, 3).join(', ') }));
+    }
+    return out.text;
+  }
+
   /** 그 플랫폼의 격리를 이 Mac 에서 확인했는지(판이 바뀌었으면 아님). 확인 결과가 없으면 false(늘 카드). */
   async isolationVerified(platform) {
     try { return this.isolation ? (await this.isolation.verified(platform)) === true : false; } catch { return false; }
