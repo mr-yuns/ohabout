@@ -162,6 +162,20 @@ test('동시에 몰려온 호출도 16번을 넘지 않고, 카드도 8장을 �
   s.close();
 });
 
+test('장부의 claim 은 한도·끝남으로 거절된 호출도 서버에 닿은 호출로 인정해요(count·16번 한도는 그대로)', async () => {
+  const s = createAskSession({ deps: fakeDeps() });
+  for (let i = 0; i < 17; i++) await s.call('list_actions', {});
+  assert.equal(s.ledger.count(), 16);
+  assert.equal(s.ledger.count('list_actions'), 16);
+  for (let i = 0; i < 17; i++) assert.equal(s.ledger.claim('list_actions'), true, `${i + 1}번째`);
+  assert.equal(s.ledger.claim('list_actions'), false, '닿은 만큼만');
+  s.close();
+  assert.equal((await s.call('guide_search', { query: '알림' })).content[0].text, ASK_TOOL_TEXT.ended);
+  assert.equal(s.ledger.count('guide_search'), 0);
+  assert.equal(s.ledger.claim('guide_search'), true, '닫힌 뒤 닿은 호출도 인정');
+  assert.equal(s.ledger.claim('guide_search'), false);
+});
+
 test('닫힌 뒤 onClose 를 걸면 바로 불러요, 리스너가 던져도 다른 리스너는 불려요', () => {
   const s = createAskSession({ deps: fakeDeps() });
   const got = [];

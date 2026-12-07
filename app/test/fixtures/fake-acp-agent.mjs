@@ -67,7 +67,7 @@ async function prompt(id, { sessionId, prompt: blocks }) {
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: process.env.FAKE_ACP_TEXT || '도구 없이 답했어요.' } });
     return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   }
-  if (process.env.FAKE_ACP_PLAIN || process.env.FAKE_ACP_AUTO_TOOL || process.env.FAKE_ACP_ASK_TOOL) {
+  if (process.env.FAKE_ACP_PLAIN || process.env.FAKE_ACP_AUTO_TOOL || process.env.FAKE_ACP_ASK_TOOL || process.env.FAKE_ACP_ASK_CALL) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'k0', title: 'Thinking', kind: 'think', status: 'completed' });
     const auto = process.env.FAKE_ACP_AUTO_TOOL;
     const asking = process.env.FAKE_ACP_ASK_TOOL;
@@ -81,6 +81,14 @@ async function prompt(id, { sessionId, prompt: blocks }) {
       const r = await ask('session/request_permission', { sessionId, toolCall: { toolCallId: 't2', title: 'Fetch page', kind: asking }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] });
       log({ askToolAnswer: r?.outcome });
       update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't2', status: 'failed' });
+    }
+    if (process.env.FAKE_ACP_ASK_CALL) {
+      // FAKE_ACP_ASK_CALL=<JSON { call, ask? }>: call 모양의 도구를 pending 으로 알리고, call 에 ask 를 덮은 toolCall 로 권한을 물어요. 허용이면 completed, 아니면 failed.
+      const { call, ask: over = {} } = JSON.parse(process.env.FAKE_ACP_ASK_CALL);
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 't3', status: 'pending', ...call });
+      const r = await ask('session/request_permission', { sessionId, toolCall: { toolCallId: 't3', ...call, ...over }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] });
+      log({ askCallAnswer: r?.outcome });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't3', status: r?.outcome?.optionId === 'yes' ? 'completed' : 'failed' });
     }
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '도구 없이 답했어요.' } });
     return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });

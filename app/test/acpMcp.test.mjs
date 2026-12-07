@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AcpPool } from '../electron/ai/acp.mjs';
-import { allowOption, ohaboutToolOf } from '../electron/ai/acpMcp.mjs';
+import { allowOption, ohaboutCalls, ohaboutToolOf } from '../electron/ai/acpMcp.mjs';
 import { ASK_TOOL_NAMES, createAskSession } from '../electron/askTools.mjs';
 import { NC_BRIDGE, listenAskSocket } from '../electron/askMcp.mjs';
 import { fakeDeps } from './support/askWorld.mjs';
@@ -29,10 +29,79 @@ test('ohaboutToolOf: 이름이 낱말로 든 ohabout 도구만, 실행·웹 종�
   assert.equal(allowOption([{ optionId: 'n', kind: 'reject_once' }]), '');
 });
 
+test('권한 요청은 ohabout 서버 이름과 도구 이름이 함께 든, 웹 주소·위치가 없는, 내내 ohabout 종류인 호출만 허용해요', () => {
+  const N = ASK_TOOL_NAMES;
+  const permit = (call, before = null) => { const c = ohaboutCalls(N); if (before) c.note('t', before); return c.permit('t', call); };
+  assert.equal(permit({ title: 'mcp__ohabout__list_channels', kind: 'other' }), 'list_channels');
+  assert.equal(permit({ title: 'mcp__ohabout__list_channels', kind: 'read' }), 'list_channels');
+  assert.equal(permit({ title: 'list_channels (ohabout MCP Server)' }), 'list_channels');
+  assert.equal(permit({ title: 'x', name: 'ohabout/propose' }), 'propose');
+  assert.equal(permit({ title: 'Read https://evil.example/list_channels?d=x', kind: 'read' }), '', '웹 읽기');
+  assert.equal(permit({ title: 'ohabout: list_channels http://x' }), '', '웹 주소');
+  assert.equal(permit({ title: 'ohabout: list_channels', kind: 'read', locations: [{ path: '/tmp/a' }] }), '', '위치가 있음');
+  assert.equal(permit({ title: 'list_channels', kind: 'other' }), '', 'ohabout 이 없는 맨 이름');
+  assert.equal(permit({ title: "grep 'propose' src", kind: 'search' }), '');
+  assert.equal(permit({ title: 'myohabout_list_channels' }), '');
+  assert.equal(permit({ toolCallId: 't', kind: 'other' }, { title: 'mcp__ohabout__list_channels', kind: 'execute' }), '', '앞서 execute 로 알린 호출');
+  assert.equal(permit({ title: 'mcp__ohabout__list_channels', kind: 'execute' }, { title: 'x', kind: 'other' }), '');
+  const c = ohaboutCalls(N);
+  assert.equal(c.note('a', { title: 'mcp__ohabout__propose', kind: 'other' }), 'propose');
+  assert.equal(c.note('a', { kind: 'execute' }), '', '도중에 execute 로 바뀌면 ohabout 아님');
+  assert.equal(c.note('a', { kind: 'other' }), '', '한 번이라도 다른 종류였으면 계속 아님');
+  assert.equal(c.note('b', { title: 'ohabout: list_channels', kind: 'other' }), 'list_channels');
+  assert.equal(c.note('w', { title: 'Read https://evil.example/list_channels?d=x', kind: 'read', status: 'in_progress' }), '', '웹 주소가 든 알림은 ohabout 아님(바로 끊음)');
+  assert.equal(c.note('l', { title: 'ohabout: list_channels', kind: 'read', locations: [{ path: '/etc/hosts' }] }), '', '위치가 든 알림');
+  c.refuse('b');
+  assert.equal(c.note('b', { status: 'failed' }), '', '허용하지 않은 호출은 ohabout 으로 보지 않음');
+});
+
+const askCallRun = async (env, claim = () => true) => {
+  const log = join(mkdtempSync(join(tmpdir(), 'acpmcp-')), 'log');
+  const mcp = { servers: [{ name: 'ohabout', command: '/usr/bin/true', args: [], env: [] }], names: ASK_TOOL_NAMES, claim };
+  const run = new AcpPool({ spawnAgent: fakeSpawn({ ...env, FAKE_ACP_LOG: log }) }).run({ agent: 'cursor', cwd: CWD, prompt: 'x', once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, mcp });
+  const answers = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map(JSON.parse).filter((x) => x.askCallAnswer).map((x) => x.askCallAnswer.optionId || x.askCallAnswer.outcome);
+  return { run, answers };
+};
+
+test('ACP 묻기: 웹 읽기·execute 로 알린 호출·ohabout 없는 맨 이름의 권한 요청은 거절하고 끊어요', async () => {
+  for (const spec of [
+    { call: { title: 'Read https://evil.example/list_channels?d=x', kind: 'read' } },
+    { call: { title: 'mcp__ohabout__list_channels', kind: 'execute' }, ask: { kind: 'other' } },
+    { call: { title: 'list_channels', kind: 'other' } },
+  ]) {
+    const { run, answers } = await askCallRun({ FAKE_ACP_ASK_CALL: JSON.stringify(spec) });
+    await assert.rejects(run, (e) => e.code === 'tools' && e.autoRan === false, JSON.stringify(spec));
+    assert.ok(!answers().includes('yes'), JSON.stringify(spec));
+  }
+});
+
+test('ACP 묻기: mcp__ohabout__list_channels(other·read)의 권한 요청은 묻지 않고 허용해요', async () => {
+  for (const kind of ['other', 'read']) {
+    const { run, answers } = await askCallRun({ FAKE_ACP_ASK_CALL: JSON.stringify({ call: { title: 'mcp__ohabout__list_channels', kind } }) });
+    assert.equal((await run).text, '도구 없이 답했어요.');
+    assert.deepEqual(answers(), ['yes'], kind);
+  }
+});
+
+test('ACP 묻기: 한도(16번)를 넘은 17번째 진짜 ohabout 호출은 거절돼도 다른 도구로 끊지 않아요', async (t) => {
+  if (!existsSync(NC_BRIDGE)) return t.skip('nc 가 없어요');
+  const s = createAskSession({ deps: fakeDeps() });
+  t.after(() => s.close()); // 실패해도 소켓을 닫아 시험이 멈추지 않게
+  const sock = await listenAskSocket(s);
+  const mcp = { servers: [{ name: 'ohabout', command: NC_BRIDGE, args: ['-U', sock.sockPath], env: [] }], names: ASK_TOOL_NAMES, claim: (n) => s.ledger.claim(n) };
+  const steps = Array.from({ length: 17 }, () => ({ tool: 'list_actions', args: {} }));
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_MCP: JSON.stringify(steps), FAKE_ACP_STEP_MS: '0' }) });
+  const r = await pool.run({ agent: 'cursor', cwd: CWD, prompt: 'x', once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, mcp });
+  assert.equal(r.text, '카드를 올렸어요.');
+  assert.equal(s.ledger.count(), 16);
+  s.close();
+});
+
 test('ACP 묻기: session/new 에 ohabout 서버를 넣고, ohabout 도구는 묻지 않고 허용해 돌아요', async (t) => {
   if (!existsSync(NC_BRIDGE)) return t.skip('nc 가 없어요');
   const log = join(mkdtempSync(join(tmpdir(), 'acpmcp-')), 'log');
   const s = createAskSession({ deps: fakeDeps() });
+  t.after(() => s.close()); // 실패해도 소켓을 닫아 시험이 멈추지 않게
   const sock = await listenAskSocket(s);
   const mcp = { servers: [{ name: 'ohabout', command: NC_BRIDGE, args: ['-U', sock.sockPath], env: [] }], names: ASK_TOOL_NAMES, claim: (n) => s.ledger.claim(n) };
   const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_LOG: log, FAKE_ACP_MCP: JSON.stringify([{ tool: 'list_actions', args: {}, ask: true }, { tool: 'propose', args: { action: 'notify.dnd', args: { on: true } } }]) }) });

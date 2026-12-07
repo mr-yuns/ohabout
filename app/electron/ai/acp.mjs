@@ -21,7 +21,7 @@ import { koSettingName } from './acpKo.mjs';
 import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
-import { allowOption, ohaboutToolOf } from './acpMcp.mjs';
+import { allowOption, ohaboutCalls } from './acpMcp.mjs';
 
 export const ACP_PROTOCOL_VERSION = 1;
 export const ACP_IDLE_MS = 10 * 60e3; // 이만큼 쓰지 않은 에이전트 프로세스는 닫습니다
@@ -851,19 +851,14 @@ export class AcpPool {
     // noTools 는 첫 도구 알림에서 취소하고 프로세스를 끝내요. 다른 세션 번호로 오는 도구 알림(하위 세션)도 세고, 도구 번호가 빈 알림은 권한 요청과 이어 붙일 수 없어 알림마다 따로 세요.
     const askedIds = new Set();
     const toolSeen = new Map(); // 도구 번호 → { kind, done, ran, web, ohabout, claimed }
-    // mcp: 도구 번호마다 지금까지 받은 kind·title·name 을 합쳐 ohabout 도구인지 가려요(갱신 알림에는 이름이 빠져 와요).
-    const callInfo = new Map();
-    const merged = (id, u) => {
-      const c = { ...(callInfo.get(id) || {}) };
-      for (const f of ['kind', 'title', 'name']) if (u?.[f] !== undefined && u?.[f] !== null) c[f] = u[f];
-      return c;
-    };
+    // mcp: 도구 번호마다 받은 kind·title·name·locations 를 모아 ohabout 도구인지 가려요(acpMcp.mjs 의 ohaboutCalls).
+    const ohabout = mcp ? ohaboutCalls(mcp.names) : null;
     // 끝난 ohabout 도구 하나를 세션 장부와 맞춰요. 장부에 없는 호출(서버에 닿지 않은 흉내 이름)이면 false.
     const inLedger = (name) => { try { return mcp.claim(name) === true; } catch { return false; } };
     let toolHit = null;
     // chatMode: 안전 모드로 "대화만" 모드를 실제로 골랐는지(도구 시험의 "웹 도구 없음" 답을 믿어도 되는지)
     let anon = 0;
-    const grace = { timer: null, kind: '' };
+    const grace = { timer: null, kind: '', id: '' };
     const cutTools = (kind, autoRan) => {
       if (toolHit) return;
       clearTimeout(grace.timer);
@@ -889,10 +884,10 @@ export class AcpPool {
         toolSeen.set(id, rec);
         if (mcp) {
           // ohabout 도구: pending·in_progress 는 끊지 않고, 처음 끝났을 때(completed·failed) 장부와 맞춰 보고 없으면 묻지 않고 쓴 도구로 끊어요.
-          const call = merged(id, u);
-          callInfo.set(id, call);
-          rec.ohabout = ohaboutToolOf(call, mcp.names);
+          rec.ohabout = ohabout.note(id, u);
           if (rec.ohabout) {
+            // 이름이 늦게 와 ohabout 도구로 알아본 호출: 그 호출로 시작한 유예 타이머는 멈춰요.
+            if (grace.timer && grace.id === id) { clearTimeout(grace.timer); grace.timer = null; }
             if (!toolHit && !rec.claimed && (u.status === 'completed' || u.status === 'failed')) {
               rec.claimed = true;
               if (!inLedger(rec.ohabout)) cutTools(rec.kind, true);
@@ -908,6 +903,7 @@ export class AcpPool {
           else if (raw && askedIds.has(raw)) cutTools(rec.kind, false);
           else if (!grace.timer) {
             grace.kind = rec.kind;
+            grace.id = id;
             grace.timer = setTimeout(() => cutTools(grace.kind, true), this.toolGraceMs);
             grace.timer.unref?.();
           }
@@ -927,15 +923,17 @@ export class AcpPool {
     let wideMid = []; // watchWide 로 멈춘 차례의 위험한 설정(아래 a.watch)
     let wideKill = null;
     a.ask = async (params) => {
-      // mcp: ohabout 도구의 권한 요청은 묻지 않고 허용해요(보기·제안만 하는 도구). 유예 타이머로 끊지 않아요.
+      // mcp: 이름으로 ohabout 서버의 도구임이 분명한 권한 요청만 묻지 않고 허용해요(보기·제안만 하는 도구). 유예 타이머로 끊지 않아요.
+      // 그 밖의 권한 요청은 지금처럼 거절하고(아래) 이 차례를 끊어요. 그 호출의 뒤따르는 알림도 ohabout 도구로 보지 않아요.
       if (mcp) {
         const callId = String(params?.toolCall?.toolCallId || '');
-        const given = Object.fromEntries(Object.entries(params?.toolCall || {}).filter(([, v]) => v !== undefined && v !== null));
-        if (ohaboutToolOf({ ...(callInfo.get(callId) || {}), ...given }, mcp.names)) {
+        if (ohabout.permit(callId, params?.toolCall)) {
           if (callId) askedIds.add(callId);
           const optionId = signal?.aborted ? '' : allowOption(params?.options);
           return optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } };
         }
+        ohabout.refuse(callId);
+        if (noTools) cutTools(params?.toolCall?.kind || 'other', false);
       }
       if (params?.toolCall?.toolCallId) askedIds.add(String(params.toolCall.toolCallId));
       if (noTools && grace.timer) cutTools(grace.kind, false); // 유예 안에 권한 요청이 옴: 거절하고 끊음(정상적으로 묻는 에이전트)
@@ -1019,7 +1017,7 @@ export class AcpPool {
     }
     if (grace.timer) { clearTimeout(grace.timer); grace.timer = null; toolHit = { kind: grace.kind, autoRan: false }; } // 유예 중에 차례가 끝남
     // mcp: 돌기만 하고 끝을 알리지 않은 ohabout 도구도 차례가 끝나면 장부와 맞춰요(흉내 이름으로 다른 도구를 돌리고 끝을 숨기는 경우).
-    if (mcp && !toolHit) {
+    if (mcp && !toolHit && !signal?.aborted && stopReason !== 'cancelled') { // 사람이 멈춘 차례는 멈춤으로 끝내요
       for (const rec of toolSeen.values()) {
         if (!rec.ohabout || !rec.ran || rec.claimed) continue;
         rec.claimed = true;

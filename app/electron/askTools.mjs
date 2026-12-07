@@ -165,6 +165,7 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
   const callFns = [];
   const closeFns = [];
   const counts = new Map();
+  const seen = new Map(); // 세션에 닿은 호출 수(한도·끝남으로 거절한 것도). claim 만 써요.
   const claimed = new Map();
   let total = 0;
   let nextN = 1; // search_messages 발췌 번호(seed 한 발췌 다음부터)
@@ -307,15 +308,19 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
     ledger: {
       /** 적힌 호출 수(이름 없이 물으면 모든 호출) */
       count: (name) => (name === undefined ? total : counts.get(name) || 0),
-      /** 에이전트가 알린 도구 호출 하나를 장부와 맞춰요. 적힌 호출보다 많이 인정하지 않아요. */
+      /**
+       * 에이전트가 알린 도구 호출 하나를 장부와 맞춰요. 세션에 닿은 호출보다 많이 인정하지 않아요.
+       * 한도(16번·3분)나 끝남으로 거절한 호출도 닿은 호출이에요(진짜 ohabout 호출을 다른 도구로 오해해 끊지 않게). count 는 그대로예요.
+       */
       claim: (name) => {
         const used = claimed.get(name) || 0;
-        if ((counts.get(name) || 0) <= used) return false;
+        if ((seen.get(name) || 0) <= used) return false;
         claimed.set(name, used + 1);
         return true;
       },
     },
     async call(name, args) {
+      seen.set(String(name), (seen.get(String(name)) || 0) + 1);
       if (ended()) return refuse(ASK_TOOL_TEXT.ended);
       if (total >= ASK_TOOL_LIMITS.calls) return refuse(ASK_TOOL_TEXT.calls);
       const tool = String(name);
