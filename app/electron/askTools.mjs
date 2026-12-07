@@ -10,8 +10,8 @@
 //   · 질문·답·카드는 서버로 보내지 않아요. 이 모듈은 네트워크를 쓰지 않아요.
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { actionList, cleanProposal, cleanScreen, SCREENS } from '../core/appActions.mjs';
-import { line, questionTokens, scoreGuide } from './askRun.mjs';
+import { actionList, cleanProposal, cleanScreen, SCREENS, X_PREF_KEYS } from '../core/appActions.mjs';
+import { fence, line, pickExcerpts, questionTokens, scoreGuide } from './askRun.mjs';
 
 export const ASK_TOOL_LIMITS = Object.freeze({
   calls: 16, // 묻기 한 번의 도구 호출 수
@@ -54,12 +54,22 @@ export const ASK_TOOL_TEXT = Object.freeze({
   bot: '볼 수 없는 서비스 봇이에요.',
   area: '모르는 설정 영역이에요. notify·appearance·ask·agents·bot·security 가운데서 골라 주세요.',
   space: '모르는 워크스페이스예요.',
+  failed: '지금은 읽지 못했어요. 잠시 뒤에 다시 해 보세요.',
 });
 
 const SETTINGS_AREAS = ['notify', 'appearance', 'ask', 'agents', 'bot', 'security'];
 const ACTION_AREAS = ['notify', 'appearance'];
 // 세션이 받아 들고 있는 deps 이름. 모두 읽기만 하는 함수(와 찾기 색인)예요. 여기 없는 이름은 버려요.
 const READ_DEPS = ['index', 'screen', 'rooms', 'roomInfo', 'people', 'blocked', 'prefs', 'bots', 'bot', 'triggers', 'user'];
+const AREA_KEYS = Object.freeze({
+  notify: ['notifications', 'dnd', 'notifyHours', 'notifyKeywords', 'dockBadge', 'dockBounce'],
+  appearance: ['theme', 'linkPreview', 'compactChat'],
+  ask: ['askAi'],
+  agents: ['defaultAi'],
+  bot: ['bot'],
+  security: X_PREF_KEYS,
+});
+const PEOPLE_MAX = 20;
 const KNOWN_MAX = 50; // 이어 받고 돌려주는 확인된 번호(채널·사람·봇 각각)
 
 const schema = (properties = {}, required = []) => ({ type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false });
@@ -93,6 +103,39 @@ const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isId = (v) => Number.isSafeInteger(v) && v > 0;
 const ok = (value) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const refuse = (text) => ({ content: [{ type: 'text', text }], isError: true });
+
+/** 색인의 방 + 방 상태 → 묻기 세션의 rooms 목록. 종류를 모르는 방은 다이렉트 메시지로 봐서 전체 보기에서 빠져요. */
+export function joinedRoomsOf(indexRooms, kinds, states) {
+  const out = [];
+  for (const [id, r] of indexRooms || []) {
+    const st = states?.(id) || null;
+    out.push({ id, title: String(r?.title || ''), spaceId: r?.spaceId ?? null, dm: kinds?.get(id) !== false, archived: !!st?.archived, mute: st?.mute || 'on' });
+  }
+  return out;
+}
+
+// 결과에 넣는 설정 값: 글자는 한 줄로 펴고(구분 표시 무력화), 깊이·길이를 줄여요.
+function plainValue(v, depth = 0) {
+  if (typeof v === 'string') return line(v, 80);
+  if (Array.isArray(v)) return depth > 2 ? [] : v.slice(0, ASK_TOOL_LIMITS.listItems).map((x) => plainValue(x, depth + 1));
+  if (isObject(v)) {
+    if (depth > 2) return {};
+    const o = {};
+    for (const [k, x] of Object.entries(v).slice(0, ASK_TOOL_LIMITS.listItems)) o[line(k, 40)] = plainValue(x, depth + 1);
+    return o;
+  }
+  return v === undefined ? null : v;
+}
+
+/** 목록 결과: 앞에서부터 담되 결과 글이 한도를 넘지 않게 해요. */
+function fit(key, items, extra = {}) {
+  const kept = [];
+  for (const it of items) {
+    if (JSON.stringify({ ...extra, [key]: [...kept, it] }).length > ASK_TOOL_LIMITS.resultChars) break;
+    kept.push(it);
+  }
+  return { ...extra, [key]: kept };
+}
 
 const sessions = new Map(); // 표 → { session, ended() }
 
@@ -150,20 +193,95 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
   const cards = [];
   const addCard = (clean) => { cards.push({ id: randomUUID(), ...clean }); return ok(ASK_TOOL_TEXT.shown); };
 
+  // 읽기 도구: 합계 한도를 넘으면 더 읽지 않고, 읽은 글자 수를 세요.
+  let readChars = 0;
+  function reading(fn) {
+    return async (args) => {
+      if (readChars > ASK_TOOL_LIMITS.totalChars) return refuse(ASK_TOOL_TEXT.budget);
+      const out = await fn(args);
+      readChars += out.content[0].text.length;
+      return out;
+    };
+  }
+  // 목록 범위: 전체 보기는 다이렉트 메시지를 빼고, 워크스페이스면 그 안만.
+  const scopedRooms = () => rooms().filter((r) => isId(r.id) && (spaceId === null ? !r.dm : r.spaceId === spaceId));
+  const roomView = (r) => ({ id: r.id, title: line(r.title || (r.dm ? '다이렉트 메시지' : ''), 80), kind: r.dm ? 'dm' : 'channel', workspace: r.spaceId ?? null, mute: r.mute ?? 'on', archived: !!r.archived });
+  const botView = (b) => ({ id: b.id, name: line(b.name, 80), handle: line(b.handle, 80), thisMac: !!b.thisMac });
+
   const tools = {
     guide_search: ({ query }) => {
       const tokens = questionTokens(typeof query === 'string' ? query.slice(0, 200) : '');
       const items = scoreGuide(tokens).slice(0, 3).map(({ x }) => ({ id: x.id, title: x.title, body: x.body, examples: [...(x.examples || [])], open: x.open || null }));
       return ok({ items });
     },
-    // 읽기 도구 일곱 개는 자리만 있어요(Task 4 에서 채움).
-    search_messages: () => ok({ messages: [] }),
-    list_channels: () => ok({ channels: [] }),
-    channel_info: () => refuse(ASK_TOOL_TEXT.room),
-    find_people: () => ok({ people: [] }),
-    get_settings: ({ area }) => (SETTINGS_AREAS.includes(area) ? ok({ area, values: {} }) : refuse(ASK_TOOL_TEXT.area)),
-    list_service_bots: () => ok({ bots: [] }),
-    service_bot_info: () => refuse(ASK_TOOL_TEXT.bot),
+    search_messages: reading(({ query, workspace }) => {
+      let space = spaceId;
+      if (space === null && workspace !== undefined && workspace !== null) {
+        if (!rooms().some((r) => r.spaceId === workspace)) return refuse(ASK_TOOL_TEXT.space);
+        space = workspace;
+      }
+      const picked = pickExcerpts(d.index, { question: typeof query === 'string' ? query.slice(0, 200) : '', spaceId: space, screen: d.screen });
+      const shaped = picked.map((x, i) => ({ x, n: nextN + i }));
+      const { messages } = fit('messages', shaped.map(({ x, n }) => ({ n, roomId: x.roomId, room: line(x.roomTitle, 80), author: line(x.authorName, 80), at: x.createdAt, threadId: x.threadId ?? null, text: fence(x.text) })));
+      for (const m of messages) {
+        const { x } = shaped.find((e) => e.n === m.n);
+        session.excerpts.push({ ...x, n: m.n });
+      }
+      if (messages.length) nextN = messages[messages.length - 1].n + 1;
+      return ok({ messages });
+    }),
+    list_channels: reading(({ query }) => {
+      const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
+      const list = scopedRooms().map(roomView).filter((r) => !q || r.title.toLowerCase().includes(q)).slice(0, ASK_TOOL_LIMITS.listItems);
+      const { channels } = fit('channels', list);
+      for (const c of channels) known.rooms.add(c.id);
+      return ok({ channels });
+    }),
+    channel_info: reading(async ({ id }) => {
+      const room = isId(id) ? rooms().find((r) => r.id === id) : null;
+      if (!room || !(scopedRooms().some((r) => r.id === id) || ctx?.roomId === id)) return refuse(ASK_TOOL_TEXT.room);
+      let memberCount = null;
+      try { const n = (await d.roomInfo?.(id))?.memberCount; memberCount = Number.isSafeInteger(n) ? n : null; } catch { /* 모르면 null */ }
+      known.rooms.add(id);
+      return ok({ ...roomView(room), memberCount });
+    }),
+    find_people: reading(async ({ query }) => {
+      const q = typeof query === 'string' ? query.trim().slice(0, 60) : '';
+      if (!q) return ok({ people: [] });
+      const found = await d.people?.(q, spaceId);
+      const list = (Array.isArray(found) ? found : []).filter((p) => isObject(p) && isId(p.id) && !blocked(p.id) && p.hidden !== true && p.selfHidden !== true).slice(0, PEOPLE_MAX).map((p) => ({ id: p.id, name: line(p.name, 80), title: line(p.title, 80) }));
+      const { people } = fit('people', list);
+      for (const p of people) known.people.add(p.id);
+      return ok({ people });
+    }),
+    get_settings: reading(({ area }) => {
+      if (!Object.hasOwn(AREA_KEYS, area)) return refuse(ASK_TOOL_TEXT.area);
+      const prefs = isObject(d.prefs?.()) ? d.prefs() : {};
+      const values = {};
+      for (const k of AREA_KEYS[area]) {
+        if (area === 'security') values[k] = '보안 설정';
+        else if (Object.hasOwn(prefs, k)) values[k] = plainValue(prefs[k]);
+      }
+      return ok({ area, values });
+    }),
+    list_service_bots: reading(async () => {
+      const found = await d.bots?.();
+      const list = (Array.isArray(found) ? found : []).filter((b) => isObject(b) && isId(b.id)).slice(0, ASK_TOOL_LIMITS.listItems).map(botView);
+      const { bots } = fit('bots', list);
+      for (const b of bots) known.bots.add(b.id);
+      return ok({ bots });
+    }),
+    service_bot_info: reading(async ({ id }) => {
+      const bot = isId(id) ? await d.bot?.(id) : null;
+      if (!isObject(bot) || bot.id !== id) return refuse(ASK_TOOL_TEXT.bot);
+      const found = await d.triggers?.(id);
+      const settings = isObject(bot.settings) ? bot.settings : {};
+      const purpose = typeof settings.purpose === 'string' ? d.screen?.(settings.purpose) ?? settings.purpose : '';
+      const triggers = (Array.isArray(found) ? found : []).filter(isObject).slice(0, ASK_TOOL_LIMITS.listItems)
+        .map((t) => ({ id: t.id, kind: line(t.kind, 40), state: line(t.state, 40), nextAt: t.nextAt ?? null, lastAt: t.lastAt ?? null, connected: t.connectorId != null }));
+      known.bots.add(id);
+      return ok({ ...botView(bot), platform: line(settings.platform, 80), purpose: line(purpose, 300), triggers });
+    }),
     list_actions: ({ area }) => ok({ actions: actionList(ACTION_AREAS.includes(area) ? area : null) }),
     open_screen: ({ screen, prefill }) => {
       if (cards.length >= ASK_TOOL_LIMITS.cards) return refuse(ASK_TOOL_TEXT.cards);
@@ -205,7 +323,8 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
       counts.set(tool, (counts.get(tool) || 0) + 1);
       for (const fn of callFns) { try { fn(tool); } catch { /* 알림 받는 쪽 오류는 도구 결과와 상관없어요 */ } }
       if (!Object.hasOwn(tools, tool)) return refuse(ASK_TOOL_TEXT.unknown);
-      const out = await tools[tool](isObject(args) ? args : {});
+      let out;
+      try { out = await tools[tool](isObject(args) ? args : {}); } catch { out = refuse(ASK_TOOL_TEXT.failed); }
       return closed ? refuse(ASK_TOOL_TEXT.ended) : out;
     },
     onCall(fn) { callFns.push(fn); },
