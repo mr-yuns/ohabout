@@ -26,7 +26,7 @@ const KIND = {
 // 작업 공간 줄의 제목(이 Mac 에만 있는 대기: 승인·선택·입력은 기한 없이 답할 때까지 남음). 주어는 요청한 쪽(에이전트 대화면 "Claude Code가", 대화방이면 "작업 공간이").
 const AI_WAIT = ['approval', 'choice', 'form'];
 const kindLabel = (type) => (KIND[type] ? tNow(`chat.turn.kind.${type}`) : '');
-const aiWaitTitle = (item) => (item.why === 'review' ? tNow('chat.turn.aiReview') : tNow('chat.turn.aiWait', { subject: approvalSubject(item.request || { roomId: item.roomId }), what: tNow(`chat.turn.wait.${AI_WAIT.includes(item.why) ? item.why : 'approval'}`) }));
+const aiWaitTitle = (item) => (item.why === 'review' ? tNow('chat.turn.aiReview') : tNow(`chat.turn.aiWait${AI_WAIT.includes(item.why) ? { approval: 'Approval', choice: 'Choice', form: 'Form' }[item.why] : 'Approval'}`, { subject: approvalSubject(item.request || { roomId: item.roomId }) }));
 
 // 알림 목록(components/AlertsList.jsx)의 한 줄에 쓰는 같은 자료: 아이콘 이름·색, 제목, 종류 이름, 어디·언제. 아래 TurnRow 와 같은 글을 골라요.
 const KIND_ICON = { decision: 'Check', question: 'Question', waiting: 'Clock', stage: 'Layers', advance: 'Layers', flow: 'Layers', ai: 'Shield', remind: 'Clock', game: 'Game' };

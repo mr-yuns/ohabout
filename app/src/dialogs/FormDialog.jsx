@@ -44,7 +44,7 @@ export function FormCard({ req, modal = false, more = 0, onDismiss }) {
   };
   const card = (
     <div className="ai-approval ai-form pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={t('chat.form.aria')}>
-      <div className="ai-approval-head"><Icon.Question size={16} /><b>{t('chat.turn.wait.form')}</b></div>
+      <div className="ai-approval-head"><Icon.Question size={16} /><b>{t('chat.turn.waitingInput')}</b></div>
       <p className="ai-approval-sum">{req.server || 'MCP'}{req.summary ? ` · ${req.summary}` : ''}</p>
       {req.message && <p className="ai-form-msg selectable">{sentenceLines(req.message)}</p>}
       {fields.length > 0 && <div className="ai-form-fields">{fields.map(input)}</div>}
@@ -58,7 +58,7 @@ export function FormCard({ req, modal = false, more = 0, onDismiss }) {
   );
   if (!modal) return card;
   return (
-    <Modal title={t('chat.turn.aiWait', { subject: approvalSubject(req), what: t('chat.turn.wait.form') })} desc={t('chat.form.desc', { room: req.roomTitle, ai: aiLabelOf(req.ai) || '' }) + (more > 0 ? t('chat.choice.more', { n: more }) : '')} lockOutside={onDismiss ? true : 'strict'} lockEscape={changed} onClose={onDismiss || (() => answer(false))}>
+    <Modal title={t('chat.turn.aiWaitForm', { subject: approvalSubject(req) })} desc={t('chat.form.desc', { room: req.roomTitle, ai: aiLabelOf(req.ai) || '' }) + (more > 0 ? t('chat.choice.more', { n: more }) : '')} lockOutside={onDismiss ? true : 'strict'} lockEscape={changed} onClose={onDismiss || (() => answer(false))}>
       {card}
     </Modal>
   );

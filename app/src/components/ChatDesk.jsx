@@ -13,7 +13,7 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useFlip } from '../lib/listMotion.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { watchEdgeFade } from '../lib/edgeFade.js';
-import { roomKind, unnamed } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 
 // 대화 화면의 탭·분할(작업 화면의 SessionDesk 와 같은 모양·끌어 놓기·나눔선).
@@ -101,7 +101,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
   useFlip(content, '.desk-tab-group[data-flip]', 'data-flip', undefined, visible);
   // 포커스 칸의 고른 탭 알약 바탕은 칸마다 탭 줄 안에서 미끄러져 옮겨 가요(lib/slideThumb.js). 포커스가 없는 칸의 고른 탭은 제 바탕(.displayed)을 그대로 써요.
   useSlideThumb(content, { box: '.chat-tabs', item: '.desk-tab-group.current', variant: 'pill' }); // 고른 탭의 알약 바탕(shell.css)
-  const nameOf = (room) => byId.get(room)?.title || entryOf(room)?.snap?.room?.title || unnamed(byId.get(room) || entryOf(room)?.snap?.room);
+  const nameOf = (room) => byId.get(room)?.title || entryOf(room)?.snap?.room?.title || t('chat.desk.unnamed', { kind: roomKind(byId.get(room) || entryOf(room)?.snap?.room) || '' });
   const kindOf = (room) => byId.get(room) || entryOf(room)?.snap?.room || null; // 글의 "채널"/"다이렉트 메시지"(core/roomTerms.mjs)
   const focusPane = (pid) => { if (pid !== desk.focus) act({ type: 'focus', pane: pid }); if (!active) onActivate?.(); };
   const closeTab = (room) => { act({ type: 'close', room, remember: true }); focusChatInput(); };

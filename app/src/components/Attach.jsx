@@ -236,7 +236,7 @@ export function AttachChips({ attach, onToast }) {
       ))}
       {attach.uploads.map((u) => (
         <div key={u.uploadId} className="attach-tile loading" role="group" aria-label={t('chat.attachUi.uploadingOf', { name: u.name })} title={u.name}>
-          <span className="attach-busy"><i className="spin sm" aria-hidden="true" />{t('chat.poll.posting')}</span>
+          <span className="attach-busy"><i className="spin sm" aria-hidden="true" />{t('chat.poll.uploadingTile')}</span>
           <span className="attach-name">{u.name}</span>
           <button type="button" className="attach-x" title={t('chat.attachUi.cancelUpload')} aria-label={t('chat.attachUi.cancelUploadOf', { name: u.name })} onClick={() => attach.cancelUpload(u.uploadId)}><Icon.Close size={12} /></button>
         </div>

@@ -18,6 +18,7 @@ fs.writeFileSync(entry, [
   `export { default as MemoConflict } from ${JSON.stringify(src('components/MemoConflict.jsx'))};`,
   `export { InviteLinkList } from ${JSON.stringify(src('dialogs/InviteLinkForm.jsx'))};`,
   `export { default as MyTurnDialog } from ${JSON.stringify(src('dialogs/MyTurnDialog.jsx'))};`,
+  `export { default as ApprovalDialog } from ${JSON.stringify(src('dialogs/ApprovalDialog.jsx'))};`,
   `export { default as ThreadsDialog } from ${JSON.stringify(src('dialogs/ThreadsDialog.jsx'))};`,
   `export { default as Composer } from ${JSON.stringify(src('components/Composer.jsx'))};`,
   `export { RoomSkeleton } from ${JSON.stringify(src('components/Room.jsx'))};`,
@@ -66,9 +67,10 @@ test('메모 충돌·초대 링크 목록', () => {
   noHangul(en, 'memo en');
   const invites = [{ id: 'a', email: 'a@x.com', status: 'active', role: 'QA', expiresAt: new Date(Date.now() + 86400000).toISOString() }];
   const list = draw('en', m.InviteLinkList, { invites, issued: new Map([['a', 'u']]), onCopy() {}, onRevoke() {} });
-  assert.match(list, /Active/);
+  assert.match(list, /Available/);
   assert.match(list, /Copy link/);
-  assert.match(list, /expires/);
+  assert.match(list, /Expires /);
+  assert.doesNotMatch(list, / expires/);
   noHangul(list, 'invite en');
   assert.match(draw('ko', m.InviteLinkList, { invites, issued: new Map(), onCopy() {}, onRevoke() {} }), /사용 가능/);
 });
@@ -84,6 +86,20 @@ test('내 차례·스레드 창: 빈 상태가 영어로 나옴', () => {
   noHangul(threads, 'threads en');
   assert.match(draw('ko', m.ThreadsDialog, { threads: { items: [], error: '', retry() {}, hide() {} }, onClose() {}, onOpen() {} }), /스레드/);
   void turn;
+  const rows = [{ roomId: 'r1', threadId: 1, unread: 1, lastAt: null, body: 'a' }, { roomId: 'r2', threadId: 2, unread: 5, lastAt: null, body: 'b' }, { roomId: 'r3', threadId: 3, unread: 120, lastAt: null, body: 'c' }];
+  const plural = draw('en', m.ThreadsDialog, { threads: { items: rows, error: '', retry() {}, hide() {} }, onClose() {}, onOpen() {} });
+  assert.match(plural, /1 new reply</);
+  assert.match(plural, /5 new replies</);
+  assert.match(plural, /99\+ new replies</);
+  assert.match(draw('ko', m.ThreadsDialog, { threads: { items: rows, error: '', retry() {}, hide() {} }, onClose() {}, onOpen() {} }), /새 답글 99\+/);
+});
+
+test('승인 창(공유 답장): 영어로는 한글이 없고, 공유 단추가 영어', () => {
+  const req = { id: 'q1', kind: 'mentionReply', dm: false, roomId: 7, roomTitle: 'general', detail: 'Reply text', tool: 'mentionReply' };
+  const en = draw('en', m.ApprovalDialog, { req, more: 0, onAnswer() {}, onDismiss() {} });
+  assert.match(en, /Share to channel|Share/);
+  noHangul(en.replace(/<[^>]*>/g, ' '), 'approval mentionReply en');
+  assert.match(draw('ko', m.ApprovalDialog, { req, more: 0, onAnswer() {}, onDismiss() {} }), /채널에 공유/);
 });
 
 test('입력 상자: 영어로는 영어 자리 글·단추, 한국어로는 그대로', () => {
@@ -106,7 +122,7 @@ test('메시지 줄: 영어로는 영어 글, 본문은 그대로', () => {
   const en = draw('en', m.Message, props);
   assert.match(en, /Hello there/);
   // 메시지 동작 단추 이름(lib/msgActions.js)은 Task 2.7 이 옮겨요.
-  noHangul(en.replace(/ message 복사"/g, '"').replace(/<span id="[^"]*" hidden="">복사<\/span>/g, ''), 'message en');
+  noHangul(en.replace(/aria-label="복사: /g, 'aria-label="').replace(/<span id="[^"]*" hidden="">복사<\/span>/g, ''), 'message en');
 });
 
 test('chat 사전: 같은 층에 같은 이름의 묶음이 두 번 나오지 않음(뒤의 것이 앞의 것을 덮어씀)', () => {

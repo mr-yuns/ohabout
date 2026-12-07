@@ -94,7 +94,7 @@ export { latinFinal };
 // 받침을 짐작할 수 없는 끝 글자(기호 등)는 예전처럼 받침 있는 쪽을 골라요(core 는 '을(를)'처럼 둘을 적음).
 export const josa = (word, withFinal, without) => { const j = roomJosa(word, `${withFinal}/${without}`); return j.includes('(') ? withFinal : j; };
 /** 이 Mac 에서 그 플랫폼을 쓸 수 없을 때의 안내(이름 뒤 조사는 받침대로). 이름이 없으면 "봇 플랫폼". */
-export const cantUseText = (name, tail) => t('chat.fmt.cantUse', { name: name || t('chat.fmt.botPlatform'), tail });
+export const cantUseText = (name, kind) => t(kind === 'ws' ? 'chat.fmt.cantUseWs' : 'chat.fmt.cantUseBot', { name: name || t('chat.fmt.botPlatform') });
 
 // 주격 조사 '이'·'가'(원본은 core/i18n/josa.mjs 에 있고 server/src/i18n 은 똑같은 사본이에요. 폰은 @core 별칭으로 원본을 써요).
 export { subjectJosa } from '../../core/i18n/josa.mjs';

@@ -6,7 +6,7 @@ import { BusyButton, Icon, Modal, Select } from '../ui.jsx';
 import { aiLabelOf, agentLabel } from '../lib/format.js';
 import { approvalQuestion, approvalRoomName, botCardText, isBotCard, isFlowCard, FOREIGN_CHOICES } from '../lib/aiParts.js';
 import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel, foreignTitleOf } from '../../core/flowStart.mjs';
-import { roomKind, roomPlace, roomWord, shareLabel, thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind, roomPlace, roomWord, thisRoom } from '../../core/roomTerms.mjs';
 import { HANDOFF_TEXT } from '../../core/botHandoff.mjs';
 import { approvalAnswer } from '../lib/confirmQueue.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -229,7 +229,7 @@ function ToolApproval({ req, more, onAnswer, onDismiss }) {
         <span className="grow" />
         {/* 거절은 안전한 선택이라 보통 단추, 주 단추([한 번 허용])는 줄 오른쪽 끝(두 앱 같은 단추). */}
         <BusyButton className="btn" onClick={() => onAnswer('deny')}>{req.kind === 'mentionReply' ? t('chat.approval.dontShare') : t('chat.approval.decline')}</BusyButton>
-        <BusyButton className="btn primary" disabled={req.truncated} onClick={() => onAnswer(approveAnswer(req, { remember, rule, dest }))}>{req.kind === 'mentionReply' ? shareLabel(req.dm) : allowLabel(req, { remember, rule })}</BusyButton>
+        <BusyButton className="btn primary" disabled={req.truncated} onClick={() => onAnswer(approveAnswer(req, { remember, rule, dest }))}>{req.kind === 'mentionReply' ? t('chat.shareBox.share', { kind: roomKind(req.dm) || '' }) : allowLabel(req, { remember, rule })}</BusyButton>
       </div>
     </Modal>
   );

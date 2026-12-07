@@ -1,7 +1,10 @@
 // chat (ko)
-import { infoTitle, josa as roomJosa, roomPlace, roomWord, shareLabel, thisRoom } from '../../roomTerms.mjs';
+import { withJosa } from '../../botName.mjs';
+import { infoTitle, josa as roomJosa, roomPlace, roomWord, shareLabel, thisRoom, unnamed } from '../../roomTerms.mjs';
 
 // 받침에 맞춘 조사(을/를 같은 짝). 판단이 서지 않으면 앞쪽을 써요(app/src/lib/format.js 의 josa 와 같음).
+// 봇·플랫폼 이름 뒤 조사(옛 botName.withJosa 와 같음: 한글이 아닌 끝 글자는 받침 없음으로 봐요)
+const wj = (word, pair) => withJosa(word, pair).slice(String(word || '').length);
 const jo = (word, withFinal, without) => { const j = roomJosa(word, `${withFinal}/${without}`); return j.includes('(') ? withFinal : j; };
 
 export default {
@@ -54,7 +57,8 @@ export default {
     tech: { approve: '가능', conditional: '조건부 가능', reject: '불가' },
     review: { approve: '동의', conditional: '조건부 동의', reject: '반대' },
     botPlatform: '봇 플랫폼',
-    cantUse: (p) => `이 Mac에서 ${p.name}${jo(p.name, '을', '를')} 사용할 수 없어 ${p.tail}`,
+    cantUseWs: (p) => `이 Mac에서 ${p.name}${wj(p.name, '을를')} 사용할 수 없어 지금은 작업 공간에 물을 수 없어요.`,
+    cantUseBot: (p) => `이 Mac에서 ${p.name}${wj(p.name, '을를')} 사용할 수 없어 내 봇이 질문에 답하지 않아요.`,
     working: '일하고 있어요',
     working2: '일하는 중',
     preparing: '준비하는 중',
@@ -66,7 +70,7 @@ export default {
     notConnected: '연결 안 됨',
     connectHelp: '설정 › 에이전트 연결에서 연결해 주세요.',
     setupNeeded: '설치 필요',
-    notFound: (p) => `${p.name}${jo(p.name, '을', '를')} 찾지 못했어요. 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.`,
+    notFound: (p) => `${p.name}${wj(p.name, '을를')} 찾지 못했어요. 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.`,
     signInNeeded: '로그인 필요',
     signInHelp: '{name}에 로그인되어 있지 않아요. ‘로그인’을 눌러 터미널에서 로그인해 주세요.',
     signInUnknown: '로그인 확인 불가',
@@ -118,17 +122,16 @@ export default {
     chainStopFailed: '봇끼리 대화를 멈추지 못했어요. 다시 시도해 주세요.',
     aiRests: (p) => `${p.where} 봇이 쉬고 있어요.`,
     archivedNoWs: '보관한 채널이라 작업 공간에 물을 수 없어요.',
-    cantAskWsTail: '지금은 작업 공간에 물을 수 없어요.',
     pickFolderFirst: '작업 공간의 폴더를 먼저 선택해 주세요.',
     notReadyWs: '{reason} 지금은 작업 공간에 물을 수 없어요.',
-    platformDown: '봇 플랫폼을 사용할 수 없어서',
+    notReadyWsDefault: '봇 플랫폼을 사용할 수 없어서 지금은 작업 공간에 물을 수 없어요.',
     cantPost: (p) => `${p.where} 메시지를 보낼 수 없어요.`,
     noOneToAsk: '질문할 다른 구성원이 없어요.',
     copied: '선택한 메시지 {n}개를 복사했어요.',
     copyFailed: '복사하지 못했어요.',
-    botNoAnswerTail: '내 봇이 질문에 답하지 않아요.',
     folderMissing: '봇이 참고하던 폴더를 찾을 수 없어요. 다시 선택해 주세요.',
     notReadyBot: '{reason} 내 봇이 질문에 답하지 않아요.',
+    notReadyBotDefault: '봇 플랫폼을 사용할 수 없어서 내 봇이 질문에 답하지 않아요.',
     unreadN: '안 읽은 메시지 {n}개',
     summarize: '요약',
     summaryClose: '요약 안내 닫기',
@@ -218,6 +221,7 @@ export default {
     resultAria: '스레드에 올릴 반영 결과',
     postToThread: '스레드에 올리기',
     owner: '담당자',
+    ownerMid: '담당자',
     waitingDecision: '{name} 님의 판정을 기다리고 있어요.',
     archivedNoDecide: '보관한 채널이라 판정할 수 없어요. 보관을 해제하면 판정할 수 있어요.',
     decisionSent: '판정을 보냈어요.',
@@ -312,7 +316,8 @@ export default {
     dsDone: '판정 완료',
     dsNeeded: '판정 필요',
     svcBotName: '{name} 서비스 봇',
-    messageWord: '메시지',
+    msgOf: (p) => [p.author, p.time, '메시지'].filter(Boolean).join(' '),
+    actionOf: '{who} {action}',
     copied: '메시지를 복사했어요.',
     copiedSel: '선택한 텍스트를 복사했어요.',
     copyFailed: '복사하지 못했어요.',
@@ -396,7 +401,7 @@ export default {
   invite: {
     issued: '발급한 초대 링크',
     status: { active: '사용 가능', expired: '만료됨', revoked: '회수됨', accepted: '참여 완료' },
-    expiresSuffix: ' 만료',
+    expiresOn: '{date} 만료',
     copyAria: '{email} 링크 복사',
     copy: '링크 복사',
     revokeAria: '{email} 링크 회수',
@@ -431,9 +436,11 @@ export default {
       decision: '판정 요청', question: '나에게 온 질문', waiting: '내가 한 질문', stage: '내 차례가 된 단계',
       advance: '넘길 차례가 된 단계', flow: '확인할 봇 제안·결과', ai: '작업 공간이 기다려요', remind: '다시 알림', game: '게임',
     },
-    wait: { approval: '승인을 기다려요', choice: '묻고 있어요', form: '입력을 기다려요' },
+    waitingInput: '입력을 기다려요',
     aiReview: '공유하기 전에 확인할 봇의 답이 있어요',
-    aiWait: '{subject} {what}',
+    aiWaitApproval: '{subject} 승인을 기다려요',
+    aiWaitChoice: '{subject} 묻고 있어요',
+    aiWaitForm: '{subject} 입력을 기다려요',
     noContent: '(내용 없음)',
     gameTurn: '{game} · 내 차례예요',
     outdated: '수정된 질문 재확인',
@@ -564,7 +571,7 @@ export default {
     typeAria: '{q} 직접 입력',
     skip: '선택 안 함',
     send: '답 보내기',
-    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + jo(p.ai, '이', '가') : '작업 공간이'} 내 요청을 처리하는 중이에요.`,
+    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + wj(p.ai, '이가') : '작업 공간이'} 내 요청을 처리하는 중이에요.`,
     more: ' 뒤에 {n}건이 더 있어요.',
     aria: '선택 질문',
   },
@@ -575,7 +582,7 @@ export default {
   },
   form: {
     aria: '입력 요청',
-    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + jo(p.ai, '이', '가') : '작업 공간이'} 사용하는 도구가 물어요.`,
+    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + wj(p.ai, '이가') : '작업 공간이'} 사용하는 도구가 물어요.`,
   },
   shareBox: {
     noResult: '전송 결과를 확인하지 못했어요.',
@@ -616,6 +623,7 @@ export default {
     newDm: '다이렉트 메시지 보내기',
     loadFail: (p) => `${roomPlace(p.kind, p.name, '을/를')} 불러오지 못했어요.`,
     reload: '다시 불러오기',
+    unnamed: (p) => unnamed(p.kind),
     loading: (p) => `${roomPlace(p.kind, p.name, '을/를')} 불러오는 중`,
     aria: '채널과 다이렉트 메시지',
     tabsOf: '{n}번째 칸의 열린 탭',
@@ -641,6 +649,7 @@ export default {
     make: '투표 만들기',
     desc: (p) => `질문과 선택지는 ${roomWord(p.kind)} 구성원만 볼 수 있어요.`,
     posting: '올리는 중',
+    uploadingTile: '올리는 중',
     post: '투표 올리기',
     question: '질문',
     example: '예: 점심 뭐 먹을까요?',

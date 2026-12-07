@@ -534,7 +534,7 @@ function DecisionCard({ m, ctx, flash }) {
         </div>
       )}
       {!d && !outdated && !mine && (
-        <div className="decision-wait"><Icon.Clock size={14} />{t('chat.msg.waitingDecision', { name: target?.name || m.targetName || t('chat.msg.owner') })}</div>
+        <div className="decision-wait"><Icon.Clock size={14} />{t('chat.msg.waitingDecision', { name: target?.name || m.targetName || t('chat.msg.ownerMid') })}</div>
       )}
       {!d && !outdated && mine && !ctx.canPost && (
         <div className="decision-wait"><Icon.Clock size={14} />{t('chat.msg.archivedNoDecide')}</div>
@@ -900,6 +900,7 @@ function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx
   const { t } = useT();
   if (!state) return null;
   const who = name || m.targetName || t('chat.msg.owner');
+  const whoMid = name || m.targetName || t('chat.msg.ownerMid');
   const leftWhere = roomWord(ctx.dm, '을/를'); // hangul-ok: josa arg of the core helper
   if (state === 'answered') return <div className="q-state answered"><Icon.Check size={14} /><span>{toMe ? t('chat.msg.qs.answeredMe') : t('chat.msg.qs.answered', { who })}</span></div>;
   if (state === 'decided') {
@@ -919,7 +920,7 @@ function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx
     </div>;
   }
   const text = {
-    awaitingReply: toMe ? t('chat.msg.qs.awaitingReplyMe') : t('chat.msg.qs.awaitingReply', { who }),
+    awaitingReply: toMe ? t('chat.msg.qs.awaitingReplyMe') : t('chat.msg.qs.awaitingReply', { who: whoMid }),
     decision: toMe ? t('chat.msg.qs.decisionMe') : t('chat.msg.qs.decisionWait', { who }),
     decisionClosed: t('chat.msg.qs.decisionClosed', { who }),
     left: t('chat.msg.qs.left', { where: leftWhere, dm: !!ctx.dm }),
@@ -932,9 +933,9 @@ function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx
     manual: toMe ? t('chat.msg.qs.manualMe') : aiManualHint(who), // 남의 질문에 봇을 바로 쓰지 않도록 해 둠
     before: t('chat.msg.qs.before'), // 내 화면에서만(켠 뒤에 온 질문부터 스스로 조사함)
     offline: toMe ? t('chat.msg.qs.offlineMe') : aiOffHint(who, why), // 실제 까닭(폴더 미선택 / 봇 준비 안 됨 / 앱 꺼짐)에 맞춘 안내
-    questionChanged: toMe ? t('chat.msg.qs.questionChangedMe') : t('chat.msg.qs.questionChanged', { who }),
+    questionChanged: toMe ? t('chat.msg.qs.questionChangedMe') : t('chat.msg.qs.questionChanged', { who: whoMid }),
     failed: toMe ? t('chat.msg.qs.failedMe') : t('chat.msg.qs.failed', { who }),
-    limited: toMe ? t('chat.msg.qs.limitedMe') : t('chat.msg.qs.limited', { who }),
+    limited: toMe ? t('chat.msg.qs.limitedMe') : t('chat.msg.qs.limited', { who: whoMid }),
     closed: toMe ? t('chat.msg.qs.closedMe') : t('chat.msg.qs.closed', { who }),
   }[state];
   return (
@@ -1139,7 +1140,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
 
   const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : m.body);
   // 동작 단추의 읽히는 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 글쓴이·시각을 붙입니다(보이는 말풍선은 짧은 이름 그대로).
-  const who = [svcBot ? t('chat.msg.svcBotName', { name: svcBot.name }) : authorLabel(m, members), clock(m.createdAt), t('chat.msg.messageWord')].filter(Boolean).join(' ');
+  const who = t('chat.msg.msgOf', { author: svcBot ? t('chat.msg.svcBotName', { name: svcBot.name }) : authorLabel(m, members), time: clock(m.createdAt) });
   const aiTargets = m.meta?.aiMentions?.length ? members.filter(member => m.meta.aiMentions.includes(member.userId)) : [];
   // 부른 봇의 호출 표기(별칭·"○○님의 봇"·옛 "○○님의 AI")도 색칠하고, 누르면 그 봇 주인의 프로필을 열어요.
   const displayedNames = aiTargets.length ? [...names, ...aiTargets.flatMap(botMentionNames)] : names;
@@ -1397,7 +1398,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         <div className="msg-actions" onClick={releaseMouseFocus}>
           {/* 자주 쓰는 동작(반응·댓글·선택·복사)만 아이콘으로, 나머지(공지·북마크·고치기·지우기)는 ⋯ 더보기 메뉴로 */}
           {acts.bar.map((a) => (
-            <IconButton key={a.id} data-act={a.id} label={a.id === 'copy' ? copyLabel(copied) : a.label} aria-label={`${who} ${a.id === 'copy' ? copyLabel(copied) : a.label}`} title={a.tip}
+            <IconButton key={a.id} data-act={a.id} label={a.id === 'copy' ? copyLabel(copied) : a.label} aria-label={t('chat.msg.actionOf', { who, action: a.id === 'copy' ? copyLabel(copied) : a.label })} title={a.tip}
               {...(a.id === 'react' ? { 'aria-haspopup': 'menu', 'aria-expanded': !!picker } : {})} onClick={(e) => act(a.id, e.currentTarget)}>
               {a.id === 'copy' && copied === 'ok' ? <Icon.Check size={16} /> : ACT_ICON[a.id]({ size: 16 })}
             </IconButton>

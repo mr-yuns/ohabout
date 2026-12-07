@@ -5,6 +5,7 @@ import PullRefresh from '../components/PullRefresh.jsx';
 import { roleText, STAGE_ROLE_MAX } from '../lib/stages.js';
 import { makeInviteLink } from '../../core/inviteLinks.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { tSlots } from '../lib/tSlots.jsx';
 import { getLocale } from '../../core/i18n/index.mjs';
 
 const linkDate = () => new Intl.DateTimeFormat(getLocale() === 'en' ? 'en-US' : 'ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -30,7 +31,7 @@ export function InviteLinkList({ invites, issued, onCopy, onRevoke, now = Date.n
             <span className="member-text">
               <span className="member-name" title={email} style={{ display: 'block', overflowWrap: 'anywhere' }}>{email}</span>
               <span className="member-sub">
-                {t(`chat.invite.status.${status}`)}{role && ` · ${role}`}{!showDate ? null : <> · <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time>{status === 'active' && t('chat.invite.expiresSuffix')}</>}
+                {t(`chat.invite.status.${status}`)}{role && ` · ${role}`}{!showDate ? null : <> · {status === 'active' ? tSlots(t, 'chat.invite.expiresOn', { date: <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time> }) : <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time>}</>}
               </span>
             </span>
             {status === 'active' && issued.has(id) && (

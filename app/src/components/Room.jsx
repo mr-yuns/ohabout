@@ -794,9 +794,9 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const aiBlock = !me ? '' : me.ai === 'none' ? t('chat.room.aiRests', { where: thisRoom(room, '에서는'), dm: !!room.dm }) // hangul-ok: josa arg of the core helper
     : room.archived ? t('chat.room.archivedNoWs')
     // 작업 공간에 묻기는 작업 공간 플랫폼의 준비로(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값)
-    : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), t('chat.room.cantAskWsTail'))
+    : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), 'ws')
     : local.folderState !== 'ok' ? t('chat.room.pickFolderFirst')
-    : !(local.wsReady ?? local.ready) ? t('chat.room.notReadyWs', { reason: (typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) || t('chat.room.platformDown') }) : '';
+    : !(local.wsReady ?? local.ready) ? ((typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) ? t('chat.room.notReadyWs', { reason: typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady }) : t('chat.room.notReadyWsDefault')) : '';
   const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는'), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
   const goneWhere = thisRoom(room, '은/는'); // hangul-ok: josa arg of the core helper
   async function copyPicked() {
@@ -808,9 +808,9 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       onToast?.(t('chat.room.copyFailed'), null, 'error');
     }
   }
-  const folderNote = !local ? '' : local.aiDown ? cantUseText(aiLabelOf(me?.ai), t('chat.room.botNoAnswerTail'))
+  const folderNote = !local ? '' : local.aiDown ? cantUseText(aiLabelOf(me?.ai), 'bot')
     : local.folderState === 'missing' ? t('chat.room.folderMissing')
-    : t('chat.room.notReadyBot', { reason: local.notReady || t('chat.room.platformDown') });
+    : local.notReady ? t('chat.room.notReadyBot', { reason: local.notReady }) : t('chat.room.notReadyBotDefault');
 
   return (
     <main className={`main${showBar || flowLine ? ' has-notice' : ''}`} onKeyDown={(e) => {

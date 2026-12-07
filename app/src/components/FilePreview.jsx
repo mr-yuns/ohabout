@@ -83,7 +83,7 @@ export default function FilePreview({ file, source, onClose, onToast }) {
         </div>
         {view?.note && kind !== 'none' && <div className="preview-note"><Icon.Info size={14} /><span>{view.note}</span></div>}
         <div className="image-bar">
-          <span className="image-name">{file.name}{size != null && <span className="preview-meta"> · {fileSize(size)}{kind === 'pdf' ? ` · ${t('chat.filePreview.pages', { n: view.total })}` : ''}</span>}</span>
+          <span className="image-name">{file.name}{size != null && <span className="preview-meta"> · {fileSize(size)}{kind === 'pdf' ? ` · ${t('chat.filePreview.pages', { total: view.total })}` : ''}</span>}</span>
           {kind === 'image' && canZoom && <button type="button" className="btn sm" aria-pressed={zoom} onClick={toggleZoom}>{zoomLabel(zoom)}</button>}
           {kind === 'image' && <Tip text={t('chat.filePreview.copyImage')} kbd="⌘C">{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={copyImage}><Icon.Copy size={14} />{t('chat.room.copy')}</BusyButton>}</Tip>}
           {source.openApp && !view?.failed && <BusyButton className="btn sm" onClick={() => source.openApp(file).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Out size={14} />{t('chat.filePreview.openApp')}</BusyButton>}

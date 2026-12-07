@@ -131,5 +131,5 @@ test('9 개선 요청: 상세를 열면 제목에, 목록으로 돌아오면 보
   const b = src('dialogs/BookmarksDialog.jsx');
   assert.match(b, /focusAfter\.current = \{ index: Math\.max\(0, \(items \|\| \[\]\)\.findIndex\(same\)\), dialog: listRef\.current\?\.closest\('\[role="dialog"\]'\) \};/);
   assert.match(b, /const row = rows\[Math\.min\(at\.index, rows\.length - 1\)\];/);
-  assert.match(b, /\(row\?\.querySelector\(`\[aria-label="\$\{removeLabel\}"\]`\) \|\| at\.dialog\)\?\.focus\(\);/);
+  assert.match(b, /\(row\?\.querySelector\('\[data-bm-remove\]'\) \|\| at\.dialog\)\?\.focus\(\);/);
 });

@@ -308,8 +308,8 @@ test('조사(재검토 R4): 플랫폼 이름·흔한 영문 낱말·약어·숫�
   assert.deepEqual(['URL', 'Google', 'Cline', 'Mac', '파일', '가능', '1', '7', '3', 'Kiro'].map((w) => josa(w, '으로', '로')), ['로', '로', '으로', '으로', '로', '으로', '로', '로', '으로', '로']);
   assert.equal(josa('#$%', '을', '를'), '을', '판단이 서지 않으면 예전처럼 받침 있음');
   // 화면 글: 쓸 수 없는 플랫폼 안내(Room.jsx)
-  assert.equal(cantUseText('Kiro', '지금은 작업 공간에 물을 수 없어요.'), '이 Mac에서 Kiro를 사용할 수 없어 지금은 작업 공간에 물을 수 없어요.');
-  assert.equal(cantUseText('', '내 봇이 질문에 답하지 않아요.'), '이 Mac에서 봇 플랫폼을 사용할 수 없어 내 봇이 질문에 답하지 않아요.');
+  assert.equal(cantUseText('Kiro', 'ws'), '이 Mac에서 Kiro를 사용할 수 없어 지금은 작업 공간에 물을 수 없어요.');
+  assert.equal(cantUseText('', 'bot'), '이 Mac에서 봇 플랫폼을 사용할 수 없어 내 봇이 질문에 답하지 않아요.');
 });
 
 test('문구: 조사를 괄호로 두지 않고, 이름 뒤에 조사를 붙이지 않으며, 채팅방 문구에 "AI" 가 없어요', () => {
