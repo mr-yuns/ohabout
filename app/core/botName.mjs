@@ -11,6 +11,7 @@
 import { roomKind, roomWord, thisRoom } from './roomTerms.mjs';
 import { notificationLine } from './notificationPreview.mjs';
 import { withJosa } from './i18n/josa.mjs';
+import { t } from './i18n/index.mjs';
 
 export const BOT = '봇';
 export const SERVICE_BOT = '서비스 봇';
@@ -253,7 +254,8 @@ export function isolationRows(rows) {
 
 // 메시지 알림(새 메시지·멘션·스레드 답글·답장·질문·답변)은 "○○ 님이 메시지를 보냈어요" 같은 문장 대신 보낸이와 실제 내용을 보여요.
 // 이 기기가 그 메시지를 풀었을 때(body 가 있을 때)만이고, 풀지 못하면 예전 문장을 그대로 써요(messageAlert 가 null).
-const MESSAGE_TAG = { chat: '', mention: '나를 멘션', thread: '스레드 답글', reply: '내 메시지에 답장', question: '질문', answer: '답변' };
+// 글은 읽을 때 번역해요(언어가 바뀌어도 따라가게).
+const MESSAGE_TAG = { chat: '', get mention() { return t('desktop.notify.tag.mention'); }, get thread() { return t('desktop.notify.tag.thread'); }, get reply() { return t('desktop.notify.tag.reply'); }, get question() { return t('desktop.notify.tag.question'); }, get answer() { return t('desktop.notify.tag.answer'); } };
 
 // 보낸이 이름을 한 줄로 다듬어요(제어·방향 바꾸기 글자를 빼고 40자까지, notificationLine). 알림 제목·문장 모두 같게.
 const nameLine = (from) => Array.from(notificationLine(from)).slice(0, 40).join('');
@@ -264,8 +266,8 @@ const nameLine = (from) => Array.from(notificationLine(from)).slice(0, 40).join(
  */
 export function senderName(from, bot = false, svc = false) {
   const name = nameLine(from);
-  if (svc) return `${SERVICE_BOT} ‘${name}’`;
-  return bot && !/봇$/.test(name) ? `${name} · ${BOT}` : name;
+  if (svc) return t('desktop.notify.svcSender', { name });
+  return bot && !/(봇|[’']s bot)$/i.test(name) ? t('desktop.notify.botSender', { name }) : name;
 }
 
 /**
@@ -276,7 +278,7 @@ export function messageAlert(m) {
   if (!m || !(m.kind in MESSAGE_TAG) || !m.from) return null;
   const body = notificationLine(m.body || '');
   if (!body) return null;
-  const tag = m.keyword ? `‘${m.keyword}’ 키워드` : MESSAGE_TAG[m.kind];
+  const tag = m.keyword ? t('desktop.notify.tagKeyword', { keyword: m.keyword }) : MESSAGE_TAG[m.kind];
   return { title: [senderName(m.from, m.fromBot, m.fromSvc), tag].filter(Boolean).join(' · '), body };
 }
 
