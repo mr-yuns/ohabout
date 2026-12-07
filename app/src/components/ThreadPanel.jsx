@@ -13,6 +13,7 @@ import { roomNow } from '../lib/roomCache.js';
 import { useTimers } from '../lib/timers.js';
 import { askBotQuote, authorLabelOf } from '../../core/botName.mjs';
 import { activityPlainText } from '../../core/activityRequest.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 const noop = () => {};
 const EMPTY = [];
@@ -20,6 +21,7 @@ const EMPTY = [];
 // 스레드 옆 창: 원글과 그 아래에 달린 댓글을 보여 주고, 여기서 댓글을 이어 갑니다.
 // thread: { rootId, root, replies(불러오는 중이면 null), focusId(바로 보여 줄 댓글) }
 export default function ThreadPanel({ thread, snap, user, connected, draftKey, linkPreview, bookmarkRefs = [], rewriteEnabled = false, pending = EMPTY, onRetry, onDiscard, onBookmark, reminderRefs = [], onRemind, onClose, onSend, onReact, onEdit, onDelete, onDecide, onTicket, onRedraft, onShowRoot, onToast, onOpenTask, onPage, onRetryOpen, onReadPosition, onSearch, onOpenSource, onNeedAi }) {
+  const { t } = useT();
   const { room, members, me } = snap;
   const canPost = !!me && !room.archived && !room.dmUnavailable;
   const scroll = useRef(null);
@@ -174,25 +176,25 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
     }}>
       <header className="panel-head">
         <PaneBack title={room.title} onClick={onClose} />
-        <div className="panel-title"><h2>스레드</h2></div>
-        {onSearch && <IconButton label="스레드에서 찾기" onClick={onSearch}><Icon.Search size={16} /></IconButton>}
-        <IconButton label="원본 메시지 보기" onClick={() => onShowRoot(thread.rootId)}><Icon.Out size={16} /></IconButton>
-        <IconButton label="스레드 닫기" onClick={onClose}><Icon.Close size={16} /></IconButton>
+        <div className="panel-title"><h2>{t('chat.threadPanel.title')}</h2></div>
+        {onSearch && <IconButton label={t('chat.threadPanel.find')} onClick={onSearch}><Icon.Search size={16} /></IconButton>}
+        <IconButton label={t('chat.threadPanel.showRoot')} onClick={() => onShowRoot(thread.rootId)}><Icon.Out size={16} /></IconButton>
+        <IconButton label={t('chat.threadPanel.close')} onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>
       {/* 둘째 머리 줄(52px): 옆 대화 칸의 대화 머리 줄과 같은 높이라 세 칸의 아래 선이 한 줄로 이어집니다(docs/design/screens/chat.md). */}
-      <div className="panel-subhead">{!room.dm && <RoomTile id={room.id} title={room.title} size={16} />}<span className="panel-subhead-title">{room.dm ? `${room.title} 님과의 다이렉트 메시지` : room.title}</span>{replies && <span className="panel-subhead-meta">답글 {totalCount}개</span>}</div>
-        {thread.legacyTruncated && <p className="hint">나머지 답글을 보려면 서버 업데이트가 필요해요.</p>}
-        {replies && (thread.hasMore || thread.hasNewer || pageError) && <div className="thread-page-controls" role="group" aria-label="스레드 페이지 이동">
-          <BusyButton className="btn text sm" busy={pageBusy === 'before'} busyText="이전 답글을 불러오는 중" disabled={(!!pageBusy && pageBusy !== 'before') || !thread.hasMore} onClick={() => page('before')}>
-            이전 답글 보기
+      <div className="panel-subhead">{!room.dm && <RoomTile id={room.id} title={room.title} size={16} />}<span className="panel-subhead-title">{room.dm ? t('chat.threadPanel.dmWith', { name: room.title }) : room.title}</span>{replies && <span className="panel-subhead-meta">{t('chat.threadPanel.replies', { n: totalCount })}</span>}</div>
+        {thread.legacyTruncated && <p className="hint">{t('chat.threadPanel.needUpdate')}</p>}
+        {replies && (thread.hasMore || thread.hasNewer || pageError) && <div className="thread-page-controls" role="group" aria-label={t('chat.threadPanel.paging')}>
+          <BusyButton className="btn text sm" busy={pageBusy === 'before'} busyText={t('chat.threadPanel.loadingBefore')} disabled={(!!pageBusy && pageBusy !== 'before') || !thread.hasMore} onClick={() => page('before')}>
+            {t('chat.threadPanel.before')}
           </BusyButton>
-          <BusyButton className="btn text sm" busy={pageBusy === 'after'} busyText="다음 답글을 불러오는 중" disabled={(!!pageBusy && pageBusy !== 'after') || !thread.hasNewer} onClick={() => page('after')}>
-            다음 답글 보기
+          <BusyButton className="btn text sm" busy={pageBusy === 'after'} busyText={t('chat.threadPanel.loadingAfter')} disabled={(!!pageBusy && pageBusy !== 'after') || !thread.hasNewer} onClick={() => page('after')}>
+            {t('chat.threadPanel.after')}
           </BusyButton>
-          <BusyButton className="btn text sm" busy={pageBusy === 'latest'} busyText="최신 답글로 이동 중" disabled={(!!pageBusy && pageBusy !== 'latest') || !thread.hasNewer} onClick={() => page('latest')}>
-            최신 답글로 이동
+          <BusyButton className="btn text sm" busy={pageBusy === 'latest'} busyText={t('chat.threadPanel.goingLatest')} disabled={(!!pageBusy && pageBusy !== 'latest') || !thread.hasNewer} onClick={() => page('latest')}>
+            {t('chat.threadPanel.latest')}
           </BusyButton>
-          {pageError && <div className="thread-page-error" role="alert">{pageError.message} <button type="button" className="link-btn" disabled={!!pageBusy} onClick={() => page(pageError.direction)}>다시 시도</button></div>}
+          {pageError && <div className="thread-page-error" role="alert">{pageError.message} <button type="button" className="link-btn" disabled={!!pageBusy} onClick={() => page(pageError.direction)}>{t('common.retry')}</button></div>}
         </div>}
       <div className="panel-scroll thread-scroll" ref={scroll} onScroll={e => {
         const el = e.currentTarget;
@@ -202,9 +204,9 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
         <div className="thread-body">
           {thread.root && !isGone(thread.root) && <div className="thread-root"><Message m={thread.root} grouped={false} flash={flashId === thread.rootId} qstate={null} ctx={ctx} /></div>}
           {requests.map(m => <Message key={m.id} m={m} grouped={false} ctx={ctx} />)}
-          <div className="thread-count"><span>{!replies ? thread.loadError || '답글을 불러오는 중' : thread.hasMore || thread.hasNewer ? `전체 답글 ${totalCount}개 · 현재 표시 ${count}개` : count ? `답글 ${count}개` : '아직 답글이 없어요. 첫 답글을 남겨 보세요.'}</span>
-            {thread.loadError && <><button type="button" className="btn text sm" onClick={onRetryOpen}>다시 시도</button>
-              {thread.focusId && <button type="button" className="btn text sm" onClick={() => page('latest')}>최신 답글 보기</button>}</>}
+          <div className="thread-count"><span>{!replies ? thread.loadError || t('chat.threadPanel.loading') : thread.hasMore || thread.hasNewer ? t('chat.threadPanel.partial', { total: totalCount, n: count }) : count ? t('chat.threadPanel.replies', { n: count }) : t('chat.threadPanel.none')}</span>
+            {thread.loadError && <><button type="button" className="btn text sm" onClick={onRetryOpen}>{t('common.retry')}</button>
+              {thread.focusId && <button type="button" className="btn text sm" onClick={() => page('latest')}>{t('chat.threadPanel.showLatest')}</button>}</>}
           </div>
           {items.map((it) => (it.type === 'day'
             ? <div key={it.key} className="day-line"><span>{dayLabel(it.at)}</span></div>
@@ -217,7 +219,7 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
             onNeedAi={onNeedAi} />
         </div>
       )}
-      {!canPost && <div className="thread-dock"><p className="hint">{room.dmUnavailable ? '이 사용자와 다이렉트 메시지를 주고받을 수 없어요.' : room.archived ? '보관한 채널이라 읽을 수만 있어요.' : '채널에 들어가면 답글을 달 수 있어요.'}</p></div>}
+      {!canPost && <div className="thread-dock"><p className="hint">{room.dmUnavailable ? t('chat.threadPanel.dmUnavailable') : room.archived ? t('chat.threadPanel.archived') : t('chat.threadPanel.joinToReply')}</p></div>}
     </aside>
   );
 }

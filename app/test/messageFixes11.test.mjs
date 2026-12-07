@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 import { UP_EDIT_OLD_RANGE } from '../src/lib/upEdit.js';
 
-const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
 test('예전 메시지 범위를 보는 중에 ↑ 를 누르면 옛 글을 고치기로 열지 않고 알려 줌(채널·스레드)', () => {
   assert.match(UP_EDIT_OLD_RANGE, /최신 메시지로 이동한 뒤/);
@@ -24,12 +25,12 @@ test('첨부 그림을 못 받으면 누를 수 있는 칩으로 다시 받기',
   const s = src('components/Attach.jsx');
   assert.match(s, /const \[tries, setTries\] = useState\(0\);/);
   assert.match(s, /\}, \[f\.id, source, tries\]\);/);
-  assert.match(s, /aria-label=\{`\$\{f\.name\} 불러오지 못했어요\. 다시 불러오기`\}/);
+  assert.match(s, /aria-label="\{name\} 불러오지 못했어요\. 다시 불러오기"/);
 });
 
 test('올리는 중인 첨부는 이름과 취소 단추를 보이고, 취소하면 메모에서 빼고 메인에도 알림', () => {
   const s = src('components/Attach.jsx');
-  assert.match(s, /aria-label=\{`\$\{u\.name\} 올리기 취소`\} onClick=\{\(\) => attach\.cancelUpload\(u\.uploadId\)\}/);
+  assert.match(s, /aria-label="\{name\} 올리기 취소" onClick=\{\(\) => attach\.cancelUpload\(u\.uploadId\)\}/);
   assert.match(s, /cancelUpload: \(id\) => \{ if \(draft\?\.cancel\(draftKey, id\)\) source\.cancelDraft\?\.\(id\); \}/);
   const c = src('components/Composer.jsx');
   assert.match(c, /uploads: setUploads \}\);/);

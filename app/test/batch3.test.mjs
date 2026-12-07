@@ -136,7 +136,7 @@ test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을
   assert.match(css, /\.fb-attach \.attach-row \{ margin: 0; flex: 1 0 100%; min-width: 0; \}/);
   const tiles = read('src/components/Attach.jsx');
   assert.match(tiles, /<div key=\{f\.id\} className=\{`attach-tile\$\{f\.image \? ' is-image' : ' is-file'\}`\}>/);
-  assert.match(tiles, /className="attach-open" title=\{label\} aria-label=\{`\$\{label\} 미리보기`\} onClick=\{\(\) => setViewing\(f\)\}/);
+  assert.match(tiles, /className="attach-open" title=\{label\} aria-label="\{name\} 미리보기" onClick=\{\(\) => setViewing\(f\)\}/);
   assert.match(tiles, /const label = f\.size != null \? `\$\{f\.name\} · \$\{fileSize\(f\.size\)\}` : f\.name;/);
   assert.match(tiles, /<div key=\{u\.uploadId\} className="attach-tile loading" role="group"/);
   assert.ok(!tiles.includes('attach-chip'));
