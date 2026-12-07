@@ -18,6 +18,9 @@ const HANGUL = /[ㄱ-ㆎ가-힣]/;
 const original = getLocale();
 after(() => setLocale(original));
 const en = createI18n('en').t;
+// en 일정 시각: 보는 사람(이 기기)의 시간대·언어
+const viewerTime = (ms) => createI18n('en').date(ms, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const START = '2026-12-03T01:00:00Z';
 
 // 카드 하나 → { text, l10n }: 웹훅은 toMessage 의 text·l10n, 연결 이벤트는 rawText·rawL10n
 const cardOf = (c) => {
@@ -70,27 +73,56 @@ test('영어 대표 글: 프리셋마다 한 줄씩', () => {
   assert.equal(say(EVENT_CASES, 'jira.transitioned'), '[Jira] OPS-7 [Bug] Status changed · Disk is full · To Do → In Progress · Park\nhttps://acme.atlassian.net/browse/OPS-7');
   assert.equal(say(EVENT_CASES, 'slack.channel'), '[Slack] #dev New message · Choi\ndeploy is ready\nhttps://acme.slack.com/archives/C01/p1');
   assert.equal(say(EVENT_CASES, 'gmail.nosubject'), '[Gmail] New email · Boss <boss@​acme.com>\nSubject: (no subject)');
-  assert.equal(say(EVENT_CASES, 'cal.soon'), '[Google Calendar] Starts in 10 minutes · Weekly sync\nThu, Dec 3, 10:00 AM GMT+9\nhttps://calendar.google.com/event?eid=1');
+  assert.equal(say(EVENT_CASES, 'cal.soon'), `[Google Calendar] Starts in 10 minutes · Weekly sync\n${viewerTime(Date.parse(START))}\nhttps://calendar.google.com/event?eid=1`);
   assert.equal(say(EVENT_CASES, 'cal.allday'), '[Google Calendar] New invitation · Weekly sync\n2026-12-25 (all day)\nhttps://calendar.google.com/event?eid=1');
 });
 
-test('일정 시각: 보는 사람의 언어로, 일정이 있는 시간대의 시각으로(받는 사람 기기의 시간대에 기대지 않아 모두 같은 때를 읽음)', () => {
-  const ev = { summary: 'Sync', start: { dateTime: '2026-12-03T01:00:00Z' } };
-  const one = (tz, t) => { const r = calendarEventText(ev, { kind: 'soon', tz, minutes: 5 }); return renderL10n({ text: r.rawText, l10n: r.rawL10n }, t); };
-  assert.match(one('Asia/Seoul', en), /Thu, Dec 3, 10:00 AM GMT\+9/);
-  assert.match(one('America/New_York', en), /Wed, Dec 2, 8:00 PM (GMT-5|EST)/);
-  assert.match(calendarEventText(ev, { kind: 'soon', tz: 'Asia/Seoul', minutes: 5 }).rawText, /\n12\/3\(목\) 10:00$/);
-  assert.match(calendarEventText(ev, { kind: 'soon', tz: 'America/New_York', minutes: 5 }).rawText, /\n12\/2\(수\) 20:00$/);
-  // 시간대 이름이 잘못이어도 던지지 않고 ISO 시각으로(예전과 같음)
-  assert.match(calendarEventText(ev, { kind: 'soon', tz: 'Not/AZone' }).rawText, /\n2026-12-03T01:00:00\.000Z$/);
-  // 어느 기기든 같은 글: 보내는 쪽 시간대가 다른 기기에서도 l10nMatches 가 참
-  for (const tz of ['Asia/Seoul', 'America/New_York', 'UTC']) {
-    const r = calendarEventText(ev, { kind: 'soon', tz, minutes: 5 });
-    assert.ok(l10nMatches(r.rawL10n, r.rawText), tz);
-  }
-  // 분 수는 단수·복수
+test('일정 시각: en 은 보는 사람의 시간대로, ko 는 봇 주인 Mac 의 시간대로(l10nMatches 는 ko 글만 견줌)', () => {
+  const ev = { summary: 'Sync', start: { dateTime: START } };
+  const card = (tz, minutes = 5) => calendarEventText(ev, { kind: 'soon', tz, minutes });
+  const seoul = card('Asia/Seoul');
+  const ny = card('America/New_York');
+  // en: 두 카드 모두 이 기기(보는 사람)의 시간대 글
+  for (const r of [seoul, ny]) assert.equal(renderL10n({ text: r.rawText, l10n: r.rawL10n }, en), `[Google Calendar] Starts in 5 minutes · Sync\n${viewerTime(Date.parse(START))}`);
+  assert.match(viewerTime(Date.parse(START)), /GMT|UTC|[A-Z]{3}/, '시간대 이름이 보여요');
+  // ko: 봇 주인 Mac 의 시간대(예전 글 그대로)
+  assert.match(seoul.rawText, /\n12\/3\(목\) 10:00$/);
+  assert.match(ny.rawText, /\n12\/2\(수\) 20:00$/);
+  // 시간대 이름이 잘못이면 ko 는 던지지 않고 ISO 시각(예전과 같음)
+  assert.match(card('Not/AZone').rawText, /\n2026-12-03T01:00:00\.000Z$/);
+  for (const tz of ['Asia/Seoul', 'America/New_York', 'UTC']) assert.ok(l10nMatches(card(tz).rawL10n, card(tz).rawText), tz);
   const m1 = calendarEventText(ev, { kind: 'soon', tz: 'UTC', minutes: 1 });
   assert.match(renderL10n({ text: m1.rawText, l10n: m1.rawL10n }, en), /Starts in 1 minute ·/);
+});
+
+test('ko 일정 시각은 기기·ICU 에 기대지 않고 직접 이어 붙여요(자정·정오·해 넘김·일광절약·반 시간 시간대)', () => {
+  const at = (iso, tz) => koT('hooks.when', { ms: Date.parse(iso), tz, day: '' });
+  assert.equal(at('2026-12-02T15:05:00Z', 'Asia/Seoul'), '12/3(목) 00:05', '자정 직후는 00 시(24 시 아님)');
+  assert.equal(at('2026-12-02T14:59:00Z', 'Asia/Seoul'), '12/2(수) 23:59');
+  assert.equal(at('2026-12-03T03:00:00Z', 'Asia/Seoul'), '12/3(목) 12:00', '정오');
+  assert.equal(at('2026-12-31T15:00:00Z', 'Asia/Seoul'), '1/1(금) 00:00', '해 넘김');
+  assert.equal(at('2026-12-31T23:59:30Z', 'UTC'), '12/31(목) 23:59', '초는 버려요');
+  assert.equal(at('2027-01-01T00:00:00Z', 'UTC'), '1/1(금) 00:00');
+  assert.equal(at('2026-07-01T03:30:00Z', 'America/New_York'), '6/30(화) 23:30', '일광절약');
+  assert.equal(at('2026-12-03T00:00:00Z', 'Asia/Kolkata'), '12/3(목) 05:30', '반 시간 시간대');
+  assert.equal(at('2026-12-03T00:00:00Z', 'Pacific/Auckland'), '12/3(목) 13:00');
+  assert.equal(at('2026-03-01T00:00:00Z', 'UTC'), '3/1(일) 00:00');
+  assert.equal(at('2026-12-03T00:00:00Z', 'Not/AZone'), '2026-12-03T00:00:00.000Z');
+});
+
+test('번역 칸 params 에는 한글이 없어요(이름·제목은 쓴 사람의 글, 낱말은 사전이)', () => {
+  let n = 0;
+  for (const c of [...HOOK_CASES, ...EVENT_CASES]) {
+    const { l10n } = cardOf(c);
+    if (!l10n) continue;
+    for (const [k, v] of Object.entries(l10n.params)) { n += 1; if (typeof v === 'string') assert.ok(!HANGUL.test(v), `${c.id}.${k}: ${v}`); }
+  }
+  assert.ok(n > 300);
+});
+
+test('영어: 번호 없는 GitHub 보안 알림은 "#null" 없이', () => {
+  assert.equal(en('hooks.event.github', { label: '', lk: 'security', repo: 'o/r', tail: 'null', event: 'security.alert' }), '[GitHub] o/r security alert Security alert');
+  assert.equal(en('hooks.event.github', { label: '', lk: 'security', repo: 'o/r', tail: '4', event: 'security.alert' }), '[GitHub] o/r security alert #4 Security alert');
 });
 
 test('큰 본문: 번역 칸이 크기 한도를 넘으면 버리고 한국어 글이 보여요', () => {

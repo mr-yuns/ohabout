@@ -37,14 +37,18 @@ const GL_LK = { tag: (p) => `${p.repo} 태그 ${p.tail}`, release: (p) => `${p.r
 const eventHead = (name, label, what, p) => `[${name}] ${label} ${what}${p.title ? ` · ${p.title}` : ''}${p.workflow ? ` · ${p.workflow}` : ''}${p.environment ? ` · ${p.environment}` : ''}${p.labelName ? ` · ${p.labelName}` : ''}${after(p.who)}`;
 const raw = (head, url) => [head, url].filter(Boolean).join('\n');
 
-// 일정 시각(월/일(요일) 시:분, 일정이 있는 곳의 시간대). 하루 종일 일정은 날짜 글, 시각이 없으면 빈 글
+// 일정 시각(월/일(요일) 시:분, 봇 주인 Mac 의 시간대). 하루 종일 일정은 날짜 글, 시각이 없으면 빈 글.
+// 읽는 기기마다 koT 로 다시 만들어 text 와 견주므로(l10nMatches) 기기·ICU 버전에 따라 달라지면 안 돼요:
+// Intl 은 시간대의 숫자 부분(년·월·일·시·분)만 읽고(언어 설정 없는 en-US, h23), 글은 여기서 직접 이어 붙여요(요일 이름도 표로).
 const when = (p) => {
   const ms = Number(p.ms);
   if (!(ms > 0)) return p.day ? `${p.day} 하루 종일` : '';
   try {
-    const f = new Intl.DateTimeFormat('ko-KR', { timeZone: p.tz, month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-    const x = Object.fromEntries(f.formatToParts(new Date(ms)).map((part) => [part.type, part.value]));
-    return `${x.month}/${x.day}(${x.weekday}) ${x.hour}:${x.minute}`;
+    const minute = Math.floor(ms / 60000) * 60000;
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: p.tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    const x = Object.fromEntries(f.formatToParts(new Date(minute)).map((part) => [part.type, Number(part.value)]));
+    const local = new Date(Date.UTC(x.year, x.month - 1, x.day, x.hour % 24, x.minute));
+    return `${local.getUTCMonth() + 1}/${local.getUTCDate()}(${'일월화수목금토'[local.getUTCDay()]}) ${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
   } catch { return new Date(ms).toISOString(); }
 };
 

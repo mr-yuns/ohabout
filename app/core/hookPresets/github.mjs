@@ -194,7 +194,7 @@ export function ghEventText(ev) {
   const what = GH_EVENT_LABEL[ev.event] || ev.event;
   // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
   const { rawText: raw, rawL10n } = rawCard('hooks.event.github', {
-    label: ev.label ?? '', lk: ev.lk || '', repo: ev.repo ?? '', tail: ev.tail ?? '', event: ev.event ?? '', title: ev.title || '', workflow: ev.workflow || '', environment: ev.environment || '',
+    label: ev.lk ? '' : (ev.label ?? ''), lk: ev.lk || '', repo: ev.repo ?? '', tail: ev.tail ?? '', event: ev.event ?? '', title: ev.title || '', workflow: ev.workflow || '', environment: ev.environment || '',
     labelName: '', who: ev.sender?.login ? clean(ev.sender.login, 40) : '', url: ev.url ? link(ev.url) : '',
   });
   const facts = [

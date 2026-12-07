@@ -31,20 +31,20 @@ const GL_EVENT = {
 const JIRA_EVENT = { 'issue.opened': 'New issue', 'issue.updated': 'Issue updated', 'issue.transitioned': 'Status changed', 'issue.assigned': 'Assignee changed', comment: 'Reply', 'label.added': 'Label added' };
 
 // What a card is about: a plain name (label), or a word plus a value (lk: tag, release, deploy, security; tail: the value after it)
-const GH_LK = { tag: (p) => `${p.repo} tag ${p.tail}`, release: (p) => `${p.repo} release ${p.tail}`, deploy: (p) => `${p.repo} deployment ${p.tail}`, security: (p) => `${p.repo} security alert #${p.tail}` };
+const GH_LK = { tag: (p) => `${p.repo} tag ${p.tail}`, release: (p) => `${p.repo} release ${p.tail}`, deploy: (p) => `${p.repo} deployment ${p.tail}`, security: (p) => (p.tail === 'null' ? `${p.repo} security alert` : `${p.repo} security alert #${p.tail}`) };
 const GL_LK = { tag: (p) => `${p.repo} tag ${p.tail}`, release: (p) => `${p.repo} release ${p.tail}`, deploy: (p) => `${p.repo} deployment ${p.tail}`, security: (p) => `${p.repo} security job ${p.tail}` };
 const ghLabel = (p) => (Object.hasOwn(GH_LK, p.lk) ? GH_LK[p.lk](p) : p.label);
 const glLabel = (p) => (Object.hasOwn(GL_LK, p.lk) ? GL_LK[p.lk](p) : p.label);
 const eventHead = (name, label, what, p) => `[${name}] ${label} ${what}${p.title ? ` · ${p.title}` : ''}${p.workflow ? ` · ${p.workflow}` : ''}${p.environment ? ` · ${p.environment}` : ''}${p.labelName ? ` · ${p.labelName}` : ''}${after(p.who)}`;
 const raw = (head, url) => [head, url].filter(Boolean).join('\n');
 
-// When an event starts, in the viewer's language and the time zone the event is in (the zone is part of the card so every device reads the same moment).
+// When an event starts, in the viewer's language and time zone (the zone name is shown). The Korean text uses the bot owner's Mac zone (p.tz).
 // All-day events show the date; no time at all shows nothing.
 const when = (p, h) => {
   const ms = Number(p.ms);
   if (!(ms > 0)) return p.day ? `${p.day} (all day)` : '';
   try {
-    return h.date(ms, { timeZone: p.tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    return h.date(ms, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
   } catch { return new Date(ms).toISOString(); }
 };
 
