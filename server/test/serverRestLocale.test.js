@@ -71,6 +71,21 @@ test('진행 단계 오류: StagesError 는 키를 달고, 한국어 글은 그�
   assert.equal(enMsg.message, 'You can set from 2 to 12 progress stages.');
 });
 
+test('담당 역할 오류: 공유 사본의 한국어 문구가 키로 되돌아가 요청의 언어로 나옴(ko 는 예전 글 그대로)', async () => {
+  const cases = [
+    [[1], 'errors.bad_stage_roles', '담당 역할이 올바르지 않아요.', "The roles in charge aren't valid."],
+    [[' '], 'errors.bad_stage_roles_2', '담당 역할 이름을 입력해 주세요.', 'Enter a role name.'],
+    [['가'.repeat(21)], 'errors.bad_stage_roles_3', '담당 역할 이름은 20자까지 입력할 수 있어요.', 'A role name can be up to 20 characters.'],
+    [['a', 'b', 'c', 'd', 'e', 'f'], 'errors.bad_stage_roles_4', '담당 역할은 단계마다 5개까지 정할 수 있어요.', 'A stage can have up to 5 roles in charge.'],
+  ];
+  for (const [roles, key, ko, en] of cases) {
+    assert.throws(() => normalizeStages([{ label: 'a', roles }, { label: 'b' }]), (e) => e instanceof StagesError && e.key === key && e.message === ko, key);
+    const body = { title: 'stage roles', kind: 'feature', stages: [{ label: 'a', roles }, { label: 'b' }] };
+    assert.equal((await withLang(undefined, () => call('POST', '/api/rooms', body, token))).error.message, ko);
+    assert.equal((await withLang('en', () => call('POST', '/api/rooms', body, token))).error.message, en);
+  }
+});
+
 test('연결 주소 거절(safeFetch): 한국어 message 와 사전 키·영어 문구가 함께', async () => {
   const safe = createSafeFetch({});
   await assert.rejects(safe.check('http://example.com'), (e) => e.status === 400 && e.code === 'svc_url_blocked' && e.key === 'errors.svc_url_blocked_2' && e.message === 'https 주소만 쓸 수 있어요.');
