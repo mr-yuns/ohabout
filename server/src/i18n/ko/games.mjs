@@ -1,5 +1,5 @@
 // 게임 카드·설정 창 문구(한국어).
-import { withJosa } from '../../botName.mjs';
+import { withJosa } from '../josa.mjs';
 import { roomWord, thisRoom } from '../../roomTerms.mjs';
 export default {
   fair: {
