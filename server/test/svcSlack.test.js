@@ -397,6 +397,9 @@ test('[토큰 잊기]: 구성 토큰만 지우고 봇 앱은 계속 답해요. �
   ID.bot2 = bot2;
   const k = await call('PUT', `/api/svc-bots/${bot2}/connectors/slack`, { connectionId: ID.conn }, T.me);
   assert.match(k.setup.error, /구성 토큰/);
+  // 같은 실패를 영어 앱이 부르면 영어 문구(afterScopes 의 오류도 요청의 언어를 따름)
+  const en = await (await fetch(`${base}/api/svc-bots/${bot2}/connectors/slack`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', 'X-Room-Lang': 'en', Authorization: `Bearer ${T.me}` }, body: JSON.stringify({ connectionId: ID.conn }) })).json();
+  assert.ok(en.setup.error && !/[가-힣]/.test(en.setup.error), en.setup.error);
   const back = await call('POST', '/api/svc-connect/slack', { token: sl.configToken('U0KIM') }, T.me);
   assert.equal(back.connection.id, ID.conn);
   const app = await call('POST', `/api/svc-bots/${bot2}/slack/app`, {}, T.me);

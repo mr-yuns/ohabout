@@ -308,7 +308,7 @@ export function createSlackProvider({
     if (bad) throw new x.HttpError(400, 'bad_channel', 'errors.bad_channel', undefined, { clip: clip(bad, 40) });
   }
   /** 봇 연결을 저장한 뒤: 이 봇의 앱이 없으면(또는 다른 워크스페이스로 바꿨으면) 만들고 설치 주소를 돌려줘요. 실패는 setup.error 로(봇 연결은 남음) */
-  async function afterScopes({ bot, connection, prevConnectionId }) {
+  async function afterScopes({ bot, connection, prevConnectionId, locale }) {
     if (!connection || connection.provider !== 'slack') return {};
     const s = appSecret(bot.id);
     const user = { id: bot.owner_id };
@@ -323,7 +323,7 @@ export function createSlackProvider({
       const now = appSecret(bot.id);
       return now.botToken ? { installed: true } : { installUrl: installUrl(user, bot, connection) };
     } catch (e) {
-      return { error: e?.message || 'Slack 앱을 만들지 못했어요.' };
+      return { error: (e instanceof x.HttpError ? e : new x.HttpError(502, 'slack_app_failed', e?.message || 'errors.slack_app_failed_4')).textFor(locale) };
     }
   }
   const outKey = (ref) => `chan:${ref?.target?.team || ''}/${ref?.target?.channel || ''}`;

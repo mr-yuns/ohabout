@@ -655,6 +655,7 @@ export default {
   slack_app_failed: (p) => `Couldn't create the Slack app (${p.e || 'connection'}).${p.e2}`,
   slack_app_failed_2: "Slack didn't return all the app info.",
   slack_app_failed_3: (p) => `Couldn't turn on the receiving address for the Slack app (${p.e || 'connection'}). Check that the server's public address is reachable from outside, then select [Recreate app].`,
+  slack_app_failed_4: "Couldn't create the Slack app.",
   slack_no_app: "This bot doesn't have a Slack app yet.",
   bad_channel: (p) => `The Slack channel ID isn't valid: ${p.clip}`,
   slack_not_connected: "Turn on a Slack workspace for this bot first.",

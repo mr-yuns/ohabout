@@ -652,6 +652,7 @@ export default {
   slack_app_failed: (p) => `Slack 앱을 만들지 못했어요(${p.e || '연결'}).${p.e2}`,
   slack_app_failed_2: 'Slack 이 앱 정보를 다 돌려주지 않았어요.',
   slack_app_failed_3: (p) => `Slack 앱에 받기 주소를 켜지 못했어요(${p.e || '연결'}). 서버 공개 주소가 바깥에서 닿는지 확인한 뒤 [앱 다시 만들기]를 눌러 주세요.`,
+  slack_app_failed_4: 'Slack 앱을 만들지 못했어요.',
   slack_no_app: '이 봇의 Slack 앱이 아직 없어요.',
   bad_channel: (p) => `Slack 채널 번호가 맞지 않아요: ${p.clip}`,
   slack_not_connected: '이 봇에 Slack 워크스페이스를 먼저 켜 주세요.',

@@ -39,7 +39,7 @@
 //     checkScopes?({ user, bot, scopes, connection })    봇이 고른 범위(저장소 등)가 그 사람이 쓸 수 있는 것인지(던지면 400)
 //     checkConnect?({ user, bot, scopes, connection })   봇에서 켤 때마다 더 볼 것(던지면 그 오류. Google: 실행 Mac 의 연결인지)
 //     verifyScopes?({ user, bot, scopes, connection, secret }) → 아무 값   저장 전에 공급자 API 로 범위를 확인(비동기, 던지면 그 오류. GitLab 프로젝트 권한)
-//     afterScopes?({ bot, connector, connection, scopes, prevScopes, prevConnectionId, pre }) → setup   저장 뒤(웹훅 만들기 등), 답의 setup 으로 돌아감
+//     afterScopes?({ bot, connector, connection, scopes, prevScopes, prevConnectionId, pre, locale }) → setup   저장 뒤(웹훅 만들기 등), 답의 setup 으로 돌아감
 //     onBotDeleted?({ botId, connector: { provider, extApp, connectionId, scopes }, secrets })   봇·봇 연결을 지운 뒤(공급자 쪽 정리)
 //     sweep?(t)                                          30초마다(svcTick) }
 //   공급자 모듈이 부르는 함수는 createSvcConnect 가 돌려주는 값(saveConnection·receive·recordPost 등)이에요.
@@ -813,7 +813,7 @@ export function createSvcConnect(d) {
         if (p0?.afterScopes) {
           const bot = svc.s$.bot.get(Number(params[0]));
           const k = c$.connector.get(bot.id, p0.id);
-          out.setup = await p0.afterScopes({ bot, connector: k, connection: c$.conn.get(k.connection_id), scopes: json(k.scopes, []), prevScopes: prev ? json(prev.scopes, []) : [], prevConnectionId: prev?.connection_id ?? null, pre });
+          out.setup = await p0.afterScopes({ bot, connector: k, connection: c$.conn.get(k.connection_id), scopes: json(k.scopes, []), prevScopes: prev ? json(prev.scopes, []) : [], prevConnectionId: prev?.connection_id ?? null, pre, locale: req.locale });
           out.connector = connectorOut(bot, c$.connector.get(bot.id, p0.id));
         }
         return out;
