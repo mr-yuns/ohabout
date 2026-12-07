@@ -57,8 +57,8 @@ export function folderConfirmText(folder, risk = {}, room = null) {
   const name = String(folder || '').replace(/\/+$/, '').split('/').pop() || String(folder || '');
   const shortName = name.length > 40 ? `${name.slice(0, 38)}…` : name;
   const kind = roomKind(room);
-  const ask = t('desktop.dialog.folder.ask', { name: shortName, where: thisRoom(room, '의'), kind }); // hangul-ok: Korean-only josa argument of a dictionary sentence
-  return { message: `${ask} ${risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.folder.out', { where: roomWord(room, '에'), kind })}` }; // hangul-ok: Korean-only josa argument of a dictionary sentence
+  const ask = t('desktop.dialog.folder.ask', { name: shortName, where: thisRoom(room, '의', t), kind }); // hangul-ok: Korean-only josa argument of a dictionary sentence
+  return { message: `${ask} ${risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.folder.out', { where: roomWord(room, '에', t), kind })}` }; // hangul-ok: Korean-only josa argument of a dictionary sentence
 }
 
 /**

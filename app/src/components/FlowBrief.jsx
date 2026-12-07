@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { AutoTextarea, BusyButton, Chip, Icon } from '../ui.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { stageLabelOf } from '../lib/stages.js';
 import { FIX_LABEL, SOURCE_LABEL, SOURCE_TONE, sourceLine, sourceName, sourceOf, summaryGroups } from '../lib/flowBrief.js';
 
 const KIND_ICON = { guide: Icon.Doc, link: Icon.Link, folder: Icon.Folder };
@@ -140,7 +141,7 @@ export function BriefCheck({ roomId, brief, onToast, onDone }) {
     <div className="flow-card brief-check" role="group" aria-label={t('flow.briefUi.checkLabel')}>
       <div className="flow-card-head">
         <span className="flow-card-kind">{t('flow.briefUi.summary')}</span>
-        <span className="flow-card-sub">{brief.stageLabel ? t('flow.briefUi.stage', { label: brief.stageLabel }) : ''}</span>
+        <span className="flow-card-sub">{brief.stageLabel ? t('flow.briefUi.stage', { label: stageLabelOf({ label: brief.stageLabel }, t) }) : ''}</span>
       </div>
       {summary.goal && <p className="brief-goal selectable"><b>{t('flow.briefUi.goal')}</b> {summary.goal}</p>}
       {summaryGroups(summary).map(([label, rows]) => (

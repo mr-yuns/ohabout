@@ -13,7 +13,7 @@ import FilePreview from './FilePreview.jsx';
 import ActivityPreview from './ActivityPreview.jsx';
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { activityName, originLabel, rangeText, taskActivitySource, taskFiles, taskLegacyKey, taskTitle } from '../lib/aiTask.js';
-import { HANDOFF_TEXT, handoffErrorText } from '../../core/botHandoff.mjs';
+import { handoffErrorText, handoffText } from '../../core/botHandoff.mjs';
 import { CarryChoice } from './FlowStartRow.jsx';
 import './taskScope.css';
 import { botAuthorName } from '../../core/botName.mjs';
@@ -92,7 +92,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
   const status = stale ? 'stopped' : e.status;
   const label = STATUS_KEYS.includes(status) ? t(`ai.task.status.${status}`) : '';
   const tone = STATUS_TONE[status];
-  const goRoom = t('ai.task.goRoom', { where: thisRoom(dm, '으로/로'), kind: roomKind(dm) }); // hangul-ok: josa arg of the core helper
+  const goRoom = t('ai.task.goRoom', { where: thisRoom(dm, '으로/로', t), kind: roomKind(dm) }); // hangul-ok: josa arg of the core helper
   const o = e.origin || {};
   const split = splitTaskBody(e);
   const act = e.dest !== 'decision' && split.activity?.kind && split.activity.key ? split.activity : null;
@@ -105,17 +105,17 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
     try {
       const out = await window.room.wsTaskCarry(roomId, e.id, carryChoice);
       setChoose(false);
-      onToast(out?.started ? HANDOFF_TEXT.carried : HANDOFF_TEXT.cancelled);
+      onToast(out?.started ? handoffText(t).carried : handoffText(t).cancelled);
     } catch (err) {
       if (err?.code === 'ws_choose') { setChoose(true); return; }
       if (err?.code === 'no_folder') {
         const picked = await window.room.pickFolder().catch(() => null);
-        const set = picked ? await window.room.setFolder(roomId, picked, false).catch((x) => { onToast(x?.message || HANDOFF_TEXT.failed, null, 'error'); return null; }) : null;
+        const set = picked ? await window.room.setFolder(roomId, picked, false).catch((x) => { onToast(x?.message || handoffText(t).failed, null, 'error'); return null; }) : null;
         if (set) { setBusy(false); return carry(carryChoice); }
-        onToast(HANDOFF_TEXT.cancelled);
+        onToast(handoffText(t).cancelled);
         return;
       }
-      onToast(handoffErrorText(err), null, 'error');
+      onToast(handoffErrorText(err, t), null, 'error');
     } finally {
       setBusy(false);
     }
@@ -128,7 +128,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
         <b className="ai-task-title">{e.title || taskTitle(e, dm)}</b>
         <span className="grow" />
         {label && <Chip tone={tone}>{label}</Chip>}
-        {e.carried && <Chip tone="ok">{HANDOFF_TEXT.carriedChip}</Chip>}
+        {e.carried && <Chip tone="ok">{handoffText(t).carriedChip}</Chip>}
         <time>{clock(e.at)}</time>
       </div>
       {o.composer ? (
@@ -185,7 +185,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
               {(r.refs || []).map((ref, i, all) => (
                 <button key={ref.id} type="button" className="ai-task-ref" onClick={() => onJump(ref.id, ref.threadId || null)} title={t('ai.task.goMessage')}>
                   <span className="ai-task-ref-text">{ref.snippet}</span>
-                  <span className="ai-task-ref-meta">{all[i - 1]?.authorName === ref.authorName && all[i - 1]?.authorIsAi === ref.authorIsAi ? '' : `${ref.authorIsAi ? botAuthorName(ref.authorName) : ref.authorName} · `}{refWhen(ref.createdAt)}</span>
+                  <span className="ai-task-ref-meta">{all[i - 1]?.authorName === ref.authorName && all[i - 1]?.authorIsAi === ref.authorIsAi ? '' : `${ref.authorIsAi ? botAuthorName(ref.authorName, null, t) : ref.authorName} · `}{refWhen(ref.createdAt)}</span>
                   <Icon.Right size={12} />
                 </button>
               ))}
@@ -204,7 +204,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
 
       {!live || stale ? (
         <>
-          <p className="task-hint">{HANDOFF_TEXT.oldTaskNote}</p>
+          <p className="task-hint">{handoffText(t).oldTaskNote}</p>
           {choose && !e.carried ? (
             <CarryChoice busy={busy} onPick={(c) => carry(c)} onCancel={() => setChoose(false)} />
           ) : (
@@ -212,7 +212,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
               {split.body && <button type="button" className="btn text sm" onClick={() => copyText(split.body).then((ok) => onToast(ok ? t('ai.task.copied') : t('ai.task.copyFailed')))}>{t('ai.task.copy')}</button>}
               {e.dest === 'decision' && e.status === 'pending' && <button type="button" className="btn sm" onClick={() => onJump(o.id, o.threadId || null)}>{t('ai.task.judge')}</button>}
               {/* 이미 넘긴 항목은 위 칩만 보이고 다시 넘기지 않아요(메인도 carried 면 거절) */}
-              {!e.carried && <BusyButton className="btn sm primary" busy={busy} busyText={t('ai.task.carrying')} onClick={() => carry()}>{HANDOFF_TEXT.carryButton}</BusyButton>}
+              {!e.carried && <BusyButton className="btn sm primary" busy={busy} busyText={t('ai.task.carrying')} onClick={() => carry()}>{handoffText(t).carryButton}</BusyButton>}
             </div>
           )}
         </>

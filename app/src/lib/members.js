@@ -5,6 +5,7 @@ import { aiLabelOf, nameHint } from './format.js';
 import { botNameOf } from '../../core/botName.mjs';
 import { thisRoom } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
+import { roleLabel } from './stages.js';
 // 질문 받을 사람 규칙은 Mac·폰·메인 프로세스가 같이 쓰는 core/botName.mjs 한곳에 둬요(0단계 검토 R-3·R-12).
 export { askableMembers } from '../../core/botName.mjs';
 
@@ -16,8 +17,8 @@ export function sortMembers(members, online = null) {
   return [...(members || [])].sort((a, b) => on(a) - on(b) || byName(a, b));
 }
 
-/** 이름 아래의 한 줄: 역할 · 직무(같은 이름이 또 있으면 메일 앞부분도). 없으면 빈 글자. */
-export const memberSub = (m, dups = null) => [...new Set([m?.role, m?.title, nameHint(m, dups)].map((x) => String(x || '').trim()).filter(Boolean))].join(' · ');
+/** 이름 아래의 한 줄: 역할 · 직무(같은 이름이 또 있으면 메일 앞부분도). 없으면 빈 글자. 기본 역할은 보는 사람의 언어로. */
+export const memberSub = (m, dups = null) => [...new Set([roleLabel(m?.role, t), m?.title, nameHint(m, dups)].map((x) => String(x || '').trim()).filter(Boolean))].join(' · ');
 
 /** 구성원 목록의 줄들 [{ userId, name, me, online, disabled, sub }]. online: Set(모르면 null, 접속 점을 그리지 않음) */
 export function memberRows(members, { online = null, meId = null, dups = null } = {}) {
@@ -49,7 +50,7 @@ export function profilePerson({ userId, person = null, members = [], profile = n
     title: pick('title'),
     statusText: String(member?.statusText ?? person?.statusText ?? mine?.statusText ?? profile?.statusText ?? '').trim(),
     inRoom: !!member,
-    role: member ? String(member.role || '').trim() : '',
+    role: member ? roleLabel(String(member.role || '').trim(), t) : '', // 보일 이름(기본 역할은 보는 사람의 언어로)
     ai: member?.ai || '',
     botAlias: member?.botAlias || '',
     aiMentionStatus: member ? aiMentionStatus(member) : '',
@@ -65,8 +66,8 @@ export function profileLines(p, { dm = false } = {}) {
   if (p.statusText) lines.push({ key: 'status', label: t('room.profile.status'), value: p.statusText });
   if (p.email) lines.push({ key: 'email', label: t('room.profile.email'), value: p.email, copy: true });
   if (p.inRoom && !p.disabled) {
-    lines.push({ key: 'role', label: t('room.profile.roleIn', { room: thisRoom(dm, '에서의'), dm }), value: p.role || t('room.profile.roleNone') }); // hangul-ok: phase 4.4 (core josa argument)
-    lines.push({ key: 'ai', label: t('room.profile.bot'), value: !p.ai || p.ai === 'none' ? t('room.profile.botOff', { room: thisRoom(dm, '에서'), dm }) : `${botNameOf(p)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` }); // hangul-ok: phase 4.4 (core josa argument)
+    lines.push({ key: 'role', label: t('room.profile.roleIn', { room: thisRoom(dm, '에서의', t), dm }), value: p.role || t('room.profile.roleNone') }); // hangul-ok: phase 4.4 (core josa argument)
+    lines.push({ key: 'ai', label: t('room.profile.bot'), value: !p.ai || p.ai === 'none' ? t('room.profile.botOff', { room: thisRoom(dm, '에서', t), dm }) : `${botNameOf(p, t)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` }); // hangul-ok: phase 4.4 (core josa argument)
   }
   return lines;
 }

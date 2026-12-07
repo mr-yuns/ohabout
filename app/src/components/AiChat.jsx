@@ -4,6 +4,8 @@
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activityRequest.mjs';
 import './activity.css';
+import { switchLine } from '../../core/workspaceSwitch.mjs';
+import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { createPortal } from 'react-dom';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
@@ -140,7 +142,7 @@ const CONTEXT_FIELDS = tTable('ai.chat.contextField', ['artifacts', 'stage', 'me
 // dm: 방 종류(channel.dm): "채널 정보"/"다이렉트 메시지 정보"(core/roomTerms.mjs)
 function ChannelContext({ info, dm = null }) {
   const { t } = useT();
-  const word = roomWord(dm);
+  const word = roomWord(dm, '', t);
   const kind = roomKind(dm);
   const fields = (info.fields || []).map(key => (key === 'room' ? t('ai.chat.contextRoom', { word, kind }) : CONTEXT_FIELDS[key])).filter(Boolean);
   return <details className="ai-context-details">
@@ -211,7 +213,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   // ! 셸 모드로 내가 실행한 명령과 출력(다음 요청에 함께 보내는지, Codex 세션에 남았는지)
   if (e.type === 'shell') return <ShellEntry e={e} api={api} onToast={onToast} working={working} />;
   // 세션 구분 줄: 새 세션으로 시작했거나(직접·폴더 바꿈·이어 가던 세션 없음) 그 위의 대화는 이어지지 않아요.
-  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.text}</span><time>{clock(e.at)}</time></div>;
+  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.wsSwitch ? switchLine({ name: shortAiName(e.wsSwitch.to), count: e.wsSwitch.count }, t) : e.text}</span><time>{clock(e.at)}</time></div>;
   if (e.type === 'error') {
     // 멈추거나 실패해도 그때까지의 진행(생각·도구·고친 파일)은 같은 말풍선에 그대로 남습니다.
     const parts = entryParts(e);
@@ -228,12 +230,12 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   }
   function shared(opts) {
     setBox(null);
-    onToast(opts.questionTo ? t('ai.chat.questionSent') : t('ai.chat.shared', { label: shareLabel(channel?.dm) }));
+    onToast(opts.questionTo ? t('ai.chat.questionSent') : t('ai.chat.shared', { label: shareLabel(channel?.dm, t) }));
   }
   const ShareBox = channel?.ShareBox;
 
   // 복사·공유·할 일로 추가에 쓰는 답 글: 투표·사다리 블록은 JSON 대신 "[투표 제안]" 같은 짧은 표시로(core/activityRequest.mjs).
-  const plainAnswer = activityPlainText(e.text || '');
+  const plainAnswer = activityPlainText(e.text || ''); // 채널에 올리거나 복사해 나가는 글이라 한국어 그대로
   function sharePersonal() {
     const content = reply.current?.querySelector(':scope > .ai-text');
     const selection = window.getSelection();
@@ -277,17 +279,17 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       {box && ShareBox ? <ShareBox initial={plainAnswer} mode={box} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className="ai-reply-actions">
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
-            title={shareLabel(false)}
-            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false)}</button>}
+            title={shareLabel(false, t)}
+            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false, t)}</button>}
           {/* 넘겨받은 요청의 답(3b)은 [방에 올리기](비밀값 검사·넘기기 카드의 답글)로만 나가요. 다른 공유·질문 길은 숨겨요. */}
           {e.handoff && channel?.HandoffPost && <channel.HandoffPost e={e} onToast={onToast} />}
-          {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm)}</button>}
+          {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm, t)}</button>}
           {activityDraft?.kind && !activityPost?.posted && channel?.onActivityDraft && <button type="button" className="link-btn" onClick={() => channel.onActivityDraft(activityDraft)}>
             <Icon.Edit size={14} />{activityDraft.kind === 'poll' ? t('ai.chat.openPollDraft') : t('ai.chat.openLadderDraft')}
           </button>}
           {channel?.onAddTask && plainAnswer.trim() && <button type="button" className="link-btn" onClick={() => channel.onAddTask(plainAnswer)}><Icon.Plus size={14} />{t('ai.chat.addTodo')}</button>}
           {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox('question')}><Icon.Question size={14} />{t('ai.chat.sendQuestion')}</button>}
-          <button className="link-btn" onClick={() => runCopy(plainAnswer)}>
+          <button className="link-btn" onClick={() => runCopy(activityPlainText(e.text || '', t))}>
             {copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}{copyLabel(copied)}
           </button>
           {/* 주간 정리 초안은 이 Mac 에 Markdown 파일로 쌓아 둘 수 있습니다. */}
@@ -880,12 +882,12 @@ const History = memo(function History({ entries, flags, api, channel, folder, wo
 });
 
 // 줄 서 있는 내 요청 한 건: 내 말처럼 보이고, 앞의 작업이 끝나면 보낸다는 안내와 [취소](멈춘 뒤에는 [보내기]도)
-function QueuedRequest({ q, running, onAction }) {
+function QueuedRequest({ q, why, onAction }) {
   const { t } = useT();
   return (
     <div className="ai-queued">
       <div className="ai-me queued selectable">{q.text || (q.files.length ? t('ai.chat.queuedFiles', { n: q.files.length }) : q.quotes ? t('ai.chat.queuedQuotes', { n: q.quotes }) : '')}{q.text && q.quotes ? ` · ${t('ai.chat.queuedQuotes', { n: q.quotes })}` : ''}</div>
-      <div className="ai-queue-note"><Icon.Clock size={14} /><span>{queueNote(q, running)}{q.via === 'desk' ? ` · ${deskSent()}` : ''}</span>
+      <div className="ai-queue-note"><Icon.Clock size={14} /><span>{queueNote(q, why)}{q.via === 'desk' ? ` · ${deskSent()}` : ''}</span>
         {q.held && <BusyButton className="btn sm" onClick={() => onAction(q, 'send')}>{t('ai.ask.send')}</BusyButton>}
         <BusyButton className="btn sm text" onClick={() => onAction(q, 'cancel')}>{t('common.cancel')}</BusyButton>
       </div>
@@ -1054,7 +1056,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }, [working, nextRequest, scopeKey]);
   const approvalMap = useMemo(() => new Map(approvals.map((a) => [a.id, a])), [approvals]);
   const orphanApprovals = approvals.filter((a) => !live.parts.some((p) => p.kind === 'approval' && p.approvalId === a.id))
-    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
+    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, ...(a.form ? { form: true, server: a.server || '' } : {}), summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -1634,7 +1636,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip>
               </div>
             )}
-            {queued.map((q) => <QueuedRequest key={q.id} q={q} running={activity?.label} onAction={queueAction} />)}
+            {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
           </div>
           </AgentFiles>
           </FindQuery.Provider>

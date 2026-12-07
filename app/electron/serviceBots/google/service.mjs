@@ -179,7 +179,7 @@ export class GoogleService extends EventEmitter {
       let res;
       try {
         res = await this.fetchImpl(url, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20e3) });
-      } catch (e) { throw fail('network', t('main.google.cantReach', { why: e?.name === 'TimeoutError' ? t('main.google.twentySeconds') : e?.code || 'network' })); }
+      } catch (e) { throw fail('network', t('main.google.cantReach', { why: e?.name === 'TimeoutError' ? t('main.google.twentySeconds') : e?.code || 'network' }), { detail: e?.name === 'TimeoutError' ? 20 : e?.code || 'network' }); } // detail: 카드가 언어별로 다시 그릴 날것
       if (res.status === 401 && attempt === 0) continue;
       const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
       if (res.ok) return data;

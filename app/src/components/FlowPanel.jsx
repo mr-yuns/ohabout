@@ -10,16 +10,17 @@ import { useT } from '../lib/i18n.jsx';
 import { lockedText } from '../lib/locked.js';
 import { mergeTaskEdit } from '../lib/taskEdit.js';
 import { sentenceLines } from '../lib/lines.js';
-import { roomStages, stageRoles, canActOnStage, taskCreator } from '../lib/stages.js';
+import { roomStages, stageRoles, canActOnStage, taskCreator, roleLabel, stageLabelOf } from '../lib/stages.js';
 import { askableMembers } from '../../core/botName.mjs';
-import { FLOW_START_TEXT, blocksStart, flowStartRow } from '../../core/flowStart.mjs';
+import { blocksStart, flowStartRow, flowStartText } from '../../core/flowStart.mjs';
+import { messageText } from '../../core/l10n.mjs';
 import { CarryChoice, openFlowResult, startFlowTask } from './FlowStartRow.jsx';
 import {
   STAGE_STATE, TASK_STATUS, advanceAsk, advanceInfo, advanceView, canApprovePlan, canStartWithAi, cleanTaskTitle, judgeInfos, judgeLine, judgeWaiting,
   questionLine, stageKind,
   stageState, stageTasks, statusMoves, taskCounts, TASK_TITLE_LIMIT,
   approvableResults, bulkApproveText, planReceiptLabel, advanceFailure, checkLists, assignedLine, canDeclineTask, canRecallTask, objectJosa, claimLines, claimView, flowHelp,
-  notReadyText,
+  notReadyText, heldStopped, heldText,
 } from '../lib/flow.js';
 
 // ---------- 확인할 것: AI가 제안한 할 일, AI가 끝낸 일의 결과
@@ -139,7 +140,7 @@ function PlanPerson({ people, value, missingName, self, label, disabled, onChang
     </button>
     {anchor && !disabled && <Menu anchor={anchor} width={210} onClose={() => setAnchor(null)}>
       {self && <MenuItem checked={value == null} onClick={() => { onChange(null); setAnchor(null); }}>{t('flow.panel.me')}</MenuItem>}
-      {people.map(p => <MenuItem key={p.userId} checked={p.userId === value} hint={people.some(other => other.userId !== p.userId && other.name === p.name) ? p.email || p.role : p.role || p.email} onClick={() => { onChange(p); setAnchor(null); }}>{p.name}</MenuItem>)}
+      {people.map(p => <MenuItem key={p.userId} checked={p.userId === value} hint={people.some(other => other.userId !== p.userId && other.name === p.name) ? p.email || roleLabel(p.role, t) : roleLabel(p.role, t) || p.email} onClick={() => { onChange(p); setAnchor(null); }}>{p.name}</MenuItem>)}
     </Menu>}
   </div>;
 }
@@ -344,12 +345,12 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
       <BusyButton className="btn primary sm" busy={busy} busyText={pending ? t('flow.panel.checkingBusy') : t('flow.panel.adding')} disabled={!pending && !ok} onClick={()=>resolve(pending ? 'check' : 'approve')}>{pending ? t('flow.panel.checkResult') : cards ? (sending.length ? t('flow.panel.addApproved', { n: sending.length }) : questions.length ? t('flow.panel.sendQuestions') : t('flow.panel.register')) : t('flow.panel.approve')}</BusyButton>
   </div>;
   return <div className="flow-card" role="group" aria-label={t('flow.panel.review')}>
-    <CardHead kind={t('flow.panel.suggestion')} sub={t('flow.panel.stageSub', { stage: entry.stageLabel })} at={entry.at}>
+    <CardHead kind={t('flow.panel.suggestion')} sub={t('flow.panel.stageSub', { stage: stageLabelOf({ label: entry.stageLabel }, t) })} at={entry.at}>
       <button type="button" className="link-btn" aria-label={t('flow.panel.expandLabel')} aria-haspopup="dialog" onClick={() => setExpanded(true)}>{t('flow.panel.expand')}</button>
     </CardHead>
     {expanded ? createPortal(
       // 넓게 보기: 고친 내용은 카드(이 컴포넌트)에 남으므로 창을 닫아도 잃지 않습니다. 바깥 누르기·Esc 에 "쓴 내용이 사라져요"를 묻지 않습니다.
-      <Modal title={t('flow.panel.review')} desc={t('flow.panel.stageSub', { stage: entry.stageLabel })} size="plan-review" dirty={false} onClose={() => setExpanded(false)} foot={actions}>
+      <Modal title={t('flow.panel.review')} desc={t('flow.panel.stageSub', { stage: stageLabelOf({ label: entry.stageLabel }, t) })} size="plan-review" dirty={false} onClose={() => setExpanded(false)} foot={actions}>
         {fields}
       </Modal>, document.body,
     ) : <>{fields}{actions}</>}
@@ -575,13 +576,12 @@ function WaitingQuestion({ roomId, id, userId, onAnswer }) {
   const declinedAi = m.meta?.closed || m.meta?.closedBy?.includes(userId);
   return <div className="flow-task-question-card">
     <p className="flow-task-question-meta">{t('flow.panel.waitQ.sentTo', { names: targets.map(target => target.name || t('flow.panel.ownerFallback')).join(', ') })}</p>
-    <p className="flow-task-question-body selectable">{lockedText(m) || m.body}</p>
+    <p className="flow-task-question-body selectable">{lockedText(m) || messageText(m, t)}</p>
     {declinedAi && <p className="hint">{t('flow.panel.waitQ.closed')}</p>}
     {mine && !m.locked && onAnswer && <button type="button" className="btn sm" onClick={() => onAnswer(id)}>{t('flow.panel.waitQ.answer')}</button>}
   </div>;
 }
 
-const HELD_STOPPED = '멈췄어요.'; // hangul-ok: core text (flow.held value) compared verbatim, not a display string
 function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, running, held, flow, canAi, archived, onTasks, onJump, onOpenThread, onToast, onFlowState }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -744,7 +744,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
   const [choosing, setChoosing] = useState(false);
   const start = (carry = null) => run(() => startFlowTask(roomId, task.id, { carry, onChoose: () => setChoosing(true), onToast, onFlowState }));
   // 이 할 일이 위의 시작 줄("할 일이 왔어요")에 떠 있으면 그 줄의 [시작]만 보여요(같은 단추를 두 번 두지 않음)
-  const inStartRow = (() => { const r = flowStartRow(flow); return r?.kind === 'incoming' && r.taskId === task.id; })();
+  const inStartRow = (() => { const r = flowStartRow(flow, t); return r?.kind === 'incoming' && r.taskId === task.id; })();
   // 이 단계에 확인할 것(결과·내 답이 필요한 질문·막힌 할 일)이 있으면 [시작] 대신 [확인하기](답하지 않은 채 같은 일을 다시 돌리지 않게, 3a-2 2차)
   // 기준은 시작 줄·진행 줄과 같아요(core/flowStart.mjs blocksStart: 그 할 일의 것이거나 같은 단계의 것)
   const checkFirst = (flow?.results || []).find((r) => blocksStart(r, task.id, stageId)) || null;
@@ -781,7 +781,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
           {open && <WaitingQuestion key={`${roomId}:${task.questionId}`} roomId={roomId} id={task.questionId} userId={user.id} onAnswer={archived ? null : onOpenThread} />}
         </div>
       )}
-      {stopped && <p className="hint warn flow-task-held">{sentenceLines(held === HELD_STOPPED ? t('flow.panel.task.paused') : t('flow.panel.task.pausedWith', { held }))}</p>}
+      {stopped && <p className="hint warn flow-task-held">{sentenceLines(heldStopped(held) ? t('flow.panel.task.paused') : t('flow.panel.task.pausedWith', { held: heldText(held) }))}</p>}
       {open && (
         <div className="flow-task-detail">
           {handoffDraft && actable && ['todo', 'doing', 'waiting'].includes(task.status) && <div className="flow-task-complete" role="group" aria-label={t('flow.panel.task.completion')}>
@@ -830,8 +830,8 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
             <div className="flow-task-actions">
               {editable && <button type="button" className="btn sm" disabled={busy} onClick={beginEdit}>{t('flow.panel.edit')}</button>}
               {canAi && canStartWithAi(task) && !running && !unapproved && !inStartRow && !choosing && (checkFirst
-                ? <button type="button" className="btn sm primary" onClick={() => openFlowResult(checkFirst.id)}>{FLOW_START_TEXT.checkButton}</button>
-                : <button type="button" className="btn sm primary" disabled={busy || !!startBlock} title={startBlock || undefined} onClick={() => start()}>{FLOW_START_TEXT.startButton}</button>
+                ? <button type="button" className="btn sm primary" onClick={() => openFlowResult(checkFirst.id)}>{flowStartText(t).checkButton}</button>
+                : <button type="button" className="btn sm primary" disabled={busy || !!startBlock} title={startBlock || undefined} onClick={() => start()}>{flowStartText(t).startButton}</button>
               )}
               {/* 승인 전 분담 요청: 상태는 승인 카드에서 정합니다(빠른 [완료]와 같게 숨김). [돌려보내기]와 "승인 대기"는 남깁니다. */}
               {!unapproved && statusMoves(task).map((m) => (
@@ -922,7 +922,7 @@ function AddTask({ roomId, stageId, stageLabel = '', mates = [], onTasks, onToas
           if (e.key === 'Enter') { e.preventDefault(); add(); }
           if (e.key === 'Escape') { e.stopPropagation(); close(); }
         }} />
-      {moved && <p className="hint flow-add-moved" role="status">{t('flow.panel.add.moved', { stage: moved })}</p>}
+      {moved && <p className="hint flow-add-moved" role="status">{t('flow.panel.add.moved', { stage: stageLabelOf({ label: moved }, t) })}</p>}
       <AutoTextarea className="share-input" value={note} min={42} max={160} maxLength={2000} disabled={busy}
         placeholder={t('flow.panel.task.notePhOptional')} aria-label={t('flow.panel.add.noteLabel')} onChange={(e) => setNote(e.target.value)} />
       {(mates.length > 0 || missing) && <div className="flow-add-owner">
@@ -996,9 +996,9 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   return (
     <li className={`flow-stage ${state}`}>
       {/* 접힌 카드의 담당자 줄도 단추 안에 둡니다: 밖에 두면 마우스를 올렸을 때 강조가 카드 윗부분에서 끊기고 그 줄 글자에 걸쳐 보입니다. */}
-      <button type="button" className={`flow-stage-head${!open && subNames ? ' has-sub' : ''}`} aria-expanded={open} onClick={onToggle} title={`${stage.label} · ${STAGE_STATE[state]}`}>
+      <button type="button" className={`flow-stage-head${!open && subNames ? ' has-sub' : ''}`} aria-expanded={open} onClick={onToggle} title={`${stageLabelOf(stage, t)} · ${STAGE_STATE[state]}`}>
         <span className="flow-stage-n">{index + 1}</span>
-        <span className="flow-stage-name">{stage.label}</span>
+        <span className="flow-stage-name">{stageLabelOf(stage, t)}</span>
         <Chip tone={now ? 'accent' : state === 'done' ? 'ok' : undefined}>{STAGE_STATE[state]}</Chip>
         <span className="flow-stage-count">{counts.total ? `${counts.done}/${counts.total}` : ''}</span>
         <span className="flow-stage-chev" aria-hidden="true"><Icon.Down size={14} /></span>
@@ -1013,7 +1013,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                 <li key={p.userId}>
                   <Avatar id={p.userId} name={p.name} size="sm" />
                   <span className="flow-person">
-                    <span className="flow-person-name"><span className="nm">{p.name}</span>{p.me && <span className="me-tag">{t('flow.panel.me')}</span>}{p.role && <span className="flow-role">{p.role}</span>}</span>
+                    <span className="flow-person-name"><span className="nm">{p.name}</span>{p.me && <span className="me-tag">{t('flow.panel.me')}</span>}{p.role && <span className="flow-role">{roleLabel(p.role, t)}</span>}</span>
                     {/* 한 줄로 보이고, "할 일 없음"의 이유는 눌러서 펼칩니다. */}
                     {p.me && planFailed && p.state !== 'tasks' && p.state !== 'pass'
                       ? <span className="flow-person-line warn">{t('flow.panel.stage.judgeFailed')}</span>
@@ -1086,7 +1086,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
             </div>
           )}
           {claimAsk && (
-            <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stage.label }) : claimAsk === 'release' ? t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stage.label }) : t('flow.panel.stage.planConfirm', { name: cv?.claimer || t('flow.panel.stage.sameRole') })}
+            <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stageLabelOf(stage, t) }) : claimAsk === 'release' ? t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stageLabelOf(stage, t) }) : t('flow.panel.stage.planConfirm', { name: cv?.claimer || t('flow.panel.stage.sameRole') })}
               {...(claimAsk === 'release' && (runningId || planning) ? { confirmLabel: t('misc.confirm.handOff'), danger: false } : {})} // 한국어 단추(넘기기)와 같이: 제목이 "멈추고 넘길까요"라 영어 제목 추측은 Stop(빨강)이 됨
               onClose={() => setClaimAsk(null)} onConfirm={() => (claimAsk === 'plan' ? (setClaimAsk(null), plan()) : claim(claimAsk))} />
           )}
@@ -1099,9 +1099,10 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
 // ---------- 내 차례가 오면 내 AI가 알아서 진행 (진행 현황 창과 "내 역할과 AI" 창이 함께 씁니다)
 
 export function FlowAuto({ roomId, flow, onFlowState, onToast }) {
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   // 3a-2: 자동 진행은 할 일 제안과 알림까지만(작업은 [시작]을 눌러야), 그 뜻이 보이게 이름과 도움말을 맞춰요(core/flowStart.mjs)
-  const label = FLOW_START_TEXT.autoLabel;
+  const label = flowStartText(t).autoLabel;
   async function change(on) {
     setBusy(true);
     try { onFlowState(await window.room.flowSetAuto(roomId, on)); } catch (e) { onToast(e.message, null, 'error'); } finally { setBusy(false); }
@@ -1110,7 +1111,7 @@ export function FlowAuto({ roomId, flow, onFlowState, onToast }) {
     <div className="flow-auto">
       <div className="flow-auto-text set-title">
         <b>{label}</b>
-        <p className="hint">{FLOW_START_TEXT.autoHelp}</p>
+        <p className="hint">{flowStartText(t).autoHelp}</p>
       </div>
       <Toggle checked={!!flow?.auto} disabled={busy || !flow} onChange={change} label={label} />
     </div>

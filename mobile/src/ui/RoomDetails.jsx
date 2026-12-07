@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
+import { roleLabel } from '@app/lib/stages.js';
 import { tSlots } from '@app/lib/tSlots.jsx';
 import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
-import { BOT_CHAIN, BOT_CHAIN_HELP, BOT_OTHERS_HELP, FOLLOW_DEFAULT, botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/botName.mjs';
+import { botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/botName.mjs';
 import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { Avatar, Choice, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
@@ -55,7 +56,7 @@ function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
   return (
     <section className="room-details-bot" aria-busy={busy}>
       <div className="room-details-prefs">
-        <Switch label={botOthersHere(place)} hint={BOT_OTHERS_HELP} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
+        <Switch label={botOthersHere(place, t)} hint={t('mobile.me.othersHelp')} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
       </div>
       <p className="sheet-note room-details-bot-state">
         {own ? tSlots(t, 'mobile.details.botOwn', { reset: <button type="button" className="link-btn" disabled={busy} onClick={() => { haptic('tap'); onChange(null); }}>{t('mobile.details.botReset')}</button> }) : t('mobile.details.botFollows')}
@@ -70,18 +71,18 @@ function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
 function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
-  const name = (id) => (id === 'none' ? t('room.info.botRestHere', { where: thisRoom(place, '에서') }) : aiLabelOf(id) || id); // hangul-ok: phase 4.4 (josa arg of the core helper)
-  const now = value === 'follow' ? `${FOLLOW_DEFAULT}(${def && def !== 'none' ? name(def) : t('room.info.notSet')})` : name(value);
+  const name = (id) => (id === 'none' ? t('room.info.botRestHere', { where: thisRoom(place, '에서', t) }) : aiLabelOf(id) || id); // hangul-ok: phase 4.4 (josa arg of the core helper)
+  const now = value === 'follow' ? `${t('bots.core.followDefault')}(${def && def !== 'none' ? name(def) : t('room.info.notSet')})` : name(value);
   return (
     <section className="room-details-bot" aria-busy={busy}>
-      <h3>{botPlatformHere(place)}</h3>
-      <p className="sheet-note">{t('mobile.details.platformNote', { memory: botMemoryName(place) })}</p>
+      <h3>{botPlatformHere(place, t)}</h3>
+      <p className="sheet-note">{t('mobile.details.platformNote', { memory: botMemoryName(place, t) })}</p>
       <div className="room-details-prefs">
         <NavRow title={t('chat.fmt.platform')} value={now} onClick={() => setOpen(true)} disabled={busy} />
       </div>
-      <Sheet open={open} onClose={() => setOpen(false)} title={botPlatformHere(place)}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={botPlatformHere(place, t)}>
         <Section>
-          {[{ id: 'follow', label: `${FOLLOW_DEFAULT}(${def && def !== 'none' ? name(def) : t('room.info.notSet')})`, disabled: !def || def === 'none' }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id) })), { id: 'none', label: name('none') }]
+          {[{ id: 'follow', label: `${t('bots.core.followDefault')}(${def && def !== 'none' ? name(def) : t('room.info.notSet')})`, disabled: !def || def === 'none' }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id) })), { id: 'none', label: name('none') }]
             .map((o) => <Choice key={o.id} name="bot-platform-here" checked={value === o.id} label={o.label} disabled={busy || o.disabled} onChange={() => { if (value !== o.id) { setOpen(false); onChange(o.id); } }} />)}
         </Section>
       </Sheet>
@@ -109,13 +110,13 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           <Switch label={t('chat.room.favorite')} checked={prefs.favorite} disabled={busy} onChange={(value) => onChange('favorite', value)} />
           <Switch label={t('chat.roomMenu.mute')} hint={prefs.mute === 'off' ? t('mobile.details.muteKeywords') : t('mobile.details.muteMentions')} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
         </div>
-      ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place) })}</p> : null}
+      ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place, t) })}</p> : null}
       {bot ? <BotOthersChoice {...bot} place={place} /> : null}
       {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
       {chain || onMemory ? (
         <div className="room-details-prefs">
-          {chain ? <Switch label={BOT_CHAIN} hint={BOT_CHAIN_HELP} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
-          {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place)} sub={t('mobile.details.memorySub', { where: thisRoom(place, '에서') })} // hangul-ok: phase 4.4 (josa arg of the core helper)
+          {chain ? <Switch label={t('settings.bot.chain')} hint={t('bots.core.chainHelp')} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
+          {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place, t)} sub={t('mobile.details.memorySub', { where: thisRoom(place, '에서', t) })} // hangul-ok: phase 4.4 (josa arg of the core helper)
              onClick={onMemory} /> : null}
         </div>
       ) : null}
@@ -127,7 +128,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
               // 첫 글자가 겹치는 구성원은 Mac 얼굴 묶음처럼 구분되는 글자로('회사 관리자'·'회사 직원' → '관'·'직', 최종 검토 G15)
               const letters = lettersOf(all);
               const profile = () => { haptic('tap'); onProfile({ ...member, id: member.userId }); };
-              const sub = [...new Set([member.role, member.title, member.disabled ? t('settings.users.disabled') : ''].filter(Boolean))].join(' · ');
+              const sub = [...new Set([roleLabel(member.role, t), member.title, member.disabled ? t('settings.users.disabled') : ''].filter(Boolean))].join(' · ');
               const person = (
                 <>
                   <Avatar id={member.userId} name={member.name} tone={member.tone} photoV={member.photoV} size="md" letter={letters.get(String(member.name || '').trim())} />
@@ -138,7 +139,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
                     {member.ai && member.ai !== 'none' && !member.disabled ? (
                       <small className="member-ai">
                         {aiMentionStatus(member) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
-                        <span>{botNameOf(member)} · {aiLabelOf(member.ai) || member.ai} · {aiMentionStatusLabel(member, userId)}</span>
+                        <span>{botNameOf(member, t)} · {aiLabelOf(member.ai) || member.ai} · {aiMentionStatusLabel(member, userId)}</span>
                       </small>
                     ) : null}
                   </span>

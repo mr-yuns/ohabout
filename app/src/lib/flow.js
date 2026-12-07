@@ -1,15 +1,19 @@
 import { supportsAgentWork } from './format.js';
 // 작업 흐름 화면의 판단(docs/flow-design.md 6절): 진행 줄 문구, 단계·할 일 보기, 넘기기 확인 글, 내 차례·알림 문구.
 // 화면(components/FlowBar.jsx, FlowPanel.jsx)은 여기서 만든 값을 그리기만 합니다.
-import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, roleText, roomStages, stageAssignees, stageClaims, stageClosing, stageMode, stageNumber, stageResponders, stageRoles, taskCreator } from './stages.js';
+import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, roleLabel, roleText, roomStages, stageAssignees, stageClaims, stageClosing, stageLabelOf, stageMode, stageNumber, stageResponders, stageRoles, taskCreator } from './stages.js';
 import { plainPreview } from '../../electron/plainText.mjs';
-import { FLOW_START_TEXT, blocksStart } from '../../core/flowStart.mjs';
+import { blocksStart, flowStartText } from '../../core/flowStart.mjs';
 import { josa } from '../../core/roomTerms.mjs';
-import { t } from '../../core/i18n/index.mjs';
+import { has, t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
 
 export const OPEN_STATUS = ['todo', 'doing', 'waiting'];
 export const TASK_STATUS = tTable('flow.taskStatus', ['todo', 'doing', 'waiting', 'done', 'dropped']);
+// 저장된 단계 이름(서버·메인이 준 글자)을 화면에 보일 이름으로: 기본 단계 이름은 보는 사람의 언어로, 직접 쓴 이름은 그대로.
+const shownStage = (label) => stageLabelOf({ label }, t);
+// 단계의 담당 역할들을 화면에 보일 이름으로(기본 역할은 보는 사람의 언어로).
+const shownRoles = (stage) => stageRoles(stage).map((r) => roleLabel(r, t));
 export const STAGE_STATE = tTable('flow.stageState', ['done', 'now', 'next']);
 // 내 AI 흐름 상태(방 구성원 줄의 flow) 가운데 사람이 확인해야 하는 것
 const REVIEW = ['plan_review', 'result_review'];
@@ -120,7 +124,7 @@ export function claimLines(stage, { room, members, tasks } = {}) {
   const by = new Map((members || []).map((m) => [m.userId, m]));
   return [...stageClaims({ stage, members, tasks, stageSeq: room.stageSeq, last: lastStage(room, stage) }).values()]
     .filter((g) => g.claimer !== null)
-    .map((g) => t('flow.claimLine', { role: by.get(g.claimer)?.role || t('flow.roleDefault'), names: [g.claimer, ...g.owners.filter((id) => id !== g.claimer)].map((id) => by.get(id)?.name || t('flow.member')).join('·') }));
+    .map((g) => t('flow.claimLine', { role: roleLabel(by.get(g.claimer)?.role, t) || t('flow.roleDefault'), names: [g.claimer, ...g.owners.filter((id) => id !== g.claimer)].map((id) => by.get(id)?.name || t('flow.member')).join('·') }));
 }
 
 /**
@@ -272,8 +276,8 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
     // 막는 것만 [시작]을 [확인하기]로 바꾸고(그 할 일의 것이거나 같은 단계의 것, 할 일 줄·시작 줄과 같은 기준), 막지 않는 확인할 것은 보조 단추(cta2)로 둬요(3a-2 3차)
     const results = flow?.results || [];
     const block = results.find((r) => blocksStart(r, stuck.id, stuck.stageId));
-    const review = (r) => ({ kind: 'review', label: FLOW_START_TEXT.checkButton, resultId: r.id, taskId: r.taskId });
-    cta = block ? review(block) : { kind: 'start', label: FLOW_START_TEXT.startButton, taskId: stuck.id };
+    const review = (r) => ({ kind: 'review', label: flowStartText(t).checkButton, resultId: r.id, taskId: r.taskId });
+    cta = block ? review(block) : { kind: 'start', label: flowStartText(t).startButton, taskId: stuck.id };
     if (!block && results.length) cta2 = review(results[0]);
   } else if (active) {
     // 실제로 도는 상태(구성원 줄의 흐름 상태)일 때만 "…하는 중"으로 보입니다.
@@ -281,7 +285,7 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
     if (active.flow === 'planning') text = t(mode === 'judged' ? 'flow.line.botJudging' : 'flow.line.botOrganizing', who(active));
     else if (active.flow === 'plan_review') text = givenPending(list, active.userId) ? (active.me ? t('flow.line.checkSplitMe') : t('flow.line.checkSplitOther', { name: active.name })) : t('flow.line.botWaitReview', who(active));
     else if (active.flow === 'working') { const title = oneLine(titleOf(tasks, active.flowTaskId)); text = `${title ? t('flow.line.workingOn', { ...who(active), title }) : t('flow.line.working', who(active))}${elapsedNote(active.flowAt, now)}`; }
-    else if (active.flow === 'start_wait') text = active.me ? FLOW_START_TEXT.waitingMine : FLOW_START_TEXT.waitingOther(active.name);
+    else if (active.flow === 'start_wait') text = active.me ? flowStartText(t).waitingMine : flowStartText(t).waitingOther(active.name);
     else text = t('flow.line.resultWait', who(active));
   } else if (waiting.length) {
     tone = 'wait';
@@ -326,8 +330,9 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
   else { text = t(canAct ? 'flow.line.todosDoneAdvance' : 'flow.line.todosDone'); tone = 'done'; cta = advance; }
 
   const countText = counts.total ? t('flow.line.countText', { done: counts.done, total: counts.total }) : '';
-  const aria = [`${stageNumber(i)} ${stage.label}`, text, countText, checks ? t('flow.line.checkAria', { n: checks }) : ''].filter(Boolean).join(', ');
-  return { n: stageNumber(i), label: stage.label, text, tone, counts, countText, checks, aria, cta, ...(cta2 ? { cta2 } : {}) };
+  const label = stageLabelOf(stage, t);
+  const aria = [`${stageNumber(i)} ${label}`, text, countText, checks ? t('flow.line.checkAria', { n: checks }) : ''].filter(Boolean).join(', ');
+  return { n: stageNumber(i), label, text, tone, counts, countText, checks, aria, cta, ...(cta2 ? { cta2 } : {}) };
 }
 
 /** 확인할 것 수(제안 + 결과). */
@@ -368,8 +373,8 @@ export function advanceInfo({ room, tasks }) {
 /** 넘기기 확인 창의 질문. 끝나지 않은 할 일이 있으면 그 수를 알립니다(force 로 넘김). */
 export function advanceAsk({ open, fromLabel, toLabel }) {
   if (open > 0) return t('flow.advance.askOpen', { n: open });
-  const to = oneLine(toLabel, 20);
-  return t('flow.advance.ask', { from: oneLine(fromLabel, 20), to, jo: hasJong([...to].pop() || '') ? '으로' : '로' }); // hangul-ok: josa chosen for the ko sentence
+  const to = oneLine(shownStage(toLabel), 20);
+  return t('flow.advance.ask', { from: oneLine(shownStage(fromLabel), 20), to, jo: hasJong([...to].pop() || '') ? '으로' : '로' }); // hangul-ok: josa chosen for the ko sentence
 }
 /**
  * 넘기기가 실패했을 때 할 일. 끝나지 않은 할 일 때문에 막혔으면(open_tasks) 그 수로 다시 묻고({ reask: 수 }),
@@ -391,7 +396,7 @@ function hasJong(ch) {
 // ---------- 내 차례와 알림
 
 /** "내 차례가 됐어요" 알림 줄(방 서버의 notify turn). */
-export const turnNotifyText = (msg) => t('flow.notify.turn', { title: oneLine(msg?.roomTitle, 30), stage: oneLine(msg?.stageLabel, 20) });
+export const turnNotifyText = (msg) => t('flow.notify.turn', { title: oneLine(msg?.roomTitle, 30), stage: oneLine(shownStage(msg?.stageLabel), 20) });
 /** 목적격 조사: 받침이 있으면 '을', 없으면 '를'. 영문·숫자로 끝나면 읽는 소리로(API→를, HTML→을, 3→을). 그 밖은 '을(를)'. */
 export function objectJosa(word) {
   const last = String(word || '').trim().slice(-1);
@@ -430,12 +435,12 @@ export function turnStageRow(item, checks) {
   if (item.type === 'stage') {
     // AI가 판단하는 단계: 아직 응답하지 않았으면 할 일이 있는지 정할 차례
     parts.push(item.judged && !item.myOpenTasks ? t('flow.turn.decide') : item.tasks === 0 ? t('flow.line.noTodosYet') : t('flow.turn.unfinished', { n: item.judged ? item.myOpenTasks : item.openTasks }));
-    return { title: t('flow.turn.myTurn', { stage: oneLine(item.stageLabel, 20) }), sub: parts.join(' · ') };
+    return { title: t('flow.turn.myTurn', { stage: oneLine(shownStage(item.stageLabel), 20) }), sub: parts.join(' · ') };
   }
   // 넘길 차례: 넘기기 조건이 찼고 내가 넘길 수 있는 단계
   if (item.type === 'advance') {
-    parts.push(t('flow.turn.canAdvance', { next: oneLine(item.nextLabel, 20) }));
-    return { title: t('flow.turn.advanceTurn', { stage: oneLine(item.stageLabel, 20) }), sub: parts.join(' · ') };
+    parts.push(t('flow.turn.canAdvance', { next: oneLine(shownStage(item.nextLabel), 20) }));
+    return { title: t('flow.turn.advanceTurn', { stage: oneLine(shownStage(item.stageLabel), 20) }), sub: parts.join(' · ') };
   }
   return { title: t('flow.turn.workAreaWaits'), sub: parts.join(' · ') };
 }
@@ -499,7 +504,7 @@ export function approvalContext(req) {
 /** 내 할 일에서 누를 수 있는 상태 바꾸기 단추: [{ to, label, hint }] (AI로 시작·멈추기는 따로 다룸). */
 export function statusMoves(task) {
   switch (task?.status) {
-    // 손으로 상태만 바꾸는 단추라 작업 공간에서 돌리는 [시작](FLOW_START_TEXT.startButton)과 이름을 겹치지 않게 해요(3a-2 검토)
+    // 손으로 상태만 바꾸는 단추라 작업 공간에서 돌리는 [시작](flowStartText(t).startButton)과 이름을 겹치지 않게 해요(3a-2 검토)
     case 'todo': return [{ to: 'doing', label: t('flow.move.doing') }, { to: 'done', label: t('flow.move.done') }, { to: 'dropped', label: t('flow.move.dropped') }];
     case 'doing': return [{ to: 'done', label: t('flow.move.done') }, { to: 'todo', label: t('flow.move.undo') }, { to: 'dropped', label: t('flow.move.dropped') }];
     case 'waiting': return [{ to: 'done', label: t('flow.move.done') }, { to: 'todo', label: t('flow.move.undo') }, { to: 'dropped', label: t('flow.move.dropped') }];
@@ -541,7 +546,7 @@ export function replyTaskTitles(reply) {
  * 역할 이름들을 한 줄로("백엔드, 프론트"). 정하지 않은 단계는 각자의 AI가 할 일이 있는지 판단하므로 "AI가 판단".
  * 흐름을 닫는 마지막 단계("완료" 등)는 판단하지 않으므로 그렇게 적지 않습니다. last: 목록의 마지막 단계인지.
  */
-export const rolesText = (stage, last = false) => stageRoles(stage).join(', ') || t(stageClosing(stage, last) ? 'flow.roles.none' : 'flow.roles.botDecides');
+export const rolesText = (stage, last = false) => shownRoles(stage).join(', ') || t(stageClosing(stage, last) ? 'flow.roles.none' : 'flow.roles.botDecides');
 
 /** 단계 고치기의 담당 역할 설명(한 줄). 흐름을 닫는 마지막 단계("완료" 등)는 판단하지 않습니다. */
 export const rolesHint = (stage, last = false) => t(stageClosing(stage, last) ? 'flow.roles.hintLast' : 'flow.roles.hint');
@@ -577,7 +582,7 @@ export const canApprovePlan = (items, questions) => items.length + questions.len
 // ---------- 단계의 담당 역할 고르기(단계 고치기)
 
 /** 담당 역할로 바로 고르는 이름(그 밖의 이름은 직접 입력). */
-export const STAGE_ROLE_CHOICES = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA']; // hangul-ok: phase 4.5 (built-in role names, stored as data)
+export const STAGE_ROLE_CHOICES = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA']; // hangul-ok: built-in role names stored as data; shown through roleLabel
 
 export const sameRole = (a, b) => roleKey(a) === roleKey(b);
 
@@ -597,11 +602,25 @@ export function addRole(roles, text) {
 }
 
 /**
- * 내 AI가 방에 올린 "할 일을 끝냈어요" 글(flow.mjs doneBody: 「제목」 할 일을 끝냈어요. + 빈 줄 + 요약)을 나눕니다. 그 모양이 아니면 null.
+ * 멈춘 할 일의 까닭(flowRunner 의 flow.held): '@이름'은 보는 사람 언어의 글로, 옛 값(한국어 글)은 그대로.
+ * heldStopped: 사람이 [멈추기]로 멈춘 것인지(옛 값 '멈췄어요.' 도 함께).
+ */
+export const heldText = (held) => (typeof held === 'string' && held.startsWith('@') && has(`notes.local.flow.held.${held.slice(1)}`) ? t(`notes.local.flow.held.${held.slice(1)}`) : String(held || ''));
+export const heldStopped = (held) => held === '@stopped' || held === '멈췄어요.'; // hangul-ok: legacy flow.held value stored before codes
+
+/**
+ * 내 AI가 방에 올린 "할 일을 끝냈어요" 글(flow.mjs doneNote)을 제목과 요약으로 나눕니다. 그 글이 아니면 null.
+ * 번역 칸(l10n 키 notes.flow.done)이 있으면 그 params 로 나누고 넘길 내용 안내를 보는 사람 언어로 붙여요.
+ * 번역 칸이 없는 옛 글은 한국어 본문(「제목」 할 일을 끝냈어요. + 빈 줄 + 요약)으로 알아봐요.
  * 방 본문이 첫 줄(무슨 할 일인지)을 도드라지게, 요약을 그 아래에 그립니다.
  */
-export function flowDoneNote(body) {
-  const m = /^「([^\n]+)」 할 일을 끝냈어요\.(?:\n+([\s\S]*))?$/.exec(String(body || '').trim()); // hangul-ok: phase 3.3 (parses the Korean room message body)
+export function flowDoneNote(body, l10n = null) {
+  if (l10n?.key === 'notes.flow.done') {
+    const p = l10n.params || {};
+    const summary = [String(p.summary ?? '').trim(), p.handoff ? t('notes.flow.handoffPointer') : ''].filter(Boolean).join('\n\n');
+    return { title: String(p.title ?? ''), summary };
+  }
+  const m = /^「([^\n]+)」 할 일을 끝냈어요\.(?:\n+([\s\S]*))?$/.exec(String(body || '').trim()); // hangul-ok: legacy flow-done bodies written before l10n
   return m ? { title: m[1], summary: String(m[2] || '').trim() } : null;
 }
 
@@ -621,11 +640,11 @@ export function stepperFit(width, count) {
 }
 
 /** 보기 줄에서 이름 아래에 보일 담당 역할: 정한 것은 "백엔드, 프론트", 정하지 않은 단계는 "AI가 판단", 마지막 완료류 단계는 비움. */
-export const stepRoles = (stage, last = false) => stageRoles(stage).join(', ') || (stageClosing(stage, last) ? '' : t('flow.roles.botDecides'));
+export const stepRoles = (stage, last = false) => shownRoles(stage).join(', ') || (stageClosing(stage, last) ? '' : t('flow.roles.botDecides'));
 
 /** 편집 줄의 담당 역할 칸: 칩으로 보일 것(앞에서 max 개)과 가린 수. 비었으면 흐린 글자(text). */
 export function roleCells(stage, last = false, max = 2) {
-  const roles = stageRoles(stage);
+  const roles = shownRoles(stage);
   return { chips: roles.slice(0, max), more: Math.max(0, roles.length - max), text: roles.length ? '' : rolesText(stage, last) };
 }
 

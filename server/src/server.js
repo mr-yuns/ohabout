@@ -33,14 +33,15 @@ import { matchLocale } from './i18n/locale.mjs';
 import koPush from './i18n/ko/push.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
-import { invitePage, invitePageHeaders } from './invitePage.mjs';
+import { invitePageFor, invitePageHeaders } from './invitePage.mjs';
 import { publicInfoHeaders, publicInfoPage, readSupportEmail } from './publicInfo.mjs';
 import { ohaboutPageHeaders, serveOhaboutAsset } from './ohaboutAssets.mjs';
-import { ohaboutRoute, legacyOhaboutPath } from './ohabout-site/routes.mjs';
+import { ohaboutRoute, legacyOhaboutPath, legacyDefaultLangPath, sitePageRoute, DEFAULT_SITE_LANG } from './ohabout-site/routes.mjs';
+import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-site/visitorLang.mjs';
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
-import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, withStageRoles } from './stages.js';
+import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
@@ -428,6 +429,8 @@ const grantText = ({ kind, targetId, version, userId, publicKey, by, prev, proof
 const replacementProofText = ({ serverId, userId, publicKey, signPublicKey, expiresAt, requestId }) =>
   `${KEY_LABEL}/replacement|server:${serverId}|user:${userId}|public:${publicKey}|sign:${signPublicKey}|expires:${expiresAt}${requestId ? `|request:${requestId}` : ''}`;
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
+// 구성원 역할: 예전 앱이 맞추지 못하는 기본 역할 표기('Design' 등)는 저장 이름(한국어)으로(stageRoles.mjs storedRole)
+const cleanRole = (v) => storedRole(clean(v, LIMITS.role));
 // 보이지 않는 글자(제어·서식 문자)를 sub 로 바꿉니다. 다만 그림 글자 사이를 잇는 ZWJ(👩‍💻)는 남깁니다(빼면 이모지가 둘로 쪼개짐).
 // 이모지 이형 선택자(U+FE0E·FE0F)는 서식 문자가 아니라(Mn) 처음부터 남습니다. 글자 사이에 숨긴 ZWJ 는 그대로 뺍니다.
 const HIDDEN_RE = /((?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))|[\p{Cc}\p{Cf}]/gu;
@@ -735,6 +738,7 @@ export function createRoomServer({
   requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
+  krRanges, // 시험용: 한국 IP 범위를 직접 넘겨요(비우면 kr-ranges.json, null 이면 IP 판단 없음)
   // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
   // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
   signupCode = false, mailer = null, publicEmailDomains = [], onBootstrapCode = null,
@@ -5800,7 +5804,7 @@ export function createRoomServer({
       hit(`settings:${user.id}`, 60, 'errors.too_fast_7');
       if (!SETTING_KEYS.includes(key) && !STATUS_KEYS.includes(key)) throw new HttpError(404, 'unknown_setting', 'errors.unknown_setting');
       const checked = cleanSetting(key, b?.value);
-      if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.message);
+      if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.key);
       // 봇 설정: 기본 플랫폼(platform)은 이 경로로 바꾸지 않고 늘 서버의 지금 값을 지켜요(바꾸기는 PUT /api/me/bot { platform } 하나).
       // 옛 앱·다른 기기가 오래된 사본({ others, platform })을 통째로 올려도 기본 플랫폼이 되돌아가지 않게 해요.
       const botBefore = key === 'bot' ? cleanBot(settingOf(user.id, 'bot')) : null;
@@ -6842,7 +6846,7 @@ export function createRoomServer({
       // 봇끼리 서로 부르기는 채널마다 정하는 값(rooms.bot_chain, 기본 켜짐)이고, 설정 › 봇의 bot.chain 은 새 채널의 처음 값이에요. 이미 있는 채널은 건드리지 않아요.
       if (cleanBot(settingOf(user.id, 'bot')).chain === false) q.setBotChain.run(0, t, roomId);
       // 만든 사람은 이 방의 AI를 정한 것으로 둡니다. 기본 AI를 아직 고르지 않은 앱은 chosen: false 를 보내, 고른 뒤 방을 열 때 맞출 수 있게 합니다.
-      setMember(roomId, user.id, clean(b.role, LIMITS.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
+      setMember(roomId, user.id, cleanRole(b.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
       // 새 대화를 만든 사람의 봇 플랫폼은 기본 플랫폼으로 시작해요(기본 따르기). 앱이 pinned: true 로 보내면 고정해요.
       if (b.pinned === true) q.setAiPinned.run(1, roomId, user.id);
       const invites = Array.isArray(b.invite) ? b.invite.slice(0, 50) : [];
@@ -6850,7 +6854,7 @@ export function createRoomServer({
       for (const inv of invites) {
         const u = q.userById.get(Number(inv.userId));
         if (u && u.status === 'active' && u.id !== user.id && inSpace(space.id, u.id) && seen.has(u.id)) { // 같은 공간 구성원 가운데 내가 볼 수 있는 사람만 초대됩니다.
-          setMember(roomId, u.id, clean(inv.role, LIMITS.role), 'none', 0, t);
+          setMember(roomId, u.id, cleanRole(inv.role), 'none', 0, t);
           notifyUser(u.id, 'invited', { roomId, roomTitle: title, from: user.name });
         }
       }
@@ -7040,7 +7044,7 @@ export function createRoomServer({
       // 방을 처음 열 때의 기본 AI 적용은 다른 창에서 명시 선택이 먼저 끝났을 수 있습니다.
       // 조건부 요청은 최신 DB 줄을 다시 확인해 이미 고른 값은 절대 덮지 않습니다.
       if (b.onlyIfUnchosen === true && (existing.ai_chosen || existing.ai !== 'none')) return roomSnapshot(roomId, user.id);
-      const role = b.onlyIfUnchosen === true ? existing.role : clean(b.role, LIMITS.role);
+      const role = b.onlyIfUnchosen === true ? existing.role : cleanRole(b.role);
       // 본인이 역할·AI 를 보냈으므로 "정했음"으로 올립니다(앱이 조용히 기본 AI로 맞추는 요청도 같음). chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 앱.
       setMember(roomId, user.id, role, b.ai, lastId, now(), lastId, b.chosen !== false);
       // 봇 플랫폼 고정(docs/features.md "봇"): 기본 플랫폼으로 조용히 맞추는 요청(onlyIfUnchosen)·pinned: false 는 기본 따르기, 그 밖에 사람이 고른 플랫폼은 이 대화에 고정.
@@ -7156,7 +7160,7 @@ export function createRoomServer({
       // 그때의 설정이 그 사람의 시작점(from_id)에 굳습니다. 읽은 자리는 두 경우 모두 지금 마지막 글이라 이전 글이 안 읽은 글로 쏟아지지 않습니다.
       // 꺼진 방에서도 열쇠는 지난 번호까지 건넵니다(방의 상태가 지난 번호로 잠겨 있을 수 있음): 이전 글은 서버가 주지 않는 것으로 막습니다.
       const keys = keyList(b.keys, 'version');
-      const invited = addInvitedRoomMember(q.room.get(roomId), target, clean(b.role, LIMITS.role), user);
+      const invited = addInvitedRoomMember(q.room.get(roomId), target, cleanRole(b.role), user);
       if (keys.length) storeUserKeys('room', roomId, target, keys, user);
       else if (invited) keysChanged([target.id], 'room', roomId);
       return { members: membersOut(roomId, user.id) };
@@ -7186,7 +7190,7 @@ export function createRoomServer({
       const token = crypto.randomBytes(32).toString('base64url');
       const time = clock();
       const at = isoAt(time);
-      const row = q.addInviteLink.run(room.id, user.id, email, clean(b.role, LIMITS.role), inviteLinkHash(token), at, isoAt(time + INVITE_LINK_TTL_MS), ACTIVE_INVITE_LINK_LIMIT);
+      const row = q.addInviteLink.run(room.id, user.id, email, cleanRole(b.role), inviteLinkHash(token), at, isoAt(time + INVITE_LINK_TTL_MS), ACTIVE_INVITE_LINK_LIMIT);
       if (!row.changes) throw new HttpError(429, 'too_many_invite_links', 'errors.too_many_invite_links', undefined, { activeInviteLinkLimit: ACTIVE_INVITE_LINK_LIMIT });
       return { invite: inviteLinkOut(q.inviteLink.get(room.id, row.lastInsertRowid), at), token };
     }),
@@ -8181,6 +8185,31 @@ export function createRoomServer({
         try { return await serveOhaboutAsset(req, res, path.slice('/ohabout-assets/'.length)); }
         catch (error) { return fileFail(req, res, error); }
       }
+      const query = String(req.url).slice(path.length);
+      if (official) {
+        // 언어 전환(/lang?to=ko&next=/features): 고른 언어를 쿠키로 남기고 그 언어의 같은 페이지로 보내요. 보낼 주소는 사이트 경로 표에서 새로 만들어요(열린 리다이렉트 없음).
+        if (path === '/lang') {
+          const choice = languageSwitch(new URLSearchParams(query));
+          if (!choice) {
+            res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+            return void res.end('Unsupported language\n');
+          }
+          res.writeHead(302, { Location: choice.location, 'Set-Cookie': langCookie(choice.lang), 'Cache-Control': 'private, no-store' });
+          return void res.end();
+        }
+        // 옛 '/en/…' 주소는 영어가 기본 주소가 되면서 '/…' 로 옮겼어요.
+        const moved = legacyDefaultLangPath(path);
+        if (moved) {
+          res.writeHead(301, { Location: moved + query });
+          return void res.end();
+        }
+        // 쿠키가 ko 이거나(쿠키가 없으면) 한국 IP·한국어 브라우저인 방문자가 영어 주소의 사이트 페이지를 열면 /ko… 로 보내요(en 쿠키와 검색 로봇은 제외). 방문자마다 달라서 캐시에 남기지 않아요.
+        const visit = sitePageRoute(path) ? visitorLang(req, { official, krRanges }) : null;
+        if (visit?.redirect) {
+          res.writeHead(302, { Location: visit.redirect, 'Cache-Control': 'private, no-store', Vary: VARY_LANG });
+          return void res.end();
+        }
+      }
       const page = official ? ohaboutRoute(path) : null;
       const selfInstall = !official && (path === '/' || path === '/install');
       if (page || selfInstall || path === '/install.sh') {
@@ -8199,10 +8228,11 @@ export function createRoomServer({
             res.writeHead(302, { Location: '/install' });
             return void res.end();
           }
-          res.writeHead(200, installPageHeaders);
-          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval() }));
+          const { lang } = visitorLang(req, { official, krRanges });
+          res.writeHead(200, { ...installPageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval(), lang }));
         }
-        const location = legacyOhaboutPath(page, new URLSearchParams(req.url.slice(path.length + 1)));
+        const location = legacyOhaboutPath(page, new URLSearchParams(query.slice(1)));
         if (location) {
           res.writeHead(302, { Location: location });
           return void res.end();
@@ -8210,21 +8240,26 @@ export function createRoomServer({
         const html = req.method === 'HEAD' ? undefined : renderOhaboutPage({
           ...page, info: release()?.info, approval: signupApproval(),
         });
-        res.writeHead(200, { ...ohaboutPageHeaders, 'Content-Language': page.lang });
+        // 영어 주소는 쿠키·IP·브라우저 언어에 따라 /ko… 로 보내질 수 있어서 공유 캐시에 남기지 않아요. /ko… 는 늘 같아요.
+        res.writeHead(200, {
+          ...ohaboutPageHeaders, 'Content-Language': page.lang,
+          ...(page.lang === DEFAULT_SITE_LANG ? { Vary: VARY_LANG, 'Cache-Control': 'private, no-cache' } : {}),
+        });
         return void res.end(html);
       }
       const info = official && publicInfoPage(path, { supportEmail: contactEmail,
         accountDeletionEnabled, accountRecoveryEnabled, feedbackKeepDays, reportKeepDays, backupDays: backupRoot ? backupKeep : 0 });
       if (info) {
-        res.writeHead(200, publicInfoHeaders);
+        res.writeHead(200, sitePageRoute(path).lang === DEFAULT_SITE_LANG ? { ...publicInfoHeaders, Vary: VARY_LANG } : publicInfoHeaders);
         return void res.end(req.method === 'HEAD' ? undefined : info);
       }
     }
     // 초대 안내와 앱 배포 파일
     if (req.method === 'GET' && !path.startsWith('/api/')) {
       if (path === '/invite') {
-        res.writeHead(200, invitePageHeaders);
-        return void res.end(invitePage);
+        const { lang } = visitorLang(req, { official: officialSiteFor(req), krRanges });
+        res.writeHead(200, { ...invitePageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+        return void res.end(invitePageFor(lang));
       }
       // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
       if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {

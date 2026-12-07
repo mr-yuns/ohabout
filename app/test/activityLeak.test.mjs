@@ -308,22 +308,22 @@ test('놓친 내용 요약의 기록 글에는 블록이 남지 않는다', asyn
 test('화면: 메시지 인용·답장 머리·복사·고른 글·대화 목록 마지막 글·작업 공간 복사/공유·넘겨받은 결과 공유가 블록을 짧은 표시로 바꿔 쓴다', () => {
   const read = (rel) => readKoSource(new URL(`../${rel}`, import.meta.url), 'utf8');
   const message = read('src/components/Message.jsx');
-  assert.match(message, /const snippet = \(text, n = 80\) => activityPlainText\(/);
-  assert.match(message, /const copy = \(\) => runCopy\(activityPreview \? activityPlainText\(m\.body\) : messageText\(m, t\)\)/);
+  assert.match(message, /const snippet = \(text, t, n = 80\) => activityPlainText\(/);
+  assert.match(message, /const copy = \(\) => runCopy\(activityPreview \? activityPlainText\(m\.body, t\) : messageText\(m, t\)\)/);
   // 제안을 읽지 못한 블록은 본문 그대로 그려 마크다운이 짧은 표시로 바꿉니다(블록만 빼고 아무것도 안 보이게 하지 않음).
   assert.match(message, /const activityShown = activityPreview\?\.kind \? activityPreview : null;/);
   assert.match(read('src/components/Composer.jsx'), /body:activityPlainText\(String\(message\.body/);
   assert.match(read('src/components/Room.jsx'), /body: activityPlainText\(String\(m\.body/);
   // 실시간 새 글의 마지막 글은 lib/roomItems.js liveLast 가 만들어요(Task 3.2: 받아 온 목록과 같은 모양).
   assert.match(read('src/App.jsx'), /\? liveLast\(data\)/);
-  assert.match(read('src/lib/roomItems.js'), /body: activityPlainText\(String\(data\.body\)\)\.replace/);
-  assert.match(read('src/components/Quotes.jsx'), /\{activityPlainText\(q\.text\)\}/);
+  assert.match(read('src/lib/roomItems.js'), /body: activityPlainText\(String\(data\.body\), t\)\.replace/);
+  assert.match(read('src/components/Quotes.jsx'), /\{activityPlainText\(q\.text, t\)\}/);
   // 3b: 맡기기 창(AiTaskDialog)은 없앴고, 넘겨받은 결과의 [채팅에 공유] 상자도 블록 대신 짧은 표시로 채워요.
   assert.ok(!fs.existsSync(new URL('../src/components/AiTaskDialog.jsx', import.meta.url)));
   assert.match(read('src/components/HandoffParts.jsx'), /setText\(shareText\(activityPlainText\(String\(e\?\.text \|\| ''\)\)\)\)/);
   const chat = read('src/components/AiChat.jsx');
   assert.match(chat, /const plainAnswer = activityPlainText\(e\.text \|\| ''\);/);
-  assert.match(chat, /runCopy\(plainAnswer\)/);
+  assert.match(chat, /runCopy\(activityPlainText\(e\.text \|\| '', t\)\)/);
   assert.match(chat, /<ShareBox initial=\{plainAnswer\}/);
   assert.match(chat, /initial: excerpt \? activityPlainText\(excerpt\) : plainAnswer/);
   // 홈·다이렉트 메시지처럼 초안을 열 수 없는 곳은 "대화 본문에서 만들 수 있어요"를 보입니다.

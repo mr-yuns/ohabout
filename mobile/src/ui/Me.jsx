@@ -79,7 +79,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
   useEffect(() => { void load(); }, [load]);
   const saveAlias = async () => {
     const next = cleanAlias(alias);
-    const problem = aliasProblem(next);
+    const problem = aliasProblem(next, t);
     if (problem) { setAliasError(problem); return; }
     try {
       const r = await room.api('PUT', '/api/me/bot', { alias: next });
@@ -110,7 +110,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       toast(errorText(e), 'error');
     }
   };
-  const defaultName = bot?.defaultName || defaultBotName(user?.name);
+  const defaultName = bot?.defaultName || defaultBotName(user?.name, t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   return (

@@ -5,9 +5,10 @@
 // 흐름 상태는 스스로 읽고 메인의 알림(flow:changed)으로 맞춰요(App 의 props 를 늘리지 않게).
 import React, { useEffect, useRef, useState } from 'react';
 import { AutoTextarea, BusyButton } from '../ui.jsx';
-import { FLOW_START_TEXT, flowStartButtons, flowStartRow } from '../../core/flowStart.mjs';
-import { WS_TEXT, openButtons } from '../../core/workspaceText.mjs';
+import { flowStartButtons, flowStartRow, flowStartText } from '../../core/flowStart.mjs';
+import { openButtons, wsText } from '../../core/workspaceText.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 import './workspace.css';
 
 /** 이 방의 흐름 상태(메인 flow:state + flow:changed). given 이 있으면 그것을 먼저 써요. */
@@ -31,11 +32,11 @@ export async function startFlowTask(roomId, taskId, { carry = null, onChoose = n
   try {
     const r = await window.room.flowStart(roomId, taskId, carry);
     if (r && typeof r === 'object' && 'incoming' in r) onFlowState?.(r);
-    onToast?.(r?.cancelled ? FLOW_START_TEXT.cancelled : FLOW_START_TEXT.started);
+    onToast?.(r?.cancelled ? flowStartText(tNow).cancelled : flowStartText(tNow).started);
     return r;
   } catch (e) {
     if (e?.code === 'ws_choose' && onChoose) { onChoose(); return null; }
-    onToast?.(e?.message || FLOW_START_TEXT.cancelled, null, 'error');
+    onToast?.(e?.message || flowStartText(tNow).cancelled, null, 'error');
     return null;
   }
 }
@@ -59,13 +60,14 @@ export function openFlowResult(id, { retry = true, onMissing = null } = {}) {
 
 /** 옮기지 않은 옛 세션이 있을 때 이어 갈지 고르는 단추(시작 줄·할 일 줄 같음). */
 export function CarryChoice({ busy = false, onPick, onCancel }) {
+  const { t } = useT();
   return (
     <div className="flow-go-actions">
-      <p className="hint flow-go-wide">{WS_TEXT.carryHelp}</p>
-      {openButtons({ carry: true }).map((b) => (
-        <BusyButton key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy} onClick={() => onPick(b.carry)}>{b.carry ? FLOW_START_TEXT.carryAndStart : FLOW_START_TEXT.freshAndStart}</BusyButton>
+      <p className="hint flow-go-wide">{wsText(t).carryHelp}</p>
+      {openButtons({ carry: true }, t).map((b) => (
+        <BusyButton key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy} onClick={() => onPick(b.carry)}>{b.carry ? flowStartText(t).carryAndStart : flowStartText(t).freshAndStart}</BusyButton>
       ))}
-      <button type="button" className="btn sm text" disabled={busy} onClick={onCancel}>{FLOW_START_TEXT.noteCancel}</button>
+      <button type="button" className="btn sm text" disabled={busy} onClick={onCancel}>{flowStartText(t).noteCancel}</button>
     </div>
   );
 }
@@ -77,7 +79,7 @@ export default function FlowStartRow({ roomId, flow: given = null, ws = null, ar
   const [choose, setChoose] = useState(null); // 옮기지 않은 옛 세션이 있어 이어 갈지 고를 때: { note }
   const [note, setNote] = useState(null); // [지시 더하기] 글
   const box = useRef(null);
-  const row = flowStartRow(flow);
+  const row = flowStartRow(flow, t);
   useEffect(() => { setChoose(null); setNote(null); }, [roomId, row?.taskId, row?.kind]);
   if (!row || archived) return null;
   const take = (state) => { if (state && typeof state === 'object' && 'incoming' in state) { setFlow(state); onFlowState?.(state); } };
@@ -91,7 +93,7 @@ export default function FlowStartRow({ roomId, flow: given = null, ws = null, ar
         if (picked) { setBusy(''); return run(key, fn); }
         return;
       }
-      onToast?.(e?.message || FLOW_START_TEXT.cancelled, null, 'error');
+      onToast?.(e?.message || flowStartText(t).cancelled, null, 'error');
     } finally { setBusy(''); }
   };
   const start = (carry = null) => run('start', async () => {
@@ -99,7 +101,7 @@ export default function FlowStartRow({ roomId, flow: given = null, ws = null, ar
     const r = await window.room.flowStart(roomId, row.taskId, carry);
     setChoose(null);
     take(r);
-    onToast?.(r?.cancelled ? FLOW_START_TEXT.cancelled : FLOW_START_TEXT.started);
+    onToast?.(r?.cancelled ? flowStartText(t).cancelled : flowStartText(t).started);
   });
   const send = (carry = null) => run('note', async () => {
     const text = String(note || '').trim();
@@ -108,9 +110,9 @@ export default function FlowStartRow({ roomId, flow: given = null, ws = null, ar
     setChoose(null);
     setNote(null);
     take(r?.state);
-    onToast?.(r?.how === 'steered' ? FLOW_START_TEXT.noteSteered : r?.how === 'queued' ? FLOW_START_TEXT.noteQueued : r?.how === 'cancelled' ? FLOW_START_TEXT.cancelled : FLOW_START_TEXT.noteStarted);
+    onToast?.(r?.how === 'steered' ? flowStartText(t).noteSteered : r?.how === 'queued' ? flowStartText(t).noteQueued : r?.how === 'cancelled' ? flowStartText(t).cancelled : flowStartText(t).noteStarted);
   });
-  const buttons = flowStartButtons(row);
+  const buttons = flowStartButtons(row, t);
   return (
     <div className={`flow-go flow-go-${row.kind}`} role="group" aria-label={row.text}>
       <div className="flow-go-text">
@@ -122,19 +124,19 @@ export default function FlowStartRow({ roomId, flow: given = null, ws = null, ar
         <CarryChoice busy={!!busy} onPick={(carry) => (choose.text != null ? send(carry) : start(carry))} onCancel={() => setChoose(null)} />
       ) : note !== null ? (
         <div className="flow-go-note">
-          <AutoTextarea ref={box} autoFocus className="share-input" value={note} min={42} max={160} maxLength={4000} placeholder={FLOW_START_TEXT.notePlaceholder} aria-label={FLOW_START_TEXT.noteButton} disabled={!!busy}
+          <AutoTextarea ref={box} autoFocus className="share-input" value={note} min={42} max={160} maxLength={4000} placeholder={flowStartText(t).notePlaceholder} aria-label={flowStartText(t).noteButton} disabled={!!busy}
             onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); setNote(null); } if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
           <div className="flow-go-actions">
-            <BusyButton className="btn sm primary" busy={busy === 'note'} disabled={!String(note).trim() || (!!busy && busy !== 'note')} onClick={() => send()}>{FLOW_START_TEXT.noteSend}</BusyButton>
-            <button type="button" className="btn sm text" disabled={!!busy} onClick={() => setNote(null)}>{FLOW_START_TEXT.noteCancel}</button>
+            <BusyButton className="btn sm primary" busy={busy === 'note'} disabled={!String(note).trim() || (!!busy && busy !== 'note')} onClick={() => send()}>{flowStartText(t).noteSend}</BusyButton>
+            <button type="button" className="btn sm text" disabled={!!busy} onClick={() => setNote(null)}>{flowStartText(t).noteCancel}</button>
           </div>
         </div>
       ) : buttons.length > 0 && (
         <div className="flow-go-actions">
           {buttons.map((b) => (
-            <BusyButton key={b.id} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy === b.id} disabled={!!busy && busy !== b.id} onClick={() => (b.id === 'start' ? start() : b.id === 'check' ? (onCheck ? onCheck(row) : openFlowResult(row.resultId, { onMissing: () => onToast?.(FLOW_START_TEXT.checkInFlow) })) : setNote(''))}>{b.label}</BusyButton>
+            <BusyButton key={b.id} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy === b.id} disabled={!!busy && busy !== b.id} onClick={() => (b.id === 'start' ? start() : b.id === 'check' ? (onCheck ? onCheck(row) : openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })) : setNote(''))}>{b.label}</BusyButton>
           ))}
-          {row.kind === 'incoming' && ws && ws.available !== false && !ws.has && <span className="hint flow-go-wide">{FLOW_START_TEXT.needWorkspace}</span>}
+          {row.kind === 'incoming' && ws && ws.available !== false && !ws.has && <span className="hint flow-go-wide">{flowStartText(t).needWorkspace}</span>}
         </div>
       )}
     </div>

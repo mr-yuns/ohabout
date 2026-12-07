@@ -4,6 +4,7 @@
 //           그 걸음의 콘솔 화면을 프로젝트를 골라 둔 채로 열어 드려요. 약관 동의는 늘 본인이 눌러요.
 //   guide   안내만: 걸음마다 무엇을 누를지 글로만(브라우저를 열지 않음)
 //   browser 내 브라우저에서: 걸음마다 그 콘솔 화면을 내 브라우저로 열어요
+// hangul-ok-start: 한국어 원문(걸음 순서·링크 주소가 이 표의 뼈대). 화면은 src/lib/svcText.js 가 bots.google.* 사전으로 덮어 그리고, 링크 이름은 LINK_KEYS 가 이 한국어 이름으로 짝지어요.
 export const GOOGLE_MODES = [
   { id: 'do', label: '대신 해 주기', desc: '이 Mac의 gcloud로 프로젝트·API를 만들어요' },
   { id: 'guide', label: '안내만', desc: '무엇을 누를지 글로만 알려 드려요' },
@@ -43,5 +44,7 @@ export const GOOGLE_STEPS = [
   },
 ];
 export const googleStep = (id) => GOOGLE_STEPS.find((s) => s.id === id) || null;
+// hangul-ok-end
+
 /** 프로젝트 번호 모양(gcloud·콘솔 규칙: 소문자로 시작, 6~30자) */
 export const isProjectId = (v) => typeof v === 'string' && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(v);

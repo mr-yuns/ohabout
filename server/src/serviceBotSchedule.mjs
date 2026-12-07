@@ -1,6 +1,6 @@
 // 서비스 봇 예약 트리거의 시각 계산(서비스 봇 설계안 4절 "예약", 9절 PR 2): 쉬운 반복(매시간·매일·평일·매주)·cron(5칸)·RRULE(아래 범위) + IANA 시간대.
 // 방 서버(server/src/serviceBotSchedule.mjs, 글자 하나까지 같은 사본)가 다음 실행 시각(next_at)을 정하고, Mac·폰 화면이 같은 함수로 "다음 실행"을 보여요.
-// 다른 모듈을 가져오지 않는 순수 함수만 두고, 시간대는 Intl.DateTimeFormat 으로 계산해요(Node·Electron·폰 웹 화면에서 같음. app/test/serviceBotSchedule.test.mjs 가 견줘요).
+// 순수 함수만 두고(가져오는 것은 한국어 오류 글을 만드는 i18n 코어 koT 뿐), 시간대는 Intl.DateTimeFormat 으로 계산해요(Node·Electron·폰 웹 화면에서 같음. app/test/serviceBotSchedule.test.mjs 가 견줘요).
 //
 // 저장 모양(cleanSchedule 이 만듦): { cron: '분 시 일 월 요일', tz } 또는 { rrule: 'FREQ=…', tz, start: 'YYYY-MM-DDTHH:MM' }(start 는 그 시간대의 첫 시각)
 // 받는 모양: { every: 'hour', minute } · { every: 'day'|'weekdays', time: 'HH:MM' } · { every: 'week', day: 0~6(일~토), time } · { cron, tz } · { rrule, tz, start? }
@@ -10,19 +10,24 @@
 // 여름시간: 건너뛴 시각(예: 02:30)은 한 시간 뒤(03:30)에, 두 번 오는 시각(예: 01:30)은 처음 한 번만 돌아요.
 // 너무 잦은 예약은 받지 않아요: 이어지는 두 실행 사이가 SCHEDULE_MIN_GAP_MS(5분)보다 짧으면 거절해요.
 
+import { koT } from './i18n/index.mjs';
+
 export const SCHEDULE_MIN_GAP_MS = 5 * 60e3;
 export const SCHEDULE_TEXT_MAX = 300;
 const DAY_MS = 86400e3;
 const SEARCH_DAYS = 366 * 8 + 2; // 2월 29일처럼 드문 날도 찾게(8년)
 const COUNT_MAX = 1000;
 
+// 검증 오류: message 는 늘 한국어 그대로(옛 호출·로그·서버 복사본이 읽음)이고, key·params 를 함께 실어 화면·서버가 보는 사람의 언어로 풀어요(사전 errors.sched_*).
 export class ScheduleError extends Error {
-  constructor(code, message) {
-    super(message);
+  constructor(code, key, params) {
+    super(koT(key, params));
     this.code = code;
+    this.key = key;
+    if (params) this.params = params;
   }
 }
-const bad = (message) => new ScheduleError('bad_schedule', message);
+const bad = (key, params) => new ScheduleError('bad_schedule', key, params);
 
 // ---------- 시간대
 
@@ -80,34 +85,34 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const MACROS = { '@hourly': '0 * * * *', '@daily': '0 0 * * *', '@midnight': '0 0 * * *', '@weekly': '0 0 * * 0', '@monthly': '0 0 1 * *', '@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *' };
 const CRON_FIELDS = [
-  { name: '분', min: 0, max: 59 }, { name: '시', min: 0, max: 23 }, { name: '일', min: 1, max: 31 },
-  { name: '월', min: 1, max: 12, names: MONTHS, base: 1 }, { name: '요일', min: 0, max: 7, names: DAYS, base: 0 },
+  { id: 'minute', min: 0, max: 59 }, { id: 'hour', min: 0, max: 23 }, { id: 'dom', min: 1, max: 31 },
+  { id: 'month', min: 1, max: 12, names: MONTHS, base: 1 }, { id: 'dow', min: 0, max: 7, names: DAYS, base: 0 },
 ];
 function cronValue(text, f) {
   const up = text.toUpperCase();
   const at = f.names ? f.names.indexOf(up) : -1;
   if (at >= 0) return at + f.base;
-  if (!/^\d{1,2}$/.test(text)) throw bad(`cron 의 ${f.name} 칸을 확인해 주세요: ${text}`);
+  if (!/^\d{1,2}$/.test(text)) throw bad('errors.sched_cron_field', { field: f.id, text });
   const n = Number(text);
-  if (n < f.min || n > f.max) throw bad(`cron 의 ${f.name} 칸은 ${f.min}~${f.max} 예요: ${text}`);
+  if (n < f.min || n > f.max) throw bad('errors.sched_cron_range', { field: f.id, min: f.min, max: f.max, text });
   return n;
 }
 function cronField(text, f) {
   const set = new Set();
   for (const part of text.split(',')) {
     const m = /^(\*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?)(?:\/(\d{1,2}))?$/.exec(part);
-    if (!m) throw bad(`cron 의 ${f.name} 칸을 확인해 주세요: ${part}`);
+    if (!m) throw bad('errors.sched_cron_field', { field: f.id, text: part });
     const step = m[2] === undefined ? 1 : Number(m[2]);
-    if (step < 1) throw bad(`cron 의 ${f.name} 칸 간격은 1 이상이에요.`);
+    if (step < 1) throw bad('errors.sched_cron_step', { field: f.id });
     let lo = f.min;
     let hi = f.max;
     if (m[1] !== '*') {
       const [a, b] = m[1].split('-');
       lo = cronValue(a, f);
       hi = b === undefined ? (m[2] === undefined ? lo : f.max) : cronValue(b, f);
-      if (hi < lo) throw bad(`cron 의 ${f.name} 칸 범위가 거꾸로예요: ${part}`);
+      if (hi < lo) throw bad('errors.sched_cron_reversed', { field: f.id, text: part });
     }
-    for (let v = lo; v <= hi; v += step) set.add(f.name === '요일' && v === 7 ? 0 : v);
+    for (let v = lo; v <= hi; v += step) set.add(f.id === 'dow' && v === 7 ? 0 : v);
   }
   return { values: [...set].sort((a, b) => a - b), any: text.startsWith('*') };
 }
@@ -116,7 +121,7 @@ export function parseCron(text) {
   const src = String(text ?? '').trim();
   const expanded = MACROS[src.toLowerCase()] || src;
   const parts = expanded.split(/\s+/);
-  if (parts.length !== 5) throw bad('cron 은 "분 시 일 월 요일" 다섯 칸이에요(예: 0 9 * * 1-5).');
+  if (parts.length !== 5) throw bad('errors.sched_cron_five');
   const [minute, hour, dom, month, dow] = parts.map((p, i) => cronField(p, CRON_FIELDS[i]));
   const set = (x) => new Set(x.values);
   const doms = set(dom);
@@ -142,16 +147,16 @@ const RR_DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const FREQS = ['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
 // 쉼표 목록의 정수. negative 면 0 을 빼고 -hi~-lo 도 받아요(BYMONTHDAY 의 끝에서 세기).
 const nums = (v, lo, hi, what, negative = false) => v.split(',').map((x) => {
-  if (!/^[+-]?\d{1,4}$/.test(x)) throw bad(`RRULE 의 ${what} 값을 확인해 주세요: ${x}`);
+  if (!/^[+-]?\d{1,4}$/.test(x)) throw bad('errors.sched_rr_value', { what, x });
   const n = Number(x);
   const ok = negative ? n !== 0 && Math.abs(n) >= lo && Math.abs(n) <= hi : n >= lo && n <= hi;
-  if (!ok) throw bad(`RRULE 의 ${what} 값을 확인해 주세요: ${x}`);
+  if (!ok) throw bad('errors.sched_rr_value', { what, x });
   return n;
 });
 const sorted = (list) => [...new Set(list)].sort((a, b) => a - b);
 function parseUntil(v, tz) {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$/.exec(v);
-  if (!m) throw bad('RRULE 의 UNTIL 은 YYYYMMDD 또는 YYYYMMDDTHHMMSS(Z) 예요.');
+  if (!m) throw bad('errors.sched_rr_until');
   const [y, mo, d, h = 23, mi = 59] = m.slice(1, 6).map((x) => (x === undefined ? undefined : Number(x)));
   return m[7] === 'Z' ? Date.UTC(y, mo - 1, d, h, mi, Number(m[6])) : toInstant(y, mo, d, h, mi, tz);
 }
@@ -160,29 +165,29 @@ export function parseRrule(text, tz, start) {
   const fields = {};
   for (const pair of String(text ?? '').replace(/^RRULE:/i, '').split(';').filter(Boolean)) {
     const [k, v, extra] = pair.split('=');
-    if (!k || v === undefined || extra !== undefined || !v) throw bad(`RRULE 의 ${pair} 를 확인해 주세요.`);
+    if (!k || v === undefined || extra !== undefined || !v) throw bad('errors.sched_rr_pair', { pair });
     const key = k.toUpperCase();
-    if (fields[key] !== undefined) throw bad(`RRULE 에 ${key} 가 두 번 있어요.`);
+    if (fields[key] !== undefined) throw bad('errors.sched_rr_dup', { key });
     fields[key] = v.toUpperCase();
   }
   const known = ['FREQ', 'INTERVAL', 'BYMONTH', 'BYMONTHDAY', 'BYDAY', 'BYHOUR', 'BYMINUTE', 'COUNT', 'UNTIL', 'WKST'];
   const unknown = Object.keys(fields).find((k) => !known.includes(k));
-  if (unknown) throw bad(`RRULE 의 ${unknown} 는 지원하지 않아요.`);
+  if (unknown) throw bad('errors.sched_rr_unknown', { key: unknown });
   const freq = fields.FREQ;
-  if (!FREQS.includes(freq)) throw bad('RRULE 의 FREQ 는 HOURLY·DAILY·WEEKLY·MONTHLY·YEARLY 가운데 하나예요.');
-  if (fields.WKST !== undefined && fields.WKST !== 'MO') throw bad('RRULE 의 WKST 는 MO 만 지원해요.');
-  if (fields.COUNT !== undefined && fields.UNTIL !== undefined) throw bad('RRULE 에 COUNT 와 UNTIL 을 함께 쓸 수 없어요.');
+  if (!FREQS.includes(freq)) throw bad('errors.sched_rr_freq');
+  if (fields.WKST !== undefined && fields.WKST !== 'MO') throw bad('errors.sched_rr_wkst');
+  if (fields.COUNT !== undefined && fields.UNTIL !== undefined) throw bad('errors.sched_rr_count_until');
   const interval = fields.INTERVAL === undefined ? 1 : nums(fields.INTERVAL, 1, 999, 'INTERVAL')[0];
   const count = fields.COUNT === undefined ? null : nums(fields.COUNT, 1, COUNT_MAX, 'COUNT')[0];
   const months = fields.BYMONTH === undefined ? null : new Set(nums(fields.BYMONTH, 1, 12, 'BYMONTH'));
   const monthDays = fields.BYMONTHDAY === undefined ? null : nums(fields.BYMONTHDAY, 1, 31, 'BYMONTHDAY', true);
   const byDay = fields.BYDAY === undefined ? null : fields.BYDAY.split(',').map((x) => {
     const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(x);
-    if (!m) throw bad(`RRULE 의 BYDAY 값을 확인해 주세요: ${x}`);
+    if (!m) throw bad('errors.sched_rr_value', { what: 'BYDAY', x });
     const n = m[1] === undefined ? 0 : Number(m[1]);
-    if (n !== 0 && !['MONTHLY', 'YEARLY'].includes(freq)) throw bad('순번 요일(예: 1MO)은 FREQ=MONTHLY·YEARLY 에서만 써요.');
-    if (n !== 0 && freq === 'YEARLY' && !months) throw bad('FREQ=YEARLY 의 순번 요일은 BYMONTH 와 함께 써요(그 달 안의 순번).');
-    if (Math.abs(n) > 5) throw bad(`RRULE 의 BYDAY 순번은 -5~5 예요: ${x}`);
+    if (n !== 0 && !['MONTHLY', 'YEARLY'].includes(freq)) throw bad('errors.sched_rr_ordinal_freq');
+    if (n !== 0 && freq === 'YEARLY' && !months) throw bad('errors.sched_rr_ordinal_month');
+    if (Math.abs(n) > 5) throw bad('errors.sched_rr_ordinal_range', { x });
     return { wd: RR_DAYS.indexOf(m[2]), n };
   });
   const hours = fields.BYHOUR === undefined ? null : sorted(nums(fields.BYHOUR, 0, 23, 'BYHOUR'));
@@ -222,9 +227,9 @@ const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const START_RE = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
 const startOf = (text) => {
   const m = START_RE.exec(text);
-  if (!m) throw bad('시작 시각은 YYYY-MM-DDTHH:MM 이에요.');
+  if (!m) throw bad('errors.sched_start_format');
   const [y, mo, d, h, mi] = m.slice(1).map(Number);
-  if (mo < 1 || mo > 12 || d < 1 || d > monthLength(y, mo)) throw bad('시작 날짜를 확인해 주세요.');
+  if (mo < 1 || mo > 12 || d < 1 || d > monthLength(y, mo)) throw bad('errors.sched_start_date');
   return { y, mo, d, h, mi };
 };
 const pad = (n) => String(n).padStart(2, '0');
@@ -318,57 +323,57 @@ export function lastRun(s, t) {
  * now: 지금(ms). RRULE 에 시작 시각이 없으면 지금의 그 시간대 시각(분 단위)을 시작으로 써요.
  */
 export function cleanSchedule(raw, now = Date.now()) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('예약 설정이 맞지 않아요.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('errors.sched_config');
   const tz = raw.tz;
-  if (!isTimeZone(tz)) throw bad('시간대를 확인해 주세요(예: Asia/Seoul).');
+  if (!isTimeZone(tz)) throw bad('errors.sched_timezone');
   const time = (v) => {
     const m = typeof v === 'string' ? TIME_RE.exec(v) : null;
-    if (!m) throw bad('시각은 HH:MM(24시간)이에요.');
+    if (!m) throw bad('errors.sched_time_format');
     return [Number(m[1]), Number(m[2])];
   };
   let out;
   if (raw.every !== undefined) {
     if (raw.every === 'hour') {
-      if (!Number.isInteger(raw.minute) || raw.minute < 0 || raw.minute > 59) throw bad('매시간 예약은 0~59 분을 선택해 주세요.');
+      if (!Number.isInteger(raw.minute) || raw.minute < 0 || raw.minute > 59) throw bad('errors.sched_minute_range');
       out = { cron: `${raw.minute} * * * *`, tz };
     } else if (raw.every === 'day' || raw.every === 'weekdays') {
       const [h, mi] = time(raw.time);
       out = { cron: `${mi} ${h} * * ${raw.every === 'day' ? '*' : '1-5'}`, tz };
     } else if (raw.every === 'week') {
-      if (!Number.isInteger(raw.day) || raw.day < 0 || raw.day > 6) throw bad('요일을 선택해 주세요.');
+      if (!Number.isInteger(raw.day) || raw.day < 0 || raw.day > 6) throw bad('errors.sched_pick_day');
       const [h, mi] = time(raw.time);
       out = { cron: `${mi} ${h} * * ${raw.day}`, tz };
-    } else throw bad('반복을 선택해 주세요.');
+    } else throw bad('errors.sched_pick_repeat');
   } else if (raw.cron !== undefined) {
-    if (typeof raw.cron !== 'string' || raw.cron.length > SCHEDULE_TEXT_MAX) throw bad('cron 을 확인해 주세요.');
+    if (typeof raw.cron !== 'string' || raw.cron.length > SCHEDULE_TEXT_MAX) throw bad('errors.sched_cron_check');
     parseCron(raw.cron);
     out = { cron: raw.cron.trim().replace(/\s+/g, ' '), tz };
   } else if (raw.rrule !== undefined) {
-    if (typeof raw.rrule !== 'string' || raw.rrule.length > SCHEDULE_TEXT_MAX) throw bad('RRULE 을 확인해 주세요.');
+    if (typeof raw.rrule !== 'string' || raw.rrule.length > SCHEDULE_TEXT_MAX) throw bad('errors.sched_rr_check');
     let rule = raw.rrule.trim();
     let start = raw.start;
     const lines = rule.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    if (lines.length > 2) throw bad('RRULE 은 DTSTART 줄과 RRULE 줄까지만 받아요.');
+    if (lines.length > 2) throw bad('errors.sched_rr_lines');
     if (lines.length === 2 || /^DTSTART/i.test(lines[0])) {
       const m = /^DTSTART(?:;TZID=([^:]+))?:(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/i.exec(lines[0]);
-      if (!m || lines.length !== 2) throw bad('DTSTART 줄은 DTSTART;TZID=<시간대>:YYYYMMDDTHHMMSS 예요.');
-      if (m[1] && m[1] !== tz) throw bad('DTSTART 의 시간대가 예약 시간대와 달라요.');
+      if (!m || lines.length !== 2) throw bad('errors.sched_rr_dtstart');
+      if (m[1] && m[1] !== tz) throw bad('errors.sched_rr_tz');
       start = `${m[2]}-${m[3]}-${m[4]}T${m[5]}:${m[6]}`;
       rule = lines[1];
     }
     rule = rule.replace(/^RRULE:/i, '');
     if (start === undefined) start = startText(localParts(now, tz));
-    if (typeof start !== 'string') throw bad('시작 시각은 YYYY-MM-DDTHH:MM 이에요.');
+    if (typeof start !== 'string') throw bad('errors.sched_start_format');
     parseRrule(rule, tz, startOf(start));
     out = { rrule: rule.toUpperCase(), tz, start };
-  } else throw bad('반복·cron·RRULE 가운데 하나로 정해 주세요.');
+  } else throw bad('errors.sched_pick_one');
   // 다음 회차가 있어야 하고, 이어지는 회차 사이가 5분 이상이어야 해요(앞으로 이틀 안의 회차를 봄).
   let t = nextRun(out, now);
-  if (t == null) throw new ScheduleError('schedule_never', '앞으로 돌 회차가 없는 예약이에요.');
+  if (t == null) throw new ScheduleError('schedule_never', 'errors.sched_never');
   for (let i = 0; i < 600; i += 1) {
     const next = nextRun(out, t);
     if (next == null || next - now > 2 * DAY_MS) break;
-    if (next - t < SCHEDULE_MIN_GAP_MS) throw new ScheduleError('schedule_too_often', '예약은 5분에 한 번보다 잦게 돌 수 없어요.');
+    if (next - t < SCHEDULE_MIN_GAP_MS) throw new ScheduleError('schedule_too_often', 'errors.sched_too_often');
     t = next;
   }
   return out;

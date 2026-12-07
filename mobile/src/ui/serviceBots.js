@@ -8,6 +8,7 @@ const SUBJ = '이/가'; // hangul-ok: josa patterns for the ko helper (never sho
 const OBJ = '을/를'; // hangul-ok: josa pattern for the ko helper (never shown)
 import { josa } from '@core/roomTerms.mjs';
 import { suggestionAsk } from '@core/serviceBotAuto.mjs';
+import { runSummaryView } from '@core/serviceBotText.mjs';
 
 // 실행 줄 글·묶음 계산은 Mac 홈 카드와 같은 함수(@app/lib/serviceBots.js)를 그대로 써요
 export { RUN_KIND, endedRuns, liveRuns, runStateText, runTitle, upcoming } from '@app/lib/serviceBots.js';
@@ -188,7 +189,7 @@ export class SvcStore {
     ]);
     const patch = {};
     if (trg) patch.triggers = { ...this.state.triggers, [id]: (trg.triggers || []).map(({ sealed, ...x }) => x) }; // 지시문은 폰에서 보이지 않아요(Mac 트리거 탭)
-    if (r) patch.runs = { ...this.state.runs, [id]: (r.runs || []).map((x) => ({ ...x, summary: x.summary ? this.open(x.summary, `svcrun:${x.id}`, 1) : null })) };
+    if (r) patch.runs = { ...this.state.runs, [id]: (r.runs || []).map((x) => ({ ...x, summary: x.summary ? runSummaryView(this.open(x.summary, `svcrun:${x.id}`, 1), t) : null })) };
     if (i) patch.inbox = { ...this.state.inbox, [id]: i.inbox || i.items || [] };
     if (Object.keys(patch).length) this.set(patch);
   }

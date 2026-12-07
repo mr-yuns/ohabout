@@ -2,6 +2,7 @@
 import React from 'react';
 import { systemLine } from '@core/systemText.mjs';
 import { useT } from '@app/lib/i18n.jsx';
+import { stageLabelOf } from '@app/lib/stages.js';
 import { Avatar, Badge, Icon, haptic, useLongPress } from './parts.jsx';
 import { shortWhen } from '@app/lib/format.js';
 import { isGone, lockedText } from '@app/lib/locked.js';
@@ -16,9 +17,9 @@ function preview(r, t) {
   const last = r.last;
   if (!last || isGone(last)) return r.description || (r.dm ? t('mobile.rooms.startDm') : t('room.noMessages'));
   if (last.locked) return lockedText(last);
-  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName }); // 안내 줄은 Mac·말풍선과 같은 글
+  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName, stageLabel: (label) => stageLabelOf({ label }, t) }); // 안내 줄은 Mac·말풍선과 같은 글
   // 서비스 봇 글은 봇 이름 대신 "서비스 봇:"(시안 m.chats). 사람의 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇")
-  const who = svcNameOf(last) ? `${t('bots.serviceBot')}: ` : last.authorName ? `${authorOf(last, { botAlias: last.authorBotAlias })}: ` : ''; // 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇", 글쓴이 줄과 같은 말)
+  const who = svcNameOf(last) ? `${t('bots.serviceBot')}: ` : last.authorName ? `${authorOf(last, { botAlias: last.authorBotAlias }, t)}: ` : ''; // 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇", 글쓴이 줄과 같은 말)
   // 미리보기는 한 줄 글자로: 알림·Mac 대화 목록과 같은 정리(plainPreview)를 씁니다. 투표·사다리 블록은 "[투표 제안]"으로 바뀌고,
   // 줄바꿈이 합쳐져 줄 중간에 온 블록도 원문(JSON)이 남지 않습니다(2026-11 점검: 따로 만든 정리가 `-activity {"kind":…}` 를 남겼음).
   // 본문은 보는 사람 언어로(번역 칸·게임 줄, core/l10n.mjs messageText).

@@ -23,10 +23,10 @@ test('보관된 방의 내 AI 선택 창: AI·역할 칸을 막고 까닭을 한
   assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 1); // '안 씀' 줄
   assert.match(setup, /disabled=\{saving \|\| !!blocked \|\|/); // Claude·Codex 줄(AiRows: 보관된 채널은 blocked 로)
   assert.match(setup, /blocked=\{archived \? archivedNote\(\) : ''\}/);
-  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} disabled=\{archived\}/);
+  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{archived\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
   assert.match(setup, /\{blocked && <div className="menu-label ai-switch-note">\{blocked\}<\/div>\}/);
   const chips = read('src/dialogs/RoomDialogs.jsx');
-  assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false \}\)/);
+  assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false, labelOf = \(p\) => p \}\)/);
   assert.equal((chips.slice(chips.indexOf('export function ChipChoice'), chips.indexOf('// 이름·메일·직무로 사람을 찾습니다')).match(/disabled=\{disabled\}/g) || []).length, 3);
   assert.match(read('src/styles.css'), /\.choice:disabled, \.choice-input:disabled \{ opacity: \.45; cursor: not-allowed; \}/);
 });
@@ -49,7 +49,7 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
 
 test('진행 단계 줄: 이름을 아직 적지 않은 단계는 줄임표가 아니라 "이름 없음"', () => {
   const editor = read('src/components/StageEditor.jsx');
-  assert.match(editor, /const stepName = \(s, t\) => String\(s\.label \?\? ''\)\.trim\(\) \|\| '이름 없음';/);
+  assert.match(editor, /const stepName = \(s, t\) => stageLabelOf\(s, t\)\.trim\(\) \|\| '이름 없음';/); // 기본 단계 이름은 보는 사람의 언어로(Task 4.5)
   assert.ok(!editor.includes("'…'"));
 });
 

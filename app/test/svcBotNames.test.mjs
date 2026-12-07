@@ -115,7 +115,7 @@ test('찾기 색인: 서비스 봇 이름을 적고 다시 열어도 남으며, 
   // 이름이 바뀐 같은 글은 다시 적어요
   index.put([svcMsg({ body: '빌드 원인을 찾았어요', meta: { svcBot: { id: 4, name: '빌드 지킴이' } } })]);
   assert.equal(index.byRoom.get(1).get(30).svcName, '빌드 지킴이');
-  assert.match(read('src/dialogs/SearchPalette.jsx'), /\{authorLabelOf\(m\)\}/);
+  assert.match(read('src/dialogs/SearchPalette.jsx'), /\{authorLabelOf\(m, null, t\)\}/);
 });
 
 test('AI 맥락·작업 공간 일지·첨부: 서비스 봇 글은 "봇 이름(서비스 봇)"', () => {
@@ -136,5 +136,5 @@ test('AI 맥락·작업 공간 일지·첨부: 서비스 봇 글은 "봇 이름(
 });
 
 test('답장 머리(입력칸 초안을 되살릴 때)도 봇 이름', () => {
-  assert.match(read('src/components/Composer.jsx'), /authorName:authorLabelOf\(message, members\.find\(\(x\) => x\.userId === message\.authorId\)\)/);
+  assert.match(read('src/components/Composer.jsx'), /authorName:authorLabelOf\(message, members\.find\(\(x\) => x\.userId === message\.authorId\), tNow\)/);
 });

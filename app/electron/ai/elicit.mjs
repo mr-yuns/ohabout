@@ -3,6 +3,8 @@
 // - Codex: mcpServer/elicitation/request(McpServerElicitationRequestParams.requestedSchema: McpElicitationSchema) → { action, content }
 // 스키마(MCP 2025-11-25 ElicitRequestFormParams)는 맨 위가 object 이고 각 칸은 글·숫자·불리언·선택(enum·oneOf, 여러 개 고르기 포함)입니다.
 // 모르는 칸이 하나라도 있으면 폼을 만들지 않습니다(부른 쪽이 거절). 시험: test/elicit.test.mjs
+import { t } from '../../core/i18n/index.mjs';
+
 export const FORM_FIELDS_MAX = 20;
 const clip = (v, max) => String(v ?? '').replace(/[‪-‮⁦-⁩]/g, '').slice(0, max);
 
@@ -67,29 +69,29 @@ export function elicitContent(fields, raw) {
     const missing = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
     if (missing) {
       if (f.type === 'boolean') { content[f.key] = false; continue; }
-      if (f.required) return { error: `‘${f.label}’ 칸을 채워 주세요.` };
+      if (f.required) return { error: t('agents.elicit.required', { label: f.label }) };
       continue;
     }
     if (f.type === 'string') {
       const s = String(v).slice(0, 10000);
-      if (f.minLength && s.length < f.minLength) return { error: `‘${f.label}’ 칸이 너무 짧아요.` };
-      if (f.maxLength && s.length > f.maxLength) return { error: `‘${f.label}’ 칸이 너무 길어요.` };
-      if (f.format === 'email' && !/^[^\s@]+@[^\s@]+$/.test(s)) return { error: `‘${f.label}’ 칸에 이메일 주소를 입력해 주세요.` };
-      if (f.format === 'uri' && !/^[a-z][a-z0-9+.-]*:\S+$/i.test(s)) return { error: `‘${f.label}’ 칸에 주소를 입력해 주세요.` };
+      if (f.minLength && s.length < f.minLength) return { error: t('agents.elicit.tooShort', { label: f.label }) };
+      if (f.maxLength && s.length > f.maxLength) return { error: t('agents.elicit.tooLong', { label: f.label }) };
+      if (f.format === 'email' && !/^[^\s@]+@[^\s@]+$/.test(s)) return { error: t('agents.elicit.email', { label: f.label }) };
+      if (f.format === 'uri' && !/^[a-z][a-z0-9+.-]*:\S+$/i.test(s)) return { error: t('agents.elicit.uri', { label: f.label }) };
       content[f.key] = s;
     } else if (f.type === 'number' || f.type === 'integer') {
       const n = typeof v === 'number' ? v : Number(String(v).trim());
-      if (!Number.isFinite(n) || (f.type === 'integer' && !Number.isInteger(n))) return { error: `‘${f.label}’ 칸에 ${f.type === 'integer' ? '정수' : '숫자'}를 입력해 주세요.` };
-      if ((f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) return { error: `‘${f.label}’ 칸의 값이 범위를 벗어났어요.` };
+      if (!Number.isFinite(n) || (f.type === 'integer' && !Number.isInteger(n))) return { error: t(f.type === 'integer' ? 'agents.elicit.integer' : 'agents.elicit.number', { label: f.label }) };
+      if ((f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) return { error: t('agents.elicit.range', { label: f.label }) };
       content[f.key] = n;
     } else if (f.type === 'boolean') {
       content[f.key] = v === true;
     } else if (f.type === 'select') {
-      if (!f.options.some((o) => o.value === v)) return { error: `‘${f.label}’ 칸에서 하나를 선택해 주세요.` };
+      if (!f.options.some((o) => o.value === v)) return { error: t('agents.elicit.select', { label: f.label }) };
       content[f.key] = v;
     } else if (f.type === 'multi') {
       const picked = (Array.isArray(v) ? v : [v]).filter((x) => f.options.some((o) => o.value === x));
-      if ((f.min !== undefined && picked.length < f.min) || (f.max !== undefined && picked.length > f.max)) return { error: `‘${f.label}’ 칸에서 선택한 수가 맞지 않아요.` };
+      if ((f.min !== undefined && picked.length < f.min) || (f.max !== undefined && picked.length > f.max)) return { error: t('agents.elicit.multiCount', { label: f.label }) };
       content[f.key] = [...new Set(picked)];
     }
   }

@@ -7,7 +7,7 @@ import { sentenceLines } from '../lib/lines.js';
 import { ROLE_PRESETS } from '../lib/format.js';
 import { GUIDE_MAX } from '../lib/guideFile.js';
 import { GuideEditor } from '../components/Guide.jsx';
-import { roleText, roomStages, sameStages, spaceStages, stageRoles, STAGE_ROLE_MAX, stagesPayload, stagesProblem } from '../lib/stages.js';
+import { roleLabel, roleText, roomStages, sameStages, spaceStages, stageRoles, STAGE_ROLE_MAX, stagesPayload, stagesProblem } from '../lib/stages.js';
 import { createBlockReason } from '../lib/createBlock.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { FlowSwitch } from '../components/FlowPanel.jsx';
@@ -35,32 +35,34 @@ const roleOptions = (stages) => [...new Set([...stages.flatMap(stageRoles), ...R
 
 /**
  * 역할 입력칸: 적으면서 앱 모양의 추천 목록에서 고릅니다(브라우저 기본 목록 대신). 방향키·Enter 로 고르고 Esc 로 목록만 닫습니다.
+ * 기본 역할은 보는 사람의 언어로 보이고, 고르면 저장하는 이름(한국어)이 값이 됩니다. 직접 적은 글자는 그대로 값입니다.
  */
-function RoleField({ label, value, onChange, options, disabled = false }) {
+export function RoleField({ label, value, onChange, options, disabled = false }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
   const listId = useId();
-  const q = value.trim();
-  const list = options.filter((o) => o !== value && (!q || o.includes(q))).slice(0, 8);
-  const shown = open && !disabled && list.length > 0;
+  const shown = roleLabel(value, t);
+  const q = shown.trim();
+  const list = options.filter((o) => o !== value && (!q || o.includes(q) || roleLabel(o, t).includes(q))).slice(0, 8);
+  const listShown = open && !disabled && list.length > 0;
   const pick = (o) => { onChange(o); setOpen(false); setHi(-1); };
   const onKeyDown = (e) => {
-    if (e.key === 'Escape' && shown) { e.stopPropagation(); setOpen(false); return; }
+    if (e.key === 'Escape' && listShown) { e.stopPropagation(); setOpen(false); return; }
     if (!list.length) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(list.length - 1, h + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
-    else if (e.key === 'Enter' && shown && hi >= 0) { e.preventDefault(); pick(list[hi]); }
+    else if (e.key === 'Enter' && listShown && hi >= 0) { e.preventDefault(); pick(list[hi]); }
   };
   return (
     <div className="role-combo">
-      <input type="text" className="input room-role-input" aria-label={label} role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={listId} disabled={disabled}
-        value={value} maxLength={STAGE_ROLE_MAX} placeholder={t('room.dlg.rolePh')}
+      <input type="text" className="input room-role-input" aria-label={label} role="combobox" aria-autocomplete="list" aria-expanded={listShown} aria-controls={listId} disabled={disabled}
+        value={shown} maxLength={STAGE_ROLE_MAX} placeholder={t('room.dlg.rolePh')}
         onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={onKeyDown}
         onChange={(e) => { onChange(e.target.value); setOpen(true); setHi(-1); }} />
-      {shown && (
+      {listShown && (
         <ul className="role-combo-list" id={listId} role="listbox" aria-label={label}>
-          {list.map((o, i) => <li key={o} role="option" aria-selected={i === hi} className={i === hi ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>{o}</li>)}
+          {list.map((o, i) => <li key={o} role="option" aria-selected={i === hi} className={i === hi ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>{roleLabel(o, t)}</li>)}
         </ul>
       )}
     </div>
@@ -77,14 +79,15 @@ const guideExample = (t, preset) => t(`room.dlg.guideEx.${['feature', 'issue', '
 
 // 미리 정해 둔 것 가운데 고르거나 직접 적는 칩 묶음
 // disabled: 고칠 수 없는 자리(보관된 방의 내 역할 등). 지금 값은 그대로 보이고 누르거나 적을 수 없습니다.
-export function ChipChoice({ value, onChange, presets, placeholder = tNow('room.dlg.typeOwn'), maxLength = 20, disabled = false }) {
+// labelOf: 칩에 보일 글(값은 그대로 저장). 역할 칩은 기본 역할을 보는 사람의 언어로 보입니다(roleLabel).
+export function ChipChoice({ value, onChange, presets, placeholder = tNow('room.dlg.typeOwn'), maxLength = 20, disabled = false, labelOf = (p) => p }) {
   useT();
   const custom = !!value && !presets.includes(value);
   const [typing, setTyping] = useState(custom);
   return (
     <div className="chip-choice">
       {presets.map((p) => (
-        <button key={p} type="button" className={`choice${value === p ? ' on' : ''}`} aria-pressed={value === p} disabled={disabled} onClick={() => { setTyping(false); onChange(value === p ? '' : p); }}>{p}</button>
+        <button key={p} type="button" className={`choice${value === p ? ' on' : ''}`} aria-pressed={value === p} disabled={disabled} onClick={() => { setTyping(false); onChange(value === p ? '' : p); }}>{labelOf(p)}</button>
       ))}
       {typing
         ? <input className="choice-input on" autoFocus={!custom && !disabled} disabled={disabled} value={custom ? value : ''} maxLength={maxLength} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={() => !custom && !value && setTyping(false)} />
@@ -219,7 +222,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const guideText = guideToUpload(aiGuide);
   const guideEdited = !guideUntouched(aiGuide, filled); // 사람이 고친 지침(Esc 로 닫히지 않게)
   const linkOn = linkFieldShown(preset);
-  const linkCheck = linkOn ? cleanLinks(link) : { value: '', problem: '' };
+  const linkCheck = linkOn ? cleanLinks(link, t) : { value: '', problem: '' };
   // 그룹 대화 이름은 비워 두면 고른 사람 이름을 이어 씁니다.
   const autoTitle = groupDefaultName(invite.map((u) => u.name));
   const finalTitle = title.trim() || autoTitle;
@@ -311,7 +314,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
         </Field>
       )}
       <Field label={t('room.dlg.myRole')} optional>
-        <ChipChoice value={myRole} onChange={setMyRole} presets={roleOptions(stages)} maxLength={STAGE_ROLE_MAX} />
+        <ChipChoice value={myRole} onChange={setMyRole} presets={roleOptions(stages)} maxLength={STAGE_ROLE_MAX} labelOf={(r) => roleLabel(r, t)} />
       </Field>
       {invite.length > 0 && (
         <Field label={t('room.dlg.othersRole')} optional>
@@ -438,7 +441,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
   const link = linkField.value;
   const setLink = (value) => setLinkField((f) => ({ ...f, value }));
   const linkEditable = kind === 'feature' && linkKnown && canGuide && linkField.base !== null; // 열쇠를 기다리는 중이면 막음('failed' 는 빈 칸에서 새로 넣기·지우기)
-  const linkCheck = linkEditable ? cleanLinks(link) : { value: '', problem: '' };
+  const linkCheck = linkEditable ? cleanLinks(link, t) : { value: '', problem: '' };
   const linkChanged = linkEditable && fieldChanged(linkField, (v) => cleanLinks(v).value);
   // 내가 창을 연 때의 값에서 바꾼 항목만 보냅니다(창을 열어 둔 사이 다른 사람이 바꾼 값을 되돌리지 않게).
   // Esc 로 닫히지 않게 하는 판정도 이 목록을 씁니다(보낼 것이 있으면 막음).

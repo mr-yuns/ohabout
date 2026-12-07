@@ -46,7 +46,7 @@ export default {
     replace: { named: named(replace), plain: replace },
     removeOwn: { named: named(removeOwn), plain: removeOwn },
     removeOf: { named: named(removeOf), plain: removeOf },
-    left: { named: named(left), plain: left }, // 오늘 글은 이 줄에도 글쓴이 이름을 앞에 붙여요
+    left: { named: left, plain: left }, // 이 줄은 나간 사람(주인) 이름이 이미 들어 있어 글쓴이 이름을 또 붙이지 않아요(예전에는 "다나 님이 모아 님이 나가서 …"처럼 두 번 나왔어요)
   },
   // 서버가 남긴 본문 그대로(어떤 줄인지 모르는 글). {text}는 저장된 본문이에요.
   unknown: { named: '{name} 님이 {text}' },

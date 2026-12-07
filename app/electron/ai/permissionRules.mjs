@@ -8,8 +8,16 @@
 //   { acceptWithExecpolicyAmendment: { execpolicy_amendment } } 로 돌려주고 Codex 가 자기 규칙에 저장합니다(저장 위치는 Codex 가 정함).
 // 시험: test/permissionRules.test.mjs
 
+import { t } from '../../core/i18n/index.mjs';
+
 export const RULE_DESTS = ['session', 'localSettings', 'userSettings'];
-export const DEST_LABEL = { session: '이 작업만', localSettings: '이 프로젝트', projectSettings: '이 프로젝트(공유)', userSettings: '내 설정' };
+// 읽을 때(use time) 지금 언어로 찾아요(승인 카드가 Object.hasOwn·[]로 읽음).
+export const DEST_LABEL = {
+  get session() { return t('agents.rule.dest.session'); },
+  get localSettings() { return t('agents.rule.dest.localSettings'); },
+  get projectSettings() { return t('agents.rule.dest.projectSettings'); },
+  get userSettings() { return t('agents.rule.dest.userSettings'); },
+};
 const RULE_TYPES = new Set(['addRules', 'addDirectories']);
 const one = (s, max = 120) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -18,26 +26,26 @@ export function ruleText(rule = {}) {
   const tool = String(rule.toolName || '');
   const content = typeof rule.ruleContent === 'string' ? rule.ruleContent : '';
   if (tool === 'Bash') {
-    if (!content) return '모든 명령';
+    if (!content) return t('agents.rule.allCommands');
     const prefix = /^(.*?)(?::\*| \*)$/.exec(content);
-    return prefix ? `‘${one(prefix[1], 80)}’로 시작하는 명령` : `명령 ‘${one(content, 80)}’`;
+    return prefix ? t('agents.rule.commandStartsWith', { cmd: one(prefix[1], 80) }) : t('agents.rule.command', { cmd: one(content, 80) });
   }
-  if (['Read', 'Glob', 'Grep'].includes(tool)) return content ? `‘${one(content, 80)}’ 읽기` : '파일 읽기';
-  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) return content ? `‘${one(content, 80)}’ 고치기` : '파일 고치기';
-  if (tool === 'WebFetch') return content.startsWith('domain:') ? `${one(content.slice(7), 80)} 웹 페이지 읽기` : '웹 페이지 읽기';
-  if (tool === 'WebSearch') return '웹 검색';
+  if (['Read', 'Glob', 'Grep'].includes(tool)) return content ? t('agents.rule.read', { path: one(content, 80) }) : t('agents.rule.readFiles');
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) return content ? t('agents.rule.edit', { path: one(content, 80) }) : t('agents.rule.editFiles');
+  if (tool === 'WebFetch') return content.startsWith('domain:') ? t('agents.rule.webDomain', { domain: one(content.slice(7), 80) }) : t('agents.rule.webPages');
+  if (tool === 'WebSearch') return t('agents.rule.webSearch');
   if (tool.startsWith('mcp__')) {
     const [, server = '', name = ''] = tool.split('__');
-    return name ? `${one(server, 40)}의 ${one(name, 60)} 도구` : `${one(server, 40)} 도구 전부`;
+    return name ? t('agents.rule.mcpTool', { server: one(server, 40), name: one(name, 60) }) : t('agents.rule.mcpAll', { server: one(server, 40) });
   }
-  return content ? `${one(tool, 40)}(${one(content, 60)})` : `${one(tool, 40)} 도구`;
+  return content ? `${one(tool, 40)}(${one(content, 60)})` : t('agents.rule.toolNamed', { tool: one(tool, 40) });
 }
 
 /** 제안 하나를 짧은 말로(순수 함수). 거절·묻기 규칙과 규칙 지우기는 ''(보이지 않음). */
 export function suggestionText(s = {}) {
   if (s.type === 'addRules' || s.type === 'replaceRules') return s.behavior === 'allow' ? (s.rules || []).map(ruleText).join(', ') : '';
-  if (s.type === 'addDirectories') return (s.directories || []).map((d) => `‘${one(d, 80)}’ 폴더`).join(', ');
-  if (s.type === 'setMode') return s.mode === 'acceptEdits' ? '파일 편집' : s.mode === 'bypassPermissions' ? '' : '';
+  if (s.type === 'addDirectories') return (s.directories || []).map((d) => t('agents.rule.folder', { path: one(d, 80) })).join(', ');
+  if (s.type === 'setMode') return s.mode === 'acceptEdits' ? t('agents.rule.fileEdits') : s.mode === 'bypassPermissions' ? '' : '';
   return '';
 }
 
@@ -76,7 +84,7 @@ export function codexRuleChoice(params = {}) {
   const words = Array.isArray(params?.proposedExecpolicyAmendment) ? params.proposedExecpolicyAmendment.filter((w) => typeof w === 'string' && w) : [];
   if (!words.length) return null;
   const cmd = one(words.join(' '), 120);
-  return { label: `‘${cmd}’로 시작하는 명령`, raw: cmd, dests: [], dest: '' };
+  return { label: t('agents.rule.commandStartsWith', { cmd }), raw: cmd, dests: [], dest: '' };
 }
 
 /** Codex 에 돌려줄 결정(순수 함수): "다시 묻지 않기"면 제안 그대로 실행 정책에 더하기. */

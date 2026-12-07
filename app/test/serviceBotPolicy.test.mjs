@@ -116,7 +116,7 @@ test('지침·프롬프트: 안전 모드는 PC 작업 블록을, 주인 방식�
 test('진행 카드 글(7.6)·칩·실패 까닭·PR 제목', () => {
   assert.equal(cardText({ state: 'running', step: '테스트 돌리는 중', steps: ['a', 'b', 'c', 'd'] }), '⏳ 일하는 중 · 테스트 돌리는 중\n· b\n· c\n· d');
   assert.equal(cardText({ state: 'needs_owner', waitFor: '서비스 봇 PC 작업' }), '🟠 주인의 확인을 기다려요 · 서비스 봇 PC 작업');
-  assert.equal(cardText({ state: 'done', result: '고쳤어요', chipLine: 'PR #3 https://x/pull/3 · 파일 2개 바뀜 · 6분' }), '고쳤어요\n\n— PR #3 https://x/pull/3 · 파일 2개 바뀜 · 6분');
+  assert.equal(cardText({ state: 'done', result: '고쳤어요', chips: { pr: { number: 3, url: 'https://x/pull/3' }, files: 2, ms: 360000 } }), '고쳤어요\n\n— PR #3 https://x/pull/3 · 파일 2개 바뀜 · 6분');
   assert.equal(cardText({ state: 'failed', error: 'secret_withheld' }), `❌ 실행하지 못했어요: ${failText('secret_withheld')}`);
   assert.equal(cardText({ state: 'failed', error: 'zzz' }), `❌ 실행하지 못했어요: ${failText('run_error')}`);
   assert.match(cardText({ state: 'requeued' }), /다시 기다려요/);

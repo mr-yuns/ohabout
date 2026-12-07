@@ -180,7 +180,7 @@ test('영어 게임 문구에 한국어 게임 이름이 섞이지 않음(주사
 
 test('사전: 서버 코드가 쓰는 errors.* 키는 두 언어에 모두 있고, 두 언어의 키가 같고, 쓰지 않는 키가 없음', () => {
   const dir = new URL('../src/', import.meta.url).pathname;
-  const files = ['server.js', 'games.js', 'svcBots.js', 'svcConnect.js', 'svcTriggers.js', ...readdirSync(join(dir, 'connectors')).filter((f) => f.endsWith('.js')).map((f) => `connectors/${f}`)];
+  const files = ['server.js', 'games.js', 'svcBots.js', 'svcConnect.js', 'svcTriggers.js', 'serviceBotSchedule.mjs', 'userSettings.mjs', ...readdirSync(join(dir, 'connectors')).filter((f) => f.endsWith('.js')).map((f) => `connectors/${f}`)];
   const used = new Set();
   for (const f of files) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/'errors\.(\w+)'/g)) used.add(m[1]);
   assert.ok(used.size > 500, `서버 코드에서 찾은 키 ${used.size}개`);
@@ -190,4 +190,13 @@ test('사전: 서버 코드가 쓰는 errors.* 키는 두 언어에 모두 있�
     assert.ok(key in en, `en 에 errors.${key} 가 없어요`);
   }
   assert.deepEqual(Object.keys(ko).filter((k) => !used.has(k)), [], '서버 코드가 쓰지 않는 키');
+});
+
+test('설정 값이 맞지 않으면(core cleanSetting) 요청의 언어로 안내하고, 한국어는 예전 글 그대로', async () => {
+  const bad = (header) => messageWith(header, 'PUT', '/api/me/settings/theme', { value: 3 }, token);
+  const ko = await bad('ko');
+  assert.equal(ko.code, 'bad_setting');
+  assert.equal(ko.message, '설정 값이 맞지 않아요.');
+  assert.equal((await bad(undefined)).message, '설정 값이 맞지 않아요.');
+  assert.equal((await bad('en')).message, "The setting value isn't valid.");
 });

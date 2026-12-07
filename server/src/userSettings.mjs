@@ -16,12 +16,14 @@
 //                   profile·look 은 그 단계를 마쳤는지, done 은 처음 설정을 끝냈거나 건너뛰었는지, at 은 마지막으로 바꾼 시각(ISO).
 //                   이 기기에서 할 것(에이전트·알림)은 서버가 아니라 기기마다 따로 적어요(core/onboarding.mjs).
 import { cleanLanguage } from './i18n/locale.mjs';
+import { koT } from './i18n/index.mjs';
 
 export const GROUP_NAME_MAX = 20;
 export const GROUP_MAX = 50;
 export const GROUP_ROOMS_MAX = 500;
 export const FAVORITE_PEOPLE_MAX = 500;
-export const ALL_GROUP = '전체';
+// 저장되는 그룹 거르기 값(설정에 그대로 저장되고 폰·Mac 이 서로 맞춰 봐요)이라 바꾸지 않아요. 화면에는 사전 키(nav.allGroups)로 보는 사람의 언어로 보여요.
+export const ALL_GROUP = '전체'; // hangul-ok: 저장된 값(id), 화면 글이 아님
 export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding', 'language'];
 // 상태 키(사람이 고르는 설정이 아니라 Mac 이 알려 주는 상태, 폰이 읽기만 함). Mac 의 설정 맞추기(settingsSync)에는 넣지 않아요.
 //   botIsolation  이 Mac 의 안전 실행 상태 표 { at, platforms: [{ id, state, version, at, why }] }(docs/ACP.md "안전 실행")
@@ -111,7 +113,7 @@ export function botOthersOf(room, bot, referee) {
 
 /**
  * 서버·화면이 같이 쓰는 한 키의 값 검사.
- * @returns {{ ok: true, value: any } | { ok: false, message: string }} 맞는 값(정리해서)이거나 거절 까닭
+ * @returns {{ ok: true, value: any } | { ok: false, message: string, key: string }} 맞는 값(정리해서)이거나 거절 까닭(message 는 한국어, key 로 화면이 그림)
  */
 // 실패 까닭 조각(Mac 이 올림): 실패한 검사 id, 고정 문장 kind, 오류 상세 글. 폰이 자기 언어로 풀어 써요(app/core/isolationReason.mjs 와 같은 목록).
 const REASON_KINDS = ['prepareFailed', 'noAnswerDot', 'dyld', 'toolsNotFollowed', 'toolsUnfinished'];
@@ -139,29 +141,29 @@ export function cleanIsolation(value) {
 
 export function cleanSetting(key, value) {
   if (key === 'botIsolation') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanIsolation(value) };
   }
-  if (!SETTING_KEYS.includes(key)) return { ok: false, message: '알 수 없는 설정이에요.' };
+  if (!SETTING_KEYS.includes(key)) return { ok: false, message: koT('errors.unknown_setting'), key: 'errors.unknown_setting' };
   if (key === 'theme') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanTheme(value) };
   }
   if (key === 'language') return { ok: true, value: cleanLanguage(value) };
   if (key === 'gameReferee') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: { allow: value.allow !== false, hourly: GAME_REFEREE_HOURLY.includes(value.hourly) ? value.hourly : DEFAULT_GAME_REFEREE.hourly } };
   }
   if (key === 'bot') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanBot(value) };
   }
   if (key === 'onboarding') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanOnboarding(value) };
   }
-  if (!Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+  if (!Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
   const cleaned = key === 'favoritePeople' ? cleanFavoritePeople(value) : cleanChatGroups(value);
-  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: '설정이 너무 커요.' };
+  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: koT('errors.setting_too_big'), key: 'errors.setting_too_big' };
   return { ok: true, value: cleaned };
 }

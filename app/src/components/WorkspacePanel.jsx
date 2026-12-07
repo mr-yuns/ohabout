@@ -20,7 +20,7 @@ import { roomAi } from '../lib/aiBackend.js';
 import { cleanTaskTitle, planReceiptLabel, replyTaskTitles, TASK_TITLE_LIMIT } from '../lib/flow.js';
 import { briefBody, sourceLine } from '../lib/flowBrief.js';
 import { BriefCheck } from './FlowBrief.jsx';
-import { canActOnStage, flowBasis, roomStages, stageClosing } from '../lib/stages.js';
+import { canActOnStage, flowBasis, roomStages, stageClosing, stageLabelOf } from '../lib/stages.js';
 import { AiChat, clearAiDrafts, useAiLog as useScopeLog } from './AiChat.jsx';
 import ShareBox from './ShareBox.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
@@ -29,14 +29,14 @@ import AiTaskCard from './AiTaskCard.jsx';
 import { editReviewField } from '../../electron/answerReviewDrafts.mjs';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
-import { BOT_MEMORY_HELP, WORKSPACE, askableMembers, botMemoryName } from '../../core/botName.mjs';
+import { askableMembers, botMemoryName } from '../../core/botName.mjs';
 import { roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
 import BotMemoryEditor from './BotMemory.jsx';
 import { useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
 import { PlatformChip } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
-import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
-import { WS_ROOM_TEXT, WS_TEXT } from '../../core/workspaceText.mjs';
+import { flowStartText } from '../../core/flowStart.mjs';
+import { wsRoomText, wsText } from '../../core/workspaceText.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
@@ -83,7 +83,7 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
         {pending && <Chip tone="accent">{t('workspace.ans.pending')}</Chip>}
         {stale && <Chip tone="warn">{t('workspace.ans.stale')}</Chip>}
         {e.status === 'question_deleted' && <Chip>{t('workspace.ans.deleted')}</Chip>}
-        {e.status === 'shared' && <Chip tone="ok">{sharedChip(dm)}</Chip>}
+        {e.status === 'shared' && <Chip tone="ok">{sharedChip(dm, t)}</Chip>}
         {e.status === 'discarded' && <Chip>{t('workspace.ans.discarded')}</Chip>}
         {e.status === 'superseded' && <Chip>{t('workspace.ans.superseded')}</Chip>}
       </div>
@@ -106,14 +106,14 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
       ) : pending ? (
         <>
           {e.reason && <p className="approval-reason warn">{sentenceLines(e.reason)}</p>}
-          <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm) })} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
+          <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm, t) })} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
           <label className="share-sources">
             <span>{t('workspace.ans.sourcesLabel')}</span>
             <input className="input sm" value={sources} maxLength={2000} disabled={busy} onChange={(ev) => edit('sources', ev.target.value)} />
           </label>
           <div className="share-actions">
             <button className="btn text sm" disabled={busy} onClick={() => review('discard')}>{t('workspace.ans.discard')}</button>
-            <BusyButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.sharing')} disabled={!text.trim()} onClick={() => review('share')}>{shareLabel(dm)}</BusyButton>
+            <BusyButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.sharing')} disabled={!text.trim()} onClick={() => review('share')}>{shareLabel(dm, t)}</BusyButton>
           </div>
         </>
       ) : <Markdown conversation text={e.share} className="ai-text chat-prose" />}
@@ -159,7 +159,7 @@ function FlowEntry({ e, onFlowOpen, currentDeferredId }) {
       <div className="ai-flow-head">
         <Icon.Layers size={14} />
         <span className="ai-flow-kind">{plan ? t('workspace.flow.kind.plan') : e.outcome === 'blocked' ? t('workspace.flow.kind.blocked') : e.outcome === 'ask' ? t('workspace.flow.kind.ask') : t('workspace.flow.kind.result')}</span>
-        <span className="ai-flow-title">{plan ? t('workspace.flow.stage', { label: e.stageLabel }) : `「${e.title}」`}</span>
+        <span className="ai-flow-title">{plan ? t('workspace.flow.stage', { label: stageLabelOf({ label: e.stageLabel }, t) }) : `「${e.title}」`}</span>
         {label && <Chip tone={tone}>{e.outcome === 'blocked' && e.status === 'shared' ? t('workspace.flow.queued') : label}</Chip>}
         <time>{clock(e.at)}</time>
       </div>
@@ -205,7 +205,7 @@ function BriefEntry({ e, roomId, brief, onToast }) {
       <div className="ai-flow-head">
         <Icon.Layers size={14} />
         <span className="ai-flow-kind">{t('workspace.flow.baseDoc')}</span>
-        {e.stageLabel && <span className="ai-flow-title">{t('workspace.flow.stage', { label: e.stageLabel })}</span>}
+        {e.stageLabel && <span className="ai-flow-title">{t('workspace.flow.stage', { label: stageLabelOf({ label: e.stageLabel }, t) })}</span>}
         <time>{clock(e.at)}</time>
       </div>
       {sources.length > 0 ? <p className="ai-flow-share">{sourceLine(sources).text}</p> : e.unread && <p className="ai-flow-share">{t('workspace.flow.unread', { text: e.unread })}</p>}
@@ -520,8 +520,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     try {
       // 메인이 늘 확인 창(지워지는 것·남는 것, [작업 공간 닫기]·[취소])으로 물어요.
       const r = await window.room.wsClose(room.id);
-      if (r?.closed) onToast(r.keptBranch ? WS_TEXT.closedKept(r.keptBranch) : WS_TEXT.closed);
-    } catch (e) { onToast(e?.message || WS_TEXT.closeFailed, null, 'error'); }
+      if (r?.closed) onToast(r.keptBranch ? wsText(t).closedKept(r.keptBranch) : wsText(t).closed);
+    } catch (e) { onToast(e?.message || wsText(t).closeFailed, null, 'error'); }
   }
   // 줄 서 있는 내 요청·승인 대기: 일하는 중·승인 대기·줄 선 요청이 있으면 이 채널의 AI 를 바꾸지 않습니다(아래 switchBlock).
   const queued = live.queue.filter((q) => ['chat', 'summary'].includes(q.kind) && (q.held || working));
@@ -574,13 +574,13 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     <aside ref={asideRef} className={`side-panel ai-panel${infoCover ? ' info-cover' : ''}`}>
       <header className="panel-head" ref={headRef}>
         <div className="panel-title">
-          <h2>{WORKSPACE}</h2>
+          <h2>{t('workspace.name')}</h2>
           {/* 개인정보 안내는 여기 한 곳에만 둡니다(자물쇠와 말풍선). */}
           <Tip text={t('workspace.panel.private')}>{(id) => <span className="private-note" tabIndex={0} aria-label={t('workspace.panel.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
         </div>
         {me && <AiSwitch snap={snap} local={local} busyReason={switchBlock} openNonce={setupOpen} closeNonce={setupClose} onSetupClose={onSetupClose} onMine={room.archived ? undefined : onMine} onLocal={onLocal} onToast={onToast} />}
         {onSwap && <IconButton label={t('workspace.panel.swap', {
-        what: roomWord(room, '과/와'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+        what: roomWord(room, '과/와', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
       })} onClick={onSwap}><Icon.Swap size={16} /></IconButton>}
         <IconButton label={t('workspace.panel.more')} data-ws-more aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
         {/* 칸마다 닫기 단추가 있어 이름에 칸을 넣습니다(화면 읽기 프로그램의 단추 목록에서 구분). */}
@@ -602,9 +602,9 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {hasAi && !room.archived && <MenuItem icon={<Icon.Chat size={16} />} disabled={!!switchBlock} title={switchBlock || undefined} onClick={() => { setMenu(null); setAdopting(true); }}>{t('workspace.panel.adopt')}</MenuItem>}
           {hasAi && canExport && <MenuItem icon={<Icon.Download size={16} />} title={t('workspace.panel.exportTip')} onClick={exportChat}>{t('workspace.panel.export')}</MenuItem>}
           {/* 내 봇의 이 대화 기억: 봇 호출에 들어가는 결정·진행·사실. 내 모든 Mac·iPhone 에서 같아요. */}
-          {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room) })}</MenuItem>}
+          {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room, t) })}</MenuItem>}
           {ws?.has && <hr />}
-          {ws?.has && <MenuItem icon={<Icon.Close size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyClose') : WS_TEXT.closeHelp} onClick={closeWorkspace}>{WS_TEXT.closeMenu}</MenuItem>}
+          {ws?.has && <MenuItem icon={<Icon.Close size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyClose') : wsText(t).closeHelp} onClick={closeWorkspace}>{wsText(t).closeMenu}</MenuItem>}
           {entries.length > 0 && <hr />}
           {entries.length > 0 && <MenuItem icon={<Icon.Trash size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyDelete') : undefined} onClick={() => { setMenu(null); setAskClear(true); }}>{t('workspace.panel.clearLog')}</MenuItem>}
         </Menu>
@@ -616,7 +616,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         <ReplyTaskDialog draft={taskDraft} onClose={() => setTaskDraft(null)} onSaved={(tasks) => {
           setTaskDraft(null);
           onTasks?.(tasks);
-          onToast(t('workspace.panel.stageAdded', { label: stage.label }));
+          onToast(t('workspace.panel.stageAdded', { label: stageLabelOf(stage, t) }));
           if (asideRef.current?.isConnected) onFlowOpen('stages');
         }} />
       )}
@@ -627,7 +627,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
             if (next) onLocal?.(next);
             // 옮긴 지난 대화와 구분 줄을 다시 읽어 보입니다(줄마다 알리지 않고 한 번에).
             window.room.aiLog(room.id).then((list) => setEntries(Array.isArray(list) ? list : [])).catch(() => {});
-            onToast(t('workspace.panel.continued', { name: r.name || t('workspace.panel.unnamedTask'), where: thisRoom(room, '에서') })); // hangul-ok: phase 4.4 (josa arg of the core helper)
+            onToast(t('workspace.panel.continued', { name: r.name || t('workspace.panel.unnamedTask'), where: thisRoom(room, '에서', t) })); // hangul-ok: phase 4.4 (josa arg of the core helper)
           }} />
       )}
       {askNew && (
@@ -639,7 +639,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       )}
       {askClear && (
         <Confirm title={t('workspace.panel.askClear', {
-          where: thisRoom(room, '의'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(room, '의', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })} onClose={() => setAskClear(false)}
           onConfirm={async () => {
             // 지우지 못하면 목록을 비우지 않고 알립니다. 남긴 항목(확인 대기)은 다시 읽어 보입니다.
@@ -649,31 +649,31 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       )}
 
       {memoryOpen && (
-        <section className="ai-memory-sec" aria-label={botMemoryName(room)}>
-          <header className="ai-memory-head"><b>{botMemoryName(room)}</b><span className="hint grow">{t('workspace.panel.memoryHere', {
-          where: thisRoom(room, '에서'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+        <section className="ai-memory-sec" aria-label={botMemoryName(room, t)}>
+          <header className="ai-memory-head"><b>{botMemoryName(room, t)}</b><span className="hint grow">{t('workspace.panel.memoryHere', {
+          where: thisRoom(room, '에서', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })}</span>
-            <IconButton label={t('workspace.panel.closeNamed', { name: botMemoryName(room) })} onClick={() => setMemoryOpen(false)}><Icon.Close size={14} /></IconButton></header>
-          <p className="hint ai-memory-help">{BOT_MEMORY_HELP}</p>
+            <IconButton label={t('workspace.panel.closeNamed', { name: botMemoryName(room, t) })} onClick={() => setMemoryOpen(false)}><Icon.Close size={14} /></IconButton></header>
+          <p className="hint ai-memory-help">{t('settings.bot.cMemoryHelp')}</p>
           <BotMemoryEditor roomId={room.id} room={room} compact onToast={onToast} />
         </section>
       )}
       {!hasAi ? (
         <EmptyState title={t('workspace.panel.botResting', {
-          where: thisRoom(room, '에서는'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(room, '에서는', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })} action={!room.archived && <button className="btn" onClick={() => onOpen('join')}>{t('workspace.panel.botOn')}</button>} />
       ) : (
         <>
           <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
-          <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(FLOW_START_TEXT.checkInFlow) })); }} />
+          <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
           {renaming && session?.has && <SessionBar roomId={room.id} ai={wsAi} session={session} onSaved={setSession} onToast={onToast} onDone={() => setRenaming(false)} />}
           {/* AI 자체를 실행할 수 없으면(로그인 필요 등) "연결된 도구"를 보이지 않습니다(연결된 것처럼 보이지 않게). 폴더만 없을 때는 그대로. */}
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
           <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
-            empty={wsGate ? <EmptyState title={WS_ROOM_TEXT.noneTitle(room)} /> : firstAction && <EmptyState action={firstAction} />}
+            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} /> : firstAction && <EmptyState action={firstAction} />}
             composer={wsGate ? <WorkspaceOpenBar ws={ws} roomId={room.id} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} /> : null}
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
@@ -748,8 +748,8 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, onClose, onDone, onT
       {ask && (
         <Confirm title={t('workspace.panel.askContinue', {
           name: name(ask),
-          where: thisRoom(dm, '에서'), // hangul-ok: phase 4.4 (josa arg of the core helper)
-          of: thisRoom(dm, '의'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          where: thisRoom(dm, '에서', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
+          of: thisRoom(dm, '의', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })} onClose={() => setAsk(null)}
           onConfirm={async () => { const r = ask; setAsk(null); await adopt(r); }} />
       )}

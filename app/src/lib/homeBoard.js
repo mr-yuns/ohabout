@@ -10,6 +10,7 @@ import { countsUnread } from '../../electron/notifyRules.mjs';
 import { isGone, lockedText } from './locked.js';
 import { whenText, handFormatted, intlLocale } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
+import { stageLabelOf } from './stages.js';
 import { messageText, LAST_PREVIEW_MAX } from '../../core/l10n.mjs';
 
 /** 첫 로그인 안내: 연결 확인(window.room.checkAi 결과)이 끝났고 연결한 에이전트가 하나도 없을 때만(확인 전에는 깜빡이지 않게 false) */
@@ -43,7 +44,7 @@ export function roomPreview(r) {
   const last = r?.last;
   if (!last || isGone(last)) return r?.description || t('room.noMessages');
   if (last.locked) return lockedText(last);
-  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName });
+  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName, stageLabel: (label) => stageLabelOf({ label }, t) });
   const who = !r.dm && last.authorName ? `${last.authorBotAlias || last.authorName}: ` : '';
   const body = plainPreview(messageText(last, t, LAST_PREVIEW_MAX)).replace(/\s+/g, ' ').trim();
   return `${who}${body || t('room.attachment')}`;

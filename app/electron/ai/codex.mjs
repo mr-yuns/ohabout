@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { locate, childEnv } from './locate.mjs';
 import { codexDenyGlobs } from './sensitive.mjs';
 import { codexGuardPaths } from './workGuard.mjs';
+import { sayProgress, sayText } from './progressInfo.mjs';
 import { track } from '../procs.mjs';
 import { codexRunOptions, codexPreset } from '../aiOptions.mjs';
 import { stoppedBy } from '../aiError.mjs';
@@ -22,6 +23,8 @@ import { keepImage, keepImageFile } from './aiStore.mjs';
 import * as appLog from '../appLog.mjs';
 import { maskSecrets } from '../secrets.mjs';
 import { prepareIsolation } from './isolation.mjs';
+import { t as tr } from '../../core/i18n/index.mjs';
+import { ownError } from './ownError.mjs';
 
 // 이번 실행에서 이미 보인 Codex 설정 파일 경고(statusLine.mjs 의 config 표시)
 const SHOWN_CONFIG_NOTES = new Set();
@@ -45,11 +48,12 @@ const STDERR_KEEP = 4096; // 실패했을 때 까닭을 보이려고 남기는 s
 class CodexError extends Error {
   constructor(message, code, detail = '') {
     super(message);
+    this.own = true; // 어댑터가 쓴 오류
     this.code = code;
     if (detail) this.detail = detail;
   }
 }
-const stopped = () => new CodexError('멈췄어요.', 'aborted');
+const stopped = () => new CodexError(tr('agents.stoppedDot'), 'aborted');
 
 class CodexServer {
   // iso: 안전 실행(ai/isolation.mjs prepareIsolation 결과). 있으면 sandbox-exec·임시 홈(CODEX_HOME) 안에서 app-server 를 띄워요.
@@ -87,14 +91,14 @@ class CodexServer {
     const proc = this.proc;
     const rl = createInterface({ input: this.proc.stdout });
     // 한 줄을 처리하다 난 예외가 메인 프로세스의 처리하지 못한 예외가 되지 않게 여기서 받습니다.
-    rl.on('line', (line) => { try { if (this.proc === proc) this.handle(line); } catch (e) { appLog.warn('codex', 'app-server 응답을 처리하지 못했어요', e); } });
+    rl.on('line', (line) => { try { if (this.proc === proc) this.handle(line); } catch (e) { appLog.warn('codex', 'app-server 응답을 처리하지 못했어요', e); } }); // hangul-ok: log line, not shown
     rl.on('error', () => {});
     this.proc.stderr.on('data', (chunk) => { this.stderr = (this.stderr + String(chunk)).slice(-STDERR_KEEP * 2); });
     // 프로세스가 끝난 직후에 쓰면 EPIPE 가 납니다. 처리기가 없으면 메인 프로세스의 처리하지 못한 예외가 되므로 받아서 기록만 합니다.
-    this.proc.stdin.on('error', (e) => appLog.warn('codex', 'app-server 에 쓰지 못했어요', e));
+    this.proc.stdin.on('error', (e) => appLog.warn('codex', 'app-server 에 쓰지 못했어요', e)); // hangul-ok: log line, not shown
     // 띄우지 못하면(실행 파일이 없어짐 등) exit 없이 error 만 옵니다. 기다리는 요청을 바로 끝냅니다.
     this.proc.on('error', (e) => {
-      appLog.warn('codex', 'app-server 를 띄우지 못했어요', e);
+      appLog.warn('codex', 'app-server 를 띄우지 못했어요', e); // hangul-ok: log line, not shown
       if (this.proc !== proc) return;
       for (const { reject } of [...this.pending.values()]) reject(e);
       this.pending.clear();
@@ -105,10 +109,10 @@ class CodexServer {
     this.proc.on('exit', (code, signal) => {
       if (this.proc !== proc) return; // 이미 새로 띄운 뒤에 옛 프로세스가 끝난 경우
       const tail = this.stderrTail();
-      if (this.pending.size || (code && code !== 0)) appLog.warn('codex', `app-server 가 끝났어요 (종료 코드 ${code ?? ''}${signal ? ` ${signal}` : ''}, 기다리던 요청 ${this.pending.size}개)${tail ? ` stderr: ${tail.slice(-1500)}` : ''}`);
-      for (const { reject } of [...this.pending.values()]) reject(new CodexError('Codex가 도중에 종료됐어요. 다시 시도해 주세요.', 'codex_exit', tail));
+      if (this.pending.size || (code && code !== 0)) appLog.warn('codex', `app-server 가 끝났어요 (종료 코드 ${code ?? ''}${signal ? ` ${signal}` : ''}, 기다리던 요청 ${this.pending.size}개)${tail ? ` stderr: ${tail.slice(-1500)}` : ''}`); // hangul-ok: log line, not shown
+      for (const { reject } of [...this.pending.values()]) reject(new CodexError(tr('agents.codex.exited'), 'codex_exit', tail));
       this.pending.clear();
-      this.#failRuns(new CodexError('Codex가 도중에 종료됐어요. 다시 시도해 주세요.', 'codex_exit', tail));
+      this.#failRuns(new CodexError(tr('agents.codex.exited'), 'codex_exit', tail));
       this.ready = null;
       this.proc = null;
     });
@@ -126,7 +130,7 @@ class CodexServer {
         this.experimental = true;
       } catch (e) {
         if (e?.code === 'codex_timeout' || e?.code === 'codex_exit' || this.proc !== proc) throw e;
-        appLog.info('codex', '실험 API 없이 app-server 를 열어요', e);
+        appLog.info('codex', '실험 API 없이 app-server 를 열어요', e); // hangul-ok: log line, not shown
         await this.request('initialize', { clientInfo }, { timeout: CODEX_TIMEOUTS.initMs, stuck: true });
       }
       this.notify('initialized', {});
@@ -147,7 +151,7 @@ class CodexServer {
     if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined) && this.pending.has(msg.id)) {
       const { resolve, reject } = this.pending.get(msg.id);
       this.pending.delete(msg.id);
-      if (msg.error) reject(new Error(msg.error.message || 'Codex 요청이 실패했어요.'));
+      if (msg.error) reject(new Error(msg.error.message || tr('agents.codex.requestFailed')));
       else resolve(msg.result);
       return;
     }
@@ -157,7 +161,7 @@ class CodexServer {
       const handler = this.onServerRequest;
       const reply = data => { if (this.proc === proc) this.write({ id: msg.id, ...data }); };
       Promise.resolve().then(() => {
-        if (!handler || handler !== this.onServerRequest || proc !== this.proc) throw new Error('요청을 받을 Codex 차례가 끝났어요.');
+        if (!handler || handler !== this.onServerRequest || proc !== this.proc) throw new Error('요청을 받을 Codex 차례가 끝났어요.'); // hangul-ok: protocol error replied to the agent process, not shown
         return handler(msg.method, msg.params || {});
       }).then(result => reply({ result: result ?? {} }))
         .catch(e => { try { reply({ error: { code: -32000, message: String(e?.message || e) } }); } catch {} });
@@ -165,7 +169,7 @@ class CodexServer {
     }
     if (msg.method) {
       for (const l of [...this.listeners]) {
-        try { l(msg.method, msg.params || {}); } catch (e) { appLog.warn('codex', `알림(${msg.method})을 처리하지 못했어요`, e); }
+        try { l(msg.method, msg.params || {}); } catch (e) { appLog.warn('codex', `알림(${msg.method})을 처리하지 못했어요`, e); } // hangul-ok: log line, not shown
       }
     }
   }
@@ -173,7 +177,7 @@ class CodexServer {
   write(obj, { touch = true } = {}) {
     if (touch) this.lastUsed = Date.now(); // 유휴 판정용 조회(touch: false)는 쓴 것으로 세지 않음
     const stdin = this.proc?.stdin;
-    if (!stdin || stdin.destroyed || !stdin.writable) throw new CodexError('Codex가 도중에 종료됐어요. 다시 시도해 주세요.', 'codex_exit', this.stderrTail());
+    if (!stdin || stdin.destroyed || !stdin.writable) throw new CodexError(tr('agents.codex.exited'), 'codex_exit', this.stderrTail());
     stdin.write(JSON.stringify(obj) + '\n');
   }
 
@@ -198,8 +202,8 @@ class CodexServer {
         timer = setTimeout(() => {
           done();
           const tail = this.stderrTail();
-          appLog.warn('codex', `${method} 요청이 ${Math.round(timeout / 1000)}초 안에 답하지 않았어요${stuck ? ' (app-server 를 내림)' : ''}${tail ? ` stderr: ${tail.slice(-1500)}` : ''}`);
-          reject(new CodexError(`Codex가 답하지 않아요(${method}). 잠시 뒤 다시 시도해 주세요.`, 'codex_timeout', tail));
+          appLog.warn('codex', `${method} 요청이 ${Math.round(timeout / 1000)}초 안에 답하지 않았어요${stuck ? ' (app-server 를 내림)' : ''}${tail ? ` stderr: ${tail.slice(-1500)}` : ''}`); // hangul-ok: log line, not shown
+          reject(new CodexError(tr('agents.codex.notResponding', { method }), 'codex_timeout', tail));
           if (stuck) this.stop();
         }, timeout);
         timer.unref?.();
@@ -215,7 +219,7 @@ class CodexServer {
   }
 
   notify(method, params) {
-    try { this.write({ method, params }); } catch (e) { appLog.warn('codex', `알림(${method})을 보내지 못했어요`, e); }
+    try { this.write({ method, params }); } catch (e) { appLog.warn('codex', `알림(${method})을 보내지 못했어요`, e); } // hangul-ok: log line, not shown
   }
 
   stop() {
@@ -223,9 +227,9 @@ class CodexServer {
     if (!proc) return;
     this.proc = null;
     this.ready = null;
-    for (const { reject } of [...this.pending.values()]) reject(new CodexError('Codex를 내렸어요. 다시 시도해 주세요.', 'codex_exit'));
+    for (const { reject } of [...this.pending.values()]) reject(new CodexError(tr('agents.codex.shutDown'), 'codex_exit'));
     this.pending.clear();
-    this.#failRuns(new CodexError('Codex를 내렸어요. 다시 시도해 주세요.', 'codex_exit', this.stderrTail()));
+    this.#failRuns(new CodexError(tr('agents.codex.shutDown'), 'codex_exit', this.stderrTail()));
     // 프로세스 묶음 전체(Codex 가 띄운 MCP 서버·명령 포함)를 끝냅니다.
     try { process.kill(-proc.pid, 'SIGTERM'); } catch { try { proc.kill(); } catch {} }
   }
@@ -233,7 +237,7 @@ class CodexServer {
 
 const hosts = new CodexHosts();
 let activeRuns = 0;
-const pruneServers = () => hosts.prune(IDLE_STOP_MS, codexTerminalsRunning).catch(e => appLog.warn('codex', '유휴 app-server를 정리하지 못했어요', e));
+const pruneServers = () => hosts.prune(IDLE_STOP_MS, codexTerminalsRunning).catch(e => appLog.warn('codex', '유휴 app-server를 정리하지 못했어요', e)); // hangul-ok: log line, not shown
 setInterval(pruneServers, 60e3).unref?.();
 
 /** 이 app-server 에 백그라운드 터미널이 도는 스레드가 있는지(실험 API, 모르면 false). 쓴 것으로 세지 않는 조회입니다. */
@@ -263,7 +267,7 @@ export async function codexTerminals(threadId) {
     return codexTerminalRows(r?.data);
   } catch (e) {
     if (/not found|not loaded|unknown thread/i.test(String(e?.message))) return [];
-    appLog.info('codex', '백그라운드 터미널 목록을 읽지 못했어요', e);
+    appLog.info('codex', '백그라운드 터미널 목록을 읽지 못했어요', e); // hangul-ok: log line, not shown
     return null;
   }
 }
@@ -276,7 +280,7 @@ export function codexTerminalRows(data) {
 /** 백그라운드 터미널 하나를 멈춥니다. → 멈췄는지 */
 export async function codexTerminate(threadId, processId) {
   const server = hosts.forThread(threadId).server;
-  if (!server?.proc || !server.experimental) throw new Error('지금은 멈출 수 없어요.');
+  if (!server?.proc || !server.experimental) throw ownError(tr('agents.codex.cantStop'));
   const r = await server.request('thread/backgroundTerminals/terminate', { threadId: String(threadId), processId: String(processId) }, info());
   return r?.terminated === true;
 }
@@ -294,7 +298,7 @@ export async function codexCleanTerminals(threadId) {
 async function getServer(signal = null, host = hosts.shared) {
   host.use++;
   const bin = await locate('codex');
-  if (!bin) throw new Error('이 Mac에서 Codex를 찾지 못했어요. 설치되어 있지 않습니다.');
+  if (!bin) throw ownError(tr('agents.codex.notFound'), { code: 'missing' });
   if (host.retired || signal?.aborted) throw stopped();
   const s = host.server ||= new CodexServer(bin);
   await untilAbort(s.start(), signal);
@@ -332,7 +336,7 @@ export async function codexTools() {
   try {
     const s = await getServer();
     const mcp = await s.request('mcpServerStatus/list', {}, info()).catch(() => null);
-    out.mcpServers = (mcp?.data || []).map((m) => ({ name: m.name, scope: m.pluginId ? '플러그인' : 'Codex', status: m.runtimeStatus || '', tools: (m.tools || []).length }));
+    out.mcpServers = (mcp?.data || []).map((m) => ({ name: m.name, scope: m.pluginId ? tr('agents.scope.plugin') : 'Codex', status: m.runtimeStatus || '', tools: (m.tools || []).length }));
     const pl = await s.request('plugin/installed', {}, info()).catch(() => null);
     for (const mk of pl?.marketplaces || []) {
       for (const p of mk.plugins || []) if (p.installed !== false && p.enabled !== false) out.plugins.push(p.interface?.displayName || String(p.id || p.name).split('@')[0]);
@@ -371,7 +375,7 @@ export async function codexInfo() {
     for (const w of [rl?.primary, rl?.secondary]) {
       if (!w || typeof w.usedPercent !== 'number') continue;
       const mins = w.windowDurationMins || 0;
-      const label = mins === 300 ? '5시간' : mins === 10080 ? '주간' : mins >= 1440 ? `${Math.round(mins / 1440)}일` : `${Math.round(mins / 60)}시간`;
+      const label = mins === 300 ? tr('agents.limit.fiveHour') : mins === 10080 ? tr('agents.limit.weekly') : mins >= 1440 ? tr('agents.limit.days', { n: Math.round(mins / 1440) }) : tr('agents.limit.hours', { n: Math.round(mins / 60) });
       data.limits.push({ label, used: Math.round(w.usedPercent), resetsAt: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : null });
     }
   } catch {}
@@ -422,7 +426,7 @@ export async function codexMcp({ action = 'list', name = '', enabled = true } = 
   const s = await getServer();
   const config = async () => (await s.request('config/read', {}, info()).catch(() => null))?.config || {};
   if (action === 'toggle') {
-    if (!CODEX_MCP_NAME.test(name) || !Object.hasOwn((await config()).mcp_servers || {}, name)) throw new Error('이 MCP 서버는 ohabout에서 켜고 끌 수 없어요.');
+    if (!CODEX_MCP_NAME.test(name) || !Object.hasOwn((await config()).mcp_servers || {}, name)) throw ownError(tr('agents.codex.cantToggleMcp'));
     await s.request('config/value/write', { keyPath: `mcp_servers.${name}.enabled`, value: enabled === true, mergeStrategy: 'upsert' }, info());
   }
   if (action === 'reconnect' || action === 'toggle') {
@@ -481,20 +485,20 @@ function describeApproval(method, params, fileChanges) {
     const cmd = Array.isArray(params.command) ? params.command.join(' ') : params.command || '';
     // "다시 묻지 않기": Codex 가 제안한 실행 정책(proposedExecpolicyAmendment)이 있을 때만(새 판의 명령 승인 요청)
     const rule = method === 'item/commandExecution/requestApproval' ? codexRuleChoice(params) : null;
-    return { kind: 'command', tool: '명령 실행', detail: cmd, cwd: params.cwd, reason: params.reason, ...(rule ? { rule } : {}) };
+    return { kind: 'command', tool: tr('agents.look.execute'), detail: cmd, cwd: params.cwd, reason: params.reason, ...(rule ? { rule } : {}) };
   }
   if (method.includes('fileChange')) {
     const changes = fileChanges?.get(params.itemId);
     if (!changes?.length) return null; // 무엇을 고치는지 보여 줄 수 없으면 묻지 않고 거절합니다.
-    const detail = changes.map((c) => `파일: ${c.path}\n${c.diff || ''}`).join('\n\n');
-    return { kind: 'file', tool: '파일 수정', detail, reason: params.reason, cwd: params.grantRoot || undefined };
+    const detail = changes.map((c) => `${tr('agents.acp.fileLine', { path: c.path })}\n${c.diff || ''}`).join('\n\n');
+    return { kind: 'file', tool: tr('agents.look.edit'), detail, reason: params.reason, cwd: params.grantRoot || undefined };
   }
   if (method === 'applyPatchApproval') {
     const detail = JSON.stringify(params.fileChanges || params.changes || {}, null, 2);
-    return detail.length > 4 ? { kind: 'file', tool: '파일 수정', detail, reason: params.reason } : null;
+    return detail.length > 4 ? { kind: 'file', tool: tr('agents.look.edit'), detail, reason: params.reason } : null;
   }
   if (method.includes('permissions')) {
-    return { kind: 'other', tool: '권한 요청', detail: JSON.stringify(params.permissions || {}, null, 2), reason: params.reason, cwd: params.cwd };
+    return { kind: 'other', tool: tr('agents.codex.permissionRequest'), detail: JSON.stringify(params.permissions || {}, null, 2), reason: params.reason, cwd: params.cwd };
   }
   if (method.includes('elicitation')) {
     const tool = mcpToolApproval(params);
@@ -503,14 +507,14 @@ function describeApproval(method, params, fileChanges) {
       // 고른 것은 답의 _meta.persist 로 Codex 에 돌려줘 Codex 가 기억합니다(세션: 같은 서버의 같은 도구는 입력이 달라도 다시 묻지 않음, 항상: Codex 설정에 저장).
       const args = tool.params === undefined ? '' : `\n\n${typeof tool.params === 'string' ? tool.params : JSON.stringify(tool.params, null, 2)}`;
       return {
-        kind: 'other', tool: tool.name ? `${tool.server} · ${tool.name}` : `${tool.server} 도구`, server: tool.server, detail: `${params.message || ''}${args}`.trim(),
-        ...(tool.persist.includes('session') ? { rememberLabel: '이 작업 동안 이 도구 허용', rememberTip: '이 MCP 도구는 이번 작업 동안 다시 묻지 않아요(보내는 내용이 달라도).' } : { noRemember: true }),
-        ...(tool.persist.includes('always') ? { rule: { label: `${tool.server}의 ${tool.name ? `‘${tool.name}’ 도구` : '이 도구'}`, raw: '', dests: [], dest: '' } } : {}),
+        kind: 'other', tool: tool.name ? `${tool.server} · ${tool.name}` : tr('agents.look.mcpTool', { server: tool.server }), server: tool.server, detail: `${params.message || ''}${args}`.trim(),
+        ...(tool.persist.includes('session') ? { rememberLabel: tr('agents.remember.label'), rememberTip: tr('agents.remember.tip') } : { noRemember: true }),
+        ...(tool.persist.includes('always') ? { rule: { label: tool.name ? tr('agents.codex.ruleTool', { server: tool.server, name: tool.name }) : tr('agents.codex.ruleThisTool', { server: tool.server }), raw: '', dests: [], dest: '' } } : {}),
       };
     }
     // MCP 서버가 직접 묻는 확인: Codex 가 기억하지 않으므로 계속 승인을 받지 않습니다(체크해도 효과가 없는 선택지를 보이지 않게).
     const extra = params._meta ? `\n\n${JSON.stringify(params._meta, null, 2)}` : '';
-    return { kind: 'other', tool: `${params.serverName || 'MCP'} 확인 요청`, server: params.serverName, detail: `${params.message || ''}${extra}`, noRemember: true };
+    return { kind: 'other', tool: tr('agents.codex.mcpConfirm', { server: params.serverName || 'MCP' }), server: params.serverName, detail: `${params.message || ''}${extra}`, noRemember: true };
   }
   return { kind: 'other', tool: method, detail: JSON.stringify(params, null, 2) };
 }
@@ -587,18 +591,18 @@ async function installedExtras(s, signal) {
     config = (await s.request('config/read', {}, { timeout: 8000, signal }))?.config;
   } catch (e) {
     if (e?.code === 'aborted') throw e;
-    throw new Error('Codex 설정을 읽지 못했어요. Codex를 최신 버전으로 올려 주세요.');
+    throw ownError(tr('agents.codex.configUnreadable'));
   }
-  if (!config || typeof config !== 'object') throw new Error('Codex 설정을 읽지 못해 질문 조사를 안전하게 실행할 수 없어요.');
+  if (!config || typeof config !== 'object') throw ownError(tr('agents.codex.configUnsafe'));
   return { mcpServers: Object.keys(config.mcp_servers || {}), plugins: Object.keys(config.plugins || {}) };
 }
 
 // 격리해서 시작한 스레드에 MCP 서버가 하나라도 붙어 있으면 조사를 하지 않습니다(끄지 못한 도구로 조사가 돌지 않게).
 async function assertNoMcp(s, threadId, signal) {
   const r = await s.request('mcpServerStatus/list', { threadId }, { timeout: 8000, signal }).catch((e) => { if (e?.code === 'aborted') throw e; return null; });
-  if (!r?.data) throw new Error('Codex 도구 상태를 확인하지 못해 조사하지 않았어요.');
+  if (!r?.data) throw ownError(tr('agents.codex.toolStatusUnknown'));
   const live = r.data.filter((m) => !['disabled', 'failed', 'stopped'].includes(String(m.runtimeStatus || m.status || '').toLowerCase())).map((m) => m.name);
-  if (live.length) throw new Error(`Codex 도구(${live.slice(0, 5).join(', ')})를 끄지 못했어요. 설정에서 ‘내 설정도 쓰기’를 켜 주세요.`);
+  if (live.length) throw ownError(tr('agents.codex.toolsStillOn', { names: live.slice(0, 5).join(', ') }));
 }
 
 // thread/start 의 sandbox 값과 응답의 sandbox.type(실제 응답으로 확인한 이름)
@@ -729,33 +733,33 @@ export function threadScopeProblem(mode, started, { work = false, cwd = '', appr
   const type = r.sandbox?.type;
   const appScope = mode !== 'chat' || work === true; // 앱의 권한 프로필로 범위를 정한 스레드(질문 조사·요약·작업 흐름)
   // 응답에 샌드박스 값이 없거나 모르는 값이면 무엇으로 열렸는지 알 수 없으므로 시작하지 않습니다(내 설정 따르기 포함).
-  if (!Object.values(SANDBOX_TYPE).includes(type) && type !== 'externalSandbox') return `샌드박스가 무엇으로 열렸는지 알 수 없어요(${type || '값 없음'}).`;
+  if (!Object.values(SANDBOX_TYPE).includes(type) && type !== 'externalSandbox') return tr('agents.codex.sbUnknown', { type: type || tr('agents.codex.noValue') });
   if (write) {
     // 흐름 작업: 작업 폴더에만 쓸 수 있는 샌드박스. 그보다 넓으면(전체 접근, 다른 쓰기 폴더) 시작하지 않습니다.
-    if (type !== 'workspaceWrite') return `샌드박스가 참고 폴더 쓰기까지만이 아니에요(${type}).`;
+    if (type !== 'workspaceWrite') return tr('agents.codex.sbWritable', { type });
     // /tmp 와 $TMPDIR 에는 쓰지 못해야 합니다(작업 폴더에만 쓰기). 실제 응답은 두 값 모두 true 입니다.
-    if (r.sandbox.excludeSlashTmp !== true || r.sandbox.excludeTmpdirEnvVar !== true) return '참고 폴더 밖(/tmp)에 쓰기가 열려 있어요.';
+    if (r.sandbox.excludeSlashTmp !== true || r.sandbox.excludeTmpdirEnvVar !== true) return tr('agents.codex.sbTmp');
     const roots = (r.sandbox.writableRoots || []).map((p) => String(p).replace(/\/+$/, ''));
     const mine = String(cwd).replace(/\/+$/, '');
     const same = (p) => p === mine || p.replace(/^\/private\/tmp(?=\/|$)/, '/tmp') === mine.replace(/^\/private\/tmp(?=\/|$)/, '/tmp');
-    if (roots.some((p) => !same(p))) return '참고 폴더 밖에 쓰기가 열려 있어요.';
-  } else if (appScope && type !== 'readOnly') return `샌드박스가 읽기 전용이 아니에요(${type || '알 수 없음'}).`;
+    if (roots.some((p) => !same(p))) return tr('agents.codex.sbOutside');
+  } else if (appScope && type !== 'readOnly') return tr('agents.codex.sbNotReadOnly', { type: type || tr('agents.codex.unknown') });
   if (appScope) {
     // 앱이 범위를 정한 스레드는 네트워크가 늘 닫혀 있어야 합니다.
-    if (r.sandbox.networkAccess) return '샌드박스에 네트워크가 열려 있어요.';
-    if (r.activePermissionProfile !== undefined && r.activePermissionProfile?.id !== 'ohabout') return '앱의 권한 프로필이 적용되지 않았어요.';
+    if (r.sandbox.networkAccess) return tr('agents.codex.sbNetwork');
+    if (r.activePermissionProfile !== undefined && r.activePermissionProfile?.id !== 'ohabout') return tr('agents.codex.sbProfile');
   }
   if (mode === 'chat') {
     // 고른 승인 방식(또는 견줄 내 설정 값)과 실제 값을 견줍니다. 자동 검토는 내 설정을 따르므로 견줄 값이 있을 때만 봅니다.
     const want = chatAccess(approval, own || {});
-    if (!appScope && want.sandbox && type !== SANDBOX_TYPE[want.sandbox]) return `샌드박스가 선택한 승인 방식과 달라요(${type || '알 수 없음'}).`;
-    if (want.approvalPolicy && r.approvalPolicy !== want.approvalPolicy) return '승인 방식이 선택한 것과 달라요.';
-    if (want.approvalsReviewer && r.approvalsReviewer !== undefined && reviewerOf(r.approvalsReviewer) !== reviewerOf(want.approvalsReviewer)) return '승인할 사람(자동 검토)이 내 Codex 설정과 달라요.';
+    if (!appScope && want.sandbox && type !== SANDBOX_TYPE[want.sandbox]) return tr('agents.codex.sbDiffers', { type: type || tr('agents.codex.unknown') });
+    if (want.approvalPolicy && r.approvalPolicy !== want.approvalPolicy) return tr('agents.codex.apMismatchChosen');
+    if (want.approvalsReviewer && r.approvalsReviewer !== undefined && reviewerOf(r.approvalsReviewer) !== reviewerOf(want.approvalsReviewer)) return tr('agents.codex.reviewerMismatch');
     return '';
   }
   const want = isolated ? { approvalPolicy: 'never', approvalsReviewer: 'user' } : briefAccess(mode, mine, approval, own || {});
-  if (r.approvalPolicy !== want.approvalPolicy) return '승인 방식이 앱이 정한 것과 달라요.';
-  if (r.approvalsReviewer !== undefined && reviewerOf(r.approvalsReviewer) !== reviewerOf(want.approvalsReviewer)) return want.approvalsReviewer === 'user' ? '승인을 이 Mac의 주인이 아니라 자동 검토자가 하게 되어 있어요.' : '승인할 사람(자동 검토)이 내 Codex 설정과 달라요.';
+  if (r.approvalPolicy !== want.approvalPolicy) return tr('agents.codex.apMismatchApp');
+  if (r.approvalsReviewer !== undefined && reviewerOf(r.approvalsReviewer) !== reviewerOf(want.approvalsReviewer)) return want.approvalsReviewer === 'user' ? tr('agents.codex.reviewerNotOwner') : tr('agents.codex.reviewerMismatch');
   return '';
 }
 
@@ -792,7 +796,7 @@ export function threadMissing(e) {
 export async function forkCodexThread(threadId) {
   const s = await getServer(null, hosts.forThread(threadId));
   const r = await s.request('thread/fork', { threadId, excludeTurns: true }, { timeout: CODEX_TIMEOUTS.requestMs });
-  if (!r?.thread?.id) throw new Error('Codex가 작업을 분기하지 못했어요.');
+  if (!r?.thread?.id) throw ownError(tr('agents.codex.forkFailed'));
   return r.thread.id;
 }
 /** 그 차례(beforeTurnId)와 뒤의 기록을 지웁니다(thread/revert). 파일은 되돌리지 않습니다(app-server 문서). */
@@ -855,7 +859,7 @@ export async function codexShell({ threadId, command, cwd, timeoutMs = 600e3, si
 
 // 곁 질문(#10, Codex 의 /side): 그 스레드를 기록을 남기지 않는 갈래(thread/fork { ephemeral: true }, 격리한 CODEX_HOME 에서 실측)로 떠서
 // 읽기 전용·묻지 않음으로 한 번 묻고, 끝나면 내려놓습니다. 본 스레드의 기록은 바뀌지 않습니다. 본 대화의 실행 대기열을 타지 않아 일하는 중에도 됩니다.
-export const SIDE_CODEX_SYSTEM = '이것은 담당자의 곁 질문입니다. 지금까지의 대화에 이미 있는 내용으로만 짧게 답하세요. 명령을 실행하거나 파일을 고치지 말고, 하던 일을 이어 가지 마세요.';
+export const SIDE_CODEX_SYSTEM = '이것은 담당자의 곁 질문입니다. 지금까지의 대화에 이미 있는 내용으로만 짧게 답하세요. 명령을 실행하거나 파일을 고치지 말고, 하던 일을 이어 가지 마세요.'; // hangul-ok: AI-facing text the model reads
 /** 곁 질문의 갈래 인자(순수 함수) */
 export function codexSideFork(threadId, { model = '' } = {}) {
   return { threadId, ephemeral: true, excludeTurns: true, approvalPolicy: 'never', sandbox: 'read-only', developerInstructions: SIDE_CODEX_SYSTEM, ...(model ? { model } : {}) };
@@ -865,7 +869,7 @@ export async function codexSide({ threadId = '', cwd = '', question, model = '',
   let tid = '';
   if (threadId) tid = (await s.request('thread/fork', codexSideFork(threadId, { model }), { signal, timeout: CODEX_TIMEOUTS.requestMs }))?.thread?.id || '';
   else tid = (await s.request('thread/start', { cwd, ephemeral: true, approvalPolicy: 'never', sandbox: 'read-only', developerInstructions: SIDE_CODEX_SYSTEM, ...(model ? { model } : {}) }, { signal, timeout: CODEX_TIMEOUTS.requestMs }))?.thread?.id || '';
-  if (!tid) throw new Error('Codex가 곁 질문을 열지 못했어요.');
+  if (!tid) throw ownError(tr('agents.codex.sideFailed'));
   let text = '';
   let turnId = null;
   try {
@@ -878,7 +882,7 @@ export async function codexSide({ threadId = '', cwd = '', question, model = '',
         if (method === 'turn/completed') {
           off();
           if (params.turn?.status === 'completed') resolve({ text: String(text).trim() });
-          else reject(new CodexError(`Codex가 답하지 못했어요 (${params.turn?.status || '알 수 없음'}).`, 'codex_turn', String(params.turn?.error?.message || '').slice(0, 2000)));
+          else reject(new CodexError(tr('agents.codex.turnFailed', { status: params.turn?.status || tr('agents.codex.unknown') }), 'codex_turn', String(params.turn?.error?.message || '').slice(0, 2000)));
         }
       };
       const onExit = (e) => { off(); reject(e); };
@@ -995,9 +999,9 @@ async function projectInstructions(server, cwd, note, signal) {
  * 임시 홈의 CODEX_HOME 에는 로그인 정보(auth.json)만 있어 내 config.toml·지난 세션·MCP·훅이 실리지 않아요. 준비하지 못하면 격리 없이 돌지 않고 실패해요.
  */
 async function runCodexIsolated(args) {
-  if ((args.mode || 'chat') !== 'summary') throw new CodexError('안전 실행은 도구 없는 일회용 실행에서만 써요.', 'isolation');
+  if ((args.mode || 'chat') !== 'summary') throw new CodexError(tr('agents.iso.noToolsOnce'), 'isolation');
   const bin = await locate('codex');
-  if (!bin) throw new Error('이 Mac에서 Codex를 찾지 못했어요. 설치되어 있지 않습니다.');
+  if (!bin) throw ownError(tr('agents.codex.notFound'), { code: 'missing' });
   const iso = await codexDeps.isolate('codex', { bin, baseEnv: childEnv(), readDirs: [] });
   const server = new CodexServer(bin, iso);
   activeRuns++;
@@ -1018,7 +1022,7 @@ export const codexDeps = { isolate: (platform, opts) => prepareIsolation(platfor
  */
 async function runCodexHomed(args) {
   const bin = await locate('codex');
-  if (!bin) throw new Error('이 Mac에서 Codex를 찾지 못했어요. 설치되어 있지 않습니다.');
+  if (!bin) throw ownError(tr('agents.codex.notFound'), { code: 'missing' });
   const env = { ...childEnv(), CODEX_HOME: args.codexHome };
   const server = new CodexServer(bin, { wrap: (a) => ({ command: bin, args: a }), env, work: args.cwd });
   activeRuns++;
@@ -1045,7 +1049,7 @@ export function runCodex(args) {
     // 줄에서 차례를 기다리는 작업은 app-server 를 쓰지 않으므로 감시하지 않습니다(앞에서 도는 다른 방의 작업을 내리지 않게).
     if (!started || watchdog) return;
     watchdog = setTimeout(() => {
-      appLog.warn('codex', `멈춘 뒤 ${Math.round(CODEX_TIMEOUTS.stuckMs / 1000)}초 안에 끝나지 않아 app-server 를 내려요`);
+      appLog.warn('codex', `멈춘 뒤 ${Math.round(CODEX_TIMEOUTS.stuckMs / 1000)}초 안에 끝나지 않아 app-server 를 내려요`); // hangul-ok: log line, not shown
       const stuckServer = host.server;
       host.server = null;
       stuckServer?.stop();
@@ -1138,13 +1142,13 @@ export function commandLook(actions, cwd = '') {
   const abs = (p) => (typeof p === 'string' && p ? (p.startsWith('/') ? p : cwd ? resolve(cwd, p) : '') : '');
   if (list.every((a) => a.type === 'read')) {
     const names = [...new Set(list.map((a) => a.name || name(a.path)).filter(Boolean))];
-    return { label: '파일 읽기', target: names.join(', '), group: 'read', path: list.length === 1 ? abs(list[0].path) : '' };
+    return { label: tr('agents.look.read'), target: names.join(', '), group: 'read', path: list.length === 1 ? abs(list[0].path) : '' };
   }
   const search = list.find((a) => a.type === 'search' && a.query);
-  if (search) return { label: '코드 찾기', target: search.query, group: 'search' };
+  if (search) return { label: tr('agents.look.findCode'), target: search.query, group: 'search' };
   const ls = list.find((a) => a.type === 'listFiles');
-  if (ls) return { label: '파일 목록', target: name(ls.path) || '.', group: 'search' };
-  return { label: '코드 찾기', target: '', group: 'search' };
+  if (ls) return { label: tr('agents.look.listFiles'), target: name(ls.path) || '.', group: 'search' };
+  return { label: tr('agents.look.findCode'), target: '', group: 'search' };
 }
 
 /**
@@ -1153,8 +1157,8 @@ export function commandLook(actions, cwd = '') {
 export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onEdit, onEditDone, fileChanges, stopping = null } = {}) {
   const item = params.item || {};
   const base = (p) => String(p || '').split('/').pop();
-  if (method === 'item/agentMessage/delta') { feed.text(params.delta); onProgress?.('답을 쓰고 있어요'); return; }
-  if (method === 'item/reasoning/summaryTextDelta') { feed.thinking(params.delta); onProgress?.('생각하고 있어요'); return; }
+  if (method === 'item/agentMessage/delta') { feed.text(params.delta); sayProgress(onProgress, 'agents.progress.writing'); return; }
+  if (method === 'item/reasoning/summaryTextDelta') { feed.thinking(params.delta); sayProgress(onProgress, 'agents.progress.thinking'); return; }
   if (method === 'item/reasoning/summaryPartAdded') { feed.thinkingBreak(); return; }
   if (method === 'item/commandExecution/outputDelta') { feed.output(params.itemId, params.delta); return; }
   if (method === 'turn/plan/updated') { feed.plan((params.plan || []).map((x) => ({ text: x.step, status: x.status }))); return; }
@@ -1162,45 +1166,45 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
   // 끝났을 때 실패·차단됐거나 경고·오류·멈춤·의견을 남긴 훅만 접힌 한 줄로 보입니다. 덧붙인 맥락(context)만 남긴 훅은 잘 끝난 것과 같습니다.
   if ((method === 'hook/started' || method === 'hook/completed') && params.run?.id) {
     const run = params.run;
-    if (method === 'hook/started') { onProgress?.('훅 실행하는 중'); return; }
+    if (method === 'hook/started') { sayProgress(onProgress, 'agents.progress.hook'); return; }
     const entries = (Array.isArray(run.entries) ? run.entries : []).filter((e) => String(e?.text || '').trim());
     const said = entries.filter((e) => e?.kind !== 'context');
     if (run.status === 'completed' && !said.length) return;
     // 허용을 기다려 돌지 않은 훅은 실패로 세지 않고 안내 한 줄로 알려요(Codex CLI 의 "hooks need review" 와 같은 뜻).
     if (run.status !== 'completed' && run.status !== 'blocked' && entries.length && entries.every((e) => HOOK_REVIEW.test(String(e.text)))) {
-      feed.notice(`Codex 훅 ‘${run.statusMessage || run.eventName || '이름 없음'}’은 허용을 기다려서 돌지 않았어요. Codex 앱이나 터미널의 /hooks 에서 검토해 허용하면 ohabout에서도 돌아요.`, 'info');
+      feed.notice(tr('agents.codex.hookWaiting', { name: run.statusMessage || run.eventName || tr('agents.codex.unnamed') }), 'info');
       return;
     }
     const id = `hook:${run.id}`;
-    feed.tool(id, { tool: 'hook', label: '훅 실행', target: [run.eventName, run.statusMessage].filter(Boolean).join(' · '), group: 'hook' });
+    feed.tool(id, { tool: 'hook', label: tr('agents.look.hook'), target: [run.eventName, run.statusMessage].filter(Boolean).join(' · '), group: 'hook' });
     feed.toolDone(id, { status: run.status === 'completed' ? 'done' : run.status === 'stopped' ? 'stopped' : run.status === 'blocked' ? 'denied' : 'error', output: (said.length ? said : entries).map((e) => String(e.text)).join('\n') });
     return;
   }
   if (method === 'item/started') {
     if (['agentMessage', 'reasoning'].includes(item.type)) return feed.part();
     if (item.type === 'commandExecution') {
-      onProgress?.('명령으로 조사하고 있어요');
+      sayProgress(onProgress, 'agents.progress.investigating', {}, 'tool');
       const cmd = Array.isArray(item.command) ? item.command.join(' ') : item.command;
       // 명령이 실제로 한 일(commandActions: 읽기·찾기·목록)을 알면 Codex 앱처럼 "파일 읽기 a.js"·"코드 찾기 foo" 로 보입니다.
       const look = commandLook(item.commandActions, cwd);
-      return void feed.tool(item.id, { tool: 'command', label: look?.label || '명령 실행', target: look?.target || cmd, group: look?.group || 'command', input: cmd, ...(look?.path ? { path: look.path } : {}) });
+      return void feed.tool(item.id, { tool: 'command', label: look?.label || tr('agents.look.execute'), target: look?.target || cmd, group: look?.group || 'command', input: cmd, ...(look?.path ? { path: look.path } : {}) });
     }
     if (item.type === 'mcpToolCall') {
-      onProgress?.(`${item.server || 'MCP'} 도구를 쓰고 있어요`);
+      sayProgress(onProgress, 'agents.progress.mcpTool', { server: item.server || 'MCP' }, 'tool');
       let args = '';
       try { args = item.arguments === undefined ? '' : JSON.stringify(item.arguments, null, 2); } catch {}
-      return void feed.tool(item.id, { tool: 'mcp', label: `${item.server || 'MCP'} 도구`, target: item.tool, group: 'mcp', input: args });
+      return void feed.tool(item.id, { tool: 'mcp', label: tr('agents.look.mcpTool', { server: item.server || 'MCP' }), target: item.tool, group: 'mcp', input: args });
     }
     if (item.type === 'webSearch') {
       feed.ref?.('search', item.query);
-      return void feed.tool(item.id, { tool: 'web', label: '웹 찾아보기', target: item.query, group: 'web', input: item.query || '' });
+      return void feed.tool(item.id, { tool: 'web', label: tr('agents.look.web'), target: item.query, group: 'web', input: item.query || '' });
     }
     // 이미지 보기·만들기(#16): 도구 칸처럼 접힌 한 줄(ThreadItem imageView{path}·imageGeneration{revisedPrompt, savedPath})
-    if (item.type === 'imageView') return void feed.tool(item.id, { tool: 'image', label: '이미지 보기', target: base(item.path), group: 'imageView', input: String(item.path || '') });
-    if (item.type === 'imageGeneration') { onProgress?.('이미지를 만들고 있어요'); return void feed.tool(item.id, { tool: 'image', label: '이미지 만들기', target: item.revisedPrompt || '', group: 'imageGen', input: String(item.revisedPrompt || '') }); }
+    if (item.type === 'imageView') return void feed.tool(item.id, { tool: 'image', label: tr('agents.look.viewImage'), target: base(item.path), group: 'imageView', input: String(item.path || '') });
+    if (item.type === 'imageGeneration') { sayProgress(onProgress, 'agents.progress.makingImage', {}, 'tool'); return void feed.tool(item.id, { tool: 'image', label: tr('agents.look.makeImage'), target: item.revisedPrompt || '', group: 'imageGen', input: String(item.revisedPrompt || '') }); }
     if (item.type === 'collabAgentToolCall') {
       const waiting = item.tool === 'wait';
-      return void feed.tool(item.id, { tool: 'agent', label: waiting ? '보조 에이전트 기다림' : '보조 에이전트에게 맡김', target: item.prompt || (waiting ? '' : item.tool), group: waiting ? 'other' : 'agent', input: item.prompt || '' });
+      return void feed.tool(item.id, { tool: 'agent', label: waiting ? tr('agents.look.waitSubAgent') : tr('agents.look.subAgent'), target: item.prompt || (waiting ? '' : item.tool), group: waiting ? 'other' : 'agent', input: item.prompt || '' });
     }
     if (item.type === 'fileChange') {
       fileChanges?.set(item.id, item.changes || []);
@@ -1237,16 +1241,16 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
     }
     if (item.type === 'collabAgentToolCall') return feed.toolDone(item.id, { status: item.status || 'done' });
     if (item.type === 'imageView') {
-      feed.tool(item.id, { tool: 'image', label: '이미지 보기', target: base(item.path), group: 'imageView', input: String(item.path || '') });
+      feed.tool(item.id, { tool: 'image', label: tr('agents.look.viewImage'), target: base(item.path), group: 'imageView', input: String(item.path || '') });
       feed.toolInfo?.(item.id, { path: item.path });
       const pic = keepImageFile(String(item.path || ''), { persist: feed.persist !== false });
       return feed.toolDone(item.id, { status: 'done', images: pic ? [pic] : [] });
     }
     if (item.type === 'imageGeneration') {
-      feed.tool(item.id, { tool: 'image', label: '이미지 만들기', target: item.revisedPrompt || '', group: 'imageGen', input: String(item.revisedPrompt || '') });
+      feed.tool(item.id, { tool: 'image', label: tr('agents.look.makeImage'), target: item.revisedPrompt || '', group: 'imageGen', input: String(item.revisedPrompt || '') });
       if (item.savedPath) feed.toolInfo?.(item.id, { path: item.savedPath });
       const pic = item.savedPath ? keepImageFile(String(item.savedPath), { persist: feed.persist !== false }) : null;
-      return feed.toolDone(item.id, { status: item.failure || item.status === 'failed' ? 'error' : 'done', output: item.savedPath ? `저장한 곳: ${item.savedPath}` : '', images: pic ? [pic] : [] });
+      return feed.toolDone(item.id, { status: item.failure || item.status === 'failed' ? 'error' : 'done', output: item.savedPath ? tr('agents.codex.savedAt', { path: item.savedPath }) : '', images: pic ? [pic] : [] });
     }
     if (item.type === 'fileChange') {
       const changes = item.changes?.length ? item.changes : fileChanges?.get(item.id) || [];
@@ -1306,9 +1310,9 @@ export async function codexGoal(threadId, { action = 'get', objective = '' } = {
 }
 
 // 계획 승인 카드의 "승인한 뒤" 선택지(Codex): 고르기 전 승인 방식 그대로 · 자동(작업 폴더 안은 묻지 않고 고침)
-export const CODEX_PLAN_CHOICES = [['plan-default', '지금 승인 방식', '계획 전의 승인 방식으로 진행해요.'], ['plan-acceptEdits', '자동', '작업 폴더 안은 묻지 않고 고쳐요.']];
+export const codexPlanChoices = () => [['plan-default', tr('agents.codex.planNow'), tr('agents.codex.planNowDesc')], ['plan-acceptEdits', tr('agents.codex.planAuto'), tr('agents.codex.planAutoDesc')]];
 // 계획을 승인한 뒤 보통 모드로 보내는 말(Codex 앱의 "이 계획대로 구현"과 같은 뜻)
-export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계획대로 진행해 주세요.';
+export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계획대로 진행해 주세요.'; // hangul-ok: AI-facing text the model reads
 
 /** 방 하나의 Codex 스레드에서 한 번 작업을 시킵니다. */
 /** threadAccess: 이어 갈 스레드를 만들거나 마지막으로 이어 갈 때 쓴 승인 방식(방 상태에 저장된 값, 모르면 undefined). noRecord: 기록을 남기지 않는 일회용 스레드로만. */
@@ -1317,8 +1321,8 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   // op: 앱 명령으로 부른 Codex 기능(내 비공개 대화에서만). compact: thread/compact/start, review: review/start(아직 커밋하지 않은 변경, 인자가 있으면 그 지시로),
   // goal: thread/goal/set(#11, 목표를 정하면 Codex 가 그 목표로 차례를 스스로 시작함, 빈 CODEX_HOME 실측), 그 밖은 보통 요청.
   const special = mode === 'chat' && (op === 'compact' || op === 'review' || op === 'goal') ? op : '';
-  if (special === 'goal' && !String(prompt || '').trim()) throw new CodexError('목표를 입력해 주세요.', 'codex_op');
-  if (special === 'compact' && !threadId) throw new CodexError('아직 작업이 없어 줄일 것이 없어요.', 'codex_op');
+  if (special === 'goal' && !String(prompt || '').trim()) throw new CodexError(tr('agents.codex.goalNeeded'), 'codex_op');
+  if (special === 'compact' && !threadId) throw new CodexError(tr('agents.codex.nothingToCompact'), 'codex_op');
   const askApproval = req => signal.aborted ? 'deny' : approve({ ...req, signal });
   const isolated = mode === 'question' || mode === 'summary';
   // 내 대화에서는 MCP 도구가 담당자의 Codex 설정(도구별 승인 방식)을 그대로 따릅니다.
@@ -1356,7 +1360,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   s.onServerRequest = async (method, params) => {
     const source = params.threadId || params.conversationId;
     if (signal.aborted || (source ? !ownedThreads.has(source) : s.exitWaiters.size > 1)) {
-      throw new Error('현재 Codex 차례의 요청을 확인할 수 없어요.');
+      throw new Error('현재 Codex 차례의 요청을 확인할 수 없어요.'); // hangul-ok: protocol error replied to the agent process, not shown
     }
     if (isolated) {
       // 격리된 조사·요약: 권한을 더 달라는 요청은 담당자에게 묻지 않고 모두 거절합니다.
@@ -1365,7 +1369,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       if (method === 'mcpServer/elicitation/request') return { action: 'decline' };
       if (method === 'execCommandApproval' || method === 'applyPatchApproval') return { decision: 'denied' };
       if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(method)) return { decision: 'decline' };
-      throw new Error(`질문 조사에서는 처리하지 않는 요청입니다: ${method}`);
+      throw new Error(`질문 조사에서는 처리하지 않는 요청입니다: ${method}`); // hangul-ok: protocol error replied to the agent process, not shown
     }
     // 내 AI 가 되묻는 선택지: 고른 답을 그대로 돌려줍니다. 비밀값을 묻는 질문에는 답하지 않습니다.
     if (method === 'item/tool/requestUserInput') {
@@ -1413,7 +1417,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       return { decision: answer === 'deny' ? 'denied' : 'approved' };
     }
     // 모르는 요청(사용자에게 묻는 질문 등)은 대신 답하지 않고 거절합니다.
-    throw new Error(`ohabout 앱이 처리하지 않는 요청입니다: ${method}`);
+    throw new Error(`ohabout 앱이 처리하지 않는 요청입니다: ${method}`); // hangul-ok: protocol error replied to the agent process, not shown
   };
 
   // 질문 조사·할 일 제안·요약은 이어 가지 않는 일회용 스레드에서만 합니다. 내 대화·흐름 작업은 방의 세션을 이어 갑니다.
@@ -1456,7 +1460,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
         problem = threadScopeProblem(mode, opened, scope);
       }
       // 그래도 범위가 맞지 않으면 새 세션으로 몰래 넘어가지 않고 알립니다(사용자가 '새 세션으로 시작'을 고를 수 있음).
-      if (problem) throw new Error(`Codex 작업을 이어 가지 못했어요. ${problem} ‘새 작업으로 시작’을 눌러 주세요.`);
+      if (problem) throw ownError(tr('agents.codex.resumeFailed', { problem }), { code: 'resume_failed', problem });
       // 홈에서 다른 앱의 세션을 넘길 값 없이 이어 갔는데(내 설정 따르기 + 내 설정에 값 없음) 그 세션이 전체 접근·묻지 않음으로 남아 있으면,
       // 사용자가 ohabout 에서 '전체 접근'을 고르지 않았으므로(그 방식은 메인 프로세스의 확인 창을 거침) 그대로 잇지 않습니다.
       // 내려놓은 뒤 읽기 전용(앱의 읽기 프로필)·매번 묻기로 다시 이어 가고, 그래도 넓으면 일을 시키지 않습니다.
@@ -1464,7 +1468,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
         await s.request('thread/unsubscribe', { threadId: tid }, { signal, timeout: CODEX_TIMEOUTS.infoMs }).catch((e) => { if (e?.code === 'aborted') throw e; });
         narrowOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions: { ...(aiOptions || {}), approval: 'read-only' }, work, own, noRecord });
         opened = await s.request('thread/resume', { threadId: tid, ...narrowOptions }, { signal, stuck: true });
-        if (wideScope(opened) || threadScopeProblem(mode, opened, { ...scope, approval: 'read-only' })) throw new Error('전체 접근으로 쓰던 작업이라 이어 가지 못했어요. 새 작업을 만들어 주세요.');
+        if (wideScope(opened) || threadScopeProblem(mode, opened, { ...scope, approval: 'read-only' })) throw ownError(tr('agents.codex.wideResume'));
         narrowed = true;
       }
     }
@@ -1484,7 +1488,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     // 새로 시작할 때는 내 설정 따르기의 값과 견주지 않습니다(관리 설정 등으로 Codex 가 다르게 정했으면 그대로 씀). 고른 프리셋은 견줍니다.
     // 기준 문서 조사는 내 설정에서 읽어 넘긴 승인 방식·자동 검토가 그대로 열렸는지 봅니다(그 값으로 승인 방식을 정했으므로).
     const problem = threadScopeProblem(mode, started, { ...scope, own: brief ? own : null });
-    if (problem) throw new Error(`Codex를 시작하지 못했어요. ${problem} Codex를 최신 버전으로 올려 주세요.`);
+    if (problem) throw ownError(tr('agents.codex.startFailed', { problem }));
     tid = started.thread.id;
   }
   // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
@@ -1586,7 +1590,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
           const id = `agent:${child}`;
           children.set(child, id);
           ownedThreads.add(child);
-          feed.tool(id, { tool: 'agent', label: '보조 에이전트에게 맡김', target: it.agentPath, group: 'agent' });
+          feed.tool(id, { tool: 'agent', label: tr('agents.look.subAgent'), target: it.agentPath, group: 'agent' });
         } else if (method === 'item/completed' && (it.kind === 'completed' || it.kind === 'interrupted')) {
           feed.toolDone(children.get(child), { status: it.kind === 'completed' ? 'done' : 'stopped' });
         }
@@ -1599,19 +1603,19 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       // 압축 명령은 완료 이벤트에서 실행을 끝냅니다.
       if (special === 'compact' && didCompact) {
         cleanup();
-        return resolve(text || '기록을 요약해 줄였어요. 다음 요청부터 요약한 내용을 이어서 사용해요.');
+        return resolve(text || tr('agents.codex.compactDone'));
       }
       // 검토 결과: 검토를 마치며(exitedReviewMode) 돌려준 글을 답으로 씁니다.
       if (method === 'item/completed' && params.item?.type === 'exitedReviewMode' && typeof params.item.review === 'string' && params.item.review.trim()) text = params.item.review;
       // 계획 모드의 계획(실험 API): 끝난 plan 항목이 기준(조각을 이은 글은 다를 수 있음)
-      if (method === 'item/plan/delta') onProgress?.('계획을 쓰고 있어요');
+      if (method === 'item/plan/delta') sayProgress(onProgress, 'agents.progress.writingPlan');
       if (method === 'item/completed' && params.item?.type === 'plan' && typeof params.item.text === 'string' && params.item.text.trim()) planText = params.item.text;
       if (method === 'turn/started') { turnId = params.turn?.id || turnId; clearTimeout(goalTimer); }
       if (method === 'thread/goal/updated' && params.goal) { goalNow = params.goal; goalSeen = true; }
       if (method === 'thread/goal/cleared') { goalNow = null; goalSeen = true; }
       // 경고·모델 바뀜·재시도·대화 줄이기: 진행 줄이나 대화 안 한 줄로(statusLine.mjs)
       const said = codexStatus(method, params);
-      if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) onProgress?.(said.progress);
+      if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) sayText(onProgress, said.progress);
       // 설정 파일 경고는 앱을 켜 둔 동안 같은 글을 한 번만(대화마다 같은 경고가 쌓이지 않게)
       if (said?.notice && mode === 'chat' && !(said.notice.config && SHOWN_CONFIG_NOTES.has(said.notice.text))) {
         if (said.notice.config) SHOWN_CONFIG_NOTES.add(said.notice.text);
@@ -1631,16 +1635,16 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       // 목표의 차례가 끝나도 Codex 가 다음 차례를 이어 시작할 수 있어 잠깐 기다립니다(그 사이 turn/started 가 오면 계속 받음).
       if (method === 'turn/completed' && special === 'goal' && params.turn?.status === 'completed' && goalNow?.status === 'active') {
         clearTimeout(goalTimer);
-        goalTimer = setTimeout(() => { cleanup(); resolve(text || '목표를 정했어요.'); }, GOAL_NEXT_MS);
+        goalTimer = setTimeout(() => { cleanup(); resolve(text || tr('agents.codex.goalSet')); }, GOAL_NEXT_MS);
         return;
       }
       if (method === 'turn/completed') {
         cleanup();
         const status = params.turn?.status;
-        if (status === 'completed') resolve(text || (special === 'compact' ? '기록을 요약해 줄였어요. 다음 요청부터 요약한 내용을 이어서 사용해요.' : special === 'review' ? '검토를 마쳤어요. 따로 짚을 점이 없어요.' : text));
+        if (status === 'completed') resolve(text || (special === 'compact' ? tr('agents.codex.compactDone') : special === 'review' ? tr('agents.codex.reviewDone') : text));
         else {
           const why = maskSecrets(String(params.turn?.error?.message || finalError)).slice(0, 2000);
-          const error = new CodexError(`Codex가 일을 끝내지 못했어요 (${status || '알 수 없음'}).`, 'codex_turn', [why, s.stderrTail()].filter(Boolean).join('\n'));
+          const error = new CodexError(tr('agents.codex.unfinished', { status: status || tr('agents.codex.unknown') }), 'codex_turn', [why, s.stderrTail()].filter(Boolean).join('\n'));
           error.providerMessage = why;
           reject(error);
         }
@@ -1656,16 +1660,16 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const pinFrom = narrowOptions || threadOptions; // 좁혀 이어 갔으면 그 값을 턴마다 다시 못 박음
     const pin = pinFrom.approvalPolicy ? { approvalPolicy: pinFrom.approvalPolicy, ...(pinFrom.approvalsReviewer ? { approvalsReviewer: pinFrom.approvalsReviewer } : {}) } : {};
     // 목표: 정하면 Codex 가 차례를 스스로 시작합니다. 그 차례를 이 실행이 받아 보이고, 끝난 뒤 이어지는 차례가 없으면 끝냅니다(아래 goalWait).
-    const begin = special === 'goal' ? s.request('thread/goal/set', { threadId: tid, objective: String(prompt).trim().slice(0, 4000), origin: 'user', status: 'active' }, { stuck: true }).then((r) => { goalNow = r?.goal || null; onProgress?.('목표로 일을 시작하고 있어요'); return r; })
+    const begin = special === 'goal' ? s.request('thread/goal/set', { threadId: tid, objective: String(prompt).trim().slice(0, 4000), origin: 'user', status: 'active' }, { stuck: true }).then((r) => { goalNow = r?.goal || null; sayProgress(onProgress, 'agents.progress.startGoal'); return r; })
       : special === 'compact' ? s.request('thread/compact/start', { threadId: tid }, { stuck: true })
       : special === 'review' ? s.request('review/start', { threadId: tid, target: reviewTargetOf(prompt, reviewTarget), delivery: 'inline' }, { stuck: true })
       : s.request('turn/start', { threadId: tid, input: turnInput, ...pin, ...extra }, { stuck: true });
-    if (special === 'compact') onProgress?.('기록을 요약해 줄이고 있어요');
-    if (special === 'review') onProgress?.('변경을 검토하고 있어요');
+    if (special === 'compact') sayProgress(onProgress, 'agents.progress.compacting');
+    if (special === 'review') sayProgress(onProgress, 'agents.progress.reviewing');
     begin.then((r) => {
       if (finished) return;
       // 목표를 정했는데 Codex 가 차례를 시작하지 않으면(멈춘 목표 등) 기다리지 않고 끝냅니다.
-      if (special === 'goal' && !turnId) goalTimer = setTimeout(() => { cleanup(); resolve(text || '목표를 정했어요.'); }, GOAL_NEXT_MS * 2);
+      if (special === 'goal' && !turnId) goalTimer = setTimeout(() => { cleanup(); resolve(text || tr('agents.codex.goalSet')); }, GOAL_NEXT_MS * 2);
       turnId = r?.turn?.id || turnId;
       rememberFirstTurn(r?.turn?.id);
       if (r?.reviewThreadId) {
@@ -1682,7 +1686,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   try {
     // 첨부 이미지는 글과 함께 이미지 입력으로 넘겨, 모델이 내용을 바로 볼 수 있게 합니다.
     const first = planMode ? collabFor('plan') : wasPlanned ? collabFor('default') : {};
-    if (planMode && !first.collaborationMode) feed.notice('모델을 알 수 없어 계획 모드 없이 보냈어요.', 'warn');
+    if (planMode && !first.collaborationMode) feed.notice(tr('agents.codex.noPlanMode'), 'warn');
     planned = !!first.collaborationMode && planMode;
     if (planned) plannedThreads.add(tid); // 이 차례가 멈춤·오류로 끝나도 다음 보통 차례에 default 를 넘김
     else if (first.collaborationMode) plannedThreads.delete(tid);
@@ -1692,11 +1696,11 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     result = await runTurn(codexInput(mode, turnPrompt, images, skills), turnContext ? { ...first, additionalContext: turnContext } : first);
     // 계획을 받았으면 승인 카드로 묻고, 승인하면 보통 모드로 이어서 진행합니다. [계속 계획]이면 계획을 답으로 두고 계획 모드에 머뭅니다.
     if (planned && planText) {
-      const answer = await askApproval({ ai: 'codex', tool: '계획', kind: 'plan', detail: planText, noRemember: true, planChoices: CODEX_PLAN_CHOICES, signal });
+      const answer = await askApproval({ ai: 'codex', tool: tr('agents.look.plan'), kind: 'plan', detail: planText, noRemember: true, planChoices: codexPlanChoices(), signal });
       if (answer === 'plan-default' || answer === 'plan-acceptEdits') {
         nextApproval = answer === 'plan-acceptEdits' ? 'auto' : '';
         planned = false;
-        feed.notice('계획을 승인해 이어서 진행해요.', 'info');
+        feed.notice(tr('agents.codex.planApproved'), 'info');
         // "자동"을 골랐으면 이어지는 진행 차례부터 그 승인 방식(작업 폴더 쓰기·필요할 때 묻기, 자동 프리셋)으로 돌립니다.
         const auto = answer === 'plan-acceptEdits' ? { approvalPolicy: 'on-request', sandboxPolicy: { type: 'workspaceWrite', networkAccess: false } } : {};
         const more = await runTurn(codexInput(mode, CODEX_PLAN_GO, [], []), { ...collabFor('default'), ...auto });

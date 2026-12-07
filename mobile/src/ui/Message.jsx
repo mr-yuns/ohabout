@@ -9,14 +9,15 @@
 // 글을 왼쪽으로 밀면 답장합니다(카카오톡처럼, 데스크톱과 같은 규칙 @app/lib/swipeReply.js).
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
+import { stageLabelOf } from '@app/lib/stages.js';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { dueInfo } from '@app/lib/myTurn.js';
 import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
 import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
-import { Avatar, Busy, Icon, haptic, useLongPress } from './parts.jsx';
+import { Avatar, Busy, Icon, errorText, haptic, useLongPress } from './parts.jsx';
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
 import { authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
-import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, LEGACY_SERVICE_BOT, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf } from '@core/botName.mjs';
+import { botCallStateText, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf, botSkippedText } from '@core/botName.mjs';
 import { sourceEdited } from '@app/lib/msgEdit.js';
 import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
 import { hideBlockedAuthor } from '@core/content.mjs';
@@ -57,8 +58,8 @@ export function Quotes({ quotes, people = null }) {
         <ul className="quote-list">
           {quotes.map((q, i) => (
             <li key={i} className="quote">
-              <span className="quote-who">{svcNameOf(q) || (q.ai ? botAuthorName(q.author, people?.get(q.authorId)) : q.author)}</span>
-              <span className="quote-text">{activityPlainText(q.text)}</span>
+              <span className="quote-who">{svcNameOf(q) || (q.ai ? botAuthorName(q.author, people?.get(q.authorId), t) : q.author)}</span>
+              <span className="quote-text">{activityPlainText(q.text, t)}</span>
             </li>
           ))}
         </ul>
@@ -170,10 +171,10 @@ function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
     return () => { alive = false; };
   }, [room, roomId, id, known, authors]);
   const source = authors ? hideBlockedAuthor(known || fetched, authors) : (known || fetched);
-  const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null);
+  const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null, t);
   // 글 줄의 답장 머리는 시안(m-quote)처럼 이름만(굵게) 두고, 화면 읽기에는 "○○에게 답장"을 그대로 읽어요.
   const named = source && !source.concealed && !(source.locked === 'gone' && !source.deleted); // replyHead 가 "○○에게 답장" 으로 쓰는 경우: 이름만 보여요
-  const inner = <><span className="reply-head-who">{named ? authorOf(source, people?.get(source.authorId)) : head.who}{head.edited ? <span className="reply-head-edited">{sourceEdited()}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
+  const inner = <><span className="reply-head-who">{named ? authorOf(source, people?.get(source.authorId), t) : head.who}{head.edited ? <span className="reply-head-edited">{sourceEdited()}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
   if (!head.open) return <div className="reply-head">{inner}</div>;
   return (
     <button type="button" className="reply-head" onClick={() => { haptic('tap'); onJump(id, source); }} aria-label={t('mobile.message.replyAria', { who: head.who, text: head.text })}>{inner}</button>
@@ -224,31 +225,31 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
     if (!state || state === 'answered' || state === 'held') return null;
     const member = people?.get(id);
     const offline = !member || member.disabled || !['online', 'busy'].includes(member.aiMentionStatus);
-    const why = state === 'failed' ? botFailureText(m.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(m.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }) : '';
-    const label = why || ((state === 'pending' || state === 'working') && offline ? t('chat.msg.botWaiting') : state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }));
-    return label ? <p key={id} className={`bot-line${why ? ' warn' : ''}`} role="status">{member ? botNameOf(member) : t('chat.msg.bot')} · {label}</p> : null;
+    const why = state === 'failed' ? botFailureText(m.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(m.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }, t) : '';
+    const label = why || ((state === 'pending' || state === 'working') && offline ? t('chat.msg.botWaiting') : state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }, t));
+    return label ? <p key={id} className={`bot-line${why ? ' warn' : ''}`} role="status">{member ? botNameOf(member, t) : t('chat.msg.bot')} · {label}</p> : null;
   }).filter(Boolean);
   // 봇 글이 불렀지만 서버가 뺀 봇과 그 까닭(Mac 과 같은 문구)
   const skipped = m.pending || !Array.isArray(m.meta?.botCallsSkipped) ? [] : m.meta.botCallsSkipped.map(({ userId, why }) => {
-    const text = BOT_SKIPPED[why];
+    const text = botSkippedText(why, t);
     const member = people?.get(userId);
-    return text ? <p key={`skip-${userId}`} className="bot-line warn" role="status">{member ? botNameOf(member) : t('chat.msg.bot')} · {text}</p> : null;
+    return text ? <p key={`skip-${userId}`} className="bot-line warn" role="status">{member ? botNameOf(member, t) : t('chat.msg.bot')} · {text}</p> : null;
   }).filter(Boolean);
   rows.push(...skipped);
   const held = m.meta?.botHeld === true;
   const mineLines = m.authorIsAi && m.authorId === meId ? remembered || [] : [];
   if (!rows.length && !held && !mineLines.length) return null;
-  const fail = (e) => toast?.(e?.message || t('mobile.message.tryLater'), 'error');
+  const fail = (e) => toast?.(errorText(e, t('mobile.message.tryLater')), 'error');
   return (
     <div className="bot-lines">
       {rows}
       {held ? (
-        <div className="bot-line held" role="status"><span>{botHeldText(m.meta)}</span>
-          {canPost ? <Busy className="btn sm" onError={fail} onClick={() => room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/bot-continue`, {})}>{BOT_CONTINUE}</Busy> : null}
+        <div className="bot-line held" role="status"><span>{botHeldText(m.meta, t)}</span>
+          {canPost ? <Busy className="btn sm" onError={fail} onClick={() => room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/bot-continue`, {})}>{t('bots.core.continue')}</Busy> : null}
         </div>
       ) : null}
       {mineLines.map((l) => (
-        <div key={l.id} className="bot-line remembered"><Icon.Bookmark size={14} /><span>{BOT_REMEMBERED}: {l.text}</span>
+        <div key={l.id} className="bot-line remembered"><Icon.Bookmark size={14} /><span>{t('bots.core.remembered')}: {l.text}</span>
           {onForget ? <Busy className="btn sm text" onError={fail} onClick={() => onForget(l.id)}>{t('common.cancel')}</Busy> : null}
         </div>
       ))}
@@ -279,7 +280,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const press = useLongPress(() => { cancelSwipe(); onMenu(m); });
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄: Mac 과 같은 글(core/systemText.mjs). 옛 방에 저장된 옛 문구도 지금 문구로, 들어옴·나감 등에는 Mac 처럼 이름을 붙여요.
-    return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName })}</span></div>;
+    return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName, stageLabel: (label) => stageLabelOf({ label }, t) })}</span></div>;
   }
   if (m.concealed) return (
     <article className="msg-system" id={`m-${m.id}`}>
@@ -291,7 +292,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   );
   const kind = KIND[m.kind];
   const files = m.meta?.files || [];
-  const fileOnly = files.length && (m.body === files[0].name || /^파일 \d+개$/.test(m.body)); // hangul-ok: phase 3.3 (legacy file-only body parser)
+  const fileOnly = files.length && (m.body === files[0].name || m.l10n?.key === 'notes.files.count' || /^파일 \d+개$/.test(m.body)); // hangul-ok: legacy file-only bodies written before l10n
   const shown = messageText(m, t); // 본문은 보는 사람 언어로(번역 칸, core/l10n.mjs). 저장된 body 는 한국어 그대로
   const target = m.kind === 'question' && (m.targetName || (m.meta?.targets || []).map((t) => t.name).join(', '));
   const person = people?.get(m.authorId);
@@ -326,14 +327,14 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const head = svcMeta ? <SvcHead m={m} people={people} /> : (
     <div className="msg-head">
       {m.authorId && onProfile ? (
-        <button type="button" className="msg-author who-btn" aria-label={t('nav.people.viewProfileOf', { name: m.authorName })} onClick={() => onProfile(profilePerson)}>{authorOf(m, person)}</button>
-      ) : <span className="msg-author">{authorOf(m, person)}</span>}
+        <button type="button" className="msg-author who-btn" aria-label={t('nav.people.viewProfileOf', { name: m.authorName })} onClick={() => onProfile(profilePerson)}>{authorOf(m, person, t)}</button>
+      ) : <span className="msg-author">{authorOf(m, person, t)}</span>}
       {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy, Mac 과 같은 자리: 이름 바로 뒤) */}
-      {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '')}</span> : null}
+      {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '', t)}</span> : null}
       {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
       {m.authorIsAi && m.meta?.botPlatform && m.meta.botPlatform !== 'none' ? <span className="msg-role">{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span> : null}
       {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 이름 뒤에 회색으로 "옛 서비스 봇"(서비스 봇 v2 설계안 8.1) */}
-      {legacyBotAuthor(m) ? <span className="msg-role">{LEGACY_SERVICE_BOT}</span> : null}
+      {legacyBotAuthor(m) ? <span className="msg-role">{t('bots.core.legacyServiceBot')}</span> : null}
       {pending ? <PendingMark failed={pending === 'failed'} /> : <time className="msg-time">{clock(m.createdAt)}</time>}
       {m.meta?.fromThread != null && !m.threadId ? <span className="from-thread"><Icon.Reply size={11} />{m.meta.fromThreadFiles ? t('chat.msg.threadReplyFiles', { n: m.meta.fromThreadFiles }) : t('chat.msg.threadReply')}</span> : null}
       {edited}
@@ -375,7 +376,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
     </button>
   ) : null;
 
-  const menuButton = pending ? null : <button type="button" className="sr-only" onClick={() => onMenu(m)}>{t('mobile.message.menuFor', { name: authorOf(m, person) })}</button>;
+  const menuButton = pending ? null : <button type="button" className="sr-only" onClick={() => onMenu(m)}>{t('mobile.message.menuFor', { name: authorOf(m, person, t) })}</button>;
 
   if (!card) {
     // 일반 글: 이름 줄 아래에 답장 머리, 본문(또는 지운·잠긴 글 안내), 고른 메시지, 첨부를 본문 폭 그대로 차례로 둡니다.

@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { BOT_MEMORY_ALL, BOT_MEMORY_EMPTY, BOT_MEMORY_HELP, botMemoryName } from '@core/botName.mjs';
+import { botMemoryName } from '@core/botName.mjs';
 import { MEMORY_TEXT_MAX } from '@core/botMemoryMerge.mjs';
 import { Busy, Empty, Field, Header, Icon, NavRow, Section, errorText, haptic } from './parts.jsx';
 
@@ -25,8 +25,8 @@ export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack, initial =
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const titleOf = (id) => rooms.find((r) => r.id === id)?.title || t('mobile.botMemory.left'); // 목록에 없는 방(나갔거나 보관함)
   return (
-    <Page title={BOT_MEMORY_ALL} onBack={onBack}>
-      <Section footer={BOT_MEMORY_HELP}>
+    <Page title={t('settings.bot.cMemory')} onBack={onBack}>
+      <Section footer={t('settings.bot.cMemoryHelp')}>
         {!list ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
           : list.error ? <NavRow title={list.error} value={t('common.retry')} onClick={() => { setList(null); void load(); }} />
             : !list.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.empty')}</span></span></div>
@@ -71,14 +71,14 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
     </div>
   );
   return (
-    <Page title={title ? `${title} ${botMemoryName(place)}` : botMemoryName(place)} onBack={onBack}>
+    <Page title={title ? `${title} ${botMemoryName(place, t)}` : botMemoryName(place, t)} onBack={onBack}>
       {!state ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
         : state.error ? <Empty icon="Info" title={t('mobile.botMemory.loadFailed')}>{state.error}</Empty>
           : (
             <>
               {state.offline ? <p className="inline-note" role="status"><Icon.Info size={16} /> {t('mobile.botMemory.offline')}{state.pending ? ` ${t('mobile.botMemory.pending')}` : ''}</p> : null}
-              <Section footer={BOT_MEMORY_HELP}>
-                {!lines.length && editing !== 'new' ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{BOT_MEMORY_EMPTY}</span></span></div> : null}
+              <Section footer={t('settings.bot.cMemoryHelp')}>
+                {!lines.length && editing !== 'new' ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('ai.memory.empty')}</span></span></div> : null}
                 {lines.map((l) => (editing === l.id ? <div key={l.id}>{editor(l.id)}</div> : (
                   <div key={l.id} className="nav-row static bot-memory-row">
                     <span className="nav-text">

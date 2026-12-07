@@ -9,7 +9,7 @@ import Composer from './Composer.jsx';
 import { askBotPatch, botsIn, messageRequest, roomDraft, svcBotsIn } from './roomDraft.js';
 import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
 import { authorOf, mentionNames, replyable } from './replyHead.js';
-import { ASK_BOT, BOT_CHAIN_LIVE, BOT_CHAIN_STOP, askBotQuote } from '@core/botName.mjs';
+import { askBotQuote } from '@core/botName.mjs';
 import { roomKind } from '@core/roomTerms.mjs';
 import { activeChains } from '@core/botChain.mjs';
 import FileViewer from './FileViewer.jsx';
@@ -25,6 +25,7 @@ import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; 
 import { clock, dayLabel, distinctInitials } from '@app/lib/format.js';
 import { isGone } from '@app/lib/locked.js';
 import { copyText } from '@app/lib/copy.js';
+import { messageText } from '@core/l10n.mjs'; // 길게 눌러 여는 메뉴 머리의 미리보기는 보는 사람 언어로(번역 칸·게임 줄)
 import { activityPlainText } from '@core/activityRequest.mjs'; // 본문 복사: 투표·사다리 블록은 JSON 대신 "[투표 제안]"
 import { questionBasisPreview } from '@core/quotes.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '@core/content.mjs';
@@ -736,8 +737,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           })}
           {/* 봇끼리 주고받는 중(Mac 방 화면의 같은 줄, 3.7): 줄기마다 한 줄, 대화 구성원 누구나 [멈추기]로 그 줄기만 */}
           {!hasNewer && !threadId && canWrite ? activeChains(shown).map((chain) => (
-            <div key={chain} className="bot-chain-line" role="status"><Spinner small /><span>{BOT_CHAIN_LIVE}</span>
-              <Busy className="btn sm" onError={(e) => toast?.(errorText(e), 'error')} onClick={() => room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, { chain })}>{BOT_CHAIN_STOP}</Busy>
+            <div key={chain} className="bot-chain-line" role="status"><Spinner small /><span>{t('bots.core.chainLive')}</span>
+              <Busy className="btn sm" onError={(e) => toast?.(errorText(e), 'error')} onClick={() => room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, { chain })}>{t('bots.core.chainStop')}</Busy>
             </div>
           )) : null}
           {hasNewer ? <button type="button" className="history-latest link-btn" onClick={() => {
@@ -772,12 +773,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       ) : null}
       <Sheet
         open={active && !!(menu || messageChange || report)} onClose={() => { setReport(null); closeMessageMenu(); }}
-        title={report ? t('chat.report.message') : messageChange ? (messageChange.mode === 'delete' ? t('mobile.room.askDelete') : t('chat.msg.editMessage')) : menu ? t('mobile.room.messageOf', { name: authorOf(menu, people.get(menu.authorId)) }) : ''}
+        title={report ? t('chat.report.message') : messageChange ? (messageChange.mode === 'delete' ? t('mobile.room.askDelete') : t('chat.msg.editMessage')) : menu ? t('mobile.room.messageOf', { name: authorOf(menu, people.get(menu.authorId), t) }) : ''}
         head={menu ? (
           <div className="sheet-msg">
             {/* 이어 쓴 글은 줄에 시각이 없어 메뉴 머리에 보낸 시각을 함께 둡니다(Slack 과 같음). */}
-            <span className="sheet-msg-who">{authorOf(menu, people.get(menu.authorId))} · {clock(menu.createdAt)}</span>
-            <span className="sheet-msg-text">{menu.locked ? t('misc.locked.shortWaiting') : String(menu.body || '').slice(0, 120)}</span>
+            <span className="sheet-msg-who">{authorOf(menu, people.get(menu.authorId), t)} · {clock(menu.createdAt)}</span>
+            <span className="sheet-msg-text">{menu.locked ? t('misc.locked.shortWaiting') : messageText(menu, t).slice(0, 120)}</span>
           </div>
         ) : null}
       >
@@ -805,8 +806,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             </div>
             {!threadId && !menu.threadId ? <SheetAction icon="Chat" onClick={() => { onThread(menu.id); setMenuId(null); }}>{t('mobile.room.replyInThread')}</SheetAction> : null}
             {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>{t('mobile.room.quoteReply')}</SheetAction> : null}
-            {canAskBot && !menu.concealed && menu.kind !== 'system' ? <SheetAction icon="Bot" onClick={() => { askBot(menu); setMenuId(null); }}>{ASK_BOT}</SheetAction> : null}
-            <SheetAction icon="Copy" onClick={async () => { const ok = await copyText(activityPlainText(menu.body || '')); toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenuId(null); }}>{t('mobile.room.copyBody')}</SheetAction>
+            {canAskBot && !menu.concealed && menu.kind !== 'system' ? <SheetAction icon="Bot" onClick={() => { askBot(menu); setMenuId(null); }}>{t('misc.msg.askBot')}</SheetAction> : null}
+            <SheetAction icon="Copy" onClick={async () => { const ok = await copyText(activityPlainText(messageText(menu, t), t)); toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenuId(null); }}>{t('mobile.room.copyBody')}</SheetAction>
             {room.bookmarks ? <SheetAction icon="Bookmark" onClick={() => toggleBookmark(menu)}>{room.bookmarks.has(roomId, menu.id) ? t('misc.msg.unbookmark') : t('misc.msg.bookmark')}</SheetAction> : null}
             {/* 수정은 보낸 지 5분 안의 사람 글만(서버 시각 기준), 삭제는 5분이 지나도 남습니다(Mac 과 같은 규칙). */}
             {mayEditOwnMessage(menu, changeScope) ? <SheetAction icon="Edit" onClick={() => chooseMessageChange('edit')}>{t('common.edit')}</SheetAction> : null}

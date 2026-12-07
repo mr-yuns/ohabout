@@ -11,6 +11,7 @@ import { withJosa } from '../../core/botName.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { roleLabel } from '../lib/stages.js';
 
 // 내 AI 선택 창: 내 AI 창 머리글의 AI 이름을 누르면 뜨는 창에서 이 방의 AI(Claude·Codex·안 씀), 내 역할, 참고 폴더·추가 폴더,
 // 남의 질문에 내 AI 바로 쓰기, 올리기 전 확인을 바로 바꿉니다. 고르는 즉시 저장합니다(저장 단추 없음).
@@ -106,7 +107,7 @@ export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, o
   const { t } = useT();
   const { room, me } = snap;
   const kind = roomKind(room);
-  const whereOf = thisRoom(room, '의'); const whereIn = thisRoom(room, '에서는'); const whereOnly = thisRoom(room, '만'); // hangul-ok: josa args of the core helper
+  const whereOf = thisRoom(room, '의', t); const whereIn = thisRoom(room, '에서는', t); const whereOnly = thisRoom(room, '만', t); // hangul-ok: josa args of the core helper
   const ai = me.ai || 'none';
   const usesAi = ai !== 'none';
   const [check, setCheck] = useState(null);
@@ -209,7 +210,7 @@ export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, o
         <Head label={t('ai.setup.myRole')} help={helpOf('role')} />
         <div className="ai-setup-block" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveRole(role); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.target.matches?.('input')) { e.preventDefault(); saveRole(role); } }}>
-          <ChipChoice value={role} presets={ROLE_PRESETS} disabled={archived} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) saveRole(v); }} />
+          <ChipChoice value={role} presets={ROLE_PRESETS} labelOf={(r) => roleLabel(r, t)} disabled={archived} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) saveRole(v); }} />
           {roleError && <span className="hint warn" role="alert">{sentenceLines(roleError)}</span>}
         </div>
 

@@ -1,11 +1,11 @@
 // 내 AI 창의 진행 조각을 화면에 그리기 전의 순수 계산(시험: test/aiPanel.test.mjs, test/aiLive.test.mjs)
 // 조각 모양은 electron/ai/feed.mjs 의 맨 위 설명을 봅니다.
 import { agentLabel } from './format.js';
-import { FLOW_START_TEXT, FOREIGN_CHOICES, foreignTitleOf } from '../../core/flowStart.mjs';
+import { FOREIGN_CHOICES, foreignChoices, foreignTitleOf } from '../../core/flowStart.mjs';
 import { roomPlace } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
-export { FOREIGN_CHOICES };
+export { FOREIGN_CHOICES, foreignChoices };
 
 export const emptyLive = () => ({ streamId: null, seq: 0, kind: '', startedAt: 0, parts: [], queue: [], extra: {} });
 
@@ -306,12 +306,11 @@ export function todoLabel(items) {
   return t('ai.todoLabel', { done: list.filter((i) => i.status === 'done').length, total: list.length });
 }
 
-/** 줄 서 있는 내 요청의 안내 한 줄. running: 지금 도는 일의 이름(activity.label) */
-export function queueNote(item, running) {
+const QUEUE_WHY = new Set(['question', 'flow', 'summary', 'polish']);
+/** 줄 서 있는 내 요청의 안내 한 줄. why: 지금 도는 일의 종류(activity.why: question·flow·summary·polish, 그 밖이면 까닭 없이) */
+export function queueNote(item, why) {
   if (item.held) return t('ai.queue.held');
-  // running 은 메인 프로세스가 한국어로 지은 일의 이름(activity.label)이라 한국어 낱말로 가려요.
-  const why = running ? (/질문/.test(running) ? 'question' : /할 일/.test(running) ? 'flow' : /요약/.test(running) ? 'summary' : /다듬/.test(running) ? 'polish' : '') : ''; // hangul-ok: phase 3 (reads the label the main process made)
-  return why ? t('ai.queue.afterWhy', { why: t(`ai.queue.why.${why}`) }) : t('ai.queue.after');
+  return QUEUE_WHY.has(why) ? t('ai.queue.afterWhy', { why: t(`ai.queue.why.${why}`) }) : t('ai.queue.after');
 }
 
 // 후속 입력은 Enter로 대기시킵니다. 빈 입력칸에서만 Shift+Enter를 대기 요청에 사용합니다.
@@ -411,7 +410,7 @@ export function botCardText(req) {
 /** 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2, core/flowStart.mjs): Mac 승인 창·폰 승인 시트가 같은 글·단추 차례. */
 export const isFlowCard = (req) => req?.kind === 'flowForeign';
 export function approvalQuestion(req) {
-  if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
+  if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign, t); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
   if (isBotCard(req)) return botCardText(req).title;
   if (req?.kind === 'svcRun') return t('ai.question.svcRun');
   if (req?.kind === 'svcPush') return t('ai.question.svcPush');

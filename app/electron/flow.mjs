@@ -8,6 +8,8 @@ import { CONTEXT_CHARS, fence, oneLineName, escapeData, summaryLine, WORK_TURN_R
 import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
+import { koT } from '../core/i18n/index.mjs';
+import { withL10n } from '../core/l10n.mjs';
 import { PLAN_READY_MAX, QUOTE_MAX, SUMMARY_ROWS_MAX, sourceLines, takeJson } from './flowBrief.mjs';
 
 export const PLAN_ITEMS_MAX = 5; // 제안 한 번의 할 일 수
@@ -531,8 +533,8 @@ function roleMates(snap, meId) {
   return (snap.members || []).filter((m) => m && !m.disabled && m.userId !== meId && g.ids.includes(m.userId));
 }
 
-// 역할을 줄여 부르는 말
-const ROLE_ALIAS = { 퍼블: '퍼블리싱', 퍼블리셔: '퍼블리싱', pm: '기획', 기획자: '기획', 디자이너: '디자인', qa: 'qa' };
+// 역할을 줄여 부르는 말(값은 roleKey 가 주는 기본 역할의 이름표)
+const ROLE_ALIAS = { 퍼블: 'publishing', 퍼블리셔: 'publishing', pm: 'planning', 기획자: 'planning', 디자이너: 'design', qa: 'qa' };
 
 // 인증 정보 자체를 보내 달라는 AI 질문은 팀원이나 담당자 본인에게 전달하지 않습니다.
 // 비밀번호 재설정 정책, 토큰의 이름·만료 시각 등을 묻는 질문은 업무 질문으로 유지합니다.
@@ -602,12 +604,18 @@ export function sensitiveReason(...texts) {
 
 // ---------- 방에 올리는 글과 이 Mac 의 기록에 남기는 글
 
-/** 할 일을 끝냈다는 방의 글(내 AI 이름으로 올라감). */
-export function doneBody(title, share, hasHandoff = false) {
-  return `「${oneLineName(title, TASK_TITLE_MAX)}」 할 일을 끝냈어요.\n\n${String(share || '').trim()}${hasHandoff ? `\n\n${HANDOFF_POINTER}` : ''}`.trim();
+/**
+ * 할 일을 끝냈다는 방의 글(내 AI 이름으로 올라감) → { text, l10n }. text 는 한국어, l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs).
+ * 화면(app/src/lib/flow.js flowDoneNote)이 이 키로 제목·요약·넘길 내용 안내를 나눠 그려요.
+ */
+export function doneNote(title, share, hasHandoff = false) {
+  const params = { title: oneLineName(title, TASK_TITLE_MAX), summary: String(share || '').trim(), handoff: !!hasHandoff };
+  return withL10n(koT('notes.flow.done', params), 'notes.flow.done', params);
 }
+/** 할 일을 끝냈다는 방의 글(한국어 글만). */
+export const doneBody = (title, share, hasHandoff = false) => doneNote(title, share, hasHandoff).text;
 /** 완료 글 끝에 붙는 한 줄: 넘길 내용 전문은 방 정보의 진행 단계에서 봅니다. */
-export const HANDOFF_POINTER = '넘길 내용은 진행 단계에서 볼 수 있어요.';
+export const handoffPointer = () => koT('notes.flow.handoffPointer');
 
 /** 제안 기록의 한 줄 요약("내 AI" 창에 보이는 글). */
 export function planText(stageLabel, items, questions, held = []) {

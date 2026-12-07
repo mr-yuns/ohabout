@@ -8,6 +8,7 @@ import { shareAttempt } from '../lib/shareAttempt.js';
 import { uncertainPost } from '../../electron/postReceipt.mjs';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { roleLabel } from '../lib/stages.js';
 
 // 방에 올리기 전에 내용을 고쳐 볼 수 있는 상자
 // files: 이 답에서 내 AI 가 만들거나 고친 파일(고른 것만 글과 함께 방에 올림)
@@ -157,7 +158,7 @@ export default function ShareBox({ initial, mode, members = [], initialDecision 
           {members.length === 0 && <div className="menu-empty">{t('chat.shareBox.noMembers')}</div>}
           {members.map((m) => (
             <MenuItem key={m.userId} icon={<Avatar id={m.userId} name={m.name} size="sm" />} disabled={m.disabled} checked={selectedIds.includes(m.userId)} onClick={() => { setTargets([m.userId]); setAnchor(null); }}>
-              {m.name}{m.role && <span className="mi-sub">{m.role}</span>}
+              {m.name}{m.role && <span className="mi-sub">{roleLabel(m.role, t)}</span>}
             </MenuItem>
           ))}
         </Menu>

@@ -3,7 +3,7 @@ import { Avatar, BusyButton, Confirm, Field, Icon, LoadingText, Modal } from '..
 import { UserSearch } from './RoomDialogs.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { canSaveSpace, changeSpaceField, receiveSpaceEdits, resolveSpaceField, saveSpaceSettings, spaceEdit, spaceFieldLabels } from '../lib/spaceSave.js';
-import { defaultStageList, spaceStages, stagesProblem } from '../lib/stages.js';
+import { defaultStageList, roleLabel, spaceStages, stageLabelOf, stagesProblem } from '../lib/stages.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { useT } from '../lib/i18n.jsx';
 
@@ -240,7 +240,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
         {conflicts.map(field => {
           const label = spaceFieldLabels[field];
           const display = value => field === 'defaultStages'
-            ? value.map(s => `${s.label}${s.roles?.length ? ` (${s.roles.join('·')})` : ''}`).join(' → ') : value || t('space.dlg.empty');
+            ? value.map(s => `${stageLabelOf(s, t)}${s.roles?.length ? ` (${s.roles.map(r => roleLabel(r, t)).join('·')})` : ''}`).join(' → ') : value || t('space.dlg.empty');
           return <div className="flow-task-conflict" key={field} role="group" aria-label={t('space.dlg.conflictAria', { label })}>
             <b>{t('space.dlg.conflictBy', { label })}</b>
             <span className="flow-task-conflict-value">{t('space.dlg.mine', { value: display(values[field]) })}</span>
