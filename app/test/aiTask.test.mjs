@@ -85,7 +85,7 @@ test('3b 입력칸·옛 기록 카드: 입력칸에는 [작업 맡기기]가 없
   // 옛 기록 카드: 고쳐 보내기·다시 쓰기·버리기 없이 읽기만, 이어 하기는 넘기기와 같은 길(작업 공간 열기·확인 카드)
   assert.doesNotMatch(card, /window\.room\.(?:aiTaskSend|aiTaskRewrite|aiTaskClose|aiTaskEdit)\(/);
   assert.match(card, /window\.room\.wsTaskCarry\(roomId, e\.id, carryChoice\)/);
-  assert.match(card, /\{HANDOFF_TEXT\.carryButton\}<\/BusyButton>/);
+  assert.match(card, /\{handoffText\(t\)\.carryButton\}<\/BusyButton>/);
   assert.match(card, /if \(err\?\.code === 'ws_choose'\) \{ setChoose\(true\); return; \}/);
 });
 

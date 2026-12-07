@@ -7,7 +7,7 @@ import { aiLabelOf, agentLabel } from '../lib/format.js';
 import { approvalQuestion, approvalRoomName, botCardText, isBotCard, isFlowCard, foreignChoices } from '../lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel, foreignTitleOf } from '../../core/flowStart.mjs';
 import { roomKind, roomPlace, roomWord, thisRoom } from '../../core/roomTerms.mjs';
-import { HANDOFF_TEXT } from '../../core/botHandoff.mjs';
+import { handoffText } from '../../core/botHandoff.mjs';
 import { approvalAnswer } from '../lib/confirmQueue.js';
 import { sentenceLines } from '../lib/lines.js';
 import { approvalContext } from '../lib/flow.js';
@@ -57,7 +57,7 @@ const FILE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
 // 허용할 내용은 메인 프로세스가 전문을 만들어 줍니다. 여기서는 줄이거나 고르지 않고 그대로 보여 줍니다.
 export function describeApproval(req) {
-  if (isFlowCard(req)) return { title: foreignTitleOf(req.flow?.foreign, tNow), detail: req.flow?.title || req.detail || '', label: req.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(tNow).foreignTask };
+  if (isFlowCard(req)) return { title: foreignTitleOf(req.flow?.foreign, tNow), detail: req.flow?.title || req.detail || '', label: req.flow?.handoff ? handoffText(tNow).gateLabel : flowStartText(tNow).foreignTask };
   if (req.kind === 'mentionReply') return { title: tNow('chat.approval.shareReply', { where: roomWord(req.dm, '에', tNow), kind: roomKind(req.dm) }), detail: req.detail, label: tNow('chat.approval.replyToShare') }; // hangul-ok: josa arg of the core helper
   if (isBotCard(req)) { const card = botCardText(req); return { title: card.title, detail: req.detail || '', label: card.label }; }
   const isCommand = req.kind === 'command' || req.tool === 'Bash';
@@ -144,7 +144,7 @@ function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
       </div>
       <div className="modal-body">
         <dl className="approval-facts">
-          <div><dt>{req.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(t).foreignTask}</dt><dd>{req.flow?.title || req.detail || ''}</dd></div>
+          <div><dt>{req.flow?.handoff ? handoffText(tNow).gateLabel : flowStartText(t).foreignTask}</dt><dd>{req.flow?.title || req.detail || ''}</dd></div>
           <div><dt>{foreignRoomLabel(req.dm, t)}</dt><dd>{approvalRoomName(req)}</dd></div>
           <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(req.flow?.platform || req.ai) || t('chat.approval.workArea')}</dd></div>
         </dl>

@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Busy, Icon, errorText } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { HANDOFF_ROOM_TEXT, HANDOFF_TEXT, handoffCard, handoffErrorText, handoffRowView, shareText } from '@core/botHandoff.mjs';
+import { handoffCard, handoffErrorText, handoffRoomText, handoffRowView, handoffText, shareText } from '@core/botHandoff.mjs';
 import { openButtons, wsText } from '@core/workspaceText.mjs';
 import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
 
@@ -24,7 +24,7 @@ export default function HandoffCard({ m, room, roomId, place = null, people, meI
   if (!card) return null;
   const fail = (e) => {
     if (e?.code === 'ws_choose') { setChoose(true); return; }
-    toast?.(handoffErrorText(e) || errorText(e), 'bad');
+    toast?.(handoffErrorText(e, t) || errorText(e), 'bad');
   };
   const accept = async (carry = null, folder = picked.current) => {
     if (!room?.remote?.ws?.handoff) throw Object.assign(new Error(wsText(t).phoneOpenMac), { code: 'no_mac' });
@@ -33,30 +33,30 @@ export default function HandoffCard({ m, room, roomId, place = null, people, meI
       if (e?.code !== 'no_folder' || folder !== undefined) throw e;
       // 작업 공간에 폴더가 없음: 폴더를 고르고(취소하면 아무것도 바뀌지 않음) 같은 [넘기기]를 다시 해요
       const p = await pick.ask();
-      if (!p) { toast?.(HANDOFF_TEXT.cancelled); return; }
-      if (p.none) { toast?.(pickNoneText(p, HANDOFF_TEXT.phoneFolder, t), 'bad'); return; } // 고를 폴더가 없을 때만 Mac 에서 고르라는 안내
+      if (!p) { toast?.(handoffText(t).cancelled); return; }
+      if (p.none) { toast?.(pickNoneText(p, handoffText(t).phoneFolder, t), 'bad'); return; } // 고를 폴더가 없을 때만 Mac 에서 고르라는 안내
       picked.current = p.folder;
       return accept(carry, p.folder);
     }
     setChoose(false);
-    toast?.(r?.started ? HANDOFF_TEXT.started : HANDOFF_TEXT.cancelled);
+    toast?.(r?.started ? handoffText(t).started : handoffText(t).cancelled);
   };
   const decline = async () => {
     await room.api('PATCH', `/api/rooms/${roomId}/messages/${m.id}/bot-handoff`, { state: 'declined' });
-    toast?.(HANDOFF_TEXT.declinedToast);
+    toast?.(handoffText(t).declinedToast);
   };
   return (
     <div className={`handoff-card handoff-${card.state}`} role="group" aria-label={card.head}>
       <div className="handoff-head"><Icon.Layers size={14} /><b>{card.head}</b>{card.requester ? <span className="handoff-by">{card.requester}</span> : null}</div>
       <div className="handoff-title">「{card.title}」</div>
-      {card.summary ? <p className="handoff-summary" aria-label={HANDOFF_TEXT.summaryLabel}>{card.summary}</p> : null}
+      {card.summary ? <p className="handoff-summary" aria-label={handoffText(t).summaryLabel}>{card.summary}</p> : null}
       <div className="handoff-foot">
         {choose ? (
           <>
             <p className="hint">{wsText(t).carryHelp}</p>
             <div className="handoff-actions">
               {openButtons({ carry: true }, t).map((b) => <Busy key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} onError={fail} onClick={() => accept(b.carry)}>{b.label}</Busy>)}
-              <button type="button" className="btn sm text" onClick={() => setChoose(false)}>{HANDOFF_TEXT.postCancel}</button>
+              <button type="button" className="btn sm text" onClick={() => setChoose(false)}>{handoffText(t).postCancel}</button>
             </div>
           </>
         ) : card.buttons.length ? (
@@ -68,7 +68,7 @@ export default function HandoffCard({ m, room, roomId, place = null, people, meI
           </>
         ) : (
           <p className="hint handoff-status" role="status">{card.status}
-            {card.result && onJump ? <button type="button" className="link-btn" onClick={() => onJump(card.result)}>{HANDOFF_TEXT.resultLink}</button> : null}
+            {card.result && onJump ? <button type="button" className="link-btn" onClick={() => onJump(card.result)}>{handoffText(t).resultLink}</button> : null}
           </p>
         )}
       </div>
@@ -87,31 +87,31 @@ export function HandoffEntry({ e, remote, roomId, place = null, toast }) {
   const [text, setText] = useState(null);
   const h = e?.handoff;
   if (!h) return null;
-  const fail = (err) => toast?.(handoffErrorText(err) || errorText(err), 'bad');
+  const fail = (err) => toast?.(handoffErrorText(err, t) || errorText(err), 'bad');
   if (e.type === 'me') {
     // 하는 중·넘기는 중으로 남았는데 Mac 에서 돌지 않으면 Mac 이 failed 로 보내요(앱을 껐던 것). 글·[다시 하기] 여부는 Mac 과 같은 함수.
-    const view = handoffRowView(h);
+    const view = handoffRowView(h, undefined, t);
     const canRetry = view.retry;
     if (!h.requester && !view.text) return null;
     return (
       <span className="ai-handoff-note">
-        {h.requester ? <span>{HANDOFF_TEXT.entryFrom(h.requester)}</span> : null}
+        {h.requester ? <span>{handoffText(t).entryFrom(h.requester)}</span> : null}
         {view.text ? <span className="hint">{view.text}</span> : null}
-        {canRetry ? <Busy className="btn sm" onError={fail} onClick={async () => { const r = await remote.ws.handoffRetry(roomId, e.id); toast?.(r?.started ? HANDOFF_TEXT.started : HANDOFF_TEXT.cancelled); }}>{t('chat.handoff.retry')}</Busy> : null}
+        {canRetry ? <Busy className="btn sm" onError={fail} onClick={async () => { const r = await remote.ws.handoffRetry(roomId, e.id); toast?.(r?.started ? handoffText(t).started : handoffText(t).cancelled); }}>{t('chat.handoff.retry')}</Busy> : null}
       </span>
     );
   }
   if (e.type !== 'ai') return null;
-  if (h.posted) return <p className="ai-tag-line">{HANDOFF_ROOM_TEXT.postedChip(place)}</p>;
-  if (text === null) return <button type="button" className="link-btn ai-handoff-post" onClick={() => setText(shareText(e.text))}>{HANDOFF_ROOM_TEXT.postButton(place)}</button>;
+  if (h.posted) return <p className="ai-tag-line">{handoffRoomText(t).postedChip(place)}</p>;
+  if (text === null) return <button type="button" className="link-btn ai-handoff-post" onClick={() => setText(shareText(e.text))}>{handoffRoomText(t).postButton(place)}</button>;
   return (
     <div className="ai-handoff-box">
-      <p className="hint">{HANDOFF_TEXT.postHelp}</p>
-      {e.cut ? <p className="hint">{HANDOFF_TEXT.postCut}</p> : null}
-      <textarea value={text} maxLength={20000} aria-label={HANDOFF_ROOM_TEXT.postButton(place)} onChange={(ev) => setText(ev.target.value)} />
+      <p className="hint">{handoffText(t).postHelp}</p>
+      {e.cut ? <p className="hint">{handoffText(t).postCut}</p> : null}
+      <textarea value={text} maxLength={20000} aria-label={handoffRoomText(t).postButton(place)} onChange={(ev) => setText(ev.target.value)} />
       <div className="handoff-actions">
-        <button type="button" className="btn sm" onClick={() => setText(null)}>{HANDOFF_TEXT.postCancel}</button>
-        <Busy className="btn sm primary" disabled={!text.trim()} onError={fail} onClick={async () => { const r = await remote.ws.handoffPost(roomId, e.id, text); setText(null); toast?.(r?.noCard ? HANDOFF_TEXT.postedNoCard : HANDOFF_ROOM_TEXT.posted(place)); }}>{HANDOFF_TEXT.postSend}</Busy>
+        <button type="button" className="btn sm" onClick={() => setText(null)}>{handoffText(t).postCancel}</button>
+        <Busy className="btn sm primary" disabled={!text.trim()} onError={fail} onClick={async () => { const r = await remote.ws.handoffPost(roomId, e.id, text); setText(null); toast?.(r?.noCard ? handoffText(t).postedNoCard : handoffRoomText(t).posted(place)); }}>{handoffText(t).postSend}</Busy>
       </div>
     </div>
   );

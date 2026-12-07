@@ -13,7 +13,7 @@ import { aiImageSource, thumbOf } from '../lib/fileSource.js';
 import { sentenceLines } from '../lib/lines.js';
 import { approvalContext } from '../lib/flow.js';
 import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
-import { HANDOFF_TEXT } from '../../core/botHandoff.mjs';
+import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
@@ -364,7 +364,7 @@ function ApprovalCard({ p, req, onToast }) {
     return (
       <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={title}>
         <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b></div>
-        <p className="ai-approval-sum">{req.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(t).foreignTask} · 「{req.flow?.title || req.detail || ''}」</p>
+        <p className="ai-approval-sum">{req.flow?.handoff ? handoffText(t).gateLabel : flowStartText(t).foreignTask} · 「{req.flow?.title || req.detail || ''}」</p>
         {foreignNotes(req.flow?.askMode, req.flow?.foreign, t).map((line) => <p key={line} className="approval-reason">{sentenceLines(line)}</p>)}
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
         <div className="ai-approval-foot">

@@ -9,7 +9,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { aiLabelOf } from '@app/lib/format.js';
 import { remainLabel, remainSoon, foreignChoices } from '@app/lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
-import { HANDOFF_TEXT } from '@core/botHandoff.mjs';
+import { handoffText } from '@core/botHandoff.mjs';
 import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
 import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
@@ -219,7 +219,7 @@ function FlowCard({ a, rooms, onAnswer, setError }) {
   return (
     <>
       <dl className="ap-facts">
-        <div><dt>{a.flow?.handoff ? HANDOFF_TEXT.gateLabel : flowStartText(t).foreignTask}</dt><dd>{a.flow?.title || a.detail || ''}</dd></div>
+        <div><dt>{a.flow?.handoff ? handoffText(t).gateLabel : flowStartText(t).foreignTask}</dt><dd>{a.flow?.title || a.detail || ''}</dd></div>
         <div><dt>{foreignRoomLabel(({ channel: false, dm: true })[approvalPlace(a, rooms)] ?? null, t)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
         <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)}</dd></div>
       </dl>
