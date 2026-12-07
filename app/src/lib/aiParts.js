@@ -1,11 +1,11 @@
 // 내 AI 창의 진행 조각을 화면에 그리기 전의 순수 계산(시험: test/aiPanel.test.mjs, test/aiLive.test.mjs)
 // 조각 모양은 electron/ai/feed.mjs 의 맨 위 설명을 봅니다.
 import { agentLabel } from './format.js';
-import { FLOW_START_TEXT, FOREIGN_CHOICES, foreignTitleOf } from '../../core/flowStart.mjs';
+import { FOREIGN_CHOICES, foreignChoices, foreignTitleOf } from '../../core/flowStart.mjs';
 import { roomPlace } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
-export { FOREIGN_CHOICES };
+export { FOREIGN_CHOICES, foreignChoices };
 
 export const emptyLive = () => ({ streamId: null, seq: 0, kind: '', startedAt: 0, parts: [], queue: [], extra: {} });
 
@@ -410,7 +410,7 @@ export function botCardText(req) {
 /** 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2, core/flowStart.mjs): Mac 승인 창·폰 승인 시트가 같은 글·단추 차례. */
 export const isFlowCard = (req) => req?.kind === 'flowForeign';
 export function approvalQuestion(req) {
-  if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
+  if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign, t); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
   if (isBotCard(req)) return botCardText(req).title;
   if (req?.kind === 'svcRun') return t('ai.question.svcRun');
   if (req?.kind === 'svcPush') return t('ai.question.svcPush');

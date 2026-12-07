@@ -12,7 +12,7 @@ import { mergeTaskEdit } from '../lib/taskEdit.js';
 import { sentenceLines } from '../lib/lines.js';
 import { roomStages, stageRoles, canActOnStage, taskCreator } from '../lib/stages.js';
 import { askableMembers } from '../../core/botName.mjs';
-import { FLOW_START_TEXT, blocksStart, flowStartRow } from '../../core/flowStart.mjs';
+import { blocksStart, flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { messageText } from '../../core/l10n.mjs';
 import { CarryChoice, openFlowResult, startFlowTask } from './FlowStartRow.jsx';
 import {
@@ -744,7 +744,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
   const [choosing, setChoosing] = useState(false);
   const start = (carry = null) => run(() => startFlowTask(roomId, task.id, { carry, onChoose: () => setChoosing(true), onToast, onFlowState }));
   // 이 할 일이 위의 시작 줄("할 일이 왔어요")에 떠 있으면 그 줄의 [시작]만 보여요(같은 단추를 두 번 두지 않음)
-  const inStartRow = (() => { const r = flowStartRow(flow); return r?.kind === 'incoming' && r.taskId === task.id; })();
+  const inStartRow = (() => { const r = flowStartRow(flow, t); return r?.kind === 'incoming' && r.taskId === task.id; })();
   // 이 단계에 확인할 것(결과·내 답이 필요한 질문·막힌 할 일)이 있으면 [시작] 대신 [확인하기](답하지 않은 채 같은 일을 다시 돌리지 않게, 3a-2 2차)
   // 기준은 시작 줄·진행 줄과 같아요(core/flowStart.mjs blocksStart: 그 할 일의 것이거나 같은 단계의 것)
   const checkFirst = (flow?.results || []).find((r) => blocksStart(r, task.id, stageId)) || null;
@@ -830,8 +830,8 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
             <div className="flow-task-actions">
               {editable && <button type="button" className="btn sm" disabled={busy} onClick={beginEdit}>{t('flow.panel.edit')}</button>}
               {canAi && canStartWithAi(task) && !running && !unapproved && !inStartRow && !choosing && (checkFirst
-                ? <button type="button" className="btn sm primary" onClick={() => openFlowResult(checkFirst.id)}>{FLOW_START_TEXT.checkButton}</button>
-                : <button type="button" className="btn sm primary" disabled={busy || !!startBlock} title={startBlock || undefined} onClick={() => start()}>{FLOW_START_TEXT.startButton}</button>
+                ? <button type="button" className="btn sm primary" onClick={() => openFlowResult(checkFirst.id)}>{flowStartText(t).checkButton}</button>
+                : <button type="button" className="btn sm primary" disabled={busy || !!startBlock} title={startBlock || undefined} onClick={() => start()}>{flowStartText(t).startButton}</button>
               )}
               {/* 승인 전 분담 요청: 상태는 승인 카드에서 정합니다(빠른 [완료]와 같게 숨김). [돌려보내기]와 "승인 대기"는 남깁니다. */}
               {!unapproved && statusMoves(task).map((m) => (
@@ -1099,9 +1099,10 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
 // ---------- 내 차례가 오면 내 AI가 알아서 진행 (진행 현황 창과 "내 역할과 AI" 창이 함께 씁니다)
 
 export function FlowAuto({ roomId, flow, onFlowState, onToast }) {
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   // 3a-2: 자동 진행은 할 일 제안과 알림까지만(작업은 [시작]을 눌러야), 그 뜻이 보이게 이름과 도움말을 맞춰요(core/flowStart.mjs)
-  const label = FLOW_START_TEXT.autoLabel;
+  const label = flowStartText(t).autoLabel;
   async function change(on) {
     setBusy(true);
     try { onFlowState(await window.room.flowSetAuto(roomId, on)); } catch (e) { onToast(e.message, null, 'error'); } finally { setBusy(false); }
@@ -1110,7 +1111,7 @@ export function FlowAuto({ roomId, flow, onFlowState, onToast }) {
     <div className="flow-auto">
       <div className="flow-auto-text set-title">
         <b>{label}</b>
-        <p className="hint">{FLOW_START_TEXT.autoHelp}</p>
+        <p className="hint">{flowStartText(t).autoHelp}</p>
       </div>
       <Toggle checked={!!flow?.auto} disabled={busy || !flow} onChange={change} label={label} />
     </div>

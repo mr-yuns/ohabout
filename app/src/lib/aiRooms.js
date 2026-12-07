@@ -85,5 +85,5 @@ export function aiDoneToast({ entry, roomId, currentId, aiShown, prefs = {} }) {
 /** 알림 줄 글: ‘○○’ 채널의·○○ 님과의 다이렉트 메시지의 작업 공간에서 답했어요. room: 방 목록 줄 또는 room.dm(모르면 이름만, core/roomTerms.mjs) */
 export function aiDoneText(title, room = null) {
   const name = String(title || '').trim();
-  return name ? t('ai.rooms.done', { where: roomPlace(room, name, '의'), title: name, kind: roomKind(room) }) : t('ai.rooms.doneNoTitle'); // hangul-ok: josa arg of the core helper
+  return name ? t('ai.rooms.done', { where: roomPlace(room, name, '의', t), title: name, kind: roomKind(room) }) : t('ai.rooms.doneNoTitle'); // hangul-ok: josa arg of the core helper
 }

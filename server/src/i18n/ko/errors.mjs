@@ -6,6 +6,8 @@ import games from './games.mjs';
 // 게임 이름은 화면 언어(모듈 전역)가 아니라 종류(type)로 찾아요. 서버가 넘기는 name 은 쓰지 않아요.
 const gameName = (p) => games.names[p.type] || p.name;
 
+// cron 칸 이름(예약 오류 글에 쓰는 낱말)
+const KO_CRON_FIELD = { minute: '분', hour: '시', dom: '일', month: '월', dow: '요일' };
 export default {
   not_sealed: '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.',
   too_long: '내용이 너무 길어요. 줄여서 다시 보내 주세요.',
@@ -678,4 +680,37 @@ export default {
   public_url_unusable: (p) => `서버 공개 주소를 먼저 고쳐 주세요. ${p.problem || ''}`.trim(),
   bad_gitlab_url: 'GitLab 주소의 이름을 찾지 못했어요.',
   bad_jira_url: 'Jira 주소의 이름을 찾지 못했어요.',
+  setting_too_big: '설정이 너무 커요.',
+  sched_cron_field: (p) => `cron 의 ${KO_CRON_FIELD[p.field] ?? p.field} 칸을 확인해 주세요: ${p.text}`,
+  sched_cron_range: (p) => `cron 의 ${KO_CRON_FIELD[p.field] ?? p.field} 칸은 ${p.min}~${p.max} 예요: ${p.text}`,
+  sched_cron_step: (p) => `cron 의 ${KO_CRON_FIELD[p.field] ?? p.field} 칸 간격은 1 이상이에요.`,
+  sched_cron_reversed: (p) => `cron 의 ${KO_CRON_FIELD[p.field] ?? p.field} 칸 범위가 거꾸로예요: ${p.text}`,
+  sched_cron_five: 'cron 은 "분 시 일 월 요일" 다섯 칸이에요(예: 0 9 * * 1-5).',
+  sched_rr_value: 'RRULE 의 {what} 값을 확인해 주세요: {x}',
+  sched_rr_until: 'RRULE 의 UNTIL 은 YYYYMMDD 또는 YYYYMMDDTHHMMSS(Z) 예요.',
+  sched_rr_pair: 'RRULE 의 {pair} 를 확인해 주세요.',
+  sched_rr_dup: 'RRULE 에 {key} 가 두 번 있어요.',
+  sched_rr_unknown: 'RRULE 의 {key} 는 지원하지 않아요.',
+  sched_rr_freq: 'RRULE 의 FREQ 는 HOURLY·DAILY·WEEKLY·MONTHLY·YEARLY 가운데 하나예요.',
+  sched_rr_wkst: 'RRULE 의 WKST 는 MO 만 지원해요.',
+  sched_rr_count_until: 'RRULE 에 COUNT 와 UNTIL 을 함께 쓸 수 없어요.',
+  sched_rr_ordinal_freq: '순번 요일(예: 1MO)은 FREQ=MONTHLY·YEARLY 에서만 써요.',
+  sched_rr_ordinal_month: 'FREQ=YEARLY 의 순번 요일은 BYMONTH 와 함께 써요(그 달 안의 순번).',
+  sched_rr_ordinal_range: 'RRULE 의 BYDAY 순번은 -5~5 예요: {x}',
+  sched_start_format: '시작 시각은 YYYY-MM-DDTHH:MM 이에요.',
+  sched_start_date: '시작 날짜를 확인해 주세요.',
+  sched_config: '예약 설정이 맞지 않아요.',
+  sched_timezone: '시간대를 확인해 주세요(예: Asia/Seoul).',
+  sched_time_format: '시각은 HH:MM(24시간)이에요.',
+  sched_minute_range: '매시간 예약은 0~59 분을 선택해 주세요.',
+  sched_pick_day: '요일을 선택해 주세요.',
+  sched_pick_repeat: '반복을 선택해 주세요.',
+  sched_cron_check: 'cron 을 확인해 주세요.',
+  sched_rr_check: 'RRULE 을 확인해 주세요.',
+  sched_rr_lines: 'RRULE 은 DTSTART 줄과 RRULE 줄까지만 받아요.',
+  sched_rr_dtstart: 'DTSTART 줄은 DTSTART;TZID=<시간대>:YYYYMMDDTHHMMSS 예요.',
+  sched_rr_tz: 'DTSTART 의 시간대가 예약 시간대와 달라요.',
+  sched_pick_one: '반복·cron·RRULE 가운데 하나로 정해 주세요.',
+  sched_never: '앞으로 돌 회차가 없는 예약이에요.',
+  sched_too_often: '예약은 5분에 한 번보다 잦게 돌 수 없어요.',
 };

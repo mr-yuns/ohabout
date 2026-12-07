@@ -137,7 +137,7 @@ function renderGuide(lang, route) {
 function renderChangelog(lang) {
   const copy = documentation[lang];
   const labels = copy.labels;
-  const calendar = new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', {
+  const calendar = new Intl.DateTimeFormat(lang, {
     dateStyle: 'long', timeZone: 'UTC',
   });
   const entries = releases.map(({ version, date, [lang]: [title, changes] }) =>

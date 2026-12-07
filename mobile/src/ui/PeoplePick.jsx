@@ -246,7 +246,7 @@ export function GroupPick({ c }) {
   const fill = presetFill(preset, { space, mine }) || presetFill('discussion', { space });
   const feature = fill.kind === 'feature';
   const options = useMemo(() => roleOptions(fill.stages), [fill.stages]);
-  const linkCheck = linkFieldShown(preset) ? cleanLinks(link) : { value: '', problem: '' };
+  const linkCheck = linkFieldShown(preset) ? cleanLinks(link, t) : { value: '', problem: '' };
   const guideOver = feature && guideToUpload(fill.guide).length > GUIDE_MAX;
   const blockReason = linkCheck.problem || (feature && stagesProblem(fill.stages)) || (guideOver ? t('mobile.people.guideTooLong', { max: GUIDE_MAX }) : '');
   const pickPreset = (key) => { if (key === preset) return; haptic('select'); setPreset(key); };

@@ -119,7 +119,7 @@ export const quotable = (target) => (target && !isGone(target) ? target : undefi
  */
 export function liveLast(data) {
   return { authorId: data.authorId, authorName: data.authorName, authorIsAi: data.authorIsAi, ...svcNameField(data), ...(data.authorBotAlias ? { authorBotAlias: data.authorBotAlias } : {}), kind: data.kind,
-    body: activityPlainText(String(data.body)).replace(/\s+/g, ' ').slice(0, LAST_PREVIEW_MAX), createdAt: data.createdAt, ...(data.locked ? { locked: data.locked } : {}), ...previewFields(data) };
+    body: activityPlainText(String(data.body), t).replace(/\s+/g, ' ').slice(0, LAST_PREVIEW_MAX), createdAt: data.createdAt, ...(data.locked ? { locked: data.locked } : {}), ...previewFields(data) };
 }
 
 /**
@@ -130,7 +130,7 @@ export function liveLast(data) {
 export function lastPreview(last) {
   if (!last) return null;
   if (last.kind === 'system' && !isGone(last)) return systemLine(last, t, { name: last.authorName }); // 안내 줄은 채팅 안과 같은 글
-  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias })}: ${last.locked ? '' : plainPreview(messageText(last, t, LAST_PREVIEW_MAX))}`;
+  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias }, t)}: ${last.locked ? '' : plainPreview(messageText(last, t, LAST_PREVIEW_MAX))}`;
 }
 
 /**

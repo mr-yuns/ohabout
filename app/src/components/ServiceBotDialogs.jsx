@@ -147,7 +147,7 @@ export function ServiceBotsRoom({ room, user, svc, onClose, onOpenScreen, onToas
   const [menu, setMenu] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [busy, run] = useBusy();
-  const word = roomWord(room, '');
+  const word = roomWord(room, '', t);
   const load = () => window.room.api('GET', `/api/rooms/${room.id}/svc-bots`).then((r) => { setData(r); setError(''); }, (e) => setError(e.message));
   useEffect(() => {
     void load();

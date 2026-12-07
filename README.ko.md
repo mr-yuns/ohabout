@@ -1,4 +1,4 @@
-<h1 align="center"><a href="https://www.ohabout.com/"><img src="app/build/icon.png" width="64" height="64" alt="ohabout 앱 아이콘"></a><br>ohabout</h1>
+<h1 align="center"><a href="https://www.ohabout.com/ko"><img src="app/build/icon.png" width="64" height="64" alt="ohabout 앱 아이콘"></a><br>ohabout</h1>
 
 <p align="center"><a href="README.md">English</a> · <strong>한국어</strong></p>
 
@@ -6,13 +6,13 @@
   <a href="https://github.com/mr-yuns/ohabout/actions/workflows/ci.yml"><img src="https://github.com/mr-yuns/ohabout/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 상태"></a>
   <a href="https://github.com/mr-yuns/ohabout/releases"><img src="https://img.shields.io/github/v/release/mr-yuns/ohabout?label=%EB%A6%B4%EB%A6%AC%EC%8A%A4" alt="최신 릴리스"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mr-yuns/ohabout?label=%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4" alt="MIT 라이선스"></a>
-  <a href="https://www.ohabout.com/install"><img src="docs/images/badges/macos.svg" alt="Apple Silicon Mac, macOS 13 이상"></a>
+  <a href="https://www.ohabout.com/ko/install"><img src="docs/images/badges/macos.svg" alt="Apple Silicon Mac, macOS 13 이상"></a>
   <a href="docs/ACP.md"><img src="docs/images/badges/agents.svg" alt="Agent Client Protocol 지원"></a>
 </p>
 
 **ohabout**은 채널과 다이렉트 메시지로 이야기하면서, 내 Mac 에서 도는 AI 에이전트와 함께 일하는 메신저예요. Claude Code, Codex 같은 에이전트를 내 로그인 그대로 부르고, 에이전트가 정리한 결과 가운데 함께 볼 문장과 파일만 골라 채널에 공유해요. 메시지와 첨부는 종단간 암호화되어 서버도 내용을 읽지 못해요. 서버는 직접 띄워 운영할 수도 있어요.
 
-**[공식 홈페이지](https://www.ohabout.com/) · [사용 문서](https://www.ohabout.com/docs) · [변경 내역](https://www.ohabout.com/changelog)**
+**[공식 홈페이지](https://www.ohabout.com/ko) · [사용 문서](https://www.ohabout.com/ko/docs) · [변경 내역](https://www.ohabout.com/ko/changelog)**
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ohabout-preview-still.webp">
@@ -35,15 +35,15 @@
 | --- | --- |
 | <img src="server/src/ohabout-site/media/agents.webp" width="520" alt="채널 옆 작업 공간에서 에이전트가 정리한 메모를 채널에 공유하는 화면"> | <img src="server/src/ohabout-site/media/service-bots.webp" width="520" alt="채널에 둔 서비스 봇이 요청을 받아 처리하고 결과를 답하는 화면"> |
 
-화면 속 대화와 파일은 시연용 가상 데이터예요. 더 많은 장면은 [홈페이지](https://www.ohabout.com/)에서 볼 수 있어요.
+화면 속 대화와 파일은 시연용 가상 데이터예요. 더 많은 장면은 [홈페이지](https://www.ohabout.com/ko)에서 볼 수 있어요.
 
 ## 시작하기
 
-> **지금은 1.0.x 개발 판이에요.** 정식 1.1.0 전까지 화면과 기능이 자주 바뀌어요. 바뀐 내용은 [Releases](https://github.com/mr-yuns/ohabout/releases)와 [변경 내역](https://www.ohabout.com/changelog)에서 볼 수 있어요.
+> **지금은 1.0.x 개발 판이에요.** 정식 1.1.0 전까지 화면과 기능이 자주 바뀌어요. 바뀐 내용은 [Releases](https://github.com/mr-yuns/ohabout/releases)와 [변경 내역](https://www.ohabout.com/ko/changelog)에서 볼 수 있어요.
 
 ### 앱 쓰기
 
-- **Mac 앱:** [설치 페이지](https://www.ohabout.com/install)에서 받아요. Apple Silicon Mac, macOS 13 이상에서 돌아요. 공식 앱은 공식 서버(www.ohabout.com)에 연결돼요.
+- **Mac 앱:** [설치 페이지](https://www.ohabout.com/ko/install)에서 받아요. Apple Silicon Mac, macOS 13 이상에서 돌아요. 공식 앱은 공식 서버(www.ohabout.com)에 연결돼요.
 - **폰 앱(iOS·Android):** 아직 App Store·Google Play 에 올리지 않았어요. 소스에서 빌드해 쓸 수 있어요([모바일 개발 안내](mobile/README.md)).
 
 ### 직접 운영하기

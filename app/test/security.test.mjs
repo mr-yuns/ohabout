@@ -15,7 +15,7 @@ import { NORMAL_ANSWERS, CODE_ANSWERS, SECRET_SAMPLES, CLI_SECRETS, CLI_FINE } f
 import { parseAnswer } from '../electron/draft.mjs';
 import { isSensitivePath, isSensitivePattern, SENSITIVE_GLOBS, SENSITIVE_FILES, SENSITIVE_DIRS, SENSITIVE_PATHS, claudeDenyRules, codexDenyGlobs, sensitiveInOutput } from '../electron/ai/sensitive.mjs';
 import { matchesGlob } from 'node:path';
-import { insideFolder, touchesSensitive, judgeTool, claudeUserMode, claudeOptions, guardedWrite, chatPreToolUse, chatPostToolUse, splitHeredocs, gitChanges, GUARD_HOOK, GUARD_WAIT_MS, GUARD_REASON, INVESTIGATE_TOOLS, BLOCKED_TOOLS } from '../electron/ai/claude.mjs';
+import { insideFolder, touchesSensitive, judgeTool, claudeUserMode, claudeOptions, guardedWrite, chatPreToolUse, chatPostToolUse, splitHeredocs, gitChanges, GUARD_HOOK, GUARD_WAIT_MS, guardReason, INVESTIGATE_TOOLS, BLOCKED_TOOLS } from '../electron/ai/claude.mjs';
 import { permissionsWith, isolationConfig, codexThreadOptions, threadScopeProblem, ownAccess, chatAccess } from '../electron/ai/codex.mjs';
 import { verifyRelease, checkZip, signatureOk, swapArgs, SWAP_SCRIPT, SWAP_WAIT, newerVersion, macosVersionAtLeast, UpdateError, findBundle, checkBundle, readCapped, RELEASE_NAME, BUNDLE_ID } from '../electron/update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DataDirError, MOVED_MARK, MOVED_FROM_MARK, ADOPT_FLAG, DATA_DIR_NAME, OLD_DATA_DIR_NAME } from '../electron/dataDir.mjs';
@@ -1624,10 +1624,10 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
     assert.deepEqual(asked.map((a) => [a[0], a[2]]), [['Write', true], ['Bash', true]]);
     // 보호 훅이 묻는 승인은 출처 guard 로 구분(카드에 '보호 파일에 닿을 수 있어 물어요', 기록에 출처·도구 이름만)
     assert.deepEqual(sources, ['guard', 'guard']);
-    assert.match(GUARD_REASON, /보호 파일\(\.git·\.claude·CLAUDE\.md 등\)이라 늘 물어요/);
+    assert.match(guardReason(), /보호 파일\(\.git·\.claude·CLAUDE\.md 등\)이라 늘 물어요/);
     const runSrc2 = readFileSync(new URL('../electron/ai/claude.mjs', import.meta.url), 'utf8');
     assert.match(runSrc2, /appLog\.info\('approval', `승인을 물어요: 출처 \$\{source\}, 도구 \$\{String\(toolName\)\.slice\(0, 80\)\}, 모드 \$\{mode\}`\)/);
-    assert.match(runSrc2, /\.\.\.\(guard \? \{ reason: GUARD_REASON, noRemember: true \} : \{\}\)/);
+    assert.match(runSrc2, /\.\.\.\(guard \? \{ reason: guardReason\(\), noRemember: true \} : \{\}\)/);
     // 보호 확인은 늘 물음: 계속 승인을 보지도 더하지도 않고, MCP 도구 단위 기억은 내 비공개 대화(작업 흐름 아님)에서만
     assert.match(runSrc2, /const remembers = mode === 'chat';/); // 옛 맡긴 일(task)은 3b 검토 G4 에서 없앰
     assert.match(runSrc2, /if \(!guard && remembers && roomAllowed\.has\(key\)\) return true;/);

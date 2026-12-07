@@ -10,7 +10,7 @@ import { notifyHoursOf, keywordList } from './notifyRules.mjs';
 import { cleanAiOptions } from './aiOptions.mjs';
 import { soloNo, parseSolo } from './soloScope.mjs';
 import { parseSlashInput, validCommandName } from './aiCommands.mjs';
-import { cleanQuotes, quoteProblem } from './quotes.mjs';
+import { cleanQuotes, quoteIssue, quoteProblem } from './quotes.mjs';
 import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme } from '../core/settings.mjs';
 import { LANGUAGE_SETTINGS } from '../core/i18n/locale.mjs';
@@ -301,8 +301,8 @@ export function reviewTargetInput(opts) {
 export function quotesInput(opts) {
   const raw = opts && typeof opts === 'object' ? opts.quotes : undefined;
   if (raw === undefined || raw === null || (Array.isArray(raw) && !raw.length)) return [];
-  const problem = quoteProblem(raw);
-  if (problem) throw bad(problem);
+  const issue = quoteIssue(raw);
+  if (issue) throw Object.assign(bad(quoteProblem(raw)), { key: issue.key, params: issue.params }); // 메시지는 한국어, 화면은 열쇠로 보는 사람 언어로 그려요
   return cleanQuotes(raw);
 }
 

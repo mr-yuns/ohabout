@@ -19,9 +19,9 @@ async function serve(t, options = {}) {
 }
 
 // Host 를 정해 보내려고 fetch 대신 http.request 를 씁니다.
-function get(port, path, host = `127.0.0.1:${port}`) {
+function get(port, path, host = `127.0.0.1:${port}`, extra = {}) {
   return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, headers: { host } }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path, headers: { host, ...extra } }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (chunk) => { body += chunk; });
@@ -32,7 +32,7 @@ function get(port, path, host = `127.0.0.1:${port}`) {
   });
 }
 
-const SITE_PATHS = ['/features', '/docs', '/changelog', '/en', '/en/install', '/privacy', '/terms', '/support', '/en/privacy', '/ohabout-assets/site.css'];
+const SITE_PATHS = ['/features', '/docs', '/changelog', '/ko', '/ko/install', '/privacy', '/terms', '/support', '/ko/privacy', '/ohabout-assets/site.css'];
 
 test('서버의 공식 주소는 앱의 PUBLIC_SITE_ORIGIN 과 같다', () => {
   assert.equal(OHABOUT_SITE_ORIGIN, PUBLIC_SITE_ORIGIN);
@@ -87,9 +87,15 @@ test('auto: 다른 주소로 온 요청은 / 를 설치 안내로 보내고 공�
 
 test('설치 안내는 올라온 앱의 버전과 내려받기 링크를 보여 주고 값은 이스케이프함', async (t) => {
   const { port, dir } = await serve(t, { publicUrl: 'https://chat.example.com' });
-  const empty = await get(port, '/install');
+  const korean = { 'accept-language': 'ko-KR,ko;q=0.9' };
+  const empty = await get(port, '/install', undefined, korean);
   assert.match(empty.body, /올라온 앱이 아직 없어요/);
+  assert.match(empty.body, /<html lang="ko">/);
   assert.doesNotMatch(empty.body, /curl/, '올라온 앱이 없으면 설치 명령을 보이지 않음');
+  const english = await get(port, '/install');
+  assert.match(english.body, /There is no app on this server yet/, '브라우저 언어가 없으면 영어');
+  assert.match(english.body, /<html lang="en">/);
+  assert.match(english.headers.vary, /Accept-Language/);
   await writeFile(join(dir, 'ohabout-1.2.3-arm64.zip'), 'zip');
   await writeFile(join(dir, 'version.json'), JSON.stringify({ version: '1.2.3<b>', file: 'ohabout-1.2.3-arm64.zip', arch: 'arm64', sha256: 'a'.repeat(64) }));
   const page = await get(port, '/install');

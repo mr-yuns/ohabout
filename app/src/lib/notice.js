@@ -44,7 +44,7 @@ export function noticeLine(p) {
 /** 고정한 사람·글쓴이 표시. 같은 사람이면 한 번만. */
 export function noticeWho(p) {
   if (!p) return '';
-  const author = authorLabelOf(p); // 서비스 봇 글은 봇 이름(svcName), 사람의 봇 글은 "○○님의 봇"
+  const author = authorLabelOf(p, null, tNow); // 서비스 봇 글은 봇 이름(svcName), 사람의 봇 글은 "○○님의 봇"
   return p.pinnedByName && p.pinnedByName !== p.authorName ? tNow('misc.notice.pinnedBy', { author, name: p.pinnedByName }) : author;
 }
 

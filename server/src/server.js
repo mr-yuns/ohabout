@@ -33,10 +33,11 @@ import { matchLocale } from './i18n/locale.mjs';
 import koPush from './i18n/ko/push.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
-import { invitePage, invitePageHeaders } from './invitePage.mjs';
+import { invitePageFor, invitePageHeaders } from './invitePage.mjs';
 import { publicInfoHeaders, publicInfoPage, readSupportEmail } from './publicInfo.mjs';
 import { ohaboutPageHeaders, serveOhaboutAsset } from './ohaboutAssets.mjs';
-import { ohaboutRoute, legacyOhaboutPath } from './ohabout-site/routes.mjs';
+import { ohaboutRoute, legacyOhaboutPath, legacyDefaultLangPath, sitePageRoute, DEFAULT_SITE_LANG } from './ohabout-site/routes.mjs';
+import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-site/visitorLang.mjs';
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
@@ -735,6 +736,7 @@ export function createRoomServer({
   requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
+  krRanges, // 시험용: 한국 IP 범위를 직접 넘겨요(비우면 kr-ranges.json, null 이면 IP 판단 없음)
   // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
   // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
   signupCode = false, mailer = null, publicEmailDomains = [], onBootstrapCode = null,
@@ -5800,7 +5802,7 @@ export function createRoomServer({
       hit(`settings:${user.id}`, 60, 'errors.too_fast_7');
       if (!SETTING_KEYS.includes(key) && !STATUS_KEYS.includes(key)) throw new HttpError(404, 'unknown_setting', 'errors.unknown_setting');
       const checked = cleanSetting(key, b?.value);
-      if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.message);
+      if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.key);
       // 봇 설정: 기본 플랫폼(platform)은 이 경로로 바꾸지 않고 늘 서버의 지금 값을 지켜요(바꾸기는 PUT /api/me/bot { platform } 하나).
       // 옛 앱·다른 기기가 오래된 사본({ others, platform })을 통째로 올려도 기본 플랫폼이 되돌아가지 않게 해요.
       const botBefore = key === 'bot' ? cleanBot(settingOf(user.id, 'bot')) : null;
@@ -8181,6 +8183,31 @@ export function createRoomServer({
         try { return await serveOhaboutAsset(req, res, path.slice('/ohabout-assets/'.length)); }
         catch (error) { return fileFail(req, res, error); }
       }
+      const query = String(req.url).slice(path.length);
+      if (official) {
+        // 언어 전환(/lang?to=ko&next=/features): 고른 언어를 쿠키로 남기고 그 언어의 같은 페이지로 보내요. 보낼 주소는 사이트 경로 표에서 새로 만들어요(열린 리다이렉트 없음).
+        if (path === '/lang') {
+          const choice = languageSwitch(new URLSearchParams(query));
+          if (!choice) {
+            res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+            return void res.end('Unsupported language\n');
+          }
+          res.writeHead(302, { Location: choice.location, 'Set-Cookie': langCookie(choice.lang), 'Cache-Control': 'private, no-store' });
+          return void res.end();
+        }
+        // 옛 '/en/…' 주소는 영어가 기본 주소가 되면서 '/…' 로 옮겼어요.
+        const moved = legacyDefaultLangPath(path);
+        if (moved) {
+          res.writeHead(301, { Location: moved + query });
+          return void res.end();
+        }
+        // 쿠키가 ko 이거나(쿠키가 없으면) 한국 IP·한국어 브라우저인 방문자가 영어 주소의 사이트 페이지를 열면 /ko… 로 보내요(en 쿠키와 검색 로봇은 제외). 방문자마다 달라서 캐시에 남기지 않아요.
+        const visit = sitePageRoute(path) ? visitorLang(req, { official, krRanges }) : null;
+        if (visit?.redirect) {
+          res.writeHead(302, { Location: visit.redirect, 'Cache-Control': 'private, no-store', Vary: VARY_LANG });
+          return void res.end();
+        }
+      }
       const page = official ? ohaboutRoute(path) : null;
       const selfInstall = !official && (path === '/' || path === '/install');
       if (page || selfInstall || path === '/install.sh') {
@@ -8199,10 +8226,11 @@ export function createRoomServer({
             res.writeHead(302, { Location: '/install' });
             return void res.end();
           }
-          res.writeHead(200, installPageHeaders);
-          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval() }));
+          const { lang } = visitorLang(req, { official, krRanges });
+          res.writeHead(200, { ...installPageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval(), lang }));
         }
-        const location = legacyOhaboutPath(page, new URLSearchParams(req.url.slice(path.length + 1)));
+        const location = legacyOhaboutPath(page, new URLSearchParams(query.slice(1)));
         if (location) {
           res.writeHead(302, { Location: location });
           return void res.end();
@@ -8210,21 +8238,26 @@ export function createRoomServer({
         const html = req.method === 'HEAD' ? undefined : renderOhaboutPage({
           ...page, info: release()?.info, approval: signupApproval(),
         });
-        res.writeHead(200, { ...ohaboutPageHeaders, 'Content-Language': page.lang });
+        // 영어 주소는 쿠키·IP·브라우저 언어에 따라 /ko… 로 보내질 수 있어서 공유 캐시에 남기지 않아요. /ko… 는 늘 같아요.
+        res.writeHead(200, {
+          ...ohaboutPageHeaders, 'Content-Language': page.lang,
+          ...(page.lang === DEFAULT_SITE_LANG ? { Vary: VARY_LANG, 'Cache-Control': 'private, no-cache' } : {}),
+        });
         return void res.end(html);
       }
       const info = official && publicInfoPage(path, { supportEmail: contactEmail,
         accountDeletionEnabled, accountRecoveryEnabled, feedbackKeepDays, reportKeepDays, backupDays: backupRoot ? backupKeep : 0 });
       if (info) {
-        res.writeHead(200, publicInfoHeaders);
+        res.writeHead(200, sitePageRoute(path).lang === DEFAULT_SITE_LANG ? { ...publicInfoHeaders, Vary: VARY_LANG } : publicInfoHeaders);
         return void res.end(req.method === 'HEAD' ? undefined : info);
       }
     }
     // 초대 안내와 앱 배포 파일
     if (req.method === 'GET' && !path.startsWith('/api/')) {
       if (path === '/invite') {
-        res.writeHead(200, invitePageHeaders);
-        return void res.end(invitePage);
+        const { lang } = visitorLang(req, { official: officialSiteFor(req), krRanges });
+        res.writeHead(200, { ...invitePageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+        return void res.end(invitePageFor(lang));
       }
       // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
       if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {

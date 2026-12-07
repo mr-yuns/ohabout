@@ -65,8 +65,8 @@ export function profileLines(p, { dm = false } = {}) {
   if (p.statusText) lines.push({ key: 'status', label: t('room.profile.status'), value: p.statusText });
   if (p.email) lines.push({ key: 'email', label: t('room.profile.email'), value: p.email, copy: true });
   if (p.inRoom && !p.disabled) {
-    lines.push({ key: 'role', label: t('room.profile.roleIn', { room: thisRoom(dm, '에서의'), dm }), value: p.role || t('room.profile.roleNone') }); // hangul-ok: phase 4.4 (core josa argument)
-    lines.push({ key: 'ai', label: t('room.profile.bot'), value: !p.ai || p.ai === 'none' ? t('room.profile.botOff', { room: thisRoom(dm, '에서'), dm }) : `${botNameOf(p)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` }); // hangul-ok: phase 4.4 (core josa argument)
+    lines.push({ key: 'role', label: t('room.profile.roleIn', { room: thisRoom(dm, '에서의', t), dm }), value: p.role || t('room.profile.roleNone') }); // hangul-ok: phase 4.4 (core josa argument)
+    lines.push({ key: 'ai', label: t('room.profile.bot'), value: !p.ai || p.ai === 'none' ? t('room.profile.botOff', { room: thisRoom(dm, '에서', t), dm }) : `${botNameOf(p, t)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` }); // hangul-ok: phase 4.4 (core josa argument)
   }
   return lines;
 }

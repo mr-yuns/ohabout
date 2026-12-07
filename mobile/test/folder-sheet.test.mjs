@@ -16,12 +16,12 @@ test('고를 폴더 목록은 새 대화 시트와 같은 함수(기본 작업 �
 });
 
 test('시트: 옛 Mac(roomFolder 없음)·고를 폴더 없음은 Mac 에서 고르라는 안내, 글은 core 한 곳', () => {
-  assert.match(src('ui/FolderSheet.jsx'), /export const pickNoneText = \(r, empty = WS_TEXT\.pickNone\) => \(r\?\.none === 'old' \? WS_TEXT\.pickOldMac : empty\);/);
+  assert.match(src('ui/FolderSheet.jsx'), /export const pickNoneText = \(r, empty, t\) => \(r\?\.none === 'old' \? wsText\(t\)\.pickOldMac : empty \?\? wsText\(t\)\.pickNone\);/);
   const sheet = src('ui/FolderSheet.jsx');
   assert.match(sheet, /if \(!info\?\.roomFolder\) return \{ none: 'old' \};/);
-  assert.match(src('ui/HandoffCard.jsx'), /pickNoneText\(p, HANDOFF_TEXT\.phoneFolder\)/, '넘기기 카드는 고를 폴더가 없을 때만 지금의 안내');
+  assert.match(src('ui/HandoffCard.jsx'), /pickNoneText\(p, handoffText\(t\)\.phoneFolder, t\)/, '넘기기 카드는 고를 폴더가 없을 때만 지금의 안내');
   // 안내 글은 폴더를 연결할 곳의 종류로(채널·다이렉트 메시지, 모르면 종류 없는 말): 시트는 core 의 함수로 그려요
-  assert.match(sheet, /\{WS_ROOM_TEXT\.pickSheetHelp\(place\)\}/);
+  assert.match(sheet, /\{wsRoomText\(t\)\.pickSheetHelp\(place\)\}/);
   assert.match(WS_ROOM_TEXT.pickSheetHelp(false), /이 채널의 작업 폴더로 연결해요\. 폴더 내용이 답으로 채널에 나갈 수 있어요/);
   assert.match(WS_ROOM_TEXT.pickSheetHelp(true), /이 다이렉트 메시지의 작업 폴더로 연결해요\. 폴더 내용이 답으로 다이렉트 메시지에 나갈 수 있어요/);
   assert.match(WS_ROOM_TEXT.pickSheetHelp(null), /이곳의 작업 폴더로 연결해요/);
@@ -54,8 +54,8 @@ test('위험 수준(G1): Mac 이 알려 준 warn 폴더는 "Mac에서 연결해 
   assert.deepEqual(folderOptions({ folders: ['/a/b'] })[0].level, 'ok', '옛 Mac 은 위험 수준이 없음(그래도 roomFolder 가 없어 시트를 열지 않음)');
   const sheet = src('ui/FolderSheet.jsx');
   assert.match(sheet, /const first = opts\.find\(\(o\) => o\.level === 'ok'\);\s*if \(!first\) return \{ none: 'empty' \};/, '고를 수 있는 폴더가 없으면 기존 안내');
-  assert.match(sheet, /<option key=\{o\.value\} value=\{o\.value\} disabled=\{o\.level !== 'ok'\}>\{o\.level === 'ok' \? o\.label : `\$\{o\.label\} · \$\{WS_TEXT\.pickMacOnly\}`\}<\/option>/);
-  assert.match(sheet, /state\.opts\.some\(\(o\) => o\.level !== 'ok'\) \? <p className="sheet-note">\{WS_TEXT\.pickMacOnlyWhy\}<\/p>/);
+  assert.match(sheet, /<option key=\{o\.value\} value=\{o\.value\} disabled=\{o\.level !== 'ok'\}>\{o\.level === 'ok' \? o\.label : `\$\{o\.label\} · \$\{wsText\(t\)\.pickMacOnly\}`\}<\/option>/);
+  assert.match(sheet, /state\.opts\.some\(\(o\) => o\.level !== 'ok'\) \? <p className="sheet-note">\{wsText\(t\)\.pickMacOnlyWhy\}<\/p>/);
   assert.match(sheet, /disabled=\{state\.opts\.find\(\(o\) => o\.value === state\.value\)\?\.level !== 'ok'\}/, '고를 수 없는 폴더로는 [연결하고 계속]이 눌리지 않음');
   assert.match(WS_TEXT.pickMacOnly, /Mac에서 연결해 주세요/);
 });
