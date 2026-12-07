@@ -8,13 +8,14 @@ import { aiLabelOf, clock, dayLabel, sameDay } from '../lib/format.js';
 import { copyText } from '../lib/copy.js';
 import { permissionLabel, setupCard, setupCardsOf } from '../lib/serviceBots.js';
 import { ruleEvents, setupDone } from '../../core/serviceBotSetup.mjs';
-import { failText } from '../../core/serviceBotText.mjs';
+import { failText } from '../lib/svcText.js';
 import { GithubConnect, useGithubBot } from './ServiceBotGithub.jsx';
 import { GitlabConnect, ManualHook, useGitlab } from './ServiceBotGitlab.jsx';
 import { JiraConnect, useJira } from './ServiceBotJira.jsx';
 import { SlackConnect, useSlack } from './ServiceBotSlack.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { GoogleSteps, useGoogle } from './ServiceBotGoogle.jsx';
+import { useT } from '../lib/i18n.jsx';
 
 // 봇 자세히의 대화 탭(서비스 봇 설계안 7.3, 7.3.5): 주인이 봇에게 직접 일을 시키고, 설정은 봇이 답 끝에 낸 제안을 카드로 보여 주인이 눌러야 바뀌어요.
 // 대화 한 번 = 서버 대기열의 실행 하나(kind 'chat'). 내 글은 메인 프로세스가 내 공개 열쇠로 봉해 보내고(서버는 못 읽음),
@@ -41,6 +42,7 @@ function usePlacedPeople(bot, need) {
 
 /** 대화 안 설정 카드 하나 */
 function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, placed, gh, gl, jr, sl, gg, onConnectors }) {
+  const { t } = useT();
   const key = DONE_KEY(bot.id, run.id, index);
   const [done, setDone] = useState(() => readDone(key));
   const [hook, setHook] = useState(null); // 막 만든 웹훅의 주소·비밀값(한 번만 보임)
@@ -67,8 +69,8 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
         if (r.hook) setHook(r.hook);
         mark({ trigger: r.trigger.id });
       } else if (s.type === 'mention') {
-        const t = (state.triggers || []).find((x) => x.kind === 'mention');
-        if (t) await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${t.id}`, { state: 'on' });
+        const mention = (state.triggers || []).find((x) => x.kind === 'mention');
+        if (mention) await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${mention.id}`, { state: 'on' });
         else await window.room.api('POST', `/api/svc-bots/${bot.id}/triggers`, { kind: 'mention' });
         mark({});
       } else if (s.type === 'place') {
@@ -110,7 +112,7 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
           mark({});
         } else { setFlow(true); return; }
       } else if (s.type === 'rule') {
-        if (!(state.connectors || []).some((c) => c.provider === s.provider && c.state === 'on')) { setError(`${LABEL[s.provider]} 연결을 먼저 켜 주세요. 위의 [연결] 카드나 연결 탭에서 켤 수 있어요.`); return; }
+        if (!(state.connectors || []).some((c) => c.provider === s.provider && c.state === 'on')) { setError(t('bots.svcChat.connectFirst', { label: LABEL[s.provider] })); return; }
         const r = await window.room.api('POST', `/api/svc-bots/${bot.id}/triggers`, {
           kind: s.provider, action: s.action, targetRoom: s.room ?? null, replySource: s.replySource, events: ruleEvents(s),
         });
@@ -119,14 +121,14 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
       }
       await svc.reloadBot(bot.id);
     } catch (e) {
-      setError(e?.code === 'svc_bot_not_placed' ? '결과를 올릴 곳에 봇을 먼저 두어야 해요. 위의 [채널에 두기] 카드를 먼저 눌러 주세요.' : e.message);
+      setError(e?.code === 'svc_bot_not_placed' ? t('bots.svcChat.notPlaced') : e.message);
     }
   });
   const later = () => mark({ later: true });
   const ended = done || same;
   const names = (ids) => {
     const all = new Map((placed || []).flatMap((p) => p.members.map((m) => [m.userId, m.name])));
-    return ids.map((id) => all.get(id) || `사용자 ${id}`);
+    return ids.map((id) => all.get(id) || t('bots.svcChat.userN', { id }));
   };
   return (
     <div className={`svc-setup${ended ? ' ended' : ''}`}>
@@ -136,24 +138,24 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
       </div>
       {card.rows.length > 0 && (
         <dl className="svc-setup-rows">
-          {card.rows.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{k === '결과' || k === '채널' ? (v ? <SvcRoomChip id={v.id} title={v.title} /> : '봇 화면에만 남아요') : v}</dd></React.Fragment>)}
+          {card.rows.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v == null || typeof v === 'object' ? (v ? <SvcRoomChip id={v.id} title={v.title} /> : t('bots.svcChat.screenOnly')) : v}</dd></React.Fragment>)}
         </dl>
       )}
-      {s.instructions && <details className="svc-setup-text"><summary>지시문</summary><p>{s.instructions}</p></details>}
+      {s.instructions && <details className="svc-setup-text"><summary>{t('bots.svcChat.instructions')}</summary><p>{s.instructions}</p></details>}
       {s.type === 'who' && s.whoCanAsk !== 'me' && (
         <div className="svc-reach">
-          <b><Icon.Info size={13} />{s.whoCanAsk === 'room' ? '봇을 둔 곳의 구성원이 부를 수 있게 돼요' : `늘어나는 사람 ${s.people.length}명`}</b>
-          <p>이 사람들이 내 Mac에서 내 권한으로 일을 시킬 수 있어요. 내 PC를 쓰는 일은 내가 승인해요.</p>
+          <b><Icon.Info size={13} />{s.whoCanAsk === 'room' ? t('bots.svcChat.reachRoom') : t('bots.svcChat.reachPeople', { n: s.people.length })}</b>
+          <p>{t('bots.svcChat.reachBody')}</p>
           {s.whoCanAsk === 'list' && placed && <p className="svc-reach-names">{names(s.people).join(', ')}</p>}
-          {s.whoCanAsk === 'room' && placed && placed.map((p) => <p key={p.roomId} className="svc-reach-names"><SvcRoomChip id={p.roomId} title={roomTitle(p.roomId)} /> {p.members.length}명</p>)}
-          <small>예약·웹훅은 이 목록과 상관없이 내 권한으로 돌아요. 언제든 설정 탭에서 [나만]으로 되돌려요.</small>
+          {s.whoCanAsk === 'room' && placed && placed.map((p) => <p key={p.roomId} className="svc-reach-names"><SvcRoomChip id={p.roomId} title={roomTitle(p.roomId)} /> {t('bots.svcChat.members', { n: p.members.length })}</p>)}
+          <small>{t('bots.svcChat.reachNote')}</small>
         </div>
       )}
       {hook && (
         <div className="svc-hook-once">
-          <div><span>받기 주소</span><code>{hook.url}</code><button type="button" className="btn sm" onClick={() => copyText(hook.url).then(() => onToast('주소를 복사했어요.'))}><Icon.Copy size={12} />복사</button></div>
-          {hook.secret && <div><span>서명 비밀값</span><code>{hook.secret}</code><button type="button" className="btn sm" onClick={() => copyText(hook.secret).then(() => onToast('비밀값을 복사했어요.'))}><Icon.Copy size={12} />복사</button></div>}
-          <small><Icon.Lock size={11} />비밀값은 지금 한 번만 보여요. 보내는 쪽에 시각(X-Ohabout-Timestamp: 유닉스 초)과 서명(X-Ohabout-Signature: sha256=…, "시각.본문"의 HMAC-SHA256)을 넣어 주세요.</small>
+          <div><span>{t('bots.svcChat.hookUrl')}</span><code>{hook.url}</code><button type="button" className="btn sm" onClick={() => copyText(hook.url).then(() => onToast(t('bots.svcChat.urlCopied')))}><Icon.Copy size={12} />{t('bots.svcChat.copy')}</button></div>
+          {hook.secret && <div><span>{t('bots.svcChat.hookSecret')}</span><code>{hook.secret}</code><button type="button" className="btn sm" onClick={() => copyText(hook.secret).then(() => onToast(t('bots.svcChat.secretCopied')))}><Icon.Copy size={12} />{t('bots.svcChat.copy')}</button></div>}
+          <small><Icon.Lock size={11} />{t('bots.svcChat.secretNote')}</small>
         </div>
       )}
       {flow && !ended && s.provider === 'github' && <GithubConnect bot={bot} gh={gh} preset={s.repos} compact onToast={onToast} onDone={async () => { await onConnectors(); setFlow(false); mark({}); }} />}
@@ -169,14 +171,14 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
       {error && <p className="svc-setup-error" role="alert">{error}</p>}
       <div className="svc-setup-f">
         {done && !done.later && <span className="svc-setup-done"><Icon.Check size={13} />{card.doneText}</span>}
-        {done?.later && <span className="svc-mut">나중에 하기로 했어요</span>}
-        {same && <span className="svc-mut"><Icon.Check size={13} />이미 바뀌었어요</span>}
-        {!ended && <span className="svc-mut"><Icon.Lock size={11} />누르기 전에는 아무것도 바뀌지 않아요</span>}
+        {done?.later && <span className="svc-mut">{t('bots.svcChat.later')}</span>}
+        {same && <span className="svc-mut"><Icon.Check size={13} />{t('bots.svcChat.already')}</span>}
+        {!ended && <span className="svc-mut"><Icon.Lock size={11} />{t('bots.svcChat.noChange')}</span>}
         <span className="grow" />
         {done && !done.later && card.tab && <button type="button" className="link-btn" onClick={() => onTab(card.tab, done.trigger ? { trigger: done.trigger } : {})}>{card.tabLabel} <Icon.Right size={11} /></button>}
-        {!ended && ['schedule', 'webhook', 'rule'].includes(s.type) && <button type="button" className="btn sm" disabled={!!busy} onClick={() => onTab('triggers', { draft: s })}>수정</button>}
-        {!ended && !['schedule', 'webhook', 'rule'].includes(s.type) && <button type="button" className="btn sm text" disabled={!!busy} onClick={later}>{s.type === 'who' ? '그대로 두기' : '나중에'}</button>}
-        {!ended && !(google && !googleReady) && <BusyButton className="btn sm primary" busy={busy === 'apply'} busyText="바꾸는 중" disabled={!!busy} onClick={apply}>{card.action}</BusyButton>}
+        {!ended && ['schedule', 'webhook', 'rule'].includes(s.type) && <button type="button" className="btn sm" disabled={!!busy} onClick={() => onTab('triggers', { draft: s })}>{t('common.edit')}</button>}
+        {!ended && !['schedule', 'webhook', 'rule'].includes(s.type) && <button type="button" className="btn sm text" disabled={!!busy} onClick={later}>{s.type === 'who' ? t('bots.svcChat.keep') : t('bots.svcChat.laterBtn')}</button>}
+        {!ended && !(google && !googleReady) && <BusyButton className="btn sm primary" busy={busy === 'apply'} busyText={t('bots.svcChat.applying')} disabled={!!busy} onClick={apply}>{card.action}</BusyButton>}
       </div>
     </div>
   );
@@ -194,7 +196,7 @@ function BotSays({ bot, at, children }) {
   );
 }
 
-/** 이 봇의 외부 연결(설정 카드의 "이미 바뀌었어요"·[규칙 켜기] 확인) */
+/** 이 봇의 외부 연결(설정 카드의 t('bots.svcChat.already')·[규칙 켜기] 확인) */
 function useConnectors(bot, on) {
   const [list, setList] = useState([]);
   const load = async () => { if (!on) return; try { setList((await window.room.api('GET', `/api/svc-bots/${bot.id}/connectors`)).connectors || []); } catch { setList([]); } };
@@ -203,6 +205,7 @@ function useConnectors(bot, on) {
 }
 
 export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onToast, view, user }) {
+  const { t } = useT();
   const extOn = user?.features?.svcBotConnectors === true;
   const conns = useConnectors(bot, extOn);
   const gh = useGithubBot(bot, extOn);
@@ -228,11 +231,11 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   const places = (bot.places || []).map((p) => ({ value: p.roomId, label: roomTitle(p.roomId) }));
   const plat = bot.settings?.platform || '';
   const send = () => run('send', async () => {
-    const t = text.trim();
-    if (!t) return;
+    const body = text.trim();
+    if (!body) return;
     try {
-      const r = await window.room.svcBotAsk(bot.id, { text: t, roomId: target });
-      setSent((m) => ({ ...m, [r.run.id]: t }));
+      const r = await window.room.svcBotAsk(bot.id, { text: body, roomId: target });
+      setSent((m) => ({ ...m, [r.run.id]: body }));
       setText('');
       await svc.loadBot(bot.id);
     } catch (e) { onToast(e.message, null, 'error'); }
@@ -244,16 +247,16 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   return (
     <div className="svc-chat">
       <div className="svc-chat-strip">
-        <Icon.Gear size={13} /><span>대화 대신 직접 정하기</span>
-        <button type="button" className="btn sm" onClick={() => onTab('connections')}>연결</button>
-        <button type="button" className="btn sm" onClick={() => onTab('triggers')}>트리거</button>
-        <button type="button" className="btn sm" onClick={() => onTab('settings')}>설정</button>
+        <Icon.Gear size={13} /><span>{t('bots.svcChat.direct')}</span>
+        <button type="button" className="btn sm" onClick={() => onTab('connections')}>{t('bots.tab.connections')}</button>
+        <button type="button" className="btn sm" onClick={() => onTab('triggers')}>{t('bots.tab.triggers')}</button>
+        <button type="button" className="btn sm" onClick={() => onTab('settings')}>{t('bots.tab.settings')}</button>
         <span className="grow" />
-        <small>설정 카드는 내가 연 대화에서만 떠요</small>
+        <small>{t('bots.svcChat.onlyMine')}</small>
       </div>
       <div className="svc-log" ref={log} aria-live="polite">
         <BotSays bot={bot}>
-          <div className="svc-txt">무슨 일을 맡길까요? 예: ‘평일 아침 9시에 어제 바뀐 것을 요약해서 배포 준비 채널에 올려 줘’, ‘이 웹훅이 오면 원인을 살펴 줘’. 말씀하시면 필요한 예약·웹훅·둘 곳을 카드로 보여 드릴게요.</div>
+          <div className="svc-txt">{t('bots.svcChat.intro')}</div>
         </BotSays>
         {chat.map((r) => {
           const s = r.summary || null;
@@ -268,20 +271,20 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
             <React.Fragment key={r.id}>
               {day && <div className="svc-day">{day}</div>}
               {r.kind === 'manual'
-                ? <div className="svc-sys"><Icon.Play size={11} />지금 실행 · {clock(at)}</div>
-                : <div className="svc-me"><div className="svc-bub">{ask || '(보낸 글은 실행 Mac에서 열어요)'}</div><time>{clock(at)}</time></div>}
-              {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? '실행 Mac이 받길 기다려요' : '곧 시작해요'}</div></BotSays>}
+                ? <div className="svc-sys"><Icon.Play size={11} />{t('bots.svcChat.runNow', { time: clock(at) })}</div>
+                : <div className="svc-me"><div className="svc-bub">{ask || t('bots.svcChat.sentElsewhere')}</div><time>{clock(at)}</time></div>}
+              {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? t('bots.svcChat.waitHost') : t('bots.svcChat.soon')}</div></BotSays>}
               {live && (
                 <BotSays bot={bot}>
-                  <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />주인의 확인을 기다려요 · 홈 탭에서 답해 주세요</> : <><i className="spin" aria-hidden="true" />{a?.step || '일하는 중'}</>}</div>
+                  <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><i className="spin" aria-hidden="true" />{a?.step || t('bots.head.working')}</>}</div>
                 </BotSays>
               )}
               {['done', 'failed', 'cancelled'].includes(r.state) && (
                 <BotSays bot={bot} at={r.endedAt}>
                   {r.state === 'failed' && <div className="svc-waitline bad"><Icon.Close size={13} />{failText(s?.error || r.error)}</div>}
-                  {r.state === 'cancelled' && <div className="svc-waitline"><Icon.Pause size={13} />실행을 멈췄어요.</div>}
+                  {r.state === 'cancelled' && <div className="svc-waitline"><Icon.Pause size={13} />{t('bots.svcChat.cancelled')}</div>}
                   {s?.text && <Markdown className="svc-txt msg-body" text={s.text} />}
-                  {r.roomId && r.state === 'done' && <div className="svc-mut"><Icon.Out size={11} />{roomTitle(r.roomId)}에도 올렸어요</div>}
+                  {r.roomId && r.state === 'done' && <div className="svc-mut"><Icon.Out size={11} />{t('bots.svcChat.alsoPosted', { room: roomTitle(r.roomId) })}</div>}
                   {setups.map(({ index, setup }) => <SetupCard key={index} s={setup} index={index} run={r} bot={bot} svc={svc} roomTitle={roomTitle} onTab={onTab} onToast={onToast} state={state} placed={placed} gh={gh} gl={gl} jr={jr} sl={sl} gg={gg} onConnectors={async () => { await conns.load(); await gh.load(); await gl.load(); await jr.load(); await sl.load(); await gg.load(); }} />)}
                 </BotSays>
               )}
@@ -291,20 +294,20 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
       </div>
       <div className="svc-comp">
         <AutoTextarea ref={input} className="svc-in" min={22} max={180} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
-          placeholder={`${bot.name}에게 시킬 일이나 바꿀 설정을 입력해 주세요`} aria-label={`${bot.name}에게 보낼 글`} />
+          placeholder={t('bots.svcChat.placeholder', { name: bot.name })} aria-label={t('bots.svcChat.aria', { name: bot.name })} />
         <div className="svc-ctools">
-          <button type="button" className="svc-cchip" onClick={() => onTab('settings')} title="플랫폼은 설정 탭에서 바꿔요">
-            {plat ? <><AgentIcon icon={agentIconOf(plat)} label={aiLabelOf(plat)} size={13} />{aiLabelOf(plat) || plat}</> : <span className="warn">플랫폼 정하기</span>}
+          <button type="button" className="svc-cchip" onClick={() => onTab('settings')} title={t('bots.svcChat.platTitle')}>
+            {plat ? <><AgentIcon icon={agentIconOf(plat)} label={aiLabelOf(plat)} size={13} />{aiLabelOf(plat) || plat}</> : <span className="warn">{t('bots.svcChat.pickPlat')}</span>}
           </button>
-          <button type="button" className="svc-cchip" onClick={() => onTab('settings')} title="권한 방식은 설정 탭에서 바꿔요"><Icon.Shield size={12} />{permissionLabel(bot.settings?.permission)}</button>
-          <Select variant="quiet" size="sm" value={target ?? ''} onChange={(v) => setTarget(v === '' ? null : Number(v))} aria-label="결과 올릴 곳" scratch
-            options={[{ value: '', label: '결과 올릴 곳: 없음' }, ...places.map((p) => ({ value: p.value, label: `결과 → ${p.label}` }))]} />
+          <button type="button" className="svc-cchip" onClick={() => onTab('settings')} title={t('bots.svcChat.permTitle')}><Icon.Shield size={12} />{permissionLabel(bot.settings?.permission)}</button>
+          <Select variant="quiet" size="sm" value={target ?? ''} onChange={(v) => setTarget(v === '' ? null : Number(v))} aria-label={t('bots.svcChat.targetLabel')} scratch
+            options={[{ value: '', label: t('bots.svcChat.targetNone') }, ...places.map((p) => ({ value: p.value, label: t('bots.homeTab.resultTo', { room: p.label }) }))]} />
           <span className="grow" />
-          <span className="svc-hint"><kbd>↵</kbd> 보내기</span>
-          <button type="button" className="svc-send" aria-label="보내기" disabled={!text.trim() || !!busy} onClick={send}><Icon.Up size={14} /></button>
+          <span className="svc-hint"><kbd>↵</kbd> {t('bots.svcChat.send')}</span>
+          <button type="button" className="svc-send" aria-label={t('bots.svcChat.send')} disabled={!text.trim() || !!busy} onClick={send}><Icon.Up size={14} /></button>
         </div>
       </div>
-      {!plat && <p className="svc-chat-warn" role="note"><Icon.Info size={12} />이 봇에 메시지를 보내려면 설정 탭에서 에이전트 플랫폼을 선택해 주세요. 웹훅의 ‘그대로 올리기’는 에이전트 없이 동작해요.</p>}
+      {!plat && <p className="svc-chat-warn" role="note"><Icon.Info size={12} />{t('bots.svcChat.noPlat')}</p>}
     </div>
   );
 }

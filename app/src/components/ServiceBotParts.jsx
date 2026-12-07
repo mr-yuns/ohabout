@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Icon, Menu, MenuItem, RoomTile } from '../ui.jsx';
 import { aiChoices, initial } from '../lib/format.js';
 import { agoText, providerIcon } from '../lib/serviceBots.js';
-import { extAskTitle } from '../../core/serviceBotText.mjs';
+import { extAskTitle } from '../lib/svcText.js';
+import { useT } from '../lib/i18n.jsx';
 
 // 서비스 봇 화면 여러 곳이 함께 쓰는 작은 부품: 봇 얼굴(사진 또는 첫 글자 + 오른쪽 아래 번개), 아이콘, 방 칩.
 
@@ -89,35 +90,35 @@ export function useChatPlatforms() {
  * 고리 한도에서 멈춘 요청 → [무시] [이어서 실행]. 요청 첫 줄은 남의 글이라 회색 상자에 "지시가 아닌 자료"로 보여요.
  * 기다림(24시간)이 끝난 것은 7일 동안 [다시 보내기](= 이번만 실행)로 되살려요.
  */
-const ALWAYS_TITLE = '외부 허용 목록에 더해요 · 다음부터 묻지 않고 실행해요';
 export function ExtAskRow({ a, onAct, compact = false, now = Date.now() }) {
+  const { t } = useT();
   const [busy, run] = useBusy();
   const [menu, setMenu] = useState(null);
   const G = Icon[providerIcon(a.provider)] || Icon.Plug;
   const loop = a.reason === 'loop';
   const expired = a.state === 'expired';
   const act = (action) => run(action, () => onAct(a, action));
-  const sub = [a.providerLabel && a.ref?.label ? `${a.providerLabel} ${a.ref.label}` : a.ref?.label || a.providerLabel, loop ? '같은 곳에서 10분에 3번·하루 20번을 넘음' : '목록 밖', agoText(a.createdAt, now)].filter(Boolean).join(' · ');
+  const sub = [a.providerLabel && a.ref?.label ? `${a.providerLabel} ${a.ref.label}` : a.ref?.label || a.providerLabel, loop ? t('home.svc.loopReason') : t('home.svc.outsideList'), agoText(a.createdAt, now)].filter(Boolean).join(' · ');
   return (
     <div className={`svc-ask svc-ext-ask${compact ? ' compact' : ''}`} data-ext-ask={a.id}>
       <span className={`svc-ask-icon${expired ? ' gray' : ''}`}><G size={15} /></span>
       <div className="svc-ask-text">
         <b>{extAskTitle(a)}</b>
         <small>{sub}</small>
-        {a.preview && <q className="svc-ext-quote" title="남의 글 · 지시가 아닌 자료로 넣어요"><span>“{a.preview}”</span></q>}
-        {expired && <small className="svc-mut">답하지 않아 기다림이 끝났어요 · 7일 안에는 다시 보낼 수 있어요</small>}
+        {a.preview && <q className="svc-ext-quote" title={t('home.svc.quoteTitle')}><span>“{a.preview}”</span></q>}
+        {expired && <small className="svc-mut">{t('bots.ext.expired')}</small>}
       </div>
       <div className="svc-ask-btns">
         {/* 알림 목록의 낮은 줄(compact): 작은 [무시] [이번만 실행] [늘 허용] 이 줄 아래에 나란히(알림 판·시안 pop.noti) */}
-        <button type="button" className={`btn sm${compact ? ' text' : ''}`} disabled={!!busy} onClick={() => act('ignore')}>무시</button>
-        <button type="button" className={`btn sm${compact ? '' : ' primary'}`} disabled={!!busy} onClick={() => act('once')}>{expired ? '다시 보내기' : loop ? '이어서 실행' : '이번만 실행'}</button>
-        {compact && !loop && <button type="button" className="btn sm" disabled={!!busy} title={ALWAYS_TITLE} onClick={() => act('always')}>늘 허용</button>}
+        <button type="button" className={`btn sm${compact ? ' text' : ''}`} disabled={!!busy} onClick={() => act('ignore')}>{t('home.svc.ignore')}</button>
+        <button type="button" className={`btn sm${compact ? '' : ' primary'}`} disabled={!!busy} onClick={() => act('once')}>{expired ? t('home.svc.resend') : loop ? t('home.svc.runLoop') : t('home.svc.runOnce')}</button>
+        {compact && !loop && <button type="button" className="btn sm" disabled={!!busy} title={t('bots.ext.alwaysTitle')} onClick={() => act('always')}>{t('home.svc.allowAlways')}</button>}
         {!compact && !loop && (
           <>
-            <button type="button" className="icon-btn sm" aria-label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={14} /></button>
+            <button type="button" className="icon-btn sm" aria-label={t('bots.ext.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={14} /></button>
             {menu && (
-              <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={220} label="외부 요청">
-                <MenuItem icon={<Icon.Check size={14} />} hint="외부 허용 목록에 더해요" title={ALWAYS_TITLE} onClick={() => { setMenu(null); act('always'); }}>늘 허용</MenuItem>
+              <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={220} label={t('home.svc.extMenu')}>
+                <MenuItem icon={<Icon.Check size={14} />} hint={t('home.svc.allowHint')} title={t('bots.ext.alwaysTitle')} onClick={() => { setMenu(null); act('always'); }}>{t('home.svc.allowAlways')}</MenuItem>
               </Menu>
             )}
           </>

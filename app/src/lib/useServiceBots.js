@@ -3,6 +3,7 @@
 // 이 Mac 에서 도는 실행(active)·확인 필요(asks)·실행기 안내(notice)는 실행기 이벤트로 받아요.
 // 실시간: svc.changed(봇이 바뀜) → 그 봇 다시 읽기, svc.run(실행 상태) → 그 봇의 실행 줄 고치기, 방 이벤트 svc.placed → 그 방에 둔 내 봇 다시 읽기.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../../core/i18n/index.mjs';
 
 const RUNS_LIMIT = 50;
 const room = () => window.room;
@@ -79,7 +80,7 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
       await Promise.all(list.map((b) => loadBot(b.id)));
     } catch (e) {
       if (!isCurrent() || read !== session.listRead) return;
-      setError(e?.message || '서비스 봇을 불러오지 못했어요.');
+      setError(e?.message || t('bots.loadFailed'));
       setBots((b) => b || []);
     }
   }, [enabled, isCurrent, session, loadBot]);
