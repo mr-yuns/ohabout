@@ -187,11 +187,12 @@ test('알림 줄·오류(화면 notify·onToast, 메인 friendly·throw new Erro
   }
   const electron = walk('electron').filter((f) => !/prompts\.mjs$/.test(f));
   for (const f of electron) {
-    for (const { text, line } of literalsAfter(read(f), /\b(?:friendly|refuse\([^,]*,|new Error|new (?:[a-z0-9]+\.)?[A-Z][A-Za-z0-9]*Error|bad)\(|\bemit\('notice', [^,]+,\s*|'ai:notice', \{[^}]*?\btext:\s*/g)) { count++; problems.push(...noticeProblems(text, `${f}:${line}`)); }
+    for (const { text, line } of literalsAfter(read(f), /\b(?:friendly|refuse\([^,]*,|new Error|localError|new (?:[a-z0-9]+\.)?[A-Z][A-Za-z0-9]*Error|bad)\(|\bemit\('notice', [^,]+,\s*|'ai:notice', \{[^}]*?\btext:\s*/g)) { count++; problems.push(...noticeProblems(text, `${f}:${line}`)); }
   }
   // 서버: 사람에게 보이는 HttpError 의 글(셋째 인자). 서버 설정 오류(운영자용 콘솔)는 HttpError 가 아니라 빠집니다.
   for (const { text, line } of literalsAfter(read('../server/src/server.js'), /new HttpError\(\d+, '[a-z_]+',\s*/g)) { count++; problems.push(...noticeProblems(text, `server.js:${line}`)); }
-  assert.ok(count >= 150, `알림·오류 글을 ${count}개만 찾았어요.`);
+  // 메인의 안내 글이 사전 열쇠(t)로 옮겨 가 소스에 글이 남은 곳이 줄었어요. 사전 글 길이는 사전 시험이 봐요.
+  assert.ok(count >= 20, `알림·오류 글을 ${count}개만 찾았어요.`);
   assert.deepEqual(problems, []);
 });
 

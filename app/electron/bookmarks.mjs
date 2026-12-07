@@ -4,7 +4,6 @@ import { goneRoom, unnamed } from '../core/roomTerms.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { svcNameField } from '../core/botName.mjs';
 import { previewFields } from '../core/l10n.mjs';
-import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
 
 export class Bookmarks {
