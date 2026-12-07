@@ -150,7 +150,7 @@ export function hiddenHistory(snap, roomRow = null) {
 /** 보이는 글이 하나도 없는 방의 안내 문구(제목 한 줄): 들어가지 않은 방은 "들어가면 보인다", 그 밖에는 빈 대화. */
 export function emptyRoomText({ me }) {
   if (!me) return { title: t('room.empty.join') };
-  return { title: t('room.noMessages') };
+  return { title: t('room.empty.none') };
 }
 
 // 새 글이 왔을 때 그 방을 목록 위로 올릴지: 서버가 남기는 안내 줄(system: 들어옴·나감, AI 지침 바뀜)로는 올리지 않습니다.

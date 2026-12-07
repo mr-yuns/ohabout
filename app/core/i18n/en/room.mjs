@@ -6,6 +6,7 @@ export default {
   noMessages: 'No messages yet.',
   empty: {
     join: 'Join the channel to see its messages',
+    none: 'No messages yet',
   },
   profile: {
     title: 'Job title',

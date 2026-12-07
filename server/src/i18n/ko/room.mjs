@@ -6,6 +6,7 @@ export default {
   noMessages: '아직 메시지가 없어요.',
   empty: {
     join: '채널에 들어가면 메시지를 볼 수 있어요',
+    none: '아직 메시지가 없어요',
   },
   profile: {
     title: '직함',
