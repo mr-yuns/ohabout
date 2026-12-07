@@ -7,14 +7,14 @@ import PullRefresh from '@app/components/PullRefresh.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { usePullRefresh } from '@app/lib/usePullRefresh.js';
 import { REPORT_REASONS, REPORT_STATES } from '@app/lib/reports.js';
-import { shortWhen, clock, dateText } from '@app/lib/format.js';
+import { shortWhen, clock } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import './reportsBlocks.css';
 
 const noop = () => {};
-// "오늘 오후 4:20" · "어제" · "11월 21일" (오늘이면 시각만 오므로 '오늘'을 앞에 붙임)
-const reportWhen = (iso, today) => { const w = shortWhen(iso); return w === clock(iso) ? `${today} ${w}` : w; };
-const dayText = (iso) => dateText(iso);
+// "오늘 오후 4:20" · "어제" · "11월 21일" (오늘이면 시각만 오므로 '오늘 {time}' 으로 풀고, 날짜는 해마다 같은 월·일만)
+const reportWhen = (iso, t) => { const w = shortWhen(iso); return w === clock(iso) ? t('mobile.reports.todayAt', { time: w }) : w; };
+const dayText = (iso, t) => t('mobile.reports.day', { at: new Date(iso) });
 const TRACK = ['new', 'reviewing', 'resolved'];
 
 export function ReportDetail({ item, onClose }) {
@@ -29,19 +29,19 @@ export function ReportDetail({ item, onClose }) {
       <dl className="rep-facts">
         <div><dt>{t('room.dlg.type')}</dt><dd>{t(item.kind === 'message' ? 'report.history.messageReport' : 'report.history.userReport')}</dd></div>
         <div><dt>{t('mobile.reports.reason')}</dt><dd>{REPORT_REASONS[item.reason] || item.reason}</dd></div>
-        <div><dt>{REPORT_STATES.new}</dt><dd>{reportWhen(item.createdAt, t('common.today'))}</dd></div>
-        {item.expiresAt ? <div><dt>{t('mobile.reports.cleanup')}</dt><dd>{t('mobile.reports.after', { date: dayText(item.expiresAt) })}</dd></div> : null}
+        <div><dt>{REPORT_STATES.new}</dt><dd>{reportWhen(item.createdAt, t)}</dd></div>
+        {item.expiresAt ? <div><dt>{t('mobile.reports.cleanup')}</dt><dd>{t('mobile.reports.after', { date: dayText(item.expiresAt, t) })}</dd></div> : null}
       </dl>
       <div className="sheet-actions one"><button type="button" className="btn big gray" onClick={onClose}>{t('report.history.closeDetail')}</button></div>
     </>
   );
 }
 
-export function ReportsList({ api }) {
+export function ReportsList({ api, initial = null }) {
   const { t } = useT();
   const [status, setStatus] = useState('');
-  const [result, setResult] = useState({ items: [], next: null });
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState(initial || { items: [], next: null });
+  const [loading, setLoading] = useState(!initial);
   const [more, setMore] = useState('');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -99,8 +99,8 @@ export function ReportsList({ api }) {
           {shown.map((item) => (
             <article className="rep-card" key={item.id}>
               <div className="h"><b>{t(item.kind === 'message' ? 'report.history.messageReport' : 'report.history.userReport')} #{item.id}</b><span className={`rep-pill ${item.status}`}>{REPORT_STATES[item.status]}</span></div>
-              <p>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{reportWhen(item.createdAt, t('common.today'))}</time></p>
-              {item.expiresAt ? <p className="s">{(() => { const [a, b] = t('mobile.reports.expiresLine', { date: '\u0001' }).split('\u0001'); return <>{a}<time dateTime={item.expiresAt}>{dayText(item.expiresAt)}</time>{b}</>; })()}</p> : null}
+              <p>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{reportWhen(item.createdAt, t)}</time></p>
+              {item.expiresAt ? <p className="s">{(() => { const [a, b] = t('mobile.reports.expiresLine', { date: '\u0001' }).split('\u0001'); return <>{a}<time dateTime={item.expiresAt}>{dayText(item.expiresAt, t)}</time>{b}</>; })()}</p> : null}
               <button type="button" className="rep-open" onClick={() => { haptic('tap'); setDetail(item); }}>{t('report.history.check', { id: item.id })}</button>
             </article>
           ))}
@@ -117,9 +117,9 @@ export function ReportsList({ api }) {
   );
 }
 
-export function BlockedList({ api, toast = noop }) {
+export function BlockedList({ api, toast = noop, initial = null }) {
   const { t } = useT();
-  const [items, setItems] = useState(null);
+  const [items, setItems] = useState(initial);
   const [error, setError] = useState('');
   const [load, setLoad] = useState(0);
   const seq = useRef(0);
@@ -160,7 +160,7 @@ export function BlockedList({ api, toast = noop }) {
             {items.map((person) => (
               <div className="block-row" key={person.userId}>
                 <Avatar id={person.userId} name={person.name} size="sm" />
-                <span className="tx"><b>{person.name}</b><small>{t('mobile.reports.blockedOn', { date: dayText(person.createdAt) })}</small></span>
+                <span className="tx"><b>{person.name}</b><small>{t('mobile.reports.blockedOn', { date: dayText(person.createdAt, t) })}</small></span>
                 <button type="button" className="btn small gray" disabled={busyId === person.userId} onClick={() => unblock(person)}>{t('misc.block.unblock')}</button>
               </div>
             ))}

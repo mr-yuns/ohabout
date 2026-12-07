@@ -124,6 +124,12 @@ export function toolNote(parts) {
   return [s.label, ...s.tail.map((t) => t.text)].filter(Boolean).join(' · ');
 }
 
+/** toolNote 가 실패·거절·멈춤 꼬리를 달았는지(아이콘을 글자로 짐작하지 않게 구조로 알려 줌) */
+export function toolNoteBad(parts) {
+  const tools = (parts || []).filter((p) => p.kind === 'tool' || p.kind === 'diff').map((p) => (p.status === 'running' ? { ...p, status: 'done' } : p));
+  return tools.length > 0 && runSummary(nestParts(tools).top).tail.length > 0;
+}
+
 /**
  * Mac 이 알려 준 고를 수 있는 작업 폴더(remote.info 의 defaultFolder·folders, Mac 에서 이미 확인한 것만) → [{ value, label }].
  * 기본 작업 폴더는 ''(Mac 이 그때의 기본 폴더로 풀어요). 새 대화 시트와 작업 공간의 폴더 고르기가 같이 써요.

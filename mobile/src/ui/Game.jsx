@@ -371,14 +371,14 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
       if (submit) await submit(body);
       else await room.api('POST', `/api/rooms/${roomId}/messages`, body);
       onPosted?.();
-      toast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: mod.name, wheel }) : t('games.gameUi.setup.toastRecruit', { name: mod.name }), 'ok');
+      toast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: gameName(type), wheel }) : t('games.gameUi.setup.toastRecruit', { name: mod.name }), 'ok');
       onClose();
     } catch (e) {
       setError(gamePostError(e));
     }
   }
   return (
-    <Sheet open={open && !!mod} onClose={onClose} title={mod?.name || t('games.gameUi.pickTitle')}>
+    <Sheet open={open && !!mod} onClose={onClose} title={mod ? gameName(type) : t('games.gameUi.pickTitle')}>
       {mod ? (
         <div className="game-setup">
           <p className="sheet-note">{setupDesc(type)}</p>

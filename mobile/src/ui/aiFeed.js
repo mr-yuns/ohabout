@@ -5,7 +5,7 @@
 //   ApprovalQueue Mac AI의 승인 대기 목록. approval 이벤트로 더하고 approval_closed 로 빼고, Mac이 다시 켜지거나 앱이 앞에 오면 목록을 다시 받음.
 import { StreamView } from '../bridge/remote.js';
 import { t as tNow } from '@core/i18n/index.mjs';
-import { REWATCH_MS, mergeEntries, sameScope, scopeApi, settleMine, toolNote } from './aiState.js';
+import { REWATCH_MS, mergeEntries, sameScope, scopeApi, settleMine, toolNote, toolNoteBad } from './aiState.js';
 
 const message = (e) => (e && typeof e.message === 'string' && e.message) || tNow('mobile.message.tryLater');
 const rid = () => Math.random().toString(36).slice(2, 10);
@@ -76,7 +76,7 @@ export class ScopeFeed extends Store {
     this.view.parts = [];
     this.answered = null;
     // Mac 이 다 끝난 조각으로 만들어 보낸 요약(entry.note)이 있으면 그것을 씁니다(받은 진행 조각은 마지막 묶음이 빠질 수 있음).
-    const entries = this.state.entries.map((x) => (x.id === id ? { ...x, ...(note && !x.note ? { note } : {}), ...(notices.length ? { notices } : {}), ...(questions.length && !x.questions ? { questions } : {}) } : x));
+    const entries = this.state.entries.map((x) => (x.id === id ? { ...x, ...(note && !x.note ? { note, ...(toolNoteBad(parts) ? { noteBad: true } : {}) } : {}), ...(notices.length ? { notices } : {}), ...(questions.length && !x.questions ? { questions } : {}) } : x));
     this.set({ entries, live: { on: this.view.live, parts: [] } });
   }
   #sync() { this.set({ live: { on: this.view.live, parts: this.view.parts.slice() } }); }

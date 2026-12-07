@@ -18,9 +18,9 @@ function Page({ title, onBack, children }) {
   );
 }
 
-export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack }) {
+export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack, initial = null }) {
   const { t } = useT();
-  const [list, setList] = useState(null); // null 불러오는 중 · { error } · [{ roomId, rev, updatedAt }]
+  const [list, setList] = useState(initial); // null 불러오는 중 · { error } · [{ roomId, rev, updatedAt }]
   const load = () => room.botMemoryRooms().then(setList).catch((e) => setList({ error: errorText(e) }));
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const titleOf = (id) => rooms.find((r) => r.id === id)?.title || t('mobile.botMemory.left'); // 목록에 없는 방(나갔거나 보관함)
@@ -37,9 +37,9 @@ export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack }) {
 }
 
 // place: 그 방(방 목록 줄, kind·dm 으로 종류를 앎). 목록에 없으면(나갔거나 보관) 종류 없는 이름 "봇 기억".
-export function BotMemoryPage({ room, roomId, title = '', place = null, toast, onBack }) {
+export function BotMemoryPage({ room, roomId, title = '', place = null, toast, onBack, initial = null }) {
   const { t } = useT();
-  const [state, setState] = useState(null); // null 불러오는 중 · { error } · { lines, offline, pending }
+  const [state, setState] = useState(initial); // null 불러오는 중 · { error } · { lines, offline, pending }
   const [editing, setEditing] = useState(''); // 고치는 줄 번호('new' = 새 줄)
   const [text, setText] = useState('');
   useEffect(() => {

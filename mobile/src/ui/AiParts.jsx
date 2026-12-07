@@ -16,7 +16,7 @@ import { Choice, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Secti
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { t as tNow } from '@core/i18n/index.mjs';
+import { createI18n, t as tNow } from '@core/i18n/index.mjs';
 import { aiName, approvalSubject, imageProblem, liveText } from './aiState.js';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
@@ -24,8 +24,11 @@ import { LimitNote, useLimits } from './AiLimits.jsx';
 import { platformOf, summaryLine } from './aiLimits.js';
 
 const TEXT_MAX = 20000;
-// 끝난 진행 요약(note)에서 실패·거절·멈춤 꼬리를 알아보는 말(ai.tail 사전의 낱말, 숫자는 뺌)
-const NOTE_BAD = () => ['error', 'denied', 'stopped'].map((k) => tNow(`ai.tail.${k}`, { n: '\u0001' }).replace('\u0001', '').trim());
+// 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
+let badWords = null; // 모듈이 뜰 때가 아니라 처음 쓸 때 한 번 만들어요(언어와 상관없이 ko·en 둘)
+const NOTE_BAD_WORDS = () => (badWords ||= ['ko', 'en'].flatMap((l) => ['error', 'denied', 'stopped'].map((k) => createI18n(l).t(`ai.tail.${k}`, { n: '\u0001' }).replace('\u0001', '').trim())));
+const NOTE_BAD_OLD = /실패|거절|멈춤/; // hangul-ok: Mac 이 보낸 한국어 요약의 꼬리를 알아보는 옛 패턴
+const noteBad = (e) => e.noteBad === true || NOTE_BAD_WORDS().some((w) => e.note.includes(w)) || NOTE_BAD_OLD.test(e.note);
 
 // ---------- 내 Mac
 
@@ -258,7 +261,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       <div className="ai-row ai">
         <div className="ai-card">
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
-          {e.note ? <p className="ai-note">{NOTE_BAD().some((w) => e.note.includes(w)) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p> : null}
+          {e.note ? <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p> : null}
           <Markdown html text={e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
@@ -511,9 +514,9 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
         <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
         <div className="composer-field">
           <textarea
-            ref={setInput} rows={1} value={text} disabled={disabled} placeholder={disabled ? '내 Mac이 켜져 있어야 보낼 수 있어요' : placeholder}
+            ref={setInput} rows={1} value={text} disabled={disabled} placeholder={disabled ? t('mobile.aiParts.macOffPlaceholder') : placeholder}
             aria-label={placeholder} enterKeyHint="enter" maxLength={TEXT_MAX + 1} onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(`붙여 넣은 글이 길어 뒤쪽이 잘렸어요. 한 번에 ${TEXT_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요.`, 'bad'); } }}
+            onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); } }}
           />
           {/* 보내기·멈추기는 입력칸 안 오른쪽(대화방 입력창과 같은 자리) */}
           {showStop ? (
