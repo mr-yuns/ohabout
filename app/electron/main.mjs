@@ -63,7 +63,7 @@ import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, che
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
 import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
-import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
+import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
 import { markQuarantine } from './quarantine.mjs';
@@ -5266,7 +5266,7 @@ async function checkUpdate({ strict = false } = {}) {
     send('update:available', updateInfo());
   } catch (e) {
     if (conn.connected) appLog.info('update', '새 버전을 확인하지 못했어요', e);
-    if (strict) throw new Error(t('main.app.couldntReachServerCheck'));
+    if (strict) throw localError(t('main.app.couldntReachServerCheck'));
   }
 }
 // 새 버전 확인: 앱을 켤 때·다시 연결될 때 말고도 5분마다, 그리고 창을 앞으로 가져올 때(1분에 한 번까지) 확인합니다.
@@ -5332,18 +5332,18 @@ handle('app:quitWaitAct', (act) => {
 });
 handle('update:install', async (confirmFirst) => {
   const info = updateInfo();
-  if (!app.isPackaged) throw new Error(t('main.app.appIsntReplacedDevelopment', { command: info.command }));
+  if (!app.isPackaged) throw localError(t('main.app.appIsntReplacedDevelopment', { command: info.command }));
   if (updateRunning() || updateAsking) return updateState; // 받는 중에 다시 눌러도 두 번 시작하지 않습니다.
   const bundle = resolve(process.execPath, '..', '..', '..'); // …/ohabout.app
   try {
     accessSync(dirname(bundle), FS.W_OK);
   } catch {
-    throw new Error(t('main.app.noPermissionChangeApps', { command: info.command }));
+    throw localError(t('main.app.noPermissionChangeApps', { command: info.command }));
   }
   // 내 AI 가 일하는 중이면 먼저 묻습니다(끝나면 업데이트 · 멈추고 업데이트 · 취소).
   updateAsking = true;
   try {
-    if ((await askBusy('update', { plainConfirm: confirmFirst === true ? t('main.app.updateVersion', { version: info.version }) : '' })) === 'cancel') throw new Error(t('main.app.updatePostponedWhatWork'));
+    if ((await askBusy('update', { plainConfirm: confirmFirst === true ? t('main.app.updateVersion', { version: info.version }) : '' })) === 'cancel') throw localError(t('main.app.updatePostponedWhatWork'));
   } finally {
     updateAsking = false;
   }
@@ -5379,13 +5379,13 @@ function confirmUpdateStarted() {
 async function runUpdate(bundle) {
   // 1) 버전 정보와 서명을 받아, 앱에 넣어 둔 공개 키로 확인합니다. 서명이 없거나 틀리면, 버전이 지금보다 높지 않으면 여기서 멈춥니다.
   const jsonBytes = await fetchDownload('version.json', 64 * 1024, 10000);
-  if (!jsonBytes) throw new Error(t('main.app.serverHasNoNew'));
+  if (!jsonBytes) throw localError(t('main.app.serverHasNoNew'));
   const sig = await fetchDownload('version.json.sig', 16 * 1024, 10000);
   const rel = verifyRelease({ jsonBytes, signature: sig ? sig.toString('utf8') : null, publicKeys: RELEASE_PUBLIC_KEYS, currentVersion: app.getVersion() });
   // 2) 서명된 정보에 적힌 파일만 받아(받는 양과 속도를 진행 줄에 보임), 크기와 sha256 이 같은지 봅니다.
   const buf = await downloadWithProgress(rel.size, onChunk =>
     fetchDownload(rel.file, Math.min(MAX_ZIP_BYTES, rel.size), IDLE_TIMEOUT_MS, onChunk), setUpdateState);
-  if (!buf) throw new Error(t('main.app.newVersionFileIsnt'));
+  if (!buf) throw localError(t('main.app.newVersionFileIsnt'));
   setUpdateState({ stage: 'verify' });
   checkZip(buf, rel);
   setUpdateState({ stage: 'install' });

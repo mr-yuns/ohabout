@@ -56,10 +56,10 @@ test('다운로드: 데이터가 정해진 시간 동안 오지 않으면 끊고
   }).then(() => null, (e) => e);
   assert.ok(err, '끊겨야 함');
   assert.equal(err.code, 'slow');
-  assert.equal(err.message, updater.SLOW_TEXT);
+  assert.equal(err.message, updater.slowText());
   assert.deepEqual(seen, [100]);
   const reason = updater.friendlyUpdateError(err);
-  assert.equal(reason, updater.SLOW_TEXT);
+  assert.equal(reason, updater.slowText());
   assert.doesNotMatch(reason, /설치하지 못했어요/);
   assert.equal(updateLine({ stage: 'failed', reason }).detail, '연결이 느려 새 버전을 받지 못했어요.');
 });
@@ -88,7 +88,7 @@ test('다운로드: 받다가 연결이 끊기면 끊김 문구, 없는 파일�
   try {
     const err = await updater.fetchCapped(s.url, { maxBytes: 1000, idleMs: 2000 }).then(() => null, (e) => e);
     assert.equal(err?.code, 'dropped');
-    assert.equal(updater.friendlyUpdateError(err), updater.DROPPED_TEXT);
+    assert.equal(updater.friendlyUpdateError(err), updater.droppedText());
     assert.equal(await updater.fetchCapped(s.url.replace('x.zip', 'missing'), { maxBytes: 1000, idleMs: 2000 }), null);
   } finally { await s.close(); }
 });
@@ -96,7 +96,7 @@ test('다운로드: 받다가 연결이 끊기면 끊김 문구, 없는 파일�
 test('업데이트 실패 문구: 시간 초과(DOMException TimeoutError, code 23)를 "설치하지 못했어요"로 알리지 않음', () => {
   const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
   assert.equal(timeout.code, 23);
-  assert.equal(updater.friendlyUpdateError(timeout), updater.SLOW_TEXT);
+  assert.equal(updater.friendlyUpdateError(timeout), updater.slowText());
   // 메인은 전체 시간 제한(AbortSignal.timeout) 대신 무수신 제한으로 받습니다.
   assert.doesNotMatch(main, /AbortSignal\.timeout\(timeout\)/);
   assert.match(main, /fetchCapped\(`\$\{store\.get\('serverUrl'\)\}\/download\/\$\{encodeURIComponent\(name\)\}`, \{ maxBytes, idleMs, onChunk \}\)/);
