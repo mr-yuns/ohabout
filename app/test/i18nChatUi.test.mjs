@@ -121,8 +121,7 @@ test('메시지 줄: 영어로는 영어 글, 본문은 그대로', () => {
   const props = { m: msg, ctx: { user: { id: 1, name: 'Mina' }, members, names: ['Mina', 'Joon'], room: { id: 7, title: 'general', dm: false }, onToast() {} } };
   const en = draw('en', m.Message, props);
   assert.match(en, /Hello there/);
-  // 메시지 동작 단추 이름(lib/msgActions.js)은 Task 2.7 이 옮겨요.
-  noHangul(en.replace(/aria-label="복사: /g, 'aria-label="').replace(/<span id="[^"]*" hidden="">복사<\/span>/g, ''), 'message en');
+  noHangul(en, 'message en');
 });
 
 test('chat 사전: 같은 층에 같은 이름의 묶음이 두 번 나오지 않음(뒤의 것이 앞의 것을 덮어씀)', () => {

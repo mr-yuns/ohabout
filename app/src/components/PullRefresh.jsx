@@ -4,8 +4,10 @@
 // - 직접 당겨 새로 읽다 실패하면 표시 아래에 한 줄로 알립니다(다음에 당기면 지워짐).
 import React from 'react';
 import './pullRefresh.css';
+import { useT } from '../lib/i18n.jsx';
 
 export default function PullRefresh({ pull, className = '' }) {
+  const { t } = useT();
   const { anchorRef, state, error } = pull;
   return (
     <>
@@ -19,11 +21,11 @@ export default function PullRefresh({ pull, className = '' }) {
             </svg>
           ) : <i className="spin md" aria-hidden="true" />}
           <span className="pull-refresh-hint">
-            <span className="pull-refresh-more">위로 당겨 새로 고침</span>
-            <span className="pull-refresh-go">놓으면 새로 고침</span>
+            <span className="pull-refresh-more">{t('misc.pull.more')}</span>
+            <span className="pull-refresh-go">{t('misc.pull.go')}</span>
           </span>
         </span>
-        {state === 'busy' && <span className="sr-only" role="status">목록을 새로 읽는 중</span>}
+        {state === 'busy' && <span className="sr-only" role="status">{t('misc.pull.busy')}</span>}
       </div>
       {error && <p className="pull-refresh-error" role="alert">{error}</p>}
     </>

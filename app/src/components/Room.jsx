@@ -25,7 +25,7 @@ import { headerFit } from '../lib/layout.js';
 import { visibleBanners, loadDismissed, dismissBanner } from '../lib/banners.js';
 import { roomNow, scrollPlan } from '../lib/roomCache.js';
 import { perfShown } from '../lib/roomPerf.js';
-import { UP_EDIT_OLD_RANGE, upEditTarget } from '../lib/upEdit.js';
+import { upEditOldRange, upEditTarget } from '../lib/upEdit.js';
 import { pickable, pickedQuotes, prunePick, rangePick, startPick, togglePick } from '../lib/pick.js';
 import { quotesText } from '../../electron/quotes.mjs';
 import { quiet } from '../lib/quiet.js';
@@ -363,7 +363,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const [editReq, setEditReq] = useState(null);
   const upEdit = () => {
     // 예전 메시지를 보는 중이면 불러온 범위의 옛 글이 아니라 최근 글을 고치려는 것이므로 열지 않고 알려 줍니다.
-    if (snap.hasNewer) { onToast?.(UP_EDIT_OLD_RANGE); return true; }
+    if (snap.hasNewer) { onToast?.(upEditOldRange()); return true; }
     const t = upEditTarget(messages, user.id, roomNow()); // 보낸 지 5분 안의 글만(서버 시각 기준)
     if (!t) return false;
     setEditReq({ id: t.id, nonce: Date.now() });

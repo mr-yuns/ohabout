@@ -4,8 +4,11 @@
 // 폰도 함께 쓰는 부품(ReportHistory·UserBlocks)이 가져다 써서 React 와 lib/loadPhase.js 만 써요. 모양은 loading.css 의 .loading-text.
 import React from 'react';
 import { useShownWhile } from '../lib/loadPhase.js';
+import { useT } from '../lib/i18n.jsx';
 
-export default function LoadingText({ text = '불러오는 중', className = '' }) {
+export default function LoadingText({ text: given, className = '' }) {
+  const { t } = useT();
+  const text = given ?? t('common.loading');
   const shown = useShownWhile(true);
   return <span className={`loading-text${shown ? '' : ' waiting'}${className ? ` ${className}` : ''}`}><i className="spin sm" aria-hidden="true" />{text}</span>;
 }

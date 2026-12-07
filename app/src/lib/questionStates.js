@@ -2,6 +2,7 @@
 
 import { answersDirectly } from './askHint.js';
 import { questionBasisPreview } from '../../electron/quotes.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 export function directReplyBasis(question, userId) {
   if (question?.kind !== 'question' || question.locked || question.deleted || !question.meta?.needsDecision || !Number.isSafeInteger(question.bodyRev)) return undefined;
@@ -10,7 +11,7 @@ export function directReplyBasis(question, userId) {
 }
 
 // 질문 한도에 걸려 조사하지 않았다는 안내 줄(조정부의 LIMIT_NOTE 와 같은 머리말)
-const isLimitNote = (m) => m?.kind === 'ai_note' && !m.deleted && !!m.meta?.error && String(m.body || '').startsWith('질문이 많아 ');
+const isLimitNote = (m) => m?.kind === 'ai_note' && !m.deleted && !!m.meta?.error && String(m.body || '').startsWith('질문이 많아 '); // hangul-ok: phase 3 (matches the server's Korean limit note)
 
 const WEEK_MS = 7 * 864e5;
 
@@ -118,7 +119,7 @@ export async function readQuestionDecisions(question, api) {
   for (;;) {
     const page = await api('GET', before ? `${path}&before=${before}` : path);
     if (!Array.isArray(page?.messages) || !page.questions?.some(q => q.id === question.id && !q.deleted)) {
-      throw new Error('이 질문의 판정 기록을 확인할 수 없어요.');
+      throw new Error(tNow('misc.qstate.noBasis'));
     }
     // 한 페이지는 오래된 글부터, 페이지 사이는 최신 페이지부터 옵니다.
     for (const m of [...page.messages].reverse()) {
@@ -129,7 +130,7 @@ export async function readQuestionDecisions(question, api) {
     }
     if (!page.hasMore || records.size === targets.length) return targets.map(id => records.get(id)).filter(Boolean);
     const next = page.messages[0]?.id;
-    if (!Number.isSafeInteger(next) || next <= 0 || (before && next >= before)) throw new Error('이전 판정 기록을 불러오지 못했어요.');
+    if (!Number.isSafeInteger(next) || next <= 0 || (before && next >= before)) throw new Error(tNow('misc.qstate.noMore'));
     before = next;
   }
 }

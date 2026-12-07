@@ -59,7 +59,7 @@ import { ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activity
 import ActivityPreview from './ActivityPreview.jsx';
 import HandoffCard from './HandoffCard.jsx';
 import { claimEdit, releaseEdit } from '../lib/editSession.js';
-import { SOURCE_EDITED, canEditMessage, editAnswers, editConfirmText, sourceEditedAfter } from '../lib/msgEdit.js';
+import { sourceEdited, canEditMessage, editAnswers, editConfirmText, sourceEditedAfter } from '../lib/msgEdit.js';
 import { roomNow } from '../lib/roomCache.js';
 
 // [봇에게 묻기]를 걸 수 있는 글: 풀린, 지우지 않은, 보낸 글(종류는 대화·질문·봇 답·봇 메모·판정 요청·판정).
@@ -235,7 +235,7 @@ function Quote({ target, label, onJump, reply, by, compact = false, members = nu
 
 // 답을 쓴 뒤에 원문이 고쳐졌으면 인용 머리 이름 옆에 붙는 작은 표시
 function SourceEdited({ source, reply }) {
-  return sourceEditedAfter(source, reply) ? <span className="quote-edited">{SOURCE_EDITED}</span> : null;
+  return sourceEditedAfter(source, reply) ? <span className="quote-edited">{sourceEdited()}</span> : null;
 }
 
 // 불러온 범위 밖의 원문: 답장 머리를 그릴 때 그 글 하나만 서버에서 가져와 "○○에게 답장 · 원문" 을 보입니다(가져오는 동안·못 가져오면 "답장한 원문 보기").

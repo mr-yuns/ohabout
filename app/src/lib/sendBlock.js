@@ -1,5 +1,7 @@
 import { num } from './format.js';
 import { dueFromChoice } from './myTurn.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { tTable } from './tTable.js';
 
 // 입력칸에서 지금 보낼 수 없는 까닭(순수 함수). 빈 글자는 까닭이 아니라 그냥 보낼 것이 없는 것입니다.
 //   'offline'(연결 끊김) / 'keyWaiting'(채널 열쇠를 아직 못 받음) / 'over'(글자 수 초과) / 'uploading'(첨부 올리는 중) / 'noTarget'(질문받을 사람 없음) / 'disabledTarget'(받는 사람의 계정을 쓸 수 없음)
@@ -17,13 +19,7 @@ export function sendBlockReason({ connected, over, uploading, failedUploads = 0,
 }
 
 /** 안내 글이 따로 없는 까닭(offline·over 는 입력칸 아래 기존 문구가 있음)에 대한 문구. */
-export const SEND_BLOCK_NOTE = {
-  keyWaiting: '구성원이 승인하기 전이라 아직 보낼 수 없어요.',
-  uploading: '파일을 올리고 있어요.',
-  failedUploads: '실패한 첨부를 다시 올리거나 뺀 뒤 보낼 수 있어요.',
-  noTarget: '담당자를 선택해 주세요.',
-  disabledTarget: '계정을 사용할 수 없는 사람이 담당자에 있어요.',
-};
+export const SEND_BLOCK_NOTE = tTable('misc.send', ['keyWaiting', 'uploading', 'failedUploads', 'noTarget', 'disabledTarget']);
 
 /**
  * 입력칸 아래에 줄을 바꿔 전체를 보여 줄 경고·오류 문구 목록(잘리면 안 되는 글). 단축키 안내·글자 수 같은 부가 글은 여기에 넣지 않습니다.
@@ -33,7 +29,7 @@ export function composerWarnings({ fileError = '', rewriteError = '', connected,
   const list = [rewriteError, fileError];
   // 연결이 끊겼을 때는 방 머리 줄 아래 연결 띠가 알려요(시안 strip.conn.long: 입력칸에는 안내가 없음). 입력칸에는 더 붙이지 않아요.
   if (!connected) { /* 띠가 알림 */ }
-  else if (over) list.push(`지금 ${num(length)}자예요. ${num(limit)}자까지 보낼 수 있어요.`);
+  else if (over) list.push(tNow('misc.send.over', { length: num(length), limit: num(limit) }));
   else if (blockNote) list.push(blockNote);
   return list.filter(Boolean);
 }
@@ -46,4 +42,4 @@ export function duePassed(choice, now = new Date()) {
   const dueAt = choice ? dueFromChoice(choice, now) : null;
   return !!dueAt && Date.parse(dueAt) <= now.getTime();
 }
-export const DUE_PASSED_NOTE = '선택한 기한이 이미 지났어요. 기한을 다시 선택해 주세요.';
+export const duePassedNote = () => tNow('misc.send.duePassed');

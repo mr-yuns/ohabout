@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { DUE_PASSED_NOTE, SEND_BLOCK_NOTE, duePassed, sendBlockReason } from '../src/lib/sendBlock.js';
+import { duePassedNote, SEND_BLOCK_NOTE, duePassed, sendBlockReason } from '../src/lib/sendBlock.js';
 import { rewriteDropReason } from '../src/lib/rewrite.js';
 import { dropRecovered, swapRecovered, withSeq, withoutSeq } from '../src/lib/unsent.js';
 
@@ -176,8 +176,8 @@ test('12. 기한: 보내는 순간의 날짜로 다시 계산해 이미 지난 �
   assert.equal(duePassed('2026-11-21', at(0, 1)), true); // 자정 전에 고른 '오늘 날짜'를 자정 뒤에 보냄
   assert.equal(duePassed('2026-11-22', at(0, 1)), false);
   assert.equal(duePassed('', at(23, 59, 30)), false);
-  assert.ok(DUE_PASSED_NOTE.endsWith('.'));
-  assert.match(composer, /if \(asking && needsDecision && duePassed\(due\)\) \{ setDueError\(DUE_PASSED_NOTE\); return; \}/);
+  assert.ok(duePassedNote().endsWith('.'));
+  assert.match(composer, /if \(asking && needsDecision && duePassed\(due\)\) \{ setDueError\(duePassedNote\(\)\); return; \}/);
   assert.match(composer, /min=\{minDay\}\n\s+onFocus=\{\(\) => setMinDay\(dateInputValue\(new Date\(\)\)\)\}/);
   assert.match(composer, /setMinDay\(dateInputValue\(new Date\(\)\)\);\n\s+if \(asking && needsDecision && duePassed/);
   assert.match(composer, /useEffect\(\(\) => \{ setDueError\(''\); \}, \[due, needsDecision\]\);/);

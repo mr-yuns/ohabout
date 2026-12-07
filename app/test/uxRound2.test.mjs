@@ -49,7 +49,7 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
 
 test('진행 단계 줄: 이름을 아직 적지 않은 단계는 줄임표가 아니라 "이름 없음"', () => {
   const editor = read('src/components/StageEditor.jsx');
-  assert.match(editor, /const stepName = \(s\) => String\(s\.label \?\? ''\)\.trim\(\) \|\| '이름 없음';/);
+  assert.match(editor, /const stepName = \(s, t\) => String\(s\.label \?\? ''\)\.trim\(\) \|\| '이름 없음';/);
   assert.ok(!editor.includes("'…'"));
 });
 

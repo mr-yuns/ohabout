@@ -1,6 +1,7 @@
 // 앱 왼쪽 사이드바 숨기기(순수 함수). 숨김 상태는 이 Mac 에 기억하고(localStorage), 숨겨 둔 동안 놓치면 안 되는 신호가 있으면
 // 펼치기 단추에 점을 찍습니다. 시험: test/sidebarPref.test.mjs
 import { badgeCount } from '../../electron/notifyRules.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 export const SIDEBAR_HIDDEN_KEY = 'ohabout:sidebarHidden';
 export const SIDEBAR_SHORTCUT = '⌘\\';
@@ -24,14 +25,14 @@ export function writeSidebarHidden(storage, hidden) {
  *   updateStage: 업데이트 진행 줄의 단계(prepare·download·verify·install·restart·failed). pendingUsers 는 관리자에게만 넘깁니다.
  */
 export function sidebarAttention({ rooms = [], turnCount = 0, approvals = 0, update = null, updateStage = '', pendingUsers = 0, keyAsks = 0, whatsNew = false } = {}) {
-  if (approvals > 0) return '승인을 기다리는 요청이 있어요.';
-  if (updateStage === 'failed') return '업데이트하지 못했어요.';
-  if (turnCount > 0) return '내 차례가 있어요.';
-  if (keyAsks > 0) return '메시지 보기 요청이 있어요.';
-  if (pendingUsers > 0) return '가입 승인을 기다리는 사람이 있어요.';
-  if (badgeCount(rooms) > 0) return '안 읽은 메시지가 있어요.';
-  if (updateStage) return '업데이트하고 있어요.';
-  if (update?.version) return '새 버전이 있어요.';
-  if (whatsNew) return '새 릴리스 노트가 있어요.';
+  if (approvals > 0) return t('alerts.attention.approvals');
+  if (updateStage === 'failed') return t('alerts.attention.updateFailed');
+  if (turnCount > 0) return t('alerts.attention.turn');
+  if (keyAsks > 0) return t('alerts.attention.keyAsks');
+  if (pendingUsers > 0) return t('alerts.attention.pendingUsers');
+  if (badgeCount(rooms) > 0) return t('alerts.attention.unread');
+  if (updateStage) return t('alerts.attention.updating');
+  if (update?.version) return t('alerts.attention.newVersion');
+  if (whatsNew) return t('alerts.attention.whatsNew');
   return '';
 }

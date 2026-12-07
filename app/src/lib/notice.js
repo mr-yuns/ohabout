@@ -2,6 +2,7 @@
 import { isGone, lockedText } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 /** 공지로 보일 글 목록: 이 Mac 에 없는 글은 건너뛰고, 가장 최근에 고정한 글이 맨 앞. */
 export function noticeList(pins) {
@@ -41,7 +42,7 @@ export function noticeLine(p) {
 export function noticeWho(p) {
   if (!p) return '';
   const author = authorLabelOf(p); // 서비스 봇 글은 봇 이름(svcName), 사람의 봇 글은 "○○님의 봇"
-  return p.pinnedByName && p.pinnedByName !== p.authorName ? `${author} · ${p.pinnedByName} 님이 올림` : author;
+  return p.pinnedByName && p.pinnedByName !== p.authorName ? tNow('misc.notice.pinnedBy', { author, name: p.pinnedByName }) : author;
 }
 
 // 이번 실행에서 접은 기록: 공지 번호 → 기준 시각. 접은 뒤 그 공지를 내려도 기준을 잃지 않게 기억합니다.

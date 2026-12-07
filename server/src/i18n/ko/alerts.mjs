@@ -1,0 +1,63 @@
+// alerts (한국어)
+
+export default {
+  bell: {
+    title: '알림',
+    titleCount: '알림 · 처리할 알림 {n}',
+    readAllBusy: '읽음으로 표시하는 중',
+    filter: '거르기',
+    view: '보기',
+    all: '모두',
+    unreadOnly: '안 읽은 것만',
+  },
+  list: {
+    newDot: '새 알림',
+    emptyTitle: '처리할 일이 없어요',
+    emptyHint: '내 차례와 새 답글, 에이전트의 새 답변이 오면 여기에 모여요.',
+    noBody: '(내용 없음)',
+    newReplies: (p) => `새 답글 ${p.shown}`,
+    hideTip: '이 Mac의 목록에서 숨겨요. 알림은 채널 설정을 따라요.',
+    agents: '에이전트',
+    agentNewReply: '{subject} 새 답변을 남겼어요',
+  },
+  read: {
+    some: '{done}개를 읽음으로 표시했어요. 한 번에 {max}개까지만 표시해서 {left}개가 남았어요. 한 번 더 눌러 주세요.',
+    partial: '{done}개만 읽음으로 표시했어요. {failed}개는 표시하지 못했어요. 다시 시도해 주세요.',
+    failed: '읽음으로 표시하지 못했어요. 다시 시도해 주세요.',
+    done: '모두 읽음으로 표시했어요.',
+  },
+  sources: {
+    hideDone: '이 Mac의 목록에서 숨겼어요. 답글을 달거나 멘션되면 다시 보여요.',
+    loadFailed: '스레드를 불러오지 못했어요.',
+    hideFailed: '스레드를 목록에서 숨기지 못했어요.',
+  },
+  attention: {
+    approvals: '승인을 기다리는 요청이 있어요.',
+    updateFailed: '업데이트하지 못했어요.',
+    turn: '내 차례가 있어요.',
+    keyAsks: '메시지 보기 요청이 있어요.',
+    pendingUsers: '가입 승인을 기다리는 사람이 있어요.',
+    unread: '안 읽은 메시지가 있어요.',
+    updating: '업데이트하고 있어요.',
+    newVersion: '새 버전이 있어요.',
+    whatsNew: '새 릴리스 노트가 있어요.',
+  },
+  notice: {
+    passwordReset: '관리자가 비밀번호를 재설정했어요. 받은 임시 비밀번호로 로그인해 주세요.',
+    passwordChanged: '다른 곳에서 비밀번호를 바꿔서 로그아웃됐어요. 새 비밀번호로 로그인해 주세요.',
+    deviceRemoved: '다른 기기에서 이 Mac의 로그인을 끝냈어요. 다시 로그인해 주세요.',
+    disabled: '관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요.',
+    expired: '로그인한 지 오래되어 로그아웃됐어요. 다시 로그인해 주세요.',
+    accountDeleted: '계정 삭제 요청으로 로그인이 끝났어요.',
+    deletionRemoved: 'ohabout 서버에서 계정이 삭제됐어요.',
+    deletionUnconfirmed: '계정 삭제 결과를 아직 확인하지 못했어요.',
+    deletionProcessing: '계정 삭제 요청을 받았어요. 서버에서 처리하는 중이에요.',
+    locked: '로그인이 풀렸어요. 비밀번호로 다시 로그인해 주세요.',
+  },
+  newMessage: {
+    keywordFrom: (p) => `${p.owner} 메시지에 ‘${p.keyword}’ 키워드가 있어요.`,
+    keyword: '새 메시지에 ‘{keyword}’ 키워드가 있어요.',
+    from: (p) => `${p.subject} 새 메시지를 보냈어요.`,
+    plain: '새 메시지가 왔어요.',
+  },
+};

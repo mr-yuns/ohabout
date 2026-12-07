@@ -115,5 +115,5 @@ test('메인 프로세스: 전달 확인 모듈이 없고, 나간 방의 사본�
   assert.equal((main.match(/dropRoomCopy\(/g) || []).length, 1);
   assert.match(main, /e\?\.status === 404 && e\?\.code === 'no_room' \? 'gone' : 'unknown'/);
   assert.match(main, /handle\('search:status', \(\) => \(\{ filling: searchFill\.busy,/);
-  assert.match(readFileSync(join(here, '../src/dialogs/SearchPalette.jsx'), 'utf8'), /status\?\.filling && <div className="palette-more" role="status">\{sentenceLines\(HISTORY_FILLING\)\}/);
+  assert.match(readFileSync(join(here, '../src/dialogs/SearchPalette.jsx'), 'utf8'), /status\?\.filling && <div className="palette-more" role="status">\{sentenceLines\(historyFilling\(\)\)\}/);
 });

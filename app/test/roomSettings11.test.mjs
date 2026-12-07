@@ -135,15 +135,14 @@ test('9 내 방식을 불러오지 못하면: 예전 서버(not_found)만 빈 �
   assert.match(ui, /if \(e\?\.code === 'not_found'\) setMine\(\[\]\);\n\s*else setFailed\(true\);/);
   assert.doesNotMatch(ui, /\.catch\(\(\) => alive && setMine\(\[\]\)\)/);
   assert.match(ui, /\}, \[enabled, attempt\]\);\n\s*return \[mine, setMine, \{ failed, retry: \(\) => setAttempt\(\(n\) => n \+ 1\) \}\];/);
-  assert.match(ui, /export const PRESETS_LOAD_FAILED = '내 방식을 불러오지 못했어요\.';/);
-  assert.match(ui, /\{load\?\.failed && <ErrorLine text=\{PRESETS_LOAD_FAILED\} onRetry=\{load\.retry\} \/>\}/);
+  assert.match(ui, /\{load\?\.failed && <ErrorLine text="내 방식을 불러오지 못했어요\." onRetry=\{load\.retry\} \/>\}/);
   // [+ 저장] 카드: 목록을 모르면(null) 막음. 저장 칸도 목록을 모르면 저장을 막음
   assert.match(ui, /const unknown = mine === null \|\| mine === undefined;\n\s*const full = \(mine \|\| \[\]\)\.length >= PRESETS_MAX;\n\s*const blocked = unknown \|\| full;/);
   assert.match(ui, /onClick=\{\(\) => \{ if \(!blocked\) onClick\(\); \}\}/);
-  assert.match(ui, /const problem = mine \? presetSaveProblem\(\{ name, stages, guide: shownGuide, mine \}\) : PRESETS_LOAD_WAIT;/);
+  assert.match(ui, /const problem = mine \? presetSaveProblem\(\{ name, stages, guide: shownGuide, mine \}\) : '내 방식을 불러온 뒤 저장할 수 있어요\.';/);
   // 새 채널 창은 카드 아래에, 채널 설정 창은 저장 칸 아래에 안내
   const dialogs = read('dialogs/RoomDialogs.jsx');
   assert.equal((dialogs.match(/const \[mine, setMine, presetsLoad\] = useMyPresets\(\);/g) || []).length, 2);
   assert.match(dialogs, /<PresetCards [^\n]*load=\{presetsLoad\}/);
-  assert.match(dialogs, /\{saving && presetsLoad\.failed && <ErrorLine text=\{PRESETS_LOAD_FAILED\} onRetry=\{presetsLoad\.retry\} \/>\}/);
+  assert.match(dialogs, /\{saving && presetsLoad\.failed && <ErrorLine text="내 방식을 불러오지 못했어요\." onRetry=\{presetsLoad\.retry\} \/>\}/);
 });

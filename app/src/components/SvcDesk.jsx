@@ -11,12 +11,14 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useFlip } from '../lib/listMotion.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { watchEdgeFade } from '../lib/edgeFade.js';
+import { useT } from '../lib/i18n.jsx';
 
 // 서비스 봇 화면의 탭 책상: 봇 하나가 탭 하나, 칸은 최대 3개. 왼쪽 목록의 줄이나 탭을 끌어 탭 줄·가장자리·가운데에 놓습니다
 // (채널 책상 ChatDesk 와 같은 훅·미리보기·놓을 자리 표시를 씁니다). 칸마다 그 봇의 자세히 화면(renderBot)이 실제로 그려져요.
 const svcDrag = (source) => source.dataset.dragKind === 'svcbot';
 
 export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody }) {
+  const { t } = useT();
   const leaves = svcLeaves(desk);
   const split = leaves.length > 1;
   const content = useRef(null);
@@ -87,7 +89,7 @@ export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody
   const full = leaves.length >= SVC_MAX_PANES;
 
   return (
-    <section className="svc-desk" aria-label="서비스 봇">
+    <section className="svc-desk" aria-label={t('misc.svc.aria')}>
       <div className="desk-content chat-desk-content" ref={content} data-svc-drop-zone>
         <div className="desk-canvas" data-desk-canvas style={{ width: geometry.width, height: geometry.height }}>
           {leaves.map((pid, index) => {
@@ -102,10 +104,10 @@ export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody
                 onPointerDownCapture={(e) => { if (pid !== desk.focus && !e.target.closest?.('[data-pane-keep]')) act({ type: 'focus', pane: pid }); }}>
                 <div className="chat-pane-main">
                   <div className="chat-tabbar">
-                    <div ref={watchEdgeFade} className="chat-tabs" role="tablist" aria-label={split ? `${index + 1}번째 칸의 열린 탭` : '열린 탭'} data-tab-drop-zone data-pane={index}>
+                    <div ref={watchEdgeFade} className="chat-tabs" role="tablist" aria-label={split ? t('chat.desk.tabsOf', { n: index + 1 }) : t('chat.desk.tabs')} data-tab-drop-zone data-pane={index}>
                       {pane.tabs.map((id, i) => {
                         const bot = botOf(id);
-                        const name = bot?.name || '서비스 봇';
+                        const name = bot?.name || t('misc.svc.bot');
                         const shown = pane.active === id;
                         return (
                           <div key={id} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${tabArrival(`${pid}:${id}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${id}`}>
@@ -115,17 +117,17 @@ export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody
                               {bot ? <SvcAvatar bot={bot} size={16} /> : <SvcGlyph size={16} />}
                               <span className="desk-tab-name">{name}</span>
                             </button>
-                            <IconButton label={`${name} 탭 닫기`} tabIndex={-1} onClick={() => act({ type: 'close', room: id })}><Icon.Close size={12} /></IconButton>
+                            <IconButton label={t('chat.desk.closeTab', { name })} tabIndex={-1} onClick={() => act({ type: 'close', room: id })}><Icon.Close size={12} /></IconButton>
                           </div>
                         );
                       })}
                     </div>
-                    <IconButton label={split ? '분할 방식 변경' : '화면 분할'} aria-haspopup="menu" aria-expanded={menu?.pid === pid} onClick={(e) => setMenu({ anchor: e.currentTarget, pid })}><Icon.Split size={16} /></IconButton>
+                    <IconButton label={split ? t('chat.desk.changeSplit') : t('chat.desk.split')} aria-haspopup="menu" aria-expanded={menu?.pid === pid} onClick={(e) => setMenu({ anchor: e.currentTarget, pid })}><Icon.Split size={16} /></IconButton>
                   </div>
                   <div className="chat-pane-body">
                     <ErrorBoundary where="svc-pane" resetKey={`${pid}:${pane.active}`}>
                       {pane.active == null
-                        ? (split ? <div className="desk-empty chat-blank"><h2>이 칸에서 열 서비스 봇</h2><p className="hint">왼쪽 목록에서 서비스 봇을 누르거나 이 칸으로 끌어다 놓아 주세요.</p></div> : emptyBody)
+                        ? (split ? <div className="desk-empty chat-blank"><h2>{t('misc.svc.blank')}</h2><p className="hint">{t('misc.svc.blankHint')}</p></div> : emptyBody)
                         : renderBot(pane.active, pid, focused)}
                     </ErrorBoundary>
                   </div>
@@ -136,7 +138,7 @@ export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody
           {geometry.dividers.map((divider) => (
             <div key={`divider-${divider.path}`} data-desk-branch={divider.path} className={`desk-divider ${divider.direction === 'columns' ? 'cols' : 'rows'}`} role="separator" tabIndex={0}
               style={{ left: divider.x, top: divider.y, width: divider.width, height: divider.height }}
-              aria-label="분할 크기 조절" aria-orientation={divider.direction === 'columns' ? 'vertical' : 'horizontal'}
+              aria-label={t('chat.desk.resize')} aria-orientation={divider.direction === 'columns' ? 'vertical' : 'horizontal'}
               aria-valuemin={Math.round(divider.minRatio * 100)} aria-valuemax={Math.round(divider.maxRatio * 100)} aria-valuenow={Math.round(divider.ratio * 100)}
               onDoubleClick={() => act({ type: 'resize', ratio: 0.5, path: divider.path })} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); }}
               onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDragResize({ path: divider.path, ratio: pointerRatio(e, divider) }); }}
@@ -153,15 +155,15 @@ export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody
       </div>
       {menu && (
         <Menu anchor={menu.anchor} align="right" width={210} onClose={() => setMenu(null)}>
-          <MenuItem disabled={compact || full} onClick={() => { setMenu(null); act({ type: 'split', direction: 'columns', pane: menu.pid }); }}>현재 칸 좌우 분할</MenuItem>
-          <MenuItem disabled={full} onClick={() => { setMenu(null); act({ type: 'split', direction: 'rows', pane: menu.pid }); }}>현재 칸 상하 분할</MenuItem>
+          <MenuItem disabled={compact || full} onClick={() => { setMenu(null); act({ type: 'split', direction: 'columns', pane: menu.pid }); }}>{t('chat.desk.splitCols')}</MenuItem>
+          <MenuItem disabled={full} onClick={() => { setMenu(null); act({ type: 'split', direction: 'rows', pane: menu.pid }); }}>{t('chat.desk.splitRows')}</MenuItem>
           {parent && !compact && menu.pid === desk.focus && (
             <MenuItem onClick={() => { setMenu(null); act({ type: 'orient', direction: parent.direction === 'rows' ? 'columns' : 'rows' }); }}>
-              {parent.direction === 'rows' ? '이 분할을 좌우로 전환' : '이 분할을 상하로 전환'}
+              {parent.direction === 'rows' ? t('chat.desk.toCols') : t('chat.desk.toRows')}
             </MenuItem>
           )}
-          {split && <MenuItem onClick={() => { setMenu(null); if (parent) act({ type: 'resize', ratio: 0.5, path: parent.path }); }}>현재 분할을 같은 크기로</MenuItem>}
-          {split && <MenuItem onClick={() => { setMenu(null); act({ type: 'unsplit', pane: menu.pid }); }}>분할 해제</MenuItem>}
+          {split && <MenuItem onClick={() => { setMenu(null); if (parent) act({ type: 'resize', ratio: 0.5, path: parent.path }); }}>{t('chat.desk.equal')}</MenuItem>}
+          {split && <MenuItem onClick={() => { setMenu(null); act({ type: 'unsplit', pane: menu.pid }); }}>{t('chat.desk.unsplit')}</MenuItem>}
         </Menu>
       )}
     </section>

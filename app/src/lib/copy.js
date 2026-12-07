@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 복사: 이 앱 화면(file://)에서는 navigator.clipboard 가 막혀 있어서 메인 프로세스의 clipboard.writeText 를 씁니다. 성공하면 true.
 export async function copyText(text) {
@@ -24,4 +25,4 @@ export function useCopy(ms = 1500) {
   return [state, run];
 }
 
-export const copyLabel = (state, idle = '복사') => (state === 'ok' ? '복사했어요' : state === 'fail' ? '복사하지 못했어요' : idle);
+export const copyLabel = (state, idle = tNow('misc.copy.idle')) => (state === 'ok' ? tNow('misc.copy.ok') : state === 'fail' ? tNow('misc.copy.fail') : idle);

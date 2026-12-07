@@ -5,6 +5,8 @@
 // - 보임 축(show·first·dir·ratio): 작업 공간에 보이는 책상('chat' | 'agent' | 'both')과 나란히 놓을 때의 자리·방향·비율.
 // 파생값(무엇이 보이는지)은 workView 한 곳에서만 계산합니다. 별도 창은 이 기능을 쓰지 않아요(포커스 책상만).
 
+import { t as tNow } from '../../core/i18n/index.mjs';
+
 export const RATIO_MIN = 0.25;
 export const RATIO_MAX = 0.75;
 const KINDS = ['chat', 'agent'];
@@ -222,10 +224,11 @@ export function hiddenDesk(view, counts = {}) {
 
 /** 숨은 책상 표시의 말풍선: 숨은 방을 종류별로 "숨은 채널 2개 · 다이렉트 메시지 1개". 방 줄을 모르거나 에이전트 작업이면 "숨은 … 탭 n개" */
 export function hiddenSummary(hidden) {
+  const t = tNow;
   const rooms = (hidden?.rooms || []).filter(Boolean);
-  if (hidden?.kind !== 'chat' || !rooms.length) return `숨은 ${hidden?.kind === 'chat' ? '채널·다이렉트 메시지' : '에이전트 작업'} 탭 ${hidden?.count || 0}개`;
+  if (hidden?.kind !== 'chat' || !rooms.length) return t(hidden?.kind === 'chat' ? 'misc.work.hiddenTabsChat' : 'misc.work.hiddenTabsAgent', { n: hidden?.count || 0 });
   const dm = rooms.filter((r) => r.dm).length;
-  return `숨은 ${[rooms.length - dm && `채널 ${rooms.length - dm}개`, dm && `다이렉트 메시지 ${dm}개`].filter(Boolean).join(' · ')}`;
+  return t('misc.work.hiddenRooms', { list: [rooms.length - dm && t('misc.work.chCount', { n: rooms.length - dm }), dm && t('misc.work.dmCount', { n: dm })].filter(Boolean).join(' · ') });
 }
 
 /**

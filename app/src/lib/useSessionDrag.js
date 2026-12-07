@@ -3,8 +3,9 @@ import { sessionDropZone } from './sessionDrop.js';
 import { deskGeometry } from './sessionGeometry.js';
 import { sessionDesk } from './sessionDesk.js';
 import { behindDialog } from './modal.js';
+import { tTable } from './tTable.js';
 
-const labels = { left: '왼쪽에 놓기', right: '오른쪽에 놓기', top: '위에 놓기', bottom: '아래에 놓기', center: '이 칸에 놓기' };
+const labels = tTable('misc.drag', ['left', 'right', 'top', 'bottom', 'center']);
 
 const deskPreview = (desk, id, type, target, width, height) => {
   const next = sessionDesk(desk, { type: 'drop', id, source: type, target });

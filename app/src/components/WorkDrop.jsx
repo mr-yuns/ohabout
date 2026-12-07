@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { dragOwner, workDropZone } from '../lib/workspace.js';
 import { behindDialog } from '../lib/modal.js';
-import { switchTo } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { t } from '../../core/i18n/index.mjs';
 import '../workspace-layout.css';
 
 // 작업 공간에 놓기(한 작업 공간, lib/workspace.js): 끄는 목록 줄의 종류(data-drag-kind)에 맞는 책상이 숨어 있을 때만 맡아요
@@ -9,9 +10,9 @@ import '../workspace-layout.css';
 // 왼쪽·오른쪽 1/3 이면 그쪽에 나란히(좌우), 가운데 기둥의 위·아래 30% 면 위·아래에 나란히(상하), 가운데 40% 면 그 대화로 바꿔 보기.
 // 그 방향으로 둘 수 없으면(allow) 그 자리는 없어요. 끄는 동안 놓을 자리를 화면 위에 그려 보여요.
 // 고스트·Esc·끈 뒤 클릭 막기는 useSessionDrag 와 같아요. 실제 마우스 입력(포인터 이벤트)만 받아요.
-const SIDE_LABEL = { left: '왼쪽에 나란히 놓기', right: '오른쪽에 나란히 놓기', top: '위에 나란히 놓기', bottom: '아래에 나란히 놓기' };
+const SIDE_KEY = { left: 'misc.work.sideLeft', right: 'misc.work.sideRight', top: 'misc.work.sideTop', bottom: 'misc.work.sideBottom' };
 // 끄는 줄이 방이면 그 종류로(data-drag-dm '1' 다이렉트 메시지·'0' 채널, 없으면 종류 없는 말, core/roomTerms.mjs)
-const centerLabel = (kind, dm) => (kind === 'chat' ? switchTo(dm === '1' ? true : dm === '0' ? false : null) : '이 작업으로 바꿔 보기');
+const centerLabel = (kind, dm) => (kind === 'chat' ? t('misc.work.switchRoom', { kind: roomKind(dm === '1' ? true : dm === '0' ? false : null) }) : t('misc.work.switchWork'));
 
 // allow: { columns, rows } 그 방향으로 두 책상을 놓을 수 있는지(App 의 canPair: 좌우는 너비, 상하는 높이)
 export default function WorkDrop({ rootRef, chatShown, agentShown, allow = { columns: true, rows: true }, onDrop }) {
@@ -80,7 +81,7 @@ export default function WorkDrop({ rootRef, chatShown, agentShown, allow = { col
         : zone === 'top' ? { ...box, height: halfH } : zone === 'bottom' ? { ...box, top: box.top + box.height - halfH, height: halfH } : box;
       Object.assign(p.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
       p.dataset.zone = zone || '';
-      p.dataset.label = zone ? (zone === 'center' ? centerLabel(drag.kind, drag.source.dataset.dragDm) : SIDE_LABEL[zone]) : '';
+      p.dataset.label = zone ? (zone === 'center' ? centerLabel(drag.kind, drag.source.dataset.dragDm) : t(SIDE_KEY[zone])) : '';
       // 자리 글은 따라다니는 이름표(포인터 오른쪽 아래)에 가리지 않게, 포인터가 자리의 아래쪽 반에 있으면 위쪽에, 위쪽 반이면 아래쪽에 둬요.
       p.dataset.labelAt = drag.y > rect.top + rect.height / 2 ? 'top' : 'bottom';
     }

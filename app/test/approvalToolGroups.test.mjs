@@ -187,7 +187,7 @@ test('9 여기서부터 다시: 입력칸에 쓰던 글이 있으면 그 뒤에 
 
 test('10 홈 세션 참고 자료의 파일 칩은 "이 대화의 폴더" 안내', () => {
   const sources = read('src/components/Sources.jsx');
-  assert.match(sources, /const fileTip = tip \|\| `\$\{thisRoom\(dm, '의'\)\} 참고 폴더에서 열어 봐요\.`;/);
+  assert.match(sources, /const fileTip = tip \|\| '[^']* 참고 폴더에서 열어 봐요\.';/);
   assert.match(sources, /title=\{`\$\{it\.text\}\\n\$\{fileTip\}`\}/);
   assert.match(read('src/components/AiChat.jsx'), /<Sources label="참고 자료" refs=\{e\.refs\} source=\{api\.folder\} dm=\{channel\?\.dm\} fileTip=\{channel \? undefined : '이 작업의 폴더에서 열어 봐요\.'\}/);
 });

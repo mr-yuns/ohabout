@@ -15,6 +15,7 @@
 //
 // 당기는 동안의 움직임(당긴 정도)은 화면을 다시 그리지 않고 표시 요소의 CSS 변수(--pull)와 data-pull 에 바로 씁니다(긴 목록도 끊기지 않게).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 export const PULL_WHEEL_AT = 140; // 휠·트랙패드: 맨 위에서 위로 더 굴린 누적 거리(px). 넘으면 바로 새로 읽음
 export const PULL_TOUCH_AT = 64; // 터치: 손가락이 내려온 거리의 절반이 이만큼이면 놓을 때 새로 읽음
@@ -52,7 +53,7 @@ export function touchProgress(dy) {
 }
 
 /** 실패 알림 한 줄: "목록을 새로 읽지 못했어요. <까닭>" */
-export function pullErrorText(err, failText = '목록을 새로 읽지 못했어요.') {
+export function pullErrorText(err, failText = tNow('misc.pullFail')) {
   const why = String(err?.message || '').trim();
   return why && why !== failText ? `${failText} ${why}` : failText;
 }
@@ -79,7 +80,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * 새로 읽기 진행(겹친 요청 합치기, 최소 표시 시간, 끝난 뒤 짧게 사라짐, 실패 알림). React 밖의 순수 객체라 시험에서 바로 씁니다.
  * call({ silent }) 이 Promise 를 돌려주고, setState('idle'|'busy'|'done')·setError(문구)로 화면에 알립니다.
  */
-export function pullRefresher({ call, setState, setError, failText = () => '목록을 새로 읽지 못했어요.', alive = () => true, now = Date.now, minBusyMs = PULL_MIN_BUSY_MS, doneMs = PULL_DONE_MS }) {
+export function pullRefresher({ call, setState, setError, failText = () => tNow('misc.pullFail'), alive = () => true, now = Date.now, minBusyMs = PULL_MIN_BUSY_MS, doneMs = PULL_DONE_MS }) {
   let running = null; // 읽는 중인 Promise(겹쳐 부르면 같은 것을 기다림)
   let shown = false; // 지금 진행 표시를 보이는 중
   let freshAt = now();
@@ -232,7 +233,7 @@ export function watchStale({ el, ctl, staleMs, visible, doc = document, win = wi
   };
 }
 
-export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, staleMs = PULL_STALE_MS, failText = '목록을 새로 읽지 못했어요.' } = {}) {
+export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, staleMs = PULL_STALE_MS, failText = tNow('misc.pullFail') } = {}) {
   const [anchor, setAnchor] = useState(null);
   const [state, setState] = useState('idle');
   const [error, setError] = useState('');

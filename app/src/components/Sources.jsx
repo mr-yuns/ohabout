@@ -4,7 +4,8 @@ import { externalLinkProps } from '../lib/externalLink.js';
 import { sourceItems } from '../lib/sources.js';
 import { folderFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
-import { thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 const MARK = { url: Icon.Out, file: Icon.Doc, search: Icon.Search };
 
@@ -14,7 +15,8 @@ const MARK = { url: Icon.Out, file: Icon.Doc, search: Icon.Search };
 // source: 파일을 여는 출처를 직접 줄 때(홈의 세션은 그 세션의 폴더). 주지 않으면 roomId 의 참고 폴더에서 엽니다.
 // fileTip: 파일 칩에 올렸을 때의 안내(홈의 세션은 "이 대화의 폴더…"). 주지 않으면 그 방(dm: room.dm 으로 채널·다이렉트 메시지)의 참고 폴더 안내입니다.
 export default function Sources({ label, text, refs, roomId, dm = null, source = null, fileTip: tip, onToast }) {
-  const fileTip = tip || `${thisRoom(dm, '의')} 참고 폴더에서 열어 봐요.`;
+  const { t } = useT();
+  const fileTip = tip || t('misc.sources.fileTip', { kind: roomKind(dm) });
   const items = sourceItems(refs || text);
   const files = useMemo(() => source || (roomId ? folderFiles(roomId) : null), [roomId, source]);
   const [viewing, setViewing] = useState(null);
@@ -30,7 +32,7 @@ export default function Sources({ label, text, refs, roomId, dm = null, source =
           const name = it.text.replace(/:\d+(-\d+)?$/, '').split('/').pop() || it.text;
           return <button key={it.text} type="button" className="src-chip" title={`${it.text}\n${fileTip}`} onClick={() => setViewing({ id: it.text, name })}>{inner}</button>;
         }
-        return <span key={it.text} className="src-chip selectable" title={it.kind === 'search' ? `웹에서 찾아본 말: ${it.text}` : it.text}>{inner}</span>;
+        return <span key={it.text} className="src-chip selectable" title={it.kind === 'search' ? t('misc.sources.search', { text: it.text }) : it.text}>{inner}</span>;
       })}
       {viewing && <FilePreview file={viewing} source={files} onClose={() => setViewing(null)} onToast={onToast} />}
     </div>

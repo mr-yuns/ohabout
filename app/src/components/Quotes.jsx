@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Icon, IconButton } from '../ui.jsx';
 import { whenText } from '../lib/format.js';
+import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { tTable } from '../lib/tTable.js';
 import { quoteCheck, quoteOf, quoteWho, stampOf } from '../../electron/quotes.mjs';
 
 import { readQuoteOriginals } from '../../electron/quoteOriginals.mjs';
@@ -8,16 +11,13 @@ import { readQuoteOriginals } from '../../electron/quoteOriginals.mjs';
 import { activityPlainText } from '../../core/activityRequest.mjs';
 
 // 확인 결과 표시(질문 카드에서만): 고른 글의 글쓴이·시각·본문은 질문한 사람이 적어 보낸 값이라, 이 Mac 의 원래 글과 견줘 보입니다.
-const CHECK_TEXT = {
-  ok: '원본 메시지와 같아요',
-  diff: '원본 메시지와 달라요',
-  unknown: '이 Mac에서 확인할 수 없는 메시지(질문한 사람이 옮겨 적음)',
-};
+const CHECK_TEXT = tTable('misc.quote', ['ok', 'diff', 'unknown']);
 
 // 고른 글 목록: 글마다 글쓴이·시각과 본문(글자 그대로, 링크·마크다운으로 해석하지 않음).
 // getMsg 가 있으면(방의 질문 카드) 이 Mac 의 원래 글과 견준 결과를 붙이고, 다르면 글쓴이는 원래 글의 값으로 보입니다.
 // onJump 가 있으면 원래 글이 있을 때 "원래 글"로 갑니다. onRemove 가 있으면 글마다 빼기 단추를 둡니다(보내기 전의 칩).
 export function QuoteList({ quotes, getMsg, onJump, onRemove }) {
+  const { t } = useT();
   return (
     <ol className="quote-list">
       {quotes.map((q) => {
@@ -25,7 +25,7 @@ export function QuoteList({ quotes, getMsg, onJump, onRemove }) {
         const check = getMsg ? quoteCheck(q, orig) : null;
         const real = check && check.state !== 'unknown' ? quoteOf(orig) : null;
         const who = quoteWho(real || q);
-        const status = orig?.deleted ? '삭제된 원본 메시지' : CHECK_TEXT[check?.state];
+        const status = orig?.deleted ? t('misc.quote.deleted') : CHECK_TEXT[check?.state];
         return (
           <li key={q.id} className={`quote-item${check ? ` check-${check.state}` : ''}`}>
             <div className="quote-item-head">
@@ -33,11 +33,11 @@ export function QuoteList({ quotes, getMsg, onJump, onRemove }) {
               <span className="quote-item-time">{stampOf(real?.at || q.at) && whenText(real?.at || q.at)}</span>
               {check && <span className={`quote-item-note ${check.state}`}>{check.state === 'ok' && <Icon.Check size={12} />}{status}</span>}
               <span className="grow" />
-              {check && check.state !== 'unknown' && onJump && <button type="button" className="link-btn" onClick={() => onJump(q.id, orig.threadId || null)}>원본 메시지</button>}
-              {onRemove && <IconButton className="quote-x" label={`${quoteWho(q)} 메시지 빼기`} title="빼기" onClick={() => onRemove(q.id)}><Icon.Close size={12} /></IconButton>}
+              {check && check.state !== 'unknown' && onJump && <button type="button" className="link-btn" onClick={() => onJump(q.id, orig.threadId || null)}>{t('misc.quote.original')}</button>}
+              {onRemove && <IconButton className="quote-x" label={t('misc.quote.removeOne', { who: quoteWho(q) })} title={t('misc.quote.remove')} onClick={() => onRemove(q.id)}><Icon.Close size={12} /></IconButton>}
             </div>
             <div className="quote-item-text selectable">{activityPlainText(q.text)}</div>
-            {real && real.text !== q.text && <details className="quote-current"><summary>현재 원문과 비교</summary>
+            {real && real.text !== q.text && <details className="quote-current"><summary>{t('misc.quote.compare')}</summary>
               <div className="quote-item-text selectable">{activityPlainText(real.text)}</div>
             </details>}
           </li>
@@ -50,6 +50,7 @@ export function QuoteList({ quotes, getMsg, onJump, onRemove }) {
 // 접힌 인용: "고른 글 N개"를 누르면 펼쳐 봅니다. onClear 가 있으면 모두 빼는 단추(보내기 전의 칩).
 // getMsg 가 있으면 확인하지 못했거나 다른 글이 있을 때 접힌 줄에도 그 수를 보입니다.
 export function QuoteFold({ quotes, roomId, getMsg, onJump, onRemove, onClear, open: startOpen = false, label }) {
+  const { t } = useT();
   const [open, setOpen] = useState(startOpen);
   const [remote, setRemote] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -76,7 +77,7 @@ export function QuoteFold({ quotes, roomId, getMsg, onJump, onRemove, onClear, o
     readQuoteOriginals(window.room.api, roomId, [...wanted], signal).then(messages => {
       if (!signal.aborted) setRemote({ key, messages: new Map([...messages,...updates]) });
     }).catch(e => {
-      if (!signal.aborted) setRemote({ key, error: e.message || '원본 메시지를 확인하지 못했어요.',
+      if (!signal.aborted) setRemote({ key, error: e.message || tNow('misc.quote.checkFail'),
         denied: ['unauthorized','forbidden','no_room','not_member','session_changed'].includes(e.code), messages: updates });
     });
     const retry = () => setAttempt(n => n + 1);
@@ -94,13 +95,13 @@ export function QuoteFold({ quotes, roomId, getMsg, onJump, onRemove, onClear, o
         <button type="button" className="quote-fold-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {<Icon.Chevron open={open} size={12} />}
           <Icon.Reply size={13} />
-          <span>{label || `선택한 메시지 ${quotes.length}개`}</span>
-          {odd > 0 && <span className="quote-item-note diff">원본과 다른 메시지 {odd}개</span>}
+          <span>{label || t('misc.quote.selected', { n: quotes.length })}</span>
+          {odd > 0 && <span className="quote-item-note diff">{t('misc.quote.odd', { n: odd })}</span>}
         </button>
-        {onClear && <IconButton className="quote-x" label="선택한 메시지 모두 빼기" onClick={onClear}><Icon.Close size={12} /></IconButton>}
+        {onClear && <IconButton className="quote-x" label={t('misc.quote.clear')} onClick={onClear}><Icon.Close size={12} /></IconButton>}
       </div>
-      {open && result?.loading && <p className="hint" role="status">원본 메시지를 확인하고 있어요.</p>}
-      {open && result?.error && <p className="hint" role="status">{result.error} <button type="button" className="link-btn" onClick={() => setAttempt(n => n + 1)}>다시 시도</button></p>}
+      {open && result?.loading && <p className="hint" role="status">{t('misc.quote.checking')}</p>}
+      {open && result?.error && <p className="hint" role="status">{result.error} <button type="button" className="link-btn" onClick={() => setAttempt(n => n + 1)}>{t('common.retry')}</button></p>}
       {open && <QuoteList quotes={quotes} getMsg={original} onJump={onJump} onRemove={onRemove} />}
     </div>
   );

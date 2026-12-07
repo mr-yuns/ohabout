@@ -16,7 +16,7 @@ import { Avatar, Busy, Icon, haptic, useLongPress } from './parts.jsx';
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
 import { authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
 import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, LEGACY_SERVICE_BOT, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf } from '@core/botName.mjs';
-import { SOURCE_EDITED } from '@app/lib/msgEdit.js';
+import { sourceEdited } from '@app/lib/msgEdit.js';
 import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
 import { hideBlockedAuthor } from '@core/content.mjs';
 import { systemText } from '@core/systemText.mjs';
@@ -164,7 +164,7 @@ function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
   const source = authors ? hideBlockedAuthor(known || fetched, authors) : (known || fetched);
   const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null);
   // 글 줄의 답장 머리는 시안(m-quote)처럼 이름만(굵게) 두고, 화면 읽기에는 "○○에게 답장"을 그대로 읽어요.
-  const inner = <><span className="reply-head-who">{head.who.replace(/에게 답장$/, '')}{head.edited ? <span className="reply-head-edited">{SOURCE_EDITED}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
+  const inner = <><span className="reply-head-who">{head.who.replace(/에게 답장$/, '')}{head.edited ? <span className="reply-head-edited">{sourceEdited()}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
   if (!head.open) return <div className="reply-head">{inner}</div>;
   return (
     <button type="button" className="reply-head" onClick={() => { haptic('tap'); onJump(id, source); }} aria-label={`${head.who}: ${head.text}, 원문으로 가기`}>{inner}</button>
