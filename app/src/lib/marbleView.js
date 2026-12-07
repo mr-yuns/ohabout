@@ -5,6 +5,7 @@
 // - 모드: camera(선두를 용수철로 따라감) · mini(전체 판 작은 지도) · still(정지 장면). 움직임 줄이기면 카메라가 바로 그 자리에 가고 번쩍임·잔상이 없어요.
 import { BALL_R, W, spinnerAngle } from '../../core/games/marble/maps.mjs';
 import { PRE_STEPS } from '../../core/games/marble/engine.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const TAU = Math.PI * 2;
@@ -216,7 +217,7 @@ export class MarbleScene {
         g.fillRect(X(8 + i * q), Y(fy - q + j * q), q * s + 0.5, q * s + 0.5);
       }
       g.globalAlpha = 1;
-      if (detail) { g.font = `700 ${Math.round(11 * s)}px ${FONT}`; g.fillStyle = this.ink; g.textAlign = 'left'; g.fillText('결승', X(14), Y(fy - q - 6)); }
+      if (detail) { g.font = `700 ${Math.round(11 * s)}px ${FONT}`; g.fillStyle = this.ink; g.textAlign = 'left'; g.fillText(t('games.view.finish'), X(14), Y(fy - q - 6)); }
     }
     g.lineCap = 'round'; g.strokeStyle = th.wall;
     for (const sg of m.segs) {
@@ -373,7 +374,8 @@ export class MarbleScene {
       const wy = this.pos[b * 3 + 1];
       if (wy < y0 || wy > y1) continue;
       const rank = this.finished(b) ? this.rank(b) : 0;
-      const text = `${rank ? `${rank}등 ` : ''}${labels[b] ?? `${b + 1}번`}`;
+      const ball = labels[b] ?? t('games.marble.ballN', { n: b + 1 });
+      const text = rank ? t('games.marble.resultPlace', { n: rank, name: ball }) : ball;
       let tw = this.widths.get(text);
       if (tw == null) { tw = c.measureText(text).width; this.widths.set(text, tw); }
       const ph = fs + 8; const pw = tw + 14;
@@ -405,9 +407,10 @@ export class MarbleScene {
       c.fillText(String(Math.max(1, num)), cx, cy + 2);
       if (R > 30) {
         const fs2 = Math.max(11, Math.round(R * 0.2)); c.font = `600 ${fs2}px ${FONT}`;
-        const lw = c.measureText('출발까지').width + 20;
+        const untilStart = t('games.view.untilStart');
+        const lw = c.measureText(untilStart).width + 20;
         c.fillStyle = SURF[dark ? 'dark' : 'light']; rr(c, cx - lw / 2, cy + R + 8, lw, fs2 + 10, (fs2 + 10) / 2); c.fill();
-        c.fillStyle = SUB[dark ? 'dark' : 'light']; c.fillText('출발까지', cx, cy + R + 13 + fs2 / 2);
+        c.fillStyle = SUB[dark ? 'dark' : 'light']; c.fillText(untilStart, cx, cy + R + 13 + fs2 / 2);
       }
       return;
     }
@@ -415,7 +418,7 @@ export class MarbleScene {
     const fi = Math.max(0, Math.min(this.rec.frames - 1, Math.round(this.frame)));
     const rate = this.rec.rates[fi] / 1024;
     if ((rate < 0.8 || rate > 1.3) && this.runningOrder().length) {
-      const txt = rate < 0.8 ? '느리게 ×0.3' : '빨리 ×2';
+      const txt = rate < 0.8 ? t('games.view.slow') : t('games.view.fast');
       c.font = `600 11px ${FONT}`; const tw = c.measureText(txt).width + 20;
       const x = this.w - tw - 12; const y = this.o.pillTop;
       c.fillStyle = rate < 0.8 ? (dark ? '#3d2f18' : '#fdf1dc') : (dark ? '#383733' : '#efeee9');

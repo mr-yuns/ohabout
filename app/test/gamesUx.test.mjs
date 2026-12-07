@@ -10,6 +10,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { makeRand, seedHashOf } from '../core/games/random.mjs';
 import { advance, gameModule, verifyFairness } from '../core/games/index.mjs';
+import ko from '../core/i18n/ko/index.mjs';
 import { HOLD_SPEED, SPEEDS, createPlayClock, loadRace, onRaces, peekRace, raceOf } from '../src/lib/marble.js';
 import { fairness, fairnessText, gamePostError, putGame, useGame } from '../src/lib/games.js';
 import { WORKER_PATH_RE, runGameWork, trustedWorkerUrl } from '../src/lib/gameWork.js';
@@ -63,7 +64,7 @@ test('공정성 창·시트·경주 창 코드에 기술 값(씨앗 해시·공�
     assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''), /['"`>][^'"`<]*(씨앗|보탠 값|뽑기 목록)[^'"`<]*['"`<]/, p);
   }
   // 설정 창 설명에도 씨앗이 없어요
-  assert.doesNotMatch(read('src/lib/games.js').match(/marble: '[^']*'/)[0], /씨앗/);
+  assert.doesNotMatch(ko.games.setup.desc.marble, /씨앗/);
 });
 
 test('끝난 구슬 경주 카드: 공정성 확인은 화면 밖에서 하고(처음엔 "공정성 확인"), 끝나면 "공정성 확인됨 ✓". 카드에 기술 값 없음', async () => {

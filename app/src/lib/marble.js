@@ -8,10 +8,12 @@ import { MAPS, getMap, mapInfo } from '../../core/games/marble/maps.mjs';
 import { MARBLE_RULE_NAMES } from '../../core/games/marble.mjs';
 import { distinctInitials } from './format.js';
 import { runGameWork } from './gameWork.js';
+import { t } from '../../core/i18n/index.mjs';
+import { tTable } from './tTable.js';
 import { computeRace, raceInput } from './raceCalc.js';
 
 export { MAPS, mapInfo, MARBLE_RULE_NAMES };
-export const MARBLE_LEVELS = ['', '쉬움', '보통', '조금 어려움', '조금 어려움', '아주 어려움'];
+export const MARBLE_LEVELS = tTable('games.marble.level', { 1: 'l1', 2: 'l2', 3: 'l3', 4: 'l3', 5: 'l5' });
 // 맵별 대략 시간(엔진으로 12명·씨앗 여러 개를 돌려 잰 끝 도착 시간, STAGE3.md)
 export const MARBLE_SECONDS = { grove: 16, doors: 25, stairs: 30, bubbles: 16, hourglass: 21 };
 
@@ -48,7 +50,7 @@ export function ballLetters(labels) {
 export function marbleMapLine(config) {
   const m = mapInfo(config?.map);
   if (!m) return '';
-  return `${m.name} · ${MARBLE_LEVELS[m.level]} · 약 ${MARBLE_SECONDS[m.id]}초 · ${MARBLE_RULE_NAMES[config.rule] || '1등만'}`;
+  return t('games.marble.mapLine', { map: m.name, level: MARBLE_LEVELS[m.level], sec: MARBLE_SECONDS[m.id], rule: MARBLE_RULE_NAMES[config.rule] || t('games.marble.ruleFirst') });
 }
 
 // ── 경주 계산(한 번만): 게임 번호 + 씨앗 + salt + 설정이 같으면 같은 기록을 다시 써요.
@@ -223,19 +225,19 @@ export { frameAtMs, msAtStep };
 
 /** 결과 시각 글: 1등은 "0:13.42", 나머지는 "+0.97초" */
 export function finishText(ms, firstMs) {
-  if (ms == null) return '못 들어옴';
+  if (ms == null) return t('games.marble.didNotFinish');
   if (firstMs == null || ms === firstMs) { const s = ms / 1000; const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}`; }
-  return `+${((ms - firstMs) / 1000).toFixed(2)}초`;
+  return t('games.marble.behind', { s: ((ms - firstMs) / 1000).toFixed(2) });
 }
 /** 결과 한 줄(카드 읽기·모아 보기): "1등 쌀국수", "꼴등 도윤", "1등 쌀국수 · 2등 라멘 …" */
 export function marbleResultText(game, labels = []) {
   const r = game?.result;
-  if (!r?.order) return r?.stopped ? '여기서 끝냈어요' : '';
-  const name = (i) => labels[i] ?? `${i + 1}번`;
+  if (!r?.order) return r?.stopped ? t('games.result.stopped') : '';
+  const name = (i) => labels[i] ?? t('games.marble.ballN', { n: i + 1 });
   const rule = game.config?.rule || 'first';
-  if (rule === 'last') return `꼴등 ${name(r.order[r.order.length - 1])}`;
-  if (rule === 'all') return r.order.slice(0, 3).map((i, k) => `${k + 1}등 ${name(i)}`).join(' · ') + (r.order.length > 3 ? ' …' : '');
-  return `1등 ${name(r.order[0])}`;
+  if (rule === 'last') return t('games.marble.resultLast', { name: name(r.order[r.order.length - 1]) });
+  if (rule === 'all') return r.order.slice(0, 3).map((i, k) => t('games.marble.resultPlace', { n: k + 1, name: name(i) })).join(' · ') + (r.order.length > 3 ? ' …' : '');
+  return t('games.marble.resultFirst', { name: name(r.order[0]) });
 }
 
 /**
@@ -245,9 +247,9 @@ export function marbleResultText(game, labels = []) {
 export function marbleItems({ source, people = [], nameOf, text = '', splitItems }) {
   const custom = source !== 'room';
   const names = custom ? splitItems(text) : people.map(nameOf);
-  if (names.length < MIN_BALLS) return { error: `구슬은 ${MIN_BALLS}개 이상이어야 해요.` };
-  if (names.length > MAX_BALLS) return { error: `구슬은 ${MAX_BALLS}개까지예요.` };
-  if (names.some((l) => l.length > 20)) return { error: '항목은 20자까지 입력할 수 있어요.' };
+  if (names.length < MIN_BALLS) return { error: t('games.marble.tooFew', { min: MIN_BALLS }) };
+  if (names.length > MAX_BALLS) return { error: t('games.marble.tooMany', { max: MAX_BALLS }) };
+  if (names.some((l) => l.length > 20)) return { error: t('games.err.itemLen') };
   const labels = numberedLabels(names);
   return { labels, ...(custom ? {} : { people: people.slice() }) };
 }
@@ -262,8 +264,8 @@ export function rememberMap(id) {
 
 /** 경주 화면의 읽기 한 줄(3초마다): "선두 하린, 2위 준호, 3위 태오. 서연님 5위" */
 export function standingsLine(st, labels, meIndex = -1) {
-  const name = (i) => labels[i] ?? `${i + 1}번`;
-  const head = st.order.slice(0, 3).map((i, k) => (k === 0 ? `선두 ${name(i)}` : `${k + 1}위 ${name(i)}`)).join(', ');
+  const name = (i) => labels[i] ?? t('games.marble.ballN', { n: i + 1 });
+  const head = st.order.slice(0, 3).map((i, k) => (k === 0 ? t('games.marble.lead', { name: name(i) }) : t('games.marble.rank', { n: k + 1, name: name(i) }))).join(', ');
   const me = meIndex >= 0 ? st.order.indexOf(meIndex) : -1;
-  return me >= 3 ? `${head}. ${name(meIndex)}님 ${me + 1}위` : head;
+  return me >= 3 ? t('games.marble.mine', { head, name: name(meIndex), n: me + 1 }) : head;
 }
