@@ -41,9 +41,13 @@ test('갈 곳: 확인 대기 → 서비스 봇 칸 + 승인 시트, 뺌·만료 
   assert.deepEqual(pushRoute({ roomId: 5, messageId: 9, threadId: 8 }), { to: 'room', roomId: 5, threadId: 8, focusId: 9 });
   assert.equal(pushRoute(null), null);
   assert.equal(pushRoute({ roomId: null }), null);
-  // 서버가 보내는 서비스 봇 알림 종류와 짝(서버 PUSH_TEXT)
+  // 서버가 보내는 서비스 봇 알림 종류와 짝(서버 PUSH_KINDS, 문구는 사전 push.*)
   const server = read('../../server/src/server.js');
-  for (const k of SVC_PUSH_KINDS) assert.match(server, new RegExp(`  ${k}: \\(d\\) =>`), k);
+  const dict = read('../../server/src/i18n/ko/push.mjs');
+  for (const k of SVC_PUSH_KINDS) {
+    assert.match(server, new RegExp(`const PUSH_KINDS = \\[[^\\]]*'${k}'`), k);
+    assert.match(dict, new RegExp(`  ${k}: `), k);
+  }
 });
 
 test('알림이 가리킨 확인 찾기: 실행 번호가 있으면 그 실행, 예전 알림은 같은 봇만 확인', () => {
