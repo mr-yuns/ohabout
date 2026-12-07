@@ -136,6 +136,8 @@ test('matchLocale: 지역 코드 중국어 팩(zh-CN·zh-TW)도 기기 그대로
   assert.equal(matchLocale('zh', ['en', 'zh-CN', 'zh-TW']), 'zh-CN');
   // 체계 팩(zh-Hant)은 체계가 있는 기기 태그에서도 같은 체계 지역 팩보다 먼저
   for (const d of ['zh-Hant-HK', 'zh-Hant-MO', 'zh-HK']) assert.equal(matchLocale(d, ['en', 'zh-Hant', 'zh-TW']), 'zh-Hant', d);
+  assert.equal(matchLocale('zh-Hant-TW', ['en', 'zh-Hant', 'zh-TW']), 'zh-TW', '기기 지역 팩이 체계 팩보다 먼저');
+  assert.equal(matchLocale('zh-Hant-HK', ['en', 'zh-Hant', 'zh-HK']), 'zh-HK');
   // 같은 체계 지역 팩이 여럿이면 기기 지역과 같은 것이 먼저
   assert.equal(matchLocale('zh-Hant-TW', ['en', 'zh-HK', 'zh-TW']), 'zh-TW');
   assert.equal(matchLocale('zh-Hans-SG', ['en', 'zh-CN', 'zh-SG']), 'zh-SG');
