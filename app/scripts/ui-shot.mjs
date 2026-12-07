@@ -5,9 +5,13 @@
 // 장면 파일(JSON 배열):
 //   { "name": "home", "size": [1176, 744], "theme": "light" | "dark", "steps": [ ... ] }
 // steps 의 한 칸은 아래 중 하나입니다(차례로 실행, 칸마다 settle 만큼 기다림).
+//   --lang ko|en: 앱 언어(설정 › 언어와 같은 값: 로그인 전엔 config.json 의 lastLanguage, 로그인 뒤엔 setPrefs({language}))로 띄움. 단추 글자는 언어마다 달라서 { "click": { "ko": "…", "en": "…" } } · { "click": { "key": "사전.키" } } 로 쓸 수 있고,
+//     한국어 문자열은 en 에서 같은 사전 키의 영어 글로 자동 변환(shotLang.mjs). 되도록 clickCss 를 쓰세요.
+//   --audit: 장면마다 찍은 뒤 화면을 검사해 <out>/audit.json 에 씀(영어인데 남은 한글·잘린 글·화면 밖 요소, shotLang.mjs 의 auditExpr). 장면 칸 "audit": false 면 건너뜀.
+//   장면 칸 "runner": "auth" 는 ui-shot-auth.mjs 가 찍고 여기서는 건너뜀. "popout": "방 이름" 은 그 방을 별도 창으로 열어 그 창을 찍음(최소 폭 720).
 //   { "click": "버튼 글자", "scope": "button" }   글자·aria-label·title 이 같은 단추를 실제 마우스로 누름(scope 는 선택자, 기본 button). "includes": true 면 글자가 들어 있기만 해도 찾음("홈 9" 같은 이름)
 //   { "clickIf": "글자", "scope": "선택자" }       그 단추가 있을 때만 누름
-//   { "clickCss": ".rail-me" }                     선택자로 찾은 요소를 누름
+//   { "clickCss": ".rail-me", "nth": 0 }          선택자로 찾은 요소를 누름(nth: 몇 번째, 기본 0)
 //   { "fill": ["#선택자", "글자"] }                입력칸에 씀
 //   { "key": "Escape" }                            Escape · Enter · Tab 같은 키 하나
 //   { "eval": "document.title", "print": true }  화면 안에서 식을 실행(print 면 결과를 출력)
@@ -23,11 +27,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from './shotWorld.mjs';
 import { seedSettingsExtras } from './shotExtras.mjs';
+import { auditExpr } from './shotLang.mjs';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false, 'server-options': '', world: '', env: '' };
+const opt = { scenes: '', out: '', only: '', keepOpen: false, audit: false, lang: '', 'server-options': '', world: '', env: '' };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
+  else if (args[i] === '--audit') opt.audit = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
 }
 if (!opt.scenes || !opt.out) {
@@ -36,7 +42,7 @@ if (!opt.scenes || !opt.out) {
 }
 const scenes = JSON.parse(await readFile(resolve(opt.scenes), 'utf8'));
 const only = opt.only ? new Set(opt.only.split(',')) : null;
-const picked = scenes.filter((scene) => !only || only.has(scene.name));
+const picked = scenes.filter((scene) => scene.runner !== 'auth' && (!only || only.has(scene.name)));
 if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit(2); }
 await mkdir(resolve(opt.out), { recursive: true });
 
@@ -44,7 +50,7 @@ const SETTLE = 450;
 const password = randomUUID();
 const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜(shotWorld 의 NOW)에서 이어서 흐름
 // 임시 서버 설정(예: 계정 삭제를 켠 서버 화면). 서비스 봇은 켜 둠(ROOM_SERVICE_BOTS 와 같은 표지).
-const h = await createHarness({ prefix: 'ohabout-ui-shot-', allowedDomain: 'example.com', serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true, svcConnectors: true, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
+const h = await createHarness({ prefix: 'ohabout-ui-shot-', allowedDomain: 'example.com', lang: opt.lang, serverOptions: { clock: clock.now, rateLimit: false, serviceBots: true, svcConnectors: true, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
 
 // 견본 자료 중 내 메모와 화면 시계: 화면(렌더러)의 roomBridge 로 넣어서 앱이 직접 잠가 보냅니다. 나머지(사람·채널·메시지)는 shotWorld.mjs 가 서버에 넣어요.
 const SEED = `(async () => {
@@ -56,6 +62,8 @@ const SEED = `(async () => {
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
     // 이 Mac 에 로그인된 에이전트를 연결한 상태(에이전트 목록·홈의 연결 안내가 연결 뒤 모습). 연결 안 한 상태가 필요한 장면은 장면 steps 에서 해제.
     try { if (${opt.world !== 'noagent'}) for (const id of ['claude', 'codex', 'kiro', 'gemini', 'cursor']) await window.room.connectLocalAgents(id); } catch (e) { out.connectError = String(e.message || e); }
+    // 앱 언어(설정 › 언어와 같은 길)
+    try { if (${JSON.stringify(opt.lang)}) await window.room.setPrefs({ language: ${JSON.stringify(opt.lang)} }); } catch (e) { out.languageError = String(e.message || e); }
     // 에이전트 작업 두세 개에 글을 보내 실제 "승인·질문을 기다리는" 상태로 둠(지어낸 에이전트가 요청을 띄우고 기다림). 기다리느라 끝나지 않으니 기다리지 않음.
     try {
       if (${!opt.world || opt.world === 'nowait' || opt.world === 'idle'}) {
@@ -91,9 +99,9 @@ const SEED = `(async () => {
 })()`;
 
 // 크기·밝기 흉내는 그 연결이 살아 있는 동안만 유지되므로, 장면 내내 열어 두는 연결 하나로 설정하고 찍습니다.
-async function openSession(port) {
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-  const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+async function openSession(port, wsUrl = '') {
+  const targets = wsUrl ? [] : await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const ws = new WebSocket(wsUrl || targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener('open', r));
   let id = 0;
   const pending = new Map();
@@ -106,10 +114,10 @@ let held = null; // 끌기 도중(step.drag.hold)에 멈춘 마우스 자리
 const steps = async (ui, list) => {
   for (const step of list) {
     if (step.click) await ui.click(step.click, step.scope, step.includes);
-    else if (step.clickCss) await ui.clickCss(step.clickCss);
+    else if (step.clickCss) await ui.clickCss(step.clickCss, step.nth || 0);
     else if (step.fill) await ui.fill(step.fill[0], step.fill[1]);
     else if (step.clickIf) { // 있을 때만 누름(앞 장면이 남긴 창을 닫는 용도)
-      const there = await ui.read(`[...document.querySelectorAll(${JSON.stringify(step.scope || 'button')})].some(el => el.getBoundingClientRect().width && [el.innerText.trim(), el.ariaLabel, el.title].some(s => typeof s === 'string' && s.includes(${JSON.stringify(step.clickIf)})))`);
+      const there = await ui.read(`[...document.querySelectorAll(${JSON.stringify(step.scope || 'button')})].some(el => el.getBoundingClientRect().width && [el.innerText.trim(), el.ariaLabel, el.title].some(s => typeof s === 'string' && ${JSON.stringify(h.L(step.clickIf))}.some(c => s.includes(c))))`);
       if (there) await ui.click(step.clickIf, step.scope, true);
     }
     else if (step.drag) { held = await ui.drag(step.drag.from, step.drag.to, { hold: !!step.drag.hold }); }
@@ -164,7 +172,35 @@ try {
   await delay(2500);
   const session = await openSession(ui.port);
   let failed = 0;
+  const audit = {};
+  // 방 하나의 별도 창(popout)을 열어 그 창 하나만 찍습니다(최소 폭 720). 끝나면 창을 닫아요.
+  async function shootPopout(scene) {
+    const pages = async () => (await (await fetch(`http://127.0.0.1:${ui.port}/json`)).json()).filter((t) => t.type === 'page');
+    const before = new Set((await pages()).map((t) => t.id));
+    const roomId = await ui.read(`(async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === ${JSON.stringify(scene.popout)})?.id)()`);
+    if (!roomId) throw new Error('방을 찾지 못했어요: ' + scene.popout);
+    await ui.read(`window.room.openRoomWindow(${Number(roomId)})`);
+    let target = null;
+    for (let i = 0; i < 100 && !target; i++) { await delay(200); target = (await pages()).find((t) => !before.has(t.id)); }
+    if (!target) throw new Error('별도 창이 열리지 않았어요');
+    const pop = await openSession(ui.port, target.webSocketDebuggerUrl);
+    try {
+      const [width, height] = scene.size || [720, 640];
+      await pop.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await pop.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
+      const evalIn = async (expression) => (await pop.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
+      for (let i = 0; i < 100 && !(await evalIn("!!document.querySelector('.msg-body, .msg-text, .composer-input, textarea')")); i++) await delay(200);
+      await delay(1500 + SETTLE);
+      const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
+      await writeFile(file, Buffer.from((await pop.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+      console.log('저장:', file);
+      if (opt.audit && scene.audit !== false) audit[`${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}`] = (await pop.send('Runtime.evaluate', { expression: auditExpr({ lang: opt.lang || 'ko' }), returnByValue: true })).result?.result?.value;
+      await evalIn('window.close()').catch(() => {});
+    } finally { pop.close(); }
+    await delay(600);
+  }
   for (const scene of picked) {
+    if (scene.popout) { try { await shootPopout(scene); } catch (err) { console.error('장면 실패:', scene.name, String(err.message || err).slice(0, 120)); failed++; } continue; }
     const [width, height] = scene.size || [1176, 744];
     await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
@@ -176,7 +212,9 @@ try {
     const shot = await session.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(file, Buffer.from(shot.result.data, 'base64'));
     console.log('저장:', file);
+    if (opt.audit && scene.audit !== false) audit[`${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}`] = await ui.read(auditExpr({ lang: opt.lang || 'ko' })).catch((e) => ({ error: String(e.message || e) }));
   }
+  if (opt.audit) await writeFile(join(resolve(opt.out), 'audit.json'), JSON.stringify({ ...(await readFile(join(resolve(opt.out), 'audit.json'), 'utf8').then(JSON.parse, () => ({}))), ...audit }, null, 1)); // --only 로 일부만 다시 찍으면 앞서 남긴 검사 결과에 합침
   if (failed) process.exitCode = 1;
 } finally {
   if (opt.keepOpen) { console.log('창을 열어 둡니다. Ctrl+C 로 끝내세요.'); await new Promise(() => {}); }
