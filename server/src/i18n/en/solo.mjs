@@ -1,6 +1,6 @@
 // 에이전트 작업 목록 문구(영어).
 // 채널·다이렉트 메시지에 묶인 작업의 자리를 영어로: 제목이 있으면 “제목”, 없으면 종류로(kind: 'dm'|'channel'|'').
-const place = (p) => (p.title ? `“${p.title}”` : p.kind === 'dm' ? 'this direct message' : p.kind ? 'this channel' : 'another place');
+const place = (p) => (p.title ? `"${p.title}"` : p.kind === 'dm' ? 'this direct message' : p.kind ? 'this channel' : 'another place');
 
 export default {
   day: {
@@ -14,13 +14,13 @@ export default {
   homeFolder: 'Home folder',
   unknownFolder: 'Unknown folder',
   tag: {
-    taskLabel: '“{title}” task',
+    taskLabel: '"{title}" task',
     elsewhere: 'Open in another app',
     locked: 'Folder unavailable',
   },
   note: {
-    workspace: (p) => `This is the work area of ${place(p)}. Click to continue here. It has the same history as the work area panel there.`,
-    channel: (p) => `In use in the work area of ${place(p)}. Click to go there.`,
+    workspace: (p) => `This is the work area of ${place(p)}. Select to continue here. It has the same history as the work area panel there.`,
+    channel: (p) => `In use in the work area of ${place(p)}. Select to go there.`,
     busy: 'The agent is working.',
     elsewhere: 'This task is also open in Claude Code, so the two may conflict.',
   },
@@ -64,7 +64,7 @@ export default {
     none: '0 tasks',
   },
   ask: {
-    one: (p) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} “${p.name}”?`,
+    one: (p) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} "${p.name}"?`,
     many: (p, h) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} ${h.plural(p.n, { one: '# task', other: '# tasks' })}?`,
     subDelete: "This can't be undone.",
     subClaude: 'Claude tasks are only hidden in the ohabout list.',
@@ -78,7 +78,7 @@ export default {
       unarchive: (p, h) => `Unarchived ${h.plural(p.n, { one: '# task', other: '# tasks' })}.`,
       delete: (p, h) => `Deleted ${h.plural(p.n, { one: '# task', other: '# tasks' })}.`,
     },
-    stopped: (p, h) => `Stopped, so ${h.plural(p.n, { one: '# task is', other: '# tasks are' })} left.`,
+    stopped: (p, h) => `Stopped. ${h.plural(p.n, { one: '# task is', other: '# tasks are' })} left.`,
     skipOne: {
       channel: (p) => `Couldn't ${p.verb}: it is used in a channel or direct message.`,
       elsewhere: (p) => `Couldn't ${p.verb}: it is open in another app (Claude app or Claude Code).`,
@@ -103,7 +103,7 @@ export default {
     form: 'Waiting for input',
   },
   agentSubject: (p) => p.agent || 'The agent',
-  agentAnswered: '{subject} replied to “{title}”.',
+  agentAnswered: '{subject} replied to "{title}".',
   agentAnsweredNoTitle: '{subject} replied.',
   status: {
     busy: 'Working',
@@ -201,7 +201,7 @@ export default {
     taskSettings: 'Settings for this task',
     startOther: 'Start with another agent',
     folderFreeTip: '{path} · You can change it until you send the first request',
-    resumeRecent: 'Pick up from a recent folder',
+    resumeRecent: 'Select up from a recent folder',
     nothingToResume: 'No tasks to continue yet',
     inFolder: ' · {name} folder',
     openExisting: 'Open an existing task',
@@ -228,9 +228,9 @@ export default {
     cantHere: "Can't continue in this folder.",
     newOtherFolder: 'New task in another folder',
     homeWide: 'This task used your whole home folder.',
-    confirmOnce: 'We confirm once before continuing.',
+    confirmOnce: "You'll be asked to confirm once before it continues.",
     continue: 'Continue',
-    goTo: () => 'Go to conversation',
+    goTo: (p) => `Go to ${p.where}`,
     created: 'New task created. You can open it from the agent list.',
     reloadFailed: "Couldn't refresh the task list. {error}",
     checkFailed: "Couldn't check agent status. {error}",

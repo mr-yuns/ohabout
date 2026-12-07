@@ -479,7 +479,7 @@ const main = {
     reasoningEffortValueIsnt: "The reasoning effort value isn't valid.",
     speedValueIsntValid: "The speed value isn't valid.",
     thinkingValueIsntValid: "The thinking value isn't valid.",
-    permissionModeValueIsnt: "The permission mode value isn't valid.",
+    permissionModeValueIsnt: "This approval mode isn't supported. Update the app.",
     approvalModeValueIsnt: "The approval mode value isn't valid.",
     planModeValueIsnt: "The plan mode value isn't valid.",
     reasoningSummaryValueIsnt: "The reasoning summary value isn't valid.",
@@ -539,7 +539,7 @@ const main = {
     codexMode: {
       default: {
         label: 'Default settings',
-        desc: 'Uses the sandbox, approval mode and auto review from my Codex settings as they are.',
+        desc: 'Uses safe run, approval mode and auto review from my Codex settings as they are.',
       },
       readOnly: {
         label: 'Read only',
@@ -551,7 +551,7 @@ const main = {
       },
       fullAccess: {
         label: 'Full access',
-        desc: 'Reads and writes this whole Mac without a sandbox or asking, and can use the network too.',
+        desc: 'Reads and writes this whole Mac without safe run or asking, and can use the network too.',
       },
       plan: {
         label: 'Plan mode',
@@ -655,7 +655,7 @@ const main = {
     imageFormatIsntValid: "The image format isn't valid.",
     onlyImages128Kb: 'Only images up to 128 KB can be sent from your phone.',
     folderIsntValid: "The folder isn't valid.",
-    onlyPickFoldersYouve: "You can only pick folders that you've already used on your Mac.",
+    onlyPickFoldersYouve: "You can only select folders that you've already used on your Mac.",
     connectMac: 'Connect it on your Mac.',
     couldntCheckFolder: "Couldn't check the folder.",
     cantSelectFolder: "You can't select this folder.",
@@ -690,7 +690,7 @@ const main = {
     planApprovalAnswerIsnt: "The plan approval answer isn't valid.",
     onlyChooseAlwaysAllow: 'You can only choose "always allow" on your Mac.',
     approvalAnswerIsntValid: "The approval answer isn't valid.",
-    folderAlreadySet: (p) => `A work folder is already set ${inRoom(p.kind)}. To change it, do it on your Mac.`,
+    folderAlreadySet: (p) => `A working folder is already set ${inRoom(p.kind)}. To change it, do it on your Mac.`,
   },
   update: {
     slow: 'The connection is too slow to download the new version. Check your connection and try again.',
@@ -815,7 +815,7 @@ const main = {
     cantChooseFolderInside: "You can't choose a folder inside an ohabout work area folder.",
     couldntFindGitFolder: "Couldn't find the git folder of the original repository.",
     couldntDecideWorkArea: "Couldn't decide the work area branch name.",
-    couldntCheckGitLink: "Couldn't check the git link of the work folder.",
+    couldntCheckGitLink: "Couldn't check the git link of the working folder.",
     continuedWorkAreaEarlier: 'Continued in a work area from an earlier record.',
     openedWorkAreaBranch: 'Opened the work area (branch {branch}).',
     openedWorkAreaFolder: 'Opened the work area (folder as it is).',
@@ -877,7 +877,7 @@ const main = {
     runsStartedOtherPeoples: "Runs started by other people's messages don't work on this Mac through ACP agents.",
     codexForcedApprovalRules: "Codex forced-approval rules couldn't be placed in the run folder, so it wasn't run.",
     runRepositorysCodexSettings: "Run with the repository's Codex settings",
-    repositoryRunFolderHas: 'The repository in the run folder has Codex settings. Their allow rules and settings can skip the sandbox and approvals. Run the bot with these settings?',
+    repositoryRunFolderHas: 'The repository in the run folder has Codex settings. Their allow rules and settings can skip safe run and approvals. Run the bot with these settings?',
     repositoryHasCodexSettings: "The repository has Codex settings (.codex) that you didn't allow, so it wasn't run.",
     botCantUsePlatform: "The bot can't use this platform.",
   },
@@ -896,7 +896,7 @@ const main = {
   },
   resume: {
     isntAgentContinued: "This isn't an agent that can be continued.",
-    workFolderPathIsnt: "The work folder path isn't valid.",
+    workFolderPathIsnt: "The working folder path isn't valid.",
     couldntFindClaudeCode: "Couldn't find the Claude Code program.",
     mcpServerNameIsnt: "The MCP server name isn't valid.",
     isntAgentSign: "This isn't an agent that can sign in.",
@@ -956,7 +956,7 @@ const main = {
     scheduledMessagesCantKept: "Scheduled messages can't be kept on this Mac. Sign in again.",
   },
   terminal: {
-    couldntFindWorkFolder: "Couldn't find the work folder. Choose the folder again.",
+    couldntFindWorkFolder: "Couldn't find the working folder. Choose the folder again.",
     couldntFindOfficialCli: "Couldn't find the official CLI program. Check its install status in Settings.",
     theresNoTaskContinue: "There's no task to continue. You can open a new terminal.",
     terminalLaunchModeIsnt: "The terminal launch mode isn't valid.",
@@ -1025,7 +1025,7 @@ const main = {
     appClosedAccountChanged: "The app closed or your account changed, so it couldn't finish.",
   },
   touchedFiles: {
-    filesOutsideWorkFolder: 'Files outside the work folder open only if this task worked on them.',
+    filesOutsideWorkFolder: 'Files outside the working folder open only if this task worked on them.',
     onlyImagesOpenSign: 'Only images open from sign-in and app data folders.',
   },
   bookmarks: {
@@ -1092,8 +1092,8 @@ const main = {
   },
   workspaceGit: {
     couldntFindOriginalRepository: "Couldn't find the original repository.",
-    unchecked: "Couldn't check the git settings of the work folder.",
-    linkChanged: 'The git link of the work folder changed.',
+    unchecked: "Couldn't check the git settings of the working folder.",
+    linkChanged: 'The git link of the working folder changed.',
   },
   calendar: {
     calendarSyncTokenHas: 'The Calendar sync token has expired.',
@@ -1248,9 +1248,9 @@ const main = {
       off: 'Not taking calls',
     },
     ownerOff: (p) => `${p.name} doesn't let other people call their bot ${inRoom(p.kind)}.`,
-    severalBots: 'Several bots are named "{label}". Pick one from the @ list.',
+    severalBots: 'Several bots are named "{label}". Select one from the @ list.',
     botResting: (p) => `${p.name} is resting right now. The owner's Mac may be off, or it isn't ready to take calls ${inRoom(p.kind)}. Send it again when the member list shows "Can be called".`,
-    cantCall: 'Can\'t call the bot "{label}". Pick a bot from the @ list.',
+    cantCall: 'Can\'t call the bot "{label}". Select a bot from the @ list.',
     addMessage: 'Add what you want to send to the bot.',
   },
   autoAnswer: {

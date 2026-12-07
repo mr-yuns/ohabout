@@ -2,7 +2,7 @@
 
 export default {
   role: {
-    planning: 'Planning',
+    planning: 'Product',
     design: 'Design',
     publishing: 'Markup',
     frontend: 'Frontend',
@@ -15,13 +15,13 @@ export default {
     designDecision: 'Design decisions',
     frontendHandoff: 'Frontend handoff',
     build: 'Build',
-    verify: 'Verify & sign off',
-    investigate: 'Find the cause',
+    verify: 'QA & sign-off',
+    investigate: 'Investigation',
     fix: 'Fix',
-    verifyClose: 'Verify & close',
-    request: 'Sort out the request',
-    work: 'Do the work',
-    review: 'Review results',
+    verifyClose: 'QA & close',
+    request: 'Scoping',
+    work: 'Execution',
+    review: 'Results review',
     done: 'Done',
     planning: 'Planning',
     design: 'Design',

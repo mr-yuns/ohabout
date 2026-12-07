@@ -3,7 +3,7 @@
 
 const bot = (p) => String(p.bot || '').trim() || 'Service bot';
 const prev = (p) => String(p.prev || '').trim() || 'Service bot';
-const left = (p) => (p.owner ? `${p.owner} left, so the service bot “${bot(p)}” was removed too.` : `The service bot “${bot(p)}” was removed too.`);
+const left = (p) => (p.owner ? `${p.owner} left, so the service bot "${bot(p)}" was removed too.` : `The service bot "${bot(p)}" was removed too.`);
 
 export default {
   memberJoin: { named: '{name} joined the channel.', plain: 'Joined the channel.' },
@@ -20,23 +20,23 @@ export default {
   },
   flowOn: { named: '{name} turned on Flow.', plain: 'Turned on Flow.' },
   flowOff: { named: '{name} turned off Flow.', plain: 'Turned off Flow.' },
-  botChainOn: { named: '{name} turned on “Bots calling each other”.', plain: 'Turned on “Bots calling each other”.' },
-  botChainOff: { named: '{name} turned off “Bots calling each other”.', plain: 'Turned off “Bots calling each other”.' },
+  botChainOn: { named: '{name} turned on "Bots calling each other".', plain: 'Turned on "Bots calling each other".' },
+  botChainOff: { named: '{name} turned off "Bots calling each other".', plain: 'Turned off "Bots calling each other".' },
   historyOn: { named: '{name} turned on showing earlier messages to new members.', plain: 'Turned on showing earlier messages to new members.' },
   historyOff: { named: '{name} turned off showing earlier messages to new members.', plain: 'Turned off showing earlier messages to new members.' },
   questionContextOn: { named: '{name} turned on using recent messages when researching a question.', plain: 'Turned on using recent messages when researching a question.' },
   questionContextOff: { named: '{name} turned off using recent messages when researching a question.', plain: 'Turned off using recent messages when researching a question.' },
-  questionContextAdmin: 'Using recent messages when researching a question was turned off because a server admin blocked it.',
+  questionContextAdmin: 'A server admin turned off using recent messages for question research.',
   // {label}: progress stage name (user data, shown as is). Stage names get translated at the stageLabel hook in core/systemText.mjs.
-  stage: { named: '{name} advanced the stage to “{label}”.', plain: 'Advanced the stage to “{label}”.' },
+  stage: { named: '{name} advanced the stage to "{label}".', plain: 'Advanced the stage to "{label}".' },
   // {name}: the author of the line, the person who stopped the bots (same wording as the server's stored text in Korean).
   botChainStop: { stop: '{name} stopped the bot-to-bot conversation.', repeat: "{name}'s bot stopped the bot-to-bot conversation because the same thing kept repeating." },
   // Service bot lines. {bot}, {prev}, {owner} are user data (names); an empty bot name reads "Service bot".
   serviceBot: {
-    place: { named: (p) => `${p.name} added the service bot “${bot(p)}”.`, plain: (p) => `Added the service bot “${bot(p)}”.` },
-    replace: { named: (p) => `${p.name} replaced the service bot “${prev(p)}” with “${bot(p)}”.`, plain: (p) => `Replaced the service bot “${prev(p)}” with “${bot(p)}”.` },
-    removeOwn: { named: (p) => `${p.name} removed the service bot “${bot(p)}”.`, plain: (p) => `Removed the service bot “${bot(p)}”.` },
-    removeOf: { named: (p) => `${p.name} removed ${p.owner}'s service bot “${bot(p)}”.`, plain: (p) => `Removed ${p.owner}'s service bot “${bot(p)}”.` },
+    place: { named: (p) => `${p.name} added the service bot "${bot(p)}".`, plain: (p) => `Added the service bot "${bot(p)}".` },
+    replace: { named: (p) => `${p.name} replaced the service bot "${prev(p)}" with "${bot(p)}".`, plain: (p) => `Replaced the service bot "${prev(p)}" with "${bot(p)}".` },
+    removeOwn: { named: (p) => `${p.name} removed the service bot "${bot(p)}".`, plain: (p) => `Removed the service bot "${bot(p)}".` },
+    removeOf: { named: (p) => `${p.name} removed ${p.owner}'s service bot "${bot(p)}".`, plain: (p) => `Removed ${p.owner}'s service bot "${bot(p)}".` },
     // The line already names the owner who left, so the person's name is not repeated.
     left: { named: left, plain: left },
   },

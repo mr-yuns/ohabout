@@ -75,7 +75,7 @@ export default {
     },
     owner: 'the owner',
     waitFor: {
-      recheck: "{name}'s recheck of the edited question",
+      recheck: "Check {name}'s edited question again",
       decision: "{name}'s decision",
       reply: "{name}'s reply",
       line: 'Waiting for {parts}',

@@ -5,8 +5,8 @@ export default {
   form: {
     sendFailed: "Couldn't send the report.",
     target: 'Reporting',
-    intro: 'This sends your account, who or what you’re reporting, the reason and what you enter to the ohabout team.',
-    introMessage: 'This sends your account, who or what you’re reporting, the reason and what you enter to the ohabout team. The channel or direct message ID and the message ID and version are included too.',
+    intro: "This sends your account, who or what you're reporting, the reason and what you enter to the ohabout team.",
+    introMessage: "This sends your account, who or what you're reporting, the reason and what you enter to the ohabout team. The channel or direct message ID and the message ID and version are included too.",
     reason: 'Reason for report',
     choose: 'Select one',
     excerpt: 'Message excerpt to send',
