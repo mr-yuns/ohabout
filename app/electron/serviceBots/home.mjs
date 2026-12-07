@@ -96,6 +96,7 @@ const botNo = (id) => {
   return n;
 };
 
+// hangul-ok-start: 봇 폴더의 AI 지침 파일(AGENTS.md·플랫폼 진입 파일)
 /** ohabout 이 만드는 지침(AGENTS.md 와 플랫폼 진입 파일). 봇 이름만 들어가요(주인이 쓴 목적은 SOUL.md 에). */
 export function agentsText(name) {
   return [
@@ -111,7 +112,9 @@ export function agentsText(name) {
     '',
   ].join('\n');
 }
+// hangul-ok-end
 
+// hangul-ok-start: 봇 폴더의 AI 지침 파일(SOUL.md 처음 내용)
 /** 처음 만들 때의 SOUL.md(목적·지시에서). 그 뒤로는 주인이 고친 것을 그대로 둬요. */
 export function soulText(name, { purpose = '', instructions = '' } = {}) {
   return [
@@ -127,6 +130,7 @@ export function soulText(name, { purpose = '', instructions = '' } = {}) {
     '',
   ].join('\n');
 }
+// hangul-ok-end
 
 export class SvcHome {
   /**
@@ -171,7 +175,7 @@ export class SvcHome {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     try { chmodSync(dir, 0o700); } catch {}
     if (read(join(dir, 'SOUL.md')) === null) writeAtomic(join(dir, 'SOUL.md'), soulText(bot.name, settings));
-    if (read(join(dir, MEMORY)) === null) writeAtomic(join(dir, MEMORY), '# 기억\n\n');
+    if (read(join(dir, MEMORY)) === null) writeAtomic(join(dir, MEMORY), '# 기억\n\n'); // hangul-ok: 봇 폴더의 기억 파일 머리(memoryUpkeep.blankMemory 가 읽음)
     const agents = agentsText(bot.name);
     writeAtomic(join(dir, 'AGENTS.md'), agents);
     writeAtomic(join(dir, 'CLAUDE.md'), '@AGENTS.md\n@SOUL.md\n');

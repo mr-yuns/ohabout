@@ -3,6 +3,8 @@
 # (app/core/systemText.mjs 의 LEGACY_SYSTEM_TEXT 는 마커 주석으로 허용)
 app/electron/prompts.mjs
 app/electron/ai/statusLine.mjs
+# 게임 심판 AI 의 프롬프트와 다시 묻기 안내만 있어요(사람에게 보이는 글 없음, 결과는 서버가 사전으로 그림).
+app/electron/gameReferee.mjs
 server/src/ohabout-site/**
 # 공개 안내 페이지(지원·정책·설치·초대)는 방문자의 언어별 표를 따로 갖고, 한국어 표가 이 파일들 안에 있어요(영어 표와 쌍. 영어 쪽에 한글이 없는지는 server/test/serverRestLocale.test.js 가 봐요).
 server/src/publicInfo.mjs
