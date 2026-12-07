@@ -3,7 +3,12 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { setLocale, t, koT } from '../core/i18n/index.mjs';
+import { mkdtempSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { claudeTurn } from '../electron/ai/claude.mjs';
+import { SoloRunner, homeAsk, deleteAsk, narrowedNotice } from '../electron/soloRunner.mjs';
+import { soloKey } from '../electron/soloScope.mjs';
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 const src = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -23,4 +28,57 @@ test('1. 상태 줄 진행 글은 키와 함께 알려요: 받는 쪽이 자기 
     if (loc === 'en') assert.doesNotMatch(label, HANGUL);
   }
   assert.match(src('../electron/ai/codex.mjs'), /said\.progressKey\) sayProgress\(onProgress, said\.progressKey, said\.progressParams\)/);
+});
+
+const C1 = '11111111-1111-4111-8111-111111111111';
+const soloRig = (confirm) => {
+  const home = mkdtempSync(join(tmpdir(), 'ohabout-wire-'));
+  const docs = join(home, 'Documents');
+  mkdirSync(docs, { recursive: true });
+  const asked = [];
+  const marked = [];
+  const store = { markFolderOk: (f) => marked.push(f), folderOk: () => false, isFolderOk: () => false };
+  const solo = new SoloRunner({ aiOk: {} }, { store, home, exists: (p) => !p.endsWith('/gone'), confirm: async (q) => { asked.push(q.message); return confirm ? confirm(q) : { ok: true }; } });
+  solo.folderConfirmed = () => false;
+  return { solo, home, docs, asked };
+};
+
+test('2. 홈 확인·삭제 확인·좁힘 안내는 쓰는 때에 만들어요: ko 는 예전 글 그대로, en 은 한글이 없어요', () => {
+  const rows = (n) => Array.from({ length: n }, (_, i) => soloKey('claude', `${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`));
+  const ko = [homeAsk(), narrowedNotice(), deleteAsk(rows(1)), deleteAsk(rows(2999), { busy: 3 }), deleteAsk(rows(1), { busy: 1 })];
+  assert.deepEqual(ko, ['홈 폴더 전체에서 에이전트를 쓸까요? 승인 방식은 각 에이전트 설정을 따라요.', '전체 접근으로 쓰던 작업이라 읽기 전용·매번 묻기로 이어 가요.',
+    '이 작업을 삭제할까요? 되돌릴 수 없어요.', '작업 2,999개를 삭제할까요? 되돌릴 수 없어요. 3개는 일하는 중이라 하던 일을 멈추고 삭제해요.',
+    '이 작업을 삭제할까요? 되돌릴 수 없어요. 지금 일하는 중이라 하던 일을 멈추고 삭제해요.']);
+  setLocale('en');
+  const en = [homeAsk(), narrowedNotice(), deleteAsk(rows(1)), deleteAsk(rows(2999), { busy: 3 }), deleteAsk(rows(2), { busy: 1 })];
+  for (const x of en) assert.doesNotMatch(x, HANGUL);
+  assert.equal(en[3], "Delete 2,999 tasks? This can't be undone. 3 are working, so they will be stopped and deleted.");
+  assert.equal(en[4], "Delete 2 tasks? This can't be undone. 1 is working, so it will be stopped and deleted.");
+  assert.equal(homeAsk(koT), '홈 폴더 전체에서 에이전트를 쓸까요? 승인 방식은 각 에이전트 설정을 따라요.'); // t 를 넘기면 그 언어로
+});
+
+test('4. 폴더를 쓸 수 없는 까닭은 코드에서 만들어요: 확인 창 글도 한글을 이어 붙이지 않아요', async () => {
+  const kos = [];
+  const ens = [];
+  for (const loc of ['ko', 'en']) {
+    setLocale(loc);
+    const { solo, home, docs } = soloRig();
+    const out = loc === 'ko' ? kos : ens;
+    out.push(solo.folderProblem(''), solo.folderProblem('/tmp/gone'), solo.folderProblem('/'), solo.folderIssueText(solo.folderIssue('/tmp/gone'), { here: true }), solo.folderIssueText(solo.folderIssue('/'), { here: true }), solo.folderFlag('/').locked);
+    const r = soloRig();
+    await r.solo.confirmFolder(r.docs, { resume: true });
+    await r.solo.confirmFolder(r.docs, { resume: true, terminal: true });
+    await r.solo.confirmFolder(r.home + '/Documents/x', { resume: true }).catch(() => {});
+    out.push(...r.asked);
+  }
+  assert.equal(kos[0], '이 작업의 폴더를 알 수 없어요.');
+  assert.equal(kos[1], '이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).');
+  assert.equal(kos[2], '이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. 디스크 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.');
+  assert.equal(kos[3], '이 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).');
+  assert.equal(kos[4], '이 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. 디스크 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.');
+  assert.equal(kos[5], '디스크 전체는 선택할 수 없어요.');
+  assert.equal(kos[6], '‘Documents’ 폴더에서 에이전트를 쓸까요? ~/Documents 전체예요.');
+  assert.equal(kos[7], '‘Documents’ 폴더에서 터미널을 열까요? ~/Documents 전체예요.');
+  for (const x of ens) assert.doesNotMatch(x, HANGUL);
+  assert.equal(ens[6], 'Use agents in "Documents"? This is all of ~/Documents.');
 });

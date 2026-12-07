@@ -326,7 +326,6 @@ export default {
       notContinued: '이 작업을 이어 가지 않았어요.',
       wrongAgentCommand: '이 작업의 에이전트와 맞지 않는 명령이에요.',
       folderNotOnMac: '이 작업의 폴더를 이 Mac에서 찾지 못했어요.',
-      folderMissing: '이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).',
       folderNotUsed: '이 폴더에서 에이전트를 사용하지 않았어요.',
       badTaskId: '작업 번호가 맞지 않아요.',
       nameRequired: '작업 이름을 입력해 주세요.',
@@ -342,6 +341,17 @@ export default {
       homeConfirmOpen: '홈 폴더 작업은 확인 창에서 계속을 누른 뒤에 열 수 있어요.',
       homeConfirmContinue: '홈 폴더 작업은 확인 창에서 계속을 누른 뒤에 이어 갈 수 있어요.',
       homeNotContinued: '홈 폴더 작업을 이어 가지 않았어요.',
+      // 확인 창·알림(soloRunner 가 쓰는 때에 만듦)
+      homeAsk: '홈 폴더 전체에서 에이전트를 쓸까요? 승인 방식은 각 에이전트 설정을 따라요.',
+      narrowed: '전체 접근으로 쓰던 작업이라 읽기 전용·매번 묻기로 이어 가요.',
+      deleteAsk: (p, h) => `${p.count === 1 ? '이 작업을' : `작업 ${h.number(p.count)}개를`} 삭제할까요? 되돌릴 수 없어요.${p.busy <= 0 ? '' : p.count === 1 ? ' 지금 일하는 중이라 하던 일을 멈추고 삭제해요.' : ` ${h.number(p.busy)}개는 일하는 중이라 하던 일을 멈추고 삭제해요.`}`,
+      continueHere: '이 작업을 여기서 이어 갈까요? Claude Code에서도 열려 있어요.',
+      // warn: '' 괜찮음 · 'disk' 디스크 전체 · 'home' 홈의 큰 폴더(dir) · 'other'
+      folderAsk: (p) => `‘${p.name}’ 폴더에서 ${p.terminal ? '터미널을 열까요?' : '에이전트를 쓸까요?'}${p.warn === 'disk' ? ' 디스크 전체예요.' : p.warn === 'home' ? ` ~/${p.dir} 전체예요.` : ''}`,
+      // here: "이 작업의 폴더" 대신 "이 폴더"(새 작업을 만들 때)
+      folderUnknown: (p) => `이 ${p.here ? '' : '작업의 '}폴더를 알 수 없어요.`,
+      folderGone: (p) => `이 ${p.here ? '' : '작업의 '}폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).`,
+      folderBlocked: (p) => `이 ${p.here ? '' : '작업의 '}폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${p.reason}`,
     },
     orch: {
       tool: {

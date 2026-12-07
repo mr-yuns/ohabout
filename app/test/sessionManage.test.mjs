@@ -16,7 +16,7 @@ import { folderRisk } from '../electron/ipcGuard.mjs';
 import { caseKey } from '../electron/pathCase.mjs';
 import { SoloStore } from '../electron/soloStore.mjs';
 import { sessionRows } from '../electron/soloSessions.mjs';
-import { HOME_ASK, SOLO_MANAGE_MAX, deleteAsk } from '../electron/soloRunner.mjs';
+import { homeAsk, SOLO_MANAGE_MAX, deleteAsk } from '../electron/soloRunner.mjs';
 import { soloKey } from '../electron/soloScope.mjs';
 import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
 
@@ -422,7 +422,7 @@ test('홈 폴더 세션: 처음 이어 갈 때 확인 창을 거치고 그 세�
   const rows = (await t.solo.list()).rows;
   assert.ok(rows.every((r) => r.home && !r.homeOk && !r.locked));
   await assert.rejects(t.solo.allowHome(soloKey('claude', H1)), (e) => e.code === 'cancelled');
-  assert.deepEqual(t.asked, [HOME_ASK]);
+  assert.deepEqual(t.asked, [homeAsk()]);
   await t.solo.allowHome(soloKey('claude', H1));
   assert.equal(t.store.get(soloKey('claude', H1)).homeOk, true);
   assert.equal(t.store.folderOk(t.home), false, '폴더 확인으로 넘기지 않음(다른 홈 세션은 따로 물음)');
@@ -437,7 +437,7 @@ test('홈 폴더 세션: 처음 이어 갈 때 확인 창을 거치고 그 세�
   const c = await t.solo.fileContext(soloKey('claude', H1));
   assert.ok(c.protect.includes(join(t.home, 'Library')) && c.protect.includes(join(t.home, '.ssh')) && c.protect.includes(join(t.home, 'Library', 'Application Support', 'ohabout')));
   // 실행: ohabout 이 막을 폴더를 싣거나 승인 방식을 바꾸지 않음(Codex 도 고른 승인 방식 그대로)
-  assert.equal(HOME_ASK, '홈 폴더 전체에서 에이전트를 쓸까요? 승인 방식은 각 에이전트 설정을 따라요.');
+  assert.equal(homeAsk(), '홈 폴더 전체에서 에이전트를 쓸까요? 승인 방식은 각 에이전트 설정을 따라요.');
   const got = [];
   t.orch.runners.claude = async (a) => { got.push(a); return { text: '답', sessionId: H1, parts: [] }; };
   const p = await t.solo.prepare(soloKey('claude', H1));

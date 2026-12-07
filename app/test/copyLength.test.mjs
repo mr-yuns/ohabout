@@ -15,7 +15,7 @@ import { advanceAsk } from '../src/lib/flow.js';
 import { manageAsk } from '../src/lib/soloList.js';
 import { keyAskText, folderConfirmText, busyQuitText } from '../electron/dialogText.mjs';
 import { questionContextNotice, loweredSecurity, folderRisk, cleanPrefs } from '../electron/ipcGuard.mjs';
-import { HOME_ASK, deleteAsk } from '../electron/soloRunner.mjs';
+import { homeAsk, deleteAsk } from '../electron/soloRunner.mjs';
 import { createI18n } from '../core/i18n/index.mjs';
 
 // 상한(글자 수). 확인 창은 질문 한 줄 + 짧은 보조 한 줄, 알림·오류는 한두 문장, 도움말은 한두 문장.
@@ -158,7 +158,7 @@ test('확인 창(메인 프로세스 confirmBox·홈 세션 확인): 질문 40�
   assert.ok(count >= 8, `메인 확인 창을 ${count}개만 찾았어요.`);
   const risky = [folderRisk('/Volumes/Data', '/Users/me', { fold: false }), folderRisk('/Users/me/Documents', '/Users/me', { fold: false })];
   const made = [
-    questionContextNotice(), HOME_ASK, deleteAsk([{ ai: 'claude' }, { ai: 'codex' }]),
+    questionContextNotice(), homeAsk(), deleteAsk([{ ai: 'claude' }, { ai: 'codex' }]),
     keyAskText({ type: 'grant', name: '가나다', kind: 'room', targetName: '주문 취소 개선' }).message,
     folderConfirmText('/Users/me/work/order-policy', { level: 'ok' }, false).message, ...risky.map((r) => folderConfirmText('/x/Data', r, false).message),
     busyQuitText([{ roomId: 1, title: '주문', running: '답 쓰는 중', edits: 0, queued: 0 }], 'quit').message,

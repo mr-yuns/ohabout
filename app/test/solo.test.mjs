@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeServer, fakeDisk, until, sleep } from './support/flowHarness.mjs';
 import { SoloStore } from '../electron/soloStore.mjs';
-import { HOME_ASK, SOLO_FILE_RULE, SOLO_SYSTEM_RULE, SoloLog, channelSessions, homeFolderFile } from '../electron/soloRunner.mjs';
+import { homeAsk, SOLO_FILE_RULE, SOLO_SYSTEM_RULE, SoloLog, channelSessions, homeFolderFile } from '../electron/soloRunner.mjs';
 import { parseSolo, soloKey } from '../electron/soloScope.mjs';
 import { busyQuitText } from '../electron/dialogText.mjs';
 import { CHAT_SYSTEM_RULES, SYSTEM_RULES } from '../electron/prompts.mjs';
@@ -158,7 +158,7 @@ test('안전 규칙: 채널의 내 AI 가 쓰는 세션·위험 폴더·사라�
   await assert.rejects(t.solo.prepare(soloKey('claude', C2)), /‘주문 취소 개선’ 채널의 작업 공간에서 사용 중이에요/);
   // 홈 폴더 전체에서 쓰던 세션: 막지 않고 확인 창으로 묻습니다(여기서는 거절).
   await assert.rejects(t.solo.prepare(soloKey('claude', C1)), (e) => e.code === 'cancelled');
-  assert.equal(t.asked.at(-1), HOME_ASK);
+  assert.equal(t.asked.at(-1), homeAsk());
   await assert.rejects(t.solo.prepare(soloKey('claude', '33333333-3333-4333-8333-333333333333')), /폴더를 찾을 수 없어요/);
   await assert.rejects(t.solo.prepare(soloKey('claude', '44444444-4444-4444-8444-444444444444')), (e) => e.code === 'cancelled');
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'

@@ -313,7 +313,6 @@ export default {
       notContinued: 'This task wasn\'t continued.',
       wrongAgentCommand: 'This command doesn\'t match this task\'s agent.',
       folderNotOnMac: 'Couldn\'t find this task\'s folder on this Mac.',
-      folderMissing: 'Can\'t find this task\'s folder (it was moved or deleted).',
       folderNotUsed: 'The agent wasn\'t used in this folder.',
       badTaskId: 'The task ID isn\'t valid.',
       nameRequired: 'Enter a task name.',
@@ -329,6 +328,17 @@ export default {
       homeConfirmOpen: 'Tap Continue in the confirmation window to open a task in the home folder.',
       homeConfirmContinue: 'Tap Continue in the confirmation window to continue a task in the home folder.',
       homeNotContinued: 'The task in the home folder wasn\'t continued.',
+      // Dialogs and notices (built when soloRunner uses them)
+      homeAsk: "Use agents in your whole home folder? Approval follows each agent's settings.",
+      narrowed: 'This task used full access, so it continues as read-only and asks every time.',
+      deleteAsk: (p, h) => `${p.count === 1 ? 'Delete this task?' : `Delete ${h.plural(p.count, { one: '# task', other: '# tasks' })}?`} This can't be undone.${p.busy <= 0 ? '' : p.count === 1 ? " It's working right now, so it will be stopped and deleted." : ` ${h.plural(p.busy, { one: '# is working, so it will be stopped and deleted.', other: '# are working, so they will be stopped and deleted.' })}`}`,
+      continueHere: "Continue this task here? It's also open in Claude Code.",
+      // warn: '' fine | 'disk' whole disk | 'home' a broad home folder (dir) | 'other'
+      folderAsk: (p) => `${p.terminal ? `Open a terminal in "${p.name}"?` : `Use agents in "${p.name}"?`}${p.warn === 'disk' ? ' This is an entire disk.' : p.warn === 'home' ? ` This is all of ~/${p.dir}.` : ''}`,
+      // here: "this folder" instead of "this task's folder" (when creating a new task)
+      folderUnknown: (p) => (p.here ? "Can't tell which folder this is." : "Can't tell which folder this task uses."),
+      folderGone: (p) => (p.here ? "Can't find this folder (it was moved or deleted)." : "Can't find this task's folder (it was moved or deleted)."),
+      folderBlocked: (p) => `Agents can't be used in ${p.here ? 'this folder' : "this task's folder"}. ${p.reason}`,
     },
     orch: {
       tool: {

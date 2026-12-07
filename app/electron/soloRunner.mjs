@@ -87,7 +87,7 @@ export const SOLO_SYSTEM_RULE = [SOLO_FILE_RULE, HOME_ACTIVITY_RULE].join('\n');
 
 // 홈 폴더 전체에서 일하는 세션을 처음 이어 갈 때의 확인(질문 한 줄 + 보조 한 줄. 화면이 첫 "?" 에서 나눔)
 // 파일 접근은 ohabout 이 따로 막지 않고 각 플랫폼(Claude Code·Codex)의 승인 방식·권한 설정·샌드박스를 그대로 따릅니다.
-export const HOME_ASK = '홈 폴더 전체에서 에이전트를 쓸까요? 승인 방식은 각 에이전트 설정을 따라요.';
+export const homeAsk = (tr = t) => tr('notes.local.solo.homeAsk');
 // 화면이 키 목록으로 보내는 보관·삭제의 상한(IPC 크기 보호). 범위로 보내는 것(전체 선택·폴더·탭 전체)은 메인이 범위를 다시 계산해 개수 제한 없이 끝까지 처리합니다.
 export const SOLO_MANAGE_MAX = 2000;
 // 일괄 보관·삭제를 동시에 처리하는 수(Codex app-server 의 답을 기다리는 동안 다음 것을 보냄. 측정: 8개에서 Codex 삭제가 하나씩일 때보다 약 7배 빠름)
@@ -99,11 +99,10 @@ const MANAGE_LIST_MS = 3000; // 일괄 처리 중 목록을 다시 그리게 알
  * 개수는 화면이 보낸 글이 아니라 메인이 그때의 목록에서 다시 센 줄(rows)로 셉니다. 건너뛸 세션 같은 세부는 결과 알림에 둡니다.
  * rows: 지울 줄들(또는 세션 키)
  */
-export function deleteAsk(rows, { busy = 0 } = {}) {
+export function deleteAsk(rows, { busy = 0 } = {}, tr = t) {
   const count = (rows || []).filter((r) => parseSolo(typeof r === 'string' ? r : r?.key) || (r && typeof r === 'object' && shortAiName(r.ai))).length;
   // 일하는 중인 세션도 Claude·Codex 앱처럼 하던 일을 멈추고 지웁니다(건너뛰지 않음). 그 사실을 질문 아래 한 줄로 알립니다.
-  const working = busy <= 0 ? '' : count === 1 ? ' 지금 일하는 중이라 하던 일을 멈추고 삭제해요.' : ` ${busy.toLocaleString('ko-KR')}개는 일하는 중이라 하던 일을 멈추고 삭제해요.`;
-  return `${count === 1 ? '이 작업을' : `작업 ${count.toLocaleString('ko-KR')}개를`} 삭제할까요? 되돌릴 수 없어요.${working}`;
+  return tr('notes.local.solo.deleteAsk', { count, busy: Math.max(0, Number(busy) || 0) });
 }
 // 정리할 세션의 일을 멈춘 뒤 멈출 때까지 기다리는 최대 시간(그 안에 멈추지 않으면 건너뜀)
 export const MANAGE_STOP_MS = 15000;
@@ -113,7 +112,7 @@ export const ADOPT_HISTORY_MAX = 400;
 const ADOPT_PAGES_MAX = 20;
 export const MANAGE_ACTIONS = ['archive', 'unarchive', 'delete'];
 
-export const NARROWED_NOTICE = '전체 접근으로 쓰던 작업이라 읽기 전용·매번 묻기로 이어 가요.';
+export const narrowedNotice = (tr = t) => tr('notes.local.solo.narrowed');
 
 /**
  * AI 사용 한도에 걸린 실패인지와 풀리는 때 → { aiLimit, limitWhen?, limitUntil? } 또는 null.
@@ -202,6 +201,8 @@ export function channelSessions(rooms = []) {
 
 /** 세션을 쓰는 방의 이름 구절(지어낸 이름을 보이지 않게, core/workspaceText.mjs sessionRoomOf). ch.dm: 방 종류(모르면 null) */
 export const channelOf = sessionRoomOf;
+// 까닭 글의 첫 문장(목록의 자물쇠 표시)
+const firstSentence = (text) => String(text || '').split(/(?<=[.?!])\s/)[0];
 // 작업 공간이 있는 곳을 사전 글(notes.local.solo.inUse*)에 넘기는 날것: 방 이름과 종류
 const placeParams = (ch) => ({ title: String(ch?.title || '').trim(), room: roomKind(ch?.dm) || '' });
 
@@ -441,24 +442,37 @@ export class SoloRunner {
   folderFlag(cwd) {
     if (caseKey(cwd, { real: false }) === caseKey(this.home, { real: false })) return { home: true };
     const risk = folderRisk(cwd, this.home);
-    return risk.level === 'block' ? { locked: String(risk.reason).split(/(?<=[.?!])\s/)[0] } : {};
+    return risk.level === 'block' ? { locked: firstSentence(risk.reason) } : {};
   }
 
   // 그 세션의 폴더에서 내 AI 를 돌려도 되는지: 없음·사라짐·위험 폴더(홈 전체·시스템 등)면 그 까닭, 되면 ''.
   // home: 홈 폴더 전체는 막지 않음(이어 가는 세션은 확인 창을 거침). 새 세션은 홈 폴더를 고를 수 없습니다.
-  folderProblem(cwd, { home = true } = {}) {
-    if (!cwd) return '이 작업의 폴더를 알 수 없어요.';
-    if (!this.exists(cwd)) return '이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).';
-    if (home && this.isHome(cwd)) return '';
+  folderProblem(cwd, opts = {}) {
+    const issue = this.folderIssue(cwd, opts);
+    return issue ? this.folderIssueText(issue, opts) : '';
+  }
+
+  // 폴더를 쓸 수 없는 까닭의 코드: { code: 'unknown'|'missing'|'blocked', reason? }(reason 은 ipcGuard 가 지금 언어로 쓴 까닭 한 문장). 괜찮으면 null.
+  folderIssue(cwd, { home = true } = {}) {
+    if (!cwd) return { code: 'unknown' };
+    if (!this.exists(cwd)) return { code: 'missing' };
+    if (home && this.isHome(cwd)) return null;
     let real = cwd;
     try { real = realpathSync(cwd); } catch {}
     let realHome = this.home;
     try { realHome = realpathSync(this.home); } catch {}
     for (const [p, h] of [[cwd, this.home], [real, this.home], [real, realHome]]) {
       const risk = folderRisk(p, h);
-      if (risk.level === 'block') return `이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${risk.reason}`;
+      if (risk.level === 'block') return { code: 'blocked', reason: String(risk.reason || '') };
     }
-    return '';
+    return null;
+  }
+
+  // here: "이 작업의 폴더" 대신 "이 폴더"(새 작업을 만들 때)
+  folderIssueText(issue, { here = false } = {}) {
+    if (issue.code === 'unknown') return t('notes.local.solo.folderUnknown', { here });
+    if (issue.code === 'missing') return t('notes.local.solo.folderGone', { here });
+    return t('notes.local.solo.folderBlocked', { here, reason: issue.reason });
   }
 
   /** 화면에 보일 세션 정보. 세션 번호는 넘기지 않습니다. */
@@ -474,7 +488,7 @@ export class SoloRunner {
       busy: this.orch.sessionBusyReason(key), blocked: channel && !channel.workspace ? t('notes.local.solo.inUseContinueThere', placeParams(channel)) : channel ? '' : problem,
       ...(channel ? { channel } : {}),
       ...(this.isHome(c.cwd) ? { home: true, homeOk: !!c.meta?.homeOk } : {}),
-      ...(!channel && problem && c.cwd && this.exists(c.cwd) ? { locked: this.folderFlag(c.cwd).locked || problem.replace(/^이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요\. /, '').split(/(?<=[.?!])\s/)[0] } : {}),
+      ...(!channel && problem && c.cwd && this.exists(c.cwd) ? { locked: this.folderFlag(c.cwd).locked || firstSentence(this.folderIssue(c.cwd)?.reason || problem) } : {}),
       archived: !!c.sessionId && (c.ai !== 'codex' ? this.store.isArchived(c.ai, c.sessionId) : !!this.source?.rows.codexArchived.some((r) => r.id === c.sessionId)),
       elsewhere: !!c.sessionId && c.ai === 'claude' && !this.orch.running.has(key) && !!this.source?.elsewhere.has(c.sessionId),
     };
@@ -490,8 +504,8 @@ export class SoloRunner {
     if (!this.orch.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
     if (!this.localAgentAllowed(ai)) throw friendly(t('notes.local.solo.connectToStart'));
     const home = homeOk && this.isHome(cwd);
-    const problem = this.folderProblem(cwd, { home });
-    if (problem) throw friendly(problem.replace('이 작업의 폴더', '이 폴더'));
+    const issue = this.folderIssue(cwd, { home });
+    if (issue) throw friendly(this.folderIssueText(issue, { here: true }));
     if (!home) await this.confirmFolder(cwd);
     const key = newSoloKey(ai, crypto.randomUUID());
     this.store.put(key, { ai, cwd, at: Date.now(), fresh: true, ...(home ? { homeOk: true } : {}), ...(model ? { options: { model } } : {}) });
@@ -637,11 +651,12 @@ export class SoloRunner {
     // 주의 폴더 판정은 실제 경로로도 봅니다(바로 가기로 ~/Documents 전체를 가리키는 폴더 등). 채팅방 폴더 연결과 같은 함수(folderRiskReal).
     const risk = folderRiskReal(cwd, this.home);
     // 막는 폴더(없어진 폴더 포함)는 묻지도 확인 표시를 남기지도 않고 까닭과 함께 거절해요(3b 검토 J2). 알림은 folderProblem 과 같은 글.
-    if (risk.level === 'block') throw friendly(this.folderProblem(cwd, { home: false }) || `이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${risk.reason}`, 'folder_blocked');
+    if (risk.level === 'block') throw friendly(this.folderProblem(cwd, { home: false }) || t('notes.local.solo.folderBlocked', { here: false, reason: String(risk.reason || '') }), 'folder_blocked');
     const mark = () => { this.store.markFolderOk(cwd); if (real !== cwd) this.store.markFolderOk(real); };
     if (risk.level !== 'warn' && !resume) return void mark(); // 방금 고른 보통 폴더는 묻지 않음
     const name = String(cwd).replace(/\/+$/, '').split('/').pop() || cwd;
-    const answer = this.confirm ? await this.confirm({ message: `‘${name}’ 폴더에서 ${terminal ? '터미널을 열까요?' : '에이전트를 쓸까요?'}${risk.level === 'warn' ? ` ${risk.reason.replace(/ [^.]*공유될 수 있어요\.$/, '')}` : ''}` }) : { ok: false };
+    const warn = risk.level !== 'warn' ? '' : risk.code === 'volume' ? 'disk' : risk.code === 'homeBroad' ? 'home' : 'other';
+    const answer = this.confirm ? await this.confirm({ message: t('notes.local.solo.folderAsk', { name, terminal, warn, dir: risk.dir || '' }) }) : { ok: false };
     if (this.gen !== generation) throw friendly(t('notes.local.solo.accountChangedRequest'), 'cancelled');
     if (!answer?.ok) throw friendly(t('notes.local.solo.folderNotUsed'), 'cancelled');
     mark();
@@ -659,7 +674,7 @@ export class SoloRunner {
 
   async askHome(c) {
     const generation = this.gen;
-    const answer = this.confirm ? await this.confirm({ message: HOME_ASK }) : { ok: false };
+    const answer = this.confirm ? await this.confirm({ message: homeAsk() }) : { ok: false };
     if (this.gen !== generation) throw friendly(t('notes.local.solo.accountChangedRequest'), 'cancelled');
     if (!answer?.ok) throw friendly(t('notes.local.solo.homeNotContinued'), 'cancelled');
     c.meta = this.store.put(c.key, { ai: c.ai, ...(c.sessionId ? { sessionId: c.sessionId } : {}), cwd: c.cwd, ...(c.meta ? {} : { ...(c.name ? { name: c.name } : {}), at: (c.sessionId && this.source?.find(c.ai, c.sessionId)?.at) || Date.now() }), homeOk: true });
@@ -704,7 +719,7 @@ export class SoloRunner {
       const open = await Promise.resolve().then(() => this.source?.api.claudeElsewhere?.() || []).catch(() => []);
       if (open.map(normSessionId).includes(normSessionId(c.sessionId))) {
         if (remote) throw friendly(t('notes.local.solo.openInClaudeCode'), 'elsewhere');
-        const answer = this.confirm ? await this.confirm({ message: '이 작업을 여기서 이어 갈까요? Claude Code에서도 열려 있어요.' }) : { ok: false };
+        const answer = this.confirm ? await this.confirm({ message: t('notes.local.solo.continueHere') }) : { ok: false };
         if (!answer?.ok) throw friendly(t('notes.local.solo.notContinued'), 'cancelled');
         this.warned.add(key);
       }
@@ -739,7 +754,7 @@ export class SoloRunner {
       const open = new Set((await Promise.resolve().then(() => this.source?.api.claudeElsewhere?.() || []).catch(() => [])).map(normSessionId));
       if (open.has(c.sessionId)) throw friendly(t('notes.local.solo.openElsewhere'));
     }
-    if (!c.cwd || !this.exists(c.cwd)) throw friendly(t('notes.local.solo.folderMissing'));
+    if (!c.cwd || !this.exists(c.cwd)) throw friendly(t('notes.local.solo.folderGone', { here: false }));
     return c;
   }
 
@@ -988,7 +1003,7 @@ export class SoloRunner {
         if (r.threadId) this.store.put(key, { sessionId: normSessionId(r.threadId), ...(r.access !== undefined && r.access !== null ? { access: r.access } : {}), fresh: undefined, at: Date.now() });
         if (r.goal !== undefined) o.live.setExtra(key, { goal: r.goal }); // 목표 줄(#11)
         // 다른 앱에서 전체 접근·묻지 않음으로 쓰던 세션을 좁혀 이어 갔으면 한 번 알립니다(ai/codex.mjs 의 narrowed).
-        if (r.narrowed) session(NARROWED_NOTICE);
+        if (r.narrowed) session(narrowedNotice());
       } else {
         if (!this.allowed.has(key)) this.allowed.set(key, new Set());
         // 열어 둔 세션으로 돕니다(#4): 다음 요청은 그 세션의 입력으로 들어가고, 백그라운드 작업이 답 뒤에도 이어 돕니다.
