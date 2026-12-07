@@ -5,6 +5,7 @@
 //     읽지 않은 첫 글이 없는 글이면 "여기부터 새 메시지" 줄은 그 뒤의 처음 보이는 글 앞에 둡니다(보이는 글이 없으면 넣지 않음).
 //   · 같은 사람이 이어 쓴 글 묶기는 보이는 글끼리 봅니다. 풀지 못해 한 줄로 그리는 글(열쇠를 기다리는 중, 열 수 없는 글)과는 묶지 않습니다.
 import { sameDay } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 import { systemText } from '../../core/systemText.mjs';
 import { isGone } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
@@ -113,7 +114,7 @@ export const quotable = (target) => (target && !isGone(target) ? target : undefi
 /** 방 목록의 마지막 글 미리보기에 쓸 글(Markdown 기호는 걷어 냄). 이 Mac 에 없는 글이면 비워 둡니다(빈 글자). 마지막 글이 아예 없으면 null. */
 export function lastPreview(last) {
   if (!last) return null;
-  if (last.kind === 'system' && !isGone(last)) { const line = systemText(last); return line.who && last.authorName ? `${last.authorName} 님이 ${line.text}` : line.text; } // 안내 줄은 채팅 안과 같은 글
+  if (last.kind === 'system' && !isGone(last)) { const line = systemText(last); return line.who && last.authorName ? t('room.systemLine', { name: last.authorName, text: line.text }) : line.text; } // 안내 줄은 채팅 안과 같은 글
   return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias })}: ${last.locked ? '' : plainPreview(last.body)}`;
 }
 
@@ -148,8 +149,8 @@ export function hiddenHistory(snap, roomRow = null) {
 
 /** 보이는 글이 하나도 없는 방의 안내 문구(제목 한 줄): 들어가지 않은 방은 "들어가면 보인다", 그 밖에는 빈 대화. */
 export function emptyRoomText({ me }) {
-  if (!me) return { title: '채널에 들어가면 메시지를 볼 수 있어요' };
-  return { title: '아직 메시지가 없어요' };
+  if (!me) return { title: t('room.empty.join') };
+  return { title: t('room.noMessages') };
 }
 
 // 새 글이 왔을 때 그 방을 목록 위로 올릴지: 서버가 남기는 안내 줄(system: 들어옴·나감, AI 지침 바뀜)로는 올리지 않습니다.

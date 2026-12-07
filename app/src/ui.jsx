@@ -15,6 +15,7 @@ import { leave } from './lib/motion.js';
 import { modEnterHandler } from './lib/submitKey.js';
 import { useSlideThumb } from './lib/slideThumb.js';
 import { useListInput } from './lib/useListInput.js';
+import { useT } from './lib/i18n.jsx';
 
 // 사람은 동그라미, 그 사람의 AI는 둥근 네모로 그립니다.
 // 사람의 아바타: 프로필 사진이 있으면 사진을, 없으면 이름 첫 글자를 고른 색(없으면 계정 번호로 정한 색) 위에 보여 줍니다.
@@ -193,6 +194,7 @@ export function useFieldGuard(ref, options) {
  * 바로 저장되는 스위치가 섞인 칸이라 글 쓰는 칸만 봅니다. → [바깥을 눌렀을 때 부를 함수, 그릴 확인 창(없으면 null)]
  */
 export function usePaneClose(ref, onClose) {
+  const { t } = useT();
   const changed = useFieldGuard(ref, { textOnly: true });
   const [asking, setAsking] = useState(false);
   const tryClose = (e) => {
@@ -202,7 +204,7 @@ export function usePaneClose(ref, onClose) {
     else onClose();
   };
   const ask = asking ? (
-    <ConfirmModal title={'작성 중인 내용이 있어요. 닫을까요?\n닫으면 입력한 내용은 사라져요.'} rejectLabel="계속 작성" approveLabel="닫기" danger
+    <ConfirmModal title={t('ui.discardAsk')} rejectLabel={t('ui.keepWriting')} approveLabel={t('common.close')} danger
       onReject={() => setAsking(false)} onApprove={() => { setAsking(false); onClose(); }} />
   ) : null;
   return [tryClose, ask];
@@ -227,6 +229,7 @@ export function useDialogOpen() {
 // onClose 가 없는 창(저장 중이라 닫기를 뗀 창)은 바깥 누르기·Esc 에 흔들어 알립니다.
 // size 는 창의 클래스(.modal.<size>)가 되므로 다른 화면의 클래스 이름(예: 사이드바 단추 .profile)과 겹치지 않는 이름을 씁니다(test/overlayLayers.test.mjs).
 export function Modal({ title, desc, icon, size = 'md', centered = false, onClose, foot, footLine = false, children, bare, lockOutside = false, lockEscape = false, containFocus = false, dirty }) {
+  const { t } = useT();
   const box = useRef(null);
   const [asking, setAsking] = useState(false);
   const [nudged, setNudged] = useState(0);
@@ -280,7 +283,7 @@ export function Modal({ title, desc, icon, size = 'md', centered = false, onClos
                 <h1>{title}</h1>
                 {desc && <p>{sentenceLines(desc)}</p>}
               </div>
-              {onClose && <button type="button" className="icon-btn modal-x" aria-label="닫기" title="닫기" tabIndex={-1} onClick={onClose}><Icon.Close size={16} /></button>}
+              {onClose && <button type="button" className="icon-btn modal-x" aria-label={t('common.close')} title={t('common.close')} tabIndex={-1} onClick={onClose}><Icon.Close size={16} /></button>}
             </div>
             {children && <div className="modal-body">{children}</div>}
             {foot && <div className={`modal-foot${footLine ? ' line' : ''}`}>{foot}</div>}
@@ -288,7 +291,7 @@ export function Modal({ title, desc, icon, size = 'md', centered = false, onClos
         )}
       </div>
       {asking && (
-        <ConfirmModal title={'작성 중인 내용이 있어요. 닫을까요?\n닫으면 입력한 내용은 사라져요.'} rejectLabel="계속 작성" approveLabel="닫기" danger
+        <ConfirmModal title={t('ui.discardAsk')} rejectLabel={t('ui.keepWriting')} approveLabel={t('common.close')} danger
           // [계속 쓰기]: 묻는 창이 닫히며 포커스를 묻기 전 자리(쓰던 칸)로 돌려줍니다(useFocusTrap). 첫 칸으로 다시 옮기지 않습니다(포커스가 두 번 튀지 않게).
           onReject={() => setAsking(false)}
           onApprove={() => { setAsking(false); onClose?.(); }} />
@@ -322,13 +325,14 @@ export function FullPage({ label, onClose, lockEscape = false, className = '', c
 // 기본 포커스는 거절에 둡니다(Enter 로 실수로 승인하지 않게). 포커스 고리는 키보드로 조작할 때만 보입니다(styles.css).
 // Esc·바깥 누르기는 onClose(기본은 거절). qkey: 줄 서 있던 다음 질문으로 바뀔 때 창(배경)은 그대로 두고 카드만 바꿉니다.
 // keys: [동작 ⌘↵] 키캡과 닫기 X(시안 auth.logout). 이 카드 안에서 ⌘↵ 를 누르면 동작을 합니다.
-function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel = '거절', approveLabel = '승인', danger = false, keys = false }) {
+function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel, approveLabel, danger = false, keys = false }) {
+  const { t } = useT();
   const [checked, setChecked] = useState(false);
   // "?" 로 끝나는 첫 문장은 질문, 나머지는 보조 글(lib/confirmText.js).
   const { q, sub } = splitConfirmTitle(title);
   return (
     <div className={`confirm-card${keys ? ' keyed' : ''}`} onKeyDown={keys ? modEnterHandler(() => { if (!busy) onApprove(checked); }) : undefined}>
-      {keys && <button type="button" className="icon-btn modal-x confirm-x" aria-label="닫기" title="닫기" tabIndex={-1} disabled={busy} onClick={onReject}><Icon.Close size={16} /></button>}
+      {keys && <button type="button" className="icon-btn modal-x confirm-x" aria-label={t('common.close')} title={t('common.close')} tabIndex={-1} disabled={busy} onClick={onReject}><Icon.Close size={16} /></button>}
       <div className="confirm-main">
         <h1 className="confirm-q">{sentenceLines(q)}</h1>
         {sub && <p className="confirm-sub">{sentenceLines(sub)}</p>}
@@ -336,8 +340,8 @@ function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel =
       </div>
       <div className="modal-foot">
         {/* 받아들이기(승인) 창은 [거절](빨강) [승인], 앱 안의 동작 확인은 [취소] [동작](지우는 동작만 빨강). 처음 포커스는 늘 왼쪽 단추입니다. */}
-        <button className={rejectLabel === '거절' ? 'btn danger' : 'btn text'} autoFocus data-autofocus disabled={busy} onClick={onReject}>{rejectLabel}</button>
-        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel}{keys && <Kbd keys="⌘↵" />}</BusyButton>
+        <button className={rejectLabel == null ? 'btn danger' : 'btn text'} autoFocus data-autofocus disabled={busy} onClick={onReject}>{rejectLabel ?? t('ui.reject')}</button>
+        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel ?? t('ui.approve')}{keys && <Kbd keys="⌘↵" />}</BusyButton>
       </div>
     </div>
   );
@@ -352,10 +356,11 @@ export function ConfirmModal({ title, checkbox, busy, qkey, onApprove, onReject,
 }
 
 export function Confirm({ title, onConfirm, onClose, confirmLabel, danger }) {
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   const act = confirmAction(title);
   return (
-    <ConfirmModal title={title} busy={busy} rejectLabel="취소" approveLabel={confirmLabel || act.label} danger={danger ?? act.danger} onReject={onClose} onApprove={async () => {
+    <ConfirmModal title={title} busy={busy} rejectLabel={t('common.cancel')} approveLabel={confirmLabel || act.label} danger={danger ?? act.danger} onReject={onClose} onApprove={async () => {
       setBusy(true);
       // 실패는 부른 쪽이 알립니다(토스트). 여기서 받지 않으면 처리 안 된 거절로 남습니다.
       try { await onConfirm(); } catch {} finally { setBusy(false); }
@@ -632,7 +637,8 @@ export function Kbd({ keys, className = '' }) {
 
 // 도움말 아이콘(?): Tip 안에 두는 작은 단추. 마우스를 올리거나 포커스하면 감싼 Tip 의 말풍선이 뜨고, 같은 글을 설명(aria-describedby)으로 읽습니다.
 export function HelpIcon({ label, describedBy }) {
-  return <button type="button" className="help-icon" aria-label={`${label} 도움말`} aria-describedby={describedBy}><Icon.Question size={14} /></button>;
+  const { t } = useT();
+  return <button type="button" className="help-icon" aria-label={t('ui.helpFor', { label })} aria-describedby={describedBy}><Icon.Question size={14} /></button>;
 }
 
 // 제목 옆 도움말: 늘 보이는 설명 글 대신 제목 옆 ? 아이콘에 말풍선으로 둡니다(Field 의 help, 설정 줄의 제목 등). label: 무엇의 도움말인지(읽기 프로그램용)
@@ -712,7 +718,8 @@ export function Seg({ value, onChange, options, cols, scratch = false, 'aria-lab
 // scratch: 보기만 거르는 고르기 칸(버전·정렬 같은 거르기). 바꿔도 창을 닫을 때 묻지 않습니다(lib/modal.js 의 scratchField).
 // trigger: 기본 단추 대신 그릴 단추(좁은 자리의 아이콘 단추 등). ({ open, expanded, toggle }) → 요소. 메뉴는 같은 모양 그대로입니다.
 // footer: 선택지 아래 구분선 뒤에 붙일 메뉴 항목. (close) → 요소(누른 뒤 메뉴를 닫을 때 close()).
-export function Select({ value, onChange, options, id, variant = 'field', size = 'md', disabled = false, placeholder = '선택', className = '', menuWidth, icon, scratch = false, 'aria-label': ariaLabel, 'aria-labelledby': labelledBy, title, trigger = null, footer = null }) {
+export function Select({ value, onChange, options, id, variant = 'field', size = 'md', disabled = false, placeholder, className = '', menuWidth, icon, scratch = false, 'aria-label': ariaLabel, 'aria-labelledby': labelledBy, title, trigger = null, footer = null }) {
+  const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const fieldLabel = useContext(FieldLabelId);
   const current = options.find((o) => o.value === value);
@@ -735,7 +742,7 @@ export function Select({ value, onChange, options, id, variant = 'field', size =
           if (!anchor && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); open(e.currentTarget); }
         }}>
         {(icon || current?.icon) && <span className="select-icon" aria-hidden="true">{icon || current.icon}</span>}
-        <span className="select-text">{current ? current.label : placeholder}</span>
+        <span className="select-text">{current ? current.label : placeholder ?? t('ui.select')}</span>
         <Icon.Down size={12} className="select-caret" />
       </button>}
       {anchor && (
@@ -761,9 +768,10 @@ export function Select({ value, onChange, options, id, variant = 'field', size =
 // aside: 제목 줄 오른쪽 끝에 붙일 것(예: 진행 단계 제목 옆의 작업 흐름 스위치)
 // help: 제목 옆 도움말(? 아이콘 말풍선). 늘 보이는 설명 글은 hint 가 아니라 여기에 둡니다. hint 는 입력 검사·상태처럼 그때그때 바뀌는 글에만 씁니다.
 export function Field({ label, hint, help, htmlFor, children, optional, aside }) {
+  const { t } = useT();
   const labelId = useId();
   const group = !!label && !htmlFor;
-  const title = label && <label id={group ? labelId : undefined} htmlFor={htmlFor}>{label}{optional && <span className="optional">(선택)</span>}</label>;
+  const title = label && <label id={group ? labelId : undefined} htmlFor={htmlFor}>{label}{optional && <span className="optional">{t('ui.optional')}</span>}</label>;
   const head = help && label ? <span className="field-title">{title}<HelpTip text={help} label={label} /></span> : title;
   return (
     <FieldLabelId.Provider value={group ? labelId : undefined}>
@@ -820,9 +828,10 @@ export function useBusyClick(busy, onClick) {
 // 아이콘 자체를 돌리지 않아요(새로고침 아이콘도 같아요).
 // 처리 중에는 말풍선이 busyLabel(예: '새로 읽는 중')로 바뀌고 aria-busy·aria-disabled 가 붙으며, 다시 눌러도 처리 함수를 부르지 않습니다.
 // ref 는 React 19 에서 보통 속성으로 넘어와 rest 와 함께 단추에 붙습니다(메뉴의 기준 단추로 쓸 때: <IconButton ref={plus}>).
-export function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel = '처리하는 중', onClick, className = '', ...rest }) {
+export function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel, onClick, className = '', ...rest }) {
+  const { t } = useT();
   const [shown, click] = useBusyClick(busy, onClick);
-  const tip = shown ? busyLabel : title || label;
+  const tip = shown ? busyLabel ?? t('ui.busy') : title || label;
   return (
     <Tip text={tip} kbd={shown ? '' : shortcut} className="icon-tip">
       {(id) => (
@@ -871,10 +880,11 @@ export function BusyButton({ busy = false, busyText = '', doneText = '', onClick
 
 // 목록을 불러오지 못했을 때의 오류 줄. onRetry 가 있으면 옆에 "다시 시도"를 둡니다(창을 닫았다 열지 않아도 되게).
 export function ErrorLine({ text, onRetry }) {
+  const { t } = useT();
   return (
     <div className="error-text error-line" role="alert">
       <span>{sentenceLines(text)}</span>
-      {onRetry && <button type="button" className="btn text sm" onClick={onRetry}>다시 시도</button>}
+      {onRetry && <button type="button" className="btn text sm" onClick={onRetry}>{t('common.retry')}</button>}
     </div>
   );
 }
@@ -935,7 +945,8 @@ export { Icon };
 
 // 메시지 칸과 옆 칸(작업 공간·스레드) 사이의 경계: 끌어서(또는 포커스를 두고 좌우 화살표로) 너비를 바꾸고, 두 번 누르면 처음 크기로 돌아갑니다.
 // width: 내 AI 의 지금 너비, side: 내 AI 가 있는 쪽('left'|'right'). 너비를 정하는 일(최소·최대 지키기, 기억)은 위에서 합니다.
-export function SplitHandle({ width, min, max, side, label = '옆 칸 크기 조절', onResize, onCommit, onReset }) {
+export function SplitHandle({ width, min, max, side, label, onResize, onCommit, onReset }) {
+  const { t } = useT();
   function onMouseDown(e) {
     e.preventDefault();
     const startX = e.clientX;
@@ -956,9 +967,9 @@ export function SplitHandle({ width, min, max, side, label = '옆 칸 크기 조
     window.addEventListener('mouseup', up);
   }
   return (
-    <div className={`split-handle ${side}`} role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
+    <div className={`split-handle ${side}`} role="separator" aria-orientation="vertical" aria-label={label ?? t('ui.splitLabel')} tabIndex={0}
       aria-valuenow={Math.round(width)} aria-valuemin={min} aria-valuemax={max}
-      title="끌어서 크기를 바꿔요 · 두 번 누르면 처음 크기로"
+      title={t('ui.splitTip')}
       onMouseDown={onMouseDown} onDoubleClick={onReset}
       onKeyDown={(e) => {
         const d = keyAiDelta(e.key, side);

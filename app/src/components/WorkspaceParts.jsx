@@ -5,6 +5,7 @@ import { BusyButton, Icon, Tip } from '../ui.jsx';
 import { fileSize } from '../lib/format.js';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { pathParts } from '../lib/pathParts.js';
+import { useT } from '../lib/i18n.jsx';
 import { WS_TEXT, headNotes, openButtons, openHint, openedText } from '../../core/workspaceText.mjs';
 import { FLOW_START_TEXT, memoryNoticeOf, sharedNoticeOf } from '../../core/flowStart.mjs';
 import './workspace.css';
@@ -104,9 +105,10 @@ export function MemoryNotice({ ws, roomId, onChanged }) {
  * 차례는 같은 세션 알림 → 작업 기억 알림(폰 WorkspaceScreen.jsx WorkspaceNotes 와 같음). 둘 다 없으면 그리지 않아요.
  */
 export function WorkspaceNotes({ ws, roomId, onChanged }) {
+  const { t } = useT();
   if (!ws?.sharedNotice && !ws?.memoryTaint) return null;
   return (
-    <div className="ws-alerts" role="group" aria-label="작업 공간 알림">
+    <div className="ws-alerts" role="group" aria-label={t('workspace.alerts')}>
       <SharedNotice ws={ws} roomId={roomId} onClosed={onChanged} />
       <MemoryNotice ws={ws} roomId={roomId} onChanged={onChanged} />
     </div>

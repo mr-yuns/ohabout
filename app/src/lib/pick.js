@@ -2,6 +2,8 @@
 // 상태는 { ids: 고른 글 번호(글 순서), anchor: Shift+클릭의 기준 글 번호 } 입니다.
 import { QUOTE_CHARS, QUOTE_KINDS, QUOTE_MAX, quoteOf } from '../../electron/quotes.mjs';
 import { isGone } from './locked.js';
+import { num } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 
 /** 고를 수 있는 글: 본문을 풀 수 있는 일반 글·질문·AI 답·AI 글. 안내 줄·지운 글·풀지 못한 글·이 Mac 에 없는 글·보내는 중인 글은 못 고릅니다. */
 export function pickable(m) {
@@ -18,7 +20,7 @@ export function prunePick(state, byId) {
   if (!state?.ids?.length) return state;
   const ids = state.ids.filter((id) => pickable(byId.get(id)));
   if (ids.length === state.ids.length) return state;
-  return { ...state, ids, notice: `선택한 메시지 가운데 ${state.ids.length - ids.length}개는 삭제됐거나 지금 볼 수 없어 뺐어요.` };
+  return { ...state, ids, notice: t('room.pick.pruned', { n: state.ids.length - ids.length }) };
 }
 
 const sizeOf = (m) => quoteOf(m).text.length;
@@ -30,13 +32,13 @@ function total(ids, byId) {
   return n;
 }
 
-const LIMIT_COUNT = `메시지는 ${QUOTE_MAX}개까지 선택할 수 있어요.`;
-const LIMIT_CHARS = `선택한 메시지가 너무 길어요. 모두 ${QUOTE_CHARS.toLocaleString('ko-KR')}자까지 선택할 수 있어요.`;
+const limitCount = () => t('room.pick.limitCount', { max: QUOTE_MAX });
+const limitChars = () => t('room.pick.limitChars', { max: num(QUOTE_CHARS) });
 
 /** 고르기 모드를 시작합니다(그 글 하나를 고른 채). 고를 수 없는 글이면 null. */
 export function startPick(m) {
   if (!pickable(m)) return null;
-  if (sizeOf(m) > QUOTE_CHARS) return { ids: [], anchor: m.id, notice: LIMIT_CHARS };
+  if (sizeOf(m) > QUOTE_CHARS) return { ids: [], anchor: m.id, notice: limitChars() };
   return { ids: [m.id], anchor: m.id, notice: '' };
 }
 
@@ -48,8 +50,8 @@ export function togglePick(state, m, list, byId) {
   const ids = state?.ids || [];
   if (!pickable(m)) return { ...state, notice: '' };
   if (ids.includes(m.id)) return { ids: ids.filter((x) => x !== m.id), anchor: m.id, notice: '' };
-  if (ids.length >= QUOTE_MAX) return { ...state, notice: LIMIT_COUNT };
-  if (total(ids, byId) + sizeOf(m) > QUOTE_CHARS) return { ...state, notice: LIMIT_CHARS };
+  if (ids.length >= QUOTE_MAX) return { ...state, notice: limitCount() };
+  if (total(ids, byId) + sizeOf(m) > QUOTE_CHARS) return { ...state, notice: limitChars() };
   return { ids: ordered([...ids, m.id], list), anchor: m.id, notice: '' };
 }
 
@@ -68,8 +70,8 @@ export function rangePick(state, m, list, byId) {
   if (from > to) span.reverse();
   for (const x of span) {
     if (!pickable(x) || next.has(x.id)) continue;
-    if (next.size >= QUOTE_MAX) { notice = LIMIT_COUNT; break; }
-    if (size + sizeOf(x) > QUOTE_CHARS) { notice = LIMIT_CHARS; break; }
+    if (next.size >= QUOTE_MAX) { notice = limitCount(); break; }
+    if (size + sizeOf(x) > QUOTE_CHARS) { notice = limitChars(); break; }
     next.add(x.id);
     size += sizeOf(x);
   }

@@ -3,6 +3,7 @@
 import { splitUrlTail } from './externalLink.js';
 import { linkKind } from './linkKind.js';
 import { authorLabelOf } from '../../core/botName.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 /** 링크 한 줄에 보일 이름: Jira·Confluence·GitLab 주소면 그 종류와 값, 아니면 호스트와 경로. */
 export function linkLabel(url) {
@@ -47,4 +48,4 @@ export function shelfLists(rows, query = '') {
 }
 
 /** 접힌 제목 옆의 요약: "파일 3 · 링크 5". 지난 메시지를 아직 받는 중이면(more) 다 세지 못했으니 "파일 3+ · 링크 5+". */
-export const shelfSummary = ({ files, links }, more = false) => `파일 ${files.length}${more ? '+' : ''} · 링크 ${links.length}${more ? '+' : ''}`;
+export const shelfSummary = ({ files, links }, more = false) => t('room.shelf.summary', { files: files.length, links: links.length, more: more ? '+' : '' });

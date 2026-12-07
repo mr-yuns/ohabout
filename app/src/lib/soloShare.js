@@ -3,11 +3,12 @@ import { spaceTag } from './spaceGroups.js';
 import { roomDraftKey } from './draftKey.js';
 import { MAX_QUESTION_TARGETS, MSG_LIMIT } from './format.js';
 import { askableMembers } from '../../core/botName.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 export function shareDestinations(rooms, spaces, query = '') {
   const items = rooms.filter(r => r.joined && !r.archived && (!r.dm || r.dm.userId)).map(r => {
     const name = r.dm?.name || r.title;
-    const audience = r.dm ? '다이렉트 메시지' : [spaceTag(r, spaces), r.visibility === 'private' ? '비공개 채널' : '공개 채널', Number.isInteger(r.memberCount) && `구성원 ${r.memberCount}명`].filter(Boolean).join(' · ');
+    const audience = r.dm ? t('room.share.dm') : [spaceTag(r, spaces), r.visibility === 'private' ? t('room.share.private') : t('room.share.public'), Number.isInteger(r.memberCount) && t('room.share.members', { n: r.memberCount })].filter(Boolean).join(' · ');
     return { id: r.id, name, audience, dm: !!r.dm, label: `${name} · ${audience}` };
   });
   const labels = new Set(), duplicates = new Set();
@@ -32,7 +33,7 @@ export function shareReceiptKey(server, user, room, fingerprint) {
 
 function postReviewed(roomId, text, clientId, fields, api) {
   const body = text.trim();
-  if (!Number.isSafeInteger(roomId) || roomId <= 0 || !clientId || !body || body.length > MSG_LIMIT) throw new Error('보낼 곳과 내용을 확인해 주세요.');
+  if (!Number.isSafeInteger(roomId) || roomId <= 0 || !clientId || !body || body.length > MSG_LIMIT) throw new Error(t('room.share.badTarget'));
   return api('POST', `/api/rooms/${roomId}/messages`, { ...fields, body, clientId });
 }
 
@@ -49,7 +50,7 @@ export async function loadShareMembers(roomId, userId, api = window.room.api) {
 export async function sendReviewedQuestion(roomId, text, { clientId, questionTo, targetUserIds, needsDecision }, api = window.room.api) {
   const ids = targetUserIds ?? [questionTo];
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_QUESTION_TARGETS || new Set(ids).size !== ids.length ||
-      !ids.every(id => Number.isSafeInteger(id) && id > 0)) throw new Error('질문을 받을 담당자를 확인해 주세요.');
+      !ids.every(id => Number.isSafeInteger(id) && id > 0)) throw new Error(t('room.share.badOwner'));
   const to = ids.length === 1 ? { targetUserId: ids[0] } : { targetUserIds: ids };
   return postReviewed(roomId, text, clientId, { kind: 'question', ...to, meta: { needsDecision: needsDecision === true } }, api);
 }

@@ -1,5 +1,6 @@
 // 사람 목록(왼쪽 두 번째 칸)과 이름·아바타 누르기 규칙의 순수 함수. 시험: test/people.test.mjs
 import { compareNames } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 
 /** 한 번 누르기와 두 번 누르기를 가르는 시간(ms): 이 안에 한 번 더 누르면 두 번 누르기입니다. */
 export const CLICK_GAP = 220;
@@ -60,8 +61,8 @@ export function groupDefaultName(names, max = 40) {
 
 /** 줄 둘째 칸(시안 dlg.newRoom): 직함 · (사용 중지 / 접속 중 / 이메일). 모두 없으면 접속 중/자리 비움 */
 export function peopleSub(u, isOnline) {
-  const parts = [u.title, u.disabled ? '사용 중지' : isOnline ? '접속 중' : u.email].filter(Boolean);
-  return parts.length ? parts.join(' · ') : isOnline ? '접속 중' : '자리 비움';
+  const parts = [u.title, u.disabled ? t('room.people.disabled') : isOnline ? t('room.presence.online') : u.email].filter(Boolean);
+  return parts.length ? parts.join(' · ') : isOnline ? t('room.presence.online') : t('room.people.away');
 }
 
 /** 즐겨찾기 켜고 끄기(새 배열) */

@@ -9,6 +9,7 @@ import { systemText } from '../../core/systemText.mjs';
 import { countsUnread } from '../../electron/notifyRules.mjs';
 import { isGone, lockedText } from './locked.js';
 import { whenText } from './format.js';
+import { getLocale, t } from '../../core/i18n/index.mjs';
 
 /** 첫 로그인 안내: 연결 확인(window.room.checkAi 결과)이 끝났고 연결한 에이전트가 하나도 없을 때만(확인 전에는 깜빡이지 않게 false) */
 export const needsAgentConnect = (check) => !!check && !Object.values(check).some((s) => s?.connected);
@@ -39,12 +40,12 @@ export function boardRecent(rooms = [], kind = 'channel', max = BOARD_MAX) {
 /** 줄의 마지막 글 한 줄(폰 대화 목록 줄과 같은 정리): 채널은 "글쓴이: 내용", 다이렉트 메시지는 내용만 */
 export function roomPreview(r) {
   const last = r?.last;
-  if (!last || isGone(last)) return r?.description || '아직 메시지가 없어요.';
+  if (!last || isGone(last)) return r?.description || t('room.noMessages');
   if (last.locked) return lockedText(last);
-  if (last.kind === 'system') { const line = systemText(last); return `${line.who && last.authorName ? `${last.authorName} 님이 ` : ''}${line.text}`; }
+  if (last.kind === 'system') { const line = systemText(last); return line.who && last.authorName ? t('room.systemLine', { name: last.authorName, text: line.text }) : line.text; }
   const who = !r.dm && last.authorName ? `${last.authorBotAlias || last.authorName}: ` : '';
   const body = plainPreview(String(last.body || '')).replace(/\s+/g, ' ').trim();
-  return `${who}${body || '첨부'}`;
+  return `${who}${body || t('room.attachment')}`;
 }
 
 /**
@@ -61,9 +62,11 @@ export function boardAgents(rows = [], { waiting = new Map(), failed = {}, max =
 }
 
 /** 홈 머리의 날짜 제목: "12월 5일 토요일" */
-export const boardDate = (now = new Date()) => `${now.getMonth() + 1}월 ${now.getDate()}일 ${'일월화수목금토'[now.getDay()]}요일`;
+export const boardDate = (now = new Date()) => (getLocale() === 'en'
+  ? new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(now)
+  : `${t('time.monthDay', { m: now.getMonth() + 1, d: now.getDate() })} ${t(`time.weekday.${now.getDay()}`)}`);
 
-const WAIT_KIND = { approval: '승인', question: '질문', plan: '계획 확인', form: '입력' };
+const WAIT_KINDS = ['approval', 'question', 'plan', 'form'];
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /**
@@ -75,8 +78,8 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
  */
 export function boardStats({ rows = [], waiting = new Map(), failed = {}, activity = {}, terms = [], asks = [], unread = [], now = new Date() } = {}) {
   const kinds = {};
-  for (const why of waiting.values()) { const k = WAIT_KIND[why] || WAIT_KIND.approval; kinds[k] = (kinds[k] || 0) + 1; }
-  if (terms.length) kinds['입력'] = (kinds['입력'] || 0) + terms.length;
+  for (const why of waiting.values()) { const k = WAIT_KINDS.includes(why) ? why : 'approval'; kinds[k] = (kinds[k] || 0) + 1; }
+  if (terms.length) kinds.form = (kinds.form || 0) + terms.length;
   const waitN = [...waiting.keys()].length + terms.length;
   const quiet = unread.filter((r) => countsUnread(r) && (r.unread || 0) > 0);
   const msgs = quiet.reduce((n, r) => n + (r.unread || 0), 0);
@@ -87,25 +90,25 @@ export function boardStats({ rows = [], waiting = new Map(), failed = {}, activi
   const titles = [...new Set(asks.map((a) => a.roomTitle).filter(Boolean))];
   return {
     waitN, askN: asks.length, msgs, doneN, channels, dms,
-    waitSub: Object.entries(kinds).map(([k, n]) => `${k} ${n}개`).join(', ') || '기다리는 작업이 없어요',
-    askSub: asks.length ? titles.slice(0, 2).join(', ') || `${asks.length}개` : '받은 질문이 없어요',
-    unreadSub: [channels ? `채널 ${channels}개` : '', dms ? `다이렉트 메시지 ${dms}개` : ''].filter(Boolean).join(', ') || '모두 읽었어요',
-    doneSub: doneN ? `${doneN}개를 마쳤어요` : '끝난 작업이 없어요',
+    waitSub: Object.entries(kinds).map(([k, n]) => t(`home.board.wait.${k}`, { n })).join(', ') || t('home.board.waitNone'),
+    askSub: asks.length ? titles.slice(0, 2).join(', ') || t('home.board.items', { n: asks.length }) : t('home.board.askNone'),
+    unreadSub: [channels ? t('home.board.channels', { n: channels }) : '', dms ? t('home.board.dms', { n: dms }) : ''].filter(Boolean).join(', ') || t('home.board.unreadNone'),
+    doneSub: doneN ? t('home.board.done', { n: doneN }) : t('home.board.doneNone'),
   };
 }
 
 /** 내 메모의 시각 문구: "3시간 전" · "어제" · "2일 전"(일주일이 넘으면 날짜) */
 export function memoWhen(iso, now = Date.now()) {
-  const t = Date.parse(iso);
-  if (!iso || !Number.isFinite(t)) return '';
-  const ms = now - t;
-  if (ms < 60e3) return '방금';
-  if (ms < 3600e3) return `${Math.floor(ms / 60e3)}분 전`;
-  const a = new Date(t); const b = new Date(now);
+  const at = Date.parse(iso);
+  if (!iso || !Number.isFinite(at)) return '';
+  const ms = now - at;
+  if (ms < 60e3) return t('home.memo.justNow');
+  if (ms < 3600e3) return t('home.memo.minutesAgo', { n: Math.floor(ms / 60e3) });
+  const a = new Date(at); const b = new Date(now);
   const days = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
-  if (days === 0) return `${Math.floor(ms / 3600e3)}시간 전`;
-  if (days === 1) return '어제';
-  if (days < 7) return `${days}일 전`;
+  if (days === 0) return t('home.memo.hoursAgo', { n: Math.floor(ms / 3600e3) });
+  if (days === 1) return t('common.yesterday');
+  if (days < 7) return t('home.memo.daysAgo', { n: days });
   return whenText(iso);
 }
 

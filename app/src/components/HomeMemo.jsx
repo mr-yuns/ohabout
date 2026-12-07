@@ -13,6 +13,7 @@ import MemoConflict, { DeletedMemoDraft } from './MemoConflict.jsx';
 import { memoRows } from '../lib/memoRows.js';
 import { useMemoList } from '../lib/useMemoList.js';
 import { MEMO_MAX } from '../../core/memos.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 export const MEMO_SHOWN = 20; // 카드에 먼저 보이는 수(넘으면 [모두 보기])
 
@@ -68,6 +69,7 @@ function MemoInput({ value, onChange, onSave, onCancel = null, placeholder, labe
 }
 
 function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onReload }) {
+  const { t } = useT();
   const [stale, setStale] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -83,28 +85,28 @@ function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onRe
     <div className={`memo-row${m.pinned ? ' pinned' : ''}${base ? ' editing' : ''}`} data-memo={m.id}>
       {base ? (
         <div className="memo-edit">
-          <MemoInput value={draft} onChange={setDraft} onSave={save} onCancel={() => setBase(null)} label="메모 수정" autoFocus busy={busy} />
+          <MemoInput value={draft} onChange={setDraft} onSave={save} onCancel={() => setBase(null)} label={t('home.memo.edit')} autoFocus busy={busy} />
           {removed && <DeletedMemoDraft text={draft} />}
           {!removed && stale && <MemoConflict base={base} latest={m} onReload={onReload} onRebase={(next) => { setBase(next); setStale(false); }} />}
-          <div className="memo-edit-foot">{!removed && <small>Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소</small>}
-            <button type="button" className="btn sm text" disabled={busy} onClick={() => setBase(null)}>취소</button>
-            {!removed && <button type="button" className="btn sm primary" disabled={busy || stale || !draft.trim()} onClick={save}>저장</button>}
+          <div className="memo-edit-foot">{!removed && <small>{t('home.memo.hint')}</small>}
+            <button type="button" className="btn sm text" disabled={busy} onClick={() => setBase(null)}>{t('common.cancel')}</button>
+            {!removed && <button type="button" className="btn sm primary" disabled={busy || stale || !draft.trim()} onClick={save}>{t('common.save')}</button>}
           </div>
         </div>
       ) : (
         <>
           <div className="memo-body">
-            <div className={`memo-text${long && !open ? ' clamp' : ''}`}>{m.locked ? <span className="memo-locked">이 기기에서 메모를 열 수 없어요.</span> : <MemoText text={m.text} />}</div>
+            <div className={`memo-text${long && !open ? ' clamp' : ''}`}>{m.locked ? <span className="memo-locked">{t('home.memo.locked')}</span> : <MemoText text={m.text} />}</div>
             <div className="memo-meta">
-              {m.pinned && <span className="memo-pin-mark"><Icon.Pin size={11} />고정</span>}
+              {m.pinned && <span className="memo-pin-mark"><Icon.Pin size={11} />{t('home.memo.pinned')}</span>}
               <span>{memoWhen(m.updatedAt || m.createdAt, now)}</span>
-              {long && <button type="button" className="link-btn memo-more" onClick={() => setOpen(!open)}>{open ? '접기' : '펼치기'}</button>}
+              {long && <button type="button" className="link-btn memo-more" onClick={() => setOpen(!open)}>{open ? t('home.board.collapse') : t('home.memo.expand')}</button>}
             </div>
           </div>
           <div className="memo-acts">
-            <IconButton label={m.pinned ? '고정 풀기' : '맨 위에 고정'} active={m.pinned} onClick={() => onPin(m)}><Icon.Pin size={14} /></IconButton>
-            <IconButton label="수정" disabled={m.locked} onClick={() => { setDraft(m.text); setBase(m); setStale(false); }}><Icon.Edit size={14} /></IconButton>
-            <IconButton label="지우기" onClick={() => onRemove(m)}><Icon.Trash size={14} /></IconButton>
+            <IconButton label={m.pinned ? t('home.memo.unpin') : t('home.memo.pin')} active={m.pinned} onClick={() => onPin(m)}><Icon.Pin size={14} /></IconButton>
+            <IconButton label={t('common.edit')} disabled={m.locked} onClick={() => { setDraft(m.text); setBase(m); setStale(false); }}><Icon.Edit size={14} /></IconButton>
+            <IconButton label={t('home.memo.remove')} onClick={() => onRemove(m)}><Icon.Trash size={14} /></IconButton>
           </div>
         </>
       )}
@@ -113,6 +115,7 @@ function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onRe
 }
 
 export default function HomeMemo({ onToast, switchingAccount = false }) {
+  const { t } = useT();
   const memos = useMemos(onToast);
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -136,28 +139,28 @@ export default function HomeMemo({ onToast, switchingAccount = false }) {
     try { await memos.run(() => window.room.memoAdd(text)); setText(''); } catch { /* 쓰던 글은 남김 */ } finally { setSaving(false); }
   };
   return (
-    <BoardSection id="memo" title="내 메모" count={list.length} link={list.length > MEMO_SHOWN ? (all ? '접기' : `모두 보기 ${list.length}`) : ''} onLink={() => setAll(!all)}>
+    <BoardSection id="memo" title={t('home.memo.title')} count={list.length} link={list.length > MEMO_SHOWN ? (all ? t('home.board.collapse') : t('home.memo.viewAll', { n: list.length })) : ''} onLink={() => setAll(!all)}>
       <div className="board-card memo-card" inert={switchingAccount} style={switchingAccount ? { display: 'none' } : undefined}>
         <div className="memo-new">
-          <MemoInput value={text} onChange={setText} onSave={add} placeholder="메모를 적어 보세요. Enter 저장 · Shift+Enter 줄바꿈" label="새 메모" busy={saving} />
-          <button type="button" className="btn sm primary memo-save" disabled={!text.trim() || saving} onClick={add}>저장</button>
+          <MemoInput value={text} onChange={setText} onSave={add} placeholder={t('home.memo.placeholder')} label={t('home.memo.new')} busy={saving} />
+          <button type="button" className="btn sm primary memo-save" disabled={!text.trim() || saving} onClick={add}>{t('common.save')}</button>
         </div>
         {memos.list === null ? <div className="memo-empty" role="status"><LoadingText /></div>
-          : memos.error && !shown.length ? <div className="memo-empty" role="alert">{memos.error} <button type="button" className="link-btn" onClick={memos.reload}>다시 시도</button></div>
-            : !shown.length ? <div className="memo-empty">아직 메모가 없어요. 나에게 남길 말을 적어 두면 Mac과 폰에서 함께 볼 수 있어요.</div>
+          : memos.error && !shown.length ? <div className="memo-empty" role="alert">{memos.error} <button type="button" className="link-btn" onClick={memos.reload}>{t('common.retry')}</button></div>
+            : !shown.length ? <div className="memo-empty">{t('home.memo.empty')}</div>
               : (
                 <div className={`memo-list${all ? ' all' : ''}`}>
                   {shown.map((m) => (
                     <MemoRow key={m.id} m={m} now={now} base={editing.get(m.id)} setBase={(base) => setBase(m.id, base)} removed={m.removed}
                       onPin={(x) => memos.run(() => window.room.memoPin(x.id, !x.pinned)).catch(() => {})}
-                      onEdit={(x, t) => memos.run(() => window.room.memoEdit(x.id, x.rev, t))}
+                      onEdit={(x, body) => memos.run(() => window.room.memoEdit(x.id, x.rev, body))}
                       onRemove={setAsk} onReload={memos.reload} />
                   ))}
                 </div>
               )}
       </div>
-      {!switchingAccount && ask && <Confirm title="이 메모를 지울까요?" confirmLabel="지우기" danger onClose={() => setAsk(null)}
-        onConfirm={async () => { const m = ask; setAsk(null); await memos.run(() => window.room.memoRemove(m.id)).then(() => { if (memos.active()) onToast('메모를 지웠어요.'); }, () => {}); }} />}
+      {!switchingAccount && ask && <Confirm title={t('home.memo.askRemove')} confirmLabel={t('home.memo.remove')} danger onClose={() => setAsk(null)}
+        onConfirm={async () => { const m = ask; setAsk(null); await memos.run(() => window.room.memoRemove(m.id)).then(() => { if (memos.active()) onToast(t('home.memo.removed')); }, () => {}); }} />}
     </BoardSection>
   );
 }

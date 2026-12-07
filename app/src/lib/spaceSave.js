@@ -1,4 +1,5 @@
 import { defaultStageList, spaceStages, stageRoles, stagesPayload } from './stages.js';
+import { t } from '../../core/i18n/index.mjs';
 
 // 공간 설정 창의 "저장" 단추를 누를 수 있는지(순수 함수). 이름·설명과 기본 진행 단계를 한 단추로 저장합니다.
 //   infoDirty: 이름·설명이 바뀜(고칠 권한이 있을 때만 뜻이 있음), stagesDirty: 기본 진행 단계가 바뀜
@@ -9,7 +10,12 @@ export function canSaveSpace({ manage, canStages, infoDirty, nameEmpty, stagesDi
 }
 
 const fields = ['name', 'description', 'defaultStages'];
-export const spaceFieldLabels = { name: '워크스페이스 이름', description: '설명', defaultStages: '기본 진행 단계' };
+// 값은 읽을 때 풀어요(언어를 바꾸면 곧바로 따라가게).
+export const spaceFieldLabels = {
+  get name() { return t('space.field.name'); },
+  get description() { return t('space.field.description'); },
+  get defaultStages() { return t('space.field.defaultStages'); },
+};
 const currentValue = (space, field) => field === 'defaultStages' ? spaceStages(space) : space[field] || '';
 
 // 워크스페이스 기본 단계는 새 채널에 복사되는 템플릿입니다. 서버가 저장하며 배정하는 ID는 편집 차이로 세지 않습니다.
@@ -90,13 +96,13 @@ export async function saveSpaceSettings(space, patch, api, isOpen = () => true) 
     for (const group of [['name', 'description'], ['defaultStages']]) {
       if (!group.some(field => requested.includes(field) && !saved.has(field))) continue;
       await read();
-      if (!isOpen()) throw fail('cancelled', '설정 창이 닫혀 저장을 중단했어요.');
+      if (!isOpen()) throw fail('cancelled', t('space.save.closed'));
       for (const field of requested.filter(field => !saved.has(field))) {
         if (!(field === 'defaultStages' ? current.canStages : current.canManage)) {
-          throw fail('not_space_admin', '권한이 바뀌어 남은 설정을 저장할 수 없어요.');
+          throw fail('not_space_admin', t('space.save.notAdmin'));
         }
         if (!sameValue(field, currentValue(current, field), patch.expected[field])) {
-          throw fail('space_settings_changed', '다른 관리자가 설정을 수정했어요. 두 값을 확인해 주세요.');
+          throw fail('space_settings_changed', t('space.save.changed'));
         }
       }
       const pending = group.filter(field => requested.includes(field) && !saved.has(field));
@@ -108,16 +114,16 @@ export async function saveSpaceSettings(space, patch, api, isOpen = () => true) 
         // 응답 유실과 서버 거절을 구분합니다. 조회까지 실패하면 다음 저장에서 다시 확인합니다.
         try { await read(); } catch (checkError) {
           if (checkError.code === 'no_space' || checkError.code === 'not_space_admin') throw checkError;
-          throw fail('space_save_unverified', '저장 결과를 확인하지 못했어요. 다시 저장하면 현재 값을 확인하고 이어서 저장해요.');
+          throw fail('space_save_unverified', t('space.save.unverified'));
         }
         if (!pending.every(field => saved.has(field))) throw e;
       }
     }
-    if (saved.size !== requested.length) throw fail('space_settings_changed', '서버에 저장된 값이 달라요. 남은 설정을 확인해 주세요.');
+    if (saved.size !== requested.length) throw fail('space_settings_changed', t('space.save.mismatch'));
     return {space: current};
   } catch (e) {
     const confirmed = [...saved].map(field => spaceFieldLabels[field]).join(', ');
-    const message = confirmed ? `${confirmed} 항목은 저장됐어요. ${e.message}` : e.message;
+    const message = confirmed ? t('space.save.partial', { fields: confirmed, message: e.message }) : e.message;
     throw Object.assign(new Error(message), {code:e.code, detail:{space:current,saved:[...saved]}});
   }
 }

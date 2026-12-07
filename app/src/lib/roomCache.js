@@ -4,6 +4,7 @@
 //   · 캐시는 풀린 글(평문)이므로 메모리에만 둡니다(localStorage·디스크에 쓰지 않음). 계정·서버가 바뀌면 통째로 비웁니다.
 import { applyMemberFlow } from './flow.js';
 import { isGone } from './locked.js';
+import { t } from '../../core/i18n/index.mjs';
 
 export const ROOM_CACHE_MAX = 10; // 기억해 두는 방 수(가장 오래 안 본 방부터 버림)
 export const WINDOW = 480; // 화면에 올려 두는 글 수의 상한(App 과 같은 값)
@@ -377,7 +378,7 @@ export function createDraftMemo() {
     begin(key, info = null) {
       busy.set(key, (busy.get(key) || 0) + 1);
       const ticket = { key, epoch, gen: gens.get(key) || 0, order: ++nextOrder };
-      if (info?.uploadId) setRuns(key, [...runs(key), { uploadId: info.uploadId, name: info.name || '첨부 파일', ticket }]);
+      if (info?.uploadId) setRuns(key, [...runs(key), { uploadId: info.uploadId, name: info.name || t('room.attachedFile'), ticket }]);
       notify(key);
       return ticket;
     },

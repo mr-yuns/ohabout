@@ -4,6 +4,7 @@ import { aiMentionStatus, aiMentionStatusLabel } from '../../electron/aiMentionT
 import { aiLabelOf, nameHint } from './format.js';
 import { botNameOf } from '../../core/botName.mjs';
 import { thisRoom } from '../../core/roomTerms.mjs';
+import { t } from '../../core/i18n/index.mjs';
 // 질문 받을 사람 규칙은 Mac·폰·메인 프로세스가 같이 쓰는 core/botName.mjs 한곳에 둬요(0단계 검토 R-3·R-12).
 export { askableMembers } from '../../core/botName.mjs';
 
@@ -60,12 +61,12 @@ export function profilePerson({ userId, person = null, members = [], profile = n
 /** 프로필 창의 줄 [{ key, label, value, copy? }]. 빈 필드는 빼고, 방 맥락이 있을 때만 이 방에서의 역할과 쓰는 AI 를 보입니다. dm: 다이렉트 메시지인지(줄 이름의 "이 채널"/"이 다이렉트 메시지", core/roomTerms.mjs) */
 export function profileLines(p, { dm = false } = {}) {
   const lines = [];
-  if (p.title) lines.push({ key: 'title', label: '직함', value: p.title });
-  if (p.statusText) lines.push({ key: 'status', label: '상태 메시지', value: p.statusText });
-  if (p.email) lines.push({ key: 'email', label: '이메일', value: p.email, copy: true });
+  if (p.title) lines.push({ key: 'title', label: t('room.profile.title'), value: p.title });
+  if (p.statusText) lines.push({ key: 'status', label: t('room.profile.status'), value: p.statusText });
+  if (p.email) lines.push({ key: 'email', label: t('room.profile.email'), value: p.email, copy: true });
   if (p.inRoom && !p.disabled) {
-    lines.push({ key: 'role', label: `${thisRoom(dm, '에서의')} 역할`, value: p.role || '아직 정하지 않았어요.' });
-    lines.push({ key: 'ai', label: '봇', value: !p.ai || p.ai === 'none' ? `${thisRoom(dm, '에서')} 쉬는 중` : `${botNameOf(p)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` });
+    lines.push({ key: 'role', label: t('room.profile.roleIn', { room: thisRoom(dm, '에서의'), dm }), value: p.role || t('room.profile.roleNone') }); // hangul-ok: phase 4.4 (core josa argument)
+    lines.push({ key: 'ai', label: t('room.profile.bot'), value: !p.ai || p.ai === 'none' ? t('room.profile.botOff', { room: thisRoom(dm, '에서'), dm }) : `${botNameOf(p)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` }); // hangul-ok: phase 4.4 (core josa argument)
   }
   return lines;
 }
@@ -78,7 +79,7 @@ export function profileAction(p, { dmHere = false } = {}) {
 }
 
 /** 접속 여부 한 줄(접속 정보를 모르면 빈 글자). */
-export const presenceText = (online, userId) => (!online?.has ? '' : online.has(userId) ? '접속 중' : '오프라인');
+export const presenceText = (online, userId) => (!online?.has ? '' : online.has(userId) ? t('room.presence.online') : t('room.presence.offline'));
 
 /** @이름 을 누르면 열 구성원: 그 이름이 방에 한 명일 때만(같은 이름이 둘 이상이면 누구인지 알 수 없어 열지 않음). */
 export function mentionTarget(name, members) {

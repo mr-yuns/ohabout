@@ -1,4 +1,6 @@
 // "내 차례"와 판정 기한: 목록을 모으고 줄 세우는 규칙, 기한을 보여 주는 말(화면이 씁니다).
+import { clock } from './format.js';
+import { getLocale, t } from '../../core/i18n/index.mjs';
 
 const DAY = 864e5;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -22,23 +24,30 @@ export function dueFromChoice(choice, now = new Date()) {
 // 날짜 입력칸(<input type="date">)에 넣는 값
 export const dateInputValue = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+// 기한의 날짜 글: 올해가 아니면 연도까지(영어는 Intl, 한국어는 time 사전의 조각).
+function dueDate(due, now) {
+  const sameYear = due.getFullYear() === now.getFullYear();
+  if (getLocale() === 'en') return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }).format(due);
+  return `${sameYear ? '' : `${t('time.year', { y: due.getFullYear() })} `}${t('time.monthDay', { m: due.getMonth() + 1, d: due.getDate() })}`;
+}
+
 // 기한을 보여 주는 말과 급한 정도. tone: 'over'(지남) | 'soon'(하루 안) | ''(여유 있음)
 export function dueInfo(dueAt, now = new Date()) {
   if (!dueAt) return null;
   const due = new Date(dueAt);
   if (Number.isNaN(due.getTime())) return null;
   const days = Math.round((startOfDay(due) - startOfDay(now)) / DAY);
-  const date = `${due.getFullYear() === now.getFullYear() ? '' : `${due.getFullYear()}년 `}${due.getMonth() + 1}월 ${due.getDate()}일`;
+  const date = dueDate(due, now);
   const endOfDay = due.getHours() === 23 && due.getMinutes() >= 59;
-  const time = endOfDay ? '' : ` ${due.getHours() < 12 ? '오전' : '오후'} ${due.getHours() % 12 || 12}:${pad(due.getMinutes())}`;
+  const time = endOfDay ? '' : ` ${clock(due.toISOString())}`;
   if (due.getTime() <= now.getTime()) {
     const late = Math.round((startOfDay(now) - startOfDay(due)) / DAY);
-    return { tone: 'over', label: late <= 0 ? `기한 지남 · 오늘${time}까지였어요` : `기한 ${late}일 지남 · ${date}까지였어요` };
+    return { tone: 'over', label: late <= 0 ? t('home.myTurn.due.overToday', { time }) : t('home.myTurn.due.overDays', { late, date }) };
   }
   const soon = due.getTime() - now.getTime() <= DAY;
-  if (days === 0) return { tone: 'soon', label: `기한 오늘${time}까지` };
-  if (days === 1) return { tone: soon ? 'soon' : '', label: `기한 내일${time}까지` };
-  return { tone: '', label: `기한 ${date}${time}까지 · ${days}일 남음` };
+  if (days === 0) return { tone: 'soon', label: t('home.myTurn.due.today', { time }) };
+  if (days === 1) return { tone: soon ? 'soon' : '', label: t('home.myTurn.due.tomorrow', { time }) };
+  return { tone: '', label: t('home.myTurn.due.later', { date, time, days }) };
 }
 
 // 줄 세우기: 기한이 있는 것이 먼저, 그 안에서는 임박한(이미 지난 것 포함) 것부터. 기한이 없으면 오래 기다린 것부터.
@@ -73,12 +82,12 @@ export function localTurn({ approvals = [], reviews = {}, reminders = [] } = {},
     if (!a?.id || a.roomId == null || (typeof a.roomId === 'number' && !live(a.roomId))) continue;
     const row = byScope.get(String(a.roomId));
     if (row) row.n += 1;
-    else byScope.set(String(a.roomId), { type: 'ai', why: a.choice ? 'choice' : a.form ? 'form' : 'approval', roomId: a.roomId, roomTitle: a.roomTitle || roomOf(a.roomId)?.title || '에이전트 작업', n: 1, request: a });
+    else byScope.set(String(a.roomId), { type: 'ai', why: a.choice ? 'choice' : a.form ? 'form' : 'approval', roomId: a.roomId, roomTitle: a.roomTitle || roomOf(a.roomId)?.title || t('solo.agentTask'), n: 1, request: a });
   }
   const reviewRows = Object.entries(reviews || {}).filter(([id, n]) => n > 0 && live(Number(id)))
-    .map(([id, n]) => ({ type: 'ai', why: 'review', roomId: Number(id), roomTitle: roomOf(Number(id))?.title || '이름 없는 채널', n }));
+    .map(([id, n]) => ({ type: 'ai', why: 'review', roomId: Number(id), roomTitle: roomOf(Number(id))?.title || t('room.unnamedChannel'), n }));
   const remindRows = (reminders || []).filter((r) => r?.fired && live(r.roomId))
-    .map((r) => ({ type: 'remind', roomId: r.roomId, messageId: r.messageId, threadId: r.threadId || null, title: r.body || '', roomTitle: r.roomTitle || roomOf(r.roomId)?.title || '이름 없는 채널', authorName: r.authorName || '', ...(r.svcName ? { svcName: r.svcName } : {}), createdAt: r.at }));
+    .map((r) => ({ type: 'remind', roomId: r.roomId, messageId: r.messageId, threadId: r.threadId || null, title: r.body || '', roomTitle: r.roomTitle || roomOf(r.roomId)?.title || t('room.unnamedChannel'), authorName: r.authorName || '', ...(r.svcName ? { svcName: r.svcName } : {}), createdAt: r.at }));
   return { asks: [...byScope.values()], reviews: reviewRows, reminders: remindRows };
 }
 
@@ -105,14 +114,14 @@ export function turnLists(turn, flowChecks = null, rooms = null, spaces = null, 
   const games = [...(turn?.games || [])].sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9')));
   const mine = [...mac.asks, ...games, ...people, ...mac.reviews, ...sortTurn([...stages, ...extra])];
   const waiting = sortTurn((turn?.waiting || []).filter(here));
-  let waitingLabel = waiting.length ? `${waiting.length}건` : '';
-  if (turn?.waitingHasMore) waitingLabel = `${turn.waiting.length}건 초과`;
-  else if (turn?.waitingHasMore == null && turn?.waiting?.length === 200) waitingLabel = `${waiting.length}건 표시`;
+  let waitingLabel = waiting.length ? t('home.myTurn.waiting.count', { n: waiting.length }) : '';
+  if (turn?.waitingHasMore) waitingLabel = t('home.myTurn.waiting.over', { n: turn.waiting.length });
+  else if (turn?.waitingHasMore == null && turn?.waiting?.length === 200) waitingLabel = t('home.myTurn.waiting.shown', { n: waiting.length });
   return { mine, waiting, waitingLabel, count: mine.length };
 }
 
 // 기다리는 질문 한 줄의 설명: "윤백엔드 님의 답, 한퍼블 님의 판정을 기다려요"
 export function waitingText(item) {
-  const parts = (item?.waitingFor || []).map((w) => `${w.name || '담당자'} 님의 ${w.outdatedQuestion ? '수정된 질문 재확인' : w.what === 'decision' ? '판정' : '답'}`);
-  return parts.length ? `${parts.join(', ')}을 기다려요` : '';
+  const parts = (item?.waitingFor || []).map((w) => t(`home.myTurn.waitFor.${w.outdatedQuestion ? 'recheck' : w.what === 'decision' ? 'decision' : 'reply'}`, { name: w.name || t('home.myTurn.owner') }));
+  return parts.length ? t('home.myTurn.waitFor.line', { parts: parts.join(', ') }) : '';
 }

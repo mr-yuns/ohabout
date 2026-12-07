@@ -2,5 +2,12 @@
 import common from './common.mjs';
 import settings from './settings.mjs';
 import time from './time.mjs';
+import nav from './nav.mjs';
+import home from './home.mjs';
+import workspace from './workspace.mjs';
+import room from './room.mjs';
+import space from './space.mjs';
+import solo from './solo.mjs';
+import ui from './ui.mjs';
 
-export default { common, settings, time };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui };

@@ -2,8 +2,15 @@
 import common from './common.mjs';
 import settings from './settings.mjs';
 import time from './time.mjs';
+import nav from './nav.mjs';
+import home from './home.mjs';
+import workspace from './workspace.mjs';
+import room from './room.mjs';
+import space from './space.mjs';
+import solo from './solo.mjs';
+import ui from './ui.mjs';
 
 // 영어 값에 한글이 있어도 되는 키('<영역>.<경로>'). 언어 이름은 그 언어 글자로 보여 줘요.
 export const I18N_EN_HANGUL_OK = new Set(['common.languageKo']);
 
-export default { common, settings, time };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui };

@@ -6,12 +6,14 @@ import { AiRows, Head } from './AiSetup.jsx';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { WS_TEXT } from '../../core/workspaceText.mjs';
 import { SWITCH_TEXT } from '../../core/workspaceSwitch.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 /**
  * 작업 공간 플랫폼 칩·고르기(4단계, docs/ACP.md "작업 공간 플랫폼 전환"). 칩 모양 그대로(뒤에 작은 ▾만) 두고, 누르면 이 Mac 에서 연결한 대화용 플랫폼을
  * 봇 플랫폼 고르기와 같은 줄(AiRows: 아이콘·지금·상태 글·로그인 단추)로 보여요. 준비 안 된 것은 고를 수 없고, 도는 중·카드 중이면 까닭 한 줄과 함께 막아요.
  */
 export function PlatformChip({ ws, roomId, busy, onChanged, onToast }) {
+  const { t } = useT();
   const [menu, setMenu] = useState(null);
   const [check, setCheck] = useState(null);
   const [checking, setChecking] = useState(false);
@@ -47,7 +49,7 @@ export function PlatformChip({ ws, roomId, busy, onChanged, onToast }) {
         <Menu anchor={menu} align="left" onClose={() => setMenu(null)} width={300} label={SWITCH_TEXT.pickLabel} reflow={`${check ? 1 : 0}:${ws.platform}:${busyReason}`}>
           <div className="ai-setup">
             <Head label={SWITCH_TEXT.pickLabel} help={SWITCH_TEXT.pickHelp}>
-              <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? '플랫폼 상태를 확인하는 중' : '플랫폼 상태 새로고침'} title="플랫폼 상태 새로고침">{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>
+              <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? t('workspace.platformChecking') : t('workspace.platformRefresh')} title={t('workspace.platformRefresh')}>{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>
             </Head>
             <AiRows ai={ws.platform} check={check} checking={checking} saving={saving} busyReason={busyReason} onPick={pick} onRecheck={() => runCheck(true)} onLoginError={(m) => onToast?.(m, null, 'error')} />
           </div>
