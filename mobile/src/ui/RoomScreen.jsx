@@ -807,7 +807,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             {!threadId && !menu.threadId ? <SheetAction icon="Chat" onClick={() => { onThread(menu.id); setMenuId(null); }}>{t('mobile.room.replyInThread')}</SheetAction> : null}
             {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>{t('mobile.room.quoteReply')}</SheetAction> : null}
             {canAskBot && !menu.concealed && menu.kind !== 'system' ? <SheetAction icon="Bot" onClick={() => { askBot(menu); setMenuId(null); }}>{t('misc.msg.askBot')}</SheetAction> : null}
-            <SheetAction icon="Copy" onClick={async () => { const ok = await copyText(activityPlainText(menu.body || '', t)); toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenuId(null); }}>{t('mobile.room.copyBody')}</SheetAction>
+            <SheetAction icon="Copy" onClick={async () => { const ok = await copyText(activityPlainText(messageText(menu, t), t)); toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenuId(null); }}>{t('mobile.room.copyBody')}</SheetAction>
             {room.bookmarks ? <SheetAction icon="Bookmark" onClick={() => toggleBookmark(menu)}>{room.bookmarks.has(roomId, menu.id) ? t('misc.msg.unbookmark') : t('misc.msg.bookmark')}</SheetAction> : null}
             {/* 수정은 보낸 지 5분 안의 사람 글만(서버 시각 기준), 삭제는 5분이 지나도 남습니다(Mac 과 같은 규칙). */}
             {mayEditOwnMessage(menu, changeScope) ? <SheetAction icon="Edit" onClick={() => chooseMessageChange('edit')}>{t('common.edit')}</SheetAction> : null}

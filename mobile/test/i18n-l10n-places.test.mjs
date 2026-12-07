@@ -32,6 +32,14 @@ test('답장 머리·메시지 메뉴 머리·입력창 답장 막대: en 은 �
     assert.equal(replyHead(game, '', null, null, en).text, '🎲 Dice: lunch');
     assert.doesNotMatch(replyHead(game, '', null, null, en).text, hangul);
     assert.equal(replyHead(game, '', null, null, ko).text, '🎲 주사위: lunch');
+    // 길게 눌러 복사하는 글(messageText → activityPlainText): en 은 영어, ko 는 지금과 같은 한국어
+    const { messageText } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/l10n.mjs', import.meta.url).pathname);
+    const { activityPlainText } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/activityRequest.mjs', import.meta.url).pathname);
+    const copied = (m, t) => activityPlainText(messageText(m, t), t);
+    assert.equal(copied(note, en), EN_TEXT);
+    assert.equal(copied(note, ko), KO_TEXT);
+    assert.equal(copied(unknown, en), KO_TEXT);
+    assert.equal(copied(edited, en), '제가 고친 글');
     // 잠긴 글의 안내는 그대로
     assert.equal(replyHead({ ...note, locked: 'waiting' }, 'waiting', null, null, en).text, 'waiting');
 
@@ -81,11 +89,11 @@ test('북마크 목록 줄과 새 답글 스레드 줄이 쓰는 글: en 은 영
   } finally { await server.close(); }
 });
 
-test('소스: 메시지 메뉴 머리·북마크 줄·스레드 줄·답장 머리가 보는 사람의 t 로 그려요, 복사·AI 로 가는 글은 저장된 본문', () => {
+test('소스: 메시지 메뉴 머리·북마크 줄·스레드 줄·답장 머리가 보는 사람의 t 로 그려요, 복사는 보이는 글, AI 로 가는 글은 저장된 본문', () => {
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const room = read('ui/RoomScreen.jsx');
   assert.match(room, /messageText\(menu, t\)\.slice\(0, 120\)/);
-  assert.match(room, /copyText\(activityPlainText\(menu\.body \|\| '', t\)\)/, '복사는 저장된 본문');
+  assert.match(room, /copyText\(activityPlainText\(messageText\(menu, t\), t\)\)/, '복사는 보이는 글');
   assert.match(room, /askBotQuote\(authorOf\(m, people\.get\(m\.authorId\)\), activityPlainText\(String\(m\.body/, 'AI 로 가는 인용은 저장된 본문');
   assert.match(read('ui/Notices.jsx'), /messageText\(item, t\)/);
   assert.match(read('ui/Activity.jsx'), /threadPreview\(th, t\)/);
