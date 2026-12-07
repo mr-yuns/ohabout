@@ -285,7 +285,7 @@ test('기록 보기: 오목 수 순서·끝말잇기 단어·마피아 밤낮 �
   // 두 앱 카드 ⋯ 메뉴에 [기록 보기]
   assert.match(read('../src/components/Game.jsx'), /\{record && <MenuItem onClick=\{\(\) => \{ setMenu\(null\); setRecordOpen\(true\); \}\}>\{t\('games\.gameUi\.viewRecord'\)\}<\/MenuItem>\}/);
   assert.equal(ko.games.gameUi.viewRecord, '기록 보기');
-  assert.match(read('../../mobile/src/ui/Game.jsx'), /setRecordOpen\(true\); \}\}>기록 보기<\/SheetAction>/);
+  assert.match(read('../../mobile/src/ui/Game.jsx'), /setRecordOpen\(true\); \}\}>\{t\('games\.gameUi\.viewRecord'\)\}<\/SheetAction>/);
 });
 
 // ── 8. 맡긴 일: 오목 상대 지정
