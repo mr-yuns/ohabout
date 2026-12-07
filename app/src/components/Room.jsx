@@ -8,7 +8,7 @@ import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
 import { revealDecision } from '../lib/decisionView.js';
 import { aiLabelOf, dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork, cantUseText } from '../lib/format.js';
-import { roomStages, stageNumber, stageOf } from '../lib/stages.js';
+import { roomStages, stageLabelOf, stageNumber, stageOf } from '../lib/stages.js';
 import Message, { cancelAuthorClicks } from './Message.jsx';
 import { roomFiles } from '../lib/fileSource.js';
 import RoomMenu from './RoomMenu.jsx';
@@ -189,7 +189,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 {info.muted && <span className="head-meta" title={t('chat.room.muted')}><Icon.BellOff size={14} /></span>}
                 {room.kind === 'feature' && (
                   <button className="stage-chip" onClick={(e) => setStageMenu(e.currentTarget)} title={t('chat.room.viewStages')} aria-haspopup="menu" aria-expanded={!!stageMenu}>
-                    <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stage.label}</span>}<Icon.Down size={11} />
+                    <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stageLabelOf(stage, t)}</span>}<Icon.Down size={11} />
                   </button>
                 )}
                 {room.archived && <span className="chip">{t('chat.room.archived')}</span>}
@@ -232,8 +232,8 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
             <>
               <div className="menu-label">{t('chat.room.changeStage')}</div>
               {roomStages(room).map((s, i) => (
-                <MenuItem key={s.id} checked={stage.id === s.id} title={s.label} onClick={() => { setStageMenu(null); quiet(onStage(s.id)); }}>
-                  <span className="stage-n">{stageNumber(i)}</span> {s.label}
+                <MenuItem key={s.id} checked={stage.id === s.id} title={stageLabelOf(s, t)} onClick={() => { setStageMenu(null); quiet(onStage(s.id)); }}>
+                  <span className="stage-n">{stageNumber(i)}</span> {stageLabelOf(s, t)}
                 </MenuItem>
               ))}
             </>

@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { FEATURE_STAGES, cleanStageRoles, copyStages, defaultStageRoles } from './stageRoles.mjs';
 
-export { stageAssignees, stageUnassigned, stageOpen, stageJudged, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, planTurn, canActOnStage, stageRoles, withStageRoles, defaultStageRoles, stageMovedText } from './stageRoles.mjs';
+export { stageAssignees, stageUnassigned, stageOpen, stageJudged, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, planTurn, canActOnStage, stageRoles, withStageRoles, defaultStageRoles, stageMovedText, storedRole } from './stageRoles.mjs';
 
 export const STAGES_MIN = 2;
 export const STAGES_MAX = 12;

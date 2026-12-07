@@ -9,7 +9,7 @@ import { SourceStatus } from './FlowBrief.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { hiddenIds, setDecisionView, showAllDecisions, useDecisionView } from '../lib/decisionView.js';
 import { checkLists, hasFlow } from '../lib/flow.js';
-import { flowBasis } from '../lib/stages.js';
+import { flowBasis, roleLabel } from '../lib/stages.js';
 import { LinkLine } from './RoomLink.jsx';
 import { quiet } from '../lib/quiet.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -272,7 +272,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
                       </span>
                       <span className="member-text">
                         <span className="member-name">{m.name}{m.userId === user.id && <span className="me-tag">{t('room.info.me')}</span>}{m.disabled && <span className="me-tag">{t('room.people.disabled')}</span>}</span>
-                        <span className="member-sub">{[...new Set([m.role, m.title, nameHint(m, dupNames), m.statusText].filter(Boolean))].join(' · ') || t('room.info.noRole')}</span>
+                        <span className="member-sub">{[...new Set([roleLabel(m.role, t), m.title, nameHint(m, dupNames), m.statusText].filter(Boolean))].join(' · ') || t('room.info.noRole')}</span>
                       </span>
                     </button>
                     {/* 다른 구성원과 바로 1:1 대화를 엽니다(1:1 대화 안에서는 이미 그 대화라 숨김). */}

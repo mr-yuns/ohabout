@@ -6,6 +6,7 @@
 //   · 같은 사람이 이어 쓴 글 묶기는 보이는 글끼리 봅니다. 풀지 못해 한 줄로 그리는 글(열쇠를 기다리는 중, 열 수 없는 글)과는 묶지 않습니다.
 import { sameDay } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
+import { stageLabelOf } from './stages.js';
 import { systemLine } from '../../core/systemText.mjs';
 import { isGone } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
@@ -129,7 +130,7 @@ export function liveLast(data) {
  */
 export function lastPreview(last) {
   if (!last) return null;
-  if (last.kind === 'system' && !isGone(last)) return systemLine(last, t, { name: last.authorName }); // 안내 줄은 채팅 안과 같은 글
+  if (last.kind === 'system' && !isGone(last)) return systemLine(last, t, { name: last.authorName, stageLabel: (label) => stageLabelOf({ label }, t) }); // 안내 줄은 채팅 안과 같은 글
   return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias }, t)}: ${last.locked ? '' : plainPreview(messageText(last, t, LAST_PREVIEW_MAX))}`;
 }
 

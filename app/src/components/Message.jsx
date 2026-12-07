@@ -1,5 +1,6 @@
 import { isChannelReply, replyTargetId } from '../lib/roomItems.js';
 import { useT } from '../lib/i18n.jsx';
+import { stageLabelOf } from '../lib/stages.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -1084,7 +1085,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄(들어옴·나감, 봇 지침·링크·단계·설정 바뀜). 글은 core/systemText.mjs 가 meta.event 로 다시 만들고,
     // 옛 방에 저장된 옛 문구(방·채널·대화 시절)도 지금 문구로 바꿔 보여요(폰과 같은 규칙).
-    const line = systemRef(m, { hasName: true }); // 단계 이동 줄도 폰과 같은 규칙으로(사전 system.*)
+    const line = systemRef(m, { hasName: true, stageLabel: (label) => stageLabelOf({ label }, t) }); // 단계 이동 줄도 폰과 같은 규칙으로(사전 system.*, 기본 단계 이름은 보는 사람의 언어로)
     const icon = ['member_join', 'member_leave'].includes(m.meta?.event) ? <Icon.Person size={14} /> : m.meta?.event === 'stage' ? <Icon.Layers size={14} /> : <Icon.Info size={14} />;
     return (
       <EventLine id={m.id} flash={flash} icon={icon}>

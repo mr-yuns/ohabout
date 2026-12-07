@@ -79,9 +79,9 @@ test('옛 문구 표의 새 문구에는 옛말(방·채팅·대화를 가리키
 test('Mac·폰 화면은 안내 줄을 같은 함수로 그려요(말풍선·목록 미리보기)', () => {
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   // 글은 모두 core/systemText.mjs 에서(Mac 은 이름 자리에 <Who> 를 끼우려고 systemRef, 나머지는 systemLine). 보는 사람의 언어로 그리는 시험은 i18nSystemText·i18nSystemUi 가 봐요.
-  assert.match(read('src/components/Message.jsx'), /const line = systemRef\(m, \{ hasName: true \}\);/);
+  assert.match(read('src/components/Message.jsx'), /const line = systemRef\(m, \{ hasName: true, stageLabel: \(label\) => stageLabelOf\(\{ label \}, t\) \}\);/); // 기본 단계 이름은 보는 사람의 언어로(Task 4.5)
   assert.match(read('src/lib/roomItems.js'), /last\.kind === 'system'[^\n]*systemLine\(last, t,/);
   assert.match(read('src/lib/homeBoard.js'), /last\.kind === 'system'[^\n]*systemLine\(last, t,/);
-  assert.match(read('../mobile/src/ui/Message.jsx'), /systemLine\(m, t, \{ name: m\.authorName \}\)/);
+  assert.match(read('../mobile/src/ui/Message.jsx'), /systemLine\(m, t, \{ name: m\.authorName, stageLabel: \(label\) => stageLabelOf\(\{ label \}, t\) \}\)/);
   assert.match(read('../mobile/src/ui/Rooms.jsx'), /last\.kind === 'system'[^\n]*systemLine\(last, t,/);
 });

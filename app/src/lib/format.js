@@ -4,7 +4,7 @@ import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isChatPlatform, platformName } from
 import { josa as roomJosa, latinFinal } from '../../core/roomTerms.mjs';
 import { getLocale, t } from '../../core/i18n/index.mjs';
 
-export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타']; // hangul-ok: phase 4.5 (built-in role names, stored as data)
+export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타']; // hangul-ok: built-in role names stored as data; shown through roleLabel
 
 // 채널의 내 AI(claude·codex·none)와 홈 세션의 에이전트 플랫폼(electron/agentPlatforms.mjs, 예: cursor → 'Cursor')의 이름표.
 // Claude·Codex 는 예전 이름(짧은 'Claude')을 그대로 두고, 나머지 플랫폼은 플랫폼 목록의 이름을 씁니다.

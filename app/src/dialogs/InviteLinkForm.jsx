@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { BusyButton, Confirm, ErrorLine, Field, LoadingText } from '../ui.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from '../components/PullRefresh.jsx';
-import { roleText, STAGE_ROLE_MAX } from '../lib/stages.js';
+import { roleLabel, roleText, STAGE_ROLE_MAX } from '../lib/stages.js';
 import { makeInviteLink } from '../../core/inviteLinks.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -32,7 +32,7 @@ export function InviteLinkList({ invites, issued, onCopy, onRevoke, now = Date.n
             <span className="member-text">
               <span className="member-name" title={email} style={{ display: 'block', overflowWrap: 'anywhere' }}>{email}</span>
               <span className="member-sub">
-                {t(INVITE_STATUSES.includes(status) ? `chat.invite.status.${status}` : 'chat.invite.status.unknown')}{role && ` · ${role}`}{!showDate ? null : <> · {status === 'active' ? tSlots(t, 'chat.invite.expiresOn', { date: <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time> }) : <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time>}</>}
+                {t(INVITE_STATUSES.includes(status) ? `chat.invite.status.${status}` : 'chat.invite.status.unknown')}{role && ` · ${roleLabel(role, t)}`}{!showDate ? null : <> · {status === 'active' ? tSlots(t, 'chat.invite.expiresOn', { date: <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time> }) : <time dateTime={showDate}>{fmt.format(new Date(showDate))}</time>}</>}
               </span>
             </span>
             {status === 'active' && issued.has(id) && (
