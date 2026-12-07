@@ -44,7 +44,7 @@ export function taskTitle(entry, dm = null) {
   const name = String(o.authorName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (entry?.dest === 'answer') return t('main.taskDest.answerTo', { name: name || t('main.taskDest.asker') });
   if (entry?.dest === 'decision') return t('main.taskDest.decisionDraft');
-  if (entry?.dest === 'post') return o.threadId ? t('main.taskDest.postThread') : t('main.taskDest.postRoom', { where: thisRoom(dm, '에'), kind: roomKind(dm) });
+  if (entry?.dest === 'post') return o.threadId ? t('main.taskDest.postThread') : t('main.taskDest.postRoom', { where: thisRoom(dm, '에'), kind: roomKind(dm) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
   if (entry?.dest === 'reply') return name ? t('main.taskDest.replyTo', { who: o.authorIsAi ? t('main.taskDest.botOf', { name }) : name }) : t('main.taskDest.replyPlain');
   return t('main.taskDest.onlyYou', { originLabel: originLabel(o, dm) });
 }

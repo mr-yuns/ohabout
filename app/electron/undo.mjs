@@ -6,7 +6,7 @@ import { t } from '../core/i18n/index.mjs';
 
 const FILE_MAX = 2 * 1024 * 1024;
 const KEEP = 30;
-const unavailable = Symbol('일반 파일 상태를 읽을 수 없음');
+const unavailable = Symbol('일반 파일 상태를 읽을 수 없음'); // hangul-ok: internal symbol description
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // null은 없는 파일입니다. 큰 출력은 추가 사본을 읽지 않고 파일 시스템의 변경 정보를 비교합니다.

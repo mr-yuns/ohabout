@@ -29,7 +29,7 @@ export function shelf(entries, contentOf, max = SHELF_MAX) {
       .filter((f) => FILE_ID.test(String(f?.id ?? '')) && (!attached || attached.has(String(f.id))) && !owners.has(String(f.id)))
       .map((f) => {
         const mime = String(f.mime || 'application/octet-stream').slice(0, 100);
-        return { id: String(f.id), name: String(f.name || '파일').slice(0, 200), mime, size: Number(f.size) || 0, image: IMAGE_MIME.has(mime) };
+        return { id: String(f.id), name: String(f.name || '파일').slice(0, 200), mime, size: Number(f.size) || 0, image: IMAGE_MIME.has(mime) }; // hangul-ok: default file name
       });
     for (const f of files) owners.set(f.id, e.id);
     const text = [c.title, c.text, c.note].filter((t) => typeof t === 'string' && t).join('\n');

@@ -8,9 +8,9 @@ import { t } from '../core/i18n/index.mjs';
 
 // 데이터 폴더 이름. 예전 이름의 폴더가 남아 있어도 읽지 않고 그대로 둡니다(새 서버에서 새로 시작).
 export const DATA_DIR_NAME = 'ohabout';
-export const OLD_DATA_DIR_NAME = '협업방';
+export const OLD_DATA_DIR_NAME = '협업방'; // hangul-ok: on-disk folder/file names and the note written beside the old folder
 // 복사로 옮긴 경우 옛 폴더에 남기는 표시 파일. 옛 폴더는 지우지 않습니다(데이터를 잃지 않는 쪽으로).
-export const MOVED_MARK = 'ohabout으로 옮겼어요.txt';
+export const MOVED_MARK = 'ohabout으로 옮겼어요.txt'; // hangul-ok: on-disk folder/file names and the note written beside the old folder
 
 // 새 폴더 안에 남기는 표시: 옛 폴더에서 옮겨 왔다는 것(그 뒤 옛 자리에 다시 생긴 폴더를 알아보는 데 씁니다).
 export const MOVED_FROM_MARK = '.moved-from-old';
@@ -135,7 +135,7 @@ export function prepareDataDir(appData, { oldName = OLD_DATA_DIR_NAME, newName =
     throw new DataDirError(t('main.dataDir.couldntMoveOldData', { old, next, e: e?.message || '' }).trim());
   }
   try {
-    writeFileSync(join(old, MOVED_MARK), `이 폴더의 내용은 ${next}에 복사해 옮겼어요(${new Date().toISOString()}).\nohabout은 이제 새 폴더만 사용해요. 새 앱에서 로그인과 작업 공간 기록이 그대로 보이면 이 폴더는 지워도 돼요.\n`, { mode: 0o600 });
+    writeFileSync(join(old, MOVED_MARK), `이 폴더의 내용은 ${next}에 복사해 옮겼어요(${new Date().toISOString()}).\nohabout은 이제 새 폴더만 사용해요. 새 앱에서 로그인과 작업 공간 기록이 그대로 보이면 이 폴더는 지워도 돼요.\n`, { mode: 0o600 }); // hangul-ok: on-disk folder/file names and the note written beside the old folder
   } catch {}
   return { path: next, state: 'copied' };
 }

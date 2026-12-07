@@ -47,7 +47,7 @@ function mentionTokens(text, members, picks = null) {
     found.push({ start, end, label, name: label, picked: true, members: owners });
   }
   // 1) "@○○님의 봇"·옛 "@○○님의 AI": 이름에 공백이 있을 수 있어요. 구성원의 실제 이름과 견주고, 탈퇴한 대상도 오류로 안내해요.
-  const pattern = /(?<![\p{L}\p{N}_@])@([^@\n`]{1,80}?)님의 (?:봇|AI)(?![\p{L}\p{N}_])/gu;
+  const pattern = /(?<![\p{L}\p{N}_@])@([^@\n`]{1,80}?)님의 (?:봇|AI)(?![\p{L}\p{N}_])/gu; // hangul-ok: Korean-only josa argument of a dictionary sentence
   for (const match of masked.matchAll(pattern)) {
     const name = match[1];
     if (found.some((t) => t.start < match.index + match[0].length && match.index < t.end)) continue; // 고른 자리와 겹치면 고른 것이 앞서요
@@ -125,14 +125,14 @@ export function resolveAiMentions(text, members, picks = [], { meId = null, dm =
     const available = token.members.filter(connected);
     const owner = pick ? available.find(m => m.userId === pick.userId) : token.members.length === 1 ? available[0] : null;
     if (owner && othersOff(owner, meId)) {
-      error = t('main.aiMentionText.ownerOff', { name: owner.name, where: thisRoom(dm, '에서는'), kind: roomKind(dm) });
+      error = t('main.aiMentionText.ownerOff', { name: owner.name, where: thisRoom(dm, '에서는'), kind: roomKind(dm) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
       break;
     }
     if (!owner) {
       const set = token.members.filter(member => (!pick || member.userId === pick.userId) && configured(member));
       error = !pick && available.length && token.members.length > 1
         ? t('main.aiMentionText.severalBots', { label })
-        : set.length ? t('main.aiMentionText.botResting', { name: botNameOf(set[0]), who: withJosa(botNameOf(set[0]), '이가'), where: thisRoom(dm, '에서'), kind: roomKind(dm) })
+        : set.length ? t('main.aiMentionText.botResting', { name: botNameOf(set[0]), who: withJosa(botNameOf(set[0]), '이가'), where: thisRoom(dm, '에서'), kind: roomKind(dm) }) // hangul-ok: Korean-only josa argument of a dictionary sentence
           : t('main.aiMentionText.cantCall', { label });
       break;
     }

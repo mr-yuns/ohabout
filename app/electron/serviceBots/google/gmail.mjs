@@ -67,7 +67,7 @@ function walk(part, out) {
   if (!part) return;
   const type = String(part.mimeType || '').toLowerCase();
   const name = part.filename || '';
-  if (name || (part.body?.attachmentId && !type.startsWith('text/'))) { out.attachments.push({ name: name || '(이름 없음)', size: Number(part.body?.size) || 0, type }); return; }
+  if (name || (part.body?.attachmentId && !type.startsWith('text/'))) { out.attachments.push({ name: name || '(이름 없음)', size: Number(part.body?.size) || 0, type }); return; } // hangul-ok: fallback name in summary data
   if (type === 'text/plain' && part.body?.data && !out.plain) out.plain = b64(part.body.data);
   else if (type === 'text/html' && part.body?.data && !out.html) out.html = b64(part.body.data);
   for (const p of part.parts || []) walk(p, out);

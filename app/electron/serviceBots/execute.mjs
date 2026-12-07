@@ -88,7 +88,7 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
 export function createExecute({ runners, available = () => true, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
   const botCodexHome = () => {
     if (!codexHomeDir) return null; // 홈 자리가 없으면(시험) 실행하지 않음
-    try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; }
+    try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
   };
   // readDirs: 쓰기도 되는 더 연 폴더(worktree 실행의 봇 폴더: MEMORY.md), readOnlyDirs: 읽기만 여는 폴더(봇 설정의 "읽을 폴더", 보안 리뷰 H4)
   return async function execute({ platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false }) {
@@ -96,7 +96,7 @@ export function createExecute({ runners, available = () => true, now = Date.now,
     const codexHomeArg = () => {
       const home = botCodexHome();
       if (!home) {
-        warn('봇 전용 Codex 홈을 쓸 수 없어(로그인 파일 없음) Codex 서비스 봇 실행을 하지 않았어요.');
+        warn('봇 전용 Codex 홈을 쓸 수 없어(로그인 파일 없음) Codex 서비스 봇 실행을 하지 않았어요.'); // hangul-ok: log
         throw friendly(t('main.execute.botsCodexHomeCouldnt'), 'codex_home');
       }
       return { codexHome: home };

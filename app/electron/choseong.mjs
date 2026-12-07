@@ -1,6 +1,6 @@
 const HANGUL_BASE = 0xac00;
 const HANGUL_END = 0xd7a3;
-const INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'; // hangul-ok: Korean initial consonant table
 
 function initialOf(char) {
   const code = char.codePointAt(0);

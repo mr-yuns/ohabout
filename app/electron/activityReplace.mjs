@@ -30,7 +30,7 @@ export async function closeEarlierPolls(api, { roomId, messageId, revision, owne
         closed.push(p.id);
       } catch (error) {
         // 마감하지 못해도(이미 지워짐 등) 새 활동은 올립니다.
-        warn('고친 글의 이전 투표를 마감하지 못했어요.', error);
+        warn('고친 글의 이전 투표를 마감하지 못했어요.', error); // hangul-ok: log
       }
     }
   }

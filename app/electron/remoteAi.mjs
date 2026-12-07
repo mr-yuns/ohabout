@@ -73,7 +73,7 @@ function imageArg(v) {
   if (!v || typeof v !== 'object' || typeof v.data !== 'string' || !/^[A-Za-z0-9+/_-]+=*$/.test(v.data)) throw refuse('bad_request', t('main.remoteAi.imageFormatIsntValid'));
   const bytes = Buffer.from(v.data, 'base64');
   if (!bytes.length || bytes.length > IMAGE_MAX) throw refuse('too_big', t('main.remoteAi.onlyImages128Kb'));
-  return { name: str(v.name, 200) || '그림', bytes };
+  return { name: str(v.name, 200) || '그림', bytes }; // hangul-ok: default attachment name sent with the message
 }
 
 /**
@@ -112,7 +112,7 @@ export function roomFolderFor(folder, { current = {}, risk = () => ({ level: 'ok
   if (r.level !== 'ok') throw refuse('folder_mac_only', macOnly);
   if (current.folder && current.ok) {
     if (current.folder === cwd) return { cwd, same: true };
-    throw refuse('folder_set', t('main.remoteAi.folderAlreadySet', { where: thisRoom(dm, '에는'), kind: roomKind(dm) }));
+    throw refuse('folder_set', t('main.remoteAi.folderAlreadySet', { where: thisRoom(dm, '에는'), kind: roomKind(dm) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
   }
   return { cwd, same: false };
 }
@@ -290,7 +290,7 @@ export class RemoteAi {
     const seal = (v) => sealSigned(v, me, { dir: REMOTE_DIR.toPhone, from: this.deviceFn(), at: this.now() });
     let sealed = seal(value);
     if (sealed.body.length > REMOTE_BODY_MAX) {
-      this.log.warn('remote', `원격 응답이 너무 커서 보내지 않았어요: ${value?.ev || value?.t || ''}`);
+      this.log.warn('remote', `원격 응답이 너무 커서 보내지 않았어요: ${value?.ev || value?.t || ''}`); // hangul-ok: log
       if (value?.t !== 'result') return false;
       sealed = seal({ t: 'result', re: value.re, ok: false, error: { code: 'too_big', message: t('main.remoteAi.contentTooLargeSend') } });
     }
@@ -351,12 +351,12 @@ export class RemoteAi {
     try {
       opened = openSigned(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toMac, now: this.now() });
     } catch (e) {
-      this.log.warn('remote', `원격 요청을 풀지 못했어요(${e?.code || 'error'})`);
+      this.log.warn('remote', `원격 요청을 풀지 못했어요(${e?.code || 'error'})`); // hangul-ok: log
       return true;
     }
     const req = opened.value;
     if (!this.replay.accept(msg.id)) {
-      this.log.warn('remote', '같은 원격 요청이 다시 와서 버렸어요');
+      this.log.warn('remote', '같은 원격 요청이 다시 와서 버렸어요'); // hangul-ok: log
       return true;
     }
     const sender = typeof msg.fromSid === 'string' && SID.test(msg.fromSid) ? msg.fromSid : null;
@@ -364,18 +364,18 @@ export class RemoteAi {
       // 받는 기기가 이 Mac 이어야 합니다. 비어 있는 것은 처음 이 Mac 의 기기 번호를 알아내는 'info' 만 받습니다.
       const mine = String(this.deviceFn() || '');
       if (!(opened.to === mine || (opened.to === '' && req?.op === 'info'))) {
-        this.log.warn('remote', '다른 기기로 보낸 원격 요청이라 거절했어요');
+        this.log.warn('remote', '다른 기기로 보낸 원격 요청이라 거절했어요'); // hangul-ok: log
         this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'mac_changed', message: t('main.remoteAi.requestSentDifferentMac') } });
         return true;
       }
     } else if (this.requireSigned) {
-      this.log.warn('remote', '서명 없는 원격 요청을 거절했어요(옛 폰)');
+      this.log.warn('remote', '서명 없는 원격 요청을 거절했어요(옛 폰)'); // hangul-ok: log
       this.emitTo(sender, { t: 'result', re: msg.id, ok: false, error: { code: 'phone_update', message: t('main.remoteAi.updateAppPhone') } });
       return true;
     }
     const from = sender;
     const op = req && typeof req.op === 'string' && OPS.has(req.op) ? req.op : '';
-    this.log.info('remote', `원격 요청: ${op || '모르는 종류'}`);
+    this.log.info('remote', `원격 요청: ${op || '모르는 종류'}`); // hangul-ok: log
     let reply;
     try {
       if (!this.prefs().remoteAi) throw refuse('remote_off', t('main.remoteAi.usingWorkAreasPhone'));
@@ -383,7 +383,7 @@ export class RemoteAi {
       const args = req.args && typeof req.args === 'object' && !Array.isArray(req.args) ? req.args : {};
       reply = { t: 'result', re: msg.id, ok: true, value: (await this.run(op, args, from)) ?? null };
     } catch (e) {
-      if (!e?.remote) this.log.info('remote', `원격 요청을 처리하지 못했어요: ${op}`, e);
+      if (!e?.remote) this.log.info('remote', `원격 요청을 처리하지 못했어요: ${op}`, e); // hangul-ok: log
       reply = { t: 'result', re: msg.id, ok: false, error: { code: e?.remote || e?.code ? String(e.code || 'failed') : 'failed', message: String(e?.message || t('main.remoteAi.couldntProcessRequest')).slice(0, 300) } };
     }
     this.emitTo(from, reply);
@@ -685,7 +685,7 @@ export class RemoteAi {
       value = answer;
     }
     if (!(await this.deps.respondApproval(rawId, value))) throw refuse('answered', t('main.remoteAi.approvalRequestHasAlready'));
-    this.log.info('remote', `폰에서 승인 요청에 답했어요(${item.choice ? 'choice' : value === 'deny' ? 'deny' : 'allow'})`);
+    this.log.info('remote', `폰에서 승인 요청에 답했어요(${item.choice ? 'choice' : value === 'deny' ? 'deny' : 'allow'})`); // hangul-ok: log
     return { answered: true };
   }
 

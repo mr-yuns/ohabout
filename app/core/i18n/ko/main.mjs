@@ -1002,9 +1002,6 @@ export default {
     projectIdIsntValid: '프로젝트 ID 가 맞지 않아요.',
     gcloudCouldntTurnApi: 'gcloud 가 API 를 켜지 못했어요: {code}',
   },
-  poller: {
-    couldntFindGoogleToken: '이 Mac 에서 Google 토큰을 찾지 못했어요. 다시 로그인해 주세요.',
-  },
   fileKinds: {
     cantAttachedBecauseIts: '{name} 파일은 실행될 수 있는 종류(.{ext})라 첨부할 수 없어요.',
     cantReadNothingUploaded: '{names} 파일을 읽을 수 없어요. 아무것도 올리지 않았어요.',
@@ -1238,5 +1235,11 @@ export default {
       compact_buffer: '압축 여유',
       free_space: '남은 공간',
     },
+  },
+  e2ee: {
+    openFail: '메시지를 열지 못했어요. 앱을 업데이트하거나 잠시 뒤 다시 시도해 주세요.',
+    otherFail: '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+    loginMismatch: '로그인 정보를 확인하지 못했어요. 비밀번호를 다시 입력해 주세요.',
+    badReplacementProof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.',
   },
 };

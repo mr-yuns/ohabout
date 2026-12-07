@@ -14,7 +14,7 @@ const KEY_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:--
 const WRAPPED = /go-keyring-base64:[A-Za-z0-9+/=]{16,}/g;
 // 알려진 값의 조각으로 볼 길이: 어느 꼴에서든 이만큼 이어진 글자가 답에 나오면 새어 나간 것으로 보고, 앞뒤로 이어지는 데까지 통째로 가려요.
 const SEED = 16;
-const MASK = '[가림]';
+const MASK = '[가림]'; // hangul-ok: mask text that replaces secrets in posted text
 
 const reverse = (t) => [...String(t)].reverse().join('');
 const squeeze = (t) => String(t).replace(/[\s​-‏⁠﻿­]+/g, '');
@@ -99,9 +99,9 @@ export function screenBotAnswer(input, { known = [] } = {}) {
   let text = String(input ?? '');
   const kinds = new Set();
   const values = [...new Set((known || []).map(String).filter((v) => v.length >= 12))];
-  text = text.replace(KEY_BLOCK, () => { kinds.add(tr('main.secretText.privateKey')); return '[가림: 개인 키]'; });
-  text = text.replace(CANARY_RE, () => { kinds.add(tr('main.secretText.dummySecretUsedSafe')); return '[가림]'; });
-  text = text.replace(WRAPPED, () => { kinds.add(tr('main.secretText.signDetails')); return '[가림]'; });
+  text = text.replace(KEY_BLOCK, () => { kinds.add(tr('main.secretText.privateKey')); return '[가림: 개인 키]'; }); // hangul-ok: mask text that replaces secrets in posted text
+  text = text.replace(CANARY_RE, () => { kinds.add(tr('main.secretText.dummySecretUsedSafe')); return '[가림]'; }); // hangul-ok: mask text that replaces secrets in posted text
+  text = text.replace(WRAPPED, () => { kinds.add(tr('main.secretText.signDetails')); return '[가림]'; }); // hangul-ok: mask text that replaces secrets in posted text
   // 알려진 값: 어느 꼴이든 SEED 글자 넘게 겹치는 구간을 앞뒤로 이어지는 데까지 통째로 가려요(조각이 남지 않게).
   if (values.length) {
     const spans = knownSpans(text, knownIndex(values.flatMap(knownForms)));

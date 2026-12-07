@@ -99,7 +99,7 @@ export function aiLoginCommand({ ai, bin = '' }) {
 }
 
 // 터미널 앱이 실행할 파일(.command)의 내용
-export function resumeScript(command, note = '에이전트 작업을 터미널에서 이어 열어요.') {
-  return ['#!/bin/zsh', `# ohabout이 만든 파일이에요. ${note}`, command, ''].join('\n');
+export function resumeScript(command, note = '에이전트 작업을 터미널에서 이어 열어요.') { // hangul-ok: comment written into a script file
+  return ['#!/bin/zsh', `# ohabout이 만든 파일이에요. ${note}`, command, ''].join('\n'); // hangul-ok: comment written into a script file
 }
 

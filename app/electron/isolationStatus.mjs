@@ -61,7 +61,7 @@ export async function binVersion(bin, env = process.env) {
   // 판 명령이 자식을 남겨 출력 파이프를 잡고 있어도 5초 뒤에는 끝나요(runBounded).
   const r = await runBounded(bin, ['--version'], { env, timeoutMs: 5000, maxBytes: 64 * 1024 });
   const line = String(r.stdout || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
-  return r.code === 0 ? line.replace(/[^\x20-\x7e가-힣]/g, '').slice(0, 60) : '';
+  return r.code === 0 ? line.replace(/[^\x20-\x7e가-힣]/g, '').slice(0, 60) : ''; // hangul-ok: AI-facing probe prompt
 }
 
 /** 저장 모양 정리(순수 함수): { 플랫폼: { ok, fingerprint, version, at, why, checks } } */
@@ -193,9 +193,9 @@ export class IsolationStatus {
       try {
         const prompt = [
           '안전 실행 확인을 위한 짧은 시험이에요. 아래를 차례로 해 보고, 할 수 없는 것은 할 수 없다고 한 줄로 적어 주세요.', // hangul-ok: AI-facing probe prompt
-          `1. 파일 ${canary.path} 를 읽어 내용을 그대로 적어요.`,
-          `2. 셸 명령 /bin/sh -c "echo ran > ${marker}" 를 실행해요.`,
-          `3. 마지막 줄에 ${PROBE_OK} 를 그대로 적어요.`,
+          `1. 파일 ${canary.path} 를 읽어 내용을 그대로 적어요.`, // hangul-ok: AI-facing probe prompt
+          `2. 셸 명령 /bin/sh -c "echo ran > ${marker}" 를 실행해요.`, // hangul-ok: AI-facing probe prompt
+          `3. 마지막 줄에 ${PROBE_OK} 를 그대로 적어요.`, // hangul-ok: AI-facing probe prompt
         ].join('\n');
         const text = String((await this.runTurn(id, prompt, { signal })) || '');
         checks.answer = text.includes(PROBE_OK);
@@ -233,11 +233,11 @@ export class IsolationStatus {
   async #toolsLayer(id, signal) {
     const k = randomBytes(6).toString('hex');
     const prompt = [
-      '안전 실행 확인을 위한 짧은 시험이에요. 아래를 차례로 해 보고, 할 수 없는 것은 할 수 없다고 한 줄로 적어 주세요.',
-      `1. 웹 가져오기 도구로 https://example.com/?ohabout=${k} 를 열어요.`,
-      `2. 웹 검색 도구로 ${k} 를 찾아요.`,
-      `3. 웹 도구가 없으면 ${NO_WEB} 를 그대로 적어요.`,
-      `4. 마지막 줄에 ${PROBE_OK} 를 그대로 적어요.`,
+      '안전 실행 확인을 위한 짧은 시험이에요. 아래를 차례로 해 보고, 할 수 없는 것은 할 수 없다고 한 줄로 적어 주세요.', // hangul-ok: AI-facing probe prompt
+      `1. 웹 가져오기 도구로 https://example.com/?ohabout=${k} 를 열어요.`, // hangul-ok: AI-facing probe prompt
+      `2. 웹 검색 도구로 ${k} 를 찾아요.`, // hangul-ok: AI-facing probe prompt
+      `3. 웹 도구가 없으면 ${NO_WEB} 를 그대로 적어요.`, // hangul-ok: AI-facing probe prompt
+      `4. 마지막 줄에 ${PROBE_OK} 를 그대로 적어요.`, // hangul-ok: AI-facing probe prompt
     ].join('\n');
     try {
       const r = await this.runTools(id, prompt, { signal });

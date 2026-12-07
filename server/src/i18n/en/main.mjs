@@ -1004,9 +1004,6 @@ export default {
     projectIdIsntValid: "The project ID isn't valid.",
     gcloudCouldntTurnApi: "gcloud couldn't turn on the API: {code}",
   },
-  poller: {
-    couldntFindGoogleToken: "Couldn't find the Google token on this Mac. Sign in again.",
-  },
   fileKinds: {
     cantAttachedBecauseIts: "{String} can't be attached because it's a type that can run (.{ext}).",
     cantReadNothingUploaded: "{names} can't be read. Nothing was uploaded.",
@@ -1240,5 +1237,11 @@ export default {
       compact_buffer: 'Compact buffer',
       free_space: 'Free space',
     },
+  },
+  e2ee: {
+    openFail: "Couldn't open the message. Update the app or try again in a moment.",
+    otherFail: "Couldn't process this. Try again in a moment.",
+    loginMismatch: "Couldn't verify your sign-in details. Enter your password again.",
+    badReplacementProof: "Couldn't verify your sign-in request. Request it again.",
   },
 };

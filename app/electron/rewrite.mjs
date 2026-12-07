@@ -3,9 +3,9 @@ import { activityBlocks, withoutActivity } from '../core/activityRequest.mjs';
 import { t } from '../core/i18n/index.mjs';
 
 export const REWRITE_STYLES = Object.freeze({
-  short: '짧게',
-  polite: '정중하게',
-  question: '질문 형태로',
+  short: '짧게', // hangul-ok: AI-facing prompt / instruction
+  polite: '정중하게', // hangul-ok: AI-facing prompt / instruction
+  question: '질문 형태로', // hangul-ok: AI-facing prompt / instruction
 });
 
 const MAX_TEXT = 20_000;
@@ -15,11 +15,11 @@ export function rewritePrompt(text, style) {
   const body = validateRewriteInput(text, style);
   const instruction = REWRITE_STYLES[style];
   return [
-    '담당자가 보낼 메시지를 다듬어 주세요.',
-    `목표: ${instruction}.`,
-    '결과에는 다듬은 메시지 본문만 출력하세요. 설명, 따옴표, 머리말, 목록 표시는 넣지 마세요.',
-    '원문의 사실·수치·이름·링크·@멘션을 바꾸거나 빠뜨리지 마세요. 새로운 사실을 만들지 마세요.',
-    fence(`원문:\n${body}`, 'room_message'),
+    '담당자가 보낼 메시지를 다듬어 주세요.', // hangul-ok: AI-facing prompt / instruction
+    `목표: ${instruction}.`, // hangul-ok: AI-facing prompt / instruction
+    '결과에는 다듬은 메시지 본문만 출력하세요. 설명, 따옴표, 머리말, 목록 표시는 넣지 마세요.', // hangul-ok: AI-facing prompt / instruction
+    '원문의 사실·수치·이름·링크·@멘션을 바꾸거나 빠뜨리지 마세요. 새로운 사실을 만들지 마세요.', // hangul-ok: AI-facing prompt / instruction
+    fence(`원문:\n${body}`, 'room_message'), // hangul-ok: AI-facing prompt / instruction
   ].join('\n\n');
 }
 

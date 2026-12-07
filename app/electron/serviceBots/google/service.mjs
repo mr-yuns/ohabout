@@ -75,7 +75,7 @@ export class GoogleService extends EventEmitter {
   async setTesting(testing) {
     await this.store.update(this.#key(), (a) => (a ? { ...a, client: { ...(a.client || {}), testing: testing === true } } : a));
     const a = await this.account();
-    if (a?.token?.refreshToken) await this.#announce(a).catch((e) => this.log.warn('google', 'Google 연결 상태를 서버에 알리지 못했어요', e));
+    if (a?.token?.refreshToken) await this.#announce(a).catch((e) => this.log.warn('google', 'Google 연결 상태를 서버에 알리지 못했어요', e)); // hangul-ok: log
     this.#changed();
     return this.status();
   }
@@ -113,7 +113,7 @@ export class GoogleService extends EventEmitter {
       // 옛 refresh 토큰은 폐기해요(새로 받은 것만 남게)
       if (oldRefresh) void revokeToken({ endpoints: this.endpoints, token: oldRefresh, fetchImpl: this.fetchImpl });
       await this.#announce(next);
-      this.log.info('google', 'Google 에 로그인했어요');
+      this.log.info('google', 'Google 에 로그인했어요'); // hangul-ok: log
       return this.status();
     } finally {
       if (this.loginAc === ac) this.loginAc = null;
@@ -139,15 +139,15 @@ export class GoogleService extends EventEmitter {
     if (!a?.token) return;
     await revokeToken({ endpoints: this.endpoints, token: a.token.refreshToken, fetchImpl: this.fetchImpl });
     await this.store.update(this.#key(), (cur) => (cur?.client ? { client: cur.client } : null));
-    this.log.info('google', '다른 기기에서 끊은 Google 연결을 이 Mac 에서도 지웠어요');
+    this.log.info('google', '다른 기기에서 끊은 Google 연결을 이 Mac 에서도 지웠어요'); // hangul-ok: log
     this.#changed();
   }
 
   /** 다시 로그인 필요로 표시하고 서버에 알려요(외부 이벤트는 다시 로그인할 때까지 멈춤) */
   async markRelogin(message) {
     const a = await this.store.update(this.#key(), (cur) => (cur ? { ...cur, relogin: true, error: message, token: cur.token ? { ...cur.token, accessToken: '', accessExp: 0 } : cur.token } : cur));
-    if (a?.connId) await this.api('POST', `/api/svc-connect/google/${a.connId}/state`, { state: 'relogin', error: message }).catch((e) => this.log.warn('google', '다시 로그인 필요를 서버에 알리지 못했어요', e));
-    this.log.warn('google', `Google 다시 로그인 필요: ${message}`);
+    if (a?.connId) await this.api('POST', `/api/svc-connect/google/${a.connId}/state`, { state: 'relogin', error: message }).catch((e) => this.log.warn('google', '다시 로그인 필요를 서버에 알리지 못했어요', e)); // hangul-ok: log
+    this.log.warn('google', `Google 다시 로그인 필요: ${message}`); // hangul-ok: log
     this.#changed();
   }
 
@@ -232,14 +232,14 @@ export class GoogleService extends EventEmitter {
     if (mail) {
       for (const m of await this.gmail.list('is:unread newer_than:1d -in:drafts', { max: 10 })) {
         const p = parseMessage(await this.gmail.get(m.id, 'metadata'));
-        out.mail.push({ from: p.from, subject: p.subject || '(제목 없음)', date: p.date || '' });
+        out.mail.push({ from: p.from, subject: p.subject || '(제목 없음)', date: p.date || '' }); // hangul-ok: fallback title in summary data
       }
     }
     if (calendar) {
       const items = await this.calendar.upcoming('primary', { timeMin: new Date(now).toISOString(), timeMax: new Date(now + 12 * 3600e3).toISOString() });
       for (const e of items) {
         if (e.status === 'cancelled') continue;
-        out.events.push({ title: e.summary || '(제목 없음)', start: e.start?.dateTime || e.start?.date || '', attendees: (e.attendees || []).length });
+        out.events.push({ title: e.summary || '(제목 없음)', start: e.start?.dateTime || e.start?.date || '', attendees: (e.attendees || []).length }); // hangul-ok: fallback title in summary data
       }
     }
     return out;
@@ -256,7 +256,7 @@ export class GoogleService extends EventEmitter {
     const top = [];
     for (const m of ids.slice(0, 5)) {
       const p = parseMessage(await this.gmail.get(m.id, 'metadata'));
-      top.push({ subject: p.subject || '(제목 없음)', from: p.from });
+      top.push({ subject: p.subject || '(제목 없음)', from: p.from }); // hangul-ok: fallback title in summary data
     }
     return { count: ids.length, top };
   }

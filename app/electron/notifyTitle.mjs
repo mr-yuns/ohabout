@@ -5,7 +5,7 @@ import { senderOwner, senderSubject } from '../core/botName.mjs';
 import { t } from '../core/i18n/index.mjs';
 
 // 목적격 조사(화면의 lib/flow.js objectJosa 와 같은 규칙)
-export const objectJosa = (word) => { const l = String(word || '').trim().slice(-1); const c = l.charCodeAt(0); if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '을' : '를'; if (/[a-z]/i.test(l)) return 'lmnr'.includes(l.toLowerCase()) ? '을' : '를'; if (/[0-9]/.test(l)) return '2459'.includes(l) ? '를' : '을'; return '을(를)'; };
+export const objectJosa = (word) => { const l = String(word || '').trim().slice(-1); const c = l.charCodeAt(0); if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '을' : '를'; if (/[a-z]/i.test(l)) return 'lmnr'.includes(l.toLowerCase()) ? '을' : '를'; if (/[0-9]/.test(l)) return '2459'.includes(l) ? '를' : '을'; return '을(를)'; }; // hangul-ok: Korean particle picker for Korean-only text
 // 알림 제목. 글은 부를 때 읽어요(언어가 바뀌어도 따라가게). subject·owner 는 한국어 조사까지 붙은 말이라 한국어 문장에서만 쓰고, 영어는 name·bot·svc 로 문장을 지어요(desktop.notify).
 const sender = (m) => ({ name: m.from, bot: !!m.fromBot, svc: !!m.fromSvc, subject: senderSubject(m.from, m.fromBot, m.fromSvc), owner: senderOwner(m.from, m.fromBot, m.fromSvc) });
 export const NOTIFY_TITLE = {

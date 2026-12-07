@@ -9,7 +9,7 @@ const BLOCKED_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'rem
 if (app.isPackaged) {
   const used = BLOCKED_SWITCHES.filter((name) => app.commandLine.hasSwitch(name));
   if (used.length) {
-    process.stderr.write(`ohabout: 이 실행 옵션으로는 열 수 없어요: ${used.map((n) => `--${n}`).join(', ')}\n`);
+    process.stderr.write(`ohabout: 이 실행 옵션으로는 열 수 없어요: ${used.map((n) => `--${n}`).join(', ')}\n`); // hangul-ok: boot script (CommonJS, runs before the app, no dictionary)
     process.exit(1);
   }
 }
@@ -24,7 +24,7 @@ app.setName('ohabout');
 // 불러오기에 실패하면(새 판이 켜지지 않음) 원인을 임시 폴더의 ohabout-boot.log 와 앱 기록(logs/main.log)에 남기고 짧게 알립니다.
 // 업데이트 직후라 옛 앱(<앱>.old)이 남아 있으면 되돌릴지 묻고, 승인하면 꺼진 뒤에 옛 앱으로 바꿔 엽니다(rollback.cjs).
 import(pathToFileURL(join(__dirname, 'main.mjs')).href).catch((e) => {
-  const line = `${new Date().toISOString()} ERROR [boot] 앱을 불러오지 못했어요 — ${String((e && e.stack) || e).replace(/\r?\n/g, ' ⏎ ').slice(0, 4000)}\n`;
+  const line = `${new Date().toISOString()} ERROR [boot] 앱을 불러오지 못했어요 — ${String((e && e.stack) || e).replace(/\r?\n/g, ' ⏎ ').slice(0, 4000)}\n`; // hangul-ok: boot script (CommonJS, runs before the app, no dictionary)
   try { fs.appendFileSync(join(os.tmpdir(), 'ohabout-boot.log'), line); } catch {}
   let logDir = '';
   try {
@@ -38,10 +38,10 @@ import(pathToFileURL(join(__dirname, 'main.mjs')).href).catch((e) => {
     const { rollbackArgs } = require('./rollback.cjs');
     const bundle = require('node:path').resolve(process.execPath, '..', '..', '..');
     if (app.isPackaged && fs.existsSync(`${bundle}.old`)) {
-      const r = dialog.showMessageBoxSync({ type: 'warning', message: '새 버전을 열지 못했어요. 이전 버전으로 되돌릴까요?', buttons: ['거절', '승인'], defaultId: 1, cancelId: 0, noLink: true });
+      const r = dialog.showMessageBoxSync({ type: 'warning', message: '새 버전을 열지 못했어요. 이전 버전으로 되돌릴까요?', buttons: ['거절', '승인'], defaultId: 1, cancelId: 0, noLink: true }); // hangul-ok: boot script (CommonJS, runs before the app, no dictionary)
       if (r === 1) spawn('/bin/bash', rollbackArgs({ pid: process.pid, bundle }), { detached: true, stdio: 'ignore' }).unref();
     } else {
-      dialog.showErrorBox('ohabout을 열지 못했어요', `다시 설치해 주세요. 기록: ${logDir ? join(logDir, 'main.log') : join(os.tmpdir(), 'ohabout-boot.log')}`);
+      dialog.showErrorBox('ohabout을 열지 못했어요', `다시 설치해 주세요. 기록: ${logDir ? join(logDir, 'main.log') : join(os.tmpdir(), 'ohabout-boot.log')}`); // hangul-ok: boot script (CommonJS, runs before the app, no dictionary)
     }
   }).catch(() => {}).finally(() => process.exit(1));
 });

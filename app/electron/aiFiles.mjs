@@ -61,7 +61,7 @@ export class AiFiles {
     roomNo(roomId);
     if (!this.scope) throw new Error(t('main.aiFiles.useAfterSign'));
     const buf = Buffer.from(bytes);
-    const label = basename(String(name || '파일').normalize('NFC').replace(/[\u0000-\u001f]/g, ' ')).slice(0, 200) || '파일';
+    const label = basename(String(name || '파일').normalize('NFC').replace(/[\u0000-\u001f]/g, ' ')).slice(0, 200) || '파일'; // hangul-ok: default attachment file name
     if (buf.length > AI_FILE_MAX) throw new Error(t('main.aiFiles.eachFile20Mb', { label }));
     if ([...this.staged.values()].filter((r) => r.roomId === Number(roomId)).length >= AI_STAGED_MAX) throw new Error(t('main.aiFiles.tooManyFilesAttached'));
     const id = crypto.randomUUID();

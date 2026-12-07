@@ -40,6 +40,6 @@ export function textAttachments(attach) {
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { throw new Error(t('main.textAttachment.isntUtf8Text', { label })); }
     if (text.includes('\u0000')) throw new Error(t('main.textAttachment.hasBinaryContentCant', { label }));
     if (looksSensitive(text) || SENSITIVE_CONTENT.test(text)) throw new Error(t('main.textAttachment.hasSomethingLooksLike', { label }));
-    return `--- 첨부 파일: ${String(file.name || '파일').replace(/[\r\n]/g, ' ')} ---\n${text}\n--- 첨부 끝 ---`;
+    return `--- 첨부 파일: ${String(file.name || '파일').replace(/[\r\n]/g, ' ')} ---\n${text}\n--- 첨부 끝 ---`; // hangul-ok: AI-facing attachment wrapper
   }).join('\n\n');
 }

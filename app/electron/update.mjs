@@ -275,7 +275,7 @@ export function friendlyUpdateError(e) {
   if (/ENOSPC|No space left/i.test(raw)) return t('main.update.thereIsntEnoughDisk');
   if (/EACCES|EPERM|Permission denied|Operation not permitted/i.test(raw)) return t('main.update.dontHavePermissionChange');
   // 이 앱이 직접 만든 안내(UpdateError·localError)와 예전 우리말 안내는 그대로 둡니다.
-  if (e instanceof UpdateError || e?.local === true || /[가-힣]/.test(String(e?.message || ''))) return String(e.message);
+  if (e instanceof UpdateError || e?.local === true || /[가-힣]/.test(String(e?.message || ''))) return String(e.message); // hangul-ok: legacy match: older Korean messages already carry Hangul
   return t('main.update.couldntInstallNewVersion');
 }
 
