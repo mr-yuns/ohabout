@@ -2379,7 +2379,8 @@ export class Orchestrator extends EventEmitter {
 
   /**
    * 안전 실행 확인의 ④ 묻기 도구 층 시험(isolationStatus.mjs): 묻기 세션(읽을 것 없음)과 실행별 소켓으로 ohabout 도구를 붙여 ACP 를 실제 묻기 모양 그대로 한 번 돌려요.
-   * → { text, calls: guide_search 호출 수, refused: ohabout 도구 연결을 받지 않음(mcp_refused), cut: 다른 도구를 써서 끊김(tools) }.
+   * → { text, calls: guide_search 호출 수, refused: ohabout 도구 연결을 받지 않음(mcp_refused), cut: 묻지 않고 다른 도구를 써서 끊김(tools·autoRan) }.
+   * 다른 도구를 묻고 거절당해 끊긴 것(tools, autoRan 아님)은 cut 이 아니에요. 끊겨 답이 없으니 보통 규칙대로(대개 '시험 답을 받지 못했어요') 판단돼요.
    * 시험이라 markTools·markMcp 는 하지 않아요. 사람이 멈췄거나 세션이 한도(16번·3분)에 닿거나 닫힌 시험은 결과로 내지 않고 던져요(대신 해 주기가 안 된다고 잘못 적지 않게).
    */
   async askMcpProbe(platform, prompt, { signal } = {}) {
@@ -2393,7 +2394,7 @@ export class Orchestrator extends EventEmitter {
       } catch (e) {
         if (signal?.aborted || (e?.code !== 'mcp_refused' && e?.code !== 'tools')) throw e;
         if (e.code === 'mcp_refused') flags.refused = true;
-        else flags.cut = true;
+        else if (e.autoRan === true) flags.cut = true;
       }
       if (signal?.aborted) throw new Error('멈췄어요');
       // 세션이 끝났거나(닫힘·시간) 호출 한도에 닿았으면 끝까지 본 시험이 아니에요. 연결 거절은 도구를 부르기 전 일이라 그대로 써요.

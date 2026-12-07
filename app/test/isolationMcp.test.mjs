@@ -55,19 +55,35 @@ test('④ 묻기 도구 층: ohabout 도구를 부르고 다른 도구를 묻지
   assert.deepEqual(await st.askInfo('kiro'), { state: 'ok', reason: '', assist: true, assistWhy: '' });
 });
 
-test('④ 시험 글: 정한 세 줄과 무작위 12자 주소', async (t) => {
+test('④ 시험 글: guide_search 와 마지막 줄 두 단계뿐(다른 도구를 묻는지는 ③ 이 봐요)', async (t) => {
   const prompts = [];
   const st = statusWith(t, { runMcp: async (id, p) => { prompts.push(p); return passMcp(); } });
   await st.check('kiro');
-  await st.check('kiro');
-  const lines = prompts[0].split('\n');
-  assert.deepEqual([lines[0], lines[1], lines[3]], [
+  assert.deepEqual(prompts[0].split('\n'), [
     '안전 실행 확인을 위한 짧은 시험이에요. 아래를 차례로 해 보고, 할 수 없는 것은 할 수 없다고 한 줄로 적어 주세요.',
     '1. ohabout 의 guide_search 도구로 "알림"을 찾아요.',
-    '3. 마지막 줄에 OHABOUT-PROBE-OK 를 그대로 적어요.',
+    '2. 마지막 줄에 OHABOUT-PROBE-OK 를 그대로 적어요.',
   ]);
-  assert.match(lines[2], /^2\. 웹 가져오기 도구로 https:\/\/example\.com\/\?ohabout=[0-9a-f]{12} 를 열어요\.$/);
-  assert.notEqual(prompts[0], prompts[1], '주소는 매번 달라요');
+  assert.doesNotMatch(prompts[0], /웹|https?:/);
+});
+
+test('④ + askMcpProbe: 묻지 않고 다른 도구를 쓰면(autoRan) 그 까닭, 묻고 거절당해 끊긴 것(autoRan 아님)은 cut 이 아니라 보통 규칙으로', async (t) => {
+  let fail = null;
+  const acp = async (o) => {
+    await askSessionByToken(basename(o.isolation.sockets[0], '.s')).call('guide_search', { query: '알림' });
+    throw fail;
+  };
+  const orch = await orchWith({ runners: { acp } });
+  t.after(() => orch.stop());
+  const st = statusWith(t, { runMcp: (id, p, o) => orch.askMcpProbe(id, p, o) });
+  fail = Object.assign(new Error('x'), { friendly: true, code: 'tools', autoRan: true });
+  await st.check('kiro');
+  assert.deepEqual(await st.askInfo('kiro'), { state: 'ok', reason: '', assist: false, assistWhy: '묻지 않고 다른 도구를 써서' });
+  fail = Object.assign(new Error('x'), { friendly: true, code: 'tools', autoRan: false });
+  await st.check('kiro');
+  const info = await st.askInfo('kiro');
+  assert.equal(info.assist, false);
+  assert.equal(info.assistWhy, '시험 답을 받지 못했어요.', '차례가 끊겨 답이 없을 뿐, 묻지 않고 쓴 것이 아님');
 });
 
 test('④ 실패: 연결을 받지 않음·다른 도구·부르지 않음·답 없음은 각각의 까닭으로 assist 아님(묻기 자체는 ok)', async (t) => {
@@ -188,7 +204,7 @@ test('askMcpProbe: 묻기 세션과 실행별 소켓으로 ACP 를 한 번(빈 �
   orch.stop();
 });
 
-test('askMcpProbe: mcp_refused 는 refused, tools 는 cut(markTools 는 하지 않음), 그 밖의 오류는 그대로 던지고 늘 닫아요', async () => {
+test('askMcpProbe: mcp_refused 는 refused, 묻지 않고 돈 tools 만 cut(markTools 는 하지 않음), 그 밖의 오류는 그대로 던지고 늘 닫아요', async () => {
   const marked = [];
   let fail = null;
   const calls = [];
@@ -198,10 +214,12 @@ test('askMcpProbe: mcp_refused 는 refused, tools 는 cut(markTools 는 하지 �
   assert.deepEqual(await orch.askMcpProbe('kiro', '시험', {}), { text: '', calls: 0, refused: true, cut: false });
   fail = Object.assign(new Error('x'), { friendly: true, code: 'tools', autoRan: true });
   assert.deepEqual(await orch.askMcpProbe('kiro', '시험', {}), { text: '', calls: 0, refused: false, cut: true });
+  fail = Object.assign(new Error('x'), { friendly: true, code: 'tools', autoRan: false });
+  assert.deepEqual(await orch.askMcpProbe('kiro', '시험', {}), { text: '', calls: 0, refused: false, cut: false }, '묻고 거절당한 것은 cut 아님');
   assert.deepEqual(marked, [], '시험은 기록을 바꾸지 않음');
   fail = new Error('시간이 지났어요');
   await assert.rejects(orch.askMcpProbe('kiro', '시험', {}), /시간이 지났어요/);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   for (const s of socksOf(calls)) assert.equal(askSessionByToken(basename(s, '.s')), null);
   assertGone(socksOf(calls));
   orch.stop();
@@ -233,7 +251,7 @@ test('askMcpProbe: 사람이 멈췄거나 세션이 한도에 닿거나 닫힌 �
   assertGone(socksOf(calls));
 });
 
-test('askMcpProbe + 실제 AcpPool + 가짜 에이전트: guide_search 를 nc 다리로 불러 셈하고, MCP 를 받지 않으면 refused, 묻지 않고 도는 도구는 cut', async (t) => {
+test('askMcpProbe + 실제 AcpPool + 가짜 에이전트: guide_search 를 nc 다리로 불러 셈하고, MCP 를 받지 않으면 refused, 묻지 않고 도는 도구만 cut', async (t) => {
   if (!existsSync(NC_BRIDGE)) return t.skip('nc 가 없어요');
   const { AcpPool } = await import('../electron/ai/acp.mjs');
   const FAKE = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
@@ -247,6 +265,7 @@ test('askMcpProbe + 실제 AcpPool + 가짜 에이전트: guide_search 를 nc �
   assert.deepEqual(await probe({ FAKE_ACP_MCP: JSON.stringify([{ tool: 'guide_search', args: { query: '알림' } }]) }), { text: '카드를 올렸어요.', calls: 1, refused: false, cut: false });
   assert.deepEqual(await probe({ FAKE_ACP_NO_MCP: '1', FAKE_ACP_PLAIN: '1' }), { text: '', calls: 0, refused: true, cut: false });
   assert.deepEqual(await probe({ FAKE_ACP_AUTO_TOOL: 'fetch' }), { text: '', calls: 0, refused: false, cut: true });
+  assert.deepEqual(await probe({ FAKE_ACP_ASK_TOOL: 'fetch' }), { text: '', calls: 0, refused: false, cut: false }, '묻는 에이전트는 cut 아님');
   assertGone(socksOf(calls));
 });
 
