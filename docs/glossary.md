@@ -214,3 +214,20 @@
 | 알림 줄(토스트) | 한 문장(결과와 예외 한 가지까지 두 문장) | "2,998개를 삭제했어요. 1개는 쓰는 중이라 건너뛰었어요." |
 | 도움말 말풍선(?) | 한두 문장, 무엇을 하는지만. 내부 동작·예외·구현 설명은 넣지 않기 | "이 Mac의 Claude Code·Codex 세션이에요. 선택하면 이어서 작업하고, ⋯이나 오른쪽 클릭으로 정리해요." |
 | 메뉴 아래 까닭 줄·빈 상태 | 한 문장, 짧게. 같은 까닭은 한 번만 | "다른 앱에서 열려 있어 삭제할 수 없어요." |
+
+## 게임(Task 4.2 에서 추가)
+
+| 쓰는 말 | English | 쓰지 않는 말 | 비고 |
+| --- | --- | --- | --- |
+| 심판 봇 | referee bot | judge bot, umpire | 초성 퀴즈·AI 퀴즈·스무고개에서 문제를 내고 판정하는 봇. 사람은 "심판"(referee). 위 "판정 요청"(Decision request)의 판정과는 다른 뜻 |
+| 모집 카드 | sign-up card | recruitment card | 각자 [참가](Join)한 뒤 시작하는 게임 카드 |
+| 판정(게임 심판의 판정) | judging / ruling | decision | 심판이 답을 맞고 틀리고를 가리는 일. "판정 중" = Judging, 결과 = ruling. 요청·담당자 쪽의 "판정"(Decision)과 구분 |
+| 참가 | Join | participate, enter | 모집 카드의 버튼 [참가] = [Join] |
+| 라이어 주제 | category | topic | 라이어 게임의 단어 분류(음식 등). 초성·퀴즈·스무고개의 사용자가 정하는 주제는 topic |
+| 핀볼 경주 | Pinball race | marble race | 맵(map)·순위 규칙(ranking rule) |
+| 제비 | Ticket draw | lottery, lots | 게임 이름. 당첨(win)·꽝(blank) |
+| 돌림판 | Wheel | roulette | |
+| 끝말잇기 | Word chain | | |
+| 초성 퀴즈 | Initials quiz | | games.names 의 표기 |
+| AI 퀴즈 | Bot quiz | | games.names 의 표기 |
+| 공정성 확인 | fairness check | | 결과를 다시 계산해 서버와 같은지 보는 일. 난수·해시 같은 말은 화면에 쓰지 않고 "random values"로 |

@@ -12,6 +12,10 @@ import dice from '../core/games/dice.mjs';
 import liar from '../core/games/liar.mjs';
 import omok from '../core/games/omok.mjs';
 import { wordProblem } from '../core/games/wordchain.mjs';
+import * as e2ee from '../electron/e2ee.mjs';
+import { KeyVault } from '../electron/keys.mjs';
+import { Content } from '../electron/content.mjs';
+import { parseActivityDraft } from '../core/activityRequest.mjs';
 
 const DIR = new URL('../core/games/', import.meta.url).href;
 const KO = JSON.parse(readFileSync(new URL('./fixtures/gamesKoText.json', import.meta.url), 'utf8'));
@@ -119,4 +123,53 @@ test('서버에 새로 둔 오류 키(게임 카드 스레드·심판·출제·�
     assert.ok(!en(`errors.${key}`).startsWith('errors.') && !HANGUL.test(en(`errors.${key}`)), key);
   }
   assert.equal(ko('errors.game_thread_closed_2'), '밤이에요. 낮이 되면 토론에 쓸 수 있어요.');
+});
+
+test('내용: 영어 화면에서 풀어도 AI 로 가고 기기에 저장되는 게임 본문은 한국어', async () => {
+  const pair = e2ee.generateKeyPair();
+  const sign = e2ee.generateSignKeyPair();
+  const vault = new KeyVault({ api: async () => { throw new Error('서버 없음'); } });
+  vault.open({ userId: 1, publicKey: pair.publicKey, privateKey: pair.privateKey, ...sign });
+  vault.roomKeys.set(7, new Map([[1, e2ee.newKey()]]));
+  vault.rooms.set(7, { version: 1, stale: false, spaceId: 1, visibility: 'private', joined: true });
+  const content = new Content({ vault, api: async () => ({ members: [] }) });
+  setLocale('ko');
+  const sent = await content.seal('POST', '/api/rooms/7/messages', { kind: 'chat', body: '', game: { type: 'dice', title: 'lunch' } });
+  const stored = { id: 50, roomId: 7, kind: 'chat', authorId: 1, keyVersion: 1, body: sent.body, meta: sent.meta };
+  const ko = content.openMessage(stored);
+  assert.equal(ko.body, '🎲 주사위: lunch');
+  setLocale('en');
+  const en = content.openMessage(stored);
+  assert.equal(en.body, '🎲 주사위: lunch');
+  assert.equal(en.meta.game.type, 'dice');
+  setLocale('ko');
+});
+
+test('내용: AI 가 한국어 이름("음식")으로 쓴 라이어 주제도 영어 화면에서 food 로 바뀐다', () => {
+  const block = (category) => `\`\`\`ohabout-activity\n${JSON.stringify({ kind: 'game', game: 'liar', title: 't', config: { category, rounds: 2 }, players: [], ready: true })}\n\`\`\``;
+  const cat = (name) => parseActivityDraft(block(name))?.draft?.config?.category;
+  setLocale('ko');
+  const ko = cat('음식');
+  setLocale('en');
+  assert.equal(cat('음식'), ko);
+  assert.equal(cat('Food'), ko);
+  assert.equal(cat('food'), ko);
+  assert.equal(ko, 'food');
+  assert.notEqual(cat('없는주제'), 'food');
+  setLocale('ko');
+});
+
+test('josa: 앱의 gameProblem 문장(signUpCard·playerRange)이 서버 오류 문장과 같다', () => {
+  const ko = createI18n('ko').t;
+  for (const [name, type, min, max] of [['돌림판', 'wheel', 1, 1], ['오목', 'omok', 2, 2], ['주사위', 'dice', 1, 10]]) {
+    assert.equal(ko('games.problem.index.signUpCard', { name }), ko('errors.bad_game_4', { name, type }));
+    assert.equal(ko('games.problem.index.playerRange', { name, min, max }), ko('errors.bad_game_6', { name, type, minPlayers: min, maxPlayers: max }));
+  }
+  assert.equal(ko('errors.bad_game_4', { name: 'x', type: 'omok' }), '오목은 모집 카드로 올려 각자 [참가]한 뒤 시작해요.'); // 서버가 넘긴 name 이 아니라 type 으로 찾음
+});
+
+test('en: 같은 문장은 한 가지 표기', () => {
+  const en = createI18n('en').t;
+  assert.equal(en('games.problem.index.signUpCard', { name: 'Omok' }), en('errors.bad_game_4', { name: 'Omok', type: 'omok' }));
+  assert.equal(en('games.problem.index.playerRange', { name: 'Omok', min: 2, max: 2 }), en('errors.bad_game_6', { name: 'Omok', type: 'omok', minPlayers: 2, maxPlayers: 2 }));
 });

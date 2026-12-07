@@ -448,7 +448,7 @@ export default {
   bad_game_3: "That game can't be started yet.",
   game_not_in_dm: "This game can't be started in a direct message. You can play it in a channel.",
   too_many_games: (p, h) => `There ${h.plural(p.gamesPerRoom, { one: 'is # game', other: 'are # games' })} in progress. You can start another when one ends.`,
-  bad_game_4: (p) => `${gameName(p)} is posted as a sign-up card, and starts once everyone joins with [Join].`,
+  bad_game_4: (p) => `${gameName(p)} is posted as a sign-up card and starts once everyone joins with [Join].`,
   bad_game_5: "Please check the players.",
   bad_game_6: (p, h) => (p.minPlayers === p.maxPlayers ? `${gameName(p)} needs exactly ${h.plural(p.maxPlayers, { one: '# player', other: '# players' })}.` : `${gameName(p)} can be played by ${p.minPlayers} to ${h.plural(p.maxPlayers, { one: '# player', other: '# players' })}.`),
   bad_game_7: (p) => `Only members of ${here(p.room)} can join.`,

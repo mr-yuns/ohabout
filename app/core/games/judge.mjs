@@ -7,11 +7,7 @@
 //   던진 표 가운데 찬성이 반대보다 많으면 인정해요.
 // 이 파일의 사본이 server/src/games/judge.mjs·server/test/support/games/judge.mjs 에 있어요. 고치면 함께 맞춰요.
 
-import { createI18n, t } from '../i18n/index.mjs';
-
-let koI18n = null;
-/** 화면 언어와 상관없이 한국어로 풀어요(AI 로 가는 글·옛 앱이 읽는 글처럼 기기를 떠나는 글은 한국어를 지켜요). */
-export const koT = (key, params) => (koI18n ||= createI18n('ko')).t(key, params);
+import { t } from '../i18n/index.mjs';
 
 export const JUDGE_MS = 45000; // 심판 판정·출제 마감(사용자 확정)
 export const JUDGE_SLOW_MS = 20000; // 이만큼 지나면 "조금 늦어지고 있어요"

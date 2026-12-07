@@ -1,6 +1,10 @@
 // errors (ko). 서버가 API 오류에 싣는 안내 문구예요. 키는 오류 코드(code)이고, 한 코드에 문구가 여럿이면 _2, _3 을 붙여요.
 import { isDirect, josa, roomWord, thisRoom } from '../../roomTerms.mjs';
 import { withJosa } from '../josa.mjs';
+import games from './games.mjs';
+
+// 게임 이름은 화면 언어(모듈 전역)가 아니라 종류(type)로 찾아요. 서버가 넘기는 name 은 쓰지 않아요.
+const gameName = (p) => games.names[p.type] || p.name;
 
 export default {
   not_sealed: '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.',
@@ -443,14 +447,14 @@ export default {
   bad_game_3: '아직 열 수 없는 게임이에요.',
   game_not_in_dm: '다이렉트 메시지에서는 열 수 없는 게임이에요. 채널에서 할 수 있어요.',
   too_many_games: (p) => `진행 중인 게임이 ${p.gamesPerRoom}개예요. 하나가 끝나면 열 수 있어요.`,
-  bad_game_4: (p) => `${withJosa(p.name, '은는')} 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`,
+  bad_game_4: (p) => `${withJosa(gameName(p), '은는')} 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`,
   bad_game_5: '참가자를 확인해 주세요.',
-  bad_game_6: (p) => `${withJosa(p.name, '은는')} ${p.minPlayers}~${p.maxPlayers}명이 할 수 있어요.`,
+  bad_game_6: (p) => `${withJosa(gameName(p), '은는')} ${p.minPlayers}~${p.maxPlayers}명이 할 수 있어요.`,
   bad_game_7: (p) => `${thisRoom(p.room, '의')} 구성원만 참가할 수 있어요.`,
   bad_salt: '앱을 업데이트한 뒤 다시 올려 주세요.',
   bad_game_8: '나 말고 다른 사람을 상대로 골라 주세요.',
   bad_game_9: (p) => `${thisRoom(p.room, '의')} 구성원만 상대로 고를 수 있어요.`,
-  bad_game_10: (p) => `${p.name}에는 심판이 없어요.`,
+  bad_game_10: (p) => `${gameName(p)}에는 심판이 없어요.`,
   bad_game_11: '심판 봇을 선택해 주세요.',
   bad_commit: '앱을 새 버전으로 올려 주세요. 이 게임은 새 버전에서 올릴 수 있어요.',
   commit_expired: '준비 시간이 지났어요. 잠시 뒤 다시 올려 주세요.',

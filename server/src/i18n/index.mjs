@@ -105,3 +105,7 @@ export function onLocaleChange(fn) {
 }
 
 export const t = (key, params) => current.t(key, params);
+
+let koI18n = null;
+/** 화면 언어와 상관없이 한국어로 풀어요(AI 로 가는 글·옛 앱이 읽는 글·잠긴 본문처럼 기기를 떠나는 글은 한국어를 지켜요). 처음 쓸 때 만들어요(불러올 때 t 를 부르지 않음). */
+export const koT = (key, params) => (koI18n ||= createI18n('ko')).t(key, params);

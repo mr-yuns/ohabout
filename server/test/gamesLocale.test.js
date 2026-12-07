@@ -57,7 +57,7 @@ test('게임 이름이 든 오류: 한국어는 받침에 맞는 은/는(오목�
   const ko = (await sendGame(T.plan, card)).error;
   assert.deepEqual([ko.code, ko.message], ['bad_game', '오목은 모집 카드로 올려 각자 [참가]한 뒤 시작해요.']);
   const en = await messageOf('en', () => sendGame(T.plan, card));
-  assert.equal(en.message, 'Omok is posted as a sign-up card, and starts once everyone joins with [Join].');
+  assert.equal(en.message, 'Omok is posted as a sign-up card and starts once everyone joins with [Join].');
   const many = { type: 'dice', players: Array.from({ length: 11 }, (_, i) => i + 1) };
   assert.equal((await sendGame(T.plan, many)).error.message, '주사위는 1~10명이 할 수 있어요.');
   assert.equal((await messageOf('en', () => sendGame(T.plan, many))).message, 'Dice can be played by 1 to 10 players.');

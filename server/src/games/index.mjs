@@ -60,7 +60,7 @@
 //   state.job.soft = true: 기다리지 않는 일(6단계 마피아 진행 멘트). 판정 중 알약·심판 Mac 꺼짐 3초 멈춤·마감 멈춤이 없고, 답이 없으면 다음 단계에서 새 일로 바뀌어요.
 //   referee 'optional' 종류(라이어·마피아)는 서버가 심판이 있는지를 config.ai 로 적어요(games.js checkCreate). 규칙 모듈은 config.ai 일 때만 심판 일을 내요.
 //   결과(result)와 공정성 확인: 끝나면 서버가 씨앗을 공개하고, 앱은 replayGame 으로 처음부터 다시 돌려 같은 상태·결과인지 봐요.
-import { t } from '../i18n/index.mjs';
+import { t, koT } from '../i18n/index.mjs';
 import dice from './dice.mjs';
 import wheel from './wheel.mjs';
 import lots from './lots.mjs';
@@ -73,7 +73,6 @@ import quiz from './quiz.mjs';
 import twenty from './twenty.mjs';
 import liar from './liar.mjs';
 import mafia from './mafia.mjs';
-import { koT } from './judge.mjs';
 import { makeRand, seedHashOf, SEED_RE } from './random.mjs';
 
 export { newSalt, seedHashOf, SALT_RE, SEED_RE } from './random.mjs';
@@ -181,7 +180,7 @@ export const startsAtCreate = (game) => { const mod = gameModule(game?.type); re
 /** 씨앗 약속 번호 모양(서버 /games/commit 이 주는 값) */
 export const COMMIT_RE = /^[0-9a-f]{32}$/;
 /** 새 앱이 카드 대신 글자로 보이는 한 줄(대화 목록 미리보기·알림·찾기): "🎲 주사위: 점심 내기" */
-export const gameLine = (content, tr = t) => gameModule(content.type)?.plainText(content, tr) || `🎮 ${catalogEntry(content.type) ? tr(`games.names.${content.type}`) : gameName(content.type)}`;
+export const gameLine = (content, tr = t) => gameModule(content.type)?.plainText(content, tr) || `🎮 ${tr(`games.names.${catalogEntry(content.type) ? content.type : 'unknown'}`)}`;
 // 옛 앱은 카드를 그리지 못해 이 안내를 붙인 글을 그대로 보여요. 새 앱은 풀 때 gameLine 으로 바꿔 안내를 떼요(content.mjs).
 export const OLD_APP_NOTE = ' (새 앱에서 할 수 있어요)'; // hangul-ok: text for old apps that sits in the message body (phase 3)
 /** 잠긴 본문의 text(옛 앱용): 한 줄 + 안내 */
@@ -266,6 +265,7 @@ export function replayGame(game) {
  * @returns {{ status: 'promised'|'verified'|'mismatch'|'unavailable', reason: string, draws: Array }}
  *   promised: 아직 진행 중(씨앗 해시만 공개) · verified: 같은 결과 · mismatch: 결과가 달라요 · unavailable: 시작 전에 취소돼 확인할 뽑기가 없음
  */
+// reason 은 지금 화면 어디에도 보이지 않아요(status 만 씀). 구슬 경주는 웹 워커(gameWork.worker.js)에서 계산해 그 쪽엔 언어 설정이 없어 reason 이 한국어로 나와요.
 export function verifyFairness(game) {
   if (!game || !SEED_RE.test(game.seed || '')) return { status: 'promised', reason: t('games.fairReason.promised'), draws: [] };
   if (seedHashOf(game.seed) !== game.seedHash) return { status: 'mismatch', reason: t('games.fairReason.seedMismatch'), draws: [] };

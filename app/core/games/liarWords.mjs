@@ -3,8 +3,7 @@
 // "a|b" 는 같은 것을 가리키는 다른 이름이에요(라이어의 정답 맞히기에서 서버가 먼저 같은 말로 봐요). 화면에는 앞 이름만 보여요.
 // 이 파일의 사본이 server/src/games/·server/test/support/games/ 에 있어요. 고치면 함께 맞춰요.
 
-import { t } from '../i18n/index.mjs';
-import { koT } from './judge.mjs';
+import { t, koT } from '../i18n/index.mjs';
 
 export const LIAR_CATEGORIES = [
   { id: 'food', get name() { return t('games.liarTopics.food'); }, words: ['떡볶이', '김밥', '비빔밥', '라면|라멘', '짜장면|자장면', '냉면', '삼겹살', '치킨|통닭', '피자', '햄버거', '초밥|스시', '김치찌개', '된장찌개', '불고기', '순대', '만두'] }, // hangul-ok: word list is game content, the same for every player
