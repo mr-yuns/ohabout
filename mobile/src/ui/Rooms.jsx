@@ -1,6 +1,6 @@
 // 대화 목록의 한 줄(대화 탭·채널 AI 고르기): 아바타·이름·마지막 글 미리보기·시각·안 읽은 수와 나를 부른 수.
 import React from 'react';
-import { systemText } from '@core/systemText.mjs';
+import { systemLine } from '@core/systemText.mjs';
 import { useT } from '@app/lib/i18n.jsx';
 import { Avatar, Badge, Icon, haptic, useLongPress } from './parts.jsx';
 import { shortWhen } from '@app/lib/format.js';
@@ -15,7 +15,7 @@ function preview(r, t) {
   const last = r.last;
   if (!last || isGone(last)) return r.description || (r.dm ? t('mobile.rooms.startDm') : t('room.noMessages'));
   if (last.locked) return lockedText(last);
-  if (last.kind === 'system') { const line = systemText(last); return line.who && last.authorName ? t('room.systemLine', { name: last.authorName, text: line.text }) : line.text; } // 안내 줄은 Mac·말풍선과 같은 글
+  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName }); // 안내 줄은 Mac·말풍선과 같은 글
   // 서비스 봇 글은 봇 이름 대신 "서비스 봇:"(시안 m.chats). 사람의 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇")
   const who = svcNameOf(last) ? `${t('bots.serviceBot')}: ` : last.authorName ? `${authorOf(last, { botAlias: last.authorBotAlias })}: ` : ''; // 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇", 글쓴이 줄과 같은 말)
   // 미리보기는 한 줄 글자로: 알림·Mac 대화 목록과 같은 정리(plainPreview)를 씁니다. 투표·사다리 블록은 "[투표 제안]"으로 바뀌고,

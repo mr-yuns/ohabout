@@ -1,6 +1,5 @@
 // 채널·다이렉트 메시지 창과 정보 문구(영어).
 export default {
-  systemLine: '{name} {text}',
   attachment: 'Attachment',
   unnamedChannel: 'Untitled channel',
   noMessages: 'No messages yet.',

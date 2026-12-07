@@ -1,0 +1,42 @@
+// 채널 안내 줄(kind 'system') 문구(한국어). 사람이 있는 줄은 이름이 든 것(named)과 이름이 없는 것(plain)을 한 문장씩 둬요.
+// 글을 고르는 규칙은 core/systemText.mjs 에 있어요.
+
+// "(으)로": 받침이 없거나 ㄹ 받침이면 '로', 그 밖의 받침이면 '으로'. 한글로 끝나지 않으면 '(으)로'.
+// 서버가 저장하는 글(stageRoles.mjs stageMovedText)과 글자 하나까지 같아야 해서, 영문 끝 글자는 읽는 소리로 짐작하지 않아요.
+const toward = (word) => {
+  const code = String(word || '').trim().slice(-1).charCodeAt(0);
+  if (!(code >= 0xac00 && code <= 0xd7a3)) return '(으)로';
+  const jong = (code - 0xac00) % 28;
+  return jong === 0 || jong === 8 ? '로' : '으로';
+};
+const stage = (p) => `진행 단계를 ‘${p.label}’${toward(p.label)} 넘겼어요.`;
+
+export default {
+  memberJoin: { named: '{name} 님이 채널에 들어왔어요.', plain: '채널에 들어왔어요.' },
+  memberLeave: { named: '{name} 님이 채널에서 나갔어요.', plain: '채널에서 나갔어요.' },
+  aiGuide: {
+    first: { named: '{name} 님이 이 채널의 봇 지침을 올렸어요.', plain: '이 채널의 봇 지침을 올렸어요.' },
+    changed: { named: '{name} 님이 이 채널의 봇 지침을 바꿨어요.', plain: '이 채널의 봇 지침을 바꿨어요.' },
+    cleared: { named: '{name} 님이 이 채널의 봇 지침을 삭제했어요.', plain: '이 채널의 봇 지침을 삭제했어요.' },
+  },
+  link: {
+    put: { named: '{name} 님이 이 채널의 링크를 넣었어요.', plain: '이 채널의 링크를 넣었어요.' },
+    changed: { named: '{name} 님이 이 채널의 링크를 바꿨어요.', plain: '이 채널의 링크를 바꿨어요.' },
+    cleared: { named: '{name} 님이 이 채널의 링크를 삭제했어요.', plain: '이 채널의 링크를 삭제했어요.' },
+  },
+  flowOn: { named: '{name} 님이 작업 흐름을 켰어요.', plain: '작업 흐름을 켰어요.' },
+  flowOff: { named: '{name} 님이 작업 흐름을 껐어요.', plain: '작업 흐름을 껐어요.' },
+  botChainOn: { named: '{name} 님이 봇끼리 서로 부르기를 켰어요.', plain: '봇끼리 서로 부르기를 켰어요.' },
+  botChainOff: { named: '{name} 님이 봇끼리 서로 부르기를 껐어요.', plain: '봇끼리 서로 부르기를 껐어요.' },
+  historyOn: { named: '{name} 님이 새 구성원에게 이전 메시지 보이기를 켰어요.', plain: '새 구성원에게 이전 메시지 보이기를 켰어요.' },
+  historyOff: { named: '{name} 님이 새 구성원에게 이전 메시지 보이기를 껐어요.', plain: '새 구성원에게 이전 메시지 보이기를 껐어요.' },
+  questionContextOn: { named: '{name} 님이 질문 조사 때 최근 메시지 참고를 켰어요.', plain: '질문 조사 때 최근 메시지 참고를 켰어요.' },
+  questionContextOff: { named: '{name} 님이 질문 조사 때 최근 메시지 참고를 껐어요.', plain: '질문 조사 때 최근 메시지 참고를 껐어요.' },
+  questionContextAdmin: '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.',
+  // {label}: 진행 단계 이름(사용자 글이라 그대로). 단계 이름 번역은 stageLabel 자리(core/systemText.mjs)에서 해요.
+  stage: { named: (p) => `${p.name} 님이 ${stage(p)}`, plain: stage },
+  // 멈춘 사람의 이름은 글쓴이 이름이고, 서버가 남긴 본문과 글자 하나까지 같아요(되풀이 줄은 '님' 앞에 띄어쓰기가 없어요).
+  botChainStop: { stop: '{name} 님이 봇끼리 대화를 멈췄어요.', repeat: '같은 내용이 되풀이되어 {name}님의 봇이 봇끼리 대화를 멈췄어요.' },
+  // 서버가 남긴 본문 그대로(어떤 줄인지 모르는 글). {text}는 저장된 본문이에요.
+  unknown: { named: '{name} 님이 {text}' },
+};
