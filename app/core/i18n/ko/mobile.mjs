@@ -1050,5 +1050,4 @@ export default {
     pastedImage: '붙여넣은 이미지',
     systemPaste: '입력창에서 시스템 붙여넣기를 사용해 주세요.',
   },
-  // @@END
 };

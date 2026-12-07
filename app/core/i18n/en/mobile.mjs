@@ -1050,5 +1050,4 @@ export default {
     pastedImage: 'Pasted image',
     systemPaste: 'Use the system paste in the text field.',
   },
-  // @@END
 };
