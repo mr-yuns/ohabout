@@ -121,19 +121,19 @@ export const defaultStageRoles = (label) => [...(DEFAULT_ROLES[roleText(label).t
  * @returns {{ roles: string[], problem: string }} problem 이 비어 있지 않으면 받을 수 없는 값입니다.
  */
 export function cleanStageRoles(input) {
-  if (!Array.isArray(input) || input.some((r) => typeof r !== 'string')) return { roles: [], problem: '담당 역할이 올바르지 않아요.' };
+  if (!Array.isArray(input) || input.some((r) => typeof r !== 'string')) return { roles: [], problem: '담당 역할이 올바르지 않아요.', problemKey: 'presets.stages.roleBad' }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
   const seen = new Set();
   const roles = [];
   for (const raw of input) {
     const role = storedRole(roleText(raw)); // 예전 앱이 맞추지 못하는 기본 역할 표기는 저장 이름으로
-    if (!role) return { roles: [], problem: '담당 역할 이름을 입력해 주세요.' };
-    if ([...role].length > STAGE_ROLE_MAX) return { roles: [], problem: `담당 역할 이름은 ${STAGE_ROLE_MAX}자까지 입력할 수 있어요.` };
+    if (!role) return { roles: [], problem: '담당 역할 이름을 입력해 주세요.', problemKey: 'presets.stages.roleEmpty' }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
+    if ([...role].length > STAGE_ROLE_MAX) return { roles: [], problem: `담당 역할 이름은 ${STAGE_ROLE_MAX}자까지 입력할 수 있어요.`, problemKey: 'presets.stages.roleMax', problemParams: { max: STAGE_ROLE_MAX } }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
     const key = roleKey(role);
     if (seen.has(key)) continue;
     seen.add(key);
     roles.push(role);
   }
-  if (roles.length > STAGE_ROLES_MAX) return { roles: [], problem: `담당 역할은 단계마다 ${STAGE_ROLES_MAX}개까지 정할 수 있어요.` };
+  if (roles.length > STAGE_ROLES_MAX) return { roles: [], problem: `담당 역할은 단계마다 ${STAGE_ROLES_MAX}개까지 정할 수 있어요.`, problemKey: 'presets.stages.roleCount', problemParams: { max: STAGE_ROLES_MAX } }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
   return { roles, problem: '' };
 }
 
@@ -161,7 +161,7 @@ export const stageUnassigned = (stage, members) => stageAssignees(stage, members
 export const stageOpen = (stage) => stageRoles(stage).length === 0;
 
 // 흐름을 닫는 이름의 마지막 단계("완료" 등)는 누구도 응답할 필요가 없습니다(방마다 구성원 수만큼 조사가 도는 것을 막음).
-const CLOSING = new Set(['완료', '종료', '끝', 'done', 'closed']);
+const CLOSING = new Set(['완료', '종료', '끝', 'done', 'closed']); // hangul-ok: 저장된 기본 단계 이름(데이터, Task 4.5 한국어 이름표)
 /** 흐름을 닫는 단계인지: 담당 역할을 정하지 않은, 닫는 이름의 마지막 단계. */
 export const stageClosing = (stage, last = false) => !!last && stageOpen(stage) && CLOSING.has(roleText(stage?.label).toLowerCase());
 
@@ -407,9 +407,9 @@ export function canActOnStage(stage, members, userId) {
 // "(으)로": 받침이 없거나 ㄹ 받침이면 '로', 그 밖의 받침이면 '으로'. 한글로 끝나지 않으면 '(으)로'.
 function toward(word) {
   const code = String(word || '').trim().slice(-1).charCodeAt(0);
-  if (!(code >= 0xac00 && code <= 0xd7a3)) return '(으)로';
+  if (!(code >= 0xac00 && code <= 0xd7a3)) return '(으)로'; // hangul-ok: 서버 안내 글의 한국어 조사(한국어 전용)
   const jong = (code - 0xac00) % 28;
-  return jong === 0 || jong === 8 ? '로' : '으로';
+  return jong === 0 || jong === 8 ? '로' : '으로'; // hangul-ok: 서버 안내 글의 한국어 조사(한국어 전용)
 }
 /** 진행 단계가 바뀌었다는 안내 한 줄(방 서버가 남기는 안내 글의 본문이고, 화면도 같은 문구를 그립니다). */
-export const stageMovedText = (label) => `진행 단계를 ‘${label}’${toward(label)} 넘겼어요.`;
+export const stageMovedText = (label) => `진행 단계를 ‘${label}’${toward(label)} 넘겼어요.`; // hangul-ok: 방 서버가 남기는 안내 글 본문(기기를 떠나는 한국어, 화면은 사전 system.* 으로 그림)

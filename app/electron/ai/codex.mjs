@@ -1615,7 +1615,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       if (method === 'thread/goal/cleared') { goalNow = null; goalSeen = true; }
       // 경고·모델 바뀜·재시도·대화 줄이기: 진행 줄이나 대화 안 한 줄로(statusLine.mjs)
       const said = codexStatus(method, params);
-      if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) sayText(onProgress, said.progress);
+      if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) { if (said.progressKey) sayProgress(onProgress, said.progressKey, said.progressParams); else sayText(onProgress, said.progress); }
       // 설정 파일 경고는 앱을 켜 둔 동안 같은 글을 한 번만(대화마다 같은 경고가 쌓이지 않게)
       if (said?.notice && mode === 'chat' && !(said.notice.config && SHOWN_CONFIG_NOTES.has(said.notice.text))) {
         if (said.notice.config) SHOWN_CONFIG_NOTES.add(said.notice.text);

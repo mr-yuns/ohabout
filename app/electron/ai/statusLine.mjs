@@ -54,6 +54,9 @@ const percent = (u) => {
   return Math.round(n <= 1 ? n * 100 : n);
 };
 
+/** 이 Mac 의 시간대(풀리는 시각을 읽는 쪽이 같은 시각으로 풀게 함) */
+const zoneOf = () => Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+
 /**
  * Claude SDK 메시지 하나 → { progress?, notice? } (상태 메시지가 아니면 null).
  * seen: 같은 실행에서 한 번만 알릴 것(한도 경고)을 기억하는 Set
@@ -82,14 +85,14 @@ export function claudeStatus(msg, seen = new Set()) {
       const key = `rejected:${info.rateLimitType || ''}`;
       if (seen.has(key)) return null;
       seen.add(key);
-      return { notice: noticeOf('notes.local.status.limitHit', { limit, at }, 'error') };
+      return { notice: noticeOf('notes.local.status.limitHit', { limit, at, ...(at ? { tz: zoneOf() } : {}) }, 'error') };
     }
     if (info.status === 'allowed_warning') {
       const key = `warn:${info.rateLimitType || ''}`;
       if (seen.has(key)) return null;
       seen.add(key);
       const pct = percent(info.utilization);
-      return { notice: noticeOf('notes.local.status.limitWarn', { limit, at, ...(pct !== null ? { pct } : {}) }, 'info') };
+      return { notice: noticeOf('notes.local.status.limitWarn', { limit, at, ...(at ? { tz: zoneOf() } : {}), ...(pct !== null ? { pct } : {}) }, 'info') };
     }
     return null;
   }

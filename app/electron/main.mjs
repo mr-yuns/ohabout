@@ -56,7 +56,7 @@ import { cleanLanguage, resolveLocale } from '../core/i18n/locale.mjs';
 import { createI18n, getLocale, setLocale, t } from '../core/i18n/index.mjs';
 import { applyLocale, systemLocaleInput } from './locale.mjs';
 import { menuTemplate } from './menuTemplate.mjs';
-import { NOTIFY_TITLE } from './notifyTitle.mjs';
+import { NOTIFY_TITLE, notifyRoomTitle } from './notifyTitle.mjs';
 import { cleanSetupMac } from '../core/onboarding.mjs';
 import { alertPlace, botMemoryRestored, messageAlert } from '../core/botName.mjs';
 import { roomKind, roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
@@ -65,7 +65,7 @@ import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, 
 import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
 import { isLocalError } from './localError.mjs';
-import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
+import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, installCommand, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
 import { markQuarantine } from './quarantine.mjs';
@@ -142,9 +142,8 @@ import { trafficLights, trafficLightsArg, trafficLightsCss } from './trafficLigh
 import { memoAddBody, memoEditBody, memoRevGuard, sortMemos } from '../core/memos.mjs';
 import { E2eeError } from './e2ee.mjs';
 
-// 암호 처리 오류의 화면 글을 지금 언어로 바꿔요(e2ee.mjs 는 사전을 직접 가져오지 않음). 부를 때마다 t 를 쓰므로 모듈을 불러올 때 글을 만들지 않아요.
-const E2EE_TEXT_KEY = { bad_format: 'openFail', decrypt_failed: 'openFail', swapped: 'openFail', login_mismatch: 'loginMismatch', bad_replacement_proof: 'badReplacementProof' };
-E2eeError.localize = (code) => t(`main.e2ee.${E2EE_TEXT_KEY[code] || 'otherFail'}`);
+// 암호 처리 오류의 화면 글을 지금 언어로 바꿔요(e2ee.mjs 는 사전을 직접 가져오지 않음). 사전 키는 화면(core/e2ee.mjs)과 같은 core.e2ee.* 한 벌이고, 부를 때마다 t 를 쓰므로 모듈을 불러올 때 글을 만들지 않아요.
+E2eeError.localize = (key) => (key ? t(key) : '');
 
 // 앱이 띄운 macOS 알림을 계정별로 기억해 두었다가, 그 계정이 삭제되거나 로그아웃·로그인이 끝나면 알림 센터에서 거둡니다(남의 메시지 미리보기가 남지 않게).
 const shownNotifications = new Set();
@@ -1229,7 +1228,7 @@ configureLogs({ dir: join(app.getPath('userData'), 'private'), safeStorage });
 setAiLogProblem((kind, detail) => {
   appLog.warn('ailog', `작업 공간 기록을 열지 못해 새로 시작해요 (${kind}${kind === 'room' || kind === 'write' ? ` 방 ${detail}` : ''})`); // hangul-ok: log
   if (kind === 'key') send('ai:notice', { roomId: null, text: t('main.app.couldntOpenWorkArea') });
-  else if (kind === 'room') send('ai:notice', { roomId: detail, text: t('main.app.workAreaReadFailed', { where: thisRoom(roomStates.get(detail), '의'), kind: roomKind(roomStates.get(detail)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
+  else if (kind === 'room') send('ai:notice', { roomId: detail, text: t('main.app.workAreaReadFailed', { where: thisRoom(roomStates.get(detail), '의', t), kind: roomKind(roomStates.get(detail)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
 });
 // 기록이 넘쳐 오래된 줄이 빠지면 그 줄에 붙어 있던 파일도 지웁니다.
 setTrimHandler((roomId, dropped) => {
@@ -1510,8 +1509,8 @@ async function remoteRoomAsk(rawRoom, text, image) {
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
   // 작업 공간 차례라 작업 공간 플랫폼의 준비로 봐요(4단계 잔여 L2, 봇 플랫폼 기본 인자에 기대지 않게 늘 드러내 넘김)
-  const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId));
-  if (reason) throw localError(t('main.app.workAreaCantUsed', { reason }));
+  const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId));
+  if (why) throw localError(t('main.app.workAreaCantUsed', why));
   // 작업 공간은 [작업 공간 열기]로만 생겨요. 작업 공간이 없는 방의 요청(옛 폰의 room.ask 포함)은 열지 않고, 옛 폰도 읽을 수 있게 오류 글로 안내해요(orchestrator.askFromPhone).
   orchestrator.askFromPhone(roomId, body, () => { const ids = remoteImage(aiFiles, roomId, image); return ids.length ? aiFiles.commit(roomId, ids) : null; });
   return true;
@@ -1844,6 +1843,7 @@ const lastNotified = new Map();
 const lastHeld = new Map(); // 알림 받는 시간 밖이라 묶어 알릴 것의 20초 간격(띄운 알림의 간격과 따로)
 function notify(m) {
   if (!NOTIFY_TITLE[m.kind]) return;
+  m = { ...m, ...(m.roomTitle !== undefined ? { roomTitle: notifyRoomTitle(m, roomStates.get(Number(m.roomId)), t) } : {}) };
   const focusedWin = BrowserWindow.getFocusedWindow();
   const ctx = { focusedRoom: focusedWin ? viewedRooms.get(focusedWin.webContents.id) : null };
   bounceDock(m, ctx);
@@ -2042,7 +2042,7 @@ async function terminalTarget(scope, mode, parent, previous, { agent = '', folde
   } else if (typeof scope === 'number') {
     const rid = roomNo(scope);
     const snap = await content.request('GET', `/api/rooms/${rid}?limit=1`);
-    if (!snap?.me || snap.room?.archived) throw localError(t('main.app.joinThenOpen', { where: roomWord(snap?.room || roomStates.get(rid), '에'), kind: roomKind(snap?.room || roomStates.get(rid)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (!snap?.me || snap.room?.archived) throw localError(t('main.app.joinThenOpen', { where: roomWord(snap?.room || roomStates.get(rid), '에', t), kind: roomKind(snap?.room || roomStates.get(rid)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     cwd = roomFolderOk(rid);
     // 채널 폴더가 없으면, 앞 터미널에서 사용자가 직접 고른 폴더만 이어받습니다(분할·새 탭마다 다시 묻지 않게. 예전 채널 폴더는 이어받지 않음).
     if (!cwd && previous?.launch?.picked && mode !== 'resume') { cwd = previous.launch.cwd; picked = true; }
@@ -2851,7 +2851,7 @@ handle('room:setFolder', async (rawRoom, folder, reviewOn) => {
   const roomId = roomNo(rawRoom);
   if (typeof folder !== 'string' || !pickedFolders().has(folder)) throw localError(t('main.app.onlyFoldersChoseSelect'));
   const risk = folderRiskReal(folder); // 실제 경로로도(링크로 ~/Documents 전체를 가리키면 확인 창에 그 까닭)
-  if (risk.level === 'block') throw new Error(risk.reason);
+  if (risk.level === 'block') throw localError(risk.reason);
   const before = store.room(roomId);
   // 방에 폴더를 처음 연결하거나 다른 폴더로 바꿀 때 한 번 알립니다: 이 폴더의 내용이 답으로 방에 나갈 수 있어요.
   if (before.folder !== folder) {
@@ -2888,7 +2888,7 @@ handle('room:setExtraFolders', async (rawRoom, folders) => {
     // 실제 경로로도 봐요(folderRiskReal). 다만 이미 연결해 둔 폴더가 지금 없으면(외장 디스크를 뺐음 등) 적힌 경로만 봐서 그대로 두어,
     // 관계없는 폴더 더하기·빼기가 막히지 않게 해요(3b 검토 J1). 다시 생긴 폴더는 실행 쪽(orchestrator.extraFolders)이 읽기 전에 실제 경로로 다시 봐요.
     const risk = extraFolderRisk(f, { had, exists: (p) => existsQuietly(p, existsSync) });
-    if (risk.level === 'block') throw new Error(`${f.replace(app.getPath('home'), '~')}: ${risk.reason}`);
+    if (risk.level === 'block') throw localError(`${f.replace(app.getPath('home'), '~')}: ${risk.reason}`);
     if (f !== before.folder && !next.includes(f)) next.push(f);
   }
   const added = next.filter((f) => !had.includes(f));
@@ -3082,8 +3082,8 @@ function aiFileIds(fileIds) {
 handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
-  const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId)); // 작업 공간 플랫폼(4단계 잔여 L1)
-  if (reason) throw localError(t('main.app.workAreaCantUsed', { reason }));
+  const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId)); // 작업 공간 플랫폼(4단계 잔여 L1)
+  if (why) throw localError(t('main.app.workAreaCantUsed', why));
   const want = slashRequest(body, opts);
   let command = null;
   if (want) {
@@ -3117,12 +3117,12 @@ handle('ai:shell', async (rawRoom, text) => {
   needTypedCommand();
   const roomId = roomNo(rawRoom);
   const command = cleanText(text, 4000, 'commandToRun');
-  const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId));
-  if (reason) throw localError(t('main.app.commandsCantRunRight', { reason }));
+  const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId));
+  if (why) throw localError(t('main.app.commandsCantRunRight', why));
   orchestrator.shell(roomId, command, async () => {
     const snap = await orchestrator.conn.api('GET', `/api/rooms/${roomId}`);
     const bot = snap?.me?.ai;
-    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는'), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는', t), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     const ai = orchestrator.workspaceAi(roomId, bot); // 셸 출력이 붙는 세션은 작업 공간 세션(4단계 검토 K4)
     const local = orchestrator.chatLocal(roomId);
     return { ai, cwd: local.folder || '', threadId: ai === 'codex' ? local.codexThreadId || '' : '' };
@@ -3136,10 +3136,10 @@ handle('ai:side', async (rawRoom, text) => {
   return orchestrator.side(roomId, question, async () => {
     const snap = await orchestrator.conn.api('GET', `/api/rooms/${roomId}`);
     const bot = snap?.me?.ai;
-    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는'), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는', t), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     const ai = orchestrator.workspaceAi(roomId, bot); // 곁 질문은 작업 공간 세션의 맥락(4단계 검토 K4)
-    const reason = orchestrator.notReadyReason(roomId, ai);
-    if (reason) throw localError(t('main.app.questionsCantAskedRight', { reason }));
+    const why = orchestrator.notReadyWhy(roomId, ai);
+    if (why) throw localError(t('main.app.questionsCantAskedRight', why));
     const local = orchestrator.chatLocal(roomId);
     return { ai, cwd: local.folder || '', sessionId: (ai === 'codex' ? local.codexThreadId : local.claudeSessionId) || '', options: local.aiOptions?.[ai] };
   });
@@ -3554,7 +3554,7 @@ const optionAi = (ai) => {
 function acpScopeOk(ai, scope) {
   if (!isAcpPlatform(ai) || !scope?.roomId) return;
   const wsAi = orchestrator.workspaceAi(scope.roomId); // 채널의 ACP 세션(room:번호)은 작업 공간 세션이라 작업 공간 플랫폼과 대조(4단계)
-  if (wsAi && wsAi !== ai) throw localError(t('main.app.settingNotForWorkArea', { where: thisRoom(roomStates.get(scope.roomId), '의'), kind: roomKind(roomStates.get(scope.roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+  if (wsAi && wsAi !== ai) throw localError(t('main.app.settingNotForWorkArea', { where: thisRoom(roomStates.get(scope.roomId), '의', t), kind: roomKind(roomStates.get(scope.roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
 }
 // 흐름 작업·넘기기 확인 카드의 미리 보기(orchestrator.flowWide, flowGate.acpWidePredict): 그 방 작업 공간 세션이 열려 있으면 지금 값, 아니면 마지막에 받은 목록.
 function acpSettingsFor(ai, roomId) {
@@ -3646,7 +3646,7 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
       const name = platformName(ai);
       // 확인 창은 범위·내용마다 따로: 같은 범위의 같은 값만 떠 있는 창의 답을 함께 기다립니다(다른 요청이 이 답을 빌려 쓰지 않게).
       const askKey = JSON.stringify([ai, scope || null, risky.map((r) => `${r.id}=${r.value}`)]);
-      riskyAsk[askKey] ||= confirmBox({ message: t('main.app.useRunEditWithout', { name, join: risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; const opt = (s.options || []).find((o) => o.value === r.value); return t('main.app.settingItem', { setting: koSettingName(ai, s), option: koOptionName(ai, s, r.value), rawSetting: String(s.name || s.id || ''), rawOption: String(opt?.name || r.value) }); }).join(', '), name2: name }) }).finally(() => { delete riskyAsk[askKey]; });
+      riskyAsk[askKey] ||= confirmBox({ message: t('main.app.useRunEditWithout', { name, join: risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; return t('main.app.settingItem', { setting: koSettingName(ai, s), option: koOptionName(ai, s, r.value) }); }).join(', '), name2: name }) }).finally(() => { delete riskyAsk[askKey]; });
       const answer = await riskyAsk[askKey];
       if (!answer.ok) throw Object.assign(localError(t('main.app.settingWasntChanged')), { code: 'cancelled' });
       // 확인한 값을 남겨, 실행부가 쓰는 때 다시 볼 수 있게 합니다(allowRisky).
@@ -4401,7 +4401,7 @@ handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
   const before = store.room(roomId);
   if (!workspaces.has(roomId) && before.folder !== c.cwd) {
     const risk = folderRiskReal(c.cwd);
-    if (risk.level === 'block') throw new Error(risk.reason);
+    if (risk.level === 'block') throw localError(risk.reason);
     const shown = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
     const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.confirm.adoptOut') }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
     if (!answer.ok) throw Object.assign(localError(t('main.app.taskWasntImported')), { code: 'cancelled' });
@@ -4633,7 +4633,7 @@ handle('solo:routine', async (rawKey, raw) => {
     if (soloStore.get(key)?.routine) soloStore.put(key, { routine: undefined });
   } else {
     const ch = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
-    if (ch) throw localError(t('main.app.routineWorkAreaBusy', { where: channelOf(ch), title: String(ch?.title || ''), kind: roomKind(ch?.dm) }));
+    if (ch) throw localError(t('main.app.routineWorkAreaBusy', { where: channelOf(ch, t), title: String(ch?.title || ''), kind: roomKind(ch?.dm) }));
     const routine = cleanRoutine(raw, soloStore.get(key)?.routine);
     // 이 Mac 에 정보가 없던 대화는 보낼 때(prepare)와 같은 칸으로 정보를 만들어 둡니다(세션 번호를 잃지 않게).
     const seed = soloStore.get(key) ? {} : { ai: c.ai, sessionId: c.sessionId, cwd: c.cwd, ...(c.name ? { name: c.name } : {}), at: Date.now() };
@@ -4838,7 +4838,7 @@ handle('solo:resume', async (rawKey, action) => {
   const channel = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
   let info;
   // 채널의 내 AI 가 쓰는 세션은 그 채널에서 다룹니다(홈에서 다른 곳으로 열지 않음).
-  if (channel) info = { ...base, reason: t('main.app.openInWorkArea', { where: channelOf(channel), that: thatRoom(channel.dm, '에서'), title: String(channel?.title || ''), kind: roomKind(channel.dm) }) }; // hangul-ok: Korean-only josa argument of a dictionary sentence
+  if (channel) info = { ...base, reason: t('main.app.openInWorkArea', { where: channelOf(channel, t), that: thatRoom(channel.dm, '에서', t), title: String(channel?.title || ''), kind: roomKind(channel.dm) }) }; // hangul-ok: Korean-only josa argument of a dictionary sentence
   else if (!c.sessionId || !validSessionId(c.sessionId)) info = { ...base, reason: t('main.app.openElsewhereAfterSending') };
   else if (!c.cwd || !existsSync(c.cwd)) info = { ...base, reason: t('main.app.couldntFindTasksFolder') };
   else {
@@ -5003,7 +5003,7 @@ handle('ai:export', async (event, rawRoom, rawAi) => {
     owner();
     const now = orchestrator.chatLocal(roomId);
     const selected = orchestrator.workspaceAi(roomId); // 작업 공간 플랫폼(4단계)
-    if (orchestrator.gone.has(roomId) || (selected && selected !== ai) || (now[slot] || '') !== sessionId || now.folder !== local.folder) throw localError(t('main.app.exportTaskChanged', { where: roomWord(roomStates.get(roomId), '의'), kind: roomKind(roomStates.get(roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (orchestrator.gone.has(roomId) || (selected && selected !== ai) || (now[slot] || '') !== sessionId || now.folder !== local.folder) throw localError(t('main.app.exportTaskChanged', { where: roomWord(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
   };
   const session = await orchestrator.sessionInfo(roomId, ai).catch(() => ({}));
   return exportTranscript({ ai, sessionId, cwd: local.folder || '', title: session.name || orchestrator.titles.get(roomId) || '',
@@ -5018,7 +5018,7 @@ handle('solo:export', async (event, rawKey) => {
     const meta = orchestrator.solo.store.get(key);
     if ((c.meta || meta) && (!meta || normSessionId(meta.sessionId || '') !== c.sessionId)) throw localError(t('main.app.taskChangedSelectAgain'));
     const ch = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
-    if (ch) throw localError(t('main.app.exportInWorkArea', { where: roomWord(ch.dm, '에서'), that: thatRoom(ch.dm, '의'), kind: roomKind(ch.dm) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (ch) throw localError(t('main.app.exportInWorkArea', { where: roomWord(ch.dm, '에서', t), that: thatRoom(ch.dm, '의', t), kind: roomKind(ch.dm) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
   };
   // ACP 대화: 원본은 ohabout 기록(agentChats)이라, 이번 실행에서 주고받은 줄(readLocal)과 겹치지 않게 처음 돌린 때 앞의 것만 씁니다.
   const cut = orchestrator.solo.cuts.get(key) || 0;
@@ -5266,7 +5266,7 @@ handle('approval:open', (e, rawId) => {
 // ---------- 업데이트: 방 서버에 올라온 버전이 더 새것이면 알려 주고, 앱 안에서 바로 바꿉니다.
 // 바꾸기 전에 배포자 서명을 확인합니다(update.mjs). 방 서버나 통신 구간에서 파일을 바꿔도 서명이 맞지 않으면 받지 않습니다.
 let updateVersion = null;
-const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), canInstall: app.isPackaged, command: `curl -fsSL ${store.get('serverUrl')}/install.sh | bash`, insecure: plainHttp(store.get('serverUrl')) });
+const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), canInstall: app.isPackaged, command: installCommand(store.get('serverUrl'), getLocale()), insecure: plainHttp(store.get('serverUrl')) });
 async function checkUpdate({ strict = false } = {}) {
   try {
     const h = await conn.api('GET', '/api/health', undefined, { timeout: 8000 });

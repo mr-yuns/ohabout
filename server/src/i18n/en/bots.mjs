@@ -1,4 +1,7 @@
 // bots (en).
+import main from './main.mjs';
+import { kindNamesOf } from '../secretKinds.mjs';
+
 export default {
   // Bot names, call states and failure reasons from core/botName.mjs. Mention markers (@alias etc.) go into message text, so they are not here.
   core: {
@@ -1912,7 +1915,7 @@ export default {
     postedNoCard: 'The hand-off card is gone, so it was shared without a reply.',
     postedAlready: 'This result was already shared.',
     postEmpty: "There's nothing to share.",
-    secretFound: (p) => `It looks like it contains a secret, so it wasn't shared${p.kinds ? ` (${p.kinds})` : ''}. Edit it and share again.`,
+    secretFound: (p) => { const kinds = p.codes ? kindNamesOf(p.codes, main) : p.kinds; return `It looks like it contains a secret, so it wasn't shared${kinds ? ` (${kinds})` : ''}. Edit it and share again.`; },
     carryButton: 'Continue in the work area',
     carried: 'Started continuing in the work area.',
     carriedAlready: 'This item was already handed to the work area.',

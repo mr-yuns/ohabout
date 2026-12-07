@@ -1,7 +1,23 @@
 // main (한국어): Mac 메인 프로세스가 이 Mac 화면에만 보여 주는 글 — 화면에 던지는 오류, 알림 줄, 승인 창 설명, 필드 이름.
 // 한국어 원문은 이 파일에서 한 글자도 바꾸지 않아요(옛 코드의 글 그대로).
 
-export default {
+import { thisRoom } from '../../roomTerms.mjs';
+
+// 나가는 글 검사에 걸린 것의 코드 목록 → 이름표(extGuard.problem)
+const problemLabels = (codes) => String(codes || '').split(',').map((c) => c.trim()).filter(Boolean).map((c) => (Object.hasOwn(main.extGuard.problem, c) ? main.extGuard.problem[c] : c)).join(', ');
+
+// 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
+
+const main = {
+  // 이 Mac 에서 일할 준비가 안 된 까닭(orchestrator.notReadyWhy 의 code): 뒤에 문장이 이어지는 "…해서" 꼴. 방 종류 room 은 'dm'|'channel'|''
+  notReady: {
+    left: (p) => `${thisRoom(p.room, '에')} 더 이상 참여하지 않아`,
+    badPlatform: () => '이 앱에서 지원하지 않는 플랫폼이 선택되어 있어요.',
+    noFolder: () => '참고 폴더를 아직 선택하지 않아서',
+    folderGone: () => '참고 폴더를 찾을 수 없어서(옮겼거나 삭제됐어요)',
+    cantRun: (p) => `이 Mac에서 ${p.name}를 실행할 수 없어서`,
+  },
   app: {
     options: '\n\n옵션: {options}',
     file: '파일: {path}\n\n{content}',
@@ -22,7 +38,7 @@ export default {
     macIsntOneRuns: '이 Mac은 이 봇을 실행하는 Mac이 아니에요.',
     folderTreatedWarningFolder: '시험용으로 warn 으로 보는 폴더예요.',
     onlyImagesAttachedPhone: '폰에서는 그림만 첨부할 수 있어요.',
-    workAreaCantUsed: '{reason} 지금은 작업 공간을 사용할 수 없어요.',
+    workAreaCantUsed: (p) => `${whyText(p)} 지금은 작업 공간을 사용할 수 없어요.`,
     couldntConnectBecauseToo: '너무 많이 열려 있어 연결하지 못했어요. 사용하지 않는 ohabout을 닫아 주세요.',
     couldntFindInstallThen: '{cliName}를 찾지 못했어요. 설치한 뒤 다시 확인해 주세요.',
     featureIsntAvailableScreen: '이 화면에서는 사용할 수 없는 기능이에요.',
@@ -81,8 +97,8 @@ export default {
     commandFormatIsntValid: '명령 모양이 맞지 않아요.',
     typeCommandYourselfSend: '명령은 직접 입력해서 보내 주세요.',
     outputBeingSentAlready: '전송 중이거나 이미 처리한 출력이에요.',
-    commandsCantRunRight: '{reason} 지금은 명령을 실행할 수 없어요.',
-    questionsCantAskedRight: '{reason} 지금은 물어볼 수 없어요.',
+    commandsCantRunRight: (p) => `${whyText(p)} 지금은 명령을 실행할 수 없어요.`,
+    questionsCantAskedRight: (p) => `${whyText(p)} 지금은 물어볼 수 없어요.`,
     taskNumberIsntValid: '작업 번호가 맞지 않아요.',
     goalActionIsntValid: '목표 동작이 맞지 않아요.',
     couldntOpenEditor: '편집기에서 열지 못했어요.',
@@ -417,11 +433,13 @@ export default {
     deletingDecliningEvents: '일정 지우기·거절',
     sendingDeletingMail: '메일 보내기·지우기',
     writingDirectlyGithubGitlab: 'GitHub·GitLab 저장소에 바로 쓰기',
-    botFolderRepositoryPath: '봇 폴더·저장소 경로',
-    macsUserNamePath: '이 Mac의 사용자 이름·경로',
-    internalHostIp: '내부 호스트·IP',
-    macName: 'Mac 이름',
-    emailAddress: '메일 주소',
+    problem: {
+      botPath: '봇 폴더·저장소 경로',
+      macPath: '이 Mac의 사용자 이름·경로',
+      internalHost: '내부 호스트·IP',
+      macName: 'Mac 이름',
+      email: '메일 주소',
+    },
     tool: {
       gmail_send: '메일 보내기',
       calendar_delete: '일정 지우기',
@@ -1257,15 +1275,10 @@ export default {
       free_space: '남은 공간',
     },
   },
-  e2ee: {
-    openFail: '메시지를 열지 못했어요. 앱을 업데이트하거나 잠시 뒤 다시 시도해 주세요.',
-    otherFail: '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
-    loginMismatch: '로그인 정보를 확인하지 못했어요. 비밀번호를 다시 입력해 주세요.',
-    badReplacementProof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.',
-  },
   connectTools: {
     ownerCheck: '주인 확인',
-    outboundProblems: '{problems}',
+    // problems: 걸린 것의 코드(쉼표로 이음, extGuard.problem 의 이름). 모르는 코드(옛 한국어 이름표)는 그대로
+    outboundProblems: (p) => problemLabels(p.problems),
   },
   flowBrief: {
     reason: {
@@ -1280,3 +1293,5 @@ export default {
     linkTitle: '참고 링크',
   },
 };
+
+export default main;

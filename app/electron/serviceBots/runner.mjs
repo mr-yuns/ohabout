@@ -44,7 +44,7 @@ import { has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프�
 import {
   LOCAL_SOURCES, MORE_MAX, capPermission, cleanSettings, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
-import { FORCED_REASON, FORCED_TOOLS, forcedApproval, outboundProblem } from './extGuard.mjs';
+import { FORCED_REASON, FORCED_TOOLS, forcedApproval, outboundCodes } from './extGuard.mjs';
 import { replyBack, replyText, shouldReply } from './connectTools.mjs';
 import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
 import { withL10n } from '../../core/l10n.mjs';
@@ -922,10 +922,10 @@ export class SvcRunner extends EventEmitter {
   /** 나가는 글에 걸린 것이 있으면 주인에게 물어요(Gmail 초안·Calendar 메모·PR 본문). 걸린 것이 없으면 true */
   // what: 기다리는 일의 이름표(notes.svc.wait 의 '@이름': prText·gmailDraft·calNote)
   async #outboundOk(job, text, what) {
-    const problems = outboundProblem(text, this.#outGuard(job));
+    const problems = outboundCodes(text, this.#outGuard(job));
     if (!problems.length) return true;
     const tool = t('notes.svc.wait', { wait: `@${what}` });
-    const reason = t('notes.local.svc.outboundAsk', { what: tool, problems: problems.join(', '), last: problems.at(-1) });
+    const reason = t('notes.local.svc.outboundAsk', { what: tool, problems: problems.join(',') });
     return (await this.#ask(job, { kind: 'svcReply', tool, waitId: what, forced: true, noRemember: true, reason, detail: text })) === 'once';
   }
 
@@ -946,7 +946,7 @@ export class SvcRunner extends EventEmitter {
       confirm: async (problems) => (await this.#ask(job, {
         kind: 'svcReply', tool: t('notes.svc.wait', { wait: '@reply' }), waitId: 'reply', forced: true, noRemember: true,
         reason: [
-          problems.length ? t('notes.local.svc.replyAsk', { where, problems: problems.join(', '), last: problems.at(-1) }) : '',
+          problems.length ? t('notes.local.svc.replyAsk', { where, problems: problems.join(',') }) : '',
           always ? t('notes.local.svc.replyCheck', { mixed, where }) : '',
         ].filter(Boolean).join('\n'),
         detail: body.text,

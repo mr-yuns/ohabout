@@ -98,7 +98,7 @@ test('이미 저장한 답의 응답을 잃었으면 질문 수정 뒤 재시도
 test('수정된 질문의 옛 검토 카드에서 재조사를 두 번 눌러도 한 건만 예약한다', async () => {
   const {orch,rows} = harness({id:'old',type:'answer',status:'stale',questionId:12});
   orch.questionRuns = new Map();
-  orch.notReadyReason = () => '';
+  orch.notReadyReason = () => ''; orch.notReadyWhy = () => null;
   const calls = [];
   orch.enqueueAnswer = (...args) => calls.push(args);
   assert.equal(await orch.resolveReview(1,'old','retry'), true);

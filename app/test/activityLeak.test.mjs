@@ -222,7 +222,7 @@ function mention({ room = {}, original = {}, review = false, text }) {
     return { messages: [{ id: 12 }] };
   } };
   o.roomGuard = () => () => true;
-  o.notReadyReason = () => '';
+  o.notReadyReason = () => ''; o.notReadyWhy = () => null;
   o.reviewFirst = () => review;
   o.runAi = async (_room, value) => { prompt = value; return { text }; };
   const asked = [];
@@ -288,7 +288,7 @@ test('놓친 내용 요약의 기록 글에는 블록이 남지 않는다', asyn
   const logs = [];
   const o = Object.create(Orchestrator.prototype);
   Object.assign(o, { me: { id: 7, name: '나' } });
-  o.notReadyReason = () => '';
+  o.notReadyReason = () => ''; o.notReadyWhy = () => null;
   o.roomGuard = () => () => true;
   o.conn = { api: async () => ({ room: { title: '방' }, messages: [{ id: 1, kind: 'chat', authorName: '가', body: '점심 정해요', createdAt: new Date().toISOString() }], hasNewer: false, hasMore: false }) };
   o.logs = { appendLog: (_room, entry) => { logs.push(entry); return entry; } };

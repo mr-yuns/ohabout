@@ -7,10 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeServer, fakeDisk, until, sleep } from './support/flowHarness.mjs';
 import { SoloStore } from '../electron/soloStore.mjs';
-import { HOME_ASK, SOLO_FILE_RULE, SOLO_SYSTEM_RULE, SoloLog, channelSessions, homeFolderFile } from '../electron/soloRunner.mjs';
+import { homeAsk, SOLO_FILE_RULE, SOLO_SYSTEM_RULE, SoloLog, channelSessions, homeFolderFile } from '../electron/soloRunner.mjs';
 import { parseSolo, soloKey } from '../electron/soloScope.mjs';
 import { busyQuitText } from '../electron/dialogText.mjs';
 import { CHAT_SYSTEM_RULES, SYSTEM_RULES } from '../electron/prompts.mjs';
+import { ownError } from '../electron/ai/ownError.mjs';
+import { setLocale } from '../core/i18n/index.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const me = { id: 1, name: '윤시험', email: 'me@test.local' };
@@ -158,7 +160,7 @@ test('안전 규칙: 채널의 내 AI 가 쓰는 세션·위험 폴더·사라�
   await assert.rejects(t.solo.prepare(soloKey('claude', C2)), /‘주문 취소 개선’ 채널의 작업 공간에서 사용 중이에요/);
   // 홈 폴더 전체에서 쓰던 세션: 막지 않고 확인 창으로 묻습니다(여기서는 거절).
   await assert.rejects(t.solo.prepare(soloKey('claude', C1)), (e) => e.code === 'cancelled');
-  assert.equal(t.asked.at(-1), HOME_ASK);
+  assert.equal(t.asked.at(-1), homeAsk());
   await assert.rejects(t.solo.prepare(soloKey('claude', '33333333-3333-4333-8333-333333333333')), /폴더를 찾을 수 없어요/);
   await assert.rejects(t.solo.prepare(soloKey('claude', '44444444-4444-4444-8444-444444444444')), (e) => e.code === 'cancelled');
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
@@ -962,4 +964,21 @@ test('gitBranchOf: worktree 의 .git 파일(gitdir:)은 가리키는 폴더의 H
   assert.equal(gitBranchOf('/main/wt/src', read), 'redesign/x');
   assert.equal(gitBranchOf('/rel', read), 'rel', '상대 경로 gitdir');
   assert.equal(gitBranchOf('/bad/sub', read), '', '읽을 수 없는 .git 파일에서 멈추고 위 저장소로 올라가지 않음');
+});
+
+// 3.3d 항목 5: Codex 가 이어 가지 못하면(code resume_failed) 홈 대화는 "새 작업을 만들어 주세요" 문장을 코드로 만들어요(영어에서도).
+test('Codex 이어 가기 실패(resume_failed)는 코드로 홈 문장을 만든다', async () => {
+  const problem = 'Codex 쪽 설정이 달라요.';
+  for (const loc of ['ko', 'en']) {
+    setLocale(loc);
+    try {
+      const t = start({ runner: async () => { throw ownError('x', { code: 'resume_failed', problem }); } });
+      const key = await t.solo.create('codex', t.work);
+      await t.solo.chat(await t.solo.prepare(key), '이어 줘').catch(() => {});
+      await until(() => t.events.some((e) => e[0] === 'error'));
+      const err = { message: t.events.find((e) => e[0] === 'error')[2] };
+      if (loc === 'ko') assert.equal(err.message, `Codex 작업을 이어 가지 못했어요. ${problem} 새 작업을 만들어 주세요.`);
+      else assert.equal(err.message, `Couldn't continue the Codex task. ${problem} Create a new task.`);
+    } finally { setLocale('ko'); }
+  }
 });

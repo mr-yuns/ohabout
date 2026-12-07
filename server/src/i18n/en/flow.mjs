@@ -152,7 +152,7 @@ export default {
   notReady: {
     tail: "The work area can't work right now.",
     none: "The bot platform isn't available.",
-    withReason: (p) => p.tail,
+    withReason: (p) => `${/[.?!]$/.test(p.reason) ? p.reason : ''} ${p.tail}`.trim(),
   },
   brief: {
     sourceLabel: { read: 'Read', partial: 'Partly read', unread: 'Not read' },

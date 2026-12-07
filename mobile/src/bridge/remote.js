@@ -32,7 +32,7 @@ const TIMEOUT_MS = 30e3;
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
-const err = (code, message) => Object.assign(new Error(message), { code });
+const err = (code, message, extra = {}) => Object.assign(new Error(message), { code }, extra);
 const SERVER_ERROR_KEYS = { offline: 'macOffline', too_big: 'tooBig', rate_limited: 'rateLimited', busy: 'macBusy', bad_request: 'badRequest' };
 // 읽을 때 지금 언어로 풀어요(모듈이 뜰 때 풀면 언어를 바꿔도 그대로).
 const serverError = (code) => (Object.hasOwn(SERVER_ERROR_KEYS, code) ? tNow(`mobile.bridge.${SERVER_ERROR_KEYS[code]}`) : '');
@@ -282,7 +282,7 @@ export class RemoteAi extends Emitter {
       if (signed && from && !request.to) this.deviceOf.set(msg.fromSid, from);
       if (!value.ok && value.error?.code === 'mac_changed') this.deviceOf.delete(msg.fromSid); // Mac 이 바뀜: 다음에 서명을 받으면 다시 기억
       if (value.ok) this.#settle(value.re, value.value ?? null, null);
-      else this.#settle(value.re, null, err(String(value.error?.code || 'failed'), String(value.error?.message || tNow('mobile.bridge.processFailed'))));
+      else this.#settle(value.re, null, err(String(value.error?.code || 'failed'), String(value.error?.message || tNow('mobile.bridge.processFailed')), typeof value.error?.key === 'string' ? { key: value.error.key, params: value.error.params } : {}));
       return true;
     }
     if (value.t === 'event' && EVENTS.has(value.ev)) {

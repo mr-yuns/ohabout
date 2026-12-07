@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeServer, fakeDisk, startApp, until, sleep } from './support/flowHarness.mjs';
 import { readFileSync } from 'node:fs';
-import { autoAnswerFrom, autoAnswerOn, baselinePatch, baselinePending, roomAutoAnswer, shouldRunAi, switchedOn, AUTO_ANSWER_NOTICE } from '../electron/autoAnswer.mjs';
+import { autoAnswerFrom, autoAnswerOn, baselinePatch, baselinePending, roomAutoAnswer, shouldRunAi, switchedOn, autoAnswerNotice } from '../electron/autoAnswer.mjs';
 
 test('판정: 기본은 막기, 전역 기본값을 켜면 돌고, 방별 값이 있으면 그 값이 먼저', () => {
   // 전역 기본값 × 방별 값
@@ -87,7 +87,7 @@ test('막기(기본): 남이 보낸 질문·판정 요청을 맡지 않고 서�
   await sleep(60);
   assert.equal(app.calls.length, 0, 'AI를 돌리지 않음');
   assert.ok(!seen.paths.some((p) => /\/claim$/.test(p)), '서버에 맡는다고 알리지 않음');
-  assert.deepEqual(app.notices, [AUTO_ANSWER_NOTICE], '안내는 한 번만');
+  assert.deepEqual(app.notices, [autoAnswerNotice()], '안내는 한 번만');
   // 다시 훑어도(다시 연결) 스스로 맡지 않고, 안내도 다시 뜨지 않음
   await app.orch.sync();
   await sleep(40);
@@ -190,7 +190,7 @@ test('막아 둔 방에서도 내가 내 AI에게 직접 시킨 일은 그대로
   assert.equal(disk.store.room(1).autoAnswerFrom, old2.id); // 기준: 켠 때까지 온 글의 마지막 번호
   assert.equal(disk.store.get('autoAnswerPending'), false);
   assert.deepEqual(locals, [1]); // 화면이 그 방의 상태를 다시 받게 알림
-  assert.deepEqual(app.notices, [AUTO_ANSWER_NOTICE]); // 켜 둔 방의 켜기 전 질문에는 "바로 쓰지 않아요" 안내를 다시 띄우지 않음
+  assert.deepEqual(app.notices, [autoAnswerNotice()]); // 켜 둔 방의 켜기 전 질문에는 "바로 쓰지 않아요" 안내를 다시 띄우지 않음
   // 다시 훑어도(다시 연결·앱을 다시 켬) 그대로
   await app.orch.sync();
   await sleep(40);

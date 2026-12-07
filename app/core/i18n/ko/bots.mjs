@@ -1,6 +1,8 @@
 // bots (ko).
 import { josa as roomJosa, koTerms } from '../../roomTerms.mjs';
 import { withJosa } from '../josa.mjs';
+import main from './main.mjs';
+import { kindNamesOf } from '../secretKinds.mjs';
 
 export default {
   // 봇 이름·호출 상태·실패 까닭 같은 core/botName.mjs 의 화면 글. 호출 표기(@별칭 등)는 글에 들어가는 값이라 여기 없어요.
@@ -1912,7 +1914,7 @@ export default {
     postedNoCard: '넘기기 카드가 없어져 답글 없이 공유했어요.',
     postedAlready: '이미 이 결과를 공유했어요.',
     postEmpty: '공유할 내용이 비어 있어요.',
-    secretFound: (p) => `비밀값처럼 보이는 글이 있어 공유하지 않았어요${p.kinds ? `(${p.kinds})` : ''}. 수정한 뒤 다시 공유해 주세요.`,
+    secretFound: (p) => { const kinds = p.codes ? kindNamesOf(p.codes, main) : p.kinds; return `비밀값처럼 보이는 글이 있어 공유하지 않았어요${kinds ? `(${kinds})` : ''}. 수정한 뒤 다시 공유해 주세요.`; },
     carryButton: '작업 공간에서 이어 하기',
     carried: '작업 공간에서 이어 하기 시작했어요.',
     carriedAlready: '이미 작업 공간으로 넘긴 항목이에요.',

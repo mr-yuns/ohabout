@@ -6,6 +6,7 @@ import { readKoSource as readFileSync } from './koSource.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
+import { setLocale } from '../core/i18n/index.mjs';
 import { shellCommandOf, clipShell, outputCollector, shellStatus, shellContext, withShellContext, runShell, SHELL_NOTES } from '../electron/ai/shell.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
@@ -202,4 +203,19 @@ test('재시작한 채널에 실제로 전송할 출력이 없으면 예전 대�
   const { orch, disk } = startOrch({});
   for (const attach of ['sending','retry','next','thread','sent']) disk.logs.appendLog(1,{type:'shell',attach,output:'결과'});
   assert.deepEqual(orch.shellAttachmentLog(1).map(e=>e.attach),['unknown','omitted','omitted','thread','sent']);
+});
+
+// 3.3d 항목 6: 앱이 영어여도 다음 요청에 붙는 셸 맥락(모델이 읽음)의 줄임 표시는 한국어, 화면의 셸 줄은 영어
+test('조정부: 영어 앱에서도 모델이 읽는 셸 맥락의 줄임 표시는 한국어이고 화면 줄은 영어', async () => {
+  setLocale('en');
+  try {
+    const { orch, logs, prompts, disk } = startOrch({ runners: { shell: async () => ({ output: 'x'.repeat(20000), exitCode: 0 }) } });
+    await orch.shell(1, 'cat big', async () => ({ ai: 'claude', cwd: disk.store.room(1).folder, threadId: '' }));
+    const done = logs.filter((e) => e.type === 'shell').at(-1);
+    assert.match(done.output, /\n… \(12,000 characters omitted\) …\n/);
+    assert.doesNotMatch(done.output, /[가-힣]/);
+    orch.chat(1, 'check it');
+    await until(() => prompts.length === 1);
+    assert.match(prompts[0], /… \(12,000자 생략\) …/); // hangul-ok: the model-facing marker stays Korean
+  } finally { setLocale('ko'); }
 });

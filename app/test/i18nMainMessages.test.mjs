@@ -132,9 +132,9 @@ test('한 번에 처리할 수: 숫자를 그대로 받아 ko 는 옛 글, en �
 });
 
 test('에이전트 설정 한 줄: en 에는 한글과 굽은 따옴표가 없다', () => {
-  const p = { setting: '권한', option: '전체', rawSetting: 'Permission', rawOption: 'Full' };
+  const p = { setting: '권한', option: '전체' };
   assert.equal(withLocale('ko', () => t('main.app.settingItem', p)), '권한 ‘전체’');
-  const en = withLocale('en', () => t('main.app.settingItem', p));
+  const en = withLocale('en', () => t('main.app.settingItem', { setting: 'Permission', option: 'Full' }));
   assert.equal(en, 'Permission "Full"');
 });
 

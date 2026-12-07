@@ -54,6 +54,10 @@ export default {
     nameEmpty: 'Enter a name for each progress stage.',
     nameMax: 'Stage names can be up to {max} characters.',
     nameDup: 'Two progress stages have the same name.',
+    roleBad: "The assigned roles aren't valid.",
+    roleEmpty: 'Enter a name for each assigned role.',
+    roleMax: 'Role names can be up to {max} characters.',
+    roleCount: 'Each stage can have up to {max} assigned roles.',
     minTip: 'You need at least {min} progress stages.',
   },
   editor: {

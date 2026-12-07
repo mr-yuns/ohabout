@@ -3,7 +3,21 @@
 // "in this channel" / "in this direct message" / "here" from a room kind ('dm' | 'channel' | null).
 const inRoom = (k) => (k === 'dm' ? 'in this direct message' : k === 'channel' ? 'in this channel' : 'here');
 
-export default {
+// Codes of what the outbound check found (comma separated) -> names (extGuard.problem)
+const problemLabels = (codes) => String(codes || '').split(',').map((c) => c.trim()).filter(Boolean).map((c) => (Object.hasOwn(main.extGuard.problem, c) ? main.extGuard.problem[c] : c)).join(', ');
+
+// The sentence for why this Mac can't work yet (empty when the code is missing or unknown)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
+
+const main = {
+  // Why this Mac can't work yet (code from orchestrator.notReadyWhy): each is a full sentence. room is 'dm' | 'channel' | ''.
+  notReady: {
+    left: (p) => `You're no longer in ${p.room === 'dm' ? 'this direct message' : p.room === 'channel' ? 'this channel' : 'this room'}.`,
+    badPlatform: () => "This app doesn't support the selected platform.",
+    noFolder: () => 'No reference folder is selected yet.',
+    folderGone: () => "The reference folder can't be found (it was moved or deleted).",
+    cantRun: (p) => `${p.name} can't run on this Mac.`,
+  },
   app: {
     options: '\n\nOptions: {options}',
     file: 'File: {path}\n\n{content}',
@@ -24,7 +38,7 @@ export default {
     macIsntOneRuns: "This Mac isn't the one that runs this bot.",
     folderTreatedWarningFolder: 'This folder is treated as a warning folder for testing.',
     onlyImagesAttachedPhone: 'Only images can be attached from the phone.',
-    workAreaCantUsed: "{reason} The work area can't be used right now.",
+    workAreaCantUsed: (p) => `${whyText(p)} The work area can't be used right now.`,
     couldntConnectBecauseToo: "Couldn't connect because too many are open. Close any ohabout windows you aren't using.",
     couldntFindInstallThen: "Couldn't find {cliName}. Install it, then check again.",
     featureIsntAvailableScreen: "This feature isn't available on this screen.",
@@ -83,8 +97,8 @@ export default {
     commandFormatIsntValid: "The command format isn't valid.",
     typeCommandYourselfSend: 'Type the command yourself to send it.',
     outputBeingSentAlready: 'This output is being sent or was already handled.',
-    commandsCantRunRight: "{reason} Commands can't be run right now.",
-    questionsCantAskedRight: "{reason} Questions can't be asked right now.",
+    commandsCantRunRight: (p) => `${whyText(p)} Commands can't be run right now.`,
+    questionsCantAskedRight: (p) => `${whyText(p)} Questions can't be asked right now.`,
     taskNumberIsntValid: "The task number isn't valid.",
     goalActionIsntValid: "The goal action isn't valid.",
     couldntOpenEditor: "Couldn't open it in the editor.",
@@ -210,7 +224,7 @@ export default {
     openInWorkArea: (p) => `${p.title ? `The work area in "${p.title}"` : `A work area ${inRoom(p.kind)}`} is using this task. Open it there.`,
     exportTaskChanged: (p) => `The task continued in the work area ${inRoom(p.kind)} has changed. Export again from the current task.`,
     exportInWorkArea: (p) => `This task is continued ${inRoom(p.kind)}. Export it from that work area.`,
-    settingItem: (p) => `${p.rawSetting} "${p.rawOption}"`,
+    settingItem: (p) => `${p.setting} "${p.option}"`,
     agentAction: {
       guideFile: 'instruction files',
       importAgentTask: 'importing agent tasks',
@@ -419,11 +433,13 @@ export default {
     deletingDecliningEvents: 'deleting or declining events',
     sendingDeletingMail: 'sending or deleting mail',
     writingDirectlyGithubGitlab: 'writing directly to a GitHub or GitLab repository',
-    botFolderRepositoryPath: 'bot folder or repository path',
-    macsUserNamePath: "this Mac's user name or path",
-    internalHostIp: 'internal host or IP',
-    macName: 'Mac name',
-    emailAddress: 'email address',
+    problem: {
+      botPath: 'bot folder or repository path',
+      macPath: "this Mac's user name or path",
+      internalHost: 'internal host or IP',
+      macName: 'Mac name',
+      email: 'email address',
+    },
     tool: {
       gmail_send: 'Send mail',
       calendar_delete: 'Delete an event',
@@ -1259,15 +1275,10 @@ export default {
       free_space: 'Free space',
     },
   },
-  e2ee: {
-    openFail: "Couldn't open the message. Update the app or try again in a moment.",
-    otherFail: "Couldn't process this. Try again in a moment.",
-    loginMismatch: "Couldn't verify your sign-in details. Enter your password again.",
-    badReplacementProof: "Couldn't verify your sign-in request. Request it again.",
-  },
   connectTools: {
     ownerCheck: 'Owner check',
-    outboundProblems: 'Held for your check: {problems}',
+    // problems: codes of what was found, comma separated (names in extGuard.problem); unknown codes (older Korean labels) pass through
+    outboundProblems: (p) => `Held for your check: ${problemLabels(p.problems)}`,
   },
   flowBrief: {
     reason: {
@@ -1282,3 +1293,5 @@ export default {
     linkTitle: 'Reference link',
   },
 };
+
+export default main;

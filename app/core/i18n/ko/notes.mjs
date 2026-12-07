@@ -4,6 +4,10 @@
 // 이 영역의 함수는 params 수 값으로 되풀이하거나 크기를 정하지 않아요(app/test/l10n.test.mjs).
 import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom, thisRoom } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
+import main from './main.mjs';
+
+// 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
 
 // 내 기록에만 남는 안전 실행 결과의 이름(notes.local.orch.secret*), 판정 이름표(notes.local.orch.decided)
 const WHAT = { summary: '요약' };
@@ -14,7 +18,15 @@ const OUTCOME = {
 
 // 실행부 한도 종류 이름(notes.local.status.limit*): 모르는 종류는 이름 없이
 const LIMIT = { five_hour: '5시간', seven_day: '주간', seven_day_opus: '주간 · Opus', seven_day_sonnet: '주간 · Sonnet', seven_day_overage_included: '주간', overage: '추가 사용량' };
-const resetAt = (p, h) => (Number(p.at) > 0 ? h.date(Number(p.at), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+// 풀리는 시각: 읽는 쪽의 시간대·ICU 와 무관하게 같은 글이 되도록 보낸 쪽 시간대(p.tz, 없으면 Asia/Seoul)로 직접 짭니다(훅 달력 when 과 같은 방식).
+const resetAt = (p) => {
+  const ms = Number(p.at);
+  if (!(ms > 0)) return '';
+  const zone = (z) => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return z; } catch { return ''; } };
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: (typeof p.tz === 'string' && zone(p.tz)) || 'Asia/Seoul', hourCycle: 'h23', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const hour = Number(parts.hour) % 24;
+  return `${Number(parts.month)}월 ${Number(parts.day)}일 ${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${String(parts.minute).padStart(2, '0')}`;
+};
 
 // 작업 공간이 있는 곳의 이름 + '의'(core/workspaceText.mjs sessionRoomOf 와 같은 꼴): title 은 방 이름, room 은 'dm'|'channel'|''
 const placeOf = (p) => (p.title || roomKind(p.room) ? roomPlace(p.room, p.title, '의') : '다른 곳의');
@@ -70,9 +82,14 @@ const HANDOFF_POINTER = '넘길 내용은 진행 단계에서 볼 수 있어요.
 // 결과 카드의 원본 답 한 줄(serviceBots/runner.mjs): where 는 곳 이름(없으면 src 로 '원본'·'그 이메일'·'그 일정'), reason·error 는 까닭 글.
 const SRC = { mail: '그 이메일', event: '그 일정' };
 // 답하지 않은 까닭(reason): '@secret' 은 비밀값, code(원본 답 도구 connectTools 가 준 까닭 코드)는 아래 글로, 모르는 코드·옛 값은 까닭 글 그대로.
-const HELD = { secret: '비밀값을 가리지 못함', owner: '주인 확인', outbound: (p) => p.problems || '' };
+// 나가는 글 검사에 걸린 것(코드를 쉼표로 이음, main.extGuard.problem 의 이름). 옛 카드의 한국어 이름표 목록은 그대로 읽어요.
+const problemNames = (codes) => String(codes || '').split(',').map((c) => c.trim()).filter(Boolean).map((c) => (Object.hasOwn(main.extGuard.problem, c) ? main.extGuard.problem[c] : c));
+const HELD = { secret: '비밀값을 가리지 못함', owner: '주인 확인', outbound: (p) => problemNames(p.problems).join(', ') };
+// connectTools.replyBack 의 code(ownerCheck·outboundProblems)도 같은 까닭이에요.
+const HELD_ALIAS = { ownerCheck: 'owner', outboundProblems: 'outbound' };
 const heldWhy = (p) => {
-  const id = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const raw = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const id = HELD_ALIAS[raw] || raw;
   if (!Object.hasOwn(HELD, id)) return p.reason || '';
   return typeof HELD[id] === 'function' ? HELD[id](p) : HELD[id];
 };
@@ -219,6 +236,23 @@ export default {
       planLimit: (p) => `1시간 한도(${p.limit}개)를 넘어 할 일 제안을 멈췄어요.`,
       workLimit: (p) => `1시간 한도(${p.limit}개)를 넘어 할 일을 멈췄어요. [시작]을 누르면 다시 해요.`,
       planFailed: (p) => `‘${p.stage}’ 단계의 할 일을 판단하지 못했어요. ‘다시’를 눌러 주세요.`,
+      // 단계 넘기기·참여 확인 창과 제안 기록 한 줄(작업 흐름). 단계 이름은 보는 사람 언어의 이름을 부르는 쪽이 넣어요(기록 글은 날것 한국어 이름).
+      advanceAsk: (p) => (p.unanswered
+        ? `‘${p.room}’ 채널의 ‘${p.from}’ ${p.judged ? '단계에 응답한 사람이 없는데' : '담당자가 응답이 없는데'} ‘${p.to}’ 단계로 넘길까요?`
+        : p.reviewer
+          ? `‘${p.room}’ 채널에서 ${p.reviewer} 님${Number(p.reviewers) > 1 ? ` 외 ${Number(p.reviewers) - 1}명` : ''}이 제안을 확인하는 중인데 ‘${p.to}’ 단계로 넘길까요?`
+          : p.empty ? `‘${p.room}’ 채널을 할 일 없이 ‘${p.to}’ 단계로 넘길까요?` : `‘${p.room}’ 채널을 ‘${p.to}’ 단계로 넘길까요?`),
+      passed: (p) => `‘${p.stage}’ 단계에서는 내 역할이 할 일이 없다고 판단했어요.${p.why ? ` ${p.why}` : ''}`,
+      dupDone: (p) => `끝낸 할 일과 비슷해요: ${p.list}.`,
+      dupOpen: (p) => `이미 올라온 할 일과 비슷해요: ${p.list}.`,
+      joinAsk: (p) => `‘${p.room}’ 채널의 작업 흐름에 내 봇도 참여할까요?`,
+      planSummary: (p) => {
+        const items = Number(p.items) || 0;
+        const questions = Number(p.questions) || 0;
+        if (!items && !questions) return Number(p.held) > 0 ? `‘${p.stage}’ 단계에서 보류한 일이 ${Number(p.held)}개 있어요.` : '지금 제안할 할 일이나 질문이 없어요.';
+        const parts = [items ? `할 일 ${items}개` : '', questions ? `질문 ${questions}개` : ''].filter(Boolean).join('와 ');
+        return `‘${p.stage}’ 단계에서 ${parts}를 제안했어요.\n${p.lines || ''}`.trim();
+      },
       researchStopped: '자료 조사를 중단했어요.',
       briefFormat: '기준 문서의 답 형식이 달라 할 일을 제안하지 않았어요. ‘다시’를 눌러 주세요.',
       retryStopped: (p) => `「${p.title}」 할 일이 다른 사람에 의해 바뀌어 자동 재시도를 멈췄어요.`,
@@ -326,7 +360,6 @@ export default {
       notContinued: '이 작업을 이어 가지 않았어요.',
       wrongAgentCommand: '이 작업의 에이전트와 맞지 않는 명령이에요.',
       folderNotOnMac: '이 작업의 폴더를 이 Mac에서 찾지 못했어요.',
-      folderMissing: '이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).',
       folderNotUsed: '이 폴더에서 에이전트를 사용하지 않았어요.',
       badTaskId: '작업 번호가 맞지 않아요.',
       nameRequired: '작업 이름을 입력해 주세요.',
@@ -342,8 +375,24 @@ export default {
       homeConfirmOpen: '홈 폴더 작업은 확인 창에서 계속을 누른 뒤에 열 수 있어요.',
       homeConfirmContinue: '홈 폴더 작업은 확인 창에서 계속을 누른 뒤에 이어 갈 수 있어요.',
       homeNotContinued: '홈 폴더 작업을 이어 가지 않았어요.',
+      // 확인 창·알림(soloRunner 가 쓰는 때에 만듦)
+      homeAsk: '홈 폴더 전체에서 에이전트를 쓸까요? 승인 방식은 각 에이전트 설정을 따라요.',
+      narrowed: '전체 접근으로 쓰던 작업이라 읽기 전용·매번 묻기로 이어 가요.',
+      deleteAsk: (p, h) => `${p.count === 1 ? '이 작업을' : `작업 ${h.number(p.count)}개를`} 삭제할까요? 되돌릴 수 없어요.${p.busy <= 0 ? '' : p.count === 1 ? ' 지금 일하는 중이라 하던 일을 멈추고 삭제해요.' : ` ${h.number(p.busy)}개는 일하는 중이라 하던 일을 멈추고 삭제해요.`}`,
+      continueHere: '이 작업을 여기서 이어 갈까요? Claude Code에서도 열려 있어요.',
+      // warn: '' 괜찮음 · 'disk' 디스크 전체 · 'home' 홈의 큰 폴더(dir) · 'other'
+      folderAsk: (p) => `‘${p.name}’ 폴더에서 ${p.terminal ? '터미널을 열까요?' : '에이전트를 쓸까요?'}${p.warn === 'disk' ? ' 디스크 전체예요.' : p.warn === 'home' ? ` ~/${p.dir} 전체예요.` : ''}`,
+      // here: "이 작업의 폴더" 대신 "이 폴더"(새 작업을 만들 때)
+      folderUnknown: (p) => `이 ${p.here ? '' : '작업의 '}폴더를 알 수 없어요.`,
+      folderGone: (p) => `이 ${p.here ? '' : '작업의 '}폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).`,
+      folderBlocked: (p) => `이 ${p.here ? '' : '작업의 '}폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${p.reason}`,
     },
     orch: {
+      // 이 Mac 에서 일할 준비가 안 됐을 때(code·name·room: main.notReady). 까닭 뒤에 이어지는 문장
+      notReadyCheck: (p) => `${whyText(p)} 작업 공간에서 확인해 주세요.`,
+      notReadyResearch: (p) => `${whyText(p)} ${p.again ? '다시 조사할' : '조사할'} 수 없어요.`,
+      notReadyWsUse: (p) => `${whyText(p)} 지금은 작업 공간을 사용할 수 없어요.`,
+      notReadySummary: (p) => `${whyText(p)} 지금은 요약할 수 없어요.`,
       tool: {
         handoff: '작업 공간 넘기기',
         flowTask: '흐름 작업',
@@ -523,6 +572,19 @@ export default {
         discarded: '결과를 버렸어요.',
       },
       retry: '「{title}」 할 일을 {why} [시작]을 누르면 다시 해요.',
+      // 할 일을 제안받을 수 없는 까닭(flow.mjs planCheck 의 why). notReady 는 이 Mac 에서 일할 준비가 안 된 까닭(code·name·room)과 함께
+      planWhy: {
+        not_feature: '기능 개발 채널에서만 할 일을 제안받을 수 있어요.',
+        archived: '보관된 채널이에요.',
+        no_stage: '진행 단계를 찾을 수 없어요.',
+        no_guide: '이 채널의 봇 지침(기획)이나 링크가 아직 없어요. 먼저 올려 주세요.',
+        not_member: '이 채널의 구성원만 사용할 수 있어요.',
+        not_assignee: '지금 단계의 담당자만 할 일을 제안받을 수 있어요.',
+        busy: '작업 공간에서 일하고 있어요. 끝난 뒤에 다시 눌러 주세요.',
+        pending: '확인할 제안이 이미 있어요. 먼저 승인하거나 거절해 주세요.',
+        other: '지금은 할 일을 제안받을 수 없어요.',
+      },
+      notReadyPlan: (p) => `${whyText(p)} 봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.`,
     },
     svc: {
       // 봇 폴더(electron/serviceBots/home.mjs)의 오류: 화면이 토스트로 보여요
@@ -573,8 +635,8 @@ export default {
       pushCi: (p) => `‘${p.bot}’${roomJosa(p.bot, '이/가')} CI·빌드 스크립트·저장소 설정 파일을 바꿨어요. 저장소에 올리기 전에 확인해 주세요.`,
       pushCiFiles: (p) => `CI·빌드 스크립트·저장소 설정 파일이 바뀌었어요: ${p.files}${p.more ? ' 외' : ''}. 올리면 CI 가 저장소 비밀값과 함께 돌 수 있어요.`,
       pushBranchOnly: '허용하지 않으면 이 Mac 의 브랜치에만 커밋해 둬요.',
-      outboundAsk: (p) => `${p.what}에 ${p.problems}${roomJosa(p.last, '이/가')} 들어 있어요. 그래도 쓸까요?`,
-      replyAsk: (p) => `${p.where}에 보낼 답에 ${p.problems}${roomJosa(p.last, '이/가')} 들어 있어요. 그래도 보낼까요?`,
+      outboundAsk: (p) => `${p.what}에 ${problemNames(p.problems).join(', ')}${roomJosa(problemNames(p.problems).at(-1), '이/가')} 들어 있어요. 그래도 쓸까요?`,
+      replyAsk: (p) => `${p.where}에 보낼 답에 ${problemNames(p.problems).join(', ')}${roomJosa(problemNames(p.problems).at(-1), '이/가')} 들어 있어요. 그래도 보낼까요?`,
       replyCheck: (p) => `${p.mixed ? '남의 글이 섞인 스레드에서 부른' : '남이 시작한'} 실행의 답을 ${p.where}에 보내기 전에 확인해요. 봇의 기억·지시문·읽을 폴더 내용이 들어 있지 않은지 봐 주세요(규칙·봇 설정에서 끌 수 있어요).`,
       that: {
         mail: '그 이메일',

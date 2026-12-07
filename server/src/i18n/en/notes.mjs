@@ -3,6 +3,10 @@
 // Functions here never loop or size anything by a numeric param (app/test/l10n.test.mjs).
 import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
+import main from './main.mjs';
+
+// The sentence for why this Mac can't work yet (empty when the code is missing or unknown)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
 
 // Names of private safe-run results (notes.local.orch.secret*), decision labels (notes.local.orch.decided)
 const WHAT = { summary: 'summary' };
@@ -14,7 +18,11 @@ const kindOf = (r) => ({ dm: 'direct message', channel: 'channel' }[roomKind(r)]
 
 // Agent usage limit names (notes.local.status.limit*): unknown kinds go unnamed
 const LIMIT = { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', seven_day_overage_included: 'Weekly', overage: 'Extra usage' };
-const resetAt = (p, h) => (Number(p.at) > 0 ? h.date(Number(p.at), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+const resetAt = (p, h) => {
+  if (!(Number(p.at) > 0)) return '';
+  const opts = { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+  try { return h.date(Number(p.at), typeof p.tz === 'string' && p.tz ? { ...opts, timeZone: p.tz } : opts); } catch { return h.date(Number(p.at), opts); }
+};
 
 // A place with a work area, by room name (title) and kind (room: 'dm' | 'channel' | '')
 const placeOf = (p) => {
@@ -72,9 +80,17 @@ const chipLine = (p, h) => [p.pr ? `PR #${p.pr} ${p.url}` : p.branch ? `Branch $
 const HANDOFF_POINTER = 'Handoff notes are in the progress stages.';
 const SRC = { mail: 'that email', event: 'that event' };
 const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
-const HELD = { secret: 'couldn\'t hide the secrets', owner: 'not confirmed by the owner', outbound: 'it may share something private' }; // problems are Korean labels from the outbound check: ko only
+// What the outbound check found (codes joined by commas, names in main.extGuard.problem). Older cards hold Korean names: those are not shown here.
+const problemNames = (codes) => {
+  const list = String(codes || '').split(',').map((c) => c.trim()).filter(Boolean);
+  return list.length && list.every((c) => Object.hasOwn(main.extGuard.problem, c)) ? list.map((c) => main.extGuard.problem[c]).join(', ') : 'something private';
+};
+const HELD = { secret: 'couldn\'t hide the secrets', owner: 'not confirmed by the owner', outbound: (p) => `it may share ${problemNames(p.problems)}` };
+// The codes connectTools.replyBack sends (ownerCheck, outboundProblems) mean the same reasons.
+const HELD_ALIAS = { ownerCheck: 'owner', outboundProblems: 'outbound' };
 const heldWhy = (p) => {
-  const id = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const raw = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const id = HELD_ALIAS[raw] || raw;
   if (!Object.hasOwn(HELD, id)) return p.reason || '';
   return typeof HELD[id] === 'function' ? HELD[id](p) : HELD[id];
 };
@@ -207,6 +223,22 @@ export default {
       planLimit: (p) => `Went over the hourly limit (${p.limit}), so to-do suggestions stopped.`,
       workLimit: (p) => `Went over the hourly limit (${p.limit}), so to-dos stopped. Press [Start] to do them again.`,
       planFailed: (p) => `Couldn't decide the to-dos for the "${p.stage}" stage. Press "Again".`,
+      advanceAsk: (p) => (p.unanswered
+        ? `${p.judged ? `No one has responded in the "${p.from}" stage of the "${p.room}" channel.` : `The person in charge of the "${p.from}" stage of the "${p.room}" channel hasn't responded.`} Move it to the "${p.to}" stage?`
+        : p.reviewer
+          ? `${p.reviewer}${Number(p.reviewers) > 1 ? ` and ${Number(p.reviewers) - 1} ${Number(p.reviewers) - 1 === 1 ? 'other is' : 'others are'}` : ' is'} reviewing the suggestions in the "${p.room}" channel. Move it to the "${p.to}" stage?`
+          : p.empty ? `Move the "${p.room}" channel to the "${p.to}" stage with no to-dos?` : `Move the "${p.room}" channel to the "${p.to}" stage?`),
+      passed: (p) => `Your role has no to-dos in the "${p.stage}" stage.${p.why ? ` ${p.why}` : ''}`,
+      dupDone: (p) => `Similar to finished to-dos: ${p.list}.`,
+      dupOpen: (p) => `Similar to to-dos already posted: ${p.list}.`,
+      joinAsk: (p) => `Should your bot join the flow in the "${p.room}" channel too?`,
+      planSummary: (p, h) => {
+        const items = Number(p.items) || 0;
+        const questions = Number(p.questions) || 0;
+        if (!items && !questions) return Number(p.held) > 0 ? `${h.plural(Number(p.held), { one: '# to-do is', other: '# to-dos are' })} on hold in the "${p.stage}" stage.` : 'No to-dos or questions to suggest right now.';
+        const parts = [items ? h.plural(items, { one: '# to-do', other: '# to-dos' }) : '', questions ? h.plural(questions, { one: '# question', other: '# questions' }) : ''].filter(Boolean).join(' and ');
+        return `Suggested ${parts} for the "${p.stage}" stage.\n${p.lines || ''}`.trim();
+      },
       researchStopped: 'Stopped researching the materials.',
       briefFormat: 'The base document answer was in a different format, so no to-dos were suggested. Press "Again".',
       retryStopped: (p) => `Someone else changed the to-do "${p.title}", so automatic retries stopped.`,
@@ -313,7 +345,6 @@ export default {
       notContinued: 'This task wasn\'t continued.',
       wrongAgentCommand: 'This command doesn\'t match this task\'s agent.',
       folderNotOnMac: 'Couldn\'t find this task\'s folder on this Mac.',
-      folderMissing: 'Can\'t find this task\'s folder (it was moved or deleted).',
       folderNotUsed: 'The agent wasn\'t used in this folder.',
       badTaskId: 'The task ID isn\'t valid.',
       nameRequired: 'Enter a task name.',
@@ -329,8 +360,24 @@ export default {
       homeConfirmOpen: 'Tap Continue in the confirmation window to open a task in the home folder.',
       homeConfirmContinue: 'Tap Continue in the confirmation window to continue a task in the home folder.',
       homeNotContinued: 'The task in the home folder wasn\'t continued.',
+      // Dialogs and notices (built when soloRunner uses them)
+      homeAsk: "Use agents in your whole home folder? Approval follows each agent's settings.",
+      narrowed: 'This task used full access, so it continues as read-only and asks every time.',
+      deleteAsk: (p, h) => `${p.count === 1 ? 'Delete this task?' : `Delete ${h.plural(p.count, { one: '# task', other: '# tasks' })}?`} This can't be undone.${p.busy <= 0 ? '' : p.count === 1 ? " It's working right now, so it will be stopped and deleted." : ` ${h.plural(p.busy, { one: '# is working, so it will be stopped and deleted.', other: '# are working, so they will be stopped and deleted.' })}`}`,
+      continueHere: "Continue this task here? It's also open in Claude Code.",
+      // warn: '' fine | 'disk' whole disk | 'home' a broad home folder (dir) | 'other'
+      folderAsk: (p) => `${p.terminal ? `Open a terminal in "${p.name}"?` : `Use agents in "${p.name}"?`}${p.warn === 'disk' ? ' This is an entire disk.' : p.warn === 'home' ? ` This is all of ~/${p.dir}.` : ''}`,
+      // here: "this folder" instead of "this task's folder" (when creating a new task)
+      folderUnknown: (p) => (p.here ? "Can't tell which folder this is." : "Can't tell which folder this task uses."),
+      folderGone: (p) => (p.here ? "Can't find this folder (it was moved or deleted)." : "Can't find this task's folder (it was moved or deleted)."),
+      folderBlocked: (p) => `Agents can't be used in ${p.here ? 'this folder' : "this task's folder"}. ${p.reason}`,
     },
     orch: {
+      // This Mac isn't ready to work (code, name, room: main.notReady). The sentence that follows the reason
+      notReadyCheck: (p) => `${whyText(p)} Check it in the work area.`,
+      notReadyResearch: (p) => `${whyText(p)} ${p.again ? "It can't be researched again." : "It can't be researched."}`,
+      notReadyWsUse: (p) => `${whyText(p)} The work area can't be used right now.`,
+      notReadySummary: (p) => `${whyText(p)} It can't be summarized right now.`,
       tool: {
         handoff: 'Send to workspace',
         flowTask: 'Flow task',
@@ -509,6 +556,19 @@ export default {
         discarded: 'The result was discarded.',
       },
       retry: '"{title}": {why} Tap [Start] to try again.',
+      // Why a to-do suggestion can't be requested (flow.mjs planCheck why)
+      planWhy: {
+        not_feature: 'To-dos can only be suggested in feature development channels.',
+        archived: 'This channel is archived.',
+        no_stage: "Can't find the progress stages.",
+        no_guide: "This channel doesn't have bot instructions (plan) or links yet. Add them first.",
+        not_member: 'Only members of this channel can use this.',
+        not_assignee: 'Only the owner of the current stage can ask for to-do suggestions.',
+        busy: "The work area is working. Try again when it's done.",
+        pending: 'There is already a suggestion to review. Approve or decline it first.',
+        other: "To-do suggestions can't be requested right now.",
+      },
+      notReadyPlan: (p) => `${whyText(p)} The bot can't work. Check your role and bot platform.`,
     },
     svc: {
       home: {
@@ -557,8 +617,8 @@ export default {
       pushCi: '"{bot}" changed CI, build script or repository settings files. Check before pushing to the repository.',
       pushCiFiles: (p) => `CI, build script or repository settings files changed: ${p.files}${p.more ? ' and more' : ''}. Pushing may run CI with the repository's secrets.`,
       pushBranchOnly: 'If not allowed, the changes are only committed to a branch on this Mac.',
-      outboundAsk: '{what} contains {problems}. Use it anyway?',
-      replyAsk: 'The reply to {where} contains {problems}. Send it anyway?',
+      outboundAsk: (p) => `${p.what} contains ${problemNames(p.problems)}. Use it anyway?`,
+      replyAsk: (p) => `The reply to ${p.where} contains ${problemNames(p.problems)}. Send it anyway?`,
       replyCheck: (p) => `Checking before sending the reply of a run ${p.mixed ? 'called in a thread with others\' messages' : 'started by someone else'} to ${p.where}. Make sure it doesn't include the bot's memory, instructions or contents of folders it reads (you can turn this off in rules or bot settings).`,
       that: {
         mail: 'that email',

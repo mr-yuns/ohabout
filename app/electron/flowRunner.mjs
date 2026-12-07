@@ -28,15 +28,16 @@ import { withoutActivity } from '../core/activityRequest.mjs';
 import { sentTaskNote, sentTaskTitle } from '../core/content.mjs';
 import { fence, oneLineName } from './prompts.mjs';
 import { connectorDocuments, referencePrompt } from './referenceDocuments.mjs';
-import { FLOW_START_TEXT, reviewReasonOf } from '../core/flowStart.mjs';
+import { FLOW_START_TEXT, flowStartText, reviewReasonOf } from '../core/flowStart.mjs';
+import { keyedFriendly } from './keyedError.mjs';
 import { gateDecision, hasFlowInput } from './flowGate.mjs';
-import { WS_TEXT } from '../core/workspaceText.mjs';
+import { WS_TEXT, wsText } from '../core/workspaceText.mjs';
 import { linkList } from './roomLink.mjs';
 import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
 import { uncertainPost } from './postReceipt.mjs';
-import { ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageResponders, taskCreator } from './stageRoles.mjs';
-import { t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
+import { ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
+import { koT, t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
 
 const GONE = new Set(['no_task', 'not_task_owner', 'no_room', 'not_member', 'private_room']);
 const ADVANCE_QUIET = new Set(['stage_changed', 'open_tasks', 'last_stage']);
@@ -792,7 +793,7 @@ export class FlowRunner {
     this.joinOpen.add(roomId);
     this.withdraw(roomId, '', { again: true }); // 두 물음이 겹쳐 뜨지 않게: 떠 있던 넘기기 물음은 참여 물음에 답한 뒤에 다시 묻습니다.
     const stillMember = o.roomGuard(roomId);
-    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: joinQuestion(snap.room.title) }));
+    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: joinQuestion(snap.room.title, t) }));
     asked.catch(() => null).then((answer) => this.track((async () => {
       if (!stillMember()) return;
       this.joinOpen.delete(roomId);
@@ -832,7 +833,7 @@ export class FlowRunner {
     const ask = { key, abort: new AbortController(), withdrawn: false };
     this.open.set(roomId, ask);
     // 창이 떠 있는 동안은 "도는 일"로 세지 않습니다(사람의 답을 기다리는 것). 답이 온 뒤의 처리만 셉니다.
-    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: advanceQuestion(snap.room.title, a.toLabel, { empty: a.empty, unanswered: a.unanswered, judged: a.judged, fromLabel: a.fromLabel, reviewer: a.reviewer, reviewers: a.reviewers }), signal: ask.abort.signal }));
+    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: advanceQuestion(snap.room.title, stageNameOf({ label: a.toLabel }, t), { empty: a.empty, unanswered: a.unanswered, judged: a.judged, fromLabel: stageNameOf({ label: a.fromLabel }, t), reviewer: a.reviewer, reviewers: a.reviewers }, t), signal: ask.abort.signal }));
     asked.catch(() => null).then((answer) => this.track((async () => {
       if (this.open.get(roomId) === ask) this.open.delete(roomId);
       if (!stillMember() || ask.withdrawn) return;
@@ -887,7 +888,7 @@ export class FlowRunner {
       snap, meId: o.me.id, ready: o.isReady(roomId, snap.me.ai), manual: true, busy: this.active.has(roomId),
       pendingPlan: !!cur && this.plans(roomId).some((p) => p.stageId === cur.stage.id),
     });
-    if (!check.run) throw friendly(check.why === 'not_ready' ? `${o.notReadyReason(roomId, snap.me.ai)} ${PLAN_WHY.not_ready}` : PLAN_WHY[check.why] || '지금은 할 일을 제안받을 수 없어요.', check.why);
+    if (!check.run) throw friendly(check.why === 'not_ready' ? t('notes.local.flow.notReadyPlan', o.notReadyWhy(roomId, snap.me.ai) || { code: 'noFolder' }) : t(`notes.local.flow.planWhy.${Object.hasOwn(PLAN_WHY, check.why) ? check.why : 'other'}`), check.why);
     if (reply) {
       const entry = deferredPlan(o.logs, roomId, this.local(roomId).deferredPlanId);
       if (!entry || entry.id !== reply.id || !entry.held?.includes(reply.condition)) {
@@ -959,7 +960,7 @@ export class FlowRunner {
     const tries = (l.tries?.[key] || 0) + 1;
     if (e?.flowWhy !== 'user' && e?.code !== 'unread_basis' && tries < PLAN_TRIES_MAX) return void this.setLocal(roomId, { tries: lastOf({ ...without(l.tries, key), [key]: tries }), planned: without(l.planned, key) });
     this.setLocal(roomId, { tries: lastOf({ ...without(l.tries, key), [key]: tries }), failed: { key, stageId: stage.id } });
-    if (e?.flowWhy !== 'user') this.o.emit('notice', roomId, t('notes.local.flowRun.planFailed', { stage: oneLineName(stage.label, 40) }));
+    if (e?.flowWhy !== 'user') this.o.emit('notice', roomId, t('notes.local.flowRun.planFailed', { stage: oneLineName(stageNameOf(stage, t), 40) }));
   }
 
   finished(roomId, stillMember) {
@@ -1437,15 +1438,15 @@ export class FlowRunner {
         if (PASS_QUIET.has(e.code)) return; // 그 사이 단계가 넘어갔거나 내가 할 일을 올렸으면 표시할 필요가 없습니다.
         throw e;
       }
-      const text = `‘${label}’ 단계에서는 내 역할이 할 일이 없다고 판단했어요.${parsed.why ? ` ${parsed.why}` : ''}`;
-      o.emit('log', roomId, o.logs.appendLog(roomId, { ...base, status: 'passed', why: parsed.why, text }));
-      o.emit('notice', roomId, text);
+      const params = { stage: label, why: parsed.why || '' };
+      o.emit('log', roomId, o.logs.appendLog(roomId, { ...base, status: 'passed', why: parsed.why, text: koT('notes.local.flowRun.passed', params) })); // 기록 글은 한국어, 화면은 단계 이름·까닭으로 다시 그려요
+      o.emit('notice', roomId, t('notes.local.flowRun.passed', { ...params, stage: oneLineName(stageNameOf({ label }, t), 40) }));
       return;
     }
     finish('done');
     const duplicateReason = [
-      dupes.length ? `끝낸 할 일과 비슷해요: ${dupes.map((t) => `「${short(t)}」`).join(', ')}.` : '',
-      openDupes.length ? `이미 올라온 할 일과 비슷해요: ${openDupes.map((t) => `「${short(t)}」`).join(', ')}.` : '',
+      dupes.length ? t('notes.local.flowRun.dupDone', { list: dupes.map((x) => `「${short(x)}」`).join(', ') }) : '',
+      openDupes.length ? t('notes.local.flowRun.dupOpen', { list: openDupes.map((x) => `「${short(x)}」`).join(', ') }) : '',
     ].filter(Boolean).join(' ');
     const reason = !parsed.formatOk ? t('notes.local.flowRun.planFormat')
       : (secretKinds.size ? t('notes.local.orch.secretReview', { kinds: [...secretKinds].slice(0, 3).join(', ') }) : '')
@@ -1703,8 +1704,8 @@ export class FlowRunner {
    * opts: { carry?: boolean|null, extra?: string(지시 더하기), confirmTakeover?: Function(Mac 만) } → 흐름 상태(+ cancelled)
    */
   async start(roomId, taskId, opts = {}) {
-    if (this.cards.has(roomId)) throw friendly(FLOW_START_TEXT.cardOpen, 'busy');
-    if (this.starting.has(roomId) || this.active.has(roomId)) throw friendly(FLOW_START_TEXT.busy, 'busy');
+    if (this.cards.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).cardOpen, 'busy');
+    if (this.starting.has(roomId) || this.active.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).busy, 'busy');
     // 같은 방의 [시작]은 한 번에 하나만(Mac·폰에서 거의 함께 눌러도 둘째는 busy). 카드·작업 공간 열기를 기다리는 동안에도 잡아 둬요.
     this.starting.add(roomId);
     const gen = `${this.stopped || 0}:${this.gen.get(roomId) || 0}`;
@@ -1740,7 +1741,7 @@ export class FlowRunner {
       if (!['todo', 'doing', 'waiting'].includes(task.status)) throw friendly(t('notes.local.flowRun.alreadyDone'), 'bad_status');
       // 차례가 넘어간 뒤 늦게 누른 [시작]: 지난 단계(방문)의 할 일은 시작하지 않아요
       const cur = snap.room && !snap.room.archived ? currentStage(snap.room) : null;
-      if (!cur || task.stageId !== cur.stage.id || (Number(task.stageSeq) || 0) !== (Number(snap.room.stageSeq) || 0)) throw friendly(FLOW_START_TEXT.gone, 'stage_changed');
+      if (!cur || task.stageId !== cur.stage.id || (Number(task.stageSeq) || 0) !== (Number(snap.room.stageSeq) || 0)) throw keyedFriendly((tr) => flowStartText(tr).gone, 'stage_changed');
       if (this.blocking(roomId, task.stageId).some((r) => !own(r))) throw friendly(t('notes.local.flowRun.pendingResult'), 'pending');
       return { snap, task };
     };
@@ -1749,17 +1750,17 @@ export class FlowRunner {
     const opening = !!o.workspaces && !o.workspaces.has(roomId) && open;
     // 작업 공간 차례는 작업 공간 플랫폼으로 봐요(4단계). 작업 공간이 없으면 봇의 방 플랫폼(처음 열 때 그 값을 따름).
     const wsAi = () => (o.workspaceAi ? o.workspaceAi(roomId, snap.me.ai) : snap.me.ai);
-    const reason = o.notReadyReason(roomId, wsAi(), { requireFolder: !opening });
-    if (reason) throw friendly(`${reason} ${PLAN_WHY.not_ready}`, 'not_ready');
+    const why = o.notReadyWhy(roomId, wsAi(), { requireFolder: !opening });
+    if (why) throw friendly(t('notes.local.flow.notReadyPlan', why), 'not_ready');
     // 작업 공간: 없으면 [시작]이 열어요(작업 공간 기능이 없는 실행·시험은 예전처럼 방 상태). 이어 하기는 열지 않아요.
     if (o.workspaces && !o.workspaces.has(roomId)) {
-      if (!open) throw friendly(WS_TEXT.openFirst, 'no_workspace');
-      if (carry === null && o.carrySessions?.(roomId)) throw Object.assign(friendly(FLOW_START_TEXT.chooseFirst), { code: 'ws_choose' });
+      if (!open) throw keyedFriendly((tr) => wsText(tr).openFirst, 'no_workspace');
+      if (carry === null && o.carrySessions?.(roomId)) throw keyedFriendly((tr) => flowStartText(tr).chooseFirst, { code: 'ws_choose' });
       const rec = await o.openWorkspace(roomId, { carry: carry === true, confirmTakeover, pickFolder });
       if (!rec) return { ...this.state(roomId), cancelled: true }; // 넘겨받기 확인 창에서 [취소]
       ({ snap, task } = await read());
     }
-    if (this.active.has(roomId)) throw friendly(FLOW_START_TEXT.busy, 'busy');
+    if (this.active.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).busy, 'busy');
     // 실행하지 못하고 남은 [지시 더하기]가 있으면 이번 차례에 담아요.
     // 남겨 둔 뒤 담당이 바뀐 적이 있으면(앱이 꺼진 동안 넘어갔다 돌아온 할 일) 그 지시는 담지 않고 버려요. 담당이 바뀐 때는 서버 시각이라 이 Mac 시각으로 옮겨 견줘요.
     const ownerAt = Date.parse(task.ownerAt || '') + (Date.now() - (Date.parse(snap.now || '') || Date.now()));
@@ -1786,8 +1787,8 @@ export class FlowRunner {
       gate = { ...gateDecision(answer), card: true };
       if (!gate.go) return { ...this.state(roomId), cancelled: true };
       ({ snap, task } = await read()); // 카드를 기다리는 사이 할 일이 바뀌었거나 차례가 넘어갔으면 여기서 멈춰요
-      if (this.active.has(roomId)) throw friendly(FLOW_START_TEXT.busy, 'busy');
-      if (o.workspaces && !o.workspaces.has(roomId)) throw friendly(WS_TEXT.openFirst, 'no_workspace'); // 카드가 떠 있는 동안 닫힘(잠가 두지만 방 정리 등)
+      if (this.active.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).busy, 'busy');
+      if (o.workspaces && !o.workspaces.has(roomId)) throw keyedFriendly((tr) => wsText(tr).openFirst, 'no_workspace'); // 카드가 떠 있는 동안 닫힘(잠가 두지만 방 정리 등)
     }
     alive();
     this.clearMarks(roomId, taskId, ['wait', 'mine']);
@@ -1882,7 +1883,7 @@ export class FlowRunner {
       this.notes.set(roomId, { taskId, texts: [...(cur?.taskId === taskId ? cur.texts : []), body].slice(-5) });
       return { how: 'queued', state: this.state(roomId) };
     }
-    if (active) throw friendly(FLOW_START_TEXT.busy, 'busy');
+    if (active) throw keyedFriendly((tr) => flowStartText(tr).busy, 'busy');
     const state = await this.start(roomId, taskId, { ...opts, extra: body, replace: true, said: [body] });
     return { how: state.cancelled ? 'cancelled' : 'started', state };
   }
@@ -2003,7 +2004,7 @@ export class FlowRunner {
       if (extra) this.carryNotes(roomId, taskId, [extra]);
       appLog.info('flow', `확인 카드로 다시 걸지 못했어요 (대화 ${roomId})`, e);
       // 실행된 것은 없지만 왜 시작하지 않았는지 알 수 있게 작업 공간 기록에 안내 줄(오류 색 아님)
-      if (o.roomGuard(roomId)()) o.emit('log', roomId, o.logs.appendLog(roomId, { type: 'session', flowTaskId: taskId, text: FLOW_START_TEXT.regateFailed(e?.friendly ? e.message : '') }));
+      if (o.roomGuard(roomId)()) o.emit('log', roomId, o.logs.appendLog(roomId, { type: 'session', flowTaskId: taskId, text: FLOW_START_TEXT.regateFailed(e?.friendly && /[\uAC00-\uD7A3]/.test(e.message) ? e.message : '') }));
     });
     this.track(retry);
   }
