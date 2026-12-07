@@ -8,7 +8,8 @@
 //   cleanCalendarRule·calendarSkip Calendar 규칙: { calendars, soon(곧 시작), minutes(5·10·15·30·60), invites(새 초대), attendeesOnly, acceptedOnly, onlineOnly, skipOwn }
 //   mailPlain                      메일 HTML → 평문(숨은 글자·스타일·스크립트를 지움, 6.4)
 //   gmailEventText·calendarEventText  에이전트에게 줄 자료와 그대로 올리기 문장(Gmail 은 보낸 사람·제목·링크만, 4절)
-import { clean } from './events.mjs';
+import { clean, hookError, rawCard } from './events.mjs';
+import { koT } from '../i18n/index.mjs';
 
 export const GOOGLE_SCOPE = {
   openid: 'openid',
@@ -50,21 +51,21 @@ const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
 const LIST_MAX = 30;
 const cleanList = (v, test, what) => {
   if (v === undefined || v === null) return [];
-  if (!Array.isArray(v) || v.length > LIST_MAX) throw new Error(`${what}은(는) ${LIST_MAX}개까지 고를 수 있어요.`);
+  if (!Array.isArray(v) || v.length > LIST_MAX) throw hookError('errors.hookListMax', { what, max: LIST_MAX });
   const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
   const bad = out.find((x) => !test(x));
-  if (bad) throw new Error(`${what} 값이 맞지 않아요: ${bad.slice(0, 40)}`);
+  if (bad) throw hookError('errors.hookBad', { what, value: bad.slice(0, 40) });
   return out;
 };
 const bool = (raw, k, def) => {
   if (raw[k] === undefined) return def;
-  if (typeof raw[k] !== 'boolean') throw new Error('켬·끔 값이 맞지 않아요.');
+  if (typeof raw[k] !== 'boolean') throw hookError('errors.hookBadToggle');
   return raw[k];
 };
 const onlyKeys = (raw, known) => {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('고른 이벤트가 맞지 않아요.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw hookError('errors.bad_events');
   const extra = Object.keys(raw).find((k) => !known.includes(k));
-  if (extra) throw new Error(`모르는 칸이에요: ${extra.slice(0, 30)}`);
+  if (extra) throw hookError('errors.hookUnknownField', { field: extra.slice(0, 30) });
 };
 // Gmail 라벨 번호(INBOX·IMPORTANT·Label_123 꼴)와 캘린더 번호(primary·메일 주소 꼴·…@group.calendar.google.com)
 export const isGmailLabel = (v) => typeof v === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_\-/.]{0,99}$/.test(v);
@@ -77,9 +78,9 @@ const QUERY_MAX = 500;
 export function cleanGmailRule(raw) {
   onlyKeys(raw, ['query', 'labels', 'skipOwn']);
   const query = str(raw.query).replace(/[\u0000-\u001f]/g, ' ').trim();
-  if (raw.query !== undefined && typeof raw.query !== 'string') throw new Error('거르기 글이 맞지 않아요.');
-  if (query.length > QUERY_MAX) throw new Error(`거르기는 ${QUERY_MAX}자까지예요.`);
-  const labels = cleanList(raw.labels, isGmailLabel, '라벨');
+  if (raw.query !== undefined && typeof raw.query !== 'string') throw hookError('errors.hookBadQuery');
+  if (query.length > QUERY_MAX) throw hookError('errors.hookQueryMax', { max: QUERY_MAX });
+  const labels = cleanList(raw.labels, isGmailLabel, 'labels');
   return { query, labels: labels.length ? labels : ['INBOX'], skipOwn: bool(raw, 'skipOwn', true) };
 }
 /**
@@ -108,12 +109,12 @@ export function gmailRuleSentence(rule, { room = '', action = 'ai', replySource 
 
 export function cleanCalendarRule(raw) {
   onlyKeys(raw, ['calendars', 'soon', 'minutes', 'invites', 'attendeesOnly', 'acceptedOnly', 'onlineOnly', 'skipOwn']);
-  const calendars = cleanList(raw.calendars, isCalendarId, '캘린더');
+  const calendars = cleanList(raw.calendars, isCalendarId, 'calendars');
   const soon = bool(raw, 'soon', true);
   const invites = bool(raw, 'invites', false);
-  if (!soon && !invites) throw new Error('곧 시작할 일정이나 새 초대 가운데 하나는 켜 주세요.');
+  if (!soon && !invites) throw hookError('errors.hookPickKind');
   const minutes = raw.minutes === undefined ? 10 : raw.minutes;
-  if (!SOON_MINUTES.includes(minutes)) throw new Error(`미리 알릴 시간은 ${SOON_MINUTES.join('·')}분 가운데 골라 주세요.`);
+  if (!SOON_MINUTES.includes(minutes)) throw hookError('errors.hookBadMinutes', { list: SOON_MINUTES.join('·') });
   return {
     calendars: calendars.length ? calendars : ['primary'], soon, minutes, invites,
     attendeesOnly: bool(raw, 'attendeesOnly', false), acceptedOnly: bool(raw, 'acceptedOnly', false), onlineOnly: bool(raw, 'onlineOnly', false), skipOwn: bool(raw, 'skipOwn', true),
@@ -195,25 +196,22 @@ export function gmailEventText(m) {
   const subject = clean(m.subject || '(제목 없음)', 200);
   const from = clean(m.from || '', 200);
   const url = gmailLink(m.threadId);
-  const rawText = [`[Gmail] 새 이메일 · ${from}`, `제목: ${subject}`, url].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 제목이 없으면 none(앞 낱말은 사전이 정해요)
+  const { rawText, rawL10n } = rawCard('hooks.event.gmail', { from, subject: m.subject ? subject : '', none: !m.subject, url });
   const att = (m.attachments || []).slice(0, 20).map((a) => `- ${clean(a.name || '이름 없음', 120)} (${sizeText(Number(a.size) || 0)})`).join('\n');
   const body = str(m.body).slice(0, MAIL_TEXT_MAX);
   const facts = [
     '이벤트: 새 메일', `보낸 사람: ${from}`, m.to ? `받는 사람: ${clean(m.to, 300)}` : '', m.cc ? `참조: ${clean(m.cc, 300)}` : '', `제목: ${subject}`, m.date ? `보낸 때: ${clean(m.date, 60)}` : '',
     att ? `첨부(이름·크기만, 내용은 넣지 않았어요):\n${att}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: `이메일 ‘${clean(m.subject || '제목 없음', 60)}’` };
+  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: `이메일 ‘${clean(m.subject || '제목 없음', 60)}’` };
 }
 
-/** 일정 시각을 사람 말로(시간대 tz 기준, 예: 12/3(수) 10:00) */
+/** 일정 시각 글의 재료: 시작 시각(밀리초, 하루 종일이면 0)·시간대·하루 종일 일정의 날짜(i18n hooks 영역의 when 이 그려요) */
+const whenParams = (ev, tz) => ({ ms: startMs(ev) ?? 0, tz, day: str(ev?.start?.date) });
+/** 일정 시각을 사람 말로(시간대 tz 기준, 예: 12/3(수) 10:00). 한국어: 에이전트 자료·옛 앱이 읽는 글이에요. */
 export function whenText(ev, tz = 'Asia/Seoul') {
-  const ms = startMs(ev);
-  try {
-    if (ms === null) return ev?.start?.date ? `${ev.start.date} 하루 종일` : '';
-    const f = new Intl.DateTimeFormat('ko-KR', { timeZone: tz, month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-    const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-    return `${p.month}/${p.day}(${p.weekday}) ${p.hour}:${p.minute}`;
-  } catch { return new Date(ms).toISOString(); }
+  return koT('hooks.when', whenParams(ev, tz));
 }
 /**
  * 일정 → 자료·그대로 올리기 문장. kind: soon·invite. 설명은 평문으로(HTML 이면 지움), 참석자는 이름·답만.
@@ -221,9 +219,9 @@ export function whenText(ev, tz = 'Asia/Seoul') {
 export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minutes = 0 } = {}) {
   const title = clean(ev?.summary || '(제목 없음)', 200);
   const when = whenText(ev, tz);
-  const head = kind === 'invite' ? '[Google Calendar] 새 초대' : `[Google Calendar] ${minutes ? `${minutes}분 뒤 ` : '곧 '}시작`;
   const url = typeof ev?.htmlLink === 'string' && /^https:\/\//.test(ev.htmlLink) ? ev.htmlLink : '';
-  const rawText = [`${head} · ${title}`, when, url].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 일정은 그 시간대의 시각이에요(받는 사람 기기의 시간대가 아니라, 그래야 글이 모두에게 같아요).
+  const { rawText, rawL10n } = rawCard('hooks.event.calendar', { kind, minutes: Number(minutes) || 0, title: ev?.summary ? title : '', none: !ev?.summary, ...whenParams(ev, tz), url });
   const people = (ev?.attendees || []).slice(0, 50).map((a) => `- ${clean(a.displayName || a.email || '?', 80)}${a.self ? '(나)' : ''} · ${{ accepted: '수락', declined: '거절', tentative: '미정', needsAction: '답 안 함' }[a.responseStatus] || '?'}`).join('\n');
   const desc = mailPlain(ev?.description || '').slice(0, MAIL_TEXT_MAX);
   const facts = [
@@ -231,5 +229,5 @@ export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minute
     ev?.organizer ? `주최: ${clean(ev.organizer.displayName || ev.organizer.email || '', 120)}${ev.organizer.self ? '(나)' : ''}` : '',
     ev?.location ? `장소: ${clean(ev.location, 200)}` : '', isOnline(ev) ? '온라인 회의: 예' : '', people ? `참석자:\n${people}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: `일정 ‘${clean(ev?.summary || '제목 없음', 60)}’ ${when}`.trim() };
+  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: `일정 ‘${clean(ev?.summary || '제목 없음', 60)}’ ${when}`.trim() };
 }

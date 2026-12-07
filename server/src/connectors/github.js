@@ -572,7 +572,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
 
   async function onEvent(conn, s, ev, called) {
     const out = [];
-    const { text, rawText } = ghEventText(ev);
+    const { text, rawText, rawL10n } = ghEventText(ev);
     for (const t of x.connect.eventTriggers('github', conn.id)) {
       if (called.has(t.bot_id)) continue; // 같은 글로 부른 봇은 부르기로만 한 번
       const bot = x.svc.s$.bot.get(t.bot_id);
@@ -597,7 +597,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
       const ref = refOf(ev);
       const r = x.connect.receive({
         provider: 'github', connection: conn, bot, triggerId: t.id, kind: 'event', extUser, ref, fromBot: !!ev.sender?.bot && ev.event === 'comment',
-        payload: { source: 'github', kind: 'event', event: ev.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText },
+        payload: { source: 'github', kind: 'event', event: ev.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText, rawL10n },
       });
       out.push(r.result);
     }
