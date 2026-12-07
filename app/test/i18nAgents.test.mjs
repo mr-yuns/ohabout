@@ -13,7 +13,7 @@ import en from '../core/i18n/en/index.mjs';
 import { koSettings, koModels, koOptionName } from '../electron/ai/acpKo.mjs';
 import { acpSettings } from '../electron/ai/acpOptions.mjs';
 import { ACP_SHAPES } from './fixtures/acp-shapes.mjs';
-import { toolStep, toolLabel, toolKey, showHookEvent, MCP_REMEMBER, guardReason } from '../electron/ai/claude.mjs';
+import { claudeTurn, toolStep, toolLabel, toolKey, showHookEvent, MCP_REMEMBER, guardReason } from '../electron/ai/claude.mjs';
 import { ruleText, suggestionText, claudeRuleChoice, codexRuleChoice, DEST_LABEL } from '../electron/ai/permissionRules.mjs';
 import { elicitContent } from '../electron/ai/elicit.mjs';
 import { AcpPool, elicitQuestions, elicitAnswers, loginHint, describePermission, toolLook } from '../electron/ai/acp.mjs';
@@ -271,4 +271,17 @@ test('I3: Claude 가 끝내지 못함(공급자 원문 포함)도 한도·로그
   // 원문이 분류에 걸리지 않으면 앱 문장이 그대로
   const plain = mk('something odd');
   assert.equal(friendlyAiError(plain, 'claude'), plain.message.trim());
+});
+
+test('m3: claudeTurn().handle 의 끝내지 못함 결과가 공급자 원문을 달고, 429 는 ai_limit·resetAt 과 한국어 안내가 돼요', () => {
+  const detail = 'API Error: 429 rate_limit_error You hit your session limit, resets 3pm';
+  const err = (() => {
+    try { claudeTurn({ mode: 'chat', cwd: '/tmp' }).handle({ type: 'result', subtype: 'error_during_execution', errors: [detail] }); } catch (x) { return x; }
+    return null;
+  })();
+  assert.ok(err, '오류가 던져져야 해요');
+  assert.equal(err.providerMessage, detail);
+  assert.equal(friendlyAiError(err, 'claude'), 'Claude 사용 한도에 걸렸어요. 오후 3:00 이후에 다시 할 수 있어요.');
+  assert.equal(err.code, 'ai_limit');
+  assert.ok(err.resetAt > 0);
 });
