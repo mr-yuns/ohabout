@@ -128,6 +128,12 @@ test('matchLocale: 지역 코드 중국어 팩(zh-CN·zh-TW)도 기기 그대로
   assert.equal(matchLocale('zh-CN', ['en', 'zh', 'zh-Hant']), 'zh', '간체 기기는 체계 없는 기본 팩');
   // 같은 언어의 다른 지역이 여럿이면 등록 순서(LOCALES 는 en 뒤 코드순)로 처음 것
   assert.equal(matchLocale('pt-PT', ['en', 'pt-AO', 'pt-BR']), 'pt-AO');
+  // 번체 기기는 기본 zh 팩보다 같은 체계 지역 팩이 먼저, 간체 기기는 기본 zh 팩, 지역 없는 zh 는 간체
+  const ZT = ['en', 'zh', 'zh-TW'];
+  for (const d of ['zh-HK', 'zh-Hant-HK', 'zh-MO', 'zh-Hant']) assert.equal(matchLocale(d, ZT), 'zh-TW', d);
+  assert.equal(matchLocale('zh-CN', ZT), 'zh');
+  assert.equal(matchLocale('zh-HK', ['en', 'zh']), 'zh', '같은 체계 팩이 없으면 예전처럼 zh');
+  assert.equal(matchLocale('zh', ['en', 'zh-CN', 'zh-TW']), 'zh-CN');
 });
 
 test('resolveLocale: 셋째 언어 팩도 고르고, 한국어 규칙과 예전 결과는 그대로', () => {
