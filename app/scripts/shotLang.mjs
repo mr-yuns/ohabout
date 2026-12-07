@@ -108,7 +108,7 @@ export const auditExpr = ({ lang, seed = SEED_SELECTORS, max = 40, maxHangul = 4
     return true;
   };
   const seeded = (el) => SEED.some((s) => { try { return !!el.closest(s); } catch { return false; } });
-  const out = { hangul: [], clipped: [], offscreen: [] };
+  const out = { hangul: [], clipped: [], truncated: [], offscreen: [] };
   const add = (k, v) => { if (out[k].length < (k === 'hangul' ? MAXH : MAX)) out[k].push(v); };
   if (LANG === 'en') {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -123,13 +123,15 @@ export const auditExpr = ({ lang, seed = SEED_SELECTORS, max = 40, maxHangul = 4
     }
   }
   for (const el of document.body.querySelectorAll('*')) {
-    if (!shown(el)) continue;
+    if (!shown(el) || el.closest('.sr-only, .skip-link, .visually-hidden')) continue; // 화면 낭독 전용 글은 일부러 1픽셀로 잘라 둠
     const s = getComputedStyle(el);
     const own = [...el.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim());
     const clipsX = ['hidden', 'clip'].includes(s.overflowX), clipsY = ['hidden', 'clip'].includes(s.overflowY);
     if ((clipsX || clipsY) && (own || el.children.length < 6) && (el.innerText || '').trim() && !seeded(el)) {
       const ell = s.textOverflow === 'ellipsis' || (s.webkitLineClamp && s.webkitLineClamp !== 'none');
       const w = el.scrollWidth - el.clientWidth, h = el.scrollHeight - el.clientHeight;
+      // 줄임표(…)로 일부러 줄인 글: 영어 문구가 한국어보다 길어 잘리는지 보려고 따로 모음(사용자 글(한글)은 hangul 표시)
+      if (ell && ((clipsX && w > 1) || (clipsY && h > 1)) && el.clientHeight < 600 && el.clientWidth > 2) add('truncated', { selector: sel(el), text: (el.innerText || '').trim().slice(0, 100), scroll: [el.scrollWidth, el.scrollHeight], client: [el.clientWidth, el.clientHeight], hangul: HAN.test(el.innerText || ''), seed: seeded(el) });
       if (!ell && ((clipsX && w > 1) || (clipsY && h > 1)) && el.clientHeight < 600) add('clipped', { selector: sel(el), text: (el.innerText || '').trim().slice(0, 100), scroll: [el.scrollWidth, el.scrollHeight], client: [el.clientWidth, el.clientHeight] });
     }
     const r = el.getBoundingClientRect();

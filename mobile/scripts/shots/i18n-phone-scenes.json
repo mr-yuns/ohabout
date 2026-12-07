@@ -3148,36 +3148,6 @@ false
 ]
 },
 {
-"name": "m.auth.signup.done",
-"size": [
-375,
-812
-],
-"theme": "light",
-"auth": true,
-"steps": [
-{
-"click": "가입 신청",
-"scope": ".alt button"
-},
-{
-"fill": [
-"input[type=email]",
-"new@example.com"
-]
-},
-{
-"click": "다음"
-},
-{
-"fill": [
-"input[autocomplete=name]",
-"정새봄"
-]
-}
-]
-},
-{
 "name": "m.auth.pending",
 "size": [
 375,

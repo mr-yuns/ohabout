@@ -1046,8 +1046,7 @@
 },
 {
 "click": {
-"ko": "파일과 링크",
-"en": "Files and links"
+"key": "chat.roomMenu.files"
 },
 "scope": ".menu-item"
 },
