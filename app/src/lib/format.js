@@ -1,24 +1,25 @@
 // 화면 곳곳에서 같이 쓰는 이름표와 날짜·문장 다듬기
 import { splitUrlTail } from './externalLink.js';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isChatPlatform, platformName } from '../../electron/agentPlatforms.mjs';
-import { withJosa } from '../../core/botName.mjs';
 import { josa as roomJosa, latinFinal } from '../../core/roomTerms.mjs';
 import { getLocale, t } from '../../core/i18n/index.mjs';
 
-export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타'];
+export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타']; // hangul-ok: phase 4.5 (built-in role names, stored as data)
 
 // 채널의 내 AI(claude·codex·none)와 홈 세션의 에이전트 플랫폼(electron/agentPlatforms.mjs, 예: cursor → 'Cursor')의 이름표.
 // Claude·Codex 는 예전 이름(짧은 'Claude')을 그대로 두고, 나머지 플랫폼은 플랫폼 목록의 이름을 씁니다.
 // 프로토타입이 없는 표예요: 'constructor' 같은 id 로 찾아도 함수 글이 나오지 않게(이름표는 aiLabelOf 로 찾음).
 export const AI_LABEL = Object.assign(Object.create(null), {
   ...Object.fromEntries(AGENT_PLATFORMS.map((p) => [p.id, p.label])),
-  claude: 'Claude', codex: 'Codex', none: '봇 쉬기',
+  claude: 'Claude', codex: 'Codex',
 });
+// 읽을 때 번역해요(언어를 바꾸면 바로 따라가도록 getter).
+Object.defineProperty(AI_LABEL, 'none', { enumerable: true, get: () => t('chat.fmt.botRest') });
 /** AI id 의 이름표(표에 있는 것만, Object.hasOwn). 모르는 id 는 ''. */
 export const aiLabelOf = (ai) => (typeof ai === 'string' && Object.hasOwn(AI_LABEL, ai) ? AI_LABEL[ai] : '');
 /** 플랫폼 글자 타일의 색(0~5): 플랫폼 목록의 순서대로 돌려 써요(시안 logo tone). 모르는 id 는 5. */
 export const platformTone = (ai) => { const at = AGENT_PLATFORMS.findIndex((p) => p.id === ai); return at < 0 ? 5 : at % 6; };
-export const AI_STATUS = { online: '켜져 있음', busy: '조사 중', offline: '꺼져 있음' };
+export const AI_STATUS = { get online() { return t('chat.fmt.aiOnline'); }, get busy() { return t('chat.fmt.aiBusy'); }, get offline() { return t('chat.fmt.aiOffline'); } };
 export const providerDisplayName = (ai) => aiLabelOf(ai) || platformName(ai);
 /** 에이전트 대화에서 부르는 에이전트 이름: 설정 › 에이전트 연결과 같은 이름(claude → 'Claude Code'). 모르면 ''. */
 export const agentLabel = (ai) => AGENT_PLATFORMS.find((p) => p.id === ai)?.label || aiLabelOf(ai);
@@ -81,11 +82,9 @@ export function linksOf(text, max = 2) {
   return out;
 }
 
-export const DECISION_KIND = { tech: '기술 검토', review: '의견 검토' };
-const OUTCOME = {
-  tech: { approve: '가능', conditional: '조건부 가능', reject: '불가' },
-  review: { approve: '동의', conditional: '조건부 동의', reject: '반대' },
-};
+export const DECISION_KIND = { get tech() { return t('chat.fmt.kindTech'); }, get review() { return t('chat.fmt.kindReview'); } };
+const outcomeSet = (kind) => ({ get approve() { return t(`chat.fmt.${kind}.approve`); }, get conditional() { return t(`chat.fmt.${kind}.conditional`); }, get reject() { return t(`chat.fmt.${kind}.reject`); } });
+const OUTCOME = { tech: outcomeSet('tech'), review: outcomeSet('review') };
 export const outcomeLabel = (kind, outcome) => (OUTCOME[kind] || OUTCOME.tech)[outcome] || outcome;
 export const OUTCOME_TONE = { approve: 'ok', conditional: 'warn', reject: 'danger' };
 
@@ -95,7 +94,7 @@ export { latinFinal };
 // 받침을 짐작할 수 없는 끝 글자(기호 등)는 예전처럼 받침 있는 쪽을 골라요(core 는 '을(를)'처럼 둘을 적음).
 export const josa = (word, withFinal, without) => { const j = roomJosa(word, `${withFinal}/${without}`); return j.includes('(') ? withFinal : j; };
 /** 이 Mac 에서 그 플랫폼을 쓸 수 없을 때의 안내(이름 뒤 조사는 받침대로). 이름이 없으면 "봇 플랫폼". */
-export const cantUseText = (name, tail) => { const n = name || '봇 플랫폼'; return `이 Mac에서 ${n}${josa(n, '을', '를')} 사용할 수 없어 ${tail}`; };
+export const cantUseText = (name, tail) => t('chat.fmt.cantUse', { name: name || t('chat.fmt.botPlatform'), tail });
 
 // 주격 조사 '이'·'가'(원본은 core/i18n/josa.mjs 에 있고 server/src/i18n 은 똑같은 사본이에요. 폰은 @core 별칭으로 원본을 써요).
 export { subjectJosa } from '../../core/i18n/josa.mjs';
@@ -219,11 +218,11 @@ export const toneOf = (id) => `tone-${(Number(id) || 0) % 6}`;
 
 // "질문을 조사하는 중" → "질문을 조사하고 있어요"
 export function progressText(label) {
-  const t = String(label || '').trim();
-  if (!t) return '일하고 있어요';
-  if (/는 중$/.test(t)) return t.replace(/는 중$/, '고 있어요');
-  if (/ 중$/.test(t)) return t.replace(/ 중$/, '하고 있어요');
-  return t;
+  const text = String(label || '').trim();
+  if (!text) return t('chat.fmt.working');
+  if (/는 중$/.test(text)) return text.replace(/는 중$/, '고 있어요'); // hangul-ok: phase 3.3 (rewrites Korean engine progress text)
+  if (/ 중$/.test(text)) return text.replace(/ 중$/, '하고 있어요'); // hangul-ok: phase 3.3 (rewrites Korean engine progress text)
+  return text;
 }
 
 /**
@@ -231,16 +230,16 @@ export function progressText(label) {
  * 이미 짧은 글("처리하는 중")이나 다른 문장("다른 대화가 끝난 뒤 시작해요")은 그대로 둬요.
  */
 export function doingText(text) {
-  return String(text || '').trim().replace(/([가-힣])고 있어요/g, (_, ch) => {
+  return String(text || '').trim().replace(/([가-힣])고 있어요/g, (_, ch) => { // hangul-ok: phase 3.3 (rewrites Korean engine progress text)
     const code = ch.charCodeAt(0) - 0xac00;
     // ㄹ 받침 줄기는 ㄹ 이 빠져요(만들 → 만드는, 열 → 여는).
     const stem = code % 28 === 8 ? String.fromCharCode(ch.charCodeAt(0) - 8) : ch;
-    return `${stem}는 중`;
+    return `${stem}는 중`; // hangul-ok: phase 3.3 (rewrites Korean engine progress text)
   });
 }
 /** 에이전트 대화의 '지금 하는 일' 한 줄: 엔진이 알린 단계가 있으면 그것만, 없으면 요청의 이름("처리하는 중"). 둘을 이어 붙이지 않아요. */
 export function activityLine(activity) {
-  return doingText(activity?.progress || activity?.label) || '일하는 중';
+  return doingText(activity?.progress || activity?.label) || t('chat.fmt.working2');
 }
 /**
  * 에이전트 대화의 조종 줄([중지] 옆) 글과 모양. 답의 첫 조각이 오기 전(empty)에는 이 줄이 그 대화의 유일한 '하는 중' 표시라 반짝 글씨로 두고,
@@ -248,25 +247,25 @@ export function activityLine(activity) {
  * 조각이 생긴 뒤에는 정지 글로 지금 하는 일만 적어요. → { text, shimmer }
  */
 export function liveLine(activity, empty = false) {
-  if (empty) return { text: activity?.progress ? activityLine(activity) : '준비하는 중', shimmer: true };
+  if (empty) return { text: activity?.progress ? activityLine(activity) : t('chat.fmt.preparing'), shimmer: true };
   return { text: activityLine(activity), shimmer: false };
 }
 
 // 이 Mac 에서 AI 를 쓸 수 있는지와, 못 쓸 때 무엇을 하면 되는지(text 는 칩에 들어가는 짧은 명사형, help 는 해요체 문장: docs/glossary.md '짧은 상태 표시')
 /** 내 AI 창 머리글에서 이 방의 AI 를 바꿀 수 없는 까닭. 바꿀 수 있으면 ''(일하는 중·승인 대기·줄 선 요청이 다른 AI 로 넘어가지 않게). */
 export function aiSwitchBlock({ working = false, pendingApproval = false, queued = 0 } = {}) {
-  if (pendingApproval) return '승인을 기다리는 요청이 있어요. 승인하거나 거절한 뒤에 바꿀 수 있어요.';
-  if (working) return '작업 공간에서 일하는 중이에요. 끝나거나 멈춘 뒤에 바꿀 수 있어요.';
-  if (queued > 0) return '대기 중인 요청이 있어요. 보내거나 취소한 뒤에 바꿀 수 있어요.';
+  if (pendingApproval) return t('chat.fmt.switchApproval');
+  if (working) return t('chat.fmt.switchWorking');
+  if (queued > 0) return t('chat.fmt.switchQueued');
   return '';
 }
 
-export function aiCheckLabel(info, name = '플랫폼') {
-  if (!info) return { text: '확인 중', tone: 'idle', ok: true, pending: true };
-  if (info.connected === false) return { text: '연결 안 됨', tone: 'idle', ok: false, help: '설정 › 에이전트 연결에서 연결해 주세요.' };
-  if (!info.available) return { text: '설치 필요', tone: 'idle', ok: false, help: `${withJosa(name, '을를')} 찾지 못했어요. 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.` };
+export function aiCheckLabel(info, name = t('chat.fmt.platform')) {
+  if (!info) return { text: t('chat.fmt.checking'), tone: 'idle', ok: true, pending: true };
+  if (info.connected === false) return { text: t('chat.fmt.notConnected'), tone: 'idle', ok: false, help: t('chat.fmt.connectHelp') };
+  if (!info.available) return { text: t('chat.fmt.setupNeeded'), tone: 'idle', ok: false, help: t('chat.fmt.notFound', { name }) };
   // login: 이 Mac 의 ${name} 에 로그인하게 [로그인] 단추를 보입니다(터미널에서 로그인 명령을 엶). 끝나고 앱으로 돌아오면 저절로 다시 확인합니다.
-  if (info.login === 'needed') return { text: '로그인 필요', tone: 'warn', ok: false, login: true, help: `${name}에 로그인되어 있지 않아요. ‘로그인’을 눌러 터미널에서 로그인해 주세요.` };
-  if (info.login === 'unknown') return { text: '로그인 확인 불가', tone: 'warn', ok: true, login: true, help: `사용할 수는 있어요. 답이 오지 않으면 ‘로그인’을 눌러 다시 로그인해 주세요.` };
-  return { text: '사용 가능', tone: 'ok', ok: true };
+  if (info.login === 'needed') return { text: t('chat.fmt.signInNeeded'), tone: 'warn', ok: false, login: true, help: t('chat.fmt.signInHelp', { name }) };
+  if (info.login === 'unknown') return { text: t('chat.fmt.signInUnknown'), tone: 'warn', ok: true, login: true, help: t('chat.fmt.signInUnknownHelp') };
+  return { text: t('chat.fmt.available'), tone: 'ok', ok: true };
 }
