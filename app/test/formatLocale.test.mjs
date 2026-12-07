@@ -70,6 +70,13 @@ test('en: 영어 출력', () => {
   assert.equal(deletedLine('Ann', false, '3:20 PM'), 'Ann deleted this message. · 3:20 PM');
 });
 
+test('en: 잘못된 날짜는 던지지 않고 빈 글자', () => {
+  setLocale('en');
+  assert.equal(dayLabel('garbage'), '');
+  assert.equal(shortWhen('garbage'), '');
+  assert.equal(whenText('garbage'), '');
+});
+
 test('로케일은 호출할 때마다 따라가요', () => {
   setLocale('en');
   assert.equal(clock(sat), '3:20 PM');

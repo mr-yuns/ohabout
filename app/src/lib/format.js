@@ -106,6 +106,7 @@ export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDa
 // 영어 날짜·시각은 Intl(en-US)로 만들어요. 최신 ICU 가 AM/PM 앞에 넣는 좁은 공백(U+202F)은 보통 공백으로 바꿔요.
 const enFormats = new Map();
 function enFormat(opts, d) {
+  if (Number.isNaN(d.getTime())) return ''; // 잘못된 날짜는 던지지 않고 빈 글자
   const key = JSON.stringify(opts);
   let f = enFormats.get(key);
   if (!f) { f = new Intl.DateTimeFormat('en-US', opts); enFormats.set(key, f); }
@@ -167,7 +168,7 @@ export function whenText(iso) {
   if (diff === 0) return `${t('common.today')} ${clock(iso)}`;
   if (diff === 1) return `${t('common.yesterday')} ${clock(iso)}`;
   if (diff === -1) return `${t('common.tomorrow')} ${clock(iso)}`;
-  if (isEn()) return `${enFormat(sameYear(d) ? EN_MONTH_DAY : EN_MONTH_DAY_YEAR, d)}, ${clock(iso)}`;
+  if (isEn()) return Number.isNaN(d.getTime()) ? '' : `${enFormat(sameYear(d) ? EN_MONTH_DAY : EN_MONTH_DAY_YEAR, d)}, ${clock(iso)}`;
   return `${sameYear(d) ? '' : koYear(d)}${koMonthDay(d)} ${clock(iso)}`;
 }
 
