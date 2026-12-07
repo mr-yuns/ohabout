@@ -13,6 +13,8 @@
 // - 설정 "다른 사람이 내 AI를 게임 심판으로 쓰기"를 껐으면 일을 받아도 AI 를 돌리지 않아요(allowed). 내가 직접 내 AI 를 심판으로 정한 판(selfAppointed)은 예외.
 //   서버도 같은 규칙으로 일을 보내지 않고 판을 멈춰요(games.js jobBlocked).
 
+import { replyLanguageRule } from './replyLanguage.mjs';
+
 export const REFEREE_RUN_MS = 40000; // 서버 마감(45초)보다 조금 짧게: 늦으면 멈춤으로 넘어가게
 const BLOCK = /(`{3,}|~{3,})[ \t]*(?:json[ \t]+)?ohabout[-_ ]?game\b[^\n]*\n([\s\S]*?)\n?[ \t]*\1/iu;
 
@@ -81,8 +83,8 @@ const TASKS = {
     '형식: ```ohabout-game\n{"verdict":"accept|reject|unsure","reason":"20자 안의 짧은 까닭"}\n```',
   ],
   // 6단계 마피아 진행 멘트: 공개 정보만 받아요(역할·밤 행동은 서버만 알고 여기에 오지 않아요). 사람은 {u:번호} 자리표로만 씁니다.
-  host_line: (input, fence) => [
-    '마피아 게임의 진행자 멘트를 한두 문장(80자 안)으로 쓰세요. 분위기 있게, 해요체로.',
+  host_line: (input, fence, topic, locale) => [
+    `마피아 게임의 진행자 멘트를 한두 문장(80자 안)으로 쓰세요. 분위기 있게. 한국어로 쓸 때는 해요체로. ${replyLanguageRule(locale)}`,
     '당신은 누가 마피아인지 모릅니다. 누가 마피아인지·역할을 추측하거나 암시하지 않습니다. 입력에 없는 사건을 지어내지 않습니다.',
     '사람은 입력에 있는 자리표({u:12} 같은 것)를 그대로 쓰고 뒤에 "님"을 붙입니다. 이름을 지어내지 않습니다.',
     { night: '지금은 밤이 시작될 때입니다(executed 가 있으면 방금 투표로 처형된 사람, null 이면 처형 없음).', morning: '지금은 아침입니다(died 가 밤사이 쓰러진 사람, null 이면 아무도 쓰러지지 않음).', vote: '지금은 처형 투표를 시작할 때입니다.' }[input.moment] || '',
@@ -99,10 +101,10 @@ const TASKS = {
 };
 
 /** 일 하나의 프롬프트(입력이 모자라면 null). fence: prompts.mjs 의 fence(글, 이름표) */
-export function refereePrompt(task, input, { fence, topic = '' } = {}) {
+export function refereePrompt(task, input, { fence, topic = '', locale } = {}) {
   const make = TASKS[task];
   if (!make || !input) return null;
-  return make(input, fence, topic).filter(Boolean).join('\n');
+  return make(input, fence, topic, locale).filter(Boolean).join('\n');
 }
 
 /** AI 답에서 ```ohabout-game 블록(없으면 처음 나오는 JSON 객체)을 읽어요. 못 읽으면 null. */
