@@ -55,7 +55,7 @@ try {
   await next(mac1);
   await mac1.shows('.ob-title', '준비가 끝났어요');
   await mac1.shows('.ob-sumln', '나주인');
-  await next(mac1, 'ohabout 시작하기');
+  await next(mac1, '시작하기');
   await mac1.gone(sheet);
   await mac1.has('.ob-check'); // 시작 목록
   // 계정에 저장됨: 프로필, 서버 설정 onboarding 이 끝남
@@ -95,7 +95,7 @@ try {
   await mac2b.shows('.ob-title', '놓치지 않게'); // 그만둔 단계에서 이어 함
   await next(mac2b);
   await mac2b.shows('.ob-title', '준비가 끝났어요');
-  await next(mac2b, 'ohabout 시작하기');
+  await next(mac2b, '시작하기');
   await mac2b.gone(sheet);
   if (await mac2b.read(`!!document.querySelector('.ob-check')`)) throw new Error('새 Mac 에서는 시작 목록이 뜨지 않아야 해요(계정 설정을 이미 끝냈음)');
   console.log('② 새 Mac: 에이전트·알림만 → 그만둠 → 재시작 이어 하기 → 끝 확인');

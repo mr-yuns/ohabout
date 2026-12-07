@@ -44,8 +44,9 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .task-approval { padding: 12px 20px; }
 
 /* 내 메모 */
-.home-screen .home-group .memo-new { padding: 8px 20px 12px; align-items: flex-end; gap: 10px; }
-.home-screen .home-group .memo-input { border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; font-size: 16px; line-height: 1.45; min-height: 0; }
+.home-screen .home-group .memo-new { flex-direction: column; align-items: stretch; padding: 8px 20px 12px; gap: 8px; }
+.home-screen .home-group .memo-input { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-base); line-height: 1.45; min-height: 44px; }
+.home-screen .home-group .memo-new-foot { display: flex; justify-content: flex-end; animation: fade .15s ease both; }
 .home-screen .home-group .memo-save { min-height: 44px; border-radius: var(--r-md); font-weight: 600; }
 .home-screen .home-group .memo-list { border-top: 1px solid var(--line); }
 .home-screen .home-group .memo-row { padding: 12px 20px; gap: 4px; }
@@ -55,7 +56,7 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .memo-meta { font-size: var(--fs-sm); gap: 3px; }
 
 /* 찾기 칸(누르면 찾기 화면) */
-.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); height: 40px; margin: 0 calc(var(--gut) + var(--right)) 14px calc(var(--gut) + var(--left)); padding: 0 12px; border: 0; border-radius: var(--r-md); background: var(--chip); color: var(--sub); font: inherit; font-size: 16px; text-align: left; }
+.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); min-height: 36px; margin: 0 calc(var(--gut) + var(--right)) 14px calc(var(--gut) + var(--left)); padding: 6px 12px; border: 0; border-radius: var(--r-md); background: var(--chip); color: var(--sub); font: inherit; font-size: var(--fs-sub); text-align: left; }
 .home-screen .m-find > svg { flex: none; width: 16px; height: 16px; }
 
 /* 답을 기다리는 작업: 줄 하나 = 글 단추 + [허용] */
@@ -71,6 +72,6 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .task-approval-icon.q { background: var(--accent-soft); color: var(--accent-ink); }
 .home-q-mark { font-size: 18px; font-weight: 600; }
 .home-ask-allow { flex: none; min-width: 56px; min-height: 36px; padding: 0 14px; border-radius: var(--r-md); font-size: var(--fs-md); font-weight: 600; justify-content: center; }
-.home-screen .home-group .memo-save { flex: none; width: 56px; min-width: 56px; min-height: 36px; padding: 0; font-size: var(--fs-md); }
+.home-screen .home-group .memo-save { flex: none; min-width: 64px; min-height: 36px; padding: 0 16px; font-size: var(--fs-md); }
 .home-screen .toolbar-side > .icon-btn { color: var(--ink); }
 .home-screen .toolbar-side { margin-right: 2px; }

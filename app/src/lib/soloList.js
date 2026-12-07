@@ -401,7 +401,7 @@ export function manageAsk(action, rows, { name = '', busy = 0 } = {}) {
   const list = rows || [];
   const q = name && list.length === 1 ? `‘${name}’ 작업을 ${VERB[action]}할까요?` : `작업 ${n(list.length)}개를 ${VERB[action]}할까요?`;
   // Claude 는 플랫폼에 보관 기능이 없어 ohabout 목록에서만 숨깁니다(Claude 앱·Claude Code 목록에는 그대로 남음).
-  const sub = action === 'delete' ? '되돌릴 수 없어요.' : action === 'archive' ? (list.some((r) => r?.ai === 'claude') ? 'Claude 작업은 ohabout 목록에서만 숨겨요.' : '보관된 작업에서 꺼낼 수 있어요.') : '';
+  const sub = action === 'delete' ? '되돌릴 수 없어요.' : action === 'archive' ? (list.some((r) => r?.ai === 'claude') ? 'Claude 작업은 이 목록에서만 숨겨요.' : '보관된 작업에서 꺼낼 수 있어요.') : '';
   // 일하는 중인 세션은 Claude·Codex 앱처럼 하던 일을 멈추고 정리합니다(건너뛰지 않음).
   const working = busy <= 0 ? '' : list.length === 1 ? `지금 일하는 중이라 하던 일을 멈추고 ${VERB[action]}해요.` : `${n(busy)}개는 일하는 중이라 하던 일을 멈추고 ${VERB[action]}해요.`;
   return [q, sub, working].filter(Boolean).join(' ');

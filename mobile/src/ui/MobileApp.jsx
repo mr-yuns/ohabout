@@ -41,7 +41,7 @@ const EXPIRED = {
   account_deleted: '계정 삭제 요청으로 로그인이 끝났어요.',
 };
 const DELETION_NOTICE = {
-  deletion_removed: 'ohabout 서버에서 계정이 삭제됐어요.',
+  deletion_removed: '계정이 삭제됐어요.',
   deletion_processing: '계정 삭제 요청을 받았어요. 서버에서 처리하는 중이에요.',
   deletion_unconfirmed: '계정 삭제 결과를 아직 확인하지 못했어요.',
 };

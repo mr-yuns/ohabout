@@ -422,7 +422,7 @@ export async function codexMcp({ action = 'list', name = '', enabled = true } = 
   const s = await getServer();
   const config = async () => (await s.request('config/read', {}, info()).catch(() => null))?.config || {};
   if (action === 'toggle') {
-    if (!CODEX_MCP_NAME.test(name) || !Object.hasOwn((await config()).mcp_servers || {}, name)) throw new Error('이 MCP 서버는 ohabout에서 켜고 끌 수 없어요.');
+    if (!CODEX_MCP_NAME.test(name) || !Object.hasOwn((await config()).mcp_servers || {}, name)) throw new Error('이 MCP 서버는 여기서 켜고 끌 수 없어요.');
     await s.request('config/value/write', { keyPath: `mcp_servers.${name}.enabled`, value: enabled === true, mergeStrategy: 'upsert' }, info());
   }
   if (action === 'reconnect' || action === 'toggle') {

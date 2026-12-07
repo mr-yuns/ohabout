@@ -45,7 +45,7 @@ export default function ReportForm({ target, api, onSent }) {
   return (
     <form className="report-form" onSubmit={submit} aria-busy={busy}>
       {target.name && <p className="report-intro"><strong>신고 대상</strong> {target.name}</p>}
-      <p className="report-intro">신고자 계정과 신고 대상, 이유, 입력한 내용을 ohabout 운영자에게 보내요.{isMessage ? ' 채널·다이렉트 메시지 번호와 메시지 번호·버전도 포함돼요.' : ''}</p>
+      <p className="report-intro">신고자 계정과 신고 대상, 이유, 입력한 내용을 운영자에게 보내요.{isMessage ? ' 채널·다이렉트 메시지 번호와 메시지 번호·버전도 포함돼요.' : ''}</p>
       <fieldset disabled={busy || stale}>
         <label className="report-field">신고 이유
           <select value={reason} onChange={(event) => change(setReason, event.target.value)}>

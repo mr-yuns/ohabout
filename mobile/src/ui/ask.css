@@ -52,4 +52,4 @@ html.kb-fit .ak-form { padding-bottom: 10px; } /* 키보드가 홈 막대 자리
 .ak-acts .btn { min-height: 36px; padding: 0 12px; font-size: 14px; gap: 6px; }
 .ak-a .ak-sk { height: 11px; }
 .ak-screen > .bar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } /* 머리줄은 따뜻한 바탕이 그대로 비쳐요 */
-.ak-handoff { width: 100%; min-height: 160px; padding: 10px 12px; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: max(16px, var(--fs-base)); line-height: 1.5; resize: none; }
+.ak-handoff { width: 100%; min-height: 160px; padding: 10px 12px; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: var(--fs-base); line-height: 1.5; resize: none; }

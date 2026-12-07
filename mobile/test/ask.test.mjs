@@ -36,7 +36,7 @@ test('폰이 보내는 워크스페이스는 하나의 번호뿐: 전체 워크�
 test('오류 글: 옛 Mac 은 업데이트 안내, Mac 에 닿지 않음, 처음 안내는 Mac 에서, Mac 이 준 사실 글은 그대로, 모르는 오류는 일반 문장(내부 글을 내지 않음)', () => {
   assert.match(askErrorText({ code: 'bad_op' }), /Mac 앱을 업데이트해 주세요/);
   assert.match(askErrorText({ code: 'offline' }), /Mac/);
-  assert.match(askErrorText({ code: 'notice' }), /Mac의 ohabout에서 처음 묻기 전의 안내/);
+  assert.match(askErrorText({ code: 'notice' }), /Mac 앱에서 처음 묻기 전의 안내/);
   assert.equal(askErrorText({ code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' }), '이 Mac에 연결된 에이전트가 없어요.');
   for (const code of ['needcheck', 'blocked', 'tools']) assert.equal(askErrorText({ code, message: `Mac 이 준 글 ${code}` }), `Mac 이 준 글 ${code}`, code);
   assert.doesNotMatch(askErrorText({ code: 'failed', message: '/Users/me/secret 경로' }), /Users/);
@@ -59,7 +59,7 @@ test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 서�
   // ACP 에이전트: 만든 곳이 아니라 그 에이전트가 쓰는 AI 서비스, 인터넷 사용을 직접 끌 수 없다는 것도
   const acpNote = askNoticeText({ id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, null);
   assert.match(acpNote, /Gemini CLI가 쓰는 서비스로 보내져/);
-  assert.match(acpNote, /ohabout이 인터넷 사용을 직접 끌 수 없어요\. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
+  assert.match(acpNote, /의 인터넷 사용은 앱에서 직접 끌 수 없어요\. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
   assert.doesNotMatch(acpNote, /확인한 뒤에만 답해요/, '약속하지 않음');
   assert.match(acpNote, /ohabout 서버로는 가지 않아요/);
   assert.doesNotMatch(acpNote, /만든 곳/);

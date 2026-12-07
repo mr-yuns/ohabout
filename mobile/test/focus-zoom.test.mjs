@@ -114,10 +114,9 @@ test('앱 시작에서 iOS 에만 붙이고, 평소 viewport 는 두 손가락 �
   assert.match(main, /if \(Capacitor\.getPlatform\(\) === 'ios'\) guardFocusZoom\(document\);/);
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /maximum-scale/);
+  // 입력칸 글씨는 16px 아래로도 내려가요(글씨 크기 설정을 따름): 포커스 때 확대는 이 장치가 막아요.
   const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
-  assert.match(css, /input, textarea, select, \[contenteditable\] \{ -webkit-text-size-adjust: 100%; \}/);
-  const home = readFileSync(new URL('../src/ui/home.css', import.meta.url), 'utf8');
-  assert.match(home, /\.memo-input \{[^}]*font-size: 16px/);
+  assert.doesNotMatch(css, /\[contenteditable\] \{ -webkit-text-size-adjust: 100%; \}/);
 });
 
 test('홈 숫자 카드는 누르면 그 대상으로 가는 단추예요', () => {

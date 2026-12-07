@@ -1662,7 +1662,7 @@ let limitedNoticeAt = 0;
 conn.on('limited', (_reason, wait = 60e3) => {
   if (Date.now() - limitedNoticeAt < 10 * 60e3) return;
   limitedNoticeAt = Date.now();
-  send('ai:notice', { roomId: null, text: `너무 많이 열려 있어 연결하지 못했어요. 사용하지 않는 ohabout을 닫아 주세요.` });
+  send('ai:notice', { roomId: null, text: `너무 많이 열려 있어 연결하지 못했어요. 사용하지 않는 창을 닫아 주세요.` });
 });
 conn.on('message', (raw) => {
   if (['account.cache.removed', 'account.cache.unverified'].includes(raw?.type)) return; // 이 기기의 확인 결과만 화면에 전합니다.
@@ -2111,7 +2111,7 @@ handle('terminal:open', async (e, input) => {
   if (sid) {
     for (const other of terminals.values()) {
       if (!other.exited && other.ai === ai && other.sid === sid) {
-        if (other.owner !== owner) throw new Error('다른 ohabout 창의 터미널에서 이 작업을 사용 중이에요.');
+        if (other.owner !== owner) throw new Error('다른 창의 터미널에서 이 작업을 사용 중이에요.');
         return other.tab;
       }
     }
@@ -2262,7 +2262,7 @@ handle('config:get', (e) => ({ serverUrl: store.get('serverUrl'), loggedIn: !!st
 handle('local:adoptOld', async () => {
   if (!oldDataFound()) throw new Error('가져올 예전 자료가 없어요.');
   if (oldAppRunning()) throw new Error('이전 앱을 끈 뒤 다시 눌러 주세요.');
-  const answer = await confirmBox({ message: '예전 자료를 가져오고 ohabout을 다시 열까요?' });
+  const answer = await confirmBox({ message: '예전 자료를 가져오고 앱을 다시 열까요?' });
   if (!answer.ok) return { adopting: false };
   requestAdoptOld(app.getPath('appData'));
   setTimeout(() => { app.relaunch(); app.quit(); }, 300);
@@ -3007,7 +3007,7 @@ handle('ai:connectLocal', async (requested = 'all') => {
   const owner = orchestrator.me.id;
   forgetLocations();
   const found = await readyLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested]);
-  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw new Error('ohabout 계정이 바뀌어 연결을 취소했어요.');
+  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw new Error('계정이 바뀌어 연결을 취소했어요.');
   const existing = localAgentIds(store.scopedPrefs().localAgents);
   if (found.length) {
     store.setScopedPrefs({ localAgents: localAgentIds([...existing, ...found]) });
@@ -5638,7 +5638,7 @@ function watchRenderer(window, popoutRoomId) {
     reloads = reloads.filter((t) => now - t < RELOAD_WINDOW_MS);
     if (reloads.length >= RELOAD_MAX) {
       appLog.error(label, `화면이 되풀이해 멈춰 다시 불러오지 않아요 (${why})`);
-      dialog.showMessageBox(window, { type: 'warning', message: '화면을 다시 표시하지 못했어요.', detail: 'ohabout을 끈 뒤 다시 열어 주세요.', buttons: ['확인'], noLink: true }).catch(() => {});
+      dialog.showMessageBox(window, { type: 'warning', message: '화면을 다시 표시하지 못했어요.', detail: '앱을 끈 뒤 다시 열어 주세요.', buttons: ['확인'], noLink: true }).catch(() => {});
       return;
     }
     reloads.push(now);

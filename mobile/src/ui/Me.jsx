@@ -681,7 +681,7 @@ export function DevicesPage({ room, toast, onBack }) {
         </Section>
       ) : null}
       <Sheet open={!!ask} onClose={() => setAsk(null)} title={`‘${ask?.device || (ask?.client === 'mobile' ? '폰' : 'Mac')}’의 로그인을 끝낼까요?`}>
-        <p className="sheet-note">그 기기에서 다시 로그인해야 ohabout을 사용할 수 있어요.</p>
+        <p className="sheet-note">그 기기에서는 다시 로그인해야 사용할 수 있어요.</p>
         <div className="sheet-actions">
           <button type="button" className="btn big gray" onClick={() => setAsk(null)}>취소</button>
           <Busy className="btn big danger" onClick={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')}>끝내기</Busy>

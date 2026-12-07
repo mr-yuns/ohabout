@@ -18,13 +18,13 @@ import './chatsFidelity.css';
 // 탭마다 다른 글(한 방을 가리키는 글은 그 방의 종류로, 2026-12 명칭)
 export const KIND_TEXT = {
   channel: {
-    title: '채널', search: '채널 찾기', compose: '새 채널', filter: '채널 거르기',
+    title: '채널', search: '채널 검색', compose: '새 채널', filter: '채널 거르기',
     none: '아직 참여한 채널이 없어요', noneInSpace: '이 워크스페이스에는 아직 채널이 없어요', noneHint: '새 채널을 만들어 사람들과 이야기해 보세요.',
     unread: '안 읽은 채널이 없어요', empty: '채널이 없어요.', match: (q) => `‘${q}’ 이(가) 들어간 채널이 없어요.`,
     groupEmpty: '이 그룹에 넣은 채널이 없어요', pick: '채널 선택',
   },
   dm: {
-    title: '다이렉트 메시지', search: '다이렉트 메시지 찾기', compose: '새 다이렉트 메시지', filter: '다이렉트 메시지 거르기',
+    title: '다이렉트 메시지', search: '다이렉트 메시지 검색', compose: '새 다이렉트 메시지', filter: '다이렉트 메시지 거르기',
     none: '아직 다이렉트 메시지가 없어요', noneInSpace: '이 워크스페이스에는 아직 다이렉트 메시지가 없어요', noneHint: '한 사람을 골라 다이렉트 메시지를 보내 보세요.',
     unread: '안 읽은 다이렉트 메시지가 없어요', empty: '다이렉트 메시지가 없어요.', match: (q) => `‘${q}’ 이(가) 들어간 다이렉트 메시지가 없어요.`,
     groupEmpty: '이 그룹에 넣은 다이렉트 메시지가 없어요', pick: '다이렉트 메시지 선택',
@@ -77,7 +77,7 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
 
   return (
     <div className={`screen tab-screen home-screen chats-screen ${kind}-screen`}>
-      {finding ? <ChatFind c={c} joined={joined} placeholder={kind === 'dm' ? '다이렉트 메시지와 메시지 찾기' : '채널과 메시지 찾기'} noun={T.title} none={T.match} onClose={() => setFinding(false)} /> : null}
+      {finding ? <ChatFind c={c} joined={joined} placeholder={kind === 'dm' ? '다이렉트 메시지와 메시지 검색' : '채널과 메시지 검색'} noun={T.title} none={T.match} onClose={() => setFinding(false)} /> : null}
       <BigHead title={T.title} right={<><IconButton icon="Compose" label={T.compose} onClick={compose} size={22} /><NoticeBell c={c} /></>} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}

@@ -149,7 +149,7 @@ export default function Search({ c, onClose, onTab }) {
       <header className="ms-bar">
         <label className={`ms-field${query ? ' has' : ''}`}>
           <Icon.Search size={16} />
-          <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && query && state === 'on') ask(query); }} placeholder="무엇이든 묻거나 찾기" aria-label="무엇이든 묻거나 찾기" autoCapitalize="none" autoCorrect="off" />
+          <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && query && state === 'on') ask(query); }} placeholder="무엇이든 묻거나 검색" aria-label="무엇이든 묻거나 찾기" autoCapitalize="none" autoCorrect="off" />
           {q ? <button type="button" className="search-clear" onClick={() => { setQ(''); input.current?.focus(); }} aria-label="지우기"><Icon.Close size={14} /></button> : null}
         </label>
         <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>취소</button>

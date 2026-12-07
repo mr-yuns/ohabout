@@ -42,7 +42,7 @@ export default function AgentImport({ ai, home = '', onClose, onOpen, onToast })
   }
   const total = list?.sessions?.length || 0;
   return (
-    <Modal title="이전 작업 가져오기" desc={`이 Mac의 ${name}에 남은 작업을 ohabout에서 이어 가요.`} icon={<AgentIcon icon={agentIconOf(ai)} label={name} tile size={18} />} onClose={onClose} containFocus>
+    <Modal title="이전 작업 가져오기" desc={`이 Mac의 ${name}에 남은 작업을 여기서 이어 가요.`} icon={<AgentIcon icon={agentIconOf(ai)} label={name} tile size={18} />} onClose={onClose} containFocus>
       <div className="agent-import">
         {total > FIND_AT && (
           <label className="solo-search agent-new-find">

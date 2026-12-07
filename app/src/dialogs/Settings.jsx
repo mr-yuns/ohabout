@@ -292,7 +292,7 @@ function LicensesDialog({ onClose }) {
   const items = data?.items || [];
   const list = items.filter((o) => !q.trim() || `${o.name} ${o.license}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <Modal title="오픈소스 고지" size="md" desc={data?.items ? `ohabout은 아래 ${items.length}개 구성 요소를 써요. 각 사용권을 그대로 따라요.` : undefined} onClose={onClose}>
+    <Modal title="오픈소스 고지" size="md" desc={data?.items ? `아래 ${items.length}개 구성 요소를 써요. 각 사용권을 그대로 따라요.` : undefined} onClose={onClose}>
       <label className="set-find"><Icon.Search size={14} /><input autoFocus value={q} placeholder="이름 검색" aria-label="오픈소스 검색" onChange={(e) => setQ(e.target.value)} /></label>
       <div className="set-oss">
         {!data && <p className="hint" role="status"><LoadingText /></p>}
@@ -348,7 +348,7 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
       </div>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title="오픈소스 고지" desc="ohabout이 쓰는 오픈소스와 그 사용권이에요." />
+          <SetTitle title="오픈소스 고지" desc="이 앱이 쓰는 오픈소스와 그 사용권이에요." />
           <button type="button" className="btn sm" onClick={() => setOss(true)}>보기</button>
         </div>
         <div className="set-row">
@@ -458,7 +458,7 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
         <div className="agent-row-detail">
           <AiDefaultRows ai={agent.id} tick={tick} />
           {native ? <AiCard bare name={agent.label} ai={agent.id} onChecked={onReload} status={status} tools={tools} />
-            : <p className="hint agent-row-note">연결된 도구(플러그인·MCP) 목록은 이 에이전트가 ohabout에 알려 주지 않아요. {agent.label} 설정을 그대로 써요.</p>}
+            : <p className="hint agent-row-note">연결된 도구(플러그인·MCP) 목록은 이 에이전트가 알려 주지 않아요. {agent.label} 설정을 그대로 써요.</p>}
         </div>
       )}
       {menu && (

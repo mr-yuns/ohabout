@@ -89,7 +89,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   if (mode === 'login') {
     return (
       <Scr>
-        <MBrand sm /><h1>ohabout에 로그인</h1><p className="lead">팀과 각자의 봇이 함께 일하는 곳이에요.</p>
+        <MBrand sm /><h1>로그인</h1><p className="lead">팀과 각자의 봇이 함께 일하는 곳이에요.</p>
         {deletion}
         <SavedAccounts room={room} setProblem={setProblem} setEmail={setEmail} />
         <Login room={room} email={email} setEmail={setEmail} problem={problem} setProblem={setProblem}

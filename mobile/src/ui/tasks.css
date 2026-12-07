@@ -72,7 +72,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; min-height: max(44px, var(--tap)); padding: 0 2px 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 500; }
 /* 내 메모(HomeMemo.jsx): 쓰기 칸 + [저장], 줄은 글(줄바꿈 그대로, 4줄까지) · 고정·때 */
 .memo-new { display: flex; align-items: flex-end; gap: 8px; padding: 6px calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); }
-.memo-input { flex: 1; min-width: 0; min-height: 44px; resize: none; border: .5px solid var(--sep); border-radius: var(--r-md); background: var(--fill, var(--surface)); padding: 10px 12px; font: inherit; font-size: max(16px, var(--fs-md)); line-height: 1.4; color: var(--ink); }
+.memo-input { flex: 1; min-width: 0; min-height: 44px; resize: none; border: .5px solid var(--sep); border-radius: var(--r-md); background: var(--fill, var(--surface)); padding: 10px 12px; font: inherit; font-size: var(--fs-base); line-height: 1.4; color: var(--ink); }
 .memo-save { flex: none; min-height: 44px; }
 .memo-list { list-style: none; margin: 0; padding: 0; }
 .memo-row { width: 100%; display: flex; flex-direction: column; gap: 3px; padding: 10px calc(var(--gut) + var(--right)) 10px calc(var(--gut) + var(--left)); border: 0; background: none; text-align: left; color: var(--ink); }

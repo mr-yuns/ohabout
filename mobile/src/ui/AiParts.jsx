@@ -63,7 +63,7 @@ export function MacBanner({ remote, macs, mac, off = false }) {
       <span className="mac-banner-icon" aria-hidden="true"><Icon.Laptop size={18} /></span>
       <span className="mac-banner-text">
         <b>{off ? 'Mac에서 폰의 작업 공간 사용이 꺼져 있어요' : pickedOff ? `선택한 Mac(${name})이 꺼져 있어요` : '내 Mac 꺼짐'}</b>
-        <span>{off ? 'Mac 설정 › 에이전트 연결에서 "폰에서 작업 공간 사용"을 켜 주세요.' : pickedOff ? '켜져 있는 다른 Mac으로 보낼 수 있어요.' : !macs.length ? 'Mac에서 ohabout에 로그인해 두면 폰에서 작업 공간을 사용할 수 있어요.' : 'Mac에서 ohabout을 열어 두면 이어서 사용할 수 있어요.'}</span>
+        <span>{off ? 'Mac 설정 › 에이전트 연결에서 "폰에서 작업 공간 사용"을 켜 주세요.' : pickedOff ? '켜져 있는 다른 Mac으로 보낼 수 있어요.' : !macs.length ? 'Mac 앱에 로그인해 두면 폰에서 작업 공간을 사용할 수 있어요.' : 'Mac 앱을 열어 두면 이어서 사용할 수 있어요.'}</span>
       </span>
       {pickedOff ? <button type="button" className="btn small" onClick={() => setPick(true)}>다른 Mac</button> : null}
       <MacSheet open={pick} remote={remote} macs={macs} onClose={() => setPick(false)} />
@@ -112,8 +112,8 @@ function MacEmpty({ remote, macs, mac, off }) {
   const name = macs.find((m) => m.sid === remote.picked)?.device || 'Mac';
   const [title, text] = off ? ['폰에서 작업 공간 사용이 꺼져 있어요', 'Mac 설정 › 에이전트 연결에서 "폰에서 작업 공간 사용"을 켜 주세요.']
     : pickedOff ? [`선택한 Mac(${name})이 꺼져 있어요`, '켜져 있는 다른 Mac으로 보낼 수 있어요.']
-      : !macs.length ? ['아직 연결된 Mac이 없어요', 'Mac에서 ohabout에 로그인해 두면 폰에서 작업 공간을 사용할 수 있어요.']
-        : ['내 Mac이 꺼져 있어요', 'Mac에서 ohabout을 열어 두면 이어서 사용할 수 있어요.'];
+      : !macs.length ? ['아직 연결된 Mac이 없어요', 'Mac 앱에 로그인해 두면 폰에서 작업 공간을 사용할 수 있어요.']
+        : ['내 Mac이 꺼져 있어요', 'Mac 앱을 열어 두면 이어서 사용할 수 있어요.'];
   const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>다른 Mac 선택</button> : null;
   return (
     <>

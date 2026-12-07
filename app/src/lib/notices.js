@@ -7,7 +7,7 @@ const EXPIRED_NOTICE = {
   expired: '로그인한 지 오래되어 로그아웃됐어요. 다시 로그인해 주세요.',
   // 대화 열쇠는 macOS 키체인으로 잠가 이 Mac 에 두고 앱을 다시 열 때 되살립니다. 되살리지 못한 경우(키체인을 쓸 수 없음, 계정이나 열쇠가 바뀜)입니다.
   account_deleted: '계정 삭제 요청으로 로그인이 끝났어요.',
-  deletion_removed: 'ohabout 서버에서 계정이 삭제됐어요.',
+  deletion_removed: '계정이 삭제됐어요.',
   deletion_unconfirmed: '계정 삭제 결과를 아직 확인하지 못했어요.',
   deletion_processing: '계정 삭제 요청을 받았어요. 서버에서 처리하는 중이에요.',
   locked: '로그인이 풀렸어요. 비밀번호로 다시 로그인해 주세요.',

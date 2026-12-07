@@ -16,7 +16,7 @@ export default function AiLoginButton({ ai, onChecked, onError, className = 'btn
     .then(() => setWaiting(true))
     .catch((e) => onError?.(e.message || '터미널을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
   return (
-    <BusyButton className={className} title="터미널에서 로그인하고 ohabout으로 돌아오면 다시 확인해요." onClick={open}>
+    <BusyButton className={className} title="터미널에서 로그인하고 돌아오면 다시 확인해요." onClick={open}>
       {waiting ? '로그인 기다리는 중' : label}
     </BusyButton>
   );

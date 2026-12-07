@@ -13,7 +13,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
   const [error, setError] = useState('');
   const request = useRef(null);
   const changes = useRef(new Map());
-  const title = threadId ? '스레드에서 찾기' : '메시지 찾기';
+  const title = threadId ? '스레드에서 검색' : '메시지 검색';
 
   function cancel() {
     request.current?.abort();

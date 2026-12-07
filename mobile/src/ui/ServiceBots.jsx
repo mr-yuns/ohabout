@@ -969,7 +969,7 @@ export function ConnectionsPage({ room, toast, onBack }) {
       setExt({ gitlab, jira, slack });
     } catch (e) { setError(errorText(e)); }
   };
-  const forget = async (i) => { await room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); haptic('ok'); toast?.(`${i.account} 설치를 ohabout 에서 잊었어요.`); setInst(null); await load(); };
+  const forget = async (i) => { await room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); haptic('ok'); toast?.(`${i.account} 설치를 이 목록에서 뺐어요.`); setInst(null); await load(); };
   useEffect(() => {
     void load();
     const on = (msg) => { if (msg?.type === 'svc.connections' || msg?.type === 'svc.changed') void load(); };

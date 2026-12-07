@@ -529,13 +529,13 @@ test('Mac 꺼짐: Mac이 없거나 꺼져 있으면 띠와 비활성 입력, 고
     // 에이전트 탭은 띠 대신 본문 빈 화면(아이콘·한 문장·할 일이 있으면 단추 하나)으로 알리고, 쓸 수 없는 고르기 칸은 숨깁니다.
     const none = tab(fakeRemote({ online: false }));
     assert.match(none, /class="empty-title">아직 연결된 Mac이 없어요/);
-    assert.match(none, /Mac에서 ohabout에 로그인해 두면/);
+    assert.match(none, /Mac 앱에 로그인해 두면/);
     assert.doesNotMatch(none, /<textarea[^>]*disabled=""/, '오프라인에서는 본문에 입력창을 중복 표시하지 않음');
     assert.doesNotMatch(none, /aria-label="에이전트 보기"/, 'Mac이 없으면 고르기 칸을 숨김');
     assert.doesNotMatch(none, /에이전트 연결<\/button>/, '설명 없는 연결 글자 단추를 두지 않음');
     const sleeping = tab(fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }] }));
     assert.match(sleeping, /내 Mac이 꺼져 있어요/);
-    assert.match(sleeping, /Mac에서 ohabout을 열어 두면/);
+    assert.match(sleeping, /Mac 앱을 열어 두면/);
     const pickedTwo = fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }, { sid: MAC2, device: 'iMac', online: true }] });
     pickedTwo.picked = MAC1;
     const pickedTab = tab(pickedTwo);

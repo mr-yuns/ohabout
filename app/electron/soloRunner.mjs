@@ -439,7 +439,7 @@ export class SoloRunner {
     try { realHome = realpathSync(this.home); } catch {}
     for (const [p, h] of [[cwd, this.home], [real, this.home], [real, realHome]]) {
       const risk = folderRisk(p, h);
-      if (risk.level === 'block') return `이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${risk.reason}`;
+      if (risk.level === 'block') return `이 작업의 폴더에서는 에이전트를 사용할 수 없어요. ${risk.reason}`;
     }
     return '';
   }
@@ -457,7 +457,7 @@ export class SoloRunner {
       busy: this.orch.sessionBusyReason(key), blocked: channel && !channel.workspace ? `${channelOf(channel)} 작업 공간에서 사용 중이에요. ${thatOf(channel, '에서')} 이어 가 주세요.` : channel ? '' : problem,
       ...(channel ? { channel } : {}),
       ...(this.isHome(c.cwd) ? { home: true, homeOk: !!c.meta?.homeOk } : {}),
-      ...(!channel && problem && c.cwd && this.exists(c.cwd) ? { locked: this.folderFlag(c.cwd).locked || problem.replace(/^이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요\. /, '').split(/(?<=[.?!])\s/)[0] } : {}),
+      ...(!channel && problem && c.cwd && this.exists(c.cwd) ? { locked: this.folderFlag(c.cwd).locked || problem.replace(/^이 작업의 폴더에서는 에이전트를 사용할 수 없어요\. /, '').split(/(?<=[.?!])\s/)[0] } : {}),
       archived: !!c.sessionId && (c.ai !== 'codex' ? this.store.isArchived(c.ai, c.sessionId) : !!this.source?.rows.codexArchived.some((r) => r.id === c.sessionId)),
       elsewhere: !!c.sessionId && c.ai === 'claude' && !this.orch.running.has(key) && !!this.source?.elsewhere.has(c.sessionId),
     };
@@ -620,7 +620,7 @@ export class SoloRunner {
     // 주의 폴더 판정은 실제 경로로도 봅니다(바로 가기로 ~/Documents 전체를 가리키는 폴더 등). 채팅방 폴더 연결과 같은 함수(folderRiskReal).
     const risk = folderRiskReal(cwd, this.home);
     // 막는 폴더(없어진 폴더 포함)는 묻지도 확인 표시를 남기지도 않고 까닭과 함께 거절해요(3b 검토 J2). 알림은 folderProblem 과 같은 글.
-    if (risk.level === 'block') throw friendly(this.folderProblem(cwd, { home: false }) || `이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${risk.reason}`, 'folder_blocked');
+    if (risk.level === 'block') throw friendly(this.folderProblem(cwd, { home: false }) || `이 작업의 폴더에서는 에이전트를 사용할 수 없어요. ${risk.reason}`, 'folder_blocked');
     const mark = () => { this.store.markFolderOk(cwd); if (real !== cwd) this.store.markFolderOk(real); };
     if (risk.level !== 'warn' && !resume) return void mark(); // 방금 고른 보통 폴더는 묻지 않음
     const name = String(cwd).replace(/\/+$/, '').split('/').pop() || cwd;
