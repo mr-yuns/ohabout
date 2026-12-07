@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { pushTarget } from '../src/bridge/push.js';
 import { pushRoute } from '../src/ui/pushRoute.js';
 import { SvcStore } from '../src/ui/serviceBots.js';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const noop = () => {};
@@ -97,7 +98,8 @@ test('설정 › 연결(폰): 보기와 [끊기]만, 외부 연결을 켠 서버
     assert.match(html, /불러오는 중/);
     const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
     assert.match(src, /room\.api\('DELETE', `\/api\/svc-connect\/connections\/\$\{c\.id\}`\)/);
-    assert.match(src, /연결 만들기·외부 계정 잇기는 Mac에서 해요/);
+    assert.match(src, /mobile\.svc\.connMacNote/);
+    assert.equal(ko('mobile.svc.connMacNote'), '연결 만들기·외부 계정 잇기는 Mac에서 해요.');
   } finally { await server.close(); }
 });
 
