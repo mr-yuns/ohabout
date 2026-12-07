@@ -32,8 +32,9 @@ import push from './push.mjs';
 import mail from './mail.mjs';
 import core from './core.mjs';
 import agents from './agents.mjs';
+import stages from './stages.mjs';
 
 // 언어 팩 정보(packs.mjs 가 읽음). en 은 기준 언어라 대신 볼 언어가 없어요.
 export const meta = { code: 'en', name: 'English', englishName: 'English', dir: 'ltr', fallback: null, status: 'complete' };
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc, errors, mobile, desktop, system, push, mail, core, agents };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc, errors, mobile, desktop, system, push, mail, core, agents, stages };

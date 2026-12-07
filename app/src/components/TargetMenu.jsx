@@ -3,6 +3,7 @@ import { Avatar, Icon, Menu, MenuItem } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { MAX_QUESTION_TARGETS } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
+import { roleLabel } from '../lib/stages.js';
 
 // 질문받을 사람 고르기: 여러 명을 고를 수 있고, 사람이 많으면 이름으로 찾을 수 있습니다. 고른 사람을 다시 누르면 빠집니다.
 export default function TargetMenu({ anchor, others, targets, onPick, onClose, hintFor, up = true }) {
@@ -23,7 +24,7 @@ export default function TargetMenu({ anchor, others, targets, onPick, onClose, h
       <div className="menu-scroll">
         {list.map((m) => (
           <MenuItem key={m.userId} icon={<Avatar id={m.userId} name={m.name} size="sm" />} checked={targets.includes(m.userId)} disabled={m.disabled || full(m)} hint={m.disabled ? t('room.people.disabled') : full(m) ? t('misc.target.max', { n: MAX_QUESTION_TARGETS }) : hintFor?.(m)} onClick={() => onPick(m)}>
-            {m.name}{(m.role || m.title) && <span className="mi-sub">{m.role || m.title}</span>}
+            {m.name}{(m.role || m.title) && <span className="mi-sub">{roleLabel(m.role, t) || m.title}</span>}
           </MenuItem>
         ))}
       </div>

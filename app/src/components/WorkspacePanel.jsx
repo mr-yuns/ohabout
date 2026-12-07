@@ -20,7 +20,7 @@ import { roomAi } from '../lib/aiBackend.js';
 import { cleanTaskTitle, planReceiptLabel, replyTaskTitles, TASK_TITLE_LIMIT } from '../lib/flow.js';
 import { briefBody, sourceLine } from '../lib/flowBrief.js';
 import { BriefCheck } from './FlowBrief.jsx';
-import { canActOnStage, flowBasis, roomStages, stageClosing } from '../lib/stages.js';
+import { canActOnStage, flowBasis, roomStages, stageClosing, stageLabelOf } from '../lib/stages.js';
 import { AiChat, clearAiDrafts, useAiLog as useScopeLog } from './AiChat.jsx';
 import ShareBox from './ShareBox.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
@@ -159,7 +159,7 @@ function FlowEntry({ e, onFlowOpen, currentDeferredId }) {
       <div className="ai-flow-head">
         <Icon.Layers size={14} />
         <span className="ai-flow-kind">{plan ? t('workspace.flow.kind.plan') : e.outcome === 'blocked' ? t('workspace.flow.kind.blocked') : e.outcome === 'ask' ? t('workspace.flow.kind.ask') : t('workspace.flow.kind.result')}</span>
-        <span className="ai-flow-title">{plan ? t('workspace.flow.stage', { label: e.stageLabel }) : `「${e.title}」`}</span>
+        <span className="ai-flow-title">{plan ? t('workspace.flow.stage', { label: stageLabelOf({ label: e.stageLabel }, t) }) : `「${e.title}」`}</span>
         {label && <Chip tone={tone}>{e.outcome === 'blocked' && e.status === 'shared' ? t('workspace.flow.queued') : label}</Chip>}
         <time>{clock(e.at)}</time>
       </div>
@@ -205,7 +205,7 @@ function BriefEntry({ e, roomId, brief, onToast }) {
       <div className="ai-flow-head">
         <Icon.Layers size={14} />
         <span className="ai-flow-kind">{t('workspace.flow.baseDoc')}</span>
-        {e.stageLabel && <span className="ai-flow-title">{t('workspace.flow.stage', { label: e.stageLabel })}</span>}
+        {e.stageLabel && <span className="ai-flow-title">{t('workspace.flow.stage', { label: stageLabelOf({ label: e.stageLabel }, t) })}</span>}
         <time>{clock(e.at)}</time>
       </div>
       {sources.length > 0 ? <p className="ai-flow-share">{sourceLine(sources).text}</p> : e.unread && <p className="ai-flow-share">{t('workspace.flow.unread', { text: e.unread })}</p>}
@@ -616,7 +616,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         <ReplyTaskDialog draft={taskDraft} onClose={() => setTaskDraft(null)} onSaved={(tasks) => {
           setTaskDraft(null);
           onTasks?.(tasks);
-          onToast(t('workspace.panel.stageAdded', { label: stage.label }));
+          onToast(t('workspace.panel.stageAdded', { label: stageLabelOf(stage, t) }));
           if (asideRef.current?.isConnected) onFlowOpen('stages');
         }} />
       )}

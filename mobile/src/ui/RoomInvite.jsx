@@ -2,7 +2,7 @@
 // 링크는 만들 때만 서버가 줘서 이 시트에만 두고 복사해요(닫으면 다시 복사할 수 없음). 만든 링크 목록과 [회수]는 서버 기록으로 봐요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { makeInviteLink } from '@core/inviteLinks.mjs';
-import { roleText, STAGE_ROLE_MAX } from '@app/lib/stages.js';
+import { roleLabel, roleText, STAGE_ROLE_MAX } from '@app/lib/stages.js';
 import { copyText } from '@app/lib/copy.js';
 import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
@@ -91,7 +91,7 @@ function LinkPane({ room, roomId, toast, onBack }) {
             <li key={invite.id} className="invite-link">
               <span className="invite-link-text">
                 <span className="invite-link-mail">{invite.email}</span>
-                <small>{[t(STATUS_KEY[status]), invite.role, at ? (status === 'active' ? t('chat.invite.expiresOn', { date: dateText(at, { time: true }) }) : dateText(at, { time: true })) : ''].filter(Boolean).join(' · ')}</small>
+                <small>{[t(STATUS_KEY[status]), roleLabel(invite.role, t), at ? (status === 'active' ? t('chat.invite.expiresOn', { date: dateText(at, { time: true }) }) : dateText(at, { time: true })) : ''].filter(Boolean).join(' · ')}</small>
               </span>
               {status === 'active' && issued.has(invite.id) ? <Busy className="btn small" onClick={() => copy(invite.id)}>{t('chat.invite.copy')}</Busy> : null}
               {status === 'active' ? <button type="button" className="btn small" onClick={() => { haptic('tap'); setConfirm(invite); }}>{t('chat.invite.revoke')}</button> : null}

@@ -51,7 +51,7 @@ export function presetFill(key, { space, mine } = {}) {
   if (key === 'feature') return { kind: 'feature', stages: featureStages(space), flow: true, guide: '' };
   if (key === 'issue') return { kind: 'feature', stages: copyStages(ISSUE_STAGES), flow: true, guide: '' };
   if (key === 'collaboration') {
-    const stages = ['요청 정리', '업무 진행', '결과 검토', '완료'].map(label => ({ label, roles: [] })); // hangul-ok: phase 4.5 (built-in stage names, stored as data)
+    const stages = ['요청 정리', '업무 진행', '결과 검토', '완료'].map(label => ({ label, roles: [] })); // hangul-ok: built-in stage names stored as data; shown through stageLabelOf
     return { kind: 'feature', stages, flow: true, guide: '' };
   }
   if (key === 'discussion') return { kind: 'discussion', stages: featureStages(space), flow: false, guide: null };

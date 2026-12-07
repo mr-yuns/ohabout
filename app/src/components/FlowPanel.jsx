@@ -10,7 +10,7 @@ import { useT } from '../lib/i18n.jsx';
 import { lockedText } from '../lib/locked.js';
 import { mergeTaskEdit } from '../lib/taskEdit.js';
 import { sentenceLines } from '../lib/lines.js';
-import { roomStages, stageRoles, canActOnStage, taskCreator } from '../lib/stages.js';
+import { roomStages, stageRoles, canActOnStage, taskCreator, roleLabel, stageLabelOf } from '../lib/stages.js';
 import { askableMembers } from '../../core/botName.mjs';
 import { blocksStart, flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { CarryChoice, openFlowResult, startFlowTask } from './FlowStartRow.jsx';
@@ -139,7 +139,7 @@ function PlanPerson({ people, value, missingName, self, label, disabled, onChang
     </button>
     {anchor && !disabled && <Menu anchor={anchor} width={210} onClose={() => setAnchor(null)}>
       {self && <MenuItem checked={value == null} onClick={() => { onChange(null); setAnchor(null); }}>{t('flow.panel.me')}</MenuItem>}
-      {people.map(p => <MenuItem key={p.userId} checked={p.userId === value} hint={people.some(other => other.userId !== p.userId && other.name === p.name) ? p.email || p.role : p.role || p.email} onClick={() => { onChange(p); setAnchor(null); }}>{p.name}</MenuItem>)}
+      {people.map(p => <MenuItem key={p.userId} checked={p.userId === value} hint={people.some(other => other.userId !== p.userId && other.name === p.name) ? p.email || roleLabel(p.role, t) : roleLabel(p.role, t) || p.email} onClick={() => { onChange(p); setAnchor(null); }}>{p.name}</MenuItem>)}
     </Menu>}
   </div>;
 }
@@ -344,12 +344,12 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
       <BusyButton className="btn primary sm" busy={busy} busyText={pending ? t('flow.panel.checkingBusy') : t('flow.panel.adding')} disabled={!pending && !ok} onClick={()=>resolve(pending ? 'check' : 'approve')}>{pending ? t('flow.panel.checkResult') : cards ? (sending.length ? t('flow.panel.addApproved', { n: sending.length }) : questions.length ? t('flow.panel.sendQuestions') : t('flow.panel.register')) : t('flow.panel.approve')}</BusyButton>
   </div>;
   return <div className="flow-card" role="group" aria-label={t('flow.panel.review')}>
-    <CardHead kind={t('flow.panel.suggestion')} sub={t('flow.panel.stageSub', { stage: entry.stageLabel })} at={entry.at}>
+    <CardHead kind={t('flow.panel.suggestion')} sub={t('flow.panel.stageSub', { stage: stageLabelOf({ label: entry.stageLabel }, t) })} at={entry.at}>
       <button type="button" className="link-btn" aria-label={t('flow.panel.expandLabel')} aria-haspopup="dialog" onClick={() => setExpanded(true)}>{t('flow.panel.expand')}</button>
     </CardHead>
     {expanded ? createPortal(
       // 넓게 보기: 고친 내용은 카드(이 컴포넌트)에 남으므로 창을 닫아도 잃지 않습니다. 바깥 누르기·Esc 에 "쓴 내용이 사라져요"를 묻지 않습니다.
-      <Modal title={t('flow.panel.review')} desc={t('flow.panel.stageSub', { stage: entry.stageLabel })} size="plan-review" dirty={false} onClose={() => setExpanded(false)} foot={actions}>
+      <Modal title={t('flow.panel.review')} desc={t('flow.panel.stageSub', { stage: stageLabelOf({ label: entry.stageLabel }, t) })} size="plan-review" dirty={false} onClose={() => setExpanded(false)} foot={actions}>
         {fields}
       </Modal>, document.body,
     ) : <>{fields}{actions}</>}
@@ -922,7 +922,7 @@ function AddTask({ roomId, stageId, stageLabel = '', mates = [], onTasks, onToas
           if (e.key === 'Enter') { e.preventDefault(); add(); }
           if (e.key === 'Escape') { e.stopPropagation(); close(); }
         }} />
-      {moved && <p className="hint flow-add-moved" role="status">{t('flow.panel.add.moved', { stage: moved })}</p>}
+      {moved && <p className="hint flow-add-moved" role="status">{t('flow.panel.add.moved', { stage: stageLabelOf({ label: moved }, t) })}</p>}
       <AutoTextarea className="share-input" value={note} min={42} max={160} maxLength={2000} disabled={busy}
         placeholder={t('flow.panel.task.notePhOptional')} aria-label={t('flow.panel.add.noteLabel')} onChange={(e) => setNote(e.target.value)} />
       {(mates.length > 0 || missing) && <div className="flow-add-owner">
@@ -996,9 +996,9 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   return (
     <li className={`flow-stage ${state}`}>
       {/* 접힌 카드의 담당자 줄도 단추 안에 둡니다: 밖에 두면 마우스를 올렸을 때 강조가 카드 윗부분에서 끊기고 그 줄 글자에 걸쳐 보입니다. */}
-      <button type="button" className={`flow-stage-head${!open && subNames ? ' has-sub' : ''}`} aria-expanded={open} onClick={onToggle} title={`${stage.label} · ${STAGE_STATE[state]}`}>
+      <button type="button" className={`flow-stage-head${!open && subNames ? ' has-sub' : ''}`} aria-expanded={open} onClick={onToggle} title={`${stageLabelOf(stage, t)} · ${STAGE_STATE[state]}`}>
         <span className="flow-stage-n">{index + 1}</span>
-        <span className="flow-stage-name">{stage.label}</span>
+        <span className="flow-stage-name">{stageLabelOf(stage, t)}</span>
         <Chip tone={now ? 'accent' : state === 'done' ? 'ok' : undefined}>{STAGE_STATE[state]}</Chip>
         <span className="flow-stage-count">{counts.total ? `${counts.done}/${counts.total}` : ''}</span>
         <span className="flow-stage-chev" aria-hidden="true"><Icon.Down size={14} /></span>
@@ -1013,7 +1013,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                 <li key={p.userId}>
                   <Avatar id={p.userId} name={p.name} size="sm" />
                   <span className="flow-person">
-                    <span className="flow-person-name"><span className="nm">{p.name}</span>{p.me && <span className="me-tag">{t('flow.panel.me')}</span>}{p.role && <span className="flow-role">{p.role}</span>}</span>
+                    <span className="flow-person-name"><span className="nm">{p.name}</span>{p.me && <span className="me-tag">{t('flow.panel.me')}</span>}{p.role && <span className="flow-role">{roleLabel(p.role, t)}</span>}</span>
                     {/* 한 줄로 보이고, "할 일 없음"의 이유는 눌러서 펼칩니다. */}
                     {p.me && planFailed && p.state !== 'tasks' && p.state !== 'pass'
                       ? <span className="flow-person-line warn">{t('flow.panel.stage.judgeFailed')}</span>
@@ -1086,7 +1086,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
             </div>
           )}
           {claimAsk && (
-            <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stage.label }) : claimAsk === 'release' ? t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stage.label }) : t('flow.panel.stage.planConfirm', { name: cv?.claimer || t('flow.panel.stage.sameRole') })}
+            <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stageLabelOf(stage, t) }) : claimAsk === 'release' ? t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stageLabelOf(stage, t) }) : t('flow.panel.stage.planConfirm', { name: cv?.claimer || t('flow.panel.stage.sameRole') })}
               {...(claimAsk === 'release' && (runningId || planning) ? { confirmLabel: t('misc.confirm.handOff'), danger: false } : {})} // 한국어 단추(넘기기)와 같이: 제목이 "멈추고 넘길까요"라 영어 제목 추측은 Stop(빨강)이 됨
               onClose={() => setClaimAsk(null)} onConfirm={() => (claimAsk === 'plan' ? (setClaimAsk(null), plan()) : claim(claimAsk))} />
           )}
