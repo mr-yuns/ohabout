@@ -11,6 +11,7 @@ import {
   OMOK_COLOR_NAMES, OMOK_SIZE, OMOK_TIMEOUTS, omokCanPlace, omokCellName, omokCells, omokColorOf, omokDuration, omokMoveText, omokNote, omokResultText, omokSeats, omokStonesAt,
 } from '../lib/omok.js';
 import { SpeedPicker } from './GameSpeed.jsx';
+import { useT } from '../lib/i18n.jsx';
 import './omok.css';
 
 const STARS = [[3, 3], [11, 3], [7, 7], [3, 11], [11, 11]];
@@ -26,7 +27,8 @@ export const omokClock = (ms) => {
  * line: 이긴 줄 끝 [[x,y],[x,y]] · cursor: 키보드 칸 [x,y] · ghost: 미리 놓을 돌 { x, y, c } · fresh: 마지막 돌을 놓는 움직임(140ms)
  * onCell(x, y, 'down'|'move'|'leave'): 누름·마우스 위치(판 밖으로 나가면 'leave')
  */
-export function OmokBoard({ stones = [], cell = 24, line = null, cursor = null, ghost = null, fresh = false, onCell = null, label = '오목 판', className = '' }) {
+export function OmokBoard({ stones = [], cell = 24, line = null, cursor = null, ghost = null, fresh = false, onCell = null, label = null, className = '' }) {
+  const { t } = useT();
   const ref = useRef(null);
   const W = cell * OMOK_SIZE;
   const m = cell / 2;
@@ -59,7 +61,7 @@ export function OmokBoard({ stones = [], cell = 24, line = null, cursor = null, 
     lines.push(<line key={`h${i}`} className="ln" x1={m} y1={p} x2={W - m} y2={p} />, <line key={`v${i}`} className="ln" x1={p} y1={m} x2={p} y2={W - m} />);
   }
   return (
-    <svg ref={ref} className={`omok-board${onCell ? ' live' : ''}${className ? ` ${className}` : ''}`} width={W} height={W} viewBox={`0 0 ${W} ${W}`} role="img" aria-label={label} {...handlers}>
+    <svg ref={ref} className={`omok-board${onCell ? ' live' : ''}${className ? ` ${className}` : ''}`} width={W} height={W} viewBox={`0 0 ${W} ${W}`} role="img" aria-label={label ?? t('games.omokUi.board')} {...handlers}>
       <rect className="bg" x="0" y="0" width={W} height={W} rx="6" />
       {lines}
       {STARS.map(([x, y]) => <circle key={`s${x}-${y}`} className="hs" cx={m + x * cell} cy={m + y * cell} r={Math.max(2, cell * 0.1)} />)}
@@ -77,19 +79,20 @@ export function OmokBoard({ stones = [], cell = 24, line = null, cursor = null, 
 
 /** 머리 아래 두 사람 줄: 흑 ● 지영 · 0:42 / 백 ○ 나 · 초과 0/3 */
 export function OmokSeats({ game, nameOf, meId, now = Date.now(), withColor = false }) {
+  const { t } = useT();
   const seats = omokSeats(game, meId);
   // 이 기기 시계가 서버보다 조금 늦으면 남은 시간이 차례 길이(60초)를 넘어 보여요("1:01") → 차례 길이로 잘라요.
   const turnMs = gameModule('omok').turnMsOf(game);
   const left = game.status === 'running' && game.deadline ? Math.min(turnMs, Date.parse(game.deadline) - now) : null;
   const winner = game.status === 'ended' ? game.result?.winner : null;
   return (
-    <div className="omok-seats" role="list" aria-label="두는 사람">
+    <div className="omok-seats" role="list" aria-label={t('games.omokUi.seats')}>
       {seats.map((s) => {
-        const who = s.me ? '나' : nameOf(s.userId);
-        const right = winner != null ? (s.userId === winner ? '승' : '') : s.on && left != null ? omokClock(left) : game.status === 'running' ? `초과 ${s.timeouts}/${OMOK_TIMEOUTS}` : '';
+        const who = s.me ? t('games.omok.me') : nameOf(s.userId);
+        const right = winner != null ? (s.userId === winner ? t('games.omokUi.won') : '') : s.on && left != null ? omokClock(left) : game.status === 'running' ? t('games.omokUi.timeouts', { n: s.timeouts, max: OMOK_TIMEOUTS }) : '';
         return (
           <div key={s.userId} role="listitem" className={`omok-seat${s.on ? ' on' : ''}${s.userId === winner ? ' win' : ''}`}
-            aria-label={`${s.color ? `${OMOK_COLOR_NAMES[s.color]} ` : ''}${who}${s.on ? ', 지금 차례' : ''}${right ? `, ${right}` : ''}`}>
+            aria-label={t('games.omokUi.seatLabel', { color: s.color ? OMOK_COLOR_NAMES[s.color] : '', who, on: s.on, right })}>
             <span className={`omok-stone ${s.color || 'none'}`} aria-hidden="true" />
             <span className="omok-seat-name">{who}{withColor && s.color ? ` · ${OMOK_COLOR_NAMES[s.color]}` : ''}</span>
             {right && <span className="omok-seat-time">{right}</span>}
@@ -105,17 +108,18 @@ export function OmokSeats({ game, nameOf, meId, now = Date.now(), withColor = fa
  * 빠르기는 구슬 경주와 같은 부품(GameSpeed.jsx). 자동 재생 간격만 바뀌어요(1× 0.7초, 2× 0.35초, 4× 0.175초).
  */
 export function OmokReplayBar({ n, total, onSet, playing, onPlay, onClose, speed, onSpeed }) {
+  const { t } = useT();
   return (
-    <div className="omok-replay" role="group" aria-label="수 다시 보기">
-      <button type="button" className="omok-rbtn" aria-label="처음" disabled={n <= 0} onClick={() => onSet(0)}><Icon.Left size={14} /><Icon.Left size={14} style={{ marginLeft: -9 }} /></button>
-      <button type="button" className="omok-rbtn" aria-label="한 수 앞" disabled={n <= 0} onClick={() => onSet(n - 1)}><Icon.Left size={16} /></button>
-      <span className="omok-rnum" aria-live="polite">{n} / {total}수</span>
-      <button type="button" className="omok-rbtn" aria-label="한 수 뒤" disabled={n >= total} onClick={() => onSet(n + 1)}><Icon.Right size={16} /></button>
-      <button type="button" className="omok-rbtn" aria-label="끝" disabled={n >= total} onClick={() => onSet(total)}><Icon.Right size={14} /><Icon.Right size={14} style={{ marginLeft: -9 }} /></button>
-      <button type="button" className="omok-rbtn" aria-label={playing ? '멈춤' : '자동으로 보기'} aria-pressed={playing} onClick={onPlay}>{playing ? <Icon.Pause size={14} /> : <Icon.Play size={14} />}</button>
+    <div className="omok-replay" role="group" aria-label={t('games.act.replayMoves')}>
+      <button type="button" className="omok-rbtn" aria-label={t('games.omokUi.first')} disabled={n <= 0} onClick={() => onSet(0)}><Icon.Left size={14} /><Icon.Left size={14} style={{ marginLeft: -9 }} /></button>
+      <button type="button" className="omok-rbtn" aria-label={t('games.omokUi.prev')} disabled={n <= 0} onClick={() => onSet(n - 1)}><Icon.Left size={16} /></button>
+      <span className="omok-rnum" aria-live="polite">{t('games.omokUi.count', { n, total })}</span>
+      <button type="button" className="omok-rbtn" aria-label={t('games.omokUi.next')} disabled={n >= total} onClick={() => onSet(n + 1)}><Icon.Right size={16} /></button>
+      <button type="button" className="omok-rbtn" aria-label={t('games.omokUi.last')} disabled={n >= total} onClick={() => onSet(total)}><Icon.Right size={14} /><Icon.Right size={14} style={{ marginLeft: -9 }} /></button>
+      <button type="button" className="omok-rbtn" aria-label={playing ? t('games.omokUi.pause') : t('games.omokUi.auto')} aria-pressed={playing} onClick={onPlay}>{playing ? <Icon.Pause size={14} /> : <Icon.Play size={14} />}</button>
       <span className="grow" />
       {onSpeed && !reducedMotion() && <SpeedPicker value={speed} onChange={onSpeed} />}
-      {onClose && <button type="button" className="btn text sm" onClick={onClose}>닫기</button>}
+      {onClose && <button type="button" className="btn text sm" onClick={onClose}>{t('common.close')}</button>}
     </div>
   );
 }
@@ -158,6 +162,7 @@ export function useFreshStone(count, live) {
  * replay: 수 다시 보기를 열었는지(카드 발의 [수 다시 보기]·[다시 보기 닫기])
  */
 export function OmokBody({ game, nameOf, meId, live = true, now, mode = 'mac', onPlace, onOpen, busy = false, replay = false, cell }) {
+  const { t } = useT();
   const st = game.state || {};
   const stones = st.stones || [];
   const total = stones.length;
@@ -175,9 +180,8 @@ export function OmokBody({ game, nameOf, meId, live = true, now, mode = 'mac', o
   useEffect(() => { if (!canPlace) setCursor(null); }, [canPlace]);
   if (game.status === 'open') {
     const opponent = game.config?.opponent;
-    const by = game.createdBy === meId ? '' : `${nameOf(game.createdBy)}님이 `;
-    const head = opponent ? `${by}${opponent === meId ? '나' : `${nameOf(opponent)}님`}에게 도전했어요` : `${by}누구나 [도전]을 누르면 바로 시작해요`;
-    return <p className="game-line">{head} · 15×15 자유 규칙 · 수당 60초 · 흑은 서버가 뽑아요</p>;
+    const by = game.createdBy === meId ? '' : nameOf(game.createdBy);
+    return <p className="game-line">{t('games.omokUi.openLine', { by, opponent: opponent ? nameOf(opponent) : '', opponentMe: opponent === meId })}</p>;
   }
   const shown = replay ? omokStonesAt(stones, rp.n) : stones;
   const r = game.result;
@@ -206,15 +210,15 @@ export function OmokBody({ game, nameOf, meId, live = true, now, mode = 'mac', o
       const next = cursor ? [clamp(cur[0] + move[0]), clamp(cur[1] + move[1])] : cur;
       setCursor(next);
       const c = cells.get(next[1] * OMOK_SIZE + next[0]);
-      setSaid(`${omokCellName(next[0], next[1])}, ${c ? `${OMOK_COLOR_NAMES[c]}돌` : '빈 칸'}`);
+      setSaid(t('games.omokUi.cellSaid', { cell: omokCellName(next[0], next[1]), color: c ? OMOK_COLOR_NAMES[c] : '' }));
     } else if ((e.key === 'Enter' || e.key === ' ') && cursor) {
       e.preventDefault();
-      if (cells.has(cursor[1] * OMOK_SIZE + cursor[0])) setSaid('이미 돌이 있는 칸이에요');
+      if (cells.has(cursor[1] * OMOK_SIZE + cursor[0])) setSaid(t('games.omokUi.taken'));
       else place(cursor[0], cursor[1]);
     }
   }
   const ghost = pending || (canPlace && hover && !busy ? { x: hover[0], y: hover[1], c: myColor } : null);
-  const label = `오목 판 15줄, ${total}수${r ? '' : `, ${OMOK_COLOR_NAMES[st.turn] || ''} 차례`}${canPlace ? '. 방향키로 칸을 옮기고 Enter 로 둬요' : mode === 'phone' ? '. 눌러서 크게 보기' : ''}`;
+  const label = t('games.omokUi.boardLabel', { total, done: !!r, turn: OMOK_COLOR_NAMES[st.turn] || '', hint: canPlace ? 'place' : mode === 'phone' ? 'phone' : '' });
   const board = (
     <OmokBoard stones={shown} cell={cell || (mode === 'phone' ? 21 : 24)} line={line} cursor={canPlace ? cursor : null} ghost={ghost} fresh={fresh && !pending}
       onCell={canPlace || mode === 'phone' ? onCell : null} label={label} />
@@ -224,7 +228,7 @@ export function OmokBody({ game, nameOf, meId, live = true, now, mode = 'mac', o
       <OmokSeats game={game} nameOf={nameOf} meId={meId} now={now} />
       <div className={`omok-wrap${mode === 'phone' ? ' tap' : ''}`}>
         {canPlace ? <div className="omok-focus" tabIndex={0} role="group" aria-label={label} onKeyDown={onKeyDown} onBlur={() => setCursor(null)}>{board}</div>
-          : mode === 'phone' ? <button type="button" className="omok-open" aria-label={`${label}. 전체 화면으로 열기`} onClick={() => onOpen?.()}>{board}</button>
+          : mode === 'phone' ? <button type="button" className="omok-open" aria-label={t('games.omokUi.openFull', { label })} onClick={() => onOpen?.()}>{board}</button>
             : board}
       </div>
       {canPlace && <span className="sr-only" aria-live="polite">{said}</span>}

@@ -3,15 +3,19 @@
 //   본인 몫(game.private: 역할·비밀)은 이 보관소의 메모리에만 둡니다. 이 Mac·폰의 대화 사본·찾기 색인·알림에 쓰지 않아요.
 // - 카드의 주 단추, 남은 시간, 공정성 표시, 결과 요약 같은 순수 함수.
 import { useSyncExternalStore } from 'react';
-import { SEED_RE, canStartGame, gameName, gameModule, gamePill, gameProblem, isMyGameTurn, newSalt, verifyFairness } from '../../core/games/index.mjs';
+import { SEED_RE, canStartGame, gameModule, gameProblem, isMyGameTurn, newSalt, verifyFairness } from '../../core/games/index.mjs';
+import { gameName, gamePill } from './gameNames.js';
 import { WHEEL_ROUNDS, wheelWeights } from '../../core/games/wheel.mjs';
 import { lastMap, marbleItems, marbleResultText, rememberMap } from './marble.js';
 import { runGameWork } from './gameWork.js';
 import { omokColorOf, omokResultText } from './omok.js';
 import { WORD_TYPES, wordResultText, wordPreviewLine } from './wordGames.js';
 import { isSecretGame, nightLogLine, secretPreviewLine, secretResultText } from './secretGames.js';
+import { t } from '../../core/i18n/index.mjs';
+import { tTable } from './tTable.js';
 
-export { gamePill, isMyGameTurn, gameName } from '../../core/games/index.mjs';
+export { gamePill, gameName } from './gameNames.js';
+export { isMyGameTurn } from '../../core/games/index.mjs';
 
 const publics = new Map(); // 게임 번호 → 공개 상태
 const privates = new Map(); // 게임 번호 → { v, view, secrets } (메모리에만)
@@ -48,13 +52,13 @@ export const peekGame = (id) => publics.get(id) || null;
 
 /** 카드가 그릴 공개 상태: 보관소와 글에 붙어 온 것(fallback) 가운데 판 번호가 큰 것 */
 export function useGame(id, fallback = null) {
-  useSyncExternalStore(subscribe, () => version);
+  useSyncExternalStore(subscribe, () => version, () => version);
   const kept = publics.get(id);
   if (!kept) return fallback;
   return !fallback || kept.v >= fallback.v ? kept : fallback;
 }
 export function useGamePrivate(id) {
-  useSyncExternalStore(subscribe, () => version);
+  useSyncExternalStore(subscribe, () => version, () => version);
   return privates.get(id) || null;
 }
 
@@ -90,21 +94,23 @@ export function fairness(game) {
   }
   return fairnessOf(game);
 }
-const PENDING = { status: 'pending', label: '공정성 확인' };
+// label 은 읽을 때 번역해요(결과를 캐시에 둬도 언어를 바꾸면 따라가게).
+const fairObj = (status, key, extra = {}) => ({ status, get label() { return key ? t(key) : ''; }, ...extra });
+const PENDING = fairObj('pending', 'games.fair.check');
 // 시작했는데(또는 수 기록이 있는데) 끝난 뒤에도 다시 계산할 값이 없으면 안심 문구 대신 경고예요.
-const UNVERIFIED = { status: 'unverified', label: '확인하지 못했어요' };
+const UNVERIFIED = fairObj('unverified', 'games.fair.unverified');
 const FAIR_KEEP = 200;
 // 같은 게임이라도 상태·결과가 다르면 다른 확인이에요(바꿔치기한 결과를 같은 열쇠로 덮지 않게).
 const fairKey = (game) => JSON.stringify([game.id, game.v, game.seed, game.salt, game.moves?.length ?? -1, game.state ?? null, game.result ?? null]);
 function fairLabel(check) {
-  if (check.status === 'verified') return { status: 'verified', label: '공정성 확인됨 ✓', check };
-  if (check.status === 'mismatch') return { status: 'mismatch', label: '결과가 달라요', check };
+  if (check.status === 'verified') return fairObj('verified', 'games.fair.verifiedLabel', { check });
+  if (check.status === 'mismatch') return fairObj('mismatch', 'games.fair.mismatch', { check });
   // 시작하기 전에 취소돼 뽑은 것이 없으면 확인할 것이 없어 표시를 숨겨요(label 없음).
-  return { status: 'unavailable', label: '', check };
+  return fairObj('unavailable', '', { check });
 }
 function fairnessOf(game) {
-  if (!game) return { status: 'promised', label: '공정성 약속됨' };
-  if (game.status !== 'ended' && game.status !== 'cancelled') return { status: 'promised', label: '공정성 약속됨' };
+  if (!game) return fairObj('promised', 'games.fair.promised');
+  if (game.status !== 'ended' && game.status !== 'cancelled') return fairObj('promised', 'games.fair.promised');
   if (!game.moves && game.startedAt) return PENDING;
   if (!SEED_RE.test(game.seed || '') && (game.startedAt || game.moves?.length)) return UNVERIFIED;
   if (game.type === 'marble' && game.startedAt) {
@@ -131,8 +137,8 @@ function fairnessOf(game) {
 
 /** 게임 올리기 실패 안내(Mac 설정 창·폰 설정 시트). 게임을 모르는 옛 서버(없는 경로)는 쉬운 말로 바꿔요. */
 export function gamePostError(e) {
-  if (e?.code === 'not_found' || e?.status === 404) return '이 서버에서는 아직 게임을 열 수 없어요. 서버를 업데이트하면 열 수 있어요.';
-  return e?.message || '게임을 올리지 못했어요. 잠시 뒤에 다시 시도해 주세요.';
+  if (e?.code === 'not_found' || e?.status === 404) return t('games.err.notFound');
+  return e?.message || t('games.err.postFailed');
 }
 
 /**
@@ -140,12 +146,12 @@ export function gamePostError(e) {
  * @returns {{ tone: 'ok'|'bad'|'wait'|'plain', head: string, line: string }}
  */
 export function fairnessText(fair, { loading = false } = {}) {
-  if (loading || fair?.status === 'pending') return { tone: 'wait', head: '확인하는 중', line: '결과를 이 앱에서 다시 계산하고 있어요.' };
-  if (fair?.status === 'verified') return { tone: 'ok', head: '공정성 확인됨', line: '결과를 이 앱에서 다시 계산해 서버 결과와 같은지 확인했어요.' };
-  if (fair?.status === 'mismatch') return { tone: 'bad', head: '결과가 달라요', line: '이 앱에서 다시 계산한 결과가 서버 결과와 달라요. 이 결과는 믿기 어려워요.' };
-  if (fair?.status === 'unverified') return { tone: 'bad', head: '확인하지 못했어요', line: '서버가 결과를 다시 계산할 값을 주지 않아 이 앱에서 확인하지 못했어요. 이 결과는 믿기 어려워요.' };
-  if (fair?.status === 'unavailable') return { tone: 'plain', head: '확인할 것이 없어요', line: '시작하기 전에 끝나 무작위로 정한 것이 없어요.' };
-  return { tone: 'plain', head: '공정성 약속됨', line: '무작위로 정하는 값은 시작 전에 미리 정해 두어 바꿀 수 없어요. 끝나면 이 앱이 결과를 다시 계산해 같은지 확인해요.' };
+  if (loading || fair?.status === 'pending') return { tone: 'wait', head: t('games.fair.checking'), line: t('games.fair.line.checking') };
+  if (fair?.status === 'verified') return { tone: 'ok', head: t('games.fair.verified'), line: t('games.fair.line.verified') };
+  if (fair?.status === 'mismatch') return { tone: 'bad', head: t('games.fair.mismatch'), line: t('games.fair.line.mismatch') };
+  if (fair?.status === 'unverified') return { tone: 'bad', head: t('games.fair.unverified'), line: t('games.fair.line.unverified') };
+  if (fair?.status === 'unavailable') return { tone: 'plain', head: t('games.fair.nothing'), line: t('games.fair.line.nothing') };
+  return { tone: 'plain', head: t('games.fair.promised'), line: t('games.fair.line.promised') };
 }
 
 /**
@@ -162,7 +168,7 @@ export function gameActions(game, meId, now = Date.now()) {
   // 구슬 경주: 준비 카드의 [출발]은 올린 사람만. 다른 사람은 구경해요(참가 없음). 출발 뒤에는 행동이 없어요([보기]는 카드 몸에).
   if (game.type === 'marble') {
     if (game.status !== 'open') return none;
-    return control ? { primary: { label: '출발', path: 'start' }, secondary: null, note: '' } : { primary: null, secondary: null, note: '출발을 기다리는 중' };
+    return control ? { primary: { label: t('games.act.depart'), path: 'start' }, secondary: null, note: '' } : { primary: null, secondary: null, note: t('games.act.note.waitDepart') };
   }
   // 오목: 모집 = 도전 대기. 연 사람은 [도전 취소], 다른 사람은 [도전](상대를 정했으면 그 사람만 [수락]). 두 번째 사람이 들어오면 바로 시작해요.
   // 진행 중: 돌은 판에서 두고(주 단추 없음), 발에는 글자 단추 [무르기 요청]·[기권]. 무르기 요청을 받은 사람은 [받기]·[거절].
@@ -175,22 +181,22 @@ export function gameActions(game, meId, now = Date.now()) {
     const n = (game.players || []).length;
     const enough = n >= (game.min ?? 1);
     const full = n >= (game.max ?? Infinity);
-    const join = full ? null : { label: '참가', path: 'join' };
+    const join = full ? null : { label: t('games.act.join'), path: 'join' };
     const auto = openAutoNote(game, now);
-    const start = { label: '시작', path: 'start', disabled: !enough };
-    const short = enough ? '' : `${game.min}명 이상 모이면 시작할 수 있어요`;
+    const start = { label: t('games.act.start'), path: 'start', disabled: !enough };
+    const short = enough ? '' : t('games.act.note.minPlayers', { min: game.min });
     if (!joined) {
       // 참가하지 않은 심판 주인(남의 게임 심판)도 [시작]할 수 있어요(서버와 같음). 참가는 보통 단추로 함께.
       if (control) return { primary: start, secondary: join, note: auto || short };
-      return { primary: join, secondary: null, note: full ? '자리가 다 찼어요' : auto };
+      return { primary: join, secondary: null, note: full ? t('games.act.note.full') : auto };
     }
-    if (control) return { primary: start, secondary: { label: '나가기', path: 'leave' }, note: auto || short };
-    return { primary: null, secondary: { label: '나가기', path: 'leave' }, note: auto || '시작을 기다리는 중' };
+    if (control) return { primary: start, secondary: { label: t('games.act.leave'), path: 'leave' }, note: auto || short };
+    return { primary: null, secondary: { label: t('games.act.leave'), path: 'leave' }, note: auto || t('games.act.note.waitStart') };
   }
   // 돌림판: 차례가 없어요. 다시 돌릴 수 있는 사람(설정 "누구나 다시 돌리기"면 방 구성원 누구나)에게 [다시 돌리기](보통 단추, 시안과 같음).
   if (game.status === 'running' && game.type === 'wheel') {
     const can = (game.config?.anyone !== false || joined) && (game.state?.rounds?.length || 0) < WHEEL_ROUNDS;
-    return can ? { primary: null, secondary: { label: '다시 돌리기', path: 'move', body: { kind: 'spin' } }, note: '' } : none;
+    return can ? { primary: null, secondary: { label: t('games.act.spinAgain'), path: 'move', body: { kind: 'spin' } }, note: '' } : none;
   }
   if (game.status === 'running' && isMyGameTurn(game, meId)) {
     const move = moveFor(game);
@@ -202,31 +208,31 @@ function omokActions(game, meId, joined) {
   const none = { primary: null, secondary: null, note: '', extras: [] };
   const opponent = game.config?.opponent || null;
   if (game.status === 'open') {
-    if (joined) return { ...none, secondary: game.createdBy === meId ? { label: '도전 취소', path: 'cancel' } : { label: '나가기', path: 'leave' }, note: opponent ? '수락을 기다리는 중' : '상대를 기다리는 중' };
-    if (opponent && opponent !== meId) return { ...none, note: '상대를 정해 둔 도전 중이에요' };
-    return { ...none, primary: { label: opponent ? '수락' : '도전', path: 'join' } };
+    if (joined) return { ...none, secondary: game.createdBy === meId ? { label: t('games.act.cancelChallenge'), path: 'cancel' } : { label: t('games.act.leave'), path: 'leave' }, note: opponent ? t('games.act.note.waitAccept') : t('games.act.note.waitOpponent') };
+    if (opponent && opponent !== meId) return { ...none, note: t('games.act.note.opponentPicked') };
+    return { ...none, primary: { label: opponent ? t('games.act.accept') : t('games.act.challenge'), path: 'join' } };
   }
   // 끝: [수 다시 보기](누구나, 화면에서만) · 둔 사람은 [한 판 더](같은 상대에게 새 도전)
   if (game.status === 'ended') {
     const played = (game.startPlayers || []).includes(meId);
     return {
-      ...none, extras: game.state?.stones?.length ? [{ label: '수 다시 보기', path: 'replay', local: 'replay' }] : [],
-      secondary: played && game.result && !game.result.stopped ? { label: '한 판 더', path: 'rematch', local: 'rematch' } : null,
+      ...none, extras: game.state?.stones?.length ? [{ label: t('games.act.replayMoves'), path: 'replay', local: 'replay' }] : [],
+      secondary: played && game.result && !game.result.stopped ? { label: t('games.act.rematch'), path: 'rematch', local: 'rematch' } : null,
     };
   }
   const me = omokColorOf(game, meId);
   if (game.status !== 'running' || !me) return none;
   const st = game.state || {};
   if (game.phase === 'undo') {
-    if (st.ask === me) return { ...none, extras: [{ label: '기권', path: 'move', body: { kind: 'resign' }, icon: 'flag', confirm: true }] };
+    if (st.ask === me) return { ...none, extras: [{ label: t('games.act.resign'), path: 'move', body: { kind: 'resign' }, icon: 'flag', confirm: true }] };
     return {
-      ...none, primary: { label: '받기', path: 'move', body: { kind: 'undo-answer', data: { accept: true } } },
-      secondary: { label: '거절', path: 'move', body: { kind: 'undo-answer', data: { accept: false } } },
+      ...none, primary: { label: t('games.act.receive'), path: 'move', body: { kind: 'undo-answer', data: { accept: true } } },
+      secondary: { label: t('games.act.decline'), path: 'move', body: { kind: 'undo-answer', data: { accept: false } } },
     };
   }
   const extras = [];
-  if (st.undoable === me && !st.undoUsed?.[me]) extras.push({ label: '무르기 요청', path: 'move', body: { kind: 'undo' }, icon: 'undo' });
-  extras.push({ label: '기권', path: 'move', body: { kind: 'resign' }, icon: 'flag', confirm: true });
+  if (st.undoable === me && !st.undoUsed?.[me]) extras.push({ label: t('games.act.undoAsk'), path: 'move', body: { kind: 'undo' }, icon: 'undo' });
+  extras.push({ label: t('games.act.resign'), path: 'move', body: { kind: 'resign' }, icon: 'flag', confirm: true });
   return { ...none, extras };
 }
 
@@ -234,15 +240,15 @@ function omokActions(game, meId, joined) {
 export function openAutoNote(game, now = Date.now()) {
   const mod = gameModule(game?.type);
   if (game?.status !== 'open' || !mod?.openAutoStartMs) return '';
-  if (game.auto?.kind === 'start') return `${Math.max(0, Math.ceil((Date.parse(game.auto.at) - now) / 1000))}초 뒤 저절로 시작해요`;
-  return `${mod.minPlayers}명이 모이면 ${Math.round(mod.openAutoStartMs / 1000)}초 뒤 저절로 시작해요`;
+  if (game.auto?.kind === 'start') return t('games.act.auto.countdown', { sec: Math.max(0, Math.ceil((Date.parse(game.auto.at) - now) / 1000)) });
+  return t('games.act.auto.waiting', { min: mod.minPlayers, sec: Math.round(mod.openAutoStartMs / 1000) });
 }
 
 // 종류별 주 행동(다음 단계 게임은 여기에 더해요). 가위바위보의 손(data.hand)은 카드가 고른 값을 붙여요.
 function moveFor(game) {
-  if (game.type === 'dice') return { label: '굴리기', path: 'move', body: { kind: 'roll' } };
-  if (game.type === 'lots') return { label: '뽑기', path: 'move', body: { kind: 'draw' } };
-  if (game.type === 'rps') return { label: '내기', path: 'move', body: { kind: 'throw' } };
+  if (game.type === 'dice') return { label: t('games.act.roll'), path: 'move', body: { kind: 'roll' } };
+  if (game.type === 'lots') return { label: t('games.act.draw'), path: 'move', body: { kind: 'draw' } };
+  if (game.type === 'rps') return { label: t('games.act.throw'), path: 'move', body: { kind: 'throw' } };
   return null;
 }
 
@@ -261,7 +267,7 @@ export async function runGameAction(api, game, action, makeId = () => newSalt().
     return { ok: true };
   } catch (e) {
     if (e?.detail?.game) putGame(e.detail.game);
-    if (e?.code === 'stale_turn' || e?.code === 'deadline_passed') return { stale: true, message: '이미 다음 차례로 넘어갔어요' };
+    if (e?.code === 'stale_turn' || e?.code === 'deadline_passed') return { stale: true, message: t('games.act.stale') };
     throw e;
   }
 }
@@ -309,11 +315,9 @@ export function diceRows(game) {
 export function diceResultText(game, nameOf) {
   const r = game?.result;
   if (!r) return '';
-  if (r.stopped) return '여기서 끝냈어요';
-  if (!r.winners?.length) return '굴린 사람이 없어요';
-  const who = r.winners.map((id) => `${nameOf(id)}님`).join(', ');
-  const tail = r.winners.length > 1 ? ' (동점)' : r.round > 1 ? ` (${r.round}라운드)` : '';
-  return `${game.config?.target === 'low' ? '가장 낮은 사람' : '가장 높은 사람'} ${who} · ${r.value}${tail}`;
+  if (r.stopped) return t('games.result.stopped');
+  if (!r.winners?.length) return t('games.dice.none');
+  return t('games.dice.result', { target: game.config?.target === 'low' ? 'low' : 'high', names: r.winners.map((id) => nameOf(id)), value: r.value, tie: r.winners.length > 1, round: r.round });
 }
 
 // ── 돌림판
@@ -349,15 +353,15 @@ export function wheelRotation(index, count, from = null, turns = 5, weights = nu
 /** 돌림판 결과 한 줄("라멘 · 3회차") */
 export function wheelResultText(game, labels = []) {
   const { rounds, last } = wheelRounds(game);
-  if (game?.result?.stopped) return '여기서 끝냈어요';
+  if (game?.result?.stopped) return t('games.result.stopped');
   if (!last) return '';
-  return `${labels[last.index] ?? `${last.index + 1}번 칸`}${rounds.length > 1 ? ` · ${rounds.length}회차` : ''}`;
+  return t('games.wheel.result', { label: labels[last.index] ?? t('games.wheel.cell', { n: last.index + 1 }), rounds: rounds.length });
 }
 
 // ── 제비뽑기
 
 /** 제비 이름: 꽝(-1) · 당첨 이름(없으면 "당첨") */
-export const ticketName = (ticket, prizes = []) => (ticket == null ? '' : ticket < 0 ? '꽝' : prizes[ticket] || '당첨');
+export const ticketName = (ticket, prizes = []) => (ticket == null ? '' : ticket < 0 ? t('games.lots.blank') : prizes[ticket] || t('games.lots.prize'));
 /**
  * 제비 칸: 뽑은 차례대로(뽑은 사람·결과), 남은 칸은 접힌 제비. mine: 본인 몫({ ticket })이 있으면 나만 먼저 봐요(한꺼번에 공개).
  * @returns {{ cells: Array<{ key, userId?, ticket?, auto?, folded, mine? }>, left: number, wins: number, total: number }}
@@ -378,16 +382,16 @@ export function lotsView(game, mine = null, meId = null) {
 export function lotsResultText(game, nameOf, prizes = []) {
   const r = game?.result;
   if (!r) return '';
-  if (r.stopped) return '여기서 끝냈어요';
-  if (!r.winners?.length) return '당첨된 사람이 없어요';
+  if (r.stopped) return t('games.result.stopped');
+  if (!r.winners?.length) return t('games.lots.none');
   const picks = game.state?.picks || {};
   const named = prizes.some(Boolean);
-  return `당첨 ${r.winners.map((id) => `${nameOf(id)}님${named ? `(${ticketName(picks[String(id)]?.ticket, prizes)})` : ''}`).join(' · ')}`;
+  return t('games.lots.result', { names: r.winners.map((id) => nameOf(id)), prizes: r.winners.map((id) => (named ? ticketName(picks[String(id)]?.ticket, prizes) : null)) });
 }
 
 // ── 가위바위보
 
-export const RPS_HAND_NAMES = { scissors: '가위', rock: '바위', paper: '보' };
+export const RPS_HAND_NAMES = tTable('games.hand', ['scissors', 'rock', 'paper']);
 const BEATS = { rock: 'scissors', scissors: 'paper', paper: 'rock' };
 /** 가위바위보 지금 라운드: 남은 사람마다 냈는지(무엇은 가림), 앞 라운드 공개 줄 */
 export function rpsView(game) {
@@ -404,23 +408,23 @@ export function rpsView(game) {
 export function rpsRoundText(round, target, ended = false) {
   if (!round) return '';
   const hands = Object.values(round.hands || {});
-  if (round.draw) return '비겼어요. 같은 사람끼리 다시 해요';
-  if (hands.every((h) => !h)) return '아무도 내지 않았어요';
-  if (hands.some((h) => !h)) return ended ? '안 낸 사람은 졌어요' : '안 낸 사람은 졌어요. 남은 사람끼리 다시 해요';
+  if (round.draw) return t('games.rps.draw');
+  if (hands.every((h) => !h)) return t('games.rps.nobody');
+  if (hands.some((h) => !h)) return ended ? t('games.rps.missedEnded') : t('games.rps.missed');
   const kinds = [...new Set(hands)];
   const win = BEATS[kinds[0]] === kinds[1] ? kinds[0] : kinds[1];
   const stay = Object.keys(round.hands).length - (round.out || []).length;
-  const again = ended ? '' : `. ${target === 'lose' ? `${RPS_HAND_NAMES[BEATS[win]]}를 낸` : `${RPS_HAND_NAMES[win]}를 낸`} ${stay}명이 다시 해요`;
-  return `${RPS_HAND_NAMES[win]}가 이겼어요${again}`;
+  if (ended) return t('games.rps.won', { hand: RPS_HAND_NAMES[win] });
+  return t('games.rps.wonAgain', { hand: RPS_HAND_NAMES[win], again: target === 'lose' ? RPS_HAND_NAMES[BEATS[win]] : RPS_HAND_NAMES[win], stay });
 }
 /** 가위바위보 결과 한 줄("진 한 사람 현우님", "이긴 한 사람 지영님") */
 export function rpsResultText(game, nameOf) {
   const r = game?.result;
   if (!r) return '';
-  if (r.stopped) return '여기서 끝냈어요';
-  if (r.none) return '아무도 내지 않아 정하지 못했어요';
-  if (!r.userId) return '정하지 못하고 끝났어요';
-  return `${r.target === 'lose' ? '진 한 사람' : '이긴 한 사람'} ${nameOf(r.userId)}님`;
+  if (r.stopped) return t('games.result.stopped');
+  if (r.none) return t('games.rps.none');
+  if (!r.userId) return t('games.rps.undecided');
+  return t('games.rps.picked', { target: r.target === 'lose' ? 'lose' : 'win', name: nameOf(r.userId) });
 }
 
 /** 끝난 게임의 결과 한 줄(카드의 읽기 한 줄·모아 보기). meta: 잠긴 본문에서 푼 글자({ labels, prizes }) */
@@ -434,7 +438,7 @@ export function gameResultText(game, nameOf, meta = null) {
   if (game.type === 'omok') return omokResultText(game, nameOf, meta?.meId ?? null);
   if (WORD_TYPES.includes(game.type)) return wordResultText(game, nameOf);
   if (isSecretGame(game.type)) return secretResultText(game, nameOf);
-  return game.result?.stopped ? '여기서 끝냈어요' : '';
+  return game.result?.stopped ? t('games.result.stopped') : '';
 }
 
 /** AI 제안 미리보기의 한 줄(올리기 전): 돌림판 항목, 주사위·가위바위보 목표, 제비 당첨 수 */
@@ -444,20 +448,20 @@ export function gameResultText(game, nameOf, meta = null) {
  */
 export function cancelLine(game) {
   if (game?.status !== 'cancelled') return null;
-  if (game.cancelReason === 'idle') return game.startedAt ? '멈춘 채 30분 동안 아무 일이 없어 저절로 취소됐어요' : '30분 동안 시작하지 않아 저절로 취소됐어요';
-  return game.startedAt ? null : '시작하기 전에 취소됐어요';
+  if (game.cancelReason === 'idle') return game.startedAt ? t('games.cancel.idleStarted') : t('games.cancel.idle');
+  return game.startedAt ? null : t('games.cancel.beforeStart');
 }
 export function gamePreviewLine(draft) {
   const c = draft?.config || {};
-  if (draft?.type === 'wheel') return `${(draft.labels || []).join(' · ')} · 올리면 바로 돌려요`;
-  if (draft?.type === 'dice') return `${c.target === 'low' ? '가장 낮은 사람' : '가장 높은 사람'}이 정해져요 · 주사위 ${c.count || 1}개`;
-  if (draft?.type === 'lots') return `당첨 ${c.wins}장${draft.prizes?.length ? `(${draft.prizes.filter(Boolean).join(', ')})` : ''} · ${c.reveal === 'end' ? '모두 뽑은 뒤 공개' : '뽑는 즉시 공개'}`;
-  if (draft?.type === 'rps') return `${c.target === 'lose' ? '진 한 사람' : '이긴 한 사람'}이 정해져요`;
-  if (draft?.type === 'marble') return `${(draft.labels || []).join(' · ')} · 올리면 [출발]을 눌러 굴려요`;
+  if (draft?.type === 'wheel') return t('games.preview.wheel', { items: (draft.labels || []).join(' · ') });
+  if (draft?.type === 'dice') return t('games.preview.dice', { target: c.target === 'low' ? 'low' : 'high', count: c.count || 1 });
+  if (draft?.type === 'lots') return t('games.preview.lots', { wins: c.wins, prizes: draft.prizes?.length ? draft.prizes.filter(Boolean).join(', ') : '', end: c.reveal === 'end' });
+  if (draft?.type === 'rps') return t('games.preview.rps', { target: c.target === 'lose' ? 'lose' : 'win' });
+  if (draft?.type === 'marble') return t('games.preview.marble', { items: (draft.labels || []).join(' · ') });
   if (WORD_TYPES.includes(draft?.type)) return wordPreviewLine(draft);
   if (isSecretGame(draft?.type)) return secretPreviewLine(draft);
-  if (draft?.type === 'omok') return `${draft.opponent ? `${String(draft.opponent).replace(/님$/u, '')}님에게 도전해요` : '누구나 도전할 수 있어요'} · 15×15 · 수당 60초`;
-  return '올리면 구성원이 참가할 수 있어요';
+  if (draft?.type === 'omok') return t('games.preview.omok', { name: draft.opponent ? String(draft.opponent).replace(/님$/u, '') : '' }); // hangul-ok: strips the 님 suffix typed with the opponent name (data, not display text)
+  return t('games.preview.other');
 }
 
 /** 움직임 줄이기: Mac 은 시스템 설정, 폰은 ui/motion.js 가 옮긴 html[data-reduced-motion] */
@@ -477,19 +481,19 @@ export function gameFoot(game, meId = null, nameOf = (id) => String(id)) {
   const ids = game.startPlayers?.length && game.status !== 'open' ? game.startPlayers : (game.players || []).map((p) => p.userId);
   if (game.type === 'wheel') {
     const rounds = game.state?.rounds || [];
-    return { ids: [...new Set(rounds.map((r) => r.by).filter((id) => id != null))], count: rounds.length ? `${rounds.length}회차` : '', note: '' };
+    return { ids: [...new Set(rounds.map((r) => r.by).filter((id) => id != null))], count: rounds.length ? t('games.rounds.session', { n: rounds.length }) : '', note: '' };
   }
   // 구슬 경주: 올린 사람 얼굴 + 구슬 수
-  if (game.type === 'marble') return { ids: game.createdBy ? [game.createdBy] : [], count: `구슬 ${game.config?.count || 0}개`, note: '' };
+  if (game.type === 'marble') return { ids: game.createdBy ? [game.createdBy] : [], count: t('games.count.marbles', { n: game.config?.count || 0 }), note: '' };
   // 마피아 진행 중: 살아 있는 사람 수(누가 무슨 역할인지는 없음)
-  if (game.type === 'mafia' && game.status === 'running') return { ids, count: `${game.state?.alive?.length || 0}명 생존`, note: '' };
+  if (game.type === 'mafia' && game.status === 'running') return { ids, count: t('games.count.alive', { n: game.state?.alive?.length || 0 }), note: '' };
   if (game.type === 'rps' && game.status === 'running') {
     const v = rpsView(game);
     const others = v.chips.filter((c) => !c.thrown && c.userId !== meId).map((c) => nameOf(c.userId));
-    const note = !isMyGameTurn(game, meId) && others.length ? `${others.join('·')}님이 내는 중` : '';
-    return { ids, count: `${v.alive.length}명 남음`, note };
+    const note = !isMyGameTurn(game, meId) && others.length ? t('games.rps.waiting', { names: others }) : '';
+    return { ids, count: t('games.count.left', { n: v.alive.length }), note };
   }
-  return { ids, count: ids.length ? `${ids.length}명` : '', note: '' };
+  return { ids, count: ids.length ? t('games.count.people', { n: ids.length }) : '', note: '' };
 }
 
 /** 모아 보기 한 줄의 보조 글: "주사위 · 끝 · 가장 높은 사람 지영님 · 3명" (진행 중이면 "진행 중"부터) */
@@ -500,9 +504,9 @@ export function gameSummary(game, nameOf, meId = null, meta = null) {
   if (game.status === 'ended') parts.push(gameResultText(game, nameOf, meta));
   if (game.type === 'wheel') {
     const k = game.state?.rounds?.length || 0;
-    if (k > 1 && game.status !== 'ended') parts.push(`${k}회차`);
-  } else if (game.type === 'marble') parts.push(`구슬 ${game.config?.count || 0}개`);
-  else if (n) parts.push(`${n}명`);
+    if (k > 1 && game.status !== 'ended') parts.push(t('games.rounds.session', { n: k }));
+  } else if (game.type === 'marble') parts.push(t('games.count.marbles', { n: game.config?.count || 0 }));
+  else if (n) parts.push(t('games.count.people', { n }));
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -552,24 +556,11 @@ export function setupFromDraft(draft, { opponent = null, referee = null } = {}) 
   return f;
 }
 /** 종류별 한 줄 설명(설정 창 머리) */
-export const setupDesc = (type) => ({
-  wheel: '항목을 입력하면 서버가 한 칸을 뽑아 바로 돌려요. 다시 돌리면 같은 카드에 회차가 쌓여요(5회까지).',
-  dice: '각자 주사위를 굴려 정해요. 30초 안에 굴리지 않으면 서버가 대신 굴리고, 동점이면 동점자끼리 다시 굴려요.',
-  lots: '사람마다 제비 한 장씩 뽑아요. 제비 순서는 서버가 섞어 정해 먼저 뽑아도 유불리가 없어요.',
-  rps: '동시에 내고 한꺼번에 공개해요. 낸 손은 공개 전까지 서버만 알아요. 비기면 다시 해요.',
-  omok: '15×15 판에 흑백을 번갈아 두어 다섯 줄(6목 이상도)을 먼저 만들면 이겨요. 흑은 서버가 뽑고, 수당 60초예요. 시간 초과 3번이면 져요.',
-  wordchain: '앞 말의 끝 글자로 시작하는 낱말을 이어요(두음법칙 허용). 서버가 규칙을 먼저 보고, 사전에 있는 말인지는 심판 봇이 판정해요. 차례 20초.',
-  choseong: '심판 봇이 주제에 맞는 낱말을 내면 초성만 보고 먼저 맞혀요. 라운드 45초, 20초에 뜻풀이가 나와요. 문제는 심판 봇 주인에게도 보이지 않아요.',
-  quiz: '심판 봇이 낸 문제를 모두 같이 풀어요. 문제당 20초, 맞히면 100점에 빠르기 점수를 더해요. 문제는 심판 봇 주인에게도 보이지 않아요.',
-  twenty: '심판 봇이 정한 것을 예/아니요 질문 스무 번 안에 맞혀요. 모두 한 팀이에요. 정답은 심판 봇 주인에게도 보이지 않아요.',
-  liar: '한 사람만 제시어를 몰라요. 차례대로 한 줄씩 설명하고 라이어를 찾아요. 제시어와 라이어는 서버가 뽑아 각자에게만 보내요. 설명 30초, 투표 60초.',
-  mafia: '밤에는 마피아가 몰래 한 사람을 지목하고, 낮에는 토론해 마피아를 찾아요. 역할은 서버가 나눠 각자에게만 알려요. 밤 60초, 낮 토론 3분, 투표 60초.',
-  marble: '항목 하나가 이름 붙은 구슬 하나예요. 판을 굴러 결승을 먼저 지난 순서가 순위예요. [출발]을 누르면 모든 화면에서 같은 경주가 펼쳐져요.',
-}[type] || '');
+export const setupDesc = (type) => (['wheel', 'dice', 'lots', 'rps', 'omok', 'wordchain', 'choseong', 'quiz', 'twenty', 'liar', 'mafia', 'marble'].includes(type) ? t(`games.setup.desc.${type}`) : '');
 /** 참가 방식 안내 */
 export const setupModeHint = (type, mode, n) => (mode === 'all'
-  ? `지금 채널 구성원 ${n}명이 바로 ${type === 'lots' ? '뽑아요' : type === 'rps' ? '내요' : '굴려요'}.`
-  : '각자 [참가]를 누르고, 내가 [시작]을 눌러요.');
+  ? t(type === 'lots' ? 'games.setup.modeAllLots' : type === 'rps' ? 'games.setup.modeAllRps' : 'games.setup.modeAllRoll', { n })
+  : t('games.setup.modeOpen'));
 
 /**
  * 설정 창 값 → 올릴 game 요청(content.mjs 가 잠가요). 문제가 있으면 { error }.
@@ -577,14 +568,14 @@ export const setupModeHint = (type, mode, n) => (mode === 'all'
  */
 export function gameRequest(type, f, { everyone = [], nameOf = (id) => String(id) } = {}) {
   const mod = gameModule(type);
-  if (!mod) return { error: '아직 열 수 없는 게임이에요.' };
+  if (!mod) return { error: t('games.err.unavailable') };
   const title = String(f.title || '').trim();
   let game;
   if (type === 'wheel') {
     const labels = f.source === 'people' ? (f.people || everyone).map(nameOf) : splitItems(f.text);
-    if (labels.length < 2) return { error: '항목을 2개 이상 정해 주세요.' };
-    if (labels.length > 12) return { error: '항목은 12개까지예요.' };
-    if (labels.some((l) => l.length > 20)) return { error: '항목은 20자까지 입력할 수 있어요.' };
+    if (labels.length < 2) return { error: t('games.err.itemsMin') };
+    if (labels.length > 12) return { error: t('games.err.itemsMax') };
+    if (labels.some((l) => l.length > 20)) return { error: t('games.err.itemLen') };
     // 칸 비중(선택, 1~5): 켰을 때만, 항목 수만큼(모자라면 1)
     const weights = f.weighted ? labels.map((_, i) => Math.max(1, Math.min(5, Number(f.weights?.[i]) || 1))) : null;
     // 바로 돌리는 게임이지만 salt 는 여기서 만들지 않아요: 잠그기 계층(content.mjs)이 씨앗 약속을 받은 뒤 시도마다 새로 만들어요.
@@ -600,7 +591,7 @@ export function gameRequest(type, f, { everyone = [], nameOf = (id) => String(id
     game = { type, title, config: { opponent: Number.isSafeInteger(f.opponent) ? f.opponent : null } };
   } else if (WORD_TYPES.includes(type)) {
     // AI 심판 말놀이: 늘 모집 카드. 심판(고른 사람의 AI)은 서버가 AI 연결·심판 스위치를 다시 확인해요. 주제는 잠긴 본문에 들어가요.
-    if (!Number.isSafeInteger(f.referee)) return { error: '심판 봇을 선택해 주세요.' };
+    if (!Number.isSafeInteger(f.referee)) return { error: t('games.err.pickReferee') };
     const topic = String(f.topic || '').trim();
     const config = type === 'wordchain' ? { lives: Number(f.lives) || 1 } : type === 'choseong' ? { rounds: Number(f.rounds) || 10 }
       : type === 'quiz' ? { count: Number(f.quizCount) || 5, format: f.format === 'short' ? 'short' : 'choice' } : {};
@@ -613,8 +604,8 @@ export function gameRequest(type, f, { everyone = [], nameOf = (id) => String(id
   } else {
     // 방 사람 모두 바로 시작은 바로 결정 게임(directStart)만. 그 밖은 늘 모집 카드
     const all = f.mode === 'all' && !!mod.directStart;
-    if (all && everyone.length > mod.maxPlayers) return { error: `${mod.name}는 ${mod.maxPlayers}명까지예요. 모집해서 시작해 주세요.` };
-    if (all && everyone.length < mod.minPlayers) return { error: `${mod.name}는 ${mod.minPlayers}명 이상이 할 수 있어요. 모집해서 시작해 주세요.` };
+    if (all && everyone.length > mod.maxPlayers) return { error: t('games.err.maxPlayers', { name: gameName(type), max: mod.maxPlayers }) };
+    if (all && everyone.length < mod.minPlayers) return { error: t('games.err.minPlayers', { name: gameName(type), min: mod.minPlayers }) };
     let config;
     let prizes = [];
     if (type === 'dice') config = { target: f.target === 'low' ? 'low' : 'high', count: Number(f.count) || 1 };
@@ -622,7 +613,7 @@ export function gameRequest(type, f, { everyone = [], nameOf = (id) => String(id
     else if (type === 'lots') {
       prizes = splitItems(f.prizes);
       const wins = Math.max(Number(f.wins) || 1, prizes.length);
-      if (all && wins >= everyone.length) return { error: `당첨은 참가자(${everyone.length}명)보다 적게 정해 주세요.` };
+      if (all && wins >= everyone.length) return { error: t('games.err.winsTooMany', { n: everyone.length }) };
       config = { wins, reveal: f.reveal === 'end' ? 'end' : 'each' };
     } else config = {};
     // 방 사람 모두 바로 시작해도 salt 는 잠그기 계층이 약속을 받은 뒤 만들어요(돌림판과 같음).
@@ -651,8 +642,8 @@ export const wordRecordRows = (game, nameOf) => (game?.state?.chain || []).map((
  */
 export function mafiaRecordRows(game, nameOf) {
   const days = (game?.state?.events || []).map((e) => (e.kind === 'night'
-    ? `밤 ${e.n} · ${e.died != null ? `${nameOf(e.died)}님이 쓰러졌어요` : '아무도 쓰러지지 않았어요'}`
-    : `낮 ${e.n} 투표 · ${e.out != null ? `${nameOf(e.out)}님 처형${e.counts?.[String(e.out)] ? `(${e.counts[String(e.out)]}표)` : ''}` : '처형 없음'}${e.abstain ? ` · 기권 ${e.abstain}` : ''}`));
+    ? (e.died != null ? t('games.record.night', { n: e.n, name: nameOf(e.died) }) : t('games.record.nightNone', { n: e.n }))
+    : t('games.record.day', { n: e.n, hasOut: e.out != null, out: e.out != null ? nameOf(e.out) : '', votes: e.out != null ? e.counts?.[String(e.out)] || 0 : 0, abstain: e.abstain || 0 })));
   const roles = game?.result?.roles || {};
   const nights = game?.status === 'ended' ? (game.result?.nights || []).map((nt) => nightLogLine(nt, nameOf, roles)) : [];
   return { days, nights };

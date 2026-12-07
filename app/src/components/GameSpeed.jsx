@@ -3,14 +3,16 @@
 // 보는 속도만 바꿔요. 결과는 서버가 이미 정했고, 다른 사람 화면과도 상관없어요.
 // 이 파일은 Mac 전용 부품(ui.jsx)을 부르지 않아요(폰 빌드가 같이 가져가요).
 import React, { useEffect, useRef } from 'react';
+import { useT } from '../lib/i18n.jsx';
 import './gameSpeed.css';
 
 /** 빠르기 고르기: [1× 2× 4×]. 화면 읽기는 "빠르기, 2배" */
 export function SpeedPicker({ value, onChange, speeds = [1, 2, 4], className = '', disabled = false }) {
+  const { t } = useT();
   return (
-    <span className={`speed-pick${className ? ` ${className}` : ''}`} role="radiogroup" aria-label="빠르기">
+    <span className={`speed-pick${className ? ` ${className}` : ''}`} role="radiogroup" aria-label={t('games.speed.label')}>
       {speeds.map((n) => (
-        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n}배`} className={value === n ? 'on' : ''} disabled={disabled}
+        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={t('games.speed.times', { n })} className={value === n ? 'on' : ''} disabled={disabled}
           onClick={() => onChange(n)}>{n}×</button>
       ))}
     </span>
@@ -51,6 +53,7 @@ export function useHold(onHold, enabled = true) {
 
 /** 빨리 보는 중 표시(판 위 작은 꼬리표): "3배로 보는 중". rate: 지금 보는 빠르기 */
 export function SpeedTag({ rate }) {
+  const { t } = useT();
   if (!(rate > 1)) return null;
-  return <span className="speed-tag" aria-hidden="true">{rate}배로 보는 중</span>;
+  return <span className="speed-tag" aria-hidden="true">{t('games.speed.watching', { rate })}</span>;
 }

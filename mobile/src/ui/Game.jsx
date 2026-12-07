@@ -486,7 +486,7 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
           </> : null}
           {secret ? <>
             <p className="game-setup-label">{type === 'mafia' ? '진행자' : '심판'}</p>
-            <HostPicker members={members} meId={me?.id} value={referee} onChange={(id) => { haptic('select'); set({ referee: id }); }} label={type === 'mafia' ? '진행자' : '심판'} />
+            <HostPicker members={members} meId={me?.id} value={referee} onChange={(id) => { haptic('select'); set({ referee: id }); }} kind={type === 'mafia' ? 'host' : 'referee'} />
             <p className="sheet-note">{type === 'mafia' ? '진행자 봇은 누가 쓰러졌는지·투표 결과 같은 공개 정보만 받아 진행 멘트를 해요. 역할·밤 행동은 받지 않아요.' : '라이어가 말한 제시어가 글자는 다르지만 같은 뜻인지 심판 봇이 판정해요. 없으면 같은 말만 인정해요.'}</p>
             {type === 'liar' ? <>
               <p className="game-setup-label">주제</p>

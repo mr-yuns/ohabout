@@ -1,13 +1,15 @@
 // 오목 카드의 화면 공용 규칙(Mac components/Omok.jsx·폰 mobile/src/ui/OmokFull.jsx 가 같이 씀). 규칙 판정은 서버(core/games/omok.mjs)가 해요.
 import { OMOK_SIZE, OMOK_TIMEOUTS } from '../../core/games/omok.mjs';
+import { t } from '../../core/i18n/index.mjs';
+import { tTable } from './tTable.js';
 
 export { OMOK_SIZE, OMOK_TIMEOUTS };
-export const OMOK_COLOR_NAMES = { b: '흑', w: '백' };
+export const OMOK_COLOR_NAMES = tTable('games.omok.color', ['b', 'w']);
 
 /** 칸 이름(읽기·안내): 위에서 y+1 번째 줄, 왼쪽에서 x+1 번째 칸 → "8행 12열" */
-export const omokCellName = (x, y) => `${y + 1}행 ${x + 1}열`;
+export const omokCellName = (x, y) => t('games.omok.cell', { row: y + 1, col: x + 1 });
 /** 기보 한 줄: "23수 흑 8행 12열" */
-export const omokMoveText = (stone, n) => (stone ? `${n}수 ${OMOK_COLOR_NAMES[stone[2]]} ${omokCellName(stone[0], stone[1])}` : '');
+export const omokMoveText = (stone, n) => (stone ? t('games.omok.move', { n, color: OMOK_COLOR_NAMES[stone[2]], cell: omokCellName(stone[0], stone[1]) }) : '');
 /** n 수까지의 돌(다시 보기) */
 export const omokStonesAt = (stones = [], n = stones.length) => stones.slice(0, Math.max(0, Math.min(n, stones.length)));
 /** 칸 → 'b'|'w'|'' 찾기 표 */
@@ -39,18 +41,16 @@ export const omokCanPlace = (game, meId) => game?.status === 'running' && game.p
 /** 카드 안내 한 줄(시간 초과·무르기 결과·무르기 요청 중) */
 export function omokNote(game, nameOf, meId = null) {
   const st = game?.state || {};
-  const who = (c) => {
-    const id = c === 'b' ? st.black : st.white;
-    return id === meId ? '내' : `${nameOf(id)}님`;
-  };
+  const idOf = (c) => (c === 'b' ? st.black : st.white);
+  const mine = (c) => idOf(c) === meId;
   if (game?.status === 'running' && game.phase === 'undo') {
     const asker = st.ask === 'b' ? st.black : st.white;
-    return asker === meId ? '무르기를 요청했어요. 상대의 답을 기다리는 중' : `${nameOf(asker)}님이 방금 둔 수를 무르자고 해요`;
+    return asker === meId ? t('games.omok.note.undoMine') : t('games.omok.note.undoOther', { name: nameOf(asker) });
   }
   const n = st.note;
   if (!n) return '';
-  if (n.kind === 'timeout') return `${who(n.c) === '내' ? '내가' : `${who(n.c)}이`} 시간을 넘겨 차례가 넘어갔어요(초과 ${st.timeouts?.[n.c] || 0}/${OMOK_TIMEOUTS})`;
-  if (n.kind === 'undo') return n.accepted ? `무르기를 받아 ${who(n.c)} 수를 거뒀어요` : n.auto ? '무르기에 답이 없어 그대로 이어가요' : '무르기를 거절했어요';
+  if (n.kind === 'timeout') return t(mine(n.c) ? 'games.omok.note.timeoutMine' : 'games.omok.note.timeoutOther', { name: nameOf(idOf(n.c)), n: st.timeouts?.[n.c] || 0, max: OMOK_TIMEOUTS });
+  if (n.kind === 'undo') return n.accepted ? t(mine(n.c) ? 'games.omok.note.undoneMine' : 'games.omok.note.undoneOther', { name: nameOf(idOf(n.c)) }) : n.auto ? t('games.omok.note.undoAuto') : t('games.omok.note.undoDeclined');
   return '';
 }
 
@@ -61,24 +61,23 @@ export function omokNote(game, nameOf, meId = null) {
 export function omokResultText(game, nameOf, meId = null) {
   const r = game?.result;
   if (!r) return '';
-  if (r.stopped) return '여기서 끝냈어요';
-  if (r.reason === 'draw') return '판이 다 차서 비겼어요';
+  if (r.stopped) return t('games.result.stopped');
+  if (r.reason === 'draw') return t('games.omok.result.draw');
   const st = game.state || {};
   const loser = r.winner === st.black ? st.white : st.black;
-  const won = r.winner === meId ? '내가 이겼어요' : `${nameOf(r.winner)}님이 이겼어요`;
-  const lost = loser === meId ? '나' : `${nameOf(loser)}님`;
-  if (r.reason === 'five') return `${won} · ${OMOK_COLOR_NAMES[r.color]} ${r.length > 5 ? `${r.length}목` : '다섯 줄'} · ${r.count}수`;
-  if (r.reason === 'timeout') return `${won} · ${lost} 시간 초과 ${OMOK_TIMEOUTS}번`;
-  if (r.reason === 'resign') return `${won} · ${lost} 기권`;
-  if (r.reason === 'leave') return `${won} · ${lost} 나감`;
-  return won;
+  const who = { winnerMe: r.winner === meId, winner: nameOf(r.winner), loserMe: loser === meId, loser: nameOf(loser) };
+  if (r.reason === 'five') return t('games.omok.result.five', { ...who, color: OMOK_COLOR_NAMES[r.color], length: r.length, count: r.count });
+  if (r.reason === 'timeout') return t('games.omok.result.timeout', { ...who, max: OMOK_TIMEOUTS });
+  if (r.reason === 'resign') return t('games.omok.result.resign', who);
+  if (r.reason === 'leave') return t('games.omok.result.leave', who);
+  return t('games.omok.result.won', who);
 }
 
 /** 제목이 없을 때의 카드 제목("지영 vs 나", 흑 먼저). 흑백이 정해지기 전이면 '' */
 export function omokTitle(game, nameOf, meId = null) {
   const st = game?.state || {};
   if (!st.black) return '';
-  const n = (id) => (id === meId ? '나' : nameOf(id));
+  const n = (id) => (id === meId ? t('games.omok.me') : nameOf(id));
   return `${n(st.black)} vs ${n(st.white)}`;
 }
 
@@ -86,5 +85,5 @@ export function omokTitle(game, nameOf, meId = null) {
 export function omokDuration(game) {
   if (!game?.startedAt || !game?.endedAt) return '';
   const sec = Math.max(1, Math.round((Date.parse(game.endedAt) - Date.parse(game.startedAt)) / 1000));
-  return sec >= 60 ? `${Math.round(sec / 60)}분` : `${sec}초`;
+  return sec >= 60 ? t('games.omok.minutes', { n: Math.round(sec / 60) }) : t('games.omok.seconds', { n: sec });
 }

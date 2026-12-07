@@ -3,6 +3,7 @@
 // 멘션 목록 "게임 심판 가능", 카드 ⋯ [기록 보기](오목·끝말잇기·마피아), 맡긴 일의 오목 상대 지정.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import ko from '../core/i18n/ko/index.mjs';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { GAME_CATALOG, advance, canStartGame, gameHost, gameModule, seedHashOf, verifyFairness } from '../core/games/index.mjs';
@@ -282,7 +283,8 @@ test('기록 보기: 오목 수 순서·끝말잇기 단어·마피아 밤낮 �
   const ended = { ...running, status: 'ended', result: { winner: 'citizens', roles: { 3: 'mafia' }, nights: [{ n: 1, kill: 2, protect: 1, check: 3 }] } };
   assert.deepEqual(mafiaRecordRows(ended, nameOf).nights, ['밤 1 · 마피아 → 현우 · 의사 → 지영 · 경찰 → 도윤(마피아)']);
   // 두 앱 카드 ⋯ 메뉴에 [기록 보기]
-  assert.match(read('../src/components/Game.jsx'), /\{record && <MenuItem onClick=\{\(\) => \{ setMenu\(null\); setRecordOpen\(true\); \}\}>기록 보기<\/MenuItem>\}/);
+  assert.match(read('../src/components/Game.jsx'), /\{record && <MenuItem onClick=\{\(\) => \{ setMenu\(null\); setRecordOpen\(true\); \}\}>\{t\('games\.gameUi\.viewRecord'\)\}<\/MenuItem>\}/);
+  assert.equal(ko.games.gameUi.viewRecord, '기록 보기');
   assert.match(read('../../mobile/src/ui/Game.jsx'), /setRecordOpen\(true\); \}\}>기록 보기<\/SheetAction>/);
 });
 

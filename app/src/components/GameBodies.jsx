@@ -9,6 +9,7 @@ import {
   ticketName, wheelRotation, wheelRounds, wheelSlices,
 } from '../lib/games.js';
 import { MarbleBody } from './MarbleRace.jsx';
+import { useT } from '../lib/i18n.jsx';
 
 // 움직임 길이는 motion.css 토큰을 읽어 써요(원칙 8: JS 로 움직일 때도 토큰).
 function tokenMs(name, fallback) {
@@ -41,24 +42,25 @@ export function DieFace({ value, size = 22, rolled = false }) {
 }
 
 export function DiceBody({ game, nameOf, face, meId, live = true, dieSize = 22 }) {
+  const { t } = useT();
   const rows = diceRows(game);
   const count = game.config?.count || 1;
   const fresh = useFresh(rows.filter((r) => r.value).map((r) => `${r.userId}:${game.state?.round || 1}:${r.value}`), live);
   if (game.status === 'open') {
-    return <p className="game-line">{game.config?.target === 'low' ? '가장 낮은 사람' : '가장 높은 사람'}이 정해져요{count > 1 ? ` · 주사위 ${count}개` : ''} · 모이면 시작해요</p>;
+    return <p className="game-line">{t('games.bodyUi.dice.open', { target: game.config?.target === 'low' ? 'low' : 'high', count })}</p>;
   }
   const tied = game.status === 'running' && game.state?.tied;
   return (
     <>
-      {tied && <p className="game-line">동점이라 {game.state.tied.map((id) => `${nameOf(id)}님`).join('·')}이 다시 굴려요 · {game.state.round}라운드</p>}
-      <ul className="game-rows" aria-label="주사위 결과">
+      {tied && <p className="game-line">{t('games.bodyUi.dice.tied', { names: game.state.tied.map((id) => nameOf(id)), round: game.state.round })}</p>}
+      <ul className="game-rows" aria-label={t('games.bodyUi.dice.results')}>
         {rows.map((r) => (
           <li key={r.userId} className={`game-row${r.win ? ' win' : ''}${r.userId === meId ? ' me' : ''}${r.left || r.done ? ' out' : ''}`}>
             {face(r.userId)}
-            <span className="game-row-name">{nameOf(r.userId)}{r.userId === meId && <small>나</small>}{r.auto && <small>자동</small>}{r.again && <small>다시</small>}{r.left && <small>나감</small>}</span>
+            <span className="game-row-name">{nameOf(r.userId)}{r.userId === meId && <small>{t('games.you')}</small>}{r.auto && <small>{t('games.bodyUi.tag.auto')}</small>}{r.again && <small>{t('games.bodyUi.tag.again')}</small>}{r.left && <small>{t('games.bodyUi.tag.left')}</small>}</span>
             <span className="game-row-val">
               {r.value ? <>{r.faces.map((v, i) => <DieFace key={i} value={v} size={dieSize} rolled={fresh.has(`${r.userId}:${game.state?.round || 1}:${r.value}`)} />)}<b>{r.value}</b></>
-                : r.waiting ? <>{Array.from({ length: count }, (_, i) => <DieFace key={i} size={dieSize} />)}<span>기다리는 중</span></> : <span>—</span>}
+                : r.waiting ? <>{Array.from({ length: count }, (_, i) => <DieFace key={i} size={dieSize} />)}<span>{t('games.bodyUi.dice.waiting')}</span></> : <span>—</span>}
             </span>
           </li>
         ))}
@@ -88,6 +90,7 @@ const cut = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text)
  * 기다리기 싫으면 원판이나 [바로 보기]를 눌러 그 자리에서 멈춘 칸을 봐요(결과는 서버가 이미 정함, 이 화면만).
  */
 export function WheelBody({ game, meta, nameOf, live = true, size = 168, onSpin }) {
+  const { t } = useT();
   const labels = meta?.labels || [];
   const { rounds, last, count, weights } = wheelRounds(game);
   const n = count || labels.length || 1;
@@ -109,9 +112,9 @@ export function WheelBody({ game, meta, nameOf, live = true, size = 168, onSpin 
     onSpin?.(true);
     // 한 번 그린 뒤에 각도를 바꿔야 옮겨 가는 움직임이 생겨요.
     const raf = requestAnimationFrame(() => requestAnimationFrame(() => setRot((r) => wheelRotation(last.index, n, r, 5, weights))));
-    const t = setTimeout(() => { setSpinning(false); onSpin?.(false); }, tokenMs('--dur-spin', 2400));
-    stopTimer.current = t;
-    return () => { cancelAnimationFrame(raf); clearTimeout(t); };
+    const timer = setTimeout(() => { setSpinning(false); onSpin?.(false); }, tokenMs('--dur-spin', 2400));
+    stopTimer.current = timer;
+    return () => { cancelAnimationFrame(raf); clearTimeout(timer); };
   }, [rounds.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onSpin?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
   // 건너뛰기: 움직임 없이 멈출 칸으로 바로(transition 끔), 결과를 보여요.
@@ -133,7 +136,7 @@ export function WheelBody({ game, meta, nameOf, live = true, size = 168, onSpin 
       <div className={`wheel-dial${spinning ? ' skippable' : ''}`} style={{ width: size, height: size }} onClick={spinning ? skip : undefined}>
         <svg className="wheel-pointer" width="14" height="10" viewBox="0 0 14 10" aria-hidden="true"><path d="M0 0h14L7 10z" fill="currentColor" /></svg>
         <div className={`wheel-spin${spinning ? ' moving' : ''}${skipped ? ' skip' : ''}`} style={{ transform: `rotate(${rot}deg)` }}>
-          <svg width={size} height={size} viewBox="-100 -100 200 200" role="img" aria-label={`항목 ${n}개: ${labels.join(', ')}`}>
+          <svg width={size} height={size} viewBox="-100 -100 200 200" role="img" aria-label={t('games.bodyUi.wheel.items', { n, labels: labels.join(', ') })}>
             {Array.from({ length: n }, (_, i) => (
               <path key={`s${i}`} d={slicePath(slices[i], n, R)} fill={`var(--t${i % TONES}-bg)`} stroke="var(--surface)" strokeWidth="1.5" />
             ))}
@@ -155,18 +158,18 @@ export function WheelBody({ game, meta, nameOf, live = true, size = 168, onSpin 
       <div className="wheel-side">
         {spinning ? (
           <>
-            <p className="game-line">{by ? `${by}님이 돌렸어요` : '돌리는 중이에요'}</p>
+            <p className="game-line">{by ? t('games.bodyUi.wheel.spunBy', { name: by }) : t('games.bodyUi.wheel.spinning')}</p>
             <p className="wheel-wait" aria-hidden="true">…</p>
-            <p className="game-line">모든 화면이 같은 칸에 멈춰요</p>
-            <button type="button" className="btn text sm wheel-skip" onClick={skip}>바로 보기</button>
+            <p className="game-line">{t('games.bodyUi.wheel.sameSlot')}</p>
+            <button type="button" className="btn text sm wheel-skip" onClick={skip}>{t('games.bodyUi.wheel.skip')}</button>
           </>
         ) : last ? (
           <div className="wheel-result" key={rounds.length}>
-            <small>{rounds.length}회차 결과</small>
+            <small>{t('games.bodyUi.wheel.resultOf', { n: rounds.length })}</small>
             <b className="selectable">{label(last.index)}</b>
             {rounds.length > 0 && (
               <ol className="wheel-rounds">
-                {rounds.map((r, i) => <li key={i}>{i + 1}회차 <b>{label(r.index)}</b>{r.by != null && <> · {nameOf(r.by)}</>}</li>)}
+                {rounds.map((r, i) => <li key={i}>{t('games.rounds.session', { n: i + 1 })} <b>{label(r.index)}</b>{r.by != null && <> · {nameOf(r.by)}</>}</li>)}
               </ol>
             )}
           </div>
@@ -185,26 +188,27 @@ const TicketGlyph = () => (
 );
 
 export function LotsBody({ game, meta, mine, nameOf, face, meId, live = true }) {
+  const { t } = useT();
   const prizes = meta?.prizes || [];
   const v = lotsView(game, mine, meId);
   const fresh = useFresh(v.cells.filter((c) => !c.folded).map((c) => c.key), live);
   const each = game.config?.reveal !== 'end';
-  if (game.status === 'open') return <p className="game-line">당첨 {game.config?.wins}장{prizes.length ? `(${prizes.join(', ')})` : ''} · {each ? '뽑는 즉시 공개' : '모두 뽑은 뒤 공개'} · 모이면 시작해요</p>;
+  if (game.status === 'open') return <p className="game-line">{t('games.bodyUi.lots.open', { wins: game.config?.wins, prizes: prizes.length ? prizes.join(', ') : '', each })}</p>;
   return (
     <>
-      <p className="game-line">당첨 {v.wins}장 · 꽝 {Math.max(v.total - v.wins, 0)}장 · {each ? '뽑는 즉시 공개해요' : '모두 뽑으면 한꺼번에 공개해요'}</p>
-      <ul className="lots-grid" aria-label="제비">
+      <p className="game-line">{t('games.bodyUi.lots.status', { wins: v.wins, blank: Math.max(v.total - v.wins, 0), each })}</p>
+      <ul className="lots-grid" aria-label={t('games.bodyUi.lots.grid')}>
         {v.cells.map((c) => (c.folded ? (
-          <li key={c.key} className="lots-cell folded" aria-label="아직 뽑지 않은 제비"><TicketGlyph /><span>?</span></li>
+          <li key={c.key} className="lots-cell folded" aria-label={t('games.bodyUi.lots.folded')}><TicketGlyph /><span>?</span></li>
         ) : (
           <li key={c.key} className={`lots-cell${c.ticket != null && c.ticket >= 0 ? ' win' : ''}${c.userId === meId ? ' me' : ''}${fresh.has(c.key) ? ' fresh' : ''}`}>
             <span className="lots-who">{face(c.userId)}<span>{nameOf(c.userId)}</span></span>
-            <b>{c.ticket == null ? '뽑음' : ticketName(c.ticket, prizes)}</b>
-            {(c.auto || c.mine) && <small>{c.mine ? '나만 봐요' : '자동'}</small>}
+            <b>{c.ticket == null ? t('games.bodyUi.lots.drawn') : ticketName(c.ticket, prizes)}</b>
+            {(c.auto || c.mine) && <small>{c.mine ? t('games.bodyUi.lots.onlyMe') : t('games.bodyUi.tag.auto')}</small>}
           </li>
         )))}
       </ul>
-      {game.status === 'running' && <p className="game-line">남은 제비 {v.left}장</p>}
+      {game.status === 'running' && <p className="game-line">{t('games.bodyUi.lots.left', { n: v.left })}</p>}
       {game.status === 'ended' && <p className="game-result">{lotsResultText(game, nameOf, prizes)}</p>}
     </>
   );
@@ -222,21 +226,22 @@ export const HandIcon = ({ hand, size = 18 }) => (
 );
 
 function RpsRoundRows({ round, target, ended, decided, nameOf, face, meId, flip }) {
+  const { t } = useT();
   const out = new Set(round.out || []);
   return (
-    <ul className="game-rows" aria-label={`${round.round}라운드 공개`}>
+    <ul className="game-rows" aria-label={t('games.bodyUi.rps.reveal', { n: round.round })}>
       {Object.entries(round.hands).map(([key, hand]) => {
         const id = Number(key);
         const gone = out.has(id);
-        const tag = round.draw ? '다시' : gone ? (target === 'lose' ? '빠짐' : '탈락') : ended ? (id === decided ? (target === 'lose' ? '짐' : '이김') : '') : '다시';
+        const tag = round.draw ? 'again' : gone ? (target === 'lose' ? 'dropped' : 'out') : ended ? (id === decided ? (target === 'lose' ? 'lost' : 'won') : '') : 'again';
         // 색: 정해지지 않고 빠진 것(진 한 사람 찾기의 '빠짐'·'이김')은 초록, 걸린 쪽('다시'·'짐')은 빨강, '탈락'은 회색
-        const tone = tag === '빠짐' || tag === '이김' ? 'good' : tag === '탈락' ? '' : 'bad';
+        const tone = tag === 'dropped' || tag === 'won' ? 'good' : tag === 'out' ? '' : 'bad';
         return (
           <li key={key} className={`game-row${!gone && ended && id === decided ? ' win' : ''}${id === meId ? ' me' : ''}${flip ? ' flip' : ''}`}>
             {face(id)}
-            <span className="game-row-name">{nameOf(id)}{id === meId && <small>나</small>}</span>
-            <span className="game-row-val">{hand ? <><HandIcon hand={hand} size={16} /><span>{RPS_HAND_NAMES[hand]}</span></> : <span>안 냄</span>}</span>
-            {tag && <span className={`rps-tag ${tone}`}>{tag}</span>}
+            <span className="game-row-name">{nameOf(id)}{id === meId && <small>{t('games.you')}</small>}</span>
+            <span className="game-row-val">{hand ? <><HandIcon hand={hand} size={16} /><span>{RPS_HAND_NAMES[hand]}</span></> : <span>{t('games.bodyUi.rps.noThrow')}</span>}</span>
+            {tag && <span className={`rps-tag ${tone}`}>{t(`games.bodyUi.rps.tag.${tag}`)}</span>}
           </li>
         );
       })}
@@ -246,30 +251,31 @@ function RpsRoundRows({ round, target, ended, decided, nameOf, face, meId, flip 
 
 /** pick·onPick: 이번 라운드에 고른 손(카드가 [내기]에 붙여 보냄). canThrow: 내가 지금 낼 차례 */
 export function RpsBody({ game, mine, nameOf, face, meId, live = true, pick, onPick, canThrow, busy }) {
+  const { t } = useT();
   const v = rpsView(game);
   const rounds = game.state?.rounds || [];
   const fresh = useFresh(rounds.map((r) => `r${r.round}`), live);
-  if (game.status === 'open') return <p className="game-line">{v.target === 'lose' ? '진 한 사람' : '이긴 한 사람'}이 정해져요 · 모이면 시작해요</p>;
+  if (game.status === 'open') return <p className="game-line">{t('games.bodyUi.rps.open', { target: v.target })}</p>;
   const ended = game.status === 'ended';
   const decided = game.result?.userId ?? null;
   return (
     <>
       {v.last && (
         <div className="rps-last">
-          <p className="game-line"><b>{v.last.round}라운드 공개</b> · {rpsRoundText(v.last, v.target, ended)}</p>
+          <p className="game-line"><b>{t('games.bodyUi.rps.reveal', { n: v.last.round })}</b> · {rpsRoundText(v.last, v.target, ended)}</p>
           <RpsRoundRows round={v.last} target={v.target} ended={ended} decided={decided} nameOf={nameOf} face={face} meId={meId} flip={fresh.has(`r${v.last.round}`)} />
         </div>
       )}
       {game.status === 'running' && (
         <>
-          <p className="game-line"><b>{v.round}라운드</b> · {v.target === 'lose' ? '진 한 사람' : '이긴 한 사람'} 찾기 · 모두 내면 한꺼번에 공개해요</p>
-          <ul className="rps-chips" aria-label="낸 사람">
+          <p className="game-line"><b>{t('games.rounds.round', { n: v.round })}</b> · {t('games.bodyUi.rps.finding', { target: v.target })}</p>
+          <ul className="rps-chips" aria-label={t('games.bodyUi.rps.chips')}>
             {v.chips.map((c) => (
-              <li key={c.userId} className={`rps-chip${c.thrown ? ' done' : ''}`}>{face(c.userId)}<span>{c.userId === meId ? '나' : nameOf(c.userId)}</span><small>{c.thrown ? '냈어요' : '고르는 중'}</small></li>
+              <li key={c.userId} className={`rps-chip${c.thrown ? ' done' : ''}`}>{face(c.userId)}<span>{c.userId === meId ? t('games.you') : nameOf(c.userId)}</span><small>{c.thrown ? t('games.bodyUi.rps.threw') : t('games.bodyUi.rps.choosing')}</small></li>
             ))}
           </ul>
           {canThrow && (
-            <div className="rps-hands" role="radiogroup" aria-label="낼 손(1·2·3 키)">
+            <div className="rps-hands" role="radiogroup" aria-label={t('games.bodyUi.rps.hands')}>
               {RPS_HANDS.map((h, i) => (
                 <button key={h} type="button" role="radio" aria-checked={pick === h} disabled={busy} className={`rps-hand${pick === h ? ' on' : ''}`} onClick={() => onPick?.(h)}>
                   <HandIcon hand={h} size={22} /><span>{RPS_HAND_NAMES[h]}</span><small>{i + 1}</small>
@@ -277,21 +283,22 @@ export function RpsBody({ game, mine, nameOf, face, meId, live = true, pick, onP
               ))}
             </div>
           )}
-          {mine?.hand && <p className="game-line">내가 낸 손 <b>{RPS_HAND_NAMES[mine.hand]}</b> · 공개 전까지 나만 봐요</p>}
+          {mine?.hand && <p className="game-line">{t('games.bodyUi.rps.myHand')} <b>{RPS_HAND_NAMES[mine.hand]}</b> · {t('games.bodyUi.rps.onlyMe')}</p>}
         </>
       )}
-      {ended && <p className="game-result">{rpsResultText(game, nameOf)}{rounds.length > 1 && !game.result?.stopped ? <small> · {rounds.length}라운드</small> : null}</p>}
+      {ended && <p className="game-result">{rpsResultText(game, nameOf)}{rounds.length > 1 && !game.result?.stopped ? <small> · {t('games.rounds.round', { n: rounds.length })}</small> : null}</p>}
     </>
   );
 }
 
 /** 종류별 몸. 다음 단계 게임은 여기에 더해요. */
 export function QuickBody(props) {
+  const { t } = useT();
   const { game } = props;
   if (game.type === 'dice') return <DiceBody {...props} />;
   if (game.type === 'wheel') return <WheelBody {...props} />;
   if (game.type === 'lots') return <LotsBody {...props} />;
   if (game.type === 'rps') return <RpsBody {...props} />;
   if (game.type === 'marble') return <MarbleBody {...props} />;
-  return <p className="game-line">새 앱에서 할 수 있어요</p>;
+  return <p className="game-line">{t('games.bodyUi.newApp')}</p>;
 }
