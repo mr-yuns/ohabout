@@ -2,7 +2,7 @@
 // 번역하지 않은 한글이 코드에 얼마나 남았는지 세어 보여 줍니다(국제화 진행 지표).
 // 사용: node ci/check-hangul.mjs [--strict] [--json]
 //   --json    { total, files: { 경로: 개수 } } 를 출력
-//   --strict  하나라도 남아 있으면 종료 코드 1(모든 폴더)
+//   --strict  하나라도 남아 있으면 종료 코드 1(모든 폴더). 닫지 않은 `// hangul-ok-start` 가 있어도 1(뒤의 줄을 모두 몰래 건너뛰게 되니까)
 //   (옵션 없이도 STRICT_ROOTS 의 폴더에 한 줄이라도 있으면 종료 코드 1: 번역을 끝낸 폴더는 새 한글이 들어오지 못하게 막고, 나머지는 보고만 합니다)
 // 세는 곳: app/src, app/core, app/electron, mobile/src, server/src 의 .js/.jsx/.mjs/.cjs 에서 한글이 든 줄.
 // 건너뛰는 것: 주석 줄(//, /*, *), **/i18n/** (사전 파일: en 의 한글은 app/test/i18nDict.test.mjs 가 지킴) , 시험 폴더, ci/hangul-allow.txt 의 글로,
@@ -98,6 +98,23 @@ export function countHangul(source) {
   return n;
 }
 
+/** 닫지 않은 `// hangul-ok-start` 의 줄 번호(1부터). 열린 채로 또 start 가 오거나 파일이 끝나면 그 start 의 줄, 다 닫혔으면 0. */
+export function openMarker(source) {
+  let open = 0;
+  const lines = source.split('\n');
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].includes('// hangul-ok-start')) { if (open) return open; open = i + 1; } else if (lines[i].includes('// hangul-ok-end')) open = 0;
+  }
+  return open;
+}
+
+/** 종료 코드: 엄격 폴더에 한글이 남았거나, --strict 에서 한글이 남았거나 닫지 않은 마커가 있으면 1. */
+export function exitCode(result, { strict = false } = {}) {
+  if (Object.keys(strictFiles(result)).length) return 1;
+  if (strict && (result.total > 0 || Object.keys(result.unclosed || {}).length)) return 1;
+  return 0;
+}
+
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
@@ -107,18 +124,22 @@ function* walk(dir) {
 
 export function scan(root, allow = []) {
   const files = {};
+  const unclosed = {};
   for (const r of ROOTS) {
     const base = join(root, r);
     try { statSync(base); } catch { continue; }
     for (const file of walk(base)) {
       const rel = relative(root, file).split(sep).join('/');
       if (/(^|\/)i18n\//.test(rel) || allow.some((re) => re.test(rel))) continue;
-      const n = countHangul(readFileSync(file, 'utf8'));
+      const source = readFileSync(file, 'utf8');
+      const n = countHangul(source);
       if (n > 0) files[rel] = n;
+      const open = openMarker(source);
+      if (open) unclosed[rel] = open;
     }
   }
   const total = Object.values(files).reduce((a, b) => a + b, 0);
-  return { total, files };
+  return { total, files, unclosed };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -135,7 +156,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (Object.keys(blocked).length) {
     console.error(`번역하지 않은 한글이 ${STRICT_ROOTS.join(', ')} 에 남아 있어요(새 한글은 t() 로 옮기거나, 보내는 글이면 // hangul-ok: <까닭>):`);
     for (const [file, n] of Object.entries(blocked)) console.error(`${String(n).padStart(6)}  ${file}`);
-    process.exit(1);
   }
-  if (process.argv.includes('--strict') && result.total > 0) process.exit(1);
+  if (Object.keys(result.unclosed).length) {
+    console.error('닫지 않은 // hangul-ok-start 가 있어요(// hangul-ok-end 로 닫아 주세요):');
+    for (const [file, line] of Object.entries(result.unclosed)) console.error(`  ${file}:${line}`);
+  }
+  process.exit(exitCode(result, { strict: process.argv.includes('--strict') }));
 }
