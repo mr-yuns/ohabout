@@ -215,31 +215,31 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
     const s = { site: base.site, cloud: base.cloud, email, token };
     let me;
     try { me = await apiFetch(netFetch, `${base.site}/rest/api/${base.cloud ? 3 : 2}/myself`, { headers: { Authorization: authOf(s) }, label: 'Jira', clock: x.clock }); } catch (e) {
-      throw new x.HttpError(400, 'jira_token_check_failed', e?.status === 401 || e?.status === 403 ? 'Jira 가 이 토큰을 받지 않았어요. 메일·토큰을 다시 확인해 주세요.' : 'Jira 에 닿지 못했어요. 주소를 확인해 주세요.');
+      throw new x.HttpError(400, 'jira_token_check_failed', e?.status === 401 || e?.status === 403 ? 'errors.jira_token_check_failed' : 'errors.jira_token_check_failed_2');
     }
     const id = String(me?.accountId || me?.key || me?.name || '');
-    if (!id) throw new x.HttpError(400, 'jira_token_check_failed', 'Jira 사용자 정보를 받지 못했어요.');
+    if (!id) throw new x.HttpError(400, 'jira_token_check_failed', 'errors.jira_token_check_failed_3');
     return { id: id.slice(0, 128), name: clip(me.displayName || me.name, 100), email: clip(me.emailAddress, 200) };
   }
   /** 사람이 넣은 사이트 주소: 모양(jiraBase) + 내부 주소가 아닌지(DNS 를 풀어 봄) */
   async function baseOf(site, flavor) {
     let base;
     try { base = jiraBase(site, flavor === 'cloud' || flavor === 'dc' ? flavor : '', { allowLocal }); } catch (e) { throw new x.HttpError(400, 'bad_jira_url', e.message); }
-    try { await netFetch.check(base.site); } catch (e) { throw new x.HttpError(400, e?.blocked ? 'svc_url_blocked' : 'bad_jira_url', e?.blocked ? e.message : 'Jira 주소의 이름을 찾지 못했어요.'); }
+    try { await netFetch.check(base.site); } catch (e) { throw new x.HttpError(400, e?.blocked ? 'svc_url_blocked' : 'bad_jira_url', e?.blocked ? e.message : 'errors.bad_jira_url'); }
     return base;
   }
   async function saveConn(user, b) {
     const base = await baseOf(b.site, b.flavor);
     const token = String(b.token ?? '').trim();
-    if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'Jira 토큰을 그대로 붙여 넣어 주세요.');
+    if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'errors.bad_token_3');
     const email = String(b.email ?? '').trim();
-    if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'Jira Cloud 는 Atlassian 계정 메일과 API 토큰이 함께 필요해요.');
+    if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'errors.bad_email_3');
     const prefix = b.prefix === undefined || b.prefix === '' ? undefined : String(b.prefix).trim();
-    if (prefix !== undefined && !isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', '접두어는 / 같은 기호나 영문으로 시작하는 20자 안의 낱말이에요(예: /ohabout).');
+    if (prefix !== undefined && !isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', 'errors.bad_prefix');
     const cur = b.id != null ? x.connect.connection(Number(b.id)) : null;
-    if (b.id != null && (!cur || cur.provider !== 'jira' || cur.owner_id !== user.id)) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (b.id != null && (!cur || cur.provider !== 'jira' || cur.owner_id !== user.id)) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     const prev = cur ? secretOf(cur) : null;
-    if (cur && prev && jiraKey(prev) && jiraKey(prev) !== base.key) throw new x.HttpError(400, 'jira_host_changed', '토큰 바꾸기는 같은 Jira 사이트에서만 해요. 다른 사이트면 연결을 새로 더해 주세요.');
+    if (cur && prev && jiraKey(prev) && jiraKey(prev) !== base.key) throw new x.HttpError(400, 'jira_host_changed', 'errors.jira_host_changed');
     const me = await checkToken(base, { email, token });
     const id = x.connect.saveConnection({
       id: cur?.id ?? null, scope: 'user', ownerId: user.id, provider: 'jira', baseUrl: base.site, extAccount: me.name, label: base.host, state: 'ok', expiresAt: null,
@@ -316,13 +316,13 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
   }
   function checkScopes({ scopes }) {
     const bad = scopes.find((p) => !isJiraKey(p));
-    if (bad) throw new x.HttpError(400, 'bad_project', `Jira 프로젝트 키가 맞지 않아요: ${clip(bad, 40)}`);
+    if (bad) throw new x.HttpError(400, 'bad_project', 'errors.bad_project_3', undefined, { clip: clip(bad, 40) });
   }
   async function verifyScopes({ scopes, connection }) {
     checkScopes({ scopes });
     for (const key of scopes.slice(0, 50)) {
       try { await asConn(connection, 'GET', `/project/${encodeURIComponent(key)}`); } catch (e) {
-        throw new x.HttpError(400, 'jira_project_unreachable', e?.status === 404 || e?.status === 403 ? `이 토큰으로 닿지 않는 Jira 프로젝트예요: ${clip(key, 40)}` : 'Jira 에서 프로젝트를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+        throw new x.HttpError(400, 'jira_project_unreachable', e?.status === 404 || e?.status === 403 ? 'errors.jira_project_unreachable' : 'errors.jira_project_unreachable_2', undefined, { clip: clip(key, 40) });
       }
     }
     return true;
@@ -562,7 +562,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
   }
   const mineConn = (user, id) => {
     const c = connOf(Number(id));
-    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     return c;
   };
 
@@ -575,7 +575,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
       R('POST', '/api/svc-connect/jira', async (req, b) => {
         const user = x.writer(req);
         const info = x.connect.serverInfo();
-        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', `서버 공개 주소를 먼저 고쳐 주세요. ${info.problem || ''}`.trim());
+        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problem: info.problem });
         const id = await saveConn(user, b);
         if (b.id != null && q.hook.get(id)?.hook_id) await ensureHook(connOf(id));
         return { connection: connRowOut(connOf(id)) };
@@ -584,9 +584,9 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const user = x.writer(req);
         const base = await baseOf(b.site, b.flavor);
         let token = String(b.token ?? '').trim();
-        if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'Jira 토큰을 그대로 붙여 넣어 주세요.');
+        if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'errors.bad_token_3');
         const email = String(b.email ?? '').trim();
-        if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'Jira Cloud 는 Atlassian 계정 메일과 API 토큰이 함께 필요해요.');
+        if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'errors.bad_email_3');
         try {
           const me = await checkToken(base, { email, token });
           return { identity: x.connect.linkIdentity({ provider: 'jira', extId: `${base.key}/${me.id}`, userId: user.id, how: 'oauth', label: `${me.name} (${base.key})` }) };
@@ -596,7 +596,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const user = x.writer(req);
         const conn = mineConn(user, id);
         const prefix = String(b.prefix ?? '').trim();
-        if (!isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', '접두어는 / 같은 기호나 영문으로 시작하는 20자 안의 낱말이에요(예: /ohabout).');
+        if (!isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', 'errors.bad_prefix');
         const s = secretOf(conn);
         x.connect.saveConnection({ id: conn.id, scope: 'user', ownerId: user.id, provider: 'jira', baseUrl: conn.base_url, extAccount: conn.ext_account, label: conn.label, state: conn.state, expiresAt: conn.expires_at, secret: { ...s, prefix } });
         return { connection: connRowOut(connOf(conn.id)) };
@@ -609,7 +609,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         try {
           const r = await asConn(conn, 'GET', s.cloud ? '/project/search?maxResults=100&orderBy=key' : '/project', undefined, s);
           list = Array.isArray(r) ? r : Array.isArray(r?.values) ? r.values : [];
-        } catch (e) { throw new x.HttpError(502, 'jira_projects_failed', e?.status === 401 ? 'Jira 가 토큰을 거절했어요. 설정 › 연결에서 토큰을 바꿔 주세요.' : 'Jira 에서 프로젝트 목록을 받지 못했어요.'); }
+        } catch (e) { throw new x.HttpError(502, 'jira_projects_failed', e?.status === 401 ? 'errors.jira_projects_failed' : 'errors.jira_projects_failed_2'); }
         return { projects: list.filter((p) => isJiraKey(p?.key)).slice(0, 200).map((p) => ({ key: p.key, name: clip(p.name, 100) })) };
       }),
       R('POST', '/api/svc-connect/jira/(\\d+)/hook', async (req, b, [id]) => {

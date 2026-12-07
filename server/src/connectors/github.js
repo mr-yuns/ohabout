@@ -280,7 +280,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   function checkScopes({ user, scopes, connection }) {
     const have = reposOf(connection, user.id);
     const bad = scopes.find((r) => !isGhRepo(r) || !have.has(r));
-    if (bad) throw new x.HttpError(400, 'gh_repo_not_installed', `앱이 설치되지 않았거나 내가 확인하지 않은 저장소예요: ${clip(bad, 100)}`);
+    if (bad) throw new x.HttpError(400, 'gh_repo_not_installed', 'errors.gh_repo_not_installed', undefined, { clip: clip(bad, 100) });
   }
   const outKey = (ref) => `inst:${ref?.target?.installation || ''}`;
 
@@ -645,12 +645,12 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
 
   function admin(req) {
     const user = x.writer(req);
-    if (!x.adminOf(user)) throw new x.HttpError(403, 'admin_only', '서버 관리자만 할 수 있어요.');
+    if (!x.adminOf(user)) throw new x.HttpError(403, 'admin_only', 'errors.admin_only_2');
     return user;
   }
   function needUsable() {
     const info = x.connect.serverInfo();
-    if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', `서버 공개 주소를 먼저 고쳐 주세요. ${info.problem || ''}`.trim());
+    if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problem: info.problem });
   }
   const pub = () => String(x.publicUrl || '').replace(/\/+$/, '');
   function stateFor(purpose, userId, botId = null, data = {}) {
@@ -685,15 +685,15 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   async function checkApp(api, appId, pem) {
     let info;
     try { info = await gh(api, 'GET', '/app', { auth: `Bearer ${appJwt(appId, pem, x.clock())}` }); } catch (e) {
-      throw new x.HttpError(400, 'gh_app_check_failed', e?.status === 401 ? '앱 번호와 개인 키가 맞지 않아요.' : 'GitHub 에서 앱을 확인하지 못했어요. 주소와 앱 번호를 확인해 주세요.');
+      throw new x.HttpError(400, 'gh_app_check_failed', e?.status === 401 ? 'errors.gh_app_check_failed' : 'errors.gh_app_check_failed_2');
     }
-    if (String(info?.id) !== String(appId)) throw new x.HttpError(400, 'gh_app_check_failed', '앱 번호와 개인 키가 맞지 않아요.');
+    if (String(info?.id) !== String(appId)) throw new x.HttpError(400, 'gh_app_check_failed', 'errors.gh_app_check_failed');
     return info;
   }
   const pemOk = (v) => typeof v === 'string' && /-----BEGIN (RSA )?PRIVATE KEY-----/.test(v) && v.length < 20000;
   function cleanPem(v) {
-    if (!pemOk(v)) throw new x.HttpError(400, 'bad_private_key', '개인 키(.pem) 내용을 그대로 붙여 넣어 주세요.');
-    try { crypto.createPrivateKey(v); } catch { throw new x.HttpError(400, 'bad_private_key', '개인 키를 읽지 못했어요.'); }
+    if (!pemOk(v)) throw new x.HttpError(400, 'bad_private_key', 'errors.bad_private_key');
+    try { crypto.createPrivateKey(v); } catch { throw new x.HttpError(400, 'bad_private_key', 'errors.bad_private_key_2'); }
     return v.trim();
   }
 
@@ -846,8 +846,8 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         let base;
         try { base = ghBase(b.baseUrl); } catch (e) { throw new x.HttpError(400, 'bad_github_url', e.message); }
         const name = clip(b.name, 34);
-        if (!name) throw new x.HttpError(400, 'bad_name', '앱 이름을 입력해 주세요.');
-        if (b.org !== undefined && b.org !== '' && !ORG_RE.test(String(b.org))) throw new x.HttpError(400, 'bad_org', '조직 이름이 맞지 않아요.');
+        if (!name) throw new x.HttpError(400, 'bad_name', 'errors.bad_name_5');
+        if (b.org !== undefined && b.org !== '' && !ORG_RE.test(String(b.org))) throw new x.HttpError(400, 'bad_org', 'errors.bad_org');
         const st = stateFor('manifest', user.id, null, { web: base.web, api: base.api, name, public: b.public === true, org: b.org || '' });
         return { url: `${pub()}/o/github/manifest/${st}`, manifest: manifestOf(name, b.public === true) };
       }),
@@ -857,13 +857,13 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         let base;
         try { base = ghBase(b.baseUrl); } catch (e) { throw new x.HttpError(400, 'bad_github_url', e.message); }
         const appId = String(b.appId ?? '').trim();
-        if (!/^\d{1,12}$/.test(appId)) throw new x.HttpError(400, 'bad_app_id', '앱 번호(App ID)는 숫자예요.');
+        if (!/^\d{1,12}$/.test(appId)) throw new x.HttpError(400, 'bad_app_id', 'errors.bad_app_id');
         const pem = cleanPem(b.privateKey);
         const webhookSecret = String(b.webhookSecret ?? '');
-        if (webhookSecret.length < 16 || webhookSecret.length > 200) throw new x.HttpError(400, 'bad_webhook_secret', '웹훅 비밀값은 16자 이상이어야 해요.');
+        if (webhookSecret.length < 16 || webhookSecret.length > 200) throw new x.HttpError(400, 'bad_webhook_secret', 'errors.bad_webhook_secret');
         const info = await checkApp(base.api, appId, pem);
         const slug = String(info.slug || b.slug || '').toLowerCase();
-        if (!SLUG_RE.test(slug)) throw new x.HttpError(400, 'bad_slug', '앱 슬러그를 확인하지 못했어요.');
+        if (!SLUG_RE.test(slug)) throw new x.HttpError(400, 'bad_slug', 'errors.bad_slug');
         const id = saveApp({ appId, slug, name: info.name || slug, pem, webhookSecret, clientId: clip(b.clientId, 100), clientSecret: clip(b.clientSecret, 200), web: base.web, api: base.api, owner: clip(info.owner?.login, 100) }, user.id);
         return { app: appOut(x.connect.connection(id), true) };
       }),
@@ -871,7 +871,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         admin(req);
         const conn = appConn();
         const s = secretOf(conn);
-        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', '이 서버에 GitHub 앱이 없어요.');
+        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', 'errors.no_github_app');
         const pem = cleanPem(b.privateKey);
         await checkApp(s.apiUrl, s.appId, pem);
         x.connect.saveConnection({ id: conn.id, scope: 'server', ownerId: conn.owner_id, provider: 'github', baseUrl: conn.base_url, extAccount: conn.ext_account, label: conn.label, state: 'ok', secret: { ...s, pem } });
@@ -882,10 +882,10 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         admin(req);
         const conn = appConn();
         const s = secretOf(conn);
-        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', '이 서버에 GitHub 앱이 없어요.');
+        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', 'errors.no_github_app');
         const secret = crypto.randomBytes(32).toString('base64url');
         try { await gh(s.apiUrl, 'PATCH', '/app/hook/config', { auth: jwtOf(s), body: { secret } }); } catch {
-          throw new x.HttpError(502, 'gh_hook_config_failed', 'GitHub 앱 설정의 웹훅 비밀값을 바꾸지 못했어요.');
+          throw new x.HttpError(502, 'gh_hook_config_failed', 'errors.gh_hook_config_failed');
         }
         x.connect.saveConnection({ id: conn.id, scope: 'server', ownerId: conn.owner_id, provider: 'github', baseUrl: conn.base_url, extAccount: conn.ext_account, label: conn.label, state: conn.state,
           secret: { ...s, webhookSecret: secret, prevWebhookSecret: s.webhookSecret, prevUntil: x.clock() + GH_PREV_SECRET_MS } });
@@ -893,7 +893,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
       }),
       R('GET', '/api/svc-connect/github/deliveries', (req) => {
         const user = x.person(req);
-        if (!x.adminOf(user)) throw new x.HttpError(403, 'admin_only', '서버 관리자만 볼 수 있어요.');
+        if (!x.adminOf(user)) throw new x.HttpError(403, 'admin_only', 'errors.admin_only_3');
         const conn = appConn();
         return { deliveries: conn ? q.deliveries.all(conn.id, DELIVERIES_SHOWN).map((d) => ({ id: d.delivery, event: d.event, status: d.status, result: d.result, at: iso(d.at) })) : [] };
       }),
@@ -901,8 +901,8 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const user = x.writer(req);
         const conn = appConn();
         const s = secretOf(conn);
-        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', '이 서버에 GitHub 앱이 없어요. 관리자에게 요청해 주세요.');
-        if (!s.clientId) throw new x.HttpError(409, 'gh_no_oauth', '이 서버의 GitHub 앱에 사용자 인증(Client ID·Secret)이 없어요. 관리자에게 알려 주세요.');
+        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', 'errors.no_github_app_2');
+        if (!s.clientId) throw new x.HttpError(409, 'gh_no_oauth', 'errors.gh_no_oauth');
         const st = stateFor('link', user.id);
         return { url: `${pub()}/o/github/start/${st}` }; // 이 서버의 시작 쪽(쿠키·계정 확인) → GitHub
       }),
@@ -910,7 +910,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const user = x.writer(req);
         const conn = appConn();
         const s = secretOf(conn);
-        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', '이 서버에 GitHub 앱이 없어요. 관리자에게 요청해 주세요.');
+        if (!conn || !s) throw new x.HttpError(404, 'no_github_app', 'errors.no_github_app_2');
         const bot = b.botId != null ? x.svc.ownBot(user, b.botId) : null;
         const st = stateFor('install', user.id, bot?.id ?? null);
         return { url: `${pub()}/o/github/start/${st}` }; // 이 서버의 시작 쪽(쿠키·계정 확인) → GitHub 설치 화면
@@ -918,7 +918,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
       R('DELETE', '/api/svc-connect/github/installs/(\\d+)', (req, b, [id]) => {
         const user = x.writer(req);
         const conn = appConn();
-        if (!conn || !q.dropMine.run(conn.id, Number(id), user.id).changes) throw new x.HttpError(404, 'no_install', '설치를 찾을 수 없어요.');
+        if (!conn || !q.dropMine.run(conn.id, Number(id), user.id).changes) throw new x.HttpError(404, 'no_install', 'errors.no_install');
         x.sendTo(user.id, { type: 'svc.connections' });
         return { deleted: true };
       }),

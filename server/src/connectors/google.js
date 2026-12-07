@@ -61,7 +61,7 @@ export function createGoogleProviders() {
   });
   function myConn(user, id) {
     const c = x.connect.connection(Number(id));
-    if (!c || c.provider !== 'google' || c.scope !== 'user' || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (!c || c.provider !== 'google' || c.scope !== 'user' || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     return c;
   }
 
@@ -69,10 +69,10 @@ export function createGoogleProviders() {
   function saveMac(req, b) {
     const user = x.writer(req);
     const device = typeof b.device === 'string' && DEVICE_RE.test(b.device) ? b.device : '';
-    if (!device) throw new x.HttpError(400, 'bad_device', '이 Mac 표시가 맞지 않아요.');
+    if (!device) throw new x.HttpError(400, 'bad_device', 'errors.bad_device_3');
     const email = typeof b.email === 'string' && EMAIL_RE.test(b.email.trim()) ? b.email.trim().toLowerCase() : '';
-    if (!email) throw new x.HttpError(400, 'bad_email', 'Google 계정 메일이 맞지 않아요.');
-    if (!Array.isArray(b.scopes) || b.scopes.length > 20 || b.scopes.some((s) => typeof s !== 'string' || !SCOPE_RE.test(s))) throw new x.HttpError(400, 'bad_scopes', '받은 범위가 맞지 않아요.');
+    if (!email) throw new x.HttpError(400, 'bad_email', 'errors.bad_email_2');
+    if (!Array.isArray(b.scopes) || b.scopes.length > 20 || b.scopes.some((s) => typeof s !== 'string' || !SCOPE_RE.test(s))) throw new x.HttpError(400, 'bad_scopes', 'errors.bad_scopes_2');
     const loginAt = Number.isSafeInteger(b.loginAt) && Math.abs(b.loginAt - x.clock()) < 30 * 24 * 3600e3 ? b.loginAt : x.clock();
     const testing = b.testing === true;
     const cur = q.connOfDevice.get(user.id, device);
@@ -92,28 +92,28 @@ export function createGoogleProviders() {
     const user = x.writer(req);
     const bot = x.svc.ownBot(user, id);
     const provider = b.provider;
-    if (!['gmail', 'calendar'].includes(provider)) throw new x.HttpError(400, 'bad_provider', 'Gmail·Calendar 만 받아요.');
-    if (typeof b.device !== 'string' || b.device !== bot.host_device) throw new x.HttpError(409, 'not_host', '이 봇의 실행 Mac 이 아니에요.');
+    if (!['gmail', 'calendar'].includes(provider)) throw new x.HttpError(400, 'bad_provider', 'errors.bad_provider_2');
+    if (typeof b.device !== 'string' || b.device !== bot.host_device) throw new x.HttpError(409, 'not_host', 'errors.not_host');
     const k = x.connect.connectorOf(bot.id, provider);
     const conn = k?.connection_id ? x.connect.connection(k.connection_id) : null;
-    if (!conn || conn.provider !== 'google' || conn.owner_id !== user.id || conn.base_url !== b.device) throw new x.HttpError(409, 'no_connector', '이 Mac 의 Google 연결을 이 봇에서 켜지 않았어요.');
+    if (!conn || conn.provider !== 'google' || conn.owner_id !== user.id || conn.base_url !== b.device) throw new x.HttpError(409, 'no_connector', 'errors.no_connector_3');
     const thread = typeof b.thread === 'string' && HASH_RE.test(b.thread) ? b.thread : '';
     const extId = typeof b.extId === 'string' && HASH_RE.test(b.extId) ? b.extId : '';
-    if (!thread || !extId) throw new x.HttpError(400, 'bad_ref', '메일·일정 번호(해시)가 맞지 않아요.');
+    if (!thread || !extId) throw new x.HttpError(400, 'bad_ref', 'errors.bad_ref');
     const ev = ['mail', 'soon', 'invite'].includes(b.event) ? b.event : '';
-    if (!ev) throw new x.HttpError(400, 'bad_event', '이벤트가 맞지 않아요.');
+    if (!ev) throw new x.HttpError(400, 'bad_event', 'errors.bad_event');
     const trig = Number.isSafeInteger(b.triggerId) ? x.db.prepare('SELECT * FROM svc_bot_triggers WHERE id = ? AND bot_id = ?').get(b.triggerId, bot.id) : null;
-    if (!trig || trig.kind !== provider || trig.connector_id !== conn.id) throw new x.HttpError(400, 'bad_trigger', '이 봇의 그 트리거가 아니에요.');
+    if (!trig || trig.kind !== provider || trig.connector_id !== conn.id) throw new x.HttpError(400, 'bad_trigger', 'errors.bad_trigger');
     if (b.missed === true) {
       // Mac 이 꺼진 사이 시작한 일정: 실행하지 않고 "놓침"만 남겨요(4.3)
       x.svc.audit(bot, 'ext_event', { source: provider, extId, detail: `missed:${ev}` });
       return { result: 'missed' };
     }
     if (trig.state !== 'on') { x.svc.audit(bot, 'ext_event', { source: provider, extId, detail: 'paused:trigger' }); return { result: 'paused' }; }
-    if (typeof b.inboxId !== 'string' || !INBOX_ID_RE.test(b.inboxId) || x.svc.s$.inbox?.get?.(b.inboxId)) throw new x.HttpError(400, 'bad_request_id', '요청 번호가 맞지 않아요.');
+    if (typeof b.inboxId !== 'string' || !INBOX_ID_RE.test(b.inboxId) || x.svc.s$.inbox?.get?.(b.inboxId)) throw new x.HttpError(400, 'bad_request_id', 'errors.bad_request_id_2');
     const p = typeof b.sealed === 'string' ? b.sealed.split('.') : [];
     if (typeof b.sealed !== 'string' || b.sealed.length > SEALED_MAX || p.length !== 9 || p[0] !== 'i1' || !/^\d{1,16}$/.test(p[1]) || Math.abs(x.clock() - Number(p[1])) > SEALED_SKEW_MS) {
-      throw new x.HttpError(400, 'bad_sealed', '봉한 요청의 모양이 맞지 않아요.');
+      throw new x.HttpError(400, 'bad_sealed', 'errors.bad_sealed_7');
     }
     const label = provider === 'gmail' ? '메일 스레드' : '일정'; // 내용 없는 낱말("Gmail 메일 스레드에 답함")
     const r = x.connect.receive({
@@ -127,10 +127,10 @@ export function createGoogleProviders() {
   function localReply(req, b, [id]) {
     const user = x.writer(req);
     const run = x.svc.s$.run.get(Number(id));
-    if (!run || run.owner_id !== user.id || !['gmail', 'calendar'].includes(run.source)) throw new x.HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
-    if (!['sent', 'failed', 'held'].includes(b.state)) throw new x.HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+    if (!run || run.owner_id !== user.id || !['gmail', 'calendar'].includes(run.source)) throw new x.HttpError(404, 'no_svc_run', 'errors.no_svc_run');
+    if (!['sent', 'failed', 'held'].includes(b.state)) throw new x.HttpError(400, 'bad_state', 'errors.bad_state_2');
     x.svc.runLease(run, b.leaseToken);
-    if (run.ext_reply === 'sent') throw new x.HttpError(409, 'svc_reply_done', '이 실행은 이미 원본에 답했어요.');
+    if (run.ext_reply === 'sent') throw new x.HttpError(409, 'svc_reply_done', 'errors.svc_reply_done');
     const bot = x.svc.s$.bot.get(run.bot_id);
     const error = b.state === 'sent' ? '' : clip(b.error, 40).replace(/[^a-z0-9_]/g, '') || 'send';
     q.runReply.run(b.state === 'held' ? 'failed' : b.state, b.state === 'held' ? 'held' : error, run.id);
@@ -146,7 +146,7 @@ export function createGoogleProviders() {
       R('POST', '/api/svc-connect/google/(\\d+)/state', T((req, b, [id]) => {
         const user = x.writer(req);
         const c = myConn(user, id);
-        if (!['ok', 'relogin'].includes(b.state)) throw new x.HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+        if (!['ok', 'relogin'].includes(b.state)) throw new x.HttpError(400, 'bad_state', 'errors.bad_state_2');
         x.connect.setConnectionState(c.id, b.state === 'ok' ? 'ok' : 'needs_action', b.state === 'ok' ? '' : clip(b.error || 'Google 로그인이 끝났어요.', 200));
         return { connection: connOut(x.connect.connection(c.id)) };
       })),
@@ -171,17 +171,17 @@ export function createGoogleProviders() {
 
   const flagCheck = (allowed) => ({ scopes }) => {
     const bad = scopes.find((s) => !allowed.includes(s));
-    if (bad) throw new x.HttpError(400, 'bad_scopes', `모르는 설정이에요: ${clip(bad, 30)}`);
+    if (bad) throw new x.HttpError(400, 'bad_scopes', 'errors.bad_scopes_3', undefined, { clip: clip(bad, 30) });
   };
   // 봇에서 켤 때: 그 Mac 이 이 봇의 실행 Mac 이어야 해요(다른 Mac 의 토큰으로는 이 봇이 돌 수 없어서)
   const hostCheck = (p) => ({ bot, scopes, connection }) => {
-    if (connection.base_url !== bot.host_device) throw new x.HttpError(409, 'google_other_mac', '이 봇의 실행 Mac 에서 이은 Google 연결만 켤 수 있어요.');
+    if (connection.base_url !== bot.host_device) throw new x.HttpError(409, 'google_other_mac', 'errors.google_other_mac');
     // 보내기·일정 고치기는 그 범위를 받은 로그인일 때만
     const m = q.mac.get(connection.id);
     const got = json(m?.scopes || '[]', []);
     const need = p === 'gmail' ? { send: 'https://www.googleapis.com/auth/gmail.send' } : { write: 'https://www.googleapis.com/auth/calendar.events' };
     const miss = scopes.find((s) => need[s] && !got.includes(need[s]));
-    if (miss) throw new x.HttpError(409, 'google_scope_missing', miss === 'send' ? 'Google 로그인에 메일 보내기 동의가 없어요. Google로 다시 로그인해 동의해 주세요.' : 'Google 로그인에 일정 고치기 동의가 없어요. Google로 다시 로그인해 동의해 주세요.', { missing: miss });
+    if (miss) throw new x.HttpError(409, 'google_scope_missing', miss === 'send' ? 'errors.google_scope_missing' : 'errors.google_scope_missing_2', { missing: miss });
   };
   const NO_ASK = ['부를 수 없어요'];
   return [

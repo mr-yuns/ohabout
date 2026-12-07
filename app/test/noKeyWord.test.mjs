@@ -61,12 +61,17 @@ const withoutLogCalls = (line) => line.replace(LOG_CALL, '').replace(LOGGED_E2EE
 // 예외(그룹 C): 연동·관리자 화면은 연결하는 쪽 서비스의 이름을 따라야 연결 작업을 할 수 있어서 남깁니다. 서버 운영자용 메시지(DB·백업·키 교체)도 사용자에게 가지 않습니다.
 // 파일 → 그 파일에서 허용하는 줄(이 모양의 줄은 건너뜀). 아래 "허용 목록이 낡지 않았음"이 모든 항목이 실제로 쓰이는지 봅니다.
 const SIGN = /서명|개인 키|비밀값/;
+// 오류 문구 사전에서 허용하는 키: GitLab 웹훅 서명 토큰, GitHub 앱 개인 키(.pem), Jira 프로젝트 키
+const ERRORS_KO = /^\s*(bad_secret|gh_app_check_failed|bad_private_key(_2)?|bad_project_3):/;
 const ALLOW = {
   // 서비스 봇 연결 화면: GitHub 앱 개인 키(.pem), 웹훅 서명 비밀값·HMAC·X-Ohabout-Signature
   'src/components/ServiceBotGithub.jsx': /개인 키|PRIVATE KEY|svcGh\.(pemLabel|newKeyAria)/,
   // 사전으로 옮긴 서비스 봇 연결 글(GitHub 앱 개인 키(.pem)·웹훅 서명 비밀값)
   'core/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
   '../server/src/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
+  // 서버 오류 문구 사전(GitHub 앱 개인 키(.pem)·GitLab 웹훅 서명 토큰·비밀값 안내)
+  'core/i18n/ko/errors.mjs': ERRORS_KO,
+  '../server/src/i18n/ko/errors.mjs': ERRORS_KO,
   // GitHub 앱 설정 화면의 낱말 Private key(.pem)는 GitHub 가 쓰는 이름 그대로
   'core/i18n/en/bots.mjs': /[Pp]rivate keys?/,
   '../server/src/i18n/en/bots.mjs': /[Pp]rivate keys?/,

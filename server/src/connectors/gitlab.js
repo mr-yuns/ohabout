@@ -137,9 +137,9 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     const call = (path) => apiFetch(netFetch, `${base.api}${path}`, { headers: { 'PRIVATE-TOKEN': token }, label: 'GitLab', clock: x.clock });
     let me;
     try { me = await call('/user'); } catch (e) {
-      throw new x.HttpError(400, 'gl_token_check_failed', e?.status === 401 ? 'GitLab 이 이 토큰을 받지 않았어요. 토큰을 다시 확인해 주세요.' : 'GitLab 에 닿지 못했어요. 주소를 확인해 주세요.');
+      throw new x.HttpError(400, 'gl_token_check_failed', e?.status === 401 ? 'errors.gl_token_check_failed' : 'errors.gl_token_check_failed_2');
     }
-    if (me?.id == null || !me.username) throw new x.HttpError(400, 'gl_token_check_failed', 'GitLab 사용자 정보를 받지 못했어요.');
+    if (me?.id == null || !me.username) throw new x.HttpError(400, 'gl_token_check_failed', 'errors.gl_token_check_failed_3');
     const self = await call('/personal_access_tokens/self').catch(() => null);
     const scopes = Array.isArray(self?.scopes) ? self.scopes.map((v) => clip(v, 40)).slice(0, 20) : [];
     const bot = me.bot === true || /^(?:project|group)_\d+_bot/.test(String(me.username));
@@ -150,7 +150,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   async function baseOf(raw) {
     let base;
     try { base = glBase(raw, { allowLocal }); } catch (e) { throw new x.HttpError(400, 'bad_gitlab_url', e.message); }
-    try { await netFetch.check(base.web); } catch (e) { throw new x.HttpError(400, e?.blocked ? 'svc_url_blocked' : 'bad_gitlab_url', e?.blocked ? e.message : 'GitLab 주소의 이름을 찾지 못했어요.'); }
+    try { await netFetch.check(base.web); } catch (e) { throw new x.HttpError(400, e?.blocked ? 'svc_url_blocked' : 'bad_gitlab_url', e?.blocked ? e.message : 'errors.bad_gitlab_url'); }
     return base;
   }
   const linkOwner = (base, user, userId) => x.connect.linkIdentity({ provider: 'gitlab', extId: `${base.host}/${user.id}`, userId, how: 'oauth', label: `@${user.username} (${base.host})` });
@@ -158,13 +158,13 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   async function saveConn(user, b) {
     const base = await baseOf(b.baseUrl);
     const token = String(b.token ?? '').trim();
-    if (!tokenOk(token)) throw new x.HttpError(400, 'bad_token', 'GitLab 토큰을 그대로 붙여 넣어 주세요(glpat-… 등).');
+    if (!tokenOk(token)) throw new x.HttpError(400, 'bad_token', 'errors.bad_token');
     const cur = b.id != null ? x.connect.connection(Number(b.id)) : null;
-    if (b.id != null && (!cur || cur.provider !== 'gitlab' || cur.owner_id !== user.id)) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (b.id != null && (!cur || cur.provider !== 'gitlab' || cur.owner_id !== user.id)) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     const prev = cur ? secretOf(cur) : null;
-    if (cur && prev?.host && prev.host !== base.host) throw new x.HttpError(400, 'gl_host_changed', '토큰 바꾸기는 같은 GitLab 주소에서만 해요. 다른 주소면 연결을 새로 더해 주세요.');
+    if (cur && prev?.host && prev.host !== base.host) throw new x.HttpError(400, 'gl_host_changed', 'errors.gl_host_changed');
     const info = await checkToken(base, token);
-    if (info.scopes.length && !info.scopes.includes('api')) throw new x.HttpError(400, 'gl_token_scope', '토큰 범위에 api 가 없어요. 댓글을 쓰고 웹훅을 만들려면 api 범위가 필요해요.');
+    if (info.scopes.length && !info.scopes.includes('api')) throw new x.HttpError(400, 'gl_token_scope', 'errors.gl_token_scope');
     const id = x.connect.saveConnection({
       id: cur?.id ?? null, scope: 'user', ownerId: user.id, provider: 'gitlab', baseUrl: base.web, extAccount: info.user.username, label: base.host, state: 'ok', expiresAt: info.expiresAt,
       secret: {
@@ -234,14 +234,14 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   }
   function checkScopes({ scopes }) {
     const bad = scopes.find((p) => !isGlProject(p));
-    if (bad) throw new x.HttpError(400, 'bad_project', `프로젝트 경로가 맞지 않아요: ${clip(bad, 100)}`);
+    if (bad) throw new x.HttpError(400, 'bad_project', 'errors.bad_project', undefined, { clip: clip(bad, 100) });
   }
   /** 저장 전에 그 토큰으로 프로젝트에 닿는지 봐요 */
   async function verifyScopes({ scopes, connection }) {
     checkScopes({ scopes });
     for (const p of scopes.slice(0, 50)) {
       try { await asConn(connection, 'GET', `/projects/${encodeURIComponent(p)}`); } catch (e) {
-        throw new x.HttpError(400, 'gl_project_unreachable', e?.status === 404 || e?.status === 403 ? `이 토큰으로 닿지 않는 프로젝트예요: ${clip(p, 100)}` : 'GitLab 에서 프로젝트를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+        throw new x.HttpError(400, 'gl_project_unreachable', e?.status === 404 || e?.status === 403 ? 'errors.gl_project_unreachable' : 'errors.gl_project_unreachable_2', undefined, { clip: clip(p, 100) });
       }
     }
     return true;
@@ -535,7 +535,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   }
   const mineConn = (user, id) => {
     const c = connOf(Number(id));
-    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     return c;
   };
   function waitingOf(bot) {
@@ -564,7 +564,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
       R('POST', '/api/svc-connect/gitlab', async (req, b) => {
         const user = x.writer(req);
         const info = x.connect.serverInfo();
-        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', `서버 공개 주소를 먼저 고쳐 주세요. ${info.problem || ''}`.trim());
+        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problem: info.problem });
         const { id, linked } = await saveConn(user, b);
         // 토큰을 바꿨으면 이 연결의 웹훅이 새 토큰으로도 닿는지 다시 봐요(손으로 만든 것은 그대로)
         if (b.id != null) for (const h of q.hooksOf.all(id)) if (h.state !== 'manual') await ensureHook(connOf(id), h.scope);
@@ -574,10 +574,10 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const user = x.writer(req);
         const base = await baseOf(b.baseUrl);
         let token = String(b.token ?? '').trim();
-        if (!tokenOk(token)) throw new x.HttpError(400, 'bad_token', '개인 토큰을 그대로 붙여 넣어 주세요.');
+        if (!tokenOk(token)) throw new x.HttpError(400, 'bad_token', 'errors.bad_token_2');
         try {
           const info = await checkToken(base, token);
-          if (info.user.bot) throw new x.HttpError(400, 'gl_not_personal', '프로젝트·그룹 토큰은 봇 사용자라 내 계정을 이을 수 없어요. 개인 토큰(read_user)을 넣어 주세요.');
+          if (info.user.bot) throw new x.HttpError(400, 'gl_not_personal', 'errors.gl_not_personal');
           return { identity: linkOwner(base, info.user, user.id) };
         } finally { token = null; } // 확인에만 쓰고 버려요(서버에 남기지 않음)
       }),
@@ -588,14 +588,14 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const search = clip(qs, 100);
         let list;
         try { list = await asConn(conn, 'GET', `/projects?membership=true&min_access_level=20&simple=true&per_page=50&order_by=last_activity_at${search ? `&search=${encodeURIComponent(search)}` : ''}`); } catch (e) {
-          throw new x.HttpError(502, 'gl_projects_failed', e?.status === 401 ? 'GitLab 이 토큰을 거절했어요. 설정 › 연결에서 토큰을 바꿔 주세요.' : 'GitLab 에서 프로젝트 목록을 받지 못했어요.');
+          throw new x.HttpError(502, 'gl_projects_failed', e?.status === 401 ? 'errors.gl_projects_failed' : 'errors.gl_projects_failed_2');
         }
         return { projects: (Array.isArray(list) ? list : []).filter((p) => isGlProject(p?.path_with_namespace)).map((p) => ({ path: p.path_with_namespace, id: p.id, visibility: clip(p.visibility, 20) || 'private', url: clip(p.web_url, 300) })) };
       }),
       R('POST', '/api/svc-connect/gitlab/(\\d+)/hooks', async (req, b, [id]) => {
         const user = x.writer(req);
         const conn = mineConn(user, id);
-        if (!isGlProject(b.project) || !inUse(conn.id).has(b.project)) throw new x.HttpError(400, 'bad_project', '봇이 쓰는 프로젝트가 아니에요.');
+        if (!isGlProject(b.project) || !inUse(conn.id).has(b.project)) throw new x.HttpError(400, 'bad_project', 'errors.bad_project_2');
         const h = await ensureHook(conn, b.project);
         x.sendTo(user.id, { type: 'svc.connections' });
         return { hook: h, ...(h?.state === 'manual' ? { manual: manualOf(conn) } : {}) };
