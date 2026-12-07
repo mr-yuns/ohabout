@@ -1,3 +1,5 @@
+import { DEFAULT_SITE_LANG } from './routes.mjs';
+
 export const SITE_NAME = 'ohabout';
 export const SITE_SLOGAN = 'Start with a conversation. Take it further together.';
 
@@ -9,4 +11,4 @@ export const tile = `<svg class="tile" viewBox="100 100 824 824" aria-hidden="tr
 
 export const wordmark = tile + '<span>' + SITE_NAME + '</span>';
 const HOME = { en: ' home', ko: ' 홈' };
-export const homeLabel = lang => SITE_NAME + (HOME[lang] ?? HOME.en);
+export const homeLabel = lang => SITE_NAME + (HOME[lang] ?? HOME[DEFAULT_SITE_LANG]);

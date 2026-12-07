@@ -12,11 +12,21 @@ export const LANG_COOKIE = 'ohabout_lang';
 const YEAR = 365 * 24 * 60 * 60;
 
 // 검색·미리보기 로봇은 늘 받은 주소 그대로 보여 줘요(리다이렉트하면 색인과 링크 미리보기가 한쪽 언어로 쏠려요). 언어별 주소는 hreflang 으로 알려요.
-const CRAWLERS = /googlebot|google-inspectiontool|adsbot-google|mediapartners-google|bingbot|bingpreview|msnbot|duckduckbot|baiduspider|yandex(?:bot|images)?|applebot|naverbot|yeti\/|daumoa|slurp|sogou|facebookexternalhit|facebot|twitterbot|slackbot|linkedinbot|discordbot|telegrambot|whatsapp|pinterestbot|embedly|redditbot/i;
+const CRAWLERS = /googlebot|google-inspectiontool|adsbot-google|mediapartners-google|bingbot|bingpreview|msnbot|duckduckbot|baiduspider|yandex(?:bot|images)?|applebot|naverbot|yeti\/|daumoa|slurp|sogou|facebookexternalhit|facebot|twitterbot|slackbot|linkedinbot|discordbot|telegrambot|whatsapp|pinterestbot|embedly|redditbot|petalbot|bytespider|amazonbot|seznambot|qwantify|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-web|anthropic-ai|perplexitybot|ccbot|\b(?:bot|crawler|spider)\b/i;
 export const isCrawler = userAgent => CRAWLERS.test(String(userAgent ?? '').slice(0, 512));
 
 // ---- 한국 IP 범위(build-kr-ranges.mjs 가 APNIC 자료로 만들어요). 파일이 없으면 이 단계를 건너뛰어요. ----
 const RANGES_FILE = new URL('./kr-ranges.json', import.meta.url);
+
+// 이진 탐색은 정렬되고 서로 겹치지 않는 구간에서만 맞아요. 겹치거나 이어진 구간(안에 든 접두어 포함)을 하나로 합쳐요.
+function mergeRanges(sorted, one) {
+  const merged = [];
+  for (const [first, last] of sorted) {
+    const tail = merged[merged.length - 1];
+    if (tail && first <= tail[1] + one) { if (last > tail[1]) tail[1] = last; } else merged.push([first, last]);
+  }
+  return merged;
+}
 
 /** kr-ranges.json 의 내용 → 찾기 좋은 모양({ v4: [[시작, 끝]…], v6: [[BigInt 시작, BigInt 끝]…] }). 모양이 틀리면 null. */
 export function parseKrRanges(data) {
@@ -31,7 +41,7 @@ export function parseKrRanges(data) {
     const first = start & ~(size - 1n);
     return [first, first + size - 1n];
   }).filter(Boolean).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return { v4: v4.sort((a, b) => a[0] - b[0]), v6 };
+  return { v4: mergeRanges(v4.sort((a, b) => a[0] - b[0]), 1), v6: mergeRanges(v6, 1n) };
 }
 
 /** kr-ranges.json 을 읽어요. 파일이 없거나 깨졌으면 null(그러면 IP 단계를 건너뛰어요). */
@@ -39,8 +49,13 @@ export function loadKrRanges(file = RANGES_FILE) {
   try { return parseKrRanges(JSON.parse(readFileSync(file, 'utf8'))); } catch { return null; }
 }
 
-let cachedRanges;
-const defaultRanges = () => (cachedRanges === undefined ? (cachedRanges = loadKrRanges()) : cachedRanges);
+// 읽은 범위는 프로세스가 사는 동안 써요(새 파일은 서버를 다시 켜면 반영). 파일이 아직 없으면(null) 1분마다 다시 찾아봐요.
+let cachedRanges = null;
+let triedAt = 0;
+function defaultRanges() {
+  if (!cachedRanges && Date.now() - triedAt > 60_000) { triedAt = Date.now(); cachedRanges = loadKrRanges(); }
+  return cachedRanges;
+}
 
 function inRanges(list, value) {
   let low = 0;
@@ -91,7 +106,8 @@ export function acceptedSiteLang(value) {
 /**
  * 방문자의 언어와, 지금 요청을 다른 주소로 보내야 하는지.
  * redirect 는 보낼 주소(쿼리 포함)이거나 null 이에요. 보내는 경우는 하나뿐이에요:
- * 언어 쿠키가 없고, 기본 언어(영어) 주소의 사이트 페이지이고, 로봇이 아니고, 방문자 언어가 기본 언어가 아닐 때.
+ * 기본 언어(영어) 주소의 사이트 페이지이고, 로봇이 아니고, 방문자 언어가 기본 언어가 아닐 때(쿠키가 ko 이거나, 쿠키가 없고 한국 IP·한국어 브라우저일 때).
+ * 쿠키가 en 이면 어디서도 보내지 않고, ko 쿠키는 언어 전환으로 고른 선택이라 영어 주소로 열어도 /ko… 로 따라가요.
  * 다른 언어 주소(/ko…)는 자동으로 영어로 보내지 않고, 파일·API·/lang 같은 사이트 페이지가 아닌 주소는 건드리지 않아요.
  * official 이 아니면(직접 운영하는 서버) IP 단계를 건너뛰어요. options.krRanges 는 시험용이에요(null 이면 IP 단계 없음).
  */
@@ -105,7 +121,7 @@ export function visitorLang(req, { official = false, krRanges } = {}) {
   lang ||= acceptedSiteLang(req.headers?.['accept-language']) ?? DEFAULT_SITE_LANG;
 
   let redirect = null;
-  if (official && !cookie && lang !== DEFAULT_SITE_LANG && !isCrawler(req.headers?.['user-agent'])) {
+  if (official && lang !== DEFAULT_SITE_LANG && !isCrawler(req.headers?.['user-agent'])) {
     const url = String(req.url ?? '');
     const query = url.includes('?') ? url.slice(url.indexOf('?')) : '';
     const page = sitePageRoute(url.split('?')[0]);

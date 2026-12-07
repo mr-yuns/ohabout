@@ -56,9 +56,8 @@ export function publicInfoLinks(current, lang = DEFAULT_SITE_LANG) {
     .map(([path, label]) => `<a class="tab" href="${ohaboutPagePath(lang, path.slice(1))}"${path === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 }
 
-const koPage = route => ohaboutPagePath('ko', route);
 function koreanInfoSections(path, options, contact) {
-  const page = koPage;
+  const page = route => ohaboutPagePath('ko', route);
   const { backupDays, accountDeletionEnabled, accountRecoveryEnabled, feedbackKeepDays, reportKeepDays } = options;
   const backup = backupDays > 0 ? `정기 백업의 보존 설정은 ${backupDays}일입니다.`
     : '이 서버에서는 정기 백업이 꺼져 있습니다.';

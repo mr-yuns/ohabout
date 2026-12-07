@@ -762,6 +762,7 @@ export function createRoomServer({
   requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
+  krRanges, // 시험용: 한국 IP 범위를 직접 넘겨요(비우면 kr-ranges.json, null 이면 IP 판단 없음)
   // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
   // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
   signupCode = false, mailer = null, publicEmailDomains = [], onBootstrapCode = null,
@@ -8208,8 +8209,8 @@ export function createRoomServer({
           res.writeHead(301, { Location: moved + query });
           return void res.end();
         }
-        // 언어 쿠키가 없는 첫 방문이 한국 IP·한국어 브라우저면 영어 주소의 사이트 페이지를 /ko… 로 보내요(검색 로봇 제외). 방문자마다 달라서 캐시에 남기지 않아요.
-        const visit = sitePageRoute(path) ? visitorLang(req, { official }) : null;
+        // 쿠키가 ko 이거나(쿠키가 없으면) 한국 IP·한국어 브라우저인 방문자가 영어 주소의 사이트 페이지를 열면 /ko… 로 보내요(en 쿠키와 검색 로봇은 제외). 방문자마다 달라서 캐시에 남기지 않아요.
+        const visit = sitePageRoute(path) ? visitorLang(req, { official, krRanges }) : null;
         if (visit?.redirect) {
           res.writeHead(302, { Location: visit.redirect, 'Cache-Control': 'private, no-store', Vary: VARY_LANG });
           return void res.end();
@@ -8233,8 +8234,9 @@ export function createRoomServer({
             res.writeHead(302, { Location: '/install' });
             return void res.end();
           }
-          res.writeHead(200, { ...installPageHeaders, Vary: VARY_LANG });
-          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval(), lang: visitorLang(req, { official }).lang }));
+          const { lang } = visitorLang(req, { official, krRanges });
+          res.writeHead(200, { ...installPageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+          return void res.end(req.method === 'HEAD' ? undefined : installPage({ origin, info: release()?.info, approval: signupApproval(), lang }));
         }
         const location = legacyOhaboutPath(page, new URLSearchParams(query.slice(1)));
         if (location) {
@@ -8261,8 +8263,9 @@ export function createRoomServer({
     // 초대 안내와 앱 배포 파일
     if (req.method === 'GET' && !path.startsWith('/api/')) {
       if (path === '/invite') {
-        res.writeHead(200, { ...invitePageHeaders, Vary: VARY_LANG });
-        return void res.end(invitePageFor(visitorLang(req, { official: officialSiteFor(req) }).lang));
+        const { lang } = visitorLang(req, { official: officialSiteFor(req), krRanges });
+        res.writeHead(200, { ...invitePageHeaders, Vary: VARY_LANG, 'Content-Language': lang });
+        return void res.end(invitePageFor(lang));
       }
       // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
       if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { wordmark } from './brand.mjs';
+import { wordmark, homeLabel } from './brand.mjs';
 import { icon } from './icons.mjs';
-import { homeLabel } from './brand.mjs';
 
 // 링크로 여는 단독 화면의 틀. 이 화면들은 자바스크립트와 외부 자원을 거의 쓰지 않아서 스타일을 쪽 안에 넣어요.
 const read = name => readFileSync(new URL('./' + name, import.meta.url), 'utf8');

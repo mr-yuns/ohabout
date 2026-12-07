@@ -17,8 +17,6 @@ import {
 const POLICY = ['support', 'privacy', 'terms'];
 // 옛 사례 주소는 새 페이지로 보내는 용도라 그리지 않아요.
 const rendered = () => siteRouteNames().filter((route) => !route.startsWith('old-case-'));
-// 영어 사용 문서가 앱 화면의 한국어 이름을 괄호로 함께 적고 있어요(앱 화면이 영어가 되기 전 내용이에요). 내용 정리 때 지울 목록이에요.
-const ENGLISH_DOCS_WITH_APP_LABELS = new Set(['docs', 'doc-channels', 'doc-messages', 'doc-agents', 'doc-polls', 'doc-troubleshooting']);
 
 async function site(t, options = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'ohabout-routes-'));
@@ -126,7 +124,7 @@ test('hreflang: 사이트 언어마다 하나씩과 x-default(영어 기본 주�
   for (const route of rendered()) {
     for (const lang of SITE_LANGS) {
       const html = POLICY.includes(route)
-        ? publicInfoPage(ohaboutPagePath(lang, route), { supportEmail: '' })
+        ? publicInfoPage(ohaboutPagePath(lang, route), { supportEmail: '', backupDays: 3, accountDeletionEnabled: true, accountRecoveryEnabled: true, feedbackKeepDays: 5, reportKeepDays: 7 })
         : renderOhaboutPage({ lang, route });
       assert.match(html, new RegExp(`<html lang="${lang}"`), route);
       for (const code of SITE_LANGS) {
@@ -134,6 +132,7 @@ test('hreflang: 사이트 언어마다 하나씩과 x-default(영어 기본 주�
       }
       assert.ok(html.includes(`<link rel="alternate" hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${ohaboutPagePath(DEFAULT_SITE_LANG, route)}">`), `${lang} ${route}`);
       assert.equal(html.match(/hreflang="/g).length >= SITE_LANGS.length + 1, true);
+      assert.doesNotMatch(html, /undefined|\[object /, `${lang} ${route}: 빠진 문구`);
       assert.ok(html.includes(`rel="canonical" href="${OHABOUT_SITE_ORIGIN}${ohaboutPagePath(lang, route)}"`), `${lang} ${route} canonical`);
     }
   }
@@ -153,7 +152,7 @@ test('서버: /ko 는 한국어, 바로 쓰는 주소는 영어이고 영어 쪽
     const koHtml = await ko.text();
     assert.match(enHtml, /<html lang="en"/, route);
     assert.match(koHtml, /<html lang="ko"/, route);
-    if (!ENGLISH_DOCS_WITH_APP_LABELS.has(route)) assert.doesNotMatch(enHtml, hangul, route + ': 영어 페이지에 한글이 있어요');
+    assert.doesNotMatch(enHtml, hangul, route + ': 영어 페이지에 한글이 있어요');
     assert.match(koHtml, hangul, route);
   }
   // 옛 한국어 주소(/features/share 등)는 이제 영어 페이지예요(한국 방문자는 visitorLang 이 /ko… 로 보내요).
@@ -170,5 +169,20 @@ test('서버: /ko 는 한국어, 바로 쓰는 주소는 영어이고 영어 쪽
       assert.ok(info, `${path}: ${href} 는 사이트 경로여야 해요`);
       assert.equal(info.lang, own === '/' ? 'en' : 'ko', `${path}: ${href} 가 다른 언어로 가요`);
     }
+  }
+});
+
+test('사이트 언어마다 언어별 표(푸터·장면·집 이름·설치·초대·정책)에 항목이 있다', async () => {
+  const { homeLabel } = await import('../src/ohabout-site/brand.mjs');
+  const { installPage } = await import('../src/installPage.mjs');
+  const { invitePageFor } = await import('../src/invitePage.mjs');
+  const { publicInfoLinks } = await import('../src/publicInfo.mjs');
+  for (const lang of SITE_LANGS) {
+    assert.match(homeLabel(lang), /^ohabout /, lang);
+    const install = installPage({ origin: 'http://x', lang });
+    assert.match(install, new RegExp(`<html lang="${lang}">`), lang);
+    assert.doesNotMatch(install, /undefined/);
+    assert.match(invitePageFor(lang), new RegExp(`<html lang="${lang}">`), lang);
+    assert.doesNotMatch(publicInfoLinks('/support', lang), /undefined/);
   }
 });
