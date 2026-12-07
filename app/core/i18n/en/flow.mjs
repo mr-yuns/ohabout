@@ -67,7 +67,7 @@ export default {
     pickRole: 'Select your role and bot platform to get started',
     choose: 'Select',
     autoUnset: "Bot participation isn't set yet",
-    restReason: () => 'The bot is resting',
+    restReason: (p) => `${p.reason} The bot is resting`,
     restDefault: 'The bot platform is unavailable, so the bot is resting',
     roleAndPlatform: 'My role and bot platform',
     appOffOne: "{name}'s app is off",

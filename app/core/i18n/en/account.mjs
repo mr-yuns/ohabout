@@ -93,7 +93,7 @@ export default {
     edit: 'Edit profile',
     unknownName: 'Name unavailable.',
     me: 'You',
-    disabled: 'Disabled',
+    disabled: 'Deactivated',
     copy: 'Copy {label}',
     report: 'Report user',
   },

@@ -215,7 +215,7 @@ export default {
   bad_setting: "The setting value isn't valid.",
   public_domain: "People with a public email address can't be company admins.",
   first_company_applicant: "Please approve the company's first applicant first.",
-  org_owned: "For a company that already has an admin, the main admin role is handed over within that company.",
+  org_owned: "For a company that already has an admin, the primary admin role is handed over within that company.",
   not_active: "Only active accounts can be made company admins.",
   last_admin: "There must be at least one admin.",
   bad_status: "Something went wrong with this request. Update the app and try again.",

@@ -46,7 +46,7 @@ export default {
     passwordReset: 'An admin reset your password. Sign in with the temporary password you received.',
     passwordChanged: 'You were signed out because your password was changed elsewhere. Sign in with your new password.',
     deviceRemoved: 'Another device ended this Mac\'s sign-in. Please sign in again.',
-    disabled: 'An admin turned off this account. Contact your admin.',
+    disabled: 'An admin deactivated this account. Contact your admin.',
     expired: 'You were signed out because it has been a while. Please sign in again.',
     accountDeleted: 'You were signed out because you requested account deletion.',
     deletionRemoved: 'Your account was deleted from the ohabout server.',

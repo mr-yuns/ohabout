@@ -165,7 +165,7 @@ export default {
     botRests: (p) => `Your bot is resting ${p.kind === 'dm' ? 'in this direct message' : p.kind === 'channel' ? 'in this channel' : 'here'}. Select a bot platform to use it.`,
     aiDown: (p) => `${p.name} isn't available on this Mac, so you can't use the work area right now.`,
     platformDown: "The bot platform isn't available on this Mac, so you can't use the work area right now.",
-    notReadyReason: () => "You can't use the work area right now.",
+    notReadyReason: (p) => `${p.reason} You can't use the work area right now.`,
     notReady: "The work area isn't ready, so you can't use it right now.",
     staleComposer: 'The input box closed, so the request was not continued. Your draft is still there. Try again.',
   },

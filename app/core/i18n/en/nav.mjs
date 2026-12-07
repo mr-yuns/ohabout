@@ -87,7 +87,7 @@ export default {
     title: 'Workspace: {name}',
     mine: 'My workspaces',
     createSub: 'Create a sub-workspace of {name}',
-    createSubHint: 'Organization admin · You can manage this workspace',
+    createSubHint: 'Company admin · You can manage this workspace',
     allHint: 'View everything grouped by workspace',
     create: 'Create workspace',
     manage: 'Workspace settings and members',

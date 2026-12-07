@@ -204,7 +204,7 @@ export default {
     pickTip: 'Select several messages and ask about them. You can also hold ⌘ and click a message to select it.',
     quote: (p) => (p.kind === 'dm' ? 'Quote reply in direct message' : p.kind === 'channel' ? 'Quote reply in channel' : 'Quote reply'),
     thread: 'Reply in thread',
-    pin: 'Pin as notice',
+    pin: 'Pin as announcement',
     unpin: 'Unpin notice',
     bookmark: 'Bookmark',
     unbookmark: 'Remove bookmark',

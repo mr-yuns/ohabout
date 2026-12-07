@@ -34,7 +34,7 @@ export default {
     desc: 'Continue tasks left in {name} on this Mac in ohabout.',
     find: 'Search tasks',
     reading: 'Reading the task list from {name}',
-    reread: 'Read again',
+    reread: 'Try again',
     unsupported: "{name} doesn't provide a list of earlier tasks.",
     empty: 'No tasks to import.',
     noMatch: 'No tasks match "{query}".',

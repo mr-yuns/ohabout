@@ -125,7 +125,7 @@ export default {
     recheck: 'Recheck the edited question',
     waitMine: 'Waiting for your decision.',
     waitOther: "Waiting for {name}'s decision",
-    collectionDenied: () => "You can't view polls and games here.",
+    collectionDenied: (p) => `You can't view polls and games in ${p.where}.`,
     collectionFailed: "Couldn't load polls and games.",
     collectionSummary: 'Polls {polls} · Games {games}',
     collection: 'Polls and games',
