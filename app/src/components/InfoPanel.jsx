@@ -410,7 +410,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
     } finally {
       if (seq === generation.current) { pending.current = false; setLoading(false); }
     }
-  }, [roomId]);
+  }, [roomId, t]);
   useEffect(() => {
     if (!open) return undefined;
     void load(null, true);

@@ -77,7 +77,7 @@ function useInfoFocus(key) {
 
 /** 칸 열기·닫기 토글 단추(열려 있으면 눌린 모양). 오른쪽 칸이라 머리 줄 오른쪽 끝에 둡니다. */
 export function InfoToggle({ open, onToggle }) {
-  return <IconButton label={open ? '작업 정보 닫기' : '작업 정보 열기'} shortcut={INFO_SHORTCUT} aria-pressed={open} active={open} onClick={onToggle}><Icon.PanelRight size={16} /></IconButton>;
+  return <IconButton label={open ? '작업 정보 닫기' : '작업 정보 열기'} shortcut={INFO_SHORTCUT} data-info-toggle aria-pressed={open} active={open} onClick={onToggle}><Icon.PanelRight size={16} /></IconButton>;
 }
 
 const n = (v) => Number(v || 0).toLocaleString('ko-KR');

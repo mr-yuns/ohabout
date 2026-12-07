@@ -17,6 +17,7 @@ fs.writeFileSync(entry, [
   `export { default as TopBar } from ${JSON.stringify(src('components/TopBar.jsx'))};`,
   `export { HelpIcon } from ${JSON.stringify(src('ui.jsx'))};`,
   `export { default as Rail } from ${JSON.stringify(src('components/Rail.jsx'))};`,
+  `export { SessionList } from ${JSON.stringify(src('components/Home.jsx'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
 const out = path.join(dir, 'bundle.mjs');
@@ -57,4 +58,18 @@ test('왼쪽 막대: 목록 단추 이름이 영어로 나오고 한글이 없�
   } finally { m.setLocale('ko'); }
   const ko = draw('ko', m.Rail, { user: { id: 1, name: 'Mina' }, space: { id: 1, name: 'Team' }, counts: {}, onList() {}, onSettings() {}, onProfile() {} });
   for (const label of ['홈', '채널', '다이렉트 메시지', '에이전트']) assert.ok(ko.includes(label), label);
+});
+
+test('에이전트 작업 목록: 작업 줄이 한국어·영어 모두 오류 없이 그려지고 영어에는 한글이 없음', () => {
+  globalThis.window = globalThis.window || { room: {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+  const data = { rows: [{ key: 'claude:1', id: '1', agent: 'claude', ai: 'claude', platform: 'claude', title: 'Fix login', name: 'Fix login', cwd: '/tmp/app', folder: '/tmp/app', updatedAt: Date.now() - 60000, mtime: Date.now() - 60000, time: Date.now() - 60000 }], errors: {}, home: '/tmp' };
+  const props = { data, check: { claude: { connected: true, available: true } }, sel: null, onPick() {}, onNew() {}, onRefresh: null };
+  for (const locale of ['ko', 'en']) {
+    m.setLocale(locale);
+    try {
+      const html = draw(locale, m.SessionList, props);
+      assert.ok(html.includes('Fix login'), `${locale}: 작업 줄이 그려짐`);
+      if (locale === 'en') assert.deepEqual(html.replace(/<span class="pull-refresh-(more|go)">[^<]*<\/span>/g, '').match(/.{0,30}[가-힣]+.{0,20}/g), null); // 당겨서 새로 고침 글은 이 작업 밖(공통 부품)
+    } finally { m.setLocale('ko'); }
+  }
 });

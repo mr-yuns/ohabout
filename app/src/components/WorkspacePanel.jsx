@@ -566,8 +566,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   // 입력칸의 앱 명령: /clear·/new 는 ‘새 세션으로 시작’ 확인 창, /resume 은 이 창의 세션 메뉴(이어 가기·새 세션)를 엽니다.
   const chatActions = useMemo(() => ({
     newSession: () => (switchBlock ? onToast(switchBlock, null, 'error') : !session?.has ? onToast(t('workspace.panel.noHistory')) : setAskNew(true)),
-    resume: () => { const el = headRef.current?.querySelector(`button[aria-label="${t('workspace.panel.more')}"]`); if (el) openMenu(el); },
-  }), [switchBlock, session?.has]); // eslint-disable-line react-hooks/exhaustive-deps
+    resume: () => { const el = headRef.current?.querySelector('button[data-ws-more]'); if (el) openMenu(el); },
+  }), [switchBlock, session?.has, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <aside ref={asideRef} className={`side-panel ai-panel${infoCover ? ' info-cover' : ''}`}>
@@ -581,7 +581,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         {onSwap && <IconButton label={t('workspace.panel.swap', {
         what: roomWord(room, '과/와'), // hangul-ok: phase 4.4 (josa arg of the core helper)
       })} onClick={onSwap}><Icon.Swap size={16} /></IconButton>}
-        <IconButton label={t('workspace.panel.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
+        <IconButton label={t('workspace.panel.more')} data-ws-more aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
         {/* 칸마다 닫기 단추가 있어 이름에 칸을 넣습니다(화면 읽기 프로그램의 단추 목록에서 구분). */}
         <IconButton className="pane-head-close" label={t('workspace.panel.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>

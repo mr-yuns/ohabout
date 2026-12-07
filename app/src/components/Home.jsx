@@ -129,7 +129,6 @@ function RenameInput({ initial, onSave, onCancel, className = '' }) {
 // tip 이 있으면 말풍선(전체 경로·설명), label 이 있으면 화면 읽기 프로그램에 읽힐 이름.
 const TAG_ICON = { folder: Icon.Folder, home: Icon.Folder, channel: Icon.Chat };
 function SoloTag({ tag }) {
-  const { t } = useT();
   const I = TAG_ICON[tag.kind];
   const chip = (id) => <span className={`solo-tag ${tag.kind}${tag.warn ? ' warn' : ''}`} aria-describedby={id} aria-label={tag.label}>{I && <I size={11} />}<span>{tag.text}</span></span>;
   return tag.tip ? <Tip text={tag.tip} className="solo-tag-tip">{chip}</Tip> : chip(undefined);
@@ -139,6 +138,7 @@ function SoloTag({ tag }) {
 // 처리 함수는 목록이 ev(ref)로 넘겨 줄마다 새로 그리지 않습니다(수천 줄).
 // term: 이 세션을 이어 연 터미널(⌘⇧J)의 상태 항목(lib/terminalStatus.js). 대화 실행 상태와 같은 자리에 위의 것을 보입니다.
 const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, compact = false, home = '', active, busy, wait = '', failed = '', term = null, pick, editing, menuOpen, hit = '', ev }) {
+  const { t } = useT();
   // 일하는 중은 목록을 다시 읽기 전에도 바로 보이게 화면이 아는 진행 상태를 함께 봅니다.
   const row = busy && !raw.busy ? { ...raw, busy: true, elsewhere: undefined } : raw;
   const note = row.elsewhere ? '' : sessionNote(row) || (row.locked ? t('solo.ui.lockedHere', { reason: row.locked }) : '');
@@ -282,7 +282,7 @@ function ChipMenu({ chip, at, pinned, onClose, onNew, onOnly, onPin, onSettings 
   );
 }
 
-function SessionList({ shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
+export function SessionList({ shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const { t } = useT();
   const [query, setQueryState] = useState(memo.query);
   const [agent, setAgent] = useState(memo.historyFilter);
@@ -862,7 +862,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   const [menu, setMenu] = useState(null);
   const [infoOpen, toggleInfo] = useInfoPane(skey, infoMode, focused, onInfoOpen);
   // 칸 안에서 닫으면(Esc·칸 머리의 토글) 포커스를 대화 머리의 '대화 정보 열기' 단추로 돌려줍니다.
-  const closeInfo = () => { toggleInfo(); requestAnimationFrame(() => viewRef.current?.querySelector(`.solo-head button[aria-label="${t('solo.ui.openInfo')}"]`)?.focus()); };
+  const closeInfo = () => { toggleInfo(); requestAnimationFrame(() => viewRef.current?.querySelector('.solo-head button[data-info-toggle]')?.focus()); };
   const working = !!activity;
   const ai = info?.ai || row?.ai || parseSolo(skey)?.ai || '';
   // ACP 대화(Cursor·Copilot 등): 갈래·되감기·곁 질문·터미널로 보기가 없어 그 단추를 두지 않습니다(AiChat 도 같은 까닭으로 숨김).
@@ -928,7 +928,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
     newSession: () => window.room.soloNewHere(skey).then((k) => { if (k !== skey) { onSwitched(k, false); onToast(t('solo.ui.newSameFolder')); } else onToast(t('solo.ui.alreadyNew')); }).catch((e) => onToast(e.message, null, 'error')),
     resume: () => { onShowList(); requestAnimationFrame(() => document.querySelector('.solo-find input')?.focus()); },
     ...(acp ? {} : { fork: () => onSessionAct('fork', { key: skey, ai }) }),
-  }), [skey, acp]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [skey, acp, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const usable = aiCheckLabel(check && (check[ai] || { available: false }), agentName(ai));
   const blocked = info?.blocked || (!usable.ok ? `${agentName(ai)}: ${usable.text}. ${usable.help || ''}` : '');
   const ready = !!info && !blocked && !(info.home && !info.homeOk);

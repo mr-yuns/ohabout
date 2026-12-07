@@ -94,7 +94,7 @@ test('메뉴를 여는 단추: aria-haspopup·aria-expanded, 메뉴는 label 을
   assert.match(home, /<IconButton label=\{tidy\} aria-haspopup="menu" aria-expanded=\{!!menu\} disabled=\{disabled\}/);
   assert.match(home, /<Menu anchor=\{menu\} align="right" onClose=\{\(\) => setMenu\(null\)\} width=\{240\} label=\{tidy\}>/);
   assert.match(home, /label="‘\{name\}’ 작업 메뉴">/);
-  assert.match(src('src/components/WorkspacePanel.jsx'), /<IconButton label="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
+  assert.match(src('src/components/WorkspacePanel.jsx'), /<IconButton label="더 보기" data-ws-more aria-haspopup="menu" aria-expanded=\{!!menu\}/);
   assert.match(src('src/components/InfoPanel.jsx'), /className="h3-action" aria-haspopup="menu" aria-expanded=\{!!exportMenu\}/);
 });
 
