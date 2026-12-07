@@ -59,7 +59,7 @@ export default function TerminalView({ tab, shown, focused, findRequest, onExite
       if (!alive) return;
       term.options.disableStdin = true;
       // 터미널 프로그램이 낸 영문 원문(posix_spawnp failed 등)은 그대로 보이지 않습니다.
-      setStatus(/[가-힣]/.test(err?.message || '') ? { raw: err.message } : { key: 'session.term.openFailed' }); // hangul-ok: phase 3 (tells a Korean message from the main process)
+      setStatus(err?.local === true || /[가-힣]/.test(err?.message || '') ? { raw: err.message } : { key: 'session.term.openFailed' }); // hangul-ok: legacy fallback (older Korean message; the local flag is checked first)
     };
     const resize = () => {
       if (!host.current?.clientWidth || !host.current?.clientHeight) return;

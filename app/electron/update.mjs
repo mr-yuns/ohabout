@@ -4,6 +4,8 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 // 내려받기 파일 이름: "<이름>-<버전>-arm64.zip" 꼴만 받습니다(경로·다른 확장자를 넣을 수 없게).
 // 지금 배포본은 ohabout-<버전>-arm64.zip 입니다. 앞의 이름은 글자·숫자만 받되 고정하지 않아, 나중에 이름이 바뀌어도 서명만 맞으면 받습니다.
@@ -22,10 +24,13 @@ export const SLOW_ETA_MS = 10 * 60_000;
 const SHOWN_ETA_MS = 60 * 60_000;
 // 느리다고 판단하려면 이만큼 고르게 잰 속도가 있어야 합니다(첫 패킷 몇 개로 판단하지 않게).
 const SLOW_SPAN_MS = 8000;
-export const SLOW_TEXT = '연결이 느려 새 버전을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
-export const DROPPED_TEXT = '받는 중에 연결이 끊겨 새 버전을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
-const UNREACHABLE_TEXT = '새 버전을 다운로드하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+export const slowText = () => t('main.update.slow');
+export const droppedText = () => t('main.update.dropped');
+const unreachableText = () => t('main.update.unreachable');
 export const MAX_ZIP_BYTES = 600 * 1024 * 1024;
+
+/** 이 앱이 이미 지금 언어로 만든 오류(friendlyUpdateError 가 그대로 보여 줘요) */
+export { localError };
 
 export class UpdateError extends Error {
   constructor(code, message) {
@@ -81,27 +86,27 @@ export function signatureOk(bytes, sigB64, publicKeys) {
  * @param {{ jsonBytes: Buffer, signature: string|null, publicKeys: string[], currentVersion: string }} input
  */
 export function verifyRelease({ jsonBytes, signature, publicKeys, currentVersion }) {
-  if (!publicKeys?.length) throw new UpdateError('no_key', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
-  if (!signature || !String(signature).trim()) throw new UpdateError('no_signature', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
-  if (!signatureOk(jsonBytes, signature, publicKeys)) throw new UpdateError('bad_signature', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
+  if (!publicKeys?.length) throw new UpdateError('no_key', t('main.update.unverified'));
+  if (!signature || !String(signature).trim()) throw new UpdateError('no_signature', t('main.update.unverified'));
+  if (!signatureOk(jsonBytes, signature, publicKeys)) throw new UpdateError('bad_signature', t('main.update.unverified'));
   let rel;
   try {
     rel = JSON.parse(Buffer.from(jsonBytes).toString('utf8'));
   } catch {
-    throw new UpdateError('bad_manifest', '새 버전 정보를 읽지 못했어요. 관리자에게 알려 주세요.');
+    throw new UpdateError('bad_manifest', t('main.update.couldntReadNewVersions'));
   }
   if (!rel || typeof rel !== 'object' || !VERSION.test(String(rel.version)) || !RELEASE_FILE.test(String(rel.file)) || !/^[0-9a-f]{64}$/.test(String(rel.sha256)) || !Number.isInteger(rel.size) || rel.size <= 0 || rel.size > MAX_ZIP_BYTES) {
-    throw new UpdateError('bad_manifest', '새 버전 정보의 형식이 맞지 않아서 업데이트하지 않았어요. 관리자에게 알려 주세요.');
+    throw new UpdateError('bad_manifest', t('main.update.newVersionsInformationIsnt'));
   }
-  if (!rel.file.endsWith(`-${rel.version}-arm64.zip`)) throw new UpdateError('bad_manifest', '새 버전 정보의 파일 이름과 버전이 서로 달라서 업데이트하지 않았어요.');
-  if (!newerVersion(rel.version, currentVersion)) throw new UpdateError('not_newer', `서버에 있는 버전(${rel.version})이 지금 버전(${currentVersion})보다 높지 않아서 업데이트하지 않았어요.`);
+  if (!rel.file.endsWith(`-${rel.version}-arm64.zip`)) throw new UpdateError('bad_manifest', t('main.update.fileNameVersionNew'));
+  if (!newerVersion(rel.version, currentVersion)) throw new UpdateError('not_newer', t('main.update.versionServerIsntNewer', { version: rel.version, currentVersion }));
   return rel;
 }
 
 /** 내려받은 zip 이 서명된 정보(크기·sha256)와 같은지 봅니다. */
 export function checkZip(buf, rel) {
-  if (buf.length !== rel.size) throw new UpdateError('bad_size', '다운로드한 파일의 크기가 달라요. 다시 시도해 주세요.');
-  if (createHash('sha256').update(buf).digest('hex') !== rel.sha256) throw new UpdateError('bad_hash', '업데이트 파일이 깨졌어요. 업데이트를 다시 시도해 주세요.');
+  if (buf.length !== rel.size) throw new UpdateError('bad_size', t('main.update.downloadedFileWrongSize'));
+  if (createHash('sha256').update(buf).digest('hex') !== rel.sha256) throw new UpdateError('bad_hash', t('main.update.updateFileDamagedTry'));
   return true;
 }
 
@@ -111,7 +116,7 @@ export function checkZip(buf, rel) {
  * @param {{ body: ReadableStream, headers?: Headers }} res fetch 응답
  */
 export async function readCapped(res, maxBytes, onChunk = null) {
-  const tooBig = () => new UpdateError('too_big', '다운로드할 파일이 예상보다 커서 멈췄어요. 관리자에게 알려 주세요.');
+  const tooBig = () => new UpdateError('too_big', t('main.update.fileDownloadBiggerThan'));
   if (Number(res.headers?.get?.('content-length') || 0) > maxBytes) {
     await res.body?.cancel?.().catch(() => {});
     throw tooBig();
@@ -142,11 +147,11 @@ export async function readCapped(res, maxBytes, onChunk = null) {
 export async function fetchCapped(url, { maxBytes, idleMs = IDLE_TIMEOUT_MS, onChunk = null, fetchImpl = globalThis.fetch } = {}) {
   const ctl = new AbortController();
   let timer = null;
-  const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(new UpdateError('slow', SLOW_TEXT)), idleMs); };
+  const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(new UpdateError('slow', slowText())), idleMs); };
   // 시간 초과(DOMException TimeoutError 는 code 23 이 붙어 있어 code 만 보고 다시 던지면 안 됨)와 끊김을 우리 오류로 바꿉니다.
   const fail = (e, code, text) => {
     if (e instanceof UpdateError) return e;
-    if (ctl.signal.aborted || e?.name === 'TimeoutError') return new UpdateError('slow', SLOW_TEXT);
+    if (ctl.signal.aborted || e?.name === 'TimeoutError') return new UpdateError('slow', slowText());
     return new UpdateError(code, text);
   };
   arm();
@@ -155,15 +160,15 @@ export async function fetchCapped(url, { maxBytes, idleMs = IDLE_TIMEOUT_MS, onC
     try {
       res = await fetchImpl(url, { redirect: 'error', signal: ctl.signal });
     } catch (e) {
-      throw fail(e, 'network', UNREACHABLE_TEXT);
+      throw fail(e, 'network', unreachableText());
     }
     if (res.status === 404) { await res.body?.cancel?.().catch(() => {}); return null; }
-    if (!res.ok) { await res.body?.cancel?.().catch(() => {}); throw new UpdateError('network', UNREACHABLE_TEXT); }
+    if (!res.ok) { await res.body?.cancel?.().catch(() => {}); throw new UpdateError('network', unreachableText()); }
     arm();
     try {
       return await readCapped(res, maxBytes, (n) => { arm(); onChunk?.(n); });
     } catch (e) {
-      throw fail(e, 'dropped', DROPPED_TEXT);
+      throw fail(e, 'dropped', droppedText());
     }
   } finally {
     clearTimeout(timer);
@@ -247,16 +252,16 @@ export async function restartCountdown(report, now = () => performance.now(), wa
  */
 export function findBundle(dir) {
   const apps = readdirSync(dir).filter((name) => name.endsWith('.app') && lstatSync(join(dir, name)).isDirectory());
-  if (apps.length !== 1) throw new UpdateError('no_bundle', apps.length ? '다운로드한 파일에 앱이 여러 개 들어 있어서 바꾸지 않았어요. 관리자에게 알려 주세요.' : '다운로드한 파일에 앱이 없어요. 관리자에게 알려 주세요.');
-  if (!BUNDLE_NAME.test(apps[0])) throw new UpdateError('no_bundle', '다운로드한 앱의 이름을 사용할 수 없어서 바꾸지 않았어요. 관리자에게 알려 주세요.');
+  if (apps.length !== 1) throw new UpdateError('no_bundle', apps.length ? t('main.update.downloadContainsMoreThan') : t('main.update.downloadDoesntContainApp'));
+  if (!BUNDLE_NAME.test(apps[0])) throw new UpdateError('no_bundle', t('main.update.downloadedAppsNameCant'));
   return { name: apps[0], path: join(dir, apps[0]) };
 }
 
 /** 번들 식별자와 버전이 서명된 정보와 맞는지 봅니다. */
 export function checkBundle({ bundleId, version, minimumSystemVersion = '', currentMacos = '' }, rel) {
-  if (!BUNDLE_IDS.includes(bundleId)) throw new UpdateError('bad_bundle', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
-  if (version !== rel.version) throw new UpdateError('bad_bundle', '업데이트 파일을 확인하지 못해 설치하지 않았어요. 관리자에게 알려 주세요.');
-  if (minimumSystemVersion && currentMacos && !macosVersionAtLeast(currentMacos, minimumSystemVersion)) throw new UpdateError('unsupported_os', `이 앱은 macOS ${minimumSystemVersion} 이상이 필요해요. 현재 Mac은 macOS ${currentMacos}라 업데이트하지 않았어요.`);
+  if (!BUNDLE_IDS.includes(bundleId)) throw new UpdateError('bad_bundle', t('main.update.unverified'));
+  if (version !== rel.version) throw new UpdateError('bad_bundle', t('main.update.unverified'));
+  if (minimumSystemVersion && currentMacos && !macosVersionAtLeast(currentMacos, minimumSystemVersion)) throw new UpdateError('unsupported_os', t('main.update.appNeedsMacosLater', { minimumSystemVersion, currentMacos }));
   return true;
 }
 
@@ -266,12 +271,13 @@ export function checkBundle({ bundleId, version, minimumSystemVersion = '', curr
 export function friendlyUpdateError(e) {
   const raw = `${e?.code || ''} ${e?.message || ''}`;
   // 받는 단계의 시간 초과·끊김은 설치 실패가 아니라 연결 문제로 알립니다.
-  if (e?.name === 'TimeoutError' || e?.code === 'slow') return SLOW_TEXT;
-  if (e?.code === 'dropped' || e?.name === 'AbortError' || /ECONNRESET|ETIMEDOUT|UND_ERR|socket hang up/i.test(raw)) return DROPPED_TEXT;
-  if (/ENOSPC|No space left/i.test(raw)) return '디스크 공간이 부족해 새 버전을 설치하지 못했어요. 공간을 비운 뒤 다시 시도해 주세요.';
-  if (/EACCES|EPERM|Permission denied|Operation not permitted/i.test(raw)) return '앱 폴더를 바꿀 권한이 없어 새 버전을 설치하지 못했어요.';
-  if (/[가-힣]/.test(String(e?.message || ''))) return String(e.message);
-  return '새 버전을 설치하지 못했어요. 잠시 뒤에 다시 시도해 주세요.';
+  if (e?.name === 'TimeoutError' || e?.code === 'slow') return slowText();
+  if (e?.code === 'dropped' || e?.name === 'AbortError' || /ECONNRESET|ETIMEDOUT|UND_ERR|socket hang up/i.test(raw)) return droppedText();
+  if (/ENOSPC|No space left/i.test(raw)) return t('main.update.thereIsntEnoughDisk');
+  if (/EACCES|EPERM|Permission denied|Operation not permitted/i.test(raw)) return t('main.update.dontHavePermissionChange');
+  // 이 앱이 직접 만든 안내(UpdateError·localError)와 예전 우리말 안내는 그대로 둡니다.
+  if (e instanceof UpdateError || e?.local === true || /[가-힣]/.test(String(e?.message || ''))) return String(e.message); // hangul-ok: legacy match: older Korean messages already carry Hangul
+  return t('main.update.couldntInstallNewVersion');
 }
 
 /**
@@ -279,10 +285,8 @@ export function friendlyUpdateError(e) {
  * failedStart: 새 앱이 켜지지 않아 시작 단계(boot.cjs)가 옛 앱으로 되돌렸는지(<앱>.failed 가 남음). 아니면 바꿔 넣기부터 실패한 것입니다.
  */
 export function rollbackReason(mark, current, failedStart = false) {
-  const to = VERSION.test(String(mark?.to || '')) ? `새 버전(${mark.to})` : '새 버전';
-  return failedStart
-    ? `${to}이 켜지지 않아 지금 버전(${current})으로 되돌렸어요. 다시 시도해 주세요.`
-    : `${to}으로 바꿔 넣지 못해 지금 버전(${current})을 다시 열었어요. 다시 시도해 주세요.`;
+  const to = VERSION.test(String(mark?.to || '')) ? String(mark.to) : '';
+  return t(failedStart ? 'main.update.rollbackNoStart' : 'main.update.rollbackNoSwap', { to, current });
 }
 
 /**

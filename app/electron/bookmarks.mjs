@@ -4,6 +4,7 @@ import { goneRoom, unnamed } from '../core/roomTerms.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { svcNameField } from '../core/botName.mjs';
 import { previewFields } from '../core/l10n.mjs';
+import { localError } from './localError.mjs';
 
 export class Bookmarks {
   // roomOf: 방 번호 → 메인이 기억하는 방 상태(종류 dm 이 있음, 모르면 null). 대체 이름의 "채널"/"다이렉트 메시지"(core/roomTerms.mjs)
@@ -15,13 +16,13 @@ export class Bookmarks {
 
   scope() {
     const session = this.session();
-    if (!session?.userId) throw new Error('로그인한 뒤 사용해 주세요.');
+    if (!session?.userId) throw localError(t('main.app.signUse'));
     return JSON.stringify([session.serverUrl, session.userId]);
   }
 
   assertCurrent(scope, generation = this.generation) {
-    if (generation !== this.generation) throw new Error('상태가 바뀌어 요청을 취소했어요.');
-    if (this.scope() !== scope) throw new Error('계정이 바뀌어 요청을 취소했어요.');
+    if (generation !== this.generation) throw localError(t('main.bookmarks.statusChangedSoRequest'));
+    if (this.scope() !== scope) throw localError(t('main.bookmarks.accountChangedSoRequest'));
   }
 
   refs() {
@@ -32,7 +33,7 @@ export class Bookmarks {
 
   async set(rawRoom, rawMessage, on) {
     const roomId = roomNo(rawRoom);
-    const messageId = idNo(rawMessage, '메시지 번호');
+    const messageId = idNo(rawMessage, 'messageNo');
     const scope = this.scope();
     const generation = this.generation;
     this.assertCurrent(scope, generation);
@@ -53,7 +54,7 @@ export class Bookmarks {
       }
       this.assertCurrent(scope, generation);
       if (this.revisions.get(key) !== revision) return this.refs();
-      if (!message || message.deleted || message.locked) throw new Error('삭제됐거나 지금 읽을 수 없는 메시지는 북마크할 수 없어요.');
+      if (!message || message.deleted || message.locked) throw localError(t('main.bookmarks.messagesWereDeletedCant'));
       threadId = message.threadId || null;
     }
     const refs = this.refs().filter(r => r.roomId !== roomId || r.messageId !== messageId);
@@ -90,7 +91,7 @@ export class Bookmarks {
       try {
         const { message } = await this.request('GET', `/api/rooms/${ref.roomId}/messages/${ref.messageId}`);
         if (!message || message.deleted || message.locked) return { ...ref, roomTitle: room.title, unavailable: true };
-        return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, body: message.body || message.meta?.title || '첨부 메시지', authorName: message.authorName, ...svcNameField(message), createdAt: message.createdAt, kind: message.kind, ...previewFields(message) }; // svcName: 서비스 봇 글이면 봇 이름, kind·previewFields: 화면이 보는 사람 언어로 다시 그릴 재료(core/l10n.mjs)
+        return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, body: message.body || message.meta?.title || t('main.app.messageAttachment'), authorName: message.authorName, ...svcNameField(message), createdAt: message.createdAt, kind: message.kind, ...previewFields(message) }; // svcName: 서비스 봇 글이면 봇 이름, kind·previewFields: 화면이 보는 사람 언어로 다시 그릴 재료(core/l10n.mjs)
       } catch (error) {
         if (error.code === 'offline') return this.cached(ref);
         return { ...ref, roomTitle: room.title, unavailable: true };

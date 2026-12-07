@@ -8,13 +8,14 @@
 // 그래서 작은 그림은 180K 글자 안의 한 조각, 선명한 그림은 AI_FULL_PART 글자씩 나눠 보내요(폰이 차례로 받아 이어 붙임).
 // 선명한 그림의 상한(1M 글자 ≈ JPEG 750KB, 잠그면 약 1.4M 글자)은 서버의 사람마다 10초에 4MB 한도(remoteBytesPer10s)를
 // 진행 중 이벤트와 나눠 쓰도록 그 3분의 1쯤으로 잡았어요.
+import { t } from '../core/i18n/index.mjs';
 export const AI_IMAGE_EDGE_MAX = 8000; // 머리에 적힌 가로·세로가 이보다 크면 풀지 않음
 export const AI_THUMB = { steps: [[640, 70], [480, 70], [320, 70], [200, 70]], maxChars: 180 * 1024, keep: 64 };
 export const AI_FULL = { edge: 2560, steps: [[2560, 90], [2560, 80], [2048, 85], [1600, 85], [1280, 80]], maxChars: 1024 * 1024, keep: 6 };
 export const AI_FULL_PART = 180 * 1024; // 선명한 그림 한 조각의 글자 수
 export const AI_FULL_PARTS_MAX = Math.ceil(AI_FULL.maxChars / AI_FULL_PART);
 
-const TOO_BIG = '이미지가 너무 커서 폰으로 보내지 못했어요.';
+const tooBig = () => t('main.remoteImage.tooBig');
 const PASS = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const dataUrl = (mime, buf) => `data:${mime};base64,${Buffer.from(buf).toString('base64')}`;
 
@@ -44,7 +45,7 @@ export async function thumbOf(img) {
     if (out.length <= AI_THUMB.maxChars) return out;
     await tick();
   }
-  throw new Error(TOO_BIG);
+  throw new Error(tooBig());
 }
 
 /**
@@ -74,7 +75,7 @@ export async function fullOf(src, size, decode) {
     const jpg = dataUrl('image/jpeg', cur.toJPEG(q));
     if (jpg.length <= AI_FULL.maxChars) return jpg;
   }
-  throw new Error(TOO_BIG);
+  throw new Error(tooBig());
 }
 
 /** 선명한 그림의 한 조각(part 번째, 0부터). 조각 수·전체 글자 수를 함께 돌려줘 폰이 이어 붙인 것을 확인해요. */
@@ -103,7 +104,7 @@ export function remoteImages({ read, sizeOf, decode, check = () => {} }) {
     const job = queue.then(async () => {
       const src = read(ref);
       const size = sizeOf(src.bytes);
-      if (!size || !size.width || !size.height || size.width > AI_IMAGE_EDGE_MAX || size.height > AI_IMAGE_EDGE_MAX) throw new Error(TOO_BIG);
+      if (!size || !size.width || !size.height || size.width > AI_IMAGE_EDGE_MAX || size.height > AI_IMAGE_EDGE_MAX) throw new Error(tooBig());
       const out = kind === 'full' ? await fullOf(src, size, decode) : await thumbOf(decode(src.bytes));
       cache.set(ref, out);
       if (cache.size > keep[kind]) cache.delete(cache.keys().next().value);

@@ -31,23 +31,23 @@ export function providerQuestion(entry, channel) {
   let text = entry.text;
   if (channel) {
     text = text.replace(/^<(room_info_[a-f\d]{12})>\n[^<]*\n<\/\1>\n\n/, '')
-      .replace(/^지난번 대화 이후 (?:채널|방)에서 있었던 일입니다\(참고용 데이터\):\n<(room_message_[a-f\d]{12})>\n[^<]*\n<\/\1>\n\n/, '');
+      .replace(/^지난번 대화 이후 (?:채널|방)에서 있었던 일입니다\(참고용 데이터\):\n<(room_message_[a-f\d]{12})>\n[^<]*\n<\/\1>\n\n/, ''); // hangul-ok: AI-facing prompt text that is matched
   }
-  const quotes = /\n\n담당자\(나\)가 (?:채널|방)의 대화에서 글 \d+개를 골라 붙였습니다\(참고 자료\)\.[^\n]*\n<(room_message_[a-f\d]{12})>\n([^<]*)\n<\/\1>$/.exec(text);
+  const quotes = /\n\n담당자\(나\)가 (?:채널|방)의 대화에서 글 \d+개를 골라 붙였습니다\(참고 자료\)\.[^\n]*\n<(room_message_[a-f\d]{12})>\n([^<]*)\n<\/\1>$/.exec(text); // hangul-ok: AI-facing prompt text that is matched
   if (quotes) text = text.slice(0, quotes.index);
-  const note = /\n\n담당자\(나\)가 이 요청에 파일 (\d+)개를 붙였습니다\. 이 Mac의 폴더에 두었습니다\. 폴더: [^\n]+\n이 폴더의 파일은 읽기만 할 수 있습니다\.[^\n]*\n붙인 파일 목록\([^\n]+\):\n<(my_files_[a-f\d]{12})>\n([^<]*)\n<\/\2>$/.exec(text);
+  const note = /\n\n담당자\(나\)가 이 요청에 파일 (\d+)개를 붙였습니다\. 이 Mac의 폴더에 두었습니다\. 폴더: [^\n]+\n이 폴더의 파일은 읽기만 할 수 있습니다\.[^\n]*\n붙인 파일 목록\([^\n]+\):\n<(my_files_[a-f\d]{12})>\n([^<]*)\n<\/\2>$/.exec(text); // hangul-ok: AI-facing prompt text that is matched
   let files;
   if (note) {
-    const names = note[3].split('\n').map(line => /^- (?:파일|이미지): .*? \(원래 이름: (.*)\)$/.exec(line)?.[1]);
+    const names = note[3].split('\n').map(line => /^- (?:파일|이미지): .*? \(원래 이름: (.*)\)$/.exec(line)?.[1]); // hangul-ok: AI-facing prompt text that is matched
     if (names.length === Number(note[1]) && names.every(Boolean)) {
       files = names.map(name => ({name}));
       text = text.slice(0, note.index);
-      if (text === '(글 없이 파일만 붙였습니다. 붙인 파일을 보고 무슨 내용인지 짧게 알려 주세요.)') text = '';
+      if (text === '(글 없이 파일만 붙였습니다. 붙인 파일을 보고 무슨 내용인지 짧게 알려 주세요.)') text = ''; // hangul-ok: AI-facing prompt text that is matched
     }
   }
   if (quotes) {
     // 새 글(채널)과 저장된 옛 기록의 옛 글(방)을 모두 빈 요청으로 봐요
-    if (/^\(글 없이 (?:채널|방)에서 고른 글만 붙였습니다\. 고른 글의 요점을 짧게 정리해 주세요\.\)$/.test(text)) text = '';
+    if (/^\(글 없이 (?:채널|방)에서 고른 글만 붙였습니다\. 고른 글의 요점을 짧게 정리해 주세요\.\)$/.test(text)) text = ''; // hangul-ok: AI-facing prompt text that is matched
     text = [text, quoteBlock(quotes[2])].filter(Boolean).join('\n\n');
   }
   return text === entry.text ? entry : { ...entry, text, ...(files ? { files } : {}) };
@@ -184,8 +184,8 @@ export function exportEntries(platform, local, { channel = false } = {}) {
     for (const row of official) {
       if (row.type !== 'me' || !row.turnRef || personal.has(row.turnRef)) continue;
       const body = providerQuestion(row, true).text || '';
-      if (/^담당자\(나\)가 승인한 할 일을 (?:이어서 )?진행합니다\.[^\n]*이 대화는 나만 봅니다\.\n+할 일(?:\(제목은 데이터 블록으로 넘깁니다\))?:\s/.test(body)
-          && body.includes('일을 마치면 아래 형식으로만 마무리하세요.') && body.includes('[상태] "완료" 또는 "막힘"')) work.add(row.turnRef);
+      if (/^담당자\(나\)가 승인한 할 일을 (?:이어서 )?진행합니다\.[^\n]*이 대화는 나만 봅니다\.\n+할 일(?:\(제목은 데이터 블록으로 넘깁니다\))?:\s/.test(body) // hangul-ok: AI-facing prompt text that is matched
+          && body.includes('일을 마치면 아래 형식으로만 마무리하세요.') && body.includes('[상태] "완료" 또는 "막힘"')) work.add(row.turnRef); // hangul-ok: AI-facing prompt text that is matched
     }
     if (work.size) official = official.filter(e => !work.has(e.turnRef));
   }

@@ -8,6 +8,7 @@ import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
 import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
 import { MBrand } from './brand.jsx';
+import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
@@ -169,7 +170,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       <Section title={t('settings.isolation.title')} footer={t('settings.isolation.help')}>
         {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
           : isolationRows(isolation.platforms).map((r) => (
-            <NavRow key={r.id} chevron={false} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : r.why || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
+            <NavRow key={r.id} chevron={false} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
           ))}
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
       </Section>

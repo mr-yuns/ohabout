@@ -774,7 +774,7 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   assert.match(block, /return startAsk\(req, \{ owner: `remote:\$\{sid\}`, emit \}\)/);
   assert.match(block, /if \(!sid \|\| run\?\.owner !== `remote:\$\{sid\}`\) return false;/);
   assert.match(main, /if \(clean\.askAi === false\) abortAsks\(\);/);
-  assert.match(block, /search\.find\(cleanText\(query, 200, '찾을 말'\), spaceId == null \? null : idNo\(spaceId, '워크스페이스 번호'\), 20\)/);
+  assert.match(block, /search\.find\(cleanText\(query, 200, 'searchText'\), spaceId == null \? null : idNo\(spaceId, 'workspaceNo'\), 20\)/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
   assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
 });

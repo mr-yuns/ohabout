@@ -25,7 +25,7 @@ function FixButton({ roomId, source, onOpen, onToast }) {
         onToast?.(t('flow.briefUi.folderChanged'));
       }
     } catch (e) {
-      if (!/연결하지 않았어요/.test(String(e?.message))) onToast?.(e.message, null, 'error'); // hangul-ok: phase 3 (matches the main process's Korean error)
+      if (e?.code !== 'cancelled' && !/연결하지 않았어요/.test(String(e?.message))) onToast?.(e.message, null, 'error'); // hangul-ok: legacy fallback (older Korean cancel text; the code is checked first)
     } finally {
       setBusy(false);
     }
@@ -69,7 +69,7 @@ export function SourceStatus({ roomId, brief, onOpen, onToast }) {
                   </span>
                   {(s.reason || s.fix) && (
                     <span className="source-detail">
-                      {s.reason && <span className="source-reason selectable">{s.reason}</span>}
+                      {s.reason && <span className="source-reason selectable">{s.reasonCode ? t(`main.flowBrief.reason.${s.reasonCode}`) : s.reason}</span>}
                       <FixButton roomId={roomId} source={s} onOpen={onOpen} onToast={onToast} />
                     </span>
                   )}

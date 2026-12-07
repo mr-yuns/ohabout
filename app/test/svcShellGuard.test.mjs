@@ -3,7 +3,7 @@
 // 아래 PROBES 30개는 리뷰어가 옛 판정에 넣어 NOT FORCED 가 나온 모양 그대로예요(review-mac-runner.md H2, /tmp/fc_probe.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UNSURE_PREFIX, UNSURE_REASON, FORCED_REASON, forcedApproval, forcedCommand } from '../electron/serviceBots/extGuard.mjs';
+import { unsurePrefix, unsureReason, forcedReason, forcedApproval, forcedCommand } from '../electron/serviceBots/extGuard.mjs';
 import { parseShell } from '../electron/serviceBots/shellWords.mjs';
 
 const PROBES = [
@@ -75,9 +75,9 @@ test('판정할 수 없는 모양은 기본 거부(강제 승인)', () => {
     'curl "$URL"', 'curl -K cfg', 'npm test', 'cd repo && npm test', 'make build', 'FOO=1 npm run build', 'npx eslint .', 'git rebase -x "make" main', 'git submodule foreach "gh pr merge 1"', "echo 'unterminated",
   ];
   for (const c of unsure) assert.ok(forcedCommand(c), c);
-  assert.ok(forcedCommand('eval "$CMD"').startsWith(UNSURE_PREFIX));
-  assert.equal(forcedApproval('Bash', { command: 'eval x' }).reason, UNSURE_REASON);
-  assert.equal(forcedApproval('Bash', { command: 'gh pr merge 1' }).reason, FORCED_REASON);
+  assert.ok(forcedCommand('eval "$CMD"').startsWith(unsurePrefix()));
+  assert.equal(forcedApproval('Bash', { command: 'eval x' }).reason, unsureReason());
+  assert.equal(forcedApproval('Bash', { command: 'gh pr merge 1' }).reason, forcedReason());
 });
 
 test('흔한 명령은 그대로(묻지 않음)', () => {
@@ -97,8 +97,8 @@ test('Codex·ACP 의 argv 배열: 셸 -c 글을 다시 나눠 봐요', () => {
   assert.equal(forcedCommand(['bash', '-c', 'timeout 5 git push -f']), 'git push --force(강제 push)');
   assert.equal(forcedCommand(['git', 'merge', 'x']), 'git merge(병합)');
   assert.equal(forcedCommand(['/bin/zsh', '-lc', 'git status && git log -1']), '');
-  assert.ok(forcedCommand(['/bin/zsh', '-lc', 'eval x']).startsWith(UNSURE_PREFIX));
-  assert.ok(forcedCommand(['/bin/zsh', '-lc', 'python3 m.py']).startsWith(UNSURE_PREFIX));
+  assert.ok(forcedCommand(['/bin/zsh', '-lc', 'eval x']).startsWith(unsurePrefix()));
+  assert.ok(forcedCommand(['/bin/zsh', '-lc', 'python3 m.py']).startsWith(unsurePrefix()));
   assert.ok(forcedApproval('commandExecution', { command: ['/bin/zsh', '-lc', 'gh pr merge 1'] }), 'Codex 승인 요청');
   assert.equal(forcedApproval('execute', { rawInput: { command: ['sh', '-c', 'glab mr merge 2'] } }).what, 'glab mr merge(병합)', 'ACP rawInput');
   // ACP 제목은 사람이 읽는 글일 수 있어 분명한 것만
@@ -179,9 +179,9 @@ test('fix-review 탐침: 예약어·zsh 앞 명령·모르는 감싸기·git 줄
   assert.equal(forcedCommand('curl -sXPUT https://api.github.com/repos/o/r/pulls/1/merge'), 'GitHub REST·GraphQL 쓰기');
   assert.equal(forcedCommand('curl -X PUT https://x:tok@api.github.com/repos/o/r/pulls/1/merge'), 'GitHub REST·GraphQL 쓰기');
   assert.equal(forcedCommand('curl -sXPOST https://x:y@slack.com/api/chat.postMessage'), 'Slack API 글 쓰기');
-  assert.ok(forcedCommand('make m').startsWith(UNSURE_PREFIX));
-  assert.ok(forcedCommand('arch -arm64 gh pr merge 1').startsWith(UNSURE_PREFIX));
-  assert.ok(forcedCommand('curl -X PUT https://140.82.112.6/x -H "Host: api.github.com"').startsWith(UNSURE_PREFIX));
+  assert.ok(forcedCommand('make m').startsWith(unsurePrefix()));
+  assert.ok(forcedCommand('arch -arm64 gh pr merge 1').startsWith(unsurePrefix()));
+  assert.ok(forcedCommand('curl -X PUT https://140.82.112.6/x -H "Host: api.github.com"').startsWith(unsurePrefix()));
   // Codex·ACP argv 안의 예약어·앞 명령
   assert.equal(forcedCommand(['/bin/zsh', '-lc', 'if true; then gh pr merge 1; fi']), 'gh pr merge(병합)');
   assert.equal(forcedCommand(['/bin/zsh', '-lc', 'noglob gh pr merge 1']), 'gh pr merge(병합)');

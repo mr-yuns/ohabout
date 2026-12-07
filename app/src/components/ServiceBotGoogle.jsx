@@ -128,7 +128,7 @@ export function GoogleSteps({ g, onToast, compact = false, step: stepIn, onStep,
       onToast(t('bots.svcGg.signedIn', { email: r.email }));
       finish('login', false);
       onConnected?.(r);
-    } catch (e) { if (e?.code !== 'cancelled' && !/취소/.test(e.message)) setError(e.message); } // hangul-ok: phase 4 (matches the Korean cancel message from the main process)
+    } catch (e) { if (e?.code !== 'cancelled' && !/취소/.test(e.message)) setError(e.message); } // hangul-ok: legacy fallback (older Korean cancel text; the code is checked first)
   });
   const links = cur.links(projectId);
   const body = (
@@ -262,7 +262,7 @@ export function GoogleMineRows({ g, onToast }) {
   const here = g.here;
   const chip = connStatusOf(st.relogin ? 'relogin' : here?.status || (st.connected ? 'ok' : 'off'));
   const relogin = () => run('relogin', async () => {
-    try { const r = await window.room.svcGoogleLogin({}); await g.load(); onToast(t('bots.svcGg.reloginDone', { email: r.email })); } catch (e) { if (!/취소/.test(e.message)) onToast(e.message, null, 'error'); } // hangul-ok: phase 4 (matches the Korean cancel message from the main process)
+    try { const r = await window.room.svcGoogleLogin({}); await g.load(); onToast(t('bots.svcGg.reloginDone', { email: r.email })); } catch (e) { if (e?.code !== 'cancelled' && !/취소/.test(e.message)) onToast(e.message, null, 'error'); } // hangul-ok: legacy fallback (older Korean cancel text; the code is checked first)
   });
   const drop = () => run('drop', async () => {
     try { const r = await window.room.svcGoogleDisconnect({}); await g.load(); setSure(false); onToast(r.revoked ? t('bots.svcGg.dropped') : t('bots.svcGg.droppedNoRevoke')); } catch (e) { onToast(e.message, null, 'error'); }
@@ -382,10 +382,10 @@ export function GoogleBotBody({ bot, k, g, onToast, onReload }) {
       await window.room.api('PUT', `/api/svc-bots/${bot.id}/connectors/${k.provider}`, { scopes: v ? [flag] : [] });
       await onReload();
       onToast(t(v ? (k.provider === 'gmail' ? 'bots.svcGg.sendOn' : 'bots.svcGg.writeOn') : (k.provider === 'gmail' ? 'bots.svcGg.sendOff' : 'bots.svcGg.writeOff')));
-    } catch (e) { if (!/취소/.test(e.message)) onToast(e.message, null, 'error'); } // hangul-ok: phase 4 (matches the Korean cancel message from the main process)
+    } catch (e) { if (e?.code !== 'cancelled' && !/취소/.test(e.message)) onToast(e.message, null, 'error'); } // hangul-ok: legacy fallback (older Korean cancel text; the code is checked first)
   });
   const relogin = () => run('relogin', async () => {
-    try { await window.room.svcGoogleLogin({}); await g.load(); await onReload(); onToast(t('bots.svcGg.reloginToast')); } catch (e) { if (!/취소/.test(e.message)) onToast(e.message, null, 'error'); } // hangul-ok: phase 4 (matches the Korean cancel message from the main process)
+    try { await window.room.svcGoogleLogin({}); await g.load(); await onReload(); onToast(t('bots.svcGg.reloginToast')); } catch (e) { if (e?.code !== 'cancelled' && !/취소/.test(e.message)) onToast(e.message, null, 'error'); } // hangul-ok: legacy fallback (older Korean cancel text; the code is checked first)
   });
   return (
     <div className="svc-conn-list">

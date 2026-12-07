@@ -86,6 +86,9 @@ const ALLOW = {
   // 비밀 값 가림 표시: 사용자의 글에서 찾은 SSH·RSA 개인 키를 가렸다고 알림
   'electron/secrets.mjs': /개인 키|지문/,
   'electron/secretText.mjs': /개인 키/,
+  // 같은 알림의 한국어 사전(main 영역): 가린 SSH·RSA 개인 키 이름(영어는 "private credential"로 씀)
+  'core/i18n/ko/main.mjs': /개인 키/,
+  '../server/src/i18n/ko/main.mjs': /개인 키/,
   // 서버 운영자용 메시지: 서버를 켜거나 DB·백업·키 교체를 할 때 운영자에게만 보임
   '../server/src/db.js': /방 열쇠|열쇠 요청|서버 키|서명 열쇠|열쇠가 남아|종단간 암호화/,
   '../server/src/svcSeal.js': /공개 열쇠|비밀값 열쇠|열쇠 교체|열쇠 바꾸기|현재 열쇠|열쇠 파일|같은 시점의 열쇠|복구할 수 없/,

@@ -1,3 +1,4 @@
+import { t } from '../core/i18n/index.mjs';
 // 첨부를 어떤 방식으로 미리 볼지 정합니다(파일·네트워크를 쓰지 않는 순수 함수).
 // - 이미지(png·jpeg·gif·webp): 그림으로
 // - PDF: 쪽마다 그림으로 바꿔서(문서 안의 스크립트가 실행될 일이 없게)
@@ -91,5 +92,5 @@ export function textPreview(bytes, max = TEXT_PREVIEW_MAX) {
   if (truncated) text = text.replace(/\uFFFD+$/, '');
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   if (encoding === 'utf-8') return { text, truncated, binary: false };
-  return { text, truncated, binary: false, encoding, ...(encoding === 'euc-kr' ? { note: 'UTF-8이 아니어서 EUC-KR(CP949)로 읽었어요. 글자가 깨져 보이면 다운로드해서 봐 주세요.' } : {}) };
+  return { text, truncated, binary: false, encoding, ...(encoding === 'euc-kr' ? { note: t('main.previewKind.isntUtf8So') } : {}) };
 }

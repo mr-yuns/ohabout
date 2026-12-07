@@ -115,13 +115,27 @@ export function botOthersOf(room, bot, referee) {
  * 서버·화면이 같이 쓰는 한 키의 값 검사.
  * @returns {{ ok: true, value: any } | { ok: false, message: string, key: string }} 맞는 값(정리해서)이거나 거절 까닭(message 는 한국어, key 로 화면이 그림)
  */
+// 실패 까닭 조각(Mac 이 올림): 실패한 검사 id, 고정 문장 kind, 오류 상세 글. 폰이 자기 언어로 풀어 써요(app/core/isolationReason.mjs 와 같은 목록).
+const REASON_KINDS = ['prepareFailed', 'noAnswerDot', 'dyld', 'toolsNotFollowed', 'toolsUnfinished'];
+const REASON_FAIL_IDS = ['canary', 'exec', 'write', 'network', 'allowed', 'leak', 'shell', 'noAnswer'];
+function isolationReason(raw, text) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const fail = (Array.isArray(raw.fail) ? raw.fail : []).filter((id) => REASON_FAIL_IDS.includes(id)).slice(0, 8);
+  const kind = REASON_KINDS.includes(raw.kind) ? raw.kind : '';
+  const detail = text(raw.detail, 300);
+  return fail.length || kind || detail ? { fail, kind, detail } : null;
+}
+
 /** 안전 실행 상태 표 정리: 플랫폼 id·정해 둔 상태만, 글은 길이를 자름(64줄까지) */
 export function cleanIsolation(value) {
   const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const text = (x, n) => (typeof x === 'string' ? x.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '');
   const seen = new Set();
   const platforms = (Array.isArray(v.platforms) ? v.platforms : []).filter((r) => r && typeof r === 'object' && PLATFORM_ID.test(r.id) && !RESERVED.has(r.id) && !seen.has(r.id) && seen.add(r.id))
-    .slice(0, 64).map((r) => ({ id: r.id, state: ISOLATION_STATES.includes(r.state) ? r.state : 'unknown', version: text(r.version, 60), at: text(r.at, 40), why: text(r.why, 300) }));
+    .slice(0, 64).map((r) => {
+      const reason = isolationReason(r.reason, text);
+      return { id: r.id, state: ISOLATION_STATES.includes(r.state) ? r.state : 'unknown', version: text(r.version, 60), at: text(r.at, 40), why: text(r.why, 300), ...(reason ? { reason } : {}) };
+    });
   return { at: text(v.at, 40), platforms };
 }
 

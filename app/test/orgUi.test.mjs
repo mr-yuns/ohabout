@@ -46,7 +46,7 @@ test('가입 요청: 인증번호가 있으면 code 를 함께 싣고, 없으면
   assert.equal('code' in sent[1].body, false);
   assert.ok(!JSON.stringify(sent).includes('pass-word-1'), '비밀번호는 보내지 않음');
   const main = read('electron/main.mjs');
-  assert.match(main, /handle\('auth:signupCode', async \(email\) => conn\.api\('POST', '\/api\/signup\/code', \{ email: cleanText\(email, 320, '이메일'\) \}\)\);/);
+  assert.match(main, /handle\('auth:signupCode', async \(email\) => conn\.api\('POST', '\/api\/signup\/code', \{ email: cleanText\(email, 320, 'email'\) \}\)\);/);
   assert.match(main, /if \(!\/\^\\d\{6\}\$\/\.test\(code\)\) throw/);
 });
 

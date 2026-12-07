@@ -60,11 +60,12 @@ import { NOTIFY_TITLE } from './notifyTitle.mjs';
 import { cleanSetupMac } from '../core/onboarding.mjs';
 import { alertPlace, botMemoryRestored, messageAlert } from '../core/botName.mjs';
 import { roomKind, roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
-import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, QUESTION_CONTEXT_NOTICE, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend, withoutEditL10n } from './ipcGuard.mjs';
+import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, questionContextNotice, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend, withoutEditL10n } from './ipcGuard.mjs';
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
 import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
-import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
+import { isLocalError } from './localError.mjs';
+import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
 import { markQuarantine } from './quarantine.mjs';
@@ -117,7 +118,7 @@ import { Reminders } from './reminders.mjs';
 import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } from './scheduled.mjs';
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
-import { createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
+import { SHELL_LABEL, createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
 import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { foreignTitleOf } from '../core/flowStart.mjs';
@@ -139,6 +140,11 @@ import { googleEndpoints } from './serviceBots/google/oauth.mjs';
 import { createGcloud } from './serviceBots/google/gcloud.mjs';
 import { trafficLights, trafficLightsArg, trafficLightsCss } from './trafficLights.mjs';
 import { memoAddBody, memoEditBody, memoRevGuard, sortMemos } from '../core/memos.mjs';
+import { E2eeError } from './e2ee.mjs';
+
+// 암호 처리 오류의 화면 글을 지금 언어로 바꿔요(e2ee.mjs 는 사전을 직접 가져오지 않음). 부를 때마다 t 를 쓰므로 모듈을 불러올 때 글을 만들지 않아요.
+const E2EE_TEXT_KEY = { bad_format: 'openFail', decrypt_failed: 'openFail', swapped: 'openFail', login_mismatch: 'loginMismatch', bad_replacement_proof: 'badReplacementProof' };
+E2eeError.localize = (code) => t(`main.e2ee.${E2EE_TEXT_KEY[code] || 'otherFail'}`);
 
 // 앱이 띄운 macOS 알림을 계정별로 기억해 두었다가, 그 계정이 삭제되거나 로그아웃·로그인이 끝나면 알림 센터에서 거둡니다(남의 메시지 미리보기가 남지 않게).
 const shownNotifications = new Set();
@@ -163,8 +169,8 @@ function closeNotifications(accountId) {
 const here = dirname(fileURLToPath(import.meta.url));
 // 처리하지 못한 예외·거부: 영어 오류 창을 띄우거나 흔적 없이 지나가지 않게 기록(logs/main.log)에 남기고 앱은 이어 갑니다.
 // 폴더를 정하기 전에 온 것은 appLog 가 메모리에 모았다가 씁니다.
-process.on('uncaughtException', (e) => appLog.error('main', '처리하지 못한 예외', e));
-process.on('unhandledRejection', (e) => appLog.error('main', '처리하지 못한 거부', e));
+process.on('uncaughtException', (e) => appLog.error('main', '처리하지 못한 예외', e)); // hangul-ok: log
+process.on('unhandledRejection', (e) => appLog.error('main', '처리하지 못한 거부', e)); // hangul-ok: log
 // 확인·개발용 환경 변수(ROOM_USER_DATA, VITE_DEV_URL, ROOM_SNAPSHOT, ROOM_RESUME_DRY, ROOM_TEST_*)는 개발 실행에서만 읽습니다.
 // 설치본에서는 같은 계정의 다른 프로그램이 환경 변수로 데이터 폴더나 화면 주소를 바꿔 끼울 수 없습니다.
 const devEnv = (name) => (app.isPackaged ? '' : process.env[name] || '');
@@ -185,7 +191,7 @@ if (devEnv('ROOM_USER_DATA')) {
   try {
     app.setPath('userData', prepareDataDir(app.getPath('appData'), { oldAppRunning }).path);
   } catch (e) {
-    try { appLog.configure({ dir: join(app.getPath('appData'), DATA_DIR_NAME, 'logs') }); appLog.error('boot', '데이터 폴더를 준비하지 못했어요', e); } catch {}
+    try { appLog.configure({ dir: join(app.getPath('appData'), DATA_DIR_NAME, 'logs') }); appLog.error('boot', '데이터 폴더를 준비하지 못했어요', e); } catch {} // hangul-ok: log
     try { setLocale(resolveLocale({ setting: 'auto', ...systemLocaleInput(app) })); } catch {} // 설정을 읽기 전이라 기기 언어로
     dialog.showErrorBox(t('desktop.dialog.startFailTitle'), sentenceLines(`${e?.message || e}\n${t('desktop.dialog.startFailHint')}`));
     process.exit(1); // 여기서 바로 끝냅니다(아래 코드가 빈 새 폴더를 만들지 않게).
@@ -200,15 +206,15 @@ appLog.configure({ dir: join(app.getPath('userData'), 'logs') });
 // 무엇(남은 AI 프로세스 정리, 설정 다듬기)도 건드리기 전에 겁니다. 개발 실행에서 ROOM_USER_DATA 를 다르게 주면 폴더가 달라 따로 뜹니다.
 // 대화 보관소는 보관소 폴더에도 잠금 파일을 둡니다(chatStore.mjs). 이 잠금이 풀린 사이에 떠도 그 보관소는 한 앱만 씁니다.
 if (!app.requestSingleInstanceLock()) {
-  appLog.info('boot', '같은 데이터 폴더로 켜진 ohabout이 있어 이 실행은 끝냅니다.');
+  appLog.info('boot', '같은 데이터 폴더로 켜진 ohabout이 있어 이 실행은 끝냅니다.'); // hangul-ok: log
   process.exit(0); // 여기서 바로 끝냅니다(아래 코드가 켜져 있는 앱의 AI 프로세스나 파일을 건드리지 않게).
 }
 // 없앤 기능(API 키로 연결한 LLM)이 남긴 자료(API 키·MCP 설정·폴더 없는 대화)를 한 번 지웁니다(retiredLlm.mjs).
 // 두 번 실행 막기 잠금을 잡은 뒤, 어떤 보관소도 열기 전에 합니다.
 try {
   const removed = wipeRetiredLlmData(app.getPath('userData'));
-  if (removed?.length) appLog.info('boot', `없앤 기능의 자료를 지웠어요: ${removed.join(', ')}`);
-} catch (e) { appLog.warn('boot', '없앤 기능의 자료를 지우지 못했어요', e); }
+  if (removed?.length) appLog.info('boot', `없앤 기능의 자료를 지웠어요: ${removed.join(', ')}`); // hangul-ok: log
+} catch (e) { appLog.warn('boot', '없앤 기능의 자료를 지우지 못했어요', e); } // hangul-ok: log
 function inviteForApp(raw) {
   const token = inviteTokenFromUrl(raw);
   if (!token) return false;
@@ -231,7 +237,7 @@ app.on('second-instance', (_event, argv) => {
   if (!argv.some(openForApp) && app.isReady()) showPrimaryWindow();
 });
 process.argv.slice(1).some(openForApp);
-appLog.info('boot', `ohabout ${app.getVersion()} 시작 (Electron ${process.versions.electron}, macOS ${process.getSystemVersion?.() || ''}, ${app.isPackaged ? '설치본' : '개발 실행'})`);
+appLog.info('boot', `ohabout ${app.getVersion()} 시작 (Electron ${process.versions.electron}, macOS ${process.getSystemVersion?.() || ''}, ${app.isPackaged ? '설치본' : '개발 실행'})`); // hangul-ok: log
 // 설정 파일은 0600, 데이터 폴더는 0700 으로 맞춥니다(예전 버전·설치 스크립트가 넓게 만든 것도 좁힙니다).
 store.harden();
 // 한 줄 설치가 적어 둔 서버 주소(install-server): 한 번 읽고 지웁니다. 설정의 주소와 다르면(다른 서버의 한 줄 설치로 다시 설치함)
@@ -243,12 +249,12 @@ store.harden();
   try { raw = readFileSync(file, 'utf8'); } catch { return; }
   try { rmSync(file, { force: true }); } catch {}
   let url;
-  try { url = serverAddress(raw.trim()); } catch { appLog.warn('boot', '한 줄 설치가 적어 둔 서버 주소를 읽지 못했어요'); return; }
+  try { url = serverAddress(raw.trim()); } catch { appLog.warn('boot', '한 줄 설치가 적어 둔 서버 주소를 읽지 못했어요'); return; } // hangul-ok: log
   const current = store.get('serverUrl');
   if (url === current) return;
   store.set('token', '');
   store.set('serverUrl', url);
-  appLog.info('boot', '한 줄 설치에 쓴 서버 주소로 바꿨어요');
+  appLog.info('boot', '한 줄 설치에 쓴 서버 주소로 바꿨어요'); // hangul-ok: log
 })();
 // 지난번에 앱이 강제로 꺼져 남은 AI 프로세스(claude, codex app-server)가 있으면 끝냅니다.
 try { sweepLeftovers(join(app.getPath('userData'), 'children.json')); } catch {}
@@ -447,14 +453,14 @@ function approvalDetail(req) {
   const tool = req.tool;
   if (tool === 'Bash' && typeof input.command === 'string') {
     const rest = Object.fromEntries(Object.entries(input).filter(([k]) => !['command', 'description'].includes(k)));
-    return input.command + (Object.keys(rest).length ? `\n\n옵션: ${JSON.stringify(rest)}` : '');
+    return input.command + (Object.keys(rest).length ? t('main.app.options', { options: JSON.stringify(rest) }) : '');
   }
-  if (tool === 'Write' && typeof input.file_path === 'string') return `파일: ${input.file_path}\n\n${String(input.content ?? '')}`;
+  if (tool === 'Write' && typeof input.file_path === 'string') return t('main.app.file', { path: input.file_path, content: String(input.content ?? '') });
   if (tool === 'Edit' && typeof input.file_path === 'string') {
-    return `파일: ${input.file_path}${input.replace_all ? ' (같은 곳 모두 바꾸기)' : ''}\n\n${lineDiff(input.old_string, input.new_string).text}`;
+    return t(input.replace_all ? 'main.app.editAllDetail' : 'main.app.file', { path: input.file_path, content: lineDiff(input.old_string, input.new_string).text });
   }
   if (tool === 'MultiEdit' && typeof input.file_path === 'string' && Array.isArray(input.edits)) {
-    return `파일: ${input.file_path}\n\n` + input.edits.map((e, i) => `[${i + 1}번째 바꿀 곳]\n${lineDiff(e.old_string, e.new_string).text}`).join('\n\n');
+    return t('main.app.fileHead', { path: input.file_path }) + input.edits.map((e, i) => t('main.app.change', { n: i + 1, text: lineDiff(e.old_string, e.new_string).text })).join('\n\n');
   }
   return JSON.stringify(input, null, 2);
 }
@@ -482,15 +488,15 @@ function lineDiff(before, after) {
 function approvalSummary(req) {
   const input = req.input || {};
   const name = typeof input.file_path === 'string' ? input.file_path.split('/').pop() : '';
-  const count = (d) => (d.removed && d.added ? `${d.removed}줄을 지우고 ${d.added}줄을 넣어요.` : d.added ? `${d.added}줄을 넣어요.` : d.removed ? `${d.removed}줄을 지워요.` : '바뀌는 줄이 없어요.');
-  if (req.tool === 'Write' && name) return `‘${name}’ 파일을 새로 쓰거나 통째로 바꿔요 (${String(input.content ?? '').split('\n').length}줄).`;
-  if (req.tool === 'Edit' && name) return `‘${name}’ 파일에서 ${count(lineDiff(input.old_string, input.new_string))}`;
-  if (req.tool === 'MultiEdit' && name && Array.isArray(input.edits)) return `‘${name}’ 파일의 ${input.edits.length}곳을 고쳐요.`;
+  const editSummary = (d) => (d.removed && d.added ? t('main.app.editReplaceLines', { name, removed: d.removed, added: d.added }) : d.added ? t('main.app.editAddLines', { name, added: d.added }) : d.removed ? t('main.app.editRemoveLines', { name, removed: d.removed }) : t('main.app.editNoLines', { name }));
+  if (req.tool === 'Write' && name) return t('main.app.writeFile', { name, lines: String(input.content ?? '').split('\n').length });
+  if (req.tool === 'Edit' && name) return editSummary(lineDiff(input.old_string, input.new_string));
+  if (req.tool === 'MultiEdit' && name && Array.isArray(input.edits)) return t('main.app.editFileCount', { name, count: input.edits.length });
   if (req.tool === 'Bash') {
     // 에이전트가 쓴 설명은 명령이 짧을 때만(12줄 넘는 명령은 설명으로 가려질 수 있어 고정 글), 에이전트가 쓴 글이라고 밝혀요.
     const said = typeof input.description === 'string' ? stripBidi(input.description).trim().replace(/\s+/g, ' ').slice(0, 80) : '';
     const lines = String(input.command ?? '').split('\n').length;
-    return said && lines <= 12 ? `에이전트 설명: ${said}` : '이 Mac에서 아래 명령을 실행해요.';
+    return said && lines <= 12 ? t('main.app.agentsDescription', { said }) : t('main.app.runsCommandBelowMac');
   }
   return '';
 }
@@ -498,7 +504,7 @@ function approvalSummary(req) {
 const CANCEL_REASON = { abort: 'abort', user: 'answered' };
 function sendApproval(item, pending, how = 'user') {
   // 같은 사용자의 폰에도 알립니다(원격 내 AI). 폰에서 답하면 아래 대기 목록에서 빠지므로 Mac 의 같은 카드도 닫힙니다(먼저 온 답 하나만).
-  try { remoteAi.approval(item, pending, how); } catch (e) { appLog.warn('remote', '폰에 승인 요청을 알리지 못했어요', e); }
+  try { remoteAi.approval(item, pending, how); } catch (e) { appLog.warn('remote', '폰에 승인 요청을 알리지 못했어요', e); } // hangul-ok: log
   const channel = pending ? 'approval:request' : 'approval:cancel';
   for (const target of appWindows()) {
     const scoped = target === win ? item : approvalHint(item, windowRoom(target.webContents));
@@ -550,7 +556,7 @@ async function askApproval(req) {
   const item = {
     id, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, tool: stripBidi(req.tool).slice(0, 200), server: req.server ? stripBidi(req.server).slice(0, 200) : undefined, kind: req.kind,
     // 계획 승인 카드는 계획 전체를 보여야 승인할 수 있어, 계획 글의 상한(PLAN_MAX, 200KB)까지 싣습니다.
-    detail: full.slice(0, req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), truncated: full.length > (req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), lines: full.split('\n').length, outside: !!req.outside, cwd: req.cwd, reason: req.reason ? stripBidi(req.reason).slice(0, 2000) : undefined, summary: approvalSummary(req), diff: (['Edit', 'MultiEdit'].includes(req.tool) && req.detail == null) || req.diff === true,
+    detail: full.slice(0, req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), truncated: full.length > (req.kind === 'plan' ? PLAN_MAX : DETAIL_LIMIT), lines: full.split('\n').length, headLines: req.detail == null && ['Write', 'Edit', 'MultiEdit'].includes(req.tool) && typeof req.input?.file_path === 'string' && (req.tool !== 'MultiEdit' || Array.isArray(req.input.edits)) ? 2 : 0, outside: !!req.outside, cwd: req.cwd, reason: req.reason ? stripBidi(req.reason).slice(0, 2000) : undefined, summary: approvalSummary(req), diff: (['Edit', 'MultiEdit'].includes(req.tool) && req.detail == null) || req.diff === true,
     // 누구의 일인지: 내 요청(chat)인지, 누가 보낸 질문을 조사하는 중(question)인지. 질문 조사에서는 "계속 허용"을 받지 않습니다.
     // brief: 내 채널의 기준 문서 조사(내 일이지만 링크·지침 같은 채널 글을 읽다 나온 요청)
     context: req.context?.kind === 'question' || req.context?.kind === 'brief' ? { kind: req.context.kind, asker: stripBidi(req.context.asker || '').slice(0, 120) } : { kind: 'chat' },
@@ -579,7 +585,7 @@ async function askApproval(req) {
   try { req.onSettled?.(how); } catch {}
   const fixed = (answer === 'room' && (item.noRemember || item.outside)) || (answer === 'rule' && !item.rule) ? 'once' : answer;
   const final = item.truncated && fixed !== 'deny' ? 'deny' : fixed;
-  if (final === 'rule') { try { req.onRule(dest); } catch (e) { appLog.warn('approval', '다시 묻지 않기를 넘기지 못했어요', e); } }
+  if (final === 'rule') { try { req.onRule(dest); } catch (e) { appLog.warn('approval', '다시 묻지 않기를 넘기지 못했어요', e); } } // hangul-ok: log
   return final;
 }
 // 내 AI 가 되묻는 선택지(Claude 의 AskUserQuestion, Codex 의 requestUserInput). 승인 창과 같은 줄에 세웁니다.
@@ -619,7 +625,7 @@ if (!store.get('deviceId')) store.set('deviceId', randomUUID());
 // 종단간 암호화의 열쇠 보관소: 내 개인 열쇠와 공간·방 열쇠를 로그인해 있는 동안 메모리에 둡니다(로그아웃·만료 때 지움).
 // 화면(렌더러)에는 열쇠를 넘기지 않습니다.
 const vault = new KeyVault({ api: (method, path, body) => conn.api(method, path, body) });
-vault.on('problem', (e) => appLog.warn('keys', `열쇠를 맞추지 못했어요 (${e?.code || ''})`, e));
+vault.on('problem', (e) => appLog.warn('keys', `열쇠를 맞추지 못했어요 (${e?.code || ''})`, e)); // hangul-ok: log
 
 // ---------- 열쇠를 건네기 전의 확인(사람이 승인해야 건네는 경우)
 // 열쇠 보관소는 열쇠가 바뀐 사람(비밀번호 재설정)이나, 이 방의 열쇠를 건네받은 증거(믿는 구성원이 서명한 줄)가 없는 사람의 열쇠 요청을
@@ -686,7 +692,7 @@ let trustAsk = null; // { controller, userId, serverUrl }
 const trustAccount = () => ({ userId: vault.me?.userId, serverUrl: store.get('serverUrl') });
 vault.on('trust-broken', async (info = {}) => {
   // 왜 멈췄는지(missing: 서버에 없음, rollback: 이 Mac 이 확인한 번호보다 낮음, unreadable: 풀리지 않음)를 앱 로그에 남깁니다. 화면 문구는 그대로입니다.
-  appLog.warn('keys', `열쇠 기억 확인이 필요해요: ${info.reason || ''}${info.local ? ' (이 Mac 사본과 다름)' : ''}`);
+  appLog.warn('keys', `열쇠 기억 확인이 필요해요: ${info.reason || ''}${info.local ? ' (이 Mac 사본과 다름)' : ''}`); // hangul-ok: log
   // 이 Mac 에 사본이 있어도 조용히 이어 가지 않고 사람이 정할 때까지 멈춥니다(취소하면 멈춘 채로 두고 다음 로그인에서 다시 묻습니다).
   if (trustAsk) return;
   const asked = { controller: new AbortController(), ...trustAccount() };
@@ -717,8 +723,8 @@ const search = new SearchIndex({ dir: join(app.getPath('userData'), 'search'), s
 const chats = new ChatStore({
   dir: join(app.getPath('userData'), 'chats'), safeStorage,
   onState: (state) => {
-    if (state.problem) appLog.warn('chats', `대화 보관소를 디스크에 두지 못하고 메모리에만 둬요 (${state.problem}${state.code ? ` ${state.code}` : ''})`);
-    else if (state.persistent) appLog.info('chats', '대화 보관소를 다시 디스크에 써요');
+    if (state.problem) appLog.warn('chats', `대화 보관소를 디스크에 두지 못하고 메모리에만 둬요 (${state.problem}${state.code ? ` ${state.code}` : ''})`); // hangul-ok: log
+    else if (state.persistent) appLog.info('chats', '대화 보관소를 다시 디스크에 써요'); // hangul-ok: log
     send('store:state', state);
   },
 });
@@ -739,7 +745,7 @@ async function reconcileDeletedAuthors() {
   const result = await content.reconcileDeletedAuthors(health.serverId, search.cachedAuthorIds());
   if (generation !== vault.generation) return;
   if (result.unverified?.length) {
-    appLog.info('account', `삭제된 계정의 글을 확인하지 못한 작성자가 ${result.unverified.length}명 있어요(알림은 띄우지 않음)`);
+    appLog.info('account', `삭제된 계정의 글을 확인하지 못한 작성자가 ${result.unverified.length}명 있어요(알림은 띄우지 않음)`); // hangul-ok: log
     send('server:event', { type: 'account.cache.unverified' });
   }
   if (!result.authors.length) return;
@@ -757,7 +763,7 @@ const searchFill = new SearchFill({
   // 홈 세션 목록도 이 목록으로 "채널에 묶인 세션"을 가립니다: 삭제됐거나 나간 채널에 남은 세션은 홈에서 이어 가거나 보관·삭제할 수 있습니다.
   onRooms: (ids) => {
     orchestrator.solo.setJoined(ids);
-    sweepLeft(ids).catch((e) => appLog.warn('room', '빠진 방의 사본을 살피지 못했어요', e));
+    sweepLeft(ids).catch((e) => appLog.warn('room', '빠진 방의 사본을 살피지 못했어요', e)); // hangul-ok: log
     verifyOpenRoomAccess(ids);
   },
 });
@@ -794,7 +800,7 @@ const localMessage = (ref) => {
   const room = search.rooms.get(ref.roomId);
   const indexed = search.byRoom.get(ref.roomId)?.get(ref.messageId);
   if (!body || !room || search.authorBlocked(indexed?.authorId ?? body.by)) return null;
-  return { ...ref, roomTitle: room.title, body: body.body || indexed?.text || '첨부 메시지', threadId: ref.threadId || indexed?.threadId || null, authorName: indexed?.authorName, ...(indexed?.svcName ? { svcName: indexed.svcName } : {}), createdAt: indexed?.createdAt }; // svcName: 서비스 봇 글이면 봇 이름
+  return { ...ref, roomTitle: room.title, body: body.body || indexed?.text || t('main.app.messageAttachment'), threadId: ref.threadId || indexed?.threadId || null, authorName: indexed?.authorName, ...(indexed?.svcName ? { svcName: indexed.svcName } : {}), createdAt: indexed?.createdAt }; // svcName: 서비스 봇 글이면 봇 이름
 };
 const accountScope = () => orchestrator.me ? { serverUrl: store.scopeBase(), userId: orchestrator.me.id } : null;
 const bookmarks = new Bookmarks({
@@ -813,7 +819,7 @@ function noteThreads(messages, live = false) {
   if (!orchestrator.me) return;
   try {
     if (threads.note(relatedThreads(messages, orchestrator.me.id), { live })) send('threads:changed');
-  } catch (e) { appLog.warn('thread', '스레드 목록을 적지 못했어요', e); }
+  } catch (e) { appLog.warn('thread', '스레드 목록을 적지 못했어요', e); } // hangul-ok: log
 }
 // 내용 계층이 푼 글(채널·스레드 응답, 지난 글 채우기, 실시간 이벤트)을 찾기 색인에 넣는 통로에서 관련 스레드도 적습니다(이 기능 전에 생긴 스레드도 채움).
 content.onMessages = ((putIndex) => (messages) => { putIndex(messages); noteThreads(messages); })(content.onMessages);
@@ -900,7 +906,7 @@ function fireScheduled() {
       if (scheduled.get(item.id)?.state === 'waiting') break;
     }
   }).catch((e) => {
-    appLog.warn('scheduled', '예약 메시지를 보내지 못했어요', e);
+    appLog.warn('scheduled', '예약 메시지를 보내지 못했어요', e); // hangul-ok: log
   }).finally(() => {
     scheduledRun = null;
     onScheduled();
@@ -929,7 +935,7 @@ const secureConn = {
   get connected() { return conn.connected; },
   download: async (path) => {
     const m = /^\/api\/rooms\/(\d+)\/files\/([\w-]+)$/.exec(path);
-    if (!m) throw new Error('파일을 찾을 수 없어요.');
+    if (!m) throw localError(t('main.app.fileNotFound'));
     return content.downloadFile(Number(m[1]), m[2]);
   },
 };
@@ -1000,8 +1006,8 @@ function probeAcp(ai, { force = false } = {}) {
       acpProbes.delete(ai);
     } catch (e) {
       entry.state = 'failed';
-      entry.error = (e?.code === 'stopped' ? '시간 안에 답하지 않았어요.' : String(e?.message || e || '').replace(/^멈췄어요$/, '시간 안에 답하지 않았어요.')).slice(0, 300) || '목록을 받지 못했어요.';
-      appLog.warn('acp', `${platformName(ai)} 고를 목록을 미리 받지 못했어요`, e);
+      entry.error = (e?.code === 'stopped' || e?.code === 'aborted' ? t('main.app.didntRespondTime') : String(e?.message || e || '').replace(/^멈췄어요$/, t('main.app.didntRespondTime'))).slice(0, 300) || t('main.app.couldntGetList'); // hangul-ok: legacy fallback (older stop text without a code; the code is checked first)
+      appLog.warn('acp', `${platformName(ai)} 고를 목록을 미리 받지 못했어요`, e); // hangul-ok: log
     }
     if (epoch === orchestrator.epoch) send('ai:acpCatalog', { ai, state: acpProbes.get(ai)?.state || 'saved' });
     return acpCatalog.get(ai);
@@ -1026,11 +1032,11 @@ const modelCatalog = createModelCatalog({
 // 내가 맡긴 일의 작업용 폴더(git worktree): 앱 전용 폴더에만 만들고, 일이 끝나면 지웁니다. 앱을 켤 때 오래된 것(3일)도 지웁니다.
 // ROOM_TASK_WORKTREES: 개발·시험용으로 다른 곳에 둘 때(앱 데이터가 /tmp 아래인 시험 환경에서 Codex 샌드박스 프로필이 너무 길어지는 문제를 피함).
 const taskWorktrees = new TaskWorktrees(process.env.ROOM_TASK_WORKTREES || join(app.getPath('userData'), 'task-worktrees'), { env: () => childEnv() });
-setTimeout(() => { taskWorktrees.sweep().catch((e) => appLog.warn('ai', '오래된 작업용 폴더를 지우지 못했어요', e)); }, 30e3).unref?.();
+setTimeout(() => { taskWorktrees.sweep().catch((e) => appLog.warn('ai', '오래된 작업용 폴더를 지우지 못했어요', e)); }, 30e3).unref?.(); // hangul-ok: log
 const localAgentAllowed = (ai) => (!!orchestrator.me && localAgentIds(store.scopedPrefs().localAgents).includes(ai));
 const soloNo = (value) => {
   const key = readSoloKey(value);
-  if (!localAgentAllowed(parseSolo(key).ai)) throw new Error('이 에이전트를 연결한 뒤 작업을 열어 주세요.');
+  if (!localAgentAllowed(parseSolo(key).ai)) throw localError(t('main.app.connectAgentFirstThen'));
   return key;
 };
 // 작업 공간(docs/features.md "작업 공간"): 방 × 나마다 하나, [작업 공간 열기]로만 생겨요. 바뀌면 서버(room_workspaces, 잠근 값만)·화면·폰에 알려요.
@@ -1071,7 +1077,7 @@ const isolationStatus = new IsolationStatus({
 orchestrator.isolation = isolationStatus;
 orchestrator.isolationSupported = isolationSupported;
 // 앱이 켜질 때 남은 안전 실행 임시 홈(로그인 토큰 사본)을 나이와 상관없이 지워요. 같은 Mac 의 다른 ohabout이 지금 쓰는 것(주인 표시의 프로세스가 살아 있음)은 빼요.
-try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) { appLog.warn('isolation', '남은 안전 실행 임시 홈을 지우지 못했어요', e); }
+try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) { appLog.warn('isolation', '남은 안전 실행 임시 홈을 지우지 못했어요', e); } // hangul-ok: log
 // 안전 실행이 끝난 뒤 알릴 것(로그인 토큰이 격리 안에서 바뀌었는데 원래 로그인에 돌려놓지 못함 → 다시 로그인이 필요할 수 있음)은 주인 Mac 알림으로 보여요.
 onIsolationNotice((text) => {
   appLog.warn('isolation', text);
@@ -1126,7 +1132,7 @@ const svcIpc = createSvcIpc({
 // 폰도 같은 안전 실행 상태 표를 보게 계정 설정(botIsolation)에 올려요(경로·지문은 빼고 상태·판·까닭만).
 async function pushIsolation() {
   if (!orchestrator.me || !conn.connected) return;
-  try { await secureConn.api('PUT', '/api/me/settings/botIsolation', { value: { at: new Date().toISOString(), platforms: publicRows(await isolationStatus.list()) } }); } catch (e) { appLog.info('isolation', '안전 실행 상태를 계정에 올리지 못했어요', e); }
+  try { await secureConn.api('PUT', '/api/me/settings/botIsolation', { value: { at: new Date().toISOString(), platforms: publicRows(await isolationStatus.list()) } }); } catch (e) { appLog.info('isolation', '안전 실행 상태를 계정에 올리지 못했어요', e); } // hangul-ok: log
 }
 // "다른 사람이 내 봇 부르기"의 기본값(계정 설정 bot, 없으면 옛 gameReferee.allow). 대화마다 정한 값은 orchestrator 가 서버 구성원 줄에서 봐요(botOthersAllowed).
 // 끄면 남이 내 봇을 부르지 못하고(서버가 막음), "○○님의 봇, 게임 심판 봐줘"로 불러도 심판 게임을 올리지 않아요.
@@ -1174,7 +1180,7 @@ function fireRoutines() {
   const now = Date.now();
   for (const [key, m] of soloStore.all()) {
     const slot = routineRuns.has(key) ? null : dueSlot(m.routine, now);
-    if (slot != null) runRoutine(key, slot).catch((e) => appLog.warn('routine', '예약 작업을 돌리지 못했어요', e));
+    if (slot != null) runRoutine(key, slot).catch((e) => appLog.warn('routine', '예약 작업을 돌리지 못했어요', e)); // hangul-ok: log
   }
   planRoutines();
 }
@@ -1196,11 +1202,11 @@ async function runRoutine(key, slot) {
     mark('running');
     const info = await orchestrator.solo.info(key);
     if (moved()) return;
-    if (info.archived) return mark('skipped', '보관한 작업이에요.');
-    if (busy()) return mark('skipped', '그 시각에 작업 공간이 이 작업으로 일하는 중이었어요.');
+    if (info.archived) return mark('skipped', t('main.app.taskArchived'));
+    if (busy()) return mark('skipped', t('main.app.timeWorkAreaWorking'));
     const c = await orchestrator.solo.prepare(key); // 직접 보낼 때와 같은 확인(채널에 묶인 대화·폴더·다른 앱에서 열림)
     if (moved()) return;
-    if (busy()) return mark('skipped', '그 시각에 작업 공간이 이 작업으로 일하는 중이었어요.');
+    if (busy()) return mark('skipped', t('main.app.timeWorkAreaWorking'));
     const before = new Set(orchestrator.solo.log(key).map((e) => e.id));
     await orchestrator.solo.chat(c, routine.text);
     if (moved()) return;
@@ -1208,7 +1214,7 @@ async function runRoutine(key, slot) {
     const added = orchestrator.solo.log(key).filter((e) => !before.has(e.id));
     const mine = added.find((e) => e.type === 'me');
     const failed = mine && added.find((e) => e.type === 'error' && e.userEntryId === mine.id);
-    if (!mine) mark('skipped', '요청을 보내기 전에 취소됐어요.');
+    if (!mine) mark('skipped', t('main.app.canceledBeforeRequestSent'));
     else mark(failed ? 'failed' : 'ok', failed ? failed.text : '');
   } catch (e) {
     mark(e?.code === 'cancelled' ? 'skipped' : 'failed', e?.message || '');
@@ -1221,9 +1227,9 @@ async function runRoutine(key, slot) {
 configureLogs({ dir: join(app.getPath('userData'), 'private'), safeStorage });
 // 내 AI 기록을 열지 못했으면(파일·열쇠가 깨짐) 예전 것은 옆에 남겨 두고 새로 시작했다고 알립니다.
 setAiLogProblem((kind, detail) => {
-  appLog.warn('ailog', `작업 공간 기록을 열지 못해 새로 시작해요 (${kind}${kind === 'room' || kind === 'write' ? ` 방 ${detail}` : ''})`);
-  if (kind === 'key') send('ai:notice', { roomId: null, text: '작업 공간 기록을 열지 못해 새로 시작해요.' });
-  else if (kind === 'room') send('ai:notice', { roomId: detail, text: `${thisRoom(roomStates.get(detail), '의')} 작업 공간 기록을 읽지 못해 새로 시작해요.` });
+  appLog.warn('ailog', `작업 공간 기록을 열지 못해 새로 시작해요 (${kind}${kind === 'room' || kind === 'write' ? ` 방 ${detail}` : ''})`); // hangul-ok: log
+  if (kind === 'key') send('ai:notice', { roomId: null, text: t('main.app.couldntOpenWorkArea') });
+  else if (kind === 'room') send('ai:notice', { roomId: detail, text: t('main.app.workAreaReadFailed', { where: thisRoom(roomStates.get(detail), '의'), kind: roomKind(roomStates.get(detail)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
 });
 // 기록이 넘쳐 오래된 줄이 빠지면 그 줄에 붙어 있던 파일도 지웁니다.
 setTrimHandler((roomId, dropped) => {
@@ -1275,15 +1281,15 @@ async function reconcileWorkspaces() {
     if (rec?.state === 'working' && !orchestrator.running.has(id)) workspaces.save(id, { state: 'idle' }, 'reconcile');
   }
   const r = await workspaceSync.reconcile(ids);
-  if (r.deleted) appLog.info('workspace', `서버에 남은 작업 공간 줄을 지웠어요 (${r.deleted}개)`);
+  if (r.deleted) appLog.info('workspace', `서버에 남은 작업 공간 줄을 지웠어요 (${r.deleted}개)`); // hangul-ok: log
 }
 // 방이 없어졌을 때(나감·삭제·꺼진 동안 없어짐) 그 방 작업 공간 정리(workspace.mjs retire): 변경이 없으면 닫기와 같게, 있으면 작업 폴더를 남기고 "대화 없음"으로.
 function retireWorkspace(roomId) {
   if (!workspaces.has(roomId)) return Promise.resolve();
   return orchestrator.retireWorkspace(roomId).then((r) => {
-    if (r.kept) appLog.info('workspace', `없어진 대화의 작업 폴더에 커밋하지 않은 변경이 있어 남겨 뒀어요 (대화 ${roomId})`);
+    if (r.kept) appLog.info('workspace', `없어진 대화의 작업 폴더에 커밋하지 않은 변경이 있어 남겨 뒀어요 (대화 ${roomId})`); // hangul-ok: log
     if (r.closed || r.kept) send('ws:leftovers');
-  }).catch((e) => appLog.warn('workspace', '없어진 대화의 작업 공간을 정리하지 못했어요', e));
+  }).catch((e) => appLog.warn('workspace', '없어진 대화의 작업 공간을 정리하지 못했어요', e)); // hangul-ok: log
 }
 // 방별 상태가 조정부에서 바뀜(바로 쓰기의 기준 번호가 정해짐): 화면이 그 방의 상태를 다시 받게 알립니다.
 orchestrator.on('local', (roomId) => send('room:localChanged', roomLocal(roomId)));
@@ -1312,7 +1318,7 @@ function notifyAiDone(roomId, entry) {
   const soloName = isSolo(roomId) ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '';
   const n = isSolo(roomId)
     ? new Notification({ title: notifyWho(roomId, '', t('desktop.notify.aiDoneSolo'), ''), body: soloName ? t('desktop.notify.aiDoneSoloBodyNamed', { name: soloName }) : t('desktop.notify.aiDoneSoloBody') })
-    : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서', t), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') });
+    : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서', t), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') }); // hangul-ok: Korean-only josa argument of a dictionary sentence
   n.on('click', () => { showPrimaryWindow(); if (isSolo(roomId)) send('ui:openSolo', { key: roomId }); else send('ui:openRoom', { roomId, ai: true }); });
   n.show();
 }
@@ -1338,7 +1344,7 @@ const remoteAi = new RemoteAi({
     // 읽어 둔 목록을 줍니다. 다만 Mac 앱을 켠 뒤 에이전트 화면을 한 번도 열지 않아 Claude·Codex 목록을 아직 읽지 않았으면 이번에 읽습니다
     // (폰 확인: Mac 의 대화 78개 가운데 ohabout이 직접 아는 1개만 보였음).
     soloList: async () => { needUser(); const src = orchestrator.solo.source; return (await orchestrator.solo.list({ cached: !src || !!(src.full.claude || src.full.codex) })).rows; },
-    soloHistory: (key, cursor) => { needUser(); return orchestrator.solo.history(soloNo(key), cursor === null ? null : cleanText(cursor, 2000, '읽을 자리')); },
+    soloHistory: (key, cursor) => { needUser(); return orchestrator.solo.history(soloNo(key), cursor === null ? null : cleanText(cursor, 2000, 'readPosition')); },
     soloRecent: (key) => (orchestrator.me ? orchestrator.shellAttachmentLog(soloNo(key)) : []),
     // 폰에서 그 작업을 보고 있으면 새 답변을 읽음으로(Mac 의 solo:readReply 와 같은 기록)
     soloRead: (key) => {
@@ -1361,7 +1367,7 @@ const remoteAi = new RemoteAi({
     svcRevertUpkeep: async (botId, runId, force) => {
       needUser();
       const { bot } = await secureConn.api('GET', `/api/svc-bots/${botId}`);
-      if (!bot?.hostDevice || bot.hostDevice !== String(store.get('deviceId') || '')) throw Object.assign(new Error('이 Mac은 이 봇을 실행하는 Mac이 아니에요.'), { code: 'not_host', remote: true });
+      if (!bot?.hostDevice || bot.hostDevice !== String(store.get('deviceId') || '')) throw Object.assign(localError(t('main.app.macIsntOneRuns')), { code: 'not_host', remote: true });
       try { return await svcIpc.revertUpkeep(botId, runId, { force }); } catch (e) { throw Object.assign(e, { remote: true }); }
     },
     // 도구 결과 이미지 → 폰용 작은 JPEG(답 카드), 선명한 판(크게 보기, 긴 변 2560px·1M 글자 안, 나눠 보냄)
@@ -1387,14 +1393,14 @@ const remoteAi = new RemoteAi({
     // folder: 폰이 고른 폴더(3b 검토 F9). 다른 검사를 다 지나 폴더가 없는 자리에서만 연결해요(G5, pickFolder).
     wsOpen: async (roomId, carry, folder) => { needUser(); const id = roomNo(roomId); await orchestrator.openWorkspace(id, { carry: carry === true, pickFolder: phonePick(id, folder) }); return publicWorkspace(orchestrator.workspaceInfo(id)); },
     // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac IPC 와 같은 검사(orchestrator 가 할 일·차례·작업 공간을 다시 봄). 폰에는 넘겨받기 확인 창을 주지 않아요.
-    flowStart: async (roomId, taskId, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowStart(id, idNo(taskId, '할 일 번호'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { cancelled: !!r?.cancelled }; },
+    flowStart: async (roomId, taskId, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowStart(id, idNo(taskId, 'taskNo'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { cancelled: !!r?.cancelled }; },
     // 넘기기(3b): 폰의 [넘기기]는 Mac 이 처리해요(같은 길, 값은 Mac 이 다시 판단). 폰에는 넘겨받기 확인 창이 없어 다른 Mac 에 열린 작업 공간은 안내만.
-    wsHandoff: async (roomId, messageId, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.acceptHandoff(id, idNo(messageId, '메시지 번호'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
-    wsHandoffPost: async (roomId, logId, text) => { needUser(); const r = await orchestrator.postHandoffResult(roomNo(roomId), uuid(logId, '기록 번호'), cleanText(text, 20000, '올릴 내용')); return { posted: Number.isSafeInteger(r?.posted) ? r.posted : null, ...(r?.noCard ? { noCard: true } : {}) }; },
+    wsHandoff: async (roomId, messageId, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.acceptHandoff(id, idNo(messageId, 'messageNo'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
+    wsHandoffPost: async (roomId, logId, text) => { needUser(); const r = await orchestrator.postHandoffResult(roomNo(roomId), uuid(logId, 'entryNo'), cleanText(text, 20000, 'postBody')); return { posted: Number.isSafeInteger(r?.posted) ? r.posted : null, ...(r?.noCard ? { noCard: true } : {}) }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 머리줄 고르기와 같은 길
     wsSetPlatform: async (roomId, platform) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.wsSetPlatform(id, platform); orchestrator.reportStatus(id); return { changed: !!r?.changed, count: r?.count || 0 }; },
-    wsHandoffRetry: async (roomId, logId) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, '기록 번호')); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
-    flowNote: async (roomId, taskId, text, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, '할 일 번호'), cleanText(text, 4000, '더할 지시'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { how: String(r?.how || '') }; },
+    wsHandoffRetry: async (roomId, logId) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, 'entryNo')); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
+    flowNote: async (roomId, taskId, text, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { how: String(r?.how || '') }; },
     liveSnapshot: (scope) => orchestrator.live.snapshot(scope),
     activity: (scope) => orchestrator.activity(scope),
     approvalItems: () => [...pendingApprovals.values()].map(({ item }) => item),
@@ -1449,7 +1455,7 @@ async function remoteInfo() {
 }
 // 폰에서 고르는 작업 공간 폴더의 위험 수준(folderRisk). 개발 실행의 화면 확인용: ROOM_TEST_WARN_FOLDER 에 적은 폴더는 warn 으로 봐요(사용자의 실제 문서 폴더를 열지 않고 확인).
 // 적힌 경로와 실제 경로 둘 다로 봐요(folderRiskReal, 3b 검토 H1). 시험용 값은 수준을 올리기만 해요(block 은 그대로).
-const phoneFolderRisk = (f) => { const r = folderRiskReal(f); return r.level === 'ok' && devEnv('ROOM_TEST_WARN_FOLDER') && f === devEnv('ROOM_TEST_WARN_FOLDER') ? { level: 'warn', reason: '시험용으로 warn 으로 보는 폴더예요.' } : r; };
+const phoneFolderRisk = (f) => { const r = folderRiskReal(f); return r.level === 'ok' && devEnv('ROOM_TEST_WARN_FOLDER') && f === devEnv('ROOM_TEST_WARN_FOLDER') ? { level: 'warn', reason: t('main.app.folderTreatedWarningFolder') } : r; };
 // 폰에서 새 홈 대화: 폴더는 이 Mac 에서 이미 확인한 것만(최근 폴더·기본 작업 폴더, remoteFolder).
 async function remoteSoloStart(rawAi, folder, model) {
   needUser();
@@ -1484,14 +1490,14 @@ const phonePick = (roomId, folder) => (folder === undefined ? null : () => remot
 function remoteImage(files, slot, image) {
   if (!image) return [];
   const rec = files.stage(slot, { name: fileLabel(image.name), bytes: image.bytes });
-  if (!rec.image) { files.discard(rec.id); throw new Error('폰에서는 그림만 첨부할 수 있어요.'); }
+  if (!rec.image) { files.discard(rec.id); throw localError(t('main.app.onlyImagesAttachedPhone')); }
   return [rec.id];
 }
 // 폰에서 홈 대화로 보내기: solo:chat 과 같은 경로(명령·앱 명령 없이 글과 작은 그림만). 확인 창이 필요한 대화는 거절합니다(prepare 의 remote).
 async function remoteSoloSend(rawKey, text, image) {
   needUser();
   const key = soloNo(rawKey);
-  const body = cleanText(text, 100000, '보낼 메시지');
+  const body = cleanText(text, 100000, 'sendBody');
   const c = await orchestrator.solo.prepare(key, { remote: true });
   const ids = remoteImage(soloFiles, soloSlot(key), image);
   const attach = ids.length ? soloFiles.commit(soloSlot(key), ids) : null;
@@ -1502,10 +1508,10 @@ async function remoteSoloSend(rawKey, text, image) {
 async function remoteRoomAsk(rawRoom, text, image) {
   needUser();
   const roomId = roomNo(rawRoom);
-  const body = cleanText(text, 100000, '보낼 메시지');
+  const body = cleanText(text, 100000, 'sendBody');
   // 작업 공간 차례라 작업 공간 플랫폼의 준비로 봐요(4단계 잔여 L2, 봇 플랫폼 기본 인자에 기대지 않게 늘 드러내 넘김)
   const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId));
-  if (reason) throw new Error(`${reason} 지금은 작업 공간을 사용할 수 없어요.`);
+  if (reason) throw localError(t('main.app.workAreaCantUsed', { reason }));
   // 작업 공간은 [작업 공간 열기]로만 생겨요. 작업 공간이 없는 방의 요청(옛 폰의 room.ask 포함)은 열지 않고, 옛 폰도 읽을 수 있게 오류 글로 안내해요(orchestrator.askFromPhone).
   orchestrator.askFromPhone(roomId, body, () => { const ids = remoteImage(aiFiles, roomId, image); return ids.length ? aiFiles.commit(roomId, ids) : null; });
   return true;
@@ -1595,16 +1601,16 @@ conn.on('status', (status) => {
   if (status !== 'connected') orchestrator.mentionReady.clear();
   send('conn:status', status);
   if (status === 'connected') {
-    appLog.info('conn', '방 서버에 연결됐어요');
+    appLog.info('conn', '방 서버에 연결됐어요'); // hangul-ok: log
     later(() => { void accountDeletion.checkAll(); }, 2000, 8000); // 다른 계정의 남은 삭제 요청 결과도 뒤에서 확인
-    later(() => { void reconcileWorkspaces().catch((e) => appLog.warn('workspace', '작업 공간 상태를 맞추지 못했어요', e)); }, 1500, 6000);
+    later(() => { void reconcileWorkspaces().catch((e) => appLog.warn('workspace', '작업 공간 상태를 맞추지 못했어요', e)); }, 1500, 6000); // hangul-ok: log
     if (primaryClosed() && orchestrator.me) refreshRoomStates(0); // 끊긴 사이 놓친 방 변화(초대·보관)를 창 없이도 맞춤
     if (currentRoom || [...viewedRooms.values()].some(Boolean)) sendView(); // 다시 연결되면 보고 있던 방을 다시 알립니다.
     verifyOpenRoomAccess();
     checkAi().catch(() => {});
     // 나머지는 흩뜨려 시작합니다(서버를 다시 켤 때 모든 앱이 같은 순간에 요청을 몰아 보내지 않게).
     // 내 AI 의 방 훑기 → 찾기 색인 채우기 → 새 버전 확인 순으로, 각각 몇 초 안에서 무작위로 늦춥니다.
-    later(() => orchestrator.sync().catch((e) => appLog.warn('ai', '방을 다시 훑지 못했어요', e)), 200, 2000);
+    later(() => orchestrator.sync().catch((e) => appLog.warn('ai', '방을 다시 훑지 못했어요', e)), 200, 2000); // hangul-ok: log
     // 연결될 때마다: 꺼져 있거나 끊겨 있던 동안 온 글을 찾기 색인에 채우고, 지난 글 받기를 이어 갑니다.
     later(() => { if (vault.unlocked && conn.connected) searchFill.start('connected'); }, 3000, 8000);
     later(checkUpdate, 5000, 20000);
@@ -1615,11 +1621,11 @@ conn.on('status', (status) => {
 });
 // 실시간 연결의 상태(붙는 중·연결됨·못 붙어 기다리는 중과 그 이유)를 화면에 그대로 알립니다. 끊긴 까닭은 기록에도 남깁니다.
 conn.on('state', (state) => {
-  if (state.status === 'waiting') appLog.info('conn', `연결을 기다려요: ${state.reason || ''}${state.retryAt ? ` (${Math.max(0, Math.round((state.retryAt - Date.now()) / 1000))}초 뒤 다시)` : ''}`);
+  if (state.status === 'waiting') appLog.info('conn', `연결을 기다려요: ${state.reason || ''}${state.retryAt ? ` (${Math.max(0, Math.round((state.retryAt - Date.now()) / 1000))}초 뒤 다시)` : ''}`); // hangul-ok: log
   send('conn:state', state);
 });
 // 실시간 메시지를 처리하다 난 오류: 다음 메시지는 그대로 받고 기록만 남깁니다.
-conn.on('handlerError', (e, what) => appLog.error('conn', `실시간 메시지(${String(what).slice(0, 40)})를 처리하지 못했어요`, e));
+conn.on('handlerError', (e, what) => appLog.error('conn', `실시간 메시지(${String(what).slice(0, 40)})를 처리하지 못했어요`, e)); // hangul-ok: log
 // min~max 밀리초 사이의 무작위 시간 뒤에 합니다(연결 직후 요청을 흩뜨리는 데 씀).
 function later(fn, min, max) {
   setTimeout(fn, min + Math.random() * (max - min)).unref?.();
@@ -1655,7 +1661,7 @@ async function expireSession(reason = 'expired') {
   store.set('token', '');
   conn.configure({ token: '' });
   // 다른 기기에서 이 계정이 삭제됐으면 이 Mac 에 남은 그 계정의 자료도 그 계정 범위만 지웁니다.
-  if (reason === 'account_deleted' && ended) await wipeAccountDisk(ended.base, ended.userId).catch((e) => appLog.warn('account', '삭제된 계정의 자료를 마저 지우지 못했어요', e));
+  if (reason === 'account_deleted' && ended) await wipeAccountDisk(ended.base, ended.userId).catch((e) => appLog.warn('account', '삭제된 계정의 자료를 마저 지우지 못했어요', e)); // hangul-ok: log
   send('auth:expired', { reason });
 }
 conn.on('unauthorized', (reason) => {
@@ -1669,19 +1675,19 @@ let limitedNoticeAt = 0;
 conn.on('limited', (_reason, wait = 60e3) => {
   if (Date.now() - limitedNoticeAt < 10 * 60e3) return;
   limitedNoticeAt = Date.now();
-  send('ai:notice', { roomId: null, text: `너무 많이 열려 있어 연결하지 못했어요. 사용하지 않는 ohabout을 닫아 주세요.` });
+  send('ai:notice', { roomId: null, text: t('main.app.couldntConnectBecauseToo') });
 });
 conn.on('message', (raw) => {
   if (['account.cache.removed', 'account.cache.unverified'].includes(raw?.type)) return; // 이 기기의 확인 결과만 화면에 전합니다.
   if (raw?.type === 'hello' || raw?.type === 'account.deletion.changed') {
-    reconcileDeletedAuthors().catch((error) => appLog.warn('chats', '작성자의 삭제 확인 기록을 읽지 못했어요', error));
+    reconcileDeletedAuthors().catch((error) => appLog.warn('chats', '작성자의 삭제 확인 기록을 읽지 못했어요', error)); // hangul-ok: log
   }
   // 방 기억이 다른 기기에서 바뀜(내용 없이 키·판만 옴): 다시 읽어 화면에 알려요.
   if (raw?.type === 'sealed.changed') { botMemory.changed(raw); return; }
   // 서비스 봇: 새 요청(svc.inbox)이면 실행기가 대기열을 봐요. 화면에는 server:event 로 그대로 가요(봇 목록·실행 상태 다시 읽기).
   if (raw?.type === 'svc.inbox') svcRunner.wake();
   // 원격 내 AI: 같은 사용자의 폰이 보낸 잠긴 요청(서버는 중계만 함). 화면에는 넘기지 않습니다.
-  if (raw?.type === 'remote' || raw?.type === 'remote_error') { remoteAi.onMessage(raw).catch((e) => appLog.warn('remote', '원격 요청을 처리하지 못했어요', e)); return; }
+  if (raw?.type === 'remote' || raw?.type === 'remote_error') { remoteAi.onMessage(raw).catch((e) => appLog.warn('remote', '원격 요청을 처리하지 못했어요', e)); return; } // hangul-ok: log
   // 회사(조직): 회사 관리자에게 온 새 가입 신청(org_pending)은 앱 관리자의 가입 신청 알림과 같은 길(notify)로 보냅니다.
   if (raw.type === 'org_pending') raw = { type: 'notify', kind: 'org_pending', count: Math.max(0, Number(raw.count) || 0), ...(typeof raw.name === 'string' ? { name: raw.name.slice(0, 60) } : {}) };
   if (['hello', 'blocks.changed'].includes(raw.type) && (raw.user?.id ?? raw.userId) === vault.me?.userId && Array.isArray(raw.blockedUserIds)) {
@@ -1725,7 +1731,7 @@ conn.on('message', (raw) => {
   send('server:event', msg);
   watchRoomEvent(msg);
   // 풀지 못한 글은 내 AI 에 넘기지 않습니다(열쇠를 받으면 방을 다시 훑을 때 맡습니다).
-  if (msg.type === 'event' && !msg.data?.locked && !msg.data?.concealed) orchestrator.onEvent(msg.roomId, msg.event, msg.data).catch((e) => appLog.warn('ai', `실시간 이벤트(${msg.event})를 처리하지 못했어요`, e));
+  if (msg.type === 'event' && !msg.data?.locked && !msg.data?.concealed) orchestrator.onEvent(msg.roomId, msg.event, msg.data).catch((e) => appLog.warn('ai', `실시간 이벤트(${msg.event})를 처리하지 못했어요`, e)); // hangul-ok: log
   // 공간에 들어가거나 빠지면 맡을 방이 달라집니다. 내 AI 가 모든 공간의 방을 다시 훑게 합니다(보고 있는 공간과 상관없이).
   if (msg.type === 'spaces.changed') orchestrator.sync().catch(() => {});
   // 방 목록이 바뀌면(방·공간에서 빠짐, 새 방에 들어감) 찾기 색인도 맞춥니다: 빠진 방의 글을 지우고 새 방의 글을 받습니다.
@@ -1932,7 +1938,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
   orchestrator.setUser(user); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기·언어로(로그아웃하면 시스템·기기 언어)
   scheduleReminders(); // 이 계정의 다시 알림을 다시 겁니다(앱을 꺼 둔 사이 지난 것은 곧바로 알림).
   // 이 계정의 예약 메시지를 엽니다. 앱을 꺼 둔 사이 지난 것은 연결되면 곧바로 보내고 늦게 보냈다고 알립니다.
-  if (!(await scheduled.open(base, user.id))) appLog.warn('scheduled', '예약 메시지를 열지 못했어요');
+  if (!(await scheduled.open(base, user.id))) appLog.warn('scheduled', '예약 메시지를 열지 못했어요'); // hangul-ok: log
   onScheduled();
   planRoutines(10e3); // 이 계정의 예약 작업을 겁니다(꺼져 있던 동안 놓친 회차는 조금 뒤 한 번만 따라잡음)
   if (resumedStoredLogin) store.migrateLegacyPrefs(orchestrator.handledKey(), user.id, { resume: true });
@@ -1950,7 +1956,7 @@ let aiCheckCache = null; // { epoch, owner, at, result }
 async function platformProbe(id) {
   const found = await locateMany(platformCommands(id));
   const path = [...found.values()].find(Boolean);
-  if (!path) return { available: false, login: 'missing', help: `${cliName(id)}를 찾지 못했어요. 설치한 뒤 다시 확인해 주세요.` };
+  if (!path) return { available: false, login: 'missing', help: t('main.app.couldntFindInstallThen', { cliName: cliName(id) }) };
   // ACP 에이전트가 쓸 때 로그인이 필요하다고 답했으면 [로그인]을 보이게 'needed'(Claude·Codex 와 같은 표시)
   return { available: true, login: isAcpPlatform(id) && acpLoginNeeded.has(id) ? 'needed' : 'local', path };
 }
@@ -1998,9 +2004,10 @@ function trustedSender(e) {
     return false;
   }
 }
+// 우리가 직접 만든 안내(localError 로 쓴 글)만 local 표시를 달아요. 라이브러리·시스템 오류 글은 화면에 그대로 보이지 않아요(언어와 무관).
 function handle(channel, fn, { sender = false, terminal = false } = {}) {
   ipcMain.handle(channel, async (e, ...args) => {
-    if (!trustedSender(e)) return { ok: false, error: { code: 'forbidden', message: '이 화면에서는 사용할 수 없는 기능이에요.' } };
+    if (!trustedSender(e)) return { ok: false, error: { code: 'forbidden', message: t('main.app.featureIsntAvailableScreen') } };
     try {
       if (terminal) {
         const [id, ...input] = args;
@@ -2008,7 +2015,7 @@ function handle(channel, fn, { sender = false, terminal = false } = {}) {
       }
       return { ok: true, data: await (sender ? fn(e, ...args) : fn(...args)) };
     } catch (e) {
-      return { ok: false, error: { code: e.code || 'error', message: e.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(e.detail ? { detail: e.detail } : {}), ...ipcErrorKey(e) } };
+      return { ok: false, error: { code: e.code || 'error', ...(isLocalError(e) ? { local: true } : {}), message: e.message || t('main.app.couldntProcessRequestPlease'), ...(e.detail ? { detail: e.detail } : {}), ...ipcErrorKey(e) } };
     }
   });
 }
@@ -2016,7 +2023,7 @@ function handle(channel, fn, { sender = false, terminal = false } = {}) {
 // 각 ohabout 창은 자기 세션 탭에서 연 PTY만 제어합니다.
 function terminalOwner(e, id) {
   const entry = terminals.get(id);
-  if (!entry || entry.owner !== e.sender) throw new Error('이 창의 터미널 탭을 찾을 수 없어요.');
+  if (!entry || entry.owner !== e.sender) throw localError(t('main.app.couldntFindWindowsTerminal'));
   return entry;
 }
 async function terminalTarget(scope, mode, parent, previous, { agent = '', folder } = {}) {
@@ -2031,11 +2038,11 @@ async function terminalTarget(scope, mode, parent, previous, { agent = '', folde
     cwd = previous.launch.cwd;
     picked = !!previous.launch.picked;
   } else if (scope === null) {
-    if (mode === 'resume') throw new Error('이어 갈 작업을 먼저 선택해 주세요.');
+    if (mode === 'resume') throw localError(t('main.app.selectTaskResumeFirst'));
   } else if (typeof scope === 'number') {
     const rid = roomNo(scope);
     const snap = await content.request('GET', `/api/rooms/${rid}?limit=1`);
-    if (!snap?.me || snap.room?.archived) throw new Error(`${roomWord(snap?.room || roomStates.get(rid), '에')} 참여한 뒤 열어 주세요.`);
+    if (!snap?.me || snap.room?.archived) throw localError(t('main.app.joinThenOpen', { where: roomWord(snap?.room || roomStates.get(rid), '에'), kind: roomKind(snap?.room || roomStates.get(rid)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     cwd = roomFolderOk(rid);
     // 채널 폴더가 없으면, 앞 터미널에서 사용자가 직접 고른 폴더만 이어받습니다(분할·새 탭마다 다시 묻지 않게. 예전 채널 폴더는 이어받지 않음).
     if (!cwd && previous?.launch?.picked && mode !== 'resume') { cwd = previous.launch.cwd; picked = true; }
@@ -2064,7 +2071,7 @@ async function terminalTarget(scope, mode, parent, previous, { agent = '', folde
 
 handle('terminal:open', async (e, input) => {
   needUser();
-  if (Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('터미널 메뉴에서 실행할 항목을 직접 선택해 주세요.');
+  if (Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw localError(t('main.app.selectItemRunTerminal'));
   const epoch = orchestrator.epoch;
   const generation = terminalGeneration;
   const owner = e.sender;
@@ -2072,12 +2079,12 @@ handle('terminal:open', async (e, input) => {
   const checkOwner = () => {
     if (epoch !== orchestrator.epoch || generation !== terminalGeneration || !orchestrator.me ||
         owner.isDestroyed() || windowGeneration !== terminalWindowGeneration.get(owner)) {
-      throw new Error('터미널을 요청한 화면이 바뀌었어요. 다시 열어 주세요.');
+      throw localError(t('main.app.screenRequestedTerminalHas'));
     }
   };
-  if (!input || !['shell', 'claude', 'codex', 'resume', 'agent'].includes(input.mode)) throw new Error('터미널 실행 방식을 다시 선택해 주세요.');
+  if (!input || !['shell', 'claude', 'codex', 'resume', 'agent'].includes(input.mode)) throw localError(t('main.app.selectHowRunTerminal'));
   // 터미널로 여는 에이전트(Aider·Amp 등): 설정에서 연결한 플랫폼만
-  if (input.mode === 'agent' && (!platformOf(input.agent) || platformOf(input.agent).connect === 'native' || !localAgentAllowed(input.agent))) throw new Error('이 에이전트를 연결한 뒤 열어 주세요.');
+  if (input.mode === 'agent' && (!platformOf(input.agent) || platformOf(input.agent).connect === 'native' || !localAgentAllowed(input.agent))) throw localError(t('main.app.connectAgentFirstThen2'));
   // 앞 터미널의 폴더는 같은 범위(같은 채널·대화·홈)일 때만 이어받습니다(화면이 다른 범위의 탭을 넘겨도 그 폴더로 열리지 않게).
   const from = input.fromTab ? terminalOwner(e, input.fromTab) : null;
   const previous = from && String(from.scope ?? '') === String(input.scope ?? '') ? from : null;
@@ -2087,23 +2094,23 @@ handle('terminal:open', async (e, input) => {
   const { launch, ai, sid } = target;
   const resumeKey = sid ? soloKey(ai, sid) : null;
   if (input.expectedResumeKey && input.expectedResumeKey !== resumeKey) {
-    throw new Error('에이전트 작업이 바뀌었어요. 작업 목록에서 이어 갈 작업을 선택해 주세요.');
+    throw localError(t('main.app.agentTaskHasChanged'));
   }
   const id = randomUUID();
   const holder = `terminal:${id}`;
   if (sid) {
     for (const other of terminals.values()) {
       if (!other.exited && other.ai === ai && other.sid === sid) {
-        if (other.owner !== owner) throw new Error('다른 ohabout 창의 터미널에서 이 작업을 사용 중이에요.');
+        if (other.owner !== owner) throw localError(t('main.app.anotherOhaboutWindowsTerminal'));
         return other.tab;
       }
     }
     if (ai === 'claude' && claudeOpenElsewhere({ skip: isTracked }).some((other) => normSessionId(other) === normSessionId(sid))) {
-      throw new Error('이 작업을 연 Claude Code 창을 닫은 뒤 이어 열어 주세요.');
+      throw localError(t('main.app.closeClaudeCodeWindow'));
     }
     const busy = orchestrator.sessionBusyReason(input.scope);
     if (busy || orchestrator.managing?.has(`${ai}:${normSessionId(sid)}`) || !orchestrator.useSession(holder, ai, sid)) {
-      throw new Error(busy || '이 작업이 다른 곳에서 사용 중이에요. 끝난 뒤 다시 열어 주세요.');
+      throw new Error(busy || t('main.app.taskUseElsewhereTry'));
     }
   }
   let resumeToken;
@@ -2114,11 +2121,11 @@ handle('terminal:open', async (e, input) => {
     try {
       if (resumeToken) {
         const result = await orchestrator.terminalResumeFinish(resumeToken);
-        if (result.reason === 'transcript_unavailable') throw new Error('터미널 작업 기록을 동기화하지 못했어요.');
+        if (result.reason === 'transcript_unavailable') throw localError(t('main.app.couldntSyncTerminalTask'));
       }
     } catch (err) {
-      appLog.warn('terminal', '터미널에서 이어 쓴 대화를 불러오지 못했어요', err);
-      if (epoch === orchestrator.epoch) orchestrator.emit('notice', input.scope, '터미널 작업 기록을 불러오지 못했어요. 공식 CLI에서 확인해 주세요.');
+      appLog.warn('terminal', '터미널에서 이어 쓴 대화를 불러오지 못했어요', err); // hangul-ok: log
+      if (epoch === orchestrator.epoch) orchestrator.emit('notice', input.scope, t('main.app.couldntLoadTerminalTask'));
     } finally {
       if (sid) orchestrator.releaseSession(holder, ai, sid);
     }
@@ -2141,7 +2148,7 @@ const STATUS_APP = { claude: 'claude', codex: 'codex', grok: 'grok', 'kimi-code'
 function terminalAgentName(entry) {
   const app = entry.status?.app;
   const id = app ? (STATUS_APP[app] || AGENT_PLATFORMS.find((p) => p.cmd === app)?.id) : '';
-  return (id && platformName(id)) || (entry.launch?.label !== '셸' ? entry.launch?.label : '') || t('desktop.notify.agent');
+  return (id && platformName(id)) || (entry.launch?.label !== SHELL_LABEL ? entry.launch?.label : '') || t('desktop.notify.agent');
 }
 function setTerminalStatus(entry, status) {
   const before = statusPhase(entry.status);
@@ -2162,7 +2169,7 @@ function setTerminalStatus(entry, status) {
 handle('terminal:statuses', (e) => [...terminals.values()].filter((t) => t.owner === e.sender && t.status).map((t) => ({ id: t.id, status: t.status, phase: statusPhase(t.status), agent: terminalAgentName(t) })), { sender: true });
 
 handle('terminal:ready', (entry, size) => {
-  if (entry.child || entry.exited) throw new Error('이미 시작한 터미널이에요.');
+  if (entry.child || entry.exited) throw localError(t('main.app.terminalHasAlreadyStarted'));
   try {
     const { id } = entry;
     const scan = programStatusScanner();
@@ -2202,7 +2209,7 @@ handle('terminal:consumed', (entry, chars) => {
   }
 }, { terminal: true });
 handle('terminal:write', (entry, text) => {
-  if (typeof text !== 'string' || text.length > 1024 * 1024) throw new Error('한 번에 입력할 수 있는 크기를 넘었어요.');
+  if (typeof text !== 'string' || text.length > 1024 * 1024) throw localError(t('main.app.thatsMoreThanEntered'));
   if (entry.child && !entry.exited) entry.child.write(text);
 }, { terminal: true });
 handle('terminal:resize', (entry, raw) => {
@@ -2224,18 +2231,18 @@ handle('invite:pending', () => !!pendingInvite(store.get('pendingInvite')));
 handle('invite:dismiss', () => { store.set('pendingInvite', null); return true; });
 handle('invite:accept', async (expectedUserId) => {
   needUser();
-  if (orchestrator.me.id !== expectedUserId) throw new Error('계정이 바뀌었어요. 초대를 다시 확인해 주세요.');
+  if (orchestrator.me.id !== expectedUserId) throw localError(t('main.app.accountHasChangedPlease'));
   const invite = store.get('pendingInvite');
   const token = pendingInvite(invite);
   if (!token) {
     store.set('pendingInvite', null);
-    throw new Error('초대 링크를 다시 열어 주세요.');
+    throw localError(t('main.app.pleaseOpenInviteLink'));
   }
   const epoch = orchestrator.epoch;
   const accepted = await conn.api('POST', '/api/invite-links/accept', { token });
-  if (orchestrator.epoch !== epoch) throw new Error('계정이 바뀌었어요. 초대를 다시 확인해 주세요.');
+  if (orchestrator.epoch !== epoch) throw localError(t('main.app.accountHasChangedPlease'));
   if (!Number.isSafeInteger(accepted?.roomId) || accepted.roomId < 1
-      || !Number.isSafeInteger(accepted?.spaceId) || accepted.spaceId < 1) throw new Error('초대 결과를 확인하지 못했어요.');
+      || !Number.isSafeInteger(accepted?.spaceId) || accepted.spaceId < 1) throw localError(t('main.app.couldntVerifyInviteResult'));
   if (store.get('pendingInvite') === invite) store.set('pendingInvite', null);
   return accepted;
 });
@@ -2243,8 +2250,8 @@ handle('config:get', (e) => ({ serverUrl: store.get('serverUrl'), loggedIn: !!st
 // 예전 이름의 폴더에 남은 자료를 가져옵니다: 표시를 남기고 앱을 다시 엽니다. 실제로 바꾸는 일은 다시 열릴 때, 다른 무엇보다 먼저 합니다.
 // 지금 쓰던 새 폴더는 지우지 않고 옆으로 치워 둡니다.
 handle('local:adoptOld', async () => {
-  if (!oldDataFound()) throw new Error('가져올 예전 자료가 없어요.');
-  if (oldAppRunning()) throw new Error('이전 앱을 끈 뒤 다시 눌러 주세요.');
+  if (!oldDataFound()) throw localError(t('main.app.theresNoEarlierData'));
+  if (oldAppRunning()) throw localError(t('main.app.quitPreviousAppThen'));
   const answer = await confirmBox({ message: t('desktop.dialog.confirm.importOld') });
   if (!answer.ok) return { adopting: false };
   requestAdoptOld(app.getPath('appData'));
@@ -2309,7 +2316,7 @@ async function passwordMin() {
 }
 handle('auth:login', async ({ email, password, keep } = {}) => {
   conn.configure({ token: '' });
-  const { token, user, ...keys } = await account.login(authApi, { email: cleanText(email, 320, '이메일'), password: cleanText(password, 1000, '비밀번호') });
+  const { token, user, ...keys } = await account.login(authApi, { email: cleanText(email, 320, 'email'), password: cleanText(password, 1000, 'password') });
   store.set('lastEmail', user.email);
   await startSession(token, user, keys, { keep: keep !== false }); // 로그인 유지를 끄면 앱을 끄거나 켤 때 이 계정의 로그인(토큰·열쇠 파일·계정 목록)을 지웁니다
   return user;
@@ -2319,7 +2326,7 @@ handle('auth:login', async ({ email, password, keep } = {}) => {
 // (열쇠 쌍이 바뀐 사람에게는 자동으로 건네지 않습니다).
 handle('auth:resetFinish', async ({ email, tempPassword, newPassword, keep } = {}) => {
   conn.configure({ token: '' });
-  const { token, user, ...keys } = await account.finishReset(authApi, { email: cleanText(email, 320, '이메일'), tempPassword: cleanText(tempPassword, 1000, '비밀번호'), newPassword: cleanText(newPassword, 1000, '비밀번호') }, { passwordMin: await passwordMin() });
+  const { token, user, ...keys } = await account.finishReset(authApi, { email: cleanText(email, 320, 'email'), tempPassword: cleanText(tempPassword, 1000, 'password'), newPassword: cleanText(newPassword, 1000, 'password') }, { passwordMin: await passwordMin() });
   store.set('lastEmail', user.email);
   await startSession(token, user, keys, { keep: keep !== false });
   return user;
@@ -2331,7 +2338,7 @@ function recoveryConnection(expectedServer) {
   const check = () => {
     if (expectedServer !== serverUrl || serverUrl !== store.get('serverUrl') || epoch !== orchestrator.epoch ||
         orchestrator.me || store.get('token')) {
-      throw Object.assign(new Error('로그인 상태나 서버가 바뀌었어요. 화면을 다시 열어 주세요.'), { code: 'session_changed' });
+      throw Object.assign(localError(t('main.app.signStateServerHas')), { code: 'session_changed' });
     }
   };
   check();
@@ -2341,11 +2348,11 @@ function recoveryConnection(expectedServer) {
 }
 handle('auth:recoveryStart', async ({ serverUrl, email } = {}) => {
   const { api } = recoveryConnection(serverUrl);
-  return api('POST', '/api/password/recovery/start', { email: cleanText(email, 320, '이메일').trim() });
+  return api('POST', '/api/password/recovery/start', { email: cleanText(email, 320, 'email').trim() });
 });
 function recoveryInput({ email, code, newPassword }) {
-  return { email: cleanText(email, 320, '이메일').trim(),
-    code: cleanText(code, 8, '인증번호'), newPassword: cleanText(newPassword, 1000, '비밀번호') };
+  return { email: cleanText(email, 320, 'email').trim(),
+    code: cleanText(code, 8, 'verificationCode'), newPassword: cleanText(newPassword, 1000, 'password') };
 }
 
 async function completeRecovery({ token, user, ...keys }, check, keep = true) {
@@ -2386,7 +2393,7 @@ handle('auth:deviceRecoveryStart', async ({ sender }, { serverUrl, ...request } 
       { passwordMin: passwordMinOf(health) });
     if (deviceRecoveries.get(sender) !== entry) {
       ticket.cancel();
-      throw new Error('새 기기 로그인 요청이 취소됐어요.');
+      throw localError(t('main.app.newDeviceSignRequest'));
     }
     entry.ticket = ticket;
     entry.timer = setTimeout(entry.destroy, Math.max(0, Date.parse(ticket.expiresAt) - Date.now()));
@@ -2405,10 +2412,10 @@ handle('auth:deviceRecoveryStatus', async ({ sender }) => {
 }, { sender: true });
 handle('auth:deviceRecoveryFinish', async ({ sender }, { keep } = {}) => {
   const entry = deviceRecoveries.get(sender);
-  if (!entry?.ticket) throw new Error('새 기기 로그인 요청이 끝났어요. 다시 요청해 주세요.');
+  if (!entry?.ticket) throw localError(t('main.app.newDeviceSignRequest2'));
   const out = await entry.ticket.finish();
   const check = () => {
-    if (deviceRecoveries.get(sender) !== entry) throw new Error('화면이 닫혔어요. 새 비밀번호로 로그인해 주세요.');
+    if (deviceRecoveries.get(sender) !== entry) throw localError(t('main.app.screenClosedSignNew'));
     entry.check();
     dropDeviceRecovery(sender, entry);
   };
@@ -2454,12 +2461,12 @@ handle('app:logError', (payload) => {
 handle('conn:reconnect', () => conn.reconnectManually());
 // 가입: 이 Mac 에서 열쇠 쌍을 만들고, 개인 열쇠를 비밀번호에서 나온 값으로 잠가 올립니다.
 // code: 가입 메일 인증번호(서버가 /api/health 의 signupCode 로 필요하다고 알릴 때만 실음).
-handle('auth:signup', async ({ email, name, password, title, code } = {}) => account.signup(authApi, { email: cleanText(email, 320, '이메일'), name: cleanText(name, 200, '이름'), password: cleanText(password, 1000, '비밀번호'), title: cleanText(title, 200, '직함'), ...(code ? { code: signupCode(code) } : {}) }, { passwordMin: await passwordMin() }));
+handle('auth:signup', async ({ email, name, password, title, code } = {}) => account.signup(authApi, { email: cleanText(email, 320, 'email'), name: cleanText(name, 200, 'name'), password: cleanText(password, 1000, 'password'), title: cleanText(title, 200, 'jobTitle'), ...(code ? { code: signupCode(code) } : {}) }, { passwordMin: await passwordMin() }));
 // 가입 메일 인증번호 받기: 그 메일로 6자리 번호를 보내 달라고 서버에 부탁합니다(이미 쓰는 메일이어도 서버는 같은 답).
-handle('auth:signupCode', async (email) => conn.api('POST', '/api/signup/code', { email: cleanText(email, 320, '이메일') }));
+handle('auth:signupCode', async (email) => conn.api('POST', '/api/signup/code', { email: cleanText(email, 320, 'email') }));
 function signupCode(raw) {
   const code = String(raw ?? '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(code)) throw Object.assign(new Error('인증번호 6자리를 입력해 주세요.'), { code: 'bad_code' });
+  if (!/^\d{6}$/.test(code)) throw Object.assign(localError(t('main.app.enter6DigitVerification')), { code: 'bad_code' });
   return code;
 }
 // park: 계정 전환으로 세워 둠(서버에서 로그아웃하지 않고, 계정 목록과 그 계정의 열쇠 파일은 남김. 화면은 부른 쪽이 정리).
@@ -2502,7 +2509,7 @@ async function parkSession() {
   if (!me || !token || !sessionBase || !vault.unlocked || !vault.me) return;
   const id = accountIdOf(sessionBase, me.id);
   const saved = await accountKeys(id).save({ serverUrl: sessionBase, userId: me.id, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signPublicKey: vault.me.signPublicKey, signKey: vault.me.signKey });
-  if (!saved) throw new Error('이 Mac에 로그인 정보를 안전하게 둘 수 없어 계정을 바꿀 수 없어요.');
+  if (!saved) throw localError(t('main.app.cantSwitchAccountsBecause'));
   putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: me.name || '', title: me.title || '', token, keep: sessionKeep });
   await endSession({ park: true });
 }
@@ -2546,9 +2553,9 @@ handle('account:switchAsk', async (id) => {
 });
 handle('account:switch', async (id, opts) => {
   const asked = opts?.asked === true;
-  if (id !== null && typeof id !== 'string') throw new Error('계정 값이 맞지 않아요.');
+  if (id !== null && typeof id !== 'string') throw localError(t('main.app.accountValueIsntValid'));
   const target = id ? accountList().find((a) => a.id === id) : null;
-  if (id && !target) throw new Error('저장된 계정을 찾을 수 없어요.');
+  if (id && !target) throw localError(t('main.app.couldntFindSavedAccount'));
   if (target && target.id === activeAccountId()) return { status: 'ok', user: orchestrator.me, serverUrl: conn.serverUrl };
   if (!asked && orchestrator.busyRooms().length) {
     const answer = await confirmBox({ message: switchAsk() });
@@ -2575,7 +2582,7 @@ handle('account:switch', async (id, opts) => {
 handle('account:remove', async (id) => {
   const target = accountList().find((a) => a.id === id);
   if (!target) return false;
-  if (target.id === activeAccountId()) throw new Error('지금 사용 중인 계정은 로그아웃해서 빼 주세요.');
+  if (target.id === activeAccountId()) throw localError(t('main.app.signOutAccountUse'));
   await logoutParked(target);
   dropAccount(target.id);
   return true;
@@ -2596,9 +2603,9 @@ async function wipeAccountDisk(base, userId, chatKeys = soloChatKeys(app.getPath
   for (const key of chatKeys) { try { agentChats.remove(key); } catch { failed.push('agent-chat'); } }
   failed.push(...wipeAccountFiles(app.getPath('userData'), base, userId));
   dropAccountStore(store, base, userId);
-  await googleStore.update(googleKeyOf(base, userId), () => null).catch((e) => { failed.push('google'); appLog.warn('account', '삭제된 계정의 Google 연결을 지우지 못했어요', e); });
+  await googleStore.update(googleKeyOf(base, userId), () => null).catch((e) => { failed.push('google'); appLog.warn('account', '삭제된 계정의 Google 연결을 지우지 못했어요', e); }); // hangul-ok: log
   dropAccount(accountIdOf(base, userId));
-  if (failed.length) throw Object.assign(new Error('이 기기의 자료를 마저 지워야 해요. 삭제 결과를 다시 확인해 주세요.'), { code: 'deletion_cleanup' });
+  if (failed.length) throw Object.assign(localError(t('main.app.deviceStillHasData')), { code: 'deletion_cleanup' });
 }
 async function endDeletedAccount(rec, result) {
   const id = accountIdOf(rec.base, rec.userId);
@@ -2654,7 +2661,7 @@ const accountDeletion = createAccountDeletion({
     }
   },
 });
-handle('account:delete', async (password) => ({ state: (await accountDeletion.delete(cleanText(password, 1000, '비밀번호'))).state }));
+handle('account:delete', async (password) => ({ state: (await accountDeletion.delete(cleanText(password, 1000, 'password'))).state }));
 handle('account:deletionCheck', async () => { const r = await accountDeletion.check(); return r ? { state: r.state } : null; });
 // 지금 로그인한 계정의 삭제 요청만 봅니다(로그인 화면에서는 남은 요청이 있는지).
 handle('account:deletionPending', async () => { await accountDeletion.load(); return accountDeletion.pending(); });
@@ -2721,12 +2728,12 @@ async function wipeLocalData() {
 handle('api', async (rawMethod, rawPath, rawBody) => {
   const { method, path } = checkApi(rawMethod, rawPath);
   let body = withoutEditL10n(method, path, rawBody); // 화면이 보낸 글 고치기는 번역 칸 없이(사람의 말)
-  if (isServiceBotControlApi(method, path, body)) throw new Error('서비스 봇 화면에서 이 항목을 직접 처리해 주세요.');
-  if (isAccountDeletionSend(method, path)) throw new Error('계정 삭제는 설정 › 계정에서 해 주세요.');
+  if (isServiceBotControlApi(method, path, body)) throw localError(t('main.app.handleItemDirectlyService'));
+  if (isAccountDeletionSend(method, path)) throw localError(t('main.app.deleteAccountSettingsAccount'));
   const generation = vault.generation;
   const assertSession = () => {
     if (generation !== vault.generation) {
-      const error = new Error('계정이 바뀌어 이전 요청을 취소했어요.');
+      const error = localError(t('main.app.accountChangedSoPrevious'));
       error.code = 'session_changed';
       throw error;
     }
@@ -2755,7 +2762,7 @@ handle('api', async (rawMethod, rawPath, rawBody) => {
     // 방 설정에서 "질문 조사 때 방의 최근 대화 참고"를 켜는 요청은 이 Mac 의 주인에게 한 번 더 확인합니다(화면의 스크립트가 몰래 켤 수 없게).
     // 거절하면 그 값만 빼고 보냅니다. 남는 것이 없으면 지금 방 정보를 돌려줍니다(화면의 스위치가 원래대로 돌아갑니다).
     if (turnsOnQuestionContext(method, path, body)) {
-      const answer = await confirmBox({ message: QUESTION_CONTEXT_NOTICE });
+      const answer = await confirmBox({ message: questionContextNotice() });
       assertSession();
       if (!answer.ok) {
         const { questionContext, ...rest } = body;
@@ -2815,21 +2822,21 @@ function aiChanged() {
 // 회사 관리자의 가입 승인·거절(같은 회사, 회사 관리자가 승인하는 신청만. 서버가 확인).
 handle('org:review', async (id, status) => {
   needUser();
-  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('사용자 번호가 맞지 않아요.');
-  if (status !== 'active' && status !== 'rejected') throw new Error('상태 값이 맞지 않아요.');
+  if (!Number.isSafeInteger(id) || id <= 0) throw localError(t('main.app.userNumberIsntValid'));
+  if (status !== 'active' && status !== 'rejected') throw localError(t('main.app.statusValueIsntValid'));
   return conn.api('PATCH', `/api/org/users/${id}`, { status });
 });
 // 서브 관리자 정하기·해제(회사 관리자가 같은 회사 사람을. 회사 관리자인지와 같은 회사인지는 서버가 확인).
 handle('org:subAdmin', async (id, sub) => {
   needUser();
-  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('사용자 번호가 맞지 않아요.');
-  if (typeof sub !== 'boolean') throw new Error('설정 값이 맞지 않아요.');
+  if (!Number.isSafeInteger(id) || id <= 0) throw localError(t('main.app.userNumberIsntValid'));
+  if (typeof sub !== 'boolean') throw localError(t('main.app.settingValueIsntValid'));
   return conn.api('PATCH', `/api/org/admins/${id}`, { sub });
 });
 // 회사 대표 관리자 인계. 현재 대표만 같은 회사의 활성 구성원에게 넘길 수 있습니다.
 handle('org:mainAdmin', async (id) => {
   needUser();
-  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('사용자 번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(id) || id <= 0) throw localError(t('main.app.userNumberIsntValid'));
   return conn.api('PATCH', `/api/org/admins/main/${id}`, {});
 });
 // 폴더는 메인 프로세스가 연 "폴더 고르기" 창에서 고른 것만 받습니다. 화면이 경로를 글자로 보내 "/" 같은 곳을 지정할 수 없습니다.
@@ -2842,7 +2849,7 @@ const pickedFolders = () => {
 };
 handle('room:setFolder', async (rawRoom, folder, reviewOn) => {
   const roomId = roomNo(rawRoom);
-  if (typeof folder !== 'string' || !pickedFolders().has(folder)) throw new Error('‘선택’을 눌러 정한 폴더만 사용할 수 있어요. 폴더를 다시 선택해 주세요.');
+  if (typeof folder !== 'string' || !pickedFolders().has(folder)) throw localError(t('main.app.onlyFoldersChoseSelect'));
   const risk = folderRiskReal(folder); // 실제 경로로도(링크로 ~/Documents 전체를 가리키면 확인 창에 그 까닭)
   if (risk.level === 'block') throw new Error(risk.reason);
   const before = store.room(roomId);
@@ -2852,10 +2859,10 @@ handle('room:setFolder', async (rawRoom, folder, reviewOn) => {
     const answer = await confirmBox({
       ...folderConfirmText(folder, risk, roomStates.get(roomId)),
       // 이미 켜져 있거나 이번 저장에서 켜는 중이면 같은 설정을 또 묻지 않습니다.
-      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: t('desktop.dialog.confirm.reviewCheckbox', { where: thisRoom(roomStates.get(roomId), '에서는', t), kind: roomKind(roomStates.get(roomId)) }) }),
+      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: t('desktop.dialog.confirm.reviewCheckbox', { where: thisRoom(roomStates.get(roomId), '에서는', t), kind: roomKind(roomStates.get(roomId)) }) }), // hangul-ok: Korean-only josa argument of a dictionary sentence
     });
     if (!answer.ok) {
-      const e = new Error('폴더를 연결하지 않았어요.');
+      const e = localError(t('main.app.folderWasntConnected'));
       e.code = 'cancelled';
       throw e;
     }
@@ -2874,10 +2881,10 @@ handle('room:setExtraFolders', async (rawRoom, folders) => {
   const roomId = roomNo(rawRoom);
   const before = store.room(roomId);
   const had = Array.isArray(before.extraFolders) ? before.extraFolders : [];
-  if (!Array.isArray(folders) || folders.length > EXTRA_FOLDERS_MAX) throw new Error(`추가 폴더는 ${EXTRA_FOLDERS_MAX}개까지 선택할 수 있어요.`);
+  if (!Array.isArray(folders) || folders.length > EXTRA_FOLDERS_MAX) throw localError(t('main.app.extraFoldersMax', { max: EXTRA_FOLDERS_MAX }));
   const next = [];
   for (const f of folders) {
-    if (typeof f !== 'string' || (!had.includes(f) && !pickedFolders().has(f))) throw new Error('‘더하기’로 추가한 폴더만 사용할 수 있어요. 폴더를 다시 선택해 주세요.');
+    if (typeof f !== 'string' || (!had.includes(f) && !pickedFolders().has(f))) throw localError(t('main.app.onlyFoldersAddedAdd'));
     // 실제 경로로도 봐요(folderRiskReal). 다만 이미 연결해 둔 폴더가 지금 없으면(외장 디스크를 뺐음 등) 적힌 경로만 봐서 그대로 두어,
     // 관계없는 폴더 더하기·빼기가 막히지 않게 해요(3b 검토 J1). 다시 생긴 폴더는 실행 쪽(orchestrator.extraFolders)이 읽기 전에 실제 경로로 다시 봐요.
     const risk = extraFolderRisk(f, { had, exists: (p) => existsQuietly(p, existsSync) });
@@ -2889,7 +2896,7 @@ handle('room:setExtraFolders', async (rawRoom, folders) => {
     const names = added.map((f) => f.replace(app.getPath('home'), '~')).join('\n');
     const answer = await confirmBox({ message: t('desktop.dialog.confirm.extraFolders', { names }) });
     if (!answer.ok) {
-      const e = new Error('추가 폴더를 연결하지 않았어요.');
+      const e = localError(t('main.app.extraFolderWasntConnected'));
       e.code = 'cancelled';
       throw e;
     }
@@ -2903,7 +2910,7 @@ handle('room:setReview', async (rawRoom, on) => {
   const roomId = roomNo(rawRoom);
   // 끄는 쪽(답을 바로 올리게 됨)만 확인 창을 거칩니다.
   if (on !== true && store.room(roomId).reviewBeforeShare) {
-    const answer = await confirmBox({ message: t('desktop.dialog.confirm.reviewOff', { where: thisRoom(roomStates.get(roomId), '에서', t), kind: roomKind(roomStates.get(roomId)) }) });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.reviewOff', { where: thisRoom(roomStates.get(roomId), '에서', t), kind: roomKind(roomStates.get(roomId)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
     if (!answer.ok) return roomLocal(roomId);
   }
   store.setRoom(roomId, { reviewBeforeShare: on === true });
@@ -2939,7 +2946,7 @@ handle('dialog:pickFolder', async () => {
     if (r.canceled || !r.filePaths[0]) return null;
     picked = r.filePaths[0];
   }
-  if (!orchestrator.me || orchestrator.epoch !== pickEpoch || orchestrator.me.id !== pickUserId) throw new Error('계정이 바뀌어 폴더 선택을 취소했어요.');
+  if (!orchestrator.me || orchestrator.epoch !== pickEpoch || orchestrator.me.id !== pickUserId) throw localError(t('main.app.accountChangedSoFolder'));
   // 디스크 전체·홈 폴더 전체·시스템 폴더·로그인 정보가 든 폴더는 고를 수 없습니다. 심볼릭 링크로 그런 곳을 가리켜도 같습니다.
   const pickRisk = folderRiskReal(picked);
   if (pickRisk.level === 'block') throw new Error(pickRisk.reason);
@@ -2986,12 +2993,12 @@ const defaultOnFirstConnect = async (found, existing, epoch, owner) => {
 };
 handle('ai:connectLocal', async (requested = 'all') => {
   needUser();
-  if (requested !== 'all' && !LOCAL_AGENTS.includes(requested)) throw new Error('이 Mac 계정으로 연결할 수 없는 에이전트예요.');
+  if (requested !== 'all' && !LOCAL_AGENTS.includes(requested)) throw localError(t('main.app.agentCantConnectedMac'));
   const epoch = orchestrator.epoch;
   const owner = orchestrator.me.id;
   forgetLocations();
   const found = await readyLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested]);
-  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw new Error('ohabout 계정이 바뀌어 연결을 취소했어요.');
+  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw localError(t('main.app.ohaboutAccountChangedSo'));
   const existing = localAgentIds(store.scopedPrefs().localAgents);
   if (found.length) {
     store.setScopedPrefs({ localAgents: localAgentIds([...existing, ...found]) });
@@ -3003,7 +3010,7 @@ handle('ai:connectLocal', async (requested = 'all') => {
     try {
       const picked = await defaultOnFirstConnect(found, existing, epoch, owner);
       if (picked) { send('prefs:changed', prefsNow()); send('ai:defaultSet', { ai: picked, label: platformName(picked) }); }
-    } catch (e) { appLog.info('agents', '첫 기본 플랫폼을 정하지 못했어요', e); }
+    } catch (e) { appLog.info('agents', '첫 기본 플랫폼을 정하지 못했어요', e); } // hangul-ok: log
   }
   // 새로 연결한 ACP 에이전트: 대화 전에도 모델·모드를 고를 수 있게 목록을 바로 받아 둡니다(기다리지 않음).
   for (const id of found.filter((x) => isAcpPlatform(x) && !existing.includes(x))) { acpWarmed.add(id); void probeAcp(id, { force: true }).catch(() => null); }
@@ -3013,16 +3020,16 @@ handle('ai:connectLocal', async (requested = 'all') => {
 handle('ai:acpProbe', async (rawAi) => {
   needUser();
   const ai = optionAi(rawAi);
-  if (!isAcpPlatform(ai) || !localAgentAllowed(ai)) throw new Error('이 에이전트를 연결한 뒤 사용해 주세요.');
+  if (!isAcpPlatform(ai) || !localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen3'));
   await probeAcp(ai, { force: true });
   const p = acpProbeState(ai);
-  if (p?.state === 'failed') throw new Error(`${platformName(ai)}의 목록을 받지 못했어요. ${p.error}`);
+  if (p?.state === 'failed') throw localError(t('main.app.couldntGetList2', { platformName: platformName(ai), error: p.error }));
   const c = acpChoices(ai, null);
   return { ...acpView(ai, c), acp: true, options: storedAiOptions(store.get('prefs') || {}, ai), userMode: '' };
 });
 handle('ai:disconnectLocal', async (id) => {
   needUser();
-  if (!LOCAL_AGENTS.includes(id)) throw new Error('연결 정보를 찾지 못했어요.');
+  if (!LOCAL_AGENTS.includes(id)) throw localError(t('main.app.couldntFindConnectionInfo'));
   const personal = store.scopedPrefs();
   store.setScopedPrefs({ localAgents: localAgentIds(personal.localAgents).filter((ai) => ai !== id), ...(personal.defaultAi === id ? { defaultAi: 'none' } : {}) });
   for (const key of new Set([...orchestrator.running.keys(), ...orchestrator.waiting.keys(), ...orchestrator.jobs.keys()])) {
@@ -3037,30 +3044,30 @@ handle('ai:disconnectLocal', async (id) => {
   return true;
 });
 handle('ai:stop', (roomId) => orchestrator.cancel(roomNo(roomId)));
-handle('ai:retry', (roomId, questionId, onlyUnanswered) => orchestrator.retry(roomNo(roomId), idNo(questionId, '질문 번호'), onlyUnanswered === true));
+handle('ai:retry', (roomId, questionId, onlyUnanswered) => orchestrator.retry(roomNo(roomId), idNo(questionId, 'questionNo'), onlyUnanswered === true));
 // 내 AI 가 한 번의 작업에서 고친 파일을 되돌립니다. 무엇을 되돌릴지는 화면이 아니라 이 Mac 의 기록(entryId 로 찾음)이 정합니다.
-handle('ai:undo', (roomId, entryId) => orchestrator.undo(roomNo(roomId), uuid(entryId, '기록 번호')));
+handle('ai:undo', (roomId, entryId) => orchestrator.undo(roomNo(roomId), uuid(entryId, 'entryNo')));
 async function saveUndoCopy(scope, entryId) {
   needUser();
   const epoch = orchestrator.epoch, userId = orchestrator.me.id;
   const logs = orchestrator.logOf(scope);
   const current = () => logs.readLog(scope).find(e => e.id === entryId && !e.undo?.done)?.undo?.id;
   const id = current();
-  if (!id) throw new Error('따로 저장할 이전 파일이 없어요.');
+  if (!id) throw localError(t('main.app.theresNoEarlierFile'));
   const record = readUndoRecord(orchestrator.undoDir, id);
   if (!record.some(file => file.existed)) return { folder: null, files: [] };
   const dest = devEnv('ROOM_TEST_SAVE_DIR') || (await dialog.showOpenDialog(win, {
     properties: ['openDirectory', 'createDirectory'], message: t('desktop.dialog.pick.undoFolder'),
   })).filePaths[0];
   if (!dest) return null;
-  if (orchestrator.epoch !== epoch || orchestrator.me?.id !== userId || current() !== id) throw new Error('계정이나 편집 기록이 바뀌어 저장을 멈췄어요.');
+  if (orchestrator.epoch !== epoch || orchestrator.me?.id !== userId || current() !== id) throw localError(t('main.app.accountEditHistoryChanged'));
   const saved = copyUndoFiles(dest, record);
   shell.showItemInFolder(saved.folder);
   return saved;
 }
-handle('ai:undoCopy', (roomId, entryId) => saveUndoCopy(roomNo(roomId), uuid(entryId, '기록 번호')));
+handle('ai:undoCopy', (roomId, entryId) => saveUndoCopy(roomNo(roomId), uuid(entryId, 'entryNo')));
 // 대화 되감기: 무엇을 되감을지는 이 Mac 의 기록(entryId 로 찾음)이 정하고, files 는 그 뒤에 고친 파일도 되돌릴지(참·거짓만)
-handle('ai:rewind', (roomId, entryId, files) => orchestrator.rewind(roomNo(roomId), uuid(entryId, '기록 번호'), { files: files === true }));
+handle('ai:rewind', (roomId, entryId, files) => orchestrator.rewind(roomNo(roomId), uuid(entryId, 'entryNo'), { files: files === true }));
 // fileIds: "내 AI" 창에서 붙여 둔 파일들. 보낼 때 그 요청의 폴더로 옮기고, 내 AI 에게 그 폴더 하나만 읽기를 더 허용합니다.
 // opts.quotes: 방의 대화에서 고른 글. 데이터 블록으로만 넘기고 내 AI 기록(이 Mac)에 함께 남깁니다.
 // opts.command: "/" 목록에서 고른 명령으로 보냅니다. 이름은 그 AI 의 실제 목록(메인 프로세스가 읽어 둔 것)에서 다시 찾고,
@@ -3069,27 +3076,27 @@ handle('ai:rewind', (roomId, entryId, files) => orchestrator.rewind(roomNo(roomI
 // (예전에는 앞 10개만 남기고 조용히 버려, 화면에는 붙어 있는데 내 AI 에게는 가지 않았음)
 function aiFileIds(fileIds) {
   if (!Array.isArray(fileIds)) return [];
-  if (fileIds.length > AI_FILES_PER_MESSAGE) throw new Error(`파일은 한 번에 ${AI_FILES_PER_MESSAGE}개까지 보낼 수 있어요.`);
-  return fileIds.map((id) => uuid(id, '파일 번호'));
+  if (fileIds.length > AI_FILES_PER_MESSAGE) throw localError(t('main.app.filesAtOnce', { max: AI_FILES_PER_MESSAGE }));
+  return fileIds.map((id) => uuid(id, 'fileNo'));
 }
 handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
   const roomId = roomNo(rawRoom);
-  const body = cleanText(text, 100000, '보낼 메시지');
+  const body = cleanText(text, 100000, 'sendBody');
   const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId)); // 작업 공간 플랫폼(4단계 잔여 L1)
-  if (reason) throw new Error(`${reason} 지금은 작업 공간을 사용할 수 없어요.`);
+  if (reason) throw localError(t('main.app.workAreaCantUsed', { reason }));
   const want = slashRequest(body, opts);
   let command = null;
   if (want) {
     const item = findRunnable(await slashItems(roomId, want.ai), want.name);
-    if (!item) throw new Error(`/${want.name} 명령을 찾지 못했어요. "/" 목록에서 다시 선택해 주세요.`);
+    if (!item) throw localError(t('main.app.couldntFindCommandSelect', { name: want.name }));
     command = { ai: want.ai, item };
   }
   const quotes = quotesInput(opts); // 방의 대화에서 고른 글(모양·상한을 확인한 것만)
   // 앱 명령으로 부르는 Codex 기능(/compact·/review·/init): 이 채널의 AI 가 Codex 일 때만
   const op = opRequest(opts);
-  if (op && command) throw new Error('명령을 하나만 선택해 주세요.');
+  if (op && command) throw localError(t('main.app.selectOnlyOneCommand'));
   const target = reviewTargetInput(opts); // /review 의 검토 대상(Codex review/start 의 target)
-  if (target && op !== 'review') throw new Error('명령 모양이 맞지 않아요.');
+  if (target && op !== 'review') throw localError(t('main.app.commandFormatIsntValid'));
   const ids = aiFileIds(fileIds);
   const attach = ids.length ? aiFiles.commit(roomId, ids) : null;
   // via: 에이전트 탭에서 이어 간 작업 공간(서비스 봇 v2 PR 7)이 보낸 요청이면 'desk'. 두 화면이 같은 기록에 "에이전트 탭에서 보냄"을 보여요.
@@ -3100,22 +3107,22 @@ handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
 // 글의 상한은 ai:chat 과 같습니다. 끼워 넣지 못하면 { ok: false } 를 돌려주고 화면이 ai:chat 으로 줄을 세웁니다.
 // ! 셸 모드: 내가 친 명령을 이 채널의 참고 폴더에서 실행합니다(승인 방식과 상관없이, Claude Code 의 ! 와 같음). 줄을 서고 [중지]로 멈춥니다.
 // 셸 명령은 화면이 아니라 사람이 직접 친 것만 받습니다(화면에 끼어든 스크립트가 몰래 명령을 실행하지 못하게. 승인 단추와 같은 기준).
-const needTypedCommand = () => { if (Date.now() - lastRealInput > INPUT_WINDOW_MS) throw new Error('명령은 직접 입력해서 보내 주세요.'); };
+const needTypedCommand = () => { if (Date.now() - lastRealInput > INPUT_WINDOW_MS) throw localError(t('main.app.typeCommandYourselfSend')); };
 handle('shell:omit', (scope, id) => {
   needUser();
-  if (!orchestrator.omitShellNote(isSolo(scope) ? soloNo(scope) : roomNo(scope), uuid(id, '기록 번호'))) throw new Error('전송 중이거나 이미 처리한 출력이에요.');
+  if (!orchestrator.omitShellNote(isSolo(scope) ? soloNo(scope) : roomNo(scope), uuid(id, 'entryNo'))) throw localError(t('main.app.outputBeingSentAlready'));
   return true;
 });
 handle('ai:shell', async (rawRoom, text) => {
   needTypedCommand();
   const roomId = roomNo(rawRoom);
-  const command = cleanText(text, 4000, '실행할 명령');
+  const command = cleanText(text, 4000, 'commandToRun');
   const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId));
-  if (reason) throw new Error(`${reason} 지금은 명령을 실행할 수 없어요.`);
+  if (reason) throw localError(t('main.app.commandsCantRunRight', { reason }));
   orchestrator.shell(roomId, command, async () => {
     const snap = await orchestrator.conn.api('GET', `/api/rooms/${roomId}`);
     const bot = snap?.me?.ai;
-    if (!bot || bot === 'none') throw new Error(`${thisRoom(snap?.room, '에서는')} 봇을 쉬게 했어요.`);
+    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는'), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     const ai = orchestrator.workspaceAi(roomId, bot); // 셸 출력이 붙는 세션은 작업 공간 세션(4단계 검토 K4)
     const local = orchestrator.chatLocal(roomId);
     return { ai, cwd: local.folder || '', threadId: ai === 'codex' ? local.codexThreadId || '' : '' };
@@ -3125,29 +3132,29 @@ handle('ai:shell', async (rawRoom, text) => {
 // 곁 질문(Claude /btw·Codex /side): 이 채널의 내 AI 세션 맥락을 보되 기록을 바꾸지 않는 일회용 질문. 답은 부른 곳에만 돌려줍니다(일하는 중에도 됨).
 handle('ai:side', async (rawRoom, text) => {
   const roomId = roomNo(rawRoom);
-  const question = cleanText(text, 20000, '물어볼 내용');
+  const question = cleanText(text, 20000, 'questionBody');
   return orchestrator.side(roomId, question, async () => {
     const snap = await orchestrator.conn.api('GET', `/api/rooms/${roomId}`);
     const bot = snap?.me?.ai;
-    if (!bot || bot === 'none') throw new Error(`${thisRoom(snap?.room, '에서는')} 봇을 쉬게 했어요.`);
+    if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는'), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     const ai = orchestrator.workspaceAi(roomId, bot); // 곁 질문은 작업 공간 세션의 맥락(4단계 검토 K4)
     const reason = orchestrator.notReadyReason(roomId, ai);
-    if (reason) throw new Error(`${reason} 지금은 물어볼 수 없어요.`);
+    if (reason) throw localError(t('main.app.questionsCantAskedRight', { reason }));
     const local = orchestrator.chatLocal(roomId);
     return { ai, cwd: local.folder || '', sessionId: (ai === 'codex' ? local.codexThreadId : local.claudeSessionId) || '', options: local.aiOptions?.[ai] };
   });
 });
 handle('ai:sideStop', (rawRoom) => orchestrator.stopSide(roomNo(rawRoom)));
-handle('ai:steer', (rawRoom, text) => orchestrator.steer(roomNo(rawRoom), cleanText(text, 100000, '보낼 메시지')));
+handle('ai:steer', (rawRoom, text) => orchestrator.steer(roomNo(rawRoom), cleanText(text, 100000, 'sendBody')));
 // 세션 정보 칸: 백그라운드 작업 멈추기(작업 번호는 실행부가 알려 준 모양만), 폴더의 git 정보(폴더는 메인이 그 채널의 참고 폴더·추가 폴더로만 정함)
-const taskNo = (raw) => { const s = String(raw ?? ''); if (!/^[\w.-]{1,120}$/.test(s)) throw new Error('작업 번호가 맞지 않아요.'); return s; };
+const taskNo = (raw) => { const s = String(raw ?? ''); if (!/^[\w.-]{1,120}$/.test(s)) throw localError(t('main.app.taskNumberIsntValid')); return s; };
 handle('ai:stopTask', (rawRoom, rawTask) => orchestrator.stopTask(roomNo(rawRoom), taskNo(rawTask)));
 // 지금 앞에서 도는 명령·보조 AI 를 뒤로 보내기(Claude Code 의 Ctrl+B). 새로 실행하는 것이 없어 그 범위의 도는 실행에만 보냅니다.
 handle('ai:background', (rawRoom) => orchestrator.backgroundNow(roomNo(rawRoom)));
 // Codex 백그라운드 터미널 보기·모두 멈추기(Codex 의 /ps·/stop, 실험 API). 그 채널의 Codex 세션 것만.
 handle('ai:terminals', (rawRoom) => orchestrator.terminals(roomNo(rawRoom)));
 // Codex 목표 읽기·지우기(#11). 정하기는 ai:chat 의 /goal(op goal)로만(사람이 입력한 요청).
-const goalAction = (raw) => { if (!['get', 'clear'].includes(raw)) throw new Error('목표 동작이 맞지 않아요.'); return raw; };
+const goalAction = (raw) => { if (!['get', 'clear'].includes(raw)) throw localError(t('main.app.goalActionIsntValid')); return raw; };
 handle('ai:goal', (rawRoom, rawAction) => orchestrator.goal(roomNo(rawRoom), goalAction(rawAction)));
 handle('ai:stopTerminals', (rawRoom) => orchestrator.stopTerminals(roomNo(rawRoom)));
 handle('ai:gitInfo', async (rawRoom) => {
@@ -3187,12 +3194,12 @@ handle('ai:mentions', async (rawRoom, query) => {
 // 내 대화의 작업 폴더(작업 공간이 있으면 그 폴더). /memory 는 작업 기억 진입 파일도 보여요(memoryFiles.mjs).
 const roomFolderOk = (roomId) => orchestrator.chatCwd(roomId);
 const roomMemoryOpts = (roomId) => { const ws = workspaces.get(roomId); return ws ? { workspace: ws } : {}; };
-handle('ai:memory', (rawRoom, rawAi) => { needUser(); const roomId = roomNo(rawRoom); return memoryList(cliProvider(aiNo(rawAi), '지침 파일'), roomFolderOk(roomId), roomMemoryOpts(roomId)); });
+handle('ai:memory', (rawRoom, rawAi) => { needUser(); const roomId = roomNo(rawRoom); return memoryList(cliProvider(aiNo(rawAi), 'guideFile'), roomFolderOk(roomId), roomMemoryOpts(roomId)); });
 handle('ai:memoryOpen', async (rawRoom, rawAi, id) => {
   needUser();
   const roomId = roomNo(rawRoom);
-  const r = await shell.openPath(memoryPath(cliProvider(aiNo(rawAi), '지침 파일'), roomFolderOk(roomId), countNo(id), roomMemoryOpts(roomId)));
-  if (r) throw new Error('편집기에서 열지 못했어요.');
+  const r = await shell.openPath(memoryPath(cliProvider(aiNo(rawAi), 'guideFile'), roomFolderOk(roomId), countNo(id), roomMemoryOpts(roomId)));
+  if (r) throw localError(t('main.app.couldntOpenEditor'));
   return true;
 });
 // 놓친 내용 요약: 결과는 "내 AI" 창에만 보입니다(방에 올리지 않음).
@@ -3204,18 +3211,18 @@ handle('ai:reviews', () => (orchestrator.me ? orchestrator.reviewRooms() : {}));
 handle('ai:queue', async (rawRoom, id, action) => {
   const roomId = roomNo(rawRoom);
   const mode = action === 'steer' ? 'steer' : action === 'send' ? 'send' : 'cancel';
-  const out = await orchestrator.queueAction(roomId, uuid(id, '요청 번호'), mode);
+  const out = await orchestrator.queueAction(roomId, uuid(id, 'requestNo'), mode);
   if (out?.batch) aiFiles.removeBatch(roomId, out.batch);
   return mode === 'steer' ? out : out ? { text: out.text, ...(out.quotes ? { quotes: out.quotes } : {}) } : true;
 });
 handle('ai:rewrite', (roomId, text, style) => {
-  if (!orchestrator.me) throw new Error('로그인한 뒤 사용해 주세요.');
-  return orchestrator.rewrite(roomNo(roomId), cleanText(text, 20000, '다듬을 내용'), style);
+  if (!orchestrator.me) throw localError(t('main.app.signUse'));
+  return orchestrator.rewrite(roomNo(roomId), cleanText(text, 20000, 'rewriteBody'), style);
 });
 handle('reminders:list', () => reminderView());
 // 글 하나에 다시 알림을 걸거나(at: ISO 시각) 지웁니다(at: null). 내 차례에서 연 다시 볼 것도 null 로 지웁니다.
 handle('reminders:set', (roomId, messageId, threadId, at) => {
-  if (at !== null && typeof at !== 'string') throw new Error('알릴 시각이 맞지 않아요.');
+  if (at !== null && typeof at !== 'string') throw localError(t('main.app.reminderTimeIsntValid'));
   reminders.set(roomId, messageId, threadId, at);
   scheduleReminders();
   const view = reminderView();
@@ -3230,7 +3237,7 @@ handle('threads:unfollow', (roomId, threadId) => {
   return true;
 });
 // 예약 전송: 목록(본문 포함, 이 Mac 의 화면에만)·예약하기·지금 보내기(보내지 못한 것은 다시 보내기)·취소(본문을 돌려줘 입력칸으로 되돌리거나 버림)
-const scheduleId = (id) => { if (typeof id !== 'string' || !/^s[\w-]{8,62}$/.test(id)) throw new Error('예약 메시지 번호가 맞지 않아요.'); return id; };
+const scheduleId = (id) => { if (typeof id !== 'string' || !/^s[\w-]{8,62}$/.test(id)) throw localError(t('main.app.scheduledMessageNumberIsnt')); return id; };
 handle('scheduled:list', () => scheduledView());
 handle('scheduled:add', (roomId, payload, at) => {
   needUser();
@@ -3241,7 +3248,7 @@ handle('scheduled:add', (roomId, payload, at) => {
 handle('scheduled:sendNow', (id) => {
   needUser();
   // 시각을 지금으로 당겨 기다림으로 돌립니다(보내는 중이면 그대로). 같은 clientId 를 그대로 쓰므로 겹쳐 눌러도 한 번만 올라갑니다.
-  if (!scheduled.update(scheduleId(id), (x) => (x.state === 'sending' ? x : { ...x, state: 'waiting', at: new Date().toISOString(), tries: 0, tryAfter: 0, error: '' }))) throw new Error('예약 메시지를 찾지 못했어요.');
+  if (!scheduled.update(scheduleId(id), (x) => (x.state === 'sending' ? x : { ...x, state: 'waiting', at: new Date().toISOString(), tries: 0, tryAfter: 0, error: '' }))) throw localError(t('main.app.couldntFindScheduledMessage'));
   onScheduled();
   fireScheduled();
   return scheduledView();
@@ -3249,8 +3256,8 @@ handle('scheduled:sendNow', (id) => {
 handle('scheduled:cancel', (id) => {
   needUser();
   const item = scheduled.get(scheduleId(id));
-  if (!item) throw new Error('예약 메시지를 찾지 못했어요.');
-  if (item.state === 'sending') throw new Error('보내는 중이라 취소할 수 없어요.');
+  if (!item) throw localError(t('main.app.couldntFindScheduledMessage'));
+  if (item.state === 'sending') throw localError(t('main.app.itsBeingSentSo'));
   scheduled.update(item.id, () => null);
   onScheduled();
   return { text: item.payload.body, roomId: item.roomId };
@@ -3263,7 +3270,7 @@ handle('scheduled:dismissLate', () => {
 handle('bookmarks:refs', () => bookmarks.refs());
 handle('bookmarks:list', () => bookmarks.list());
 handle('bookmarks:set', async (roomId, messageId, on) => {
-  if (typeof on !== 'boolean') throw new Error('저장 여부가 맞지 않아요.');
+  if (typeof on !== 'boolean') throw localError(t('main.app.saveOptionIsntValid'));
   const refs = await bookmarks.set(roomId, messageId, on);
   send('bookmarks:changed', refs);
   return refs;
@@ -3332,7 +3339,7 @@ async function sweepLeft(joined) {
     check: (id) => conn.api('GET', `/api/rooms/${id}?limit=1`).then(() => 'member', (e) => (roomGoneError(e) ? 'gone' : 'unknown')),
     retire: (id) => retireWorkspace(id),
   });
-  if (out.dropped.length) appLog.info('room', `빠진 지 7일이 지난 방의 사본을 지웠어요 (${out.dropped.length}개)`);
+  if (out.dropped.length) appLog.info('room', `빠진 지 7일이 지난 방의 사본을 지웠어요 (${out.dropped.length}개)`); // hangul-ok: log
 }
 function purgeLocalRoom(roomId) {
   reviewDrafts.drop(roomId);
@@ -3341,7 +3348,7 @@ function purgeLocalRoom(roomId) {
     orchestrator, approvals: pendingApprovals, chats, search, bookmarks, logs: { dropLog }, aiFiles, store,
     onBookmarks: (refs) => send('bookmarks:changed', refs), reminders, onReminders, threads, onThreads, scheduled, onScheduled,
     sameScope: () => bookmarks.scope() === scope,
-  }).catch((e) => appLog.warn('room', '삭제된 방의 자료를 정리하지 못했어요', e)).then(() => { if (bookmarks.scope() === scope) return retireWorkspace(roomId); });
+  }).catch((e) => appLog.warn('room', '삭제된 방의 자료를 정리하지 못했어요', e)).then(() => { if (bookmarks.scope() === scope) return retireWorkspace(roomId); }); // hangul-ok: log
 }
 // 방 삭제(구성원이 나 혼자인 방): 방 서버에서 방을 지운 뒤, 이 Mac 에 남아 있던 그 방의 자료를 모두 지웁니다.
 // 같은 계정의 다른 기기는 방 서버가 보내는 rooms.changed(deleted·mine)로 같은 일을 합니다.
@@ -3369,23 +3376,23 @@ handle('window:closeSelf', (e) => {
   return true;
 }, { sender: true });
 handle('window:openInMain', (roomId, messageId, threadId) => {
-  if (!orchestrator.me) throw new Error('로그인한 뒤 사용해 주세요.');
+  if (!orchestrator.me) throw localError(t('main.app.signUse'));
   const navigation = {
     roomId: roomNo(roomId),
-    messageId: messageId ? idNo(messageId, '메시지 번호') : null,
-    threadId: threadId ? idNo(threadId, '스레드 번호') : null,
+    messageId: messageId ? idNo(messageId, 'messageNo') : null,
+    threadId: threadId ? idNo(threadId, 'threadNo') : null,
   };
   showPrimaryWindow();
   primaryNavigation.send('ui:openRoom', navigation);
   return true;
 });
 handle('window:openRoom', async (rawRoom) => {
-  if (!orchestrator.me) throw new Error('로그인한 뒤 사용해 주세요.');
+  if (!orchestrator.me) throw localError(t('main.app.signUse'));
   const roomId = roomNo(rawRoom);
   const scope = bookmarks.scope();
   const snapshot = await content.request('GET', `/api/rooms/${roomId}`);
-  if (bookmarks.scope() !== scope) throw new Error('계정이 바뀌어 창을 열지 않았어요.');
-  if (!snapshot.me) throw new Error('참여한 채널이나 다이렉트 메시지만 새 창에서 열 수 있어요.');
+  if (bookmarks.scope() !== scope) throw localError(t('main.app.accountChangedSoWindow'));
+  if (!snapshot.me) throw localError(t('main.app.onlyChannelsDirectMessages'));
   const existing = roomWindows.get(roomId);
   if (existing && !existing.isDestroyed()) { existing.show(); existing.focus(); return true; }
   createWindow(roomId);
@@ -3395,10 +3402,10 @@ handle('ai:log', async (roomId) => { const log = await orchestrator.shellAttachm
 // 기록을 지우면 그 방에서 내 AI 에게 붙였던 파일도 함께 지웁니다.
 handle('ai:reviewEdit', (event, rawRoom, rawEntry, field, value) => {
   needUser();
-  const roomId = roomNo(rawRoom), entryId = uuid(rawEntry, '검토 번호');
+  const roomId = roomNo(rawRoom), entryId = uuid(rawEntry, 'reviewNo');
   const popoutRoom = windowRoom(event.sender);
   if ((popoutRoom && popoutRoom !== roomId) || orchestrator.roomUnavailable(roomId)) return;
-  if (!['share', 'sources'].includes(field) || typeof value !== 'string') throw new Error('검토할 답 입력이 올바르지 않아요.');
+  if (!['share', 'sources'].includes(field) || typeof value !== 'string') throw localError(t('main.app.answerReviewInputIsnt'));
   const entry = readLog(roomId).find(row => row.id === entryId);
   if (entry) reviewDrafts.edit(popoutRoom, roomId, entry, field, cleanText(value, field === 'share' ? 20000 : 2000));
 }, { sender: true });
@@ -3406,7 +3413,7 @@ handle('ai:clearLog', (rawRoom) => {
   const roomId = roomNo(rawRoom);
   // 일하는 중에 지우면 도는 답·진행이 지운 기록 뒤에 다시 붙어 섞입니다. 끝난 뒤에 지웁니다.
   // 줄 서 있는 요청·백그라운드 작업도 같습니다(끝난 뒤 지운 기록에 다시 씀).
-  if (orchestrator.jobs.has(roomId) || orchestrator.busyRooms().some((b) => b.roomId === roomId)) throw Object.assign(new Error('작업 공간이 일하는 중이라 지금은 기록을 삭제할 수 없어요. 끝난 뒤 다시 시도해 주세요.'), { code: 'busy' });
+  if (orchestrator.jobs.has(roomId) || orchestrator.busyRooms().some((b) => b.roomId === roomId)) throw Object.assign(localError(t('main.app.workAreaBusySo')), { code: 'busy' });
   orchestrator.clearShellAttachments(roomId);
   // 남기는 답(확인 대기)의 고쳐 쓰던 초안은 그대로 두고, 지우는 답의 초안만 지웁니다.
   const before = readLog(roomId);
@@ -3419,104 +3426,104 @@ handle('ai:clearLog', (rawRoom) => {
 // 공유 글에 붙일 첨부 번호: 5개를 넘으면 잘라 버리지 않고 거절합니다(빠진 파일이 서버에 붙지 않은 채 남지 않게).
 function shareFiles(list) {
   if (!Array.isArray(list)) return [];
-  if (list.length > 5) throw new Error('파일은 5개까지 함께 올릴 수 있어요.');
+  if (list.length > 5) throw localError(t('main.app.upload5FilesOnce'));
   return list.map(fileNo);
 }
-handle('ai:share', (roomId, text, opts) => orchestrator.share(roomNo(roomId), cleanText(text, 20000, '공유할 내용'), {
-  questionTo: opts?.questionTo ? idNo(opts.questionTo, '담당자') : undefined, needsDecision: opts?.needsDecision === true,
-  files: shareFiles(opts?.files), clientId: opts?.clientId === undefined ? undefined : uuid(opts.clientId, '공유 번호'),
+handle('ai:share', (roomId, text, opts) => orchestrator.share(roomNo(roomId), cleanText(text, 20000, 'shareBody'), {
+  questionTo: opts?.questionTo ? idNo(opts.questionTo, 'owner') : undefined, needsDecision: opts?.needsDecision === true,
+  files: shareFiles(opts?.files), clientId: opts?.clientId === undefined ? undefined : uuid(opts.clientId, 'shareNo'),
 }));
 handle('ai:review', (roomId, entryId, action, edited) => {
-  if (!['share', 'discard', 'retry'].includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  const fix = edited && typeof edited === 'object' ? { share: cleanText(edited.share, 20000, '올릴 내용'), ...(edited.sources !== undefined ? { sources: cleanText(edited.sources, 2000, '조사한 곳') } : {}) } : edited === undefined || edited === null ? undefined : cleanText(edited, 20000, '올릴 내용');
-  return orchestrator.resolveReview(roomNo(roomId), uuid(entryId, '기록 번호'), action, fix);
+  if (!['share', 'discard', 'retry'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  const fix = edited && typeof edited === 'object' ? { share: cleanText(edited.share, 20000, 'postBody'), ...(edited.sources !== undefined ? { sources: cleanText(edited.sources, 2000, 'sources') } : {}) } : edited === undefined || edited === null ? undefined : cleanText(edited, 20000, 'postBody');
+  return orchestrator.resolveReview(roomNo(roomId), uuid(entryId, 'entryNo'), action, fix);
 });
 // ---------- 작업 흐름(docs/flow-design.md 9절): 할 일, 내 AI의 제안·작업·결과, 단계 넘기기
 handle('tasks:list', async (roomId) => (await content.listTasks(roomNo(roomId))));
 handle('tasks:add', (roomId, items) => content.addTasks(roomNo(roomId), taskItems(items)));
-handle('tasks:update', (roomId, taskId, patch) => content.updateTask(roomNo(roomId), idNo(taskId, '할 일 번호'), taskPatch(patch)));
+handle('tasks:update', (roomId, taskId, patch) => content.updateTask(roomNo(roomId), idNo(taskId, 'taskNo'), taskPatch(patch)));
 handle('flow:advance', (roomId, from, force) => orchestrator.flowAdvance(roomNo(roomId), stageNo(from), force === true).then((r) => r.room));
 // "이 단계에서 할 일 없음" 표시를 손으로 남기거나 지웁니다(AI가 판단하는 단계). 이유 한 줄은 내용 계층이 잠가 올립니다.
-handle('flow:pass', (roomId, stageId, on, note) => (on === true ? content.passStage(roomNo(roomId), stageNo(stageId), { note: cleanText(note, 200, '이유') }) : content.cancelPass(roomNo(roomId), stageNo(stageId))));
+handle('flow:pass', (roomId, stageId, on, note) => (on === true ? content.passStage(roomNo(roomId), stageNo(stageId), { note: cleanText(note, 200, 'reason') }) : content.cancelPass(roomNo(roomId), stageNo(stageId))));
 handle('flow:state', (roomId) => orchestrator.flowState(roomNo(roomId)));
 // 이번 실행에서 흐름 상태를 알린 방들의 지금 상태. 화면이 켜지면서 한 번 읽어, 구독하기 전에 나간 알림(확인할 제안·결과)을 놓치지 않습니다.
 handle('flow:states', () => (orchestrator.me ? orchestrator.flowStates() : []));
 handle('flow:setAuto', (roomId, on) => orchestrator.flowSetAuto(roomNo(roomId), on === true));
 handle('flow:answerPlan', (roomId, id, condition, answer) => orchestrator.flow.plan(roomNo(roomId), false, {
-  id:uuid(id, '제안 번호'), condition:cleanText(condition, 1000, '대기 조건'), answer:cleanText(answer, 4000, '조건 답변'),
+  id:uuid(id, 'proposalNo'), condition:cleanText(condition, 1000, 'waitCondition'), answer:cleanText(answer, 4000, 'conditionAnswer'),
 }));
 handle('flow:plan', (roomId, fresh) => orchestrator.flowPlan(roomNo(roomId), fresh === true));
 handle('flow:brief', (roomId, action, entryId, text) => {
-  if (!['confirm', 'correct'].includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  return orchestrator.flowAnswerBrief(roomNo(roomId), action, uuid(entryId, '기록 번호'), action === 'correct' ? cleanText(text, 1000, '고칠 내용') : '');
+  if (!['confirm', 'correct'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.flowAnswerBrief(roomNo(roomId), action, uuid(entryId, 'entryNo'), action === 'correct' ? cleanText(text, 1000, 'fixBody') : '');
 });
 // [시작]·[지시 더하기](3a-2): 작업 공간이 없으면 [시작]이 열어요(Mac 은 넘겨받기 확인 창 길이 있음). carry: true·false·null(옛 세션이 있으면 고르게 ws_choose).
 const flowCarry = (v) => (v === true || v === false ? v : null);
 const flowTakeover = async (other) => (await confirmBox(workspaceTakeoverText(other))).ok;
-handle('flow:start', async (roomId, taskId, carry) => { const id = roomNo(roomId); const r = await orchestrator.flowStart(id, idNo(taskId, '할 일 번호'), { carry: flowCarry(carry), confirmTakeover: flowTakeover }); orchestrator.reportStatus(id); return r; });
-handle('flow:note', async (roomId, taskId, text, carry) => { const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, '할 일 번호'), cleanText(text, 4000, '더할 지시'), { carry: flowCarry(carry), confirmTakeover: flowTakeover }); orchestrator.reportStatus(id); return r; });
+handle('flow:start', async (roomId, taskId, carry) => { const id = roomNo(roomId); const r = await orchestrator.flowStart(id, idNo(taskId, 'taskNo'), { carry: flowCarry(carry), confirmTakeover: flowTakeover }); orchestrator.reportStatus(id); return r; });
+handle('flow:note', async (roomId, taskId, text, carry) => { const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), confirmTakeover: flowTakeover }); orchestrator.reportStatus(id); return r; });
 handle('flow:stop', (roomId) => orchestrator.flowStop(roomNo(roomId)));
 handle('flow:resume', (roomId) => orchestrator.flowResume(roomNo(roomId)));
 handle('flow:resolveAssigned', (roomId, taskId, action, edited) => {
-  if (!['approve', 'decline'].includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  return orchestrator.resolveAssigned(roomNo(roomId), idNo(taskId, '할 일 번호'), action, assignedEdit(edited));
+  if (!['approve', 'decline'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.resolveAssigned(roomNo(roomId), idNo(taskId, 'taskNo'), action, assignedEdit(edited));
 });
 handle('flow:claim', (roomId, action, taskId) => {
-  if (!['take', 'release', 'decline', 'recall'].includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  return orchestrator.flowClaim(roomNo(roomId), action, ['decline', 'recall'].includes(action) ? idNo(taskId, '할 일 번호') : null);
+  if (!['take', 'release', 'decline', 'recall'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.flowClaim(roomNo(roomId), action, ['decline', 'recall'].includes(action) ? idNo(taskId, 'taskNo') : null);
 });
 handle('flow:resolvePlan', (roomId, entryId, action, edited) => {
-  if (!['approve', 'decline', 'check'].includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  return orchestrator.resolvePlan(roomNo(roomId), uuid(entryId, '기록 번호'), action, planEdit(edited));
+  if (!['approve', 'decline', 'check'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.resolvePlan(roomNo(roomId), uuid(entryId, 'entryNo'), action, planEdit(edited));
 });
 handle('flow:resolveResult', (roomId, entryId, action, edited) => {
-  if (!['share', 'discard', 'answer', 'check'].includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  return orchestrator.resolveResult(roomNo(roomId), uuid(entryId, '기록 번호'), action, resultEdit(edited));
+  if (!['share', 'discard', 'answer', 'check'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.resolveResult(roomNo(roomId), uuid(entryId, 'entryNo'), action, resultEdit(edited));
 });
-handle('ai:redraft', (roomId, requestId, questionId, note) => orchestrator.redraft(roomNo(roomId), idNo(requestId, '판정 요청 번호'), idNo(questionId, '질문 번호'), cleanText(note, 5000, '메모')));
+handle('ai:redraft', (roomId, requestId, questionId, note) => orchestrator.redraft(roomNo(roomId), idNo(requestId, 'decisionRequestNo'), idNo(questionId, 'questionNo'), cleanText(note, 5000, 'note')));
 // ---------- 옛 "작업 맡기기" 항목(aiTask.mjs). 3b 에서 새로 맡기기(ai:task)·[다시 쓰기]·[보내기](ai:taskSend)·승인 방식 안내(ai:taskMode)는 없앴어요
 // (넘기기가 대신함, docs/ACP.md "봇 → 작업 공간 넘기기"). 옛 항목은 읽기 전용 카드로 남고 [작업 공간에서 이어 하기](ws:taskCarry)가 작업 공간에 넘겨요.
 // 남긴 것(옛 항목을 끝내는 데 실제로 쓰는 것만): 업데이트 전에 남은 "하는 중" 항목의 [그만두기](ai:taskCancel),
 // 판정 카드의 옛 판정 초안(Message.jsx AiDecisionDraft)이 쓰는 고르기 저장(ai:taskEdit)·닫기(ai:taskClose)·내 파일 붙이기(ai:taskUpload).
-const taskEntryId = (raw) => uuid(raw, '요청한 일 번호');
+const taskEntryId = (raw) => uuid(raw, 'taskEntryNo');
 handle('ai:taskCancel', (rawRoom, rawEntry) => orchestrator.aiTaskCancel(roomNo(rawRoom), taskEntryId(rawEntry)));
 handle('ai:taskEdit', (rawRoom, rawEntry, patch) => {
-  if (!patch || typeof patch !== 'object') throw new Error('고친 내용이 맞지 않아요.');
+  if (!patch || typeof patch !== 'object') throw localError(t('main.app.editedContentIsntValid'));
   return orchestrator.aiTaskEdit(roomNo(rawRoom), taskEntryId(rawEntry), {
-    ...(patch.body !== undefined ? { body: cleanText(patch.body, 20000, '보낼 내용') } : {}),
-    ...(patch.decisionNote !== undefined ? { decisionNote: cleanText(patch.decisionNote, 500, '판정 메모') } : {}),
+    ...(patch.body !== undefined ? { body: cleanText(patch.body, 20000, 'sendContent') } : {}),
+    ...(patch.decisionNote !== undefined ? { decisionNote: cleanText(patch.decisionNote, 500, 'decisionNote') } : {}),
     ...(patch.outcome !== undefined ? { outcome: String(patch.outcome) } : {}),
     ...(patch.attach && typeof patch.attach === 'object' ? { attach: patch.attach } : {}),
   });
 });
 handle('ai:taskClose', (rawRoom, rawEntry, status, messageId) => {
-  if (!['discarded', 'sent'].includes(status)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  return orchestrator.aiTaskClose(roomNo(rawRoom), taskEntryId(rawEntry), status, messageId === undefined || messageId === null ? null : idNo(messageId, '판정 글 번호'));
+  if (!['discarded', 'sent'].includes(status)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.aiTaskClose(roomNo(rawRoom), taskEntryId(rawEntry), status, messageId === undefined || messageId === null ? null : idNo(messageId, 'decisionMessageNo'));
 });
 // 옛 맡긴 일에 붙였던 내 파일을 방에 올립니다(판정 카드의 옛 판정 초안에서 "붙이기"를 켠 것만, 판정 직전에). refs: "요청 번호/파일 이름"
 // 첨부와 같은 제한(실행 파일·20MB·5개)을 보고, 글자 파일에 비밀값처럼 보이는 내용이 있으면 force 없이는 올리지 않습니다.
 async function taskUploads(roomId, entryId, refs, force) {
   if (!Array.isArray(refs) || !refs.length) return [];
-  if (refs.length > 5) throw new Error('파일은 5개까지 함께 보낼 수 있어요.');
+  if (refs.length > 5) throw localError(t('main.app.send5FilesOnce'));
   const entry = readLog(roomId).find((e) => e.id === entryId && e.type === 'aitask');
-  if (!entry) throw new Error('요청한 일을 찾을 수 없어요.');
+  if (!entry) throw localError(t('main.app.couldntFindRequestedTask'));
   const owned = new Map((entry.rounds || []).flatMap((r) => (r.batch ? (r.files || []).map((f) => [`${r.batch}/${f.file}`, { ...f, batch: r.batch }]) : [])));
   const found = [];
   const ready = [...new Set(refs.map(String))].map((ref) => {
     const f = owned.get(ref);
-    if (!f) throw new Error('함께 보낼 수 없는 파일이에요.');
+    if (!f) throw localError(t('main.app.fileCantSentAlong'));
     const { path } = aiFiles.resolve(roomId, { batch: f.batch, file: f.file });
     const name = fileLabel(f.name);
     const blocked = blockedAttachNotice(name);
     if (blocked) throw new Error(blocked);
     const bytes = readFileSync(path);
-    if (bytes.length > FILE_MAX) throw new Error(`파일 하나는 20MB까지 올릴 수 있어요. ${name} 파일이 더 커요.`);
+    if (bytes.length > FILE_MAX) throw localError(t('main.app.file20MbLarger', { name }));
     const head = bytes.subarray(0, 512 * 1024);
     const hit = f.image || head.includes(0) ? null : explainSensitive(head.toString('utf8'));
     if (hit) found.push(`${name}(${hit.kind})`);
     return { name, bytes, mime: mimeLabel(f.mime) };
   });
-  if (found.length && !force) throw Object.assign(new Error(`비밀값처럼 보이는 내용이 있는 파일이 있어요: ${found.join(', ')}. 파일을 확인해 주세요.`), { code: 'sensitive' });
+  if (found.length && !force) throw Object.assign(localError(t('main.app.someFilesAppearContain', { files: found.join(', ') })), { code: 'sensitive' });
   const ids = [];
   for (const f of ready) ids.push((await content.uploadFile(roomId, f.bytes, { name: f.name, mime: f.mime })).id);
   return ids;
@@ -3530,14 +3537,14 @@ handle('ai:tools', async (rawRoom) => {
 });
 // 내 AI 의 모델 목록·사용 한도와 지금 고른 모델
 const aiName = (ai) => {
-  if (ai !== 'claude' && ai !== 'codex') throw new Error('플랫폼 이름이 맞지 않아요.');
+  if (ai !== 'claude' && ai !== 'codex') throw localError(t('main.app.platformNameIsntValid'));
   return ai;
 };
 const CLI_PROVIDERS = new Set(['claude', 'codex']);
 // 모델·승인 방식을 고를 수 있는 AI: Claude·Codex 와 ACP 플랫폼(ACP 는 홈 대화 범위 { key } 만 받음).
 const optionAi = (ai) => {
   if (ai === 'claude' || ai === 'codex' || isAcpPlatform(ai)) return ai;
-  throw new Error('플랫폼 이름이 맞지 않아요.');
+  throw localError(t('main.app.platformNameIsntValid'));
 };
 /**
  * ACP 의 고를 목록: 열려 있는 그 대화의 세션(live)이 있으면 그것, 없으면 그 에이전트에서 마지막에 받은 목록(saved), 그것도 없으면 none.
@@ -3547,7 +3554,7 @@ const optionAi = (ai) => {
 function acpScopeOk(ai, scope) {
   if (!isAcpPlatform(ai) || !scope?.roomId) return;
   const wsAi = orchestrator.workspaceAi(scope.roomId); // 채널의 ACP 세션(room:번호)은 작업 공간 세션이라 작업 공간 플랫폼과 대조(4단계)
-  if (wsAi && wsAi !== ai) throw new Error(`${thisRoom(roomStates.get(scope.roomId), '의')} 작업 공간과 맞지 않는 설정이에요.`);
+  if (wsAi && wsAi !== ai) throw localError(t('main.app.settingNotForWorkArea', { where: thisRoom(roomStates.get(scope.roomId), '의'), kind: roomKind(roomStates.get(scope.roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
 }
 // 흐름 작업·넘기기 확인 카드의 미리 보기(orchestrator.flowWide, flowGate.acpWidePredict): 그 방 작업 공간 세션이 열려 있으면 지금 값, 아니면 마지막에 받은 목록.
 function acpSettingsFor(ai, roomId) {
@@ -3570,7 +3577,7 @@ function acpChoices(ai, scope) {
 // 화면(Mac·폰)에 넘길 모양: 설정·모델의 이름과 설명을 한국어 사전(ai/acpKo.mjs)으로 바꿔요. 위험 판정(risky)은 원문으로 이미 했어요.
 const acpView = (ai, c) => ({ ...c, models: koModels(ai, c.models), settings: koSettings(ai, c.settings) });
 const cliProvider = (ai, action) => {
-  if (!CLI_PROVIDERS.has(ai)) throw new Error(`이 에이전트는 ${action} 기능을 지원하지 않아요.`);
+  if (!CLI_PROVIDERS.has(ai)) throw localError(t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${action}`) }));
   return ai;
 };
 // options: 모델과 세부 설정(추론 강도·속도 등). 모델 목록에 맞지 않게 된 값은 기본값으로 돌려 보여 줍니다.
@@ -3613,7 +3620,7 @@ const fullAccessAsk = { claude: null, codex: null }; // 떠 있는 전체 접근
 const riskyAsk = {}; // 떠 있는 ACP 위험 설정 확인 창(에이전트·범위·내용마다)
 handle('ai:setOptions', async (rawAi, raw, rawScope) => {
   const ai = optionAi(rawAi);
-  if (!localAgentAllowed(ai)) throw new Error('에이전트를 연결한 뒤 설정할 수 있어요.');
+  if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
   const patch = aiOptionsPatch(ai, raw);
   const scope = aiOptionScope(ai, rawScope, soloStore, search.rooms);
   acpScopeOk(ai, scope);
@@ -3639,9 +3646,9 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
       const name = platformName(ai);
       // 확인 창은 범위·내용마다 따로: 같은 범위의 같은 값만 떠 있는 창의 답을 함께 기다립니다(다른 요청이 이 답을 빌려 쓰지 않게).
       const askKey = JSON.stringify([ai, scope || null, risky.map((r) => `${r.id}=${r.value}`)]);
-      riskyAsk[askKey] ||= confirmBox({ message: `${name}의 ${risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; return `${koSettingName(ai, s)} ‘${koOptionName(ai, s, r.value)}’`; }).join(', ')} 설정을 쓸까요?\n${name}가 묻지 않고 실행·수정할 수 있어요.` }).finally(() => { delete riskyAsk[askKey]; });
+      riskyAsk[askKey] ||= confirmBox({ message: t('main.app.useRunEditWithout', { name, join: risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; const opt = (s.options || []).find((o) => o.value === r.value); return t('main.app.settingItem', { setting: koSettingName(ai, s), option: koOptionName(ai, s, r.value), rawSetting: String(s.name || s.id || ''), rawOption: String(opt?.name || r.value) }); }).join(', '), name2: name }) }).finally(() => { delete riskyAsk[askKey]; });
       const answer = await riskyAsk[askKey];
-      if (!answer.ok) throw Object.assign(new Error('그 설정으로 바꾸지 않았어요.'), { code: 'cancelled' });
+      if (!answer.ok) throw Object.assign(localError(t('main.app.settingWasntChanged')), { code: 'cancelled' });
       // 확인한 값을 남겨, 실행부가 쓰는 때 다시 볼 수 있게 합니다(allowRisky).
       const ok = store.get('acpRiskyOk') || {};
       store.set('acpRiskyOk', { ...ok, [ai]: [...new Set([...(ok[ai] || []), ...risky.map((r) => `${r.id}=${r.value}`)])].slice(-50) });
@@ -3664,9 +3671,9 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
 handle('ai:acpPrepare', async (rawAi, rawScope) => {
   needUser();
   const ai = optionAi(rawAi);
-  if (!isAcpPlatform(ai) || !localAgentAllowed(ai)) throw new Error('이 에이전트를 연결한 뒤 사용해 주세요.');
+  if (!isAcpPlatform(ai) || !localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen3'));
   const scope = aiOptionScope(ai, rawScope, soloStore, search.rooms);
-  if (!scope?.key) throw new Error('범위가 맞지 않아요.');
+  if (!scope?.key) throw localError(t('main.app.scopeIsntValid'));
   await orchestrator.solo.prepareAcp(scope.key);
   const c = acpChoices(ai, scope);
   const options = normalizeAiOptions(ai, currentOptions(ai, scope), c.state === 'live' ? c.models : []);
@@ -3696,19 +3703,19 @@ const FILES_PER_PICK = 5; // 글 하나에 붙일 수 있는 파일 수(화면�
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.json': 'application/json', '.zip': 'application/zip' };
 // 파일 이름·종류는 헤더에 실리므로 줄바꿈·제어 문자를 지우고 길이를 자릅니다.
 // 글자 방향을 뒤집는 제어 문자와 보이지 않는 글자도 지웁니다(저장된 이름이 "…dnammoc.png" 처럼 실제와 다르게 보이지 않게).
-const fileLabel = (name) => basename(stripBidi(String(name || '파일').normalize('NFC')).replace(/[\u0000-\u001f\u007f\u200b-\u200d\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200) || '파일';
+const fileLabel = (name) => basename(stripBidi(String(name || '파일').normalize('NFC')).replace(/[\u0000-\u001f\u007f\u200b-\u200d\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200) || '파일'; // hangul-ok: default attachment file name
 const mimeLabel = (mime) => (/^[\w.+-]+\/[\w.+-]+$/.test(String(mime || '')) ? String(mime) : 'application/octet-stream');
-handle('file:cancelDraft', (roomId, uploadId) => content.forgetUpload(roomNo(roomId), uuid(uploadId, '파일 올리기 번호')));
+handle('file:cancelDraft', (roomId, uploadId) => content.forgetUpload(roomNo(roomId), uuid(uploadId, 'uploadNo')));
 handle('file:upload', async (rawRoom, file) => {
   const roomId = roomNo(rawRoom);
-  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw new Error('올릴 파일이 맞지 않아요.');
+  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw localError(t('main.app.fileUploadIsntValid'));
   const name = fileLabel(file.name);
   // 실행 파일은 방에 붙이지 않습니다(화면도 먼저 막지만, 여기서 한 번 더 확인합니다).
   const blocked = blockedAttachNotice(name);
   if (blocked) throw new Error(blocked);
   const buf = file.bytes instanceof ArrayBuffer ? Buffer.from(file.bytes) : Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength);
-  if (buf.length > FILE_MAX) throw new Error(`파일 하나는 20MB까지 올릴 수 있어요. ${name} 파일이 더 커요.`);
-  const uploadId = file.uploadId === undefined ? '' : uuid(file.uploadId, '파일 올리기 번호');
+  if (buf.length > FILE_MAX) throw localError(t('main.app.file20MbLarger', { name }));
+  const uploadId = file.uploadId === undefined ? '' : uuid(file.uploadId, 'uploadNo');
   return content.uploadFile(roomId, buf, { name, mime: mimeLabel(file.mime), uploadId });
 });
 // 파일 고르기 창으로 골라 올립니다.
@@ -3717,7 +3724,7 @@ handle('file:upload', async (rawRoom, file) => {
 handle('file:pick', async (rawRoom, rawFree) => {
   const roomId = roomNo(rawRoom);
   const free = Number.isInteger(rawFree) ? Math.min(FILES_PER_PICK, Math.max(0, rawFree)) : FILES_PER_PICK;
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.roomFiles', { where: roomWord(roomStates.get(roomId), '에', t), kind: roomKind(roomStates.get(roomId)) }) });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.roomFiles', { where: roomWord(roomStates.get(roomId), '에', t), kind: roomKind(roomStates.get(roomId)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
   if (r.canceled) return [];
   const picked = r.filePaths.map((path) => {
     const name = fileLabel(basename(path));
@@ -3754,7 +3761,7 @@ function thumbnail(bytes, mime, edge = THUMB_EDGE) {
 }
 handle('file:image', async (roomId, fileId, full) => {
   const { bytes, mime } = await content.downloadFile(roomNo(roomId), fileNo(fileId));
-  if (!/^image\/(png|jpeg|gif|webp)$/.test(mime)) throw new Error('미리 볼 수 없는 파일이에요.');
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(mime)) throw localError(t('main.app.fileCantPreviewed'));
   return thumbnail(bytes, mime, full === true ? FULL_EDGE : THUMB_EDGE) || `data:${mime};base64,${bytes.toString('base64')}`;
 });
 
@@ -3767,7 +3774,7 @@ const dataBytes = (text, re) => { const m = re.exec(String(text || '')); return 
 handle('clipboard:image', async (src, gif) => {
   const bytes = dataBytes(src, /^data:image\/(png|jpeg);base64,/);
   const img = bytes ? nativeImage.createFromBuffer(bytes) : null;
-  if (!img || img.isEmpty()) throw new Error('그림을 읽지 못해 복사하지 못했어요.');
+  if (!img || img.isEmpty()) throw localError(t('main.app.couldntReadImageSo'));
   // GIF 는 정지 그림과 함께 원본도 넣어, GIF 를 받는 곳(ohabout·Slack 등)에 붙이면 움직이게 합니다.
   const gifBytes = dataBytes(gif, /^data:image\/gif;base64,/);
   const parts = { 'image/png': new Blob([img.toPNG()], { type: 'image/png' }) };
@@ -3802,11 +3809,11 @@ function sdkVersion() {
 async function cliVersion(name) {
   try {
     const bin = await locate(name);
-    if (!bin) return '없음';
+    if (!bin) return '없음'; // hangul-ok: CLI version text (also goes into feedback uploads)
     const out = await new Promise((ok) => execFile(bin, ['--version'], { timeout: 5000, env: process.env }, (e, stdout) => ok(e ? '' : String(stdout))));
-    return out.trim().split('\n')[0].slice(0, 80) || '확인 못 함';
+    return out.trim().split('\n')[0].slice(0, 80) || '확인 못 함'; // hangul-ok: CLI version text (also goes into feedback uploads)
   } catch {
-    return '확인 못 함';
+    return '확인 못 함'; // hangul-ok: CLI version text (also goes into feedback uploads)
   }
 }
 async function aiVersions() {
@@ -3821,7 +3828,7 @@ handle('feedback:env', async () => ({ appVersion: app.getVersion(), os: `macOS $
 // 개선 요청에 붙일 최근 기록(가린 뒤의 것). 붙일지는 사람이 고르고, 붙이기 전에 화면에 그대로 보여 줍니다.
 handle('feedback:log', (max) => appLog.recent(Math.max(500, Math.min(4000, Number(max) || 2500))));
 handle('feedback:upload', async (rawId, file) => {
-  const id = idNo(rawId, '요청 번호');
+  const id = idNo(rawId, 'requestNo');
   const { name, bytes } = feedbackFile(file);
   const out = await conn.feedbackUpload(id, bytes, name);
   return out.file;
@@ -3832,17 +3839,17 @@ handle('feedback:saveDraft', async (file) => {
 });
 // 관리자가 첨부 이미지를 화면에 띄웁니다(이미지로 확인된 종류만, 큰 그림은 줄여서).
 handle('feedback:image', async (rawId, rawFile, mime, full = false) => {
-  if (!/^image\/(png|jpeg|gif|webp)$/.test(String(mime))) throw new Error('미리 볼 수 없는 파일이에요.');
-  const { bytes } = await conn.feedbackDownload(idNo(rawId, '요청 번호'), fileNo(rawFile));
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(String(mime))) throw localError(t('main.app.fileCantPreviewed'));
+  const { bytes } = await conn.feedbackDownload(idNo(rawId, 'requestNo'), fileNo(rawFile));
   const small = thumbnail(bytes, mime, full === true ? FULL_EDGE : THUMB_EDGE);
   if (small) return small;
-  if (bytes.length > 25 * 1024 * 1024) throw new Error('너무 커서 미리 볼 수 없어요. 다운로드해서 열어 주세요.');
+  if (bytes.length > 25 * 1024 * 1024) throw localError(t('main.app.tooLargePreviewDownload'));
   return `data:${mime};base64,${bytes.toString('base64')}`;
 });
 handle('feedback:save', async (rawId, rawFile, rawName) => {
   const name = feedbackFileName(rawName);
-  if (!FEEDBACK_EXTS.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase())) throw new Error('받을 수 없는 파일이에요.');
-  const { bytes } = await conn.feedbackDownload(idNo(rawId, '요청 번호'), fileNo(rawFile));
+  if (!FEEDBACK_EXTS.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase())) throw localError(t('main.app.fileCantDownloaded'));
+  const { bytes } = await conn.feedbackDownload(idNo(rawId, 'requestNo'), fileNo(rawFile));
   return saveDownloaded(name, async (path) => writeFileSync(path, bytes, { mode: 0o644 }));
 });
 
@@ -3890,14 +3897,14 @@ handle('file:preview', async (roomId, fileId) => {
 const searchRuns = new WeakMap();
 handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
   needUser();
-  const q = cleanText(query, 200, '찾을 말');
+  const q = cleanText(query, 200, 'searchText');
   // scope: { roomId, room: true } 는 그 채널, { roomId, rootId } 는 그 스레드에서만 찾습니다.
-  const scope = rawScope == null ? null : rawScope.room === true ? { roomId: roomNo(rawScope.roomId), room: true } : { roomId: roomNo(rawScope.roomId), rootId: idNo(rawScope.rootId, '메시지 번호') };
+  const scope = rawScope == null ? null : rawScope.room === true ? { roomId: roomNo(rawScope.roomId), room: true } : { roomId: roomNo(rawScope.roomId), rootId: idNo(rawScope.rootId, 'messageNo') };
   // filter: ⌘K 거르기 칩(보낸 사람·기간·종류). 맞지 않는 값은 버립니다(searchIndex.mjs 의 searchFilter). 칩만 고르면 찾는 말이 비어도 찾습니다.
   const filter = searchFilter(rawFilter);
   const run = (searchRuns.get(e.sender) || 0) + 1;
   searchRuns.set(e.sender, run);
-  return search.find(q, spaceId == null ? null : idNo(spaceId, '워크스페이스 번호'), 40, scope,
+  return search.find(q, spaceId == null ? null : idNo(spaceId, 'workspaceNo'), 40, scope,
     () => !e.sender.isDestroyed() && searchRuns.get(e.sender) === run, filter);
 }, { sender: true });
 // AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 아무것도 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
@@ -3943,7 +3950,7 @@ async function startAsk(req, { emit, owner }) {
 }
 handle('ask:start', async (e, raw) => {
   needUser();
-  if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 물어봐 주세요.');
+  if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw localError(t('main.app.askDirectlyMainWindow'));
   const req = askRequest(raw);
   return await startAsk(req, { owner: 'window', emit: (payload) => { if (!e.sender.isDestroyed()) e.sender.send('ask:event', payload); } });
 }, { sender: true });
@@ -3951,14 +3958,14 @@ handle('ask:start', async (e, raw) => {
 const remoteAsk = {
   status: async () => { needUser(); return askStatusNow(); },
   start: async (req, emit, sid) => { needUser(); return startAsk(req, { owner: `remote:${sid}`, emit }); },
-  stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, '질문 번호')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
+  stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, 'questionNo')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
   abortAll: () => { for (const run of askRuns.values()) if (String(run.owner).startsWith('remote:')) run.ac.abort('stopped'); },
   // 폰의 메시지 찾기: 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글)에서만. 결과는 줄여서 줘요(remoteAi.mjs slimHit).
-  find: (query, spaceId) => { needUser(); return search.find(cleanText(query, 200, '찾을 말'), spaceId == null ? null : idNo(spaceId, '워크스페이스 번호'), 20); },
+  find: (query, spaceId) => { needUser(); return search.find(cleanText(query, 200, 'searchText'), spaceId == null ? null : idNo(spaceId, 'workspaceNo'), 20); },
 };
 handle('ask:stop', (rawId) => {
   needUser();
-  const run = askRuns.get(uuid(rawId, '질문 번호'));
+  const run = askRuns.get(uuid(rawId, 'questionNo'));
   run?.ac.abort('stopped');
   return true;
 });
@@ -3967,28 +3974,28 @@ handle('isolation:list', async () => ({ supported: isolationSupported(), rows: a
 // 실제 묻기에서 막힌 에이전트(도구를 쓰려 함)의 막힘을 사람이 직접 풂: 주 창에서 방금 실제로 누른 입력만, 풀면 도구 시험 결과가 지워져 다시 확인해야 써요.
 handle('isolation:unblock', async (e, rawId) => {
   needUser();
-  if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 직접 눌러 주세요.');
+  if (e.sender !== win?.webContents || Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw localError(t('main.app.pressDirectlyMainWindow'));
   const id = typeof rawId === 'string' && CHAT_PLATFORM_IDS.includes(rawId) ? rawId : null;
-  if (!id) throw new Error('알 수 없는 플랫폼이에요.');
+  if (!id) throw localError(t('main.app.unknownPlatform'));
   const released = isolationStatus.releaseBlock(id);
-  appLog.info('isolation', `묻기 막힘 풀기: ${id} ${released ? '풀었어요' : '막혀 있지 않았어요'}`);
+  appLog.info('isolation', `묻기 막힘 풀기: ${id} ${released ? '풀었어요' : '막혀 있지 않았어요'}`); // hangul-ok: log
   send('isolation:changed', { rows: await isolationStatus.list() });
   return { released };
 }, { sender: true });
 handle('isolation:check', async (e, rawId) => {
   needUser();
   const id = typeof rawId === 'string' && CHAT_PLATFORM_IDS.includes(rawId) ? rawId : null;
-  if (!id) throw new Error('알 수 없는 플랫폼이에요.');
-  if (!(await isolationStatus.binOf(id))) throw new Error(`${platformName(id)}가 이 Mac에 설치되어 있지 않아요. 설치한 뒤 다시 눌러 주세요.`);
-  if (!localAgentAllowed(id)) throw new Error(`${platformName(id)}를 설정 › 에이전트 연결에서 먼저 연결해 주세요.`);
-  if (!isolationSupported()) throw new Error('이 Mac에서 안전 실행을 할 수 없어요.');
+  if (!id) throw localError(t('main.app.unknownPlatform'));
+  if (!(await isolationStatus.binOf(id))) throw localError(t('main.app.isntInstalledMacInstall', { platformName: platformName(id) }));
+  if (!localAgentAllowed(id)) throw localError(t('main.app.connectFirstSettingsConnect', { platformName: platformName(id) }));
+  if (!isolationSupported()) throw localError(t('main.app.safeRunIsntAvailable'));
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort('timeout'), 5 * 60e3);
   try {
     const job = isolationStatus.check(id, { signal: ac.signal });
     send('isolation:changed', { rows: await isolationStatus.list() }); // "확인하는 중"
     const row = await job;
-    appLog.info('isolation', `안전 실행 확인: ${id} ${row?.state || ''}${row?.why ? ` (${row.why})` : ''}`);
+    appLog.info('isolation', `안전 실행 확인: ${id} ${row?.state || ''}${row?.why ? ` (${row.why})` : ''}`); // hangul-ok: log
     return row;
   } finally {
     clearTimeout(timer);
@@ -4005,8 +4012,8 @@ handle('botMemory:get', async (roomId) => {
 handle('botMemory:edit', async (req) => {
   needUser();
   const op = ['add', 'edit', 'remove'].includes(req?.op) ? req.op : null;
-  if (!op) throw new Error('알 수 없는 요청이에요.');
-  const r = await botMemory.edit(roomNo(req.roomId), { op, id: cleanText(req.id || '', 60, '줄 번호'), text: cleanText(req.text || '', 400, '내용') });
+  if (!op) throw localError(t('main.app.unknownRequest'));
+  const r = await botMemory.edit(roomNo(req.roomId), { op, id: cleanText(req.id || '', 60, 'lineNo'), text: cleanText(req.text || '', 400, 'content') });
   return { lines: liveLines(r.doc), rev: r.rev, offline: !!r.offline, pending: !!r.pending };
 });
 // 방 기억이 있는 대화 목록(설정 › 봇 › 방 기억): 대화 이름은 이 Mac 이 아는 것(찾기 색인의 방 목록)으로 붙여요.
@@ -4016,7 +4023,7 @@ handle('botMemory:rooms', async () => {
 });
 // 서비스 봇(serviceBots/ipc.mjs): 4단계 화면이 쓸 통로. 잠긴 값(봇 설정·트리거 지시문·실행 요약)은 여기서 풀고 잠가요.
 function needSvcBotInput(sender) {
-  if (sender !== win?.webContents || Date.now() - (windowInput.get(sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 버튼을 직접 눌러 주세요.');
+  if (sender !== win?.webContents || Date.now() - (windowInput.get(sender) || 0) > INPUT_WINDOW_MS) throw localError(t('main.app.pressButtonDirectlyMain'));
 }
 handle('svcBots:device', () => { needUser(); return svcIpc.device(); });
 handle('svcBots:list', () => { needUser(); return svcIpc.list(); });
@@ -4040,16 +4047,16 @@ handle('svcBots:revertUpkeep', (e, botId, runId, o) => { needUser(); needSvcBotI
 handle('svcBots:inbox', (botId) => { needUser(); return svcIpc.inbox(botId); });
 // 내 메모(홈 대시보드, core/memos.mjs): 글은 내 열쇠로 잠가 서버(/api/me/memos)에 두고 Mac·폰이 함께 써요. 화면에는 푼 글만 넘겨요.
 // 고치기는 화면이 본 판(rev)으로 보내 다른 기기가 먼저 고쳤으면 code 'stale' 오류(화면이 새로 읽음).
-const memoKeys = () => { const me = svcKeys(); if (!me) throw Object.assign(new Error('로그인이 풀렸어요. 다시 로그인해 주세요.'), { code: 'locked' }); return me; };
+const memoKeys = () => { const me = svcKeys(); if (!me) throw Object.assign(localError(t('main.app.youveBeenSignedOut')), { code: 'locked' }); return me; };
 // 메모 되돌리기 막기(core/memos.mjs memoRevGuard): 계정마다 본 가장 큰 판을 이 Mac 설정(memoRevs)에 남겨요.
 const memoGuard = () => {
   const key = `${store.scopeBase()}|${orchestrator.me?.id || 0}`;
   return memoRevGuard({ read: () => store.get('memoRevs')?.[key] || null, write: (v) => store.set('memoRevs', { ...(store.get('memoRevs') || {}), [key]: v }) });
 };
-const memoId = (id) => { if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(id)) throw Object.assign(new Error('메모 번호가 맞지 않아요.'), { code: 'bad_request' }); return id; };
+const memoId = (id) => { if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(id)) throw Object.assign(localError(t('main.app.memoNumberIsntValid')), { code: 'bad_request' }); return id; };
 handle('memo:list', async () => { needUser(); const me = memoKeys(); const r = await secureConn.api('GET', '/api/me/memos'); return sortMemos(memoGuard().openAll(me, r?.memos || [])); });
 handle('memo:add', async (text, pinned) => { needUser(); const me = memoKeys(); return memoGuard().open(me, (await secureConn.api('POST', '/api/me/memos', memoAddBody(me, text, { pinned: pinned === true }))).memo); });
-handle('memo:edit', async (id, rev, text) => { needUser(); const me = memoKeys(); if (!Number.isSafeInteger(rev) || rev < 1) throw Object.assign(new Error('판 번호가 맞지 않아요.'), { code: 'bad_request' }); return memoGuard().open(me, (await secureConn.api('PATCH', `/api/me/memos/${memoId(id)}`, memoEditBody(me, { id, rev }, text))).memo); });
+handle('memo:edit', async (id, rev, text) => { needUser(); const me = memoKeys(); if (!Number.isSafeInteger(rev) || rev < 1) throw Object.assign(localError(t('main.app.versionNumberIsntValid')), { code: 'bad_request' }); return memoGuard().open(me, (await secureConn.api('PATCH', `/api/me/memos/${memoId(id)}`, memoEditBody(me, { id, rev }, text))).memo); });
 handle('memo:pin', async (id, on) => { needUser(); const me = memoKeys(); return memoGuard().open(me, (await secureConn.api('PATCH', `/api/me/memos/${memoId(id)}`, { pinned: on === true })).memo); });
 handle('memo:remove', async (id) => { needUser(); await secureConn.api('DELETE', `/api/me/memos/${memoId(id)}`); return true; });
 handle('svcBots:retry', (inboxId) => { needUser(); return svcIpc.retry(inboxId); });
@@ -4092,13 +4099,13 @@ handle('svcGoogle:gcloud', (step, o) => { needUser(); return svcIpc.googleGcloud
 // 확인 필요에 답하기: 승인 창과 같이 주 창에서 사람이 방금 실제로 눌렀을 때만 허용을 받아요(거절은 늘 받음).
 handle('svcBots:approve', (e, askId, answer) => {
   needUser();
-  if (e.sender !== win?.webContents) throw new Error('주 창에서 승인 여부를 선택해 주세요.');
+  if (e.sender !== win?.webContents) throw localError(t('main.app.chooseWhetherApproveMain'));
   if (answer !== 'deny') needSvcBotInput(e.sender);
   return svcIpc.approve(askId, answer);
 }, { sender: true });
 handle('search:thread', (roomId, rootId) => {
   needUser();
-  return searchFill.prepareThread(roomNo(roomId), idNo(rootId, '메시지 번호'));
+  return searchFill.prepareThread(roomNo(roomId), idNo(rootId, 'messageNo'));
 });
 // 찾기 창의 안내에 쓰는 상태: 지난 글을 아직 받는 중인지, 찾을 수 있는 글이 몇 건인지, 이 Mac 에 잠가 두고 있는지
 handle('search:status', () => ({ filling: searchFill.busy, messages: search.count, saved: search.persistent }));
@@ -4122,8 +4129,8 @@ handle('keys:replacementRequests', async () => {
 });
 handle('keys:replacementApprove', async ({ sender }, rawId) => {
   needUser();
-  if (Date.now() - (windowInput.get(sender) || 0) > INPUT_WINDOW_MS) throw new Error('설정에서 승인 버튼을 직접 눌러 주세요.');
-  const requestId = cleanText(rawId, 43, '로그인 요청');
+  if (Date.now() - (windowInput.get(sender) || 0) > INPUT_WINDOW_MS) throw localError(t('main.app.pressApproveButtonYourself'));
+  const requestId = cleanText(rawId, 43, 'signInRequest');
   const me = vault.me;
   const epoch = orchestrator.epoch;
   const base = store.scopeBase();
@@ -4132,7 +4139,7 @@ handle('keys:replacementApprove', async ({ sender }, rawId) => {
   const request = out?.requests?.find(row => row.requestId === requestId);
   const current = () => !!serverId && store.scopeBase() === base && orchestrator.epoch === epoch && vault.me === me &&
     !!me?.signKey && request?.serverId === serverId && request.userId === me.userId && Date.parse(request.expiresAt) > Date.now();
-  if (!current()) throw new Error('현재 계정의 유효한 로그인 요청을 찾지 못했어요.');
+  if (!current()) throw localError(t('main.app.couldntFindValidSign'));
   const message = t('desktop.dialog.confirm.deviceApprove');
   let approved;
   if (devEnv('ROOM_TEST_AUTO')) approved = (await confirmBox({ message })).ok;
@@ -4145,16 +4152,16 @@ handle('keys:replacementApprove', async ({ sender }, rawId) => {
     approved = result.response === 1;
   }
   if (!approved) return { approved: false };
-  if (!current()) throw new Error('계정이 바뀌었거나 로그인 요청이 끝났어요.');
+  if (!current()) throw localError(t('main.app.accountChangedSignRequest'));
   await account.keyReplacementProof(conn.api.bind(conn), { ...request, signKey: me.signKey });
   return { approved: true };
 }, { sender: true });
 handle('keys:replacementReject', async (rawId) => {
   needUser();
-  const requestId = cleanText(rawId, 43, '로그인 요청');
+  const requestId = cleanText(rawId, 43, 'signInRequest');
   return conn.api('POST', '/api/me/key-replacement-reject', { requestId });
 });
-handle('keys:askOpen', (id) => openKeyAsk(cleanText(id, 300, '번호'), true));
+handle('keys:askOpen', (id) => openKeyAsk(cleanText(id, 300, 'number'), true));
 // 내 열쇠 지문: 다른 구성원의 확인 창에 뜨는 값과 전화·대면으로 견줄 수 있게 설정 화면에 보여 줍니다.
 handle('keys:waiting', async (rawRoom) => {
   const w = await vault.waitingFor(roomNo(rawRoom));
@@ -4164,7 +4171,7 @@ handle('keys:waiting', async (rawRoom) => {
 // ---------- "내 AI" 창에서 붙이는 파일(이 Mac 에만 둠)
 handle('aiFile:add', (rawRoom, file) => {
   const roomId = roomNo(rawRoom);
-  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw new Error('첨부할 파일이 맞지 않아요.');
+  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw localError(t('main.app.fileAttachIsntValid'));
   return aiFiles.stage(roomId, { name: fileLabel(file.name), bytes: file.bytes });
 });
 // 채널 입력칸에 붙여 둔(아직 보내지 않은) 첨부를 내 AI 첨부로 옮겨 붙입니다("✦ 맡기기"). 방 서버에서 받아 풀어 이 Mac 의 내 AI 첨부 폴더에 둡니다.
@@ -4192,12 +4199,12 @@ async function stagePicked(files, scope, paths) {
 }
 // 화면이 가리키는 파일: 붙여 둔 것은 { id }, 보낸 것은 { batch, file }. 글자 값만 받습니다(나머지 확인은 aiFiles.resolve 가 합니다).
 const fileRef = (ref) => {
-  if (!ref || typeof ref !== 'object') throw new Error('파일을 찾을 수 없어요.');
+  if (!ref || typeof ref !== 'object') throw localError(t('main.app.fileNotFound'));
   const out = {};
-  for (const k of ['id', 'batch', 'file']) if (ref[k] !== undefined && ref[k] !== null) out[k] = cleanText(ref[k], 300, '파일 이름');
+  for (const k of ['id', 'batch', 'file']) if (ref[k] !== undefined && ref[k] !== null) out[k] = cleanText(ref[k], 300, 'fileName');
   return out;
 };
-handle('aiFile:discard', (id) => aiFiles.discard(uuid(id, '파일 번호')));
+handle('aiFile:discard', (id) => aiFiles.discard(uuid(id, 'fileNo')));
 handle('aiFile:preview', async (roomId, ref) => {
   const { path, name } = aiFiles.resolve(roomNo(roomId), fileRef(ref));
   return buildPreview({ name, mime: '', bytes: readFileSync(path) }, previewTmp);
@@ -4216,13 +4223,13 @@ handle('aiFile:save', async (roomId, ref, name) => {
 const roomFileFolder = (roomId) => {
   const local = store.room(roomId);
   const folder = local.folder;
-  if (!folder) throw new Error('작업 폴더를 찾지 못했어요.');
+  if (!folder) throw localError(t('main.app.couldntFindWorkingFolder'));
   return folder;
 };
 // 폴더 안 파일은 folderFile 의 판정으로, 폴더 밖 전체 경로는 이 작업의 도구가 다룬 파일일 때만(touchedFiles.mjs) 엽니다.
 const outsideProtect = () => { try { return orchestrator.solo.protectDirs(); } catch { return []; } };
 function scopedFile(scope, folderOf, raw) {
-  const text = cleanText(raw, 2000, '파일 경로');
+  const text = cleanText(raw, 2000, 'filePath');
   try { return folderOf(text); } catch (e) {
     if (!text.startsWith('/')) throw e;
     try { return touchedFile(text, (p, real) => touched.has(scope, p, real), { protect: outsideProtect() }); } catch (e2) { throw e2.notTouched ? e : e2; }
@@ -4257,11 +4264,11 @@ handle('folder:saveAs', async (rawRoom, raw) => {
 // 공유 상자에서 고른, 내 AI 가 만들거나 고친 파일을 방에 올립니다. 폴더 판정(folderFile) 뒤에 첨부와 같은 제한(실행 파일, 20MB)을 봅니다.
 function folderAttach(rawRoom, raw) {
   const roomId = roomNo(rawRoom);
-  const f = folderFile(roomFileFolder(roomId), cleanText(raw, 2000, '파일 경로'));
+  const f = folderFile(roomFileFolder(roomId), cleanText(raw, 2000, 'filePath'));
   const name = fileLabel(basename(f.abs));
   const blocked = blockedAttachNotice(name);
   if (blocked) throw new Error(blocked);
-  if (f.size > FILE_MAX) throw new Error(`파일 하나는 20MB까지 올릴 수 있어요. ${name} 파일이 더 커요.`);
+  if (f.size > FILE_MAX) throw localError(t('main.app.file20MbLarger', { name }));
   return { roomId, f, name };
 }
 // 올리기 전 확인: 올릴 수 있는지와, 글자 파일이면 비밀값처럼 보이는 내용이 있는지(값은 보내지 않고 종류만).
@@ -4269,11 +4276,11 @@ handle('folder:check', async (rawRoom, raw) => {
   const { f, name } = folderAttach(rawRoom, raw);
   const head = readFileSync(f.abs).subarray(0, 512 * 1024);
   const found = head.includes(0) ? null : explainSensitive(head.toString('utf8'));
-  return { name, size: f.size, warn: found ? `비밀값처럼 보이는 내용이 있어요(${found.kind}). 파일을 확인해 주세요.` : '' };
+  return { name, size: f.size, warn: found ? t('main.app.fileLooksSecret', { kind: found.kind }) : '' };
 });
 handle('folder:upload', async (rawRoom, raw, uploadId) => {
   const { roomId, f, name } = folderAttach(rawRoom, raw);
-  return content.uploadFile(roomId, readFileSync(f.abs), { name, uploadId: uploadId === undefined ? '' : uuid(uploadId, '파일 올리기 번호'), mime: MIME[extname(f.abs).toLowerCase()] || 'application/octet-stream' });
+  return content.uploadFile(roomId, readFileSync(f.abs), { name, uploadId: uploadId === undefined ? '' : uuid(uploadId, 'uploadNo'), mime: MIME[extname(f.abs).toLowerCase()] || 'application/octet-stream' });
 });
 handle('folder:reveal', async (rawRoom, raw) => {
   shell.showItemInFolder(roomFolderFile(rawRoom, raw).abs);
@@ -4287,11 +4294,11 @@ const OPEN_IN_APP_EXT = new Set(['md', 'markdown', 'txt', 'rtf', 'pdf', 'png', '
   'ts', 'tsx', 'jsx', 'java', 'kt', 'go', 'rs', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'css', 'scss', 'sql', 'proto', 'gradle', 'vue', 'svelte', 'tf']);
 async function openInDefaultApp(abs) {
   let st;
-  try { st = statSync(abs); } catch { throw new Error('파일을 찾지 못했어요. 옮겼거나 지웠을 수 있어요.'); }
+  try { st = statSync(abs); } catch { throw localError(t('main.app.couldntFindFileMay')); }
   const ext = (/\.([A-Za-z0-9]{1,10})$/.exec(String(abs).normalize('NFKC').trim()) || [])[1]?.toLowerCase() || '';
-  if (executableKind(abs) || !st.isFile() || (st.mode & 0o111) || !OPEN_IN_APP_EXT.has(ext)) throw new Error('이 종류의 파일은 바로 열지 않아요. Finder에서 보기로 열어 주세요.');
+  if (executableKind(abs) || !st.isFile() || (st.mode & 0o111) || !OPEN_IN_APP_EXT.has(ext)) throw localError(t('main.app.typeFileIsntOpened'));
   const r = await shell.openPath(abs);
-  if (r) throw new Error('기본 앱에서 열지 못했어요. Finder에서 보기로 열어 주세요.');
+  if (r) throw localError(t('main.app.couldntOpenDefaultApp'));
   return true;
 }
 handle('folder:open', async (rawRoom, raw) => openInDefaultApp(roomFolderFile(rawRoom, raw).abs));
@@ -4304,7 +4311,7 @@ handle('ai:session', async (rawRoom, rawAi) => {
 });
 handle('ai:renameSession', async (rawRoom, rawAi, raw) => {
   const roomId = roomNo(rawRoom);
-  const { has, name, custom, busy, savedToAi } = await orchestrator.renameSession(roomId, optionAi(rawAi), cleanText(raw, 200, '작업 이름'));
+  const { has, name, custom, busy, savedToAi } = await orchestrator.renameSession(roomId, optionAi(rawAi), cleanText(raw, 200, 'taskName'));
   return { has, name, custom, busy, savedToAi };
 });
 // ---------- 작업 공간(docs/features.md "작업 공간"): 보기·열기(이어 가기)·닫기. 경로는 화면이 보내지 않아요(방의 참고 폴더만 씀).
@@ -4323,12 +4330,12 @@ handle('ws:open', async (rawRoom, carry) => {
 // 봇 → 작업 공간 넘기기(3b, docs/ACP.md "봇 → 작업 공간 넘기기"): 카드의 [넘기기]·[작업 공간 열기]·[아니요], 넘긴 차례 결과의 [방에 올리기]·[다시 하기],
 // 옛 맡긴 일의 [작업 공간에서 이어 하기]. 화면은 번호만 보내고 메인이 카드·글·기록을 다시 읽어 판단해요. 넘겨받기 확인 창은 이 길에서만 떠요.
 const wsTakeover = async (other) => (await confirmBox(workspaceTakeoverText(other))).ok;
-handle('ws:handoff', async (rawRoom, rawMessage, carry) => { needUser(); const id = roomNo(rawRoom); const r = await orchestrator.acceptHandoff(id, idNo(rawMessage, '메시지 번호'), { carry: flowCarry(carry), confirmTakeover: wsTakeover }); orchestrator.reportStatus(id); return r; });
+handle('ws:handoff', async (rawRoom, rawMessage, carry) => { needUser(); const id = roomNo(rawRoom); const r = await orchestrator.acceptHandoff(id, idNo(rawMessage, 'messageNo'), { carry: flowCarry(carry), confirmTakeover: wsTakeover }); orchestrator.reportStatus(id); return r; });
 // 작업 공간 플랫폼 바꾸기(4단계, 3.4): 봇 플랫폼과 따로. 도는 중·카드 중이면 ws_busy, 준비 안 된 플랫폼이면 not_ready.
 handle('ws:platform', async (rawRoom, rawAi) => { needUser(); const id = roomNo(rawRoom); const r = await orchestrator.wsSetPlatform(id, typeof rawAi === 'string' && CHAT_PLATFORM_IDS.includes(rawAi) ? rawAi : ''); orchestrator.reportStatus(id); return r; });
-handle('ws:handoffDecline', async (rawRoom, rawMessage) => { needUser(); return orchestrator.declineHandoff(roomNo(rawRoom), idNo(rawMessage, '메시지 번호')); });
-handle('ws:handoffRetry', async (rawRoom, rawEntry) => { needUser(); const id = roomNo(rawRoom); const r = await orchestrator.retryHandoff(id, uuid(rawEntry, '기록 번호'), { confirmTakeover: wsTakeover }); orchestrator.reportStatus(id); return r; });
-handle('ws:handoffPost', async (rawRoom, rawEntry, text) => { needUser(); return orchestrator.postHandoffResult(roomNo(rawRoom), uuid(rawEntry, '기록 번호'), cleanText(text, 20000, '올릴 내용')); });
+handle('ws:handoffDecline', async (rawRoom, rawMessage) => { needUser(); return orchestrator.declineHandoff(roomNo(rawRoom), idNo(rawMessage, 'messageNo')); });
+handle('ws:handoffRetry', async (rawRoom, rawEntry) => { needUser(); const id = roomNo(rawRoom); const r = await orchestrator.retryHandoff(id, uuid(rawEntry, 'entryNo'), { confirmTakeover: wsTakeover }); orchestrator.reportStatus(id); return r; });
+handle('ws:handoffPost', async (rawRoom, rawEntry, text) => { needUser(); return orchestrator.postHandoffResult(roomNo(rawRoom), uuid(rawEntry, 'entryNo'), cleanText(text, 20000, 'postBody')); });
 handle('ws:taskCarry', async (rawRoom, rawEntry, carry) => { needUser(); const id = roomNo(rawRoom); const r = await orchestrator.carryTask(id, taskEntryId(rawEntry), { carry: flowCarry(carry), confirmTakeover: wsTakeover }); orchestrator.reportStatus(id); return r; });
 // 닫기: 늘 메인의 확인 창([작업 공간 닫기]·[취소])으로 물어요. 창에는 지워지는 것(작업 폴더·커밋하지 않은 변경·git 이 무시하는 파일·작업 기억·일지)과
 // 남는 것(커밋 있는 브랜치·direct 모드의 사용자 폴더)을 적어요(dialogText.mjs workspaceCloseText). 확인하는 동안 그 방의 차례는 시작되지 않아요.
@@ -4352,14 +4359,14 @@ handle('ws:leftoverDiscardAll', async () => {
   if (!list.length) return { closed: 0 };
   if (!(await confirmBox(leftoversDiscardAllText(list.length))).ok) return { closed: 0, cancelled: true };
   // 일부가 실패해도 나머지는 지우고, 실패한 개수·이름·까닭을 돌려줘요(화면이 "N개 지웠어요 · M개는 지우지 못했어요"로 알림, 3a-2 C3).
-  const r = await workspaces.discardAll({ beforeRemove: (rec) => workspaceMemory.remove(rec), nameOf: (x) => x.title || search.rooms.get(x.roomId)?.title || '', warn: (e) => appLog.warn('workspace', '남은 작업 폴더를 지우지 못했어요', e) });
+  const r = await workspaces.discardAll({ beforeRemove: (rec) => workspaceMemory.remove(rec), nameOf: (x) => x.title || search.rooms.get(x.roomId)?.title || '', warn: (e) => appLog.warn('workspace', '남은 작업 폴더를 지우지 못했어요', e) }); // hangul-ok: log
   send('ws:leftovers');
   return r;
 });
 handle('ws:leftoverReveal', (rawRoom) => {
   needUser();
   const path = workspaces.leftoverPath(roomNo(rawRoom));
-  if (!path) throw new Error('작업 폴더를 찾지 못했어요.');
+  if (!path) throw localError(t('main.app.couldntFindWorkingFolder'));
   shell.showItemInFolder(path);
   return true;
 });
@@ -4380,11 +4387,11 @@ handle('ai:newSession', (rawRoom, rawAi) => {
 });
 // 홈에서 쓰던 세션을 이 채널의 내 AI 로 이어 쓰기(#6): 고를 수 있는 홈 세션 목록과, 고른 세션 옮기기.
 // 세션의 폴더가 이 채널의 참고 폴더와 다르면 참고 폴더를 그 폴더로 바꾸는 것을 먼저 확인받습니다(폴더 고르기와 같은 판정).
-handle('ai:homeSessions', async (rawRoom, rawAi) => { needUser(); roomNo(rawRoom); return orchestrator.solo.adoptable(cliProvider(aiName(rawAi), '에이전트 작업 가져오기')); });
+handle('ai:homeSessions', async (rawRoom, rawAi) => { needUser(); roomNo(rawRoom); return orchestrator.solo.adoptable(cliProvider(aiName(rawAi), 'importAgentTask')); });
 handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
   needUser();
   const roomId = roomNo(rawRoom);
-  const ai = cliProvider(aiName(rawAi), '에이전트 작업 가져오기');
+  const ai = cliProvider(aiName(rawAi), 'importAgentTask');
   const key = soloNo(rawKey);
   const busy = orchestrator.sessionBusyReason(roomId);
   if (busy) throw new Error(busy);
@@ -4396,15 +4403,15 @@ handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
     const risk = folderRiskReal(c.cwd);
     if (risk.level === 'block') throw new Error(risk.reason);
     const shown = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
-    const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.confirm.adoptOut') }) });
-    if (!answer.ok) throw Object.assign(new Error('작업을 가져오지 않았어요.'), { code: 'cancelled' });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.confirm.adoptOut') }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
+    if (!answer.ok) throw Object.assign(localError(t('main.app.taskWasntImported')), { code: 'cancelled' });
     c = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId)); // 묻는 사이 바뀌었을 수 있어 한 번 더 봄
   }
   // 지난 대화를 읽는 동안 이 세션을 "정리 중"으로 잠가 홈의 보내기·일괄 정리가 끼어들지 못하게 하고,
   // 다 읽은 뒤 조정부가 마지막 확인과 폴더 바꾸기·세션 붙이기를 한 번에 합니다(중간에 실패해도 폴더만 바뀌어 남지 않게).
   const sid = `${ai}:${c.sessionId}`;
   orchestrator.managing ||= new Set();
-  if (orchestrator.managing.has(sid)) throw new Error('에이전트 화면에서 이 작업을 정리하는 중이에요. 끝난 뒤 다시 시도해 주세요.');
+  if (orchestrator.managing.has(sid)) throw localError(t('main.app.agentScreenTidyingTask'));
   orchestrator.managing.add(sid);
   try {
     const entries = await orchestrator.solo.adoptHistory(key);
@@ -4425,22 +4432,22 @@ async function resumeElsewhere(ai, info, busy, action, tag) {
   // 화면에는 "이어 갈 수 있는지"와 안 되는 이유만 돌려줍니다. AI 세션 번호와 명령 글은 화면에 필요하지 않습니다(복사는 메인이 직접 합니다).
   // busy: ohabout이 지금 이 세션을 쓰는 중이면 그 까닭(그동안 다른 곳에서 열면 두 곳이 한 세션에 함께 씀).
   // 차례가 끝났어도 그 세션에 백그라운드 작업·승인 대기·받아 갈 차례가 남아 있으면 일하는 중으로 봅니다(메뉴가 미리 막고 까닭을 보임).
-  const liveBusy = ai === 'claude' && info.sessionId && orchestrator.claudeLive.busySession(info.sessionId) ? '백그라운드 실행이 도는 중이에요.' : '';
+  const liveBusy = ai === 'claude' && info.sessionId && orchestrator.claudeLive.busySession(info.sessionId) ? t('main.app.backgroundRunProgress') : '';
   const shown = { ok: !!info.ok, reason: info.reason || '', busy: busy || liveBusy };
   if (action === 'info') return shown;
   if (!info.ok) throw new Error(info.reason);
   if (action === 'desktop') {
     // Claude 앱에서 이어 열기: claude --desktop --resume <세션>. ohabout이 그 세션을 쓰는 동안은 열지 않습니다.
-    if (ai !== 'claude') throw new Error('Claude 앱에서는 Claude 작업만 열 수 있어요.');
+    if (ai !== 'claude') throw localError(t('main.app.onlyClaudeTasksOpened'));
     if (shown.busy) throw new Error(`${shown.busy}`);
     const bin = await locate('claude');
-    if (!bin) throw new Error('이 Mac에서 Claude Code를 찾지 못했어요.');
+    if (!bin) throw localError(t('main.app.couldntFindClaudeCode'));
     // ohabout이 그 세션으로 일하는 중이면(차례·백그라운드 작업·차례 사이 승인 대기·받아 갈 차례, 다른 범위가 쓰는 중, 정리 중) 넘기지 않습니다.
     // 넘기려면 ohabout이 연 Claude 를 닫아야 하는데, 그러면 하던 일이 멈추기 때문입니다.
     const sid = `claude:${info.sessionId}`;
     orchestrator.managing ||= new Set();
-    if (orchestrator.claudeLive.busySession(info.sessionId)) throw new Error('백그라운드 실행이 도는 중이에요. 끝난 뒤 다시 시도해 주세요.');
-    if (orchestrator.inUse?.has(sid) || orchestrator.managing.has(sid)) throw new Error('작업 공간이 이 작업을 사용하는 중이에요. 끝난 뒤 다시 시도해 주세요.');
+    if (orchestrator.claudeLive.busySession(info.sessionId)) throw localError(t('main.app.backgroundRunProgressTry'));
+    if (orchestrator.inUse?.has(sid) || orchestrator.managing.has(sid)) throw localError(t('main.app.workAreaUsingTask'));
     if (devEnv('ROOM_RESUME_DRY')) return shown; // 확인용(개발 실행): 실제로 띄우지 않음
     // 넘기는 동안 이 세션을 "정리 중"으로 잠가 홈·채널에서 다시 열지 못하게 합니다(두 곳이 한 세션에 함께 쓰지 않게, 두 번 눌러도 하나만).
     orchestrator.managing.add(sid);
@@ -4468,11 +4475,11 @@ async function resumeElsewhere(ai, info, busy, action, tag) {
       if (!r.ok && r.busyElsewhere) { await new Promise((ok) => setTimeout(ok, 1500)); ({ r, e } = await once()); }
       if (r.ok) return shown;
       // ohabout이 연 Claude 가 아직 끝나지 않았으면 그 까닭을, 아니면 다른 터미널을 알립니다.
-      if (r.busyElsewhere) throw new Error(closed ? '다른 터미널에서 이 작업이 열려 있어요. 거기서 /desktop 을 실행해 주세요.' : '에이전트 작업을 닫는 중이에요. 잠시 뒤 다시 시도해 주세요.');
+      if (r.busyElsewhere) throw new Error(closed ? t('main.app.taskOpenAnotherTerminal') : t('main.app.agentTaskClosingTry'));
       // CLI 가 낸 원문(영문 오류·명령 출력)은 기록에만 남기고, 화면에는 할 일만 보입니다.
       const raw = r.reason || String(e?.message || '').split('\n').pop();
-      if (raw) appLog.error('ai', `Claude 앱에서 열기 실패: ${raw.slice(0, 300)}`);
-      throw new Error('Claude 앱에서 열지 못했어요. 앱과 Claude Code를 업데이트해 주세요.');
+      if (raw) appLog.error('ai', `Claude 앱에서 열기 실패: ${raw.slice(0, 300)}`); // hangul-ok: log
+      throw localError(t('main.app.couldntOpenClaudeApp'));
     } finally {
       orchestrator.managing.delete(sid);
     }
@@ -4495,7 +4502,7 @@ async function openTerminal(command, tag, note) {
   chmodSync(file, 0o700);
   // 확인용(개발 실행에서만): ROOM_RESUME_DRY=1 이면 파일만 만들고 터미널은 띄우지 않습니다.
   if (!devEnv('ROOM_RESUME_DRY')) {
-    await new Promise((done, fail) => execFile('/usr/bin/open', ['-a', 'Terminal', file], (e) => (e ? fail(new Error('터미널을 열지 못했어요. ‘명령 복사’로 붙여 넣어 주세요.')) : done())));
+    await new Promise((done, fail) => execFile('/usr/bin/open', ['-a', 'Terminal', file], (e) => (e ? fail(localError(t('main.app.couldntOpenTerminalPaste'))) : done())));
     // 터미널이 파일을 읽어 실행한 뒤에는 남겨 두지 않습니다.
     setTimeout(() => { try { rmSync(file, { force: true }); } catch {} }, 60e3).unref?.();
   }
@@ -4506,17 +4513,17 @@ async function openTerminal(command, tag, note) {
 // 폴더는 화면이 보내지 않고 메인이 그 채널·세션의 폴더로만 정합니다. 개발 실행의 가짜 AI 가 mcp·context 를 주면 그것을 씁니다.
 const MCP_ACTIONS = new Set(['list', 'reconnect', 'toggle']);
 async function mcpControl(ai, cwd, scope, action, rawName, enabled) {
-  if (!MCP_ACTIONS.has(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  const name = action === 'list' ? '' : cleanText(rawName, 200, 'MCP 서버 이름');
-  cliProvider(ai, 'MCP');
+  if (!MCP_ACTIONS.has(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  const name = action === 'list' ? '' : cleanText(rawName, 200, 'mcpServerName');
+  cliProvider(ai, 'mcp');
   if (fakeAi?.mcp) return fakeAi.mcp(ai, action, name, enabled === true);
   if (!cwd || !existsSync(cwd)) return [];
   const live = orchestrator.steers.get(scope)?.control || null;
   return ai === 'codex' ? codexMcp({ action, name, enabled: enabled === true }) : claudeMcp(cwd, { action, name, enabled: enabled === true, live });
 }
 async function mcpLogin(ai, cwd, rawName, tag) {
-  cliProvider(ai, 'MCP 로그인');
-  const name = cleanText(rawName, 200, 'MCP 서버 이름');
+  cliProvider(ai, 'mcpSignIn');
+  const name = cleanText(rawName, 200, 'mcpServerName');
   const bin = await locate(ai === 'codex' ? 'codex' : 'claude');
   await openTerminal(mcpLoginCommand({ ai, cwd, name, bin: bin || '' }), tag);
   return true;
@@ -4528,8 +4535,8 @@ handle('ai:login', async (rawAi) => {
   const ai = optionAi(rawAi);
   forgetLocations();
   const bin = isAcpPlatform(ai) ? [...(await locateMany(platformCommands(ai))).values()].find(Boolean) || '' : await locate(ai === 'codex' ? 'codex' : 'claude');
-  if (!bin) throw new Error(`${platformName(ai)}를 찾지 못했어요. 먼저 설치해 주세요.`);
-  await openTerminal(aiLoginCommand({ ai, bin }), `login-${ai}`, '로그인을 마치면 이 창을 닫고 ohabout으로 돌아오세요. ohabout이 다시 확인해요.');
+  if (!bin) throw localError(t('main.app.couldntFindInstallFirst', { platformName: platformName(ai) }));
+  await openTerminal(aiLoginCommand({ ai, bin }), `login-${ai}`, t('main.app.whenFinishSigningClose'));
   return true;
 });
 async function contextUsage(ai, cwd, scope, sessionId) {
@@ -4540,7 +4547,7 @@ async function contextUsage(ai, cwd, scope, sessionId) {
 }
 const roomCwd = (roomId) => (orchestrator.me ? orchestrator.chatCwd(roomId) : '');
 handle('ai:mcp', (rawRoom, rawAi, action, name, enabled) => { const roomId = roomNo(rawRoom); return mcpControl(aiName(rawAi), roomCwd(roomId), roomId, action, name, enabled); });
-handle('ai:mcpLogin', (rawRoom, rawAi, name) => { const roomId = roomNo(rawRoom); const cwd = roomCwd(roomId); if (!cwd) throw new Error('참고 폴더를 먼저 정해 주세요.'); return mcpLogin(aiName(rawAi), cwd, name, `mcp-room-${roomId}`); });
+handle('ai:mcpLogin', (rawRoom, rawAi, name) => { const roomId = roomNo(rawRoom); const cwd = roomCwd(roomId); if (!cwd) throw localError(t('main.app.setReferenceFolderFirst')); return mcpLogin(aiName(rawAi), cwd, name, `mcp-room-${roomId}`); });
 handle('ai:context', (rawRoom, rawAi) => { const roomId = roomNo(rawRoom); const ai = aiName(rawAi); return contextUsage(ai, roomCwd(roomId), roomId, orchestrator.chatLocal(roomId)[sessionSlot(ai)] || ''); });
 handle('solo:mcp', async (rawKey, action, name, enabled) => {
   needUser();
@@ -4564,7 +4571,7 @@ handle('solo:context', async (rawKey) => {
 // ---------- 홈의 세션(채널 없이 혼자 쓰는 내 AI). 채널의 ai:* 통로와 따로 두고, 범위는 soloNo() 로만 받습니다(방 번호 검사 roomNo 는 숫자만 받는 그대로).
 // 세션의 폴더는 화면이 보내지 않습니다: 새 세션은 메인 프로세스의 고르기 창에서 고른 폴더(또는 전에 그렇게 써서 최근 목록에 남은 폴더)만,
 // 이어 가는 세션은 그 플랫폼의 세션 저장소가 알려 준 폴더만 씁니다. 위험 폴더 판정·확인은 soloRunner.mjs 의 prepare·create 가 합니다.
-const needUser = () => { if (!orchestrator.me) throw new Error('로그인한 뒤 사용해 주세요.'); };
+const needUser = () => { if (!orchestrator.me) throw localError(t('main.app.signUse')); };
 // home: 폴더 경로를 ~ 로 줄여 보이는 데 씁니다.
 handle('solo:unread', () => { needUser(); return orchestrator.solo.unreadRows(); });
 handle('solo:list', async (force, cached) => { needUser(); return { ...(await orchestrator.solo.list({ force: force === true, cached: cached === true && force !== true })), home: orchestrator.solo.home || app.getPath('home') }; });
@@ -4572,23 +4579,23 @@ handle('solo:list', async (force, cached) => { needUser(); return { ...(await or
 function homeSessionFolder(requested) {
   if (requested === '') {
     const folder = defaultWorkFolderNow();
-    if (!folder) throw new Error('개인 기본 작업 폴더를 찾을 수 없어요. 폴더를 다시 선택해 주세요.');
+    if (!folder) throw localError(t('main.app.couldntFindDefaultWorking'));
     if (store.scopedPrefs().defaultFolderApproval?.real === folder) soloStore.markFolderOk(folder);
     return folder;
   }
-  if (typeof requested !== 'string' || !(pickedFolders().has(requested) || soloStore.recentFolders().includes(requested))) throw new Error('이 폴더는 사용할 수 없어요. 폴더를 다시 선택해 주세요.');
+  if (typeof requested !== 'string' || !(pickedFolders().has(requested) || soloStore.recentFolders().includes(requested))) throw localError(t('main.app.folderCantUsedSelect'));
   return requested;
 }
 async function chosenSoloModel(ai, requested) {
-  if (!localAgentAllowed(ai)) throw new Error('이 에이전트를 연결한 뒤 사용해 주세요.');
+  if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen3'));
   if (requested === undefined || requested === '') return '';
   const epoch = orchestrator.epoch;
   const patch = aiOptionsPatch(ai, { model: requested });
   const models = isAcpPlatform(ai) ? acpModels(acpCatalog.get(ai).settings) : await modelCatalog.models(ai);
-  if (epoch !== orchestrator.epoch) throw new Error('계정이 바뀌었어요. 다시 선택해 주세요.');
+  if (epoch !== orchestrator.epoch) throw localError(t('main.app.accountChangedPleaseSelect'));
   const selected = normalizeAiOptions(ai, patch, models).model;
   if (!selected || selected !== requested) {
-    throw new Error('이 Mac에서 사용할 수 없는 모델이에요. 다시 선택해 주세요.');
+    throw localError(t('main.app.modelIsntAvailableMac'));
   }
   return selected;
 }
@@ -4601,7 +4608,7 @@ handle('solo:new', async (rawAi, requested = '', model) => {
 // 새 세션 메뉴의 최근 쓴 폴더에서 하나 빼기: 목록에 있는 경로만 받고, 남은 목록(지금 있는 폴더만)을 돌려줍니다. 폴더·세션은 그대로 둡니다.
 handle('solo:forgetFolder', (folder) => {
   needUser();
-  if (typeof folder !== 'string' || !soloStore.recentFolders().includes(folder)) throw new Error('최근 사용한 폴더에 없는 폴더예요.');
+  if (typeof folder !== 'string' || !soloStore.recentFolders().includes(folder)) throw localError(t('main.app.folderIsntRecentFolders'));
   soloStore.forgetFolder(folder);
   return soloStore.recentFolders().filter((f) => existsQuietly(f, existsSync)); // 문서 폴더 등은 미리 읽지 않음(허용 창)
 });
@@ -4610,10 +4617,10 @@ handle('solo:forgetFolder', (folder) => {
 handle('solo:importList', async (rawAi) => { needUser(); return orchestrator.solo.acpImportable(homeAiNo(rawAi)); });
 handle('solo:import', async (rawAi, rawId) => {
   needUser();
-  if (typeof rawId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,200}$/.test(rawId)) throw new Error('작업 번호가 맞지 않아요.');
+  if (typeof rawId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,200}$/.test(rawId)) throw localError(t('main.app.taskNumberIsntValid'));
   return orchestrator.solo.acpImport(homeAiNo(rawAi), rawId);
 });
-handle('solo:contentSearch', (query) => { needUser(); return orchestrator.solo.contentSearch(cleanText(query, 200, '찾을 말')); });
+handle('solo:contentSearch', (query) => { needUser(); return orchestrator.solo.contentSearch(cleanText(query, 200, 'searchText')); });
 handle('solo:info', async (rawKey) => { needUser(); const key = soloNo(rawKey); return { ...(await orchestrator.solo.info(key)), routine: soloRoutineView(key) }; });
 // 예약 작업 두기·바꾸기(raw: { repeat, day, time, text, on })·삭제(null). 채널의 내 AI 가 쓰는 대화에는 두지 않습니다.
 handle('solo:routine', async (rawKey, raw) => {
@@ -4621,12 +4628,12 @@ handle('solo:routine', async (rawKey, raw) => {
   const key = soloNo(rawKey);
   const scope = soloStore.file;
   const c = await orchestrator.solo.context(key);
-  if (soloStore.file !== scope) throw new Error('계정이 바뀌었어요. 다시 시도해 주세요.');
+  if (soloStore.file !== scope) throw localError(t('main.app.accountChangedPleaseTry'));
   if (raw === null) {
     if (soloStore.get(key)?.routine) soloStore.put(key, { routine: undefined });
   } else {
     const ch = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
-    if (ch) throw new Error(`${channelOf(ch)} 작업 공간에서 사용 중이라 예약 실행을 둘 수 없어요.`);
+    if (ch) throw localError(t('main.app.routineWorkAreaBusy', { where: channelOf(ch), title: String(ch?.title || ''), kind: roomKind(ch?.dm) }));
     const routine = cleanRoutine(raw, soloStore.get(key)?.routine);
     // 이 Mac 에 정보가 없던 대화는 보낼 때(prepare)와 같은 칸으로 정보를 만들어 둡니다(세션 번호를 잃지 않게).
     const seed = soloStore.get(key) ? {} : { ai: c.ai, sessionId: c.sessionId, cwd: c.cwd, ...(c.name ? { name: c.name } : {}), at: Date.now() };
@@ -4650,7 +4657,7 @@ const manageProgress = () => {
   return (p) => { const now = Date.now(); if (p.done >= p.total || now - last >= 100) { last = now; send('solo:manage', { ...p, stopping: !!orchestrator.solo.job?.stopping }); } };
 };
 async function runManage(job) {
-  if (soloManaging) throw new Error('작업을 정리하는 중이에요. 끝난 뒤 다시 시도해 주세요.');
+  if (soloManaging) throw localError(t('main.app.taskBeingTidiedTry'));
   const ac = new AbortController();
   soloManaging = ac;
   try {
@@ -4662,9 +4669,9 @@ async function runManage(job) {
 }
 handle('solo:manage', async (action, rawKeys) => {
   needUser();
-  if (!MANAGE_ACTIONS.includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-  if (!Array.isArray(rawKeys) || !rawKeys.length) throw new Error('선택한 작업이 없어요.');
-  if (rawKeys.length > SOLO_MANAGE_MAX) throw new Error(`한 번에 ${SOLO_MANAGE_MAX.toLocaleString('ko-KR')}개까지 처리할 수 있어요.`);
+  if (!MANAGE_ACTIONS.includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  if (!Array.isArray(rawKeys) || !rawKeys.length) throw localError(t('main.app.noTaskSelected'));
+  if (rawKeys.length > SOLO_MANAGE_MAX) throw localError(t('main.app.tasksAtOnce', { max: SOLO_MANAGE_MAX }));
   const keys = [...new Set(rawKeys.map((k) => soloNo(k)))];
   return runManage((opts) => orchestrator.solo.manage(action, keys, opts));
 });
@@ -4672,9 +4679,9 @@ handle('solo:manage', async (action, rawKeys) => {
 // 뺄 키(except)는 하나하나 soloNo 로 다시 확인합니다. 삭제는 메인이 센 개수로 확인 창을 띄웁니다.
 handle('solo:manageScope', async (action, rawScope) => {
   needUser();
-  if (!MANAGE_ACTIONS.includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  if (!MANAGE_ACTIONS.includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
   const scope = cleanScope(rawScope);
-  if (!scope) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  if (!scope) throw localError(t('main.app.couldntProcessRequestPlease'));
   scope.except = scope.except.map((k) => soloNo(k));
   return runManage((opts) => orchestrator.solo.manageScope(action, scope, opts));
 });
@@ -4683,7 +4690,7 @@ handle('solo:manageStop', () => { needUser(); soloManaging?.abort(); if (orchest
 handle('solo:manageState', () => (orchestrator.me ? orchestrator.solo.jobState() : null));
 
 // 지난 대화 한 쪽(그 플랫폼의 세션 저장소에서 읽음). cursor: 앞쪽을 이어 읽을 자리(앞의 응답이 준 값 그대로).
-handle('solo:history', async (key, cursor) => { needUser(); const page = await orchestrator.solo.history(soloNo(key), cursor === null || cursor === undefined ? null : cleanText(cursor, 2000, '읽을 자리')); return withTouched(soloNo(key), page, page?.entries); });
+handle('solo:history', async (key, cursor) => { needUser(); const page = await orchestrator.solo.history(soloNo(key), cursor === null || cursor === undefined ? null : cleanText(cursor, 2000, 'readPosition')); return withTouched(soloNo(key), page, page?.entries); });
 handle('solo:readReply', (e, rawKey, rawId) => {
   needUser();
   const owner = BrowserWindow.fromWebContents(e.sender);
@@ -4694,7 +4701,7 @@ handle('solo:readReply', (e, rawKey, rawId) => {
   const inputAt = windowInput.get(e.sender) || 0;
   if (!focused && appWindows().some(w => w !== owner && w.isVisible() && (windowInput.get(w.webContents) || 0) > inputAt)) return false;
   const key = soloNo(rawKey);
-  const id = cleanText(rawId, 200, '답 번호');
+  const id = cleanText(rawId, 200, 'answerNo');
   const changed = soloStore.readReply(key, id);
   if (changed) orchestrator.emit('soloList', { cached: true });
   return changed;
@@ -4702,7 +4709,7 @@ handle('solo:readReply', (e, rawKey, rawId) => {
 // 개발 실행의 확인용: 잠자기·잠금·입력 없음 사건을 흉내 내 접속 표시가 바뀌는지 봐요(설치본에는 없음). name: presenceWatch.mjs trigger 의 이름
 // 화면이 자리 비움인지 묻기(잠금·잠자기·입력 없음 동안은 보이는 작업도 읽음으로 치지 않음, components/ReadReply.jsx). 바뀌면 presence:away 로 알려요.
 handle('presence:away', () => !!presence?.state().away);
-if (!app.isPackaged) handle('dev:presence', (name, idle) => { presence?.trigger(cleanText(name, 40, '사건'), idle === undefined ? undefined : cleanText(idle, 10, '상태')); return presence?.state() || null; });
+if (!app.isPackaged) handle('dev:presence', (name, idle) => { presence?.trigger(cleanText(name, 40, 'incident'), idle === undefined ? undefined : cleanText(idle, 10, 'status')); return presence?.state() || null; });
 // 이번 실행에서 ohabout으로 주고받은 줄(메모리)과 지금 쓰는 중인 진행·대기 중인 요청
 handle('solo:log', async (key) => { if (!orchestrator.me) return []; const log = await orchestrator.shellAttachmentLog(soloNo(key)); return withTouched(soloNo(key), log, log); });
 handle('solo:live', (key) => { needUser(); return withTouched(soloNo(key), orchestrator.live.snapshot(soloNo(key))); });
@@ -4738,7 +4745,7 @@ handle('solo:memoryOpen', async (rawKey, id) => {
   const key = soloNo(rawKey);
   const c = await orchestrator.solo.fileContext(key).catch(() => null);
   const r = await shell.openPath(memoryPath(c?.ai || parseSolo(key).ai, c?.cwd || '', countNo(id)));
-  if (r) throw new Error('편집기에서 열지 못했어요.');
+  if (r) throw localError(t('main.app.couldntOpenEditor'));
   return true;
 });
 // /clear·/new: 같은 폴더·같은 AI 의 새 세션(지금 세션은 그대로 남음)
@@ -4747,19 +4754,19 @@ handle('solo:newHere', async (rawKey) => { needUser(); return orchestrator.solo.
 handle('solo:chat', async (rawKey, text, fileIds, opts) => {
   needUser();
   const key = soloNo(rawKey);
-  const body = cleanText(text, 100000, '보낼 메시지');
+  const body = cleanText(text, 100000, 'sendBody');
   const c = await orchestrator.solo.prepare(key);
   const want = slashRequest(body, opts);
   let command = null;
   if (want) {
     const item = want.ai === c.ai ? findRunnable(await soloSlash(c.ai, c.cwd), want.name) : null;
-    if (!item) throw new Error(`/${want.name} 명령을 찾지 못했어요. "/" 목록에서 다시 선택해 주세요.`);
+    if (!item) throw localError(t('main.app.couldntFindCommandSelect', { name: want.name }));
     command = { ai: c.ai, item };
   }
   const op = opRequest(opts);
-  if (op && (command || c.ai !== 'codex')) throw new Error(`/${op} 명령은 Codex에서만 사용할 수 있어요.`);
+  if (op && (command || c.ai !== 'codex')) throw localError(t('main.app.commandOnlyAvailableCodex', { op }));
   const target = reviewTargetInput(opts);
-  if (target && op !== 'review') throw new Error('명령 모양이 맞지 않아요.');
+  if (target && op !== 'review') throw localError(t('main.app.commandFormatIsntValid'));
   const ids = aiFileIds(fileIds);
   const attach = ids.length ? soloFiles.commit(soloSlot(key), ids) : null;
   orchestrator.solo.chat(c, body, attach, command, op, target);
@@ -4769,7 +4776,7 @@ handle('solo:shell', async (rawKey, text) => {
   needUser();
   needTypedCommand();
   const key = soloNo(rawKey);
-  const command = cleanText(text, 4000, '실행할 명령');
+  const command = cleanText(text, 4000, 'commandToRun');
   await orchestrator.solo.prepare(key);
   orchestrator.shell(key, command, async () => {
     const c = await orchestrator.solo.fileContext(key);
@@ -4780,7 +4787,7 @@ handle('solo:shell', async (rawKey, text) => {
 handle('solo:side', async (rawKey, text) => {
   needUser();
   const key = soloNo(rawKey);
-  const question = cleanText(text, 20000, '물어볼 내용');
+  const question = cleanText(text, 20000, 'questionBody');
   await orchestrator.solo.prepare(key);
   return orchestrator.side(key, question, async () => {
     const c = await orchestrator.solo.fileContext(key);
@@ -4788,7 +4795,7 @@ handle('solo:side', async (rawKey, text) => {
   });
 });
 handle('solo:sideStop', (rawKey) => { needUser(); return orchestrator.stopSide(soloNo(rawKey)); });
-handle('solo:steer', (key, text) => { needUser(); return orchestrator.solo.steer(soloNo(key), cleanText(text, 100000, '보낼 메시지')); });
+handle('solo:steer', (key, text) => { needUser(); return orchestrator.solo.steer(soloNo(key), cleanText(text, 100000, 'sendBody')); });
 handle('solo:stopTask', (key, rawTask) => { needUser(); return orchestrator.stopTask(soloNo(key), taskNo(rawTask)); });
 handle('solo:background', (key) => { needUser(); return orchestrator.backgroundNow(soloNo(key)); });
 handle('solo:terminals', (key) => { needUser(); return orchestrator.terminals(soloNo(key)); });
@@ -4812,28 +4819,28 @@ handle('solo:queue', async (rawKey, id, action) => {
   needUser();
   const key = soloNo(rawKey);
   const mode = action === 'steer' ? 'steer' : action === 'send' ? 'send' : 'cancel';
-  const out = await orchestrator.queueAction(key, uuid(id, '요청 번호'), mode);
+  const out = await orchestrator.queueAction(key, uuid(id, 'requestNo'), mode);
   if (out?.batch) soloFiles.removeBatch(soloSlot(key), out.batch);
   return mode === 'steer' ? out : out ? { text: out.text } : true;
 });
-handle('solo:undo', (key, entryId) => { needUser(); return orchestrator.solo.undo(soloNo(key), uuid(entryId, '기록 번호')); });
-handle('solo:undoCopy', (key, entryId) => saveUndoCopy(soloNo(key), uuid(entryId, '기록 번호')));
-handle('solo:rewind', (key, entryId, files) => { needUser(); return orchestrator.rewind(soloNo(key), uuid(entryId, '기록 번호'), { files: files === true }); });
+handle('solo:undo', (key, entryId) => { needUser(); return orchestrator.solo.undo(soloNo(key), uuid(entryId, 'entryNo')); });
+handle('solo:undoCopy', (key, entryId) => saveUndoCopy(soloNo(key), uuid(entryId, 'entryNo')));
+handle('solo:rewind', (key, entryId, files) => { needUser(); return orchestrator.rewind(soloNo(key), uuid(entryId, 'entryNo'), { files: files === true }); });
 handle('solo:fork', (key) => { needUser(); return orchestrator.solo.fork(soloNo(key)); });
-handle('solo:rename', (key, raw) => { needUser(); return orchestrator.solo.rename(soloNo(key), cleanText(raw, 200, '작업 이름')); });
+handle('solo:rename', (key, raw) => { needUser(); return orchestrator.solo.rename(soloNo(key), cleanText(raw, 200, 'taskName')); });
 // 다른 곳(터미널·Claude 앱)에서 이 세션 열기(resumeElsewhere).
 handle('solo:resume', async (rawKey, action) => {
   needUser();
   const key = soloNo(rawKey);
-  if (!['info', 'copy', 'open', 'desktop'].includes(action)) throw new Error('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  if (!['info', 'copy', 'open', 'desktop'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
   const c = await orchestrator.solo.context(key);
   const base = { ok: false, ai: c.ai, reason: '', sessionId: '', cwd: '', command: '' };
   const channel = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
   let info;
   // 채널의 내 AI 가 쓰는 세션은 그 채널에서 다룹니다(홈에서 다른 곳으로 열지 않음).
-  if (channel) info = { ...base, reason: `${channelOf(channel)} 작업 공간에서 사용 중이에요. ${thatRoom(channel.dm, '에서')} 열어 주세요.` };
-  else if (!c.sessionId || !validSessionId(c.sessionId)) info = { ...base, reason: '한 번 보낸 뒤 다른 곳에서 열 수 있어요.' };
-  else if (!c.cwd || !existsSync(c.cwd)) info = { ...base, reason: '이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).' };
+  if (channel) info = { ...base, reason: t('main.app.openInWorkArea', { where: channelOf(channel), that: thatRoom(channel.dm, '에서'), title: String(channel?.title || ''), kind: roomKind(channel.dm) }) }; // hangul-ok: Korean-only josa argument of a dictionary sentence
+  else if (!c.sessionId || !validSessionId(c.sessionId)) info = { ...base, reason: t('main.app.openElsewhereAfterSending') };
+  else if (!c.cwd || !existsSync(c.cwd)) info = { ...base, reason: t('main.app.couldntFindTasksFolder') };
   else {
     try { info = { ...base, ok: true, sessionId: c.sessionId, cwd: c.cwd, command: resumeCommand({ ai: c.ai, sessionId: c.sessionId, cwd: c.cwd }) }; } catch (e) { info = { ...base, reason: e.message }; }
   }
@@ -4843,7 +4850,7 @@ handle('solo:resume', async (rawKey, action) => {
 handle('soloFile:add', (rawKey, file) => {
   needUser();
   const key = soloNo(rawKey);
-  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw new Error('첨부할 파일이 맞지 않아요.');
+  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw localError(t('main.app.fileAttachIsntValid'));
   return soloFiles.stage(soloSlot(key), { name: fileLabel(file.name), bytes: file.bytes });
 });
 handle('soloFile:pick', async (rawKey) => {
@@ -4853,7 +4860,7 @@ handle('soloFile:pick', async (rawKey) => {
   if (r.canceled) return [];
   return stagePicked(soloFiles, soloSlot(key), r.filePaths);
 });
-handle('soloFile:discard', (id) => { needUser(); return soloFiles.discard(uuid(id, '파일 번호')); });
+handle('soloFile:discard', (id) => { needUser(); return soloFiles.discard(uuid(id, 'fileNo')); });
 handle('soloFile:preview', async (rawKey, ref) => {
   needUser();
   const { path, name } = soloFiles.resolve(soloSlot(soloNo(rawKey)), fileRef(ref));
@@ -4887,18 +4894,18 @@ handle('solo:folderExists', async (rawKey, list) => {
   return paths.map((p) => { try { return !!p && !quietMiss(p, c.cwd) && !!scopedFile(key, (text) => homeFolderFile(c, text), p); } catch { return false; } });
 });
 // 도구 결과 이미지(ai/aiStore.mjs 에 보관한 것): 참조(내용 해시 이름)로만 받고 그 폴더 밖은 읽지 않습니다.
-handle('ai:image', (ref) => readImage(cleanText(ref, 80, '이미지 참조')));
+handle('ai:image', (ref) => readImage(cleanText(ref, 80, 'imageRef')));
 handle('ai:imageSave', async (ref, name) => {
-  const clean = cleanText(ref, 80, '이미지 참조');
+  const clean = cleanText(ref, 80, 'imageRef');
   imageBytes(clean); // 저장할 곳을 묻기 전에 있는지 봅니다.
-  const target = await askSavePath(fileLabel(cleanText(name || clean, 200, '파일 이름')));
+  const target = await askSavePath(fileLabel(cleanText(name || clean, 200, 'fileName')));
   if (!target) return null;
   writeFileSync(target, imageBytes(clean).bytes);
   shell.showItemInFolder(target);
   return target;
 });
 // 잘린 도구 출력의 전체(전체 보기)
-handle('ai:output', (ref) => readText(cleanText(ref, 80, '출력 참조')));
+handle('ai:output', (ref) => readText(cleanText(ref, 80, 'outputRef')));
 handle('solo:folderPreview', async (rawKey, raw) => {
   needUser();
   const f = await soloFolderFile(rawKey, raw);
@@ -4923,30 +4930,30 @@ handle('solo:folderOpen', async (rawKey, raw) => { needUser(); return openInDefa
 handle('solo:claudeDocumentPreview', async (rawKey, ref) => {
   needUser();
   const epoch = orchestrator.epoch;
-  const messageId = uuid(ref?.messageId, '메시지 번호');
-  if (!Number.isSafeInteger(ref.blockIndex) || ref.blockIndex < 0) throw new Error('첨부 위치가 맞지 않아요.');
+  const messageId = uuid(ref?.messageId, 'messageNo');
+  if (!Number.isSafeInteger(ref.blockIndex) || ref.blockIndex < 0) throw localError(t('main.app.attachmentLocationIsntValid'));
   const context = await orchestrator.solo.context(soloNo(rawKey));
-  if (context.ai !== 'claude' || !context.sessionId) throw new Error('Claude 작업의 첨부만 미리 볼 수 있어요.');
+  if (context.ai !== 'claude' || !context.sessionId) throw localError(t('main.app.onlyClaudeTaskAttachments'));
   const messages = await soloApi.claudeMessages(context.sessionId, context.cwd);
   const message = messages.find(m => m.type === 'user' && m.session_id === context.sessionId && m.uuid === messageId && !m.parent_tool_use_id && !m.parent_agent_id);
   const block = Array.isArray(message?.message?.content) ? message.message.content[ref.blockIndex] : null;
   const data = claudeDocumentBytes(block);
-  if (!data) throw new Error('이 첨부는 미리 볼 수 없어요.');
+  if (!data) throw localError(t('main.app.attachmentCantPreviewed'));
   const view = await buildPreview({ name: '', mime: data.mime, bytes: data.bytes }, previewTmp);
-  if (orchestrator.epoch !== epoch) throw new Error('계정이 바뀌어 미리보기를 닫았어요.');
+  if (orchestrator.epoch !== epoch) throw localError(t('main.app.accountChangedSoPreview'));
   return view;
 });
 
 // 글을 클립보드에 복사합니다(창이 앞에 있지 않아도 되게 메인 프로세스에서 씁니다). 읽는 기능은 열어 두지 않습니다.
 handle('clipboard:write', (text) => {
-  clipboard.writeText(cleanText(text, 2_000_000, '복사할 내용'));
+  clipboard.writeText(cleanText(text, 2_000_000, 'copyBody'));
   return true;
 });
 // 글(결정 내보내기의 Markdown 등)을 사용자가 고른 곳에 파일로 저장합니다.
-handle('text:save', async (name, text) => saveMarkdown(name, cleanText(text, 5_000_000, '저장할 내용')));
+handle('text:save', async (name, text) => saveMarkdown(name, cleanText(text, 5_000_000, 'saveBody')));
 async function saveMarkdown(name, body, { parent, check } = {}) {
   // 내보내는 글은 Markdown 파일로만 저장합니다(이름에 다른 확장자를 넣어 실행 파일을 만들 수 없게).
-  const base = fileLabel(name || '내보내기.md').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120).replace(/\.[^.]*$/, '') || '내보내기';
+  const base = fileLabel(name || t('main.app.exportMd')).replace(/[\\/:*?"<>|]/g, '_').slice(0, 120).replace(/\.[^.]*$/, '') || t('main.app.export');
   let path = await askSavePath(`${base}.md`, [{ name: 'Markdown', extensions: ['md'] }], parent);
   if (!path) return null;
   check?.();
@@ -4960,7 +4967,7 @@ function exportOwner() {
   needUser();
   const epoch = orchestrator.epoch, userId = orchestrator.me.id;
   return () => {
-    if (orchestrator.epoch !== epoch || orchestrator.me?.id !== userId) throw new Error('계정이 바뀌어 작업 내보내기를 중단했어요.');
+    if (orchestrator.epoch !== epoch || orchestrator.me?.id !== userId) throw localError(t('main.app.accountChangedSoTask'));
   };
 }
 
@@ -4972,7 +4979,7 @@ async function exportTranscript({ ai, sessionId, cwd, title, readLocal, channel 
       platform = acpRead ? acpRead() : ai === 'codex' ? codexHistory(await soloApi.codexAllTurns(sessionId), { cwd }) : claudeHistory(await soloApi.claudeMessages(sessionId, cwd || ''));
     } catch (e) {
       unavailable = true;
-      appLog.warn('ai', '내보낼 세션의 공식 기록을 읽지 못했어요', e);
+      appLog.warn('ai', '내보낼 세션의 공식 기록을 읽지 못했어요', e); // hangul-ok: log
     }
   }
   check();
@@ -4983,7 +4990,7 @@ async function exportTranscript({ ai, sessionId, cwd, title, readLocal, channel 
   platform = platform.filter(row => !ignored.has(row.turnRef));
   const entries = exportEntries(platform, saved, { channel });
   if (!entries.some(e => e.type === 'me' || e.type === 'ai' || e.type === 'error')) {
-    throw new Error(unavailable ? '작업 기록을 읽지 못했고 이 Mac에도 이 작업의 기록이 없어요.' : '아직 이 작업에 내보낼 내용이 없어요.');
+    throw new Error(unavailable ? t('main.app.couldntReadTaskHistory') : t('main.app.theresNothingExportTask'));
   }
   const localOnly = !!sessionId && !platform.some(e => e.type === 'me' || e.type === 'ai');
   const at = new Date();
@@ -4996,7 +5003,7 @@ handle('ai:export', async (event, rawRoom, rawAi) => {
     owner();
     const now = orchestrator.chatLocal(roomId);
     const selected = orchestrator.workspaceAi(roomId); // 작업 공간 플랫폼(4단계)
-    if (orchestrator.gone.has(roomId) || (selected && selected !== ai) || (now[slot] || '') !== sessionId || now.folder !== local.folder) throw new Error(`${roomWord(roomStates.get(roomId), '의')} 작업 공간에서 이어 가던 작업이 바뀌었어요. 지금 작업에서 다시 내보내 주세요.`);
+    if (orchestrator.gone.has(roomId) || (selected && selected !== ai) || (now[slot] || '') !== sessionId || now.folder !== local.folder) throw localError(t('main.app.exportTaskChanged', { where: roomWord(roomStates.get(roomId), '의'), kind: roomKind(roomStates.get(roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
   };
   const session = await orchestrator.sessionInfo(roomId, ai).catch(() => ({}));
   return exportTranscript({ ai, sessionId, cwd: local.folder || '', title: session.name || orchestrator.titles.get(roomId) || '',
@@ -5009,9 +5016,9 @@ handle('solo:export', async (event, rawKey) => {
   const check = () => {
     owner();
     const meta = orchestrator.solo.store.get(key);
-    if ((c.meta || meta) && (!meta || normSessionId(meta.sessionId || '') !== c.sessionId)) throw new Error('작업이 바뀌었어요. 목록에서 다시 선택해 주세요.');
+    if ((c.meta || meta) && (!meta || normSessionId(meta.sessionId || '') !== c.sessionId)) throw localError(t('main.app.taskChangedSelectAgain'));
     const ch = c.sessionId ? orchestrator.solo.channels().get(`${c.ai}:${c.sessionId}`) : null;
-    if (ch) throw new Error(`${roomWord(ch.dm, '에서')} 이어 가는 작업이에요. ${thatRoom(ch.dm, '의')} 작업 공간에서 내보내 주세요.`);
+    if (ch) throw localError(t('main.app.exportInWorkArea', { where: roomWord(ch.dm, '에서'), that: thatRoom(ch.dm, '의'), kind: roomKind(ch.dm) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
   };
   // ACP 대화: 원본은 ohabout 기록(agentChats)이라, 이번 실행에서 주고받은 줄(readLocal)과 겹치지 않게 처음 돌린 때 앞의 것만 씁니다.
   const cut = orchestrator.solo.cuts.get(key) || 0;
@@ -5028,7 +5035,7 @@ const prefsNow = () => {
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() };
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
 };
 handle('prefs:get', () => prefsNow());
 // 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
@@ -5045,7 +5052,7 @@ handle('notify:test', () => {
 // 설정 › 화면 › 글자 크기: 메뉴의 보기·⌘− ⌘+ ⌘0 과 같은 값(chatFontSize)을 읽고 바꿔요. 바꾸면 모든 창에 알려요(ui:chatFontSize).
 handle('chatFont:get', () => chatFontSize(store.get('chatFontSize')));
 handle('chatFont:step', (command) => {
-  if (!['chatFontUp', 'chatFontDown', 'chatFontReset'].includes(command)) throw new Error('알 수 없는 글자 크기 동작이에요.');
+  if (!['chatFontUp', 'chatFontDown', 'chatFontReset'].includes(command)) throw localError(t('main.app.unknownTextSizeAction'));
   changeChatFont(command, null);
   return chatFontSize(store.get('chatFontSize'));
 });
@@ -5079,7 +5086,7 @@ handle('setup:openNotifySettings', async () => {
 });
 handle('prefs:defaultWorkFolder', () => { needUser(); return defaultWorkFolderNow(); });
 // 링크 미리보기: 설정에서 꺼 두었으면 가져오지 않습니다. 실패하면 null(카드 없이 둠).
-handle('link:preview', (url) => ((store.get('prefs') || {}).linkPreview === false ? null : cachedPreview(cleanText(url, 2000, '주소'))));
+handle('link:preview', (url) => ((store.get('prefs') || {}).linkPreview === false ? null : cachedPreview(cleanText(url, 2000, 'address'))));
 // 설정 바꾸기: 아는 키만, 정해진 종류의 값만 저장합니다.
 // 지키는 힘을 낮추는 변경("내 설정도 쓰기" 켜기, "먼저 확인" 끄기, 한도 올리기)은 메인 프로세스의 확인 창을 거칩니다. 높이는 쪽은 바로 적용합니다.
 handle('prefs:set', async (patch) => {
@@ -5088,27 +5095,27 @@ handle('prefs:set', async (patch) => {
   const clean = cleanPrefs(patch);
   const lowered = loweredSecurity(prefsNow(), clean);
   if (lowered.length) {
-    const answer = await confirmBox({ message: `보호를 낮추는 설정으로 바꿀까요? ${lowered.join(' ')}` });
+    const answer = await confirmBox({ message: t('main.app.changeSettingsLowerProtection', { join: lowered.join(' ') }) });
     if (!answer.ok) return prefsNow(); // 바꾸지 않고 지금 설정을 돌려줍니다(화면의 스위치가 원래대로 돌아갑니다).
   }
-  if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
+  if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
   const autoBefore = prefsNow().aiAutoAnswer === true;
   const personal = {};
   for (const key of ['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
   const common = Object.fromEntries(Object.entries(clean).filter(([key]) => !(key in personal)));
   let folderDeclined = false; // 폴더 확인을 거절함: 폴더만 빼고 나머지(기본 AI 등)는 저장한 뒤 알립니다
   if (Object.keys(personal).length) {
-    if (!orchestrator.me) throw new Error('로그인한 뒤 개인 기본 설정을 저장해 주세요.');
+    if (!orchestrator.me) throw localError(t('main.app.signSavePersonalDefaults'));
     if ('defaultFolder' in personal && personal.defaultFolder) {
       const previous = store.scopedPrefs().defaultFolder;
-      if (personal.defaultFolder !== previous && !pickedFolders().has(personal.defaultFolder)) throw new Error('‘선택’을 눌러 정한 폴더만 개인 기본 폴더로 저장할 수 있어요.');
+      if (personal.defaultFolder !== previous && !pickedFolders().has(personal.defaultFolder)) throw localError(t('main.app.onlyFoldersChoseSelect2'));
       const details = defaultFolderDetails(personal.defaultFolder);
-      if (!details) throw new Error('사용할 수 있는 폴더만 개인 기본 폴더로 저장할 수 있어요.');
+      if (!details) throw localError(t('main.app.onlyUsableFoldersSaved'));
       const savedApproval = store.scopedPrefs().defaultFolderApproval;
       if (details.risk.level === 'warn' && savedApproval?.real !== details.real) {
-        const message = t('desktop.dialog.confirm.defaultFolder', { path: details.real, reason: folderWarnText(details.risk.reason) });
+        const message = t('desktop.dialog.confirm.defaultFolder', { path: details.real, reason: folderWarnText(details.risk) });
         const answer = await confirmBox({ message });
-        if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
+        if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
         if (answer.ok) personal.defaultFolderApproval = { real: details.real };
         else folderDeclined = true;
       }
@@ -5117,13 +5124,13 @@ handle('prefs:set', async (patch) => {
     } else if ('defaultFolder' in personal) {
       personal.defaultFolderApproval = null;
     }
-    if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
+    if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
     store.setScopedPrefs(personal);
     if ('theme' in personal) applyThemeMode();
     if ('language' in personal) applyLocaleNow();
     if ('defaultFolder' in personal) orchestrator.emit('soloList', { cached: true });
   }
-  if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw new Error('계정이 바뀌어 설정 저장을 취소했어요.');
+  if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
   if (Object.keys(common).length) store.set('prefs', { ...(store.get('prefs') || {}), ...common });
   const next = prefsNow();
   if ('dockBadge' in clean) showBadge();
@@ -5139,7 +5146,7 @@ handle('prefs:set', async (patch) => {
   if ('remoteAi' in clean || 'remoteApprovals' in clean) remoteAi.settingsChanged();
   if (clean.askAi === false) abortAsks(); // AI에게 묻기를 끄면 돌고 있던 묻기(화면·폰)를 멈춰요
   // 거절은 실패와 다르게 알립니다(code: folder_declined). 나머지는 이미 저장했고, 화면은 prefs:changed 로 새 설정을 받습니다.
-  if (folderDeclined) throw Object.assign(new Error('폴더 확인을 거절해서 기본 작업 폴더는 저장하지 않았어요.'), { code: 'folder_declined' });
+  if (folderDeclined) throw Object.assign(localError(t('main.app.folderCheckDeclinedSo')), { code: 'folder_declined' });
   return next;
 });
 // 홈/채널에서 명시적으로 요청한 경우에만, 참여 중인 Claude·Codex 방의 빈 폴더를
@@ -5202,14 +5209,14 @@ const INPUT_WINDOW_MS = 4000;
 const windowInput = new WeakMap();
 let lastRealInput = 0;
 handle('approval:respond', (e, rawId, answer) => {
-  if (e.sender !== win?.webContents) throw new Error('주 창에서 승인 여부를 선택해 주세요.');
-  const id = idNo(rawId, '요청 번호');
+  if (e.sender !== win?.webContents) throw localError(t('main.app.chooseWhetherApproveMain'));
+  const id = idNo(rawId, 'requestNo');
   const pending = pendingApprovals.get(id);
   if (!pending) return true;
   if (pending.item.form) {
     // 입력 폼의 답: 보내기는 사람이 방금 실제로 눌렀을 때만(스크립트가 몰래 값을 채워 보내지 못하게), 값은 스키마로 다시 확인합니다.
     if (!answer || typeof answer !== 'object' || answer.action !== 'accept') { pending.finish(null); return true; }
-    if (Date.now() - lastRealInput > INPUT_WINDOW_MS) throw new Error('보내기는 버튼을 직접 눌러야 해요. 다시 눌러 주세요.');
+    if (Date.now() - lastRealInput > INPUT_WINDOW_MS) throw localError(t('main.app.sendingNeedsDirectButton'));
     const checked = elicitContent(pending.item.fields, answer.content);
     if (checked.error) throw new Error(checked.error);
     pending.finish({ action: 'accept', content: checked.content });
@@ -5229,7 +5236,7 @@ handle('approval:respond', (e, rawId, answer) => {
     : pending.item.kind === 'plan'
     ? (['plan-default', 'plan-acceptEdits'].includes(answer) ? answer : answer === 'once' || answer === 'room' ? 'plan-default' : 'deny')
     : dest !== null ? 'rule' : ['once', 'room', 'deny'].includes(answer) ? answer : 'deny';
-  if (want !== 'deny' && Date.now() - lastRealInput > INPUT_WINDOW_MS) throw new Error('승인은 버튼을 직접 눌러야 해요. 다시 눌러 주세요.');
+  if (want !== 'deny' && Date.now() - lastRealInput > INPUT_WINDOW_MS) throw localError(t('main.app.approvingNeedsDirectButton'));
   pending.finish(want, 'user', dest || '');
   return true;
 }, { sender: true });
@@ -5242,7 +5249,7 @@ handle('ui:confirmReady', (e) => {
   return ready;
 }, { sender: true });
 handle('ui:confirmAnswer', (e, payload) => {
-  if (payload?.ok === true && Date.now() - lastRealInput > INPUT_WINDOW_MS) throw new Error('확인은 버튼을 직접 눌러야 해요. 다시 눌러 주세요.');
+  if (payload?.ok === true && Date.now() - lastRealInput > INPUT_WINDOW_MS) throw localError(t('main.app.confirmingNeedsDirectButton'));
   return confirmGate.answer(e.sender, payload);
 }, { sender: true });
 handle('approval:list', (e) => {
@@ -5250,9 +5257,9 @@ handle('approval:list', (e) => {
   return [...pendingApprovals.values()].map(({ item }) => e.sender === win?.webContents ? item : approvalHint(item, roomId)).filter(Boolean);
 }, { sender: true });
 handle('approval:open', (e, rawId) => {
-  const pending = pendingApprovals.get(idNo(rawId, '요청 번호'));
-  if (!pending || !approvalHint(pending.item, windowRoom(e.sender))) throw new Error('이미 처리됐거나 이 창에서 열 수 없는 요청이에요.');
-  if (Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw new Error('주 창에서 보기를 직접 눌러 주세요.');
+  const pending = pendingApprovals.get(idNo(rawId, 'requestNo'));
+  if (!pending || !approvalHint(pending.item, windowRoom(e.sender))) throw localError(t('main.app.requestAlreadyHandledCant'));
+  if (Date.now() - (windowInput.get(e.sender) || 0) > INPUT_WINDOW_MS) throw localError(t('main.app.pressViewYourselfMain'));
   openApprovalRequest(pending.item);
   return true;
 }, { sender: true });
@@ -5266,8 +5273,8 @@ async function checkUpdate({ strict = false } = {}) {
     updateVersion = typeof h.appVersion === 'string' && /^\d+\.\d+\.\d+$/.test(h.appVersion) && newerVersion(h.appVersion, app.getVersion()) ? h.appVersion : null;
     send('update:available', updateInfo());
   } catch (e) {
-    if (conn.connected) appLog.info('update', '새 버전을 확인하지 못했어요', e);
-    if (strict) throw new Error('서버에 닿지 못해 새 버전을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    if (conn.connected) appLog.info('update', '새 버전을 확인하지 못했어요', e); // hangul-ok: log
+    if (strict) throw localError(t('main.app.couldntReachServerCheck'));
   }
 }
 // 새 버전 확인: 앱을 켤 때·다시 연결될 때 말고도 5분마다, 그리고 창을 앞으로 가져올 때(1분에 한 번까지) 확인합니다.
@@ -5284,7 +5291,7 @@ app.on('browser-window-focus', () => {
 });
 // 설정 › 앱 정보 › 오픈소스 고지: 빌드 때 만든 licenses/third-party.json(scripts/genLicenses.mjs)을 읽어 줍니다.
 handle('licenses:list', () => {
-  try { return JSON.parse(readFileSync(join(app.getAppPath(), 'licenses', 'third-party.json'), 'utf8')); } catch { throw new Error('오픈소스 고지 자료를 읽지 못했어요.'); }
+  try { return JSON.parse(readFileSync(join(app.getAppPath(), 'licenses', 'third-party.json'), 'utf8')); } catch { throw localError(t('main.app.couldntReadOpenSource')); }
 });
 handle('update:info', () => updateInfo());
 // 설정 › 앱 정보 › 업데이트 확인: 지금 한 번 서버에 새 버전이 있는지 물어요.
@@ -5296,9 +5303,9 @@ handle('update:check', async () => {
 // 설정 › 앱 정보 › 기록 폴더: 문제를 알릴 때 보낼 기록이 있는 폴더를 Finder 로 엽니다.
 handle('logs:open', async () => {
   const f = appLog.logFile();
-  if (!f) throw new Error('기록 폴더를 찾지 못했어요.');
+  if (!f) throw localError(t('main.app.couldntFindLogFolder'));
   if (existsSync(f)) shell.showItemInFolder(f); // 기록 파일이 아직 없으면 폴더를 엽니다
-  else { const err = await shell.openPath(dirname(f)); if (err) throw new Error('기록 폴더를 열지 못했어요.'); }
+  else { const err = await shell.openPath(dirname(f)); if (err) throw localError(t('main.app.couldntOpenLogFolder')); }
   return true;
 });
 
@@ -5333,25 +5340,25 @@ handle('app:quitWaitAct', (act) => {
 });
 handle('update:install', async (confirmFirst) => {
   const info = updateInfo();
-  if (!app.isPackaged) throw new Error(`개발 실행에서는 앱을 바꿔 넣지 않아요. 터미널에서 설치해 주세요: ${info.command}`);
+  if (!app.isPackaged) throw localError(t('main.app.appIsntReplacedDevelopment', { command: info.command }));
   if (updateRunning() || updateAsking) return updateState; // 받는 중에 다시 눌러도 두 번 시작하지 않습니다.
   const bundle = resolve(process.execPath, '..', '..', '..'); // …/ohabout.app
   try {
     accessSync(dirname(bundle), FS.W_OK);
   } catch {
-    throw new Error(`앱이 있는 폴더를 바꿀 권한이 없어요. 터미널에서 설치해 주세요: ${info.command}`);
+    throw localError(t('main.app.noPermissionChangeApps', { command: info.command }));
   }
   // 내 AI 가 일하는 중이면 먼저 묻습니다(끝나면 업데이트 · 멈추고 업데이트 · 취소).
   updateAsking = true;
   try {
-    if ((await askBusy('update', { plainConfirm: confirmFirst === true ? `${info.version} 버전으로 업데이트할까요?` : '' })) === 'cancel') throw new Error('업데이트를 미뤘어요. 작업 공간이 하던 일은 그대로 이어져요.');
+    if ((await askBusy('update', { plainConfirm: confirmFirst === true ? t('main.app.updateVersion', { version: info.version }) : '' })) === 'cancel') throw localError(t('main.app.updatePostponedWhatWork'));
   } finally {
     updateAsking = false;
   }
   setUpdateState({ stage: 'prepare' });
   runUpdate(bundle).catch((e) => {
     orchestrator.resumeAfterQuit(); // "멈추고 업데이트"로 멈춰 두었으면 다시 일을 받습니다
-    appLog.warn('update', '새 버전을 설치하지 못했어요', e);
+    appLog.warn('update', '새 버전을 설치하지 못했어요', e); // hangul-ok: log
     setUpdateState({ stage: 'failed', code: e.code || '', reason: friendlyUpdateError(e) });
   });
   return updateState;
@@ -5366,13 +5373,13 @@ function confirmUpdateStarted() {
   if (!app.isPackaged || !mark || typeof mark.bundle !== 'string') return;
   const bundle = resolve(process.execPath, '..', '..', '..');
   if (mark.to === app.getVersion()) {
-    appLog.info('update', `새 버전 ${mark.to} 이 켜졌어요. 이전 앱을 지워요.`);
+    appLog.info('update', `새 버전 ${mark.to} 이 켜졌어요. 이전 앱을 지워요.`); // hangul-ok: log
     if (resolve(mark.bundle) === bundle) { try { rmSync(`${bundle}.old`, { recursive: true, force: true }); } catch {} }
   } else {
     // 새 판이 켜지지 않아 이전 판으로 되돌렸거나 바꿔 넣기부터 실패해 옛 판이 다시 열린 뒤: 켜지지 않던 새 앱(.failed)을 치우고,
     // 사이드바 진행 줄에 실패와 이유를 보입니다([다시 시도]).
     const failedStart = resolve(mark.bundle) === bundle && existsSync(`${bundle}.failed`);
-    appLog.warn('update', `새 버전 ${mark.to || '?'} 이 켜지지 않아 ${app.getVersion()} 으로 되돌렸어요.`);
+    appLog.warn('update', `새 버전 ${mark.to || '?'} 이 켜지지 않아 ${app.getVersion()} 으로 되돌렸어요.`); // hangul-ok: log
     if (resolve(mark.bundle) === bundle) { try { rmSync(`${bundle}.failed`, { recursive: true, force: true }); } catch {} }
     if (!updateRunning()) setUpdateState({ stage: 'failed', code: 'rolled_back', reason: rollbackReason(mark, app.getVersion(), failedStart) });
   }
@@ -5380,13 +5387,13 @@ function confirmUpdateStarted() {
 async function runUpdate(bundle) {
   // 1) 버전 정보와 서명을 받아, 앱에 넣어 둔 공개 키로 확인합니다. 서명이 없거나 틀리면, 버전이 지금보다 높지 않으면 여기서 멈춥니다.
   const jsonBytes = await fetchDownload('version.json', 64 * 1024, 10000);
-  if (!jsonBytes) throw new Error('서버에 새 버전 정보가 없어요. 관리자에게 알려 주세요.');
+  if (!jsonBytes) throw localError(t('main.app.serverHasNoNew'));
   const sig = await fetchDownload('version.json.sig', 16 * 1024, 10000);
   const rel = verifyRelease({ jsonBytes, signature: sig ? sig.toString('utf8') : null, publicKeys: RELEASE_PUBLIC_KEYS, currentVersion: app.getVersion() });
   // 2) 서명된 정보에 적힌 파일만 받아(받는 양과 속도를 진행 줄에 보임), 크기와 sha256 이 같은지 봅니다.
   const buf = await downloadWithProgress(rel.size, onChunk =>
     fetchDownload(rel.file, Math.min(MAX_ZIP_BYTES, rel.size), IDLE_TIMEOUT_MS, onChunk), setUpdateState);
-  if (!buf) throw new Error('새 버전 파일이 서버에 없어요. 관리자에게 알려 주세요.');
+  if (!buf) throw localError(t('main.app.newVersionFileIsnt'));
   setUpdateState({ stage: 'verify' });
   checkZip(buf, rel);
   setUpdateState({ stage: 'install' });
@@ -5411,7 +5418,7 @@ async function runUpdate(bundle) {
     const target = join(dirname(bundle), fresh.name);
     // 첫 실행과 복귀는 새 번들이 있는 경로 옆의 .old와 .failed를 사용합니다.
     writeFileSync(updateMark(), JSON.stringify({ from: app.getVersion(), to: rel.version, bundle: target, at: new Date().toISOString() }), { mode: 0o600 });
-    appLog.info('update', `${app.getVersion()} → ${rel.version} 으로 바꿔 넣고 다시 열어요`);
+    appLog.info('update', `${app.getVersion()} → ${rel.version} 으로 바꿔 넣고 다시 열어요`); // hangul-ok: log
     spawn('/bin/bash', swapArgs({ pid: process.pid, bundle, fresh: fresh.path, dir, target }), { detached: true, stdio: 'ignore' }).unref();
   } catch (e) {
     try { rmSync(dir, { recursive: true, force: true }); } catch {}
@@ -5424,12 +5431,12 @@ async function runUpdate(bundle) {
     try { rmSync(updateMark(), { force: true }); } catch {}
     quitDecided = false;
     orchestrator.resumeAfterQuit();
-    appLog.warn('update', '앱이 꺼지지 않아 업데이트를 멈췄어요');
-    setUpdateState({ stage: 'failed', code: 'not_quit', reason: '앱을 끄지 못해 업데이트를 멈췄어요. 다시 시도해 주세요.' });
+    appLog.warn('update', '앱이 꺼지지 않아 업데이트를 멈췄어요'); // hangul-ok: log
+    setUpdateState({ stage: 'failed', code: 'not_quit', reason: t('main.app.couldntQuitAppSo') });
   }, 70e3).unref?.();
 }
 handle('shell:open', (url) => {
-  const target = cleanText(url, 4000, '주소');
+  const target = cleanText(url, 4000, 'address');
   if (/^https?:\/\//i.test(target)) shell.openExternal(target);
   return true;
 });
@@ -5634,36 +5641,36 @@ function watchRenderer(window, popoutRoomId) {
     const now = Date.now();
     reloads = reloads.filter((t) => now - t < RELOAD_WINDOW_MS);
     if (reloads.length >= RELOAD_MAX) {
-      appLog.error(label, `화면이 되풀이해 멈춰 다시 불러오지 않아요 (${why})`);
+      appLog.error(label, `화면이 되풀이해 멈춰 다시 불러오지 않아요 (${why})`); // hangul-ok: log
       dialog.showMessageBox(window, { type: 'warning', message: t('desktop.dialog.screenFail.message'), detail: t('desktop.dialog.screenFail.detail'), buttons: [t('common.ok')], noLink: true }).catch(() => {});
       return;
     }
     reloads.push(now);
-    appLog.warn(label, `화면을 다시 불러와요 (${why})`);
-    try { contents.reload(); } catch (e) { appLog.error(label, '다시 불러오지 못했어요', e); }
+    appLog.warn(label, `화면을 다시 불러와요 (${why})`); // hangul-ok: log
+    try { contents.reload(); } catch (e) { appLog.error(label, '다시 불러오지 못했어요', e); } // hangul-ok: log
   };
   contents.on('render-process-gone', (_e, d) => {
     clearTimeout(hangTimer);
-    appLog.error(label, `화면 프로세스가 끝났어요: ${d?.reason || ''} (종료 코드 ${d?.exitCode ?? ''})`);
+    appLog.error(label, `화면 프로세스가 끝났어요: ${d?.reason || ''} (종료 코드 ${d?.exitCode ?? ''})`); // hangul-ok: log
     if (d?.reason === 'clean-exit') return;
-    reload(`화면 프로세스 ${d?.reason || '끝남'}`);
+    reload(`화면 프로세스 ${d?.reason || '끝남'}`); // hangul-ok: log (reload reason)
   });
   contents.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
-    if (isMainFrame) appLog.error(label, `화면을 불러오지 못했어요: ${code} ${desc}`);
+    if (isMainFrame) appLog.error(label, `화면을 불러오지 못했어요: ${code} ${desc}`); // hangul-ok: log
   });
-  contents.on('preload-error', (_e, _path, err) => appLog.error(label, '화면 준비 코드 오류', err));
+  contents.on('preload-error', (_e, _path, err) => appLog.error(label, '화면 준비 코드 오류', err)); // hangul-ok: log
   // 응답 없음: 잠깐 바쁜 것일 수 있어 바로 끊지 않고, 20초 넘게 이어지면 그 화면 프로세스를 끝내고 다시 불러옵니다(위의 render-process-gone 이 이어 받음).
   window.on('unresponsive', () => {
-    appLog.warn(label, '화면이 응답하지 않아요');
+    appLog.warn(label, '화면이 응답하지 않아요'); // hangul-ok: log
     clearTimeout(hangTimer);
     hangTimer = setTimeout(() => {
       if (window.isDestroyed()) return;
-      appLog.error(label, `화면이 ${HANG_RELOAD_MS / 1000}초 넘게 응답하지 않아 다시 띄워요`);
-      try { contents.forcefullyCrashRenderer(); } catch { reload('응답 없음'); }
+      appLog.error(label, `화면이 ${HANG_RELOAD_MS / 1000}초 넘게 응답하지 않아 다시 띄워요`); // hangul-ok: log
+      try { contents.forcefullyCrashRenderer(); } catch { reload('응답 없음'); } // hangul-ok: log (reload reason)
     }, HANG_RELOAD_MS);
   });
   window.on('responsive', () => {
-    if (hangTimer) appLog.info(label, '화면이 다시 응답해요');
+    if (hangTimer) appLog.info(label, '화면이 다시 응답해요'); // hangul-ok: log
     clearTimeout(hangTimer);
     hangTimer = null;
   });
@@ -5671,7 +5678,7 @@ function watchRenderer(window, popoutRoomId) {
 }
 // 화면 말고 다른 보조 프로세스(GPU 등)가 비정상으로 끝나면 기록만 남깁니다.
 app.on('child-process-gone', (_e, d) => {
-  if (d?.reason !== 'clean-exit') appLog.warn('process', `보조 프로세스가 끝났어요: ${d?.type || ''}${d?.name ? ` ${d.name}` : ''} ${d?.reason || ''} (종료 코드 ${d?.exitCode ?? ''})`);
+  if (d?.reason !== 'clean-exit') appLog.warn('process', `보조 프로세스가 끝났어요: ${d?.type || ''}${d?.name ? ` ${d.name}` : ''} ${d?.reason || ''} (종료 코드 ${d?.exitCode ?? ''})`); // hangul-ok: log
 });
 
 function changeChatFont(command, source = BrowserWindow.getFocusedWindow()) {
@@ -5711,9 +5718,9 @@ app.whenReady().then(async () => {
   try {
     const box = safeBox(keychainStorage);
     const r = await adoptKeychainFiles(app.getPath('userData'), (raw) => box.open(raw));
-    if (r) appLog.info('boot', `예전 키체인 열쇠 파일: 옮김 ${r.moved}, 지움 ${r.dropped}, 다음에 다시 ${r.kept}`);
+    if (r) appLog.info('boot', `예전 키체인 열쇠 파일: 옮김 ${r.moved}, 지움 ${r.dropped}, 다음에 다시 ${r.kept}`); // hangul-ok: log
   } catch (e) {
-    appLog.warn('boot', '예전 키체인 열쇠 파일을 옮기지 못했어요', e);
+    appLog.warn('boot', '예전 키체인 열쇠 파일을 옮기지 못했어요', e); // hangul-ok: log
   }
   // 앱 화면은 카메라·마이크·위치·알림 같은 권한을 쓰지 않습니다. 화면이 요청해도 모두 거절합니다.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
@@ -5754,7 +5761,7 @@ let quitDeadline = null;
 function armQuitDeadline() {
   if (quitDeadline) return;
   quitDeadline = setTimeout(() => {
-    appLog.warn('app', `끄기로 하고 ${Math.round(QUIT_EXIT_MS / 1000)}초 안에 끝나지 않아 바로 끝내요`);
+    appLog.warn('app', `끄기로 하고 ${Math.round(QUIT_EXIT_MS / 1000)}초 안에 끝나지 않아 바로 끝내요`); // hangul-ok: log
     try { finishQuit(); } catch {}
     app.exit(0);
   }, QUIT_EXIT_MS);
@@ -5765,7 +5772,7 @@ function finishQuit() {
   if (quitFinished) return;
   quitFinished = true;
   // 로그인 유지를 끈 계정(지금 계정·세워 둔 계정 모두)은 다음에 열 때 비밀번호를 다시 묻도록 이 Mac 의 로그인을 지웁니다. 로그인 유지를 켠 계정은 건드리지 않습니다.
-  try { keepPurge.dropLocal(); } catch (e) { appLog.warn('app', '로그인 유지를 끈 로그인을 지우지 못했어요', e); }
+  try { keepPurge.dropLocal(); } catch (e) { appLog.warn('app', '로그인 유지를 끈 로그인을 지우지 못했어요', e); } // hangul-ok: log
   searchFill.stop();
   search.close(); // 아직 쓰지 않은 찾기 색인의 변경을 잠가서 씁니다.
   chats.close(); // 아직 쓰지 않은 대화 내용을 잠가서 씁니다.
@@ -5801,7 +5808,7 @@ app.on('before-quit', (event) => {
         quitReady = true;
         quitAgain();
       })
-      .catch((e) => { appLog.warn('app', '끄기 전 정리를 하지 못했어요', e); quitDecided = true; armQuitDeadline(); quitReady = true; quitAgain(); })
+      .catch((e) => { appLog.warn('app', '끄기 전 정리를 하지 못했어요', e); quitDecided = true; armQuitDeadline(); quitReady = true; quitAgain(); }) // hangul-ok: log
       .finally(() => { quitChecking = false; });
     return;
   }
@@ -5813,14 +5820,14 @@ app.on('before-quit', (event) => {
 const SIGNAL_EXIT_MS = 10e3;
 let signalExit = null;
 function onQuitSignal({ abortAsk = () => busyAsk?.abort(), release = () => quitNow?.(), quit = () => app.quit(), exit = (code) => app.exit(code), kill = killAll, waitMs = SIGNAL_EXIT_MS } = {}) {
-  appLog.info('app', '신호를 받아 끝내요');
+  appLog.info('app', '신호를 받아 끝내요'); // hangul-ok: log
   quitDecided = true;
   try { kill(); } catch {}
   try { abortAsk(); } catch {}
   try { release(); } catch {}
   quit();
   if (!signalExit) {
-    signalExit = setTimeout(() => { appLog.warn('app', `신호를 받고 ${Math.round(waitMs / 1000)}초 안에 끝나지 않아 바로 끝내요`); exit(0); }, waitMs);
+    signalExit = setTimeout(() => { appLog.warn('app', `신호를 받고 ${Math.round(waitMs / 1000)}초 안에 끝나지 않아 바로 끝내요`); exit(0); }, waitMs); // hangul-ok: log
   }
   return signalExit;
 }

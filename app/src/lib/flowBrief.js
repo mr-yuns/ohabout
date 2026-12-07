@@ -24,7 +24,13 @@ export function sourceLine(sources) {
 export const sourceOf = (sources, id) => (sources || []).find((s) => s.id === id) || null;
 
 /** 자료 칩에 보일 짧은 이름. */
-export const sourceName = (source) => (source ? (source.kind === 'folder' ? t('flow.brief.folderName', { title: source.title }) : source.title) : t('flow.brief.unknownSource'));
+export const sourceName = (source) => {
+  if (!source) return t('flow.brief.unknownSource');
+  if (source.kind === 'folder') return t('flow.brief.folderName', { title: source.title });
+  if (source.kind === 'guide') return t('main.flowBrief.guideTitle');
+  if (source.kind === 'link' && source.locked) return t('main.flowBrief.linkTitle');
+  return source.title;
+};
 
 /** 채널 이해 요약의 묶음: [제목, 줄 목록] (빈 묶음은 뺌). */
 export function summaryGroups(summary) {

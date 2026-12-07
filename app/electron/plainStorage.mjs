@@ -5,6 +5,8 @@
 // safeStorage 와 같은 모양이라 keyStore.mjs 의 safeBox 가 그대로 씁니다.
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const HEAD = 'HDL1:';
 
@@ -15,7 +17,7 @@ export function plainStorage() {
     encryptString: (text) => Buffer.from(HEAD + String(text), 'utf8'),
     decryptString: (raw) => {
       const text = Buffer.from(raw).toString('utf8');
-      if (!text.startsWith(HEAD)) throw new Error('예전 형식의 파일이에요.');
+      if (!text.startsWith(HEAD)) throw localError(t('main.plainStorage.fileOlderFormat'));
       return text.slice(HEAD.length);
     },
   };

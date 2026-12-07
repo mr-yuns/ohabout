@@ -4,6 +4,8 @@
 //   replyRaw        답장 초안 RFC 2822(같은 스레드: In-Reply-To·References, 제목 Re:, UTF-8 base64)
 // history.list 가 404 면 historyId 가 너무 오래돼 Gmail 이 지운 것이라 code history_gone 으로 알려요(poller 가 다시 맞춰요).
 import { mailPlain } from '../../../core/hookPresets/google.mjs';
+import { t } from '../../../core/i18n/index.mjs';
+import { localError } from '../../localError.mjs';
 
 const enc = encodeURIComponent;
 
@@ -29,7 +31,7 @@ export function gmailApi(req, base) {
         try {
           r = await req('GET', u('/history', { startHistoryId, historyTypes: 'messageAdded', maxResults: 100, pageToken }));
         } catch (e) {
-          if (e?.status === 404) throw Object.assign(new Error('Gmail 기록 번호가 너무 오래됐어요.'), { code: 'history_gone', status: 404 });
+          if (e?.status === 404) throw Object.assign(localError(t('main.gmail.gmailHistoryNumberToo')), { code: 'history_gone', status: 404 });
           throw e;
         }
         for (const h of r.history || []) for (const a of h.messagesAdded || []) if (a?.message?.id) ids.set(a.message.id, { id: a.message.id, threadId: a.message.threadId || '', labelIds: a.message.labelIds || [] });
@@ -66,7 +68,7 @@ function walk(part, out) {
   if (!part) return;
   const type = String(part.mimeType || '').toLowerCase();
   const name = part.filename || '';
-  if (name || (part.body?.attachmentId && !type.startsWith('text/'))) { out.attachments.push({ name: name || '(이름 없음)', size: Number(part.body?.size) || 0, type }); return; }
+  if (name || (part.body?.attachmentId && !type.startsWith('text/'))) { out.attachments.push({ name: name || '(이름 없음)', size: Number(part.body?.size) || 0, type }); return; } // hangul-ok: fallback name in summary data
   if (type === 'text/plain' && part.body?.data && !out.plain) out.plain = b64(part.body.data);
   else if (type === 'text/html' && part.body?.data && !out.html) out.html = b64(part.body.data);
   for (const p of part.parts || []) walk(p, out);

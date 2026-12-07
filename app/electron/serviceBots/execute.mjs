@@ -30,6 +30,7 @@ import { forcedApproval } from './extGuard.mjs';
 import { ensureCodexGuard, projectCodexFiles } from './codexGuard.mjs';
 import { prepareBotCodexHome } from './botCodexHome.mjs';
 import { maskSecrets } from '../secrets.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 const int = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : 0);
 
@@ -87,16 +88,16 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
 export function createExecute({ runners, available = () => true, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
   const botCodexHome = () => {
     if (!codexHomeDir) return null; // 홈 자리가 없으면(시험) 실행하지 않음
-    try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; }
+    try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
   };
   // readDirs: 쓰기도 되는 더 연 폴더(worktree 실행의 봇 폴더: MEMORY.md), readOnlyDirs: 읽기만 여는 폴더(봇 설정의 "읽을 폴더", 보안 리뷰 H4)
   return async function execute({ platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false }) {
-    if (!platform || !available(platform)) throw friendly('이 Mac에서 봇의 에이전트 플랫폼을 쓸 수 없어요.', 'platform_unavailable');
+    if (!platform || !available(platform)) throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
     const codexHomeArg = () => {
       const home = botCodexHome();
       if (!home) {
-        warn('봇 전용 Codex 홈을 쓸 수 없어(로그인 파일 없음) Codex 서비스 봇 실행을 하지 않았어요.');
-        throw friendly('봇 전용 Codex 홈을 준비하지 못해 실행하지 않았어요.', 'codex_home');
+        warn('봇 전용 Codex 홈을 쓸 수 없어(로그인 파일 없음) Codex 서비스 봇 실행을 하지 않았어요.'); // hangul-ok: log
+        throw friendly(t('main.execute.botsCodexHomeCouldnt'), 'codex_home');
       }
       return { codexHome: home };
     };
@@ -105,16 +106,16 @@ export function createExecute({ runners, available = () => true, now = Date.now,
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];
     let r;
     if (isAcpPlatform(platform)) {
-      if (typeof runners.acp !== 'function') throw friendly('이 Mac에서 봇의 에이전트 플랫폼을 쓸 수 없어요.', 'platform_unavailable');
-      if (mode !== 'safe' && foreign) throw friendly('남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 일하지 않아요.', 'acp_foreign');
+      if (typeof runners.acp !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
+      if (mode !== 'safe' && foreign) throw friendly(t('main.execute.runsStartedOtherPeoples'), 'acp_foreign');
       r = mode === 'safe'
         ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: dirs }, approval: '', askApproval: deny, signal })
         : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk).approval, askApproval, signal });
     } else if (platform === 'claude' || platform === 'codex') {
       const run = runners[platform];
-      if (typeof run !== 'function') throw friendly('이 Mac에서 봇의 에이전트 플랫폼을 쓸 수 없어요.', 'platform_unavailable');
+      if (typeof run !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
       if (platform === 'codex' && mode !== 'safe' && forceAsk && !(await codexGuard(cwd).catch(() => false))) {
-        throw friendly('Codex 강제 승인 규칙을 실행 폴더에 둘 수 없어 실행하지 않았어요.', 'codex_guard');
+        throw friendly(t('main.execute.codexForcedApprovalRules'), 'codex_guard');
       }
       // 저장소가 스스로 둔 Codex 설정(.codex/rules 의 allow·.codex/config.toml)은 샌드박스·승인을 건너뛸 수 있어 실행 전에 주인에게 물어요(보안 리뷰 H3 남은 것)
       if (platform === 'codex' && mode !== 'safe') {
@@ -122,11 +123,11 @@ export function createExecute({ runners, available = () => true, now = Date.now,
         if (found.length) {
           const keys = await configHighlights(found).catch(() => []);
           const ok = await askApproval({
-            kind: 'svcCodexConfig', tool: 'Codex 저장소 설정으로 실행', forced: true, noRemember: true,
-            reason: `실행 폴더의 저장소에 Codex 설정이 있어요. 그 안의 allow 규칙·설정은 샌드박스와 승인을 건너뛸 수 있어요. 이 설정 그대로 봇을 실행할까요?`,
+            kind: 'svcCodexConfig', tool: t('main.execute.runRepositorysCodexSettings'), forced: true, noRemember: true,
+            reason: t('main.execute.repositoryRunFolderHas'),
             detail: [found.join('\n'), ...(keys.length ? ['', ...keys] : [])].join('\n'),
           }).catch(() => 'deny');
-          if (ok !== 'once') throw friendly('저장소에 Codex 설정(.codex)이 있어 주인이 허용하지 않아 실행하지 않았어요.', 'codex_project');
+          if (ok !== 'once') throw friendly(t('main.execute.repositoryHasCodexSettings'), 'codex_project');
         }
       }
       r = mode === 'safe'
@@ -136,7 +137,7 @@ export function createExecute({ runners, available = () => true, now = Date.now,
           ...(platform === 'claude' && forceAsk ? { forceAsk } : {}), ...(platform === 'codex' ? codexHomeArg() : {}),
         });
     } else {
-      throw friendly('봇이 쓸 수 없는 플랫폼이에요.', 'platform_unavailable');
+      throw friendly(t('main.execute.botCantUsePlatform'), 'platform_unavailable');
     }
     return { text: String(r?.text || '').trim(), usage: usageOf(r?.usage, now() - started) };
   };

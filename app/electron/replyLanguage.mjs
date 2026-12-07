@@ -6,5 +6,5 @@ import { DEFAULT_LOCALE, packMeta } from '../core/i18n/packs.mjs';
 
 export function replyLanguageRule(fallbackLocale = getLocale()) {
   const name = (packMeta(fallbackLocale) || packMeta(DEFAULT_LOCALE)).englishName;
-  return `사람이 쓴 언어로 답하세요. 언어를 알 수 없으면 ${name} 언어로 답하세요.`;
+  return `사람이 쓴 언어로 답하세요. 언어를 알 수 없으면 ${name} 언어로 답하세요.`; // hangul-ok: AI-facing prompt
 }

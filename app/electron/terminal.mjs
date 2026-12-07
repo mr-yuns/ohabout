@@ -5,18 +5,22 @@ import { userInfo } from 'node:os';
 import { childEnv } from './ai/locate.mjs';
 import { validSessionId } from './resume.mjs';
 import { cliName, platformOf } from './agentPlatforms.mjs';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const require = createRequire(import.meta.url);
 
+// 셸 탭에 저장하는 이름표: 화면(app/src/lib/sessionSwitcher.js)이 이 글로 알아보고 지금 언어로 바꿔 보여요.
+export const SHELL_LABEL = '셸'; // hangul-ok: stable shell-tab label matched by the renderer (sessionSwitcher)
 export function terminalLaunch(cwd, mode, ai, sessionId, bin) {
   if (!cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
-    throw new Error('작업 폴더를 찾을 수 없어요. 폴더를 다시 선택해 주세요.');
+    throw localError(t('main.terminal.couldntFindWorkFolder'));
   }
-  if (mode === 'shell') return { cwd, file: userInfo().shell || '/bin/zsh', args: ['-l'], label: '셸' };
+  if (mode === 'shell') return { cwd, file: userInfo().shell || '/bin/zsh', args: ['-l'], label: SHELL_LABEL };
   if (mode === 'agent') return agentLaunch(cwd, ai, bin);
-  if (!['claude', 'codex'].includes(ai) || !bin || !isAbsolute(bin)) throw new Error('공식 CLI 실행 파일을 찾을 수 없어요. 설정에서 설치 상태를 확인해 주세요.');
-  if (mode === 'resume' && !validSessionId(sessionId)) throw new Error('이어 갈 작업이 없어요. 새 터미널을 열 수 있어요.');
-  if (mode !== 'resume' && mode !== ai) throw new Error('터미널 실행 방식이 올바르지 않아요.');
+  if (!['claude', 'codex'].includes(ai) || !bin || !isAbsolute(bin)) throw localError(t('main.terminal.couldntFindOfficialCli'));
+  if (mode === 'resume' && !validSessionId(sessionId)) throw localError(t('main.terminal.theresNoTaskContinue'));
+  if (mode !== 'resume' && mode !== ai) throw localError(t('main.terminal.terminalLaunchModeIsnt'));
   return { cwd, file: bin, args: mode === 'resume' ? [ai === 'claude' ? '--resume' : 'resume', sessionId] : [], label: ai === 'claude' ? 'Claude Code' : 'Codex' };
 }
 
@@ -26,14 +30,14 @@ export function terminalLaunch(cwd, mode, ai, sessionId, bin) {
  */
 export function agentLaunch(cwd, ai, bin, shell = userInfo().shell || '/bin/zsh') {
   const p = platformOf(ai);
-  if (!p || p.connect === 'native') throw new Error('터미널로 열 수 없는 에이전트예요.');
-  if (!bin || !isAbsolute(bin)) throw new Error(`${cliName(p.id)}를 찾지 못했어요. 설치한 뒤 다시 열어 주세요.`);
+  if (!p || p.connect === 'native') throw localError(t('main.terminal.agentCantOpenedTerminal'));
+  if (!bin || !isAbsolute(bin)) throw localError(t('main.terminal.couldntFindInstallThen', { cliName: cliName(p.id) }));
   const extra = p.launch ? p.launch.split(/\s+/).slice(1) : [];
   return { cwd, file: shell, args: ['-ilc', 'exec "$0" "$@"', bin, ...extra], label: p.label, pathFirst: dirname(bin) };
 }
 
 export function terminalSize(size) {
-  if (!Number.isSafeInteger(size?.cols) || !Number.isSafeInteger(size?.rows) || size.cols < 1 || size.rows < 1) throw new Error('터미널 크기를 확인할 수 없어요.');
+  if (!Number.isSafeInteger(size?.cols) || !Number.isSafeInteger(size?.rows) || size.cols < 1 || size.rows < 1) throw localError(t('main.terminal.couldntCheckTerminalSize'));
   return { cols: Math.min(size.cols, 1000), rows: Math.min(size.rows, 500) };
 }
 
@@ -57,7 +61,7 @@ export function createTerminal({ cwd, file, args, pathFirst = '' }, size, onData
 export function terminalBusy({ child, exited, launch, lastOutputAt = 0 } = {}, now = Date.now()) {
   if (!child || exited) return false;
   // Claude Code·Codex 는 열려 있기만 하면 늘 셀 수 없습니다(⌘Q·macOS 재시작을 매번 막음). 최근 10초 안에 출력이 있었을 때(답을 쓰는 중)만 셉니다.
-  if (launch?.label !== '셸') return now - lastOutputAt < 10_000;
+  if (launch?.label !== SHELL_LABEL) return now - lastOutputAt < 10_000;
   try {
     const front = basename(String(child.process || '')).replace(/^-/, '');
     return !front || front !== basename(String(launch.file || ''));

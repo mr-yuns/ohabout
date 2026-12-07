@@ -56,6 +56,7 @@ window.room = Object.fromEntries(Object.entries(window.roomBridge).map(([name, f
   try { if (r.error.key && tNow.has(r.error.key)) shown = tNow(r.error.key, r.error.params); } catch { /* 열쇠를 못 그리면 한국어 원문을 그대로 보여요 */ }
   const e = new Error(shown);
   e.code = r.error.code;
+  if (r.error.local) e.local = true; // 메인이 직접 쓴 안내(그대로 보여 줘도 되는 글)
   if (r.error.detail) e.detail = r.error.detail; // 서버가 덧붙인 정보(누가 언제 비밀번호를 재설정했는지 등)
   throw e;
 }]));

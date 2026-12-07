@@ -134,7 +134,7 @@ export class WorkspaceSync {
     } catch (e) {
       if (e?.status === 404 && e?.code !== 'no_room') { this.unsupported = true; return 'skip'; }
       if (e?.status === 404 || e?.status === 403) return 'skip'; // 나갔거나 없어진 대화: 올릴 곳이 없음
-      this.warn('작업 공간 상태를 서버에 올리지 못했어요', e);
+      this.warn('작업 공간 상태를 서버에 올리지 못했어요', e); // hangul-ok: log
       return 'skip';
     }
   }
@@ -152,7 +152,7 @@ export class WorkspaceSync {
     let list;
     try { list = await this.api('GET', '/api/me/workspaces'); } catch (e) {
       if (e?.status === 404 && e?.code !== 'no_room') return out; // 목록 경로가 없는 서버: 지울 것은 맞추지 않음
-      this.warn('작업 공간 목록을 받지 못했어요', e);
+      this.warn('작업 공간 목록을 받지 못했어요', e); // hangul-ok: log
       return out;
     }
     const mine = new Set(localRooms.map(Number));
@@ -163,7 +163,7 @@ export class WorkspaceSync {
       let shown = null;
       try { shown = openAtRest(row.sealed, me, { key: `ws:${id}`, rev: Number(row.rev) || 0 }); } catch { shown = null; }
       if (shown?.device !== device) continue;
-      try { await this.api('DELETE', `/api/rooms/${id}/workspace`); out.deleted += 1; } catch (e) { this.warn('남은 작업 공간 줄을 지우지 못했어요', e); }
+      try { await this.api('DELETE', `/api/rooms/${id}/workspace`); out.deleted += 1; } catch (e) { this.warn('남은 작업 공간 줄을 지우지 못했어요', e); } // hangul-ok: log
     }
     return out;
   }

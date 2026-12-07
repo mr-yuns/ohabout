@@ -14,30 +14,29 @@ import { cleanQuotes, quoteIssue, quoteProblem } from './quotes.mjs';
 import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme } from '../core/settings.mjs';
 import { LANGUAGE_SETTINGS } from '../core/i18n/locale.mjs';
+import { t as tr } from '../core/i18n/index.mjs';
 
 const bad = (message) => {
   const e = new Error(message);
   e.code = 'bad_input';
+  e.local = true; // 우리가 쓴 안내(화면에 그대로 보여 줘도 되는 글)
   return e;
 };
 
 /** 방 번호: 양의 정수만(경로 조각이나 __proto__ 같은 글자를 넣을 수 없게). */
 export function roomNo(value) {
   const id = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : NaN;
-  if (!Number.isSafeInteger(id) || id <= 0) throw bad('채널·다이렉트 메시지 번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(id) || id <= 0) throw bad(tr('main.ipcGuard.channelDirectMessageNumber'));
   return id;
 }
 
 /** 글·파일·질문 번호: 양의 정수만. */
-// 받침에 따라 이/가를 붙입니다(‘받는 사람’처럼 이름이 달라도 맞게).
-const withGa = (word) => {
-  const code = String(word).trim().slice(-1).charCodeAt(0);
-  return `${word}${code >= 0xAC00 && code <= 0xD7A3 && (code - 0xAC00) % 28 !== 0 ? '이' : '가'}`;
-};
+// what 은 필드 이름의 id(main.field.*)예요. 문장 하나를 키 하나로 만들어 조사도 사전이 골라요.
+const fieldOf = (what) => tr(`main.field.${what}`);
 
-export function idNo(value, what = '번호') {
+export function idNo(value, what = 'number') {
   const id = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : NaN;
-  if (!Number.isSafeInteger(id) || id <= 0) throw bad(`${withGa(what)} 맞지 않아요.`);
+  if (!Number.isSafeInteger(id) || id <= 0) throw bad(tr('main.ipcGuard.invalidField', { field: fieldOf(what) }));
   return id;
 }
 
@@ -49,13 +48,13 @@ export const FEEDBACK_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'mov',
  * @returns {{ name: string, ext: string, bytes: Buffer }}
  */
 export function feedbackFile(file) {
-  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw bad('올릴 파일이 맞지 않아요.');
+  if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw bad(tr('main.app.fileUploadIsntValid'));
   const name = feedbackFileName(file.name);
   const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
-  if (!FEEDBACK_EXTS.includes(ext)) throw bad('이미지와 동영상만 올릴 수 있어요.');
+  if (!FEEDBACK_EXTS.includes(ext)) throw bad(tr('main.ipcGuard.onlyImagesVideosUploaded'));
   const bytes = file.bytes instanceof ArrayBuffer ? Buffer.from(file.bytes) : Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength);
-  if (!bytes.length) throw bad('빈 파일은 올릴 수 없어요.');
-  if (bytes.length > FEEDBACK_FILE_MAX) throw bad('파일 하나는 100MB까지 올릴 수 있어요.');
+  if (!bytes.length) throw bad(tr('main.ipcGuard.emptyFilesCantUploaded'));
+  if (bytes.length > FEEDBACK_FILE_MAX) throw bad(tr('main.ipcGuard.files100Mb'));
   return { name, ext, bytes };
 }
 /** 개선 요청 첨부의 이름: 경로 조각·제어 문자·글자 방향을 뒤집는 문자를 지우고 120자로 자릅니다. */
@@ -68,26 +67,26 @@ export function feedbackFileName(raw) {
 
 /** 방 서버의 첨부 파일 번호: 16진수 글자만(서버가 무작위로 만든 값). 경로 조각을 넣을 수 없습니다. */
 export function fileNo(value) {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8,64}$/.test(value)) throw bad('파일 번호가 맞지 않아요.');
+  if (typeof value !== 'string' || !/^[0-9a-f]{8,64}$/.test(value)) throw bad(tr('main.ipcGuard.fileNumberIsntValid'));
   return value;
 }
 
 /** 0 도 받는 번호(안 읽은 구간의 시작, 보고 있는 방 없음 등). */
 export function countNo(value) {
   const n = Number(value ?? 0);
-  if (!Number.isSafeInteger(n) || n < 0) throw bad('번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(n) || n < 0) throw bad(tr('main.ipcGuard.numberIsntValid'));
   return n;
 }
 
-export function text(value, max, what = '내용') {
+export function text(value, max, what = 'content') {
   const s = value === undefined || value === null ? '' : String(value);
-  if (s.length > max) throw bad(`${withGa(what)} 너무 길어요.`);
+  if (s.length > max) throw bad(tr('main.ipcGuard.fieldTooLong', { field: fieldOf(what) }));
   return s;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export function uuid(value, what = '번호') {
-  if (typeof value !== 'string' || !UUID.test(value)) throw bad(`${withGa(what)} 맞지 않아요.`);
+export function uuid(value, what = 'number') {
+  if (typeof value !== 'string' || !UUID.test(value)) throw bad(tr('main.ipcGuard.invalidField', { field: fieldOf(what) }));
   return value;
 }
 
@@ -96,57 +95,57 @@ const TASK_STATUSES = ['todo', 'doing', 'waiting', 'done', 'dropped'];
 
 /** 진행 단계 번호: 서버가 만든 짧은 글자(영문·숫자·-·_)만. */
 export function stageNo(value) {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(value)) throw bad('진행 단계가 맞지 않아요.');
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(value)) throw bad(tr('main.ipcGuard.progressStageIsntValid'));
   return value;
 }
 
 // 할 일 한 줄: 제목은 한 줄 200자, 메모는 2,000자.
 function taskTitle(value) {
-  const title = text(value, 200, '할 일').replace(/\s+/g, ' ').trim();
-  if (!title) throw bad('할 일을 입력해 주세요.');
+  const title = text(value, 200, 'todo').replace(/\s+/g, ' ').trim();
+  if (!title) throw bad(tr('main.ipcGuard.enterDo'));
   return title;
 }
 
 /** 올릴 할 일 목록: [{ stageId, title, note?, ownerId? }] 1~20개. byAi 는 화면이 정하지 못합니다(사람이 올린 것). */
 export function taskItems(items) {
-  if (!Array.isArray(items) || !items.length || items.length > 20) throw bad('할 일은 한 번에 20개까지 올릴 수 있어요.');
+  if (!Array.isArray(items) || !items.length || items.length > 20) throw bad(tr('main.ipcGuard.post20DosOnce'));
   return items.map((it) => {
-    if (!it || typeof it !== 'object') throw bad('할 일이 맞지 않아요.');
-    return { stageId: stageNo(it.stageId), title: taskTitle(it.title), note: text(it.note, 2000, '메모'), ...(it.ownerId === undefined ? {} : { ownerId: idNo(it.ownerId, '분담할 사람 번호') }) };
+    if (!it || typeof it !== 'object') throw bad(tr('main.ipcGuard.doIsntValid'));
+    return { stageId: stageNo(it.stageId), title: taskTitle(it.title), note: text(it.note, 2000, 'note'), ...(it.ownerId === undefined ? {} : { ownerId: idNo(it.ownerId, 'assigneeNo') }) };
   });
 }
 
 /** 할 일 고치기: 상태·제목·메모·기다리는 질문·순서 가운데 준 것만. */
 export function taskPatch(patch) {
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw bad('고칠 내용이 맞지 않아요.');
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw bad(tr('main.ipcGuard.contentEditIsntValid'));
   const out = {};
   if (patch.expectedRevision !== undefined) {
-    if (!Number.isSafeInteger(patch.expectedRevision) || patch.expectedRevision < 0) throw bad('할 일 버전이 맞지 않아요.');
+    if (!Number.isSafeInteger(patch.expectedRevision) || patch.expectedRevision < 0) throw bad(tr('main.ipcGuard.doVersionIsntValid'));
     out.expectedRevision = patch.expectedRevision;
   }
   if (patch.status !== undefined) {
-    if (!TASK_STATUSES.includes(patch.status)) throw bad('할 일의 상태가 맞지 않아요.');
+    if (!TASK_STATUSES.includes(patch.status)) throw bad(tr('main.ipcGuard.doStatusIsntValid'));
     out.status = patch.status;
   }
   if (patch.title !== undefined) out.title = taskTitle(patch.title);
-  if (patch.note !== undefined) out.note = text(patch.note, 2000, '메모');
-  if (patch.handoff !== undefined) out.handoff = text(patch.handoff, 4000, '넘길 내용');
-  if (patch.questionId !== undefined) out.questionId = patch.questionId === null ? null : idNo(patch.questionId, '질문 번호');
-  if (patch.ownerId !== undefined) out.ownerId = idNo(patch.ownerId, '분담할 사람 번호'); // 맡을 사람 바꾸기(맡지 않기·내가 맡기)
+  if (patch.note !== undefined) out.note = text(patch.note, 2000, 'note');
+  if (patch.handoff !== undefined) out.handoff = text(patch.handoff, 4000, 'handoffBody');
+  if (patch.questionId !== undefined) out.questionId = patch.questionId === null ? null : idNo(patch.questionId, 'questionNo');
+  if (patch.ownerId !== undefined) out.ownerId = idNo(patch.ownerId, 'assigneeNo'); // 맡을 사람 바꾸기(맡지 않기·내가 맡기)
   if (patch.order !== undefined) {
-    if (!Number.isSafeInteger(patch.order) || patch.order < 0 || patch.order > 1e6) throw bad('순서가 맞지 않아요.');
+    if (!Number.isSafeInteger(patch.order) || patch.order < 0 || patch.order > 1e6) throw bad(tr('main.ipcGuard.orderIsntValid'));
     out.order = patch.order;
   }
-  if (!Object.keys(out).length || (Object.keys(out).length === 1 && Object.hasOwn(out, 'expectedRevision'))) throw bad('고칠 내용이 없어요.');
+  if (!Object.keys(out).length || (Object.keys(out).length === 1 && Object.hasOwn(out, 'expectedRevision'))) throw bad(tr('main.ipcGuard.theresNothingChange'));
   return out;
 }
 
 // 고친 질문 목록: [{ to: 구성원 번호, text }] 3개까지.
 function flowQuestions(list) {
-  if (!Array.isArray(list) || list.length > 3) throw bad('질문은 3개까지 올릴 수 있어요.');
+  if (!Array.isArray(list) || list.length > 3) throw bad(tr('main.ipcGuard.post3Questions'));
   return list.map((q) => {
-    if (!q || typeof q !== 'object') throw bad('질문이 맞지 않아요.');
-    return { to: idNo(q.to, '받는 사람'), text: text(q.text, 2000, '질문') };
+    if (!q || typeof q !== 'object') throw bad(tr('main.ipcGuard.questionIsntValid'));
+    return { to: idNo(q.to, 'recipient'), text: text(q.text, 2000, 'question') };
   });
 }
 
@@ -154,31 +153,31 @@ function flowQuestions(list) {
 /** 맡겨진 할 일을 승인할 때 고친 제목·메모(준 것만). */
 export function assignedEdit(edited) {
   if (edited === undefined || edited === null) return {};
-  if (typeof edited !== 'object' || Array.isArray(edited)) throw bad('고친 내용이 맞지 않아요.');
-  if (edited.expectedRevision !== undefined && (!Number.isSafeInteger(edited.expectedRevision) || edited.expectedRevision < 0)) throw bad('할 일 버전이 맞지 않아요.');
+  if (typeof edited !== 'object' || Array.isArray(edited)) throw bad(tr('main.app.editedContentIsntValid'));
+  if (edited.expectedRevision !== undefined && (!Number.isSafeInteger(edited.expectedRevision) || edited.expectedRevision < 0)) throw bad(tr('main.ipcGuard.doVersionIsntValid'));
   return {
     ...(edited.title !== undefined ? { title: taskTitle(edited.title) } : {}),
-    ...(edited.note !== undefined ? { note: text(edited.note, 2000, '메모') } : {}),
+    ...(edited.note !== undefined ? { note: text(edited.note, 2000, 'note') } : {}),
     ...(edited.expectedRevision !== undefined ? { expectedRevision: edited.expectedRevision } : {}),
   };
 }
 
 export function planEdit(edited) {
   if (edited === undefined || edited === null) return {};
-  if (typeof edited !== 'object' || Array.isArray(edited)) throw bad('고친 내용이 맞지 않아요.');
+  if (typeof edited !== 'object' || Array.isArray(edited)) throw bad(tr('main.app.editedContentIsntValid'));
   const out = {};
   if (edited.items !== undefined) {
-    if (!Array.isArray(edited.items) || edited.items.length > 20) throw bad('할 일은 한 번에 20개까지 올릴 수 있어요.');
+    if (!Array.isArray(edited.items) || edited.items.length > 20) throw bad(tr('main.ipcGuard.post20DosOnce'));
     out.items = edited.items.map((it) => {
-      if (!it || typeof it !== 'object') throw bad('할 일이 맞지 않아요.');
+      if (!it || typeof it !== 'object') throw bad(tr('main.ipcGuard.doIsntValid'));
       // ownerId: 나눠 맡을 사람(같은 역할 구성원). 없거나 null 이면 나.
-      return { title: taskTitle(it.title), note: text(it.note, 2000, '메모'), ...(it.ownerId !== undefined && it.ownerId !== null ? { ownerId: idNo(it.ownerId, '분담할 사람 번호') } : {}) };
+      return { title: taskTitle(it.title), note: text(it.note, 2000, 'note'), ...(it.ownerId !== undefined && it.ownerId !== null ? { ownerId: idNo(it.ownerId, 'assigneeNo') } : {}) };
     });
   }
   if (edited.questions !== undefined) {
-    if (!Array.isArray(edited.questions) || edited.questions.length > 2) throw bad('제안에는 질문을 두 개까지 담을 수 있어요.');
+    if (!Array.isArray(edited.questions) || edited.questions.length > 2) throw bad(tr('main.ipcGuard.suggestionIncludeTwoQuestions'));
     out.questions = flowQuestions(edited.questions);
-    if (out.questions.some(q => !q.text)) throw bad('질문 내용을 입력해 주세요.');
+    if (out.questions.some(q => !q.text)) throw bad(tr('main.ipcGuard.enterQuestion'));
   }
   return out;
 }
@@ -186,13 +185,13 @@ export function planEdit(edited) {
 /** 결과 승인 때 고친 내용: { share?: 방에 올릴 글, handoff?: 넘길 내용, questions?: [{ to, text }], answer?: 내 AI가 나에게 물은 것에 단 답 }. */
 export function resultEdit(edited) {
   if (edited === undefined || edited === null) return {};
-  if (typeof edited !== 'object' || Array.isArray(edited)) throw bad('고친 내용이 맞지 않아요.');
+  if (typeof edited !== 'object' || Array.isArray(edited)) throw bad(tr('main.app.editedContentIsntValid'));
   const out = {};
   if (typeof edited.basisStamp === 'string' && /^[a-f0-9]{16}$/.test(edited.basisStamp)) out.basisStamp = edited.basisStamp;
-  if (edited.share !== undefined) out.share = text(edited.share, 20000, '올릴 내용');
-  if (edited.handoff !== undefined) out.handoff = text(edited.handoff, 4000, '넘길 내용');
+  if (edited.share !== undefined) out.share = text(edited.share, 20000, 'postBody');
+  if (edited.handoff !== undefined) out.handoff = text(edited.handoff, 4000, 'handoffBody');
   if (edited.questions !== undefined) out.questions = flowQuestions(edited.questions);
-  if (edited.answer !== undefined) out.answer = text(edited.answer, 4000, '답');
+  if (edited.answer !== undefined) out.answer = text(edited.answer, 4000, 'answer');
   return out;
 }
 
@@ -217,41 +216,41 @@ export function isAccountDeletionSend(method, path) {
 
 /** Claude·Codex 의 CLI 파일·명령을 직접 쓰는 기능(지침 파일·MCP·다른 앱 대화 가져오기 등)의 AI 이름: claude·codex 만. ACP 에이전트는 그 기능이 없어(플랫폼 차이) 받지 않아요. */
 export function aiNo(value) {
-  if (value !== 'claude' && value !== 'codex') throw bad('플랫폼 이름이 맞지 않아요.');
+  if (value !== 'claude' && value !== 'codex') throw bad(tr('main.app.platformNameIsntValid'));
   return value;
 }
 
 /** 대화로 쓰는 AI: Claude·Codex 와 ACP 플랫폼 모두(electron/agentPlatforms.mjs). 홈 대화·채널의 내 AI 가 같은 규칙이에요. */
 export function homeAiNo(value) {
-  if (!isChatPlatform(value)) throw bad('플랫폼 이름이 맞지 않아요.');
+  if (!isChatPlatform(value)) throw bad(tr('main.app.platformNameIsntValid'));
   return value;
 }
 
 // 홈 대화는 그 대화에, 방에서는 방 범위에 저장합니다.
 export function aiOptionScope(ai, raw, soloStore, rooms) {
   if (raw == null) return null;
-  if (typeof raw !== 'object') throw bad('범위가 맞지 않아요.');
+  if (typeof raw !== 'object') throw bad(tr('main.app.scopeIsntValid'));
   if (raw.key !== undefined) {
     const key = soloNo(raw.key);
     const p = parseSolo(key);
     const meta = soloStore.get(key);
     // 그 대화의 에이전트와 요청의 AI 가 같아야 합니다(다른 에이전트의 설정을 이 대화에 쓰거나 이 대화의 세션에 보내지 않게).
-    if ((meta?.ai || p.ai) !== ai) throw bad('이 작업의 에이전트와 맞지 않는 설정이에요.');
+    if ((meta?.ai || p.ai) !== ai) throw bad(tr('main.ipcGuard.settingDoesntMatchTasks'));
     // Claude·Codex 앱에서 시작해 ohabout 에서 아직 보내지 않은 대화는 ohabout 기록(meta)이 없어요. 그래도 그 대화의 설정을 고를 수 있어요(저장할 때 기록을 만듦).
     // 새 대화(new-)와 ACP 대화는 ohabout 이 만들 때 기록이 생기므로, 기록이 없으면 사라진 대화예요.
-    if (!meta && (p.fresh || isAcpPlatform(p.ai))) throw bad('작업을 찾지 못했어요. 목록에서 다시 선택해 주세요.');
+    if (!meta && (p.fresh || isAcpPlatform(p.ai))) throw bad(tr('main.ipcGuard.couldntFindTaskSelect'));
     return { key };
   }
   const roomId = roomNo(raw.roomId);
-  if (!rooms.has(roomId)) throw bad('참여한 채널이나 다이렉트 메시지가 아니에요.');
+  if (!rooms.has(roomId)) throw bad(tr('main.ipcGuard.isntChannelDirectMessage'));
   return { roomId };
 }
 
 /** @파일 멘션의 검색 글자: 글자만, 200자까지, 제어 문자는 받지 않습니다(빈 글자는 전체 목록). */
 export function mentionQuery(value) {
-  if (value !== undefined && value !== null && typeof value !== 'string') throw bad('검색할 글자가 맞지 않아요.');
+  if (value !== undefined && value !== null && typeof value !== 'string') throw bad(tr('main.ipcGuard.searchTextIsntValid'));
   const s = String(value || '');
-  if (s.length > 200 || /[\u0000-\u001f]/.test(s)) throw bad('검색할 글자가 맞지 않아요.');
+  if (s.length > 200 || /[\u0000-\u001f]/.test(s)) throw bad(tr('main.ipcGuard.searchTextIsntValid'));
   return s;
 }
 
@@ -272,14 +271,14 @@ export function aiOptionsPatch(ai, raw) {
 export function slashRequest(body, opts) {
   if (!opts || typeof opts !== 'object' || opts.command !== true) return null;
   const parsed = parseSlashInput(body);
-  if (!parsed || !validCommandName(parsed.name)) throw bad('명령 이름이 맞지 않아요.');
+  if (!parsed || !validCommandName(parsed.name)) throw bad(tr('main.ipcGuard.commandNameIsntValid'));
   return { ai: aiNo(opts.ai), name: parsed.name };
 }
 
 /** 앱 명령으로 부르는 Codex 기능(압축·검토·AGENTS.md 만들기): { op } 가 정해진 이름일 때만. 없으면 ''. */
 export function opRequest(opts) {
   if (!opts || typeof opts !== 'object' || opts.op === undefined) return '';
-  if (!['compact', 'review', 'init', 'goal'].includes(opts.op)) throw bad('명령 이름이 맞지 않아요.');
+  if (!['compact', 'review', 'init', 'goal'].includes(opts.op)) throw bad(tr('main.ipcGuard.commandNameIsntValid'));
   return opts.op;
 }
 
@@ -290,11 +289,11 @@ export function opRequest(opts) {
 export function reviewTargetInput(opts) {
   const t = opts && typeof opts === 'object' ? opts.target : undefined;
   if (t === undefined || t === null) return null;
-  if (!t || typeof t !== 'object' || Array.isArray(t)) throw bad('검토 대상이 맞지 않아요.');
+  if (!t || typeof t !== 'object' || Array.isArray(t)) throw bad(tr('main.ipcGuard.reviewTargetIsntValid'));
   if (t.type === 'uncommittedChanges') return { type: 'uncommittedChanges' };
   if (t.type === 'baseBranch' && typeof t.branch === 'string' && /^(?!-)[\w./@+-]{1,200}$/.test(t.branch) && !t.branch.includes('..')) return { type: 'baseBranch', branch: t.branch };
   if (t.type === 'commit' && typeof t.sha === 'string' && /^[0-9a-f]{7,64}$/i.test(t.sha)) return { type: 'commit', sha: t.sha, ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200) } : {}) };
-  throw bad('검토 대상이 맞지 않아요.');
+  throw bad(tr('main.ipcGuard.reviewTargetIsntValid'));
 }
 
 // "내 AI" 입력칸에 붙인 고른 글(방의 대화에서 고른 글). 없으면 빈 목록, 모양이 맞지 않거나 상한을 넘으면 보내지 않습니다.
@@ -324,7 +323,7 @@ export function isServiceBotControlApi(method, path, body) {
   if (method === 'PATCH') return body?.sealed !== undefined && /^\/api\/svc-bots\/\d+(?:\/triggers\/\d+)?$/.test(path);
   return method === 'POST' && /^\/api\/svc-bots\/(?:ext-asks\/[A-Za-z0-9_-]{22}|runs\/\d+\/reply)$/.test(path);
 }
-export const QUESTION_CONTEXT_NOTICE = '최근 메시지 참고를 켤까요? 메시지가 Anthropic·OpenAI로 보내져요.';
+export const questionContextNotice = () => tr('main.ipcGuard.questionContextNotice');
 
 /**
  * 바꾸려는 설정 가운데 "지키는 힘을 낮추는 것"을 골라 설명을 돌려줍니다. 이런 변경은 메인 프로세스의 확인 창을 거칩니다
@@ -334,15 +333,15 @@ export const QUESTION_CONTEXT_NOTICE = '최근 메시지 참고를 켤까요? �
  */
 export function loweredSecurity(before, patch) {
   const out = [];
-  if (patch.investigateWithMySettings === true && !before.investigateWithMySettings) out.push('질문 조사에도 내 설정이 실려요.');
-  if (patch.reviewBeforeShare === false && before.reviewBeforeShare) out.push('봇과 작업 공간의 답이 확인 없이 채널이나 다이렉트 메시지에 공유돼요.');
+  if (patch.investigateWithMySettings === true && !before.investigateWithMySettings) out.push(tr('main.ipcGuard.settingsAlsoIncludedWhen'));
+  if (patch.reviewBeforeShare === false && before.reviewBeforeShare) out.push(tr('main.ipcGuard.botWorkAreaAnswers'));
   // 원격 내 AI 의 두 스위치는 기본이 켜짐이라, 꺼 두었다가 다시 켤 때만 묻습니다(값이 없으면 켜짐으로 봄).
-  if (patch.remoteAi === true && before.remoteAi === false) out.push('폰에서 작업 공간을 사용할 수 있어요.');
-  if (patch.remoteApprovals === true && before.remoteApprovals === false) out.push('폰에서도 승인할 수 있어요.');
+  if (patch.remoteAi === true && before.remoteAi === false) out.push(tr('main.ipcGuard.workAreaUsedPhone'));
+  if (patch.remoteApprovals === true && before.remoteApprovals === false) out.push(tr('main.ipcGuard.alsoApprovePhone'));
   if (patch.limits) {
     const cur = normalizeLimits(before.limits);
-    const label = { perAskerPerHour: '사람별 질문 한도', totalPerHour: '1시간 조사 한도', concurrent: '동시 조사 한도' };
-    for (const key of Object.keys(label)) if (patch.limits[key] > cur[key]) out.push(`${label[key]}를 ${cur[key]}개에서 ${patch.limits[key]}개로 늘려요.`);
+    const label = { perAskerPerHour: tr('main.ipcGuard.perPersonQuestionLimit'), totalPerHour: tr('main.ipcGuard.hourlyResearchLimit'), concurrent: tr('main.ipcGuard.concurrentResearchLimit') };
+    for (const key of Object.keys(label)) if (patch.limits[key] > cur[key]) out.push(tr('main.ipcGuard.raises', { label: label[key], cur: cur[key], patch: patch.limits[key] }));
   }
   return out;
 }
@@ -402,32 +401,32 @@ const HOME_BROAD_DIRS = ['Desktop', 'Documents', 'Downloads'];
 // macOS 의 기본 디스크는 대소문자를 가리지 않아 /SYSTEM·/users/ME·~/LIBRARY 도 같은 곳입니다. 그래서 견줄 때는 소문자로 접어 봅니다(fold).
 // 접으면 막는 쪽으로만 넓어집니다(괜찮던 폴더가 새로 막히는 것은 대소문자만 다른 위험 폴더뿐).
 export function folderRisk(folder, home = homedir(), { fold = process.platform === 'darwin' } = {}) {
-  if (typeof folder !== 'string' || !folder.startsWith('/') || /[\u0000-\u001f]/.test(folder)) return { level: 'block', reason: '폴더 경로가 맞지 않아요.' };
+  if (typeof folder !== 'string' || !folder.startsWith('/') || /[\u0000-\u001f]/.test(folder)) return { level: 'block', reason: tr('main.ipcGuard.folderPathIsntValid') };
   const k = (x) => (fold ? x.toLowerCase() : x);
   const path = k(resolve(folder));
   const h = k(resolve(home));
-  if (path === '/') return { level: 'block', reason: '디스크 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.' };
-  if (path === h) return { level: 'block', reason: '홈 폴더 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.' };
-  if (h.startsWith(path + sep)) return { level: 'block', reason: '홈 폴더를 통째로 품는 폴더는 선택할 수 없어요.' };
+  if (path === '/') return { level: 'block', reason: tr('main.ipcGuard.wholeDiskCantSelected') };
+  if (path === h) return { level: 'block', reason: tr('main.ipcGuard.wholeHomeFolderCant') };
+  if (h.startsWith(path + sep)) return { level: 'block', reason: tr('main.ipcGuard.folderContainsWholeHome') };
   for (const d of HOME_SECRET_DIRS) {
     const p = k(resolve(h, d));
-    if (path === p || path.startsWith(p + sep)) return { level: 'block', reason: `로그인 정보·키·앱 설정이 들어 있는 폴더(~/${d})는 선택할 수 없어요.` };
+    if (path === p || path.startsWith(p + sep)) return { level: 'block', reason: tr('main.ipcGuard.foldersSignInfoKeys', { dir: d }) };
   }
   // 홈·작업용 볼륨·임시 폴더 아래의 폴더는 괜찮지만, 시스템 폴더 자체나 그 아래는 막습니다.
   const underHome = path.startsWith(h + sep);
   if (!underHome) {
     for (const d of SYSTEM_DIRS) {
-      if (path === k(d)) return { level: 'block', reason: `시스템 폴더(${d})는 선택할 수 없어요.` };
+      if (path === k(d)) return { level: 'block', reason: tr('main.ipcGuard.systemFoldersCantSelected', { dir: d }) };
     }
     for (const d of ['/System', '/Library', '/usr', '/bin', '/sbin', '/etc', '/dev', '/cores']) {
-      if (path.startsWith(k(d) + sep)) return { level: 'block', reason: `시스템 폴더(${d}) 아래는 선택할 수 없어요.` };
+      if (path.startsWith(k(d) + sep)) return { level: 'block', reason: tr('main.ipcGuard.foldersUnderSystemFolder', { dir: d }) };
     }
-    if (/^\/(private\/)?(var|etc)(\/|$)/i.test(path) && !/^\/(private\/)?var\/folders\//i.test(path)) return { level: 'block', reason: '시스템 폴더 아래는 선택할 수 없어요.' };
-    if (/^\/Volumes\/[^/]+$/i.test(path)) return { level: 'warn', reason: '디스크 전체예요. 모든 파일이 답으로 공유될 수 있어요.' };
-    if (/^\/Users\/[^/]+$/i.test(path)) return { level: 'block', reason: '다른 사용자의 홈 폴더 전체는 선택할 수 없어요.' };
+    if (/^\/(private\/)?(var|etc)(\/|$)/i.test(path) && !/^\/(private\/)?var\/folders\//i.test(path)) return { level: 'block', reason: tr('main.ipcGuard.foldersUnderSystemFolders') };
+    if (/^\/Volumes\/[^/]+$/i.test(path)) return { level: 'warn', reason: tr('main.ipcGuard.wholeDiskAllFiles'), code: 'volume' };
+    if (/^\/Users\/[^/]+$/i.test(path)) return { level: 'block', reason: tr('main.ipcGuard.anotherUsersWholeHome') };
   }
   for (const d of HOME_BROAD_DIRS) {
-    if (path === k(resolve(h, d))) return { level: 'warn', reason: `~/${d} 전체예요. 개인 파일도 답으로 공유될 수 있어요.` };
+    if (path === k(resolve(h, d))) return { level: 'warn', reason: tr('main.ipcGuard.allPersonalFilesCould', { dir: d }), code: 'homeBroad', dir: d };
   }
   return { level: 'ok' };
 }
@@ -440,7 +439,7 @@ const RISK_RANK = { ok: 0, warn: 1, block: 2 };
  */
 export function folderRiskReal(folder, home = homedir(), { realpath = realpathSync } = {}) {
   let real;
-  try { real = realpath(folder); } catch { return { level: 'block', reason: '폴더를 찾지 못했어요. 폴더를 다시 선택해 주세요.' }; }
+  try { real = realpath(folder); } catch { return { level: 'block', reason: tr('main.ipcGuard.couldntFindFolderSelect') }; }
   let realHome = home;
   try { realHome = realpath(home); } catch {}
   let worst = { level: 'ok' };
@@ -517,12 +516,12 @@ export function stripBidi(value) {
  * @returns {{ question: string, spaceId: number|null, turns: Array<{q: string, a: string}> }}
  */
 export function askRequest(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('물어볼 내용을 확인해 주세요.');
-  const question = text(raw.question, 500, '질문').trim();
-  if (!question) throw bad('물어볼 내용을 입력해 주세요.');
-  const spaceId = raw.spaceId === undefined || raw.spaceId === null ? null : idNo(raw.spaceId, '워크스페이스 번호');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad(tr('main.ipcGuard.checkWhatWantAsk'));
+  const question = text(raw.question, 500, 'question').trim();
+  if (!question) throw bad(tr('main.ipcGuard.enterWhatWantAsk'));
+  const spaceId = raw.spaceId === undefined || raw.spaceId === null ? null : idNo(raw.spaceId, 'workspaceNo');
   const list = raw.turns === undefined || raw.turns === null ? [] : raw.turns;
-  if (!Array.isArray(list) || list.length > 8) throw bad('앞선 질문과 답을 확인해 주세요.');
-  const turns = list.slice(-4).map((t) => ({ q: text(t?.q, 500, '앞선 질문').trim(), a: text(t?.a, 8000, '앞선 답').trim() }));
+  if (!Array.isArray(list) || list.length > 8) throw bad(tr('main.ipcGuard.checkEarlierQuestionsAnswers'));
+  const turns = list.slice(-4).map((t) => ({ q: text(t?.q, 500, 'priorQuestion').trim(), a: text(t?.a, 8000, 'priorAnswer').trim() }));
   return { question, spaceId, turns };
 }

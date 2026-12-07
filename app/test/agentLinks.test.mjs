@@ -232,8 +232,8 @@ test('링크 확인: 허용을 묻는 폴더·네트워크 마운트의 작업 �
 });
 test('메인 연결: 이미지·출력은 참조로만, 폴더 밖은 폴더 판정이 실패한 전체 경로에만, 기록·진행을 넘길 때 다룬 파일을 모음', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /handle\('ai:image', \(ref\) => readImage\(cleanText\(ref, 80, '이미지 참조'\)\)\);/);
-  assert.match(main, /handle\('ai:output', \(ref\) => readText\(cleanText\(ref, 80, '출력 참조'\)\)\);/);
+  assert.match(main, /handle\('ai:image', \(ref\) => readImage\(cleanText\(ref, 80, 'imageRef'\)\)\);/);
+  assert.match(main, /handle\('ai:output', \(ref\) => readText\(cleanText\(ref, 80, 'outputRef'\)\)\);/);
   const scoped = main.slice(main.indexOf('function scopedFile('), main.indexOf('function roomFolderFile('));
   assert.match(scoped, /try \{ return folderOf\(text\); \} catch \(e\) \{\s*if \(!text\.startsWith\('\/'\)\) throw e;/);
   assert.match(scoped, /protect: outsideProtect\(\)/);

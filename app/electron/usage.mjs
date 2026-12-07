@@ -1,3 +1,4 @@
+import { t } from '../core/i18n/index.mjs';
 // 내 AI 사용량 줄의 경고(순수 함수). 화면(AiPanel·설정 창)과 메인 프로세스가 함께 씁니다.
 // 경고를 시작하는 구간: Claude Code·Codex 에는 사용자가 이 구간을 정하는 설정이 없습니다(2026-11-12 확인:
 // ~/.claude/settings.json 과 ~/.codex/config.toml 에 해당 키가 없고, Claude 의 경고 시점은 서버가 정해 내려줍니다).
@@ -22,5 +23,5 @@ export const usageWarned = (limit, warnAt) => Number(limit?.used) >= usageWarnAt
 export function usageNotice(limits, warnAt) {
   const over = (Array.isArray(limits) ? limits : []).filter((l) => usageWarned(l, warnAt)).sort((a, b) => b.used - a.used)[0];
   if (!over) return '';
-  return over.used >= 100 ? `${over.label} 한도를 다 썼어요.` : `${over.label} 한도를 ${over.used}% 썼어요.`;
+  return over.used >= 100 ? t('main.usage.youveUsedLimit', { label: over.label }) : t('main.usage.youveUsedLimit2', { label: over.label, used: over.used });
 }

@@ -56,6 +56,8 @@ test('프로필 저장 응답은 현재 Mac 계정을 갱신하고 이전 세션
     content: { request: (...args) => contentRequest(...args) },
     vault,
     orchestrator,
+    t: (key) => key,
+    localError: (message) => new Error(message),
   });
 
   assert.equal(await api('PATCH', '/api/me', { name: after.name }), profile);

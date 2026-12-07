@@ -15,7 +15,7 @@ export async function referencePrompt(snap, prompt, {name, readDocument = readPl
   let used = channelPrompt(roomInfoParts(snap, snap.me, name, roomInfoOptions), null, [], prompt, false).length;
   for (const doc of loaded) {
     if (!doc || explainSensitive(doc.text)) continue;
-    const section = '\n\nohabout에서 읽은 참고 문서입니다. 이 주소는 다시 열 필요가 없습니다.\n' + fence(doc.url + '\n' + doc.text, 'reference_document');
+    const section = '\n\nohabout에서 읽은 참고 문서입니다. 이 주소는 다시 열 필요가 없습니다.\n' + fence(doc.url + '\n' + doc.text, 'reference_document'); // hangul-ok: AI-facing context
     // 모델별 실행 안내를 위한 여유를 남기고, 일부만 읽은 문서를 근거로 쓰지 않습니다.
     if (used + section.length > contextLimit - 1000) continue;
     used += section.length;
@@ -30,7 +30,7 @@ export function unreadQuestionLinks(question, roomLinks, documents, parts) {
   const links = linkList(roomLinks);
   const urls = String(question || '').match(/https?:\/\/[^\s<>"'\x60]+/gu) || [];
   const required = links.filter(url => urls.some(token => token.startsWith(url) &&
-    /^(?:$|[)\]]|[.,!?。…]+$|(?:에서|으로|은|는|이|가|을|를|에|로)[.!?]?$)/u.test(token.slice(url.length))));
+    /^(?:$|[)\]]|[.,!?。…]+$|(?:에서|으로|은|는|이|가|을|를|에|로)[.!?]?$)/u.test(token.slice(url.length)))); // hangul-ok: AI-facing context
   if (!required.length) return [];
   const read = new Set([...documents, ...connectorDocuments(links, parts)].map(doc => doc.url));
   return required.filter(url => !read.has(url));

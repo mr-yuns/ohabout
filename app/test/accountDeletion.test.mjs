@@ -242,7 +242,7 @@ test('삭제 요청은 일반 API 통로로 직접 보낼 수 없고(조회만 �
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const pre = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
   assert.match(main, /if \(isAccountDeletionSend\(method, path\)\) throw/);
-  assert.match(main, /handle\('account:delete', async \(password\) => .*cleanText\(password, 1000, '비밀번호'\)/);
+  assert.match(main, /handle\('account:delete', async \(password\) => .*cleanText\(password, 1000, 'password'\)/);
   assert.match(main, /handle\('account:deletionCheck'/);
   assert.match(main, /handle\('account:deletionPending'/);
   assert.match(pre, /deleteAccount: \(password\) => call\('account:delete', password\),/);

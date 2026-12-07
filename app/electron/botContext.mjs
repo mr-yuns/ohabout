@@ -47,23 +47,23 @@ export function contextLine(m, members = []) {
   const svc = svcNameOf(m);
   const name = svc || (m.authorIsAi ? botNameOf({ name: m.authorName, botAlias: person?.botAlias }) : m.authorName);
   const tag = promptAuthorTag({ legacyBot: legacyBotAuthor(m), ai: !!m.authorIsAi, svc: !!svc });
-  const body = m.kind === 'decision' ? `판정 ${m.meta?.outcome || ''} ${m.meta?.note || ''}` : m.meta?.poll ? `투표 「${m.meta.poll.question || ''}」 ${(m.meta.poll.options || []).join(' / ')}` : m.body;
+  const body = m.kind === 'decision' ? `판정 ${m.meta?.outcome || ''} ${m.meta?.note || ''}` : m.meta?.poll ? `투표 「${m.meta.poll.question || ''}」 ${(m.meta.poll.options || []).join(' / ')}` : m.body; // hangul-ok: AI-facing context block and Korean query/date words
   const text = oneLine(body, LINE_CHARS);
   if (!text) return null;
-  const files = m.meta?.files?.length ? ` [첨부 ${m.meta.files.length}개]` : '';
-  const thread = m.threadId ? ` (스레드 #${m.threadId}의 답글)` : '';
-  return `#${m.id} [${stamp(m.createdAt)}] ${oneLineName(name || '구성원', 80)}${tag}${thread}: ${text}${files}`;
+  const files = m.meta?.files?.length ? ` [첨부 ${m.meta.files.length}개]` : ''; // hangul-ok: AI-facing context block and Korean query/date words
+  const thread = m.threadId ? ` (스레드 #${m.threadId}의 답글)` : ''; // hangul-ok: AI-facing context block and Korean query/date words
+  return `#${m.id} [${stamp(m.createdAt)}] ${oneLineName(name || '구성원', 80)}${tag}${thread}: ${text}${files}`; // hangul-ok: AI-facing context block and Korean query/date words
 }
 
 // ── 특정 과거 짚기(pastRef)
 const DAY = 864e5;
 const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-const WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+const WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']; // hangul-ok: AI-facing context block and Korean query/date words
 // 찾을 말에서 빼는 낱말(질문의 동사·때를 가리키는 말·호칭)
-const STOP = new Set(['정리', '정리해', '정리해줘', '요약', '요약해', '알려', '알려줘', '줘', '주세요', '해줘', '해', '해주세요', '뭐', '뭐였지', '뭐였어', '뭐야', '무엇', '어디', '어디였지', '어디였어',
-  '언제', '누구', '얘기', '이야기', '말', '논의', '내용', '것', '거', '그거', '그것', '기억', '기억나', '기억나?', '정한', '정했던', '정했지', '정한거', '말한', '말했던', '얘기한', '얘기했던', '나온', '나왔던', '했던', '하던', '한',
-  '지금까지', '그동안', '봇', '좀', '다시', '혹시', '우리', '저희', '같이', '대해', '대해서', '관련', '관한', '있던', '있었던', '했던거', '부분', '쪽', '아까', '전에', '예전에', '지난번', '저번', '저번에', '어제', '오늘', '그저께', '그제', '지난주', '지난달', '이번주', '이번', '지난', '주', '달', '날', '때']);
-const JOSA = /(에서는|에서|으로는|으로|로는|에게|한테|까지|부터|이랑|랑|하고|과|와|은|는|이|가|을|를|의|에|도|만|로|요|야|라고|이라고)$/;
+const STOP = new Set(['정리', '정리해', '정리해줘', '요약', '요약해', '알려', '알려줘', '줘', '주세요', '해줘', '해', '해주세요', '뭐', '뭐였지', '뭐였어', '뭐야', '무엇', '어디', '어디였지', '어디였어', // hangul-ok: AI-facing context block and Korean query/date words
+  '언제', '누구', '얘기', '이야기', '말', '논의', '내용', '것', '거', '그거', '그것', '기억', '기억나', '기억나?', '정한', '정했던', '정했지', '정한거', '말한', '말했던', '얘기한', '얘기했던', '나온', '나왔던', '했던', '하던', '한', // hangul-ok: AI-facing context block and Korean query/date words
+  '지금까지', '그동안', '봇', '좀', '다시', '혹시', '우리', '저희', '같이', '대해', '대해서', '관련', '관한', '있던', '있었던', '했던거', '부분', '쪽', '아까', '전에', '예전에', '지난번', '저번', '저번에', '어제', '오늘', '그저께', '그제', '지난주', '지난달', '이번주', '이번', '지난', '주', '달', '날', '때']); // hangul-ok: AI-facing context block and Korean query/date words
+const JOSA = /(에서는|에서|으로는|으로|로는|에게|한테|까지|부터|이랑|랑|하고|과|와|은|는|이|가|을|를|의|에|도|만|로|요|야|라고|이라고)$/; // hangul-ok: AI-facing context block and Korean query/date words
 
 /** 질문에서 찾을 낱말(조사를 떼고, 때를 가리키는 말·동사·호칭을 뺀 두 글자 이상의 낱말, 앞에서부터 3개) */
 export function searchTerms(text) {
@@ -72,7 +72,7 @@ export function searchTerms(text) {
   for (const w of words) {
     let t = w;
     for (let i = 0; i < 2 && JOSA.test(t) && t.length > 2; i++) t = t.replace(JOSA, '');
-    if (t.length < 2 || STOP.has(t) || STOP.has(w) || /^\d+$/.test(t) || /(해줘|해주세요|였지|였어|었지|했지|나요|까요|할까|볼까|인가)$/.test(t)) continue;
+    if (t.length < 2 || STOP.has(t) || STOP.has(w) || /^\d+$/.test(t) || /(해줘|해주세요|였지|였어|었지|했지|나요|까요|할까|볼까|인가)$/.test(t)) continue; // hangul-ok: AI-facing context block and Korean query/date words
     if (!out.includes(t)) out.push(t);
     if (out.length >= 3) break;
   }
@@ -90,28 +90,28 @@ export function pastRef(text, now = Date.now()) {
   let label = '', from = null, to = null;
   const range = (a, b, l) => { from = a; to = b; label = l; };
   let m;
-  if (/그저께|그제/.test(q)) range(today - 2 * DAY, today - DAY, '그저께');
-  else if (/어제/.test(q)) range(today - DAY, today, '어제');
-  else if (/(지난|저번)\s*주말/.test(q)) { const sat = today - ((d.getDay() + 1) % 7) * DAY - (d.getDay() === 6 ? 7 * DAY : 0); range(sat, sat + 2 * DAY, '지난 주말'); }
-  else if (/(지난|저번)\s*주/.test(q)) { const mon = today - ((d.getDay() + 6) % 7) * DAY; range(mon - 7 * DAY, mon, '지난주'); }
-  else if (/이번\s*주/.test(q)) { const mon = today - ((d.getDay() + 6) % 7) * DAY; range(mon, now + 1, '이번 주'); }
-  else if (/(지난|저번)\s*달/.test(q)) range(new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), new Date(d.getFullYear(), d.getMonth(), 1).getTime(), '지난달');
+  if (/그저께|그제/.test(q)) range(today - 2 * DAY, today - DAY, '그저께'); // hangul-ok: AI-facing context block and Korean query/date words
+  else if (/어제/.test(q)) range(today - DAY, today, '어제'); // hangul-ok: AI-facing context block and Korean query/date words
+  else if (/(지난|저번)\s*주말/.test(q)) { const sat = today - ((d.getDay() + 1) % 7) * DAY - (d.getDay() === 6 ? 7 * DAY : 0); range(sat, sat + 2 * DAY, '지난 주말'); } // hangul-ok: AI-facing context block and Korean query/date words
+  else if (/(지난|저번)\s*주/.test(q)) { const mon = today - ((d.getDay() + 6) % 7) * DAY; range(mon - 7 * DAY, mon, '지난주'); } // hangul-ok: AI-facing context block and Korean query/date words
+  else if (/이번\s*주/.test(q)) { const mon = today - ((d.getDay() + 6) % 7) * DAY; range(mon, now + 1, '이번 주'); } // hangul-ok: AI-facing context block and Korean query/date words
+  else if (/(지난|저번)\s*달/.test(q)) range(new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), new Date(d.getFullYear(), d.getMonth(), 1).getTime(), '지난달'); // hangul-ok: AI-facing context block and Korean query/date words
   else if ((m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(q))) { const a = new Date(+m[1], +m[2] - 1, +m[3]).getTime(); range(a, a + DAY, `${m[1]}-${two(m[2])}-${two(m[3])}`); }
-  else if ((m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(q))) {
+  else if ((m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(q))) { // hangul-ok: AI-facing context block and Korean query/date words
     let a = new Date(d.getFullYear(), +m[1] - 1, +m[2]).getTime();
     if (a > now) a = new Date(d.getFullYear() - 1, +m[1] - 1, +m[2]).getTime();
-    range(a, a + DAY, `${m[1]}월 ${m[2]}일`);
-  } else if ((m = /(\d{1,2})\s*(일|주)\s*전/.exec(q))) {
-    const n = +m[1] * (m[2] === '주' ? 7 : 1);
-    range(today - n * DAY, today - n * DAY + (m[2] === '주' ? 7 : 1) * DAY, `${m[1]}${m[2]} 전`);
-  } else if ((m = /(지난|저번)\s*(월|화|수|목|금|토|일)요일/.exec(q)) || (m = /(^|\s)(월|화|수|목|금|토|일)요일/.exec(q))) {
-    const want = WEEKDAYS.indexOf(`${m[2]}요일`);
+    range(a, a + DAY, `${m[1]}월 ${m[2]}일`); // hangul-ok: AI-facing context block and Korean query/date words
+  } else if ((m = /(\d{1,2})\s*(일|주)\s*전/.exec(q))) { // hangul-ok: AI-facing context block and Korean query/date words
+    const n = +m[1] * (m[2] === '주' ? 7 : 1); // hangul-ok: AI-facing context block and Korean query/date words
+    range(today - n * DAY, today - n * DAY + (m[2] === '주' ? 7 : 1) * DAY, `${m[1]}${m[2]} 전`); // hangul-ok: AI-facing context block and Korean query/date words
+  } else if ((m = /(지난|저번)\s*(월|화|수|목|금|토|일)요일/.exec(q)) || (m = /(^|\s)(월|화|수|목|금|토|일)요일/.exec(q))) { // hangul-ok: AI-facing context block and Korean query/date words
+    const want = WEEKDAYS.indexOf(`${m[2]}요일`); // hangul-ok: AI-facing context block and Korean query/date words
     let back = (d.getDay() - want + 7) % 7 || 7;
-    if (m[1] && /지난|저번/.test(m[1]) && back < 7) back += 0;
+    if (m[1] && /지난|저번/.test(m[1]) && back < 7) back += 0; // hangul-ok: AI-facing context block and Korean query/date words
     const a = today - back * DAY;
-    range(a, a + DAY, `${m[2]}요일`);
-  } else if (/아까|오늘\s*(아침|오전|오후|낮)|방금\s*전/.test(q)) range(today, now + 1, '오늘');
-  else if (/지난번|저번에|예전에|전에\s*(정한|말한|얘기|논의|나온)|(정했던|말했던|얘기했던|나왔던|논의했던)/.test(q)) range(null, null, '지난 대화');
+    range(a, a + DAY, `${m[2]}요일`); // hangul-ok: AI-facing context block and Korean query/date words
+  } else if (/아까|오늘\s*(아침|오전|오후|낮)|방금\s*전/.test(q)) range(today, now + 1, '오늘'); // hangul-ok: AI-facing context block and Korean query/date words
+  else if (/지난번|저번에|예전에|전에\s*(정한|말한|얘기|논의|나온)|(정했던|말했던|얘기했던|나왔던|논의했던)/.test(q)) range(null, null, '지난 대화'); // hangul-ok: AI-facing context block and Korean query/date words
   if (!label) return null;
   return { label, from, to, terms: searchTerms(q) };
 }
@@ -211,11 +211,11 @@ export class BotContext {
       picked = [...rootPicked, ...picked];
       this.#note(picked);
       if (this.threadDone && root) this.oldest = root;
-      return picked.length ? `스레드 #${src.threadId}의 대화(원글과 부른 글 앞의 답글, 오래된 것부터):\n${fence(picked.map((p) => p.line).join('\n'))}` : '';
+      return picked.length ? `스레드 #${src.threadId}의 대화(원글과 부른 글 앞의 답글, 오래된 것부터):\n${fence(picked.map((p) => p.line).join('\n'))}` : ''; // hangul-ok: AI-facing context block and Korean query/date words
     }
     picked = this.#take(await this.#channelBefore(src.id).catch(() => []));
     this.#note(picked);
-    return picked.length ? `부른 글 바로 앞의 최근 대화(오래된 것부터):\n${fence(picked.map((p) => p.line).join('\n'))}` : '';
+    return picked.length ? `부른 글 바로 앞의 최근 대화(오래된 것부터):\n${fence(picked.map((p) => p.line).join('\n'))}` : ''; // hangul-ok: AI-facing context block and Korean query/date words
   }
 
   /** 더 읽기: 지금까지 넣은 것보다 앞의 글 40개. 더 없으면 '' */
@@ -232,7 +232,7 @@ export class BotContext {
       picked = this.#take(await this.#channelBefore(from).catch(() => []));
     }
     this.#note(picked);
-    return picked.length ? `더 앞의 대화(오래된 것부터):\n${fence(picked.map((p) => p.line).join('\n'))}` : '';
+    return picked.length ? `더 앞의 대화(오래된 것부터):\n${fence(picked.map((p) => p.line).join('\n'))}` : ''; // hangul-ok: AI-facing context block and Korean query/date words
   }
 
   /**
@@ -264,9 +264,9 @@ export class BotContext {
       const picked = this.#take(list, { max: AROUND * 2 + 1, chars: WINDOW_CHARS / 2 });
       if (picked.length) groups.push(picked.map((p) => p.line).join('\n'));
     }
-    const what = [words.filter(Boolean).map((w) => `«${w}»`).join(' '), label || [from && isoDay(from), to && isoDay(to - 1)].filter(Boolean).join('~')].filter(Boolean).join(' · ') || '최근 글';
-    if (!groups.length) return { text: `채널 검색(${what}): 찾은 글이 없어요.`, hits: 0 };
-    return { text: `채널 검색(${what}) 결과(찾은 글마다 앞뒤 글 포함, 오래된 것부터):\n${fence(groups.join('\n---\n'))}`, hits: groups.length };
+    const what = [words.filter(Boolean).map((w) => `«${w}»`).join(' '), label || [from && isoDay(from), to && isoDay(to - 1)].filter(Boolean).join('~')].filter(Boolean).join(' · ') || '최근 글'; // hangul-ok: AI-facing context block and Korean query/date words
+    if (!groups.length) return { text: `채널 검색(${what}): 찾은 글이 없어요.`, hits: 0 }; // hangul-ok: AI-facing context block and Korean query/date words
+    return { text: `채널 검색(${what}) 결과(찾은 글마다 앞뒤 글 포함, 오래된 것부터):\n${fence(groups.join('\n---\n'))}`, hits: groups.length }; // hangul-ok: AI-facing context block and Korean query/date words
   }
 }
 
@@ -284,6 +284,6 @@ export function memoryFor(lines, caller) {
 /** 방 기억 줄을 프롬프트 블록으로 */
 export function memorySection(lines) {
   if (!lines.length) return '';
-  const body = lines.map((l) => `- ${oneLine(l.text, 200)}${l.src?.length ? ` (근거 ${l.src.map((n) => `#${n}`).join(' ')})` : ''}`).join('\n');
-  return `채널 기억(봇이 이 채널에서 적어 둔 결정·진행·사실):\n${fence(body, 'room_memory')}`;
+  const body = lines.map((l) => `- ${oneLine(l.text, 200)}${l.src?.length ? ` (근거 ${l.src.map((n) => `#${n}`).join(' ')})` : ''}`).join('\n'); // hangul-ok: AI-facing context block and Korean query/date words
+  return `채널 기억(봇이 이 채널에서 적어 둔 결정·진행·사실):\n${fence(body, 'room_memory')}`; // hangul-ok: AI-facing context block and Korean query/date words
 }

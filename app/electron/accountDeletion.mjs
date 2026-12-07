@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { safeBox } from './keyStore.mjs';
 import { authorDeletionText } from './e2ee.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export const DELETION_PATH = '/api/me/account-deletion';
 const STATES = ['server_removed', 'processing', 'not_received'];
@@ -60,7 +61,7 @@ export class DeletionRecord {
       chmodSync(file, 0o600);
     } catch {
       this.clear(accountKey(record));
-      throw err('deletion_unconfirmed', '이 Mac에 삭제 요청을 안전하게 남기지 못해 요청을 보내지 않았어요.');
+      throw err('deletion_unconfirmed', t('main.accountDeletion.couldntSafelySaveDeletion'));
     }
   }
 
@@ -85,7 +86,7 @@ export function createAccountDeletion({ record, session, connect, proof, sign, e
   let busy = false;
   const pending = new Set(); // 응답을 아직 모르는 요청이 있는 계정들
   const exclusive = async (fn) => {
-    if (busy) throw err('deletion_busy', '삭제 요청을 처리하는 중이에요.');
+    if (busy) throw err('deletion_busy', t('main.accountDeletion.deletionRequestBeingProcessed'));
     busy = true;
     try { return await fn(); } finally { busy = false; }
   };
@@ -93,7 +94,7 @@ export function createAccountDeletion({ record, session, connect, proof, sign, e
   const currentKey = () => { const s = session(); return s ? accountKey({ base: s.base, userId: s.user.id }) : null; };
 
   async function apply(rec, result) {
-    if (result?.requestId !== rec.requestId || !STATES.includes(result.state)) throw err('deletion_unconfirmed', '서버의 삭제 처리 결과를 확인하지 못했어요.');
+    if (result?.requestId !== rec.requestId || !STATES.includes(result.state)) throw err('deletion_unconfirmed', t('main.accountDeletion.couldntConfirmResultDeletion'));
     const key = accountKey(rec);
     if (result.state === 'not_received') {
       record.clear(key);
@@ -119,22 +120,22 @@ export function createAccountDeletion({ record, session, connect, proof, sign, e
 
     delete: (currentPassword) => exclusive(async () => {
       const s = session();
-      if (!s) throw err('locked', '로그인이 풀렸어요. 다시 로그인해 주세요.');
+      if (!s) throw err('locked', t('main.app.youveBeenSignedOut'));
       const key = accountKey({ base: s.base, userId: s.user.id });
-      if (await record.get(key)) throw err('deletion_pending', '앞서 보낸 삭제 요청의 결과를 먼저 확인해 주세요.');
+      if (await record.get(key)) throw err('deletion_pending', t('main.accountDeletion.checkResultDeletionRequest'));
       const rec = { requestId: uuid(), serverUrl: s.serverUrl, base: s.base, token: s.token, userId: s.user.id };
       const connection = connect(rec);
       const loginKey = await proof((m, p, b) => connection.api(m, p, b), { email: s.user.email, currentPassword });
       const { serverId } = await connection.api('GET', '/api/health');
-      if (changed(s)) throw err('session_changed', '계정이 바뀌어 삭제 요청을 보내지 않았어요.');
-      if (!serverId) throw err('deletion_unconfirmed', '삭제 요청에 필요한 서버 정보를 확인하지 못했어요.');
+      if (changed(s)) throw err('session_changed', t('main.accountDeletion.accountChangedSoDeletion'));
+      if (!serverId) throw err('deletion_unconfirmed', t('main.accountDeletion.couldntConfirmServerInformation'));
       const deletionSig = sign(authorDeletionText(serverId, s.user.id, rec.requestId));
       await record.set(rec);
       pending.add(key);
       if (changed(s)) {
         record.clear(key);
         pending.delete(key);
-        throw err('session_changed', '계정이 바뀌어 삭제 요청을 보내지 않았어요.');
+        throw err('session_changed', t('main.accountDeletion.accountChangedSoDeletion'));
       }
       sending(rec);
       try {

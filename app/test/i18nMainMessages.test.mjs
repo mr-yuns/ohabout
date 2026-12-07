@@ -1,0 +1,256 @@
+// Mac 메인 프로세스의 로컬 글(3.3b, 영역 main): 화면에 던지는 오류, 승인 설명, 선택지 이름표.
+// 한국어는 옛 글과 한 글자도 다르지 않고, 영어에는 한글이 없어야 해요.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getLocale, setLocale, t } from '../core/i18n/index.mjs';
+import * as guard from '../electron/ipcGuard.mjs';
+import { forcedCommand } from '../electron/serviceBots/extGuard.mjs';
+import { finishWorktree } from '../electron/serviceBots/worktree.mjs';
+import { replyBack } from '../electron/serviceBots/connectTools.mjs';
+import { CLAUDE_MODES, CODEX_MODES, ACP_MODES, EFFORT_LABEL } from '../electron/aiOptions.mjs';
+
+const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+const withLocale = (locale, fn) => { const before = getLocale(); setLocale(locale); try { return fn(); } finally { setLocale(before); } };
+const thrown = (fn) => { try { fn(); } catch (e) { return e.message; } return ''; };
+
+const ERRORS = [
+  [() => guard.text('x'.repeat(30), 10, 'reason'), '이유가 너무 길어요.', 'The reason is too long.'],
+  [() => guard.uuid('zz'), '번호가 맞지 않아요.', "The number isn't valid."],
+  [() => guard.idNo('a'), '번호가 맞지 않아요.', "The number isn't valid."],
+  [() => guard.fileNo('q'), '파일 번호가 맞지 않아요.', "The file number isn't valid."],
+  [() => guard.roomNo('x'), '채널·다이렉트 메시지 번호가 맞지 않아요.', "The channel or direct message number isn't valid."],
+];
+
+test('IPC 오류: ko는 옛 글 그대로, en에는 한글이 없다', () => {
+  for (const [fn, ko, en] of ERRORS) {
+    assert.equal(withLocale('ko', () => thrown(fn)), ko);
+    const text = withLocale('en', () => thrown(fn));
+    assert.equal(text, en);
+    assert.ok(!HANGUL.test(text), text);
+  }
+});
+
+test('승인 화면의 명령 설명: ko는 옛 글 그대로, en에는 한글이 없다', () => {
+  assert.equal(withLocale('ko', () => forcedCommand('git push --force origin main')), 'git push --force(강제 push)');
+  assert.equal(withLocale('ko', () => forcedCommand('echo $(ls)')), '판정할 수 없는 명령(명령 치환)');
+  for (const cmd of ['git push --force origin main', 'echo $(ls)']) {
+    const text = withLocale('en', () => forcedCommand(cmd));
+    assert.ok(text && !HANGUL.test(text), text);
+  }
+});
+
+test('선택지 이름표: en에는 한글이 없고 ko는 옛 글 그대로다', () => {
+  const all = () => [...CLAUDE_MODES, ...CODEX_MODES, ...ACP_MODES].flatMap((m) => [m.label, m.desc || '']).concat(Object.values(EFFORT_LABEL));
+  assert.ok(withLocale('en', all).every((s) => !HANGUL.test(s)));
+  assert.equal(withLocale('ko', () => CLAUDE_MODES[0].label), '매번 묻기');
+  assert.equal(withLocale('ko', () => EFFORT_LABEL.high), '높음');
+  assert.equal(withLocale('en', () => EFFORT_LABEL.high), 'High');
+});
+
+// ---- 서비스 봇: worktree 마무리 글과 원본 답 보류 사유에 코드가 따라오고, 코드마다 main 영역 문장이 있다
+const fakeWorktree = ({ remote = 'https://github.com/o/r.git', pushFails = false, config = '', wtPatch = {} } = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wt-code-'));
+  const gitdir = join(dir, 'gd');
+  writeFileSync(join(dir, '.git'), `gitdir: ${gitdir}\n`);
+  const wt = { dir, gitdir, config: '', branch: 'ohabout/sb1-r1', base: 'abc', ...wtPatch };
+  const gitRun = async (args) => {
+    const a = args.join(' ');
+    if (a.includes('--get-regexp')) return config;
+    if (a.includes('remote get-url')) { if (!remote) throw new Error('none'); return remote; }
+    if (a.includes('status --porcelain')) return '';
+    if (a.includes('rev-list')) return '1';
+    if (a.includes('diff --name-only')) return 'a.txt';
+    if (a.includes(' push ') || a.startsWith('push')) { if (pushFails) throw new Error('no'); return ''; }
+    return '';
+  };
+  return { wt, gitRun };
+};
+const missing = Object.assign(new Error('x'), { code: 'ENOENT' });
+const WORKTREE_CASES = [
+  ['blockedGitdir', () => fakeWorktree({ wtPatch: { gitdir: '/elsewhere' } }), {}],
+  ['blockedNoConfig', () => fakeWorktree({ wtPatch: { config: undefined } }), {}],
+  ['blockedConfigChanged', () => fakeWorktree({ config: 'local\tremote.origin.url x' }), {}],
+  ['noOrigin', () => fakeWorktree({ remote: '' }), {}],
+  ['heldByOwner', () => fakeWorktree(), { approve: async () => false }],
+  ['pushFailed', () => fakeWorktree({ pushFails: true }), {}],
+  ['noForge', () => fakeWorktree({ remote: 'https://example.com/o/r.git' }), {}],
+  ['noPrUrl', () => fakeWorktree(), { tool: async () => '' }],
+  ['prToolMissing', () => fakeWorktree({ remote: 'https://gitlab.com/o/r.git' }), { tool: async () => { throw missing; } }],
+  ['prFailed', () => fakeWorktree(), { tool: async () => { throw new Error('x'); } }],
+];
+
+test('worktree 마무리 글: 코드와 params 가 따라오고, ko 문장은 옛 글 그대로, en 에는 한글이 없다', async () => {
+  for (const [code, make, extra] of WORKTREE_CASES) {
+    const { wt, gitRun } = make();
+    const out = await finishWorktree(wt, { title: 't', body: 'b', gitRun, tool: async () => 'https://github.com/o/r/pull/1', ...extra });
+    assert.equal(out.code, code, code);
+    assert.ok(out.note, code);
+    assert.equal(withLocale('ko', () => t(`main.worktree.note.${code}`, out.params)), out.note, code);
+    const en = withLocale('en', () => t(`main.worktree.note.${code}`, out.params));
+    assert.ok(en && !HANGUL.test(en), `${code}: ${en}`);
+  }
+});
+
+test('원본 답 보류 사유: code 가 따라오고 ko 문장은 옛 글 그대로, en 에는 한글이 없다', async () => {
+  const api = async () => ({});
+  const owner = await replyBack({ api, runId: 1, text: '고쳤어요', always: true, confirm: async () => false });
+  assert.equal(owner.state, 'held');
+  assert.equal(owner.code, 'ownerCheck');
+  assert.equal(withLocale('ko', () => t('main.connectTools.ownerCheck', owner.params)), owner.reason);
+  assert.ok(!HANGUL.test(withLocale('en', () => t('main.connectTools.ownerCheck', owner.params))));
+  const bad = await replyBack({ api, runId: 1, text: 'a@b.co 로', confirm: async () => false });
+  assert.equal(bad.code, 'outboundProblems');
+  assert.equal(withLocale('ko', () => t('main.connectTools.outboundProblems', bad.params)), bad.reason);
+  assert.ok(bad.params.problems);
+});
+
+// ---- 검토 1회차: 번역 뒤에도 같은 뜻으로 알아보는 곳들
+import { readFileSync } from 'node:fs';
+import { folderRisk } from '../electron/ipcGuard.mjs';
+import { folderWarnText, saveErrorText } from '../electron/dialogText.mjs';
+import { sourceStatus } from '../electron/flowBrief.mjs';
+import { guardRules } from '../electron/serviceBots/codexGuard.mjs';
+import dictKo from '../core/i18n/ko/main.mjs';
+import dictEn from '../core/i18n/en/main.mjs';
+
+test('cliProvider 의 기능 이름: ko 는 옛 글 그대로, en 에는 id 도 한글도 없다', () => {
+  const OLD = { guideFile: '지침 파일', importAgentTask: '에이전트 작업 가져오기', mcpSignIn: 'MCP 로그인', mcp: 'MCP' };
+  for (const [id, label] of Object.entries(OLD)) {
+    const ko = withLocale('ko', () => t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${id}`) }));
+    assert.equal(ko, `이 에이전트는 ${label} 기능을 지원하지 않아요.`);
+    const en = withLocale('en', () => t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${id}`) }));
+    assert.ok(!HANGUL.test(en) && (id === 'mcp' || !en.includes(id)), en);
+  }
+});
+
+test('한 번에 처리할 수: 숫자를 그대로 받아 ko 는 옛 글, en 은 NaN 없이', () => {
+  assert.equal(withLocale('ko', () => t('main.app.tasksAtOnce', { max: 2000 })), '한 번에 2,000개까지 처리할 수 있어요.');
+  assert.equal(withLocale('en', () => t('main.app.tasksAtOnce', { max: 2000 })), 'You can process up to 2,000 tasks at once.');
+});
+
+test('에이전트 설정 한 줄: en 에는 한글과 굽은 따옴표가 없다', () => {
+  const p = { setting: '권한', option: '전체', rawSetting: 'Permission', rawOption: 'Full' };
+  assert.equal(withLocale('ko', () => t('main.app.settingItem', p)), '권한 ‘전체’');
+  const en = withLocale('en', () => t('main.app.settingItem', p));
+  assert.equal(en, 'Permission "Full"');
+});
+
+test('폴더 경고: 코드로 알아보고(en 에서도 구체적인 글), 옛 한국어 까닭 글도 알아본다', () => {
+  const volume = withLocale('en', () => folderRisk('/Volumes/Work', '/Users/me'));
+  const docs = withLocale('en', () => folderRisk('/Users/me/Documents', '/Users/me'));
+  assert.equal(volume.code, 'volume');
+  assert.equal(docs.code, 'homeBroad');
+  assert.equal(withLocale('en', () => folderWarnText(volume)), 'This is an entire disk. Every file on it could be shared in answers.');
+  assert.equal(withLocale('en', () => folderWarnText(docs)), 'This is all of ~/Documents. Personal files could be shared in answers.');
+  const koVolume = withLocale('ko', () => folderRisk('/Volumes/Work', '/Users/me'));
+  assert.equal(withLocale('ko', () => folderWarnText(koVolume)), koVolume.reason);
+  assert.equal(withLocale('en', () => folderWarnText({ reason: koVolume.reason })), 'This is an entire disk. Every file on it could be shared in answers.');
+});
+
+test('저장 오류 안내: local 표시가 있는 글은 그대로, 시스템 영문 오류는 일반 안내', () => {
+  const local = Object.assign(new Error('The file is too large.'), { local: true });
+  assert.equal(withLocale('en', () => saveErrorText(local)), 'The file is too large.');
+  const raw = withLocale('en', () => saveErrorText(new Error('fetch failed')));
+  assert.ok(raw && raw !== 'fetch failed' && !HANGUL.test(raw));
+});
+
+test('취소·표시 판별은 코드와 표시를 먼저 보고, 한국어 글은 옛 입력용으로만 남는다', () => {
+  for (const f of ['src/components/FlowBrief.jsx', 'src/components/AiSetup.jsx', 'src/components/ServiceBotGoogle.jsx']) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.match(src, /e\?\.code !== 'cancelled' && !\//, f);
+  }
+  assert.match(readFileSync(new URL('../src/components/TerminalView.jsx', import.meta.url), 'utf8'), /err\?\.local === true \|\|/);
+  assert.match(readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8'), /e\?\.code === 'stopped' \|\| e\?\.code === 'aborted'/);
+});
+
+test('기준 자료 상태 까닭: 앱이 정한 까닭에는 reasonCode 가 붙고 en 문장에 한글이 없다', () => {
+  const rows = sourceStatus([{ id: 'S1', kind: 'folder', title: 'x', path: '/nope' }, { id: 'S2', kind: 'guide', title: '봇 지침', locked: true }, { id: 'S3', kind: 'link', title: '참고 링크', locked: true }], [], { missing: new Set(['/nope']) });
+  assert.deepEqual(rows.map((r) => r.reasonCode), ['folderMissing', 'guideLocked', 'linkLocked']);
+  for (const r of rows) {
+    assert.equal(withLocale('ko', () => t(`main.flowBrief.reason.${r.reasonCode}`)), r.reason);
+    const en = withLocale('en', () => t(`main.flowBrief.reason.${r.reasonCode}`));
+    assert.ok(en && !HANGUL.test(en), en);
+  }
+});
+
+test('codexGuard: 다른 언어로 쓴 우리 규칙 파일도 우리 것으로 알아본다(두 언어 글이 서로 다르다)', () => {
+  assert.notEqual(guardRules('ko'), guardRules('en'));
+  assert.ok(!HANGUL.test(guardRules('en').split('\n').slice(1).join('\n')));
+  assert.ok(HANGUL.test(guardRules('ko')));
+});
+
+test('extGuard·codexGuard 사전 문장: en 에는 한글이 없고 ko 와 짝이 맞는다', () => {
+  for (const group of ['extGuard', 'codexGuard']) {
+    const walk = (ko, en, path) => {
+      for (const k of Object.keys(ko)) {
+        if (ko[k] && typeof ko[k] === 'object') { walk(ko[k], en?.[k] || {}, `${path}.${k}`); continue; }
+        assert.ok(k in (en || {}), `${path}.${k} en 없음`);
+        if (typeof en[k] === 'string') assert.ok(!HANGUL.test(en[k]), `${path}.${k}: ${en[k]}`);
+      }
+    };
+    walk(dictKo[group] || dictKo.main?.[group], dictEn[group] || dictEn.main?.[group], group);
+  }
+});
+
+// ---- 검토 2회차 N-1: 화면에 그대로 보이는 오류는 우리가 만든 것만
+import { isLocalError, localError } from '../electron/localError.mjs';
+
+test('local 표시: 라이브러리·시스템 오류는 표시가 없고, 우리가 만든 오류에만 있다(ko·en 같음)', () => {
+  const moduleMissing = Object.assign(new Error("Cannot find module 'node-pty'"), { code: 'MODULE_NOT_FOUND' });
+  const execFileFailed = Object.assign(new Error('Command failed: git status\nfatal: /Users/me/x'), { code: 128, cmd: 'git status', killed: false });
+  const abort = Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+  for (const e of [moduleMissing, execFileFailed, abort, new Error('plain library text'), new TypeError('x is not a function')]) assert.equal(isLocalError(e), false, e.message);
+  for (const loc of ['ko', 'en']) {
+    const ours = withLocale(loc, () => localError(t('main.app.agentDoesntSupport', { action: t('main.app.agentAction.mcp') })));
+    assert.equal(isLocalError(ours), true);
+  }
+  // ipcGuard 의 검사 오류도 우리 것
+  assert.equal(isLocalError((() => { try { guard.idNo('a'); } catch (e) { return e; } return null; })()), true);
+  assert.equal(withLocale('ko', () => thrown(() => guard.idNo('a'))), '번호가 맞지 않아요.');
+});
+
+// ---- 검토 2회차 N-2: 안전 실행 실패 까닭은 조각으로 올리고, 보는 쪽 언어로 풀어 쓴다
+import { mkdtempSync as mkTmp, writeFileSync as writeTmp, chmodSync as chmodTmp } from 'node:fs';
+import { IsolationStatus, publicRows } from '../electron/isolationStatus.mjs';
+import { reasonText } from '../core/isolationReason.mjs';
+import { cleanIsolation } from '../../server/src/userSettings.mjs';
+
+test('안전 실행 실패 까닭: en Mac 이 조각(코드)을 올리고, ko 폰·en 폰이 각자 언어로 보인다', async () => {
+  const dir = mkTmp(join(tmpdir(), 'iso-reason-'));
+  const bin = join(dir, 'kiro-cli');
+  writeTmp(bin, '#!/bin/sh\necho kiro-cli 9.9.9\n');
+  chmodTmp(bin, 0o755);
+  const st = new IsolationStatus({
+    file: join(dir, 'isolation.json'), locate: async (name) => (name === 'kiro-cli' ? bin : null),
+    selfCheck: async () => ({ ok: false, canary: true, exec: false, write: true, network: true, allowed: true }),
+  });
+  // en 으로 확인해 기록한다
+  setLocale('en');
+  let row;
+  try { row = await st.check('kiro'); } finally { setLocale('ko'); }
+  assert.equal(row.state, 'failed');
+  assert.deepEqual(row.reason.fail, ['exec']);
+  const pushed = publicRows([row]);
+  assert.deepEqual(pushed[0].reason, { fail: ['exec'], kind: '', detail: '' });
+  assert.ok(pushed[0].why && !HANGUL.test(pushed[0].why), '옛 폰용 글(why)은 쓴 때의 언어');
+  // 서버가 조각을 받아 둔다(모르는 id·kind 는 버림)
+  const stored = cleanIsolation({ platforms: [{ ...pushed[0], reason: { ...pushed[0].reason, fail: ['exec', 'bogus'], kind: 'nope' } }] });
+  assert.deepEqual(stored.platforms[0].reason, { fail: ['exec'], kind: '', detail: '' });
+  const koPhone = withLocale('ko', () => reasonText(stored.platforms[0].reason));
+  const enPhone = withLocale('en', () => reasonText(stored.platforms[0].reason));
+  assert.equal(koPhone, dictKo.isolationStatus.fail.exec);
+  assert.equal(enPhone, dictEn.isolationStatus.fail.exec);
+  assert.ok(HANGUL.test(koPhone) && !HANGUL.test(enPhone));
+  // 같은 기록을 ko 로 다시 보면 Mac 화면도 ko 로 바뀐다(쓴 때의 언어에 묶이지 않음)
+  const koRow = (await st.list()).find((r) => r.id === 'kiro');
+  assert.equal(koRow.why, dictKo.isolationStatus.fail.exec);
+});
+
+test('안전 실행 실패 까닭: 고정 문장(kind)과 오류 상세도 조각으로, 기록이 옛 모양이면 저장된 글 그대로', () => {
+  const r = { fail: ['leak'], kind: 'toolsUnfinished', detail: 'timed out' };
+  assert.equal(withLocale('en', () => reasonText(r)), `${dictEn.isolationStatus.failLeak} · ${dictEn.isolationStatus.toolsUnfinished.replace('{e}', ' (timed out)')}`);
+  assert.equal(withLocale('ko', () => reasonText({ fail: [], kind: '', detail: '직접 쓴 상세' })), '직접 쓴 상세');
+});

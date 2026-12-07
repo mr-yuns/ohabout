@@ -12,7 +12,7 @@ export function claudeUserFiles(blocks, messageId) {
     const image = block.type === 'image';
     const source = block.source;
     const ext = Object.hasOwn(extensions, source?.media_type) ? extensions[source.media_type] : '';
-    const fallback = `${image ? '이미지' : '첨부'} ${files.length + 1}${ext}`;
+    const fallback = `${image ? '이미지' : '첨부'} ${files.length + 1}${ext}`; // hangul-ok: AI-facing attachment label
     const title = [block.filename, block.name, block.title].find(v => typeof v === 'string' && v.trim());
     const name = title?.trim().split(/[\\/]/).pop()?.replace(/[\u0000-\u001f\u007f]/gu, '').trim() || fallback;
     const file = { id: `h-${messageId}/${blockIndex}`, name, imported: true };

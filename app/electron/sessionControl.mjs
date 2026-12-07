@@ -4,10 +4,11 @@
 // - Codex: mcpServerStatus/list 의 McpServerStatus(name, runtimeStatus, authStatus, toolsError, pluginId)와 config/read 의 mcp_servers(enabled)
 // 시험: test/sessionControl.test.mjs
 import { mcpStatusLabel } from './aiCommands.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 // Codex config.toml 의 키 경로(mcp_servers.<이름>.enabled)에 그대로 넣을 수 있는 이름만 켜고 끕니다.
 export const CODEX_MCP_NAME = /^[A-Za-z0-9_-]{1,100}$/;
-const label = (status) => (status === 'disabled' ? '꺼짐' : mcpStatusLabel(status));
+const label = (status) => (status === 'disabled' ? t('main.sessionControl.off') : mcpStatusLabel(status));
 const order = (rows) => rows.sort((a, b) => Number(b.login || b.bad) - Number(a.login || a.bad) || Number(a.status === 'disabled') - Number(b.status === 'disabled'));
 
 /** Claude MCP 서버 상태 → [{ name, status, desc, enabled, canToggle, login, bad }] (로그인 필요·연결 안 됨을 앞에, 꺼진 것을 뒤에) */
@@ -40,10 +41,8 @@ export function codexMcpRows(statuses, config = {}) {
 }
 
 // 컨텍스트 분류 이름(SDK 의 id 기준. 모르는 id 는 Claude 가 준 이름 그대로)
-export const CONTEXT_LABEL = {
-  system_prompt: '시스템 프롬프트', system_tools: '시스템 도구', mcp_tools: 'MCP 도구', mcp_instructions: 'MCP 안내', custom_agents: '에이전트',
-  memory_files: '메모리 파일', skills: '스킬', messages: '메시지', autocompact_buffer: '자동 압축 여유', compact_buffer: '압축 여유', free_space: '남은 공간',
-};
+const CONTEXT_IDS = ['system_prompt', 'system_tools', 'mcp_tools', 'mcp_instructions', 'custom_agents', 'memory_files', 'skills', 'messages', 'autocompact_buffer', 'compact_buffer', 'free_space'];
+export const CONTEXT_LABEL = Object.defineProperties({}, Object.fromEntries(CONTEXT_IDS.map((id) => [id, { enumerable: true, get: () => t(`main.sessionControl.context.${id}`) }])));
 
 /**
  * getContextUsage 의 답 → { total, max, pct, rows: [{ id, label, tokens, pct, kind }] } (모르면 null).

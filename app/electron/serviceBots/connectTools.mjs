@@ -18,7 +18,7 @@ export const THREADED_SOURCES = ['github', 'gitlab', 'slack'];
 /** 원본 답에 붙이는 한 줄(부른 사람이 주인이 아니면 "△△님 요청 · 봇 이름", 4.4) */
 export function replyText(text, { botName = '', asker = '', ownerAsked = true, source = '' } = {}) {
   const t = String(text || '').trim();
-  return ownerAsked || !asker || THREADED_SOURCES.includes(source) ? t : `${t}\n\n— ${asker}님 요청 · ${botName}`;
+  return ownerAsked || !asker || THREADED_SOURCES.includes(source) ? t : `${t}\n\n— ${asker}님 요청 · ${botName}`; // hangul-ok: text posted to the service with the bot answer
 }
 
 /**
@@ -36,7 +36,7 @@ export async function replyBack({ api, runId, text, guard = {}, confirm = async 
   const body = String(text || '').trim();
   if (!body) return { state: 'failed', reason: 'empty' };
   const problems = outboundProblem(body, guard);
-  if ((problems.length || always) && !(await confirm(problems))) return { state: 'held', reason: problems.join(', ') || '주인 확인' };
+  if ((problems.length || always) && !(await confirm(problems))) return { state: 'held', reason: problems.join(', ') || '주인 확인', code: problems.length ? 'outboundProblems' : 'ownerCheck', params: problems.length ? { problems: problems.join(', ') } : {} }; // hangul-ok: reason stored in the run record
   try {
     await api('POST', `/api/svc-bots/runs/${runId}/reply`, { body, ...extra });
     return { state: 'sent' };

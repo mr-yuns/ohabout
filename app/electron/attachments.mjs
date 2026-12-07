@@ -4,6 +4,8 @@
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { svcNameOf } from '../core/botName.mjs';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const ATTACH_MAX_FILES = 10; // 한 질문(스레드 포함)에서 내려받는 첨부 수
 export const ATTACH_MAX_BYTES = 20 * 1024 * 1024; // 첨부 하나의 크기(서버 한도와 같음)
@@ -34,7 +36,7 @@ export function safeFileName(name, index = 0, mime = '') {
 // 질문 번호로 첨부 폴더 경로를 만듭니다. 번호가 아닌 값이면 만들지 않습니다(경로에 다른 글자가 끼지 않게).
 export function attachmentDir(root, questionId) {
   const id = Number(questionId);
-  if (!Number.isInteger(id) || id <= 0) throw new Error('질문 번호가 맞지 않아요.');
+  if (!Number.isInteger(id) || id <= 0) throw localError(t('main.attachments.questionNumberIsntValid'));
   return join(root, String(id));
 }
 
@@ -60,14 +62,14 @@ export function collectAttachments(question, replies = []) {
       if (!f?.id || seen.has(f.id) || !/^[\w-]+$/.test(String(f.id))) continue;
       seen.add(f.id);
       const size = Number(f.size) || 0;
-      if (files.length >= ATTACH_MAX_FILES) { skipped.push({ name: f.name, reason: `한 번에 ${ATTACH_MAX_FILES}개까지만 내려받아요` }); continue; }
-      if (size > ATTACH_MAX_BYTES || total + size > ATTACH_MAX_TOTAL) { skipped.push({ name: f.name, reason: '파일이 너무 커요' }); continue; }
+      if (files.length >= ATTACH_MAX_FILES) { skipped.push({ name: f.name, reason: `한 번에 ${ATTACH_MAX_FILES}개까지만 내려받아요` }); continue; } // hangul-ok: AI-facing attachment context / default attachment name
+      if (size > ATTACH_MAX_BYTES || total + size > ATTACH_MAX_TOTAL) { skipped.push({ name: f.name, reason: '파일이 너무 커요' }); continue; } // hangul-ok: AI-facing attachment context / default attachment name
       total += size;
-      files.push({ id: String(f.id), name: String(f.name || '파일'), mime: String(f.mime || ''), size, image: !!f.image, from: svcNameOf(m) || `${m.authorName || ''}${m.authorIsAi ? '님의 봇' : ''}`, where }); // 서비스 봇 글은 봇 이름
+      files.push({ id: String(f.id), name: String(f.name || '파일'), mime: String(f.mime || ''), size, image: !!f.image, from: svcNameOf(m) || `${m.authorName || ''}${m.authorIsAi ? '님의 봇' : ''}`, where }); // 서비스 봇 글은 봇 이름 // hangul-ok: AI-facing attachment context / default attachment name
     }
   };
-  add(question, '질문에 붙음');
-  for (const r of replies) add(r, '스레드 댓글에 붙음');
+  add(question, '질문에 붙음'); // hangul-ok: AI-facing attachment context / default attachment name
+  for (const r of replies) add(r, '스레드 댓글에 붙음'); // hangul-ok: AI-facing attachment context / default attachment name
   return { files, skipped };
 }
 
@@ -87,14 +89,14 @@ export async function saveAttachments(root, questionId, files, download, skipped
   for (const [i, f] of files.entries()) {
     const file = safeFileName(f.name, i, f.image ? f.mime : '');
     const path = join(dir, file);
-    if (!isInside(dir, path)) { failed.push({ name: f.name, reason: '사용할 수 없는 이름이에요' }); continue; }
+    if (!isInside(dir, path)) { failed.push({ name: f.name, reason: '사용할 수 없는 이름이에요' }); continue; } // hangul-ok: AI-facing attachment context / default attachment name
     try {
       const { bytes } = await download(f.id);
-      if (bytes.length > ATTACH_MAX_BYTES) throw new Error('파일이 너무 커요');
+      if (bytes.length > ATTACH_MAX_BYTES) throw new Error('파일이 너무 커요'); // hangul-ok: AI-facing attachment context / default attachment name
       writeFileSync(path, bytes, { mode: 0o600 });
       saved.push({ ...f, file, path });
     } catch (e) {
-      failed.push({ name: f.name, reason: e?.message || '받지 못했어요' });
+      failed.push({ name: f.name, reason: e?.message || '받지 못했어요' }); // hangul-ok: AI-facing attachment context / default attachment name
     }
   }
   return { dir, saved, failed };
