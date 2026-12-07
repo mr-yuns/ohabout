@@ -82,7 +82,7 @@ export default {
     sameAsEmail: "You can't use your email address as your password.",
   },
   keys: {
-    waiting: "You can't see or send messages yet. Wait for other members to join.",
+    waiting: "You can't see or send messages yet. Wait for another member to come online.",
     lost: "This message can no longer be opened.",
     rollback: "Couldn't send. Try again in a moment.",
   },

@@ -109,8 +109,8 @@ export function checkPassword(password, email = '', label = 'password', min = PA
   const weak = (message, key, params) => new E2eeError('weak_password', message, key, params);
   const text = String(password ?? '');
   const least = Math.min(PASSWORD_MAX, Math.max(PASSWORD_MIN, Number.isInteger(min) ? min : PASSWORD_MIN));
-  if (text.length < least) throw weak(`${name}는 ${least}자 이상이어야 해요.`, isNew || label === 'password' ? `core.password.${isNew ? 'newTooShort' : 'tooShort'}` : undefined, { n: least }); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
-  if (text.length > PASSWORD_MAX) throw weak(`${name}는 ${PASSWORD_MAX}자까지 입력할 수 있어요.`, isNew || label === 'password' ? `core.password.${isNew ? 'newTooLong' : 'tooLong'}` : undefined, { n: PASSWORD_MAX }); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+  if (text.length < least) throw weak(`${name}는 ${least}자 이상이어야 해요.`, isNew || label === 'password' || label === '비밀번호' ? `core.password.${isNew ? 'newTooShort' : 'tooShort'}` : undefined, { n: least }); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+  if (text.length > PASSWORD_MAX) throw weak(`${name}는 ${PASSWORD_MAX}자까지 입력할 수 있어요.`, isNew || label === 'password' || label === '비밀번호' ? `core.password.${isNew ? 'newTooLong' : 'tooLong'}` : undefined, { n: PASSWORD_MAX }); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
   const lower = text.toLowerCase();
   const mail = String(email || '').trim().toLowerCase();
   if (mail && (lower === mail || lower === mail.split('@')[0])) throw weak('이메일 주소와 같은 비밀번호는 사용할 수 없어요.', 'core.password.sameAsEmail'); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)

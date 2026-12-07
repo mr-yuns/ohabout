@@ -289,7 +289,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
           </button>}
           {channel?.onAddTask && plainAnswer.trim() && <button type="button" className="link-btn" onClick={() => channel.onAddTask(plainAnswer)}><Icon.Plus size={14} />{t('ai.chat.addTodo')}</button>}
           {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox('question')}><Icon.Question size={14} />{t('ai.chat.sendQuestion')}</button>}
-          <button className="link-btn" onClick={() => runCopy(plainAnswer)}>
+          <button className="link-btn" onClick={() => runCopy(activityPlainText(e.text || '', t))}>
             {copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}{copyLabel(copied)}
           </button>
           {/* 주간 정리 초안은 이 Mac 에 Markdown 파일로 쌓아 둘 수 있습니다. */}
