@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
-import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_MEMORY_HELP, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
+import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, BOT_MEMORY_HELP, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
@@ -793,13 +793,42 @@ function IsolationTable({ onToast }) {
   const [unblock, setUnblock] = useState(null); // 막힘 풀기 확인 중인 줄
   const load = useCallback(() => window.room.isolationList().then(setState).catch((e) => setState({ error: e.message || '안전 실행 상태를 불러오지 못했어요.' })), []);
   useEffect(() => { void load(); return window.room.onIsolation?.((d) => setState((cur) => ({ ...(cur || {}), rows: d.rows }))); }, [load]);
-  const check = async (row) => {
+  const [all, setAll] = useState(null); // [모두 확인] 진행: { done, total }
+  // quiet: [모두 확인] 안에서는 줄마다의 알림을 띄우지 않고 끝에 한 번만 알려요. 결과 { ok } 를 돌려줘요.
+  const check = async (row, { quiet = false } = {}) => {
+    let ok = false;
+    let why = '';
     try {
       const r = await window.room.isolationCheck(row.id);
-      onToast?.(r?.state === 'ok' ? `${row.name} 안전 실행을 확인했어요.${askLine(r) ? ` ${askLine(r)}.` : ''}` : `${row.name} 안전 실행 확인에 실패했어요${r?.why ? `: ${r.why}` : '.'}`, null, r?.state === 'ok' ? 'info' : 'error');
-    } catch (e) { onToast?.(e.message || '안전 실행을 확인하지 못했어요.', null, 'error'); }
+      ok = r?.state === 'ok';
+      why = ok ? '' : r?.why || '';
+      if (!quiet) onToast?.(ok ? `${row.name} 안전 실행을 확인했어요.${askLine(r) ? ` ${askLine(r)}.` : ''}` : `${row.name} 안전 실행 확인에 실패했어요${r?.why ? `: ${r.why}` : '.'}`, null, ok ? 'info' : 'error');
+    } catch (e) {
+      why = e.message || '안전 실행을 확인하지 못했어요.';
+      if (!quiet) onToast?.(why, null, 'error');
+    }
     await load();
+    return { ok, why };
   };
+  // [모두 확인]: 설치된 플랫폼을 하나씩 차례로 확인해요(실제 에이전트를 격리해 돌리는 일이라 동시에 돌리지 않음).
+  const checkAll = async () => {
+    const targets = isolationCheckTargets(state?.rows);
+    if (!targets.length) return;
+    const results = [];
+    setAll({ done: 0, total: targets.length });
+    try {
+      for (const row of targets) {
+        const { ok, why } = await check(row, { quiet: true });
+        results.push({ name: row.name, ok, why });
+        setAll({ done: results.length, total: targets.length });
+      }
+    } finally { setAll(null); }
+    onToast?.(isolationSummary(results), null, results.every((r) => r.ok) ? 'info' : 'error');
+  };
+  // 다른 확인이 돌고 있으면 [모두 확인]·줄 단추를 막아 서로 다른 플랫폼 확인이 동시에 돌지 않게 해요(메인은 같은 플랫폼만 하나로 묶음).
+  const busy = !!all || isolationBusy(state?.rows);
+  const hasTargets = !!state?.rows && state.supported !== false && isolationCheckTargets(state.rows).length > 0;
+  const canAll = hasTargets && !busy;
   const release = async (row) => {
     try {
       await window.room.isolationUnblock(row.id);
@@ -809,7 +838,7 @@ function IsolationTable({ onToast }) {
   };
   return (
     <>
-      <h3>{ISOLATION_TITLE}</h3>
+      <h3>{ISOLATION_TITLE}{(hasTargets || all) && <span className="set-h3-right"><BusyButton className="btn sm text" busy={!!all} busyText={all ? `확인하는 중 ${all.done}/${all.total}` : ''} disabled={!canAll && !all} onClick={checkAll}>모두 확인</BusyButton></span>}</h3>
       <p className="set-row-desc bot-usage-sub">{ISOLATION_HELP}</p>
       {!state ? <p className="hint" role="status"><LoadingText text="안전 실행 상태를 불러오는 중" /></p>
         : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><BusyButton className="btn sm" onClick={load}>다시 시도</BusyButton></div></div>
@@ -821,7 +850,7 @@ function IsolationTable({ onToast }) {
                   <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? ISOLATION_MISSING : [r.version ? `${r.version}${r.at ? ` · ${whenText(r.at)} 확인` : ''}` : '', askLine(r)].filter(Boolean).join(' · ') || undefined} />
                   <span className={`isolation-state ${r.state}`} role="status">{ISOLATION_LABEL[r.state] || ISOLATION_LABEL.unknown}</span>
                   {r.liveBlocked && <button type="button" className="btn sm" onClick={() => setUnblock(r)}>막힘 풀기</button>}
-                  <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false} onClick={() => check(r)}>{r.state === 'ok' ? '다시 확인' : '안전 실행 확인'}</BusyButton>
+                  <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false || busy} onClick={() => check(r)}>{r.state === 'ok' ? '다시 확인' : '안전 실행 확인'}</BusyButton>
                 </div>
               ))}
             </div>

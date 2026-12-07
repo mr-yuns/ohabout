@@ -259,6 +259,19 @@ export function isolationRows(rows) {
   const rank = { ok: 0, checking: 1, stale: 1, failed: 2, unknown: 3, missing: 4 };
   return [...(Array.isArray(rows) ? rows : [])].sort((a, b) => (rank[a.state] ?? 5) - (rank[b.state] ?? 5));
 }
+/** [모두 확인] 대상: 설치된 줄 가운데 지금 확인하고 있지 않은 것, 표 차례대로 */
+export const isolationCheckTargets = (rows) => isolationRows(rows).filter((r) => r.state !== 'missing' && r.state !== 'checking').map((r) => ({ id: r.id, name: r.name }));
+/** 지금 확인하고 있는 줄이 있는지(줄 단추로 시작했거나, 설정을 닫았다 다시 열었을 때 메인이 아직 확인 중인 것) */
+export const isolationBusy = (rows) => (Array.isArray(rows) ? rows : []).some((r) => r.state === 'checking');
+/** [모두 확인]이 끝난 뒤 알림. results: [{ name, ok, why? }]. 실패가 있으면 첫 실패의 까닭을 둘째 줄에 붙여요(연결 안 됨처럼 표에 남지 않는 까닭도 알 수 있게). */
+export function isolationSummary(results) {
+  const list = Array.isArray(results) ? results : [];
+  if (!list.length) return '확인할 플랫폼이 없어요.';
+  const failed = list.filter((r) => !r.ok);
+  if (!failed.length) return `${list.length}개 플랫폼의 안전 실행을 확인했어요.`;
+  const why = failed.find((r) => r.why);
+  return `${list.length}개 중 ${list.length - failed.length}개를 확인했어요. 실패: ${failed.map((r) => r.name).join(', ')}${why ? `\n${why.name}: ${why.why}` : ''}`;
+}
 
 // 메시지 알림(새 메시지·멘션·스레드 답글·답장·질문·답변)은 "○○ 님이 메시지를 보냈어요" 같은 문장 대신 보낸이와 실제 내용을 보여요.
 // 이 기기가 그 메시지를 풀었을 때(body 가 있을 때)만이고, 풀지 못하면 예전 문장을 그대로 써요(messageAlert 가 null).
