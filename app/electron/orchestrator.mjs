@@ -66,7 +66,7 @@ import { linkList } from './roomLink.mjs';
 import { AiLive } from './aiLive.mjs';
 import { finalParts } from './ai/feed.mjs';
 import { folderChanges, mayChangeFolder, snapshotFolder } from './folderChanges.mjs';
-import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, AUTO_ANSWER_NOTICE } from './autoAnswer.mjs';
+import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, autoAnswerNotice } from './autoAnswer.mjs';
 import { TERMINAL_BUSY, isSolo, isTerminalScope, normSessionId, parseSolo, soloTitle } from './soloScope.mjs';
 import { SoloRunner, aiLimitOf } from './soloRunner.mjs';
 import { ClaudeLive } from './ai/claudeLive.mjs';
@@ -2543,7 +2543,7 @@ export class Orchestrator extends EventEmitter {
       // 처음 한 번만 알립니다(이미 답을 만든 질문이나 내 AI를 쓰지 않는 방의 질문에는 알리지 않음). 켜 둔 방의 켜기 전 질문에는 알리지 않습니다.
       if (!this.autoAnswer(roomId) && !this.store.get('autoAnswerNoticed') && this.roomAi.has(roomId) && !this.logs.readLog(roomId).some((x) => x.type === 'answer' && x.questionId === m.id)) {
         this.store.set('autoAnswerNoticed', true);
-        this.emit('notice', roomId, AUTO_ANSWER_NOTICE);
+        this.emit('notice', roomId, autoAnswerNotice());
       }
       return;
     }

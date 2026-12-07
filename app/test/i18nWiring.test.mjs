@@ -10,6 +10,7 @@ import './support/flowHarness.mjs'; // electron 대역을 먼저 깔아요
 import { claudeTurn } from '../electron/ai/claude.mjs';
 import { SoloRunner, homeAsk, deleteAsk, narrowedNotice } from '../electron/soloRunner.mjs';
 import { soloKey } from '../electron/soloScope.mjs';
+import { autoAnswerNotice } from '../electron/autoAnswer.mjs';
 import { PLAN_WHY } from '../electron/flow.mjs';
 import { replyBack } from '../electron/serviceBots/connectTools.mjs';
 import { outboundCodes, outboundProblem } from '../electron/serviceBots/extGuard.mjs';
@@ -160,4 +161,12 @@ test('13. 우리가 쓴 오류는 localError 로 던져 화면이 그대로 보�
   assert.doesNotMatch(main, /new Error\(risk\.reason\)/);
   assert.equal((main.match(/throw localError\(risk\.reason\)/g) || []).length, 2);
   assert.match(src('../electron/serviceBots/home.mjs'), /localError\(tr\('notes\.local\.svc\.home\.badBotId'\)\)/);
+});
+
+test('7. 받은 질문 자동 조사 안내는 autoAnswerNotice() 로 쓰는 때에 만들어요', () => {
+  assert.doesNotMatch(src('../electron/orchestrator.mjs'), /AUTO_ANSWER_NOTICE/);
+  assert.match(src('../electron/orchestrator.mjs'), /this\.emit\('notice', roomId, autoAnswerNotice\(\)\)/);
+  assert.equal(autoAnswerNotice(), '받은 질문은 내 봇이 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.');
+  setLocale('en');
+  assert.doesNotMatch(autoAnswerNotice(), HANGUL);
 });

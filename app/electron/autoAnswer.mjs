@@ -60,6 +60,5 @@ export function shouldRunAi({ trigger, prefs, local, questionId, live = false, g
 }
 
 // 막혀서 맡지 않은 질문이 처음 생겼을 때 한 번만 보이는 안내
-// 지금 언어의 안내 글(부르는 곳이 이 함수로 바꿀 때까지 아래 옛 이름도 그대로 둬요).
+// 지금 언어의 안내 글(쓰는 때에 만들어요)
 export const autoAnswerNotice = () => t('main.autoAnswer.notice');
-export const AUTO_ANSWER_NOTICE = '받은 질문은 내 봇이 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.'; // hangul-ok: kept for the orchestrator caller until it switches to autoAnswerNotice()
