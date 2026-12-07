@@ -127,7 +127,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
     }
     await new Promise((r) => setTimeout(r, 360));
     if (run === scanRun.current) patch({ scan: 'done' });
-  }, [patch, refreshCheck]);
+  }, [patch, refreshCheck, t]);
   useEffect(() => { if (key === 'agents' && st.scan === 'idle') startScan(); }, [key, st.scan, startScan]);
   const connect = async (id) => {
     patch((c) => ({ busy: { ...c.busy, [id]: true }, note: { ...c.note, [id]: '' } }));

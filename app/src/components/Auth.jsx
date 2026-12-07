@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BusyButton, Kbd, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { tSlots } from '../lib/tSlots.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { PUBLIC_SITE_ORIGIN } from '../../core/brand.mjs';
 import { PASSWORD_MIN, passwordMinOf } from '../../electron/passwordRule.mjs';
-import { whenText } from '../lib/format.js';
+import { whenText, clock as fmtClock } from '../lib/format.js';
 import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { SIGNUP_CODE_RESEND_SEC, signupCodeError, waitingText } from '../lib/org.js';
@@ -15,7 +16,11 @@ import '../auth.css';
 
 const PAGES = [['/support', 'support'], ['/privacy', 'privacy'], ['/terms', 'terms']]; // 이름표는 auth.page.<이름> 키
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const clock = (d = new Date(), locale = 'ko', seconds = false) => d.toLocaleTimeString(locale === 'en' ? 'en-US' : 'ko-KR', { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+// 시각 글: 한국어는 lib/format.js 의 clock(오전/오후 + 시:분)이고, 초가 필요한 곳만 ':초'를 덧붙입니다(영어는 12시간제 표기로 초까지).
+const clock = (d = new Date(), locale = 'ko', seconds = false) => {
+  if (locale === 'en') return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+  return `${fmtClock(d.toISOString())}${seconds ? `:${String(d.getSeconds()).padStart(2, '0')}` : ''}`;
+};
 const hostOf = (url) => { try { return new URL(url).host; } catch { return String(url || ''); } };
 const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) % 6, 0);
 
@@ -116,7 +121,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
     stage = (
       <>
         <div className="au-mc au-c1" style={{ '--k': 0 }}><span className="au-lab"><Ico n="chat" s={13} />{t('auth.brand.sampleChannel')}</span>
-          <div className="pv-msg"><span className="avatar tone2" style={{ width: 26, height: 26, fontSize: 11 }}>{t('auth.brand.p1Init')}</span><div><b>{t('auth.brand.p1')}</b><p>{t('auth.brand.sampleMsg1a')} <span className="mention">@{t('auth.brand.p2')}</span> {t('auth.brand.sampleMsg1b')}</p></div></div>
+          <div className="pv-msg"><span className="avatar tone2" style={{ width: 26, height: 26, fontSize: 11 }}>{t('auth.brand.p1Init')}</span><div><b>{t('auth.brand.p1')}</b><p>{tSlots(t, 'auth.brand.sampleMsg1', { mention: <span className="mention">@{t('auth.brand.p2')}</span> })}</p></div></div>
           <div className="pv-msg au-la"><span className="avatar tone1" style={{ width: 26, height: 26, fontSize: 11 }}>{t('auth.brand.p2Init')}</span><div><b>{t('auth.brand.p2')}</b><p>{t('auth.brand.sampleMsg2')}</p></div></div></div>
         <div className="au-mc au-c2" style={{ '--k': 1 }}><span className="au-lab"><Ico n="bot" s={13} />{t('auth.brand.sampleBotLabel', { name: t('auth.brand.p2') })}</span>
           <div className="pv-msg"><span className="avatar bot" style={{ width: 26, height: 26 }}><Ico n="bot" s={13} /></span><div><b>{t('auth.brand.sampleBotName', { name: t('auth.brand.p2') })}</b><div className="au-swap"><p className="au-typing"><i /><i /><i /></p><p className="au-lb">{t('auth.brand.sampleBotReply')}</p></div></div></div></div>

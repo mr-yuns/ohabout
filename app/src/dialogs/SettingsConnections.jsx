@@ -114,7 +114,7 @@ export default function SettingsConnections({ conn, onToast }) {
 
       {data.admin && <>
       <h3 className="conn-h">{t('settings.connections.thisServer')}<span className="conn-admin"><Icon.Shield size={11} />{t('settings.connections.admin')}</span></h3>
-      <p className="set-desc">{t('settings.adminOnly')}</p>
+      <p className="set-desc">{t('settings.adminOnlyNote')}</p>
       <div className="conn-card">
         <div className={`conn-row${reach.tone === 'bad' ? ' bad' : ''}`}>
           <span className="conn-icon gray" aria-hidden="true"><Icon.Link size={16} /></span>

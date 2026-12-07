@@ -136,7 +136,7 @@ export default {
   botName: "{name}'s bot",
   err: {
     profile: 'Could not save your profile. Please try again.',
-    alias: 'Could not save the nickname. Please try again.',
+    alias: "Couldn't save the nickname. Try again.",
     platform: 'Could not change the default platform.',
   },
   eyebrow: {

@@ -17,7 +17,7 @@ export const NO_NOTES = 'none';
 
 const HEADER = /^(\d+\.\d+\.\d+) · (\d{4}-\d{2}-\d{2})$/;
 const FEATURE = /^- \*\*([^*]+)\*\*: (.+)$/;
-const FIRST = '1.1.0'; // 정식 출시 버전(2026-11 결정). 개발 빌드가 1.0.x 를 써서 정식판은 1.1.0 부터 // hangul-ok: release-note validator text for maintainers and the GitHub release body (Korean data)
+const FIRST = '1.1.0'; // 정식 출시 버전(2026-11 결정). 개발 빌드가 1.0.x 를 써서 정식판은 1.1.0 부터
 
 const clean = (markdown) => String(markdown || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\r\n?/g, '\n');
 const validDate = (date) => !Number.isNaN(Date.parse(date + 'T00:00:00Z')) && new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) === date;

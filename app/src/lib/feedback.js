@@ -1,6 +1,6 @@
 // 개선 요청(앱 안에서 관리자에게 보내는 글)의 순수한 규칙: 종류별 기본 틀, 보낼 수 있는지, 첨부 확인, 이름표.
 // 한도는 방 서버(server.js)와 같은 값입니다.
-import { t } from '../../core/i18n/index.mjs';
+import { t, getLocale } from '../../core/i18n/index.mjs';
 
 export const FEEDBACK_TITLE_MAX = 80;
 export const FEEDBACK_BODY_MAX = 5000;
@@ -71,7 +71,7 @@ export function checkFeedbackFile({ name, size }) {
 /** 화면 아래 한 줄: 함께 보내는 앱 정보 안내(아직 못 읽었으면 빈 문자열) */
 export function envNote(env) {
   const versions = [env?.appVersion && t('settings.feedback.envVersion', { v: env.appVersion }), env?.os].filter(Boolean);
-  return versions.length ? t('settings.feedback.envNote', { list: versions.join(t('settings.feedback.and')) }) : '';
+  return versions.length ? t('settings.feedback.envNote', { list: new Intl.ListFormat(getLocale()).format(versions) }) : '';
 }
 
 /** "최근 로그 붙이기"로 덧붙일 진단 묶음: 앱·macOS·AI 판과 최근 기록. 내용 칸과 합쳐 한도(FEEDBACK_BODY_MAX)를 넘지 않게 오래된 줄부터 뺍니다. */

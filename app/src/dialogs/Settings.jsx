@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
-import { BOT_ALIAS, BOT_ALIAS_HELP, BOT_ALIAS_MAX, BOT_CHAIN_USAGE, BOT_MEMORY_ALL, ISOLATION_HELP, ISOLATION_LABEL, ISOLATION_MISSING, ISOLATION_TITLE, isolationRows, BOT_MEMORY_HELP, BOT_OTHERS, BOT_OTHERS_HELP, BOT_PLATFORM, BOT_PLATFORM_HELP, BOT_PLATFORM_NONE, BOT_USAGE, BOT_USAGE_HELP, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
+import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
@@ -621,7 +621,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       const r = await window.room.api('PUT', '/api/me/bot', { alias: next });
       setBot(r.bot);
       setAlias(r.bot.alias || '');
-      onToast?.(r.bot.alias ? t('settings.bot.renamed', { to: withJosa(r.bot.alias, '으로로'), alias: r.bot.alias }) : t('settings.bot.renamedDefault', { name: r.bot.defaultName })); // hangul-ok: josa pattern for withJosa
+      onToast?.(r.bot.alias ? t('settings.bot.renamed', { to: withJosa(r.bot.alias, '으로로'), alias: r.bot.alias }) : t('settings.bot.renamedDefault', { name: r.bot.defaultName })); // hangul-ok: josa argument
     } catch (e) {
       setAliasError(e.message || t('settings.bot.aliasFailed'));
     } finally {
@@ -659,7 +659,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       if (next !== 'none') onPrefs({ defaultAi: next }); // 이 Mac 의 새 대화·에이전트 화면 기본값도 같게
       const name = chatAgents().find((a) => a.id === next)?.label || t('settings.agents.none');
       if (next === 'none') onToast?.(t('settings.bot.platformOff', { none: t('settings.agents.none'), rooms: r.rooms || 0 }));
-      else onToast?.(t('settings.bot.platformSet', { to: withJosa(name, '으로로'), name, rooms: r.rooms || 0 })); // hangul-ok: josa pattern for withJosa
+      else onToast?.(t('settings.bot.platformSet', { to: withJosa(name, '으로로'), name, rooms: r.rooms || 0 })); // hangul-ok: josa argument
     } catch (e) {
       onToast?.(e.message || t('settings.bot.platformFailed'), null, 'error');
     } finally {
@@ -678,10 +678,10 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       <h3>{t('settings.bot.name')}</h3>
       <div className="set-rows">
         <div className="set-row bot-alias-row">
-          <SetTitle title={BOT_ALIAS} desc={supported ? `${BOT_ALIAS_HELP} ${t('settings.bot.defaultName', { name: defaultName })}` : t('settings.bot.noAlias')} />
+          <SetTitle title={t('settings.bot.cAlias')} desc={supported ? t('settings.bot.aliasDesc', { name: defaultName }) : t('settings.bot.noAlias')} />
           {supported && (
             <span className="bot-alias-edit">
-              <input className="input" value={alias} maxLength={BOT_ALIAS_MAX + 10} placeholder={defaultName} aria-label={BOT_ALIAS} aria-invalid={!!aliasError || undefined}
+              <input className="input" value={alias} maxLength={BOT_ALIAS_MAX + 10} placeholder={defaultName} aria-label={t('settings.bot.cAlias')} aria-invalid={!!aliasError || undefined}
                 disabled={!bot || saving} onChange={(e) => { setAlias(e.target.value); setAliasError(''); }}
                 onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); void saveAlias(); } }} />
               <BusyButton className="btn sm" busy={saving} busyText={t('settings.bot.saving')} disabled={!bot || cleanAlias(alias) === (bot?.alias || '')} onClick={saveAlias}>{t('common.save')}</BusyButton>
@@ -695,8 +695,8 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
           <h3>{t('settings.bot.platform')}</h3>
           <div className="set-rows">
             <div className="set-row">
-              <SetTitle title={BOT_PLATFORM} desc={`${BOT_PLATFORM_HELP} ${t('settings.bot.platformPin')}`} />
-              <Select size="sm" className="set-select" aria-label={BOT_PLATFORM} disabled={!check || !bot || platformBusy} value={platform} onChange={setPlatform} options={platformChoices} />
+              <SetTitle title={t('settings.bot.cPlatform')} desc={t('settings.bot.platformDesc')} />
+              <Select size="sm" className="set-select" aria-label={t('settings.bot.cPlatform')} disabled={!check || !bot || platformBusy} value={platform} onChange={setPlatform} options={platformChoices} />
             </div>
           </div>
         </>
@@ -704,8 +704,8 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       <h3>{t('settings.bot.others')}</h3>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title={BOT_OTHERS} desc={`${BOT_OTHERS_HELP} ${t('settings.bot.othersPin')}`} />
-          <Toggle checked={others} onChange={setOthers} label={BOT_OTHERS} />
+          <SetTitle title={t('settings.bot.cOthers')} desc={t('settings.bot.othersDesc')} />
+          <Toggle checked={others} onChange={setOthers} label={t('settings.bot.cOthers')} />
         </div>
         <div className="set-row">
           <SetTitle title={t('settings.bot.chain')} desc={t('settings.bot.chainDesc')} />
@@ -714,15 +714,15 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       </div>
       {supported && (
         <>
-          <h3>{BOT_USAGE}{usage && !usage.error && <span className="set-h3-right"><Seg aria-label={t('settings.bot.range')} value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: t('settings.bot.last7') }, { value: '30', label: t('settings.bot.days30') }]} /></span>}</h3>
-          <p className="set-row-desc bot-usage-sub">{BOT_USAGE_HELP}</p>
+          <h3>{t('settings.bot.cUsage')}{usage && !usage.error && <span className="set-h3-right"><Seg aria-label={t('settings.bot.range')} value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: t('settings.bot.last7') }, { value: '30', label: t('settings.bot.days30') }]} /></span>}</h3>
+          <p className="set-row-desc bot-usage-sub">{t('settings.bot.cUsageHelp')}</p>
           {!usage ? <p className="hint" role="status"><LoadingText text={t('settings.bot.usageLoading')} /></p>
             : usage.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{usage.error}</span><button type="button" className="btn sm" onClick={() => { setUsage(null); void load(); }}>{t('common.retry')}</button></div></div>
               : (!usage.days30 && !usage.referee?.n30 && !usage.chain?.n30) ? <div className="set-rows"><div className="set-row"><span className="hint">{t('settings.bot.usageNone')}</span></div></div>
               : (
                 <>
                   <div className="set-stats">
-                    {[[t('settings.bot.statCalls'), usage.days7, usage.days30], [t('settings.bot.statReferee'), usage.referee?.n7 || 0, usage.referee?.n30 || 0], [BOT_CHAIN_USAGE, usage.chain?.n7 || 0, usage.chain?.n30 || 0]].map(([label, n7, n30]) => (
+                    {[[t('settings.bot.statCalls'), usage.days7, usage.days30], [t('settings.bot.statReferee'), usage.referee?.n7 || 0, usage.referee?.n30 || 0], [t('settings.bot.cChainUsage'), usage.chain?.n7 || 0, usage.chain?.n30 || 0]].map(([label, n7, n30]) => (
                       <div key={label}><small>{label}</small><b>{num(range === 7 ? n7 : n30)}<em>{t('settings.bot.unit', { n: range === 7 ? n7 : n30 })}</em></b><span>{t('settings.bot.stat', { n7, n30 })}</span></div>
                     ))}
                   </div>
@@ -739,11 +739,11 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       <IsolationTable onToast={onToast} />
       {memoryOn && (
         <>
-          <h3>{BOT_MEMORY_ALL}</h3>
-          <p className="set-row-desc bot-usage-sub">{BOT_MEMORY_HELP}</p>
-          {!memRooms ? <p className="hint" role="status"><LoadingText text={t('settings.bot.memLoading', { name: BOT_MEMORY_ALL })} /></p>
-            : memRooms.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{t('settings.bot.memFailed', { name: BOT_MEMORY_ALL })}</span><BusyButton className="btn sm" onClick={async () => { setMemRooms(null); await window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }}>{t('common.retry')}</BusyButton></div></div>
-              : !memRooms.length ? <div className="set-rows"><div className="set-row"><span className="hint">{t('settings.bot.memNone', { name: BOT_MEMORY_ALL })}</span></div></div>
+          <h3>{t('settings.bot.cMemory')}</h3>
+          <p className="set-row-desc bot-usage-sub">{t('settings.bot.cMemoryHelp')}</p>
+          {!memRooms ? <p className="hint" role="status"><LoadingText text={t('settings.bot.memLoading', { name: t('settings.bot.cMemory') })} /></p>
+            : memRooms.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{t('settings.bot.memFailed', { name: t('settings.bot.cMemory') })}</span><BusyButton className="btn sm" onClick={async () => { setMemRooms(null); await window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }}>{t('common.retry')}</BusyButton></div></div>
+              : !memRooms.length ? <div className="set-rows"><div className="set-row"><span className="hint">{t('settings.bot.memNone', { name: t('settings.bot.cMemory') })}</span></div></div>
                 : (
                   <div className="set-rows bot-memory-rooms">
                     {memRooms.map((r) => (
@@ -788,10 +788,11 @@ function IsolationTable({ onToast }) {
     } catch (e) { onToast?.(e.message || t('settings.isolation.unblockFailed'), null, 'error'); }
     await load();
   };
+  const isoLabel = { ok: t('settings.isolation.stateOk'), stale: t('settings.isolation.stateStale'), failed: t('settings.isolation.stateFailed'), unknown: t('settings.isolation.stateUnknown'), missing: t('settings.isolation.stateUnknown'), checking: t('settings.isolation.stateChecking') };
   return (
     <>
-      <h3>{ISOLATION_TITLE}</h3>
-      <p className="set-row-desc bot-usage-sub">{ISOLATION_HELP}</p>
+      <h3>{t('settings.isolation.title')}</h3>
+      <p className="set-row-desc bot-usage-sub">{t('settings.isolation.help')}</p>
       {!state ? <p className="hint" role="status"><LoadingText text={t('settings.isolation.loading')} /></p>
         : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><BusyButton className="btn sm" onClick={load}>{t('common.retry')}</BusyButton></div></div>
           : (
@@ -799,8 +800,8 @@ function IsolationTable({ onToast }) {
               {state.supported === false && <div className="set-row"><span className="hint warn">{t('settings.isolation.unsupported')}</span></div>}
               {isolationRows(state.rows).map((r) => (
                 <div key={r.id} className={`set-row isolation-row ${r.state}`}>
-                  <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? ISOLATION_MISSING : [r.version ? t('settings.isolation.versionAt', { version: r.version, at: r.at ? whenText(r.at) : '' }) : '', askLine(r, t)].filter(Boolean).join(' · ') || undefined} />
-                  <span className={`isolation-state ${r.state}`} role="status">{ISOLATION_LABEL[r.state] || ISOLATION_LABEL.unknown}</span>
+                  <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? t('settings.isolation.missing') : [r.version ? t('settings.isolation.versionAt', { version: r.version, at: r.at ? whenText(r.at) : '' }) : '', askLine(r, t)].filter(Boolean).join(' · ') || undefined} />
+                  <span className={`isolation-state ${r.state}`} role="status">{isoLabel[r.state] || isoLabel.unknown}</span>
                   {r.liveBlocked && <button type="button" className="btn sm" onClick={() => setUnblock(r)}>{t('settings.isolation.unblock')}</button>}
                   <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false} onClick={() => check(r)}>{r.state === 'ok' ? t('settings.agents.recheck') : t('settings.isolation.check')}</BusyButton>
                 </div>
