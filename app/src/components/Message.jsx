@@ -35,7 +35,7 @@ import { useTimers } from '../lib/timers.js';
 import MentionList from './MentionList.jsx';
 import { mentionsMe } from '../lib/mentions.js';
 import { toWire } from '../lib/listInput.js';
-import { systemText } from '../../core/systemText.mjs';
+import { systemRef } from '../../core/systemText.mjs';
 import { flowDoneNote } from '../lib/flow.js';
 import { cachedLoad } from '../lib/previewCache.js';
 import Sources from './Sources.jsx';
@@ -1081,11 +1081,11 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄(들어옴·나감, 봇 지침·링크·단계·설정 바뀜). 글은 core/systemText.mjs 가 meta.event 로 다시 만들고,
     // 옛 방에 저장된 옛 문구(방·채널·대화 시절)도 지금 문구로 바꿔 보여요(폰과 같은 규칙).
-    const line = systemText(m); // 단계 이동 줄도 폰과 같은 함수(core 의 stageMovedText)로
+    const line = systemRef(m, { hasName: true }); // 단계 이동 줄도 폰과 같은 규칙으로(사전 system.*)
     const icon = ['member_join', 'member_leave'].includes(m.meta?.event) ? <Icon.Person size={14} /> : m.meta?.event === 'stage' ? <Icon.Layers size={14} /> : <Icon.Info size={14} />;
     return (
       <EventLine id={m.id} flash={flash} icon={icon}>
-        {line.who ? tSlots(t, 'room.systemLine', { name: <Who m={m} ctx={ctx} /> }, { text: line.text }) : line.text}
+        {line.key ? tSlots(t, line.key, line.needsName ? { name: <Who m={m} ctx={ctx} /> } : {}, line.params) : line.text}
       </EventLine>
     );
   }

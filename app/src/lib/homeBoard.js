@@ -5,7 +5,7 @@
 // 채널·다이렉트 메시지는 최근 BOARD_MAX 개, 에이전트는 손이 가야 할 것을 먼저 두고 최근 것으로 BOARD_MAX 개까지 채워요.
 // 시험: test/homeBoard.test.mjs
 import { plainPreview } from '../../core/notificationPreview.mjs';
-import { systemText } from '../../core/systemText.mjs';
+import { systemLine } from '../../core/systemText.mjs';
 import { countsUnread } from '../../electron/notifyRules.mjs';
 import { isGone, lockedText } from './locked.js';
 import { whenText, handFormatted, intlLocale } from './format.js';
@@ -42,7 +42,7 @@ export function roomPreview(r) {
   const last = r?.last;
   if (!last || isGone(last)) return r?.description || t('room.noMessages');
   if (last.locked) return lockedText(last);
-  if (last.kind === 'system') { const line = systemText(last); return line.who && last.authorName ? t('room.systemLine', { name: last.authorName, text: line.text }) : line.text; }
+  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName });
   const who = !r.dm && last.authorName ? `${last.authorBotAlias || last.authorName}: ` : '';
   const body = plainPreview(String(last.body || '')).replace(/\s+/g, ' ').trim();
   return `${who}${body || t('room.attachment')}`;

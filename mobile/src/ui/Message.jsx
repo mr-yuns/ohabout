@@ -20,7 +20,7 @@ import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, LEGACY_SER
 import { sourceEdited } from '@app/lib/msgEdit.js';
 import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
 import { hideBlockedAuthor } from '@core/content.mjs';
-import { systemText } from '@core/systemText.mjs';
+import { systemLine } from '@core/systemText.mjs';
 import { parseActivityDraft } from '@app/lib/activityDraft.js';
 import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
 import { GameCard } from './Game.jsx';
@@ -278,8 +278,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const press = useLongPress(() => { cancelSwipe(); onMenu(m); });
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄: Mac 과 같은 글(core/systemText.mjs). 옛 방에 저장된 옛 문구도 지금 문구로, 들어옴·나감 등에는 Mac 처럼 이름을 붙여요.
-    const line = systemText(m);
-    return <div className="msg-system"><span>{line.who && m.authorName ? t('room.systemLine', { name: m.authorName, text: line.text }) : line.text}</span></div>;
+    return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName })}</span></div>;
   }
   if (m.concealed) return (
     <article className="msg-system" id={`m-${m.id}`}>
