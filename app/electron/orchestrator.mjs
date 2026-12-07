@@ -26,7 +26,7 @@ import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
 import { botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 import { botOthersOf } from '../core/settings.mjs';
-import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, SYSTEM_RULES, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
+import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, systemRules, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
@@ -3191,7 +3191,7 @@ export class Orchestrator extends EventEmitter {
         // 지침을 보낸 세션 번호(방 상태의 acpSystem:<id>): 이어 쓰거나 홈에서 옮겨 온 세션이 지침 없이 이어지지 않게 그 세션에 처음 보낼 때 붙입니다.
         const sysSlot = slot ? `acpSystem:${me.ai}` : '';
         // 지침 판(지침 글의 지문)까지 함께 적어요: 지침이 바뀌면(낱말 규칙 등) 이미 열린 세션에도 다음 차례에 한 번 다시 붙여요(R4). 옛 칸(세션 번호만)도 다르게 보여 한 번 다시 붙어요.
-        const sysText = mode === 'chat' ? CHAT_SYSTEM_RULES : SYSTEM_RULES;
+        const sysText = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
         const sysMark = (sid) => `${sid}#${systemVersion(sysText)}`;
         const sid0 = slot ? normSessionId(String(local[slot] || '')) : '';
         // 모드 종류 설정은 내 대화·맡긴 일에만 넘기고, 남의 글을 다루는 실행은 모델만 넘긴 뒤 읽기 전용·계획 모드로 맞춥니다(safe).
@@ -3202,7 +3202,7 @@ export class Orchestrator extends EventEmitter {
         const wideKey = `${roomId}:${me.ai}`;
         const r = await this.runners.acp({ agent: me.ai, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
           ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] } } : {}),
-          model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: mode === 'chat' ? CHAT_SYSTEM_RULES : SYSTEM_RULES,
+          model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
           images: mode === 'chat' ? images : [], askApproval: approval, onElicit: mode === 'chat' && !work && !safe ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, onPart, onSession, signal }).catch((e) => { if (e?.acpWide) this.acpWide.set(wideKey, true); throw e; });
         if (slot && typeof r.wide === 'boolean') this.acpWide.set(wideKey, r.wide);
@@ -3228,7 +3228,7 @@ export class Orchestrator extends EventEmitter {
         const threadId = slot ? local[slot] : undefined;
         // 세션 이름을 짓던 일회용 실행이 남아 있으면 멈춥니다(하나뿐인 Codex 작업 줄을 막지 않게, 이름은 다음에 다시 지음).
         this.naming?.abort();
-        const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : SYSTEM_RULES;
+        const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
         // 도구 없는 실행(요약·봇)은 격리한 app-server 로(ai/codex.mjs runCodexIsolated). 질문 조사는 Codex 자체 샌드박스(읽기 전용 권한 프로필)를 써요(겹쳐 감쌀 수 없음).
         // 남의 글이 든 흐름 작업 차례를 [실행] 없이 돌리면(카드 없음·[매번 묻기로 실행]) 앱의 흐름 작업 프로필(작업 폴더에만 쓰기·민감한 파일 막기·보호 목록 읽기만·네트워크 없음)과
         // 고른 프리셋 가운데 좁은 쪽으로 이 차례만 돌려요(ai/codex.mjs work·workReadOnly). 같은 세션을 내려놓고 다시 이어 범위를 바꿔요(threadScopeProblem).
@@ -3262,7 +3262,7 @@ export class Orchestrator extends EventEmitter {
         this.claudeLive.close(roomId, 'session');
       }
       const liveArgs = slot && !claudeWork ? { live: this.claudeLive, scope: roomId, keepDirs: extraDirs, attachRoot: this.attachDirOf?.(roomId) || '', attach: attachLive === true, onBackgroundParts, onElicit: this.formAsker(roomId, snap.room.title, me.ai, signal) } : {};
-      const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : SYSTEM_RULES;
+      const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
       // 도구 없는 실행(요약·봇)은 안전 실행으로(ai/claude.mjs). 질문 조사는 지금처럼 Claude 의 도구 판단(judgeTool)·거절 규칙으로 돌아요.
       const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), mode: run, ...(claudeWork ? { work: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
       if (!r) return null; // 받아 갈 차례가 없었음(이미 다른 요청이 함께 받아 감)

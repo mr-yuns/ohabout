@@ -168,12 +168,12 @@ test('일반 채널 대화와 흐름 작업은 같은 세션 지침(협업 작�
   await orch.runAi(1, '자유롭게 설명해 줘', { mode: 'chat' });
   await orch.runAi(1, '승인한 할 일을 진행해 줘', { mode: 'chat', work: true, gated: true });
   assert.match(systems[0].system, /채널 메시지·인용·첨부/);
-  assert.doesNotMatch(systems[0].system, /한국어로, 쉽고 짧게/);
+  assert.doesNotMatch(systems[0].system, /한국어로, 쉽고 짧게|사람이 쓴 언어로 답하세요/);
   // 같은 세션·같은 세션 지침. 흐름 작업 표시(work)는 넘겨요: 보호 목록 훅·계획/묻지 않고 거절만 매번 묻기로·영구 규칙 없음(모든 권한 건너뛰기는 그대로, 3a-2 검토)
   assert.deepEqual([systems[1].system === systems[0].system, systems[1].sessionId, systems[1].work], [true, 'S-system', true]);
   const { workPrompt } = await import('../electron/flow.mjs');
   const p = workPrompt({ snap: { room: { stages: [{ id: 's', label: '개발' }] }, members: [{ userId: 1, name: 'me' }], tasks: [], messages: [] }, meId: 1, task: { id: 1, stageId: 's', title: '할 일', ownerId: 1 } });
-  assert.match(p, /한국어로, 쉽고 짧게/);
+  assert.match(p, /사람이 쓴 언어로 답하세요\. 언어를 알 수 없으면 \w+ 언어로 답하세요\. 쉽고 짧게/);
 });
 
 test('터미널에서 이어 간 채널 세션은 기준 시점 이후의 transcript만 비공개 기록으로 가져옴', async () => {
