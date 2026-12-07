@@ -7,9 +7,11 @@ import {
   FEEDBACK_BODY_MAX, FEEDBACK_FILES_MAX, FEEDBACK_KINDS, FEEDBACK_TITLE_MAX,
   bodyAfterKindChange, bodyWithDiagnostics, diagnosticsBlock, envNote, feedbackProblem, templateOf,
 } from '../lib/feedback.js';
+import { useT } from '../lib/i18n.jsx';
 
 // 왼쪽 아래 계정 메뉴 › 개선 요청 보내기. 보낸 내용은 방 대화와 달리 잠기지 않고 서버 관리자가 읽습니다.
 export default function FeedbackDialog({ onClose, onToast }) {
+  const { t } = useT();
   const [kind, setKind] = useState('request');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState(templateOf('request'));
@@ -48,13 +50,13 @@ export default function FeedbackDialog({ onClose, onToast }) {
     setError('');
     try {
       if (!sent.current.id) {
-        setSending('내용을 보내고 있어요.');
+        setSending(t('chat.feedback.sendingBody'));
         const r = await window.room.api('POST', '/api/feedback', { kind, title: title.trim(), body: bodyWithDiagnostics(body, diag), appVersion: env?.appVersion || '', os: env?.os || '' });
         sent.current.id = r.id;
       }
       const todo = attach.files.filter((f) => !sent.current.done.has(f.id));
       for (let i = 0; i < todo.length; i += 1) {
-        if (alive.current) setSending(`파일을 올리고 있어요. (${i + 1}/${todo.length})`);
+        if (alive.current) setSending(t('chat.feedback.uploading', { i: i + 1, n: todo.length }));
         const f = todo[i];
         await window.room.feedbackUpload(sent.current.id, await source.payload(f));
         sent.current.done.add(f.id);
@@ -62,49 +64,49 @@ export default function FeedbackDialog({ onClose, onToast }) {
       // 다 보냈다고 알립니다(서버가 이때 GitHub 이슈를 올림). 알리지 못해도 서버가 알아서 올리므로 보냈다는 결과는 그대로입니다.
       await window.room.api('POST', `/api/feedback/${sent.current.id}/submit`).catch(() => {});
       attach.reset();
-      onToast?.('개선 요청을 보냈어요. 고마워요!');
+      onToast?.(t('chat.feedback.sent'));
       onClose();
     } catch (e) {
-      if (alive.current) setError(sent.current.id ? `${e.message}\n내용은 이미 보냈어요. 다시 누르면 남은 파일만 올려요.` : e.message);
+      if (alive.current) setError(sent.current.id ? `${e.message}\n${t('chat.feedback.alreadySent')}` : e.message);
     } finally {
       if (alive.current) setSending('');
     }
   }
 
   return (
-    <Modal lockOutside lockEscape={!!(title.trim() || body.trim() !== templateOf(kind).trim() || logText.trim() || attach.files.length || attach.uploading)} size="lg" title="의견 보내기" onClose={busy ? undefined : onClose}
+    <Modal lockOutside lockEscape={!!(title.trim() || body.trim() !== templateOf(kind).trim() || logText.trim() || attach.files.length || attach.uploading)} size="lg" title={t('chat.feedback.dlgTitle')} onClose={busy ? undefined : onClose}
       foot={(
         <>
           {sending && <span className="fb-progress" role="status">{sending}</span>}
-          <button className="btn text" disabled={!!sending} onClick={onClose}>취소</button>
-          <BusyButton className="btn primary" busy={!!sending} busyText="보내는 중" disabled={attach.uploading > 0 || !!problem} onClick={submit}>보내기</BusyButton>
+          <button className="btn text" disabled={!!sending} onClick={onClose}>{t('common.cancel')}</button>
+          <BusyButton className="btn primary" busy={!!sending} busyText={t('chat.feedback.sending')} disabled={attach.uploading > 0 || !!problem} onClick={submit}>{t('composer.send')}</BusyButton>
         </>
       )}>
       <div className="fb-form" {...attach.dragProps}>
         <DropHint attach={attach} />
-        <Field label="종류">
+        <Field label={t('chat.feedback.kind')}>
           <Seg value={kind} onChange={changeKind} options={FEEDBACK_KINDS.map((k) => ({ ...k, disabled: locked }))} />
         </Field>
-        <Field label="제목" htmlFor="fb-title">
+        <Field label={t('chat.feedback.subject')} htmlFor="fb-title">
           <input id="fb-title" className="input" autoFocus data-autofocus value={title} maxLength={FEEDBACK_TITLE_MAX} disabled={locked} onChange={(e) => setTitle(e.target.value)} />
         </Field>
-        <Field label="내용" htmlFor="fb-body">
+        <Field label={t('chat.feedback.body')} htmlFor="fb-body">
           <textarea id="fb-body" className="input area fb-area" value={body} maxLength={FEEDBACK_BODY_MAX} disabled={locked} onChange={(e) => setBody(e.target.value)} onPaste={attach.onPaste} />
         </Field>
-        <Field label="첨부" optional>
+        <Field label={t('chat.feedback.attach')} optional>
           <div className="fb-attach">
             <AttachButton attach={attach} disabled={locked || attach.files.length >= FEEDBACK_FILES_MAX} />
-            <span className="hint">최대 5개 · 100MB</span>
+            <span className="hint">{t('chat.feedback.limit')}</span>
             <AttachChips attach={attach} onToast={onToast} />
           </div>
         </Field>
         <div className="fb-log">
-          <label className="confirm-check"><input type="checkbox" checked={withLog} disabled={locked} onChange={(e) => setWithLog(e.target.checked)} />최근 로그 첨부</label>
-          {withLog && <pre className="fb-log-preview" aria-label="첨부할 로그">{diag || '내용이 길어 로그를 첨부할 자리가 없어요.'}</pre>}
+          <label className="confirm-check"><input type="checkbox" checked={withLog} disabled={locked} onChange={(e) => setWithLog(e.target.checked)} />{t('chat.feedback.withLog')}</label>
+          {withLog && <pre className="fb-log-preview" aria-label={t('chat.feedback.logAria')}>{diag || t('chat.feedback.logTooLong')}</pre>}
         </div>
         {(error || attach.error) && <div className="error-text" role="alert">{sentenceLines(error || attach.error)}</div>}
         <div className="fb-notes">
-          <p><Icon.Info size={14} />보낸 내용은 관리자가 볼 수 있어요.</p>
+          <p><Icon.Info size={14} />{t('chat.feedback.adminSees')}</p>
           {envNote(env) && <p className="fb-indent">{envNote(env)}</p>}
         </div>
       </div>

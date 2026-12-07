@@ -6,6 +6,8 @@ import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '../lib/feedback.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from '../components/PullRefresh.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 설정 › 개선 요청(서버 관리자만): 팀원이 보낸 개선 요청을 읽고, 상태를 바꾸고, 지웁니다.
 // 첨부는 방 서버에서 관리자의 권한으로 받습니다. 이미지는 크게 보기, 동영상은 내려받기로 엽니다.
@@ -14,12 +16,13 @@ function filesSource(feedbackId) {
     key: `feedback-admin:${feedbackId}`,
     thumb: (f) => window.room.feedbackImage(feedbackId, f.id, f.mime),
     full: (f) => window.room.feedbackImage(feedbackId, f.id, f.mime, true),
-    preview: async () => ({ kind: 'none', note: '동영상은 다운로드해서 열어 주세요.' }),
+    preview: async () => ({ kind: 'none', note: tNow('chat.feedback.videoNote') }),
     save: (f) => window.room.feedbackSave(feedbackId, f.id, f.name),
   };
 }
 
 function Detail({ item, onBack, onChange, onDeleted, onToast }) {
+  const { t } = useT();
   const [ask, setAsk] = useState(false);
   const source = useMemo(() => filesSource(item.id), [item.id]);
   const files = item.files.map((f) => ({ ...f, image: f.mime.startsWith('image/') }));
@@ -32,7 +35,7 @@ function Detail({ item, onBack, onChange, onDeleted, onToast }) {
     try {
       const r = await window.room.api('POST', `/api/feedback/${item.id}/issue`);
       onChange(r.item);
-      if (r.item.issueState === 'failed') onToast('이슈를 올리지 못했어요.', null, 'error');
+      if (r.item.issueState === 'failed') onToast(t('chat.feedback.issueFail'), null, 'error');
     } catch (e) {
       onToast(e.message, null, 'error');
     } finally {
@@ -50,8 +53,8 @@ function Detail({ item, onBack, onChange, onDeleted, onToast }) {
   return (
     <>
       <div className="fb-head">
-        <button className="btn text sm fb-back" onClick={onBack}><Icon.Right size={14} />목록</button>
-        <button className="btn text sm danger-text" onClick={() => setAsk(true)}><Icon.Trash size={14} />삭제</button>
+        <button className="btn text sm fb-back" onClick={onBack}><Icon.Right size={14} />{t('chat.feedback.list')}</button>
+        <button className="btn text sm danger-text" onClick={() => setAsk(true)}><Icon.Trash size={14} />{t('common.delete')}</button>
       </div>
       <div className="fb-title-row">
         <span className={`fb-kind ${item.kind}`}>{kindLabel(item.kind)}</span>
@@ -60,29 +63,29 @@ function Detail({ item, onBack, onChange, onDeleted, onToast }) {
       <div className="fb-meta">
         <span>{item.user.name} · {item.user.email}</span>
         <span>{whenText(item.createdAt)}</span>
-        <span>{item.appVersion ? `앱 ${item.appVersion}` : '앱 버전 정보 없음'}{item.os ? ` · ${item.os}` : ''}</span>
+        <span>{item.appVersion ? t('chat.feedback.appVersion', { v: item.appVersion }) : t('chat.feedback.noVersion')}{item.os ? ` · ${item.os}` : ''}</span>
       </div>
       {item.issueUrl && ['created', 'closed'].includes(item.issueState) && (
         <p className="fb-meta"><a className="link" {...externalLinkProps(item.issueUrl, (u) => window.room.openExternal(u))} title={item.issueUrl}>{/github\.com\//.test(item.issueUrl || '') ? 'GitHub' : 'GitLab'} 이슈 #{item.issueIid}<Icon.Out size={12} /></a></p>
       )}
       {item.issueState === 'failed' && (
         <div className="fb-meta">
-          <span className="error-text">이슈를 올리지 못했어요.{item.issueError && ` ${item.issueError}`}</span>
-          <BusyButton className="btn sm" style={{ alignSelf: 'flex-start' }} busy={retrying} busyText="보내는 중" onClick={retryIssue}>다시 시도</BusyButton>
+          <span className="error-text">{t('chat.feedback.issueFail')}{item.issueError && ` ${item.issueError}`}</span>
+          <BusyButton className="btn sm" style={{ alignSelf: 'flex-start' }} busy={retrying} busyText={t('chat.feedback.sending')} onClick={retryIssue}>{t('common.retry')}</BusyButton>
         </div>
       )}
       <pre className="fb-body selectable">{item.body}</pre>
       {files.length > 0 && <MessageFiles files={files} source={source} onToast={onToast} />}
       <div className="field">
-        <label>상태</label>
-        <Seg aria-label="상태" value={item.status} onChange={setStatus} options={FEEDBACK_STATUSES} cols={3} />
+        <label>{t('chat.feedback.status')}</label>
+        <Seg aria-label={t('chat.feedback.status')} value={item.status} onChange={setStatus} options={FEEDBACK_STATUSES} cols={3} />
       </div>
       {ask && (
-        <Confirm title={`‘${item.title}’ 요청을 삭제할까요? 첨부 파일도 함께 삭제되고 되돌릴 수 없어요.`} onClose={() => setAsk(false)}
+        <Confirm title={t('chat.feedback.deleteAsk', { title: item.title })} onClose={() => setAsk(false)}
           onConfirm={async () => {
             try {
               await window.room.api('DELETE', `/api/feedback/${item.id}`);
-              onToast('개선 요청을 삭제했어요.');
+              onToast(t('chat.feedback.deleted'));
               onDeleted(item.id);
             } catch (e) {
               onToast(e.message, null, 'error');
@@ -96,6 +99,7 @@ function Detail({ item, onBack, onChange, onDeleted, onToast }) {
 }
 
 export default function FeedbackAdmin({ onToast }) {
+  const { t } = useT();
   const [items, setItems] = useState(null);
   const [next, setNext] = useState(null); // 다음 쪽을 이어 받을 때 쓰는 번호(없으면 끝)
   const [error, setError] = useState('');
@@ -114,7 +118,7 @@ export default function FeedbackAdmin({ onToast }) {
     setError('');
     setItems(r.items);
     setNext(r.next);
-  }, { failText: '개선 요청 목록을 새로 읽지 못했어요.' });
+  }, { failText: t('chat.feedback.refreshFail') });
   async function loadMore() {
     setMore(true);
     try {
@@ -147,11 +151,11 @@ export default function FeedbackAdmin({ onToast }) {
   }
   return (
     <>
-      <h2 ref={headRef} tabIndex={-1}>개선 요청</h2>
+      <h2 ref={headRef} tabIndex={-1}>{t('chat.feedback.title')}</h2>
       <PullRefresh pull={pull} />
       {error && <ErrorLine text={error} onRetry={!items ? () => { setError(''); setAttempt((n) => n + 1); } : undefined} />}
       {!items && !error && <p className="hint"><LoadingText /></p>}
-      {items?.length === 0 && <p className="hint">아직 받은 개선 요청이 없어요.</p>}
+      {items?.length === 0 && <p className="hint">{t('chat.feedback.none')}</p>}
       {items?.length > 0 && (
         <ul className="fb-list" ref={listRef}>
           {items.map((x) => (
@@ -160,7 +164,7 @@ export default function FeedbackAdmin({ onToast }) {
                 <span className={`fb-kind ${x.kind}`}>{kindLabel(x.kind)}</span>
                 <span className="fb-row-main">
                   <span className="fb-row-title">{x.title}</span>
-                  <span className="fb-row-sub">{x.user.name} · {whenText(x.createdAt)}{x.files.length > 0 && ` · 첨부 ${x.files.length}`}</span>
+                  <span className="fb-row-sub">{x.user.name} · {whenText(x.createdAt)}{x.files.length > 0 && ` · ${t('chat.feedback.attached', { n: x.files.length })}`}</span>
                 </span>
                 <span className={`fb-status ${x.status}`}>{statusLabel(x.status)}</span>
               </button>
@@ -168,7 +172,7 @@ export default function FeedbackAdmin({ onToast }) {
           ))}
         </ul>
       )}
-      {next && <div className="set-actions left"><BusyButton className="btn sm" busy={more} busyText="불러오는 중" onClick={loadMore}>더 보기</BusyButton></div>}
+      {next && <div className="set-actions left"><BusyButton className="btn sm" busy={more} busyText={t('chat.feedback.loading')} onClick={loadMore}>{t('chat.feedback.more')}</BusyButton></div>}
     </>
   );
 }
