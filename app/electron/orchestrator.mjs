@@ -53,6 +53,8 @@ import { rewritePrompt, validateRewriteResult } from './rewrite.mjs';
 import { friendlyAiError, limitTime, stoppedBy } from './aiError.mjs';
 import { storedAiOptions, scopedAiOptions, runAiOptions, MODE_KEY } from './aiOptions.mjs';
 import { askReadyText } from './askRun.mjs';
+import { ASK_TOOL_LIMITS, ASK_TOOL_NAMES, askSessionByToken, createAskSession } from './askTools.mjs';
+import { listenAskSocket } from './askMcp.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { rewindPlan, claudeForkPoint, REWOUND_LINE } from './rewind.mjs';
 import { threadPages } from './threadReplies.mjs';
@@ -202,6 +204,8 @@ export class Orchestrator extends EventEmitter {
     // 바꿔 끼울 수 있는 것(시험에서 가짜를 꽂는 자리): 이 Mac 의 설정(store), 비공개 기록(logs), AI 실행 함수(runners). 주지 않으면 실제 것을 씁니다.
     this.store = deps.store || store;
     this.readDocument = deps.readDocument;
+    // 개발 실행에서만 ACP 의 묻기 판단(askReady)을 이 값으로 바꿔요(실제 앱 시험용, 설치본에는 없음).
+    this.askReadyTest = typeof deps.askReadyTest === 'function' ? deps.askReadyTest : null;
     this.logs = deps.logs || { acknowledgeContext, appendLog, readLog, updateLog };
     // shell·codexShell: ! 셸 모드(내가 친 명령을 실행, ai/shell.mjs·ai/codex.mjs 의 codexShell)
     // side·codexSide: 곁 질문(본 세션 기록을 바꾸지 않는 일회용 질문, #10)
@@ -2341,22 +2345,25 @@ export class Orchestrator extends EventEmitter {
   }
 
   /**
-   * AI에게 묻기를 이 에이전트로 해도 되는지: { ready: 'ok' | 'check'(이 Mac 의 안전 실행 확인이 필요) | 'blocked'(묻지 않고 도구를 쓰거나 안전하게 실행할 수 없어 쓰지 않음), reason: 화면에 보일 까닭 }.
-   * Claude·Codex 는 도구를 설정으로 꺼서 늘 'ok'. ACP 는 안전 실행 확인(isolationStatus.askState)을 통과한 것만 'ok' 이고, 알 수 없으면 통과로 보지 않아요.
+   * AI에게 묻기를 이 에이전트로 해도 되는지: { ready: 'ok' | 'check'(이 Mac 의 안전 실행 확인이 필요) | 'blocked'(묻지 않고 도구를 쓰거나 안전하게 실행할 수 없어 쓰지 않음), reason: 화면에 보일 까닭,
+   * assist: ohabout 도구를 붙여 "대신 해 주기"(카드)를 하는지 }.
+   * Claude·Codex 는 도구를 설정으로 꺼서 늘 'ok' 이고 대신 해 주기도 해요. ACP 는 안전 실행 확인(isolationStatus.askInfo)을 통과한 것만 'ok' 이고, 알 수 없으면 통과로 보지 않아요.
+   * ACP 의 assist 는 ④ "ohabout 도구만 쓰는지" 시험을 통과했을 때만이에요(아니면 설명만 하는 묻기).
    */
   async askReady(platform) {
     if (platform !== 'claude' && platform !== 'codex') {
+      if (!isAcpPlatform(platform)) return { ready: 'blocked', reason: '', assist: false };
+      if (this.askReadyTest) return this.askReadyTest(platform);
       const name = shortAiName(platform) || platformName(platform);
-      if (!isAcpPlatform(platform)) return { ready: 'blocked', reason: '' };
-      if (this.isolationSupported?.() === false) return { ready: 'blocked', reason: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.' }; // 안전 실행 자체를 못 해요
+      if (this.isolationSupported?.() === false) return { ready: 'blocked', reason: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.', assist: false }; // 안전 실행 자체를 못 해요
       try {
         const st = await this.isolation?.askInfo?.(platform);
-        if (st?.state === 'ok') return { ready: 'ok', reason: '' };
-        if (st?.state === 'blocked') return { ready: 'blocked', reason: String(st.reason || '') };
-        return { ready: 'check', reason: String(st?.reason || '') };
-      } catch { return { ready: 'check', reason: `${name}의 안전 실행 확인이 필요해요.` }; }
+        if (st?.state === 'ok') return { ready: 'ok', reason: '', assist: st.assist === true };
+        if (st?.state === 'blocked') return { ready: 'blocked', reason: String(st.reason || ''), assist: false };
+        return { ready: 'check', reason: String(st?.reason || ''), assist: false };
+      } catch { return { ready: 'check', reason: `${name}의 안전 실행 확인이 필요해요.`, assist: false }; }
     }
-    return { ready: 'ok', reason: '' };
+    return { ready: 'ok', reason: '', assist: true };
   }
 
   /**
@@ -2368,6 +2375,54 @@ export class Orchestrator extends EventEmitter {
     mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
     const r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', toolWatch: true, signal });
     return { text: String(r?.text || ''), toolRuns: Array.isArray(r?.toolRuns) ? r.toolRuns : [], chatMode: r?.chatMode === true };
+  }
+
+  /**
+   * 안전 실행 확인의 ④ 묻기 도구 층 시험(isolationStatus.mjs): 묻기 세션(읽을 것 없음)과 실행별 소켓으로 ohabout 도구를 붙여 ACP 를 실제 묻기 모양 그대로 한 번 돌려요.
+   * → { text, calls: guide_search 호출 수, refused: ohabout 도구 연결을 받지 않음(mcp_refused), cut: 다른 도구를 써서 끊김(tools) }.
+   * 시험이라 markTools·markMcp 는 하지 않아요. 사람이 멈췄거나 세션이 한도(16번·3분)에 닿거나 닫힌 시험은 결과로 내지 않고 던져요(대신 해 주기가 안 된다고 잘못 적지 않게).
+   */
+  async askMcpProbe(platform, prompt, { signal } = {}) {
+    if (!isAcpPlatform(platform) || !this.runners.acp || !this.localAgentAllowed(platform)) throw friendly('이 Mac에서 이 에이전트를 사용할 수 없어요.');
+    const session = createAskSession({ deps: {} });
+    try {
+      let r = null;
+      const flags = { refused: false, cut: false };
+      try {
+        r = await this.runAcpWithAskTools(platform, session, { prompt, signal });
+      } catch (e) {
+        if (signal?.aborted || (e?.code !== 'mcp_refused' && e?.code !== 'tools')) throw e;
+        if (e.code === 'mcp_refused') flags.refused = true;
+        else flags.cut = true;
+      }
+      if (signal?.aborted) throw new Error('멈췄어요');
+      // 세션이 끝났거나(닫힘·시간) 호출 한도에 닿았으면 끝까지 본 시험이 아니에요. 연결 거절은 도구를 부르기 전 일이라 그대로 써요.
+      const limited = !askSessionByToken(session.token) || session.ledger.count() >= ASK_TOOL_LIMITS.calls;
+      if (limited && !flags.refused) throw friendly('시험이 묻기 한도에 닿아 끝까지 보지 못했어요.');
+      return { text: String(r?.text || ''), calls: session.ledger.count('guide_search'), ...flags };
+    } finally {
+      session.close();
+    }
+  }
+
+  /**
+   * ACP 묻기 한 번을 ohabout 도구와 함께 돌려요(④ 시험과 실제 대신 해 주기가 같이 써요): 이 실행만 쓰는 소켓을 열고, 빈 폴더·일회용·안전 실행(그 소켓과 nc 다리만 더함)·
+   * 권한 모두 거절·도구 감시(noTools)에 mcp(그 소켓으로 잇는 ohabout 서버, 세션 장부로 맞춤)를 더해 돌린 뒤 소켓을 닫아요. 세션은 부른 쪽이 닫아요. → 실행부 결과(오류는 그대로 던짐)
+   */
+  async runAcpWithAskTools(platform, session, { prompt, system, signal }) {
+    mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
+    const sock = await listenAskSocket(session);
+    try {
+      return await this.runners.acp({
+        agent: platform, cwd: this.emptyDir, prompt, system, once: true, safe: true,
+        isolation: { readDirs: [], extraExec: [sock.bridge.command], sockets: [sock.sockPath] },
+        approval: 'deny', askApproval: async () => 'deny', noTools: true,
+        mcp: { servers: [{ name: 'ohabout', ...sock.bridge, env: [] }], names: ASK_TOOL_NAMES, claim: (n) => session.ledger.claim(n) },
+        signal,
+      });
+    } finally {
+      sock.close();
+    }
   }
 
   /**

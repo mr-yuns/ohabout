@@ -1061,6 +1061,7 @@ const isolationStatus = new IsolationStatus({
   file: join(app.getPath('userData'), 'isolation.json'), locate, env: childEnv(),
   runTurn: (id, prompt, o) => orchestrator.isolationProbe(id, prompt, o),
   runTools: (id, prompt, o) => orchestrator.askToolProbe(id, prompt, o),
+  runMcp: (id, prompt, o) => orchestrator.askMcpProbe(id, prompt, o),
 });
 orchestrator.isolation = isolationStatus;
 orchestrator.isolationSupported = isolationSupported;

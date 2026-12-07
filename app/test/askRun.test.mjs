@@ -229,12 +229,12 @@ test('runAsk: ACP 는 안전 실행 확인을 통과한(ready ok) 것만, 도구
   await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'tools');
   assert.equal(marked.length, 1);
   // Claude·Codex 는 확인 없이 지금처럼
-  assert.deepEqual(await orch.askReady('claude'), { ready: 'ok', reason: '' });
-  assert.deepEqual(await orch.askReady('codex'), { ready: 'ok', reason: '' });
+  assert.deepEqual(await orch.askReady('claude'), { ready: 'ok', reason: '', assist: true });
+  assert.deepEqual(await orch.askReady('codex'), { ready: 'ok', reason: '', assist: true });
   assert.equal((await orch.askReady('amp')).ready, 'blocked');
   // 까닭은 확인 기록이 준 글을 그대로 따라요
   orch.isolation = { askInfo: async () => ({ state: 'blocked', reason: 'Kiro는 묻지 않고 도구를 써서 AI에게 묻기에 사용하지 않아요.' }) };
-  assert.deepEqual(await orch.askReady('kiro'), { ready: 'blocked', reason: 'Kiro는 묻지 않고 도구를 써서 AI에게 묻기에 사용하지 않아요.' });
+  assert.deepEqual(await orch.askReady('kiro'), { ready: 'blocked', reason: 'Kiro는 묻지 않고 도구를 써서 AI에게 묻기에 사용하지 않아요.', assist: false });
   await assert.rejects(orch.runAsk('kiro', { prompt: 'x', system: '' }), (e) => e.code === 'blocked' && e.message === 'Kiro는 묻지 않고 도구를 써서 AI에게 묻기에 사용하지 않아요.');
   orch.stop();
 });
