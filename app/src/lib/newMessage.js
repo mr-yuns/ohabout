@@ -14,6 +14,6 @@ export function newMessageToast(info) {
   // 키워드 알림이면 어느 키워드가 든 글인지 보입니다(메인의 macOS 알림 제목과 같은 글).
   const head = info.keyword
     ? (info.from ? t('alerts.newMessage.keywordFrom', { owner: senderOwner(info.from, info.fromBot, info.fromSvc), name: info.from, keyword: info.keyword }) : t('alerts.newMessage.keyword', { keyword: info.keyword }))
-    : info.from ? t('alerts.newMessage.from', { subject: senderSubject(info.from, info.fromBot, info.fromSvc), name: info.from }) : t('alerts.newMessage.plain');
+    : info.from ? t('alerts.newMessage.from', { subject: senderSubject(info.from, info.fromBot, info.fromSvc), name: info.from, bot: !!info.fromBot, svc: !!info.fromSvc }) : t('alerts.newMessage.plain');
   return notificationToast(head, info);
 }

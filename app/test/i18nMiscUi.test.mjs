@@ -49,6 +49,18 @@ fs.writeFileSync(entry, [
   exp('composerWarnings, SEND_BLOCK_NOTE, duePassedNote', 'lib/sendBlock.js'),
   exp('editConfirmText, sourceEdited', 'lib/msgEdit.js'),
   exp('askExamples', 'lib/askAvailable.js'),
+  exp('PresetCards, PresetSaveCard, PresetSaveForm', 'components/Presets.jsx'),
+  exp('default as StageEditor', 'components/StageEditor.jsx'),
+  exp('default as AlertsList', 'components/AlertsList.jsx'),
+  exp('default as AlertsBell', 'components/AlertsBell.jsx'),
+  exp('default as SvcDesk', 'components/SvcDesk.jsx'),
+  exp('svcDesk, initialSvcDesk', 'lib/svcDesk.js'),
+  exp('BlockedUsers', 'components/UserBlocks.jsx'),
+  exp('default as ActivityPreview', 'components/ActivityPreview.jsx'),
+  exp('outItem, matchPending', 'lib/outbox.js'),
+  exp('ticketFacts, ticketPrompt, ticketDraft', 'lib/ticket.js'),
+  exp('reflectPrompt', 'lib/reflectCheck.js'),
+  exp('newMessageToast', 'lib/newMessage.js'),
   exp('zoomLabel', 'lib/previewZoom.js'),
   exp('upEditOldRange', 'lib/upEdit.js'),
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
@@ -56,6 +68,9 @@ fs.writeFileSync(entry, [
 const out = path.join(dir, 'bundle.mjs');
 await build({ entryPoints: [entry], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' }, define: { 'import.meta.env': '{}' } });
 globalThis.window = globalThis.window || { room: {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+// 메뉴는 문서에 붙여 그리는데 정적 그리기에는 문서가 없으므로, 묶은 코드를 불러오기 전에 그 자리에서 그냥 그리게 한다.
+const { createRequire } = await import('node:module');
+createRequire(import.meta.url)('react-dom').createPortal = (node) => node;
 const m = await import(pathToFileURL(out).href);
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
@@ -117,7 +132,7 @@ test('참고 자료·인용 글·차단 단추', () => {
   assert.match(ko, /빼기/);
   const en = draw('en', m.QuoteList, list);
   assert.match(en, /Remove/);
-  noHangul(en.replace(/구성원 님| 님/g, ''), 'quotes en'); // quoteWho(electron/quotes.mjs)의 ' 님'은 이 작업 범위 밖
+  noHangul(en.replace(/구성원 님| 님/g, ''), 'quotes en'); // 가림 사유: quoteWho(electron/quotes.mjs)의 ' 님'·'구성원'은 3단계(electron)에서, core authorLabelOf 는 4단계에서 옮기면 이 가림을 뺀다
   const fold = draw('en', m.QuoteFold, { quotes, getMsg, onRemove() {}, onClear() {}, open: true });
   assert.match(fold, /1 selected message/);
   noHangul(fold.replace(/구성원 님| 님/g, ''), 'quote fold en');
@@ -134,17 +149,18 @@ test('숨은 책상 표시와 작업 공간 글', () => {
   noHangul(en, 'hidden desk en');
   const agent = { hidden: { kind: 'agent', count: 2 }, place() {}, show() {} };
   assert.match(draw('ko', m.HiddenDesk, { work: agent, own: 'chat' }), /에이전트 작업 2/);
-  assert.match(draw('en', m.HiddenDesk, { work: agent, own: 'chat' }), /Agent work 2/);
+  assert.match(draw('en', m.HiddenDesk, { work: agent, own: 'chat' }), /Agent tasks 2/);
   assert.equal(as('ko', () => m.placeLabel('chat')), '채널·다이렉트 메시지를 옆에 놓기');
   assert.equal(as('ko', () => m.placeLabel('agent')), '에이전트 작업을 옆에 놓기');
   assert.equal(as('en', () => m.placeLabel('chat')), 'Place channels and direct messages side by side');
+  assert.equal(as('en', () => m.placeLabel('agent')), 'Place agent tasks side by side');
   assert.equal(as('ko', () => m.hiddenSummary({ kind: 'agent', count: 2 })), '숨은 에이전트 작업 탭 2개');
-  assert.equal(as('en', () => m.hiddenSummary({ kind: 'agent', count: 1 })), '1 hidden agent work tab');
+  assert.equal(as('en', () => m.hiddenSummary({ kind: 'agent', count: 1 })), '1 hidden agent task tab');
   const menu = { both: true, dir: 'columns', swap() {}, orient() {}, hide() {}, orientBlock: () => '' };
   const items = draw('ko', m.WorkMenuItems, { work: menu, kind: 'chat', close() {} });
   assert.match(items, /자리 바꾸기[\s\S]*위아래로 놓기[\s\S]*채널·다이렉트 메시지 숨기기/);
   const enItems = draw('en', m.WorkMenuItems, { work: menu, kind: 'agent', close() {} });
-  assert.match(enItems, /Swap places[\s\S]*Stack vertically[\s\S]*Hide agent work/);
+  assert.match(enItems, /Swap places[\s\S]*Stack vertically[\s\S]*Hide agent tasks/);
   noHangul(enItems, 'work menu en');
   assert.match(draw('ko', m.WorkDivider, { ratio: 0.5, onResize() {}, onPreview() {} }), /aria-label="채널·다이렉트 메시지와 에이전트 작업 크기 조절"/);
   noHangul(draw('en', m.WorkDivider, { ratio: 0.5, onResize() {}, onPreview() {} }), 'work divider en');
@@ -231,4 +247,122 @@ test('명령 설명·업데이트 진행·터미널 상태·내보내기·기타
   noHangul(as('en', () => [m.leaveDmAsk(''), m.leaveRoomAsk('room', true), m.inviteHistoryNote({ historyVisible: true })].join('|')), 'leave en');
   assert.deepEqual(as('ko', () => m.REWRITE_STYLES.map((s) => s.label)), ['짧게', '정중하게', '질문으로']);
   noHangul(as('en', () => [...m.REWRITE_STYLES.map((s) => s.label), ...Object.values(m.SEND_BLOCK_NOTE), m.composerWarnings({ connected: true, over: true, length: 5000, limit: 4000 }).join('')].join('|')), 'rewrite and send en');
+});
+
+// 자료가 있는 화면: 영어로는 한글이 없고, 한국어로는 원래 글 그대로.
+const stages = [{ label: 'Plan', role: 'planner' }, { label: '', role: '' }];
+const mineList = [{ id: 7, name: 'My style', stages: [{ label: 'A' }], flow: true, guide: 'x' }];
+
+test('진행 방식 카드·저장 카드·저장 창(자료 있음)', () => {
+  const props = { value: '', onPick() {}, mine: mineList, onMine() {}, current: { stages: [{ label: 'A' }], flow: true, guide: '' }, canOverwrite: true };
+  const ko = draw('ko', m.PresetCards, props);
+  assert.match(ko, /기능 개발[\s\S]*이슈 처리[\s\S]*공동 업무[\s\S]*자유 논의/);
+  const en = draw('en', m.PresetCards, props);
+  noHangul(en, 'preset cards en');
+  assert.match(en, /My style/);
+  const saveKo = draw('ko', m.PresetSaveCard, { open: false, mine: mineList, onClick() {} });
+  assert.match(saveKo, /내 방식으로 저장/);
+  noHangul(draw('en', m.PresetSaveCard, { open: false, mine: mineList, onClick() {} }), 'save card en');
+  const form = { mine: mineList, stages: [{ label: 'A' }], flow: true, guide: 'x', withGuideChoice: true, onSaved() {}, onClose() {} };
+  assert.match(draw('ko', m.PresetSaveForm, form), /내 방식/);
+  noHangul(draw('en', m.PresetSaveForm, form), 'save form en');
+});
+
+test('진행 단계 편집기·알림 목록·종·서비스 봇 책상(자료 있음)', () => {
+  const editor = { value: stages, onChange() {}, defaults: stages, current: stages };
+  assert.match(draw('ko', m.StageEditor, editor), /이름 없음/);
+  const enEditor = draw('en', m.StageEditor, editor);
+  noHangul(enEditor, 'stage editor en');
+  assert.match(enEditor, /Plan/);
+  const list = { threads: { items: [{ roomId: 1, threadId: 2, body: 'Hello', unread: 3, lastAt: '2026-01-01T00:00:00Z' }], error: '', retry() {}, hide() {} }, agents: [], onBookmarks() {}, bookmarkCount: 2, onThread() {}, svcRoomTitle: () => 'general' };
+  assert.match(draw('ko', m.AlertsList, list), /새 답글 3/);
+  const en = draw('en', m.AlertsList, list);
+  assert.match(en, /3 new replies/);
+  noHangul(en, 'alerts list en');
+  noHangul(draw('en', m.AlertsList, { threads: { items: [], error: '', retry() {}, hide() {} } }), 'alerts empty en');
+  assert.match(draw('ko', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), /알림 · 처리할 알림 2/);
+  noHangul(draw('en', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), 'alerts bell en');
+  const desk = { desk: m.svcDesk(m.initialSvcDesk(), { type: 'open', room: 5 }), act() {}, appRef: { current: null }, botOf: (id) => ({ id, name: 'Deploy bot' }), renderBot: () => React.createElement('i'), emptyBody: React.createElement('i') };
+  const enDesk = draw('en', m.SvcDesk, desk);
+  assert.match(enDesk, /Service bots/);
+  noHangul(enDesk, 'svc desk en');
+  assert.match(draw('ko', m.SvcDesk, desk), /서비스 봇/);
+});
+
+test('차단 목록(자료 있음)·활동 제안 미리보기·담당자 고르기', async () => {
+  const api = async () => ({ items: [{ userId: 2, name: 'Bob', createdAt: '2026-01-01T00:00:00Z' }] });
+  // 정적 그리기는 비동기 자료를 기다리지 못하므로 빈 상태까지만 본다(처음 그릴 때의 글).
+  noHangul(draw('en', m.BlockedUsers, { api }), 'blocked users en');
+  assert.match(draw('ko', m.BlockedUsers, { api }), /차단한 사용자/);
+  const poll = { kind: 'poll', draft: { question: 'Lunch?', options: ['A', 'B'] }, incomplete: false };
+  const props = { proposal: poll, post: async () => {}, sourceId: 1, roomId: 1 };
+  const ko = draw('ko', m.ActivityPreview, props);
+  assert.match(ko, /투표[\s\S]*미리보기/);
+  assert.match(ko, />올리기</);
+  const en = draw('en', m.ActivityPreview, props);
+  assert.match(en, /Poll[\s\S]*Preview/);
+  noHangul(en, 'activity preview en');
+  const draft = { kind: 'ladder', draft: { title: '', players: ['A', 'B'], results: [] }, incomplete: true };
+  assert.match(draw('ko', m.ActivityPreview, { ...props, proposal: draft }), /결과 정하기/);
+  noHangul(draw('en', m.ActivityPreview, { ...props, proposal: draft }), 'activity draft en');
+  const others = [{ userId: 1, name: 'Ann', role: 'QA' }, { userId: 2, name: 'Bob', disabled: true }];
+  const doc = globalThis.document;
+  globalThis.document = { documentElement: { dataset: {} }, activeElement: null, addEventListener() {}, removeEventListener() {} };
+  const menu = { anchor: { getBoundingClientRect: () => ({ top: 0, left: 0, right: 10, bottom: 10, width: 10, height: 10 }) }, others, targets: [1], onPick() {}, onClose() {} };
+    const enMenu = draw('en', m.TargetMenu, menu);
+    assert.match(enMenu, /Choose an owner/);
+    noHangul(enMenu, 'target menu en');
+    assert.match(draw('ko', m.TargetMenu, menu), /담당자를 선택해 주세요/);
+  globalThis.document = doc;
+});
+
+test('보내는 중 줄·티켓·알림 글: 서버 비교는 한국어, AI 로 가는 글은 한국어, 사람이 가져가는 글은 보는 언어', () => {
+  // 파일만 보낸 글: 서버 본문은 한국어 "파일 N개"
+  const files = [{ id: 'a', name: 'a.png' }, { id: 'b', name: 'b.png' }];
+  const item = as('en', () => m.outItem({ roomId: 1, body: {}, text: '', files, me: { id: 1, name: 'Me' }, cid: 'c1' }));
+  assert.equal(item.text, '2 files');
+  const hit = as('en', () => m.matchPending([item], { roomId: 1, authorId: 1, kind: 'chat', body: '파일 2개', threadId: null }, 1));
+  assert.equal(hit, 'c1');
+  const request = { meta: { title: 'T' }, decision: { outcome: 'approve', decisionKind: 'tech', decidedByName: 'Ann', createdAt: '2026-11-11T01:00:00Z' } };
+  const facts = as('en', () => m.ticketFacts({ roomTitle: 'general', request, question: { authorName: 'Bob', authorIsAi: true, body: 'Q' }, answer: { authorName: 'Bot', body: 'A' } }));
+  const prompt = as('en', () => m.ticketPrompt(facts));
+  assert.match(prompt, /판정 결과: 가능 \(Ann/);
+  assert.match(prompt, /질문\(Bob님의 봇\)/);
+  assert.doesNotMatch(prompt, /Doable|'s bot/);
+  const reflect = as('en', () => m.reflectPrompt(facts, [{ url: 'https://x/y', kind: { service: 'jira', label: 'Jira 티켓', title: 'A-1' } }]));
+  assert.match(reflect, /판정 결과: 가능/);
+  assert.doesNotMatch(reflect, /Doable/);
+  const draft = as('en', () => m.ticketDraft(facts));
+  noHangul(draft, 'ticket draft en');
+  assert.match(draft, /Title: T \(Doable\)/);
+  assert.match(draft, /Bob's bot/);
+  const ko = as('ko', () => m.ticketDraft(as('ko', () => m.ticketFacts({ roomTitle: 'general', request, question: { authorName: 'Bob', authorIsAi: true, body: 'Q' }, answer: { authorName: 'Bot', body: 'A' } }))));
+  assert.match(ko, /^제목: T \(가능\)\n\n## 배경\nohabout ‘general’에서 나온 질문이에요 \(Bob님의 봇\)\./);
+  assert.match(ko, /## 판정\n- 결과: 가능\n- 조건·메모: 없음\n- 판정한 사람: Ann · /);
+  assert.match(ko, /## 할 일\n- \[ \] \(할 일을 적어 주세요\)/);
+});
+
+test('확인 단추: 한국어 제목은 영어 이름으로 시작해도 한국어 단추, 영어 제목은 영어 단추', () => {
+  const ko = (title) => as('ko', () => m.confirmAction(title));
+  assert.deepEqual(ko('Start 팀에서 나갈까요?'), { label: '나가기', danger: true });
+  assert.deepEqual(ko('Delete 봇을 끌까요?'), { label: '끄기', danger: false });
+  assert.deepEqual(ko('Update Bot 님을 관리자로 정할까요?'), { label: '관리자로 지정', danger: false });
+  const en = (title) => as('en', () => m.confirmAction(title));
+  assert.deepEqual(en('Unblock Ann?'), { label: 'Unblock', danger: false });
+  assert.deepEqual(en('Transfer the company lead role to Ann?'), { label: 'Transfer', danger: false });
+  assert.deepEqual(en("2 to-dos aren't finished. Advance anyway?"), { label: 'Advance', danger: false });
+  assert.deepEqual(en('Keep the files and rewind only the history?'), { label: 'Rewind', danger: false });
+  assert.deepEqual(en('Ann has this stage. Get suggestions for the work you could split?'), { label: 'Get suggestions', danger: false });
+  assert.deepEqual(en('Memories added after the cleanup will also be lost. Revert?'), { label: 'Undo', danger: false });
+  assert.deepEqual(en('Stop setting up?'), { label: 'Confirm', danger: false });
+  assert.deepEqual(ko('처음 설정을 그만둘까요?'), { label: '확인', danger: false });
+});
+
+test('알림·영어 복수형·상태 문구', () => {
+  assert.equal(as('en', () => m.signupCodeError({ code: 'bad_code', detail: { left: 1 } })), "That verification code doesn't match. You can try 1 more time.");
+  assert.equal(as('en', () => m.newMessageToast({ from: 'Svc', fromSvc: true })).startsWith('Service bot'), true);
+  assert.equal(as('en', () => m.newMessageToast({ from: 'Bot', fromBot: true })), 'Bot (bot) sent a new message.');
+  assert.equal(as('ko', () => m.LOCKED_SHORT.waiting), '메시지를 기다리는 중');
+  assert.equal(as('en', () => m.LOCKED_SHORT.waiting), 'Waiting for messages');
+  assert.equal(as('en', () => m.decisionHelp('tech')), 'Answer with Doable, Doable with conditions, or Not doable');
 });

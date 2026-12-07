@@ -1,5 +1,6 @@
 // 판정에서 Jira 티켓 만들기: "내 AI" 입력칸에 채울 요청 글과, AI 없이 복사해 쓰는 티켓 초안을 만듭니다.
 import { outcomeLabel } from './format.js';
+import { t as tNow, createI18n } from '../../core/i18n/index.mjs';
 import { needsDecisionBasis, stamp } from './exportDecisions.js';
 
 // 방에서 가져온 글은 데이터 블록으로 감쌉니다(조정부의 fence 와 같은 규칙).
@@ -16,6 +17,11 @@ export function fenceText(text, mark = boundary()) {
   return `<${name}>\n${String(text ?? '').replace(OPEN_LIKE, '&lt;').replace(CLOSE_LIKE, '&gt;')}\n</${name}>`;
 }
 const clip = (text, max) => { const t = String(text || '').trim(); return t.length > max ? `${t.slice(0, max)}…` : t; };
+
+const koT = createI18n('ko').t;
+const koOutcome = (kind, outcome) => { const v = koT(`chat.fmt.${kind === 'review' ? 'review' : 'tech'}.${outcome}`); return v && !v.startsWith('chat.fmt.') ? v : outcome; };
+const botName = (m) => (m.authorIsAi ? tNow('misc.bot.of', { name: m.authorName }) : m.authorName);
+const koBotName = (m) => (m.authorIsAi ? koT('misc.bot.of', { name: m.authorName }) : m.authorName);
 
 // 판정 카드에서 티켓에 쓸 내용을 모읍니다.
 export function ticketFacts({ roomTitle, request, question, answer, answerRecord = null }) {
@@ -34,30 +40,32 @@ export function ticketFacts({ roomTitle, request, question, answer, answerRecord
     roomTitle: roomTitle || '',
     title: answerRecord?.title || d.title || request?.meta?.title || request?.body || '',
     outcome: outcomeLabel(kind, d.outcome),
+    // AI 로 가는 글은 보는 사람의 언어와 상관없이 한국어로 보냅니다(ticketPrompt·reflectPrompt 가 씀).
+    ko: { outcome: koOutcome(kind, d.outcome), asker: question ? koBotName(question) : '', answerer: currentAnswer ? koBotName(currentAnswer) : '' },
     note: d.note || '',
     decidedBy: d.decidedByName || '',
     decidedAt: stamp(d.createdAt),
     question: readable ? clip(historical ? preview : question.body, 1500) : '',
     historical,
-// hangul-ok-start: phase 4 (AI-bound prompt and the Jira ticket draft)
-    asker: question ? `${question.authorName}${question.authorIsAi ? '님의 봇' : ''}` : '',
+    asker: question ? botName(question) : '',
     answer: answerChanged ? clip(approvedAnswerText, 1500) : currentAnswer ? clip(currentAnswer.body, 1500) : '',
     answerHistorical: answerChanged,
-    answerer: currentAnswer ? `${currentAnswer.authorName}${currentAnswer.authorIsAi ? '님의 봇' : ''}` : '',
+    answerer: currentAnswer ? botName(currentAnswer) : '',
   };
 }
 
+// hangul-ok-start: phase 4 (AI-bound prompt: always Korean)
 const unknownQuestion = '판정 당시 질문 문구를 확인할 수 없어요.';
 const unknownAnswer = '판정 당시 답변 문구를 확인할 수 없어요.';
 const questionLabel = f => f.historical ? (f.question ? '판정 당시 질문 미리보기' : '판정 당시 질문') : '질문';
-const factLines = (f) => [
+const factLines = (f0) => { const f = { ...f0, ...(f0.ko ? { outcome: f0.ko.outcome, asker: f0.ko.asker, answerer: f0.ko.answerer } : {}) }; return [
   `대화: ${f.roomTitle}`,
   `판정 주제: ${f.title}`,
   `${questionLabel(f)}${f.asker ? `(${f.asker})` : ''}: ${f.question || (f.historical ? unknownQuestion : '(삭제됐거나 찾지 못했어요)')}`,
   `답변${f.answerer ? `(${f.answerer})` : ''}: ${f.answer || (f.answerHistorical ? unknownAnswer : '(삭제됐거나 찾지 못했어요)')}`,
   `판정 결과: ${f.outcome}${f.decidedBy ? ` (${f.decidedBy}${f.decidedAt ? `, ${f.decidedAt}` : ''})` : ''}`,
   `조건·메모: ${f.note || '없음'}`,
-].join('\n');
+].join('\n'); };
 
 // "내 AI" 입력칸에 채우는 요청 글. 자동으로 보내지 않고, 사용자가 프로젝트 키 등을 고쳐서 직접 보냅니다.
 export function ticketPrompt(f) {
@@ -72,30 +80,32 @@ export function ticketPrompt(f) {
     fenceText(factLines(f)),
   ].join('\n');
 }
-
-// AI 없이 복사해 쓰는 티켓 초안(Markdown). Jira 도구가 연결돼 있지 않은 사람이 직접 붙여 넣습니다.
-export function ticketDraft(f) {
-  const quote = (text) => String(text || '').split('\n').map((l) => `> ${l}`.trimEnd()).join('\n');
-  return [
-    `제목: ${f.title}${f.outcome ? ` (${f.outcome})` : ''}`,
-    '',
-    f.historical ? '## 판정 당시 업무 기준' : '## 배경',
-    f.historical ? `ohabout ‘${f.roomTitle}’ · ${questionLabel(f)}${f.asker ? ` (${f.asker})` : ''}`
-      : `ohabout ‘${f.roomTitle}’에서 나온 질문이에요${f.asker ? ` (${f.asker})` : ''}.`,
-    '',
-    f.question ? quote(f.question) : f.historical ? unknownQuestion : '(질문 내용을 찾지 못했어요)',
-    '',
-    '## 검토 결과',
-    f.answer ? quote(f.answer) : f.answerHistorical ? unknownAnswer : '(답변을 찾지 못했어요)',
-    '',
-    '## 판정',
-    `- 결과: ${f.outcome}`,
-    `- 조건·메모: ${f.note || '없음'}`,
-    `- 판정한 사람: ${f.decidedBy}${f.decidedAt ? ` · ${f.decidedAt}` : ''}`,
-    '',
-    '## 할 일',
-    f.note ? `- [ ] ${f.note.replace(/\s+/g, ' ')}` : '- [ ] (할 일을 적어 주세요)',
 // hangul-ok-end
+
+// AI 없이 복사해 쓰는 티켓 초안(Markdown). Jira 도구가 연결돼 있지 않은 사람이 직접 붙여 넣습니다. 사람이 가져가는 글이라 보는 사람의 언어로 씁니다.
+export function ticketDraft(f) {
+  const t = tNow;
+  const quote = (text) => String(text || '').split('\n').map((l) => `> ${l}`.trimEnd()).join('\n');
+  const label = f.historical ? (f.question ? t('misc.ticket.qPreview') : t('misc.ticket.qHist')) : t('misc.ticket.q');
+  const who = f.asker ? ` (${f.asker})` : '';
+  return [
+    f.outcome ? t('misc.ticket.titleOutcome', { title: f.title, outcome: f.outcome }) : t('misc.ticket.title', { title: f.title }),
+    '',
+    f.historical ? t('misc.ticket.basisH') : t('misc.ticket.bgH'),
+    f.historical ? t('misc.ticket.histLine', { room: f.roomTitle, label, who }) : t('misc.ticket.bgLine', { room: f.roomTitle, who }),
+    '',
+    f.question ? quote(f.question) : f.historical ? t('misc.ticket.qUnknown') : t('misc.ticket.qMissing'),
+    '',
+    t('misc.ticket.reviewH'),
+    f.answer ? quote(f.answer) : f.answerHistorical ? t('misc.export.answerMissing') : t('misc.ticket.aMissing'),
+    '',
+    t('misc.ticket.decisionH'),
+    t('misc.ticket.result', { outcome: f.outcome }),
+    t('misc.export.note', { note: f.note || t('misc.export.noNote') }),
+    t('misc.ticket.by', { who: `${f.decidedBy}${f.decidedAt ? ` · ${f.decidedAt}` : ''}` }),
+    '',
+    t('misc.ticket.todoH'),
+    f.note ? `- [ ] ${f.note.replace(/\s+/g, ' ')}` : t('misc.ticket.todoEmpty'),
     '',
   ].join('\n');
 }

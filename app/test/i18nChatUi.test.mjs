@@ -121,7 +121,6 @@ test('메시지 줄: 영어로는 영어 글, 본문은 그대로', () => {
   const props = { m: msg, ctx: { user: { id: 1, name: 'Mina' }, members, names: ['Mina', 'Joon'], room: { id: 7, title: 'general', dm: false }, onToast() {} } };
   const en = draw('en', m.Message, props);
   assert.match(en, /Hello there/);
-  // 메시지 동작 단추 이름(lib/msgActions.js)은 Task 2.7 이 옮겨요.
   noHangul(en, 'message en');
 });
 

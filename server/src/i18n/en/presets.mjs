@@ -22,7 +22,7 @@ export default {
     renameFailed: 'Couldn\'t rename it.',
     saveFailed: 'Couldn\'t save it.',
     stages: (p, h) => `${h.plural(p.n, { one: '# stage', other: '# stages' })}${p.flowOff ? ' · Flow off' : ''}`,
-    summary: (p, h) => [h.plural(p.n, { one: '# stage', other: '# stages' }), p.flowOff ? 'Flow off' : 'Flow on', p.guide ? 'Has instruction template' : ''].filter(Boolean).join(' · '),
+    summary: (p, h) => [h.plural(p.n, { one: '# stage', other: '# stages' }), p.flowOff ? 'Flow off' : 'Flow on', p.guide ? 'Has bot instruction template' : ''].filter(Boolean).join(' · '),
     noStages: 'Chat without stages',
   },
   save: {

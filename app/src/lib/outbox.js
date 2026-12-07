@@ -8,7 +8,11 @@
 // - 보내지 못한 글은 'failed' 로 그 자리에 남아 [다시 보내기]·[지우기]를 받습니다. 앱을 끄면 입력칸 초안으로 돌아갑니다(unsentKey).
 
 import { roomKind } from '../../core/roomTerms.mjs';
-import { t as tNow } from '../../core/i18n/index.mjs';
+import { t as tNow, createI18n } from '../../core/i18n/index.mjs';
+
+// 서버가 파일만 보낸 글의 본문으로 정하는 말은 한국어 "파일 N개"(core/content.mjs)라, 줄을 맞출 때는 한국어로 견줍니다(화면에 그리는 글만 번역).
+const koFiles = (n) => createI18n('ko').t('misc.outbox.files', { n });
+const sameBody = (x, body) => x.text === body || (x.files?.length > 1 && x.text === tNow('misc.outbox.files', { n: x.files.length }) && body === koFiles(x.files.length));
 
 /** 화면이 만드는 글 식별자(서버의 clientId 모양: 영문·숫자·-·_ 8~64자) */
 export function newCid(rand = Math.random, now = Date.now) {
@@ -66,7 +70,7 @@ export function matchPending(items, msg, meId) {
   if (!msg || msg.authorId !== meId || msg.kind !== 'chat' || msg.authorIsAi) return null;
   const body = String(msg.body || '').trim();
   // 'failed' 도 맞춥니다: 서버가 바빠(server_busy) 실패로 돌아왔지만 실제로는 만들어진 글일 수 있어요.
-  const hit = (items || []).filter((x) => x.roomId === msg.roomId && (x.threadId || null) === (msg.threadId || null) && ['sending', 'queued', 'failed'].includes(x.state) && x.text === body && (x.body?.meta?.replyTo || null) === (msg.meta?.replyTo || null))
+  const hit = (items || []).filter((x) => x.roomId === msg.roomId && (x.threadId || null) === (msg.threadId || null) && ['sending', 'queued', 'failed'].includes(x.state) && sameBody(x, body) && (x.body?.meta?.replyTo || null) === (msg.meta?.replyTo || null))
     .sort((a, b) => a.createdAt - b.createdAt)[0];
   return hit ? hit.cid : null;
 }

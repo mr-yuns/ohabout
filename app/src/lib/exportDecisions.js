@@ -69,7 +69,7 @@ export function decisionsMarkdown(data, bases = new Map(), room = null) {
     } else out.push(tNow('misc.export.question'), '');
     if (d.question && !d.question.locked) {
       const at = changed && d.question.editedAt ? tNow('misc.export.edited', { at: stamp(d.question.editedAt) }) : stamp(d.question.createdAt);
-      out.push(`${d.question.authorName}${d.question.authorIsAi ? tNow('misc.export.botOf') : ''} · ${at}`, '', quote(d.question.body), '');
+      out.push(`${d.question.authorIsAi ? tNow('misc.bot.of', { name: d.question.authorName }) : d.question.authorName} · ${at}`, '', quote(d.question.body), '');
     } else out.push(tNow('misc.export.questionMissing'), '');
     if (d.answerChanged && d.answer) {
       out.push(tNow('misc.export.answerAt'), '', d.approvedAnswerText ? quote(d.approvedAnswerText) : tNow('misc.export.answerMissing'), '');
@@ -77,7 +77,7 @@ export function decisionsMarkdown(data, bases = new Map(), room = null) {
     } else out.push(tNow('misc.export.answer'), '');
     if (d.answer && !d.answer.locked) {
       const at = d.answerChanged ? d.answer.editedAt : d.answer.createdAt;
-      out.push(`${d.answer.authorName}${d.answer.authorIsAi ? tNow('misc.export.botOf') : ''} · ${stamp(at)}`, '', quote(d.answer.body), '');
+      out.push(`${d.answer.authorIsAi ? tNow('misc.bot.of', { name: d.answer.authorName }) : d.answer.authorName} · ${stamp(at)}`, '', quote(d.answer.body), '');
       if (d.answer.sources) out.push(tNow('misc.export.sources', { sources: heading(d.answer.sources) }), '');
     } else out.push(d.answer ? tNow('misc.export.answerGone') : tNow('misc.export.answerDeleted'), '');
   });

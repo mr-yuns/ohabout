@@ -1,6 +1,6 @@
 import { t as tNow } from '../../core/i18n/index.mjs';
-// Codex "/review" 의 검토 대상 고르기(#14): 커밋하지 않은 변경 · 기준 브랜치와 비교 · 특정 커밋(app-server review/start 의 target). // hangul-ok: phase 4 (text posted as the user's message)
-// 브랜치·커밋 목록은 메인이 그 폴더에서 읽기 전용 git 으로 읽습니다(gitInfo.mjs 의 gitRefs). 시험: test/reviewTarget.test.mjs // hangul-ok: phase 4 (text posted as the user's message)
+// Codex "/review" 의 검토 대상 고르기(#14): 커밋하지 않은 변경 · 기준 브랜치와 비교 · 특정 커밋(app-server review/start 의 target).
+// 브랜치·커밋 목록은 메인이 그 폴더에서 읽기 전용 git 으로 읽습니다(gitInfo.mjs 의 gitRefs). 시험: test/reviewTarget.test.mjs
 
 export const REVIEW_KINDS = [
   { id: 'uncommitted', get label() { return tNow('misc.review.uncommitted'); }, get desc() { return tNow('misc.review.uncommittedDesc'); } },

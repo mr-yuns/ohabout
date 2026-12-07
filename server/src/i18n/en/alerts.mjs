@@ -21,8 +21,8 @@ export default {
     agentNewReply: '{subject} left a new answer',
   },
   read: {
-    some: 'Marked {done} as read. Up to {max} can be marked at a time, so {left} are left. Select it once more.',
-    partial: 'Marked only {done} as read. {failed} couldn\'t be marked. Try again.',
+    some: (p, h) => `Marked ${h.plural(p.done, { one: '# item', other: '# items' })} as read. Up to ${h.number(p.max)} can be marked at a time, so ${h.number(p.left)} ${h.plural(p.left, { one: 'is', other: 'are' })} left. Select it once more.`,
+    partial: (p, h) => `Marked only ${h.plural(p.done, { one: '# item', other: '# items' })} as read. ${h.number(p.failed)} couldn't be marked. Try again.`,
     failed: 'Couldn\'t mark them as read. Try again.',
     done: 'Marked everything as read.',
   },
@@ -57,7 +57,7 @@ export default {
   newMessage: {
     keywordFrom: (p) => `A message from ${p.name} has the keyword “${p.keyword}”.`,
     keyword: 'A new message has the keyword “{keyword}”.',
-    from: (p) => `${p.name} sent a new message.`,
+    from: (p) => (p.svc ? `Service bot “${p.name}” sent a new message.` : p.bot ? `${p.name} (bot) sent a new message.` : `${p.name} sent a new message.`),
     plain: 'You have a new message.',
   },
 };
