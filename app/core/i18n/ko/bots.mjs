@@ -1,7 +1,57 @@
 // bots (ko).
-import { josa as roomJosa } from '../../roomTerms.mjs';
+import { josa as roomJosa, koTerms } from '../../roomTerms.mjs';
+import { withJosa } from '../josa.mjs';
 
 export default {
+  // 봇 이름·호출 상태·실패 까닭 같은 core/botName.mjs 의 화면 글. 호출 표기(@별칭 등)는 글에 들어가는 값이라 여기 없어요.
+  core: {
+    othersHere: '{where} 다른 사람이 내 봇 부르기',
+    othersMoved: '게임 심판 허용을 꺼 두어 ‘다른 사람이 내 봇 부르기’도 꺼 두었어요. 설정 › 봇에서 바꿀 수 있어요.',
+    legacyServiceBot: '옛 서비스 봇',
+    memoryName: (p) => (p.kind ? `${koTerms.roomWord(p.kind)} 기억` : '봇 기억'),
+    remembered: '기억했어요',
+    platformHere: '{where} 봇 플랫폼',
+    followDefault: '기본 따르기',
+    chainHelp: '켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요.',
+    chainLive: '봇끼리 대화 중',
+    chainStop: '멈추기',
+    held: '봇끼리 이어 부르기가 3번을 넘었어요. 이어서 진행할까요?',
+    heldBudget: '이 봇끼리 대화에서 봇 호출이 8번을 넘었어요. 이어서 진행할까요?',
+    continue: '이어 하기',
+    skipped: {
+      chain_off: '이 채널은 봇끼리 서로 부르기가 꺼져 있어 부르지 않았어요.',
+      others_off: '봇 주인이 다른 사람의 호출을 꺼 두어 부르지 않았어요.',
+      offline: '봇이 연결되어 있지 않아 부르지 않았어요.',
+      old_app: '봇 주인의 앱이 봇끼리 부르기를 지원하지 않는 버전이라 부르지 않았어요. 앱을 업데이트하면 받을 수 있어요.',
+      fanout: '봇 글 하나는 봇을 2개까지 부를 수 있어 부르지 않았어요.',
+    },
+    memoryRestored: (p) => `서버의 ${p.name}이 예전 상태로 돌아가 있어 이 기기에 있던 기억으로 다시 맞췄어요. ${p.name}을 확인해 주세요.`,
+    state: {
+      working: '답변 준비 중',
+      review: '공유 전 검토 중',
+      waiting: '주인의 확인을 기다려요',
+      waitingMine: '내 확인을 기다려요',
+      waitingOf: '{name}님의 확인을 기다려요',
+      declined: '답변을 공유하지 않았어요.',
+      failed: '답변을 받지 못했어요. 다시 호출해 주세요.',
+      held: '이어 하기를 기다려요',
+      stopped: '봇끼리 대화를 멈췄어요',
+    },
+    fail: {
+      owner_declined: { mine: '이번 요청은 하지 않기로 했어요.', other: (p) => `${p.who ? `${p.who}님` : '봇 주인'}이 이번 요청은 하지 않기로 했어요.` },
+      owner_timeout: { mine: '30분 동안 확인하지 않아 하지 못했어요.', other: (p) => `${p.who ? `${p.who}님` : '봇 주인'}이 확인하지 않아 하지 못했어요.` },
+      owner_busy: { mine: '확인을 기다리는 요청이 많아 하지 못했어요.', other: (p) => `${p.who ? `${p.who}님` : '봇 주인'}의 확인을 기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 불러 주세요.` },
+      secret_withheld: { mine: '답에 비밀값처럼 보이는 것을 다 가리지 못해 올리지 않았어요.', other: '답에 비밀값처럼 보이는 것이 있어 올리지 않았어요.' },
+      isolation_failed: {
+        mine: (p) => `내 봇이 ${p.platform || '이 플랫폼'}를 안전 실행으로 돌리지 못해 답하지 못했어요. 설정 › 봇 › 안전 실행 상태에서 확인해 주세요.`,
+        other: (p) => `${withJosa(p.bot, '이가')} ${p.platform || '이 플랫폼'}를 안전 실행으로 돌리지 못해 답하지 못했어요.`,
+      },
+      acp_others_off: {
+        mine: (p) => `예전 판의 내 봇이 쓰던 ${p.platform || '이 플랫폼'} 설정 때문에 답하지 못했어요. 앱을 업데이트하면 답할 수 있어요.`,
+        other: (p) => `${withJosa(p.bot, '이가')} 예전 판의 ${p.platform || '이 플랫폼'} 설정 때문에 답하지 못했어요. ${p.who ? `${p.who}님` : '봇 주인'}이 앱을 업데이트하면 답할 수 있어요.`,
+      },
+    },
+  },
   tab: {
     home: '홈',
     chat: '대화',

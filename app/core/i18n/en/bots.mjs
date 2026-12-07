@@ -1,5 +1,54 @@
 // bots (en).
 export default {
+  // Bot names, call states and failure reasons from core/botName.mjs. Mention markers (@alias etc.) go into message text, so they are not here.
+  core: {
+    othersHere: 'Let others call my bot in {where}',
+    othersMoved: 'Because game referee access was off, “Let others call my bot” was turned off too. You can change it in Settings › Bot.',
+    legacyServiceBot: 'Old service bot',
+    memoryName: (p) => (p.kind === 'dm' ? 'Direct message memory' : p.kind === 'channel' ? 'Channel memory' : 'Bot memory'),
+    remembered: 'Remembered',
+    platformHere: 'Bot platform for {where}',
+    followDefault: 'Follow default',
+    chainHelp: "When on, a bot can call other members' bots to trade opinions. Follow-up calls go through up to 3 times on their own; after that a person has to press [Continue].",
+    chainLive: 'Bots are talking to each other',
+    chainStop: 'Stop',
+    held: 'Bots calling each other went past 3 in a row. Continue?',
+    heldBudget: 'This bot-to-bot conversation went past 8 bot calls. Continue?',
+    continue: 'Continue',
+    skipped: {
+      chain_off: 'Not called because bots calling each other is turned off in this channel.',
+      others_off: "Not called because the bot's owner turned off calls from others.",
+      offline: "Not called because the bot isn't connected.",
+      old_app: "Not called because the bot owner's app is a version that doesn't support bots calling each other. Updating the app fixes this.",
+      fanout: 'Not called because one bot message can call at most 2 bots.',
+    },
+    memoryRestored: (p) => `The server's ${p.name} had gone back to an earlier state, so it was set again from the memory on this device. Please check the ${p.name}.`,
+    state: {
+      working: 'Preparing a reply',
+      review: 'Reviewing before sharing',
+      waiting: "Waiting for the owner's confirmation",
+      waitingMine: 'Waiting for your confirmation',
+      waitingOf: "Waiting for {name}'s confirmation",
+      declined: "The reply wasn't shared.",
+      failed: "Couldn't get a reply. Please call again.",
+      held: 'Waiting to continue',
+      stopped: 'Bot-to-bot conversation stopped',
+    },
+    fail: {
+      owner_declined: { mine: 'You decided not to run this request.', other: (p) => `${p.who || 'The bot owner'} decided not to run this request.` },
+      owner_timeout: { mine: "It didn't run because you didn't confirm within 30 minutes.", other: (p) => `It didn't run because ${p.who || 'the bot owner'} didn't confirm.` },
+      owner_busy: { mine: "It didn't run because too many requests are waiting for your confirmation.", other: (p) => `${p.who || 'The bot owner'} has many requests waiting for confirmation. Please call again after the earlier ones are done.` },
+      secret_withheld: { mine: "It wasn't posted because some secret-looking content in the reply couldn't be fully hidden.", other: "It wasn't posted because the reply contained something that looks like a secret." },
+      isolation_failed: {
+        mine: (p) => `Your bot couldn't run ${p.platform || 'this platform'} in safe run, so it couldn't reply. Check Settings › Bot › Safe run status.`,
+        other: (p) => `${p.bot} couldn't run ${p.platform || 'this platform'} in safe run, so it couldn't reply.`,
+      },
+      acp_others_off: {
+        mine: (p) => `Your bot couldn't reply because of a ${p.platform || 'platform'} setting from an earlier version. Update the app and it can reply.`,
+        other: (p) => `${p.bot} couldn't reply because of a ${p.platform || 'platform'} setting from an earlier version. It can reply once ${p.who || 'the bot owner'} updates the app.`,
+      },
+    },
+  },
   tab: {
     home: 'Home',
     chat: 'Chat',

@@ -21,7 +21,7 @@ import { shelfLists, shelfSummary } from '../lib/roomShelf.js';
 import { roomFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../electron/aiMentionText.mjs';
-import { BOT_CHAIN, BOT_CHAIN_HELP, BOT_OTHERS_HELP, FOLLOW_DEFAULT, botNameOf, botOthersHere, botPlatformHere } from '../../core/botName.mjs';
+import { botNameOf, botOthersHere, botPlatformHere } from '../../core/botName.mjs';
 import { infoTitle, roomWord, thisRoom } from '../../core/roomTerms.mjs';
 import { chatAgents } from '../lib/agentCatalog.js';
 import { saveMine } from '../lib/roomAi.js';
@@ -70,8 +70,8 @@ function BotOthersRow({ room, me, prefs, onToast }) {
   };
   return (
     <div className="bot-others-row">
-      <span className="bot-others-label">{botOthersHere(room)}<HelpTip label={botOthersHere(room)} text={BOT_OTHERS_HELP} /></span>
-      <Select size="sm" aria-label={botOthersHere(room)} value={value} disabled={busy || room.archived}
+      <span className="bot-others-label">{botOthersHere(room, t)}<HelpTip label={botOthersHere(room, t)} text={t('mobile.me.othersHelp')} /></span>
+      <Select size="sm" aria-label={botOthersHere(room, t)} value={value} disabled={busy || room.archived}
         onChange={change} options={[{ value: '', label: t('room.info.followDefault', { fallback }) }, { value: 'members', label: t('room.info.turnOn') }, { value: 'off', label: t('room.info.turnOff') }]} />
     </div>
   );
@@ -88,7 +88,7 @@ function BotPlatformRow({ room, me, prefs, onToast }) {
   const defLabel = def === 'none' ? t('room.info.botRest') : chatAgents().find((a) => a.id === def)?.label || (def ? def : t('room.info.notSet'));
   const value = me.aiPinned === false && me.ai !== 'none' ? 'follow' : me.ai;
   const options = [
-    { value: 'follow', label: `${FOLLOW_DEFAULT}(${defLabel})`, disabled: !def || def === 'none' },
+    { value: 'follow', label: `${t('bots.core.followDefault')}(${defLabel})`, disabled: !def || def === 'none' },
     ...chatAgents().filter((a) => check?.[a.id]?.connected || a.id === me.ai).map((a) => ({ value: a.id, label: a.label })),
     { value: 'none', label: t('room.info.botRestHere', { where: thisRoom(room, '에서', t) }) }, // hangul-ok: phase 4.4 (josa arg of the core helper)
   ];
@@ -106,8 +106,8 @@ function BotPlatformRow({ room, me, prefs, onToast }) {
   };
   return (
     <div className="bot-platform-row">
-      <span className="bot-others-label">{botPlatformHere(room)}</span>
-      <Select size="sm" aria-label={botPlatformHere(room)} value={value} disabled={busy || room.archived || !check} onChange={change} options={options} />
+      <span className="bot-others-label">{botPlatformHere(room, t)}</span>
+      <Select size="sm" aria-label={botPlatformHere(room, t)} value={value} disabled={busy || room.archived || !check} onChange={change} options={options} />
     </div>
   );
 }
@@ -122,8 +122,8 @@ function BotChainRow({ room, onToast }) {
   };
   return (
     <div className="bot-chain-row">
-      <span className="bot-others-label">{BOT_CHAIN}<HelpTip label={BOT_CHAIN} text={BOT_CHAIN_HELP} /></span>
-      <Toggle checked={room.botChain !== false} disabled={busy || room.archived} onChange={change} label={BOT_CHAIN} />
+      <span className="bot-others-label">{t('settings.bot.chain')}<HelpTip label={t('settings.bot.chain')} text={t('bots.core.chainHelp')} /></span>
+      <Toggle checked={room.botChain !== false} disabled={busy || room.archived} onChange={change} label={t('settings.bot.chain')} />
     </div>
   );
 }
@@ -280,8 +280,8 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
                       <IconButton className="member-dm" label={t('room.info.messageTo', { name: m.name })} busyLabel={t('room.info.openingDm')} onClick={() => quiet(onDm(m.userId))}><Icon.Chat size={14} /></IconButton>
                     )}
                     {m.ai !== 'none' && !m.disabled && (
-                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m), call: aiMentionStatusLabel(m, user.id), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
-                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m)} · {aiLabelOf(m.ai) || m.ai} · {aiMentionStatusLabel(m, user.id)}</span>
+                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m, user.id), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
+                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · {aiLabelOf(m.ai) || m.ai} · {aiMentionStatusLabel(m, user.id)}</span>
                       </span>
                     )}
                   </li>

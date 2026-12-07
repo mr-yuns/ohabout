@@ -6,13 +6,14 @@ import { mentionLabelOf } from '../../core/botName.mjs';
 import { refereeMentionNote } from '../lib/wordGames.js';
 import './editBox.css';
 import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 이름 옆의 작은 글(Composer 의 목록과 같은 모양):
 //   사람: 역할·직함(동명이인이면 메일) · @ALL: 설명
 //   사람의 봇: "○○님의 봇"(별칭으로 보일 때) · 플랫폼 · 호출 가능 여부 · 게임 심판 가능(남이 부르기를 켠 사람만)
 export function mentionRole(m, dupNames, { meId = null, dm = false } = {}) {
   if (m.all) return m.role;
-  if (m.aiMention) return [mentionLabelOf(m, { bot: true }).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, meId), refereeMentionNote(m, { meId, dm }), dupNames.has(m.name) && (m.email || m.role || m.title)].filter(Boolean).join(' · ');
+  if (m.aiMention) return [mentionLabelOf(m, { bot: true }, tNow).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, meId), refereeMentionNote(m, { meId, dm }), dupNames.has(m.name) && (m.email || m.role || m.title)].filter(Boolean).join(' · ');
   return [m.role || m.title, dupNames.has(m.name) ? m.email : ''].filter(Boolean).join(' · ');
 }
 

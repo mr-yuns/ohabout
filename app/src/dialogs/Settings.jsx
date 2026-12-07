@@ -615,7 +615,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   useEffect(() => { void load(); }, [load]);
   const saveAlias = async () => {
     const next = cleanAlias(alias);
-    const problem = aliasProblem(next);
+    const problem = aliasProblem(next, t);
     if (problem) { setAliasError(problem); return; }
     if (next === (bot?.alias || '')) return;
     setSaving(true);
@@ -640,7 +640,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   // 봇끼리 서로 부르기의 기본값(기본 켜짐): 새 채널의 처음 값이에요. 이미 있는 채널은 채널 정보에서 따로 정해요.
   const chainOn = prefs.bot?.chain !== false;
   const setChain = (v) => onPrefs({ bot: { others: others ? 'members' : 'off', chain: v } });
-  const defaultName = bot?.defaultName || defaultBotName(user?.name);
+  const defaultName = bot?.defaultName || defaultBotName(user?.name, t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   // 봇 기본 플랫폼(3.5): 이 Mac 에서 연결한 대화용 에이전트 가운데서 골라요. 바꾸면 고정하지 않은 대화도 따라 바뀌어요.
@@ -1077,7 +1077,7 @@ function LookPreview({ compact, link, size, name }) {
         <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.peer')} tone={1} photo={null} size="sm" /><div><b>{t('settings.look.peer')}</b><span className="m">{t('settings.look.time')}</span><p>{tSlots(t, 'settings.look.ask', { name: <span className="set-pv-at">@{name}</span> })}</p>
           {link ? <div className="set-pv-link"><i /><div><b>{t('settings.look.checklist')}</b><small>wiki.example.com</small></div></div> : <p><span className="set-pv-url">wiki.example.com/deploy</span></p>}</div></div>
         <div className="set-pv-msg me"><div><p className="set-pv-bub">{t('settings.look.reply')}</p></div></div>
-        <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.bot')} ai size="sm" /><div><b>{defaultBotName(name)}</b><span className="m">Claude Code</span><p>{t('settings.look.botReply')}</p><span className="set-pv-btn">{t('settings.look.viewChecklist')}</span></div></div>
+        <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.bot')} ai size="sm" /><div><b>{defaultBotName(name, t)}</b><span className="m">Claude Code</span><p>{t('settings.look.botReply')}</p><span className="set-pv-btn">{t('settings.look.viewChecklist')}</span></div></div>
       </div>
     </div>
   );

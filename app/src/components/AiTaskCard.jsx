@@ -185,7 +185,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
               {(r.refs || []).map((ref, i, all) => (
                 <button key={ref.id} type="button" className="ai-task-ref" onClick={() => onJump(ref.id, ref.threadId || null)} title={t('ai.task.goMessage')}>
                   <span className="ai-task-ref-text">{ref.snippet}</span>
-                  <span className="ai-task-ref-meta">{all[i - 1]?.authorName === ref.authorName && all[i - 1]?.authorIsAi === ref.authorIsAi ? '' : `${ref.authorIsAi ? botAuthorName(ref.authorName) : ref.authorName} · `}{refWhen(ref.createdAt)}</span>
+                  <span className="ai-task-ref-meta">{all[i - 1]?.authorName === ref.authorName && all[i - 1]?.authorIsAi === ref.authorIsAi ? '' : `${ref.authorIsAi ? botAuthorName(ref.authorName, null, t) : ref.authorName} · `}{refWhen(ref.createdAt)}</span>
                   <Icon.Right size={12} />
                 </button>
               ))}

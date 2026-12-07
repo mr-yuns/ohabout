@@ -14,7 +14,7 @@ import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
 import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 import { askSheetTitle } from './serviceBots.js';
-import { SERVICE_BOT } from '@core/botName.mjs';
+
 
 export const ApprovalContext = createContext({ list: [], open: () => {} });
 
@@ -270,7 +270,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
           <span className="ap-titles">
             <span className="ap-title">{question}</span>
             {/* 부제는 한 줄: "Claude Code · ‘대화 제목’"(길면 끝을 줄임). 경로 조각까지 세 줄로 접히던 것을 고쳤어요(G16). */}
-            <span className="ap-sub">{[svc ? SERVICE_BOT : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
+            <span className="ap-sub">{[svc ? t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
             {more > 0 ? <span className="ap-more-n">{t('mobile.approvals.moreN', { n: more })}</span> : null}
           </span>
         </div>

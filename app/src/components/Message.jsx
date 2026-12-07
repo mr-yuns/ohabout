@@ -1,5 +1,6 @@
 import { isChannelReply, replyTargetId } from '../lib/roomItems.js';
 import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -26,7 +27,7 @@ import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
 import { waitingBotIds } from '../lib/botWait.js';
 import { mentionTarget } from '../lib/members.js';
-import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, botHeldText, authorLabelOf, botFailureText, botMentionNames, requestByLabel, legacyBotAuthor, LEGACY_SERVICE_BOT, SERVICE_BOT } from '../../core/botName.mjs';
+import { botCallStateText, botHeldText, authorLabelOf, botFailureText, botMentionNames, requestByLabel, legacyBotAuthor, botSkippedText } from '../../core/botName.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
 import { roomWord } from '../../core/roomTerms.mjs';
 import { useMentionPicker } from '../lib/useMentionPicker.js';
@@ -111,7 +112,7 @@ function BotWaitRow({ id, message, members }) {
         <div className="msg-head">
           <span className="msg-name">{member ? aiMentionLabel(member) : t('chat.msg.bot')}</span>
           {platform && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(member.ai)}`} aria-hidden="true">{platform[0]}</i>{platform}</span>}
-          <span className="msg-request">{requestByLabel(message.authorName)}</span>
+          <span className="msg-request">{requestByLabel(message.authorName, t)}</span>
           <span className="msg-time">{clock(message.createdAt)}</span>
         </div>
         <div className="msg-context bot-wait-line"><Icon.Clock size={14} /><b>{t('chat.msg.botWaiting')}</b><span>{ownerName ? t('chat.msg.botWaitWhyNamed', { name: ownerName }) : t('chat.msg.botWaitWhy')}</span></div>
@@ -134,9 +135,9 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
     if (!state || state === 'answered' || state === 'held') return null;
     const member = members.find(m => m.userId === id);
     const offline = !member || member.disabled || aiMentionStatus(member) === 'offline';
-    const why = state === 'failed' ? botFailureText(message.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(message.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }) : '';
+    const why = state === 'failed' ? botFailureText(message.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(message.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }, t) : '';
     if (!why && (state === 'pending' || state === 'working') && offline) return null; // 봇 연결 대기 중: 봇 글 한 줄로 따로(BotWaitRow)
-    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }));
+    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }, t));
     if (!label) return null;
     return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')} · {label}</span></div>;
   });
@@ -146,7 +147,7 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
   };
   // 봇 글이 불렀지만 서버가 뺀 봇과 그 까닭(봇끼리 부르기를 모르는 앱·폭 제한 등)
   const skippedRows = skipped.map(({ userId, why }) => {
-    const text = BOT_SKIPPED[why];
+    const text = botSkippedText(why, t);
     if (!text) return null;
     const member = members.find(m => m.userId === userId);
     return <div key={`skip-${userId}`} className="msg-context ai-mention-state warn" role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')} · {text}</span></div>;
@@ -154,8 +155,8 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
   return <>
     {rows}
     {skippedRows}
-    {message.meta?.botHeld && <div className="msg-context ai-mention-state bot-held" role="status"><span className="grow">{botHeldText(message.meta)}</span>
-      {canAct && <BusyButton className="btn sm" busy={busy} busyText={t('chat.msg.continuing')} onClick={cont}>{BOT_CONTINUE}</BusyButton>}</div>}
+    {message.meta?.botHeld && <div className="msg-context ai-mention-state bot-held" role="status"><span className="grow">{botHeldText(message.meta, t)}</span>
+      {canAct && <BusyButton className="btn sm" busy={busy} busyText={t('chat.msg.continuing')} onClick={cont}>{t('bots.core.continue')}</BusyButton>}</div>}
   </>;
 }
 
@@ -165,14 +166,14 @@ function RememberedLines({ lines, onForget }) {
   const [busy, setBusy] = useState('');
   if (!lines?.length) return null;
   return lines.map((l) => (
-    <div key={l.id} className="msg-context bot-remembered"><Icon.Bookmark size={14} /><span className="grow">{BOT_REMEMBERED}: {l.text}</span>
+    <div key={l.id} className="msg-context bot-remembered"><Icon.Bookmark size={14} /><span className="grow">{t('bots.core.remembered')}: {l.text}</span>
       <BusyButton className="btn sm text" busy={busy === l.id} busyText={t('chat.msg.canceling')} onClick={async () => { setBusy(l.id); try { await onForget(l.id); } finally { setBusy(''); } }}>{t('common.cancel')}</BusyButton>
     </div>
   ));
 }
 
 // 글쓴이 이름: 사람의 봇 글이면 봇 이름(별칭, 없으면 "○○님의 봇"). members 가 있으면 그 사람의 별칭을 봐요(core/botName.mjs).
-const authorLabel = (m, members = null) => authorLabelOf(m, members?.find((x) => x.userId === m.authorId) || null);
+const authorLabel = (m, members = null) => authorLabelOf(m, members?.find((x) => x.userId === m.authorId) || null, tNow);
 // 글쓴이의 프로필 창을 엽니다(AI 가 쓴 글·안내 줄은 그 사람의 프로필). 방 구성원이면 그 방에서의 역할·AI 도 함께 보입니다.
 // 한 번 누르면 220ms 뒤에 프로필, 두 번 누르면 그 사람과의 1:1 대화(lib/people.js createClickGate). AI 가 쓴 글·내 글·1:1 대화를 열 수 없는 곳은 바로 프로필.
 const authorClicks = new Map(); // 사람 번호 → 마지막으로 누른 글(한 번 누르기가 끝날 때 그 글의 방 맥락으로 프로필을 엽니다)
@@ -1296,9 +1297,9 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         {!grouped && svcBot && (
           <div className="msg-head">
             <span className="msg-name">{svcBot.name}</span>
-            <span className="me-tag svc">{SERVICE_BOT}</span>
+            <span className="me-tag svc">{t('bots.serviceBot')}</span>
             <span className="msg-role">{t('chat.msg.ownerSuffix', { name: m.authorName })}</span>
-            {Number.isSafeInteger(m.meta?.svcAskedBy) && m.meta.svcAskedBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.svcAskedBy)?.name || '')}</span>}
+            {Number.isSafeInteger(m.meta?.svcAskedBy) && m.meta.svcAskedBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.svcAskedBy)?.name || '', t)}</span>}
             <span className="msg-time">{clock(m.createdAt)}</span>
           </div>
         )}
@@ -1310,13 +1311,13 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             {/* 이 방에 같은 이름이 또 있으면 메일 앞부분으로 누구인지 알려 줍니다. */}
             {ctx.dupNames?.has(m.authorName) && member?.email && <span className="msg-mail" title={member.email}>{mailId(member.email)}</span>}
             {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 서버가 authorBot 으로 알려 줘요(서비스 봇 v2 설계안 8.1) */}
-            {legacyBotAuthor(m) && <span className="me-tag">{LEGACY_SERVICE_BOT}</span>}
+            {legacyBotAuthor(m) && <span className="me-tag">{t('bots.core.legacyServiceBot')}</span>}
             {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 글자 타일 + 이름 칩으로 보여요(시안 chat.room: 이름 · 플랫폼 · 요청자 · 시각). 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}
             {m.authorIsAi
               ? m.meta?.botPlatform && m.meta.botPlatform !== 'none' && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(m.meta.botPlatform)}`} aria-hidden="true">{(aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform)[0]}</i>{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span>
               : m.authorRole && !ctx.inThread && <span className="msg-role">{m.authorRole}</span>}
             {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy) */}
-            {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.botRequestBy)?.name || '')}</span>}
+            {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.botRequestBy)?.name || '', t)}</span>}
             {pending ? <span className="msg-time msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : <span className="msg-time">{clock(m.createdAt)}</span>}
             {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title={t('chat.msg.openThread')} onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? t('chat.msg.threadReplyFiles', { n: m.meta.fromThreadFiles }) : t('chat.msg.threadReply')}</button>}
           </div>

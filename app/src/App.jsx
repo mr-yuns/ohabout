@@ -20,9 +20,9 @@ import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup,
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
-import { BOT_OTHERS_MOVED, svcNameField } from '../core/botName.mjs';
+
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
-import { withJosa } from '../core/botName.mjs';
+import { svcNameField, withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
 import { MAC_FLOWS, accountAfter, accountChanged, decideSetup, resumeProgress } from '../core/onboarding.mjs';
 import Onboarding, { ResumeCard, StartList } from './components/Onboarding.jsx';
@@ -1395,7 +1395,7 @@ export default function App() {
         const seen = `botOthersMoved:${serverUrlRef.current}:${owner}`;
         let shown = false;
         try { shown = localStorage.getItem(seen) === '1'; localStorage.setItem(seen, '1'); } catch {}
-        if (!shown) notify(BOT_OTHERS_MOVED, null, 'info');
+        if (!shown) notify(tNow('bots.core.othersMoved'), null, 'info');
       }
     } catch { /* 연결이 돌아오면 다시 맞춥니다 */ }
   }, [config.windowRoomId, applyShared, putShared]); // eslint-disable-line react-hooks/exhaustive-deps

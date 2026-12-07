@@ -29,7 +29,7 @@ import AiTaskCard from './AiTaskCard.jsx';
 import { editReviewField } from '../../electron/answerReviewDrafts.mjs';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
-import { BOT_MEMORY_HELP, WORKSPACE, askableMembers, botMemoryName } from '../../core/botName.mjs';
+import { askableMembers, botMemoryName } from '../../core/botName.mjs';
 import { roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
 import BotMemoryEditor from './BotMemory.jsx';
 import { useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
@@ -574,7 +574,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     <aside ref={asideRef} className={`side-panel ai-panel${infoCover ? ' info-cover' : ''}`}>
       <header className="panel-head" ref={headRef}>
         <div className="panel-title">
-          <h2>{WORKSPACE}</h2>
+          <h2>{t('workspace.name')}</h2>
           {/* 개인정보 안내는 여기 한 곳에만 둡니다(자물쇠와 말풍선). */}
           <Tip text={t('workspace.panel.private')}>{(id) => <span className="private-note" tabIndex={0} aria-label={t('workspace.panel.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
         </div>
@@ -602,7 +602,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {hasAi && !room.archived && <MenuItem icon={<Icon.Chat size={16} />} disabled={!!switchBlock} title={switchBlock || undefined} onClick={() => { setMenu(null); setAdopting(true); }}>{t('workspace.panel.adopt')}</MenuItem>}
           {hasAi && canExport && <MenuItem icon={<Icon.Download size={16} />} title={t('workspace.panel.exportTip')} onClick={exportChat}>{t('workspace.panel.export')}</MenuItem>}
           {/* 내 봇의 이 대화 기억: 봇 호출에 들어가는 결정·진행·사실. 내 모든 Mac·iPhone 에서 같아요. */}
-          {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room) })}</MenuItem>}
+          {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room, t) })}</MenuItem>}
           {ws?.has && <hr />}
           {ws?.has && <MenuItem icon={<Icon.Close size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyClose') : WS_TEXT.closeHelp} onClick={closeWorkspace}>{WS_TEXT.closeMenu}</MenuItem>}
           {entries.length > 0 && <hr />}
@@ -649,12 +649,12 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       )}
 
       {memoryOpen && (
-        <section className="ai-memory-sec" aria-label={botMemoryName(room)}>
-          <header className="ai-memory-head"><b>{botMemoryName(room)}</b><span className="hint grow">{t('workspace.panel.memoryHere', {
+        <section className="ai-memory-sec" aria-label={botMemoryName(room, t)}>
+          <header className="ai-memory-head"><b>{botMemoryName(room, t)}</b><span className="hint grow">{t('workspace.panel.memoryHere', {
           where: thisRoom(room, '에서', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
         })}</span>
-            <IconButton label={t('workspace.panel.closeNamed', { name: botMemoryName(room) })} onClick={() => setMemoryOpen(false)}><Icon.Close size={14} /></IconButton></header>
-          <p className="hint ai-memory-help">{BOT_MEMORY_HELP}</p>
+            <IconButton label={t('workspace.panel.closeNamed', { name: botMemoryName(room, t) })} onClick={() => setMemoryOpen(false)}><Icon.Close size={14} /></IconButton></header>
+          <p className="hint ai-memory-help">{t('settings.bot.cMemoryHelp')}</p>
           <BotMemoryEditor roomId={room.id} room={room} compact onToast={onToast} />
         </section>
       )}

@@ -34,7 +34,7 @@ import { MembersMenu } from './Members.jsx';
 import { activeCount } from '../lib/members.js';
 import { directReplyBasis, questionStates } from '../lib/questionStates.js';
 import { activityPlainText } from '../../core/activityRequest.mjs';
-import { BOT_CHAIN_LIVE, BOT_CHAIN_STOP, authorLabelOf } from '../../core/botName.mjs';
+import { authorLabelOf } from '../../core/botName.mjs';
 import { activeChains } from '../../core/botChain.mjs';
 import { useRoomSvcBots } from '../lib/useServiceBots.js';
 import { infoTitle, roomKind, roomPlace, thisRoom } from '../../core/roomTerms.mjs';
@@ -874,8 +874,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             </div>
           ))}
           {!snap.hasNewer && botChains.map((chain) => (
-            <div key={chain} className="live-line bot-chain" role="status"><i className="spin sm accent" aria-hidden="true" /><span className="grow">{BOT_CHAIN_LIVE}</span>
-              {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText={t('chat.room.stopping')} onClick={() => stopChain(chain)}>{BOT_CHAIN_STOP}</BusyButton>}
+            <div key={chain} className="live-line bot-chain" role="status"><i className="spin sm accent" aria-hidden="true" /><span className="grow">{t('bots.core.chainLive')}</span>
+              {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText={t('chat.room.stopping')} onClick={() => stopChain(chain)}>{t('bots.core.chainStop')}</BusyButton>}
             </div>
           ))}
           {typers.length > 0 && (

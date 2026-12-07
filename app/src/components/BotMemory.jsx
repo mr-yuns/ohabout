@@ -13,7 +13,7 @@ import { useT } from '../lib/i18n.jsx';
 export default function BotMemoryEditor({ roomId, room = null, compact = false, onToast }) {
   const { t } = useT();
   // 이름이 모두 '기억'으로 끝나 한국어 조사는 '을'
-  const name = t('ai.memory.name', { kind: roomKind(room), ko: botMemoryName(room) });
+  const name = t('ai.memory.name', { kind: roomKind(room), ko: botMemoryName(room, t) });
   const [state, setState] = useState(null); // null 불러오는 중 · { lines, offline, pending } · { error }
   const [editing, setEditing] = useState(''); // 고치는 줄 번호('new' = 새 줄)
   const [text, setText] = useState('');

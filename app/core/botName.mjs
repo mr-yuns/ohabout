@@ -8,10 +8,16 @@
 //     옛 서비스 봇(PR #9 토큰 봇)은 없앴어요. 그 봇이 쓴 옛 글(서버의 authorBot)만 글쓴이 옆에 "옛 서비스 봇"으로 보여요.
 // 대화 화면에서는 "AI" 대신 "봇", 사람마다 방에서 일하는 곳은 "작업 공간"이라고 불러요. "에이전트"는 에이전트 화면에서만 써요.
 // 방 종류(채널·다이렉트 메시지)로 갈리는 글은 방 또는 room.dm 을 받는 함수(botOthersHere·botPlatformHere·botMemoryName·botMemoryRestored, core/roomTerms.mjs)로 정해요.
+// 화면에 보이는 글을 만드는 함수는 마지막 자리에 보는 사람의 t 를 받아요(주지 않으면 한국어, messageAlert·senderName 만 지금 언어). 호출 표기(@별칭·@○○님의 봇·옛 @○○님의 AI)는 글에 들어가 다른 앱이 읽으니 늘 한국어예요.
 import { roomKind, roomWord, thisRoom } from './roomTerms.mjs';
 import { notificationLine } from './notificationPreview.mjs';
 import { withJosa } from './i18n/josa.mjs';
-import { t } from './i18n/index.mjs';
+import { koT, t as nowT } from './i18n/index.mjs';
+// 아래 한글은 모두 한국어 데이터예요(화면 글은 위 t 로 사전에서 가져오고, 여기 상수는 시험이 고정한 ko 값과 보낼 글):
+//   · BOT_* / ASK_BOT / ISOLATION_* 상수·BOT_CALL_STATES: 한국어 값(사전 bots.core.* 의 ko 가 같은 글, test/i18nBotName.test.mjs 가 같음을 확인)
+//   · legacyMentionName·'님의 AI'·/님의 봇$/·nameKey 목록('전체'·'모두'): 서버와 주고받는 글의 표기(기기를 떠나는 글은 한국어 유지)
+//   · askBotInsert 의 인용 머리 '구성원': 프롬프트로 가는 글(한국어 유지)
+// hangul-ok-start
 
 export const BOT = '봇';
 export const SERVICE_BOT = '서비스 봇';
@@ -24,7 +30,7 @@ export const ASK_BOT = '봇에게 묻기'; // 메시지 메뉴: 그 메시지를
 export const TASK_LABEL = '작업 맡기기'; // 옛 "내 AI에게 요청"(3b단계에 없앰)
 export const BOT_OTHERS = '다른 사람이 내 봇 부르기';
 /** 채널·다이렉트 메시지 정보의 줄 이름: 이 채널에서 … / 이 다이렉트 메시지에서 … */
-export const botOthersHere = (room) => `${thisRoom(room, '에서')} 다른 사람이 내 봇 부르기`;
+export const botOthersHere = (room, t = koT) => t('bots.core.othersHere', { where: thisRoom(room, '에서', t) });
 export const BOT_OTHERS_HELP = '켜면 구성원이 @로 내 봇을 불러 내 Mac에서 답해요. 사용량은 내 몫이에요.';
 export const BOT_OTHERS_CHOICES = [
   { value: null, label: '기본값 따르기' },
@@ -42,23 +48,23 @@ export const BOT_OTHERS_MOVED = '게임 심판 허용을 꺼 두어 ‘다른 �
 export { withJosa };
 
 /** 사람 이름 뒤에 붙는 기본 봇 이름: "○○님의 봇" */
-export const defaultBotName = (name) => `${String(name || '').trim() || '알 수 없음'}님의 봇`;
+export const defaultBotName = (name, t = koT) => { const n = String(name || '').trim(); return n ? t('desktop.notify.botOf', { name: n }) : t('desktop.notify.botNameless'); };
 
 /** 사람의 봇 이름(구성원 줄 { name, botAlias }): 별칭이 있으면 별칭, 없으면 "○○님의 봇" */
-export const botNameOf = (member) => (typeof member?.botAlias === 'string' && member.botAlias.trim() ? member.botAlias.trim() : defaultBotName(member?.name));
+export const botNameOf = (member, t = koT) => (typeof member?.botAlias === 'string' && member.botAlias.trim() ? member.botAlias.trim() : defaultBotName(member?.name, t));
 
 /** 남이 부른 봇 답의 머리 표시: "○○님의 요청" */
-export const requestByLabel = (caller) => `${String(caller || '').trim() || '다른 구성원'}님의 요청`;
+export const requestByLabel = (caller, t = koT) => t('mobile.svc.requestBy', { name: String(caller || '').trim() || t('mobile.svc.otherMember') });
 
 /**
  * 봇이 쓴 글의 글쓴이 이름(대화 줄·대화 목록 미리보기·알림·인용). person 은 그 글쓴이의 구성원 줄(별칭을 보려고. 없으면 기본 이름).
  * 서비스 봇은 자기 이름 그대로예요(글쓴이가 봇 계정).
  */
-export const botAuthorName = (authorName, person = null) => botNameOf({ name: authorName, botAlias: person?.botAlias });
+export const botAuthorName = (authorName, person = null, t = koT) => botNameOf({ name: authorName, botAlias: person?.botAlias }, t);
 
 /** 글쓴이 표시 이름: 사람의 봇 글이면 봇 이름, 아니면 사람 이름 */
 // 서비스 봇 글(meta.svcBot, 서버가 확인한 표지)은 봇 이름으로(목록 미리보기·답장 머리·고른 메시지가 "○○님의 봇"으로 보이지 않게, 설계안 2.3 가)
-export const authorLabelOf = (m, person = null) => svcNameOf(m) || (m?.authorIsAi ? botAuthorName(m?.authorName || '알 수 없음', person) : (m?.authorName || '알 수 없음'));
+export const authorLabelOf = (m, person = null, t = koT) => svcNameOf(m) || (m?.authorIsAi ? botAuthorName(m?.authorName || t('settings.bot.unknown'), person, t) : (m?.authorName || t('settings.bot.unknown')));
 
 export const SVC_NAME_MAX = 40; // 줄인 글 사본에 싣는 서비스 봇 이름 길이(서버 봇 이름 한도보다 넉넉히)
 /**
@@ -77,8 +83,8 @@ export const svcNameField = (m) => { const n = svcNameOf(m); return n ? { svcNam
  * 멘션 후보의 이름과 꼬리표. 사람의 봇은 "@별칭 · ○○님의 봇"(별칭이 없으면 "@○○님의 봇")이에요.
  * @returns {{ name: string, tail: string }}
  */
-export function mentionLabelOf(member, { bot = false } = {}) {
-  if (bot) return { name: botNameOf(member), tail: member?.botAlias ? defaultBotName(member.name) : '' };
+export function mentionLabelOf(member, { bot = false } = {}, t = koT) {
+  if (bot) return { name: botNameOf(member, t), tail: member?.botAlias ? defaultBotName(member.name, t) : '' };
   return { name: member?.name || '', tail: '' };
 }
 
@@ -109,13 +115,13 @@ export const nameKey = (name) => String(name || '').normalize('NFKC').replace(/\
 export const cleanAlias = (v) => String(v ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
 
 /** 별칭이 받아들여지지 않을 까닭(화면이 보내기 전에 보여 줌). 겹침은 서버가 확인해요(409 bot_alias_taken). 문제가 없으면 '' */
-export function aliasProblem(alias) {
+export function aliasProblem(alias, t = koT) {
   const v = cleanAlias(alias);
   if (!v) return '';
-  if ([...v].length > BOT_ALIAS_MAX) return `별칭은 ${BOT_ALIAS_MAX}자까지 정할 수 있어요.`;
-  if (v.includes('@') || ['all', '전체', '모두'].includes(nameKey(v))) return '이 별칭은 정할 수 없어요. 다른 별칭을 입력해 주세요.';
+  if ([...v].length > BOT_ALIAS_MAX) return t('errors.bad_bot_alias_4', { botAliasMax: BOT_ALIAS_MAX });
+  if (v.includes('@') || ['all', '전체', '모두'].includes(nameKey(v))) return t('errors.bad_bot_alias'); // hangul-ok: 전체·모두는 막는 낱말(데이터)
   // 어디에 들어 있어도 거절해요("철수님의 봇 도우미"처럼 남의 봇 호출 표기를 흉내 내지 못하게, 서버도 같음)
-  if (/님의(봇|ai)/.test(nameKey(v))) return '별칭에는 ‘님의 봇’을 넣을 수 없어요. 다른 별칭을 입력해 주세요.';
+  if (/님의(봇|ai)/.test(nameKey(v))) return t('errors.bad_bot_alias_2');
   return '';
 }
 
@@ -171,7 +177,7 @@ export const senderOwner = (from, bot = /님의 봇$/.test(String(from || '')), 
 // 방 기억은 채널과 다이렉트 메시지 모두에 있어요. 방 하나를 보는 자리는 "채널 기억"/"다이렉트 메시지 기억", 여러 방을 모아 보는 자리(설정 목록)는 "봇 기억".
 export const BOT_MEMORY_ALL = '봇 기억';
 /** 방 하나의 기억 이름: 채널 기억 | 다이렉트 메시지 기억 | (모름) 봇 기억 */
-export const botMemoryName = (room) => (roomKind(room) ? `${roomWord(room)} 기억` : BOT_MEMORY_ALL);
+export const botMemoryName = (room, t = koT) => t('bots.core.memoryName', { kind: roomKind(room) });
 export const BOT_MEMORY_HELP = '봇이 채널이나 다이렉트 메시지에서 정한 것·진행 중인 일·밝힌 사실을 적어 둔 것이에요. 내 모든 Mac과 iPhone에서 같고, 서버는 내용을 읽지 못해요. 다른 사람이 부른 봇은 기억에 쓰지 않아요.';
 export const BOT_MEMORY_EMPTY = '아직 기억한 것이 없어요. 봇이 메시지에서 정한 것을 기억하거나, 직접 입력할 수 있어요.';
 export const BOT_REMEMBERED = '기억했어요';
@@ -180,7 +186,7 @@ export const BOT_PLATFORM_HELP = '새 채널·다이렉트 메시지와 플랫�
 // 기본 플랫폼의 '봇 쉬기'(none) 선택지 이름: 설정 › 봇(Mac·폰)에서 한눈에 알아보게 짧게(2026-12 사용자 요청)
 export const BOT_PLATFORM_NONE = '사용 안 함';
 /** 채널·다이렉트 메시지 정보의 줄 이름: 이 채널의 봇 플랫폼 / 이 다이렉트 메시지의 봇 플랫폼 */
-export const botPlatformHere = (room) => `${thisRoom(room, '의')} 봇 플랫폼`;
+export const botPlatformHere = (room, t = koT) => t('bots.core.platformHere', { where: thisRoom(room, '의', t) });
 export const FOLLOW_DEFAULT = '기본 따르기';
 export const BOT_CHAIN = '봇끼리 서로 부르기';
 export const BOT_CHAIN_HELP = '켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요.';
@@ -189,7 +195,7 @@ export const BOT_CHAIN_STOP = '멈추기';
 export const BOT_HELD = '봇끼리 이어 부르기가 3번을 넘었어요. 이어서 진행할까요?';
 // 한 줄기(사람 글에서 시작한 봇끼리 대화)에서 봇이 봇을 부른 횟수가 상한(서버 BOT_CHAIN_CALLS_MAX)을 넘어 걸어 둔 호출(meta.botHeldWhy 'budget')
 export const BOT_HELD_BUDGET = '이 봇끼리 대화에서 봇 호출이 8번을 넘었어요. 이어서 진행할까요?';
-export const botHeldText = (meta) => (meta?.botHeldWhy === 'budget' ? BOT_HELD_BUDGET : BOT_HELD);
+export const botHeldText = (meta, t = koT) => t(meta?.botHeldWhy === 'budget' ? 'bots.core.heldBudget' : 'bots.core.held');
 // 봇 글이 부른 봇 가운데 서버가 뺀 것과 그 까닭(meta.botCallsSkipped). 사람이 부를 때의 "남이 부르기 한도 없음"과 달리, 봇 글 하나는 봇 둘까지 불러요.
 export const BOT_SKIPPED = {
   chain_off: '이 채널은 봇끼리 서로 부르기가 꺼져 있어 부르지 않았어요.', // 봇끼리 부르기는 채널에만 있어요
@@ -199,7 +205,7 @@ export const BOT_SKIPPED = {
   fanout: '봇 글 하나는 봇을 2개까지 부를 수 있어 부르지 않았어요.',
 };
 /** 방 하나의 기억을 기기 사본으로 다시 맞춘 알림. 방을 모르면 "봇 기억" */
-export const botMemoryRestored = (room) => { const name = botMemoryName(room); return `서버의 ${name}이 예전 상태로 돌아가 있어 이 기기에 있던 기억으로 다시 맞췄어요. ${name}을 확인해 주세요.`; };
+export const botMemoryRestored = (room, t = koT) => t('bots.core.memoryRestored', { name: botMemoryName(room, t) });
 export const BOT_CONTINUE = '이어 하기';
 export const BOT_CHAIN_USAGE = '봇끼리 대화로 불린 횟수';
 /** 봇 호출 상태 글(호출 글 아래 줄). failed 는 까닭이 있으면 botFailureText 를 써요. */
@@ -209,36 +215,28 @@ export const BOT_CALL_STATES = {
   held: '이어 하기를 기다려요', stopped: '봇끼리 대화를 멈췄어요',
 };
 /** 봇 호출 상태 글(주인 이름이 들어가는 것은 이름을 넣어요: waiting 은 "○○님의 확인을 기다려요", 보는 사람이 주인이면 "내 확인을 기다려요"). */
-export function botCallStateText(state, { owner = null, mine = false } = {}) {
-  if (state === 'waiting') return mine ? '내 확인을 기다려요' : owner?.name ? `${String(owner.name).trim()}님의 확인을 기다려요` : BOT_CALL_STATES.waiting;
-  return BOT_CALL_STATES[state] || '';
+export function botCallStateText(state, { owner = null, mine = false } = {}, t = koT) {
+  if (state === 'waiting') return mine ? t('bots.core.state.waitingMine') : owner?.name ? t('bots.core.state.waitingOf', { name: String(owner.name).trim() }) : t('bots.core.state.waiting');
+  return Object.hasOwn(BOT_CALL_STATES, state) ? t(`bots.core.state.${state}`) : '';
 }
+
+/** 봇 글이 부른 봇 가운데 서버가 뺀 것의 까닭 글(모르는 까닭이면 ''). */
+export const botSkippedText = (why, t = koT) => (Object.hasOwn(BOT_SKIPPED, why) ? t(`bots.core.skipped.${why}`) : '');
 
 /**
  * 봇이 답하지 못한 까닭과 해결 방법(서버 meta.aiMentionFailures 의 까닭). 모르는 까닭이면 ''.
  * owner: 봇 주인 구성원 줄({ name, botAlias }), platform: 그 봇의 플랫폼 이름, mine: 보는 사람이 봇 주인인지
  */
-export function botFailureText(reason, { owner = null, platform = '', mine = false } = {}) {
-  const ownerWho = owner?.name ? `${String(owner.name).trim()}님` : '봇 주인';
+export function botFailureText(reason, { owner = null, platform = '', mine = false } = {}, t = koT) {
+  const who = owner?.name ? String(owner.name).trim() : '';
+  const p = { who, platform, bot: botNameOf(owner || {}, t) };
   // 남이 부른 호출의 실행 전 승인 카드(격리를 확인하지 않은 플랫폼, 2b)
-  if (reason === 'owner_declined') return mine ? '이번 요청은 하지 않기로 했어요.' : `${ownerWho}이 이번 요청은 하지 않기로 했어요.`;
   // owner_timeout: 옛 앱(봇 승인 카드가 30분 뒤 끝나던 판)이 남긴 기록. 지금 카드는 기한이 없어 새로 생기지 않아요.
-  if (reason === 'owner_timeout') return mine ? '30분 동안 확인하지 않아 하지 못했어요.' : `${ownerWho}이 확인하지 않아 하지 못했어요.`;
-  if (reason === 'owner_busy') return mine ? '확인을 기다리는 요청이 많아 하지 못했어요.' : `${ownerWho}의 확인을 기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 불러 주세요.`;
-  // 봇 답에 비밀값처럼 보이는 것이 있어 가리려 했지만 다 가리지 못해 올리지 않음(내보내기 검사, 2b)
-  // 화면은 이 글 앞에 "○○님의 봇 · "을 붙여요. 봇 이름을 되풀이하지 않아요(실제 화면 확인에서 찾음).
-  if (reason === 'secret_withheld') return mine ? '답에 비밀값처럼 보이는 것을 다 가리지 못해 올리지 않았어요.' : '답에 비밀값처럼 보이는 것이 있어 올리지 않았어요.';
-  if (reason === 'isolation_failed') {
-    const p = platform || '이 플랫폼';
-    return mine ? `내 봇이 ${p}를 안전 실행으로 돌리지 못해 답하지 못했어요. 설정 › 봇 › 안전 실행 상태에서 확인해 주세요.`
-      : `${withJosa(botNameOf(owner || {}), '이가')} ${p}를 안전 실행으로 돌리지 못해 답하지 못했어요.`;
-  }
-  // 예전 판의 주인 Mac 이 남긴 까닭(ACP 가 남의 글을 다루지 않던 때, 3a-2 에서 그 스위치를 없앰): 옛 글에서만 보여요.
-  if (reason !== 'acp_others_off') return '';
-  const p = platform || '이 플랫폼';
-  if (mine) return `예전 판의 내 봇이 쓰던 ${p} 설정 때문에 답하지 못했어요. 앱을 업데이트하면 답할 수 있어요.`;
-  const who = owner?.name ? `${String(owner.name).trim()}님` : '봇 주인';
-  return `${withJosa(botNameOf(owner || {}), '이가')} 예전 판의 ${p} 설정 때문에 답하지 못했어요. ${who}이 앱을 업데이트하면 답할 수 있어요.`;
+  // secret_withheld: 봇 답에 비밀값처럼 보이는 것이 있어 가리려 했지만 다 가리지 못해 올리지 않음(내보내기 검사, 2b).
+  //   화면은 이 글 앞에 "○○님의 봇 · "을 붙여요. 봇 이름을 되풀이하지 않아요(실제 화면 확인에서 찾음).
+  // acp_others_off: 예전 판의 주인 Mac 이 남긴 까닭(ACP 가 남의 글을 다루지 않던 때, 3a-2 에서 그 스위치를 없앰): 옛 글에서만 보여요.
+  if (!['owner_declined', 'owner_timeout', 'owner_busy', 'secret_withheld', 'isolation_failed', 'acp_others_off'].includes(reason)) return '';
+  return t(`bots.core.fail.${reason}.${mine ? 'mine' : 'other'}`, p);
 }
 
 // ── 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태, Mac·폰 같은 글, docs/ACP.md "안전 실행")
@@ -254,8 +252,8 @@ export function isolationRows(rows) {
 
 // 메시지 알림(새 메시지·멘션·스레드 답글·답장·질문·답변)은 "○○ 님이 메시지를 보냈어요" 같은 문장 대신 보낸이와 실제 내용을 보여요.
 // 이 기기가 그 메시지를 풀었을 때(body 가 있을 때)만이고, 풀지 못하면 예전 문장을 그대로 써요(messageAlert 가 null).
-// 글은 읽을 때 번역해요(언어가 바뀌어도 따라가게).
-const MESSAGE_TAG = { chat: '', get mention() { return t('desktop.notify.tag.mention'); }, get thread() { return t('desktop.notify.tag.thread'); }, get reply() { return t('desktop.notify.tag.reply'); }, get question() { return t('desktop.notify.tag.question'); }, get answer() { return t('desktop.notify.tag.answer'); } };
+// 글은 읽을 때 번역해요(언어가 바뀌어도 따라가게): 마지막 자리 t 를 주지 않으면 지금 언어예요.
+const MESSAGE_TAGS = ['chat', 'mention', 'thread', 'reply', 'question', 'answer'];
 
 // 보낸이 이름을 한 줄로 다듬어요(제어·방향 바꾸기 글자를 빼고 40자까지, notificationLine). 알림 제목·문장 모두 같게.
 const nameLine = (from) => Array.from(notificationLine(from)).slice(0, 40).join('');
@@ -264,7 +262,7 @@ const nameLine = (from) => Array.from(notificationLine(from)).slice(0, 40).join(
  * 알림의 보낸이 이름(조사 없이): 서비스 봇은 "서비스 봇 ‘X’", 봇은 "X · 봇"(이름이 이미 '봇'으로 끝나면 그대로), 사람은 이름.
  * 이름은 한 줄로 다듬어요(제어·방향 바꾸기 글자를 빼고 40자까지, notificationLine): 이름으로 알림 제목을 속이지 못하게.
  */
-export function senderName(from, bot = false, svc = false) {
+export function senderName(from, bot = false, svc = false, t = nowT) {
   const name = nameLine(from);
   if (svc) return t('desktop.notify.svcSender', { name });
   return bot && !/봇$/.test(name) ? t('desktop.notify.botSender', { name }) : name;
@@ -274,13 +272,15 @@ export function senderName(from, bot = false, svc = false) {
  * 내용을 보여 줄 메시지 알림이면 { title: 보낸이(· 종류·키워드), body: 본문 한 줄 }, 아니면 null.
  * m: 알림({ kind, from, fromBot?, fromSvc?, keyword?, body })
  */
-export function messageAlert(m) {
-  if (!m || !(m.kind in MESSAGE_TAG) || !m.from) return null;
+export function messageAlert(m, t = nowT) {
+  if (!m || !MESSAGE_TAGS.includes(m.kind) || !m.from) return null;
   const body = notificationLine(m.body || '');
   if (!body) return null;
-  const tag = m.keyword ? t('desktop.notify.tagKeyword', { keyword: m.keyword }) : MESSAGE_TAG[m.kind];
-  return { title: [senderName(m.from, m.fromBot, m.fromSvc), tag].filter(Boolean).join(' · '), body };
+  const tag = m.keyword ? t('desktop.notify.tagKeyword', { keyword: m.keyword }) : m.kind === 'chat' ? '' : t(`desktop.notify.tag.${m.kind}`);
+  return { title: [senderName(m.from, m.fromBot, m.fromSvc, t), tag].filter(Boolean).join(' · '), body };
 }
 
 /** 알림 줄에 둘째 줄로 붙일 곳(채널 이름): 다이렉트 메시지처럼 곳 이름이 보낸이 이름과 같으면 빼요(“동료 / 동료 / 내용”이 되지 않게). */
 export const alertPlace = (m) => (m?.roomTitle && m.roomTitle !== m.from ? m.roomTitle : '');
+
+// hangul-ok-end

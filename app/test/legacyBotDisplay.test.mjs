@@ -58,7 +58,7 @@ test('옛 봇을 만들고 붙던 코드는 없어요(방 핵심·메인 프로�
   assert.doesNotMatch(read('../core/content.mjs'), /\|bots\)|\/bots\//, '평문 허용 목록에 옛 봇 경로 없음');
   // 폰도 같은 규칙: 구성원 줄의 bot 이 아니라 글의 authorBot 만 봐요
   assert.doesNotMatch(read('../../mobile/src/ui/Composer.jsx'), /isServiceBot/);
-  assert.match(read('../../mobile/src/ui/Message.jsx'), /legacyBotAuthor\(m\) \? <span className="msg-role">\{LEGACY_SERVICE_BOT\}<\/span>/);
+  assert.match(read('../../mobile/src/ui/Message.jsx'), /legacyBotAuthor\(m\) \? <span className="msg-role">\{t\('bots.core.legacyServiceBot'\)\}<\/span>/);
 });
 
 test('hooks/ 패키지는 없고, 웹훅 프리셋은 서비스 봇 v2 쪽에 있어요', () => {

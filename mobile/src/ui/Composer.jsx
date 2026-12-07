@@ -243,8 +243,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
                 {m.svcBot ? <SvcPick c={m} /> : <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />}
                 {m.svcBot ? null : m.aiMention ? (
                   // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
-                  <><span className="pick-name">@{mentionLabelOf(m, { bot: true }).name}</span>
-                    <small>{[mentionLabelOf(m, { bot: true }).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, me.id)].filter(Boolean).join(' · ')}</small></>
+                  <><span className="pick-name">@{mentionLabelOf(m, { bot: true }, t).name}</span>
+                    <small>{[mentionLabelOf(m, { bot: true }, t).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, me.id)].filter(Boolean).join(' · ')}</small></>
                 ) : (
                   <><span className="pick-name">{m.name}</span>
                     {m.title ? <small>{m.title}</small> : null}</>

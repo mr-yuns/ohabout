@@ -16,7 +16,7 @@ import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
 import { Avatar, Busy, Icon, haptic, useLongPress } from './parts.jsx';
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
 import { authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
-import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, LEGACY_SERVICE_BOT, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf } from '@core/botName.mjs';
+import { botCallStateText, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf, botSkippedText } from '@core/botName.mjs';
 import { sourceEdited } from '@app/lib/msgEdit.js';
 import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
 import { hideBlockedAuthor } from '@core/content.mjs';
@@ -56,7 +56,7 @@ export function Quotes({ quotes, people = null }) {
         <ul className="quote-list">
           {quotes.map((q, i) => (
             <li key={i} className="quote">
-              <span className="quote-who">{svcNameOf(q) || (q.ai ? botAuthorName(q.author, people?.get(q.authorId)) : q.author)}</span>
+              <span className="quote-who">{svcNameOf(q) || (q.ai ? botAuthorName(q.author, people?.get(q.authorId), t) : q.author)}</span>
               <span className="quote-text">{activityPlainText(q.text)}</span>
             </li>
           ))}
@@ -223,15 +223,15 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
     if (!state || state === 'answered' || state === 'held') return null;
     const member = people?.get(id);
     const offline = !member || member.disabled || !['online', 'busy'].includes(member.aiMentionStatus);
-    const why = state === 'failed' ? botFailureText(m.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(m.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }) : '';
-    const label = why || ((state === 'pending' || state === 'working') && offline ? t('chat.msg.botWaiting') : state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }));
-    return label ? <p key={id} className={`bot-line${why ? ' warn' : ''}`} role="status">{member ? botNameOf(member) : t('chat.msg.bot')} · {label}</p> : null;
+    const why = state === 'failed' ? botFailureText(m.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(m.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }, t) : '';
+    const label = why || ((state === 'pending' || state === 'working') && offline ? t('chat.msg.botWaiting') : state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }, t));
+    return label ? <p key={id} className={`bot-line${why ? ' warn' : ''}`} role="status">{member ? botNameOf(member, t) : t('chat.msg.bot')} · {label}</p> : null;
   }).filter(Boolean);
   // 봇 글이 불렀지만 서버가 뺀 봇과 그 까닭(Mac 과 같은 문구)
   const skipped = m.pending || !Array.isArray(m.meta?.botCallsSkipped) ? [] : m.meta.botCallsSkipped.map(({ userId, why }) => {
-    const text = BOT_SKIPPED[why];
+    const text = botSkippedText(why, t);
     const member = people?.get(userId);
-    return text ? <p key={`skip-${userId}`} className="bot-line warn" role="status">{member ? botNameOf(member) : t('chat.msg.bot')} · {text}</p> : null;
+    return text ? <p key={`skip-${userId}`} className="bot-line warn" role="status">{member ? botNameOf(member, t) : t('chat.msg.bot')} · {text}</p> : null;
   }).filter(Boolean);
   rows.push(...skipped);
   const held = m.meta?.botHeld === true;
@@ -242,12 +242,12 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
     <div className="bot-lines">
       {rows}
       {held ? (
-        <div className="bot-line held" role="status"><span>{botHeldText(m.meta)}</span>
-          {canPost ? <Busy className="btn sm" onError={fail} onClick={() => room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/bot-continue`, {})}>{BOT_CONTINUE}</Busy> : null}
+        <div className="bot-line held" role="status"><span>{botHeldText(m.meta, t)}</span>
+          {canPost ? <Busy className="btn sm" onError={fail} onClick={() => room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/bot-continue`, {})}>{t('bots.core.continue')}</Busy> : null}
         </div>
       ) : null}
       {mineLines.map((l) => (
-        <div key={l.id} className="bot-line remembered"><Icon.Bookmark size={14} /><span>{BOT_REMEMBERED}: {l.text}</span>
+        <div key={l.id} className="bot-line remembered"><Icon.Bookmark size={14} /><span>{t('bots.core.remembered')}: {l.text}</span>
           {onForget ? <Busy className="btn sm text" onError={fail} onClick={() => onForget(l.id)}>{t('common.cancel')}</Busy> : null}
         </div>
       ))}
@@ -327,11 +327,11 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
         <button type="button" className="msg-author who-btn" aria-label={t('nav.people.viewProfileOf', { name: m.authorName })} onClick={() => onProfile(profilePerson)}>{authorOf(m, person)}</button>
       ) : <span className="msg-author">{authorOf(m, person)}</span>}
       {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy, Mac 과 같은 자리: 이름 바로 뒤) */}
-      {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '')}</span> : null}
+      {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '', t)}</span> : null}
       {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
       {m.authorIsAi && m.meta?.botPlatform && m.meta.botPlatform !== 'none' ? <span className="msg-role">{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span> : null}
       {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 이름 뒤에 회색으로 "옛 서비스 봇"(서비스 봇 v2 설계안 8.1) */}
-      {legacyBotAuthor(m) ? <span className="msg-role">{LEGACY_SERVICE_BOT}</span> : null}
+      {legacyBotAuthor(m) ? <span className="msg-role">{t('bots.core.legacyServiceBot')}</span> : null}
       {pending ? <PendingMark failed={pending === 'failed'} /> : <time className="msg-time">{clock(m.createdAt)}</time>}
       {m.meta?.fromThread != null && !m.threadId ? <span className="from-thread"><Icon.Reply size={11} />{m.meta.fromThreadFiles ? t('chat.msg.threadReplyFiles', { n: m.meta.fromThreadFiles }) : t('chat.msg.threadReply')}</span> : null}
       {edited}

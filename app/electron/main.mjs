@@ -1055,7 +1055,7 @@ const botMemory = new BotMemory({
   server: () => store.scopeBase(),
   onChange: (roomId, doc) => send('botMemory:changed', { roomId, lines: liveLines(doc) }),
   // 서버가 예전 판으로 돌아가 이 Mac 의 기억으로 다시 맞췄으면 그 대화에 안내해요(멈춰 있지 않고 다시 맞춘 것을 알림).
-  onRestored: (roomId) => send('ai:notice', { roomId, text: botMemoryRestored(roomStates.get(roomId)) }),
+  onRestored: (roomId) => send('ai:notice', { roomId, text: botMemoryRestored(roomStates.get(roomId), t) }),
 });
 orchestrator.botMemory = botMemory;
 // 봇의 방 검색(3.1 의 5): 이 Mac 의 찾기 색인에서 그 방의 글 번호만 찾아요(내용은 봇 실행부가 서버에서 다시 받아 읽을 권한을 확인).
@@ -1850,7 +1850,7 @@ function notify(m) {
   if (!allowedNow((prefs) => shouldNotify(m, prefs, ctx), () => passGap(lastHeld, key, now, NOTIFY_GAP_MS))) return;
   if (!passGap(lastNotified, key, now, NOTIFY_GAP_MS)) return;
   // 메시지 알림은 이 Mac 이 푼 내용이 있으면 제목에 보낸이(· 종류), 본문에 그 내용을 보여요(풀지 못하면 예전 문장, core/botName.mjs messageAlert).
-  const alert = messageAlert(m);
+  const alert = messageAlert(m, t);
   const n = new Notification({ title: alert ? alert.title : NOTIFY_TITLE[m.kind](m), subtitle: (alert ? alertPlace(m) : m.roomTitle) || m.spaceName || '', body: alert ? alert.body : plainPreview(m.body || '') });
   n.on('click', () => {
     // 그 채널을 별도 창으로 열어 두었으면 그 창을 앞으로 가져와 거기서 보여 줍니다(주 창에 같은 채널을 하나 더 열지 않게).

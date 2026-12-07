@@ -115,7 +115,7 @@ export const quotable = (target) => (target && !isGone(target) ? target : undefi
 export function lastPreview(last) {
   if (!last) return null;
   if (last.kind === 'system' && !isGone(last)) return systemLine(last, t, { name: last.authorName }); // 안내 줄은 채팅 안과 같은 글
-  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias })}: ${last.locked ? '' : plainPreview(last.body)}`;
+  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias }, t)}: ${last.locked ? '' : plainPreview(last.body)}`;
 }
 
 /**

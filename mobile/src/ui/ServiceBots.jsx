@@ -89,10 +89,10 @@ export function AskCard({ a, where = '', showBot = true }) {
   const q = askQuestion(a);
   const answer = (v) => approvals.respond(a, v);
   return (
-    <div className="svc-ask" role="group" aria-label={`${botNameOf(a)} ${askKind(a)}`}>
+    <div className="svc-ask" role="group" aria-label={`${botNameOf(a, t)} ${askKind(a)}`}>
       <button type="button" className="svc-ask-open" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
         <span className="svc-ask-head">
-          {showBot ? <><SvcFace bot={{ id: a.svcBot.botId, name: botNameOf(a) }} size={26} /><b>{botNameOf(a)}</b><span>· {askKind(a)}</span></>
+          {showBot ? <><SvcFace bot={{ id: a.svcBot.botId, name: botNameOf(a, t) }} size={26} /><b>{botNameOf(a, t)}</b><span>· {askKind(a)}</span></>
             : <><span className="svc-ask-icon" aria-hidden="true"><Icon.Shield size={16} /></span><b>{askKind(a)}</b></>}
         </span>
         <span className="svc-ask-q">{q.before}{q.code ? <code>{q.code}</code> : null}{q.text}</span>
@@ -245,7 +245,7 @@ export function HomeSvcSection({ room, rooms = [], space, toast, Group, onMore, 
   const extAct = useExtAct(svc, toast);
   const title = roomTitleOf(rooms);
   const raw = svcApprovals(approvals?.list);
-  const asks = raw.map((a) => ({ ...a, id: a.id, botId: Number(a.svcBot.botId), botName: botNameOf(a), roomId: a.scope?.roomId ?? null, createdAt: a.createdAt }));
+  const asks = raw.map((a) => ({ ...a, id: a.id, botId: Number(a.svcBot.botId), botName: botNameOf(a, t), roomId: a.scope?.roomId ?? null, createdAt: a.createdAt }));
   // 종류 칩(전체·승인·외부 요청·제안·실패, Mac 홈 카드와 같은 종류): 고른 것은 이 폰에 기억
   const full = initialKind !== null;
   const [kind, setKindState] = useState(() => initialKind ?? (room.prefs?.get?.('homeSvcKind') || 'all'));
