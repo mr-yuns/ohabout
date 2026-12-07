@@ -116,5 +116,26 @@ test('같은 화면 요소를 그대로 두고 제공자 언어만 바꾸면 새
     assert.match(src, /const \[locale, setLocale\] = useState\(\(\) => lastLocale\(deviceLocale\)\)/);
     assert.match(src, /setLocale\(applyLocale\(resolvePhoneLocale\(setting, deviceLocale\)\)\)/);
     assert.match(src, /<I18nProvider locale=\{locale\}>/);
+
+test('설정 화면(Me): 같은 트리를 제공자 언어만 바꿔 다시 그리면 새 언어로(다시 로드 없이)', async () => {
+  await withServer(async (server) => {
+    const { default: Settings } = await server.ssrLoadModule('/src/ui/Me.jsx');
+    const { I18nProvider } = await server.ssrLoadModule('/@fs' + new URL('../../app/src/lib/i18n.jsx', import.meta.url).pathname);
+    const { setLocale } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/i18n/index.mjs', import.meta.url).pathname);
+    const noop = () => {};
+    const room = { on: noop, off: noop, api: async () => ({}), prefs: { get: () => null, set: noop } };
+    const screen = (locale) => React.createElement(I18nProvider, { locale }, React.createElement(Settings, { room, user: { id: 1, name: 'A', email: 'a@example.com' }, org: null, onGo: noop, onBack: noop, toast: noop, tab: true }));
+    try {
+      setLocale('en');
+      const en = renderToStaticMarkup(screen('en'));
+      assert.match(en, /Phone notifications/);
+      assert.match(en, /Sign out/);
+      assert.doesNotMatch(en.replace(/<[^>]+>/g, '|'), /[가-힣]/);
+      setLocale('ko');
+      const ko = renderToStaticMarkup(screen('ko'));
+      assert.match(ko, /폰 알림/);
+      assert.match(ko, /로그아웃/);
+      assert.doesNotMatch(ko, /Phone notifications|Sign out/);
+    } finally { setLocale('ko'); }
   });
 });
