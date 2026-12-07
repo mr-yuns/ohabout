@@ -121,7 +121,7 @@ test('경주 화면은 메인 스레드에서 경주를 굴리지 않음(useRace
     const src = read(p);
     assert.doesNotMatch(src, /raceOf\(/, `${p}: 그리는 중에 raceOf 로 굴리지 않음`);
     assert.match(src, /useRace\(/, p);
-    assert.match(src, p.startsWith('src/') ? /LoadingText text=\{t\('games\.raceUi\.preparing'\)\}/ : /LoadingText text=\{t\('games\.raceUi\.preparing'\)\}/, p);
+    assert.match(src, /LoadingText text=\{t\('games\.raceUi\.preparing'\)\}/, p);
   }
   const worker = read('src/lib/gameWork.js');
   assert.match(worker, /new Worker\(new URL\('\.\/gameWork\.worker\.js', import\.meta\.url\), \{ type: 'module' \}\)/);

@@ -12,7 +12,8 @@ const noop = () => {};
 const hangul = /[가-힣]/;
 const textOf = (html) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
 const attrs = (html) => (html.match(/(?:aria-label|placeholder|title)="[^"]*"/g) || []).join(' ');
-const all = (html) => `${textOf(html)} ${attrs(html)}`;
+const unescapeHtml = (s) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const all = (html) => unescapeHtml(`${textOf(html)} ${attrs(html)}`);
 
 async function withScreens(run) {
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
@@ -154,11 +155,23 @@ test('AI: 작업 목록(TaskList)과 진행 카드(LiveCard)(en/ko)', async () =
 test('신고(ReportDetail)·차단·봇 기억: en 은 영어, ko 는 원래 글', async () => {
   await withScreens(async (server, draw) => {
     const r = await server.ssrLoadModule('/src/ui/ReportsBlocks.jsx');
-    const item = { id: 7, kind: 'message', status: 'reviewing', reason: 'spam', createdAt: new Date(Date.now() - 3600e3).toISOString(), expiresAt: '2027-02-03T00:00:00Z' };
+    const nextYear = new Date(new Date().getFullYear() + 1, 1, 3, 12).toISOString(); // 해가 바뀌어도 같은 모양(월·일만)
+    const item = { id: 7, kind: 'message', status: 'reviewing', reason: 'spam', createdAt: new Date().toISOString(), expiresAt: nextYear };
     const detail = (locale, i) => draw(locale, React.createElement(r.ReportDetail, { item: i, onClose: noop }));
-    has(detail('en', item), ['Report progress', 'Received', 'Under review', 'Resolved', 'Message report', 'Reason', 'Spam or scam', 'Scheduled cleanup', 'After Feb 3, 2027', 'Close details']);
+    has(detail('en', item), ['Report progress', 'Received', 'Under review', 'Resolved', 'Message report', 'Reason', 'Spam or scam', 'Scheduled cleanup', 'After February 3', 'Today', 'Close details']);
     assert.doesNotMatch(all(detail('en', item)), hangul);
     has(detail('ko', { ...item, kind: 'user', status: 'dismissed', reason: 'harassment', expiresAt: undefined, createdAt: '2026-11-03T05:00:00Z' }), ['처리 단계', '접수', '검토 중', '조치 없이 종료', '사용자 신고', '괴롭힘·위협', '11월 3일', '상세 닫기']);
+    has(detail('ko', { ...item, expiresAt: nextYear }), ['오늘', '2월 3일 이후']); // ko 는 다른 해여도 월·일만(원래 글 그대로)
+    const lists = { items: [{ ...item, id: 9 }, { ...item, id: 8, kind: 'user', status: 'resolved', expiresAt: undefined }], next: null };
+    const list = (locale) => draw(locale, React.createElement(r.ReportsList, { api: async () => lists, initial: lists }));
+    has(list('en'), ['Message report #9', 'User report #8', 'Review report 9', 'Cleaned up after', 'February 3', 'Your company admin decides the outcome.']);
+    assert.doesNotMatch(all(list('en')), hangul);
+    has(list('ko'), ['메시지 신고 #9', '사용자 신고 #8', '신고 9 확인', '2월 3일', ' 이후 정리 예정', '처리 결과는 회사 관리자가 정해요.']);
+    const blocked = { items: [{ userId: 4, name: 'Jiwon', createdAt: nextYear }] };
+    const blocks = (locale) => draw(locale, React.createElement(r.BlockedList, { api: async () => blocked, initial: blocked.items }));
+    has(blocks('en'), ['Jiwon', 'Blocked February 3', 'Unblock', 'Message from a blocked user']);
+    assert.doesNotMatch(all(blocks('en')), hangul);
+    has(blocks('ko'), ['2월 3일 차단', '차단 해제']);
     const me = await server.ssrLoadModule('/src/ui/Me.jsx');
     const page = (locale, Page) => draw(locale, React.createElement(Page, { room, onBack: noop, toast: noop }));
     has(page('en', me.ReportsPage), ['My reports']);
@@ -169,6 +182,14 @@ test('신고(ReportDetail)·차단·봇 기억: en 은 영어, ko 는 원래 글
     const mem = await server.ssrLoadModule('/src/ui/BotMemory.jsx');
     const pending = { botMemory: () => new Promise(noop), botMemoryRooms: () => new Promise(noop), on: noop, off: noop };
     assert.ok(all(draw('en', React.createElement(mem.BotMemoryPage, { room: pending, roomId: 3, title: 'product-dev', onBack: noop }))).includes('Loading memories…'));
+    const lines = { lines: [{ id: 'a', text: 'Deploys go out on Fridays', by: 'bot', at: new Date().toISOString() }, { id: 'b', text: 'Prefers short answers', by: 'me', at: new Date().toISOString() }], offline: true, pending: true };
+    const memo = (locale) => draw(locale, React.createElement(mem.BotMemoryPage, { room: pending, roomId: 3, title: 'product-dev', initial: lines, onBack: noop }));
+    has(memo('en'), ['Deploys go out on Fridays', 'Added by you', 'Remembered by the bot', 'Edit', 'Remove', 'Add your own', "Couldn't reach the server. Showing what's saved on this phone.", "Your changes upload when you're connected."]);
+    has(memo('ko'), ['봇이 기억함', '직접 적음', '수정', '지우기', '직접 적기', '서버에 닿지 못해 이 폰에 저장된 것을 보여요.', '고친 것은 연결되면 올려요.']);
+    const roomsList = [{ roomId: 3, rev: 1, updatedAt: new Date().toISOString() }, { roomId: 99, rev: 1, updatedAt: new Date().toISOString() }];
+    const rl = (locale) => draw(locale, React.createElement(mem.BotMemoryRoomsPage, { room: pending, rooms: [{ id: 3, title: 'product-dev' }], initial: roomsList, onOpen: noop, onBack: noop }));
+    has(rl('en'), ['product-dev', 'Channel you left']);
+    has(rl('ko'), ['product-dev', '나간 곳']);
     assert.ok(all(draw('ko', React.createElement(mem.BotMemoryRoomsPage, { room: pending, rooms: [], onOpen: noop, onBack: noop }))).includes('기억을 불러오는 중…'));
   });
 });
@@ -193,5 +214,36 @@ test('작은 화면 조각: 답장 머리·파일 보기·사진 보기는 언�
     assert.equal(spaceLabel({ isDefault: true }), 'All workspaces');
     setLocale('ko');
     assert.equal(spaceLabel({ isDefault: true }), '전체 워크스페이스');
+  });
+});
+
+test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름, 복수형, 입력칸 안내, 진행 요약 아이콘', async () => {
+  await withScreens(async (server, draw) => {
+    const me = await server.ssrLoadModule('/src/ui/Me.jsx');
+    const summary = (locale) => draw(locale, React.createElement(me.default, { room, user: { id: 1, name: 'A', email: 'a@example.com' }, org: null, onGo: noop, onBack: noop, toast: noop, tab: true, theme: { mode: 'system', accent: 'custom', custom: '#336699' } }));
+    assert.ok(all(summary('ko')).includes('시스템 · 직접 고르기'), 'ko 요약은 원래 글 그대로');
+    assert.ok(all(summary('en')).includes('System · Custom'));
+    const g = await server.ssrLoadModule('/src/ui/Game.jsx');
+    const sheet = (locale) => draw(locale, React.createElement(g.GameSetupSheet, { open: true, room, roomId: 1, type: 'wheel', members: [], me: { id: 1, name: 'A' }, onClose: noop, toast: noop }));
+    assert.ok(all(sheet('en')).includes('Wheel'));
+    assert.doesNotMatch(all(sheet('en')), hangul);
+    assert.ok(all(sheet('ko')).includes('돌림판'));
+    const { createI18n } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/i18n/index.mjs', import.meta.url).pathname);
+    const en = createI18n('en').t;
+    assert.equal(en('mobile.aiParts.changedFiles', { n: 1 }), 'Changed 1 file');
+    assert.equal(en('mobile.aiParts.changedFiles', { n: 3 }), 'Changed 3 files');
+    assert.equal(en('mobile.aiParts.queued', { n: 1 }), '1 request you sent is waiting its turn');
+    assert.match(en('mobile.omokFull.boardLabel', { n: 1 }), /1 move(?!s)/);
+    assert.match(en('mobile.game.marbleHint', { n: 1 }), /^1 marble ·/);
+    const parts = await server.ssrLoadModule('/src/ui/AiParts.jsx');
+    const box = (locale) => draw(locale, React.createElement(parts.AiComposer, { disabled: true, busy: false, queued: 0, placeholder: 'x', onSend: noop, onStop: noop, toast: noop }));
+    assert.ok(all(box('en')).includes('Your Mac needs to be on to send'));
+    assert.doesNotMatch(all(box('en')), hangul);
+    assert.ok(all(box('ko')).includes('내 Mac이 켜져 있어야 보낼 수 있어요'));
+    const entry = (locale, e) => draw(locale, React.createElement(parts.AiEntry, { e: { type: 'ai', id: 'x', text: 'Done', ...e }, ai: 'claude', me: { name: 'A' }, onRetry: noop, onDrop: noop }));
+    assert.match(entry('en', { note: 'Ran commands', noteBad: true }), /ai-tool-bad/);
+    assert.match(entry('en', { note: 'Ran 3 commands · 1 failed' }), /ai-tool-bad/, 'Mac 이 보낸 영어 요약');
+    assert.match(entry('en', { note: '명령 3개 · 1개 실패' }), /ai-tool-bad/, 'Mac 이 보낸 한국어 요약');
+    assert.match(entry('en', { note: 'Ran 3 commands' }), /ai-tool-ok/);
   });
 });
