@@ -67,6 +67,9 @@ const ALLOW = {
   // 사전으로 옮긴 서비스 봇 연결 글(GitHub 앱 개인 키(.pem)·웹훅 서명 비밀값)
   'core/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
   '../server/src/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
+  // 서버 오류 문구 사전(GitHub 앱 개인 키(.pem)·GitLab 웹훅 서명 토큰·비밀값 안내)
+  'core/i18n/ko/errors.mjs': /서명|개인 키|비밀값|Jira 프로젝트 키/,
+  '../server/src/i18n/ko/errors.mjs': /서명|개인 키|비밀값|Jira 프로젝트 키/,
   // GitHub 앱 설정 화면의 낱말 Private key(.pem)는 GitHub 가 쓰는 이름 그대로
   'core/i18n/en/bots.mjs': /[Pp]rivate keys?/,
   '../server/src/i18n/en/bots.mjs': /[Pp]rivate keys?/,

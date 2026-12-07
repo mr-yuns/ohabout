@@ -24,8 +24,9 @@ import games from './games.mjs';
 import alerts from './alerts.mjs';
 import presets from './presets.mjs';
 import misc from './misc.mjs';
+import errors from './errors.mjs';
 
 // 언어 팩 정보(packs.mjs 가 읽음). 이름은 늘 그 언어 글자로 써요.
 export const meta = { code: 'ko', name: '한국어', englishName: 'Korean', dir: 'ltr', fallback: 'en', status: 'complete' };
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc, errors };
