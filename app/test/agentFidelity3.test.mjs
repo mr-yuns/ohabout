@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AGENT_NARROW } from '../src/lib/layout.js';
 
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+import { readKoSource } from './koSource.mjs';
+const read = (p) => (p.endsWith('.jsx') ? readKoSource(new URL(p, import.meta.url), 'utf8') : readFileSync(new URL(p, import.meta.url), 'utf8'));
 
 test('좁은 창: 본문(목록 칸 포함)이 640보다 좁은 창에서 목록을 접어 두고 겹쳐 열어요', () => {
   assert.equal(AGENT_NARROW, 640);

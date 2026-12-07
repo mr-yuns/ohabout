@@ -11,7 +11,8 @@ import { textPreview } from '../electron/previewKind.mjs';
 import { buildPreview } from '../electron/preview.mjs';
 import { APPROVAL_STATE, approvalPlacement, approvalsAfter, groupLabel, groupStatus, planStateLabel, remainSoon } from '../src/lib/aiParts.js';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+import { readKoSource } from './koSource.mjs';
+const read = (p) => (p.endsWith('.jsx') ? readKoSource(new URL(`../${p}`, import.meta.url), 'utf8') : readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
 const tool = (id, group, status = 'done') => ({ id, kind: 'tool', group, status, label: id });
 
 test('1 승인에는 기한이 없음: 카드가 저절로 끝나지 않고, AI 에게 "시간 초과"를 알리는 것은 보호 훅의 기다림(약 24일)이 끝날 때뿐', async () => {
