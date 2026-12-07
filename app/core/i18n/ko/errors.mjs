@@ -11,6 +11,8 @@ const gameName = (p) => games.names[p.type] || p.name;
 const urlProblem = (p) => { const v = server.urlProblem[p.problemCode]; return typeof v === 'function' ? v(p) : v || ''; };
 // cron 칸 이름(예약 오류 글에 쓰는 낱말)
 const KO_CRON_FIELD = { minute: '분', hour: '시', dom: '일', month: '월', dow: '요일' };
+const HOOK_WHAT = { groups: '이벤트 묶음', repo: '저장소', project: '프로젝트', branches: '브랜치', labels: '라벨', workflows: '작업 흐름 이름', environments: '환경', securityKinds: '보안 알림 종류', channels: '채널', words: '낱말', people: 'Slack 사람', jiraProjects: 'Jira 프로젝트 키', statuses: '상태 이름', issueTypes: '이슈 유형', calendars: '캘린더' };
+const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
   not_sealed: '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.',
   too_long: '내용이 너무 길어요. 줄여서 다시 보내 주세요.',
@@ -716,6 +718,17 @@ export default {
   sched_pick_one: '반복·cron·RRULE 가운데 하나로 정해 주세요.',
   sched_never: '앞으로 돌 회차가 없는 예약이에요.',
   sched_too_often: '예약은 5분에 한 번보다 잦게 돌 수 없어요.',
+  // 서비스 봇 규칙(이벤트 고르기) 모양 오류(core/hookPresets 의 cleanEvents 가 던짐, svcTriggers 가 요청의 언어로)
+  hookListMax: (p) => `${hookWhat(p)}은(는) ${p.max}개까지 고를 수 있어요.`,
+  hookBad: (p) => `${hookWhat(p)} 값이 맞지 않아요: ${p.value}`,
+  hookUnknownField: '모르는 칸이에요: {field}',
+  hookPickGroup: '이벤트 묶음을 하나 이상 골라 주세요.',
+  hookBadToggle: '켬·끔 값이 맞지 않아요.',
+  hookPickChannel: '채널을 하나 이상 선택해 주세요.',
+  hookBadQuery: '거르기 글이 맞지 않아요.',
+  hookQueryMax: '거르기는 {max}자까지예요.',
+  hookPickKind: '곧 시작할 일정이나 새 초대 가운데 하나는 켜 주세요.',
+  hookBadMinutes: '미리 알릴 시간은 {list}분 가운데 골라 주세요.',
   bad_stages: '진행 단계 목록이 올바르지 않아요.',
   bad_stages_2: (p) => `진행 단계는 ${p.min}개부터 ${p.max}개까지 정할 수 있어요.`,
   bad_stages_3: '진행 단계 이름을 입력해 주세요.',
@@ -765,4 +778,8 @@ export default {
   issue_erasure: (p) => `${p.name}의 외부 개선 요청 삭제를 확인하지 못했어요.`,
   issue_failed: (p) => `${p.name}에 올리지 못했어요.`,
   issue_attach: (p) => `${p.name}에 첨부를 올리지 못했어요. 잠시 뒤 다시 시도해요.`,
+  bad_stage_roles: '담당 역할이 올바르지 않아요.',
+  bad_stage_roles_2: '담당 역할 이름을 입력해 주세요.',
+  bad_stage_roles_3: (p) => `담당 역할 이름은 ${p.max}자까지 입력할 수 있어요.`,
+  bad_stage_roles_4: (p) => `담당 역할은 단계마다 ${p.max}개까지 정할 수 있어요.`,
 };

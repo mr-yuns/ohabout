@@ -401,6 +401,18 @@ test('ohabout에서 열기: /o/svc-run/:id 는 내용 없이 앱 열기 쪽, whe
   const html = await res.text();
   assert.match(res.headers.get('content-security-policy'), /script-src 'sha256-/);
   assert.match(html, /ohabout:\/\/svc-run\//);
+  // 언어: 헤더가 없으면 예전 한국어 쪽(글자 그대로), Accept-Language 가 en 이면 영어, 등록되지 않은 언어만 있으면 한국어
+  assert.equal(crypto.createHash('sha256').update(html).digest('hex'), 'e2f6aa82e359a67ec445fa8456110041c68008c2ba9e11688310b3c3986eaee0', '이 작업 전의 한국어 쪽과 한 글자도 다르지 않아요');
+  const enOpen = await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
+  assert.equal(enOpen.headers.get('vary'), 'Accept-Language');
+  const enHtml = await enOpen.text();
+  assert.match(enHtml, /<html lang="en">/);
+  assert.match(enHtml, /<h1>Open in ohabout<\/h1>/);
+  assert.match(enHtml, /If you don&#39;t have the app, check the <a href="\/install">install guide<\/a> and then open this link again\./);
+  assert.match(enHtml, /ohabout:\/\/svc-run\//, '앱 열기 스크립트는 그대로');
+  assert.doesNotMatch(enHtml.replace(/<style[\s\S]*?<\/style>/g, ''), /[가-힣]/);
+  assert.equal(await (await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'fr-FR,fr;q=0.9' } })).text(), html);
+  assert.equal(await (await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8' } })).text(), html);
   assert.doesNotMatch(await (await fetch(`${base}/o/svc-run/abc`)).text(), /ohabout:\/\/svc-run/, '번호가 아닌 주소는 열기 쪽이 아님');
   const run = (await call('GET', `/api/svc-bots/${ID.bot}/runs?limit=1`, null, T.me)).runs[0];
   const owner = await call('GET', `/api/svc-runs/${run.id}/where`, null, T.me);

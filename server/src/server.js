@@ -27,7 +27,7 @@ import { PUSH_TOKEN_RE, createPushSenders, pushConfigFromEnv } from './push.js';
 import { pollDeadline, pollIsClosed } from './poll.mjs';
 import { createGames } from './games.js';
 import { createI18n } from './i18n/index.mjs';
-import { requestLocale } from './requestLocale.mjs';
+import { acceptedLocale, requestLocale } from './requestLocale.mjs';
 import { LOCALES } from './i18n/packs.mjs';
 import { matchLocale } from './i18n/locale.mjs';
 import { keyedError } from './keyedError.mjs';
@@ -52,7 +52,8 @@ import { createGitlabProvider } from './connectors/gitlab.js';
 import { createJiraProvider } from './connectors/jira.js';
 import { createSlackProvider } from './connectors/slack.js';
 import { createGoogleProviders } from './connectors/google.js';
-import { createSvcConnect, openPage as svcOpenPage, openPageHeaders as svcOpenPageHeaders } from './svcConnect.js';
+import { installLang, installScript } from './installScript.mjs';
+import { createSvcConnect, openPageFor as svcOpenPageFor, openPageHeaders as svcOpenPageHeaders } from './svcConnect.js';
 
 // 채널의 내 AI: 대화로 쓰는 모든 플랫폼(Claude·Codex·Kiro·Gemini 등, 앱의 app/electron/agentPlatforms.mjs)을 같은 규칙으로 받아요.
 // 서버는 플랫폼 목록을 따로 두지 않고 id 형식만 봐요(영문 소문자로 시작, 소문자·숫자·하이픈, 40자까지). 그래서 앱에 플랫폼이 늘어도 서버를 고치지 않아요.
@@ -629,112 +630,6 @@ function sealedValue(v, max = SEALED_SMALL_MAX) {
 
 // 공식 사이트를 낼지(createRoomServer 의 officialSite, ROOM_OFFICIAL_SITE)
 const OFFICIAL_SITE_MODES = ['auto', 'on', 'off'];
-
-// 설치 스크립트: 방 서버 주소가 들어간 채로 내려갑니다. curl 로 받은 파일에는 macOS 의 "확인되지 않은 개발자" 표시가 붙지 않습니다.
-const INSTALL_SH = `#!/bin/bash
-# ohabout 설치·업데이트 스크립트 (macOS). 여러 번 실행해도 됩니다.
-set -euo pipefail
-SERVER="__ORIGIN__"
-SUPPORT="$HOME/Library/Application Support"
-OLD_CONF="$SUPPORT/협업방"
-DEST="\${INSTALL_DIR:-/Applications}"
-[ "$(uname -s)" = "Darwin" ] || { echo "ohabout은 macOS에서만 사용할 수 있어요."; exit 1; }
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-# 앱 정보를 받습니다. 서버에 닿지 못한 것과, 닿았지만 올라온 앱이 없는 것(404)을 구분해 알려 줍니다.
-CODE="$(curl -sSL -o "$TMP/version.json" -w '%{http_code}' "$SERVER/download/version.json")" || { echo "서버에 연결하지 못했어요. 주소와 네트워크를 확인해 주세요: $SERVER"; exit 1; }
-[ "$CODE" != 404 ] || { echo "서버에 올라온 앱이 아직 없어요. 관리자에게 알려 주세요."; exit 1; }
-[ "$CODE" = 200 ] || { echo "서버가 앱 정보를 주지 못했어요(응답 $CODE). 잠시 뒤에 다시 시도해 주세요: $SERVER"; exit 1; }
-INFO="$(cat "$TMP/version.json")"
-field() { echo "$INFO" | sed -n "s/.*\\"$1\\": *\\"\\([^\\"]*\\)\\".*/\\1/p" | head -1; }
-VERSION="$(field version)"; FILE="$(field file)"; SHA="$(field sha256)"; ARCH="$(field arch)"
-[ -n "$FILE" ] || { echo "서버에 올라온 앱이 아직 없어요. 관리자에게 알려 주세요."; exit 1; }
-# 확인 값(체크섬)이 비어 있으면 내려받은 파일이 아니라 서버의 앱 정보가 잘못된 것이므로 따로 알립니다.
-[ -n "$SHA" ] || { echo "서버의 앱 정보에 확인 값(체크섬)이 없어요. 관리자에게 알려 주세요."; exit 1; }
-# Rosetta 로 도는 터미널에서는 Apple Silicon Mac 인데도 x86_64 로 나옵니다. 그때는 실제 칩(arm64)으로 봅니다.
-MACHINE="$(uname -m)"
-if [ "$MACHINE" = "x86_64" ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then MACHINE="arm64"; fi
-[ "$MACHINE" = "$ARCH" ] || { echo "이 앱은 $ARCH Mac 용이에요. 이 Mac($MACHINE)에서는 사용할 수 없어요. 관리자에게 알려 주세요."; exit 1; }
-# ohabout 배포본(ohabout-<버전>-arm64.zip)만 설치합니다. 예전 이름의 앱·설정 폴더는 건드리지 않습니다.
-case "$FILE" in
-  ohabout-*) ;;
-  *) echo "서버에 올라온 앱 파일($FILE)이 ohabout 배포본이 아니에요. 관리자에게 알려 주세요."; exit 1 ;;
-esac
-LABEL=ohabout
-CONF="$SUPPORT/ohabout"
-APP_NAME="$LABEL.app"
-INSTALL_SERVER="$SERVER"
-echo "$LABEL \${VERSION}을 다운로드하고 있어요..."
-curl -fL --progress-bar "$SERVER/download/$FILE" -o "$TMP/app.zip"
-echo "$SHA  $TMP/app.zip" | shasum -a 256 -c - >/dev/null 2>&1 || { echo "다운로드한 파일이 온전하지 않아요. 다시 실행해 주세요."; exit 1; }
-ditto -x -k "$TMP/app.zip" "$TMP/app"
-[ -d "$TMP/app/$APP_NAME" ] || { echo "다운로드한 파일에 앱이 없어요. 관리자에게 알려 주세요."; exit 1; }
-is_ohabout_bundle() {
-  [ "$(defaults read "$1/Contents/Info.plist" CFBundleIdentifier 2>/dev/null || true)" = "com.ohabout" ]
-}
-if ! is_ohabout_bundle "$TMP/app/$APP_NAME"; then
-  echo "배포 파일의 앱 식별자가 올바르지 않아 설치하지 않았어요."; exit 1
-fi
-# 앱이 선언한 최소 macOS 버전을 먼저 확인합니다. Info.plist가 없는 옛 배포본은
-# 기존 호환 규칙대로 건너뜁니다. 현재 Mac이 지원 범위 밖이면 기존 앱을 건드리지 않습니다.
-version_code() { local a b c; IFS=. read -r a b c <<< "$1"; printf '%03d%03d%03d' "\${a:-0}" "\${b:-0}" "\${c:-0}"; }
-if [ -f "$TMP/app/$APP_NAME/Contents/Info.plist" ]; then
-  MIN_MACOS=""
-  if command -v defaults >/dev/null 2>&1; then
-    MIN_MACOS="$(defaults read "$TMP/app/$APP_NAME/Contents/Info.plist" LSMinimumSystemVersion 2>/dev/null || true)"
-  fi
-  CURRENT_MACOS="$(sw_vers -productVersion 2>/dev/null || true)"
-  if [[ "$MIN_MACOS" =~ ^[0-9]+([.][0-9]+){0,2}$ && "$CURRENT_MACOS" =~ ^[0-9]+([.][0-9]+){0,2}$ ]] && [ "$(version_code "$CURRENT_MACOS")" -lt "$(version_code "$MIN_MACOS")" ]; then
-    echo "이 앱은 macOS $MIN_MACOS 이상이 필요해요. 현재 Mac은 macOS $CURRENT_MACOS라 설치하지 않았어요."; exit 1
-  fi
-fi
-[ -d "$DEST" ] && [ -w "$DEST" ] || DEST="$HOME/Applications"
-mkdir -p "$DEST"
-if [ -e "$DEST/$APP_NAME" ] && ! is_ohabout_bundle "$DEST/$APP_NAME"; then
-  echo "$DEST/$APP_NAME 자리에 다른 앱이 있어 설치하지 않았어요."; exit 1
-fi
-# 설치 위치에서 실행 중인 같은 앱만 종료합니다.
-stop_bundle() {
-  local name="$1" dir path
-  for dir in "$DEST" "\${INSTALL_DIR:-/Applications}" "$HOME/Applications"; do
-    path="$dir/$name"
-    [ -d "$path" ] || continue
-    if ! is_ohabout_bundle "$path"; then continue; fi
-    local escaped
-    escaped="$(printf '%s' "$path/Contents/MacOS/" | sed 's/[][\\.^$*+?(){}|]/\\\\&/g')"
-    pkill -f "^$escaped" >/dev/null 2>&1 && sleep 1 || true
-  done
-}
-stop_bundle "$APP_NAME"
-# 앱 바꾸기: 새 앱을 먼저 같은 폴더에 임시 이름으로 놓은 다음, 기존 앱을 옆으로 치우고 새 앱을 제자리에 둡니다.
-# 어느 단계에서 실패해도 기존 앱이 남습니다(먼저 지우고 옮기다 실패해 앱이 사라지는 일이 없게).
-NEW="$DEST/.$APP_NAME.new.$$"; KEEP="$DEST/.$APP_NAME.old.$$"
-rm -rf "$NEW" "$KEEP"
-mv "$TMP/app/$APP_NAME" "$NEW" || { rm -rf "$NEW"; echo "새 앱을 $DEST에 놓지 못했어요. 쓰던 앱은 그대로예요."; exit 1; }
-if [ -e "$DEST/$APP_NAME" ]; then mv "$DEST/$APP_NAME" "$KEEP" || { rm -rf "$NEW"; echo "쓰던 앱을 바꾸지 못했어요. 쓰던 앱은 그대로예요."; exit 1; }; fi
-if ! mv "$NEW" "$DEST/$APP_NAME"; then
-  if [ -e "$KEEP" ]; then mv "$KEEP" "$DEST/$APP_NAME" || true; fi
-  rm -rf "$NEW"; echo "새 앱으로 바꾸지 못했어요. 쓰던 앱은 그대로예요."; exit 1
-fi
-rm -rf "$KEEP"
-xattr -dr com.apple.quarantine "$DEST/$APP_NAME" 2>/dev/null || true
-# 옛 설정·기록 폴더가 있고 새 폴더가 없으면 먼저 옮깁니다(로그인과 쓰던 글이 그대로 남게). 앱도 시작할 때 같은 일을 합니다.
-MOVE_FAILED=""
-if [ -n "$OLD_CONF" ] && [ -d "$OLD_CONF" ] && [ ! -e "$CONF" ]; then
-  if mv "$OLD_CONF" "$CONF" 2>/dev/null; then echo "쓰던 설정과 기록을 새 폴더로 옮겼어요."; else MOVE_FAILED=1; echo "쓰던 설정과 기록을 옮기지 못했어요. 앱이 열릴 때 다시 옮겨요: $OLD_CONF"; fi
-fi
-# 서버 주소는 설정이 없을 때만 적습니다. 옮기지 못했을 때는 새 폴더를 만들지 않습니다(앱이 옛 폴더를 옮길 수 있게).
-if [ -z "$MOVE_FAILED" ]; then
-  mkdir -p "$CONF"
-  [ -f "$CONF/config.json" ] || printf '{\\n  "serverUrl": "%s"\\n}\\n' "$INSTALL_SERVER" > "$CONF/config.json"
-  # 이미 있던 설정은 그대로 두고, 이 설치에 쓴 서버 주소를 따로 적어 둡니다. 앱이 시작할 때 한 번 읽고 지우며,
-  # 설정의 주소와 다르면(다른 서버의 한 줄 설치로 다시 설치함) 그 주소로 바꿉니다. 옛 서버의 로그인은 새 서버로 보내지 않고 끝냅니다.
-  printf '%s\\n' "$INSTALL_SERVER" > "$CONF/install-server"
-fi
-echo ""
-echo "설치했어요: $DEST/$APP_NAME (버전 $VERSION)"
-if [ -z "\${NO_OPEN:-}" ]; then open "$DEST/$APP_NAME"; echo "$LABEL 앱을 열었어요. 처음이면 앱에서 가입한 뒤 로그인해 주세요(관리자 승인이 필요할 수 있어요)."; fi
-`;
-
 
 // trustProxy: 앞에 둔 프록시 수(0 이면 X-Forwarded-* 를 보지 않음, true 는 1). trustedProxies: 프록시의 접속 주소 목록(기본은 이 서버 자신).
 // publicUrl: 설치 안내·스크립트에 넣을 주소. allowedHosts: 받아 줄 Host 목록(비우면 검사하지 않음). tls: { cert, key } 파일 경로(주면 HTTPS 로 뜸).
@@ -2002,7 +1897,7 @@ export function createRoomServer({
     // 별칭 없는 사람의 봇은 보낸 사람 이름을 받는 사람의 언어로 만들어요(botOwner 가 없으면 from 그대로).
     const sender = data.fromBot && !data.fromSvc && 'botOwner' in data ? i18nFor(lang).t(data.botOwner ? 'push.botOf' : 'push.botNameless', { name: data.botOwner }) : data.from;
     const shown = sender === data.from ? data : { ...data, from: sender };
-    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId).name) : room.title) : (data.spaceName || 'ohabout');
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'ohabout');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
@@ -2148,10 +2043,11 @@ export function createRoomServer({
   const isLegacy = (req) => !(Number(req.headers['x-room-proto']) >= PROTO_THREADS);
   // 1:1 대화는 방 이름 대신 상대 이름을 보여 줍니다.
   const isDm = (room) => room?.kind === 'dm';
-  function dmOf(room, userId) {
+  // locale 을 주면(요청 한 사람에게만 가는 응답) 상대를 못 찾을 때의 이름을 그 언어로, 안 주면 옛 앱이 읽는 한국어 그대로.
+  function dmOf(room, userId, locale = null) {
     if (!isDm(room)) return null;
     const peer = q.dmPeer.get(room.id, userId);
-    return peer ? { userId: peer.id, name: peer.name, ...profileOf(peer) } : { userId: null, name: '(알 수 없음)' };
+    return peer ? { userId: peer.id, name: peer.name, ...profileOf(peer) } : { userId: null, name: locale ? i18nFor(locale).t('server.dm.unknownPeer') : '(알 수 없음)' }; // hangul-ok: 옛 앱·다른 사람 기기로 가는 값은 한국어 그대로(새 앱은 displayNames 가 그림)
   }
   function dmContactBlocked(room, userId) {
     if (!isDm(room) || !room.dm_key) return false;
@@ -2159,8 +2055,8 @@ export function createRoomServer({
     return !!q.pairBlocked.get(userId, userId === a ? b : a);
   }
   const dmUnavailable = () => new HttpError(409, 'dm_unavailable', 'errors.dm_unavailable');
-  const titleFor = (room, userId) => (isDm(room) ? dmOf(room, userId).name : room.title);
-  const notifyTitle = (room) => (isDm(room) ? '다이렉트 메시지' : room.title);
+  const titleFor = (room, userId, locale = null) => (isDm(room) ? dmOf(room, userId, locale).name : room.title);
+  const notifyTitle = (room) => (isDm(room) ? '다이렉트 메시지' : room.title); // hangul-ok: 다른 사람 기기로 가는 알림 값(받는 사람의 언어를 모름). 새 앱은 방 종류와 상대 이름으로 그림
   function requireNotDm(room, message) {
     if (isDm(room)) throw new HttpError(400, 'dm_room', message);
   }
@@ -4479,7 +4375,7 @@ export function createRoomServer({
   function myTurn(user, locale = 'ko') {
     const since = new Date(Date.now() - MY_TURN_DAYS * DAY_MS).toISOString();
     const base = (m, meta) => ({
-      roomId: m.room_id, roomTitle: m.room_kind === 'dm' ? errorText(locale, 'server.dm.with', { name: dmOf({ id: m.room_id, kind: 'dm' }, user.id).name }) : m.room_title,
+      roomId: m.room_id, roomTitle: m.room_kind === 'dm' ? errorText(locale, 'server.dm.with', { name: dmOf({ id: m.room_id, kind: 'dm' }, user.id, locale).name }) : m.room_title,
       spaceId: m.space_id, spaceName: m.space_name, messageId: m.id, createdAt: m.created_at, dueAt: meta.dueAt || null,
       // 제목은 앱이 이 잠긴 글을 풀어 채웁니다(판정 요청은 그 제목, 질문은 첫 줄).
       // authorId: 잠긴 글 안에 적힌 글쓴이와 앱이 견줍니다(같은 방의 다른 글과 맞바꾼 것을 알아봄).
@@ -7653,7 +7549,7 @@ export function createRoomServer({
       const requestId = url.searchParams.get('requestId');
       const records = requestId === null ? q.exportDecisions.all(roomId) : q.exportDecision.all(roomId, requestId);
       return {
-        room: { id: room.id, title: titleFor(room, user.id), description: room.description },
+        room: { id: room.id, title: titleFor(room, user.id, req.locale), description: room.description },
         exportedAt: now(),
         decisions: records.filter((d) => recordOk(q.message.get(d.request_id), user.id)).map((d) => {
           const meta = JSON.parse(d.request_meta || '{}');
@@ -8203,7 +8099,7 @@ export function createRoomServer({
         }
         if (path === '/install.sh') {
           res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-          return void res.end(req.method === 'HEAD' ? undefined : INSTALL_SH.replace('__ORIGIN__', origin));
+          return void res.end(req.method === 'HEAD' ? undefined : installScript(origin, installLang(new URLSearchParams(String(req.url).slice(path.length)).get('lang'))));
         }
         if (selfInstall) {
           if (path === '/') {
@@ -8246,7 +8142,7 @@ export function createRoomServer({
       // 서비스 봇 "ohabout에서 열기"(svcConnect.js): 내용·토큰 없이 앱 열기·설치 안내만
       if (serviceBots && svcConnectors && /^\/o\/svc-run\/\d{1,15}$/.test(path)) {
         res.writeHead(200, svcOpenPageHeaders);
-        return void res.end(svcOpenPage);
+        return void res.end(svcOpenPageFor(acceptedLocale(req)));
       }
       const published = release();
       const info = published?.info;

@@ -1,7 +1,7 @@
 // 판정에서 Jira 티켓 만들기: "내 AI" 입력칸에 채울 요청 글과, AI 없이 복사해 쓰는 티켓 초안을 만듭니다.
 import { outcomeLabel } from './format.js';
 import { t as tNow, createI18n } from '../../core/i18n/index.mjs';
-import { needsDecisionBasis, stamp } from './exportDecisions.js';
+import { shownName } from '../../core/displayNames.mjs';import { needsDecisionBasis, stamp } from './exportDecisions.js';
 
 // 방에서 가져온 글은 데이터 블록으로 감쌉니다(조정부의 fence 와 같은 규칙).
 // 표지 뒤에 요청마다 다른 무작위 글자를 붙이고, 글 안의 꺾쇠는 &lt; &gt; 로 바꿔 블록을 빠져나올 수 없게 합니다.
@@ -102,7 +102,7 @@ export function ticketDraft(f) {
     t('misc.ticket.decisionH'),
     ...(f.outcome ? [t('misc.ticket.result', { outcome: f.outcome })] : []), // 결과가 없으면 줄째 뺌("{outcome}" 이 그대로 찍히지 않게)
     t('misc.export.note', { note: f.note || t('misc.export.noNote') }),
-    t('misc.ticket.by', { who: `${f.decidedBy}${f.decidedAt ? ` · ${f.decidedAt}` : ''}` }),
+    t('misc.ticket.by', { who: `${shownName(f.decidedBy, t)}${f.decidedAt ? ` · ${f.decidedAt}` : ''}` }),
     '',
     t('misc.ticket.todoH'),
     f.note ? `- [ ] ${f.note.replace(/\s+/g, ' ')}` : t('misc.ticket.todoEmpty'),

@@ -67,6 +67,7 @@ import { alertsCount, groupsForList, kindIndex, mergeGroupRooms, pushRecent, rai
 import { waitTip } from './lib/soloList.js';
 import { useT } from './lib/i18n.jsx';
 import { t as tNow } from '../core/i18n/index.mjs';
+import { shownRooms } from '../core/displayNames.mjs';
 import InfoPanel from './components/InfoPanel.jsx';
 import { dmShown, withShownDms, leaveDmAsk, roomDraftKeys } from './lib/dmList.js';
 import { leaveRoomAsk } from './lib/historyText.js';
@@ -885,7 +886,7 @@ export default function App() {
   const loadRooms = useCallback(() => {
     const gen = sessionGen.current;
     return roomListRead(() => api('GET', '/api/rooms'), (r, current) => {
-      setRooms(r.rooms);
+      setRooms(shownRooms(r.rooms, tNow));
       setRoomsLoad('ready');
       const ids = new Set([...r.rooms, ...(archivedRef.current || [])].map(x => x.id));
       roomCache.current.keep(id => ids.has(id));

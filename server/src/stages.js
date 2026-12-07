@@ -3,7 +3,7 @@
 // roles 는 그 단계의 담당 역할(0~5개)입니다. 저장된 값이 없는 단계(예전 방)는 읽을 때 이름으로 기본값을 채웁니다(stageRoles.mjs).
 import { randomBytes } from 'node:crypto';
 import { koT } from './i18n/index.mjs';
-import { FEATURE_STAGES, cleanStageRoles, copyStages, defaultStageRoles } from './stageRoles.mjs';
+import { FEATURE_STAGES, STAGE_ROLE_MAX, STAGE_ROLES_MAX, cleanStageRoles, copyStages, defaultStageRoles } from './stageRoles.mjs';
 
 export { stageAssignees, stageUnassigned, stageOpen, stageJudged, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, planTurn, canActOnStage, stageRoles, withStageRoles, defaultStageRoles, stageMovedText, storedRole } from './stageRoles.mjs';
 
@@ -37,6 +37,12 @@ export class StagesError extends Error {
 }
 
 const bad = (keyOrText, params) => new StagesError('bad_stages', keyOrText, params);
+// cleanStageRoles(Mac 과 같은 사본)는 한국어 문구만 돌려줘요. 요청의 언어로 그리려고 같은 한국어 문구가 나오는 사전 키를 찾아 키로 던져요(못 찾으면 글 그대로).
+const ROLE_PROBLEMS = [['errors.bad_stage_roles'], ['errors.bad_stage_roles_2'], ['errors.bad_stage_roles_3', { max: STAGE_ROLE_MAX }], ['errors.bad_stage_roles_4', { max: STAGE_ROLES_MAX }]];
+const roleProblem = (problem) => {
+  const hit = ROLE_PROBLEMS.find(([key, params]) => koT(key, params) === problem);
+  return hit ? bad(hit[0], hit[1]) : bad(problem);
+};
 const newId = (taken) => {
   let id;
   do id = 's' + randomBytes(5).toString('hex'); while (taken.has(id));
@@ -69,7 +75,7 @@ export function normalizeStages(input, existing = []) {
     let roles = (id && kept.get(id)) || defaultStageRoles(label);
     if (item.roles !== undefined) {
       const cleaned = cleanStageRoles(item.roles);
-      if (cleaned.problem) throw bad(cleaned.problem);
+      if (cleaned.problem) throw roleProblem(cleaned.problem);
       roles = cleaned.roles;
     }
     out.push({ id, label, roles });

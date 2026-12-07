@@ -12,6 +12,8 @@ const here = (room) => (roomKind(room) ? (isDirect(room) ? 'this direct message'
 const urlProblem = (p) => { const v = server.urlProblem[p.problemCode]; return typeof v === 'function' ? v(p) : v || ''; };
 // cron 칸 이름(예약 오류 글에 쓰는 낱말)
 const EN_CRON_FIELD = { minute: 'minute', hour: 'hour', dom: 'day-of-month', month: 'month', dow: 'day-of-week' };
+const HOOK_WHAT = { groups: 'event groups', repo: 'repositories', project: 'projects', branches: 'branches', labels: 'labels', workflows: 'workflow names', environments: 'environments', securityKinds: 'security alert kinds', channels: 'channels', words: 'words', people: 'Slack people', jiraProjects: 'Jira project keys', statuses: 'status names', issueTypes: 'issue types', calendars: 'calendars' };
+const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
   not_sealed: "Your app is out of date, so this can't be sent. Please update the app.",
   too_long: "That's too long. Shorten it and send it again.",
@@ -717,6 +719,17 @@ export default {
   sched_pick_one: 'Choose one of repeat, cron or RRULE.',
   sched_never: 'This schedule has no upcoming runs.',
   sched_too_often: "A schedule can't run more often than once every 5 minutes.",
+  // Errors for the rules that pick which events a service bot reacts to (thrown by core/hookPresets cleanEvents, rendered by svcTriggers in the request's language)
+  hookListMax: (p) => `You can pick up to ${p.max} ${hookWhat(p)}.`,
+  hookBad: (p) => `One of the ${hookWhat(p)} isn't valid: ${p.value}`,
+  hookUnknownField: 'Unknown field: {field}',
+  hookPickGroup: 'Pick at least one event group.',
+  hookBadToggle: "The on/off value isn't valid.",
+  hookPickChannel: 'Pick at least one channel.',
+  hookBadQuery: "The filter text isn't valid.",
+  hookQueryMax: 'The filter can be up to {max} characters.',
+  hookPickKind: 'Turn on upcoming events or new invitations.',
+  hookBadMinutes: 'Pick the reminder time from {list} minutes.',
   bad_stages: "The progress stages list isn't valid.",
   bad_stages_2: (p) => `You can set from ${p.min} to ${p.max} progress stages.`,
   bad_stages_3: 'Enter a progress stage name.',
@@ -766,4 +779,8 @@ export default {
   issue_erasure: (p) => `Couldn't confirm that the feedback request was deleted from ${p.name}.`,
   issue_failed: (p) => `Couldn't post to ${p.name}.`,
   issue_attach: (p) => `Couldn't upload the attachment to ${p.name}. Trying again in a moment.`,
+  bad_stage_roles: "The roles in charge aren't valid.",
+  bad_stage_roles_2: 'Enter a role name.',
+  bad_stage_roles_3: (p, h) => `A role name can be up to ${h.plural(p.max, { one: '# character', other: '# characters' })}.`,
+  bad_stage_roles_4: (p, h) => `A stage can have up to ${h.plural(p.max, { one: '# role', other: '# roles' })} in charge.`,
 };

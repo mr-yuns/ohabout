@@ -144,8 +144,10 @@ test('한영 안내는 공식 주소를 표시하고 설치 파일과 스크립�
   assert.deepEqual(await homeAction('/ko'), ['/download/' + pkg, 'Mac 다운로드']);
   for (const path of ['/install', '/ko/install']) {
     const html = await (await fetch(base + path, { headers })).text();
-    assert.ok(html.includes(`curl -fsSL ${OHABOUT_SITE_ORIGIN}/install.sh | bash`));
-    assert.ok(html.includes('href="/install.sh"'), path);
+    // 영어 안내(맨 주소)는 ?lang=en 으로 영어 스크립트를, /ko 안내는 맨 주소(한국어 스크립트)를 받아요. zsh 에서 ? 가 글로가 되지 않게 영어 쪽은 따옴표로 묶어요.
+    const en = path === '/install';
+    assert.ok(html.includes(en ? `curl -fsSL &quot;${OHABOUT_SITE_ORIGIN}/install.sh?lang=en&quot; | bash` : `curl -fsSL ${OHABOUT_SITE_ORIGIN}/install.sh | bash`), path);
+    assert.ok(html.includes(en ? 'href="/install.sh?lang=en"' : 'href="/install.sh"'), path);
     assert.ok(html.includes('/download/' + pkg), path);
     assert.ok(html.indexOf('/download/' + pkg) < html.indexOf('install-terminal'), path);
     assert.ok(!html.includes(publicUrl));

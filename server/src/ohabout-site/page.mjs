@@ -210,13 +210,13 @@ function releaseZip(info) {
 function releaseDetails(c) {
   const { t, info, origin } = c;
   if (!info) return `<p class="release-wait" role="status">${t.ready}</p>`;
-  const command = 'curl -fsSL ' + origin + '/install.sh | bash';
+  const command = t.installCommand.replace('{origin}', () => origin);
   const metadata = `<span class="release-meta">${t.latest} <strong>${esc(info.version)}</strong> · ${esc(info.arch)}</span>`;
   const terminal = `<div class="term"><code data-command>${esc(command)}</code>
     <button type="button" class="btn sm ghost copy" data-copy data-success="${t.copied}" data-failure="${t.copyFailed}" hidden>${icon('copy')}<span>${t.copy}</span></button></div>`;
   const zipHref = releaseZip(info);
   const zip = zipHref ? `<div class="install-download"><div class="acts">${buttonLink(zipHref, t.download, 'download')}</div><p>${t.directZip}</p></div>` : '';
-  const script = `<a class="textlink" href="/install.sh" download="install.sh">${t.scriptFile}${icon('download')}</a>`;
+  const script = `<a class="textlink" href="${t.scriptHref}" download="install.sh">${t.scriptFile}${icon('download')}</a>`;
   return metadata + zip + `<details class="fold install-terminal"><summary>${t.terminalInstall}</summary><div class="in">
     <p>${t.instructions}</p>${terminal}<p>${script}</p>
     <p class="caption">${t.scriptHelp}</p><div class="term"><code>bash install.sh</code></div></div></details>`;

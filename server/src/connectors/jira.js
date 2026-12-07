@@ -28,6 +28,7 @@ import { verify } from '../hookPresets/verify.mjs';
 import { JIRA_HOOK_EVENTS, JIRA_PREFIX, adfText, cleanJiraRule, isJiraKey, isJiraPrefix, jiraCalls, jiraClassify, jiraEventText, jiraRuleSkip } from '../hookPresets/jira.mjs';
 import { HOOK_SECRET_SHOW_MS, apiFetch, clip, createDeliveries, createWaitNotes, iso, json, readBody, refuse, revealHookSecret, send, shownOf } from './extShared.js';
 import { createSafeFetch } from './safeFetch.js';
+import { noteText, noteValue, tOf } from './connText.mjs';
 
 export const JIRA_BODY_MAX = 5 * 1024 * 1024;
 export const JIRA_SEEN_MS = 24 * 3600e3;
@@ -202,7 +203,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
     try {
       return await apiFetch(netFetch, url, { method, headers: { Authorization: authOf(s) }, body, label: 'Jira', clock: x.clock });
     } catch (e) {
-      if (e?.status === 401) x.connect.setConnectionState(conn.id, 'needs_action', 'Jira 가 토큰을 거절했어요. 토큰을 바꿔 주세요.');
+      if (e?.status === 401) x.connect.setConnectionState(conn.id, 'needs_action', noteValue('server.note.jira_token_rejected'));
       throw e;
     }
   }
@@ -265,12 +266,12 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
     filters: { 'issue-related-events-section': jql(conn.id) }, excludeBody: false, secret: s.hookSecret,
   });
   /** 사이트에 웹훅을 만들거나(거르기 JQL 을) 고쳐요. 관리자가 아니면 manual */
-  async function ensureHook(conn) {
+  async function ensureHook(conn, locale) {
     const s = secretOf(conn);
     const t = x.clock();
     const cur = q.hook.get(conn.id);
     // 손으로 만들 차례이거나, 손으로 만든 웹훅이 이미 받고 있으면(번호 없이 ok) 그대로 둬요(겹쳐 만들지 않게)
-    if (cur?.state === 'manual' || (cur?.state === 'ok' && !cur.hook_id)) return hookOut(cur);
+    if (cur?.state === 'manual' || (cur?.state === 'ok' && !cur.hook_id)) return hookOut(cur, locale);
     try {
       if (cur?.hook_id) {
         await asConn(conn, 'PUT', `/webhook/${encodeURIComponent(cur.hook_id)}`, hookBody(conn, s), s, '/rest/webhooks/1.0');
@@ -282,34 +283,35 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
       }
     } catch (e) {
       const manual = [401, 403, 404].includes(e?.status);
-      q.putHook.run(conn.id, '', manual ? 'manual' : 'failed', manual ? '이 토큰은 Jira 관리자가 아니라 웹훅을 만들 수 없어요.' : `웹훅을 만들지 못했어요(${e?.status || '연결'}).`, t, t);
+      q.putHook.run(conn.id, '', manual ? 'manual' : 'failed', noteValue(manual ? 'server.note.jira_hook_manual' : e?.status ? 'server.note.hook_failed' : 'server.note.hook_failed_conn', manual || !e?.status ? undefined : { status: e.status }), t, t);
     }
-    return hookOut(q.hook.get(conn.id));
+    return hookOut(q.hook.get(conn.id), locale);
   }
-  const hookOut = (h) => (h ? { state: h.state, error: h.error, lastEventAt: iso(h.last_event_at), createdAt: iso(h.created_at) } : null);
+  const hookOut = (h, locale) => (h ? { state: h.state, error: noteText(h.error, locale), lastEventAt: iso(h.last_event_at), createdAt: iso(h.created_at) } : null);
   /**
    * 손으로 만들 때 안내(주인에게만): 주소·비밀값·Jira 관리자에게 보낼 글·자동화 헤더.
    * 비밀값은 처음 보여 줄 때부터 10분만 보여요(그 뒤로는 secretHidden, 다시 보려면 POST …/secret 로 새로 만듦. 보안 검토 14번).
    */
-  function manualOf(conn) {
+  function manualOf(conn, locale) {
+    const t = tOf(locale);
     const s = secretOf(conn);
     const show = revealHookSecret(x, conn, s);
     const secret = show ? s.hookSecret : '';
     const keys = inUse(conn.id);
     const url = hookUrl(conn.id);
     const adminText = [
-      'Jira 설정 › 시스템 › 웹훅에서 웹훅을 하나 만들어 주세요.',
-      `· URL: ${url}`, `· 비밀값(Secret): ${secret || '(처음 한 번만 보여 줘요. ohabout 에서 비밀값을 새로 만든 뒤 그 값을 넣어 주세요)'}`, '· 이벤트: 이슈 생성됨 · 이슈 업데이트됨 · 댓글 생성됨',
-      keys.length ? `· JQL: project in (${keys.join(', ')})` : '', 'ohabout 서비스 봇이 이 주소로 이슈·댓글 알림을 받아요.',
+      t('server.jiraHook.head'),
+      `· URL: ${url}`, secret ? t('server.jiraHook.secret', { secret }) : t('server.jiraHook.secretHidden'), t('server.jiraHook.events'),
+      keys.length ? `· JQL: project in (${keys.join(', ')})` : '', t('server.jiraHook.note'),
     ].filter(Boolean).join('\n');
     return { url, secret, secretHidden: !show, connectionId: conn.id, header: 'X-Ohabout-Secret', events: JIRA_HOOK_EVENTS, jql: keys.length ? `project in (${keys.join(', ')})` : '', adminText };
   }
 
   // ---------- 공급자 모양
 
-  const how = (bot, conn) => {
+  const how = (bot, conn, t) => {
     const s = conn ? secretOf(conn) : null;
-    return [`${prefixOf(s)} ${bot.handle} 할 말`, `@${bot.handle} 할 말`, `라벨 ohabout:${bot.handle}`];
+    return [t('server.how.prefixed', { prefix: prefixOf(s), handle: bot.handle }), t('server.how.mention', { handle: bot.handle }), t('server.how.label', { handle: bot.handle })];
   };
   function status(bot, k, conn) {
     if (!conn) return '';
@@ -328,11 +330,11 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
     }
     return true;
   }
-  async function afterScopes({ connection, prevConnectionId }) {
-    const hook = connection?.provider === 'jira' ? await ensureHook(connection) : null;
+  async function afterScopes({ connection, prevConnectionId, locale }) {
+    const hook = connection?.provider === 'jira' ? await ensureHook(connection, locale) : null;
     const old = prevConnectionId && prevConnectionId !== connection?.id ? connOf(prevConnectionId) : null;
     if (old && q.hook.get(old.id)?.hook_id) await ensureHook(old).catch(() => {});
-    return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(connection) } : {}) };
+    return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(connection, locale) } : {}) };
   }
   const outKey = (ref) => `conn:${ref?.connectionId || ''}`;
 
@@ -533,12 +535,12 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         out.push(last);
         continue;
       }
-      const { text, rawText } = jiraEventText(hit);
+      const { text, rawText, rawL10n } = jiraEventText(hit);
       const extUser = extUserOf(hit.sender);
       const ref = refOf(hit, conn);
       const r = x.connect.receive({
         provider: 'jira', connection: conn, bot, triggerId: t.id, kind: 'event', extUser, ref, fromBot: !!hit.sender?.bot && hit.event === 'comment',
-        payload: { source: 'jira', kind: 'event', event: hit.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText },
+        payload: { source: 'jira', kind: 'event', event: hit.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText, rawL10n },
       });
       out.push(r.result);
     }
@@ -553,12 +555,12 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
 
   // ---------- 경로
 
-  function connRowOut(c) {
+  function connRowOut(c, locale) {
     const s = secretOf(c);
     const last = deliveries.last(c.id);
     return {
       id: c.id, host: c.label, site: c.base_url, account: c.ext_account, state: c.state, status: x.connect.connStatus(c, null, x.clock()), flavor: s?.cloud ? 'cloud' : 'dc',
-      email: s?.email || '', prefix: prefixOf(s), hook: hookOut(q.hook.get(c.id)), projects: inUse(c.id), lastDeliveryAt: iso(last?.at ?? null), lastDeliveryStatus: last?.status ?? null, lastError: c.last_error || '',
+      email: s?.email || '', prefix: prefixOf(s), hook: hookOut(q.hook.get(c.id), locale), projects: inUse(c.id), lastDeliveryAt: iso(last?.at ?? null), lastDeliveryStatus: last?.status ?? null, lastError: noteText(c.last_error, locale),
     };
   }
   const mineConn = (user, id) => {
@@ -571,7 +573,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
     return [
       R('GET', '/api/svc-connect/jira', (req) => {
         const user = x.person(req);
-        return { usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map(connRowOut), linked: q.jiraIds.all(user.id).map((i) => ({ extId: i.ext_id, label: i.label })) };
+        return { usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)), linked: q.jiraIds.all(user.id).map((i) => ({ extId: i.ext_id, label: i.label })) };
       }),
       R('POST', '/api/svc-connect/jira', async (req, b) => {
         const user = x.writer(req);
@@ -579,7 +581,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problemCode: info.problemCode, status: info.problemStatus });
         const id = await saveConn(user, b);
         if (b.id != null && q.hook.get(id)?.hook_id) await ensureHook(connOf(id));
-        return { connection: connRowOut(connOf(id)) };
+        return { connection: connRowOut(connOf(id), req.locale) };
       }),
       R('POST', '/api/svc-connect/jira/link', async (req, b) => {
         const user = x.writer(req);
@@ -600,7 +602,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         if (!isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', 'errors.bad_prefix');
         const s = secretOf(conn);
         x.connect.saveConnection({ id: conn.id, scope: 'user', ownerId: user.id, provider: 'jira', baseUrl: conn.base_url, extAccount: conn.ext_account, label: conn.label, state: conn.state, expiresAt: conn.expires_at, secret: { ...s, prefix } });
-        return { connection: connRowOut(connOf(conn.id)) };
+        return { connection: connRowOut(connOf(conn.id), req.locale) };
       }),
       R('GET', '/api/svc-connect/jira/(\\d+)/projects', async (req, b, [id]) => {
         const user = x.person(req);
@@ -619,9 +621,9 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const t = x.clock();
         const cur = q.hook.get(conn.id);
         if (cur?.state === 'manual') q.putHook.run(conn.id, '', 'failed', '', t, t); // 다시 만들어 봐요
-        const hook = await ensureHook(conn);
+        const hook = await ensureHook(conn, req.locale);
         x.sendTo(user.id, { type: 'svc.connections' });
-        return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(conn) } : {}) };
+        return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(conn, req.locale) } : {}) };
       }),
       R('POST', '/api/svc-connect/jira/(\\d+)/secret', async (req, b, [id]) => {
         const user = x.writer(req);
@@ -633,7 +635,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const h = q.hook.get(conn.id);
         let updated = false;
         if (h?.hook_id) { try { await ensureHook(connOf(conn.id)); updated = q.hook.get(conn.id)?.state === 'ok'; } catch {} }
-        return { rotated: true, updated, ...(updated ? {} : { manual: manualOf(connOf(conn.id)) }) };
+        return { rotated: true, updated, ...(updated ? {} : { manual: manualOf(connOf(conn.id), req.locale) }) };
       }),
       R('GET', '/api/svc-connect/jira/(\\d+)/deliveries', (req, b, [id]) => {
         const user = x.person(req);
@@ -645,10 +647,10 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const bot = x.svc.ownBot(user, id);
         const k = x.connect.connectorOf(bot.id, 'jira');
         const conn = k ? connOf(k.connection_id) : null;
-        const hook = conn ? hookOut(q.hook.get(conn.id)) : null;
+        const hook = conn ? hookOut(q.hook.get(conn.id), req.locale) : null;
         return {
-          connections: q.connsOf.all(user.id).map(connRowOut), connectionId: conn?.id ?? null, hook, linked: q.jiraIds.all(user.id).length > 0, account: q.jiraIds.get(user.id)?.label || '',
-          ...(conn && hook?.state !== 'ok' ? { manual: manualOf(conn) } : {}), deliveries: conn ? deliveries.list(conn.id, 10) : [],
+          connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)), connectionId: conn?.id ?? null, hook, linked: q.jiraIds.all(user.id).length > 0, account: q.jiraIds.get(user.id)?.label || '',
+          ...(conn && hook?.state !== 'ok' ? { manual: manualOf(conn, req.locale) } : {}), deliveries: conn ? deliveries.list(conn.id, 10) : [],
         };
       }),
     ];

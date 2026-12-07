@@ -39,6 +39,7 @@
 //   보안 검토 2번, oauthStart.js) · GET /o/slack/callback(설치·계정 잇기, 시작 쪽의 쿠키가 있어야 받음)
 import { keyedError } from '../keyedError.mjs';
 import { createI18n } from '../i18n/index.mjs';
+import { errorText, flowLocale, noteText, noteValue, tOf } from './connText.mjs';
 import crypto from 'node:crypto';
 import { standalonePage } from '../ohabout-site/standalone.mjs';
 import { SLACK_BOT_SCOPES, SLACK_SCOPE_CHIPS, SLACK_USER_SCOPES, cleanSlackRule, isSlackChannel, isSlackTeam, isSlackTs, isSlackUser, mentionsBot, slackEventText, slackManifest, slackPlain, slackRuleSkip, toMrkdwn } from '../hookPresets/slack.mjs';
@@ -66,11 +67,14 @@ const PAGE_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
-function page(res, status, title, text, tone = 'ok') {
+// 끝나는 쪽 화면: 글은 사전 server.conn.<name>.title·text(자리 값 params), 언어는 시작할 때 줄에 적어 둔 것(flowLocale). text 를 주면 그 글을 본문으로.
+function page(res, status, locale, name, { tone = 'ok', params, text } = {}) {
+  const t = tOf(locale);
+  const title = t(`server.conn.${name}.title`, params);
   res.writeHead(status, PAGE_HEADERS);
   res.end(standalonePage({
-    title, kind: tone, glyph: tone === 'bad' ? 'alert' : 'check',
-    body: `<h1>${htmlEsc(title)}</h1><p>${htmlEsc(text)}</p><p class="small">이 창은 닫아도 돼요. ohabout 앱이 저절로 다음 걸음으로 넘어가요.</p>`,
+    title, kind: tone, glyph: tone === 'bad' ? 'alert' : 'check', lang: locale,
+    body: `<h1>${htmlEsc(title)}</h1><p>${htmlEsc(text ?? t(`server.conn.${name}.text`, params))}</p><p class="small">${htmlEsc(t('server.conn.page.closeNote'))}</p>`,
   }));
 }
 
@@ -217,8 +221,7 @@ export function createSlackProvider({
         return r.accessToken;
       } catch (e) {
         // 봇 앱은 봇 토큰으로 계속 돌아요: 연결 상태는 그대로 두고 까닭만 남겨요(설계안 9.2 위험 표)
-        const msg = e?.status === 401 ? '구성 토큰이 만료됐거나 취소됐어요. 구성 토큰을 다시 붙여 넣어 주세요.' : 'Slack 에서 구성 토큰을 갱신하지 못했어요. 잠시 뒤 다시 해 주세요.';
-        x.connect.setConnectionState(conn.id, conn.state, msg);
+        x.connect.setConnectionState(conn.id, conn.state, noteValue(e?.status === 401 ? 'server.note.slack_token_expired' : 'server.note.slack_token_failed'));
         throw new x.HttpError(e?.status === 401 ? 409 : 502, 'slack_token_failed', e?.status === 401 ? 'errors.slack_token_failed' : 'errors.slack_token_failed_2');
       } finally { rotating.delete(conn.id); }
     })();
@@ -284,19 +287,19 @@ export function createSlackProvider({
     if (!conn || !appId) return false;
     try { await slack('apps.manifest.delete', { app_id: appId }, await configToken(conn)); return true; } catch { return false; }
   }
-  function installUrl(user, bot, conn) {
+  function installUrl(user, bot, conn, locale) {
     const s = appSecret(bot.id);
     if (!s.clientId) throw new x.HttpError(409, 'slack_no_app', 'errors.slack_no_app');
     const st = newState();
     const team = connSecret(conn).teamId || conn.ext_account;
     const go = `${authorizeUrl}?client_id=${encodeURIComponent(s.clientId)}&scope=${encodeURIComponent(SLACK_BOT_SCOPES.join(','))}&redirect_uri=${encodeURIComponent(`${pub()}/o/slack/callback`)}&state=${st}${team ? `&team=${encodeURIComponent(team)}` : ''}`;
-    q.addState.run(st, 'install', user.id, bot.id, conn.id, JSON.stringify({ go }), x.clock() + SLACK_STATE_MS);
+    q.addState.run(st, 'install', user.id, bot.id, conn.id, JSON.stringify({ go, lang: locale || 'ko' }), x.clock() + SLACK_STATE_MS);
     return `${pub()}/o/slack/start/${st}`; // 이 서버의 시작 쪽(쿠키·계정 확인) → Slack
   }
 
   // ---------- 공급자 모양(svcConnect.js)
 
-  const how = (bot) => [`@${bot.handle} 할 말`, '봇에게 다이렉트 메시지'];
+  const how = (bot, conn, t) => [t('server.how.slackMention', { handle: bot.handle }), t('server.how.slackDm')];
   /** 상태 칩: 앱이 없거나 설치 전·토큰이 취소됨 → relogin, 관리자 승인을 기다림 → admin */
   function status(bot, k) {
     const s = appSecret(bot.id);
@@ -323,7 +326,7 @@ export function createSlackProvider({
       if (!cur.appId) await createApp(bot, connection);
       else if (!cur.eventsOn) await eventsOn(bot, connection, await configToken(connection));
       const now = appSecret(bot.id);
-      return now.botToken ? { installed: true } : { installUrl: installUrl(user, bot, connection) };
+      return now.botToken ? { installed: true } : { installUrl: installUrl(user, bot, connection, locale) };
     } catch (e) {
       return { error: (e instanceof x.HttpError ? e : new x.HttpError(502, 'slack_app_failed', e?.key || e?.message || 'errors.slack_app_failed_4', undefined, e?.params)).textFor(locale) };
     }
@@ -421,7 +424,7 @@ export function createSlackProvider({
     let name = '';
     try {
       if (isSlackUser(id)) { const r = await asBot(botId, 'users.info', { user: id }); name = clip(r.user?.profile?.display_name || r.user?.real_name || r.user?.name, 60); }
-      else if (isSlackChannel(id)) { const r = await asBot(botId, 'conversations.info', { channel: id }); name = r.channel?.is_im ? '다이렉트 메시지' : clip(r.channel?.name, 80); }
+      else if (isSlackChannel(id)) { const r = await asBot(botId, 'conversations.info', { channel: id }); name = r.channel?.is_im ? '다이렉트 메시지' : clip(r.channel?.name, 80); } // hangul-ok: 채널 이름 캐시에 넣는 이름(저장 글 라벨·AI 가 읽는 글에 쓰이고, 아래에서 같은 글과 견줌)
     } catch {}
     if (names.size > 5000) names.clear();
     names.set(key, { name, at: x.clock() });
@@ -522,16 +525,16 @@ export function createSlackProvider({
   }
 
   async function extUserOf(bot, team, user, fromBot) {
-    if (!user) return fromBot ? { id: `${team}:bot`, name: '다른 봇', bot: true } : {};
+    if (!user) return fromBot ? { id: `${team}:bot`, name: '다른 봇', bot: true } : {}; // hangul-ok: AI 가 읽는 글(부른 사람 이름)
     const name = await nameOf(bot.id, user);
     return { id: `${team}:${user}`, ...(name ? { name } : {}), ...(fromBot ? { bot: true } : {}) };
   }
   async function refOf(conn, bot, { team, channel, ts, threadTs, user }, kind) {
     const chName = await nameOf(bot.id, channel);
-    const dm = channel.startsWith('D') || chName === '다이렉트 메시지';
+    const dm = channel.startsWith('D') || chName === '다이렉트 메시지'; // hangul-ok: nameOf 가 넣은 이름과 견주는 값
     const root = threadTs || ts;
     return {
-      thread: `slack:${team}/${channel}/${root}`, label: dm ? '다이렉트 메시지' : `#${chName || channel}${threadTs && threadTs !== ts ? ' 스레드' : ''}`,
+      thread: `slack:${team}/${channel}/${root}`, label: dm ? '다이렉트 메시지' : `#${chName || channel}${threadTs && threadTs !== ts ? ' 스레드' : ''}`, // hangul-ok: 실행 기록에 저장하는 대화 라벨(AI·Slack 으로 나가는 글에 쓰임)
       url: permalink(conn.base_url || '', channel, ts, threadTs), postId: `${channel}/${ts}`,
       target: { bot: bot.id, team, channel, ts, ...(threadTs ? { threadTs } : {}), ...(user ? { user } : {}), kind, connection: conn.id },
     };
@@ -544,7 +547,7 @@ export function createSlackProvider({
       const s = appSecret(bot.id);
       const out = [];
       for (const m of (Array.isArray(r.messages) ? r.messages : []).filter((m) => m.ts !== ts).slice(-contextMessages)) {
-        const who = m.user === s.botUserId || (m.bot_id && m.bot_id === s.botId) ? '봇' : m.user ? `@${(await nameOf(bot.id, m.user)) || m.user}` : '?';
+        const who = m.user === s.botUserId || (m.bot_id && m.bot_id === s.botId) ? '봇' : m.user ? `@${(await nameOf(bot.id, m.user)) || m.user}` : '?'; // hangul-ok: AI 가 읽는 스레드 맥락의 글쓴이 이름
         out.push({ author: who, text: slackPlain(m.text, { botUser: s.botUserId }).slice(0, 4000) });
       }
       return out;
@@ -590,10 +593,10 @@ export function createSlackProvider({
       const extUser = await extUserOf(bot, m.team, m.user, m.fromBot);
       const ref = await refOf(conn, bot, m, 'event');
       const text = slackPlain(m.text, { botUser: s.botUserId });
-      const { rawText, text: evText } = slackEventText({ event: 'message', channel: m.channel, channelName: ref.label.replace(/^#| 스레드$/g, ''), text, sender: extUser, url: ref.url }); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+      const { rawText, rawL10n, text: evText } = slackEventText({ event: 'message', channel: m.channel, channelName: ref.label.replace(/^#| 스레드$/g, ''), text, sender: extUser, url: ref.url }); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       const r = x.connect.receive({
         provider: 'slack', connection: conn, bot, triggerId: t.id, kind: 'event', extUser, ref, fromBot: m.fromBot,
-        payload: { source: 'slack', kind: 'event', event: 'message', text: evText, context: m.inThread ? await contextOf(bot, m.channel, m.threadTs, m.ts) : [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText },
+        payload: { source: 'slack', kind: 'event', event: 'message', text: evText, context: m.inThread ? await contextOf(bot, m.channel, m.threadTs, m.ts) : [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText, rawL10n },
       });
       out.push(r.result);
     }
@@ -662,14 +665,16 @@ export function createSlackProvider({
   function start(req, res, [st]) {
     const row = stateOf(st);
     const data = row ? json(row.data, {}) : {};
-    if (!row || typeof data.go !== 'string') return page(res, 400, '링크가 지났어요', 'ohabout 에서 다시 시작해 주세요.', 'bad');
+    const locale = flowLocale(row);
+    if (!row || typeof data.go !== 'string') return page(res, 400, locale, 'page.expired', { tone: 'bad' });
     const c = newStartCookie(st);
     q.setStateData.run(JSON.stringify({ ...data, cookie: c.hash }), st);
     const who = q.account.get(row.user_id) || {};
     const bot = row.bot_id ? x.svc.s$.bot.get(row.bot_id) : null;
     return startPage(res, {
-      title: row.purpose === 'install' ? 'Slack 에 봇 설치' : 'Slack 계정 잇기',
-      text: row.purpose === 'install' ? `서비스 봇 ‘${bot?.name || ''}’의 Slack 앱을 설치하고, 설치한 내 Slack 계정을 아래 ohabout 계정에 이어요.` : 'Slack 승인으로 내 Slack 계정을 아래 ohabout 계정에 이어요.',
+      locale,
+      title: tOf(locale)(row.purpose === 'install' ? 'server.conn.slack.installTitle' : 'server.conn.slack.linkTitle'),
+      text: row.purpose === 'install' ? tOf(locale)('server.conn.slack.installText', { bot: bot?.name || '' }) : tOf(locale)('server.conn.slack.linkText'),
       account: { name: who.name, email: who.email }, go: data.go, cookie: c.header,
     });
   }
@@ -677,16 +682,17 @@ export function createSlackProvider({
     const p = new URL(String(req.url), 'http://x').searchParams;
     const st = p.get('state');
     const row = stateOf(st);
-    if (!row) return page(res, 400, '링크가 지났어요', 'ohabout 에서 다시 시작해 주세요.', 'bad');
+    const locale = flowLocale(row); // 시작할 때 줄에 적어 둔 앱의 언어(줄이 없으면 한국어)
+    if (!row) return page(res, 400, locale, 'page.expired', { tone: 'bad' });
     // 시작한 브라우저를 확인한 뒤에만 일회용 상태를 써요.
     if (!startCookieOk(req, st, json(row.data, {}).cookie)) {
-      return page(res, 400, '링크가 맞지 않아요', '이 브라우저에서 시작한 연결이 아니에요. ohabout 앱에서 다시 시작해 주세요.', 'bad');
+      return page(res, 400, locale, 'page.mismatch', { tone: 'bad' });
     }
     q.dropState.run(st);
-    const done = (title, text) => {
+    const done = (name, params) => {
       x.sendTo(row.user_id, { type: 'svc.connections' });
       if (row.bot_id) x.sendTo(row.user_id, { type: 'svc.changed', botId: row.bot_id });
-      return page(res, 200, title, text);
+      return page(res, 200, locale, name, { params });
     };
     const err = clip(p.get('error'), 60);
     const code = clip(p.get('code'), 200);
@@ -695,45 +701,45 @@ export function createSlackProvider({
         // 다시 누를 수 있게 설치 링크를 남겨 둬요(관리자 승인 뒤에도 같은 링크로 마침)
         q.addState.run(st, row.purpose, row.user_id, row.bot_id, row.connection_id, row.data, row.expires_at);
       }
-      return page(res, 400, err === 'access_denied' ? '설치를 마치지 않았어요' : 'Slack 승인이 끝나지 않았어요', err === 'access_denied' ? '관리자 승인을 요청했다면 승인된 뒤 ohabout 에서 [Slack에서 설치]를 다시 눌러 주세요.' : 'ohabout 에서 다시 시작해 주세요.', 'bad');
+      return page(res, 400, locale, err === 'access_denied' ? 'slack.denied' : 'slack.unfinished', { tone: 'bad' });
     }
     const conn = connOf(row.connection_id);
-    if (!conn) return page(res, 409, '워크스페이스 연결이 없어요', '설정 › 연결에서 Slack 워크스페이스를 다시 이어 주세요.', 'bad');
+    if (!conn) return page(res, 409, locale, 'slack.noWorkspace', { tone: 'bad' });
     const teamId = conn.ext_account;
     res.setHeader('Set-Cookie', clearStartCookie(st));
     if (row.purpose === 'install') {
       const bot = x.svc.s$.bot.get(row.bot_id);
       const s = bot ? appSecret(bot.id) : {};
-      if (!bot || !s.clientId) return page(res, 409, '봇 앱을 찾을 수 없어요', 'ohabout 에서 다시 시작해 주세요.', 'bad');
+      if (!bot || !s.clientId) return page(res, 409, locale, 'slack.noBotApp', { tone: 'bad' });
       let r;
       try { r = await slack('oauth.v2.access', { client_id: s.clientId, client_secret: s.clientSecret, code, redirect_uri: `${pub()}/o/slack/callback` }); } catch {
-        return page(res, 502, 'Slack 설치를 확인하지 못했어요', '잠시 뒤 ohabout 에서 [Slack에서 설치]를 다시 눌러 주세요.', 'bad');
+        return page(res, 502, locale, 'slack.installUnchecked', { tone: 'bad' });
       }
-      if (r.team?.id !== teamId || (r.app_id && r.app_id !== s.appId) || !r.access_token || !isSlackUser(r.bot_user_id)) return page(res, 409, '다른 워크스페이스에 설치했어요', `${conn.label} 워크스페이스에 설치해 주세요.`, 'bad');
+      if (r.team?.id !== teamId || (r.app_id && r.app_id !== s.appId) || !r.access_token || !isSlackUser(r.bot_user_id)) return page(res, 409, locale, 'slack.otherWorkspace', { tone: 'bad', params: { label: conn.label } });
       let botIdent = '';
       try { botIdent = clip((await slack('auth.test', {}, r.access_token)).bot_id, 30); } catch {}
       setApp(bot.id, { botToken: r.access_token, botUserId: r.bot_user_id, botId: botIdent || undefined, installedBy: clip(r.authed_user?.id, 30), pendingAdmin: undefined, revoked: undefined });
       x.svc.audit(bot, 'connect', { actor: row.user_id, source: 'slack', extId: s.appId, detail: 'installed' });
       if (isSlackUser(r.authed_user?.id)) { const who = await nameOf(bot.id, r.authed_user.id); try { x.connect.linkIdentity({ provider: 'slack', extId: `${teamId}:${r.authed_user.id}`, userId: row.user_id, how: 'oauth', label: `${who || r.authed_user.id} (${conn.label})` }); } catch {} }
-      return done('Slack 에 설치했어요', `‘${bot.name}’ 앱이 ${conn.label} 워크스페이스에 들어왔어요. 채널에서 /invite @${bot.handle} 로 초대하면 그 채널에서 부를 수 있어요.`);
+      return done('slack.installed', { bot: bot.name, label: conn.label, handle: bot.handle });
     }
     if (row.purpose === 'link') {
       const k = json(row.data, {});
       const app = k.botId ? appSecret(k.botId) : {};
       let r;
       try { r = await slack('oauth.v2.access', { client_id: app.clientId, client_secret: app.clientSecret, code, redirect_uri: `${pub()}/o/slack/callback` }); } catch {
-        return page(res, 502, 'Slack 계정을 확인하지 못했어요', '잠시 뒤 ohabout 에서 다시 시작해 주세요.', 'bad');
+        return page(res, 502, locale, 'slack.accountUnchecked', { tone: 'bad' });
       }
       // 사용자 토큰은 쓰지 않고 버려요(사람 번호만 확인)
       const u = r.authed_user?.id;
-      if (r.team?.id !== teamId || !isSlackUser(u)) return page(res, 409, 'Slack 계정을 잇지 못했어요', '같은 워크스페이스 계정으로 다시 해 주세요.', 'bad');
+      if (r.team?.id !== teamId || !isSlackUser(u)) return page(res, 409, locale, 'slack.notLinked', { tone: 'bad' });
       const who = k.botId ? await nameOf(k.botId, u) : '';
       try { x.connect.linkIdentity({ provider: 'slack', extId: `${teamId}:${u}`, userId: row.user_id, how: 'oauth', label: `${who || u} (${conn.label})` }); } catch (e) {
-        return page(res, 409, 'Slack 계정을 잇지 못했어요', e?.message || '다시 시도해 주세요.', 'bad');
+        return page(res, 409, locale, 'slack.notLinked', { tone: 'bad', text: errorText(e, locale, tOf(locale)('server.conn.page.tryAgain')) });
       }
-      return done('Slack 계정을 이었어요', `${conn.label} 워크스페이스의 내 Slack 계정을 이었어요. 이제 다른 사람의 봇이 나를 알아봐요.`);
+      return done('slack.linked', { label: conn.label });
     }
-    return page(res, 400, '링크가 맞지 않아요', 'ohabout 에서 다시 시작해 주세요.', 'bad');
+    return page(res, 400, locale, 'page.badLink', { tone: 'bad' });
   }
 
   // ---------- 정리(30초마다): "기다려요" 글, 실패 표시·[다시 이어 하기], 이름·핸들 바뀜 → 매니페스트 고침
@@ -792,13 +798,13 @@ export function createSlackProvider({
 
   // ---------- 경로
 
-  function connRowOut(c) {
+  function connRowOut(c, locale) {
     const s = connSecret(c);
     const apps = q.appsOfConn.all(c.id).filter((k) => x.svc.s$.bot.get(k.bot_id)).length;
     const last = deliveries.last(c.id);
     return {
       id: c.id, teamId: c.ext_account, teamName: c.label, teamUrl: c.base_url, state: c.state, status: x.connect.connStatus(c, null, x.clock()),
-      hasToken: !!s.refreshToken, apps, lastError: c.last_error || '', lastErrorAt: iso(c.last_error_at), lastEventAt: iso(last?.at ?? null),
+      hasToken: !!s.refreshToken, apps, lastError: noteText(c.last_error, locale), lastErrorAt: iso(c.last_error_at), lastEventAt: iso(last?.at ?? null),
     };
   }
   const mineConn = (user, id) => {
@@ -828,7 +834,7 @@ export function createSlackProvider({
         const user = x.person(req);
         const mineTeams = new Set(q.ids.all(user.id).map((r) => r.ext_id.split(':')[0]));
         return {
-          usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map(connRowOut), appsUrl, scopes: SLACK_SCOPE_CHIPS,
+          usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)), appsUrl, scopes: SLACK_SCOPE_CHIPS,
           linked: q.ids.all(user.id).map((i) => ({ extId: i.ext_id, label: i.label })),
           linkTeams: q.teams.all(user.id).filter((r) => isSlackTeam(r.team) && !mineTeams.has(r.team)).map((r) => ({ teamId: r.team, teamName: r.name })),
         };
@@ -838,7 +844,7 @@ export function createSlackProvider({
         const info = x.connect.serverInfo();
         if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problemCode: info.problemCode, status: info.problemStatus });
         const { id, linked, teamName } = await saveWorkspace(user, b);
-        return { connection: connRowOut(connOf(id)), linked: !!linked, message: createI18n(req.locale).t('server.slackConfirmed', { team: teamName }) };
+        return { connection: connRowOut(connOf(id), req.locale), linked: !!linked, message: createI18n(req.locale).t('server.slackConfirmed', { team: teamName }) };
       }),
       R('POST', '/api/svc-connect/slack/(\\d+)/forget', (req, b, [id]) => {
         const user = x.writer(req);
@@ -847,7 +853,7 @@ export function createSlackProvider({
         x.connect.saveConnection({ id: c.id, scope: 'user', ownerId: user.id, provider: 'slack', baseUrl: c.base_url, extAccount: c.ext_account, label: c.label, state: c.state, expiresAt: c.expires_at,
           secret: { teamId: s.teamId, teamName: s.teamName, teamUrl: s.teamUrl, userId: s.userId } });
         x.connect.setConnectionState(c.id, c.state, '');
-        return { forgotten: true, connection: connRowOut(connOf(c.id)) };
+        return { forgotten: true, connection: connRowOut(connOf(c.id), req.locale) };
       }),
       R('POST', '/api/svc-connect/slack/link', (req, b) => {
         const user = x.writer(req);
@@ -858,7 +864,7 @@ export function createSlackProvider({
         const s = appSecret(k.bot_id);
         const st = newState();
         const go = `${authorizeUrl}?client_id=${encodeURIComponent(s.clientId)}&user_scope=${encodeURIComponent(SLACK_USER_SCOPES.join(','))}&redirect_uri=${encodeURIComponent(`${pub()}/o/slack/callback`)}&state=${st}&team=${encodeURIComponent(team)}`;
-        q.addState.run(st, 'link', user.id, null, k.connection_id, JSON.stringify({ botId: k.bot_id, go }), x.clock() + 3600e3);
+        q.addState.run(st, 'link', user.id, null, k.connection_id, JSON.stringify({ botId: k.bot_id, go, lang: req.locale || 'ko' }), x.clock() + 3600e3);
         return { url: `${pub()}/o/slack/start/${st}` }; // 이 서버의 시작 쪽(쿠키·계정 확인) → Slack
       }),
       R('GET', '/api/svc-bots/(\\d+)/slack', async (req, b, [id]) => {
@@ -869,7 +875,7 @@ export function createSlackProvider({
         const s = appSecret(bot.id);
         const linked = q.ids.all(user.id);
         return {
-          connections: q.connsOf.all(user.id).map(connRowOut), connectionId: conn?.id ?? null, scopes: SLACK_SCOPE_CHIPS,
+          connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)), connectionId: conn?.id ?? null, scopes: SLACK_SCOPE_CHIPS,
           app: conn && s.appId ? {
             appId: s.appId, installed: !!s.botToken && !s.revoked, revoked: !!s.revoked, pendingAdmin: !!s.pendingAdmin, eventsOn: !!s.eventsOn, botUserId: s.botUserId || '', dm: !s.dmOff,
             appUrl: `${appsUrl}/${s.appId}`, teamUrl: conn.base_url || '', handle: bot.handle,
@@ -884,12 +890,12 @@ export function createSlackProvider({
         const s = appSecret(bot.id);
         if (s.appId) { await deleteApp(conn, s.appId); x.connect.saveConnectorSecret(bot.id, 'slack', null, { extApp: '' }); }
         await createApp(bot, conn);
-        return { installUrl: installUrl(user, bot, conn) };
+        return { installUrl: installUrl(user, bot, conn, req.locale) };
       }),
       R('POST', '/api/svc-bots/(\\d+)/slack/install', (req, b, [id]) => {
         const user = x.writer(req);
         const { bot, conn } = botSlack(user, id);
-        return { url: installUrl(user, bot, conn) };
+        return { url: installUrl(user, bot, conn, req.locale) };
       }),
       R('POST', '/api/svc-bots/(\\d+)/slack/admin', (req, b, [id]) => {
         const user = x.writer(req);

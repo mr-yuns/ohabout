@@ -176,6 +176,8 @@ test('봇에서 프로젝트 고르기 → 서버가 Jira 관리자 웹훅을 �
   assert.deepEqual(h.events, ['jira:issue_created', 'jira:issue_updated', 'comment_created']);
   assert.ok(h.secret.length >= 24);
   assert.deepEqual(r.connector.how, ['/ohabout ci-guard 할 말', '@ci-guard 할 말', '라벨 ohabout:ci-guard']);
+  const howEn = (await (await fetch(`${base}/api/svc-bots/${ID.bot}/connectors`, { headers: { 'X-Room-Proto': '3', 'Content-Language': 'en', Authorization: `Bearer ${T.me}` } })).json()).connectors.find((k) => k.provider === 'jira').how;
+  assert.deepEqual(howEn, ['/ohabout ci-guard your message', '@ci-guard your message', 'Label ohabout:ci-guard']);
   await call('PUT', `/api/svc-bots/${ID.bot}/connectors/jira`, { scopes: ['SHOP', 'PPP'] }, T.me);
   assert.equal(jr.st.hooks.length, 1, '웹훅은 하나, 거르기만 고침');
   assert.equal(jr.st.hooks[0].filters['issue-related-events-section'], 'project in (PPP, SHOP)');
@@ -191,6 +193,17 @@ test('관리자가 아니면 손으로 만들기 안내(관리자에게 보낼 �
   assert.match(r.setup.manual.adminText, /URL: https:\/\/ohabout\.example\.com\/hooks\/jira\//);
   assert.match(r.setup.manual.adminText, /project in \(SHOP\)/);
   assert.equal(r.setup.manual.header, 'X-Ohabout-Secret');
+  // 웹훅 줄의 까닭은 코드+자리 값으로 저장되고 요청의 언어로 그려요(ko 는 예전 글 그대로, 예전 줄의 한국어 글은 저장된 그대로)
+  assert.equal(r.setup.hook.error, '이 토큰은 Jira 관리자가 아니라 웹훅을 만들 수 없어요.');
+  assert.match(srv.db.prepare("SELECT error FROM svc_ext_hooks WHERE provider = 'jira' AND connection_id = ?").get(c.connection.id).error, /^\{"key":"server\.note\.jira_hook_manual"/);
+  const enGet = await (await fetch(`${base}/api/svc-bots/${bot}/jira`, { headers: { 'X-Room-Proto': '3', 'Content-Language': 'en', Authorization: `Bearer ${T.peer}` } })).json();
+  assert.equal(enGet.hook.error, "This token isn't from a Jira admin, so it can't create the webhook.");
+  assert.match(enGet.manual.adminText, /^In Jira, go to Settings › System › Webhooks and create a webhook\.\n· URL: /);
+  assert.match(enGet.manual.adminText, /· Events: issue created · issue updated · comment created/);
+  assert.doesNotMatch(enGet.manual.adminText, /[가-힣]/);
+  assert.match((await call('GET', `/api/svc-bots/${bot}/jira`, null, T.peer)).manual.adminText, /^Jira 설정 › 시스템 › 웹훅에서 웹훅을 하나 만들어 주세요\.\n· URL: /);
+  srv.db.prepare("UPDATE svc_ext_hooks SET error = ? WHERE provider = 'jira' AND connection_id = ?").run('웹훅을 만들지 못했어요(500).', c.connection.id);
+  assert.equal((await (await fetch(`${base}/api/svc-bots/${bot}/jira`, { headers: { 'X-Room-Proto': '3', 'Content-Language': 'en', Authorization: `Bearer ${T.peer}` } })).json()).hook.error, '웹훅을 만들지 못했어요(500).', '예전 줄은 저장된 그대로');
   const ok = await deliver(P.created({ by: lee, key: 'SHOP-1', site: site() }), { url: r.setup.manual.url, secret: r.setup.manual.secret, header: true });
   assert.equal(ok.status, 202);
   assert.equal((await call('GET', `/api/svc-bots/${bot}/jira`, null, T.peer)).hook.state, 'ok', '첫 전달이 오면 연결됨');

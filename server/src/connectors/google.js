@@ -18,6 +18,7 @@
 //          → { result }(svcConnect.receive 결과). missed: true 면 봉한 본문 없이 감사 기록만("놓침": Mac 이 꺼진 사이 시작한 일정)
 //   POST   /api/svc-bots/runs/:run/local-reply { state: 'sent'|'failed'|'held', error?, extId?, leaseToken }   Mac 이 직접 쓴 원본 답의 결과(실행의 extReply)
 import { CALENDAR_FLAGS, GMAIL_FLAGS, cleanCalendarRule, cleanGmailRule } from '../hookPresets/google.mjs';
+import { noteText, noteValue } from './connText.mjs';
 
 export const GOOGLE_TESTING_MS = 7 * 24 * 3600e3; // 동의 화면이 테스트 모드면 Google 이 refresh 토큰을 7일 뒤 끊어요
 const DEVICE_RE = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -55,8 +56,8 @@ export function createGoogleProviders() {
     const m = q?.mac.get(c.id);
     return { google: m ? { device: m.device, deviceName: m.device_name, testing: !!m.testing, scopes: json(m.scopes, []), clientHint: m.client_hint, loginAt: iso(m.login_at) } : null };
   }
-  const connOut = (c) => ({
-    id: c.id, email: c.ext_account, state: c.state, status: x.connect.connStatus(c, null, x.clock()), lastError: c.last_error, lastErrorAt: iso(c.last_error_at),
+  const connOut = (c, locale) => ({
+    id: c.id, email: c.ext_account, state: c.state, status: x.connect.connStatus(c, null, x.clock()), lastError: noteText(c.last_error, locale), lastErrorAt: iso(c.last_error_at),
     expiresAt: iso(c.expires_at), lastEventAt: iso(c.last_event_at), ...connExtra(c),
   });
   function myConn(user, id) {
@@ -84,7 +85,7 @@ export function createGoogleProviders() {
     });
     q.putMac.run(id, device, clip(b.deviceName || 'Mac', 80), testing ? 1 : 0, JSON.stringify([...new Set(b.scopes)]), clip(b.clientHint, 40), loginAt);
     x.sendTo(user.id, { type: 'svc.connections' });
-    return { connection: connOut(x.connect.connection(id)) };
+    return { connection: connOut(x.connect.connection(id), req.locale) };
   }
 
   /** 실행 Mac 이 본 새 메일·일정을 대기열에(봉한 본문) */
@@ -115,7 +116,7 @@ export function createGoogleProviders() {
     if (typeof b.sealed !== 'string' || b.sealed.length > SEALED_MAX || p.length !== 9 || p[0] !== 'i1' || !/^\d{1,16}$/.test(p[1]) || Math.abs(x.clock() - Number(p[1])) > SEALED_SKEW_MS) {
       throw new x.HttpError(400, 'bad_sealed', 'errors.bad_sealed_7');
     }
-    const label = provider === 'gmail' ? '메일 스레드' : '일정'; // 내용 없는 낱말("Gmail 메일 스레드에 답함")
+    const label = provider === 'gmail' ? '메일 스레드' : '일정'; // hangul-ok: 실행 기록에 저장하는 대화 라벨(AI·밖으로 나가는 글에 쓰임): 내용 없는 낱말("Gmail 메일 스레드에 답함")
     const r = x.connect.receive({
       provider, connection: conn, bot, triggerId: trig.id, kind: 'event', extUser: { id: '' }, ref: { thread: `${provider}:${thread}`, label, postId: `${provider}:${extId}` },
       sealed: b.sealed, inboxId: b.inboxId,
@@ -147,8 +148,8 @@ export function createGoogleProviders() {
         const user = x.writer(req);
         const c = myConn(user, id);
         if (!['ok', 'relogin'].includes(b.state)) throw new x.HttpError(400, 'bad_state', 'errors.bad_state_2');
-        x.connect.setConnectionState(c.id, b.state === 'ok' ? 'ok' : 'needs_action', b.state === 'ok' ? '' : clip(b.error || 'Google 로그인이 끝났어요.', 200));
-        return { connection: connOut(x.connect.connection(c.id)) };
+        x.connect.setConnectionState(c.id, b.state === 'ok' ? 'ok' : 'needs_action', b.state === 'ok' ? '' : b.error ? clip(b.error, 200) : noteValue('server.note.google_login_ended'));
+        return { connection: connOut(x.connect.connection(c.id), req.locale) };
       })),
       R('GET', '/api/svc-bots/(\\d+)/google', (req, b, [id]) => {
         const user = x.person(req);
@@ -157,7 +158,7 @@ export function createGoogleProviders() {
           const k = x.connect.connectorOf(bot.id, p);
           return k ? { connectionId: k.connection_id, state: k.state, flags: json(k.scopes, []), lastEventAt: iso(k.last_event_at) } : null;
         };
-        return { connections: q.connsOf.all(user.id).map(connOut), gmail: one('gmail'), calendar: one('calendar'), host: bot.host_device };
+        return { connections: q.connsOf.all(user.id).map((c) => connOut(c, req.locale)), gmail: one('gmail'), calendar: one('calendar'), host: bot.host_device };
       }),
       R('POST', '/api/svc-bots/(\\d+)/google/event', T(event)),
       R('POST', '/api/svc-bots/runs/(\\d+)/local-reply', T(localReply)),
@@ -183,16 +184,15 @@ export function createGoogleProviders() {
     const miss = scopes.find((s) => need[s] && !got.includes(need[s]));
     if (miss) throw new x.HttpError(409, 'google_scope_missing', miss === 'send' ? 'errors.google_scope_missing' : 'errors.google_scope_missing_2', { missing: miss });
   };
-  const NO_ASK = ['부를 수 없어요'];
   return [
     { id: 'google', label: 'Google', scope: 'user', identity: 'none', connExtra, attach, routes, onDisconnect },
     {
       id: 'gmail', label: 'Gmail', scope: 'user', identity: 'none', triggers: true, connectionProvider: 'google', cleanEvents: cleanGmailRule,
-      how: () => [...NO_ASK, '새 이메일에 깨어나요'], checkScopes: flagCheck(GMAIL_FLAGS), checkConnect: hostCheck('gmail'),
+      how: (bot, conn, t) => [t('server.how.noAsk'), t('server.how.gmail')], checkScopes: flagCheck(GMAIL_FLAGS), checkConnect: hostCheck('gmail'),
     },
     {
       id: 'calendar', label: 'Google Calendar', scope: 'user', identity: 'none', triggers: true, connectionProvider: 'google', cleanEvents: cleanCalendarRule,
-      how: () => [...NO_ASK, '곧 시작할 일정·새 초대에 깨어나요'], checkScopes: flagCheck(CALENDAR_FLAGS), checkConnect: hostCheck('calendar'),
+      how: (bot, conn, t) => [t('server.how.noAsk'), t('server.how.calendar')], checkScopes: flagCheck(CALENDAR_FLAGS), checkConnect: hostCheck('calendar'),
     },
   ];
 }
