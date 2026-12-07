@@ -5,6 +5,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
 
 const MARK = '.ohabout-task.json'; // worktree 폴더 옆(같은 이름 + 이 꼬리)에 두는 기록: 원래 저장소·만든 때·쓴 때
 export const ORPHAN_MS = 3 * 864e5;
@@ -117,7 +118,7 @@ export const BRANCH_RE = /^ohabout\/r[0-9]{1,15}-[a-z0-9](?:[a-z0-9-]{0,52}[a-z0
  * → 시작 커밋
  */
 export async function addNamedWorktree(gitRun, { top, dir, branch, opts = (cwd) => ({ cwd }) }) {
-  if (!BRANCH_RE.test(String(branch))) throw new Error('브랜치 이름이 맞지 않아요.');
+  if (!BRANCH_RE.test(String(branch))) throw new Error(t('main.worktree.branchNameIsntValid'));
   const base = await gitRun(['rev-parse', '--verify', 'HEAD^{commit}'], opts(top));
   await gitRun(['worktree', 'add', '-b', branch, '--', dir, base], opts(top));
   return base;

@@ -12,6 +12,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { isSensitivePath } from './ai/sensitive.mjs';
 import { diffStats } from './ai/feed.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 /**
  * 이 차례에서 도구가 알리지 않은 변경이 생길 수 있었는지(순수 함수): 명령·MCP 도구·보조 AI·모르는 도구를 썼을 때만 폴더를 견줍니다.
@@ -93,7 +94,7 @@ async function gitInfo(dir, pre = []) {
 
 async function gitDirty(dir, g) {
   const env = await offEnv(dir, g.pre || []);
-  if (!env) throw new Error('필터를 확인하지 못했어요.');
+  if (!env) throw new Error(t('main.folderChanges.couldntCheckFilter'));
   const buf = await git(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all', '--', '.'], { pre: g.pre || [], env });
   return parseStatus(buf).filter((p) => p.startsWith(g.prefix)).map((p) => p.slice(g.prefix.length));
 }

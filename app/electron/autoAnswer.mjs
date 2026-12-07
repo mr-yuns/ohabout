@@ -7,6 +7,7 @@
 // 다음에 방 목록을 읽을 때 정합니다(조정부 syncOnce). 정하는 중에 실시간으로 도착한 질문은 켠 뒤에 온 것이므로 맡습니다.
 
 /** 방별 값: true/false 만 값으로 보고, 그 밖은 "기본값 따름"(null). */
+import { t } from '../core/i18n/index.mjs';
 export function roomAutoAnswer(local) {
   return typeof local?.autoAnswer === 'boolean' ? local.autoAnswer : null;
 }
@@ -59,4 +60,6 @@ export function shouldRunAi({ trigger, prefs, local, questionId, live = false, g
 }
 
 // 막혀서 맡지 않은 질문이 처음 생겼을 때 한 번만 보이는 안내
-export const AUTO_ANSWER_NOTICE = '받은 질문은 내 봇이 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.';
+// 지금 언어의 안내 글(부르는 곳이 이 함수로 바꿀 때까지 아래 옛 이름도 그대로 둬요).
+export const autoAnswerNotice = () => t('main.autoAnswer.notice');
+export const AUTO_ANSWER_NOTICE = '받은 질문은 내 봇이 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.'; // hangul-ok: kept for the orchestrator caller until it switches to autoAnswerNotice()

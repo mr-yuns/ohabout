@@ -1,3 +1,4 @@
+import { t } from '../../../core/i18n/index.mjs';
 // Google Calendar REST(서비스 봇 설계안 4.3 Google·4.4, 9절 PR 12). 토큰은 req(service.mjs)가 다뤄요.
 //   calendarApi(req)  캘린더 목록 · 둘러보기의 앞으로 일정(upcoming) · events.list(처음은 하루 전부터 전체, 다음부터 syncToken 으로 바뀐 것만) · 일정 설명에 메모 더하기(일정 고치기 허용일 때만)
 // syncToken 이 끝났으면(410 Gone) code sync_gone 으로 알려요(poller 가 처음부터 다시 맞춰요).
@@ -29,7 +30,7 @@ export function calendarApi(req, base) {
         try {
           r = await req('GET', u(`/calendars/${enc(calendarId)}/events`, q));
         } catch (e) {
-          if (e?.status === 410) throw Object.assign(new Error('Calendar 맞추기 표가 끝났어요.'), { code: 'sync_gone', status: 410 });
+          if (e?.status === 410) throw Object.assign(new Error(t('main.calendar.calendarSyncTokenHas')), { code: 'sync_gone', status: 410 });
           throw e;
         }
         events.push(...(r.items || []));
@@ -51,7 +52,7 @@ export function calendarApi(req, base) {
      */
     async appendNote(calendarId, eventId, note) {
       const ev = await req('GET', u(`/calendars/${enc(calendarId)}/events/${enc(eventId)}`));
-      if (ev?.organizer?.self !== true) throw Object.assign(new Error('내가 만든 일정이 아니라 메모를 남기지 않아요.'), { code: 'not_organizer' });
+      if (ev?.organizer?.self !== true) throw Object.assign(new Error(t('main.calendar.eventWasntCreatedSo')), { code: 'not_organizer' });
       const description = [String(ev.description || '').trim(), String(note || '').trim()].filter(Boolean).join('\n\n').slice(0, 8000);
       return req('PATCH', u(`/calendars/${enc(calendarId)}/events/${enc(eventId)}`, { sendUpdates: 'none' }), { description });
     },

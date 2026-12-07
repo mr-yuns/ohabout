@@ -4,6 +4,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
 
 /** 찾아볼 곳(순수 함수). → [{ id, label, scope: 'project'|'user'|'workspace', path, rel(폴더 안이면 폴더 기준 경로) }] */
 export function memoryCandidates(ai, cwd, { home = homedir(), env = process.env, workspace = null } = {}) {
@@ -15,9 +16,9 @@ export function memoryCandidates(ai, cwd, { home = homedir(), env = process.env,
   // 작업 공간의 작업 기억(3a, workspaceMemory.mjs): 원본 WORK.md(저장소 밖)와 이 플랫폼의 진입 파일. 번호는 앞 목록 뒤에 이어 붙여 예전 번호가 바뀌지 않게 해요.
   const ws = workspace && typeof workspace.home === 'string' ? workspace : null;
   if (ws) {
-    out.push({ label: '작업 기억 (WORK.md)', scope: 'workspace', path: join(ws.home, 'WORK.md'), rel: '', root: ws.home });
+    out.push({ label: t('main.memoryFiles.workMemoryWorkMd'), scope: 'workspace', path: join(ws.home, 'WORK.md'), rel: '', root: ws.home });
     const e = ws.memory?.entries?.[ai];
-    if (e?.path && e.method !== 'prompt') out.push({ label: `작업 기억 진입 파일 (${e.path.split(sep).slice(-2).join('/')})`, scope: 'workspace', path: e.path, rel: '', root: e.method === 'parent' ? ws.home : ws.dir });
+    if (e?.path && e.method !== 'prompt') out.push({ label: t('main.memoryFiles.workMemoryEntryFile', { names: e.path.split(sep).slice(-2).join('/') }), scope: 'workspace', path: e.path, rel: '', root: e.method === 'parent' ? ws.home : ws.dir });
   }
   return out.map((c, i) => ({ id: i, root: cwd, ...c }));
 }
@@ -44,6 +45,6 @@ export function memoryList(ai, cwd, opts = {}) {
 export function memoryPath(ai, cwd, id, opts = {}) {
   const exists = opts.exists || memoryExists;
   const c = memoryCandidates(ai, cwd, opts).find((x) => x.id === id);
-  if (!c || !exists(c.path, c.root)) throw new Error('그 파일이 없어요. 에이전트에게 만들어 달라고 하거나 직접 만들어 주세요.');
+  if (!c || !exists(c.path, c.root)) throw new Error(t('main.memoryFiles.fileDoesntExistAsk'));
   return c.path;
 }

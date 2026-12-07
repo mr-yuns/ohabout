@@ -1,3 +1,4 @@
+import { t } from '../core/i18n/index.mjs';
 // 에이전트 플랫폼 목록: Orca(stablyai/orca)가 연결하는 CLI 에이전트를 같은 이름·명령으로 둡니다. Mac 앱의 메인 프로세스와 화면이 함께 씁니다(순수 자료, Electron·node 를 쓰지 않음).
 // 모두 사용자 Mac 에 설치·로그인된 CLI 를 그대로 씁니다(API 키를 받지 않음).
 //   connect 'native'   : ohabout 이 플랫폼 전용 통로로 대화 화면에 그립니다(Claude Code: Agent SDK, Codex: app-server).
@@ -141,7 +142,7 @@ export const ACP_PLATFORM_IDS = AGENT_PLATFORMS.filter((p) => p.connect === 'acp
 export const shortAiName = (id) => (id === 'claude' ? 'Claude' : id === 'codex' ? 'Codex' : platformOf(id)?.label || '');
 /** "고르지 않음"(그 플랫폼 설정을 따름)의 이름: 플랫폼이 주는 '기본'(Kiro 의 vibe 등)과 헷갈리지 않게 플랫폼 이름을 넣어요. 모든 메뉴·칩이 같은 말. */
 // 플랫폼 설정을 그대로 따르는 칸의 이름: 칩·메뉴 폭이 좁아 잘리지 않게 플랫폼 이름 없이 '기본 설정'으로 통일해요(사용자 결정 2026-11-30).
-export const followLabel = () => '기본 설정';
+export const followLabel = () => t('main.agentPlatforms.defaultSettings');
 /** 플랫폼 이름(모르는 id 는 그대로) */
 export const platformName = (id) => platformOf(id)?.label || String(id || '');
 /** 안내 문장에 쓰는 CLI 이름: 이름이 이미 'CLI'로 끝나면 그대로("Gemini CLI CLI"가 되지 않게) */

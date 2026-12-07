@@ -1035,6 +1035,70 @@ export default {
     taskDidntFinish: "The task didn't finish.{detail}",
     couldntReadList: "Couldn't read the list.",
   },
+  logoutAsk: {
+    logOutWorkArea: 'Log out? The work area is working. It will stop if you log out.',
+    logOutWhatUsed: 'Log out? What you used on this Mac will be deleted. Your messages will still be there when you log in again.',
+    logOut: 'Log out',
+  },
+  memoryFiles: {
+    workMemoryWorkMd: 'Work memory (WORK.md)',
+    workMemoryEntryFile: 'Work memory entry file ({join})',
+    fileDoesntExistAsk: "That file doesn't exist. Ask the agent to create it, or create it yourself.",
+  },
+  rewind: {
+    couldntFindMessage: "Couldn't find that message.",
+    cantGoBackMessage: "You can't go back from this message.",
+    selectedMessage: 'the selected message',
+    restartFrom: 'Starting over from "{text}". The agent won\'t remember anything after it.',
+  },
+  threadReplies: {
+    couldntLoadThreadReplies: "Couldn't load the thread replies.",
+    couldntContinueLoadingReplies: "Couldn't continue loading replies.",
+    couldntLoadNextReplies: "Couldn't load the next replies.",
+  },
+  workspaceGit: {
+    couldntFindOriginalRepository: "Couldn't find the original repository.",
+    unchecked: "Couldn't check the git settings of the work folder.",
+    linkChanged: 'The git link of the work folder changed.',
+  },
+  calendar: {
+    calendarSyncTokenHas: 'The Calendar sync token has expired.',
+    eventWasntCreatedSo: "This event wasn't created by you, so no note is added.",
+  },
+  gmail: {
+    gmailHistoryNumberToo: 'The Gmail history number is too old.',
+  },
+  store: {
+    googleConnectionsCantOpened: "Google connections can't be opened because the keychain on this Mac isn't available.",
+    googleSignDetailsWerent: "Google sign-in details weren't saved because the keychain on this Mac isn't available.",
+  },
+  agentPlatforms: {
+    defaultSettings: 'Default settings',
+  },
+  flowGate: {
+    platformCantRunAsk: "This platform can't run with ask-every-time.",
+  },
+  folderChanges: {
+    couldntCheckFilter: "Couldn't check the filter.",
+  },
+  plainStorage: {
+    fileOlderFormat: 'This file is in an older format.',
+  },
+  previewKind: {
+    isntUtf8So: "It isn't UTF-8, so it was read as EUC-KR (CP949). If the text looks garbled, download the file to view it.",
+  },
+  quoteOriginals: {
+    couldntCheckOriginalMessage: "Couldn't check the original message.",
+  },
+  usage: {
+    youveUsedLimit: "You've used up your {label} limit.",
+    youveUsedLimit2: "You've used {used}% of your {label} limit.",
+  },
+  soloScope: {
+    newTask: 'New task',
+    agentTitle: 'Agent · {name}',
+    terminalBusy: 'This task is in use in a terminal. Once you close the terminal, you can continue here.',
+  },
   codexGuard: {
     why: {
       push: 'Push (including force push and deleting branches)',
@@ -1154,5 +1218,27 @@ export default {
     botResting: (p) => `${p.name} is resting right now. The owner's Mac may be off, or it isn't ready to take calls ${inRoom(p.kind)}. Send it again when the member list shows "Can be called".`,
     cantCall: 'Can\'t call the bot "{label}". Pick a bot from the @ list.',
     addMessage: 'Add what you want to send to the bot.',
+  },
+  autoAnswer: {
+    notice: "Your bot doesn't research questions you receive right away. You can change this in Settings.",
+  },
+  remoteImage: {
+    tooBig: 'The image is too large to send to your phone.',
+  },
+  sessionControl: {
+    off: 'Off',
+    context: {
+      system_prompt: 'System prompt',
+      system_tools: 'System tools',
+      mcp_tools: 'MCP tools',
+      mcp_instructions: 'MCP instructions',
+      custom_agents: 'Agents',
+      memory_files: 'Memory files',
+      skills: 'Skills',
+      messages: 'Messages',
+      autocompact_buffer: 'Auto-compact buffer',
+      compact_buffer: 'Compact buffer',
+      free_space: 'Free space',
+    },
   },
 };

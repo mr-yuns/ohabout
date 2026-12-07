@@ -3,6 +3,7 @@
 // 조정부(orchestrator.mjs)는 방 번호와 이 이름을 같은 자리(줄·진행·승인)에 쓰고, 방 서버로 나가는 길과 방별 저장소는 홈의 세션에서 타지 않습니다.
 // 화면에서 온 값은 soloNo() 로만 받습니다(방 번호 검사 roomNo 는 그대로 숫자만 받습니다).
 import { CHAT_PLATFORM_IDS } from './agentPlatforms.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 // 홈 세션으로 쓰는 AI: Claude·Codex 와 ACP 로 붙는 플랫폼(electron/agentPlatforms.mjs). 터미널로만 여는 플랫폼은 세션 키가 없습니다.
 const AIS = new Set(CHAT_PLATFORM_IDS);
@@ -16,7 +17,8 @@ export const isSolo = (key) => typeof key === 'string' && key.startsWith('solo:'
 
 // 터미널([터미널로 보기])이 세션을 쥘 때 쓰는 범위 이름(main.mjs 의 `terminal:<탭 번호>`).
 export const isTerminalScope = (scope) => typeof scope === 'string' && scope.startsWith('terminal:');
-export const TERMINAL_BUSY = '터미널에서 이 작업을 쓰고 있어요. 터미널을 끝내면 여기서 이어 보낼 수 있어요.';
+// 글자가 필요한 곳(new Error(…)·템플릿)에서 지금 언어로 바뀌어요(모듈을 불러올 때 t 를 부르지 않음).
+export const TERMINAL_BUSY = { toString: () => t('main.soloScope.terminalBusy') };
 
 /**
  * 세션 번호를 견줄 수 있게 한 모양으로: UUID 모양(Claude 세션·Codex 스레드 번호)이면 소문자로 바꿉니다.
@@ -45,7 +47,7 @@ export function parseSolo(key) {
 export function soloNo(value) {
   const p = parseSolo(value);
   if (!p) {
-    const e = new Error('작업 번호가 맞지 않아요.');
+    const e = new Error(t('main.app.taskNumberIsntValid'));
     e.code = 'bad_input';
     throw e;
   }
@@ -53,7 +55,7 @@ export function soloNo(value) {
 }
 
 /** 범위가 화면에 보일 때의 이름: 채널이면 채널 이름, 에이전트 대화면 '에이전트 · 대화 이름'(docs/glossary.md 말씨). */
-export const soloTitle = (name) => `에이전트 · ${String(name || '').trim() || '새 작업'}`;
+export const soloTitle = (name) => t('main.soloScope.agentTitle', { name: String(name || '').trim() || t('main.soloScope.newTask') });
 
 /**
  * 대화 이름을 max 글자 안으로 줄여요. 넘치면 글자 중간에서 자르지 않고 마지막 띄어쓰기에서 끊고 "…"을 붙여요

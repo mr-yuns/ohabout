@@ -1033,6 +1033,70 @@ export default {
     taskDidntFinish: '작업을 끝내지 못했어요.{detail}',
     couldntReadList: '목록을 읽지 못했어요.',
   },
+  logoutAsk: {
+    logOutWorkArea: '로그아웃할까요? 작업 공간이 일하는 중이에요. 로그아웃하면 멈춰요.',
+    logOutWhatUsed: '로그아웃할까요? 이 Mac에서 쓰던 글은 지워져요. 다시 로그인하면 메시지는 그대로 있어요.',
+    logOut: '로그아웃',
+  },
+  memoryFiles: {
+    workMemoryWorkMd: '작업 기억 (WORK.md)',
+    workMemoryEntryFile: '작업 기억 진입 파일 ({names})',
+    fileDoesntExistAsk: '그 파일이 없어요. 에이전트에게 만들어 달라고 하거나 직접 만들어 주세요.',
+  },
+  rewind: {
+    couldntFindMessage: '그 말을 찾지 못했어요.',
+    cantGoBackMessage: '이 말부터는 다시 할 수 없어요.',
+    selectedMessage: '선택한 말',
+    restartFrom: '‘{text}’부터 다시 시작해요. 그 아래 기록은 에이전트가 기억하지 않아요.',
+  },
+  threadReplies: {
+    couldntLoadThreadReplies: '스레드 답글을 불러오지 못했어요.',
+    couldntContinueLoadingReplies: '답글을 이어서 불러오지 못했어요.',
+    couldntLoadNextReplies: '다음 답글을 불러오지 못했어요.',
+  },
+  workspaceGit: {
+    couldntFindOriginalRepository: '원래 저장소를 찾지 못했어요.',
+    unchecked: '작업 폴더의 git 설정을 확인하지 못했어요.',
+    linkChanged: '작업 폴더의 git 연결이 바뀌었어요.',
+  },
+  calendar: {
+    calendarSyncTokenHas: 'Calendar 맞추기 표가 끝났어요.',
+    eventWasntCreatedSo: '내가 만든 일정이 아니라 메모를 남기지 않아요.',
+  },
+  gmail: {
+    gmailHistoryNumberToo: 'Gmail 기록 번호가 너무 오래됐어요.',
+  },
+  store: {
+    googleConnectionsCantOpened: '이 Mac 키체인을 쓸 수 없어 Google 연결을 열 수 없어요.',
+    googleSignDetailsWerent: '이 Mac 키체인을 쓸 수 없어 Google 로그인 정보를 저장하지 않았어요.',
+  },
+  agentPlatforms: {
+    defaultSettings: '기본 설정',
+  },
+  flowGate: {
+    platformCantRunAsk: '이 플랫폼은 매번 묻기로 실행할 수 없어요.',
+  },
+  folderChanges: {
+    couldntCheckFilter: '필터를 확인하지 못했어요.',
+  },
+  plainStorage: {
+    fileOlderFormat: '예전 형식의 파일이에요.',
+  },
+  previewKind: {
+    isntUtf8So: 'UTF-8이 아니어서 EUC-KR(CP949)로 읽었어요. 글자가 깨져 보이면 다운로드해서 봐 주세요.',
+  },
+  quoteOriginals: {
+    couldntCheckOriginalMessage: '원본 메시지를 확인하지 못했어요.',
+  },
+  usage: {
+    youveUsedLimit: '{label} 한도를 다 썼어요.',
+    youveUsedLimit2: '{label} 한도를 {used}% 썼어요.',
+  },
+  soloScope: {
+    newTask: '새 작업',
+    agentTitle: '에이전트 · {name}',
+    terminalBusy: '터미널에서 이 작업을 쓰고 있어요. 터미널을 끝내면 여기서 이어 보낼 수 있어요.',
+  },
   codexGuard: {
     why: {
       push: 'push(force push·브랜치 지우기 포함)',
@@ -1152,5 +1216,27 @@ export default {
     botResting: (p) => `${p.who} 지금 쉬고 있어요. 주인의 Mac이 꺼져 있거나 ${p.where} 호출을 받을 준비가 되지 않았어요. 구성원 목록에 ‘호출 가능’이 표시되면 다시 보내 주세요.`,
     cantCall: '‘{label}’ 봇을 부를 수 없어요. @ 목록에서 봇을 선택해 주세요.',
     addMessage: '봇에게 보낼 내용을 함께 입력해 주세요.',
+  },
+  autoAnswer: {
+    notice: '받은 질문은 내 봇이 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.',
+  },
+  remoteImage: {
+    tooBig: '이미지가 너무 커서 폰으로 보내지 못했어요.',
+  },
+  sessionControl: {
+    off: '꺼짐',
+    context: {
+      system_prompt: '시스템 프롬프트',
+      system_tools: '시스템 도구',
+      mcp_tools: 'MCP 도구',
+      mcp_instructions: 'MCP 안내',
+      custom_agents: '에이전트',
+      memory_files: '메모리 파일',
+      skills: '스킬',
+      messages: '메시지',
+      autocompact_buffer: '자동 압축 여유',
+      compact_buffer: '압축 여유',
+      free_space: '남은 공간',
+    },
   },
 };

@@ -6,6 +6,7 @@
 //         poll: { gmail: { historyId, lastPollAt, seen }, calendar: { lastPollAt, cals: { [id]: { syncToken, events } }, reminded, invited } } }
 import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { safeBox } from '../../keyStore.mjs';
+import { t } from '../../../core/i18n/index.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code, friendly: true });
 
@@ -23,7 +24,7 @@ export class GoogleStore {
   async #load() {
     if (this.data) return this.data;
     if (!existsSync(this.file)) { this.data = { v: 1, accounts: {} }; return this.data; }
-    if (!(await this.box.available())) throw fail('keychain', '이 Mac 키체인을 쓸 수 없어 Google 연결을 열 수 없어요.');
+    if (!(await this.box.available())) throw fail('keychain', t('main.store.googleConnectionsCantOpened'));
     try {
       const v = JSON.parse(await this.box.open(readFileSync(this.file)));
       this.data = v && typeof v === 'object' && v.accounts ? v : { v: 1, accounts: {} };
@@ -35,7 +36,7 @@ export class GoogleStore {
   }
 
   async #save() {
-    if (!(await this.box.available())) throw fail('keychain', '이 Mac 키체인을 쓸 수 없어 Google 로그인 정보를 저장하지 않았어요.');
+    if (!(await this.box.available())) throw fail('keychain', t('main.store.googleSignDetailsWerent'));
     const sealed = await this.box.seal(JSON.stringify(this.data));
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, sealed, { mode: 0o600 });

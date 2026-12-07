@@ -34,6 +34,7 @@
 // Electron 을 쓰지 않아요(시험: test/workspaceGit.test.mjs).
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
 
 /** 모든 작업 공간 git 에 주는 보호 설정(키, 값): 명령을 실행시키는 설정 끄기·하위 모듈로 들어가지 않기·원격에 붙지 않기. */
 export const GUARD_CONFIG = [
@@ -73,11 +74,9 @@ export function filterNames(listing) {
   return [...names];
 }
 
-export const UNCHECKED = '작업 폴더의 git 설정을 확인하지 못했어요.';
-export const uncheckedError = () => Object.assign(new Error(UNCHECKED), { code: 'git_unchecked' });
-export const LINK_CHANGED = '작업 폴더의 git 연결이 바뀌었어요.';
+export const uncheckedError = () => Object.assign(new Error(t('main.workspaceGit.unchecked')), { code: 'git_unchecked' });
 
-export const linkError = () => Object.assign(new Error(LINK_CHANGED), { code: 'git_link_changed' });
+export const linkError = () => Object.assign(new Error(t('main.workspaceGit.linkChanged')), { code: 'git_link_changed' });
 const real = (p) => { try { return realpathSync.native(p); } catch { return ''; } };
 const inside = (base, p) => { const r = relative(base, p); return !!r && !r.startsWith('..') && !isAbsolute(r); };
 const plainDir = (p) => { try { const s = lstatSync(p); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; } };
@@ -141,7 +140,7 @@ export async function worktreeGit(gitRun, rec, args, opts = {}) {
 /** 원래 저장소 쪽 git(브랜치·worktree 목록·커밋 세기). 공통 git 폴더를 넘겨 작업 폴더 안을 보지 않아요. */
 export function repoGit(gitRun, rec, args, opts = {}) {
   const common = commonDir(rec);
-  if (!common) return Promise.reject(Object.assign(new Error('원래 저장소를 찾지 못했어요.'), { code: 'no_repo' }));
+  if (!common) return Promise.reject(Object.assign(new Error(t('main.workspaceGit.couldntFindOriginalRepository')), { code: 'no_repo' }));
   return gitRun(['--git-dir', common, ...args], { ...opts, cwd: rec.top && plainDir(rec.top) ? rec.top : common, env: guardEnv(opts.env || process.env) });
 }
 
