@@ -642,7 +642,7 @@ export class RemoteAi {
     if (item.choice) return { ...base, questions: (item.questions || []).map((q) => ({ id: q.id, header: q.header, question: q.question, multi: !!q.multi, options: (q.options || []).map((o) => ({ label: o.label, description: o.description, ...(o.preview ? { preview: str(o.preview, 2000) } : {}) })) })) };
     const detail = String(item.detail ?? '');
     return {
-      ...base, summary: str(item.summary, 300), detail: detail.slice(0, DETAIL_MAX), lines: item.lines || 0, headLines: item.headLines === 2 ? 2 : 0, diff: !!item.diff,
+      ...base, summary: str(item.summary, 300), detail: detail.slice(0, DETAIL_MAX), lines: item.lines || 0, ...(item.headLines === 2 ? { headLines: 2 } : {}), diff: !!item.diff,
       ...(item.server ? { server: str(item.server, 200) } : {}), ...(item.cwd ? { cwd: str(item.cwd, 2000) } : {}), ...(item.outside ? { outside: true } : {}),
       ...(item.reason ? { reason: str(item.reason, 2000) } : {}), context: item.context || { kind: 'chat' },
       ...(item.kind === 'plan' ? { planChoices: (item.planChoices || [['plan-default'], ['plan-acceptEdits']]).map((c) => ({ value: c[0], label: c[1] || '', description: c[2] || '' })) } : {}),
