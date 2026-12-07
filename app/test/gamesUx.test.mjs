@@ -121,7 +121,7 @@ test('경주 화면은 메인 스레드에서 경주를 굴리지 않음(useRace
     const src = read(p);
     assert.doesNotMatch(src, /raceOf\(/, `${p}: 그리는 중에 raceOf 로 굴리지 않음`);
     assert.match(src, /useRace\(/, p);
-    assert.match(src, /LoadingText text="경주를 준비하는 중"/, p);
+    assert.match(src, p.startsWith('src/') ? /LoadingText text=\{t\('games\.raceUi\.preparing'\)\}/ : /LoadingText text="경주를 준비하는 중"/, p);
   }
   const worker = read('src/lib/gameWork.js');
   assert.match(worker, /new Worker\(new URL\('\.\/gameWork\.worker\.js', import\.meta\.url\), \{ type: 'module' \}\)/);
@@ -132,7 +132,8 @@ test('게임 고르기 창(Mac·폰): 진행 중인 게임 수를 받기 전에�
   const mac = read('src/components/Game.jsx');
   assert.doesNotMatch(mac, /live != null \|\| entry\.legacy/);
   assert.match(mac, /const enabled = st\.enabled && !\(old && !entry\.legacy\);/);
-  assert.match(mac, /진행 중인 게임 확인하는 중/);
+  assert.match(mac, /LoadingText className="game-pick-wait" text=\{t\('games\.gameUi\.pickWait'\)\}/);
+  assert.equal(ko.games.gameUi.pickWait, '진행 중인 게임 확인하는 중');
   const phone = read('../mobile/src/ui/Game.jsx');
   assert.doesNotMatch(phone, /!entry\.legacy && live != null/);
   assert.match(phone, /진행 중인 게임 확인하는 중/);
@@ -245,7 +246,8 @@ test('오목 수 다시 보기: 같은 빠르기 부품, 자동 재생 간격이
 
 test('돌림판: 도는 동안 [바로 보기]가 있고, 누르면 움직임 없이 멈출 칸으로(이 화면만)', async () => {
   const src = read('src/components/GameBodies.jsx');
-  assert.match(src, /className="btn text sm wheel-skip" onClick=\{skip\}>바로 보기</);
+  assert.match(src, /className="btn text sm wheel-skip" onClick=\{skip\}>\{t\('games\.bodyUi\.wheel\.skip'\)\}</);
+  assert.equal(ko.games.bodyUi.wheel.skip, '바로 보기');
   assert.match(src, /wheel-spin\$\{spinning \? ' moving' : ''\}\$\{skipped \? ' skip' : ''\}/);
   for (const p of ['src/styles.css', '../mobile/src/ui/games.css']) assert.match(read(p), /\.wheel-spin\.skip \{ transition: none; \}/, p);
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });

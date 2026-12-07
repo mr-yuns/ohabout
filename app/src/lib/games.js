@@ -50,13 +50,13 @@ export const peekGame = (id) => publics.get(id) || null;
 
 /** 카드가 그릴 공개 상태: 보관소와 글에 붙어 온 것(fallback) 가운데 판 번호가 큰 것 */
 export function useGame(id, fallback = null) {
-  useSyncExternalStore(subscribe, () => version);
+  useSyncExternalStore(subscribe, () => version, () => version);
   const kept = publics.get(id);
   if (!kept) return fallback;
   return !fallback || kept.v >= fallback.v ? kept : fallback;
 }
 export function useGamePrivate(id) {
-  useSyncExternalStore(subscribe, () => version);
+  useSyncExternalStore(subscribe, () => version, () => version);
   return privates.get(id) || null;
 }
 
