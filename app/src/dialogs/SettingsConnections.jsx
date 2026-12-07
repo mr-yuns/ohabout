@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BusyButton, Icon } from '../ui.jsx';
+import { useT } from '../lib/i18n.jsx';
 import { connLine, providerIcon } from '../lib/serviceBots.js';
 import { connStatusOf } from '../../core/serviceBotText.mjs';
 import { GithubMineRows, GithubServerRow, useGithubConnect } from '../components/ServiceBotGithub.jsx';
@@ -18,12 +19,13 @@ import { GoogleMineRows, useGoogle } from '../components/ServiceBotGoogle.jsx';
 
 /** 설정 › 연결 자료(GET /api/svc-connect). 설정 왼쪽 메뉴의 배지(손볼 연결 수)도 여기서. enabled: features.svcBotConnectors */
 export function useSvcConnect(enabled) {
+  const { t } = useT();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     if (!enabled) return;
-    try { setData(await window.room.api('GET', '/api/svc-connect')); setError(''); } catch (e) { setError(e?.message || '연결을 불러오지 못했어요.'); }
-  }, [enabled]);
+    try { setData(await window.room.api('GET', '/api/svc-connect')); setError(''); } catch (e) { setError(e?.message || t('settings.connections.loadFailed')); }
+  }, [enabled, t]);
   useEffect(() => {
     void load();
     if (!enabled) return undefined;
@@ -40,6 +42,7 @@ function Chip({ status }) {
 }
 
 function ConnRow({ c, canDrop, onDrop }) {
+  const { t } = useT();
   const [sure, setSure] = useState(false);
   const G = Icon[providerIcon(c.provider)] || Icon.Plug;
   return (
@@ -51,8 +54,8 @@ function ConnRow({ c, canDrop, onDrop }) {
       </div>
       <Chip status={c.status} />
       {canDrop && (sure
-        ? <><button type="button" className="btn sm text" onClick={() => setSure(false)}>그대로 두기</button><BusyButton className="btn sm danger" onClick={onDrop}>끊기</BusyButton></>
-        : <button type="button" className="btn sm" onClick={() => setSure(true)} title="끊으면 이 연결을 쓰는 봇의 트리거가 멈춰요">끊기</button>)}
+        ? <><button type="button" className="btn sm text" onClick={() => setSure(false)}>{t('settings.connections.keep')}</button><BusyButton className="btn sm danger" onClick={onDrop}>{t('settings.connections.drop')}</BusyButton></>
+        : <button type="button" className="btn sm" onClick={() => setSure(true)} title={t('settings.connections.dropTip')}>{t('settings.connections.drop')}</button>)}
     </div>
   );
 }
@@ -62,6 +65,7 @@ function ConnRow({ c, canDrop, onDrop }) {
 const serverNameOf = (url) => { try { const parts = new URL(url).hostname.split('.'); return (parts[0] === 'www' && parts.length > 2 ? parts[1] : parts[0]) || ''; } catch { return ''; } };
 
 export default function SettingsConnections({ conn, onToast }) {
+  const { t } = useT();
   const { data, error, load } = conn;
   const [adding, setAdding] = useState(null); // 손으로 잇는 공급자 id
   const [extId, setExtId] = useState('');
@@ -77,7 +81,7 @@ export default function SettingsConnections({ conn, onToast }) {
   const hasGoogle = (data?.providers || []).some((p) => p.id === 'google');
   const gg = useGoogle(!!data && hasGoogle);
   const own = (c) => (c.provider === 'gitlab' && !!gl.data) || (c.provider === 'jira' && !!jr.data) || (c.provider === 'slack' && !!sl.data) || (c.provider === 'google' && !!gg.st); // 공급자 자료를 받으면 공급자 줄이 따로 그려요
-  if (!data) return <><h2>연결</h2>{error ? <p className="error-text" role="alert">{error}</p> : <p className="set-sub">불러오는 중</p>}</>;
+  if (!data) return <><h2>{t('settings.nav.connections')}</h2>{error ? <p className="error-text" role="alert">{error}</p> : <p className="set-sub">{t('common.loading')}</p>}</>;
   const srv = data.server || {};
   const providers = data.providers || [];
   const userProviders = providers.filter((p) => p.scope === 'user');
@@ -85,42 +89,42 @@ export default function SettingsConnections({ conn, onToast }) {
   const manual = providers.filter((p) => p.identity === 'manual');
   const label0 = (id) => providers.find((p) => p.id === id)?.label || id;
   const drop = async (c, refresh = null) => {
-    try { await window.room.api('DELETE', `/api/svc-connect/connections/${c.id}`); onToast(`${c.providerLabel} 연결을 끊었어요. 이 연결을 쓰던 트리거는 멈췄어요.`); await Promise.all([load(), refresh?.()]); } catch (e) { onToast(e.message, null, 'error'); }
+    try { await window.room.api('DELETE', `/api/svc-connect/connections/${c.id}`); onToast(t('settings.connections.dropped', { provider: c.providerLabel })); await Promise.all([load(), refresh?.()]); } catch (e) { onToast(e.message, null, 'error'); }
   };
   const check = async () => {
     try { await window.room.api('POST', '/api/svc-connect/server/check', {}); await load(); } catch (e) { onToast(e.message, null, 'error'); }
   };
   const unlink = async (i) => {
-    try { await window.room.api('DELETE', `/api/svc-connect/identities/${i.provider}/${encodeURIComponent(i.extId)}`); onToast('외부 계정을 끊었어요.'); await load(); } catch (e) { onToast(e.message, null, 'error'); }
+    try { await window.room.api('DELETE', `/api/svc-connect/identities/${i.provider}/${encodeURIComponent(i.extId)}`); onToast(t('settings.connections.unlinked')); await load(); } catch (e) { onToast(e.message, null, 'error'); }
   };
   const link = async () => {
     try {
       await window.room.api('POST', '/api/svc-connect/identities', { provider: adding, extId: extId.trim(), label: label.trim() });
       setAdding(null); setExtId(''); setLabel('');
-      onToast('외부 계정을 이었어요.');
+      onToast(t('settings.connections.linked'));
       await load();
     } catch (e) { onToast(e.message, null, 'error'); }
   };
-  const reach = srv.reachable === true && srv.https ? { tone: 'ok', text: '바깥에서 닿아요' }
-    : srv.problem ? { tone: 'bad', text: srv.problem } : { tone: '', text: '아직 확인하지 않았어요' };
+  const reach = srv.reachable === true && srv.https ? { tone: 'ok', text: t('settings.connections.reachable') }
+    : srv.problem ? { tone: 'bad', text: srv.problem } : { tone: '', text: t('settings.connections.notChecked') };
   return (
     <>
-      <h2>연결</h2>
-      <p className="set-sub">GitHub·GitLab·Jira·Slack·Google 같은 외부 서비스를 서비스 봇에 잇는 곳이에요.</p>
+      <h2>{t('settings.nav.connections')}</h2>
+      <p className="set-sub">{t('settings.connections.sub')}</p>
 
       {data.admin && <>
-      <h3 className="conn-h">이 서버<span className="conn-admin"><Icon.Shield size={11} />관리자</span></h3>
-      <p className="set-desc">관리자에게만 보여요.</p>
+      <h3 className="conn-h">{t('settings.connections.thisServer')}<span className="conn-admin"><Icon.Shield size={11} />{t('settings.connections.admin')}</span></h3>
+      <p className="set-desc">{t('settings.adminOnly')}</p>
       <div className="conn-card">
         <div className={`conn-row${reach.tone === 'bad' ? ' bad' : ''}`}>
           <span className="conn-icon gray" aria-hidden="true"><Icon.Link size={16} /></span>
           <div className="conn-text">
-            <b>서버 공개 주소</b>
-            <small><code>{srv.publicUrl || '(비어 있음)'}</code> · GitHub·Slack·GitLab·Jira가 이 주소로 보내요</small>
-            {reach.tone === 'bad' && <small className="conn-bad">외부 연결(GitHub·Slack·GitLab·Jira)을 사용할 수 없어요. room.env 의 PUBLIC_URL 을 https 주소로 입력해 주세요.</small>}
+            <b>{t('settings.connections.publicUrl')}</b>
+            <small><code>{srv.publicUrl || t('settings.connections.empty')}</code> · {t('settings.connections.publicUrlSub')}</small>
+            {reach.tone === 'bad' && <small className="conn-bad">{t('settings.connections.unreachable')}</small>}
           </div>
           <span className={`conn-reach ${reach.tone}`}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : reach.tone === 'bad' ? <Icon.Info size={13} /> : null}{reach.text}</span>
-          {data.admin && <BusyButton className="btn sm" onClick={check}>다시 확인</BusyButton>}
+          {data.admin && <BusyButton className="btn sm" onClick={check}>{t('settings.connections.recheck')}</BusyButton>}
         </div>
         {data.admin && hasGithub && <GithubServerRow gh={gh} serverName={serverNameOf(srv.publicUrl)} usable={!!srv.usable} onToast={onToast}
           onDrop={() => { const c = (data.serverConnections || []).find((x) => x.provider === 'github'); return c ? drop(c).then(gh.load) : null; }} />}
@@ -128,14 +132,14 @@ export default function SettingsConnections({ conn, onToast }) {
         {data.admin && !hasGithub && !(data.serverConnections || []).length && (
           <div className="conn-row empty">
             <span className="conn-icon gray" aria-hidden="true"><Icon.Server size={16} /></span>
-            <div className="conn-text"><b>서버 연결이 없어요</b><small>{serverProviders.length ? `이 서버에서 만들 수 있는 연결: ${serverProviders.map((p) => p.label).join(' · ')}` : '이 서버에 꽂힌 서버 단위 연결(GitHub 앱 등)이 아직 없어요.'}</small></div>
+            <div className="conn-text"><b>{t('settings.connections.noServerConn')}</b><small>{serverProviders.length ? t('settings.connections.serverCan', { list: serverProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.serverNone')}</small></div>
           </div>
         )}
       </div>
       </>}
 
-      <h3 className="conn-h">내 연결</h3>
-      <p className="set-desc">한 번 이으면 다음 봇부터 다시 묻지 않고, 봇에서는 [켜기]만 해요. 끊으면 이 연결을 쓰는 봇의 트리거가 멈춰요.</p>
+      <h3 className="conn-h">{t('settings.connections.mine')}</h3>
+      <p className="set-desc">{t('settings.connections.mineDesc')}</p>
       <div className="conn-card">
         {(data.mine || []).filter((c) => !own(c)).map((c) => <ConnRow key={c.id} c={c} canDrop onDrop={() => drop(c)} />)}
         {hasGithub && <GithubMineRows gh={gh} onToast={onToast} />}
@@ -146,37 +150,37 @@ export default function SettingsConnections({ conn, onToast }) {
         {!(data.mine || []).length && !(hasGithub && gh.data?.app) && !(hasGitlab && gl.data) && !(hasJira && jr.data) && !(hasSlack && sl.data) && !(hasGoogle && gg.st) && (
           <div className="conn-row empty">
             <span className="conn-icon gray" aria-hidden="true"><Icon.Plug size={16} /></span>
-            <div className="conn-text"><b>아직 이은 연결이 없어요</b><small>{userProviders.length ? `이 서버에서 이을 수 있는 연결: ${userProviders.map((p) => p.label).join(' · ')}` : '이 서버에서 사용할 수 있는 외부 연결이 아직 없어요. 관리자가 켜면 여기에서 이어요.'}</small></div>
+            <div className="conn-text"><b>{t('settings.connections.noMine')}</b><small>{userProviders.length ? t('settings.connections.userCan', { list: userProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.userNone')}</small></div>
           </div>
         )}
       </div>
 
-      <h3 className="conn-h">내 외부 계정</h3>
-      <p className="set-desc">다른 사람의 봇이 나를 알아보고, 내 봇이 내 행동을 거를 때 써요. Jira는 확인된 같은 이메일이면 저절로, Slack은 구성 토큰을 붙여 넣거나 봇 앱을 설치하거나 [Slack 계정 잇기]로 이어요.</p>
+      <h3 className="conn-h">{t('settings.connections.ids')}</h3>
+      <p className="set-desc">{t('settings.connections.idsDesc')}</p>
       <div className="conn-card conn-ids">
         {(data.identities || []).map((i) => {
           const G = Icon[providerIcon(i.provider)] || Icon.Plug;
           return (
-            <span key={`${i.provider}:${i.extId}`} className="conn-id" title={`${label0(i.provider)} · ${i.how === 'oauth' ? '로그인으로 이음' : i.how === 'email' ? '같은 이메일로 이음' : '직접 이음'}`}>
+            <span key={`${i.provider}:${i.extId}`} className="conn-id" title={`${label0(i.provider)} · ${i.how === 'oauth' ? t('settings.connections.howOauth') : i.how === 'email' ? t('settings.connections.howEmail') : t('settings.connections.howManual')}`}>
               <G size={13} /><span>{i.label || i.extId}</span>
-              <button type="button" className="icon-btn xs" aria-label={`${label0(i.provider)} 외부 계정 끊기`} onClick={() => unlink(i)}><Icon.Close size={11} /></button>
+              <button type="button" className="icon-btn xs" aria-label={t('settings.connections.unlinkLabel', { provider: label0(i.provider) })} onClick={() => unlink(i)}><Icon.Close size={11} /></button>
             </span>
           );
         })}
         {manual.filter((p) => !(data.identities || []).some((i) => i.provider === p.id)).map((p) => (
-          <button key={p.id} type="button" className="conn-id dashed" onClick={() => setAdding(p.id)}><Icon.Plus size={12} />{p.label} 잇기</button>
+          <button key={p.id} type="button" className="conn-id dashed" onClick={() => setAdding(p.id)}><Icon.Plus size={12} />{t('settings.connections.link', { provider: p.label })}</button>
         ))}
-        {!(data.identities || []).length && !manual.length && <small className="set-desc">이은 외부 계정이 없어요. 공급자 로그인으로 이으면 여기에 보여요.</small>}
+        {!(data.identities || []).length && !manual.length && <small className="set-desc">{t('settings.connections.noIds')}</small>}
         {adding && (
           <div className="conn-add">
-            <input className="input sm" placeholder={adding === 'jira' ? 'Jira 사이트/accountId (예: acme.atlassian.net/5b10a…)' : `${label0(adding)} 계정 번호`} value={extId} onChange={(e) => setExtId(e.target.value)} aria-label="외부 계정 번호" />
-            <input className="input sm" placeholder="보일 이름(선택)" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="보일 이름" />
-            <button type="button" className="btn sm text" onClick={() => setAdding(null)}>취소</button>
-            <BusyButton className="btn sm primary" disabled={!extId.trim()} onClick={link}>잇기</BusyButton>
+            <input className="input sm" placeholder={adding === 'jira' ? t('settings.connections.jiraPh') : t('settings.connections.idPh', { provider: label0(adding) })} value={extId} onChange={(e) => setExtId(e.target.value)} aria-label={t('settings.connections.idLabel')} />
+            <input className="input sm" placeholder={t('settings.connections.namePh')} value={label} onChange={(e) => setLabel(e.target.value)} aria-label={t('settings.connections.nameLabel')} />
+            <button type="button" className="btn sm text" onClick={() => setAdding(null)}>{t('common.cancel')}</button>
+            <BusyButton className="btn sm primary" disabled={!extId.trim()} onClick={link}>{t('settings.connections.linkBtn')}</BusyButton>
           </div>
         )}
       </div>
-      <p className="conn-foot"><Icon.Lock size={12} />서버는 GitHub·Slack·GitLab·Jira 이벤트를 메모리에서 잠깐 보고 나만 볼 수 있게 보호해 둬요. 이메일·일정 내용은 서버를 지나지 않아요(Google 은 이 Mac 이 직접 확인해요).</p>
+      <p className="conn-foot"><Icon.Lock size={12} />{t('settings.connections.foot')}</p>
     </>
   );
 }

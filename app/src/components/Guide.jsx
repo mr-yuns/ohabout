@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui.jsx';
+import { useT } from '../lib/i18n.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { LOCKED_LONG } from '../lib/locked.js';
@@ -8,30 +9,33 @@ import { GUIDE_MAX, readGuideFiles } from '../lib/guideFile.js';
 // 이 방의 AI 지침: 마크다운으로 그리고, 길면 처음 몇 줄만 보여 줍니다.
 // 펼치면 지침 전체가 패널 안에서 이어져 보이고(안쪽 스크롤 없음), 접기 단추는 읽는 동안 아래에 붙어 있어요.
 export function GuideText({ text, open, onToggle }) {
+  const { t } = useT();
   const long = text.length > 400 || text.split('\n').length > 8;
   return (
     <>
       <Markdown text={text} className={`ai-guide ai-text selectable${long && !open ? ' clamped' : ''}`} />
-      {long && <div className={`guide-toggle${open ? ' sticky' : ''}`}><button className="link-btn" aria-expanded={open} onClick={onToggle}>{open ? '접기' : '더 보기'}</button></div>}
+      {long && <div className={`guide-toggle${open ? ' sticky' : ''}`}><button className="link-btn" aria-expanded={open} onClick={onToggle}>{open ? t('settings.guide.less') : t('settings.guide.more')}</button></div>}
     </>
   );
 }
 
 // 방 정보와 진행 현황 창이 같이 쓰는 "이 방의 AI 지침" 구역(제목 줄 아래의 내용). 구성원 누구나 보고, 고칠 수 있는 사람에게는 [지침 적기]/[지침 고치기]가 나옵니다.
 export function GuideSection({ room, canEdit, open, onToggle, onEdit }) {
+  const { t } = useT();
   return (
     <>
       {room.aiGuideLocked ? <p className="section-empty">{sentenceLines(LOCKED_LONG[room.aiGuideLocked] || LOCKED_LONG.failed)}</p>
         : room.aiGuide ? <GuideText text={room.aiGuide} open={open} onToggle={onToggle} />
-          : <p className="section-empty">아직 없어요.</p>}
+          : <p className="section-empty">{t('settings.guide.none')}</p>}
       {/* 열쇠를 기다리는 중이면 지침 칸이 막혀 있으므로 단추를 숨깁니다(링크 줄과 같음). */}
-      {room.aiGuideLocked !== 'waiting' && canEdit && !room.archived && <button type="button" className="quiet-row" onClick={onEdit}><Icon.Edit size={16} />{room.aiGuide ? '지침 수정' : '지침 적기'}</button>}
+      {room.aiGuideLocked !== 'waiting' && canEdit && !room.archived && <button type="button" className="quiet-row" onClick={onEdit}><Icon.Edit size={16} />{room.aiGuide ? t('settings.guide.edit') : t('settings.guide.write')}</button>}
     </>
   );
 }
 
 // 지침 입력칸(새 방·방 설정이 같이 씁니다): 직접 쓰기, md·txt 파일 끌어다 놓기·첨부, 글자 수. 한도를 넘으면 칸 아래에 알립니다.
 export function GuideEditor({ id, value, onChange, onLoadingChange, disabled = false, placeholder }) {
+  const { t } = useT();
   const [file, setFile] = useState(''); // 지침을 가져온 파일 이름(저장하지 않는 화면 상태)
   const [note, setNote] = useState('');
   const [appended, setAppended] = useState(false);
@@ -67,10 +71,10 @@ export function GuideEditor({ id, value, onChange, onLoadingChange, disabled = f
         <>
           <input ref={input} type="file" multiple accept=".md,.markdown,.txt" hidden onChange={(e) => { load(e.target.files); e.target.value = ''; }} />
           <div className="guide-tools">
-            <button type="button" className="btn sm" onClick={() => input.current?.click()}><Icon.Clip size={14} />파일 첨부</button>
-            <span className={`guide-count${n > GUIDE_MAX ? ' over' : ''}`}>{n.toLocaleString('ko-KR')} / {GUIDE_MAX.toLocaleString('ko-KR')}자</span>
+            <button type="button" className="btn sm" onClick={() => input.current?.click()}><Icon.Clip size={14} />{t('settings.guide.attach')}</button>
+            <span className={`guide-count${n > GUIDE_MAX ? ' over' : ''}`}>{t('settings.guide.count', { n, max: GUIDE_MAX })}</span>
           </div>
-          {file && !note && <span className="guide-note">{appended ? `${file}의 내용을 기존 지침 뒤에 붙였어요.` : `${file}에서 가져왔어요.`}</span>}
+          {file && !note && <span className="guide-note">{appended ? t('settings.guide.appended', { file }) : t('settings.guide.imported', { file })}</span>}
           {note && <span className="guide-note error-text" role="alert">{note}</span>}
         </>
       )}

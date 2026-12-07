@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
+import { useT } from '../lib/i18n.jsx';
 import { folderName } from '../lib/soloList.js';
 import { matchSessions, sessionChoices, switchDestination } from '../lib/sessionSwitcher.js';
 import { layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
@@ -8,6 +9,7 @@ const ROW_HEIGHT = 60;
 const EMPTY = { rows: [], errors: {}, home: '' };
 
 export default function SessionSwitcher({ tabs, active, anchor, lastRefresh, onChoose, onClose }) {
+  const { t } = useT();
   const [data, setData] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -84,15 +86,15 @@ export default function SessionSwitcher({ tabs, active, anchor, lastRefresh, onC
     const next = Math.abs(delta) === 1 ? (selected + delta + hits.length) % hits.length : Math.max(0, Math.min(hits.length - 1, selected + delta));
     setPointed(hits[next].id);
   }
-  return <Modal bare containFocus title="작업으로 이동" size="session-switcher" onClose={onClose}>
+  return <Modal bare containFocus title={t('settings.switcher.title')} size="session-switcher" onClose={onClose}>
     <div className="palette-input">
       <Icon.Search size={17} />
-      <input data-autofocus role="combobox" aria-label="작업으로 이동" aria-expanded="true" aria-autocomplete="list" aria-controls={listId}
-        aria-activedescendant={hits.length ? `${listId}-${selected}` : undefined} placeholder="이름·폴더·에이전트로 검색"
+      <input data-autofocus role="combobox" aria-label={t('settings.switcher.title')} aria-expanded="true" aria-autocomplete="list" aria-controls={listId}
+        aria-activedescendant={hits.length ? `${listId}-${selected}` : undefined} placeholder={t('settings.switcher.placeholder')}
         value={query} onChange={e => { setQuery(e.target.value); setPointed(null); }} onKeyDown={keyDown} />
-      <IconButton label="닫기" shortcut="Esc" onClick={onClose}><Icon.Close size={16} /></IconButton>
+      <IconButton label={t('common.close')} shortcut="Esc" onClick={onClose}><Icon.Close size={16} /></IconButton>
     </div>
-    <div ref={list} id={listId} role="listbox" aria-label="작업 검색 결과" className="switch-results" onScroll={e => setTop(e.currentTarget.scrollTop)}>
+    <div ref={list} id={listId} role="listbox" aria-label={t('settings.switcher.results')} className="switch-results" onScroll={e => setTop(e.currentTarget.scrollTop)}>
       <div className="switch-items" style={{ height: total }}>
         {rows.map(({ i }) => {
           const c = hits[i];
@@ -102,18 +104,18 @@ export default function SessionSwitcher({ tabs, active, anchor, lastRefresh, onC
             onMouseDown={e => e.preventDefault()} onClick={() => onChoose(c)}>
             {c.terminal ? <Icon.Terminal size={16} /> : c.tab?.kind === 'new' ? <Icon.Plus size={16} /> : <Icon.Chat size={16} />}
             <span className="palette-main"><span className="switch-title" title={c.title}>{c.title}</span><span className="palette-snippet" title={detail}>{detail}</span></span>
-            {c.row?.pinned && <span className="switch-pin" aria-label="고정한 작업"><Icon.Pin size={13} /></span>}
-            {c.index >= 0 && <span className="palette-meta">{c.id === active ? '현재 탭' : '열린 탭'} {c.index + 1}</span>}
+            {c.row?.pinned && <span className="switch-pin" aria-label={t('settings.switcher.pinned')}><Icon.Pin size={13} /></span>}
+            {c.index >= 0 && <span className="palette-meta">{c.id === active ? t('settings.switcher.currentTab') : t('settings.switcher.openTab')} {c.index + 1}</span>}
           </button>;
         })}
       </div>
     </div>
-    {!hits.length && <div className="palette-empty" role="status">{loading ? <LoadingText text="작업을 불러오는 중" /> : query.trim() ? `‘${query.trim()}’에 맞는 작업이 없어요.` : '아직 열어 본 작업이 없어요.'}</div>}
-    {error && <div className="palette-more warn" role="status">{error} <button className="link-btn" onClick={() => setAttempt(n => n + 1)}>다시 시도</button></div>}
+    {!hits.length && <div className="palette-empty" role="status">{loading ? <LoadingText text={t('settings.switcher.loading')} /> : query.trim() ? t('settings.switcher.noMatch', { query: query.trim() }) : t('settings.switcher.none')}</div>}
+    {error && <div className="palette-more warn" role="status">{error} <button className="link-btn" onClick={() => setAttempt(n => n + 1)}>{t('common.retry')}</button></div>}
     <div className="palette-foot switch-foot">
-      <span><kbd>↑</kbd><kbd>↓</kbd> 이동</span><span><kbd>Enter</kbd> 열기</span>
-      <button type="button" disabled={!canSplit} onClick={() => onChoose(hits[selected], 'right')}><kbd>⌘Enter</kbd> 오른쪽에 열기</button>
-      <button type="button" disabled={!canSplit} onClick={() => onChoose(hits[selected], 'bottom')}><kbd>⌘⇧Enter</kbd> 아래에 열기</button>
+      <span><kbd>↑</kbd><kbd>↓</kbd> {t('settings.switcher.move')}</span><span><kbd>Enter</kbd> {t('settings.switcher.open')}</span>
+      <button type="button" disabled={!canSplit} onClick={() => onChoose(hits[selected], 'right')}><kbd>⌘Enter</kbd> {t('settings.switcher.openRight')}</button>
+      <button type="button" disabled={!canSplit} onClick={() => onChoose(hits[selected], 'bottom')}><kbd>⌘⇧Enter</kbd> {t('settings.switcher.openBelow')}</button>
     </div>
   </Modal>;
 }

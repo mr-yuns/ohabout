@@ -8,6 +8,7 @@ import { createRoomServer } from '../../server/src/server.js';
 import * as e2ee from '../electron/e2ee.mjs';
 import * as account from '../electron/account.mjs';
 import { Connection } from '../electron/connection.mjs';
+import { readKoSource } from './koSource.mjs';
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized, DELETION_PATH } from '../electron/accountDeletion.mjs';
 import { isAccountDeletionSend } from '../electron/ipcGuard.mjs';
 import { expiredNotice } from '../src/lib/notices.js';
@@ -250,7 +251,7 @@ test('삭제 요청은 일반 API 통로로 직접 보낼 수 없고(조회만 �
 });
 
 test('화면 글: 삭제 카드·확인 창·로그인 화면 안내에 금지어가 없고, 폰과 같은 문구·단계를 쓴다', () => {
-  const ui = readFileSync(new URL('../src/dialogs/AccountDelete.jsx', import.meta.url), 'utf8');
+  const ui = readKoSource(new URL('../src/dialogs/AccountDelete.jsx', import.meta.url), 'utf8');
   const notices = [expiredNotice('deletion_removed'), expiredNotice('deletion_processing'), expiredNotice('account_deleted')].join('\n');
   const BANNED = /열쇠|(?<![가-힣])키(?![가-힣])|지문|본인 확인 번호|내 번호|암호문|서명|잠긴 값|풀 수 없|격리|복구 증명|구성원 확인|huddle|Oh! About|Collab Room|채팅방|그룹 채팅/i;
   const text = [...ui.matchAll(/(['"`>])([^'"`<>{}\n]*[가-힣][^'"`<>{}\n]*)/g)].map((m) => m[2]).join('\n') + notices;
