@@ -249,7 +249,7 @@ export default {
     room: 'Launch prep',
     time: '2:10 PM',
     peer: 'Dana',
-    ask: "Let's pick a launch time. {name}, what do you think?",
+    ask: "Let's select a launch time. {name}, what do you think?",
     checklist: 'Launch checklist',
     reply: 'Thursday at 2 PM works for me',
     bot: 'Bot',

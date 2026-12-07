@@ -48,7 +48,7 @@ export default {
     server: 'Server',
     netCard: 'Your saved sign-in stays on this Mac. Once connected, it opens without signing in again.',
     sampleChannel: 'Channel · Weekend meetup',
-    sampleMsg1: "Let's pick a time to meet. {mention} how about you?",
+    sampleMsg1: "Let's select a time to meet. {mention} how about you?",
     p1Init: 'A',
     p1: 'Alex',
     p2: 'Jamie',

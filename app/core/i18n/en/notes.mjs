@@ -35,7 +35,7 @@ const placeOf = (p) => {
 const STEP = {
   prepare: 'Getting ready',
   readLinks: 'Reading connections and repositories',
-  pickSuggest: 'Looking around and picking suggestions',
+  pickSuggest: 'Looking around and selecting suggestions',
   tidyMemory: 'Tidying up memory',
   writeMemory: 'Saving the tidied memory',
   readMention: 'Reading the message that called the bot',
@@ -497,7 +497,7 @@ export default {
       badCommand: 'The command doesn\'t look right.',
       sendEmpty: 'Nothing to send.',
       commandNeeded: 'Enter a command to run.',
-      cwdNeeded: 'Set a work folder first.',
+      cwdNeeded: 'Set a working folder first.',
       askNeeded: 'Enter what to ask.',
       connectAgent: 'Connect this agent on this Mac first.',
       sideOnlyCc: 'Side questions only work in Claude Code and Codex tasks.',

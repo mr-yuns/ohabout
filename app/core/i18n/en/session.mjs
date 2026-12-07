@@ -27,7 +27,7 @@ export default {
     state: { completed: 'Done', failed: 'Failed', stopped: 'Stopped' },
     taskKind: { agent: 'Sub-agent', shell: 'Command', monitor: 'Watcher', workflow: 'Script', other: 'Background run' },
     checking: 'Checking',
-    noFolder: 'No work folder is connected.',
+    noFolder: 'No working folder is connected.',
     lastModel: 'Latest reply model',
     noUsage: 'No usage information yet.',
     tokens: '{used} / {window} tokens',
@@ -148,7 +148,7 @@ export default {
     day: 'Day',
     time: 'Time',
     request: 'Request to send',
-    placeholder: 'e.g. Summarize the files that changed yesterday in the work folder',
+    placeholder: 'e.g. Summarize the files that changed yesterday in the working folder',
   },
   desk: {
     newReply: 'New reply',

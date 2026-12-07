@@ -1,6 +1,6 @@
 // chat (en)
 // 방 이름·종류를 한 곳으로 부르는 말(이름이 있으면 따옴표 이름, 없으면 종류).
-const placeOf = (p) => (p.name ? (p.kind === 'dm' ? `your direct message with ${p.name}` : p.kind === 'channel' ? `the "${p.name}" channel` : `"${p.name}"`) : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this conversation');
+const placeOf = (p) => (p.name ? (p.kind === 'dm' ? `your direct message with ${p.name}` : p.kind === 'channel' ? `the "${p.name}" channel` : `"${p.name}"`) : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place');
 export default {
   search: {
     today: 'Today',
@@ -112,7 +112,7 @@ export default {
     online: 'Online',
     offline: 'Offline',
     headSub: (p, h) => `${h.plural(p.n, { one: '# member', other: '# members' })}${p.bots ? ` · ${h.plural(p.bots, { one: '# bot', other: '# bots' })}` : ''}${p.desc ? ` · ${p.desc}` : ''}`,
-    opening: (p) => `Opening ${p.title ? `"${p.title}"` : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'the conversation'}`,
+    opening: (p) => `Opening ${p.title ? `"${p.title}"` : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'}`,
     chainStopFailed: "Couldn't stop the bots' conversation. Try again.",
     aiRests: (p) => `The bot is resting in this ${p.dm ? 'direct message' : 'channel'}.`,
     archivedNoWs: "This channel is archived, so you can't ask the work area.",
@@ -347,7 +347,7 @@ export default {
     keepApproving: 'Keep approving the same request',
     allow: 'Allow',
     allowOnce: 'Allow once',
-    shareReply: (p) => `Share this reply to ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this conversation'}?`,
+    shareReply: (p) => `Share this reply to ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'}?`,
     replyToShare: 'Reply to share',
     botWants: 'What the bot wants to do',
     pushFiles: 'Files to push (⚠ CI and repository settings)',
@@ -380,8 +380,8 @@ export default {
     decline: 'Decline',
     alwaysAsk: "Always asks · there's no \"Don't ask again\"",
     inTask: 'In the "{name}" task',
-    inRoom: (p) => `In ${p.name ? `"${p.name}"` : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this conversation'}`,
-    replyVisible: (p) => `Everyone in ${p.name ? `"${p.name}"` : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this conversation'} can see the reply.`,
+    inRoom: (p) => `In ${p.name ? `"${p.name}"` : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'}`,
+    replyVisible: (p) => `Everyone in ${p.name ? `"${p.name}"` : p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'} can see the reply.`,
     action: 'Action',
     mcp: 'MCP server',
     refFolder: 'Reference folder',
@@ -583,7 +583,7 @@ export default {
     notUp: "It hasn't been posted yet. Check the content and send it again.",
     notSent: "It hasn't been sent yet. Check what you're sending.",
     notUpRetype: "It hasn't been posted yet. Enter what you want to share again.",
-    noReceipts: (p) => `This server doesn't support send confirmation. Check ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'the conversation'} first.`,
+    noReceipts: (p) => `This server doesn't support send confirmation. Check ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'} first.`,
     handled: 'This request was already handled.',
     sentQuestion: 'Confirmed the question you sent.',
     sentMessage: 'Confirmed the message you sent.',
@@ -593,12 +593,12 @@ export default {
     viewSent: 'View sent message',
     share: (p) => (p.kind === 'dm' ? 'Share to direct message' : p.kind === 'channel' ? 'Share to channel' : 'Share'),
     asYou: 'Sends what you reviewed under your name.',
-    everyone: (p) => `Everyone in ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'the conversation'} can see it.`,
+    everyone: (p) => `Everyone in ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'} can see it.`,
     ariaQuestion: 'Question to send',
     ariaContent: 'Content to send',
     ariaShare: 'Content to share',
     pickOwner: 'Select an owner first',
-    files: (p) => `Files to share too · Only the ones you select are shared to ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'the conversation'} (up to ${p.max})`,
+    files: (p) => `Files to share too · Only the ones you select are shared to ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'} (up to ${p.max})`,
     created: 'New',
     tooLong: (p, h) => `It's ${h.number(p.n)} characters. Shorten the content you ${p.send ? 'send' : 'share'} to ${h.number(p.max)} characters or fewer.`,
     checkingPrev: 'Checking the earlier send result.',
@@ -641,7 +641,7 @@ export default {
     deadlineFuture: 'Set the closing date and time to later than now.',
     posted: 'Poll posted.',
     make: 'Create poll',
-    desc: (p) => `Only members of ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'the conversation'} can see the question and options.`,
+    desc: (p) => `Only members of ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'} can see the question and options.`,
     posting: 'Posting',
     uploadingTile: 'Uploading',
     post: 'Post poll',
@@ -673,7 +673,7 @@ export default {
     miss: 'Miss',
     posted: 'Ladder game posted.',
     make: 'Create ladder game',
-    desc: (p) => `Enter players and results and a ladder is made at random. Only members of ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'the conversation'} can see it.`,
+    desc: (p) => `Enter players and results and a ladder is made at random. Only members of ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'} can see it.`,
     post: 'Post ladder',
     example: 'e.g. Who buys coffee',
     playersAndResults: 'Players and results',
@@ -828,7 +828,7 @@ export default {
   handoff: { retry: 'Try again' },
   preview: {
     aria: (p) => `Preview of ${placeOf(p)}`,
-    tap: (p) => `Click to keep viewing ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this conversation'}`,
+    tap: (p) => `Click to keep viewing ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this place'}`,
     archived: 'Archived channel · Read-only',
   },
 };
