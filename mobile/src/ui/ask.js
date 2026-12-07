@@ -89,7 +89,7 @@ export function askNoticeText(agent, spaceId) {
   const name = agent?.name || '에이전트';
   const maker = agent?.maker ? `(${agent.maker})` : '';
   const where = agent?.via === 'acp' ? `${name}가 쓰는 서비스로` : `그 에이전트를 만든 곳${maker}으로`;
-  const scope = spaceId === null ? '내가 참여한 모든 워크스페이스의 채널이 대상이에요(다이렉트 메시지는 제외).' : '지금 워크스페이스의 채널만 대상이에요.';
+  const scope = spaceId === null ? '내가 참여한 모든 워크스페이스의 채널이 대상이에요(다이렉트 메시지는 제외).' : '지금 워크스페이스의 채널만 대상이에요(다이렉트 메시지는 제외).';
   const acp = agent?.via === 'acp' ? ` ${name}의 인터넷 사용은 앱에서 직접 끌 수 없어요. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요.` : '';
   return `질문과 관련된 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)를 이 Mac의 ${name}가 읽고, ${where} 보내져 처리돼요. ohabout 서버로는 가지 않아요. ${scope} Mac 앱 설정에서 끌 수 있어요. 이제 채널·사람 목록, 내 설정, 서비스 봇 정보도 필요할 때 함께 보내져요. 에이전트는 화면을 열거나 설정을 바꾸는 카드만 보여 주고, 폰에서는 보기만 하고, 실제로 바꾸는 건 Mac 에서 내가 단추를 눌렀을 때예요. 앱 사용법도 물어볼 수 있어요. 앱에 들어 있는 사용 안내를 함께 읽고 답해요.${acp}`;
 }

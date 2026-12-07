@@ -287,6 +287,18 @@ test('search_messages: 전체 보기에서는 워크스페이스로 좁혀도 �
   s.close();
 });
 
+test('search_messages: 워크스페이스를 고른 묻기에서도 그 워크스페이스의 다이렉트 메시지 글을 넘기지 않아요', async (t) => {
+  const index = await askWorld(t, { dm: true });
+  const rooms = () => joinedRoomsOf(index.rooms, index.kinds, () => null);
+  const s = createAskSession({ spaceId: 10, deps: fakeDeps({ index, rooms }) });
+  const r = JSON.parse((await s.call('search_messages', { query: '배포 비밀' })).content[0].text);
+  assert.ok(r.messages.length > 0, '채널 글은 찾아요');
+  assert.ok(r.messages.every((m) => m.roomId !== 5));
+  assert.doesNotMatch(r.messages.map((m) => m.text).join('\n'), /DM 이야기/);
+  assert.ok(s.excerpts.every((x) => x.roomId !== 5));
+  s.close();
+});
+
 test('search_messages: 전체 보기에서 다이렉트 메시지만 있는 워크스페이스나 번호가 아닌 값은 거절해요', async (t) => {
   const index = await askWorld(t, { dm: true });
   const rooms = () => [...joinedRoomsOf(index.rooms, index.kinds, () => null), { id: 6, title: '', spaceId: 30, dm: true }];
@@ -297,7 +309,7 @@ test('search_messages: 전체 보기에서 다이렉트 메시지만 있는 워�
   s.close();
 });
 
-test('list_channels·channel_info: 들어간 방만, 전체 보기는 다이렉트 메시지 빼고, 워크스페이스면 그 안만', async () => {
+test('list_channels·channel_info: 들어간 방만, 다이렉트 메시지는 빼고(보고 있는 방만 정보 보기), 워크스페이스면 그 안만', async () => {
   const rooms = [{ id: 1, title: '배포 준비', spaceId: 10, dm: false, archived: false, mute: 'on' }, { id: 2, title: '', spaceId: 10, dm: true, archived: false, mute: 'on' }, { id: 3, title: '다른 회사', spaceId: 20, dm: false, archived: true, mute: 'off' }];
   const all = createAskSession({ deps: fakeDeps({ rooms: () => rooms, roomInfo: async () => ({ memberCount: 4 }) }) });
   assert.deepEqual(JSON.parse((await all.call('list_channels', {})).content[0].text).channels.map((c) => c.id), [1, 3]);
@@ -308,8 +320,12 @@ test('list_channels·channel_info: 들어간 방만, 전체 보기는 다이렉�
   assert.equal(JSON.parse((await viewing.call('channel_info', { id: 2 })).content[0].text).title, '다이렉트 메시지', '보고 있는 다이렉트 메시지는 정보만 볼 수 있어요');
   const space = createAskSession({ spaceId: 10, deps: fakeDeps({ rooms: () => rooms }) });
   assert.deepEqual(JSON.parse((await space.call('list_channels', { query: '배포' })).content[0].text).channels.map((c) => c.id), [1]);
+  assert.deepEqual(JSON.parse((await space.call('list_channels', {})).content[0].text).channels.map((c) => c.id), [1], '워크스페이스의 다이렉트 메시지는 목록에 없어요');
+  assert.equal((await space.call('channel_info', { id: 2 })).content[0].text, '볼 수 없는 채널이에요.');
   assert.deepEqual([...space.known.rooms], [1]);
-  all.close(); viewing.close(); space.close();
+  const spaceViewing = createAskSession({ spaceId: 10, deps: fakeDeps({ rooms: () => rooms, roomInfo: async () => ({ memberCount: 2 }) }), context: { roomId: 2, threadId: null } });
+  assert.equal(JSON.parse((await spaceViewing.call('channel_info', { id: 2 })).content[0].text).kind, 'dm', '워크스페이스에서도 보고 있는 다이렉트 메시지는 정보만 볼 수 있어요');
+  all.close(); viewing.close(); space.close(); spaceViewing.close();
 });
 
 test('channel_info: 구성원 수를 못 읽으면 null', async () => {

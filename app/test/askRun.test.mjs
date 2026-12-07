@@ -345,17 +345,19 @@ test('[작업으로 맡기기]: 메모리로만 넘기고(1분 안에 한 번), 
   assert.equal(takeAskHandoff(), '', '한 번만 꺼낼 수 있음');
 });
 
-test('전체 보기: 방 종류를 모르거나(방 목록 전·서버 못 닿음) 보관한 다이렉트 메시지도 읽지 않음(실패하면 닫힘)', async (t) => {
+test('다이렉트 메시지와 방 종류를 모르는 방(방 목록 전·서버 못 닿음)은 전체 보기에서도 워크스페이스에서도 읽지 않음(실패하면 닫힘)', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'ohabout-ask-dm-'));
   const index = new SearchIndex({ dir, safeStorage: fakeSafeStorage() });
   t.after(() => { index.close(); rmSync(dir, { recursive: true, force: true }); });
   await index.open('http://a', 7);
   // 1 채널, 2 다이렉트 메시지, 3 보관한 다이렉트 메시지, 4 종류를 모름(dm 값 없음)
-  index.setRooms([{ id: 1, spaceId: 10, title: '채널', dm: false }, { id: 2, spaceId: 0, title: '일대일', dm: true }, { id: 3, spaceId: 0, title: '보관한 일대일', dm: true }, { id: 4, spaceId: 10, title: '모르는 방' }]);
-  index.put([1, 2, 3, 4].map((roomId) => msg(roomId, `비밀 일정 ${roomId}`, { roomId })));
+  // 5 같은 워크스페이스(10)의 다이렉트 메시지(서버는 다이렉트 메시지에도 워크스페이스 번호를 붙여요)
+  index.setRooms([{ id: 1, spaceId: 10, title: '채널', dm: false }, { id: 2, spaceId: 0, title: '일대일', dm: true }, { id: 3, spaceId: 0, title: '보관한 일대일', dm: true }, { id: 4, spaceId: 10, title: '모르는 방' }, { id: 5, spaceId: 10, title: '같은 워크스페이스 일대일', dm: true }]);
+  index.put([1, 2, 3, 4, 5].map((roomId) => msg(roomId, `비밀 일정 ${roomId}`, { roomId })));
   const ids = (spaceId) => index.excerpts(['일정'], spaceId, { recent: 2 }).map((x) => x.roomId).sort();
   assert.deepEqual(ids(null), [1]);
-  assert.deepEqual(ids(10), [1, 4], '워크스페이스를 고르면 그 워크스페이스의 방만(다이렉트 메시지는 그 번호가 아님)');
+  assert.deepEqual(ids(10), [1], '워크스페이스를 고르면 그 워크스페이스의 채널만(그 워크스페이스의 다이렉트 메시지·종류를 모르는 방은 빼요)');
+  assert.deepEqual(pickExcerpts(index, { question: '일정', spaceId: 10 }).map((x) => x.roomId), [1], '묻기의 발췌도 같아요');
   const fresh = new SearchIndex({ dir: mkdtempSync(join(tmpdir(), 'ohabout-ask-dm2-')), safeStorage: fakeSafeStorage() });
   t.after(() => fresh.close());
   await fresh.open('http://a', 8);
