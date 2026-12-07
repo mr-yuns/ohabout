@@ -103,5 +103,6 @@ test('사전 범위: ACP 플랫폼마다 아는 값이 있고(auggie 는 공개 
 
 test('폰도 같은 사전: acpKo.mjs 는 node·Electron 을 쓰지 않아 폰 화면이 그대로 가져올 수 있음', () => {
   const text = readFileSync(new URL('../electron/ai/acpKo.mjs', import.meta.url), 'utf8');
-  assert.doesNotMatch(text, /^import /m);
+  // 번역 모듈(core/i18n)만 불러와요(node·Electron 모듈은 없음).
+  assert.deepEqual([...text.matchAll(/^import .* from '(.*)';/gm)].map((m) => m[1]), ['../../core/i18n/index.mjs']);
 });
