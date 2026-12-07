@@ -17,6 +17,7 @@ import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, t as tNow } from '@core/i18n/index.mjs';
+import { switchLine } from '@core/workspaceSwitch.mjs';
 import { aiName, approvalSubject, imageProblem, liveText } from './aiState.js';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
@@ -294,6 +295,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       </div>
     );
   }
+  if (e.type === 'session' && e.wsSwitch) return <div className="msg-system"><span>{switchLine({ name: e.wsSwitch.name || aiName(e.wsSwitch.to), count: e.wsSwitch.count }, t)}</span></div>;
   return <div className="msg-system"><span>{e.text}</span></div>;
 });
 

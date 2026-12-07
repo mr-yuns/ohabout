@@ -259,3 +259,15 @@ test('3.3d 15 main.mjs passes t to every roomTerms where helper', async () => {
   assert.doesNotMatch(roomWord('dm', '에서', createI18n('en').t), /[가-힣]/);
   assert.equal(roomWord('dm', '에서'), '다이렉트 메시지에서');
 });
+
+// 3.3d 11: 폰으로 나가는 기록 줄에 wsSwitch(어느 AI 로, 몇 개)가 실려요. 글(text)은 한국어 그대로.
+test('3.3d 11 remote log keeps wsSwitch on session lines', async () => {
+  const { slimEntry } = await import('../electron/remoteAi.mjs');
+  const line = { id: 's1', type: 'session', text: 'Claude로 바꿨어요 · 그사이 한 일 3개를 넘겨요', wsSwitch: { from: 'kiro', to: 'claude', count: 3 }, at: '2026-12-08T00:00:00Z' };
+  const out = slimEntry(line);
+  assert.deepEqual(out.wsSwitch, { to: 'claude', name: 'Claude', count: 3 });
+  assert.equal(out.text, line.text);
+  assert.equal(slimEntry({ id: 's2', type: 'session', text: '옛 줄' }).wsSwitch, undefined);
+  assert.equal(slimEntry({ id: 's3', type: 'me', text: 'x', wsSwitch: { to: 'claude', count: 1 } }).wsSwitch, undefined);
+  assert.deepEqual(slimEntry({ ...line, wsSwitch: { to: 'codex', count: -2 } }).wsSwitch, { to: 'codex', name: 'Codex', count: 0 });
+});

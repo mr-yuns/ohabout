@@ -245,6 +245,12 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
     assert.match(entry('en', { note: 'Ran 3 commands · 1 failed' }), /ai-tool-bad/, 'Mac 이 보낸 영어 요약');
     assert.match(entry('en', { note: '명령 3개 · 1개 실패' }), /ai-tool-bad/, 'Mac 이 보낸 한국어 요약');
     assert.match(entry('en', { note: 'Ran 3 commands' }), /ai-tool-ok/);
+    // 3.3d 11: 작업 공간 바꿈 구분 줄은 폰이 wsSwitch 로 자기 언어의 줄을 그려요(text 는 한국어로 남음)
+    const sw = (locale) => entry(locale, { type: 'session', text: 'Claude로 바꿨어요 · 그사이 한 일 3개를 넘겨요', wsSwitch: { to: 'claude', name: 'Claude', count: 3 } });
+    assert.match(all(sw('en')), /Switched to Claude/);
+    assert.doesNotMatch(all(sw('en')), hangul);
+    assert.ok(all(sw('ko')).includes('Claude로 바꿨어요 · 그사이 한 일 3개를 넘겨요'));
+    assert.ok(all(entry('ko', { type: 'session', text: '옛 줄' })).includes('옛 줄'), 'wsSwitch 없는 옛 줄은 text 그대로');
   });
 });
 
