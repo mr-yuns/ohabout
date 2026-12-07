@@ -28,8 +28,8 @@ test('폰 안내 줄(Message·RoomRow): en 은 영어, ko 는 원래 글', async
     const stop = line({ id: 6, body: 'Dana 님이 봇끼리 대화를 멈췄어요.', meta: { event: 'bot_chain_stop', chain: 2 } });
     const en = draw('en', React.createElement(React.Fragment, null, row(join), row(stage), row(stop), room(join), room(stage)));
     assert.ok(textOf(en).includes('Dana joined the channel.'));
-    assert.ok(textOf(en).includes('Dana moved the stage to “Design”.'));
-    assert.ok(textOf(en).includes('Dana stopped the bots from talking to each other.'));
+    assert.ok(textOf(en).includes('Dana advanced the stage to “Design”.'));
+    assert.ok(textOf(en).includes('Dana stopped the bot-to-bot conversation.'));
     assert.match(en, /aria-label="[^"]*Dana joined the channel\./);
     assert.doesNotMatch(en, hangul);
 

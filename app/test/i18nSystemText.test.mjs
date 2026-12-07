@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { createI18n } from '../core/i18n/index.mjs';
 import ko from '../core/i18n/ko/index.mjs';
 import en from '../core/i18n/en/index.mjs';
+import { serviceBotNote } from '../core/roomTerms.mjs';
 import { LEGACY_SYSTEM_TEXT, stageMovedText, systemLine, systemRef, systemText } from '../core/systemText.mjs';
 
 const snap = JSON.parse(fs.readFileSync(new URL('./fixtures/systemTextKo.json', import.meta.url), 'utf8'));
@@ -15,7 +16,8 @@ const HANGUL = /[가-힣]/;
 const NAME = snap.name;
 
 test('ko: 모든 이벤트·옛 본문이 바꾸기 전 글과 같아요(이름 있음·없음)', () => {
-  assert.ok(snap.cases.length >= 80);
+  assert.ok(snap.cases.length >= 100);
+  assert.ok(snap.cases.filter((c) => c.m.meta?.event === 'service_bot').length >= 15);
   for (const c of snap.cases) {
     const base = { ...c.m };
     assert.equal(systemLine(base, tKo), c.plain, `plain: ${c.id}`);
@@ -44,12 +46,15 @@ test('en: 모든 이벤트가 영어 문장으로(이름 있음·없음), 이름
     ev('history_visible', { on: true }), ev('history_visible', { on: false }),
     ev('question_context', { on: true }), ev('question_context', { on: false }), ev('question_context', { by: 'admin' }),
     ev('stage', { to: { label: 'Design' } }), ev('bot_chain_stop'), ev('bot_chain_stop', { reason: 'repeat' }),
+    ev('service_bot', { action: 'place', bot: { name: 'Reviewer' } }), ev('service_bot', { action: 'replace', bot: { name: 'Sync' }, prev: { name: 'Old' } }),
+    ev('service_bot', { action: 'remove', bot: { name: 'Reviewer' } }), ev('service_bot', { action: 'remove', bot: { name: 'Reviewer' }, owner: { name: 'Eli' } }),
   ];
   const seen = new Set();
   for (const m of lines) {
     const named = systemLine({ ...m, authorName: NAME_EN }, tEn, { name: NAME_EN });
     const plain = systemLine(m, tEn);
     assert.doesNotMatch(named, HANGUL, m.meta.event);
+    if (m.meta.event !== 'bot_chain_stop') assert.doesNotMatch(plain, HANGUL, `plain ${m.meta.event}`);
     assert.doesNotMatch(systemLine({ ...m, authorName: NAME_EN }, tEn, { name: NAME_EN }), /\{|\}/);
     if (m.meta.event !== 'question_context' || m.meta.by !== 'admin') assert.ok(named.includes(NAME_EN), `${m.meta.event}: ${named}`);
     if (m.meta.event !== 'bot_chain_stop') assert.doesNotMatch(plain, /Dana|\{/);
@@ -58,10 +63,10 @@ test('en: 모든 이벤트가 영어 문장으로(이름 있음·없음), 이름
   assert.equal(seen.size, lines.length, '이벤트마다 다른 문장');
   assert.equal(systemLine(ev('member_join', {}), tEn, { name: NAME_EN }), 'Dana joined the channel.');
   assert.equal(systemLine(ev('member_join', {}), tEn), 'Joined the channel.');
-  assert.equal(systemLine(ev('stage', { to: { label: 'Design' } }), tEn, { name: NAME_EN }), 'Dana moved the stage to “Design”.');
-  assert.equal(systemLine(ev('stage', { to: { label: 'Design' } }), tEn), 'Moved the stage to “Design”.');
-  assert.equal(systemLine({ ...ev('bot_chain_stop', { reason: 'repeat' }), authorName: 'Dana' }, tEn), "Dana's bot stopped the bot-to-bot conversation because the same content kept repeating.");
-  assert.equal(systemLine(ev('question_context', { by: 'admin' }), tEn, { name: NAME_EN }), 'A server admin blocked this, so using recent messages was turned off.');
+  assert.equal(systemLine(ev('stage', { to: { label: 'Design' } }), tEn, { name: NAME_EN }), 'Dana advanced the stage to “Design”.');
+  assert.equal(systemLine(ev('stage', { to: { label: 'Design' } }), tEn), 'Advanced the stage to “Design”.');
+  assert.equal(systemLine({ ...ev('bot_chain_stop', { reason: 'repeat' }), authorName: 'Dana' }, tEn), "Dana's bot stopped the bot-to-bot conversation because the same thing kept repeating.");
+  assert.equal(systemLine(ev('question_context', { by: 'admin' }), tEn, { name: NAME_EN }), 'Using recent messages when researching a question was turned off because a server admin blocked it.');
 });
 
 test('단계 이동: ko 사전의 글이 stageMovedText(서버가 저장하는 글)와 같아요(한글·ㄹ 받침·영문·빈 이름)', () => {
@@ -76,7 +81,7 @@ test('단계 이동: ko 사전의 글이 stageMovedText(서버가 저장하는 �
   assert.equal(systemLine({ kind: 'system', body: '', meta: { event: 'stage', to: { label: '개발' } } }, tKo), '진행 단계를 ‘개발’로 넘겼어요.');
   // 단계 이름을 보여 줄 글로 바꾸는 자리
   const m = { kind: 'system', body: '', meta: { event: 'stage', to: { label: 'Design' } } };
-  assert.equal(systemLine(m, tEn, { stageLabel: (l) => l.toUpperCase() }), 'Moved the stage to “DESIGN”.');
+  assert.equal(systemLine(m, tEn, { stageLabel: (l) => l.toUpperCase() }), 'Advanced the stage to “DESIGN”.');
   // 단계 이름을 모르면 저장된 본문
   assert.equal(systemLine({ kind: 'system', body: '진행 단계를 ‘기획’으로 넘겼어요.', meta: { event: 'stage' } }, tEn), '진행 단계를 ‘기획’으로 넘겼어요.');
 });
@@ -86,10 +91,10 @@ test('봇끼리 멈춤: 글쓴이 이름과 meta.reason 으로 그리고, 이름
   const rep = { kind: 'system', body: `같은 내용이 되풀이되어 ${NAME}님의 봇이 봇끼리 대화를 멈췄어요.`, authorName: NAME, meta: { event: 'bot_chain_stop', chain: 1, reason: 'repeat' } };
   assert.equal(systemLine(stop, tKo), stop.body);
   assert.equal(systemLine(rep, tKo), rep.body);
-  assert.equal(systemLine(stop, tEn), `${NAME} stopped the bots from talking to each other.`);
+  assert.equal(systemLine(stop, tEn), `${NAME} stopped the bot-to-bot conversation.`);
   assert.equal(systemLine({ ...stop, authorName: '' }, tKo), stop.body);
   assert.equal(systemLine({ ...rep, authorName: undefined }, tEn), rep.body);
-  assert.deepEqual(systemRef(stop, { hasName: true }), { key: 'system.botChainStop.stop', params: { name: NAME }, needsName: false });
+  assert.deepEqual(systemRef(stop, { hasName: true }), { key: 'system.botChainStop.stop', params: { name: NAME }, needsName: false, who: false });
 });
 
 test('이벤트 없는 옛 본문도 키로 그려요(en 은 영어, ko 는 오늘 글)', () => {
@@ -104,7 +109,7 @@ test('이벤트 없는 옛 본문도 키로 그려요(en 은 영어, ko 는 오�
     assert.doesNotMatch(systemLine({ ...m, authorName: 'Dana' }, tEn, { name: 'Dana' }), HANGUL, body);
   }
   // 서버 관리자 줄은 이름이 없어요
-  assert.equal(systemLine({ kind: 'system', body: '서버 관리자가 막아 최근 채팅 참고가 꺼졌어요.', authorName: 'Dana' }, tEn, { name: 'Dana' }), 'A server admin blocked this, so using recent messages was turned off.');
+  assert.equal(systemLine({ kind: 'system', body: '서버 관리자가 막아 최근 채팅 참고가 꺼졌어요.', authorName: 'Dana' }, tEn, { name: 'Dana' }), 'Using recent messages when researching a question was turned off because a server admin blocked it.');
 });
 
 test('모르는 본문은 저장된 그대로(이름이 있으면 이름 뒤에)', () => {
@@ -112,9 +117,31 @@ test('모르는 본문은 저장된 그대로(이름이 있으면 이름 뒤에)
   assert.equal(systemLine(unk, tEn), unk.body);
   assert.equal(systemLine(unk, tKo), unk.body);
   assert.equal(systemLine(unk, tKo, { name: NAME }), `${NAME} 님이 ${unk.body}`);
-  assert.equal(systemLine(unk, tEn, { name: 'Dana' }), `Dana: ${unk.body}`);
+  assert.equal(systemLine(unk, tEn, { name: 'Dana' }), unk.body); // en 은 저장된 본문만(이름을 붙이지 않음)
   assert.equal(systemLine({ kind: 'system' }, tEn), '');
   assert.equal(systemLine({ kind: 'system', body: '진행 단계를 ‘기획’으로 넘겼어요.', meta: { event: 'unknown_new' } }, tEn), '진행 단계를 ‘기획’으로 넘겼어요.');
+});
+
+test('서비스 봇 줄: ko 는 서버가 저장하는 글(serviceBotNote)과 같고, en 은 영어 문장', () => {
+  const metas = snap.cases.filter((c) => c.m.meta?.event === 'service_bot').map((c) => c.m.meta);
+  for (const meta of metas) {
+    const m = { kind: 'system', body: 'ignored', meta, authorName: NAME };
+    assert.equal(systemLine(m, tKo), serviceBotNote(meta).text, JSON.stringify(meta));
+    assert.equal(systemLine(m, tKo, { name: NAME }), `${NAME} 님이 ${serviceBotNote(meta).text}`, JSON.stringify(meta));
+    assert.doesNotMatch(systemLine({ ...m, meta: { ...meta, bot: { name: 'Bot' }, prev: meta.prev && { name: 'Old' }, owner: meta.owner?.name ? { name: 'Eli' } : meta.owner } }, tEn, { name: 'Dana' }), HANGUL, JSON.stringify(meta));
+  }
+  const sb = (meta) => ({ kind: 'system', body: '', meta: { event: 'service_bot', ...meta } });
+  assert.equal(systemLine(sb({ action: 'place', bot: { name: 'Reviewer' } }), tEn, { name: 'Dana' }), 'Dana added the service bot “Reviewer”.');
+  assert.equal(systemLine(sb({ action: 'replace', bot: { name: 'Sync' }, prev: { name: 'Old' } }), tEn), 'Replaced the service bot “Old” with “Sync”.');
+  assert.equal(systemLine(sb({ action: 'remove', bot: { name: 'Sync' }, owner: { name: 'Eli' } }), tEn, { name: 'Dana' }), "Dana removed Eli's service bot “Sync”.");
+  assert.equal(systemLine(sb({ action: 'remove', bot: { name: 'Sync' }, owner: { name: 'Eli' }, byOwner: true }), tEn, { name: 'Dana' }), 'Dana removed the service bot “Sync”.');
+  assert.equal(systemLine(sb({ action: 'left', bot: { name: 'Sync' }, owner: { name: 'Eli' } }), tEn, { name: 'Dana' }), 'Eli left, so the service bot “Sync” was removed too.');
+  assert.equal(systemLine(sb({ action: 'place', bot: { name: '' } }), tEn), 'Added the service bot “Service bot”.');
+  assert.equal(systemRef(sb({ action: 'left', bot: { name: 'Sync' } }), { hasName: true }).who, true);
+});
+
+test('systemText(옛 API)는 systemRef 와 한국어 사전에서 나와요(who 포함)', () => {
+  for (const c of snap.cases) assert.deepEqual(systemText(c.m), { text: c.text, who: c.who }, c.id);
 });
 
 test('room.systemLine 은 없어요(사전과 화면 어디에도)', () => {

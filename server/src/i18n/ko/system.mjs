@@ -1,14 +1,18 @@
 // 채널 안내 줄(kind 'system') 문구(한국어). 사람이 있는 줄은 이름이 든 것(named)과 이름이 없는 것(plain)을 한 문장씩 둬요.
 // 글을 고르는 규칙은 core/systemText.mjs 에 있어요.
 
-// "(으)로": 받침이 없거나 ㄹ 받침이면 '로', 그 밖의 받침이면 '으로'. 한글로 끝나지 않으면 '(으)로'.
-// 서버가 저장하는 글(stageRoles.mjs stageMovedText)과 글자 하나까지 같아야 해서, 영문 끝 글자는 읽는 소리로 짐작하지 않아요.
-const toward = (word) => {
-  const code = String(word || '').trim().slice(-1).charCodeAt(0);
-  if (!(code >= 0xac00 && code <= 0xd7a3)) return '(으)로';
-  const jong = (code - 0xac00) % 28;
-  return jong === 0 || jong === 8 ? '로' : '으로';
-};
+import { josa } from '../../roomTerms.mjs';
+
+// "(으)로": 받침이 없거나 ㄹ 받침이면 '로', 그 밖의 받침이면 '으로'. 한글로 끝나지 않으면 '(으)로'(서버가 저장하는 stageRoles.mjs 의 stageMovedText 와 같은 규칙).
+const toward = (word) => (/[가-힣]$/.test(String(word || '').trim()) ? josa(word, '으로/로') : '(으)로');
+// 서비스 봇 줄(roomTerms.mjs serviceBotNote 와 같은 글). 봇·주인 이름은 사용자 글이고, 이름이 없으면 '서비스 봇'.
+const bot = (p) => String(p.bot || '').trim() || '서비스 봇';
+const place = (p) => `서비스 봇 ‘${bot(p)}’${josa(bot(p), '을/를')} 두었어요`;
+const replace = (p) => `서비스 봇을 ‘${String(p.prev || '').trim() || '서비스 봇'}’에서 ‘${bot(p)}’${josa(bot(p), '으로/로')} 바꿨어요`;
+const removeOwn = (p) => `서비스 봇 ‘${bot(p)}’${josa(bot(p), '을/를')} 뺐어요`;
+const removeOf = (p) => `${p.owner}님의 ${removeOwn(p)}`;
+const left = (p) => `${p.owner ? `${p.owner} 님이 나가서 ` : ''}서비스 봇 ‘${bot(p)}’도 빠졌어요`;
+const named = (f) => (p) => `${p.name} 님이 ${f(p)}`;
 const stage = (p) => `진행 단계를 ‘${p.label}’${toward(p.label)} 넘겼어요.`;
 
 export default {
@@ -35,8 +39,15 @@ export default {
   questionContextAdmin: '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.',
   // {label}: 진행 단계 이름(사용자 글이라 그대로). 단계 이름 번역은 stageLabel 자리(core/systemText.mjs)에서 해요.
   stage: { named: (p) => `${p.name} 님이 ${stage(p)}`, plain: stage },
-  // 멈춘 사람의 이름은 글쓴이 이름이고, 서버가 남긴 본문과 글자 하나까지 같아요(되풀이 줄은 '님' 앞에 띄어쓰기가 없어요).
+  // 멈춘 사람의 이름은 글쓴이의 지금 이름이고(이름을 바꾸면 서버가 저장한 본문의 옛 이름과 다를 수 있어요), 서버가 남긴 본문과 글자 하나까지 같아요(되풀이 줄은 '님' 앞에 띄어쓰기가 없어요).
   botChainStop: { stop: '{name} 님이 봇끼리 대화를 멈췄어요.', repeat: '같은 내용이 되풀이되어 {name}님의 봇이 봇끼리 대화를 멈췄어요.' },
+  serviceBot: {
+    place: { named: named(place), plain: place },
+    replace: { named: named(replace), plain: replace },
+    removeOwn: { named: named(removeOwn), plain: removeOwn },
+    removeOf: { named: named(removeOf), plain: removeOf },
+    left: { named: named(left), plain: left }, // 오늘 글은 이 줄에도 글쓴이 이름을 앞에 붙여요
+  },
   // 서버가 남긴 본문 그대로(어떤 줄인지 모르는 글). {text}는 저장된 본문이에요.
   unknown: { named: '{name} 님이 {text}' },
 };

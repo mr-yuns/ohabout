@@ -1061,6 +1061,367 @@
    "who": true,
    "named": "다나 님이 ",
    "plain": ""
+  },
+  {
+   "id": "service_bot place 한글 받침",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇 ‘리뷰봇’을 두었어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "place",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇 ‘리뷰봇’을 두었어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇 ‘리뷰봇’을 두었어요",
+   "plain": "서비스 봇 ‘리뷰봇’을 두었어요"
+  },
+  {
+   "id": "service_bot place 한글 받침없음",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇 ‘리뷰’를 두었어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "place",
+     "bot": {
+      "id": 1,
+      "name": "리뷰"
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇 ‘리뷰’를 두었어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇 ‘리뷰’를 두었어요",
+   "plain": "서비스 봇 ‘리뷰’를 두었어요"
+  },
+  {
+   "id": "service_bot place 영문",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇 ‘Reviewer’를 두었어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "place",
+     "bot": {
+      "id": 1,
+      "name": "Reviewer"
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇 ‘Reviewer’를 두었어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇 ‘Reviewer’를 두었어요",
+   "plain": "서비스 봇 ‘Reviewer’를 두었어요"
+  },
+  {
+   "id": "service_bot place 이름 없음",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇 ‘서비스 봇’을 두었어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "place",
+     "bot": {
+      "id": 1,
+      "name": ""
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇 ‘서비스 봇’을 두었어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇 ‘서비스 봇’을 두었어요",
+   "plain": "서비스 봇 ‘서비스 봇’을 두었어요"
+  },
+  {
+   "id": "service_bot replace 한글",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇을 ‘옛봇’에서 ‘리뷰봇’으로 바꿨어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "replace",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "prev": {
+      "id": 1,
+      "name": "옛봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇을 ‘옛봇’에서 ‘리뷰봇’으로 바꿨어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇을 ‘옛봇’에서 ‘리뷰봇’으로 바꿨어요",
+   "plain": "서비스 봇을 ‘옛봇’에서 ‘리뷰봇’으로 바꿨어요"
+  },
+  {
+   "id": "service_bot replace ㄹ받침",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇을 ‘옛봇’에서 ‘알림이술’로 바꿨어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "replace",
+     "bot": {
+      "id": 1,
+      "name": "알림이술"
+     },
+     "prev": {
+      "id": 1,
+      "name": "옛봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇을 ‘옛봇’에서 ‘알림이술’로 바꿨어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇을 ‘옛봇’에서 ‘알림이술’로 바꿨어요",
+   "plain": "서비스 봇을 ‘옛봇’에서 ‘알림이술’로 바꿨어요"
+  },
+  {
+   "id": "service_bot replace 영문",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇을 ‘Old’에서 ‘Sync’로 바꿨어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "replace",
+     "bot": {
+      "id": 1,
+      "name": "Sync"
+     },
+     "prev": {
+      "id": 1,
+      "name": "Old"
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇을 ‘Old’에서 ‘Sync’로 바꿨어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇을 ‘Old’에서 ‘Sync’로 바꿨어요",
+   "plain": "서비스 봇을 ‘Old’에서 ‘Sync’로 바꿨어요"
+  },
+  {
+   "id": "service_bot replace 이전 이름 없음",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇을 ‘서비스 봇’에서 ‘리뷰봇’으로 바꿨어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "replace",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "prev": {
+      "id": 1,
+      "name": ""
+     },
+     "owner": {
+      "id": 2,
+      "name": "다나"
+     }
+    }
+   },
+   "text": "서비스 봇을 ‘서비스 봇’에서 ‘리뷰봇’으로 바꿨어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇을 ‘서비스 봇’에서 ‘리뷰봇’으로 바꿨어요",
+   "plain": "서비스 봇을 ‘서비스 봇’에서 ‘리뷰봇’으로 바꿨어요"
+  },
+  {
+   "id": "service_bot remove 주인",
+   "m": {
+    "kind": "system",
+    "body": "모아님의 서비스 봇 ‘리뷰봇’을 뺐어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "remove",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": "모아"
+     }
+    }
+   },
+   "text": "모아님의 서비스 봇 ‘리뷰봇’을 뺐어요",
+   "who": true,
+   "named": "다나 님이 모아님의 서비스 봇 ‘리뷰봇’을 뺐어요",
+   "plain": "모아님의 서비스 봇 ‘리뷰봇’을 뺐어요"
+  },
+  {
+   "id": "service_bot remove byOwner",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇 ‘리뷰봇’을 뺐어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "remove",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": "모아"
+     },
+     "byOwner": true
+    }
+   },
+   "text": "서비스 봇 ‘리뷰봇’을 뺐어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇 ‘리뷰봇’을 뺐어요",
+   "plain": "서비스 봇 ‘리뷰봇’을 뺐어요"
+  },
+  {
+   "id": "service_bot remove 주인 없음",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇 ‘리뷰’를 뺐어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "remove",
+     "bot": {
+      "id": 1,
+      "name": "리뷰"
+     },
+     "owner": {
+      "id": 2,
+      "name": ""
+     }
+    }
+   },
+   "text": "서비스 봇 ‘리뷰’를 뺐어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇 ‘리뷰’를 뺐어요",
+   "plain": "서비스 봇 ‘리뷰’를 뺐어요"
+  },
+  {
+   "id": "service_bot remove 동작 없음",
+   "m": {
+    "kind": "system",
+    "body": "모아님의 서비스 봇 ‘리뷰봇’을 뺐어요",
+    "meta": {
+     "event": "service_bot",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": "모아"
+     }
+    }
+   },
+   "text": "모아님의 서비스 봇 ‘리뷰봇’을 뺐어요",
+   "who": true,
+   "named": "다나 님이 모아님의 서비스 봇 ‘리뷰봇’을 뺐어요",
+   "plain": "모아님의 서비스 봇 ‘리뷰봇’을 뺐어요"
+  },
+  {
+   "id": "service_bot left 주인",
+   "m": {
+    "kind": "system",
+    "body": "모아 님이 나가서 서비스 봇 ‘리뷰봇’도 빠졌어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "left",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": "모아"
+     }
+    }
+   },
+   "text": "모아 님이 나가서 서비스 봇 ‘리뷰봇’도 빠졌어요",
+   "who": true,
+   "named": "다나 님이 모아 님이 나가서 서비스 봇 ‘리뷰봇’도 빠졌어요",
+   "plain": "모아 님이 나가서 서비스 봇 ‘리뷰봇’도 빠졌어요"
+  },
+  {
+   "id": "service_bot left 주인 없음",
+   "m": {
+    "kind": "system",
+    "body": "서비스 봇 ‘리뷰봇’도 빠졌어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "left",
+     "bot": {
+      "id": 1,
+      "name": "리뷰봇"
+     },
+     "owner": {
+      "id": 2,
+      "name": ""
+     }
+    }
+   },
+   "text": "서비스 봇 ‘리뷰봇’도 빠졌어요",
+   "who": true,
+   "named": "다나 님이 서비스 봇 ‘리뷰봇’도 빠졌어요",
+   "plain": "서비스 봇 ‘리뷰봇’도 빠졌어요"
+  },
+  {
+   "id": "service_bot left 이름 없음",
+   "m": {
+    "kind": "system",
+    "body": "모아 님이 나가서 서비스 봇 ‘서비스 봇’도 빠졌어요",
+    "meta": {
+     "event": "service_bot",
+     "action": "left",
+     "bot": {
+      "id": 1,
+      "name": ""
+     },
+     "owner": {
+      "id": 2,
+      "name": "모아"
+     }
+    }
+   },
+   "text": "모아 님이 나가서 서비스 봇 ‘서비스 봇’도 빠졌어요",
+   "who": true,
+   "named": "다나 님이 모아 님이 나가서 서비스 봇 ‘서비스 봇’도 빠졌어요",
+   "plain": "모아 님이 나가서 서비스 봇 ‘서비스 봇’도 빠졌어요"
   }
  ]
 }
