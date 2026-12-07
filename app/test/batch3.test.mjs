@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('#21 폴더 미선택 안내: 토스트·AI 기록 빨간 줄·패널 안 줄을 두지 않고 질문 글 안 줄과 방 아래 배너만 남김', () => {
   const orch = read('electron/orchestrator.mjs');
@@ -98,7 +99,7 @@ test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고,
   assert.ok(read('src/components/AiSetup.jsx').includes('폴더를 선택해야 작업 공간에서 일해요.'));
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.ok(read('src/components/WorkspacePanel.jsx').includes('폴더를 선택하면 작업 공간에서 일해요.'));
-  assert.equal((dlg.match(/서버 관리자도 볼 수 있어요/g) || []).length, 1);
+  assert.equal((readFileSync(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8').match(/서버 관리자도 볼 수 있어요/g) || []).length, 1); // 문구는 사전에 한 곳만
 });
 
 test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을 수 있고, 입력칸과 대화 글자를 가리지 않는 머리글 아래 오른쪽에 뜸', async () => {

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { agentHistoryItems, historyAgent } from '../src/lib/soloList.js';
 import { cleanScope, scopeRows } from '../electron/soloRange.mjs';
+import { readKoSource } from './koSource.mjs';
 
 // API 키로 연결한 모델(ai 'llm')은 없앴습니다. 에이전트는 Claude·Codex 만 남아 그 둘로 시험합니다.
 const rows = [
@@ -33,7 +34,7 @@ test('에이전트별 일괄 선택의 범위를 메인 프로세스에서도 �
 });
 
 test('에이전트 대화 화면의 연결 입구는 설정으로 연결된다', () => {
-  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(home, /AiLoginButton|openTerminal\(/);
   assert.match(home, /onClick=\{onSettings\}[^>]*>.*에이전트 연결/);
 });

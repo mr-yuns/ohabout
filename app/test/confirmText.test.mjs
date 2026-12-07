@@ -84,7 +84,7 @@ test('메인 프로세스가 내 동작을 한 번 더 묻는 확인도 [취소]
 
 test('남이 묻는 물음(닫을 수 있는 창)만 [거절] [승인], 내 동작 확인은 질문의 동사로 단추를 정함', async () => {
   const { readFile } = await import('node:fs/promises');
-  const src = await readFile(new URL('../src/ConfirmHost.jsx', import.meta.url), 'utf8');
+  const src = (await import('./koSource.mjs')).koSource(await readFile(new URL('../src/ConfirmHost.jsx', import.meta.url), 'utf8'));
   assert.match(src, /const own = req\.dismissable \? null : confirmAction\(req\.message\);/);
   assert.match(src, /rejectLabel: '취소', approveLabel: own\.label, danger: own\.danger/);
 });

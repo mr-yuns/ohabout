@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { firstDefaultPick } from '../electron/localAgentConnections.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { needsAgentConnect } from '../src/lib/homeBoard.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('처음 연결하고 기본 AI·봇 플랫폼이 모두 비어 있으면 연결한 에이전트로 정함', () => {
   assert.equal(firstDefaultPick({ found: ['claude'] }), 'claude');
@@ -44,6 +45,6 @@ test('연결 처리기는 비어 있을 때만 서버 봇 플랫폼과 기본 AI
   assert.match(main, /const \{ bot \} = await secureConn\.api\('GET', '\/api\/me\/bot'\);\n  const picked = firstDefaultPick\(\{ found, existing, defaultAi, botPlatform: bot\?\.platform \|\| '' \}\);/);
   assert.match(main, /await secureConn\.api\('PUT', '\/api\/me\/bot', \{ platform: picked \}\);/);
   assert.match(main, /send\('ai:defaultSet', \{ ai: picked, label: platformName\(picked\) \}\);/);
-  assert.match(read('src/App.jsx'), /기본 플랫폼을 \$\{withJosa\(d\.label, '으로로'\)\} 정했어요\./);
+  assert.match(read('src/App.jsx'), /기본 플랫폼을 \{with\} 정했어요\./);
   assert.match(read('src/components/HomeBoard.jsx'), /<b>에이전트를 연결해 봇을 쓰세요<\/b>/);
 });

@@ -6,8 +6,9 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { cropPhoto, loadPhoto, PHOTO_PIXELS_MAX } from '../src/lib/profiles.js';
 import { forgetPromptDraft, usePromptDraft } from '../src/lib/promptDraft.js';
+import { readKoSource } from './koSource.mjs';
 
-const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
 test('1 설정 › 계정: 저장에 성공하면 칸을 서버가 정리해 돌려준 값으로 맞춤(저장 뒤 [저장]이 꺼지고 Esc 로 닫힘)', () => {
   const s = src('dialogs/Settings.jsx');

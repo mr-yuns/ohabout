@@ -5,15 +5,16 @@ import { readFileSync } from 'node:fs';
 import { fallbackRoomId } from '../src/lib/roomNav.js';
 import { cleanPrefs } from '../electron/ipcGuard.mjs';
 import { RAIL_W, SIDEBAR_W, TOP_H } from '../src/lib/layout.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
   const rail = read('src/components/Rail.jsx');
   assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me']);
   // 목록 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
   const lists = rail.slice(rail.indexOf('export const RAIL_LISTS'), rail.indexOf('export default function Rail'));
-  const at = ["list: 'home', label: '홈', Glyph: Icon.Home", "list: 'channel', label: '채널', Glyph: Icon.Channels", "list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm", "list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'"].map((t) => lists.indexOf(t));
+  const at = ["list: 'home', get label() { return '홈'; }, Glyph: Icon.Home", "list: 'channel', get label() { return '채널'; }, Glyph: Icon.Channels", "list: 'dm', get label() { return '다이렉트 메시지'; }, Glyph: Icon.Dm", "list: 'agent', get label() { return '에이전트'; }, Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', get label() { return '서비스 봇'; }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'"].map((t) => lists.indexOf(t));
   assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `목록 단추 순서 ${at}`);
   assert.doesNotMatch(rail, /ActivityButton|label="활동"|label="채팅"/);
   const order = ['RAIL_LISTS.filter', '<UpdateButton', '<ApprovalButton', '<OnlineButton', '<ThemeButton', '<AccountButton'].map((t) => rail.indexOf(t, rail.indexOf('export default function Rail')));
@@ -84,10 +85,10 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
 test('막대: 항목마다 이름표(aria-label)와 말풍선, 사이드바를 접어도 막대는 남음', () => {
   const rail = read('src/components/Rail.jsx');
   assert.doesNotMatch(rail, /label="검색"/); // 검색은 위 막대 입력창 칸
-  for (const label of ['홈', '채널', '다이렉트 메시지', '에이전트']) assert.match(rail, new RegExp(`label: '${label}'`));
-  assert.match(rail, /label=\{`현재 접속자 \$\{count\}명`\}/);
+  for (const label of ['홈', '채널', '다이렉트 메시지', '에이전트']) assert.match(rail, new RegExp(`get label\\(\\) \\{ return '${label}'; \\}`));
+  assert.match(rail, /label="현재 접속자 \{n\}명"/);
   assert.doesNotMatch(rail, /<RailButton label="설정"/); // 설정은 프로필 메뉴 안으로
-  assert.match(rail, /label: '에이전트', Glyph: Icon\.Bot/); // 공간 타일(전체 공간 = 겹친 판)과 헷갈리지 않게 다른 아이콘
+  assert.match(rail, /get label\(\) \{ return '에이전트'; \}, Glyph: Icon\.Bot/); // 공간 타일(전체 공간 = 겹친 판)과 헷갈리지 않게 다른 아이콘
   assert.match(rail, /aria-label=\{named\}/);
   assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\}/);
   assert.match(rail, /className="rail drag"/);
@@ -112,8 +113,8 @@ test('막대: 항목마다 이름표(aria-label)와 말풍선, 사이드바를 �
 test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 이름(홈은 워크스페이스 이름)·새로 만들기·정렬과 보기, 검색 칸 없음(⌘K 는 위 막대), 맨 아래 에이전트 연결 카드', () => {
   const side = read('src/components/Sidebar.jsx');
   // 머리는 에이전트 목록과 같은 부품(ListHead): 제목 자리 + 오른쪽 단추 자리
-  assert.match(side, /<ListHead title=\{headTitle\} label=\{list === 'home' \? '홈' : LIST_TITLE\[list\]\} tip=\{list === 'home' \? space\?\.name : undefined\} from=\{swapFrom\}>/);
-  assert.match(side, /const LIST_TITLE = \{ channel: '채널', dm: '다이렉트 메시지', alerts: '알림' \};/);
+  assert.match(side, /<ListHead title=\{headTitle\} label=\{list === 'home' \? '홈' : listTitle\(t, list\)\} tip=\{list === 'home' \? space\?\.name : undefined\} from=\{swapFrom\}>/);
+  assert.match(side, /const listTitle = \(t, list\) => t\(`nav\.lists\.\$\{list\}`\);/);
   assert.match(read('src/components/ListHead.jsx'), /<h2 className="side-title" aria-label=\{label\}>/);
   assert.match(side, /space\.isDefault \? '전체 워크스페이스' : space\.name/);
   assert.doesNotMatch(side, /<SpaceSwitcher/);
@@ -166,9 +167,9 @@ test('막대 단추 메뉴(현재 접속자·내 계정 등)는 단추 오른쪽
 });
 
 test('막대의 테마 단추: 현재 접속자와 내 계정 사이, 누르면 밝기·강조색을 바로 고르는 창(설정 › 화면과 같은 부품·같은 저장)', () => {
-  const rail = readFileSync(new URL('../src/components/Rail.jsx', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  const rail = readKoSource(new URL('../src/components/Rail.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
   const order = ['<OnlineButton ', '<ThemeButton ', '<AccountButton '].map((k) => rail.indexOf(k));
   assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2]);
   // 밝게·어둡게 둘 + "Mac 설정을 따르기" 체크(시스템), 맨 아래 "설정 › 화면 열기"

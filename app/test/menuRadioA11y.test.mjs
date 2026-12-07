@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { nextRadioIndex, radioTabStop, typeaheadIndex } from '../src/lib/menuNav.js';
 import { opensMenu, returnsMenuFocus } from '../src/lib/focusReturn.js';
+import { readKoSource } from './koSource.mjs';
 
-const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const ui = src('src/ui.jsx');
 const home = src('src/components/Home.jsx');
 const chat = src('src/components/AiChat.jsx');
@@ -76,9 +77,9 @@ test('메뉴 키: 검색칸에서 ↓↑ 는 첫·끝 항목, 첫 항목의 ↑ 
 // ---------- 3·4. 이름이 같은 단추, 메뉴를 여는 단추
 
 test('같은 이름 단추: 대화 메뉴·폴더 정리·칸 닫기에 대상을 넣음', () => {
-  assert.match(home, /<IconButton label=\{`‘\$\{name\}’ 작업 메뉴`\} aria-haspopup="menu" aria-expanded=\{menuOpen\}/);
+  assert.match(home, /<IconButton label="‘\{name\}’ 작업 메뉴" aria-haspopup="menu" aria-expanded=\{menuOpen\}/);
   assert.ok(!/label="작업 메뉴"/.test(home));
-  assert.match(home, /const tidy = f\.path \? `‘\$\{f\.name\}’ 폴더의 작업 정리` : `‘\$\{unnamed\}’ 묶음의 작업 정리`;/);
+  assert.match(home, /const tidy = f\.path \? '‘\{name\}’ 폴더의 작업 정리' : '‘\{name\}’ 묶음의 작업 정리';/);
   assert.ok(!/이 폴더의 작업 정리/.test(home));
   // 2026-11: 내 AI·대화 정보가 한 칸의 두 탭이 되어 × 는 칸 전체를 닫아요(머리 줄의 합친 단추 이름 '내 AI·대화 정보'와 같은 말)
   assert.match(src('src/components/WorkspacePanel.jsx'), /<IconButton className="pane-head-close" label="옆 칸 닫기" shortcut="⌘J" onClick=\{onClose\}>/);
@@ -92,7 +93,7 @@ test('메뉴를 여는 단추: aria-haspopup·aria-expanded, 메뉴는 label 을
   assert.match(ui, /<div className=\{`menu\$\{className \? ` \$\{className\}` : ''\}`\} ref=\{ref\} style=\{\{ \.\.\.style, width \}\} role="menu" aria-label=\{label\} onKeyDown=\{onKeyDown\}>/);
   assert.match(home, /<IconButton label=\{tidy\} aria-haspopup="menu" aria-expanded=\{!!menu\} disabled=\{disabled\}/);
   assert.match(home, /<Menu anchor=\{menu\} align="right" onClose=\{\(\) => setMenu\(null\)\} width=\{240\} label=\{tidy\}>/);
-  assert.match(home, /label=\{`‘\$\{target\.name\}’ 작업 메뉴`\}>/);
+  assert.match(home, /label="‘\{name\}’ 작업 메뉴">/);
   assert.match(src('src/components/WorkspacePanel.jsx'), /<IconButton label="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
   assert.match(src('src/components/InfoPanel.jsx'), /className="h3-action" aria-haspopup="menu" aria-expanded=\{!!exportMenu\}/);
 });
@@ -130,7 +131,7 @@ test('홈 내용 검색: 진행 숫자는 실시간 영역에서 빼고, 다 읽
   assert.match(home, /\{content\?\.busy && hits && <div className="solo-content-note"><i className="spin sm" aria-hidden="true" \/>기록을 읽는 중/);
   assert.ok(!/solo-content-note" role="status"/.test(home));
   assert.match(home, /if \(busy \|\| !content\) setReadNote\(''\);/);
-  assert.match(home, /else if \(readBusy\.current && content\) setReadNote\(`기록을 다 읽었어요\. 내용이 맞는 작업 \$\{content\.hits\.size\.toLocaleString\('ko-KR'\)\}개를 찾았어요\.`\);/);
+  assert.match(home, /else if \(readBusy\.current && content\) setReadNote\('기록을 다 읽었어요\. 내용이 맞는 작업 [^']*개를 찾았어요\.'\);/);
   assert.match(home, /<LiveNote text=\{readNote\} \/>/);
 });
 
@@ -203,8 +204,8 @@ test('세션 탭 목록: 감싼 div 는 presentation, 닫기 단추는 Tab 순�
 test('홈: 이름이 상태로 바뀌는 접기·펼치기 단추에는 aria-pressed 를 두지 않음', () => {
   // 접기·펼치기 단추는 App 에 하나(.list-toggle)만 두고, 목록 머리·탭 줄에는 두지 않음
   assert.ok(!/label="에이전트 목록 (접기|펼치기)"/.test(home));
-  assert.ok(!/label="에이전트 목록 (접기|펼치기)"/.test(readFileSync(new URL('../src/components/SessionDesk.jsx', import.meta.url), 'utf8')));
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.ok(!/label="에이전트 목록 (접기|펼치기)"/.test(readKoSource(new URL('../src/components/SessionDesk.jsx', import.meta.url), 'utf8')));
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /const label = listOpenNow \? '목록 접기' : '목록 펼치기';/);
   assert.ok(!/<IconButton label=\{label\}[^>]*aria-pressed/.test(app));
 });

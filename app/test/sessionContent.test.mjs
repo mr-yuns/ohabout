@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { entryTexts, snippetOf, SessionContentIndex } from '../electron/sessionContent.mjs';
 import { claudeHistory } from '../electron/soloSessions.mjs';
+import { readKoSource } from './koSource.mjs';
 
 test('기록 줄 → 찾을 글: 내 말과 답 글만, 상한까지', () => {
   const entries = [{ id: 'h-1', type: 'me', text: '빌드 고쳐 줘' }, { id: 'h-2', type: 'ai', text: '고쳤어요' }, { id: 'h-3', type: 'error', text: '멈췄어요' }, { id: 'h-4', type: 'ai', text: '' }];
@@ -123,16 +124,16 @@ test('Claude 지난 대화 변환과 같은 번호(h-<uuid>)로 색인해 그 �
 });
 
 test('연결: 홈 실행부가 색인을 지우는 때(로그아웃·삭제), IPC, 목록의 구절과 자리 옮기기', () => {
-  const solo = readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8');
+  const solo = readKoSource(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8');
   assert.match(solo, /this\.source\?\.reset\(\);\n\s*this\.content\?\.clear\(\);/);
   assert.match(solo, /this\.content\?\.remove\(c\.ai, c\.sessionId\);/);
-  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /handle\('solo:contentSearch'/);
-  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   assert.match(home, /기록을 읽는 중/);
   assert.match(home, /className="solo-row-hit"/);
   assert.match(home, /onJump\?\.\(h \? \{ key: row\.key, entryId: h\.entryId/);
-  const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  const chat = readKoSource(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /data-eid=\{e\.id\}/);
   assert.match(chat, /target: jump\.entryId/);
 });

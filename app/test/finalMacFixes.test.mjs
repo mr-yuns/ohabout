@@ -12,9 +12,10 @@ import { extActNotice } from '../src/lib/serviceBots.js';
 import { groupsForList, kindIndex } from '../src/lib/navLists.js';
 import { groupUnread } from '../src/lib/chatGroups.js';
 import { addConfirm } from '../src/lib/confirmQueue.js';
+import { readKoSource } from './koSource.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const read = (f) => readKoSource(path.join(root, f), 'utf8');
 
 const key = (over = {}, target = null, current = null) => ({ metaKey: true, altKey: false, ctrlKey: false, shiftKey: false, key: 'Enter', nativeEvent: {}, preventDefault() { this.stopped = true; }, target, currentTarget: current, ...over });
 

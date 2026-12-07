@@ -7,8 +7,9 @@ import { applyDraftMoves, popoutDraftMoves, roomDraftKey } from '../src/lib/draf
 import { maybeSentKey, readRecovered, recoveredQueueKey, replyDraftKey, unsentKey } from '../src/lib/outbox.js';
 import { draftRooms } from '../src/lib/aiRooms.js';
 import { activeCount } from '../src/lib/members.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const app = read('src/App.jsx');
 const main = read('electron/main.mjs');
 
@@ -36,7 +37,7 @@ test('1 워크스페이스가 삭제되면 주 창이 보던 그 워크스페이
   // 화면: 전체 워크스페이스는 모든 채널이 보여(visibleInSpace 가 늘 참) 닫히지 않던 것 → 열린 채널의 워크스페이스가 목록에 없으면 닫음
   assert.ok(!/if \(room && !visibleInSpace\(room, home\)\) setCurrentId\(null\);/.test(app), '전체 워크스페이스 기준으로 보던 옛 검사가 남아 있음');
   assert.match(app, /const lost = !!open && !open\.dm && !!open\.spaceId && !r\.spaces\.some\(s => s\.id === open\.spaceId\);/);
-  assert.match(app, /if \(lost\) \{\n\s+closeRoomView\(open\.id\);[^\n]*\n\s+if \(!told\) notify\(`\$\{roomPlace\(open, open\.title, '이\/가'\)\} 있던 워크스페이스를 더 볼 수 없어서 \$\{roomWord\(open, '을\/를'\)\} 닫았어요\.`\);/);
+  assert.match(app, /if \(lost\) \{\n\s+closeRoomView\(open\.id\);[^\n]*\n\s+if \(!told\) notify\('\{place\} 있던 워크스페이스를 더 볼 수 없어서 \{what\} 닫았어요\.'\);/);
 });
 
 test('2 별도 창은 자기 대화만 엶(보관한 대화여도 다른 대화로 대신하지 않음)', () => {
@@ -160,12 +161,12 @@ test('10 별도 창의 ⌘\\ 는 주 창의 사이드바 숨김 설정을 바꾸
 test('10 긴 워크스페이스 이름은 말줄임과 title, 구성원 수는 사용 중지된 사람을 세지 않음', () => {
   const sw = read('src/components/SpaceSwitcher.jsx');
   assert.match(sw, /<span className="mi-name space-menu-name" style=\{\{ paddingInlineStart: `\$\{depth \* 14\}px` \}\}>\{s\.name\}<\/span>/);
-  assert.match(read('src/lib/spaceMenu.js'), /\[`\$\{space\.memberCount\}명`, badge\.waiting > 0 && `판정 \$\{badge\.waiting\}`/);
+  assert.match(read('src/lib/spaceMenu.js'), /\['\{n\}명', badge\.waiting > 0 && '판정 \{n\}'/);
   const css = read('src/spaces.css');
   assert.match(css, /\.space-menu-name \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
   assert.equal(activeCount([{ userId: 1 }, { userId: 2, disabled: true }, { userId: 3 }]), 2);
   assert.equal(activeCount(null), 0);
-  assert.match(read('src/components/Members.jsx'), /구성원 \{activeCount\(members\)\}명/);
+  assert.match(read('src/components/Members.jsx'), /구성원 \{n\}명/);
   assert.match(read('src/components/Room.jsx'), /aria-label=\{`구성원 \$\{activeCount\(members\)\}명 보기`\} title=\{`구성원 \$\{activeCount\(members\)\}명`\}/);
 });
 
@@ -179,7 +180,7 @@ test('11 열린 모든 창의 방을 서버에 알림(roomIds), 앞에 있는 �
 
 test('검토 보강: 보내는 중에 옮겨 온 글은 보내기 뒤에 이어 붙이고, 새 창은 스스로 닫을 때 남은 것 확인을 거치지 않음, 잘못된 바이트 하나로 EUC-KR 로 바꾸지 않음', async () => {
   const { readFileSync } = await import('node:fs');
-  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(read('src/components/Composer.jsx'), /if \(sending\.current\) \{ if \(e\.key === draftKey\) movedWhileSending\.current = e\.newValue; return; \}/);
   assert.match(read('electron/main.mjs'), /handle\('window:closeSelf', \(e\) => \{/);
   const { textPreview } = await import('../electron/previewKind.mjs');

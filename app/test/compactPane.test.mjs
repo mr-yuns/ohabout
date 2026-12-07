@@ -6,10 +6,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
-const preview = readFileSync(new URL('../src/components/ChatPreview.jsx', import.meta.url), 'utf8');
+const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const room = readKoSource(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+const preview = readKoSource(new URL('../src/components/ChatPreview.jsx', import.meta.url), 'utf8');
 
 test('한 칸의 두 탭: 같은 너비(내 AI 너비)를 함께 쓰고, 칸(Leave)은 하나에 본문만 바뀜', () => {
   assert.match(app, /<Leave key="side" kind="float" className=\{`pane pane-\$\{showInfo \? 'info' : 'ai right'\}\$\{layout\.aiMode === 'overlay' \? ' float' : ''\}`\} style=\{\{ width: layout\.aiWidth, '--float-w': `\$\{layout\.aiWidth\}px` \}\}/);

@@ -3,8 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('홈 목록에서 전체 대화를 보고 연결별로 거르거나 묶는다', () => {
   const home = src('src/components/Home.jsx');

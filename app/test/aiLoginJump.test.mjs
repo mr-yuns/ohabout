@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aiCheckLabel } from '../src/lib/format.js';
 import { aiLoginCommand, resumeScript } from '../electron/resume.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('로그인이 필요하거나 알 수 없으면 주황 + [로그인] 표시(login), 쓸 수 있으면 표시 없음', () => {
   const need = aiCheckLabel({ available: true, login: 'needed' }, 'Claude');

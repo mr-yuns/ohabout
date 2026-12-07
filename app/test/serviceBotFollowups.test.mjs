@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { approvalContext } from '../src/lib/flow.js';
 import { setupCard, svcMentionsOf } from '../src/lib/serviceBots.js';
 import { josa } from '../core/roomTerms.mjs';
+import { readKoSource } from './koSource.mjs';
 
 // 승인 창(JSX)은 esbuild 로 묶어 가져와요(agentLinks.test.mjs 와 같은 방식).
 const tmp = mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-svcf-'));
@@ -18,7 +19,7 @@ await build({ entryPoints: [path.join(tmp, 'entry.jsx')], outfile: path.join(tmp
 const { describeApproval, Markdown } = await import(pathToFileURL(path.join(tmp, 'out.mjs')).href);
 rmSync(tmp, { recursive: true, force: true });
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('PC 작업 확인 창: 봇이 쓴 마크다운을 코드 덩이가 아니라 글로 그려요("- **한 일:**" 이 기호째 보이지 않게)', () => {
   const req = { kind: 'svcRun', tool: '서비스 봇 PC 작업', detail: '테스트를 고쳐요\n\n**봇이 지금까지 쓴 답**\n\n- **한 일:** 실패 원인 찾음', svcBot: { botId: 1, botName: 'CI 지킴이' } };
@@ -45,7 +46,7 @@ test('조사: 봇 이름 받침에 맞춰 이/가·을/를·은/는(“이(가)�
   assert.match(ctx('Release Bot'), /‘Release Bot’이 실행하는/);
   assert.equal(`서비스 봇 ‘CI 지킴이’${josa('CI 지킴이', '을/를')}`, '서비스 봇 ‘CI 지킴이’를');
   assert.equal(`서비스 봇 ‘릴리스 봇’${josa('릴리스 봇', '을/를')}`, '서비스 봇 ‘릴리스 봇’을');
-  assert.match(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /if \(msg\.kind === 'svc_bot_removed'\) notify\(`\$\{msg\.from\} 님이 서비스 봇 ‘\$\{botName\}’\$\{josa\(botName, '을\/를'\)\} 뺐어요\.`\);/);
+  assert.match(readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8'), /if \(msg\.kind === 'svc_bot_removed'\) notify\('\{from\} 님이 서비스 봇 ‘\{name\}’\{josa\} 뺐어요\.'\);/);
   assert.equal(setupCard({ type: 'place', room: 1 }, { roomTitle: () => '배포 준비', botName: '릴리스 봇' }).title, '배포 준비에 릴리스 봇을 둘까요?');
   const blocked = svcMentionsOf('@릴리스 봇 봐 줘', [{ svcBot: true, id: 3, name: '릴리스 봇', canAsk: false, ownerName: '김주인' }]);
   assert.equal(blocked.error, '‘릴리스 봇’은 김주인님만 부를 수 있어요.');

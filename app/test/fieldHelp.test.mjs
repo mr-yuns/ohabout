@@ -6,12 +6,13 @@ import { FLOW_START_TEXT } from '../core/flowStart.mjs';
 import { readFileSync } from 'node:fs';
 import { PASSWORD_MAX, PASSWORD_MIN } from '../electron/e2ee.mjs';
 import { PASSWORD_MAX as RULE_MAX, PASSWORD_MIN as RULE_MIN, passwordMinOf } from '../electron/passwordRule.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
 test('공용: Field 의 help 는 HelpTip(= Tip + HelpIcon)으로 제목 옆에 붙고, 작업 흐름 스위치도 같은 HelpIcon 을 씀', () => {
   const ui = read('ui.jsx');
-  assert.match(ui, /export function HelpIcon\(\{ label, describedBy \}\) \{\n\s*return <button type="button" className="help-icon" aria-label=\{`\$\{label\} 도움말`\} aria-describedby=\{describedBy\}><Icon\.Question size=\{14\} \/><\/button>;/);
+  assert.match(ui, /export function HelpIcon\(\{ label, describedBy \}\) \{\n\s*const \{ t \} = useT\(\);\n\s*return <button type="button" className="help-icon" aria-label="\{label\} 도움말" aria-describedby=\{describedBy\}><Icon\.Question size=\{14\} \/><\/button>;/);
   assert.match(ui, /export function HelpTip\(\{ text, label, className = '' \}\) \{\n\s*return <Tip text=\{text\} className=\{`help-tip \$\{className\}`\.trim\(\)\}>\{\(id\) => <HelpIcon label=\{label\} describedBy=\{id\} \/>\}<\/Tip>;/);
   assert.match(ui, /export function Field\(\{ label, hint, help, htmlFor, children, optional, aside \}\)/);
   assert.match(ui, /const head = help && label \? <span className="field-title">\{title\}<HelpTip text=\{help\} label=\{label\} \/><\/span> : title;/);
@@ -28,12 +29,12 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   const room = read('dialogs/RoomDialogs.jsx');
   // 남는 도움말: 설명(관리자 열람)·링크(AI 전송)
   for (const pattern of [
-    /<Field label="설명" htmlFor="room-desc" optional help=\{DESC_HELP\}>/,
+    /<Field label="설명" htmlFor="room-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
     /<Field label="링크" htmlFor="room-link" optional help=\{LINK_HINT\}>/,
-    /<Field label="설명" htmlFor="rs-desc" optional help=\{DESC_HELP\}>/,
+    /<Field label="설명" htmlFor="rs-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
     /<Field label="링크" htmlFor="rs-link" optional help=\{LINK_HINT\} hint=\{!canGuide \? '링크는 이 채널의 구성원만 고칠 수 있어요\.' : linkField\.base === null \? '링크를 기다리는 중이에요\.' : room\.linkLocked \? '지금 링크를 열 수 없어요\. 새로 넣으면 바뀌어요\.' : undefined\}>/,
   ]) assert.match(room, pattern);
-  assert.match(room, /const DESC_HELP = '서버 관리자도 볼 수 있어요\.';/);
+  assert.match(room, /help="서버 관리자도 볼 수 있어요\."/);
   // 이름이 설명하는 칸(AI 지침·이전 대화 보이기)은 도움말이 없음
   assert.doesNotMatch(room, /HelpTip|HISTORY_HELP|guideHelp|HELP\.guide/);
   // 내 AI 선택 창: 내 역할·참고 폴더만 도움말, 나머지는 제목만

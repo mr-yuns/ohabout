@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyRoomEvent } from '../src/lib/roomCache.js';
 import { shelfLists, shelfSummary } from '../src/lib/roomShelf.js';
+import { readKoSource } from './koSource.mjs';
 
-const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const src = (path) => readKoSource(new URL(`../${path}`, import.meta.url), 'utf8');
 const css = src('src/styles.css');
 const sidebar = src('src/components/Sidebar.jsx');
 const info = src('src/components/InfoPanel.jsx');

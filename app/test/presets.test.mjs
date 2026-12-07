@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { linkFieldShown, BUILTIN_PRESETS, PRESETS_MAX, featureStages, guideToUpload, guideUntouched, mineKey, minePreset, presetCardDesc, nextGuide, presetFill, presetNameProblem, presetPayload, presetSaveProblem, presetSummary } from '../src/lib/presets.js';
 import { DEFAULT_STAGE_LABELS, defaultStageRoles, stagesProblem } from '../src/lib/stages.js';
+import { readKoSource } from './koSource.mjs';
 
 const L = (...names) => names.map((label) => ({ label }));
 const labels = (list) => list.map((s) => s.label);
@@ -25,7 +26,7 @@ test('카드 설명 한 줄: 단계 수, 자유 논의는 단계 없이 이야�
 });
 
 test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 → 내 방식 → [+ 저장], 자유 논의면 저장 카드 숨김), 저장 칸은 격자 아래', () => {
-  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const dialogs = read('dialogs/RoomDialogs.jsx');
   const ui = read('components/Presets.jsx');
   const css = read('flow.css');
@@ -52,7 +53,7 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
 });
 
 test('화면: 작업 흐름 스위치는 진행 단계 제목 줄 오른쪽 끝(새 방·방 설정·방 정보 같은 컴포넌트), 도움말은 말풍선과 aria-describedby', () => {
-  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const dialogs = read('dialogs/RoomDialogs.jsx');
   const panel = read('components/FlowPanel.jsx');
   const ui = read('ui.jsx');
@@ -176,17 +177,17 @@ test('올릴 지침: 내용이 없는 제목 구획은 빼고, 남은 글이 없
 });
 
 test('화면: 이슈 처리면 AI 지침 칸의 자리 글이 이슈용(내 방식은 기능 개발 문구), 도움말은 없고, 빼는 제목이 있을 때만 그 안내', () => {
-  const dialogs = readFileSync(new URL('../src/dialogs/RoomDialogs.jsx', import.meta.url), 'utf8');
+  const dialogs = readKoSource(new URL('../src/dialogs/RoomDialogs.jsx', import.meta.url), 'utf8');
   // 칸 아래에는 바뀌는 상태만, 제목 옆 도움말은 없음(이름이 설명)
   assert.match(dialogs, /: aiGuide\.trim\(\) && guideText !== aiGuide\.trim\(\) \? '내용을 채우지 않은 제목은 빼고 올려요\.'\n\s*: undefined;/);
-  assert.match(dialogs, /GUIDE_PLACEHOLDER\[preset\] \|\| GUIDE_PLACEHOLDER\.feature/);
+  assert.match(dialogs, /guideExample\(t, preset\)/);
   assert.match(dialogs, /<Field label="이 채널의 봇 지침" htmlFor="room-guide" optional hint=\{guideHint\}>/);
-  assert.match(dialogs, /issue: '예: 로그인 버튼이 눌리지 않아요\.'/);
-  assert.match(dialogs, /feature: '예: 주문 취소 사유를 다섯 가지로 줄여요\.'/);
-  assert.match(dialogs, /collaboration: '예: 정책 담당자가/);
+  assert.match(readKoSource(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8'), /issue: '예: 로그인 버튼이 눌리지 않아요\.'/);
+  assert.match(readKoSource(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8'), /feature: '예: 주문 취소 사유를 다섯 가지로 줄여요\.'/);
+  assert.match(readKoSource(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8'), /collaboration: '예: 정책 담당자가/);
   assert.match(dialogs, /<GuideEditor id="room-guide" [^\n]*placeholder=\{guidePlaceholder\} \/>/);
   // 링크를 모르는 예전 방 서버면 그 까닭으로 알림
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /linkFailed === 'unsupported' \? '이 서버는 링크를 지원하지 않아 링크는 빼고 만들었어요\.'/);
 });
 

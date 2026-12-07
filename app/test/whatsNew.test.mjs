@@ -9,8 +9,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { releaseHistory, releaseProblems, notesUnseen, NO_NOTES, FIX_LINE } from '../src/lib/whatsNew.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('노트 읽기: 버전·날짜·새 기능(이름·설명)·고친 것 한 줄을 읽고, 주석과 규칙에 어긋난 구획은 뺀다', () => {
   const md = [
@@ -70,7 +71,7 @@ test('저장소의 노트 파일은 작성 규칙에 맞고, 규칙에 맞는 �
   assert.equal(releaseHistory(md).length, sections.length);
   // 작성 규칙은 파일 머리 주석과 docs/ci.md 에 있음
   assert.match(md, /^<!--[\s\S]*작성 규칙[\s\S]*버그 수정 및 기능 개선[\s\S]*-->/);
-  assert.match(readFileSync(new URL('../../docs/ci.md', import.meta.url), 'utf8'), /### 릴리스 노트[\s\S]*버그 수정 및 기능 개선/);
+  assert.match(readKoSource(new URL('../../docs/ci.md', import.meta.url), 'utf8'), /### 릴리스 노트[\s\S]*버그 수정 및 기능 개선/);
 });
 
 test('새 소식 점: 처음 설치·이미 본 버전·노트 없음은 조용히 두고, 예전 저장값(제목·버전·노트 없던 빌드)은 새 노트를 한 번 알린다', () => {
@@ -140,7 +141,7 @@ test('날짜 표시: 릴리스 날짜와 말풍선 시각은 앱의 날짜 모�
   assert.equal(clock(at), '오후 3:07');
   assert.equal(dateText(''), '');
   assert.equal(dateText('없는 날'), '');
-  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const src = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   assert.match(src('dialogs/WhatsNewDialog.jsx'), /<time dateTime=\{release\.date\}>\{dateText\(release\.date\)\}<\/time>/);
   assert.match(src('components/Message.jsx'), /title=\{dateText\(dueAt, \{ time: true, full: true \}\)\}/);
   assert.match(src('dialogs/Settings.jsx'), /className="audit-when" dateTime=\{a\.at\} title=\{dateText\(a\.at, \{ time: true, full: true \}\)\}/);

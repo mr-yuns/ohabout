@@ -11,8 +11,9 @@ import { editedDialogs, leftoverKey, leftoverSummary } from '../src/lib/leftover
 import { createDraftMemo } from '../src/lib/roomCache.js';
 import { sidebarAttention } from '../src/lib/sidebarPref.js';
 import { osNotifyAllowed, shouldNotifyAiDone } from '../electron/notifyRules.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const main = src('electron/main.mjs');
 const app = src('src/App.jsx');
 const preload = src('electron/preload.cjs');

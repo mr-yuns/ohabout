@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { notReadyText } from '../src/lib/flow.js';
 import { updateAskText } from '../src/lib/confirmText.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('질문·입력 요청 창: Esc·×는 창만 닫고(요청은 내 AI 칸에 남음) 바깥 누르기로는 닫히지 않음', () => {
   // 고른 보기·쓴 값이 있으면 Esc 로도 닫히지 않음(dialogFixes11.test.mjs)

@@ -7,8 +7,9 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { profileLines, profilePerson } from '../src/lib/members.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).map(String).filter((n) => /\.(jsx?|mjs|cjs)$/.test(n)).map((n) => `${dir}/${n}`);
 
 test('보관된 방의 내 AI 선택 창: AI·역할 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음)', () => {
@@ -69,7 +70,7 @@ test('링크 칸 자리 글, 방 둘러보기는 없고 방은 찾기(⌘K)에�
   const palette = read('src/dialogs/SearchPalette.jsx');
   assert.ok(palette.includes(": '검색'}") && !palette.includes('참여 전') && !palette.includes('Icon.Lock'));
   // 방 서버: 방 목록은 내가 구성원인 방만 줌
-  const server = fs.readFileSync(new URL('../../server/src/server.js', import.meta.url), 'utf8');
+  const server = readKoSource(new URL('../../server/src/server.js', import.meta.url), 'utf8');
   assert.match(server, /WHERE m\.user_id IS NOT NULL\n\s*AND r\.space_id IN/);
 });
 

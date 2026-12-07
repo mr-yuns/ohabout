@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HOME_SVC_GROUP_MAX, homeSvcGroups, inText, liveRuns, runStateText } from '../src/lib/serviceBots.js';
+import { readKoSource } from './koSource.mjs';
 
 const NOW = Date.parse('2026-12-03T09:00:00Z');
 const iso = (min) => new Date(NOW + min * 60e3).toISOString();
@@ -83,20 +84,20 @@ test('워크스페이스·꺼진 기능: 결과 채널이 지금 워크스페이
 });
 
 test('화면: Mac 카드와 폰 홈이 같은 함수·같은 묶음 이름, 내 확인 필요가 맨 위, "사용자가 빼기로 했다"는 옛 주석은 없음', () => {
-  const mac = readFileSync(new URL('../src/components/HomeSvc.jsx', import.meta.url), 'utf8');
-  const phone = readFileSync(new URL('../../mobile/src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
-  const phoneLib = readFileSync(new URL('../../mobile/src/ui/serviceBots.js', import.meta.url), 'utf8');
+  const mac = readKoSource(new URL('../src/components/HomeSvc.jsx', import.meta.url), 'utf8');
+  const phone = readKoSource(new URL('../../mobile/src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
+  const phoneLib = readKoSource(new URL('../../mobile/src/ui/serviceBots.js', import.meta.url), 'utf8');
   for (const src of [mac, phone]) {
     assert.match(src, /homeSvcGroups\(/);
-    for (const t of ['진행 중·기다리는 중', '다가오는 예정', '최근 결과']) assert.ok(src.includes(`'${t}'`), t);
+    for (const t of ['진행 중·기다리는 중', '다가오는 예정', '최근 결과']) assert.ok(src.includes(`'${t}'`) || (src === mac && readKoSource(new URL('../core/i18n/ko/home.mjs', import.meta.url), 'utf8').includes(`'${t}'`)), t); // 맥 카드의 묶음 이름은 사전 home.svc.group.* 에 있음
     assert.doesNotMatch(src, /꼭 답해야 할 것만|봇 화면에서 봐요/);
   }
   assert.ok(mac.indexOf('<h3>내 확인 필요</h3>') < mac.indexOf('<div className="hsvc-trio">'));
   assert.ok(phone.indexOf('내 확인 필요{total') < phone.indexOf('HOME_GROUPS.map'));
   assert.match(phoneLib, /export \{ RUN_KIND, endedRuns, liveRuns, runStateText, runTitle, upcoming \} from '@app\/lib\/serviceBots\.js';/);
-  const board = readFileSync(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
+  const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(board, /꼭 답해야 할 것만/);
-  const lib = readFileSync(new URL('../src/lib/serviceBots.js', import.meta.url), 'utf8');
+  const lib = readKoSource(new URL('../src/lib/serviceBots.js', import.meta.url), 'utf8');
   assert.doesNotMatch(lib, /넣지 않아요\(봇 화면에서 봐요\)|꼭 답해야 할 것만/);
 });
 
@@ -111,8 +112,8 @@ test('승인 종류 이름은 Mac·폰이 같은 함수(askKindName): PC 작업 
   assert.equal(askKindName({}), '도구 승인');
   assert.match(askRow({ id: 1, botName: 'b', kind: 'tool', tool: 'Write' }).title, /b · 파일 수정 승인/);
   assert.equal(homeSvcLine({ kind: 'ask', botName: 'b', ask: { kind: 'tool', tool: 'Bash' } }).title, '명령 실행 승인');
-  const home = readFileSync(new URL('../src/components/ServiceBotHome.jsx', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/ServiceBotHome.jsx', import.meta.url), 'utf8');
   assert.match(home, /<b>\{askKindName\(a\)\}<\/b>/);
-  const phone = readFileSync(new URL('../../mobile/src/ui/serviceBots.js', import.meta.url), 'utf8');
+  const phone = readKoSource(new URL('../../mobile/src/ui/serviceBots.js', import.meta.url), 'utf8');
   assert.match(phone, /export const askKind = \(a\) => askKindName\(a\);/);
 });

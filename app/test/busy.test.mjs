@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { BUSY_MIN_MS, busyLeft, busyState, isThenable } from '../src/lib/busy.js';
 import { quiet } from '../src/lib/quiet.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
 // 가짜 시계: wait(ms) 는 시계를 그만큼 옮기고 바로 끝남
 function clock() {
@@ -85,12 +86,12 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
   const ui = read('ui.jsx');
   const icon = ui.slice(ui.indexOf('export function IconButton('), ui.indexOf('export function BusyButton('));
   // 2026-11 불러오기 표시 통일: 아이콘을 돌리는 spin 속성을 없앴어요. 처리 중이면 늘 아이콘 자리에 하나뿐인 스피너(.spin.md)가 돌아요.
-  assert.match(icon, /busy = false, busyLabel = '처리하는 중'/);
+  assert.match(icon, /busy = false, busyLabel, onClick/);
   assert.doesNotMatch(icon, /spin = false/);
   assert.match(icon, /useBusyClick\(busy, onClick\)/);
   assert.match(icon, /aria-busy=\{shown \|\| undefined\}/);
   assert.match(icon, /aria-disabled=\{shown \|\| rest\['aria-disabled'\] \|\| undefined\}/);
-  assert.match(icon, /const tip = shown \? busyLabel : title \|\| label;/, '처리 중에는 말풍선이 짧은 처리 중 글');
+  assert.match(icon, /const tip = shown \? busyLabel \?\? '처리하는 중' : title \|\| label;/, '처리 중에는 말풍선이 짧은 처리 중 글');
   assert.match(icon, /\{shown \? <i className="spin md" aria-hidden="true" \/> : children\}/, '아이콘 자리에 스피너(새로고침 아이콘도 돌리지 않음)');
   const btn = ui.slice(ui.indexOf('export function BusyButton('));
   // 글 단추는 앞 아이콘 자리에 작은 스피너(.spin.sm)
@@ -100,7 +101,7 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
   assert.match(hook, /if \(shown\) \{ e\?\.preventDefault\?\.\(\); return; \}/, '보이는 동안(최소 시간 포함)에는 눌러도 부르지 않음');
   assert.match(hook, /busyLeft\(since\.current, Date\.now\(\)\)/, '밖에서 넘긴 busy 도 최소 시간 동안 보임');
   // 확인 창의 승인도 처리 중 표시
-  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel\}\{keys && <Kbd keys="⌘↵" \/>\}<\/BusyButton>/);
+  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel \?\? '승인'\}\{keys && <Kbd keys="⌘↵" \/>\}<\/BusyButton>/);
   // CSS(2026-11 불러오기 표시 통일): 옛 도는 모양(.icon-btn.busy.spin svg·.part-spin·.btn-spin)을 지우고 loading.css 의 .spin 하나만 써요.
   // 움직임 줄이기에서도 스피너는 돌고('일하는 중'이라는 정보), 처리 중 단추만 흐려져요. 아이콘·링크 단추도 막히면 흐림.
   const css = read('styles.css');
@@ -146,7 +147,7 @@ const AUDIT = [
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => reopen\(r\)\}>다시 열기<\/BusyButton>/],
   ['components/FilePreview.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => source\.save\(file\)/],
   ['components/AiSetup.jsx', /<BusyButton type="button" className="btn text sm" onClick=\{\(\) => setAuto\(null\)\}>기본값 따르기<\/BusyButton>/],
-  ['components/InfoPanel.jsx', /<IconButton className="member-dm" label=\{`\$\{m\.name\} 님에게 메시지 보내기`\} busyLabel="다이렉트 메시지를 여는 중"/],
+  ['components/InfoPanel.jsx', /<IconButton className="member-dm" label="\{name\} 님에게 메시지 보내기" busyLabel="다이렉트 메시지를 여는 중"/],
   ['dialogs/BookmarksDialog.jsx', /<IconButton label="북마크 해제" busyLabel="해제하는 중" onClick=\{\(\) => remove\(item\)\}>/],
   ['components/Auth.jsx', /<BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
   ['components/Auth.jsx', /return window\.room\.adoptOldData\(\)/],

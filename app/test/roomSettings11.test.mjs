@@ -8,8 +8,9 @@ import { sameStages } from '../src/lib/stages.js';
 import { canArchiveRoom, deleteRoomAsk } from '../src/lib/roomExit.js';
 import { splitConfirmTitle } from '../src/lib/confirmText.js';
 import { visibleInSpace } from '../src/lib/spaceGroups.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 
 test('1 대화 설정의 보통 칸: 고치지 않은 칸은 다른 사람이 바꾼 값을 따라가고, 고친 칸은 내 값을 지키며 기준과 견줘 보냄', () => {

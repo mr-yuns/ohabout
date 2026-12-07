@@ -17,6 +17,7 @@ import { ACP_PLATFORM_IDS, CHAT_PLATFORM_IDS, platformName, shortAiName } from '
 import { WIDE_MODE } from '../electron/aiOptions.mjs';
 import { SWITCH_TEXT, switchLine } from '../core/workspaceSwitch.mjs';
 import * as appLog from '../electron/appLog.mjs';
+import { readKoSource } from './koSource.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const ME = { id: 1, name: '윤시험', email: 'me@test.local' };
@@ -556,8 +557,8 @@ test('K9: 칩·구분 줄·고르기 줄·확인 카드에 보이는 이름은 �
 });
 
 test('K8: 작업 공간 패널 머리의 봇 플랫폼 단추는 늘 "봇 · 이름"과 "봇 플랫폼·역할·폴더 바꾸기" 말풍선(작업 공간 플랫폼 칩과 헷갈리지 않게)', () => {
-  const panel = readFileSync(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8');
-  assert.match(panel, /<span className="ai-switch-text">봇 · \{botName\}<\/span>/);
+  const panel = readKoSource(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8');
+  assert.match(panel, /<span className="ai-switch-text">봇 · \{name\}<\/span>/);
   assert.match(panel, /title=\{onMine \? '봇 플랫폼·역할·폴더 바꾸기' : '보관한 채널이라 바꿀 수 없어요\.'\}/);
   assert.match(panel, /const botName = ai === 'none' \? '쉬기' : aiLabelOf\(ai\) \|\| ai;/);
   assert.match(readFileSync(new URL('../src/components/workspace.css', import.meta.url), 'utf8'), /\.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '좁은 패널에서는 말줄임표');

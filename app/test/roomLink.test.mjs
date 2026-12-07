@@ -6,6 +6,7 @@ import { LINK_MAX, LINKS_MAX, cleanLink, cleanLinks, linkList, linkView } from '
 import { SYSTEM_RULES, roomInfo } from '../electron/prompts.mjs';
 import { guideHash, planCheck, planPrompt, workPrompt, PLAN_WHY } from '../electron/flow.mjs';
 import { flowBasis } from '../src/lib/stages.js';
+import { readKoSource } from './koSource.mjs';
 
 test('주소 검사: http·https 주소만 받고, 다른 스킴·아이디가 든 주소·공백·너무 긴 값은 막음. 빈 값은 지우기', () => {
   assert.deepEqual(cleanLink(''), { value: '', problem: '' });
@@ -97,7 +98,7 @@ test('역할 밖 판단은 그 역할의 구성원에게 묻는다(기획 확인
 });
 
 test('화면: 방 정보 맨 위(구역보다 위) 한 줄, 새 방은 자유 논의를 뺀 모든 진행 방식에서 링크 칸, 방 설정은 기능 개발 방 모두(예전 서버면 숨김), 방 머리에는 없음, 종류를 단정하는 말 없음', () => {
-  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const panel = read('components/InfoPanel.jsx');
   const dialogs = read('dialogs/RoomDialogs.jsx');
   const line = read('components/RoomLink.jsx');

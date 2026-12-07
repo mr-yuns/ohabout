@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { readKoSource } from './koSource.mjs';
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
-const read = (p) => readFileSync(at(p), 'utf8');
+const read = (p) => readKoSource(at(p), 'utf8');
 const noComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1');
 const walk = (dir) => readdirSync(at(dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : /\.(jsx?|mjs)$/.test(d.name) ? [join(dir, d.name)] : []));
 
@@ -134,7 +135,7 @@ const TALK_ALLOWED = [
   /봇끼리 대화/, // 봇들이 서로 말을 주고받는 일(행위)
   /'대화만'|대화만 해요/, // ACP 에이전트의 모드 이름(도구 없이 말만 주고받음)
   /대화를 시작해 보세요/, // 폰 다이렉트 메시지의 빈 줄: 상대와 말을 시작하는 행위
-  />대화하기</, // 메시지 보내기 창의 단추: 그 사람과 말하기
+  />대화하기<|dmChat: '대화하기'/, // 사전 room.screen 의 dmChat 도 같은 단추 글 // 메시지 보내기 창의 단추: 그 사람과 말하기
   /대화형으로 (보기|쓰기|사용하는)/, // 화면 형식(말풍선으로 주고받기, 터미널의 반대말). 물건 이름은 "작업"
   /'💬': '대화'|"💬":"[^"]*대화/, // 이모지 이름·검색어
   // 서비스 봇의 [대화] 탭(서비스 봇 설계안 7.3·결정 32·34): 주인이 봇과 말을 주고받으며 일을 시키고 설정을 정하는 행위. 물건(채널·작업) 이름이 아니에요.

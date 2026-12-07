@@ -13,8 +13,9 @@ import { badgeAllowed, badgeCount, badgeDelta, RoomStates, shouldTellMain } from
 import { saveErrorText } from '../electron/dialogText.mjs';
 import { Connection } from '../electron/connection.mjs';
 import { heldBy, HELD_DRAFTS, sessionKeys } from '../src/lib/draftKey.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const app = read('src/App.jsx');
 const main = read('electron/main.mjs');
 const sidebar = read('src/components/Sidebar.jsx');
@@ -172,7 +173,7 @@ test('12 연결이 끊긴 채 대화를 열면 캐시를 남기고, 정말 열 �
   assert.match(failed, /if \(!waiting \|\| connStatusRef\.current === 'connected'\) notify/); // 끊긴 동안은 ConnStrip 이 알림
   assert.match(failed, /if \(snapRef\.current\?\.room\.id !== id\) setRoomWait\(\{ roomId: id, waiting \}\);/);
   assert.match(app, /loadRoom\(id, hit \? \{ keepMarker: true, markNew: true, fresh: hit \} : \{\}\)\.catch\(roomLoadFailed\(id\)\);/);
-  assert.ok(app.includes("{roomWait.waiting ? '연결되면 불러와요.' : `${roomWord(skelRow, '을/를')} 불러오지 못했어요.`}"));
+  assert.ok(app.includes("{roomWait.waiting ? '연결되면 불러와요.' : '{what} 불러오지 못했어요.'}"));
   assert.match(app, /<button type="button" className="btn sm" onClick=\{retryRoom\}>다시 시도<\/button>/);
   assert.match(css, /\.skel-host \{ order: 2; flex: 1; min-width: 0; display: flex; position: relative; \}/);
 });
@@ -246,7 +247,7 @@ test('17 로그인 만료 뒤 같은 서버·같은 사용자면 쓰던 글을 �
   // 만료(logout 이 아님)일 때만 남기고, 직접 로그아웃은 지웁니다.
   assert.match(app, /resetSession\(!\['logout', 'disabled', \.\.\.DELETED_REASONS\]\.includes\(reason\)\);[^\n]*\n\s+setAuthNotice\(withHeldNote\(expiredNotice\(reason\), reason\)\);/);
   assert.match(app, /resetSession\(false\); \/\/ 직접 로그아웃/);
-  assert.match(app, /const HELD_NOTE = '다시 로그인하면 쓰던 글을 되살려요\.';/);
+  assert.match(app, /const heldNote = \(\) => '다시 로그인하면 쓰던 글을 되살려요\.';/);
   // 다른 계정이 로그인하면 화면에 올리기 전에 지웁니다(로그인 화면과 저장된 로그인으로 이어 가기 모두).
   assert.match(app, /const settleHeldDrafts = \(serverUrl, userId\) => \{\n  const held = readHeld\(\);\n  if \(held && !heldBy\(held, serverUrl, userId\)\) clearSessionKeys\(\);/);
   assert.match(app, /onLoggedIn=\{\(u\) => \{\n\s+settleHeldDrafts\(config\.serverUrl, u\.id\);/);
@@ -255,9 +256,9 @@ test('17 로그인 만료 뒤 같은 서버·같은 사용자면 쓰던 글을 �
 });
 
 test('18 업데이트 진행: 막대 아래쪽 동그라미(진행만큼 차오름), 실시간 영역에는 단계 이름만', () => {
-  const rail = fs.readFileSync(new URL('../src/components/Rail.jsx', import.meta.url), 'utf8');
+  const rail = readKoSource(new URL('../src/components/Rail.jsx', import.meta.url), 'utf8');
   const btn = rail.slice(rail.indexOf('function UpdateButton'), rail.indexOf('export default function Rail'));
-  assert.match(btn, /<span className="sr-only" role="status" aria-live="polite">\{updateStageText\(progress\.stage, line\)\}<\/span>/);
+  assert.match(btn, /<span className="sr-only" role="status" aria-live="polite">\{updateStageText\(progress\.stage, line, t\)\}<\/span>/);
   assert.equal((btn.match(/aria-live/g) || []).length, 1);
   assert.match(btn, /strokeDashoffset=/); // 받은 만큼 테두리가 차오름
   assert.match(rail, /if \(stage === 'download'\) return '업데이트를 받고 있어요';/);
@@ -267,7 +268,7 @@ test('18 업데이트 진행: 막대 아래쪽 동그라미(진행만큼 차오�
 });
 
 test('19 대화 ⋯ 단추는 메뉴를 여는 단추이고, 지금 연 대화 줄에는 aria-current', () => {
-  assert.match(sidebar, /className="room-more" aria-label=\{`\$\{r\.title\} 메뉴`\} title="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
+  assert.match(sidebar, /className="room-more" aria-label="\{title\} 메뉴" title="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
   assert.match(sidebar, /aria-current=\{active \? 'page' : undefined\}>/);
 });
 
@@ -283,12 +284,12 @@ test('21 알림 줄: 늘 떠 있는 실시간 영역에 글만 바꾸고, 오류
 });
 
 test('검토 보강: 창 없이 알릴 방 상태를 모르면 먼저 읽고, 창 닫힘·다시 연결 때 다시 읽음, 사용 중지·서버 바꾸기는 글을 남기지 않음, 다시 읽기 실패 안내, 도는 터미널은 delete 로 안 닫음', () => {
-  const main = fs.readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /if \(!roomStates\.get\(Number\(msg\.roomId\)\)\) \{ void readRoomStates\(\)\.then\(\(\) => tellClosed\(msg, me\)\); return; \}/);
   assert.match(main, /win = null; if \(orchestrator\.me\) refreshRoomStates\(0\); \}/);
   assert.match(main, /if \(primaryClosed\(\) && orchestrator\.me\) refreshRoomStates\(0\);/);
-  const app = fs.readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /\.catch\(roomLoadFailed\(id\)\); \/\/ 다시 읽기가 실패해도/);
   assert.match(app, /const waiting = ROOM_WAIT\.has\(e\?\.code\) && connStatusRef\.current !== 'connected';/);
-  assert.match(fs.readFileSync(new URL('../src/components/SessionDesk.jsx', import.meta.url), 'utf8'), /if \(tabs\[i\]\.kind === 'terminal' && !tabs\[i\]\.ended\) return;/);
+  assert.match(readKoSource(new URL('../src/components/SessionDesk.jsx', import.meta.url), 'utf8'), /if \(tabs\[i\]\.kind === 'terminal' && !tabs\[i\]\.ended\) return;/);
 });

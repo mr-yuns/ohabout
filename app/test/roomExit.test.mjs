@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { roomExitAction, deleteRoomAsk, memberCountAfter, DELETE_HAS_MEMBERS } from '../src/lib/roomExit.js';
+import { roomExitAction, deleteRoomAsk, memberCountAfter, deleteHasMembers } from '../src/lib/roomExit.js';
 import { splitConfirmTitle } from '../src/lib/confirmText.js';
+import { readKoSource } from './koSource.mjs';
 
 test('방 메뉴의 나가기 자리: 혼자면 방 삭제하기, 여럿이면 방 나가기, 1:1 대화는 대화 나가기', () => {
   assert.equal(roomExitAction({ joined: true, memberCount: 1 }), 'deleteRoom');
@@ -25,7 +26,7 @@ test('나가기가 거절됐을 때(마지막 구성원) 다시 묻는 삭제 �
   const { q, sub } = splitConfirmTitle(deleteRoomAsk('주간 회의', { last: true }));
   assert.equal(q, '‘주간 회의’ 채널을 삭제할까요?');
   assert.equal(sub, '마지막 구성원이라 나갈 수 없어요.\n채널과 파일이 모두 삭제되고 되돌릴 수 없어요.');
-  assert.equal(DELETE_HAS_MEMBERS, '다른 구성원이 있어 삭제할 수 없어요.');
+  assert.equal(deleteHasMembers(), '다른 구성원이 있어 삭제할 수 없어요.');
 });
 
 test('목록 줄의 구성원 수: 방 서버가 실어 준 수를 쓰고, 옛 서버면 나간 것만 줄이고 새 구성원이 확실할 때만 늘림', () => {
@@ -42,9 +43,9 @@ test('목록 줄의 구성원 수: 방 서버가 실어 준 수를 쓰고, 옛 �
 });
 
 test('화면: 나가기가 last_member 로 거절되면 삭제 확인 창을 띄우고, 삭제가 has_members 로 거절되면 목록을 다시 읽고 알림', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /if \(e\.code !== 'last_member'\) throw e;\n\s*setRooms\([^\n]+memberCount: 1[^\n]+\n\s*setOverlay\(\{ type: 'deleteRoom', roomId: leaving\.id, title: leaving\.title, last: true \}\);/);
-  assert.match(app, /if \(e\.code !== 'has_members'\) throw e;\n\s*close\(\);\n\s*notify\(DELETE_HAS_MEMBERS\);\n\s*await loadRooms\(\)/);
+  assert.match(app, /if \(e\.code !== 'has_members'\) throw e;\n\s*close\(\);\n\s*notify\(deleteHasMembers\(\)\);\n\s*await loadRooms\(\)/);
   assert.match(app, /title=\{deleteRoomAsk\(overlay\.title, \{ last: !!overlay\.last \}\)\}/);
   assert.ok(!app.includes('out?.deleted')); // 나가기는 더 이상 방을 삭제하지 않음
   assert.match(app, /memberCount: memberCountAfter\(r\.memberCount, data, \{ known \}\)/);

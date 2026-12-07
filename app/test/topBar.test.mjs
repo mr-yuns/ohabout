@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { topBarCols, paletteBox, PALETTE_TOP, TB_CMD_MIN, TB_BELL } from '../src/lib/topBar.js';
 import { SIDEBAR_W, RAIL_W, TOP_H } from '../src/lib/layout.js';
 import { canPair } from '../src/lib/workspace.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('칸 자리(1176 창): 워크스페이스 칸 96~304, 입력창 칸 312~1114, 종 칸 1122~1168', () => {
   const c = topBarCols(SIDEBAR_W, 1176);
@@ -128,7 +129,7 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
 
 test('찾기 창 할 수 있는 일: ACTIONS 의 키와 App 의 searchActions 가 짝이고, 키캡은 실제 메뉴 단축키와 같음(⌘N·⌘⇧N·⌘,·⌘⇧L)', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
-  const ids = [...pal.matchAll(/\{ id: '(\w+)', label: '[^']+', kw: '[^']+', Ic: Icon\.\w+(?:, keys: '([^']+)')? \}/g)];
+  const ids = [...pal.matchAll(/action\('(\w+)', Icon\.\w+(?:, '([^']+)')?\)/g)];
   assert.deepEqual(ids.map((m) => m[1]), ['newRoom', 'newTask', 'dm', 'theme', 'settings']);
   const app = read('src/App.jsx');
   const block = app.slice(app.indexOf('const searchActions = {'), app.indexOf('function openSearchResult'));

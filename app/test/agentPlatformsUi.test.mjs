@@ -9,8 +9,9 @@ import { AIS, sessionItems, sessionMenuItems } from '../src/lib/soloList.js';
 import { savedTab } from '../src/lib/sessionDeskStorage.js';
 import { initialDesk, sessionDesk } from '../src/lib/sessionDesk.js';
 import { sectionSupport } from '../src/lib/sessionInfo.js';
+import { readKoSource } from './koSource.mjs';
 
-const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 const UUID = '123e4567-e89b-12d3-a456-426614174000';
 

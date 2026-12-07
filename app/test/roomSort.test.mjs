@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ROOM_SORTS, readAllNote, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../src/lib/roomSort.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const rooms = [
   { id: 3, title: '배포 준비', joined: true, unread: 2, activeAt: '2026-12-01T09:00' },
   { id: 1, title: '점심방', joined: true, unread: 0, activeAt: '2026-12-01T08:00' },

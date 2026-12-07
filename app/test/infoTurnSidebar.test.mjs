@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { turnLists } from '../src/lib/myTurn.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const app = read('src/App.jsx');
 
 test('단추 줄 없는 대화상자는 본문 아래 여백을 위와 맞춤(마지막 줄이 가장자리에 붙지 않게)', () => {
@@ -51,7 +52,7 @@ test('지금 방이 바뀌면 사이드바 줄이 보이게 스크롤, 공간을
 });
 
 test('다이렉트 메시지를 만드는 사이 다른 방으로 옮겼으면 끌고 가지 않고, 다른 방을 열면 앞서 걸어 둔 할 일을 버림', () => {
-  assert.match(app, /if \(currentRef\.current !== from && currentRef\.current !== s\.room\.id\) \{ const who = s\.room\.dm\?\.name \|\| ''; return notify\(`\$\{who \? `\$\{who\} 님과의 ` : ''\}다이렉트 메시지를 만들었어요\. 눌러서 열어요\.`, s\.room\.id\); \}/);
+  assert.match(app, /if \(currentRef\.current !== from && currentRef\.current !== s\.room\.id\) \{ const who = s\.room\.dm\?\.name \|\| ''; return notify\(tNow\(who \? 'nav\.app\.dmMadeWith' : 'nav\.app\.dmMade', \{ who \}\), s\.room\.id\); \}/);
   assert.match(app, /if \(pendingAction\.current && pendingAction\.current\.roomId !== id\) pendingAction\.current = null;/);
 });
 

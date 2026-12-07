@@ -18,7 +18,7 @@ test('홈과 서비스 봇 화면에서만 방이나 작업을 열 때 가려진
 });
 
 test('처음 값은 홈 목록·채팅 책상 하나(기능을 끄는 스위치는 두지 않음: 되돌리는 길로 쓰지 않음)', () => {
-  assert.doesNotMatch(readFileSync(new URL('../src/lib/workspace.js', import.meta.url), 'utf8'), /WORKSPACE_ENABLED/);
+  assert.doesNotMatch(readKoSource(new URL('../src/lib/workspace.js', import.meta.url), 'utf8'), /WORKSPACE_ENABLED/);
   assert.deepEqual(initialWork(), { list: 'home', show: 'chat', first: 'chat', dir: 'columns', ratio: 0.5 });
   assert.equal(focusKind('work'), 'agent');
   assert.equal(focusKind('chat'), 'chat');
@@ -173,7 +173,7 @@ test('reduceWorkspace: 계정이 바뀌면 그 계정 값, 다른 계정의 동�
 });
 
 // ---------- 소스 확인: .app 바로 아래 자식의 자리·요소 종류(감싸거나 옮기면 에이전트 화면이 다시 만들어져 도는 터미널이 끝남)
-const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('.app 바로 아래 자식 순서: 막대 → 채팅 목록 → 에이전트 목록 자리 → 채팅 책상 → 에이전트 책상 → 경계 → 옆 칸', () => {
   const app = src('src/App.jsx');
@@ -276,6 +276,7 @@ test('workRatio: 두 책상 모두 최소 너비(368)보다 좁아지지 않게(
 
 // ---------- 코드 검토 반영
 import { sessionMenuItems } from '../src/lib/soloList.js';
+import { readKoSource } from './koSource.mjs';
 
 test('검토 1·M1: 숨은 에이전트 책상에서 시작하면 탭을 실제로 열 때만 책상을 보이게(취소·실패하면 화면 그대로)', () => {
   const home = src('src/components/Home.jsx');
@@ -672,7 +673,7 @@ test('WorkDrop zoneAt: 탭 줄이 있는 칸은 display: contents 인 .chat-pane
 });
 
 test('비어 있던 책상에 첫 탭이 생기면 보이던 다른 책상(탭 있음)을 숨기지 않고 나란히(자리가 없으면 예전처럼 바꿔 보기)', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /const emptyWhileHidden = useRef\(\{ chat: false, agent: false \}\);/);
   assert.match(app, /if \(wasEmpty && counts\[kind\] && work\.show === other && canBeside\) actWork\(\{ type: 'place', kind, side: placeSide \}\);/);
   assert.match(app, /if \(wasEmpty && !counts\[kind\] && work\.show === other && canBeside\) pairSoon\.current = \{ kind, until: Date\.now\(\) \+ 2000 \};/);

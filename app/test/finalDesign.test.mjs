@@ -10,8 +10,9 @@ import { clipName } from '../electron/soloScope.mjs';
 import { cleanSessionName, autoSessionName } from '../electron/aiSession.mjs';
 import { draftName } from '../electron/soloRunner.mjs';
 import { claudeRow } from '../electron/soloSessions.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const SOLO = 'solo:claude:3f2b9c1e-0000-4000-8000-000000000001';
 
 test('승인 제목은 두 앱 같은 질문(명령·쓰기·수정·폴더 밖·MCP·그 밖·계획·되묻기·입력)', () => {
@@ -116,7 +117,7 @@ test('설정(G7): 처음 확인 전에는 저장된 기본 AI 를 잠근 칸으�
 });
 
 test('이름·입력칸(G10)·문구(G12)', () => {
-  assert.match(src('components/Home.jsx'), /idleText=\{startPage \? `\$\{agentName\(ai\)\}에게 맡길 일을 적어 주세요` : `\$\{agentName\(ai\)\}에게 물어보기`\}/);
+  assert.match(src('components/Home.jsx'), /idleText=\{startPage \? '\{name\}에게 맡길 일을 적어 주세요' : '\{name\}에게 물어보기'\}/);
   const all = ['components/ReportForm.jsx', 'components/ReportHistory.jsx', 'components/AgentImport.jsx', 'components/Home.jsx', 'lib/historyText.js', 'components/UserBlocks.jsx'].map(src).join('\n');
   assert.doesNotMatch(all, /중…|지난 대화 가져오기|지난 대화를 받는|신고가 없어요\.|차단한 사용자가 없어요\./);
   assert.match(all, /'보내는 중' : '신고 보내기'/);
