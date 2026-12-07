@@ -3987,13 +3987,13 @@ handle('ask:status', async () => {
   return askStatusNow();
 });
 // 묻기 한 번 시작: 주 창(ask:start)과 폰(원격 ask.start, remoteAi.mjs)이 같은 검사·같은 실행을 써요. 폰이 넘기는 값은 askRequest 가 걸러 낸 질문·워크스페이스·앞선 쌍뿐이고,
-// 읽는 범위(색인의 내가 참여한 방, 차단한 사람·지운 글 제외, 전체 보기는 다이렉트 메시지 제외)·발췌 한도·비밀값 가리기·도구 없는 실행·처음 안내 확인·동시 2개는 모두 이 Mac 에서 정해요.
+// 읽는 범위(색인의 내가 참여한 채널, 차단한 사람·지운 글 제외, 다이렉트 메시지는 어느 범위에서도 제외)·발췌 한도·비밀값 가리기·도구 없는 실행·처음 안내 확인·동시 2개는 모두 이 Mac 에서 정해요.
 async function startAsk(req, { emit, owner }) {
   const prefs = prefsNow();
   const agent = askAgent();
   const st = agent ? await orchestrator.askReady(agent.id) : null;
   const assistNames = await assistAgentNames();
-  // 전체 보기(워크스페이스 없음)에서는 다이렉트 메시지와 종류를 모르는 방을 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(askScreen).
+  // 전체 보기든 워크스페이스든 다이렉트 메시지와 종류를 모르는 방은 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(askScreen).
   // 세션은 이 묻기 하나만 써요(동시에 도는 묻기와 나누지 않음). 실행이 끝나거나 멈추면 startAskRun 이 닫고, 시작하다 던지면 여기서 닫아요.
   const session = createAskSession({ spaceId: req.spaceId, context: req.context, prior: req.prior, deps: askDeps() });
   try {
