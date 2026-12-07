@@ -1,5 +1,5 @@
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
-import { EXT_ACT_DONE, EXT_ACT_LOOP } from '../core/serviceBotText.mjs';
+import { EXT_ACT_DONE, extActLoop } from './lib/svcText.js';
 import { extActNotice } from './lib/serviceBots.js';
 import { HELD_DRAFTS, applyDraftMoves, heldBy, popoutDraftMoves, roomDraftKey, sessionKeys } from './lib/draftKey.js';
 import { roomScope, bannerKey } from './lib/banners.js';
@@ -3461,7 +3461,7 @@ export default function App() {
   const svcExtAct = async (a, action) => {
     try {
       const result = await svc.actExtAsk(a, action);
-      const n = extActNotice({ ask: a, action, result, texts: { loop: EXT_ACT_LOOP, done: EXT_ACT_DONE }, undo: async (botId, entry) => { try { await svc.unallowExt(botId, entry); notify(tNow('nav.app.unallowed')); } catch (e) { notify(e.message, null, 'error'); } } });
+      const n = extActNotice({ ask: a, action, result, texts: { loop: extActLoop(), done: EXT_ACT_DONE }, undo: async (botId, entry) => { try { await svc.unallowExt(botId, entry); notify(tNow('nav.app.unallowed')); } catch (e) { notify(e.message, null, 'error'); } } });
       notify(n.text, null, 'info', n.action);
     } catch (e) { notify(e.message, null, 'error'); }
   };

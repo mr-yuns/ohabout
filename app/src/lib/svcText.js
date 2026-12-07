@@ -162,7 +162,7 @@ export function scopeChips(granted = []) {
 
 export const GOOGLE_MODES = CORE_MODES.map((m) => ({ ...m, get label() { return t(`bots.google.mode.${m.id}.label`); }, get desc() { return t(`bots.google.mode.${m.id}.desc`); } }));
 
-const LINK_KEYS = { 'Cloud 콘솔 열기': 'openConsole', '이 프로젝트 열기': 'openProject', '동의 화면 열기': 'openConsent', '클라이언트 만들기 열기': 'openClient' };
+const LINK_KEYS = { 'Cloud 콘솔 열기': 'openConsole', '이 프로젝트 열기': 'openProject', '동의 화면 열기': 'openConsent', '클라이언트 만들기 열기': 'openClient' }; // hangul-ok: keys are the Korean link labels core produces (core stays Korean)
 export const GOOGLE_STEPS = CORE_STEPS.map((s) => {
   const step = {
     ...s,

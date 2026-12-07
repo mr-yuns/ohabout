@@ -12,7 +12,8 @@ const marks = new Proxy({}, { get: (_, name) => (typeof name === 'string' ? `{${
 function resolve(key) {
   try {
     const out = ko(key, marks);
-    return typeof out === 'string' && out !== key ? out : null;
+    // 조사 함수(roomJosa)는 자리표시자({이름}) 뒤에서 판단이 안 서 '을(를)' 꼴을 내요: 실제 화면에서는 받침에 맞게 붙으니 {josa} 자리로 풀어요.
+    return typeof out === 'string' && out !== key ? out.replace(/([}’])(이\(가\)|을\(를\)|은\(는\)|과\(와\)|와\(과\)|\(으\)로)/g, '$1{josa}') : null;
   } catch { return null; }
 }
 

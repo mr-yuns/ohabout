@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BusyButton, Icon } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { connLine, providerIcon } from '../lib/serviceBots.js';
-import { connStatusOf } from '../../core/serviceBotText.mjs';
+import { connStatusOf } from '../lib/svcText.js';
 import { GithubMineRows, GithubServerRow, useGithubConnect } from '../components/ServiceBotGithub.jsx';
 import { GitlabMineRows, useGitlab } from '../components/ServiceBotGitlab.jsx';
 import { JiraMineRows, useJira } from '../components/ServiceBotJira.jsx';

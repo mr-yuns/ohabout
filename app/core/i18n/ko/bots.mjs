@@ -269,7 +269,7 @@ export default {
     scope: {
       repos: '고른 저장소',
       projects: '선택한 프로젝트',
-      channels: '고른 채널',
+      channels: '선택한 채널',
     },
     branch: (p) => `의 ${p.branches}`,
     gh: {
@@ -1449,7 +1449,7 @@ export default {
     myName: '내 이름 @{name}',
     botUser: '봇 사용자 {name}',
     on: (p) => `GitLab 를 켰어요 · 프로젝트 ${p.n}개`,
-    copied: '{label}을(를) 복사했어요.',
+    copied: (p) => `${p.label}${roomJosa(p.label, '을/를')} 복사했어요.`,
     copy: '{label} 복사',
     hide: '가리기',
     show: '보기',
@@ -1626,7 +1626,7 @@ export default {
     reinstall: '다시 설치',
     askedAdmin: '관리자 승인을 요청했어요',
     checking: 'Slack 연결을 확인하는 중',
-    made: (p) => `Slack 앱 ‘${p.name}’을(를) 만들었어요. Slack에서 설치를 마쳐 주세요.`,
+    made: (p) => `Slack 앱 ‘${p.name}’${roomJosa(p.name, '을/를')} 만들었어요. Slack에서 설치를 마쳐 주세요.`,
     step1: '내 Slack 워크스페이스',
     step2: '봇 앱 만들기',
     step3: 'Slack에서 설치',

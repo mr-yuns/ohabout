@@ -63,11 +63,13 @@ const withoutLogCalls = (line) => line.replace(LOG_CALL, '').replace(LOGGED_E2EE
 const SIGN = /서명|개인 키|비밀값/;
 const ALLOW = {
   // 서비스 봇 연결 화면: GitHub 앱 개인 키(.pem), 웹훅 서명 비밀값·HMAC·X-Ohabout-Signature
-  'src/components/ServiceBotGithub.jsx': /개인 키/,
-  'src/components/ServiceBotTriggers.jsx': SIGN,
-  'src/components/ServiceBotTabs.jsx': SIGN,
-  'src/components/ServiceBotChat.jsx': SIGN,
-  'src/lib/serviceBots.js': /서명/,
+  'src/components/ServiceBotGithub.jsx': /개인 키|PRIVATE KEY|svcGh\.(pemLabel|newKeyAria)/,
+  // 사전으로 옮긴 서비스 봇 연결 글(GitHub 앱 개인 키(.pem)·웹훅 서명 비밀값)
+  'core/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
+  '../server/src/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
+  // GitHub 앱 설정 화면의 낱말 Private key(.pem)는 GitHub 가 쓰는 이름 그대로
+  'core/i18n/en/bots.mjs': /[Pp]rivate keys?/,
+  '../server/src/i18n/en/bots.mjs': /[Pp]rivate keys?/,
   // 웹훅 서명 확인과 그 오류(받는 쪽이 보내는 서비스에 돌려주는 말)
   'core/hookPresets/verify.mjs': /서명/,
   '../server/src/hookPresets/verify.mjs': /서명/,

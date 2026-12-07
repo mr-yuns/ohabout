@@ -13,7 +13,7 @@ import { useBusy } from './ServiceBotParts.jsx';
 import { suggestAsked, actSuggestion } from './ServiceBotAuto.jsx';
 import { HOME_SVC_KINDS, agoText, homeSvcGroups, homeSvcItems, homeSvcLine, providerIcon } from '../lib/serviceBots.js';
 import { BOARD_SHOWN } from '../lib/homeBoard.js';
-import { extAskTitle } from '../../core/serviceBotText.mjs';
+import { extAskTitle } from '../lib/svcText.js';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 

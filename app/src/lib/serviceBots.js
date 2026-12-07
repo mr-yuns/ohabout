@@ -8,6 +8,9 @@ import { AUTO_LABEL, autoScheduleText, failText, ghGroupLabel, ghRuleSentence, g
 import { isAutoKind, openSuggestions } from '../../core/serviceBotAuto.mjs';
 import { cleanSetup, setupsOf } from '../../core/serviceBotSetup.mjs';
 
+// 폰(mobile)이 아직 한국어 고정으로 쓰는 core 의 이름 낱말: 이 파일 안의 글은 svcBotWord() 로 언어를 따라가요.
+export { SERVICE_BOT } from '../../core/botName.mjs';
+
 export const SVC_SHORTCUT = '⌘⇧B';
 // 라벨은 읽을 때 번역해요(언어를 바꾸면 바로 따라가도록 getter).
 const labeled = (id, label, sub) => ({ id, get label() { return label(); }, ...(sub ? { get sub() { return sub(); } } : {}) });

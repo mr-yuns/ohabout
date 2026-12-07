@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AutoTextarea, Confirm, Icon, Menu, MenuItem, Select, Seg, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import { EVENTS } from '../../core/hookPresets/events.mjs';
-import { failText } from '../../core/serviceBotText.mjs';
+import { failText } from '../lib/svcText.js';
 import { GithubRuleFields, ghRuleOf, ghRuleOut, ghSentence } from './ServiceBotGithub.jsx';
 import { JiraRuleFields, jiraRuleOf, jiraRuleOut } from './ServiceBotJira.jsx';
 import { SlackRuleFields, slackRuleOf, slackRuleOut } from './ServiceBotSlack.jsx';
