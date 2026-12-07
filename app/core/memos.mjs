@@ -4,6 +4,7 @@
 // 이 파일은 Mac 메인(electron/main.mjs memo:*)·폰(mobile/src/bridge/session.js memo*)·화면이 함께 쓰는 규칙과 잠그기·풀기예요(링크 조각은 src/lib/externalLink.js linkParts). 시험: test/memos.test.mjs
 import { randomBytes, toBase64url } from './e2ee.mjs';
 import { openAtRest, revAcceptable, sealAtRest } from './sealed.mjs';
+import { koT } from './i18n/index.mjs';
 
 export const MEMO_MAX = 10000; // 메모 하나의 글자 수
 export const MEMO_COUNT_MAX = 1000; // 한 사람의 메모 수(서버와 같은 값)
@@ -12,12 +13,13 @@ export const MEMO_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 export const memoKey = (id) => `memo:${id}`;
 export const newMemoId = () => toBase64url(randomBytes(16));
 
-const fail = (code, message) => Object.assign(new Error(message), { code });
+// 메시지는 한국어로 남기고(옛 호출자·로그), key·params 로 화면이 보는 사람의 언어로 그려요.
+const fail = (code, key, params) => Object.assign(new Error(koT(key, params)), { code, key, params });
 
 /** 저장할 글: 줄바꿈을 맞추고 앞뒤 빈 줄을 뺌. 비었으면 '', 너무 길면 too_long 오류 */
 export function memoText(text) {
   const t = String(text ?? '').replace(/\r\n?/g, '\n').replace(/^\s*\n|\n\s*$/g, '').trimEnd();
-  if (t.trim() && t.length > MEMO_MAX) throw fail('too_long', `메모는 ${MEMO_MAX.toLocaleString('ko-KR')}자까지 쓸 수 있어요.`);
+  if (t.trim() && t.length > MEMO_MAX) throw fail('too_long', 'core.memo.tooLong', { max: MEMO_MAX });
   return t.trim() ? t : '';
 }
 
@@ -82,11 +84,11 @@ export function sortMemos(list = []) {
 /** 서버 요청 몸통들(Mac 메인과 폰이 같은 모양으로 보내요) */
 export const memoAddBody = (me, text, { pinned = false, id = newMemoId() } = {}) => {
   const t = memoText(text);
-  if (!t) throw fail('empty', '메모를 적어 주세요.');
+  if (!t) throw fail('empty', 'core.memo.empty');
   return { id, sealed: sealMemo(me, id, 1, t), pinned: !!pinned };
 };
 export const memoEditBody = (me, memo, text) => {
   const t = memoText(text);
-  if (!t) throw fail('empty', '메모를 적어 주세요. 지우려면 [삭제]를 눌러 주세요.');
+  if (!t) throw fail('empty', 'core.memo.emptyEdit');
   return { baseRev: memo.rev, sealed: sealMemo(me, memo.id, memo.rev + 1, t) };
 };

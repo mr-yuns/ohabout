@@ -35,7 +35,7 @@ export function activityMessage(kind, draft, { referee = null, members = null, m
 
 /** 이름(“지영”, “지영님”, “@지영”)으로 방 구성원 번호를 찾아요. 한 사람만 맞을 때만(겹치면 null). */
 export function memberByName(name, members, me = null) {
-  const want = String(name ?? '').trim().replace(/^@/u, '').replace(/\s*님$/u, '').trim();
+  const want = String(name ?? '').trim().replace(/^@/u, '').replace(/\s*님$/u, '').trim(); // hangul-ok: 사용자가 입력한 요청 문장을 읽는 규칙(입력 문법)
   if (!want || !Array.isArray(members)) return null;
   const pool = members.filter((m) => Number.isSafeInteger(m?.userId) && m.userId !== me && !m.disabled);
   const exact = pool.filter((m) => String(m.name || '').trim() === want);
@@ -49,15 +49,15 @@ export function memberByName(name, members, me = null) {
 export function immediateActivityRequest(text) {
   if (typeof text !== 'string' || text.length > 1600) return null;
   const source = text.trim();
-  const poll = /^(?:투표(?:를)?[ \t]*(?:(?:바로|즉시)[ \t]*)?(?:만들기|만들어[ \t]*(?:줘|주세요)|올려[ \t]*(?:줘|주세요)))[ \t]*[:：][ \t]*([^\n|]+)\|([^\n]+)$/u.exec(source)
-    || /^투표(?:를)?[ \t]*(?:(?:바로|즉시)[ \t]*)?(?:만들기|만들어[ \t]*(?:줘|주세요))[ \t]*\r?\n질문[ \t]*[:：][ \t]*([^\r\n]+)\r?\n선택지[ \t]*[:：][ \t]*([^\r\n]+)$/u.exec(source);
+  const poll = /^(?:투표(?:를)?[ \t]*(?:(?:바로|즉시)[ \t]*)?(?:만들기|만들어[ \t]*(?:줘|주세요)|올려[ \t]*(?:줘|주세요)))[ \t]*[:：][ \t]*([^\n|]+)\|([^\n]+)$/u.exec(source) // hangul-ok: 사용자가 입력한 요청 문장을 읽는 규칙(입력 문법)
+    || /^투표(?:를)?[ \t]*(?:(?:바로|즉시)[ \t]*)?(?:만들기|만들어[ \t]*(?:줘|주세요))[ \t]*\r?\n질문[ \t]*[:：][ \t]*([^\r\n]+)\r?\n선택지[ \t]*[:：][ \t]*([^\r\n]+)$/u.exec(source); // hangul-ok: 사용자가 입력한 요청 문장을 읽는 규칙(입력 문법)
   if (poll) {
     const options = poll[2].split(/[|,]/u).map((option) => option.trim());
     const draft = { question: poll[1].trim(), options };
     if (options.every(Boolean)) return activityMessage('poll', draft);
     return null;
   }
-  const game = /^사다리(?:[ \t]*게임)?(?:를)?[ \t]*(?:(?:바로|즉시)[ \t]*)?(?:만들기|만들어[ \t]*(?:줘|주세요))[ \t]*[:：][ \t]*([^\n|]+)\|([^\n|]+)\|([^\n|]+)$/u.exec(source);
+  const game = /^사다리(?:[ \t]*게임)?(?:를)?[ \t]*(?:(?:바로|즉시)[ \t]*)?(?:만들기|만들어[ \t]*(?:줘|주세요))[ \t]*[:：][ \t]*([^\n|]+)\|([^\n|]+)\|([^\n|]+)$/u.exec(source); // hangul-ok: 사용자가 입력한 요청 문장을 읽는 규칙(입력 문법)
   if (!game) return null;
   const players = game[2].split(',').map((player) => player.trim());
   const results = game[3].split(',').map((result) => result.trim());
@@ -233,16 +233,16 @@ export function activityProposalOf(block) {
 }
 
 /** 블록 대신 보일 짧은 이름: "투표 제안"·"사다리 제안"·"게임 제안"(종류를 모르면 "투표·사다리 제안"). 폰 알림 미리보기(Swift·Java)도 같은 이름을 씁니다. */
-export const activityLabel = (kind) => (kind === 'poll' ? '투표 제안' : kind === 'ladder' ? '사다리 제안' : kind === 'game' ? '게임 제안' : '투표·사다리 제안');
+export const activityLabel = (kind, t = koT) => t(kind === 'poll' || kind === 'ladder' || kind === 'game' ? `core.activity.${kind}` : 'core.activity.any');
 
 /**
  * 한 줄 미리보기·복사·내보내기·AI 에게 넘기는 방의 글처럼 마크다운을 그리지 않는 자리의 글: 블록마다 "[투표 제안]" 같은 짧은 표시로 바꿉니다.
  * 블록이 없으면 글을 그대로 돌려줍니다.
  */
-export function activityPlainText(value) {
+export function activityPlainText(value, t = koT) {
   const text = typeof value === 'string' ? value : String(value ?? '');
   const blocks = activityBlocks(text);
-  return blocks.length ? replaceBlocks(text, blocks, (block) => `[${activityLabel(activityKindOf(block))}]`) : text;
+  return blocks.length ? replaceBlocks(text, blocks, (block) => `[${activityLabel(activityKindOf(block), t)}]`) : text;
 }
 
 /** 블록을 모두 뺀 글(안내 없음). AI 결과를 나눠 읽기 전(질문 조사·흐름 결과·요약)에 씁니다. */
@@ -263,9 +263,10 @@ export function activityBlockText({ kind, draft, ready } = {}) {
 }
 
 // 투표·사다리를 올릴 수 없는 곳(질문 조사 답·판정·다이렉트 메시지·홈 대화 등)에서 블록을 빼고 남기는 안내. 화면 낱말대로 방은 "대화"로 씁니다.
-export const ACTIVITY_ELSEWHERE_NOTE = '투표·사다리는 채널 본문에서 만들 수 있어요.';
+// 글 끝에 붙어 채널로 나가므로(보내는 글·글 끝을 알아보는 열쇠) 한국어로 지킵니다. 화면에 따로 보일 때는 core.activity.elsewhereNote·unreadableNote 로 그려요.
+export const ACTIVITY_ELSEWHERE_NOTE = '투표·사다리는 채널 본문에서 만들 수 있어요.'; // hangul-ok: 채널로 나가는 글 끝(wire)
 // 올릴 수 있는 곳이지만 제안을 읽지 못했을 때(깨진 JSON·여러 블록·닫히지 않음) 남기는 안내.
-export const ACTIVITY_UNREADABLE_NOTE = '투표·사다리 제안을 읽지 못해 뺐어요. 다시 부탁해 주세요.';
+export const ACTIVITY_UNREADABLE_NOTE = '투표·사다리 제안을 읽지 못해 뺐어요. 다시 부탁해 주세요.'; // hangul-ok: 채널로 나가는 글 끝(wire)
 
 /**
  * AI 글이 대화에 올라가기 직전의 공통 정리(보내는 쪽의 한 곳). 블록이 없으면 글을 그대로 돌려줍니다.
@@ -283,4 +284,4 @@ export function activityForPost(value, { allow = false, note = true } = {}) {
 }
 
 // 바로 올린 뒤 채널 답에 남길 짧은 알림(AI가 설명을 따로 적지 않았을 때).
-export const activityPostedText = (kind) => (kind === 'poll' ? '요청하신 투표를 올렸어요.' : kind === 'game' ? '요청하신 게임을 열었어요.' : '요청하신 사다리 게임을 올렸어요.');
+export const activityPostedText = (kind) => (kind === 'poll' ? '요청하신 투표를 올렸어요.' : kind === 'game' ? '요청하신 게임을 열었어요.' : '요청하신 사다리 게임을 올렸어요.'); // hangul-ok: 채널에 올리는 글(wire)

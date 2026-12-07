@@ -16,6 +16,7 @@
 //                   profile·look 은 그 단계를 마쳤는지, done 은 처음 설정을 끝냈거나 건너뛰었는지, at 은 마지막으로 바꾼 시각(ISO).
 //                   이 기기에서 할 것(에이전트·알림)은 서버가 아니라 기기마다 따로 적어요(core/onboarding.mjs).
 import { cleanLanguage } from './i18n/locale.mjs';
+import { koT } from './i18n/index.mjs';
 
 export const GROUP_NAME_MAX = 20;
 export const GROUP_MAX = 50;
@@ -111,7 +112,7 @@ export function botOthersOf(room, bot, referee) {
 
 /**
  * 서버·화면이 같이 쓰는 한 키의 값 검사.
- * @returns {{ ok: true, value: any } | { ok: false, message: string }} 맞는 값(정리해서)이거나 거절 까닭
+ * @returns {{ ok: true, value: any } | { ok: false, message: string, key: string }} 맞는 값(정리해서)이거나 거절 까닭(message 는 한국어, key 로 화면이 그림)
  */
 /** 안전 실행 상태 표 정리: 플랫폼 id·정해 둔 상태만, 글은 길이를 자름(64줄까지) */
 export function cleanIsolation(value) {
@@ -125,29 +126,29 @@ export function cleanIsolation(value) {
 
 export function cleanSetting(key, value) {
   if (key === 'botIsolation') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
     return { ok: true, value: cleanIsolation(value) };
   }
-  if (!SETTING_KEYS.includes(key)) return { ok: false, message: '알 수 없는 설정이에요.' };
+  if (!SETTING_KEYS.includes(key)) return { ok: false, message: koT('core.settings.unknown'), key: 'core.settings.unknown' };
   if (key === 'theme') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
     return { ok: true, value: cleanTheme(value) };
   }
   if (key === 'language') return { ok: true, value: cleanLanguage(value) };
   if (key === 'gameReferee') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
     return { ok: true, value: { allow: value.allow !== false, hourly: GAME_REFEREE_HOURLY.includes(value.hourly) ? value.hourly : DEFAULT_GAME_REFEREE.hourly } };
   }
   if (key === 'bot') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
     return { ok: true, value: cleanBot(value) };
   }
   if (key === 'onboarding') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
     return { ok: true, value: cleanOnboarding(value) };
   }
-  if (!Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+  if (!Array.isArray(value)) return { ok: false, message: koT('core.settings.badValue'), key: 'core.settings.badValue' };
   const cleaned = key === 'favoritePeople' ? cleanFavoritePeople(value) : cleanChatGroups(value);
-  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: '설정이 너무 커요.' };
+  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: koT('core.settings.tooBig'), key: 'core.settings.tooBig' };
   return { ok: true, value: cleaned };
 }

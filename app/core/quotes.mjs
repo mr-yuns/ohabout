@@ -10,7 +10,7 @@
 //   text     본문(AI 답이면 맨 앞에 「제목」 한 줄)
 // 사람에게 하는 질문에서는 질문 글의 잠긴 덩어리 안(quotes)에 들어갑니다. 서버는 내용을 모릅니다(docs/e2ee-design.md).
 
-import { t as tNow } from './i18n/index.mjs';
+import { koT, t as tNow } from './i18n/index.mjs';
 
 export const QUOTE_MAX = 50; // 한 번에 고를 수 있는 글 수
 export const QUOTE_CHARS = 12000; // 고른 글 본문의 글자 수 합 상한
@@ -29,20 +29,27 @@ export function quoteOf(m) {
   return { id: m.id, authorId: m.authorId, author: oneLine(m.authorName, NAME_MAX), ai: !!m.authorIsAi, ...(svcName ? { svcName } : {}), at: String(m.createdAt || ''), kind: m.kind, text: title ? `「${title}」\n${body}` : body };
 }
 
-/** 고른 글 목록이 받아들일 수 있는 모양인지 봅니다. 문제가 있으면 사람에게 보여 줄 까닭, 없으면 빈 글자. */
-export function quoteProblem(list) {
-  if (!Array.isArray(list)) return '선택한 메시지의 모양이 맞지 않아요.';
-  if (list.length > QUOTE_MAX) return `메시지는 ${QUOTE_MAX}개까지 선택할 수 있어요.`;
+/** 고른 글 목록이 받아들일 수 있는 모양인지 봅니다. 문제가 있으면 { key, params }(core.quotes.*), 없으면 null. */
+export function quoteIssue(list) {
+  const shape = { key: 'core.quotes.shape' };
+  if (!Array.isArray(list)) return shape;
+  if (list.length > QUOTE_MAX) return { key: 'core.quotes.tooMany', params: { max: QUOTE_MAX } };
   const seen = new Set();
   let size = 0;
   for (const q of list) {
-    if (!q || typeof q !== 'object' || !isId(q.id) || !isId(q.authorId) || typeof q.text !== 'string' || !q.text.trim() || !QUOTE_KINDS.includes(q.kind) || !isTime(q.at)) return '선택한 메시지의 모양이 맞지 않아요.';
-    if (seen.has(q.id)) return '같은 메시지를 두 번 선택했어요.';
+    if (!q || typeof q !== 'object' || !isId(q.id) || !isId(q.authorId) || typeof q.text !== 'string' || !q.text.trim() || !QUOTE_KINDS.includes(q.kind) || !isTime(q.at)) return shape;
+    if (seen.has(q.id)) return { key: 'core.quotes.duplicate' };
     seen.add(q.id);
     size += q.text.length;
   }
-  if (size > QUOTE_CHARS) return `선택한 메시지가 너무 길어요. 모두 ${QUOTE_CHARS.toLocaleString('ko-KR')}자까지 선택할 수 있어요.`;
-  return '';
+  if (size > QUOTE_CHARS) return { key: 'core.quotes.tooLong', params: { max: QUOTE_CHARS } };
+  return null;
+}
+
+/** 사람에게 보여 줄 까닭(t 로 그림, 기본은 한국어), 문제가 없으면 빈 글자. */
+export function quoteProblem(list, t = koT) {
+  const issue = quoteIssue(list);
+  return issue ? t(issue.key, issue.params) : '';
 }
 
 /**
@@ -61,7 +68,7 @@ export function cleanQuotes(list) {
     seen.add(q.id);
     size += text.length;
     const svcName = q.ai === true ? oneLine(q.svcName, NAME_MAX) : '';
-    out.push({ id: q.id, authorId: q.authorId, author: oneLine(q.author, NAME_MAX) || '구성원', ai: q.ai === true, ...(svcName ? { svcName } : {}), at: isTime(q.at) ? q.at : '', kind: q.kind, text });
+    out.push({ id: q.id, authorId: q.authorId, author: oneLine(q.author, NAME_MAX) || '구성원', ai: q.ai === true, ...(svcName ? { svcName } : {}), at: isTime(q.at) ? q.at : '', kind: q.kind, text }); // hangul-ok: 이름이 빈 인용에 채우는 저장 값(질문에 실려 나감, 화면은 core.quotes 가 아니라 desktop.quote.member 로 그림)
   }
   return out.sort((a, b) => a.id - b.id);
 }
@@ -70,7 +77,7 @@ export function cleanQuotes(list) {
  * 옛 앱(0.5.44 까지)을 위한 꼬리: 인용이 붙은 질문의 본문 끝에 붙여 잠급니다. 옛 앱은 잠긴 덩어리의 text 만 읽으므로
  * 고른 글이 있다는 것을 이 꼬리로 알고, 새 앱은 풀 때 quotes 가 있으면 이 꼬리를 떼어 보여 줍니다.
  */
-export const quoteTail = (n) => `\n\n(고른 글 ${n}개는 새 앱에서 보여요)`;
+export const quoteTail = (n) => `\n\n(고른 글 ${n}개는 새 앱에서 보여요)`; // hangul-ok: 질문 글 끝에 붙어 나가는 글(wire)
 /**
  * 본문의 꼬리를 뗍니다(꼬리가 정확히 같을 때만). 옛 앱이 꼬리 뒤에 글을 더해 고쳤을 수 있어, 끝이 아니어도 마지막으로 나온 꼬리 하나를 뗍니다.
  */
@@ -93,7 +100,7 @@ export function quoteCheck(q, orig) {
   const real = quoteOf(orig);
   const same = q.id === real.id && q.authorId === real.authorId && !!q.ai === real.ai && (q.svcName || '') === (real.svcName || '') && q.kind === real.kind && isTime(q.at) && Date.parse(q.at) === Date.parse(real.at) && q.text === real.text;
   if (same) return { state: 'ok' };
-  return { state: 'diff', author: real.author || '구성원', ai: real.ai, ...(real.svcName ? { svcName: real.svcName } : {}), ...(real.at ? { at: real.at } : {}) };
+  return { state: 'diff', author: real.author || '구성원', ai: real.ai, ...(real.svcName ? { svcName: real.svcName } : {}), ...(real.at ? { at: real.at } : {}) }; // hangul-ok: 이름이 빈 인용에 채우는 저장 값(질문에 실려 나감, 화면은 core.quotes 가 아니라 desktop.quote.member 로 그림)
 }
 
 /** 시각을 이 Mac 의 시간대로 "2026-11-16 14:03" 처럼 적습니다(읽지 못하면 빈 글자). */
