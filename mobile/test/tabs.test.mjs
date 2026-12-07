@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const noop = () => {};
@@ -39,7 +40,7 @@ test('첫 화면의 탭은 홈 · 채널 · DM · 에이전트 · 설정 순서(
     for (const name of ['decisions', 'questions', 'bookmarks']) assert.equal(typeof ROUTES[name], 'function', `${name}: 알림 화면의 "목록으로 보기"로 들어가는 목록 화면`);
     assert.equal(ROUTES.settings, undefined, '설정은 탭이라 따로 쌓는 화면이 없음');
     const { default: Tabs, TABS } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
-    assert.deepEqual(TABS.map((t) => t.label), ['홈', '채널', 'DM', '에이전트', '설정']);
+    assert.deepEqual(TABS.map((t) => ko(t.label)), ['홈', '채널', 'DM', '에이전트', '설정']);
     assert.deepEqual(TABS.map((t) => t.count || ''), ['home', 'channels', 'dms', 'approvals', ''], '탭 숫자: 홈 = 안 읽은 것 전체, 채널·DM = 그 종류, 에이전트 = 승인 요청');
     const html = renderToStaticMarkup(React.createElement(Tabs, { c: ctx(), active: true }));
     assert.match(html, /<h1 class="big-title">홈<\/h1>/, '처음에는 홈 탭');

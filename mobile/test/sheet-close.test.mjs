@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fieldWatch } from '@app/lib/modal.js';
+import { ko } from './support/dict.mjs';
 
 // 폰 앱의 시트도 Mac 앱의 창과 같은 규칙: 바깥을 누르면 닫히고, 쓰던 글이 있으면 먼저 묻습니다(2026-11-29 창 바깥 누르기 전수 점검).
 const parts = readFileSync(new URL('../src/ui/parts.jsx', import.meta.url), 'utf8');
@@ -17,8 +18,10 @@ test('시트 바깥 누르기는 배경에서 누르고 배경에서 뗀 때만(
 test('바깥 누르기·손잡이 끌기·Esc 는 tryClose(쓰던 글이 있으면 묻기), × 는 바로 닫기', () => {
   assert.match(parts, /if \(dy > 70\) tryClose\(\);/);
   assert.match(parts, /if \(asking\) keepWriting\(\);[^\n]*\n\s*else tryClose\(\);/);
-  assert.match(parts, /className="sheet-cancel" aria-label="닫기" onClick=\{onClose\}/);
-  assert.match(parts, /작성 중인 내용이 있어요\. 닫을까요\?/);
+  assert.match(parts, /className="sheet-cancel" data-close aria-label=\{t\('common\.close'\)\} onClick=\{onClose\}/);
+  assert.match(parts, /mobile\.parts\.discardQ/);
+  assert.equal(ko('common.close'), '닫기');
+  assert.equal(ko('mobile.parts.discardQ'), '작성 중인 내용이 있어요. 닫을까요?');
   assert.match(parts, /<div className="sheet-items" hidden=\{asking\}>/);
   // .sheet-items 는 display:flex 라 hidden 만으로는 숨지 않습니다.
   assert.match(css, /\.sheet-items\[hidden\] \{ display: none; \}/);

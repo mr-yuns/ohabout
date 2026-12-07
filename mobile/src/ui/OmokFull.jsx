@@ -140,7 +140,7 @@ export function OmokFull({ game, meta, meId, nameOf, act, busy = '', onRematch, 
   const node = (
     <div className="omok-full" role="dialog" aria-modal="true" aria-label={title}>
       <div className="omok-full-top">
-        <button type="button" className="omok-full-icon" aria-label="닫기" onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={22} /></button>
+        <button type="button" className="omok-full-icon" data-close aria-label="닫기" onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={22} /></button>
         <div className="omok-full-title"><b>{title}</b><small>{sub}</small></div>
         {myColor && game.status === 'running'
           ? <button type="button" className="omok-full-icon" aria-label="기권" onClick={() => { haptic('tap'); setResign(true); }}><Icon.Flag size={22} /></button>

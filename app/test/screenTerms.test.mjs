@@ -94,9 +94,9 @@ const ACTIVITY_TAB = /(label|title|aria-label)[=:]\s*['"`{]*활동['"`}]|>활동
 const ACTIVITY_OTHER = /className="part-label">활동</;
 // "1:1 대화"·한글 글 속 "DM" 대신 "다이렉트 메시지". 폰 아래 탭 이름만 "DM"(탭 칸이 좁음)
 const DM_WORD = /1:1 대화|(^|[^A-Za-z])DM([^A-Za-z]|$)/;
-const DM_ALLOWED = /label: 'DM', name: '다이렉트 메시지'/;
+const DM_ALLOWED = /label: 'mobile\.tabs\.dm', name: 'nav\.lists\.dm'/;
 // 폰 홈 숫자 카드 "채널 N개, DM N개"만 예외(카드 글을 두 줄 안에 두려는 짧은 말, 사용자 결정)
-const DM_STAT = /채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개/;
+const DM_STAT = /채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개|채널 \{channels\}개, DM \{dms\}개/;
 // 공유 단추·칩은 방 종류로 갈려 core/roomTerms.mjs 의 shareLabel·sharedChip 으로 지어요(코드에 '채널에 공유' 같은 글을 직접 쓰지 않음)
 const SHARE_LITERAL = /['"`](채널|다이렉트 메시지)에 공유['"`]/;
 const screenLines = (f) => noComments(read(f)).split('\n').map((line) => line.replace(/(^|\s)--\s.*$/, '')).filter((line) => !/appLog\.|logLine\(|console\./.test(line) && !AGENT_LINE.test(line));

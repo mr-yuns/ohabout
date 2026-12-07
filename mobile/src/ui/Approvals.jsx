@@ -5,6 +5,7 @@
 //   · "계속 허용"·"다시 묻지 않기"는 권한을 넓히는 설정이라 폰에서는 고르지 않습니다(Mac에서만).
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
+import { useT } from '@app/lib/i18n.jsx';
 import { aiLabelOf } from '@app/lib/format.js';
 import { remainLabel, remainSoon, FOREIGN_CHOICES } from '@app/lib/aiParts.js';
 import { FLOW_START_TEXT, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
@@ -17,7 +18,7 @@ import { SERVICE_BOT } from '@core/botName.mjs';
 
 export const ApprovalContext = createContext({ list: [], open: () => {} });
 
-const PLAN_MODES = [{ value: 'plan-default', label: '매번 묻기', description: '파일을 고칠 때마다 물어요.' }, { value: 'plan-acceptEdits', label: '편집 자동 수락', description: '폴더 안의 파일 수정은 묻지 않아요.' }];
+const PLAN_MODES = [{ value: 'plan-default', label: 'ai.parts.planAsk', description: 'ai.parts.planAskDesc' }, { value: 'plan-acceptEdits', label: 'ai.parts.planAuto', description: 'ai.parts.planAutoDesc' }]; // 사전 키(그릴 때 풀어요)
 /**
  * 승인 대기 목록(aiFeed.js 의 ApprovalQueue). 새 요청이 오면 시트를 엽니다. Mac이 다시 켜지거나 앱이 앞에 오면 Mac의 대기 목록을 다시 받습니다.
  * @returns {{ list: object[], current: object|null, open(id), close(), respond(a, answer) }}
@@ -71,56 +72,61 @@ export function RemainBar({ expiresAt, long = false }) {
 
 /** 명령 전문·바뀌는 내용. 길면 앞부분만 보이고 "전체 보기"로 펼칩니다. 바뀌는 내용은 지우는 줄(- )·넣는 줄(+ )에 색을 입힙니다. */
 export function Detail({ text, diff = false, label = '', lines = 0 }) {
+  const { t } = useT();
   const long = isLong(text);
   const [open, setOpen] = useState(!long);
   const n = lines || String(text).split('\n').length;
   return (
     <div className="ap-detail">
-      {label ? <p className="ap-label">{label}{n > 1 ? ` · ${n}줄` : ''}{diff ? ' · 빨간 줄은 지우고 초록 줄은 넣어요' : ''}</p> : null}
+      {label ? <p className="ap-label">{t('mobile.approvals.detailLabel', { label, n, diff })}</p> : null}
       <pre className={`ap-pre selectable${open ? '' : ' folded'}`}>
         {diff ? String(text).split('\n').map((l, i) => <span key={i} className={l.startsWith('+ ') ? 'diff-add' : l.startsWith('- ') ? 'diff-del' : undefined}>{l}{'\n'}</span>) : text}
       </pre>
       {/* 한 줄짜리 긴 글(긴 봇 질문 등)은 "1줄" 대신 글자 수로 보여요(실제 화면 확인에서 찾음) */}
-      {long ? <button type="button" className="link-btn ap-more" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>{open ? '접기' : n > 1 ? `전체 보기 · ${n}줄` : `전체 보기 · ${String(text).length.toLocaleString('ko-KR')}자`}</button> : null}
+      {long ? <button type="button" className="link-btn ap-more" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>{open ? t('chat.msg.collapse') : n > 1 ? t('chat.markdown.showAll', { n }) : t('mobile.approvals.viewAllChars', { n: String(text).length })}</button> : null}
     </div>
   );
 }
 
 function Facts({ a }) {
+  const { t } = useT();
   return (
     <dl className="ap-facts">
-      <div><dt>플랫폼</dt><dd>{aiName(a.ai)}</dd></div>
-      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>하려는 일</dt><dd>{toolName(a.tool)}</dd></div> : null}
-      {a.server ? <div><dt>MCP 서버</dt><dd className="mono-text">{a.server}</dd></div> : null}
-      {a.cwd ? <div><dt>폴더</dt><FolderPath cwd={a.cwd} /></div> : null}
+      <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.ai)}</dd></div>
+      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{toolName(a.tool)}</dd></div> : null}
+      {a.server ? <div><dt>{t('chat.approval.mcp')}</dt><dd className="mono-text">{a.server}</dd></div> : null}
+      {a.cwd ? <div><dt>{t('mobile.approvals.folder')}</dt><FolderPath cwd={a.cwd} /></div> : null}
     </dl>
   );
 }
 
 // 폴더 경로: 길면 끝의 두 폴더만 보이다가 누르면 전체를 펼칩니다(folderShown).
 function FolderPath({ cwd }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const { full, short } = folderShown(cwd);
   if (!short) return <dd className="mono-text">{full}</dd>;
   return (
     <dd className="mono-text">
-      <button type="button" className="ap-path" aria-expanded={open} aria-label={open ? `폴더 ${full}` : `폴더 ${full}, 전체 경로 보기`} onClick={() => { haptic('select'); setOpen(!open); }}>{open ? full : short}</button>
+      <button type="button" className="ap-path" aria-expanded={open} aria-label={t(open ? 'mobile.approvals.pathAria' : 'mobile.approvals.pathAriaFull', { path: full })} onClick={() => { haptic('select'); setOpen(!open); }}>{open ? full : short}</button>
     </dd>
   );
 }
 
 function Warnings({ a }) {
+  const { t } = useT();
   const asked = a.context?.kind === 'question';
   return (
     <>
       {a.reason ? <p className="ap-reason">{a.reason}</p> : null}
-      {asked ? <p className="ap-reason warn">내가 시킨 일이 아니라 {a.context.asker ? `${a.context.asker} 님이 보낸` : '받은'} 질문을 조사하다 나온 요청이에요. 꼭 필요한지 확인해 주세요.</p> : null}
-      {a.outside ? <p className="ap-reason warn">{a.scope?.kind === 'solo' ? '이 작업의 폴더' : '참고 폴더'} 밖의 파일이에요. 필요한 파일인지 꼭 확인해 주세요.</p> : null}
+      {asked ? <p className="ap-reason warn">{a.context.asker ? t('mobile.approvals.askedBy', { asker: a.context.asker }) : t('flow.context.questionWarn')}</p> : null}
+      {a.outside ? <p className="ap-reason warn">{t(a.scope?.kind === 'solo' ? 'mobile.approvals.outsideTask' : 'mobile.approvals.outsideRef')}</p> : null}
     </>
   );
 }
 
 function Choices({ a, onAnswer, setError }) {
+  const { t } = useT();
   const [picked, setPicked] = useState({});
   const [typed, setTyped] = useState({});
   const answer = choiceAnswer(a.questions, picked, typed);
@@ -138,36 +144,38 @@ function Choices({ a, onAnswer, setError }) {
             {(q.options || []).map((o) => {
               const on = !String(typed[q.id] || '').trim() && (picked[q.id] || []).includes(o.label);
               return (
-                <button key={o.label} type="button" className={`ap-option${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { haptic('select'); setTyped((t) => ({ ...t, [q.id]: '' })); toggle(q, o.label); }}>
+                <button key={o.label} type="button" className={`ap-option${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { haptic('select'); setTyped((cur) => ({ ...cur, [q.id]: '' })); toggle(q, o.label); }}>
                   <b>{o.label}</b>{o.description ? <span>{o.description}</span> : null}
                   {o.preview ? <pre className="ap-pre ai-q-preview">{o.preview}</pre> : null}
                 </button>
               );
             })}
           </div>
-          <input className="ap-input" maxLength={2000} value={typed[q.id] || ''} placeholder={q.options?.length ? '보기에 없으면 직접 입력해 주세요' : '답을 입력해 주세요'} aria-label={`${q.question} 직접 입력`} onChange={(e) => setTyped((t) => ({ ...t, [q.id]: e.target.value }))} />
+          <input className="ap-input" maxLength={2000} value={typed[q.id] || ''} placeholder={q.options?.length ? t('mobile.approvals.typeOther') : t('mobile.approvals.typeAnswer')} aria-label={t('chat.choice.typeAria', { q: q.question })} onChange={(e) => setTyped((cur) => ({ ...cur, [q.id]: e.target.value }))} />
         </div>
       ))}
       <div className="ap-btns">
-        <Busy className="btn" onClick={() => onAnswer({})} onError={(e) => setError(e.message)}>선택 안 함</Busy>
-        <Busy className="btn primary" disabled={!answer} onClick={() => onAnswer(answer)} onError={(e) => setError(e.message)}>답 보내기</Busy>
+        <Busy className="btn" onClick={() => onAnswer({})} onError={(e) => setError(e.message)}>{t('chat.choice.skip')}</Busy>
+        <Busy className="btn primary" disabled={!answer} onClick={() => onAnswer(answer)} onError={(e) => setError(e.message)}>{t('chat.choice.send')}</Busy>
       </div>
     </>
   );
 }
 
 function Plan({ a, onAnswer, setError }) {
+  const { t } = useT();
   // Mac이 이름을 준 선택지(Codex 계획 모드는 이름이 다름)가 먼저, 없는 글은 Claude의 이름으로 채웁니다.
-  const choices = a.planChoices?.length ? a.planChoices.map((c) => ({ ...PLAN_MODES.find((m) => m.value === c.value), ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) })) : PLAN_MODES;
+  const modes = PLAN_MODES.map((m) => ({ value: m.value, label: t(m.label), description: t(m.description) }));
+  const choices = a.planChoices?.length ? a.planChoices.map((c) => ({ ...modes.find((m) => m.value === c.value), ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) })) : modes;
   const [next, setNext] = useState(choices[0]?.value || 'plan-default');
   const long = isLong(a.detail);
   const [all, setAll] = useState(!long);
   return (
     <>
       <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={a.detail || ''} names={[]} /></div>
-      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? '접기' : '전체 보기'}</button> : null}
-      <p className="ap-label">승인한 뒤</p>
-      <div className="ap-options" role="radiogroup" aria-label="승인한 뒤의 승인 방식">
+      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('chat.msg.collapse') : t('ai.parts.viewAll')}</button> : null}
+      <p className="ap-label">{t('ai.parts.after')}</p>
+      <div className="ap-options" role="radiogroup" aria-label={t('ai.parts.afterLabel')}>
         {choices.map((c) => (
           <button key={c.value} type="button" role="radio" aria-checked={next === c.value} className={`ap-option${next === c.value ? ' on' : ''}`} onClick={() => { haptic('select'); setNext(c.value); }}>
             <b>{c.label}</b>{c.description ? <span>{c.description}</span> : null}
@@ -175,8 +183,8 @@ function Plan({ a, onAnswer, setError }) {
         ))}
       </div>
       <div className="ap-btns">
-        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>계속 계획</Busy>
-        <Busy className="btn primary" onClick={() => onAnswer(next)} onError={(e) => setError(e.message)}>승인하고 진행</Busy>
+        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{t('ai.parts.keepPlanning')}</Busy>
+        <Busy className="btn primary" onClick={() => onAnswer(next)} onError={(e) => setError(e.message)}>{t('ai.parts.approveGo')}</Busy>
       </div>
     </>
   );
@@ -185,20 +193,21 @@ function Plan({ a, onAnswer, setError }) {
 // 봇 승인 카드(남이 부른 봇의 파일 읽기·확인하지 않은 플랫폼의 실행 전 확인): Mac 승인 창과 같은 글(@app/lib/aiParts.js botCardText).
 // 누가·어느 대화·어떤 파일(요청)·왜, [거절]·[이 파일만 허용]/[실행]. 계속 허용은 없어요.
 function BotCard({ a, rooms, onAnswer, setError }) {
-  const t = botCardText(a);
+  const { t } = useT();
+  const card = botCardText(a);
   return (
     <>
       <dl className="ap-facts">
-        <div><dt>부른 사람</dt><dd>{a.bot?.caller || '구성원'}</dd></div>
+        <div><dt>{t('chat.approval.caller')}</dt><dd>{a.bot?.caller || t('mobile.approvals.unknownCaller')}</dd></div>
         <div><dt>{approvalPlaceLabel(a, rooms)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
-        <div><dt>플랫폼</dt><dd>{aiName(a.bot?.platform || a.ai)}</dd></div>
-        {a.bot?.why ? <div><dt>까닭</dt><dd>{a.bot.why}</dd></div> : null}
+        <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.bot?.platform || a.ai)}</dd></div>
+        {a.bot?.why ? <div><dt>{t('chat.approval.why')}</dt><dd>{a.bot.why}</dd></div> : null}
       </dl>
-      {a.detail ? <Detail text={a.detail} label={t.label} lines={approvalLines(a)} /> : null}
-      <p className="ap-note"><Icon.Info size={14} /> {t.note}</p>
+      {a.detail ? <Detail text={a.detail} label={card.label} lines={approvalLines(a)} /> : null}
+      <p className="ap-note"><Icon.Info size={14} /> {card.note}</p>
       <div className="ap-btns">
-        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{t.deny}</Busy>
-        <Busy className="btn primary" onClick={() => onAnswer('once')} onError={(e) => setError(e.message)}>{t.allow}</Busy>
+        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{card.deny}</Busy>
+        <Busy className="btn primary" onClick={() => onAnswer('once')} onError={(e) => setError(e.message)}>{card.allow}</Busy>
       </div>
     </>
   );
@@ -223,19 +232,21 @@ function FlowCard({ a, rooms, onAnswer, setError }) {
 
 // 서비스 봇 PC 작업 확인의 "봇이 하려는 일": 봇이 쓴 마크다운을 글로 그리고, 길면 접어 두고 [전체 보기](계획 승인과 같은 모양)
 function SvcWork({ text }) {
+  const { t } = useT();
   const long = isLong(text);
   const [all, setAll] = useState(!long);
   return (
     <>
-      <p className="ap-label">봇이 하려는 일</p>
+      <p className="ap-label">{t('chat.approval.botWants')}</p>
       <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={text} names={[]} /></div>
-      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => { haptic('select'); setAll(!all); }}>{all ? '접기' : '전체 보기'}</button> : null}
+      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => { haptic('select'); setAll(!all); }}>{all ? t('chat.msg.collapse') : t('ai.parts.viewAll')}</button> : null}
     </>
   );
 }
 
 /** 승인 요청 하나의 시트 */
 export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRespond }) {
+  const { t } = useT();
   const [error, setError] = useState('');
   // 닫히는 동안(답했거나 닫힘) 요청이 비어도 마지막으로 보인 요청으로 그립니다. 내려가는 시트의 제목이 기본 문구로 바뀌어
   // 다른 요청이 온 것처럼 보였어요(최종 검토 G2). 열려 있는지는 지금 요청(current)으로만 정해요.
@@ -260,7 +271,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
             <span className="ap-title">{question}</span>
             {/* 부제는 한 줄: "Claude Code · ‘대화 제목’"(길면 끝을 줄임). 경로 조각까지 세 줄로 접히던 것을 고쳤어요(G16). */}
             <span className="ap-sub">{[svc ? SERVICE_BOT : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
-            {more > 0 ? <span className="ap-more-n">뒤에 {more}건 더</span> : null}
+            {more > 0 ? <span className="ap-more-n">{t('mobile.approvals.moreN', { n: more })}</span> : null}
           </span>
         </div>
       ) : null}
@@ -271,7 +282,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
           {!a.canRespond ? (
             <div className="ap-maconly" role="note">
               <Icon.Panel size={20} />
-              <span><b>Mac에서 승인이 필요해요</b><span>{macOnlyText(a.macOnly)}</span></span>
+              <span><b>{t('mobile.approvals.macNeeded')}</b><span>{macOnlyText(a.macOnly)}</span></span>
             </div>
           ) : null}
           {/* 순서: 하려는 일 → 실행할 명령(코드 덩이) → 사실 목록 → 단추 */}
@@ -288,10 +299,10 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
             <>
               <div className="ap-btns">
                 {/* 거절은 되돌릴 수 있는 안전한 선택이라 빨간 위험 단추가 아니라 회색 채움 */}
-                <Busy className="btn" onClick={() => answer('deny')} onError={(e) => setError(e.message)}>거절</Busy>
-                <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
+                <Busy className="btn" onClick={() => answer('deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
+                <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(e.message)}>{t('chat.approval.allowOnce')}</Busy>
               </div>
-              <p className="ap-note"><Icon.Info size={14} /> {svc ? '계속 허용은 Mac에서만 할 수 있어요. 기한 없이 기다려요.' : '계속 허용·다시 묻지 않기는 Mac에서만 선택할 수 있어요.'}</p>
+              <p className="ap-note"><Icon.Info size={14} /> {svc ? t('mobile.approvals.noteSvc') : t('mobile.approvals.noteMac')}</p>
             </>
           ) : null}
           {a.canRespond && a.kind === 'plan' ? <Plan a={a} onAnswer={answer} setError={setError} /> : null}
@@ -307,6 +318,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
  * 되묻기·계획·입력 요청이나 Mac에서만 답할 수 있는 요청은 단추 대신 [열기] 하나.
  */
 export function ApprovalCard({ a, onRespond, onOpen }) {
+  const { t } = useT();
   const [error, setError] = useState('');
   const quick = a.canRespond && a.kind === 'tool';
   const direct = directAllow(a);
@@ -326,16 +338,16 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {quick ? (
         <div className="ap-btns">
-          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>거절</Busy>
+          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
           {direct
-            ? <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
-            : <button type="button" className="btn primary" onClick={() => { haptic('tap'); onOpen(a.id); }}>한 번 허용</button>}
+            ? <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>{t('chat.approval.allowOnce')}</Busy>
+            : <button type="button" className="btn primary" onClick={() => { haptic('tap'); onOpen(a.id); }}>{t('chat.approval.allowOnce')}</button>}
         </div>
       ) : (
-        <button type="button" className="btn primary wide ap-card-open" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
+        <button type="button" className="btn primary wide ap-card-open" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? t('mobile.approvals.openAnswer') : t('mobile.approvals.details')}</button>
       )}
       {quick ? (
-        <p className="ap-card-foot"><button type="button" className="link-btn" onClick={() => { haptic('tap'); onOpen(a.id); }}>자세히 보기</button></p>
+        <p className="ap-card-foot"><button type="button" className="link-btn" onClick={() => { haptic('tap'); onOpen(a.id); }}>{t('mobile.approvals.details')}</button></p>
       ) : null}
     </div>
   );
@@ -346,19 +358,20 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
  * 글은 Mac 띠와 같게 "Claude Code가 승인을 기다려요 · ‘대화 제목’"(둘 이상이면 "(2건)", 한 줄이고 길면 끝을 줄임).
  */
 export function ApprovalPill({ list, onOpen, compact = false }) {
+  const { t } = useT();
   if (!list?.length) return null;
   const text = approvalStripText(list);
   // compact: 설정 안쪽 화면용. 머리줄 오른쪽에 방패와 건수만(띠가 화면 위를 차지하지 않게). 눌러서 여는 것은 같아요.
   if (compact) {
     return (
-      <button type="button" className="ap-pill compact" onClick={() => { haptic('tap'); onOpen(); }} aria-label={`${text}, 열기`}>
+      <button type="button" className="ap-pill compact" onClick={() => { haptic('tap'); onOpen(); }} aria-label={t('mobile.approvals.pillAria', { text })}>
         <Icon.Shield size={16} />
         <span className="ap-pill-n">{list.length}</span>
       </button>
     );
   }
   return (
-    <button type="button" className="ap-pill" onClick={() => { haptic('tap'); onOpen(); }} aria-label={`${text}, 열기`}>
+    <button type="button" className="ap-pill" onClick={() => { haptic('tap'); onOpen(); }} aria-label={t('mobile.approvals.pillAria', { text })}>
       <Icon.Shield size={16} />
       <span className="ap-pill-text">{text}</span>
       <Icon.Right size={14} />
@@ -371,13 +384,14 @@ export function ApprovalPill({ list, onOpen, compact = false }) {
  * 그 밖(계획·질문·폰에서 답할 수 없는 것)은 [열어서 답하기]. 에이전트 탭 위쪽 띠가 요청이 여럿일 때 이 화면을 열어요.
  */
 export function ApprovalsScreen({ rooms = [], onBack }) {
+  const { t } = useT();
   const approvals = useContext(ApprovalContext);
   const list = (approvals.list || []).filter((a) => !a.svcBot);
   return (
     <div className="screen approvals-screen">
-      <Header title="승인 요청" sub={list.length ? `${list.length}건 기다리는 중` : '기다리는 승인이 없어요'} onBack={onBack} />
+      <Header title={t('mobile.approvals.title')} sub={list.length ? t('mobile.approvals.waiting', { n: list.length }) : t('mobile.approvals.none')} onBack={onBack} />
       <div className="scroll">
-        {list.length ? <p className="ap-list-note">계속 허용·다시 묻지 않기는 Mac에서 정해요. 여기서는 한 번 허용하거나 거절해요.</p> : <p className="ap-list-note">기다리는 승인이 없어요. 새 요청이 오면 여기에 쌓여요.</p>}
+        {list.length ? <p className="ap-list-note">{t('mobile.approvals.listNote')}</p> : <p className="ap-list-note">{t('mobile.approvals.listNone')}</p>}
         <ul className="ap-list">
           {list.map((a) => <li key={a.id}><ApprovalListCard a={a} rooms={rooms} onRespond={approvals.respond} onOpen={approvals.open} /></li>)}
         </ul>
@@ -387,6 +401,7 @@ export function ApprovalsScreen({ rooms = [], onBack }) {
 }
 
 function ApprovalListCard({ a, rooms, onRespond, onOpen }) {
+  const { t } = useT();
   const [error, setError] = useState('');
   const quick = a.canRespond && (a.kind === 'tool' || a.kind === 'plan');
   const plan = a.kind === 'plan';
@@ -407,13 +422,13 @@ function ApprovalListCard({ a, rooms, onRespond, onOpen }) {
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {quick ? (
         <div className="ap-btns">
-          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>거절</Busy>
+          <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
           {direct
-            ? <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>한 번 허용</Busy>
-            : <button type="button" className="btn primary" onClick={open}>{plan ? '승인하고 진행' : '한 번 허용'}</button>}
+            ? <Busy className="btn primary" onClick={() => onRespond(a, 'once')} onError={(e) => setError(e.message)}>{t('chat.approval.allowOnce')}</Busy>
+            : <button type="button" className="btn primary" onClick={open}>{plan ? t('ai.parts.approveGo') : t('chat.approval.allowOnce')}</button>}
         </div>
       ) : (
-        <button type="button" className="btn primary wide" onClick={open}>{a.canRespond ? '열어서 답하기' : '자세히 보기'}</button>
+        <button type="button" className="btn primary wide" onClick={open}>{a.canRespond ? t('mobile.approvals.openAnswer') : t('mobile.approvals.details')}</button>
       )}
     </div>
   );

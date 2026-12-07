@@ -103,7 +103,7 @@ export function MarbleFull({ game, meta, meId, start = 'live', onClose, onFair }
           <div className="mfull-mini" aria-hidden="true"><canvas ref={mini} /></div>
         </>}
       <div className="mfull-top">
-        <button type="button" className="mfull-btn" aria-label="닫기" onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={20} /></button>
+        <button type="button" className="mfull-btn" data-close aria-label="닫기" onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={20} /></button>
         <div className="mfull-title"><b>{title}</b><small>{map?.name} · {MARBLE_RULE_NAMES[game.config?.rule || 'first']}{mode === 'replay' ? (ended ? ' · 다시 보는 중' : ' · 내 화면에서 보는 중') : ''}</small></div>
         <button type="button" className="mfull-btn" aria-label={sound ? '소리·진동 끄기' : '소리·진동 켜기'} aria-pressed={sound} onClick={toggleSound}>{sound ? <Icon.Sound size={20} /> : <Icon.Mute size={20} />}</button>
       </div>

@@ -1,11 +1,12 @@
 import { TEXT_MAX } from '@core/content.mjs';
+import { t } from '@core/i18n/index.mjs'; // 시트에 그대로 보이는 오류 글이라 부를 때마다 지금 언어로 풀어요
 import { toWire } from '@app/lib/listInput.js';
 import { mergeMessage, roomNow } from '@app/lib/roomCache.js';
 import { canEditMessage } from '@app/lib/msgEdit.js';
 import { mentionsOf } from './roomDraft.js';
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
-const unavailable = () => fail('message_unavailable', '지금은 이 메시지를 수정하거나 삭제할 수 없어요.');
+const unavailable = () => fail('message_unavailable', t('mobile.edit.unavailable'));
 const matches = (message, roomId, id) => message?.id === id && message.roomId === roomId;
 
 export function mayChangeOwnMessage(message, { roomId, userId, canWrite }) {
@@ -49,14 +50,14 @@ export async function submitOwnMessageChange(room, { roomId, userId, canWrite, m
   if (!mayChangeOwnMessage(message, scope) || !['edit', 'delete'].includes(mode)) throw unavailable();
   const epoch = room.epoch;
   const checkAccount = () => {
-    if (room.epoch !== epoch || room.user?.id !== userId) throw fail('session_changed', '로그인이 바뀌었어요. 메시지를 다시 열어 주세요.');
+    if (room.epoch !== epoch || room.user?.id !== userId) throw fail('session_changed', t('mobile.edit.sessionChanged'));
   };
   checkAccount();
 
   const deleting = mode === 'delete';
   const body = deleting ? '' : editText(text);
-  if (!deleting && !body) throw fail('empty', '내용을 입력해 주세요.');
-  if (body.length > TEXT_MAX) throw fail('too_long', `${TEXT_MAX.toLocaleString('ko-KR')}자까지 입력할 수 있어요.`);
+  if (!deleting && !body) throw fail('empty', t('mobile.edit.empty'));
+  if (body.length > TEXT_MAX) throw fail('too_long', t('mobile.edit.tooLong', { max: TEXT_MAX }));
 
   const path = `/api/rooms/${roomId}/messages/${message.id}`;
   const { message: current } = await room.api('GET', path);
@@ -65,7 +66,7 @@ export async function submitOwnMessageChange(room, { roomId, userId, canWrite, m
   if (deleting && current.deleted) return current;
   if (!mayChangeOwnMessage(current, scope)) throw unavailable();
   if (!deleting && current.body === body) return current;
-  if (current.bodyRev !== message.bodyRev) throw fail('message_changed', '다른 기기에서 메시지가 바뀌었어요. 닫고 다시 열어 주세요.');
+  if (current.bodyRev !== message.bodyRev) throw fail('message_changed', t('mobile.edit.changed'));
 
   let result;
   if (deleting) {
@@ -80,7 +81,7 @@ export async function submitOwnMessageChange(room, { roomId, userId, canWrite, m
   const updated = result?.message;
   if (!matches(updated, roomId, message.id) || updated.authorId !== userId
       || (deleting ? !updated.deleted : updated.deleted || updated.locked || updated.body !== body)) {
-    throw fail('message_change_unconfirmed', '메시지가 바뀌었는지 확인하지 못했어요. 다시 시도해 주세요.');
+    throw fail('message_change_unconfirmed', t('mobile.edit.unconfirmed'));
   }
   return updated;
 }

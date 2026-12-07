@@ -68,3 +68,53 @@ test('연결: 설정 줄·경로·루트 제공자·기기 언어 입력이 이�
   assert.match(read('src/bridge/platform.js'), /export function deviceLocaleInput\(\)/);
   assert.match(read('src/main.jsx'), /applyLocale\(lastLocale\(deviceLocaleInput\)\)/);
 });
+
+test('번역된 화면(탭 막대·찾기): 저장된 언어로 첫 그리기, 제공자 언어가 바뀌면 다시 로드 없이 같은 화면이 새 언어로', async () => {
+  await withServer(async (server) => {
+    const { lastLocale, applyLocale, LAST_LOCALE_KEY } = await server.ssrLoadModule('/src/ui/locale.js');
+    const { TabBar } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
+    const { default: Search } = await server.ssrLoadModule('/src/ui/Search.jsx');
+    const { I18nProvider } = await server.ssrLoadModule('/@fs' + new URL('../../app/src/lib/i18n.jsx', import.meta.url).pathname);
+    const { setLocale } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/i18n/index.mjs', import.meta.url).pathname);
+    const device = () => ({ languages: ['ko-KR'], region: 'KR' });
+    const screen = (locale) => React.createElement(I18nProvider, { locale }, React.createElement(React.Fragment, null,
+      React.createElement(TabBar, { tab: 'home', counts: {}, onTab() {} }),
+      React.createElement(Search, { c: { rooms: [], space: null, go() {}, openRoom() {} }, onClose() {}, onTab() {} })));
+    try {
+      // 콜드 스타트: 남긴 언어(en)가 기기 언어(ko)보다 먼저라 첫 그리기부터 영어
+      const saved = store({ [LAST_LOCALE_KEY]: 'en' });
+      const first = applyLocale(lastLocale(device, saved), saved);
+      assert.equal(first, 'en');
+      const cold = renderToStaticMarkup(screen(first));
+      assert.match(cold, /Channels/);
+      assert.match(cold, /Ask or search anything/);
+      assert.doesNotMatch(cold.replace(/<[^>]+>/g, '|'), /[가-힣]/);
+      // 같은 트리를 언어만 바꿔 다시 그리면(제공자 값만 바뀜) 새 언어로
+      setLocale('ko');
+      const switched = renderToStaticMarkup(screen('ko'));
+      assert.match(switched, /채널/);
+      assert.match(switched, /무엇이든 묻거나 찾기/);
+      assert.doesNotMatch(switched, /Channels|Ask or search anything/);
+    } finally { setLocale('ko'); }
+  });
+});
+
+test('같은 화면 요소를 그대로 두고 제공자 언어만 바꾸면 새 언어로 읽힌다(마운트된 루트의 구독 경로)', async () => {
+  await withServer(async (server) => {
+    const { TabBar } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
+    const { I18nProvider } = await server.ssrLoadModule('/@fs' + new URL('../../app/src/lib/i18n.jsx', import.meta.url).pathname);
+    const { setLocale } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/i18n/index.mjs', import.meta.url).pathname);
+    // 자식 요소를 한 번만 만들어 두 번 그려요: 새로 만들지 않은 같은 요소가 문맥(useT) 값만으로 언어를 따라가요(jsdom 이 없어 마운트 대신 이 경로를 확인)
+    const child = React.createElement(TabBar, { tab: 'home', counts: {}, onTab() {} });
+    try {
+      assert.match(renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' }, child)), /Channels/);
+      assert.match(renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, child)), /채널/);
+      assert.match(renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' }, child)), /Channels/);
+    } finally { setLocale('ko'); }
+    // 루트(MobileApp)는 언어를 상태로 쥐고, 계정 설정이 오면 같은 상태를 바꿔 제공자에 내려요(다시 로드 없음)
+    const src = read('src/ui/MobileApp.jsx');
+    assert.match(src, /const \[locale, setLocale\] = useState\(\(\) => lastLocale\(deviceLocale\)\)/);
+    assert.match(src, /setLocale\(applyLocale\(resolvePhoneLocale\(setting, deviceLocale\)\)\)/);
+    assert.match(src, /<I18nProvider locale=\{locale\}>/);
+  });
+});

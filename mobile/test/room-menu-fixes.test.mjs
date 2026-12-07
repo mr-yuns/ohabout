@@ -2,24 +2,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ko } from './support/dict.mjs';
 
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
 test('메시지 메뉴: 맨 위는 반응 한 줄(7개 + [+]), 전체 이모지 판은 다른 시트, 그 아래 동작이 바로 이어져요', () => {
   const src = read('ui/RoomScreen.jsx');
   assert.match(src, /QUICK_EMOJI\.slice\(0, 7\)/);
-  assert.match(src, /aria-label="이모지 더 보기"/);
-  const menu = src.slice(src.indexOf('className="react-bar"'), src.indexOf('메시지 신고</SheetAction>'));
+  assert.match(src, /aria-label=\{t\('mobile\.room\.moreEmoji'\)\}/);
+  assert.equal(ko('mobile.room.moreEmoji'), '이모지 더 보기');
+  const menu = src.slice(src.indexOf('className="react-bar"'), src.indexOf("t('chat.report.message')}</SheetAction>"));
   assert.doesNotMatch(menu, /<EmojiPicker/, '메뉴 안에는 전체 이모지 판이 없어요');
-  assert.match(src, /<Sheet open=\{active && !!moreReact\} onClose=\{\(\) => setMoreReact\(null\)\} title="이모지 추가">/);
+  assert.match(src, /<Sheet open=\{active && !!moreReact\} onClose=\{\(\) => setMoreReact\(null\)\} title=\{t\('mobile\.room\.addEmoji'\)\}>/);
+  assert.equal(ko('mobile.room.addEmoji'), '이모지 추가');
   assert.match(read('ui/room.css'), /\.react-bar \{ display: grid; grid-template-columns: repeat\(8,/);
 });
 
 test('길게 누르기 안내: 처음 내 글을 보낸 직후 한 번만, 해요체', () => {
   const src = read('ui/RoomScreen.jsx');
   assert.match(src, /localStorage\.getItem\(MENU_TIP_KEY\)/);
-  assert.match(src, /toast\('길게 누르면 수정·삭제할 수 있어요\.'\)/);
-  assert.match(src, /await receiveSent\(out, item\.cid\);\n\s+tipMessageMenu\(toast\);/);
+  assert.match(src, /toast\(t\('mobile\.room\.menuTip'\)\)/);
+  assert.equal(ko('mobile.room.menuTip'), '길게 누르면 수정·삭제할 수 있어요.');
+  assert.match(src, /await receiveSent\(out, item\.cid\);\n\s+tipMessageMenu\(toast, t\);/);
 });
 
 test('설정: 이름·직함 30자 표시, 비밀번호 최소 글자 안내, 폰 알림을 쓸 수 없으면 스위치를 꺼 둬요', () => {
@@ -32,5 +36,6 @@ test('설정: 이름·직함 30자 표시, 비밀번호 최소 글자 안내, �
 });
 
 test('홈 숫자 카드: 0개인 항목은 적지 않아요', () => {
-  assert.match(read('ui/Home.jsx'), /asks\.length \? `허용 \$\{asks\.length\}개` : ''/);
+  assert.match(read('ui/Home.jsx'), /asks\.length \? t\('mobile\.home\.allowN', \{ n: asks\.length \}\) : ''/);
+  assert.equal(ko('mobile.home.allowN', { n: 3 }), '허용 3개');
 });

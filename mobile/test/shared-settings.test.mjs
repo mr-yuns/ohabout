@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -69,10 +70,12 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     assert.match(html, /aria-label="즐겨찾는 그룹 만들기"/);
     assert.match(html, /chat-chip-n[^>]*>4</);
     const src = read('src/ui/ChatGroups.jsx');
-    for (const label of ['이름 바꾸기', '{KIND_NAME[kind]} 선택', '그룹 지우기', '새 그룹 만들기…']) assert.ok(src.includes(label), label);
-    assert.match(src, /‘\$\{confirm\.name\}’ 그룹을 지울까요\?/);
-    assert.match(src, /channel: '채널은', dm: '다이렉트 메시지는'/);
-    assert.match(src, /\$\{KIND_TOPIC\[kind\]\} 그대로 남아요\./);
+    for (const key of ['mobile.groups.rename', 'nav.group.dm.pick', 'nav.group.channel.pick', 'nav.group.delete', 'chat.roomMenu.newGroup']) assert.ok(src.includes(key), key);
+    assert.equal(ko('mobile.groups.rename'), '이름 바꾸기');
+    assert.equal(ko('nav.group.delete'), '그룹 지우기');
+    assert.equal(ko('chat.roomMenu.newGroup'), '새 그룹 만들기…');
+    assert.match(src, /mobile\.groups\.deleteTitle/);
+    assert.equal(ko('mobile.groups.deleteTitle', { name: '우리 팀' }), '‘우리 팀’ 그룹을 지울까요?');
     assert.match(html, /aria-label="채널 거르기"/, '탭 종류를 주지 않으면 채널 탭');
     const dmChips = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, kind: 'dm', groups, rooms, selected: 'a', onSelect: noop }));
     assert.match(dmChips, /aria-label="다이렉트 메시지 거르기"/);
@@ -95,7 +98,8 @@ test('프로필: 메시지 보내기와 ☆ 즐겨찾기(공유 설정 favoriteP
     const mine = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 1, name: '나' } }));
     assert.doesNotMatch(mine, /메시지 보내기|즐겨찾기/, '내 프로필에는 보내기·즐겨찾기가 없음');
     const msg = read('src/ui/Message.jsx');
-    assert.match(msg, /aria-label=\{`\$\{m\.authorName\} 프로필 보기`\}/);
+    assert.match(msg, /aria-label=\{t\('nav\.people\.viewProfileOf', \{ name: m\.authorName \}\)\}/);
+    assert.equal(ko('nav.people.viewProfileOf', { name: '다은' }), '다은 프로필 보기');
     assert.match(read('src/ui/routes.jsx'), /onProfile=\{\(person\) => c\.go\('profile', \{ userId: person\.id, person \}\)\}/);
   });
 });

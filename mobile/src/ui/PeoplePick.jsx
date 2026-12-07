@@ -4,6 +4,8 @@
 // 사람은 GET /api/users?limit=2000 으로 모두 받고(즐겨찾기 먼저·가나다·나는 뺌), 줄은 content-visibility 로 보이는 것만 그립니다.
 // 두 화면은 새 탭이 아니라 화면 위에 쌓이고, 프로필은 그 위에 쌓였다가 뒤로 가면 고르던 자리로 돌아옵니다.
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useT } from '@app/lib/i18n.jsx';
+import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서 부르는 createGroup 이 지금 언어로 풀어요
 import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, errorText, haptic } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
@@ -90,16 +92,17 @@ export function usePeople(room, spaceId, query = '') {
 
 /** 사람 한 줄: 왼쪽 아바타는 따로 누르는 단추(프로필 보기), 나머지를 누르면 고르기·열기. */
 const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onProfile, subOf = peopleSub }) {
+  const { t } = useT();
   return (
     <li className="pick-li">
-      <button type="button" className="pick-avatar" aria-label={`${u.name} 프로필 보기`} onClick={() => { haptic('tap'); onProfile(u); }}>
+      <button type="button" className="pick-avatar" aria-label={t('nav.people.viewProfileOf', { name: u.name })} onClick={() => { haptic('tap'); onProfile(u); }}>
         <span className="person-avatar">
           <Avatar id={u.id} name={u.name} tone={u.tone} photoV={u.photoV} size="lg" />
           {isOnline ? <span className="presence" aria-hidden="true" /> : null}
         </span>
       </button>
       <button type="button" className="pick-body" role={checked === null ? undefined : 'checkbox'} aria-checked={checked === null ? undefined : checked}
-        aria-label={[u.name, isOnline ? '접속 중' : '', subOf(u, isOnline)].filter(Boolean).join(', ')} onClick={() => { haptic('select'); onPick(u); }}>
+        aria-label={[u.name, isOnline ? t('room.presence.online') : '', subOf(u, isOnline)].filter(Boolean).join(', ')} onClick={() => { haptic('select'); onPick(u); }}>
         <span className="person-main" aria-hidden="true">
           <span className="person-name">{u.name}</span>
           <span className="person-sub">{subOf(u, isOnline)}</span>
@@ -112,6 +115,7 @@ const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onP
 
 /** 검색 + 즐겨찾기 먼저 + 나머지 가나다 목록 */
 export function PickList({ people, query, onQuery, favorites, user, mode, picked = [], onPick, onProfile, boxed = false, subOf = peopleSub }) {
+  const { t } = useT();
   const { users, online, problem, load, lookupPending, lookupProblem, retryLookup } = people;
   const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, query), favorites, user.id), [users, query, favorites, user.id]);
   const has = new Set(picked.map((p) => p.id));
@@ -119,23 +123,23 @@ export function PickList({ people, query, onQuery, favorites, user, mode, picked
   const row = (u) => <PickRow key={u.id} u={u} isOnline={online.has(u.id)} checked={mode === 'multi' ? has.has(u.id) : null} onPick={onPick} onProfile={onProfile} subOf={subOf} />;
   return (
     <>
-      <SearchField value={query} onChange={onQuery} placeholder="이름 · 직함 · 이메일 검색" autoFocus={mode === 'single'} />
+      <SearchField value={query} onChange={onQuery} placeholder={t('room.dlg.peoplePh')} autoFocus={mode === 'single'} />
       {/* 그룹 대화 만들기에서는 목록을 상자 안에서만 스크롤해, 아래의 대화 이름·진행 방식·역할이 멀리 밀려나지 않게 합니다(Mac 과 같은 순서). */}
       <div className={boxed ? 'pick-box' : undefined}>
         {problem && !users ? <ErrorState text={problem} onRetry={load} /> : null}
         {!users && !problem ? <Skeleton rows={7} /> : null}
         {users && !favRows.length && !others.length ? (
-          lookupPending ? <p className="hint loading-line" role="status"><LoadingLine active text="이메일로 찾는 중" /></p>
+          lookupPending ? <p className="hint loading-line" role="status"><LoadingLine active text={t('mobile.people.findingEmail')} /></p>
             : lookupProblem ? <ErrorState text={lookupProblem} onRetry={retryLookup} />
-              : <Empty icon="People" title={query.trim() ? '찾는 사람이 없어요' : '함께할 수 있는 사람이 없어요'}>{query.trim() ? `‘${query.trim()}’ 이(가) 들어간 이름·직함·이메일이 없어요.` : '선택한 워크스페이스의 구성원만 보여요.'}</Empty>
+              : <Empty icon="People" title={query.trim() ? t('mobile.people.noMatchTitle') : t('mobile.people.noPeopleTitle')}>{query.trim() ? t('mobile.people.noMatchText', { q: query.trim() }) : t('mobile.people.membersOnly')}</Empty>
         ) : null}
-        {favRows.length ? <h2 className="list-head fav-head"><Icon.Star size={13} filled /> <span>즐겨찾기</span><b>{favRows.length}</b></h2> : null}
+        {favRows.length ? <h2 className="list-head fav-head"><Icon.Star size={13} filled /> <span>{t('nav.people.favorites')}</span><b>{favRows.length}</b></h2> : null}
         {favRows.length ? <ul className="rows pick-rows">{favRows.map(row)}</ul> : null}
-        {favRows.length && others.length ? <h2 className="list-head"><span>모든 사람</span><b>{others.length}</b></h2> : null}
+        {favRows.length && others.length ? <h2 className="list-head"><span>{t('nav.people.everyone')}</span><b>{others.length}</b></h2> : null}
         {others.length && single && !favRows.length ? (
-          <div className="pick-card"><h2 className="pick-card-head"><span>함께할 수 있는 사람</span><b>{others.length}</b></h2><ul className="rows pick-rows">{others.map(row)}</ul></div>
+          <div className="pick-card"><h2 className="pick-card-head"><span>{t('mobile.people.canAdd')}</span><b>{others.length}</b></h2><ul className="rows pick-rows">{others.map(row)}</ul></div>
         ) : others.length ? <ul className="rows pick-rows">{others.map(row)}</ul> : null}
-        {single && others.length && !favRows.length ? <p className="pick-card-note">선택한 워크스페이스의 구성원만 보여요.</p> : null}
+        {single && others.length && !favRows.length ? <p className="pick-card-note">{t('mobile.people.membersOnly')}</p> : null}
       </div>
     </>
   );
@@ -188,8 +192,8 @@ export async function createGroup(c, { picked, title = '', spaceId = null, space
   if (guide || linkValue) {
     try {
       const r = await c.room.api('PATCH', `/api/rooms/${s.room.id}`, { ...(guide ? { aiGuide: guide } : {}), ...(linkValue ? { link: linkValue } : {}) });
-      if (linkValue && r?.room?.link === undefined) notice = '이 서버는 링크를 지원하지 않아 링크는 빼고 만들었어요.';
-    } catch { notice = '채널은 만들었지만 링크·봇 지침을 넣지 못했어요. 채널 정보에서 다시 넣어 주세요.'; }
+      if (linkValue && r?.room?.link === undefined) notice = tCore('nav.app.linkUnsupported');
+    } catch { notice = tCore('mobile.people.createPartial'); }
   }
   await c.refreshAll();
   c.openRoom(s.room.id, { fresh: true });
@@ -200,6 +204,7 @@ const openProfile = (c, u, fromPicker = true) => c.go('profile', { userId: u.id,
 
 /** 다이렉트 메시지 보내기: 사람을 누르면 바로 열립니다. */
 export function DmPick({ c }) {
+  const { t } = useT();
   const { room, user, toast } = c;
   const [query, setQuery] = useState('');
   const people = usePeople(room, pickerSpaceId(c.space, c.spaces), query);
@@ -211,7 +216,7 @@ export function DmPick({ c }) {
   };
   return (
     <div className="screen">
-      <Header title="다이렉트 메시지 보내기" onBack={c.back} />
+      <Header title={t('nav.search.act.dm')} onBack={c.back} />
       <div className="scroll list-scroll new-chat" aria-busy={busy}>
         <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="single" subOf={dmSub} onPick={open} onProfile={(u) => openProfile(c, u)} />
       </div>
@@ -221,6 +226,7 @@ export function DmPick({ c }) {
 
 /** 그룹 대화 만들기: 한 명만 골라도 그룹으로 만듭니다(다이렉트 메시지로 바꾸지 않음). */
 export function GroupPick({ c }) {
+  const { t } = useT();
   const { room, user, spaces, toast } = c;
   const defaultSpace = spaces.find((s) => s.isDefault) || spaces[0] || null;
   // 처음 워크스페이스는 대화 탭에서 고른 것(전체 워크스페이스면 기본 공간). 아래 설정 더 보기에서 바꿀 수 있어요.
@@ -242,7 +248,7 @@ export function GroupPick({ c }) {
   const options = useMemo(() => roleOptions(fill.stages), [fill.stages]);
   const linkCheck = linkFieldShown(preset) ? cleanLinks(link) : { value: '', problem: '' };
   const guideOver = feature && guideToUpload(fill.guide).length > GUIDE_MAX;
-  const blockReason = linkCheck.problem || (feature && stagesProblem(fill.stages)) || (guideOver ? `봇 지침은 ${GUIDE_MAX.toLocaleString('ko-KR')}자까지 넣을 수 있어요.` : '');
+  const blockReason = linkCheck.problem || (feature && stagesProblem(fill.stages)) || (guideOver ? t('mobile.people.guideTooLong', { max: GUIDE_MAX }) : '');
   const pickPreset = (key) => { if (key === preset) return; haptic('select'); setPreset(key); };
   const toggle = useCallback((u) => setPicked((list) => (list.some((p) => p.id === u.id) ? list.filter((p) => p.id !== u.id) : [...list, u])), []);
   const autoTitle = groupDefaultName(picked.map((p) => p.name), 40);
@@ -255,14 +261,14 @@ export function GroupPick({ c }) {
   };
   return (
     <div className="screen">
-      <Header title="새 채널" onBack={c.back} />
+      <Header title={t('nav.newChannel')} onBack={c.back} />
       <div className="scroll list-scroll new-chat">
-        <p className="pick-count" aria-live="polite">{picked.length}명 선택</p>
+        <p className="pick-count" aria-live="polite">{t('mobile.people.picked', { n: picked.length })}</p>
         {picked.length ? (
-          <ul className="picked" aria-label="선택한 사람">
+          <ul className="picked" aria-label={t('room.dlg.pickedPeople')}>
             {picked.map((p) => (
               <li key={p.id}>
-                <button type="button" className="picked-chip" onClick={() => { haptic('select'); toggle(p); }} aria-label={`${p.name} 빼기`}>
+                <button type="button" className="picked-chip" onClick={() => { haptic('select'); toggle(p); }} aria-label={t('room.dlg.removeName', { name: p.name })}>
                   <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
                   <span>{p.name}</span>
                   <Icon.Close size={12} />
@@ -273,12 +279,12 @@ export function GroupPick({ c }) {
         ) : null}
         <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={(u) => openProfile(c, u)} boxed />
         <label className="field new-chat-title">
-          <span className="field-label">채널 이름 <small>(선택)</small></span>
-          <input value={title} maxLength={NAME_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle || '비워 두면 선택한 사람 이름으로 정해요'} />
+          <span className="field-label">{t('room.dlg.channelName')} <small>{t('ui.optional')}</small></span>
+          <input value={title} maxLength={NAME_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle || t('mobile.people.titleAuto')} />
         </label>
-        <section className="group-opts" aria-label="진행 방식">
-          <h2 className="field-label">진행 방식</h2>
-          <div className="preset-cards" role="radiogroup" aria-label="진행 방식">
+        <section className="group-opts" aria-label={t('room.dlg.how')}>
+          <h2 className="field-label">{t('room.dlg.how')}</h2>
+          <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.how')}>
             {[...BUILTIN_PRESETS, ...(mine || []).map((p) => ({ key: mineKey(p.id), name: p.name }))].map((p) => (
               <button key={p.key} type="button" role="radio" aria-checked={preset === p.key} className={`preset-card${preset === p.key ? ' on' : ''}`} onClick={() => pickPreset(p.key)}>
                 <b>{p.name}</b>
@@ -288,15 +294,15 @@ export function GroupPick({ c }) {
           </div>
           {linkFieldShown(preset) ? (
             <label className="field">
-              <span className="field-label">링크 <small>(선택)</small></span>
-              <input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https:// 주소를 넣고 띄어쓰기" />
-              <span className={`field-hint${linkCheck.problem ? ' warn' : ''}`}>{linkCheck.problem || '공개 링크는 봇이 본문을 읽어요.'}</span>
+              <span className="field-label">{t('room.dlg.link')} <small>{t('ui.optional')}</small></span>
+              <input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t('chat.roomLink.placeholder')} />
+              <span className={`field-hint${linkCheck.problem ? ' warn' : ''}`}>{linkCheck.problem || t('chat.roomLink.hint')}</span>
             </label>
           ) : null}
           {feature ? (
             <div className="stage-box">
               <div className="stage-head">
-                <h2 className="field-label">진행 단계</h2>
+                <h2 className="field-label">{t('room.dlg.stages')}</h2>
               </div>
               <ol className="stage-list">
                 {fill.stages.map((s, i) => (
@@ -304,25 +310,25 @@ export function GroupPick({ c }) {
                 ))}
               </ol>
               {/* 작업 흐름은 AI·폴더를 고르는 Mac 시작 창에서만 켤 수 있어 폰에는 스위치를 두지 않습니다. */}
-              <p className="field-hint">작업 흐름(작업 공간이 단계별로 일하기)은 채널을 만든 뒤 Mac에서 플랫폼과 폴더를 선택해 시작해요.</p>
+              <p className="field-hint">{t('mobile.people.flowNote')}</p>
             </div>
           ) : null}
           <div className="field">
-            <span className="field-label" id="my-role-label">내 담당 역할 <small>(선택)</small></span>
+            <span className="field-label" id="my-role-label">{t('room.dlg.myRole')} <small>{t('ui.optional')}</small></span>
             <div className="role-chips" role="group" aria-labelledby="my-role-label">
               {options.map((r) => <button key={r} type="button" className={`role-chip${myRole === r ? ' on' : ''}`} aria-pressed={myRole === r} onClick={() => { haptic('select'); setMyRole(myRole === r ? '' : r); }}>{r}</button>)}
             </div>
           </div>
           {picked.length ? (
             <div className="field">
-              <span className="field-label">함께할 사람의 담당 역할 <small>(선택)</small></span>
+              <span className="field-label">{t('room.dlg.othersRole')} <small>{t('ui.optional')}</small></span>
               <ul className="role-people">
                 {picked.map((p) => (
                   <li key={p.id}>
                     <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
                     <span className="role-person">{p.name}</span>
-                    <select aria-label={`${p.name} 담당 역할`} value={roles[p.id] || ''} onChange={(e) => setRoles((m) => ({ ...m, [p.id]: e.target.value }))}>
-                      <option value="">정하지 않음</option>
+                    <select aria-label={t('room.dlg.roleOf', { name: p.name })} value={roles[p.id] || ''} onChange={(e) => setRoles((m) => ({ ...m, [p.id]: e.target.value }))}>
+                      <option value="">{t('room.info.notSet')}</option>
                       {options.map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
                   </li>
@@ -332,26 +338,26 @@ export function GroupPick({ c }) {
           ) : null}
         </section>
         <details className="more-settings">
-          <summary>설정 더 보기</summary>
+          <summary>{t('room.dlg.moreSettings')}</summary>
           <div className="more-settings-body">
             {spaces.length > 1 ? (
               <label className="field">
-                <span className="field-label">워크스페이스</span>
+                <span className="field-label">{t('room.dlg.workspace')}</span>
                 <select value={spaceId ?? ''} onChange={(e) => { setPicked([]); setSpaceId(Number(e.target.value)); }}>
-                  {spaces.map((s) => <option key={s.id} value={s.id}>{s.isDefault ? '전체 워크스페이스' : s.name}</option>)}
+                  {spaces.map((s) => <option key={s.id} value={s.id}>{s.isDefault ? t('nav.allWorkspaces') : s.name}</option>)}
                 </select>
               </label>
-            ) : <p className="field-hint">이 채널은 ‘{defaultSpace?.isDefault ? '전체 워크스페이스' : defaultSpace?.name || ''}’에 만들어져요.</p>}
+            ) : <p className="field-hint">{t('mobile.people.createdIn', { name: defaultSpace?.isDefault ? t('nav.allWorkspaces') : defaultSpace?.name || '' })}</p>}
             <label className="field">
-              <span className="field-label">설명 <small>(선택)</small></span>
+              <span className="field-label">{t('room.dlg.description')} <small>{t('ui.optional')}</small></span>
               <input value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />
             </label>
           </div>
         </details>
       </div>
       <div className="dock-action">
-        {error ? <p className="inline-error" role="alert">{error}</p> : blockReason ? <p className="inline-error" role="alert">{blockReason}</p> : <p className="dock-hint">{picked.length ? `${picked.length}명과 채널을 만들어요.` : title.trim() ? '나 혼자 있는 채널을 만들어요. 나중에 초대해도 돼요.' : '채널 이름을 입력하거나 함께할 사람을 선택해 주세요.'}</p>}
-        <Busy className="btn primary big wide" disabled={(!picked.length && !title.trim()) || !!blockReason} onClick={create}>만들기</Busy>
+        {error ? <p className="inline-error" role="alert">{error}</p> : blockReason ? <p className="inline-error" role="alert">{blockReason}</p> : <p className="dock-hint">{picked.length ? t('mobile.people.dockMany', { n: picked.length }) : title.trim() ? t('mobile.people.dockSolo') : t('mobile.people.dockNone')}</p>}
+        <Busy className="btn primary big wide" disabled={(!picked.length && !title.trim()) || !!blockReason} onClick={create}>{t('room.dlg.create')}</Busy>
       </div>
     </div>
   );
