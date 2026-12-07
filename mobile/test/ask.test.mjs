@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { askErrorText, askNoticeText, askSpaceId, askState, answerBlocks, handoffText, notePhoneNoticed, phoneNoticed, shareText } from '../src/ui/ask.js';
+import { ko } from './support/dict.mjs';
 
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const MAC = { sid: 'a'.repeat(24) };
@@ -76,15 +77,18 @@ test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·�
   const ask = src('ui/Ask.jsx');
   assert.match(ask, /remote\.ask\.start\(\{ question: q, spaceId, turns: past \}\)/);
   assert.match(ask, /remote\.ask\.stop\(r\.id\)/);
-  assert.match(ask, /<Busy className="btn primary" onClick=\{async \(\) => \{ await onPost\(pick, turn\); \}\}>올리기<\/Busy>/);
-  assert.match(ask, /다시 선택/);
+  assert.match(ask, /<Busy className="btn primary" onClick=\{async \(\) => \{ await onPost\(pick, turn\); \}\}>\{t\('misc\.act\.post'\)\}<\/Busy>/);
+  assert.match(ask, /workspace\.panel\.repick/);
+  assert.equal(ko('misc.act.post'), '올리기');
+  assert.equal(ko('workspace.panel.repick'), '다시 선택');
   assert.doesNotMatch(ask, /roomIds|excerpts|idb|messages\?|\/api\/rooms\/\$\{[^}]+\}\/messages\?/, '폰이 읽을 글을 정하거나 가져오지 않음');
   assert.equal((ask.match(/\/api\//g) || []).length, 1, '서버로 가는 건 사용자가 [올리기]를 누를 때의 글 보내기 하나');
-  assert.match(ask, /ASK_CAPTION/);
+  assert.match(ask, /t\('ai\.ask\.cap'\)/);
+  assert.equal(ko('ai.ask.cap'), '이 Mac의 에이전트가 내가 볼 수 있는 대화만 읽고 답해요');
   // [작업으로 맡기기]: 넘길 글을 보여 주고 고칠 수 있게 한 뒤 [보내기]를 눌러야 보냄(답을 곧바로 첫 지시로 보내지 않음)
   assert.match(ask, /onTask=\{\(turn\) => \{ setTasking\(turn\); setDraftText\(handoffText\(turn\.q, turn\.text\)\); \}\}/);
   assert.match(ask, /<AutoTextarea className="ak-handoff"/);
-  assert.match(ask, /onClick=\{\(\) => sendTask\(draftText\.trim\(\)\)\}>보내기</);
+  assert.match(ask, /onClick=\{\(\) => sendTask\(draftText\.trim\(\)\)\}>\{t\('ai\.ask\.send'\)\}</);
   assert.equal((ask.match(/remote\.solo\.send\(/g) || []).length, 1);
   assert.ok(ask.indexOf('async function sendTask') < ask.indexOf('remote.solo.send('), '보내기는 sendTask 안에서만');
   const search = src('ui/Search.jsx');

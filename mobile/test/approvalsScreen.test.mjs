@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ko } from './support/dict.mjs';
 
 const read = (f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8');
 
@@ -47,8 +48,11 @@ test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조
   assert.equal(approvalPreview({ kind: 'tool', tool: 'Edit', summary: '‘a.js’ 파일에서 1줄을 넣어요 (1줄).' }), '‘a.js’ 파일에서 1줄을 넣어요.');
   const src = read('Approvals.jsx');
   assert.match(src, /const direct = directAllow\(a\);/);
-  assert.match(src, /: <button type="button" className="btn primary" onClick=\{open\}>\{plan \? '승인하고 진행' : '한 번 허용'\}<\/button>\}/);
-  assert.match(src, /기다리는 승인이 없어요/);
+  assert.match(src, /: <button type="button" className="btn primary" onClick=\{open\}>\{plan \? t\('ai\.parts\.approveGo'\) : t\('chat\.approval\.allowOnce'\)\}<\/button>\}/);
+  assert.match(src, /mobile\.approvals\.none/);
+  assert.equal(ko('ai.parts.approveGo'), '승인하고 진행');
+  assert.equal(ko('chat.approval.allowOnce'), '한 번 허용');
+  assert.equal(ko('mobile.approvals.none'), '기다리는 승인이 없어요');
 });
 
 test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠 → 칩 줄', () => {

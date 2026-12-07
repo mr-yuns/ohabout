@@ -68,7 +68,7 @@ function useMessageHits(c, query) {
   return { hits, state, status, spaceId };
 }
 
-function MessageHits({ hits, query, c }) {
+export function MessageHits({ hits, query, c }) {
   const { t } = useT();
   if (!query || !hits.length) return null;
   const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };

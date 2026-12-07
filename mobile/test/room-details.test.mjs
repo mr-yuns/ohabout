@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 async function withDetails(run) {
@@ -80,10 +81,10 @@ test('모아보기에서 잠기거나 차단된 항목을 제외하고 종류별
       { id: 4, locked: true, files: [{ name: '보호된 자료' }] },
       { id: 5, blockedByViewer: true, body: 'https://example.invalid/hidden' },
     ]), [
-      { id: 3, kind: '게임', label: '커피 당번' },
-      { id: 2, kind: '투표', label: '회의 시간' },
-      { id: 1, kind: '파일', label: '일정.pdf' },
-      { id: 1, kind: '링크', label: 'https://example.invalid/meeting' },
+      { id: 3, kind: 'game', label: '커피 당번' },
+      { id: 2, kind: 'poll', label: '회의 시간' },
+      { id: 1, kind: 'file', label: '일정.pdf' },
+      { id: 1, kind: 'link', label: 'https://example.invalid/meeting' },
     ]);
   });
 });
@@ -172,7 +173,8 @@ test('정보 시트의 봇 플랫폼·기억 줄은 방 종류로(채널·다이
 test('봇 부르기 스위치: 켜면 members, 끄면 off 로 저장하고 [기본값으로]는 null', () => {
   const src = readFileSync(new URL('../src/ui/RoomDetails.jsx', import.meta.url), 'utf8');
   assert.match(src, /onChange=\{\(v\) => onChange\(v \? 'members' : 'off'\)\}/);
-  assert.match(src, /onClick=\{\(\) => \{ haptic\('tap'\); onChange\(null\); \}\}>기본값으로/);
+  assert.match(src, /onClick=\{\(\) => \{ haptic\('tap'\); onChange\(null\); \}\}>\{t\('mobile\.details\.botReset'\)\}/);
+  assert.equal(ko('mobile.details.botReset'), '기본값으로');
   assert.doesNotMatch(src, /<Choice [^>]*bot-others/);
   assert.match(src, /<Sheet open=\{open\}[\s\S]*?name="bot-platform-here"/, '플랫폼은 시트에서 고름');
 });

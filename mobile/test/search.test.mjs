@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 async function withServer(run) {
@@ -27,10 +28,13 @@ test('입력 전: Mac 연결이 없으면 묻기 줄·방 묶음·할 수 있는
 
 test('소스: 입력하면 묶음 제목 하나(채널·다이렉트 메시지)와 줄 모양 plain, 할 수 있는 일 둘, 결과 없음 문장 없음', () => {
   const src = readFileSync(new URL('../src/ui/Search.jsx', import.meta.url), 'utf8');
-  assert.match(src, /<h2>채널·다이렉트 메시지<\/h2>/);
+  assert.match(src, /<h2>\{t\('misc\.work\.kindChat'\)\}<\/h2>/);
+  assert.equal(ko('misc.work.kindChat'), '채널·다이렉트 메시지');
   assert.match(src, /<RoomRow key=\{r\.id\} r=\{r\} plain/);
-  assert.match(src, /label: '새 채널 만들기'/);
-  assert.match(src, /label: '작업 맡기기'/);
+  assert.match(src, /label: t\('nav\.search\.act\.newRoom'\)/);
+  assert.match(src, /label: t\('nav\.search\.act\.newTask'\)/);
+  assert.equal(ko('nav.search.act.newRoom'), '새 채널 만들기');
+  assert.equal(ko('nav.search.act.newTask'), '작업 맡기기');
   // 작업 맡기기: 에이전트 탭으로 옮기고 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에)
   assert.match(src, /run: \(\) => \{ newTaskAsk\.pending = true; newTaskAsk\.at = Date\.now\(\); onTab\('ai'\); \}/);
   const ai = readFileSync(new URL('../src/ui/HomeAi.jsx', import.meta.url), 'utf8');
