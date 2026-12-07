@@ -5,6 +5,8 @@ import { FEATURE_STAGES, cleanStageRoles, copyStages } from '../../electron/stag
 import { t } from '../../core/i18n/index.mjs';
 
 export { FEATURE_STAGES, ISSUE_STAGES, copyStages, flowBasis, STAGE_ROLES_MAX, STAGE_ROLE_MAX, roleKey, roleText, defaultStageRoles, cleanStageRoles, stageRoles, withStageRoles, stageAssignees, stageUnassigned, stageOpen, stageClosing, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, oldApp, planTurn, ADVANCE_WAIT_MS, canActOnStage, stageMovedText } from '../../electron/stageRoles.mjs';
+// 화면에 보일 이름(기본 단계·역할은 보는 사람의 언어로, 직접 쓴 이름은 그대로). 단계 이름 다듬기(아래 stageLabel)와 이름이 겹쳐 stageLabelOf 로 씁니다.
+export { ROLE_IDS, STAGE_IDS, roleIdOf, roleLabel, stageIdOf, stageLabel as stageLabelOf } from '../../electron/stageRoles.mjs';
 export const STAGES_MIN = 2;
 export const STAGES_MAX = 12;
 export const STAGE_LABEL_MAX = 20;
@@ -13,11 +15,11 @@ export const STAGE_LABEL_MAX = 20;
 export const DEFAULT_STAGE_LABELS = FEATURE_STAGES.map((s) => s.label);
 // 서버가 단계 목록을 주지 않을 때(예전 서버) 쓰던 5단계
 const LEGACY = [
-  { id: 'plan', label: '기획' }, // hangul-ok: phase 4.5 (built-in stage names, stored as data)
-  { id: 'design', label: '디자인 결정' }, // hangul-ok: phase 4.5
-  { id: 'handoff', label: '프론트 전달' }, // hangul-ok: phase 4.5
-  { id: 'build', label: '구현' }, // hangul-ok: phase 4.5
-  { id: 'verify', label: '검증·확정' }, // hangul-ok: phase 4.5
+  { id: 'plan', label: '기획' }, // hangul-ok: built-in stage names stored as data; shown through stageLabelOf
+  { id: 'design', label: '디자인 결정' }, // hangul-ok: built-in stage name (data)
+  { id: 'handoff', label: '프론트 전달' }, // hangul-ok: built-in stage name (data)
+  { id: 'build', label: '구현' }, // hangul-ok: built-in stage name (data)
+  { id: 'verify', label: '검증·확정' }, // hangul-ok: built-in stage name (data)
 ];
 
 export const defaultStageList = () => copyStages(FEATURE_STAGES);

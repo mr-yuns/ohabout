@@ -118,15 +118,16 @@ const T = (id, ownerId, status = 'todo', extra = {}) => ({ id, stageId: 'be', ow
 
 test('맡은 사람 판정: 같은 역할(대소문자·빈칸 무시, 중지된 계정 제외)에서 이번 방문에 먼저 할 일을 올린 사람. 스스로 올린 할 일을 먼저 봄', () => {
   const at = (tasks, stage = BE) => stageClaims({ stage, members: people(), tasks, stageSeq: 2 });
-  assert.deepEqual([...at([]).entries()], [['백엔드', { ids: [5, 6], claimer: null, owners: [] }]]);
-  assert.equal(at([T(3, 6), T(4, 5)]).get('백엔드').claimer, 6, '먼저 올린 사람');
-  assert.equal(at([T(3, 6, 'dropped'), T(4, 5)]).get('백엔드').claimer, 5, '"안 함"은 세지 않음');
-  assert.equal(at([T(3, 6, 'todo', { stageSeq: 1 }), T(4, 5)]).get('백엔드').claimer, 5, '지난 방문은 세지 않음');
+  // 묶음의 열쇠는 역할의 이름표(roleKey: 기본 역할은 'backend' 처럼 이름표로 맞춤)
+  assert.deepEqual([...at([]).entries()], [['backend', { ids: [5, 6], claimer: null, owners: [] }]]);
+  assert.equal(at([T(3, 6), T(4, 5)]).get('backend').claimer, 6, '먼저 올린 사람');
+  assert.equal(at([T(3, 6, 'dropped'), T(4, 5)]).get('backend').claimer, 5, '"안 함"은 세지 않음');
+  assert.equal(at([T(3, 6, 'todo', { stageSeq: 1 }), T(4, 5)]).get('backend').claimer, 5, '지난 방문은 세지 않음');
   // 나눠 맡김: 맡긴 사람(5)이 먼저 맡긴 것보다 스스로 올린 할 일을 기준으로
-  const split = at([T(3, 6, 'todo', { createdBy: 5 }), T(4, 5, 'todo', { createdBy: 5 })]).get('백엔드');
+  const split = at([T(3, 6, 'todo', { createdBy: 5 }), T(4, 5, 'todo', { createdBy: 5 })]).get('backend');
   assert.deepEqual([split.claimer, split.owners], [5, [6, 5]]);
   // 담당자가 없는 단계(AI가 판단): 역할별로. 혼자인 역할(프론트)은 묶지 않음
-  assert.deepEqual([...at([{ ...T(3, 6), stageId: 'j' }], JUDGE).entries()], [['백엔드', { ids: [5, 6], claimer: 6, owners: [6] }]]);
+  assert.deepEqual([...at([{ ...T(3, 6), stageId: 'j' }], JUDGE).entries()], [['backend', { ids: [5, 6], claimer: 6, owners: [6] }]]);
   assert.equal(claimOf({ stage: JUDGE, members: people(), tasks: [], stageSeq: 2, userId: 7 }), null);
   // 맡은 사람이 있으면 같은 역할의 다른 사람은 응답한 것으로 봄. 다른 역할은 아님
   const opts = (tasks) => ({ members: people(), tasks, passes: [], stageSeq: 2 });
@@ -387,9 +388,9 @@ test('담당 넘기기: 내 AI가 일하는 중이어도 승인하면 작업을 
 
 test('담당 판정: 승인 전의 분담 요청만 있으면 담당이 없음(다음 사람이 이어 담당). 분담 대상에서 예전 앱은 빼고, AI 제안 후보에서는 AI를 쓰지 않는 사람도 뺌', () => {
   const pending = T(4, 6, 'todo', { createdBy: 5 });
-  assert.equal(stageClaims({ stage: BE, members: people(), tasks: [pending], stageSeq: 2 }).get('백엔드').claimer, null);
-  assert.equal(stageClaims({ stage: BE, members: people(), tasks: [{ ...pending, createdBy: 6 }], stageSeq: 2 }).get('백엔드').claimer, 6, '승인하면 담당 후보');
-  assert.equal(stageClaims({ stage: BE, members: people(), tasks: [{ ...pending, status: 'doing' }], stageSeq: 2 }).get('백엔드').claimer, 6);
+  assert.equal(stageClaims({ stage: BE, members: people(), tasks: [pending], stageSeq: 2 }).get('backend').claimer, null);
+  assert.equal(stageClaims({ stage: BE, members: people(), tasks: [{ ...pending, createdBy: 6 }], stageSeq: 2 }).get('backend').claimer, 6, '승인하면 담당 후보');
+  assert.equal(stageClaims({ stage: BE, members: people(), tasks: [{ ...pending, status: 'doing' }], stageSeq: 2 }).get('backend').claimer, 6);
   const snap = (members) => ({ room: { id: 1, kind: 'feature', flow: true, aiGuide: '기획', stage: 'be', stages: [BE, { id: 'done', label: '완료', roles: [] }], stageSeq: 2 }, members, tasks: [], passes: [] });
   const with6 = (extra) => people().map((m) => (m.userId === 6 ? { ...m, ...extra } : m));
   assert.deepEqual(splitMates(snap(with6({ flowApp: false })), 5), [], '예전 앱(접속해 있음)은 뺌');

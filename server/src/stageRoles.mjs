@@ -5,6 +5,7 @@
 export const STAGE_ROLES_MAX = 5; // 단계 하나의 담당 역할 수
 export const STAGE_ROLE_MAX = 20; // 담당 역할 이름의 글자 수
 
+// hangul-ok-start: 기본 단계·역할 이름은 저장하는 데이터(예전 앱이 읽는 글자). 화면은 stageLabel·roleLabel 로 보는 사람의 언어로 그림
 // 저장된 담당 역할이 없는 단계는 이름으로 기본값을 정합니다(이 표에 없는 이름은 담당 없음).
 // 이 표에 이름을 더하지 않습니다. 담당 역할이 저장되지 않은 방(예전 방)의 같은 이름 단계의 담당이 바뀝니다.
 // 새 진행 방식의 단계(FEATURE_STAGES·ISSUE_STAGES)는 담당 역할을 목록에 직접 적습니다.
@@ -25,6 +26,7 @@ export const ISSUE_STAGES = [
   { label: '수정', roles: ['프론트', '백엔드'] },
   { label: '검증·완료', roles: ['QA'] },
 ];
+// hangul-ok-end
 /** 작업 흐름을 시작할 바탕이 있는지: 이 방의 AI 지침(기획)이나 참고 링크. 둘 다 없으면 누구의 AI도 시작하지 않습니다. */
 export const flowBasis = (room) => !!(String(room?.aiGuide || '').trim() || String(room?.link || '').trim());
 
@@ -33,14 +35,63 @@ export const copyStages = (list) => list.map((s) => ({ label: s.label, roles: [.
 
 // 역할 이름 다듬기: 단계 이름과 같은 규칙입니다(보이지 않는 글자를 빼고 빈칸을 하나로 줄임).
 export const roleText = (v) => String(v ?? '').normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
+// ---------- 기본 역할·단계의 이름표(id) (docs/i18n 설계 5.3.1)
+// 기본으로 주는 역할·단계 이름은 저장할 때 지금처럼 한국어 이름(아래 표의 글자)으로 둡니다. 예전 앱·예전 방이 그 글자를 읽고 맞추기 때문입니다.
+// 화면은 이 표로 이름표를 찾아 보는 사람의 언어(사전 stages.role.<id>·stages.stage.<id>)로 그리고, 표에 없는 이름(직접 쓴 이름)은 쓴 글자 그대로 둡니다.
+// 사전의 한국어 값은 이 표의 글자와 같아야 합니다(시험이 확인). 표의 글자를 바꾸지 않습니다(저장된 방의 이름과 맞지 않게 됨).
+// hangul-ok-start: 저장하는 기본 이름(데이터)과 맞출 때만 쓰는 별명
+const ROLE_NAMES = { planning: '기획', design: '디자인', publishing: '퍼블리싱', frontend: '프론트', backend: '백엔드', qa: 'QA', other: '기타' };
+/** 기본 역할의 이름표. */
+export const ROLE_IDS = Object.keys(ROLE_NAMES);
+// 역할을 맞출 때 같은 역할로 보는 다른 표기(소문자). 한국어 이름·이름표·영어 이름은 따로 적지 않아도 같은 역할로 봅니다.
+const ROLE_ALIASES = { publishing: ['markup'], frontend: ['fe', '프론트엔드', 'front-end'], backend: ['be', 'back-end'] };
+const ROLE_BY_ALIAS = new Map(ROLE_IDS.flatMap((id) => [[id, id], [ROLE_NAMES[id].toLowerCase(), id], ...(ROLE_ALIASES[id] || []).map((a) => [a, id])]));
+const ROLE_BY_NAME = new Map(ROLE_IDS.map((id) => [ROLE_NAMES[id], id]));
+
+// 기본 단계 이름: 진행 방식(FEATURE_STAGES·ISSUE_STAGES·공동 업무)의 단계, 예전 방의 단계(server/src/stages.js LEGACY_STAGES), 이름으로 담당을 정하던 예전 단계(DEFAULT_ROLES).
+const STAGE_NAMES = {
+  planningReview: '기획(기술검토 포함)', designDecision: '디자인 결정', frontendHandoff: '프론트 전달', build: '구현', verify: '검증·확정',
+  investigate: '원인 파악', fix: '수정', verifyClose: '검증·완료',
+  request: '요청 정리', work: '업무 진행', review: '결과 검토', done: '완료',
+  planning: '기획', design: '디자인', publishing: '퍼블리싱', backendWork: 'BE 작업', frontendWork: 'FE 작업', verification: '검증',
+};
+// hangul-ok-end
+/** 기본 단계 이름의 이름표. */
+export const STAGE_IDS = Object.keys(STAGE_NAMES);
+const STAGE_BY_NAME = new Map(STAGE_IDS.map((id) => [STAGE_NAMES[id], id]));
+
+/** 역할 이름의 이름표: 한국어·영어 이름, 이름표, 줄여 부르는 말(대소문자 무시)이면 그 이름표, 직접 쓴 다른 이름이면 null. */
+export function roleIdOf(label) {
+  return ROLE_BY_ALIAS.get(roleText(label).toLowerCase()) ?? null;
+}
+/** 저장된 단계 이름이 기본 단계 이름이면 그 이름표, 직접 쓴 이름이면 null. */
+export const stageIdOf = (label) => STAGE_BY_NAME.get(roleText(label)) ?? null;
+
+/**
+ * 화면에 보일 역할 이름: 저장된 글자가 기본 역할 이름(한국어 이름 그대로)이면 보는 사람의 언어로, 직접 쓴 이름이면 쓴 글자 그대로.
+ * 직접 쓴 'Design'·'design' 은 맞출 때만 기본 역할로 보고(roleKey), 보일 때는 쓴 그대로입니다.
+ * @param {string} role 저장된 역할 이름
+ * @param {(key: string) => string} t 보는 사람의 번역기
+ */
+export function roleLabel(role, t) {
+  const id = ROLE_BY_NAME.get(roleText(role));
+  return id ? t(`stages.role.${id}`) : String(role ?? '');
+}
+/**
+ * 화면에 보일 단계 이름: 저장된 이름이 기본 단계 이름이면 보는 사람의 언어로, 직접 쓴 이름이면 쓴 글자 그대로.
+ * @param {{ label?: string }} stage 단계(이름만 있어도 됨)
+ * @param {(key: string) => string} t 보는 사람의 번역기
+ */
+export function stageLabel(stage, t) {
+  const label = String(stage?.label ?? '');
+  const id = STAGE_BY_NAME.get(roleText(label));
+  return id ? t(`stages.stage.${id}`) : label;
+}
+
 // 화면에는 구성원이 입력한 직무명을 보존하고, 단계·분담·질문 대상을 찾을 때만 같은 표기로 봅니다.
-const DEV_ROLES = new Map([
-  ['fe', '프론트'], ['frontend', '프론트'], ['프론트엔드', '프론트'],
-  ['be', '백엔드'], ['backend', '백엔드'],
-]);
+// 기본 역할은 이름표로 맞춥니다(디자인 = Design = design, 프론트 = frontend = fe). 직접 쓴 다른 이름은 소문자로 맞춥니다.
 export function roleKey(value) {
-  const key = roleText(value).toLowerCase();
-  return DEV_ROLES.get(key) ?? key;
+  return roleIdOf(value) ?? roleText(value).toLowerCase();
 }
 
 /** 단계 이름으로 정하는 기본 담당 역할(없으면 빈 목록). */

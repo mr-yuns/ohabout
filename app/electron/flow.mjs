@@ -531,8 +531,8 @@ function roleMates(snap, meId) {
   return (snap.members || []).filter((m) => m && !m.disabled && m.userId !== meId && g.ids.includes(m.userId));
 }
 
-// 역할을 줄여 부르는 말
-const ROLE_ALIAS = { 퍼블: '퍼블리싱', 퍼블리셔: '퍼블리싱', pm: '기획', 기획자: '기획', 디자이너: '디자인', qa: 'qa' };
+// 역할을 줄여 부르는 말(값은 roleKey 가 주는 기본 역할의 이름표)
+const ROLE_ALIAS = { 퍼블: 'publishing', 퍼블리셔: 'publishing', pm: 'planning', 기획자: 'planning', 디자이너: 'design', qa: 'qa' };
 
 // 인증 정보 자체를 보내 달라는 AI 질문은 팀원이나 담당자 본인에게 전달하지 않습니다.
 // 비밀번호 재설정 정책, 토큰의 이름·만료 시각 등을 묻는 질문은 업무 질문으로 유지합니다.
