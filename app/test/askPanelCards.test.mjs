@@ -6,7 +6,7 @@ import { APP_GUIDE } from '../core/appGuide.mjs';
 const panel = readFileSync(new URL('../src/dialogs/AskPanel.jsx', import.meta.url), 'utf8');
 
 test('답 창: 카드 세 종류의 단추와 결과 글', () => {
-  for (const s of ["'화면 열기'", "'승인이 필요해요'", "'바로 바꾸기'", '>열기<', '>적용<', '>되돌리기<', '>승인<', '>고치기<', '>버리기<', "'바꿨어요'", "'되돌렸어요'", "'그사이 설정이 바뀌어 되돌리지 않았어요'", "'버렸어요'"]) assert.ok(panel.includes(s), s);
+  for (const s of ["'화면 열기'", "'승인이 필요해요'", "'바로 바꾸기'", '>열기<', '>적용<', '>되돌리기<', '>승인<', '>수정<', '>버리기<', "'바꿨어요'", "'되돌렸어요'", "'그사이 설정이 바뀌어 되돌리지 않았어요'", "'버렸어요'"]) assert.ok(panel.includes(s), s);
 });
 test('답 창: 진행 줄은 받은 label, 안내 note, 이어 묻기는 앞 카드 8장과 known', () => {
   assert.match(panel, /ev\.state === 'progress'/);
