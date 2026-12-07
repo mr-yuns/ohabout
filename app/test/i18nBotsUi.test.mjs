@@ -145,9 +145,9 @@ test('서비스 봇 목록·홈·트리거·설정·연결 카드: ko 원문, en
   pair(m.ServiceBotSettings, common, ({ ko, en }) => {
     assert.match(ko, /권한 방식/);
     for (const x of ['매번 묻기', '파일 쓰기·명령마다 승인', '편집 자동 수락', '파일은 바로, 명령은 승인', '나 대신 판단', '되는 플랫폼만', '모든 권한', '묻지 않아요']) assert.ok(ko.includes(x), x);
-    assert.match(en, /Permission mode/);
+    assert.match(en, /Approval mode/);
     for (const x of ['Ask every time', 'Auto-accept edits', 'Full access']) assert.ok(en.includes(x), x);
-    assert.match(en, /Permission mode/);
+    assert.match(en, /Approval mode/);
   });
   pair(m.ConnCard, { icon: null, title: 'GitHub', status: 'ok', sub: 'x' });
 });
@@ -177,6 +177,6 @@ test('ko 원문: 설정 카드 Slack 낱말은 따옴표로 감싸고 복사 알
   assert.equal(ko('bots.svcSl.made', { name: '배포' }), 'Slack 앱 ‘배포’을(를) 만들었어요. Slack에서 설치를 마쳐 주세요.');
   assert.equal(ko('bots.rule.scope.channels'), '고른 채널');
   noHangul(en('bots.setup.slack.words', { words: 'deploy' }), 'en words');
-  assert.match(en('bots.setup.slack.words', { words: 'deploy' }), /‘deploy’/);
+  assert.match(en('bots.setup.slack.words', { words: 'deploy' }), /'deploy'/);
   assert.equal(en('bots.dlg.room.removed', { name: 'X', owner: en('bots.dlg.room.ownerDefault') }), 'Removed "X". The owner was notified.');
 });

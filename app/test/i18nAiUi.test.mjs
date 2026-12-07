@@ -164,7 +164,7 @@ test('approvalSubject: 한국어·영어 주어와, 부르는 곳(선택·입력
     assert.equal(sentence('en', 'chat.turn.aiWaitForm', { subject: en }), `${en} is waiting for your input`, name);
     assert.equal(sentence('ko', 'chat.turn.aiWaitApproval', { subject: ko }), `${ko} 승인을 기다려요`, name);
     assert.equal(sentence('en', 'chat.turn.aiWaitApproval', { subject: en }), `${en} is waiting for approval`, name);
-    assert.match(sentence('en', 'ai.parts.planDesc', { room: 'Search', subject: en, more: 2 }), /^.+ made this plan in “Search”\. .*2 more are waiting after this\.$/, name);
+    assert.match(sentence('en', 'ai.parts.planDesc', { room: 'Search', subject: en, more: 2 }), /^.+ made this plan in "Search"\. .*2 more are waiting after this\.$/, name);
     assert.match(sentence('ko', 'ai.parts.planDesc', { room: 'Search', subject: ko, more: 2 }), /^‘Search’에서 .+ 세운 계획이에요\. .* 뒤에 2건이 더 있어요\.$/, name);
   }
 });

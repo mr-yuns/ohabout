@@ -233,7 +233,7 @@ test('계약: onProgress(label, info) — info 의 key·params 로 label 을 다
 test('m1: 앱이 쓴 영어 Codex 오류는 "network" 낱말이 있어도 연결 오류로 바뀌지 않아요', () => {
   setLocale('en');
   const e = ownError(`Couldn't start Codex. ${t('agents.codex.sbNetwork')}`);
-  assert.match(friendlyAiError(e, 'codex'), /sandbox has network access/);
+  assert.match(friendlyAiError(e, 'codex'), /safe run has network access/i);
   assert.match(friendlyAiError(ownError('x', { code: 'missing' }), 'codex'), /설치/);
 });
 

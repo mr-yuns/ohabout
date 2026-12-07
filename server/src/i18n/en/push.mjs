@@ -4,9 +4,9 @@ import games from './games.mjs';
 // p is the notification data (sender `from`, `fromBot` for a bot, `fromSvc` for a service bot, ...).
 
 // Who did it: a person or bot by name, a service bot with its label.
-const who = (p) => (p.fromSvc ? `Service bot “${p.from}”` : p.from);
-const bot = (p) => (p.botName ? `service bot “${p.botName}”` : 'a service bot');
-const Bot = (p) => (p.botName ? `Service bot “${p.botName}”` : 'A service bot');
+const who = (p) => (p.fromSvc ? `Service bot "${p.from}"` : p.from);
+const bot = (p) => (p.botName ? `service bot "${p.botName}"` : 'a service bot');
+const Bot = (p) => (p.botName ? `Service bot "${p.botName}"` : 'A service bot');
 
 export default {
   fallback: 'You have a new notification',
@@ -27,14 +27,14 @@ export default {
   flow_start: 'You have a to-do. Tap [Start] to begin',
   bot_handoff: 'Your bot is asking whether to send this to your work area',
   assign: (p) => `${p.from} sent you a split request`,
-  returned: (p) => `${p.from} sent back the split request`,
+  returned: (p) => `${p.from} sent back a to-do`,
   invited: (p) => `${p.from} invited you to a channel`,
   space_added: (p) => `${p.from} added you to a workspace`,
-  joined: (p) => `${p.name} joined`,
+  joined: (p) => `${p.name} signed up`,
   pending: (p) => `${p.name} requested to sign up`,
   org_pending: 'A company sign-up request came in',
   feedback: (p) => `${p.from} sent an improvement request`,
-  svc_bot_removed: (p) => `${p.from} removed ${p.botName ? `the service bot “${p.botName}”` : 'a service bot'}`,
+  svc_bot_removed: (p) => `${p.from} removed ${p.botName ? `the service bot "${p.botName}"` : 'a service bot'}`,
   svc_needs_owner: (p) => `${Bot(p)} is waiting for your confirmation`,
   svc_ext_ask: (p, h) => {
     if (p.reason === 'batch') return h.plural(Number(p.count) || 1, { one: `# more request for ${bot(p)} needs your confirmation`, other: `# more requests for ${bot(p)} need your confirmation` });

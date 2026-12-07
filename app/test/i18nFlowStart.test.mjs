@@ -12,7 +12,7 @@ const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 const noHangul = (s, what) => assert.ok(!HANGUL.test(s), `${what}: ${s}`);
 
 test('영어: 확인 카드 제목·설명·단추', () => {
-  assert.equal(foreignTitleOf('members', en), "This turn includes someone else's writing. Run it with all permissions skipped?");
+  assert.equal(foreignTitleOf('members', en), "This turn includes other people's messages. Run it with all permissions skipped?");
   assert.equal(foreignTitleOf('external', en), 'This turn includes outside text (links or documents). Run it with all permissions skipped?');
   assert.equal(foreignRoomLabel(true, en), 'Direct message');
   assert.equal(foreignRoomLabel(null, en), 'Place');
@@ -23,10 +23,10 @@ test('영어: 확인 카드 제목·설명·단추', () => {
 
 test('영어: 시작 줄과 단추, 도움말', () => {
   const row = flowStartRow({ incoming: [{ taskId: 1, title: 'Fix build', why: 'answers' }], results: [] }, en);
-  assert.equal(row.text, 'A task has arrived');
-  assert.equal(row.sub, 'The answer you were waiting for has arrived. Tap [Start] to continue.');
+  assert.equal(row.text, 'A to-do has arrived');
+  assert.equal(row.sub, 'The answer you were waiting for has arrived. Select [Start] to continue.');
   assert.deepEqual(flowStartButtons(row, en).map((b) => b.label), ['Start', 'Add instructions']);
-  assert.equal(flowStartRow({ running: { kind: 'work', taskId: 2 } }, en).text, '"task" is running in the work area');
+  assert.equal(flowStartRow({ running: { kind: 'work', taskId: 2 } }, en).text, '"to-do" is running in the work area');
   const w = flowStartText(en);
   noHangul(w.reviewShareHelp, 'reviewShareHelp');
   noHangul(w.regateFailed('because'), 'regateFailed');

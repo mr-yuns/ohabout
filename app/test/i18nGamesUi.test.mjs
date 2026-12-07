@@ -164,7 +164,7 @@ test('카드 몸: 영어 글이 자리표시 없이 나오고 한국어 원문�
     [cases.rpsRunning, /Round 2 · Finding the loser/, /2라운드 · 진 한 사람 찾기/],
     [cases.lotsOpen, /1 winning ticket · Revealed as each ticket is drawn/, /당첨 1장 · 뽑는 즉시 공개/],
     [cases.wheelRunning, /Spun by Mina/, /Mina님이 돌렸어요/],
-    [cases.marbleOpen, /Medium · about 25 sec · Pick the last/, /보통 · 약 25초 · 꼴등 뽑기/],
+    [cases.marbleOpen, /Medium · about 25 sec · Last place only/, /보통 · 약 25초 · 꼴등 뽑기/],
     [cases.wordchainRunning, /Joon&#x27;s bot/, /Joon님의 봇/],
     [cases.omokRunning, /Timeouts 0\/3/, /초과 0\/3/],
     [cases.mafiaRunning, /2 alive/, /2명 생존/],

@@ -63,7 +63,7 @@ test('단계 보기 줄(StageEditor): 기본 단계·역할은 en 이면 영어,
   const props = { value: STAGES, onChange() {}, defaults: m.copyStages(m.FEATURE_STAGES), current: 's2' };
   const en = unescape(draw('en', m.StageEditor, props));
   noHangul(en, 'stage editor en');
-  for (const s of ['Plan &amp; tech review', 'Build', 'Growth', 'Planning, Backend', 'Frontend, Growth'].map(unescape)) assert.ok(en.includes(s), s);
+  for (const s of ['Plan &amp; tech review', 'Build', 'Growth', 'Product, Backend', 'Frontend, Growth'].map(unescape)) assert.ok(en.includes(s), s);
   const ko = unescape(draw('ko', m.StageEditor, props));
   for (const s of ['기획(기술검토 포함)', '구현', 'Growth', '기획, 백엔드', '프론트, Growth']) assert.ok(ko.includes(s), s);
   // 기본값(내장 5단계)만 있는 보기 줄도 en 에 한글 없음
@@ -89,7 +89,7 @@ test('새 채널 창·내 AI 메뉴의 역할 칩(ChipChoice + roleLabel)', () =
   // ChipChoice 는 labelOf 로 보일 글만 바꾸고 값(저장하는 한국어 이름)은 그대로 둠(새 채널 창·내 AI 메뉴가 roleLabel 을 넘김)
   const chips = (locale, value) => draw(locale, m.ChipChoice, { value, onChange() {}, presets: m.ROLE_PRESETS, labelOf: (r) => m.roleLabel(r, m.t) });
   const en = chips('en', '디자인');
-  for (const s of ['Planning', 'Design', 'Markup', 'Frontend', 'Backend', 'QA', 'Other']) assert.ok(en.includes(`>${s}</button>`), s);
+  for (const s of ['Product', 'Design', 'Markup', 'Frontend', 'Backend', 'QA', 'Other']) assert.ok(en.includes(`>${s}</button>`), s);
   assert.match(en, /class="choice on" aria-pressed="true"[^>]*>Design</, '저장된 한국어 값이 영어 칩으로 켜져 보임');
   noHangul(en, 'role chips en');
   const ko = chips('ko', '디자인');
@@ -130,7 +130,7 @@ test('도우미 글: 구성원 줄·프로필·맡기 줄·진행 줄·넘기기
   assert.match(as('ko', () => m.turnNotifyText(turn)), /구현/);
   const row = as('en', () => m.turnStageRow({ type: 'advance', stageLabel: '구현', nextLabel: '검증·확정' }, {}));
   noHangul(`${row.title} ${row.sub}`, 'turn row en');
-  assert.match(`${row.title} ${row.sub}`, /Build[\s\S]*Verify & sign off/);
+  assert.match(`${row.title} ${row.sub}`, /Build[\s\S]*QA & sign-off/);
   assert.match(as('en', () => m.NOTIFY_TITLE.turn(turn)), /Build/);
   assert.match(as('ko', () => m.NOTIFY_TITLE.turn(turn)), /구현/);
 

@@ -157,9 +157,9 @@ test('push 사전: ko 는 예전 PUSH_TEXT 문구 그대로, en 은 모든 종�
     assert.ok(text.length > 5 && !text.startsWith('push.'), kind);
   }
   assert.equal(en.t('push.chat', { from: 'Dana' }), 'Dana sent a message');
-  assert.equal(en.t('push.chat', { from: 'CI', fromBot: true, fromSvc: true }), 'Service bot “CI” sent a message');
-  assert.equal(en.t('push.svc_ext_ask', { botName: 'CI', reason: 'batch', count: 1 }), '1 more request for service bot “CI” needs your confirmation');
-  assert.equal(en.t('push.svc_ext_ask', { botName: 'CI', reason: 'batch', count: 3 }), '3 more requests for service bot “CI” need your confirmation');
+  assert.equal(en.t('push.chat', { from: 'CI', fromBot: true, fromSvc: true }), 'Service bot "CI" sent a message');
+  assert.equal(en.t('push.svc_ext_ask', { botName: 'CI', reason: 'batch', count: 1 }), '1 more request for service bot "CI" needs your confirmation');
+  assert.equal(en.t('push.svc_ext_ask', { botName: 'CI', reason: 'batch', count: 3 }), '3 more requests for service bot "CI" need your confirmation');
   assert.equal(en.t('push.fallback'), 'You have a new notification');
   assert.equal(createI18n('ko').t('push.fallback'), '새 알림이 있어요');
 });
