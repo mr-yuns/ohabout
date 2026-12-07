@@ -547,6 +547,7 @@ export default {
     memoryOnMac: '작업 기억은 Mac의 작업 공간 폴더에 있어요.',
     checkInFlow: '진행 현황에서 확인해 주세요.',
     checkButton: '확인하기',
+    checkOnMac: '결과와 질문은 Mac의 채널 정보에서 확인해요.',
     checkRow: '「{title}」 확인할 것이 있어요',
     reviewShareHelp: '켜면 봇과 작업 공간의 답이 채널이나 다이렉트 메시지에 올라가기 전에 내가 먼저 보고 수정해요. 작업 흐름의 끝낸 결과는 늘, 막혀서 묻는 질문은 다른 사람이 있었던 채널·다이렉트 메시지이거나 링크·문서가 든 차례면 꺼 두어도 내가 확인해요.',
     why: {

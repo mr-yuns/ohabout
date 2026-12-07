@@ -546,6 +546,7 @@ export default {
     memoryOnMac: 'Work memory is in the work area folder on your Mac.',
     checkInFlow: 'Please check it in the progress view.',
     checkButton: 'Check',
+    checkOnMac: 'Results and questions are in the channel info on your Mac.',
     checkRow: '"{title}" needs your attention',
     reviewShareHelp: "When on, I see and edit the replies from the bot and the work area before they're posted to the channel or direct message. The finished result of a work flow is always checked, and so is a question raised when blocked, if other people were in the channel or direct message or the turn includes links or documents, even when this is off.",
     why: {

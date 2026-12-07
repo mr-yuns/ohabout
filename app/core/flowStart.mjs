@@ -13,7 +13,7 @@ const FLOW_PLAIN = [
   'freshAndStart', 'foreignTitle', 'foreignRun', 'foreignAsk', 'foreignCancel', 'foreignNote', 'externalNote', 'foreignRunNote',
   'foreignAsk_default', 'foreignAsk_read-only', 'foreignAsk_', 'foreignReview', 'sharedNotice', 'sharedNoticeClose', 'foreignTask',
   'foreignPlatform', 'foreignFrom', 'waitingMine', 'push', 'busy', 'cardOpen', 'gone', 'macOnly', 'externalTitle', 'externalReview',
-  'externalNotice', 'memoryNotice', 'memoryNoticeExternal', 'memoryOpen', 'memoryOk', 'memoryOnMac', 'checkInFlow', 'checkButton', 'reviewShareHelp',
+  'externalNotice', 'memoryNotice', 'memoryNoticeExternal', 'memoryOpen', 'memoryOk', 'memoryOnMac', 'checkInFlow', 'checkButton', 'checkOnMac', 'reviewShareHelp',
 ];
 const DICT_KEY = { 'foreignAsk_default': 'foreignAskDefault', 'foreignAsk_read-only': 'foreignAskReadOnly', 'foreignAsk_': 'foreignAskOther' };
 const FLOW_FN = {
