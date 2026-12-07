@@ -32,7 +32,7 @@ function get(port, path, host = `127.0.0.1:${port}`) {
   });
 }
 
-const SITE_PATHS = ['/features', '/docs', '/changelog', '/en', '/en/install', '/privacy', '/terms', '/support', '/en/privacy', '/ohabout-assets/site.css'];
+const SITE_PATHS = ['/features', '/docs', '/changelog', '/ko', '/ko/install', '/privacy', '/terms', '/support', '/ko/privacy', '/ohabout-assets/site.css'];
 
 test('서버의 공식 주소는 앱의 PUBLIC_SITE_ORIGIN 과 같다', () => {
   assert.equal(OHABOUT_SITE_ORIGIN, PUBLIC_SITE_ORIGIN);

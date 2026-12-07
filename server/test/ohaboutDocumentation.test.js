@@ -37,15 +37,16 @@ test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안
   const documentationPaths = documentationRoutes.map(([, path]) => path);
   assert.deepEqual(pages.map(([path]) => path).sort(), documentationPaths.toSorted());
   for (const [path, ko, en] of pages) {
-    for (const [prefix, lang, heading] of [['', 'ko', ko], ['/en', 'en', en]]) {
+    for (const [prefix, lang, heading] of [['', 'en', en], ['/ko', 'ko', ko]]) {
       const response = await fetch(base + prefix + path);
       assert.equal(response.status, 200, prefix + path);
       assert.equal(response.headers.get('content-language'), lang);
       const html = await response.text();
       assert.ok(html.includes(`<h1>${heading}</h1>`), prefix + path);
       assert.ok(html.includes(`rel="canonical" href="${OHABOUT_SITE_ORIGIN}${prefix}${path}"`));
-      assert.ok(html.includes(`hreflang="ko" href="${OHABOUT_SITE_ORIGIN}${path}"`));
-      assert.ok(html.includes(`hreflang="en" href="${OHABOUT_SITE_ORIGIN}/en${path}"`));
+      assert.ok(html.includes(`hreflang="en" href="${OHABOUT_SITE_ORIGIN}${path}"`));
+      assert.ok(html.includes(`hreflang="ko" href="${OHABOUT_SITE_ORIGIN}/ko${path}"`));
+      assert.ok(html.includes(`hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${path}"`));
       assert.ok(html.includes(`href="${prefix}${path}" aria-current="page"`));
       assert.ok(html.includes('href="/ohabout-assets/docs.css"'));
       const article = html.match(/class="documentation-article"[\s\S]+?<\/article>/)?.[0];
@@ -60,8 +61,8 @@ test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안
         assert.match(article, /<p role="status" aria-atomic="true"/);
         assert.match(html, /<script defer src="\/ohabout-assets\/docs-search\.js"><\/script>/);
         const directory = article.match(/class="documentation-index-directory"[\s\S]+?<\/nav>/)?.[0];
-        assert.match(directory, /ACP Agent Client Protocol"[^>]*><a href="(?:\/en)?\/docs\/agents"/);
-        assert.match(directory, / DM"[^>]*><a href="(?:\/en)?\/docs\/direct-messages"/);
+        assert.match(directory, /ACP Agent Client Protocol"[^>]*><a href="(?:\/ko)?\/docs\/agents"/);
+        assert.match(directory, / DM"[^>]*><a href="(?:\/ko)?\/docs\/direct-messages"/);
         for (const destination of documentationPaths.slice(1)) {
           assert.ok(directory?.includes(`href="${prefix}${destination}"`), destination);
         }
@@ -81,7 +82,7 @@ test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안
       }
     }
   }
-  for (const old of ['/guides/channel', '/en/guides/workspace', '/features/share']) {
+  for (const old of ['/guides/channel', '/ko/guides/workspace', '/features/share']) {
     assert.equal((await fetch(base + old)).status, 200);
   }
   assert.equal((await fetch(base + '/docs/unknown')).status, 404);
@@ -97,8 +98,8 @@ test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안
 test('서비스 봇 문서는 기능 제공 조건, 배치와 호출 권한, 폰에서 가능한 일, 이전 메시지를 양국어로 안내한다', async t => {
   const base = await listen(t);
   for (const [prefix, expected] of [
-    ['', ['기본적으로 꺼져', '별도로 활성화', '주인만 부를 수', '선택한 사람', '폰의 에이전트 탭', '옛 서비스 봇']],
-    ['/en', ['off by default', 'separate server setting', 'Only you can call', 'selected people', 'On your phone', 'legacy service bot badge']],
+    ['/ko', ['기본적으로 꺼져', '별도로 활성화', '주인만 부를 수', '선택한 사람', '폰의 에이전트 탭', '옛 서비스 봇']],
+    ['', ['off by default', 'separate server setting', 'Only you can call', 'selected people', 'On your phone', 'legacy service bot badge']],
   ]) {
     const html = await (await fetch(base + prefix + '/docs/service-bots')).text();
     for (const term of expected) assert.ok(html.includes(term), term);
@@ -109,8 +110,8 @@ test('서비스 봇 문서는 기능 제공 조건, 배치와 호출 권한, 폰
 test('변경 내역은 확인된 Mac 릴리스만 최신 시간순으로 양국어 페이지에 표시한다', async t => {
   const base = await listen(t);
   for (const [path, language, title, latest] of [
-    ['/changelog', 'ko', '변경 내역', '새 이름과 앱 아이콘'],
-    ['/en/changelog', 'en', 'Changelog', 'A new name and app icon'],
+    ['/ko/changelog', 'ko', '변경 내역', '새 이름과 앱 아이콘'],
+    ['/changelog', 'en', 'Changelog', 'A new name and app icon'],
   ]) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200);

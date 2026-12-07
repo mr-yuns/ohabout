@@ -1,6 +1,6 @@
 import { copy, features, useCases } from './content.mjs';
 import { OHABOUT_SITE_ORIGIN } from './site-origin.mjs';
-import { ohaboutPagePath as url, caseRoute, featureRoute, hasOhaboutPage } from './routes.mjs';
+import { ohaboutPagePath as url, caseRoute, featureRoute, hasOhaboutPage, DEFAULT_SITE_LANG, SITE_LANGS, isSiteLang } from './routes.mjs';
 import { documentationMeta, renderDocumentation } from './documentation.mjs';
 import { renderOhaboutFooter } from './footer.mjs';
 import { renderSiteHeader } from './header.mjs';
@@ -250,8 +250,8 @@ function renderContent(c) {
   return renderDocumentation(c.lang, route) ?? guidesPage(c);
 }
 
-export function renderOhaboutPage({ lang = 'ko', info = null, approval = true, route = 'product' } = {}) {
-  lang = lang === 'en' ? 'en' : 'ko';
+export function renderOhaboutPage({ lang = DEFAULT_SITE_LANG, info = null, approval = true, route = 'product' } = {}) {
+  if (!isSiteLang(lang)) lang = DEFAULT_SITE_LANG;
   if (!hasOhaboutPage(route)) throw new TypeError('Unknown ohabout page');
   const c = { lang, route, info, approval, origin: OHABOUT_SITE_ORIGIN, t: copy[lang] };
   const title = currentPage(c) + ' · ' + SITE_NAME;
@@ -265,9 +265,8 @@ export function renderOhaboutPage({ lang = 'ko', info = null, approval = true, r
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="theme-color" content="#efe9e0" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
     <link rel="canonical" href="${esc(canonical)}">
-    <link rel="alternate" hreflang="ko" href="${esc(c.origin + url('ko', route))}">
-    <link rel="alternate" hreflang="en" href="${esc(c.origin + url('en', route))}">
-    <link rel="alternate" hreflang="x-default" href="${esc(c.origin + url('ko', route))}">
+    ${SITE_LANGS.map(code => `<link rel="alternate" hreflang="${code}" href="${esc(c.origin + url(code, route))}">`).join('\n    ')}
+    <link rel="alternate" hreflang="x-default" href="${esc(c.origin + url(DEFAULT_SITE_LANG, route))}">
     <meta property="og:type" content="website"><meta property="og:url" content="${esc(canonical)}">
     <meta property="og:site_name" content="${SITE_NAME}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
     <link rel="icon" href="${assetRoot}/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${assetRoot}/apple-touch-icon.png">

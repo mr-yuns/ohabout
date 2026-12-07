@@ -33,7 +33,7 @@ import { editWindowOpen } from './editRule.mjs';
 import { invitePage, invitePageHeaders } from './invitePage.mjs';
 import { publicInfoHeaders, publicInfoPage, readSupportEmail } from './publicInfo.mjs';
 import { ohaboutPageHeaders, serveOhaboutAsset } from './ohaboutAssets.mjs';
-import { ohaboutRoute, legacyOhaboutPath } from './ohabout-site/routes.mjs';
+import { ohaboutRoute, legacyOhaboutPath, legacyDefaultLangPath } from './ohabout-site/routes.mjs';
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
@@ -8188,6 +8188,12 @@ export function createRoomServer({
       if (official && path.startsWith('/ohabout-assets/')) {
         try { return await serveOhaboutAsset(req, res, path.slice('/ohabout-assets/'.length)); }
         catch (error) { return fileFail(req, res, error); }
+      }
+      // 옛 '/en/…' 주소는 영어가 기본 주소가 되면서 '/…' 로 옮겼어요.
+      const moved = official ? legacyDefaultLangPath(path) : null;
+      if (moved) {
+        res.writeHead(301, { Location: moved + req.url.slice(path.length) });
+        return void res.end();
       }
       const page = official ? ohaboutRoute(path) : null;
       const selfInstall = !official && (path === '/' || path === '/install');

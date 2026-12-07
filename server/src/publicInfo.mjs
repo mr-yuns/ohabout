@@ -1,5 +1,6 @@
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { copy } from './ohabout-site/content.mjs';
+import { ohaboutPagePath, splitSitePath, SITE_LANGS, DEFAULT_SITE_LANG } from './ohabout-site/routes.mjs';
 import { renderSiteHeader } from './ohabout-site/header.mjs';
 import { renderOhaboutFooter } from './ohabout-site/footer.mjs';
 import { englishInfoSections } from './publicInfoEnglish.mjs';
@@ -29,13 +30,35 @@ export const publicInfoHeaders = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
-export function publicInfoLinks(current, lang = 'ko') {
-  const prefix = lang === 'en' ? '/en' : '';
-  return `<nav class="seg" aria-label="${lang === 'en' ? 'Service information' : '서비스 안내'}">${Object.entries(LABELS[lang])
-    .map(([path, label]) => `<a class="tab" href="${prefix}${path}"${path === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+const NAV_LABEL = { en: 'Service information', ko: '서비스 안내' };
+const CONTENTS = { en: 'On this page', ko: '이 페이지에서' };
+const SUPPORT_EMAIL = { en: 'Email ohabout support at', ko: 'ohabout 지원 이메일' };
+const NO_SUPPORT_EMAIL = {
+  en: '<p>A public support email is not configured. If you were invited, contact the administrator who invited you or the operator of your server.</p>',
+  ko: '<p>공개 지원 이메일이 설정되어 있지 않습니다. 초대를 받은 경우 초대를 보낸 관리자 또는 이 서버의 운영자에게 문의해 주세요.</p>',
+};
+const SECTIONS = { en: englishInfoSections, ko: koreanInfoSections };
+const DESCRIPTIONS = {
+  en: {
+    '/support': 'Get help with installation, your account, agent connections, and reporting.',
+    '/privacy': 'What information ohabout processes, why it is used, and how to ask about it.',
+    '/terms': 'The rules for using your account, sharing information, and working with agents.',
+  },
+  ko: {
+    '/support': 'Mac 앱 설치부터 계정, 에이전트 연결, 신고와 문의까지 안내합니다.',
+    '/privacy': 'ohabout이 처리하는 정보와 그 목적, 보존 기간, 문의 방법을 설명합니다.',
+    '/terms': 'ohabout 계정과 워크스페이스를 이용하고 자료를 공유할 때 적용되는 기준입니다.',
+  },
+};
+
+export function publicInfoLinks(current, lang = DEFAULT_SITE_LANG) {
+  return `<nav class="seg" aria-label="${NAV_LABEL[lang]}">${Object.entries(LABELS[lang])
+    .map(([path, label]) => `<a class="tab" href="${ohaboutPagePath(lang, path.slice(1))}"${path === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 }
 
+const koPage = route => ohaboutPagePath('ko', route);
 function koreanInfoSections(path, options, contact) {
+  const page = koPage;
   const { backupDays, accountDeletionEnabled, accountRecoveryEnabled, feedbackKeepDays, reportKeepDays } = options;
   const backup = backupDays > 0 ? `정기 백업의 보존 설정은 ${backupDays}일입니다.`
     : '이 서버에서는 정기 백업이 꺼져 있습니다.';
@@ -44,13 +67,13 @@ function koreanInfoSections(path, options, contact) {
     : '계정 삭제를 요청하려면 이 서버의 운영자에게 문의해 주세요.';
   switch (path) {
     case '/support': return [
-      ['installation', '설치와 업데이트', `<p>Mac에 처음 설치하거나 기존 앱을 업데이트하려면 <a href="/install">설치 안내</a>에서 지원 환경과 설치 절차를 확인하세요. 시작하기와 기능별 안내는 <a href="/docs">사용 문서</a>에서 볼 수 있습니다.</p>`],
+      ['installation', '설치와 업데이트', `<p>Mac에 처음 설치하거나 기존 앱을 업데이트하려면 <a href="${page('install')}">설치 안내</a>에서 지원 환경과 설치 절차를 확인하세요. 시작하기와 기능별 안내는 <a href="${page('docs')}">사용 문서</a>에서 볼 수 있습니다.</p>`],
       ['sign-in', '가입과 로그인', `<p>초대를 받았다면 초대를 받은 이메일 주소를 사용하세요. 가입 확인 메일이 보이지 않으면 입력한 주소와 스팸함을 확인하세요. 승인을 기다리는 계정은 초대를 보낸 관리자에게 상태를 문의할 수 있습니다.</p>
 <p>${accountRecoveryEnabled ? '비밀번호를 잊었으면 앱 로그인 화면에서 ‘비밀번호를 잊었나요?’를 선택하세요.' : '비밀번호를 잊었거나 로그인할 수 없다면 관리자에게 문의하세요.'}</p>`],
       ['agents', '에이전트 연결과 채널 참여', `<p>에이전트 연결에 문제가 있으면 에이전트를 연결한 Mac에서 앱과 에이전트가 실행 중인지 확인하세요. 내 에이전트 연결 상태는 설정 › 에이전트 연결에서 확인할 수 있습니다. 채널에 들어갈 수 없다면 초대 링크와 워크스페이스 권한을 확인하세요.</p>
-<p><a href="/docs/agents">에이전트 연결 안내</a> · <a href="/docs/troubleshooting">문제 해결</a></p>`],
+<p><a href="${page('doc-agents')}">에이전트 연결 안내</a> · <a href="${page('doc-troubleshooting')}">문제 해결</a></p>`],
       ['reports', '신고와 차단', `<p>사용자 프로필이나 메시지 메뉴에서 신고를 시작할 수 있습니다. 설정 › 내 신고에서 접수 상태를 확인하세요. 상대의 다이렉트 메시지와 채널 콘텐츠를 제한하려면 앱에서 해당 사용자를 차단할 수 있습니다.</p>`],
-      ['account-data', '계정 삭제와 내 자료', `<p>${deletion}</p><p>신고, 백업 및 이미 다른 기기에 내려받은 자료에 관한 내용은 <a href="/privacy">개인정보처리방침</a>에서 확인하세요.</p>`],
+      ['account-data', '계정 삭제와 내 자료', `<p>${deletion}</p><p>신고, 백업 및 이미 다른 기기에 내려받은 자료에 관한 내용은 <a href="${page('privacy')}">개인정보처리방침</a>에서 확인하세요.</p>`],
       ['contact', '문의하기', `${contact}<p>앱을 쓸 수 있다면 Mac 앱의 계정 메뉴에서 개선 요청을 보낼 수 있습니다. 문의에는 사용 기기와 앱 버전, 문제가 생긴 시각과 재현 순서를 적어 주세요. 화면을 첨부할 때는 다른 사람의 이름과 메시지 내용을 가려 주세요.</p>
 <p>비밀번호와 인증번호는 보내지 마세요.</p>`],
     ];
@@ -69,53 +92,39 @@ function koreanInfoSections(path, options, contact) {
 <dt>백업</dt><dd>${backup}</dd>
 <dt>신고</dt><dd>처리 중 보관하고 처리를 종료한 날부터 ${reportKeepDays}일 이후 정기 정리합니다. 신고자가 계정을 삭제하면 접수 자료를 삭제합니다. 대상이 삭제하면 대상과 채널·다이렉트 메시지 식별 정보, 발췌와 메모를 지우고 처리 상태를 남깁니다.</dd>
 <dt>개선 요청 첨부</dt><dd>${feedbackKeepDays > 0 ? `완료한 요청의 첨부는 완료일부터 ${feedbackKeepDays}일 이후 정기 정리합니다.` : '완료한 요청의 첨부는 운영자가 관리합니다.'}</dd></dl>`],
-      ['your-data', '개인정보 확인과 삭제 요청', `<p>${deletion}</p><p>공동 업무 기록과 익명화한 참조는 공유 공간에 남을 수 있습니다. 다른 기기에 이미 저장된 사본은 그 기기가 연결되면 정리됩니다.</p><p>개인정보 확인·정정 또는 삭제에 관해서는 <a href="/support">고객 지원</a>에서 안내하는 경로로 문의할 수 있습니다.</p>${contact}`],
+      ['your-data', '개인정보 확인과 삭제 요청', `<p>${deletion}</p><p>공동 업무 기록과 익명화한 참조는 공유 공간에 남을 수 있습니다. 다른 기기에 이미 저장된 사본은 그 기기가 연결되면 정리됩니다.</p><p>개인정보 확인·정정 또는 삭제에 관해서는 <a href="${page('support')}">고객 지원</a>에서 안내하는 경로로 문의할 수 있습니다.</p>${contact}`],
     ];
     case '/terms': return [
       ['accounts', '계정과 워크스페이스 권한', `<p>계정으로 로그인하면 초대받거나 허용된 워크스페이스, 채널, 다이렉트 메시지에 참여할 수 있습니다. 초대·가입 승인·구성원 권한은 서버 운영자와 워크스페이스 관리자가 관리합니다.</p><p>자기 계정으로 로그인하고 비밀번호와 로그인 정보를 보호하세요. 다른 사람의 계정이나 권한을 무단으로 사용하거나 접근 제한을 우회하지 마세요.</p>`],
       ['content', '자료를 올리고 공유할 때', `<p>메시지와 첨부 파일, 에이전트에 제공하는 자료는 자신이 사용할 권한이 있고 해당 상대에게 공유해도 되는 내용이어야 합니다. 개인정보나 기밀 자료를 다루는 경우 그 자료의 권한과 구성원의 범위를 먼저 확인하세요.</p>`],
       ['agents', '에이전트와 외부 서비스', `<p>에이전트와 봇은 앱에서 설정한 권한과 작업 자료 범위에서 실행됩니다. 외부 프로그램이나 공급자를 연결하면 제공자의 이용 조건과 개인정보 정책도 적용될 수 있습니다.</p><p>에이전트가 만든 답과 파일은 오류가 있을 수 있으므로 공유하거나 중요한 결정에 쓰기 전에 확인하세요.</p>`],
       ['acceptable-use', '신고와 이용 제한', `<p>괴롭힘·위협, 스팸·사기, 다른 사람의 개인정보 무단 공개, 무단 접근은 허용되지 않습니다. 부적절한 계정이나 메시지는 앱에서 신고할 수 있습니다. 운영자는 내용을 확인하고 이용 제한 등 필요한 조치를 취할 수 있습니다.</p>`],
-      ['leaving', '이용을 중단할 때', `<p>워크스페이스에서 나가거나 계정 삭제를 요청할 수 있습니다. 계정 삭제에 앞서 남은 구성원에게 관리 권한을 넘겨야 할 수 있습니다. 데이터 처리와 삭제에 관한 상세한 내용은 <a href="/privacy">개인정보처리방침</a>에서 확인할 수 있습니다.</p>`],
-      ['contact', '계정과 약관 문의', `<p>계정이나 서비스 이용에 관한 문의는 <a href="/support">고객 지원</a>에서 상황에 맞는 방법을 확인하세요.</p>${contact}`],
+      ['leaving', '이용을 중단할 때', `<p>워크스페이스에서 나가거나 계정 삭제를 요청할 수 있습니다. 계정 삭제에 앞서 남은 구성원에게 관리 권한을 넘겨야 할 수 있습니다. 데이터 처리와 삭제에 관한 상세한 내용은 <a href="${page('privacy')}">개인정보처리방침</a>에서 확인할 수 있습니다.</p>`],
+      ['contact', '계정과 약관 문의', `<p>계정이나 서비스 이용에 관한 문의는 <a href="${page('support')}">고객 지원</a>에서 상황에 맞는 방법을 확인하세요.</p>${contact}`],
     ];
   }
 }
 export function publicInfoPage(requestPath, options) {
-  const english = requestPath.startsWith('/en/');
-  const lang = english ? 'en' : 'ko';
-  const path = english ? requestPath.slice(3) : requestPath;
+  const { lang, path } = splitSitePath(requestPath);
   if (!Object.hasOwn(LABELS[lang], path)) return null;
   const title = LABELS[lang][path];
   const address = htmlText(options.supportEmail);
   const contact = address
-    ? `<p>${english ? 'Email ohabout support at' : 'ohabout 지원 이메일'} <a href="mailto:${address}">${address}</a></p>`
-    : (english
-      ? '<p>A public support email is not configured. If you were invited, contact the administrator who invited you or the operator of your server.</p>'
-      : '<p>공개 지원 이메일이 설정되어 있지 않습니다. 초대를 받은 경우 초대를 보낸 관리자 또는 이 서버의 운영자에게 문의해 주세요.</p>');
-  const sections = (english ? englishInfoSections : koreanInfoSections)(path, options, contact);
+    ? `<p>${SUPPORT_EMAIL[lang]} <a href="mailto:${address}">${address}</a></p>`
+    : NO_SUPPORT_EMAIL[lang];
+  const sections = SECTIONS[lang](path, options, contact);
   const body = sections.map(([id, heading, content]) =>
     `<section class="info-section" aria-labelledby="${id}"><h2 id="${id}">${heading}</h2>${content}</section>`).join('');
-  const contents = english ? 'On this page' : '이 페이지에서';
+  const contents = CONTENTS[lang];
   const contentsLinks = sections.map(([id, heading]) => `<a href="#${id}">${heading}</a>`).join('');
-  const description = (english ? {
-    '/support': 'Get help with installation, your account, agent connections, and reporting.',
-    '/privacy': 'What information ohabout processes, why it is used, and how to ask about it.',
-    '/terms': 'The rules for using your account, sharing information, and working with agents.',
-  } : {
-    '/support': 'Mac 앱 설치부터 계정, 에이전트 연결, 신고와 문의까지 안내합니다.',
-    '/privacy': 'ohabout이 처리하는 정보와 그 목적, 보존 기간, 문의 방법을 설명합니다.',
-    '/terms': 'ohabout 계정과 워크스페이스를 이용하고 자료를 공유할 때 적용되는 기준입니다.',
-  })[path];
-  const prefix = english ? '/en' : '';
-  const canonical = OHABOUT_SITE_ORIGIN + prefix + path;
+  const description = DESCRIPTIONS[lang][path];
+  const canonical = OHABOUT_SITE_ORIGIN + ohaboutPagePath(lang, path.slice(1));
   const t = copy[lang];
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#efe9e0" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)"><title>${title} · ohabout</title><meta name="description" content="${htmlText(description)}">
 <link rel="canonical" href="${canonical}">
-<link rel="alternate" hreflang="ko" href="${OHABOUT_SITE_ORIGIN}${path}">
-<link rel="alternate" hreflang="en" href="${OHABOUT_SITE_ORIGIN}/en${path}">
-<link rel="alternate" hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${path}">
+${SITE_LANGS.map(code => `<link rel="alternate" hreflang="${code}" href="${OHABOUT_SITE_ORIGIN}${ohaboutPagePath(code, path.slice(1))}">`).join('\n')}
+<link rel="alternate" hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${ohaboutPagePath(DEFAULT_SITE_LANG, path.slice(1))}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="ohabout"><meta property="og:url" content="${canonical}"><meta property="og:title" content="${title} · ohabout">
 <link rel="icon" href="/ohabout-assets/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/ohabout-assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/ohabout-assets/tokens.css"><link rel="stylesheet" href="/ohabout-assets/site.css"><script src="/ohabout-assets/site.js"></script></head><body>${renderSiteHeader({ lang, route: path.slice(1), t })}

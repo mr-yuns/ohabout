@@ -8,4 +8,5 @@ const MARK_B = 'M87 306Q86 301 92 298C156 274 216 252 276 224C348 192 408 158 45
 export const tile = `<svg class="tile" viewBox="100 100 824 824" aria-hidden="true" focusable="false"><rect class="t-bg" x="100" y="100" width="824" height="824" rx="185"/><svg x="191" y="191" width="642" height="642" viewBox="2 5 483 435" overflow="visible"><g class="mk-a"><path class="mk" transform="translate(-2,-1)" d="${MARK_A}"/></g><g class="mk-b"><path class="mk" transform="translate(2,1)" d="${MARK_B}"/></g></svg><rect class="t-edge" x="100" y="100" width="824" height="824" rx="185"/></svg>`;
 
 export const wordmark = tile + '<span>' + SITE_NAME + '</span>';
-export const homeLabel = lang => lang === 'en' ? SITE_NAME + ' home' : SITE_NAME + ' 홈';
+const HOME = { en: ' home', ko: ' 홈' };
+export const homeLabel = lang => SITE_NAME + (HOME[lang] ?? HOME.en);

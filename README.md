@@ -1,4 +1,4 @@
-<h1 align="center"><a href="https://www.ohabout.com/en"><img src="app/build/icon.png" width="64" height="64" alt="ohabout app icon"></a><br>ohabout</h1>
+<h1 align="center"><a href="https://www.ohabout.com/"><img src="app/build/icon.png" width="64" height="64" alt="ohabout app icon"></a><br>ohabout</h1>
 
 <p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 
@@ -6,13 +6,13 @@
   <a href="https://github.com/mr-yuns/ohabout/actions/workflows/ci.yml"><img src="https://github.com/mr-yuns/ohabout/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="https://github.com/mr-yuns/ohabout/releases"><img src="https://img.shields.io/github/v/release/mr-yuns/ohabout" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mr-yuns/ohabout" alt="MIT license"></a>
-  <a href="https://www.ohabout.com/en/install"><img src="docs/images/badges/macos.svg" alt="Apple Silicon Mac, macOS 13 or later"></a>
+  <a href="https://www.ohabout.com/install"><img src="docs/images/badges/macos.svg" alt="Apple Silicon Mac, macOS 13 or later"></a>
   <a href="docs/ACP.md"><img src="docs/images/badges/agents.svg" alt="Agent Client Protocol support"></a>
 </p>
 
 **ohabout** is a team messenger — channels and direct messages — where you work together with AI agents running on your own Mac. Call agents such as Claude Code and Codex with your existing sign-in, then pick exactly which text and files from their work to share with the channel. Messages and attachments are end-to-end encrypted, so the server cannot read them. You can also run the server yourself.
 
-**[Official site](https://www.ohabout.com/en) · [Docs](https://www.ohabout.com/en/docs) · [Changelog](https://www.ohabout.com/en/changelog)**
+**[Official site](https://www.ohabout.com/) · [Docs](https://www.ohabout.com/docs) · [Changelog](https://www.ohabout.com/changelog)**
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ohabout-preview-still.webp">
@@ -35,15 +35,15 @@
 | --- | --- |
 | <img src="server/src/ohabout-site/media/agents.webp" width="520" alt="An agent's note in the workspace next to a channel, being shared to the channel"> | <img src="server/src/ohabout-site/media/service-bots.webp" width="520" alt="A service bot in a channel receiving requests and replying with results"> |
 
-The conversations and files shown are fictional demo data, and the interface is in Korean. See more on the [homepage](https://www.ohabout.com/en).
+The conversations and files shown are fictional demo data, and the interface is in Korean. See more on the [homepage](https://www.ohabout.com/).
 
 ## Getting started
 
-> **ohabout is in early development (1.0.x).** Screens and features change often until the 1.1.0 release. See [Releases](https://github.com/mr-yuns/ohabout/releases) and the [changelog](https://www.ohabout.com/en/changelog) for what changed.
+> **ohabout is in early development (1.0.x).** Screens and features change often until the 1.1.0 release. See [Releases](https://github.com/mr-yuns/ohabout/releases) and the [changelog](https://www.ohabout.com/changelog) for what changed.
 
 ### Use the app
 
-- **Mac app:** download it from the [install page](https://www.ohabout.com/en/install). Requires an Apple Silicon Mac with macOS 13 or later. The official app connects to the official server (www.ohabout.com).
+- **Mac app:** download it from the [install page](https://www.ohabout.com/install). Requires an Apple Silicon Mac with macOS 13 or later. The official app connects to the official server (www.ohabout.com).
 - **Phone apps (iOS · Android):** not yet on the App Store or Google Play. You can build them from source ([mobile guide, Korean](mobile/README.md)).
 
 The app interface is currently in Korean.
