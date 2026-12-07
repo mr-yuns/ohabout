@@ -16,7 +16,7 @@ const dollars = (c) => (c < 0.01 ? c.toFixed(4) : c.toFixed(2));
 export function usageLabel(u) {
   if (u?.window > 0) return t('ai.usage.historyLength', { pct: usagePercent(u) });
   const used = Number(u?.used) || (Number(u?.input) || 0) + (Number(u?.output) || 0);
-  return used > 0 ? t('ai.usage.thisRequest', { n: n(used) }) : '';
+  return used > 0 ? t('ai.usage.thisRequest', { n: used }) : '';
 }
 
 /** 토큰·비용 한 줄: "입력 1,200 · 출력 340 · 캐시 읽기 9,000 · 약 $0.012" */

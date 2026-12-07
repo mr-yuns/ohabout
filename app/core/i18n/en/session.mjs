@@ -15,6 +15,7 @@ export default {
     newTask: 'New {name} task',
     newTab: 'New tab',
     ended: '{label} · Ended',
+    shell: 'Shell',
     terminal: 'Terminal',
     task: 'Task',
   },

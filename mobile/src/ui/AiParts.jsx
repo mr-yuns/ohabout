@@ -15,6 +15,7 @@ import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { Choice, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom } from './parts.jsx';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
+import { useT } from '@app/lib/i18n.jsx';
 import { aiName, approvalSubject, imageProblem, liveText } from './aiState.js';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
@@ -378,6 +379,7 @@ function ToolImage({ r }) {
  * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. 답 글이 흐르는 동안은 자라는 글이 곧 표시라 따로 두지 않아요.
  */
 export function LiveCard({ ai, scope = null, live, activity, me }) {
+  const { t } = useT();
   const seenApprovals = useRef(new Set()); // 이 진행 칸에서 승인 목록에 한 번이라도 있었던 요청
   const approvals = useContext(ApprovalContext);
   const parts = live.parts;
@@ -410,7 +412,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
           return full ? <React.Fragment key={w.id}><ApprovalCard a={full} onRespond={approvals.respond} onOpen={approvals.open} /><p className="ai-wait-line"><Icon.Clock size={14} />승인 기다리는 중</p></React.Fragment> : (
           <div key={w.id} className="ai-wait">
             <Icon.Shield size={16} />
-            <span className="ai-wait-text"><b>{approvalSubject({ ai, scope })} 승인을 기다려요</b><span>{w.summary || w.tool}</span></span>
+            <span className="ai-wait-text"><b>{t('chat.turn.aiWaitApproval', { subject: approvalSubject({ ai, scope }) })}</b><span>{w.summary || w.tool}</span></span>
             <button type="button" className="btn small primary" onClick={() => approvals.open(w.approvalId)}>확인</button>
           </div>
           );

@@ -15,6 +15,7 @@ export default {
     newTask: '{name} 새 작업',
     newTab: '새 탭',
     ended: '{label} · 종료됨',
+    shell: '셸',
     terminal: '터미널',
     task: '작업',
   },

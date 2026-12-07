@@ -50,7 +50,7 @@ export function readLine(e) {
   if (!c) return '';
   if (c.scope === 'one') return t('ai.task.readOne');
   const range = c.range ? rangeText(c.range) : '';
-  return t('ai.task.readLine', { range, count: c.count || 0, from: c.from && c.to ? refWhen(c.from) : '', to: c.from && c.to ? refWhen(c.to) : '', steps: c.steps || 0, omitted: c.omitted || 0 });
+  return t('ai.task.readLine', { hasRange: c.range ? 'y' : '', range, count: c.count || 0, from: c.from && c.to ? refWhen(c.from) : '', to: c.from && c.to ? refWhen(c.to) : '', steps: c.steps || 0, omitted: c.omitted || 0 });
 }
 
 /** 내 지시 줄: "내 지시: … · 다시: … · 첨부 N" */

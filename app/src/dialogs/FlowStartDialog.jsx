@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BusyButton, Icon, Modal } from '../ui.jsx';
 import { AiRows, useFolderPick } from '../components/AiSetup.jsx';
 import { AiMeter } from '../components/AiChat.jsx';
-import { aiLabelOf, aiCheckLabel } from '../lib/format.js';
+import { aiLabelOf, aiCheckLabel, josa } from '../lib/format.js';
 import { pathParts } from '../lib/pathParts.js';
 import { sentenceLines } from '../lib/lines.js';
 import { useT } from '../lib/i18n.jsx';
@@ -58,7 +58,7 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onMine, onLo
       await window.room.api('PATCH', `/api/rooms/${room.id}`, { flow: true });
       const state = await window.room.flowSetAuto(room.id, true).catch(() => null);
       if (state) onStarted?.(state);
-      onToast(t('flow.startDialog.started', { name: aiName }));
+      onToast(t('flow.startDialog.started', { name: aiName, ga: josa(aiName, '이', '가') })); // hangul-ok: josa arg of the helper
       onClose();
     } catch (e) {
       onToast(e.message, null, 'error');

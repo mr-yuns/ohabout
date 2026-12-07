@@ -90,6 +90,7 @@ function Fold({ k, head, children, initial = false, className = '', extra = null
 
 // 생각 칸: 머리에 지금 제목(Codex 생각 요약의 **제목**)을 두고, 펼치면 생각 글을 작은 Markdown 으로(굵게·목록·코드가 별표 그대로 보이지 않게).
 const ThinkingPart = memo(function ThinkingPart({ p, k }) {
+  useT(); // 언어를 바꾸면 다시 그림
   const title = thinkingTitle(p.text);
   return (
     <Fold k={k} match={useFound(p)} className="part-think" head={<>
@@ -208,6 +209,7 @@ const ToolPart = memo(function ToolPart({ p, k }) {
 });
 
 const GroupPart = memo(function GroupPart({ g, k }) {
+  useT(); // 언어를 바꾸면 다시 그림
   const status = groupStatus(g); // 멈춘 것이 있으면 멈춤, 실패·거절은 따로(초록 체크로 보이지 않게)
   const running = status === 'running';
   const label = groupLabel(g);
@@ -276,6 +278,7 @@ function WorkPart({ p, k }) {
 // 글 사이에 이어진 일(2개 이상)을 접은 한 줄: "명령 2개 실행함 · 파일 3개 읽음", 하는 중이면 "명령을 실행하는 중 · npm test".
 // 펼치면 원래 줄들(같은 종류 묶음 포함)을 그대로 보입니다. 안의 줄은 맨 위에 있을 때와 같은 번호로 펼침 상태를 기억합니다.
 const RunPart = memo(function RunPart({ r, k, sid }) {
+  useT(); // 언어를 바꾸면 다시 그림
   const s = runSummary(r.items);
   return (
     <Fold k={k} match={useFound(r)} className="part-run" head={<>

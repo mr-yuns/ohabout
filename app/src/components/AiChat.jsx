@@ -350,7 +350,7 @@ export function UndoButton({ e, api, working, onToast }) {
   }
   return (
     <span className="ai-undo">
-      <Icon.Undo size={13} />{t('ai.chat.undoFiles', { n: e.undo.files.length })}{e.undo.skipped?.length ? ` ${t('ai.chat.undoSkipped', { n: e.undo.skipped.length })}` : ''}
+      <Icon.Undo size={13} />{e.undo.skipped?.length ? t('ai.chat.undoFilesSkipped', { n: e.undo.files.length, skipped: e.undo.skipped.length }) : t('ai.chat.undoFiles', { n: e.undo.files.length })}
       {' '}
       <BusyButton className="link-btn ai-undo-btn" disabled={busy || working} title={t('ai.chat.undoTip', { names })} onClick={armed ? run : () => setArmed(true)} onBlur={() => setArmed(false)}>
         {armed ? t('ai.chat.undoArmed') : t('ai.chat.undo')}
@@ -903,7 +903,7 @@ function QueuedRequest({ q, running, onAction }) {
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true,
   prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onToast }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [optionsSaving, setOptionsSavingState] = useState(false);
   const optionsSavingRef = useRef(false);
   const setOptionsSaving = useCallback((saving) => {
@@ -929,7 +929,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 승인은 고른 승인 방식대로 저절로 답하거나 기존 승인 카드로 오고, 진행 조각·컨텍스트 링은 Claude·Codex 와 같은 모양이라 그대로 그립니다.
   const acp = isAcpPlatform(ai);
   const [limitNote, setLimitNote] = useState(''); // 사용 한도가 경고 구간에 들었을 때 입력칸 위에 보일 한 줄(AiMeter 가 알려 줌)
-  const ring = useMemo(() => contextRing(entries), [entries]); // 입력칸 도구 줄의 컨텍스트 링(모르면 null)
+  const ring = useMemo(() => contextRing(entries), [entries, locale]); // 입력칸 도구 줄의 컨텍스트 링(모르면 null)
   const [panel, setPanel] = useState(null); // "/status"·"/memory"·"/mcp"·"/btw" 로 연 칸
   const [sideAsk, setSideAsk] = useState(null);
   // 대화 안 찾기(⌘F): { query, cur(지금 자리) } · found: 강조한 자리 수. 포커스가 이 대화(기록·입력칸) 안에 있을 때만 ⌘F 를 받습니다.
@@ -1032,7 +1032,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (was.scopeKey !== scopeKey) setStreamNote('');
     else if (streaming && !was.streaming) setStreamNote(t('ai.chat.streamStart'));
     else if (!streaming && was.streaming) setStreamNote(t('ai.chat.streamEnd'));
-  }, [scopeKey, streaming]);
+  }, [scopeKey, streaming, t]);
   // 입력칸의 /명령·@파일 자동완성 목록(combobox): 목록과 후보의 id
   const slashListId = useId();
   const mentionListId = useId();

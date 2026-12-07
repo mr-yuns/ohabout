@@ -19,6 +19,7 @@ import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, seal
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { thisRoom } from '../core/roomTerms.mjs';
+import { getLocale, setLocale } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
@@ -203,7 +204,11 @@ function said(parts, cap) {
 function workNote(parts) {
   const tools = (Array.isArray(parts) ? parts : []).filter((p) => p && (p.kind === 'tool' || p.kind === 'diff' || p.kind === 'approval'));
   if (!tools.some((p) => p.kind !== 'approval')) return {};
-  const s = runSummary(nestParts(tools).top);
+  // 폰으로 나가는 글은 아직 한국어로 고정합니다(Mac 언어를 따르면 한국어 폰이 영어를 받음). 보내는 쪽 언어 봉투는 3단계에서.
+  const was = getLocale();
+  setLocale('ko');
+  let s;
+  try { s = runSummary(nestParts(tools).top); } finally { setLocale(was); }
   const note = [s.label, ...s.tail.map((t) => t.text)].filter(Boolean).join(' · ');
   return note ? { note: str(note, 200) } : {};
 }

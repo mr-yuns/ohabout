@@ -2,7 +2,7 @@
 export default {
   usage: {
     historyLength: '기록 길이 {pct}%',
-    thisRequest: '이 요청에서 {n} 토큰',
+    thisRequest: (p, h) => `이 요청에서 ${h.number(p.n)} 토큰`,
     input: '입력 {n}',
     output: '출력 {n}',
     reasoning: '추론 {n}',
@@ -165,7 +165,7 @@ export default {
     botRests: '{where} 봇이 쉬고 있어요. 봇 플랫폼을 선택하면 사용할 수 있어요.',
     aiDown: (p) => `이 Mac에서 ${p.what} 사용할 수 없어 지금은 작업 공간을 사용할 수 없어요.`,
     platformDown: '이 Mac에서 봇 플랫폼을 사용할 수 없어 지금은 작업 공간을 사용할 수 없어요.',
-    notReadyReason: '{reason} 지금은 작업 공간을 사용할 수 없어요.',
+    notReadyReason: (p) => `${p.reason} 지금은 작업 공간을 사용할 수 없어요.`,
     notReady: '작업 공간이 준비되지 않아서 지금은 작업 공간을 사용할 수 없어요.',
     staleComposer: '입력칸이 닫혀서 이어서 요청하지 못했어요. 쓰던 글은 그대로 있으니 다시 눌러 주세요.',
   },
@@ -224,7 +224,7 @@ export default {
     weekday: { 0: '일', 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토' },
     readOne: '이 메시지만 읽었어요',
     readLine: (p) => {
-      const where = p.range ? `선택한 기간 ${p.range} · ` : '';
+      const where = p.hasRange ? `선택한 기간 ${p.range} · ` : '';
       if (!p.count) return `${where}넘겨받은 메시지 없이 했어요`;
       const span = p.from && p.to ? ` · ${p.from} ~ ${p.to}` : '';
       const deeper = p.steps ? ` · 더 앞의 메시지를 ${p.steps}번 더 읽음` : '';
@@ -389,7 +389,7 @@ export default {
     undoToast: '파일 {n}개를 수정하기 전으로 되돌렸어요.',
     undoConflict: '그 뒤에 다른 수정이 있어 파일을 되돌리지 않았어요.',
     undoFiles: '고친 파일 {n}개',
-    undoSkipped: '(보관하지 못해 되돌릴 수 없는 파일 {n}개 제외)',
+    undoFilesSkipped: '고친 파일 {n}개 (보관하지 못해 되돌릴 수 없는 파일 {skipped}개 제외)',
     undoTip: '{names}\n명령으로 바꾼 파일은 되돌리지 못해요.',
     undoArmed: '한 번 더 누르면 되돌려요',
     undo: '되돌리기',

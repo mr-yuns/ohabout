@@ -130,7 +130,7 @@ function PlanPerson({ people, value, missingName, self, label, disabled, onChang
   const [anchor, setAnchor] = useState(null);
   const who = people.find(p => p.userId === value);
   const missing = value != null && !who;
-  const shown = who?.name || (missing ? t('flow.panel.reselect', { name: missingName || t('flow.panel.someone') }) : self ? t('flow.panel.me') : t('flow.panel.pickRecipient'));
+  const shown = who?.name || (missing ? t('flow.panel.reselect', { name: missingName || t('flow.panel.someoneLead') }) : self ? t('flow.panel.me') : t('flow.panel.pickRecipient'));
   return <div className="flow-plan-person">
     {/* 읽어 주는 이름에도 지금 고른 사람을 넣습니다(aria-label 이 단추 글자를 가리므로). */}
     <button type="button" className="btn sm" aria-label={`${label}: ${shown}`}
@@ -426,7 +426,7 @@ function AssignedCard({ entry, roomId, userId, onToast, onFlowState }) {
   }
   return (
     <div className="flow-card">
-      <CardHead kind={t('flow.panel.assigned.kind')} sub={t('flow.panel.assigned.sub', { name: entry.fromName || t('flow.panel.someone') })} at={entry.at} />
+      <CardHead kind={t('flow.panel.assigned.kind')} sub={t('flow.panel.assigned.sub', { name: entry.fromName || t('flow.panel.someoneLead') })} at={entry.at} />
       <div className="flow-item-row"><input className="flow-item-title" value={title} maxLength={TASK_TITLE_LIMIT} aria-label={t('flow.panel.assigned.titleLabel')} title={assignedLine(entry)} disabled={busy} onChange={(e) => change({ title: e.target.value })} /></div>
       <AutoTextarea className="share-input" value={note} min={48} max={200} maxLength={2000} disabled={busy} placeholder={t('flow.panel.assigned.noNote')} aria-label={t('flow.panel.assigned.noteLabel')} onChange={(e) => change({ note: e.target.value })} />
       {stale && <p className="hint warn" role="alert">{t('flow.panel.assigned.changed')} <button type="button" className="link-btn" disabled={busy} onClick={reload}>{t('flow.panel.assigned.useLatest')}</button></p>}

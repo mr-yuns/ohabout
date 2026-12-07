@@ -5,7 +5,7 @@ import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flo
 import { plainPreview } from '../../electron/plainText.mjs';
 import { FLOW_START_TEXT, blocksStart } from '../../core/flowStart.mjs';
 import { josa } from '../../core/roomTerms.mjs';
-import { t } from '../../core/i18n/index.mjs';
+import { t, getLocale } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
 
 export const OPEN_STATUS = ['todo', 'doing', 'waiting'];
@@ -649,5 +649,6 @@ export const flowHelp = () => t('flow.help');
 export function notReadyText(reason, tail = t('flow.notReady.tail')) {
   const r = String(reason || '').trim();
   if (!r) return t('flow.notReady.none');
-  return /[.?!]$/.test(r) ? r : t('flow.notReady.withReason', { reason: r, tail });
+  // 메인이 주는 이유는 한국어라서 영어에서는 쓰지 않고 완결된 영어 문장만 보입니다(문장 번역은 3단계).
+  return /[.?!]$/.test(r) && getLocale() === 'ko' ? r : t('flow.notReady.withReason', { reason: r, tail });
 }

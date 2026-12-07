@@ -2,7 +2,7 @@
 export default {
   usage: {
     historyLength: 'History length {pct}%',
-    thisRequest: '{n} tokens this request',
+    thisRequest: (p, h) => h.plural(p.n, { one: '# token this request', other: '# tokens this request' }),
     input: 'Input {n}',
     output: 'Output {n}',
     reasoning: 'Reasoning {n}',
@@ -165,7 +165,7 @@ export default {
     botRests: (p) => `Your bot is resting ${p.kind === 'dm' ? 'in this direct message' : p.kind === 'channel' ? 'in this channel' : 'here'}. Select a bot platform to use it.`,
     aiDown: (p) => `${p.name} isn't available on this Mac, so you can't use the work area right now.`,
     platformDown: "The bot platform isn't available on this Mac, so you can't use the work area right now.",
-    notReadyReason: "{reason} You can't use the work area right now.",
+    notReadyReason: () => "You can't use the work area right now.",
     notReady: "The work area isn't ready, so you can't use it right now.",
     staleComposer: 'The input box closed, so the request was not continued. Your draft is still there. Try again.',
   },
@@ -224,7 +224,7 @@ export default {
     weekday: { 0: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat' },
     readOne: 'Read only this message',
     readLine: (p, h) => {
-      const where = p.range ? `Selected period ${p.range} · ` : '';
+      const where = p.hasRange ? 'Selected period · ' : '';
       if (!p.count) return `${where}Done without any messages passed along`;
       const span = p.from && p.to ? ` · ${p.from} ~ ${p.to}` : '';
       const deeper = p.steps ? ` · Read earlier messages ${h.plural(p.steps, { one: '# more time', other: '# more times' })}` : '';
@@ -259,7 +259,7 @@ export default {
     viewPosted: 'View posted {name}',
   },
   setup: {
-    help: { role: 'Used to choose who handles a progress stage.', folder: "The folder's contents may be shared in replies." },
+    help: { role: 'Used to select who handles a progress stage.', folder: "The folder's contents may be shared in replies." },
     archived: "This channel is archived, so you can't change the bot platform or role.",
     now: 'Current',
     nowWith: 'Current · {text}',
@@ -333,7 +333,7 @@ export default {
     replyInMain: 'Reply in the main window',
     approvedWith: 'Approved · {label}',
     question: 'Question from the work area',
-    multi: 'Choose several',
+    multi: 'Select several',
     typed: 'Typed',
     answer: 'Answer',
     noAnswer: "This question wasn't answered.",
@@ -389,7 +389,7 @@ export default {
     undoToast: (p, h) => `Reverted ${h.plural(p.n, { one: '# file', other: '# files' })} to before the edit.`,
     undoConflict: 'Another edit came after this, so the files were not reverted.',
     undoFiles: (p, h) => h.plural(p.n, { one: '# edited file', other: '# edited files' }),
-    undoSkipped: (p, h) => `(${h.plural(p.n, { one: '# file excluded because it was not kept and cannot be reverted', other: '# files excluded because they were not kept and cannot be reverted' })})`,
+    undoFilesSkipped: (p, h) => `${h.plural(p.n, { one: '# edited file', other: '# edited files' })} (${h.plural(p.skipped, { one: '# file excluded because it was not kept and cannot be reverted', other: '# files excluded because they were not kept and cannot be reverted' })})`,
     undoTip: "{names}\nFiles changed by commands can't be reverted.",
     undoArmed: 'Select again to revert',
     undo: 'Revert',
@@ -420,7 +420,7 @@ export default {
     receiving: 'Getting',
     receiveAgain: 'Get again',
     receiveNow: 'Get now',
-    acpNoChoices: "{name} didn't say which models and settings you can choose.",
+    acpNoChoices: "{name} didn't say which models and settings you can select.",
     acpSaved: "This is the list from last time. Sending a request gets a fresh one from {name}.",
     model: 'Model',
     defaultModel: 'Default model',
@@ -448,7 +448,7 @@ export default {
     noClaudeMd: "There's no CLAUDE.md yet. You can create one with /init.",
     branchChecking: 'Checking branches.',
     notGit: "This isn't a git repository, so you can only review uncommitted changes.",
-    pickAgain: 'Choose a target again',
+    pickAgain: 'Select a target again',
     noBranches: 'No other branches to compare with.',
     noCommits: 'No commits.',
     emptyAnswer: 'The answer is empty.',
@@ -498,7 +498,7 @@ export default {
     sugg: 'Suggestion',
     commands: 'Commands',
     commandsChecking: 'Checking the commands available in {name}.',
-    commandsFoot: 'Enter to choose · Esc to close (what you typed stays)',
+    commandsFoot: 'Enter to select · Esc to close (what you typed stays)',
     histSearch: 'Search earlier requests',
     hist: 'Earlier requests',
     histNoMatch: 'No matching requests.',
@@ -508,7 +508,7 @@ export default {
     filesSearching: 'Searching for files.',
     filesNoMatch: 'No matching files or folders.',
     filesNone: "There are no files to find in this task's folder.",
-    filesFoot: 'Enter to choose · Esc to close · the chosen path goes into the request',
+    filesFoot: 'Enter to select · Esc to close · the selected path goes into the request',
     quotesWith: (p, h) => `Sending ${h.plural(p.n, { one: '# selected message', other: '# selected messages' })} along`,
     shellInput: 'Command to run',
     requestInput: 'Request to send',

@@ -67,7 +67,7 @@ export default {
     pickRole: '내 역할과 봇 플랫폼을 정하면 시작해요',
     choose: '정하기',
     autoUnset: '봇 참여를 아직 정하지 않았어요',
-    restReason: '{reason} 봇이 쉬고 있어요',
+    restReason: (p) => `${p.reason} 봇이 쉬고 있어요`,
     restDefault: '봇 플랫폼을 사용할 수 없어서 봇이 쉬고 있어요',
     roleAndPlatform: '내 역할과 봇 플랫폼',
     appOffOne: '{name} 님의 앱이 꺼져 있어요',
@@ -152,7 +152,7 @@ export default {
   notReady: {
     tail: '지금은 작업 공간에서 일할 수 없어요.',
     none: '봇 플랫폼을 사용할 수 없어요.',
-    withReason: '{reason} {tail}',
+    withReason: (p) => `${p.reason} ${p.tail}`,
   },
   brief: {
     sourceLabel: { read: '읽음', partial: '일부만', unread: '못 읽음' },
@@ -217,7 +217,7 @@ export default {
     checking: '플랫폼 상태를 확인하고 있어요.',
     down: '선택한 플랫폼을 지금 사용할 수 없어요. 다른 플랫폼을 선택해 주세요.',
     pickFolder: '참고 폴더를 선택해 주세요.',
-    started: (p, h) => `${p.name}${h.josa(p.name, '이', '가')} 이 채널의 작업을 시작해요.`,
+    started: (p) => `${p.name}${p.ga} 이 채널의 작업을 시작해요.`,
     title: '작업 흐름 시작',
     desc: '봇이 이 채널의 할 일을 먼저 제안해요. 할 일·결과·단계 넘기기는 내가 승인해야 진행돼요.',
     later: '나중에',
@@ -238,6 +238,7 @@ export default {
   panel: {
     memo: '나만 보는 메모',
     someone: '구성원',
+    someoneLead: '구성원',
     me: '나',
     reselect: '{name} · 다시 선택',
     pickRecipient: '수신자 선택',

@@ -84,7 +84,7 @@ export function InfoToggle({ open, onToggle }) {
 }
 
 function Section({ id, folds, onFold, count, children }) {
-  const { t } = useT();
+  useT(); // 언어를 바꾸면 다시 그림(SECTION_TITLE 은 지연 표)
   const open = !folds.has(id);
   return (
     <section className="sinfo-sec" aria-label={SECTION_TITLE[id]}>
@@ -115,7 +115,7 @@ const TASK_KIND = tTable('session.info.taskKind', ['agent', 'shell', 'monitor', 
 // toggle: 칸이 열린 동안 칸 머리 줄 오른쪽 끝에 둘 토글 단추(닫힌 때 그 단추가 있던 창 오른쪽 끝과 같은 자리)
 // routine: 예약 작업 구획의 내용(홈의 내 대화만 넘김, 채널의 내 AI 창에는 이 구획이 없음)
 export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), model, cwd, entries, live, working, mode = 'dock', toggle = null, onClose = null, escActive = true, routine, onToast }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const focus = useInfoFocus(api.key); // 'tasks' 면 백그라운드 작업 구획을 펼치고 그 자리로 옮김(/tasks·/ps)
   const [folds, setFolds] = useState(() => readFolds(localStorage));
   const [folders, setFolders] = useState(null);
@@ -168,7 +168,7 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [tasks.running.length]);
-  const ctx = useMemo(() => contextOf(entries), [entries]);
+  const ctx = useMemo(() => contextOf(entries), [entries, locale]);
   const latestUsage = entries?.findLast(e => e.type === 'ai' && e.usage)?.usage;
   const outputs = useMemo(() => outputsOf(entries, live), [entries, live]);
   const changes = useMemo(() => changesOf(folders), [folders]);
