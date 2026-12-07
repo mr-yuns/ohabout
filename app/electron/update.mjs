@@ -328,6 +328,6 @@ export function swapArgs({ pid, bundle, fresh, dir, target = bundle }) {
 
 /** 처음 설치·수동 업데이트 명령: 한국어(서버가 쿼리 없이 주는 언어)면 예전 그대로 짧은 주소, 다른 등록된 언어면 서버가 그 언어로 주는 ?lang=<언어 코드>. */
 export function installCommand(serverUrl, locale) {
-  const lang = isLocale(locale) && locale !== 'ko' ? `?lang=${encodeURIComponent(locale)}` : '';
-  return `curl -fsSL ${serverUrl}/install.sh${lang} | bash`;
+  if (!(isLocale(locale) && locale !== 'ko')) return `curl -fsSL ${serverUrl}/install.sh | bash`;
+  return `curl -fsSL "${serverUrl}/install.sh?lang=${encodeURIComponent(locale)}" | bash`; // 따옴표: zsh 가 ? 를 글로브로 읽지 않게(서버 설치 안내와 같은 꼴)
 }

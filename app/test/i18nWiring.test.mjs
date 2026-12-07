@@ -448,16 +448,17 @@ test('3.3d 10 secret kind codes render per language; Korean record stays byte-id
   assert.equal(ko('bots.handoff.secretFound', { kinds: '개인 키' }), '비밀값처럼 보이는 글이 있어 공유하지 않았어요(개인 키). 수정한 뒤 다시 공유해 주세요.');
 });
 
-// 데스크톱 알림: 서버의 한국어 DM 제목은 이 Mac 언어로
+// 데스크톱 알림: 서버의 한국어 DM 제목은 이 Mac 언어로(한국어는 예전과 같은 글)
 test('3.3d desktop notification DM title is rendered with the Mac t', async () => {
   const { notifyRoomTitle } = await import('../electron/notifyTitle.mjs');
   const { createI18n } = await import('../core/i18n/index.mjs');
   const en = createI18n('en').t;
   const ko = createI18n('ko').t;
   const dm = { roomId: 5, from: 'Sam', roomTitle: '다이렉트 메시지' };
-  assert.equal(notifyRoomTitle(dm, { dm: true }, en), 'Sam');
-  assert.doesNotMatch(notifyRoomTitle({ ...dm, from: '' }, { dm: true }, en), /[가-힣]/);
-  assert.equal(notifyRoomTitle({ ...dm, from: '' }, null, ko), '다이렉트 메시지');
+  assert.equal(notifyRoomTitle(dm, { dm: true }, ko), '다이렉트 메시지', 'ko 는 예전 제목 그대로');
+  assert.equal(notifyRoomTitle(dm, null, ko), '다이렉트 메시지');
+  assert.equal(notifyRoomTitle({ ...dm, from: '' }, { dm: true }, ko), '다이렉트 메시지');
+  assert.equal(notifyRoomTitle(dm, { dm: true }, en), 'Direct message');
   assert.equal(notifyRoomTitle({ roomTitle: '개발' }, { dm: false }, en), '개발');
 });
 
@@ -478,7 +479,7 @@ test('3.3d install command carries ?lang for registered non-ko languages only', 
   const { installCommand } = await import('../electron/update.mjs');
   const url = 'https://room.example.com';
   assert.equal(installCommand(url, 'ko'), `curl -fsSL ${url}/install.sh | bash`);
-  assert.equal(installCommand(url, 'en'), `curl -fsSL ${url}/install.sh?lang=en | bash`);
+  assert.equal(installCommand(url, 'en'), `curl -fsSL "${url}/install.sh?lang=en" | bash`);
   assert.equal(installCommand(url, 'xx; rm -rf'), `curl -fsSL ${url}/install.sh | bash`);
   assert.equal(installCommand(url, undefined), `curl -fsSL ${url}/install.sh | bash`);
 });

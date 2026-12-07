@@ -4,14 +4,13 @@ import { gameName } from '../src/lib/gameNames.js';
 import { senderOwner, senderSubject } from '../core/botName.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { stageLabel } from './stageRoles.mjs';
-import { DIRECT, roomKind, roomKindName } from '../core/roomTerms.mjs';
+import { DIRECT, roomKind, roomKindLabel } from '../core/roomTerms.mjs';
 
-// 알림에 보일 방 이름: 서버가 다이렉트 메시지에 붙이는 제목(한국어 "다이렉트 메시지")은 이 Mac 언어로, 상대 이름(있으면)이나 방 종류 이름으로 그려요.
+// 알림에 보일 방 이름: 서버가 다이렉트 메시지에 붙이는 제목은 한국어 "다이렉트 메시지"라서, 이 Mac 언어의 방 종류 이름으로 그려요(한국어는 서버가 보내던 글과 같음).
 export function notifyRoomTitle(m, room, tr = t) {
   if (roomKind(room) !== 'dm' && m.roomTitle !== DIRECT) return m.roomTitle;
-  return String(m.from || '').trim() || roomKindName(true, tr);
+  return roomKindLabel(true, tr);
 }
-
 // 목적격 조사(화면의 lib/flow.js objectJosa 와 같은 규칙)
 export const objectJosa = (word) => { const l = String(word || '').trim().slice(-1); const c = l.charCodeAt(0); if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '을' : '를'; if (/[a-z]/i.test(l)) return 'lmnr'.includes(l.toLowerCase()) ? '을' : '를'; if (/[0-9]/.test(l)) return '2459'.includes(l) ? '를' : '을'; return '을(를)'; }; // hangul-ok: Korean particle picker for Korean-only text
 // 알림 제목. 글은 부를 때 읽어요(언어가 바뀌어도 따라가게). subject·owner 는 한국어 조사까지 붙은 말이라 한국어 문장에서만 쓰고, 영어는 name·bot·svc 로 문장을 지어요(desktop.notify).
