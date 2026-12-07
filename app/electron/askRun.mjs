@@ -47,15 +47,15 @@ export function questionTokens(question) {
   return out;
 }
 
-const clip = (text, n) => {
+export const clip = (text, n) => {
   const flat = String(text || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat;
 };
 // 구분 표시(<<< >>>)를 검사하기 전에 폭 없는 글자를 지우고 전각 꺾쇠를 반각으로 맞춰요(숨기거나 비슷한 글자로 닫는 표시를 흉내 내지 못하게).
 const plain = (text) => String(text).replace(/[\u200B-\u200F\u2060-\u2064\uFEFF\u00AD\u202A-\u202E\u2066-\u2069]/g, '').replace(/[＜﹤〈‹]/g, '<').replace(/[＞﹥〉›]/g, '>');
-const fence = (text) => plain(text).replace(/<<<|>>>/g, (x) => (x === '<<<' ? '‹‹‹' : '›››'));
+export const fence = (text) => plain(text).replace(/<<<|>>>/g, (x) => (x === '<<<' ? '‹‹‹' : '›››'));
 // 한 줄에 들어가는 이름·글(방 이름·보낸 사람·앞선 질문과 답): 줄바꿈·공백을 한 칸으로 줄이고 구분 표시도 무력화해요.
-const line = (text, n) => fence(clip(String(text || '').replace(/\s+/g, ' '), n));
+export const line = (text, n) => fence(clip(String(text || '').replace(/\s+/g, ' '), n));
 
 /**
  * 넘길 발췌를 고릅니다. 한도 안에서 관련 높은 순(그다음 새 글 순)으로 담고, 글마다 번호(n)를 붙입니다. 이 목록이 "넘긴 글" 전부이고, 참고한 곳도 여기서만 나옵니다.
@@ -96,17 +96,26 @@ const SYSTEM = [
 // 사용법을 묻는 말. 이런 말이 없으면 '채널'·'메시지'처럼 대화 내용 질문에도 흔한 말이 맞아도 앱 개요만 넘겨요.
 const HOW_TO = /어떻게|어떡|방법|하려면|하는 ?법|설정|만들|만드|켜|끄|꺼|바꾸|바꿔|쓰는|쓰려|써야|사용|기능|어디서|어디에|수 있|되나|뭐야|뭐예요|뭔가요|무엇|이란|차이|도움말/;
 
-export function pickGuide({ question, turns = [], guide = APP_GUIDE } = {}) {
-  const asked = [question, ...turns.map((t) => t.q)].join(' ');
-  const tokens = HOW_TO.test(asked) ? questionTokens(asked) : [];
+/**
+ * 사용 안내 항목(앱 개요 빼고)에 낱말 점수를 매겨 높은 순으로(같으면 안내 차례대로) 돌려줘요. 맞는 낱말이 없는 항목은 빼요.
+ * 제목 3·찾을 말 2, 그리고 제목·찾을 말이 맞은 항목에만 본문 1 을 더해요. pickGuide 와 묻기 도구 guide_search 가 함께 써요.
+ * @returns {Array<{x:object, i:number, score:number}>}
+ */
+export function scoreGuide(tokens, guide = APP_GUIDE) {
   const low = (x) => String(x || '').normalize('NFC').toLowerCase();
-  const scored = guide.filter((x) => x.id !== GUIDE_OVERVIEW_ID).map((x, i) => {
+  return guide.filter((x) => x.id !== GUIDE_OVERVIEW_ID).map((x, i) => {
     const [title, keys, body] = [low(x.title), low(x.keys), low(x.body)];
     // 제목·찾을 말에 맞는 말이 있어야 골라요. 본문만 맞는 건(대화 내용 질문에 흔한 말) 순서만 거들어요.
     const hit = tokens.reduce((n, t) => n + (title.includes(t) ? 3 : 0) + (keys.includes(t) ? 2 : 0), 0);
     const score = hit ? hit + tokens.filter((t) => body.includes(t)).length : 0;
     return { x, i, score };
   }).filter((r) => r.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
+}
+
+export function pickGuide({ question, turns = [], guide = APP_GUIDE } = {}) {
+  const asked = [question, ...turns.map((t) => t.q)].join(' ');
+  const tokens = HOW_TO.test(asked) ? questionTokens(asked) : [];
+  const scored = scoreGuide(tokens, guide);
   const overview = guide.find((x) => x.id === GUIDE_OVERVIEW_ID);
   const out = [];
   let chars = 0;
