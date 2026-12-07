@@ -1,0 +1,17 @@
+{
+ "name": "ohabout-server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+ "description": "ohabout 방 서버",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1175.0",
+    "ws": "^8.22.3"
+  }
+}

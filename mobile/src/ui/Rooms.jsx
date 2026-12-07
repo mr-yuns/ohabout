@@ -1,0 +1,62 @@
+// 대화 목록의 한 줄(대화 탭·채널 AI 고르기): 아바타·이름·마지막 글 미리보기·시각·안 읽은 수와 나를 부른 수.
+import React from 'react';
+import { systemText } from '@core/systemText.mjs';
+import { Avatar, Badge, Icon, haptic, useLongPress } from './parts.jsx';
+import { shortWhen } from '@app/lib/format.js';
+import { isGone, lockedText } from '@app/lib/locked.js';
+import { plainPreview } from '@core/notificationPreview.mjs';
+import { authorOf } from './replyHead.js';
+import { SERVICE_BOT, svcNameOf } from '@core/botName.mjs';
+import { byRecent, roomWhen } from './navLists.js';
+import './conversations.css';
+
+function preview(r) {
+  const last = r.last;
+  if (!last || isGone(last)) return r.description || (r.dm ? '대화를 시작해 보세요.' : '아직 메시지가 없어요.');
+  if (last.locked) return lockedText(last);
+  if (last.kind === 'system') { const line = systemText(last); return `${line.who && last.authorName ? `${last.authorName} 님이 ` : ''}${line.text}`; } // 안내 줄은 Mac·말풍선과 같은 글
+  // 서비스 봇 글은 봇 이름 대신 "서비스 봇:"(시안 m.chats). 사람의 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇")
+  const who = svcNameOf(last) ? `${SERVICE_BOT}: ` : last.authorName ? `${authorOf(last, { botAlias: last.authorBotAlias })}: ` : ''; // 봇 글은 봇 이름(서버가 실은 별칭, 없으면 "○○님의 봇", 글쓴이 줄과 같은 말)
+  // 미리보기는 한 줄 글자로: 알림·Mac 대화 목록과 같은 정리(plainPreview)를 씁니다. 투표·사다리 블록은 "[투표 제안]"으로 바뀌고,
+  // 줄바꿈이 합쳐져 줄 중간에 온 블록도 원문(JSON)이 남지 않습니다(2026-11 점검: 따로 만든 정리가 `-activity {"kind":…}` 를 남겼음).
+  const body = plainPreview(String(last.body || '')).replace(/\s+/g, ' ').trim();
+  return `${r.dm ? '' : who}${body || '첨부'}`;
+}
+const when = roomWhen;
+export { byRecent };
+
+// plain: 찾기 결과 줄(시각·배지·표시 없이 이름과 미리보기만)
+export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false }) {
+  const unread = r.unread || 0;
+  const press = useLongPress(() => onLong?.(r), { onTap: () => { haptic('tap'); onOpen(r.id); } }); // onLong 이 있으면 길게 눌러 메뉴(그룹에 넣기)
+  const label = [
+    r.dm ? `${r.title} 님과의 다이렉트 메시지` : `채널 ${r.title}`,
+    r.mentions ? `나를 부른 글 ${r.mentions}개` : '',
+    unread ? `안 읽은 글 ${unread}개` : '',
+    r.muted ? '알림 끔' : '',
+    preview(r),
+    shortWhen(when(r)),
+  ].filter(Boolean).join(', ');
+  return (
+    <li className={enter?.className} style={enter?.style}>
+      <button type="button" className={`room-row${unread ? ' unread' : ''}`} {...(onLong ? press : { onClick: () => { haptic('tap'); onOpen(r.id); } })} aria-label={label}>
+        {r.dm
+          ? <Avatar id={r.dm.userId} name={r.title} tone={r.dm.tone} photoV={r.dm.photoV} size="lg" />
+          : <Avatar id={r.id} name={r.title} channel size="lg" />}
+        <span className="room-main" aria-hidden="true">
+          <span className="room-line">
+            <span className="room-name">{r.title}</span>
+            {!plain && r.favorite ? <Icon.Star size={13} className="room-flag star" /> : null}
+            {!plain && r.muted ? <Icon.BellOff size={13} className="room-flag" /> : null}
+            {!plain && <span className="room-when">{shortWhen(when(r))}</span>}
+          </span>
+          <span className="room-line">
+            <span className="room-preview">{preview(r)}</span>
+            {!plain && r.mentions > 0 ? <span className="badge danger at">@{r.mentions > 9 ? '9+' : r.mentions}</span> : null}
+            {!plain && unread > 0 ? <Badge n={unread} tone={r.muted ? 'quiet' : ''} /> : null}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}

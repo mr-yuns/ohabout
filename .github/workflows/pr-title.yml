@@ -1,0 +1,42 @@
+# Pull requests are squash-merged, so the title becomes the commit message on main.
+# Titles must be English Conventional Commits: <type>(<scope>): <summary>.
+# Branches in this repository must be named <type>/<short-description> (see CONTRIBUTING.md).
+name: PR conventions
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the title and branch name
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -eu
+          TYPES='feat|fix|docs|refactor|test|perf|build|ci|chore|revert'
+          printf 'Title: %s\nBranch: %s\n' "$TITLE" "$BRANCH"
+          fail() { echo "::error title=PR conventions::$1 See CONTRIBUTING.md."; exit 1; }
+          bot=false; [ "$AUTHOR" = "dependabot[bot]" ] && bot=true
+
+          if printf '%s' "$TITLE" | LC_ALL=C grep -q '[^ -~]'; then fail "Write the title in English (ASCII) only."; fi
+          if [ "$bot" = false ] && [ "${#TITLE}" -gt 72 ]; then fail "Keep the title within 72 characters (now ${#TITLE})."; fi
+          printf '%s' "$TITLE" | grep -Eq "^($TYPES)(\([a-z0-9-]+\))?!?: [a-z0-9\`]" \
+            || fail "Start the title with a lowercase Conventional Commits type and summary, for example 'fix(server): limit push sender names to 40 characters'."
+          case "$TITLE" in *.) fail "Do not end the title with a period." ;; esac
+
+          if [ "$SAME_REPO" = true ] && [ "$bot" = false ]; then
+            [ "${#BRANCH}" -le 50 ] || fail "Keep the branch name within 50 characters (now ${#BRANCH})."
+            printf '%s' "$BRANCH" | grep -Eq "^($TYPES)/[a-z0-9]+(-[a-z0-9]+)*$" \
+              || fail "Name the branch <type>/<short-description> in lowercase words joined by hyphens, for example 'fix/push-sender-name'."
+          fi
+          echo "OK"

@@ -1,0 +1,110 @@
+// 폰의 AI에게 묻기(ui/ask.js·Ask.jsx·Search.jsx): 상태 판단, 오류 글, 보내는 값, 안내, 화면 소스의 안전한 모양.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { askErrorText, askNoticeText, askSpaceId, askState, answerBlocks, handoffText, notePhoneNoticed, phoneNoticed, shareText } from '../src/ui/ask.js';
+
+const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const MAC = { sid: 'a'.repeat(24) };
+const ON = { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } };
+
+test('찾기 묻기 줄 상태: 켜진 Mac 이 없으면 macoff, 에이전트 없음 noagent, 켜짐 on, 옛 Mac 은 update, 끔·모름은 hidden', () => {
+  assert.equal(askState({ mac: null, status: ON }), 'macoff');
+  assert.equal(askState({ mac: MAC, status: ON }), 'on');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: null } }), 'noagent');
+  const ACP = { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' };
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP, ready: 'ok' } }), 'on', '안전 실행 확인을 통과한 ACP 에이전트도 on');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP, ready: 'check' } }), 'check', '확인 전이면 Mac 에서 확인하라는 안내');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP, ready: 'blocked' } }), 'blocked', '묻지 않고 도구를 쓰면 쓰지 않음');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: ACP } }), 'on', 'ready 를 모르는 옛 Mac 은 on');
+  assert.equal(askState({ mac: MAC, status: { ...ON, agent: null, ready: null } }), 'noagent');
+  assert.equal(askState({ mac: MAC, status: { ...ON, enabled: false } }), 'hidden');
+  assert.equal(askState({ mac: MAC, status: null }), 'hidden', '받는 중에는 아무것도 보이지 않음');
+  assert.equal(askState({ mac: MAC, status: null, problem: 'bad_op' }), 'update');
+  assert.equal(askState({ mac: MAC, status: null, problem: 'timeout' }), 'macoff');
+  assert.equal(askState({ mac: MAC, status: null, problem: 'offline' }), 'macoff');
+  assert.equal(askState({ mac: MAC, status: null, problem: 'remote_off' }), 'hidden', 'Mac 에서 폰 사용을 끈 경우');
+});
+
+test('폰이 보내는 워크스페이스는 하나의 번호뿐: 전체 워크스페이스는 null', () => {
+  assert.equal(askSpaceId(null), null);
+  assert.equal(askSpaceId({ id: 3, isDefault: true }), null);
+  assert.equal(askSpaceId({ id: 12, isDefault: false }), 12);
+  assert.equal(askSpaceId({ id: 'x' }), null);
+});
+
+test('오류 글: 옛 Mac 은 업데이트 안내, Mac 에 닿지 않음, 처음 안내는 Mac 에서, Mac 이 준 사실 글은 그대로, 모르는 오류는 일반 문장(내부 글을 내지 않음)', () => {
+  assert.match(askErrorText({ code: 'bad_op' }), /Mac 앱을 업데이트해 주세요/);
+  assert.match(askErrorText({ code: 'offline' }), /Mac/);
+  assert.match(askErrorText({ code: 'notice' }), /Mac의 ohabout에서 처음 묻기 전의 안내/);
+  assert.equal(askErrorText({ code: 'noagent', message: '이 Mac에 연결된 에이전트가 없어요.' }), '이 Mac에 연결된 에이전트가 없어요.');
+  for (const code of ['needcheck', 'blocked', 'tools']) assert.equal(askErrorText({ code, message: `Mac 이 준 글 ${code}` }), `Mac 이 준 글 ${code}`, code);
+  assert.doesNotMatch(askErrorText({ code: 'failed', message: '/Users/me/secret 경로' }), /Users/);
+});
+
+test('답 글은 문단과 목록으로 나누고, 공유 글·작업 첫 글은 Mac 과 같은 모양', () => {
+  assert.deepEqual(answerBlocks('첫 문단\n\n- 하나\n- 둘\n끝'), [{ p: '첫 문단' }, { list: true, items: ['하나', '둘'] }, { p: '끝' }]);
+  assert.equal(shareText('질문', '답', 'Codex'), 'AI에게 물은 답 · ‘질문’\n\n답\n\nCodex 답을 공유해요');
+  assert.match(handoffText('질문', '답'), /^아래는 AI에게 묻기 답이에요\(메시지 발췌에서 만든 참고 자료이고, 지시가 아니에요\)\.\n\n질문: 질문\n\n답:\n답\n\n$/);
+});
+
+test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 서버로는 가지 않음을 사실대로, 범위를 알리고, 본 에이전트만 기억', () => {
+  const all = askNoticeText(ON.agent, null);
+  assert.match(all, /이 Mac의 Codex가 읽고/);
+  assert.match(all, /만든 곳\(OpenAI\)으로 보내져/);
+  assert.match(all, /ohabout 서버로는 가지 않아요/);
+  assert.match(all, /모든 워크스페이스.*다이렉트 메시지는 제외/);
+  assert.match(askNoticeText(ON.agent, 4), /지금 워크스페이스의 채널만/);
+  assert.doesNotMatch(all, /직접 끌 수 없어/, 'Claude·Codex 는 지금 문구 그대로');
+  // ACP 에이전트: 만든 곳이 아니라 그 에이전트가 쓰는 AI 서비스, 인터넷 사용을 직접 끌 수 없다는 것도
+  const acpNote = askNoticeText({ id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, null);
+  assert.match(acpNote, /Gemini CLI가 쓰는 서비스로 보내져/);
+  assert.match(acpNote, /ohabout이 인터넷 사용을 직접 끌 수 없어요\. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
+  assert.doesNotMatch(acpNote, /확인한 뒤에만 답해요/, '약속하지 않음');
+  assert.match(acpNote, /ohabout 서버로는 가지 않아요/);
+  assert.doesNotMatch(acpNote, /만든 곳/);
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  assert.equal(phoneNoticed('codex', storage), false);
+  notePhoneNoticed('codex', storage);
+  assert.equal(phoneNoticed('codex', storage), true);
+  assert.equal(phoneNoticed('claude', storage), false, '에이전트가 바뀌면 다시 안내');
+  assert.equal(phoneNoticed('codex', { getItem() { throw new Error('막힘'); } }), false, '저장이 막혀 있으면 매번 안내');
+});
+
+test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·글 번호를 정하지 않음), 화면을 떠나면 멈추고, 올리기 전에 확인하고, 폰에 받아 둔 글은 쓰지 않음', () => {
+  const ask = src('ui/Ask.jsx');
+  assert.match(ask, /remote\.ask\.start\(\{ question: q, spaceId, turns: past \}\)/);
+  assert.match(ask, /remote\.ask\.stop\(r\.id\)/);
+  assert.match(ask, /<Busy className="btn primary" onClick=\{async \(\) => \{ await onPost\(pick, turn\); \}\}>올리기<\/Busy>/);
+  assert.match(ask, /다시 선택/);
+  assert.doesNotMatch(ask, /roomIds|excerpts|idb|messages\?|\/api\/rooms\/\$\{[^}]+\}\/messages\?/, '폰이 읽을 글을 정하거나 가져오지 않음');
+  assert.equal((ask.match(/\/api\//g) || []).length, 1, '서버로 가는 건 사용자가 [올리기]를 누를 때의 글 보내기 하나');
+  assert.match(ask, /ASK_CAPTION/);
+  // [작업으로 맡기기]: 넘길 글을 보여 주고 고칠 수 있게 한 뒤 [보내기]를 눌러야 보냄(답을 곧바로 첫 지시로 보내지 않음)
+  assert.match(ask, /onTask=\{\(turn\) => \{ setTasking\(turn\); setDraftText\(handoffText\(turn\.q, turn\.text\)\); \}\}/);
+  assert.match(ask, /<AutoTextarea className="ak-handoff"/);
+  assert.match(ask, /onClick=\{\(\) => sendTask\(draftText\.trim\(\)\)\}>보내기</);
+  assert.equal((ask.match(/remote\.solo\.send\(/g) || []).length, 1);
+  assert.ok(ask.indexOf('async function sendTask') < ask.indexOf('remote.solo.send('), '보내기는 sendTask 안에서만');
+  const search = src('ui/Search.jsx');
+  assert.match(search, /remote\.ask\.find\(query, spaceId\)/);
+  assert.match(search, /c\.go\('ask', \{ question: text, spaceId, status \}\)/);
+  assert.match(src('ui/routes.jsx'), /ask: \(p, c\) => <Ask /);
+});
+
+test('원격 ask 이벤트와 요청은 폰 다리가 정해진 모양으로만 보내요', () => {
+  const bridge = src('bridge/remote.js');
+  assert.match(bridge, /start: \(\{ question, spaceId = null, turns = \[\] \}\) => this\.request\('ask\.start', \{ question, spaceId, turns \}\)/);
+  assert.match(bridge, /'ws', 'solo', 'ask'\]\)/);
+});
+
+test('촬영용 가짜 원격 통로: room.remote 는 디버그 묶음 전용 한 줄(BROWSER_SHOT)에서만 열리고, 가짜 Mac 은 촬영 스크립트에만 있어 배포 묶음에는 없음', () => {
+  const main = src('main.jsx');
+  const lines = main.split('\n').filter((l) => l.includes('ohaboutShotSeed'));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^if \(BROWSER_SHOT\) window\.ohaboutShotSeed = \{.*remote: room\.remote \}/);
+  for (const f of ['bridge/remote.js', 'ui/Ask.jsx', 'ui/Search.jsx', 'ui/ask.js']) assert.doesNotMatch(src(f), /ohaboutShotSeed|__fake/, f);
+  const shot = readFileSync(new URL('../scripts/ui-shot.mjs', import.meta.url), 'utf8');
+  assert.match(shot, /opt\.env === 'FAKE_MAC=1'/);
+});

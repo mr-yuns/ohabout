@@ -1,0 +1,194 @@
+// 서비스 봇 화면의 계산(src/lib/serviceBots.js)과 대화 설정 카드 규칙(core/serviceBotSetup.mjs): 상태 한 줄의 우선순위, 목록 묶음, 예약 글·폼 왕복,
+// 진행 카드 읽기, 멘션 후보·부를 수 없는 봇, 제안 받기·버리기·"이미 바뀌었어요", 카드 문구, 템플릿 이벤트 이름.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  TEMPLATES, botStatus, cardOf, chipOf, groupBots, handleFrom, handleProblem, scheduleForm, scheduleFromForm, scheduleText, setupCard, svcMentionCandidates, svcMentionRole, svcMentionsOf,
+  setupCardsOf, triggerFilter, triggerSentence, triggerTitle, weekUsage, askRow,
+} from '../src/lib/serviceBots.js';
+import { cleanSetup, setupDone, setupRules, setupsOf, takeSetups } from '../core/serviceBotSetup.mjs';
+import { cleanSchedule } from '../core/serviceBotSchedule.mjs';
+import { EVENTS } from '../core/hookPresets/events.mjs';
+import { cardText, chips } from '../electron/serviceBots/post.mjs';
+import { failText } from '../core/serviceBotText.mjs';
+
+const NOW = Date.parse('2026-12-02T09:00:00+09:00');
+
+test('상태 한 줄: 확인 필요 > 일하는 중 > 기다리는 중 > 실패 > 멈춤 > 다음 실행', () => {
+  const bot = { state: 'on', places: [{ roomId: 1 }] };
+  assert.equal(botStatus(bot, { asks: 2, runs: [{ state: 'running' }] }).key, 'asks');
+  assert.equal(botStatus(bot, { asks: 2 }).text, '확인 2개 · 승인을 기다려요');
+  assert.equal(botStatus(bot, { active: [{ step: '테스트 돌리는 중' }], runs: [{ state: 'waiting_mac' }] }).text, '일하는 중 · 테스트 돌리는 중');
+  assert.equal(botStatus(bot, { runs: [{ state: 'waiting_mac' }, { state: 'waiting_mac' }] }).text, '기다리는 중 · 2개');
+  assert.equal(botStatus(bot, { lastFailed: true, next: '2026-12-03T00:00:00Z' }).key, 'failed');
+  assert.equal(botStatus({ ...bot, state: 'paused' }, { next: '2026-12-03T00:00:00Z' }).text, '멈춤');
+  assert.match(botStatus(bot, { next: '2026-12-03T00:00:00Z' }, NOW).text, /^다음 실행 /);
+  assert.equal(botStatus({ state: 'on', places: [] }).text, '아직 둔 곳이 없어요');
+});
+
+test('목록 묶음: 확인 필요 · 내 봇 · 이 Mac에서 실행하지 않음, 찾기는 이름·핸들', () => {
+  const bots = [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', thisMac: true }, { id: 2, name: '주간 보고 봇', handle: 'weekly', thisMac: true }, { id: 3, name: '배포 알림 봇', handle: 'deploy', thisMac: false }];
+  const g = groupBots(bots, (id) => (id === 2 ? 1 : 0));
+  assert.deepEqual(g.map((x) => [x.key, x.bots.map((b) => b.id)]), [['asks', [2]], ['mine', [1]], ['other', [3]]]);
+  assert.deepEqual(groupBots(bots, () => 0, 'GUARD').map((x) => x.bots.map((b) => b.id)), [[1]]);
+  assert.deepEqual(groupBots(bots, () => 0, '없는').length, 0);
+});
+
+test('예약 글과 폼 왕복: 서버가 저장한 cron 을 폼으로 열어 다시 보내면 같은 예약', () => {
+  for (const raw of [{ every: 'weekdays', time: '09:00', tz: 'Asia/Seoul' }, { every: 'day', time: '18:30', tz: 'Asia/Seoul' }, { every: 'week', day: 1, time: '09:00', tz: 'Asia/Seoul' }, { every: 'hour', minute: 15, tz: 'Asia/Seoul' }, { cron: '0 9 1 * *', tz: 'Asia/Seoul' }]) {
+    const saved = cleanSchedule(raw, NOW);
+    assert.deepEqual(cleanSchedule(scheduleFromForm(scheduleForm(saved)), NOW), saved, JSON.stringify(raw));
+  }
+  assert.equal(scheduleText({ cron: '0 9 * * 1-5', tz: 'Asia/Seoul' }, 'Asia/Seoul'), '평일 09:00');
+  // 보는 사람의 시간대가 다르면 예약의 시간대를 붙여요(이 기기의 시간대에 기대지 않게 보는 시간대를 넘겨 확인)
+  assert.equal(scheduleText({ cron: '0 9 * * 1-5', tz: 'Asia/Seoul' }, 'UTC'), '평일 09:00 (Asia/Seoul)');
+  assert.equal(scheduleText({ cron: '15 * * * *', tz: 'Asia/Seoul' }, 'America/New_York'), '매시간 15분 (Asia/Seoul)');
+  assert.equal(scheduleText({ cron: '30 18 * * *', tz: 'Asia/Seoul' }, 'Asia/Seoul'), '매일 18:30');
+  assert.equal(scheduleText({ cron: '0 9 * * 1', tz: 'Asia/Seoul' }, 'Asia/Seoul'), '매주 월 09:00');
+  assert.equal(scheduleText({ cron: '15 * * * *', tz: 'Asia/Seoul' }, 'Asia/Seoul'), '매시간 15분');
+  assert.equal(scheduleText({ cron: '0 9 1 * *', tz: 'Asia/Seoul' }, 'Asia/Seoul'), 'cron 0 9 1 * *');
+  assert.match(scheduleText({ cron: '0 9 * * *', tz: 'America/New_York' }), /\(America\/New_York\)$/);
+});
+
+test('트리거 이름·거르기·미리 보기 문장', () => {
+  assert.equal(triggerTitle({ kind: 'webhook', action: 'raw', hook: { preset: 'gitlab' } }), 'GitLab 웹훅 · 그대로 올리기');
+  assert.equal(triggerTitle({ kind: 'mention' }, 'CI 지킴이'), '멘션 @CI 지킴이');
+  const runs = [{ triggerId: 1, state: 'failed' }];
+  assert.ok(triggerFilter({ id: 1, state: 'on' }, runs, 'failed'));
+  assert.ok(triggerFilter({ id: 2, state: 'paused' }, runs, 'never'));
+  assert.ok(!triggerFilter({ id: 2, state: 'paused' }, runs, 'on'));
+  assert.equal(triggerSentence({ kind: 'schedule', schedule: { cron: '0 9 * * 1-5', tz: 'Asia/Seoul' }, room: '배포 준비', viewer: 'Asia/Seoul' }), '평일 09:00마다 → 에이전트가 지시대로 일하고 결과를 배포 준비에 올려요.');
+  assert.equal(triggerSentence({ kind: 'schedule', schedule: { cron: '0 9 * * 1-5', tz: 'Asia/Seoul' }, room: '배포 준비', viewer: 'UTC' }), '평일 09:00 (Asia/Seoul)마다 → 에이전트가 지시대로 일하고 결과를 배포 준비에 올려요.');
+  assert.match(triggerSentence({ kind: 'webhook', preset: 'github', action: 'raw', events: ['issues.opened'] }), /GitHub 웹훅.*\(1가지 이벤트만\).*에이전트 없이.*봇 화면에 남겨요/);
+});
+
+test('진행 카드: 실행기가 쓴 본문(cardText)을 상태·단계·칩으로 읽고, 실행 상태가 더 새로우면 따라요', () => {
+  const running = cardOf(cardText({ state: 'running', step: '테스트 돌리는 중', steps: ['로그 읽기', '원인 찾기'] }), { state: 'running' });
+  assert.deepEqual([running.state, running.step, running.steps], ['running', '테스트 돌리는 중', ['로그 읽기', '원인 찾기']]);
+  assert.equal(cardOf(cardText({ state: 'running', step: 'x' }), { state: 'needs_owner' }).state, 'needs_owner');
+  assert.equal(cardOf(cardText({ state: 'needs_owner', waitFor: 'Bash' })).step, 'Bash');
+  const done = cardOf(cardText({ state: 'done', result: '원인을 찾았어요.\n- 카드 만료', chipLine: chips({ pr: { number: 131, url: 'https://github.com/o/r/pull/131' }, files: 2, ms: 360000 }) }), { state: 'done' });
+  assert.equal(done.state, 'done');
+  assert.equal(done.text, '원인을 찾았어요.\n- 카드 만료');
+  assert.deepEqual(done.chips.map(chipOf), [{ kind: 'pr', label: 'PR #131', url: 'https://github.com/o/r/pull/131' }, { kind: 'plain', label: '파일 2개 바뀜' }, { kind: 'plain', label: '6분' }]);
+  assert.equal(cardOf(cardText({ state: 'failed', error: 'secret_withheld' })).error, failText('secret_withheld'));
+  assert.equal(cardOf(cardText({ state: 'cancelled' })).state, 'cancelled');
+  assert.equal(cardOf(cardText({ state: 'requeued' }), { state: 'waiting_mac' }).state, 'waiting');
+  assert.equal(cardOf('그대로 올린 글', null).state, 'plain');
+});
+
+test('멘션: 후보는 이름·핸들로, 부를 수 없는 봇은 "○○님만", 보낼 때 막고 긴 이름부터 맞춤', () => {
+  const bots = [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', ownerName: '김하늘', canAsk: false }, { id: 2, name: 'CI', handle: 'ci', ownerName: '나주인', canAsk: true }];
+  const c = svcMentionCandidates(bots, 'ci');
+  assert.deepEqual(c.map((x) => [x.id, x.canAsk]), [[1, false], [2, true]]);
+  assert.equal(svcMentionRole(c[0]), '서비스 봇 · 김하늘님만 부를 수 있어요');
+  assert.equal(svcMentionRole(c[1]), '서비스 봇 · 나주인님');
+  assert.match(svcMentionsOf('@CI 지킴이 봐 줘', bots).error, /김하늘님만/);
+  assert.deepEqual(svcMentionsOf('@CI 봐 줘', bots), { ids: [2], error: '' });
+  assert.deepEqual(svcMentionsOf('그냥 글', bots), { ids: [], error: '' });
+});
+
+test('멘션: 긴 구성원 이름, 봇 이름이 포함된 단어, 주소와 코드에서 봇을 부르지 않아요', () => {
+  const bots = [{ id: 1, name: '배포', canAsk: false }, { id: 2, name: '배포 지킴이' }];
+  const members = [{ name: '배포 담당' }];
+  const none = { ids: [], error: '' };
+  assert.deepEqual(svcMentionsOf('@배포담당 확인 부탁', bots), none);
+  assert.deepEqual(svcMentionsOf('@배포 담당 확인 부탁', bots, members), none);
+  assert.deepEqual(svcMentionsOf('팀@배포.com, `@배포`, https://local/@배포', bots), none);
+  assert.deepEqual(svcMentionsOf('(@배포 지킴이), 확인해 줘. @배포 지킴이도 아님.', bots), { ids: [2], error: '' });
+  assert.match(svcMentionsOf('@배포: 확인 부탁', bots).error, /부를 수 있어요/);
+});
+
+test('설정 제안 받기: 알려 준 방·사람만, 맞지 않으면 버림, 주인 대화가 아니면 모두 버리고 글에서는 늘 뺌', () => {
+  const known = { rooms: [50], people: [8], now: NOW };
+  assert.equal(cleanSetup({ type: 'place', room: 99 }, known), null);
+  assert.deepEqual(cleanSetup({ type: 'place', room: 50, extra: 1 }, known), { type: 'place', room: 50 });
+  assert.equal(cleanSetup({ type: 'schedule', schedule: { every: 'hour', minute: 99, tz: 'Asia/Seoul' } }, known), null);
+  assert.equal(cleanSetup({ type: 'schedule', schedule: { cron: '* * * * *', tz: 'Asia/Seoul' } }, known), null, '5분보다 잦은 예약');
+  assert.equal(cleanSetup({ type: 'who', whoCanAsk: 'list', people: [9] }, known), null);
+  assert.equal(cleanSetup({ type: 'permission', permission: 'root' }, known), null);
+  assert.equal(cleanSetup({ type: 'connect', provider: 'google' }, known), null, '아직 연결을 제안할 수 없는 공급자(Google 은 PR 12)');
+  assert.deepEqual(cleanSetup({ type: 'webhook', preset: 'evil', action: 'raw', instructions: 'x', room: 50 }, known), { type: 'webhook', title: '', preset: 'generic', action: 'raw', room: 50, instructions: '' });
+  const text = '켤게요.\n<ohabout-setup>{"type":"mention"}</ohabout-setup>\n<OHABOUT-SETUP >{"type":"place","room":50}</ohabout-setup>\n끝.';
+  assert.deepEqual(takeSetups(text, { keep: true, known }), { text: '켤게요.\n끝.', setups: [{ type: 'mention' }, { type: 'place', room: 50 }] });
+  assert.deepEqual(takeSetups(text, { keep: false, known }), { text: '켤게요.\n끝.', setups: [] });
+  const many = Array.from({ length: 8 }, () => '<ohabout-setup>{"type":"mention"}</ohabout-setup>').join('\n');
+  assert.equal(takeSetups(many, { keep: true }).setups.length, 5);
+  assert.deepEqual(setupsOf([{ type: 'place', room: 50 }, { type: 'place', room: 77 }, 'x'], known), [{ type: 'place', room: 50 }]);
+  const rules = setupRules({ rooms: [{ id: 50, title: '배포\n준비', placed: true }], people: [{ id: 8, name: '이동료' }] });
+  assert.match(rules, /50: 배포 준비 \(채널\) · 봇을 둠/);
+  assert.match(rules, /외부 연결은 아직 이 서버에서 쓸 수 없어요/);
+});
+
+test('대화 카드: 확인한 구성원만 남기고 연결 기능을 끌 때도 다른 카드의 상태를 유지해요', () => {
+  const saved = [
+    { type: 'connect', provider: 'gitlab' },
+    { type: 'who', whoCanAsk: 'list', people: [8, 9] },
+    { type: 'mention' },
+  ];
+  assert.deepEqual(setupCardsOf(saved, { extOn: false, people: null }), [{ index: 2, setup: { type: 'mention' } }]);
+  assert.deepEqual(setupCardsOf(saved, { extOn: false, people: [8] }), [
+    { index: 1, setup: { type: 'who', whoCanAsk: 'list', people: [8] } },
+    { index: 2, setup: { type: 'mention' } },
+  ]);
+  assert.equal(setupCardsOf(saved, { extOn: true, people: [] })[0].setup.type, 'connect');
+});
+
+test('"이미 바뀌었어요": 폼에서 먼저 바꿨으면 카드가 흐려짐(웹훅은 여러 개라 늘 새로)', () => {
+  const sched = cleanSetup({ type: 'schedule', schedule: { every: 'weekdays', time: '09:00', tz: 'Asia/Seoul' }, room: 50 }, { now: NOW });
+  const state = { bot: { whoCanAsk: 'list', askList: [8, 9], places: [{ roomId: 50 }] }, settings: { permission: 'acceptEdits' }, triggers: [{ kind: 'schedule', schedule: { cron: '0 9 * * 1-5', tz: 'Asia/Seoul' }, targetRoom: 50 }, { kind: 'mention', state: 'paused' }] };
+  assert.equal(setupDone(sched, state), true);
+  assert.equal(setupDone({ ...sched, room: null }, state), false);
+  assert.equal(setupDone({ type: 'mention' }, state), false, '멈춘 멘션은 아직 아님');
+  assert.equal(setupDone({ type: 'place', room: 50 }, state), true);
+  assert.equal(setupDone({ type: 'who', whoCanAsk: 'list', people: [9, 8] }, state), true);
+  assert.equal(setupDone({ type: 'who', whoCanAsk: 'list', people: [8] }, state), false);
+  assert.equal(setupDone({ type: 'permission', permission: 'acceptEdits' }, state), true);
+  assert.equal(setupDone({ type: 'webhook', preset: 'generic' }, state), false);
+});
+
+test('카드 문구: 꼬리표·제목·단추·결과 줄', () => {
+  const t = (id) => (id === 50 ? '배포 준비' : `#${id}`);
+  const c = setupCard(cleanSetup({ type: 'schedule', title: '평일 아침 요약', schedule: { every: 'weekdays', time: '09:00', tz: 'Asia/Seoul' }, room: 50 }, { now: NOW }), { roomTitle: t, settings: { permission: 'ask' } });
+  assert.deepEqual([c.kind, c.title, c.action], ['예약 켜기', '평일 아침 요약', '켜기']);
+  assert.deepEqual(c.rows[1], ['결과', { id: 50, title: '배포 준비' }]);
+  assert.equal(setupCard({ type: 'place', room: 50 }, { roomTitle: t, botName: 'CI 지킴이' }).title, '배포 준비에 CI 지킴이를 둘까요?');
+  assert.equal(setupCard({ type: 'who', whoCanAsk: 'me', people: [] }).action, '나만 남기기');
+  assert.equal(setupCard({ type: 'permission', permission: 'bypass' }, { settings: { permission: 'ask' } }).title, '매번 묻기 → 모든 권한');
+});
+
+test('사용량·핸들·알림 줄', () => {
+  const runs = [{ state: 'done', endedAt: '2026-12-01T00:00:00Z', usage: { ms: 360000, inputTokens: 300000, outputTokens: 110000 } }, { state: 'running', startedAt: '2026-12-02T00:00:00Z' }, { state: 'done', endedAt: '2026-11-01T00:00:00Z', usage: { ms: 1 } }];
+  assert.equal(weekUsage(runs, NOW).text, '이번 주 1번 · 6분 · 41만 토큰');
+  assert.equal(weekUsage([], NOW).text, '이번 주 실행 없음');
+  assert.equal(handleFrom('CI Guard!'), 'ci-guard');
+  assert.equal(handleFrom('CI 지킴이'), '');
+  assert.equal(handleProblem('ab'), '영문 소문자·숫자·-로 3~30자예요.');
+  assert.equal(handleProblem('ci-guard'), '');
+  assert.equal(askRow({ id: 1, botName: '릴리스 봇', kind: 'tool', tool: 'Bash', createdAt: new Date(Date.now() - 180e3).toISOString() }, '배포 준비').title, '릴리스 봇 · 명령 실행 승인');
+  assert.match(askRow({ id: 2, botName: 'x', kind: 'svcRun' }).title, /PC 작업 확인/);
+});
+
+test('템플릿 8개: 웹훅 거르기 이벤트는 프리셋이 아는 이름, 예약은 서버가 받는 모양', () => {
+  assert.equal(TEMPLATES.length, 8);
+  for (const t of TEMPLATES) {
+    assert.equal(handleProblem(t.handle), '', t.id);
+    for (const tr of t.triggers) {
+      if (tr.kind === 'webhook') for (const e of tr.filter?.events || []) assert.ok(EVENTS[tr.preset].includes(e), `${t.id}: ${e}`);
+      if (tr.kind === 'schedule') assert.ok(cleanSchedule({ ...tr.schedule, tz: 'Asia/Seoul' }, NOW));
+    }
+  }
+});
+
+test('승인 창: 서비스 봇 실행의 확인은 봇 이름·기한 없음·남이 시작한 실행 경고로 보여요', async () => {
+  const { approvalQuestion, approvalSubject } = await import('../src/lib/aiParts.js');
+  const { approvalContext } = await import('../src/lib/flow.js');
+  const req = { kind: 'svcRun', tool: '서비스 봇 PC 작업', svcBot: { botId: 3, botName: 'CI 지킴이', runId: 9, askId: 1 }, roomId: 5, roomTitle: '배포 준비' };
+  assert.equal(approvalQuestion(req), '서비스 봇이 이 Mac에서 일해도 될까요?');
+  assert.equal(approvalSubject(req), '서비스 봇이');
+  const c = approvalContext(req);
+  assert.match(c.sub, /서비스 봇 ‘CI 지킴이’가 실행하는 중이에요. 기한은 없어요./);
+  assert.match(c.warn, /편집 자동 수락까지/);
+  assert.equal(approvalContext({ ...req, kind: 'tool', tool: 'Bash' }).warn, '');
+  assert.equal(approvalQuestion({ ...req, kind: 'command', tool: 'Bash' }), '명령을 실행해도 될까요?');
+});

@@ -1,0 +1,107 @@
+// 에이전트 사용 한도 보기(Claude·Codex 의 5시간·주간 한도): 에이전트 탭의 짧은 줄 + 자세히 시트, 새 작업·작업 화면의 한 줄.
+// 값은 Mac 이 받아 둔 것을 'limits' 요청으로 받아요(1분 동안은 폰도 다시 묻지 않음). Mac 이 꺼져 있거나 값이 없으면 아무것도 그리지 않아요.
+import React, { useEffect, useState } from 'react';
+import { Icon, Section, Sheet, haptic } from './parts.jsx';
+import { barPercent, cleanLimits, limitLabel, limitLevel, resetText, summaryLine, warnLine } from './aiLimits.js';
+
+const FRESH_MS = 60e3;
+const seen = new Map(); // `${로그인 차례}:${sid}` → { at, data }
+
+/** 이 Mac 의 사용 한도(없으면 null). 켜진 Mac 이 있고 active 일 때 받고, 앱이 앞에 올 때·1분이 지나 다시 열 때 새로 받아요. */
+export function useLimits(room, sid, active) {
+  const key = `${room.epoch ?? 0}:${sid || ''}`;
+  const [data, setData] = useState(() => seen.get(key)?.data || null);
+  useEffect(() => {
+    setData(seen.get(key)?.data || null);
+    if (!active || !sid) return undefined;
+    let alive = true;
+    const load = (force) => {
+      const hit = seen.get(key);
+      if (!force && hit && Date.now() - hit.at < FRESH_MS) return;
+      const remote = room.remote;
+      if (remote?.mac?.sid !== sid || typeof remote.limits !== 'function') return;
+      remote.limits().then((v) => {
+        const next = cleanLimits(v);
+        seen.set(key, { at: Date.now(), data: next });
+        if (alive) setData(next);
+      }).catch(() => { /* 옛 Mac(요청을 모름)·일시적인 오류: 조용히 숨김 */ });
+    };
+    load(false);
+    const onFront = () => load(false);
+    room.on('foreground', onFront);
+    return () => { alive = false; room.off('foreground', onFront); };
+  }, [room, key, sid, active]);
+  return data && data.platforms.length ? data : null;
+}
+
+function Bar({ used, level }) {
+  return <span className={`limit-bar ${level}`} aria-hidden="true"><i style={{ width: `${barPercent(used)}%` }} /></span>;
+}
+
+/** 에이전트 탭 Mac 칩 아래 짧은 줄. 누르면 플랫폼별 자세히 시트. */
+export function LimitStrip({ data }) {
+  const [open, setOpen] = useState(false);
+  if (!data) return null;
+  return (
+    <>
+      <button type="button" className="limit-strip" aria-label="사용 한도 자세히 보기" onClick={() => { haptic('tap'); setOpen(true); }}>
+        <span className="limit-lines">
+          {data.platforms.map((p) => (
+            <span key={p.id} className="limit-line" aria-label={summaryLine(p)}>
+              <b>{p.name}</b>
+              {p.limits.map((l, i) => {
+                const level = limitLevel(l.used, data.warnAt);
+                return <span key={`${l.label}:${i}`} className={`limit-item ${level}`}><span>{l.label} {l.used}%</span><Bar used={l.used} level={level} /></span>;
+              })}
+            </span>
+          ))}
+        </span>
+        <Icon.Right size={14} className="nav-chev" />
+      </button>
+      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} />
+    </>
+  );
+}
+
+/** 플랫폼별 자세히: 한도마다 막대와 "오후 3:20에 다시 채워져요". only 가 있으면 그 플랫폼만. */
+export function LimitSheet({ open, onClose, data, only = '' }) {
+  const list = (data?.platforms || []).filter((p) => !only || p.id === only);
+  return (
+    <Sheet open={open} onClose={onClose} title="사용 한도">
+      {list.map((p) => (
+        <Section key={p.id} title={p.name}>
+          {p.limits.map((l, i) => {
+            const level = limitLevel(l.used, data.warnAt);
+            const reset = resetText(l.resetsAt);
+            return (
+              <div key={`${l.label}:${i}`} className={`limit-row ${level}`} role="group" aria-label={limitLabel(l)}>
+                <span className="limit-row-head"><span>{l.label} 한도</span><b>{l.used}% 사용</b></span>
+                <Bar used={l.used} level={level} />
+                {reset ? <small>{reset}</small> : null}
+              </div>
+            );
+          })}
+        </Section>
+      ))}
+      <p className="sheet-note">Mac이 받아 둔 값이라 1분 정도 늦을 수 있어요. 한도 기준은 각 서비스가 정해요.</p>
+    </Sheet>
+  );
+}
+
+/** 새 작업·작업 화면의 한 줄: 이 에이전트의 한도. 경고 기준을 넘으면 주의 색으로 안내 글도 붙여요. 한도를 모르는 에이전트는 그리지 않아요. */
+export function LimitNote({ data, ai, className = '' }) {
+  const p = data?.platforms?.find((x) => x.id === ai);
+  const [open, setOpen] = useState(false);
+  if (!p) return null;
+  const warn = warnLine(p, data.warnAt);
+  const worst = Math.max(...p.limits.map((l) => l.used));
+  return (
+    <>
+      <button type="button" className={`limit-note ${limitLevel(worst, data.warnAt)} ${className}`.trim()} aria-label={`${summaryLine(p)}. 자세히 보기`} onClick={() => { haptic('tap'); setOpen(true); }}>
+        <span>{warn || summaryLine(p).replace(`${p.name} · `, '')}</span>
+        <Icon.Right size={14} className="nav-chev" />
+      </button>
+      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} only={ai} />
+    </>
+  );
+}

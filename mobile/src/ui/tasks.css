@@ -1,0 +1,131 @@
+/* 에이전트 탭과 새 대화 시트 (2026-11 시각 개편: 대화 탭과 같은 목록 문법) */
+/* 머리줄 왼쪽 Mac 상태: 초록 점 + 이름. 두 대 이상이면 눌러서 바꿔요 */
+.mac-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-base); font-weight: 600; }
+.mac-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac-chip > svg { flex: none; color: var(--sub); }
+button.mac-chip:active { opacity: .55; }
+
+.task-group { margin: 0; }
+.task-group h2 { display: flex; align-items: baseline; gap: .4rem; margin: 0; padding: 18px calc(var(--gut) + var(--right)) 4px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
+.task-group h2 span { color: var(--muted); font-size: var(--fs-md); font-weight: 500; }
+.task-group ul { list-style: none; margin: 0; padding: 0; }
+.task-line { position: relative; display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: var(--tap); padding: 11px calc(var(--gut) + var(--right)) 11px calc(var(--gut) + var(--left)); border: 0; background: transparent; color: var(--ink); text-align: left; }
+/* 줄 사이 선은 글자 시작점부터(앞머리 36 + 간격 12) */
+.task-group li + li .task-line::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--gut) + var(--left) + 48px); border-top: .5px solid var(--sep); }
+.task-line:active { background: var(--press); }
+.task-symbol { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-strong); color: var(--sub); }
+/* 플랫폼 로고(@app/components/AgentIcon.jsx): Mac 설정과 같은 모양. OpenAI 처럼 글자색을 쓰는 로고는 본문 색으로 */
+.task-symbol .agent-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--ink); }
+.task-symbol .agent-icon img { display: block; border-radius: 4px; }
+.task-symbol .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-weight: 600; line-height: 1; }
+.task-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.task-text strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-size: var(--fs-base); font-weight: 500; line-height: 1.38; overflow-wrap: anywhere; } /* 긴 제목은 두 줄까지. 새 답변이 있는 줄만 600(Mac 목록과 같음) */
+.task-line.unread .task-text strong { font-weight: 600; }
+.task-text small { display: block; min-width: 0; color: var(--sub); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-text small svg { vertical-align: -2px; margin-right: 3px; }
+.task-dot { margin-inline: 2px; color: var(--muted); }
+.task-trailing { flex: none; display: flex; align-items: flex-end; flex-direction: column; gap: 9px; padding-top: 2px; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+/* 새 답변: 제목 굵게 + 줄 끝 강조색 점 하나(Mac 목록과 같은 표시). 시각은 다른 줄과 같은 색이에요(같은 뜻을 두 번 말하지 않게). */
+.task-unread { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+/* 일하는 중: 시각 아래 강조색 작은 스피너 하나(.spin.md.accent, Mac 목록 줄의 SessionStatus 와 같은 자리·뜻). 새 답변 점과 같은 자리예요. */
+.task-agent-group h2 { color: var(--ink); }
+.large-text .task-symbol { display: none; }
+.large-text .task-line { flex-wrap: wrap; }
+.large-text .task-group li + li .task-line::before { left: calc(var(--gut) + var(--left)); }
+
+/* 승인 대기: 목록 맨 위 노란 띠(여러 개면 띠 안에 줄을 쌓음) */
+.task-approvals { margin: 6px calc(var(--gut) + var(--right)) 2px calc(var(--gut) + var(--left)); border-radius: var(--r-lg); background: var(--warn-bg); overflow: hidden; }
+.task-approvals ul { list-style: none; margin: 0; padding: 0; }
+.task-approvals li + li { border-top: .5px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+.task-approval { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 12px 12px 12px 12px; border: 0; background: none; color: var(--ink); text-align: left; }
+.task-approval:active { background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.task-approval-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn-ink); }
+.task-approval .task-text strong { font-weight: 600; -webkit-line-clamp: 1; }
+.task-approval .task-text small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; color: var(--ink-2); overflow-wrap: anywhere; }
+.task-approval .ap-left { flex: none; align-self: flex-start; padding-top: 2px; color: var(--warn-ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; background: none; }
+
+.task-request textarea { min-height: 7rem; resize: none; }
+html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있으면 작은 폰에서 시트 안이 좁아요 */
+.task-options { margin-bottom: 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.task-options .task-field { margin: 0; }
+.task-options .task-field:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+@media (max-width: 360px) {
+  .task-options { grid-template-columns: 1fr; }
+}
+
+.large-text .task-options { grid-template-columns: 1fr; }
+
+
+/* 거르기: 플랫폼 칩 한 줄 + 오른쪽 끝 정렬 글자 단추 */
+.task-filters { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin: 2px 0 0; padding: 0 calc(var(--gut) + var(--right)) 0 0; }
+.task-chips { flex: 1; min-width: 0; margin: 0; padding-bottom: 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--gut)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--gut)), transparent); } /* 오른쪽 끝이 흐려져 더 밀 수 있다고 알려요(칩이 뚝 잘려 보이지 않게) */
+.task-chips .chat-chip { display: inline-flex; align-items: center; gap: 6px; }
+.task-chips .chat-chip .agent-icon { display: inline-flex; color: var(--ink); }
+.task-sort { flex: none; display: inline-flex; align-items: center; gap: 3px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
+.task-sort:active { opacity: .55; }
+/* 칩이 넘치면 정렬 단추 앞에서 잘리지 않고 흐려지며 사라지게 */
+.task-chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right: 20px; }
+.task-chips .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--surface); color: var(--ink-2); font-weight: 600; line-height: 1; }
+/* 홈 섹션 머리의 [목록 ›](그 탭으로): 제목 줄 오른쪽 끝 */
+.home-group h2 { align-items: center; }
+.home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; min-height: max(44px, var(--tap)); padding: 0 2px 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 500; }
+/* 내 메모(HomeMemo.jsx): 쓰기 칸 + [저장], 줄은 글(줄바꿈 그대로, 4줄까지) · 고정·때 */
+.memo-new { display: flex; align-items: flex-end; gap: 8px; padding: 6px calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); }
+.memo-input { flex: 1; min-width: 0; min-height: 44px; resize: none; border: .5px solid var(--sep); border-radius: var(--r-md); background: var(--fill, var(--surface)); padding: 10px 12px; font: inherit; font-size: max(16px, var(--fs-md)); line-height: 1.4; color: var(--ink); }
+.memo-save { flex: none; min-height: 44px; }
+.memo-list { list-style: none; margin: 0; padding: 0; }
+.memo-row { width: 100%; display: flex; flex-direction: column; gap: 3px; padding: 10px calc(var(--gut) + var(--right)) 10px calc(var(--gut) + var(--left)); border: 0; background: none; text-align: left; color: var(--ink); }
+.memo-list li + li .memo-row { border-top: .5px solid var(--sep); }
+.memo-row.pinned { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.memo-text { font-size: var(--fs-md); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.memo-link { color: var(--accent-ink); text-decoration: underline; }
+.memo-meta { display: flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-sm); }
+.memo-edit { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 12px; }
+.memo-edit .memo-input { min-height: 140px; }
+
+/* 에이전트 탭: 큰 제목 아래 Mac 칩(시안 m.agents: ● MacBook Pro ▾) */
+.task-mac { display: flex; padding: 2px 16px 8px; }
+
+/* 에이전트 작업 줄: 구분선 없이 면으로 이어진 줄, 제목 15px, 부제 "에이전트 · □ 폴더" 13px */
+.task-screen .task-group li + li .task-line::before { display: none; }
+.task-screen .task-line { padding-top: 10px; padding-bottom: 10px; gap: 12px; }
+.task-screen .task-text small { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-md); color: var(--sub); }
+.task-screen .task-text small .task-dot { margin: 0 2px; }
+.task-screen .task-trailing > span { font-size: var(--fs-sm); color: var(--sub); }
+
+/* 승인 요청 목록 화면 */
+.approvals-screen .ap-list-note { margin: 4px calc(var(--gut) + var(--right)) 10px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-sub); line-height: 1.45; }
+.ap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ap-lcard { margin: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); padding: 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card, none); display: flex; flex-direction: column; gap: 10px; }
+.ap-lcard-head { display: flex; align-items: flex-start; gap: 10px; }
+.ap-lcard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.ap-lcard-text b { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }
+.ap-lcard-text small { color: var(--sub); font-size: var(--fs-md); line-height: 1.35; overflow-wrap: anywhere; }
+.ap-lcard .ap-btns .btn { height: 36px; min-height: 36px; font-size: var(--fs-base); }
+.task-mac .mac-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-md); }
+.ap-lcard-pre { margin: 0; padding: 5px 10px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink); font-size: var(--fs-md); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ap-lcard-pre.mono { font-family: var(--mono, ui-monospace, monospace); -webkit-line-clamp: 1; }
+
+/* 에이전트 사용 한도(Claude·Codex 5시간·주간): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
+.limit-strip { display: flex; align-items: center; gap: 10px; width: calc(100% - 32px); margin: 0 16px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); text-align: left; }
+.limit-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.limit-line { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-md); }
+.limit-line > b { flex: none; min-width: 5.5em; font-weight: 600; }
+.limit-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: var(--fs-sm); }
+.limit-item.warn { color: var(--warn-ink); }
+.limit-item.full { color: var(--danger-ink); }
+.limit-bar { display: block; height: 4px; border-radius: var(--r-pill); background: var(--chip); overflow: hidden; }
+.limit-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.limit-bar.warn i { background: var(--warn); }
+.limit-bar.full i { background: var(--danger); }
+.limit-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; }
+.limit-row-head { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-base); }
+.limit-row-head b { font-weight: 600; }
+.limit-row.warn .limit-row-head b { color: var(--warn-ink); }
+.limit-row.full .limit-row-head b { color: var(--danger-ink); }
+.limit-row small { color: var(--sub); font-size: var(--fs-md); }
+.limit-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 2px; border: 0; background: none; color: var(--sub); font-size: var(--fs-md); text-align: left; }
+.limit-note.warn { color: var(--warn-ink); }
+.limit-note.full { color: var(--danger-ink); }
+.limit-note.ai-limit { padding: 6px 16px; border-bottom: 1px solid var(--line); }

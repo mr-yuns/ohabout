@@ -1,0 +1,164 @@
+// 이 Mac 의 방 기억(app/electron/botMemory.mjs, docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"):
+//   서버의 잠긴 값이 기준, 이 Mac 의 사본도 잠김(내 열쇠), 오프라인이면 사본에 남겼다가 다음에 올림, 두 Mac 이 동시에 고쳐도 두 줄 모두 남음,
+//   200줄 상한, 서버가 낮은 판·다른 키의 값을 주면 거절, 봇이 기억한 줄에 그 답의 글 번호(msg).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import * as e2ee from '../core/e2ee.mjs';
+import { liveLines, memoryKey, MEMORY_LINES_MAX } from '../core/botMemoryMerge.mjs';
+import { sealAtRest } from '../core/sealed.mjs';
+import { BotMemory } from '../electron/botMemory.mjs';
+
+const pair = e2ee.generateKeyPair();
+const me = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey };
+
+function fakeServer() {
+  const rows = new Map();
+  let online = true;
+  const api = async (method, path, body) => {
+    if (!online) throw Object.assign(new Error('연결 끊김'), { code: 'offline' });
+    const key = path.split('/').pop();
+    if (method === 'GET' && path.startsWith('/api/me/sealed?')) return { items: [...rows].map(([k, v]) => ({ key: k, rev: v.rev, updatedAt: 't' })) };
+    const row = rows.get(key) || { rev: 0, body: null };
+    if (method === 'GET') return { key, ...row };
+    if (body.baseRev !== row.rev) throw Object.assign(new Error('stale'), { code: 'stale', detail: { key, ...row } });
+    rows.set(key, { rev: body.baseRev + 1, body: body.body });
+    return { key, rev: body.baseRev + 1, updatedAt: 't' };
+  };
+  return { api, rows, setOnline: (v) => { online = v; } };
+}
+const mac = (srv, dir, extra = {}) => new BotMemory({ api: srv.api, me: () => me, root: () => dir, server: () => 'http://127.0.0.1:1', ...extra });
+
+test('봇이 기억한 줄은 서버에 잠긴 채로 가고, 이 Mac 의 사본도 잠겨 있어요(평문 없음)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'botmem-'));
+  try {
+    const srv = fakeServer();
+    const changes = [];
+    const m = mac(srv, dir, { onChange: (roomId, doc) => changes.push([roomId, liveLines(doc).length]) });
+    const added = await m.addFromBot(7, [{ text: '점심은 김밥천국', src: [12], vis: 12 }], { msg: 30 });
+    assert.equal(added.length, 1);
+    assert.equal(added[0].msg, 30);
+    const row = srv.rows.get(memoryKey(7));
+    assert.equal(row.rev, 1);
+    assert.ok(!row.body.includes('김밥'));
+    const files = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.json'));
+    assert.equal(files.length, 1);
+    assert.ok(!readFileSync(join(dir, files[0]), 'utf8').includes('김밥'), '사본도 잠김');
+    assert.ok(changes.length >= 1);
+    // 다른 Mac(새 사본)에서 읽어도 같아요
+    const other = mac(srv, mkdtempSync(join(tmpdir(), 'botmem-')));
+    assert.deepEqual(liveLines((await other.load(7)).doc).map((l) => [l.text, l.src, l.by, l.msg]), [['점심은 김밥천국', [12], 'bot', 30]]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('두 Mac 이 같은 판에서 동시에 고쳐도 두 줄이 모두 남아요(409 → 합쳐 다시 보내기)', async () => {
+  const srv = fakeServer();
+  const a = mac(srv, mkdtempSync(join(tmpdir(), 'botmem-a-')));
+  const b = mac(srv, mkdtempSync(join(tmpdir(), 'botmem-b-')));
+  await a.edit(7, { op: 'add', text: '공통 줄' });
+  await b.load(7);
+  await Promise.all([a.edit(7, { op: 'add', text: 'Mac A 줄' }), b.edit(7, { op: 'add', text: 'Mac B 줄' })]);
+  const final = await mac(srv, '').load(7);
+  assert.deepEqual(liveLines(final.doc).map((l) => l.text).sort(), ['Mac A 줄', 'Mac B 줄', '공통 줄'].sort());
+  assert.equal(final.rev, 3);
+});
+
+test('오프라인이면 사본에 남겼다가 다시 연결되면 올려요(그 사이 다른 기기의 고침과 합침)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'botmem-'));
+  try {
+    const srv = fakeServer();
+    const m = mac(srv, dir);
+    await m.edit(7, { op: 'add', text: '처음 줄' });
+    srv.setOnline(false);
+    const off = await m.edit(7, { op: 'add', text: '오프라인 줄' });
+    assert.equal(off.pending, true);
+    srv.setOnline(true);
+    await mac(srv, mkdtempSync(join(tmpdir(), 'botmem-'))).edit(7, { op: 'add', text: '폰 줄' });
+    // 앱을 다시 켠 것처럼 새 객체(같은 사본 폴더)
+    const again = mac(srv, dir);
+    const doc = (await again.load(7)).doc;
+    assert.deepEqual(liveLines(doc).map((l) => l.text).sort(), ['오프라인 줄', '처음 줄', '폰 줄'].sort());
+    assert.equal(srv.rows.get(memoryKey(7)).rev, 3);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('서버가 이 Mac 이 본 것보다 낮은 판(백업으로 되돌림)이면 서버 값을 믿지 않고 이 Mac 의 기억으로 다시 맞춰 알리고, 다른 방의 잠긴 값은 받지 않아요', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'botmem-'));
+  try {
+    const srv = fakeServer();
+    const m = mac(srv, dir);
+    await m.edit(7, { op: 'add', text: '하나' });
+    await m.edit(7, { op: 'add', text: '둘' });
+    // 서버가 판 1로 되돌린 것처럼(줄이 비어 있던 예전 값)
+    srv.rows.set(memoryKey(7), { rev: 1, body: sealAtRest({ v: 1, roomId: 7, lines: [] }, me, { key: memoryKey(7), rev: 1 }) });
+    const restored = [];
+    const again = mac(srv, dir, { onRestored: (roomId) => restored.push(roomId) });
+    const r = await again.load(7);
+    assert.equal(r.restored, true);
+    assert.deepEqual(restored, [7], '화면에 알림');
+    assert.deepEqual(liveLines(r.doc).map((l) => l.text).sort(), ['둘', '하나'].sort(), '예전 서버 값이 이 Mac 의 줄을 지우지 못함');
+    assert.equal(srv.rows.get(memoryKey(7)).rev, 2, '서버의 지금 판 위에 다시 올림');
+    // 다시 맞춘 뒤로는 멈춰 있지 않아요: 다음 읽기·고치기가 그대로 돼요
+    assert.equal((await again.load(7)).restored, undefined);
+    await again.edit(7, { op: 'add', text: '셋' });
+    assert.equal(srv.rows.get(memoryKey(7)).rev, 3);
+    // 다른 방의 잠긴 값을 바꿔 끼우면 풀리지 않아요
+    srv.rows.set(memoryKey(8), { rev: 5, body: sealAtRest({ v: 1, roomId: 7, lines: [] }, me, { key: memoryKey(7), rev: 5 }) });
+    await assert.rejects(mac(srv, '').load(8));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('나간 대화의 방 기억은 지우지 않고 "나간 방"으로 표시한 뒤 저장 시도를 멈추고, 다시 들어와 고치면 다시 저장해요', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'botmem-'));
+  try {
+    const srv = fakeServer();
+    const m = mac(srv, dir);
+    await m.edit(9, { op: 'add', text: '나가기 전 줄' });
+    // 대화에서 나감: 서버가 그 방의 저장을 거절해요
+    let member = false;
+    let puts = 0;
+    const api = srv.api;
+    srv.api = async (method, path, body) => {
+      if (method === 'PUT') { puts++; if (!member) throw Object.assign(new Error('이 대화의 구성원만 저장할 수 있어요.'), { code: 'not_member', status: 403 }); }
+      return api(method, path, body);
+    };
+    const left = mac(srv, dir);
+    const r = await left.edit(9, { op: 'add', text: '나간 뒤 줄' });
+    assert.equal(r.left, true);
+    assert.equal(puts, 1);
+    // 다시 읽거나 다른 기기 알림이 와도 다시 올리지 않아요
+    const again = mac(srv, dir);
+    const read = await again.load(9);
+    assert.equal(read.left, true);
+    assert.deepEqual(liveLines(read.doc).map((l) => l.text).sort(), ['나가기 전 줄', '나간 뒤 줄'].sort(), '사본은 지우지 않음');
+    again.changed({ key: memoryKey(9), rev: 5 });
+    await new Promise((ok) => setTimeout(ok, 20));
+    assert.equal(puts, 1, '저장 시도를 멈춤');
+    const file = readdirSync(dir, { recursive: true }).find((f) => String(f).endsWith('room-9.json'));
+    assert.equal(JSON.parse(readFileSync(join(dir, file), 'utf8')).left, true, '나간 방 표시');
+    // 다시 들어와 고치면 다시 저장하고 표시가 풀려요
+    member = true;
+    const back = await again.edit(9, { op: 'add', text: '다시 들어온 줄' });
+    assert.equal(back.left, undefined);
+    assert.equal(srv.rows.get(memoryKey(9)).rev, 2);
+    assert.equal(JSON.parse(readFileSync(join(dir, file), 'utf8')).left, undefined);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('주인이 고치고 지우기, 200줄 상한(오래된 봇 줄부터 뺌), 방 기억이 있는 대화 목록', async () => {
+  const srv = fakeServer();
+  const m = mac(srv, '');
+  const lines = Array.from({ length: MEMORY_LINES_MAX + 5 }, (_, i) => ({ text: `봇 줄 ${i}`, src: [i + 1] }));
+  await m.addFromBot(7, lines);
+  let doc = (await m.load(7)).doc;
+  assert.equal(liveLines(doc).length, MEMORY_LINES_MAX);
+  const id = liveLines(doc)[0].id;
+  doc = (await m.edit(7, { op: 'edit', id, text: '고친 줄' })).doc;
+  assert.equal(liveLines(doc).find((l) => l.id === id).text, '고친 줄');
+  assert.equal(liveLines(doc).find((l) => l.id === id).by, 'owner');
+  doc = (await m.edit(7, { op: 'remove', id })).doc;
+  assert.ok(!liveLines(doc).some((l) => l.id === id));
+  assert.deepEqual((await m.rooms()).map((x) => x.roomId), [7]);
+});

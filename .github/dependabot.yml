@@ -1,0 +1,28 @@
+# Monthly dependency updates: minor and patch versions grouped into one PR. Major versions are upgraded by hand
+# (they need code changes and a full test run); security updates still arrive right away when Dependabot security updates are on.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: [/server, /app, /mobile]
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
+      include: scope
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope

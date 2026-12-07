@@ -1,0 +1,365 @@
+// 내 AI 세부 설정(모델·추론 강도·속도 등)을 고르고 맞추는 순수 함수. 화면(AiPanel)과 메인 프로세스가 함께 씁니다.
+// - 고를 수 있는 값은 각 플랫폼이 돌려준 모델 목록에서만 나옵니다.
+//   Claude: supportedModels() 의 supportedEffortLevels·supportsFastMode·supportsThinkingOff
+//   Codex: model/list 의 supportedReasoningEfforts·defaultReasoningEffort·serviceTiers
+// - 빈 값('')은 "기본값": 플랫폼 설정을 따르고 아무 옵션도 넘기지 않습니다.
+import { ACP_PLATFORM_IDS, followLabel, isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
+
+// 프로토타입이 없는 표('constructor' 같은 id 로 찾아도 함수가 나오지 않게)
+export const AI_KEYS = Object.assign(Object.create(null), {
+  claude: ['model', 'effort', 'speed', 'thinking', 'permission'],
+  codex: ['model', 'effort', 'speed', 'summary', 'verbosity', 'approval', 'collab'],
+  // ACP 에이전트(Kiro·Gemini·Cursor 등): 모델, ohabout 승인 방식(approval), 그 밖에 에이전트가 주는 세션 설정(config: { 설정 id: 값 }, 예: 모드·생각 수준).
+  // 고를 목록은 에이전트가 세션을 열 때 알려 줍니다(ai/acpOptions.mjs). 값의 모양만 여기서 보고, 목록에 있는지는 실행부가 봅니다.
+  ...Object.fromEntries(ACP_PLATFORM_IDS.map((id) => [id, ['model', 'approval', 'config']])),
+});
+/** ACP 세션 설정의 id·값 모양(에이전트가 준 것만 받지만 저장·IPC 에서 한 번 더 봅니다). 모델 값에는 '/'가 들어갈 수 있습니다(opencode/…). */
+export const ACP_ID = /^[A-Za-z0-9._:/-]{1,64}$/;
+export const ACP_VALUE = /^[A-Za-z0-9._:@/+\-[\]() ]{1,160}$/;
+const ACP_CONFIG_MAX = 12;
+// 승인 방식(권한 모드)은 모델에 매이지 않고, 세부 설정 팝오버가 아니라 모델 줄의 따로 된 단추에서 고릅니다.
+// Codex 계획 모드(collab: 'plan', #9)도 같은 단추에서 고르지만 승인 방식(approval)과 따로 둡니다(계획을 승인하면 원래 승인 방식으로 돌아감).
+const MODE_KEYS = new Set(['permission', 'approval', 'collab']);
+
+export const EFFORT_LABEL = { none: '없음', minimal: '아주 낮음', low: '낮음', medium: '보통', high: '높음', xhigh: '매우 높음', max: '최대', ultra: '최고' };
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']; // SDK 의 EffortLevel
+const CODEX_SUMMARY = { auto: '자동', concise: '짧게', detailed: '자세히', none: '끄기' }; // ReasoningSummary
+const CODEX_VERBOSITY = { low: '짧게', medium: '보통', high: '길게' }; // Verbosity
+
+/**
+ * 내 AI 의 승인 방식. 실행부마다 그 도구가 쓰는 모드와 이름을 그대로 따릅니다(ohabout 이 따로 좁히거나 막지 않음).
+ * - Claude: Claude Code 의 permissionMode 와 1:1(모든 권한 건너뛰기 bypassPermissions 포함. 고를 때는 메인 프로세스의 확인 창을 거침).
+ * - Codex: Codex 의 승인 프리셋(샌드박스 + 승인 방식, Codex 의 Read Only·Auto·Full Access). 빈 값('')은 "내 Codex 설정 따르기"입니다.
+ * desc 는 메뉴의 한 줄 설명(무엇을 묻고 무엇을 묻지 않는지)입니다.
+ */
+export const CLAUDE_MODES = [
+  { value: 'default', label: '매번 묻기', desc: '읽기·검색 말고는 하기 전에 물어요(내 허용 규칙에 있는 것은 빼고).' },
+  { value: 'acceptEdits', label: '편집 자동 수락', desc: '참고 폴더 안 파일 수정은 묻지 않고, 명령 실행 등은 물어요.' },
+  { value: 'auto', label: '자동', desc: 'Claude가 위험하다고 판단한 것만 물어요.' },
+  { value: 'plan', label: '계획 모드', desc: '고치거나 실행하지 않고 계획만 세워요.' },
+  { value: 'bypassPermissions', label: '모든 권한 건너뛰기', desc: '묻지 않고 이 Mac 전체에서 실행해요.', danger: true },
+];
+export const CODEX_MODES = [
+  { value: '', label: '기본 설정', desc: '내 Codex 설정의 샌드박스·승인 방식·자동 검토를 그대로 사용해요.' },
+  { value: 'read-only', label: '읽기 전용', desc: '읽기만 하고, 고칠 때 물어요.' },
+  { value: 'auto', label: '자동', desc: '작업 폴더 안은 묻지 않고 고쳐요.' },
+  { value: 'full-access', label: '전체 접근', desc: '샌드박스 없이 이 Mac 전체를 묻지 않고 읽고 쓰고, 네트워크도 사용해요.', danger: true },
+  // Codex 의 계획 모드(실험 API: turn/start.collaborationMode). 이 Codex 가 알려 줄 때만 메뉴에 보입니다(info.planMode).
+  { value: 'plan', label: '계획 모드', desc: '고치거나 실행하지 않고 계획만 세워요.', collab: true },
+];
+/**
+ * ACP 에이전트의 승인 방식(ohabout 정책). ACP 에는 공통 승인 모드가 없어서, 에이전트가 session/request_permission 으로 물으면
+ * 고른 방식대로 ohabout 이 대신 답하거나 승인 카드로 묻습니다(ai/acpOptions.mjs 의 acpAutoAnswer). 이름은 Claude 와 같은 것을 씁니다.
+ * 비밀 파일·보호 파일(.git·.claude·CLAUDE.md 등)과 모드 바꾸기는 어느 방식이든 묻습니다.
+ */
+export const ACP_MODES = [
+  { value: '', label: '매번 묻기', desc: '에이전트가 물을 때마다 승인 카드로 물어요.' },
+  { value: 'acceptEdits', label: '편집 자동 수락', desc: '작업 폴더 안 파일 읽기·수정은 묻지 않고, 명령 실행 등은 물어요.' },
+  { value: 'bypassPermissions', label: '모든 권한 건너뛰기', desc: '에이전트가 묻는 것을 모두 허용해요(비밀 파일·설정 파일은 물어요).', danger: true },
+];
+const ACP_APPROVAL = Object.fromEntries(ACP_MODES.map((m) => [m.value, m.label]));
+const CLAUDE_PERMISSION = Object.fromEntries(CLAUDE_MODES.map((m) => [m.value, m.label]));
+const CODEX_APPROVAL = Object.fromEntries(CODEX_MODES.filter((m) => m.value && !m.collab).map((m) => [m.value, m.label]));
+/** Codex 의 승인 방식 단추에서 지금 고른 것: 계획 모드면 'plan', 아니면 승인 방식(''=내 설정 따르기) */
+export const codexModeNow = (opts = {}) => (opts.collab === 'plan' ? 'plan' : opts.approval || '');
+/** Codex 승인 방식 단추에서 고른 값 → 저장할 칸(계획 모드는 승인 방식을 그대로 두고 collab 만, 그 밖은 승인 방식을 바꾸고 계획 모드를 끔) */
+export const codexModePatch = (value) => (value === 'plan' ? { collab: 'plan' } : { approval: value || '', collab: '' });
+// Codex 승인 프리셋이 실제로 넘기는 값(thread/start 의 sandbox·approvalPolicy). 실제 app-server 응답으로 확인한 이름입니다.
+const CODEX_PRESET = {
+  'read-only': { sandbox: 'read-only', approvalPolicy: 'on-request' },
+  auto: { sandbox: 'workspace-write', approvalPolicy: 'on-request' },
+  'full-access': { sandbox: 'danger-full-access', approvalPolicy: 'never' },
+};
+/** Codex 승인 프리셋의 샌드박스·승인 방식. 내 Codex 설정 따르기('')나 모르는 값이면 null. */
+export function codexPreset(value) {
+  return Object.hasOwn(CODEX_PRESET, value) ? { ...CODEX_PRESET[value] } : null;
+}
+// 내 Claude 설정(permissions.defaultMode)에서 따르는 권한 모드(Claude Code 가 받는 것 모두).
+export const FOLLOW_MODES = new Set(['default', 'acceptEdits', 'plan', 'dontAsk', 'auto', 'bypassPermissions']);
+
+/**
+ * 지금 쓰는 Claude 승인 방식: 앱에서 고른 것, 없으면 내 Claude 설정의 defaultMode(따르는 것만), 없으면 매번 묻기.
+ * 화면 표시와 실행(claudeOptions)이 같은 규칙을 씁니다.
+ */
+export function claudeMode(opts = {}, userMode = '') {
+  if (Object.hasOwn(CLAUDE_PERMISSION, opts.permission)) return opts.permission;
+  return FOLLOW_MODES.has(userMode) ? userMode : 'default';
+}
+/**
+ * 흐름 작업(내가 승인한 할 일, 3a-2)의 Claude 권한 모드: 작업 공간에서 고른 승인 방식을 따르되, 일을 하는 것이 목적이라
+ * 계획 모드(plan)와 묻지 않고 거절(dontAsk)은 매번 묻기로 돌립니다. 모든 권한 건너뛰기는 남의 글이 들면 [실행]을 거친 차례에만 와요.
+ */
+export function workMode(mode) {
+  // 흐름 작업(3a-2): 일을 하는 차례라 계획 모드·묻지 않고 거절만 매번 묻기로. 모든 권한 건너뛰기는 [실행]을 거친 차례에만 오므로 그대로 둬요.
+  return mode === 'plan' || mode === 'dontAsk' ? 'default' : mode;
+}
+/**
+ * 기준 문서 조사(내 채널의 일을 위한 읽기 조사)의 Claude 권한 모드: 이 채널에서 고른 승인 방식(없으면 내 Claude 설정)을 따릅니다.
+ * 자동이면 Claude Code 처럼 Claude 가 위험하다고 본 것만 묻습니다. 파일 수정은 어느 방식이든 앱이 막습니다(조사만 함).
+ * 이 조사는 내가 보낸 요청이 아니라 채널의 링크·지침이 바뀌면 저절로 돌고 남이 쓴 글을 읽으므로, 다음은 낮춥니다:
+ * - 모든 권한 건너뛰기 → 자동(묻지 않고 아무 명령이나 돌지 않게, 위험한 것은 물음)
+ * - 편집 자동 수락 → 매번 묻기(편집은 어차피 막히고, 명령으로 고치는 것을 묻지 않고 허용하지 않게)
+ * - 계획 모드 → 매번 묻기(조사 중에 계획 승인을 묻지 않게)
+ */
+export function briefMode(mode) {
+  if (mode === 'bypassPermissions') return 'auto';
+  return mode === 'plan' || mode === 'acceptEdits' ? 'default' : mode;
+}
+/** 모델 줄의 승인 방식 단추에 보일 이름. Claude 의 dontAsk 는 메뉴에 없지만 내 설정이면 그대로 보여 줍니다. */
+export function modeLabel(ai, opts = {}, userMode = '') {
+  if (isAcpPlatform(ai)) return ACP_APPROVAL[opts.approval || ''] || ACP_MODES[0].label;
+  if (ai === 'claude') {
+    const mode = claudeMode(opts, userMode);
+    return CLAUDE_PERMISSION[mode] || (mode === 'dontAsk' ? '묻지 않고 거절' : mode);
+  }
+  if (opts.collab === 'plan') return '계획 모드';
+  return CODEX_APPROVAL[opts.approval] || CODEX_MODES[0].label;
+}
+
+const NAME = /^[A-Za-z0-9._:\-[\]]{1,120}$/;
+const WORD = /^[a-z][a-z0-9_-]{0,31}$/;
+
+// 모델 이름을 계열과 버전으로 나눕니다: "Opus 5.5" → 계열 "opus", 버전 [5, 5]. 숫자가 없으면 이름 전체가 계열입니다.
+function modelParts(name) {
+  const text = String(name || '');
+  const m = /\d+(?:\.\d+)*/.exec(text);
+  if (!m) return { family: text.trim().toLowerCase(), version: [] };
+  return { family: text.slice(0, m.index).replace(/[\s\-_]+$/, '').trim().toLowerCase(), version: m[0].split('.').map(Number) };
+}
+
+/**
+ * 모델 목록을 알아보기 쉬운 차례로 놓습니다: 같은 계열끼리 모으고(계열 차례는 플랫폼이 준 목록에 처음 나온 순서),
+ * 계열 안에서는 새 버전이 위입니다. 예) Opus 5.5 → Fable 5.2 → Fable 5.1 → Sonnet 5.5 → Sonnet 5 → Haiku 5.5 → Haiku 4.5
+ * 버전까지 같으면 받은 순서를 지킵니다.
+ */
+export function sortModels(models = []) {
+  const rows = models.map((m, n) => ({ m, n, ...modelParts(m?.name || m?.id) }));
+  const firstOf = new Map();
+  for (const r of rows) if (!firstOf.has(r.family)) firstOf.set(r.family, r.n);
+  const byVersion = (a, b) => {
+    for (let i = 0; i < Math.max(a.length, b.length); i += 1) if ((a[i] || 0) !== (b[i] || 0)) return (b[i] || 0) - (a[i] || 0);
+    return 0;
+  };
+  rows.sort((a, b) => firstOf.get(a.family) - firstOf.get(b.family) || byVersion(a.version, b.version) || a.n - b.n);
+  return rows.map((r) => r.m);
+}
+
+/** 화면→메인으로 온 설정을 아는 키·모양만 남깁니다(임의 옵션을 넣을 수 없게). 값이 모델에 맞는지는 normalizeAiOptions 가 봅니다. */
+export function cleanAiOptions(ai, raw) {
+  const keys = AI_KEYS[ai];
+  if (!keys) throw new Error('플랫폼 이름이 맞지 않아요.');
+  if (isAcpPlatform(ai)) return cleanAcpOptions(raw);
+  const out = Object.fromEntries(keys.map((k) => [k, '']));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const k of keys) {
+    const v = raw[k];
+    if (v === undefined || v === null || v === '') continue;
+    if (typeof v !== 'string') throw new Error('설정 값이 맞지 않아요.');
+    // 권한 모드 이름에는 대문자가 있습니다(acceptEdits). 값은 아래에서 아는 이름인지로 다시 봅니다.
+    if (!(k === 'model' ? NAME : k === 'permission' ? /^[A-Za-z]{1,32}$/ : WORD).test(v)) throw new Error('설정 값이 맞지 않아요.');
+    out[k] = v;
+  }
+  if (ai === 'claude') {
+    if (out.effort && !CLAUDE_EFFORTS.includes(out.effort)) throw new Error('추론 강도 값이 맞지 않아요.');
+    if (out.speed && out.speed !== 'fast') throw new Error('속도 값이 맞지 않아요.');
+    if (out.thinking && out.thinking !== 'off') throw new Error('생각하기 값이 맞지 않아요.');
+    if (out.permission && !Object.hasOwn(CLAUDE_PERMISSION, out.permission)) throw new Error('권한 모드 값이 맞지 않아요.');
+  } else {
+    if (out.approval && !Object.hasOwn(CODEX_APPROVAL, out.approval)) throw new Error('승인 방식 값이 맞지 않아요.');
+    if (out.collab && out.collab !== 'plan') throw new Error('계획 모드 값이 맞지 않아요.');
+    if (out.summary && !CODEX_SUMMARY[out.summary]) throw new Error('추론 요약 값이 맞지 않아요.');
+    if (out.verbosity && !CODEX_VERBOSITY[out.verbosity]) throw new Error('답 길이 값이 맞지 않아요.');
+  }
+  return out;
+}
+
+/** ACP 설정 묶음 { model, approval, config } 의 모양만 봅니다(빈 값은 "에이전트 기본값"이라 넣지 않음). */
+function cleanAcpOptions(raw) {
+  const out = { model: '', approval: '', config: {} };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  if (raw.model !== undefined && raw.model !== null && raw.model !== '') {
+    if (typeof raw.model !== 'string' || !ACP_VALUE.test(raw.model)) throw new Error('설정 값이 맞지 않아요.');
+    out.model = raw.model;
+  }
+  if (raw.approval !== undefined && raw.approval !== null && raw.approval !== '') {
+    if (typeof raw.approval !== 'string' || !Object.hasOwn(ACP_APPROVAL, raw.approval)) throw new Error('승인 방식 값이 맞지 않아요.');
+    out.approval = raw.approval;
+  }
+  if (raw.config !== undefined && raw.config !== null) {
+    if (typeof raw.config !== 'object' || Array.isArray(raw.config)) throw new Error('설정 값이 맞지 않아요.');
+    const entries = Object.entries(raw.config).filter(([, v]) => v !== '' && v !== null && v !== undefined);
+    if (entries.length > ACP_CONFIG_MAX) throw new Error('설정 값이 맞지 않아요.');
+    for (const [id, v] of entries) {
+      if (!ACP_ID.test(id) || typeof v !== 'string' || !ACP_VALUE.test(v) || id === '__proto__') throw new Error('설정 값이 맞지 않아요.');
+      out.config[id] = v;
+    }
+  }
+  return out;
+}
+
+/** 저장된 값(옛 prefs.models 의 모델 이름만 있던 것 포함)을 AI 별 설정 묶음으로 읽습니다. */
+export function storedAiOptions(prefs, ai) {
+  const saved = prefs?.aiOptions?.[ai];
+  const model = typeof prefs?.models?.[ai] === 'string' ? prefs.models[ai] : '';
+  try {
+    return cleanAiOptions(ai, { ...(saved && typeof saved === 'object' ? saved : {}), model });
+  } catch {
+    return cleanAiOptions(ai, { model: NAME.test(model) ? model : '' });
+  }
+}
+
+/**
+ * 세션(채널의 세션, 홈의 각 세션)마다 기억한 모델·세부 설정·승인 방식. 그 세션에서 고른 적이 없으면 AI 별 전역값(prefs)을 따릅니다.
+ * own: 그 세션에 저장된 값(없거나 모양이 맞지 않으면 전역값)
+ */
+export function scopedAiOptions(prefs, ai, own) {
+  const base = storedAiOptions(prefs, ai);
+  if (!own || typeof own !== 'object' || Array.isArray(own)) return base;
+  let cleaned;
+  try { cleaned = cleanAiOptions(ai, own); } catch { return base; } // 깨진 값은 전역값으로
+  // 그 세션에 적힌 칸만 덮습니다(승인 방식만 기억한 세션은 모델 등은 전역값을 따름).
+  for (const k of AI_KEYS[ai]) if (Object.hasOwn(own, k)) base[k] = cleaned[k];
+  return base;
+}
+
+/** 승인 방식 칸의 이름(Claude permission, Codex approval) */
+export const MODE_KEY = { claude: 'permission', codex: 'approval', ...Object.fromEntries(ACP_PLATFORM_IDS.map((id) => [id, 'approval'])) };
+
+/**
+ * 세션 범위로 저장할 때의 전역값(순수 함수): 추론 강도 같은 값은 새 세션의 기본값으로 옮기되,
+ * 모델과 승인 방식은 옮기지 않고 전역값을 그대로 둡니다. 둘은 설정 › AI 의 기본 모델·기본 승인 방식에서만 바꿉니다
+ * (한 대화·채널에서 고른 모델·승인 방식이 다른 대화·새 대화로 번지지 않게).
+ */
+export function globalAfterScopedSave(prefs, ai, options) {
+  const key = MODE_KEY[ai];
+  const global = storedAiOptions(prefs, ai);
+  if (!key) return { ...options };
+  // ACP: 모델·승인 방식·에이전트 설정(모드 등) 모두 그 대화의 값이라 전역값(설정 › 에이전트 연결의 기본값)은 그대로 둡니다.
+  if (isAcpPlatform(ai)) return global;
+  // Codex 계획 모드(collab)도 승인 방식 단추에서 고르는 그 대화의 값이라 옮기지 않습니다.
+  return { ...options, model: global.model, [key]: global[key], ...(ai === 'codex' ? { collab: global.collab } : {}) };
+}
+
+/**
+ * 보호를 크게 낮추는 승인 방식(Codex 전체 접근, Claude 모든 권한 건너뛰기)으로 바꾸는 저장에 확인 창이 필요한지(순수 함수).
+ * 저장 대상이 지금 그 방식이 아니면 묻습니다. 사용자를 막는 것이 아니라, 화면에 끼어든 스크립트가 몰래 바꾸지 못하게 메인 프로세스에서 한 번 더 받는 것입니다.
+ * 세션 범위 저장은 그 세션에 적힌 값으로만 봅니다(전역값을 물려받은 것은 그 세션이 고른 것이 아님).
+ */
+export const WIDE_MODE = { codex: ['approval', 'full-access'], claude: ['permission', 'bypassPermissions'], ...Object.fromEntries(ACP_PLATFORM_IDS.map((id) => [id, ['approval', 'bypassPermissions']])) };
+/** 전체 권한 확인 창의 글(메인 프로세스) */
+export function fullAccessQuestion(ai) {
+  if (ai === 'codex') return { ask: 'Codex에 전체 접근을 줄까요?\n이 Mac 전체를 묻지 않고 읽고 써요.', no: '전체 접근으로 바꾸지 않았어요.' };
+  if (ai === 'claude') return { ask: 'Claude의 모든 권한 확인을 건너뛸까요?\n이 Mac 전체에서 묻지 않고 실행해요.', no: '모든 권한 건너뛰기로 바꾸지 않았어요.' };
+  return { ask: `${platformName(ai)}의 모든 권한 확인을 건너뛸까요?\n${platformName(ai)}가 묻는 명령 실행·파일 수정을 모두 허용해요.`, no: '모든 권한 건너뛰기로 바꾸지 않았어요.' };
+}
+export function fullAccessNeedsConfirm(ai, patch, { scoped = false, own = undefined, global = {} } = {}) {
+  const [key, value] = WIDE_MODE[ai] || [];
+  if (!key || patch?.[key] !== value) return false;
+  return scoped ? own?.[key] !== value : global?.[key] !== value;
+}
+
+/** 저장할 prefs 조각: 모델은 옛 자리(prefs.models)에도 그대로 둡니다(옛 버전과 호환). */
+export function prefsWithAiOptions(prefs, ai, opts) {
+  const p = prefs || {};
+  const { model, ...rest } = opts;
+  return { ...p, models: { ...(p.models || {}), [ai]: model || '' }, aiOptions: { ...(p.aiOptions || {}), [ai]: rest } };
+}
+
+/** 모델 목록에서 그 모델(빈 값이면 플랫폼 기본 모델)의 정보를 찾습니다. */
+export function modelInfo(models, id) {
+  const list = (Array.isArray(models) ? models : []).map((m) => typeof m === 'string' ? { id: m, name: m } : m);
+  if (id) return list.find((m) => m.id === id) || null;
+  return list.find((m) => m.isDefault) || list.find((m) => m.id === 'default') || null;
+}
+
+/**
+ * 고른 모델에서 고를 수 있는 값들. 각 항목의 첫 값은 '' (기본값)입니다.
+ * @returns {Record<string, Array<{ value: string, label: string }>>} 고를 것이 기본값뿐인 항목은 빠집니다.
+ */
+export function optionChoices(ai, models, model) {
+  if (isAcpPlatform(ai)) return {}; // ACP 의 생각 수준 등은 에이전트가 준 설정(config)으로 고릅니다
+  const m = modelInfo(models, model);
+  const out = {};
+  const add = (key, values) => { if (values.length) out[key] = [{ value: '', label: followLabel(shortAiName(ai) || platformName(ai)) }, ...values]; };
+  const efforts = (m?.efforts || []).filter((e) => WORD.test(e));
+  add('effort', efforts.map((e) => ({ value: e, label: EFFORT_LABEL[e] || e })));
+  if (ai === 'claude') {
+    add('speed', m?.fast ? [{ value: 'fast', label: '빠르게' }] : []);
+    add('thinking', m?.thinkingOff ? [{ value: 'off', label: '생각 없이 답하기' }] : []);
+  } else {
+    add('speed', (m?.tiers || []).filter((t) => WORD.test(t.id)).map((t) => ({ value: t.id, label: t.id === 'priority' || /^fast$/i.test(t.name) ? '빠르게' : t.name || t.id })));
+    add('summary', Object.entries(CODEX_SUMMARY).map(([value, label]) => ({ value, label })));
+    add('verbosity', Object.entries(CODEX_VERBOSITY).map(([value, label]) => ({ value, label })));
+  }
+  return out;
+}
+
+/**
+ * 모델에 맞지 않는 값은 기본값('')으로 돌립니다(모델을 바꿔 지원하지 않게 된 값 포함).
+ * 모델 목록을 모르면(아직 못 읽었거나 실패) 값을 그대로 둡니다.
+ */
+export function normalizeAiOptions(ai, opts, models) {
+  const out = cleanAiOptions(ai, opts);
+  if (!Array.isArray(models) || !models.length) return out;
+  if (out.model && !modelInfo(models, out.model)) out.model = '';
+  if (isAcpPlatform(ai)) return out;
+  const choices = optionChoices(ai, models, out.model);
+  for (const k of AI_KEYS[ai]) {
+    if (k === 'model' || MODE_KEYS.has(k) || !out[k]) continue;
+    if (!(choices[k] || []).some((c) => c.value === out[k])) out[k] = '';
+  }
+  return out;
+}
+
+/**
+ * 실행할 때 넘길 값: 저장된 값을 지금 모델 목록에 맞춥니다. 모델 목록을 일시적으로 읽지 못해도
+ * 사용자가 저장한 값은 유지합니다. 실행부가 모델의 실제 지원 여부를 최종 판단하므로 목록 조회 실패가
+ * 대화의 추론 강도·속도·생각하기 설정을 조용히 기본값으로 바꾸지 않습니다.
+ */
+export function runAiOptions(ai, opts, models) {
+  if (Array.isArray(models) && models.length) return normalizeAiOptions(ai, opts, models);
+  return cleanAiOptions(ai, opts);
+}
+
+/** 모델 줄에 보일 짧은 요약. 예: "Opus 5.5 · 강도 높음 · 빠르게". 승인 방식은 옆의 따로 된 단추에 보입니다. */
+export function optionsSummary(ai, opts, models) {
+  const m = opts.model ? modelInfo(models, opts.model) : null;
+  if (isAcpPlatform(ai)) return opts.model ? m?.name || opts.model : '기본 모델';
+  const parts = [opts.model ? m?.name || opts.model : '기본 모델'];
+  if (opts.effort) parts.push(`강도 ${EFFORT_LABEL[opts.effort] || opts.effort}`);
+  if (opts.speed) parts.push(ai === 'claude' || opts.speed === 'priority' ? '빠르게' : opts.speed);
+  if (ai === 'claude' && opts.thinking === 'off') parts.push('생각 없이');
+  if (ai === 'codex' && opts.summary) parts.push(`요약 ${CODEX_SUMMARY[opts.summary]}`);
+  if (ai === 'codex' && opts.verbosity) parts.push(`답 ${CODEX_VERBOSITY[opts.verbosity]}`);
+  return parts.join(' · ');
+}
+
+/**
+ * Claude Agent SDK 옵션으로 바꿉니다(Options.effort, Options.thinking, Options.settings.fastMode, Options.permissionMode).
+ * permission(앱에서 고른 승인 방식)은 내 비공개 대화·흐름 작업(chat)에서만 씁니다(기준 문서 조사는 claudeOptions 가 briefMode 로 따로 정함).
+ * 질문 조사·요약은 앱이 정한 권한 흐름을 그대로 둡니다.
+ * 고르지 않았을 때 따를 내 Claude 설정과 흐름 작업의 규칙은 claudeOptions(ai/claude.mjs)가 claudeMode·workMode 로 정합니다.
+ */
+export function claudeRunOptions(opts = {}, mode = 'chat') {
+  const out = {};
+  if (CLAUDE_EFFORTS.includes(opts.effort)) out.effort = opts.effort;
+  if (opts.thinking === 'off') out.thinking = { type: 'disabled' };
+  // Agent SDK 에서 빠른 모드는 flag 설정의 fastMode: true 로 켭니다(켜지 않으면 sdk_opt_in_required 로 막힘).
+  if (opts.speed === 'fast') out.fastMode = true;
+  if (mode === 'chat' && Object.hasOwn(CLAUDE_PERMISSION, opts.permission)) out.permissionMode = opts.permission;
+  return out;
+}
+
+/**
+ * Codex app-server 옵션으로 바꿉니다. thread/start·thread/resume 의 serviceTier 와 config(model_reasoning_effort,
+ * model_reasoning_summary, model_verbosity)에 넣어, 이어 가는 스레드에도 매번 다시 적용됩니다.
+ */
+export function codexRunOptions(opts = {}) {
+  const config = {};
+  if (opts.effort && WORD.test(opts.effort)) config.model_reasoning_effort = opts.effort;
+  if (CODEX_SUMMARY[opts.summary]) config.model_reasoning_summary = opts.summary;
+  if (CODEX_VERBOSITY[opts.verbosity]) config.model_verbosity = opts.verbosity;
+  const out = { config };
+  if (opts.speed && WORD.test(opts.speed)) out.serviceTier = opts.speed;
+  return out;
+}

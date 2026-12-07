@@ -1,0 +1,16 @@
+/* 카드 ⋯ › [기록 보기](GameRecord.jsx): Mac 넓은 창·폰 전체 시트가 같이 써요. 카드 안에 카드를 넣지 않고 선과 --field 채움으로만 나눠요. */
+.game-record-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.game-record-list li { display: flex; align-items: baseline; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: var(--fs-md); color: var(--ink); }
+.game-record-list li:last-child { border-bottom: 0; }
+.game-record-n { flex: none; min-width: 2.2em; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; text-align: right; }
+.game-record-by { margin-left: auto; color: var(--sub); font-size: var(--fs-sm); }
+.game-record-mafia h4 { margin: 4px 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
+.game-record-mafia h4 + .game-record-list, .game-record-mafia h4 + .game-line { margin-bottom: 12px; }
+.game-record-omok { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.game-record-omok .omok-replay { align-self: stretch; }
+.game-record-list.moves { align-self: stretch; max-height: 180px; overflow-y: auto; background: var(--field); border-radius: var(--r-md); padding: 4px 8px; }
+.game-record-list.moves li { padding: 0; border-bottom: 0; }
+.game-record-move { all: unset; box-sizing: border-box; width: 100%; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.game-record-move:hover { background: var(--chip); }
+.game-record-move:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.game-record-list.moves li.on .game-record-move { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }

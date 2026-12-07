@@ -1,0 +1,141 @@
+// 홈 세션 목록의 내용 찾기(#5b): 이 Mac 의 Claude·Codex 세션에 적힌 내 말과 답을 뒤에서 차례로 읽어 메모리에 색인하고 찾습니다.
+// - 읽기: Claude 는 getSessionMessages, Codex 는 thread/read(모든 차례)를 지난 대화 보기와 같은 변환(soloSessions.mjs 의 claudeHistory·codexHistory)으로
+//   기록 줄로 바꾼 뒤 내 말·답 글만 둡니다. 토큰을 쓰지 않는 읽기이고, 서버로 보내지 않습니다.
+// - 보관: 메모리에만 둡니다(디스크에 평문을 남기지 않음, searchIndex.mjs 가 safeStorage 없을 때 메모리만 쓰는 것과 같은 방식). 앱을 다시 켜면 처음 찾을 때 다시 읽습니다.
+// - 찾기: 넣을 때 NFC·소문자 사본을 함께 두고, 찾을 때 세션마다 처음 맞는 자리 하나와 그 둘레의 한 줄을 돌려줍니다.
+// - 상한·속도: 최근 세션부터 SESSIONS_MAX 개, 세션 하나에 CHARS_PER_SESSION 자, 모두 CHARS_TOTAL 자. 세션 하나를 읽은 뒤 delayMs 쉬어 다른 일을 막지 않습니다.
+// - 지우기: 로그아웃·내 자료 삭제 때 모두(clear), 세션 삭제 때 그 항목(remove). 시험: test/sessionContent.test.mjs
+import { isChatPlatform } from './agentPlatforms.mjs';
+export const SESSIONS_MAX = 400;
+export const CHARS_PER_SESSION = 300000;
+export const CHARS_TOTAL = 40e6;
+const fold = (s) => String(s ?? '').normalize('NFC').toLowerCase();
+const sameRevision = (left, right) => left && left.key === right.key && (left.at || 0) === (right.at || 0);
+
+/** 기록 줄 → 찾을 글(내 말·답 글만, 비어 있지 않은 것). → [{ id, text }] */
+export function entryTexts(entries, max = CHARS_PER_SESSION) {
+  const out = [];
+  let used = 0;
+  for (const e of entries || []) {
+    if (!e || !['me', 'ai'].includes(e.type)) continue;
+    const text = String(e.text || '').trim();
+    if (!text || used >= max) continue;
+    const t = text.slice(0, max - used);
+    used += t.length;
+    out.push({ id: String(e.id || ''), text: t });
+  }
+  return out;
+}
+
+/** 맞는 자리 둘레의 한 줄(순수 함수). 줄바꿈은 빈칸으로, 앞뒤는 낱말 경계 없이 width 안에서 자릅니다(줄임표를 붙이지 않음). */
+export function snippetOf(text, at, len, width = 90) {
+  const s = String(text ?? '');
+  const pad = Math.max(0, Math.floor((width - len) / 2));
+  const start = Math.max(0, at - pad);
+  return s.slice(start, Math.min(s.length, start + Math.max(width, len))).replace(/\s+/g, ' ').trim();
+}
+
+export class SessionContentIndex {
+  /**
+   * read(ai, id, cwd) → 기록 줄(지난 대화 보기와 같은 모양). delayMs: 세션 하나를 읽은 뒤 쉬는 시간. onChange(): 읽은 것이 늘거나 끝났을 때
+   */
+  constructor({ read, delayMs = 80, onChange = () => {}, limits = {} } = {}) {
+    this.read = read;
+    this.delayMs = delayMs;
+    this.onChange = onChange;
+    this.limits = { sessions: SESSIONS_MAX, perSession: CHARS_PER_SESSION, total: CHARS_TOTAL, ...limits };
+    this.docs = new Map(); // `${ai}:${id}` → { key, at, rows: [{ id, text, low }], chars }
+    this.queue = [];
+    this.reading = null;
+    this.total = 0; // 이번 차례에 읽을 수
+    this.done = 0;
+    this.running = null;
+    this.gen = 0;
+  }
+
+  get chars() {
+    let n = 0;
+    for (const d of this.docs.values()) n += d.chars;
+    return n;
+  }
+
+  /** 지금 목록(rows: { key, ai, id, cwd, at })에 맞춰 새로 읽을 세션을 줄 세웁니다(최근 것부터). 새로 쓴 세션(at 이 바뀜)은 다시 읽습니다. */
+  sync(rows = []) {
+    // Claude·Codex·ACP(ACP 는 ohabout 기록에서 읽음)
+    const list = (rows || []).filter((r) => r && r.id && isChatPlatform(r.ai)).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, this.limits.sessions);
+    const keep = new Set(list.map((r) => `${r.ai}:${r.id}`));
+    for (const k of [...this.docs.keys()]) if (!keep.has(k)) this.docs.delete(k); // 목록에서 사라진 세션
+    if (this.reading && !list.some(r => sameRevision(this.reading, r))) this.reading = null;
+    this.queue = list.filter(r => !sameRevision(this.docs.get(`${r.ai}:${r.id}`), r) && !sameRevision(this.reading, r));
+    if (!this.running && this.queue.length) this.done = 0;
+    this.total = this.done + this.queue.length + Number(!!this.reading);
+    if (!this.running && this.queue.length) this.running = this.pump(this.gen);
+    return this.progress();
+  }
+
+  progress() {
+    return { busy: !!this.running, done: this.done, total: this.total };
+  }
+
+  async pump(gen) {
+    try {
+      while (this.queue.length && gen === this.gen) {
+        const r = this.queue.shift();
+        this.reading = r;
+        try {
+          const entries = await Promise.resolve().then(() => this.read(r.ai, r.id, r.cwd || ''));
+          if (gen !== this.gen) return;
+          if (this.reading !== r) continue;
+          const key = `${r.ai}:${r.id}`;
+          const left = Math.max(0, this.limits.total - this.chars + (this.docs.get(key)?.chars || 0));
+          const rows = entryTexts(entries, Math.min(this.limits.perSession, left)).map((x) => ({ ...x, low: fold(x.text) }));
+          this.docs.set(key, { key: r.key, at: r.at || 0, rows, chars: rows.reduce((n, x) => n + x.text.length, 0) });
+        } catch {
+          // 읽지 못한 세션(지워짐·모양이 다름)은 건너뜁니다. 다음 목록 맞추기에서 다시 해 봅니다.
+        }
+        if (gen !== this.gen || this.reading !== r) continue;
+        this.reading = null;
+        this.done += 1;
+        try { this.onChange(); } catch {}
+        if (this.delayMs > 0) await new Promise((res) => { const t = setTimeout(res, this.delayMs); t.unref?.(); });
+      }
+    } finally {
+      if (gen === this.gen) { this.running = null; try { this.onChange(); } catch {} }
+    }
+  }
+
+  /** 찾을 말이 든 세션들: [{ key, ai, id, entryId, snippet }] (세션마다 처음 맞는 자리 하나, 최근에 읽은 차례가 아니라 색인한 차례) */
+  find(query, { limit = 300 } = {}) {
+    const q = fold(String(query || '').trim());
+    if (q.length < 2) return [];
+    const out = [];
+    for (const [k, d] of this.docs) {
+      for (const row of d.rows) {
+        const at = row.low.indexOf(q);
+        if (at < 0) continue;
+        const [ai, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
+        out.push({ key: d.key, ai, id, entryId: row.id, snippet: snippetOf(row.text, at, q.length) });
+        break;
+      }
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  remove(ai, id) {
+    this.docs.delete(`${ai}:${id}`);
+    if (this.reading?.ai === ai && this.reading.id === id) this.reading = null;
+    this.queue = this.queue.filter((r) => !(r.ai === ai && r.id === id));
+    this.total = this.done + this.queue.length + Number(!!this.reading);
+  }
+
+  clear() {
+    this.gen += 1;
+    this.docs.clear();
+    this.queue = [];
+    this.reading = null;
+    this.running = null;
+    this.total = 0;
+    this.done = 0;
+  }
+}

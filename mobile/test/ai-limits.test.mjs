@@ -1,0 +1,83 @@
+// 에이전트 사용 한도 보기(폰): 값 걸러 받기·경고 구간·초기화 시각 글·그림(숨김 규칙 포함).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { barPercent, cleanLimits, limitLevel, platformOf, resetText, summaryLine, warnLine } from '../src/ui/aiLimits.js';
+
+const here = fileURLToPath(new URL('..', import.meta.url));
+const NOW = new Date(2026, 11, 7, 10, 0, 0).getTime(); // 2026-12-07 오전 10:00(이 기기 시간대)
+const at = (day, h, m = 0) => new Date(2026, 11, day, h, m, 0).toISOString();
+const data = () => cleanLimits({ warnAt: 80, platforms: [
+  { id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42, resetsAt: at(7, 15, 20) }, { label: '주간', used: 18, resetsAt: at(9, 9) }] },
+  { id: 'codex', name: 'Codex', limits: [{ label: '5시간', used: 85, resetsAt: null }] },
+] });
+
+test('Mac 이 보낸 값 걸러 받기: 모르는 모양은 버리고 경고 기준이 없으면 80', () => {
+  assert.deepEqual(cleanLimits(null), { platforms: [], warnAt: 80 });
+  assert.deepEqual(cleanLimits({ platforms: [{ id: 'claude', limits: [] }, { id: '', limits: [{ label: 'a', used: 1 }] }, { limits: [] }, null] }).platforms, []);
+  const out = cleanLimits({ warnAt: 70, platforms: [{ id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42.4, resetsAt: '아무 글' }, { label: '주간', used: '9' }, { used: 3 }] }] });
+  assert.deepEqual(out, { warnAt: 70, platforms: [{ id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42, resetsAt: null }] }] });
+  assert.equal(cleanLimits({ warnAt: 500, platforms: [] }).warnAt, 80);
+});
+
+test('경고 구간: 기준 이상이면 warn, 100% 면 full, 막대는 0~100 안', () => {
+  assert.deepEqual([79, 80, 99, 100, 140].map((n) => limitLevel(n, 80)), ['ok', 'warn', 'warn', 'full', 'full']);
+  assert.equal(limitLevel(60, 50), 'warn', 'Mac 설정의 경고 기준을 따름');
+  assert.deepEqual([-3, 42, 140].map(barPercent), [0, 42, 100]);
+});
+
+test('초기화 시각 글: 오늘·내일·그 뒤 날짜, 모르거나 지났으면 빈 글', () => {
+  assert.equal(resetText(at(7, 15, 20), NOW), '오후 3:20에 다시 채워져요');
+  assert.equal(resetText(at(8, 9), NOW), '내일 오전 9:00에 다시 채워져요');
+  assert.equal(resetText(at(9, 0, 5), NOW), '12월 9일 오전 12:05에 다시 채워져요');
+  assert.equal(resetText(at(7, 9), NOW), '', '이미 지난 시각은 말하지 않음');
+  assert.equal(resetText(null, NOW), '');
+  assert.equal(resetText('아무 글', NOW), '');
+});
+
+test('요약 줄과 안내 글: 한 줄 요약, 가장 많이 쓴 한도만 안내, 쉬운 말', () => {
+  const d = data();
+  assert.equal(summaryLine(d.platforms[0]), 'Claude Code · 5시간 42% · 주간 18%');
+  assert.equal(warnLine(d.platforms[0], 80), '');
+  assert.equal(warnLine(d.platforms[1], 80), '5시간 한도를 85% 사용했어요.');
+  assert.equal(warnLine({ limits: [{ label: '주간', used: 100 }, { label: '5시간', used: 90 }] }, 80), '주간 한도를 다 사용했어요.');
+  assert.equal(platformOf(d, 'codex').name, 'Codex');
+  assert.equal(platformOf(d, 'kiro'), null, '한도를 모르는 에이전트');
+  assert.equal(platformOf(null, 'claude'), null);
+});
+
+test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼짐·옛 Mac·한도 없는 에이전트) 아무것도 그리지 않음', async () => {
+  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { LimitStrip, LimitNote, LimitSheet } = await server.ssrLoadModule('/src/ui/AiLimits.jsx');
+    const h = (el) => renderToStaticMarkup(el);
+    const strip = h(React.createElement(LimitStrip, { data: data() }));
+    assert.match(strip, /aria-label="사용 한도 자세히 보기"/);
+    assert.match(strip, /<b>Claude Code<\/b>/);
+    assert.match(strip, /<span>5시간 42%<\/span>/);
+    assert.match(strip, /<span>주간 18%<\/span>/);
+    assert.match(strip, /limit-item warn[^>]*><span>5시간 85%/, 'Codex 85% 는 주의 색');
+    assert.match(strip, /limit-item ok[^>]*><span>5시간 42%/);
+    assert.equal(h(React.createElement(LimitStrip, { data: null })), '', '값이 없으면 줄을 숨김');
+    const note = h(React.createElement(LimitNote, { data: data(), ai: 'codex' }));
+    assert.match(note, /limit-note warn/);
+    assert.match(note, /5시간 한도를 85% 사용했어요\./);
+    assert.match(h(React.createElement(LimitNote, { data: data(), ai: 'claude' })), /limit-note ok[^>]*>[\s\S]*5시간 42% · 주간 18%/);
+    assert.equal(h(React.createElement(LimitNote, { data: data(), ai: 'kiro' })), '', '한도를 모르는 에이전트는 숨김');
+    assert.equal(h(React.createElement(LimitNote, { data: null, ai: 'claude' })), '');
+    // 시트는 닫혀 있으면 그리지 않음(열린 모양은 앱에서 확인)
+    assert.doesNotMatch(h(React.createElement(LimitSheet, { open: false, onClose() {}, data: data() })), /한도/);
+  } finally { await server.close(); }
+});
+
+test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·작업 화면에 붙어 있음', () => {
+  const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(src('src/bridge/remote.js'), /limits\(\) \{\s*return this\.request\('limits'\);/);
+  assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} \/>/);
+  assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote data=\{limits\} ai=\{connection\}/);
+  assert.match(src('src/ui/AiParts.jsx'), /<LimitNote data=\{limits\} ai=\{ai\}/);
+});

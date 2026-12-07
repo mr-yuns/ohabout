@@ -1,0 +1,358 @@
+// 사람 고르기 화면 두 개(Mac 의 "다이렉트 메시지 보내기"·"그룹 대화 만들기"와 같은 말·같은 순서):
+//   DmPick    사람을 누르면 바로 그 다이렉트 메시지가 열립니다(두 번 누르기가 없어 한 번 누르기로 엽니다). 아바타를 누르면 프로필.
+//   GroupPick 고른 사람 칩(×)·"N명 선택"·검색·체크 목록·대화 이름(비우면 이름을 이어 씀)·설정 더 보기·[만들기].
+// 사람은 GET /api/users?limit=2000 으로 모두 받고(즐겨찾기 먼저·가나다·나는 뺌), 줄은 content-visibility 로 보이는 것만 그립니다.
+// 두 화면은 새 탭이 아니라 화면 위에 쌓이고, 프로필은 그 위에 쌓였다가 뒤로 가면 고르던 자리로 돌아옵니다.
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, errorText, haptic } from './parts.jsx';
+import { SearchField } from './tabParts.jsx';
+import { filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
+import { BUILTIN_PRESETS, guideToUpload, linkFieldShown, mineKey, presetCardDesc, presetFill } from '@app/lib/presets.js';
+import { roleText, sameStages, spaceStages, stageRoles, stagesPayload, stagesProblem } from '@app/lib/stages.js';
+import { ROLE_PRESETS } from '@app/lib/format.js';
+import { cleanLinks } from '@app/lib/roomLink.js';
+import { GUIDE_MAX } from '@app/lib/guideFile.js';
+import { pickerSpaceId } from './workspace.js';
+import './peoplePickFinal.css';
+
+const NAME_MAX = 80;
+
+export function exactEmail(query) {
+  const value = query.trim().toLowerCase();
+  return value.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : '';
+}
+
+export async function lookupEmailPeople(room, spaceId, query) {
+  const email = exactEmail(query);
+  if (!email) return [];
+  const result = await room.api('GET', `/api/users?q=${encodeURIComponent(email)}&limit=20${spaceId ? `&spaceId=${spaceId}` : ''}`);
+  return (result.users || []).filter(user => user.email?.toLowerCase() === email);
+}
+
+export function mergePeople(users, matches) {
+  const byId = new Map(users.map(user => [user.id, user]));
+  for (const user of matches) byId.set(user.id, user);
+  return [...byId.values()];
+}
+
+
+/**
+ * 모든 사람과 접속 중인 사람. 늘 공간 번호를 넘깁니다(전체 워크스페이스 포함): 번호가 없으면 서버가 같은 메일 도메인의 사람만 주어,
+ * gmail·naver 같은 공개 메일 사용자는 빈 목록을 받습니다(Mac 도 spaceId 를 늘 넘김).
+ */
+export function usePeople(room, spaceId, query = '') {
+  const [users, setUsers] = useState(null);
+  const [online, setOnline] = useState(() => new Set());
+  const [problem, setProblem] = useState('');
+  const [lookup, setLookup] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const email = exactEmail(query);
+  const matchingLookup = lookup?.email === email && lookup.spaceId === spaceId && lookup.room === room ? lookup : null;
+  useEffect(() => {
+    if (!email) return undefined;
+    let active = true;
+    const timer = setTimeout(() => {
+      lookupEmailPeople(room, spaceId, email).then(matches => {
+        if (active) setLookup({ room, spaceId, email, matches });
+      }).catch(error => {
+        if (active) setLookup({ room, spaceId, email, problem: errorText(error) });
+      });
+    }, 280);
+    return () => { active = false; clearTimeout(timer); };
+  }, [email, room, spaceId, retry]);
+
+  const load = useCallback(async () => {
+    setProblem('');
+    try {
+      const r = await room.api('GET', `/api/users?q=&limit=2000${spaceId ? `&spaceId=${spaceId}` : ''}`);
+      setUsers(r.users || []);
+    } catch (e) { setProblem(errorText(e)); }
+    room.api('GET', `/api/online${spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => setOnline(new Set((r.users || []).map((u) => u.id)))).catch(() => {});
+  }, [room, spaceId]);
+  useEffect(() => { setUsers(null); load(); }, [load]);
+  useEffect(() => {
+    const onEvent = (m) => {
+      if (m?.type !== 'presence' || !m.userId) return;
+      setOnline((cur) => { const next = new Set(cur); if (m.online) next.add(m.userId); else next.delete(m.userId); return next; });
+    };
+    room.on('event', onEvent);
+    return () => room.off('event', onEvent);
+  }, [room]);
+  const matched = matchingLookup?.matches;
+  return {
+    users: matched?.length ? mergePeople(users || [], matched) : users,
+    online, problem, load,
+    lookupPending: !!email && !matchingLookup,
+    lookupProblem: matchingLookup?.problem,
+    retryLookup: () => { setLookup(null); setRetry(n => n + 1); },
+  };
+}
+
+/** 사람 한 줄: 왼쪽 아바타는 따로 누르는 단추(프로필 보기), 나머지를 누르면 고르기·열기. */
+const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onProfile, subOf = peopleSub }) {
+  return (
+    <li className="pick-li">
+      <button type="button" className="pick-avatar" aria-label={`${u.name} 프로필 보기`} onClick={() => { haptic('tap'); onProfile(u); }}>
+        <span className="person-avatar">
+          <Avatar id={u.id} name={u.name} tone={u.tone} photoV={u.photoV} size="lg" />
+          {isOnline ? <span className="presence" aria-hidden="true" /> : null}
+        </span>
+      </button>
+      <button type="button" className="pick-body" role={checked === null ? undefined : 'checkbox'} aria-checked={checked === null ? undefined : checked}
+        aria-label={[u.name, isOnline ? '접속 중' : '', subOf(u, isOnline)].filter(Boolean).join(', ')} onClick={() => { haptic('select'); onPick(u); }}>
+        <span className="person-main" aria-hidden="true">
+          <span className="person-name">{u.name}</span>
+          <span className="person-sub">{subOf(u, isOnline)}</span>
+        </span>
+        {checked === null ? null : <span className={`check${checked ? ' on' : ''}`} aria-hidden="true">{checked ? <Icon.Check size={14} sw={2.6} /> : null}</span>}
+      </button>
+    </li>
+  );
+});
+
+/** 검색 + 즐겨찾기 먼저 + 나머지 가나다 목록 */
+export function PickList({ people, query, onQuery, favorites, user, mode, picked = [], onPick, onProfile, boxed = false, subOf = peopleSub }) {
+  const { users, online, problem, load, lookupPending, lookupProblem, retryLookup } = people;
+  const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, query), favorites, user.id), [users, query, favorites, user.id]);
+  const has = new Set(picked.map((p) => p.id));
+  const single = mode === 'single'; // 다이렉트 메시지 보내기: 한 사람을 누르면 바로 열리는 목록은 카드 한 장으로 묶어요
+  const row = (u) => <PickRow key={u.id} u={u} isOnline={online.has(u.id)} checked={mode === 'multi' ? has.has(u.id) : null} onPick={onPick} onProfile={onProfile} subOf={subOf} />;
+  return (
+    <>
+      <SearchField value={query} onChange={onQuery} placeholder="이름 · 직함 · 이메일 검색" autoFocus={mode === 'single'} />
+      {/* 그룹 대화 만들기에서는 목록을 상자 안에서만 스크롤해, 아래의 대화 이름·진행 방식·역할이 멀리 밀려나지 않게 합니다(Mac 과 같은 순서). */}
+      <div className={boxed ? 'pick-box' : undefined}>
+        {problem && !users ? <ErrorState text={problem} onRetry={load} /> : null}
+        {!users && !problem ? <Skeleton rows={7} /> : null}
+        {users && !favRows.length && !others.length ? (
+          lookupPending ? <p className="hint loading-line" role="status"><LoadingLine active text="이메일로 찾는 중" /></p>
+            : lookupProblem ? <ErrorState text={lookupProblem} onRetry={retryLookup} />
+              : <Empty icon="People" title={query.trim() ? '찾는 사람이 없어요' : '함께할 수 있는 사람이 없어요'}>{query.trim() ? `‘${query.trim()}’ 이(가) 들어간 이름·직함·이메일이 없어요.` : '선택한 워크스페이스의 구성원만 보여요.'}</Empty>
+        ) : null}
+        {favRows.length ? <h2 className="list-head fav-head"><Icon.Star size={13} filled /> <span>즐겨찾기</span><b>{favRows.length}</b></h2> : null}
+        {favRows.length ? <ul className="rows pick-rows">{favRows.map(row)}</ul> : null}
+        {favRows.length && others.length ? <h2 className="list-head"><span>모든 사람</span><b>{others.length}</b></h2> : null}
+        {others.length && single && !favRows.length ? (
+          <div className="pick-card"><h2 className="pick-card-head"><span>함께할 수 있는 사람</span><b>{others.length}</b></h2><ul className="rows pick-rows">{others.map(row)}</ul></div>
+        ) : others.length ? <ul className="rows pick-rows">{others.map(row)}</ul> : null}
+        {single && others.length && !favRows.length ? <p className="pick-card-note">선택한 워크스페이스의 구성원만 보여요.</p> : null}
+      </div>
+    </>
+  );
+}
+
+// 다이렉트 메시지 보내기의 두 번째 줄: 직함 · 이메일(없으면 접속 상태)
+const dmSub = (u, isOnline) => [u.title, u.email].filter(Boolean).join(' · ') || peopleSub(u, isOnline);
+
+/** 사람을 누르면: 그 사람과의 다이렉트 메시지를 열고(없으면 만들고) 고르던 화면들을 걷어 그 대화로 갑니다. */
+export async function startDm(c, u) {
+  const s = await c.room.api('POST', '/api/dm', { userId: u.id });
+  await c.refreshAll();
+  c.openRoom(s.room.id, { fresh: true });
+}
+
+/** 고를 담당 역할: 이 방식의 단계에 적힌 역할을 먼저, 그다음 자주 쓰는 역할(Mac 새 그룹 대화 창의 roleOptions 와 같음). */
+export const roleOptions = (stages) => [...new Set([...stages.flatMap(stageRoles), ...ROLE_PRESETS])];
+
+/** 내 방식(서버에 저장한 진행 방식) 목록. 읽기 전·실패 때는 null 이고, 내 방식을 모르는 예전 서버(not_found)만 빈 목록으로 둡니다(Mac useMyPresets 와 같음). */
+export function useMyPresets(room) {
+  const [mine, setMine] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    room.api('GET', '/api/me/stage-presets').then((r) => alive && setMine(Array.isArray(r?.presets) ? r.presets : [])).catch((e) => { if (alive && e?.code === 'not_found') setMine([]); });
+    return () => { alive = false; };
+  }, [room]);
+  return mine;
+}
+
+/**
+ * [만들기]: 고른 사람 전원을 구성원으로 그룹 대화를 만듭니다(한 명이어도 다이렉트 메시지로 바꾸지 않음). 이름을 비우면 고른 사람 이름을 이어 씁니다.
+ * 진행 방식·담당 역할·링크·AI 지침은 Mac 의 새 그룹 대화 창과 같은 요청으로 보냅니다(만든 뒤 지침·링크는 PATCH 로 한 번에 올림).
+ * 지침·링크를 올리지 못하면 대화는 그대로 열고 알림 글을 돌려줍니다.
+ */
+export async function createGroup(c, { picked, title = '', spaceId = null, space = null, description = '', preset = 'discussion', mine = null, link = '', myRole = '', roles = {} }) {
+  const name = (title.trim() || groupDefaultName(picked.map((p) => p.name), 40)).slice(0, NAME_MAX);
+  const fill = presetFill(preset, { space, mine }) || presetFill('discussion', { space });
+  const feature = fill.kind === 'feature';
+  const linkValue = linkFieldShown(preset) ? cleanLinks(link).value : '';
+  const guide = feature ? guideToUpload(fill.guide) : '';
+  const s = await c.room.api('POST', '/api/rooms', {
+    title: name, description: description.trim(), kind: fill.kind, visibility: 'private', ...(spaceId ? { spaceId } : {}),
+    role: roleText(myRole), chosen: false,
+    invite: picked.map((p) => ({ userId: p.id, role: roleText(roles[p.id]) })),
+    // 공간 기본값과 다를 때만 단계를 실어 보냅니다. flow 는 Mac 처럼 늘 끈 채로 만듭니다(AI·폴더를 고르기 전에 AI가 일을 시작하지 않게).
+    ...(feature && !sameStages(fill.stages, spaceStages(space)) ? { stages: stagesPayload(fill.stages) } : {}),
+    ...(feature ? { flow: false } : {}),
+  });
+  let notice = '';
+  if (guide || linkValue) {
+    try {
+      const r = await c.room.api('PATCH', `/api/rooms/${s.room.id}`, { ...(guide ? { aiGuide: guide } : {}), ...(linkValue ? { link: linkValue } : {}) });
+      if (linkValue && r?.room?.link === undefined) notice = '이 서버는 링크를 지원하지 않아 링크는 빼고 만들었어요.';
+    } catch { notice = '채널은 만들었지만 링크·봇 지침을 넣지 못했어요. 채널 정보에서 다시 넣어 주세요.'; }
+  }
+  await c.refreshAll();
+  c.openRoom(s.room.id, { fresh: true });
+  return notice;
+}
+
+const openProfile = (c, u, fromPicker = true) => c.go('profile', { userId: u.id, person: u, fromPicker });
+
+/** 다이렉트 메시지 보내기: 사람을 누르면 바로 열립니다. */
+export function DmPick({ c }) {
+  const { room, user, toast } = c;
+  const [query, setQuery] = useState('');
+  const people = usePeople(room, pickerSpaceId(c.space, c.spaces), query);
+  const [busy, setBusy] = useState(false);
+  const open = async (u) => {
+    if (busy) return;
+    setBusy(true);
+    try { await startDm(c, u); } catch (e) { toast(errorText(e), 'bad'); setBusy(false); }
+  };
+  return (
+    <div className="screen">
+      <Header title="다이렉트 메시지 보내기" onBack={c.back} />
+      <div className="scroll list-scroll new-chat" aria-busy={busy}>
+        <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="single" subOf={dmSub} onPick={open} onProfile={(u) => openProfile(c, u)} />
+      </div>
+    </div>
+  );
+}
+
+/** 그룹 대화 만들기: 한 명만 골라도 그룹으로 만듭니다(다이렉트 메시지로 바꾸지 않음). */
+export function GroupPick({ c }) {
+  const { room, user, spaces, toast } = c;
+  const defaultSpace = spaces.find((s) => s.isDefault) || spaces[0] || null;
+  // 처음 워크스페이스는 대화 탭에서 고른 것(전체 워크스페이스면 기본 공간). 아래 설정 더 보기에서 바꿀 수 있어요.
+  const [spaceId, setSpaceId] = useState(pickerSpaceId(c.space, spaces));
+  const [query, setQuery] = useState('');
+  const people = usePeople(room, spaceId, query);
+  const [picked, setPicked] = useState([]);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
+  const mine = useMyPresets(room);
+  const [preset, setPreset] = useState('discussion');
+  const [link, setLink] = useState('');
+  const [myRole, setMyRole] = useState('');
+  const [roles, setRoles] = useState({}); // 함께할 사람 번호 → 담당 역할
+  const space = spaces.find((x) => x.id === spaceId) || defaultSpace;
+  const fill = presetFill(preset, { space, mine }) || presetFill('discussion', { space });
+  const feature = fill.kind === 'feature';
+  const options = useMemo(() => roleOptions(fill.stages), [fill.stages]);
+  const linkCheck = linkFieldShown(preset) ? cleanLinks(link) : { value: '', problem: '' };
+  const guideOver = feature && guideToUpload(fill.guide).length > GUIDE_MAX;
+  const blockReason = linkCheck.problem || (feature && stagesProblem(fill.stages)) || (guideOver ? `봇 지침은 ${GUIDE_MAX.toLocaleString('ko-KR')}자까지 넣을 수 있어요.` : '');
+  const pickPreset = (key) => { if (key === preset) return; haptic('select'); setPreset(key); };
+  const toggle = useCallback((u) => setPicked((list) => (list.some((p) => p.id === u.id) ? list.filter((p) => p.id !== u.id) : [...list, u])), []);
+  const autoTitle = groupDefaultName(picked.map((p) => p.name), 40);
+  const create = async () => {
+    setError('');
+    try {
+      const notice = await createGroup(c, { picked, title, spaceId, space, description, preset, mine, link, myRole, roles });
+      if (notice) toast(notice, 'bad');
+    } catch (e) { setError(errorText(e)); toast(errorText(e), 'bad'); throw e; }
+  };
+  return (
+    <div className="screen">
+      <Header title="새 채널" onBack={c.back} />
+      <div className="scroll list-scroll new-chat">
+        <p className="pick-count" aria-live="polite">{picked.length}명 선택</p>
+        {picked.length ? (
+          <ul className="picked" aria-label="선택한 사람">
+            {picked.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="picked-chip" onClick={() => { haptic('select'); toggle(p); }} aria-label={`${p.name} 빼기`}>
+                  <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
+                  <span>{p.name}</span>
+                  <Icon.Close size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={(u) => openProfile(c, u)} boxed />
+        <label className="field new-chat-title">
+          <span className="field-label">채널 이름 <small>(선택)</small></span>
+          <input value={title} maxLength={NAME_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle || '비워 두면 선택한 사람 이름으로 정해요'} />
+        </label>
+        <section className="group-opts" aria-label="진행 방식">
+          <h2 className="field-label">진행 방식</h2>
+          <div className="preset-cards" role="radiogroup" aria-label="진행 방식">
+            {[...BUILTIN_PRESETS, ...(mine || []).map((p) => ({ key: mineKey(p.id), name: p.name }))].map((p) => (
+              <button key={p.key} type="button" role="radio" aria-checked={preset === p.key} className={`preset-card${preset === p.key ? ' on' : ''}`} onClick={() => pickPreset(p.key)}>
+                <b>{p.name}</b>
+                <small>{presetCardDesc(p.key, { space, mine })}</small>
+              </button>
+            ))}
+          </div>
+          {linkFieldShown(preset) ? (
+            <label className="field">
+              <span className="field-label">링크 <small>(선택)</small></span>
+              <input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https:// 주소를 넣고 띄어쓰기" />
+              <span className={`field-hint${linkCheck.problem ? ' warn' : ''}`}>{linkCheck.problem || '공개 링크는 봇이 본문을 읽어요.'}</span>
+            </label>
+          ) : null}
+          {feature ? (
+            <div className="stage-box">
+              <div className="stage-head">
+                <h2 className="field-label">진행 단계</h2>
+              </div>
+              <ol className="stage-list">
+                {fill.stages.map((s, i) => (
+                  <li key={`${i}-${s.label}`}><span className="stage-no">{i + 1}</span><span className="stage-name">{s.label}</span>{stageRoles(s).length ? <small>{stageRoles(s).join(' · ')}</small> : null}</li>
+                ))}
+              </ol>
+              {/* 작업 흐름은 AI·폴더를 고르는 Mac 시작 창에서만 켤 수 있어 폰에는 스위치를 두지 않습니다. */}
+              <p className="field-hint">작업 흐름(작업 공간이 단계별로 일하기)은 채널을 만든 뒤 Mac에서 플랫폼과 폴더를 선택해 시작해요.</p>
+            </div>
+          ) : null}
+          <div className="field">
+            <span className="field-label" id="my-role-label">내 담당 역할 <small>(선택)</small></span>
+            <div className="role-chips" role="group" aria-labelledby="my-role-label">
+              {options.map((r) => <button key={r} type="button" className={`role-chip${myRole === r ? ' on' : ''}`} aria-pressed={myRole === r} onClick={() => { haptic('select'); setMyRole(myRole === r ? '' : r); }}>{r}</button>)}
+            </div>
+          </div>
+          {picked.length ? (
+            <div className="field">
+              <span className="field-label">함께할 사람의 담당 역할 <small>(선택)</small></span>
+              <ul className="role-people">
+                {picked.map((p) => (
+                  <li key={p.id}>
+                    <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
+                    <span className="role-person">{p.name}</span>
+                    <select aria-label={`${p.name} 담당 역할`} value={roles[p.id] || ''} onChange={(e) => setRoles((m) => ({ ...m, [p.id]: e.target.value }))}>
+                      <option value="">정하지 않음</option>
+                      {options.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+        <details className="more-settings">
+          <summary>설정 더 보기</summary>
+          <div className="more-settings-body">
+            {spaces.length > 1 ? (
+              <label className="field">
+                <span className="field-label">워크스페이스</span>
+                <select value={spaceId ?? ''} onChange={(e) => { setPicked([]); setSpaceId(Number(e.target.value)); }}>
+                  {spaces.map((s) => <option key={s.id} value={s.id}>{s.isDefault ? '전체 워크스페이스' : s.name}</option>)}
+                </select>
+              </label>
+            ) : <p className="field-hint">이 채널은 ‘{defaultSpace?.isDefault ? '전체 워크스페이스' : defaultSpace?.name || ''}’에 만들어져요.</p>}
+            <label className="field">
+              <span className="field-label">설명 <small>(선택)</small></span>
+              <input value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />
+            </label>
+          </div>
+        </details>
+      </div>
+      <div className="dock-action">
+        {error ? <p className="inline-error" role="alert">{error}</p> : blockReason ? <p className="inline-error" role="alert">{blockReason}</p> : <p className="dock-hint">{picked.length ? `${picked.length}명과 채널을 만들어요.` : title.trim() ? '나 혼자 있는 채널을 만들어요. 나중에 초대해도 돼요.' : '채널 이름을 입력하거나 함께할 사람을 선택해 주세요.'}</p>}
+        <Busy className="btn primary big wide" disabled={(!picked.length && !title.trim()) || !!blockReason} onClick={create}>만들기</Busy>
+      </div>
+    </div>
+  );
+}

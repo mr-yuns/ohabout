@@ -1,0 +1,199 @@
+// 기준 문서와 할 일 제안의 구조화된 덧붙임(순수 함수): 자료 읽기 상태, 채널 이해 요약, 짧은 제안 카드.
+// 모델에게는 답 끝에 ```json 블록 하나를 덧붙이게 하고, 여기서 읽어 길이·개수·번호를 확인합니다.
+// 블록이 없거나 깨지면 null·[]를 돌려주고, 부르는 쪽은 예전처럼 글로 된 기준 문서·제안을 씁니다.
+// 화면(src/lib/flowBrief.js)도 일부를 씁니다(노드 전용 모듈은 부르지 않음).
+import { linkKind } from './linkKind.mjs';
+import { linkList } from './roomLink.mjs';
+
+export const SOURCE_STATUS = ['read', 'partial', 'unread'];
+export const CERTAINTY = ['doc', 'guess', 'missing'];
+export const SUMMARY_ROWS_MAX = 4; // 범위·정해진 것·아직 정하지 않은 것의 줄 수
+export const PLAN_READY_MAX = 3; // 카드 형식 제안에서 "지금 할 일"의 수
+export const QUOTE_MAX = 120; // 근거 인용 한 개의 글자 수
+const SOURCES_MAX = 12;
+
+const line = (text, max) => {
+  const t = String(text ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length > max ? `${t.slice(0, max)}…` : t;
+};
+const baseName = (path) => String(path || '').replace(/[/\\]+$/, '').split(/[/\\]/).pop() || String(path || '');
+const normalize = (text) => String(text || '').normalize('NFKC').replace(/[*_`“”‘’"']/g, '').replace(/\s+/g, ' ').trim();
+
+/** 링크를 화면·프롬프트에 짧게 부르는 이름: Jira 티켓 키, Confluence 문서 제목, 그 밖에는 주소의 호스트와 경로. */
+export function linkTitle(url) {
+  const kind = linkKind(url);
+  if (kind) return line(`${kind.label} ${kind.title}`, 60);
+  try {
+    const u = new URL(url);
+    return line(`${u.host}${u.pathname === '/' ? '' : u.pathname}`, 60);
+  } catch {
+    return line(url, 60);
+  }
+}
+
+/**
+ * 이번 조사에 준 자료 목록. 번호(S1…)는 앱이 붙이고 모델은 그 번호로만 상태·출처를 적습니다.
+ * folder: 이번 조사가 실제로 여는 작업 폴더(없으면 ''). 추가 폴더는 작업할 때 읽으므로 넣지 않습니다.
+ * @returns {{ id: string, kind: 'guide'|'link'|'folder', title: string, url?: string, path?: string, locked?: boolean }[]}
+ */
+export function briefSources({ room, folder = '' }) {
+  const out = [];
+  const add = (kind, fields) => out.push({ id: `S${out.length + 1}`, kind, ...fields });
+  if (String(room?.aiGuide || '').trim()) add('guide', { title: '봇 지침' });
+  else if (room?.aiGuideLocked) add('guide', { title: '봇 지침', locked: true });
+  if (room?.linkLocked) add('link', { title: '참고 링크', locked: true });
+  else for (const url of linkList(room?.link)) add('link', { title: linkTitle(url), url });
+  if (folder) add('folder', { title: baseName(folder), path: folder });
+  return out.slice(0, SOURCES_MAX);
+}
+
+/** 프롬프트에 싣는 자료 목록 줄(데이터 블록에 넣어 씀). 폴더는 이름만 적습니다. */
+export const sourceLines = (sources) => sources.map((s) => `${s.id} · ${s.kind === 'guide' ? '봇 지침' : s.kind === 'folder' ? `작업 폴더 ${s.title}` : s.url || s.title}`).join('\n');
+
+/**
+ * 답 끝의 ```json 블록을 떼어 읽습니다. 마지막 블록만 봅니다.
+ * @returns {{ json: object|null, rest: string }} rest: 블록을 뺀 글(블록이 없으면 그대로)
+ */
+export function takeJson(text) {
+  const raw = String(text || '');
+  const re = /(?:^|\n)[ \t]*(`{3,}|~{3,})[ \t]*json[ \t]*\n([\s\S]*?)\n[ \t]*\1[ \t]*(?=\n|$)/gi;
+  let last = null;
+  for (let m = re.exec(raw); m; m = re.exec(raw)) last = m;
+  if (!last) return { json: null, rest: raw };
+  const rest = (raw.slice(0, last.index) + raw.slice(last.index + last[0].length)).trim();
+  try {
+    const json = JSON.parse(last[2]);
+    return { json: json && typeof json === 'object' && !Array.isArray(json) ? json : null, rest };
+  } catch {
+    return { json: null, rest };
+  }
+}
+
+// 한 줄에서 그 자료(주소·폴더 이름)를 말하는 까닭을 찾습니다(모델이 JSON 을 쓰지 않았을 때 [못 읽은 것]에서).
+function reasonIn(unread, needle) {
+  if (!needle) return '';
+  // 앱이 덧붙인 "본문 확인이 필요한 링크: …" 줄은 까닭이 아니라 목록이라 보지 않습니다.
+  const hit = String(unread || '').split('\n').find((l) => l.includes(needle) && !l.startsWith('본문 확인이 필요한 링크'));
+  return hit ? line(hit.replace(/^(?:[-*•·]|\d{1,2}[.)])\s+/, '').replace(needle, '').replace(/^[\s|:：,·-]+/, ''), 100) || '읽지 못했어요.' : '';
+}
+
+/**
+ * 자료마다 읽음·일부만·못 읽음과 까닭, 고칠 방법을 정합니다. 앱이 직접 확인한 사실이 모델의 말보다 우선합니다.
+ * - 링크: ohabout 이 읽었거나 연결된 도구가 실제로 읽은 기록(readUrls)이 있어야 읽음. 없으면 못 읽음(모델이 읽었다고 해도).
+ * - AI 지침: 이 기기에서 열 수 없으면 못 읽음, 아니면 읽음(프롬프트에 그대로 실림).
+ * - 폴더: 이 Mac 에 없으면 못 읽음. 그 밖에는 모델의 말, 말이 없으면 [못 읽은 것]에 그 폴더가 있는지.
+ * fix: 'connector'(연결된 도구 확인) | 'folder'(폴더 다시 선택) | 'open'(링크 열기) | ''
+ */
+export function sourceStatus(sources, reported, { readUrls = new Set(), unread = '', missing = new Set() } = {}) {
+  const said = new Map((Array.isArray(reported) ? reported : []).filter((r) => r && typeof r.id === 'string').map((r) => [r.id, r]));
+  return sources.map((s) => {
+    const r = said.get(s.id);
+    let status = SOURCE_STATUS.includes(r?.status) ? r.status : '';
+    let reason = line(r?.reason, 100);
+    if (s.kind === 'guide') {
+      status = s.locked ? 'unread' : status === 'partial' ? 'partial' : 'read';
+      if (s.locked) reason = '이 기기에서 봇 지침을 열 수 없어요.';
+    } else if (s.kind === 'link') {
+      if (s.locked) { status = 'unread'; reason = '이 기기에서 참고 링크를 열 수 없어요.'; }
+      else if (readUrls.has(s.url)) status = status === 'partial' ? 'partial' : 'read';
+      else {
+        status = 'unread';
+        if (!reason || r?.status === 'read') reason = reasonIn(unread, s.url) || '본문을 읽었는지 확인하지 못했어요.';
+      }
+    } else if (s.kind === 'folder') {
+      if (missing.has(s.path)) { status = 'unread'; reason = '이 Mac에서 폴더를 찾을 수 없어요.'; }
+      else if (!status) {
+        reason = reasonIn(unread, s.path) || reasonIn(unread, s.title);
+        status = reason ? 'unread' : 'read';
+      }
+    }
+    if (status === 'read') reason = '';
+    else if (!reason) reason = status === 'partial' ? '일부만 읽었어요.' : '읽지 못했어요.';
+    const fix = status === 'read' || s.locked ? ''
+      : s.kind === 'folder' ? 'folder'
+      : s.kind === 'link' ? (['jira', 'confluence'].includes(linkKind(s.url)?.service) || /커넥터|connector|mcp|인증|로그인|권한|토큰|연결|login|auth/i.test(reason) ? 'connector' : 'open')
+      : '';
+    return { ...s, status, ...(reason ? { reason } : {}), ...(fix ? { fix } : {}) };
+  });
+}
+
+// 요약 한 줄 { text, src: ['S1'] }: 모르는 번호는 뺍니다.
+function rows(value, ids) {
+  return (Array.isArray(value) ? value : []).map((x) => {
+    const text = line(typeof x === 'string' ? x : x?.text, 120);
+    if (!text) return null;
+    const src = [...new Set((Array.isArray(x?.src) ? x.src : typeof x?.src === 'string' ? [x.src] : []).filter((id) => ids.has(id)))].slice(0, 3);
+    return { text, src };
+  }).filter(Boolean).slice(0, SUMMARY_ROWS_MAX);
+}
+
+/**
+ * 채널 이해 요약: 목표 1~2줄, 범위·정해진 것·아직 정하지 않은 것 각 4줄까지. 줄마다 출처 자료 번호.
+ * @returns {null | { goal: string, scope: object[], decided: object[], open: object[] }}
+ */
+export function briefSummary(json, sources) {
+  const s = json?.summary;
+  if (!s || typeof s !== 'object') return null;
+  const ids = new Set(sources.map((x) => x.id));
+  const out = { goal: line(s.goal, 200), scope: rows(s.scope, ids), decided: rows(s.decided, ids), open: rows(s.open, ids) };
+  return out.goal || out.scope.length || out.decided.length ? out : null;
+}
+
+/**
+ * 제안 카드 정보: [할 일] 줄과 같은 제목으로 적은 tasks 와, 다른 사람을 기다리는 waiting.
+ * @returns {{ tasks: object[], waiting: { title: string, who: string, what: string }[] } | null}
+ */
+export function planCards(json, sources) {
+  if (!json || !Array.isArray(json.tasks) && !Array.isArray(json.waiting)) return null;
+  const ids = new Set(sources.map((x) => x.id));
+  const person = (b) => (b && typeof b === 'object' && (b.who || b.what) ? { who: line(b.who, 60), what: line(b.what, 160) } : null);
+  const tasks = (Array.isArray(json.tasks) ? json.tasks : []).slice(0, 10).map((t) => {
+    if (!t || typeof t !== 'object') return null;
+    const title = line(t.title, 200);
+    if (!title) return null;
+    const evidence = (Array.isArray(t.evidence) ? t.evidence : []).slice(0, 3).map((e) => ({
+      sourceId: ids.has(e?.sourceId) ? e.sourceId : '', quote: line(e?.quote, QUOTE_MAX),
+    })).filter((e) => e.quote);
+    const blockedBy = person(t.blockedBy);
+    return { title, why: line(t.why, 160), done: line(t.done, 160), certainty: CERTAINTY.includes(t.certainty) ? t.certainty : 'guess', evidence, ...(blockedBy ? { blockedBy } : {}) };
+  }).filter(Boolean);
+  const waiting = (Array.isArray(json.waiting) ? json.waiting : []).slice(0, 10).map((w) => (w && typeof w === 'object' ? { title: line(w.title, 200), who: line(w.who, 60), what: line(w.what, 160) } : null))
+    .filter((w) => w && (w.title || w.what));
+  return { tasks, waiting };
+}
+
+/** 제안 항목에 같은 제목(띄어쓰기·꾸밈 무시)의 카드 정보를 붙입니다. */
+export function withCards(items, tasks) {
+  if (!tasks?.length) return items;
+  const key = (t) => normalize(t).toLowerCase();
+  const byTitle = new Map(tasks.map((t) => [key(t.title), t]));
+  const claimed = new Set(items.map((item) => byTitle.get(key(item.title))).filter(Boolean));
+  return items.map((item, i) => {
+    // 제목을 조금 바꿔 적은 카드: 수가 같고 그 자리의 카드를 다른 항목이 제목으로 가져가지 않았을 때만 순서로 맞춥니다.
+    const card = byTitle.get(key(item.title)) || (items.length === tasks.length && !claimed.has(tasks[i]) ? tasks[i] : null);
+    if (!card) return item;
+    const { title, ...rest } = card;
+    return { ...item, ...rest };
+  });
+}
+
+/**
+ * 카드의 근거 인용을 앱이 가진 원문(지침·읽은 문서 발췌·확인된 인용·조건 답)에서 찾아 checked 를 붙입니다.
+ * 앱이 원문 전체를 가진 자료(AI 지침)를 인용했는데 찾을 수 없으면 그 인용은 버립니다.
+ * 남은 근거가 없는 "문서로 확인"은 "추정"으로 낮춥니다(근거가 없는데 확인됐다고 보이지 않게). 원문을 앱이 갖지 않은 링크 인용은
+ * 남기되 checked 가 false 라 화면에 "원문 미확인"으로 보입니다.
+ * 이미 원문 확인을 거친 sourceQuote 가 있으면 근거가 없는 카드에 그것을 근거로 붙입니다.
+ */
+export function checkEvidence(item, { texts = [], sources = [] } = {}) {
+  if (!item.certainty) return item;
+  const known = texts.map(normalize).filter(Boolean);
+  const guideIds = new Set(sources.filter((s) => s.kind === 'guide').map((s) => s.id));
+  const found = (quote) => { const q = normalize(quote); return !!q && known.some((t) => t.includes(q)); };
+  let evidence = (item.evidence || []).map((e) => ({ ...e, checked: found(e.quote) })).filter((e) => e.checked || !guideIds.has(e.sourceId));
+  if (!evidence.length && item.sourceQuote) {
+    const src = item.sourceUrl ? sources.find((s) => s.url === item.sourceUrl) : sources.find((s) => s.kind === 'guide');
+    evidence = [{ sourceId: src?.id || '', quote: line(item.sourceQuote, QUOTE_MAX), checked: !item.sourceReported }];
+  }
+  const certainty = item.certainty === 'doc' && !evidence.length ? 'guess' : item.certainty;
+  return { ...item, evidence, certainty };
+}

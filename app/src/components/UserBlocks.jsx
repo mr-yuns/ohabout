@@ -1,0 +1,92 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from './PullRefresh.jsx';
+import LoadingText from './LoadingText.jsx';
+import { Avatar } from '../ui.jsx';
+import './reports.css';
+
+function useUserBlocks(api) {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState('');
+  const [load, setLoad] = useState(0);
+  const seq = useRef(0); // 늦게 온 응답이 새 응답을 덮지 않게
+  useEffect(() => {
+    const mine = ++seq.current;
+    setError('');
+    api('GET', '/api/me/blocks').then((out) => { if (mine === seq.current) setItems(out.items); })
+      .catch((e) => { if (mine === seq.current) setError(e.message || '차단 목록을 열지 못했어요.'); });
+    return () => { seq.current += 1; };
+  }, [api, load]);
+  // 당겨서 새로 고침용: 실패하면 거부해 PullRefresh 가 알리게 하고, 보이던 목록은 그대로 둡니다.
+  const refresh = useCallback(async () => {
+    const mine = ++seq.current;
+    const out = await api('GET', '/api/me/blocks');
+    if (mine !== seq.current) return;
+    setError('');
+    setItems(out.items);
+  }, [api]);
+  return { items, setItems, error, reload: () => setLoad((previous) => previous + 1), refresh };
+}
+
+function BlockButton({ person, blocked, api, onChanged }) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const action = blocked ? '차단 해제' : '사용자 차단';
+  const apply = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api(blocked ? 'DELETE' : 'PUT', `/api/me/blocks/${person.userId}`);
+      onChanged(result.blocked ? { ...person, createdAt: result.createdAt } : null);
+      setConfirm(false);
+    } catch (e) {
+      setError(e.message || '차단 상태를 바꾸지 못했어요.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!confirm) return (
+    <button type="button" className={blocked ? 'btn' : 'btn danger'} onClick={() => setConfirm(true)}>{action}</button>
+  );
+  return (
+    <div className="block-confirm" aria-busy={busy}>
+      <p>{blocked ? `${person.name} 님의 차단을 해제할까요?` : `${person.name} 님을 차단하면 서로 다이렉트 메시지를 주고받을 수 없어요. 채널에서는 이 사람의 글과 알림을 숨겨요.`}</p>
+      {error && <p className="report-error" role="alert">{error}</p>}
+      <button type="button" className="btn" disabled={busy} onClick={() => { setConfirm(false); setError(''); }}>취소</button>
+      <button type="button" className={blocked ? 'btn primary' : 'btn danger'} disabled={busy} onClick={apply}>{action}</button>
+    </div>
+  );
+}
+
+export function ProfileBlockAction({ person, api }) {
+  const { items, setItems, error, reload } = useUserBlocks(api);
+  if (error) return <button type="button" className="btn" onClick={reload}>차단 상태 다시 확인</button>;
+  if (!items) return null;
+  const blocked = items.some((item) => item.userId === person.userId);
+  return <BlockButton person={person} blocked={blocked} api={api}
+    onChanged={(saved) => setItems((prior) => saved ? [...prior, saved] : prior.filter((item) => item.userId !== person.userId))} />;
+}
+
+export function BlockedUsers({ api }) {
+  const { items, setItems, error, reload, refresh } = useUserBlocks(api);
+  // 목록 새로 고침은 위로 당겨서. 처음 읽기에 실패했을 때의 [다시 불러오기]는 실패한 것 다시 시도라 그대로 둡니다.
+  const pull = usePullRefresh(refresh, { failText: '차단 목록을 새로 읽지 못했어요.' });
+  return (
+    <section className="reports-wrap" aria-label="차단한 사용자">
+      <PullRefresh pull={pull} />
+      <div className="reports-list">
+        {error ? <><p className="report-error" role="alert">{error}</p><button type="button" className="btn" onClick={reload}>다시 불러오기</button></> : null}
+        {!items && !error ? <p role="status"><LoadingText /></p> : null}
+        {items && !items.length ? <p className="list-empty">차단한 사용자가 없어요<span>사람의 프로필에서 차단할 수 있어요.</span></p> : null}
+        {items?.map((person) => (
+          <article className="report-card block-card" key={person.userId}>
+            <div className="rep-head"><Avatar id={person.userId} name={person.name} /><div className="rep-lt"><strong>{person.name}</strong><small>메시지와 알림을 숨기고 있어요</small></div></div>
+            <BlockButton person={person} blocked api={api} onChanged={() => setItems((prior) => prior.filter((item) => item.userId !== person.userId))} />
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,66 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.jsx';
+import ConfirmHost from './ConfirmHost.jsx';
+import ChatFontIndicator from './components/ChatFontIndicator.jsx';
+import { ErrorBoundary, reportError } from './ErrorBoundary.jsx';
+import './theme/fonts.css'; // 글꼴 Pretendard(폰과 공용)
+import './theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(폰과 공용). 아래 파일보다 먼저 읽어요.
+import './styles.css';
+import './home.css';
+import './notice.css';
+import './spaces.css';
+import './flow.css';
+import './motion.css';
+import './interact.css'; // 작은 부품의 반응(고른 표시 미끄러짐·반응·체크·보내기). 큰 면의 움직임(motion.css)보다 뒤에 둬 같은 부품의 옛 정의를 이겨요.
+import './shell.css'; // 앱 틀(바탕과 카드 두 겹·대화 색 타일·유리 면). 위 파일들의 같은 부품 옛 정의를 이겨요.
+import './ask.css'; // AI에게 묻기 답 창
+import './loading.css'; // 불러오기·처리 중 표시(폰과 공용). 옛 같은 이름 정의(motion.css 의 load-bar 등)보다 뒤에 둬 이 파일이 이겨요.
+import './chatFidelity.css'; // 채널·다이렉트 메시지 화면 틀. shell.css 의 같은 부품 정의를 이겨요.
+import './dialogsFrame.css'; // 창·알림 줄·띠 겉모양
+import './settingsPage.css'; // 설정 화면 틀(바탕 위 왼쪽 메뉴 + 둥근 본문 카드)
+import './accountDelete.css'; // 설정 › 계정의 계정 삭제 카드(설정 화면 전용)
+import { installTitleDoubleClick } from './lib/titleDrag.js';
+import { THEME_ACCENTS } from '../core/settings.mjs';
+import { applyAccent } from '../core/accent.mjs';
+
+// 밝기: 메인 프로세스(nativeTheme)가 정한 밝기를 <html data-theme> 로 적어 theme/tokens.css 가 밝게·어둡게 값을 고르게 합니다(바뀌면 따라감).
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const syncTheme = () => { document.documentElement.dataset.theme = darkQuery.matches ? 'dark' : 'light'; };
+syncTheme();
+darkQuery.addEventListener('change', syncTheme);
+
+// 강조색: 이 Mac 에서 마지막으로 쓴 색으로 처음부터 그립니다(로그인 뒤 계정 설정을 받으면 App.jsx 가 다시 맞춤). 밝기는 메인 프로세스(nativeTheme).
+try {
+  const lastAccent = localStorage.getItem('ohabout.accent.last');
+  if (THEME_ACCENTS.includes(lastAccent)) applyAccent(document.documentElement, lastAccent, localStorage.getItem('ohabout.accent.custom'));
+} catch { /* 읽지 못하면 기본(파랑) */ }
+// 창 뒤 비침: 마지막으로 켜 둔 상태로 처음부터 그립니다(창 vibrancy 는 메인 프로세스가 같은 설정으로 겁니다). 설정을 받으면 App.jsx 가 다시 맞춤.
+try { if (localStorage.getItem('ohabout.vibrancy.last') === 'on') document.documentElement.dataset.vibrancy = 'on'; } catch { /* 읽지 못하면 끔 */ }
+
+// 마지막 입력이 키보드인지 마우스인지 적어 둡니다. 강조 고리를 키보드로 옮겨 다닐 때만 보이게 하는 데 씁니다(styles.css).
+window.addEventListener('keydown', (e) => { if (!['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) document.documentElement.dataset.input = 'key'; }, true);
+window.addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'mouse'; }, true);
+
+// 메인 프로세스와 잇는 다리(window.roomBridge)를 화면에서 쓰기 좋게 감쌉니다.
+// 실패하면 오류 코드(e.code)가 붙은 오류를 던져서, 화면이 상황(승인 대기, 연결 끊김 등)에 맞게 안내할 수 있게 합니다.
+window.room = Object.fromEntries(Object.entries(window.roomBridge).map(([name, fn]) => [name, name.startsWith('on') ? fn : async (...args) => {
+  const r = await fn(...args);
+  if (r.ok) return r.data;
+  const e = new Error(r.error.message);
+  e.code = r.error.code;
+  if (r.error.detail) e.detail = r.error.detail; // 서버가 덧붙인 정보(누가 언제 비밀번호를 재설정했는지 등)
+  throw e;
+}]));
+
+
+window.room.onChatFontSize(size => document.documentElement.style.setProperty('--fs-reading', `${size}px`));
+
+// 그리기 밖에서 난 오류(이벤트 처리기, 처리하지 못한 거부)도 기록에 남깁니다. 화면은 그대로 둡니다.
+window.addEventListener('error', (e) => reportError('window', e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => reportError('promise', e.reason));
+
+// 오류 경계: 앱 전체가 그려지지 않으면 "문제가 생겼어요"와 [다시 불러오기]. 확인 창(승인·거절)은 따로 감싸 앱 화면이 죽어도 남게 합니다.
+// 창 머리(끌기 영역) 더블클릭 → macOS 설정대로 확대/축소·최소화(lib/titleDrag.js)
+installTitleDoubleClick();
+createRoot(document.getElementById('root')).render(<><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></>);

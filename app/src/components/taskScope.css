@@ -1,0 +1,10 @@
+/* 옛 "작업 맡기기" 검토 카드(AiTaskCard.jsx, 읽기 전용)의 읽은 범위·투표·사다리 미리보기. 카드 둘레는 styles.css 의 .ai-task-* 를 써요.
+   맡기기 대화 상자(AiTaskDialog.jsx)의 기간 지정 칸은 3b 에서 대화 상자와 함께 없어져 5단계에서 지웠어요. */
+
+/* 검토 카드: 읽은 대화의 범위 한 줄(참고한 대화 묶음의 맨 위) */
+.ai-task-read { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--sub); line-height: 1.5; }
+
+/* 검토 카드: 결과에 붙은 투표·사다리 미리보기. 카드 폭 안에서 왼쪽에 맞춥니다(말풍선이 아니므로 오른쪽 정렬 없음). */
+.ai-task-activity { margin-top: 8px; }
+.ai-task-activity .activity-proposal { width: min(420px, 100%); }
+.ai-task-activity .task-hint { margin-top: 4px; }

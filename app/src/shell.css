@@ -1,0 +1,547 @@
+/* 앱 틀(2026-12): 바탕과 카드 두 겹, 대화 색 타일, 유리 면.
+   - 위 막대(두 칸 유리 카드)·왼쪽 막대(떠 있는 유리)는 창 바탕(--tray) 위에 떠 있고, 둘째 칸(대화 목록)은 카드 없이 바탕 위에 선 없이 놓아요.
+   - 본문(대화)과 옆 칸(스레드·작업 공간/대화 정보·미리보기)은 둥근 카드(--r-lg, 1px 선, 옅은 그림자)로 띄우고, 창 가장자리·카드 사이는 8px 이에요.
+   - 메뉴·말풍선·알림 줄·찾기·메시지 도구 막대처럼 떠 있는 면은 유리 면(--glass + 흐림, 윗선 밝은 테두리) 하나의 규칙이에요.
+   styles.css·interact.css 뒤에 불러 같은 부품의 옛 정의를 이겨요(main.jsx). 움직임 곡선은 motion.css 토큰만, 스프링은 쓰지 않아요(interact.css 에만).
+   원칙: docs/design/principles.md 2장(면)·5장(모양), 화면별: docs/design/screens/chat.md·menus.md */
+
+:root {
+  --cmp-radius: var(--r-xl); /* 입력칸: 떠 있는 카드라 한 단계 둥글게(14px) */
+  --gap-card: 8px;
+  --r-in: calc(var(--r-panel) - 1px); /* 카드 안쪽 둥글기: 카드 테두리(1px) 안에서 바탕이 있는 것의 모서리 */
+}
+
+/* ---------- 바탕 ---------- */
+.app { background: var(--tray-img), var(--tray); }
+.sidebar { background: transparent; border-right: 0; }
+.solo-list { background: transparent; border-right: 0; }
+/* 목록 너비 손잡이: 목록과 카드 사이 틈에 선을 그리지 않아요. 가리키거나 끌 때만 선이 보여요. */
+:is(.sidebar, .solo-list) > .split-handle::after { background: transparent; }
+:is(.sidebar, .solo-list) > .split-handle:is(:hover, :focus-visible, .dragging)::after { background: var(--accent); }
+.main.home.solo:has(> .solo-body:not(.list-closed):not(.narrow)) { background: transparent; }
+.solo-body.narrow .solo-list { background: var(--panel); } /* 좁은 창에서 떠 있는 목록은 제 바탕 */
+.solo-list-foot { border-top: 0; }
+
+/* 바탕 위 표시의 둘레(배지·점)는 바탕색으로 */
+.rail-badge { box-shadow: 0 0 0 2px var(--glass-solid, var(--bg)); }
+/* 막대 배지는 유리 막대 가장자리(오른쪽 테두리)에 닿거나 넘지 않게 단추 안쪽으로 4px 들여요(배지 바깥 고리까지 막대 안). */
+.rail .rail-badge { right: 0; }
+.rail-badge.ok { background: var(--bg); }
+.space-switch .space-dot, .rail-dot { box-shadow: 0 0 0 2px var(--bg); }
+
+/* ---------- 창 틀: 위 막대 + 떠 있는 왼쪽 막대 ---------- */
+/* 위 막대 자리(--top-h 62: 위 8 + 칸 46 + 아래 8)와 왼쪽 막대 칸(--rail-col 76)은 lib/layout.js TOP_H·RAIL_W 와 같은 값이에요. 신호등 자리 0~92 × 0~42 는 비워 둬요. */
+:root { --top-h: 62px; --rail-col: 76px; }
+.app { box-sizing: border-box; padding-top: var(--top-h); } /* 별도 창은 아래 .app.popout 의 padding 이 이겨 위 막대 자리가 없어요 */
+.topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 30; height: var(--top-h); box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 0 96px; }
+.topbar .glass { background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); }
+.topbar .chrome { box-shadow: var(--shadow-chrome); }
+.tb-ws, .tb-cmd { height: 46px; box-sizing: border-box; display: flex; align-items: center; border-radius: var(--r-chrome); color: var(--ink); font-size: var(--fs-md); transition: background var(--dur-fast), border-color var(--dur-fast); }
+.tb-ws { flex: none; width: var(--tb-ws); gap: 10px; padding: 0 14px 0 10px; text-align: left; position: relative; }
+.tb-ws.placeholder { pointer-events: none; }
+.tb-ws:hover, .tb-ws.open, .tb-cmd:hover { background: var(--surface); }
+.tb-ws .space-tile.lg { width: 30px; height: 30px; border-radius: var(--r-chrome); background: var(--chip); color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.tb-ws .space-tile.all { background: var(--chip); color: var(--ink); }
+.tb-ws .space-dot { position: absolute; top: 8px; left: 30px; }
+.tb-ws-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tb-ws > svg { flex: none; color: var(--muted); }
+.tb-cmd { flex: 1; min-width: 0; gap: 10px; padding: 0 14px 0 18px; color: var(--sub); text-align: left; }
+.tb-cmd > svg { flex: none; }
+.tb-cmd-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-cmd .kbds { margin-left: 0; flex: none; }
+.tb-bell-tip { flex: none; display: inline-flex; }
+.tb-bell { position: relative; flex: none; width: 46px; height: 46px; box-sizing: border-box; display: grid; place-items: center; border-radius: var(--r-chrome); color: var(--sub); transition: background var(--dur-fast), color var(--dur-fast); }
+.tb-bell:hover, .tb-bell.open { background: var(--surface); color: var(--ink); }
+.tb-bell .rail-badge { top: 6px; right: 6px; }
+/* 알림 판: 종 아래로 펼쳐지는 떠 있는 창. 오른쪽 끝은 종 오른쪽 끝(본문 카드 오른쪽 끝), 높이는 창의 70% 이내라 넘치면 안쪽만 스크롤 */
+.alerts-pop { position: fixed; z-index: 60; min-width: 160px; animation: menu-in .1s ease-out; display: flex; flex-direction: column; padding: 0; max-height: 70vh; overflow: hidden; border-radius: var(--r-xl); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-chrome); }
+.alerts-head { flex: none; display: flex; align-items: center; padding: 12px 16px 4px; }
+.alerts-head { gap: 2px; }
+.alerts-head .grow { flex: 1; }
+.alerts-head b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
+.alerts-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 8px; scrollbar-width: thin; }
+.alerts-foot { flex: none; display: flex; padding: 4px 8px 8px; border-top: 1px solid var(--line-soft, var(--line)); }
+.alerts-all { width: 100%; justify-content: center; color: var(--accent-ink); }
+
+/* ---------- 왼쪽 막대 ---------- */
+/* 막대 면: 칸(76) 안 x 16~68, 위 막대 바로 아래부터 창 아래 8px 위까지. 유리 + 둘레 + 옅은 그림자 */
+.rail::before { content: ''; position: absolute; z-index: -1; inset: 0 8px 8px 16px; border-radius: var(--r-chrome); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-chrome); pointer-events: none; }
+/* 지금 화면: 강조색 채움 하나가 막대 위아래로 미끄러지고, 고른 단추 글자는 채움 위 글자색 */
+.rail-btn[aria-current="page"] { color: var(--on-accent); }
+.rail-btn:hover:not(.on):not([aria-current="page"]) { background: var(--side-hover); }
+.rail-btn[aria-expanded="true"] { background: var(--side-on); color: var(--ink); }
+/* 검색 단추는 막대에 없어요(위 막대의 입력창 칸이 맡음) */
+
+/* ---------- 둘째 칸(대화 목록) ---------- */
+.sidebar-top { padding: 0 44px 0 14px; gap: 2px; } /* 오른쪽 44px 는 목록 접기 단추(.list-toggle) 자리 */
+.side-title { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; }
+.side-title .side-space-name { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+.side-find {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 30px; margin: 0 8px 8px; padding: 0 7px 0 9px;
+  border-radius: var(--r-md); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--sub); font-size: var(--fs-sm); box-shadow: var(--shadow-soft); -webkit-app-region: no-drag;
+  transition: background var(--dur-fast) var(--ease-soft), border-color var(--dur-fast), transform var(--dur-press, 90ms) var(--ease-soft);
+}
+.side-find:hover { background: var(--surface); border-color: var(--line-strong); }
+.side-find:active { transform: scale(.985); }
+.side-find .grow { flex: 1; text-align: left; }
+.side-find .kbds { margin-left: 0; }
+/* 그 자리에서 치는 찾기 칸(에이전트 목록, components/ListFind.jsx): 같은 모양에 글자 넣는 칸과 지우기 단추 */
+.side-find-input { cursor: text; }
+.side-find-input:active { transform: none; }
+.side-find-input:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: var(--ring); }
+.side-find-input svg { flex: none; }
+.side-find-input input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); outline: none; user-select: text; }
+.side-find-input input::placeholder { color: var(--sub); }
+.side-find-clear { flex: none; display: inline-flex; padding: 2px; border-radius: var(--r-sm); color: var(--sub); }
+.side-find-clear:hover { color: var(--ink); background: var(--hover); }
+.side-jumps { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 0 6px 2px; }
+.sidebar .room-row { height: 32px; padding: 0 9px; border-radius: var(--r-md); }
+.sidebar .room-list > .slide-thumb.row { border-radius: var(--r-md); }
+.side-jump .room-icon { color: var(--muted); }
+.side-jump.has .room-title { color: var(--ink); font-weight: 600; }
+/* 홈의 '에이전트가 기다려요' 줄: 오른쪽 주황 글(까닭) */
+.side-wait { flex: none; padding: 1px 6px; border-radius: var(--r-pill); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-xs); white-space: nowrap; }
+.agent-wait-row .room-icon { width: 20px; display: inline-flex; justify-content: center; }
+/* 알림 목록(components/AlertsList.jsx): 아이콘 타일 · 굵은 제목 · 작은 둘째 줄, 새것이면 오른쪽 점 */
+.sidebar .side-jump .room-badges { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); }
+.alert-row { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 5px 9px; border-radius: var(--r-md); text-align: left; color: var(--ink-2); transition: background var(--dur-fast); }
+.alert-row:hover:not(:disabled) { background: var(--hover); }
+.alert-row:disabled { opacity: .6; }
+.alert-icon { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); }
+.alert-icon.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.alert-icon.accent { background: var(--accent-bg, var(--chip)); color: var(--accent-ink); }
+.alert-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.alert-text b { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alert-text small { font-size: var(--fs-xs); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alert-dot { flex: none; width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--accent); }
+.alert-row-wrap:hover .alert-dot { opacity: 0; }
+.alert-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 12px; text-align: center; color: var(--sub); }
+.alert-empty b { color: var(--ink); font-weight: 600; }
+.alert-empty small { font-size: var(--fs-xs); }
+.badge.quiet { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); } /* 알림 끈 방의 개수는 흐리게(켠 방은 .room-row.unread 에서 글자 진하게) */
+.room-icon:has(> .room-tile) { width: 20px; }
+.sidebar .room-dm { width: 20px; }
+.sidebar .room-dm .avatar.xs { width: 20px; height: 20px; font-size: 9px; }
+.sidebar .room-dm .presence { border-color: var(--tray); }
+.sidebar .room-dm .presence.off { background: var(--idle); }
+.room-row.active .room-icon { color: var(--accent-ink); }
+.room-row.unread .room-title { color: var(--ink); font-weight: 600; }
+.room-row.unread:not(.muted) .room-badges .badge { color: var(--ink); } /* 안 읽은 줄의 개수: 무채색 그대로 글자만 진하게 */
+.side-label { padding: 12px 9px 4px; }
+
+/* 맨 아래 에이전트 연결 카드 */
+.side-foot {
+  flex: none; display: flex; align-items: center; gap: 8px; margin: 6px 8px 8px; padding: 8px 10px; text-align: left;
+  border-radius: var(--r-md); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 62%, transparent);
+  color: var(--sub); font-size: var(--fs-sm); transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.side-foot:hover { background: var(--surface); border-color: var(--line-strong); }
+.side-foot-icons { display: inline-flex; flex: none; }
+.side-foot-icons > * { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--tray); border-radius: var(--r-sm); }
+.side-foot-icons > :first-child { margin-left: 0; }
+/* 실제 로고 넷이 글을 밀어 '에이전트 5개 …'로 잘리지 않게 작은 동그라미 20px 로 겹쳐 둡니다(글 폭 확보). */
+.side-foot-icons > .agent-icon-tile { width: 20px; height: 20px; border-radius: 50%; margin-left: -6px; }
+.side-foot-icons > .agent-icon-tile:first-child { margin-left: 0; }
+.side-foot-icons .agent-icon-tile :is(img, svg) { width: 12px; height: 12px; }
+.side-foot-icon { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); }
+.side-foot-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.side-foot-text b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-foot-text small { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 대화 색 타일(ui.jsx RoomTile): 크기·둥글기(30%)·글자 크기는 부품이 크기에 맞춰 넣어요 */
+.room-tile { display: inline-grid; place-items: center; flex: none; font-weight: 600; line-height: 1; letter-spacing: -.01em; }
+
+/* ---------- 카드(대화 화면) ---------- 칸 하나 = 카드 하나: 탭 줄이 카드 맨 위를 가로로 다 쓰고, 그 아래 [본문 | 옆 칸]이 세로 선 하나로만 나뉘어요.
+   요소는 그대로 두고(실제 채팅·옆 칸이 다시 만들어지지 않게) .chat-pane 을 grid 로, .chat-pane-main 을 display: contents 로 풀어
+   탭 줄(1줄, 모든 열)·본문(2줄 1열)·옆 칸(2줄 다음 열들)을 한 판에 놓아요. 카드의 테두리·바탕·그림자는 칸 안쪽 틀(::after, 뒤에 깔림)이 그리고,
+   안의 것은 테두리 1px 안쪽(칸 여백 + 1px)에서 시작해요. 모서리는 바탕이 있는 것만 안쪽 둥글기(--r-in)로 깎아요. */
+.chat-desk { background: transparent; }
+.desk-canvas > .chat-pane { background: transparent; isolation: isolate; padding: 1px calc(var(--gap-card) + 1px) calc(var(--gap-card) + 1px) 1px; display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, auto); grid-template-rows: auto minmax(0, 1fr); }
+.desk-canvas > .chat-pane::after { content: ''; position: absolute; z-index: -1; inset: 0 var(--gap-card) var(--gap-card) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); pointer-events: none; }
+.chat-pane > .chat-pane-main { grid-area: 1 / 1 / -1 / -1; background: var(--bg); border-radius: var(--r-in); overflow: hidden; } /* 탭 줄이 없는 빈 칸: 카드 전체 */
+.chat-pane > .chat-pane-main:has(> .chat-tabbar) { display: contents; }
+.chat-pane > .chat-pane-main > .chat-tabbar { grid-row: 1; grid-column: 1 / -1; min-width: 0; }
+.chat-pane > .chat-pane-main:has(> .chat-tabbar) > .chat-pane-body { grid-row: 2; grid-column: 1; min-width: 0; overflow: hidden; border-radius: 0 0 var(--r-in) var(--r-in); }
+.chat-pane:has(> .pane:not(.float):not(.pane-ai.left)) > .chat-pane-main > .chat-pane-body { border-bottom-right-radius: 0; }
+.chat-pane:has(> .pane.pane-ai.left:not(.float)) > .chat-pane-main > .chat-pane-body { border-bottom-left-radius: 0; }
+.desk-divider { background: transparent; }
+
+/* 옆 칸: 탭 줄 아래 본문 옆(2줄, 열 순서는 .pane 의 order). 따로 된 모서리·그림자·틈 없이 본문과 세로 선(옆 칸의 왼쪽 선) 하나로만 나뉘어요.
+   끌어서 너비를 바꾸는 손잡이는 그 선 위(선 가운데 8px)에 있어요. 카드 아래 모서리에 닿는 옆 칸만 안쪽 둥글기로 깎아요. */
+.chat-pane > .pane:not(.float) { grid-row: 2; margin: 0; }
+.chat-pane > .pane, .app.popout > .pane { background: var(--panel); border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+:is(.chat-pane, .app.popout) > .pane.pane-ai.left { border-left: 0; border-right: 1px solid var(--line); }
+.chat-pane > .pane:not(.float):not(.pane-ai.left), .chat-pane > .pane:not(.float):not(.pane-ai.left) > .side-panel { border-bottom-right-radius: var(--r-in); }
+.chat-pane > .pane:not(.float) > .side-panel { overflow: hidden; }
+.chat-pane:has(> .pane:is(.pane-ai.right, .pane-info):not(.float)) > .pane-thread:not(.float), .chat-pane:has(> .pane:is(.pane-ai.right, .pane-info):not(.float)) > .pane-thread:not(.float) > .side-panel,
+.chat-pane:has(> .pane-info:not(.float)) > .pane-ai.right:not(.float), .chat-pane:has(> .pane-info:not(.float)) > .pane-ai.right:not(.float) > .side-panel { border-bottom-right-radius: 0; }
+.chat-pane > .pane.pane-ai.left:not(.float), .chat-pane > .pane.pane-ai.left:not(.float) > .side-panel { border-bottom-left-radius: var(--r-in); }
+.app :is(.chat-pane, .app.popout) > .pane > .side-panel, .app :is(.chat-pane, .app.popout) > .pane:has(> *) > .side-panel { border-left: 0; border-right: 0; }
+:is(.chat-pane, .app.popout) > .pane > .split-handle.right { left: -5px; width: 8px; }
+:is(.chat-pane, .app.popout) > .pane > .split-handle.left { right: -5px; width: 8px; }
+:is(.chat-pane, .app.popout) > .pane > .split-handle::after { left: 4px; }
+:is(.chat-pane, .app.popout) > .pane > .split-handle.left::after { left: 3px; }
+/* 겹쳐 뜨는 옆 칸(자리가 모자랄 때)도 그 칸의 카드 안: 탭 줄 아래에서 카드 오른쪽·아래 테두리 안쪽까지, 본문 위에 떠요 */
+.chat-pane > .pane.float { top: calc(1px + var(--tab-h)); right: calc(var(--gap-card) + 1px); bottom: calc(var(--gap-card) + 1px); border-radius: 0 0 var(--r-in) var(--r-in); box-shadow: var(--shadow-pop); }
+.chat-pane > .pane.float > .side-panel { border-radius: 0 0 var(--r-in) var(--r-in); overflow: hidden; }
+.chat-pane:not([data-top]) > .pane.float { top: calc(1px + var(--tab-h)); }
+.chat-pane:not(:has(> .chat-pane-main > .chat-tabbar)) > .pane.float { top: 1px; border-radius: 0 var(--r-in) var(--r-in) 0; }
+.chat-pane:not([data-top]):not(:has(> .chat-pane-main > .chat-tabbar)) > .pane.float { top: 1px; }
+
+/* 옆 칸 위 [작업 공간 | 대화 정보]: 분절 단추(Seg) 모양, 고른 칸 흰 바탕이 미끄러져요(slideThumb 'chip') */
+.compact-pane-switch { position: relative; border-left: 0; background: transparent; padding: 8px 10px; gap: 0; border-radius: 0; border-bottom-color: var(--line-soft); }
+.compact-pane-switch::before { content: ''; position: absolute; inset: 6px 8px; z-index: -2; border-radius: var(--r-md); background: var(--chip); pointer-events: none; }
+.compact-pane-switch button { min-height: 24px; }
+.compact-pane-switch > .slide-thumb.chip { background: var(--seg-on); border-radius: var(--r-sm); box-shadow: var(--shadow-soft), 0 0 0 .5px var(--line-strong); }
+.compact-pane-switch button[aria-selected="true"] { background: var(--seg-on); font-weight: 500; }
+.compact-pane-switch:has(> .slide-thumb.on) > button[aria-selected="true"] { background: transparent; }
+/* 카드 안 옆 칸(채팅 책상의 칸·별도 창)의 첫 줄은 본문의 채널 머리 줄과 같은 줄: 같은 높이(--head-h)라 아래 선도 이어져요.
+   탭 묶음 바탕(28)·닫기(28)는 그 줄 가운데. 스레드 칸의 머리 줄도 같은 높이예요. */
+:is(.chat-pane, .app.popout) > .pane > .compact-pane-switch { height: var(--head-h); padding-block: 14px; }
+:is(.chat-pane, .app.popout) > .pane > .compact-pane-switch::before { top: 12px; bottom: 12px; }
+/* 옆 칸이 좁으면(240 아래, 나란히 놓인 칸은 180 까지 줄어요) 탭 이름 "다이렉트 메시지 정보"(약 92px)가 탭 칸에 들지 않아요.
+   글을 줄이지 않고 탭 묶음 바탕을 줄 안에서 키워(28 → 38) 이름을 낱말 단위로 두 줄에 받아요. 줄 높이(52)와 아래 선은 그대로이고,
+   방 종류가 아닌 칸 너비로 정해서 채널·다이렉트 메시지를 오가도 탭 자리가 같아요. 칸 너비는 늘 style 로 정해져(App.jsx) inline-size 로 재도 0 으로 줄지 않아요. */
+.pane:has(> .compact-pane-switch) { container: side-pane / inline-size; }
+@container side-pane (max-width: 239.9px) {
+  .compact-pane-switch button { white-space: normal; word-break: keep-all; line-height: 1.2; text-align: center; }
+  :is(.chat-pane, .app.popout) > .pane > .compact-pane-switch { padding-block: 9px; }
+  :is(.chat-pane, .app.popout) > .pane > .compact-pane-switch::before { top: 7px; bottom: 7px; }
+  :is(.chat-pane, .app.popout) > .pane > .compact-pane-switch button { min-height: 34px; }
+}
+:is(.chat-pane, .app.popout) > .pane > :is(.side-tabs-close, .tip-wrap:has(> .side-tabs-close)) { top: calc((var(--head-h) - 28px) / 2); }
+:is(.chat-pane, .app.popout) > .pane-thread > .thread-panel > .panel-head { height: var(--head-h); padding-top: 0; border-bottom-color: var(--line); }
+
+/* 별도 창: 막대·목록 없이 [본문 | 옆 칸]이 카드 하나(채팅 책상의 칸과 같은 원칙, 탭 줄만 없음). 카드 틀은 창 안쪽 틀(::after, 뒤에 깔림)이 그려요. */
+.app.popout { isolation: isolate; padding: calc(var(--gap-card) + 1px); }
+.app.popout::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: var(--gap-card); -webkit-app-region: drag; z-index: 1; }
+.app.popout::after { content: ''; position: absolute; z-index: -1; inset: var(--gap-card); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-card); pointer-events: none; }
+.app.popout > :is(.main, .skel-host) { border-radius: var(--r-in); overflow: hidden; } /* 불러오는 뼈대(.skel-host)도 같은 카드: 불러온 뒤와 테두리가 같게 */
+.app.popout:has(> .pane:not(.float):not(.pane-ai.left)) > :is(.main, .skel-host) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.app.popout > .pane:not(.float) { margin: 0; }
+.app.popout > .pane:not(.pane-ai.left), .app.popout > .pane:not(.pane-ai.left) > .side-panel { border-radius: 0 var(--r-in) var(--r-in) 0; }
+.app.popout > .pane:not(.float) > .side-panel { overflow: hidden; }
+.app.popout:has(> .pane:is(.pane-ai.right, .pane-info):not(.float)) > .pane-thread:not(.float), .app.popout:has(> .pane:is(.pane-ai.right, .pane-info):not(.float)) > .pane-thread:not(.float) > .side-panel { border-radius: 0; }
+.app.popout > .pane.float { top: calc(var(--gap-card) + 1px); right: calc(var(--gap-card) + 1px); bottom: calc(var(--gap-card) + 1px); box-shadow: var(--shadow-pop); }
+.app.popout > .pane-scrim { inset: var(--gap-card); border-radius: var(--r-lg); }
+
+/* 에이전트 화면(다음 단계에서 다시 그림): 새 틀 안에서 깨지지 않게 세션 칸만 카드로 */
+.home-workarea .session-desk { margin: 0 var(--gap-card) var(--gap-card) 0; border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
+.app.popout .home-workarea .session-desk { margin-top: var(--gap-card); } /* 별도 창은 위 막대가 없어 카드 위에 바탕 띠를 둬요 */
+/* 에이전트 책상도 채널 칸과 같은 한 카드: 탭 줄이 카드 위를 다 쓰고 그 아래 [본문 | 작업 정보]. 작업 정보 칸의 첫 줄은 본문 머리 줄(.solo-head)과 같은 줄·같은 높이(--head-h)라 아래 선이 이어져요. */
+.desk-view .solo-main > .sinfo > .sinfo-head { height: var(--head-h); border-bottom-color: var(--line); }
+
+/* ---------- 탭 줄 ---------- 알약 탭(높이 30): 고른 탭 바탕(--chip)이 미끄러져요(slideThumb 'pill'). 포커스 칸이 따로 있으면(분할·두 책상 나란히) 그 칸의 고른 탭만 강조색 바탕.
+   채팅 책상(.chat-tabbar > .chat-tabs)과 에이전트 책상(.session-desk-toolbar > .desk-tabs)이 같은 탭 하나의 모양을 써요(두 책상이 나란히 놓여도 같은 줄·같은 탭). */
+:is(.chat-tabbar, .session-desk-toolbar) { background: transparent; padding: 0 8px; box-shadow: inset 0 -1px 0 var(--line-soft); }
+:is(.chat-tabs, .desk-tabs) { align-items: center; gap: 2px; }
+:is(.chat-tabs, .desk-tabs) .desk-tab-group { height: 30px; border-bottom: 0; border-radius: var(--r-md); background: transparent; color: var(--sub); font-weight: 400; }
+:is(.chat-tabs, .desk-tabs) .desk-tab-group.current, :is(.chat-tabs, .desk-tabs) .desk-tab-group.displayed { background: var(--chip); color: var(--ink); font-weight: 500; }
+:is(.chat-tabs, .desk-tabs) .desk-tab-group:not(.current):not(.displayed):hover { background: var(--hover); color: var(--ink); }
+:is(.chat-tabs, .desk-tabs) > .slide-thumb.pill { background: var(--chip); border-radius: var(--r-md); }
+:is(.chat-pane.focused .chat-tabs, .session-desk.focused .desk-tabs) > .slide-thumb.pill { background: var(--accent-soft); }
+:is(.chat-pane.focused .chat-tabs, .session-desk.focused .desk-tabs) .desk-tab-group.current { color: var(--accent-ink); }
+:is(.chat-tabs, .desk-tabs):has(> .slide-thumb.on) > .desk-tab-group.current { background: transparent; }
+:is(.chat-tabs, .desk-tabs) .desk-tab-group button[role="tab"] { padding: 0 4px 0 7px; gap: 7px; }
+:is(.chat-tabs, .desk-tabs) .desk-tab-group .icon-btn { width: 18px; height: 18px; margin-right: 6px; border-radius: var(--r-sm); opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast); }
+:is(.chat-tabs, .desk-tabs) .desk-tab-group:is(:hover, .current, .displayed, :focus-within) .icon-btn { opacity: 1; }
+:is(.chat-tabs, .desk-tabs) .desk-tab-group .avatar.xs { width: 18px; height: 18px; font-size: 9px; }
+/* 탭 앞 표시는 모두 18px 칸(채팅: 색 타일·아바타, 에이전트: 플랫폼 아이콘·터미널 아이콘) */
+.desk-tabs .desk-tab-group button[role="tab"] > :is(svg, .agent-icon) { flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center; }
+.desk-tabs .desk-tab-group button[role="tab"] > .agent-icon svg { width: 16px; height: 16px; }
+/* 고른 표시는 탭 줄·칩 밖으로 넘치지 않는 곡선으로(스프링 넘침이 줄 끝을 넘어 보였음) */
+:is(.chat-tabs, .desk-tabs) > .slide-thumb, .compact-pane-switch > .slide-thumb { transition-timing-function: var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-soft); }
+/* 목록을 접으면 카드가 넓어진 막대 뒤에서 시작해요. 접기·펼치기 단추(카드 안 9~37px) 다음부터 첫 탭(아래 '신호등 자리와 목록을 접었을 때') */
+.app.side-hidden .chat-pane[data-corner] .chat-tabbar { padding-left: 42px; }
+
+/* ---------- 대화 머리 줄 ---------- 타일 30 + 제목/부제 · 겹친 구성원 · 테두리 있는 도구 묶음 */
+.room-header { padding: 0 12px 0 16px; border-bottom-color: var(--line); }
+.room-heading { gap: 10px; }
+.room-head-face { flex: none; display: inline-flex; }
+.room-head-face .presence { border-color: var(--bg); }
+.room-ttl { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.room-ttl h1 { font-size: var(--fs-lg); font-weight: 600; }
+/* 좁은 칸(두 책상 나란히·분할): 제목·부제는 칸 너비까지만 차지하고 말줄임(연필·도구와 겹치지 않게) */
+.room-ttl > * { min-width: 0; max-width: 100%; }
+.room-nrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.room-nrow > h1 { flex: 0 1 auto; min-width: 0; }
+.room-nrow > :not(h1, .stage-chip) { flex: none; }
+.room-heading > .room-head-face { flex: none; }
+.room-sub { font-size: var(--fs-xs); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-tools { gap: 8px; }
+.room-tool-group { display: flex; align-items: center; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-soft); }
+.room-tool-group .icon-btn { width: 28px; height: 28px; }
+.room-tool-group .icon-btn.active, .room-tool-group .icon-btn[aria-pressed="true"] { background: var(--active); color: var(--ink); }
+.avatar-stack { margin-right: 0; padding: 3px 4px 3px 9px; }
+.avatar-stack .avatar.sm { width: 24px; height: 24px; margin-left: -6px; transition: transform var(--dur) var(--ease-out); }
+.chat-preview .room-heading .room-head-face .avatar { width: 30px; height: 30px; }
+
+/* 에이전트 대화 머리 줄(Home.jsx SoloView): 채팅 머리 줄과 같은 틀(높이 52, 왼쪽 16·오른쪽 12, 얼굴 타일 30 + 10 + 제목/부제, 오른쪽 도구 묶음).
+   두 책상이 나란히 놓여도 얼굴·제목·부제·도구 묶음이 같은 자리·같은 크기예요. 좁으면 제목이 말줄임으로 줄어요. */
+.solo-body :is(.solo-chat, .desk-view) > .solo-head { height: var(--head-h); min-height: 0; padding: 0 12px 0 16px; gap: 16px; justify-content: space-between; border-bottom-color: var(--line); }
+.solo-body :is(.solo-chat, .desk-view) > .solo-head > .grow { display: none; }
+.app :is(.solo-chat, .desk-view) > .solo-head > .room-heading.solo-heading { flex: 0 1 auto; min-width: 0; gap: 10px; }
+.solo-heading > .room-head-face { flex: none; display: inline-flex; }
+.solo-heading .solo-head-ai.solo-ai-icon { width: auto; height: auto; }
+.solo-heading .room-ttl .solo-title { margin-left: 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+.solo-heading .room-ttl .solo-title-btn { padding: 0 4px 0 0; max-width: 100%; } /* 글자는 채팅 제목과 같은 x(왼쪽 여백 없음, 음수 여백은 칸 폭 계산을 줄여 글이 잘렸음) */
+.solo-heading .solo-sub { display: flex; align-items: center; gap: 6px; min-width: 0; height: 1.3em; }
+.solo-heading .solo-sub :is(.solo-folder, .solo-folder-in, .solo-model) { line-height: inherit; }
+.solo-heading .solo-sub .solo-folder-in svg { width: 11px; height: 11px; }
+.solo-heading .solo-sub .solo-folder { max-width: none; min-width: 0; flex: 0 1 auto; }
+.solo-heading .solo-sub .solo-folder-in { font-size: inherit; padding: 0 4px 0 0; margin-left: 0; gap: 3px; }
+.solo-heading .solo-sub .solo-model { flex: none; white-space: nowrap; }
+.solo-heading .solo-sub .solo-model::before { content: '· '; }
+.room-tool-group:empty { display: none; }
+.solo-head .room-tools .private-note { color: var(--muted); display: inline-flex; }
+
+/* 에이전트 대화 입력칸은 채팅 입력칸(.dock)과 같은 너비·자리(기록 열 --ai-column 은 그대로) */
+.solo-body .solo-chat .ai-composer-wrap { max-width: calc(var(--ai-column) + 2 * var(--cmp-gutter)); } /* 기록 열(700)과 같은 폭 */
+
+/* ---------- 메시지 ---------- */
+/* 날짜 구분: 가운데 알약. 새 메시지 경계: 양쪽 강조색 선 */
+.day-line { justify-content: center; margin: 10px 0 6px; }
+.day-line::before, .day-line::after { display: none; }
+.day-line > span { padding: 2px 10px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); }
+.new-line { gap: 10px; margin: 8px 0 6px; font-size: var(--fs-xs); font-weight: 600; }
+.new-line::after { content: ''; flex: 1; height: 1px; background: var(--accent-line); }
+.msg:hover, html[data-input="key"] .msg:focus-within { background: var(--hover); }
+/* 내 글 말풍선(오른쪽 아래만 덜 둥근 꼬리) */
+.msg.mine .msg-clip { padding: 7px 12px; border-radius: var(--r-xl) var(--r-xl) var(--r-sm) var(--r-xl); }
+.msg.mine.grouped .msg-clip { border-top-right-radius: var(--r-sm); }
+.msg.mine .msg-body .mention { background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: var(--r-sm); padding: 0 3px; }
+/* 봇 글의 플랫폼 칩 */
+.msg-head > .msg-platform { display: inline-flex; align-items: center; align-self: center; height: 18px; padding: 0 6px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); }
+.msg-head > .msg-platform::after { content: none; }
+.msg-head > .msg-platform { gap: 4px; padding-left: 3px; }
+.plat-tile { display: inline-grid; place-items: center; flex: none; width: 12px; height: 12px; border-radius: var(--r-key); font-size: var(--fs-xs); font-style: normal; font-weight: 600; line-height: 1; }
+/* 마우스를 올리면 뜨는 도구 막대: 유리 면 */
+.msg-actions { top: -16px; border-radius: var(--r-md); }
+/* 스레드 요약: 겹친 얼굴 + 답글 수 */
+.thread-link { border-color: transparent; color: var(--accent-ink); }
+.thread-link:hover { background: var(--accent-soft); border-color: transparent; }
+.thread-link .thread-when { color: var(--sub); }
+.thread-faces { display: inline-flex; flex: none; }
+.thread-faces .avatar.xs { margin-left: -5px; box-shadow: 0 0 0 1.5px var(--bg); }
+.thread-faces .avatar.xs:first-child { margin-left: 0; }
+/* 반응 */
+.reaction { height: 24px; padding: 0 8px; }
+
+/* 카드(투표·사다리·게임): 같은 문법 — 올린 면, 1px 선, --r-lg, 옅은 그림자 */
+.poll-card, .ladder-card, .game-card { background: var(--surface); border-color: var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-soft); }
+.poll-card { width: min(400px, 100%); padding: 12px; gap: 7px; }
+.poll-option { min-height: 34px; border-radius: var(--r-md); transition: border-color var(--dur-fast), transform var(--dur-press, 90ms) var(--ease-soft); }
+.poll-option:not(:disabled):hover { border-color: var(--muted); }
+.poll-option:not(:disabled):active { transform: scale(.985); }
+.poll-option .poll-bar { background: var(--chip); transition: width .5s var(--ease-out), background-color var(--dur-fast); }
+.poll-option.mine { border-color: var(--accent-line); }
+.poll-option.mine .poll-bar { background: var(--accent-soft); }
+
+/* ---------- 입력칸 ---------- 떠 있는 카드(--r-xl, 그림자), 포커스 고리, 보내기는 쓸 수 있을 때 강조색 */
+.composer { border-color: var(--line-strong); box-shadow: var(--shadow-float); transition: border-color var(--dur-fast), box-shadow var(--dur) var(--ease-soft); }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-soft); }
+.send.ready { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.send.ready:hover { opacity: 1; background: var(--accent-hover); border-color: var(--accent-hover); }
+.composer-keys { flex: none; display: inline-flex; align-items: center; gap: 5px; padding-right: 6px; font-size: var(--fs-xs); color: var(--sub); white-space: nowrap; }
+.composer-keys .kbds { margin-left: 0; }
+.composer-keys .kbds + .kbds, .composer-keys > .kbds:not(:first-child) { margin-left: 4px; }
+@container composer (max-width: 640px) { .composer-keys { display: none; } }
+
+/* ---------- 작업 공간(옆 칸) ---------- 승인 카드·단계 표시 */
+.ai-approval { padding: 12px; gap: 10px; }
+.ai-approval-head { gap: 8px; }
+.ai-approval-head b { font-weight: 600; }
+.ai-approval-foot { justify-content: flex-end; }
+
+/* ---------- 떠 있는 면: 유리 ---------- 메뉴·말풍선·알림 줄·메시지 도구 막대·찾기 */
+.menu, .tip, .toast:not(.error), .msg-actions, .palette {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-menu), inset 0 1px 0 var(--edge);
+}
+.menu { border-radius: var(--r-lg); padding: 5px; }
+.menu .presence { border-color: transparent; box-shadow: 0 0 0 2px var(--surface); }
+.toast { border-radius: var(--r-md); }
+
+/* 왼쪽 막대의 작은 창(활동·가입 승인·접속 중인 사람·내 계정) */
+.menu.rpop { border-radius: var(--r-xl); padding: 6px; }
+.rpop-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--sub); }
+.rpop-head > span { margin-left: auto; font-weight: 400; }
+.rpop .prow { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 6px 8px; border-radius: var(--r-md); transition: background var(--dur-fast); }
+.rpop .prow:hover { background: var(--hover); }
+.rpop .prow .avatar { width: 28px; height: 28px; font-size: var(--fs-sm); }
+.rpop .prow .btn.sm { height: var(--h-xs); padding: 0 9px; }
+.prow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.prow-text b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow-text small { font-size: var(--fs-xs); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow-done { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.prow-done.ok { color: var(--ok-ink); }
+.prow-note { flex: none; font-size: var(--fs-xs); color: var(--sub); }
+.rpop-error { color: var(--danger-ink); }
+.rpop .menu-item.two-line { min-height: 42px; }
+.rpop .menu-item.two-line .mi-icon { width: 28px; }
+.rpop .menu-item.two-line .mi-icon .avatar { width: 28px; height: 28px; font-size: var(--fs-sm); margin: 0; }
+.rpop .mi-sub-line { font-size: var(--fs-xs); color: var(--sub); }
+.online-row { position: relative; }
+.online-row > .menu-item { padding-right: 76px; }
+.online-dm { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: var(--h-xs); padding: 0 9px; opacity: 0; transition: opacity var(--dur-fast); }
+.online-row:is(:hover, :focus-within) > .online-dm { opacity: 1; }
+.rpop hr { margin: 4px 6px; }
+
+/* ---------- 찾기(⌘K) ---------- 유리 면, --r-xxl, 고른 줄 표시가 미끄러지고(slideThumb 'pal'), 항목 앞 타일 */
+.palette { background: var(--surface); border-radius: var(--r-xxl); box-shadow: var(--shadow-pop), inset 0 1px 0 var(--edge); width: 560px; }
+.palette-input { height: 52px; padding: 0 14px; border-bottom-color: var(--line); }
+.palette-list { position: relative; isolation: isolate; padding: 6px 8px 8px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 12%, transparent) transparent; }
+.palette-list::-webkit-scrollbar { width: 6px; }
+.palette-list::-webkit-scrollbar-track { background: transparent; }
+.palette-list::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.palette-label { font-weight: 600; font-size: var(--fs-chip); color: var(--sub); }
+.palette-title { font-weight: 600; }
+.palette-empty { padding: 34px 20px; }
+.palette-more.hint { display: flex; align-items: center; gap: 6px; margin: 6px 10px; padding: 0; }
+.palette-more.hint > svg { flex: none; }
+.palette-meta-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); color: var(--sub); }
+.palette-meta-line > b { color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.palette-meta-line .palette-room { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.palette-meta-line > time { margin-left: auto; flex: none; color: var(--muted); }
+.palette-item.two { align-items: flex-start; }
+.palette-item.two .palette-snippet { font-size: var(--fs-md); color: var(--ink-2); line-height: 1.5; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.palette-count { font-variant-numeric: tabular-nums; }
+.palette-item { min-height: 40px; gap: 10px; border-radius: var(--r-md); }
+.palette-item.two { min-height: 48px; }
+.palette-list > .slide-thumb.pal { background: var(--chip); border-radius: var(--r-md); }
+.palette-list:has(> .slide-thumb.on) > .palette-item.on { background: transparent; }
+/* 위 막대 입력창 칸이 있는 창: 찾기 창은 그 칸의 왼쪽·위에서 이어 펼침(left·top·width 는 SearchPalette 가 lib/topBar.js paletteBox 로 정함) */
+.overlay.top.pinned { padding: 0; justify-content: flex-start; }
+.overlay.top.pinned > .palette { position: absolute; max-width: calc(100% - 16px); max-height: calc(100% - 16px); transform-origin: 50% 0; }
+/* 입력줄과 거르기 칩은 한 머리(입력 아래 선 없이 칩, 칩 아래에 선). 칩은 키 26 */
+.overlay.top.pinned .palette-input { height: 54px; padding: 0 16px; gap: 10px; border-bottom: 0; }
+.overlay.top.pinned .palette-input .space-tag { display: none; }
+.overlay.top.pinned > .palette { max-height: min(max(504px, 60vh), calc(100% - 16px)); } /* 큰 창에서는 창 높이에 맞춰 더 길게 */
+.overlay.top.pinned .palette-list { min-height: 120px; }
+/* 입력줄 아래 칩이 없는 창(스레드에서 찾기)은 입력줄 아래에 선 */
+.overlay.top.pinned .palette-input:not(:has(+ .palette-more.chip-choice)) { border-bottom: 1px solid var(--line-soft); }
+.overlay.top.pinned .palette-item { min-height: 42px; }
+.overlay.top.pinned .palette-item.two { min-height: 52px; }
+.palette-empty.none { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.palette-empty.none > svg { color: var(--muted); }
+.overlay.top.pinned .palette-more.chip-choice { margin-top: -4px; padding: 0 16px 10px; border-bottom: 1px solid var(--line-soft); }
+.overlay.top.pinned .palette-more.chip-choice .choice { height: 26px; min-height: 0; padding: 0 10px; border-radius: var(--r-chrome); border: 1px solid var(--line); background: var(--surface); color: var(--sub); font-size: var(--fs-sm); font-weight: 400; }
+.overlay.top.pinned .palette-more.chip-choice .choice:hover { background: var(--panel); color: var(--ink); }
+.overlay.top.pinned .palette-more.chip-choice .choice.on { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); font-weight: 400; }
+.palette-tile { flex: none; width: 24px; height: 24px; border-radius: var(--r-ctl); display: inline-grid; place-items: center; background: var(--chip); color: var(--sub); }
+.palette-tile.ask { width: 26px; height: 26px; background: var(--accent-soft); color: var(--accent-ink); }
+.palette-item > .kbds { margin-left: auto; flex: none; }
+.palette-face { flex: none; display: inline-flex; }
+.palette-face .avatar.sm { width: 26px; height: 26px; }
+.palette-foot { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 60%, transparent); font-size: var(--fs-chip); color: var(--sub); }
+.palette-foot > span { display: inline-flex; align-items: center; gap: 6px; }
+.palette-foot .kbds { margin-left: 0; }
+.palette-brand { color: var(--sub); font-weight: 600; }
+.palette-mark { width: 16px; height: 16px; border-radius: var(--r-key); background: url("./assets/app-icon.svg") center / contain no-repeat; }
+.palette-act b { color: var(--ink); font-weight: 500; }
+.palette-sep { width: 1px; height: 14px; background: var(--line-strong); }
+.sidebar .room-list { border-bottom: 0; }
+
+/* ---------- 신호등 자리와 목록을 접었을 때 ----------
+   신호등은 macOS 가 그리고 OS 버전마다 너비가 달라요(예전 x 16~68, macOS 26 부터 16~76). 앱 본체가 실제 값을
+   --lights-start / --lights-end 로 넣어 줘요(electron/trafficLights.mjs). 신호등은 위 막대 줄(y 0~62)에 있고 막대는 그 아래에서 시작해서,
+   목록을 접어도 막대 칸 너비는 그대로(--rail-col)이고 겹칠 일이 없어요. 옆 칸 너비 계산은 칸을 직접 재서 쓰므로(App 의 deskPaneW, Home 의 자기 너비) 따로 맞출 값이 없어요. */
+html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 넣으므로 순서와 상관없이 그 값이 이겨요 */
+/* 목록 접기 단추: 목록이 열려 있으면 목록 머리 오른쪽 끝, 접혀 있으면 막대 바로 뒤(본문 카드 안 탭 줄 맨 앞). 둘 다 탭 줄 가운데 높이 */
+.list-toggle { top: calc(var(--top-h) + 5px); left: calc(var(--rail-col) + var(--side-w) - 40px); }
+.app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .list-toggle { left: calc(var(--rail-col) + 10px); }
+.solo-body:is(.list-closed, .narrow) .session-desk-toolbar { padding-left: 42px; }
+@media (prefers-reduced-motion: reduce) { .list-toggle { transition: none; } }
+/* 별도 창: 머리 줄 내용은 신호등 끝에서 4px 뒤부터(카드가 8px 안쪽에서 시작하므로 여백도 그만큼 줄여요) */
+.app.popout .room-header { padding-left: calc(var(--lights-end) + 4px); }
+
+/* ---------- 설정: 탭마다 첫 내용 자리 ----------
+   제목·설명 바로 아래 첫 내용이 카드면 같은 y(130.5), 소제목(h3)이면 같은 글자 크기·같은 y. 에이전트 연결 탭의 묶음 제목도 다른 탭의 소제목(h3)과 같게. */
+.set-sub + .set-rows.boxed { margin-top: 0; }
+.set-body .agent-group-title { min-height: 0; font-size: var(--fs-lg); color: var(--ink); line-height: inherit; }
+.set-sub + .agent-group { margin-top: 10px; }
+
+/* ---------- 알림(토스트) ---------- 유리 바탕 위 글자는 본문 색(흰 바탕에 흰 글자가 되지 않게) */
+.toast:not(.error) { color: var(--ink); }
+
+/* ---------- 머리 줄 얼굴 ---------- 그룹 타일(30)과 다이렉트 메시지 아바타를 같은 30 으로(바꿀 때 얼굴·제목이 움직이지 않게) */
+.room-heading .room-head-face .avatar { width: 30px; height: 30px; }
+
+/* ---------- 창(대화상자) ---------- 위쪽을 고정해 내용이 늘거나 줄어도 머리·닫기가 제자리에(짧은 확인 창만 가운데) */
+/* 파일·이미지 미리보기(.modal.preview·.modal.image, 확대 보기)는 예전처럼 가운데·전체 높이 */
+.overlay:not(.confirm):not(.top):not(.center):not(:has(> .modal.preview, > .modal.image)) { align-items: flex-start; padding-top: max(24px, 10vh); }
+
+/* ---------- 방 여는 중(뼈대) ---------- 불러온 뒤와 같은 치수: 도구 묶음 자리(단추 28 셋), 입력칸 높이 84 */
+.room-skel .skel-tools > i { display: block; width: 28px; height: 28px; }
+.skel-composer { height: 84px; }
+/* 대화 목록 뼈대: 실제 줄과 같은 높이 32·안쪽 여백 9·색 타일 20·줄 간격 1(불러온 뒤 줄이 밀리지 않게) */
+.sidebar .side-skeleton { gap: 1px; padding: 0; }
+.sidebar .side-skeleton-row { height: 32px; padding: 0 9px; gap: 8px; }
+.sidebar .side-skeleton-row i { width: 20px; height: 20px; border-radius: var(--r-sm); }
+
+/* ---------- 옆 칸 닫기 ---------- 작업 공간·대화 정보 칸의 닫기는 탭 묶음 줄 오른쪽 끝(스레드 칸 닫기와 같은 첫 줄·같은 y), 둘째 줄의 닫기는 숨겨요 */
+.pane > :is(.side-tabs-close, .tip-wrap:has(> .side-tabs-close)) { position: absolute; top: 6px; right: 8px; z-index: 2; }
+.pane:has(.side-tabs-close) > .compact-pane-switch { padding-right: 44px; }
+.pane:has(.side-tabs-close) :is(.pane-head-close, .tip-wrap:has(> .pane-head-close)) { display: none; }
+.pane:has(.side-tabs-close) > .compact-pane-switch::before { right: 44px; } /* 탭 묶음 바탕은 닫기 단추 앞까지 */
+
+/* ---------- 미리보기 칸(ChatPreview) ---------- 실제 대화와 같은 머리 줄 틀(Room.jsx RoomHeader)이라 간격도 같게, 아래 점선 상자는 실제 입력칸과 같은 자리·높이·모서리 */
+.chat-preview .room-heading { gap: 10px; }
+.chat-preview .dock .chat-preview-composer { box-sizing: border-box; height: calc(60px + max(var(--cmp-minh), var(--fs-reading) * 1.55)); margin-bottom: 0; padding: 12px 10px 8px 14px; border-radius: var(--cmp-radius); font-size: var(--fs-reading); line-height: 1.55; }
+/* 실제 입력칸(.composer)은 너비 274px 이하에서 도구 줄이 두 줄로 접혀 114px 가 돼요(도구 단추 합 254 + 사이 틈이 한 줄에 안 들어감, 칸 너비 약 320 이하).
+   미리보기 상자도 같은 너비에서 같은 높이라 칸을 눌러 실제 채팅이 돼도 입력칸 자리가 그대로예요. 도구 줄 단추가 바뀌면 이 값도 함께 바꿔요(시험이 잡음). */
+.chat-preview .dock { container-type: inline-size; container-name: preview-dock; }
+@container preview-dock (max-width: 274.9px) { .chat-preview .dock .chat-preview-composer { height: calc(90px + max(var(--cmp-minh), var(--fs-reading) * 1.55)); } }
+/* 높이는 실제 입력칸과 같은 식: 테두리 2 + 위아래 여백 20 + 입력 한 줄(max(--cmp-minh, 글자 × 1.55)) + 도구 줄 틈 8 + 도구 줄 30(접히면 60). 글자 크기 설정을 바꿔도 같아요. */
+
+/* ---------- 사람 고르기(PeoplePicker) ---------- 여러 명(체크)·한 명(라디오) 고름 표시가 줄 오른쪽 끝 같은 칸이라 두 "새 채팅" 창의 아바타·이름 자리가 같아요.
+   두 창(그룹 채팅 만들기·다이렉트 메시지 보내기)은 같은 너비 560(size="pick-dialog") */
+.modal.pick-dialog { width: 560px; }
+.modal.pick-dialog .modal-body { scrollbar-gutter: stable; } /* 그룹 창은 사람을 고르면 길어져 스크롤이 생겨요: 두 창 모두 그 자리를 비워 둬 찾기 칸·사람 줄 너비가 같고 고를 때 바뀌지 않게 */
+.pick-chips { margin: 8px 0 0; }
+.pick-row input[type="radio"] { flex: none; pointer-events: none; }
+.pick-row input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin: 0; }
+
+/* ---------- 터미널 탭 머리 줄 ---------- 대화형 머리 줄과 같은 틀(SessionDesk.jsx termHead) 아래에 터미널이 남은 높이를 채워요(xterm fit 은 줄어든 영역으로 다시 맞춤) */
+.desk-view.term-pane:not([hidden]) { display: flex; flex-direction: column; }
+.desk-view.term-pane > .solo-head { flex: none; background: var(--bg); }
+.desk-view.term-pane > .terminal-view { height: auto; }
+.desk-view.term-pane .solo-title-btn:hover { background: none; }
+
+/* ---------- 스레드 칸 닫기 단추 자리 ---------- 작업 공간·채팅 정보 칸의 닫기(.side-tabs-close: 칸 안쪽 위 6px·오른쪽 8px)와 같은 y·오른쪽 끝(재서 0.5px·2px 어긋났음) */
+.pane-thread > .thread-panel > .panel-head { padding-top: 1px; padding-right: 8px; }
+
+/* ---------- "(선택)" 표기 ---------- Field 라벨(.field > label: flex · gap 6px)과 같은 간격을 Field 밖 라벨(신고 창·AI 작업 창)에도 */
+.label-line { display: flex; align-items: center; gap: 6px; }
+
+/* ---------- 에이전트 카드의 연결 띠 ---------- 책상에 한 번, 탭 줄 바로 아래·칸들(캔버스) 위의 흐름 속(SessionDesk strip). 모양은 채팅 카드의 띠와 같은 .conn-strip(높이·글자·아이콘) */
+.session-desk > .conn-strip { position: static; flex: none; }
+
+/* ---------- 채팅 쪽 빈·뼈대 화면의 알림 띠(App chatStrips) ---------- 실제 채팅(Room)의 띠와 같은 자리: 머리 줄(52) 바로 아래, 카드 안 너비 */
+.chat-strips { display: flex; flex-direction: column; flex: none; }
+.chat-strips > .conn-strip { position: static; }
+.skel-host > .chat-strips { position: absolute; top: var(--head-h); left: 0; right: 0; z-index: 4; }
+
+/* ---------- 낮은 칸의 빈 상태 ---------- 에이전트 대화 목록(.ai-log, styles.css 에서 높이도 재는 size 컨테이너)은, 내용보다 낮으면 위가 잘리지 않게 위쪽부터 놓고 여백·아이콘을 줄여요 */
+.ai-log:has(> .ai-log-inner > .empty) { display: flex; flex-direction: column; } /* 빈 상태는 남는 높이만 채워요(다른 줄과 함께 있어도 넘치지 않게) */
+.ai-log-inner:has(> .empty) { flex: 1 0 auto; }
+.ai-log-inner > .empty { justify-content: safe center; }
+@container ai-transcript (max-height: 260px) { .ai-log-inner > .empty { padding-block: 8px; } .ai-log-inner > .empty .empty-icon { display: none; } }
+/* 채팅 책상의 빈 칸(포커스)에 그리는 알림 띠: 실제 채팅의 띠와 같은 자리(머리 줄 52 아래) */
+.chat-blank { position: relative; }
+.chat-blank > .chat-strips { position: absolute; top: var(--head-h); left: 0; right: 0; z-index: 4; }
+
+/* ---------- 막대의 테마 창 ---------- 밝게·어둡게 고르기 아래 "Mac 설정을 따르기" 체크 한 줄 */
+.theme-pop-follow { display: flex; align-items: center; gap: 8px; padding: 8px 10px 2px; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
+.theme-pop-follow input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+
+/* 에이전트 작업 화면의 답 글: 글 칸 사이 8px, 목록 들여쓰기 20px, 줄 높이 1.62 */
+.solo-chat .ai-log-inner { --paragraph-gap: 8px; --section-gap: 8px; --item-gap: 0px; }
+.solo-chat .ai-text.chat-prose { line-height: 1.62; }
+.solo-chat .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 20px; }
+.solo-chat .ai-text.chat-prose li { padding-inline-start: 0; }
+.solo-chat .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: 0; padding-top: 0; border-top: 0; }
+.solo-chat .ai-text code { font: var(--fs-sm) var(--mono); background: var(--chip); color: inherit; padding: 1px 5px; border-radius: var(--r-key); }

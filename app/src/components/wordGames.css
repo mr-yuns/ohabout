@@ -1,0 +1,121 @@
+/* AI 심판 말놀이 카드 몸(Mac·폰 같이 씀, components/WordGames.jsx). 시안 mockups/index.html '3. 말놀이'·'7. 심판'.
+   색은 앱 토큰만(밝은·어두운 화면 모두). 카드 안에 카드를 넣지 않고 선과 --field 채움으로만 나눠요(design.md 1.2). */
+.word-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.word-topic { margin: 0; display: flex; gap: 6px; align-items: baseline; font-size: var(--fs-sm); color: var(--ink-2); min-width: 0; }
+.word-topic span { flex: none; font-size: var(--fs-xs); color: var(--sub); }
+.word-note { margin: 0; font-size: var(--fs-sm); color: var(--sub); }
+.word-line { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; word-break: keep-all; }
+.word-judging { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--sub); }
+
+/* 끝말잇기: 다음 글자 */
+.word-next { display: flex; align-items: center; gap: 10px; }
+.word-next-letter { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: 22px; font-weight: 600; }
+.word-next-text { display: flex; flex-direction: column; min-width: 0; }
+.word-next-text b { font-size: var(--fs-md); color: var(--ink); font-weight: 600; }
+.word-next-text small { font-size: var(--fs-sm); color: var(--sub); }
+
+/* 이어진 말·지난 문제 */
+.word-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.word-chain li { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 10px; border-radius: var(--r-pill); background: var(--field, var(--chip)); font-size: var(--fs-md); color: var(--ink); }
+.word-chain li small { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--sub); }
+.word-chain li.more { background: none; padding-left: 0; color: var(--sub); font-size: var(--fs-sm); }
+.word-chain li.pending { box-shadow: inset 0 0 0 1px var(--accent); background: var(--surface); }
+
+/* 판정 줄: ✓ 인정 · 까닭 / ✕ 불인정 · 까닭 (색만으로 뜻을 전하지 않음: 아이콘 + 글자) */
+.word-verdict { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.word-verdict.ok { color: var(--ok-ink); }
+.word-verdict.bad { color: var(--danger-ink); }
+.word-verdict b { color: var(--ink); font-weight: 600; }
+
+/* 목숨 */
+.word-lives { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.word-lives li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: var(--r-pill); background: var(--field, var(--chip)); font-size: var(--fs-sm); color: var(--ink-2); max-width: 100%; }
+.word-lives li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.word-lives li small { color: var(--sub); font-variant-numeric: tabular-nums; }
+.word-lives li.on { background: var(--accent-soft); color: var(--accent-ink); }
+.word-lives li.out { opacity: .5; text-decoration: line-through; }
+
+/* 입력 */
+.word-entry { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.word-input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-md); }
+.word-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.word-input[aria-invalid] { border-color: var(--danger-ink); }
+.word-error { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); color: var(--danger-ink); }
+.word-body.phone .word-input { height: 40px; font-size: 16px; } /* 폰: 16px 아래면 iOS 가 확대해요 */
+
+/* 초성 */
+.word-cho { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.word-cho-letters { font-size: 26px; font-weight: 600; letter-spacing: .12em; color: var(--ink); }
+.word-cho-who { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.word-cho-who.ok { color: var(--ok-ink); }
+.word-hint { margin: 0; display: flex; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
+.word-hint b { flex: none; color: var(--accent-ink); font-weight: 600; }
+
+/* 퀴즈 */
+.word-quiz, .word-reveal { display: flex; flex-direction: column; gap: 6px; }
+.word-quiz-q { margin: 0; display: flex; gap: 8px; align-items: baseline; font-size: var(--fs-md); font-weight: 600; color: var(--ink); line-height: 1.45; }
+.word-quiz-q span { flex: none; font-size: var(--fs-xs); font-weight: 500; color: var(--sub); font-variant-numeric: tabular-nums; }
+.word-choices { display: flex; flex-direction: column; gap: 4px; }
+.word-choice { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
+.word-choice:not(:disabled):hover { border-color: var(--accent); }
+.word-choice:disabled { cursor: default; }
+.word-choice.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.word-choice-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); font-size: var(--fs-xs); color: var(--sub); }
+.word-choice.on .word-choice-n { background: var(--accent); color: var(--on-accent); }
+.word-body.phone .word-choice { min-height: 44px; }
+
+/* 스무고개 */
+.word-twenty-left { margin: 0; display: flex; align-items: baseline; gap: 8px; }
+.word-twenty-left b { font-size: var(--fs-md); color: var(--ink); }
+.word-twenty-left small { font-size: var(--fs-sm); color: var(--sub); }
+.word-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.word-log li { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 0; font-size: var(--fs-md); }
+.word-log li + li { border-top: 1px solid var(--line-soft); }
+.word-log .q { flex: none; min-width: 34px; font-size: var(--fs-xs); color: var(--sub); }
+.word-log .t { flex: 1; min-width: 0; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.word-log .t small { margin-left: 6px; font-size: var(--fs-xs); color: var(--sub); }
+.word-log b { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.word-log li.yes b, .word-log li.right b { color: var(--ok-ink); }
+.word-log li.no b, .word-log li.wrong b { color: var(--danger-ink); }
+.word-log li.pending b { font-weight: 500; color: var(--sub); }
+.word-seg { display: inline-flex; align-self: flex-start; padding: 2px; border-radius: var(--r-md); background: var(--chip); }
+.word-seg button { padding: 4px 12px; border: 0; border-radius: calc(var(--r-md) - 2px); background: none; color: var(--sub); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.word-seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.word-body.phone .word-seg button { padding: 8px 14px; }
+
+/* 사람끼리 판정 */
+.word-vote { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-md); background: var(--field, var(--chip)); }
+.word-vote-head { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--sub); }
+.word-vote-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.word-vote-text { flex: 1; min-width: 0; font-size: var(--fs-md); color: var(--ink); }
+.word-vote-text small { font-size: var(--fs-xs); color: var(--sub); }
+.word-vote-count { font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; }
+.word-vote-acts { display: inline-flex; gap: 6px; }
+.word-vote-acts .btn.on { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+
+/* 멈춤: 안내 + [여기서 끝내기]·[심판 바꾸기]·[사람끼리 판정] */
+.word-paused { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--warn-bg); }
+.word-paused-line { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--warn-ink); }
+.word-paused-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.word-paused-acts .grow { flex: 1; }
+.word-paused .word-note { color: var(--warn-ink); opacity: .85; }
+
+/* 심판 고르기(설정 창·멈춤의 심판 바꾸기) */
+.word-referees { display: flex; flex-direction: column; gap: 4px; }
+.word-referee { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.word-referee > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; min-width: 0; }
+.word-referee b { font-weight: 500; font-size: var(--fs-md); }
+.word-referee small { font-size: var(--fs-xs); color: var(--sub); }
+.word-referee small.why { flex-basis: 100%; }
+.word-referee svg { flex: none; color: var(--accent-ink); }
+.word-referee.on { border-color: var(--accent); background: var(--accent-soft); }
+.word-referee:disabled { cursor: default; opacity: .55; }
+.word-referee:disabled svg { color: var(--sub); }
+.word-body.phone .word-referee, .game-setup .word-referee { min-height: 44px; }
+/* 좁은 카드(폰·좁은 Mac 창): [심판 바꾸기]·[사람끼리 판정]을 한 줄에 반씩, [여기서 끝내기]는 아래 줄 글자 단추(줄이 어긋나지 않게) */
+.word-paused { container-type: inline-size; }
+@container (max-width: 520px) {
+  .word-paused-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .word-paused-acts .grow { display: none; }
+  .word-paused-acts > :first-child { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+}

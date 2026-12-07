@@ -1,0 +1,84 @@
+/* 대화 표면. 목록과 메시지 입력은 같은 밀도와 경계를 공유합니다. */
+
+
+.chats-screen .seg.seg-n {
+  gap: 1rem;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.chats-screen .seg.seg-n button {
+  position: relative;
+  min-height: 2.55rem;
+  padding: 0;
+  border-radius: 0;
+  color: var(--sub);
+  font-weight: 600;
+}
+
+.chats-screen .seg.seg-n button.on {
+  color: var(--ink);
+  background: transparent;
+  box-shadow: none;
+}
+
+.chats-screen .seg.seg-n button.on::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+
+/* 대화방 글 줄(이름 줄·본문·날짜 선·반응·답장 머리)은 room.css 에 둡니다. 여기는 밀어서 답장만. */
+/* 왼쪽으로 밀어 답장(@app/lib/swipeReply.js): 세로 스크롤은 그대로 두고 가로 끌기만 받습니다(앱 화면은 핀치로 키우지 않음, index.html). 미는 동안 글이 손을 따라 왼쪽으로 가고,
+   줄 오른쪽 끝에 둥근 답장 아이콘이 커지며 나타납니다. 답장 지점을 넘으면(armed) 강조색, 놓으면 제자리로(back). 줄임 동작이면 글은 움직이지 않고 아이콘만. */
+.msg.swipeable { touch-action: pan-y pinch-zoom; } /* 밀어 답하기는 가로 끌기만 받고, 세로 스크롤·두 손가락 확대(코드·표)는 브라우저에 */
+.msg[data-swipe], .msg[data-swipe]:active { background: transparent; }
+.msg[data-swipe-prime] > :not(.swipe-reply), .msg[data-swipe] > :not(.swipe-reply) { will-change: transform; } /* 누르는 순간 따로 그려 두어 첫 움직임이 끊기지 않게 */
+.msg[data-swipe] > :not(.swipe-reply) { transform: translate3d(var(--swipe-x, 0px), 0, 0); }
+/* 놓으면 손을 뗀 빠르기에서 부드럽게 감속하며 제자리로(swipeReply.js SWIPE_TOUCH.backMs 와 같은 240ms) */
+.msg[data-swipe="back"] > :not(.swipe-reply) { transition: transform 240ms cubic-bezier(.25, .9, .3, 1); }
+/* 답장 아이콘: 미는 만큼 오른쪽에서 조금 따라 들어오며(16px → 0) 커지고 진해집니다 */
+.swipe-reply { position: absolute; top: 50%; right: var(--gut); z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--sub); pointer-events: none; visibility: hidden; opacity: var(--swipe-p, 0); transform: translate3d(calc((1 - var(--swipe-p, 0)) * 16px), -50%, 0) scale(calc(.6 + .4 * var(--swipe-p, 0))); will-change: transform, opacity; }
+.msg[data-swipe] > .swipe-reply { visibility: visible; }
+.msg[data-swipe="armed"] > .swipe-reply { background: var(--accent); box-shadow: none; color: var(--on-accent); transform: translate3d(0, -50%, 0) scale(1.1); transition: transform 160ms cubic-bezier(.34, 1.56, .64, 1), background-color 120ms, color 120ms; }
+.msg[data-swipe="back"] > .swipe-reply { transition: opacity 200ms ease-out, transform 240ms cubic-bezier(.25, .9, .3, 1); }
+html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: none !important; user-select: none !important; }
+:where(html[data-reduced-motion]) .msg[data-swipe] > :not(.swipe-reply) { transform: none; transition: none; }
+:where(html[data-reduced-motion]) .msg[data-swipe] > .swipe-reply { transition: none; }
+
+
+
+@media (max-width: 360px) {
+  .chats-screen .seg.seg-n { gap: .5rem; }
+}
+
+/* 붙여 둔 그림 타일 안의 그림: 잘리지 않게 통째로(mobile.css 의 .up-tile) */
+.up-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.room-search-form { display: flex; align-items: flex-end; gap: .5rem; padding: .35rem .75rem .65rem; }
+.room-search-form .field { flex: 1; min-width: 0; }
+.room-search-form input { min-width: 0; }
+.room-search-form .btn { flex: none; min-height: var(--tap); }
+
+.room-search-hits { display: grid; list-style: none; padding: 0 .75rem; margin: 0; }
+.room-search-hits button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .75rem; width: 100%; min-height: var(--tap); padding: .65rem 0; border: 0; border-top: 1px solid var(--line); text-align: start; background: transparent; color: var(--ink); }
+.room-search-hits button small { color: var(--sub); }
+.room-search-hits button span { grid-column: 1; overflow-wrap: anywhere; }
+.room-search-hits button svg { grid-area: 1 / 2 / 3 / 3; align-self: center; color: var(--sub); }
+.room-search-note { margin: .3rem .75rem; font-size: var(--fs-sm); color: var(--sub); }
+.room-search-note:empty { margin: 0; }
+.room-search-note p { margin: .25rem 0; }
+.room-search-more { align-self: start; margin: .35rem .75rem; }
+.dm-unavailable { margin: 0; padding: .8rem var(--gut) calc(.8rem + var(--bottom)); color: var(--sub); text-align: center; }

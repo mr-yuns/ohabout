@@ -1,0 +1,76 @@
+// 알림 목록과 막대 알림 단추의 수가 함께 쓰는 자료(같은 것을 세도록 한곳에서 받아요, lib/navLists.js alertsCount).
+// - 새 답글이 있는 스레드: 방 서버 GET /api/my-threads/unread(폰과 같은 API, lib/unreadThreads.js). 이 Mac 에서 숨긴 스레드(electron/threads.mjs)만 걸러요.
+// - 새 답변이 있는 에이전트 작업: 이 Mac 의 기록(electron/soloStore.mjs).
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { loadUnreadThreads, threadsEvent, throttle } from './unreadThreads.js';
+
+const HIDE_DONE = '이 Mac의 목록에서 숨겼어요. 답글을 달거나 멘션되면 다시 보여요.';
+
+/**
+ * 새 답글이 있는 스레드. active 일 때만 받고(로그인 뒤), 읽음·새 답글·지움 사건(내가 볼 수 있는 방, canSee)이 오면 1.5초에 한 번까지 다시 받아요.
+ * key: 지금 계정(user id). 계정을 바꾸면 active 가 계속 true 여도 이전 계정의 목록을 비우고 새로 받아요(늦게 온 이전 계정 응답은 버림).
+ * → { items: null(처음 읽는 중)|목록, error, retry, hide(item) }
+ */
+export function useThreads({ active = true, key = null, canSee = () => true, onToast } = {}) {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState('');
+  const seq = useRef(0);
+  const canSeeRef = useRef(canSee);
+  canSeeRef.current = canSee;
+  const toastRef = useRef(onToast);
+  toastRef.current = onToast;
+
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    try {
+      const hidden = await (window.room.threadHidden?.() || []);
+      const list = await loadUnreadThreads((method, path) => window.room.api(method, path), { hidden });
+      if (mine !== seq.current) return;
+      setItems(list);
+      setError('');
+    } catch (e) {
+      if (mine !== seq.current) return;
+      setItems((cur) => cur || []);
+      setError(e.message || '스레드를 불러오지 못했어요.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    setItems(null);
+    setError('');
+    load();
+    const again = throttle(load, 1500);
+    const offThreads = window.room.onThreads?.(() => again.run());
+    const offEvents = window.room.onEvent?.((m) => { if (threadsEvent(m, (id) => canSeeRef.current(id))) again.run(); });
+    return () => { seq.current += 1; again.cancel(); offThreads?.(); offEvents?.(); };
+  }, [active, key, load]);
+
+  async function hide(item) {
+    try {
+      await window.room.threadUnfollow(item.roomId, item.threadId);
+      setItems((cur) => (cur || []).filter((x) => x.roomId !== item.roomId || x.threadId !== item.threadId));
+      toastRef.current?.(HIDE_DONE);
+    } catch (e) {
+      toastRef.current?.(e.message || '스레드를 목록에서 숨기지 못했어요.', null, 'error');
+    }
+  }
+  return { items, error, retry: () => { setItems(null); load(); }, hide };
+}
+
+// 새 답변이 있는 에이전트 작업(이 Mac 의 기록). 작업을 보면(탭으로 열어 화면에 보이면) 읽음이 되어 빠져요. 목록이 바뀌면(soloList 알림) 0.5초에 한 번까지 다시 읽어요.
+// key: 지금 계정(user id). 바뀌면 이전 계정의 줄을 비우고 다시 읽어요.
+export function useAgentUnread({ active = true, key = null } = {}) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => {
+    setRows([]);
+    if (!active) return undefined;
+    let alive = true;
+    const load = () => window.room.soloUnreadReplies?.().then((list) => { if (alive) setRows(Array.isArray(list) ? list : []); }).catch(() => {});
+    load();
+    const again = throttle(load, 500);
+    const off = window.room.onSoloList?.(() => again.run());
+    return () => { alive = false; again.cancel(); off?.(); };
+  }, [active, key]);
+  return rows;
+}

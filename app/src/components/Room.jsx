@@ -1,0 +1,915 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FOUND_MS } from '../lib/motion.js';
+import ConnStrip from './ConnStrip.jsx';
+import FlowBar from './FlowBar.jsx';
+import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
+import { revealDecision } from '../lib/decisionView.js';
+import { aiLabelOf, dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork, cantUseText } from '../lib/format.js';
+import { roomStages, stageNumber, stageOf } from '../lib/stages.js';
+import Message, { cancelAuthorClicks } from './Message.jsx';
+import { roomFiles } from '../lib/fileSource.js';
+import RoomMenu from './RoomMenu.jsx';
+import { canArchiveRoom } from '../lib/roomExit.js';
+import Composer from './Composer.jsx';
+import { lockedText } from '../lib/locked.js';
+import { buildItems, emptyRoomText, firstWindow, hiddenHistory, quotable, replyTargetId } from '../lib/roomItems.js';
+import { keyWaitText } from '../lib/keyWait.js';
+import { plainPreview } from '../../electron/plainText.mjs';
+import { sentenceLines } from '../lib/lines.js';
+import { Markdown } from '../lib/markdown.jsx';
+import { noticeList, pickNotice, noticeLine, noticeWho, isNoticeFolded, loadFolded, saveFolded } from '../lib/notice.js';
+import { headerFit } from '../lib/layout.js';
+import { visibleBanners, loadDismissed, dismissBanner } from '../lib/banners.js';
+import { roomNow, scrollPlan } from '../lib/roomCache.js';
+import { perfShown } from '../lib/roomPerf.js';
+import { UP_EDIT_OLD_RANGE, upEditTarget } from '../lib/upEdit.js';
+import { pickable, pickedQuotes, prunePick, rangePick, startPick, togglePick } from '../lib/pick.js';
+import { quotesText } from '../../electron/quotes.mjs';
+import { quiet } from '../lib/quiet.js';
+import { useTimers } from '../lib/timers.js';
+import { MembersMenu } from './Members.jsx';
+import { activeCount } from '../lib/members.js';
+import { directReplyBasis, questionStates } from '../lib/questionStates.js';
+import { activityPlainText } from '../../core/activityRequest.mjs';
+import { BOT_CHAIN_LIVE, BOT_CHAIN_STOP, authorLabelOf } from '../../core/botName.mjs';
+import { activeChains } from '../../core/botChain.mjs';
+import { useRoomSvcBots } from '../lib/useServiceBots.js';
+import { infoTitle, roomPlace, thisRoom } from '../../core/roomTerms.mjs';
+// 고른 글에 도착한 뒤 그 글을 가운데에 붙잡아 두는 시간: 강조가 보이는 동안(늦게 그려지는 그림·링크 카드에 밀리지 않게).
+const PIN_MS = FOUND_MS;
+
+const EMPTY = [];
+
+// 머리글 아래의 공지 줄(방에 고정된 글). 가장 최근에 고정한 글의 첫 줄을 보이고, ⌄ 로 펼치면 전체 내용과 나머지 공지를 봅니다.
+// 접어 두면(최소화) 줄은 사라지고 머리글의 확성기 단추만 남습니다. 새 글이 고정되면 다시 나옵니다(lib/notice.js).
+function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(null);
+  const cur = pickNotice(list, sel);
+  const others = list.filter((p) => p !== cur);
+  const locked = lockedText(cur);
+  return (
+    <div className={`notice-bar${open ? ' open' : ''}`} role="region" aria-label="공지">
+      <div className="notice-row">
+        <span className="notice-ic" aria-hidden="true"><Icon.Megaphone size={13} /></span>
+        <button type="button" className="notice-head" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>
+          <b className="notice-label">공지</b>
+          <span className="notice-line">{[noticeLine(cur), noticeWho(cur)].filter(Boolean).join(' · ')}</span>
+        </button>
+        <button type="button" className="btn text sm notice-toggle" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>{open ? '닫기' : '열기'}</button>
+      </div>
+      <div className="notice-panel" id="notice-body" aria-hidden={!open} inert={!open}>
+        <div className="notice-panel-in">
+          <div className="notice-inner">
+            <div className="notice-full">
+              {locked ? <p className="notice-locked">{locked}</p> : <Markdown text={cur.full || cur.body} names={names} me={me} />}
+            </div>
+            {others.length > 0 && (
+              <ul className="notice-others" aria-label="다른 공지">
+                {others.map((p) => (
+                  <li key={p.messageId}><button type="button" className="notice-other" onClick={() => setSel(p.messageId)}><span className="notice-line">{noticeLine(p)}</span><span className="notice-who">{noticeWho(p)}</span></button></li>
+                ))}
+              </ul>
+            )}
+            <div className="notice-actions">
+              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onFold(); }}>공지 숨기기</button>
+              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onJump(cur.messageId); }}>메시지로 이동</button>
+              {canPost && <BusyButton type="button" className="btn text sm" onClick={() => onUnpin(cur)}>공지 내리기</BusyButton>}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 입력칸 위 한 줄 안내(두 줄 글 + 오른쪽 동작). 접을 수 있는 안내(dismissible)에만 오른쪽 끝에 ×(접기)가 붙습니다.
+function Banner({ tone, text, action, onAction, dismissible, onDismiss }) {
+  return (
+    <div className={`notice slim${tone ? ` ${tone}` : ''}`}>
+      <span>{sentenceLines(text)}</span>
+      {action && <button className="btn text sm" onClick={onAction}>{action}</button>}
+      {dismissible && <button type="button" className="icon-btn banner-x" aria-label="접기" title="접기" onClick={onDismiss}><Icon.Close size={14} /></button>}
+    </div>
+  );
+}
+
+// 고르기 모드에서 입력칸 자리에 뜨는 줄: 고른 수와 [내 AI에게 묻기]·[사람에게 질문]·[복사]·[취소].
+// 쓸 수 없는 단추는 막고, 왜 막혔는지는 줄 아래에 한 줄로 보입니다(상태 글).
+// aiFix: 내 AI 가 없거나 아직 일할 수 없지만 내 AI 선택 창에서 고칠 수 있음. 그때 [내 AI에게 묻기]는 누를 수 있고, 선택 창부터 엽니다(고른 메시지는 그대로).
+function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onAskPerson, onCopy, onCancel }) {
+  const none = count === 0;
+  return (
+    <div className="pick-bar" role="region" aria-label="메시지 선택">
+      <div className="pick-bar-row">
+        <span className="pick-count" aria-live="polite"><b>{count}개</b> 선택됨</span>
+        <span className="grow" />
+        <div className="pick-actions">
+          <button type="button" className="btn sm primary" aria-disabled={none || (!!aiBlock && !aiFix) || undefined} onClick={() => !none && (!aiBlock || aiFix) && onAskAi()}><Icon.Lock size={14} />작업 공간에 묻기</button>
+          <button type="button" className="btn sm" aria-disabled={none || !!askBlock || undefined} onClick={() => !none && !askBlock && onAskPerson()}><Icon.Question size={14} />사람에게 질문</button>
+          <button type="button" className="btn sm text" aria-disabled={none || undefined} onClick={() => !none && onCopy()}><Icon.Copy size={14} />복사</button>
+          <button type="button" className="btn sm text" onClick={onCancel}>취소</button>
+        </div>
+      </div>
+      {[notice, aiBlock && `작업 공간에 묻기: ${aiBlock}${aiFix ? ' 누르면 봇 플랫폼부터 선택해요.' : ''}`, askBlock && `사람에게 질문: ${askBlock}`].filter(Boolean).map((t) => <div key={t} className="pick-note" role="status">{sentenceLines(t)}</div>)}
+    </div>
+  );
+}
+
+// 대화 머리 줄. 분할·나란히 놓인 칸의 미리보기(ChatPreview, preview)도 같은 부품을 써서, 칸을 눌러 실제 대화가 되어도 얼굴·제목·부제·도구 자리가 같아요.
+// preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
+export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onShowBookmarks, onPopout, onSearch, noticeFolded, onShowNotice, onToast, svcCount = 0 }) {
+  const { room, members, me } = snap;
+  const [menu, setMenu] = useState(null);
+  const [stageMenu, setStageMenu] = useState(null);
+  const [people, setPeople] = useState(null); // 구성원 전체 목록을 붙일 곳(아바타 묶음, 좁을 때는 ⋯ 단추)
+  // 대화 이름 바꾸기: 이름 옆 ✎ 를 누르면 그 자리에서 고칩니다(Enter·바깥 누르기 저장, Esc 취소). 다이렉트 메시지와 보관한 대화는 바꾸지 않습니다(서버 규칙과 같음).
+  const canRename = !room.dm && !room.archived && !!me;
+  const [titleEdit, setTitleEdit] = useState(null);
+  const [titleBusy, setTitleBusy] = useState(false);
+  useEffect(() => { setTitleEdit(null); }, [room.id]);
+  const saveTitle = async () => {
+    const next = String(titleEdit ?? '').trim();
+    if (!next || next === room.title) { setTitleEdit(null); return; }
+    setTitleBusy(true);
+    try {
+      await window.room.api('PATCH', `/api/rooms/${room.id}`, { title: next });
+      setTitleEdit(null);
+    } catch (e) {
+      onToast?.(e.message || '채널 이름을 바꾸지 못했어요.', null, 'error');
+    } finally {
+      setTitleBusy(false);
+    }
+  };
+  const stage = stageOf(room);
+  // 얼굴 묶음 순서: 다른 구성원 뒤에 '나'가 맨 끝(시안 chat.room who 순서)
+  const ordered = [...members.filter((m) => m.userId !== user.id), ...members.filter((m) => m.userId === user.id)];
+  const shown = ordered.slice(0, 4);
+  const letters = distinctInitials(shown.map((m) => m.name)); // 얼굴 묶음에서 첫 글자가 겹치면 구분되는 글자로
+  // 머리글이 좁으면(내 AI·방 정보를 연 최소 창) 제목이 "…"만 남지 않게 덜 급한 것부터 줄입니다(lib/layout.js headerFit).
+  const head = useRef(null);
+  const [headW, setHeadW] = useState(null);
+  useLayoutEffect(() => {
+    const el = head.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([entry]) => setHeadW(Math.round(entry.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const fit = headerFit(headW);
+  return (
+    <header ref={head} className={`room-header drag${scrolled ? ' scrolled' : ''}`}>
+      <div className="room-heading no-drag">
+        {titleEdit !== null ? (
+          <input className="input room-title-input" value={titleEdit} maxLength={80} autoFocus disabled={titleBusy} aria-label="채널 이름"
+            onChange={(e) => setTitleEdit(e.target.value)} onBlur={saveTitle} onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); saveTitle(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTitleEdit(null); } }} />
+        ) : (
+          <>
+            {/* 대화의 얼굴(목록·탭과 같은 색 타일, 다이렉트 메시지는 상대 아바타)과 제목 아래 한 줄(구성원 수·봇 수, 다이렉트 메시지는 접속 상태) */}
+            {room.dm ? <span className="avatar-wrap room-head-face" aria-hidden="true"><Avatar id={room.dm.userId} name={room.dm.name || room.title} />{online?.has(room.dm.userId) && <i className="presence" />}</span>
+              : <span className="room-head-face"><RoomTile id={room.id} title={room.title} size={30} /></span>}
+            <span className="room-ttl">
+              {/* 제목 줄: 이름 · 이름 바꾸기(마우스를 올릴 때) · 즐겨찾기(윤곽선 별) · 표시 · 진행 단계 칩이 제목 바로 뒤에 이어져요(시안 chat.room) */}
+              <span className="room-nrow">
+                <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
+                {canRename && fit.rename && <IconButton className="room-title-edit" label="채널 이름 바꾸기" onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
+                {info.favorite && !room.dm && <span className="head-meta fav" aria-label="즐겨찾기"><Icon.Star size={14} /></span>}
+                {room.questionContext && <span className="head-meta" title="질문 조사 때 최근 메시지를 참고하는 채널이에요."><Icon.Bot size={14} /></span>}
+                {info.muted && <span className="head-meta" title="알림 꺼짐 · 멘션과 질문은 알려요"><Icon.BellOff size={14} /></span>}
+                {room.kind === 'feature' && (
+                  <button className="stage-chip" onClick={(e) => setStageMenu(e.currentTarget)} title="진행 단계 보기" aria-haspopup="menu" aria-expanded={!!stageMenu}>
+                    <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stage.label}</span>}<Icon.Down size={11} />
+                  </button>
+                )}
+                {room.archived && <span className="chip">보관됨</span>}
+              </span>
+              <span className="room-sub">{headSub(room, members, online)}</span>
+            </span>
+          </>
+        )}
+        {spaceName && fit.spaceTag && <span className="space-tag">{spaceName}</span>}
+      </div>
+      <div className="room-tools no-drag">
+        {fit.people && !room.dm && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={`구성원 ${activeCount(members)}명 보기`} title={`구성원 ${activeCount(members)}명`} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
+          {shown.map((m) => <Avatar key={m.userId} id={m.userId} name={m.name} letter={letters.get(String(m.name || '').trim())} size="sm" />)}
+          {ordered.length > shown.length && <span className="stack-more">+{members.length - shown.length}</span>}
+          {headBots(members) > 0 && <Avatar ai id={0} name="봇" size="sm" />}
+        </button>}
+        {/* 서비스 봇 수 칩(설계안 7.5 끝): 구성원 얼굴 옆 플러그 아이콘, 누르면 ⋯ › 서비스 봇 창. 스레드·방 정보를 열어 머리가 좁아져도 남아요. 둔 봇이 없거나 서비스 봇을 끈 계정이면 없음 */}
+        {svcCount > 0 && !room.archived && <button type="button" className="svc-head-chip" aria-label={`서비스 봇 ${svcCount}개 보기`} title={`${thisRoom(room, '의')} 서비스 봇 ${svcCount}개`} onClick={() => onRoomAction(room.id, 'svcBots')}>
+          <Icon.Plug size={14} /><span>{svcCount}</span>
+        </button>}
+        {/* 도구 묶음: 테두리 있는 한 덩어리(얼굴 묶음은 밖에) */}
+        <div className="room-tool-group">
+        {noticeFolded && <IconButton label="공지 보기" onClick={onShowNotice}><Icon.Megaphone size={16} /></IconButton>}
+        {onSearch && fit.search && <IconButton label="메시지 찾기" shortcut="⌘F" onClick={onSearch}><Icon.Search size={16} /></IconButton>}
+        {/* 내 AI·대화 정보는 오른쪽 칸 하나의 두 탭이라 단추도 하나예요(2026-11 사용자 결정). 누르면 내 AI 탭으로 열고, 열려 있으면 칸을 닫아요.
+            확인할 답이 있으면(예전 [내 AI] 단추의 점) 내 AI 탭이 보이지 않는 동안 이 단추에 점을 찍어요. */}
+        {fit.extraIcons && onShowBookmarks && <IconButton label="북마크" onClick={onShowBookmarks}><Icon.Bookmark size={16} /></IconButton>}
+        {fit.extraIcons && onPopout && <IconButton label="새 창에서 열기" onClick={onPopout}><Icon.Out size={16} /></IconButton>}
+        <IconButton data-pane-keep={preview || undefined} className="side-pane-btn" label={`작업 공간·${infoTitle(snap.room)}`} shortcut={me ? '⌘J' : ''} active={aiOn || infoOn} aria-pressed={aiOn || infoOn} onClick={() => onPanel('side')}>
+          <Icon.PanelRight size={16} />{me && aiDot && !aiOn && <i className="head-dot" aria-hidden="true" />}
+        </IconButton>
+        <IconButton label="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
+        </div>
+      </div>
+      {stageMenu && (
+        <Menu anchor={stageMenu} onClose={() => setStageMenu(null)} width={210}>
+          <MenuItem icon={<Icon.Layers size={16} />} onClick={() => { setStageMenu(null); onFlowOpen(); }}>진행 단계 보기</MenuItem>
+          {(room.aiGuide || room.aiGuideLocked) && <MenuItem icon={<Icon.Doc size={16} />} onClick={() => { setStageMenu(null); onGuideOpen(); }}>봇 지침 보기</MenuItem>}
+          {me && !room.archived && (
+            <>
+              <div className="menu-label">진행 단계 바꾸기</div>
+              {roomStages(room).map((s, i) => (
+                <MenuItem key={s.id} checked={stage.id === s.id} title={s.label} onClick={() => { setStageMenu(null); quiet(onStage(s.id)); }}>
+                  <span className="stage-n">{stageNumber(i)}</span> {s.label}
+                </MenuItem>
+              ))}
+            </>
+          )}
+        </Menu>
+      )}
+      {people && <MembersMenu anchor={people} members={members} online={online} meId={user.id} roomId={room.id} onClose={() => setPeople(null)}
+        onInvite={me && !room.dm && !room.archived ? () => onRoomAction(room.id, 'invite') : undefined} />}
+      {/* 머리글이 좁아 아바타 묶음이 숨으면 ⋯ 메뉴의 "구성원"으로 같은 목록을 엽니다. */}
+      {menu && <RoomMenu anchor={menu} info={info} user={user} header align="right" onClose={() => setMenu(null)} onAction={onRoomAction}
+        folded={[!fit.people && { label: '구성원', icon: <Icon.People size={16} />, run: () => setPeople(menu) }, !fit.search && onSearch && { label: '메시지 찾기', icon: <Icon.Search size={16} />, run: onSearch }, !fit.rename && canRename && { label: '채널 이름 바꾸기', icon: <Icon.Edit size={16} />, run: () => setTitleEdit(room.title) }, ...(fit.extraIcons ? [] : [onShowBookmarks && { label: '북마크', icon: <Icon.Bookmark size={16} />, run: onShowBookmarks }, onPopout && { label: '새 창에서 열기', icon: <Icon.Out size={16} />, run: onPopout }])].filter(Boolean)} />}
+    </header>
+  );
+}
+
+const headBots = (members) => (members || []).filter((m) => !m.disabled && m.ai && m.ai !== 'none').length;
+
+// 머리 줄 제목 아래 한 줄: 그룹 대화는 "구성원 N명 · 봇 M"(이 대화에서 쉬지 않는 봇만), 다이렉트 메시지는 상대의 접속 상태
+function headSub(room, members, online) {
+  if (room.dm) return online?.has(room.dm.userId) ? '접속 중' : '접속하지 않음';
+  const active = (members || []).filter((m) => !m.disabled);
+  const bots = active.filter((m) => m.ai && m.ai !== 'none').length;
+  return `구성원 ${active.length}명${bots ? ` · 봇 ${bots}` : ''}${room.description ? ` · ${room.description}` : ''}`;
+}
+
+// 처음 여는 방을 받는 동안의 자리표시: 빈 화면 대신 머리글(방 이름)과 글 자리, 입력칸 자리를 한 번 보입니다.
+// still: 열지 못해 '연결되면 불러와요'·'불러오지 못했어요' 안내가 떠 있으면 뼈대의 빛 물결을 멈춰요(기다림과 실패를 함께 말하지 않게).
+// room: 방 목록 줄(이름표의 "채널"/"다이렉트 메시지", core/roomTerms.mjs). 모르면 종류 없는 말.
+export function RoomSkeleton({ roomId, title, room = null, still = false }) {
+  useLayoutEffect(() => { perfShown(roomId, 'skeleton'); }, [roomId]);
+  return (
+    <main className="main room-skel" aria-busy="true" aria-label={`${roomPlace(room, title, '을/를')} 여는 중`}>
+      {/* 불러온 뒤의 머리 줄과 같은 틀(얼굴 타일 30 · 제목/부제 · 도구 묶음 자리): 불러와도 제목·얼굴이 움직이지 않게 */}
+      <header className="room-header drag">
+        <div className="room-heading no-drag">
+          <span className="room-head-face"><RoomTile id={roomId} title={title || ' '} size={30} /></span>
+          <span className="room-ttl"><h1>{title}</h1><span className="room-sub" aria-hidden="true">&nbsp;</span></span>
+        </div>
+        <div className="room-tools no-drag" aria-hidden="true"><div className="room-tool-group skel-tools"><i /><i /><i /></div></div>
+      </header>
+      <div className="thread">
+        <MessageSkeleton className="thread-inner" still={still} />
+      </div>
+      <div className="dock"><div className="skel-composer" aria-hidden="true" /></div>
+    </main>
+  );
+}
+
+// 화면 위쪽에 걸친 메시지를 찾습니다. 서버 번호와 관계없이 DOM의 표시 순서로 비교합니다.
+export function viewportAnchor(el) {
+  const nodes = el.querySelectorAll('.thread-inner [data-mid]');
+  const top = el.getBoundingClientRect().top;
+  let lo = 0, hi = nodes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (nodes[mid].getBoundingClientRect().bottom > top) hi = mid;
+    else lo = mid + 1;
+  }
+  const node = nodes[lo];
+  return node ? { anchorId: Number(node.dataset.mid), anchorOff: node.getBoundingClientRect().top - top } : { anchorId: null, anchorOff: 0 };
+}
+
+function followNewMessage(el, node) {
+  el.scrollTop = el.scrollHeight;
+  if (node?.hasAttribute('data-reply-depth')) node.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+}
+
+export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi }) {
+  const { room, members, messages, me } = snap;
+  const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
+  // 공지(고정된 글): 보일 글 목록과 접어 둔 기록(방마다 localStorage). 접은 뒤에 새로 고정된 글이 있을 때만 다시 보입니다(최근 공지를 내리기만 해서는 펼치지 않음, lib/notice.js).
+  const notices = useMemo(() => noticeList(snap.pins), [snap.pins]);
+  const [foldedId, setFoldedId] = useState(() => loadFolded(prefScope));
+  useEffect(() => { setFoldedId(loadFolded(prefScope)); }, [prefScope]);
+  const noticeFolded = isNoticeFolded(notices, foldedId);
+  const foldNotice = () => { const id = notices[0]?.messageId ?? null; saveFolded(prefScope, id); setFoldedId(id); };
+  const showNotice = () => { saveFolded(prefScope, null); setFoldedId(null); };
+  // 입력칸 위 안내 줄: 접은 권유 안내 기록(방마다). 저장하지 못해도 이번 화면에서는 접힙니다.
+  const [hidden, setHidden] = useState([]);
+  const dismissed = useMemo(() => [...loadDismissed(prefScope), ...hidden], [prefScope, hidden]);
+  useEffect(() => { setHidden([]); }, [prefScope]);
+  const hideBanner = (kind) => { dismissBanner(prefScope, kind); setHidden((h) => [...h, kind]); };
+  // 열쇠를 기다리는 방: 누가 건네줄 수 있는지 메인 프로세스에 물어 안내에 씁니다(열쇠를 가진 다른 구성원의 이름만 옴).
+  // review 면 그 구성원이 화면에서 확인해야 받습니다(비밀번호를 재설정해 열쇠가 바뀐 뒤, 처음 받는 열쇠).
+  const [keyWait, setKeyWait] = useState(null); // { scope, making, review, names }
+  useEffect(() => {
+    setKeyWait(null);
+    if (snap.keyState !== 'waiting') return undefined;
+    let alive = true;
+    window.room.keyWaiting?.(room.id).then((w) => alive && setKeyWait(w)).catch(() => {});
+    return () => { alive = false; };
+  }, [room.id, snap.keyState, members.length]);
+  // 보관 해제 단추: 방 목록 줄(공간이 바뀌면 다시 읽음)의 canArchive, 없으면 스냅숏 값, 예전 서버면 만든 사람·서버 관리자
+  const owner = canArchiveRoom({ createdBy: room.createdBy, canArchive: info?.canArchive ?? snap.canArchive }, user);
+  const thread = useRef(null);
+  const stick = useRef(true);
+  // 예전 범위(뒤에 글이 더 있음)의 맨 아래는 "맨 아래"가 아닙니다. 그곳에서 맨 아래 지키기를 켜면 뒤쪽 글을 이어 불러올 때마다
+  // 새로 붙은 쪽의 끝으로 끌려가 다시 불러오기가 꼬리를 물고, 그 사이 글을 건너뜁니다. 예전 범위에서는 켜지 않습니다.
+  const hasNewerRef = useRef(snap.hasNewer);
+  hasNewerRef.current = snap.hasNewer;
+  // '최신 메시지로'를 눌렀거나 예전 범위에서 글을 보냄: 최신 범위가 오면 맨 아래로 갑니다(lastId 효과).
+  // 맨 아래 지키기와 따로 둡니다. 최신을 받지 못하면(끊김) 예전 범위에 남는데, 그때 맨 아래 지키기가 켜져 있으면 위의 연쇄가 일어납니다.
+  const toLatest = useRef(false);
+  // 맨 아래를 보고 있는지는 App 도 알아야 합니다(맨 아래까지 봤을 때만 읽음으로 처리).
+  const setStick = (on) => {
+    const v = on && !hasNewerRef.current;
+    const reached = v && !stick.current;
+    stick.current = v;
+    if (bottomRef) bottomRef.current = v;
+    if (reached) onReachBottom?.();
+  };
+  const prepend = useRef(null);
+  const lastTop = useRef(0); // 지난 스크롤 위치(위로 올렸는지 가리는 데 씀)
+  // 찾기·알림에서 고른 글로 옮기는 중(그 글 앞뒤를 불러오는 동안 포함)이면 그 글 번호. 그동안은 맨 아래 지키기와 위·아래 이어 불러오기를 멈춥니다.
+  // 앞뒤를 받아 오면 글이 줄어 스크롤이 맨 아래로 밀리는데, 그때 뒤쪽 글을 이어 불러오면 앞쪽이 잘려 고른 글이 사라집니다(1,000건 넘는 채널).
+  const seekHold = useRef(null);
+  const pin = useRef(null); // { id, until }: 고른 글에 도착한 뒤 잠시 그 글을 가운데에 붙잡아 둠
+  const appended = useRef(false);
+  const newerBusy = useRef(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [flashId, setFlashId] = useState(null);
+  const [newBelow, setNewBelow] = useState(false);
+  const canPost = !!me && !room.archived && !room.dmUnavailable;
+  // ↑ 로 고칠 내 마지막 글(번호표가 바뀔 때마다 그 글이 고치기로 열림)
+  const [editReq, setEditReq] = useState(null);
+  const upEdit = () => {
+    // 예전 메시지를 보는 중이면 불러온 범위의 옛 글이 아니라 최근 글을 고치려는 것이므로 열지 않고 알려 줍니다.
+    if (snap.hasNewer) { onToast?.(UP_EDIT_OLD_RANGE); return true; }
+    const t = upEditTarget(messages, user.id, roomNow()); // 보낸 지 5분 안의 글만(서버 시각 기준)
+    if (!t) return false;
+    setEditReq({ id: t.id, nonce: Date.now() });
+    return true;
+  };
+
+  // 글 고르기(고르기 모드): { ids, anchor, notice }. 방을 옮기면 이 화면이 새로 그려져 끝납니다. Esc 로도 끝납니다.
+  const [pick, setPick] = useState(null);
+  const [quoteReq, setQuoteReq] = useState(null); // 입력칸에 넘길 고른 글 { quotes, nonce } (사람에게 질문)
+  const [replyTo, setReplyTo] = useState(null); // 본문 답장 대상. 방별 Composer 초안과 함께 보존합니다.
+  const [botAsk, setBotAsk] = useState(null); // [봇에게 묻기]: 그 메시지를 인용 답장으로 걸고 입력칸 앞에 @내 봇 을 넣으라는 요청 { nonce, reply }
+  // (옛 "작업 맡기기" 대화 상자의 "작업 공간이 참고할 메시지" 고르기는 3b단계에 없앴어요. 고른 글은 아래 고르기 줄로 묻거나 질문해요.)
+  useEscape(() => endPick(), !!pick);
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  // 고르기 모드를 시작하면 "선택" 단추가 사라지므로 방금 고른 메시지(role=checkbox)로 포커스를 옮깁니다.
+  function focusPicked(id) {
+    requestAnimationFrame(() => thread.current?.querySelector(`[data-mid="${id}"][role="checkbox"]`)?.focus({ preventScroll: true }));
+  }
+  // 고르기 모드를 끝내면 고르기 줄·메시지의 체크 상자가 사라집니다. 포커스가 갈 곳을 잃었으면(다른 창이 가져가지 않았으면)
+  // 키보드로 쓰는 중이고 to 가 'message' 면 고르기를 시작한 메시지의 "선택" 단추(화면 안에 있을 때)로, 아니면 입력칸으로 옮깁니다.
+  function endPick(to = 'message') {
+    const anchor = pickRef.current?.anchor;
+    setPick(null);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      // 체크 상자였던 메시지(이제 포커스를 받을 수 없는 칸)에 남은 포커스도 잃은 것으로 봅니다.
+      const a = document.activeElement;
+      if (a && a !== document.body && a.isConnected && (a.tabIndex >= 0 || a.closest('[role="dialog"]'))) return;
+      const el = thread.current;
+      if (!el) return;
+      let back = to === 'message' && anchor != null && document.documentElement.dataset.input === 'key' ? el.querySelector(`[data-mid="${anchor}"] .msg-actions [data-act="pick"]`) : null;
+      const box = el.getBoundingClientRect(), at = back?.closest('[data-mid]')?.getBoundingClientRect();
+      if (at && (at.bottom < box.top || at.top > box.bottom)) back = null;
+      (back || el.closest('.main')?.querySelector('.dock .composer-input'))?.focus({ preventScroll: true });
+    }));
+  }
+
+  // 보내는 중인 내 글(lib/outbox.js)은 최신 쪽을 보고 있을 때 맨 끝에 이어 그립니다. 진짜 글이 되면 같은 key(cid)로 같은 자리에서 바뀝니다.
+  const shownPending = snap.hasNewer ? EMPTY : pending;
+  // 예전 범위를 보는 중이면 보내는 중·실패한 내 글을 예전 글 뒤에 이어 그리지 않고, 구분 줄 아래에 따로 둡니다.
+  // 최신 범위를 받지 못하면(연결 끊김) 이 글이 어디에도 보이지 않아 보냈는지, 다시 보내야 하는지 알 수 없었습니다.
+  const heldPending = snap.hasNewer ? pending : EMPTY;
+  const items = useMemo(() => {
+    const list = buildItems(shownPending.length ? [...messages, ...shownPending] : messages, marker, { nestReplies: false }); // 방 본문은 시간순, 답장은 말풍선 안 머리로 표시
+    return heldPending.length ? [...list, { type: 'held', key: 'held' }, ...heldPending.map((m) => ({ type: 'msg', key: `held-${m.cid}`, m, grouped: false, stamp: true }))] : list;
+  }, [messages, marker, shownPending, heldPending]);
+  // 긴 방(기억해 둔 방은 720건까지)은 첫 그림에 끝쪽(보던 글·새 메시지 줄 포함)만 그리고, 다음 프레임에 나머지를 위에 붙입니다(lib/roomItems.js firstWindow).
+  // 위에 붙는 동안 보던 자리는 브라우저의 스크롤 고정(overflow-anchor)이, 맨 아래를 보던 중이면 아래의 ResizeObserver 가 지킵니다.
+  const [whole, setWhole] = useState(false);
+  const opened = useRef(null);
+  if (!opened.current) opened.current = { anchorId: views?.view(room.id)?.anchorId ?? null, focusId: focus?.messageId ?? null };
+  const from = whole ? 0 : firstWindow(items, opened.current);
+  const drawn = from > 0 ? items.slice(from) : items;
+  const partialIds = from > 0 ? new Set(drawn.filter(it => it.type === 'msg').map(it => it.m.id)) : null;
+  useEffect(() => {
+    if (whole) return undefined;
+    let t = 0;
+    const raf = requestAnimationFrame(() => { t = setTimeout(() => setWhole(true), 0); });
+    return () => { cancelAnimationFrame(raf); clearTimeout(t); };
+  }, []);
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const seeking = !!focus?.messageId && !!focus.loaded && !focus.settled && !byId.has(focus.messageId); // 고른 글의 앞뒤를 불러오는 중(App 이 loaded 를, 찾으면 settled 를 표시)
+  const pickedSet = useMemo(() => new Set(pick?.ids || []), [pick]);
+  const quotes = useMemo(() => (pick ? pickedQuotes(pick.ids, byId) : []), [pick, byId]);
+  // 고르는 사이 글이 지워지거나 풀 수 없게 되면 고른 목록에서 빼고 알립니다(상한도 남은 글로 셈).
+  useEffect(() => {
+    if (!pick) return;
+    const next = prunePick(pick, byId);
+    if (next !== pick) setPick(next);
+  }, [byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = useMemo(() => members.map((m) => m.name), [members]);
+  // 이 방에 같은 이름이 둘 이상이면 글쓴이 옆에 메일 앞부분을 함께 보여 줍니다.
+  const dupNames = useMemo(() => dupNameSet(members), [members]);
+  // 내 줄에는 이 Mac 의 값(바로 쓰기를 켠 기준 번호)도 봅니다: 켜기 전에 온 질문은 스스로 조사하지 않으므로 [내 AI로 조사]를 그대로 보입니다.
+  const autoFrom = local?.roomId === snap.room.id && local.autoAnswerOn ? local.autoAnswerFrom || 0 : 0;
+  const qstates = useMemo(() => questionStates(messages, members, progress, !snap.hasNewer, { userId: user.id, autoFrom, pendingQuestions }), [messages, members, progress, snap.hasNewer, user.id, autoFrom, pendingQuestions]);
+  const firstId = messages[0]?.id;
+  const lastId = messages[messages.length - 1]?.id;
+
+  // 방을 열면 새 메시지 줄(없으면 맨 아래)로 갑니다. 이미 본 방이면 보던 자리로 돌아갑니다(lib/roomCache.js scrollPlan):
+  // 맨 아래에 있었으면 맨 아래(떠난 뒤 새 글이 왔으면 새 메시지 줄), 위로 올려 읽던 중이면 보던 글이 같은 높이에 오게.
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (!el) return;
+    setNewBelow(false);
+    const view = views?.view(room.id) || null;
+    const line = el.querySelector('.new-line');
+    const anchor = view?.anchorId != null ? el.querySelector(`[data-mid="${view.anchorId}"]`) : null;
+    const plan = scrollPlan(view, { marker, hasLine: !!line, hasAnchor: !!anchor });
+    if (plan === 'anchor') {
+      el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - (view.anchorOff || 0);
+      setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+      if (marker != null && marker > (view.lastId || 0)) setNewBelow(true);
+    } else if (plan === 'new') {
+      el.scrollTop = Math.max(0, line.offsetTop - 120);
+      setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+    } else {
+      el.scrollTop = el.scrollHeight;
+      setStick(true);
+    }
+    remember();
+    perfShown(room.id, view ? 'cache' : 'load');
+  }, [room.id]);
+
+  // 보던 자리를 방마다 적어 둡니다(다른 방에 다녀오면 이 자리로). 보이는 첫 글과 그 글이 화면 위에서 떨어진 거리를 둡니다.
+  const remembering = useRef(0);
+  const lastRef = useRef(lastId);
+  lastRef.current = lastId;
+  function remember() {
+    const el = thread.current;
+    if (!el || !views) return;
+    views.setView(room.id, {
+      stick: stick.current,
+      ...viewportAnchor(el),
+      lastId: lastRef.current || 0,
+    });
+  }
+  function rememberSoon() {
+    if (remembering.current) return;
+    remembering.current = requestAnimationFrame(() => { remembering.current = 0; remember(); });
+  }
+  useEffect(() => () => cancelAnimationFrame(remembering.current), []);
+
+  // 불러온 쪽의 글이 모두 이 Mac 에 없는 글이면 화면이 늘지 않아 스크롤이 일어나지 않습니다.
+  // 맨 위 가까이에 있고 더 불러올 것이 있으면 이어서 불러옵니다(보이는 글이 화면을 채우거나 처음 글에 닿을 때까지).
+  useEffect(() => {
+    const el = thread.current;
+    if (el && connected !== false && snap.hasMore && !loadingOlder && !prepend.current && !seekHold.current && el.scrollTop < 120 && messages.length > 0) loadOlder();
+  }, [firstId, loadingOlder, snap.hasMore, room.id, connected]);
+
+  // 이전 메시지를 불러오면 보던 자리를 지킵니다.
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (el && prepend.current) {
+      const saved = prepend.current;
+      const anchor = saved.anchorId != null && el.querySelector(`[data-mid="${saved.anchorId}"]`);
+      if (anchor) el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.anchorOff;
+      else el.scrollTop = el.scrollHeight - saved.height + saved.top;
+      prepend.current = null;
+    }
+  }, [firstId]);
+
+  // 새 메시지가 오면 맨 아래를 보고 있을 때만 따라 내려갑니다.
+  const seen = useRef({ room: room.id, last: lastId });
+  useLayoutEffect(() => {
+    const el = thread.current;
+    const prev = seen.current;
+    seen.current = { room: room.id, last: lastId };
+    if (!el || prev.room !== room.id || prev.last === lastId) return;
+    // 최신 쪽으로 가는 중이었고 최신 범위가 왔으면, 그 사이 이어 불러오던 것이 있었어도 맨 아래로 갑니다.
+    const arriving = toLatest.current && !snap.hasNewer;
+    // 뒤쪽 쪽을 이어 읽은 것(아래로 내려가다 불러온 글)은 새 글 알림으로 치지 않습니다.
+    if (appended.current) { appended.current = false; if (!arriving) return; }
+    // 찾기·알림에서 고른 예전 글을 불러와 보는 범위가 뒤로 물러난 것(마지막 글 번호가 작아짐)도 새 글이 아닙니다.
+    // 여기서 맨 아래로 내려가면 그 글로 옮기는 중인 화면을 끌어내립니다.
+    if (typeof lastId === 'number' && typeof prev.last === 'number' && lastId < prev.last) return;
+    if (stick.current || arriving) {
+      followNewMessage(el, el.querySelector(`[data-mid="${lastId}"]`));
+      if (!snap.hasNewer) toLatest.current = false;
+      setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+    } else setNewBelow(true);
+    rememberSoon();
+  }, [lastId, room.id]);
+
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [progress, typing, aiOn, infoOn]);
+
+  // 내가 방금 보낸 글이 보내는 중으로 붙으면 맨 아래로 갑니다(위로 올려 읽던 중이어도, 보낸 글이 보이게).
+  const pendingCount = shownPending.length;
+  const pendingSeen = useRef(pendingCount);
+  useLayoutEffect(() => {
+    const el = thread.current;
+    const grew = pendingCount > pendingSeen.current;
+    pendingSeen.current = pendingCount;
+    if (!el || !grew) return;
+    const cid = shownPending.at(-1)?.cid;
+    followNewMessage(el, cid ? el.querySelector(`[data-cid="${CSS.escape(cid)}"]`) : null);
+    setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+    setNewBelow(false);
+  }, [pendingCount]);
+
+  // 예전 범위에서 보낸 내 글(구분 줄 아래)이 생기면 그 글이 보이게 옮깁니다. 최신 범위가 오면 그때 맨 아래로 갑니다(toLatest).
+  const heldCount = heldPending.length;
+  const heldSeen = useRef(heldCount);
+  useLayoutEffect(() => {
+    const el = thread.current;
+    const grew = heldCount > heldSeen.current;
+    heldSeen.current = heldCount;
+    if (!el || !grew) return;
+    el.querySelector(`[data-cid="${CSS.escape(heldPending.at(-1).cid)}"]`)?.scrollIntoView({ block: 'end', behavior: 'instant' });
+  }, [heldCount]);
+
+  // 링크 카드·이미지가 늦게 그려져 높이가 늘어도, 입력칸이 커져 보이는 곳이 줄어도, 맨 아래를 보고 있었으면 맨 아래를 지킵니다.
+  useEffect(() => {
+    const el = thread.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => {
+      // 고른 글에 막 도착했으면, 그 위의 그림·링크 카드가 늦게 그려져 늘어나도 그 글을 가운데에 붙잡아 둡니다.
+      const p = pin.current;
+      if (p && performance.now() < p.until) { el.querySelector(`[data-mid="${p.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' }); rememberSoon(); return; }
+      if (stick.current && !prepend.current && !seekHold.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el.querySelector('.thread-inner'));
+    ro.observe(el);
+    // 사람이 직접 스크롤하면 붙잡기와 이어 불러오기 멈춤을 바로 풉니다.
+    const letGo = () => { pin.current = null; seekHold.current = null; toLatest.current = false; };
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    for (const type of events) el.addEventListener(type, letGo, { passive: true });
+    return () => { ro.disconnect(); for (const type of events) el.removeEventListener(type, letGo); };
+  }, [room.id]);
+
+  const timers = useTimers(); // 방 화면이 사라지면 함께 지워지는 타이머(다시 찾기·반짝임 끄기)
+  // instant: 방금 불러온 글로 옮길 때. 바뀐 내용 위를 굴러가 봐야 의미가 없고, 굴러가는 사이 위쪽 그림이 그려지면 그만큼 빗나갑니다.
+  function jump(id, again = true, { instant = false, moveFocus = false } = {}) {
+    const el = thread.current?.querySelector(`[data-mid="${id}"]`);
+    // 내 화면에서 숨긴 판정 카드면 숨김을 풀고, 다시 그려진 뒤에 한 번 더 찾습니다.
+    if (!el) { if (again && revealDecision(room.id, id)) timers.later(() => jump(id, false, { instant, moveFocus }), 60); return false; }
+    // 고른 글로 옮기는 것이므로 "맨 아래 지키기"를 풉니다. 풀지 않으면 그림·링크 카드가 늦게 그려질 때 다시 맨 아래로 끌려 내려갑니다.
+    setStick(false);
+    // 화면 두 장 넘게 떨어진 글은 굴러가지 않고 바로 옮깁니다(수천 px 을 굴러가면 느리고 어지러움). 가까운 글만 부드럽게.
+    const box = thread.current.getBoundingClientRect();
+    const at = el.getBoundingClientRect();
+    const far = Math.abs(at.top - box.top) > box.height * 2;
+    const inView = at.top >= box.top && at.bottom <= box.bottom;
+    const smooth = !instant && !far && !inView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'instant' });
+    if (moveFocus) el.querySelector('.msg-actions [data-act="more"]')?.focus({ preventScroll: true });
+    // 도착한 뒤 잠시(PIN_MS) 그 글을 가운데에 붙잡아 둡니다(위 ResizeObserver). 직접 스크롤하면 바로 풉니다.
+    if (!inView) pin.current = { id, until: performance.now() + (smooth ? 700 : 0) + PIN_MS };
+    // 강조는 스크롤이 멈춘 뒤에 시작합니다(굴러가는 동안 흐려지면 도착했을 때 알아보기 어려움). 같은 글을 다시 골라도 처음부터 다시.
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      remember(); // 도착한 자리를 바로 적어 둡니다(붙잡는 동안 다른 방에 다녀와도 이 글로 돌아오게).
+      setFlashId(null);
+      requestAnimationFrame(() => setFlashId(id));
+      timers.later(() => setFlashId((cur) => (cur === id ? null : cur)), FOUND_MS + 50);
+    };
+    if (smooth) { thread.current.addEventListener('scrollend', start, { once: true }); timers.later(start, 700); } else start();
+    // 붙잡기가 끝나면 이어 불러오기를 다시 켜고 지금 자리를 적어 둡니다.
+    if (seekHold.current === id) timers.later(() => { if (seekHold.current === id) { seekHold.current = null; remember(); } }, (smooth ? 700 : 0) + PIN_MS);
+    return true;
+  }
+
+  // 고른 글로 옮기기 시작: 아직 불러오지 않은 글이면 앞뒤를 받아 올 때까지 지금 자리를 지킵니다(맨 아래로 끌려가거나 뒤쪽을 이어 불러오지 않게).
+  const seekLoaded = useRef(false); // 고를 때 이미 불러와 있던 글인지(그때만 부드럽게 굴러감)
+  useLayoutEffect(() => {
+    seekHold.current = focus?.messageId ?? null;
+    seekLoaded.current = !!focus?.messageId && byId.has(focus.messageId);
+    pin.current = null;
+    if (focus?.messageId) setStick(false);
+  }, [focus?.nonce, focus?.messageId]);
+  // 그 글이 화면에 들어오면 그리기 전에 바로 옮깁니다(그린 뒤에 옮기면 그사이 스크롤 신호로 이어 불러오기가 먼저 돕니다).
+  // 아직 그려지지 않은 글(긴 방의 첫 그림 등)이면 다음 프레임에 한 번 더 찾습니다.
+  // 한 번 옮긴 요청(nonce)은 다시 옮기지 않고 App 에 끝났다고 알립니다. 남겨 두면 그 글이 범위에서 빠졌다가
+  // 위·아래로 읽던 중 다시 불러와질 때 그 글로 끌려가거나, App 이 그 글 앞뒤를 다시 불러옵니다.
+  const jumpedFor = useRef(null);
+  useLayoutEffect(() => {
+    if (!focus?.messageId || !byId.has(focus.messageId) || jumpedFor.current === focus.nonce) return;
+    const want = focus.messageId, nonce = focus.nonce, instant = !seekLoaded.current;
+    const options = { instant, moveFocus: focus.moveFocus };
+    const done = () => { jumpedFor.current = nonce; onFocusDone?.(nonce); };
+    if (jump(want, true, options)) return void done();
+    requestAnimationFrame(() => {
+      if (jumpedFor.current === nonce) return;
+      if (!jump(want, true, options) && seekHold.current === want) seekHold.current = null;
+      done();
+    });
+  }, [focus?.nonce, room.id, !!focus?.messageId && byId.has(focus.messageId)]);
+
+  function onScroll(e) {
+    const el = e.currentTarget;
+    // 맨 아래 지키기는 사람이 위로 올렸을 때만 풉니다. 맨 아래로 맞춘 직후 그림·링크 카드가 늦게 그려져 아래가 늘어나면
+    // 그 스크롤 신호가 "아래에서 멀어짐"으로 보이는데, 그때 풀면 늘어난 만큼 따라 내려가지 못해 마지막 글에 닿지 않습니다.
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const movedUp = el.scrollTop < lastTop.current - 2;
+    lastTop.current = el.scrollTop;
+    setScrolled(el.scrollTop > 6);
+    // 고른 글로 옮기는 중에는 밀려난 스크롤로 맨 아래 지키기를 켜거나 위·아래를 이어 불러오지 않습니다(seekHold).
+    if (seekHold.current) return;
+    setStick(near || (stick.current && !movedUp));
+    rememberSoon();
+    if (stick.current) setNewBelow(false);
+    // 연결이 끊긴 동안에는 위·아래를 이어 불러오지 않습니다(실패 알림만 뜸). 다시 연결된 뒤 스크롤하면 이어 불러옵니다.
+    if (connected === false) return;
+    if (el.scrollTop < 120 && snap.hasMore && !loadingOlder && !prepend.current) {
+      loadOlder();
+    }
+    // 옛 글을 보다가 아래 끝에 닿으면 그 뒤쪽 글을 이어서 불러옵니다.
+    if (snap.hasNewer && !loadingOlder && !newerBusy.current && el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
+      // 불러오는 동안에는 다시 부르지 않습니다. 불러온 것이 없을 때만 표시를 지워, 다음 새 글 알림을 막지 않습니다.
+      newerBusy.current = true;
+      appended.current = true;
+      Promise.resolve(onLoadNewer()).then((ok) => { newerBusy.current = false; if (!ok) appended.current = false; });
+    }
+  }
+
+  // 이전 글 불러오기: 보던 자리를 적어 두고, 불러온 것이 없으면 적어 둔 것을 지워 다음 스크롤에서 다시 불러올 수 있게 합니다.
+  function loadOlder() {
+    const el = thread.current;
+    prepend.current = { height: el.scrollHeight, top: el.scrollTop, ...viewportAnchor(el) };
+    Promise.resolve(onLoadOlder()).then((ok) => { if (!ok) prepend.current = null; });
+  }
+
+  // 예전 범위를 보다가 보내면 App 이 최신 범위를 불러옵니다(enqueue·질문은 goLatest). 그 범위가 오면 맨 아래의 내 글로 갑니다.
+  // 보내는 중인 글은 예전 범위에 그리지 않으므로(shownPending) "내 글이 붙으면 맨 아래로"가 돌지 않아 따로 표시해 둡니다.
+  function send(...args) {
+    if (snap.hasNewer) { toLatest.current = true; setNewBelow(false); }
+    return onPost(...args);
+  }
+
+  function toBottom() {
+    if (snap.hasNewer) {
+      toLatest.current = true; // 최신 쪽을 불러온 뒤 맨 아래로 갑니다(lastId 효과).
+      setNewBelow(false);
+      return void quiet(onLatest());
+    }
+    const el = thread.current;
+    if (el.querySelector(`[data-mid="${lastId}"][data-reply-depth]`)) {
+      jump(lastId);
+      setNewBelow(false);
+      return;
+    }
+    setStick(true); // 굴러가는 사이 그림이 늦게 그려져 아래가 늘어나도 끝까지 따라가게
+    el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    setNewBelow(false);
+  }
+
+  // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
+  const latest = useRef({});
+  latest.current = { onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
+  const hasAi = !!me && me.ai !== 'none';
+  const canInvestigate = supportsAgentWork(me?.ai);
+  const files = useMemo(() => roomFiles(room.id), [room.id]);
+  const resultTaskIds = useMemo(() => new Set((snap.tasks || []).filter(t => !t.locked && t.status !== 'dropped').map(t => t.id)), [snap.tasks]);
+  const [openedAt] = useState(() => Date.now()); // 채널을 연 때: 처음 그리는 글은 움직이지 않습니다(Message.jsx 의 fresh)
+  useEffect(() => cancelAuthorClicks, [room.id]); // 방을 떠나면 기다리던 이름 누르기(프로필·다이렉트 메시지)를 버립니다.
+  // 내 봇의 이 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 내 봇 답 아래 "기억했어요 · [취소]"를 그리는 데 써요(다른 기기에서 바뀌어도 알림으로 맞춤).
+  const [memory, setMemory] = useState([]);
+  useEffect(() => {
+    let live = true;
+    setMemory([]);
+    if (!me || !window.room.botMemory) return undefined;
+    window.room.botMemory(room.id).then((r) => { if (live) setMemory(r.lines || []); }).catch(() => {});
+    const off = window.room.onBotMemory?.((x) => { if (live && x?.roomId === room.id) setMemory(x.lines || []); });
+    return () => { live = false; off?.(); };
+  }, [room.id, !!me]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 이 방에 둔 서비스 봇(설계안 7.5·7.6): 진행 카드와 멘션 후보. 서버가 서비스 봇을 켠 계정만 읽어요.
+  const svcRoom = useRoomSvcBots(room.id, user?.features?.serviceBots === true && !!me);
+  const ctx = useMemo(() => ({
+    svc: svcRoom,
+    user, members, names, dupNames, canPost, roomId: room.id, dm: !!room.dm, linkPreview, hasAi, canInvestigate, bookmarkRefs, reminderRefs, resultTaskIds, openedAt,
+    onOpenTask: id => latest.current.onFlowOpen?.(id),
+    // 판정 카드의 "티켓 초안"·"초안을 복사"(방 참여자에게만 보입니다)
+    onTicket: me ? (...a) => latest.current.onTicket?.(...a) : null,
+    files, // 첨부를 받아 오고 미리 보는 곳(방 서버)
+    // 오류 톤(빨간색·더 오래 보임)과 바로 가기도 그대로 넘깁니다.
+    onToast: (...a) => latest.current.onToast?.(...a),
+    getMsg: (id) => latest.current.byId.get(id),
+    msgs: () => [...latest.current.byId.values()], // 받아 둔 글 전부(수정 전 확인: 이 글에 달린 답 찾기, lib/msgEdit.js)
+    // 판정 요청에 달린 판정 글(판정에 붙인 첨부를 판정 카드에 보이는 데 씀. 판정 글은 카드 바로 뒤면 따로 그리지 않음)
+    decisionOf: (requestId) => { for (const x of latest.current.byId.values()) if (x.kind === 'decision' && x.parentId === requestId && !x.deleted) return x; return null; },
+    onThread: (...a) => latest.current.onThread(...a),
+    onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId)), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), nonce: crypto.randomUUID() }),
+    // [봇에게 묻기](docs/features.md "봇"): 그 메시지를 인용 답장으로 걸고 입력칸 앞에 "@내 봇"을 넣어요. 내 봇이 이 대화에 있을 때만.
+    ...(hasAi ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId)), body: activityPlainText(String(m.body || '')).replace(/\s+/g, ' ').slice(0, 120), nonce: crypto.randomUUID() } }) } : {}),
+    onReact: (...a) => latest.current.onReact(...a),
+    onPin: (...a) => latest.current.onPin(...a),
+    onJump: (id) => latest.current.jump(id),
+    onDm: onDm ? (id) => latest.current.onDm?.(id) : null, // 이름·아바타를 두 번 누르면 그 사람과의 1:1 대화
+    onOpenSource: (id, threadId) => latest.current.onOpenSource(id, threadId),
+    onEdit: (...a) => latest.current.onEdit(...a),
+    // 글 고치기 입력칸이 AI 를 부를 수 있는지(방 서버에 붙어 있을 때만, 새 글 입력칸과 같음). 연결이 바뀌어도 모든 줄을 다시 그리지 않게 함수로 넘깁니다.
+    online: () => !!latest.current.connected,
+    onDelete: (...a) => latest.current.onDelete(...a),
+    onDecide: (...a) => latest.current.onDecide(...a),
+    onRedraft: (...a) => latest.current.onRedraft(...a),
+    // 내 AI에게 맡기기(질문·판정 카드의 단추, ⋯·오른쪽 클릭 메뉴): 대화 상자를 엽니다(App 의 aiTask).
+    onRetry: (cid, detach) => latest.current.onRetry?.(cid, detach),
+    onDiscard: (cid) => latest.current.onDiscard?.(cid),
+    // 글 고르기: 마우스를 올리면 나오는 "선택"으로 시작하고, 고르기 모드에서는 글을 눌러 더하고 뺍니다(Shift 는 사이 글 한꺼번에).
+    ...(me ? {
+      onPickStart: (m) => { const next = startPick(m); if (next) { setPick(next); focusPicked(m.id); } },
+      onPickToggle: (m, range) => {
+        const cur = pickRef.current;
+        if (!cur) return;
+        const { items: displayed, byId: map } = latest.current;
+        const list = displayed.filter(it => it.type === 'msg').map(it => it.m);
+        const live = prunePick(cur, map);
+        const next = range ? rangePick(live, m, list, map) : togglePick(live, m, list, map);
+        setPick(live !== cur && !next.notice ? { ...next, notice: live.notice } : next);
+      },
+    } : {}),
+    ...(onBookmark ? { onBookmark: (...a) => latest.current.onBookmark(...a) } : {}),
+    ...(onRemind ? { onRemind: (...a) => latest.current.onRemind(...a) } : {}),
+    // 내 봇 답이 더한 방 기억 줄(줄의 msg = 그 답의 글 번호)과 [취소](그 줄 지우기)
+    ...(me && memory.some((l) => l.msg) ? {
+      memoryOf: (msgId) => memory.filter((l) => l.msg === msgId),
+      onForget: (id) => window.room.botMemoryEdit({ roomId: room.id, op: 'remove', id }).then((r) => setMemory(r.lines || [])).catch((e) => latest.current.onToast?.(e.message, null, 'error')),
+    } : {}),
+  }), [user, members, names, dupNames, canPost, room.id, room.dm, linkPreview, hasAi, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
+  // 봇끼리 주고받는 중: 줄기(사람 글에서 시작한 봇끼리 대화)마다 한 줄, 대화 구성원 누구나 [멈추기]로 그 줄기의 봇 호출만 끝내요.
+  const botChains = me ? activeChains(snap.messages) : [];
+  const [stoppingChain, setStoppingChain] = useState(0);
+  const stopChain = async (chain) => {
+    setStoppingChain(chain);
+    try { await window.room.api('POST', `/api/rooms/${room.id}/bot-chain/stop`, { chain }); } catch (e) { onToast?.(e.message || '봇끼리 대화를 멈추지 못했어요. 다시 시도해 주세요.', null, 'error'); } finally { setStoppingChain(0); }
+  };
+
+  // 진행 중인 AI: 진행 문구를 받은 것과, 문구는 못 받았지만 조사 중으로 표시된 사람을 함께 보여 줍니다.
+  const working = Object.entries(progress || {}).map(([id, p]) => ({ id: Number(id), ...p }));
+  for (const m of members) if (m.aiStatus === 'busy' && !working.some((w) => w.id === m.userId)) working.push({ id: m.userId, name: m.name, label: '' });
+  // 입력 중 표시의 이름은 이벤트에 실린 글자가 아니라 방 구성원 목록(사용자 번호로 찾음)의 이름을 씁니다.
+  const typers = (typing || []).filter((t) => t.userId !== user.id && members.some((m) => m.userId === t.userId));
+  const typerNames = typers.map((t) => String(members.find((m) => m.userId === t.userId).name || '').normalize('NFC')).join(', ');
+  // 폴더를 아직 고르지 않은 방은 여기서 묻지 않습니다(내 AI 창이 필요할 때 그 자리에서 고르게 함). 고른 폴더가 사라졌거나 AI를 실행할 수 없을 때만 알립니다.
+  // AI 자체를 실행할 수 없으면(로그인 필요 등) 폴더를 고르기 전이어도 알립니다.
+  const needsFolder = me && !room.archived && me.ai !== 'none' && local && !local.ready && (local.folderState !== 'none' || local.aiDown);
+  const showBar = notices.length > 0 && !noticeFolded;
+  const banners = visibleBanners({
+    'key-wait': snap.keyState === 'waiting', archived: !!room.archived,
+    folder: needsFolder, 'ai-draft': !!(me && aiDot && !aiOn),
+  }, dismissed);
+  // 고르기 줄의 단추를 막는 까닭(없으면 빈 글자)
+  const aiBlock = !me ? '' : me.ai === 'none' ? `${thisRoom(room, '에서는')} 봇이 쉬고 있어요.`
+    : room.archived ? '보관한 채널이라 작업 공간에 물을 수 없어요.'
+    // 작업 공간에 묻기는 작업 공간 플랫폼의 준비로(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값)
+    : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), '지금은 작업 공간에 물을 수 없어요.')
+    : local.folderState !== 'ok' ? '작업 공간의 폴더를 먼저 선택해 주세요.'
+    : !(local.wsReady ?? local.ready) ? `${(typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) || '봇 플랫폼을 사용할 수 없어서'} 지금은 작업 공간에 물을 수 없어요.` : '';
+  const askBlock = !canPost ? `${thisRoom(room, '에는')} 메시지를 보낼 수 없어요.` : !members.some((m) => m.userId !== user.id && !m.disabled) ? '질문할 다른 구성원이 없어요.' : '';
+  async function copyPicked() {
+    try {
+      await window.room.copyText(quotesText(quotes));
+      onToast?.(`선택한 메시지 ${quotes.length}개를 복사했어요.`);
+      endPick();
+    } catch {
+      onToast?.('복사하지 못했어요.', null, 'error');
+    }
+  }
+  const folderNote = !local ? '' : local.aiDown ? cantUseText(aiLabelOf(me?.ai), '내 봇이 질문에 답하지 않아요.')
+    : local.folderState === 'missing' ? '봇이 참고하던 폴더를 찾을 수 없어요. 다시 선택해 주세요.'
+    : `${local.notReady || '봇 플랫폼을 사용할 수 없어서'} 내 봇이 질문에 답하지 않아요.`;
+
+  return (
+    <main className={`main${showBar || flowLine ? ' has-notice' : ''}`} onKeyDown={(e) => {
+      // 채널에서 찾기(⌘F): 포커스가 이 채널(글 목록·입력칸) 안에 있을 때만. 스레드·내 AI·터미널은 각자의 ⌘F 를 씁니다.
+      if (onSearch && e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey && e.code === 'KeyF' && !e.nativeEvent.isComposing) {
+        e.preventDefault(); e.stopPropagation(); onSearch();
+      }
+    }}>
+      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onShowBookmarks={onShowBookmarks} onPopout={onPopout} onSearch={onSearch} noticeFolded={noticeFolded} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} />
+      {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
+      {connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} />}
+      {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
+      {topStrip}
+      {flowLine && <FlowBar line={flowLine} open={!!flowOpen} onToggle={onFlowToggle} onCta={onFlowCta} compact={!!showBar || (!!missed && hasAi && !room.archived)} />}
+      {showBar && <NoticeBar list={notices} canPost={canPost} names={names} me={user.name} onJump={onFocusMessage} onUnpin={(p) => quiet(onPin({ id: p.messageId }, false))} onFold={foldNotice} />}
+
+      {/* 안 읽은 글이 많을 때: 내 AI에게 요약을 시킵니다. 요약은 "내 AI" 창에만 보이고 방에는 올라가지 않습니다. AI를 쓰지 않으면 보이지 않습니다. */}
+      {missed && hasAi && !room.archived && (
+        <div className="missed-strip" role="status">
+          <Icon.Lock size={14} /><span className="grow">{`안 읽은 메시지 ${missed.count}개`}</span>
+          <BusyButton className="btn sm primary" onClick={() => quiet(onSummarize())}>요약</BusyButton>
+          <IconButton label="요약 안내 닫기" title="닫기" onClick={onDismissMissed}><Icon.Close size={14} /></IconButton>
+        </div>
+      )}
+
+      {/* 키보드로 쓸 때: 메시지 목록의 단추들을 하나씩 지나지 않고 입력칸으로 바로 갑니다. 포커스를 받을 때만 보입니다. */}
+      {canPost && items.length > 0 && !pick && (
+        <button className="skip-link" onClick={(e) => e.currentTarget.closest('.main')?.querySelector('.composer-input')?.focus()}>입력칸으로 건너뛰기</button>
+      )}
+      <div className={`thread${connStrip ? ' offline' : ''}${pick ? ' picking' : ''}`} ref={thread} onScroll={onScroll}>
+        <div className="thread-inner">
+          {snap.hasMore && !from && <div className="older">{loadingOlder ? <LoadingText text="이전 메시지를 불러오는 중" /> : <button className="btn text sm" onClick={loadOlder}>이전 메시지 보기</button>}</div>}
+          {/* 이 Mac에 없는 글은 그리지 않으므로, 보이는 글이 하나도 없고 더 불러올 것도 없을 때 빈 방으로 보여 줍니다. */}
+          {/* 방에 글이 있었지만 볼 수 없는 경우(이전 대화를 보이지 않는 방에 들어오기 전의 글, 서버가 보관하기 전에 내용이 지워진 옛 글)에는 그렇게 알려 줍니다(없는 글을 줄줄이 보여 주지는 않고 여기 한 곳에서만). */}
+          {items.length === 0 && !snap.hasMore && (me && hiddenHistory(snap, info) ? (
+            <EmptyState title="이전 메시지는 볼 수 없어요" />
+          ) : (
+            <EmptyState title={emptyRoomText({ me }).title}
+              action={me && !room.dm && !room.archived && members.filter((x) => !x.disabled).length <= 1 && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}>사람 초대</button>} />
+          ))}
+          {drawn.map((it, idx) => {
+            if (it.type === 'day') return <div key={it.key} className="day-line"><span>{dayLabel(it.at)}</span></div>;
+            if (it.type === 'new') return <div key={it.key} className="new-line"><span>여기부터 새 메시지</span></div>;
+            if (it.type === 'held') return <div key={it.key} className="day-line held-line"><span>보낸 메시지는 최신 메시지 뒤에 올라가요</span></div>;
+            // 인용하는 글(답장·질문에 대한 답)은 인용 대상이 바뀌면(지움·고침) 함께 다시 그려지게 대상을 넘깁니다.
+            // 인용 대상이 이 Mac 에 없는 글이면 인용 부분만 생략합니다.
+            const replyId = replyTargetId(it.m);
+            const quoted = quotable(it.m.kind === 'ai_draft' ? byId.get(it.m.parentId) : replyId ? byId.get(replyId) : undefined);
+            const mark = !pick ? undefined : pickedSet.has(it.m.id) ? 'on' : pickable(it.m) ? 'off' : 'no';
+            // 바로 위에 그린 것이 답장하는 원문이면(사이에 날짜·새 메시지 줄이 없을 때) 답장 머리를 한 줄로 줄입니다.
+            const above = drawn[idx - 1];
+            const followsTarget = !!replyId && above?.type !== 'day' && above?.type !== 'new' && above?.type !== 'held' && above?.m?.id === replyId;
+            return <Message key={it.key} followsTarget={followsTarget} m={it.m} grouped={it.grouped} stamp={it.stamp} replyDepth={partialIds && !partialIds.has(replyTargetId(it.m)) ? 0 : it.replyDepth} flash={it.m.id != null && flashId === it.m.id} qstate={qstates.get(it.m.id) || null} quoted={quoted} pinned={pinned.has(it.m.id)} pinMark={!showBar} ctx={ctx} editNow={editReq && editReq.id === it.m.id ? editReq.nonce : 0} pick={mark} />;
+          })}
+          {!snap.hasNewer && working.map((p) => (
+            // 봇이 일하는 중이면 강조색 작은 스피너, 사람이 봇의 답을 확인하는 중(사람을 기다림)이면 정지 점이에요.
+            <div key={p.id} className="live-line">{p.review ? <Dot tone="accent" /> : <i className="spin sm accent" aria-hidden="true" />}
+              {p.review
+                ? <span>{sentenceLines(p.id === user.id ? '봇 답 확인 대기' : `${p.name} 님이 봇이 작성한 답을 확인하고 있어요.`)}</span>
+                : <span>{p.id === user.id ? '내 봇' : `${p.name}님의 봇`}이 {progressText(p.label || '조사하고 있어요')}</span>}
+            </div>
+          ))}
+          {!snap.hasNewer && botChains.map((chain) => (
+            <div key={chain} className="live-line bot-chain" role="status"><i className="spin sm accent" aria-hidden="true" /><span className="grow">{BOT_CHAIN_LIVE}</span>
+              {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText="멈추는 중" onClick={() => stopChain(chain)}>{BOT_CHAIN_STOP}</BusyButton>}
+            </div>
+          ))}
+          {typers.length > 0 && (
+            <div className="live-line quiet"><span>{typerNames} 님이 입력하고 있어요.</span></div>
+          )}
+        </div>
+      </div>
+
+      <div className="dock">
+        {/* 찾기·알림에서 고른 예전 글을 불러오는 동안: 눌렀는데 아무 일도 없는 것처럼 보이지 않게 */}
+        {seeking ? <div className="new-pill seek-pill" role="status"><i className="spin sm" aria-hidden="true" />메시지를 불러오는 중</div>
+          : (newBelow || snap.hasNewer) && <button className="new-pill" aria-label="최신 메시지로 이동" onClick={toBottom}>최신 메시지로<Icon.Down size={12} /></button>}
+        {guideRetry && canPost && (
+          <Banner tone="warn" text="채널을 만들며 입력한 봇 지침·링크를 저장하지 못했어요." action="다시 시도" onAction={onGuideRetry} dismissible onDismiss={onGuideRetryDismiss} />
+        )}
+        {banners.map((b) => {
+          if (b.kind === 'key-wait') return (
+            <div key={b.kind} className="notice slim" role="status">
+              {keyWait && !keyWait.making && keyWait.names.length === 0 ? (
+                <div className="notice-text"><b>{thisRoom(room, '은/는')} 더 이상 사용할 수 없어요.</b></div>
+              ) : (
+                <div className="notice-text"><b>메시지를 기다리는 중이에요.</b><span>{keyWaitText(keyWait)}</span></div>
+              )}
+            </div>
+          );
+          if (b.kind === 'archived') return (
+            <div key={b.kind} className="notice">
+              <div className="notice-text"><b>보관한 채널 · 읽기 전용</b></div>
+              {me && owner && <button className="btn" onClick={() => onOpen('unarchive')}>보관 해제</button>}
+            </div>
+          );
+          if (b.kind === 'folder') return (
+            <Banner key={b.kind} text={folderNote} action={local.aiDown || local.folderState === 'ok' ? '확인' : '폴더 선택'} onAction={() => onOpen('join')} dismissible={b.dismissible} onDismiss={() => hideBanner(b.kind)} />
+          );
+          return <Banner key={b.kind} tone="accent" text="내 봇이 답을 썼어요. 작업 공간에서 확인해 주세요." action="확인" onAction={() => onPanel('ai')} />;
+        })}
+        {pick && (
+          <PickBar count={quotes.length} notice={pick.notice} aiBlock={aiBlock} aiFix={!!aiBlock && !!me && !room.archived && !!onNeedAi} askBlock={askBlock}
+            // 내 AI 가 없으면 고르기 줄을 그대로 둔 채 내 AI 선택 창부터 열고, 고른 뒤 고른 메시지로 이어 묻습니다.
+            onAskAi={() => { const ask = () => { onAskAi?.(quotes); endPick('composer'); }; if (aiBlock && onNeedAi) onNeedAi('task', ask); else ask(); }}
+            onAskPerson={() => { setQuoteReq({ quotes, nonce: Date.now() }); setPick(null); /* 입력칸이 질문 모드로 바뀌며 포커스를 가져갑니다. */ }}
+            onCopy={copyPicked} onCancel={() => endPick()} />
+        )}
+        {/* 고르는 동안에는 입력칸을 숨기기만 합니다(쓰던 글·질문 설정이 그대로 남게). */}
+        {canPost && <div style={{ display: pick ? 'none' : 'contents' }}><Composer onToast={onToast} roomId={room.id} draftKey={draftKey} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} keyWaiting={snap.keyState === 'waiting'} queueOffline onSend={send} onUpEdit={upEdit} quoteReq={quoteReq} replyTo={replyTo} botAsk={botAsk} svcBots={svcRoom.bots} onReplyCancel={() => setReplyTo(null)} onNeedAi={onNeedAi} /></div>}
+        {room.dmUnavailable && <p className="hint" role="status">이 사용자와 다이렉트 메시지를 주고받을 수 없어요.</p>}
+      </div>
+    </main>
+  );
+}

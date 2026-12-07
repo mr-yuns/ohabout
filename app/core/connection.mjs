@@ -1,0 +1,423 @@
+// 방 서버 연결: HTTP API 와 실시간 이벤트(WebSocket)를 맡습니다(방 핵심: Electron·Node 전용 API 를 쓰지 않음).
+// Mac 은 메인 프로세스의 fetch·WebSocket 으로 보냅니다. 브라우저 화면에서 보내는 것이 아니라서 Origin 헤더가 실리지 않습니다
+// (방 서버는 http(s):// 로 시작하는 Origin 이 실린 요청을 거절합니다). 폰 앱은 생성자에 fetch·WebSocket 을 넘길 수 있습니다
+// (넘기지 않으면 그때그때 전역의 fetch·WebSocket 을 씁니다). 소켓 인증은 첫 메시지라서 브라우저 WebSocket 으로도 됩니다.
+import { Emitter } from './events.mjs';
+import { sameOrigin } from './apiPath.mjs';
+
+export class ApiError extends Error {
+  // detail: 서버가 안내에 쓰라고 덧붙인 정보(예: 누가 언제 비밀번호를 재설정했는지)
+  constructor(status, code, message, detail) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    if (detail) this.detail = detail;
+  }
+}
+
+// 통신 판 번호: 방 서버가 이 앱이 무엇을 아는 앱인지 가리는 데 씁니다.
+// 3: 종단간 암호화를 아는 앱(비밀번호 대신 로그인용 값으로 로그인, 공간·방 열쇠). 방 서버는 이보다 낮은 번호의 앱을 받지 않고 업데이트를 알립니다.
+export const ROOM_PROTO = '3';
+
+const NOT_ROOM_SERVER = '이 주소에서 서버를 찾지 못했어요. 서버 주소를 확인해 주세요.';
+
+// /api/health 응답이 ohabout 방 서버의 것인지 봅니다(서버는 product: 'ohabout' 을 줍니다).
+export function isRoomServer(health) {
+  return !!health && typeof health === 'object' && health.ok === true && health.product === 'ohabout';
+}
+const RETRY_MAX_MS = 5000;
+// 다시 붙기 간격에 0.5~1.5배를 곱해 흩뜨립니다(서버를 다시 켤 때 십여 개 앱이 같은 순간에 몰려 붙지 않게). 흩뜨린 뒤에도 이 값을 넘지 않습니다.
+const RETRY_CAP_MS = 7500;
+export const jitter = (ms, random = Math.random) => Math.round(ms * (0.5 + random()));
+// 조용히 끊긴 연결(닫힘 신호 없이 죽은 소켓) 알아채기: 방 서버가 /api/health 에 wsBeat 를 주면 BEAT_MS 마다 { type: 'ping' } 을 보내고,
+// 서버는 { type: 'pong' } 으로 답합니다. QUIET_MS 동안 아무것도 받지 못하면 그 소켓을 버리고 다시 붙습니다.
+const QUIET_MS = 60e3;
+const BEAT_MS = 20e3;
+const HANDSHAKE_MS = 10000;
+// 서버가 "지금은 받지 않아요"라고 닫은 경우에는 바로 다시 붙지 않고 간격을 늘려 가며 천천히 다시 붙습니다.
+// - 4408: 같은 계정으로 열린 연결이 이미 너무 많음 → 1분, 2분, 4분, 길게는 5분 간격
+// - 1013: 같은 접속 주소에서 인증 전 연결이 너무 많음 → 5초, 10초, 20초, 길게는 1분 간격
+const TOO_MANY_WAIT_MS = 60e3;
+const TOO_MANY_MAX_MS = 5 * 60e3;
+const BUSY_WAIT_MS = 5e3;
+const BUSY_MAX_MS = 60e3;
+// 서버가 쉬운 말로 알려 주지 않은 오류 코드의 안내 문구
+const CODE_MESSAGE = {
+  upload_limited: '파일을 짧은 시간에 너무 많이 올렸어요. 잠시 뒤에 다시 올려 주세요.',
+  too_many_pending: '보내지 않은 파일이 너무 많아요. 먼저 보내거나 빼 주세요.',
+  storage_full: '서버의 저장 공간이 가득 찼어요. 관리자에게 알려 주세요.',
+  file_too_large: '파일이 너무 커요. 하나에 20MB까지 올릴 수 있어요.',
+  too_fast: '요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.',
+  bad_content_type: '서버가 요청 형식을 받지 않았어요. 앱을 최신 버전으로 올려 주세요.',
+  cross_site: '서버가 요청을 거절했어요. 앱을 업데이트해 주세요.',
+  bad_host: '서버가 이 주소로 온 요청을 받지 않아요. 서버 주소를 확인해 주세요.',
+};
+const messageOf = (code, message, fallback) => (message && message !== code ? message : CODE_MESSAGE[code] || fallback);
+
+export class Connection extends Emitter {
+  constructor({ quietMs = QUIET_MS, beatMs = BEAT_MS, handshakeMs = HANDSHAKE_MS, random = Math.random, fetch: fetchImpl = null, WebSocket: socketImpl = null } = {}) {
+    super();
+    this.fetchImpl = fetchImpl;
+    this.socketImpl = socketImpl;
+    this.random = random;
+    this.quietMs = quietMs;
+    this.beatMs = beatMs;
+    this.beatTimer = null;
+    this.handshakeMs = handshakeMs;
+    this.handshakeTimer = null;
+    this.manualRetry = null;
+    this.lastSeen = 0; // 이 소켓으로 마지막으로 무언가를 받은 시각
+    this.serverUrl = '';
+    this.token = '';
+    this.device = ''; // 소켓 인증에 싣는 기기 이름(configure 로 정함)
+    this.away = false; // 이 기기가 자리를 비웠는지(setAway 로 정함). 서버의 접속 표시에 쓰고, 다시 붙을 때 인증에 함께 실어요.
+    this.ws = null;
+    this.retry = 0;
+    this.retryTimer = null;
+    this.closedByUs = true;
+    this.connected = false;
+    this.everConnected = false; // 이 주소로 한 번이라도 붙었는지(끊겼을 때 안내 문구를 고르는 데 씁니다)
+    this.connecting = false; // 소켓을 붙이기 전 서버 정보를 읽는 중
+    this.connectAttempt = 0; // 오래 걸린 health 확인이 사용자가 누른 새 연결을 덮어쓰지 않게 합니다.
+    this.health = null; // 마지막으로 읽은 /api/health (암호화 여부, 서버 경고 등)
+    this.slow = 0; // 서버가 받지 않아(4408·1013) 천천히 다시 붙은 횟수
+    this.limitedUntil = 0; // 이 시각까지는 "지금 다시 연결"도 기다립니다
+    // 실시간 연결의 지금 상태. 한 번도 붙지 못한 채 시작한 경우에도 화면이 "연결 안 됨"과 이유를 보여 줄 수 있게 합니다.
+    //   status: idle(로그인 전·끊음) · connecting(붙는 중) · connected · waiting(못 붙어서 다시 붙기를 기다리는 중)
+    //   reason: offline(서버에 닿지 않음) · closed(붙었다 끊김) · limited(같은 계정으로 너무 많이 열림) · busy(서버가 연결을 더 받지 못함)
+    //           · unavailable(서버 앞단이 5xx 를 줌: 서버가 잠시 응답하지 않음)
+    this.state = { status: 'idle', reason: '', retryAt: 0 };
+  }
+
+  // 주입받은 것이 없으면 부를 때의 전역 값을 씁니다(시험이 전역 fetch 를 바꿔 끼우는 경우도 따름).
+  #fetch(url, init) {
+    return (this.fetchImpl || globalThis.fetch)(url, init);
+  }
+
+  setState(status, reason = '', wait = 0) {
+    const next = { status, reason, retryAt: wait ? Date.now() + wait : 0 };
+    if (next.status === this.state.status && next.reason === this.state.reason && !wait) return;
+    this.state = next;
+    this.emit('state', next);
+  }
+
+  configure({ serverUrl, token, device }) {
+    if (typeof device === 'string') this.device = device.slice(0, 60);
+    if (serverUrl !== undefined) {
+      const next = serverUrl.replace(/\/+$/, '');
+      if (next !== this.serverUrl) this.everConnected = false;
+      this.serverUrl = next;
+    }
+    if (token !== undefined) this.token = token;
+  }
+
+  async request(base, method, path, body, timeout, signal, token = this.token, retried = false) {
+    // 경로를 이어 붙인 주소가 방 서버가 아닌 다른 호스트를 가리키면(로그인 토큰이 엉뚱한 곳으로 가면) 보내지 않습니다.
+    if (typeof path !== 'string' || !path.startsWith('/') || !sameOrigin(base, base + path)) throw new ApiError(0, 'bad_input', '요청 주소가 맞지 않아요.');
+    let res;
+    const startedAt = Date.now();
+    try {
+      res = await this.#fetch(base + path, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
+      });
+    } catch (e) {
+      if (e?.name === 'AbortError') throw e;
+      // 쉬던 연결(keep-alive)을 다시 쓰는 순간 서버가 그 연결을 닫으면 브라우저가 요청(CORS 사전 확인 포함)을 다시 보내지 않고 실패로 끝내요
+      // (폰에서 로그인 뒤 잠시 쉬었다 연 첫 채널이 "연결이 끊겨 있어요", 배포 전 확인 F). 읽기 요청(GET·HEAD)은 한 번만 바로 다시 보내요.
+      // 다시 보내는 요청은 처음 정한 시간 안에서 남은 만큼만 기다려요(늦게 실패해도 모두 합쳐 timeout 을 넘지 않게). 남은 시간이 너무 짧으면 다시 보내지 않아요.
+      const left = timeout - (Date.now() - startedAt);
+      if (!retried && left >= 500 && e?.name !== 'TimeoutError' && !signal?.aborted && (method === 'GET' || method === 'HEAD')) return this.request(base, method, path, body, left, signal, token, true);
+      throw new ApiError(0, 'offline', this.everConnected
+        ? '서버와 연결이 끊겨 있어요. 다시 연결되면 다시 시도해 주세요.'
+        : '서버에 연결할 수 없어요. 서버 주소와 네트워크를 확인해 주세요.');
+    }
+    let json = null;
+    let cut = false;
+    try {
+      json = await res.json();
+    } catch (e) {
+      cut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+    }
+    // 응답을 받다가 시간이 넘었거나, 앞단(프록시)이 5xx 를 돌려준 경우: 주소 문제가 아니라 서버가 잠시 답하지 못하는 것입니다.
+    if (cut || ((json === null || typeof json !== 'object') && res.status >= 500)) throw new ApiError(res.status, 'server_busy', '서버가 잠시 응답하지 않아요. 조금 뒤에 다시 시도해 주세요.');
+    // 방 서버가 아닌 곳(다른 웹 서버 등)이 답한 경우
+    if (json === null || typeof json !== 'object') throw new ApiError(res.status, 'not_room_server', NOT_ROOM_SERVER);
+    if (!res.ok) throw new ApiError(res.status, json.error?.code || 'not_room_server', messageOf(json.error?.code, json.error?.message, NOT_ROOM_SERVER), json.error?.detail);
+    return json;
+  }
+
+  // token: 이 요청에만 쓰는 로그인 토큰
+  api(method, path, body, { timeout = 20000, signal, token } = {}) {
+    return this.request(this.serverUrl, method, path, body, timeout, signal, token);
+  }
+
+  // 첨부 파일 올리기: 본문은 앱이 파일마다 새 열쇠로 잠근 내용입니다. 이름과 종류는 보내지 않습니다(글 안에 잠가 넣습니다).
+  // headers: 더 싣는 헤더(개선 요청 첨부의 이름 X-File-Name 등)
+  async upload(path, bytes, headers = {}) {
+    let res;
+    try {
+      res = await this.#fetch(this.serverUrl + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${this.token}`, ...headers },
+        body: bytes,
+        signal: AbortSignal.timeout(5 * 60e3),
+      });
+    } catch {
+      throw new ApiError(0, 'offline', '파일을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json) throw new ApiError(res.status, json?.error?.code || 'upload_failed', messageOf(json?.error?.code, json?.error?.message, '파일을 올리지 못했어요.'));
+    return json;
+  }
+
+  // 개선 요청 첨부(평문: 서버 관리자가 읽는 이미지·동영상). 주소가 /api/feedback/<번호>/files 로 고정돼 있어 방 첨부 주소로는 보낼 수 없습니다.
+  feedbackUpload(feedbackId, bytes, name) {
+    return this.upload(`/api/feedback/${feedbackId}/files`, bytes, { 'X-File-Name': encodeURIComponent(name) });
+  }
+  feedbackDownload(feedbackId, fileId) {
+    return this.download(`/api/feedback/${feedbackId}/files/${fileId}`);
+  }
+
+  // 첨부 파일 받기(잠긴 채로)
+  async download(path) {
+    let res;
+    try {
+      res = await this.#fetch(this.serverUrl + path, { headers: { Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(5 * 60e3) });
+    } catch {
+      throw new ApiError(0, 'offline', '파일을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+    }
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      throw new ApiError(res.status, json?.error?.code || 'download_failed', json?.error?.message || '파일을 받지 못했어요.');
+    }
+    // 받은 것은 잠긴 바이트입니다. messageId: 이 파일이 붙은 글(그 글을 풀어야 파일의 열쇠·이름·종류를 압니다).
+    return { bytes: new Uint8Array(await res.arrayBuffer()), messageId: Number(res.headers.get('x-message-id')) || null };
+  }
+
+  // 주소가 방 서버인지 확인합니다(저장하기 전에).
+  async probe(url) {
+    let r;
+    try {
+      r = await this.request(url.replace(/\/+$/, ''), 'GET', '/api/health', undefined, 6000);
+    } catch (e) {
+      // 지금 서버에 붙어 본 적이 있어도, 새 주소를 확인하는 것이므로 "연결이 끊겨 있어요"가 아니라 이 주소에 닿지 않는다고 알립니다.
+      if (e.code === 'offline') throw new ApiError(0, 'offline', '이 주소에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.');
+      throw e;
+    }
+    if (!isRoomServer(r)) throw new ApiError(0, 'not_room_server', NOT_ROOM_SERVER);
+    return true;
+  }
+
+  // 소켓 인증 방식: 새 서버(/api/health 의 wsAuth 가 "message")에는 토큰 없이 /ws 로 붙은 뒤 첫 메시지로 토큰을 보냅니다
+  // (주소에 토큰이 실리면 서버·프록시의 접속 기록에 남습니다). 그 표시가 없는 옛 서버(0.3.0 까지)에는 예전처럼 주소에 실어 붙습니다.
+  async connect(manual = false) {
+    this.closedByUs = false;
+    clearTimeout(this.retryTimer);
+    if (!this.token || this.ws || this.connecting) return;
+    this.connecting = true;
+    const attempt = ++this.connectAttempt;
+    if (manual || this.state.status !== 'waiting') this.setState('connecting', manual ? 'manual' : '');
+    let byMessage = false;
+    try {
+      const health = await this.request(this.serverUrl, 'GET', '/api/health', undefined, 6000);
+      if (attempt !== this.connectAttempt) return;
+      this.health = health;
+      byMessage = health?.wsAuth === 'message';
+    } catch (e) {
+      if (attempt !== this.connectAttempt) return;
+      this.connecting = false;
+      // 서버 앞단(프록시)이 5xx 를 주거나 답하다 끊긴 것(server_busy)은 네트워크 문제가 아니라 서버가 잠시 답하지 못하는 것이라 따로 알립니다.
+      if (!this.closedByUs) this.setState('waiting', e?.code === 'server_busy' || e?.status >= 500 ? 'unavailable' : 'offline', this.scheduleRetry());
+      return;
+    }
+    if (attempt !== this.connectAttempt) return;
+    this.connecting = false;
+    if (this.closedByUs || !this.token || this.ws) return;
+    const base = this.serverUrl.replace(/^http/, 'ws') + '/ws'; // http → ws, https → wss
+    const url = byMessage ? base : `${base}?token=${encodeURIComponent(this.token)}&proto=${ROOM_PROTO}`;
+    let ws;
+    try {
+      ws = new (this.socketImpl || globalThis.WebSocket)(url);
+    } catch {
+      this.setState('waiting', 'offline', this.scheduleRetry());
+      return;
+    }
+    this.ws = ws;
+    this.handshakeTimer = setTimeout(() => {
+      if (this.ws !== ws || this.connected) return;
+      this.ws = null;
+      ws.close();
+      this.setState('waiting', 'timeout', this.scheduleRetry());
+    }, this.handshakeMs);
+    this.handshakeTimer.unref?.();
+    const ready = () => {
+      if (this.ws !== ws || this.connected) return;
+      clearTimeout(this.handshakeTimer);
+      this.retry = 0;
+      this.slow = 0;
+      this.limitedUntil = 0;
+      this.connected = true;
+      this.everConnected = true;
+      this.watch(ws);
+      try { this.emit('status', 'connected'); } catch (err) { this.emit('handlerError', err, 'connected'); }
+      this.setState('connected');
+    };
+    ws.addEventListener('open', () => {
+      if (this.ws !== ws) return;
+      if (!byMessage) return ready();
+      // 첫 메시지는 꼭 인증이어야 합니다. 서버가 받아들이면 hello 가 오고, 그때부터 연결된 것으로 봅니다.
+      // device: 기기 이름(서버의 기기 목록과 폰에 보이는 내 Mac 이름). 정하지 않았으면 싣지 않습니다.
+      ws.send(JSON.stringify({ type: 'auth', token: this.token, proto: ROOM_PROTO, ...(this.device ? { device: this.device } : {}), ...(this.away ? { away: true } : {}) }));
+    });
+    ws.addEventListener('message', (e) => {
+      let msg;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (this.ws !== ws) return; // 버린 소켓(restart)에서 늦게 온 것은 받지 않습니다.
+      this.lastSeen = Date.now();
+      if (byMessage && !this.connected) {
+        if (msg?.type !== 'hello') return;
+        ready();
+      }
+      if (msg?.type === 'pong') return; // 살아 있는지 확인하는 답: 화면에 넘기지 않습니다.
+      // 받는 쪽이 처리하다 던져도 소켓의 다음 메시지 처리가 멈추거나 메인 프로세스의 처리하지 못한 예외가 되지 않게 합니다.
+      try { this.emit('message', msg); } catch (err) { this.emit('handlerError', err, msg?.type || msg?.event || ''); }
+    });
+    ws.addEventListener('close', (e) => {
+      if (this.ws !== ws) return;
+      clearTimeout(this.handshakeTimer);
+      this.ws = null;
+      clearInterval(this.beatTimer);
+      const was = this.connected;
+      this.connected = false;
+      if (was) this.emit('status', 'disconnected');
+      if (e.code === 4401) {
+        this.setState('idle', 'unauthorized');
+        this.emit('unauthorized', e.reason || 'expired');
+        return;
+      }
+      // 4400(auth_timeout·bad_handshake)은 첫 메시지 인증이 늦었거나 순서가 틀린 경우입니다. 로그인은 그대로이므로 아래에서 평소처럼 다시 붙습니다.
+      if (e.code === 4408 || e.code === 1013) {
+        // 4408: 같은 계정으로 다른 기기·창에서 이미 너무 많이 열려 있어, 서버가 새로 붙은 이 연결을 받지 않았습니다(hello 없이 닫힘).
+        // 1013: 같은 접속 주소에서 인증 전 연결이 너무 많습니다. 둘 다 바로 다시 붙지 않고 간격을 늘려 가며 천천히 다시 붙습니다.
+        const many = e.code === 4408;
+        const wait = Math.min(many ? TOO_MANY_MAX_MS : BUSY_MAX_MS, jitter((many ? TOO_MANY_WAIT_MS : BUSY_WAIT_MS) * 2 ** this.slow++, this.random));
+        this.limitedUntil = Date.now() + wait;
+        this.setState('waiting', many ? 'limited' : 'busy', wait);
+        if (many) this.emit('limited', e.reason || 'too_many_connections', wait);
+        if (!this.closedByUs) {
+          clearTimeout(this.retryTimer);
+          this.retryTimer = setTimeout(() => this.connect(), wait);
+        }
+        return;
+      }
+      // 붙었다가 끊긴 것(closed)과 처음부터 못 붙은 것(offline)을 나눠 알립니다.
+      if (!this.closedByUs) this.setState('waiting', was ? 'closed' : 'offline', this.scheduleRetry());
+    });
+    ws.addEventListener('error', () => {});
+  }
+
+  scheduleRetry() {
+    clearTimeout(this.retryTimer);
+    const delay = Math.min(RETRY_CAP_MS, jitter(Math.min(RETRY_MAX_MS, 500 * 2 ** this.retry++), this.random));
+    this.retryTimer = setTimeout(() => this.connect(), delay);
+    return delay;
+  }
+
+  // 붙어 있는 동안 주기적으로 살아 있는지 확인합니다. 조용한 시간이 quietMs 를 넘으면 끊긴 것으로 보고 다시 붙습니다.
+  watch(ws) {
+    clearInterval(this.beatTimer);
+    this.lastSeen = Date.now();
+    if (!this.health?.wsBeat) return; // 답(pong)을 주지 않는 옛 서버에서는 조용하다고 끊지 않습니다.
+    this.beatTimer = setInterval(() => {
+      if (this.ws !== ws) return clearInterval(this.beatTimer);
+      if (Date.now() - this.lastSeen >= this.quietMs) return this.restart();
+      this.send({ type: 'ping', away: this.away }); // 지금의 자리 비움 값도 함께(놓친 presence 를 서버가 바로잡게)
+    }, this.beatMs);
+    this.beatTimer.unref?.();
+  }
+
+  // 지금 소켓을 버리고 새로 붙습니다(조용히 끊겼거나 잠자기에서 깬 경우). 닫힘 신호를 기다리지 않습니다.
+  restart() {
+    if (!this.token || this.closedByUs) return;
+    if (Date.now() < (this.limitedUntil || 0)) return;
+    const ws = this.ws;
+    if (!ws) return this.reconnectNow();
+    this.ws = null;
+    clearInterval(this.beatTimer);
+    const was = this.connected;
+    this.connected = false;
+    if (was) this.emit('status', 'disconnected');
+    this.setState('waiting', was ? 'closed' : 'offline');
+    try { ws.close(); } catch {}
+    this.retry = 0;
+    this.connect();
+  }
+
+  // 창 포커스가 돌아왔을 때 진행 중인 연결은 그대로 둡니다.
+  reconnectNow() {
+    if (!this.token || this.closedByUs || this.ws || this.connecting) return;
+    if (Date.now() < (this.limitedUntil || 0)) return; // 연결이 너무 많아 끊긴 직후에는 기다립니다.
+    this.retry = 0;
+    this.connect();
+  }
+
+  // 사용자가 재연결을 요청하면 아직 인증되지 않은 소켓과 이전 health 요청을 교체합니다.
+  // 같은 시도를 기다리는 여러 창에는 서버가 실제로 응답한 결과를 함께 전달합니다.
+  reconnectManually() {
+    if (this.connected || !this.token || this.closedByUs) return Promise.resolve(this.state);
+    if (this.manualRetry) return this.manualRetry;
+    clearTimeout(this.handshakeTimer);
+    const previous = this.ws;
+    this.ws = null;
+    previous?.close();
+    this.connecting = false;
+    this.retry = 0;
+    this.limitedUntil = 0;
+    this.manualRetry = new Promise((resolve, reject) => {
+      const finish = state => {
+        if (state.status === 'connecting') return;
+        this.off('state', finish);
+        resolve(state);
+      };
+      this.on('state', finish);
+      this.connect(true).catch(error => { this.off('state', finish); reject(error); });
+    }).finally(() => { this.manualRetry = null; });
+    return this.manualRetry;
+  }
+
+  send(payload) {
+    if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(payload));
+  }
+
+  // 이 기기를 쓰고 있는지 알려요(away: 잠금·잠자기·한동안 입력 없음·앱이 뒤로 감). 바뀔 때만 보내고, 끊겨 있으면 다음 인증에 실어요.
+  setAway(away) {
+    const next = !!away;
+    if (next === this.away) return;
+    this.away = next;
+    this.send({ type: 'presence', away: next }); // 열린 소켓은 이미 인증을 보냈어요(열리자마자 인증이 먼저 나감)
+  }
+
+  disconnect() {
+    this.closedByUs = true;
+    this.connectAttempt++;
+    this.connecting = false;
+    clearTimeout(this.handshakeTimer);
+    clearTimeout(this.retryTimer);
+    clearInterval(this.beatTimer);
+    const ws = this.ws;
+    this.ws = null;
+    if (this.connected) {
+      this.connected = false;
+      this.emit('status', 'disconnected');
+    }
+    this.setState('idle');
+    ws?.close();
+  }
+}

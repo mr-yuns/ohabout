@@ -1,0 +1,278 @@
+// 내 AI 화면의 상태를 React 밖에서 들고 있는 두 가지(시험에서 가짜 remote 로 바로 돌림).
+//   ScopeFeed     한 범위(홈 대화·채널의 내 AI)의 기록·진행·도구 활동. watch 로 보기 시작하고, stream 이벤트를 StreamView 에 이어 붙이다가
+//                 놓친 조각이 있으면('stale') 다시 watch. 앱이 앞에 오거나(room 'foreground') 보낼 Mac이 새로 켜지면 다시 구독하고,
+//                 오래 열어 두면 Mac이 잊기(30분) 전에 다시 지켜봅니다.
+//   ApprovalQueue Mac AI의 승인 대기 목록. approval 이벤트로 더하고 approval_closed 로 빼고, Mac이 다시 켜지거나 앱이 앞에 오면 목록을 다시 받음.
+import { StreamView } from '../bridge/remote.js';
+import { REWATCH_MS, mergeEntries, sameScope, scopeApi, settleMine, toolNote } from './aiState.js';
+
+const message = (e) => (e && typeof e.message === 'string' && e.message) || '잠시 뒤에 다시 시도해 주세요.';
+const rid = () => Math.random().toString(36).slice(2, 10);
+
+class Store {
+  #subs = new Set();
+  subscribe(fn) { this.#subs.add(fn); return () => this.#subs.delete(fn); }
+  set(patch) { this.state = { ...this.state, ...patch }; for (const fn of this.#subs) fn(this.state); }
+}
+
+export class ScopeFeed extends Store {
+  /**
+   * @param {{ remote: object, room?: object, scope: object, rewatchMs?: number, timers?: { set: Function, clear: Function } }} o
+   */
+  constructor({ remote, room = null, scope, rewatchMs = REWATCH_MS, timers = { set: (fn, ms) => setInterval(fn, ms), clear: (t) => clearInterval(t) } }) {
+    super();
+    this.remote = remote;
+    this.room = room;
+    this.scope = scope;
+    this.api = scopeApi(remote, scope);
+    this.rewatchMs = rewatchMs;
+    this.timers = timers;
+    this.view = new StreamView();
+    this.loaded = false;
+    this.running = false;
+    this.lastMac = null;
+    this.answered = null; // 진행이 끝나기 전에 온 답 줄의 id
+    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [] }, activity: null, queued: 0, notice: '' };
+    for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop']) this[k] = this[k].bind(this);
+    this.on = {
+      stream: (e) => {
+        if (!this.#mine(e)) return;
+        const items = e.items || [];
+        if (items.some((i) => i.begin)) this.answered = null;
+        const r = this.view.apply(items);
+        // 진행이 끝나기 전에 답 줄이 먼저 왔으면, 끝날 때 진행 칸을 그 답에 접어 넣습니다.
+        if (!this.view.live && this.answered) this.#fold(this.answered);
+        else this.#sync();
+        if (r === 'stale') this.rewatch();
+      },
+      entry: (e) => {
+        if (!this.#mine(e) || !e.entry) return;
+        const entry = e.entry;
+        this.set({ entries: settleMine(this.state.entries, entry), notice: '' });
+        if (entry.type !== 'ai' && entry.type !== 'error') return;
+        // 끝난 진행의 답이 기록에 생기면 진행 칸을 비우고, 쓴 도구 수·알림을 그 답에 짧게 남깁니다. 진행 중이면 끝날 때 합니다.
+        if (this.view.live) this.answered = entry.id;
+        else if (this.view.parts.length) this.#fold(entry.id);
+      },
+      activity: (e) => { if (this.#mine(e)) this.set({ activity: e.activity || null }); },
+      error: (e) => { if (this.#mine(e)) this.set({ notice: String(e.message || '작업 공간에서 일을 끝내지 못했어요.') }); },
+      macs: () => {
+        const now = this.remote.mac?.sid || null;
+        if (now && now !== this.lastMac) this.load();
+        this.lastMac = now;
+      },
+      foreground: () => { if (this.remote.mac) this.load(); },
+    };
+  }
+
+  #mine(e) { return sameScope(e?.scope, this.scope); }
+  // 진행 칸을 답 줄 하나에 접어 넣음: 쓴 도구 수(note)와 알림 글(notices)만 남기고 진행 칸을 비웁니다.
+  #fold(id) {
+    const parts = this.view.parts;
+    const note = toolNote(parts);
+    const notices = parts.filter((p) => p.kind === 'notice' && p.text).map((p) => ({ tone: p.tone || '', text: p.text }));
+    const questions = parts.filter((p) => p.kind === 'question' && p.state !== 'asking');
+    this.view.parts = [];
+    this.answered = null;
+    // Mac 이 다 끝난 조각으로 만들어 보낸 요약(entry.note)이 있으면 그것을 씁니다(받은 진행 조각은 마지막 묶음이 빠질 수 있음).
+    const entries = this.state.entries.map((x) => (x.id === id ? { ...x, ...(note && !x.note ? { note } : {}), ...(notices.length ? { notices } : {}), ...(questions.length && !x.questions ? { questions } : {}) } : x));
+    this.set({ entries, live: { on: this.view.live, parts: [] } });
+  }
+  #sync() { this.set({ live: { on: this.view.live, parts: this.view.parts.slice() } }); }
+  // watch 결과로 진행 칸을 새로 채웁니다. withRecent: 이번 실행에서 주고받은 줄도 바로 합침(처음 불러올 때는 지난 쪽 다음에 합침).
+  #snap(snap, withRecent = true) {
+    this.view.reset(snap);
+    const patch = { live: { on: this.view.live, parts: this.view.parts.slice() }, activity: snap?.activity || null, queued: Number(snap?.queued) || 0 };
+    if (withRecent && snap?.recent?.length) patch.entries = mergeEntries(this.state.entries, snap.recent);
+    this.set(patch);
+  }
+
+  /** 화면이 열림: 이벤트를 듣고 처음 불러옵니다. */
+  start() {
+    if (this.running) return;
+    this.running = true;
+    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs']) this.remote.on(ev, this.on[ev]);
+    this.room?.on?.('foreground', this.on.foreground);
+    this.timer = this.timers.set(this.rewatch, this.rewatchMs);
+    this.lastMac = this.remote.mac?.sid || null;
+    this.load();
+  }
+
+  /** 화면이 닫힘: 듣기를 멈추고 Mac에 그만 본다고 알립니다. */
+  stop() {
+    if (!this.running) return;
+    this.running = false;
+    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs']) this.remote.off(ev, this.on[ev]);
+    this.room?.off?.('foreground', this.on.foreground);
+    this.timers.clear(this.timer);
+    if (this.remote.mac) this.api.unwatch().catch(() => {});
+  }
+
+  /** 처음·다시 구독: 지켜보기 시작 → 지난 기록 한 쪽(위) + 이번 실행에서 주고받은 줄(아래). 이미 불러온 지난 쪽은 그대로 둡니다. */
+  async load() {
+    if (!this.remote.mac) { this.set({ loading: false }); return; }
+    this.set({ problem: '' });
+    try {
+      const snap = await this.api.watch();
+      if (!this.running) return;
+      this.#snap(snap, false);
+      const page = await this.api.history(null);
+      if (!this.running) return;
+      const patch = { entries: mergeEntries(mergeEntries(this.state.entries, page?.entries || []), snap?.recent || []) };
+      if (!this.loaded) patch.cursor = page?.cursor ?? null;
+      this.loaded = true;
+      this.set(patch);
+    } catch (e) {
+      if (this.running) this.set({ problem: message(e) });
+    } finally {
+      if (this.running) this.set({ loading: false });
+    }
+  }
+
+  /** 다시 지켜보기(놓친 조각이 있을 때·오래 열어 둘 때): 지금 진행 전체를 새로 받습니다. */
+  async rewatch() {
+    if (!this.remote.mac || !this.running) return;
+    try { const snap = await this.api.watch(); if (this.running) this.#snap(snap); } catch { /* 다음 이벤트·앞으로 올 때 다시 */ }
+  }
+
+  async loadOlder() {
+    if (!this.state.cursor) return false;
+    const page = await this.api.history(this.state.cursor);
+    this.set({ entries: mergeEntries(this.state.entries, page?.entries || [], { before: true }), cursor: page?.cursor ?? null });
+    return true;
+  }
+
+  /** 보내기: 내 말을 먼저 '보내는 중'으로 그리고, Mac이 기록에 남긴 내 말이 오면 그 줄로 바꿉니다. */
+  async send(text, image = null) {
+    const local = { id: `local-${Date.now()}-${rid()}`, type: 'me', text, local: true, at: new Date().toISOString(), ...(image ? { files: [{ name: image.name, image: true }] } : {}) };
+    this.set({ entries: [...this.state.entries, local], notice: '' });
+    const mark = (patch) => this.set({ entries: this.state.entries.map((x) => (x.id === local.id ? { ...x, ...patch } : x)) });
+    try {
+      await this.api.send(text, image ? { image } : {});
+      mark({ sent: true });
+    } catch (e) {
+      mark({ failed: message(e) });
+      throw e;
+    }
+  }
+
+  stopRun() { return this.api.stop(); }
+  drop(id) { this.set({ entries: this.state.entries.filter((x) => x.id !== id) }); }
+}
+
+const byId = (a, b) => a.id - b.id;
+// timeout 은 옛 Mac(승인 카드가 10분 뒤 끝나던 판)이 보낸 까닭에만 와요. 지금 Mac 은 기한이 없어 abort·answered 만 보내요.
+const CLOSED = { timeout: '승인 요청에 10분 동안 답이 없어 닫혔어요.', abort: '작업 공간이 멈춰 승인 요청이 닫혔어요.', answered: '승인 요청에 Mac에서 답했어요.' };
+
+export class ApprovalQueue extends Store {
+  /** @param {{ remote: object, room?: object, toast?: (text: string, tone?: string) => void, onNew?: Function }} o */
+  constructor({ remote, room = null, toast = () => {}, onNew = () => {} }) {
+    super();
+    this.remote = remote;
+    this.room = room;
+    this.toast = toast;
+    this.onNew = onNew;
+    this.mine = new Set(); // 이 폰에서 답한 요청(닫힘 알림을 띄우지 않음)
+    this.running = false;
+    this.lastMac = null;
+    this.macGeneration = 0;
+    this.refreshing = null;
+    this.state = { list: [], openId: null };
+    for (const k of ['refresh', 'respond', 'open', 'close']) this[k] = this[k].bind(this);
+    this.on = {
+      approval: (d) => {
+        const a = d?.approval;
+        if (!a || !Number.isSafeInteger(a.id)) return;
+        this.refreshing?.set(a.id, a);
+        this.set({ list: [...this.state.list.filter((x) => x.id !== a.id), a].sort(byId), openId: this.state.openId ?? a.id });
+        this.onNew(a);
+      },
+      approval_closed: ({ id, reason } = {}) => {
+        this.refreshing?.set(id, null);
+        this.set({ list: this.state.list.filter((x) => x.id !== id), openId: this.state.openId === id ? null : this.state.openId });
+        if (this.mine.delete(id)) return;
+        if (CLOSED[reason]) this.toast(CLOSED[reason], 'info');
+      },
+      macs: () => {
+        const now = this.remote.mac?.sid || null;
+        if (now === this.lastMac) return;
+        this.lastMac = now;
+        this.clearMac();
+        if (now) this.refresh();
+      },
+    };
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    for (const ev of ['approval', 'approval_closed', 'macs']) this.remote.on(ev, this.on[ev]);
+    this.room?.on?.('foreground', this.refresh);
+    this.lastMac = this.remote.mac?.sid || null;
+    this.refresh();
+  }
+
+  stop() {
+    if (!this.running) return;
+    this.running = false;
+    for (const ev of ['approval', 'approval_closed', 'macs']) this.remote.off(ev, this.on[ev]);
+    this.room?.off?.('foreground', this.refresh);
+    this.clearMac();
+  }
+
+  clearMac() {
+    this.macGeneration++;
+    this.refreshing = null;
+    this.mine.clear();
+    this.set({ list: [], openId: null });
+  }
+
+  async refresh() {
+    if (!this.remote.mac || !this.running) return;
+    // 목록을 요청한 뒤 수신한 이벤트도 적용합니다. 더 새 목록 요청이나 Mac 전환은 이 결과를 무효화합니다.
+    const changes = new Map();
+    this.refreshing = changes;
+    try {
+      const items = (await this.remote.approvals.list()) || [];
+      if (this.refreshing !== changes) return;
+      const pending = new Map(items.map(item => [item.id, item]));
+      for (const [id, item] of changes) {
+        if (item) pending.set(id, item);
+        else pending.delete(id);
+      }
+      const list = [...pending.values()].sort(byId);
+      this.set({ list, openId: list.some((x) => x.id === this.state.openId) ? this.state.openId : null });
+      return list;
+    } catch { /* Mac이 답하지 않으면 다음에 */ }
+    finally { if (this.refreshing === changes) this.refreshing = null; }
+  }
+
+  open(id, { fallback = true } = {}) {
+    const { list } = this.state;
+    if (list.some((x) => x.id === id)) this.set({ openId: id });
+    else if (fallback) this.set({ openId: list[0]?.id ?? null });
+  }
+
+  close() { this.set({ openId: null }); }
+
+  /** 답하기. 이미 다른 곳에서 답했으면(answered) 알리고 목록에서 뺍니다. 그 밖의 실패는 던집니다(시트가 보여 줌). 다음 요청이 있으면 이어서 엽니다. */
+  async respond(a, answer) {
+    const sid = this.lastMac;
+    const generation = this.macGeneration;
+    if (!sid || !this.state.list.includes(a)) {
+      throw Object.assign(new Error('선택한 Mac이나 승인 요청이 바뀌었어요. 승인 요청을 다시 열어 주세요.'), { code: 'mac_changed' });
+    }
+    this.mine.add(a.id);
+    try {
+      await this.remote.approvals.respond(a.id, answer, sid);
+    } catch (e) {
+      if (generation !== this.macGeneration) return;
+      if (e?.code !== 'answered') { this.mine.delete(a.id); throw e; }
+      this.toast('이미 처리된 승인 요청이에요.', 'info');
+    }
+    if (generation !== this.macGeneration) return;
+    this.refreshing?.set(a.id, null);
+    const list = this.state.list.filter((x) => x.id !== a.id);
+    this.set({ list, openId: list[0]?.id ?? null });
+  }
+}

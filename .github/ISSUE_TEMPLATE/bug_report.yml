@@ -1,0 +1,66 @@
+name: 버그 알리기 · Bug report
+description: 동작이 잘못됐을 때 알려 주세요 · Report something that is not working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        보안 취약점은 여기에 올리지 말고 [보안 정책](https://github.com/mr-yuns/ohabout/security/policy)대로 비공개로 알려 주세요.
+        Please do not report security vulnerabilities here. See the [security policy](https://github.com/mr-yuns/ohabout/security/policy).
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇이 잘못됐나요 · What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 동작 · Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 순서 · Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: 부분 · Component
+      multiple: true
+      options:
+        - Mac 앱 · Mac app (app/)
+        - 폰 앱 · Phone app (mobile/)
+        - 서버 · Server (server/)
+        - 문서 · Docs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 버전 또는 커밋 · Version or commit
+      placeholder: 예 · e.g. 1.0.50 또는 · or cc91f5d
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: 예 · e.g. macOS 15.2, iOS 18.1
+  - type: input
+    id: agent
+    attributes:
+      label: 에이전트(해당하면) · Agent (if relevant)
+      placeholder: Claude Code / Codex / ACP …
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그·스크린샷 · Logs and screenshots
+      description: 비밀번호, 토큰, 개인 메시지는 지우고 올려 주세요. · Remove passwords, tokens and private messages.
+      render: text

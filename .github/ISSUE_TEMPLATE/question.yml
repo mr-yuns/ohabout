@@ -1,0 +1,19 @@
+name: 질문 · Question
+description: 쓰는 법, 직접 운영, 개발에 대해 물어봐 주세요 · Ask about using, self-hosting or developing ohabout
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        먼저 [사용 문서](https://www.ohabout.com/docs)와 [서버 배포 안내](https://github.com/mr-yuns/ohabout/blob/main/server/deploy.md)를 확인해 주세요.
+        Please check the [user guides](https://www.ohabout.com/en/docs) and the [server guide](https://github.com/mr-yuns/ohabout/blob/main/server/deploy.md) first.
+  - type: textarea
+    id: question
+    attributes:
+      label: 질문 · Question
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: 해 본 것 · What you tried

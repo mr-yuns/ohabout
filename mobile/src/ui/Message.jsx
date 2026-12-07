@@ -1,0 +1,519 @@
+// 글 한 줄(폰판, Mac 대화 칸과 같은 배치): 남의 글은 Slack 형(왼쪽 아바타 + 이름 줄(이름·플랫폼 표시·시각) + 본문 전체 폭),
+// 내가 쓴 글은 Mac 처럼 오른쪽 말풍선(아바타·이름 없이, 보낸 시각은 말풍선 왼쪽 아래). 답장 원문은 말풍선 안 맨 위에 둡니다.
+// 같은 사람이 5분 안에 이어 쓴 글은 머리(아바타·이름·시각) 없이 붙여 씁니다(시각은 길게 눌러 여는 메뉴 머리에 보임).
+// 내 글은 같은 분에 이어 보낸 글 가운데 마지막 글에만 시각을 둡니다(Mac 의 stamp 와 같음).
+// 본문은 데스크톱의 Markdown 부품을 그대로 씁니다(HTML 을 넣지 않고 React 요소로만 그림). 첨부, 반응, 답글 수,
+// 고른 메시지(인용), 답장 원문(본문 위 왼쪽 선 머리), 판정 요청 카드와 판정 결과, 나에게 온 질문의 직접 답하기·답하지 않기.
+// 내 말풍선은 에이전트 대화의 내 말(AiParts.jsx 의 ai-bubble)과 같은 모양입니다(강조 옅은 바탕, 오른쪽 아래 모서리만 작게).
+// 길게 누르면 메뉴(반응·답글·복사)가 열립니다. VoiceOver 에서는 글마다 있는 '메뉴' 단추로 엽니다.
+// 글을 왼쪽으로 밀면 답장합니다(카카오톡처럼, 데스크톱과 같은 규칙 @app/lib/swipeReply.js).
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { Markdown } from '@app/lib/markdown.jsx';
+import { dueInfo } from '@app/lib/myTurn.js';
+import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
+import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
+import { Avatar, Busy, Icon, haptic, useLongPress } from './parts.jsx';
+import { imageAttachment, sniffImageBytes } from './imagePreview.js';
+import { authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
+import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, LEGACY_SERVICE_BOT, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf } from '@core/botName.mjs';
+import { SOURCE_EDITED } from '@app/lib/msgEdit.js';
+import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
+import { hideBlockedAuthor } from '@core/content.mjs';
+import { systemText } from '@core/systemText.mjs';
+import { parseActivityDraft } from '@app/lib/activityDraft.js';
+import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
+import { GameCard } from './Game.jsx';
+import { LadderCard } from './Ladder.jsx';
+
+import ActivityPreview from './ActivityPreview.jsx';
+import HandoffCard from './HandoffCard.jsx';
+import { SvcFace, SvcHead, SvcRunCard } from './ServiceBots.jsx';
+
+const KIND = {
+  question: { label: '질문', icon: 'Question', tone: 'accent' },
+  ai_draft: { label: '봇 답', icon: 'Bot', tone: 'violet' },
+  ai_note: { label: '봇 메모', icon: 'Bot', tone: 'violet' },
+  redraft: { label: '다시 조사 요청', icon: 'Refresh', tone: 'accent' },
+  decision_request: { label: '판정 요청', icon: 'Flag', tone: 'warn' }, // 시안 m.room 판정 카드: 깃발 + 판정 요청 · 오른쪽 기한
+  decision: { label: '판정', icon: 'CheckAll', tone: 'ok' },
+};
+// 판정 단추: 확정·조건부·반려(서버 값 approve·conditional·reject). 아래 작은 글은 판정 종류에 맞는 말(가능·동의 등).
+export const OUTCOMES = [['approve', '확정'], ['conditional', '조건부'], ['reject', '반려']];
+
+export function Quotes({ quotes, people = null }) {
+  const [open, setOpen] = useState(false);
+  if (!quotes?.length) return null;
+  return (
+    <div className="quotes">
+      <button type="button" className="quotes-toggle" onClick={() => { haptic('select'); setOpen(!open); }} aria-expanded={open}>
+        <Icon.Chevron open={open} size={13} />
+        {open ? '선택한 메시지 접기' : `선택한 메시지 ${quotes.length}개`}
+      </button>
+      {open ? (
+        <ul className="quote-list">
+          {quotes.map((q, i) => (
+            <li key={i} className="quote">
+              <span className="quote-who">{svcNameOf(q) || (q.ai ? botAuthorName(q.author, people?.get(q.authorId)) : q.author)}</span>
+              <span className="quote-text">{activityPlainText(q.text)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+export function DecisionForm({ m, onDecide }) {
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const kind = m.meta?.decisionKind || 'tech';
+  return (
+    <div className="decide">
+      <p className="decide-lead"><Icon.Clock size={13} />내 판정을 기다리고 있어요</p>
+      <textarea className="decide-note" rows={2} maxLength={500} placeholder="메모(선택, 500자까지)" aria-label="판정 메모(선택)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="decide-btns">
+        {OUTCOMES.map(([outcome, label]) => (
+          <Busy key={outcome} className="btn decide-btn" aria-label={`${label}: ${outcomeLabel(kind, outcome)}`} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
+            <span>{label}</span>
+          </Busy>
+        ))}
+      </div>
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
+function ImagePreview({ room, roomId, file, active, onOpen }) {
+  const element = useRef(null);
+  const [image, setImage] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let observer;
+    let url;
+    setImage(null);
+    setFailed(false);
+    if (!active) return;
+    const load = async () => {
+      try {
+        const { bytes } = await room.downloadFile(roomId, file.id);
+        if (!alive) return;
+        const mime = sniffImageBytes(bytes);
+        if (!mime) { setFailed(true); return; }
+        const blob = new Blob([bytes], { type: mime });
+        url = URL.createObjectURL(blob);
+        setImage({ url, blob });
+      } catch {
+        if (alive) setFailed(true);
+      }
+    };
+    if (typeof IntersectionObserver === 'function') {
+      observer = new IntersectionObserver((entries) => {
+        if (alive && entries.some((entry) => entry.isIntersecting)) { observer.disconnect(); load(); }
+      }, { rootMargin: '160px' });
+      observer.observe(element.current);
+    } else load();
+    return () => {
+      alive = false;
+      observer?.disconnect();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [room, roomId, file.id, active]);
+
+  return (
+    <button ref={element} type="button" className="image-preview" onClick={() => { haptic('tap'); onOpen(image?.blob); }} aria-label={`이미지 ${file.name}, 크게 보기`}>
+      {/* 받는 동안은 그림 자리만큼의 뼈대(공용 .sk), 받지 못하면 안내 글 */}
+      {image && !failed ? <img src={image.url} alt="" onError={() => setFailed(true)} /> : failed ? (
+        <span className="image-preview-state">미리보기를 표시할 수 없어요 · 파일 열기</span>
+      ) : <span className="image-preview-state sk" aria-label="미리보기를 불러오고 있어요." role="img" />}
+      <span className="image-preview-caption">{file.name}</span>
+    </button>
+  );
+}
+
+function FileCard({ f, room, roomId, active, onOpen }) {
+  if (imageAttachment(f)) return <ImagePreview room={room} roomId={roomId} file={f} active={active} onOpen={onOpen} />;
+  const Glyph = f.image ? Icon.Doc : f.mime === 'application/pdf' ? Icon.Doc : Icon.Clip;
+  const kind = f.image ? '사진' : f.mime === 'application/pdf' ? 'PDF' : (String(f.name).split('.').pop() || '파일').toUpperCase().slice(0, 5);
+  return (
+    <button type="button" className="file-card" onClick={() => { haptic('tap'); onOpen(); }} aria-label={`첨부 ${f.name}, ${fileSize(f.size)}, 열기`}>
+      <span className={`file-icon${f.image ? ' image' : f.mime === 'application/pdf' ? ' pdf' : ''}`} aria-hidden="true">
+        {f.image ? <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-5-5-8.5 8" /></svg> : <Glyph size={20} />}
+      </span>
+      <span className="file-text" aria-hidden="true">
+        <span className="file-name">{f.name}</span>
+        <span className="file-meta">{kind} · {fileSize(f.size)}</span>
+      </span>
+      <Icon.Download size={18} className="file-go" />
+    </button>
+  );
+}
+
+// 답장 머리. 원문이 지금 받아 둔 범위 밖(아주 지난 글)이면 그 글 하나만 받아 와 이름·원문을 보이고,
+// 받는 중이거나 받지 못했으면 "답장한 원문 보기" 로 둡니다. 누르면 방 화면이 원문 근처를 불러와 그 글로 갑니다.
+// by: 이 답장 글. 답장을 쓴 뒤에 원문이 고쳐졌으면 이름 옆에 작은 "원문이 수정됨"을 붙입니다.
+function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
+  const authors = room.blockedUserIds;
+  const [fetched, setFetched] = useState(() => (known ? null : peekReplySource(room, roomId, id) ?? null));
+  useEffect(() => {
+    if (known) return undefined;
+    let alive = true;
+    fetchReplySource(room, roomId, id).then((x) => { if (alive) setFetched(x); }).catch(() => {});
+    return () => { alive = false; };
+  }, [room, roomId, id, known, authors]);
+  const source = authors ? hideBlockedAuthor(known || fetched, authors) : (known || fetched);
+  const head = replyHead(source, source ? lockedText(source) : '', by, source ? people?.get(source.authorId) : null);
+  // 글 줄의 답장 머리는 시안(m-quote)처럼 이름만(굵게) 두고, 화면 읽기에는 "○○에게 답장"을 그대로 읽어요.
+  const inner = <><span className="reply-head-who">{head.who.replace(/에게 답장$/, '')}{head.edited ? <span className="reply-head-edited">{SOURCE_EDITED}</span> : null}</span><span className="reply-head-text">{head.text}</span></>;
+  if (!head.open) return <div className="reply-head">{inner}</div>;
+  return (
+    <button type="button" className="reply-head" onClick={() => { haptic('tap'); onJump(id, source); }} aria-label={`${head.who}: ${head.text}, 원문으로 가기`}>{inner}</button>
+  );
+}
+
+/**
+ * @param {object} p
+ * @param {object} p.m 푼 글
+ * @param {object} p.me 나 { id, name }
+ * @param {string[]} p.names 멘션으로 칠할 이름: 구성원 이름과 그 사람의 봇 표기(replyHead.js 의 mentionNames)
+ * @param {Map<number, object>} p.byId 받아 둔 글(답장 원문을 찾음)
+ * @param {Map<number, object>} p.people 구성원 번호 → 프로필(아바타 색·사진)
+ * @param {boolean} p.cont 바로 앞 글과 같은 사람이 이어 쓴 글(이름·아바타·시각 생략)
+ * @param {boolean} p.afterDraft 판정 요청 카드의 바로 앞 글이 이 요청의 봇 답(meta.draftId)일 때만 머리를 빼요
+ * @param {boolean} p.replyAbove 바로 위 글에 답한 글(답장 머리를 그리지 않음, 원칙 6장 "바로 위 글을 다시 인용하지 않음")
+ * @param {{ question?: boolean, decision?: boolean }} p.mine 이 글이 나를 기다리는지(my-turn 기준)
+ */
+// 보내는 중인 글이 이 시간(ms)을 넘으면 "보내는 중"이라고 글로도 알려요(그 전에는 흐림 + 시계만).
+export const SENDING_NOTE_MS = 1500;
+function useLater(on, ms) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (!on) return undefined;
+    const t = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(t);
+  }, [on, ms]);
+  return on && late;
+}
+
+/** 보내는 중(시계)·보내지 못함(빨간 i) 표시. 시각 자리에 둬요. */
+function PendingMark({ failed }) {
+  return <span className={`msg-pending-mark${failed ? ' failed' : ''}`} aria-hidden="true">{failed ? <Icon.Info size={13} /> : <Icon.Clock size={13} />}</span>;
+}
+
+/**
+ * @param {object} p.m 푼 글. 보내는 중인 내 글은 번호(id)가 없고 cid·pending('sending'|'failed')·pendingError 가 있어요(@app/lib/outbox.js 의 pendingMessage).
+ * @param {(cid: string) => void} p.onRetry 보내지 못한 글 다시 보내기 · p.onDiscard 지우기
+ */
+// 봇 호출의 진행 줄(Mac Message.jsx MentionProgress·RememberedLines 와 같은 문구·규칙, docs/features.md "봇"):
+// 답하지 못한 까닭과 해결 방법, 걸어 둔 호출의 [이어 하기], 내 봇 답 아래 "기억했어요 · [취소]"
+function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget, toast }) {
+  const states = m.meta?.aiMentionStates;
+  const rows = !states || m.pending ? [] : (m.meta.aiMentions || []).map((id) => {
+    const state = states[id];
+    if (!state || state === 'answered' || state === 'held') return null;
+    const member = people?.get(id);
+    const offline = !member || member.disabled || !['online', 'busy'].includes(member.aiMentionStatus);
+    const why = state === 'failed' ? botFailureText(m.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(m.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }) : '';
+    const label = why || ((state === 'pending' || state === 'working') && offline ? '봇 연결 대기 중' : state === 'pending' ? '답변 대기 중' : botCallStateText(state, { owner: member, mine: id === meId }));
+    return label ? <p key={id} className={`bot-line${why ? ' warn' : ''}`} role="status">{member ? botNameOf(member) : '봇'} · {label}</p> : null;
+  }).filter(Boolean);
+  // 봇 글이 불렀지만 서버가 뺀 봇과 그 까닭(Mac 과 같은 문구)
+  const skipped = m.pending || !Array.isArray(m.meta?.botCallsSkipped) ? [] : m.meta.botCallsSkipped.map(({ userId, why }) => {
+    const text = BOT_SKIPPED[why];
+    const member = people?.get(userId);
+    return text ? <p key={`skip-${userId}`} className="bot-line warn" role="status">{member ? botNameOf(member) : '봇'} · {text}</p> : null;
+  }).filter(Boolean);
+  rows.push(...skipped);
+  const held = m.meta?.botHeld === true;
+  const mineLines = m.authorIsAi && m.authorId === meId ? remembered || [] : [];
+  if (!rows.length && !held && !mineLines.length) return null;
+  const fail = (e) => toast?.(e?.message || '잠시 뒤에 다시 시도해 주세요.', 'error');
+  return (
+    <div className="bot-lines">
+      {rows}
+      {held ? (
+        <div className="bot-line held" role="status"><span>{botHeldText(m.meta)}</span>
+          {canPost ? <Busy className="btn sm" onError={fail} onClick={() => room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/bot-continue`, {})}>{BOT_CONTINUE}</Busy> : null}
+        </div>
+      ) : null}
+      {mineLines.map((l) => (
+        <div key={l.id} className="bot-line remembered"><Icon.Bookmark size={14} /><span>{BOT_REMEMBERED}: {l.text}</span>
+          {onForget ? <Busy className="btn sm text" onError={fail} onClick={() => onForget(l.id)}>취소</Busy> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Message({ m, room, roomId, place = null, canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onClose, onJump, onProfile, onRetry, onDiscard }) {
+  // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
+  // 실패하면 그 자리에서 빨간 안내 + [다시 보내기]·[삭제]. 메뉴·반응·답장 밀기는 받은 뒤에 생겨요.
+  const pending = m.pending || null;
+  const slow = useLater(pending === 'sending', SENDING_NOTE_MS);
+  // 방금 오간 글만 살짝 떠오르며 나타납니다(ui/motion.css 의 .msg.fresh, Mac 과 같은 규칙).
+  // 방을 연 직후 처음 그리는 글·위로 불러온 예전 글은 움직이지 않습니다: 방을 연 뒤 0.8초가 지났고, 만든 지 6초 안의 글만.
+  const [fresh] = useState(() => !!openedAt && Date.now() - openedAt > 800 && Date.now() - Date.parse(m.createdAt || 0) < 6000);
+  // 투표·사다리 블록이 본문에 그대로 든 글은 사람 글이어도 블록 대신 미리보기로 보입니다(올리기는 AI 글이거나 내 글일 때만).
+  // 제안을 읽지 못한 블록(깨짐·여러 개)은 본문을 그대로 그리고, 마크다운이 블록 자리에 "투표 제안" 같은 짧은 표시를 보입니다.
+  const parsedActivity = !m.deleted && !m.locked ? parseActivityDraft(m.body) : null;
+  const activityPreview = parsedActivity?.kind ? parsedActivity : null;
+  const activityPost = canPublishActivity && (m.authorIsAi || m.authorId === me.id) ? (payload) => room.api('POST', `/api/rooms/${roomId}/messages`, payload) : null;
+  // 왼쪽으로 밀어 답장: 길게 눌러 여는 메뉴의 "답장(인용)"과 같은 글에서만. 답장 지점을 넘을 때 가볍게 한 번 진동합니다.
+  const swipe = useRef(null);
+  const swipeOk = !!onReply && !inThread && !pending && replyable(m);
+  swipe.current = swipeOk ? { onReply: () => onReply(m), onArm: () => haptic('tap') } : null;
+  const [swipeRef, cancelSwipe] = useSwipeReply(swipe, SWIPE_TOUCH); // 손가락은 더 너그럽게(조금 비스듬해도, 덜 밀어도, 짧게 튕겨도 답장)
+  // 길게 눌러 메뉴가 열리면 밀기를 멈춥니다(밀기가 시작되면 손이 8px 넘게 움직여 길게 누르기는 이미 취소됨).
+  const press = useLongPress(() => { cancelSwipe(); onMenu(m); });
+  if (m.kind === 'system') {
+    // 서버가 남기는 안내 줄: Mac 과 같은 글(core/systemText.mjs). 옛 방에 저장된 옛 문구도 지금 문구로, 들어옴·나감 등에는 Mac 처럼 이름을 붙여요.
+    const line = systemText(m);
+    return <div className="msg-system"><span>{line.who && m.authorName ? `${m.authorName} 님이 ` : ''}{line.text}</span></div>;
+  }
+  if (m.concealed) return (
+    <article className="msg-system" id={`m-${m.id}`}>
+      <span className="msg-target">차단한 사용자의 메시지</span>
+      {!inThread && m.thread?.count > 0 ? (
+        <button type="button" className="thread-link" onClick={() => onThread(m)}>답글 {m.thread.count}개</button>
+      ) : null}
+    </article>
+  );
+  const kind = KIND[m.kind];
+  const files = m.meta?.files || [];
+  const fileOnly = files.length && (m.body === files[0].name || /^파일 \d+개$/.test(m.body));
+  const target = m.kind === 'question' && (m.targetName || (m.meta?.targets || []).map((t) => t.name).join(', '));
+  const person = people?.get(m.authorId);
+  const card = !!kind;
+  // 이름·아바타를 누르면 그 사람의 프로필(AI 가 쓴 글도 그 사람의 프로필)
+  const profilePerson = { id: m.authorId, name: m.authorName, email: person?.email || '', title: person?.title || '', statusText: person?.statusText || '', tone: person?.tone, photoV: person?.photoV, online: !!person?.online };
+  // 서비스 봇 글(설계안 2.3 가·7.6, Mac Message.jsx 와 같은 규칙): 주인 계정으로 올린 글에 서버가 확인한 표지(meta.svcBot). 봇 얼굴·이름 + "서비스 봇" + 주인,
+  // 진행 카드(meta.svcBot.run)는 실행 상태(svc.run)로 그려요. 실행 Mac 이 카드를 고쳐 가므로 "수정됨"은 보이지 않아요.
+  const svcMeta = m.authorIsAi && m.meta?.svcBot && Number.isSafeInteger(m.meta.svcBot.id) ? m.meta.svcBot : null;
+  const svcCard = !!svcMeta && Number.isSafeInteger(svcMeta.run) && !m.deleted && !m.locked;
+  const avatar = svcMeta ? <SvcFace bot={{ id: svcMeta.id, name: svcMeta.name }} size={36} /> : <Avatar id={m.authorId} name={m.authorName} tone={person?.tone} photoV={person?.photoV} ai={!!m.authorIsAi} size="md" letter={letters?.get(String(m.authorName || '').trim())} />;
+  const avatarNode = m.authorId && onProfile && !svcMeta ? <button type="button" className="avatar-btn" aria-label={`${m.authorName} 프로필 보기`} onClick={() => onProfile(profilePerson)}>{avatar}</button> : avatar;
+  const decided = m.kind === 'decision' ? OUTCOME_TONE[m.meta?.outcome] : '';
+  // 판정 요청 카드는 바로 위 봇 답에 이어 머리(아바타·이름·시각) 없이 그 글 안의 카드처럼 그려요(시안 m.room). 판정 요청은 봇 답을 쓴 사람이 아니라 판정할 사람 이름으로 올라와 글쓴이가 달라도 같아요. 그 밖의 카드는 늘 머리가 있어요.
+  // 바로 앞 글이 이 요청이 달린 봇 답(meta.draftId, 서버가 정함)일 때만 머리를 빼요. 다른 글 뒤·날짜 선·새 메시지 선 뒤·이전 글 경계·봇 답이 지워진 때는 머리를 보여요.
+  const solo = root || (m.kind === 'decision_request' ? !afterDraft : !cont || card);
+  // 내가 직접 쓴 일반 글(카드가 아닌 글)은 오른쪽 말풍선. 스레드 화면은 Mac 처럼 모두 왼쪽 그대로 둡니다.
+  // 대화방 게임 카드(본문 대신 카드, Mac 과 같은 틀). 내 글이어도 말풍선이 아닌 카드라 왼쪽 줄로 그려요.
+  const game = m.kind === 'chat' && !m.deleted && !m.locked && m.meta?.game?.type ? m.meta.game : null;
+  // 사다리 게임: 본문 대신 사다리 카드(이름을 눌러 타요). 고칠 수 없고, 내 글이어도 말풍선이 아닌 카드라 왼쪽 줄로 그려요.
+  const ladder = m.kind === 'chat' && !m.deleted && !m.locked && Array.isArray(m.meta?.ladder?.players) ? m.meta.ladder : null;
+  const right = !card && !game && !ladder && !inThread && !m.authorIsAi && m.authorId === me.id;
+  const shownFiles = !m.deleted && !m.locked && files.length > 0;
+
+  // 답장 원문: 본문 위에 왼쪽 가는 선과 함께 "○○에게 답장"·원문 한 줄. 누르면 원문으로 갑니다.
+  // 바로 위 글에 답한 글은 원문이 이미 바로 위에 보이므로 원문은 다시 인용하지 않고, Mac 처럼 "↩ ○○에게 답장" 한 줄만 둡니다.
+  const replyBox = !m.meta?.replyTo ? null : replyAbove
+    ? <p className="reply-head compact"><Icon.Reply size={13} /><span className="reply-head-who">{replyHead(byId.get(m.meta.replyTo) || null, '', null, people?.get(byId.get(m.meta.replyTo)?.authorId)).who}</span></p>
+    : <ReplyHead room={room} roomId={roomId} id={m.meta.replyTo} known={byId.get(m.meta.replyTo)} by={m} onJump={onJump} people={people} />;
+
+  const edited = m.editedAt && !svcMeta ? <span className="msg-edited">수정됨</span> : null;
+  const head = svcMeta ? <SvcHead m={m} people={people} /> : (
+    <div className="msg-head">
+      {m.authorId && onProfile ? (
+        <button type="button" className="msg-author who-btn" aria-label={`${m.authorName} 프로필 보기`} onClick={() => onProfile(profilePerson)}>{authorOf(m, person)}</button>
+      ) : <span className="msg-author">{authorOf(m, person)}</span>}
+      {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy, Mac 과 같은 자리: 이름 바로 뒤) */}
+      {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '')}</span> : null}
+      {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
+      {m.authorIsAi && m.meta?.botPlatform && m.meta.botPlatform !== 'none' ? <span className="msg-role">{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span> : null}
+      {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 이름 뒤에 회색으로 "옛 서비스 봇"(서비스 봇 v2 설계안 8.1) */}
+      {legacyBotAuthor(m) ? <span className="msg-role">{LEGACY_SERVICE_BOT}</span> : null}
+      {pending ? <PendingMark failed={pending === 'failed'} /> : <time className="msg-time">{clock(m.createdAt)}</time>}
+      {m.meta?.fromThread != null && !m.threadId ? <span className="from-thread"><Icon.Reply size={11} />{m.meta.fromThreadFiles ? `스레드 답글 · 파일 ${m.meta.fromThreadFiles}개` : '스레드 답글'}</span> : null}
+      {edited}
+    </div>
+  );
+
+  const filesList = shownFiles ? (
+    <ul className="files">
+      {files.map((f) => <li key={f.id}><FileCard f={f} room={room} roomId={roomId} active={active} onOpen={(blob) => onFile(m, f, blob)} /></li>)}
+    </ul>
+  ) : null;
+
+  const reactions = m.reactions?.length > 0 ? (
+    <div className="reactions">
+      {m.reactions.map((r) => {
+        const on = r.users.some((u) => u.id === me.id);
+        return (
+          <button key={r.emoji} type="button" className={`reaction${on ? ' on' : ''}`} onClick={() => { haptic('select'); onReact(m, r.emoji); }} aria-pressed={on} aria-label={`${r.emoji} 반응 ${r.users.length}명: ${r.users.map((u) => u.name).join(', ')}`}>
+            <span className="reaction-emoji">{r.emoji}</span><span className="reaction-n">{r.users.length}</span>
+          </button>
+        );
+      })}
+      <button type="button" className="reaction add" onClick={() => onMenu(m)} aria-label="반응 더하기"><Icon.Smile size={18} /></button>
+    </div>
+  ) : null;
+
+  // 스레드 줄: 답글을 단 사람 얼굴 두세 개(겹침) + "답글 N개" + 마지막 답글 시각(Slack 과 같은 한 줄).
+  const faces = (m.thread?.participants || []).slice(0, 3);
+  const threadLink = !inThread && m.thread?.count > 0 ? (
+    <button type="button" className={`thread-link${m.thread.unread ? ' unread' : ''}`} onClick={() => { haptic('tap'); onThread(m); }}>
+      {faces.length ? (
+        <span className="thread-faces" aria-hidden="true">
+          {faces.map((id) => { const p = people?.get(id); return <Avatar key={id} id={id} name={p?.name || ''} tone={p?.tone} photoV={p?.photoV} size="xs" letter={letters?.get(String(p?.name || '').trim())} />; })}
+        </span>
+      ) : <Icon.Chat size={15} />}
+      <span>답글 {m.thread.count}개</span>
+      {m.thread.unread ? <span className="thread-new">새 답글 {m.thread.unread}</span> : null}
+      {m.thread.lastAt ? <time className="thread-when">{clock(m.thread.lastAt)}</time> : null}
+    </button>
+  ) : null;
+
+  const menuButton = pending ? null : <button type="button" className="sr-only" onClick={() => onMenu(m)}>{authorOf(m, person)}의 메시지 메뉴</button>;
+
+  if (!card) {
+    // 일반 글: 이름 줄 아래에 답장 머리, 본문(또는 지운·잠긴 글 안내), 고른 메시지, 첨부를 본문 폭 그대로 차례로 둡니다.
+    // 원문으로 가면(.focus) 줄 전체가 잠깐 칠해집니다(mobile.css 의 found).
+    const bodyShown = !m.deleted && !m.locked && !fileOnly;
+    // 보내는 중인 글의 첨부는 받기 전이라 이름만(누르지 않음)
+    const pendingFiles = pending && files.length ? (
+      <ul className="files">{files.map((f) => <li key={f.id}><span className="file-card pending"><span className="file-icon" aria-hidden="true"><Icon.Clip size={20} /></span><span className="file-text"><span className="file-name">{f.name}</span>{f.size != null ? <span className="file-meta">{fileSize(f.size)}</span> : null}</span></span></li>)}</ul>
+    ) : null;
+    const pendingNotes = (
+      <>
+        {slow ? <p className="msg-pending-note" role="status">보내는 중</p> : null}
+        {pending === 'failed' ? (
+          <div className="msg-pending-note failed" role="alert">
+            <span>{m.pendingError ? `보내지 못했어요. ${String(m.pendingError).split('\n')[0]}` : '보내지 못했어요.'}</span>
+            <span className="msg-pending-actions">
+              <button type="button" className="link-btn" onClick={() => onRetry?.(m.cid)}>다시 보내기</button>
+              <button type="button" className="link-btn quiet" onClick={() => onDiscard?.(m.cid)}>삭제</button>
+            </span>
+          </div>
+        ) : null}
+      </>
+    );
+    if (right) {
+      // 내 글(Mac 과 같은 오른쪽 말풍선): 답장 원문 → 본문 → 고른 메시지를 말풍선 하나에, 첨부·반응·답글 줄은 그 아래 오른쪽 맞춤.
+      // 보낸 시각(보내는 중이면 시계, 실패면 빨간 i)은 말풍선 바로 왼쪽 아래. 말풍선이 없으면(파일만) 첨부 왼쪽 아래.
+      const when = pending ? <PendingMark failed={pending === 'failed'} /> : stamp ? <time className="msg-time">{clock(m.createdAt)}</time> : null;
+      const quotes = !m.deleted && !m.locked && m.meta?.quotes?.length ? <Quotes quotes={m.meta.quotes} people={people} /> : null;
+      const basis = !m.deleted && !m.locked && m.meta?.questionBasis ? <details className="basis"><summary>당시 질문</summary><p>{m.meta.questionBasis}</p></details> : null;
+      const text = bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? m.body} names={names} me={me.name} /> : null;
+      const gone = m.deleted ? <p className="msg-gone">삭제된 메시지예요.</p>
+        : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p> : null;
+      const inner = gone || replyBox || text || quotes || basis;
+      const bubble = inner ? <div className={`mine-bubble${gone ? ' plain' : ''}`}>{gone ? null : replyBox}{gone || text}{gone ? null : basis}{gone ? null : quotes}</div> : null;
+      const attached = pending ? pendingFiles : filesList;
+      return (
+        <article className={`msg mine${solo ? '' : ' cont'}${swipeOk ? ' swipeable' : ''}${fresh ? ' fresh' : ''}${pending ? ` pending ${pending}` : ''}`}
+          id={m.id != null ? `m-${m.id}` : undefined} data-cid={m.cid} ref={swipeRef} {...(pending ? {} : press)}
+          aria-label={pending === 'sending' ? `보내는 중: ${m.body || ''}` : undefined}>
+          <div className="msg-main">
+            {menuButton}
+            {bubble ? <div className="mine-line">{when}{bubble}</div> : null}
+            {activityPreview?.kind && !gone ? <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} /> : null}
+            {attached ? (bubble ? attached : <div className="mine-line">{when}{attached}</div>) : null}
+            {pendingNotes}
+            <BotLines m={m} room={room} roomId={roomId} people={people} meId={me?.id} canPost={canPost} remembered={remembered} onForget={onForget} toast={toast} />
+            {m.authorIsAi && m.meta?.botHandoff?.title && !m.deleted ? <HandoffCard m={m} room={room} roomId={roomId} place={place} people={people} meId={me?.id} canPost={canPost} toast={toast} onJump={onJump} /> : null}
+            {edited ? <p className="msg-edited-line">{edited}</p> : null}
+            {reactions}
+            {threadLink}
+          </div>
+          {swipeOk ? <span className="swipe-reply" aria-hidden="true"><Icon.Reply size={18} /></span> : null}
+        </article>
+      );
+    }
+    return (
+      <article className={`msg${solo ? '' : ' cont'}${root ? ' root' : ''}${swipeOk ? ' swipeable' : ''}${fresh ? ' fresh' : ''}${pending ? ` pending ${pending}` : ''}`}
+        id={m.id != null ? `m-${m.id}` : undefined} data-cid={m.cid} ref={swipeRef} {...(pending ? {} : press)}
+        aria-label={pending === 'sending' ? `보내는 중: ${m.body || ''}` : undefined}>
+        <div className="msg-gutter" aria-hidden={onProfile ? undefined : 'true'}>
+          {solo ? avatarNode : pending ? <PendingMark failed={pending === 'failed'} /> : null}
+        </div>
+        <div className="msg-main">
+          {solo ? head : null}
+          {menuButton}
+          {replyBox}
+          {m.deleted ? <p className="msg-gone">삭제된 메시지예요.</p>
+            : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
+              : (
+                <>
+                  {ladder ? <LadderCard ladder={ladder} />
+                    : game ? <GameCard m={m} meta={game} room={room} me={me} people={people} letters={letters} toast={toast} canPost={canPost} onThread={!inThread && onThread ? () => onThread(m) : null} />
+                    : svcCard ? <SvcRunCard m={m} names={names} me={me} />
+                    : bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? m.body} names={names} me={me.name} /> : null}
+                  {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
+                  {m.meta?.questionBasis ? <div className="basis-box"><b>당시 질문</b> {m.meta.questionBasis}</div> : null}
+                  <Quotes quotes={m.meta?.quotes} people={people} />
+                </>
+              )}
+          {pending ? pendingFiles : filesList}
+          {pendingNotes}
+          <BotLines m={m} room={room} roomId={roomId} people={people} meId={me?.id} canPost={canPost} remembered={remembered} onForget={onForget} toast={toast} />
+          {/* 넘기기 카드(3b): 단추는 봇 주인에게만, 다른 구성원은 상태만(Mac 과 같은 글·차례) */}
+          {m.authorIsAi && m.meta?.botHandoff?.title && !m.deleted && !m.locked ? <HandoffCard m={m} room={room} roomId={roomId} place={place} people={people} meId={me?.id} canPost={canPost} toast={toast} onJump={onJump} /> : null}
+          {/* 머리 없는 이어 쓴 글은 '수정됨'을 본문 아래에 작게 둡니다(머리가 있으면 시각 옆). */}
+          {!solo && edited ? <p className="msg-edited-line">{edited}</p> : null}
+          {reactions}
+          {threadLink}
+        </div>
+        {swipeOk ? <span className="swipe-reply" aria-hidden="true"><Icon.Reply size={18} /></span> : null}
+      </article>
+    );
+  }
+
+  return (
+    <article className={`msg${solo ? '' : ' cont'}${root ? ' root' : ''}${swipeOk ? ' swipeable' : ''}${fresh ? ' fresh' : ''}`} id={`m-${m.id}`} ref={swipeRef} {...press}>
+      <div className="msg-gutter" aria-hidden={onProfile ? undefined : 'true'}>
+        {solo ? avatarNode : null}
+      </div>
+      <div className="msg-main">
+        {solo ? head : null}
+        {menuButton}
+        <div className={`msg-card ${decided || kind.tone}`}>
+          <p className={`kind-chip ${decided || kind.tone}`}>
+            {React.createElement(Icon[kind.icon], { size: 14, sw: 1.9 })}
+            <span>{kind.label}{target ? ` → ${target}` : ''}</span>
+            {m.kind === 'decision_request' && m.meta?.dueAt && !m.decision ? <time className="kind-due">{dueInfo(m.meta.dueAt)?.label}</time> : null}
+          </p>
+          {replyBox}
+          {m.deleted ? <p className="msg-gone">삭제된 메시지예요.</p>
+            : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
+              : (
+                <>
+                  {m.kind === 'decision_request' ? <p className="msg-title">{m.body}</p> : null}
+                  {m.kind === 'decision' ? (
+                    <p className={`outcome ${decided || ''}`}>{outcomeLabel(m.meta?.decisionKind, m.meta?.outcome)}{m.meta?.title ? ` · ${m.meta.title}` : ''}</p>
+                  ) : null}
+                  {m.kind === 'ai_draft' && m.meta?.title ? <p className="msg-title">{m.meta.title}</p> : null}
+                  {!fileOnly && m.kind !== 'decision_request' && (m.kind !== 'decision' || m.meta?.note) ? (
+                    (!activityPreview || activityPreview.text) && <Markdown text={m.kind === 'decision' ? m.meta.note : activityPreview?.text ?? m.body} names={names} me={me.name} />
+                  ) : null}
+                  {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
+                  {m.meta?.questionBasis ? <div className="basis-box"><b>당시 질문</b> {m.meta.questionBasis}</div> : null}
+                  <Quotes quotes={m.meta?.quotes} people={people} />
+                  {filesList}
+                </>
+              )}
+          {m.kind === 'decision_request' && mine.decision && !m.locked ? <DecisionForm m={m} onDecide={onDecide} /> : null}
+          {m.kind === 'decision_request' && m.decision ? (
+            <p className={`outcome ${OUTCOME_TONE[m.decision.outcome] || ''}`}>
+              {m.decision.outcome === 'superseded' ? '새 답으로 바뀌어 닫힌 요청' : m.decision.outcome === 'closed' ? '닫힌 요청' : `판정: ${outcomeLabel(m.meta?.decisionKind, m.decision.outcome)}`}
+            </p>
+          ) : null}
+          {m.kind === 'question' && mine.question && !m.locked && !m.deleted ? (
+            <div className="ask-mine">
+              <p className="ask-lead">나에게 온 질문이에요. 조사는 내 Mac의 작업 공간이 하고, 폰에서는 직접 답하거나 답하지 않기로 닫을 수 있어요.</p>
+              <div className="btn-row">
+                <button type="button" className="btn primary" onClick={() => { haptic('tap'); onAnswer(m); }}><Icon.Reply size={16} /> 직접 답하기</button>
+                <Busy className="btn" onClick={() => onClose(m)}>답하지 않기</Busy>
+              </div>
+            </div>
+          ) : null}
+        </div>
+        {reactions}
+        {threadLink}
+      </div>
+      {swipeOk ? <span className="swipe-reply" aria-hidden="true"><Icon.Reply size={18} /></span> : null}
+    </article>
+  );
+}
+
+export default memo(Message);

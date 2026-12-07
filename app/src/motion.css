@@ -1,0 +1,201 @@
+/* ohabout 움직임. 나타날 때는 빠르게 시작해 부드럽게 멈추고(--ease-out, 공용 theme/tokens.css 에 하나만 둠), 사라질 때는 짧게 빠집니다(--ease-in).
+   튀는(overshoot) 움직임은 작은 부품에만 씁니다(docs/design/principles.md 8장). 48px 이하인 것(고른 표시, 스위치 손잡이)에만 --spring(넘침 4%),
+   24px 이하인 것(반응, 체크, 배지, 보내기 단추)에만 --spring-pop(넘침 12%). 창·옆 칸·설정 화면·메뉴 같은 큰 면은 아래 --ease-* 곡선 그대로입니다.
+   스프링을 쓰는 규칙은 interact.css 에 모읍니다(test/motionPolish.test.mjs 가 쓰는 곳을 허용 목록으로 검사). 길이는 아래 토큰만 씁니다.
+   사라지는 움직임은 lib/motion.js 의 leave() 가 남긴 복제본(.ghost)에 겁니다. 움직임 줄이기를 켜면 모두 멈춥니다(styles.css 끝). */
+:root {
+  --ease-soft: cubic-bezier(.25, .8, .25, 1);
+  --ease-in: cubic-bezier(.4, 0, .9, .6);
+  /* 작은 부품의 스프링(디자인 시안 ohabout-design.html 과 같은 값). --spring: 넘침 4%, 150ms 안에 85% 도착 / --spring-pop: 넘침 12%, 톡 튀고 자리 잡음 */
+  --spring: linear(0, 0.041, 0.14, 0.269, 0.408, 0.542, 0.662, 0.766, 0.85, 0.915, 0.963, 0.997, 1.019, 1.032, 1.037, 1.038, 1.036, 1.032, 1.026, 1.021, 1.016, 1.012, 1.008, 1.005, 1.003, 1.001, 1, 0.999, 1);
+  --spring-pop: linear(0, 0.07, 0.235, 0.44, 0.645, 0.822, 0.959, 1.052, 1.105, 1.125, 1.122, 1.104, 1.079, 1.053, 1.029, 1.01, 0.997, 0.988, 0.985, 0.984, 0.986, 0.989, 0.992, 0.995, 0.998, 1, 1.001, 1.002, 1);
+  --dur-spring: 420ms;
+  --dur-pop: 480ms;
+  --dur-press: 90ms;
+  --dur-fast: 140ms;
+  --dur: 220ms;
+  --dur-slow: 320ms;
+  --dur-leave: 190ms;
+  /* 대화방 게임의 결과 연출(design.md 1.8): 돌림판 감속 2.4초, 주사위 굴림 0.6초. 가위바위보 공개 뒤집기는 --dur-slow(0.32초) */
+  --dur-spin: 2400ms;
+  --dur-roll: 600ms;
+  /* 둘째 칸(대화·에이전트 목록) 여닫기: 200ms, 처음에 크게 움직이고 부드럽게 멈춤(Codex 화면 녹화에 맞춘 곡선: 50ms 에 약 48%, 105ms 에 약 85%).
+     길이는 lib/listMotion.js 의 LIST_MS 와 같은 값 */
+  --list-dur: 200ms;
+  --list-ease: cubic-bezier(.3, .55, .4, 1);
+}
+
+/* ---------- 누르기 ---------- */
+/* 단추는 누르는 동안 살짝 들어가고, 놓으면 부드럽게 돌아옵니다. */
+.btn, .icon-btn, .side-action, .room-row, .seg-item, .menu-item, .palette-item, .set-tab, .tone-pick, .choice, .link-btn, .side-label-add, .toast-x, .modal-x {
+  transition-property: background, background-color, border-color, color, opacity, box-shadow, transform;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-soft);
+}
+.btn:not(:disabled):active, .seg-item:enabled:active, .choice:not(:disabled):active { transform: scale(.975); transition-duration: var(--dur-press); }
+.icon-btn:not(:disabled):active, .side-label-add:active, .toast-x:active, .modal-x:active, .tone-pick:active { transform: scale(.9); transition-duration: var(--dur-press); }
+/* 막대 단추·워크스페이스 단추도 누르는 동안 살짝 줄어요(화살표 커서라 눌림을 모양으로 알려 줌) */
+.rail-btn:not(:disabled):active, .space-switch:active { transform: scale(.92); transition-duration: var(--dur-press); }
+/* 세로 가운데 맞춤을 transform 으로 하는 단추는 그 자리를 지킨 채 줄어듭니다. */
+.menu-row-x:not(:disabled):active, .room-more:active { transform: translateY(-50%) scale(.9); }
+.side-action:active, .room-row:active { transform: scale(.985); transition-duration: var(--dur-press); }
+.menu-item:not(:disabled):active, .palette-item:active { background: var(--active); transition-duration: var(--dur-press); }
+.send { transition-timing-function: var(--ease-soft); }
+.send.ready:active { transform: scale(.9); }
+
+/* 스위치: 손잡이가 미끄러지고 바탕색이 함께 바뀝니다. 누르는 동안 손잡이가 살짝 넓어집니다(macOS 스위치처럼). */
+.toggle { transition: background var(--dur) var(--ease-soft), box-shadow var(--dur) var(--ease-soft); }
+.toggle i { transition: transform var(--dur) var(--ease-out), width var(--dur-fast) var(--ease-soft); }
+.toggle:not(:disabled):active i { width: 19px; }
+.toggle.on:not(:disabled):active i { transform: translateX(11px); }
+
+/* 펼침 꺾쇠: 오른쪽(접힘) ↔ 아래(펼침)를 돌려서 바꿉니다(lib/icons.jsx 의 Chevron). */
+.chev { flex: none; transition: transform var(--dur) var(--ease-out); }
+.chev.open { transform: rotate(90deg); }
+
+/* ---------- 떠 있는 것: 대화상자 ---------- */
+.overlay { animation: m-fade var(--dur) var(--ease-soft) both; }
+.modal, .palette { animation: m-pop var(--dur-slow) var(--ease-out) both; transform-origin: 50% 40%; }
+.modal.confirm { animation: none; }
+.confirm-card { animation: m-pop var(--dur-slow) var(--ease-out) both; }
+.overlay.confirm { animation-duration: var(--dur-fast); }
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-pop { from { opacity: 0; transform: translateY(8px) scale(.965); } }
+
+.ghost { pointer-events: none !important; }
+/* 사라지는 복제본은 같은 순간 새로 뜬 창·메뉴·알림보다 아래에 그립니다. */
+.ghost-overlay { z-index: 49 !important; }
+.ghost-menu { z-index: 59 !important; }
+.ghost-toast { z-index: 79 !important; }
+.ghost * { animation: none !important; transition: none !important; }
+.ghost-overlay { animation: m-out var(--dur-leave) var(--ease-in) forwards !important; }
+.ghost-overlay .modal, .ghost-overlay .palette, .ghost-overlay .confirm-card { animation: m-shrink var(--dur-leave) var(--ease-in) forwards !important; }
+@keyframes m-out { to { opacity: 0; } }
+@keyframes m-shrink { to { opacity: 0; transform: translateY(4px) scale(.975); } }
+
+/* ---------- 페이지(설정처럼 앱 화면 전체가 넘어가는 화면, ui.jsx 의 FullPage) ----------
+   들어올 때는 살짝 아래에서 떠오르며 나타나고, 안의 왼쪽 메뉴와 본문이 조금 늦게 따라옵니다. 나갈 때는 짧게 내려가며 사라집니다. */
+.page { animation: p-in var(--dur-slow) var(--ease-out) both; }
+.page .set-nav { animation: p-side var(--dur-slow) var(--ease-out) both; }
+.page .set-body { animation: p-body var(--dur-slow) var(--ease-out) 40ms both; }
+@keyframes p-in { from { opacity: 0; transform: scale(.992); } }
+@keyframes p-side { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes p-body { from { opacity: 0; transform: translateY(8px); } }
+.ghost-page { position: fixed !important; inset: 0 !important; z-index: 49 !important; animation: p-out var(--dur-leave) var(--ease-in) forwards !important; }
+@keyframes p-out { to { opacity: 0; transform: scale(.992); } }
+/* 탭을 옮기면 새로 그린 본문이 부드럽게 나타납니다(숨겨 두고 유지하는 계정·에이전트 탭은 그대로). */
+/* 제목·설명(h2·.set-sub·.set-head)은 탭이 바뀌어도 제자리에 두고 본문 카드만 나타나요(같은 부분은 움직이지 않게). */
+.page .set-body > :not(.set-pane, h2, .set-sub, .set-head) { animation: p-body var(--dur) var(--ease-out) both; }
+
+/* 닫을 수 없는 창(꼭 답해야 하는 창)의 바깥을 누르면: 창이 살짝 커졌다 돌아와 "여기서 답해 주세요"를 알립니다. */
+.modal.nudge, .overlay .confirm-card.nudge, .edit-box.nudge { animation: m-nudge var(--dur-slow) var(--ease-out) both; }
+@keyframes m-nudge { 0% { transform: scale(1); } 35% { transform: scale(1.018); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .modal.nudge { animation: none; } }
+
+/* ---------- 떠 있는 것: 메뉴·말풍선 ---------- */
+/* 메뉴는 연 단추 쪽에서 자라납니다(--menu-origin 은 ui.jsx 의 Menu 가 정함). */
+.menu { animation: m-menu var(--dur) var(--ease-out) both; transform-origin: var(--menu-origin, top left); }
+@keyframes m-menu { from { opacity: 0; transform: scale(.96) translateY(-3px); } }
+.ghost-menu { animation: m-menu-out var(--dur-fast) var(--ease-in) forwards !important; transform-origin: var(--menu-origin, top left); }
+@keyframes m-menu-out { to { opacity: 0; transform: scale(.97); } }
+
+.tip { animation: m-tip var(--dur-fast) var(--ease-out) both; }
+@keyframes m-tip { from { opacity: 0; transform: translateY(2px); } }
+.ghost-tip { animation: m-out 110ms var(--ease-in) forwards !important; }
+
+/* ---------- 알림(토스트) ---------- */
+.toast { animation: m-toast var(--dur-slow) var(--ease-out) both; }
+@keyframes m-toast { from { opacity: 0; transform: translate(-50%, -10px) scale(.97); } }
+.ghost-toast { animation: m-toast-out var(--dur-leave) var(--ease-in) forwards !important; }
+@keyframes m-toast-out { to { opacity: 0; transform: translate(-50%, -6px) scale(.98); } }
+.new-below, .new-pill, .approval-strip, .chat-font-badge { animation: m-rise var(--dur) var(--ease-out) both; }
+.new-below, .new-pill { animation-name: m-rise-center; }
+@keyframes m-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes m-rise-center { from { opacity: 0; transform: translate(-50%, 6px); } }
+
+/* ---------- 화면 전환 ---------- */
+/* 채널을 바꾸면 머리글은 그대로 두고 대화만 살짝 떠오르며 바뀝니다. 홈으로 갈 때도 같습니다. */
+/* 대화·에이전트·활동 사이를 오가는 큰 화면 바꿈(.home-workarea)은 움직이지 않고 바로 바꿔요(Slack·Linear 와 같음).
+   예전에는 화면 통째가 투명도 0 에서 다시 나타나, 처음 두세 프레임 동안 창이 비어 까맣게 번쩍였어요(고정 화면 영상으로 확인).
+   채널·설정 탭 안의 내용 바꿈도 투명도 0 이 아니라 60% 에서 시작해 빈 프레임이 생기지 않아요. */
+/* 움직이는 것은 바뀌는 내용(채팅 글 열 .thread-inner · 에이전트 대화 글 열 .ai-log-inner · 설정 본문 카드)만: 스크롤 칸·머리 줄·입력칸·설정 제목은 제자리. */
+.desk-view .solo-chat .ai-log-inner, .set-body > :not(.set-pane, h2, .set-sub, .set-head), .set-body > .set-pane > :not(h2, .set-sub, .set-head) { animation: m-swap var(--dur) var(--ease-out) both; }
+@keyframes m-swap { from { opacity: .6; transform: translateY(3px); } }
+/* 채팅 글 열은 투명도만(움직이면 스크롤 칸의 넘침이 3px 늘어 바닥에 붙은 글이 3px 올라간 채 남았어요) */
+.main:not(.room-skel) > .thread > .thread-inner { animation: m-swap-fade var(--dur) var(--ease-out) both; }
+@keyframes m-swap-fade { from { opacity: .6; } }
+.room-skel > .thread { animation: m-fade var(--dur-slow) var(--ease-soft) .08s both; }
+
+/* 둘째 칸(대화·에이전트 목록) 여닫기(lib/listMotion.js, Codex 처럼): 여닫기 단추·⌘\ 로 바꿀 때만 움직이고, 처음 그릴 때·화면을 바꿀 때·경계를 끌 때는 움직이지 않습니다.
+   막대·목록 바탕은 첫 프레임에 바로 바뀌고(열 때 회색 면, 닫을 때 본문 바탕·세로선 없음 — styles.css .rail), 보이는 너비만 0 ↔ 지금 너비로 움직입니다.
+   칸 자체의 너비는 그대로 두고(안의 내용이 줄바꿈·배치를 바꾸지 않고 제자리 최종 x 에 머묾) 오른쪽 바깥 여백을 -너비 ↔ 0 으로 움직여 본문·탭 줄이 칸 끝을 따라오게 하고,
+   같은 양만큼 오른쪽을 잘라(clip-path) 가립니다. 내용은 짧게 나타나거나(120ms) 흐려집니다(150ms).
+   접힌 탭 줄의 왼쪽 여백(펼치기 단추 자리)은 첫 프레임에 최종값으로 바뀌어요(칸 바깥만 움직이고 탭이 따로 미끄러지지 않게). */
+:is(.sidebar, .solo-list).list-opening { animation: m-list-open var(--list-dur) var(--list-ease) both; }
+:is(.sidebar, .solo-list).list-closing { animation: m-list-close var(--list-dur) var(--list-ease) both; background: var(--bg); border-right-color: transparent; }
+:is(.sidebar, .solo-list).list-opening > * { animation: m-fade 120ms linear both; }
+:is(.sidebar, .solo-list).list-closing > * { animation: m-list-out 150ms linear both; }
+:is(.sidebar, .solo-list):is(.list-opening, .list-closing) > .split-handle { display: none; }
+@keyframes m-list-open { from { margin-right: calc(-1 * var(--side-w)); clip-path: inset(0 100% 0 0); } to { margin-right: 0; clip-path: inset(0 0 0 0); } }
+@keyframes m-list-close { from { margin-right: 0; clip-path: inset(0 0 0 0); } to { margin-right: calc(-1 * var(--side-w)); clip-path: inset(0 100% 0 0); } }
+@keyframes m-list-out { to { opacity: 0; } }
+/* 로그인 화면은 아래에서 살짝 떠오릅니다. */
+
+/* 오른쪽 칸(내 AI·스레드·채널 정보)은 옆에서 미끄러져 들어옵니다. 왼쪽에 둔 내 AI 는 왼쪽에서. */
+.pane { animation: m-pane-r var(--dur-slow) var(--ease-out) both; }
+.pane-ai.left { animation-name: m-pane-l; }
+.pane-scrim { animation: m-fade var(--dur) var(--ease-soft) both; }
+@keyframes m-pane-r { from { opacity: 0; transform: translateX(14px); } }
+@keyframes m-pane-l { from { opacity: 0; transform: translateX(-14px); } }
+.ghost-float { animation: m-pane-out var(--dur-leave) var(--ease-in) forwards !important; z-index: 19 !important; } /* 새로 뜬 칸(20)보다 아래 */
+@keyframes m-pane-out { to { opacity: 0; transform: translateX(14px); } }
+
+/* 메시지: 방금 오간 글만 아래에서 살짝 떠오릅니다. 보내는 중인 내 글은 흐리게 있다가 보내지면 또렷해집니다. */
+.msg.fresh { animation: m-msg var(--dur-slow) var(--ease-out) both; }
+@keyframes m-msg { from { opacity: 0; transform: translateY(6px); } }
+.msg .msg-main { transition: opacity var(--dur) var(--ease-soft); }
+
+/* 펼쳐지는 내용: 위에서 살짝 내려오며 나타납니다. */
+.ai-tools-body, .ai-card .tag-list, .ai-card .mini-label, .ai-card-tools, .memo-body, .fold-body, .side-group-body { animation: m-drop var(--dur) var(--ease-out) both; }
+@keyframes m-drop { from { opacity: 0; transform: translateY(-4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, .icon-btn:active, .rail-btn:active, .space-switch:active, .side-action:active, .room-row:active, .seg-item:active, .choice:active, .send.ready:active, .tone-pick:active { transform: none; }
+}
+
+/* 목록 불러오기(Mac 의 대화·에이전트 목록, 폰도 같은 규칙). 표시 모양(뼈대 .sk·가는 막대 .load-bar)은 loading.css 에 있어요.
+   온 줄은 차례로 살짝 떠올라요(lib/arrivals.js 의 .row-enter). */
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
+.row-enter { animation: row-in 240ms cubic-bezier(.2, .7, .3, 1) both; animation-delay: calc(var(--enter-i, 0) * 35ms); }
+@media (prefers-reduced-motion: reduce) { .row-enter { animation: none; } }
+/* 에이전트 목록(Mac)을 다시 읽는 동안의 막대 자리: 머리 줄(.solo-list-head) 바로 다음에 두고 위로 2px 겹쳐 자리를 차지하지 않아요.
+   머리 높이가 바뀌어도(큰 글씨 등) 따라가요. 나타나는 때(300ms 지연·500ms 최소)는 Home.jsx 의 barShown(useShownWhile)이 정해요.
+   꺼진 동안은 흐름을 멈춰, 흐려질 때 끝까지 달리지 않고 그 자리에서 사라져요. */
+.solo-list > .load-bar { flex: none; margin: -2px 14px 0; z-index: 2; }
+.solo-list > .load-bar:not(.on)::after { animation-play-state: paused; }
+
+/* ---------- 바뀌는 표시 ---------- */
+/* 안 읽은 수 배지: 그린 뒤에 생기거나 숫자가 바뀌면 살짝 커지며 나타납니다(처음 그릴 때는 그대로, Sidebar.jsx 의 tick). 탭의 안 읽은 수도 생길 때 같게. */
+.chat-tab-badge { animation: m-badge var(--dur) var(--ease-out) both; }
+@keyframes m-badge { from { opacity: 0; transform: scale(.6); } }
+/* 상태 점·상태 알약(설정 › 에이전트 연결, 목록 줄의 내 차례·실패 점): 색이 툭 바뀌지 않고 번지듯 바뀌어요.
+   확인하는 중에는 점 자리에 작은 스피너(.spin.sm)가 돌아요(Settings.jsx 의 StatusPill). */
+.dot, .solo-status, .status-pill { transition: background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft); }
+/* 말풍선 안 승인 대기 칸·설정에서 펼친 에이전트 줄: 생길 때 살짝 떠오르거나 내려옵니다. */
+.ai-approval { animation: m-rise var(--dur) var(--ease-out) both; }
+.agent-row-detail { animation: m-drop var(--dur) var(--ease-out) both; }
+
+/* ---------- 탭 줄(대화 .chat-tabs · 에이전트 .desk-tabs) ---------- */
+/* 고른 탭을 바꾸면 바탕·밑줄·글자색이 번지듯 옮겨 가고, 새로 연 탭은 살짝 떠오르며 생깁니다(그린 뒤에 생긴 탭만, ChatDesk·SessionDesk 의 tab-enter).
+   탭을 닫거나 옮기면 옆 탭이 새 자리로 미끄러집니다(lib/listMotion.js 의 useFlip). */
+.desk-tab-group { transition: background-color var(--dur-fast) var(--ease-soft), border-color var(--dur) var(--ease-soft), color var(--dur-fast) var(--ease-soft); }
+.desk-tab-group.tab-enter { animation: m-tab-in var(--dur) var(--ease-out) both; }
+@keyframes m-tab-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* ---------- 에이전트 목록 줄 누르기 ---------- */
+/* 대화 목록 줄(.room-row)과 같게: 바탕은 부드럽게 바뀌고, 누르는 동안 살짝 들어갑니다. */
+.solo-row, .solo-group, .solo-platform, .solo-more { transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft), transform var(--dur-fast) var(--ease-soft); }
+.solo-row:not(.editing):active, .solo-group:active, .solo-platform:active, .solo-more:active { transform: scale(.985); transition-duration: var(--dur-press); }
+@media (prefers-reduced-motion: reduce) {
+  .solo-row:active, .solo-group:active, .solo-platform:active, .solo-more:active { transform: none; }
+}

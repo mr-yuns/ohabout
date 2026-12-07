@@ -1,0 +1,118 @@
+// "내 차례"와 판정 기한: 목록을 모으고 줄 세우는 규칙, 기한을 보여 주는 말(화면이 씁니다).
+
+const DAY = 864e5;
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const pad = (n) => String(n).padStart(2, '0');
+
+// 기한을 고르는 값: 그날의 끝(23:59)으로 맞춥니다. 'today' | 'tomorrow' | 'YYYY-MM-DD' → ISO 문자열(잘못된 값이면 null)
+export function dueFromChoice(choice, now = new Date()) {
+  let day;
+  if (choice === 'today') day = startOfDay(now);
+  else if (choice === 'tomorrow') day = new Date(startOfDay(now).getTime() + DAY + 3600e3); // 서머타임이 있어도 다음 날이 되게 한 시간 더합니다.
+  else {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(choice || ''));
+    if (!m) return null;
+    day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (day.getMonth() !== Number(m[2]) - 1) return null; // 2월 31일 같은 없는 날짜
+  }
+  const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 0);
+  return Number.isNaN(end.getTime()) ? null : end.toISOString();
+}
+
+// 날짜 입력칸(<input type="date">)에 넣는 값
+export const dateInputValue = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// 기한을 보여 주는 말과 급한 정도. tone: 'over'(지남) | 'soon'(하루 안) | ''(여유 있음)
+export function dueInfo(dueAt, now = new Date()) {
+  if (!dueAt) return null;
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return null;
+  const days = Math.round((startOfDay(due) - startOfDay(now)) / DAY);
+  const date = `${due.getFullYear() === now.getFullYear() ? '' : `${due.getFullYear()}년 `}${due.getMonth() + 1}월 ${due.getDate()}일`;
+  const endOfDay = due.getHours() === 23 && due.getMinutes() >= 59;
+  const time = endOfDay ? '' : ` ${due.getHours() < 12 ? '오전' : '오후'} ${due.getHours() % 12 || 12}:${pad(due.getMinutes())}`;
+  if (due.getTime() <= now.getTime()) {
+    const late = Math.round((startOfDay(now) - startOfDay(due)) / DAY);
+    return { tone: 'over', label: late <= 0 ? `기한 지남 · 오늘${time}까지였어요` : `기한 ${late}일 지남 · ${date}까지였어요` };
+  }
+  const soon = due.getTime() - now.getTime() <= DAY;
+  if (days === 0) return { tone: 'soon', label: `기한 오늘${time}까지` };
+  if (days === 1) return { tone: soon ? 'soon' : '', label: `기한 내일${time}까지` };
+  return { tone: '', label: `기한 ${date}${time}까지 · ${days}일 남음` };
+}
+
+// 줄 세우기: 기한이 있는 것이 먼저, 그 안에서는 임박한(이미 지난 것 포함) 것부터. 기한이 없으면 오래 기다린 것부터.
+// 내 차례가 된 단계(type 'stage')와 확인할 AI 제안·결과(type 'flow')는 질문·판정 뒤에, 오래 기다린 것부터 줄을 세웁니다(createdAt 대신 updatedAt).
+export function sortTurn(items) {
+  return [...(items || [])].sort((a, b) => {
+    if (a.dueAt && b.dueAt) return String(a.dueAt).localeCompare(String(b.dueAt)) || a.messageId - b.messageId;
+    if (a.dueAt || b.dueAt) return a.dueAt ? -1 : 1;
+    return String(a.createdAt ?? a.updatedAt).localeCompare(String(b.createdAt ?? b.updatedAt)) || (a.messageId ?? 0) - (b.messageId ?? 0);
+  });
+}
+
+const FLOW_TYPES = ['stage', 'advance', 'flow'];
+/** 목록 한 줄의 열쇠(React key). 단계·확인 줄은 글 번호가 없어 방으로, 내 AI 줄은 방과 까닭으로 구분합니다. */
+export const turnKey = (x) => (FLOW_TYPES.includes(x?.type) ? `${x.type}:${x.roomId}:${x.stageId ?? ''}`
+  : x?.type === 'game' ? `game:${x.messageId}`
+  : x?.type === 'ai' ? `ai:${x.why}:${x.roomId}` : `${x?.type}${x?.messageId}`);
+
+/**
+ * 이 Mac 에만 있는 내 할 일(방 서버의 "내 차례"에는 없음).
+ * - asks: 내 AI 가 기다리는 승인·선택·입력(답할 때까지 그 차례가 멈춰 있으므로 맨 위). 채널·홈 세션마다 한 줄로 묶습니다.
+ * - reviews: 공유하기 전에 내가 확인할 AI 답이 있는 방
+ * - reminders: 시각이 된 다시 알림(fired). 아직 시각이 안 된 것은 내 차례가 아닙니다.
+ * approvals 의 roomId 는 채널 번호이거나 홈 세션 이름(글자)입니다. rooms(방 서버의 내 방 목록: 모든 워크스페이스, 보관한 방은 없음)를
+ * 넘기면 그 목록에 없는 채널(지웠거나 나갔거나 보관함)의 줄은 뺍니다.
+ */
+export function localTurn({ approvals = [], reviews = {}, reminders = [] } = {}, rooms = null) {
+  const roomOf = (id) => (rooms || []).find((r) => r.id === id);
+  const live = (id) => { if (!rooms) return true; const r = roomOf(id); return !!r && r.joined !== false && !r.archived; };
+  const byScope = new Map();
+  for (const a of approvals || []) {
+    if (!a?.id || a.roomId == null || (typeof a.roomId === 'number' && !live(a.roomId))) continue;
+    const row = byScope.get(String(a.roomId));
+    if (row) row.n += 1;
+    else byScope.set(String(a.roomId), { type: 'ai', why: a.choice ? 'choice' : a.form ? 'form' : 'approval', roomId: a.roomId, roomTitle: a.roomTitle || roomOf(a.roomId)?.title || '에이전트 작업', n: 1, request: a });
+  }
+  const reviewRows = Object.entries(reviews || {}).filter(([id, n]) => n > 0 && live(Number(id)))
+    .map(([id, n]) => ({ type: 'ai', why: 'review', roomId: Number(id), roomTitle: roomOf(Number(id))?.title || '이름 없는 채널', n }));
+  const remindRows = (reminders || []).filter((r) => r?.fired && live(r.roomId))
+    .map((r) => ({ type: 'remind', roomId: r.roomId, messageId: r.messageId, threadId: r.threadId || null, title: r.body || '', roomTitle: r.roomTitle || roomOf(r.roomId)?.title || '이름 없는 채널', authorName: r.authorName || '', ...(r.svcName ? { svcName: r.svcName } : {}), createdAt: r.at }));
+  return { asks: [...byScope.values()], reviews: reviewRows, reminders: remindRows };
+}
+
+// 내가 할 일(내 판정 요청 + 나에게 온 답 없는 질문 + 내 차례가 된 단계 + 확인할 AI 제안·결과)과 내가 기다리는 일(내가 한 질문)로 나눕니다.
+// 사이드바의 "내 차례 N"은 내가 할 일의 수입니다(남의 답을 기다리는 것은 내가 줄일 수 없어 세지 않음).
+// 이 Mac 에 내용이 없는 글(locked 가 'gone')을 가리키는 줄은 넣지 않습니다(제목을 보여 줄 수 없는 빈 줄이 되므로. 수에도 세지 않음).
+// flowChecks: 방 번호 → { plans, results } 그 방에서 내가 확인할 AI 제안·결과 수(없으면 단계 줄만). rooms: 방 목록(제목·공간을 찾는 데만 씀).
+// 확인할 것이 있는데 그 방이 "내 차례가 된 단계"에 없으면(예: 할 일이 모두 끝난 단계) 확인 줄을 따로 만듭니다.
+// spaces: 공간 목록(방 목록에는 공간 이름이 없어, 확인 줄의 위치 표시에 공간 이름을 넣는 데 씀)
+// local: 이 Mac 에만 있는 할 일({ approvals, reviews, reminders }, localTurn 참고). 내 AI 가 기다리는 것이 맨 위, 다시 알림은 질문·판정과 함께 줄 세우고, 확인할 AI 답은 그 뒤에 둡니다.
+export function turnLists(turn, flowChecks = null, rooms = null, spaces = null, local = null) {
+  const here = (x) => !(x?.locked === 'gone');
+  const checks = flowChecks || {};
+  // 넘길 차례(advances)는 그 방의 단계 줄 바로 뒤에 둡니다. 확인할 것 수는 단계 줄에만 붙입니다.
+  const stages = [...(turn?.stages || []).map((s) => ({ ...s, checks: checks[s.roomId] || null })), ...(turn?.advances || []).filter((s) => !s.pending).map((s) => ({ ...s, checks: null }))]; // 기다리는 중인 줄(pending)은 보이지 않습니다.
+  const staged = new Set(stages.map((s) => s.roomId));
+  const extra = Object.entries(checks).filter(([id, c]) => !staged.has(Number(id)) && (c?.plans || c?.results || c?.answers || c?.assigned || c?.held || c?.stopped || c?.incoming)).map(([id, c]) => {
+    const room = (rooms || []).find((r) => r.id === Number(id));
+    return room && room.joined !== false && !room.archived ? { type: 'flow', roomId: Number(id), roomTitle: room.title, spaceId: room.spaceId, spaceName: room.spaceName || (spaces || []).find((sp) => sp.id === room.spaceId)?.name || '', checks: c, updatedAt: room.stageAt || room.updatedAt || '' } : null; // 그 단계가 시작된 시각(링크·지침 변경으로 바뀌지 않게)
+  }).filter(Boolean);
+  const mac = localTurn(local || {}, rooms);
+  const people = sortTurn([...(turn?.decisions || []), ...(turn?.questions || [])].filter(here).concat(mac.reminders));
+  // 대화방 게임의 내 차례(초 단위 마감이 있어 사람·단계 줄보다 위에 둡니다). 마감이 가까운 것부터.
+  const games = [...(turn?.games || [])].sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9')));
+  const mine = [...mac.asks, ...games, ...people, ...mac.reviews, ...sortTurn([...stages, ...extra])];
+  const waiting = sortTurn((turn?.waiting || []).filter(here));
+  let waitingLabel = waiting.length ? `${waiting.length}건` : '';
+  if (turn?.waitingHasMore) waitingLabel = `${turn.waiting.length}건 초과`;
+  else if (turn?.waitingHasMore == null && turn?.waiting?.length === 200) waitingLabel = `${waiting.length}건 표시`;
+  return { mine, waiting, waitingLabel, count: mine.length };
+}
+
+// 기다리는 질문 한 줄의 설명: "윤백엔드 님의 답, 한퍼블 님의 판정을 기다려요"
+export function waitingText(item) {
+  const parts = (item?.waitingFor || []).map((w) => `${w.name || '담당자'} 님의 ${w.outdatedQuestion ? '수정된 질문 재확인' : w.what === 'decision' ? '판정' : '답'}`);
+  return parts.length ? `${parts.join(', ')}을 기다려요` : '';
+}

@@ -1,0 +1,47 @@
+// 대화 안 찾기(#5a, ⌘F): 일치 자리, 접힌 칸(생각·도구·고친 파일·묶음)이 찾는 말을 품는지, 이동, 개수 글, 화면 연결
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { textMatches, partMatches, entryMatches, stepIndex, findCount } from '../src/lib/chatFind.js';
+
+test('일치 자리: 대소문자 무시, 겹치지 않게, 빈 말은 없음', () => {
+  assert.deepEqual(textMatches('Error error ERROR', 'error'), [0, 6, 12]);
+  assert.deepEqual(textMatches('aaaa', 'aa'), [0, 2]);
+  assert.deepEqual(textMatches('글자', ''), []);
+  assert.deepEqual(textMatches(undefined, 'x'), []);
+});
+
+test('접힌 칸이 찾는 말을 품는지: 생각·도구(입력·출력)·고친 파일·할 일·묶음', () => {
+  assert.equal(partMatches({ kind: 'thinking', text: '캐시를 비워야 해' }, '캐시'), true);
+  assert.equal(partMatches({ kind: 'tool', label: '명령 실행', target: 'npm test', input: 'npm test', output: 'FAIL src/a.test.js' }, 'fail'), true);
+  assert.equal(partMatches({ kind: 'diff', file: 'a.js', diff: '+const timeout = 5' }, 'timeout'), true);
+  assert.equal(partMatches({ kind: 'todo', items: [{ text: '시험 고치기' }] }, '시험'), true);
+  assert.equal(partMatches({ kind: 'group', items: [{ kind: 'tool', output: 'nope' }, { kind: 'tool', output: 'needle' }] }, 'needle'), true);
+  assert.equal(partMatches({ kind: 'tool', output: 'nothing' }, 'needle'), false);
+  assert.equal(partMatches({ kind: 'thinking', text: 'x' }, '  '), false);
+});
+
+test('기록 줄 수와 이동·개수 글', () => {
+  const entries = [{ type: 'me', text: '빌드가 깨져' }, { type: 'ai', text: '고쳤어요', parts: [{ kind: 'tool', output: '빌드 성공' }] }, { type: 'shell', command: 'ls', output: 'build' }];
+  assert.equal(entryMatches(entries, '빌드'), 2);
+  assert.equal(entryMatches(entries, 'build'), 1);
+  assert.equal(stepIndex(-1, 3, 1), 0);
+  assert.equal(stepIndex(-1, 3, -1), 2);
+  assert.equal(stepIndex(2, 3, 1), 0);
+  assert.equal(stepIndex(0, 3, -1), 2);
+  assert.equal(stepIndex(0, 0, 1), -1);
+  assert.equal(findCount(1, 12), '2/12');
+  assert.equal(findCount(-1, 0), '0개');
+});
+
+test('화면 연결: ⌘F 는 그 대화 안(기록·입력칸)에서만 받고, 찾는 동안 접힌 칸을 펼침', () => {
+  const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  assert.match(chat, /e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.shiftKey && e\.code === 'KeyF'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); openFind\(\);/);
+  assert.match(chat, /<FindQuery\.Provider value=/);
+  assert.match(chat, /highlightOwner|ai-find-now/);
+  assert.match(chat, /focused/);
+  const parts = readFileSync(new URL('../src/components/AiParts.jsx', import.meta.url), 'utf8');
+  assert.match(parts, /const open = own \|\| match;/);
+  // 이어진 일을 접은 줄(RunPart)도 안에 찾는 말이 있으면 펼치므로 6곳(생각·도구·묶음·고친 파일·활동·접은 줄)
+  assert.equal((parts.match(/match=\{useFound\(/g) || []).length, 6);
+});

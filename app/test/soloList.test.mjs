@@ -1,0 +1,296 @@
+// 홈의 세션 목록 계산(src/lib/soloList.js): 검색·플랫폼·보관 거르기, 탭별 묶기(전체는 Claude·Codex 묶음), 보관된 세션 묶음, 접기·더 보기,
+// 선택 모드(클릭·Shift 범위), 보관·삭제의 확인 글과 결과 글. 자료는 지어낸 것입니다.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GROUP_ROWS, agentAnsweredText, agentSubject, countText, filterSessions, folderName, groupSessions, listItems, listSummary, manageAsk, manageBlock, manageResult, navTarget, pickRange, pickToggle, sessionItems, sessionMenuItems, sessionName, sessionNote } from '../src/lib/soloList.js';
+import { subjectJosa } from '../src/lib/format.js';
+
+const row = (key, ai, name, cwd, at, extra = {}) => ({ key, ai, id: key, name, cwd, at, ...extra });
+const rows = [
+  row('a', 'claude', '결제 오류 조사', '/Users/me/work/pay', 50),
+  row('b', 'codex', '로그 수집기', '/Users/me/work/logs', 90),
+  row('c', 'claude', 'README 정리', '/Users/me/work/pay', 70),
+  row('d', 'claude', '폴더 모름', '', 99),
+  row('e', 'codex', '주문 취소', '/Users/me/work/shop', 10, { channel: { roomId: 3, title: '주문 취소 개선', dm: false } }),
+];
+
+test('거르기: 이름·폴더·대화 이름으로 검색하고(낱말 모두 포함, 대소문자 무시) 플랫폼으로 거릅니다', () => {
+  assert.deepEqual(filterSessions(rows, { query: 'pay' }).map((r) => r.key), ['a', 'c']);
+  assert.deepEqual(filterSessions(rows, { query: '오류  PAY' }).map((r) => r.key), ['a']);
+  assert.deepEqual(filterSessions(rows, { query: '개선' }).map((r) => r.key), ['e']);
+  assert.deepEqual(filterSessions(rows, { ai: 'codex' }).map((r) => r.key), ['b', 'e']);
+  assert.deepEqual(filterSessions(rows, { ai: 'codex', query: 'logs' }).map((r) => r.key), ['b']);
+  assert.equal(filterSessions(rows, { query: '없는 말' }).length, 0);
+  assert.equal(filterSessions(null).length, 0);
+});
+
+test('묶기: 폴더별로, 가장 최근에 쓴 폴더가 위, 묶음 안도 최근순, 폴더를 모르는 세션은 맨 끝', () => {
+  const g = groupSessions(rows);
+  assert.deepEqual(g.map((x) => x.cwd), ['/Users/me/work/logs', '/Users/me/work/pay', '/Users/me/work/shop', '']);
+  assert.deepEqual(g[1].rows.map((r) => r.key), ['c', 'a']);
+  assert.equal(g[1].at, 70);
+  assert.deepEqual(folderName('/Users/me/work/pay/', '/Users/me'), { name: 'pay', path: '~/work/pay' });
+  assert.deepEqual(folderName('/Users/meow/x', '/Users/me'), { name: 'x', path: '/Users/meow/x' });
+  assert.deepEqual(folderName('', '/Users/me'), { name: '', path: '' });
+  assert.deepEqual(folderName('/', '/Users/me'), { name: '/', path: '/' });
+});
+
+test('줄 목록: 접은 폴더는 머리 줄만, 세션이 많은 폴더는 처음 몇 개와 더 보기, 고른 세션이 뒤에 있으면 펼침, 검색 중에는 모두', () => {
+  const many = Array.from({ length: 12 }, (_, i) => row(`k${i}`, 'claude', `세션 ${i}`, '/w/big', 100 - i));
+  const g = groupSessions([...many, row('z', 'codex', '하나', '/w/small', 1)]);
+  const items = listItems(g);
+  assert.deepEqual(items.map((x) => x.type), ['group', ...Array(GROUP_ROWS).fill('row'), 'more', 'group', 'row']);
+  assert.deepEqual([items[0].count, items[0].open, items[GROUP_ROWS + 1].rest], [12, true, 12 - GROUP_ROWS]);
+  assert.equal(listItems(g, { more: new Set(['/w/big']) }).filter((x) => x.type === 'row').length, 13);
+  assert.deepEqual(listItems(g, { closed: new Set(['/w/big']) }).map((x) => x.type), ['group', 'group', 'row']);
+  assert.equal(listItems(g, { selected: 'k9' }).filter((x) => x.type === 'more').length, 0);
+  assert.equal(listItems(g, { closed: new Set(['/w/big']), all: true }).filter((x) => x.type === 'row').length, 13);
+  // 하나만 더 있으면 더 보기 줄 대신 그대로 보임
+  const six = groupSessions(many.slice(0, GROUP_ROWS + 1));
+  assert.equal(listItems(six).filter((x) => x.type === 'more').length, 0);
+  assert.equal(new Set(items.map((x) => x.id)).size, items.length);
+});
+
+test('키보드 이동: ↑↓·Home·End 로 줄 사이, 묶음 머리에서 ← 접기·→ 펴기(펼쳐져 있으면 첫 세션으로), 세션 줄에서 ← 묶음 머리로', () => {
+  const at = (key, extra) => navTarget({ key, index: 2, count: 5, kind: 'row', groupIndex: 0, ...extra });
+  assert.deepEqual(at('ArrowDown'), { focus: 3 });
+  assert.deepEqual(at('ArrowUp'), { focus: 1 });
+  assert.deepEqual(at('Home'), { focus: 0 });
+  assert.deepEqual(at('End'), { focus: 4 });
+  assert.deepEqual(at('ArrowDown', { index: 4 }), { focus: 4 });
+  assert.deepEqual(at('ArrowLeft'), { focus: 0 });
+  assert.equal(at('ArrowRight'), null);
+  assert.deepEqual(at('ArrowLeft', { kind: 'group', open: true }), { toggle: true });
+  assert.equal(at('ArrowLeft', { kind: 'group', open: false }), null);
+  assert.deepEqual(at('ArrowRight', { kind: 'group', open: false }), { toggle: true });
+  assert.deepEqual(at('ArrowRight', { kind: 'group', open: true }), { focus: 3 });
+  assert.equal(at('a'), null);
+  assert.equal(navTarget({ key: 'ArrowDown', index: -1, count: 3, kind: 'row' }), null);
+});
+
+test('줄의 이름·도움말·요약 글', () => {
+  assert.equal(sessionName({ name: ' 이름 ' }), '이름');
+  assert.equal(sessionName({ name: '', fresh: true }), '새 작업');
+  assert.equal(sessionName({}), '이름 없는 작업');
+  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
+  assert.match(sessionNote(rows[4]), /‘주문 취소 개선’ 채널의 작업 공간에서 사용 중이에요\. 누르면 그 채널의 작업 공간으로 가요/);
+  assert.match(sessionNote({ elsewhere: true }), /Claude Code에서도 열려 있어/);
+  assert.equal(sessionNote({ busy: true }), '에이전트가 일하고 있어요.');
+  assert.equal(sessionNote({}), '');
+  assert.equal(listSummary(4754, 4754, false), '작업 4,754개');
+  assert.equal(listSummary(4754, 12, true), '작업 4,754개 가운데 12개 · 나머지를 불러오는 중');
+  assert.equal(listSummary(0, 0, true), '작업을 불러오는 중');
+  assert.equal(listSummary(0, 0, false), '');
+});
+
+test('홈 화면: 대화는 공통 부품(AiChat)과 홈 세션 통로(soloAi)로 그리고, 대화 전용 기능(대화에 공유·질문·작업 흐름)은 넘기지 않음', async () => {
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  assert.ok(home.includes("from './AiChat.jsx'") && home.includes('soloAi(skey)'));
+  const chat = home.slice(home.indexOf('<AiChat'), home.indexOf('/>', home.indexOf('top={((blocked')));
+  assert.ok(chat.length > 0 && !/\bchannel=|\bprefill=|ShareBox|onShare/.test(chat));
+  // 옛 홈의 구획(안 읽은 채널·즐겨찾기·최근 채널·인사)은 없음
+  for (const t of ['unreadRooms', 'recentRooms', 'favoriteRooms', 'homeGreeting', 'homeAiItems']) assert.ok(!home.includes(t), t);
+});
+
+test('화면 글: 세션 이름·폴더 이름은 "…"로 줄여 쓰지 않고 줄을 바꿔 보이며, 폴더 묶음 머리와 대화 머리 줄의 전체 경로는 말풍선으로', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  // 세션·폴더 이름에는 말줄임을 쓰지 않습니다(연결한 모델 배지 .solo-ai.llm 은 그 모델을 없애며 뺐어요).
+  assert.ok(!/\.solo-ai\.llm/.test(css));
+  // 대화 머리 줄은 늘 한 줄이라 그 제목·폴더 이름만 말줄임(최종 디자인 검토 B2: 긴 제목에서 머리 줄이 여러 줄로 깨졌음). 목록 줄은 그대로 말줄임 없음.
+  assert.ok(!/ellipsis/.test(css.replace(/\.solo-row > \.solo-ai > span \{[^}]*\}/g, '').replace(/\.desk-tab-group \.desk-tab-name \{[^}]*\}/, '').replace(/\.solo-title-text \{[^}]*\}/, '').replace(/\.solo-folder-in > span \{[^}]*\}/, '').replace(/\.solo-branch > span \{[^}]*\}/, '')));
+  assert.ok(!home.includes('…'));
+  assert.match(home, /<Tip text=\{f\.path\}/);
+  // 빈 새 대화는 폴더를 바꾸는 단추, 시작한 대화는 바꿀 수 없다는 말을 덧붙인 말풍선(둘 다 전체 경로)
+  assert.match(home, /<Tip text=\{`\$\{folder\.path\} · 첫 요청을 보내기 전까지 바꿀 수 있어요`\} className="solo-folder">/);
+  assert.match(home, /<Tip text=\{started \? `\$\{folder\.path\} · 작업을 시작한 뒤에는 폴더를 바꿀 수 없어요` : folderFree && folderBlock \? `\$\{folder\.path\} · \$\{folderBlock\}` : folder\.path\} className="solo-folder">/);
+  assert.ok(!readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8').includes("}…`"));
+});
+
+test('탭: Claude·Codex 탭은 그 플랫폼의 폴더 묶음만, 전체 탭은 Claude 묶음과 Codex 묶음(각각 폴더별·최근순), 보관된 세션은 맨 아래 플랫폼별 묶음', () => {
+  const list = [...rows, row('x', 'claude', '보관한 것', '/Users/me/work/pay', 5, { archived: true }), row('y', 'codex', '보관한 Codex', '/w', 6, { archived: true })];
+  const claude = sessionItems(list, { tab: 'claude' });
+  assert.deepEqual(claude.map((x) => x.type), ['group', 'row', 'row', 'group', 'row', 'arch']);
+  assert.ok(claude.filter((x) => x.type === 'row').every((x) => x.row.ai === 'claude' && !x.row.archived));
+  assert.deepEqual(claude.at(-1), { type: 'arch', id: 'r:claude', ai: 'claude', fold: 'arch:claude', count: 1, open: false, rows: [list[5]] });
+  // 보관된 세션 묶음을 펼치면 그 플랫폼의 보관된 세션이 폴더별로
+  const opened = sessionItems(list, { tab: 'claude', archOpen: new Set(['arch:claude']) });
+  assert.deepEqual(opened.slice(-3).map((x) => [x.type, x.row?.key || x.fold]), [['arch', 'arch:claude'], ['group', 'arch|claude|/Users/me/work/pay'], ['row', 'x']]);
+  const all = sessionItems(list, { tab: '' });
+  assert.deepEqual(all.filter((x) => x.type === 'ai' || x.type === 'arch').map((x) => `${x.type}:${x.ai}:${x.count}`), ['ai:claude:3', 'ai:codex:2', 'arch:claude:1', 'arch:codex:1']);
+  const ai = all.findIndex((x) => x.type === 'ai' && x.ai === 'codex');
+  assert.ok(all.slice(0, ai).filter((x) => x.type === 'row').every((x) => x.row.ai === 'claude'));
+  assert.ok(all.slice(ai).filter((x) => x.type === 'row').every((x) => x.row.ai === 'codex'));
+  // 플랫폼 묶음을 접으면 그 머리만, 같은 폴더도 플랫폼마다 따로 접힘
+  const shut = sessionItems(list, { tab: '', closed: new Set(['ai:claude']) });
+  assert.deepEqual(shut.slice(0, 2).map((x) => x.type), ['ai', 'ai']);
+  assert.equal(new Set(all.map((x) => x.id)).size, all.length);
+  assert.deepEqual(filterSessions(list, { archived: true }).map((r) => r.key), ['x', 'y']);
+  assert.equal(filterSessions(list, { archived: false }).length, rows.length);
+  assert.deepEqual(navTarget({ key: 'ArrowLeft', index: 0, count: 3, kind: 'ai', open: true }), { toggle: true });
+  assert.deepEqual(navTarget({ key: 'ArrowRight', index: 0, count: 3, kind: 'arch', open: false }), { toggle: true });
+});
+
+test('고정한 세션은 목록 맨 위에 한 번만 보이고, 플랫폼 검색과 보관·대화 규칙을 따른다', () => {
+  const pinned = row('pin', 'claude', '자주 쓰는 세션', '/w', 1, { pinned: true });
+  const normal = row('normal', 'claude', '일반 세션', '/w', 2);
+  const other = row('other', 'codex', 'Codex 고정', '/w2', 3, { pinned: true });
+  const linked = row('linked', 'claude', '작업 세션', '/w3', 4, { pinned: true, channel: { roomId: 4, title: '팀' } });
+  const archived = row('arch', 'claude', '보관 세션', '/w4', 5, { pinned: true, archived: true });
+  const all = sessionItems([pinned, normal, other, linked, archived], { tab: '' });
+  assert.deepEqual(all.slice(0, 4).map((x) => x.type === 'row' ? x.row.key : x.type), ['pinned', 'pin', 'other', 'ai']);
+  assert.equal(all.filter((x) => x.type === 'row' && x.row.key === 'pin').length, 1);
+  const pinnedEnd = all.findIndex((x) => x.type === 'ai' || x.type === 'group' || x.type === 'arch');
+  assert.equal(all.slice(0, pinnedEnd).some((x) => x.type === 'row' && x.row.key === 'linked'), false, '작업 세션은 고정 영역에 없어야 함');
+  assert.equal(all.some((x) => x.type === 'row' && x.row.key === 'arch'), false, '보관 세션은 고정 영역에 없어야 함');
+  const claude = sessionItems([pinned, normal, other], { tab: 'claude' });
+  assert.deepEqual(claude.slice(0, 2).map((x) => x.type === 'row' ? x.row.key : x.type), ['pinned', 'pin']);
+  const pinMenu = sessionMenuItems({ key: 'pin', pinned: true, has: true }, { resume: { ok: true } });
+  assert.equal(pinMenu.items[0].label, '작업 고정 해제');
+  const normalMenu = sessionMenuItems({ key: 'normal', pinned: false, has: true }, { resume: { ok: true } });
+  assert.equal(normalMenu.items[0].label, '작업 고정');
+  const linkedMenu = sessionMenuItems({ key: 'linked', pinned: true, channel: { title: '팀' }, has: true }, { resume: { ok: false } });
+  assert.equal(linkedMenu.items.some((x) => x.id === 'pin'), false);
+});
+
+test('고정 그룹 머리는 키보드 이동과 폴더 일괄 처리에서 일반 세션으로 섞이지 않는다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  assert.match(home, /it\.type === 'day' \|\| it\.type === 'pinned'/);
+  assert.match(home, /skipPinned: !archived/);
+});
+
+test('선택 모드: 누르면 더하고 빼고, Shift 는 기준부터 사이를 모두(선택할 수 없는 세션은 건너뜀)', () => {
+  const order = ['a', 'b', 'c', 'd', 'e'];
+  const ok = (k) => k !== 'c';
+  let st = pickToggle(null, 'a', ok);
+  assert.deepEqual(st, { all: false, keys: ['a'], except: [], anchor: 'a' });
+  st = pickRange(st, 'e', order, ok);
+  assert.deepEqual([st.keys.sort(), st.anchor], [['a', 'b', 'd', 'e'], 'e']);
+  st = pickToggle(st, 'b', ok);
+  assert.deepEqual(st.keys.sort(), ['a', 'd', 'e']);
+  assert.deepEqual(pickToggle(st, 'c', ok).keys.sort(), ['a', 'd', 'e'], '선택할 수 없는 세션');
+  // 거꾸로 범위, 기준이 없으면 하나만
+  assert.deepEqual(pickRange({ keys: [], anchor: 'd' }, 'b', order, ok).keys.sort(), ['b', 'd']);
+  assert.deepEqual(pickRange({ keys: [], anchor: 'zz' }, 'b', order, ok).keys, ['b']);
+  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
+  assert.match(manageBlock(rows[4]), /채널의 작업 공간에서 사용 중이에요/);
+  assert.equal(manageBlock({ busy: true }), '', '일하는 중은 막지 않고 확인 창에서 알린 뒤 멈추고 정리');
+  assert.match(manageBlock({ elsewhere: true }), /다른 앱\(Claude 앱·Claude Code\)에서 열려 있어요/);
+  assert.equal(manageBlock({ elsewhere: true }, { action: 'archive' }), '', '다른 앱에서 열린 세션도 보관은 함');
+  assert.equal(manageBlock(rows[0]), '');
+});
+
+test('보관·삭제 확인 글: 질문 한 줄(개수와 플랫폼) + 보조 한 줄, 하나면 그 이름으로', async () => {
+  const { splitConfirmTitle } = await import('../src/lib/confirmText.js');
+  const claude149 = Array.from({ length: 149 }, (_, i) => row(`c${i}`, 'claude', `세션 ${i}`, '/w', i));
+  // 질문 한 줄 + 꼭 필요할 때만 짧은 보조 한 줄(문구 길이 기준). 건너뛸 수 같은 세부는 결과 알림으로.
+  assert.deepEqual(splitConfirmTitle(manageAsk('delete', claude149)), { q: '작업 149개를 삭제할까요?', sub: '되돌릴 수 없어요.' });
+  assert.deepEqual(splitConfirmTitle(manageAsk('delete', [rows[0]], { name: '결제 오류 조사' })), { q: '‘결제 오류 조사’ 작업을 삭제할까요?', sub: '되돌릴 수 없어요.' });
+  assert.deepEqual(splitConfirmTitle(manageAsk('archive', rows.slice(0, 3))), { q: '작업 3개를 보관할까요?', sub: 'Claude 작업은 ohabout 목록에서만 숨겨요.' });
+  assert.deepEqual(splitConfirmTitle(manageAsk('unarchive', [rows[1]])), { q: '작업 1개를 보관 해제할까요?', sub: '' });
+  // 일하는 중인 세션: 하던 일을 멈추고 정리한다고 알림
+  assert.deepEqual(splitConfirmTitle(manageAsk('archive', [rows[1]], { name: '결제', busy: 1 })), { q: '‘결제’ 작업을 보관할까요?', sub: '보관된 작업에서 꺼낼 수 있어요. 지금 일하는 중이라 하던 일을 멈추고 보관해요.' });
+  assert.match(manageAsk('archive', rows.slice(0, 3), { busy: 2 }), /2개는 일하는 중이라 하던 일을 멈추고 보관해요\.$/);
+  assert.equal(countText([]), '작업 0개');
+});
+
+test('일괄 처리 결과 글: 모두 했는지, N개 중 M개, 중지·건너뜀·실패 까닭', () => {
+  assert.deepEqual(manageResult({ action: 'delete', total: 149, done: 149, ok: 149, skipped: {}, failed: 0 }), { text: '149개를 삭제했어요.', kind: '' });
+  assert.equal(manageResult({ action: 'delete', total: 2999, done: 2999, ok: 2998, skipped: { elsewhere: 1 }, failed: 0 }).text, '2,998개를 삭제했어요. 1개는 다른 앱(Claude 앱·Claude Code)에서 열려 있는 작업이라 건너뛰었어요.');
+  const r = manageResult({ action: 'archive', total: 10, done: 6, ok: 3, stopped: true, skipped: { channel: 1, busy: 1, elsewhere: 0, fresh: 0 }, failed: 1, reason: '없는 세션이에요. 다시 읽어 주세요.' });
+  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
+  assert.equal(r.text, '3개를 보관했어요. 중지해서 4개는 남았어요. 1개는 채널이나 다이렉트 메시지에서 사용하는 작업이라 건너뛰었어요. 1개는 하던 일이 멈추지 않는 작업이라 건너뛰었어요. 1개는 하지 못했어요. 없는 세션이에요.');
+  assert.equal(r.kind, 'error');
+  assert.match(manageResult({ action: 'unarchive', total: 2, done: 2, ok: 2, skipped: {}, failed: 0 }).text, /^2개를 보관 해제했어요\.$/);
+  assert.deepEqual(manageResult(null), { text: '', kind: '' });
+  // 하나만 정리하다 건너뛰면 "0개를 삭제했어요." 대신 까닭만
+  assert.equal(manageResult({ action: 'delete', total: 1, done: 1, ok: 0, skipped: { elsewhere: 1 }, failed: 0 }).text, '다른 앱(Claude 앱·Claude Code)에서 열려 있는 작업이라 삭제하지 못했어요.');
+});
+
+test('Claude 보관은 ohabout 목록에서만 숨긴다고 알림, 대화에서 쓰는 세션은 따로 셈', async () => {
+  const { splitConfirmTitle } = await import('../src/lib/confirmText.js');
+  assert.deepEqual(splitConfirmTitle(manageAsk('archive', [{ ai: 'claude' }, { ai: 'codex' }])), { q: '작업 2개를 보관할까요?', sub: 'Claude 작업은 ohabout 목록에서만 숨겨요.' });
+  assert.deepEqual(splitConfirmTitle(manageAsk('archive', [{ ai: 'codex' }])), { q: '작업 1개를 보관할까요?', sub: '보관된 작업에서 꺼낼 수 있어요.' });
+  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
+  assert.equal(manageResult({ action: 'archive', total: 3, done: 3, ok: 1, skipped: { channel: 2 }, failed: 0 }, { claude: true }).text, '1개를 보관했어요. 2개는 채널이나 다이렉트 메시지에서 사용하는 작업이라 건너뛰었어요. Claude 작업은 Claude 앱 목록에 그대로 있어요.');
+  assert.equal(manageResult({ action: 'archive', total: 1, done: 1, ok: 1, skipped: {}, failed: 0 }).text, '1개를 보관했어요.');
+});
+
+test('새 답변 이동은 읽지 않은 개인 대화만 순환하고 표시 중인 답을 다시 찾아갈 수 있습니다', async () => {
+  const { nextUnreadReply } = await import('../src/lib/soloList.js');
+  const a = { key: 'a', unreadReply: 'r1' }, b = { key: 'b', unreadReply: 'r2' };
+  const rows = [{ key: 'seen' }, { key: 'old', archived: true, unreadReply: 'ro' }, a, { key: 'room', channel: {}, unreadReply: 'rc' }, b];
+  assert.equal(nextUnreadReply(rows, null), a);
+  assert.equal(nextUnreadReply(rows, { key: 'a', id: 'r1' }), b);
+  assert.equal(nextUnreadReply(rows, { key: 'b', id: 'r2' }), a);
+  assert.equal(nextUnreadReply([a], { key: 'a', id: 'r1' }), a);
+  assert.equal(nextUnreadReply([{ ...b, unreadReply: null }], null), null);
+});
+
+test('세션 상태: 내 차례 > 일하는 중 > 실패 > 끝남 하나만, 말풍선 글은 기다리는 종류·오류 까닭 한 줄', async () => {
+  const { forgetFailed, failNote, sessionStatus, waitKind, waitingSessions } = await import('../src/lib/soloList.js');
+  assert.equal(waitKind({ choice: {} }), 'question');
+  assert.equal(waitKind({ kind: 'plan' }), 'plan');
+  assert.equal(waitKind({ tool: 'ExitPlanMode' }), 'plan');
+  assert.equal(waitKind({ form: {} }), 'form');
+  assert.equal(waitKind({ tool: 'Bash' }), 'approval');
+  // 홈 세션(문자열 키)만, 세션마다 먼저 온 요청의 종류. 채널(숫자 roomId)은 뺌
+  const waiting = waitingSessions([{ roomId: 'solo:claude:a', tool: 'Bash' }, { roomId: 'solo:claude:a', choice: {} }, { roomId: 'solo:codex:b', choice: {} }, { roomId: 7 }]);
+  assert.deepEqual([...waiting], [['solo:claude:a', 'approval'], ['solo:codex:b', 'question']]);
+  assert.deepEqual(sessionStatus({ wait: 'plan', busy: true, failed: 'x', unread: true }), { state: 'turn', tip: '계획 확인을 기다려요' });
+  assert.deepEqual(sessionStatus({ wait: 'question' }), { state: 'turn', tip: '질문에 답을 기다려요' });
+  assert.deepEqual(sessionStatus({ wait: 'approval' }), { state: 'turn', tip: '승인을 기다려요' });
+  assert.deepEqual(sessionStatus({ busy: true, failed: 'x', unread: true }), { state: 'busy', tip: '일하는 중' });
+  assert.deepEqual(sessionStatus({ failed: '작업을 끝내지 못했어요. 네트워크가 끊겼어요.\n자세한 내용', unread: true }), { state: 'failed', tip: '멈췄어요: 네트워크가 끊겼어요.' });
+  assert.deepEqual(sessionStatus({ unread: true }), { state: 'done', tip: '새 답변' });
+  assert.deepEqual(sessionStatus({}), { state: '', tip: '' });
+  assert.equal(failNote('가'.repeat(120)).length, 80);
+  assert.equal(failNote(''), '');
+  // 실패 표시 지우기: 지울 것이 없으면 같은 객체(다시 그리지 않음)
+  const failed = { a: '오류', b: '오류' };
+  assert.equal(forgetFailed(failed, ['c']), failed);
+  assert.deepEqual(forgetFailed(failed, ['a', 'c']), { b: '오류' });
+  assert.deepEqual(forgetFailed(failed, 'b'), { a: '오류' });
+});
+
+// 말씨 기준(docs/glossary.md): 에이전트 대화의 답 알림은 '홈에서 내 AI가 답했어요.' 대신 에이전트 이름과 대화 이름으로 알려요.
+test('에이전트 대화 알림: 에이전트 이름·대화 이름, 받침에 맞는 조사, 이름을 모르면 "에이전트가"', () => {
+  assert.equal(agentAnsweredText('cursor', '로그인 버그 고치기'), 'Cursor가 ‘로그인 버그 고치기’에 답했어요.');
+  assert.equal(agentAnsweredText('copilot', ''), 'GitHub Copilot이 답했어요.');
+  assert.equal(agentAnsweredText(undefined, ''), '에이전트가 답했어요.');
+  // 에이전트 대화의 주어는 설정 › 에이전트 연결과 같은 이름(최종 디자인 검토 B4·G10: 두 앱 "Claude Code")
+  assert.equal(agentSubject('claude'), 'Claude Code가');
+  assert.deepEqual(['Codex', 'Devin', 'Grok', 'OpenCode 2', '기획', '프론트', 'v3'].map(subjectJosa), ['가', '이', '이', '가', '이', '가', '이']);
+});
+
+// 사용자 결정 '연결됨 + 대화 있음'(폰의 에이전트 칩과 같은 기준): [모두 연결] 뒤 '설치 필요'까지 23개가 다 보이던 것을 고쳤어요.
+test('에이전트 고르기 항목: 연결된(쓸 수 있는) 에이전트 먼저, 그다음 끊겼어도 지난 대화가 남은 에이전트(off)', async () => {
+  const { agentChoices } = await import('../src/lib/soloList.js');
+  const check = {
+    claude: { connected: true, available: true },
+    codex: { connected: true, available: true, login: 'needed' }, // 로그인 필요는 쓸 수 없음
+    cursor: { connected: true, available: false }, // 설치 필요
+    gemini: { connected: false, available: true }, // 연결 끊김
+    kiro: { connected: true, available: true, login: 'unknown' }, // 로그인 확인 불가는 쓸 수 있음
+  };
+  const rows = [{ key: 'a', ai: 'gemini' }, { key: 'b', ai: 'codex' }, { key: 'c', ai: 'claude' }];
+  assert.deepEqual(agentChoices(check, rows).map((x) => `${x.id}:${x.off}`), ['claude:false', 'kiro:false', 'codex:true', 'gemini:true']);
+  // 대화도 연결도 없는 cursor 는 빠짐. 고른 값은 둘 다 아니어도 남김(단추가 비지 않게)
+  assert.deepEqual(agentChoices(check, [], 'cursor').map((x) => `${x.id}:${x.off}`), ['claude:false', 'kiro:false', 'cursor:true']);
+  assert.deepEqual(agentChoices(null, []), []);
+});
+
+test('에이전트 고르기 메뉴: 항목마다 플랫폼 아이콘, 끊긴 것은 흐리게 + "연결 안 됨"(공용 Select 의 선택 기능)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
+  assert.match(home, /chips\.map\(\(\{ id, off \}\) => \(\{ value: id, label: agentName\(id\), icon: <AgentIcon icon=\{agentIconOf\(id\)\} label=\{agentName\(id\)\} size=\{14\} \/>, muted: off, hint: off \? '연결 안 됨' : undefined \}\)\)/);
+  assert.match(home, /const chips = useMemo\(\(\) => agentChoices\(check, rows, agent\), \[check, rows, agent\]\);/);
+  // icon·muted 는 선택: 주지 않은 다른 Select 는 예전 그대로
+  assert.match(ui, /<MenuItem checked=\{o\.value === value\} disabled=\{o\.disabled\} hint=\{o\.hint\} icon=\{o\.icon\} muted=\{o\.muted\} onClick=\{\(\) => pick\(o\)\}>/);
+  assert.match(ui, /\{\(icon \|\| current\?\.icon\) && <span className="select-icon" aria-hidden="true">\{icon \|\| current\.icon\}<\/span>\}/);
+  assert.match(ui, /className=\{`menu-item\$\{danger \? ' danger' : ''\}\$\{muted \? ' muted' : ''\}`\}/);
+});

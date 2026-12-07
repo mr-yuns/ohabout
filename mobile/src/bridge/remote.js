@@ -1,0 +1,386 @@
+// 원격 내 AI의 폰 쪽 연결 API(docs/remote-ai.md): 폰에서 홈 대화·채널의 내 AI를 쓰면 실제 실행은 같은 사용자의 Mac이 하고, 결과가 실시간으로 옵니다.
+// 요청과 이벤트는 방 서버 소켓의 { type: 'remote' } 메시지로 오가고, 내 공개 열쇠로 잠겨 있어 서버는 읽지 못합니다(app/core/remote.mjs).
+// 화면은 이 객체(room.remote)만 씁니다. 열쇠는 다리 안에만 있고, 화면은 평문 결과와 이벤트만 받습니다.
+//
+//   remote.macs                       내 Mac 목록 [{ sid, device, online, lastSeen, activeAt? }] (서버의 mac_status)
+//   remote.mac                        지금 요청을 보낼 Mac(고른 Mac, 없으면 가장 최근에 쓴 켜진 Mac). 없으면 null
+//   remote.pickMac(sid|null)          보낼 Mac 고르기(null 이면 자동)
+//   remote.macGen                     보낼 Mac 이 (다시) 켜질 때마다 1씩 오름. Mac 앱이 다시 시작돼 같은 Mac 이 꺼졌다 켜진 것도 셈(화면이 목록을 다시 받는 신호)
+//   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
+//   remote.solo.list()/history(key, cursor)/read(key)/start(ai, folder)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
+//   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
+//   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
+//   remote.approvals.list()/respond(id, answer, expectedMacSid)
+//   remote.ask.status()/start({ question, spaceId, turns })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
+//     폰이 보낼 수 있는 값은 질문·워크스페이스·앞선 질문과 답뿐이에요(읽을 방·글은 Mac 이 정함).
+//   remote.on('macs' | 'stream' | 'activity' | 'entry' | 'error' | 'approval' | 'approval_closed' | 'settings', fn)
+//   remote.solo.on(ev, fn) · remote.room.on(ev, fn): 그 종류의 범위 이벤트만 · remote.approvals.on('request' | 'closed', fn)
+//   StreamView: watch() 결과와 stream 이벤트로 지금 진행의 조각 목록을 유지하는 도우미(화면이 씀)
+//
+// 출처 확인(app/core/remote.mjs sealSigned·openSigned): 보내는 요청마다 이 계정의 서명을 붙이고, 받은 결과·이벤트의 서명을 확인합니다.
+//   · 서명이 맞지 않는 것은 버립니다(서버가 만든 가짜).
+//   · 서명이 없는 것(옛 Mac)은 받습니다. 다만 서명을 한 번이라도 보낸 Mac 의 서명 없는 것은 버립니다(옛 모양으로 되돌려 끼우기 막기). requireSigned 면 모두 버립니다.
+//   · 받는 기기: Mac 이 서명하며 알려 준 기기 번호를 기억해 두었다가(처음 info 응답 뒤) 그 Mac 으로 보내는 요청에 실어, 다른 Mac 으로 돌려 쓰지 못하게 합니다.
+//   · 옛 Mac 은 서명 필드를 모르고 무시하므로 요청은 예전처럼 동작합니다. 새 Mac 이 서명 없는 요청(옛 폰)을 거절하면 code 'phone_update' 로 옵니다.
+//
+// 실패는 Error(code, message)로 던집니다. code: offline(켜진 Mac 없음·연결 끊김) · timeout · remote_off(Mac 설정에서 꺼짐) · approvals_off ·
+// answered(이미 답한 승인) · phone_update(폰 앱을 업데이트해야 함) · mac_changed · mac_only · folder_unconfirmed · bad_request · bad_op · too_big · rate_limited · busy · 그 밖에 Mac이 돌려준 코드
+import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSigned } from '@core/index.mjs';
+
+const TIMEOUT_MS = 30e3;
+const SID = /^[0-9a-f]{24}$/;
+const AGENT_ID = /^[a-z0-9-]+$/;
+const DROPPED_AGENTS = new Set(['llm', 'internal']);
+const err = (code, message) => Object.assign(new Error(message), { code });
+const SERVER_ERRORS = {
+  offline: '켜져 있는 내 Mac이 없어요.',
+  too_big: '보낼 내용이 너무 커요.',
+  rate_limited: '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.',
+  busy: 'Mac이 바빠서 받지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+  bad_request: '요청 모양이 맞지 않아요.',
+};
+const FULL_PARTS_MAX = 8; // 선명한 그림 조각 수 상한(Mac 은 1M 글자 ÷ 180K = 6조각까지 줌)
+const FULL_RETRY_MS = 2500; // 선명한 그림 조각이 잦다고 거절되면(rate_limited) 쉬는 시간: 2.5초 → 5초 → 10초 → 20초(조금씩 흔들어서)
+const FULL_RETRIES = 4;
+const FULL_RETRY_MAX_MS = 20e3;
+const BAD_IMAGE = '이미지를 받지 못했어요.';
+const IMAGE_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+/** Mac 이 준 그림 주소가 흔한 그림 종류의 data URL 인지 확인하고 돌려줘요. 아니면 bad_image. */
+export function imageData(src) {
+  if (typeof src !== 'string' || !IMAGE_DATA.test(src)) throw err('bad_image', BAD_IMAGE);
+  return src;
+}
+const RECONNECTING = 'Mac과 다시 연결하고 있어요. 잠시 뒤 다시 시도해 주세요.';
+const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
+const soloScope = (key) => ({ kind: 'solo', key });
+const roomScope = (roomId) => ({ kind: 'room', roomId });
+
+export class RemoteAi extends Emitter {
+  /**
+   * @param {object} o
+   * @param {(msg: object) => void} o.send 방 서버 소켓으로 보내기
+   * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array, signPublicKey:string, signKey:Uint8Array}|null)} o.me 내 열쇠(로그인 전이면 null)
+   * @param {boolean} [o.requireSigned] 서명 없는 Mac 의 결과·이벤트도 버림(옛 Mac 을 더 이상 받지 않을 때)
+   * @param {{get:(userId:number)=>boolean, set:(userId:number)=>void}} [o.signedStore] 이 계정이 서명을 받은 적 있다는 표시의 보관소
+   * @param {number} [o.timeoutMs] 답을 기다리는 시간 @param {() => number} [o.now]
+   */
+  constructor({ send, me, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, requireSigned = false, signedStore = null }) {
+    super();
+    this.requireSigned = requireSigned;
+    this.deviceOf = new Map(); // Mac 세션 번호 → 그 Mac 이 서명하며 알려 준 기기 번호
+    this.signedStore = signedStore; // { get(userId): boolean, set(userId): void } 서명을 받은 계정 표시를 기기에 남김(재실행 뒤에도 유지)
+    this.signedUsers = new Set(); // 서명 있는 메시지를 한 번이라도 받은 계정
+    this.retryMs = retryMs;
+    this.sendFn = send;
+    this.meFn = me;
+    this.timeoutMs = timeoutMs;
+    this.now = now;
+    this.macs = [];
+    this.picked = null;
+    this.macGen = 0;
+    this.waiting = new Map(); // 요청 번호 → { resolve, reject, timer, macSid }
+    this.replay = new RemoteReplay({ now });
+    const scoped = (kind) => ({
+      on: (ev, fn) => this.on(ev, (data) => { if (data?.scope?.kind === kind) fn(data); }),
+    });
+    this.solo = {
+      ...scoped('solo'),
+      list: () => this.request('solo.list').then((v) => v.rows),
+      history: (key, cursor = null) => this.request('solo.history', { key, cursor }),
+      read: (key) => this.request('solo.read', { key }), // 보고 있는 작업의 새 답변을 읽음으로(Mac 의 점도 꺼짐)
+      start: (ai, folder = '', model) => this.request('solo.start', { ai, folder, ...(model ? { model } : {}) }).then((v) => v.key),
+      send: (key, text, { image } = {}) => this.request('solo.send', { key, text, ...(image ? { image: imagePayload(image) } : {}) }),
+      stop: (key) => this.request('solo.stop', { key }),
+      watch: (key) => this.request('solo.watch', { key }),
+      unwatch: (key) => this.request('unwatch', { scope: soloScope(key) }),
+    };
+    this.room = {
+      ...scoped('room'),
+      ask: (roomId, text, { image } = {}) => this.request('room.ask', { roomId, text, ...(image ? { image: imagePayload(image) } : {}) }),
+      log: (roomId, cursor = null) => this.request('room.log', { roomId, cursor }),
+      stop: (roomId) => this.request('room.stop', { roomId }),
+      watch: (roomId) => this.request('room.watch', { roomId }),
+      unwatch: (roomId) => this.request('unwatch', { scope: roomScope(roomId) }),
+    };
+    // 작업 공간(3a): 보기·[작업 공간 열기](carry: 옛 기록 이어 가기). 닫기는 Mac 에서만(지울 것을 Mac 에서 확인). 바뀌면 'ws' 이벤트.
+    this.ws = {
+      info: (roomId) => this.request('ws.info', { roomId }).then((v) => v.workspace),
+      open: (roomId, { carry = false, folder } = {}) => this.request('ws.open', { roomId, carry: carry === true, ...(folder !== undefined ? { folder } : {}) }).then((v) => v.workspace),
+      // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac 이 할 일·차례·작업 공간을 다시 봐요. carry: true·false·null(옛 대화가 있으면 Mac 이 ws_choose 로 돌려보냄)
+      flowStart: (roomId, taskId, { carry = null, folder } = {}) => this.request('ws.flowStart', { roomId, taskId, carry, ...(folder !== undefined ? { folder } : {}) }),
+      flowNote: (roomId, taskId, text, { carry = null, folder } = {}) => this.request('ws.flowNote', { roomId, taskId, text, carry, ...(folder !== undefined ? { folder } : {}) }),
+      // 남의 글이 든 세션 알림 닫기(3a-2)
+      noticeClose: (roomId) => this.request('ws.noticeClose', { roomId }).then((v) => v.workspace),
+      memoryOk: (roomId) => this.request('ws.memoryOk', { roomId }).then((v) => v.workspace),
+      // 봇 → 작업 공간 넘기기(3b): 카드의 [넘기기](Mac 이 카드·글을 다시 읽어 처리), 결과의 [방에 올리기]·[다시 하기]. carry: true·false·null(ws_choose)
+      handoff: (roomId, messageId, { carry = null, folder } = {}) => this.request('ws.handoff', { roomId, messageId, carry, ...(folder !== undefined ? { folder } : {}) }),
+      handoffPost: (roomId, entryId, text) => this.request('ws.handoffPost', { roomId, entryId, text }),
+      handoffRetry: (roomId, entryId) => this.request('ws.handoffRetry', { roomId, entryId }),
+      // 작업 공간 플랫폼 바꾸기(4단계): Mac 이 준비·바쁨을 다시 보고 바꿔요. → { changed, count, workspace }
+      platform: (roomId, platform) => this.request('ws.platform', { roomId, platform }),
+      // → 해제 함수
+      on: (roomId, fn) => { const h = (data) => { if (data?.scope?.kind === 'room' && data.scope.roomId === roomId) fn(data.workspace); }; this.on('ws', h); return () => this.off('ws', h); },
+    };
+    // 도구 결과 이미지(Mac 이 보관한 참조로, Mac 이 줄여 줌) → data URL. image: 답 카드의 작은 그림, full: 크게 볼 선명한 그림(조각으로 받아 이어 붙임)
+    this.ai = { image: (ref) => this.request('ai.image', { ref }).then((v) => v.src), full: (ref) => this.#fullImage(ref) };
+    // 서비스 봇 실행 기록 한 쪽(실행한 Mac 에만 있음): 켜진 Mac 하나에 물어요(ui/serviceBots.js loadRunLog 가 쪽을 이어 붙임)
+    // 기억 정리 [되돌리기](PR 13): 봇 폴더가 있는 실행 Mac 에서 해요(ui/serviceBots.js revertUpkeepOnMac 이 켜진 Mac 에 차례로 물음)
+    this.svcBots = {
+      runLog: (macSid, botId, runId, part = 0) => this.requestTo(macSid, 'svcBots.runLog', { botId, runId, part }),
+      revertUpkeep: (macSid, botId, runId, force = false) => this.requestTo(macSid, 'svcBots.revertUpkeep', { botId, runId, force }),
+    };
+    // AI에게 묻기(이 Mac 화면의 묻기를 원격으로): 상태·시작·멈춤은 요청, 답은 ask 이벤트. 메시지 찾기(find)는 Mac 의 찾기 색인에서 미리보기·방·시각만 받아요.
+    this.ask = {
+      status: () => this.request('ask.status'),
+      start: ({ question, spaceId = null, turns = [] }) => this.request('ask.start', { question, spaceId, turns }),
+      stop: (id) => this.request('ask.stop', { id }),
+      find: (query, spaceId = null) => this.request('ask.find', { query, spaceId }).then((v) => v.hits || []),
+      on: (fn) => this.on('ask', fn),
+      off: (fn) => this.off('ask', fn),
+    };
+    this.approvals = {
+      list: () => this.request('approval.list').then((v) => v.items),
+      respond: (id, answer, expectedMacSid) => this.request('approval.respond', { id, answer }, expectedMacSid),
+      on: (ev, fn) => this.on(ev === 'closed' ? 'approval_closed' : 'approval', ev === 'closed' ? fn : (data) => fn(data.approval)),
+    };
+  }
+
+  // 선명한 그림: Mac 이 AI_FULL_PART 글자씩 나눠 줘요(서버가 메시지 하나를 256K 글자까지만 넘김). 0번 조각의 parts·total 을 보고 나머지를 차례로 받아요.
+  // 조각을 모르는 옛 Mac 은 size 를 모른 채 작은 그림을 한 번에 주므로 그것을 그대로 써요.
+  // 잦다고 거절되면(rate_limited) 쉬는 시간을 두 배씩 늘려(최대 20초, 흔들어서) FULL_RETRIES 번까지 다시 청해요. 다른 오류는 바로 알려요.
+  async #fullImage(ref) {
+    const part = async (n) => {
+      for (let tries = 0; ; tries += 1) {
+        try { return await this.request('ai.image', { ref, size: 'full', part: n }); } catch (e) {
+          if (e?.code !== 'rate_limited' || tries >= FULL_RETRIES) throw e;
+          const wait = Math.min(FULL_RETRY_MAX_MS, this.retryMs * 2 ** tries) * (0.85 + Math.random() * 0.3);
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
+    };
+    const first = await part(0);
+    if (first?.parts === undefined) return imageData(first?.src);
+    const { parts, total } = first;
+    if (!Number.isSafeInteger(parts) || parts < 1 || parts > FULL_PARTS_MAX || !Number.isSafeInteger(total) || first.part !== 0) throw err('bad_image', BAD_IMAGE);
+    let src = String(first.src ?? '');
+    for (let n = 1; n < parts; n += 1) {
+      const v = await part(n);
+      if (v?.part !== n || v.parts !== parts || v.total !== total || typeof v.src !== 'string') throw err('bad_image', BAD_IMAGE);
+      src += v.src;
+    }
+    if (src.length !== total) throw err('bad_image', BAD_IMAGE);
+    return imageData(src);
+  }
+
+  /** 지금 요청을 보낼 Mac: 고른 Mac(켜져 있을 때), 없으면 마지막 입력이 가장 최근인 켜진 Mac. */
+  get mac() {
+    const online = this.macs.filter((m) => m.online);
+    if (this.picked) return online.find((m) => m.sid === this.picked) || null;
+    if (!online.length) return null;
+    const at = (m) => Math.max(m.activeAt || 0, Date.parse(m.lastSeen || '') || 0);
+    return online.reduce((a, b) => (at(b) > at(a) ? b : a));
+  }
+
+  pickMac(sid) {
+    const before = this.mac?.sid || null;
+    this.picked = typeof sid === 'string' && SID.test(sid) ? sid : null;
+    if (this.mac && this.mac.sid !== before) this.macGen += 1;
+    this.emit('macs', this.macs);
+  }
+
+  // 예전 Mac 은 없앤 에이전트(API 키로 연결한 모델 'llm')도 알려 줄 수 있어 그것과 내부용('internal')은 버리고,
+  // Claude·Codex 와 Mac 에서 연결한 ACP 에이전트(Cursor·Gemini CLI 등, id 는 영문 소문자·숫자·하이픈)는 받습니다.
+  async info() {
+    const info = await this.request('info');
+    return { ...info, ais: (info?.ais || []).filter((ai) => typeof ai?.id === 'string' && AGENT_ID.test(ai.id) && !DROPPED_AGENTS.has(ai.id)) };
+  }
+
+  /** 에이전트 사용 한도(Claude·Codex 의 5시간·주간 한도). Mac 이 받아 둔 값이라 자주 불러도 플랫폼에 다시 묻지 않아요. 옛 Mac 은 요청을 몰라 오류가 나요. */
+  limits() {
+    return this.request('limits');
+  }
+
+  /**
+   * 요청을 보내고 Mac의 결과를 기다립니다. 결과가 실패면 code 가 붙은 Error 로 던집니다.
+   * @returns {Promise<any>} Mac이 돌려준 value
+   */
+  request(op, args = {}, expectedMacSid) {
+    const mac = this.mac;
+    if (mac && expectedMacSid && mac.sid !== expectedMacSid) return Promise.reject(err('mac_changed', '선택한 Mac이 바뀌었어요. 승인 요청을 다시 열어 주세요.'));
+    return this.#send(mac, op, args);
+  }
+
+  /** 정한 Mac 한 대(켜져 있을 때)에 요청을 보내요(서비스 봇 실행 기록처럼 그 일을 한 Mac 에 물어야 할 때). */
+  requestTo(macSid, op, args = {}) {
+    return this.#send(this.macs.find((m) => m.online && m.sid === macSid) || null, op, args);
+  }
+
+  #send(mac, op, args) {
+    const me = this.meFn();
+    if (!me) return Promise.reject(err('locked', '로그인이 풀렸어요. 다시 로그인해 주세요.'));
+    if (!mac) return Promise.reject(err('offline', SERVER_ERRORS.offline));
+    let sealed;
+    const to = this.deviceOf.get(mac.sid) || '';
+    try {
+      sealed = sealSigned({ op, args }, me, { dir: REMOTE_DIR.toMac, to, at: this.now() });
+    } catch (e) {
+      return Promise.reject(err('bad_request', e?.message || SERVER_ERRORS.bad_request));
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(sealed.id);
+        reject(err('timeout', 'Mac이 답하지 않아요. Mac이 켜져 있는지 확인해 주세요.'));
+      }, this.timeoutMs);
+      this.waiting.set(sealed.id, { resolve, reject, timer, macSid: mac.sid, to });
+      // 보내는 쪽이 false 를 돌려주면 소켓이 열려 있지 않아 요청이 나가지 못한 거예요(폰이 다시 붙는 중).
+      // 예전에는 소리 없이 버려진 채 30초를 기다리다 "Mac이 답하지 않아요"로 끝나, Mac 에는 요청이 오지 않는데 스피너만 돌았어요(최종 검토 B3).
+      if (this.sendFn({ type: 'remote', id: sealed.id, toSid: mac.sid, body: sealed.body }) === false) this.#settle(sealed.id, null, err('offline', RECONNECTING));
+    });
+  }
+
+  /**
+   * 방 서버 소켓의 메시지. 원격 내 AI의 것(mac_status·remote·remote_error)이면 처리하고 true, 아니면 false.
+   */
+  onMessage(msg) {
+    if (!msg || typeof msg !== 'object') return false;
+    if (msg.type === 'mac_status') {
+      const before = this.mac?.sid || null;
+      this.macs = (Array.isArray(msg.macs) ? msg.macs : []).filter((m) => m && typeof m.sid === 'string' && SID.test(m.sid)).map((m) => ({
+        sid: m.sid, device: typeof m.device === 'string' ? m.device.slice(0, 60) : '', online: m.online === true,
+        lastSeen: typeof m.lastSeen === 'string' ? m.lastSeen : '', ...(Number.isSafeInteger(m.activeAt) ? { activeAt: m.activeAt } : {}),
+      }));
+      // Mac 앱이 다시 시작되면 세션(sid)은 같고 꺼짐 → 켜짐만 옵니다. 그 사이 Mac 의 대화·연결 상태가 바뀌었을 수 있어
+      // 화면이 다시 받도록 세대를 올려요(같은 sid 라 화면이 바뀐 것을 몰라 예전 목록·빈 화면이 남던 문제, 최종 검토 B3).
+      const after = this.mac?.sid || null;
+      if (after && after !== before) this.macGen += 1;
+      this.emit('macs', this.macs);
+      return true;
+    }
+    if (msg.type === 'remote_error') {
+      const w = isRemoteId(msg.id) && this.waiting.get(msg.id);
+      if (w) this.#settle(msg.id, null, err(String(msg.code || 'failed'), SERVER_ERRORS[msg.code] || '요청을 보내지 못했어요.'));
+      return true;
+    }
+    if (msg.type !== 'remote') return false;
+    const me = this.meFn();
+    if (!me || !isRemoteId(msg.id)) return true;
+    let value;
+    let signed = false;
+    let from = '';
+    try {
+      const opened = openSigned(msg.body, me, { id: msg.id, dir: REMOTE_DIR.toPhone, now: this.now() });
+      ({ value, signed, from } = opened);
+      // 서명 없는 것은, 이 계정이 서명을 한 번이라도 받은 뒤에는 모두 버립니다(서버가 새 세션 번호를 붙여 서명 없는 가짜를 넣거나 옛 모양으로 되돌려 끼우는 것 막기).
+      if (opened.signed) this.#markSigned(me.userId);
+      else if (this.requireSigned || this.#signedBefore(me.userId)) return true;
+    } catch {
+      return true; // 풀리지 않거나(변조·다른 사람)·서명이 맞지 않거나·방향이 다르거나(내가 보낸 요청이 되돌아옴)·오래된 것은 버립니다.
+    }
+    if (!this.replay.accept(msg.id) || !value || typeof value !== 'object') return true;
+    if (value.t === 'result') {
+      const request = this.waiting.get(value.re);
+      if (!request || msg.fromSid !== request.macSid) return true;
+      // 요청에 실은 받는 기기와 응답의 보낸 기기가 같아야 합니다(서버가 다른 Mac 의 응답을 붙이는 것 막기). 기기 번호는 이 요청의 응답에서만 기억합니다.
+      if (signed && request.to && value.error?.code !== 'mac_changed' && from !== request.to) return true;
+      if (signed && from && !request.to) this.deviceOf.set(msg.fromSid, from);
+      if (!value.ok && value.error?.code === 'mac_changed') this.deviceOf.delete(msg.fromSid); // Mac 이 바뀜: 다음에 서명을 받으면 다시 기억
+      if (value.ok) this.#settle(value.re, value.value ?? null, null);
+      else this.#settle(value.re, null, err(String(value.error?.code || 'failed'), String(value.error?.message || '처리하지 못했어요.')));
+      return true;
+    }
+    if (value.t === 'event' && EVENTS.has(value.ev)) {
+      if ((value.ev === 'approval' || value.ev === 'approval_closed' || value.ev === 'ask') && (!this.mac || msg.fromSid !== this.mac.sid)) return true;
+      const { t, ev, ...data } = value;
+      this.emit(ev, data);
+    }
+    return true;
+  }
+
+  #signedBefore(userId) {
+    if (this.signedUsers.has(userId)) return true;
+    let seen = false;
+    try { seen = !!this.signedStore?.get(userId); } catch { /* 보관소를 못 읽으면 메모리 값만 */ }
+    if (seen) this.signedUsers.add(userId);
+    return seen;
+  }
+
+  #markSigned(userId) {
+    if (this.signedUsers.has(userId)) return;
+    this.signedUsers.add(userId);
+    try { this.signedStore?.set(userId); } catch { /* 저장하지 못해도 이번 실행에서는 유지 */ }
+  }
+
+  #settle(id, value, error) {
+    const w = this.waiting.get(id);
+    if (!w) return;
+    this.waiting.delete(id);
+    clearTimeout(w.timer);
+    if (error) w.reject(error); else w.resolve(value);
+  }
+
+  /** 연결이 끊김: 기다리던 요청을 offline 으로 끝냅니다(다시 붙으면 서버가 mac_status 를 다시 보냄). */
+  disconnected() {
+    for (const id of [...this.waiting.keys()]) this.#settle(id, null, err('offline', '서버와 연결이 끊겼어요.'));
+    this.macs = this.macs.map((m) => ({ ...m, online: false }));
+    this.emit('macs', this.macs);
+  }
+
+  /** 로그아웃·계정 바뀜 */
+  reset() {
+    for (const id of [...this.waiting.keys()]) this.#settle(id, null, err('locked', '로그인이 풀렸어요.'));
+    this.macs = [];
+    this.picked = null;
+    this.deviceOf.clear();
+    this.signedUsers.clear();
+    this.replay.clear();
+    this.emit('macs', this.macs);
+  }
+}
+
+// 작은 그림: { name, bytes(Uint8Array) } → Mac이 받는 { name, data(base64url) }. 128KB 를 넘으면 Mac이 too_big 으로 거절합니다.
+function imagePayload(image) {
+  if (!image || !(image.bytes instanceof Uint8Array)) throw err('bad_request', '그림 모양이 맞지 않아요.');
+  return { name: String(image.name || '그림').slice(0, 200), data: e2ee.toBase64url(image.bytes) };
+}
+
+/**
+ * 한 범위(홈 대화·채널의 내 AI)의 지금 진행을 조각 목록으로 유지합니다.
+ *   const view = new StreamView(await remote.solo.watch(key));  // 보기 시작할 때의 전체 조각
+ *   remote.solo.on('stream', (e) => { if (e.scope.key === key && view.apply(e.items) === 'stale') view.reset(await remote.solo.watch(key)); });
+ * apply 는 'ok' 또는 'stale'(놓친 조각이 있어 다시 watch 해야 함)을 돌려줍니다. 끝나면 live 가 null 이 됩니다.
+ */
+export class StreamView {
+  constructor(snapshot = null) {
+    this.reset(snapshot);
+  }
+
+  reset(snapshot) {
+    const live = snapshot?.live || null;
+    this.streamId = live?.streamId || null;
+    this.parts = live ? live.parts.map((p) => ({ ...p })) : [];
+    this.live = !!live;
+  }
+
+  apply(items = []) {
+    let stale = false;
+    for (const item of items) {
+      if (item.begin) { this.streamId = item.streamId; this.parts = []; this.live = true; continue; }
+      if (item.streamId !== this.streamId) { stale = true; continue; }
+      if (item.end) { this.live = false; continue; }
+      for (const c of item.changes || []) {
+        const i = this.parts.findIndex((p) => p.id === c.id);
+        if ('add' in c) {
+          const prev = i >= 0 ? this.parts[i] : null;
+          const text = prev?.text ?? '';
+          if (text.length !== c.from) { stale = true; continue; }
+          const next = { ...(prev || {}), ...c, text: text + c.add };
+          delete next.from;
+          delete next.add;
+          if (i >= 0) this.parts[i] = next; else this.parts.push(next);
+        } else if (i >= 0) this.parts[i] = { ...c };
+        else this.parts.push({ ...c });
+      }
+    }
+    return stale ? 'stale' : 'ok';
+  }
+}

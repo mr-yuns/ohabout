@@ -1,0 +1,161 @@
+/* ohabout 사이트 토큰: 앱(warm-float)과 같은 크림(밝게)·웜브라운(어둡게) 색, 글꼴은 시스템 글꼴 목록만 써요(외부 글꼴 요청 없음). 글자 색은 모두 바탕 위에서 4.5:1 이상이에요. */
+
+:root {
+  --font-sans: "Pretendard", -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+
+  --r-chrome: 999px;
+  --r-panel: 20px;
+  --r-card: 16px;
+  --r-ctl: 10px;
+  --r-chip: 6px;
+  --r-key: 4px;
+
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --dur: 160ms;
+  --dur-move: 240ms;
+  --mask-on: #000;
+}
+
+/* 어두운 테마: 웜브라운 (참고 1) */
+[data-theme="dark"] {
+  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: #606268;
+  --bg: #14110f;
+  --bg-glow-1: #4a3324;
+  --bg-glow-2: #2e241d;
+  --bg-glow-3: #1d2738;
+  --glass: rgba(36, 31, 27, .64);
+  --glass-line: rgba(239, 233, 222, .09);
+  --glass-hi: rgba(239, 233, 222, .05);
+  --card: #1c1916;
+  --card-2: #24201c;
+  --card-3: #2d2823;
+  --line: rgba(239, 233, 222, .08);
+  --text: #efe9de;
+  --text-2: #aaa398;
+  --text-3: #918a7f;
+  --accent: #2a65d8;
+  --accent-ink: #f6f9ff;
+  --accent-text: #8db6ff;
+  --accent-tint: rgba(141, 182, 255, .12);
+  --badge: #d93a3f;
+  --badge-ink: #fff8f6;
+  --ok: #4cc38a;
+  --shadow-card: 0 24px 56px rgba(0, 0, 0, .42);
+  --shadow-chrome: 0 12px 32px rgba(0, 0, 0, .32);
+  --shadow-tile: inset 0 1px 0 rgba(239, 233, 222, .05);
+  --shadow-thumb: inset 0 1px 0 rgba(239, 233, 222, .1), 0 1px 2px rgba(0, 0, 0, .5);
+  --shadow-pop: 0 0 0 1px rgba(239, 233, 222, .1), inset 0 1px 0 rgba(239, 233, 222, .05), 0 32px 64px -12px rgba(0, 0, 0, .7);
+  --scrim: rgba(10, 8, 7, .55);
+  --tone-a: #5a4230; --tone-b: #36455e; --tone-c: #435038; --tone-d: #553640;
+  --glow-a: #4a3324; --glow-b: #1d2738; --glow-c: #2e241d;
+  --shadow-shot: 0 40px 100px rgba(0, 0, 0, .5);
+}
+
+/* 밝은 테마: 크림 (참고 2) */
+[data-theme="light"] {
+  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: transparent;
+  --bg: #efe9e0;
+  --bg-glow-1: #f8f3eb;
+  --bg-glow-2: #e4dacd;
+  --bg-glow-3: #e3e8f0;
+  --glass: rgba(253, 251, 247, .7);
+  --glass-line: rgba(31, 27, 22, .08);
+  --glass-hi: rgba(255, 255, 255, .7);
+  --card: #fdfbf7;
+  --card-2: #f4efe7;
+  --card-3: #ebe4d9;
+  --line: rgba(31, 27, 22, .08);
+  --text: #1f1b16;
+  --text-2: #5e554a;
+  --text-3: #6f665b;
+  --accent: #2563d9;
+  --accent-ink: #f6f9ff;
+  --accent-text: #1f55bb;
+  --accent-tint: rgba(37, 99, 217, .09);
+  --badge: #d0343a;
+  --badge-ink: #fff8f6;
+  --ok: #16a34a;
+  --shadow-card: 0 8px 24px rgba(40, 30, 20, .07), 0 1px 2px rgba(40, 30, 20, .05);
+  --shadow-chrome: 0 8px 24px rgba(40, 30, 20, .08);
+  --shadow-tile: 0 1px 2px rgba(40, 30, 20, .05);
+  --shadow-thumb: 0 1px 2px rgba(40, 30, 20, .06), 0 2px 6px -1px rgba(40, 30, 20, .08);
+  --shadow-pop: 0 0 0 1px rgba(31, 27, 22, .06), 0 8px 16px -4px rgba(31, 27, 22, .08), 0 32px 64px -12px rgba(31, 27, 22, .18);
+  --scrim: rgba(60, 48, 36, .22);
+  --tone-a: #ead8c4; --tone-b: #d8e2f2; --tone-c: #dde6d2; --tone-d: #f0dade;
+  --glow-a: #e9d4bb; --glow-b: #d6e0f0; --glow-c: #efe0cc;
+  --shadow-shot: 0 32px 80px rgba(60, 44, 28, .18);
+}
+
+/* 설정이 없을 때: 밝은 값이 기본, 기기가 어두우면 어두운 값 */
+:root:not([data-theme]) {
+  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: transparent;
+  --bg: #efe9e0;
+  --bg-glow-1: #f8f3eb;
+  --bg-glow-2: #e4dacd;
+  --bg-glow-3: #e3e8f0;
+  --glass: rgba(253, 251, 247, .7);
+  --glass-line: rgba(31, 27, 22, .08);
+  --glass-hi: rgba(255, 255, 255, .7);
+  --card: #fdfbf7;
+  --card-2: #f4efe7;
+  --card-3: #ebe4d9;
+  --line: rgba(31, 27, 22, .08);
+  --text: #1f1b16;
+  --text-2: #5e554a;
+  --text-3: #6f665b;
+  --accent: #2563d9;
+  --accent-ink: #f6f9ff;
+  --accent-text: #1f55bb;
+  --accent-tint: rgba(37, 99, 217, .09);
+  --badge: #d0343a;
+  --badge-ink: #fff8f6;
+  --ok: #16a34a;
+  --shadow-card: 0 8px 24px rgba(40, 30, 20, .07), 0 1px 2px rgba(40, 30, 20, .05);
+  --shadow-chrome: 0 8px 24px rgba(40, 30, 20, .08);
+  --shadow-tile: 0 1px 2px rgba(40, 30, 20, .05);
+  --shadow-thumb: 0 1px 2px rgba(40, 30, 20, .06), 0 2px 6px -1px rgba(40, 30, 20, .08);
+  --shadow-pop: 0 0 0 1px rgba(31, 27, 22, .06), 0 8px 16px -4px rgba(31, 27, 22, .08), 0 32px 64px -12px rgba(31, 27, 22, .18);
+  --scrim: rgba(60, 48, 36, .22);
+  --tone-a: #ead8c4; --tone-b: #d8e2f2; --tone-c: #dde6d2; --tone-d: #f0dade;
+  --glow-a: #e9d4bb; --glow-b: #d6e0f0; --glow-c: #efe0cc;
+  --shadow-shot: 0 32px 80px rgba(60, 44, 28, .18);
+}
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme]) {
+  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: #606268;
+  --bg: #14110f;
+  --bg-glow-1: #4a3324;
+  --bg-glow-2: #2e241d;
+  --bg-glow-3: #1d2738;
+  --glass: rgba(36, 31, 27, .64);
+  --glass-line: rgba(239, 233, 222, .09);
+  --glass-hi: rgba(239, 233, 222, .05);
+  --card: #1c1916;
+  --card-2: #24201c;
+  --card-3: #2d2823;
+  --line: rgba(239, 233, 222, .08);
+  --text: #efe9de;
+  --text-2: #aaa398;
+  --text-3: #918a7f;
+  --accent: #2a65d8;
+  --accent-ink: #f6f9ff;
+  --accent-text: #8db6ff;
+  --accent-tint: rgba(141, 182, 255, .12);
+  --badge: #d93a3f;
+  --badge-ink: #fff8f6;
+  --ok: #4cc38a;
+  --shadow-card: 0 24px 56px rgba(0, 0, 0, .42);
+  --shadow-chrome: 0 12px 32px rgba(0, 0, 0, .32);
+  --shadow-tile: inset 0 1px 0 rgba(239, 233, 222, .05);
+  --shadow-thumb: inset 0 1px 0 rgba(239, 233, 222, .1), 0 1px 2px rgba(0, 0, 0, .5);
+  --shadow-pop: 0 0 0 1px rgba(239, 233, 222, .1), inset 0 1px 0 rgba(239, 233, 222, .05), 0 32px 64px -12px rgba(0, 0, 0, .7);
+  --scrim: rgba(10, 8, 7, .55);
+  --tone-a: #5a4230; --tone-b: #36455e; --tone-c: #435038; --tone-d: #553640;
+  --glow-a: #4a3324; --glow-b: #1d2738; --glow-c: #2e241d;
+  --shadow-shot: 0 40px 100px rgba(0, 0, 0, .5);
+}
+}
+:root { color-scheme: light dark; }
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }

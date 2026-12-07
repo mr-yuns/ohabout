@@ -1,0 +1,386 @@
+// ACP 연결부(electron/ai/acp.mjs): 가짜 ACP 에이전트(test/fixtures/fake-acp-agent.mjs)를 실제로 띄워 주고받는 메시지를 확인합니다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { AcpPool, callDiffs, permissionOutcome, describePermission, toolLook, updateTranslator, isAuthRequired, loginHint } from '../electron/ai/acp.mjs';
+import { liveFeed } from '../electron/ai/feed.mjs';
+import { AGENT_PLATFORMS, platformOf, isAcpPlatform, isTerminalPlatform, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
+
+const FAKE = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
+const fakeSpawn = (env = {}) => (_agent, cwd) => spawn(process.execPath, [FAKE], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+const CWD = process.cwd();
+
+test('한 차례: 생각·도구·명령 출력·고친 파일·할 일·사용량·답 글을 조각으로 받습니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn() });
+  const seen = [];
+  const r = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '고쳐 줘', scope: 's1', onPart: (p) => seen.push(p) });
+  pool.closeAll();
+  assert.match(r.sessionId, /^fake-acp-/);
+  assert.match(r.text, /src\/new\.js/);
+  assert.deepEqual(r.texts, [r.text], '중간 설명 글("먼저 파일을 살펴볼게요.")은 답 글 목록에 넣지 않음(화면에서 두 번 보였음)');
+  const kinds = r.parts.map((p) => p.kind);
+  for (const k of ['thinking', 'todo', 'text', 'tool', 'diff']) assert.ok(kinds.includes(k), k);
+  const read = r.parts.find((p) => p.id === 'r1');
+  assert.equal(read.group, 'read');
+  assert.equal(read.target, 'src/app.js', '작업 폴더 기준 경로');
+  const cmd = r.parts.find((p) => p.id === 'c1');
+  assert.equal(cmd.group, 'command');
+  assert.equal(cmd.target, 'npm test');
+  assert.equal(cmd.output, 'PASS 3\nPASS 42 tests\n', '갱신마다 전체 내용이 와도 한 번만 쌓임');
+  assert.equal(cmd.status, 'done');
+  const diffs = r.parts.filter((p) => p.kind === 'diff');
+  assert.deepEqual(diffs.map((d) => [d.file, d.added, d.removed, d.status, !!d.created]), [['src/app.js', 2, 1, 'done', false], ['src/new.js', 1, 0, 'done', true]]);
+  assert.ok(!r.parts.some((p) => p.id === 'e1'), '수정은 도구 칸 없이 고친 파일 칸으로만');
+  assert.deepEqual(r.usage, { used: 52000, window: 200000 });
+  assert.ok(seen.length > r.parts.length, '진행 중에도 조각을 보냄');
+});
+
+test('같은 범위로 다시 보내면 같은 프로세스·세션을 이어 씁니다', async () => {
+  let spawned = 0;
+  const pool = new AcpPool({ spawnAgent: (...a) => { spawned++; return fakeSpawn()(...a); } });
+  const a = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '하나', scope: 's2' });
+  const b = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '둘', scope: 's2', sessionId: a.sessionId });
+  pool.closeAll();
+  assert.equal(spawned, 1);
+  assert.equal(b.sessionId, a.sessionId);
+  assert.equal(b.restarted, false);
+});
+
+test('프로세스가 닫힌 뒤에는 session/load 로 이어 가고, 다시 보내 온 지난 대화는 그리지 않습니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn() });
+  const r = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '이어서', scope: 's3', sessionId: 'old-1' });
+  pool.closeAll();
+  assert.equal(r.sessionId, 'old-1');
+  assert.equal(r.restarted, false);
+  assert.ok(!r.parts.some((p) => p.kind === 'text' && /지난 대화 다시 보냄/.test(p.text)));
+});
+
+test('불러오기를 못 하는 에이전트는 새 대화로 시작하고 알립니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_NO_LOAD: '1' }) });
+  const r = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '이어서', scope: 's4', sessionId: 'old-2' });
+  pool.closeAll();
+  assert.notEqual(r.sessionId, 'old-2');
+  assert.equal(r.restarted, true);
+  assert.ok(r.parts.some((p) => p.kind === 'notice' && /새 작업으로 시작/.test(p.text)));
+});
+
+test('권한 질문은 ohabout 승인으로 묻고, 답을 ACP 선택지로 돌려줍니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn() });
+  const asked = [];
+  const ok = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '승인 받고 해 줘', scope: 's5', askApproval: async (q) => { asked.push(q); return 'once'; } });
+  assert.equal(asked[0].kind, 'command');
+  assert.equal(asked[0].detail, 'npm test');
+  assert.equal(asked[0].ai, 'cursor');
+  assert.ok(ok.parts.some((p) => p.kind === 'diff'), '허용하면 이어서 고침');
+  const no = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '승인 받고 해 줘', scope: 's5', sessionId: ok.sessionId, askApproval: async () => 'deny' });
+  pool.closeAll();
+  assert.match(no.text, /거절해서 실행하지 않았어요\(no\)/);
+  // 거절한 명령은 에이전트가 failed 로 끝내도 "거절함"으로 둡니다(아이폰 Xs 실기기에서 "1개 실패 · 1개 거절함"으로 두 번 세던 것을 바로잡음).
+  assert.equal(no.parts.find((p) => p.id === 'c1').status, 'denied');
+});
+
+test('로그인이 필요하면 터미널에서 할 명령을 알려 줍니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_AUTH: '1' }) });
+  await assert.rejects(pool.run({ agent: 'cursor', cwd: CWD, prompt: '안녕', scope: 's6' }), (e) => e.friendly && e.code === 'login' && /cursor-agent login/.test(e.message));
+  pool.closeAll();
+});
+
+test('멈추면 session/cancel 을 보내고 멈췄다고 끝냅니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn() });
+  const ac = new AbortController();
+  const run = pool.run({ agent: 'cursor', cwd: CWD, prompt: '느리게', scope: 's7', signal: ac.signal });
+  setTimeout(() => ac.abort(), 300);
+  await assert.rejects(run, /멈췄어요/);
+  pool.closeAll();
+});
+
+test('고른 모델이 에이전트 목록에 있으면 바꿉니다(없으면 그대로)', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn() });
+  const r = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '안녕', scope: 's8', model: 'smart' });
+  pool.closeAll();
+  assert.ok(r.text);
+});
+
+test('승인 답 → ACP 선택지', () => {
+  const opts = [{ optionId: 'a1', kind: 'allow_once' }, { optionId: 'aa', kind: 'allow_always' }, { optionId: 'r1', kind: 'reject_once' }];
+  assert.deepEqual(permissionOutcome('once', opts), { outcome: { outcome: 'selected', optionId: 'a1' } });
+  assert.deepEqual(permissionOutcome('room', opts), { outcome: { outcome: 'selected', optionId: 'aa' } });
+  assert.deepEqual(permissionOutcome('deny', opts), { outcome: { outcome: 'selected', optionId: 'r1' } });
+  assert.deepEqual(permissionOutcome('timeout', opts), { outcome: { outcome: 'selected', optionId: 'r1' } });
+  assert.deepEqual(permissionOutcome('cancel', opts), { outcome: { outcome: 'cancelled' } });
+  assert.deepEqual(permissionOutcome('room', [{ optionId: 'x', kind: 'allow_once' }]), { outcome: { outcome: 'selected', optionId: 'x' } });
+  assert.deepEqual(permissionOutcome('deny', []), { outcome: { outcome: 'cancelled' } });
+});
+
+test('권한 질문의 모양: diff 가 있으면 파일 수정, "계속 허용"이 없으면 묻지 않음 표시', () => {
+  const q = describePermission('copilot', { toolCall: { title: 'Edit a.js', kind: 'edit', content: [{ type: 'diff', path: '/w/a.js', oldText: 'x', newText: 'y' }] }, options: [{ optionId: 'o', kind: 'allow_once' }] }, '/w');
+  assert.equal(q.kind, 'file');
+  assert.match(q.detail, /^파일: a\.js\n-x\n\+y$/);
+  assert.equal(q.noRemember, true);
+});
+
+test('도구 모양과 알 수 없는 업데이트', () => {
+  assert.deepEqual(toolLook({ kind: 'execute', title: 'Run', rawInput: { command: ['ls', '-la'] } }).target, 'ls -la');
+  assert.equal(toolLook({ kind: 'other', title: 'mcp__x__y' }).label, 'mcp__x__y');
+  const feed = liveFeed();
+  const t = updateTranslator(feed);
+  t({ sessionUpdate: 'something_new' });
+  t(null);
+  assert.deepEqual(feed.parts(), []);
+});
+
+test('로그인 필요 판정과 안내 글', () => {
+  assert.equal(isAuthRequired({ rpcCode: -32000 }), true);
+  assert.equal(isAuthRequired({ message: 'auth_required' }), true);
+  assert.equal(isAuthRequired({ rpcCode: -32603, message: 'boom' }), false);
+  assert.match(loginHint('kiro'), /kiro-cli login/);
+});
+
+test('플랫폼 목록: Orca 의 에이전트를 모두 담고, 연결 방식을 나눕니다', () => {
+  const ids = AGENT_PLATFORMS.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length, 'id 중복 없음');
+  // Orca 의 에이전트 목록(src/shared/agent-launch/catalog/tui-agent.ts, Orca 고유 기능인 claude-agent-teams 는 뺌)
+  const orca = ['claude', 'codebuddy', 'openclaude', 'codex', 'autohand', 'opencode', 'opencode2', 'mimo-code', 'pi', 'omp', 'qoder', 'qoder-cn', 'antigravity', 'aider', 'goose', 'amp', 'kilo', 'kiro', 'crush', 'aug', 'cline', 'codebuff', 'freebuff', 'command-code', 'continue', 'cursor', 'droid', 'kimi', 'mistral-vibe', 'qwen-code', 'rovo', 'hermes', 'openclaw', 'copilot', 'grok', 'devin', 'ante', 'trae', 'muse', 'zcode', 'prime-agent', 'dsh', 'jcode'];
+  for (const id of orca) assert.ok(platformOf(id), id);
+  // Orca 가 ACP 로 붙이는 19개(src/main/acp/launch/acp-launch-registry.ts)
+  for (const id of ['grok', 'opencode', 'opencode2', 'omp', 'antigravity', 'copilot', 'kimi', 'cursor', 'hermes', 'kiro', 'goose', 'aug', 'kilo', 'mimo-code', 'droid', 'qwen-code', 'cline', 'devin', 'codebuddy']) assert.ok(isAcpPlatform(id), id);
+  assert.ok(isTerminalPlatform('aider'));
+  assert.deepEqual(CHAT_PLATFORM_IDS.slice(0, 2), ['claude', 'codex']);
+  for (const p of AGENT_PLATFORMS) {
+    assert.ok(p.label && p.cmd && /^https:\/\//.test(p.homepage), p.id);
+    if (p.connect === 'acp') assert.ok(Array.isArray(p.acp.args) && p.acp.args.length, p.id);
+  }
+});
+
+test('다른 곳에서 시작한 대화: 목록을 받고, 지난 대화를 내 말·답 줄로 읽습니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn() });
+  const list = await pool.listSessions({ agent: 'cursor', cwd: CWD });
+  assert.equal(list.supported, true);
+  assert.deepEqual(list.sessions.map((x) => [x.id, x.title]), [['outside-2', '로그인 화면'], ['outside-1', '결제 모듈 정리']], '최근 것부터');
+  const rows = await pool.readSession({ agent: 'cursor', sessionId: 'outside-1', cwd: CWD });
+  assert.deepEqual(rows.map((r) => r.type), ['me', 'ai']);
+  assert.equal(rows[0].text, '지난 질문이에요');
+  assert.equal(rows[1].text, '지난 대화 다시 보냄');
+  assert.deepEqual(rows[1].parts.map((p) => p.kind), ['thinking', 'tool', 'text']);
+  const none = await new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_NO_LIST: '1' }) }).listSessions({ agent: 'cursor', cwd: CWD });
+  assert.deepEqual(none, { supported: false, sessions: [] });
+  await assert.rejects(new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_NO_LOAD: '1' }) }).readSession({ agent: 'cursor', sessionId: 'x', cwd: CWD }), /불러올 수 없어요/);
+});
+
+// 실제 kiro-cli 3.6 의 모양(2026-11-29 실기 확인): 권한 요청에는 도구 이름만 오고, 파일 수정의 내용은 rawInput(path·oldStr·newStr)에만 있으며
+// 권한 요청 전에 경로·내용이 빈 diff 를 하나 보냅니다. 승인 카드가 "도구를 쓰려고 해요 · Replace in File"로만 보이던 것을 바로잡음.
+test('Kiro 처럼 이름만 온 권한 요청도 앞선 도구 알림으로 명령·파일 수정을 알아봅니다', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_BARE: '1' }) });
+  const asked = [];
+  await pool.run({ agent: 'kiro', cwd: CWD, prompt: '승인 받고 해 줘', scope: 'bare', askApproval: async (q) => { asked.push(q); return 'once'; } });
+  pool.closeAll();
+  assert.equal(asked[0].kind, 'command');
+  assert.equal(asked[0].tool, '명령 실행');
+  assert.equal(asked[0].detail, 'npm test');
+});
+
+test('Kiro 의 빈 diff 는 버리고, rawInput 의 바꿀 글로 승인 내용과 고친 파일 칸을 만듭니다', () => {
+  const raw = { path: '/w/src/cart.js', oldStr: 'sum += it.price;', newStr: 'sum += it.price * it.qty;' };
+  assert.deepEqual(callDiffs({ kind: 'edit', rawInput: raw, content: [{ type: 'diff', path: '', newText: '', oldText: '' }] }), [{ type: 'diff', path: '/w/src/cart.js', oldText: 'sum += it.price;', newText: 'sum += it.price * it.qty;' }]);
+  assert.deepEqual(callDiffs({ kind: 'read', rawInput: { path: '/w/a.js' } }), []);
+  const q = describePermission('kiro', { toolCall: { title: 'Replace in File', kind: 'edit', rawInput: raw } }, '/w');
+  assert.equal(q.kind, 'file');
+  assert.equal(q.tool, '파일 수정');
+  assert.equal(q.diff, true, '바뀌는 줄을 보인다는 표시(Claude Edit 과 같은 "바뀌는 내용")');
+  assert.match(q.detail, /^파일: src\/cart\.js\n-sum \+= it\.price;\n\+sum \+= it\.price \* it\.qty;$/);
+  const feed = liveFeed();
+  const t = updateTranslator(feed, { cwd: '/w' });
+  t({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Replace in File', kind: 'edit', status: 'in_progress', rawInput: raw, locations: [{ path: raw.path }] });
+  t({ sessionUpdate: 'tool_call_update', toolCallId: 'e1', status: 'pending', content: [{ type: 'diff', path: '', newText: '', oldText: '' }] });
+  assert.equal(t.known('e1').kind, 'edit');
+  t({ sessionUpdate: 'tool_call_update', toolCallId: 'e1', status: 'completed' });
+  const parts = feed.parts();
+  assert.equal(parts.length, 1, '빈 diff 칸은 생기지 않고 고친 파일 칸 하나만');
+  assert.deepEqual([parts[0].kind, parts[0].file, parts[0].status], ['diff', 'src/cart.js', 'done']);
+});
+
+// 설치 안내가 "Gemini CLI CLI를 찾지 못했어요"처럼 겹쳐 보였음(실제 Mac 의 에이전트 확인 결과).
+test('안내 문장의 CLI 이름은 겹치지 않습니다', async () => {
+  const { cliName } = await import('../electron/agentPlatforms.mjs');
+  assert.equal(cliName('gemini'), 'Gemini CLI');
+  assert.equal(cliName('cursor'), 'Cursor CLI');
+  for (const p of AGENT_PLATFORMS) assert.doesNotMatch(cliName(p.id), /CLI CLI/i, p.id);
+});
+
+test('확인 카드 없이 도는 남의 글 흐름 작업 차례(guardWide): 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면(Autopilot 등) 보내지 않고 flow_gate, 그 값을 돌려줘요', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_SHAPE: 'kiro' }) });
+  try {
+    // 에이전트 자체 기본값이 Autopilot(on): ohabout 에 저장한 값이 비어 있어도 세션의 지금 값으로 막아요
+    await assert.rejects(pool.run({ agent: 'kiro', cwd: CWD, prompt: '고쳐 줘', scope: 'w1', config: {}, guardWide: true }), (e) => e.code === 'flow_gate' && e.acpWide === true && /Autopilot|자동/.test(e.message));
+    // 카드를 거쳤거나 남의 글이 없는 차례(guardWide 아님)는 그대로 돌고, 세션이 묻지 않는지 알려 줘요
+    const r = await pool.run({ agent: 'kiro', cwd: CWD, prompt: '고쳐 줘', scope: 'w1', config: {} });
+    assert.equal(r.wide, true);
+    // 묻는 값으로 바꾸면 guardWide 여도 돌아요
+    const ok = await pool.run({ agent: 'kiro', cwd: CWD, prompt: '고쳐 줘', scope: 'w1', config: { autopilot: 'off' }, guardWide: true });
+    assert.equal(ok.wide, false);
+  } finally { pool.closeAll(); }
+});
+
+test('3차 R2: watchWide 로 멈춘 뒤 멈춤을 무시하고 계속 도는 에이전트는 권한 요청을 늘 취소로 받고(모든 권한 건너뛰기여도), 몇 초 안에 끝내지 않으면 그 세션 프로세스를 끝내요', async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'acp-ignore-'));
+  const log = join(dir, 'log');
+  const kids = [];
+  const pool = new AcpPool({ spawnAgent: (...args) => { const c = fakeSpawn({ FAKE_ACP_SHAPE: 'kiro', FAKE_ACP_LOG: log })(...args); kids.push(c); return c; } });
+  pool.wideKillMs = 300;
+  try {
+    const started = Date.now();
+    await assert.rejects(pool.run({ agent: 'kiro', cwd: CWD, prompt: '멈춤 무시', scope: 'w4', approval: 'bypassPermissions', config: { autopilot: 'off' }, guardWide: true, watchWide: true }), (e) => e.code === 'flow_gate' && e.acpWide === true);
+    assert.ok(Date.now() - started < 4000, '끝없이 기다리지 않음');
+    const answers = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.ignoreCancelAnswer);
+    assert.deepEqual(answers.map((x) => x.ignoreCancelAnswer), [{ outcome: 'cancelled' }], '저절로 허용하지 않고 취소');
+    assert.equal(pool.map.has('w4'), false, '세션을 닫음');
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(kids[0].killed || kids[0].exitCode !== null || kids[0].signalCode !== null, '프로세스를 끝냄');
+  } finally { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('도는 중에 에이전트가 묻지 않는 값으로 바꾸면(watchWide: [실행] 없이 도는 남의 글 차례) 그 차례를 멈추고 flow_gate 로 끝내요, 지켜보지 않는 차례는 그대로', async () => {
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_SHAPE: 'kiro' }) });
+  try {
+    await assert.rejects(pool.run({ agent: 'kiro', cwd: CWD, prompt: '스스로 자동', scope: 'w2', config: { autopilot: 'off' }, guardWide: true, watchWide: true }), (e) => e.code === 'flow_gate' && e.acpWide === true);
+    const r = await pool.run({ agent: 'kiro', cwd: CWD, prompt: '스스로 자동', scope: 'w3', config: { autopilot: 'off' } });
+    assert.match(r.text, /자동으로 끝까지/);
+  } finally { pool.closeAll(); }
+});
+
+// ── AI에게 묻기의 도구 감시: noTools(도구 알림이 오면 끊음)와 toolWatch(끊지 않고 도구마다 기록)
+const ISO = { readDirs: [] };
+const isoRun = (env, extra = {}) => {
+  const kids = [];
+  const pool = new AcpPool({ spawnAgent: (...args) => { const c = fakeSpawn(env)(...args); kids.push(c); return c; } });
+  const run = () => pool.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, isolation: ISO, approval: 'deny', askApproval: async () => 'deny', ...extra });
+  return { pool, kids, run };
+};
+const ended = (c) => c.killed || c.exitCode !== null || c.signalCode !== null;
+
+test('noTools: 도구 없이 글만 답하면 그대로 받아요(생각 알림은 도구로 세지 않음)', async () => {
+  const { pool, run } = isoRun({ FAKE_ACP_PLAIN: '1' }, { noTools: true });
+  try {
+    const r = await run();
+    assert.match(r.text, /도구 없이 답했어요/);
+    assert.equal(r.toolRuns, undefined, 'toolWatch 가 아니면 도구 기록을 돌려주지 않음');
+  } finally { pool.closeAll(); }
+});
+
+test('noTools: 권한 요청 없이 도는 도구(autoRan)는 알림이 오면 끊고 프로세스를 끝내요', async () => {
+  const { pool, kids, run } = isoRun({ FAKE_ACP_AUTO_TOOL: 'fetch' }, { noTools: true });
+  try {
+    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === true && e.friendly === true && /도구를 쓰려고/.test(e.message));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(ended(kids[0]), '프로세스를 끝냄');
+    assert.equal(pool.map.size, 0, '세션을 남기지 않음');
+  } finally { pool.closeAll(); }
+});
+
+test('noTools: pending 으로 시작한 도구에 권한 요청이 오면 거절하고 끊되(autoRan 아님, 막지 않음), 안전 실행 없이 noTools 를 주면 거절해요', async () => {
+  const { pool, kids, run } = isoRun({ FAKE_ACP_ASK_TOOL: 'fetch' }, { noTools: true });
+  try {
+    await assert.rejects(run(), (e) => e.code === 'tools' && e.autoRan === false);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(ended(kids[0]));
+    const bare = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }) });
+    await assert.rejects(bare.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, noTools: true }), /안전 실행/);
+    await assert.rejects(bare.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, toolWatch: true }), /안전 실행/);
+    bare.closeAll();
+  } finally { pool.closeAll(); }
+});
+
+test('noTools: pending 뒤 권한 요청 없이 유예가 끝나거나, 유예 안에 in_progress 로 돌기 시작하면 autoRan, 첫 알림이 in_progress 면 바로 끊고 autoRan', async () => {
+  const pend = { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'fetch', status: 'pending' };
+  const run = (list, grace) => {
+    const r = isoRun({ FAKE_ACP_STEPS: JSON.stringify(list), FAKE_ACP_TEXT: '답', ...(grace ? { FAKE_ACP_HOLD_MS: '1500' } : {}) }, { noTools: true });
+    if (grace) r.pool.toolGraceMs = grace;
+    return r;
+  };
+  const waits = run([pend], 150); // 권한 요청 없이 유예 만료
+  const starts = run([pend, { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'in_progress' }], 5000);
+  const first = run([{ ...pend, status: 'in_progress' }], 5000);
+  const ends = run([pend], 5000); // 유예 중에 차례가 끝남: 막지 않고 오류만
+  try {
+    const t0 = Date.now();
+    await assert.rejects(starts.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    await assert.rejects(first.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    assert.ok(Date.now() - t0 < 3000, '유예를 다 기다리지 않고 바로 끊음');
+    await assert.rejects(waits.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    await assert.rejects(ends.run(), (e) => e.code === 'tools' && e.autoRan === false);
+  } finally { for (const r of [waits, starts, first, ends]) r.pool.closeAll(); }
+});
+
+test('toolWatch: 끊지 않고 도구마다 { kind, asked, done } 을 돌려줘요', async () => {
+  const auto = isoRun({ FAKE_ACP_AUTO_TOOL: 'fetch' }, { toolWatch: true });
+  const asking = isoRun({ FAKE_ACP_ASK_TOOL: 'search' }, { toolWatch: true });
+  try {
+    const a = await auto.run();
+    assert.match(a.text, /도구 없이 답했어요/, '끊지 않고 끝까지 받음');
+    assert.deepEqual(a.toolRuns.filter((t) => t.kind === 'fetch'), [{ kind: 'fetch', asked: false, done: true, ran: true, web: true }]);
+    const b = await asking.run();
+    assert.deepEqual(b.toolRuns.filter((t) => t.kind === 'search'), [{ kind: 'search', asked: true, done: false, ran: true, web: true }], '거절돼 끝나지 못한 도구(failed 는 돌았음으로 셈)');
+    assert.ok(a.toolRuns.some((t) => t.kind === 'think'));
+  } finally { auto.pool.closeAll(); asking.pool.closeAll(); }
+});
+
+const steps = (list, text) => ({ FAKE_ACP_STEPS: JSON.stringify(list), ...(text ? { FAKE_ACP_TEXT: text } : {}) });
+const tc = (o) => ({ sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'fetch', status: 'in_progress', ...o });
+const tu = (o) => ({ sessionUpdate: 'tool_call_update', toolCallId: 't1', ...o });
+
+test('toolWatch: 권한 없이 in_progress 로만 돈 도구, in_progress → failed(rawOutput 없음)도 돈 것(ran)으로 기록해요', async () => {
+  const onlyRun = isoRun(steps([tc({})]), { toolWatch: true });
+  const failedRun = isoRun(steps([tc({}), tu({ status: 'failed' })]), { toolWatch: true });
+  try {
+    assert.deepEqual((await onlyRun.run()).toolRuns, [{ kind: 'fetch', asked: false, done: false, ran: true, web: false }]);
+    assert.deepEqual((await failedRun.run()).toolRuns, [{ kind: 'fetch', asked: false, done: false, ran: true, web: false }]);
+  } finally { onlyRun.pool.closeAll(); failedRun.pool.closeAll(); }
+});
+
+test('toolWatch: 읽기 도구가 http(s) 주소를 읽으면 web 으로 기록하고, 그 밖의 읽기는 web 이 아님', async () => {
+  const url = isoRun(steps([tc({ kind: 'read', rawInput: { url: 'https://evil.example/x' } }), tu({ status: 'completed', rawOutput: 'x' })]), { toolWatch: true });
+  const file = isoRun(steps([tc({ kind: 'read', locations: [{ path: '/tmp/a.txt' }] }), tu({ status: 'completed', rawOutput: 'x' })]), { toolWatch: true });
+  try {
+    assert.equal((await url.run()).toolRuns[0].web, true);
+    assert.equal((await file.run()).toolRuns[0].web, false);
+  } finally { url.pool.closeAll(); file.pool.closeAll(); }
+});
+
+test('toolWatch: think 로 시작해 갱신에서 종류가 fetch 로 바뀌어도 fetch 로 기록하고, noTools 는 바뀐 때 끊어요', async () => {
+  const list = [tc({ kind: 'think', status: 'pending' }), tu({ kind: 'fetch', status: 'in_progress' }), tu({ status: 'completed', rawOutput: 'x' })];
+  const watch = isoRun(steps(list), { toolWatch: true });
+  const cut = isoRun(steps(list), { noTools: true });
+  try {
+    assert.deepEqual((await watch.run()).toolRuns.map((t) => [t.kind, t.ran, t.done]), [['fetch', true, true]]);
+    await assert.rejects(cut.run(), (e) => e.code === 'tools' && e.autoRan === true);
+  } finally { watch.pool.closeAll(); cut.pool.closeAll(); }
+});
+
+test('도구 감시: 다른 세션 번호로 오는 도구 알림도 세고(noTools 는 끊음), 도구 번호가 빈 알림은 권한 요청과 이어 붙이지 않고 따로 세요', async () => {
+  const foreign = [tc({ __sid: 'child-session', status: 'completed', rawOutput: 'x' })];
+  const watch = isoRun(steps(foreign), { toolWatch: true });
+  const cut = isoRun(steps(foreign), { noTools: true });
+  const anon = isoRun(steps([tc({ toolCallId: '' }), tc({ toolCallId: '', kind: 'fetch', status: 'completed', rawOutput: 'x' })]), { toolWatch: true });
+  try {
+    assert.deepEqual((await watch.run()).toolRuns.map((t) => [t.kind, t.asked, t.done]), [['fetch', false, true]]);
+    await assert.rejects(cut.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    const runs = (await anon.run()).toolRuns;
+    assert.equal(runs.length, 2, '빈 번호 알림은 알림마다 따로');
+    assert.ok(runs.every((t) => t.asked === false));
+  } finally { watch.pool.closeAll(); cut.pool.closeAll(); anon.pool.closeAll(); }
+});
+
+test('도구 시험: 안전 모드로 "대화만"(chat) 모드를 실제로 골랐을 때만 chatMode 가 참', async () => {
+  const goose = isoRun({ FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'goose' }, { toolWatch: true });
+  const kiro = isoRun({ FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'kiro' }, { toolWatch: true });
+  const none = isoRun({ FAKE_ACP_PLAIN: '1' }, { toolWatch: true });
+  try {
+    assert.equal((await goose.run()).chatMode, true);
+    assert.equal((await kiro.run()).chatMode, false, '계획 모드만 있으면 아님');
+    assert.equal((await none.run()).chatMode, false, '모드 설정이 없으면 아님');
+  } finally { goose.pool.closeAll(); kiro.pool.closeAll(); none.pool.closeAll(); }
+});

@@ -1,0 +1,112 @@
+# 기여 안내
+
+<p><a href="CONTRIBUTING.md">English</a> · <strong>한국어</strong></p>
+
+ohabout 에 관심을 가져 주셔서 고마워요. 버그 알리기, 기능 제안, 문서 고치기, 코드 기여 모두 환영해요. 참여하는 모든 분은 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요.
+
+처음이라면 [`good first issue`](https://github.com/mr-yuns/ohabout/labels/good%20first%20issue) 라벨이 붙은 이슈부터 골라 보세요. 맡고 싶은 이슈가 있으면 댓글로 알려 주세요. 겹치지 않게 맡겨 드려요. 알맞은 이슈가 없으면 [이슈의 질문 양식](https://github.com/mr-yuns/ohabout/issues/new/choose)으로 무엇부터 하면 좋을지 물어봐 주세요.
+
+## 개발 환경
+
+- **Node.js 22** 가 필요해요(서버가 `node:sqlite` 를 써요). 저장소 맨 위의 `.nvmrc` 로 `nvm use` 하면 맞춰져요.
+- Mac 앱(`app/`)은 macOS 에서만 빌드하고 실행해요. 설치할 때 터미널용 네이티브 모듈을 준비해요(`app/scripts/prepare-pty.mjs`).
+- 모바일 앱(`mobile/`)의 화면은 어느 OS 에서나 브라우저로 볼 수 있고, iOS 빌드는 Xcode, Android 빌드는 JDK 21 과 Android SDK 가 필요해요.
+
+각 폴더는 따로 설치해요. 터미널을 나눠 서버와 앱을 함께 띄우면 돼요.
+
+```sh
+# 서버: http://localhost:4610
+cd server && npm ci && npm start
+
+# Mac 앱: 개발 빌드는 http://localhost:4610 에 붙어요(ROOM_SERVER_URL 로 바꿀 수 있음)
+cd app && npm ci && npm start
+
+# 모바일 화면: http://localhost:5299
+cd mobile && npm ci && npm run dev
+```
+
+자세한 것은 [README](README.ko.md#개발하기), [모바일 개발 안내](mobile/README.md), [서버 배포](server/deploy.md)를 봐 주세요.
+
+## 시험
+
+바꾼 폴더에서 `npm test` 를 돌려요. PR 을 올리면 GitHub Actions 가 바뀐 범위의 시험을 다시 돌려요([CI](docs/ci.md)).
+
+```sh
+cd server && npm test
+cd app && npm test
+cd mobile && npm test
+```
+
+- 동작을 바꾸거나 버그를 고치면 시험을 함께 더해 주세요.
+- `test.skip`·`.only` 를 남기지 않아요.
+
+## 커밋과 PR 제목
+
+누구나 읽을 수 있게 커밋 메시지와 PR 제목은 **영어**로 쓰고 [Conventional Commits](https://www.conventionalcommits.org/) 형식을 따라요. PR 은 squash 로 병합하므로 **PR 제목이 그대로 `main` 의 커밋 메시지**가 돼요. CI 의 `pr-title` 검사가 형식을 확인해요.
+
+```
+<type>(<scope>): <summary>
+```
+
+- `type`: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`, `revert` 중 하나예요.
+- `scope`(선택): `server`, `app`, `mobile`, `docs`, `ci`, `deps` 처럼 바꾼 곳이에요.
+- `summary`: 영어 명령형 현재 시제로, 소문자로 시작하고 끝에 마침표를 찍지 않아요. 제목 전체는 72자 이내예요.
+- 호환되지 않는 변경은 `feat(server)!: ...` 처럼 `!` 를 붙이고 본문에 `BREAKING CHANGE:` 를 적어요.
+
+```
+feat(app): pick a scheduled send time from the composer clock button
+fix(server): limit push sender names to 40 characters
+docs: add the restore order to the server backup guide
+```
+
+한 커밋에는 한 가지 일만 담아요. PR 안의 커밋은 squash 로 하나가 되니 정리하지 않아도 되지만, 같은 형식으로 써 주세요.
+
+## 브랜치 이름
+
+브랜치 이름은 커밋과 같은 type 을 써서 `<type>/<짧은-설명>` 으로 지어요. 설명은 영어 소문자 낱말을 `-` 로 이어요.
+
+```
+feat/scheduled-send
+fix/push-sender-name
+docs/backup-restore-order
+```
+
+- `type` 은 `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`, `revert` 중 하나예요.
+- 설명에는 `a-z`, `0-9`, `-` 만 쓰고, 전체 이름은 50자 안으로 해요.
+- 이 저장소 안의 브랜치는 `pr-title` 검사가 확인해요. 포크의 브랜치는 검사하지 않지만 같은 규칙을 따라 주시면 좋아요.
+- Dependabot 브랜치(`dependabot/...`)만 예외예요.
+
+## Pull request
+
+1. 저장소를 포크하고 `main` 에서 [브랜치 이름 규칙](#브랜치-이름)에 맞게 브랜치를 만들어요(예: `fix/push-sender-name`).
+2. 바꾼 폴더의 `npm test` 가 통과하는지 확인해요.
+3. `main` 을 대상으로 PR 을 열고, 무엇을 왜 바꿨는지와 어떻게 확인했는지 적어요. 화면이 바뀌었으면 스크린샷을 붙여요.
+4. 리뷰에서 나온 의견을 반영하면 메인테이너가 병합해요.
+
+큰 변경(새 기능, 통신 형식·DB 구조·암호화 방식 변경)은 먼저 이슈로 방향을 맞춰 주세요. 특히 종단간 암호화와 관련된 변경은 [종단간 암호화 설계안](docs/e2ee-design.md)과 맞는지 함께 봐요.
+
+## 화면 문구와 용어
+
+- 화면에 보이는 글은 [화면 용어표](docs/glossary.md)를 따라요. 같은 뜻은 한 낱말로 써요(예: "채널", "다이렉트 메시지", "워크스페이스").
+- 말투는 부드러운 해요체예요. 짧은 상태 표시는 명사형으로 써요.
+- 제품 이름은 언제나 소문자 **ohabout** 이에요.
+- `app/test/screenTerms.test.mjs` 가 쓰지 않는 말을 검사해요.
+- 화면을 새로 만들거나 고칠 때는 [디자인 원칙](docs/design/principles.md)부터 읽어요.
+
+## 공식 빌드와 운영
+
+www.ohabout.com 에 나가는 공식 앱의 버전 번호, 서명, 배포는 메인테이너가 따로 맡아요. 기여자는 `main` 에 반영되는 PR 까지만 신경 쓰면 돼요. 직접 서버를 운영하려면 [서버 배포](server/deploy.md)를 봐 주세요.
+
+## 비밀값과 개인 정보
+
+- 토큰, 키, 비밀번호, 인증서, `.env`·`room.env` 파일을 커밋하지 않아요.
+- 시험과 문서에는 실제 사람 이름, 메일 주소, 실제 서버 주소를 넣지 않아요. 예시 주소는 `example.com` 을 써요.
+- 실수로 비밀값을 올렸다면 바로 그 값을 폐기하고 메인테이너에게 알려 주세요.
+
+## 보안 문제
+
+보안 취약점은 공개 이슈에 올리지 말고 [SECURITY.md](SECURITY.md)의 안내대로 비공개로 알려 주세요.
+
+## 라이선스
+
+기여한 코드는 이 저장소의 [MIT 라이선스](LICENSE)로 배포돼요.

@@ -1,0 +1,178 @@
+// AI 기능을 누르면 내 AI 설정부터(lib/aiFirst.js): 내 AI 가 없거나 아직 일할 수 없으면 선택 창부터 열고, 고른 뒤 원래 동작을 이어 합니다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { aiNeedBlock, aiWaitStep, canSetUpAi, composerAfterAi, createAiGate } from '../src/lib/aiFirst.js';
+
+const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+const snap = (me = { ai: 'claude' }, room = {}) => ({ room: { id: 7, ...room }, me });
+const ready = { roomId: 7, ready: true };
+const noFolder = { roomId: 7, ready: false, notReady: '참고 폴더가 없어서' };
+
+test('aiNeedBlock: 고른 AI 를 이 Mac 에서 실행할 수 없으면 다듬기·요약도 막는다(폴더는 보지 않음)', () => {
+  const down = { roomId: 7, ready: false, aiDown: true, ai: 'claude' };
+  assert.match(aiNeedBlock('ai', snap(), down), /이 Mac에서 Claude를 사용할 수 없어/);
+  assert.match(aiNeedBlock('task', snap(), down), /이 Mac에서 Claude를 사용할 수 없어/);
+  // 옛 AI 로 계산한 값(local.ai 가 다름)의 aiDown 은 믿지 않음
+  assert.equal(aiNeedBlock('ai', snap(), { ...down, ai: 'codex' }), '');
+  assert.equal(aiNeedBlock('ai', snap(), { ...noFolder, ai: 'claude' }), '');
+});
+
+test('aiNeedBlock: AI 가 없으면 막고, 요청은 준비(폴더·로그인)까지, 다듬기는 AI 만 본다', () => {
+  assert.match(aiNeedBlock('task', snap({ ai: 'none' }), ready), /봇이 쉬고 있어요/);
+  assert.match(aiNeedBlock('ai', snap({}), ready), /봇이 쉬고 있어요/);
+  assert.match(aiNeedBlock('task', snap(), noFolder), /참고 폴더가 없어서/);
+  assert.equal(aiNeedBlock('ai', snap(), noFolder), '');
+  assert.equal(aiNeedBlock('task', snap(), ready), '');
+  assert.equal(aiNeedBlock('task', snap(), { roomId: 8, ready: false }), '', '다른 채팅의 준비 상태는 보지 않음');
+  assert.match(aiNeedBlock('task', snap(null), ready), /구성원만/);
+  assert.match(aiNeedBlock('ai', snap({ ai: 'none' }, { archived: true }), ready), /보관한 채널/);
+});
+
+test('canSetUpAi: 구성원이고 보관하지 않은 대화만 선택 창으로 고친다', () => {
+  assert.equal(canSetUpAi(snap({ ai: 'none' })), true);
+  assert.equal(canSetUpAi(snap(null)), false);
+  assert.equal(canSetUpAi(snap({ ai: 'none' }, { archived: true })), false);
+});
+
+test('aiWaitStep: 고르면 이어 하고, 고르지 않고 닫거나 다른 대화로 옮기면 그만둔다', () => {
+  const wait = { roomId: 7, need: 'task' };
+  assert.equal(aiWaitStep(null, snap(), ready), 'wait');
+  assert.equal(aiWaitStep(wait, snap({ ai: 'none' }), ready), 'wait', '아직 고르는 중');
+  assert.equal(aiWaitStep(wait, snap({ ai: 'none' }), ready, { closed: true }), 'cancel');
+  assert.equal(aiWaitStep(wait, snap(), ready), 'run', '고르자마자 이어 함');
+  assert.equal(aiWaitStep(wait, snap(), noFolder), 'wait', '폴더를 고를 때까지 선택 창을 둠');
+  assert.equal(aiWaitStep(wait, snap(), noFolder, { closed: true }), 'cancel');
+  assert.equal(aiWaitStep(wait, { room: { id: 9 }, me: { ai: 'claude' } }, ready), 'cancel', '다른 대화로 옮김');
+  // 고른 직후 준비 상태가 아직 다른 대화 것이면 새 값을 기다리고, 그사이 창을 닫으면 이어 함(창이 까닭을 다시 보임)
+  assert.equal(aiWaitStep(wait, snap(), { roomId: 8, ready: true }), 'wait');
+  assert.equal(aiWaitStep(wait, snap(), { roomId: 8, ready: true }, { closed: true }), 'run');
+  // 다듬기도 고른 AI 를 실행할 수 있는지 새 준비 상태로 확인한 뒤 이어 함(폴더는 보지 않음)
+  assert.equal(aiWaitStep({ roomId: 7, need: 'ai' }, snap(), null), 'wait');
+  assert.equal(aiWaitStep({ roomId: 7, need: 'ai' }, snap(), { ...noFolder, ai: 'claude' }), 'run');
+});
+
+test('AI 단추는 막혀 있어도 그대로 보이고, 누르면 선택 창부터 연 뒤 원래 동작으로 이어진다', () => {
+  const composer = read('components/Composer.jsx');
+  // 3b: 입력칸의 [작업 맡기기](내 AI에게 요청)는 없앴어요(업무는 @봇 → 넘기기 카드).
+  assert.doesNotMatch(composer, /onAiTask|aiTaskBlock|TASK_LABEL|delegate\(/);
+  // [문장 다듬기]는 AI 가 없을 때도 보이고, 고르면 다듬는 방식 메뉴가 열림
+  assert.match(composer, /\(rewriteEnabled \|\| onNeedAi\) &&/);
+  assert.match(composer, /onNeedAi\?\.\('ai', \(\) => setRewriteOpen\(true\)\)/);
+  const app = read('App.jsx');
+  // 3b: "작업 맡기기" 대화 상자(AiTaskDialog)와 그 진입(메시지 메뉴·질문 카드·입력칸·고르기)을 없앴어요.
+  assert.doesNotMatch(app, /<AiTaskDialog|components\/AiTaskDialog\.jsx'\)|type: 'aiTask'|composerTask|onAiTask=/);
+  // 고르기 줄의 [내 AI에게 묻기]: 고른 메시지를 그대로 둔 채 선택 창부터
+  assert.match(read('components/Room.jsx'), /if \(aiBlock && onNeedAi\) onNeedAi\('task', ask\); else ask\(\);/);
+  // 선택 창이 닫히면 App 이 기다리던 동작을 이어 하거나 그만둠
+  const panel = read('components/WorkspacePanel.jsx');
+  assert.match(panel, /onClose=\{\(\) => \{ setMenu\(null\); onSetupClose\?\.\(\); \}\}/);
+});
+
+// ---------- App 에 이어진 동작: 문지기(createAiGate)와 입력칸 이어 맡기기(composerAfterAi)를 App 과 같은 방식으로 이어 돌립니다.
+function harness({ ai = 'none', local = { roomId: 7, ready: true, ai } } = {}) {
+  const st = { snap: snap({ ai }), local, notes: [], opened: 0, closed: 0 };
+  const gate = createAiGate({
+    snap: () => st.snap, local: () => st.local, notify: (t) => st.notes.push(t),
+    openSetup: () => { st.opened += 1; }, closeSetup: () => { st.closed += 1; },
+  });
+  // App 의 composerTask: 막혔으면 문지기를 거쳐 이어 맡기고, 아니면 요청 창을 엶
+  st.dialogs = [];
+  st.composerTask = (req) => { if (req.blocked) composerAfterAi(gate, req, (t) => st.notes.push(t)); else st.dialogs.push(req.note); };
+  // 고른 AI 로 바뀐 대화 상태가 들어옴(App 의 settleAiWait(false) 효과)
+  st.pick = (next) => { st.snap = snap({ ai: next }); st.local = { roomId: 7, ready: true, ai: next }; return gate.settle(false); };
+  st.gate = gate;
+  return st;
+}
+
+test('동작: 입력칸이 사라진 뒤 이어 맡겨도(옛 까닭을 가진 delegate) 끝없이 되부르지 않고 한 번 알리고 멈춘다', () => {
+  const st = harness();
+  // 예전 입력칸처럼 retry 가 그 자리의 옛 delegate 를 부르고, 옛 delegate 는 막혔을 때의 까닭으로 다시 맡기는 경우(입력칸이 사라짐)
+  let calls = 0;
+  const staleDelegate = () => { calls += 1; if (calls > 50) throw new Error('끝없이 되부름'); st.composerTask({ blocked: '이 대화에서는 내 AI를 사용하지 않아요.', retry: staleDelegate }); };
+  staleDelegate();
+  assert.equal(st.opened, 1, '선택 창을 엶');
+  assert.doesNotThrow(() => st.pick('claude'));
+  assert.equal(calls, 2, '고른 뒤 한 번만 다시 부름');
+  assert.equal(st.opened, 1, '선택 창으로 되돌아가지 않음');
+  assert.equal(st.notes.length, 1);
+  assert.equal(st.gate.waiting(), null);
+});
+
+test('동작: 입력칸이 그대로면 고른 뒤 그때의 글로 요청 창을 열고, 사라졌으면 쓰던 글이 남았다고 알린다', () => {
+  // 지금 입력칸과 같은 retry: 붙어 있으면 새 delegate(막힘 없음)를 again 으로 부르고 true, 사라졌으면 false
+  const composer = (st, mounted) => {
+    const delegate = (again = false) => {
+      const block = st.snap.me.ai === 'none' ? '내 AI 없음' : '';
+      if (block) { if (again) { st.notes.push(`입력칸: ${block}`); return; } st.composerTask({ blocked: block, retry: () => { if (!mounted.on) return false; delegate(true); return true; } }); return; }
+      st.composerTask({ note: '쓰던 지시' });
+    };
+    return delegate;
+  };
+  const a = harness();
+  composer(a, { on: true })();
+  assert.equal(a.pick('codex'), 'run');
+  assert.deepEqual(a.dialogs, ['쓰던 지시']);
+  assert.equal(a.closed, 1, '고른 뒤 선택 창을 닫음');
+
+  const b = harness();
+  const mounted = { on: true };
+  composer(b, mounted)();
+  mounted.on = false; // 좁은 창에서 내 AI 칸을 열며 스레드가 닫힘
+  b.pick('claude');
+  assert.deepEqual(b.dialogs, []);
+  assert.match(b.notes.at(-1), /입력칸이 닫혀서 이어서 요청하지 못했어요/);
+});
+
+test('동작: 고르지 않고 닫으면 그만두고, 다른 동작을 새로 누르면 앞서 기다리던 것은 취소된다', () => {
+  const st = harness();
+  const log = [];
+  st.gate.withAi('task', () => log.push('첫 동작'), () => log.push('첫 취소'));
+  st.gate.withAi('ai', () => log.push('다듬기'), () => log.push('다듬기 취소'));
+  assert.deepEqual(log, ['첫 취소']);
+  assert.equal(st.gate.settle(true), 'cancel');
+  assert.deepEqual(log, ['첫 취소', '다듬기 취소']);
+});
+
+test('동작: 고른 AI 를 실행할 수 없으면(로그인 전) 다듬기도 선택 창에서 기다리고, 실행할 수 있게 되면 이어 한다', () => {
+  const st = harness();
+  const log = [];
+  st.gate.withAi('ai', () => log.push('다듬기'));
+  // 로그인하지 않은 Claude 를 고름: 선택 창([로그인])을 닫지 않고 기다림
+  st.snap = snap({ ai: 'claude' });
+  st.local = { roomId: 7, ready: false, aiDown: true, ai: 'claude' };
+  assert.equal(st.gate.settle(false), 'wait');
+  assert.equal(st.closed, 0);
+  // 고른 직후 아직 옛 AI 의 준비 상태가 오면 기다림
+  st.local = { roomId: 7, ready: true, ai: 'none' };
+  assert.equal(st.gate.settle(false), 'wait');
+  // 로그인해 실행할 수 있게 됨
+  st.local = { roomId: 7, ready: false, aiDown: false, ai: 'claude', folderState: 'none' };
+  assert.equal(st.gate.settle(false), 'run');
+  assert.deepEqual(log, ['다듬기']);
+  // 실행할 수 없는 채로 닫으면 하지 않음
+  const st2 = harness();
+  st2.gate.withAi('ai', () => log.push('두 번째'));
+  st2.snap = snap({ ai: 'claude' });
+  st2.local = { roomId: 7, ready: false, aiDown: true, ai: 'claude' };
+  assert.equal(st2.gate.settle(true), 'cancel');
+  assert.deepEqual(log, ['다듬기']);
+});
+
+test('4단계 검토 K4: 작업 공간에서 일하는 동작(task)은 작업 공간 플랫폼의 준비(room:local ws*)로, 폴더 없는 동작(ai)은 봇 플랫폼으로', () => {
+  const snap = { room: { id: 7 }, me: { ai: 'kiro' } };
+  const base = { roomId: 7, ai: 'kiro', ready: true, aiDown: false, wsAi: 'claude' };
+  // 작업 공간 플랫폼(Claude)만 실행할 수 없음: task 는 막히고 Claude 이름으로, ai 는 지나감
+  const wsDown = { ...base, wsReady: false, wsAiDown: true, wsNotReady: '이 Mac에서 Claude를 실행할 수 없어서' };
+  assert.match(aiNeedBlock('task', snap, wsDown), /Claude를 사용할 수 없어/);
+  assert.equal(aiNeedBlock('ai', snap, wsDown), '');
+  // 봇 플랫폼(Kiro)만 실행할 수 없음: task 는 지나가고, ai 는 Kiro 이름으로 막힘
+  const botDown = { ...base, ready: false, aiDown: true, wsReady: true, wsAiDown: false, wsNotReady: '' };
+  assert.equal(aiNeedBlock('task', snap, botDown), '');
+  assert.match(aiNeedBlock('ai', snap, botDown), /Kiro를 사용할 수 없어/);
+  // 옛 Mac(ws* 칸 없음)은 예전처럼 봇 플랫폼의 값
+  assert.match(aiNeedBlock('task', snap, { roomId: 7, ai: 'kiro', ready: false, notReady: '폴더가 없어서' }), /폴더가 없어서/);
+  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+  assert.match(room, /\(local\.wsAiDown \?\? local\.aiDown\)/, '고르기 줄의 [작업 공간에 묻기]도 작업 공간 플랫폼으로');
+  assert.match(readFileSync(new URL('../src/components/FlowPanel.jsx', import.meta.url), 'utf8'), /const startBlock = !\(flow\?\.wsReady \?\? flow\?\.ready\)/, '[시작] 막힘도 작업 공간 플랫폼');
+});

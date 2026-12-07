@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'vite';
+
+// 2026-12-07 점검: 긴 글이 입력칸 밖으로 나감(H1), 키보드 때 높이 한도(H2), 시트 단추가 키보드에 가림(H5), 크기 조절 손잡이(M2).
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const css = read('../src/mobile.css');
+const parts = read('../src/ui/parts.jsx');
+
+test('입력칸은 알약 둥글기가 아니라 20px 둥근 상자라 긴 글이 칸 밖으로 나가지 않는다', () => {
+  assert.match(css, /\.composer-field \{[^}]*border-radius: var\(--r-xl\)/);
+  assert.match(css, /\.large-text \.composer-field \{ border-radius: var\(--r-xl\); \}/);
+  assert.doesNotMatch(css, /\.composer-field \{[^}]*border-radius: var\(--r-pill\)/);
+  assert.doesNotMatch(css, /\.composer-field \{[^}]*overflow: hidden/); // 보내기 단추의 누르는 칸이 잘림
+});
+
+test('대화·AI 입력칸은 같은 자동 높이 훅을 쓰고, 키보드가 떠 있으면 한도를 줄인다', () => {
+  for (const f of ['Composer.jsx', 'AiParts.jsx']) assert.match(read(`../src/ui/${f}`), /useAutoGrow\(input, text, composerMax\)/);
+  assert.match(parts, /export const composerMax = fieldMax\(0\.3, 160\)/);
+  assert.match(css, /\.kb \.ap-pill \{ display: none; \}/);
+});
+
+test('크기 조절 손잡이는 없고, 늘어나는 칸은 AutoTextarea 를 쓴다', () => {
+  assert.match(css, /^textarea \{ resize: none; \}/m);
+  assert.doesNotMatch(css, /\.task-field textarea \{[^}]*resize/);
+  assert.match(read('../src/ui/MobileMessageEdit.jsx'), /<AutoTextarea rows=\{4\}/);
+  assert.match(read('../src/ui/HomeMemo.jsx'), /<AutoTextarea className="memo-input" rows=\{2\}/);
+});
+
+test('시트 단추는 스크롤 밖 SheetFooter 에 둔다', () => {
+  assert.match(parts, /<div className="sheet-footer" ref=\{setFoot\} hidden=\{asking\} \/>/);
+  // 자리(slot)가 생기기 전에는 아무것도 그리지 않아요(그 자리에 그렸다 옮기면 단추 상태가 초기화·깜박임)
+  assert.match(parts, /createContext\(undefined\)/);
+  assert.match(parts, /if \(slot === undefined\) return <>\{children\}<\/>;\n  return slot \? createPortal\(children, slot\) : null;/);
+  for (const f of ['HomeAi.jsx', 'MobileMessageEdit.jsx', 'HomeMemo.jsx', 'Ask.jsx']) assert.match(read(`../src/ui/${f}`), /<SheetFooter>/);
+  assert.match(css, /\.sheet-footer \{ flex: none;/);
+});
+
+test('긴 글을 붙여 넣어 뒤가 잘리는지 알아본다', async () => {
+  const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { pasteWillCut, fitField } = await server.ssrLoadModule('/src/ui/parts.jsx');
+    const field = (value, start = value.length, end = value.length) => ({ value, selectionStart: start, selectionEnd: end });
+    assert.equal(pasteWillCut(field('가'.repeat(100)), '나'.repeat(100), 20000), false);
+    assert.equal(pasteWillCut(field('가'.repeat(100)), '나'.repeat(20000), 20000), true);
+    assert.equal(pasteWillCut(field('가'.repeat(100), 0, 100), '나'.repeat(20001), 20000), false); // 고른 글을 바꿔 붙이면 그만큼 빼요
+    // 높이: 한도까지만 늘고, 한도에 닿으면 스크롤을 켭니다.
+    const el = (scrollHeight) => ({ value: 'x', scrollHeight, style: {} });
+    const small = el(80); fitField(small, 160);
+    assert.deepEqual([small.style.height, small.style.overflowY], ['80px', 'hidden']);
+    const big = el(500); fitField(big, 160);
+    assert.deepEqual([big.style.height, big.style.overflowY], ['160px', 'auto']);
+  } finally {
+    await server.close();
+  }
+});

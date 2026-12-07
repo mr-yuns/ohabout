@@ -1,0 +1,120 @@
+{
+  "name": "ohabout",
+  "productName": "ohabout",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "ohabout Mac 앱(Electron). 채널과 다이렉트 메시지에서 사람과 AI 에이전트가 함께 일해요",
+  "type": "module",
+  "main": "electron/boot.cjs",
+  "scripts": {
+    "postinstall": "node scripts/prepare-pty.mjs",
+    "dev": "vite",
+    "licenses": "node scripts/genLicenses.mjs",
+    "build": "node scripts/genLicenses.mjs && vite build",
+    "start": "node scripts/genLicenses.mjs && vite build && electron .",
+    "pack": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64 --dir",
+    "dist": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64",
+    "release": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64 --dir && node scripts/release.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.322",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "vite": "^7.1.0"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "minimatch": "11.0.9"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.9"
+    }
+  },
+  "build": {
+    "appId": "com.ohabout",
+    "productName": "ohabout",
+    "protocols": [{ "name": "ohabout Invite", "schemes": ["ohabout"] }],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "core/**",
+      "src/lib/aiParts.js",
+      "src/lib/format.js",
+      "src/lib/externalLink.js",
+      "licenses/third-party.json",
+      "package.json",
+      "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "identity": "-",
+      "extendInfo": {
+        "CFBundleDisplayName": "ohabout",
+        "LSHasLocalizedDisplayName": true,
+        "CFBundleDevelopmentRegion": "ko",
+        "LSApplicationCategoryType": "public.app-category.productivity"
+      },
+      "hardenedRuntime": false,
+      "extraResources": [
+        {
+          "from": "build/icon.png",
+          "to": "icon.png"
+        },
+        {
+          "from": "build/icon-dark.png",
+          "to": "icon-dark.png"
+        },
+        {
+          "from": "build/ko.lproj",
+          "to": "ko.lproj"
+        },
+        {
+          "from": "build/en.lproj",
+          "to": "en.lproj"
+        }
+      ]
+    },
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "asarUnpack": [
+      "node_modules/@anthropic-ai/claude-agent-sdk/**",
+      "node_modules/node-pty/**"
+    ]
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  }
+}

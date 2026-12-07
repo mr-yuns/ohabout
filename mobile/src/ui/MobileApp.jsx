@@ -1,0 +1,480 @@
+// 폰 앱의 최상위 화면(데스크톱 App.jsx 와 따로): 로그인 → 아래 탭(홈 · 채널 · DM · 에이전트 · 설정, Tabs.jsx) → 방 → 스레드로 한 화면씩 쌓입니다.
+// 화면 이름과 화면은 routes.jsx 에서 정합니다.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Auth, { MBrand, MSpin } from './Auth.jsx';
+import { visibleSearchCancel } from './backTargets.js';
+import { Ico } from '@app/components/authParts.jsx';
+import InviteSheet from './InviteSheet.jsx';
+import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
+import { forgetRoomDrafts } from './roomDraft.js';
+import Nav from './Nav.jsx';
+import { followKeyboard } from './keyboard.js';
+import { ROUTES } from './routes.jsx';
+import { notifyText } from './Notices.jsx';
+import { useUnreadThreads } from './Activity.jsx';
+import { useTasks } from './Home.jsx';
+import { notificationToast } from '@core/notificationPreview.mjs';
+import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
+import { Busy, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
+import { useShownWhile } from '@app/lib/loadPhase.js';
+import { ApprovalContext, ApprovalPill, ApprovalSheet, useApprovals } from './Approvals.jsx';
+import { stripApprovals } from './aiState.js';
+import { useConnNotice } from './connNotice.js';
+import { useSharedSettings } from './sharedSettings.js';
+import { BOT_OTHERS_MOVED, alertPlace, messageAlert } from '@core/botName.mjs';
+import { applyGameEvent, resetGames } from '@app/lib/games.js';
+import { useTheme } from './theme.js';
+import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
+import { visibleInSpace } from '@app/lib/spaceGroups.js';
+import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
+import { pushRoute, svcAskFor } from './pushRoute.js';
+import { ImageOpener } from '@app/lib/markdown.jsx';
+import ImageViewer from './ImageViewer.jsx';
+import Setup from './Setup.jsx';
+import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
+
+const EXPIRED = {
+  unauthorized: '로그인이 끝났어요. 다시 로그인해 주세요.',
+  expired: '로그인이 끝났어요. 다시 로그인해 주세요.',
+  device_removed: '이 기기의 로그인을 끝냈어요.',
+  locked: '로그인이 풀렸어요. 비밀번호로 다시 로그인해 주세요.',
+  account_deleted: '계정 삭제 요청으로 로그인이 끝났어요.',
+};
+const DELETION_NOTICE = {
+  deletion_removed: 'ohabout 서버에서 계정이 삭제됐어요.',
+  deletion_processing: '계정 삭제 요청을 받았어요. 서버에서 처리하는 중이에요.',
+  deletion_unconfirmed: '계정 삭제 결과를 아직 확인하지 못했어요.',
+};
+const NO_TURN = { status: 'loading', list: { decisions: [], questions: [] }, decisions: new Set(), questions: new Set() };
+const HOME = { key: 'home', kind: 'home', params: {} };
+let seq = 0;
+const entry = (kind, params = {}) => ({ key: `${kind}:${++seq}`, kind, params });
+
+export default function MobileApp({ room, push, prefs, App, opener }) {
+  const [phase, setPhase] = useState('boot'); // boot · auth · offline · main
+  const [user, setUser] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [deletionStatus, setDeletionStatus] = useState('');
+  const [inviteState, setInviteState] = useState(EMPTY_INVITE);
+  const invite = useMemo(() => createInviteFlow(room, setInviteState), [room]);
+  useEffect(() => { invite.restore(); }, [invite]);
+  useEffect(() => listenInviteUrls(App, invite.open), [App, invite]);
+  const [stack, setStack] = useState([HOME]);
+  const [spaces, setSpaces] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [org, setOrg] = useState(null);
+  const [listState, setListState] = useState({ loading: true, problem: '' });
+  const [turn, setTurn] = useState(NO_TURN);
+  // Markdown 속 그림(data URL)을 누르면 공용 이미지 보기로 크게(채널 글·에이전트 답·승인 계획 모두)
+  const [mdImage, setMdImage] = useState(null);
+  const openImage = useCallback((src, name) => setMdImage({ src, name: name || '이미지' }), []);
+  const closeImage = useCallback(() => setMdImage(null), []);
+  const turnRequest = useRef(0);
+  const [asks, setAsks] = useState([]);
+  const [conn, setConn] = useState({ status: 'idle' });
+  // 앱이 앞에 나와 있는지(연결 띠는 앞에 있는 동안 오래 끊겼을 때만 보임, connNotice.js)
+  const [awake, setAwake] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  const connNote = useConnNotice(conn.status, awake);
+  const [toastNode, toast] = useToast();
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  // 내 Mac의 AI가 보낸 승인 요청: 앱 어디서든 아래 시트로 보이고, 닫아 두면 위쪽 알림 줄과 활동 탭 숫자로 남습니다.
+  const approvals = useApprovals({ room, toast, enabled: phase === 'main' && !!user });
+  // Mac 과 함께 쓰는 설정(즐겨찾는 사람·대화 그룹·작업(베타)): 서버가 기준(sharedSettings.js)
+  // 보고 있는 즐겨찾는 그룹 칩(채널 탭·DM 탭마다 따로, 기기마다 따로, 폰에만 기억). 채널 탭은 예전 대화 탭의 값을 이어 씀
+  const [groupSel, setGroupSelState] = useState(() => ({ channel: room.prefs?.get('chatGroupSel') || '전체', dm: room.prefs?.get('dmGroupSel') || '전체' }));
+  const setGroupSel = useCallback((kind, id) => {
+    setGroupSelState((cur) => ({ ...cur, [kind]: id }));
+    room.prefs?.set(kind === 'dm' ? 'dmGroupSel' : 'chatGroupSel', id === '전체' ? '' : id);
+  }, [room]);
+  // 최근에 본 것(홈 탭): 이 폰에서 연 방의 순서. 계정마다 이 폰에만 기억하고 서버에 올리지 않아요(navLists.js).
+  const [recent, setRecent] = useState([]);
+  useEffect(() => { setRecent(readRecent(room.prefs, user?.id)); }, [room, user?.id]);
+  // 보고 있는 워크스페이스(계정마다 이 기기에만 기억). 기억한 것이 없어졌으면 전체 워크스페이스로 돌아갑니다(workspace.js).
+  const [spaceSelId, setSpaceSelId] = useState(null);
+  useEffect(() => { setSpaceSelId(readSpaceSel(room.prefs, user?.id)); }, [room, user?.id]);
+  const space = useMemo(() => resolveSpace(spaces, spaceSelId), [spaces, spaceSelId]);
+  // 알림·딥링크로 방을 열 때 최신 목록과 선택을 읽으려고 둡니다.
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
+  const spacesRef = useRef(spaces);
+  spacesRef.current = spaces;
+  const spaceSelRef = useRef(spaceSelId);
+  spaceSelRef.current = spaceSelId;
+  const setSpace = useCallback((id) => { setSpaceSelId(id); writeSpaceSel(room.prefs, user?.id, id); }, [room, user?.id]);
+  const botMovedNotice = useCallback(() => toast(BOT_OTHERS_MOVED, 'info'), [toast]);
+  const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id, onNotice: botMovedNotice });
+  // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
+  const setupKey = user?.id ? `setupPhone.${user.id}` : '';
+  const [setupRec, setSetupRec] = useState(null);
+  const [setupOpen, setSetupOpen] = useState(null); // { flow, step, replay }
+  const [pushPerm, setPushPerm] = useState(push?.permission || '');
+  useEffect(() => {
+    if (!push?.watch) return undefined;
+    setPushPerm(push.permission || '');
+    return push.watch((state, perm) => setPushPerm(perm || ''));
+  }, [push, user?.id]);
+  useEffect(() => {
+    if (!setupKey) { setSetupRec(null); return; }
+    try { const v = room.prefs?.get(setupKey); setSetupRec(v ? cleanSetupPhone(JSON.parse(v)) : null); } catch { setSetupRec(null); }
+  }, [room, setupKey]);
+  const writeSetup = useCallback((p) => {
+    setSetupRec((cur) => {
+      const next = cleanSetupPhone({ ...(cur || {}), ...p });
+      try { room.prefs?.set(setupKey, JSON.stringify(next)); } catch { /* 적지 못해도 이번 실행에서는 그대로 */ }
+      return next;
+    });
+  }, [room, setupKey]);
+  // 계정이 바뀌거나 로그아웃하면 게임 상태와 본인 몫의 비밀(화면 메모리에만 있음)을 지워요.
+  useEffect(() => () => resetGames(), [user?.id]);
+
+  const setupDecision = useMemo(() => {
+    if (phase !== 'main' || !user || !shared.ready || !shared.loaded || listState.loading) return null;
+    return decideSetup({
+      where: 'phone', account: shared.values.onboarding, device: setupRec, loaded: true, permission: pushPerm,
+      busy: inviteState.pending ? 'invite' : false, now: new Date(),
+    });
+  }, [phase, user, shared.ready, shared.loaded, shared.values.onboarding, listState.loading, setupRec, pushPerm, inviteState.pending]);
+  const savedMark = useRef('');
+  useEffect(() => {
+    if (!setupDecision || !user) return;
+    const mark = `${user.id}:${setupDecision.saveAccount ? 'a' : ''}${setupDecision.saveDevice ? 'd' : ''}`;
+    if ((setupDecision.saveAccount || setupDecision.saveDevice) && savedMark.current !== mark) {
+      savedMark.current = mark;
+      if (setupDecision.saveAccount) shared.set('onboarding', setupDecision.saveAccount);
+      if (setupDecision.saveDevice) writeSetup(setupDecision.saveDevice);
+    }
+    if (setupDecision.kind === 'full' || setupDecision.kind === 'device') {
+      const first = setupDecision.flow === 'full' && pushPerm !== 'prompt' ? 'profile' : PHONE_FLOWS[setupDecision.flow][0];
+      const step = setupRec?.step && PHONE_FLOWS[setupDecision.flow].includes(setupRec.step) ? setupRec.step : first;
+      setSetupOpen((cur) => cur || { flow: setupDecision.flow, step, replay: false });
+    }
+  }, [setupDecision]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!user) setSetupOpen(null); }, [user]);
+  const setupProgress = ({ step, done: finished, info }) => {
+    if (setupOpen?.replay) return;
+    if (step) writeSetup({ flow: setupOpen?.flow, step });
+    if (finished === 'push') writeSetup({ push: info?.push === true });
+    if (finished === 'profile' || finished === 'look') shared.set('onboarding', accountAfter(shared.values.onboarding, { [finished]: true }, new Date()));
+    else if (setupOpen?.flow === 'full' && !shared.values.onboarding) shared.set('onboarding', accountAfter(null, {}, new Date())); // 시작하면 계정 기록을 만들어 둠
+  };
+  const setupFinish = (skipped, finished, info) => {
+    if (!setupOpen?.replay) {
+      if (setupOpen?.flow === 'full') shared.set('onboarding', accountAfter(shared.values.onboarding, { done: true }, new Date()));
+      writeSetup({ flow: setupOpen?.flow, step: '', done: true, ...(finished === 'push' ? { push: info?.push === true } : {}) });
+    }
+    setSetupOpen(null);
+    if (skipped || setupOpen?.flow === 'full') toast(skipped ? '남은 설정은 설정 탭에서 언제든 할 수 있어요.' : '설정을 저장했어요. Mac 앱에도 같이 적용돼요.', 'ok');
+  };
+  const replaySetup = () => setSetupOpen({ flow: 'full', step: pushPerm === 'prompt' ? 'push' : 'profile', replay: true });
+  // ---------- 시작과 로그인 상태
+  const boot = useCallback(async () => {
+    const r = await room.restore().catch(() => ({ status: 'offline' }));
+    if (r.status === 'ok') { setUser(r.user); setPhase('main'); return; }
+    if (r.status === 'offline') { setPhase('offline'); return; }
+    setDeletionStatus(DELETION_NOTICE[r.status] ? r.status : '');
+    setNotice(r.status === 'expired' || r.status === 'locked' ? EXPIRED[r.status] || EXPIRED.expired : '');
+    setPhase('auth');
+  }, [room]);
+  useEffect(() => { boot(); }, [boot]);
+  // 서버에 닿지 않을 때는 몇 초마다 다시 해 봅니다.
+  useEffect(() => {
+    if (phase !== 'offline') return undefined;
+    const t = setInterval(boot, 5000);
+    return () => clearInterval(t);
+  }, [phase, boot]);
+
+  useEffect(() => {
+    const onUser = (u) => {
+      setUser(u);
+      if (u) { setNotice(''); setDeletionStatus(''); setPhase('main'); return; }
+      setPhase('auth');
+      setStack([HOME]);
+      setRooms([]);
+      setSpaces([]);
+      setOrg(null);
+      turnRequest.current += 1;
+      setTurn(NO_TURN);
+      setListState({ loading: true, problem: '' });
+      setAsks([]);
+      clearPhotos();
+      forgetRoomDrafts(room);
+    };
+    const onExpired = (reason) => {
+      setDeletionStatus(DELETION_NOTICE[reason] ? reason : '');
+      setNotice(DELETION_NOTICE[reason] ? '' : EXPIRED[reason] || EXPIRED.expired);
+    };
+    const onAsks = (list) => setAsks(list);
+    const onState = (s) => setConn(s);
+    const onNotice = (text) => toast(text, 'info');
+    room.on('user', onUser);
+    room.on('expired', onExpired);
+    room.on('asks', onAsks);
+    room.on('state', onState);
+    room.on('notice', onNotice);
+    return () => {
+      room.off('user', onUser); room.off('expired', onExpired); room.off('asks', onAsks); room.off('state', onState); room.off('notice', onNotice);
+    };
+  }, [room, toast]);
+
+  // 화면 키보드: 입력칸이 키보드와 같은 움직임으로 오르내리고 키보드 바로 위에 붙습니다(keyboard.js).
+  useEffect(() => followKeyboard(), []);
+
+  // 기기 글자 크기를 아주 크게 쓰면(iOS 큰 글씨) 탭 막대 글자를 숨기고 아이콘만 둡니다(mobile.css 의 .large-text).
+  // 글자 크기를 바꿔도 창 크기는 그대로라, 1rem 폭의 보이지 않는 막대의 크기 변화로 알아챕니다.
+  useEffect(() => {
+    const probe = document.createElement('span');
+    probe.className = 'rem-probe';
+    probe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(probe);
+    const check = () => document.documentElement.classList.toggle('large-text', probe.getBoundingClientRect().width >= 22);
+    check();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+    ro?.observe(probe);
+    window.addEventListener('resize', check);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', check); probe.remove(); };
+  }, []);
+
+  // 화면 테마(밝기·강조색, 맥과 함께 씀): 로그인 전에는 기본값(시스템 따르기·파랑). 기기 밝기가 바뀌면 화면과 상태 표시줄 글자색을 다시 맞춥니다(ui/theme.js).
+  // 계정 설정을 받기 전(phase main 직후 사본도 비었을 때)에는 마지막으로 그린 테마를 씁니다(ui/theme.js).
+  useTheme(phase === 'main' && user && shared.ready ? shared.values.theme : null);
+
+  // ---------- 목록과 내 차례
+  const loadList = useCallback(async () => {
+    try {
+      const [s, r] = await Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]);
+      setSpaces(s.spaces || []);
+      setRooms(r.rooms || []);
+      setListState({ loading: false, problem: '' });
+    } catch (e) {
+      setListState({ loading: false, problem: errorText(e), code: e?.code });
+    }
+  }, [room]);
+  const loadTurn = useCallback(async () => {
+    const request = ++turnRequest.current;
+    try {
+      const t = await room.api('GET', '/api/my-turn');
+      if (request !== turnRequest.current) return;
+      const list = { decisions: t.decisions || [], questions: t.questions || [] };
+      setTurn({ status: 'ready', list, decisions: new Set(list.decisions.map((d) => d.messageId)), questions: new Set(list.questions.map((q) => q.messageId)) });
+    } catch {
+      if (request === turnRequest.current) setTurn((previous) => ({ ...previous, status: 'error' }));
+    }
+  }, [room]);
+  const loadOrg = useCallback(() => room.api('GET', '/api/org').then(setOrg, () => {}), [room]);
+  const refreshAll = useCallback(() => Promise.all([loadList(), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
+
+  useEffect(() => {
+    if (phase !== 'main') return undefined;
+    refreshAll();
+    setAsks(room.keyAsks());
+    let timer = null;
+    const soon = () => { clearTimeout(timer); timer = setTimeout(loadList, 600); };
+    const onEvent = (m) => {
+      // 대화방 게임: 공개 상태·본인 몫은 화면 메모리의 보관소(@app/lib/games.js)에만 둬요(이 폰의 대화 사본·알림에 쓰지 않음).
+      if (m?.type === 'event' && applyGameEvent(m.event, m.data)) return;
+      if (['rooms.changed', 'spaces.changed', 'read', 'room.prefs', 'hello', 'blocks.changed'].includes(m?.type)) soon();
+      if (m?.type === 'event' && ['message.created', 'message.updated', 'member.changed', 'room.changed'].includes(m.event)) soon();
+      if (m?.type === 'event' && m.event === 'message.created') {
+        const info = shouldTellMain(m.data, roomsRef.current.find((r) => r.id === (m.roomId || m.data?.roomId)), room.user);
+        if (info) onNotify({ kind: 'chat', ...info, messageId: m.data.id });
+      }
+      if (m?.type === 'hello' || m?.type === 'blocks.changed') loadTurn();
+      if (m?.type === 'org_changed') loadOrg();
+    };
+    const onNotify = (m) => {
+      loadTurn();
+      // 보고 있는 방의 알림은 띄우지 않습니다.
+      const top = stackRef.current.at(-1);
+      if (m.roomId && top?.params?.roomId === Number(m.roomId)) return;
+      // 메시지 알림은 이 폰이 푼 내용이 있으면 보낸이와 그 내용을, 없으면 예전 문장을 보여요(core/botName.mjs messageAlert).
+      const alert = messageAlert(m);
+      if (notifyText(m) && !m.muted) toast(alert ? notificationToast(alert.title, { ...m, roomTitle: alertPlace(m) }) : notificationToast(notifyText(m), m), 'info');
+    };
+    // 열쇠를 새로 받으면 목록과 내 차례(질문·판정 제목)를 다시 풀어 옵니다.
+    const onKeys = () => { soon(); loadTurn(); };
+    room.on('event', onEvent);
+    room.on('notify', onNotify);
+    room.on('keys', onKeys);
+    return () => { clearTimeout(timer); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
+  }, [phase, room, refreshAll, loadList, loadTurn, loadOrg, toast]);
+
+  // ---------- 이동
+  // replace: 지금 화면을 새 화면으로 바꿔 끼움(새 홈 대화를 시작하면 고르기 화면 대신 그 대화가 남게)
+  const go = useCallback((kind, params = {}, { replace = false } = {}) => {
+    if (!ROUTES[kind]) return;
+    setStack((s) => (replace && s.length > 1 ? [...s.slice(0, -1), entry(kind, params)] : [...s, entry(kind, params)]));
+  }, []);
+  // 설정 안쪽 화면의 아래 탭 막대: 탭을 누르면 쌓인 화면을 걷고 그 탭으로 가요.
+  const showTab = useCallback((tab) => { setStack([HOME]); setTabReq((q) => ({ tab, n: (q?.n || 0) + 1 })); }, []);
+  const back = useCallback(() => {
+    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+    loadList();
+  }, [loadList]);
+  /** 방을 엽니다. 알림에서 열면 탭 → 방(→ 스레드)으로 새로 쌓고, 목록에서 열면 지금 화면 위에 쌓습니다. */
+  const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null } = {}) => {
+    const id = Number(roomId);
+    if (!id) return;
+    // 다른 워크스페이스의 방이어도 막지 않고 엽니다. Mac 처럼 목록은 그 방이 속한 워크스페이스로 맞춥니다(DM 은 전체 워크스페이스).
+    const target = roomsRef.current.find((r) => r.id === id);
+    if (spaceId) setSpace(spaceId);
+    else if (target) {
+      const list = spacesRef.current;
+      const cur = resolveSpace(list, spaceSelRef.current);
+      if (cur && !visibleInSpace(target, cur)) setSpace((target.dm ? list.find((s) => s.isDefault) : list.find((s) => s.id === target.spaceId))?.id ?? null);
+    }
+    const add = [entry('room', { roomId: id, focusId: threadId || focusId })];
+    if (threadId) add.push(entry('thread', { roomId: id, threadId: Number(threadId), focusId, answering }));
+    setStack((s) => (fresh ? [HOME, ...add] : [...s, ...add]));
+  }, [setSpace]);
+
+  // 보고 있는 방을 서버에 알림(폰이 앞에 있고 그 방을 보면 폰 알림을 보내지 않음)
+  const topRoom = stack.at(-1)?.params?.roomId || 0;
+  // 방(스레드 포함)을 열면 최근에 본 것 맨 앞에. 작업 공간·봇 기억처럼 방 번호를 받는 다른 화면은 세지 않아요.
+  const topViewed = ['room', 'thread'].includes(stack.at(-1)?.kind) ? topRoom : 0;
+  useEffect(() => {
+    if (phase !== 'main' || !topViewed || !user?.id) return;
+    setRecent((list) => {
+      const next = rememberRecent(list, topViewed);
+      if (next !== list) writeRecent(room.prefs, user.id, next);
+      return next;
+    });
+  }, [room, phase, topViewed, user?.id]);
+  useEffect(() => {
+    if (phase !== 'main') return undefined;
+    room.view(topRoom);
+    return () => room.view(0);
+  }, [room, phase, topRoom]);
+
+  // 알림을 눌러 열린 경우: 로그인이 끝난 뒤 그 방으로 갑니다. 서비스 봇 알림은 그 봇 자세히나 에이전트 탭 › [서비스 봇] 칸(승인 시트)으로(ui/pushRoute.js).
+  // tabReq: 홈 탭 묶음(Tabs)에 "이 탭·칸을 보여 줘"를 보내는 값(n 이 바뀔 때마다 한 번)
+  const [tabReq, setTabReq] = useState(null);
+  const { refresh: refreshApprovals, open: openApproval } = approvals;
+  useEffect(() => {
+    if (phase !== 'main') return undefined;
+    let revision = 0;
+    opener.listen((t) => {
+      if (!room.matchesPushTarget(t)) return;
+      const r = pushRoute(t);
+      if (!r) return;
+      const opened = ++revision;
+      if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true });
+      if (r.to === 'svcBot') return setStack([HOME, entry('svcBot', { botId: r.botId })]);
+      setStack([HOME]);
+      setTabReq((q) => ({ tab: 'ai', seg: 'svc', n: (q?.n || 0) + 1 }));
+      if (r.to === 'svcAsk') void refreshApprovals().then((items) => {
+        if (opened !== revision) return;
+        const hit = svcAskFor(items, r);
+        if (hit) openApproval(hit.id, { fallback: false });
+      });
+    });
+    return () => { revision++; opener.listen(null); };
+  }, [phase, opener, openRoom, room, refreshApprovals, openApproval]);
+
+  // 앱이 뒤로 가거나 앞에 올 때, Android 의 뒤로 단추
+  useEffect(() => {
+    if (!App) return undefined;
+    const subs = [];
+    App.addListener('appStateChange', ({ isActive }) => {
+      setAwake(isActive);
+      // 돌아오면 바로 다시 붙고 목록·내 차례를 조용히 다시 받습니다(보던 화면은 그대로 두고 값만 바꿈).
+      if (isActive) { room.foreground(); if (room.user) refreshAll(); } else room.background();
+    }).then((s) => subs.push(s));
+    App.addListener('backButton', () => {
+      const modal = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => !el.closest('[inert]')).at(-1);
+      if (modal) { modal.querySelector('.sheet-cancel, button[aria-label="닫기"]')?.click(); return; }
+      const searchCancel = visibleSearchCancel(document); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
+      if (searchCancel) { searchCancel.click(); return; }
+      const authBack = document.querySelector('.auth [data-back]');
+      if (authBack) { authBack.click(); return; }
+      if (stackRef.current.length > 1) back();
+      else App.minimizeApp?.();
+    }).then((s) => subs.push(s));
+    return () => subs.forEach((s) => s.remove());
+  }, [App, room, back, refreshAll]);
+
+  // 알림 화면과 알림 단추의 수가 함께 쓰는 자료(같은 것을 세게): 새 답글 스레드(방 서버)·새 답변이 있는 작업(내 Mac)
+  const alertThreads = useUnreadThreads(room, phase === 'main', roomsRef);
+  const alertTasks = useTasks(room, phase === 'main');
+  const alertAgents = useMemo(() => alertTasks.filter((r) => r.unread && !r.archived), [alertTasks]);
+  // 탭 숫자(navLists.js tabCounts): 홈·채널·DM = 알림을 끄지 않은 방의 안 읽은 글, 에이전트 = 승인 요청,
+  // 알림 단추 = 알림 화면에 보이는 줄과 같은 것(승인 요청 + 판정·질문 + 새 답글 스레드 + 새 답변 작업 + 열쇠 확인 요청)
+  const counts = useMemo(() => tabCounts({
+    rooms, approvals: approvals.list.length, decisions: turn.list.decisions.length, questions: turn.list.questions.length,
+    threads: alertThreads?.length || 0, agents: alertAgents.length, asks: asks.length,
+  }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents]);
+  const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
+
+  // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">ohabout</span>{bootSlow ? <div className="wait"><MSpin />시작하는 중</div> : null}</main>;
+  if (phase === 'offline') {
+    return (
+      <main className="m-center" role="alert">
+        <span className="ring warn"><Ico n="wave" s={30} /></span>
+        <b>서버에 연결할 수 없어요</b>
+        <p>네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.</p>
+        {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
+        <div className="acts2">
+          <Busy className="m-btn" onClick={boot}>지금 다시 시도</Busy>
+          <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>로그아웃</button>
+        </div>
+      </main>
+    );
+  }
+  if (phase === 'auth' || !user) return (
+    <RoomContext.Provider value={room}>
+      <Auth room={room} prefs={prefs} notice={notice} deletionNotice={DELETION_NOTICE[deletionStatus]}
+        onDeletionCheck={['deletion_processing', 'deletion_unconfirmed'].includes(deletionStatus) ? boot : undefined} />
+      {toastNode}
+    </RoomContext.Provider>
+  );
+
+  const ctx = {
+    room, push, user, org, spaces, rooms, listState, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
+    me: { id: user.id, name: user.name, moderationReports: user.moderationReports },
+    go, back, showTab, openRoom, refreshAll, loadTurn, setUser,
+    shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
+  };
+  // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.
+  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함). 다른 작업의 승인은 그대로 알려요.
+  const topKey = stack.at(-1)?.kind === 'homeAi.chat' ? stack.at(-1).params?.key || '' : '';
+  const stripList = stripApprovals(approvals.list, topKey);
+  // 알림 화면은 같은 목록이 이미 있어 띠를 빼고, 설정 안쪽 화면은 머리줄 오른쪽 작은 표시로만 알려요(채널·스레드·에이전트 화면은 그대로 띠).
+  const topKind = stack.at(-1)?.kind || '';
+  const headerStatus = <>
+    {connNote.shown ? (
+      <div className={`conn-strip${connNote.long ? ' long' : ''}`} role="status">
+        <Spinner small /> {connNote.long ? '연결이 끊겼어요 · 다시 연결하는 중' : '다시 연결하는 중'}
+      </div>
+    ) : null}
+    {stack.length > 1 && !approvals.current && !['approvals', 'notifications'].includes(topKind) && stripList.length ? (
+      <ApprovalPill list={stripList} compact={topKind === 'org' || topKind.startsWith('settings.')} onOpen={() => approvals.open(stripList[0].id)} />
+    ) : null}
+  </>;
+  return (
+    <RoomContext.Provider value={room}>
+      <ApprovalContext.Provider value={approvals}>
+        <ImageOpener.Provider value={openImage}>
+        <div className="app">
+          <Nav stack={stack} onBack={back} render={(e, active) => (
+            <HeaderStatusContext.Provider value={active ? headerStatus : null}>
+              {ROUTES[e.kind]({ ...e.params, active }, ctx)}
+            </HeaderStatusContext.Provider>
+          )} />
+          <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
+          <InviteSheet
+            user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}
+            onAccept={() => invite.accept(user.id, ({ roomId, spaceId }) => {
+              refreshAll();
+              openRoom(roomId, { spaceId, fresh: true });
+            })}
+          />
+          {setupOpen ? <Setup key={`${setupOpen.flow}-${setupOpen.replay}`} room={room} push={push} user={user} shared={shared.values} setShared={shared.set} flow={setupOpen.flow} step={setupOpen.step} onUser={setUser} onProgress={(p) => setupProgress({ ...p, info: p.info })} onFinish={setupFinish} toast={toast} /> : null}
+          {toastNode}
+          {mdImage ? <ImageViewer src={mdImage.src} alt={mdImage.name} onClose={closeImage} /> : null}
+        </div>
+        </ImageOpener.Provider>
+      </ApprovalContext.Provider>
+    </RoomContext.Provider>
+  );
+}

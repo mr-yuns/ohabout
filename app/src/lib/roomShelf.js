@@ -1,0 +1,50 @@
+// 채널 정보의 파일·링크 목록(시험: test/roomShelf.test.mjs). 메인 프로세스(electron/roomShelf.mjs)가 이 Mac 에 받아 둔 메시지에서 모은 줄을
+// 화면에 그릴 파일 목록과 링크 목록으로 나누고, 검색어로 거릅니다. 링크는 메시지 본문과 같은 규칙으로 문장부호·조사를 떼고, 같은 주소는 가장 최근 것 하나만 둡니다.
+import { splitUrlTail } from './externalLink.js';
+import { linkKind } from './linkKind.js';
+import { authorLabelOf } from '../../core/botName.mjs';
+
+/** 링크 한 줄에 보일 이름: Jira·Confluence·GitLab 주소면 그 종류와 값, 아니면 호스트와 경로. */
+export function linkLabel(url) {
+  const kind = linkKind(url);
+  if (kind) return `${kind.label} ${kind.title}`;
+  try {
+    const u = new URL(url);
+    const path = decodeURI(u.pathname).replace(/\/+$/, '');
+    return `${u.host}${path}`;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * @param {Array<{id, threadId, authorName, createdAt, files, links}>} rows 새 메시지부터
+ * @param {string} query 이름·주소·보낸 사람으로 거르는 말(대소문자 구분 없음)
+ * @returns {{ files: object[], links: object[] }} 둘 다 새 것부터. 각 항목의 msg 는 그 메시지 { id, threadId, authorName, createdAt }
+ */
+export function shelfLists(rows, query = '') {
+  const q = String(query || '').normalize('NFC').trim().toLowerCase();
+  // Mac 에서 올린 파일 이름은 자모가 풀린(NFD) 채로 올 수 있어, 비교할 쪽도 NFC 로 맞춥니다.
+  const hit = (...parts) => !q || parts.some((p) => String(p || '').normalize('NFC').toLowerCase().includes(q));
+  const files = [];
+  const links = [];
+  const seen = new Set();
+  for (const r of rows || []) {
+    // 보낸 사람: 봇이 공유한 메시지는 대화 줄처럼 "○○님의 봇"으로 보이고, 그 사람 이름으로도 찾아요.
+    // 서비스 봇 글은 봇 이름(색인의 svcName)으로 보여요.
+    const msg = { id: r.id, threadId: r.threadId || null, authorName: authorLabelOf(r), createdAt: r.createdAt };
+    for (const f of r.files || []) if (hit(f.name, msg.authorName, r.authorName)) files.push({ ...f, msg });
+    for (const raw of r.links || []) {
+      // 본문의 `코드`·**굵게** 안에 쓴 주소는 끝에 표시 글자가 붙어 옵니다. 떼고 나서 문장부호·조사를 뗍니다.
+      const { url } = splitUrlTail(raw.replace(/[`*~]+[.,;:!?'"]*$/, ''));
+      if (!/^https?:\/\/[^/]/i.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      const label = linkLabel(url);
+      if (hit(url, label, msg.authorName, r.authorName)) links.push({ url, label, msg });
+    }
+  }
+  return { files, links };
+}
+
+/** 접힌 제목 옆의 요약: "파일 3 · 링크 5". 지난 메시지를 아직 받는 중이면(more) 다 세지 못했으니 "파일 3+ · 링크 5+". */
+export const shelfSummary = ({ files, links }, more = false) => `파일 ${files.length}${more ? '+' : ''} · 링크 ${links.length}${more ? '+' : ''}`;

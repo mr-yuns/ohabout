@@ -1,0 +1,404 @@
+// 원격 내 AI의 폰 다리(src/bridge/remote.js): 가짜 소켓과 가짜 Mac으로 요청 → 결과, 스트림·승인 이벤트, Mac 고르기, 재전송·방향, 끊김·시간 초과.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { e2ee, openSigned as openFromSelf, sealSigned as sealToSelf, sealToSelf as sealUnsigned } from '@core/index.mjs';
+import { RemoteAi, StreamView } from '../src/bridge/remote.js';
+import { MobileRoom } from '../src/bridge/session.js';
+import { N, fakeServer, fakeSockets, memoryBackends, memoryPrefs, memorySecure, tick } from './support/fakes.mjs';
+
+const pair = e2ee.generateKeyPair();
+const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
+const MAC1 = '1'.repeat(24);
+const MAC2 = '2'.repeat(24);
+
+// 가짜 Mac: 폰이 보낸 요청을 풀어 보고(op·args), 정한 답을 잠가 돌려줍니다.
+function setup({ timeoutMs = 2000 } = {}) {
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const fromMac = (value, macSid = MAC1) => { const s = sealToSelf(value, ME, { dir: 'm2p' }); const msg = { type: 'remote', id: s.id, fromSid: macSid, body: s.body }; remote.onMessage(msg); return msg; };
+  const answer = (m, value, ok = true) => fromMac(ok ? { t: 'result', re: m.id, ok: true, value } : { t: 'result', re: m.id, ok: false, error: value });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z', activeAt: 10 }, { sid: MAC2, device: 'iMac', online: true, lastSeen: '2026-11-22T00:00:00Z' }] });
+  return { remote, sent, opened, fromMac, answer };
+}
+
+test('Mac 목록: mac_status 로 채우고, 보낼 Mac은 고른 Mac이나 가장 최근에 쓴 켜진 Mac. 켜진 Mac이 없으면 offline', async () => {
+  const seen = [];
+  const remote = new RemoteAi({ send: () => {}, me: () => ME });
+  remote.on('macs', (m) => seen.push(m.length));
+  await assert.rejects(remote.info(), (e) => e.code === 'offline');
+  assert.equal(remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: false, lastSeen: '2026-11-22T05:00:00Z' }, { sid: MAC2, device: 'iMac', online: true, lastSeen: '2026-11-22T00:00:00Z' }, { sid: 'token-hash', online: true }] }), true);
+  assert.deepEqual(remote.macs.map((m) => m.sid), [MAC1, MAC2], '모양이 틀린 줄은 버림');
+  assert.equal(remote.mac.sid, MAC2, '꺼진 Mac은 고르지 않음');
+  remote.pickMac(MAC1);
+  assert.equal(remote.mac, null, '고른 Mac이 꺼져 있으면 보내지 않음');
+  remote.pickMac(null);
+  assert.equal(remote.mac.sid, MAC2);
+  assert.deepEqual(seen, [2, 2, 2]);
+});
+
+// 최종 검토 B3: Mac 앱이 다시 시작되면 세션(sid)은 같고 꺼짐 → 켜짐만 와요. 화면이 그 사이 바뀐 Mac 상태를 다시 받도록 세대(macGen)가 올라요.
+test('Mac 세대: 같은 Mac 이 꺼졌다 켜지거나 보낼 Mac 이 바뀌면 macGen 이 오르고, 켜져 있는 동안 온 같은 목록에는 그대로', () => {
+  const remote = new RemoteAi({ send: () => {}, me: () => ME });
+  const status = (online, extra = []) => remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online, lastSeen: '2026-11-22T01:00:00Z' }, ...extra] });
+  assert.equal(remote.macGen, 0);
+  status(true);
+  assert.equal(remote.macGen, 1, '처음 켜짐');
+  status(true);
+  assert.equal(remote.macGen, 1, '켜져 있는 동안 다시 온 목록은 세지 않음');
+  status(false);
+  assert.equal(remote.mac, null);
+  assert.equal(remote.macGen, 1, '꺼짐은 세지 않음');
+  status(true);
+  assert.equal(remote.macGen, 2, '같은 sid 로 다시 켜짐(Mac 앱 다시 시작)');
+  remote.disconnected();
+  status(true);
+  assert.equal(remote.macGen, 3, '폰이 다시 붙은 뒤 켜진 Mac');
+  status(true, [{ sid: MAC2, device: 'iMac', online: true, lastSeen: '2026-11-22T00:00:00Z' }]);
+  remote.pickMac(MAC2);
+  assert.equal(remote.macGen, 4, '보낼 Mac 을 바꿈');
+});
+
+test('요청: 고른 Mac으로 잠가 보내고(서버가 보는 body 에 평문 없음), Mac의 결과로 풀림. 실패는 code 가 붙은 오류', async () => {
+  const t = setup();
+  assert.equal(t.remote.mac.sid, MAC1, '마지막 입력이 더 최근인 Mac');
+  const p = t.remote.solo.send('claude:k1', '비밀 질문', { image: { name: 'a.png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) } });
+  const m = t.sent[0];
+  assert.deepEqual(Object.keys(m).sort(), ['body', 'id', 'toSid', 'type']);
+  assert.equal(m.toSid, MAC1);
+  assert.ok(!m.body.includes('비밀') && !m.body.includes('solo.send'));
+  assert.deepEqual(t.opened(m), { op: 'solo.send', args: { key: 'claude:k1', text: '비밀 질문', image: { name: 'a.png', data: e2ee.toBase64url(new Uint8Array([0x89, 0x50, 0x4e, 0x47])) } } });
+  t.answer(m, { queued: true });
+  assert.deepEqual(await p, { queued: true });
+  // 여러 요청의 모양
+  const calls = [
+    [() => t.remote.info(), 'info', {}],
+    [() => t.remote.solo.list(), 'solo.list', {}],
+    [() => t.remote.solo.history('claude:k1', 'c1'), 'solo.history', { key: 'claude:k1', cursor: 'c1' }],
+    [() => t.remote.solo.start('codex', '/work/shop'), 'solo.start', { ai: 'codex', folder: '/work/shop' }],
+    [() => t.remote.solo.stop('claude:k1'), 'solo.stop', { key: 'claude:k1' }],
+    [() => t.remote.solo.watch('claude:k1'), 'solo.watch', { key: 'claude:k1' }],
+    [() => t.remote.room.ask(12, '요약해 줘'), 'room.ask', { roomId: 12, text: '요약해 줘' }],
+    [() => t.remote.room.log(12, 15), 'room.log', { roomId: 12, cursor: 15 }],
+    [() => t.remote.room.stop(12), 'room.stop', { roomId: 12 }],
+    [() => t.remote.room.unwatch(12), 'unwatch', { scope: { kind: 'room', roomId: 12 } }],
+    [() => t.remote.approvals.list(), 'approval.list', {}],
+    [() => t.remote.approvals.respond(7, 'once'), 'approval.respond', { id: 7, answer: 'once' }],
+  ];
+  for (const [fn, op, args] of calls) {
+    const done = fn();
+    const sent = t.sent.at(-1);
+    assert.deepEqual(t.opened(sent), { op, args }, op);
+    t.answer(sent, op === 'solo.list' ? { rows: [{ key: 'claude:k1' }] } : op === 'solo.start' ? { key: 'codex:new' } : op === 'approval.list' ? { items: [] } : { ok: 1 });
+    await done;
+  }
+  const fail = t.remote.approvals.respond(7, 'room');
+  t.answer(t.sent.at(-1), { code: 'mac_only', message: 'Mac에서 답해야 하는 요청이에요.' }, false);
+  await assert.rejects(fail, (e) => e.code === 'mac_only' && /Mac/.test(e.message));
+});
+
+test('에이전트 세션 시작은 선택한 모델을 전달하고 기본 선택은 구형 Mac과 호환된다', async () => {
+  const t = setup();
+  // 예전에는 연결한 모델(llm)로 시험했어요. 그 모델을 없애 Codex 로 바꿨습니다.
+  const withModel = t.remote.solo.start('codex', '', 'gpt-5');
+  let sent = t.sent.at(-1);
+  assert.deepEqual(t.opened(sent), { op: 'solo.start', args: { ai: 'codex', folder: '', model: 'gpt-5' } });
+  t.answer(sent, { key: 'codex:new' });
+  assert.equal(await withModel, 'codex:new');
+  const legacy = t.remote.solo.start('claude', '/work/shop');
+  sent = t.sent.at(-1);
+  assert.deepEqual(t.opened(sent), { op: 'solo.start', args: { ai: 'claude', folder: '/work/shop' } });
+  t.answer(sent, { key: 'claude:new' });
+  assert.equal(await legacy, 'claude:new');
+});
+
+test('서버가 넘기지 못함(remote_error)·답 없음·연결 끊김·로그아웃은 기다리던 요청을 끝냄', async () => {
+  const t = setup({ timeoutMs: 30 });
+  const a = t.remote.info();
+  t.remote.onMessage({ type: 'remote_error', id: t.sent.at(-1).id, code: 'offline' });
+  await assert.rejects(a, (e) => e.code === 'offline');
+  await assert.rejects(t.remote.info(), (e) => e.code === 'timeout');
+  const t2 = setup();
+  const b = t2.remote.info();
+  t2.remote.disconnected();
+  await assert.rejects(b, (e) => e.code === 'offline');
+  assert.equal(t2.remote.mac, null, '끊기면 Mac을 꺼진 것으로 봄');
+  const t3 = setup();
+  const c = t3.remote.info();
+  t3.remote.reset();
+  await assert.rejects(c, (e) => e.code === 'locked');
+  assert.deepEqual(t3.remote.macs, []);
+});
+
+// 최종 검토 B3: 폰 소켓이 다시 붙는 사이(열려 있지 않음)에 보낸 요청은 conn.send 가 소리 없이 버려, Mac 에는 오지 않는데 30초를 기다렸어요.
+test('보내지 못한 요청(보내는 쪽이 false)은 기다리지 않고 바로 offline 으로 끝나고 "다시 연결하고 있어요"라고 알림', async () => {
+  const remote = new RemoteAi({ send: () => false, me: () => ME, timeoutMs: 60e3 });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const started = Date.now();
+  await assert.rejects(remote.solo.list(), (e) => e.code === 'offline' && e.message === 'Mac과 다시 연결하고 있어요. 잠시 뒤 다시 시도해 주세요.');
+  assert.ok(Date.now() - started < 1000, '시간 제한(60초)까지 기다리지 않음');
+  assert.equal(remote.waiting.size, 0, '기다리는 요청을 남기지 않음');
+  // 예전처럼 아무것도 돌려주지 않는 send 는 보낸 것으로 봄(시험·다른 다리 호환)
+  const t = setup({ timeoutMs: 30 });
+  await assert.rejects(t.remote.info(), (e) => e.code === 'timeout');
+});
+
+test('승인 이벤트는 선택한 Mac에서만 받아 현재 대기 화면에 전달한다', () => {
+  const t = setup();
+  const seen = [];
+  t.remote.approvals.on('request', a => seen.push(a.id));
+  t.remote.approvals.on('closed', a => seen.push(-a.id));
+  t.fromMac({ t: 'event', ev: 'approval', approval: { id: 1 } }, MAC1);
+  t.remote.pickMac(MAC2);
+  t.fromMac({ t: 'event', ev: 'approval_closed', id: 1, reason: 'answered' }, MAC1);
+  t.fromMac({ t: 'event', ev: 'approval', approval: { id: 2 } }, MAC1);
+  t.fromMac({ t: 'event', ev: 'approval', approval: { id: 1 } }, MAC2);
+  t.fromMac({ t: 'event', ev: 'approval_closed', id: 1, reason: 'answered' }, MAC2);
+  assert.deepEqual(seen, [1, 1, -1]);
+});
+
+test('승인 응답의 대상은 바뀔 수 없고 선택 당시 보내기로 한 Mac의 결과만 받는다', async () => {
+  const t = setup();
+  const pending = t.remote.approvals.respond(1, 'once', MAC1);
+  const request = t.sent[0];
+  assert.equal(request.toSid, MAC1);
+  t.remote.pickMac(MAC2);
+  await assert.rejects(t.remote.approvals.respond(1, 'deny', MAC1), e => e.code === 'mac_changed');
+  assert.equal(t.sent.length, 1);
+  t.answer(request, { answered: true });
+  assert.deepEqual(await pending, { answered: true });
+});
+
+test('이벤트: 스트림·활동·기록 줄·승인을 범위별로 받고, 같은 번호의 재전송과 되돌아온 내 요청·다른 열쇠의 것은 버림', async () => {
+  const t = setup();
+  const solo = [];
+  const room = [];
+  const all = [];
+  const asks = [];
+  const closed = [];
+  t.remote.solo.on('stream', (e) => solo.push(e));
+  t.remote.room.on('entry', (e) => room.push(e));
+  t.remote.on('stream', (e) => all.push(e));
+  t.remote.approvals.on('request', (a) => asks.push(a));
+  t.remote.approvals.on('closed', (e) => closed.push(e));
+  const ev = t.fromMac({ t: 'event', ev: 'stream', scope: { kind: 'solo', key: 'claude:k1' }, items: [{ streamId: 's1', begin: true }] });
+  t.remote.onMessage(ev); // 같은 메시지 다시
+  t.fromMac({ t: 'event', ev: 'stream', scope: { kind: 'room', roomId: 3 }, items: [] });
+  t.fromMac({ t: 'event', ev: 'entry', scope: { kind: 'room', roomId: 3 }, entry: { id: 'e', type: 'ai', text: '답' } });
+  t.fromMac({ t: 'event', ev: 'approval', approval: { id: 9, tool: 'Bash', detail: 'npm test', canRespond: true } });
+  t.fromMac({ t: 'event', ev: 'approval_closed', id: 9, reason: 'answered' });
+  t.fromMac({ t: 'event', ev: 'unknown-kind', x: 1 });
+  // 내가 보낸 요청이 되돌아옴(방향 p2m) · 다른 열쇠
+  const mine = sealToSelf({ t: 'event', ev: 'stream', scope: { kind: 'solo', key: 'x' } }, ME, { dir: 'p2m' });
+  t.remote.onMessage({ type: 'remote', id: mine.id, body: mine.body });
+  const other = e2ee.generateKeyPair();
+  const foreign = sealToSelf({ t: 'event', ev: 'stream', scope: { kind: 'solo', key: 'y' } }, { userId: 4, publicKey: other.publicKey, ...e2ee.generateSignKeyPair() }, { dir: 'm2p' });
+  t.remote.onMessage({ type: 'remote', id: foreign.id, body: foreign.body });
+  assert.equal(solo.length, 1);
+  assert.deepEqual(solo[0], { scope: { kind: 'solo', key: 'claude:k1' }, items: [{ streamId: 's1', begin: true }] });
+  assert.equal(all.length, 2);
+  assert.deepEqual(room.map((e) => e.entry.text), ['답']);
+  assert.deepEqual(asks, [{ id: 9, tool: 'Bash', detail: 'npm test', canRespond: true }]);
+  assert.deepEqual(closed, [{ id: 9, reason: 'answered' }]);
+  assert.equal(t.remote.onMessage({ type: 'event', event: 'message.new' }), false, '방 이벤트는 넘김');
+});
+
+test('StreamView: 보기 시작한 조각에 이어 붙이고, 놓친 조각이 있으면 stale, 새 진행·끝을 따름', () => {
+  const v = new StreamView({ live: { streamId: 's1', parts: [{ id: 'p', kind: 'text', text: '안녕' }] } });
+  assert.equal(v.apply([{ streamId: 's1', changes: [{ id: 'p', kind: 'text', from: 2, add: '하세요' }, { id: 't', kind: 'tool', tool: 'Bash', status: 'running' }] }]), 'ok');
+  assert.deepEqual(v.parts, [{ id: 'p', kind: 'text', text: '안녕하세요' }, { id: 't', kind: 'tool', tool: 'Bash', status: 'running' }]);
+  assert.equal(v.apply([{ streamId: 's1', changes: [{ id: 't', kind: 'tool', tool: 'Bash', status: 'done' }] }]), 'ok');
+  assert.equal(v.parts[1].status, 'done');
+  assert.equal(v.apply([{ streamId: 's1', changes: [{ id: 'p', kind: 'text', from: 99, add: 'x' }] }]), 'stale');
+  assert.equal(v.apply([{ streamId: 's1', end: true }]), 'ok');
+  assert.equal(v.live, false);
+  assert.equal(v.apply([{ streamId: 's2', begin: true }, { streamId: 's2', changes: [{ id: 'a', kind: 'text', from: 0, add: '새' }] }]), 'ok');
+  assert.deepEqual([v.live, v.parts], [true, [{ id: 'a', kind: 'text', text: '새' }]]);
+  assert.equal(new StreamView(null).apply([{ streamId: 'zz', changes: [] }]), 'stale');
+});
+
+test('폰 세션(MobileRoom): room.remote 가 방 서버 소켓으로 오가고, mac_status·원격 메시지는 화면의 방 이벤트에 섞이지 않음', async () => {
+  const server = fakeServer();
+  await server.addUser('a@example.com', 'correct-horse-1');
+  const sockets = fakeSockets();
+  const backends = memoryBackends();
+  const room = new MobileRoom({
+    secure: memorySecure(), prefs: memoryPrefs(), openBackend: (n) => backends.open(n), dropBackend: (n) => backends.drop(n),
+    deviceName: () => '시험 iPhone', fetch: server.fetch, WebSocket: sockets.FakeSocket, kdf: { N, minN: N },
+  });
+  await room.login('a@example.com', 'correct-horse-1');
+  for (let i = 0; i < 3; i += 1) await tick();
+  const ws = sockets.list.at(-1);
+  ws.open();
+  await tick();
+  const events = [];
+  room.on('event', (e) => events.push(e));
+  const me = room.vault.me;
+  ws.fire('message', { data: JSON.stringify({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T00:00:00Z' }] }) });
+  assert.equal(room.remote.mac.device, 'MacBook');
+  const p = room.remote.info();
+  const req = ws.sent.at(-1);
+  assert.equal(req.type, 'remote');
+  assert.equal(req.toSid, MAC1);
+  assert.deepEqual(openFromSelf(req.body, me, { id: req.id, dir: 'p2m' }).value, { op: 'info', args: {} });
+  const res = sealToSelf({ t: 'result', re: req.id, ok: true, value: { device: 'MacBook', ais: [], folders: [], approvals: true } }, me, { dir: 'm2p' });
+  ws.fire('message', { data: JSON.stringify({ type: 'remote', id: res.id, fromSid: MAC1, body: res.body }) });
+  assert.equal((await p).device, 'MacBook');
+  assert.deepEqual(events, [], '원격 메시지는 방 이벤트로 넘기지 않음');
+  // 소켓이 닫혔는데 닫힘 알림이 아직 오지 않은 사이(Mac 은 켜짐으로 보임): 버려질 요청을 보내지 않고 바로 알림(최종 검토 B3)
+  const before = ws.sent.length;
+  ws.readyState = 3;
+  await assert.rejects(room.remote.solo.list(), (e) => e.code === 'offline' && /다시 연결하고 있어요/.test(e.message));
+  assert.equal(ws.sent.length, before, '닫힌 소켓으로는 보내지 않음');
+  ws.readyState = 1;
+  // 로그아웃하면 Mac 목록을 비움
+  await room.logout();
+  assert.deepEqual(room.remote.macs, []);
+});
+
+// 예전 Mac 은 없앤 에이전트(연결한 모델 'llm')와 그 모델 페이지(next)를 알려 줄 수 있어요. 이제 폰은 Claude·Codex 에 더해
+// Mac 이 연결한 ACP 에이전트(Cursor·Gemini CLI 등)도 남기고, 'llm'·'internal'·id 모양이 맞지 않는 항목만 버립니다(예전 시험은 claude·codex 만 남는지 봤음).
+test('Mac 정보는 Claude·Codex·ACP 에이전트를 남기고 llm·internal 은 버린다', async () => {
+  const calls = [];
+  const remote = { mac: { sid: 'first' }, request: async (op, args) => {
+    calls.push([op, args]);
+    return { device: 'MacBook', ais: [
+      { id: 'claude', ok: true }, { id: 'llm', ok: true, choices: [{ id: 'p/m' }] }, { id: 'codex', ok: false },
+      { id: 'cursor', name: 'Cursor', connected: true, ok: true, choices: [] },
+      { id: 'qwen-code', name: 'Qwen Code', connected: true, ok: false, choices: [] },
+      { id: 'internal', ok: true }, { id: 'Bad Id', ok: true }, { id: 7 }, null,
+    ], next: 50 };
+  } };
+  const result = await RemoteAi.prototype.info.call(remote);
+  assert.deepEqual(calls, [['info', undefined]]);
+  assert.deepEqual(result.ais.map((ai) => ai.id), ['claude', 'codex', 'cursor', 'qwen-code']);
+  assert.equal(result.ais[2].name, 'Cursor');
+  remote.request = async () => ({ device: 'MacBook' });
+  assert.deepEqual((await RemoteAi.prototype.info.call(remote)).ais, []);
+});
+
+// AI에게 묻기(ask.*): 폰은 질문·워크스페이스·앞선 쌍만 보내고, 답은 요청을 받은 Mac 의 ask 이벤트로만 받아요.
+test('ask: status·start·stop·find 가 정해진 요청으로 나가고, ask 이벤트는 보낼 Mac 이 보낸 것만 받음', async () => {
+  const t = setup();
+  const seen = [];
+  t.remote.ask.on((e) => seen.push(e));
+  const s = t.remote.ask.status();
+  t.answer(t.opened(t.sent[0]) && t.sent[0], { enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex' }, ready: 'ok' });
+  assert.equal((await s).agent.name, 'Codex');
+  assert.deepEqual(t.opened(t.sent[0]), { op: 'ask.status', args: {} });
+  const st = t.remote.ask.start({ question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], roomIds: [1] });
+  t.answer(t.sent[1], { id: 'run1', agent: { id: 'codex', name: 'Codex' } });
+  assert.deepEqual((await st).id, 'run1');
+  assert.deepEqual(t.opened(t.sent[1]), { op: 'ask.start', args: { question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }] } }, '그 밖의 값은 실리지 않음');
+  const f = t.remote.ask.find('배포', null);
+  t.answer(t.sent[2], { hits: [{ id: 1, roomId: 2, roomTitle: '배포 준비', authorName: '가온', createdAt: 'c', preview: '배포', threadId: null }] });
+  assert.equal((await f).length, 1);
+  assert.deepEqual(t.opened(t.sent[2]), { op: 'ask.find', args: { query: '배포', spaceId: null } });
+  const stop = t.remote.ask.stop('run1');
+  t.answer(t.sent[3], { stopped: true });
+  assert.deepEqual(await stop, { stopped: true });
+  t.fromMac({ t: 'event', ev: 'ask', id: 'run1', state: 'answer', text: '답', refs: [], sent: 0, scope: 'space' });
+  t.fromMac({ t: 'event', ev: 'ask', id: 'run1', state: 'answer', text: '엉뚱한 Mac', refs: [] }, MAC2);
+  assert.deepEqual(seen.map((e) => e.text), ['답'], '보낼 Mac 이 아닌 곳의 ask 이벤트는 버림');
+});
+
+// ---------- 출처 확인(보낸 기기의 서명)
+function pairSetup(opts = {}) {
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000, ...opts });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const deliver = (s, macSid = MAC1) => remote.onMessage({ type: 'remote', id: s.id, fromSid: macSid, body: s.body });
+  return { remote, sent, deliver };
+}
+const open = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' });
+
+test('요청마다 이 계정의 서명이 붙고, Mac 이 서명하며 알려 준 기기 번호는 다음 요청의 받는 기기로 실림', async () => {
+  const t = pairSetup();
+  const p = t.remote.info();
+  const first = open(t.sent[0]);
+  assert.equal(first.signed, true);
+  assert.equal(first.to, '', '처음에는 Mac 의 기기 번호를 모름');
+  assert.deepEqual(first.value, { op: 'info', args: {} });
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'MacBook', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await p;
+  t.remote.solo.list().catch(() => {});
+  assert.equal(open(t.sent[1]).to, 'mac-dev-1');
+});
+
+test('받은 것의 서명이 맞지 않으면(서버가 만든 가짜·다른 서명 열쇠) 버림', async () => {
+  const t = pairSetup({ timeoutMs: 80 });
+  const p = t.remote.info();
+  const id = t.sent[0].id;
+  t.deliver(sealToSelf({ t: 'result', re: id, ok: true, value: { device: 'FAKE', ais: [] } }, { ...ME, ...e2ee.generateSignKeyPair() }, { dir: 'm2p' }));
+  t.deliver(sealUnsigned({ t: 'result', re: id, ok: true, value: { device: 'FAKE', ais: [] }, s: { v: 1, from: '', to: '', sig: 'A'.repeat(86) } }, ME, { dir: 'm2p' }));
+  await assert.rejects(p, (e) => e.code === 'timeout');
+});
+
+test('옛 Mac(서명 없음)의 답은 받고, 서명한 적 있는 Mac 의 서명 없는 것은 버림(옛 모양으로 되돌려 끼우기 막기)', async () => {
+  const t = pairSetup();
+  const p = t.remote.info();
+  t.deliver(sealUnsigned({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'Old', ais: [] } }, ME, { dir: 'm2p' }));
+  assert.equal((await p).device, 'Old');
+  const q = t.remote.info();
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: true, value: { device: 'New', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  assert.equal((await q).device, 'New');
+  const r = t.remote.info();
+  t.deliver(sealUnsigned({ t: 'result', re: t.sent[2].id, ok: true, value: { device: 'DOWNGRADED', ais: [] } }, ME, { dir: 'm2p' }));
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[2].id, ok: true, value: { device: 'Real', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  assert.equal((await r).device, 'Real', '서명 없는 가짜는 버려지고 진짜 답을 받음');
+});
+
+test('requireSigned: 서명 없는 Mac 의 답은 처음부터 버림', async () => {
+  const t = pairSetup({ requireSigned: true, timeoutMs: 80 });
+  const p = t.remote.info();
+  t.deliver(sealUnsigned({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'Old', ais: [] } }, ME, { dir: 'm2p' }));
+  await assert.rejects(p, (e) => e.code === 'timeout');
+});
+
+test('새 Mac 이 서명 없는 요청을 거절하면 phone_update 코드로 오고, 다른 Mac 용이라는 mac_changed 를 받으면 기기 번호를 잊음', async () => {
+  const t = pairSetup();
+  const p = t.remote.info();
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[0].id, ok: false, error: { code: 'phone_update', message: '폰 앱을 업데이트해 주세요.' } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await assert.rejects(p, (e) => e.code === 'phone_update' && /업데이트/.test(e.message));
+  assert.equal(t.remote.deviceOf.get(MAC1), 'mac-dev-1');
+  const q = t.remote.info();
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: false, error: { code: 'mac_changed', message: '다른 Mac' } }, ME, { dir: 'm2p', from: 'mac-dev-2' }));
+  await assert.rejects(q, (e) => e.code === 'mac_changed');
+  assert.equal(t.remote.deviceOf.has(MAC1), false);
+});
+
+test('서명을 받은 계정은 서명 없는 것을 모두 버림: 서버가 새 세션 번호로 넣은 가짜 이벤트도, 앱을 다시 켠 뒤에도', async () => {
+  const marks = new Set();
+  const signedStore = { get: (u) => marks.has(u), set: (u) => marks.add(u) };
+  const t = pairSetup({ signedStore });
+  const seen = [];
+  t.remote.on('entry', (e) => seen.push(e.entry.text));
+  const entry = (text) => ({ t: 'event', ev: 'entry', scope: { kind: 'room', roomId: 1 }, entry: { id: text, type: 'ai', text } });
+  const NEW_SID = '9'.repeat(24);
+  t.deliver(sealUnsigned(entry('옛 Mac 의 것'), ME, { dir: 'm2p' }), NEW_SID);
+  t.deliver(sealToSelf(entry('서명됨'), ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  t.deliver(sealUnsigned(entry('가짜 1'), ME, { dir: 'm2p' }), NEW_SID);
+  t.deliver(sealUnsigned(entry('가짜 2'), ME, { dir: 'm2p' }));
+  assert.deepEqual(seen, ['옛 Mac 의 것', '서명됨']);
+  assert.ok(marks.has(ME.userId), '기기 저장소에 남김');
+  // 앱을 다시 켬: 메모리는 비었고 저장소만 남음. 종류와 상관없이(승인 카드 포함) 서명 없는 것은 버림
+  const again = pairSetup({ signedStore });
+  const got = [];
+  for (const ev of ['entry', 'approval', 'stream', 'activity', 'error', 'settings', 'ws', 'solo']) again.remote.on(ev, () => got.push(ev));
+  for (const ev of ['entry', 'approval', 'stream', 'activity', 'error', 'settings', 'ws', 'solo']) again.deliver(sealUnsigned({ t: 'event', ev, scope: { kind: 'room', roomId: 1 }, approval: { id: 1 }, entry: { id: 'x', type: 'ai', text: 'x' } }, ME, { dir: 'm2p' }), NEW_SID);
+  assert.deepEqual(got, []);
+});
+
+test('응답은 요청의 받는 기기와 같은 Mac 의 것이어야 하고, 기기 번호는 그 요청의 응답에서만 기억', async () => {
+  const t = pairSetup({ timeoutMs: 80 });
+  const p = t.remote.info();
+  t.deliver(sealToSelf({ t: 'event', ev: 'settings' }, ME, { dir: 'm2p', from: 'poison-mac' }));
+  assert.equal(t.remote.deviceOf.has(MAC1), false, '이벤트로는 기기 번호를 기억하지 않음');
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[0].id, ok: true, value: { device: 'A', ais: [] } }, ME, { dir: 'm2p', from: 'mac-dev-1' }));
+  await p;
+  const q = t.remote.info();
+  assert.equal(open(t.sent[1]).to, 'mac-dev-1');
+  t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: true, value: { device: 'B', ais: [] } }, ME, { dir: 'm2p', from: 'other-mac' }));
+  await assert.rejects(q, (e) => e.code === 'timeout', '받는 기기와 다른 Mac 의 응답은 버림');
+  assert.equal(t.remote.deviceOf.get(MAC1), 'mac-dev-1');
+});

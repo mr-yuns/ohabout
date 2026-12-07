@@ -1,0 +1,51 @@
+/* 로그인 전 폰 화면: 시작·연결 끊김·로그인·가입·승인 대기·비밀번호 재설정. 색은 공용 토큰만 씁니다. */
+.m-auth, .m-splash, .m-center {
+  --m-bg: var(--tray); --m-field: color-mix(in srgb, var(--chip) 80%, var(--tray)); --m-sep: color-mix(in srgb, var(--ink) 15%, transparent); --m-press: color-mix(in srgb, var(--ink) 7%, transparent);
+  --m-danger-t: var(--danger);
+}
+:root[data-theme="dark"] .m-auth, :root[data-theme="dark"] .m-splash, :root[data-theme="dark"] .m-center { --m-bg: var(--bg); --m-field: var(--field); --m-danger-t: var(--danger-ink); }
+.m-auth, .m-splash, .m-center { position: absolute; inset: 0; background: var(--m-bg); color: var(--ink); font-size: 16px; line-height: 1.5; }
+.m-auth { overflow-y: auto; padding: calc(var(--top) + 8px) 24px calc(var(--bottom) + 20px); display: flex; flex-direction: column; scrollbar-width: none; }
+.m-auth .top { height: 44px; display: flex; align-items: center; margin: 0 -16px 4px; }
+.m-auth h1 { font-size: 28px; font-weight: 600; margin: 8px 0 8px; letter-spacing: -.01em; line-height: 1.2; } .m-auth .lead { font-size: 15px; color: var(--sub); margin: 0 0 24px; text-wrap: balance; }
+.m-auth .step { font-size: 13px; color: var(--accent-ink); font-weight: 600; display: flex; align-items: center; gap: 8px; } .m-auth .step .bars { display: flex; gap: 4px; } .m-auth .step .bars i { width: 18px; height: 4px; border-radius: 2px; background: var(--m-field); } .m-auth .step .bars i.on { background: var(--accent); }
+.m-auth form, .m-auth .flds { display: flex; flex-direction: column; gap: 16px; margin: 0; }
+.m-auth .grow { flex: 1; min-height: 20px; } .m-auth .alt { text-align: center; font-size: 14.5px; color: var(--sub); margin: 0; } .m-auth .alt .m-link { margin-left: 4px; }
+.m-brand { --m-brand-r: 22px; --m-brand-r-sm: 15px; width: 76px; height: 76px; border-radius: var(--m-brand-r); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: inset 0 1px 0 var(--on-accent-line); flex: none; }
+.m-brand svg { width: 40px; height: 40px; } .m-brand svg path { stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.m-brand.sm { width: 52px; height: 52px; border-radius: var(--m-brand-r-sm); } .m-brand.sm svg { width: 28px; height: 28px; }
+.m-splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.m-splash .wm { font-size: 22px; font-weight: 600; letter-spacing: -.01em; } .m-splash .wait { position: absolute; top: calc(50% + 84px); display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 13px; }
+.m-center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 60px 32px 40px; gap: 8px; }
+.m-center .ring { width: 72px; height: 72px; border-radius: 50%; background: var(--m-field); display: grid; place-items: center; color: var(--sub); margin-bottom: 12px; } .m-center .ring.warn { background: var(--warn-bg); color: var(--warn-ink); } .m-center .ring.acc { background: var(--accent-soft); color: var(--accent-ink); }
+.m-center b { font-size: 20px; font-weight: 600; } .m-center p { margin: 0; font-size: 15px; color: var(--sub); text-wrap: balance; max-width: 280px; } .m-center .acts2 { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 24px; }
+.m-auth svg.i, .m-center svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.m-btn { height: 50px; border: 0; border-radius: var(--r-md); background: var(--accent); color: var(--on-accent); font: 600 16px/1 var(--font); display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; width: 100%; position: relative; white-space: nowrap; min-height: 0; }
+.m-btn:active { transform: scale(.97); } .m-btn:disabled { opacity: .4; pointer-events: none; } .m-btn.busy { opacity: 1; pointer-events: none; }
+.m-btn.gray { background: var(--m-field); color: var(--ink); } .m-btn.text { background: transparent; color: var(--accent-ink); height: 44px; font-weight: 500; }
+.m-link { border: 0; background: transparent; color: var(--ink); font: 500 14.5px/1 var(--font); padding: 0; height: 44px; min-height: 0; }
+.m-ib { width: 44px; height: 44px; border: 0; background: transparent; display: grid; place-items: center; border-radius: var(--r-md); color: var(--ink); position: relative; flex: none; padding: 0; }
+.m-backb { width: auto; min-width: 44px; padding: 0 8px 0 2px; gap: 0; display: inline-flex; align-items: center; font-size: 16px; }
+.m-fld { display: flex; flex-direction: column; gap: 8px; } .m-fld > span { font-size: 13px; color: var(--sub); font-weight: 500; padding-left: 2px; }
+.m-in { width: 100%; height: 48px; min-height: 0; border: 0; border-radius: var(--r-md); background: var(--m-field); color: var(--ink); padding: 0 16px; font: 400 16px/1.2 var(--font); outline: 0; box-shadow: inset 0 0 0 0 var(--accent); }
+.m-in:focus { box-shadow: inset 0 0 0 1.5px var(--accent); } .m-in::placeholder { color: var(--muted); } .m-in.bad { box-shadow: inset 0 0 0 1.5px var(--danger); } .m-in:disabled { color: var(--sub); }
+.m-err { font-size: 13.5px; color: var(--m-danger-t); display: flex; gap: 8px; align-items: flex-start; margin: 0; } .m-note { font-size: 13px; color: var(--sub); line-height: 1.45; margin: 0; }
+.m-code6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; } .m-code6 span { height: 56px; border-radius: var(--r-md); background: var(--m-field); display: grid; place-items: center; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; } .m-code6 span.cur { box-shadow: inset 0 0 0 1.5px var(--accent); } .m-code6 span.cur::after { content: ""; width: 2px; height: 26px; background: var(--accent); animation: m-blink 1s steps(1) infinite; } @keyframes m-blink { 50% { opacity: 0; } }
+.m-code6.n8 { gap: 4px; grid-template-columns: repeat(8, 1fr); } .m-code6.n8 span { font-size: 20px; }
+.m-saved { --m-saved-r: 14px; border-radius: var(--m-saved-r); background: var(--m-field); overflow: hidden; } .m-saved button { width: 100%; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 12px 12px; text-align: left; position: relative; min-height: 56px; color: var(--ink); font: inherit; } .m-saved .tx { flex: 1; min-width: 0; } .m-saved .m-savedrow > button { height: 67px; min-height: 0; } .m-saved b { display: block; font-size: 15px; font-weight: 500; } .m-saved small { font-size: 13px; color: var(--sub); } .m-saved .warnt { color: var(--warn-ink); }
+.m-savedrow { display: flex; align-items: center; position: relative; } .m-savedrow + .m-savedrow { border-top: 1px solid var(--line-soft); }
+.m-saved .m-savedrow > button:first-child { flex: 1; min-width: 0; } .m-saved .m-savedx { width: 48px; flex: none; padding: 0; justify-content: center; color: var(--muted); }
+.m-pill { font-size: 11.5px; height: 20px; padding: 0 8px; border-radius: var(--r-pill); display: inline-flex; align-items: center; background: var(--m-field); color: var(--sub); font-weight: 500; white-space: nowrap; } .m-pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.m-auth .avatar, .m-center .avatar { width: 36px; height: 36px; border-radius: var(--r-pill); display: grid; place-items: center; font-size: 15px; font-weight: 600; flex: none; }
+.m-auth .tone0, .m-center .tone0 { background: var(--t0-bg); color: var(--t0-ink); } .m-auth .tone1, .m-center .tone1 { background: var(--t1-bg); color: var(--t1-ink); } .m-auth .tone2, .m-center .tone2 { background: var(--t2-bg); color: var(--t2-ink); }
+.m-auth .tone3, .m-center .tone3 { background: var(--t3-bg); color: var(--t3-ink); } .m-auth .tone4, .m-center .tone4 { background: var(--t4-bg); color: var(--t4-ink); } .m-auth .tone5, .m-center .tone5 { background: var(--t5-bg); color: var(--t5-ink); }
+.m-authinfo { display: flex; gap: 8px; align-items: flex-start; padding: 12px 16px; border-radius: var(--r-md); background: var(--m-field); font-size: 14.5px; line-height: 1.5; margin: 8px 0 0; }
+.m-auth .service-links { justify-content: center; gap: 0 14px; padding-top: 14px; } .m-auth .service-links a { color: var(--muted); font-size: 12px; padding: 0; }
+
+.m-auth .m-link, .m-center .m-link, .m-auth .m-ib, .m-center .m-btn.text { background: transparent; box-shadow: none; min-height: 0; }
+.m-auth .m-in { background: var(--m-field); }
+
+/* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 그만큼 아래를 비워, 입력칸과 단추가 키보드 위로 함께 올라옵니다. */
+html.kb .m-auth { padding-bottom: calc(var(--bottom) + 20px + var(--kb, 0px)); }
+
+.m-btn.busy:disabled { opacity: 1; } /* 처리 중 표시는 흐려지지 않게 */

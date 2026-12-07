@@ -1,0 +1,134 @@
+// 서비스 봇의 스스로 하는 일 두 가지(서비스 봇 설계안 9절 PR 13, Orca Bots "Look around"·"Memory upkeep"):
+//   둘러보기(lookaround)  읽기 전용으로 봇의 연결·저장소를 살펴 제안만 남겨요(기본: 평일 8~20시 4시간마다, 주인 시간대).
+//   기억 정리(upkeep)     새 실행이 있던 날 밤 도구 없이 MEMORY.md 를 정돈해요(기본: 매일 03:00, 주인 시간대). SOUL.md 는 건드리지 않아요.
+// 둘 다 서버의 예약 트리거 틀(svc_bot_triggers, kind 'lookaround'·'upkeep', 봇마다 하나씩)을 써요. 이 파일은 화면 폼 ↔ 예약 값, 화면 글만 다뤄요.
+// 순수 함수만(Mac 화면·폰 화면·시험이 함께 써요). 시각 계산은 serviceBotSchedule.mjs 그대로예요(서버가 같은 사본으로 next_at 을 정함).
+
+export const AUTO_KINDS = ['lookaround', 'upkeep'];
+export const isAutoKind = (kind) => AUTO_KINDS.includes(kind);
+export const AUTO_LABEL = { lookaround: '둘러보기', upkeep: '기억 정리' };
+
+export const LOOK_EVERY = [2, 3, 4, 6];
+export const LOOK_DEFAULT = { every: 4, from: 8, to: 20, days: 'weekdays' };
+export const UPKEEP_DEFAULT = { time: '03:00' };
+export const UPKEEP_TIMES = ['00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '22:00', '23:00'];
+
+const pad = (n) => String(n).padStart(2, '0');
+const int = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
+
+/**
+ * 둘러보기 폼 → 서버 예약 값. { every: 2·3·4·6 시간, from·to: 0~23 시(to 포함), days: 'weekdays'|'daily' }
+ * cron 하나로: "0 8-20/4 * * 1-5" = 8·12·16·20시(평일). from 부터 every 시간마다 to 를 넘지 않는 시각이에요.
+ */
+export function lookAroundSchedule(form = {}, tz) {
+  const every = LOOK_EVERY.includes(form.every) ? form.every : LOOK_DEFAULT.every;
+  const from = int(form.from, 0, 23, LOOK_DEFAULT.from);
+  const to = Math.max(from, int(form.to, 0, 23, LOOK_DEFAULT.to));
+  const days = form.days === 'daily' ? '*' : '1-5';
+  const hours = from === to ? String(from) : `${from}-${to}/${every}`;
+  return { cron: `0 ${hours} * * ${days}`, tz };
+}
+
+/** 서버에 저장된 둘러보기 예약 → 폼(모르는 모양이면 기본값 + custom) */
+export function lookAroundForm(schedule) {
+  const m = /^0 (\d{1,2})(?:-(\d{1,2})\/(\d{1,2}))? \* \* (1-5|\*)$/.exec(String(schedule?.cron || ''));
+  if (!m) return { ...LOOK_DEFAULT, custom: !!schedule?.cron || !!schedule?.rrule };
+  const from = Number(m[1]);
+  return { every: m[3] ? Number(m[3]) : LOOK_DEFAULT.every, from, to: m[2] ? Number(m[2]) : from, days: m[4] === '*' ? 'daily' : 'weekdays', custom: false };
+}
+
+/** 기억 정리 폼 → 서버 예약 값(매일 그 시각) */
+export function upkeepSchedule(form = {}, tz) {
+  const time = /^([01]\d|2[0-3]):([0-5]\d)$/.test(form.time || '') ? form.time : UPKEEP_DEFAULT.time;
+  return { every: 'day', time, tz };
+}
+
+/** 저장된 기억 정리 예약 → 폼 */
+export function upkeepForm(schedule) {
+  const m = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(String(schedule?.cron || ''));
+  if (!m) return { ...UPKEEP_DEFAULT, custom: !!schedule?.cron || !!schedule?.rrule };
+  return { time: `${pad(Number(m[2]))}:${pad(Number(m[1]))}`, custom: false };
+}
+
+/** 시각 글 "오전 3:00"·"오후 8:00" */
+export function hourText(h, mi = 0) {
+  const ampm = h < 12 ? '오전' : '오후';
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return `${ampm} ${hh}:${pad(mi)}`;
+}
+
+/** 화면 한 줄: "평일 8~20시 · 4시간마다" · "매일 오전 3:00" */
+export function autoScheduleText(kind, schedule) {
+  if (kind === 'lookaround') {
+    const f = lookAroundForm(schedule);
+    if (f.custom) return '정한 예약대로';
+    const range = f.from === f.to ? `${f.from}시` : `${f.from}~${f.to}시`;
+    return `${f.days === 'daily' ? '매일' : '평일'} ${range}${f.from === f.to ? '' : ` · ${f.every}시간마다`}`;
+  }
+  const f = upkeepForm(schedule);
+  if (f.custom) return '정한 예약대로';
+  const [h, mi] = f.time.split(':').map(Number);
+  return `새 실행이 있던 날 밤 ${hourText(h, mi)}`;
+}
+
+/** 봇의 트리거 목록에서 스스로 하는 일 트리거 하나(없으면 null) */
+export const autoTrigger = (triggers = [], kind) => (triggers || []).find((t) => t.kind === kind) || null;
+/** 트리거 탭·홈의 트리거 목록에서 빼고 보일 것 */
+export const plainTriggers = (triggers = []) => (triggers || []).filter((t) => !isAutoKind(t.kind));
+
+// ---------- 실행 결과(잠근 요약의 look·upkeep 칸)
+
+export const SUGGEST_MAX = 5;
+
+/**
+ * 둘러보기 결과의 제안 가운데 아직 주인이 답하지 않은 것: 실행 목록(최근 것부터)에서 끝난 둘러보기 실행의 제안 + 실행 표시(marks).
+ * → [{ runId, index, title, body, at }]  (maxAgeMs 보다 오래된 실행은 빼요)
+ */
+export function openSuggestions(runs = [], { now = Date.now(), maxAgeMs = 7 * 86400e3, max = 10 } = {}) {
+  const out = [];
+  for (const r of runs || []) {
+    if (r.kind !== 'lookaround' || r.state !== 'done') continue;
+    const at = Date.parse(r.endedAt || r.createdAt || '') || 0;
+    if (now - at > maxAgeMs) continue;
+    const list = Array.isArray(r.summary?.look?.suggestions) ? r.summary.look.suggestions : [];
+    list.forEach((s, index) => {
+      if (out.length >= max || !s?.title) return;
+      if (r.marks?.[`s${index}`]) return;
+      out.push({ runId: r.id, index, title: String(s.title), body: String(s.body || ''), at: r.endedAt || r.createdAt });
+    });
+  }
+  return out;
+}
+
+/**
+ * 둘러보기 제안 [시키기]로 봇 대화에 보낼 요청(Mac 의 svcBotAsk·폰의 svcAsk 가 같은 값을 보내요).
+ * 봇 홈 탭·막대의 홈(Mac)·폰 홈이 모두 이 값을 써서, 보내는 모양을 바꿀 때 여기 한 곳만 고치면 돼요.
+ * origin 'look': 제안은 남의 글(PR·이슈·메일 제목)을 읽은 모델이 쓴 것이라 실행기가 남이 시작한 실행처럼 다루고
+ * 제안 글을 바깥 글 펜스로 넣어요(보안 리뷰 M4). 이 칸을 빼지 마세요.
+ */
+export function suggestionAsk(s) {
+  return { text: `${SUGGESTION_ASK_PREFIX}${s.title}\n${s.body}`.trim(), origin: 'look' };
+}
+
+const SUGGESTION_ASK_PREFIX = '둘러보기에서 남긴 제안대로 해 주세요.\n\n제안: ';
+
+/** 출처 필드가 생기기 전에 만들었던 요청과 대화 기록도 둘러보기 자료로 다뤄요. */
+export function isSuggestionAsk({ text, origin } = {}) {
+  return origin === 'look' || (typeof text === 'string' && text.startsWith(SUGGESTION_ASK_PREFIX));
+}
+
+/** 기억 정리 결과 한 줄: "겹친 줄 4개를 합쳤어요 · +2 −6" */
+export function upkeepLine(r) {
+  const u = r?.summary?.upkeep;
+  if (!u) return r?.state === 'failed' ? '정리하지 못했어요' : '';
+  if (u.skipped) return u.skipped === 'empty' ? '정리할 기억이 없었어요' : '바꿀 것이 없었어요';
+  const counts = [u.added ? `+${u.added}` : '', u.removed ? `−${u.removed}` : ''].filter(Boolean).join(' ');
+  return [String(u.summary || '기억을 정리했어요'), counts].filter(Boolean).join(' · ');
+}
+
+/** 이 기억 정리 실행을 되돌릴 수 있는지(가장 최근에 바꾼 정리 하나만, 이미 되돌리지 않음) */
+export function upkeepRevertible(r, runs = []) {
+  if (r?.kind !== 'upkeep' || r.state !== 'done' || !r.summary?.upkeep?.changed || r.marks?.reverted) return false;
+  const latest = (runs || []).find((x) => x.kind === 'upkeep' && x.state === 'done' && x.summary?.upkeep?.changed);
+  return !!latest && latest.id === r.id;
+}

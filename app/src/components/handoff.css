@@ -1,0 +1,20 @@
+/* 넘기기 카드(HandoffCard.jsx, 3b)와 작업 공간의 넘겨받은 요청 줄·[채팅에 공유](HandoffParts.jsx). 다른 카드(.flow-go)와 같은 틀을 써요. */
+.handoff-card { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r-md, 10px); background: var(--panel, transparent); min-width: 0; max-width: 560px; }
+.handoff-card.handoff-ask { border-color: var(--accent); }
+.handoff-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sm, 13px); min-width: 0; }
+.handoff-head svg { color: var(--muted); flex: none; }
+.handoff-by { font-size: var(--fs-sm, 13px); color: var(--sub); }
+.handoff-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.handoff-summary { margin: 0; font-size: 13px; color: var(--ink-2, inherit); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
+.handoff-foot { display: flex; flex-direction: column; gap: 4px; min-height: 28px; justify-content: center; }
+.handoff-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.handoff-hint, .handoff-status { margin: 0; overflow-wrap: anywhere; }
+.handoff-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* 작업 공간의 넘겨받은 요청 줄과 결과의 [채팅에 공유] */
+.handoff-entry { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.handoff-entry b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.handoff-entry .hint { margin: 0; }
+.handoff-post { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; min-width: 0; }
+.handoff-post .share-input { width: 100%; }
+.handoff-post-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.handoff-posted { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

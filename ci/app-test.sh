@@ -1,0 +1,16 @@
+#!/bin/bash
+# 데스크톱 앱을 시험합니다(공개 CI 의 app-test 가 부름). 의존성 설치 + 앱 시험 + 화면 빌드.
+#   ci/app-test.sh
+# 앱을 묶어 방 서버에 올리는 방법은 server/deploy.md 를 봐 주세요(cd app && npm run release, server/deploy.sh app).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# 러너는 로그인 셸이 아니라서 node 를 못 찾을 수 있습니다. 흔한 설치 위치를 PATH 에 더합니다.
+for d in "$HOME"/.nvm/versions/node/*/bin /opt/homebrew/bin /usr/local/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
+export PATH
+
+# 앱 시험은 방 서버를 직접 띄워 확인하므로 서버 쪽 의존성도 설치합니다.
+(cd server && npm ci --no-audit --no-fund)
+cd app
+npm ci --no-audit --no-fund
+npm test
+npx vite build

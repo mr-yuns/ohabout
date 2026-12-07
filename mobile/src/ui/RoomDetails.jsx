@@ -1,0 +1,429 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
+import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
+import { BOT_CHAIN, BOT_CHAIN_HELP, BOT_OTHERS_HELP, FOLLOW_DEFAULT, botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/botName.mjs';
+import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
+import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
+import { Avatar, Choice, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { RoomSvcSection } from './ServiceBots.jsx';
+import RoomInvite from './RoomInvite.jsx';
+import './roomDetails.css';
+
+function roomPrefs(value) {
+  return typeof value?.favorite === 'boolean' && typeof value?.muted === 'boolean'
+    ? { favorite: value.favorite, muted: value.muted } : null;
+}
+
+export async function saveRoomPreference(room, roomId, field, value) {
+  const out = await room.api('PATCH', `/api/rooms/${roomId}/prefs`, { [field]: value });
+  return roomPrefs(out?.prefs);
+}
+
+export function RoomDetailsButton({ info, sub, open, onClick }) {
+  const { title, dm } = info;
+  return (
+    <button type="button" className="room-details-trigger" aria-label={[title, sub, `${dm ? '다이렉트 메시지' : '채널'} 정보`].filter(Boolean).join(', ')}
+      aria-haspopup="dialog" aria-expanded={open} onClick={() => { haptic('tap'); onClick(); }}>
+      <span className="room-details-trigger-title">
+        {dm ? <Avatar id={dm.userId} name={title} tone={dm.tone} photoV={dm.photoV} size="xs" /> : null}
+        <span className="room-details-trigger-name">{title}</span>
+        <Icon.Down size={14} />
+      </span>
+      {sub ? <span className="room-details-trigger-sub">{sub}</span> : null}
+    </button>
+  );
+}
+
+// 구성원 목록이 같으면 글자 표를 다시 만들지 않습니다.
+const letterCache = new WeakMap();
+function lettersOf(members) {
+  if (!letterCache.has(members)) letterCache.set(members, distinctInitials(members.map((x) => x.name)));
+  return letterCache.get(members);
+}
+
+// 이 채널(다이렉트 메시지)에서 다른 사람이 내 봇 부르기(Mac 정보 칸의 같은 줄): 즐겨찾기·알림 끄기와 같은 한 줄 스위치.
+// value 는 내 구성원 줄의 botOthers(null 이면 설정 › 봇의 기본값을 따름). 스위치는 실제로 적용되는 값(value 가 없으면 fallback)을 보여 줘요.
+// 바꾸면 'members' 또는 'off' 로 이곳에서만 따로 정하고, 따로 정한 뒤에는 [기본값으로]로 되돌려요.
+// place: 방 종류('dm'·'channel', 모르면 null — 줄 이름이 종류 없는 말이 됨, core/roomTerms.mjs)
+function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
+  const own = value === 'members' || value === 'off' ? value : null;
+  const on = (own || (fallback === 'off' ? 'off' : 'members')) === 'members';
+  return (
+    <section className="room-details-bot" aria-busy={busy}>
+      <div className="room-details-prefs">
+        <Switch label={botOthersHere(place)} hint={BOT_OTHERS_HELP} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
+      </div>
+      <p className="sheet-note room-details-bot-state">
+        {own ? <>이곳에서 따로 정했어요 · <button type="button" className="link-btn" disabled={busy} onClick={() => { haptic('tap'); onChange(null); }}>기본값으로</button></> : '설정 › 봇의 기본값을 따라요'}
+      </p>
+    </section>
+  );
+}
+
+// 이 채널(다이렉트 메시지)의 봇 플랫폼(Mac 정보 칸의 같은 줄, docs/features.md "봇"): 기본 따르기·이곳에 고정·봇 쉬기.
+// value: 'follow'·플랫폼 id·'none', def: 봇 기본 플랫폼. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
+// 현재 값을 보여 주는 줄을 누르면 시트에서 고릅니다(목록을 정보 화면 안에 펼치지 않음).
+function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
+  const [open, setOpen] = useState(false);
+  const name = (id) => (id === 'none' ? `${thisRoom(place, '에서')} 봇 쉬기` : aiLabelOf(id) || id);
+  const now = value === 'follow' ? `${FOLLOW_DEFAULT}(${def && def !== 'none' ? name(def) : '정하지 않음'})` : name(value);
+  return (
+    <section className="room-details-bot" aria-busy={busy}>
+      <h3>{botPlatformHere(place)}</h3>
+      <p className="sheet-note">기본 따르기면 설정 › 봇의 기본 플랫폼이 바뀔 때 함께 바뀌어요. 바꿔도 봇은 {botMemoryName(place)}과 최근 메시지로 이어 가요.</p>
+      <div className="room-details-prefs">
+        <NavRow title="플랫폼" value={now} onClick={() => setOpen(true)} disabled={busy} />
+      </div>
+      <Sheet open={open} onClose={() => setOpen(false)} title={botPlatformHere(place)}>
+        <Section>
+          {[{ id: 'follow', label: `${FOLLOW_DEFAULT}(${def && def !== 'none' ? name(def) : '정하지 않음'})`, disabled: !def || def === 'none' }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id) })), { id: 'none', label: name('none') }]
+            .map((o) => <Choice key={o.id} name="bot-platform-here" checked={value === o.id} label={o.label} disabled={busy || o.disabled} onChange={() => { if (value !== o.id) { setOpen(false); onChange(o.id); } }} />)}
+        </Section>
+      </Sheet>
+    </section>
+  );
+}
+
+// bot: 이곳에서 다른 사람이 내 봇 부르기 { value, fallback, busy, onChange }. 서비스 봇·볼 수 없을 때는 없음.
+// platform: 이곳의 봇 플랫폼 { value, def, busy, onChange }, chain: 봇끼리 서로 부르기 { on, busy, onChange }, onMemory: 이곳의 기억 화면으로
+// info: 방(서버 방 줄, kind·dm 으로 종류를 앎). 없으면 줄 이름이 종류 없는 말(core/roomTerms.mjs).
+export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, bot = null, platform = null, chain = null, onMemory = null, onInvite = null, userId = null }) {
+  const place = roomKind(info);
+  return (
+    <>
+      {(info?.archived || info?.description) ? (
+        <div className="room-details-about">
+          {info.archived ? <span className="room-details-archived">보관한 채널</span> : null}
+          {info.description ? <p>{info.description}</p> : null}
+        </div>
+      ) : null}
+      {onInvite ? <div className="room-details-prefs"><NavRow icon="PersonAdd" tone="accent" title="초대" sub="사람을 찾아 초대하거나 초대 링크를 만들어요" onClick={onInvite} /></div> : null}
+      {prefs && !noSettings ? (
+        <div className="room-details-prefs" aria-busy={busy}>
+          <Switch label="즐겨찾기" checked={prefs.favorite} disabled={busy} onChange={(value) => onChange('favorite', value)} />
+          <Switch label="알림 끄기" hint={prefs.mute === 'off' ? '키워드 알림만 와요.' : '멘션과 질문은 계속 알려요.'} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
+        </div>
+      ) : !loading ? <p className="sheet-note">이 서버에서는 {roomKindName(place)}별 설정을 바꿀 수 없어요.</p> : null}
+      {bot ? <BotOthersChoice {...bot} place={place} /> : null}
+      {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
+      {chain || onMemory ? (
+        <div className="room-details-prefs">
+          {chain ? <Switch label={BOT_CHAIN} hint={BOT_CHAIN_HELP} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
+          {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place)} sub={`내 봇이 ${thisRoom(place, '에서')} 기억하는 것`} onClick={onMemory} /> : null}
+        </div>
+      ) : null}
+      {members.length > 0 ? (
+        <section className="room-details-members">
+          <h3>구성원 {members.length}명</h3>
+          <ul className="rows sheet-people">
+            {members.map((member, _i, all) => {
+              // 첫 글자가 겹치는 구성원은 Mac 얼굴 묶음처럼 구분되는 글자로('회사 관리자'·'회사 직원' → '관'·'직', 최종 검토 G15)
+              const letters = lettersOf(all);
+              const profile = () => { haptic('tap'); onProfile({ ...member, id: member.userId }); };
+              const sub = [...new Set([member.role, member.title, member.disabled ? '사용 중지' : ''].filter(Boolean))].join(' · ');
+              const person = (
+                <>
+                  <Avatar id={member.userId} name={member.name} tone={member.tone} photoV={member.photoV} size="md" letter={letters.get(String(member.name || '').trim())} />
+                  <span className="sheet-person-text">
+                    <span className="sheet-person-name">{member.name}</span>
+                    {sub ? <small>{sub}</small> : null}
+                    {/* 그 사람의 봇과 부를 수 있는지: Mac 대화 정보 구성원 줄(InfoPanel .member-ai)과 같은 점·글("○○님의 봇 · Claude · 호출 가능") */}
+                    {member.ai && member.ai !== 'none' && !member.disabled ? (
+                      <small className="member-ai">
+                        {aiMentionStatus(member) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
+                        <span>{botNameOf(member)} · {aiLabelOf(member.ai) || member.ai} · {aiMentionStatusLabel(member, userId)}</span>
+                      </small>
+                    ) : null}
+                  </span>
+                </>
+              );
+              return (
+                <li key={member.userId}>
+                  {onProfile ? (
+                    <button type="button" className="sheet-person" aria-label={`${member.name} 프로필 보기`} onClick={profile}>
+                      {person}<Icon.Right size={16} />
+                    </button>
+                  ) : <div className="sheet-person">{person}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+export function roomCollection(messages) {
+  return [...messages].reverse().flatMap(message => {
+    if (message.deleted || message.locked || message.concealed || message.blockedByViewer || !Number.isSafeInteger(message.id)) return [];
+    const rows = [];
+    const add = (kind, label) => rows.push({ id: message.id, kind, label: String(label || kind).slice(0, 160) });
+    for (const file of message.files || []) {
+      if (file?.name) add('파일', file.name);
+    }
+    for (const link of [...new Set(message.body?.match(/https?:\/\/[^\s<>]+/giu) || [])].slice(0, 8)) add('링크', link);
+    if (message.meta?.poll) add('투표', message.meta.poll.question);
+    if (message.meta?.ladder) add('게임', message.meta.ladder.title);
+    return rows;
+  });
+}
+
+export function mergeRoomCollectionMessages(current, incoming) {
+  const byId = new Map((current || []).map((message) => [message.id, message]));
+  for (const message of incoming || []) byId.set(message.id, message);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+// 모아보기: 구성원 목록과 같은 작은 회색 제목과 왼쪽 선. 종류는 대화 목록의 그룹 칩과 같은 칩으로 고릅니다(5가지라 분절 단추 대신 칩).
+const COLLECTION_KINDS = ['', '파일', '링크', '투표', '게임'];
+
+function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, onJump }) {
+  const [filter, setFilter] = useState('');
+  const [visible, setVisible] = useState(60);
+  const list = roomCollection(messages).filter(item => !filter || item.kind === filter);
+  return <section className="room-details-collection">
+    <h3>모아보기</h3>
+    <div className="chat-chips" role="group" aria-label="모아보기 종류">
+      {COLLECTION_KINDS.map(kind => (
+        <button key={kind || 'all'} type="button" className={`chat-chip${filter === kind ? ' on' : ''}`} aria-pressed={filter === kind}
+          onClick={() => { if (filter !== kind) { haptic('select'); setFilter(kind); setVisible(60); } }}>{kind || '전체'}</button>
+      ))}
+    </div>
+    {!list.length && <p className="sheet-note">{filter ? `불러온 메시지에 ${filter} 항목이 없어요.` : '불러온 메시지에 모아 볼 항목이 없어요.'}</p>}
+    {list.slice(0, visible).map((item, index) =>
+      <button key={`${item.kind}:${item.id}:${index}`} type="button" className="nav-row" onClick={() => onJump(item.id)}>
+        <span className="nav-text"><span className="nav-title">{item.label}</span><span className="nav-sub">{item.kind}</span></span>
+        <Icon.Right size={16} />
+      </button>)}
+    {list.length > visible && <button type="button" className="quiet-row" onClick={() => setVisible(visible + 60)}>항목 더 보기</button>}
+    {hasMore && <button type="button" className="quiet-row" disabled={loadingOlder} onClick={onLoadOlder}><LoadingLine active={loadingOlder} text="이전 항목을 불러오는 중" idle="이전 항목 더 보기" /></button>}
+  </section>;
+}
+
+const cannotRead = (e) => [401, 403, 404].includes(e?.status) || ['no_room', 'not_member', 'session_changed'].includes(e?.code);
+const unsupportedPrefs = (e) => [405, 501].includes(e?.status) || (e?.status === 404 && !e.code)
+  || ['not_found', 'not_room_server'].includes(e?.code);
+
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null }) {
+  const [botBusy, setBotBusy] = useState(false);
+  const [collectionMessages, setCollectionMessages] = useState(messages);
+  const [collectionMore, setCollectionMore] = useState(true);
+  const [collectionLoading, setCollectionLoading] = useState(false);
+  const [collectionError, setCollectionError] = useState('');
+  const collectionRequest = useRef(0);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
+  const [writeError, setWriteError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [noSettings, setNoSettings] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const writing = useRef(false);
+  const gone = useRef(false);
+  const request = useRef(0);
+  const prefsRevision = useRef(0);
+
+  useEffect(() => {
+    if (gone.current) return;
+    setCollectionMessages((current) => mergeRoomCollectionMessages(current, messages));
+  }, [messages]);
+
+  const clearAccess = useCallback((message) => {
+    request.current += 1;
+    collectionRequest.current += 1;
+    setCollectionMessages([]);
+    setCollectionLoading(false);
+    setCollectionError('');
+    gone.current = true;
+    setDenied(true);
+    setData(null);
+    setLoading(false);
+    setReadError(message);
+  }, []);
+
+  const loadOlderCollection = useCallback(async () => {
+    if (gone.current || collectionLoading || !collectionMore || !collectionMessages.length) return;
+    const seq = ++collectionRequest.current;
+    setCollectionLoading(true);
+    setCollectionError('');
+    try {
+      const first = collectionMessages[0].id;
+      const out = await room.api('GET', `/api/rooms/${roomId}?before=${first}&limit=100`);
+      if (seq !== collectionRequest.current || gone.current) return;
+      const older = out.messages || [];
+      setCollectionMessages((current) => mergeRoomCollectionMessages(current, older));
+      setCollectionMore(!!out.hasMore);
+    } catch (error) {
+      if (seq !== collectionRequest.current) return;
+      if (cannotRead(error)) clearAccess(errorText(error));
+      else setCollectionError(errorText(error));
+    } finally { if (seq === collectionRequest.current) setCollectionLoading(false); }
+  }, [collectionLoading, collectionMore, collectionMessages, room, roomId, clearAccess]);
+
+  const load = useCallback(async () => {
+    const seq = ++request.current;
+    const prefsAt = prefsRevision.current;
+    setLoading(true);
+    setReadError('');
+    try {
+      const out = await room.api('GET', `/api/rooms/${roomId}?limit=1`);
+      if (seq !== request.current) return;
+      if (out.me === null) {
+        clearAccess(`이 ${(out.room || snapshot?.room)?.dm ? '다이렉트 메시지' : '채널'}의 정보를 볼 수 없어요.`);
+        return;
+      }
+      gone.current = false;
+      setDenied(false);
+      setCollectionMore(true);
+      setCollectionMessages((current) => mergeRoomCollectionMessages(current, messages));
+      setData((previous) => ({
+        info: out.room,
+        members: out.members || [],
+        prefs: prefsAt === prefsRevision.current ? roomPrefs(out.prefs) : previous?.prefs ?? roomPrefs(out.prefs),
+      }));
+    } catch (e) {
+      if (seq !== request.current) return;
+      if (cannotRead(e)) clearAccess(errorText(e));
+      else setReadError(errorText(e));
+    } finally {
+      if (seq === request.current) setLoading(false);
+    }
+  }, [room, roomId, clearAccess, messages]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    setNoSettings(false);
+    setWriteError('');
+    setCollectionLoading(false);
+    setCollectionError('');
+    load();
+    const changed = (msg) => {
+      if (msg?.type === 'hello') { load(); return; }
+      if (Number(msg?.roomId) !== roomId) return;
+      if (msg.type === 'room.prefs' && !gone.current) {
+        const prefs = roomPrefs(msg);
+        if (prefs) {
+          prefsRevision.current += 1;
+          setData((previous) => ({ ...previous, prefs }));
+        }
+      } else if (msg.type === 'room.accessLost' || (msg.type === 'event' && (msg.event === 'room.deleted'
+        || (msg.event === 'member.changed' && msg.data?.left === userId)))) {
+        clearAccess(`이 ${snapshot?.room?.dm ? '다이렉트 메시지' : '채널'}의 정보를 볼 수 없어요.`);
+      } else if (msg.type === 'event' && ['room.changed', 'member.changed'].includes(msg.event)) {
+        load();
+      }
+    };
+    room.on('event', changed);
+    return () => {
+      request.current += 1;
+      collectionRequest.current += 1;
+      room.off('event', changed);
+    };
+  }, [open, room, roomId, userId, load, clearAccess]);
+
+  async function change(field, value) {
+    if (writing.current || gone.current || noSettings || !data?.prefs) return;
+    writing.current = true;
+    const prefsAt = prefsRevision.current;
+    setBusy(true);
+    setWriteError('');
+    try {
+      const prefs = await saveRoomPreference(room, roomId, field, value);
+      if (gone.current) return;
+      if (!prefs) {
+        setNoSettings(true);
+        return;
+      }
+      // 서버는 변경한 기기에도 이벤트를 보내므로, 그 뒤에 들어온 값은 이전 응답으로 덮지 않습니다.
+      if (prefsAt === prefsRevision.current) {
+        prefsRevision.current += 1;
+        setData((previous) => ({ ...previous, prefs }));
+      }
+    } catch (e) {
+      if (unsupportedPrefs(e)) setNoSettings(true);
+      else if (cannotRead(e)) clearAccess(errorText(e));
+      else setWriteError(errorText(e));
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  // 이 대화에서 다른 사람이 내 봇 부르기: 서버에 저장하면 구성원 변경 알림(member.changed)으로 다시 불러와요.
+  async function changeBotOthers(value) {
+    setBotBusy(true);
+    setWriteError('');
+    try {
+      await room.api('PUT', `/api/rooms/${roomId}/me/bot-others`, { value });
+      haptic('ok');
+      await load();
+    } catch (e) {
+      setWriteError(errorText(e));
+    } finally {
+      setBotBusy(false);
+    }
+  }
+  // 이 대화의 봇 플랫폼: 기본 따르기는 고정 풀기(/api/me/bot/unpin), 그 밖은 이 대화에 고정(join pinned)
+  async function changePlatform(next) {
+    setBotBusy(true);
+    setWriteError('');
+    try {
+      if (next === 'follow') await room.api('POST', '/api/me/bot/unpin', { roomIds: [roomId] });
+      else await room.api('POST', `/api/rooms/${roomId}/join`, { role: mine?.role || '', ai: next, pinned: true });
+      haptic('ok');
+      await load();
+    } catch (e) {
+      setWriteError(errorText(e));
+    } finally {
+      setBotBusy(false);
+    }
+  }
+  // 봇끼리 서로 부르기(3.7): 대화 구성원 누구나, 끄면 지금 주고받던 봇끼리 대화도 멈춰요
+  async function changeChain(on) {
+    setBotBusy(true);
+    setWriteError('');
+    try {
+      await room.api('PATCH', `/api/rooms/${roomId}`, { botChain: on });
+      haptic('ok');
+      await load();
+    } catch (e) {
+      setWriteError(errorText(e));
+    } finally {
+      setBotBusy(false);
+    }
+  }
+  const info = data?.info || snapshot?.room;
+  const noun = info?.dm ? '다이렉트 메시지' : '채널';
+  const memberRows = data?.members || snapshot?.members || [];
+  const mine = memberRows.find((m) => m.userId === userId);
+  const botRow = mine && !mine.bot && 'botOthers' in mine && !info?.archived
+    ? { value: mine.botOthers, fallback: botDefault, busy: botBusy || loading, onChange: changeBotOthers } : null;
+  const platformRow = mine && !mine.bot && 'aiPinned' in mine && !info?.archived
+    ? { value: mine.aiPinned === false && mine.ai !== 'none' ? 'follow' : mine.ai, def: botPlatform, busy: botBusy || loading, onChange: changePlatform } : null;
+  const chainRow = mine && !mine.bot && info && !info.dm && 'botChain' in info && !info.archived ? { on: info.botChain !== false, busy: botBusy || loading, onChange: changeChain } : null;
+  // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
+  const canInvite = !!mine && !!info && !info.dm && !info.archived;
+  return (
+    <>
+    <Sheet open={open && !inviteOpen} onClose={onClose} title={denied || !info?.title ? `${noun} 정보` : `${info.title} ${noun} 정보`}>
+      {readError ? <p className="room-details-error" role="alert">{readError} <button type="button" className="link-btn" onClick={load}>다시 시도</button></p> : null}
+      {writeError && !denied ? <p className="room-details-error" role="alert">{writeError}</p> : null}
+      {!denied ? (
+        <>
+          {loading ? <p className="sheet-note" role="status">{noun} 정보를 불러오고 있어요.</p> : null}
+          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} bot={botRow} platform={platformRow} chain={chainRow} onMemory={mine ? onMemory : null} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
+            loading={loading || !!readError} busy={busy || loading} noSettings={noSettings} onChange={change}
+            onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
+          {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[내 봇 두기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}
+          {open && mine ? <RoomSvcSection room={room} roomId={roomId} info={info} toast={toast} /> : null}
+          {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
+          {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}
+        </>
+      ) : null}
+    </Sheet>
+    {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
+    </>
+  );
+}

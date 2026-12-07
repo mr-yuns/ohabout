@@ -1,0 +1,63 @@
+// 폰 승인 요청 목록 화면: 에이전트 탭 띠가 요청이 여럿이면 목록을 열고, 목록 화면에서는 위쪽 알림 줄을 숨겨요.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8');
+
+test('승인 목록 화면이 띠·경로·알림 줄에 이어져 있어요', () => {
+  assert.match(read('routes.jsx'), /approvals: \(p, c\) => <ApprovalsScreen rooms=\{c\.rooms\} onBack=\{c\.back\} \/>/);
+  assert.match(read('Tabs.jsx'), /onApprovals=\{\(\) => c\.go\('approvals'\)\}/);
+  assert.match(read('HomeAi.jsx'), /if \(visibleApprovals\.length > 1 && onApprovals\) onApprovals\(\); else approvals\.open\(a\.id\)/);
+  // 승인 목록·알림 화면에는 띠가 없고(같은 목록이 이미 있음), 설정 안쪽 화면은 머리줄 오른쪽 작은 표시만
+  assert.match(read('MobileApp.jsx'), /!\['approvals', 'notifications'\]\.includes\(topKind\)/);
+  assert.match(read('MobileApp.jsx'), /compact=\{topKind === 'org' \|\| topKind\.startsWith\('settings\.'\)\}/);
+});
+
+test('승인 띠: 작은 표시는 건수만 보이고 누르면 같이 열리며, 키보드가 떠 있으면 접혀요', async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createServer } = await import('vite');
+  const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { ApprovalPill } = await server.ssrLoadModule('/src/ui/Approvals.jsx');
+    const list = [{ id: 1, ai: 'claude', scope: { kind: 'solo', key: 'a' }, roomTitle: '에이전트 · 가' }, { id: 2, ai: 'claude', scope: { kind: 'solo', key: 'b' }, roomTitle: '에이전트 · 나' }];
+    const html = renderToStaticMarkup(React.createElement(ApprovalPill, { list, compact: true, onOpen: () => {} }));
+    assert.match(html, /class="ap-pill compact"/);
+    assert.match(html, /<span class="ap-pill-n">2<\/span>/);
+    assert.doesNotMatch(html, /ap-pill-text/);
+  } finally { await server.close(); }
+  const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
+  assert.match(css, /\.kb \.ap-pill \{ display: none; \}/);
+});
+
+test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조사·폴더 밖·긴 내용·계획·도구가 아닌 것은 내용 시트에서 확정', async () => {
+  const { directAllow, approvalPreview } = await import('../src/ui/aiState.js');
+  const ok = { canRespond: true, kind: 'tool', tool: 'Bash', detail: 'npm test', context: { kind: 'chat' } };
+  assert.equal(directAllow(ok), true);
+  assert.equal(directAllow({ ...ok, context: { kind: 'question' } }), false, '질문 조사에서 나온 요청');
+  assert.equal(directAllow({ ...ok, outside: true }), false, '폴더 밖');
+  assert.equal(directAllow({ ...ok, detail: Array.from({ length: 40 }, (_, i) => `l${i}`).join('\n') }), false, '긴 내용');
+  assert.equal(directAllow({ ...ok, kind: 'plan' }), false, '계획');
+  assert.equal(directAllow({ ...ok, tool: 'ExitPlanMode' }), false);
+  assert.equal(directAllow({ ...ok, kind: 'botRun' }), false, '도구가 아닌 요청');
+  assert.equal(directAllow({ ...ok, canRespond: false }), false);
+  assert.equal(approvalPreview(ok), '$ npm test');
+  assert.equal(approvalPreview({ kind: 'plan', detail: '\n# 알림 화면 개편\n1. 나누기' }), '알림 화면 개편');
+  assert.equal(approvalPreview({ kind: 'tool', tool: 'Edit', summary: '‘a.js’ 파일에서 1줄을 넣어요 (1줄).' }), '‘a.js’ 파일에서 1줄을 넣어요.');
+  const src = read('Approvals.jsx');
+  assert.match(src, /const direct = directAllow\(a\);/);
+  assert.match(src, /: <button type="button" className="btn primary" onClick=\{open\}>\{plan \? '승인하고 진행' : '한 번 허용'\}<\/button>\}/);
+  assert.match(src, /기다리는 승인이 없어요/);
+});
+
+test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠 → 칩 줄', () => {
+  const home = read('HomeAi.jsx');
+  assert.match(home, /\{approvalStripText\(visibleApprovals\)\}/);
+  assert.ok(home.indexOf('className="task-approvals"') < home.indexOf('className="task-filters"'));
+  assert.ok(home.indexOf('<AgentSeg') < home.indexOf('className="task-approvals"'));
+});
+
+test('작업 줄 부제는 짧은 에이전트 이름', () => {
+  assert.match(read('HomeAi.jsx'), /replace\(\/ \(Code\|CLI\)\$\/, ''\)/);
+});

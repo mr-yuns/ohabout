@@ -1,0 +1,9 @@
+/* 사람 화면의 제품 표면. 공통 토큰은 mobile.css에서 상속합니다. */
+.list-head { display: flex; align-items: center; gap: .4rem; letter-spacing: -.01em; }
+.list-head b { color: var(--sub); font-size: var(--fs-sm); font-weight: 500; }
+.group + .group { margin-top: .4rem; }
+/* 프로필 카드와 1:1 대화 단추는 같은 좌우 여백(.pf 의 화면 여백) 안에서 폭을 맞춥니다. */
+.pf-card { padding: 1.1rem 1rem 1.25rem; margin: .85rem 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.pf-go { margin: .85rem 0 0; }
+.pf-block { display: grid; margin: .6rem var(--gut) 0; }
+
