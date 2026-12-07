@@ -8,7 +8,8 @@
 //   cleanCalendarRule·calendarSkip Calendar 규칙: { calendars, soon(곧 시작), minutes(5·10·15·30·60), invites(새 초대), attendeesOnly, acceptedOnly, onlineOnly, skipOwn }
 //   mailPlain                      메일 HTML → 평문(숨은 글자·스타일·스크립트를 지움, 6.4)
 //   gmailEventText·calendarEventText  에이전트에게 줄 자료와 그대로 올리기 문장(Gmail 은 보낸 사람·제목·링크만, 4절)
-import { clean } from './events.mjs';
+import { clean, rawCard } from './events.mjs';
+import { koT } from '../i18n/index.mjs';
 
 export const GOOGLE_SCOPE = {
   openid: 'openid',
@@ -195,25 +196,22 @@ export function gmailEventText(m) {
   const subject = clean(m.subject || '(제목 없음)', 200);
   const from = clean(m.from || '', 200);
   const url = gmailLink(m.threadId);
-  const rawText = [`[Gmail] 새 이메일 · ${from}`, `제목: ${subject}`, url].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 제목이 없으면 none(앞 낱말은 사전이 정해요)
+  const { rawText, rawL10n } = rawCard('hooks.event.gmail', { from, subject: m.subject ? subject : '', none: !m.subject, url });
   const att = (m.attachments || []).slice(0, 20).map((a) => `- ${clean(a.name || '이름 없음', 120)} (${sizeText(Number(a.size) || 0)})`).join('\n');
   const body = str(m.body).slice(0, MAIL_TEXT_MAX);
   const facts = [
     '이벤트: 새 메일', `보낸 사람: ${from}`, m.to ? `받는 사람: ${clean(m.to, 300)}` : '', m.cc ? `참조: ${clean(m.cc, 300)}` : '', `제목: ${subject}`, m.date ? `보낸 때: ${clean(m.date, 60)}` : '',
     att ? `첨부(이름·크기만, 내용은 넣지 않았어요):\n${att}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: `이메일 ‘${clean(m.subject || '제목 없음', 60)}’` };
+  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: `이메일 ‘${clean(m.subject || '제목 없음', 60)}’` };
 }
 
-/** 일정 시각을 사람 말로(시간대 tz 기준, 예: 12/3(수) 10:00) */
+/** 일정 시각 글의 재료: 시작 시각(밀리초, 하루 종일이면 0)·시간대·하루 종일 일정의 날짜(i18n hooks 영역의 when 이 그려요) */
+const whenParams = (ev, tz) => ({ ms: startMs(ev) ?? 0, tz, day: str(ev?.start?.date) });
+/** 일정 시각을 사람 말로(시간대 tz 기준, 예: 12/3(수) 10:00). 한국어: 에이전트 자료·옛 앱이 읽는 글이에요. */
 export function whenText(ev, tz = 'Asia/Seoul') {
-  const ms = startMs(ev);
-  try {
-    if (ms === null) return ev?.start?.date ? `${ev.start.date} 하루 종일` : '';
-    const f = new Intl.DateTimeFormat('ko-KR', { timeZone: tz, month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-    const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-    return `${p.month}/${p.day}(${p.weekday}) ${p.hour}:${p.minute}`;
-  } catch { return new Date(ms).toISOString(); }
+  return koT('hooks.when', whenParams(ev, tz));
 }
 /**
  * 일정 → 자료·그대로 올리기 문장. kind: soon·invite. 설명은 평문으로(HTML 이면 지움), 참석자는 이름·답만.
@@ -221,9 +219,9 @@ export function whenText(ev, tz = 'Asia/Seoul') {
 export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minutes = 0 } = {}) {
   const title = clean(ev?.summary || '(제목 없음)', 200);
   const when = whenText(ev, tz);
-  const head = kind === 'invite' ? '[Google Calendar] 새 초대' : `[Google Calendar] ${minutes ? `${minutes}분 뒤 ` : '곧 '}시작`;
   const url = typeof ev?.htmlLink === 'string' && /^https:\/\//.test(ev.htmlLink) ? ev.htmlLink : '';
-  const rawText = [`${head} · ${title}`, when, url].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 일정은 그 시간대의 시각이에요(받는 사람 기기의 시간대가 아니라, 그래야 글이 모두에게 같아요).
+  const { rawText, rawL10n } = rawCard('hooks.event.calendar', { kind, minutes: Number(minutes) || 0, title: ev?.summary ? title : '', none: !ev?.summary, ...whenParams(ev, tz), url });
   const people = (ev?.attendees || []).slice(0, 50).map((a) => `- ${clean(a.displayName || a.email || '?', 80)}${a.self ? '(나)' : ''} · ${{ accepted: '수락', declined: '거절', tentative: '미정', needsAction: '답 안 함' }[a.responseStatus] || '?'}`).join('\n');
   const desc = mailPlain(ev?.description || '').slice(0, MAIL_TEXT_MAX);
   const facts = [
@@ -231,5 +229,5 @@ export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minute
     ev?.organizer ? `주최: ${clean(ev.organizer.displayName || ev.organizer.email || '', 120)}${ev.organizer.self ? '(나)' : ''}` : '',
     ev?.location ? `장소: ${clean(ev.location, 200)}` : '', isOnline(ev) ? '온라인 회의: 예' : '', people ? `참석자:\n${people}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: `일정 ‘${clean(ev?.summary || '제목 없음', 60)}’ ${when}`.trim() };
+  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: `일정 ‘${clean(ev?.summary || '제목 없음', 60)}’ ${when}`.trim() };
 }

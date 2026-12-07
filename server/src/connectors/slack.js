@@ -588,10 +588,10 @@ export function createSlackProvider({
       const extUser = await extUserOf(bot, m.team, m.user, m.fromBot);
       const ref = await refOf(conn, bot, m, 'event');
       const text = slackPlain(m.text, { botUser: s.botUserId });
-      const { rawText, text: evText } = slackEventText({ event: 'message', channel: m.channel, channelName: ref.label.replace(/^#| 스레드$/g, ''), text, sender: extUser, url: ref.url });
+      const { rawText, rawL10n, text: evText } = slackEventText({ event: 'message', channel: m.channel, channelName: ref.label.replace(/^#| 스레드$/g, ''), text, sender: extUser, url: ref.url });
       const r = x.connect.receive({
         provider: 'slack', connection: conn, bot, triggerId: t.id, kind: 'event', extUser, ref, fromBot: m.fromBot,
-        payload: { source: 'slack', kind: 'event', event: 'message', text: evText, context: m.inThread ? await contextOf(bot, m.channel, m.threadTs, m.ts) : [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText },
+        payload: { source: 'slack', kind: 'event', event: 'message', text: evText, context: m.inThread ? await contextOf(bot, m.channel, m.threadTs, m.ts) : [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText, rawL10n },
       });
       out.push(r.result);
     }

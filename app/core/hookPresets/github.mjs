@@ -8,7 +8,7 @@
 //                    excludeDrafts(기본 켬), skipOwn("내 행동 빼기", 기본 켬), anyone(공개 저장소에서도 누구 글이든, 기본 끔), reviewMine, mine }
 //   ghRuleSkip       규칙 하나에 이벤트가 맞는지(맞으면 '', 아니면 까닭). 내 행동·공개 저장소 거르기는 사람 판단이 필요해 서버가 넘겨 줌
 // 외부 글은 events.mjs 의 clean/link 로 정리해요(멘션·링크·서식이 새지 않게).
-import { clean, link } from './events.mjs';
+import { clean, link, rawCard } from './events.mjs';
 
 export const GH_GROUPS = [
   { id: 'new', label: '새 이슈·PR', events: ['issue.opened', 'pr.opened', 'pr.ready'] },
@@ -123,7 +123,7 @@ export function ghClassify(name, b) {
     case 'push': {
       const ref = str(b.ref);
       if (b.deleted) return null;
-      if (ref.startsWith('refs/tags/')) return of('tag', { tag: clean(ref.slice(10), 100), thread: `github:${repo}@tag`, label: `${repo} 태그 ${clean(ref.slice(10), 60)}`, url: link(b.compare) });
+      if (ref.startsWith('refs/tags/')) return of('tag', { tag: clean(ref.slice(10), 100), thread: `github:${repo}@tag`, label: `${repo} 태그 ${clean(ref.slice(10), 60)}`, lk: 'tag', tail: clean(ref.slice(10), 60), url: link(b.compare) });
       if (!ref.startsWith('refs/heads/')) return null;
       const branch = ref.slice(11);
       const commits = Array.isArray(b.commits) ? b.commits.slice(-20) : [];
@@ -133,7 +133,7 @@ export function ghClassify(name, b) {
       });
     }
     case 'release':
-      return b.action === 'published' ? of('release', { tag: clean(b.release?.tag_name, 100), title: clean(b.release?.name || b.release?.tag_name, 200), url: link(b.release?.html_url), thread: `github:${repo}@release`, label: `${repo} 릴리스 ${clean(b.release?.tag_name, 60)}`, text: body(b.release?.body) }) : null;
+      return b.action === 'published' ? of('release', { tag: clean(b.release?.tag_name, 100), title: clean(b.release?.name || b.release?.tag_name, 200), url: link(b.release?.html_url), thread: `github:${repo}@release`, label: `${repo} 릴리스 ${clean(b.release?.tag_name, 60)}`, lk: 'release', tail: clean(b.release?.tag_name, 60), text: body(b.release?.body) }) : null;
     case 'check_suite': {
       if (b.action !== 'completed') return null;
       const s = b.check_suite || {};
@@ -159,13 +159,13 @@ export function ghClassify(name, b) {
       });
     }
     case 'deployment':
-      return b.action === 'created' ? of('deploy.started', { environment: clean(b.deployment?.environment, 60), branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${clean(b.deployment?.environment, 60)}`, label: `${repo} 배포 ${clean(b.deployment?.environment, 60)}`, url: link(b.deployment?.url ? '' : '') }) : null;
+      return b.action === 'created' ? of('deploy.started', { environment: clean(b.deployment?.environment, 60), branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${clean(b.deployment?.environment, 60)}`, label: `${repo} 배포 ${clean(b.deployment?.environment, 60)}`, lk: 'deploy', tail: clean(b.deployment?.environment, 60), url: link(b.deployment?.url ? '' : '') }) : null;
     case 'deployment_status': {
       const st = str(b.deployment_status?.state);
       const event = st === 'success' ? 'deploy.succeeded' : ['failure', 'error'].includes(st) ? 'deploy.failed' : '';
       if (!event) return null;
       const env = clean(b.deployment_status?.environment || b.deployment?.environment, 60);
-      return of(event, { environment: env, branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, url: link(b.deployment_status?.target_url) });
+      return of(event, { environment: env, branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployment_status?.target_url) });
     }
     case 'dependabot_alert':
     case 'code_scanning_alert':
@@ -174,7 +174,7 @@ export function ghClassify(name, b) {
       const kind = name === 'dependabot_alert' ? 'dependency' : name === 'code_scanning_alert' ? 'code' : 'secret';
       const a = b.alert || {};
       const title = kind === 'dependency' ? clean(a.security_advisory?.summary || a.dependency?.package?.name, 200) : kind === 'code' ? clean(a.rule?.description || a.rule?.id, 200) : clean(a.secret_type_display_name || a.secret_type, 200);
-      return of('security.alert', { securityKind: kind, title, number: num(a.number), thread: `github:${repo}@security:${kind}:${num(a.number)}`, label: `${repo} 보안 알림 #${num(a.number)}`, url: link(a.html_url) });
+      return of('security.alert', { securityKind: kind, title, number: num(a.number), thread: `github:${repo}@security:${kind}:${num(a.number)}`, label: `${repo} 보안 알림 #${num(a.number)}`, lk: 'security', tail: `${num(a.number)}`, url: link(a.html_url) });
     }
     default:
       return null;
@@ -192,16 +192,18 @@ export function ghConflictEvent({ repo, number, title, url, installation, isPriv
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명 */
 export function ghEventText(ev) {
   const what = GH_EVENT_LABEL[ev.event] || ev.event;
-  const who = ev.sender?.login ? ` · ${clean(ev.sender.login, 40)}` : '';
-  const head = `[GitHub] ${ev.label} ${what}${ev.title ? ` · ${ev.title}` : ''}${ev.workflow ? ` · ${ev.workflow}` : ''}${ev.environment ? ` · ${ev.environment}` : ''}${who}`;
-  const raw = [head, ev.url ? link(ev.url) : ''].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  const { rawText: raw, rawL10n } = rawCard('hooks.event.github', {
+    label: ev.label ?? '', lk: ev.lk || '', repo: ev.repo ?? '', tail: ev.tail ?? '', event: ev.event ?? '', title: ev.title || '', workflow: ev.workflow || '', environment: ev.environment || '',
+    labelName: '', who: ev.sender?.login ? clean(ev.sender.login, 40) : '', url: ev.url ? link(ev.url) : '',
+  });
   const facts = [
     `이벤트: ${what}(${ev.event})`, `저장소: ${ev.repo}`, ev.number ? `번호: #${ev.number}${ev.isPr ? ' (PR)' : ''}` : '', ev.title ? `제목: ${ev.title}` : '',
     ev.branch ? `브랜치: ${clean(ev.branch, 100)}` : '', ev.baseBranch ? `대상 브랜치: ${clean(ev.baseBranch, 100)}` : '', ev.conclusion ? `결론: ${clean(ev.conclusion, 40)}` : '',
     ev.ci ? `CI: ${ev.ci}` : '', ev.workflow ? `작업 흐름: ${ev.workflow}` : '', ev.environment ? `환경: ${ev.environment}` : '', ev.labelName ? `라벨: ${ev.labelName}` : '',
     ev.securityKind ? `보안 알림 종류: ${ev.securityKind}` : '', ev.sender?.login ? `누가: ${clean(ev.sender.login, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText: raw, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
 }
 
 // ---------- 부르기(4.2 "부르기", 결정 16)

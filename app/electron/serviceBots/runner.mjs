@@ -21,7 +21,7 @@
 //   멘션은 부른 글·그 스레드·인용만 넣고, 봇이 <ohabout-more/> 로 청하면 봇이 놓인 뒤의 앞 대화를 3번까지 더 넣어요(결정 9, 부른 사람이 읽을 수 있는 글만).
 //   결과 방이 있으면 진행 카드 하나를 올리고(asAi + meta.svcBot { id, run }) 그 글을 고쳐 가며 단계를 보이다가 결과로 바꿔요(서버 cardEditable 규칙).
 //   올리기 전 비밀값 검사(post.screen): 가린 뒤에도 남으면 올리지 않고 실패(secret_withheld).
-// 그대로 올리기(action raw): AI 없이 hookPresets toMessage 문장을 결과 방에 올려요.
+// 그대로 올리기(action raw): AI 없이 hookPresets toMessage 문장을 결과 방에 올려요(번역 칸 l10n 을 함께: 보는 사람 언어로 그려요).
 // 외부 출처(kind ext, PR 8): 봉한 본문의 부른 글·맥락을 출처 표지를 단 flow_input 펜스로 넣고(policy.extSection), 끝나면 원본에 답해요(connectTools.replyBack).
 // 바깥 쓰기 강제 승인(extGuard.mjs, 결정 19): 실행부가 승인을 물으면 병합·force push 같은 호출에 까닭을 붙여 주인에게 묻고, 실행부가 스스로 허용하는 방식은 낮춰요(execute.mjs).
 // Gmail·Calendar(PR 12): 이 Mac 의 1분 확인(google/poller.mjs)이 봉해 넣은 새 메일·일정도 같은 길(kind ext, 이벤트 → 안전 모드)로 돌아요.
@@ -42,7 +42,7 @@ import { authorLabelOf } from '../../core/botName.mjs';
 import { quoteWho } from '../../core/quotes.mjs';
 import { has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트·채널·기록에 남는 글(한국어), t: 이 Mac 의 사람에게만 보이는 글
 import {
-  LOCAL_SOURCES, MORE_MAX, capPermission, cleanSettings, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawText, runPlan, sourceWhere, systemRules, webhookSection,
+  LOCAL_SOURCES, MORE_MAX, capPermission, cleanSettings, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
 import { FORCED_REASON, FORCED_TOOLS, forcedApproval, outboundProblem } from './extGuard.mjs';
 import { replyBack, replyText, shouldReply } from './connectTools.mjs';
@@ -445,11 +445,12 @@ export class SvcRunner extends EventEmitter {
 
   async #raw(job, payload) {
     job.mode = 'raw';
-    const text = rawText(payload);
-    if (!text) return { result: 'done', text: '', posted: true };
-    const s = this.screen(text);
+    const card = rawCard(payload);
+    if (!card.text) return { result: 'done', text: '', posted: true };
+    const s = this.screen(card.text);
     if (s.withheld) throw failure('secret_withheld');
-    const resultMessageId = job.roomId ? await this.#post(job, s.text, 'raw') : null;
+    // 비밀값을 가려 글이 달라졌으면 번역 칸은 버려요(보이는 글과 찾기·AI 가 읽는 글이 같은 말이어야 해요)
+    const resultMessageId = job.roomId ? await this.#post(job, card.l10n && s.text === card.text ? { text: s.text, l10n: card.l10n } : s.text, 'raw') : null;
     return { result: 'done', text: s.text, posted: true, resultMessageId };
   }
 

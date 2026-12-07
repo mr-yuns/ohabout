@@ -161,7 +161,7 @@ export class GooglePoller {
         if (gmailRuleSkip(rule, { labelIds: m.labelIds, own }, { matchedQuery })) continue;
         const t = gmailEventText(m);
         const payload = {
-          source: 'gmail', kind: 'event', event: 'mail', text: t.text, rawText: t.rawText, action: trig.action, extUser: { name: nameOf(m.from) },
+          source: 'gmail', kind: 'event', event: 'mail', text: t.text, rawText: t.rawText, rawL10n: t.rawL10n, action: trig.action, extUser: { name: nameOf(m.from) },
           ref: { label: t.label, thread: m.threadId, target: { id: m.id, threadId: m.threadId } },
         };
         if (await this.#send(bot, trig, payload, { thread: `gmail:${m.threadId}`, extId: `gmail:${m.id}`, event: 'mail' })) count(1);
@@ -247,7 +247,7 @@ export class GooglePoller {
   #calPayload(ev, calendarId, kind, trig, minutes = 0) {
     const t = calendarEventText(ev, { kind, tz: this.tz(), minutes });
     return {
-      source: 'calendar', kind: 'event', event: kind, text: t.text, rawText: t.rawText, action: trig.action, extUser: { name: ev.organizer?.displayName || ev.organizer?.email || '' },
+      source: 'calendar', kind: 'event', event: kind, text: t.text, rawText: t.rawText, rawL10n: t.rawL10n, action: trig.action, extUser: { name: ev.organizer?.displayName || ev.organizer?.email || '' },
       ref: { label: t.label, thread: `${calendarId}:${ev.id}`, target: { calendarId, eventId: ev.id } }, eventLabel: CALENDAR_EVENT_LABEL[kind],
     };
   }

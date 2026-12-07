@@ -7,7 +7,7 @@
 //   glCalls       부르기: 댓글·새 이슈/MR 본문의 `/ohabout <핸들> 할 말` 줄 · `ohabout: <핸들>`(빠른 명령이 지워지는 판) · `@<핸들> 할 말`, 붙인 라벨 `ohabout:<핸들>`
 //   cleanGlRule   트리거 events 모양(GitHub 와 같은 칸, repos = 프로젝트 경로)
 // 사람 번호는 인스턴스마다 겹칠 수 있어 `<호스트>/<번호>` 로 써요(외부 계정 잇기와 같은 꼴). host 는 받는 쪽(연결)이 넘겨요.
-import { clean, link } from './events.mjs';
+import { clean, link, rawCard } from './events.mjs';
 import { GH_GROUPS, GH_GROUP_IDS, cleanRepoRule, escapeRe, ghRuleSentence, readable } from './github.mjs';
 
 const GL_NAMES = { new: '새 이슈·MR', state: '상태·담당', comment: '답글·승인', review_requested: '리뷰어 지정', ci_failed: '파이프라인 실패', ci_passed: '파이프라인 성공', workflow: '파이프라인 끝', conflict: '병합 충돌', merged: '병합', security: '보안 작업 실패' };
@@ -114,7 +114,7 @@ export function glClassify(b, { host = '' } = {}) {
       if (/^0+$/.test(str(b.after)) || b.checkout_sha === null) return []; // 지운 브랜치·태그
       if (b.object_kind === 'tag_push' || ref.startsWith('refs/tags/')) {
         const tag = clean(ref.replace(/^refs\/tags\//, ''), 100);
-        return [of('tag', { tag, thread: `gitlab:${repo}@tag`, label: `${repo} 태그 ${clean(tag, 60)}`, url: base.webUrl ? `${base.webUrl.replace(/\/$/, '')}/-/tags/${encodeURIComponent(tag)}` : '' })];
+        return [of('tag', { tag, thread: `gitlab:${repo}@tag`, label: `${repo} 태그 ${clean(tag, 60)}`, lk: 'tag', tail: clean(tag, 60), url: base.webUrl ? `${base.webUrl.replace(/\/$/, '')}/-/tags/${encodeURIComponent(tag)}` : '' })];
       }
       if (!ref.startsWith('refs/heads/')) return [];
       const branch = ref.slice(11);
@@ -125,7 +125,7 @@ export function glClassify(b, { host = '' } = {}) {
       })];
     }
     case 'release':
-      return b.action === 'create' ? [of('release', { tag: clean(b.tag, 100), title: clean(b.name || b.tag, 200), url: link(b.url), thread: `gitlab:${repo}@release`, label: `${repo} 릴리스 ${clean(b.tag, 60)}`, text: body(b.description) })] : [];
+      return b.action === 'create' ? [of('release', { tag: clean(b.tag, 100), title: clean(b.name || b.tag, 200), url: link(b.url), thread: `gitlab:${repo}@release`, label: `${repo} 릴리스 ${clean(b.tag, 60)}`, lk: 'release', tail: clean(b.tag, 60), text: body(b.description) })] : [];
     case 'pipeline': {
       const st = str(a.status);
       if (!['failed', 'success', 'canceled', 'skipped'].includes(st) || !num(a.id)) return [];
@@ -146,7 +146,7 @@ export function glClassify(b, { host = '' } = {}) {
       if (str(b.build_status) !== 'failed' || !SECURITY_JOB_RE.test(`${str(b.build_name)} ${str(b.build_stage)}`)) return [];
       const kind = /secret/i.test(b.build_name) ? 'secret' : /dependency|container/i.test(b.build_name) ? 'dependency' : 'code';
       return [of('security.alert', {
-        securityKind: kind, title: clean(b.build_name, 200), branch: str(b.ref), thread: `gitlab:${repo}@security:${kind}`, label: `${repo} 보안 작업 ${clean(b.build_name, 60)}`,
+        securityKind: kind, title: clean(b.build_name, 200), branch: str(b.ref), thread: `gitlab:${repo}@security:${kind}`, label: `${repo} 보안 작업 ${clean(b.build_name, 60)}`, lk: 'security', tail: clean(b.build_name, 60),
         url: base.webUrl && num(b.build_id) ? `${base.webUrl.replace(/\/$/, '')}/-/jobs/${num(b.build_id)}` : '',
       })];
     }
@@ -155,7 +155,7 @@ export function glClassify(b, { host = '' } = {}) {
       const event = st === 'running' ? 'deploy.started' : st === 'success' ? 'deploy.succeeded' : ['failed', 'canceled'].includes(st) ? 'deploy.failed' : '';
       if (!event) return [];
       const env = clean(b.environment, 60);
-      return [of(event, { environment: env, branch: str(b.ref), thread: `gitlab:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, url: link(b.deployable_url) })];
+      return [of(event, { environment: env, branch: str(b.ref), thread: `gitlab:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployable_url) })];
     }
     default:
       return [];
@@ -176,16 +176,18 @@ export const glIsConflict = (status) => ['conflict', 'cannot_be_merged', 'broken
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명 */
 export function glEventText(ev) {
   const what = GL_EVENT_LABEL[ev.event] || ev.event;
-  const who = ev.sender?.login ? ` · ${clean(ev.sender.login, 40)}` : '';
-  const head = `[GitLab] ${ev.label} ${what}${ev.title ? ` · ${ev.title}` : ''}${ev.environment ? ` · ${ev.environment}` : ''}${ev.labelName ? ` · ${ev.labelName}` : ''}${who}`;
-  const raw = [head, ev.url ? link(ev.url) : ''].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  const { rawText: raw, rawL10n } = rawCard('hooks.event.gitlab', {
+    label: ev.label ?? '', lk: ev.lk || '', repo: ev.repo ?? '', tail: ev.tail ?? '', event: ev.event ?? '', title: ev.title || '', workflow: '', environment: ev.environment || '',
+    labelName: ev.labelName || '', who: ev.sender?.login ? clean(ev.sender.login, 40) : '', url: ev.url ? link(ev.url) : '',
+  });
   const facts = [
     `이벤트: ${what}(${ev.event})`, `프로젝트: ${ev.repo}`, ev.number ? `번호: ${ev.isPr ? '!' : '#'}${ev.number}${ev.isPr ? ' (MR)' : ''}` : '', ev.title ? `제목: ${ev.title}` : '',
     ev.branch ? `브랜치: ${clean(ev.branch, 100)}` : '', ev.baseBranch ? `대상 브랜치: ${clean(ev.baseBranch, 100)}` : '', ev.conclusion ? `결과: ${clean(ev.conclusion, 40)}` : '',
     ev.pipelineId ? `파이프라인: #${ev.pipelineId}` : '', ev.environment ? `환경: ${ev.environment}` : '', ev.labelName ? `라벨: ${ev.labelName}` : '',
     ev.securityKind ? `보안 작업 종류: ${ev.securityKind}` : '', ev.sender?.login ? `누가: ${clean(ev.sender.login, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText: raw, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
 }
 
 // ---------- 부르기(4.2 "부르기", 결정 16)

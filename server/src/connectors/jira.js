@@ -532,12 +532,12 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         out.push(last);
         continue;
       }
-      const { text, rawText } = jiraEventText(hit);
+      const { text, rawText, rawL10n } = jiraEventText(hit);
       const extUser = extUserOf(hit.sender);
       const ref = refOf(hit, conn);
       const r = x.connect.receive({
         provider: 'jira', connection: conn, bot, triggerId: t.id, kind: 'event', extUser, ref, fromBot: !!hit.sender?.bot && hit.event === 'comment',
-        payload: { source: 'jira', kind: 'event', event: hit.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText },
+        payload: { source: 'jira', kind: 'event', event: hit.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText, rawL10n },
       });
       out.push(r.result);
     }

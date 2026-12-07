@@ -3,7 +3,7 @@
 //   - 어떤 실행으로 시작할지(주인 방식 / 안전 모드)와 권한 방식 상한(남·웹훅이 부른 실행은 "편집 자동 수락"까지, 결정 5): runPlan·capPermission
 //   - 플랫폼마다 권한 방식 값(Claude permissionMode · Codex 승인 프리셋 · ACP 승인 방식): platformAccess
 //   - 믿지 않는 입력 펜스(웹훅 본문·남의 글은 flow_input 펜스, 프리셋이 고른 칸만·길이 자름): webhookSection·messageSection
-//   - 그대로 올리기 글(hookPresets toMessage): rawText
+//   - 그대로 올리기 글(hookPresets toMessage): rawText(글만), rawCard(글 + 보는 사람 언어로 그릴 번역 칸)
 //   - 프롬프트(지침·자료·요청)와 답의 블록 읽기(<ohabout-more/>·<ohabout-pc-work>): systemRules·composePrompt·parseReply
 // 시험: test/serviceBotPolicy.test.mjs
 import { fence, oneLineName } from '../prompts.mjs';
@@ -15,6 +15,7 @@ import { SLACK_EVENT_LABEL } from '../../core/hookPresets/slack.mjs';
 import { CALENDAR_EVENT_LABEL, GMAIL_EVENT_LABEL } from '../../core/hookPresets/google.mjs';
 import { isChatPlatform, isAcpPlatform, platformOf } from '../agentPlatforms.mjs';
 import { t } from '../../core/i18n/index.mjs';
+import { cleanL10n, l10nMatches } from '../../core/l10n.mjs';
 
 // 화면 이름(설계안 6.1): 매번 묻기 · 편집 자동 수락 · 나 대신 판단 · 모든 권한
 export const SVC_PERMISSIONS = ['ask', 'acceptEdits', 'auto', 'bypass'];
@@ -146,15 +147,25 @@ export function extSection(value, { label = '', asker = '', own = false } = {}) 
   };
 }
 
-/** 그대로 올리기(결정 2): 프리셋 문장(toMessage) 그대로. 올릴 글이 없으면 ''. */
-export function rawText(value) {
+/**
+ * 그대로 올리기(결정 2): 프리셋 문장(toMessage) 그대로 → { text(한국어, 올릴 글이 없으면 ''), l10n?(보는 사람 언어로 그릴 재료) }.
+ * l10n 은 text 와 맞을 때만 실어요(core/l10n.mjs l10nMatches): 봉한 본문은 서버가 만든 것이라 다시 확인하고, 모양·크기가 어긋나면 한국어 글만 올려요.
+ */
+export function rawCard(value) {
   const v = value && typeof value === 'object' ? value : {};
-  // 외부 연결 이벤트(PR 8~11): 공급자 모듈이 봉한 본문에 넣어 둔 그대로 올릴 문장
-  if (v.kind === 'event' && typeof v.rawText === 'string' && v.rawText.trim()) return v.rawText.trim().slice(0, 4000);
+  // 외부 연결 이벤트(PR 8~11): 공급자 모듈이 봉한 본문에 넣어 둔 그대로 올릴 문장(rawL10n: 같은 글의 번역 재료)
+  if (v.kind === 'event' && typeof v.rawText === 'string' && v.rawText.trim()) return withMatching(v.rawText.trim().slice(0, 4000), v.rawL10n);
   const source = ['github', 'gitlab', 'jira', 'generic'].includes(v.source) ? v.source : '';
-  if (!source) return '';
-  return toMessage({ source, share: Array.isArray(v.share) ? v.share : undefined }, v.headers || {}, v.body)?.text || '';
+  if (!source) return { text: '' };
+  const m = toMessage({ source, share: Array.isArray(v.share) ? v.share : undefined }, v.headers || {}, v.body);
+  return m ? withMatching(m.text || '', m.l10n) : { text: '' };
 }
+const withMatching = (text, raw) => {
+  const l10n = cleanL10n(raw);
+  return l10n && l10nMatches(l10n, text) ? { text, l10n } : { text };
+};
+/** 그대로 올리기 글(한국어만). 올릴 글이 없으면 ''. */
+export const rawText = (value) => rawCard(value).text;
 
 /** 부른 글에서 봇 부르기(@이름)를 빼요. 남은 글이 없으면 ''. */
 export function mentionQuestion(body, botName) {

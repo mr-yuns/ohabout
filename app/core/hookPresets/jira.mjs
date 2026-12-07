@@ -8,7 +8,7 @@
 //   cleanJiraRule   트리거 events 모양: { groups, projects(키), statuses(바뀐 뒤 상태 이름), issueTypes, labels, skipOwn(기본 켬) }
 //   jiraRuleSkip    규칙 하나에 이벤트가 맞는지(맞으면 '', 아니면 까닭)
 // 사람 번호는 `<사이트 호스트>/<accountId>`(Data Center 는 사용자 key) 꼴이에요(외부 계정 잇기와 같음). host 는 받는 쪽(연결)이 넘겨요.
-import { clean, link } from './events.mjs';
+import { clean, link, rawCard } from './events.mjs';
 import { slashMentions } from './gitlab.mjs';
 
 export const JIRA_GROUPS = [
@@ -117,16 +117,17 @@ export function jiraClassify(b, { host = '', site = '' } = {}) {
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명 */
 export function jiraEventText(ev) {
   const what = JIRA_EVENT_LABEL[ev.event] || ev.event;
-  const who = ev.sender?.name ? ` · ${clean(ev.sender.name, 40)}` : '';
-  const move = ev.event === 'issue.transitioned' ? ` · ${ev.fromStatus || '-'} → ${ev.toStatus || '-'}` : ev.labelName ? ` · ${ev.labelName}` : '';
-  const head = `[Jira] ${ev.key}${ev.issueType ? ` [${ev.issueType}]` : ''} ${what}${ev.title ? ` · ${ev.title}` : ''}${move}${who}`;
-  const raw = [head, ev.url ? link(ev.url) : ''].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  const { rawText: raw, rawL10n } = rawCard('hooks.event.jira', {
+    key: ev.key ?? '', type: ev.issueType || '', event: ev.event ?? '', title: ev.title || '', from: ev.fromStatus || '', to: ev.toStatus || '', labelName: ev.labelName || '',
+    who: ev.sender?.name ? clean(ev.sender.name, 40) : '', url: ev.url ? link(ev.url) : '',
+  });
   const facts = [
     `이벤트: ${what}(${ev.event})`, `이슈: ${ev.key}`, ev.issueType ? `유형: ${ev.issueType}` : '', ev.title ? `제목: ${ev.title}` : '', ev.status ? `상태: ${ev.status}` : '',
     ev.event === 'issue.transitioned' ? `전환: ${ev.fromStatus || '-'} → ${ev.toStatus || '-'}` : '', ev.assigneeName ? `새 담당: ${ev.assigneeName}` : '',
     ev.labelName ? `라벨: ${ev.labelName}` : '', ev.fields?.length ? `바뀐 칸: ${ev.fields.join(', ')}` : '', ev.sender?.name ? `누가: ${clean(ev.sender.name, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText: raw, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
 }
 
 // ---------- 부르기
