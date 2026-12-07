@@ -12,7 +12,7 @@ export const switchText = (t = koT) => Object.freeze({
   get pickHelp() { return t('core.switch.pickHelp'); },
   get busy() { return t('core.switch.busy'); },
   get failed() { return t('core.switch.failed'); },
-  notReady: (why) => t('core.switch.notReady', { why }), // why: 준비 안 된 까닭(notReadyReason, "…해서"로 끝남)
+  notReady: (why) => t('core.switch.notReady', why && typeof why === 'object' ? why : { why }), // why: 준비 안 된 까닭의 코드({ code, name, room }, notReadyWhy)나 옛 글("…해서"로 끝남)
   get oldMac() { return t('core.switch.oldMac'); },
   get elsewhere() { return t('core.switch.elsewhere'); },
   changed: (name) => t('core.switch.changed', { name }),

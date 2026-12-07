@@ -341,3 +341,34 @@ test('3.3d 10 sensitiveReason follows the Mac language (ko unchanged, en has no 
     assert.doesNotMatch(en, /[가-힣]/);
   } finally { setLocale(was); }
 });
+
+// 3.3d 10 (fix round 1): 한국어 상수 안내 오류는 한국어 글에 key·params 를 달아 화면이 자기 언어로 그려요
+test('3.3d 10 keyed friendly errors: Korean message, key/params render without Hangul in en', async () => {
+  const { keyedFriendly } = await import('../electron/keyedError.mjs');
+  const { wsText } = await import('../core/workspaceText.mjs');
+  const { switchText } = await import('../core/workspaceSwitch.mjs');
+  const { handoffText } = await import('../core/botHandoff.mjs');
+  const { flowStartText } = await import('../core/flowStart.mjs');
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const { ipcErrorKey } = await import('../electron/ipcErrorKey.mjs');
+  const en = createI18n('en').t;
+  const cases = [
+    keyedFriendly((tr) => wsText(tr).openFirst, { code: 'no_workspace' }),
+    keyedFriendly((tr) => wsText(tr).otherMacPhone('Mini'), { code: 'ws_elsewhere' }),
+    keyedFriendly((tr) => switchText(tr).busy, { code: 'ws_busy' }),
+    keyedFriendly((tr) => switchText(tr).notReady({ code: 'left' }), { code: 'not_ready' }),
+    keyedFriendly((tr) => handoffText(tr).carriedAlready, { code: 'carried' }),
+    keyedFriendly((tr) => flowStartText(tr).busy, 'busy'),
+  ];
+  for (const e of cases) {
+    assert.match(e.message, /[가-힣]/, 'message 는 한국어');
+    assert.equal(e.friendly, true);
+    const k = ipcErrorKey(e);
+    assert.ok(k.key && en.has(k.key), k.key);
+    assert.doesNotMatch(en(k.key, k.params), /[가-힣]/, k.key);
+  }
+  assert.equal(cases[5].code, 'busy');
+  assert.equal(cases[0].message, wsText((await import('../core/i18n/index.mjs')).koT).openFirst);
+  assert.match(cases[3].message, /바꿀 수 없어요\.$/);
+  assert.match(en(ipcErrorKey(cases[3]).key, ipcErrorKey(cases[3]).params), /^.+ You can't change it right now\.$/);
+});

@@ -1,5 +1,10 @@
 // core (en). Validation notices and error text from the shared core (app/core). Core modules render this with a translator (t) they are given.
 // Text that leaves the device (message bodies, text older apps read) is not here; the modules keep it in Korean.
+import main from './main.mjs';
+
+// The reason this Mac can't work (empty when the code is missing or unknown; main.notReady)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
+
 export default {
   ladder: {
     invalid: 'Check the ladder details.',
@@ -57,7 +62,7 @@ export default {
     pickHelp: "The agent that works in the work area. It's separate from the bot platform. When you change it, what happened meanwhile is handed to the new platform.",
     busy: 'You can change this after the task finishes.',
     failed: "Couldn't change the platform. The work area is unchanged.",
-    notReady: () => "You can't change it right now.",
+    notReady: (p) => `${p.code ? whyText(p) : ''} You can't change it right now.`.trim(),
     oldMac: 'Update the Mac app to the latest version to change this from your phone too.',
     elsewhere: "The work area is open on another Mac. Change it on that Mac, or take over the work area on this Mac first.",
     changed: (p) => `Switched to ${p.name}`,

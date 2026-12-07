@@ -14,6 +14,7 @@
 //     서명이 있는데 맞지 않으면 아무 답 없이 버립니다. Mac 이 보내는 결과·이벤트에도 서명을 붙여 새 폰이 출처를 확인합니다.
 // Electron 을 쓰지 않습니다(시험: test/remoteAi.test.mjs). 실제 실행은 main.mjs 가 넘기는 deps 가 합니다.
 import { isChatPlatform, shortAiName } from './agentPlatforms.mjs';
+import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { changedFiles, entryParts, nestParts, runSummary } from '../src/lib/aiParts.js';
 import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
@@ -385,7 +386,7 @@ export class RemoteAi {
       reply = { t: 'result', re: msg.id, ok: true, value: (await this.run(op, args, from)) ?? null };
     } catch (e) {
       if (!e?.remote) this.log.info('remote', `원격 요청을 처리하지 못했어요: ${op}`, e); // hangul-ok: log
-      reply = { t: 'result', re: msg.id, ok: false, error: { code: e?.remote || e?.code ? String(e.code || 'failed') : 'failed', message: String(e?.message || t('main.remoteAi.couldntProcessRequest')).slice(0, 300) } };
+      reply = { t: 'result', re: msg.id, ok: false, error: { code: e?.remote || e?.code ? String(e.code || 'failed') : 'failed', message: String(e?.message || t('main.remoteAi.couldntProcessRequest')).slice(0, 300), ...ipcErrorKey(e) } }; // key·params: 폰이 자기 언어로 다시 그려요
     }
     this.emitTo(from, reply);
     return true;

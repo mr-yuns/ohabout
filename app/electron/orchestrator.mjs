@@ -37,13 +37,13 @@ import { workspaceView, workspacePatch, roomSessions } from './aiSession.mjs';
 import { ASK_MODE, acpWidePredict, askTurnOptions, gateDecision, hasFlowInput, wideTurn } from './flowGate.mjs';
 import { WorkspaceMemory, memoryPromptBlock, hash as memoryHash } from './workspaceMemory.mjs';
 import { linkedAdmin } from './workspaceGit.mjs';
-import { WS_TEXT } from '../core/workspaceText.mjs';
+import { WS_TEXT, wsText } from '../core/workspaceText.mjs';
 import { roomKind, roomKindName, thisRoom } from '../core/roomTerms.mjs';
 import { HANDOFF_STATES, HANDOFF_TEXT, handoffErrorText, handoffText, shareText } from '../core/botHandoff.mjs';
-import { FLOW_START_TEXT } from '../core/flowStart.mjs';
+import { FLOW_START_TEXT, flowStartText } from '../core/flowStart.mjs';
 import { handoffEntry, handoffLogFields, handoffPrints, handoffPrompt, printsMatch, taskHandoffEntry } from './workspaceHandoff.mjs';
 import { delta as journalDelta, deltaBlock, journalEnd, journalId, seenSeq, strongerKind } from './workspaceJournal.mjs';
-import { SWITCH_TEXT, switchLine } from '../core/workspaceSwitch.mjs';
+import { SWITCH_TEXT, switchLine, switchText } from '../core/workspaceSwitch.mjs';
 import { sessionSlot, sessionSlots, accessSlot, restartLine, followWideNotice, sessionView, sessionBusy, cleanSessionName, namePrompt, autoSessionName, previousAnswer } from './aiSession.mjs';
 import { store } from './store.mjs';
 import { parseAnswer, shortTitle } from './draft.mjs';
@@ -77,6 +77,7 @@ import { folderRiskReal, stripBidi } from './ipcGuard.mjs';
 import { getLocale, has, koT, setLocale, t } from '../core/i18n/index.mjs';
 import { withL10n } from '../core/l10n.mjs';
 import { localError } from './localError.mjs';
+import { keyedFriendly } from './keyedError.mjs';
 
 // 도구 하나만 취소해도, 그 도구가 속한 차례 전체를 중지해도 대기 중인 요청을 거둡니다.
 function requestSignal(turn, tool) {
@@ -693,9 +694,9 @@ export class Orchestrator extends EventEmitter {
    * → { changed, from, to, count, workspace }
    */
   async wsSetPlatform(roomId, to) {
-    if (!this.workspaces) throw friendly(WS_TEXT.unavailable);
+    if (!this.workspaces) throw keyedFriendly((tr) => wsText(tr).unavailable);
     const ws = this.workspaces.get(roomId);
-    if (!ws) throw Object.assign(friendly(WS_TEXT.openFirst), { code: 'no_workspace' });
+    if (!ws) throw keyedFriendly((tr) => wsText(tr).openFirst, { code: 'no_workspace' });
     if (!isChatPlatform(to)) throw Object.assign(friendly(t('notes.local.orch.unknownPlatform')), { code: 'bad_platform' });
     const from = this.workspaceAi(roomId);
     // 같은 플랫폼이면 아무 일 없음(옛 레코드처럼 platform 이 비어 봇 플랫폼으로 읽던 것이면 그 값을 적기만 해요).
@@ -703,10 +704,10 @@ export class Orchestrator extends EventEmitter {
       if (ws.platform !== to && !ws.elsewhere) this.workspaces.save(roomId, { platform: to }, 'platform');
       return { changed: false, from, to, count: 0, workspace: this.workspaceInfo(roomId) };
     }
-    if (ws.elsewhere) throw Object.assign(friendly(SWITCH_TEXT.elsewhere), { code: 'ws_elsewhere' });
-    if (this.switchBusyReason(roomId)) throw Object.assign(friendly(SWITCH_TEXT.busy), { code: 'ws_busy' });
-    const why = this.notReadyReason(roomId, to, { requireFolder: false });
-    if (why) throw Object.assign(friendly(SWITCH_TEXT.notReady(why)), { code: 'not_ready' });
+    if (ws.elsewhere) throw keyedFriendly((tr) => switchText(tr).elsewhere, { code: 'ws_elsewhere' });
+    if (this.switchBusyReason(roomId)) throw keyedFriendly((tr) => switchText(tr).busy, { code: 'ws_busy' });
+    const why = this.notReadyWhy(roomId, to, { requireFolder: false });
+    if (why) throw keyedFriendly((tr) => switchText(tr).notReady(why), { code: 'not_ready' });
     const release = this.workspaces.hold(roomId);
     (this.switching ||= new Set()).add(roomId);
     let count = 0;
@@ -723,7 +724,7 @@ export class Orchestrator extends EventEmitter {
           return null;
         });
         if (back) this.workspaces.save(roomId, { platform: from, memory: back.memory }, 'memory');
-        throw Object.assign(friendly(SWITCH_TEXT.failed), { code: 'switch_failed' });
+        throw keyedFriendly((tr) => switchText(tr).failed, { code: 'switch_failed' });
       }
       // 다음 차례에 넘길 그사이 한 일의 수(구분 줄). 세션이 없거나 이어 쓰기를 못 하는 플랫폼(noResume)이면 새 세션용 묶음으로 셈해요.
       const w = this.workspaceDelta(roomId, to, { hasSession: !!sess.id && sess.noResume !== true });
@@ -928,15 +929,15 @@ export class Orchestrator extends EventEmitter {
    */
   async openWorkspace(roomId, { carry = false, confirmTakeover = null, pickFolder = null } = {}) {
     let takeover = null;
-    if (!this.workspaces) throw friendly(WS_TEXT.unavailable);
+    if (!this.workspaces) throw keyedFriendly((tr) => wsText(tr).unavailable);
     const have = this.workspaces.get(roomId);
     if (have) return have;
-    if (this.workspaces.isBusy?.(roomId)) throw friendly(WS_TEXT.busy);
+    if (this.workspaces.isBusy?.(roomId)) throw keyedFriendly((tr) => wsText(tr).busy);
     // 작업 공간은 방 × 사람마다 하나: 서버 줄이 다른 Mac 의 것이면(workspaceSync.owner, 오프라인이면 확인하지 못해 열고 다시 붙을 때 알림)
     // Mac 화면에서만 확인 창으로 넘겨받을 수 있어요(confirmTakeover, 재검토 N1). 폰·확인 창이 없는 길은 열지 않고 안내해요.
     const other = await Promise.resolve(this.workspaceOwner?.(roomId)).catch(() => null);
     if (other) {
-      if (typeof confirmTakeover !== 'function') throw Object.assign(friendly(WS_TEXT.otherMacPhone(other.name || '')), { code: 'ws_elsewhere' });
+      if (typeof confirmTakeover !== 'function') throw keyedFriendly((tr) => wsText(tr).otherMacPhone(other.name || ''), { code: 'ws_elsewhere' });
       const release = this.workspaces.hold(roomId); // 확인 창이 떠 있는 동안 같은 방 열기·닫기·차례를 막아요(예외 때도 풀림)
       let ok = false;
       try { ok = (await confirmTakeover(other)) === true; } finally { release(); }
@@ -1070,7 +1071,7 @@ export class Orchestrator extends EventEmitter {
    */
   async runHandoff(roomId, key, { build, commit = async () => {}, carry = null, confirmTakeover = null, pickFolder = null, logId = null, token = '', auto = false }) {
     if (!this.me) throw friendly(t('notes.local.orch.signInFirst'));
-    if (!this.workspaces) throw friendly(WS_TEXT.unavailable);
+    if (!this.workspaces) throw keyedFriendly((tr) => wsText(tr).unavailable);
     this.handoffBusy ||= new Map();
     if (this.handoffBusy.has(key)) throw handoffError('handoff_busy');
     const ac = new AbortController();
@@ -1086,13 +1087,13 @@ export class Orchestrator extends EventEmitter {
       await build.check?.();
       alive();
       if (!this.workspaces.has(roomId)) {
-        if (carry === null && this.carrySessions(roomId)) throw Object.assign(friendly(FLOW_START_TEXT.chooseFirst), { code: 'ws_choose' });
+        if (carry === null && this.carrySessions(roomId)) throw keyedFriendly((tr) => flowStartText(tr).chooseFirst, { code: 'ws_choose' });
         const rec = await this.openWorkspace(roomId, { carry: carry === true, confirmTakeover, pickFolder });
         if (!rec) return { cancelled: true }; // 넘겨받기 확인 창에서 [취소]
         this.emit('local', roomId); // 카드에서 폴더를 고르고 열었으면 화면의 방 상태(폴더·준비)를 다시 읽게
         alive();
       }
-      if (this.workspaces.get(roomId)?.elsewhere) throw Object.assign(friendly(HANDOFF_TEXT.otherMacHere), { code: 'ws_elsewhere' });
+      if (this.workspaces.get(roomId)?.elsewhere) throw keyedFriendly((tr) => handoffText(tr).otherMacHere, { code: 'ws_elsewhere' });
       const snap = await this.conn.api('GET', `/api/rooms/${roomId}`);
       alive();
       if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room || this.roomDm(roomId)) || '' }));
@@ -1105,8 +1106,8 @@ export class Orchestrator extends EventEmitter {
       alive();
       if (!gate.go) return { cancelled: true };
       // 카드가 떠 있는 동안 다른 Mac 이 작업 공간을 넘겨받았으면 이 Mac 에서는 시작하지 않아요(작업 공간은 방 × 사람마다 하나)
-      if (this.workspaces.get(roomId)?.elsewhere) throw Object.assign(friendly(HANDOFF_TEXT.otherMacHere), { code: 'ws_elsewhere' });
-      if (!this.workspaces.has(roomId)) throw Object.assign(friendly(WS_TEXT.openFirst), { code: 'no_workspace' }); // 카드가 떠 있는 동안 닫힘(잠가 두지만 방 정리 등)
+      if (this.workspaces.get(roomId)?.elsewhere) throw keyedFriendly((tr) => handoffText(tr).otherMacHere, { code: 'ws_elsewhere' });
+      if (!this.workspaces.has(roomId)) throw keyedFriendly((tr) => wsText(tr).openFirst, { code: 'no_workspace' }); // 카드가 떠 있는 동안 닫힘(잠가 두지만 방 정리 등)
       // 줄을 먼저 남겨요: commit 도중 앱이 꺼지거나 응답을 잃어도 [다시 하기]가 이 줄의 시도 표로 판단해요.
       rowId = this.handoffRow(roomId, entry, rowId, token);
       Object.assign(this.handoffBusy.get(key), { logId: rowId, committing: true });
@@ -1336,7 +1337,7 @@ export class Orchestrator extends EventEmitter {
   async carryTask(roomId, entryId, { carry = null, confirmTakeover = null } = {}) {
     const row = this.logs.readLog(roomId).find((e) => e.id === entryId && e.type === 'aitask');
     if (!row) throw Object.assign(friendly(t('notes.local.orch.noResumeEntry')), { code: 'no_entry' });
-    if (row.carried) throw Object.assign(friendly(HANDOFF_TEXT.carriedAlready), { code: 'carried' });
+    if (row.carried) throw keyedFriendly((tr) => handoffText(tr).carriedAlready, { code: 'carried' });
     const live = this.running.get(roomId)?.taskEntry === entryId || (this.waiting.get(roomId) || []).some((it) => it.taskEntry === entryId && !it.cancelled);
     if (live) throw Object.assign(friendly(t('notes.local.orch.stillRunning')), { code: 'busy' });
     return this.runHandoff(roomId, `task:${roomId}:${entryId}`, {
@@ -1354,11 +1355,11 @@ export class Orchestrator extends EventEmitter {
   async postHandoffResult(roomId, logId, raw) {
     const row = this.logs.readLog(roomId).find((e) => e.id === logId && e.type === 'ai' && e.handoff);
     if (!row) throw Object.assign(friendly(t('notes.local.orch.noResult')), { code: 'no_entry' });
-    if (row.handoff.posted) throw Object.assign(friendly(HANDOFF_TEXT.postedAlready), { code: 'handoff_done' });
+    if (row.handoff.posted) throw keyedFriendly((tr) => handoffText(tr).postedAlready, { code: 'handoff_done' });
     const body = shareText(activityForPost(shareText(raw)).text); // 앞뒤 가로줄·빈 줄은 걷어요(편집 칸 기본 글과 같은 다듬기)
-    if (!body) throw friendly(HANDOFF_TEXT.postEmpty);
+    if (!body) throw keyedFriendly((tr) => handoffText(tr).postEmpty);
     const screened = this.screenOut(body);
-    if (screened.blocked || screened.withheld) throw Object.assign(friendly(handoffText(t).secretFound(screened.kinds.slice(0, 3).join(', '))), { code: 'secret' });
+    if (screened.blocked || screened.withheld) throw Object.assign(friendly(HANDOFF_TEXT.secretFound(screened.logKinds.slice(0, 3).join(', '))), { code: 'secret', local: true, key: 'bots.handoff.secretFound', params: { kinds: screened.kinds.slice(0, 3).join(', ') } }); // 글은 한국어, 화면은 key 로 이 Mac 언어의 종류 이름과 함께
     const clientId = `hp-${String(logId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`;
     const send = (meta, threadId = null) => this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', asAi: true, body, ...(threadId ? { threadId } : {}), meta, clientId });
     let sent = null;
@@ -2965,8 +2966,8 @@ export class Orchestrator extends EventEmitter {
     const why = this.notReadyWhy(roomId, me.ai, { requireFolder: mode !== 'summary' });
     if (why) throw friendly(t('notes.local.orch.notReadyCheck', why));
     // 열거나 닫는 중(닫기 확인 창이 떠 있는 동안 포함)에는 차례를 시작하지 않고, 작업 폴더가 없어졌으면 실행 전에 알려요.
-    if (wsRec && this.workspaces.isBusy?.(roomId)) throw Object.assign(friendly(WS_TEXT.busy), { code: 'ws_busy' });
-    if (wsRec && !existsSync(wsRec.cwd)) throw Object.assign(friendly(WS_TEXT.missing), { code: 'ws_missing' });
+    if (wsRec && this.workspaces.isBusy?.(roomId)) throw keyedFriendly((tr) => wsText(tr).busy, { code: 'ws_busy' });
+    if (wsRec && !existsSync(wsRec.cwd)) throw keyedFriendly((tr) => wsText(tr).missing, { code: 'ws_missing' });
     const st = personalRun ? { room: (id) => this.chatLocal(id), setRoom: (id, patch) => this.chatSet(id, patch) } : this.store;
     const local = st.room(roomId);
     // 질문 조사에 내 AI 설정을 쓰도록 켠 경우에만 예전처럼 내 설정으로 돕니다(읽기 아닌 도구는 매번 확인).
@@ -3119,7 +3120,7 @@ export class Orchestrator extends EventEmitter {
       // 내 대화인데 넘길 그사이 한 일에 남의 글이 든 차례가 있음: 흐름 작업과 같은 확인 카드를 이 자리에서 한 번 띄워요(같은 표·같은 세 단추).
       const answer = await this.flowForeignCard({ roomId, roomTitle: snap.room?.title || '', ai: me.ai, task: { title: SWITCH_TEXT.cardTitle }, signal, kind: flowKind });
       const decided = gateDecision(answer);
-      if (!decided.go) throw Object.assign(friendly(SWITCH_TEXT.cardCancelled), { code: 'flow_gate_cancel' });
+      if (!decided.go) throw keyedFriendly((tr) => switchText(tr).cardCancelled, { code: 'flow_gate_cancel' });
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       gatedNow = true;
       if (decided.ask) { askNow = true; aiOptions = askTurnOptions(me.ai, chosenOptions); }

@@ -1,6 +1,10 @@
 // core (ko). 방 핵심(app/core)의 확인 안내와 오류 문구예요. 핵심 모듈은 번역기(t)를 받아 이 글을 그려요.
 // 기기를 떠나는 글(보내는 본문·옛 앱이 읽는 글)은 여기 두지 않고 모듈에서 한국어로 지켜요.
 import { withJosa } from '../josa.mjs';
+import main from './main.mjs';
+
+// 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글, main.notReady)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
 
 export default {
   ladder: {
@@ -59,7 +63,7 @@ export default {
     pickHelp: '작업 공간에서 일할 에이전트예요. 봇 플랫폼과 따로예요. 바꾸면 그사이 한 일을 새 플랫폼에 넘겨요.',
     busy: '작업이 끝난 뒤에 바꿀 수 있어요.',
     failed: '플랫폼을 바꾸지 못했어요. 작업 공간은 그대로예요.',
-    notReady: (p) => `${String(p.why || '').trim()} 바꿀 수 없어요.`,
+    notReady: (p) => `${p.code ? whyText(p) : String(p.why || '').trim()} 바꿀 수 없어요.`,
     oldMac: 'Mac을 최신 버전으로 업데이트하면 폰에서도 바꿀 수 있어요.',
     elsewhere: '작업 공간이 다른 Mac에 열려 있어요. 그 Mac에서 바꾸거나, 이 Mac에서 작업 공간을 넘겨받은 뒤 바꿔 주세요.',
     changed: (p) => `${withJosa(p.name, '으로로')} 바꿨어요`,
