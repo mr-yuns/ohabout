@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { claudeOptions, judgeTool, runClaude, setClaudeDepsForTest } from '../electron/ai/claude.mjs';
+import { codexThreadOptions, assertOnlyMcp, runCodex, codexDeps } from '../electron/ai/codex.mjs';
+import { locate } from '../electron/ai/locate.mjs';
 import { ASK_TOOL_NAMES } from '../electron/askTools.mjs';
 
 // ── Claude 연결 ──
@@ -41,4 +43,41 @@ test('runClaude(ask): 안전 실행 안에서 돌고 query 에 앱 안 서버가
   } finally { restore(); }
   assert.deepEqual(Object.keys(seen.mcpServers), ['ohabout']);
   assert.equal(seen.cwd, '/tmp/w');
+});
+
+// ── Codex 연결 ──
+const SOCK = `/private/tmp/oha-Ab12Cd/${'b'.repeat(48)}.s`;
+test('Codex 묻기: 요약 스레드에 ohabout MCP 하나만 붙이고 셸·파일·웹은 그대로 꺼요', () => {
+  const o = codexThreadOptions({ mode: 'summary', cwd: '/x', system: 'S', askMcp: { sock: SOCK } });
+  assert.deepEqual(o.config.mcp_servers.ohabout, { command: '/usr/bin/nc', args: ['-U', SOCK], startup_timeout_sec: 10, tool_timeout_sec: 30 });
+  assert.equal(o.config.features.shell_tool, false);
+  assert.equal(o.config.web_search, 'disabled');
+  assert.equal(o.config.include_apply_patch_tool, false);
+  assert.equal(o.config.sandbox_mode, 'read-only');
+  assert.equal(o.approvalPolicy, 'never');
+  assert.equal(o.ephemeral, true);
+});
+
+test('Codex: askMcp 없는 요약·질문 조사에는 ohabout 을 붙이지 않아요', () => {
+  assert.equal(codexThreadOptions({ mode: 'summary', cwd: '/x', system: '' }).config.mcp_servers?.ohabout, undefined);
+  assert.equal(codexThreadOptions({ mode: 'question', cwd: '/x', system: '', askMcp: { sock: SOCK } }).config.mcp_servers?.ohabout, undefined);
+});
+
+test('assertOnlyMcp: 허용한 것만 살아 있어야 하고, 살아 있는 허용 이름을 돌려줘요', async () => {
+  const s = (data) => ({ request: async () => ({ data }) });
+  assert.deepEqual(await assertOnlyMcp(s([{ name: 'ohabout', status: 'ready' }]), 't', null, ['ohabout']), ['ohabout']);
+  assert.deepEqual(await assertOnlyMcp(s([{ name: 'ohabout', status: 'failed' }]), 't', null, ['ohabout']), []);
+  await assert.rejects(assertOnlyMcp(s([{ name: 'github', status: 'ready' }]), 't', null, ['ohabout']), /끄지 못했어요/);
+  await assert.rejects(assertOnlyMcp(s([{ name: 'ohabout', status: 'ready' }]), 't', null, []), /끄지 못했어요/);
+});
+
+test('Codex 안전 실행: 묻기면 격리에 nc 실행과 그 소켓만 더해요', async (t) => {
+  if (!(await locate('codex'))) return t.skip('Codex 가 없어요');
+  let opts = null;
+  const prev = codexDeps.isolate;
+  codexDeps.isolate = async (_p, o) => { opts = o; throw new Error('stop'); };
+  try { await runCodex({ mode: 'summary', cwd: '/x', prompt: 'p', system: '', isolation: { extraExec: ['/usr/bin/nc'], sockets: [SOCK] }, askMcp: { sock: SOCK }, signal: new AbortController().signal }).catch(() => {}); }
+  finally { codexDeps.isolate = prev; }
+  assert.deepEqual(opts.extraExec, ['/usr/bin/nc']);
+  assert.deepEqual(opts.sockets, [SOCK]);
 });
