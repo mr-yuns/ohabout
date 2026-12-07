@@ -4,6 +4,7 @@
 //   Codex: model/list 의 supportedReasoningEfforts·defaultReasoningEffort·serviceTiers
 // - 빈 값('')은 "기본값": 플랫폼 설정을 따르고 아무 옵션도 넘기지 않습니다.
 import { ACP_PLATFORM_IDS, followLabel, isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 // 프로토타입이 없는 표('constructor' 같은 id 로 찾아도 함수가 나오지 않게)
 export const AI_KEYS = Object.assign(Object.create(null), {
@@ -21,10 +22,13 @@ const ACP_CONFIG_MAX = 12;
 // Codex 계획 모드(collab: 'plan', #9)도 같은 단추에서 고르지만 승인 방식(approval)과 따로 둡니다(계획을 승인하면 원래 승인 방식으로 돌아감).
 const MODE_KEYS = new Set(['permission', 'approval', 'collab']);
 
-export const EFFORT_LABEL = { none: '없음', minimal: '아주 낮음', low: '낮음', medium: '보통', high: '높음', xhigh: '매우 높음', max: '최대', ultra: '최고' };
+// 이름표는 읽을 때 말(t)로 찾아요(모듈이 열릴 때 t 를 부르지 않아서 언어를 바꿔도 새 말이 나와요). 객체·배열 모양은 그대로예요.
+const labelsOf = (prefix, ids) => Object.defineProperties({}, Object.fromEntries(ids.map((id) => [id, { enumerable: true, get: () => t(`${prefix}.${id}`) }])));
+const modeOf = (value, key, extra = {}) => Object.defineProperties({ value, ...extra }, { label: { enumerable: true, get: () => t(`${key}.label`) }, desc: { enumerable: true, get: () => t(`${key}.desc`) } });
+export const EFFORT_LABEL = labelsOf('main.aiOptions.effort', ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']; // SDK 의 EffortLevel
-const CODEX_SUMMARY = { auto: '자동', concise: '짧게', detailed: '자세히', none: '끄기' }; // ReasoningSummary
-const CODEX_VERBOSITY = { low: '짧게', medium: '보통', high: '길게' }; // Verbosity
+const CODEX_SUMMARY = labelsOf('main.aiOptions.summary', ['auto', 'concise', 'detailed', 'none']); // ReasoningSummary
+const CODEX_VERBOSITY = labelsOf('main.aiOptions.verbosity', ['low', 'medium', 'high']); // Verbosity
 
 /**
  * 내 AI 의 승인 방식. 실행부마다 그 도구가 쓰는 모드와 이름을 그대로 따릅니다(ohabout 이 따로 좁히거나 막지 않음).
@@ -33,19 +37,18 @@ const CODEX_VERBOSITY = { low: '짧게', medium: '보통', high: '길게' }; // 
  * desc 는 메뉴의 한 줄 설명(무엇을 묻고 무엇을 묻지 않는지)입니다.
  */
 export const CLAUDE_MODES = [
-  { value: 'default', label: '매번 묻기', desc: '읽기·검색 말고는 하기 전에 물어요(내 허용 규칙에 있는 것은 빼고).' },
-  { value: 'acceptEdits', label: '편집 자동 수락', desc: '참고 폴더 안 파일 수정은 묻지 않고, 명령 실행 등은 물어요.' },
-  { value: 'auto', label: '자동', desc: 'Claude가 위험하다고 판단한 것만 물어요.' },
-  { value: 'plan', label: '계획 모드', desc: '고치거나 실행하지 않고 계획만 세워요.' },
-  { value: 'bypassPermissions', label: '모든 권한 건너뛰기', desc: '묻지 않고 이 Mac 전체에서 실행해요.', danger: true },
+  modeOf('default', 'main.aiOptions.claudeMode.ask'),
+  modeOf('acceptEdits', 'main.aiOptions.claudeMode.acceptEdits'),
+  modeOf('auto', 'main.aiOptions.claudeMode.auto'),
+  modeOf('plan', 'main.aiOptions.claudeMode.plan'),
+  modeOf('bypassPermissions', 'main.aiOptions.claudeMode.bypass', { danger: true }),
 ];
 export const CODEX_MODES = [
-  { value: '', label: '기본 설정', desc: '내 Codex 설정의 샌드박스·승인 방식·자동 검토를 그대로 사용해요.' },
-  { value: 'read-only', label: '읽기 전용', desc: '읽기만 하고, 고칠 때 물어요.' },
-  { value: 'auto', label: '자동', desc: '작업 폴더 안은 묻지 않고 고쳐요.' },
-  { value: 'full-access', label: '전체 접근', desc: '샌드박스 없이 이 Mac 전체를 묻지 않고 읽고 쓰고, 네트워크도 사용해요.', danger: true },
-  // Codex 의 계획 모드(실험 API: turn/start.collaborationMode). 이 Codex 가 알려 줄 때만 메뉴에 보입니다(info.planMode).
-  { value: 'plan', label: '계획 모드', desc: '고치거나 실행하지 않고 계획만 세워요.', collab: true },
+  modeOf('', 'main.aiOptions.codexMode.default'),
+  modeOf('read-only', 'main.aiOptions.codexMode.readOnly'),
+  modeOf('auto', 'main.aiOptions.codexMode.auto'),
+  modeOf('full-access', 'main.aiOptions.codexMode.fullAccess', { danger: true }),
+  modeOf('plan', 'main.aiOptions.codexMode.plan', { collab: true }),
 ];
 /**
  * ACP 에이전트의 승인 방식(ohabout 정책). ACP 에는 공통 승인 모드가 없어서, 에이전트가 session/request_permission 으로 물으면
@@ -53,13 +56,13 @@ export const CODEX_MODES = [
  * 비밀 파일·보호 파일(.git·.claude·CLAUDE.md 등)과 모드 바꾸기는 어느 방식이든 묻습니다.
  */
 export const ACP_MODES = [
-  { value: '', label: '매번 묻기', desc: '에이전트가 물을 때마다 승인 카드로 물어요.' },
-  { value: 'acceptEdits', label: '편집 자동 수락', desc: '작업 폴더 안 파일 읽기·수정은 묻지 않고, 명령 실행 등은 물어요.' },
-  { value: 'bypassPermissions', label: '모든 권한 건너뛰기', desc: '에이전트가 묻는 것을 모두 허용해요(비밀 파일·설정 파일은 물어요).', danger: true },
+  modeOf('', 'main.aiOptions.acpMode.ask'),
+  modeOf('acceptEdits', 'main.aiOptions.acpMode.acceptEdits'),
+  modeOf('bypassPermissions', 'main.aiOptions.acpMode.bypass', { danger: true }),
 ];
-const ACP_APPROVAL = Object.fromEntries(ACP_MODES.map((m) => [m.value, m.label]));
-const CLAUDE_PERMISSION = Object.fromEntries(CLAUDE_MODES.map((m) => [m.value, m.label]));
-const CODEX_APPROVAL = Object.fromEntries(CODEX_MODES.filter((m) => m.value && !m.collab).map((m) => [m.value, m.label]));
+const ACP_APPROVAL = () => Object.fromEntries(ACP_MODES.map((m) => [m.value, m.label]));
+const CLAUDE_PERMISSION = () => Object.fromEntries(CLAUDE_MODES.map((m) => [m.value, m.label]));
+const CODEX_APPROVAL = () => Object.fromEntries(CODEX_MODES.filter((m) => m.value && !m.collab).map((m) => [m.value, m.label]));
 /** Codex 의 승인 방식 단추에서 지금 고른 것: 계획 모드면 'plan', 아니면 승인 방식(''=내 설정 따르기) */
 export const codexModeNow = (opts = {}) => (opts.collab === 'plan' ? 'plan' : opts.approval || '');
 /** Codex 승인 방식 단추에서 고른 값 → 저장할 칸(계획 모드는 승인 방식을 그대로 두고 collab 만, 그 밖은 승인 방식을 바꾸고 계획 모드를 끔) */
@@ -82,7 +85,7 @@ export const FOLLOW_MODES = new Set(['default', 'acceptEdits', 'plan', 'dontAsk'
  * 화면 표시와 실행(claudeOptions)이 같은 규칙을 씁니다.
  */
 export function claudeMode(opts = {}, userMode = '') {
-  if (Object.hasOwn(CLAUDE_PERMISSION, opts.permission)) return opts.permission;
+  if (Object.hasOwn(CLAUDE_PERMISSION(), opts.permission)) return opts.permission;
   return FOLLOW_MODES.has(userMode) ? userMode : 'default';
 }
 /**
@@ -107,13 +110,13 @@ export function briefMode(mode) {
 }
 /** 모델 줄의 승인 방식 단추에 보일 이름. Claude 의 dontAsk 는 메뉴에 없지만 내 설정이면 그대로 보여 줍니다. */
 export function modeLabel(ai, opts = {}, userMode = '') {
-  if (isAcpPlatform(ai)) return ACP_APPROVAL[opts.approval || ''] || ACP_MODES[0].label;
+  if (isAcpPlatform(ai)) return ACP_APPROVAL()[opts.approval || ''] || ACP_MODES[0].label;
   if (ai === 'claude') {
     const mode = claudeMode(opts, userMode);
-    return CLAUDE_PERMISSION[mode] || (mode === 'dontAsk' ? '묻지 않고 거절' : mode);
+    return CLAUDE_PERMISSION()[mode] || (mode === 'dontAsk' ? t('main.aiOptions.declineWithoutAsking') : mode);
   }
-  if (opts.collab === 'plan') return '계획 모드';
-  return CODEX_APPROVAL[opts.approval] || CODEX_MODES[0].label;
+  if (opts.collab === 'plan') return t('main.aiOptions.codexMode.plan.label');
+  return CODEX_APPROVAL()[opts.approval] || CODEX_MODES[0].label;
 }
 
 const NAME = /^[A-Za-z0-9._:\-[\]]{1,120}$/;
@@ -147,28 +150,28 @@ export function sortModels(models = []) {
 /** 화면→메인으로 온 설정을 아는 키·모양만 남깁니다(임의 옵션을 넣을 수 없게). 값이 모델에 맞는지는 normalizeAiOptions 가 봅니다. */
 export function cleanAiOptions(ai, raw) {
   const keys = AI_KEYS[ai];
-  if (!keys) throw new Error('플랫폼 이름이 맞지 않아요.');
+  if (!keys) throw new Error(t('main.app.platformNameIsntValid'));
   if (isAcpPlatform(ai)) return cleanAcpOptions(raw);
   const out = Object.fromEntries(keys.map((k) => [k, '']));
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const k of keys) {
     const v = raw[k];
     if (v === undefined || v === null || v === '') continue;
-    if (typeof v !== 'string') throw new Error('설정 값이 맞지 않아요.');
+    if (typeof v !== 'string') throw new Error(t('main.app.settingValueIsntValid'));
     // 권한 모드 이름에는 대문자가 있습니다(acceptEdits). 값은 아래에서 아는 이름인지로 다시 봅니다.
-    if (!(k === 'model' ? NAME : k === 'permission' ? /^[A-Za-z]{1,32}$/ : WORD).test(v)) throw new Error('설정 값이 맞지 않아요.');
+    if (!(k === 'model' ? NAME : k === 'permission' ? /^[A-Za-z]{1,32}$/ : WORD).test(v)) throw new Error(t('main.app.settingValueIsntValid'));
     out[k] = v;
   }
   if (ai === 'claude') {
-    if (out.effort && !CLAUDE_EFFORTS.includes(out.effort)) throw new Error('추론 강도 값이 맞지 않아요.');
-    if (out.speed && out.speed !== 'fast') throw new Error('속도 값이 맞지 않아요.');
-    if (out.thinking && out.thinking !== 'off') throw new Error('생각하기 값이 맞지 않아요.');
-    if (out.permission && !Object.hasOwn(CLAUDE_PERMISSION, out.permission)) throw new Error('권한 모드 값이 맞지 않아요.');
+    if (out.effort && !CLAUDE_EFFORTS.includes(out.effort)) throw new Error(t('main.aiOptions.reasoningEffortValueIsnt'));
+    if (out.speed && out.speed !== 'fast') throw new Error(t('main.aiOptions.speedValueIsntValid'));
+    if (out.thinking && out.thinking !== 'off') throw new Error(t('main.aiOptions.thinkingValueIsntValid'));
+    if (out.permission && !Object.hasOwn(CLAUDE_PERMISSION(), out.permission)) throw new Error(t('main.aiOptions.permissionModeValueIsnt'));
   } else {
-    if (out.approval && !Object.hasOwn(CODEX_APPROVAL, out.approval)) throw new Error('승인 방식 값이 맞지 않아요.');
-    if (out.collab && out.collab !== 'plan') throw new Error('계획 모드 값이 맞지 않아요.');
-    if (out.summary && !CODEX_SUMMARY[out.summary]) throw new Error('추론 요약 값이 맞지 않아요.');
-    if (out.verbosity && !CODEX_VERBOSITY[out.verbosity]) throw new Error('답 길이 값이 맞지 않아요.');
+    if (out.approval && !Object.hasOwn(CODEX_APPROVAL(), out.approval)) throw new Error(t('main.aiOptions.approvalModeValueIsnt'));
+    if (out.collab && out.collab !== 'plan') throw new Error(t('main.aiOptions.planModeValueIsnt'));
+    if (out.summary && !CODEX_SUMMARY[out.summary]) throw new Error(t('main.aiOptions.reasoningSummaryValueIsnt'));
+    if (out.verbosity && !CODEX_VERBOSITY[out.verbosity]) throw new Error(t('main.aiOptions.answerLengthValueIsnt'));
   }
   return out;
 }
@@ -178,19 +181,19 @@ function cleanAcpOptions(raw) {
   const out = { model: '', approval: '', config: {} };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   if (raw.model !== undefined && raw.model !== null && raw.model !== '') {
-    if (typeof raw.model !== 'string' || !ACP_VALUE.test(raw.model)) throw new Error('설정 값이 맞지 않아요.');
+    if (typeof raw.model !== 'string' || !ACP_VALUE.test(raw.model)) throw new Error(t('main.app.settingValueIsntValid'));
     out.model = raw.model;
   }
   if (raw.approval !== undefined && raw.approval !== null && raw.approval !== '') {
-    if (typeof raw.approval !== 'string' || !Object.hasOwn(ACP_APPROVAL, raw.approval)) throw new Error('승인 방식 값이 맞지 않아요.');
+    if (typeof raw.approval !== 'string' || !Object.hasOwn(ACP_APPROVAL(), raw.approval)) throw new Error(t('main.aiOptions.approvalModeValueIsnt'));
     out.approval = raw.approval;
   }
   if (raw.config !== undefined && raw.config !== null) {
-    if (typeof raw.config !== 'object' || Array.isArray(raw.config)) throw new Error('설정 값이 맞지 않아요.');
+    if (typeof raw.config !== 'object' || Array.isArray(raw.config)) throw new Error(t('main.app.settingValueIsntValid'));
     const entries = Object.entries(raw.config).filter(([, v]) => v !== '' && v !== null && v !== undefined);
-    if (entries.length > ACP_CONFIG_MAX) throw new Error('설정 값이 맞지 않아요.');
+    if (entries.length > ACP_CONFIG_MAX) throw new Error(t('main.app.settingValueIsntValid'));
     for (const [id, v] of entries) {
-      if (!ACP_ID.test(id) || typeof v !== 'string' || !ACP_VALUE.test(v) || id === '__proto__') throw new Error('설정 값이 맞지 않아요.');
+      if (!ACP_ID.test(id) || typeof v !== 'string' || !ACP_VALUE.test(v) || id === '__proto__') throw new Error(t('main.app.settingValueIsntValid'));
       out.config[id] = v;
     }
   }
@@ -248,9 +251,9 @@ export function globalAfterScopedSave(prefs, ai, options) {
 export const WIDE_MODE = { codex: ['approval', 'full-access'], claude: ['permission', 'bypassPermissions'], ...Object.fromEntries(ACP_PLATFORM_IDS.map((id) => [id, ['approval', 'bypassPermissions']])) };
 /** 전체 권한 확인 창의 글(메인 프로세스) */
 export function fullAccessQuestion(ai) {
-  if (ai === 'codex') return { ask: 'Codex에 전체 접근을 줄까요?\n이 Mac 전체를 묻지 않고 읽고 써요.', no: '전체 접근으로 바꾸지 않았어요.' };
-  if (ai === 'claude') return { ask: 'Claude의 모든 권한 확인을 건너뛸까요?\n이 Mac 전체에서 묻지 않고 실행해요.', no: '모든 권한 건너뛰기로 바꾸지 않았어요.' };
-  return { ask: `${platformName(ai)}의 모든 권한 확인을 건너뛸까요?\n${platformName(ai)}가 묻는 명령 실행·파일 수정을 모두 허용해요.`, no: '모든 권한 건너뛰기로 바꾸지 않았어요.' };
+  if (ai === 'codex') return { ask: t('main.aiOptions.giveCodexFullAccess'), no: t('main.aiOptions.didntSwitchFullAccess') };
+  if (ai === 'claude') return { ask: t('main.aiOptions.skipAllClaudesPermission'), no: t('main.aiOptions.didntSwitchSkippingAll') };
+  return { ask: t('main.aiOptions.skipAllPermissionChecks', { platformName: platformName(ai), platformName2: platformName(ai) }), no: t('main.aiOptions.didntSwitchSkippingAll') };
 }
 export function fullAccessNeedsConfirm(ai, patch, { scoped = false, own = undefined, global = {} } = {}) {
   const [key, value] = WIDE_MODE[ai] || [];
@@ -276,6 +279,7 @@ export function modelInfo(models, id) {
  * 고른 모델에서 고를 수 있는 값들. 각 항목의 첫 값은 '' (기본값)입니다.
  * @returns {Record<string, Array<{ value: string, label: string }>>} 고를 것이 기본값뿐인 항목은 빠집니다.
  */
+const isFast = (tier) => tier.id === 'priority' || /^fast$/i.test(tier.name);
 export function optionChoices(ai, models, model) {
   if (isAcpPlatform(ai)) return {}; // ACP 의 생각 수준 등은 에이전트가 준 설정(config)으로 고릅니다
   const m = modelInfo(models, model);
@@ -284,10 +288,10 @@ export function optionChoices(ai, models, model) {
   const efforts = (m?.efforts || []).filter((e) => WORD.test(e));
   add('effort', efforts.map((e) => ({ value: e, label: EFFORT_LABEL[e] || e })));
   if (ai === 'claude') {
-    add('speed', m?.fast ? [{ value: 'fast', label: '빠르게' }] : []);
-    add('thinking', m?.thinkingOff ? [{ value: 'off', label: '생각 없이 답하기' }] : []);
+    add('speed', m?.fast ? [{ value: 'fast', label: t('main.aiOptions.fast'), fast: true }] : []);
+    add('thinking', m?.thinkingOff ? [{ value: 'off', label: t('main.aiOptions.answerWithoutThinking') }] : []);
   } else {
-    add('speed', (m?.tiers || []).filter((t) => WORD.test(t.id)).map((t) => ({ value: t.id, label: t.id === 'priority' || /^fast$/i.test(t.name) ? '빠르게' : t.name || t.id })));
+    add('speed', (m?.tiers || []).filter((tier) => WORD.test(tier.id)).map((tier) => ({ value: tier.id, label: isFast(tier) ? t('main.aiOptions.fast') : tier.name || tier.id, ...(isFast(tier) ? { fast: true } : {}) })));
     add('summary', Object.entries(CODEX_SUMMARY).map(([value, label]) => ({ value, label })));
     add('verbosity', Object.entries(CODEX_VERBOSITY).map(([value, label]) => ({ value, label })));
   }
@@ -324,13 +328,13 @@ export function runAiOptions(ai, opts, models) {
 /** 모델 줄에 보일 짧은 요약. 예: "Opus 5.5 · 강도 높음 · 빠르게". 승인 방식은 옆의 따로 된 단추에 보입니다. */
 export function optionsSummary(ai, opts, models) {
   const m = opts.model ? modelInfo(models, opts.model) : null;
-  if (isAcpPlatform(ai)) return opts.model ? m?.name || opts.model : '기본 모델';
-  const parts = [opts.model ? m?.name || opts.model : '기본 모델'];
-  if (opts.effort) parts.push(`강도 ${EFFORT_LABEL[opts.effort] || opts.effort}`);
-  if (opts.speed) parts.push(ai === 'claude' || opts.speed === 'priority' ? '빠르게' : opts.speed);
-  if (ai === 'claude' && opts.thinking === 'off') parts.push('생각 없이');
-  if (ai === 'codex' && opts.summary) parts.push(`요약 ${CODEX_SUMMARY[opts.summary]}`);
-  if (ai === 'codex' && opts.verbosity) parts.push(`답 ${CODEX_VERBOSITY[opts.verbosity]}`);
+  if (isAcpPlatform(ai)) return opts.model ? m?.name || opts.model : t('main.aiOptions.defaultModel');
+  const parts = [opts.model ? m?.name || opts.model : t('main.aiOptions.defaultModel')];
+  if (opts.effort) parts.push(t('main.aiOptions.effortPart', { effort: EFFORT_LABEL[opts.effort] || opts.effort }));
+  if (opts.speed) parts.push(ai === 'claude' || opts.speed === 'priority' ? t('main.aiOptions.fast') : opts.speed);
+  if (ai === 'claude' && opts.thinking === 'off') parts.push(t('main.aiOptions.noThinking'));
+  if (ai === 'codex' && opts.summary) parts.push(t('main.aiOptions.summaryPart', { summary: CODEX_SUMMARY[opts.summary] }));
+  if (ai === 'codex' && opts.verbosity) parts.push(t('main.aiOptions.lengthPart', { length: CODEX_VERBOSITY[opts.verbosity] }));
   return parts.join(' · ');
 }
 
@@ -346,7 +350,7 @@ export function claudeRunOptions(opts = {}, mode = 'chat') {
   if (opts.thinking === 'off') out.thinking = { type: 'disabled' };
   // Agent SDK 에서 빠른 모드는 flag 설정의 fastMode: true 로 켭니다(켜지 않으면 sdk_opt_in_required 로 막힘).
   if (opts.speed === 'fast') out.fastMode = true;
-  if (mode === 'chat' && Object.hasOwn(CLAUDE_PERMISSION, opts.permission)) out.permissionMode = opts.permission;
+  if (mode === 'chat' && Object.hasOwn(CLAUDE_PERMISSION(), opts.permission)) out.permissionMode = opts.permission;
   return out;
 }
 

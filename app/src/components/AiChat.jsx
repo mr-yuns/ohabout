@@ -446,7 +446,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     if (what === 'thinking' || what === 'fast') {
       const tog = toggleValue(ai, what, choices, opts);
       if (!tog) { onToast(t(what === 'fast' ? 'ai.chat.noFast' : 'ai.chat.noThinkingOff')); return; }
-      const v = value === 'on' ? (what === 'fast' ? (choices.speed || []).find((c) => c.label === '빠르게')?.value : '') : value === 'off' ? (what === 'fast' ? '' : 'off') : tog.value; // hangul-ok: phase 3 (matches the main process's Korean option label)
+      const v = value === 'on' ? (what === 'fast' ? (choices.speed || []).find((c) => c.fast)?.value : '') : value === 'off' ? (what === 'fast' ? '' : 'off') : tog.value;
       change(tog.key, v ?? tog.value);
     }
   }, [openReq?.n]); // eslint-disable-line react-hooks/exhaustive-deps

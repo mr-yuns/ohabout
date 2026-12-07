@@ -52,7 +52,7 @@ test('연결: Claude onElicitation·Codex 폼 요청이 화면 폼으로, 메인
   assert.match(codex, /const r = await onElicit\(\{ serverName: params\.serverName, message: params\.message, mode: 'form', requestedSchema: params\.requestedSchema \}, \{ signal \}\);/);
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /if \(pending\.item\.form\) \{/);
-  assert.match(main, /if \(Date\.now\(\) - lastRealInput > INPUT_WINDOW_MS\) throw new Error\('보내기는 버튼을 직접 눌러야 해요/);
+  assert.match(main, /if \(Date\.now\(\) - lastRealInput > INPUT_WINDOW_MS\) throw new Error\(t\('main\.app\.sendingNeedsDirectButton'/);
   assert.match(main, /const checked = elicitContent\(pending\.item\.fields, answer\.content\);/);
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /approval && !approval\.choice && !approval\.form &&/);

@@ -7,7 +7,7 @@ import { readKoSource } from './koSource.mjs';
 const read = (f) => readKoSource(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('승인 카드: Bash 부제는 도구가 준 설명, 다시 묻지 않기 규칙은 코드로, 같은 요청 계속 승인 칸은 규칙이 있어도 함께', () => {
-  assert.match(read('electron/main.mjs'), /에이전트 설명: \$\{said\}/);
+  assert.match(read('electron/main.mjs'), /에이전트 설명: \{said\}/);
   const dialog = read('src/dialogs/ApprovalDialog.jsx');
   assert.match(dialog, /const box = !req\.outside && !req\.noRemember;/);
   assert.match(dialog, /rule\.code \? <code>\{rule\.raw\}<\/code>/);

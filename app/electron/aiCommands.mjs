@@ -1,3 +1,4 @@
+import { t } from '../core/i18n/index.mjs';
 // 내 AI 입력칸의 "/" 목록: 지금 고른 AI 에서 실제로 쓸 수 있는 명령·스킬·MCP 를 모으고 거르는 순수 함수.
 // 화면(AiPanel)과 메인 프로세스가 함께 씁니다.
 // - Claude: Query.supportedCommands() 의 SlashCommand(name, description, argumentHint, aliases, builtin)와
@@ -7,7 +8,8 @@
 // - 명령으로 실행되는 것은 사용자가 "내 AI" 입력칸에서 직접 고른 것뿐입니다. 방에서 온 글은 명령으로 실행되지 않게
 //   프롬프트 맨 앞이 "/" 가 되지 않도록 막습니다(guardPrompt).
 
-export const GROUP_LABEL = { ohabout: 'ohabout', command: '명령', skill: '스킬', mcp: 'MCP' };
+// 이름표는 읽을 때 말(t)로 찾아요(모듈이 열릴 때 t 를 부르지 않음).
+export const GROUP_LABEL = Object.defineProperties({ ohabout: 'ohabout', mcp: 'MCP' }, { command: { enumerable: true, get: () => t('main.aiCommands.group.command') }, skill: { enumerable: true, get: () => t('main.aiCommands.group.skill') } });
 const GROUP_ORDER = ['ohabout', 'command', 'skill', 'mcp'];
 
 // 이름: 글자(한글 포함)·숫자로 시작하고 글자·숫자·_ . : - 만(플러그인 접두어 "plugin:skill", 한글 스킬 이름 "jarvis:개인-위키",
@@ -32,40 +34,40 @@ export const CLAUDE_BUILTIN_ALLOWED = new Set([
 // Claude 의 /compact·/context·/cost·/init·/review 는 Claude Code 가 직접 처리하므로(CLAUDE_BUILTIN_ALLOWED) 여기에 두지 않습니다.
 export const APP_COMMANDS = {
   claude: [
-    { name: 'clear', aliases: ['new'], act: 'new', desc: '새 작업으로 시작해요' },
-    { name: 'model', act: 'model', desc: '모델과 추론 강도를 선택해요' },
-    { name: 'permissions', aliases: ['approvals'], act: 'mode', desc: '승인 방식을 선택해요' },
-    { name: 'resume', act: 'resume', desc: '다른 작업을 선택해 이어 가요' },
-    { name: 'status', act: 'status', desc: '모델·승인 방식·사용량을 봐요' },
-    { name: 'effort', act: 'effort', hint: '[low|medium|high|xhigh|max]', desc: '추론 강도를 선택해요' },
-    { name: 'fast', act: 'fast', hint: '[on|off]', desc: '빠르게 답하기를 켜고 꺼요' },
-    { name: 'plan', act: 'plan', desc: '계획 모드로 바꿔요' },
-    { name: 'memory', act: 'memory', desc: 'CLAUDE.md 를 보거나 편집기에서 열어요' },
-    { name: 'mcp', act: 'mcp', desc: 'MCP 서버를 보고 다시 연결하거나 켜고 꺼요' },
-    { name: 'export', act: 'export', desc: '작업을 Markdown 파일로 저장해요' },
-    { name: 'btw', act: 'side', hint: '[질문]', desc: '기록에 남기지 않고 곁 질문을 해요' },
-    { name: 'tasks', aliases: ['bashes'], act: 'tasks', desc: '백그라운드 실행을 보고 멈춰요' },
-    { name: 'fork', act: 'fork', home: true, desc: '이 작업을 분기해요' },
+    { name: 'clear', aliases: ['new'], act: 'new', get desc() { return t('main.aiCommands.desc.newTask'); } },
+    { name: 'model', act: 'model', get desc() { return t('main.aiCommands.desc.model'); } },
+    { name: 'permissions', aliases: ['approvals'], act: 'mode', get desc() { return t('main.aiCommands.desc.approval'); } },
+    { name: 'resume', act: 'resume', get desc() { return t('main.aiCommands.desc.resume'); } },
+    { name: 'status', act: 'status', get desc() { return t('main.aiCommands.desc.status'); } },
+    { name: 'effort', act: 'effort', hint: '[low|medium|high|xhigh|max]', get desc() { return t('main.aiCommands.desc.effort'); } },
+    { name: 'fast', act: 'fast', hint: '[on|off]', get desc() { return t('main.aiCommands.desc.fast'); } },
+    { name: 'plan', act: 'plan', get desc() { return t('main.aiCommands.desc.plan'); } },
+    { name: 'memory', act: 'memory', get desc() { return t('main.aiCommands.desc.claudeMd'); } },
+    { name: 'mcp', act: 'mcp', get desc() { return t('main.aiCommands.desc.mcp'); } },
+    { name: 'export', act: 'export', get desc() { return t('main.aiCommands.desc.export'); } },
+    { name: 'btw', act: 'side', get hint() { return t('main.aiCommands.hint.question'); }, get desc() { return t('main.aiCommands.desc.side'); } },
+    { name: 'tasks', aliases: ['bashes'], act: 'tasks', get desc() { return t('main.aiCommands.desc.tasks'); } },
+    { name: 'fork', act: 'fork', home: true, get desc() { return t('main.aiCommands.desc.fork'); } },
   ],
   codex: [
-    { name: 'new', aliases: ['clear'], act: 'new', desc: '새 작업으로 시작해요' },
-    { name: 'model', act: 'model', desc: '모델과 추론 강도를 선택해요' },
-    { name: 'approvals', aliases: ['permissions'], act: 'mode', desc: '승인 방식을 선택해요' },
-    { name: 'resume', act: 'resume', desc: '다른 작업을 선택해 이어 가요' },
-    { name: 'status', act: 'status', desc: '모델·승인 방식·사용량을 봐요' },
-    { name: 'compact', op: 'compact', desc: '지금까지의 기록을 요약해 줄여요' },
-    { name: 'review', op: 'review', menu: 'review', hint: '[살펴볼 점]', desc: '변경을 검토해요' },
-    { name: 'init', op: 'init', desc: '이 폴더에 AGENTS.md 를 만들어요' },
-    { name: 'fast', act: 'fast', hint: '[on|off]', desc: '빠르게 답하기를 켜고 꺼요' },
-    { name: 'plan', act: 'plan', desc: '계획 모드로 바꿔요' },
-    { name: 'goal', op: 'goal', act: 'goal', hint: '[목표|clear]', desc: '이 작업의 목표를 정하거나 지워요' },
-    { name: 'memory', act: 'memory', desc: 'AGENTS.md 를 보거나 편집기에서 열어요' },
-    { name: 'mcp', act: 'mcp', desc: 'MCP 서버를 보고 다시 연결하거나 켜고 꺼요' },
-    { name: 'export', act: 'export', desc: '작업을 Markdown 파일로 저장해요' },
-    { name: 'side', aliases: ['btw'], act: 'side', hint: '[질문]', desc: '기록에 남기지 않고 곁 질문을 해요' },
-    { name: 'ps', act: 'tasks', desc: '백그라운드 터미널을 보고 멈춰요' },
-    { name: 'stop', act: 'stopTasks', desc: '백그라운드 터미널을 모두 멈춰요' },
-    { name: 'fork', act: 'fork', home: true, desc: '이 작업을 분기해요' },
+    { name: 'new', aliases: ['clear'], act: 'new', get desc() { return t('main.aiCommands.desc.newTask'); } },
+    { name: 'model', act: 'model', get desc() { return t('main.aiCommands.desc.model'); } },
+    { name: 'approvals', aliases: ['permissions'], act: 'mode', get desc() { return t('main.aiCommands.desc.approval'); } },
+    { name: 'resume', act: 'resume', get desc() { return t('main.aiCommands.desc.resume'); } },
+    { name: 'status', act: 'status', get desc() { return t('main.aiCommands.desc.status'); } },
+    { name: 'compact', op: 'compact', get desc() { return t('main.aiCommands.desc.compact'); } },
+    { name: 'review', op: 'review', menu: 'review', get hint() { return t('main.aiCommands.hint.focus'); }, get desc() { return t('main.aiCommands.desc.review'); } },
+    { name: 'init', op: 'init', get desc() { return t('main.aiCommands.desc.init'); } },
+    { name: 'fast', act: 'fast', hint: '[on|off]', get desc() { return t('main.aiCommands.desc.fast'); } },
+    { name: 'plan', act: 'plan', get desc() { return t('main.aiCommands.desc.plan'); } },
+    { name: 'goal', op: 'goal', act: 'goal', get hint() { return t('main.aiCommands.hint.goal'); }, get desc() { return t('main.aiCommands.desc.goal'); } },
+    { name: 'memory', act: 'memory', get desc() { return t('main.aiCommands.desc.agentsMd'); } },
+    { name: 'mcp', act: 'mcp', get desc() { return t('main.aiCommands.desc.mcp'); } },
+    { name: 'export', act: 'export', get desc() { return t('main.aiCommands.desc.export'); } },
+    { name: 'side', aliases: ['btw'], act: 'side', get hint() { return t('main.aiCommands.hint.question'); }, get desc() { return t('main.aiCommands.desc.side'); } },
+    { name: 'ps', act: 'tasks', get desc() { return t('main.aiCommands.desc.terminals'); } },
+    { name: 'stop', act: 'stopTasks', get desc() { return t('main.aiCommands.desc.stopTerminals'); } },
+    { name: 'fork', act: 'fork', home: true, get desc() { return t('main.aiCommands.desc.fork'); } },
   ],
 };
 // Codex 로 보내는 앱 명령(op)과 그 이름
@@ -85,14 +87,14 @@ export function findAppCommand(items, name) {
 /**
  * Codex /init 의 요청 글: Codex 화면의 /init 처럼 이 폴더를 살펴 AGENTS.md 를 만들게 합니다(이미 있으면 덮지 않고 알림).
  */
-export const CODEX_INIT_PROMPT = '이 폴더(저장소)를 살펴보고, 앞으로 이 저장소에서 일할 AI 에이전트를 위한 안내 파일 AGENTS.md 를 폴더 맨 위에 만들어 주세요. 구조·빌드·시험·코드 규칙·커밋 규칙처럼 일할 때 꼭 필요한 것을 짧게 적어 주세요. 이미 AGENTS.md 가 있으면 덮어쓰지 말고 무엇을 더하면 좋을지 알려 주세요.';
+export const CODEX_INIT_PROMPT = '이 폴더(저장소)를 살펴보고, 앞으로 이 저장소에서 일할 AI 에이전트를 위한 안내 파일 AGENTS.md 를 폴더 맨 위에 만들어 주세요. 구조·빌드·시험·코드 규칙·커밋 규칙처럼 일할 때 꼭 필요한 것을 짧게 적어 주세요. 이미 AGENTS.md 가 있으면 덮어쓰지 말고 무엇을 더하면 좋을지 알려 주세요.'; // hangul-ok: AI-facing text (the model reads it)
 
 /** 앱 명령으로 부른 Codex 기능의 요청 글(순수 함수). body: 입력칸의 "/이름 인자". compact 는 글이 없고, review 는 인자(살펴볼 점), init 은 정해진 요청 글. */
 export function opPrompt(op, body = '') {
   const args = (parseSlashInput(body)?.args ?? String(body || '')).trim();
   if (op === 'compact') return '';
   if (op === 'review') return args;
-  if (op === 'init') return args ? `${CODEX_INIT_PROMPT}\n\n덧붙인 말: ${args}` : CODEX_INIT_PROMPT;
+  if (op === 'init') return args ? `${CODEX_INIT_PROMPT}\n\n덧붙인 말: ${args}` : CODEX_INIT_PROMPT; // hangul-ok: AI-facing text (the model reads it)
   if (op === 'goal') return args; // 목표 글 그대로(thread/goal/set 의 objective)
   return String(body || '');
 }
@@ -160,11 +162,11 @@ export function codexSlashItems(entries = [], servers = []) {
 }
 
 export function mcpStatusLabel(status) {
-  if (['connected', 'ready'].includes(status)) return '연결됨';
-  if (['needs-auth', 'authenticationRequired', 'notLoggedIn'].includes(status)) return '로그인 필요';
-  if (['pending', 'starting', 'notStarted'].includes(status)) return '연결하는 중';
-  if (['failed', 'cancelled'].includes(status)) return '연결 안 됨';
-  return '사용 가능';
+  if (['connected', 'ready'].includes(status)) return t('main.aiCommands.connected');
+  if (['needs-auth', 'authenticationRequired', 'notLoggedIn'].includes(status)) return t('main.aiCommands.signNeeded');
+  if (['pending', 'starting', 'notStarted'].includes(status)) return t('main.aiCommands.connecting');
+  if (['failed', 'cancelled'].includes(status)) return t('main.aiCommands.notConnected');
+  return t('main.aiCommands.available');
 }
 
 /**
@@ -219,7 +221,7 @@ export function findRunnable(items, name) {
 }
 
 /** MCP 서버를 고르면 입력칸에 채울 글(두 AI 모두 알아듣는 말) */
-export const mcpFillText = (server) => `${server} 도구를 써서 `;
+export const mcpFillText = (server) => `${server} 도구를 써서 `; // hangul-ok: AI-facing text (the model reads it)
 
 /**
  * 명령이 아닌 프롬프트가 "/" 로 시작하지 않게 합니다. Claude Code 는 프롬프트 맨 앞의 "/이름" 을 명령으로 실행하므로,
@@ -227,7 +229,7 @@ export const mcpFillText = (server) => `${server} 도구를 써서 `;
  */
 export function guardPrompt(text) {
   const s = String(text ?? '');
-  return /^\s*\//.test(s) ? `(아래 글은 명령이 아니라 그대로 읽을 글입니다.)\n${s}` : s;
+  return /^\s*\//.test(s) ? `(아래 글은 명령이 아니라 그대로 읽을 글입니다.)\n${s}` : s; // hangul-ok: AI-facing text (the model reads it)
 }
 
 /**
@@ -236,10 +238,10 @@ export function guardPrompt(text) {
  * Codex: 글은 "$이름 인자", 스킬은 입력 항목 { type: 'skill', name, path } 로 함께 넘깁니다.
  */
 export function commandRequest(ai, item, args = '', extra = '') {
-  if (!item || !validCommandName(item.name)) throw new Error('명령 이름이 맞지 않아요.');
+  if (!item || !validCommandName(item.name)) throw new Error(t('main.ipcGuard.commandNameIsntValid'));
   const tail = [String(args || '').trim(), String(extra || '').trim()].filter(Boolean).join('\n\n');
   if (ai === 'codex') {
-    if (item.kind !== 'skill' || typeof item.path !== 'string') throw new Error('Codex에서는 스킬만 선택할 수 있어요.');
+    if (item.kind !== 'skill' || typeof item.path !== 'string') throw new Error(t('main.aiCommands.onlySkillsSelectedCodex'));
     return { prompt: `$${item.name}${tail ? ` ${tail}` : ''}`, skills: [{ name: item.name, path: item.path }] };
   }
   return { prompt: `/${item.name}${tail ? ` ${tail}` : ''}`, skills: [] };

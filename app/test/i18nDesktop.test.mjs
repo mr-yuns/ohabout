@@ -291,9 +291,8 @@ test('main.mjs: 대화상자·알림 호출에 한글이 남지 않아요', () =
   const src = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8').split('\n');
   // 한국어 조사 인자('에서' 등)는 한국어 문장을 만드는 값이라 빼고 봐요.
   const bad = src.map((line, i) => [i + 1, line]).filter(([, line]) => !line.trim().startsWith('//') && /new Notification\(|dialog\.show(?:MessageBox|OpenDialog|SaveDialog|ErrorBox)|confirmBox\(/.test(line) && HANGUL.test(line.replace(/\/\/.*$/, '').replace(/'(?:에서는|에서|에는|에|의)'/g, '')));
-  // 남은 둘은 일부러 옮기지 않았어요: 한국어로만 만드는 ACP 설정 이름(koSettingName)과 ipcGuard 의 보호 낮춤 안내(loweredSecurity). 보고서 참고.
-  assert.equal(bad.length, 2, bad.map(([n, l]) => `${n}: ${l.trim().slice(0, 80)}`).join('\n'));
-  assert.ok(bad[0][1].includes('koSettingName') && bad[1][1].includes('loweredSecurity') === false && bad[1][1].includes('lowered.join'));
+  // 3.3b 에서 두 곳도 main 영역 사전으로 옮겼어요(koSettingName 이 주는 ACP 설정 이름은 3.3c 가 옮겨요).
+  assert.equal(bad.length, 0, bad.map(([n, l]) => `${n}: ${l.trim().slice(0, 80)}`).join('\n'));
 });
 
 // ---- 내보내기·인용
