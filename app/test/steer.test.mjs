@@ -166,7 +166,7 @@ test('IPC: preload 의 aiSteer 는 ai:steer 로, 메인은 방 번호·글 상�
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
   assert.match(preload, /aiSteer: \(roomId, text\) => call\('ai:steer', roomId, text\)/);
-  assert.match(main, /handle\('ai:steer', \(rawRoom, text\) => orchestrator\.steer\(roomNo\(rawRoom\), cleanText\(text, 100000, '보낼 메시지'\)\)\)/);
+  assert.match(main, /handle\('ai:steer', \(rawRoom, text\) => orchestrator\.steer\(roomNo\(rawRoom\), cleanText\(text, 100000, 'sendBody'\)\)\)/);
 });
 
 test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 Shift+Enter로 대기 요청을 이어 보낸다', () => {

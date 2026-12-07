@@ -766,6 +766,20 @@ export default {
     couldntFindBotsRepository: "Couldn't find the bot's repository folder.",
     botsRepositoryIsntGit: "The bot's repository isn't a git repository.",
     noMoreBranchesMade: 'No more branches can be made for this run.',
+    note: {
+      blockedGitdir: "The worktree's .git no longer points to where it was first created. Nothing was committed or pushed.",
+      blockedNoConfig: "Couldn't check the git settings before the run. Nothing was committed or pushed.",
+      blockedConfigUnreadable: "Couldn't read the git settings. Nothing was committed or pushed.",
+      blockedConfigChanged: 'The git settings (remotes, credentials, filters and so on) changed during the run. Nothing was committed or pushed.',
+      blockedOrigin: 'The remote repository (origin) address changed during the run. Nothing was committed or pushed.',
+      noOrigin: 'There is no remote repository (origin), so the changes were committed only to branch {branch}.',
+      heldByOwner: "The owner didn't allow a push or PR, so the changes were committed only to branch {branch}.",
+      pushFailed: "Couldn't push branch {branch} (please check the owner's git sign-in).",
+      noForge: "Pushed branch {branch}. It isn't a GitHub or GitLab repository, so no PR was created.",
+      noPrUrl: "Pushed branch {branch}. Couldn't get the {kind} link.",
+      prToolMissing: "Pushed branch {branch}. Couldn't create the {kind} ({tool} wasn't found).",
+      prFailed: "Pushed branch {branch}. Couldn't create the {kind} (please check the owner's sign-in).",
+    },
   },
   workspace: {
     couldntDecideWherePut: "Couldn't decide where to put the work area.",
@@ -984,7 +998,7 @@ export default {
     chooseDaysWeek: 'Choose the days of the week.',
     chooseTime30Minute: 'Choose a time in 30-minute steps.',
     enterRequestSendAgent: 'Enter the request to send to the agent.',
-    requestCharacters: 'The request can be up to {toLocaleString} characters.',
+    requestCharacters: 'The request can be up to {max} characters.',
     appClosedAccountChanged: "The app closed or your account changed, so it couldn't finish.",
   },
   touchedFiles: {
@@ -1005,7 +1019,7 @@ export default {
     gcloudCouldntTurnApi: "gcloud couldn't turn on the API: {code}",
   },
   fileKinds: {
-    cantAttachedBecauseIts: "{String} can't be attached because it's a type that can run (.{ext}).",
+    cantAttachedBecauseIts: "{name} can't be attached because it's a type that can run (.{ext}).",
     cantReadNothingUploaded: "{names} can't be read. Nothing was uploaded.",
     cantAttachedBecauseIts2: "{names} can't be attached because it's a program.",
     overSoWasntUploaded: "{names} is over {mb}, so it wasn't uploaded.",
@@ -1039,7 +1053,7 @@ export default {
   },
   memoryFiles: {
     workMemoryWorkMd: 'Work memory (WORK.md)',
-    workMemoryEntryFile: 'Work memory entry file ({join})',
+    workMemoryEntryFile: 'Work memory entry file ({names})',
     fileDoesntExistAsk: "That file doesn't exist. Ask the agent to create it, or create it yourself.",
   },
   rewind: {
@@ -1175,7 +1189,7 @@ export default {
     twentySeconds: '20 seconds',
   },
   taskDest: {
-    dateTime: (p) => `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][p.month - 1]} ${p.day}, ${p.time}`,
+    dateTime: (p) => `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][p.month - 1] ?? p.month} ${p.day}, ${p.time}`,
     activity: {
       ladder: 'Ladder',
       game: 'Game',
@@ -1243,5 +1257,9 @@ export default {
     otherFail: "Couldn't process this. Try again in a moment.",
     loginMismatch: "Couldn't verify your sign-in details. Enter your password again.",
     badReplacementProof: "Couldn't verify your sign-in request. Request it again.",
+  },
+  connectTools: {
+    ownerCheck: 'Owner check',
+    outboundProblems: 'Held for your check: {problems}',
   },
 };

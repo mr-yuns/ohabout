@@ -764,6 +764,20 @@ export default {
     couldntFindBotsRepository: '봇 저장소 폴더를 찾지 못했어요.',
     botsRepositoryIsntGit: '봇 저장소가 git 저장소가 아니에요.',
     noMoreBranchesMade: '이 실행의 브랜치를 더 만들 수 없어요.',
+    note: {
+      blockedGitdir: 'worktree 의 .git 이 처음 만든 곳을 가리키지 않아요. 커밋·push 하지 않았어요.',
+      blockedNoConfig: '실행 전 git 설정을 확인하지 못했어요. 커밋·push 하지 않았어요.',
+      blockedConfigUnreadable: 'git 설정을 읽지 못했어요. 커밋·push 하지 않았어요.',
+      blockedConfigChanged: 'git 설정(원격·자격 증명·필터 등)이 실행 중에 바뀌었어요. 커밋·push 하지 않았어요.',
+      blockedOrigin: '원격 저장소(origin) 주소가 실행 중에 바뀌었어요. 커밋·push 하지 않았어요.',
+      noOrigin: '원격 저장소(origin)가 없어 브랜치 {branch}에만 커밋했어요.',
+      heldByOwner: '주인이 push·PR 을 허용하지 않아 브랜치 {branch}에만 커밋해 뒀어요.',
+      pushFailed: '브랜치 {branch}를 올리지 못했어요(주인 git 로그인을 확인해 주세요).',
+      noForge: '브랜치 {branch}를 올렸어요. GitHub·GitLab 저장소가 아니라 PR은 만들지 않았어요.',
+      noPrUrl: '브랜치 {branch}를 올렸어요. {kind} 주소를 받지 못했어요.',
+      prToolMissing: '브랜치 {branch}를 올렸어요. {kind}은 만들지 못했어요({tool}을 찾지 못함).',
+      prFailed: '브랜치 {branch}를 올렸어요. {kind}은 만들지 못했어요(주인 로그인을 확인해 주세요).',
+    },
   },
   workspace: {
     couldntDecideWherePut: '작업 공간 위치를 정하지 못했어요.',
@@ -1241,5 +1255,9 @@ export default {
     otherFail: '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
     loginMismatch: '로그인 정보를 확인하지 못했어요. 비밀번호를 다시 입력해 주세요.',
     badReplacementProof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.',
+  },
+  connectTools: {
+    ownerCheck: '주인 확인',
+    outboundProblems: '{problems}',
   },
 };

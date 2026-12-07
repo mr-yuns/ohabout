@@ -36,7 +36,7 @@ export async function replyBack({ api, runId, text, guard = {}, confirm = async 
   const body = String(text || '').trim();
   if (!body) return { state: 'failed', reason: 'empty' };
   const problems = outboundProblem(body, guard);
-  if ((problems.length || always) && !(await confirm(problems))) return { state: 'held', reason: problems.join(', ') || '주인 확인' }; // hangul-ok: reason stored in the run record
+  if ((problems.length || always) && !(await confirm(problems))) return { state: 'held', reason: problems.join(', ') || '주인 확인', code: problems.length ? 'outboundProblems' : 'ownerCheck', params: problems.length ? { problems: problems.join(', ') } : {} }; // hangul-ok: reason stored in the run record
   try {
     await api('POST', `/api/svc-bots/runs/${runId}/reply`, { body, ...extra });
     return { state: 'sent' };
