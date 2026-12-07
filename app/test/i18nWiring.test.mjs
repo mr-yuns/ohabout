@@ -11,6 +11,9 @@ import { claudeTurn } from '../electron/ai/claude.mjs';
 import { SoloRunner, homeAsk, deleteAsk, narrowedNotice } from '../electron/soloRunner.mjs';
 import { soloKey } from '../electron/soloScope.mjs';
 import { autoAnswerNotice } from '../electron/autoAnswer.mjs';
+import { koSettingName, koOptionName } from '../electron/ai/acpKo.mjs';
+import { acpSettings } from '../electron/ai/acpOptions.mjs';
+import { ACP_SHAPES } from './fixtures/acp-shapes.mjs';
 import { PLAN_WHY } from '../electron/flow.mjs';
 import { replyBack } from '../electron/serviceBots/connectTools.mjs';
 import { outboundCodes, outboundProblem } from '../electron/serviceBots/extGuard.mjs';
@@ -169,4 +172,21 @@ test('7. 받은 질문 자동 조사 안내는 autoAnswerNotice() 로 쓰는 때
   assert.equal(autoAnswerNotice(), '받은 질문은 내 봇이 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.');
   setLocale('en');
   assert.doesNotMatch(autoAnswerNotice(), HANGUL);
+});
+
+test('8. 위험한 설정을 확인하는 줄은 agents 사전의 설정·값 이름으로 만들어요', () => {
+  const lines = (loc) => {
+    setLocale(loc);
+    const out = [];
+    for (const [agent, shape] of Object.entries(ACP_SHAPES)) {
+      for (const st of acpSettings(shape)) for (const o of st.options || []) out.push(t('main.app.settingItem', { setting: koSettingName(agent, st), option: koOptionName(agent, st, o.value) }));
+    }
+    return out;
+  };
+  const ko = lines('ko');
+  const en = lines('en');
+  assert.ok(ko.length > 10 && ko.length === en.length);
+  assert.ok(ko.some((x) => /‘.+’$/.test(x)) && ko.every((x) => /^.+ ‘.+’$/.test(x)));
+  for (const x of en) { assert.doesNotMatch(x, HANGUL); assert.match(x, /^.+ ".+"$/); }
+  assert.match(src('../electron/main.mjs'), /t\('main\.app\.settingItem', \{ setting: koSettingName\(ai, s\), option: koOptionName\(ai, s, r\.value\) \}\)/);
 });

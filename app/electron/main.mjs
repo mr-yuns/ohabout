@@ -3646,7 +3646,7 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
       const name = platformName(ai);
       // 확인 창은 범위·내용마다 따로: 같은 범위의 같은 값만 떠 있는 창의 답을 함께 기다립니다(다른 요청이 이 답을 빌려 쓰지 않게).
       const askKey = JSON.stringify([ai, scope || null, risky.map((r) => `${r.id}=${r.value}`)]);
-      riskyAsk[askKey] ||= confirmBox({ message: t('main.app.useRunEditWithout', { name, join: risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; const opt = (s.options || []).find((o) => o.value === r.value); return t('main.app.settingItem', { setting: koSettingName(ai, s), option: koOptionName(ai, s, r.value), rawSetting: String(s.name || s.id || ''), rawOption: String(opt?.name || r.value) }); }).join(', '), name2: name }) }).finally(() => { delete riskyAsk[askKey]; });
+      riskyAsk[askKey] ||= confirmBox({ message: t('main.app.useRunEditWithout', { name, join: risky.map((r) => { const s = raw.find((x) => x.id === r.id) || { id: r.id }; return t('main.app.settingItem', { setting: koSettingName(ai, s), option: koOptionName(ai, s, r.value) }); }).join(', '), name2: name }) }).finally(() => { delete riskyAsk[askKey]; });
       const answer = await riskyAsk[askKey];
       if (!answer.ok) throw Object.assign(localError(t('main.app.settingWasntChanged')), { code: 'cancelled' });
       // 확인한 값을 남겨, 실행부가 쓰는 때 다시 볼 수 있게 합니다(allowRisky).

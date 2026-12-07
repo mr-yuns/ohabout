@@ -224,7 +224,7 @@ const main = {
     openInWorkArea: (p) => `${p.title ? `The work area in "${p.title}"` : `A work area ${inRoom(p.kind)}`} is using this task. Open it there.`,
     exportTaskChanged: (p) => `The task continued in the work area ${inRoom(p.kind)} has changed. Export again from the current task.`,
     exportInWorkArea: (p) => `This task is continued ${inRoom(p.kind)}. Export it from that work area.`,
-    settingItem: (p) => `${p.rawSetting} "${p.rawOption}"`,
+    settingItem: (p) => `${p.setting} "${p.option}"`,
     agentAction: {
       guideFile: 'instruction files',
       importAgentTask: 'importing agent tasks',
