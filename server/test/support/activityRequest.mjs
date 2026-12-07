@@ -3,6 +3,7 @@ import { LADDER_MAX, cleanLadder, ladderProblem, makeRungs, shuffled } from './l
 import { POLL_OPTIONS_MAX, POLL_QUESTION_MAX, cleanPoll, pollProblem } from './poll.mjs';
 import { GAME_TITLE_MAX, gameModule, gameProblem } from './games/index.mjs';
 import { LIAR_CATEGORIES } from './games/liarWords.mjs';
+import { koT } from './i18n/index.mjs';
 
 const secureRandom = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 // game: 게임 카드. 참가자 이름(draft.players)을 방 구성원 번호로 바꾸는 일은 다음 단계예요. 지금은 모집 카드로 올려요(각자 [참가], 연 사람이 [시작]).
@@ -168,7 +169,7 @@ function gameProposal(proposal, ready) {
   const prizes = mod.type === 'lots' ? list(proposal.prizes) : null;
   const marble = mod.type === 'marble' ? { map: typeof raw.map === 'string' ? raw.map : 'grove', rule: typeof raw.rule === 'string' ? raw.rule : 'first', source: 'custom' } : {};
   // 라이어 주제: AI 가 이름("음식")으로 써도 단어장 번호(food)로 바꿔요. 라이어·제시어·역할은 받지 않아요(서버가 뽑음).
-  const liar = mod.type === 'liar' && typeof raw.category === 'string' ? { category: LIAR_CATEGORIES.find((c) => c.name === raw.category.trim() || c.id === raw.category.trim())?.id || 'any' } : {};
+  const liar = mod.type === 'liar' && typeof raw.category === 'string' ? { category: LIAR_CATEGORIES.find((c) => c.id === raw.category.trim() || koT(`games.liarTopics.${c.id}`) === raw.category.trim() || c.name === raw.category.trim())?.id || 'any' } : {};
   const config = { ...raw, ...marble, ...liar, ...(labels ? { count: labels.length } : {}), ...(prizes && raw.wins === undefined ? { wins: prizes.length } : {}) };
   if (mod.configProblem(config)) return null;
   const title = typeof proposal.title === 'string' ? proposal.title.trim().slice(0, GAME_TITLE_MAX) : '';

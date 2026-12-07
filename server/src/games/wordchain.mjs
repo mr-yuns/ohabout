@@ -10,6 +10,7 @@
 // 공개 상태: { order, alive, lives, turn, letter, chain: [{ w, by }], scores, job, vote, pause, last, jobs }
 // 결과: { winners, scores, words, reason: 'last'|'max' }
 // 이 파일의 사본이 server/src/games/·server/test/support/games/ 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../i18n/index.mjs';
 import {
   JUDGE_MS, VOTE_MS, castVote, hangulWord, newJob, nextOf, oneLine, openVote, pauseFor, reasonOf, startsFor, topScorers, verdictProblem, voteDone,
   voteProblem, voteTally, voteWaiting,
@@ -19,9 +20,9 @@ export const WORD_TURN_MS = 20000;
 export const WORD_MAX = 15;
 export const WORD_CHAIN_MAX = 50;
 // 첫 글자 후보: 이어 가기 쉬운 글자
-export const WORD_STARTS = ['가', '나', '다', '마', '바', '사', '아', '자', '하', '고', '도', '모', '보', '소', '오', '조', '구', '부', '수', '우', '주', '기', '미', '시', '지', '비'];
+export const WORD_STARTS = ['가', '나', '다', '마', '바', '사', '아', '자', '하', '고', '도', '모', '보', '소', '오', '조', '구', '부', '수', '우', '주', '기', '미', '시', '지', '비']; // hangul-ok: Korean syllables, game content
 // 첫 단어로 낼 수 없는 한방 글자(이 글자로 시작하는 낱말이 없음, 두음법칙을 써도). 목록에 없는 한방 단어는 심판 AI 가 걸러요.
-export const ONE_SHOT_ENDS = ['늄', '륨', '듐', '튬', '슭'];
+export const ONE_SHOT_ENDS = ['늄', '륨', '듐', '튬', '슭']; // hangul-ok: Korean syllables, game content
 
 const turnStep = (state) => ({ phase: 'turn', state: { ...state, job: null, vote: null, pause: null }, deadlineMs: WORD_TURN_MS });
 
@@ -52,7 +53,7 @@ const pendingOf = (st) => (st.job ? { userId: st.job.userId, word: st.job.word }
 
 export default {
   type: 'wordchain',
-  name: '끝말잇기',
+  get name() { return t('games.names.wordchain'); },
   emoji: '🔗',
   minPlayers: 2,
   maxPlayers: 8,
@@ -61,12 +62,12 @@ export default {
   simultaneous: false,
   turnMs: WORD_TURN_MS,
   turnMsOf: (game) => (game?.phase === 'judging' ? JUDGE_MS : game?.phase === 'vote' ? VOTE_MS : WORD_TURN_MS),
-  phaseLabel: (game) => (game?.phase === 'vote' ? '사람끼리 판정' : `${(game?.state?.chain?.length || 0) + 1}번째 말`),
+  phaseLabel: (game) => (game?.phase === 'vote' ? t('games.pill.peopleJudge') : t('games.pill.nthWord', { n: (game?.state?.chain?.length || 0) + 1 })),
 
-  configProblem(config) {
+  configProblem(config, tr = t) {
     if (config == null) return null;
-    if (typeof config !== 'object' || Array.isArray(config)) return '끝말잇기 설정을 확인해 주세요.';
-    if (config.lives !== undefined && ![1, 2, 3].includes(config.lives)) return '목숨은 1~3개예요.';
+    if (typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.wordchain') });
+    if (config.lives !== undefined && ![1, 2, 3].includes(config.lives)) return tr('games.problem.wordchain.lives');
     return null;
   },
   cleanConfig: (config) => ({ lives: [1, 2, 3].includes(config?.lives) ? config.lives : 1 }),
@@ -83,14 +84,14 @@ export default {
     return [];
   },
   /** 기본 규칙 검사(서버가 판정 전에 걸러요). 틀리면 차례는 그대로이고 다시 쓸 수 있어요. */
-  moveProblem(g, move, userId) {
+  moveProblem(g, move, userId, tr = t) {
     const st = g.state;
-    if (!g.players.includes(userId) || !st.alive.includes(userId)) return '참가 중인 사람만 할 수 있어요.';
-    if (move?.kind === 'vote') return g.phase === 'vote' ? voteProblem(st.vote, userId, move.data) : '지금은 판정할 것이 없어요.';
-    if (move?.kind !== 'word') return '할 수 없는 행동이에요.';
-    if (g.phase !== 'turn') return '판정을 기다리는 중이에요.';
-    if (st.turn !== userId) return '내 차례가 아니에요.';
-    return wordProblem(st, move.data?.word);
+    if (!g.players.includes(userId) || !st.alive.includes(userId)) return tr('games.problem.common.playersOnly');
+    if (move?.kind === 'vote') return g.phase === 'vote' ? voteProblem(st.vote, userId, move.data, tr) : tr('games.problem.common.noJudgeNow');
+    if (move?.kind !== 'word') return tr('games.problem.common.badAction');
+    if (g.phase !== 'turn') return tr('games.problem.wordchain.waitingJudge');
+    if (st.turn !== userId) return tr('games.problem.common.notYourTurn');
+    return wordProblem(st, move.data?.word, tr);
   },
   apply(g, move, userId) {
     const st = g.state;
@@ -109,14 +110,14 @@ export default {
     if (ev.verdict === 'unsure') return toVote(g, p);
     return resolve(g, { ...p, ok: ev.verdict === 'accept', by: 'ai', reason: reasonOf(ev.data) });
   },
-  verdictProblem: (g, ev) => verdictProblem(g.state, ev),
+  verdictProblem: (g, ev, tr = t) => verdictProblem(g.state, ev, tr),
   /** 심판 AI 에 넘길 것: 판정할 말과 게임의 공개 정보만(대화 내용·사람 이름 없음) */
   jobInput(g) {
     const st = g.state;
     if (!st.job) return null;
     return {
       task: 'judge_word', word: st.job.word, first: !!st.job.first, startsWith: startsFor(st.letter), history: st.chain.slice(-20).map((c) => c.w),
-      rules: '표준국어대사전에 있는 명사(두 글자 이상, 고유명사·사람 이름 제외). 두음법칙 허용. 첫 단어면 끝 글자로 시작하는 낱말이 없는 한방 단어 금지.',
+      rules: '표준국어대사전에 있는 명사(두 글자 이상, 고유명사·사람 이름 제외). 두음법칙 허용. 첫 단어면 끝 글자로 시작하는 낱말이 없는 한방 단어 금지.', // hangul-ok: phase 3 (text sent to the referee AI)
     };
   },
   onDeadline(g, rand, data) {
@@ -126,7 +127,7 @@ export default {
     if (g.phase === 'vote') return byVote(g, st);
     return {};
   },
-  humanProblem: (g) => (g.phase === 'judging' && g.state.job ? null : '사람끼리 판정할 말이 없어요.'),
+  humanProblem: (g, tr = t) => (g.phase === 'judging' && g.state.job ? null : tr('games.problem.wordchain.noHuman')),
   onHuman: (g) => toVote(g, pendingOf(g.state)),
   onReferee: (g) => (g.phase === 'judging' ? { state: { ...g.state, pause: null }, deadlineMs: JUDGE_MS } : {}),
   onLeave(g, userId) {
@@ -147,20 +148,20 @@ export default {
   },
   publicView: (state) => state,
   privateView: () => null,
-  plainText: (content) => `🔗 끝말잇기${content.title ? `: ${content.title}` : ''}`,
+  plainText: (content, tr = t) => `🔗 ${tr('games.names.wordchain')}${content.title ? `: ${content.title}` : ''}`,
 };
 
 /** 기본 규칙에 걸리는 까닭(없으면 null). 화면도 보내기 전에 같은 검사를 해요. */
-export function wordProblem(state, raw) {
+export function wordProblem(state, raw, tr = t) {
   const word = oneLine(raw, 40);
-  if (!word) return '단어를 입력해 주세요.';
-  if (!hangulWord(word)) return '한글 낱말만 낼 수 있어요(띄어쓰기 없이).';
-  if (word.length < 2) return '두 글자 이상이어야 해요.';
-  if (word.length > WORD_MAX) return `${WORD_MAX}자까지 낼 수 있어요.`;
+  if (!word) return tr('games.problem.wordchain.enter');
+  if (!hangulWord(word)) return tr('games.problem.wordchain.hangulOnly');
+  if (word.length < 2) return tr('games.problem.wordchain.minLen');
+  if (word.length > WORD_MAX) return tr('games.problem.wordchain.maxLen', { max: WORD_MAX });
   const starts = startsFor(state.letter);
-  if (!starts.includes(word[0])) return `'${starts.join("'·'")}'(으)로 시작해야 해요.`;
-  if ((state.chain || []).some((c) => c.w === word)) return '이미 나온 단어예요.';
-  if (!(state.chain || []).length && ONE_SHOT_ENDS.includes(word.slice(-1))) return '첫 단어로는 한방 단어를 낼 수 없어요.';
+  if (!starts.includes(word[0])) return tr('games.problem.wordchain.starts', { list: starts.join("'·'") });
+  if ((state.chain || []).some((c) => c.w === word)) return tr('games.problem.wordchain.used');
+  if (!(state.chain || []).length && ONE_SHOT_ENDS.includes(word.slice(-1))) return tr('games.problem.wordchain.oneShot');
   return null;
 }
 function toVote(g, p) {

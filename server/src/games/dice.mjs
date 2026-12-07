@@ -7,6 +7,8 @@
 // 주사위 1개의 굴림 값은 예전과 같은 모양({ value })이에요.
 // 이 파일의 사본이 server/src/games/dice.mjs·server/test/support/games/dice.mjs 에 있어요. 고치면 함께 맞춰요.
 
+import { t } from '../i18n/index.mjs';
+
 export const DICE_TURN_MS = 30000;
 export const DICE_MAX = 3;
 export const DICE_ROUNDS = 5;
@@ -41,7 +43,7 @@ function settle(state, rollers, config) {
 
 export default {
   type: 'dice',
-  name: '주사위',
+  get name() { return t('games.names.dice'); },
   emoji: '🎲',
   minPlayers: 1,
   maxPlayers: 10,
@@ -52,13 +54,13 @@ export default {
   simultaneous: true, // 모두 한꺼번에 둠(차례 번호 turnSeq 는 단계가 바뀔 때만 올라감 → 라운드마다 단계 이름이 달라요)
   turnMs: DICE_TURN_MS, // 남은 시간 막대의 전체 길이
 
-  configProblem(config) {
+  configProblem(config, tr = t) {
     if (config == null) return null;
-    if (typeof config !== 'object' || Array.isArray(config)) return '주사위 설정을 확인해 주세요.';
-    if (config.target !== undefined && !TARGETS.includes(config.target)) return '가장 높은 사람·가장 낮은 사람 가운데 골라 주세요.';
-    if (config.count !== undefined && (!Number.isSafeInteger(config.count) || config.count < 1 || config.count > DICE_MAX)) return `주사위는 1~${DICE_MAX}개로 정해 주세요.`;
-    if (config.reroll !== undefined && typeof config.reroll !== 'boolean') return '동점 다시 굴리기 설정을 확인해 주세요.';
-    if (config.now !== undefined && typeof config.now !== 'boolean') return '바로 굴리기 설정을 확인해 주세요.';
+    if (typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.dice') });
+    if (config.target !== undefined && !TARGETS.includes(config.target)) return tr('games.problem.dice.target');
+    if (config.count !== undefined && (!Number.isSafeInteger(config.count) || config.count < 1 || config.count > DICE_MAX)) return tr('games.problem.dice.count', { max: DICE_MAX });
+    if (config.reroll !== undefined && typeof config.reroll !== 'boolean') return tr('games.problem.dice.reroll');
+    if (config.now !== undefined && typeof config.now !== 'boolean') return tr('games.problem.dice.now');
     return null;
   },
   // reroll: 동점 다시 굴리기(기본 켜짐). 화면은 늘 켜서 올리고, 끄면 동점 그대로 끝나요(예전 판과 같은 규칙).
@@ -76,12 +78,12 @@ export default {
   // 지금 행동을 기다리는 사람(카드의 "내 차례", 알림)
   waiting: (g) => (String(g.phase || '').startsWith('roll') ? rollersOf(g).filter((id) => !g.state.rolls[String(id)]) : []),
 
-  moveProblem(g, move, userId) {
-    if (!String(g.phase || '').startsWith('roll')) return '지금은 굴릴 수 없어요.';
-    if (move?.kind !== 'roll') return '할 수 없는 행동이에요.';
-    if (!g.players.includes(userId)) return '참가한 사람만 굴릴 수 있어요.';
-    if (!rollersOf(g).includes(userId)) return '동점인 사람만 다시 굴려요.';
-    if (g.state.rolls[String(userId)]) return '이미 굴렸어요.';
+  moveProblem(g, move, userId, tr = t) {
+    if (!String(g.phase || '').startsWith('roll')) return tr('games.problem.dice.notNow');
+    if (move?.kind !== 'roll') return tr('games.problem.common.badAction');
+    if (!g.players.includes(userId)) return tr('games.problem.dice.notPlayer');
+    if (!rollersOf(g).includes(userId)) return tr('games.problem.dice.tiedOnly');
+    if (g.state.rolls[String(userId)]) return tr('games.problem.dice.already');
     return null;
   },
   apply(g, move, userId, rand) {
@@ -107,14 +109,14 @@ export default {
   },
   publicView: (state) => state,
   privateView: () => null,
-  phaseLabel: (game) => (game.status === 'running' && game.state?.round > 1 ? `${game.state.round}라운드` : ''),
+  phaseLabel: (game) => (game.status === 'running' && game.state?.round > 1 ? t('games.rounds.round', { n: game.state.round }) : ''),
 
   // 잠긴 본문(사람이 읽는 글자): 제목만
-  contentProblem(content) {
+  contentProblem(content, tr = t) {
     const title = String(content?.title ?? '').trim();
-    if (title.length > 60) return '제목은 60자까지 쓸 수 있어요.';
+    if (title.length > 60) return tr('games.problem.common.titleMax', { max: 60 });
     return null;
   },
   cleanContent: (content) => ({ title: String(content?.title ?? '').trim() }),
-  plainText: (content) => `🎲 주사위${content.title ? `: ${content.title}` : ''}`,
+  plainText: (content, tr = t) => `🎲 ${tr('games.names.dice')}${content.title ? `: ${content.title}` : ''}`,
 };

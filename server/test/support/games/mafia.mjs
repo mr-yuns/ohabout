@@ -16,6 +16,7 @@
 // 본인 몫(secrets): role: { role, mates? } · night: { n, picks?(마피아: 동료 고름), mine?, last?(의사: 어젯밤 보호) } · checks: [{ n, target, mafia }](경찰)
 // 결과: { winner: 'mafia'|'citizens', reason, roles, nights }
 // 이 파일의 사본이 server/src/games/·server/test/support/games/ 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../i18n/index.mjs';
 import { newJob, oneLine, verdictProblem as jobProblem } from './judge.mjs';
 
 export const MAFIA_NIGHT_MS = 60000;
@@ -130,7 +131,7 @@ const phaseKind = (phase) => String(phase || '').split('-')[0];
 
 export default {
   type: 'mafia',
-  name: '마피아',
+  get name() { return t('games.names.mafia'); },
   emoji: '🌙',
   minPlayers: 5,
   maxPlayers: 10,
@@ -145,10 +146,10 @@ export default {
   phaseLabel: (game) => {
     const k = phaseKind(game?.phase);
     const n = game?.state?.n || 1;
-    return k === 'night' ? `밤 ${n}` : k === 'day' ? `낮 ${n} · 토론` : k === 'vote' ? `낮 ${n} · 투표` : '진행 중';
+    return k === 'night' ? t('games.pill.night', { n }) : k === 'day' ? t('games.pill.dayTalk', { n }) : k === 'vote' ? t('games.pill.dayVote', { n }) : t('games.pill.running');
   },
 
-  configProblem: (config) => (config == null || (typeof config === 'object' && !Array.isArray(config)) ? null : '마피아 설정을 확인해 주세요.'),
+  configProblem: (config, tr = t) => (config == null || (typeof config === 'object' && !Array.isArray(config)) ? null : tr('games.problem.common.settings', { name: tr('games.names.mafia') })),
   cleanConfig: (config) => ({ ai: config?.ai === true }),
 
   initial({ config, players, rand }) {
@@ -172,31 +173,31 @@ export default {
     if (phaseKind(g.phase) === 'vote') return g.state.alive.filter((id) => g.players.includes(id) && g.state.ballots?.[key(id)] == null);
     return [];
   },
-  moveProblem(g, move, userId) {
+  moveProblem(g, move, userId, tr = t) {
     const st = g.state;
     const k = phaseKind(g.phase);
-    if (!g.players.includes(userId)) return '참가 중인 사람만 할 수 있어요.';
-    if (!st.alive.includes(userId)) return '쓰러진 사람은 구경만 할 수 있어요.';
+    if (!g.players.includes(userId)) return tr('games.problem.common.playersOnly');
+    if (!st.alive.includes(userId)) return tr('games.problem.mafia.spectator');
     const target = move?.data?.target;
     if (move?.kind === 'night') {
-      if (k !== 'night') return '지금은 밤이 아니에요.';
+      if (k !== 'night') return tr('games.problem.mafia.notNight');
       const role = roleOf(g.hidden, userId);
-      if (!ACTORS.includes(role)) return '밤이에요. 기다려 주세요.';
-      if (!Number.isSafeInteger(target) || !st.alive.includes(target)) return '살아 있는 사람 가운데에서 선택해 주세요.';
-      if (role === 'mafia' && roleOf(g.hidden, target) === 'mafia') return '마피아끼리는 지목할 수 없어요.';
-      if (role === 'police' && target === userId) return '나는 조사할 수 없어요.';
-      if (role === 'doctor' && target === g.hidden.protect) return '같은 사람을 이틀 연속 지킬 수 없어요.';
+      if (!ACTORS.includes(role)) return tr('games.problem.mafia.waitNight');
+      if (!Number.isSafeInteger(target) || !st.alive.includes(target)) return tr('games.problem.common.pickAlive');
+      if (role === 'mafia' && roleOf(g.hidden, target) === 'mafia') return tr('games.problem.mafia.noMates');
+      if (role === 'police' && target === userId) return tr('games.problem.mafia.noSelfCheck');
+      if (role === 'doctor' && target === g.hidden.protect) return tr('games.problem.mafia.noRepeatProtect');
       return null;
     }
-    if (move?.kind === 'skip') return k === 'day' ? (st.skip.includes(userId) ? '이미 눌렀어요.' : null) : '지금은 토론 시간이 아니에요.';
+    if (move?.kind === 'skip') return k === 'day' ? (st.skip.includes(userId) ? tr('games.problem.mafia.alreadyPressed') : null) : tr('games.problem.mafia.notDiscussion');
     if (move?.kind === 'vote') {
-      if (k !== 'vote') return '지금은 투표할 때가 아니에요.';
+      if (k !== 'vote') return tr('games.problem.common.notTimeVote');
       if (target === 0) return null;
-      if (!Number.isSafeInteger(target) || !st.alive.includes(target)) return '살아 있는 사람 가운데에서 선택해 주세요.';
-      if (target === userId) return '나는 지목할 수 없어요.';
+      if (!Number.isSafeInteger(target) || !st.alive.includes(target)) return tr('games.problem.common.pickAlive');
+      if (target === userId) return tr('games.problem.common.dontPickSelf');
       return null;
     }
-    return '할 수 없는 행동이에요.';
+    return tr('games.problem.common.badAction');
   },
   apply(g, move, userId, rand) {
     const st = g.state;
@@ -264,10 +265,10 @@ export default {
       ...(st.job.moment === 'night' && vote && last?.kind === 'vote' ? { executed: vote.out != null ? u(vote.out) : null } : {}),
     };
   },
-  verdictProblem(g, ev) {
-    const p = jobProblem(g.state, ev);
+  verdictProblem(g, ev, tr = t) {
+    const p = jobProblem(g.state, ev, tr);
     if (p) return p;
-    if (g.state.job.task === 'host_line' && !oneLine(ev.data?.say, MAFIA_SAY_MAX)) return '진행 멘트(say)가 비어 있어요.';
+    if (g.state.job.task === 'host_line' && !oneLine(ev.data?.say, MAFIA_SAY_MAX)) return tr('games.problem.mafia.sayEmpty');
     return null;
   },
   onVerdict(g, ev) {
@@ -275,9 +276,9 @@ export default {
     const say = oneLine(ev.data?.say, MAFIA_SAY_MAX);
     return { state: { ...st, job: null, host: { key: `${st.job.moment}-${st.job.n}`, text: say } }, keepDeadline: true };
   },
-  humanProblem: () => '마피아는 사람끼리 판정할 것이 없어요.',
+  humanProblem: (g, tr = t) => tr('games.problem.mafia.noHuman'),
   onHuman: () => ({}),
   publicView: (state) => state,
   privateView: () => null,
-  plainText: (content) => `🌙 마피아${content.title ? `: ${content.title}` : ''}`,
+  plainText: (content, tr = t) => `🌙 ${tr('games.names.mafia')}${content.title ? `: ${content.title}` : ''}`,
 };

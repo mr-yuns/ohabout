@@ -13,6 +13,8 @@
 // 결과: { winner: 사용자 번호|null, color: 'b'|'w'|null, reason: 'five'|'resign'|'timeout'|'leave'|'draw', line?: [[x,y],[x,y]], count: 수 }
 // 이 파일의 사본이 server/src/games/omok.mjs·server/test/support/games/omok.mjs 에 있어요. 고치면 함께 맞춰요.
 
+import { t } from '../i18n/index.mjs';
+
 export const OMOK_SIZE = 15;
 export const OMOK_TURN_MS = 60000;
 export const OMOK_UNDO_MS = 30000;
@@ -53,7 +55,7 @@ const win = (state, c, reason, extra = {}) => ({ phase: 'done', state: { ...stat
 
 export default {
   type: 'omok',
-  name: '오목',
+  get name() { return t('games.names.omok'); },
   emoji: '⚫',
   minPlayers: 2,
   maxPlayers: 2,
@@ -63,12 +65,12 @@ export default {
   turnMs: OMOK_TURN_MS,
   turnMsOf: (game) => (game?.phase === 'undo' ? OMOK_UNDO_MS : OMOK_TURN_MS), // 남은 시간 막대 전체 길이(무르기 답은 30초)
   startWhenFull: true, // 두 번째 사람이 [도전]·[수락]하면 그 사람의 앱이 보탠 salt 로 바로 시작
-  openLabel: '도전 대기',
+  get openLabel() { return t('games.pill.omokOpen'); },
 
-  configProblem(config) {
+  configProblem(config, tr = t) {
     if (config == null) return null;
-    if (typeof config !== 'object' || Array.isArray(config)) return '오목 설정을 확인해 주세요.';
-    if (config.opponent != null && (!Number.isSafeInteger(config.opponent) || config.opponent <= 0)) return '상대를 확인해 주세요.';
+    if (typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.omok') });
+    if (config.opponent != null && (!Number.isSafeInteger(config.opponent) || config.opponent <= 0)) return tr('games.problem.omok.opponent');
     return null;
   },
   cleanConfig: (config) => ({ opponent: Number.isSafeInteger(config?.opponent) && config.opponent > 0 ? config.opponent : null }),
@@ -89,34 +91,34 @@ export default {
     if (g.phase === 'undo') return [idOf(st, other(st.ask))].filter((id) => g.players.includes(id));
     return [];
   },
-  moveProblem(g, move, userId) {
+  moveProblem(g, move, userId, tr = t) {
     const st = g.state;
     const me = colorOf(st, userId);
-    if (!me || !g.players.includes(userId)) return '두는 사람만 할 수 있어요.';
-    if (g.phase !== 'play' && g.phase !== 'undo') return '지금은 둘 수 없어요.';
+    if (!me || !g.players.includes(userId)) return tr('games.problem.omok.playersOnly');
+    if (g.phase !== 'play' && g.phase !== 'undo') return tr('games.problem.omok.notNow');
     const kind = move?.kind;
     if (kind === 'resign') return null;
     if (kind === 'place') {
-      if (g.phase === 'undo') return '무르기 요청에 먼저 답해 주세요.';
-      if (st.turn !== me) return '상대 차례예요.';
+      if (g.phase === 'undo') return tr('games.problem.omok.answerUndo');
+      if (st.turn !== me) return tr('games.problem.omok.oppTurn');
       const { x, y } = move.data || {};
-      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || !inside(x, y)) return '판 안의 칸을 선택해 주세요.';
-      if (boardOf(st.stones)[y * OMOK_SIZE + x]) return '이미 돌이 있는 칸이에요.';
+      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || !inside(x, y)) return tr('games.problem.omok.inside');
+      if (boardOf(st.stones)[y * OMOK_SIZE + x]) return tr('games.problem.omok.occupied');
       return null;
     }
     if (kind === 'undo') {
-      if (g.phase !== 'play') return '이미 무르기를 요청했어요.';
-      if (st.undoUsed[me]) return '무르기는 한 번만 요청할 수 있어요.';
-      if (st.undoable !== me) return '방금 둔 내 수만 무를 수 있어요.';
+      if (g.phase !== 'play') return tr('games.problem.omok.undoAsked');
+      if (st.undoUsed[me]) return tr('games.problem.omok.undoOnce');
+      if (st.undoable !== me) return tr('games.problem.omok.undoOwn');
       return null;
     }
     if (kind === 'undo-answer') {
-      if (g.phase !== 'undo') return '무르기 요청이 없어요.';
-      if (st.ask === me) return '상대가 답할 차례예요.';
-      if (typeof move.data?.accept !== 'boolean') return '받기·거절 가운데 선택해 주세요.';
+      if (g.phase !== 'undo') return tr('games.problem.omok.noUndo');
+      if (st.ask === me) return tr('games.problem.omok.askerTurn');
+      if (typeof move.data?.accept !== 'boolean') return tr('games.problem.omok.acceptReject');
       return null;
     }
-    return '할 수 없는 행동이에요.';
+    return tr('games.problem.common.badAction');
   },
   apply(g, move, userId) {
     const st = g.state;
@@ -154,15 +156,15 @@ export default {
   },
   publicView: (state) => state,
   privateView: () => null,
-  phaseLabel: (game) => (game.status !== 'running' ? '' : game.phase === 'undo' ? '무르기 요청' : game.state?.turn === 'w' ? '백 차례' : '흑 차례'),
+  phaseLabel: (game) => (game.status !== 'running' ? '' : game.phase === 'undo' ? t('games.pill.undo') : game.state?.turn === 'w' ? t('games.pill.white') : t('games.pill.black')),
 
-  contentProblem(content) {
+  contentProblem(content, tr = t) {
     const title = String(content?.title ?? '').trim();
-    if (title.length > 60) return '제목은 60자까지 쓸 수 있어요.';
+    if (title.length > 60) return tr('games.problem.common.titleMax', { max: 60 });
     return null;
   },
   cleanContent: (content) => ({ title: String(content?.title ?? '').trim() }),
-  plainText: (content) => `⚫ 오목${content.title ? `: ${content.title}` : ''}`,
+  plainText: (content, tr = t) => `⚫ ${tr('games.names.omok')}${content.title ? `: ${content.title}` : ''}`,
 };
 
 export { COLORS as OMOK_COLORS };

@@ -5,6 +5,8 @@
 // - 항목 글자(사람 이름·직접 쓴 글)는 잠긴 본문(labels)에만 있고, 서버는 개수(config.count)와 칸 비중(config.weights, 선택)만 알아요.
 // 이 파일의 사본이 server/src/games/wheel.mjs·server/test/support/games/wheel.mjs 에 있어요. 고치면 함께 맞춰요.
 
+import { t } from '../i18n/index.mjs';
+
 export const WHEEL_MIN = 2;
 export const WHEEL_MAX = 12;
 export const WHEEL_LABEL_MAX = 20;
@@ -32,7 +34,7 @@ const finish = (state) => ({ index: last(state).index, rounds: state.rounds.leng
 
 export default {
   type: 'wheel',
-  name: '돌림판',
+  get name() { return t('games.names.wheel'); },
   emoji: '🎡',
   minPlayers: 1,
   maxPlayers: 1,
@@ -48,12 +50,12 @@ export default {
   // 다시 돌릴 수 있는 1분은 차례 시간이 아니라 남은 시간 막대를 그리지 않아요(시안과 같음).
   hideTimer: true,
 
-  configProblem(config) {
-    if (config == null || typeof config !== 'object' || Array.isArray(config)) return '돌림판 항목을 확인해 주세요.';
-    if (!Number.isSafeInteger(config.count) || config.count < WHEEL_MIN || config.count > WHEEL_MAX) return `항목은 ${WHEEL_MIN}~${WHEEL_MAX}개로 정해 주세요.`;
-    if (config.anyone !== undefined && typeof config.anyone !== 'boolean') return '다시 돌리기 설정을 확인해 주세요.';
+  configProblem(config, tr = t) {
+    if (config == null || typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.wheel.config');
+    if (!Number.isSafeInteger(config.count) || config.count < WHEEL_MIN || config.count > WHEEL_MAX) return tr('games.problem.common.itemsRange', { min: WHEEL_MIN, max: WHEEL_MAX });
+    if (config.anyone !== undefined && typeof config.anyone !== 'boolean') return tr('games.problem.wheel.anyone');
     if (config.weights !== undefined && (!Array.isArray(config.weights) || config.weights.length !== config.count
-      || !config.weights.every((w) => Number.isSafeInteger(w) && w >= 1 && w <= WHEEL_WEIGHT_MAX))) return `칸 비중은 칸마다 1~${WHEEL_WEIGHT_MAX}로 정해 주세요.`;
+      || !config.weights.every((w) => Number.isSafeInteger(w) && w >= 1 && w <= WHEEL_WEIGHT_MAX))) return tr('games.problem.wheel.weights', { max: WHEEL_WEIGHT_MAX });
     return null;
   },
   // 비중은 하나라도 1이 아닐 때만 둬요(모두 1이면 예전 판과 같은 설정).
@@ -63,11 +65,11 @@ export default {
     return { phase: 'spun', state: { rounds: [{ index: spin(rand, config), by: players[0] ?? null }] }, deadlineMs: WHEEL_RESPIN_MS };
   },
   waiting: () => [],
-  moveProblem(g, move, userId) {
-    if (g.phase !== 'spun') return '지금은 돌릴 수 없어요.';
-    if (move?.kind !== 'spin') return '할 수 없는 행동이에요.';
-    if (g.state.rounds.length >= WHEEL_ROUNDS) return `${WHEEL_ROUNDS}회차까지 돌릴 수 있어요.`;
-    if (!g.config.anyone && !g.players.includes(userId)) return '돌림판을 올린 사람만 다시 돌릴 수 있어요.';
+  moveProblem(g, move, userId, tr = t) {
+    if (g.phase !== 'spun') return tr('games.problem.wheel.notNow');
+    if (move?.kind !== 'spin') return tr('games.problem.common.badAction');
+    if (g.state.rounds.length >= WHEEL_ROUNDS) return tr('games.problem.wheel.roundsMax', { n: WHEEL_ROUNDS });
+    if (!g.config.anyone && !g.players.includes(userId)) return tr('games.problem.wheel.ownerOnly');
     return null;
   },
   apply(g, move, userId, rand) {
@@ -79,18 +81,18 @@ export default {
   onLeave: (g) => ({ phase: 'done', state: g.state, result: finish(g.state) }),
   publicView: (state) => state,
   privateView: () => null,
-  phaseLabel: (game) => (game.status === 'running' && game.state?.rounds?.length ? `${game.state.rounds.length}회차` : ''),
+  phaseLabel: (game) => (game.status === 'running' && game.state?.rounds?.length ? t('games.rounds.session', { n: game.state.rounds.length }) : ''),
 
   // 잠긴 본문: 제목 + 항목 글자. 만들 때(game 요청)는 config.count 와 개수가 같아야 해요.
-  contentProblem(content) {
+  contentProblem(content, tr = t) {
     const title = String(content?.title ?? '').trim();
-    if (title.length > 60) return '제목은 60자까지 쓸 수 있어요.';
+    if (title.length > 60) return tr('games.problem.common.titleMax', { max: 60 });
     const labels = content?.labels;
-    if (!Array.isArray(labels) || labels.length < WHEEL_MIN || labels.length > WHEEL_MAX) return `항목은 ${WHEEL_MIN}~${WHEEL_MAX}개로 정해 주세요.`;
-    if (!labels.every((l) => typeof l === 'string' && l.trim() && l.trim().length <= WHEEL_LABEL_MAX)) return `항목은 1~${WHEEL_LABEL_MAX}자로 입력해 주세요.`;
-    if (content.config && content.config.count !== labels.length) return '항목 수가 맞지 않아요.';
+    if (!Array.isArray(labels) || labels.length < WHEEL_MIN || labels.length > WHEEL_MAX) return tr('games.problem.common.itemsRange', { min: WHEEL_MIN, max: WHEEL_MAX });
+    if (!labels.every((l) => typeof l === 'string' && l.trim() && l.trim().length <= WHEEL_LABEL_MAX)) return tr('games.problem.common.itemLen', { max: WHEEL_LABEL_MAX });
+    if (content.config && content.config.count !== labels.length) return tr('games.problem.common.itemMismatch');
     return null;
   },
   cleanContent: (content) => ({ title: String(content?.title ?? '').trim(), labels: content.labels.map((l) => l.trim()) }),
-  plainText: (content) => `🎡 돌림판${content.title ? `: ${content.title}` : ''}${content.labels?.length ? ` / ${content.labels.join(' · ')}` : ''}`,
+  plainText: (content, tr = t) => `🎡 ${tr('games.names.wheel')}${content.title ? `: ${content.title}` : ''}${content.labels?.length ? ` / ${content.labels.join(' · ')}` : ''}`,
 };

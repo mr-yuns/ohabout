@@ -7,6 +7,8 @@
 // - 당첨 이름(prizes)은 사람이 쓴 글자라 잠긴 본문에만 있어요. 서버는 당첨 수(config.wins)만 알아요.
 // 이 파일의 사본이 server/src/games/lots.mjs·server/test/support/games/lots.mjs 에 있어요. 고치면 함께 맞춰요.
 
+import { t } from '../i18n/index.mjs';
+
 export const LOTS_TURN_MS = 60000;
 export const LOTS_MAX = 20;
 export const LOTS_PRIZE_MAX = 20;
@@ -37,7 +39,7 @@ function take(g, picks, userId, auto) {
 
 export default {
   type: 'lots',
-  name: '제비뽑기',
+  get name() { return t('games.names.lots'); },
   emoji: '🎟️',
   minPlayers: 2,
   maxPlayers: LOTS_MAX,
@@ -48,10 +50,10 @@ export default {
   simultaneous: true,
   turnMs: LOTS_TURN_MS,
 
-  configProblem(config) {
-    if (config == null || typeof config !== 'object' || Array.isArray(config)) return '제비 설정을 확인해 주세요.';
-    if (!Number.isSafeInteger(config.wins) || config.wins < 1 || config.wins >= LOTS_MAX) return `당첨은 1~${LOTS_MAX - 1}장으로 정해 주세요.`;
-    if (config.reveal !== undefined && !REVEALS.includes(config.reveal)) return '공개 방식을 확인해 주세요.';
+  configProblem(config, tr = t) {
+    if (config == null || typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.lots.config');
+    if (!Number.isSafeInteger(config.wins) || config.wins < 1 || config.wins >= LOTS_MAX) return tr('games.problem.lots.wins', { max: LOTS_MAX - 1 });
+    if (config.reveal !== undefined && !REVEALS.includes(config.reveal)) return tr('games.problem.lots.reveal');
     return null;
   },
   cleanConfig: (config) => ({ wins: config.wins, reveal: config.reveal === 'end' ? 'end' : 'each' }),
@@ -62,11 +64,11 @@ export default {
     return { phase: 'draw', state: { picks: {}, drawn: 0, total: players.length, wins }, hidden: { deck: deckOf(players, wins, rand) }, deadlineMs: LOTS_TURN_MS };
   },
   waiting: (g) => (g.phase === 'draw' ? g.players.filter((id) => !g.state.picks[String(id)]) : []),
-  moveProblem(g, move, userId) {
-    if (g.phase !== 'draw') return '지금은 뽑을 수 없어요.';
-    if (move?.kind !== 'draw') return '할 수 없는 행동이에요.';
-    if (!g.players.includes(userId)) return '참가한 사람만 뽑을 수 있어요.';
-    if (g.state.picks[String(userId)]) return '이미 뽑았어요.';
+  moveProblem(g, move, userId, tr = t) {
+    if (g.phase !== 'draw') return tr('games.problem.lots.notNow');
+    if (move?.kind !== 'draw') return tr('games.problem.common.badAction');
+    if (!g.players.includes(userId)) return tr('games.problem.lots.notPlayer');
+    if (g.state.picks[String(userId)]) return tr('games.problem.lots.already');
     return null;
   },
   apply(g, move, userId) {
@@ -90,14 +92,14 @@ export default {
   // 한꺼번에 공개하는 판: 뽑은 사람은 자기 제비만 먼저 봐요.
   privateView: (state, userId, secrets) => (secrets && typeof secrets.ticket === 'number' ? { ticket: secrets.ticket } : null),
 
-  contentProblem(content) {
+  contentProblem(content, tr = t) {
     const title = String(content?.title ?? '').trim();
-    if (title.length > 60) return '제목은 60자까지 쓸 수 있어요.';
+    if (title.length > 60) return tr('games.problem.common.titleMax', { max: 60 });
     const prizes = content?.prizes;
     if (prizes !== undefined) {
-      if (!Array.isArray(prizes) || prizes.length > LOTS_MAX) return '당첨 이름을 확인해 주세요.';
-      if (!prizes.every((p) => typeof p === 'string' && p.trim().length <= LOTS_PRIZE_MAX)) return `당첨 이름은 ${LOTS_PRIZE_MAX}자까지 입력할 수 있어요.`;
-      if (content.config && prizes.length > content.config.wins) return '당첨 이름이 당첨 수보다 많아요.';
+      if (!Array.isArray(prizes) || prizes.length > LOTS_MAX) return tr('games.problem.lots.prizes');
+      if (!prizes.every((p) => typeof p === 'string' && p.trim().length <= LOTS_PRIZE_MAX)) return tr('games.problem.lots.prizeLen', { max: LOTS_PRIZE_MAX });
+      if (content.config && prizes.length > content.config.wins) return tr('games.problem.lots.prizeMany');
     }
     return null;
   },
@@ -105,5 +107,5 @@ export default {
     title: String(content?.title ?? '').trim(),
     ...(Array.isArray(content?.prizes) && content.prizes.some((p) => p.trim()) ? { prizes: content.prizes.map((p) => p.trim()) } : {}),
   }),
-  plainText: (content) => `🎟️ 제비뽑기${content.title ? `: ${content.title}` : ''}`,
+  plainText: (content, tr = t) => `🎟️ ${tr('games.names.lots')}${content.title ? `: ${content.title}` : ''}`,
 };

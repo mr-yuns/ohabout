@@ -7,6 +7,8 @@
 //   던진 표 가운데 찬성이 반대보다 많으면 인정해요.
 // 이 파일의 사본이 server/src/games/judge.mjs·server/test/support/games/judge.mjs 에 있어요. 고치면 함께 맞춰요.
 
+import { t } from '../i18n/index.mjs';
+
 export const JUDGE_MS = 45000; // 심판 판정·출제 마감(사용자 확정)
 export const JUDGE_SLOW_MS = 20000; // 이만큼 지나면 "조금 늦어지고 있어요"
 export const VOTE_MS = 15000; // 사람끼리 판정
@@ -43,10 +45,10 @@ export function dueum(ch) {
 /** 이 글자로 끝난 말 다음에 올 수 있는 첫 글자들(원래 글자 + 두음법칙) */
 export const startsFor = (ch) => (ch ? [ch, ...dueum(ch)] : []);
 
-const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'; // hangul-ok: Korean initial consonants, game data
 /** 초성: "사과나무" → "ㅅㄱㄴㅁ"(한글이 아닌 글자는 그대로) */
 export const choseongOf = (text) => [...String(text ?? '')].map((ch) => (isSyllable(ch) ? CHO[splitSyllable(ch).cho] : ch)).join('');
-export const hangulWord = (text) => /^[가-힣]+$/u.test(text);
+export const hangulWord = (text) => /^[가-힣]+$/u.test(text); // hangul-ok: reads Korean words typed by players
 
 /** 답 견주기: 대소문자·띄어쓰기·문장 부호를 무시해요("비슷하지만 다른 말"은 다름). */
 export const normAnswer = (text) => String(text ?? '').normalize('NFC').toLowerCase().replace(/[\s.,!?'"`·・\-_~()[\]{}:;/\\]/gu, '');
@@ -81,10 +83,10 @@ export function pauseFor(state, data) {
 /** 일을 보내지 않고 멈춘 까닭(심판 Mac 에도 일을 주지 않음): 판정 한도·심판 허용 꺼짐·심판이 채널을 나감 */
 export const HELD_PAUSES = ['limit', 'denied', 'gone'];
 /** 심판 판정 확인(공통): 지금 기다리는 일인지, 값이 맞는지 */
-export function verdictProblem(state, ev) {
-  if (!state.job || state.job.id !== ev?.job) return '이미 끝난 판정이에요.';
-  if (isMakeJob(state.job)) return '출제는 판정이 아니라 문제로 올려요.';
-  if (!VERDICTS.includes(ev.verdict)) return '판정은 accept·reject·unsure 가운데 하나예요.';
+export function verdictProblem(state, ev, tr = t) {
+  if (!state.job || state.job.id !== ev?.job) return tr('games.problem.judge.done');
+  if (isMakeJob(state.job)) return tr('games.problem.judge.makeNotVerdict');
+  if (!VERDICTS.includes(ev.verdict)) return tr('games.problem.judge.verdicts');
   return null;
 }
 /** 심판이 붙인 짧은 까닭(공개 상태에 보여요) */
@@ -95,13 +97,13 @@ export const reasonOf = (data) => oneLine(typeof data?.reason === 'string' ? dat
 /** items: [{ key, userId(답을 낸 사람), text, answer?(공개해도 되는 정답) }], voters: 표를 던질 수 있는 사람 */
 export const openVote = (items, voters) => ({ items: items.map((it) => ({ ...it })), voters: [...voters], ballots: {} });
 const eligible = (vote, item) => vote.voters.filter((v) => v !== item.userId);
-export function voteProblem(vote, userId, data) {
-  if (!vote) return '지금은 판정할 것이 없어요.';
-  if (!vote.voters.includes(userId)) return '참가자만 판정할 수 있어요.';
+export function voteProblem(vote, userId, data, tr = t) {
+  if (!vote) return tr('games.problem.common.noJudgeNow');
+  if (!vote.voters.includes(userId)) return tr('games.problem.judge.votersOnly');
   const item = vote.items.find((it) => it.key === data?.key);
-  if (!item) return '판정할 답을 선택해 주세요.';
-  if (item.userId === userId) return '내가 낸 답은 판정할 수 없어요.';
-  if (typeof data.ok !== 'boolean') return '인정·불인정 가운데 선택해 주세요.';
+  if (!item) return tr('games.problem.judge.pickAnswer');
+  if (item.userId === userId) return tr('games.problem.judge.ownAnswer');
+  if (typeof data.ok !== 'boolean') return tr('games.problem.judge.okOrNot');
   return null;
 }
 export const castVote = (vote, userId, { key, ok }) => ({ ...vote, ballots: { ...vote.ballots, [String(userId)]: { ...(vote.ballots[String(userId)] || {}), [key]: ok } } });

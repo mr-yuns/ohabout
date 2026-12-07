@@ -47,7 +47,9 @@ import { advance, canStartGame, COMMIT_RE, gameModule, GAMES_PER_ROOM, LIVE_STAT
 import { HELD_PAUSES, JUDGE_GAME_MAX, JUDGE_MS } from './games/judge.mjs';
 import { makeRand } from './games/random.mjs';
 import { botOthersOf } from './userSettings.mjs';
+import { createI18n } from './i18n/index.mjs';
 
+// hangul-ok-start: SQL comments inside the table definitions (developer notes, never shown)
 export const GAME_TABLES_SQL = `
 -- 대화방 게임(app/core/games). 카드 글 하나가 게임 하나예요(message_id). 씨앗(seed)은 끝나거나 취소될 때만 밖으로 나가요(그 전에는 seed_hash 만).
 CREATE TABLE IF NOT EXISTS games (
@@ -120,6 +122,7 @@ CREATE TABLE IF NOT EXISTS game_secrets (
   PRIMARY KEY (game_id, user_id, slot)
 );
 `;
+// hangul-ok-end
 
 /** 옛 DB 에 새 열을 더해요(db.js 가 GAME_TABLES_SQL 뒤에 불러요) */
 export function migrateGameTables(db) {
@@ -137,8 +140,25 @@ const IDLE_MS = 30 * 60e3; // 모집·멈춤 상태로 이만큼 아무 일이 �
 const COMMIT_MS = 60e3; // 씨앗 약속을 쓸 수 있는 시간
 const COMMIT_PER_USER = 20; // 한 사람이 동시에 들고 있을 수 있는 약속 수
 
+// 규칙 모듈의 안내 문구(…Problem)는 번역 함수를 마지막 인자로 받아요. 오류는 응답을 쓸 때 요청의 언어로 다시 만들어요(HttpError.textFor).
+const i18nByLocale = new Map();
+const trFor = (locale) => {
+  const loc = locale || 'ko';
+  let i = i18nByLocale.get(loc);
+  if (!i) i18nByLocale.set(loc, (i = createI18n(loc)));
+  return i.t;
+};
+
 export function createGames(d) {
   const { db, tx, now, HttpError, auth, visibleRoom, requireMember, requireWritable, canRead, readersOf, sendTo, afterCommit, isDm, q, logLine, errInfo, rateLimit, CLIENT_ID_RE, notifyGameTurn = null, macOnline = null, recordBotCalls = null } = d;
+  /** 규칙 모듈의 안내 문구로 오류를 만들어요(문제가 없으면 null). make(tr): 번역 함수 tr 로 만든 문구 */
+  const problemError = (status, code, make) => {
+    const text = make(trFor('ko'));
+    if (!text) return null;
+    const e = new HttpError(status, code, text);
+    e.textFor = (locale) => make(trFor(locale)) || text;
+    return e;
+  };
   const g$ = {
     game: db.prepare('SELECT * FROM games WHERE message_id = ?'),
     insert: db.prepare(`INSERT INTO games (message_id, room_id, type, status, phase, created_by, referee_id, referee_ai, config, state, seed_hash, seed, created_at)
@@ -337,8 +357,8 @@ export function createGames(d) {
     const mod = gameModule(raw.type);
     if (!mod) throw new HttpError(400, 'bad_game', 'errors.bad_game_3');
     if (isDm(room) && !mod.dmOk) throw new HttpError(400, 'game_not_in_dm', 'errors.game_not_in_dm');
-    const problem = mod.configProblem(raw.config);
-    if (problem) throw new HttpError(400, 'bad_game', problem);
+    const configError = problemError(400, 'bad_game', (tr) => mod.configProblem(raw.config, tr));
+    if (configError) throw configError;
     if (g$.liveInRoom.get(room.id).n >= GAMES_PER_ROOM) throw new HttpError(409, 'too_many_games', 'errors.too_many_games', undefined, { gamesPerRoom: GAMES_PER_ROOM });
     const byId = new Map(members.map((m) => [m.user_id, m]));
     let players = null;
@@ -587,8 +607,9 @@ export function createGames(d) {
       if (row.deadline_at && Date.parse(row.deadline_at) <= Date.now()) throw new HttpError(409, 'deadline_passed', 'errors.deadline_passed', { game: gameOut(row) });
       const move = { kind: typeof b?.kind === 'string' ? b.kind.slice(0, 32) : '', ...(b?.data !== undefined ? { data: b.data } : {}) };
       if (JSON.stringify(move).length > 2000) throw new HttpError(400, 'bad_move', 'errors.bad_move');
-      const problem = mod.moveProblem(ctxOf(row), move, user.id);
-      if (problem) throw new HttpError(409, 'bad_move', problem);
+      const cur = ctxOf(row);
+      const moveError = problemError(409, 'bad_move', (tr) => mod.moveProblem(cur, move, user.id, tr));
+      if (moveError) throw moveError;
       commit(row, { kind: 'move', move, userId: user.id }, { userId: user.id, data: move, clientId });
       return reply(row.message_id, user.id);
     })),
@@ -626,8 +647,10 @@ export function createGames(d) {
       const held = jobBlocked(row);
       if (held) throw heldError(held, row);
       const ev = { kind: 'verdict', job: b.job, verdict: b.verdict, data: b.data ?? null };
-      const problem = mod.verdictProblem ? mod.verdictProblem(ctxOf(row), ev) : '판정을 받지 않는 게임이에요.';
-      if (problem) throw new HttpError(409, 'bad_verdict', problem);
+      if (!mod.verdictProblem) throw new HttpError(409, 'bad_verdict', 'errors.bad_verdict_3');
+      const cur = ctxOf(row);
+      const verdictError = problemError(409, 'bad_verdict', (tr) => mod.verdictProblem(cur, ev, tr));
+      if (verdictError) throw verdictError;
       commit(row, ev, { userId: user.id, data: { job: b.job, verdict: b.verdict, data: b.data ?? null } });
       return { game: gameOut(g$.game.get(row.message_id)) };
     })),
@@ -636,8 +659,10 @@ export function createGames(d) {
       refereeJob(row, user, b);
       const held = jobBlocked(row);
       if (held) throw heldError(held, row);
-      const problem = mod.hiddenProblem ? mod.hiddenProblem(ctxOf(row), b.data) : '출제를 받지 않는 게임이에요.';
-      if (problem) throw new HttpError(409, 'bad_hidden', problem);
+      if (!mod.hiddenProblem) throw new HttpError(409, 'bad_hidden', 'errors.bad_hidden');
+      const cur = ctxOf(row);
+      const hiddenError = problemError(409, 'bad_hidden', (tr) => mod.hiddenProblem(cur, b.data, tr));
+      if (hiddenError) throw hiddenError;
       // 출제 내용은 수 기록(game_moves)에 남겨 끝난 뒤 다시 계산에 써요. 끝나기 전에는 밖으로 나가지 않아요(moves 는 끝·취소 뒤에만).
       commit(row, { kind: 'hidden', job: b.job, data: b.data }, { userId: user.id, data: { job: b.job, data: b.data } });
       // 응답에도 출제 내용을 싣지 않아요(심판 Mac 주인 화면·기록에 남지 않게): 공개 상태만.
@@ -657,8 +682,10 @@ export function createGames(d) {
     R('POST', '/api/rooms/(\\d+)/games/(\\d+)/human', (req, b, [id, gid]) => tx(() => {
       const { user, row, mod } = gameFor(req, id, gid);
       pausedControl(row, user);
-      const problem = mod.humanProblem ? mod.humanProblem(ctxOf(row)) : '사람끼리 판정할 수 없는 게임이에요.';
-      if (problem) throw new HttpError(409, 'no_human', problem);
+      if (!mod.humanProblem) throw new HttpError(409, 'no_human', 'errors.no_human');
+      const cur = ctxOf(row);
+      const humanError = problemError(409, 'no_human', (tr) => mod.humanProblem(cur, tr));
+      if (humanError) throw humanError;
       commit(row, { kind: 'human' }, { userId: user.id });
       return reply(row.message_id, user.id);
     })),
@@ -829,15 +856,15 @@ export function createGames(d) {
   const memoryStats = () => ({ claims: claims.size, timers: timers.size, moveTimes: moveTimes.size, pledges: pledges.size });
 
   /**
-   * 게임 카드 스레드에 쓸 수 있는지(server.js 글 올리기가 불러요). 문제가 있으면 안내 문구, 없으면 null.
+   * 게임 카드 스레드에 쓸 수 있는지(server.js 글 올리기가 불러요). 문제가 있으면 오류 사전 키(errors.game_thread_closed…, HttpError 가 요청의 언어로 풀어요), 없으면 null.
    * 마피아 진행 중: 낮 토론은 살아 있는 참가자만(쓰러진 사람·구경하는 사람은 읽기만), 밤에는 아무도 쓰지 않아요. 끝나면 누구나.
    */
   function threadProblem(rootId, userId) {
     const row = g$.game.get(rootId);
     if (!row || row.type !== 'mafia' || (row.status !== 'running' && row.status !== 'paused')) return null;
     const state = parse(row.state, {});
-    if (!playersOf(row.message_id).includes(userId) || !(state.alive || []).includes(userId)) return '마피아 진행 중에는 살아 있는 참가자만 토론에 쓸 수 있어요. 구경만 할 수 있어요.';
-    if (String(row.phase || '').startsWith('night-')) return '밤이에요. 낮이 되면 토론에 쓸 수 있어요.';
+    if (!playersOf(row.message_id).includes(userId) || !(state.alive || []).includes(userId)) return 'errors.game_thread_closed';
+    if (String(row.phase || '').startsWith('night-')) return 'errors.game_thread_closed_2';
     return null;
   }
 
