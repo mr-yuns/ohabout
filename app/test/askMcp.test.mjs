@@ -81,6 +81,7 @@ test('소켓: 한 실행에 연결은 2개까지', async (t) => {
   await Promise.all(held.map(closedBy));
   const fourth = net.connect(sock.sockPath);
   await closedBy(fourth); // 앞의 둘이 끊겨도 이 실행에서는 더 붙지 않아요
+  assert.equal(sock.refused, 2, '한도를 넘어 끊은 연결을 세요(동시에 넘은 것·합쳐서 넘은 것)');
   s.close();
 });
 

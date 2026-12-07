@@ -38,7 +38,7 @@ export function sdkMcpConfig(session) {
 
 /**
  * 이 실행만 쓰는 유닉스 소켓을 열어요. 세션이 끝나면 저절로 닫고 지워요.
- * → { sockPath, dir, bridge: { command, args }, close() }
+ * → { sockPath, dir, bridge: { command, args }, close(), refused: 한도를 넘어 끊은 연결 수 }
  */
 export async function listenAskSocket(session, { root = '/tmp' } = {}) {
   if (session.closed) throw new Error(ASK_TOOL_TEXT.ended);
@@ -52,10 +52,12 @@ export async function listenAskSocket(session, { root = '/tmp' } = {}) {
 
   const live = new Set();
   let accepted = 0;
+  let refused = 0; // 한도를 넘어 끊은 연결 수(진짜 ohabout 호출이 서버에 닿지 못했을 수 있어요)
   let closed = false;
   const server = net.createServer((socket) => {
     socket.on('error', () => { /* 끊긴 연결은 close 에서 정리해요 */ });
-    if (closed || session.closed || accepted >= ASK_TOOL_LIMITS.connections) { socket.destroy(); return; }
+    if (closed || session.closed) { socket.destroy(); return; }
+    if (accepted >= ASK_TOOL_LIMITS.connections) { refused += 1; socket.destroy(); return; }
     accepted += 1;
     live.add(socket);
     const mcp = askMcpServer(session);
@@ -64,6 +66,7 @@ export async function listenAskSocket(session, { root = '/tmp' } = {}) {
     mcp.connect(new StdioServerTransport(socket, socket, { maxBufferSize: READ_BUFFER_MAX })).catch(() => socket.destroy());
   });
   server.maxConnections = ASK_TOOL_LIMITS.connections;
+  server.on('drop', () => { refused += 1; }); // 동시에 붙은 연결이 maxConnections 를 넘어 Node 가 끊은 것
 
   const close = () => {
     if (closed) return;
@@ -85,5 +88,5 @@ export async function listenAskSocket(session, { root = '/tmp' } = {}) {
   }
   server.on('error', () => { /* 듣기 시작한 뒤의 오류는 연결마다 처리해요 */ });
   session.onClose(close); // 그 사이 세션이 끝났으면 바로 닫아요
-  return { sockPath, dir, bridge: { command: NC_BRIDGE, args: ['-U', sockPath] }, close };
+  return { sockPath, dir, bridge: { command: NC_BRIDGE, args: ['-U', sockPath] }, close, get refused() { return refused; } };
 }

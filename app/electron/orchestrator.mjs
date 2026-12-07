@@ -54,7 +54,7 @@ import { friendlyAiError, limitTime, stoppedBy } from './aiError.mjs';
 import { storedAiOptions, scopedAiOptions, runAiOptions, MODE_KEY } from './aiOptions.mjs';
 import { askReadyText } from './askRun.mjs';
 import { ASK_TOOL_LIMITS, ASK_TOOL_NAMES, askSessionByToken, createAskSession } from './askTools.mjs';
-import { listenAskSocket } from './askMcp.mjs';
+import { NC_BRIDGE, listenAskSocket, sdkMcpConfig } from './askMcp.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { rewindPlan, claudeForkPoint, REWOUND_LINE } from './rewind.mjs';
 import { threadPages } from './threadReplies.mjs';
@@ -2409,10 +2409,12 @@ export class Orchestrator extends EventEmitter {
   /**
    * ACP 묻기 한 번을 ohabout 도구와 함께 돌려요(④ 시험과 실제 대신 해 주기가 같이 써요): 이 실행만 쓰는 소켓을 열고, 빈 폴더·일회용·안전 실행(그 소켓과 nc 다리만 더함)·
    * 권한 모두 거절·도구 감시(noTools)에 mcp(그 소켓으로 잇는 ohabout 서버, 세션 장부로 맞춤)를 더해 돌린 뒤 소켓을 닫아요. 세션은 부른 쪽이 닫아요. → 실행부 결과(오류는 그대로 던짐)
+   * onSocket(sock): 연 소켓을 부른 쪽에 알려요(끝난 뒤 sock.refused 로 한도를 넘어 끊은 연결이 있었는지 봐요).
    */
-  async runAcpWithAskTools(platform, session, { prompt, system, signal }) {
+  async runAcpWithAskTools(platform, session, { prompt, system, signal, onSocket = null }) {
     mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
     const sock = await listenAskSocket(session);
+    onSocket?.(sock);
     try {
       return await this.runners.acp({
         agent: platform, cwd: this.emptyDir, prompt, system, once: true, safe: true,
@@ -2451,12 +2453,74 @@ export class Orchestrator extends EventEmitter {
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
       r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
     }
-    const out = this.screenOut(r?.text);
+    return this.askAnswerText(r?.text);
+  }
+
+  /** 묻기 답의 내보내기 검사: 비밀값 모양은 가리고, 가리지 못하면 답 대신 오류로 끝내요. */
+  askAnswerText(text) {
+    const out = this.screenOut(text);
     if (out.withheld) {
       appLog.warn('ai', `AI에게 묻기: 답에 가리지 못한 비밀값 모양이 있어 보여 주지 않았어요 (${out.kinds.join(', ')})`);
       throw friendly('답에 비밀값처럼 보이는 것이 있어 보여 드리지 못했어요.');
     }
     return out.text;
+  }
+
+  /**
+   * AI에게 묻기를 ohabout 도구와 함께(대신 해 주기) 돌려요. session 은 부른 쪽(askRun)이 만들고 닫아요(3분이 지나면 askRun 이 멈추고 닫음).
+   *   · Claude: ask 방식(ohabout 도구만 허용)에 SDK 앱 안 서버를 붙인 안전 실행. 다른 도구는 거절만 하고 실행은 이어져요(거절한 것은 blocked 로 알림).
+   *   · Codex: 이 실행만 쓰는 소켓을 열고 askMcp(nc 다리)와 그 소켓만 더한 안전 실행으로. 연결하지 못하면(nomcp) 설명만으로 다시 물어요.
+   *   · ACP: runAcpWithAskTools 로. 연결을 받지 않으면(mcp_refused) 그 에이전트를 설명만으로 적고(markMcp) 다시 물어요.
+   *     묻지 않고 다른 도구를 쓴 것(tools·autoRan)이 드러나면 막아 둬요(markTools). 단 사람이 멈췄거나, 세션이 한도에 닿았거나 닫혔거나,
+   *     연결 한도를 넘어 끊긴 연결이 있으면(진짜 ohabout 호출이 장부에 닿지 못했을 수 있어) 막지 않아요.
+   * 세션이 없거나 대신 해 주기가 안 되는 에이전트(askReady 의 assist 아님)는 지금의 설명만 하는 묻기(runAsk)예요. 소켓은 어느 길로 끝나든 닫고 지워요.
+   * → { text, assist, blocked? }  답은 runAsk 와 같은 내보내기 검사를 거쳐요.
+   */
+  async runAskAssist(platform, { prompt, system, signal, session = null } = {}) {
+    const explain = async () => ({ text: await this.runAsk(platform, { prompt, system, signal }), assist: false });
+    if (!session || session.closed) return explain();
+    const acp = isAcpPlatform(platform);
+    // 이 Mac 에 연결하지 않은 에이전트는 runAsk 가 noagent 로 끝내요.
+    if (acp ? (!this.runners.acp || !this.localAgentAllowed(platform)) : ((platform !== 'claude' && platform !== 'codex') || !this.localAgentAllowed(platform) || typeof this.runners[platform] !== 'function')) return explain();
+    const { ready, assist } = await this.askReady(platform);
+    if (ready !== 'ok' || assist !== true) return explain();
+    mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
+    const base = { cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true };
+    let r;
+    if (acp) {
+      let sock = null;
+      try {
+        r = await this.runAcpWithAskTools(platform, session, { prompt: base.prompt, system, signal, onSocket: (s) => { sock = s; } });
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (e?.code === 'mcp_refused') {
+          try { await this.isolation?.markMcp?.(platform, false); } catch (err) { appLog.warn('ai', '묻기 도구 연결 결과를 적지 못했어요', err); }
+          return explain();
+        }
+        const limited = session.closed || !askSessionByToken(session.token) || session.ledger.count() >= ASK_TOOL_LIMITS.calls || (sock?.refused || 0) > 0;
+        if (e?.code === 'tools' && e.autoRan === true && !limited) { try { await this.isolation?.markTools?.(platform, false); } catch (err) { appLog.warn('ai', '묻기 도구 시험 결과를 적지 못했어요', err); } }
+        throw e;
+      }
+    } else if (platform !== 'claude') { // Codex
+      const sock = await listenAskSocket(session);
+      let nomcp = false;
+      try {
+        // 격리 인자의 소켓과 askMcp 의 소켓은 같은 값에서 나와요(격리 없이 돌면 함께 쓰는 app-server 로 가니 늘 함께 넘겨요).
+        r = await this.runners.codex({ ...base, mode: 'summary', isolation: { extraExec: [NC_BRIDGE], sockets: [sock.sockPath] }, askMcp: { sock: sock.sockPath } });
+      } catch (e) {
+        if (e?.code !== 'nomcp' || signal?.aborted) throw e;
+        nomcp = true; // ohabout 도구를 붙이지 못했어요(기록은 남기지 않음)
+      } finally {
+        sock.close();
+      }
+      if (nomcp) return explain();
+    } else {
+      r = await this.runners.claude({ ...base, mode: 'ask', isolation: {}, mcp: { ohabout: sdkMcpConfig(session) } });
+    }
+    const text = this.askAnswerText(r?.text);
+    const blocked = Array.isArray(r?.blocked) ? r.blocked : [];
+    if (blocked.length) appLog.warn('ai', `AI에게 묻기: ohabout 도구가 아닌 도구 호출을 거절했어요 (${blocked.map((b) => String(b?.tool || '')).join(', ')})`);
+    return { text, assist: true, ...(blocked.length ? { blocked } : {}) };
   }
 
   // 폴더가 지워지거나 AI 를 못 쓰게 되면 상대에게 보이는 상태도 곧 바뀌게, 가끔 다시 알립니다.
