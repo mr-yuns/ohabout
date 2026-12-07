@@ -23,6 +23,7 @@ const scriptOf = (parts) => (isScript(parts[1]) ? parts[1] : (parts[0] === 'zh' 
  * 기기 언어 하나(예: 'pt_BR', 'zh-Hant-TW')에 맞는 등록된 언어 코드. 대소문자는 보지 않고 '_' 는 '-' 로 읽어요.
  * 1) 기기 언어 그대로의 정확한 코드(zh-TW 기기 → zh-TW 팩).
  * 2) 중국어 지역만 주면 체계를 채워 뒤 조각을 하나씩 떼어 봐요(zh-TW → zh-Hant-TW → zh-Hant → zh).
+ *    지역 없는 zh 기기는 간체(Hans)로 봐요. 글자 체계를 아는 중국어 기기는 기본 zh 팩보다 같은 체계의 지역 팩(zh-HK → zh-TW)이 먼저예요.
  * 3) 기기 언어 그대로 뒤 조각을 하나씩 떼어 기본 언어로(pt-BR → pt, zh-Hant-TW → zh-Hant → zh).
  * 4) 그래도 없으면 같은 언어의 다른 지역 팩 중 등록 순서로 처음 것(pt-PT → pt-BR). 글자 체계가 있는(또는 지역으로 짐작되는) 팩은
  *    기기와 체계가 같을 때만 골라요(zh-CN 기기는 zh-Hant 나 zh-TW 팩을 고르지 않음).
@@ -32,8 +33,8 @@ export function matchLocale(tag, locales = LOCALES) {
   const byLower = new Map(locales.map((c) => [c.toLowerCase(), c]));
   const parts = String(tag || '').trim().replace(/_/g, '-').toLowerCase().split('-').filter(Boolean);
   if (!parts.length) return '';
-  const trim = (p) => {
-    for (let n = p.length; n > 0; n -= 1) {
+  const trim = (p, min = 1) => {
+    for (let n = p.length; n >= min; n -= 1) {
       const hit = byLower.get(p.slice(0, n).join('-'));
       if (hit) return hit;
     }
@@ -41,10 +42,27 @@ export function matchLocale(tag, locales = LOCALES) {
   };
   const exact = byLower.get(parts.join('-'));
   if (exact) return exact;
-  const script = scriptOf(parts);
-  if (script && !isScript(parts[1])) {
-    const hit = trim([parts[0], script, ...parts.slice(1)]);
+  // 지역 없는 zh 기기는 간체로 봐요(기본 zh 팩도 간체로 보는 것과 같아요).
+  const script = parts.length === 1 && parts[0] === 'zh' ? 'hans' : scriptOf(parts);
+  if (script && parts[0] === 'zh') {
+    // 글자 체계를 채워(이미 있으면 그대로) 체계 단계까지만 떼어 봐요. 기본 zh 로는 내려가지 않아요.
+    const filled = isScript(parts[1]) ? parts : [parts[0], script, ...parts.slice(1)];
+    const region = parts.slice(1).find((x) => !isScript(x));
+    // 기기 지역 그대로의 지역 팩이 체계 팩보다 먼저예요(zh-Hant-TW 기기 + zh-Hant, zh-TW 팩 → zh-TW). 체계가 같을 때만이에요.
+    const own = region && byLower.get(`zh-${region}`);
+    if (own && scriptOf(own.toLowerCase().split('-')) === script) return own;
+    const hit = trim(filled, 2);
     if (hit) return hit;
+    // 기본 zh 팩보다 같은 글자 체계의 지역 팩이 먼저예요(zh-HK·zh-Hant 기기 + zh, zh-TW 팩 → zh-TW). 기기 지역과 같은 팩이 먼저, 없으면 등록 순서.
+    // 번체 기기에 같은 체계 팩이 없고 zh 만 있으면 예전처럼 zh 로 가요.
+    let first = '';
+    for (const code of locales) {
+      const own = code.toLowerCase().split('-');
+      if (own[0] !== 'zh' || !own[1] || isScript(own[1]) || scriptOf(own) !== script) continue;
+      if (own[1] === region) return code;
+      first = first || code;
+    }
+    if (first) return first;
   }
   const base = trim(parts);
   if (base) return base;
