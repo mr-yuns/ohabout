@@ -1,7 +1,7 @@
 // 폰 글씨 크기(이 기기에만 저장): 레이아웃은 그대로 두고 글자만 줄이거나 키웁니다.
 // iOS WebKit 의 -webkit-text-size-adjust 퍼센트(Capacitor 공식 text-zoom 이 iOS 에서 쓰는 방식)를 CSS 변수로 html 에 겁니다(mobile.css).
 // 기기마다 화면 크기가 달라 계정 설정(맥과 함께 쓰는 값)이 아니라 이 기기 저장소(localStorage)에 둡니다.
-export const TEXT_SIZES = [{ value: 'small', label: '작게', percent: 90 }, { value: 'normal', label: '보통', percent: 100 }, { value: 'large', label: '크게', percent: 110 }];
+export const TEXT_SIZES = [{ value: 'small', percent: 90 }, { value: 'normal', percent: 100 }, { value: 'large', percent: 110 }];
 export const DEFAULT_TEXT_SIZE = 'small';
 const KEY = 'ohabout.textSize';
 

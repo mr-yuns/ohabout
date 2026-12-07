@@ -87,7 +87,7 @@ test('화면: 외부 요청 카드·시트(목업 36), 고리 한도, 기다림�
 
 test('설정 › 연결(폰): 보기와 [끊기]만, 외부 연결을 켠 서버에서만 설정 목록에', async () => {
   const me = readFileSync(new URL('../src/ui/Me.jsx', import.meta.url), 'utf8');
-  assert.match(me, /user\?\.features\?\.svcBotConnectors === true \? <NavRow icon="Link" tone="t2" title="연결" onClick=\{\(\) => onGo\('settings\.connections'\)\} \/> : null/);
+  assert.match(me, /user\?\.features\?\.svcBotConnectors === true \? <NavRow icon="Link" tone="t2" title=\{t\('settings\.nav\.connections'\)\} onClick=\{\(\) => onGo\('settings\.connections'\)\} \/> : null/);
   assert.match(readFileSync(new URL('../src/ui/routes.jsx', import.meta.url), 'utf8'), /'settings\.connections': \(p, c\) => <SvcConnectionsPage room=\{c\.room\}/);
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
