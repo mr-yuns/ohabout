@@ -3,6 +3,7 @@
 // 사진은 공용 이미지 보기(ImageViewer.jsx)로: 어두운 바탕에 꽉 차게, 두 손가락으로 키우고 옮기고, 두 번 누르면 그 자리를 키워요.
 import React, { useEffect, useMemo, useState } from 'react';
 import { fileSize } from '@app/lib/format.js';
+import { useT } from '@app/lib/i18n.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { Icon, IconButton, Spinner } from './parts.jsx';
 
@@ -19,6 +20,7 @@ export function viewKind(mime = '', name = '') {
 }
 
 export default function FileViewer({ file, onClose }) {
+  const { t } = useT();
   const kind = viewKind(file.blob?.type || file.mime, file.name);
   const [url, setUrl] = useState('');
   useEffect(() => {
@@ -30,14 +32,14 @@ export default function FileViewer({ file, onClose }) {
   const text = useMemo(() => {
     if (!file.bytes || kind !== 'text') return '';
     const cut = file.bytes.length > TEXT_MAX;
-    return new TextDecoder().decode(cut ? file.bytes.subarray(0, TEXT_MAX) : file.bytes) + (cut ? '\n\n… (앞부분만 보여요)' : '');
-  }, [file, kind]);
+    return new TextDecoder().decode(cut ? file.bytes.subarray(0, TEXT_MAX) : file.bytes) + (cut ? `\n\n${t('mobile.viewer.cut')}` : '');
+  }, [file, kind, t]);
   const size = file.size || file.bytes?.length;
-  if (kind === 'image') return <ImageViewer src={file.loading ? '' : url} alt={file.name} subtitle={size ? fileSize(size) : ''} waitText="받아서 여는 중" onClose={onClose} />;
+  if (kind === 'image') return <ImageViewer src={file.loading ? '' : url} alt={file.name} subtitle={size ? fileSize(size) : ''} waitText={t('mobile.viewer.opening')} onClose={onClose} />;
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-label={file.name}>
       <header className="bar viewer-bar">
-        <div className="bar-side"><IconButton icon="Close" label="닫기" onClick={onClose} /></div>
+        <div className="bar-side"><IconButton icon="Close" label={t('common.close')} onClick={onClose} /></div>
         <div className="bar-title">
           <h1>{file.name}</h1>
           {size ? <p>{fileSize(size)}</p> : null}
@@ -45,14 +47,14 @@ export default function FileViewer({ file, onClose }) {
         <div className="bar-side end" />
       </header>
       <div className={`viewer-body ${kind}`}>
-        {file.loading ? <div className="viewer-wait" role="status"><Spinner /><p>받아서 여는 중</p></div> : null}
+        {file.loading ? <div className="viewer-wait" role="status"><Spinner /><p>{t('mobile.viewer.opening')}</p></div> : null}
         {!file.loading && kind === 'pdf' && !ANDROID ? <iframe src={url} title={file.name} /> : null}
         {!file.loading && kind === 'text' ? <pre className="viewer-text">{text}</pre> : null}
         {!file.loading && (kind === 'other' || (kind === 'pdf' && ANDROID)) ? (
           <div className="viewer-wait">
             <span className="empty-icon" aria-hidden="true"><Icon.Doc size={28} /></span>
-            <p className="empty-title">폰에서 열 수 없는 형식이에요</p>
-            <p className="empty-text">{kind === 'pdf' ? 'Android 에서는 PDF 를 앱 안에서 볼 수 없어요. Mac 앱에서 열어 주세요.' : 'Mac 앱에서 열어 주세요.'}</p>
+            <p className="empty-title">{t('mobile.viewer.unsupported')}</p>
+            <p className="empty-text">{t(kind === 'pdf' ? 'mobile.viewer.pdfAndroid' : 'mobile.viewer.openOnMac')}</p>
           </div>
         ) : null}
       </div>

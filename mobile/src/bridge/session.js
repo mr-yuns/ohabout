@@ -7,6 +7,7 @@
 //   대화 사본   MemoryStore(메모리) + IndexedDB, 보관소 열쇠는 기기 보관소에. 첨부는 열 때만 받음(keepFiles 'open')
 //   뒤로 감     { type: 'view', roomId: null, background: true } 를 보내고, 앞에 오면 보던 방으로 view 를 다시 보냄
 //   아이콘 배지 로그인·앞에 옴·방을 읽음·다른 기기에서 읽음·새 알림 때 서버의 안 읽은 수로 맞추고, 끝·계정 전환 때 0 (badge.js)
+import { t as tNow } from '@core/i18n/index.mjs';
 import { createBookmarks } from './bookmarks.js';
 import { Connection, Content, Emitter, KeyVault, MemoryStore, ROOM_PROTO, account, checkApi, e2ee } from '@core/index.mjs';
 import { getLocale } from '@core/i18n/index.mjs';
@@ -125,7 +126,7 @@ export class MobileRoom extends Emitter {
     this.vault.on('ask-cancelled', () => this.emit('asks', this.keyAsks()));
     // 열쇠 기억이 서버와 맞지 않음: 이어 갈지는 사람이 Mac에서 정합니다(폰은 보호를 낮추는 확인을 하지 않음, 4.4).
     this.vault.on('trust-broken', () => this.emit('trust-broken'));
-    this.vault.on('key-changed', ({ name }) => this.emit('notice', `${name || '어느 구성원'} 님이 새 기기에서 다시 로그인했어요. 본인이 맞으면 Mac의 설정 › 계정 › 메시지 보기 요청에서 승인해 주세요.`));
+    this.vault.on('key-changed', ({ name }) => this.emit('notice', tNow('mobile.bridge.keyChanged', { name: name || tNow('mobile.bridge.someMember') })));
   }
 
   /** 운영 서버 하나만 씁니다(서버 주소를 고르는 화면은 없음). */
@@ -189,7 +190,7 @@ export class MobileRoom extends Emitter {
   #recoveryApi(epoch, device) {
     const api = this.#authApi(device);
     return (method, path, body) => {
-      if (epoch !== this.epoch || this.user) throw err('session_changed', '계정이 바뀌어 요청을 취소했어요.');
+      if (epoch !== this.epoch || this.user) throw err('session_changed', tNow('mobile.bridge.acctChangedCancel'));
       return api(method, path, body);
     };
   }
@@ -198,16 +199,16 @@ export class MobileRoom extends Emitter {
     if (epoch !== this.epoch || this.user) {
       out.privateKey.fill(0);
       out.signKey.fill(0);
-      throw err('session_changed', '계정이 바뀌었어요. 새 비밀번호로 로그인해 주세요.');
+      throw err('session_changed', tNow('mobile.bridge.acctChangedPw'));
     }
     this.prefs.set('lastEmail', out.user.email);
     await this.#start(out, null);
-    this.emit('notice', '비밀번호를 바꾸고 이전 기기의 로그인을 끝냈어요.');
+    this.emit('notice', tNow('mobile.bridge.pwChanged'));
     return out.user;
   }
 
   async finishPasswordRecovery({ email, code, newPassword }) {
-    if (this.user) throw err('session_changed', '이미 로그인했어요. 계정을 확인해 주세요.');
+    if (this.user) throw err('session_changed', tNow('mobile.bridge.alreadySignedIn'));
     const epoch = this.epoch;
     const out = await account.finishPasswordRecovery(this.#recoveryApi(epoch, await this.#device()), {
       email: String(email || '').trim(), code, newPassword,
@@ -216,7 +217,7 @@ export class MobileRoom extends Emitter {
   }
 
   async deviceRecoveryStart({ email, code, newPassword }) {
-    if (this.user) throw err('session_changed', '이미 로그인했어요. 계정을 확인해 주세요.');
+    if (this.user) throw err('session_changed', tNow('mobile.bridge.alreadySignedIn'));
     this.deviceRecoveryCancel();
     const entry = { epoch: this.epoch };
     this.#deviceRecovery = entry;
@@ -227,7 +228,7 @@ export class MobileRoom extends Emitter {
       }, { passwordMin: await this.#passwordMin(), ...this.kdf });
       if (this.#deviceRecovery !== entry || entry.epoch !== this.epoch) {
         ticket.cancel();
-        throw err('session_changed', '새 기기 로그인 요청이 취소됐어요.');
+        throw err('session_changed', tNow('mobile.bridge.newDeviceCanceled'));
       }
       entry.ticket = ticket;
       entry.timer = setTimeout(() => {
@@ -246,12 +247,12 @@ export class MobileRoom extends Emitter {
 
   async deviceRecoveryFinish() {
     const entry = this.#deviceRecovery;
-    if (!entry?.ticket) throw err('recovery_device_expired', '새 기기 로그인 요청이 끝났어요. 다시 요청해 주세요.');
+    if (!entry?.ticket) throw err('recovery_device_expired', tNow('mobile.bridge.newDeviceEnded'));
     const out = await entry.ticket.finish();
     if (this.#deviceRecovery !== entry) {
       out.privateKey.fill(0);
       out.signKey.fill(0);
-      throw err('session_changed', '화면이 닫혔어요. 새 비밀번호로 로그인해 주세요.');
+      throw err('session_changed', tNow('mobile.bridge.screenClosed'));
     }
     this.deviceRecoveryCancel();
     return this.#completeRecovery(out, entry.epoch);
@@ -270,7 +271,7 @@ export class MobileRoom extends Emitter {
 
   async signup({ email, name, title = '', password, code }) {
     const c = String(code ?? '').replace(/\s+/g, '');
-    if (code !== undefined && !/^\d{6}$/.test(c)) throw err('bad_code', '인증번호 6자리를 입력해 주세요.');
+    if (code !== undefined && !/^\d{6}$/.test(c)) throw err('bad_code', tNow('mobile.bridge.codeSix'));
     this.conn.configure({ serverUrl: this.serverUrl, token: '' });
     return account.signup((m, p, b) => this.conn.api(m, p, b), { email: String(email || '').trim(), name: String(name || '').trim(), title, password, ...(c ? { code: c } : {}) }, { passwordMin: await this.#passwordMin(), ...(this.kdf.N ? { N: this.kdf.N } : {}) });
   }
@@ -350,7 +351,7 @@ export class MobileRoom extends Emitter {
       this.remembered = true;
     } catch {
       this.remembered = false;
-      this.emit('notice', '이 폰에 로그인을 저장하지 못했어요. 앱을 다시 열면 다시 로그인해야 해요.');
+      this.emit('notice', tNow('mobile.bridge.saveLoginFailed'));
     }
     const chats = this.openBackend(this.#dbName(user.id, 'chats'));
     const trust = this.openBackend(this.#dbName(user.id, 'trust'));
@@ -374,7 +375,7 @@ export class MobileRoom extends Emitter {
     await this.#syncPreview();
     if (epoch !== this.epoch) return;
     const notificationApi = (m, p, b) => {
-      if (epoch !== this.epoch || token !== this.conn.token) throw err('session_changed', '계정이 바뀌어 알림 요청을 취소했어요.');
+      if (epoch !== this.epoch || token !== this.conn.token) throw err('session_changed', tNow('mobile.bridge.pushCanceled'));
       return this.conn.api(m, p, b);
     };
     this.push?.start(notificationApi).catch(() => {});
@@ -391,7 +392,7 @@ export class MobileRoom extends Emitter {
 
   async #clearPreview() {
     try { await this.preview?.clear(); }
-    catch { this.emit('notice', '이 기기에 저장한 알림 정보를 아직 정리하지 못했어요. 앱을 다시 열 때 다시 정리해요.'); }
+    catch { this.emit('notice', tNow('mobile.bridge.pushCleanup')); }
   }
 
   async #stopNotifications() {
@@ -431,7 +432,7 @@ export class MobileRoom extends Emitter {
     const jobs = userId ? this.#dropAccountBackends(userId) : [];
     jobs.push(this.secure.remove(SESSION_KEY));
     const outcomes = await Promise.allSettled(jobs);
-    if (strict && outcomes.some((result) => result.status === 'rejected')) throw err('deletion_cleanup', '이 기기의 자료를 마저 지워야 해요. 삭제 결과를 다시 확인해 주세요.');
+    if (strict && outcomes.some((result) => result.status === 'rejected')) throw err('deletion_cleanup', tNow('mobile.bridge.deleteCleanup'));
   }
 
   #dropAccountBackends(userId) {
@@ -467,24 +468,24 @@ export class MobileRoom extends Emitter {
   }
 
   async deleteAccount(currentPassword) {
-    if (this.deletionBusy) throw err('deletion_busy', '삭제 요청을 처리하는 중이에요.');
+    if (this.deletionBusy) throw err('deletion_busy', tNow('mobile.bridge.deleteBusy'));
     this.deletionBusy = true;
     try {
-      if (await this.#deletionRecord()) throw err('deletion_pending', '앞서 보낸 삭제 요청의 결과를 먼저 확인해 주세요.');
+      if (await this.#deletionRecord()) throw err('deletion_pending', tNow('mobile.bridge.deletePending'));
       const { user, epoch } = this;
-      if (!user || !this.conn.token) throw err('locked', '로그인이 풀렸어요. 다시 로그인해 주세요.');
+      if (!user || !this.conn.token) throw err('locked', tNow('mobile.bridge.loginLostAgain'));
       const record = { requestId: crypto.randomUUID(), serverUrl: this.serverUrl, token: this.conn.token, userId: user.id };
       const connection = this.#deletionConnection(record);
       const loginKey = await account.accountDeletionProof((m, p, b) => connection.api(m, p, b), { email: user.email, currentPassword }, this.kdf);
       const { serverId } = await connection.api('GET', '/api/health');
-      if (epoch !== this.epoch) throw err('session_changed', '계정이 바뀌어 삭제 요청을 보내지 않았어요.');
-      if (!serverId) throw err('deletion_unconfirmed', '삭제 요청에 필요한 서버 정보를 확인하지 못했어요.');
+      if (epoch !== this.epoch) throw err('session_changed', tNow('mobile.bridge.deleteNotSent'));
+      if (!serverId) throw err('deletion_unconfirmed', tNow('mobile.bridge.deleteNoServer'));
       const deletionSig = this.vault.sign(e2ee.authorDeletionText(serverId, user.id, record.requestId));
       await this.secure.set(DELETION_KEY, JSON.stringify(record));
       this.deletion = record;
       if (epoch !== this.epoch) {
         await this.#clearDeletion();
-        throw err('session_changed', '계정이 바뀌어 삭제 요청을 보내지 않았어요.');
+        throw err('session_changed', tNow('mobile.bridge.deleteNotSent'));
       }
       let result;
       try {
@@ -505,7 +506,7 @@ export class MobileRoom extends Emitter {
   }
 
   async checkAccountDeletion() {
-    if (this.deletionBusy) throw err('deletion_busy', '삭제 요청을 처리하는 중이에요.');
+    if (this.deletionBusy) throw err('deletion_busy', tNow('mobile.bridge.deleteBusy'));
     this.deletionBusy = true;
     try {
       const record = await this.#deletionRecord();
@@ -528,7 +529,7 @@ export class MobileRoom extends Emitter {
 
   async #applyDeletionResult(record, result) {
     if (result?.requestId !== record.requestId || !['server_removed', 'processing', 'not_received'].includes(result.state)) {
-      throw err('deletion_unconfirmed', '서버의 삭제 처리 결과를 확인하지 못했어요.');
+      throw err('deletion_unconfirmed', tNow('mobile.bridge.deleteNoResult'));
     }
     if (result.state === 'not_received') {
       await this.#clearDeletion();
@@ -550,7 +551,7 @@ export class MobileRoom extends Emitter {
     } else {
       this.prefs.set(`bookmarks:${accountKey(record.serverUrl || this.serverUrl, record.userId)}`, '');
       const outcomes = await Promise.allSettled(this.#dropAccountBackends(record.userId));
-      if (outcomes.some((entry) => entry.status === 'rejected')) throw err('deletion_cleanup', '이 기기의 자료를 마저 지워야 해요. 삭제 결과를 다시 확인해 주세요.');
+      if (outcomes.some((entry) => entry.status === 'rejected')) throw err('deletion_cleanup', tNow('mobile.bridge.deleteCleanup'));
     }
     if (result.state === 'server_removed') await this.#clearDeletion();
     if (!this.user) {
@@ -601,7 +602,7 @@ export class MobileRoom extends Emitter {
   /** 지금 계정을 세워 둡니다(다른 계정 추가·전환 전). 로그인 화면으로 돌아갑니다. */
   async park() {
     const saved = await this.#ending();
-    if (!this.user || !saved || !this.remembered) throw err('not_remembered', '이 폰에 로그인을 저장하지 못해 계정을 바꿀 수 없어요.');
+    if (!this.user || !saved || !this.remembered) throw err('not_remembered', tNow('mobile.bridge.notRemembered'));
     const entry = { ...saved, name: this.user.name, email: this.user.email };
     await this.#saveParked([...(await this.#parked()).filter((s) => accountKey(s.serverUrl, s.userId) !== accountKey(saved.serverUrl, saved.userId)), entry]);
     await this.#stopNotifications();
@@ -620,7 +621,7 @@ export class MobileRoom extends Emitter {
   async switchTo(key) {
     const list = await this.#parked();
     const target = list.find((s) => accountKey(s.serverUrl, s.userId) === key && s.serverUrl === this.serverUrl);
-    if (!target) throw err('no_account', '저장된 계정을 찾을 수 없어요.');
+    if (!target) throw err('no_account', tNow('mobile.bridge.noAccount'));
     if (this.user) await this.park();
     await this.#saveParked((await this.#parked()).filter((s) => accountKey(s.serverUrl, s.userId) !== key));
     const { name, email, ...session } = target;
@@ -676,9 +677,9 @@ export class MobileRoom extends Emitter {
    */
   async api(rawMethod, rawPath, body) {
     const { method, path } = checkApi(rawMethod, rawPath);
-    if (!this.user || !this.content) throw err('locked', '로그인이 풀렸어요. 다시 로그인해 주세요.');
+    if (!this.user || !this.content) throw err('locked', tNow('mobile.bridge.loginLostAgain'));
     const epoch = this.epoch;
-    const check = () => { if (epoch !== this.epoch) throw err('session_changed', '계정이 바뀌어 이전 요청을 취소했어요.'); };
+    const check = () => { if (epoch !== this.epoch) throw err('session_changed', tNow('mobile.bridge.earlierCanceled')); };
     try {
       if (account.passwordRequestKind(method, path, body)) {
         return await account.sendPasswordRequest((m, p, b) => this.conn.api(m, p, b), { method, path, body }, {
@@ -710,14 +711,14 @@ export class MobileRoom extends Emitter {
 
   /** 이 대화의 방 기억. 서버에 닿지 못하면 이 폰의 사본을 돌려줘요(offline). */
   async botMemory(roomId) {
-    if (!Number.isSafeInteger(roomId) || roomId <= 0) throw err('bad_input', '채널·다이렉트 메시지 번호가 맞지 않아요.');
+    if (!Number.isSafeInteger(roomId) || roomId <= 0) throw err('bad_input', tNow('mobile.bridge.badRoomId'));
     const r = await this.botMem.load(roomId);
     return { lines: liveLines(r.doc), rev: r.rev, offline: !!r.offline, pending: !!r.pending };
   }
 
   /** 방 기억 고치기: op 'add'(text)·'edit'(id, text)·'remove'(id). 다른 기기가 먼저 바꿨으면 줄 단위로 합쳐 저장해요. */
   async botMemoryEdit({ roomId, op, id = '', text = '' } = {}) {
-    if (!Number.isSafeInteger(roomId) || roomId <= 0 || !['add', 'edit', 'remove'].includes(op)) throw err('bad_input', '알 수 없는 요청이에요.');
+    if (!Number.isSafeInteger(roomId) || roomId <= 0 || !['add', 'edit', 'remove'].includes(op)) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
     const r = await this.botMem.edit(roomId, { op, id: String(id).slice(0, 60), text: String(text).slice(0, 400) });
     return { lines: liveLines(r.doc), rev: r.rev, offline: !!r.offline, pending: !!r.pending };
   }
@@ -757,16 +758,16 @@ export class MobileRoom extends Emitter {
    */
   svcAsk(botId, ask) {
     const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey } : null;
-    if (!me) throw err('locked', '로그인이 풀렸어요.');
+    if (!me) throw err('locked', tNow('mobile.bridge.loginLost'));
     const id = Number(botId);
-    if (!Number.isSafeInteger(id) || id <= 0) throw err('bad_input', '알 수 없는 요청이에요.');
+    if (!Number.isSafeInteger(id) || id <= 0) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
     return this.api('POST', `/api/svc-bots/${id}/ask`, chatAskBody(me, id, { text: ask?.text, origin: ask?.origin }));
   }
 
   // ---------- 내 메모(홈, core/memos.mjs): 글은 이 폰 열쇠(내 공개 열쇠)로 잠가 서버에 두고 Mac 과 함께 써요. Mac 메인(memo:*)과 같은 함수로 잠그고 풀어요.
   #memoMe() {
     const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey } : null;
-    if (!me) throw err('locked', '로그인이 풀렸어요.');
+    if (!me) throw err('locked', tNow('mobile.bridge.loginLost'));
     return me;
   }
   // 되돌리기 막기(memoRevGuard): 계정마다 본 가장 큰 판을 이 폰(prefs)에 남겨, 서버가 예전 판을 주면 그 메모는 풀지 않아요(Mac 과 같은 규칙).
@@ -782,13 +783,13 @@ export class MobileRoom extends Emitter {
 
   /** 폰의 사진·파일 올리기: 파일마다 새 열쇠로 잠가 올리고, 글에 붙일 첨부 정보를 돌려줍니다. */
   uploadFile(roomId, bytes, { name, mime }) {
-    if (!this.content) throw err('locked', '로그인이 풀렸어요.');
+    if (!this.content) throw err('locked', tNow('mobile.bridge.loginLost'));
     return this.content.uploadFile(roomId, bytes, { name, mime });
   }
 
   /** 첨부 열기: 열 때만 받아 풉니다(받은 잠긴 바이트는 사본에 남겨 다음에는 바로 엶). */
   downloadFile(roomId, fileId) {
-    if (!this.content) throw err('locked', '로그인이 풀렸어요.');
+    if (!this.content) throw err('locked', tNow('mobile.bridge.loginLost'));
     return this.content.downloadFile(roomId, fileId);
   }
 
@@ -898,7 +899,7 @@ export class MobileRoom extends Emitter {
 
   async approveKeyReplacement(requestId) {
     if (typeof requestId !== 'string' || !this.user || !this.vault.unlocked || !this.vault.me?.signKey) {
-      throw err('locked', '이 기기에서는 승인할 수 없어요.');
+      throw err('locked', tNow('mobile.bridge.cantApprove'));
     }
     const epoch = this.epoch, me = this.vault.me;
     const health = this.conn.health?.serverId ? this.conn.health : await this.health();
@@ -906,14 +907,14 @@ export class MobileRoom extends Emitter {
     const request = out?.requests?.find(row => row.requestId === requestId);
     if (epoch !== this.epoch || me !== this.vault.me || !request || request.userId !== me.userId ||
         request.serverId !== health?.serverId || Date.parse(request.expiresAt) <= Date.now()) {
-      throw err('recovery_device_expired', '현재 계정의 유효한 로그인 요청을 찾지 못했어요.');
+      throw err('recovery_device_expired', tNow('mobile.bridge.noLoginRequest'));
     }
     await account.keyReplacementProof(this.conn.api.bind(this.conn), { ...request, signKey: me.signKey });
     return { approved: true };
   }
 
   rejectKeyReplacement(requestId) {
-    if (typeof requestId !== 'string' || !this.user) throw err('bad_request', '요청을 확인해 주세요.');
+    if (typeof requestId !== 'string' || !this.user) throw err('bad_request', tNow('mobile.bridge.checkRequest'));
     return this.conn.api('POST', '/api/me/key-replacement-reject', { requestId });
   }
 

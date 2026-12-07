@@ -25,6 +25,7 @@
 //
 // 실패는 Error(code, message)로 던집니다. code: offline(켜진 Mac 없음·연결 끊김) · timeout · remote_off(Mac 설정에서 꺼짐) · approvals_off ·
 // answered(이미 답한 승인) · phone_update(폰 앱을 업데이트해야 함) · mac_changed · mac_only · folder_unconfirmed · bad_request · bad_op · too_big · rate_limited · busy · 그 밖에 Mac이 돌려준 코드
+import { t as tNow } from '@core/i18n/index.mjs';
 import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSigned } from '@core/index.mjs';
 
 const TIMEOUT_MS = 30e3;
@@ -32,25 +33,21 @@ const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
 const err = (code, message) => Object.assign(new Error(message), { code });
-const SERVER_ERRORS = {
-  offline: '켜져 있는 내 Mac이 없어요.',
-  too_big: '보낼 내용이 너무 커요.',
-  rate_limited: '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.',
-  busy: 'Mac이 바빠서 받지 못했어요. 잠시 뒤 다시 시도해 주세요.',
-  bad_request: '요청 모양이 맞지 않아요.',
-};
+const SERVER_ERROR_KEYS = { offline: 'macOffline', too_big: 'tooBig', rate_limited: 'rateLimited', busy: 'macBusy', bad_request: 'badRequest' };
+// 읽을 때 지금 언어로 풀어요(모듈이 뜰 때 풀면 언어를 바꿔도 그대로).
+const serverError = (code) => (Object.hasOwn(SERVER_ERROR_KEYS, code) ? tNow(`mobile.bridge.${SERVER_ERROR_KEYS[code]}`) : '');
 const FULL_PARTS_MAX = 8; // 선명한 그림 조각 수 상한(Mac 은 1M 글자 ÷ 180K = 6조각까지 줌)
 const FULL_RETRY_MS = 2500; // 선명한 그림 조각이 잦다고 거절되면(rate_limited) 쉬는 시간: 2.5초 → 5초 → 10초 → 20초(조금씩 흔들어서)
 const FULL_RETRIES = 4;
 const FULL_RETRY_MAX_MS = 20e3;
-const BAD_IMAGE = '이미지를 받지 못했어요.';
+const badImage = () => tNow('mobile.bridge.badImage');
 const IMAGE_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 /** Mac 이 준 그림 주소가 흔한 그림 종류의 data URL 인지 확인하고 돌려줘요. 아니면 bad_image. */
 export function imageData(src) {
-  if (typeof src !== 'string' || !IMAGE_DATA.test(src)) throw err('bad_image', BAD_IMAGE);
+  if (typeof src !== 'string' || !IMAGE_DATA.test(src)) throw err('bad_image', badImage());
   return src;
 }
-const RECONNECTING = 'Mac과 다시 연결하고 있어요. 잠시 뒤 다시 시도해 주세요.';
+const reconnecting = () => tNow('mobile.bridge.reconnecting');
 const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
 const soloScope = (key) => ({ kind: 'solo', key });
 const roomScope = (roomId) => ({ kind: 'room', roomId });
@@ -161,14 +158,14 @@ export class RemoteAi extends Emitter {
     const first = await part(0);
     if (first?.parts === undefined) return imageData(first?.src);
     const { parts, total } = first;
-    if (!Number.isSafeInteger(parts) || parts < 1 || parts > FULL_PARTS_MAX || !Number.isSafeInteger(total) || first.part !== 0) throw err('bad_image', BAD_IMAGE);
+    if (!Number.isSafeInteger(parts) || parts < 1 || parts > FULL_PARTS_MAX || !Number.isSafeInteger(total) || first.part !== 0) throw err('bad_image', badImage());
     let src = String(first.src ?? '');
     for (let n = 1; n < parts; n += 1) {
       const v = await part(n);
-      if (v?.part !== n || v.parts !== parts || v.total !== total || typeof v.src !== 'string') throw err('bad_image', BAD_IMAGE);
+      if (v?.part !== n || v.parts !== parts || v.total !== total || typeof v.src !== 'string') throw err('bad_image', badImage());
       src += v.src;
     }
-    if (src.length !== total) throw err('bad_image', BAD_IMAGE);
+    if (src.length !== total) throw err('bad_image', badImage());
     return imageData(src);
   }
 
@@ -206,7 +203,7 @@ export class RemoteAi extends Emitter {
    */
   request(op, args = {}, expectedMacSid) {
     const mac = this.mac;
-    if (mac && expectedMacSid && mac.sid !== expectedMacSid) return Promise.reject(err('mac_changed', '선택한 Mac이 바뀌었어요. 승인 요청을 다시 열어 주세요.'));
+    if (mac && expectedMacSid && mac.sid !== expectedMacSid) return Promise.reject(err('mac_changed', tNow('mobile.bridge.macChanged')));
     return this.#send(mac, op, args);
   }
 
@@ -217,24 +214,24 @@ export class RemoteAi extends Emitter {
 
   #send(mac, op, args) {
     const me = this.meFn();
-    if (!me) return Promise.reject(err('locked', '로그인이 풀렸어요. 다시 로그인해 주세요.'));
-    if (!mac) return Promise.reject(err('offline', SERVER_ERRORS.offline));
+    if (!me) return Promise.reject(err('locked', tNow('mobile.bridge.loginLostAgain')));
+    if (!mac) return Promise.reject(err('offline', serverError('offline')));
     let sealed;
     const to = this.deviceOf.get(mac.sid) || '';
     try {
       sealed = sealSigned({ op, args }, me, { dir: REMOTE_DIR.toMac, to, at: this.now() });
     } catch (e) {
-      return Promise.reject(err('bad_request', e?.message || SERVER_ERRORS.bad_request));
+      return Promise.reject(err('bad_request', e?.message || serverError('bad_request')));
     }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(sealed.id);
-        reject(err('timeout', 'Mac이 답하지 않아요. Mac이 켜져 있는지 확인해 주세요.'));
+        reject(err('timeout', tNow('mobile.bridge.macSilent')));
       }, this.timeoutMs);
       this.waiting.set(sealed.id, { resolve, reject, timer, macSid: mac.sid, to });
       // 보내는 쪽이 false 를 돌려주면 소켓이 열려 있지 않아 요청이 나가지 못한 거예요(폰이 다시 붙는 중).
       // 예전에는 소리 없이 버려진 채 30초를 기다리다 "Mac이 답하지 않아요"로 끝나, Mac 에는 요청이 오지 않는데 스피너만 돌았어요(최종 검토 B3).
-      if (this.sendFn({ type: 'remote', id: sealed.id, toSid: mac.sid, body: sealed.body }) === false) this.#settle(sealed.id, null, err('offline', RECONNECTING));
+      if (this.sendFn({ type: 'remote', id: sealed.id, toSid: mac.sid, body: sealed.body }) === false) this.#settle(sealed.id, null, err('offline', reconnecting()));
     });
   }
 
@@ -258,7 +255,7 @@ export class RemoteAi extends Emitter {
     }
     if (msg.type === 'remote_error') {
       const w = isRemoteId(msg.id) && this.waiting.get(msg.id);
-      if (w) this.#settle(msg.id, null, err(String(msg.code || 'failed'), SERVER_ERRORS[msg.code] || '요청을 보내지 못했어요.'));
+      if (w) this.#settle(msg.id, null, err(String(msg.code || 'failed'), serverError(msg.code) || tNow('mobile.bridge.sendFailed')));
       return true;
     }
     if (msg.type !== 'remote') return false;
@@ -285,7 +282,7 @@ export class RemoteAi extends Emitter {
       if (signed && from && !request.to) this.deviceOf.set(msg.fromSid, from);
       if (!value.ok && value.error?.code === 'mac_changed') this.deviceOf.delete(msg.fromSid); // Mac 이 바뀜: 다음에 서명을 받으면 다시 기억
       if (value.ok) this.#settle(value.re, value.value ?? null, null);
-      else this.#settle(value.re, null, err(String(value.error?.code || 'failed'), String(value.error?.message || '처리하지 못했어요.')));
+      else this.#settle(value.re, null, err(String(value.error?.code || 'failed'), String(value.error?.message || tNow('mobile.bridge.processFailed'))));
       return true;
     }
     if (value.t === 'event' && EVENTS.has(value.ev)) {
@@ -320,14 +317,14 @@ export class RemoteAi extends Emitter {
 
   /** 연결이 끊김: 기다리던 요청을 offline 으로 끝냅니다(다시 붙으면 서버가 mac_status 를 다시 보냄). */
   disconnected() {
-    for (const id of [...this.waiting.keys()]) this.#settle(id, null, err('offline', '서버와 연결이 끊겼어요.'));
+    for (const id of [...this.waiting.keys()]) this.#settle(id, null, err('offline', tNow('mobile.bridge.serverLost')));
     this.macs = this.macs.map((m) => ({ ...m, online: false }));
     this.emit('macs', this.macs);
   }
 
   /** 로그아웃·계정 바뀜 */
   reset() {
-    for (const id of [...this.waiting.keys()]) this.#settle(id, null, err('locked', '로그인이 풀렸어요.'));
+    for (const id of [...this.waiting.keys()]) this.#settle(id, null, err('locked', tNow('mobile.bridge.loginLost')));
     this.macs = [];
     this.picked = null;
     this.deviceOf.clear();
@@ -339,8 +336,8 @@ export class RemoteAi extends Emitter {
 
 // 작은 그림: { name, bytes(Uint8Array) } → Mac이 받는 { name, data(base64url) }. 128KB 를 넘으면 Mac이 too_big 으로 거절합니다.
 function imagePayload(image) {
-  if (!image || !(image.bytes instanceof Uint8Array)) throw err('bad_request', '그림 모양이 맞지 않아요.');
-  return { name: String(image.name || '그림').slice(0, 200), data: e2ee.toBase64url(image.bytes) };
+  if (!image || !(image.bytes instanceof Uint8Array)) throw err('bad_request', tNow('mobile.bridge.badPicture'));
+  return { name: String(image.name || tNow('mobile.bridge.picture')).slice(0, 200), data: e2ee.toBase64url(image.bytes) };
 }
 
 /**

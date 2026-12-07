@@ -3,6 +3,7 @@
 // aiPicks: @ 목록에서 고른 봇 자리({ userId, name, start, end }, Mac 과 같은 모양). 글을 고치면 자리를 옮기고 겹친 것은 버려요(aiMentionText.mjs moveAiPicks).
 // outbox: 보내자마자 목록 끝에 그리는 내 글(낙관적 보내기, Mac 의 @app/lib/outbox.js 와 같은 모양의 줄).
 //   방을 나갔다 와도 같은 로그인 세션 안에서는 남아, 실패한 글을 그 자리에서 [다시 보내기]·[삭제]할 수 있어요.
+import { t as tNow } from '@core/i18n/index.mjs';
 import { toWire } from '@app/lib/listInput.js';
 import { hasMentionAll } from '@app/lib/mentions.js';
 import { aiMentionCandidates, moveAiPicks, resolveAiMentions } from '../../../app/electron/aiMentionText.mjs';
@@ -158,7 +159,7 @@ class Draft {
         });
       }
     } catch (err) {
-      this.update({ busy: false, error: err?.message || '보내지 못했어요. 다시 시도해 주세요.' });
+      this.update({ busy: false, error: err?.message || tNow('mobile.draft.sendFailed') });
     }
   }
 
@@ -209,7 +210,7 @@ class Draft {
       // 이벤트로 진짜 글이 이미 왔으면(sent) 실패를 보이지 않고 줄만 뺍니다(서버가 바빠 실패로 돌아왔지만 실제로는 만들어진 글).
       this.setOutbox(this.state.outbox.flatMap((x) => (x.cid !== cid ? [x] : x.state === 'sent' ? [] : [{
         ...x, state: 'failed', inFlight: false, tries: (x.tries || 0) + 1, code: err?.code || '',
-        error: err?.message || '잠시 뒤에 다시 시도해 주세요.',
+        error: err?.message || tNow('mobile.message.tryLater'),
       }])));
     }
   }

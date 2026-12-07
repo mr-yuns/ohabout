@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Busy, Choice, Empty, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
+import { useT } from '@app/lib/i18n.jsx';
 import { HandoffEntry } from './HandoffCard.jsx';
 import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
 import { roomScope } from './aiState.js';
@@ -55,6 +56,7 @@ export function WorkspaceChips({ ws, remote = null, roomId = null, toast = null,
  * 옛 Mac(platforms 칸이 없음)이면 칩만 보여요(WorkspaceChips 가 가름).
  */
 function PlatformChip({ ws, remote, roomId, toast, onWs }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const name = platformName(ws.platform);
@@ -83,7 +85,7 @@ function PlatformChip({ ws, remote, roomId, toast, onWs }) {
             const label = aiLabelOf(p.id) || p.name; // Mac 고르기 줄(AiRows)과 같은 이름
             const s = aiCheckLabel(p, label);
             const now = p.id === ws.platform;
-            const hint = now ? (s.tone === 'ok' ? '지금' : `지금 · ${s.text}`) : p.ok ? s.text : s.ok ? '사용할 수 없음' : s.text;
+            const hint = now ? (s.tone === 'ok' ? t('ai.setup.now') : t('mobile.wsScreen.nowWith', { text: s.text })) : p.ok ? s.text : s.ok ? t('mobile.wsScreen.unavailable') : s.text;
             return <Choice key={p.id} name="ws-platform" checked={now} label={label} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onChange={() => pick(p.id)} />;
           })}
         </Section>
@@ -112,6 +114,7 @@ export function OpenBar({ ws, onOpen }) {
  * 옮기지 않은 옛 대화가 있으면(ws_choose) Mac 과 같은 두 단추로 고르게 해요.
  */
 export function FlowStartBar({ remote, roomId, ws, toast, onWs }) {
+  const { t } = useT();
   const pick = useFolderPick(remote, false); // 작업 흐름은 채널(기능 개발)에만 있어요
   const picked = useRef(undefined); // 고른 폴더(옛 대화 고르기 뒤에도 같은 폴더로 이어 보냄, Mac 은 폴더 없음 자리에서만 연결)
   const [busy, setBusy] = useState('');
@@ -158,7 +161,7 @@ export function FlowStartBar({ remote, roomId, ws, toast, onWs }) {
     <div className={`flow-go flow-go-${row.kind}`} role="group" aria-label={row.text}>
       <div className="flow-go-text">
         <b>{row.text}</b>
-        {row.kind === 'incoming' && row.title ? <span className="flow-go-title">「{row.title}」{row.more > 0 ? ` 외 ${row.more}개` : ''}</span> : null}
+        {row.kind === 'incoming' && row.title ? <span className="flow-go-title">「{row.title}」{row.more > 0 ? ` ${t('mobile.wsScreen.andMore', { n: row.more })}` : ''}</span> : null}
         {row.sub ? <p className="hint">{row.sub}</p> : null}
       </div>
       {choose ? (
@@ -243,9 +246,10 @@ export function MemoryNotice({ remote, roomId, ws, onWs }) {
 
 /** 같은 세션 알림·작업 기억 알림의 한 묶음(3a-2 3차): Mac(WorkspaceParts.jsx WorkspaceNotes)과 같은 차례·낮은 강조의 줄, 둘 다 없으면 그리지 않아요. */
 export function WorkspaceNotes({ remote, roomId, ws, onWs }) {
+  const { t } = useT();
   if (!ws?.sharedNotice && !ws?.memoryTaint) return null;
   return (
-    <div className="ws-alerts" role="group" aria-label="작업 공간 알림">
+    <div className="ws-alerts" role="group" aria-label={t('workspace.alerts')}>
       <SharedNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
       <MemoryNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
     </div>
@@ -254,6 +258,7 @@ export function WorkspaceNotes({ remote, roomId, ws, onWs }) {
 
 // place: 이 작업 공간의 방(방 목록 줄). 종류(채널·다이렉트 메시지)로 갈리는 글에 써요. 목록에 없으면 종류 없는 말(core/roomTerms.mjs).
 export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toast, onBack }) {
+  const { t } = useT();
   const remote = room.remote;
   const kind = roomKind(place);
   const { ws, failed, read, setWs } = useWorkspace(remote, roomId);
@@ -287,8 +292,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toa
   return (
     <AiChat
       room={room} scope={roomScope(roomId)} me={me} toast={toast} onBack={onBack}
-      title="작업 공간" sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindName(kind)}
-      placeholder="작업 공간에 요청하기"
+      title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindName(kind)}
+      placeholder={t('ai.chat.idle')}
       entryExtra={handoffExtra}
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)
       head={<>{failed && !ws ? <div className="ws-head" role="group" aria-label={WS_TEXT.headLabel}><p className="ws-note" role="status">{failed}</p></div> : null}<WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} /><WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} /><FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /></>}

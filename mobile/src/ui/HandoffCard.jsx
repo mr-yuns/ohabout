@@ -6,6 +6,7 @@
 // 상태가 바뀌어도 머리·제목·요약은 제자리이고 맨 아래 줄(단추 ↔ 상태)만 바뀌어요.
 import React, { useEffect, useRef, useState } from 'react';
 import { Busy, Icon, errorText } from './parts.jsx';
+import { useT } from '@app/lib/i18n.jsx';
 import { HANDOFF_ROOM_TEXT, HANDOFF_TEXT, handoffCard, handoffErrorText, handoffRowView, shareText } from '@core/botHandoff.mjs';
 import { WS_TEXT, openButtons } from '@core/workspaceText.mjs';
 import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
@@ -81,6 +82,7 @@ export default function HandoffCard({ m, room, roomId, place = null, people, meI
  * 올리기·다시 하기는 내 Mac 이 해요(ws.handoffPost·ws.handoffRetry). Mac 이 비밀값 검사를 거쳐 넘기기 카드의 답글로 올려요.
  */
 export function HandoffEntry({ e, remote, roomId, place = null, toast }) {
+  const { t } = useT();
   const [text, setText] = useState(null);
   const h = e?.handoff;
   if (!h) return null;
@@ -94,7 +96,7 @@ export function HandoffEntry({ e, remote, roomId, place = null, toast }) {
       <span className="ai-handoff-note">
         {h.requester ? <span>{HANDOFF_TEXT.entryFrom(h.requester)}</span> : null}
         {view.text ? <span className="hint">{view.text}</span> : null}
-        {canRetry ? <Busy className="btn sm" onError={fail} onClick={async () => { const r = await remote.ws.handoffRetry(roomId, e.id); toast?.(r?.started ? HANDOFF_TEXT.started : HANDOFF_TEXT.cancelled); }}>다시 하기</Busy> : null}
+        {canRetry ? <Busy className="btn sm" onError={fail} onClick={async () => { const r = await remote.ws.handoffRetry(roomId, e.id); toast?.(r?.started ? HANDOFF_TEXT.started : HANDOFF_TEXT.cancelled); }}>{t('chat.handoff.retry')}</Busy> : null}
       </span>
     );
   }

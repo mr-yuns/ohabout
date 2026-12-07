@@ -1,5 +1,6 @@
 // 북마크(Mac 의 app/electron/bookmarks.mjs 와 같은 규칙): 서버·계정별로 글 번호만 이 폰에 저장하고, 본문은 목록을 열 때 서버에서 받아 풀어 읽어요.
 // 저장소는 비밀이 아닌 설정 보관소(prefs, 문자열 하나)예요. 글 번호만 있어서 본문은 이 폰에 남지 않아요.
+import { t as tNow } from '@core/i18n/index.mjs';
 
 const MAX = 500;
 const ok = (n) => Number.isSafeInteger(n) && n > 0;
@@ -7,7 +8,7 @@ const ok = (n) => Number.isSafeInteger(n) && n > 0;
 export function createBookmarks({ prefs, api, scope }) {
   const key = () => {
     const s = scope();
-    if (!s) throw new Error('로그인한 뒤 사용해 주세요.');
+    if (!s) throw new Error(tNow('mobile.bridge.needLogin'));
     return `bookmarks:${s}`;
   };
   const refs = () => {
@@ -25,11 +26,11 @@ export function createBookmarks({ prefs, api, scope }) {
     has,
     /** 북마크 넣기·빼기. 넣을 때는 그 글이 지금 읽을 수 있는지 서버에 물어요(지워졌거나 잠긴 글은 안 됨). */
     async set(roomId, messageId, on) {
-      if (!ok(roomId) || !ok(messageId)) throw new Error('메시지 번호가 맞지 않아요.');
+      if (!ok(roomId) || !ok(messageId)) throw new Error(tNow('mobile.bridge.badMessageId'));
       let threadId = null;
       if (on) {
         const { message } = await api('GET', `/api/rooms/${roomId}/messages/${messageId}`);
-        if (!message || message.deleted || message.locked) throw new Error('삭제됐거나 지금 읽을 수 없는 메시지는 북마크할 수 없어요.');
+        if (!message || message.deleted || message.locked) throw new Error(tNow('mobile.bridge.cantBookmark'));
         threadId = message.threadId || null;
       }
       const next = refs().filter((r) => r.roomId !== roomId || r.messageId !== messageId);
@@ -49,7 +50,7 @@ export function createBookmarks({ prefs, api, scope }) {
         try {
           const { message } = await api('GET', `/api/rooms/${ref.roomId}/messages/${ref.messageId}`);
           if (!message || message.deleted || message.locked) return { ...ref, roomTitle: room.title, dm: !!room.dm, unavailable: true };
-          return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, dm: !!room.dm, body: message.body || message.meta?.title || (message.meta?.ladder ? '사다리 게임' : message.meta?.poll ? '투표' : message.meta?.game ? '게임' : '첨부 메시지'), authorName: message.authorName || '', svcName: message.svcName || '', createdAt: message.createdAt || '' };
+          return { ...ref, threadId: message.threadId || ref.threadId, roomTitle: room.title, dm: !!room.dm, body: message.body || message.meta?.title || (message.meta?.ladder ? tNow('mobile.activity.ladderGame') : message.meta?.poll ? tNow('room.activity.poll') : message.meta?.game ? tNow('chat.turn.kind.game') : tNow('mobile.bridge.attached')), authorName: message.authorName || '', svcName: message.svcName || '', createdAt: message.createdAt || '' };
         } catch {
           return { ...ref, roomTitle: room.title, dm: !!room.dm, unavailable: true };
         }

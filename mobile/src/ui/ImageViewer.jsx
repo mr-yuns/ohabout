@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { preloadImage } from './imagePreview.js';
+import { useT } from '@app/lib/i18n.jsx';
 import { IconButton, Spinner } from './parts.jsx';
 import { ZOOM_MIN, clampPan, clampZoom, doubleTap, fitSize, isDoubleTap, pinch, shouldDismiss } from './zoomMath.js';
 
@@ -34,7 +35,8 @@ const TAP_MS = 250;
  * @param {string} [p.waitText] src 가 비어 있을 때의 안내
  * @param {() => void} p.onClose
  */
-export default function ImageViewer({ src, alt, title, subtitle, loadFull = null, waitText = '불러오는 중', onClose }) {
+export default function ImageViewer({ src, alt, title, subtitle, loadFull = null, waitText = '', onClose }) {
+  const { t } = useT();
   const root = useRef(null);
   const stage = useRef(null);
   const img = useRef(null);
@@ -73,9 +75,9 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
   const apply = useCallback((animate = false, dragY = 0) => {
     const el = img.current;
     if (!el) return;
-    const { s, t } = view.current;
+    const { s, t: pan } = view.current;
     el.style.transition = animate ? 'transform var(--iv-dur, .22s) var(--ease, ease)' : 'none';
-    el.style.transform = `translate(-50%, -50%) translate(${t.x}px, ${t.y + dragY}px) scale(${s})`;
+    el.style.transform = `translate(-50%, -50%) translate(${pan.x}px, ${pan.y + dragY}px) scale(${s})`;
     const fade = dragY > 0 ? Math.max(0.25, 1 - dragY / 400) : 1;
     if (root.current) root.current.style.backgroundColor = fade < 1 ? `rgba(0, 0, 0, ${fade})` : '';
     if (bar.current) bar.current.style.opacity = fade < 1 ? String(fade) : '';
@@ -213,7 +215,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
   const node = (
     <div ref={root} className="viewer dark iv" role="dialog" aria-modal="true" aria-label={label}>
       <header ref={bar} className="bar viewer-bar iv-bar">
-        <div className="bar-side"><IconButton icon="Close" label="닫기" className="iv-close" onClick={close} /></div>
+        <div className="bar-side"><IconButton icon="Close" label={t('common.close')} className="iv-close" onClick={close} /></div>
         <div className="bar-title">
           <h1>{label}</h1>
           {subtitle ? <p>{subtitle}</p> : null}
@@ -228,11 +230,11 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
             onLoad={measure} onError={() => setBad(true)}
           />
         ) : null}
-        {!shown && !bad ? <div className="viewer-wait" role="status"><Spinner /><p>{waitText}</p></div> : null}
-        {bad ? <p className="viewer-wait" role="status">이 기기에서 이미지를 표시할 수 없어요.</p> : null}
+        {!shown && !bad ? <div className="viewer-wait" role="status"><Spinner /><p>{waitText || t('common.loading')}</p></div> : null}
+        {bad ? <p className="viewer-wait" role="status">{t('mobile.viewer.imageBad')}</p> : null}
       </div>
-      {shown && !bad && full === 'loading' ? <p className="iv-note" role="status"><Spinner small /> 선명한 이미지를 받는 중</p> : null}
-      {shown && !bad && full === 'failed' ? <p className="iv-note" role="status">선명한 이미지를 받지 못해 작은 그림으로 보여요</p> : null}
+      {shown && !bad && full === 'loading' ? <p className="iv-note" role="status"><Spinner small /> {t('mobile.viewer.fullLoading')}</p> : null}
+      {shown && !bad && full === 'failed' ? <p className="iv-note" role="status">{t('mobile.viewer.fullFailed')}</p> : null}
     </div>
   );
   return typeof document === 'undefined' ? node : createPortal(node, document.body);
