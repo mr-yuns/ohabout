@@ -1,7 +1,8 @@
 // ci/check-hangul.mjs: 번역하지 않은 한글 줄 세기(주석·마커·허용 글로 건너뛰기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countHangul, globToRegExp, parseAllow } from '../../ci/check-hangul.mjs';
+import { spawnSync } from 'node:child_process';
+import { STRICT_ROOTS, countHangul, globToRegExp, parseAllow, strictFiles } from '../../ci/check-hangul.mjs';
 
 test('주석 줄과 마커로 감싼 줄은 세지 않고 코드의 한글 줄만 센다', () => {
   const src = [
@@ -44,4 +45,18 @@ test('모든 i18n 사전 폴더는 건너뛴다', async () => {
   const { scan } = await import('../../ci/check-hangul.mjs');
   const r = scan(new URL('../../', import.meta.url).pathname);
   assert.ok(!Object.keys(r.files).some((f) => /\/i18n\//.test(f)));
+});
+
+test('app/src 는 엄격: 한글이 한 줄도 남지 않았고, 새 한글이 들어오면 CI 가 실패한다', async () => {
+  assert.deepEqual(STRICT_ROOTS, ['app/src']);
+  const root = new URL('../../', import.meta.url).pathname;
+  const { scan, parseAllow: parse } = await import('../../ci/check-hangul.mjs');
+  const { readFileSync } = await import('node:fs');
+  const result = scan(root, parse(readFileSync(`${root}ci/hangul-allow.txt`, 'utf8')));
+  assert.deepEqual(strictFiles(result), {}, 'app/src 에 번역하지 않은 한글이 남아 있어요');
+  // 다른 폴더는 보고만: 엄격 대상은 app/src 파일뿐
+  assert.deepEqual(strictFiles({ files: { 'app/src/a.jsx': 2, 'app/core/b.mjs': 5, 'app/srcs/c.js': 1, 'mobile/src/d.jsx': 3 } }), { 'app/src/a.jsx': 2 });
+  // 명령줄: 지금은 0 으로 끝남(app/core 등 다른 폴더의 남은 한글은 막지 않음)
+  const run = spawnSync(process.execPath, [`${root}ci/check-hangul.mjs`], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
 });

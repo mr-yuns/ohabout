@@ -2,7 +2,8 @@
 // 번역하지 않은 한글이 코드에 얼마나 남았는지 세어 보여 줍니다(국제화 진행 지표).
 // 사용: node ci/check-hangul.mjs [--strict] [--json]
 //   --json    { total, files: { 경로: 개수 } } 를 출력
-//   --strict  하나라도 남아 있으면 종료 코드 1
+//   --strict  하나라도 남아 있으면 종료 코드 1(모든 폴더)
+//   (옵션 없이도 STRICT_ROOTS 의 폴더에 한 줄이라도 있으면 종료 코드 1: 번역을 끝낸 폴더는 새 한글이 들어오지 못하게 막고, 나머지는 보고만 합니다)
 // 세는 곳: app/src, app/core, app/electron, mobile/src, server/src 의 .js/.jsx/.mjs/.cjs 에서 한글이 든 줄.
 // 건너뛰는 것: 주석 줄(//, /*, *), **/i18n/** (사전 파일: en 의 한글은 app/test/i18nDict.test.mjs 가 지킴) , 시험 폴더, ci/hangul-allow.txt 의 글로,
 //   그 줄에 `// hangul-ok` 가 있는 줄, `// hangul-ok-start` ~ `// hangul-ok-end` 사이.
@@ -11,6 +12,12 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOTS = ['app/src', 'app/core', 'app/electron', 'mobile/src', 'server/src'];
+// 번역을 끝내서 새 한글을 막는 폴더(2단계 끝: Mac 화면). 다른 폴더는 각 단계가 끝날 때 여기에 더합니다.
+export const STRICT_ROOTS = ['app/src'];
+/** 결과(scan)에서 STRICT_ROOTS 안에 한글이 남은 파일만 { 경로: 줄 수 }. */
+export function strictFiles(result) {
+  return Object.fromEntries(Object.entries(result.files).filter(([file]) => STRICT_ROOTS.some((root) => file.startsWith(`${root}/`))));
+}
 const EXT = /\.(?:js|jsx|mjs|cjs)$/;
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 const SKIP_DIRS = new Set(['node_modules', 'test', 'tests', '__tests__', 'dist', 'build']);
@@ -103,6 +110,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else {
     for (const [file, n] of Object.entries(result.files).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) console.log(`${String(n).padStart(6)}  ${file}`);
     console.log(`${String(result.total).padStart(6)}  total (${Object.keys(result.files).length} files)`);
+  }
+  const blocked = strictFiles(result);
+  if (Object.keys(blocked).length) {
+    console.error(`번역하지 않은 한글이 ${STRICT_ROOTS.join(', ')} 에 남아 있어요(새 한글은 t() 로 옮기거나, 보내는 글이면 // hangul-ok: <까닭>):`);
+    for (const [file, n] of Object.entries(blocked)) console.error(`${String(n).padStart(6)}  ${file}`);
+    process.exit(1);
   }
   if (process.argv.includes('--strict') && result.total > 0) process.exit(1);
 }

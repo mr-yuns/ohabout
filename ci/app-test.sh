@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 for d in "$HOME"/.nvm/versions/node/*/bin /opt/homebrew/bin /usr/local/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done
 export PATH
 
+# 번역을 끝낸 폴더(app/src)에 새 한글이 들어오면 실패합니다(ci/check-hangul.mjs 의 STRICT_ROOTS). 다른 폴더는 보고만 합니다.
+node ci/check-hangul.mjs | tail -1
+
 # 앱 시험은 방 서버를 직접 띄워 확인하므로 서버 쪽 의존성도 설치합니다.
 (cd server && npm ci --no-audit --no-fund)
 cd app
