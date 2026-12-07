@@ -398,4 +398,15 @@ export default {
   },
   stopped: 'Stopped',
   stoppedDot: 'Stopped.',
+  // AI runner errors in plain words (electron/aiError.mjs friendlyAiError). name is the platform name; the reset time is as written (hour, minute, ap: am, pm, or empty for 24-hour)
+  aiError: {
+    model: "This model isn't available in {name}. Choose another one from the model menu.",
+    launch: "Couldn't start {name}. Check that it's installed.",
+    limitAt: (p) => `${p.name} hit its usage limit. You can try again after ${p.ap ? `${p.hour % 12 || 12}:${p.minute} ${p.ap === 'am' ? 'AM' : 'PM'}` : `${p.hour}:${p.minute}`}.`,
+    limit: '{name} hit its usage limit. Try again after the limit resets.',
+    login: 'You need to sign in to {name}. Sign in from the {name} app or Terminal, then try again.',
+    network: "Couldn't connect to {name}. Check your internet connection and try again in a moment.",
+    unfinished: "{name} couldn't finish the task.",
+    relay: '{name} reported this error: {detail}',
+  },
 };

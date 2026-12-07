@@ -71,3 +71,33 @@ test('sealed·서비스 봇 대화·방 기억: 화면까지 닿는 안내는 �
   const store = new BotMemoryStore({ api: async () => ({}), me: () => me });
   keyed(await caught(() => store.load(0)), '채널·다이렉트 메시지 번호가 맞지 않아요.');
 });
+
+test('aiError: AI 실행부 오류 안내는 이 Mac 의 언어로 쓰고, 한도가 풀리는 때는 글이 아니라 시각으로 읽어요', async () => {
+  const { friendlyAiError } = await import('../electron/aiError.mjs');
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const cases = [
+    [new Error('model_not_found'), 'Claude에서 이 모델을 사용할 수 없어요. 모델 메뉴에서 다시 선택해 주세요.'],
+    [Object.assign(new Error('spawn claude ENOENT'), { code: 'missing' }), 'Claude를 실행하지 못했어요. 설치를 확인해 주세요.'],
+    [new Error('usage limit reached · resets 3:05pm'), 'Claude 사용 한도에 걸렸어요. 오후 3:05 이후에 다시 할 수 있어요.'],
+    [new Error('rate limit, try again at 14:05'), 'Claude 사용 한도에 걸렸어요. 14:05 이후에 다시 할 수 있어요.'],
+    [new Error('429 Too Many Requests'), 'Claude 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.'],
+    [new Error('401 Unauthorized'), 'Claude 로그인이 필요해요. Claude 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.'],
+    [new Error('ECONNRESET'), 'Claude에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.'],
+    [new Error(''), 'Claude 작업을 끝내지 못했어요.'],
+    [new Error('weird thing'), 'Claude가 알려 준 오류를 그대로 옮겨요: weird thing'],
+  ];
+  const before = getLocale();
+  try {
+    setLocale('ko');
+    for (const [e, ko] of cases) assert.equal(friendlyAiError(e, 'claude'), ko);
+    setLocale('en');
+    for (const [e] of cases) assert.doesNotMatch(friendlyAiError(e, 'claude'), HANGUL);
+    assert.equal(friendlyAiError(new Error('usage limit reached · resets 3:05pm'), 'claude'), 'Claude hit its usage limit. You can try again after 3:05 PM.');
+    const limited = new Error('usage limit reached · resets 3:05pm');
+    friendlyAiError(limited, 'claude');
+    assert.equal(limited.code, 'ai_limit');
+    const at = new Date(limited.resetAt);
+    assert.deepEqual([at.getHours(), at.getMinutes()], [15, 5]);
+    assert.ok(limited.resetAt > Date.now() - 1000);
+  } finally { setLocale(before); }
+});

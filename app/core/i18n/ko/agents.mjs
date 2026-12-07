@@ -398,4 +398,15 @@ export default {
   },
   stopped: '멈췄어요',
   stoppedDot: '멈췄어요.',
+  // AI 실행부 오류를 쉬운 말로(electron/aiError.mjs friendlyAiError). name 은 플랫폼 이름, 한도가 풀리는 시각은 적힌 그대로(hour·minute, ap: am·pm·빈 글 = 24시간)
+  aiError: {
+    model: '{name}에서 이 모델을 사용할 수 없어요. 모델 메뉴에서 다시 선택해 주세요.',
+    launch: '{name}를 실행하지 못했어요. 설치를 확인해 주세요.',
+    limitAt: (p) => `${p.name} 사용 한도에 걸렸어요. ${p.ap ? `${p.ap === 'am' ? '오전' : '오후'} ${p.hour % 12 || 12}:${p.minute}` : `${p.hour}:${p.minute}`} 이후에 다시 할 수 있어요.`,
+    limit: '{name} 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.',
+    login: '{name} 로그인이 필요해요. {name} 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.',
+    network: '{name}에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.',
+    unfinished: '{name} 작업을 끝내지 못했어요.',
+    relay: '{name}가 알려 준 오류를 그대로 옮겨요: {detail}',
+  },
 };
