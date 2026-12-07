@@ -41,7 +41,7 @@ import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-si
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
-import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, withStageRoles } from './stages.js';
+import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
@@ -429,6 +429,8 @@ const grantText = ({ kind, targetId, version, userId, publicKey, by, prev, proof
 const replacementProofText = ({ serverId, userId, publicKey, signPublicKey, expiresAt, requestId }) =>
   `${KEY_LABEL}/replacement|server:${serverId}|user:${userId}|public:${publicKey}|sign:${signPublicKey}|expires:${expiresAt}${requestId ? `|request:${requestId}` : ''}`;
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
+// 구성원 역할: 예전 앱이 맞추지 못하는 기본 역할 표기('Design' 등)는 저장 이름(한국어)으로(stageRoles.mjs storedRole)
+const cleanRole = (v) => storedRole(clean(v, LIMITS.role));
 // 보이지 않는 글자(제어·서식 문자)를 sub 로 바꿉니다. 다만 그림 글자 사이를 잇는 ZWJ(👩‍💻)는 남깁니다(빼면 이모지가 둘로 쪼개짐).
 // 이모지 이형 선택자(U+FE0E·FE0F)는 서식 문자가 아니라(Mn) 처음부터 남습니다. 글자 사이에 숨긴 ZWJ 는 그대로 뺍니다.
 const HIDDEN_RE = /((?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))|[\p{Cc}\p{Cf}]/gu;
@@ -6844,7 +6846,7 @@ export function createRoomServer({
       // 봇끼리 서로 부르기는 채널마다 정하는 값(rooms.bot_chain, 기본 켜짐)이고, 설정 › 봇의 bot.chain 은 새 채널의 처음 값이에요. 이미 있는 채널은 건드리지 않아요.
       if (cleanBot(settingOf(user.id, 'bot')).chain === false) q.setBotChain.run(0, t, roomId);
       // 만든 사람은 이 방의 AI를 정한 것으로 둡니다. 기본 AI를 아직 고르지 않은 앱은 chosen: false 를 보내, 고른 뒤 방을 열 때 맞출 수 있게 합니다.
-      setMember(roomId, user.id, clean(b.role, LIMITS.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
+      setMember(roomId, user.id, cleanRole(b.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
       // 새 대화를 만든 사람의 봇 플랫폼은 기본 플랫폼으로 시작해요(기본 따르기). 앱이 pinned: true 로 보내면 고정해요.
       if (b.pinned === true) q.setAiPinned.run(1, roomId, user.id);
       const invites = Array.isArray(b.invite) ? b.invite.slice(0, 50) : [];
@@ -6852,7 +6854,7 @@ export function createRoomServer({
       for (const inv of invites) {
         const u = q.userById.get(Number(inv.userId));
         if (u && u.status === 'active' && u.id !== user.id && inSpace(space.id, u.id) && seen.has(u.id)) { // 같은 공간 구성원 가운데 내가 볼 수 있는 사람만 초대됩니다.
-          setMember(roomId, u.id, clean(inv.role, LIMITS.role), 'none', 0, t);
+          setMember(roomId, u.id, cleanRole(inv.role), 'none', 0, t);
           notifyUser(u.id, 'invited', { roomId, roomTitle: title, from: user.name });
         }
       }
@@ -7042,7 +7044,7 @@ export function createRoomServer({
       // 방을 처음 열 때의 기본 AI 적용은 다른 창에서 명시 선택이 먼저 끝났을 수 있습니다.
       // 조건부 요청은 최신 DB 줄을 다시 확인해 이미 고른 값은 절대 덮지 않습니다.
       if (b.onlyIfUnchosen === true && (existing.ai_chosen || existing.ai !== 'none')) return roomSnapshot(roomId, user.id);
-      const role = b.onlyIfUnchosen === true ? existing.role : clean(b.role, LIMITS.role);
+      const role = b.onlyIfUnchosen === true ? existing.role : cleanRole(b.role);
       // 본인이 역할·AI 를 보냈으므로 "정했음"으로 올립니다(앱이 조용히 기본 AI로 맞추는 요청도 같음). chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 앱.
       setMember(roomId, user.id, role, b.ai, lastId, now(), lastId, b.chosen !== false);
       // 봇 플랫폼 고정(docs/features.md "봇"): 기본 플랫폼으로 조용히 맞추는 요청(onlyIfUnchosen)·pinned: false 는 기본 따르기, 그 밖에 사람이 고른 플랫폼은 이 대화에 고정.
@@ -7158,7 +7160,7 @@ export function createRoomServer({
       // 그때의 설정이 그 사람의 시작점(from_id)에 굳습니다. 읽은 자리는 두 경우 모두 지금 마지막 글이라 이전 글이 안 읽은 글로 쏟아지지 않습니다.
       // 꺼진 방에서도 열쇠는 지난 번호까지 건넵니다(방의 상태가 지난 번호로 잠겨 있을 수 있음): 이전 글은 서버가 주지 않는 것으로 막습니다.
       const keys = keyList(b.keys, 'version');
-      const invited = addInvitedRoomMember(q.room.get(roomId), target, clean(b.role, LIMITS.role), user);
+      const invited = addInvitedRoomMember(q.room.get(roomId), target, cleanRole(b.role), user);
       if (keys.length) storeUserKeys('room', roomId, target, keys, user);
       else if (invited) keysChanged([target.id], 'room', roomId);
       return { members: membersOut(roomId, user.id) };
@@ -7188,7 +7190,7 @@ export function createRoomServer({
       const token = crypto.randomBytes(32).toString('base64url');
       const time = clock();
       const at = isoAt(time);
-      const row = q.addInviteLink.run(room.id, user.id, email, clean(b.role, LIMITS.role), inviteLinkHash(token), at, isoAt(time + INVITE_LINK_TTL_MS), ACTIVE_INVITE_LINK_LIMIT);
+      const row = q.addInviteLink.run(room.id, user.id, email, cleanRole(b.role), inviteLinkHash(token), at, isoAt(time + INVITE_LINK_TTL_MS), ACTIVE_INVITE_LINK_LIMIT);
       if (!row.changes) throw new HttpError(429, 'too_many_invite_links', 'errors.too_many_invite_links', undefined, { activeInviteLinkLimit: ACTIVE_INVITE_LINK_LIMIT });
       return { invite: inviteLinkOut(q.inviteLink.get(room.id, row.lastInsertRowid), at), token };
     }),
