@@ -676,14 +676,23 @@ function numericPrivate(t) {
   return false;
 }
 
-export function outboundProblem(text, { paths = [], macName = '', userName = '', allowEmails = [] } = {}) {
+// 걸린 것의 코드 → 사전 글(main.extGuard.problem.*). 화면·로그에는 코드를 지금 언어의 글로 바꿔 보여요.
+const PROBLEM_CODES = ['botPath', 'macPath', 'internalHost', 'macName', 'email'];
+/** 걸린 것의 이름표(코드 → 지금 언어의 글). 모르는 코드는 그대로. */
+export const outboundLabel = (code, trans = tr) => (PROBLEM_CODES.includes(code) ? trans(`main.extGuard.problem.${code}`) : String(code));
+
+/** 걸린 것들의 코드(botPath·macPath·internalHost·macName·email). 비면 통과. */
+export function outboundCodes(text, { paths = [], macName = '', userName = '', allowEmails = [] } = {}) {
   const t = String(text || '');
   const out = [];
-  if (paths.filter((p) => typeof p === 'string' && p.length > 3).some((p) => t.includes(p))) out.push(tr('main.extGuard.botFolderRepositoryPath'));
-  if (MAC_PATH_RE.test(t) || (userName && new RegExp(`(^|[^A-Za-z0-9_.-])${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9_.-]|$)`).test(t) && userName.length >= 3)) out.push(tr('main.extGuard.macsUserNamePath'));
-  if (PRIVATE_IP_RE.test(t) || INTERNAL_HOST_RE.test(t) || numericPrivate(t)) out.push(tr('main.extGuard.internalHostIp'));
-  if (macName && macName.length >= 3 && t.toLowerCase().includes(macName.toLowerCase())) out.push(tr('main.extGuard.macName'));
+  if (paths.filter((p) => typeof p === 'string' && p.length > 3).some((p) => t.includes(p))) out.push('botPath');
+  if (MAC_PATH_RE.test(t) || (userName && new RegExp(`(^|[^A-Za-z0-9_.-])${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9_.-]|$)`).test(t) && userName.length >= 3)) out.push('macPath');
+  if (PRIVATE_IP_RE.test(t) || INTERNAL_HOST_RE.test(t) || numericPrivate(t)) out.push('internalHost');
+  if (macName && macName.length >= 3 && t.toLowerCase().includes(macName.toLowerCase())) out.push('macName');
   const allow = new Set(allowEmails.map((e) => String(e).toLowerCase()));
-  if ((t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || []).some((e) => !allow.has(e.toLowerCase()) && !/@users\.noreply\.github\.com$/i.test(e))) out.push(tr('main.extGuard.emailAddress'));
+  if ((t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || []).some((e) => !allow.has(e.toLowerCase()) && !/@users\.noreply\.github\.com$/i.test(e))) out.push('email');
   return out;
 }
+
+/** outboundCodes 를 지금 언어의 이름표 목록으로(비면 통과). */
+export const outboundProblem = (text, opts = {}, trans = tr) => outboundCodes(text, opts).map((c) => outboundLabel(c, trans));

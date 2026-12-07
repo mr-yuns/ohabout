@@ -3,6 +3,7 @@
 // Functions here never loop or size anything by a numeric param (app/test/l10n.test.mjs).
 import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
+import main from './main.mjs';
 
 // Names of private safe-run results (notes.local.orch.secret*), decision labels (notes.local.orch.decided)
 const WHAT = { summary: 'summary' };
@@ -72,9 +73,17 @@ const chipLine = (p, h) => [p.pr ? `PR #${p.pr} ${p.url}` : p.branch ? `Branch $
 const HANDOFF_POINTER = 'Handoff notes are in the progress stages.';
 const SRC = { mail: 'that email', event: 'that event' };
 const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
-const HELD = { secret: 'couldn\'t hide the secrets', owner: 'not confirmed by the owner', outbound: 'it may share something private' }; // problems are Korean labels from the outbound check: ko only
+// What the outbound check found (codes joined by commas, names in main.extGuard.problem). Older cards hold Korean names: those are not shown here.
+const problemNames = (codes) => {
+  const list = String(codes || '').split(',').map((c) => c.trim()).filter(Boolean);
+  return list.length && list.every((c) => Object.hasOwn(main.extGuard.problem, c)) ? list.map((c) => main.extGuard.problem[c]).join(', ') : 'something private';
+};
+const HELD = { secret: 'couldn\'t hide the secrets', owner: 'not confirmed by the owner', outbound: (p) => `it may share ${problemNames(p.problems)}` };
+// The codes connectTools.replyBack sends (ownerCheck, outboundProblems) mean the same reasons.
+const HELD_ALIAS = { ownerCheck: 'owner', outboundProblems: 'outbound' };
 const heldWhy = (p) => {
-  const id = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const raw = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const id = HELD_ALIAS[raw] || raw;
   if (!Object.hasOwn(HELD, id)) return p.reason || '';
   return typeof HELD[id] === 'function' ? HELD[id](p) : HELD[id];
 };
@@ -567,8 +576,8 @@ export default {
       pushCi: '"{bot}" changed CI, build script or repository settings files. Check before pushing to the repository.',
       pushCiFiles: (p) => `CI, build script or repository settings files changed: ${p.files}${p.more ? ' and more' : ''}. Pushing may run CI with the repository's secrets.`,
       pushBranchOnly: 'If not allowed, the changes are only committed to a branch on this Mac.',
-      outboundAsk: '{what} contains {problems}. Use it anyway?',
-      replyAsk: 'The reply to {where} contains {problems}. Send it anyway?',
+      outboundAsk: (p) => `${p.what} contains ${problemNames(p.problems)}. Use it anyway?`,
+      replyAsk: (p) => `The reply to ${p.where} contains ${problemNames(p.problems)}. Send it anyway?`,
       replyCheck: (p) => `Checking before sending the reply of a run ${p.mixed ? 'called in a thread with others\' messages' : 'started by someone else'} to ${p.where}. Make sure it doesn't include the bot's memory, instructions or contents of folders it reads (you can turn this off in rules or bot settings).`,
       that: {
         mail: 'that email',

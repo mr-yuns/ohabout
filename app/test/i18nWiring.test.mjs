@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { claudeTurn } from '../electron/ai/claude.mjs';
 import { SoloRunner, homeAsk, deleteAsk, narrowedNotice } from '../electron/soloRunner.mjs';
 import { soloKey } from '../electron/soloScope.mjs';
+import { replyBack } from '../electron/serviceBots/connectTools.mjs';
+import { outboundCodes, outboundProblem } from '../electron/serviceBots/extGuard.mjs';
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 const src = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -81,4 +83,26 @@ test('4. 폴더를 쓸 수 없는 까닭은 코드에서 만들어요: 확인 �
   assert.equal(kos[7], '‘Documents’ 폴더에서 터미널을 열까요? ~/Documents 전체예요.');
   for (const x of ens) assert.doesNotMatch(x, HANGUL);
   assert.equal(ens[6], 'Use agents in "Documents"? This is all of ~/Documents.');
+});
+
+test('3. 나가는 글 검사에 걸린 것은 코드로 오고, 보여 줄 때 지금 언어의 글로 바뀌어요', async () => {
+  const text = '/Users/me/svcbots/3 와 kim@example.com 을 봤어요';
+  assert.deepEqual(outboundCodes(text, { paths: ['/Users/me/svcbots/3'] }), ['botPath', 'macPath', 'email']);
+  const held = await replyBack({ api: async () => ({}), runId: 1, text, guard: { paths: ['/Users/me/svcbots/3'] }, confirm: async (codes) => { assert.deepEqual(codes, ['botPath', 'macPath', 'email']); return false; } });
+  assert.deepEqual([held.state, held.code, held.params], ['held', 'outboundProblems', { problems: 'botPath,macPath,email' }]);
+  assert.equal(held.reason, '봇 폴더·저장소 경로, 이 Mac의 사용자 이름·경로, 메일 주소', '실행 기록의 까닭은 늘 한국어');
+  const card = { reply: 'held', rWhere: 'owner/repo#3', rCode: held.code, rProblems: held.params.problems };
+  const ask = { what: 'PR 본문', where: 'owner/repo#3', problems: 'macPath,email' };
+  assert.equal(t('notes.svc.note', card), 'owner/repo#3에 답하지 않았어요(봇 폴더·저장소 경로, 이 Mac의 사용자 이름·경로, 메일 주소).');
+  assert.equal(t('notes.local.svc.outboundAsk', ask), 'PR 본문에 이 Mac의 사용자 이름·경로, 메일 주소가 들어 있어요. 그래도 쓸까요?');
+  assert.equal(t('notes.local.svc.replyAsk', { ...ask, problems: 'internalHost' }), 'owner/repo#3에 보낼 답에 내부 호스트·IP가 들어 있어요. 그래도 보낼까요?');
+  assert.deepEqual(outboundProblem('kim@example.com'), ['메일 주소']);
+  setLocale('en');
+  const enAsk = { ...ask, what: 'The PR description' };
+  const en = [t('notes.svc.note', card), t('notes.local.svc.outboundAsk', enAsk), t('notes.local.svc.replyAsk', enAsk), t('main.connectTools.outboundProblems', held.params), ...outboundProblem(text, { paths: ['/Users/me/svcbots/3'] })];
+  for (const x of en) assert.doesNotMatch(x, HANGUL);
+  assert.equal(en[1], "The PR description contains this Mac's user name or path, email address. Use it anyway?");
+  assert.equal(en[0], "Didn't reply on owner/repo#3 (it may share bot folder or repository path, this Mac's user name or path, email address).");
+  // 옛 카드(한국어 이름표 목록)는 영어 글에 섞이지 않고 일반 문장으로
+  assert.doesNotMatch(t('notes.svc.note', { ...card, rProblems: '메일 주소' }), HANGUL);
 });

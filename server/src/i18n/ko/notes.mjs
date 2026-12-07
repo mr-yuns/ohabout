@@ -4,6 +4,7 @@
 // 이 영역의 함수는 params 수 값으로 되풀이하거나 크기를 정하지 않아요(app/test/l10n.test.mjs).
 import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom, thisRoom } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
+import main from './main.mjs';
 
 // 내 기록에만 남는 안전 실행 결과의 이름(notes.local.orch.secret*), 판정 이름표(notes.local.orch.decided)
 const WHAT = { summary: '요약' };
@@ -70,9 +71,14 @@ const HANDOFF_POINTER = '넘길 내용은 진행 단계에서 볼 수 있어요.
 // 결과 카드의 원본 답 한 줄(serviceBots/runner.mjs): where 는 곳 이름(없으면 src 로 '원본'·'그 이메일'·'그 일정'), reason·error 는 까닭 글.
 const SRC = { mail: '그 이메일', event: '그 일정' };
 // 답하지 않은 까닭(reason): '@secret' 은 비밀값, code(원본 답 도구 connectTools 가 준 까닭 코드)는 아래 글로, 모르는 코드·옛 값은 까닭 글 그대로.
-const HELD = { secret: '비밀값을 가리지 못함', owner: '주인 확인', outbound: (p) => p.problems || '' };
+// 나가는 글 검사에 걸린 것(코드를 쉼표로 이음, main.extGuard.problem 의 이름). 옛 카드의 한국어 이름표 목록은 그대로 읽어요.
+const problemNames = (codes) => String(codes || '').split(',').map((c) => c.trim()).filter(Boolean).map((c) => (Object.hasOwn(main.extGuard.problem, c) ? main.extGuard.problem[c] : c));
+const HELD = { secret: '비밀값을 가리지 못함', owner: '주인 확인', outbound: (p) => problemNames(p.problems).join(', ') };
+// connectTools.replyBack 의 code(ownerCheck·outboundProblems)도 같은 까닭이에요.
+const HELD_ALIAS = { ownerCheck: 'owner', outboundProblems: 'outbound' };
 const heldWhy = (p) => {
-  const id = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const raw = p.code || (typeof p.reason === 'string' && p.reason.startsWith('@') ? p.reason.slice(1) : '');
+  const id = HELD_ALIAS[raw] || raw;
   if (!Object.hasOwn(HELD, id)) return p.reason || '';
   return typeof HELD[id] === 'function' ? HELD[id](p) : HELD[id];
 };
@@ -583,8 +589,8 @@ export default {
       pushCi: (p) => `‘${p.bot}’${roomJosa(p.bot, '이/가')} CI·빌드 스크립트·저장소 설정 파일을 바꿨어요. 저장소에 올리기 전에 확인해 주세요.`,
       pushCiFiles: (p) => `CI·빌드 스크립트·저장소 설정 파일이 바뀌었어요: ${p.files}${p.more ? ' 외' : ''}. 올리면 CI 가 저장소 비밀값과 함께 돌 수 있어요.`,
       pushBranchOnly: '허용하지 않으면 이 Mac 의 브랜치에만 커밋해 둬요.',
-      outboundAsk: (p) => `${p.what}에 ${p.problems}${roomJosa(p.last, '이/가')} 들어 있어요. 그래도 쓸까요?`,
-      replyAsk: (p) => `${p.where}에 보낼 답에 ${p.problems}${roomJosa(p.last, '이/가')} 들어 있어요. 그래도 보낼까요?`,
+      outboundAsk: (p) => `${p.what}에 ${problemNames(p.problems).join(', ')}${roomJosa(problemNames(p.problems).at(-1), '이/가')} 들어 있어요. 그래도 쓸까요?`,
+      replyAsk: (p) => `${p.where}에 보낼 답에 ${problemNames(p.problems).join(', ')}${roomJosa(problemNames(p.problems).at(-1), '이/가')} 들어 있어요. 그래도 보낼까요?`,
       replyCheck: (p) => `${p.mixed ? '남의 글이 섞인 스레드에서 부른' : '남이 시작한'} 실행의 답을 ${p.where}에 보내기 전에 확인해요. 봇의 기억·지시문·읽을 폴더 내용이 들어 있지 않은지 봐 주세요(규칙·봇 설정에서 끌 수 있어요).`,
       that: {
         mail: '그 이메일',

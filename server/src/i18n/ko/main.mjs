@@ -1,7 +1,10 @@
 // main (한국어): Mac 메인 프로세스가 이 Mac 화면에만 보여 주는 글 — 화면에 던지는 오류, 알림 줄, 승인 창 설명, 필드 이름.
 // 한국어 원문은 이 파일에서 한 글자도 바꾸지 않아요(옛 코드의 글 그대로).
 
-export default {
+// 나가는 글 검사에 걸린 것의 코드 목록 → 이름표(extGuard.problem)
+const problemLabels = (codes) => String(codes || '').split(',').map((c) => c.trim()).filter(Boolean).map((c) => (Object.hasOwn(main.extGuard.problem, c) ? main.extGuard.problem[c] : c)).join(', ');
+
+const main = {
   app: {
     options: '\n\n옵션: {options}',
     file: '파일: {path}\n\n{content}',
@@ -417,11 +420,13 @@ export default {
     deletingDecliningEvents: '일정 지우기·거절',
     sendingDeletingMail: '메일 보내기·지우기',
     writingDirectlyGithubGitlab: 'GitHub·GitLab 저장소에 바로 쓰기',
-    botFolderRepositoryPath: '봇 폴더·저장소 경로',
-    macsUserNamePath: '이 Mac의 사용자 이름·경로',
-    internalHostIp: '내부 호스트·IP',
-    macName: 'Mac 이름',
-    emailAddress: '메일 주소',
+    problem: {
+      botPath: '봇 폴더·저장소 경로',
+      macPath: '이 Mac의 사용자 이름·경로',
+      internalHost: '내부 호스트·IP',
+      macName: 'Mac 이름',
+      email: '메일 주소',
+    },
     tool: {
       gmail_send: '메일 보내기',
       calendar_delete: '일정 지우기',
@@ -1265,7 +1270,8 @@ export default {
   },
   connectTools: {
     ownerCheck: '주인 확인',
-    outboundProblems: '{problems}',
+    // problems: 걸린 것의 코드(쉼표로 이음, extGuard.problem 의 이름). 모르는 코드(옛 한국어 이름표)는 그대로
+    outboundProblems: (p) => problemLabels(p.problems),
   },
   flowBrief: {
     reason: {
@@ -1280,3 +1286,5 @@ export default {
     linkTitle: '참고 링크',
   },
 };
+
+export default main;

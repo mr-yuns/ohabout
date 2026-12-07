@@ -3,7 +3,10 @@
 // "in this channel" / "in this direct message" / "here" from a room kind ('dm' | 'channel' | null).
 const inRoom = (k) => (k === 'dm' ? 'in this direct message' : k === 'channel' ? 'in this channel' : 'here');
 
-export default {
+// Codes of what the outbound check found (comma separated) -> names (extGuard.problem)
+const problemLabels = (codes) => String(codes || '').split(',').map((c) => c.trim()).filter(Boolean).map((c) => (Object.hasOwn(main.extGuard.problem, c) ? main.extGuard.problem[c] : c)).join(', ');
+
+const main = {
   app: {
     options: '\n\nOptions: {options}',
     file: 'File: {path}\n\n{content}',
@@ -419,11 +422,13 @@ export default {
     deletingDecliningEvents: 'deleting or declining events',
     sendingDeletingMail: 'sending or deleting mail',
     writingDirectlyGithubGitlab: 'writing directly to a GitHub or GitLab repository',
-    botFolderRepositoryPath: 'bot folder or repository path',
-    macsUserNamePath: "this Mac's user name or path",
-    internalHostIp: 'internal host or IP',
-    macName: 'Mac name',
-    emailAddress: 'email address',
+    problem: {
+      botPath: 'bot folder or repository path',
+      macPath: "this Mac's user name or path",
+      internalHost: 'internal host or IP',
+      macName: 'Mac name',
+      email: 'email address',
+    },
     tool: {
       gmail_send: 'Send mail',
       calendar_delete: 'Delete an event',
@@ -1267,7 +1272,8 @@ export default {
   },
   connectTools: {
     ownerCheck: 'Owner check',
-    outboundProblems: 'Held for your check: {problems}',
+    // problems: codes of what was found, comma separated (names in extGuard.problem); unknown codes (older Korean labels) pass through
+    outboundProblems: (p) => `Held for your check: ${problemLabels(p.problems)}`,
   },
   flowBrief: {
     reason: {
@@ -1282,3 +1288,5 @@ export default {
     linkTitle: 'Reference link',
   },
 };
+
+export default main;
