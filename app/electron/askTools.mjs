@@ -276,7 +276,7 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
       if (!isObject(bot) || bot.id !== id) return refuse(ASK_TOOL_TEXT.bot);
       const found = await d.triggers?.(id);
       const settings = isObject(bot.settings) ? bot.settings : {};
-      const purpose = typeof settings.purpose === 'string' ? d.screen?.(settings.purpose) ?? settings.purpose : '';
+      const purpose = typeof settings.purpose === 'string' ? (d.screen?.(settings.purpose) ?? '') : '';
       const triggers = (Array.isArray(found) ? found : []).filter(isObject).slice(0, ASK_TOOL_LIMITS.listItems)
         .map((t) => ({ id: t.id, kind: line(t.kind, 40), state: line(t.state, 40), nextAt: t.nextAt ?? null, lastAt: t.lastAt ?? null, connected: t.connectorId != null }));
       known.bots.add(id);

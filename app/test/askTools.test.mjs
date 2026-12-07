@@ -340,3 +340,30 @@ test('joinedRoomsOf: 색인의 방 + 방 상태, 종류를 모르면 다이렉�
     { id: 2, title: '?', spaceId: 10, dm: true, archived: false, mute: 'on' },
   ]);
 });
+
+test('service_bot_info: 가릴 수 없으면(screen 이 null) 목적 글은 보내지 않아요', async () => {
+  const bot = { id: 7, name: '봇', handle: 'b', thisMac: true, settings: { platform: 'claude', purpose: '토큰 sk-SECRET 으로 배포' } };
+  for (const screen of [() => null, undefined]) {
+    const deps = fakeDeps({ bot: async () => bot });
+    if (screen) deps.screen = screen; else delete deps.screen;
+    const s = createAskSession({ deps });
+    const text = (await s.call('service_bot_info', { id: 7 })).content[0].text;
+    assert.doesNotMatch(text, /SECRET/);
+    assert.equal(JSON.parse(text).purpose, '');
+    s.close();
+  }
+});
+
+test('search_messages: 6000자를 넘는 묶음은 글 단위로 잘리고 번호가 이어져요', async () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, roomId: 1, threadId: null, roomTitle: '배포 준비', authorName: '가온', authorIsAi: false, createdAt: '2026-12-05T00:00:00.000Z', text: `${i}번 ` + '가'.repeat(500) }));
+  const s = createAskSession({ deps: fakeDeps({ index: { excerpts: () => rows } }) });
+  s.seed({ excerpts: [{ n: 1 }, { n: 2 }] });
+  const text = (await s.call('search_messages', { query: '배포' })).content[0].text;
+  const r = JSON.parse(text);
+  assert.ok(text.length <= 6000, `길이 ${text.length}`);
+  assert.ok(r.messages.length > 0 && r.messages.length < 20, '일부만 담겨요');
+  assert.deepEqual(r.messages.map((m) => m.n), r.messages.map((_, i) => 3 + i));
+  assert.match(r.messages.at(-1).text, new RegExp(`^${r.messages.length - 1}번 가{500}$`), '잘린 글 없이 글 단위로 끝나요');
+  assert.deepEqual(s.excerpts.map((x) => x.n), r.messages.map((m) => m.n));
+  s.close();
+});
