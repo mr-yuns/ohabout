@@ -13,5 +13,6 @@ import chat from './chat.mjs';
 import composer from './composer.mjs';
 import account from './account.mjs';
 import auth from './auth.mjs';
+import onboarding from './onboarding.mjs';
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding };
