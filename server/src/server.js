@@ -2371,16 +2371,18 @@ export function createRoomServer({
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', 'errors.bad_email');
     return email;
   }
+  // 메일의 제목·본문은 사전(mail.*)에서 메일을 일으킨 요청의 언어로 만들어요.
+  const mailText = (locale, key, params) => errorText(locale, `mail.${key}`, params);
   function sendRecoveryMail(mail) {
     Promise.resolve().then(() => mailer.send(mail)).catch(() => logLine('warn', 'password_recovery_mail_failed'));
   }
-  function startPasswordRecovery(body, ip) {
+  function startPasswordRecovery(body, ip, locale = 'ko') {
     const email = recoveryEmail(body);
     const { limited, code } = passwordRecovery.start(email, ip, availableRecovery(q.userByEmail.get(email)));
     if (limited) throw new HttpError(429, 'recovery_limited', 'errors.recovery_limited');
     if (code) sendRecoveryMail({
-      to: email, subject: `[ohabout] 비밀번호 재설정 인증번호 ${code}`,
-      text: `비밀번호 재설정 인증번호는 ${code}예요. ohabout의 비밀번호 재설정 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`,
+      to: email, subject: mailText(locale, 'recoverySubject', { code }),
+      text: mailText(locale, 'recoveryBody', { code }),
     });
     return { ok: true, expiresInSec: RECOVERY_SECONDS };
   }
@@ -2400,7 +2402,7 @@ export function createRoomServer({
   }
   // 인증번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
   // 같은 메일 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소 1시간에 LIM.signupCodesPerIpHour 번까지(429 too_many_codes).
-  function requestSignupCode(b, ip = '') {
+  function requestSignupCode(b, ip = '', locale = 'ko') {
     if (!signupCode) throw new HttpError(400, 'code_off', 'errors.code_off');
     const email = signupEmail(b?.email);
     const key = emailKey(email);
@@ -2427,8 +2429,8 @@ export function createRoomServer({
       // 메일은 응답을 기다리게 하지 않고 보냅니다(보내는 데 걸리는 시간으로 계정이 있는지 드러나지 않게). 실패는 받는 주소 없이 로그에만 남깁니다.
       Promise.resolve().then(() => mailer.send({
         to: email,
-        subject: `[ohabout] 가입 인증번호 ${code}`,
-        text: `ohabout 가입 인증번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`,
+        subject: mailText(locale, 'signupSubject', { code }),
+        text: mailText(locale, 'signupBody', { code }),
       })).catch(() => logLine('warn', 'mail_failed'));
     }
     return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
@@ -2637,7 +2639,7 @@ export function createRoomServer({
     return { proof };
   }
 
-  function finishPasswordRecovery(body, ip) {
+  function finishPasswordRecovery(body, ip, locale = 'ko') {
     const email = recoveryEmail(body);
     refuseOldBody(body, 'password', 'currentPassword', 'newPassword', 'tempPassword');
     const client = clientOf(body);
@@ -2660,8 +2662,8 @@ export function createRoomServer({
     disconnectAccount(user.id, 'password_reset');
     passwordOk(email, ip);
     sendRecoveryMail({
-      to: email, subject: '[ohabout] 비밀번호를 재설정했어요',
-      text: 'ohabout에서 새 비밀번호를 등록했으며 이전 기기의 로그인을 끝냈어요. 본인이 요청하지 않았다면 ohabout 운영자에게 알려 주세요.',
+      to: email, subject: mailText(locale, 'resetDoneSubject'),
+      text: mailText(locale, 'resetDoneBody'),
     });
     const fresh = q.userById.get(user.id);
     return loginResult(token, fresh);
@@ -5601,7 +5603,7 @@ export function createRoomServer({
       }
       return { settings: adminSettings() };
     }),
-    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, clientIp(req))),
+    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, clientIp(req), req.locale)),
     R('POST', '/api/signup', (req, b) => signup(b, clientIp(req))),
     R('POST', '/api/prelogin', (req, b) => prelogin(b, clientIp(req))),
     R('POST', '/api/login', (req, b) => login(b, clientIp(req))),
@@ -5718,14 +5720,14 @@ export function createRoomServer({
       if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', 'errors.replacement_request_stale');
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req))),
+    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req), req.locale)),
     R('POST', '/api/password/recovery/device-request', (req, b) => startDeviceReplacement(b, clientIp(req))),
     R('POST', '/api/password/recovery/device-status', (req, b) => passwordRecovery ? passwordRecovery.deviceStatus(b?.requestId) : { state: 'expired' }),
     R('POST', '/api/password/recovery/device-cancel', (req, b) => {
       passwordRecovery?.cancelDeviceRequest(b?.requestId);
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, clientIp(req))),
+    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, clientIp(req), req.locale)),
     // 로그아웃: 세션을 지우고, 그 세션으로 열어 둔 소켓도 끊습니다.
     R('POST', '/api/logout', (req) => {
       const h = req.headers.authorization || '';
