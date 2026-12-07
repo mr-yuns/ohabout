@@ -509,7 +509,7 @@ export function Sheet({ open, onClose, title, children, head }) {
         <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
         <div className="sheet-heading">
           {head || <h2 ref={heading} tabIndex={-1} className="sheet-title">{title || '메뉴'}</h2>}
-          <button type="button" className="sheet-cancel" aria-label="닫기" onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
+          <button type="button" className="sheet-cancel" data-close aria-label="닫기" onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
         </div>
         {asking ? (
           <div className="sheet-ask" role="alertdialog" aria-label="작성 중인 내용이 있어요. 닫을까요?">

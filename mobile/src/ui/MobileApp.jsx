@@ -24,7 +24,8 @@ import { useSharedSettings } from './sharedSettings.js';
 import { BOT_OTHERS_MOVED, alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
 import { useTheme } from './theme.js';
-import { I18nProvider } from '@app/lib/i18n.jsx';
+import { I18nProvider, useT } from '@app/lib/i18n.jsx';
+import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { visibleInSpace } from '@app/lib/spaceGroups.js';
@@ -35,17 +36,18 @@ import ImageViewer from './ImageViewer.jsx';
 import Setup from './Setup.jsx';
 import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
 
+// 값은 사전 키예요(화면에 그릴 때 t 로 읽음, 상태에 글이 아니라 키를 담아 언어를 바꿔도 따라감).
 const EXPIRED = {
-  unauthorized: '로그인이 끝났어요. 다시 로그인해 주세요.',
-  expired: '로그인이 끝났어요. 다시 로그인해 주세요.',
-  device_removed: '이 기기의 로그인을 끝냈어요.',
-  locked: '로그인이 풀렸어요. 비밀번호로 다시 로그인해 주세요.',
-  account_deleted: '계정 삭제 요청으로 로그인이 끝났어요.',
+  unauthorized: 'mobile.app.expired',
+  expired: 'mobile.app.expired',
+  device_removed: 'mobile.app.deviceRemoved',
+  locked: 'alerts.notice.locked',
+  account_deleted: 'alerts.notice.accountDeleted',
 };
 const DELETION_NOTICE = {
-  deletion_removed: 'ohabout 서버에서 계정이 삭제됐어요.',
-  deletion_processing: '계정 삭제 요청을 받았어요. 서버에서 처리하는 중이에요.',
-  deletion_unconfirmed: '계정 삭제 결과를 아직 확인하지 못했어요.',
+  deletion_removed: 'alerts.notice.deletionRemoved',
+  deletion_processing: 'alerts.notice.deletionProcessing',
+  deletion_unconfirmed: 'alerts.notice.deletionUnconfirmed',
 };
 const NO_TURN = { status: 'loading', list: { decisions: [], questions: [] }, decisions: new Set(), questions: new Set() };
 const HOME = { key: 'home', kind: 'home', params: {} };
@@ -53,6 +55,7 @@ let seq = 0;
 const entry = (kind, params = {}) => ({ key: `${kind}:${++seq}`, kind, params });
 
 function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
+  const { t } = useT();
   const [phase, setPhase] = useState('boot'); // boot · auth · offline · main
   const [user, setUser] = useState(null);
   const [notice, setNotice] = useState('');
@@ -69,7 +72,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const [turn, setTurn] = useState(NO_TURN);
   // Markdown 속 그림(data URL)을 누르면 공용 이미지 보기로 크게(채널 글·에이전트 답·승인 계획 모두)
   const [mdImage, setMdImage] = useState(null);
-  const openImage = useCallback((src, name) => setMdImage({ src, name: name || '이미지' }), []);
+  const openImage = useCallback((src, name) => setMdImage({ src, name: name || t('chat.markdown.image') }), [t]);
   const closeImage = useCallback(() => setMdImage(null), []);
   const turnRequest = useRef(0);
   const [asks, setAsks] = useState([]);
@@ -84,10 +87,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const approvals = useApprovals({ room, toast, enabled: phase === 'main' && !!user });
   // Mac 과 함께 쓰는 설정(즐겨찾는 사람·대화 그룹·작업(베타)): 서버가 기준(sharedSettings.js)
   // 보고 있는 즐겨찾는 그룹 칩(채널 탭·DM 탭마다 따로, 기기마다 따로, 폰에만 기억). 채널 탭은 예전 대화 탭의 값을 이어 씀
-  const [groupSel, setGroupSelState] = useState(() => ({ channel: room.prefs?.get('chatGroupSel') || '전체', dm: room.prefs?.get('dmGroupSel') || '전체' }));
+  const [groupSel, setGroupSelState] = useState(() => ({ channel: room.prefs?.get('chatGroupSel') || ALL_GROUP, dm: room.prefs?.get('dmGroupSel') || ALL_GROUP }));
   const setGroupSel = useCallback((kind, id) => {
     setGroupSelState((cur) => ({ ...cur, [kind]: id }));
-    room.prefs?.set(kind === 'dm' ? 'dmGroupSel' : 'chatGroupSel', id === '전체' ? '' : id);
+    room.prefs?.set(kind === 'dm' ? 'dmGroupSel' : 'chatGroupSel', id === ALL_GROUP ? '' : id);
   }, [room]);
   // 최근에 본 것(홈 탭): 이 폰에서 연 방의 순서. 계정마다 이 폰에만 기억하고 서버에 올리지 않아요(navLists.js).
   const [recent, setRecent] = useState([]);
@@ -166,7 +169,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       writeSetup({ flow: setupOpen?.flow, step: '', done: true, ...(finished === 'push' ? { push: info?.push === true } : {}) });
     }
     setSetupOpen(null);
-    if (skipped || setupOpen?.flow === 'full') toast(skipped ? '남은 설정은 설정 탭에서 언제든 할 수 있어요.' : '설정을 저장했어요. Mac 앱에도 같이 적용돼요.', 'ok');
+    if (skipped || setupOpen?.flow === 'full') toast(skipped ? t('mobile.app.setupSkipped') : t('mobile.app.setupSaved'), 'ok');
   };
   const replaySetup = () => setSetupOpen({ flow: 'full', step: pushPerm === 'prompt' ? 'push' : 'profile', replay: true });
   // ---------- 시작과 로그인 상태
@@ -387,7 +390,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     }).then((s) => subs.push(s));
     App.addListener('backButton', () => {
       const modal = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => !el.closest('[inert]')).at(-1);
-      if (modal) { modal.querySelector('.sheet-cancel, button[aria-label="닫기"]')?.click(); return; }
+      if (modal) { modal.querySelector('[data-close]')?.click(); return; }
       const searchCancel = visibleSearchCancel(document); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
       if (searchCancel) { searchCancel.click(); return; }
       const authBack = document.querySelector('.auth [data-back]');
@@ -411,24 +414,24 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
-  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">ohabout</span>{bootSlow ? <div className="wait"><MSpin />시작하는 중</div> : null}</main>;
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">ohabout</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
   if (phase === 'offline') {
     return (
       <main className="m-center" role="alert">
         <span className="ring warn"><Ico n="wave" s={30} /></span>
-        <b>서버에 연결할 수 없어요</b>
-        <p>네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.</p>
+        <b>{t('mobile.app.offlineTitle')}</b>
+        <p>{t('mobile.app.offlineBody')}</p>
         {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
         <div className="acts2">
-          <Busy className="m-btn" onClick={boot}>지금 다시 시도</Busy>
-          <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>로그아웃</button>
+          <Busy className="m-btn" onClick={boot}>{t('auth.connect.retryNow')}</Busy>
+          <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>{t('nav.rail.logout')}</button>
         </div>
       </main>
     );
   }
   if (phase === 'auth' || !user) return (
     <RoomContext.Provider value={room}>
-      <Auth room={room} prefs={prefs} notice={notice} deletionNotice={DELETION_NOTICE[deletionStatus]}
+      <Auth room={room} prefs={prefs} notice={notice ? t(notice) : ''} deletionNotice={DELETION_NOTICE[deletionStatus] ? t(DELETION_NOTICE[deletionStatus]) : undefined}
         onDeletionCheck={['deletion_processing', 'deletion_unconfirmed'].includes(deletionStatus) ? boot : undefined} />
       {toastNode}
     </RoomContext.Provider>
@@ -449,7 +452,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const headerStatus = <>
     {connNote.shown ? (
       <div className={`conn-strip${connNote.long ? ' long' : ''}`} role="status">
-        <Spinner small /> {connNote.long ? '연결이 끊겼어요 · 다시 연결하는 중' : '다시 연결하는 중'}
+        <Spinner small /> {connNote.long ? t('mobile.app.connLost') : t('misc.conn.reconnecting')}
       </div>
     ) : null}
     {stack.length > 1 && !approvals.current && !['approvals', 'notifications'].includes(topKind) && stripList.length ? (
