@@ -24,6 +24,8 @@ import { useSharedSettings } from './sharedSettings.js';
 import { BOT_OTHERS_MOVED, alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
 import { useTheme } from './theme.js';
+import { I18nProvider } from '@app/lib/i18n.jsx';
+import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { visibleInSpace } from '@app/lib/spaceGroups.js';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
@@ -50,7 +52,7 @@ const HOME = { key: 'home', kind: 'home', params: {} };
 let seq = 0;
 const entry = (kind, params = {}) => ({ key: `${kind}:${++seq}`, kind, params });
 
-export default function MobileApp({ room, push, prefs, App, opener }) {
+function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const [phase, setPhase] = useState('boot'); // boot · auth · offline · main
   const [user, setUser] = useState(null);
   const [notice, setNotice] = useState('');
@@ -238,6 +240,9 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
   // 화면 테마(밝기·강조색, 맥과 함께 씀): 로그인 전에는 기본값(시스템 따르기·파랑). 기기 밝기가 바뀌면 화면과 상태 표시줄 글자색을 다시 맞춥니다(ui/theme.js).
   // 계정 설정을 받기 전(phase main 직후 사본도 비었을 때)에는 마지막으로 그린 테마를 씁니다(ui/theme.js).
   useTheme(phase === 'main' && user && shared.ready ? shared.values.theme : null);
+  // 언어: 계정 설정을 받으면 위(MobileApp)에 알려 실제 언어를 정하게 합니다. 받기 전에는 마지막으로 쓴 언어 그대로.
+  const language = phase === 'main' && user && shared.ready ? shared.values.language : null;
+  useEffect(() => { onLanguage(language); }, [language, onLanguage]);
 
   // ---------- 목록과 내 차례
   const loadList = useCallback(async () => {
@@ -477,4 +482,15 @@ export default function MobileApp({ room, push, prefs, App, opener }) {
       </ApprovalContext.Provider>
     </RoomContext.Provider>
   );
+}
+
+/** 폰의 언어 제공자: 설정(auto·ko·en)을 이 기기 언어로 풀어 번역기를 맞추고, 마지막으로 쓴 언어를 기기에 남깁니다. */
+export default function MobileApp(props) {
+  const { deviceLocale } = props;
+  const [locale, setLocale] = useState(() => lastLocale(deviceLocale));
+  const onLanguage = useCallback((setting) => {
+    if (setting == null) return; // 계정 설정을 받기 전
+    setLocale(applyLocale(resolvePhoneLocale(setting, deviceLocale)));
+  }, [deviceLocale]);
+  return <I18nProvider locale={locale}><MobileAppBody {...props} onLanguage={onLanguage} /></I18nProvider>;
 }

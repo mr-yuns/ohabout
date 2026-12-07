@@ -4,6 +4,7 @@
 // (넘기지 않으면 그때그때 전역의 fetch·WebSocket 을 씁니다). 소켓 인증은 첫 메시지라서 브라우저 WebSocket 으로도 됩니다.
 import { Emitter } from './events.mjs';
 import { sameOrigin } from './apiPath.mjs';
+import { getLocale } from './i18n/index.mjs';
 
 export class ApiError extends Error {
   // detail: 서버가 안내에 쓰라고 덧붙인 정보(예: 누가 언제 비밀번호를 재설정했는지)
@@ -119,7 +120,7 @@ export class Connection extends Emitter {
     try {
       res = await this.#fetch(base + path, {
         method,
-        headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'Accept-Language': getLocale(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
       });
@@ -161,7 +162,7 @@ export class Connection extends Emitter {
     try {
       res = await this.#fetch(this.serverUrl + path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${this.token}`, ...headers },
+        headers: { 'Content-Type': 'application/octet-stream', 'Accept-Language': getLocale(), Authorization: `Bearer ${this.token}`, ...headers },
         body: bytes,
         signal: AbortSignal.timeout(5 * 60e3),
       });
@@ -185,7 +186,7 @@ export class Connection extends Emitter {
   async download(path) {
     let res;
     try {
-      res = await this.#fetch(this.serverUrl + path, { headers: { Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(5 * 60e3) });
+      res = await this.#fetch(this.serverUrl + path, { headers: { 'Accept-Language': getLocale(), Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(5 * 60e3) });
     } catch {
       throw new ApiError(0, 'offline', '파일을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
     }

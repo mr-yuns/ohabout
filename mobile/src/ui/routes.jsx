@@ -10,7 +10,7 @@ import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
 import RoomScreen from './RoomScreen.jsx';
 import { botOthersOf } from '@core/settings.mjs';
-import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, OrgPage, PasswordPage, PushPage, ReportsPage } from './Me.jsx';
+import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, OrgPage, PasswordPage, PushPage, ReportsPage } from './Me.jsx';
 import { SoloChat } from './HomeAi.jsx';
 import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
@@ -70,6 +70,7 @@ export const ROUTES = {
   'settings.botMemory': (p, c) => <BotMemoryRoomsPage room={c.room} rooms={c.rooms} onBack={c.back} onOpen={(roomId) => c.go('botMemory.room', { roomId })} />,
   'botMemory.room': (p, c) => <BotMemoryPage room={c.room} roomId={p.roomId} title={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} toast={c.toast} onBack={c.back} />,
   'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} onBack={c.back} />,
+  'settings.language': (p, c) => <LanguagePage language={c.shared?.language} onLanguage={(l) => c.setShared('language', l)} onBack={c.back} />,
   'settings.devices': (p, c) => <DevicesPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.about': (p, c) => <AboutPage onBack={c.back} />,
   'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,

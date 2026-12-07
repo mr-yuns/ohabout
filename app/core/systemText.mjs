@@ -17,6 +17,7 @@ const HISTORY_OFF = '새 구성원에게 이전 메시지 보이기를 껐어요
 
 /** 서버가 예전(방·채널·대화·채팅 시절)에 저장하던 문구 → 지금 문구. git log -S 로 server/src/server.js 의 지난 문구를 모았어요.
  *  지금 문구와 글자가 같은 옛 본문(예전 "채널" 시절의 들어옴·나감·링크)은 열쇠로 두지 않아요(표에 없으면 본문 그대로 = 지금 문구). */
+// hangul-ok-start
 export const LEGACY_SYSTEM_TEXT = new Map([
   ['방에 들어왔어요.', JOIN], ['대화에 들어왔어요.', JOIN], ['채팅에 들어왔어요.', JOIN],
   ['방에서 나갔어요.', LEAVE], ['대화에서 나갔어요.', LEAVE], ['채팅에서 나갔어요.', LEAVE],
@@ -38,6 +39,7 @@ export const LEGACY_SYSTEM_TEXT = new Map([
   // "채팅" 시절(운영 1.0.41)의 봇 지침 문구는 서버가 저장한 적이 없고 화면 상수에만 있었어요. 그 시절 문구를 빠짐없이 알아보려고 함께 둬요.
   ['이 채팅의 봇 지침을 올렸어요.', GUIDE.first], ['이 채팅의 봇 지침을 바꿨어요.', GUIDE.changed], ['이 채팅의 봇 지침을 삭제했어요.', GUIDE.cleared],
 ]);
+// hangul-ok-end
 
 const ADMIN_LINES = new Set([CONTEXT_ADMIN]);
 
