@@ -1,7 +1,25 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ohabout</string>
-    <string name="title_activity_main">ohabout</string>
-    <string name="package_name">com.ohabout.mobile</string>
-    <string name="custom_url_scheme">com.ohabout.mobile</string>
+    <string name="app_name" translatable="false">ohabout</string>
+    <string name="title_activity_main" translatable="false">ohabout</string>
+    <string name="package_name" translatable="false">com.ohabout.mobile</string>
+    <string name="custom_url_scheme" translatable="false">com.ohabout.mobile</string>
+
+    <!-- Notification text built on the phone. res/values-ko/strings.xml must have the same names. -->
+    <string name="notification_channel_name">Messages</string>
+    <string name="notification_fallback">You have a new message</string>
+    <string name="preview_activity_poll">[Poll suggestion]</string>
+    <string name="preview_activity_ladder">[Ladder suggestion]</string>
+    <string name="preview_activity_game">[Game suggestion]</string>
+    <string name="preview_activity_unknown">[Poll or ladder suggestion]</string>
+    <string name="preview_bot_of">%1$s\'s bot</string>
+    <string name="preview_bot_nameless">Someone\'s bot</string>
+    <plurals name="preview_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <plurals name="preview_attachments">
+        <item quantity="one">%d attachment</item>
+        <item quantity="other">%d attachments</item>
+    </plurals>
 </resources>

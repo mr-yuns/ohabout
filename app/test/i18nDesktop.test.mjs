@@ -208,12 +208,12 @@ test('새 메시지 알림: 봇 보낸이는 한 문장 키로(○○님의 봇 
   });
   withLocale('en', () => {
     const tell = shouldTellMain(botMsg, room, { id: 9 });
-    assert.equal(tell.from, 'Ann’s bot');
-    assert.equal(shouldTellMain({ ...botMsg, authorName: ' ' }, room, { id: 9 }).from, 'Unknown’s bot');
+    assert.equal(tell.from, "Ann's bot");
+    assert.equal(shouldTellMain({ ...botMsg, authorName: ' ' }, room, { id: 9 }).from, "Someone's bot");
     assert.equal(shouldTellMain({ ...botMsg, authorBotAlias: 'Helper' }, room, { id: 9 }).from, 'Helper');
     // 알림 제목: 이름이 이미 bot 으로 끝나면 꼬리를 또 붙이지 않아요
     const alert = messageAlert({ kind: 'chat', ...tell });
-    assert.deepEqual(alert, { title: 'Ann’s bot', body: 'hello' });
+    assert.deepEqual(alert, { title: "Ann's bot", body: 'hello' });
     assert.equal(senderName('Helper', true), 'Helper (bot)');
     assert.equal(senderName('CI', true, true), 'Service bot “CI”');
     assert.equal(messageAlert({ kind: 'mention', from: 'Ann', body: 'x' }).title, 'Ann · Mentioned you');

@@ -221,7 +221,7 @@ export default {
     returnedTitled: (p) => `${p.name} 님이 ‘${p.title}’${p.obj} 돌려보냈어요.`,
     // 이름 없이 쓰는 봇 이름과 알림 제목의 꼬리
     botOf: '{name}님의 봇',
-    unknownName: '알 수 없음',
+    botNameless: '알 수 없음님의 봇',
     botSender: '{name} · 봇',
     svcSender: '서비스 봇 ‘{name}’',
     tag: { mention: '나를 멘션', thread: '스레드 답글', reply: '내 메시지에 답장', question: '질문', answer: '답변' },

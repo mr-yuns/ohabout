@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NativeNotificationPreview } from '../src/bridge/notificationPreview.js';
+import { getLocale, setLocale } from '@core/i18n/index.mjs';
 
 const vault = () => ({
   unlocked: true, rooms: new Map([[7, { joined: true }], [8, { joined: false }]]),
@@ -14,7 +15,8 @@ test('현재 로그인과 참여 중인 방 열쇠만 네이티브 보호 저장
   const preview = new NativeNotificationPreview({ setSession: async (value) => { saved = value.session; return { version: 1 }; } });
   assert.equal(await preview.update(session()), true);
   assert.equal(preview.version, 1);
-  assert.deepEqual(Object.keys(saved).sort(), ['keys', 'notificationSession', 'serverUrl', 'token', 'userId']);
+  assert.deepEqual(Object.keys(saved).sort(), ['keys', 'locale', 'notificationSession', 'serverUrl', 'token', 'userId']);
+  assert.equal(saved.locale, getLocale()); // 앱에서 고른 언어를 알림 확장·FCM 서비스가 쓰도록 함께 저장
   assert.deepEqual(Object.keys(saved.keys), ['7:1']);
   assert.equal(saved.userId, 1);
   assert.equal(saved.notificationSession, '1'.repeat(24));
@@ -60,4 +62,22 @@ test('한 번 준비된 뒤의 잠깐의 저장 실패는 미리 보기 판을 �
   await preview.update(session());
   await preview.clear();
   assert.equal(preview.version, 0, '로그아웃');
+});
+
+test('앱 언어가 바뀌면 같은 정보를 새 언어로 다시 저장하고, 로그아웃 뒤에는 다시 저장하지 않습니다', async () => {
+  const saved = [];
+  const preview = new NativeNotificationPreview({ setSession: async (value) => { saved.push(value.session.locale); return { version: 1 }; }, clearSession: async () => {} });
+  try {
+    setLocale('ko');
+    await preview.update(session());
+    setLocale('en');
+    await preview.pending;
+    setLocale('ko');
+    await preview.pending;
+    assert.deepEqual(saved, ['ko', 'en', 'ko']);
+    await preview.clear();
+    setLocale('en');
+    await preview.pending;
+    assert.deepEqual(saved, ['ko', 'en', 'ko']);
+  } finally { setLocale('ko'); }
 });

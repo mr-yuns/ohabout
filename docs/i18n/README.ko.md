@@ -118,8 +118,18 @@ unread: (p, h) => `未読メッセージ ${h.number(p.n)} 件`,
 
 - 식별자: 키, 코드, 단계 id, 파일 이름, 명령, 앱이 저장하거나 비교하는 값.
 - 사람과 봇이 쓴 글: 메시지 본문, 이름, 채널 이름.
-- 아직 사전으로 옮기는 중이라 당분간 한국어나 영어로 보이는 글: 봇·AI 에이전트·서버가 채널에 넣는 메시지, 기본 작업 단계 이름, 폰 운영체제가 띄우는 권한 안내, 공식 사이트. 옮기고 나면 팩에서 읽어요.
+- 아직 사전으로 옮기는 중이라 당분간 한국어나 영어로 보이는 글: 봇·AI 에이전트·서버가 채널에 넣는 메시지, 기본 작업 단계 이름, 공식 사이트. 옮기고 나면 팩에서 읽어요.
 - 고르기 목록의 언어 이름은 늘 각 언어 글자(`meta.name`)라서 번역하지 않아요.
+
+### 폰 네이티브 글
+
+폰 앱에는 운영체제나 네이티브 코드가 직접 보여 주는 글이 사전 밖에 조금 있어요. 지금은 영어와 한국어만 있고, 다른 언어는 영어를 보여 줘요.
+
+- iOS: `mobile/ios/App/App/<코드>.lproj/InfoPlist.strings`(권한 안내, 기기 언어를 따라요)와 `mobile/ios/App/NotificationService/<코드>.lproj/`(알림 글과 개수를 담은 `InfoPlist.strings`·`Localizable.strings`·`Localizable.stringsdict`).
+- Android: `mobile/android/app/src/main/res/values/strings.xml`(영어)과 `values-<코드>/strings.xml`, 개수는 `<plurals>`.
+- 알림 글은 앱 안에서 고른 언어를 따르고(앱이 네이티브 코드에 저장해 둬요), 운영체제 권한 안내는 기기 언어만 따를 수 있어요.
+- 언어를 더하려면 같은 파일을 코드별로 만들고, `App.xcodeproj` 의 `knownRegions`, 두 `Info.plist` 의 `CFBundleLocalizations`, iOS `PreviewText.supported`(`PreviewShared/PreviewMessage.swift`)와 Android `PreviewText.SUPPORTED` 에 코드를 더해요. `mobile/test/native-strings.test.mjs` 가 두 언어에 같은 이름이 있는지 확인해요.
+- iOS 에서는 `CFBundleLocalizations` 에 코드를 더해야 앱이 기기 언어에서 그 언어를 자동으로 알아봐요.
 
 ### 오른쪽에서 왼쪽으로 쓰는 언어
 

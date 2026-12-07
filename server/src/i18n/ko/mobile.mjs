@@ -413,5 +413,17 @@ export default {
     noBookmarks: '북마크가 없어요',
     noBookmarksText: '메시지를 길게 눌러 ‘북마크’를 선택하면 여기에 모여요.',
   },
+  // 폰 껍데기(iOS·Android)가 알려 주는 일의 글: 붙여넣은 이미지 이름·오류(bridge/imageClipboard.js). 네이티브가 직접 쓰는 글은 ios·android 의 언어 파일에 있어요.
+  native: {
+    pastedImage: '붙여넣은 이미지',
+    clipboardEmpty: '클립보드에 이미지가 없어요.',
+    clipboardNoImage: '클립보드에 붙여 넣을 이미지가 없어요.',
+    pasteTooLarge: '이미지는 20MB까지 붙일 수 있어요.',
+    imageTooLarge: '클립보드 이미지가 20MB를 넘어요.',
+    unsupportedImage: '지원하지 않는 이미지 형식이에요.',
+    useSystemPaste: '입력창에서 시스템 붙여넣기를 사용해 주세요.',
+    clipboardDenied: '클립보드 이미지를 읽을 권한이 없어요.',
+    clipboardUnavailable: '클립보드 이미지를 읽지 못했어요.',
+  },
   // @@END
 };

@@ -129,7 +129,7 @@ export function badgeCount(rooms, prefs = {}) {
 export const badgeAllowed = (prefs = {}) => !(prefs.dockBadge === false || prefs.dnd || prefs.notifications === false);
 
 // 봇 글의 보낸이 이름: 별칭이 있으면 별칭, 없으면 "○○님의 봇"(영어는 "Ann's bot"). 문장 하나로 만들어 언어마다 어순·표기를 따릅니다.
-const botFrom = (authorName, alias) => (typeof alias === 'string' && alias.trim() ? alias.trim() : t('desktop.notify.botOf', { name: authorName.trim() || t('desktop.notify.unknownName') }));
+const botFrom = (authorName, alias) => (typeof alias === 'string' && alias.trim() ? alias.trim() : (authorName.trim() ? t('desktop.notify.botOf', { name: authorName.trim() }) : t('desktop.notify.botNameless')));
 
 const mentionsUser = (meta, userId) => (meta?.mentions || []).includes(userId) || meta?.mentionAll === true;
 

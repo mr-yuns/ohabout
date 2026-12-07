@@ -12,23 +12,28 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class PreviewMessage {
+    /** 알림에 쓰는 글. 앱에서는 PreviewText(res 의 values 폴더들), 시험에서는 values-ko 를 읽는 구현이 옵니다. kind: poll·ladder·game, 그 밖이면 종류를 모름. */
+    interface Text {
+        String activity(String kind);
+        String count(boolean images, int n);
+        String botOf(String name);
+        String botNameless();
+    }
     private static byte[] decode(String value) { return Base64.decode(value, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING); }
     // app/core/activityRequest.mjs 의 activityPlainText 와 같은 규칙: AI 가 붙인 투표·사다리 블록(```ohabout-activity)을
     // JSON 대신 "[투표 제안]"·"[사다리 제안]"·"[게임 제안]"(종류를 모르면 "[투표·사다리 제안]")으로 바꿉니다. 닫히지 않은 블록은 글 끝까지입니다.
     private static final Pattern ACTIVITY_WORD = Pattern.compile("(?i)ohabout[-_ ]?activity");
     private static final Pattern ACTIVITY_OPEN = Pattern.compile("^[ \\t]*(`{3,}|~{3,})[ \\t]*(?:[A-Za-z0-9_+.-]+[ \\t]+)?(?i:ohabout[-_ ]?activity)\\b(.*)$");
     private static final Pattern ACTIVITY_KIND = Pattern.compile("\"kind\"\\s*:\\s*\"(poll|ladder|game)\"");
-    private static String activityLabel(CharSequence payload) {
+    private static String activityLabel(CharSequence payload, Text text) {
         Matcher kind = ACTIVITY_KIND.matcher(payload);
-        if (!kind.find()) return "\n[투표·사다리 제안]\n";
-        if ("game".equals(kind.group(1))) return "\n[게임 제안]\n";
-        return "poll".equals(kind.group(1)) ? "\n[투표 제안]\n" : "\n[사다리 제안]\n";
+        return "\n" + text.activity(kind.find() ? kind.group(1) : null) + "\n";
     }
     // app/core/notificationPreview.mjs 의 splitActivityFences 와 같음: 줄 중간에서 시작한 블록과 닫는 울타리 뒤에 바로 이어 쓴 글(줄 맨 앞의 "``` 뒤 글" 포함)을 제 줄로 뗍니다.
     private static final Pattern MIDLINE_OPEN = Pattern.compile("([^ \\t\\r\\n`~])[ \\t]*((?:`{3,}|~{3,})[ \\t]*(?:[A-Za-z0-9_+.-]+[ \\t]+)?(?i:ohabout[-_ ]?activity))");
     private static final Pattern GLUED_CLOSE = Pattern.compile("([}\\]])[ \\t]*(`{3,}|~{3,})[ \\t]*(?=[^ \\t\\r\\n`~])");
     private static final Pattern LEADING_CLOSE = Pattern.compile("(?im)^([ \\t]*(?:`{3,}|~{3,}))[ \\t]*(?=[^ \\t\\r\\n`~])(?=[^\\n]*(?:[^ \\t\\r\\n][ \\t]+[^ \\t\\r\\n]|[^\\x00-\\x7f]))(?![^\\n]*ohabout[-_ ]?activity)");
-    static String activityPlain(String source) {
+    static String activityPlain(String source, Text text) {
         if (!ACTIVITY_WORD.matcher(source).find()) return source;
         String value = LEADING_CLOSE.matcher(GLUED_CLOSE.matcher(MIDLINE_OPEN.matcher(source).replaceAll("$1\n$2")).replaceAll("$1$2\n")).replaceAll("$1\n");
         StringBuilder out = new StringBuilder();
@@ -40,7 +45,7 @@ final class PreviewMessage {
             if (payload != null) {
                 Matcher close = Pattern.compile("^(.*?)(" + mark + "{" + size + ",})[ \\t]*$").matcher(line);
                 if (close.matches() && (close.group(1).trim().isEmpty() || close.group(1).matches(".*[}\\]]\\s*$"))) {
-                    out.append(activityLabel(payload.append('\n').append(close.group(1))));
+                    out.append(activityLabel(payload.append('\n').append(close.group(1)), text));
                     payload = null;
                 } else payload.append('\n').append(line);
                 continue;
@@ -50,16 +55,16 @@ final class PreviewMessage {
             String fence = hit.group(1);
             String rest = hit.group(2);
             Matcher inline = Pattern.compile("^(.*?)" + fence.charAt(0) + "{3,}[ \\t]*$").matcher(rest);
-            if (inline.matches()) { out.append(activityLabel(inline.group(1))); continue; }
+            if (inline.matches()) { out.append(activityLabel(inline.group(1), text)); continue; }
             mark = String.valueOf(fence.charAt(0));
             size = fence.length();
             payload = new StringBuilder(rest);
         }
-        if (payload != null) out.append(activityLabel(payload));
+        if (payload != null) out.append(activityLabel(payload, text));
         return out.toString();
     }
-    static String line(String value) {
-        String text = activityPlain(value).replaceAll("```[^\\n`]*\\n?", "").replaceAll("`([^`\\n]+)`", "$1")
+    static String line(String value, Text strings) {
+        String text = activityPlain(value, strings).replaceAll("```[^\\n`]*\\n?", "").replaceAll("`([^`\\n]+)`", "$1")
             .replaceAll("\\[([^\\]\\n]+)\\]\\((https?://[^\\s)]+)\\)", "$1")
             .replaceAll("\\*\\*([^*\\n]+)\\*\\*", "$1").replaceAll("~~([^~\\n]+)~~", "$1")
             .replaceAll("(?<![\\w*])\\*([^*\\s][^*\\n]*)\\*(?![\\w*])", "$1")
@@ -67,7 +72,7 @@ final class PreviewMessage {
             .replaceAll("[\\x00-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]", " ").replaceAll("\\s+", " ").trim();
         return text.codePointCount(0, text.length()) > 120 ? text.substring(0, text.offsetByCodePoints(0, 119)) + "…" : text;
     }
-    static String[] open(JSONObject message, JSONObject keys, long room, long id) throws Exception {
+    static String[] open(JSONObject message, JSONObject keys, long room, long id, Text strings) throws Exception {
         if (message.optBoolean("deleted") || message.optLong("id") != id || message.optLong("roomId") != room) return null;
         int version = message.getInt("keyVersion");
         long author = message.getLong("authorId");
@@ -87,29 +92,29 @@ final class PreviewMessage {
         JSONObject content = new JSONObject(new String(cipher.doFinal(sealed), StandardCharsets.UTF_8));
         if (content.getLong("by") != author || content.optString("mid").isEmpty()) return null;
         String title = Arrays.asList("ai_draft", "decision_request").contains(kind) ? content.optString("title") : "";
-        String body = line(title.isEmpty() ? content.optString("text") : title);
+        String body = line(title.isEmpty() ? content.optString("text") : title, strings);
         JSONArray files = content.optJSONArray("files");
         if (body.isEmpty() && files != null && files.length() > 0) {
             boolean images = true;
             for (int i = 0; i < files.length(); i++) images &= files.getJSONObject(i).optString("mime").startsWith("image/");
-            body = images ? "사진 " + files.length() + "장" : "첨부 파일 " + files.length() + "개";
+            body = strings.count(images, files.length());
         }
         if (body.isEmpty()) return null;
-        return new String[] { senderName(message), body };
+        return new String[] { senderName(message, strings), body };
     }
 
     /** 알림의 보낸 사람: 서비스 봇 글이면 봇 이름(meta.svcBot.name), 사람의 봇 글이면 봇 이름(서버가 실은 별칭 authorBotAlias, 없으면 "○○님의 봇", 앱의 core/botName.mjs 와 같은 규칙), 사람 글이면 이름. */
-    static String senderName(JSONObject message) {
+    static String senderName(JSONObject message, Text strings) {
         String name = message.optString("authorName");
-        if (!message.optBoolean("authorIsAi")) return line(name);
+        if (!message.optBoolean("authorIsAi")) return line(name, strings);
         // 서비스 봇 글(서버가 확인한 meta.svcBot)은 봇 이름 그대로("CI 지킴이", 주인 이름·별칭을 쓰지 않음)
         JSONObject meta = message.optJSONObject("meta");
         JSONObject svc = meta == null ? null : meta.optJSONObject("svcBot");
-        String svcName = svc == null ? "" : line(svc.optString("name"));
+        String svcName = svc == null ? "" : line(svc.optString("name"), strings);
         if (!svcName.isEmpty()) return svcName;
-        String alias = line(message.optString("authorBotAlias"));
+        String alias = line(message.optString("authorBotAlias"), strings);
         if (!alias.isEmpty()) return alias;
         String person = name.trim();
-        return line((person.isEmpty() ? "알 수 없음" : person) + "님의 봇");
+        return line(person.isEmpty() ? strings.botNameless() : strings.botOf(person), strings);
     }
 }

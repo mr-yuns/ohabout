@@ -28,7 +28,9 @@ public class OhaboutMessagingService extends MessagingService {
         JSONObject saved = PreviewStore.read(this);
         if (!matches(saved, data)) return; // 로그아웃·계정 전환 뒤 도착한 알림
         String title = data.getOrDefault("previewTitle", getString(R.string.app_name));
-        String fallback = data.getOrDefault("previewFallback", "새 메시지가 있어요");
+        // 앱이 저장해 둔 언어로 글을 고릅니다(없으면 기기 언어). 서버가 previewFallback 을 보내면 그 글이 앞서요.
+        PreviewText text = new PreviewText(this, saved.optString("locale", ""));
+        String fallback = data.getOrDefault("previewFallback", text.get(R.string.notification_fallback));
         showIfCurrent(saved, message, title, fallback);
         HttpsURLConnection connection = null;
         try {
@@ -55,7 +57,7 @@ public class OhaboutMessagingService extends MessagingService {
                 }
             }
             JSONObject raw = new JSONObject(bytes.toString("UTF-8")).getJSONObject("message");
-            String[] preview = PreviewMessage.open(raw, saved.getJSONObject("keys"), room, id);
+            String[] preview = PreviewMessage.open(raw, saved.getJSONObject("keys"), room, id, text);
             if (preview != null) showIfCurrent(saved, message, preview[0].isEmpty() ? title : preview[0] + " · " + title, preview[1]);
         } catch (Exception ignored) { /* 망·열쇠·변조 실패는 이미 표시한 일반 문구를 유지. 토큰·본문을 로그에 남기지 않음. */ }
         finally { if (connection != null) connection.disconnect(); }
@@ -71,7 +73,7 @@ public class OhaboutMessagingService extends MessagingService {
             JSONObject current = PreviewStore.read(this);
             if (!matches(current, message.getData()) || !original.optString("token").equals(current.optString("token"))) return;
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) manager.createNotificationChannel(new NotificationChannel(CHANNEL, "메시지", NotificationManager.IMPORTANCE_HIGH));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) manager.createNotificationChannel(new NotificationChannel(CHANNEL, new PreviewText(this, current.optString("locale", "")).get(R.string.notification_channel_name), NotificationManager.IMPORTANCE_HIGH));
             Intent intent = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             String identity = message.getMessageId() == null ? message.getData().getOrDefault("messageId", "ohabout") : message.getMessageId();
             intent.setData(android.net.Uri.parse("ohabout://notification/" + android.net.Uri.encode(identity)));
