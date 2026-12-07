@@ -14,6 +14,7 @@ import { suggestAsked, actSuggestion } from './ServiceBotAuto.jsx';
 import { HOME_SVC_KINDS, agoText, homeSvcGroups, homeSvcItems, homeSvcLine, providerIcon } from '../lib/serviceBots.js';
 import { BOARD_SHOWN } from '../lib/homeBoard.js';
 import { extAskTitle } from '../lib/svcText.js';
+import { extLabelText } from '../../core/serviceBotText.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
@@ -50,7 +51,7 @@ function extLine(a, now) {
   const loop = a.reason === 'loop';
   return {
     title: extAskTitle(a),
-    sub: [a.providerLabel && a.ref?.label ? `${a.providerLabel} ${a.ref.label}` : a.ref?.label || a.providerLabel, loop ? tNow('home.svc.loopReason') : tNow('home.svc.outsideList'), agoText(a.createdAt, now)].filter(Boolean).join(' · '),
+    sub: [[a.providerLabel, extLabelText(a.ref, tNow)].filter(Boolean).join(' '), loop ? tNow('home.svc.loopReason') : tNow('home.svc.outsideList'), agoText(a.createdAt, now)].filter(Boolean).join(' · '),
   };
 }
 

@@ -428,6 +428,8 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   function refOf(ev, conn) {
     return {
       thread: ev.thread, label: ev.label, url: ev.url || '', ...(ev.postId ? { postId: ev.postId } : {}),
+      // 이름표를 보는 사람 언어로 다시 그릴 재료(태그·릴리스·배포·보안처럼 낱말이 든 것만, core/serviceBotText.mjs extLabelText)
+      ...(ev.lk ? { l10n: { key: 'hooks.extLabel.gitlab', params: { lk: ev.lk, repo: ev.repo ?? '', tail: ev.tail ?? '' } } } : {}),
       target: {
         project: ev.repo, ...(ev.projectId ? { projectId: ev.projectId } : {}), ...(ev.number && ev.noteable ? { iid: ev.number, noteable: ev.noteable } : {}),
         ...(ev.noteId ? { noteId: ev.noteId } : {}), ...(ev.discussionId ? { discussionId: ev.discussionId } : {}), connection: conn.id,

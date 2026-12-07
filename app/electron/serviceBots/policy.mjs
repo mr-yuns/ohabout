@@ -8,13 +8,9 @@
 // 시험: test/serviceBotPolicy.test.mjs
 import { fence, oneLineName } from '../prompts.mjs';
 import { classify, toMessage } from '../../core/hookPresets/events.mjs';
-import { GH_EVENT_LABEL } from '../../core/hookPresets/github.mjs';
-import { GL_EVENT_LABEL } from '../../core/hookPresets/gitlab.mjs';
-import { JIRA_EVENT_LABEL } from '../../core/hookPresets/jira.mjs';
-import { SLACK_EVENT_LABEL } from '../../core/hookPresets/slack.mjs';
-import { CALENDAR_EVENT_LABEL, GMAIL_EVENT_LABEL } from '../../core/hookPresets/google.mjs';
 import { isChatPlatform, isAcpPlatform, platformOf } from '../agentPlatforms.mjs';
-import { t } from '../../core/i18n/index.mjs';
+import { has, t } from '../../core/i18n/index.mjs';
+import { extLabelText } from '../../core/serviceBotText.mjs';
 import { cleanL10n, l10nMatches } from '../../core/l10n.mjs';
 
 // 화면 이름(설계안 6.1): 매번 묻기 · 편집 자동 수락 · 나 대신 판단 · 모든 권한
@@ -293,7 +289,6 @@ export function parseReply(raw) {
 // ---------- 무엇이 깨웠나(PC 작업 확인·내 확인 필요 줄의 "어디서")
 
 export const EXT_PROVIDER_LABEL = { github: 'GitHub', gitlab: 'GitLab', jira: 'Jira', slack: 'Slack', gmail: 'Gmail', calendar: 'Google Calendar' };
-const EVENT_LABELS = { github: GH_EVENT_LABEL, gitlab: GL_EVENT_LABEL, jira: JIRA_EVENT_LABEL, slack: SLACK_EVENT_LABEL, gmail: GMAIL_EVENT_LABEL, calendar: CALENDAR_EVENT_LABEL };
 /** Mac 이 직접 답하는 출처(토큰이 Mac 키체인에만 있어 서버를 거치지 않음, PR 12) */
 export const LOCAL_SOURCES = ['gmail', 'calendar'];
 const KIND_WHERE = new Set(['chat', 'manual', 'webhook', 'schedule', 'mention']);
@@ -313,9 +308,11 @@ export function sourceWhere(item, payload = {}, src = {}) {
   if (item?.kind === 'ext') {
     const provider = providerName(item.source);
     // Gmail·Calendar 는 서버에 내용 없는 낱말만 있어서, 봉한 본문의 곳 이름(메일 제목·일정)을 써요
-    const label = oneLineName((LOCAL_SOURCES.includes(item.source) && payload?.ref?.label) || item.ext?.label || '', 100);
+    const label = oneLineName((LOCAL_SOURCES.includes(item.source) && extLabelText(payload?.ref, t)) || extLabelText(item.ext, t), 100);
     if (payload?.kind === 'event') {
-      const ev = EVENT_LABELS[item.source]?.[payload.event] || oneLineName(String(payload.event || ''), 40);
+      // 이벤트 이름은 보는 사람 언어로(hooks.eventName.*, 모르는 출처·코드는 그대로)
+      const evKey = `hooks.eventName.${item.source}`;
+      const ev = oneLineName(String((/^[a-z]{1,20}$/.test(String(item.source)) && has(evKey) ? t(evKey, { event: String(payload.event || '') }) : payload.event) || ''), 40);
       const what = t('notes.local.svc.where.event', { provider, event: ev });
       return { where: [what, label].filter(Boolean).join(' · '), who: t('notes.local.svc.who.event', { what }) };
     }

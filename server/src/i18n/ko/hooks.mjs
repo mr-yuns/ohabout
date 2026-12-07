@@ -28,6 +28,10 @@ const GL_EVENT = {
   'pr.conflict': '병합 충돌', 'pr.merged': '병합', 'deploy.started': '배포 시작', 'deploy.succeeded': '배포 성공', 'deploy.failed': '배포 실패', 'security.alert': '보안 작업 실패',
 };
 const JIRA_EVENT = { 'issue.opened': '새 이슈', 'issue.updated': '이슈 바뀜', 'issue.transitioned': '상태 바뀜', 'issue.assigned': '담당 바뀜', comment: '답글', 'label.added': '라벨' };
+// Slack·Gmail·Calendar 이벤트 이름(core/hookPresets 의 SLACK_EVENT_LABEL·GMAIL_EVENT_LABEL·CALENDAR_EVENT_LABEL 과 같아야 해요)
+const SLACK_EVENT = { mention: '멘션', dm: '다이렉트 메시지', thread: '스레드 이어 말하기', message: '채널 새 메시지' };
+const GMAIL_EVENT = { mail: '새 이메일' };
+const CAL_EVENT = { soon: '곧 시작할 일정', invite: '새 초대' };
 
 // 카드의 대상 이름: 늘 있는 이름(label)이거나, 앞에 낱말이 붙는 것(lk: 태그·릴리스·배포·보안, tail: 그 뒤의 값)
 const ghLabel = (p) => (Object.hasOwn(GH_LK, p.lk) ? GH_LK[p.lk](p) : p.label);
@@ -84,5 +88,23 @@ export default {
     slack: (p) => [`[Slack] ${p.where} 새 메시지${after(p.who)}`, p.text, p.url].filter(Boolean).join('\n'),
     gmail: (p) => [`[Gmail] 새 이메일 · ${p.from}`, `제목: ${p.none ? '(제목 없음)' : p.subject}`, p.url].filter(Boolean).join('\n'),
     calendar: (p) => [`[Google Calendar] ${p.kind === 'invite' ? '새 초대' : `${p.minutes ? `${p.minutes}분 뒤 ` : '곧 '}시작`} · ${p.none ? '(제목 없음)' : p.title}`, when(p), p.url].filter(Boolean).join('\n'),
+  },
+  // 이벤트 이름 하나(서비스 봇의 PC 작업 확인·내 확인 필요 줄, electron/serviceBots/policy.mjs sourceWhere). 모르는 코드는 그대로
+  eventName: {
+    github: (p) => own(GH_EVENT, p.event),
+    gitlab: (p) => own(GL_EVENT, p.event),
+    jira: (p) => own(JIRA_EVENT, p.event),
+    slack: (p) => own(SLACK_EVENT, p.event),
+    gmail: (p) => own(GMAIL_EVENT, p.event),
+    calendar: (p) => own(CAL_EVENT, p.event),
+  },
+  // 외부 출처의 이름표(ref.label 의 다시 그릴 재료 ref.l10n, core/serviceBotText.mjs extLabelText). ko 는 저장하는 한국어 label 과 같아야 해요
+  extLabel: {
+    github: (p) => ghLabel(p),
+    gitlab: (p) => glLabel(p),
+    gmail: (p) => `이메일 ‘${p.none ? '제목 없음' : p.subject}’`,
+    calendar: (p) => `일정 ‘${p.none ? '제목 없음' : p.title}’ ${when(p)}`.trim(),
+    mailThread: '메일 스레드',
+    calendarItem: '일정',
   },
 };

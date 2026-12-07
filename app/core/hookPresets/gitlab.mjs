@@ -116,7 +116,7 @@ export function glClassify(b, { host = '' } = {}) {
       if (/^0+$/.test(str(b.after)) || b.checkout_sha === null) return []; // 지운 브랜치·태그
       if (b.object_kind === 'tag_push' || ref.startsWith('refs/tags/')) {
         const tag = clean(ref.replace(/^refs\/tags\//, ''), 100);
-        return [of('tag', { tag, thread: `gitlab:${repo}@tag`, label: `${repo} 태그 ${clean(tag, 60)}`, lk: 'tag', tail: clean(tag, 60), url: base.webUrl ? `${base.webUrl.replace(/\/$/, '')}/-/tags/${encodeURIComponent(tag)}` : '' })]; // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
+        return [of('tag', { tag, thread: `gitlab:${repo}@tag`, label: `${repo} 태그 ${clean(tag, 60)}`, lk: 'tag', tail: clean(tag, 60), url: base.webUrl ? `${base.webUrl.replace(/\/$/, '')}/-/tags/${encodeURIComponent(tag)}` : '' })]; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
       }
       if (!ref.startsWith('refs/heads/')) return [];
       const branch = ref.slice(11);
@@ -127,7 +127,7 @@ export function glClassify(b, { host = '' } = {}) {
       })];
     }
     case 'release':
-      return b.action === 'create' ? [of('release', { tag: clean(b.tag, 100), title: clean(b.name || b.tag, 200), url: link(b.url), thread: `gitlab:${repo}@release`, label: `${repo} 릴리스 ${clean(b.tag, 60)}`, lk: 'release', tail: clean(b.tag, 60), text: body(b.description) })] : []; // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
+      return b.action === 'create' ? [of('release', { tag: clean(b.tag, 100), title: clean(b.name || b.tag, 200), url: link(b.url), thread: `gitlab:${repo}@release`, label: `${repo} 릴리스 ${clean(b.tag, 60)}`, lk: 'release', tail: clean(b.tag, 60), text: body(b.description) })] : []; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     case 'pipeline': {
       const st = str(a.status);
       if (!['failed', 'success', 'canceled', 'skipped'].includes(st) || !num(a.id)) return [];
@@ -148,7 +148,7 @@ export function glClassify(b, { host = '' } = {}) {
       if (str(b.build_status) !== 'failed' || !SECURITY_JOB_RE.test(`${str(b.build_name)} ${str(b.build_stage)}`)) return [];
       const kind = /secret/i.test(b.build_name) ? 'secret' : /dependency|container/i.test(b.build_name) ? 'dependency' : 'code';
       return [of('security.alert', {
-        securityKind: kind, title: clean(b.build_name, 200), branch: str(b.ref), thread: `gitlab:${repo}@security:${kind}`, label: `${repo} 보안 작업 ${clean(b.build_name, 60)}`, lk: 'security', tail: clean(b.build_name, 60), // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
+        securityKind: kind, title: clean(b.build_name, 200), branch: str(b.ref), thread: `gitlab:${repo}@security:${kind}`, label: `${repo} 보안 작업 ${clean(b.build_name, 60)}`, lk: 'security', tail: clean(b.build_name, 60), // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
         url: base.webUrl && num(b.build_id) ? `${base.webUrl.replace(/\/$/, '')}/-/jobs/${num(b.build_id)}` : '',
       })];
     }
@@ -157,7 +157,7 @@ export function glClassify(b, { host = '' } = {}) {
       const event = st === 'running' ? 'deploy.started' : st === 'success' ? 'deploy.succeeded' : ['failed', 'canceled'].includes(st) ? 'deploy.failed' : '';
       if (!event) return [];
       const env = clean(b.environment, 60);
-      return [of(event, { environment: env, branch: str(b.ref), thread: `gitlab:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployable_url) })]; // hangul-ok: 저장되는 한국어 원본 이름(카드는 lk·tail 로 hooks.* 사전에서 다시 그려요)
+      return [of(event, { environment: env, branch: str(b.ref), thread: `gitlab:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployable_url) })]; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     }
     default:
       return [];

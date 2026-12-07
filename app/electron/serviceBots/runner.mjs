@@ -55,6 +55,7 @@ import { branchOf, ciPaths, closeWorktree, finishWorktree, openWorktree } from '
 import { defaultRun as lookDefaultRun, gather as lookGather, lookSections, lookSystem, parseLook } from './lookAround.mjs';
 import { blankMemory, memoryDiff, parseUpkeep, upkeepProblem, upkeepPrompt, upkeepSystem } from './memoryUpkeep.mjs';
 import { isAutoKind, isSuggestionAsk } from '../../core/serviceBotAuto.mjs';
+import { extLabelText } from '../../core/serviceBotText.mjs';
 
 export const LEASE_EVERY_MS = 30e3;
 export const WAKE_EVERY_MS = 60e3;
@@ -292,13 +293,13 @@ export class SvcRunner extends EventEmitter {
         } else {
           const r = await this.#replyBack(job, outcome.text);
           // 결과 카드의 원본 답 한 줄: 종류와 재료만 두고 카드(notes.svc.card.done)가 보는 사람 언어로 그려요.
-          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: item.ext?.label || '', rReason: r.reason || '', rCode: r.code || '', rProblems: listOf(r.params?.problems) };
+          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: extLabelText(item.ext, koT), rReason: r.reason || '', rCode: r.code || '', rProblems: listOf(r.params?.problems) };
         }
       } catch (e) {
         // 답하는 동안 주인 확인이 멈추기·앱 끄기·임대 잃음으로 끊김
         if (!job.lost) {
           this.log.warn('svc', '원본에 답하지 못했어요', e); // hangul-ok: 이 Mac 의 기록(log)
-          outcome.reply = { reply: 'stopped', rWhere: item.ext?.label || '' };
+          outcome.reply = { reply: 'stopped', rWhere: extLabelText(item.ext, koT) };
         }
       }
       if (job.lost) {
@@ -938,7 +939,7 @@ export class SvcRunner extends EventEmitter {
     const byOthers = this.#byOthers(job);
     const mixed = !byOthers && this.#othersInContext(job);
     const always = job.replyConfirm !== false && (byOthers || mixed);
-    const where = item.ext?.label || t('bots.ext.original');
+    const where = extLabelText(item.ext, t) || t('bots.ext.original');
     const body = this.screen(replyText(text, { botName: job.botName, asker, ownerAsked, source: item.source }));
     if (body.withheld) return { state: 'held', reason: '@secret' };
     const r = await replyBack({
@@ -967,9 +968,9 @@ export class SvcRunner extends EventEmitter {
     const { item } = job;
     const target = job.payload?.ref?.target;
     // 돌려주는 reply 는 결과 카드의 원본 답 한 줄 재료(notes.svc.card.done 이 보는 사람 언어로 그림). 승인 카드 글은 이 Mac 의 언어(t).
-    const label = job.payload?.ref?.label || '';
+    const label = extLabelText(job.payload?.ref, koT);
     const src = item.source === 'gmail' ? 'mail' : 'event';
-    const where = label || t(`notes.local.svc.that.${src}`);
+    const where = extLabelText(job.payload?.ref, t) || t(`notes.local.svc.that.${src}`);
     const line = (reply, extra = {}) => ({ reply: { reply, rWhere: label, rSrc: src, ...extra } });
     const report = (state, error = '', extId = '') => this.api('POST', `/api/svc-bots/runs/${item.runId}/local-reply`, { state, ...(error ? { error } : {}), ...(extId ? { extId } : {}), ...this.#tok(job) })
       .catch((e) => { this.log.warn('svc', '원본 답 결과를 서버에 알리지 못했어요', e); this.#checkLost(job, e); }); // hangul-ok: 이 Mac 의 기록(log)

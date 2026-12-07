@@ -198,6 +198,81 @@ test('막혔는데 물어볼 사람이 없음(@noAsker): 반환 사유에는 한
   assert.equal(calls[0][3], '범위를 정하지 못했어요.\n누구에게 묻는지 알 수 없어 올리지 않았어요: x');
 });
 
+test('서비스 봇 PC 작업 확인의 "어디서": 이벤트 이름과 곳 이름표를 이 Mac 의 언어로 그려요(sourceWhere)', async () => {
+  const { sourceWhere } = await import('../electron/serviceBots/policy.mjs');
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const gh = { kind: 'ext', source: 'github', ext: { label: 'acme/api 태그 v1', l10n: { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'acme/api', tail: 'v1' } } } };
+  const mail = { kind: 'ext', source: 'gmail', ext: { label: '메일 스레드', l10n: { key: 'hooks.extLabel.mailThread', params: {} } } };
+  const mailRef = { label: '이메일 ‘회의’', l10n: { key: 'hooks.extLabel.gmail', params: { subject: 'Weekly', none: false } } };
+  const before = getLocale();
+  try {
+    setLocale('ko');
+    assert.deepEqual(sourceWhere(gh, { kind: 'event', event: 'ci.failed' }), { where: 'GitHub 이벤트(CI 실패) · acme/api 태그 v1', who: 'GitHub 이벤트(CI 실패)로 시작한' });
+    setLocale('en');
+    const cases = [
+      [gh, { kind: 'event', event: 'ci.failed' }], [gh, { kind: 'event', event: 'tag' }], [gh, { kind: 'call' }],
+      [{ ...gh, source: 'gitlab', ext: { label: 'g/a 배포 prod', l10n: { key: 'hooks.extLabel.gitlab', params: { lk: 'deploy', repo: 'g/a', tail: 'prod' } } } }, { kind: 'event', event: 'pipeline.failed' }],
+      [{ kind: 'ext', source: 'jira', ext: { label: 'KEY-1' } }, { kind: 'event', event: 'issue.transitioned' }],
+      [{ kind: 'ext', source: 'slack', ext: { label: '#general' } }, { kind: 'event', event: 'thread' }],
+      [mail, { kind: 'event', event: 'mail', ref: mailRef }],
+      [{ kind: 'ext', source: 'calendar', ext: { label: '일정', l10n: { key: 'hooks.extLabel.calendarItem', params: {} } } }, { kind: 'event', event: 'invite' }],
+    ];
+    for (const [item, payload] of cases) {
+      const r = sourceWhere(item, payload, {});
+      assert.doesNotMatch(`${r.where} ${r.who}`, HANGUL, JSON.stringify(r));
+    }
+    assert.match(sourceWhere(gh, { kind: 'event', event: 'ci.failed' }).where, /CI failed/);
+    assert.match(sourceWhere(mail, { kind: 'event', event: 'mail', ref: mailRef }).where, /Weekly/);
+    // 모르는 이벤트 코드는 그대로
+    assert.match(sourceWhere(gh, { kind: 'event', event: 'brand.new' }).where, /brand\.new/);
+  } finally { setLocale(before); }
+});
+
+test('외부 곳 이름표(ref.label): 저장은 한국어 그대로, 화면은 ref.l10n 으로 보는 사람 언어로(옛 자료는 label 그대로)', async () => {
+  const { extLabelText, extAskTitle, extReplyText } = await import('../core/serviceBotText.mjs');
+  const svcText = await import('../src/lib/svcText.js');
+  const { ghClassify } = await import('../core/hookPresets/github.mjs');
+  const { glClassify } = await import('../core/hookPresets/gitlab.mjs');
+  const { gmailEventText, calendarEventText } = await import('../core/hookPresets/google.mjs');
+  const { getLocale, setLocale, koT, t } = await import('../core/i18n/index.mjs');
+  const repository = { full_name: 'acme/api', private: true };
+  const evs = [
+    ...[].concat(ghClassify('push', { ref: 'refs/tags/v1.2', after: 'abc', repository })),
+    ...[].concat(ghClassify('release', { action: 'published', release: { tag_name: 'v2' }, repository })),
+    ...glClassify({ object_kind: 'tag_push', ref: 'refs/tags/v3', after: 'abc', project: { path_with_namespace: 'grp/app', id: 5 } }),
+  ].filter(Boolean);
+  assert.equal(evs.length, 3);
+  const before = getLocale();
+  try {
+    setLocale('en');
+    // 서버 refOf 가 싣는 재료(lk·repo·tail)로 ko 를 그리면 저장한 label 과 같고, en 에는 한글이 없어요
+    for (const [i, ev] of evs.entries()) {
+      const ref = { label: ev.label, l10n: { key: `hooks.extLabel.${i < 2 ? 'github' : 'gitlab'}`, params: { lk: ev.lk, repo: ev.repo, tail: ev.tail } } };
+      assert.equal(extLabelText(ref, koT), ev.label);
+      assert.doesNotMatch(extLabelText(ref, t), HANGUL, ev.label);
+    }
+    // Gmail·Calendar: label 은 hooks.extLabel 의 한국어(영어 Mac 에서도), 재료 labelL10n 으로 다시 그려요
+    for (const r of [gmailEventText({ subject: 'Weekly' }), gmailEventText({}), calendarEventText({ summary: 'Sync', start: { dateTime: '2026-12-09T10:00:00+09:00' } }, { tz: 'Asia/Seoul' }), calendarEventText({ start: { date: '2026-12-10' } })]) {
+      assert.match(r.label, HANGUL);
+      assert.equal(extLabelText({ label: r.label, l10n: r.labelL10n }, koT), r.label);
+      assert.doesNotMatch(extLabelText({ label: r.label, l10n: r.labelL10n }, t), HANGUL, r.label);
+    }
+    assert.equal(gmailEventText({ subject: '회의' }).label, '이메일 ‘회의’');
+    // 옛 자료·모르는 열쇠·모양이 다른 재료는 저장한 label 그대로
+    assert.equal(extLabelText({ label: 'acme/api 태그 v1' }, t), 'acme/api 태그 v1');
+    assert.equal(extLabelText({ label: 'x', l10n: { key: 'hooks.event.github', params: {} } }, t), 'x');
+    assert.equal(extLabelText({ label: 'x', l10n: { key: 'hooks.extLabel.nope', params: {} } }, t), 'x');
+    assert.equal(extLabelText(null, t), '');
+    // 화면의 내 확인 필요 줄·원본 답 칩
+    const ask = { botName: 'Bot', provider: 'gmail', providerLabel: 'Gmail', reason: 'loop', ref: { label: '메일 스레드', l10n: { key: 'hooks.extLabel.mailThread', params: {} } } };
+    assert.doesNotMatch(svcText.extAskTitle(ask), HANGUL);
+    assert.doesNotMatch(svcText.extReplyText({ extReply: 'sent', ext: { label: '일정', l10n: { key: 'hooks.extLabel.calendarItem', params: {} } } }), HANGUL);
+    // core(한국어) 쪽은 그대로 한국어
+    assert.match(extAskTitle(ask), /메일 스레드/);
+    assert.match(extReplyText({ extReply: 'sent', ext: { label: '일정', l10n: { key: 'hooks.extLabel.calendarItem', params: {} } } }), /일정/);
+  } finally { setLocale(before); }
+});
+
 test('둘러보기에서 본 곳(checked)의 저장소 낱말은 한국어로 저장하고 화면이 같은 열쇠로 그려요', async () => {
   const { readFileSync } = await import('node:fs');
   const { koT } = await import('../core/i18n/index.mjs');

@@ -7,7 +7,7 @@ import { GithubWaiting, useGithubBot } from './ServiceBotGithub.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { AutoRunDetail, useSuggestions } from './ServiceBotAuto.jsx';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
-import { runLogSteps } from '../../core/serviceBotText.mjs';
+import { extLabelText, runLogSteps } from '../../core/serviceBotText.mjs';
 import { useT } from '../lib/i18n.jsx';
 
 // 봇 자세히의 홈 탭(서비스 봇 설계안 7.3.1): 위에서 아래로 내 확인 필요 → 진행 중 → 기다리는 중 → 트리거 + 맨 아래 최근 끝난 실행.
@@ -75,7 +75,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
   const runTitle = (r) => {
     const s = r.summary;
     if (r.kind === 'chat' && s?.ask) return `${RUN_KIND.chat} · ${firstLine(s.ask, 30)}`;
-    if (r.kind === 'ext' && r.ext?.label) return [`${r.ext.label}`, s?.text ? firstLine(s.text, 30) : ''].filter(Boolean).join(' · ');
+    if (r.kind === 'ext' && extLabelText(r.ext, t)) return [extLabelText(r.ext, t), s?.text ? firstLine(s.text, 30) : ''].filter(Boolean).join(' · ');
     if (r.kind === 'upkeep') return [RUN_KIND.upkeep, upkeepLine(r)].filter(Boolean).join(' · ');
     if (r.kind === 'lookaround') return [RUN_KIND.lookaround, s?.look?.suggestions?.length ? t('bots.look.suggestions', { n: s.look.suggestions.length }) : s?.text ? firstLine(s.text, 34) : ''].filter(Boolean).join(' · ');
     return [trigName(r.triggerId) || RUN_KIND[r.kind] || r.kind, s?.text ? firstLine(s.text, 34) : ''].filter(Boolean).join(' · ');
@@ -110,7 +110,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
   };
   // 원본에 [다시 보내기](이 Mac 의 실행 기록으로)
   const resend = (r) => run(`resend:${r.id}`, async () => {
-    try { await window.room.svcBotResendReply(bot.id, r.id); onToast(t('bots.homeTab.replyResent', { where: r.ext?.label || t('bots.ext.original') })); await svc.loadBot(bot.id); } catch (e) { onToast(e.message, null, 'error'); }
+    try { await window.room.svcBotResendReply(bot.id, r.id); onToast(t('bots.homeTab.replyResent', { where: extLabelText(r.ext, t) || t('bots.ext.original') })); await svc.loadBot(bot.id); } catch (e) { onToast(e.message, null, 'error'); }
   });
   const askCount = asks.length + extAsks.length + missed.length + (bot.memoryReview ? 1 : 0) + sug.count;
   const nothing = !askCount && !live.length && !waiting.length && !ghWait.length && !triggers.length && !ended.length;

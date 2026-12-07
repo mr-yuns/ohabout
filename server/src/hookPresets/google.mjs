@@ -201,7 +201,9 @@ export const gmailLink = (threadId) => (threadId && /^[A-Za-z0-9_-]{1,64}$/.test
  * m: { from, to, cc, subject, date, body(평문), attachments:[{ name, size }], threadId }
  */
 export function gmailEventText(m) {
-  // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글, 그리고 저장되는 한국어 원본 이름(ref.label)
+  // 곳 이름표: 저장하는 한국어 label(옛 앱·AI 자료)과 보는 사람 언어로 다시 그릴 재료(labelL10n → ref.l10n, core/serviceBotText.mjs extLabelText)
+  const labelL10n = { key: 'hooks.extLabel.gmail', params: { subject: m.subject ? clean(m.subject, 60) : '', none: !m.subject } };
+  // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
   const subject = clean(m.subject || '(제목 없음)', 200);
   const from = clean(m.from || '', 200);
   const url = gmailLink(m.threadId);
@@ -213,7 +215,7 @@ export function gmailEventText(m) {
     '이벤트: 새 메일', `보낸 사람: ${from}`, m.to ? `받는 사람: ${clean(m.to, 300)}` : '', m.cc ? `참조: ${clean(m.cc, 300)}` : '', `제목: ${subject}`, m.date ? `보낸 때: ${clean(m.date, 60)}` : '',
     att ? `첨부(이름·크기만, 내용은 넣지 않았어요):\n${att}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: `이메일 ‘${clean(m.subject || '제목 없음', 60)}’` };
+  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: koT(labelL10n.key, labelL10n.params), labelL10n };
   // hangul-ok-end
 }
 
@@ -227,7 +229,9 @@ export function whenText(ev, tz = 'Asia/Seoul') {
  * 일정 → 자료·그대로 올리기 문장. kind: soon·invite. 설명은 평문으로(HTML 이면 지움), 참석자는 이름·답만.
  */
 export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minutes = 0 } = {}) {
-  // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글, 그리고 저장되는 한국어 원본 이름(ref.label)
+  // 곳 이름표: 저장하는 한국어 label 과 다시 그릴 재료 labelL10n(gmailEventText 와 같아요)
+  const labelL10n = { key: 'hooks.extLabel.calendar', params: { title: ev?.summary ? clean(ev.summary, 60) : '', none: !ev?.summary, ...whenParams(ev, tz) } };
+  // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
   const title = clean(ev?.summary || '(제목 없음)', 200);
   const when = whenText(ev, tz);
   const url = typeof ev?.htmlLink === 'string' && /^https:\/\//.test(ev.htmlLink) ? ev.htmlLink : '';
@@ -240,6 +244,6 @@ export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minute
     ev?.organizer ? `주최: ${clean(ev.organizer.displayName || ev.organizer.email || '', 120)}${ev.organizer.self ? '(나)' : ''}` : '',
     ev?.location ? `장소: ${clean(ev.location, 200)}` : '', isOnline(ev) ? '온라인 회의: 예' : '', people ? `참석자:\n${people}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: `일정 ‘${clean(ev?.summary || '제목 없음', 60)}’ ${when}`.trim() };
+  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: koT(labelL10n.key, labelL10n.params), labelL10n };
   // hangul-ok-end
 }

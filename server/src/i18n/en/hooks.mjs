@@ -29,6 +29,10 @@ const GL_EVENT = {
   'pr.conflict': 'Merge conflict', 'pr.merged': 'Merged', 'deploy.started': 'Deployment started', 'deploy.succeeded': 'Deployment succeeded', 'deploy.failed': 'Deployment failed', 'security.alert': 'Security job failed',
 };
 const JIRA_EVENT = { 'issue.opened': 'New issue', 'issue.updated': 'Issue updated', 'issue.transitioned': 'Status changed', 'issue.assigned': 'Assignee changed', comment: 'Reply', 'label.added': 'Label added' };
+// Slack, Gmail and Calendar event names (same events as core/hookPresets SLACK_EVENT_LABEL, GMAIL_EVENT_LABEL and CALENDAR_EVENT_LABEL)
+const SLACK_EVENT = { mention: 'Mention', dm: 'Direct message', thread: 'Thread reply', message: 'New channel message' };
+const GMAIL_EVENT = { mail: 'New email' };
+const CAL_EVENT = { soon: 'Starting soon', invite: 'New invitation' };
 
 // What a card is about: a plain name (label), or a word plus a value (lk: tag, release, deploy, security; tail: the value after it)
 const GH_LK = { tag: (p) => `${p.repo} tag ${p.tail}`, release: (p) => `${p.repo} release ${p.tail}`, deploy: (p) => `${p.repo} deployment ${p.tail}`, security: (p) => (p.tail === 'null' ? `${p.repo} security alert` : `${p.repo} security alert #${p.tail}`) };
@@ -77,5 +81,23 @@ export default {
     slack: (p) => [`[Slack] ${p.where} New message${after(p.who)}`, p.text, p.url].filter(Boolean).join('\n'),
     gmail: (p) => [`[Gmail] New email · ${p.from}`, `Subject: ${p.none ? '(no subject)' : p.subject}`, p.url].filter(Boolean).join('\n'),
     calendar: (p, h) => [`[Google Calendar] ${p.kind === 'invite' ? 'New invitation' : p.minutes ? `Starts in ${h.plural(p.minutes, { one: '# minute', other: '# minutes' })}` : 'Starting soon'} · ${p.none ? '(no title)' : p.title}`, when(p, h), p.url].filter(Boolean).join('\n'),
+  },
+  // One event name (the service bot's PC-work approval and needs-review lines, electron/serviceBots/policy.mjs sourceWhere). Unknown codes stay as is
+  eventName: {
+    github: (p) => own(GH_EVENT, p.event),
+    gitlab: (p) => own(GL_EVENT, p.event),
+    jira: (p) => own(JIRA_EVENT, p.event),
+    slack: (p) => own(SLACK_EVENT, p.event),
+    gmail: (p) => own(GMAIL_EVENT, p.event),
+    calendar: (p) => own(CAL_EVENT, p.event),
+  },
+  // Names of outside sources (the redraw material ref.l10n for ref.label, core/serviceBotText.mjs extLabelText)
+  extLabel: {
+    github: (p) => ghLabel(p),
+    gitlab: (p) => glLabel(p),
+    gmail: (p) => `Email ‘${p.none ? 'No subject' : p.subject}’`,
+    calendar: (p, h) => `Event ‘${p.none ? 'No title' : p.title}’ ${when(p, h)}`.trim(),
+    mailThread: 'Mail thread',
+    calendarItem: 'Event',
   },
 };

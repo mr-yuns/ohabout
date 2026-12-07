@@ -160,6 +160,7 @@ test('봉한 새 메일 → 대기열(서버는 풀지 못하고 평문이 없�
   const [it] = items;
   assert.deepEqual([it.kind, it.source, it.triggerId, it.roomId, it.askerId], ['ext', 'gmail', ID.trig, room, null], '주인이 부른 것이 아니라 이벤트(안전 모드)');
   assert.equal(it.ext.label, '메일 스레드', '서버에 보이는 곳 이름은 내용이 없는 낱말');
+  assert.deepEqual(it.ext.l10n, { key: 'hooks.extLabel.mailThread', params: {} }, '화면이 보는 사람 언어로 다시 그릴 재료');
   assert.equal(openPayload(it).text, marker, '주인 열쇠로만 풀려요');
   assert.equal(onDisk(marker), false, '메일 내용은 서버 디스크에 없어요');
   assert.ok(audits().some((a) => a.action === 'ext_event' && a.source === 'gmail' && /^queued/.test(a.detail)));

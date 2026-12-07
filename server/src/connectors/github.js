@@ -519,6 +519,8 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   function refOf(ev, extra = {}) {
     return {
       thread: ev.thread, label: ev.label, url: ev.url || '', ...(ev.postId ? { postId: ev.postId } : {}),
+      // 이름표를 보는 사람 언어로 다시 그릴 재료(태그·릴리스·배포·보안처럼 낱말이 든 것만, core/serviceBotText.mjs extLabelText)
+      ...(ev.lk ? { l10n: { key: 'hooks.extLabel.github', params: { lk: ev.lk, repo: ev.repo ?? '', tail: ev.tail ?? '' } } } : {}),
       target: { installation: ev.installation, repo: ev.repo, ...(ev.number ? { number: ev.number } : {}), ...(ev.commentId ? { commentId: ev.commentId } : {}), ...(ev.reviewCommentId ? { reviewCommentId: ev.reviewCommentId } : {}), ...extra },
     };
   }

@@ -312,6 +312,7 @@ test('부르기: 주인이 이은 계정으로 @슬러그 핸들 → 대기열(�
   assert.equal(item.askerId, ID.me);
   assert.equal(item.ext.thread, 'github:owner/api#42');
   assert.equal(item.ext.label, 'owner/api#42');
+  assert.equal(item.ext.l10n, undefined, '낱말 없는 이름표(#번호)는 다시 그릴 재료가 없어요');
   const p = openPayload(item);
   assert.match(p.text, /MARK-CALL-1/);
   assert.equal(p.kind, 'call');

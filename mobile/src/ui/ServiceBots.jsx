@@ -13,7 +13,7 @@ import { aiLabelOf, clock, dateText, initial } from '@app/lib/format.js';
 import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, failText, autoScheduleText, upkeepLine } from '@app/lib/svcText.js';
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
-import { runLogSteps } from '@core/serviceBotText.mjs';
+import { extLabelText, runLogSteps } from '@core/serviceBotText.mjs';
 import { Busy, Empty, Header, Icon, RoomContext, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { roomsInSpace } from './workspace.js';
@@ -138,7 +138,7 @@ const runWord = (kind) => (RUN_KINDS.includes(kind) ? tNow(`bots.runKind.${kind}
 
 // ---------- 외부 요청(PR 8, 목업 36): 목록 밖 사람의 부르기·고리 한도 멈춤
 
-const extSub = (a) => [a.providerLabel && a.ref?.label ? `${a.providerLabel} ${a.ref.label}` : a.ref?.label || a.providerLabel, agoText(a.createdAt)].filter(Boolean).join(' · ');
+const extSub = (a) => [[a.providerLabel, extLabelText(a.ref, tNow)].filter(Boolean).join(' '), agoText(a.createdAt)].filter(Boolean).join(' · ');
 
 /** 내 확인 필요의 외부 요청 카드: 질문 한 줄 + [무시] [이번만 실행]. 줄을 누르면 시트(요청 첫 줄·늘 허용·안전 모드 안내) */
 export function ExtAskCard({ a, onOpen, onAct, toast, showBot = true }) {
