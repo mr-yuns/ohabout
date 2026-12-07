@@ -19,9 +19,8 @@ import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, seal
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { roomKind, thisRoom } from '../core/roomTerms.mjs';
-import { getLocale, koT, setLocale } from '../core/i18n/index.mjs';
+import { getLocale, koT, setLocale, t } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
-import { t } from '../core/i18n/index.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find'];

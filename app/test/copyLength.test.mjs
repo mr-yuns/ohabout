@@ -94,6 +94,11 @@ const ALLOW = {
   '새 버전': '업데이트 서명·형식 오류는 관리자에게 알리는 할 일까지 한 줄',
   '다운로드한 앱': '업데이트 파일 검사 실패는 관리자에게 알리는 할 일까지 한 줄',
   '서버에 있는 버전': '업데이트 버전 비교 결과',
+  // 아래 넷은 i18n 이전부터 있던 글이라 한국어를 그대로 둡니다(ko 는 바이트 동일). 소스에 글이 안 보여 예전 검사에는 잡히지 않았어요.
+  '{platformName}가 이 Mac에 설치되어 있지 않아요.': '이전부터 있던 글: 설치 안 됨과 할 일을 한 줄로',
+  '{where} 작업 공간에서 이어 가던 작업이 바뀌었어요.': '이전부터 있던 글: 바뀐 일과 다시 내보내는 방법',
+  '{asker} 님이 보낸 질문이 1시간에': '이전부터 있던 글: 한도 알림은 바꾸는 곳까지 한 줄',
+  '질문이 수정되어 이전 조건으로 조사한 답은': '이전부터 있던 글: 올리지 않은 까닭과 다시 조사하는 방법',
 };
 const allowed = (text) => Object.keys(ALLOW).some((k) => text.replace(/\s+/g, ' ').trim().startsWith(k));
 
@@ -187,12 +192,12 @@ test('알림 줄·오류(화면 notify·onToast, 메인 friendly·throw new Erro
   }
   const electron = walk('electron').filter((f) => !/prompts\.mjs$/.test(f));
   for (const f of electron) {
-    for (const { text, line } of literalsAfter(read(f), /\b(?:friendly|refuse\([^,]*,|new Error|localError|new (?:[a-z0-9]+\.)?[A-Z][A-Za-z0-9]*Error|bad)\(|\bemit\('notice', [^,]+,\s*|'ai:notice', \{[^}]*?\btext:\s*/g)) { count++; problems.push(...noticeProblems(text, `${f}:${line}`)); }
+    for (const { text, line } of literalsAfter(readKo(f), /\b(?:friendly|refuse\([^,]*,|new Error|localError|new (?:[a-z0-9]+\.)?[A-Z][A-Za-z0-9]*Error|bad)\(|\bemit\('notice', [^,]+,\s*|'ai:notice', \{[^}]*?\btext:\s*/g)) { count++; problems.push(...noticeProblems(text, `${f}:${line}`)); }
   }
   // 서버: 사람에게 보이는 HttpError 의 글(셋째 인자). 서버 설정 오류(운영자용 콘솔)는 HttpError 가 아니라 빠집니다.
   for (const { text, line } of literalsAfter(read('../server/src/server.js'), /new HttpError\(\d+, '[a-z_]+',\s*/g)) { count++; problems.push(...noticeProblems(text, `server.js:${line}`)); }
-  // 메인의 안내 글이 사전 열쇠(t)로 옮겨 가 소스에 글이 남은 곳이 줄었어요. 사전 글 길이는 사전 시험이 봐요.
-  assert.ok(count >= 20, `알림·오류 글을 ${count}개만 찾았어요.`);
+  // 메인의 안내 글은 사전 열쇠(t)로 옮겨 가 있어서 readKo 로 한국어 값을 풀어 잽니다(원문을 읽으면 글이 안 보여 개수가 줄어요).
+  assert.ok(count >= 600, `알림·오류 글을 ${count}개만 찾았어요.`);
   assert.deepEqual(problems, []);
 });
 
