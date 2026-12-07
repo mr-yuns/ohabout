@@ -1,4 +1,6 @@
 import { isChannelReply, replyTargetId } from '../lib/roomItems.js';
+import { useT } from '../lib/i18n.jsx';
+import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
@@ -8,7 +10,7 @@ import { LadderCard } from './Ladder.jsx';
 import { GameCard } from './Game.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { SvcAvatar } from './ServiceBotParts.jsx';
-import { aiLabelOf, platformTone, DECISION_KIND, deletedLine, OUTCOME_TONE, clock, dateText, josa, linksOf, outcomeLabel, shortWhen, mailId } from '../lib/format.js';
+import { aiLabelOf, platformTone, DECISION_KIND, deletedLine, OUTCOME_TONE, clock, dateText, linksOf, outcomeLabel, shortWhen, mailId } from '../lib/format.js';
 import { MessageFiles } from './Attach.jsx';
 import { dueInfo } from '../lib/myTurn.js';
 import { linkKind } from '../lib/linkKind.js';
@@ -73,11 +75,12 @@ const ACT_ICON = {
 
 // ⋯ 더보기·오른쪽 클릭 메뉴: 아이콘 + 글자. 지우기는 위험 색으로 맨 아래 구분선 뒤에 둡니다.
 function ActionMenu({ anchor, items, onPick, onClose, align = 'right', focusOnOpen }) {
+  const { t } = useT();
   const safe = items.filter((a) => !a.danger);
   const danger = items.filter((a) => a.danger);
   const row = (a) => <MenuItem key={a.id} danger={a.danger} icon={ACT_ICON[a.id]?.({ size: 16, ...(a.id === 'bookmark' && a.on ? { filled: true } : {}) })} onClick={() => onPick(a.id)}>{a.label}</MenuItem>;
   return (
-    <Menu anchor={anchor} align={align} width={190} label="메시지 동작" onClose={onClose} focusOnOpen={focusOnOpen}>
+    <Menu anchor={anchor} align={align} width={190} label={t('chat.msg.actionsLabel')} onClose={onClose} focusOnOpen={focusOnOpen}>
       {safe.map(row)}
       {safe.length > 0 && danger.length > 0 && <div className="menu-sep" role="separator" />}
       {danger.map(row)}
@@ -87,29 +90,31 @@ function ActionMenu({ anchor, items, onPick, onClose, align = 'right', focusOnOp
 
 // 판정 기한 표시: 하루 안이면 눈에 띄게, 지났으면 더 눈에 띄게 보여 줍니다. done 이면(판정이 끝남) 조용히 날짜만 보여 줍니다.
 export function DueChip({ dueAt, done = false }) {
+  const { t } = useT();
   const info = dueInfo(dueAt);
   if (!info) return null;
   const tone = done ? '' : info.tone;
-  return <span className={`due-chip${tone ? ` ${tone}` : ''}`} title={dateText(dueAt, { time: true, full: true })}><Icon.Clock size={12} />{done ? info.label.replace(/^기한 (\d+일 )?지남 · /, '기한 ').replace(/까지였어요$/, '까지') : info.label}</span>;
+  return <span className={`due-chip${tone ? ` ${tone}` : ''}`} title={dateText(dueAt, { time: true, full: true })}><Icon.Clock size={12} />{done ? t('chat.msg.dueDone', { label: info.label }) : info.label}</span>;
 }
 
-const PENDING_TITLE = { sending: '보내는 중', queued: '연결되면 보내요', failed: '보내지 못했어요' };
+const PENDING_TITLE = { sending: 'chat.msg.pending.sending', queued: 'chat.msg.pending.queued', failed: 'chat.msg.pending.failed' };
 // 부른 봇의 주인 앱이 꺼져 있어 답을 기다리는 동안: 그 봇이 쓴 글처럼 부른 글 아래에 한 줄로 보여요(봇 이름 · 플랫폼 · 요청자 · 시각 / ◷ 봇 연결 대기 중 · 까닭).
 function BotWaitRow({ id, message, members }) {
+  const { t } = useT();
   const member = members.find((x) => x.userId === id);
   const platform = member?.ai && member.ai !== 'none' ? aiLabelOf(member.ai) || member.ai : '';
-  const owner = member?.name ? `${String(member.name).trim()} 님` : '봇 주인';
+  const ownerName = member?.name ? String(member.name).trim() : '';
   return (
     <div className="msg theirs bot-wait" role="status">
-      <div className="msg-gutter"><Avatar ai id={id} name={member ? aiMentionLabel(member) : '봇'} /></div>
+      <div className="msg-gutter"><Avatar ai id={id} name={member ? aiMentionLabel(member) : t('chat.msg.bot')} /></div>
       <div className="msg-main">
         <div className="msg-head">
-          <span className="msg-name">{member ? aiMentionLabel(member) : '봇'}</span>
+          <span className="msg-name">{member ? aiMentionLabel(member) : t('chat.msg.bot')}</span>
           {platform && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(member.ai)}`} aria-hidden="true">{platform[0]}</i>{platform}</span>}
           <span className="msg-request">{requestByLabel(message.authorName)}</span>
           <span className="msg-time">{clock(message.createdAt)}</span>
         </div>
-        <div className="msg-context bot-wait-line"><Icon.Clock size={14} /><b>봇 연결 대기 중</b><span>· {owner}의 앱이 꺼져 있어요. 앱을 켜면 봇이 조사해서 답해요.</span></div>
+        <div className="msg-context bot-wait-line"><Icon.Clock size={14} /><b>{t('chat.msg.botWaiting')}</b><span>{ownerName ? t('chat.msg.botWaitWhyNamed', { name: ownerName }) : t('chat.msg.botWaitWhy')}</span></div>
       </div>
     </div>
   );
@@ -119,6 +124,7 @@ function BotWaitRow({ id, message, members }) {
 // 답하지 못한 까닭을 서버가 알려 주면(meta.aiMentionFailures) "답변을 받지 못했어요" 대신 까닭과 해결 방법을 보여요.
 // 이어 부르기 상한을 넘어 걸어 둔 호출(meta.botHeld)은 "이어서 진행할까요? [이어 하기]"(대화 구성원 누구나)를 보여요.
 function MentionProgress({ message, members, meId, canAct, roomId }) {
+  const { t } = useT();
   const states = message.meta?.aiMentionStates || {};
   const [busy, setBusy] = useState(false);
   const skipped = Array.isArray(message.meta?.botCallsSkipped) ? message.meta.botCallsSkipped : [];
@@ -130,9 +136,9 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
     const offline = !member || member.disabled || aiMentionStatus(member) === 'offline';
     const why = state === 'failed' ? botFailureText(message.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(message.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }) : '';
     if (!why && (state === 'pending' || state === 'working') && offline) return null; // 봇 연결 대기 중: 봇 글 한 줄로 따로(BotWaitRow)
-    const label = why || (state === 'pending' ? '답변 대기 중' : botCallStateText(state, { owner: member, mine: id === meId }));
+    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }));
     if (!label) return null;
-    return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : '봇'} · {label}</span></div>;
+    return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')} · {label}</span></div>;
   });
   const cont = async () => {
     setBusy(true);
@@ -143,23 +149,24 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
     const text = BOT_SKIPPED[why];
     if (!text) return null;
     const member = members.find(m => m.userId === userId);
-    return <div key={`skip-${userId}`} className="msg-context ai-mention-state warn" role="status"><span>{member ? aiMentionLabel(member) : '봇'} · {text}</span></div>;
+    return <div key={`skip-${userId}`} className="msg-context ai-mention-state warn" role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')} · {text}</span></div>;
   });
   return <>
     {rows}
     {skippedRows}
     {message.meta?.botHeld && <div className="msg-context ai-mention-state bot-held" role="status"><span className="grow">{botHeldText(message.meta)}</span>
-      {canAct && <BusyButton className="btn sm" busy={busy} busyText="이어 가는 중" onClick={cont}>{BOT_CONTINUE}</BusyButton>}</div>}
+      {canAct && <BusyButton className="btn sm" busy={busy} busyText={t('chat.msg.continuing')} onClick={cont}>{BOT_CONTINUE}</BusyButton>}</div>}
   </>;
 }
 
 // 내 봇이 이 답에서 방 기억에 더한 줄(주인에게만, docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): "기억했어요: … [취소]"(취소하면 그 줄을 지움)
 function RememberedLines({ lines, onForget }) {
+  const { t } = useT();
   const [busy, setBusy] = useState('');
   if (!lines?.length) return null;
   return lines.map((l) => (
     <div key={l.id} className="msg-context bot-remembered"><Icon.Bookmark size={14} /><span className="grow">{BOT_REMEMBERED}: {l.text}</span>
-      <BusyButton className="btn sm text" busy={busy === l.id} busyText="취소하는 중" onClick={async () => { setBusy(l.id); try { await onForget(l.id); } finally { setBusy(''); } }}>취소</BusyButton>
+      <BusyButton className="btn sm text" busy={busy === l.id} busyText={t('chat.msg.canceling')} onClick={async () => { setBusy(l.id); try { await onForget(l.id); } finally { setBusy(''); } }}>{t('common.cancel')}</BusyButton>
     </div>
   ));
 }
@@ -214,13 +221,14 @@ export function EventLine({ icon, children, id, flash, onContextMenu }) {
 // by: 이 인용을 단 답 글. 답을 쓴 뒤에 원문이 고쳐졌으면 이름 옆에 작은 "원문이 수정됨"을 붙입니다(lib/msgEdit.js sourceEditedAfter).
 // compact: 원문이 바로 위에 있는 답장이라 원문 줄을 되풀이하지 않고 "↩ ○○에게 답장" 한 줄만(점검: 답 카드의 3분의 1이 바로 위 글의 반복이었음).
 function Quote({ target, label, onJump, reply, by, compact = false, members = null }) {
+  const { t } = useT();
   if (!target || isGone(target)) return null; // 인용 대상이 이 Mac에 없는 글이면 인용 부분을 생략합니다.
-  if (target.concealed) return <button type="button" className="quote" onClick={() => onJump(target.id)}>차단한 사용자의 메시지</button>;
-  if (compact) return <button type="button" className="quote compact" onClick={() => onJump(target.id)}><Icon.Reply size={12} /><span className="quote-who">{label || `${authorLabel(target, members)}에게 답장`}<SourceEdited source={target} reply={by} /></span></button>;
+  if (target.concealed) return <button type="button" className="quote" onClick={() => onJump(target.id)}>{t('chat.msg.blocked')}</button>;
+  if (compact) return <button type="button" className="quote compact" onClick={() => onJump(target.id)}><Icon.Reply size={12} /><span className="quote-who">{label || t('chat.msg.replyTo', { name: authorLabel(target, members) })}<SourceEdited source={target} reply={by} /></span></button>;
   return (
     <button className="quote" onClick={() => onJump(target.id)}>
-      <span className="quote-who">{label || (reply ? `${authorLabel(target, members)}에게 답장` : authorLabel(target, members))}<SourceEdited source={target} reply={by} /></span>
-      <span className="quote-text">{target.deleted ? '삭제된 메시지' : lockedText(target) || snippet(target.body)}</span>
+      <span className="quote-who">{label || (reply ? t('chat.msg.replyTo', { name: authorLabel(target, members) }) : authorLabel(target, members))}<SourceEdited source={target} reply={by} /></span>
+      <span className="quote-text">{target.deleted ? t('chat.msg.deleted') : lockedText(target) || snippet(target.body)}</span>
     </button>
   );
 }
@@ -245,6 +253,7 @@ function fetchSource(user, roomId, id, reset = false) {
   return sourceCache.get(key);
 }
 function ReplySource({ id, roomId, ctx, reply = false, by }) {
+  const { t } = useT();
   const current = useRef(true);
   const [source, setSource] = useState(null);
   const account = ctx.user;
@@ -270,25 +279,26 @@ function ReplySource({ id, roomId, ctx, reply = false, by }) {
     try {
       const message = source || (await window.room.api('GET', `/api/rooms/${roomId}/messages/${id}`)).message;
       if (!current.current) return;
-      if (!message || message.deleted) return ctx.onToast?.('답장한 원문을 볼 수 없어요.');
+      if (!message || message.deleted) return ctx.onToast?.(t('chat.msg.originalGone'));
       ctx.onOpenSource(id, message.threadId);
     } catch (error) { if (current.current) ctx.onToast?.(error.message, null, 'error'); }
   };
   if (reply && source && !source.deleted && !isGone(source)) {
-    if (source.concealed) return <BusyButton className="quote" onClick={open}>차단한 사용자의 메시지</BusyButton>;
+    if (source.concealed) return <BusyButton className="quote" onClick={open}>{t('chat.msg.blocked')}</BusyButton>;
     return (
       <BusyButton className="quote" onClick={open}>
-        <span className="quote-who">{authorLabel(source, ctx.members)}에게 답장<SourceEdited source={source} reply={by} /></span>
+        <span className="quote-who">{t('chat.msg.replyTo', { name: authorLabel(source, ctx.members) })}<SourceEdited source={source} reply={by} /></span>
         <span className="quote-text">{lockedText(source) || snippet(source.body)}</span>
       </BusyButton>
     );
   }
-  return <BusyButton className="quote" onClick={open}><Icon.Reply size={13} />답장한 원문 보기</BusyButton>;
+  return <BusyButton className="quote" onClick={open}><Icon.Reply size={13} />{t('chat.msg.viewOriginal')}</BusyButton>;
 }
 
 // 판정 초안(작업 맡기기 → 판정 초안): 작업 공간이 제안한 판정을 골라 둔 채 메모·근거·첨부와 함께 보이고, 사람이 고르거나 고친 뒤 판정합니다.
 // 판정은 지금처럼 ctx.onDecide 로 하고(같은 확인·같은 서버 길), 끝나면 검토 카드를 "판정함"으로 닫습니다.
 function AiDecisionDraft({ m, ctx, draft, kind, busy, setBusy, onSent }) {
+  const { t } = useT();
   const r = draft.result || {};
   const features = useServerFeatures();
   const [outcome, setOutcome] = useState(() => draft.edited?.outcome || r.outcome || '');
@@ -303,7 +313,7 @@ function AiDecisionDraft({ m, ctx, draft, kind, busy, setBusy, onSent }) {
   const total = picked.length + attach.files.length;
   async function decide() {
     if (!outcome || needNote || busy) return;
-    if (total > 5) return ctx.onToast?.('판정에는 파일을 5개까지 붙일 수 있어요.', null, 'error');
+    if (total > 5) return ctx.onToast?.(t('chat.msg.decisionFilesMax'), null, 'error');
     setBusy(true);
     try {
       let reviewed;
@@ -312,7 +322,7 @@ function AiDecisionDraft({ m, ctx, draft, kind, busy, setBusy, onSent }) {
         if (m.meta?.direct) {
           // 직접 쓴 답에서 생긴 요청: 지금 답변 판을 확인해 함께 보냅니다(판정 카드의 원래 흐름과 같음).
           const { message } = await window.room.api('GET', `/api/rooms/${m.roomId}/messages/${m.meta.draftId}`);
-          if (!message?.body || message.deleted || message.locked || !Number.isSafeInteger(message.bodyRev)) throw new Error('이 답변을 확인할 수 없어 판정할 수 없어요.');
+          if (!message?.body || message.deleted || message.locked || !Number.isSafeInteger(message.bodyRev)) throw new Error(t('chat.msg.cantJudge'));
           reviewed = message.bodyRev;
         }
         // 판정에 붙이기로 고른 내 파일은 판정 직전에 방에 올립니다(골랐다는 것이 확인이라 비밀값 경고는 묻지 않음).
@@ -336,42 +346,44 @@ function AiDecisionDraft({ m, ctx, draft, kind, busy, setBusy, onSent }) {
   }
   return (
     <div className="decision-ai" {...(features.decisionFiles ? attach.dragProps : {})}>
-      <div className="decision-ai-head"><span className="spark-icon" aria-hidden="true">✦</span><b>작업 공간 판정 초안</b><Chip tone="accent">검토 대기</Chip>
+      <div className="decision-ai-head"><span className="spark-icon" aria-hidden="true">✦</span><b>{t('chat.msg.draftTitle')}</b><Chip tone="accent">{t('chat.msg.awaitingReview')}</Chip>
         <span className="grow" />
-        <BusyButton className="link-btn" onClick={() => window.room.aiTaskClose(m.roomId, draft.id, 'discarded').catch((e) => ctx.onToast?.(e.message, null, 'error'))}>초안 버리기</BusyButton>
+        <BusyButton className="link-btn" onClick={() => window.room.aiTaskClose(m.roomId, draft.id, 'discarded').catch((e) => ctx.onToast?.(e.message, null, 'error'))}>{t('chat.msg.discardDraft')}</BusyButton>
       </div>
       {draft.reason && <p className="decision-hint warn">{sentenceLines(draft.reason)}</p>}
-      <div className="decision-ai-outcomes" role="radiogroup" aria-label="판정">
+      <div className="decision-ai-outcomes" role="radiogroup" aria-label={t('chat.msg.decision')}>
         {['approve', 'conditional', 'reject'].map((o) => (
           <button key={o} type="button" role="radio" aria-checked={outcome === o} disabled={busy} className={`decision-ai-outcome${outcome === o ? ' on' : ''}`} onClick={() => { setOutcome(o); save({ outcome: o }); }}>
-            {outcomeLabel(kind, o)}{r.outcome === o && <span className="decision-ai-mark"> · 작업 공간 제안</span>}
+            {outcomeLabel(kind, o)}{r.outcome === o && <span className="decision-ai-mark"> · {t('chat.msg.wsSuggestion')}</span>}
           </button>
         ))}
       </div>
-      <AutoTextarea className="input decision-ai-note" value={note} maxLength={500} min={56} max={200} disabled={busy} aria-label="판정 메모"
-        placeholder={outcome === 'conditional' ? '어떤 조건이면 되는지 입력해 주세요' : outcome === 'reject' ? '이유를 입력해 주세요 (선택)' : '메모 (선택)'}
+      <AutoTextarea className="input decision-ai-note" value={note} maxLength={500} min={56} max={200} disabled={busy} aria-label={t('chat.msg.decisionNote')}
+        placeholder={outcome === 'conditional' ? t('chat.msg.noteCond') : outcome === 'reject' ? t('chat.msg.noteReject') : t('chat.msg.noteOpt')}
         onChange={(e) => setNote(e.target.value)} onBlur={() => save({ decisionNote: note })} />
-      {r.basis && <p className="decision-ai-basis">근거: {r.basis}{(draft.rounds || []).some((x) => x.note) ? ` · 내 지시 “${draft.rounds.find((x) => x.note).note.slice(0, 60)}”` : ''}</p>}
+      {r.basis && <p className="decision-ai-basis">{(draft.rounds || []).some((x) => x.note) ? t('chat.msg.basisNote', { basis: r.basis, note: draft.rounds.find((x) => x.note).note.slice(0, 60) }) : t('chat.msg.basis', { basis: r.basis })}</p>}
       {features.decisionFiles && (files.length > 0 || attach.files.length > 0 || attach.uploading > 0) && (
         <div className="decision-ai-files">
           {files.map((f) => (
             <label key={f.ref} className="decision-ai-file"><input type="checkbox" checked={!!mine[f.ref]} disabled={busy} onChange={() => { const next = { ...mine, [f.ref]: !mine[f.ref] }; setMine(next); save({ attach: next }); }} />
-              <Icon.Doc size={13} /><span className="file-name">{f.name}</span><span className="mi-sub">판정에 붙이기</span></label>
+              <Icon.Doc size={13} /><span className="file-name">{f.name}</span><span className="mi-sub">{t('chat.msg.attachToDecision')}</span></label>
           ))}
           <AttachChips attach={attach} onToast={ctx.onToast} />
         </div>
       )}
       {attach.error && <p className="error-text" role="alert">{sentenceLines(attach.error)}</p>}
       <div className="decision-actions">
-        {features.decisionFiles && <button type="button" className="btn text sm" disabled={busy || attach.uploading > 0} onClick={() => attach.pick()}><Icon.Clip size={14} />첨부</button>}
+        {features.decisionFiles && <button type="button" className="btn text sm" disabled={busy || attach.uploading > 0} onClick={() => attach.pick()}><Icon.Clip size={14} />{t('chat.msg.attach')}</button>}
         <span className="grow" />
-        <button className="btn primary" disabled={busy || !outcome || needNote || attach.uploading > 0} onClick={decide}>{outcome ? `‘${outcomeLabel(kind, outcome)}’${josa(outcomeLabel(kind, outcome), '으로', '로')} 판정` : '판정을 선택해 주세요'}</button>
+        <button className="btn primary" disabled={busy || !outcome || needNote || attach.uploading > 0} onClick={decide}>{outcome ? t('chat.msg.decideAs', { label: outcomeLabel(kind, outcome) }) : t('chat.msg.pickDecision')}</button>
       </div>
     </div>
   );
 }
 
 function DecisionCard({ m, ctx, flash }) {
+  const { t } = useT();
+  const leftWhere = roomWord(ctx.dm, '을/를'); // hangul-ok: josa arg of the core helper
   const { user, members } = ctx;
   const kind = m.meta?.decisionKind || 'tech';
   const d = m.decision;
@@ -427,7 +439,7 @@ function DecisionCard({ m, ctx, flash }) {
       try {
         const { message } = await window.room.api('GET', `/api/rooms/${m.roomId}/messages/${m.meta.draftId}`);
         if (!message?.body || message.deleted || message.locked || !Number.isSafeInteger(message.bodyRev)) {
-          throw new Error('이 답변을 확인할 수 없어 판정할 수 없어요.');
+          throw new Error(t('chat.msg.cantJudge'));
         }
         setReviewedAnswer(message);
       } catch (error) {
@@ -457,32 +469,32 @@ function DecisionCard({ m, ctx, flash }) {
   return (
     <div className={`decision${d ? ' done' : ''}${outdated ? ' outdated' : ''}${folded ? ' folded' : ''}${flash ? ' flash' : ''}`} data-mid={m.id}>
       <div className="decision-top">
-        <div className="decision-kind">{outdated ? '수정 전 질문 기준' : closed ? '닫힌 요청' : d ? '판정 완료' : '판정 요청'} · {DECISION_KIND[kind]}{m.meta?.dueAt && !closed && <DueChip dueAt={m.meta.dueAt} done={!!d} />}</div>
+        <div className="decision-kind">{outdated ? t('chat.msg.dkOutdated') : closed ? t('chat.msg.dkClosed') : d ? t('chat.msg.dkDone') : t('chat.msg.dkRequest')} · {DECISION_KIND[kind]}{m.meta?.dueAt && !closed && <DueChip dueAt={m.meta.dueAt} done={!!d} />}</div>
         {d && (
           <span className="decision-tools">
-            <button type="button" className="link-btn" aria-expanded={!folded} onClick={() => setDecisionView(m.roomId, m.id, folded ? '' : 'folded')}>{folded ? <Icon.Right size={12} /> : <Icon.Down size={12} />}{folded ? '펼치기' : '접기'}</button>
-            <button type="button" className="link-btn" onClick={() => setAskHide(true)}><Icon.Close size={12} />숨기기</button>
+            <button type="button" className="link-btn" aria-expanded={!folded} onClick={() => setDecisionView(m.roomId, m.id, folded ? '' : 'folded')}>{folded ? <Icon.Right size={12} /> : <Icon.Down size={12} />}{folded ? t('chat.msg.expand') : t('chat.msg.collapse')}</button>
+            <button type="button" className="link-btn" onClick={() => setAskHide(true)}><Icon.Close size={12} />{t('chat.msg.hide')}</button>
           </span>
         )}
       </div>
       <div className="decision-title selectable">{displayTitle}{folded && !closed && <Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(kind, d.outcome)}</Chip>}</div>
       {askHide && (
-        <Confirm title={'이 판정 카드를 숨길까요?\n판정 기록에서 다시 볼 수 있어요.'}
+        <Confirm title={t('chat.msg.hideCardAsk')}
           onClose={() => setAskHide(false)} onConfirm={() => { setAskHide(false); setDecisionView(m.roomId, m.id, 'hidden'); }} />
       )}
       {!folded && (<>
       {outdated && (
         <div className="decision-wait outdated-question">
           <Icon.Clock size={14} />
-          <span>{d ? '이 기록은 질문이 수정되기 전의 답에 연결돼 있어요.' : m.meta?.direct ? '질문이 수정됐어요. 현재 질문에 직접 답한 뒤 판정할 수 있어요.' : '질문이 수정됐어요. 새 조건을 조사한 뒤 판정할 수 있어요.'}</span>
-          {m.meta?.questionBasis && <details><summary>당시 질문</summary><p className="selectable">{m.meta.questionBasis}</p></details>}
+          <span>{d ? t('chat.msg.outdatedDone') : m.meta?.direct ? t('chat.msg.outdatedDirect') : t('chat.msg.outdatedResearch')}</span>
+          {m.meta?.questionBasis && <details><summary>{t('chat.msg.thenQuestion')}</summary><p className="selectable">{m.meta.questionBasis}</p></details>}
         </div>
       )}
       {d?.outcome === 'superseded' && (
-        <div className="decision-wait"><Icon.Clock size={14} />{sentenceLines('새 요청이 올라와 닫혔어요.')}</div>
+        <div className="decision-wait"><Icon.Clock size={14} />{sentenceLines(t('chat.msg.superseded'))}</div>
       )}
       {d?.outcome === 'closed' && (
-        <div className="decision-wait"><Icon.Clock size={14} />담당자가 {roomWord(ctx.dm, '을/를')} 나가서 이 요청은 닫혔어요.</div>
+        <div className="decision-wait"><Icon.Clock size={14} />{t('chat.msg.ownerLeftClosed', { where: leftWhere, dm: !!ctx.dm })}</div>
       )}
       {d && !closed && (
         <div className="decision-result">
@@ -494,11 +506,11 @@ function DecisionCard({ m, ctx, flash }) {
           {/* 판정 내용으로 Jira 티켓 초안을 만듭니다. "티켓 초안"은 내 AI 입력칸에 요청 글을 채우기만 하고 보내지 않습니다. */}
           {ctx.onTicket && (
             <div className="decision-actions ticket">
-              {ctx.hasAi && <BusyButton className="btn sm" onClick={() => quiet(ctx.onTicket(m, 'ai'))}><Icon.Doc size={14} />티켓 초안</BusyButton>}
-              <button className="btn text sm" onClick={() => quiet(ctx.onTicket(m, 'copy'))}><Icon.Copy size={14} />초안을 복사</button>
-              {canReflect && <BusyButton className="btn sm" onClick={() => quiet(ctx.onTicket(m, 'reflect').then((ok) => { if (ok === true) setReflectAsked(true); }))}><Icon.Check size={14} />반영 확인</BusyButton>}
+              {ctx.hasAi && <BusyButton className="btn sm" onClick={() => quiet(ctx.onTicket(m, 'ai'))}><Icon.Doc size={14} />{t('chat.msg.ticketDraft')}</BusyButton>}
+              <button className="btn text sm" onClick={() => quiet(ctx.onTicket(m, 'copy'))}><Icon.Copy size={14} />{t('chat.msg.copyDraft')}</button>
+              {canReflect && <BusyButton className="btn sm" onClick={() => quiet(ctx.onTicket(m, 'reflect').then((ok) => { if (ok === true) setReflectAsked(true); }))}><Icon.Check size={14} />{t('chat.msg.confirmApplied')}</BusyButton>}
               {canReflect && reflectAsked && ctx.canPost && m.meta?.questionId && reflectText === null && (
-                <button className="btn text sm" onClick={() => setReflectText(reflectLine(reflectLinks))}>스레드에 반영 결과 올리기</button>
+                <button className="btn text sm" onClick={() => setReflectText(reflectLine(reflectLinks))}>{t('chat.msg.postResult')}</button>
               )}
             </div>
           )}
@@ -507,8 +519,8 @@ function DecisionCard({ m, ctx, flash }) {
       {/* 반영 결과 한 줄: 내 AI 창에서 확인한 상태를 사람이 적어 판정 질문의 스레드에 일반 답글로 올립니다(자동으로 올리지 않음). */}
       {d && !closed && reflectText !== null && (
         <div className="decision-confirm">
-          <p className="decision-hint">작업 공간에서 확인한 상태를 입력해 주세요.</p>
-          <input className="input" autoFocus value={reflectText} maxLength={500} aria-label="스레드에 올릴 반영 결과"
+          <p className="decision-hint">{t('chat.msg.enterStatus')}</p>
+          <input className="input" autoFocus value={reflectText} maxLength={500} aria-label={t('chat.msg.resultAria')}
             onChange={(e) => setReflectText(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return; // 한글 조합 중의 Enter·Esc 는 조합을 끝내는 키
@@ -516,23 +528,23 @@ function DecisionCard({ m, ctx, flash }) {
               if (e.key === 'Escape') { e.stopPropagation(); setReflectText(null); }
             }} />
           <div className="decision-actions">
-            <BusyButton className="btn primary" disabled={!reflectText.trim()} onClick={postReflect}>스레드에 올리기</BusyButton>
-            <button className="btn text" onClick={() => setReflectText(null)}>취소</button>
+            <BusyButton className="btn primary" disabled={!reflectText.trim()} onClick={postReflect}>{t('chat.msg.postToThread')}</BusyButton>
+            <button className="btn text" onClick={() => setReflectText(null)}>{t('common.cancel')}</button>
           </div>
         </div>
       )}
       {!d && !outdated && !mine && (
-        <div className="decision-wait"><Icon.Clock size={14} />{target?.name || m.targetName || '담당자'} 님의 판정을 기다리고 있어요.</div>
+        <div className="decision-wait"><Icon.Clock size={14} />{t('chat.msg.waitingDecision', { name: target?.name || m.targetName || t('chat.msg.owner') })}</div>
       )}
       {!d && !outdated && mine && !ctx.canPost && (
-        <div className="decision-wait"><Icon.Clock size={14} />보관한 채널이라 판정할 수 없어요. 보관을 해제하면 판정할 수 있어요.</div>
+        <div className="decision-wait"><Icon.Clock size={14} />{t('chat.msg.archivedNoDecide')}</div>
       )}
       {!d && mine && ctx.canPost && sent && (
-        <div className="decision-wait"><Icon.Check size={14} />판정을 보냈어요.</div>
+        <div className="decision-wait"><Icon.Check size={14} />{t('chat.msg.decisionSent')}</div>
       )}
       {!d && !outdated && mine && ctx.canPost && !sent && !picked && taskDraft && taskDraft.status !== 'pending' && (
-        <div className="decision-wait"><i className="spin sm" aria-hidden="true" />{taskDraft.status === 'queued' ? '작업 공간이 판정 초안을 쓸 차례를 기다리고 있어요.' : '작업 공간에서 판정 초안을 쓰고 있어요.'}
-          <BusyButton className="link-btn" onClick={() => window.room.aiTaskCancel(m.roomId, taskDraft.id).catch((e) => ctx.onToast?.(e.message, null, 'error'))}>그만두기</BusyButton>
+        <div className="decision-wait"><i className="spin sm" aria-hidden="true" />{taskDraft.status === 'queued' ? t('chat.msg.draftQueued') : t('chat.msg.draftWriting')}
+          <BusyButton className="link-btn" onClick={() => window.room.aiTaskCancel(m.roomId, taskDraft.id).catch((e) => ctx.onToast?.(e.message, null, 'error'))}>{t('chat.msg.stop')}</BusyButton>
         </div>
       )}
       {!d && !outdated && mine && ctx.canPost && !sent && !picked && taskDraft?.status === 'pending' && taskDraft.result && (
@@ -541,28 +553,28 @@ function DecisionCard({ m, ctx, flash }) {
       {!d && !outdated && mine && ctx.canPost && !sent && !picked && !(taskDraft?.status === 'pending' && taskDraft.result) && (
         <>
           {/* direct: 내가 AI 없이 직접 쓴 답에서 생긴 요청 */}
-          <p className="decision-hint">{m.meta?.direct ? '내가 작성한 답으로 판정해 주세요.' : '봇의 답을 확인하고 판정해 주세요.'}</p>
+          <p className="decision-hint">{m.meta?.direct ? t('chat.msg.decideMine') : t('chat.msg.decideBot')}</p>
           <div className="decision-actions">
             <button className="btn primary" disabled={busy} onClick={() => pickOutcome('approve')}>{outcomeLabel(kind, 'approve')}</button>
             <button className="btn" disabled={busy} onClick={() => pickOutcome('conditional')}>{outcomeLabel(kind, 'conditional')}</button>
             <button className="btn" disabled={busy} onClick={() => pickOutcome('reject')}>{outcomeLabel(kind, 'reject')}</button>
             <span className="grow" />
             {/* [다시 조사 요청]: 내 봇이 답을 다시 쓰게 합니다(방에 요청 줄이 남음). */}
-            {(!m.meta?.direct || ctx.canInvestigate) && <button className="btn text" onClick={() => quiet(ctx.onRedraft(m))}>다시 조사 요청</button>}
+            {(!m.meta?.direct || ctx.canInvestigate) && <button className="btn text" onClick={() => quiet(ctx.onRedraft(m))}>{t('chat.msg.reResearch')}</button>}
           </div>
         </>
       )}
       {!d && outdated && mine && ctx.canPost && !sent && (
         <div className="decision-actions">
           <button className="btn primary" onClick={() => quiet(m.meta?.direct ? ctx.onThread?.({id:m.meta.questionId}, true) : ctx.onRedraft?.(m))}>
-            {m.meta?.direct ? '수정된 질문에 다시 답하기' : '수정된 질문으로 다시 조사'}
+            {m.meta?.direct ? t('chat.msg.reAnswer') : t('chat.msg.reResearchEdited')}
           </button>
         </div>
       )}
       {!d && !outdated && mine && ctx.canPost && !sent && picked && (
         <div className="decision-confirm">
-          {reviewedAnswer && <details><summary>판정할 답변 보기</summary><p className="selectable">{reviewedAnswer.body}</p></details>}
-          <input className="input" autoFocus value={note} maxLength={500} placeholder={picked === 'approve' ? '메모 (선택)' : picked === 'conditional' ? '어떤 조건이면 되는지 입력해 주세요' : '이유를 입력해 주세요 (선택)'}
+          {reviewedAnswer && <details><summary>{t('chat.msg.viewReply')}</summary><p className="selectable">{reviewedAnswer.body}</p></details>}
+          <input className="input" autoFocus value={note} maxLength={500} placeholder={picked === 'approve' ? t('chat.msg.noteOpt') : picked === 'conditional' ? t('chat.msg.noteCond') : t('chat.msg.noteReject')}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return; // 한글 조합 중의 Enter·Esc 는 조합을 끝내는 키
@@ -570,8 +582,8 @@ function DecisionCard({ m, ctx, flash }) {
               if (e.key === 'Escape') { e.stopPropagation(); setPicked(null); }
             }} />
           <div className="decision-actions">
-            <button className="btn primary" disabled={busy || needNote} onClick={decide}>‘{outcomeLabel(kind, picked)}’{josa(outcomeLabel(kind, picked), '으로', '로')} 판정</button>
-            <button className="btn text" onClick={() => { setPicked(null); setNote(''); }}>취소</button>
+            <button className="btn primary" disabled={busy || needNote} onClick={decide}>{t('chat.msg.decideAs', { label: outcomeLabel(kind, picked) })}</button>
+            <button className="btn text" onClick={() => { setPicked(null); setNote(''); }}>{t('common.cancel')}</button>
           </div>
         </div>
       )}
@@ -588,6 +600,7 @@ const sameIds = (a = [], b = []) => { const x = new Set(a || []); const y = new 
 
 // answersOf(m): 이 글에 달린 답과 이 글로 AI 가 만든 진행 중인 투표(lib/msgEdit.js editAnswers). 답이 있으면 저장 전에 확인 창을 띄웁니다.
 function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, onCancel, onDirty }) {
+  const { t } = useT();
   const [text, setText] = useState(m.body);
   const [error, setError] = useState('');
   useEffect(() => { onDirty?.(toWire(text).trim() !== m.body); }, [text, m.body]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -634,7 +647,7 @@ function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, on
   return (
     <div className="edit-box">
       {picker.open && <MentionList picker={picker} dupNames={dupNames || NO_NAMES} flip meId={user?.id} dm={dm} />}
-      <AutoTextarea ref={input} list autoFocus value={text} min={44} aria-label="메시지 수정" {...picker.comboProps}
+      <AutoTextarea ref={input} list autoFocus value={text} min={44} aria-label={t('chat.msg.editMessage')} {...picker.comboProps}
         onBeforeInput={(e) => { beforeEdit.current = { start: e.target.selectionStart, end: e.target.selectionEnd }; }}
         onChange={(e) => { picker.change(e.target.value, beforeEdit.current); beforeEdit.current = null; picker.refresh(e.target); }}
         onKeyUp={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && picker.refresh(e.target)}
@@ -650,9 +663,9 @@ function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, on
       {error && <div className="composer-warn" role="alert">{sentenceLines(error)}</div>}
       {ask && <Confirm title={ask.title} onClose={() => { setAsk(null); input.current?.focus(); }} onConfirm={async () => { const { body, picks } = ask; setAsk(null); await send(body, picks); }} />}
       <div className="edit-actions">
-        <span className="hint">{text.trim() ? 'Enter 저장 · Esc 취소' : '메시지를 비우려면 삭제를 사용해 주세요.'}</span>
-        <button className="btn text sm" onClick={onCancel}>취소</button>
-        <BusyButton className="btn primary sm" busy={busy} busyText="저장하는 중" disabled={!text.trim()} onClick={save}>저장</BusyButton>
+        <span className="hint">{text.trim() ? t('chat.msg.editKeys') : t('chat.msg.editEmpty')}</span>
+        <button className="btn text sm" onClick={onCancel}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary sm" busy={busy} busyText={t('chat.msg.saving')} disabled={!text.trim()} onClick={save}>{t('common.save')}</BusyButton>
       </div>
     </div>
   );
@@ -711,6 +724,7 @@ function ServiceCard({ url, kind }) {
 // 움직임(interact.css, 디자인 시안의 반응): 처음 그릴 때(대화를 열거나 굴려 다시 그림)는 그대로 두고, 그린 뒤에 새로 붙은 반응은 톡 붙고(.enter),
 // 내가 누른 반응은 이모지가 튀고(.bump), 수가 바뀌면 아래에서 올라와요(.num.tick). 처음 본 모습은 useRef 에 적어 두고 그와 다를 때만 움직여요.
 function Reactions({ m, ctx, onPick, who = '', open = false }) {
+  const { t } = useT();
   const first = useRef(null);
   if (!first.current) first.current = new Map((m.reactions || []).map((r) => [r.emoji, { n: r.users.length, mine: r.users.some((u) => u.id === ctx.user.id) }]));
   if (!m.reactions?.length) return null;
@@ -718,7 +732,7 @@ function Reactions({ m, ctx, onPick, who = '', open = false }) {
     <div className="reactions">
       {m.reactions.map((r) => {
         const mine = r.users.some((u) => u.id === ctx.user.id);
-        const names = r.users.map((u) => (u.id === ctx.user.id ? '나' : u.name)).join(', ');
+        const names = r.users.map((u) => (u.id === ctx.user.id ? t('chat.msg.me') : u.name)).join(', ');
         const n = r.users.length;
         // 그린 뒤에 처음 나타난 반응은 그 순간의 모습을 적어 두고(.enter 는 계속 붙여 두어 다시 그려도 움직임이 끊기지 않음), 그 뒤 바뀜만 움직여요.
         if (!first.current.has(r.emoji)) first.current.set(r.emoji, { n, mine, fresh: true });
@@ -729,25 +743,26 @@ function Reactions({ m, ctx, onPick, who = '', open = false }) {
         const tick = !!was.moved;
         const bump = mine && !!was.toggled;
         return (
-          <button key={r.emoji} className={`reaction${mine ? ' mine' : ''}${was.fresh ? ' enter' : ''}`} data-tip={names} aria-label={`${r.emoji} ${r.users.length}명: ${names}`} aria-pressed={mine} aria-disabled={!ctx.canPost || undefined} title={ctx.canPost ? undefined : '보관한 채널이라 반응할 수 없어요.'}
+          <button key={r.emoji} className={`reaction${mine ? ' mine' : ''}${was.fresh ? ' enter' : ''}`} data-tip={names} aria-label={t('chat.msg.reactionAria', { emoji: r.emoji, n: r.users.length, names })} aria-pressed={mine} aria-disabled={!ctx.canPost || undefined} title={ctx.canPost ? undefined : t('chat.msg.archivedNoReact')}
             onClick={() => ctx.canPost && quiet(ctx.onReact(m, r.emoji))}>
             <span key={bump ? 'mine' : 'other'} className={`reaction-emoji${bump ? ' bump' : ''}`}>{r.emoji}</span><span key={tick ? n : 'n'} className={`reaction-n num${tick ? ' tick' : ''}`}>{n}</span>
           </button>
         );
       })}
-      {ctx.canPost && <button className="reaction add" aria-label={who ? `${who} 반응 추가` : '반응 추가'} aria-haspopup="menu" aria-expanded={open} title="반응 추가" onClick={(e) => onPick(e.currentTarget)}><Icon.Smile size={14} /></button>}
+      {ctx.canPost && <button className="reaction add" aria-label={who ? t('chat.msg.addReactionTo', { who }) : t('chat.msg.addReaction')} aria-haspopup="menu" aria-expanded={open} title={t('chat.msg.addReaction')} onClick={(e) => onPick(e.currentTarget)}><Icon.Smile size={14} /></button>}
     </div>
   );
 }
 
 // 방 본문의 원글 아래: "댓글 N개 · 마지막 시각". 누르면 스레드가 열립니다.
 function ThreadLink({ m, ctx }) {
+  const { t } = useT();
   if (ctx.inThread || !m.thread?.count) return null;
   return (
     <button className={`thread-link${m.thread.unread ? ' unread' : ''}`} onClick={() => quiet(ctx.onThread(m))}>
       {/* 답글을 쓴 사람 얼굴(최대 3명, 겹쳐 놓음). 모르면 말풍선 아이콘 */}
-      {m.thread.participants?.length ? <span className="thread-faces" aria-hidden="true">{m.thread.participants.slice(0, 3).map((id) => <Avatar key={id} id={id} name={ctx.members?.find((x) => x.userId === id)?.name || ''} size="xs" />)}</span> : <Icon.Chat size={14} />}<b>답글 {m.thread.count}개</b><span className="thread-when">마지막 {shortWhen(m.thread.lastAt)}</span>
-      {m.thread.unread > 0 && <span className="thread-new">새 답글 {m.thread.unread}</span>}
+      {m.thread.participants?.length ? <span className="thread-faces" aria-hidden="true">{m.thread.participants.slice(0, 3).map((id) => <Avatar key={id} id={id} name={ctx.members?.find((x) => x.userId === id)?.name || ''} size="xs" />)}</span> : <Icon.Chat size={14} />}<b>{t('chat.msg.repliesN', { n: m.thread.count })}</b><span className="thread-when">{t('chat.msg.lastWhen', { when: shortWhen(m.thread.lastAt) })}</span>
+      {m.thread.unread > 0 && <span className="thread-new">{t('chat.msg.newReplies', { n: m.thread.unread })}</span>}
     </button>
   );
 }
@@ -760,40 +775,41 @@ function ThreadLink({ m, ctx }) {
  * 확인 기다림의 [허용]·[거절]은 봇 주인에게만, 그것도 그 실행을 기다리는 Mac(이 Mac)에서만 보여요(승인은 주인만, 결정 24).
  */
 function SvcRunCard({ m, run, ctx, names, me }) {
+  const { t } = useT();
   const card = cardOf(m.body, run);
   const owner = m.authorId === ctx.user?.id;
   const ask = owner ? (ctx.svc?.asks || []).find((a) => a.runId === m.meta.svcBot.run) : null;
   const [busy, setBusy] = useState(false);
   const answer = async (a) => {
     setBusy(true);
-    try { if (!(await window.room.svcBotApprove(ask.id, a))) ctx.onToast?.('이미 끝난 확인이에요.'); } catch (e) { ctx.onToast?.(e.message, null, 'error'); } finally { setBusy(false); }
+    try { if (!(await window.room.svcBotApprove(ask.id, a))) ctx.onToast?.(t('chat.msg.alreadyDone')); } catch (e) { ctx.onToast?.(e.message, null, 'error'); } finally { setBusy(false); }
   };
   const state = card.state === 'plain' ? 'done' : card.state;
   return (
     <div className={`svc-runcard ${state}`}>
       {state === 'running' && (
         <>
-          <div className="svc-runcard-h acc"><i className="spin" aria-hidden="true" /><b>{card.step || '일하는 중'}</b>{run?.startedAt && <span className="svc-runcard-aside">{Math.max(1, Math.round((Date.now() - Date.parse(run.startedAt)) / 60e3))}분째</span>}</div>
+          <div className="svc-runcard-h acc"><i className="spin" aria-hidden="true" /><b>{card.step || t('chat.msg.working')}</b>{run?.startedAt && <span className="svc-runcard-aside">{t('chat.msg.minutesIn', { n: Math.max(1, Math.round((Date.now() - Date.parse(run.startedAt)) / 60e3)) })}</span>}</div>
           {card.steps.length > 0 && <ul className="svc-steps">{card.steps.map((st, i) => <li key={i}><Icon.Check size={12} />{st}</li>)}</ul>}
         </>
       )}
       {state === 'needs_owner' && (
         <>
-          <div className="svc-runcard-h warn"><Icon.Shield size={14} /><b>주인의 확인을 기다려요</b><span className="svc-runcard-aside">기한 없음</span></div>
+          <div className="svc-runcard-h warn"><Icon.Shield size={14} /><b>{t('chat.msg.waitingOwnerOk')}</b><span className="svc-runcard-aside">{t('chat.msg.noDeadline')}</span></div>
           {card.step && <p className="svc-runcard-p">{card.step}</p>}
           {ask && (
             <div className="svc-runcard-f">
-              <button type="button" className="btn sm primary" disabled={busy || !Number.isSafeInteger(ask.approvalId)} onClick={() => answer('once')}>허용</button>
-              <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>거절</button>
+              <button type="button" className="btn sm primary" disabled={busy || !Number.isSafeInteger(ask.approvalId)} onClick={() => answer('once')}>{t('chat.msg.allow')}</button>
+              <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>{t('chat.msg.decline')}</button>
               <span className="grow" />
-              <span className="svc-runcard-aside"><Icon.Eye size={12} />단추는 나에게만 보여요</span>
+              <span className="svc-runcard-aside"><Icon.Eye size={12} />{t('chat.msg.onlyYou')}</span>
             </div>
           )}
         </>
       )}
-      {(state === 'waiting' || state === 'requeued') && <div className="svc-runcard-h"><Icon.Clock size={14} /><span>주인 Mac이 꺼져 있어 기다려요{run?.expiresAt ? ` · ${clock(run.expiresAt)}까지` : ''}</span></div>}
-      {state === 'cancelled' && <div className="svc-runcard-h"><Icon.Pause size={14} /><span>실행을 멈췄어요.</span></div>}
-      {state === 'failed' && <div className="svc-runcard-h bad"><Icon.Close size={14} /><span>실행하지 못했어요: {card.error || '에이전트가 일을 끝내지 못했어요.'}</span></div>}
+      {(state === 'waiting' || state === 'requeued') && <div className="svc-runcard-h"><Icon.Clock size={14} /><span>{run?.expiresAt ? t('chat.msg.macOffUntil', { until: clock(run.expiresAt) }) : t('chat.msg.macOff')}</span></div>}
+      {state === 'cancelled' && <div className="svc-runcard-h"><Icon.Pause size={14} /><span>{t('chat.msg.runStopped')}</span></div>}
+      {state === 'failed' && <div className="svc-runcard-h bad"><Icon.Close size={14} /><span>{t('chat.msg.runFailed', { error: card.error || t('chat.msg.runFailedDefault') })}</span></div>}
       {state === 'done' && (
         <>
           {card.text && <Markdown text={card.text} names={names} me={me} className="msg-body selectable" />}
@@ -812,6 +828,7 @@ function SvcRunCard({ m, run, ctx, names, me }) {
 }
 
 function Body({ m, names, me, onMention, includeAll, aside, top }) {
+  const { t } = useT();
   const box = useRef(null);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
@@ -836,14 +853,15 @@ function Body({ m, names, me, onMention, includeAll, aside, top }) {
   );
   return (
     <>
-      {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title="이 글이 달린 스레드 열기" onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? `스레드 답글 · 파일 ${m.meta.fromThreadFiles}개` : '스레드 답글'}</button>}
+      {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title={t('chat.msg.openThread')} onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? t('chat.msg.threadReplyFiles', { n: m.meta.fromThreadFiles }) : t('chat.msg.threadReply')}</button>}
       {aside ? <div className="mine-line">{aside}{clip}</div> : clip}
-      {long && <button className="link-btn more-btn" onClick={() => setOpen(!open)}>{open ? '접기' : '더 보기'}</button>}
+      {long && <button className="link-btn more-btn" onClick={() => setOpen(!open)}>{open ? t('chat.msg.showLess') : t('chat.msg.showMore')}</button>}
     </>
   );
 }
 
 function QuestionDecisionHistory({ question, ctx }) {
+  const { t } = useT();
   const [records, setRecords] = useState(null);
   const [error, setError] = useState('');
   const read = async () => {
@@ -854,8 +872,8 @@ function QuestionDecisionHistory({ question, ctx }) {
   return (
     <div className="q-state">
       <div>
-        {records === null && <span>판정 상태 미확인</span>}
-        {records?.length === 0 && <span>확인할 수 있는 확정 판정이 없어요.</span>}
+        {records === null && <span>{t('chat.msg.recordsUnchecked')}</span>}
+        {records?.length === 0 && <span>{t('chat.msg.recordsNone')}</span>}
         {records?.map(m => (
           <button key={m.id} className="btn text sm" onClick={() => {
             const requestId = m.meta.requestId || m.parentId;
@@ -865,7 +883,7 @@ function QuestionDecisionHistory({ question, ctx }) {
             {m.authorName} · {outcomeLabel(question.meta.decisionKind || 'tech', m.meta.outcome)} <Icon.Right size={12} />
           </button>
         ))}
-        <BusyButton className="btn sm" busyText="기록 확인하는 중" onClick={read}>{records === null ? '판정 기록 확인' : '판정 기록 다시 확인'}</BusyButton>
+        <BusyButton className="btn sm" busyText={t('chat.msg.recordsChecking')} onClick={read}>{records === null ? t('chat.msg.recordsCheck') : t('chat.msg.recordsRecheck')}</BusyButton>
         {error && <span className="error-text" role="alert">{error}</span>}
       </div>
     </div>
@@ -879,50 +897,52 @@ function QuestionStates({ m, states, ctx }) {
 }
 
 function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx }) {
+  const { t } = useT();
   if (!state) return null;
-  const who = name || m.targetName || '담당자';
-  if (state === 'answered') return <div className="q-state answered"><Icon.Check size={14} /><span>{toMe ? '내가 답했어요.' : `${who} 님이 답했어요.`}</span></div>;
+  const who = name || m.targetName || t('chat.msg.owner');
+  const leftWhere = roomWord(ctx.dm, '을/를'); // hangul-ok: josa arg of the core helper
+  if (state === 'answered') return <div className="q-state answered"><Icon.Check size={14} /><span>{toMe ? t('chat.msg.qs.answeredMe') : t('chat.msg.qs.answered', { who })}</span></div>;
   if (state === 'decided') {
     const label = outcomeLabel(m.meta?.decisionKind || 'tech', outcome);
-    return <div className="q-state"><Icon.Check size={14} /><span>{toMe ? '내 판정' : `${who} 님의 판정`}</span><Chip tone={OUTCOME_TONE[outcome]}>{label}</Chip></div>;
+    return <div className="q-state"><Icon.Check size={14} /><span>{toMe ? t('chat.msg.qs.decidedMe') : t('chat.msg.qs.decided', { who })}</span><Chip tone={OUTCOME_TONE[outcome]}>{label}</Chip></div>;
   }
   // 내 판정이 남은 질문: 긴 채널에서 판정 카드를 찾지 않고 바로 갈 수 있게 합니다.
   if (state === 'decision' && toMe && requestId) {
-    return <div className="q-state"><Icon.Clock size={14} /><span>답을 보냈어요. 내 판정이 남았어요.</span>
-      <button type="button" className="link-btn" onClick={() => ctx.onOpenSource(requestId)}>판정하러 가기</button>
+    return <div className="q-state"><Icon.Clock size={14} /><span>{t('chat.msg.qs.decisionMe')}</span>
+      <button type="button" className="link-btn" onClick={() => ctx.onOpenSource(requestId)}>{t('chat.msg.qs.goDecide')}</button>
     </div>;
   }
   if (state === 'outdatedDecision') {
-    return <div className="q-state"><Icon.Clock size={14} /><span>{toMe ? '내 답은 수정 전 질문 기준이에요.' : `${who} 님의 답은 수정 전 질문 기준이에요.`}</span>
-      {requestId && <button type="button" className="link-btn" onClick={() => ctx.onOpenSource(requestId)}>판정 카드 보기</button>}
+    return <div className="q-state"><Icon.Clock size={14} /><span>{toMe ? t('chat.msg.qs.outdatedMe') : t('chat.msg.qs.outdated', { who })}</span>
+      {requestId && <button type="button" className="link-btn" onClick={() => ctx.onOpenSource(requestId)}>{t('chat.msg.qs.viewCard')}</button>}
       
     </div>;
   }
   const text = {
-    awaitingReply: toMe ? '내 답변을 기다리고 있어요.' : `${who} 님의 답변을 기다려요.`,
-    decision: toMe ? '답을 보냈어요. 내 판정이 남았어요.' : `${who} 님이 답했어요. 판정을 기다려요.`,
-    decisionClosed: `${who} 님의 판정 요청이 닫혔어요.`,
-    left: `담당자가 ${roomWord(ctx.dm, '을/를')} 나갔어요. 다른 사람에게 다시 물어봐 주세요.`,
-    disabled: `${who} 님은 지금 계정을 사용할 수 없어요. 다른 사람에게 물어봐 주세요.`,
-    human: toMe ? '이 질문에는 직접 답해 주세요.' : `${who} 님이 직접 답할 거예요.`,
-    early: toMe ? '봇을 켜기 전에 온 질문이에요. 직접 답해 주세요.' : `${who} 님이 직접 답할 거예요.`,
-    busy: toMe ? '내 봇이 조사하고 있어요.' : `${who}님의 봇이 조사하고 있어요.`,
-    review: toMe ? '내 봇이 답을 작성했어요. ‘작업 공간’에서 확인하고 공유해 주세요.' : `${who} 님이 봇이 작성한 답을 확인하고 있어요.`,
-    online: toMe ? '내 봇이 곧 조사해요.' : `${who}님의 봇이 곧 조사해요.`,
-    manual: toMe ? '자동 조사가 꺼져 있어요. 직접 답하거나 봇에게 물어 주세요.' : aiManualHint(who), // 남의 질문에 봇을 바로 쓰지 않도록 해 둠
-    before: '자동 조사를 켜기 전에 온 질문이에요. 직접 답하거나 봇에게 물어 주세요.', // 내 화면에서만(켠 뒤에 온 질문부터 스스로 조사함)
-    offline: toMe ? '내 봇이 준비되지 않았어요. 직접 답하거나 작업 공간 창에서 확인해 주세요.' : aiOffHint(who, why), // 실제 까닭(폴더 미선택 / 봇 준비 안 됨 / 앱 꺼짐)에 맞춘 안내
-    questionChanged: toMe ? '수정 전 질문의 답은 올리지 않았어요. 수정된 질문에 답하거나 봇에게 다시 물어 주세요.' : `${who} 님이 수정된 질문에 다시 답할 차례예요.`,
-    failed: toMe ? '내 봇이 조사하지 못했어요. 직접 답하거나 봇에게 다시 물어 주세요.' : `${who}님의 봇이 조사하지 못했어요.`,
-    limited: toMe ? '질문이 많아 조사하지 않았어요. 직접 답하거나 봇에게 물어 주세요.' : `질문이 많아 ${who}님의 봇이 조사하지 않았어요.`,
-    closed: toMe ? '봇의 답은 올리지 않기로 했어요. 필요하면 직접 답해 주세요.' : `${who} 님이 봇의 답을 올리지 않기로 했어요.`,
+    awaitingReply: toMe ? t('chat.msg.qs.awaitingReplyMe') : t('chat.msg.qs.awaitingReply', { who }),
+    decision: toMe ? t('chat.msg.qs.decisionMe') : t('chat.msg.qs.decisionWait', { who }),
+    decisionClosed: t('chat.msg.qs.decisionClosed', { who }),
+    left: t('chat.msg.qs.left', { where: leftWhere, dm: !!ctx.dm }),
+    disabled: t('chat.msg.qs.disabled', { who }),
+    human: toMe ? t('chat.msg.qs.humanMe') : t('chat.msg.qs.human', { who }),
+    early: toMe ? t('chat.msg.qs.earlyMe') : t('chat.msg.qs.human', { who }),
+    busy: toMe ? t('chat.msg.qs.busyMe') : t('chat.msg.qs.busy', { who }),
+    review: toMe ? t('chat.msg.qs.reviewMe') : t('chat.msg.qs.review', { who }),
+    online: toMe ? t('chat.msg.qs.onlineMe') : t('chat.msg.qs.online', { who }),
+    manual: toMe ? t('chat.msg.qs.manualMe') : aiManualHint(who), // 남의 질문에 봇을 바로 쓰지 않도록 해 둠
+    before: t('chat.msg.qs.before'), // 내 화면에서만(켠 뒤에 온 질문부터 스스로 조사함)
+    offline: toMe ? t('chat.msg.qs.offlineMe') : aiOffHint(who, why), // 실제 까닭(폴더 미선택 / 봇 준비 안 됨 / 앱 꺼짐)에 맞춘 안내
+    questionChanged: toMe ? t('chat.msg.qs.questionChangedMe') : t('chat.msg.qs.questionChanged', { who }),
+    failed: toMe ? t('chat.msg.qs.failedMe') : t('chat.msg.qs.failed', { who }),
+    limited: toMe ? t('chat.msg.qs.limitedMe') : t('chat.msg.qs.limited', { who }),
+    closed: toMe ? t('chat.msg.qs.closedMe') : t('chat.msg.qs.closed', { who }),
   }[state];
   return (
     <div className={`q-state ${state}`}>
       <Icon.Clock size={14} /><span>{sentenceLines(text)}</span>
       {/* 예전의 [내 AI로 조사]·[다시 조사] 자리: 지시·첨부·참고할 대화·보낼 곳을 정해 맡깁니다(결과는 내 AI 창의 검토 카드로). */}
       
-      {toMe && ctx.canPost && ['human', 'early', 'offline', 'failed', 'limited', 'closed', 'manual', 'before', 'awaitingReply', 'questionChanged'].includes(state) && <button className="btn sm" onClick={() => quiet(ctx.onThread(m))}>답하기</button>}
+      {toMe && ctx.canPost && ['human', 'early', 'offline', 'failed', 'limited', 'closed', 'manual', 'before', 'awaitingReply', 'questionChanged'].includes(state) && <button className="btn sm" onClick={() => quiet(ctx.onThread(m))}>{t('chat.msg.qs.reply')}</button>}
     </div>
   );
 }
@@ -932,6 +952,7 @@ function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx
 // Shift+누르기는 기준 글부터 이 글까지 한꺼번에 고릅니다. 키보드로는 글에 포커스를 두고 Space(Shift+Space)를 누릅니다.
 // followsTarget: 바로 위에 그린 글이 이 글이 답장하는 원문(Room.jsx 가 알려 줌). 그러면 답장 머리를 한 줄로 줄입니다.
 function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pinned, pinMark = true, ctx, editNow = 0, pick, followsTarget = false }) {
+  const { t } = useT();
   const { user, members, names } = ctx;
   const [editing, setEditing] = useState(null);
   const editDirty = useRef(false); // 고치는 글이 원래와 달라졌는지(EditBox 가 알림)
@@ -948,7 +969,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         box?.classList.remove('nudge'); void box?.offsetWidth; box?.classList.add('nudge');
       },
     });
-    if (!ok) { ctx.onToast?.('고치던 메시지가 있어요. 먼저 저장하거나 취소해 주세요.'); return false; }
+    if (!ok) { ctx.onToast?.(t('chat.msg.editBusy')); return false; }
     editDirty.current = false;
     setEditing(msg);
     return true;
@@ -1024,14 +1045,14 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   if (isGone(m)) return null;
   if (m.concealed) return (
     <>
-      <EventLine id={m.id} flash={flash} icon={<Icon.Lock size={14} />}>차단한 사용자의 메시지</EventLine>
+      <EventLine id={m.id} flash={flash} icon={<Icon.Lock size={14} />}>{t('chat.msg.blocked')}</EventLine>
       {!ctx.inThread && m.thread?.count > 0 && <div className="event-thread"><ThreadLink m={m} ctx={ctx} /></div>}
     </>
   );
   if (m.locked && !m.deleted) {
     return (
       <>
-        <EventLine id={m.id} flash={flash} icon={<Icon.Lock size={14} />}>{authorLabel(m, members)}{m.authorIsAi ? '' : ' 님'}의 메시지 · {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</EventLine>
+        <EventLine id={m.id} flash={flash} icon={<Icon.Lock size={14} />}>{t('chat.msg.lockedLine', { name: authorLabel(m, members), ai: !!m.authorIsAi, reason: LOCKED_LONG[m.locked] || LOCKED_LONG.failed })}</EventLine>
         {!ctx.inThread && m.thread?.count > 0 && <div className="event-thread"><ThreadLink m={m} ctx={ctx} /></div>}
       </>
     );
@@ -1042,7 +1063,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     return (
       <>
         <EventLine id={m.id} flash={flash} icon={<Icon.Check size={14} />}>
-          <Who m={m} ctx={ctx} /> 님이 ‘{m.meta?.title}’{josa(m.meta?.title, '을', '를')} <b>{label}</b>{josa(label, '으로', '로')} 판정했어요{m.meta?.note ? ` · ${m.meta.note}` : '.'}
+          {tSlots(t, 'chat.msg.decided', { who: <Who m={m} ctx={ctx} />, label: <b>{label}</b> }, { title: m.meta?.title, labelText: label, note: m.meta?.note || '' })}
         </EventLine>
         {/* 판정에 붙인 첨부(첨부를 받는 서버에서만 생김) */}
         {m.meta?.files?.length > 0 && <div className="event-files"><MessageFiles files={m.meta.files} source={ctx.files} onToast={ctx.onToast} /></div>}
@@ -1052,7 +1073,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   if (m.kind === 'redraft') {
     return (
       <EventLine id={m.id} flash={flash} icon={<Icon.Reply size={14} />}>
-        <Who m={m} ctx={ctx} /> 님이 자기 봇에게 다시 조사해 달라고 했어요.
+        {tSlots(t, 'chat.msg.reAsked', { who: <Who m={m} ctx={ctx} /> })}
       </EventLine>
     );
   }
@@ -1063,7 +1084,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     const icon = ['member_join', 'member_leave'].includes(m.meta?.event) ? <Icon.Person size={14} /> : m.meta?.event === 'stage' ? <Icon.Layers size={14} /> : <Icon.Info size={14} />;
     return (
       <EventLine id={m.id} flash={flash} icon={icon}>
-        {line.who && <><Who m={m} ctx={ctx} /> 님이 </>}{line.text}
+        {line.who ? tSlots(t, 'room.systemLine', { name: <Who m={m} ctx={ctx} /> }, { text: line.text }) : line.text}
       </EventLine>
     );
   }
@@ -1087,7 +1108,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   // 진행 카드(meta.svcBot.run)는 실행 상태(svc.run)로 색·스피너·단추를 그려요. 실행 Mac 이 카드를 고쳐 가므로 "수정됨"은 보이지 않아요.
   const svcMeta = m.authorIsAi && m.meta?.svcBot && Number.isSafeInteger(m.meta.svcBot.id) ? m.meta.svcBot : null;
   const svcCard = !!svcMeta?.run && !m.deleted && !m.locked;
-  const svcBot = svcMeta ? { id: svcMeta.id, name: svcMeta.name || '서비스 봇', photoV: ctx.svc?.bots?.find((b) => b.id === svcMeta.id)?.photoV || 0 } : null;
+  const svcBot = svcMeta ? { id: svcMeta.id, name: svcMeta.name || t('chat.msg.svcBot'), photoV: ctx.svc?.bots?.find((b) => b.id === svcMeta.id)?.photoV || 0 } : null;
   // 투표 글(질문·선택지를 풀어 낸 글): 본문 대신 투표 카드를 보이고, 고칠 수 없습니다(지우고 새로 만듦).
   const poll = m.kind === 'chat' && !m.deleted && m.meta?.poll?.question ? m.meta.poll : null;
   const ladder = m.kind === 'chat' && !m.deleted && m.meta?.ladder?.players ? m.meta.ladder : null; // 사다리 게임(#12): 본문 대신 사다리 카드, 고칠 수 없음
@@ -1104,7 +1125,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const qTargets = m.kind === 'question' ? (m.meta?.targets?.length ? m.meta.targets : [{ userId: m.targetUserId, name: m.targetName }]) : [];
   const missingDecisionStatus = m.meta?.needsDecision && qTargets.length > 1 && !qstate?.length && !Array.isArray(m.questionDecisions);
   const decisionsEnded = !!qstate?.length && qstate.every(s => s.state === 'decided' || s.state === 'decisionClosed');
-  const decisionStatus = decisionsEnded ? (qstate.some(s => s.state === 'decisionClosed') ? '판정 종료' : '판정 완료') : '판정 필요';
+  const decisionStatus = decisionsEnded ? (qstate.some(s => s.state === 'decisionClosed') ? t('chat.msg.dsClosed') : t('chat.msg.dsDone')) : t('chat.msg.dsNeeded');
   const dueDone = !qstate?.length || decisionsEnded || (qTargets.length === 1 && qstate.every(s => s.state === 'answered'));
   const toMe = qTargets.some((t) => t.userId === user.id);
   const others = qTargets.filter((t) => t.userId !== user.id);
@@ -1118,7 +1139,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
 
   const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : m.body);
   // 동작 단추의 읽히는 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 글쓴이·시각을 붙입니다(보이는 말풍선은 짧은 이름 그대로).
-  const who = [svcBot ? `${svcBot.name} 서비스 봇` : authorLabel(m, members), clock(m.createdAt), '메시지'].filter(Boolean).join(' ');
+  const who = [svcBot ? t('chat.msg.svcBotName', { name: svcBot.name }) : authorLabel(m, members), clock(m.createdAt), t('chat.msg.messageWord')].filter(Boolean).join(' ');
   const aiTargets = m.meta?.aiMentions?.length ? members.filter(member => m.meta.aiMentions.includes(member.userId)) : [];
   // 부른 봇의 호출 표기(별칭·"○○님의 봇"·옛 "○○님의 AI")도 색칠하고, 누르면 그 봇 주인의 프로필을 열어요.
   const displayedNames = aiTargets.length ? [...names, ...aiTargets.flatMap(botMentionNames)] : names;
@@ -1136,8 +1157,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     if (id === 'reply') return ctx.onReply?.(m);
     if (id === 'thread') return quiet(ctx.onThread(m));
     if (id === 'pick') return ctx.onPickStart?.(m);
-    if (id === 'copy') { copy(); if (!from) ctx.onToast?.('메시지를 복사했어요.'); return undefined; }
-    if (id === 'copySel') { copyText(actMenu?.sel || '').then((ok) => ctx.onToast?.(ok ? '선택한 텍스트를 복사했어요.' : '복사하지 못했어요.')); return undefined; }
+    if (id === 'copy') { copy(); if (!from) ctx.onToast?.(t('chat.msg.copied')); return undefined; }
+    if (id === 'copySel') { copyText(actMenu?.sel || '').then((ok) => ctx.onToast?.(ok ? t('chat.msg.copiedSel') : t('chat.msg.copyFailed'))); return undefined; }
     if (id === 'askBot') return ctx.onAskBot?.(m);
     if (id === 'pin') return quiet(ctx.onPin(m, !pinned));
     if (id === 'bookmark') return quiet(ctx.onBookmark?.(m, !bookmarked));
@@ -1169,12 +1190,12 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   } : undefined;
   // 메뉴에 "대화에 답장"이 있는 글만 밉니다(고치는 중·보내는 중·고르기 모드는 메뉴처럼 제외).
   if (menuOk && acts.bar.some((a) => a.id === 'reply')) swipe.current = { onReply: () => act('reply'), wheel: true };
-  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: '선택한 텍스트 복사' }] : []), ...(actMenu.full ? acts.all : acts.more)].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' && reminder && !reminder.fired ? { ...a, label: `${a.label} (${remindWhen(reminder.at)})` } : a)) : [];
+  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: t('chat.msg.copySel') }] : []), ...(actMenu.full ? acts.all : acts.more)].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' && reminder && !reminder.fired ? { ...a, label: `${a.label} (${remindWhen(reminder.at)})` } : a)) : [];
   // 고치는 중인 글은 고르지 않습니다(고치기 칸을 그대로 쓸 수 있게).
   const pickMark = pick && editing ? 'no' : pick;
   const picking = pickMark === 'on' || pickMark === 'off';
   const pickProps = picking ? {
-    role: 'checkbox', 'aria-checked': pickMark === 'on', tabIndex: 0, 'aria-label': `${authorLabel(m, members)}의 메시지 ${pickMark === 'on' ? '선택됨' : '선택 안 됨'}`,
+    role: 'checkbox', 'aria-checked': pickMark === 'on', tabIndex: 0, 'aria-label': t('chat.msg.pickAria', { name: authorLabel(m, members), on: pickMark === 'on' }),
     // 고르기 모드에서는 글 안의 단추·링크를 누르지 않고 고르기로 받습니다.
     // 끌어서 글자를 고른 것은 고르기로 치지 않고, 링크·단추 위에서 놓았어도 그 링크·단추가 눌리지 않게 합니다.
     onClickCapture: (e) => {
@@ -1238,7 +1259,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const nest = nestLevel > 0;
   const replyCard = reply && !nest;
   // 글 없이 파일만 보낸 경우에는 자동으로 붙은 파일 이름 글을 숨깁니다.
-  const bodyShown = !(m.meta?.files?.length && (m.body === m.meta.files[0].name || /^파일 \d+개$/.test(m.body))) && (!flowDone || flowDone.summary);
+  const bodyShown = !(m.meta?.files?.length && (m.body === m.meta.files[0].name || /^파일 \d+개$/.test(m.body))) && (!flowDone || flowDone.summary); // hangul-ok: phase 3.3 (reads the Korean file-only body)
   // 오른쪽 내 글의 보낸 시각(보내는 중이면 시계). 본문이 있으면 말풍선 옆에, 없으면 글 왼쪽 아래(gutter)에 둡니다.
   // 들여 쓰지 않는 답장의 원문. 오른쪽 글은 말풍선 안 맨 위에(메신저처럼 한 덩어리로), 왼쪽 글은 본문 위에 한 줄로 둡니다.
   const replyQuote = !nest && m.kind !== 'ai_draft' && !historicalAnswer && m.meta?.replyTo
@@ -1248,8 +1269,9 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const theirs = !right && !ctx.inThread && ['chat', 'ai_note'].includes(m.kind) && !m.deleted;
   const quoteInBubble = (right || theirs) && bodyShown && !editing;
   // 내 글의 시각은 묶음 첫 글의 말풍선 위 오른쪽에(시안 chat.room), 보내는 중이면 시계가 말풍선 왼쪽에 붙어요.
-  const sideTime = right && pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : null;
-  const parentLabel = quoted && `${authorLabel(quoted, members)}${quoted.authorIsAi ? '의' : ' 님의'} 원문 보기`;
+  const gutterTime = clock(m.createdAt).replace(/^오[전후] /, ''); // hangul-ok: strips the Korean AM/PM prefix (en keeps its own)
+  const sideTime = right && pending ? <span className="msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : null;
+  const parentLabel = quoted && t('chat.msg.viewOriginalOf', { name: authorLabel(quoted, members), ai: !!quoted.authorIsAi });
   return (<>
     {nest && !replyDepth && <div className="reply-context">
       {quoted ? <Quote target={quoted} onJump={ctx.onJump} by={m} members={members} />
@@ -1263,9 +1285,9 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
       {picking && <PickBox state={pickMark} />}
       {/* 오른쪽에 두는 내 글은 아바타 대신 보낸 시각(보내는 중이면 시계)을 글 왼쪽 아래에 둡니다. */}
       <div className="msg-gutter">
-        {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? (svcBot.photoV ? <SvcAvatar bot={svcBot} size={32} /> : <Avatar ai name={svcBot.name} />) : grouped ? (pending ? <span className="msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{clock(m.createdAt).replace(/^오[전후] /, '')}</span>) : m.authorId
+        {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? (svcBot.photoV ? <SvcAvatar bot={svcBot} size={32} /> : <Avatar ai name={svcBot.name} />) : grouped ? (pending ? <span className="msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{gutterTime}</span>) : m.authorId
           // 아바타·이름을 누르면 그 사람의 프로필(키보드로는 이름 단추 하나로 엽니다)
-          ? <button type="button" className="who-btn avatar-btn" tabIndex={-1} aria-label={`${m.authorName} 님의 프로필`} onClick={() => showProfile(m, ctx)}><Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} /></button>
+          ? <button type="button" className="who-btn avatar-btn" tabIndex={-1} aria-label={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}><Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} /></button>
           : <Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} />}
       </div>
       <div className="msg-main">
@@ -1274,7 +1296,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
           <div className="msg-head">
             <span className="msg-name">{svcBot.name}</span>
             <span className="me-tag svc">{SERVICE_BOT}</span>
-            <span className="msg-role">{m.authorName}님</span>
+            <span className="msg-role">{t('chat.msg.ownerSuffix', { name: m.authorName })}</span>
             {Number.isSafeInteger(m.meta?.svcAskedBy) && m.meta.svcAskedBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.svcAskedBy)?.name || '')}</span>}
             <span className="msg-time">{clock(m.createdAt)}</span>
           </div>
@@ -1282,7 +1304,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         {!grouped && !svcBot && !right && (
           <div className="msg-head">
             {m.authorId
-              ? <button type="button" className="msg-name who-btn name" title={`${m.authorName} 님의 프로필`} onClick={() => showProfile(m, ctx)}>{authorLabel(m, members)}</button>
+              ? <button type="button" className="msg-name who-btn name" title={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}>{authorLabel(m, members)}</button>
               : <span className="msg-name">{authorLabel(m, members)}</span>}
             {/* 이 방에 같은 이름이 또 있으면 메일 앞부분으로 누구인지 알려 줍니다. */}
             {ctx.dupNames?.has(m.authorName) && member?.email && <span className="msg-mail" title={member.email}>{mailId(member.email)}</span>}
@@ -1294,27 +1316,27 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               : m.authorRole && !ctx.inThread && <span className="msg-role">{m.authorRole}</span>}
             {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy) */}
             {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.botRequestBy)?.name || '')}</span>}
-            {pending ? <span className="msg-time msg-pending-mark" title={PENDING_TITLE[pending]}><Icon.Clock size={12} /></span> : <span className="msg-time">{clock(m.createdAt)}</span>}
-            {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title="이 글이 달린 스레드 열기" onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? `스레드 답글 · 파일 ${m.meta.fromThreadFiles}개` : '스레드 답글'}</button>}
+            {pending ? <span className="msg-time msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : <span className="msg-time">{clock(m.createdAt)}</span>}
+            {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title={t('chat.msg.openThread')} onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? t('chat.msg.threadReplyFiles', { n: m.meta.fromThreadFiles }) : t('chat.msg.threadReply')}</button>}
           </div>
         )}
 
-        {pinned && pinMark && <div className="msg-context pinned"><Icon.Pin size={14} /><span>공지</span></div>}
+        {pinned && pinMark && <div className="msg-context pinned"><Icon.Pin size={14} /><span>{t('chat.room.notice')}</span></div>}
         {m.kind === 'question' && (
           <div className={`msg-context${toMe ? ' accent' : ''}`}>
             <Icon.Question size={14} />
             <span>
-              {toMe && !others.length ? '나에게 온 질문'
-                : toMe ? <>나와 <b>{others.map((t) => t.name).join(', ')}</b> 님에게 온 질문</>
-                  : <><b>{qTargets.map((t) => t.name).join(', ')}</b> 님에게 질문</>}
+              {toMe && !others.length ? t('chat.msg.askedMe')
+                : toMe ? tSlots(t, 'chat.msg.askedMeAnd', { names: <b>{others.map((q) => q.name).join(', ')}</b> })
+                  : tSlots(t, 'chat.msg.askedOthers', { names: <b>{qTargets.map((q) => q.name).join(', ')}</b> })}
             </span>
             {m.meta?.needsDecision && <Chip tone={missingDecisionStatus || decisionsEnded ? undefined : 'accent'}>{!missingDecisionStatus && `${decisionStatus} · `}{DECISION_KIND[kind]}</Chip>}
             {m.meta?.needsDecision && m.meta?.dueAt && <DueChip dueAt={m.meta.dueAt} done={dueDone} />}
-            {m.meta?.hop > 1 && <span className="msg-context-note">봇끼리 {m.meta.hop}번째 질문</span>}
+            {m.meta?.hop > 1 && <span className="msg-context-note">{t('chat.msg.botHop', { n: m.meta.hop })}</span>}
           </div>
         )}
-        {m.kind === 'ai_draft' && !m.meta?.outdatedQuestion && <Quote target={quoted} label={quoted ? `${authorLabel(quoted, members)} 질문에 대한 답` : null} onJump={ctx.onJump} />}
-        {m.kind === 'ai_note' && m.meta?.shared && !flowDone && <div className="msg-context"><Icon.Share size={14} /><span>{m.authorName} 님이 확인하고 공유했어요.</span></div>}
+        {m.kind === 'ai_draft' && !m.meta?.outdatedQuestion && <Quote target={quoted} label={quoted ? t('chat.msg.answerTo', { name: authorLabel(quoted, members) }) : null} onJump={ctx.onJump} />}
+        {m.kind === 'ai_note' && m.meta?.shared && !flowDone && <div className="msg-context"><Icon.Share size={14} /><span>{t('chat.msg.reviewedShared', { name: m.authorName })}</span></div>}
         {!quoteInBubble && replyQuote}
 
         {editing
@@ -1323,7 +1345,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             <>
               {m.kind === 'ai_draft' && m.meta?.title && <div className="draft-title selectable">{m.meta.title}</div>}
               {/* 글 없이 파일만 보낸 경우에는 자동으로 붙은 파일 이름 글을 숨깁니다. */}
-              {flowDone && <div className="flow-done-title selectable"><Icon.Check size={14} />{m.authorName}님의 작업 공간에서 <b>‘{flowDone.title}’</b> 할 일을 끝냈어요.</div>}
+              {flowDone && <div className="flow-done-title selectable"><Icon.Check size={14} />{tSlots(t, 'chat.msg.flowDone', { title: <b>‘{flowDone.title}’</b> }, { name: m.authorName })}</div>}
               {poll && <PollCard m={m} poll={poll} ctx={ctx} aside={right ? sideTime : null} />}
               {ladder && <LadderCard m={m} ladder={ladder} aside={right ? sideTime : null} />}
               {game && <GameCard m={m} meta={game} ctx={ctx} aside={right ? sideTime : null} />}
@@ -1334,36 +1356,36 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {/* 넘기기 카드(3b): 단추는 봇 주인에게만(글을 쓸 수 있는 방에서), 다른 구성원은 상태만 */}
               {m.authorIsAi && m.meta?.botHandoff?.title && <HandoffCard m={m} members={members} meId={ctx.canPost ? ctx.user?.id : null} roomId={ctx.roomId || m.roomId} dm={typeof ctx.dm === 'boolean' ? ctx.dm : null} onToast={ctx.onToast} onJump={ctx.onJump} />}
               {m.authorIsAi && m.authorId === ctx.user?.id && ctx.memoryOf && <RememberedLines lines={ctx.memoryOf(m.id)} onForget={ctx.onForget} />}
-              {showResult && <button type="button" className="link-btn" onClick={() => ctx.onOpenTask(completedTaskId)}>할 일 상세 보기<Icon.Right size={14}/></button>}
+              {showResult && <button type="button" className="link-btn" onClick={() => ctx.onOpenTask(completedTaskId)}>{t('chat.msg.todoDetail')}<Icon.Right size={14}/></button>}
               {m.meta?.files?.length > 0 && (pending
                 ? <div className="attachments">{m.meta.files.map((f) => <span key={f.id} className="file-chip"><Icon.Doc size={16} /><span className="file-name">{f.name}</span></span>)}</div>
                 : <MessageFiles files={m.meta.files} source={ctx.files} onToast={ctx.onToast} />)}
-              {historicalAnswer && <div className="msg-context"><Icon.Clock size={14} /><span>수정 전 질문에 대한 답</span>
-                {quoted && <button type="button" className="link-btn" onClick={() => ctx.onOpenSource(m.meta.questionId || m.parentId)}>현재 질문 보기</button>}
+              {historicalAnswer && <div className="msg-context"><Icon.Clock size={14} /><span>{t('chat.msg.oldAnswer')}</span>
+                {quoted && <button type="button" className="link-btn" onClick={() => ctx.onOpenSource(m.meta.questionId || m.parentId)}>{t('chat.msg.currentQuestion')}</button>}
               </div>}
-              {m.kind === 'ai_draft' && <Sources label="조사한 곳" text={m.meta?.sources} roomId={ctx.roomId || m.roomId} dm={ctx.dm} onToast={ctx.onToast} />}
+              {m.kind === 'ai_draft' && <Sources label={t('chat.msg.sources')} text={m.meta?.sources} roomId={ctx.roomId || m.roomId} dm={ctx.dm} onToast={ctx.onToast} />}
               {/* 서비스 링크(Jira·Confluence·GitLab)는 주소만으로 카드를 만들고, 그 밖의 링크는 미리보기를 켰을 때만 제목·설명을 가져옵니다. */}
               {!pending && links.map((url) => {
                 const kind = linkKind(url);
                 // AI 답의 일반 링크는 미리보기를 자동으로 가져오지 않습니다(방의 글에 숨은 지시가 AI 에게 바깥 주소를 쓰게 해, 보는 사람의 Mac 이 그 주소로 내용을 보내는 길을 막으려고).
                 return kind ? <ServiceCard key={url} url={url} kind={kind} /> : ctx.linkPreview && m.kind !== 'ai_draft' ? <LinkCard key={url} url={url} /> : null;
               })}
-              {m.editedAt && !svcMeta && <span className="msg-edited">수정됨</span>}
+              {m.editedAt && !svcMeta && <span className="msg-edited">{t('chat.msg.edited')}</span>}
               {/* 질문에 붙은 고른 글: 접혀 있고, 펼치면 글쓴이·시각·본문과 원래 글로 가는 단추 */}
               {m.kind === 'question' && m.meta?.quotes?.length > 0 && <QuoteFold roomId={m.roomId} quotes={m.meta.quotes} getMsg={ctx.getMsg} onJump={picking ? undefined : ctx.onOpenSource} />}
               {missingDecisionStatus ? <QuestionDecisionHistory key={`${m.roomId}:${m.id}`} question={m} ctx={ctx} />
                  : m.kind === 'question' && <QuestionStates m={m} states={qstate} ctx={ctx} />}
               {pending === 'queued' && (
                 <div className="msg-pending-note" role="status">
-                  <Icon.Clock size={12} /><span>연결되면 보내요.</span>
-                  <button className="btn sm text" onClick={() => ctx.onDiscard?.(m.cid)}>삭제</button>
+                  <Icon.Clock size={12} /><span>{t('chat.msg.sendsWhenConnected')}</span>
+                  <button className="btn sm text" onClick={() => ctx.onDiscard?.(m.cid)}>{t('common.delete')}</button>
                 </div>
               )}
               {pending === 'failed' && (
                 <div className="msg-pending-note failed" role="alert">
-                  <span>{m.pendingError ? `보내지 못했어요. ${m.pendingError}` : '보내지 못했어요.'}</span>
-                  <button className="btn sm" onClick={() => ctx.onRetry?.(m.cid, m.pendingCode === 'reply_unavailable')}>{m.pendingCode === 'reply_unavailable' ? '원문 없이 보내기' : '다시 보내기'}</button>
-                  <button className="btn sm text" onClick={() => ctx.onDiscard?.(m.cid)}>삭제</button>
+                  <span>{m.pendingError ? t('chat.msg.sendFailedWith', { error: m.pendingError }) : t('chat.msg.sendFailed')}</span>
+                  <button className="btn sm" onClick={() => ctx.onRetry?.(m.cid, m.pendingCode === 'reply_unavailable')}>{m.pendingCode === 'reply_unavailable' ? t('chat.msg.sendWithoutOriginal') : t('chat.msg.sendAgain')}</button>
+                  <button className="btn sm text" onClick={() => ctx.onDiscard?.(m.cid)}>{t('common.delete')}</button>
                 </div>
               )}
               {!pending && !(ctx.inThread && !m.threadId) && <Reactions m={m} ctx={ctx} onPick={setPicker} who={who} open={!!picker} />}
@@ -1381,7 +1403,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             </IconButton>
           ))}
           {acts.more.length > 0 && (
-            <IconButton data-act="more" label="더 보기" aria-haspopup="menu" aria-label={`${who} 더 보기`} aria-expanded={!!actMenu?.anchor} active={!!actMenu?.anchor}
+            <IconButton data-act="more" label={t('chat.msg.more')} aria-haspopup="menu" aria-label={t('chat.msg.moreOf', { who })} aria-expanded={!!actMenu?.anchor} active={!!actMenu?.anchor}
               onClick={(e) => { setPicker(null); setActMenu(actMenu && !actMenu.full ? null : { anchor: e.currentTarget, full: false, sel: '' }); }}>
               <Icon.More size={16} />
             </IconButton>
@@ -1394,7 +1416,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
           onPick={(id) => act(id)} onClose={() => setActMenu(null)} />
       )}
       {picker && (
-        <Menu anchor={picker} align="right" label="메시지 반응" onClose={() => setPicker(null)}>
+        <Menu anchor={picker} align="right" label={t('chat.msg.reactionsLabel')} onClose={() => setPicker(null)}>
           <EmojiPicker menu selected={new Set((m.reactions || []).filter((r) => r.users.some((u) => u.id === user.id)).map((r) => r.emoji))} onPick={(emoji) => { setPicker(null); quiet(ctx.onReact(m, emoji)); }} />
         </Menu>
       )}
