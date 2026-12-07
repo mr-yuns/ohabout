@@ -21,13 +21,19 @@ function Answer({ turn, agent, onOpen, onShare, onTask }) {
         <>
           <div className="ak-sh">참고한 곳<span>{turn.refs.length}</span></div>
           <div className="ak-srcs">
-            {turn.refs.map((r) => (
+            {turn.refs.map((r) => (r.kind === 'guide' ? (
+              // 사용 안내 줄: 폰에서는 설정 화면을 열지 않아 누를 수 없는 줄이에요.
+              <div key={`g:${r.id}`} className="ak-src static">
+                <span className="ak-sic"><Icon.Info size={15} /></span>
+                <span className="grow"><b>사용 안내 · {r.title}</b></span>
+              </div>
+            ) : (
               <button key={`${r.roomId}:${r.id}`} type="button" className="ak-src" onClick={() => { haptic('tap'); onOpen(r); }}>
                 <span className="ak-sic">{r.threadId ? <Icon.Chat size={14} /> : <Avatar id={r.roomId} name={r.roomTitle} channel size="xs" />}</span>
                 <span className="grow"><b>{r.roomTitle}</b><small>{[r.authorName, shortWhen(r.createdAt), r.preview].filter(Boolean).join(' · ')}</small></span>
                 <Icon.Right size={14} />
               </button>
-            ))}
+            )))}
           </div>
         </>
       )}
@@ -43,7 +49,7 @@ function Answer({ turn, agent, onOpen, onShare, onTask }) {
 function ShareSheet({ turn, agent, rooms, onClose, onPost }) {
   const [pick, setPick] = useState(null);
   useEffect(() => { if (!turn) setPick(null); }, [turn]);
-  const others = pick && turn ? [...new Set(turn.refs.filter((r) => r.roomId !== pick.id).map((r) => r.roomTitle))] : [];
+  const others = pick && turn ? [...new Set(turn.refs.filter((r) => r.kind !== 'guide' && r.roomId !== pick.id).map((r) => r.roomTitle))] : [];
   return (
     <Sheet open={!!turn} onClose={onClose} title={pick ? `‘${pick.title}’에 올리기` : '공유할 채널'}>
       {!pick ? (

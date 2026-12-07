@@ -3173,8 +3173,8 @@ export default function App() {
   }
   function shareAsk(roomId, turn) {
     const name = ask?.status?.agent?.name || '에이전트';
-    // refs: 이 답이 읽은 메시지가 있던 채널(공유 확인 창이 받는 채널 밖 출처를 알려요)
-    setOverlay({ type: 'soloShare', initialRoom: roomId, source: { scope: 'ask', turnRef: `ask-${crypto.randomUUID()}`, original: turn.q, refs: (turn.refs || []).map((r) => ({ roomId: r.roomId, roomTitle: r.roomTitle })), initial: `AI에게 물은 답 · ‘${turn.q}’\n\n${turn.text}\n\n${name} 답을 공유해요` } });
+    // refs: 이 답이 읽은 메시지가 있던 채널(공유 확인 창이 받는 채널 밖 출처를 알려요). 사용 안내 줄은 채널이 아니라 빼요.
+    setOverlay({ type: 'soloShare', initialRoom: roomId, source: { scope: 'ask', turnRef: `ask-${crypto.randomUUID()}`, original: turn.q, refs: (turn.refs || []).filter((r) => r.kind !== 'guide').map((r) => ({ roomId: r.roomId, roomTitle: r.roomTitle })), initial: `AI에게 물은 답 · ‘${turn.q}’\n\n${turn.text}\n\n${name} 답을 공유해요` } });
   }
   // [작업으로 맡기기]: 질문과 답을 메모리로만 새 작업 입력칸에 넘겨요(클립보드를 쓰지 않음, lib/askHandoff.js)
   function taskFromAsk(turn) {
@@ -3889,7 +3889,7 @@ export default function App() {
       {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
         sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
-        onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
+        onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: r.open }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
         onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={(id) => savePrefs({ askAiNoticed: id })} />}
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}

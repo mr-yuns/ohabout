@@ -17,6 +17,8 @@
 .ak-srcs { display: flex; flex-direction: column; gap: 4px; }
 .ak-src { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; text-align: left; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
 .ak-src:active { background: var(--chip); }
+/* 사용 안내 줄: 폰에서는 누를 수 없어요 */
+.ak-src.static:active { background: var(--surface); }
 .ak-src .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ak-src b { font-weight: 500; font-size: var(--fs-base); }
 .ak-src small { color: var(--sub); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -9,4 +9,4 @@ export const askState = (status) => (!status || status.enabled === false ? 'off'
 export const askAvailable = (status) => askState(status) === 'on';
 
 // 입력이 없을 때 보이는 물어볼 만한 예시
-export const ASK_EXAMPLES = ['이번 주 배포 일정 알려줘', '어제 디자인 고도화에서 정한 것만 요약해줘'];
+export const ASK_EXAMPLES = ['이번 주 배포 일정 알려줘', '어제 디자인 고도화에서 정한 것만 요약해줘', '서비스 봇은 어떻게 만들어?'];
