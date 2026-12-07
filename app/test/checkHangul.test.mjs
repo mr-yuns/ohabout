@@ -65,3 +65,7 @@ test('문자열 안의 /* 는 블록 주석이 아님: accept="image/*" 다음 �
   assert.equal(countHangul("const g = '*/';\nconst h = `a/*b`;\nconst k = '한글';\n"), 1);
   assert.equal(countHangul('/* 한글 */ const a = 1; {/* 한글 */}\n/*\n한글\n*/\n'), 0);
 });
+
+test('줄 주석 안의 /* 는 블록 주석을 열지 않음', () => {
+  assert.equal(countHangul("run(); // see a/*b\nconst a = '한글';\n"), 1);
+});

@@ -58,6 +58,8 @@ function stripBlocks(line) {
     if (q) {
       out += c;
       if (c === '\\') { out += line[i + 1] || ''; i += 1; } else if (c === q) q = '';
+    } else if (c === '/' && line[i + 1] === '/' && (i === 0 || line[i - 1] !== ':')) {
+      return { line: out, open: false }; // 줄 주석 안의 /* 는 블록을 열지 않음
     } else if (c === '/' && line[i + 1] === '*') {
       const end = line.indexOf('*/', i + 2);
       if (end < 0) return { line: out, open: true };

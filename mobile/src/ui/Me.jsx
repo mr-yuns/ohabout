@@ -185,6 +185,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
 // 화면 테마(맥 설정 › 화면과 같은 값, 계정에 저장해 함께 씀): 밝기 세 가지, 강조색 아홉 가지와 직접 고르기(docs/design/principles.md 2장). 색 계산은 @core/accent.mjs(맥과 같은 함수).
 const THEME_MODES = ['system', 'light', 'dark'];
 const ACCENTS = [...ACCENT_PRESETS.map((a) => a.value), 'custom'];
+// '직접 고르기'(settings.accent.custom)는 base 의 문구를 이 단계에서는 byte 그대로 둔 것이고, '선택'으로 말씨를 바꾸는 일은 Phase 8 후보예요(키를 동적으로 풀어 screenTerms 가 정적 글로 보지 않음).
 const themeSummary = (t, theme) => {
   const now = cleanTheme(theme);
   return `${t(`settings.mode.${THEME_MODES.includes(now.mode) ? now.mode : THEME_MODES[0]}`)} · ${t(`settings.accent.${ACCENTS.includes(now.accent) ? now.accent : ACCENT_PRESETS[0].value}`)}`;
@@ -251,6 +252,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           if (ACCENTS[i] === 'custom') pickCustom(color); else set({ accent: ACCENTS[i] });
           e.currentTarget.querySelectorAll('[role="radio"]')[i]?.focus();
         }}>
+          {/* 견본 aria-label 도 settings.accent.* 라 '직접 고르기' 그대로(Phase 8 후보: 말씨 '선택') */}
           {ACCENTS.map((a) => (
             <button key={a} type="button" role="radio" aria-checked={now.accent === a} tabIndex={now.accent === a ? 0 : -1} className={`accent-swatch accent-${a}`} aria-label={t(`settings.accent.${a}`)}
               onClick={() => { haptic('select'); if (a === 'custom') pickCustom(color); else set({ accent: a }); }}>

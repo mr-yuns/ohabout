@@ -371,7 +371,7 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
       if (submit) await submit(body);
       else await room.api('POST', `/api/rooms/${roomId}/messages`, body);
       onPosted?.();
-      toast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: gameName(type), wheel }) : t('games.gameUi.setup.toastRecruit', { name: mod.name }), 'ok');
+      toast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: gameName(type), wheel }) : t('games.gameUi.setup.toastRecruit', { name: gameName(type) }), 'ok');
       onClose();
     } catch (e) {
       setError(gamePostError(e));

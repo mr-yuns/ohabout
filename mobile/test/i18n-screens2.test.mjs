@@ -247,3 +247,11 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
     assert.match(entry('en', { note: 'Ran 3 commands' }), /ai-tool-ok/);
   });
 });
+
+test('게임 설정 알림: 핵심 모듈의 한국어 이름(mod.name)을 영어 문장에 넣지 않고 gameName 을 써요', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/ui/Game.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\bmod\??\.name\b/);
+  assert.match(src, /toastRecruit', \{ name: gameName\(type\) \}/);
+  assert.match(src, /toastNow', \{ name: gameName\(type\), wheel \}/);
+});

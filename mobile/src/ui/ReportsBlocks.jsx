@@ -14,7 +14,7 @@ import './reportsBlocks.css';
 const noop = () => {};
 // "오늘 오후 4:20" · "어제" · "11월 21일" (오늘이면 시각만 오므로 '오늘 {time}' 으로 풀고, 날짜는 해마다 같은 월·일만)
 const reportWhen = (iso, t) => { const w = shortWhen(iso); return w === clock(iso) ? t('mobile.reports.todayAt', { time: w }) : w; };
-const dayText = (iso, t) => t('mobile.reports.day', { at: new Date(iso) });
+const dayText = (iso, t) => { const at = new Date(iso); return Number.isNaN(at.getTime()) ? '' : t('mobile.reports.day', { at }); };
 const TRACK = ['new', 'reviewing', 'resolved'];
 
 export function ReportDetail({ item, onClose }) {
