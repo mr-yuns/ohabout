@@ -51,8 +51,9 @@ test('배치: 숨기면 사이드바 너비 0 으로 계산해 좁은 창에서�
 
 test('단축키 ⌘\\ 와 보기 메뉴, 단축키 안내, 신호등 단추와 겹치지 않는 자리', () => {
   const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /\{ label: '사이드바 숨기기·보이기', accelerator: 'CmdOrCtrl\+\\\\', click: \(\) => send\('menu:command', 'sidebar'\) \}/);
-  assert.equal((main.match(/accelerator: 'CmdOrCtrl\+\\\\'/g) || []).length, 1, '다른 단축키와 겹치지 않음');
+  const menu = readKoSource(new URL('../electron/menuTemplate.mjs', import.meta.url), 'utf8');
+  assert.match(menu, /\{ label: '사이드바 숨기기·보이기', accelerator: 'CmdOrCtrl\+\\\\', click: command\('sidebar'\) \}/);
+  assert.equal((menu.match(/accelerator: 'CmdOrCtrl\+\\\\'/g) || []).length, 1, '다른 단축키와 겹치지 않음');
   const help = readKoSource(new URL('../src/dialogs/RoomDialogs.jsx', import.meta.url), 'utf8');
   assert.match(help, /\['⌘\\\\', k\('sidebar'\)\]/);
   const css = readKoSource(new URL('../src/styles.css', import.meta.url), 'utf8');

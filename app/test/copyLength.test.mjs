@@ -16,6 +16,7 @@ import { manageAsk } from '../src/lib/soloList.js';
 import { keyAskText, folderConfirmText, busyQuitText } from '../electron/dialogText.mjs';
 import { QUESTION_CONTEXT_NOTICE, loweredSecurity, folderRisk, cleanPrefs } from '../electron/ipcGuard.mjs';
 import { HOME_ASK, deleteAsk } from '../electron/soloRunner.mjs';
+import { createI18n } from '../core/i18n/index.mjs';
 
 // 상한(글자 수). 확인 창은 질문 한 줄 + 짧은 보조 한 줄, 알림·오류는 한두 문장, 도움말은 한두 문장.
 const LIMIT = { q: 40, sub: 30, notice: 50, help: 70 };
@@ -133,6 +134,16 @@ test('확인 창(메인 프로세스 confirmBox·홈 세션 확인): 질문 40�
   }
   // 삼항식으로 고르는 전체 접근 확인(Codex·Claude)
   for (const { text, line } of literalsAfter(read('electron/main.mjs'), /confirmBox\(\{ message: ai === 'codex'\s*/g)) { count++; problems.push(...confirmProblems(text, `electron/main.mjs:${line}`)); }
+  // 사전으로 옮긴 확인 창 글(ko). 이름·폴더 같은 자리에는 보통 길이의 값을 넣어 잽니다.
+  const koT = createI18n('ko').t;
+  const ask = (key, p) => koT(`desktop.dialog.confirm.${key}`, p);
+  const fromDict = [
+    ask('importOld'), ask('switchAsk'), ask('logoutPurge'), ask('extraFolders', { names: '• /Users/me/work' }),
+    ask('reviewOff', { where: '이 채널', kind: 'channel' }), ask('saveFile', { name: 'report.pdf', kind: 'pdf' }),
+    ask('adoptFolder', { where: '이 채널', kind: 'channel', folder: 'order-policy', reason: ask('adoptOut') }),
+    ask('defaultFolder', { path: '/Users/me/work', reason: ask('adoptOut') }),
+  ];
+  for (const text of fromDict) { count++; problems.push(...confirmProblems(text, 'desktop.dialog.confirm')); }
   assert.ok(count >= 8, `메인 확인 창을 ${count}개만 찾았어요.`);
   const risky = [folderRisk('/Volumes/Data', '/Users/me', { fold: false }), folderRisk('/Users/me/Documents', '/Users/me', { fold: false })];
   const made = [

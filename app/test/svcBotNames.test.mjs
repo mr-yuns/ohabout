@@ -78,7 +78,7 @@ test('새 글 알림(macOS 알림·앱 안 토스트·최근 알림 목록): 봇
   const personal = shouldTellMain({ ...botMsg(), authorBotAlias: '도우미' }, room, user);
   assert.equal(personal.from, '도우미');
   assert.equal(personal.fromSvc, undefined);
-  assert.match(read('electron/main.mjs'), /chat: \(m\) => \(m\.keyword \? `\$\{senderOwner\(m\.from, m\.fromBot, m\.fromSvc\)\}/);
+  assert.match(read('electron/notifyTitle.mjs'), /chat: \(m\) => \(m\.keyword \? t\('alerts\.newMessage\.keywordFrom', \{ \.\.\.sender\(m\), keyword: m\.keyword \}\)/);
 });
 
 test('고른 글(인용): 서비스 봇 글은 svcName 을 싣고 지키며, 꾸민 봇 이름은 원문과 다름으로 잡힘', () => {
@@ -131,7 +131,7 @@ test('AI 맥락·작업 공간 일지·첨부: 서비스 봇 글은 "봇 이름(
   // 서비스 봇 실행기가 읽는 답장 원문·인용도 봇 이름
   const runner = read('electron/serviceBots/runner.mjs');
   assert.match(runner, /author: authorLabelOf\(q\)/);
-  assert.match(runner, /author: quoteWho\(q\)/);
+  assert.match(runner, /author: quoteWho\(q, koT\)/);
 });
 
 test('답장 머리(입력칸 초안을 되살릴 때)도 봇 이름', () => {
