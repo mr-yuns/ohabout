@@ -8,7 +8,7 @@ import LoadingText from '@app/components/LoadingText.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { AutoTextarea, Avatar, Busy, Header, Icon, Sheet, SheetFooter, fieldMax, haptic } from './parts.jsx';
+import { AutoTextarea, Avatar, Busy, Header, Icon, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
 import { ASK_WAIT_MS, answerBlocks, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
 import './ask.css';
@@ -157,7 +157,7 @@ export default function Ask({ c, question, spaceId, status }) {
   async function post(target, turn) {
     try {
       await c.room.api('POST', `/api/rooms/${target.id}/messages`, { kind: 'chat', body: shareText(turn.q, turn.text, agent.name), clientId: crypto.randomUUID() });
-    } catch (e) { haptic('bad'); c.toast(e?.message || t('mobile.ask.postFailed'), 'bad'); return; }
+    } catch (e) { haptic('bad'); c.toast(errorText(e, t('mobile.ask.postFailed')), 'bad'); return; }
     setSharing(null);
     haptic('success');
     c.toast(t('mobile.ask.shared', { title: target.title }));

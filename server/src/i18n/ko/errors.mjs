@@ -680,6 +680,7 @@ export default {
   public_url_unusable: (p) => `서버 공개 주소를 먼저 고쳐 주세요. ${p.problem || ''}`.trim(),
   bad_gitlab_url: 'GitLab 주소의 이름을 찾지 못했어요.',
   bad_jira_url: 'Jira 주소의 이름을 찾지 못했어요.',
+  setting_too_big: '설정이 너무 커요.',
   sched_cron_field: (p) => `cron 의 ${KO_CRON_FIELD[p.field] ?? p.field} 칸을 확인해 주세요: ${p.text}`,
   sched_cron_range: (p) => `cron 의 ${KO_CRON_FIELD[p.field] ?? p.field} 칸은 ${p.min}~${p.max} 예요: ${p.text}`,
   sched_cron_step: (p) => `cron 의 ${KO_CRON_FIELD[p.field] ?? p.field} 칸 간격은 1 이상이에요.`,

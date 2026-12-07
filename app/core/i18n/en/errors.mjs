@@ -681,6 +681,7 @@ export default {
   public_url_unusable: "Please fix the server's public address first.",
   bad_gitlab_url: "Couldn't find the GitLab address.",
   bad_jira_url: "Couldn't find the Jira address.",
+  setting_too_big: "The setting is too large.",
   sched_cron_field: (p) => `The cron ${EN_CRON_FIELD[p.field] ?? p.field} field isn't valid: ${p.text}`,
   sched_cron_range: (p) => `The cron ${EN_CRON_FIELD[p.field] ?? p.field} field must be ${p.min}-${p.max}: ${p.text}`,
   sched_cron_step: (p) => `The step in the cron ${EN_CRON_FIELD[p.field] ?? p.field} field must be 1 or more.`,

@@ -219,7 +219,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const guideText = guideToUpload(aiGuide);
   const guideEdited = !guideUntouched(aiGuide, filled); // 사람이 고친 지침(Esc 로 닫히지 않게)
   const linkOn = linkFieldShown(preset);
-  const linkCheck = linkOn ? cleanLinks(link) : { value: '', problem: '' };
+  const linkCheck = linkOn ? cleanLinks(link, t) : { value: '', problem: '' };
   // 그룹 대화 이름은 비워 두면 고른 사람 이름을 이어 씁니다.
   const autoTitle = groupDefaultName(invite.map((u) => u.name));
   const finalTitle = title.trim() || autoTitle;
@@ -438,7 +438,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
   const link = linkField.value;
   const setLink = (value) => setLinkField((f) => ({ ...f, value }));
   const linkEditable = kind === 'feature' && linkKnown && canGuide && linkField.base !== null; // 열쇠를 기다리는 중이면 막음('failed' 는 빈 칸에서 새로 넣기·지우기)
-  const linkCheck = linkEditable ? cleanLinks(link) : { value: '', problem: '' };
+  const linkCheck = linkEditable ? cleanLinks(link, t) : { value: '', problem: '' };
   const linkChanged = linkEditable && fieldChanged(linkField, (v) => cleanLinks(v).value);
   // 내가 창을 연 때의 값에서 바꾼 항목만 보냅니다(창을 열어 둔 사이 다른 사람이 바꾼 값을 되돌리지 않게).
   // Esc 로 닫히지 않게 하는 판정도 이 목록을 씁니다(보낼 것이 있으면 막음).

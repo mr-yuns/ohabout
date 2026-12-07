@@ -25,10 +25,10 @@
 import { Emitter } from './events.mjs';
 import * as e2ee from './e2ee.mjs';
 
-const WAITING = '아직 메시지를 보거나 보낼 수 없어요. 다른 구성원을 기다려 주세요.';
-const LOCKED = '로그인이 풀렸어요. 다시 로그인해 주세요.';
-const LOST = '이 메시지는 이제 열 수 없어요.';
-const ROLLBACK = '보안 정보가 맞지 않아 보내지 않았어요. 잠시 뒤 다시 시도해 주세요.';
+const WAITING = '아직 메시지를 보거나 보낼 수 없어요. 다른 구성원을 기다려 주세요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+const LOCKED = '로그인이 풀렸어요. 다시 로그인해 주세요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+const LOST = '이 메시지는 이제 열 수 없어요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+const ROLLBACK = '보안 정보가 맞지 않아 보내지 않았어요. 잠시 뒤 다시 시도해 주세요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
 // 다른 앱이 먼저 열쇠를 만들었거나(key_conflict) 바꿀 필요가 없어진(key_current) 경우: 오류가 아니라 다시 읽으면 되는 상황입니다.
 const RACE = ['key_conflict', 'key_current', 'space_key_stale', 'trust_conflict'];
 // 서버가 준 값에 두는 상한(앱이 멈추지 않게): 열쇠 번호, 한 공간·방의 열쇠 줄 수, 공간·방·요청 수, 구성원 수
@@ -245,15 +245,15 @@ export class KeyVault extends Emitter {
    * 서버가 내가 아는 것보다 낮은 번호를 지금 번호라고 하면(번호 되돌리기) key_rollback 오류를 던지고 그 열쇠로 잠그지 않습니다.
    */
   async currentRoomKey(roomId) {
-    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED);
+    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED, 'core.content.locked');
     let info = this.rooms.get(roomId);
     if (!info || info.stale || !this.roomKeys.get(roomId)?.has(info.version)) {
       await this.sync();
       info = this.rooms.get(roomId);
     }
-    if (info && info.version < this.#known('room', roomId)) throw new e2ee.E2eeError('key_rollback', ROLLBACK);
+    if (info && info.version < this.#known('room', roomId)) throw new e2ee.E2eeError('key_rollback', ROLLBACK, 'core.keys.rollback');
     const key = info && info.version > 0 && !info.stale ? this.roomKeys.get(roomId)?.get(info.version) : null;
-    if (!key) throw new e2ee.E2eeError('key_waiting', WAITING);
+    if (!key) throw new e2ee.E2eeError('key_waiting', WAITING, 'core.keys.waiting');
     return { keyVersion: info.version, key };
   }
 
@@ -279,11 +279,11 @@ export class KeyVault extends Emitter {
   }
 
   roomKey(roomId, keyVersion) {
-    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED);
+    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED, 'core.content.locked');
     const key = this.roomKeys.get(roomId)?.get(keyVersion);
     // 그 번호의 열쇠를 가진 사람이 아무도 없으면(혼자만 있던 방에서 비밀번호를 재설정함) 기다려도 오지 않습니다: 열 수 없는 글로 봅니다.
-    if (!key && this.lost.get(tkey('room', roomId))?.has(keyVersion)) throw new e2ee.E2eeError('key_lost', LOST);
-    if (!key) throw new e2ee.E2eeError('key_waiting', WAITING);
+    if (!key && this.lost.get(tkey('room', roomId))?.has(keyVersion)) throw new e2ee.E2eeError('key_lost', LOST, 'core.keys.lost');
+    if (!key) throw new e2ee.E2eeError('key_waiting', WAITING, 'core.keys.waiting');
     return key;
   }
 
@@ -297,7 +297,7 @@ export class KeyVault extends Emitter {
    *   review  그 구성원이 화면에서 확인해야 받는지(열쇠가 바뀐 뒤, 처음 받는 열쇠). 서버가 알려 준 안내용 표시입니다.
    */
   async waitingFor(roomId) {
-    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED);
+    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED, 'core.content.locked');
     await this.sync().catch(() => {});
     if (this.roomState(roomId) === 'ready') return { scope: 'room', making: true, names: [], review: false };
     const me = this.me.userId;
@@ -325,7 +325,7 @@ export class KeyVault extends Emitter {
 
   /** 글(문자열)에 내 서명 열쇠로 서명합니다(글을 지울 때 씀). */
   sign(text) {
-    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED);
+    if (!this.me) throw new e2ee.E2eeError('locked', LOCKED, 'core.content.locked');
     return e2ee.sign(this.me.signKey, text);
   }
 
@@ -1056,7 +1056,7 @@ export class KeyVault extends Emitter {
 
   // 새 번호의 열쇠와, 내가 가진 가장 큰 앞 번호의 열쇠로 만든 증거(앞 번호의 열쇠를 알던 사람이 만들었다는 것)
   #nextKey(kind, targetId, version, have) {
-    if (version <= this.#known(kind, targetId)) throw new e2ee.E2eeError('key_rollback', ROLLBACK);
+    if (version <= this.#known(kind, targetId)) throw new e2ee.E2eeError('key_rollback', ROLLBACK, 'core.keys.rollback');
     const key = e2ee.newKey();
     const prev = Math.max(0, ...[...(have || new Map()).keys()].filter((v) => v < version));
     return { key, prev, proof: prev ? e2ee.chainProof(have.get(prev), { kind, targetId, version, prev }, key) : '' };

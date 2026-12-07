@@ -41,7 +41,7 @@ export function replyHead(target, locked = '', reply = null, person = null) {
   if (target.locked === 'gone' && !target.deleted) return { who: tNow('composer.unsentReply'), text: tNow('mobile.message.deleted'), open: false };
   if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text: tNow('mobile.message.deleted'), open: false };
   // 원문 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로(core/activityRequest.mjs)
-  const text = locked || activityPlainText(String(target.body || '')).replace(/\s+/g, ' ').trim().slice(0, 120);
+  const text = locked || activityPlainText(String(target.body || ''), tNow).replace(/\s+/g, ' ').trim().slice(0, 120);
   return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };
 }
 

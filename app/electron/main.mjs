@@ -51,6 +51,7 @@ import { WorkspaceSync } from './workspaceSync.mjs';
 import { purgeRoom, dropRoomCopy, sweepLeftCopies, markLeft, popoutToClose, accessVerdict, roomGoneError, sweepWorkspaces } from './roomPurge.mjs';
 import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme, THEME_MODES } from '../core/settings.mjs';
+import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { cleanLanguage, resolveLocale } from '../core/i18n/locale.mjs';
 import { createI18n, getLocale, setLocale, t } from '../core/i18n/index.mjs';
 import { applyLocale, systemLocaleInput } from './locale.mjs';
@@ -2007,7 +2008,7 @@ function handle(channel, fn, { sender = false, terminal = false } = {}) {
       }
       return { ok: true, data: await (sender ? fn(e, ...args) : fn(...args)) };
     } catch (e) {
-      return { ok: false, error: { code: e.code || 'error', message: e.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(e.detail ? { detail: e.detail } : {}) } };
+      return { ok: false, error: { code: e.code || 'error', message: e.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(e.detail ? { detail: e.detail } : {}), ...ipcErrorKey(e) } };
     }
   });
 }

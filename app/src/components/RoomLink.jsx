@@ -156,7 +156,7 @@ export function LinkLine({ room, canEdit, onToast }) {
   // 열쇠 없음·손상('failed')이면 빈 칸에서 새로 넣거나 지웁니다(AI 지침과 같음). 열쇠를 기다리는 중('waiting')이면 고치지 않습니다.
   const begin = () => { setText(room.linkLocked ? '' : room.link || ''); setError(''); setEditing(true); };
   async function save() {
-    const { value, problem } = cleanLinks(text);
+    const { value, problem } = cleanLinks(text, t);
     if (problem || busy) { setError(problem); return; }
     setBusy(true);
     setError('');
@@ -178,7 +178,7 @@ export function LinkLine({ room, canEdit, onToast }) {
         <div className="room-link-foot">
           <span className="hint">{text.trim() ? t('chat.roomLink.saveHint') : t('chat.roomLink.emptyHint')}</span>
           <button type="button" className="btn text sm" onClick={finish}>{t('common.cancel')}</button>
-          <BusyButton className="btn primary sm" busy={busy} busyText={t('chat.roomLink.saving')} disabled={!!cleanLinks(text).problem} onClick={save}>{t('chat.roomLink.save')}</BusyButton>
+          <BusyButton className="btn primary sm" busy={busy} busyText={t('chat.roomLink.saving')} disabled={!!cleanLinks(text, t).problem} onClick={save}>{t('chat.roomLink.save')}</BusyButton>
         </div>
         {error && <span className="hint warn" role="alert">{sentenceLines(error)}</span>}
       </div>

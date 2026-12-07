@@ -416,7 +416,7 @@ const ACTIVITY_LINE = /^\u0000activity:(\d+)\u0000$/;
  */
 export function activityChipText(block) {
   const proposal = activityProposalOf(block);
-  const label = activityLabel(proposal?.kind || activityKindOf(block));
+  const label = activityLabel(proposal?.kind || activityKindOf(block), tNow);
   const title = proposal ? (proposal.kind === 'poll' ? proposal.draft.question : proposal.draft.title) : '';
   return title ? `${label} · ${title}` : label;
 }

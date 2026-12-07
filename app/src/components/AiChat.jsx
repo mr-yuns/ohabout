@@ -4,6 +4,8 @@
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activityRequest.mjs';
 import './activity.css';
+import { switchLine } from '../../core/workspaceSwitch.mjs';
+import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { createPortal } from 'react-dom';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
@@ -211,7 +213,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   // ! 셸 모드로 내가 실행한 명령과 출력(다음 요청에 함께 보내는지, Codex 세션에 남았는지)
   if (e.type === 'shell') return <ShellEntry e={e} api={api} onToast={onToast} working={working} />;
   // 세션 구분 줄: 새 세션으로 시작했거나(직접·폴더 바꿈·이어 가던 세션 없음) 그 위의 대화는 이어지지 않아요.
-  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.text}</span><time>{clock(e.at)}</time></div>;
+  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.wsSwitch ? switchLine({ name: shortAiName(e.wsSwitch.to), count: e.wsSwitch.count }, t) : e.text}</span><time>{clock(e.at)}</time></div>;
   if (e.type === 'error') {
     // 멈추거나 실패해도 그때까지의 진행(생각·도구·고친 파일)은 같은 말풍선에 그대로 남습니다.
     const parts = entryParts(e);
@@ -233,7 +235,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   const ShareBox = channel?.ShareBox;
 
   // 복사·공유·할 일로 추가에 쓰는 답 글: 투표·사다리 블록은 JSON 대신 "[투표 제안]" 같은 짧은 표시로(core/activityRequest.mjs).
-  const plainAnswer = activityPlainText(e.text || '');
+  const plainAnswer = activityPlainText(e.text || ''); // 채널에 올리거나 복사해 나가는 글이라 한국어 그대로
   function sharePersonal() {
     const content = reply.current?.querySelector(':scope > .ai-text');
     const selection = window.getSelection();
@@ -287,7 +289,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
           </button>}
           {channel?.onAddTask && plainAnswer.trim() && <button type="button" className="link-btn" onClick={() => channel.onAddTask(plainAnswer)}><Icon.Plus size={14} />{t('ai.chat.addTodo')}</button>}
           {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox('question')}><Icon.Question size={14} />{t('ai.chat.sendQuestion')}</button>}
-          <button className="link-btn" onClick={() => runCopy(plainAnswer)}>
+          <button className="link-btn" onClick={() => runCopy(activityPlainText(e.text || '', t))}>
             {copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}{copyLabel(copied)}
           </button>
           {/* 주간 정리 초안은 이 Mac 에 Markdown 파일로 쌓아 둘 수 있습니다. */}
