@@ -190,9 +190,9 @@ test('모아보기: 빈 투표 질문·사다리 제목은 이름표를 비워 �
     const draw = (locale) => { setLocale(locale); return renderToStaticMarkup(React.createElement(I18nProvider, { locale }, React.createElement(RoomCollection, { messages, loadingOlder: false, hasMore: false, onLoadOlder() {}, onJump() {} }))); };
     try {
       const rows = (html) => [...html.matchAll(/<span class="nav-title">([^<]*)<\/span>/g)].map((m) => m[1]);
-      assert.deepEqual(rows(draw('ko')), [ko('mobile.details.kindGame'), ko('mobile.details.kindPoll')]);
+      assert.deepEqual(rows(draw('ko')), [ko('mobile.details.untitledGame'), ko('mobile.details.untitledPoll')]);
       assert.deepEqual(rows(draw('ko')), ['게임', '투표']);
-      assert.deepEqual(rows(draw('en')), [en('mobile.details.kindGame'), en('mobile.details.kindPoll')]);
+      assert.deepEqual(rows(draw('en')), [en('mobile.details.untitledGame'), en('mobile.details.untitledPoll')]);
       assert.ok(!/[가-힣]/.test(rows(draw('en')).join('')));
     } finally { setLocale('ko'); }
   } finally { await server.close(); }

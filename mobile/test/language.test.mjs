@@ -116,6 +116,8 @@ test('같은 화면 요소를 그대로 두고 제공자 언어만 바꾸면 새
     assert.match(src, /const \[locale, setLocale\] = useState\(\(\) => lastLocale\(deviceLocale\)\)/);
     assert.match(src, /setLocale\(applyLocale\(resolvePhoneLocale\(setting, deviceLocale\)\)\)/);
     assert.match(src, /<I18nProvider locale=\{locale\}>/);
+  });
+});
 
 test('설정 화면(Me): 같은 트리를 제공자 언어만 바꿔 다시 그리면 새 언어로(다시 로드 없이)', async () => {
   await withServer(async (server) => {
