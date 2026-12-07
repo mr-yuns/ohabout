@@ -36,9 +36,9 @@ import * as e2ee from './e2ee.mjs';
 import { koT } from './i18n/index.mjs';
 import { messagePreview } from './notificationPreview.mjs';
 import { cleanLinks } from './roomLink.mjs';
-import { cleanQuotes, quoteProblem, quoteTail, withoutTail, questionBasisPreview } from './quotes.mjs';
-import { cleanPoll, pollProblem, pollText } from './poll.mjs';
-import { cleanLadder, ladderProblem, ladderText } from './ladder.mjs';
+import { cleanQuotes, quoteIssue, quoteTail, withoutTail, questionBasisPreview } from './quotes.mjs';
+import { cleanPoll, pollIssue, pollProblem, pollText } from './poll.mjs';
+import { cleanLadder, ladderIssue, ladderProblem, ladderText } from './ladder.mjs';
 import { activityForPost } from './activityRequest.mjs';
 import { cleanL10n, l10nMatches, previewFields, LAST_PREVIEW_MAX } from './l10n.mjs';
 import { COMMIT_RE, SEED_RE, gameLine, gameProblem, gameContent, gamePlainMeta, gameText, matchGame, seedHashOf, startsAtCreate } from './games/index.mjs';
@@ -58,8 +58,6 @@ export const KIND = { message: (kind) => `msg.${kind}`, guide: 'room.guide', lin
 const FILE_KEY_VERSION = 1;
 const IMAGE_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MESSAGE_KINDS = ['chat', 'question', 'ai_draft', 'ai_note', 'redraft', 'decision_request', 'decision'];
-const NO_FILE_KEY = '이 파일을 아직 열 수 없어요. 잠시 뒤 다시 시도해 주세요.';
-const NOT_SEALED = '이 요청은 내용을 잠가 보내는 방법을 몰라서 보내지 않았어요.';
 const MID_MAX = 50000; // 한 방에서 기억해 두는 글 식별자 수(넘으면 비우고 다시 모음)
 
 // 글을 올릴 때 서버로 보내는 칸(이 밖의 칸은 보내지 않습니다. 내용이 든 칸이 잠기지 않은 채 섞여 나가지 않게).
@@ -145,9 +143,10 @@ const PLAIN_BODY = [
 ].map(([method, pattern]) => [method, new RegExp(`^${pattern}$`)]);
 
 // 앱이 보내기 전에 돌려보내는 요청(서버가 400 으로 거절하던 것과 같은 코드·문구)
-const refuse = (code, message, status = 400) => Object.assign(new e2ee.E2eeError(code, message), { status });
+// 화면에 보이는 오류: 메시지는 한국어(옛 호출자·로그)로 두고 key·params 에 사전 열쇠를 실어, 화면이 보는 사람의 언어로 그려요.
+const shown = (code, key, params) => Object.assign(new e2ee.E2eeError(code, koT(key, params)), { key, params });
+const refuse = (code, key, params = {}, status = 400) => Object.assign(shown(code, key, params), { status });
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
-const count = (n) => n.toLocaleString('ko-KR');
 const oneLine = (text, max) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const firstLine = (text, max) => String(text || '').split('\n')[0].slice(0, max);
 // 풀지 못한 까닭: 열쇠를 아직 못 받았으면(또는 로그인 전이면) 'waiting', 내용이 바뀌었거나 다른 자리의 값이면 'failed',
@@ -159,7 +158,7 @@ const isPurged = (m) => !!m && !m.deleted && m.kind !== 'system' && (m.purged ==
 export function hideDeletedAuthor(message, authors) {
   if (!message || !authors.has(message.authorId)) return message;
   const { keyVersion, deleteSig, decision, ...rest } = message;
-  return { ...rest, authorName: '삭제된 계정', body: '', meta: {}, reactions: [], deleted: true };
+  return { ...rest, authorName: '삭제된 계정', body: '', meta: {}, reactions: [], deleted: true }; // hangul-ok: 서버가 지운 계정에 남기는 이름과 같은 저장 값(server/test/accountDeletion.test.js)
 }
 
 export function hideBlockedAuthor(message, authors) {
@@ -211,7 +210,6 @@ function waitsForKey(value, depth = 0) {
 // 같은 clientId 로 적어 둘 약속·salt 짝 수와 clientId 수(메모리 상한)
 const PLEDGES_PER_CLIENT = 16;
 const PLEDGE_CLIENTS_MAX = 64;
-const SEED_MISMATCH = '서버가 처음 약속과 다른 게임을 만들었어요. 이 게임의 결과는 믿기 어려워요.';
 /**
  * 바로 시작하는 게임을 올린 응답의 게임이 약속대로 만들어졌는지 봅니다. 약속(seedHash)과 그 뒤에 만든 salt 가 한 짝으로 맞아야 해요
  * (서버가 앞 시도에서 본 salt 에 맞춰 고른 씨앗을 새 약속으로 줘도, 그 약속은 새 salt 와만 짝이라 알아채요).
@@ -225,7 +223,7 @@ function checkPledge(out, pledged, prior) {
     if (!game) return;
     if (prior.length ? prior.some(same) : game.seed == null || (SEED_RE.test(game.seed) && seedHashOf(game.seed) === game.seedHash)) return;
   } else if (same(pledged)) return;
-  throw new e2ee.E2eeError('seed_mismatch', SEED_MISMATCH);
+  throw shown('seed_mismatch', 'core.content.seedMismatch');
 }
 
 // 이름·제목처럼 한 줄이어야 하는 값: 줄바꿈과 제어 문자·zero-width·bidi 문자를 빈칸으로 바꾸고, 넘치면 자르고 "…"(블록 안에서 새 줄로 지시를 흉내 내지 못하게).
@@ -411,7 +409,7 @@ export class Content {
           this.fileOwners.delete(`${roomId}:${fileId}`);
         }
         this.store.remove(roomId, id);
-        removed.push({ id, roomId, authorId: content.by, authorName: '삭제된 계정', body: '', meta: {}, deleted: true });
+        removed.push({ id, roomId, authorId: content.by, authorName: '삭제된 계정', body: '', meta: {}, deleted: true }); // hangul-ok: 서버가 지운 계정에 남기는 이름과 같은 저장 값(server/test/accountDeletion.test.js)
       }
       this.#tell(removed);
       await this.store.flush?.();
@@ -442,7 +440,7 @@ export class Content {
     }
     const generation = this.vault.generation;
     const ensureSession = () => {
-      if (this.vault.generation !== generation) throw new e2ee.E2eeError('session_changed', '로그인 상태가 바뀌어 요청을 취소했어요.');
+      if (this.vault.generation !== generation) throw shown('session_changed', 'core.content.sessionChanged');
     };
     let pledgeRetried = false;
     for (let attempt = 0; ;) {
@@ -503,7 +501,7 @@ export class Content {
    */
   async seal(method, path, body) {
     if (body === undefined || body === null) return body;
-    if (typeof body !== 'object' || Array.isArray(body)) throw refuse('not_sealed', NOT_SEALED);
+    if (typeof body !== 'object' || Array.isArray(body)) throw refuse('not_sealed', 'core.content.notSealed');
     const p = String(path).split('?')[0];
     let m;
     if (method === 'POST' && /^\/api\/rooms\/\d+\/messages\/\d+\/ai-mention-claim$/.test(p)) {
@@ -516,7 +514,7 @@ export class Content {
     if (method === 'PATCH' && (m = /^\/api\/rooms\/(\d+)\/messages\/(\d+)$/.exec(p))) {
       // 지우기에는 내용이 필요 없습니다. 본문이 함께 와도 싣지 않습니다. 글쓴이의 서명만 함께 올립니다.
       if (body.remove) return this.#sealRemove(Number(m[1]), Number(m[2]), body.expectedBodyRev);
-      if (body.body === undefined) throw refuse('empty', '내용이 비어 있어요.');
+      if (body.body === undefined) throw refuse('empty', 'core.content.empty');
       return this.#sealEdit(Number(m[1]), Number(m[2]), body);
     }
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/decisions$/.exec(p))) return this.#sealDecision(Number(m[1]), body);
@@ -542,7 +540,7 @@ export class Content {
       return { status, version, resolutionNote };
     }
     if (PLAIN_BODY.some(([allowed, re]) => allowed === method && re.test(p))) return body;
-    throw refuse('not_sealed', NOT_SEALED);
+    throw refuse('not_sealed', 'core.content.notSealed');
   }
 
   // 글 지우기: [방, 글, 글 식별자]에 내 서명 열쇠로 서명해 함께 올립니다. 받는 앱은 이 서명이 글쓴이의 것일 때만 자기 Mac 에 받아 둔 내용을 지웁니다
@@ -563,7 +561,7 @@ export class Content {
   // 내 번호(잠그는 덩어리에 글쓴이로 넣습니다). 로그인 전이면 잠글 수 없습니다.
   #me() {
     const id = this.vault.me?.userId;
-    if (!Number.isSafeInteger(id)) throw new e2ee.E2eeError('locked', '로그인이 풀렸어요. 다시 로그인해 주세요.');
+    if (!Number.isSafeInteger(id)) throw shown('locked', 'core.content.locked');
     return id;
   }
 
@@ -573,7 +571,7 @@ export class Content {
 
   #text(value, limit = TEXT_MAX) {
     const text = String(value ?? '').trim();
-    if (text.length > limit) throw refuse('too_long', `한 번에 ${count(limit)}자까지 보낼 수 있어요. 지금은 ${count(text.length)}자예요.`);
+    if (text.length > limit) throw refuse('too_long', 'core.content.tooLong', { limit, size: text.length });
     return text;
   }
 
@@ -595,28 +593,28 @@ export class Content {
     const directReply = kind === 'chat' && !b.asAi && (b.threadId || b.meta?.replyTo);
     const hasBasisRev = (kind === 'ai_draft' || directReply) && b.expectedQuestionRev !== undefined;
     if (hasBasisRev && (!Number.isSafeInteger(b.expectedQuestionRev) || b.expectedQuestionRev < 0)) {
-      throw refuse('bad_revision', '질문 버전이 올바르지 않아요.');
+      throw refuse('bad_revision', 'core.content.badRevision');
     }
     // 투표: 사람이 방 본문에 올리는 일반 글만. 질문·선택지는 잠긴 덩어리에, 서버에는 선택지 수와 마감 시각만 갑니다.
     let poll = null;
     if (b.poll !== undefined) {
-      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null) throw refuse('bad_poll', '투표는 본문의 새 메시지로만 만들 수 있어요.');
-      const problem = pollProblem(b.poll, { fresh: true });
-      if (problem) throw refuse('bad_poll', problem);
+      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null) throw refuse('bad_poll', 'core.content.badPoll');
+      const issue = pollIssue(b.poll, { fresh: true });
+      if (issue) throw refuse('bad_poll', issue.key, issue.params);
       poll = cleanPoll(b.poll);
     }
     let ladder = null;
     if (b.ladder !== undefined) {
-      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null || poll) throw refuse('bad_ladder', '사다리 게임은 본문의 새 메시지로만 만들 수 있어요.');
-      const problem = ladderProblem(b.ladder, { fresh: true });
-      if (problem) throw refuse('bad_ladder', problem);
+      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null || poll) throw refuse('bad_ladder', 'core.content.badLadder');
+      const issue = ladderIssue(b.ladder, { fresh: true });
+      if (issue) throw refuse('bad_ladder', issue.key, issue.params);
       ladder = cleanLadder(b.ladder);
     }
     let game = null;
     if (b.game !== undefined) {
-      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null || poll || ladder) throw refuse('bad_game', '게임은 본문의 새 메시지로만 열 수 있어요.');
-      const problem = gameProblem(b.game);
-      if (problem) throw refuse('bad_game', problem);
+      if (kind !== 'chat' || b.threadId || b.meta?.replyTo != null || poll || ladder) throw refuse('bad_game', 'core.content.badGame');
+      const problem = gameProblem(b.game, koT); // 게임 안내는 종류마다 열쇠가 달라 한국어 문구 그대로 던집니다(화면은 보내기 전에 같은 확인을 미리 해요)
+      if (problem) throw Object.assign(new e2ee.E2eeError('bad_game', problem), { status: 400 });
       game = b.game;
     }
     // 바로 시작하는 게임(참가자를 정함·돌림판): 서버가 올리자마자 시작해 salt 를 쓰므로, salt 를 만들기 전에 씨앗 약속(seedHash)을 먼저 받습니다.
@@ -624,7 +622,7 @@ export class Content {
     let pledge = null;
     if (game && startsAtCreate(game)) {
       pledge = await this.api('POST', `/api/rooms/${roomId}/games/commit`);
-      if (!COMMIT_RE.test(pledge?.commit || '') || !SEED_RE.test(pledge?.seedHash || '')) throw refuse('bad_commit', '게임을 준비하지 못했어요. 잠시 뒤에 다시 시도해 주세요.', 502);
+      if (!COMMIT_RE.test(pledge?.commit || '') || !SEED_RE.test(pledge?.seedHash || '')) throw refuse('bad_commit', 'core.content.badCommit', {}, 502);
       // salt 는 약속을 받은 뒤 여기서 시도마다 새로 만들어요(화면이 준 값은 쓰지 않아요). 다시 보낼 때(key_stale·약속 만료) 앞 시도에서
       // 서버로 간 salt 를 새 약속과 함께 보내면, 서버가 이미 아는 salt 에 맞춰 원하는 결과가 나오는 씨앗을 약속으로 줄 수 있어서예요.
       game = { ...game, commit: pledge.commit, salt: e2ee.newSalt() };
@@ -636,12 +634,12 @@ export class Content {
     const ids = Array.isArray(b.files) ? [...new Set(b.files.map(String))] : [];
     const files = ids.map((id) => {
       const f = this.files.get(id);
-      if (!f || f.roomId !== roomId) throw refuse('bad_file', '첨부할 수 없는 파일이 있어요. 다시 올려 주세요.');
+      if (!f || f.roomId !== roomId) throw refuse('bad_file', 'core.content.badFile');
       return { id, name: f.name, mime: f.mime, size: f.size, key: e2ee.toBase64url(f.key) };
     });
     // 글 없이 파일만 보내면 파일 이름을 본문으로 둡니다.
-    const content = { text: text || (files.length ? (files.length === 1 ? files[0].name : `파일 ${files.length}개`) : '') };
-    if (!content.text) throw refuse('empty', '내용이 비어 있어요.');
+    const content = { text: text || (files.length ? (files.length === 1 ? files[0].name : `파일 ${files.length}개`) : '') }; // hangul-ok: 잠가 올리는 저장 값의 기본 이름(wire)
+    if (!content.text) throw refuse('empty', 'core.content.empty');
     if (files.length) content.files = files;
     if (poll) content.poll = poll;
     if (ladder) content.ladder = ladder;
@@ -657,12 +655,12 @@ export class Content {
     // 질문에 붙인 고른 글: 모양과 상한을 확인하고 본문과 한 덩어리로 잠급니다(평문으로는 아무것도 나가지 않음).
     const quoted = kind === 'question' && Array.isArray(b.quotes) && b.quotes.length > 0;
     if (quoted) {
-      const problem = quoteProblem(b.quotes);
-      if (problem) throw refuse('bad_quotes', problem);
+      const issue = quoteIssue(b.quotes);
+      if (issue) throw refuse('bad_quotes', issue.key, issue.params);
       content.quotes = cleanQuotes(b.quotes);
       const tail = quoteTail(content.quotes.length);
       // 옛 앱을 위한 꼬리를 붙여도 글자 수 상한을 넘지 않게 합니다.
-      if (content.text.length + tail.length > TEXT_MAX) throw refuse('too_long', `선택한 메시지를 첨부한 질문은 ${count(TEXT_MAX - tail.length)}자까지 보낼 수 있어요. 지금은 ${count(content.text.length)}자예요.`);
+      if (content.text.length + tail.length > TEXT_MAX) throw refuse('too_long', 'core.content.tooLongQuoted', { limit: TEXT_MAX - tail.length, size: content.text.length });
       content.text += tail;
     }
     // 제목·조사한 곳은 잠긴 덩어리 안에만 둡니다. 평문 meta 로는 서버가 아는 칸만 보냅니다.
@@ -672,25 +670,25 @@ export class Content {
     // 대상 ID는 서버의 전달 경로와 수신자가 복호화하는 원문 양쪽에 기록합니다.
     // 봇 글(asAi)은 부름받은 답(aiMentionReplyTo)에서만 다른 봇을 불러요(봇끼리 부르기).
     if (given?.aiMentions !== undefined) {
-      if (kind !== 'chat' || (b.asAi && given.aiMentionReplyTo === undefined) || !Array.isArray(given.aiMentions) || !given.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', '부를 봇을 확인해 주세요.');
+      if (kind !== 'chat' || (b.asAi && given.aiMentionReplyTo === undefined) || !Array.isArray(given.aiMentions) || !given.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', 'core.content.badAiMentions');
       const ids = [...new Set(given.aiMentions)];
       if (ids.length) content.aiMentions = meta.aiMentions = ids;
     }
     if (given?.aiMentionReplyTo !== undefined) {
-      if (kind !== 'chat' || !b.asAi || !Number.isSafeInteger(given.aiMentionReplyTo) || given.aiMentionReplyTo <= 0) throw refuse('bad_ai_mention_reply', '봇 호출 원문을 확인해 주세요.');
+      if (kind !== 'chat' || !b.asAi || !Number.isSafeInteger(given.aiMentionReplyTo) || given.aiMentionReplyTo <= 0) throw refuse('bad_ai_mention_reply', 'core.content.badAiMentionReply');
       content.aiMentionReplyTo = meta.aiMentionReplyTo = given.aiMentionReplyTo;
     }
     // 넘기기 카드(3b): 봇 호출에 답하는 봇 글에만. 제목·요약은 본문과 함께 잠그고(방 구성원만 봄), 서버에는 상태만 평문으로 보내요.
     if (given?.botHandoff !== undefined) {
       const h = given.botHandoff;
       const title = cleanHandoffTitle(h?.title);
-      if (kind !== 'chat' || !b.asAi || given.aiMentionReplyTo === undefined || !h || typeof h !== 'object' || Array.isArray(h) || !title) throw refuse('bad_bot_handoff', '넘기기 카드를 확인해 주세요.');
+      if (kind !== 'chat' || !b.asAi || given.aiMentionReplyTo === undefined || !h || typeof h !== 'object' || Array.isArray(h) || !title) throw refuse('bad_bot_handoff', 'core.content.badBotHandoff');
       const prints = cleanHandoffPrints(h.prints);
       content.handoff = { title, summary: cleanHandoffSummary(h.summary), ...(prints.length ? { prints } : {}) };
       meta.botHandoff = { state: 'ask', ...(h.open === true ? { open: true } : {}) };
     }
     if (given?.botHandoffOf !== undefined && (kind !== 'chat' || !b.asAi || !Number.isSafeInteger(given.botHandoffOf) || given.botHandoffOf <= 0 || (b.threadId ? given.replyTo !== undefined : given.replyTo !== given.botHandoffOf))) {
-      throw refuse('bad_bot_handoff', '넘기기 카드의 답글을 확인해 주세요.');
+      throw refuse('bad_bot_handoff', 'core.content.badBotHandoffReply');
     }
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
@@ -704,7 +702,7 @@ export class Content {
       ...(kind === 'ai_draft' && b.onlyIfUnanswered === true ? { onlyIfUnanswered: true } : {}),
       body: this.#sealWith(current, roomId, KIND.message(kind), { by, mid: newMid(), rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
     };
-    if (quoted && out.body.length > SEALED_MAX) throw refuse('too_long', '선택한 메시지와 질문이 너무 길어요. 조금 줄여 주세요.');
+    if (quoted && out.body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     if (pledge) this.seedPledges.set(out, { seedHash: pledge.seedHash, salt: game.salt });
     // 판정이 필요한 질문이면 서버가 이 암호문으로 요청 카드를 만듭니다. 원문 미리보기는 답글 본문에 넣지 않습니다.
     if (kind === 'ai_draft' || directReply) {
@@ -718,7 +716,7 @@ export class Content {
   // 글 고치기: 지금 글의 덩어리(첨부의 이름·열쇠 포함)를 풀어 본문만 바꾼 뒤, 지금 방 열쇠로 다시 잠급니다.
   async #sealEdit(roomId, messageId, b) {
     const text = this.#text(b.body);
-    if (!text) throw refuse('empty', '내용이 비어 있어요.');
+    if (!text) throw refuse('empty', 'core.content.empty');
     const { message } = await this.api('GET', `/api/rooms/${roomId}/messages/${messageId}`);
     const kind = MESSAGE_KINDS.includes(message.kind) ? message.kind : 'chat';
     let content = {};
@@ -727,25 +725,25 @@ export class Content {
         content = this.#contentOf(message, message.authorId);
       } catch (e) {
         if (lockOf(e) === 'waiting') throw e;
-        throw refuse('cannot_open', '열 수 없는 메시지는 수정할 수 없어요.');
+        throw refuse('cannot_open', 'core.content.cannotOpenEdit');
       }
     }
     // 사다리 게임은 고치면 본문 글자와 사다리가 어긋나므로 고치지 않습니다(서버는 사다리인지 모름).
-    if (content.ladder) throw refuse('not_editable', '사다리 게임은 수정할 수 없어요. 지우고 새로 만들어 주세요.');
-    if (content.game) throw refuse('not_editable', '게임은 수정할 수 없어요. 지우면 게임도 취소돼요.');
+    if (content.ladder) throw refuse('not_editable', 'core.content.ladderNotEditable');
+    if (content.game) throw refuse('not_editable', 'core.content.gameNotEditable');
     // 글 식별자는 그대로 두고 고친 횟수를 올립니다(내가 쓴 글만 고칠 수 있다는 것은 서버가 확인합니다).
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
     const mentions = await this.#mentions(roomId, text, b.mentions, message.meta?.mentions || []);
     // 고른 글이 붙은 질문이면 고른 글은 그대로 두고, 옛 앱을 위한 꼬리를 다시 붙입니다.
     const tail = kind === 'question' && Array.isArray(content.quotes) && content.quotes.length ? quoteTail(content.quotes.length) : '';
-    if (tail && text.length + tail.length > TEXT_MAX) throw refuse('too_long', `선택한 메시지를 첨부한 질문은 ${count(TEXT_MAX - tail.length)}자까지 입력할 수 있어요. 지금은 ${count(text.length)}자예요.`);
+    if (tail && text.length + tail.length > TEXT_MAX) throw refuse('too_long', 'core.content.tooLongQuotedEdit', { limit: TEXT_MAX - tail.length, size: text.length });
     const next = { ...content, by, mid: typeof content.mid === 'string' ? content.mid : newMid(), rev: (Number.isSafeInteger(content.rev) ? content.rev : 0) + 1, text: text + tail };
     // AI 호출: 고친 글이 부를 AI(aiMentions)를 보내면 새 판의 잠긴 덩어리와 서버 경로 양쪽에 적습니다(받는 앱은 둘이 겹치는 대상만 봄).
     // 보내지 않으면(옛 앱·폰 앱) 지금처럼 호출을 지웁니다. 사람이 쓴 일반 글만 AI 를 부를 수 있습니다(새 글과 같음).
     let aiMentions;
     if (b.aiMentions !== undefined) {
-      if (kind !== 'chat' || message.authorIsAi || !Array.isArray(b.aiMentions) || !b.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', '부를 봇을 확인해 주세요.');
+      if (kind !== 'chat' || message.authorIsAi || !Array.isArray(b.aiMentions) || !b.aiMentions.every(id => Number.isSafeInteger(id) && id > 0)) throw refuse('bad_ai_mentions', 'core.content.badAiMentions');
       aiMentions = [...new Set(b.aiMentions)];
     }
     delete next.aiMentions;
@@ -756,7 +754,7 @@ export class Content {
     const editL10n = cleanL10n(b.l10n);
     if (editL10n) next.l10n = editL10n;
     const body = this.#sealWith(current, roomId, KIND.message(kind), next);
-    if (tail && body.length > SEALED_MAX) throw refuse('too_long', '선택한 메시지와 질문을 합치면 너무 길어요. 질문을 짧게 수정해 주세요.');
+    if (tail && body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLongEdit');
     // 전체 언급(@ALL)을 넣거나 뺐으면 앱이 판단한 값을 그대로 넘겨 서버가 표시와 알림을 맞춥니다.
     return {
       body, keyVersion: current.keyVersion, mentions,
@@ -778,9 +776,9 @@ export class Content {
     if (request?.meta?.direct) {
       const result = await this.api('GET', `/api/rooms/${roomId}/messages/${request.meta.draftId}`);
       const answer = this.openMessage(result.message);
-      if (!answer?.body || answer.deleted || answer.locked) throw refuse('answer_changed', '답변을 확인할 수 없어 판정할 수 없어요.', 409);
+      if (!answer?.body || answer.deleted || answer.locked) throw refuse('answer_changed', 'core.content.answerUnavailable', {}, 409);
       if (b.expectedAnswerRev !== undefined && answer.bodyRev !== b.expectedAnswerRev) {
-        throw refuse('answer_changed', '답변이 수정됐어요. 수정된 답변을 확인한 뒤 판정해 주세요.', 409);
+        throw refuse('answer_changed', 'core.content.answerEdited', {}, 409);
       }
       title = firstLine(answer.body, 60);
       expectedAnswerRev = answer.bodyRev;
@@ -790,7 +788,7 @@ export class Content {
     const ids = Array.isArray(b.files) ? [...new Set(b.files.map(String))] : [];
     const files = ids.map((id) => {
       const f = this.files.get(id);
-      if (!f || f.roomId !== roomId) throw refuse('bad_file', '첨부할 수 없는 파일이 있어요. 다시 올려 주세요.');
+      if (!f || f.roomId !== roomId) throw refuse('bad_file', 'core.content.badFile');
       return { id, name: f.name, mime: f.mime, size: f.size, key: e2ee.toBase64url(f.key) };
     });
     const by = this.#me();
@@ -800,20 +798,20 @@ export class Content {
 
   async #sealArtifact(roomId, b) {
     const title = clean(b.title, 120);
-    if (!title) throw refuse('bad_title', '이름을 입력해 주세요.');
+    if (!title) throw refuse('bad_title', 'core.content.badName');
     const url = clean(b.url, 500);
-    if (url && !/^https?:\/\//.test(url)) throw refuse('bad_url', '링크는 http:// 또는 https://로 시작해야 해요.');
+    if (url && !/^https?:\/\//.test(url)) throw refuse('bad_url', 'core.content.badUrl');
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
-    const content = { by, kind: clean(b.kind, 30) || '기타', title, url, ref: clean(b.ref, 60) };
+    const content = { by, kind: clean(b.kind, 30) || '기타', title, url, ref: clean(b.ref, 60) }; // hangul-ok: 잠가 올리는 저장 값의 기본 이름(wire)
     return { ...(b.id ? { id: b.id } : {}), status: b.status, body: this.#sealWith(current, roomId, KIND.artifact, content), keyVersion: current.keyVersion };
   }
 
   // 할 일 올리기: 할 일마다 제목과 메모를 한 덩어리로 잠급니다. 단계·AI 제안 여부는 서버가 아는 값입니다.
   async #sealTasks(roomId, b) {
-    if (!Array.isArray(b.items) || !b.items.length) throw refuse('bad_items', '올릴 할 일이 없어요.');
+    if (!Array.isArray(b.items) || !b.items.length) throw refuse('bad_items', 'core.content.noItems');
     const items = b.items.map((it) => ({ stageId: it?.stageId, title: oneLine(it?.title, TASK_TITLE_MAX), note: clean(it?.note, TASK_NOTE_MAX), byAi: !!it?.byAi, ownerId: Number.isSafeInteger(it?.ownerId) ? it.ownerId : null }));
-    if (items.some((it) => !it.title)) throw refuse('bad_title', '할 일을 입력해 주세요.');
+    if (items.some((it) => !it.title)) throw refuse('bad_title', 'core.content.badTaskTitle');
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
     // 다른 사람에게 맡기는 할 일(나눠 맡기)은 맡을 사람을 잠긴 내용에도 적습니다(서버가 맡은 사람을 바꿔 치지 못하게).
@@ -829,17 +827,17 @@ export class Content {
   // AI 제안의 할 일과 질문은 서버에서 한 트랜잭션으로 승인합니다. 각 질문의 본문도
   // 일반 질문과 같은 현재 방 열쇠로 잠가 보내며, 평문 제목·메모·수신자 이름은 싣지 않습니다.
   async #sealPlanApprove(roomId, b) {
-    if (!b || typeof b !== 'object' || typeof b.clientId !== 'string') throw refuse('bad_plan', '제안 승인 번호가 없어요.');
+    if (!b || typeof b !== 'object' || typeof b.clientId !== 'string') throw refuse('bad_plan', 'core.content.badPlan');
     const { items, questions } = b;
-    if (!Array.isArray(items) || !Array.isArray(questions) || (!items.length && !questions.length)) throw refuse('bad_items', '올릴 할 일이나 질문이 없어요.');
-    if (items.length > 20 || questions.length > 2) throw refuse('bad_items', '할 일이나 질문 개수를 확인해 주세요.');
+    if (!Array.isArray(items) || !Array.isArray(questions) || (!items.length && !questions.length)) throw refuse('bad_items', 'core.content.noItemsOrQuestions');
+    if (items.length > 20 || questions.length > 2) throw refuse('bad_items', 'core.content.badItemCount');
     const sealedTasks = items.length ? await this.#sealTasks(roomId, {items}) : { items: [] };
     const sealedQuestions = [];
     for (const q of questions) {
       const targetUserId = q?.to;
-      if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) throw refuse('bad_target', '담당자를 선택해 주세요.');
+      if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) throw refuse('bad_target', 'core.content.badTarget');
       if (q.existingId !== undefined) {
-        if (!Number.isSafeInteger(q.existingId) || q.existingId < 1) throw refuse('bad_question', '질문 번호가 올바르지 않아요.');
+        if (!Number.isSafeInteger(q.existingId) || q.existingId < 1) throw refuse('bad_question', 'core.content.badQuestion');
         sealedQuestions.push({ targetUserId, existingId: q.existingId });
         continue;
       }
@@ -877,11 +875,11 @@ export class Content {
     // 맡을 사람을 바꾸면 내가 다시 잠급니다(잠긴 내용에 맡을 사람을 적음). 제목·메모를 고칠 때도 같습니다.
     if (!reseal && b.title === undefined && b.note === undefined && b.waitReason === undefined && b.returnReason === undefined && b.handoff === undefined && b.ownerId === undefined) return out;
     const now = (await this.api('GET', `/api/rooms/${roomId}/tasks`)).tasks?.find(t => t.id === taskId);
-    if (!now) throw refuse('no_task', '할 일을 찾을 수 없어요.', 404);
+    if (!now) throw refuse('no_task', 'core.content.noTask', {}, 404);
     // 읽은 직후와 PATCH 사이에도 다른 창이 저장할 수 있으므로 같은 판 번호를 서버까지 보냅니다.
     if (Number.isSafeInteger(now.revision)) {
       if (out.expectedRevision !== undefined && out.expectedRevision !== now.revision) {
-        throw refuse('task_changed', '할 일이 바뀌었어요. 최신 내용을 확인해 주세요.', 409);
+        throw refuse('task_changed', 'core.content.taskChanged', {}, 409);
       }
       out.expectedRevision = now.revision;
     }
@@ -890,9 +888,9 @@ export class Content {
     const me = this.#me();
     if (b.title === undefined && b.note === undefined && b.waitReason === undefined && b.returnReason === undefined && b.handoff === undefined && b.ownerId !== undefined && b.ownerId === creator && (now.ownerId === me || b.ownerId === me)) return out;
     const opened = this.openTask(now);
-    if (opened.locked) throw refuse('locked', '이 할 일을 열 수 없어서 고치지 못했어요.');
+    if (opened.locked) throw refuse('locked', 'core.content.taskLocked');
     const title = b.title !== undefined ? oneLine(b.title, TASK_TITLE_MAX) : opened.title;
-    if (!title) throw refuse('bad_title', '할 일을 입력해 주세요.');
+    if (!title) throw refuse('bad_title', 'core.content.badTaskTitle');
     const currentNote = b.note !== undefined ? clean(b.note, TASK_NOTE_MAX) : (opened.workNote ?? opened.note);
     // 옛 앱도 완료 요약을 읽을 수 있도록 승인 결과는 계속 note에 보관합니다.
     // workNote가 없는 옛 기록에서는 분실된 완료 기준을 추정하지 않습니다.
@@ -921,7 +919,7 @@ export class Content {
   // 할 일의 완료 상태와 AI 결과 글을 한 서버 트랜잭션으로 넘깁니다.
   // 서버는 taskId·clientId를 기준으로 두 결과를 한 번만 저장합니다.
   async #sealTaskComplete(roomId, taskId, b) {
-    if (!b || typeof b !== 'object' || !b.task || !b.message) throw refuse('bad_complete', '완료 결과가 비어 있어요.');
+    if (!b || typeof b !== 'object' || !b.task || !b.message) throw refuse('bad_complete', 'core.content.badComplete');
     const task = await this.#sealTaskEdit(roomId, taskId, {
       handoff: clean(b.task.handoff, TASK_HANDOFF_MAX),
       waitReason: '',
@@ -935,8 +933,8 @@ export class Content {
   }
 
   async #sealTaskWait(roomId, taskId, b) {
-    if (!b || typeof b !== 'object' || typeof b.clientId !== 'string' || !b.task || !b.question) throw refuse('bad_wait', '기다릴 질문이 비어 있어요.');
-    if (!Number.isSafeInteger(b.question.to) || b.question.to <= 0) throw refuse('bad_target', '담당자를 선택해 주세요.');
+    if (!b || typeof b !== 'object' || typeof b.clientId !== 'string' || !b.task || !b.question) throw refuse('bad_wait', 'core.content.badWait');
+    if (!Number.isSafeInteger(b.question.to) || b.question.to <= 0) throw refuse('bad_target', 'core.content.badTarget');
     const task = await this.#sealTaskEdit(roomId, taskId, { waitReason: b.task.waitReason, expectedRevision:b.task.expectedRevision }, { reseal: true });
     if (Number.isSafeInteger(b.question.existingId)) return { clientId: b.clientId, task, question: { targetUserId: b.question.to, existingId: b.question.existingId } };
     const question = await this.#sealMessage(roomId, { kind: 'question', asAi: true, targetUserId: b.question.to, body: b.question.text, mentions: b.question.mentions });
@@ -945,7 +943,7 @@ export class Content {
 
   async #sealGuide(roomId, b) {
     const text = String(b.aiGuide ?? '').trim();
-    if (text.length > GUIDE_MAX) throw refuse('too_long', `봇 지침은 ${count(GUIDE_MAX)}자까지 입력할 수 있어요. 지금은 ${count(text.length)}자예요.`);
+    if (text.length > GUIDE_MAX) throw refuse('too_long', 'core.content.guideTooLong', { limit: GUIDE_MAX, size: text.length });
     if (!text) return { ...b, aiGuide: '' }; // 빈 값은 지우기입니다.
     // 지금 지침과 같은 글이면 보내지 않습니다. 잠근 값은 잠글 때마다 달라서, 서버는 같은 내용인지 알 수 없습니다
     // (그대로 보내면 방에 "AI 지침을 바꿨어요" 줄이 또 남습니다).
@@ -961,8 +959,8 @@ export class Content {
 
   // 이 방의 참고 링크(http·https 주소, 한 줄에 하나씩 여러 개). 지침처럼 방 열쇠로 잠가 올리고, 같은 값이면 보내지 않습니다(방에 "바꿨어요" 줄이 또 남지 않게).
   async #sealLink(roomId, b) {
-    const { value, problem } = cleanLinks(b.link);
-    if (problem) throw refuse('bad_link', problem);
+    const { value, problem, issue } = cleanLinks(b.link);
+    if (problem) throw refuse('bad_link', issue.key, issue.params);
     if (!value) return { ...b, link: '' }; // 빈 값은 지우기입니다.
     const now = await this.api('GET', `/api/rooms/${roomId}`).then((snap) => this.openRoom(snap.room), () => null);
     if (now && !now.linkLocked && now.link === value) {
@@ -980,16 +978,16 @@ export class Content {
   // messageId 를 주면 글 식별자(mid)가 이 방의 다른 글에서 이미 나왔는지도 봅니다(같은 잠긴 글을 베껴 넣은 것).
   #parse(m, authorId, messageId = null) {
     // 열쇠 번호가 없거나 잠긴 값의 모양이 아니면(잠기지 않은 채 온 글) 풀 것이 없습니다. 열 수 없는 글로 봅니다.
-    if (!Number.isSafeInteger(m.keyVersion) || m.keyVersion <= 0 || typeof m.body !== 'string') throw new e2ee.E2eeError('decrypt_failed', '잠기지 않은 메시지예요.');
+    if (!Number.isSafeInteger(m.keyVersion) || m.keyVersion <= 0 || typeof m.body !== 'string') throw new e2ee.E2eeError('decrypt_failed', '잠기지 않은 메시지예요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
     const content = JSON.parse(this.vault.decryptForRoom(m.roomId, KIND.message(m.kind), m.keyVersion, m.body));
-    if (!content || typeof content !== 'object' || Array.isArray(content)) throw new e2ee.E2eeError('decrypt_failed', '메시지의 모양이 맞지 않아요.');
-    if (!Number.isSafeInteger(content.by) || content.by !== authorId) throw new e2ee.E2eeError('decrypt_failed', '글쓴이가 맞지 않아요.');
-    if (typeof content.mid !== 'string' || !content.mid) throw new e2ee.E2eeError('decrypt_failed', '메시지의 모양이 맞지 않아요.');
+    if (!content || typeof content !== 'object' || Array.isArray(content)) throw new e2ee.E2eeError('decrypt_failed', '메시지의 모양이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+    if (!Number.isSafeInteger(content.by) || content.by !== authorId) throw new e2ee.E2eeError('decrypt_failed', '글쓴이가 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+    if (typeof content.mid !== 'string' || !content.mid) throw new e2ee.E2eeError('decrypt_failed', '메시지의 모양이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
     // 이 글 번호로 이미 받아 둔 내용이 있고 글 식별자가 다르면, 서버가 다른 글의 잠긴 값을 이 자리에 넣은 것입니다. 받아 둔 것을 덮지 않고 열 수 없는 글로 봅니다
     // (이때는 그 식별자를 "이 자리에서 처음 쓰인 것"으로 적지 않습니다. 진짜 글이 제자리에서 열리지 않게 되는 일을 막습니다).
     const had = messageId !== null && Number.isSafeInteger(messageId) ? this.store?.get(m.roomId, messageId) : null;
-    if (had && typeof had.mid === 'string' && had.mid !== content.mid) throw new e2ee.E2eeError('decrypt_failed', '이 Mac에 받아 둔 메시지와 다른 메시지가 같은 자리에 왔어요.');
-    if (messageId !== null && !this.#firstUse(m.roomId, content.mid, messageId)) throw new e2ee.E2eeError('decrypt_failed', '같은 메시지가 다른 자리에 또 있어요.');
+    if (had && typeof had.mid === 'string' && had.mid !== content.mid) throw new e2ee.E2eeError('decrypt_failed', '이 Mac에 받아 둔 메시지와 다른 메시지가 같은 자리에 왔어요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+    if (messageId !== null && !this.#firstUse(m.roomId, content.mid, messageId)) throw new e2ee.E2eeError('decrypt_failed', '같은 메시지가 다른 자리에 또 있어요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
     return content;
   }
 
@@ -1000,7 +998,7 @@ export class Content {
     if (isPurged(m)) {
       const kept = Number.isSafeInteger(id) ? this.store?.get(m.roomId, id) : null;
       // 받아 둔 내용의 글쓴이가 서버가 지금 알려 준 글쓴이와 달라도 보여 주지 않습니다(서버가 글쓴이 줄을 바꿔, 받아 둔 글을 남의 글로 보이게 하지 못하게).
-      if (!kept || kept.by !== authorId) throw new e2ee.E2eeError('gone', '이 Mac에 받아 둔 내용이 없어요.');
+      if (!kept || kept.by !== authorId) throw shown('gone', 'core.content.noLocalCopy');
       return kept;
     }
     let content;
@@ -1015,7 +1013,7 @@ export class Content {
     }
     if (Number.isSafeInteger(id) && id > 0 && this.store) {
       // 이 글 번호로 이미 받아 둔 내용과 글 식별자가 다르면(서버가 다른 글의 잠긴 값을 이 자리에 넣음) 받아 둔 것을 덮지 않고, 열 수 없는 글로 봅니다.
-      if (!this.store.put(m.roomId, id, content)) throw new e2ee.E2eeError('decrypt_failed', '이 Mac에 받아 둔 메시지와 다른 메시지가 같은 자리에 왔어요.');
+      if (!this.store.put(m.roomId, id, content)) throw new e2ee.E2eeError('decrypt_failed', '이 Mac에 받아 둔 메시지와 다른 메시지가 같은 자리에 왔어요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       this.#keepFiles(m.roomId, content.files);
     }
     return content;
@@ -1186,7 +1184,7 @@ export class Content {
       if (!attached.has(id) || !/^[\w-]+$/.test(id) || typeof f.key !== 'string') continue;
       const key = e2ee.fromBase64url(f.key);
       if (key.length !== 32) continue;
-      const info = { roomId: m.roomId, authorId: m.authorId, key, name: String(f.name || '파일').slice(0, 200), mime: String(f.mime || 'application/octet-stream').slice(0, 100), size: Number(f.size) || 0 };
+      const info = { roomId: m.roomId, authorId: m.authorId, key, name: String(f.name || '파일').slice(0, 200), mime: String(f.mime || 'application/octet-stream').slice(0, 100), size: Number(f.size) || 0 }; // hangul-ok: 잠가 올리는 저장 값의 기본 이름(wire)
       this.files.set(id, info);
       out.push({ id, name: info.name, mime: info.mime, size: info.size, image: IMAGE_MIME.includes(info.mime) });
     }
@@ -1213,9 +1211,9 @@ export class Content {
     try {
       const c = JSON.parse(this.vault.decryptForRoom(a.roomId, KIND.artifact, keyVersion, body));
       // 마지막으로 고친 사람이 올린 것이어야 합니다(같은 방의 다른 산출물과 맞바꾼 것을 알아봄).
-      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== a.updatedBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.');
+      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== a.updatedBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       const url = typeof c.url === 'string' && /^https?:\/\//.test(c.url) ? c.url : ''; // 풀어 보니 http(s) 주소가 아니면 링크로 쓰지 않습니다.
-      return { ...out, kind: String(c.kind || '기타'), title: String(c.title || ''), url, ref: String(c.ref || '') };
+      return { ...out, kind: String(c.kind || '기타'), title: String(c.title || ''), url, ref: String(c.ref || '') }; // hangul-ok: 잠가 올리는 저장 값의 기본 이름(wire)
     } catch (e) {
       return { ...out, kind: '', title: '', url: '', ref: '', locked: lockOf(e) };
     }
@@ -1232,7 +1230,7 @@ export class Content {
       const creator = Number.isSafeInteger(t.createdBy) ? t.createdBy : t.ownerId;
       // 돌려보낸 할 일은 잠근 사람 자신이 맡은 사람이 되므로 그것도 받습니다(남의 것을 내 것처럼 바꿀 수는 없음).
       const owner = c && Object.hasOwn(c, 'owner') ? c.owner : c?.by;
-      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== creator || (owner !== t.ownerId && t.ownerId !== c.by)) throw new e2ee.E2eeError('decrypt_failed', '맡은 사람이 맞지 않아요.');
+      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== creator || (owner !== t.ownerId && t.ownerId !== c.by)) throw new e2ee.E2eeError('decrypt_failed', '맡은 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       const note = String(c.note || '');
       const hasWorkNote = typeof c.workNote === 'string';
       const reason = c.returnReason;
@@ -1256,7 +1254,7 @@ export class Content {
     try {
       const c = JSON.parse(this.vault.decryptForRoom(p.roomId, KIND.pass, keyVersion, body));
       // 표시한 사람이 그 단계에 잠근 것이어야 합니다(다른 사람·다른 단계의 표시와 맞바꾼 것을 알아봄).
-      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== p.userId || c.stageId !== p.stageId) throw new e2ee.E2eeError('decrypt_failed', '표시한 사람이 맞지 않아요.');
+      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== p.userId || c.stageId !== p.stageId) throw new e2ee.E2eeError('decrypt_failed', '표시한 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       return { ...out, note: String(c.note || '') };
     } catch (e) {
       return { ...out, note: '', locked: lockOf(e) };
@@ -1309,7 +1307,7 @@ export class Content {
     if (!room.aiGuide) return { ...out, aiGuide: '' };
     try {
       const c = JSON.parse(this.vault.decryptForRoom(room.id, KIND.guide, aiGuideKey, room.aiGuide));
-      if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== aiGuideBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.');
+      if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== aiGuideBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       return { ...out, aiGuide: c.text };
     } catch (e) {
       return { ...out, aiGuide: '', aiGuideLocked: lockOf(e) };
@@ -1322,9 +1320,9 @@ export class Content {
     if (!room.link) return { ...out, link: '' };
     try {
       const c = JSON.parse(this.vault.decryptForRoom(room.id, KIND.link, linkKey, room.link));
-      if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== linkBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.');
+      if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== linkBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       const { value, problem } = cleanLinks(c.text);
-      if (problem || !value) throw new e2ee.E2eeError('decrypt_failed', '링크 모양이 맞지 않아요.');
+      if (problem || !value) throw new e2ee.E2eeError('decrypt_failed', '링크 모양이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       return { ...out, link: value };
     } catch (e) {
       return { ...out, link: '', linkLocked: lockOf(e) };
@@ -1490,7 +1488,7 @@ export class Content {
    */
   async uploadFile(roomId, bytes, { name, mime, uploadId = '' }) {
     const plain = new Uint8Array(bytes);
-    if (plain.length > FILE_MAX) throw refuse('file_too_large', `파일 하나는 20MB까지 올릴 수 있어요. ${name} 파일이 더 커요.`);
+    if (plain.length > FILE_MAX) throw refuse('file_too_large', 'core.content.fileTooLarge', { name });
     const epoch = this.uploadEpoch;
     const draftKey = uploadId && `${roomId}:${uploadId}`;
     // 다시 보낼 때 쓸 초안은 기다리기 전에 잡아 둡니다(해시를 계산하는 동안 온 취소도 이 초안에 남게).
@@ -1503,16 +1501,16 @@ export class Content {
     // 큰 파일의 해시·잠그기는 비동기 경로로 합니다(같은 결과. 기기의 웹 crypto 로 계산해 그동안 다른 일이 멈추지 않게).
     const digest = uploadId && await e2ee.sha256HexAsync(plain);
     if (fresh) draft.digest = digest;
-    else if (draft.digest !== digest) throw refuse('file_changed', '파일 내용이 바뀌었어요. 파일을 빼고 다시 첨부해 주세요.');
+    else if (draft.digest !== digest) throw refuse('file_changed', 'core.content.fileChanged');
     // 기다리는 동안 취소됐으면(열쇠가 0 으로 지워짐) 잠그지도 올리지도 않습니다.
     const cancelled = () => epoch !== this.uploadEpoch || draft.cancelled;
-    if (cancelled()) throw refuse('cancelled', '첨부가 취소됐어요.');
+    if (cancelled()) throw refuse('cancelled', 'core.content.cancelled');
     const encrypted = await e2ee.encryptBytesAsync(draft.key, plain, { roomId, kind: KIND.file, keyVersion: FILE_KEY_VERSION }, { nonce: draft.nonce });
-    if (cancelled()) throw refuse('cancelled', '첨부가 취소됐어요.');
+    if (cancelled()) throw refuse('cancelled', 'core.content.cancelled');
     const headers = uploadId ? { 'X-Upload-Id': await e2ee.sha256HexAsync(encrypted) } : undefined;
     const { file } = await this.upload(`/api/rooms/${roomId}/files`, encrypted, headers);
-    if (cancelled()) throw refuse('cancelled', '첨부가 취소됐어요.');
-    const info = { roomId, key: draft.key, name: String(name || '파일').slice(0, 200), mime: String(mime || 'application/octet-stream').slice(0, 100), size: plain.length };
+    if (cancelled()) throw refuse('cancelled', 'core.content.cancelled');
+    const info = { roomId, key: draft.key, name: String(name || '파일').slice(0, 200), mime: String(mime || 'application/octet-stream').slice(0, 100), size: plain.length }; // hangul-ok: 잠가 올리는 저장 값의 기본 이름(wire)
     this.files.set(String(file.id), info);
     if (draftKey) this.uploadDrafts.delete(draftKey);
     return { id: String(file.id), name: info.name, mime: info.mime, size: info.size, image: IMAGE_MIME.includes(info.mime) };
@@ -1528,9 +1526,9 @@ export class Content {
   async downloadFile(roomId, fileId) {
     const id = String(fileId);
     const available = () => {
-      if (this.deletedFiles.has(id)) throw new e2ee.E2eeError('gone', '작성자가 지운 파일이에요.');
+      if (this.deletedFiles.has(id)) throw shown('gone', 'core.content.fileDeleted');
       if (!this.directRooms.has(roomId) && this.blockedAuthors.has(this.files.get(id)?.authorId)) {
-        throw new e2ee.E2eeError('gone', '차단한 사용자의 파일이에요.');
+        throw shown('gone', 'core.content.fileBlocked');
       }
     };
     available();
@@ -1541,7 +1539,7 @@ export class Content {
       try {
         ({ bytes, messageId } = await this.download(`/api/rooms/${roomId}/files/${id}`));
       } catch (e) {
-        if (e?.code === 'no_file' || e?.status === 404) throw new e2ee.E2eeError('gone', '이 파일은 서버에 없고, 이 Mac에 받아 둔 것도 없어요.');
+        if (e?.code === 'no_file' || e?.status === 404) throw shown('gone', 'core.content.fileMissing');
         throw e;
       }
       available();
@@ -1553,7 +1551,7 @@ export class Content {
       await this.request('GET', `/api/rooms/${roomId}/messages/${Number(messageId)}`).catch(() => {});
       f = this.files.get(id);
     }
-    if (!f || f.roomId !== roomId) throw new e2ee.E2eeError('key_waiting', NO_FILE_KEY);
+    if (!f || f.roomId !== roomId) throw shown('key_waiting', 'core.content.noFileKey');
     available();
     const opened = await e2ee.decryptBytesAsync(f.key, bytes, { roomId, kind: KIND.file, keyVersion: FILE_KEY_VERSION });
     available();
