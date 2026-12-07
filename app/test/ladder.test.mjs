@@ -136,5 +136,5 @@ test('화면 연결: 입력칸의 사다리 단추, 글은 사다리 카드로 �
   assert.match(message, /&& !poll && !ladder;/);
   const dialog = readFileSync(new URL('../src/components/Ladder.jsx', import.meta.url), 'utf8');
   assert.match(dialog, /results: shuffled\(results, secureRandom\), \.\.\.makeRungs\(rows\.length, secureRandom\)/);
-  assert.match(dialog, /ladderProblem\(\{ title, players, results \}, \{ needRungs: false, fresh: true \}\)/);
+  assert.match(dialog, /ladderProblem\(\{ title, players, results \}, \{ needRungs: false, fresh: true \}, t\)/);
 });
