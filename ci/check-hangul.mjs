@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOTS = ['app/src', 'app/core', 'app/electron', 'mobile/src', 'server/src'];
 // 번역을 끝내서 새 한글을 막는 폴더(2단계 끝: Mac 화면). 다른 폴더는 각 단계가 끝날 때 여기에 더합니다.
-export const STRICT_ROOTS = ['app/src'];
+export const STRICT_ROOTS = ['app/src', 'mobile/src'];
 /** 결과(scan)에서 STRICT_ROOTS 안에 한글이 남은 파일만 { 경로: 줄 수 }. */
 export function strictFiles(result) {
   return Object.fromEntries(Object.entries(result.files).filter(([file]) => STRICT_ROOTS.some((root) => file.startsWith(`${root}/`))));

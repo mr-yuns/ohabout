@@ -185,6 +185,7 @@ export function mergeRoomCollectionMessages(current, incoming) {
 // 모아보기: 구성원 목록과 같은 작은 회색 제목과 왼쪽 선. 종류는 대화 목록의 그룹 칩과 같은 칩으로 고릅니다(5가지라 분절 단추 대신 칩).
 const COLLECTION_KINDS = ['', 'file', 'link', 'poll', 'game']; // 값은 id 예요(글은 kindLabel 로 읽어요)
 const KIND_KEYS = { file: 'room.info.files', link: 'room.info.links', poll: 'mobile.details.kindPoll', game: 'mobile.details.kindGame' };
+const UNTITLED_KEYS = { poll: 'mobile.details.untitledPoll', game: 'mobile.details.untitledGame' };
 const EMPTY_KEYS = { file: 'mobile.details.emptyFile', link: 'mobile.details.emptyLink', poll: 'mobile.details.emptyPoll', game: 'mobile.details.emptyGame' };
 
 export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, onJump }) {
@@ -203,7 +204,7 @@ export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, o
     {!list.length && <p className="sheet-note">{filter ? t(EMPTY_KEYS[filter]) : t('mobile.details.emptyAll')}</p>}
     {list.slice(0, visible).map((item, index) =>
       <button key={`${item.kind}:${item.id}:${index}`} type="button" className="nav-row" onClick={() => onJump(item.id)}>
-        <span className="nav-text"><span className="nav-title">{item.label || t(KIND_KEYS[item.kind])}</span><span className="nav-sub">{t(KIND_KEYS[item.kind])}</span></span>
+        <span className="nav-text"><span className="nav-title">{item.label || t(UNTITLED_KEYS[item.kind] || KIND_KEYS[item.kind])}</span><span className="nav-sub">{t(KIND_KEYS[item.kind])}</span></span>
         <Icon.Right size={16} />
       </button>)}
     {list.length > visible && <button type="button" className="quiet-row" onClick={() => setVisible(visible + 60)}>{t('mobile.details.moreItems')}</button>}
