@@ -768,7 +768,7 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   const from = main.indexOf('const askRuns = new Map()');
   const block = main.slice(from, main.indexOf("handle('isolation:list'", from));
   assert.match(block, /function startAsk\(req, \{ emit, owner \}\)/);
-  assert.equal((block.match(/orchestrator\.runAsk\(/g) || []).length, 1, '실행은 한 곳');
+  assert.equal((block.match(/orchestrator\.runAskAssist\(/g) || []).length, 1, '실행은 한 곳');
   assert.equal((block.match(/startAsk\(/g) || []).length, 3, '정의 하나 + 화면 + 폰');
   assert.match(block, /return startAsk\(req, \{ owner: `remote:\$\{sid\}`, emit \}\)/);
   assert.match(block, /if \(!sid \|\| run\?\.owner !== `remote:\$\{sid\}`\) return false;/);

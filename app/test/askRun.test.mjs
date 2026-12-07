@@ -140,8 +140,8 @@ test('ask:* 처리기: 주 창의 실제 입력만, 설정·에이전트 확인,
   const block = main.slice(from, main.indexOf("handle('isolation:list'", from));
   assert.match(block, /e\.sender !== win\?\.webContents \|\| Date\.now\(\) - \(windowInput\.get\(e\.sender\) \|\| 0\) > INPUT_WINDOW_MS/);
   assert.match(block, /const req = askRequest\(raw\);/);
-  assert.match(block, /askAi: prefs\.askAi, noticed: !!agent && prefs\.askAiNoticed === agent\.id/);
-  assert.match(block, /orchestrator\.runAsk\(agent\.id, o\)/);
+  assert.match(block, /askAi: prefs\.askAi, noticed: !!agent && prefs\.askAiNoticed === askNoticeKey\(agent\.id\)/);
+  assert.match(block, /orchestrator\.runAskAssist\(agent\.id, o\)/);
   assert.match(block, /index: search,/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//, '서버로 아무것도 보내지 않음');
   assert.doesNotMatch(block, /appLog\.\w+\([^\n]*(req\.question|\.text|\.refs)/, '앱 기록에 질문·답을 남기지 않음');
@@ -149,6 +149,17 @@ test('ask:* 처리기: 주 창의 실제 입력만, 설정·에이전트 확인,
   assert.match(block, /handle\('ask:stop'/);
   const pre = src('electron/preload.cjs');
   for (const name of ["askStatus: () => call('ask:status')", "askStart: (o) => call('ask:start', o)", "askStop: (id) => call('ask:stop', id)", "onAsk: (fn) => on('ask:event', fn)"]) assert.ok(pre.includes(name), name);
+});
+
+test('main.mjs: 묻기마다 세션을 만들어 runAskAssist 로 돌리고, 처음 안내는 판 번호까지 맞아야 해요', () => {
+  const m = src('electron/main.mjs');
+  const start = m.slice(m.indexOf('async function startAsk('), m.indexOf("handle('ask:start'"));
+  assert.match(start, /createAskSession\(\{ spaceId: req\.spaceId, context: req\.context, prior: req\.prior, deps: askDeps\(\) \}\)/);
+  assert.match(start, /orchestrator\.runAskAssist\(agent\.id, o\)/);
+  assert.match(start, /noticed: !!agent && prefs\.askAiNoticed === askNoticeKey\(agent\.id\)/);
+  assert.doesNotMatch(m.slice(m.indexOf('function askDeps('), m.indexOf('function askDeps(') + 2000), /setPrefs|'POST'|'PATCH'|'PUT'|'DELETE'/);
+  assert.match(m, /askReadyTest: devEnv\('ROOM_TEST_ASK_ACP'\) === 'assist'/);
+  assert.match(m, /runMcp: \(id, prompt, o\) => orchestrator\.askMcpProbe\(id, prompt, o\)/);
 });
 
 test('화면: 답 창은 서버로 보내지 않고, 공유는 올리기 전 확인 창(SoloShareDialog)으로만 · 닫으면 진행 중 질문을 멈춤', () => {
@@ -312,7 +323,7 @@ test('ask:start: 처음 안내를 본 에이전트만(메인이 확인), 동시 
   assert.doesNotMatch(block, /acpOnly/, 'ACP 라서 못 쓴다는 상태는 없음');
   assert.match(block, /await orchestrator\.askReady\(agent\.id\)/);
   assert.match(block, /maker: acp \? '' : ASK_MAKERS\[ai\]/, 'ACP 는 만든 곳을 말하지 않음');
-  assert.match(block, /noticed: !!agent && p\.askAiNoticed === agent\.id/);
+  assert.match(block, /noticed: !!agent && p\.askAiNoticed === askNoticeKey\(agent\.id\)/);
     assert.match(block, /orchestrator\.screenOut\(text\)/);
   assert.match(block, /function abortAsks\(\) \{\n  for \(const run of askRuns\.values\(\)\) run\.ac\.abort\('stopped'\);\n  askRuns\.clear\(\);/);
   assert.match(main, /async function endSession\(\{ park = false \} = \{\}\) \{\n  abortAsks\(\);/);
