@@ -1,0 +1,36 @@
+// 설정 › 봇 › 안전 실행 상태의 [모두 확인]: 설치된 플랫폼만 차례로 하나씩 확인하고, 끝나면 알림 한 번으로 결과를 알려요.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { isolationCheckTargets, isolationSummary } from '../core/botName.mjs';
+
+const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+test('모두 확인 대상: 설치 안 됨·확인하는 중은 빼고 표 차례대로', () => {
+  const rows = [
+    { id: 'A', name: 'Claude', state: 'ok' },
+    { id: 'B', name: 'Kiro', state: 'missing' },
+    { id: 'C', name: 'Codex', state: 'checking' },
+    { id: 'D', name: 'Gemini', state: 'failed' },
+    { id: 'E', name: 'Qwen', state: 'stale' },
+  ];
+  assert.deepEqual(isolationCheckTargets(rows).map((r) => r.id), ['A', 'E', 'D']);
+  assert.deepEqual(isolationCheckTargets(rows)[0], { id: 'A', name: 'Claude' });
+  assert.deepEqual(isolationCheckTargets(null), []);
+});
+
+test('모두 확인 결과 알림 한 줄', () => {
+  assert.equal(isolationSummary([{ name: 'Claude', ok: true }, { name: 'Codex', ok: true }]), '2개 플랫폼의 안전 실행을 확인했어요.');
+  assert.equal(isolationSummary([{ name: 'Claude', ok: true }, { name: 'Kiro', ok: false }, { name: 'Codex', ok: true }, { name: 'Gemini', ok: false }]), '4개 중 2개를 확인했어요. 실패: Kiro, Gemini');
+  assert.equal(isolationSummary([]), '확인할 플랫폼이 없어요.');
+});
+
+test('안전 실행 표: [모두 확인]은 대상을 하나씩 차례로 확인해요(동시에 돌리지 않음)', () => {
+  const s = src('src/dialogs/Settings.jsx');
+  const table = s.slice(s.indexOf('function IsolationTable'), s.indexOf('// 작업 공간과 봇이 하는 일의 설정'));
+  assert.match(table, /모두 확인/);
+  assert.match(table, /isolationCheckTargets\(/);
+  assert.match(table, /isolationSummary\(/);
+  assert.match(table, /for \(const \w+ of targets\) \{\s*const \{ ok \} = await check\(/);
+  assert.doesNotMatch(table, /Promise\.all/);
+});
