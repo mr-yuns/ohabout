@@ -252,7 +252,7 @@ test('AI 미리보기 [수정]: 제안을 설정 창 값으로 채워요(돌림�
   assert.deepEqual(gameRequest('wheel', f).game.config, { count: 2, anyone: true, weights: [2, 1] });
   // 두 앱 미리보기에 [수정] 단추가 게임에도 있어요
   assert.doesNotMatch(read('../src/components/ActivityPreview.jsx'), /\{!game && <button type="button" className="btn sm"/);
-  assert.match(read('../../mobile/src/ui/ActivityPreview.jsx'), /setEditing\(true\); \}\}>수정<\/button>/);
+  assert.match(read('../../mobile/src/ui/ActivityPreview.jsx'), /setEditing\(true\); \}\}>\{t\('common\.edit'\)\}<\/button>/);
 });
 
 // ── 6. 멘션 목록, 7. 기록 보기
