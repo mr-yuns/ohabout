@@ -15,12 +15,14 @@ export const shown = (value, max = 80) => stripBidi(String(value || '')).replace
  * @param {object} ask 열쇠 보관소의 확인 요청(keys.mjs 의 'ask')
  */
 export function keyAskText(ask) {
+  const anon = !shown(ask.name);
   const name = shown(ask.name) || t('desktop.dialog.keyAsk.unknownName');
   if (ask.reason === 'seen' || ask.reason === 'changed') {
-    return { title: t('desktop.dialog.keyAsk.reloginTitle', { name }), message: t('desktop.dialog.keyAsk.reloginMessage', { name }) };
+    return { title: t('desktop.dialog.keyAsk.reloginTitle', { name }), message: t('desktop.dialog.keyAsk.reloginMessage', { name, anon }) };
   }
+  const fallback = !shown(ask.targetName);
   const target = shown(ask.targetName) || t(ask.kind === 'space' ? 'desktop.dialog.keyAsk.defaultSpace' : 'desktop.dialog.keyAsk.defaultChannel');
-  const title = t('desktop.dialog.keyAsk.title', { name, target });
+  const title = t('desktop.dialog.keyAsk.title', { name, target, anon, fallback });
   return { title, message: ask.kind === 'room' ? t('desktop.dialog.keyAsk.roomMessage', { title }) : title };
 }
 
@@ -31,7 +33,7 @@ export function keyAskDetail(ask) {
 }
 
 /** 기억과 다른 열쇠를 방 서버가 준 사람이 있을 때 화면에 띄우는 알림: 첫 줄에 무슨 일인지, 다음 줄에 어떻게 되는지(앱에서 승인하는 길은 없고, 그 사람의 확인된 기기에서 복구를 마쳐야 함). */
-export const keyChangedNotice = (name) => t('desktop.dialog.keyChanged.notice', { who: shown(name) || t('desktop.dialog.keyChanged.unknownName') });
+export const keyChangedNotice = (name) => t('desktop.dialog.keyChanged.notice', { who: shown(name) || t('desktop.dialog.keyChanged.unknownName'), anon: !shown(name) });
 
 /**
  * 서버가 가진 "대화 구성원 정보"가 없거나 되돌려졌거나 읽을 수 없을 때 묻는 창의 글(info.local: 이 Mac 에 사본이 있음).

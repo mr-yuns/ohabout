@@ -8,13 +8,9 @@ import { activityPlainText } from '../core/activityRequest.mjs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import { shortAiName } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
-import { intlLocale } from '../src/lib/format.js';
+import { numericDateTime } from '../src/lib/format.js';
 
-// 언어는 지금 언어(ko 는 예전 그대로 'ko-KR', 나머지는 그 언어 팩 코드). 최신 ICU 가 AM/PM 앞에 넣는 좁은 공백(U+202F)은 보통 공백으로 바꿔요(ko 는 해당 없음).
-const when = (iso, locale = intlLocale()) => {
-  const ms = Date.parse(iso || '');
-  return Number.isFinite(ms) ? new Date(ms).toLocaleString(locale, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\u202f/g, ' ') : '';
-};
+const when = (iso) => (Number.isFinite(Date.parse(iso || '')) ? numericDateTime(iso) : '');
 const quoteBlock = (text) => String(text || '').split('\n').map((l) => `> ${l}`).join('\n');
 
 function userBlocks(entry) {
@@ -100,14 +96,14 @@ function answerBlocks(entry, cwd) {
  * 기록 줄 → Markdown. entries: { type: me·ai·error·session, text, at, parts } 목록(오래된 것부터)
  * meta: { title(세션 이름), ai, exportedAt(ISO) }
  */
-export function chatMarkdown(entries, { title = '', ai = '', cwd, exportedAt = new Date().toISOString(), locale = intlLocale(), localOnly = false } = {}) {
+export function chatMarkdown(entries, { title = '', ai = '', cwd, exportedAt = new Date().toISOString(), localOnly = false } = {}) {
   const name = shortAiName(ai) || 'AI';
-  const lines = [`# ${String(title || '').trim() || t('desktop.export.untitled')}`, '', `- ${t('desktop.export.platform', { name })}`, `- ${t('desktop.export.exportedAt', { when: when(exportedAt, locale) })}`];
+  const lines = [`# ${String(title || '').trim() || t('desktop.export.untitled')}`, '', `- ${t('desktop.export.platform', { name })}`, `- ${t('desktop.export.exportedAt', { when: when(exportedAt) })}`];
   if (localOnly) lines.push('', `> ${t('desktop.export.localOnly')}`);
   let count = 0;
   for (const e of entries || []) {
     if (!e || typeof e !== 'object') continue;
-    const at = when(e.at, locale);
+    const at = when(e.at);
     if (e.type === 'me' || e.type === 'ai') {
       const blocks = e.type === 'me' ? userBlocks(e) : answerBlocks(e, cwd);
       if (!blocks.length) continue;

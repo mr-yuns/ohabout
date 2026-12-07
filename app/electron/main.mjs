@@ -603,8 +603,8 @@ async function askForm(req) {
   if (!fields) return { action: 'decline' };
   const id = approvalSeq++;
   const server = stripBidi(r.serverName || 'MCP').slice(0, 200);
-  const item = { id, form: true, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, server, tool: t('desktop.notify.formTool', { server }), summary: stripBidi(r.title || r.displayName || '').slice(0, 200), message: stripBidi(r.message || '').slice(0, 4000), fields };
-  const { answer } = await waitForApproval(item, req, t('desktop.notify.formWaitArea'), `${item.roomTitle} · ${item.tool}`);
+  const item = { id, form: true, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, server, tool: createI18n('ko').t('desktop.notify.formTool', { server }), summary: stripBidi(r.title || r.displayName || '').slice(0, 200), message: stripBidi(r.message || '').slice(0, 4000), fields };
+  const { answer } = await waitForApproval(item, req, t('desktop.notify.formWaitArea'), `${item.roomTitle} · ${t('desktop.notify.formTool', { server })}`);
   return answer?.action === 'accept' && answer.content && typeof answer.content === 'object' ? { action: 'accept', content: answer.content } : { action: 'decline' };
 }
 // 로그아웃·종료로 닫는 승인은 사람이 거절한 것이 아니라 멈춘 것(abort)으로 끝냅니다(기록에 "멈춰서 답하지 않음").
@@ -5692,7 +5692,9 @@ function updateDockIcon() {
 }
 
 // macOS 메뉴 막대: 새 방(⌘N) 과 기본 편집·창 메뉴. 글은 지금 언어로 만들고, 언어가 바뀌면 applyLocaleNow 가 다시 부릅니다(menuTemplate.mjs).
+let menuBuilt = false;
 function buildMenu() {
+  menuBuilt = true;
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ t, appName: app.getName(), isPackaged: app.isPackaged, send, changeChatFont, appWindows })));
 }
 
@@ -5715,7 +5717,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   applyLocaleNow(); // 메뉴를 만들고 첫 창을 열기 전에 언어를 정함(화면이 첫 그리기 전에 getLocale 로 받음)
-  buildMenu();
+  if (!menuBuilt) buildMenu(); // 언어가 바뀌어 applyLocaleNow 가 이미 만들었으면 다시 만들지 않음
   createWindow();
   // 접속 표시: 잠자기·잠금·한동안 입력 없음이면 자리 비움으로 알려요(presenceWatch.mjs). 개발 실행은 ROOM_TEST_IDLE_SEC 로 입력 없음 기준을 줄일 수 있어요.
   presence = watchPresence({ powerMonitor, setAway: (away) => { conn.setAway(away); send('presence:away', { away }); }, idleSec: Number(devEnv('ROOM_TEST_IDLE_SEC')) || IDLE_AWAY_SEC });

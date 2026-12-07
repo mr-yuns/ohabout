@@ -41,7 +41,14 @@ test('메뉴: 한국어 글은 옛 글과 같고(순서까지), 영어 메뉴에
     const en = labels(build());
     assert.equal(en.length, KO_MENU.length);
     for (const label of en) noHangul(label, 'menu');
-    assert.ok(en.includes('New channel') && en.includes('Settings…') && en.includes('Quit ohabout'));
+    assert.ok(en.includes('New Channel…') && en.includes('Settings…') && en.includes('Quit ohabout'));
+    // 맥 메뉴 막대 규칙(Apple HIG): 모든 항목 Title Case, 표준 이름, 입력을 더 받는 창을 여는 항목은 …로 끝나요.
+    for (const label of ['Hide Others', 'Show All', 'Select All', 'Enter Full Screen', 'Bring All to Front', 'New Direct Message…', 'Assign a Task…', 'Search…']) assert.ok(en.includes(label), label);
+    const lower = new Set(['a', 'an', 'the', 'or', 'and', 'of', 'to', 'in', 'on', 'for']);
+    for (const label of en) {
+      const words = label.replace(/…$/, '').split(/\s+/);
+      words.forEach((w, i) => assert.ok(i > 0 && lower.has(w) ? true : /^[A-Z0-9]|^ohabout$/.test(w), `Title Case: ${label}`));
+    }
   });
 });
 
@@ -135,9 +142,16 @@ test('대화상자: 영어에는 한글이 없어요(사용자가 쓴 이름은 
     ];
     for (const item of all) noHangul(JSON.stringify(item), 'dialog');
     assert.equal(dlg.keyAskText({ name: 'Ann', kind: 'room', targetName: 'Launch' }).message, 'Let Ann view messages in “Launch”? They’ll also see earlier messages.');
+    // 이름·곳을 모를 때도 문장이 자연스러워요(기본 이름을 문장 가운데에 넣지 않고, 기본 대상에는 따옴표를 붙이지 않음)
+    assert.equal(dlg.keyAskText({ name: '', kind: 'room', targetName: '' }).title, 'Let someone view messages in this channel?');
+    assert.equal(dlg.keyAskText({ name: 'Ann', kind: 'space', targetName: '' }).title, 'Let Ann view messages in this workspace?');
+    assert.equal(dlg.keyAskText({ name: '', reason: 'seen' }).message, 'This is handled automatically once they finish verifying their account.');
+    assert.equal(dlg.keyAskText({ name: '', reason: 'seen' }).title, 'Someone signed in again on a new device.');
+    assert.equal(dlg.keyChangedNotice(''), 'A member signed in again on a new device.\nYou can see earlier messages again once they finish verifying on the device they used before.');
+    assert.equal(dlg.folderConfirmText('/a/Docs', { level: 'ok' }, null).message, 'Connect “Docs” as the working folder? The folder’s contents may be shared in answers.');
     assert.equal(dlg.leftoverQuitText({ files: 1 }, 'quit').detail, '• 1 unsent attachment');
     assert.equal(dlg.leftoverQuitText({ files: 2 }, 'quit').detail, '• 2 unsent attachments');
-    assert.equal(dlg.folderConfirmText('/a/Docs', { level: 'ok' }, { dm: true }).message, 'Connect “Docs” as the working folder for this direct message? The folder’s contents may be shared in the direct message in answers.');
+    assert.equal(dlg.folderConfirmText('/a/Docs', { level: 'ok' }, { dm: true }).message, 'Connect “Docs” as the working folder for this direct message? The folder’s contents may be shared in answers in this direct message.');
     assert.equal(dlg.workspaceDiscardText({ mode: 'direct' }).message.split('\n')[0], 'Delete the leftover working folder?');
     assert.equal(dlg.busyQuitText([{ title: '', running: '', manage: { action: 'delete', done: 1234, total: 5000 } }], 'quit').detail.split('\n')[0], '• Deleting tasks: 1,234/5,000');
   });
@@ -324,4 +338,43 @@ test('인용 글쓴이(quoteWho): ko 는 옛 글, en 은 영어, 기기 밖으�
   const guard = readFileSync(new URL('../electron/prompts.mjs', import.meta.url), 'utf8') + readFileSync(new URL('../electron/serviceBots/runner.mjs', import.meta.url), 'utf8');
   assert.equal((guard.match(/quoteWho\([^)]*koT\)/g) || []).length, 2);
   assert.ok(!/quoteWho\((?:q|metadata)\)/.test(guard));
+});
+
+// ---- 검토 1차 수정
+test('봇 보낸이: 한국어 별칭 "Ann\'s bot" 은 예전처럼 " · 봇" 이 붙고, 영어에서만 "\'s bot" 이름에 (bot) 을 붙이지 않아요', () => {
+  withLocale('ko', () => {
+    assert.equal(senderName('Ann\'s bot', true), 'Ann\'s bot · 봇');
+    assert.equal(senderName('도우미', true), '도우미 · 봇');
+    assert.equal(senderName('도우미봇', true), '도우미봇');
+  });
+  withLocale('en', () => {
+    assert.equal(senderName('Ann\'s bot', true), 'Ann\'s bot');
+    assert.equal(senderName('Helper', true), 'Helper (bot)');
+  });
+});
+
+test('폴더 경고: ipcGuard 가 실제로 돌려주는 까닭을 ko 는 그대로, en 은 영어 문장으로', async () => {
+  const { folderRisk } = await import('../electron/ipcGuard.mjs');
+  const vol = folderRisk('/Volumes/X', '/Users/me', { fold: false });
+  const docs = folderRisk('/Users/me/Documents', '/Users/me', { fold: false });
+  assert.equal(vol.level, 'warn');
+  assert.equal(docs.level, 'warn');
+  withLocale('ko', () => { assert.equal(dlg.folderWarnText(vol.reason), vol.reason); assert.equal(dlg.folderWarnText(docs.reason), docs.reason); });
+  withLocale('en', () => {
+    assert.equal(dlg.folderWarnText(vol.reason), 'This is an entire disk. Every file on it could be shared in answers.');
+    assert.equal(dlg.folderWarnText(docs.reason), 'This is all of ~/Documents. Personal files could be shared in answers.');
+  });
+});
+
+test('내보내기 시각: ko 는 손으로 만든 "2026. 12. 7. 오후 10:05" 꼴, en 은 Intl', () => {
+  const at = new Date(2026, 11, 7, 22, 5).toISOString();
+  withLocale('ko', () => assert.ok(chatMarkdown([], { exportedAt: at }).includes('- 내보낸 때: 2026. 12. 7. 오후 10:05\n')));
+  withLocale('en', () => assert.ok(chatMarkdown([], { exportedAt: at }).includes('- Exported: 12/7/2026, 10:05 PM\n')));
+  withLocale('ko', () => assert.ok(chatMarkdown([], { exportedAt: new Date(2026, 0, 3, 0, 7).toISOString() }).includes('- 내보낸 때: 2026. 1. 3. 오전 12:07\n')));
+});
+
+test('승인 폼의 item.tool 은 폰·기록으로 가므로 한국어로 고정하고, Mac 알림 본문만 지금 언어', () => {
+  const src = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(src, /tool: createI18n\('ko'\)\.t\('desktop\.notify\.formTool', \{ server \}\)/);
+  assert.match(src, /`\$\{item\.roomTitle\} · \$\{t\('desktop\.notify\.formTool', \{ server \}\)\}`/);
 });

@@ -22,9 +22,7 @@ test('사본: 방 서버 시험이 쓰는 keys.mjs·content.mjs·roomLink.mjs·q
   // activityRequest.mjs: content.mjs·notificationPreview.mjs 가 AI 글의 투표·사다리 블록을 정리하려고 부르므로 함께 복사합니다.
   // games/*.mjs: content.mjs·activityRequest.mjs 가 대화방 게임 규칙(메시지 모양·제안 읽기)을 부르므로 함께 복사합니다.
   for (const name of ['keys.mjs', 'content.mjs', 'roomLink.mjs', 'quotes.mjs', 'poll.mjs', 'ladder.mjs', 'notificationPreview.mjs', 'events.mjs', 'activityRequest.mjs', 'games/index.mjs', 'games/random.mjs', 'games/dice.mjs']) {
-    // 사전을 부르는 두 파일은 사전 경로(import)만 서버 쪽 위치(src/i18n)로 다릅니다.
-    const forServer = (s) => s.replace("from './i18n/index.mjs'", "from '../../src/i18n/index.mjs'");
-    assert.equal(read(`../../server/test/support/${name}`), forServer(read(`../core/${name}`)), `다르면 app/core/${name} 을 server/test/support/${name} 으로 복사해 주세요.`);
+    assert.equal(read(`../../server/test/support/${name}`), read(`../core/${name}`), `다르면 app/core/${name} 을 server/test/support/${name} 으로 복사해 주세요.`);
   }
 });
 

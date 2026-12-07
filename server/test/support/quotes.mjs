@@ -10,7 +10,7 @@
 //   text     본문(AI 답이면 맨 앞에 「제목」 한 줄)
 // 사람에게 하는 질문에서는 질문 글의 잠긴 덩어리 안(quotes)에 들어갑니다. 서버는 내용을 모릅니다(docs/e2ee-design.md).
 
-import { t as tNow } from '../../src/i18n/index.mjs';
+import { t as tNow } from './i18n/index.mjs';
 
 export const QUOTE_MAX = 50; // 한 번에 고를 수 있는 글 수
 export const QUOTE_CHARS = 12000; // 고른 글 본문의 글자 수 합 상한

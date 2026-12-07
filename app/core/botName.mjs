@@ -267,7 +267,7 @@ const nameLine = (from) => Array.from(notificationLine(from)).slice(0, 40).join(
 export function senderName(from, bot = false, svc = false) {
   const name = nameLine(from);
   if (svc) return t('desktop.notify.svcSender', { name });
-  return bot && !/(봇|[’']s bot)$/i.test(name) ? t('desktop.notify.botSender', { name }) : name;
+  return bot && !/봇$/.test(name) ? t('desktop.notify.botSender', { name }) : name;
 }
 
 /**
