@@ -189,7 +189,7 @@ export default {
   },
   briefUi: {
     folderChanged: 'Changed the folder.',
-    picking: 'Choosing',
+    picking: 'Selecting',
     connectorHint: 'Check in Settings that the tool for reading links is connected to the bot platform.',
     sourcesLabel: 'Sources the bot read',
     needsCheck: 'Needs a check',
@@ -229,7 +229,7 @@ export default {
     platformHint: 'Select the platform the bot uses in this channel.',
     modelMode: 'Model and approval mode',
     folder: 'Reference folder',
-    folderUnset: 'Not chosen yet',
+    folderUnset: 'Not selected yet',
     change: 'Change',
     choose: 'Select',
     folderMissing: "The reference folder you selected before ({folder}) can't be found. Select it again.",
