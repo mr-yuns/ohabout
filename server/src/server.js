@@ -26,6 +26,8 @@ import { SETTING_KEYS, STATUS_KEYS, BOT_OTHERS, botOthersOf, cleanSetting, clean
 import { PUSH_TOKEN_RE, createPushSenders, pushConfigFromEnv } from './push.js';
 import { pollDeadline, pollIsClosed } from './poll.mjs';
 import { createGames } from './games.js';
+import { createI18n } from './i18n/index.mjs';
+import { requestLocale } from './requestLocale.mjs';
 import { gameName } from './games/index.mjs';
 import { AI_EDIT_TEXT, EDIT_WINDOW_TEXT, editWindowOpen } from './editRule.mjs';
 import { invitePage, invitePageHeaders } from './invitePage.mjs';
@@ -37,7 +39,7 @@ import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
 import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
-import { josa, thisRoom } from './roomTerms.mjs';
+import { josa } from './roomTerms.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
 import { lockSvcSecretKey, openSvcSecretKey, rotateSvcSecretKey } from './svcSeal.js';
@@ -106,7 +108,6 @@ const TASK_STATUSES = ['todo', 'doing', 'waiting', 'done', 'dropped'];
 const TASK_OPEN = ['todo', 'doing', 'waiting']; // 끝나지 않은 할 일
 const TASKS_PER_STAGE = 50; // 한 단계의 할 일 수(안 함으로 바꾼 것은 세지 않음)
 const TASKS_PER_POST = 20; // 한 번에 올리는 할 일 수
-const TASK_CHANGED_TEXT = '할 일이 바뀌었어요. 최신 내용을 확인해 주세요.';
 // 내 AI의 흐름 상태(빈 값은 없음). start_wait(3a-2): 할 일이 왔지만 담당자가 [시작]하기를 기다림(features.flowStart 를 아는 앱만 보냄)
 const FLOWS = ['planning', 'plan_review', 'working', 'result_review', 'start_wait'];
 const FILE_MAX = 20 * 1024 * 1024 + 28; // 첨부 파일 하나의 크기 한도(20MB). 앱이 잠가 올리므로 잠글 때 붙는 28바이트(nonce 12 + 확인값 16)를 더해 둡니다.
@@ -164,15 +165,36 @@ const MAX_TARGETS = 10; // 한 질문을 받을 수 있는 사람 수
 const DAY_MS = 864e5;
 const MY_TURN_DAYS = 30; // "내 차례"에 모으는 질문의 기간(판정 요청은 기간과 상관없이 모음)
 
+// 사용자에게 보이는 오류 문구는 사전(errors.*)에서 요청의 언어로 만들어요. err.message 는 로그를 위해 늘 한국어예요.
+const ERROR_KEY = /^errors\.\w+$/;
+const i18nByLocale = new Map();
+function errorText(locale, key, params) {
+  const loc = locale || 'ko';
+  let i = i18nByLocale.get(loc);
+  if (!i) i18nByLocale.set(loc, (i = createI18n(loc)));
+  return i.t(key, params);
+}
 class HttpError extends Error {
-  // detail: 화면이 안내에 쓰는 덧붙임 정보(예: 누가 언제 비밀번호를 재설정했는지)
-  constructor(status, code, message, detail) {
-    super(message);
+  // keyOrText: 사전 키('errors.…') 면 문구는 사전에서 요청의 언어로 만들고(params 는 그 문구의 자리 값), 아니면 글자 그대로 보내요.
+  // detail: 화면이 안내에 쓰는 덧붙임 정보(예: 누가 언제 비밀번호를 재설정했는지). 문구의 자리 값(params)과 따로 둬요.
+  constructor(status, code, keyOrText, detail, params) {
+    const isKey = typeof keyOrText === 'string' && ERROR_KEY.test(keyOrText);
+    super(isKey ? errorText('ko', keyOrText, params) : keyOrText);
     this.status = status;
     this.code = code;
     if (detail) this.detail = detail;
+    if (isKey) {
+      this.key = keyOrText;
+      if (params) this.params = params;
+    }
+  }
+  /** 응답에 싣는 문구: 보는 사람의 언어로. */
+  textFor(locale) {
+    return this.key ? errorText(locale, this.key, this.params) : this.message;
   }
 }
+// 오류 응답의 message: HttpError 는 요청의 언어로, 서버 안에서 난 오류는 오류 내용 없이 안내 문구만.
+const errorMessage = (req, e) => (e.status ? (e instanceof HttpError ? e.textFor(req.locale) : e.message) : errorText(req.locale, 'errors.server_error'));
 const RESET_HOURS = 24; // 임시 비밀번호를 쓸 수 있는 시간
 // 새로 정하는 비밀번호의 최소 길이. 서버는 비밀번호를 받지 않으므로(앱이 비밀번호로 계산한 로그인용 값만 옴) 서버가 길이를 확인할 수 없습니다.
 // /api/health 의 passwordMin 으로 알려 주면 앱이 가입·비밀번호 바꾸기·재설정 마무리에서 이 길이를 씁니다. 인터넷에 열린 서버(공개 모드)는 더 길게 받습니다.
@@ -244,7 +266,6 @@ const SIGNUP_WINDOW_MS = 3600e3;
 // 3: 종단간 암호화를 아는 앱(로그인용 값으로 로그인, 공간·방 열쇠). 이보다 낮은 앱의 요청은 받지 않고 "업데이트가 필요해요"를 알립니다.
 const PROTO_THREADS = 2;
 const PROTO_E2EE = 3;
-const UPDATE_REQUIRED = '앱을 업데이트해야 사용할 수 있어요. 왼쪽 아래 "업데이트"를 눌러 주세요.';
 
 // ---------- 운영 로그 ----------
 // 한 줄에 하나씩 JSON 으로 남깁니다(docker logs 로 보고 grep·jq 로 거르기 쉽게). 비밀값·글 내용·토큰·메일 주소는 넣지 않습니다.
@@ -314,7 +335,6 @@ const TRUST_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/; // 내 열쇠로
 const TRUST_MAX = 600000; // 열쇠 기억 하나의 크기 상한(글자)
 const KEY_LABEL = 'ohabout/e2ee/v1'; // 앱의 e2ee.mjs와 같은 이름표(서명 대상 글을 똑같이 만들어야 서명을 확인할 수 있음)
 const KDF_SALT_RE = /^[0-9a-f]{32}$/;
-const BAD_KEYS = '계정 정보가 맞지 않아요. 앱을 업데이트해 주세요.';
 const MAX_KEY_ROWS = 2000; // 한 번에 올릴 수 있는 잠긴 열쇠 수
 const BOT_ALIAS_MAX = 20; // 사람의 봇 별칭 글자 수(docs/features.md "봇")
 // 봇끼리 부르기: 사람 글에서 시작해 봇이 봇을 부를 때마다 하나씩 오르는 이어 부르기 횟수(meta.botHop)의 기본 상한.
@@ -613,8 +633,8 @@ const HELD = `m.kind != 'system' AND m.deleted = 0 AND m.body != ''`;
 
 // 앱이 방 열쇠로 잠가 올린 값인지 봅니다. 서버는 풀 수 없으므로 모양과 크기만 확인합니다.
 function sealedValue(v, max = SEALED_SMALL_MAX) {
-  if (typeof v !== 'string' || !SEALED_RE.test(v)) throw new HttpError(400, 'not_sealed', '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.');
-  if (v.length > max) throw new HttpError(400, 'too_long', '내용이 너무 길어요. 줄여서 다시 보내 주세요.');
+  if (typeof v !== 'string' || !SEALED_RE.test(v)) throw new HttpError(400, 'not_sealed', 'errors.not_sealed');
+  if (v.length > max) throw new HttpError(400, 'too_long', 'errors.too_long');
   return v;
 }
 
@@ -952,12 +972,12 @@ export function createRoomServer({
   const mentionAllTimes = new Map(); // `${방}:${사용자}` -> number[] (@ALL 을 보낸 때)
   // 요청 수 제한(정해진 시간 창 안의 횟수). rateLimit 을 끄면(시험) 세지 않습니다.
   const counters = new Map(); // key -> { at, n }
-  function hit(key, max, message, windowMs = 60e3) {
+  function hit(key, max, message, windowMs = 60e3, params) {
     if (!rateLimit) return;
     const t = Date.now();
     let c = counters.get(key);
     if (!c || t - c.at >= windowMs) counters.set(key, (c = { at: t, n: 0 }));
-    if (++c.n > max) throw new HttpError(429, 'too_fast', message);
+    if (++c.n > max) throw new HttpError(429, 'too_fast', message, undefined, params);
   }
   // 1초에 max 번까지만 바로 실행하고, 넘친 것은 그 1초가 끝날 때 한 번만 실행합니다(마지막 상태는 꼭 전해지게).
   const gates = new Map(); // key -> { at, n, timer }
@@ -1634,10 +1654,10 @@ export function createRoomServer({
   const memoOut = (r) => ({ id: r.id, sealed: r.sealed, rev: r.rev, pinned: !!r.pinned, createdAt: r.created_at, updatedAt: r.updated_at });
   // 잠긴 메모 글의 모양: "s1.memo.<판>." 으로 시작하는 10조각(app/core/sealed.mjs), 상한 MEMO_SEALED_MAX
   function memoSealed(body, rev) {
-    if (typeof body !== 'string' || !body || body.length > MEMO_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '메모가 없거나 너무 길어요.');
+    if (typeof body !== 'string' || !body || body.length > MEMO_SEALED_MAX) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed');
     const head = body.split('.', 3);
-    if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
-    if (head[1] !== 'memo' || head[2] !== String(rev)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_2');
+    if (head[1] !== 'memo' || head[2] !== String(rev)) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_3');
   }
   function sendTo(userId, payload) {
     const set = sockets.get(userId);
@@ -2166,11 +2186,11 @@ export function createRoomServer({
     const [a, b] = room.dm_key.split(':').map(Number);
     return !!q.pairBlocked.get(userId, userId === a ? b : a);
   }
-  const dmUnavailable = () => new HttpError(409, 'dm_unavailable', '이 사용자와 다이렉트 메시지를 주고받을 수 없어요.');
+  const dmUnavailable = () => new HttpError(409, 'dm_unavailable', 'errors.dm_unavailable');
   const titleFor = (room, userId) => (isDm(room) ? dmOf(room, userId).name : room.title);
   const notifyTitle = (room) => (isDm(room) ? '다이렉트 메시지' : room.title);
-  function requireNotDm(room, what) {
-    if (isDm(room)) throw new HttpError(400, 'dm_room', `다이렉트 메시지에서는 ${what} 수 없어요.`);
+  function requireNotDm(room, message) {
+    if (isDm(room)) throw new HttpError(400, 'dm_room', message);
   }
 
   // 프록시(nginx 등) 뒤에서는 TRUST_PROXY 에 프록시 수를 적어야 사람마다 다른 IP 로 봅니다.
@@ -2198,7 +2218,7 @@ export function createRoomServer({
   function originOf(req) {
     if (publicOrigin) return publicOrigin;
     const host = String(req.headers.host || '');
-    if (host.length > 255 || !HOST_RE.test(host)) throw new HttpError(400, 'bad_host', '주소(Host)가 올바르지 않아요.');
+    if (host.length > 255 || !HOST_RE.test(host)) throw new HttpError(400, 'bad_host', 'errors.bad_host');
     const secure = !!tls || (fromProxy(req) && String(req.headers['x-forwarded-proto'] || '').trim().toLowerCase() === 'https');
     return `${secure ? 'https' : 'http'}://${host.toLowerCase()}`;
   }
@@ -2218,7 +2238,7 @@ export function createRoomServer({
     const t = Date.now();
     const list = (signupTimes.get(ip) || []).filter((x) => t - x < SIGNUP_WINDOW_MS);
     if (list.length >= SIGNUP_LIMIT) {
-      throw new HttpError(429, 'signup_limited', `가입은 1시간에 ${SIGNUP_LIMIT}번까지예요. 조금 뒤 다시 시도해 주세요.`);
+      throw new HttpError(429, 'signup_limited', 'errors.signup_limited', undefined, { signupLimit: SIGNUP_LIMIT });
     }
     list.push(t);
     signupTimes.set(ip, list);
@@ -2246,7 +2266,7 @@ export function createRoomServer({
   }
   // 로그인·소켓 인증 요청의 기기 종류와 이름. client 를 주지 않은 앱(지금의 Mac 앱)은 'mac' 입니다.
   function clientOf(b) {
-    if (b.client !== undefined && !CLIENTS.includes(b.client)) throw new HttpError(400, 'bad_client', '기기 종류가 맞지 않아요.');
+    if (b.client !== undefined && !CLIENTS.includes(b.client)) throw new HttpError(400, 'bad_client', 'errors.bad_client');
     return { client: b.client || 'mac', device: cutVisible(stripHidden(typeof b.device === 'string' ? b.device : '', ' ').replace(/\s+/g, ' ').trim(), 60) };
   }
   // 세션을 썼다고 적습니다(1분에 한 번만 씀). 폰 세션은 만료를 지금부터 14일 뒤로 늘리되 로그인한 때부터 30일을 넘기지 않습니다.
@@ -2279,21 +2299,21 @@ export function createRoomServer({
   }
   // 옛 방식(비밀번호를 그대로 보내는) 요청이 오면 받지 않고 업데이트를 알립니다.
   function refuseOldBody(b, ...names) {
-    if (names.some((n) => b[n] !== undefined)) throw new HttpError(426, 'update_required', UPDATE_REQUIRED);
+    if (names.some((n) => b[n] !== undefined)) throw new HttpError(426, 'update_required', 'errors.update_required');
   }
   // 앱이 올린 로그인용 값·소금값·세기의 모양을 확인하고, 보관할 값으로 바꿉니다. 비밀번호 길이 같은 규칙은 앱이 확인합니다(서버는 비밀번호를 모름).
   function loginValues(b) {
     const n = b.kdfN;
     const ok = KDF_SALT_RE.test(String(b.kdfSalt ?? '')) && Number.isInteger(n) && n >= KDF_MIN_N && n <= KDF_MAX_N && !(n & (n - 1)) && LOGIN_KEY_RE.test(String(b.loginKey ?? ''));
-    if (!ok) throw new HttpError(400, 'bad_account_keys', BAD_KEYS);
+    if (!ok) throw new HttpError(400, 'bad_account_keys', 'errors.bad_account_keys');
     return { hash: loginHash(b.loginKey), salt: b.kdfSalt, n };
   }
   // 공개 열쇠 두 개(대화 열쇠를 받는 X25519, 건넨 열쇠에 서명하는 Ed25519)와 잠긴 개인 열쇠 두 개의 모양을 확인합니다.
   // 쓸 수 없는 공개 열쇠(차수가 낮은 점)는 받지 않습니다. 그런 열쇠가 계정에 남으면 다른 구성원의 앱이 새 열쇠를 만들다 걸립니다.
   function keyPairValues(b) {
     const shaped = [b.publicKey, b.signPublicKey].every((v) => PUBLIC_KEY_RE.test(String(v ?? ''))) && [b.encPrivateKey, b.encSignKey].every((v) => ENC_PRIVATE_RE.test(String(v ?? '')));
-    if (!shaped) throw new HttpError(400, 'bad_account_keys', BAD_KEYS);
-    if (!usablePublicKey(b.publicKey) || !usableSignKey(b.signPublicKey)) throw new HttpError(400, 'weak_account_keys', '사용할 수 없는 계정 정보예요. 비밀번호를 다시 정해 주세요.');
+    if (!shaped) throw new HttpError(400, 'bad_account_keys', 'errors.bad_account_keys');
+    if (!usablePublicKey(b.publicKey) || !usableSignKey(b.signPublicKey)) throw new HttpError(400, 'weak_account_keys', 'errors.weak_account_keys');
     return { publicKey: b.publicKey, encPrivateKey: b.encPrivateKey, signPublicKey: b.signPublicKey, encSignKey: b.encSignKey };
   }
   // 로그인용 값 확인. 없는 계정이어도 같은 계산을 해서, 응답 시간으로 가입한 메일인지 알 수 없게 합니다.
@@ -2309,7 +2329,7 @@ export function createRoomServer({
   let preloginSecret = '';
   function prelogin(b, ip = '') {
     const email = clean(b.email, 120).toLowerCase();
-    hit(`prelogin:${ip}`, LIM.loginsPerMinutePerIp * 2, '요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.');
+    hit(`prelogin:${ip}`, LIM.loginsPerMinutePerIp * 2, 'errors.too_fast_3');
     const user = q.userByEmail.get(email);
     if (user) return { kdfSalt: user.kdf_salt, kdfN: user.kdf_n };
     if (!preloginSecret) {
@@ -2336,7 +2356,7 @@ export function createRoomServer({
         lockNoted.set(email, Date.now());
         audit(null, 'login.account_locked', { target, detail: email });
       }
-      throw new HttpError(429, 'locked', '로그인 시도가 많아 잠시 막았어요. 10분 뒤 다시 시도해 주세요.', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailures)) });
+      throw new HttpError(429, 'locked', 'errors.locked', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailures)) });
     }
   }
   // 비밀번호가 맞았을 때: 이 접속 주소에서 센 실패만 지우고(다른 주소에서 틀린 횟수는 그대로 둠), 이 주소를 기억합니다.
@@ -2348,8 +2368,8 @@ export function createRoomServer({
   // 가입 메일 주소의 모양과 도메인 제한(ALLOWED_DOMAIN, 비우면 모든 도메인)
   function signupEmail(raw) {
     const email = clean(raw, 120).toLowerCase();
-    if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', '이메일 주소 형식이 맞지 않아요.');
-    if (allowedDomains.length && !allowedDomains.some((domain) => email.endsWith('@' + domain))) throw new HttpError(400, 'bad_domain', `허용된 회사 도메인(${allowedDomains.join(', ')}) 이메일만 가입할 수 있어요.`);
+    if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', 'errors.bad_email');
+    if (allowedDomains.length && !allowedDomains.some((domain) => email.endsWith('@' + domain))) throw new HttpError(400, 'bad_domain', 'errors.bad_domain', undefined, { allowedDomains: allowedDomains.join(', ') });
     return email;
   }
   // 가입 인증번호: 메일 주소는 해시(emailKey)로만 두고, 번호는 서버만 아는 값으로 만든 HMAC 으로만 둡니다(DB 를 읽어도 번호를 알 수 없게).
@@ -2366,9 +2386,9 @@ export function createRoomServer({
   const passwordRecovery = accountRecoveryEnabled ? createPasswordRecovery(clock) : null;
   const availableRecovery = (user) => user?.status === 'active' && !pendingAccountDeletions.has(user.id) ? user : null;
   function recoveryEmail(body) {
-    if (!passwordRecovery) throw new HttpError(404, 'not_found', '없는 경로예요.');
+    if (!passwordRecovery) throw new HttpError(404, 'not_found', 'errors.not_found');
     const email = clean(body.email, 120).toLowerCase();
-    if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', '이메일 주소 형식이 맞지 않아요.');
+    if (!EMAIL_RE.test(email)) throw new HttpError(400, 'bad_email', 'errors.bad_email');
     return email;
   }
   function sendRecoveryMail(mail) {
@@ -2377,7 +2397,7 @@ export function createRoomServer({
   function startPasswordRecovery(body, ip) {
     const email = recoveryEmail(body);
     const { limited, code } = passwordRecovery.start(email, ip, availableRecovery(q.userByEmail.get(email)));
-    if (limited) throw new HttpError(429, 'recovery_limited', '요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
+    if (limited) throw new HttpError(429, 'recovery_limited', 'errors.recovery_limited');
     if (code) sendRecoveryMail({
       to: email, subject: `[ohabout] 비밀번호 재설정 인증번호 ${code}`,
       text: `비밀번호 재설정 인증번호는 ${code}예요. ohabout의 비밀번호 재설정 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`,
@@ -2391,26 +2411,26 @@ export function createRoomServer({
     const signPublicKey = String(body?.signPublicKey || '');
     if (!PUBLIC_KEY_RE.test(publicKey) || !PUBLIC_KEY_RE.test(signPublicKey) ||
         !usablePublicKey(publicKey) || !usableSignKey(signPublicKey)) {
-      throw new HttpError(400, 'bad_replacement_proof', BAD_KEYS);
+      throw new HttpError(400, 'bad_replacement_proof', 'errors.bad_replacement_proof');
     }
     const result = passwordRecovery.deviceRequest(email, ip, user, body.code, { publicKey, signPublicKey }, body.device);
-    if (result.limited) throw new HttpError(429, 'recovery_limited', '확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
-    if (!result.valid) throw new HttpError(400, 'bad_recovery_code', '인증번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
+    if (result.limited) throw new HttpError(429, 'recovery_limited', 'errors.recovery_limited_2');
+    if (!result.valid) throw new HttpError(400, 'bad_recovery_code', 'errors.bad_recovery_code');
     return result.request;
   }
   // 인증번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
   // 같은 메일 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소 1시간에 LIM.signupCodesPerIpHour 번까지(429 too_many_codes).
   function requestSignupCode(b, ip = '') {
-    if (!signupCode) throw new HttpError(400, 'code_off', '이 서버는 가입 인증번호를 사용하지 않아요. 바로 가입해 주세요.');
+    if (!signupCode) throw new HttpError(400, 'code_off', 'errors.code_off');
     const email = signupEmail(b?.email);
     const key = emailKey(email);
     const t = clock();
     q.purgeCodeSends.run(isoAt(t - DAY_MS));
     q.purgeSignupCodes.run(isoAt(t - DAY_MS));
     const tooMany = (message) => new HttpError(429, 'too_many_codes', message);
-    if (q.codeSendsByEmail.get(key, isoAt(t - 60e3)).n >= 1) throw tooMany('인증번호는 1분에 한 번만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.');
-    if (q.codeSendsByEmail.get(key, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('오늘은 이 이메일로 인증번호를 더 받을 수 없어요. 내일 다시 시도해 주세요.');
-    if (q.codeSendsByIp.get(ip, isoAt(t - 3600e3)).n >= LIM.signupCodesPerIpHour) throw tooMany('인증번호 요청이 너무 많아요. 1시간 뒤 다시 시도해 주세요.');
+    if (q.codeSendsByEmail.get(key, isoAt(t - 60e3)).n >= 1) throw tooMany('errors.too_many_codes');
+    if (q.codeSendsByEmail.get(key, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('errors.too_many_codes_2');
+    if (q.codeSendsByIp.get(ip, isoAt(t - 3600e3)).n >= LIM.signupCodesPerIpHour) throw tooMany('errors.too_many_codes_3');
     q.addCodeSend.run(key, ip, isoAt(t));
     if (!q.userByEmail.get(email)) {
       const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
@@ -2438,7 +2458,7 @@ export function createRoomServer({
   function checkSignupCode(email, code) {
     const key = emailKey(email);
     const row = q.signupCode.get(key);
-    const bad = (left) => new HttpError(400, 'bad_code', left > 0 ? `인증번호가 맞지 않아요. ${left}번 더 넣어 볼 수 있어요.` : '인증번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.', { left });
+    const bad = (left) => new HttpError(400, 'bad_code', left > 0 ? 'errors.bad_code' : 'errors.bad_code_2', { left }, { left });
     if (!row || row.expires_at <= isoAt(clock()) || row.tries >= SIGNUP_CODE_TRIES) throw bad(0);
     const given = typeof code === 'string' ? code.trim() : typeof code === 'number' ? String(code).padStart(6, '0') : '';
     if (!/^\d{6}$/.test(given)) throw bad(SIGNUP_CODE_TRIES - row.tries);
@@ -2455,7 +2475,7 @@ export function createRoomServer({
     refuseOldBody(b, 'password');
     const email = signupEmail(b.email);
     const name = cleanName(b.name);
-    if (!name) throw new HttpError(400, 'bad_name', '이름을 입력해 주세요.');
+    if (!name) throw new HttpError(400, 'bad_name', 'errors.bad_name');
     const login = loginValues(b);
     const pair = keyPairValues(b);
     // 인증번호를 먼저 봅니다: 이미 가입한 메일에는 번호를 보내지 않으므로 여기서 막혀, 메일 확인을 켠 서버에서는 계정이 있는지 드러나지 않습니다.
@@ -2463,7 +2483,7 @@ export function createRoomServer({
     const codeKey = signupCode ? checkSignupCode(email, b.code) : null;
     // 형식이 맞는 요청만 셉니다(오타로 돌려보낸 것은 세지 않음). 이미 가입한 메일인지 묻는 요청도 셉니다.
     checkSignupRate(ip);
-    if (q.userByEmail.get(email)) throw new HttpError(409, 'exists', '이미 가입한 이메일이에요.');
+    if (q.userByEmail.get(email)) throw new HttpError(409, 'exists', 'errors.exists');
     const first = q.userCount.get().n === 0;
     // 처음 가입한 사람(앱 관리자)과, 승인을 꺼 둔 동안 가입한 사람은 바로 쓸 수 있습니다. 메일 도메인 제한은 위에서 그대로 적용됩니다.
     const joinOrg = orgOf({ email });
@@ -2510,27 +2530,26 @@ export function createRoomServer({
     const expiresAt = at ? new Date(new Date(at).getTime() + RESET_HOURS * 3600e3).toISOString() : null;
     return { resetBy: (user.reset_by && q.userById.get(user.reset_by)?.name) || '', resetAt: at, expiresAt, expired: !expiresAt || expiresAt < now() };
   }
-  const RESET_EXPIRED = `임시 비밀번호는 ${RESET_HOURS}시간이 지나 만료됐어요. 관리자에게 다시 요청해 주세요.`;
 
   function login(b, ip = '') {
     refuseOldBody(b, 'password');
     clientOf(b); // 기기 종류가 틀린 요청은 로그인 시도로 세지 않고 돌려보냅니다.
     const email = clean(b.email, 120).toLowerCase();
-    hit(`login:${ip}`, LIM.loginsPerMinutePerIp, '로그인 요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.');
-    requireNotLocked(email, ip, '로그인 시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+    hit(`login:${ip}`, LIM.loginsPerMinutePerIp, 'errors.too_fast_4');
+    requireNotLocked(email, ip, 'errors.locked_2');
     // 확인보다 먼저 한 번으로 세어 둡니다. 맞으면 아래에서 지웁니다.
     q.addFailure.run(email, ip, now());
     const user = q.userByEmail.get(email);
     // 옛 서비스 봇 계정 줄은 로그인할 수 없어요(글쓴이 표시로만 남음).
-    if (!verifyLogin(user, b.loginKey) || pendingAccountDeletions.has(user.id) || user.bot_room) throw new HttpError(401, 'bad_login', '이메일 또는 비밀번호가 맞지 않아요.');
+    if (!verifyLogin(user, b.loginKey) || pendingAccountDeletions.has(user.id) || user.bot_room) throw new HttpError(401, 'bad_login', 'errors.bad_login');
     passwordOk(email, ip);
-    if (user.status === 'pending') throw new HttpError(403, 'pending', '관리자 승인을 기다리고 있어요.');
-    if (user.status !== 'active') throw new HttpError(403, 'disabled', '사용이 중지된 계정이에요. 관리자에게 문의해 주세요.');
+    if (user.status === 'pending') throw new HttpError(403, 'pending', 'errors.pending');
+    if (user.status !== 'active') throw new HttpError(403, 'disabled', 'errors.disabled');
     // 관리자가 재설정한 임시 비밀번호로는 들어올 수 없고, 새 비밀번호를 정해야 합니다.
     if (user.must_change) {
       const info = resetInfo(user);
-      if (info.expired) throw new HttpError(403, 'reset_expired', RESET_EXPIRED);
-      throw new HttpError(403, 'must_change', '관리자가 비밀번호를 재설정했어요. 새 비밀번호를 정해 주세요.', { resetBy: info.resetBy, resetAt: info.resetAt, expiresAt: info.expiresAt });
+      if (info.expired) throw new HttpError(403, 'reset_expired', 'errors.reset_expired', undefined, { resetHours: RESET_HOURS });
+      throw new HttpError(403, 'must_change', 'errors.must_change', { resetBy: info.resetBy, resetAt: info.resetAt, expiresAt: info.expiresAt });
     }
     return loginResult(newSession(user.id, clientOf(b)), user);
   }
@@ -2544,20 +2563,20 @@ export function createRoomServer({
     refuseOldBody(b, 'tempPassword', 'newPassword');
     clientOf(b); // 기기 종류가 틀렸으면 비밀번호를 바꾸기 전에 돌려보냅니다.
     const email = clean(b.email, 120).toLowerCase();
-    hit(`login:${ip}`, LIM.loginsPerMinutePerIp, '요청이 너무 많아요. 1분 뒤에 다시 시도해 주세요.');
-    requireNotLocked(email, ip, '시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+    hit(`login:${ip}`, LIM.loginsPerMinutePerIp, 'errors.too_fast_3');
+    requireNotLocked(email, ip, 'errors.locked_3');
     q.addFailure.run(email, ip, now()); // 로그인과 같이 먼저 세고, 다 끝나면 지웁니다.
     const user = q.userByEmail.get(email);
-    if (!verifyLogin(user, b.tempLoginKey) || pendingAccountDeletions.has(user.id)) throw new HttpError(401, 'bad_login', '이메일 또는 임시 비밀번호가 맞지 않아요.');
-    if (user.status === 'pending') throw new HttpError(403, 'pending', '관리자 승인을 기다리고 있어요.');
-    if (user.status !== 'active') throw new HttpError(403, 'disabled', '사용이 중지된 계정이에요. 관리자에게 문의해 주세요.');
-    if (!user.must_change) throw new HttpError(400, 'no_reset', '재설정 중인 계정이 아니에요. 로그인해 주세요.');
-    if (resetInfo(user).expired) throw new HttpError(403, 'reset_expired', RESET_EXPIRED);
+    if (!verifyLogin(user, b.tempLoginKey) || pendingAccountDeletions.has(user.id)) throw new HttpError(401, 'bad_login', 'errors.bad_login_2');
+    if (user.status === 'pending') throw new HttpError(403, 'pending', 'errors.pending');
+    if (user.status !== 'active') throw new HttpError(403, 'disabled', 'errors.disabled');
+    if (!user.must_change) throw new HttpError(400, 'no_reset', 'errors.no_reset');
+    if (resetInfo(user).expired) throw new HttpError(403, 'reset_expired', 'errors.reset_expired', undefined, { resetHours: RESET_HOURS });
     const next = loginValues(b);
     const pair = keyPairValues(b);
     const proof = verifyReplacementProof(user, pair, b.replacementProof);
     // 임시 비밀번호를 그대로 다시 올린 경우(앱도 먼저 확인합니다. 소금값이 같을 때만 여기서 걸립니다).
-    if (next.hash === user.login_hash) throw new HttpError(400, 'same_password', '임시 비밀번호와 다른 비밀번호로 정해 주세요.');
+    if (next.hash === user.login_hash) throw new HttpError(400, 'same_password', 'errors.same_password');
     const token = resetAccountKeys(user, next, pair, clientOf(b), { proof });
     passwordOk(email, ip);
     const fresh = q.userById.get(user.id);
@@ -2604,13 +2623,13 @@ export function createRoomServer({
         proof.serverId !== deletionServerId || typeof proof.expiresAt !== 'string' ||
         (proof.requestId !== undefined && (typeof proof.requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(proof.requestId))) ||
         !SIGNATURE_RE.test(String(proof.signature || ''))) {
-      throw new HttpError(400, 'bad_replacement_proof', '로그인된 기기의 승인을 확인하지 못했어요. 다시 요청해 주세요.');
+      throw new HttpError(400, 'bad_replacement_proof', 'errors.bad_replacement_proof_2');
     }
     const expires = Date.parse(proof.expiresAt);
     const nowMs = clock();
     if (!Number.isFinite(expires) || expires <= nowMs || expires > nowMs + 15 * 60e3 ||
         !signedBy(user.sign_public_key, replacementProofText({ serverId: proof.serverId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey, expiresAt: proof.expiresAt, requestId: proof.requestId }), proof.signature)) {
-      throw new HttpError(400, 'bad_replacement_proof', '로그인된 기기의 승인을 확인하지 못했어요. 다시 요청해 주세요.');
+      throw new HttpError(400, 'bad_replacement_proof', 'errors.bad_replacement_proof_2');
     }
     return { serverId: proof.serverId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey,
       expiresAt: proof.expiresAt, signature: proof.signature, ...(proof.requestId ? { requestId: proof.requestId } : {}) };
@@ -2626,14 +2645,14 @@ export function createRoomServer({
     const pair = { publicKey: String(body?.publicKey || ''), signPublicKey: String(body?.signPublicKey || '') };
     if (!PUBLIC_KEY_RE.test(pair.publicKey) || !PUBLIC_KEY_RE.test(pair.signPublicKey) ||
         !usablePublicKey(pair.publicKey) || !usableSignKey(pair.signPublicKey)) {
-      throw new HttpError(400, 'bad_replacement_proof', BAD_KEYS);
+      throw new HttpError(400, 'bad_replacement_proof', 'errors.bad_replacement_proof');
     }
     const expiresAt = typeof body?.expiresAt === 'string' ? body.expiresAt : '';
     const signature = typeof body?.signature === 'string' ? body.signature : '';
     const proof = { serverId: deletionServerId, userId: user.id, publicKey: pair.publicKey, signPublicKey: pair.signPublicKey, expiresAt, signature, ...(body?.requestId !== undefined ? { requestId: body.requestId } : {}) };
     const verified = verifyReplacementProof(user, pair, proof);
     if (body?.requestId !== undefined && !passwordRecovery?.approveDeviceRequest(body.requestId, user, verified)) {
-      throw new HttpError(409, 'replacement_request_stale', '이 요청은 더 이상 유효하지 않아요.');
+      throw new HttpError(409, 'replacement_request_stale', 'errors.replacement_request_stale');
     }
     return { proof };
   }
@@ -2644,17 +2663,17 @@ export function createRoomServer({
     const client = clientOf(body);
     const user = availableRecovery(q.userByEmail.get(email));
     const { limited, valid } = passwordRecovery.check(email, ip, user, body.code);
-    if (limited) throw new HttpError(429, 'recovery_limited', '확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.');
-    if (!valid) throw new HttpError(400, 'bad_recovery_code', '인증번호가 맞지 않거나 시간이 지났어요. 번호를 다시 받아 주세요.');
+    if (limited) throw new HttpError(429, 'recovery_limited', 'errors.recovery_limited_2');
+    if (!valid) throw new HttpError(400, 'bad_recovery_code', 'errors.bad_recovery_code');
     const next = loginValues(body);
     const pair = keyPairValues(body);
     const proof = verifyReplacementProof(user, pair, body.replacementProof);
     if (proof?.requestId && !passwordRecovery.approvedDeviceRequest(proof.requestId, user, proof)) {
-      throw new HttpError(409, 'replacement_request_stale', '이 요청은 더 이상 유효하지 않아요.');
+      throw new HttpError(409, 'replacement_request_stale', 'errors.replacement_request_stale');
     }
-    if (next.hash === user.login_hash) throw new HttpError(400, 'same_password', '기존 비밀번호와 다른 비밀번호로 정해 주세요.');
+    if (next.hash === user.login_hash) throw new HttpError(400, 'same_password', 'errors.same_password_2');
     if (pair.publicKey === user.public_key || pair.signPublicKey === user.sign_public_key) {
-      throw new HttpError(400, 'bad_account_keys', '새 계정 정보를 확인하지 못했어요. 다시 시도해 주세요.');
+      throw new HttpError(400, 'bad_account_keys', 'errors.bad_account_keys_2');
     }
     const token = resetAccountKeys(user, next, pair, client, { recovery: true, proof });
     passwordRecovery.consume(email);
@@ -2678,7 +2697,7 @@ export function createRoomServer({
   }
   function requireSession(key) {
     const user = key && q.session.get(key);
-    if (!usableSession(user)) throw new HttpError(401, 'unauthorized', '다시 로그인해 주세요.');
+    if (!usableSession(user)) throw new HttpError(401, 'unauthorized', 'errors.unauthorized');
     return user;
   }
   function auth(req) {
@@ -2686,7 +2705,7 @@ export function createRoomServer({
     req.userId = user.id; // 요청 로그에 남길 사용자 번호(이름·메일은 남기지 않음)
     user.expires_at = touchSession(user, user.id);
     // 한 사람이 보내는 요청 수를 한 곳에서 셉니다(찾기·방 목록처럼 따로 제한이 없던 요청까지).
-    hit(`req:${user.id}`, LIM.requestsPerMinute, '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.');
+    hit(`req:${user.id}`, LIM.requestsPerMinute, 'errors.too_fast_5');
     return user;
   }
   function accountDeletionHandoffs(user) {
@@ -2754,11 +2773,11 @@ export function createRoomServer({
     }
   }
   function confirmAccountDeletion(req, body) {
-    if (!accountDeletionEnabled) throw new HttpError(404, 'not_found', '없는 경로예요.');
+    if (!accountDeletionEnabled) throw new HttpError(404, 'not_found', 'errors.not_found');
     refuseOldBody(body, 'password', 'currentPassword');
     const { requestId } = body;
     if (typeof requestId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestId)) {
-      throw new HttpError(400, 'bad_request_id', '삭제 요청 번호를 다시 만들어 주세요.');
+      throw new HttpError(400, 'bad_request_id', 'errors.bad_request_id');
     }
     const key = requestedSession(req);
     const prior = deletionJournal.get(requestId);
@@ -2768,23 +2787,23 @@ export function createRoomServer({
       return { requestId, state: applyDeletionRequest(prior) };
     }
     const user = auth(req);
-    if (prior) throw new HttpError(409, 'request_id_used', '삭제 요청 번호를 다시 만들어 주세요.');
+    if (prior) throw new HttpError(409, 'request_id_used', 'errors.request_id_used');
     // 응답을 받지 못한 앱은 비밀번호를 다시 보내기 전에 접수 여부만 확인합니다.
     if (body.currentLoginKey === undefined) return { requestId, state: 'not_received' };
     const ip = clientIp(req);
-    requireNotLocked(user.email, ip, '시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+    requireNotLocked(user.email, ip, 'errors.locked_3');
     q.addFailure.run(user.email, ip, now());
-    if (!verifyLogin(user, body.currentLoginKey)) throw new HttpError(400, 'bad_password', '지금 비밀번호가 맞지 않아요.');
+    if (!verifyLogin(user, body.currentLoginKey)) throw new HttpError(400, 'bad_password', 'errors.bad_password');
     passwordOk(user.email, ip);
     const handoffs = accountDeletionHandoffs(user);
-    if (handoffs.length) throw new HttpError(409, 'account_deletion_handoff', '관리자 권한을 넘긴 뒤 다시 시도해 주세요.', { handoffs });
+    if (handoffs.length) throw new HttpError(409, 'account_deletion_handoff', 'errors.account_deletion_handoff', { handoffs });
     const signature = body.deletionSig;
     if (typeof signature !== 'string' || !SIGNATURE_RE.test(signature) ||
         !signedBy(user.sign_public_key, authorDeletionText(deletionServerId, user.id, requestId), signature)) {
-      throw new HttpError(400, 'bad_deletion_signature', '계정 삭제를 확인하지 못했어요. 다시 로그인한 뒤 시도해 주세요.');
+      throw new HttpError(400, 'bad_deletion_signature', 'errors.bad_deletion_signature');
     }
     if ([...issueBusy].some((id) => q.feedback.get(id)?.user_id === user.id)) {
-      throw new HttpError(409, 'account_deletion_feedback_busy', '개선 요청을 전송 중이에요. 잠시 뒤 다시 시도해 주세요.');
+      throw new HttpError(409, 'account_deletion_feedback_busy', 'errors.account_deletion_feedback_busy');
     }
     const lookup = authorDeletionLookup(deletionServerId, user.id, user.sign_public_key);
     const exports = q.feedbackExportsOf.all(user.id).map((entry) => {
@@ -2801,7 +2820,7 @@ export function createRoomServer({
     const { lookups } = body;
     if (!Array.isArray(lookups) || lookups.length > 100 ||
         lookups.some((value) => typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value))) {
-      throw new HttpError(400, 'bad_deletion_lookups', '삭제 기록을 확인할 값이 올바르지 않아요.');
+      throw new HttpError(400, 'bad_deletion_lookups', 'errors.bad_deletion_lookups');
     }
     const proofs = [];
     const unverified = [];
@@ -2814,7 +2833,7 @@ export function createRoomServer({
   }
   const adminOnly = (req) => {
     const u = auth(req);
-    if (!u.is_admin) throw new HttpError(403, 'not_admin', '관리자만 할 수 있어요.');
+    if (!u.is_admin) throw new HttpError(403, 'not_admin', 'errors.not_admin');
     return u;
   };
 
@@ -2823,7 +2842,7 @@ export function createRoomServer({
   // 서브 관리자를 정하고 해제하는 일은 그 회사의 대표 관리자만 합니다.
   const orgAdminOnly = (req) => {
     const u = auth(req);
-    if (!u.org_admin || !orgOf(u)) throw new HttpError(403, 'not_org_admin', '회사 관리자만 할 수 있어요.');
+    if (!u.org_admin || !orgOf(u)) throw new HttpError(403, 'not_org_admin', 'errors.not_org_admin');
     return u;
   };
   // 회사가 '승인 없이 바로 가입'을 골랐는지. 가입 때 메일 인증번호를 받는 서버(signupCode)에서만 켜진 것으로 봅니다.
@@ -2855,12 +2874,12 @@ export function createRoomServer({
   }
   const canSee = (user, targetId) => visibleSet(user).has(targetId);
   function updateBlock(user, targetId, blocked) {
-    if (targetId === user.id) throw new HttpError(400, 'block_self', '자신은 차단할 수 없어요.');
+    if (targetId === user.id) throw new HttpError(400, 'block_self', 'errors.block_self');
     const target = blocked && q.userById.get(targetId);
     const previous = blocked && q.hasBlock.get(user.id, targetId);
     if (previous) return { blocked: true, userId: targetId, ...previous };
     if (blocked && (!target || target.status === 'deleted' || !canSee(user, targetId))) {
-      throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      throw new HttpError(404, 'no_user', 'errors.no_user');
     }
     const change = blocked ? q.putBlock.run(user.id, targetId, now()) : q.removeBlock.run(user.id, targetId);
     if (change.changes) {
@@ -2880,7 +2899,7 @@ export function createRoomServer({
   function reportText(value, max) {
     if (value === undefined) return '';
     if (typeof value !== 'string' || value.length > max) {
-      throw new HttpError(400, 'report_text', `신고 내용은 ${max}자까지 입력할 수 있어요.`);
+      throw new HttpError(400, 'report_text', 'errors.report_text', undefined, { max });
     }
     return value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
   }
@@ -2900,22 +2919,22 @@ export function createRoomServer({
 
   function submitReport(user, body) {
     if (body.consent !== true || body.consentVersion !== REPORT_CONSENT_VERSION) {
-      throw new HttpError(400, 'report_consent', '운영자에게 보낼 내용을 확인해 주세요.');
+      throw new HttpError(400, 'report_consent', 'errors.report_consent');
     }
     const { clientId, kind, targetUserId, reason } = body;
     if (typeof clientId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(clientId) ||
       !['message', 'user'].includes(kind) || !REPORT_REASONS.includes(reason) ||
       !Number.isSafeInteger(targetUserId) || targetUserId < 1) {
-      throw new HttpError(400, 'report_input', '신고할 대상과 이유를 확인해 주세요.');
+      throw new HttpError(400, 'report_input', 'errors.report_input');
     }
-    if (targetUserId === user.id) throw new HttpError(400, 'report_self', '자신은 신고할 수 없어요.');
+    if (targetUserId === user.id) throw new HttpError(400, 'report_self', 'errors.report_self');
     const isMessage = kind === 'message';
     const { roomId = null, messageId = null, bodyRev = null } = body;
     if (isMessage && (![roomId, messageId, bodyRev].every(Number.isSafeInteger) || roomId < 1 || messageId < 1 || bodyRev < 0)) {
-      throw new HttpError(400, 'report_input', '신고할 메시지를 확인해 주세요.');
+      throw new HttpError(400, 'report_input', 'errors.report_input_2');
     }
     if (!isMessage && (roomId !== null || messageId !== null || bodyRev !== null || body.excerpt !== undefined)) {
-      throw new HttpError(400, 'report_input', '사용자 신고에는 설명만 첨부할 수 있어요.');
+      throw new HttpError(400, 'report_input', 'errors.report_input_3');
     }
     const excerpt = reportText(body.excerpt, REPORT_LIMITS.excerpt);
     const note = reportText(body.note, REPORT_LIMITS.note);
@@ -2926,7 +2945,7 @@ export function createRoomServer({
         if (prior.kind !== kind || prior.target_user_id !== targetUserId || prior.room_id !== roomId ||
           prior.message_id !== messageId || prior.body_rev !== bodyRev || prior.reason !== reason ||
           prior.excerpt !== excerpt || prior.note !== note) {
-          throw new HttpError(409, 'report_duplicate', '접수 번호에 다른 신고가 이미 있어요. 신고 내용을 다시 확인해 주세요.');
+          throw new HttpError(409, 'report_duplicate', 'errors.report_duplicate');
         }
         return { report: reportOut(prior) };
       }
@@ -2936,21 +2955,21 @@ export function createRoomServer({
       if (same) return { report: reportOut(same) };
       const target = q.userById.get(targetUserId);
       if (!target || target.status === 'deleted' || (!isMessage && !canSee(user, targetUserId))) {
-        throw new HttpError(404, 'report_target', '신고할 대상을 찾을 수 없어요.');
+        throw new HttpError(404, 'report_target', 'errors.report_target');
       }
       if (isMessage) {
         visibleRoom(roomId, user.id);
         const message = q.message.get(messageId);
         if (!message || message.room_id !== roomId || message.author_id !== targetUserId ||
           message.kind === 'system' || !canRead(message, user.id)) {
-          throw new HttpError(404, 'report_target', '신고할 메시지를 찾을 수 없어요.');
+          throw new HttpError(404, 'report_target', 'errors.report_target_2');
         }
         if (message.deleted || message.body_rev !== bodyRev) {
-          throw new HttpError(409, 'report_message_changed', '메시지가 바뀌었어요. 최신 메시지를 확인하고 다시 신고해 주세요.');
+          throw new HttpError(409, 'report_message_changed', 'errors.report_message_changed');
         }
       }
       if (q.reportCount.get(user.id, since).n >= REPORT_LIMITS.daily) {
-        throw new HttpError(429, 'report_limited', '오늘 보낼 수 있는 신고 수를 넘었어요. 내일 다시 시도해 주세요.');
+        throw new HttpError(429, 'report_limited', 'errors.report_limited');
       }
       const at = isoAt(clock());
       const inserted = q.reportInsert.run(clientId, user.id, targetUserId, kind, roomId, messageId, bodyRev, reason, excerpt, note, REPORT_CONSENT_VERSION, at, at);
@@ -3022,7 +3041,7 @@ export function createRoomServer({
     const room = q.room.get(roomId);
     // 방이 속한 공간의 구성원이 아니면(지운 공간 포함) 방이 있는지도 알려 주지 않습니다.
     // 방은 구성원(초대받은 사람)만 봅니다. 구성원이 아닌 사람에게는 방이 없을 때와 같은 응답을 주어, 방 번호로 방이 있는지 알 수 없게 합니다.
-    if (!room || !inSpace(room.space_id, userId) || !q.member.get(roomId, userId)) throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
+    if (!room || !inSpace(room.space_id, userId) || !q.member.get(roomId, userId)) throw new HttpError(404, 'no_room', 'errors.no_room');
     return room;
   }
   // 방의 진행 단계 목록. 1:1 대화는 단계가 없습니다. 목록이 비어 있는 방(옮기기 전)은 예전 5단계로 봅니다.
@@ -3132,12 +3151,12 @@ export function createRoomServer({
   // (다른 사람의 기본 이름처럼 보이지 않게). 나중에 들어온 사람과 겹치면 멘션 후보의 꼬리표("· ○○님의 봇")로 나눠요.
   function botAliasFree(user, alias) {
     const key = botNameKey(alias);
-    if (/[@\n]/.test(alias) || ['all', '전체', '모두'].includes(key)) throw new HttpError(400, 'bad_bot_alias', '이 별칭은 정할 수 없어요. 다른 별칭을 입력해 주세요.');
+    if (/[@\n]/.test(alias) || ['all', '전체', '모두'].includes(key)) throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias');
     // "님의 봇"·"님의 AI"가 어디에 들어 있어도 거절해요("철수님의 봇 도우미"처럼 남의 봇 호출 표기를 흉내 내 호출을 가로채지 못하게)
-    if (/님의(봇|ai)/.test(key)) throw new HttpError(400, 'bad_bot_alias', '별칭에는 ‘님의 봇’을 넣을 수 없어요. 다른 별칭을 입력해 주세요.');
+    if (/님의(봇|ai)/.test(key)) throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias_2');
     const taken = botNameKey(user.name) === key || q.roomMatesOf.all(user.id).some((u) => u.id !== user.id
       && (botNameKey(u.name) === key || u.alias_key === key || botNameKey(`${u.name}님의 봇`) === key));
-    if (taken) throw new HttpError(409, 'bot_alias_taken', '함께 있는 구성원이나 봇이 이 이름을 써요. 다른 별칭을 입력해 주세요.');
+    if (taken) throw new HttpError(409, 'bot_alias_taken', 'errors.bot_alias_taken');
   }
   /** 이 대화에서 "다른 사람이 내 봇 부르기"가 꺼졌는지. m 은 구성원 줄(user_id·bot_others). 대화 값이 설정 기본값보다 앞서요. */
   function botOthersOffOf(m) {
@@ -3174,7 +3193,7 @@ export function createRoomServer({
     sendTo(target.id, { type: 'rooms.changed' });
     return true;
   }
-  const invalidInviteLink = () => new HttpError(404, 'invalid_invite', '사용할 수 없는 초대 링크예요.');
+  const invalidInviteLink = () => new HttpError(404, 'invalid_invite', 'errors.invalid_invite');
   function inviteLinkOut(link, at) {
     const status = link.revoked_at ? 'revoked' : link.accepted_at ? 'accepted' : link.expires_at <= at ? 'expired' : 'active';
     return { id: link.id, email: link.email, role: link.role, createdAt: link.created_at, expiresAt: link.expires_at,
@@ -3340,9 +3359,9 @@ export function createRoomServer({
   // 반응·고정·댓글을 달 수 있는 글인지 확인하고 돌려줍니다.
   function targetMessage(roomId, messageId, userId) {
     const m = q.message.get(Number(messageId));
-    if (!m || m.room_id !== roomId || !canRead(m, userId)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
-    if (m.deleted) throw new HttpError(409, 'deleted', '삭제된 메시지예요.');
-    if (!THREAD_KINDS.includes(m.kind)) throw new HttpError(400, 'bad_message', '이 메시지에는 할 수 없어요.');
+    if (!m || m.room_id !== roomId || !canRead(m, userId)) throw new HttpError(404, 'no_message', 'errors.no_message');
+    if (m.deleted) throw new HttpError(409, 'deleted', 'errors.deleted');
+    if (!THREAD_KINDS.includes(m.kind)) throw new HttpError(400, 'bad_message', 'errors.bad_message');
     return m;
   }
   // ---------- 작업 흐름: 할 일과 단계 넘기기 (docs/flow-design.md)
@@ -3351,24 +3370,24 @@ export function createRoomServer({
   function addRoomTasks(room, user, b) {
     const roomId = room.id;
     requireMember(roomId, user.id);
-    requireFlowRoom(room, '할 일을 쓸');
+    requireFlowRoom(room, 'errors.dm_room_7');
     requireWritable(roomId);
     requireStageVisit(room, b);
-    hit(`task:${user.id}`, 120, '할 일을 너무 자주 올리고 있어요. 잠시 뒤에 다시 시도해 주세요.');
-    if (!Array.isArray(b.items) || !b.items.length || b.items.length > TASKS_PER_POST) throw new HttpError(400, 'bad_items', `할 일은 한 번에 ${TASKS_PER_POST}개까지 올릴 수 있어요.`);
+    hit(`task:${user.id}`, 120, 'errors.too_fast_6');
+    if (!Array.isArray(b.items) || !b.items.length || b.items.length > TASKS_PER_POST) throw new HttpError(400, 'bad_items', 'errors.bad_items', undefined, { tasksPerPost: TASKS_PER_POST });
     requireDiskSpace();
     const stages = stagesOf(room);
     const adding = new Map(); // 단계 → 이번에 더하는 수
     const owners = []; // 할 일마다 맡을 사람
     for (const it of b.items) {
-      if (!it || typeof it !== 'object' || typeof it.stageId !== 'string' || !stages.some((s) => s.id === it.stageId)) throw new HttpError(400, 'bad_stage', '없는 진행 단계예요. 다시 선택해 주세요.');
+      if (!it || typeof it !== 'object' || typeof it.stageId !== 'string' || !stages.some((s) => s.id === it.stageId)) throw new HttpError(400, 'bad_stage', 'errors.bad_stage');
       sealedValue(it.body, SEALED_TASK_MAX);
       adding.set(it.stageId, (adding.get(it.stageId) || 0) + 1);
       // 나눠 맡기: 다른 사람에게 맡기는 할 일은 지금 단계에서, 같은 역할의 구성원에게, 그 역할을 맡은 사람(아직 아무도 맡지 않았으면 나)만 올립니다.
       if (it.ownerId === undefined || it.ownerId === null || it.ownerId === user.id) { owners.push(user.id); continue; }
-      if (!Number.isSafeInteger(it.ownerId) || it.stageId !== room.stage) throw new HttpError(400, 'bad_owner', '지금 단계의 할 일만 분담을 요청할 수 있어요.');
+      if (!Number.isSafeInteger(it.ownerId) || it.stageId !== room.stage) throw new HttpError(400, 'bad_owner', 'errors.bad_owner');
       const g = sameRoleGroup(room, user.id, it.ownerId);
-      if (g.claimer !== null && g.claimer !== user.id) throw new HttpError(403, 'not_claimer', '이 단계를 담당하는 사람만 분담을 요청할 수 있어요.');
+      if (g.claimer !== null && g.claimer !== user.id) throw new HttpError(403, 'not_claimer', 'errors.not_claimer');
       requireFlowApp(it.ownerId);
       owners.push(it.ownerId);
     }
@@ -3376,7 +3395,7 @@ export function createRoomServer({
     const tops = new Map();
     for (const [stageId, n] of adding) {
       const cur = q.stageTasks.get(roomId, stageId);
-      if (cur.n + n > TASKS_PER_STAGE) throw new HttpError(400, 'too_many_tasks', `할 일은 한 단계에 ${TASKS_PER_STAGE}개까지 올릴 수 있어요.`);
+      if (cur.n + n > TASKS_PER_STAGE) throw new HttpError(400, 'too_many_tasks', 'errors.too_many_tasks', undefined, { tasksPerStage: TASKS_PER_STAGE });
       tops.set(stageId, cur.top);
     }
     const t = now();
@@ -3417,18 +3436,18 @@ export function createRoomServer({
   // 담당자별 마지막 할 일 번호를 보냈을 때만 검사해, 예전 앱의 요청은 계속 허용합니다.
   function requireCurrentTaskHeads(room, user, items, heads) {
     if (heads === undefined) return;
-    if (!heads || typeof heads !== 'object' || Array.isArray(heads)) throw new HttpError(400, 'bad_task_heads', '할 일 기준 번호가 올바르지 않아요.');
+    if (!heads || typeof heads !== 'object' || Array.isArray(heads)) throw new HttpError(400, 'bad_task_heads', 'errors.bad_task_heads');
     const expectedOwners = new Set(items.map(item => Number.isSafeInteger(item?.ownerId) ? item.ownerId : user.id));
     const supplied = new Map();
     for (const [rawOwner, rawHead] of Object.entries(heads)) {
       const owner = Number(rawOwner);
-      if (!Number.isSafeInteger(owner) || owner <= 0 || !Number.isSafeInteger(rawHead) || rawHead < 0) throw new HttpError(400, 'bad_task_heads', '할 일 기준 번호가 올바르지 않아요.');
+      if (!Number.isSafeInteger(owner) || owner <= 0 || !Number.isSafeInteger(rawHead) || rawHead < 0) throw new HttpError(400, 'bad_task_heads', 'errors.bad_task_heads');
       supplied.set(owner, rawHead);
     }
-    for (const owner of expectedOwners) if (!supplied.has(owner)) throw new HttpError(400, 'bad_task_heads', '담당자별 할 일 기준이 빠졌어요.');
+    for (const owner of expectedOwners) if (!supplied.has(owner)) throw new HttpError(400, 'bad_task_heads', 'errors.bad_task_heads_2');
     for (const [owner, head] of supplied) {
       if (q.ownerTaskHead.get(room.id, room.stage, room.stage_seq || 0, owner).id !== head) {
-        throw new HttpError(409, 'tasks_changed', '담당자의 할 일이 바뀌었어요. 제안을 다시 확인해 주세요.');
+        throw new HttpError(409, 'tasks_changed', 'errors.tasks_changed');
       }
     }
   }
@@ -3451,12 +3470,12 @@ export function createRoomServer({
     const stage = stagesOf(room).find((s) => s.id === room.stage);
     const list = stagesOf(room);
     const g = stage ? claimOf({ stage, members: flowMembers(room.id), tasks: flowTasks(room.id), stageSeq: room.stage_seq || 0, userId, last: list[list.length - 1]?.id === stage.id }) : null;
-    if (!g || !g.ids.includes(targetId)) throw new HttpError(403, 'bad_owner', '지금 단계에서 같은 역할의 구성원에게만 분담을 요청할 수 있어요.');
+    if (!g || !g.ids.includes(targetId)) throw new HttpError(403, 'bad_owner', 'errors.bad_owner_2');
     return g;
   }
   // 예전 앱(접속해 있지만 작업 흐름을 지원하지 않음)은 분담 요청을 풀지 못해 승인·거절을 할 수 없습니다.
   function requireFlowApp(targetId) {
-    if (macOnline(targetId) && !flowAppOf(targetId)) throw new HttpError(409, 'old_app', '받을 사람의 앱이 예전 버전이라 분담을 요청할 수 없어요.');
+    if (macOnline(targetId) && !flowAppOf(targetId)) throw new HttpError(409, 'old_app', 'errors.old_app');
   }
   // 할 일을 맡겼다고 맡은 사람에게 알립니다(제목은 싣지 않음. 받은 앱이 그 할 일을 풀어 채웁니다).
   function notifyAssigned(room, user, targetId, taskId) {
@@ -3467,12 +3486,12 @@ export function createRoomServer({
   function requireStageVisit(room, { expectedStageId, expectedStageSeq }) {
     if ((expectedStageId !== undefined && expectedStageId !== room.stage) ||
         (expectedStageSeq !== undefined && expectedStageSeq !== (room.stage_seq || 0))) {
-      throw new HttpError(409, 'stage_changed', '진행 단계가 바뀌었어요. 다시 확인해 주세요.', { stage: room.stage });
+      throw new HttpError(409, 'stage_changed', 'errors.stage_changed', { stage: room.stage });
     }
   }
-  function requireFlowRoom(room, what) {
-    requireNotDm(room, what);
-    if (room.kind !== 'feature' || !room.stage) throw new HttpError(400, 'no_stages', '진행 단계가 있는 채널에서만 할 수 있어요.');
+  function requireFlowRoom(room, message) {
+    requireNotDm(room, message);
+    if (room.kind !== 'feature' || !room.stage) throw new HttpError(400, 'no_stages', 'errors.no_stages');
   }
   // 단계 담당자를 구할 때 쓰는 구성원 목록(앱이 방을 읽은 응답의 members 로 구하는 것과 같은 값)
   const flowMembers = (roomId) => q.members.all(roomId).map((m) => ({ userId: m.user_id, role: m.role, disabled: m.user_status !== 'active', ai: m.ai, aiStatus: m.ai_status, flow: flowOf(m.user_id, roomId)?.flow || '', online: macOnline(m.user_id), flowApp: flowAppOf(m.user_id), flowAuto: flowAutoOf(m.user_id, roomId) }));
@@ -3534,7 +3553,7 @@ export function createRoomServer({
   // 쉼표로 여러 사람을 주면(봇끼리 부르기 줄기의 사람들, 3.7) 그 가운데 가장 늦은 시작점으로 걸러요(모두가 읽을 수 있는 글만).
   function readerFloor(roomId, raw) {
     const ids = String(raw ?? '').split(',').map(Number);
-    if (!ids.length || ids.length > 50 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0 || !q.member.get(roomId, id))) throw new HttpError(400, 'bad_reader', '읽을 사람을 확인해 주세요.');
+    if (!ids.length || ids.length > 50 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0 || !q.member.get(roomId, id))) throw new HttpError(400, 'bad_reader', 'errors.bad_reader');
     return Math.max(...ids.map((id) => floorOf(roomId, id)));
   }
   function messageWindow(roomId, { before, after, around, limit } = {}, userId, floorAtLeast = 0) {
@@ -3612,7 +3631,7 @@ export function createRoomServer({
   function currentKey(roomId, keyVersion) {
     const room = q.room.get(roomId);
     const cur = room?.key_version || 0;
-    if (!cur || roomStale(room) || keyVersion !== cur) throw new HttpError(409, 'key_stale', '구성원이 바뀌어 보내지 못했어요. 다시 보내 주세요.');
+    if (!cur || roomStale(room) || keyVersion !== cur) throw new HttpError(409, 'key_stale', 'errors.key_stale');
     return cur;
   }
   // 앱이 골라 보낸 "부른 사람" 목록에서 이 방의 구성원만 남깁니다(나 자신은 빼고).
@@ -3627,26 +3646,26 @@ export function createRoomServer({
   // 한도는 두지 않아요(사용 기록 bot_calls 만 남김, recordBotCalls). 서비스 봇은 부를 수 없어요(봇 줄에는 AI 가 없음).
   function aiMentionIds(raw, members, spaceId, asAi, callerId) {
     if (raw === undefined) return [];
-    if (!Array.isArray(raw) || raw.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new HttpError(400, 'bad_ai_mentions', '부를 봇을 확인해 주세요.');
-    if (asAi) throw new HttpError(400, 'ai_mention_chain', '봇이 다른 봇을 다시 부를 수 없어요.');
+    if (!Array.isArray(raw) || raw.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new HttpError(400, 'bad_ai_mentions', 'errors.bad_ai_mentions');
+    if (asAi) throw new HttpError(400, 'ai_mention_chain', 'errors.ai_mention_chain');
     const byId = new Map(members.map((m) => [m.user_id, m]));
     const ids = [...new Set(raw)];
-    if (ids.length > 10) throw new HttpError(400, 'too_many_ai_mentions', '한 메시지에서 봇은 10개까지 부를 수 있어요.');
+    if (ids.length > 10) throw new HttpError(400, 'too_many_ai_mentions', 'errors.too_many_ai_mentions');
     const notReady = [];
     const off = [];
     for (const id of ids) {
       const member = byId.get(id);
       if (!member || member.user_status !== 'active' || !inSpace(spaceId, id) || !member.ai || member.ai === 'none') {
-        throw new HttpError(409, 'ai_mention_unavailable', '부를 수 없는 봇이 있어요. 봇이 쉬고 있는 구성원이 있어요.');
+        throw new HttpError(409, 'ai_mention_unavailable', 'errors.ai_mention_unavailable');
       }
       if (id !== callerId && botOthersOffOf(member)) off.push(id);
       else if (effectiveAiMentionStatus(id, member.room_id, member.ai) === 'offline') notReady.push(id);
     }
     if (off.length) {
       const names = off.map((id) => byId.get(id).name);
-      throw new HttpError(403, 'bot_others_off', `${names.join(', ')}님이 ${thisRoom(q.room.get(byId.get(off[0])?.room_id), '에서는')} 다른 사람의 봇 호출을 받지 않아요.`, { userIds: off });
+      throw new HttpError(403, 'bot_others_off', 'errors.bot_others_off', { userIds: off }, { names: names.join(', '), room: q.room.get(byId.get(off[0])?.room_id) });
     }
-    if (notReady.length) throw new HttpError(409, 'ai_mention_not_ready', '봇 주인의 Mac이 꺼져 있어 지금은 부를 수 없어요.', { userIds: notReady });
+    if (notReady.length) throw new HttpError(409, 'ai_mention_not_ready', 'errors.ai_mention_not_ready', { userIds: notReady });
     return ids;
   }
   // ── 봇끼리 부르기
@@ -3698,8 +3717,8 @@ export function createRoomServer({
   // 받을 수 없는 봇은 까닭과 함께 skipped 로 돌려줘 그 글에 안내해요(meta.botCallsSkipped): chain_off·others_off·offline·old_app·fanout.
   // 한 글이 부를 수 있는 봇은 BOT_FANOUT_MAX 개까지예요.
   function botCallIds(raw, members, room, callerId, chain) {
-    if (!Array.isArray(raw) || raw.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new HttpError(400, 'bad_ai_mentions', '부를 봇을 확인해 주세요.');
-    if (!chain) throw new HttpError(400, 'ai_mention_chain', '봇은 부름받은 답에서만 다른 봇을 부를 수 있어요.');
+    if (!Array.isArray(raw) || raw.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new HttpError(400, 'bad_ai_mentions', 'errors.bad_ai_mentions');
+    if (!chain) throw new HttpError(400, 'ai_mention_chain', 'errors.ai_mention_chain_2');
     const byId = new Map(members.map((m) => [m.user_id, m]));
     const ids = [], skipped = [];
     for (const id of [...new Set(raw)].slice(0, 10)) {
@@ -3741,14 +3760,14 @@ export function createRoomServer({
   }
 
   function requireWritable(roomId) {
-    if (q.room.get(roomId)?.archived) throw new HttpError(409, 'archived', '보관된 채널에는 작성할 수 없어요. 보관을 해제한 뒤 작성해 주세요.');
+    if (q.room.get(roomId)?.archived) throw new HttpError(409, 'archived', 'errors.archived');
   }
 
   function requireMember(roomId, userId) {
     const m = q.member.get(roomId, userId);
     // 방 참여자로 남아 있어도 공간에서 빠졌거나 공간이 지워졌으면 쓸 수 없습니다.
     // 구성원이 아닌 사람에게 그 번호의 방이 있는지·어떤 종류인지 알리지 않게 종류 없는 말로 써요.
-    if (!m || !inSpace(q.room.get(roomId)?.space_id, userId)) throw new HttpError(403, 'not_member', '구성원만 할 수 있어요.');
+    if (!m || !inSpace(q.room.get(roomId)?.space_id, userId)) throw new HttpError(403, 'not_member', 'errors.not_member');
     return m;
   }
 
@@ -3756,7 +3775,7 @@ export function createRoomServer({
     if (!rateLimit) return;
     const t = Date.now();
     const list = (postTimes.get(userId) || []).filter((x) => t - x < 60e3);
-    if (list.length >= 40) throw new HttpError(429, 'too_fast', '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 다시 보내 주세요.');
+    if (list.length >= 40) throw new HttpError(429, 'too_fast', 'errors.too_fast');
     list.push(t);
     postTimes.set(userId, list);
   }
@@ -3766,7 +3785,7 @@ export function createRoomServer({
     const t = Date.now();
     const key = `handoff:${userId}`;
     const list = (mentionAllTimes.get(key) || []).filter((x) => t - x < 60e3);
-    if (list.length >= 20) throw new HttpError(429, 'too_fast', '넘기기를 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+    if (list.length >= 20) throw new HttpError(429, 'too_fast', 'errors.too_fast_2');
     list.push(t);
     mentionAllTimes.set(key, list);
   }
@@ -3775,7 +3794,7 @@ export function createRoomServer({
     const t = Date.now();
     const key = `${roomId}:${userId}`;
     const list = (mentionAllTimes.get(key) || []).filter((x) => t - x < 60e3);
-    if (list.length >= 3) throw new HttpError(400, 'mention_all_too_fast', '잠시 뒤에 다시 멘션해 주세요.');
+    if (list.length >= 3) throw new HttpError(400, 'mention_all_too_fast', 'errors.mention_all_too_fast');
     list.push(t);
     mentionAllTimes.set(key, list);
     if (mentionAllTimes.size > 5000) for (const [k, v] of mentionAllTimes) if (!v.some((x) => t - x < 60e3)) mentionAllTimes.delete(k);
@@ -3789,10 +3808,10 @@ export function createRoomServer({
     let ids;
     try { ids = JSON.parse(receipt.message_ids); } catch { ids = null; }
     if (!Array.isArray(ids) || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
-      throw new HttpError(409, 'post_unavailable', '이미 처리된 메시지예요. 지금은 열 수 없어요.');
+      throw new HttpError(409, 'post_unavailable', 'errors.post_unavailable');
     }
     const rows = ids.map(id => q.message.get(id)).filter(m => m && m.room_id === roomId && canRead(m, userId, floor));
-    if (rows.length !== ids.length || rows[0]?.id !== receipt.first_id) throw new HttpError(409, 'post_unavailable', '이미 처리된 메시지예요. 지금은 열 수 없어요.');
+    if (rows.length !== ids.length || rows[0]?.id !== receipt.first_id) throw new HttpError(409, 'post_unavailable', 'errors.post_unavailable');
     return decorate(rows.map(rowMessage).map(withDecision), userId);
   }
 
@@ -3803,14 +3822,14 @@ export function createRoomServer({
         !canRead(existing, userId) || !canRead(existing, targetId) || !canSeeRoom(roomId, targetId) ||
         q.userById.get(targetId)?.status !== 'active' || !targetIdsOf(existing, meta).includes(targetId) ||
         meta.closed || (meta.closedBy || []).includes(targetId)) {
-      throw new HttpError(409, 'question_unavailable', '기다릴 질문을 확인할 수 없어요.');
+      throw new HttpError(409, 'question_unavailable', 'errors.question_unavailable');
     }
   }
 
   function waitingTask(roomId, taskId, userId) {
     const task = q.task.get(taskId);
-    if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', '할 일을 찾을 수 없어요.');
-    if (task.owner_id !== userId) throw new HttpError(403, 'not_task_owner', '담당한 사람만 질문을 보낼 수 있어요.');
+    if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', 'errors.no_task');
+    if (task.owner_id !== userId) throw new HttpError(403, 'not_task_owner', 'errors.not_task_owner');
     return task;
   }
 
@@ -3819,7 +3838,7 @@ export function createRoomServer({
     if (!receipt) return [];
     const message = receipt.question_id && q.message.get(receipt.question_id);
     if (!message || message.room_id !== roomId || message.kind !== 'question' || message.deleted || !canRead(message, userId)) {
-      throw new HttpError(409, 'post_unavailable', '이미 처리한 질문을 지금 볼 수 없어요.');
+      throw new HttpError(409, 'post_unavailable', 'errors.post_unavailable_2');
     }
     return [messageOut(message.id, userId)];
   }
@@ -3828,17 +3847,17 @@ export function createRoomServer({
     if (onlyIfUnanswered === true) {
       if (q.hasAnswerBy.get({ $room: question.room_id, $target: userId, $question: question.id }) ||
           q.settledRequestForQuestion.get(question.room_id, question.id, userId)) {
-        throw new HttpError(409, 'answered', '이 질문에는 이미 담당자의 답변이나 판정이 있어요.');
+        throw new HttpError(409, 'answered', 'errors.answered');
       }
     } else if (q.draftBy.get(question.id, userId)) {
-      throw new HttpError(409, 'answered', '이 질문에는 이미 봇 답이 올라가 있어요.');
+      throw new HttpError(409, 'answered', 'errors.answered_2');
     }
   }
 
   function checkQuestionRevision(question, expected) {
     if (expected === undefined) return;
-    if (!Number.isSafeInteger(expected) || expected < 0) throw new HttpError(400, 'bad_revision', '질문 버전이 올바르지 않아요.');
-    if ((question.body_rev || 0) !== expected) throw new HttpError(409, 'question_changed', '질문이 수정됐어요. 최신 질문으로 다시 조사해 주세요.');
+    if (!Number.isSafeInteger(expected) || expected < 0) throw new HttpError(400, 'bad_revision', 'errors.bad_revision');
+    if ((question.body_rev || 0) !== expected) throw new HttpError(409, 'question_changed', 'errors.question_changed');
   }
 
   function postMessage(roomId, user, input, completedTaskId = null) {
@@ -3858,18 +3877,18 @@ export function createRoomServer({
     // "○○님의 요청" 표시(meta.botRequestBy)는 서버가 정합니다: 봇 호출에 답하는 글(aiMentionReplyTo)에서 원문 글쓴이가 주인이 아닐 때만.
     // 앱이 보낸 값은 그 원문 글쓴이와 같을 때만 받고, 그 밖의 글(서비스 봇 글 포함)에 붙여 보내면 거절해요(남의 요청인 것처럼 꾸미지 못하게).
     if (input.meta?.botRequestBy !== undefined) {
-      if (!asAi || kind !== 'chat' || input.meta?.aiMentionReplyTo === undefined || !Number.isSafeInteger(input.meta.botRequestBy)) throw new HttpError(400, 'bad_bot_request_by', '요청 표시는 봇 호출에 답하는 메시지에만 붙일 수 있어요.');
+      if (!asAi || kind !== 'chat' || input.meta?.aiMentionReplyTo === undefined || !Number.isSafeInteger(input.meta.botRequestBy)) throw new HttpError(400, 'bad_bot_request_by', 'errors.bad_bot_request_by');
     }
     // 첨부: 이 방에 내가 올려 둔, 아직 다른 글에 붙지 않은 파일만 붙일 수 있습니다.
     const fileIds = Array.isArray(input.files) ? [...new Set(input.files.map(String))] : [];
-    if (fileIds.length > FILES_PER_MESSAGE) throw new HttpError(400, 'too_many_files', `한 번에 파일 ${FILES_PER_MESSAGE}개까지 첨부할 수 있어요.`);
+    if (fileIds.length > FILES_PER_MESSAGE) throw new HttpError(400, 'too_many_files', 'errors.too_many_files', undefined, { filesPerMessage: FILES_PER_MESSAGE });
     const files = fileIds.map((id) => q.file.get(id));
-    if (files.some((f) => !f || f.room_id !== roomId || f.uploaded_by !== user.id || f.message_id)) throw new HttpError(400, 'bad_file', '첨부할 수 없는 파일이 있어요. 다시 올려 주세요.');
+    if (files.some((f) => !f || f.room_id !== roomId || f.uploaded_by !== user.id || f.message_id)) throw new HttpError(400, 'bad_file', 'errors.bad_file');
     // ai_note: 내 AI 의 답을 "방에 공유"할 때 AI 가 만든 파일을 함께 붙입니다(사람이 공유 상자에서 고른 것만).
     // ai_draft: "내 AI에게 맡기기"로 쓴 답을 검토한 사람이 함께 보내기로 고른 파일을 붙입니다(/api/health 의 draftFiles 로 앱이 알아봄).
-    if (files.length && !['chat', 'question', 'ai_note', 'ai_draft'].includes(kind)) throw new HttpError(400, 'bad_file', '이 메시지에는 파일을 첨부할 수 없어요.');
+    if (files.length && !['chat', 'question', 'ai_note', 'ai_draft'].includes(kind)) throw new HttpError(400, 'bad_file', 'errors.bad_file_2');
     // 본문은 앱이 지금 방 열쇠로 잠근 값입니다. 빈 글인지, 몇 글자인지는 앱이 확인합니다.
-    if (input.body === undefined || input.body === null || input.body === '') throw new HttpError(400, 'empty', '내용이 비어 있어요.');
+    if (input.body === undefined || input.body === null || input.body === '') throw new HttpError(400, 'empty', 'errors.empty');
     const body = sealedValue(input.body, SEALED_MAX);
     const keyVersion = currentKey(roomId, input.keyVersion);
     const meta = completedTaskId === null ? {} : { completedTaskId };
@@ -3883,7 +3902,7 @@ export function createRoomServer({
     // 봇이 부른 봇이 받을 수 없으면(대화의 "봇끼리 서로 부르기" 끔·주인이 남이 부르기 끔·주인 Mac 꺼짐) 글은 올리고 그 호출만 빼요.
     const fromBot = asAi;
     const chain = kind === 'chat' && fromBot ? botChainOf(roomId, user, input) : null;
-    if (input.meta?.botHop !== undefined && input.meta.botHop !== (chain ? chain.hop : 0)) throw new HttpError(400, 'bad_bot_hop', '이어 부르기 횟수가 맞지 않아요.');
+    if (input.meta?.botHop !== undefined && input.meta.botHop !== (chain ? chain.hop : 0)) throw new HttpError(400, 'bad_bot_hop', 'errors.bad_bot_hop');
     const botCalls = kind === 'chat' && fromBot && input.meta?.aiMentions !== undefined ? botCallIds(input.meta.aiMentions, members, q.room.get(roomId), user.id, chain) : null;
     let aiMentions = botCalls ? botCalls.ids : kind === 'chat' && input.meta?.aiMentions !== undefined
       ? aiMentionIds(input.meta.aiMentions, members, q.room.get(roomId).space_id, false, user.id) : [];
@@ -3898,75 +3917,75 @@ export function createRoomServer({
     const botHeldWhy = !chain ? '' : chain.hop > BOT_HOP_MAX ? 'hop' : chainUsed + (botCalls?.ids.length || 0) > BOT_CHAIN_CALLS_MAX ? 'budget' : '';
     const botHeld = !!botHeldWhy;
 
-    if (!['chat', 'question', 'ai_draft', 'redraft', 'ai_note'].includes(kind)) throw new HttpError(400, 'bad_kind', '이 종류의 메시지는 직접 올릴 수 없어요.');
+    if (!['chat', 'question', 'ai_draft', 'redraft', 'ai_note'].includes(kind)) throw new HttpError(400, 'bad_kind', 'errors.bad_kind');
     // 서비스 봇(svcBots.js): 봇 결과 글의 표지(meta.svcBot, 서버가 확인하고 이름·부른 사람을 채움)와 사람 글의 봇 부르기(meta.svcMentions)
     let svcMentions = [];
     if (input.meta?.svcBot !== undefined || input.meta?.svcAskedBy !== undefined) {
-      if (!asAi || kind !== 'chat') throw new HttpError(400, 'bad_svc_bot', '서비스 봇 표지는 봇 결과 글에만 붙일 수 있어요.');
+      if (!asAi || kind !== 'chat') throw new HttpError(400, 'bad_svc_bot', 'errors.bad_svc_bot');
       Object.assign(meta, svc.checkPost(roomId, user, input.meta.svcBot, input.meta.svcAskedBy));
     }
     if (input.meta?.svcMentions !== undefined) {
-      if (asAi || kind !== 'chat') throw new HttpError(400, 'bad_svc_mentions', '서비스 봇은 사람이 쓴 일반 글에서만 부를 수 있어요.');
+      if (asAi || kind !== 'chat') throw new HttpError(400, 'bad_svc_mentions', 'errors.bad_svc_mentions');
       svcMentions = svc.checkMentions(roomId, user, input.meta.svcMentions);
       meta.svcMentions = svcMentions;
     }
-    if (['ai_draft', 'ai_note'].includes(kind) && !asAi) throw new HttpError(400, 'ai_only', '봇만 올릴 수 있는 메시지예요.');
+    if (['ai_draft', 'ai_note'].includes(kind) && !asAi) throw new HttpError(400, 'ai_only', 'errors.ai_only');
     // 투표: 서버는 선택지 수와 여러 개 고르기 여부만 압니다(질문·선택지 글자는 잠긴 본문 안). 방 본문에 올리는 일반 글만
     // (채널에서 부른 AI 가 요청대로 올리는 AI 글도 됩니다. 그래야 부름받은 사람의 이름으로 올라가지 않음).
     if (input.meta?.poll !== undefined) {
       const p = input.meta.poll;
       if (kind !== 'chat' || input.threadId || input.meta?.replyTo != null || !p || typeof p !== 'object' || Array.isArray(p)
         || !Number.isSafeInteger(p.options) || p.options < 2 || p.options > POLL_OPTIONS_MAX || (p.multi !== undefined && typeof p.multi !== 'boolean')) {
-        throw new HttpError(400, 'bad_poll', '투표 형식이 올바르지 않아요.');
+        throw new HttpError(400, 'bad_poll', 'errors.bad_poll');
       }
       let closesAt = null;
       if (p.closesAt !== undefined) {
         closesAt = pollDeadline(p.closesAt);
-        if (!closesAt || Date.parse(closesAt) <= Date.now()) throw new HttpError(400, 'bad_poll', '마감 날짜와 시간을 지금보다 뒤로 정해 주세요.');
+        if (!closesAt || Date.parse(closesAt) <= Date.now()) throw new HttpError(400, 'bad_poll', 'errors.bad_poll_2');
       }
       meta.poll = { options: p.options, ...(p.multi ? { multi: true } : {}), ...(closesAt ? { closesAt } : {}) };
     }
     // 게임 카드: 서버는 종류·평문 설정·참가자 번호·심판 번호만 압니다(제목은 잠긴 본문). 글을 넣은 뒤 games 표를 만듭니다.
     let gamePlan = null;
     if (input.meta?.game !== undefined) {
-      if (kind !== 'chat' || input.threadId || input.meta?.replyTo != null || meta.poll) throw new HttpError(400, 'bad_game', '게임은 본문의 새 메시지로만 열 수 있어요.');
+      if (kind !== 'chat' || input.threadId || input.meta?.replyTo != null || meta.poll) throw new HttpError(400, 'bad_game', 'errors.bad_game');
       gamePlan = games.checkCreate(destination, user, input.meta.game, { members });
       meta.game = { type: gamePlan.type };
     }
-    if (['redraft'].includes(kind) && asAi) throw new HttpError(400, 'human_only', '사람만 할 수 있어요.');
-    if (asAi && me.ai === 'none' && !svc.rawResultAllowed(roomId, user, input)) throw new HttpError(400, 'no_ai', `${thisRoom(destination, '에서는')} 봇을 쉬게 했어요.`);
+    if (['redraft'].includes(kind) && asAi) throw new HttpError(400, 'human_only', 'errors.human_only');
+    if (asAi && me.ai === 'none' && !svc.rawResultAllowed(roomId, user, input)) throw new HttpError(400, 'no_ai', 'errors.no_ai', undefined, { room: destination });
 
     // 조사 중 질문이 수정됐다는 안내는 AI가 해당 질문을 읽은 뒤에만 남길 수 있습니다.
     // 일반 글이나 잠긴 개인 초안의 meta에는 이 플래그를 허용하지 않습니다.
     if (input.meta?.questionChanged !== undefined) {
       if (kind !== 'ai_note' || !asAi || input.meta.questionChanged !== true || !Number.isSafeInteger(input.meta.replyTo)) {
-        throw new HttpError(400, 'bad_question_changed', '질문 변경 안내의 대상이 올바르지 않아요.');
+        throw new HttpError(400, 'bad_question_changed', 'errors.bad_question_changed');
       }
       const linked = q.message.get(input.meta.replyTo);
       if (!linked || linked.room_id !== roomId || linked.kind !== 'question' || linked.deleted || !canRead(linked, user.id) || !targetIdsOf(linked).includes(user.id)) {
-        throw new HttpError(400, 'bad_question_changed', '질문 변경 안내의 대상이 올바르지 않아요.');
+        throw new HttpError(400, 'bad_question_changed', 'errors.bad_question_changed');
       }
       meta.questionChanged = true;
     }
 
     if (parentId) {
       const parent = q.message.get(parentId);
-      if (!parent || parent.room_id !== roomId || !canRead(parent, user.id)) throw new HttpError(400, 'bad_parent', '답할 메시지를 찾을 수 없어요.');
+      if (!parent || parent.room_id !== roomId || !canRead(parent, user.id)) throw new HttpError(400, 'bad_parent', 'errors.bad_parent');
     }
 
     // 스레드 댓글: 원글 아래에 달리는 일반 글입니다. 댓글에 단 댓글은 같은 스레드로 들어갑니다.
     let threadId = input.threadId ? Number(input.threadId) : null;
     let threadRoot = null;
     if (threadId) {
-      if (kind !== 'chat') throw new HttpError(400, 'bad_thread', '답글은 일반 메시지에만 달 수 있어요.');
+      if (kind !== 'chat') throw new HttpError(400, 'bad_thread', 'errors.bad_thread');
       threadRoot = q.message.get(threadId);
       if (threadRoot?.thread_id) threadRoot = q.message.get(threadRoot.thread_id);
-      if (!threadRoot || threadRoot.room_id !== roomId || !(threadRoot.id > me.from_id) || !THREAD_KINDS.includes(threadRoot.kind)) throw new HttpError(400, 'bad_thread', '답글을 달 메시지를 찾을 수 없어요.');
+      if (!threadRoot || threadRoot.room_id !== roomId || !(threadRoot.id > me.from_id) || !THREAD_KINDS.includes(threadRoot.kind)) throw new HttpError(400, 'bad_thread', 'errors.bad_thread_2');
       threadId = threadRoot.id;
       // 봇이 쓴 글은 이 스레드를 볼 수 없는 사람의 봇 호출만 빼요(사람은 거절해서 다시 고르게 함).
       if (fromBot) aiMentions = aiMentions.filter((id) => canRead(threadRoot, id));
-      else if (aiMentions.some(id => !canRead(threadRoot, id))) throw new HttpError(409, 'ai_mention_unavailable', '이 스레드를 볼 수 있는 구성원의 봇만 부를 수 있어요.');
-      if (threadRoot.deleted && !q.threadStats.get(JSON.stringify([threadId]), 0)) throw new HttpError(409, 'deleted', '삭제된 메시지에는 답글을 달 수 없어요.');
+      else if (aiMentions.some(id => !canRead(threadRoot, id))) throw new HttpError(409, 'ai_mention_unavailable', 'errors.ai_mention_unavailable_2');
+      if (threadRoot.deleted && !q.threadStats.get(JSON.stringify([threadId]), 0)) throw new HttpError(409, 'deleted', 'errors.deleted_2');
       // 게임 카드 스레드(마피아 낮 토론): 쓰러진 사람·구경하는 사람·밤에는 쓰지 못해요(games.js threadProblem)
       const gameThread = games.threadProblem(threadId, user.id);
       if (gameThread) throw new HttpError(409, 'game_thread_closed', gameThread);
@@ -3974,13 +3993,13 @@ export function createRoomServer({
 
     let replyRecipient = null;
     let handoffDone = null; // [방에 올리기]로 done 이 될 넘기기 카드 { card, cardMeta }
-    if (input.meta?.botHandoffOf !== undefined && kind !== 'chat') throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드의 답글이 올바르지 않아요.');
-    if (input.meta?.botHandoff !== undefined && kind !== 'chat') throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드는 봇 호출에 답하는 봇 글에만 붙일 수 있어요.');
+    if (input.meta?.botHandoffOf !== undefined && kind !== 'chat') throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff');
+    if (input.meta?.botHandoff !== undefined && kind !== 'chat') throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff_2');
     if (kind === 'chat' && input.meta?.replyTo != null && !threadId) {
       const root = Number.isSafeInteger(input.meta.replyTo) ? q.message.get(input.meta.replyTo) : null;
       if (root?.room_id !== roomId || root.deleted || root.thread_id ||
           !THREAD_KINDS.includes(root.kind) || !canRead(root, user.id)) {
-        throw new HttpError(409, 'reply_unavailable', '답장할 원문을 볼 수 없어요.');
+        throw new HttpError(409, 'reply_unavailable', 'errors.reply_unavailable');
       }
       if (root.author_id !== user.id && canRead(root, root.author_id)) replyRecipient = root.author_id;
     }
@@ -3990,48 +4009,48 @@ export function createRoomServer({
       if (input.meta?.fromThread != null) {
         const from = Number.isSafeInteger(input.meta.fromThread) ? q.message.get(input.meta.fromThread) : null;
         if (kind !== 'chat' || threadId || from?.room_id !== roomId || from.deleted || from.thread_id || !canRead(from, user.id)) {
-          throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+          throw new HttpError(400, 'bad_from_thread', 'errors.bad_from_thread');
         }
         meta.fromThread = from.id;
         // 답글에 붙은 파일은 사본에 다시 붙일 수 없어(이미 다른 글에 붙음) 개수만 표시용으로 받아요.
         if (input.meta.fromThreadFiles !== undefined) {
-          if (!Number.isSafeInteger(input.meta.fromThreadFiles) || input.meta.fromThreadFiles < 1 || input.meta.fromThreadFiles > FILES_PER_MESSAGE) throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+          if (!Number.isSafeInteger(input.meta.fromThreadFiles) || input.meta.fromThreadFiles < 1 || input.meta.fromThreadFiles > FILES_PER_MESSAGE) throw new HttpError(400, 'bad_from_thread', 'errors.bad_from_thread');
           meta.fromThreadFiles = input.meta.fromThreadFiles;
         }
       } else if (input.meta?.fromThreadFiles !== undefined) {
-        throw new HttpError(400, 'bad_from_thread', '채널에도 올릴 스레드를 찾을 수 없어요.');
+        throw new HttpError(400, 'bad_from_thread', 'errors.bad_from_thread');
       }
       if (input.meta?.aiMentionReplyTo !== undefined) {
-        if (!asAi || kind !== 'chat' || !Number.isSafeInteger(input.meta.aiMentionReplyTo)) throw new HttpError(400, 'bad_ai_mention_reply', '봇 호출 답변의 원문이 올바르지 않아요.');
+        if (!asAi || kind !== 'chat' || !Number.isSafeInteger(input.meta.aiMentionReplyTo)) throw new HttpError(400, 'bad_ai_mention_reply', 'errors.bad_ai_mention_reply');
         const device = clean(input.aiMentionDevice, 100);
-        if (!device) throw new HttpError(400, 'bad_ai_mention_device', '봇 호출 기기 정보가 없어요.');
-        if (!Number.isSafeInteger(input.aiMentionRevision) || input.aiMentionRevision < 0) throw new HttpError(400, 'bad_ai_mention_revision', '봇 호출 원문 판 번호가 올바르지 않아요.');
+        if (!device) throw new HttpError(400, 'bad_ai_mention_device', 'errors.bad_ai_mention_device');
+        if (!Number.isSafeInteger(input.aiMentionRevision) || input.aiMentionRevision < 0) throw new HttpError(400, 'bad_ai_mention_revision', 'errors.bad_ai_mention_revision');
         const source = q.message.get(input.meta.aiMentionReplyTo);
         const sourceMeta = source ? JSON.parse(source.meta || '{}') : {};
         // 봇 글이 부른 호출(봇끼리 부르기)에도 답해요. 봇 글의 aiMentions 는 서버가 이어 부르기 규칙으로 정한 값이에요.
         if (!source || source.room_id !== roomId || source.kind !== 'chat' || source.deleted ||
             !Array.isArray(sourceMeta.aiMentions) || !sourceMeta.aiMentions.includes(user.id) ||
             source.body_rev !== input.aiMentionRevision || me.ai === 'none' || source.id <= me.ai_from_id || !canRead(source, user.id)) {
-          throw new HttpError(409, 'ai_mention_changed', '봇을 부른 원문이 바뀌었거나 더 이상 사용할 수 없어요.');
+          throw new HttpError(409, 'ai_mention_changed', 'errors.ai_mention_changed');
         }
         const claim = sourceMeta.aiMentionClaims?.[String(user.id)];
-        if (!claim || claim.device !== device || claim.ai !== me.ai || Date.now() - Date.parse(claim.at) >= CLAIM_MS) throw new HttpError(409, 'ai_mention_claim_expired', '봇 호출 권한이 만료됐어요. 다시 맡아 주세요.');
+        if (!claim || claim.device !== device || claim.ai !== me.ai || Date.now() - Date.parse(claim.at) >= CLAIM_MS) throw new HttpError(409, 'ai_mention_claim_expired', 'errors.ai_mention_claim_expired');
         const expectedClientId = `ai-mention-${source.id}-${user.id}`;
-        if (clientId !== expectedClientId) throw new HttpError(400, 'bad_ai_mention_client', '봇 호출 재시도 번호가 올바르지 않아요.');
+        if (clientId !== expectedClientId) throw new HttpError(400, 'bad_ai_mention_client', 'errors.bad_ai_mention_client');
         meta.aiMentionReplyTo = source.id;
         // 남이 부른 호출의 답이면 "○○님의 요청" 표시를 붙여요. 앱이 보낸 값은 원문 글쓴이와 같아야 해요(옛 앱은 보내지 않아 서버가 붙임).
         if (input.meta?.botRequestBy !== undefined && input.meta.botRequestBy !== (source.author_id === user.id ? null : source.author_id)) {
-          throw new HttpError(400, 'bad_bot_request_by', '요청 표시가 봇을 부른 사람과 맞지 않아요.');
+          throw new HttpError(400, 'bad_bot_request_by', 'errors.bad_bot_request_by_2');
         }
         if (source.author_id !== user.id) meta.botRequestBy = source.author_id;
         if (!source.thread_id) meta.replyTo = source.id;
         else delete meta.replyTo;
         if (threadId !== source.thread_id) {
-          throw new HttpError(409, 'ai_mention_changed', '봇 호출 답변은 원문과 같은 위치에 남아야 해요.');
+          throw new HttpError(409, 'ai_mention_changed', 'errors.ai_mention_changed_2');
         }
         const states = { ...(sourceMeta.aiMentionStates || {}) };
         if (['declined', 'failed', 'stopped', 'held'].includes(states[String(user.id)])) {
-          throw new HttpError(409, 'ai_mention_closed', '이 봇 호출은 이미 종료됐어요.');
+          throw new HttpError(409, 'ai_mention_closed', 'errors.ai_mention_closed');
         }
         states[String(user.id)] = 'answered';
         delete sourceMeta.aiMentionClaims[user.id];
@@ -4045,7 +4064,7 @@ export function createRoomServer({
         const h = input.meta.botHandoff;
         if (!asAi || kind !== 'chat' || meta.aiMentionReplyTo === undefined || !h || typeof h !== 'object' || Array.isArray(h) || h.state !== 'ask'
           || Object.keys(h).some((k) => !['state', 'open'].includes(k)) || (h.open !== undefined && h.open !== true)) {
-          throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드는 봇 호출에 답하는 봇 글에만 붙일 수 있어요.');
+          throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff_2');
         }
         meta.botHandoff = { state: 'ask', ...(h.open ? { open: true } : {}), at: now() };
       }
@@ -4053,16 +4072,16 @@ export function createRoomServer({
       if (input.meta?.botHandoffOf !== undefined) {
         const cardId = input.meta.botHandoffOf;
         if (!asAi || kind !== 'chat' || !Number.isSafeInteger(cardId) || cardId <= 0 || meta.aiMentionReplyTo !== undefined || input.meta?.botHandoff !== undefined) {
-          throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드의 답글이 올바르지 않아요.');
+          throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff');
         }
         const card = q.message.get(cardId);
-        if (!card || card.room_id !== roomId || card.deleted || card.kind !== 'chat' || !card.author_is_ai || card.author_id !== user.id) throw new HttpError(409, 'handoff_gone', '넘기기 카드를 찾을 수 없어요.');
+        if (!card || card.room_id !== roomId || card.deleted || card.kind !== 'chat' || !card.author_is_ai || card.author_id !== user.id) throw new HttpError(409, 'handoff_gone', 'errors.handoff_gone');
         // 카드와 같은 자리: 본문의 카드면 그 카드에 답장(replyTo), 스레드 안의 카드면 같은 스레드의 댓글
-        if (card.thread_id ? threadId !== card.thread_id || input.meta?.replyTo != null : threadId || meta.replyTo !== cardId) throw new HttpError(400, 'bad_bot_handoff', '넘기기 카드와 같은 자리에 올려야 해요.');
+        if (card.thread_id ? threadId !== card.thread_id || input.meta?.replyTo != null : threadId || meta.replyTo !== cardId) throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff_3');
         const cardMeta = JSON.parse(card.meta || '{}');
         const hs = cardMeta.botHandoff?.state;
-        if (!hs) throw new HttpError(409, 'not_handoff', '넘기기 카드가 아니에요.');
-        if (hs !== 'accepted') throw new HttpError(409, `handoff_${hs}`, hs === 'done' ? '이미 결과를 올린 넘기기 카드예요.' : '넘기지 않은 카드에는 결과를 올릴 수 없어요.', { state: hs });
+        if (!hs) throw new HttpError(409, 'not_handoff', 'errors.not_handoff');
+        if (hs !== 'accepted') throw new HttpError(409, `handoff_${hs}`, hs === 'done' ? 'errors.handoff' : 'errors.handoff_2', { state: hs });
         meta.botHandoffOf = cardId;
         handoffDone = { card, cardMeta };
       }
@@ -4076,14 +4095,14 @@ export function createRoomServer({
       // 받는 사람은 한 명(targetUserId)이거나 여러 명(targetUserIds)입니다. 여러 명이어도 방에는 질문 하나로 남고, 각자의 AI 가 따로 답합니다.
       const many = Array.isArray(input.targetUserIds) && input.targetUserIds.length > 0;
       const ids = [...new Set((many ? input.targetUserIds : [targetUserId]).map(Number))];
-      if (ids.length > MAX_TARGETS) throw new HttpError(400, 'too_many_targets', `한 번에 ${MAX_TARGETS}명까지 질문할 수 있어요.`);
+      if (ids.length > MAX_TARGETS) throw new HttpError(400, 'too_many_targets', 'errors.too_many_targets', undefined, { maxTargets: MAX_TARGETS });
       const targets = ids.map((id) => members.find((m) => m.user_id === id));
-      if (targets.some((t) => !t)) throw new HttpError(400, 'bad_target', '담당자를 선택해 주세요.');
+      if (targets.some((t) => !t)) throw new HttpError(400, 'bad_target', 'errors.bad_target');
       for (const t of targets) {
-        if (t.user_id === user.id) throw new HttpError(400, 'self_question', '나에게는 질문할 수 없어요.');
-        if (t.user_status !== 'active') throw new HttpError(400, 'target_disabled', `${t.name} 님은 지금 계정을 사용할 수 없어서 질문을 받을 수 없어요.`);
+        if (t.user_id === user.id) throw new HttpError(400, 'self_question', 'errors.self_question');
+        if (t.user_status !== 'active') throw new HttpError(400, 'target_disabled', 'errors.target_disabled', undefined, { name: t.name });
       }
-      if (asAi && targets.length > 1) throw new HttpError(400, 'ai_single_target', '봇은 한 번에 한 사람에게만 질문할 수 있어요.');
+      if (asAi && targets.length > 1) throw new HttpError(400, 'ai_single_target', 'errors.ai_single_target');
       const target = targets[0];
       targetUserId = target.user_id;
       if (targets.length > 1) meta.targets = targets.map((t) => ({ userId: t.user_id, name: t.name, role: t.role, ai: t.ai }));
@@ -4091,9 +4110,9 @@ export function createRoomServer({
       // 판정 기한: 판정이 필요한 질문에만 답니다. 지난 날짜와 너무 먼 날짜는 받지 않습니다.
       if (meta.needsDecision && input.meta?.dueAt) {
         const due = Date.parse(input.meta.dueAt);
-        if (!Number.isFinite(due)) throw new HttpError(400, 'bad_due', '기한 날짜가 맞지 않아요.');
-        if (due < Date.now() - 60e3) throw new HttpError(400, 'bad_due', '기한이 이미 지났어요. 다시 선택해 주세요.');
-        if (due > Date.now() + 366 * DAY_MS) throw new HttpError(400, 'bad_due', '기한은 1년 안으로 선택해 주세요.');
+        if (!Number.isFinite(due)) throw new HttpError(400, 'bad_due', 'errors.bad_due');
+        if (due < Date.now() - 60e3) throw new HttpError(400, 'bad_due', 'errors.bad_due_2');
+        if (due > Date.now() + 366 * DAY_MS) throw new HttpError(400, 'bad_due', 'errors.bad_due_3');
         meta.dueAt = new Date(due).toISOString();
         // 기한이 하루도 남지 않은 질문은 질문 알림에 기한이 함께 가므로 "하루 전" 알림을 따로 보내지 않습니다.
         if (due - Date.now() < DAY_MS) meta.dueSent = Object.fromEntries(targets.map((t) => [t.user_id, { soon: true }]));
@@ -4110,16 +4129,16 @@ export function createRoomServer({
           chain++;
         }
         const hop = chain + 1;
-        if (hop > MAX_AI_HOPS) throw new HttpError(429, 'hop_limit', `봇끼리 이어지는 질문(${MAX_AI_HOPS}번)을 넘었어요. 사람이 이어 주세요.`);
+        if (hop > MAX_AI_HOPS) throw new HttpError(429, 'hop_limit', 'errors.hop_limit', undefined, { maxAiHops: MAX_AI_HOPS });
         meta.hop = hop;
       }
     }
 
     if (kind === 'ai_draft') {
       const question = parentId ? q.message.get(parentId) : null;
-      if (!question || question.kind !== 'question') throw new HttpError(400, 'no_question', '답할 질문을 찾을 수 없어요.');
-      if (!targetIdsOf(question).includes(user.id)) throw new HttpError(403, 'not_target', '나에게 온 질문이 아니에요.');
-      if (question.deleted) throw new HttpError(409, 'question_deleted', '질문이 삭제되어 답을 올리지 않았어요.');
+      if (!question || question.kind !== 'question') throw new HttpError(400, 'no_question', 'errors.no_question');
+      if (!targetIdsOf(question).includes(user.id)) throw new HttpError(403, 'not_target', 'errors.not_target');
+      if (question.deleted) throw new HttpError(409, 'question_deleted', 'errors.question_deleted');
       checkQuestionRevision(question, input.expectedQuestionRev);
       // 다시 조사한 답이 아니면, 한 질문에 한 사람은 답을 한 번만 올립니다(같은 계정으로 켠 다른 기기가 또 답하지 않게).
       // 여러 명에게 한 질문이면 받은 사람마다 자기 답을 하나씩 올립니다.
@@ -4135,9 +4154,9 @@ export function createRoomServer({
 
     if (kind === 'redraft') {
       const request = parentId ? q.message.get(parentId) : null;
-      if (!request || request.kind !== 'decision_request') throw new HttpError(400, 'no_request', '판정 요청을 찾을 수 없어요.');
-      if (request.target_user_id !== user.id) throw new HttpError(403, 'not_decider', '내 판정 요청이 아니에요.');
-      if (q.decisionByRequest.get(request.id)) throw new HttpError(409, 'decided', '이미 판정한 요청이에요.');
+      if (!request || request.kind !== 'decision_request') throw new HttpError(400, 'no_request', 'errors.no_request');
+      if (request.target_user_id !== user.id) throw new HttpError(403, 'not_decider', 'errors.not_decider');
+      if (q.decisionByRequest.get(request.id)) throw new HttpError(409, 'decided', 'errors.decided');
       meta.questionId = JSON.parse(request.meta).questionId;
       targetUserId = user.id;
     }
@@ -4146,7 +4165,7 @@ export function createRoomServer({
     const mentions = pickedMentions(input.mentions, members, user.id);
     if (mentions.length) meta.mentions = mentions;
     // 전체 언급(@ALL): 본문은 잠겨 있어 서버가 읽을 수 없으니 앱이 meta.mentionAll 로 알립니다. 사람 목록으로 풀어 넣지 않고 표시만 남깁니다(방이 커도 글이 커지지 않음).
-    if (input.meta?.mentionAll !== undefined && typeof input.meta.mentionAll !== 'boolean') throw new HttpError(400, 'bad_mention_all', '전체 언급 값이 맞지 않아요.');
+    if (input.meta?.mentionAll !== undefined && typeof input.meta.mentionAll !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
     const mentionAll = input.meta?.mentionAll === true;
     if (mentionAll) {
       checkMentionAllRate(roomId, user.id);
@@ -4164,7 +4183,7 @@ export function createRoomServer({
         if (qMeta.needsDecision && targetIdsOf(question, qMeta).includes(user.id)) {
           const currentRev = question.body_rev || 0;
           const rev = input.expectedQuestionRev === undefined ? currentRev : input.expectedQuestionRev;
-          if (!Number.isSafeInteger(rev) || rev < 0 || rev > currentRev) throw new HttpError(400, 'bad_revision', '질문 버전이 올바르지 않아요.');
+          if (!Number.isSafeInteger(rev) || rev < 0 || rev > currentRev) throw new HttpError(400, 'bad_revision', 'errors.bad_revision');
           Object.assign(meta, { direct: true, questionId: question.id, questionRev: rev });
           if (!q.draftBy.get(question.id, user.id) && !q.settledRequestForQuestion.get(roomId, question.id, user.id)) {
             const pending = q.openRequestsForQuestion.all(roomId, question.id, user.id);
@@ -4303,25 +4322,25 @@ export function createRoomServer({
 
   function editMessage(roomId, user, messageId, { body, keyVersion, remove, mentions: rawPicked, mentionAll: rawAllPicked, aiMentions: aiPicked, deleteSig, expectedBodyRev, svcDevice, svcLease }) {
     const m = q.message.get(messageId);
-    if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
-    if (m.author_id !== user.id) throw new HttpError(403, 'not_author', '내가 작성한 메시지만 수정할 수 있어요.');
+    if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', 'errors.no_message');
+    if (m.author_id !== user.id) throw new HttpError(403, 'not_author', 'errors.not_author');
     requireMember(roomId, user.id);
     requireWritable(roomId);
     if (expectedBodyRev !== undefined) {
-      if (!Number.isSafeInteger(expectedBodyRev) || expectedBodyRev < 0) throw new HttpError(400, 'bad_message_revision', '메시지 판 번호가 맞지 않아요.');
+      if (!Number.isSafeInteger(expectedBodyRev) || expectedBodyRev < 0) throw new HttpError(400, 'bad_message_revision', 'errors.bad_message_revision');
       if (m.deleted || (m.body_rev || 0) !== expectedBodyRev) {
-        throw new HttpError(409, 'message_changed', '다른 기기에서 메시지가 바뀌었어요. 닫고 다시 열어 주세요.');
+        throw new HttpError(409, 'message_changed', 'errors.message_changed');
       }
     }
-    if (!['chat', 'question', 'ai_note'].includes(m.kind)) throw new HttpError(400, 'not_editable', '이 메시지는 수정할 수 없어요.');
-    if (!remove && JSON.parse(m.meta || '{}').poll) throw new HttpError(400, 'not_editable', '투표는 수정할 수 없어요. 지우고 새로 만들어 주세요.');
-    if (!remove && JSON.parse(m.meta || '{}').game) throw new HttpError(400, 'not_editable', '게임은 수정할 수 없어요. 지우면 게임도 취소돼요.');
+    if (!['chat', 'question', 'ai_note'].includes(m.kind)) throw new HttpError(400, 'not_editable', 'errors.not_editable');
+    if (!remove && JSON.parse(m.meta || '{}').poll) throw new HttpError(400, 'not_editable', 'errors.not_editable_2');
+    if (!remove && JSON.parse(m.meta || '{}').game) throw new HttpError(400, 'not_editable', 'errors.not_editable_3');
     // 수정 규칙(editRule.mjs, 앱과 같은 값): AI 가 쓴 글("○○님의 AI")은 사람이 본문을 고칠 수 없고, 사람 글도 보낸 뒤 5분까지만 고칩니다.
     // 시각은 서버 기준(created_at 과 이 서버의 시계)이라 앱의 시계가 달라도 같은 결과입니다. 지우기는 두 규칙과 상관없이 그대로 됩니다.
     // 서비스 봇 진행 카드(svcBots.js cardEditable): 실행 Mac 이 쥔 실행의 카드만 고쳐요. 실행이 길어도 고칠 수 있게 5분 규칙은 보지 않고,
     // 카드를 고쳐 사람·봇을 부르지 못하게 멘션·전체 언급·AI 호출은 받지 않아요(앞 판의 표시 그대로).
     const svcCard = !remove && !!m.author_is_ai && svc.cardEditable(m, user, svcDevice, svcLease);
-    if (svcCard && aiPicked !== undefined) throw new HttpError(400, 'bad_ai_mentions', '진행 카드로는 봇을 부를 수 없어요.');
+    if (svcCard && aiPicked !== undefined) throw new HttpError(400, 'bad_ai_mentions', 'errors.bad_ai_mentions_2');
     const picked = svcCard ? undefined : rawPicked;
     const allPicked = svcCard ? undefined : rawAllPicked;
     if (!remove && m.author_is_ai && !svcCard) throw new HttpError(403, 'ai_not_editable', AI_EDIT_TEXT);
@@ -4337,19 +4356,19 @@ export function createRoomServer({
     }
     else {
       // 고친 글도 지금 방 열쇠로 다시 잠가 올립니다(첨부의 이름·열쇠가 든 덩어리째).
-      if (body === undefined || body === null || body === '') throw new HttpError(400, 'empty', '내용이 비어 있어요.');
+      if (body === undefined || body === null || body === '') throw new HttpError(400, 'empty', 'errors.empty');
       requireDiskSpace();
       // 고친 글로 AI 를 다시 부르면(aiMentions) 새 글과 같은 확인을 거칩니다: 사람이 쓴 일반 글, 이 공간의 활성 구성원이 연결한 AI,
       // 이 채널에서 호출을 받을 기기, 그리고 이 글(스레드면 원글)을 받을 수 있고 이 글보다 앞서 AI 를 연결한 사람만.
       // 보내지 않으면(옛 앱·폰 앱) 아래에서 지금처럼 호출을 지웁니다. 확인은 글을 바꾸기 전에 해서, 거절되면 아무것도 바뀌지 않습니다.
       let aiMentions = [];
       if (aiPicked !== undefined) {
-        if (m.kind !== 'chat') throw new HttpError(400, 'bad_ai_mentions', '봇은 일반 메시지에서만 부를 수 있어요.');
+        if (m.kind !== 'chat') throw new HttpError(400, 'bad_ai_mentions', 'errors.bad_ai_mentions_3');
         const members = q.members.all(roomId);
         aiMentions = aiMentionIds(aiPicked, members, q.room.get(roomId).space_id, !!m.author_is_ai, user.id);
         const byId = new Map(members.map((x) => [x.user_id, x]));
         if (aiMentions.some((id) => !canRead(m, id) || !(m.id > (byId.get(id).ai_from_id || 0)))) {
-          throw new HttpError(409, 'ai_mention_unavailable', m.thread_id ? '이 스레드를 볼 수 있는 구성원의 봇만 부를 수 있어요.' : '이 메시지를 볼 수 있는 구성원의 봇만 부를 수 있어요.');
+          throw new HttpError(409, 'ai_mention_unavailable', m.thread_id ? 'errors.ai_mention_unavailable_2' : 'errors.ai_mention_unavailable_3');
         }
         if (aiMentions.length) checkRate(user.id); // AI 를 부르는 수정은 새 글처럼 보내는 빠르기 한도에 셉니다.
       }
@@ -4376,7 +4395,7 @@ export function createRoomServer({
       const next = Array.isArray(picked) ? pickedMentions(picked, q.members.all(roomId), user.id) : before;
       if (next.length) meta.mentions = next; else delete meta.mentions;
       // 전체 언급(@ALL)도 고친 글을 따릅니다: 넣으면 표시하고 처음 켜질 때 모두에게 알리며, 빼면 표시를 지웁니다(보내지 않으면 그대로 둠).
-      if (allPicked !== undefined && typeof allPicked !== 'boolean') throw new HttpError(400, 'bad_mention_all', '전체 언급 값이 맞지 않아요.');
+      if (allPicked !== undefined && typeof allPicked !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
       const room = q.room.get(roomId);
       const allBefore = meta.mentionAll === true;
       const allNow = typeof allPicked === 'boolean' ? allPicked && room?.kind !== 'dm' : allBefore;
@@ -4406,20 +4425,20 @@ export function createRoomServer({
     requireMember(roomId, user.id);
     requireWritable(roomId);
     const request = q.message.get(Number(requestId));
-    if (!request || request.room_id !== roomId || request.kind !== 'decision_request') throw new HttpError(404, 'no_request', '판정 요청을 찾을 수 없어요.');
-    if (request.target_user_id !== user.id) throw new HttpError(403, 'not_decider', '이 판정은 담당자만 할 수 있어요.');
-    if (!OUTCOMES.includes(outcome)) throw new HttpError(400, 'bad_outcome', '판정 값이 맞지 않아요.');
+    if (!request || request.room_id !== roomId || request.kind !== 'decision_request') throw new HttpError(404, 'no_request', 'errors.no_request');
+    if (request.target_user_id !== user.id) throw new HttpError(403, 'not_decider', 'errors.not_decider_2');
+    if (!OUTCOMES.includes(outcome)) throw new HttpError(400, 'bad_outcome', 'errors.bad_outcome');
     // 판정에 붙이는 첨부: 글의 첨부와 같은 규칙(이 방에 내가 올려 둔, 아직 어디에도 붙지 않은 파일, 5개까지).
     // 파일의 이름·열쇠는 판정 글의 잠긴 내용에 들어 있고, 파일은 방에 남는 판정 글에 붙어 그 글을 볼 수 있는 사람만 받습니다.
     const fileIds = Array.isArray(rawFiles) ? [...new Set(rawFiles.map(String))] : [];
-    if (fileIds.length > FILES_PER_MESSAGE) throw new HttpError(400, 'too_many_files', `한 번에 파일 ${FILES_PER_MESSAGE}개까지 첨부할 수 있어요.`);
+    if (fileIds.length > FILES_PER_MESSAGE) throw new HttpError(400, 'too_many_files', 'errors.too_many_files', undefined, { filesPerMessage: FILES_PER_MESSAGE });
     const files = fileIds.map((id) => q.file.get(id));
-    if (files.some((f) => !f || f.room_id !== roomId || f.uploaded_by !== user.id || f.message_id)) throw new HttpError(400, 'bad_file', '첨부할 수 없는 파일이 있어요. 다시 올려 주세요.');
+    if (files.some((f) => !f || f.room_id !== roomId || f.uploaded_by !== user.id || f.message_id)) throw new HttpError(400, 'bad_file', 'errors.bad_file');
     requireDiskSpace();
     const prev = q.decisionByRequest.get(request.id);
-    if (prev) throw new HttpError(409, 'decided', prev.outcome === 'superseded' ? '새 답이 올라와 이 요청은 닫혔어요. 새 요청에서 판정해 주세요.' : prev.outcome === 'closed' ? '닫힌 요청이에요.' : '이미 판정한 요청이에요.');
+    if (prev) throw new HttpError(409, 'decided', prev.outcome === 'superseded' ? 'errors.decided_2' : prev.outcome === 'closed' ? 'errors.decided_3' : 'errors.decided');
     const meta = JSON.parse(request.meta);
-    if (requestOutdated(request, meta)) throw new HttpError(409, 'question_changed', '이 답은 수정 전 질문 기준이에요. 수정된 질문에 대한 새 답에서 판정해 주세요.');
+    if (requestOutdated(request, meta)) throw new HttpError(409, 'question_changed', 'errors.question_changed_2');
     // 제목과 메모는 판정하는 사람의 앱이 한 덩어리로 잠가 올립니다. 판정 기록과 방에 남는 판정 글에 같은 값을 둡니다.
     // 첨부가 있으면 그 이름·열쇠가 함께 잠기므로 글 하나와 같은 상한을 씁니다.
     const sealed = sealedValue(body, files.length ? SEALED_MAX : SEALED_SMALL_MAX);
@@ -4431,7 +4450,7 @@ export function createRoomServer({
           answer.author_id !== request.target_user_id ||
           (answer.thread_id !== meta.questionId && JSON.parse(answer.meta || '{}').replyTo !== meta.questionId) ||
           !canRead(answer, user.id) || (expectedAnswerRev !== undefined && answer.body_rev !== expectedAnswerRev)) {
-        throw new HttpError(409, 'answer_changed', '답변이 바뀌었어요. 현재 답변을 확인한 뒤 판정해 주세요.');
+        throw new HttpError(409, 'answer_changed', 'errors.answer_changed');
       }
       q.insertDecisionAnswerSnapshot.run(request.id, roomId, answer.id, answer.author_id, answer.body, answer.key_version, answer.body_rev, answer.created_at);
     }
@@ -4599,7 +4618,7 @@ export function createRoomServer({
   // 내가 구성원인 공간인지 확인합니다. 아니면 공간이 있는지도 알려 주지 않습니다.
   function requireSpace(spaceId, userId) {
     const s = q.space.get(spaceId);
-    if (!s || s.deleted_at || !inSpace(s.id, userId)) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+    if (!s || s.deleted_at || !inSpace(s.id, userId)) throw new HttpError(404, 'no_space', 'errors.no_space');
     return s;
   }
   // 공간 관리: 그 공간의 관리자, 그 공간을 가진 회사의 관리자(회사 관리자·서브 관리자), 서버 관리자. 전체 공간은 모두가 자동으로 들어가 있어서 관리할 것이 없습니다.
@@ -4610,26 +4629,26 @@ export function createRoomServer({
   const canSetSpaceStages = (s, user) => !s.deleted_at && (s.is_default ? !!user?.is_admin : (orgAdminOf(user, s.org) || !!q.spaceMember.get(s.id, user.id)?.is_admin));
   function manageSpace(spaceId, user) {
     const s = q.space.get(spaceId);
-    if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
-    if (s.is_default) throw new HttpError(400, 'default_space', '전체 워크스페이스는 바꿀 수 없어요.');
-    if (!canManageSpace(s, user)) throw new HttpError(403, 'not_space_admin', '워크스페이스 관리자만 할 수 있어요.');
+    if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', 'errors.no_space');
+    if (s.is_default) throw new HttpError(400, 'default_space', 'errors.default_space');
+    if (!canManageSpace(s, user)) throw new HttpError(403, 'not_space_admin', 'errors.not_space_admin');
     return s;
   }
   // 내 진행 방식의 값 검사. cur 가 있으면(고치기) 주지 않은 항목은 지금 값을 둡니다.
   // 이름 1~30자(보이지 않는 글자 빼고 빈칸 하나로, 사람 안에서 겹침 불가·대소문자 무시), 단계는 방의 단계와 같은 규칙(id 는 저장하지 않음),
   // 작업 흐름은 불리언, 서식은 글자(100,000자까지).
   function presetValues(userId, b, cur = null) {
-    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'bad_request', '요청 내용이 올바르지 않아요.');
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'bad_request', 'errors.bad_request');
     let name = cur?.name;
     if (b.name !== undefined || !cur) {
-      if (typeof b.name !== 'string') throw new HttpError(400, 'bad_name', '진행 방식 이름을 입력해 주세요.');
+      if (typeof b.name !== 'string') throw new HttpError(400, 'bad_name', 'errors.bad_name_2');
       name = b.name.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
-      if (!name) throw new HttpError(400, 'bad_name', '진행 방식 이름을 입력해 주세요.');
-      if ([...name].length > PRESET.name) throw new HttpError(400, 'bad_name', `진행 방식 이름은 ${PRESET.name}자까지 입력할 수 있어요.`);
+      if (!name) throw new HttpError(400, 'bad_name', 'errors.bad_name_2');
+      if ([...name].length > PRESET.name) throw new HttpError(400, 'bad_name', 'errors.bad_name_3', undefined, { max: PRESET.name });
     }
     const nameKey = name.toLowerCase();
     const same = q.presetByName.get(userId, nameKey);
-    if (same && same.id !== cur?.id) throw new HttpError(409, 'preset_exists', '같은 이름의 진행 방식이 이미 있어요.');
+    if (same && same.id !== cur?.id) throw new HttpError(409, 'preset_exists', 'errors.preset_exists');
     let stages = cur?.stages;
     if (b.stages !== undefined || !cur) {
       let list;
@@ -4638,19 +4657,19 @@ export function createRoomServer({
     }
     let flow = cur ? cur.flow : 1;
     if (b.flow !== undefined) {
-      if (typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 올바르지 않아요.');
+      if (typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', 'errors.bad_flow');
       flow = b.flow ? 1 : 0;
     }
     let guide = cur ? cur.guide : '';
     if (b.guide !== undefined) {
-      if (typeof b.guide !== 'string') throw new HttpError(400, 'bad_guide', '봇 지침 서식은 글자로 입력해 주세요.');
+      if (typeof b.guide !== 'string') throw new HttpError(400, 'bad_guide', 'errors.bad_guide');
       guide = b.guide.replace(/\0/g, '').trim();
-      if (guide.length > PRESET.guide) throw new HttpError(400, 'bad_guide', `봇 지침 서식은 ${PRESET.guide.toLocaleString('ko-KR')}자까지 입력할 수 있어요.`);
+      if (guide.length > PRESET.guide) throw new HttpError(400, 'bad_guide', 'errors.bad_guide_2', undefined, { max: PRESET.guide });
     }
     // 링크 칸 보이기(새 방 창에서 링크 칸을 보일지). 링크 값은 담지 않습니다.
     let link = cur ? cur.link || 0 : 0;
     if (b.link !== undefined) {
-      if (typeof b.link !== 'boolean') throw new HttpError(400, 'bad_link', '링크 칸 값이 올바르지 않아요.');
+      if (typeof b.link !== 'boolean') throw new HttpError(400, 'bad_link', 'errors.bad_link');
       link = b.link ? 1 : 0;
     }
     return { name, nameKey, stages, flow, guide, link };
@@ -4962,7 +4981,7 @@ export function createRoomServer({
     q.setRoomStale.run(1, roomId);
     keysChanged(audience(roomId), 'room', roomId);
   }
-  const badKeys = (message = '올린 값의 모양이 맞지 않아요.') => new HttpError(400, 'bad_keys', message);
+  const badKeys = (message = 'errors.bad_keys_8') => new HttpError(400, 'bad_keys', message);
   // 올라온 잠긴 열쇠 목록의 모양을 확인합니다. field 는 줄마다 있어야 하는 번호('version' 이나 'userId')이고, 같은 번호가 두 번 오면 거절합니다.
   // 줄마다 건넨 사람의 서명(sig)이 있어야 합니다. prev·proof 는 앞 번호의 열쇠로 만든 증거입니다(없으면 prev 0, proof 빈 값).
   function keyList(value, field) {
@@ -4978,16 +4997,15 @@ export function createRoomServer({
     const ok = k && typeof k === 'object' && Number.isInteger(n) && n > 0 && !seen?.has(n) && WRAPPED_RE.test(String(k.wrapped ?? ''))
       && Number.isInteger(prev) && prev >= 0 && (prev === 0 ? proof === '' : PROOF_RE.test(String(proof)));
     if (!ok) throw badKeys();
-    if (!SIGNATURE_RE.test(String(k.sig ?? ''))) throw badKeys('앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+    if (!SIGNATURE_RE.test(String(k.sig ?? ''))) throw badKeys('errors.bad_keys');
     seen?.add(n);
     return { ...(field ? { [field]: n } : {}), wrapped: k.wrapped, sig: k.sig, prev, proof, spaceKeyVersion: Number.isInteger(k.spaceKeyVersion) ? k.spaceKeyVersion : null };
   }
-  const BAD_SIGNATURE = '확인하지 못했어요. 잠시 뒤에 다시 시도해 주세요.';
   // 한 사람용으로 잠근 열쇠에 붙은 서명이 올린 사람의 것인지 봅니다(받는 사람과 그 공개 열쇠, 대상·번호가 서명에 묶여 있음).
   function requireGrantSigned(kind, targetId, version, k, target, by) {
     if (k.prev >= version) throw badKeys();
     const text = grantText({ kind, targetId, version, userId: target.id, publicKey: target.public_key, by: by.id, prev: k.prev, proof: k.proof, wrapped: k.wrapped });
-    if (!signedBy(by.sign_public_key, text, k.sig)) throw badKeys(BAD_SIGNATURE);
+    if (!signedBy(by.sign_public_key, text, k.sig)) throw badKeys('errors.bad_keys_2');
   }
   const BOT_CALLS_DAYS = 90; // 봇 사용 기록(bot_calls)을 두는 날 수
   // 이 사람이 아직 받지 못한 열쇠 번호. 방은 공간 열쇠로 잠긴 번호(공개 방이던 때의 지난 번호)를 받은 것으로 칩니다(공간 열쇠로 풀 수 있음. 읽기 전용으로만 남아 있습니다).
@@ -5022,9 +5040,9 @@ export function createRoomServer({
   // 이미 받은 번호는 덮어쓰지 않습니다. 다 받았으면 그 사람의 열쇠 요청을 지웁니다.
   function storeUserKeys(kind, targetId, target, list, by) {
     const cur = kind === 'space' ? spaceKeyVersion(targetId) : roomKeyVersion(targetId);
-    if (list.some((k) => k.version > cur)) throw badKeys('아직 없는 번호예요.');
+    if (list.some((k) => k.version > cur)) throw badKeys('errors.bad_keys_3');
     for (const k of list) {
-      if (!(kind === 'space' ? q.spaceKeyRow.get(targetId, k.version, by.id) : q.roomKeyRow.get(targetId, k.version, by.id))) throw badKeys('내가 볼 수 없는 메시지는 다른 구성원에게 보여 줄 수 없어요.');
+      if (!(kind === 'space' ? q.spaceKeyRow.get(targetId, k.version, by.id) : q.roomKeyRow.get(targetId, k.version, by.id))) throw badKeys('errors.bad_keys_4');
       requireGrantSigned(kind, targetId, k.version, k, target, by);
     }
     let added = 0;
@@ -5052,8 +5070,8 @@ export function createRoomServer({
     || (!!q.roomKeysOf.all(roomId, 0).length && [...audience(roomId)].some((uid) => uid !== userId));
   // 새 번호의 열쇠를 올릴 수 있는 때: 열쇠가 아직 없거나(처음 만들기), 구성원이 빠져 바꿔야 할 때뿐입니다. 번호는 지금 번호 + 1 이어야 합니다.
   function requireNextVersion(version, current, stale) {
-    if (version !== current + 1) throw new HttpError(409, 'key_conflict', '다른 앱이 먼저 바꿨어요. 잠시 뒤에 다시 시도해 주세요.');
-    if (current > 0 && !stale) throw new HttpError(409, 'key_current', '지금은 바꾸지 않아도 돼요.');
+    if (version !== current + 1) throw new HttpError(409, 'key_conflict', 'errors.key_conflict');
+    if (current > 0 && !stale) throw new HttpError(409, 'key_current', 'errors.key_current');
   }
   // 잠긴 열쇠 한 줄을 앱에 내줄 때의 모양: 잠긴 값과 함께 건넨 사람(by)·서명·앞 번호와의 이음을 줍니다(앱이 확인).
   const keyOut = (k) => ({ version: k.version, wrapped: k.wrapped, by: k.created_by, sig: k.sig, prev: k.prev, proof: k.proof });
@@ -5122,16 +5140,16 @@ export function createRoomServer({
     let size = 0;
     for await (const c of req.iterator({ destroyOnReturn: false })) {
       size += c.length;
-      if (size > 1_000_000) throw new HttpError(413, 'too_large', '요청이 너무 커요.');
+      if (size > 1_000_000) throw new HttpError(413, 'too_large', 'errors.too_large');
       chunks.push(c);
     }
     if (!chunks.length) return {};
     // 본문은 JSON 으로만 받습니다. 다른 사이트의 웹 쪽이 브라우저의 단순 요청(text/plain 등)으로 보내는 것을 막습니다.
-    if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) throw new HttpError(415, 'bad_content_type', '본문은 JSON(application/json)으로 보내 주세요.');
+    if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) throw new HttpError(415, 'bad_content_type', 'errors.bad_content_type');
     let body;
-    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'bad_json', 'JSON 형식이 아니에요.'); }
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'bad_json', 'errors.bad_json'); }
     // null·배열·숫자 같은 값은 받지 않습니다(뒤에서 b.email 처럼 읽다가 500 이 나고 로그가 쌓이던 문제).
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'bad_json', 'JSON 객체로 보내 주세요.');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'bad_json', 'errors.bad_json_2');
     return body;
   }
 
@@ -5160,7 +5178,7 @@ export function createRoomServer({
       diskLoggedAt = Date.now();
       logLine('error', 'disk_low', { freeMb: Math.floor(free / 1024 / 1024), minMb: Math.floor(LIM.minFreeBytes / 1024 / 1024), action: '글·첨부 쓰기를 거절함. 데이터 폴더의 디스크를 정리해 주세요.' });
     }
-    throw new HttpError(507, 'disk_full', '서버 공간이 모자라 올릴 수 없어요. 관리자에게 알려 주세요.');
+    throw new HttpError(507, 'disk_full', 'errors.disk_full');
   }
   const mb = (n) => Math.round(n / 1024 / 1024).toLocaleString('ko-KR');
   const hourBytes = (u, feedback = false) => u.list.reduce((sum, x) => sum + (!!x.feedback === feedback ? x.bytes : 0), 0);
@@ -5170,7 +5188,7 @@ export function createRoomServer({
       storageLoggedAt = Date.now();
       logLine('error', 'files_full', { usedMb: Math.round(used / 1024 / 1024), action: `첨부 저장 공간이 가득 차 올리기를 거절했어요(방 첨부 상한 ${mb(LIM.filesTotalBytes)}MB). ROOM_FILES_MAX_MB를 늘리거나 디스크를 정리해 주세요.` });
     }
-    return new HttpError(507, 'storage_full', '서버 첨부 공간이 가득 차 올릴 수 없어요. 관리자에게 알려 주세요.');
+    return new HttpError(507, 'storage_full', 'errors.storage_full');
   }
   // 거절한 요청의 남은 본문을 버립니다. 앱(fetch)은 본문을 다 보낸 뒤에야 응답을 읽어서, 서버가 바로 끊으면 거절 사유 대신 "연결 끊김"으로 보입니다.
   // 그래서 응답은 바로 보내되 연결은 두고, 남은 본문을 정해진 양(max)·시간(LIM.drainMs)까지만 받아 버립니다. 넘으면 끊습니다.
@@ -5195,7 +5213,6 @@ export function createRoomServer({
     if (!u) uploads.set(userId, (u = { list: [], inflight: 0 }));
     u.list = u.list.filter((x) => x.open || t - x.at < 3600e3);
     const hourMax = feedback ? LIM.feedbackBytesPerHour : LIM.uploadBytesPerHour;
-    const hourMsg = `1시간 업로드 한도(${mb(hourMax)}MB)를 넘었어요. 조금 뒤 다시 올려 주세요.`;
     const overHour = (more) => rateLimit && hourBytes(u, feedback) + more > hourMax;
     // 저장 공간이 모자라면 지금 쓰는 양을, 괜찮으면 -1 을 돌려줍니다(첨부 상한과 디스크 여유를 매번 다시 읽음).
     // 방 첨부와 개선 요청 첨부는 상한을 따로 봅니다. 디스크 여유는 둘을 합쳐 봅니다.
@@ -5207,11 +5224,11 @@ export function createRoomServer({
       return -1;
     };
     if (rateLimit && u.list.filter((x) => t - x.at < 60e3).length >= LIM.uploadsPerMinute) {
-      throw new HttpError(429, 'upload_limited', `파일은 1분에 ${LIM.uploadsPerMinute}개까지 올려요. 잠시 뒤 다시 올려 주세요.`);
+      throw new HttpError(429, 'upload_limited', 'errors.upload_limited', undefined, { uploadsPerMinute: LIM.uploadsPerMinute });
     }
-    if (!replay && overHour(declared)) throw new HttpError(429, 'upload_limited', hourMsg);
+    if (!replay && overHour(declared)) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mb(hourMax) });
     if ((replay ? 0 : q.pendingFiles.get(userId).n) + u.inflight >= LIM.pendingFiles) {
-      throw new HttpError(429, 'too_many_pending', `보내지 않은 첨부가 ${LIM.pendingFiles}개 있어요. 먼저 보내거나 빼 주세요.`);
+      throw new HttpError(429, 'too_many_pending', 'errors.too_many_pending', undefined, { pendingFiles: LIM.pendingFiles });
     }
     const full = replay ? -1 : overStorage(declared);
     if (full >= 0) throw storageFull(full);
@@ -5228,7 +5245,7 @@ export function createRoomServer({
         if (replay || received <= reserved) return;
         // 알린 크기보다 더 오면(크기를 알리지 않은 올리기 포함) 그만큼 더 맡습니다.
         const more = received - reserved;
-        if (overHour(more)) throw new HttpError(429, 'upload_limited', hourMsg);
+        if (overHour(more)) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mb(hourMax) });
         const used = overStorage(more);
         if (used >= 0) throw storageFull(used);
         reserved += more;
@@ -5302,7 +5319,7 @@ export function createRoomServer({
 
   // 파일 올리기·받기 요청이 실패했을 때의 응답(방 첨부와 개선 요청 첨부가 함께 씁니다).
   // 디스크가 가득 차서 SQLite 가 쓰지 못한 오류(SQLITE_FULL)는 서버 오류 대신 507 과 짧은 이유로 알립니다.
-  const diskFullError = (e) => (!e?.status && (Number(e?.errcode) & 0xff) === 13 ? new HttpError(507, 'disk_full', '서버 디스크 공간이 모자라 저장하지 못했어요. 관리자에게 알려 주세요.') : e);
+  const diskFullError = (e) => (!e?.status && (Number(e?.errcode) & 0xff) === 13 ? new HttpError(507, 'disk_full', 'errors.disk_full_2') : e);
   function fileFail(req, res, e) {
     e = diskFullError(e);
     const status = e.status || 500;
@@ -5312,7 +5329,7 @@ export function createRoomServer({
     // 본문을 다 받기 전에 거절할 때는 연결을 바로 끊지 않고 남은 본문을 흘려 버립니다(앱이 거절 사유를 받을 수 있게).
     if (!req.complete) drainBody(req);
     if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-    return void res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: e.status ? e.message : '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.' } }));
+    return void res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: errorMessage(req, e) } }));
   }
   const R = (method, pattern, fn) => [method, new RegExp(`^${pattern}$`), fn];
   // ---------- 개선 요청 → GitHub(또는 GitLab) 이슈 ----------
@@ -5431,32 +5448,32 @@ export function createRoomServer({
   function adminUserChange(req, b, id) {
     const admin = adminOnly(req);
     const target = q.userById.get(Number(id));
-    if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
-    if (b.orgAdmin !== undefined && typeof b.orgAdmin !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
-    if (b.hidden !== undefined && typeof b.hidden !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
-    if (b.orgAdmin && !orgOf(target)) throw new HttpError(400, 'public_domain', '공개 이메일 주소를 사용하는 사람은 회사 관리자가 될 수 없어요.');
+    if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', 'errors.no_user');
+    if (b.orgAdmin !== undefined && typeof b.orgAdmin !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+    if (b.hidden !== undefined && typeof b.hidden !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+    if (b.orgAdmin && !orgOf(target)) throw new HttpError(400, 'public_domain', 'errors.public_domain');
     const org = orgOf(target);
     const rep = org ? q.orgRepresentative.get(org) : null;
     // 회사의 첫 승인: 대표가 없고 아직 쓰는 구성원이 없는 회사의 신청자를 승인하면 그 사람이 회사 관리자가 됩니다(isOrgCandidate).
     // 대표를 회수한 회사(구성원이 있음)의 신청은 앱 관리자가 그냥 승인합니다.
     const firstApproval = b.status === 'active' && isOrgCandidate(target);
     if (firstApproval && q.firstCompanyApplicant.get(org)?.id !== target.id) {
-      throw new HttpError(409, 'first_company_applicant', '회사의 최초 신청자를 먼저 승인해 주세요.');
+      throw new HttpError(409, 'first_company_applicant', 'errors.first_company_applicant');
     }
     // 회사 관리자 지정: 대표가 없는 회사의 쓰는 계정만. 대표가 있는 회사는 그 회사 안에서 대표를 넘깁니다.
     const appoint = b.orgAdmin === true && !firstApproval;
-    if (appoint && rep) throw new HttpError(403, 'org_owned', '회사 관리자가 있는 회사는 그 회사 안에서 대표를 넘겨요.');
+    if (appoint && rep) throw new HttpError(403, 'org_owned', 'errors.org_owned');
     if (appoint && (target.status !== 'active' || (b.status !== undefined && b.status !== 'active'))) {
-      throw new HttpError(400, 'not_active', '쓰고 있는 계정만 회사 관리자로 지정할 수 있어요.');
+      throw new HttpError(400, 'not_active', 'errors.not_active');
     }
     // 마지막 앱 관리자 해제는 다른 변경(상태·회사 관리자·숨김)보다 먼저 막아요(라우트가 트랜잭션이라 되돌려지지만 끊긴 연결은 돌아오지 않음).
-    if (b.isAdmin !== undefined && !b.isAdmin && target.is_admin && q.adminCount.get().n <= 1) throw new HttpError(400, 'last_admin', '관리자가 한 명은 있어야 해요.');
+    if (b.isAdmin !== undefined && !b.isAdmin && target.is_admin && q.adminCount.get().n <= 1) throw new HttpError(400, 'last_admin', 'errors.last_admin');
     // 승인할 때 관리자의 앱이 전체 공간 열쇠를 이 사람의 공개 열쇠로 잠가 함께 올립니다(spaceKeys). 없으면 그 사람의 앱이 로그인한 뒤 열쇠를 요청합니다.
     const spaceKeys = keyList(b.spaceKeys, 'version');
     if (b.status !== undefined) {
-      if (!['active', 'disabled'].includes(b.status)) throw new HttpError(400, 'bad_status', '상태 값이 맞지 않아요.');
-      if (target.id === admin.id && b.status !== 'active') throw new HttpError(400, 'self', '나 자신은 중지할 수 없어요.');
-      if (target.status === 'pending' && (target.approval_by === 'org' || (!!org && q.orgRepresentative.get(org)))) throw new HttpError(403, 'org_approval', '회사 사람의 가입은 그 회사의 회사 관리자가 승인해요.');
+      if (!['active', 'disabled'].includes(b.status)) throw new HttpError(400, 'bad_status', 'errors.bad_status');
+      if (target.id === admin.id && b.status !== 'active') throw new HttpError(400, 'self', 'errors.self');
+      if (target.status === 'pending' && (target.approval_by === 'org' || (!!org && q.orgRepresentative.get(org)))) throw new HttpError(403, 'org_approval', 'errors.org_approval');
       const action = b.status === 'active' ? (target.status === 'pending' ? 'user.approve' : 'user.enable') : (target.status === 'pending' ? 'user.reject' : 'user.disable');
       changeStatus(admin, target, b.status, spaceKeys, action);
       if (firstApproval) {
@@ -5570,19 +5587,19 @@ export function createRoomServer({
     R('PATCH', '/api/admin/settings', (req, b) => {
       const admin = adminOnly(req);
       if (b.signupApproval !== undefined) {
-        if (typeof b.signupApproval !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+        if (typeof b.signupApproval !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
         if (!b.signupApproval && publicMode) {
-          throw new HttpError(400, 'public_mode', '인터넷에 열린 서버라 가입 승인을 끌 수 없어요.');
+          throw new HttpError(400, 'public_mode', 'errors.public_mode');
         }
         if (!b.signupApproval && !allowedDomain) {
-          throw new HttpError(400, 'no_domain', '회사 이메일 도메인을 정하지 않은 서버라 가입 승인을 끌 수 없어요.');
+          throw new HttpError(400, 'no_domain', 'errors.no_domain');
         }
         const before = signupApproval();
         q.metaSet.run('signup_approval', b.signupApproval ? '1' : '0');
         if (before !== b.signupApproval) audit(admin, b.signupApproval ? 'settings.approval_on' : 'settings.approval_off');
       }
       if (b.questionContextAllowed !== undefined) {
-        if (typeof b.questionContextAllowed !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+        if (typeof b.questionContextAllowed !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
         const before = questionContextAllowed();
         q.metaSet.run('question_context_allowed', b.questionContextAllowed ? '1' : '0');
         if (before !== b.questionContextAllowed) {
@@ -5623,42 +5640,42 @@ export function createRoomServer({
       adminOnly(req);
       const before = Number(url.searchParams.get('before')) || 0;
       const status = url.searchParams.get('status') || '';
-      if (status && !REPORT_STATES.includes(status)) throw new HttpError(400, 'report_status', '신고 상태를 확인해 주세요.');
+      if (status && !REPORT_STATES.includes(status)) throw new HttpError(400, 'report_status', 'errors.report_status');
       return { ...reportPage(q.adminReports.all(before, status, REPORT_PAGE + 1), true), overdue: overdueReports() };
     }),
     R('PATCH', '/api/admin/reports/(\\d+)', (req, body, [id]) => {
       const admin = adminOnly(req);
       const { status, version } = body;
       if (!REPORT_STATES.includes(status) || !Number.isSafeInteger(version) || version < 1) {
-        throw new HttpError(400, 'report_status', '신고 상태를 확인해 주세요.');
+        throw new HttpError(400, 'report_status', 'errors.report_status');
       }
       const note = reportText(body.resolutionNote, REPORT_LIMITS.note);
       return tx(() => {
         const current = q.reportById.get(Number(id));
-        if (!current) throw new HttpError(404, 'report_missing', '신고를 찾을 수 없어요.');
+        if (!current) throw new HttpError(404, 'report_missing', 'errors.report_missing');
         if (current.target_user_id === null && note) {
-          throw new HttpError(409, 'report_redacted', '탈퇴한 사용자의 신고는 처리 상태만 바꿀 수 있어요.');
+          throw new HttpError(409, 'report_redacted', 'errors.report_redacted');
         }
         const saved = q.reportUpdate.run(status, note, admin.id, isoAt(clock()), current.id, version);
-        if (!saved.changes) throw new HttpError(409, 'report_version_changed', '신고 상태가 바뀌었어요. 목록을 다시 열어 주세요.');
+        if (!saved.changes) throw new HttpError(409, 'report_version_changed', 'errors.report_version_changed');
         return { report: reportOut(q.reportById.get(current.id), true), overdue: overdueReports() };
       });
     }),
     // ---------- 개선 요청: 로그인한 사람이 보내고, 서버 관리자가 읽습니다(내용은 평문 — 방 대화처럼 잠그지 않음) ----------
     R('POST', '/api/feedback', (req, b) => {
       const user = auth(req);
-      if (!FEEDBACK_KINDS.includes(b.kind)) throw new HttpError(400, 'bad_kind', '종류를 선택해 주세요.');
+      if (!FEEDBACK_KINDS.includes(b.kind)) throw new HttpError(400, 'bad_kind', 'errors.bad_kind_2');
       const title = typeof b.title === 'string' ? b.title.trim() : '';
       const body = typeof b.body === 'string' ? b.body.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '') : '';
-      if (!title) throw new HttpError(400, 'empty_title', '제목을 입력해 주세요.');
-      if (title.length > FEEDBACK_LIMITS.title) throw new HttpError(400, 'title_too_long', `제목은 ${FEEDBACK_LIMITS.title}자까지 입력할 수 있어요.`);
-      if (!body.trim()) throw new HttpError(400, 'empty_body', '내용을 입력해 주세요.');
-      if (body.length > FEEDBACK_LIMITS.body) throw new HttpError(400, 'body_too_long', `내용은 ${FEEDBACK_LIMITS.body.toLocaleString('ko-KR')}자까지 입력할 수 있어요.`);
+      if (!title) throw new HttpError(400, 'empty_title', 'errors.empty_title');
+      if (title.length > FEEDBACK_LIMITS.title) throw new HttpError(400, 'title_too_long', 'errors.title_too_long', undefined, { max: FEEDBACK_LIMITS.title });
+      if (!body.trim()) throw new HttpError(400, 'empty_body', 'errors.empty_body');
+      if (body.length > FEEDBACK_LIMITS.body) throw new HttpError(400, 'body_too_long', 'errors.body_too_long', undefined, { max: FEEDBACK_LIMITS.body });
       const appVersion = typeof b.appVersion === 'string' && /^[\w.+-]{1,20}$/.test(b.appVersion) ? b.appVersion : '';
       const os = typeof b.os === 'string' ? b.os.replace(/[^\p{L}\p{N} ._+()-]/gu, '').trim().slice(0, 40) : '';
       // 하루 한도는 서버 시계 기준 최근 24시간으로 셉니다(DB 기준이라 서버를 다시 켜도 그대로).
       if (q.feedbackSince.get(user.id, new Date(Date.now() - DAY_MS).toISOString()).n >= LIM.feedbackPerDay) {
-        throw new HttpError(429, 'feedback_limited', `개선 요청은 하루에 ${LIM.feedbackPerDay}건까지 보낼 수 있어요. 내일 다시 보내 주세요.`);
+        throw new HttpError(429, 'feedback_limited', 'errors.feedback_limited', undefined, { feedbackPerDay: LIM.feedbackPerDay });
       }
       const id = Number(q.insertFeedback.run(user.id, b.kind, title, body, appVersion, os, 'new', now()).lastInsertRowid);
       for (const admin of db.prepare("SELECT id FROM users WHERE is_admin = 1 AND status = 'active'").all()) notifyUser(admin.id, 'feedback', { from: user.name });
@@ -5676,7 +5693,7 @@ export function createRoomServer({
     R('POST', '/api/feedback/(\\d+)/submit', (req, b, [id]) => {
       const user = auth(req);
       const f = q.feedback.get(Number(id));
-      if (!f || f.user_id !== user.id) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+      if (!f || f.user_id !== user.id) throw new HttpError(404, 'no_feedback', 'errors.no_feedback');
       if (q.submitFeedback.run(now(), f.id).changes) setImmediate(() => { registerIssue(f.id).catch((e) => logLine('error', 'gitlab_issue_failed', { err: errInfo(e) })); });
       return { ok: true };
     }),
@@ -5684,9 +5701,9 @@ export function createRoomServer({
     R('POST', '/api/feedback/(\\d+)/issue', async (req, b, [id]) => {
       adminOnly(req);
       const f = q.feedback.get(Number(id));
-      if (!f) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
-      if (!gl) throw new HttpError(409, 'gitlab_off', '이슈 연동이 꺼져 있어요.');
-      if (['created', 'closed'].includes(f.issue_state)) throw new HttpError(409, 'issue_exists', `이미 ${gl.name} 이슈가 있어요.`);
+      if (!f) throw new HttpError(404, 'no_feedback', 'errors.no_feedback');
+      if (!gl) throw new HttpError(409, 'gitlab_off', 'errors.gitlab_off');
+      if (['created', 'closed'].includes(f.issue_state)) throw new HttpError(409, 'issue_exists', 'errors.issue_exists', undefined, { name: gl.name });
       if (!issueBusy.has(f.id)) {
         q.issueReset.run(f.id);
         await registerIssue(f.id, { manual: true });
@@ -5696,15 +5713,15 @@ export function createRoomServer({
     R('PATCH', '/api/feedback/(\\d+)', (req, b, [id]) => {
       adminOnly(req);
       const f = q.feedback.get(Number(id));
-      if (!f) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
-      if (!FEEDBACK_STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status', '상태 값이 맞지 않아요.');
+      if (!f) throw new HttpError(404, 'no_feedback', 'errors.no_feedback');
+      if (!FEEDBACK_STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status', 'errors.bad_status');
       q.setFeedbackStatus.run(b.status, now(), f.id);
       return { item: feedbackOut({ ...f, status: b.status }) };
     }),
     R('DELETE', '/api/feedback/(\\d+)', (req, b, [id]) => {
       adminOnly(req);
       const f = q.feedback.get(Number(id));
-      if (!f) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+      if (!f) throw new HttpError(404, 'no_feedback', 'errors.no_feedback');
       q.deleteFeedback.run(f.id); // 첨부 줄은 함께 지워집니다(ON DELETE CASCADE).
       rmSync(join(feedbackRoot, String(f.id)), { recursive: true, force: true });
       return { ok: true };
@@ -5717,7 +5734,7 @@ export function createRoomServer({
     }),
     R('POST', '/api/me/key-replacement-reject', (req, b) => {
       const user = auth(req);
-      if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', '이 요청은 더 이상 유효하지 않아요.');
+      if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', 'errors.replacement_request_stale');
       return { ok: true };
     }),
     R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req))),
@@ -5748,17 +5765,17 @@ export function createRoomServer({
     R('DELETE', '/api/me/devices/([0-9a-f]{24})', (req, b, [sid]) => {
       const user = auth(req);
       const s = q.sessionBySid.get(user.id, sid);
-      if (!s) throw new HttpError(404, 'no_device', '기기를 찾을 수 없어요.');
+      if (!s) throw new HttpError(404, 'no_device', 'errors.no_device');
       endSession(s.token, 'device_removed');
       return { ok: true, current: s.token === user.s_key };
     }),
     // 폰 알림 등록: 이 로그인 세션에 기기 토큰 하나. 같은 토큰이 다른 세션(같은 폰의 예전 로그인)에 있으면 옮겨 옵니다.
     R('POST', '/api/me/push', (req, b) => {
       const user = auth(req);
-      if (user.s_client !== 'mobile') throw new HttpError(400, 'not_mobile', '알림 등록은 폰 앱에서만 할 수 있어요.');
-      if (!['ios', 'android'].includes(b.platform)) throw new HttpError(400, 'bad_platform', '알림 종류가 맞지 않아요.');
+      if (user.s_client !== 'mobile') throw new HttpError(400, 'not_mobile', 'errors.not_mobile');
+      if (!['ios', 'android'].includes(b.platform)) throw new HttpError(400, 'bad_platform', 'errors.bad_platform');
       const token = typeof b.token === 'string' ? b.token.trim() : '';
-      if (!PUSH_TOKEN_RE[b.platform].test(token)) throw new HttpError(400, 'bad_push_token', '알림 토큰이 맞지 않아요.');
+      if (!PUSH_TOKEN_RE[b.platform].test(token)) throw new HttpError(400, 'bad_push_token', 'errors.bad_push_token');
       const t = now();
       const cur = q.pushBySession.get(user.s_key);
       const previewVersion = b.previewVersion === 1 ? 1 : 0;
@@ -5787,8 +5804,8 @@ export function createRoomServer({
     }),
     R('PUT', '/api/me/settings/([A-Za-z]{1,40})', (req, b, [key]) => {
       const user = auth(req);
-      hit(`settings:${user.id}`, 60, '설정을 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 해 주세요.');
-      if (!SETTING_KEYS.includes(key) && !STATUS_KEYS.includes(key)) throw new HttpError(404, 'unknown_setting', '알 수 없는 설정이에요.');
+      hit(`settings:${user.id}`, 60, 'errors.too_fast_7');
+      if (!SETTING_KEYS.includes(key) && !STATUS_KEYS.includes(key)) throw new HttpError(404, 'unknown_setting', 'errors.unknown_setting');
       const checked = cleanSetting(key, b?.value);
       if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.message);
       // 봇 설정: 기본 플랫폼(platform)은 이 경로로 바꾸지 않고 늘 서버의 지금 값을 지켜요(바꾸기는 PUT /api/me/bot { platform } 하나).
@@ -5826,12 +5843,12 @@ export function createRoomServer({
     R('GET', '/api/me/bot', (req) => ({ bot: personalBotOut(auth(req)) })),
     R('PUT', '/api/me/bot', (req, b) => {
       const user = auth(req);
-      hit(`settings:${user.id}`, 60, '설정을 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      hit(`settings:${user.id}`, 60, 'errors.too_fast_8');
       // 봇 기본 플랫폼(docs/features.md "봇"): 계정 설정 bot.platform 에 두고(Mac·폰이 같이 봄), 고정하지 않은 대화(ai_pinned = 0)를 함께 바꿔요.
       // 별칭과 따로 보내도 되고(alias 를 빼면 별칭은 그대로), 둘 다 보내면 둘 다 바꿔요. → { bot, rooms: 바뀐 대화 수 }
       let rooms = 0;
       if (b?.platform !== undefined) {
-        if (!botPlatformOk(b.platform) || (b.platform !== '' && b.platform !== 'none' && !aiOk(aiValue(b.platform)))) throw new HttpError(400, 'bad_ai', '플랫폼을 선택해 주세요.');
+        if (!botPlatformOk(b.platform) || (b.platform !== '' && b.platform !== 'none' && !aiOk(aiValue(b.platform)))) throw new HttpError(400, 'bad_ai', 'errors.bad_ai');
         const cur = cleanBot(settingOf(user.id, 'bot'));
         if (cur.platform !== b.platform) {
           putSetting(user.id, 'bot', { ...cur, platform: b.platform });
@@ -5839,9 +5856,9 @@ export function createRoomServer({
         }
         if (b.alias === undefined) return { bot: personalBotOut(user), rooms };
       }
-      if (b?.alias !== undefined && b.alias !== null && typeof b.alias !== 'string') throw new HttpError(400, 'bad_bot_alias', '별칭을 확인해 주세요.');
+      if (b?.alias !== undefined && b.alias !== null && typeof b.alias !== 'string') throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias_3');
       const alias = cleanName(b?.alias ?? '');
-      if ([...alias].length > BOT_ALIAS_MAX) throw new HttpError(400, 'bad_bot_alias', `별칭은 ${BOT_ALIAS_MAX}자까지 정할 수 있어요.`);
+      if ([...alias].length > BOT_ALIAS_MAX) throw new HttpError(400, 'bad_bot_alias', 'errors.bad_bot_alias_4', undefined, { botAliasMax: BOT_ALIAS_MAX });
       const prev = q.personalBot.get(user.id)?.alias || '';
       if (alias === prev) return { bot: personalBotOut(user), rooms };
       if (alias) {
@@ -5856,12 +5873,12 @@ export function createRoomServer({
     //   { platform }          그 플랫폼을 쓰는 내 대화를 모두 풀어요(새 앱이 처음 켤 때, 옛 기본 AI 와 같은 대화를 기본 따르기로 옮김).
     R('POST', '/api/me/bot/unpin', (req, b) => {
       const user = auth(req);
-      hit(`settings:${user.id}`, 60, '설정을 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      hit(`settings:${user.id}`, 60, 'errors.too_fast_8');
       const ids = b?.roomIds;
       const platform = b?.platform;
-      if (ids !== undefined && (!Array.isArray(ids) || ids.length > 500 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0))) throw new HttpError(400, 'bad_rooms', '채널·다이렉트 메시지 목록이 맞지 않아요.');
-      if (platform !== undefined && !aiOk(platform)) throw new HttpError(400, 'bad_ai', '플랫폼을 선택해 주세요.');
-      if (ids === undefined && platform === undefined) throw new HttpError(400, 'bad_rooms', '고정을 풀 채널이나 다이렉트 메시지를 알려 주세요.');
+      if (ids !== undefined && (!Array.isArray(ids) || ids.length > 500 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0))) throw new HttpError(400, 'bad_rooms', 'errors.bad_rooms');
+      if (platform !== undefined && !aiOk(platform)) throw new HttpError(400, 'bad_ai', 'errors.bad_ai');
+      if (ids === undefined && platform === undefined) throw new HttpError(400, 'bad_rooms', 'errors.bad_rooms_2');
       const target = cleanBot(settingOf(user.id, 'bot')).platform;
       const want = new Set(ids || []);
       let unpinned = 0;
@@ -5887,35 +5904,35 @@ export function createRoomServer({
     R('GET', '/api/me/sealed', (req, b, p, url) => {
       const user = auth(req);
       const prefix = url.searchParams.get('prefix') || '';
-      if (prefix && !/^[a-z]{1,20}:$/.test(prefix)) throw new HttpError(400, 'bad_key', '이름이 맞지 않아요.');
+      if (prefix && !/^[a-z]{1,20}:$/.test(prefix)) throw new HttpError(400, 'bad_key', 'errors.bad_key');
       return { items: q.sealedList.all(user.id, `${prefix}%`).map((r) => ({ key: r.key, rev: r.rev, updatedAt: r.updated_at })) };
     }),
     R('GET', '/api/me/sealed/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})', (req, b, [key]) => {
       const user = auth(req);
-      if (!SEALED_KEY_RE.test(key)) throw new HttpError(404, 'unknown_sealed', '알 수 없는 값이에요.');
+      if (!SEALED_KEY_RE.test(key)) throw new HttpError(404, 'unknown_sealed', 'errors.unknown_sealed');
       const row = q.sealedGet.get(user.id, key);
       return row ? { key, rev: row.rev, body: row.body, updatedAt: row.updated_at } : { key, rev: 0, body: null, updatedAt: null };
     }),
     R('PUT', '/api/me/sealed/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})', T((req, b, [key]) => {
       const user = auth(req);
       const m = SEALED_KEY_RE.exec(key);
-      if (!m) throw new HttpError(404, 'unknown_sealed', '알 수 없는 값이에요.');
+      if (!m) throw new HttpError(404, 'unknown_sealed', 'errors.unknown_sealed');
       // 방 기억은 내가 구성원인 대화에만 써요(다른 번호로 서버 저장소를 쓰지 못하게).
-      if (m[1] === 'botmem' && !q.member.get(Number(m[2]), user.id)) throw new HttpError(403, 'not_member', '구성원만 저장할 수 있어요.'); // 방이 있는지·종류를 알리지 않음
-      hit(`sealed:${user.id}`, 240, '저장을 너무 자주 하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      if (m[1] === 'botmem' && !q.member.get(Number(m[2]), user.id)) throw new HttpError(403, 'not_member', 'errors.not_member_2'); // 방이 있는지·종류를 알리지 않음
+      hit(`sealed:${user.id}`, 240, 'errors.too_fast_9');
       requireDiskSpace();
       const baseRev = b?.baseRev;
-      if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
+      if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', 'errors.bad_rev');
       const body = b?.body;
-      if (typeof body !== 'string' || !body || body.length > SEALED_BODY_MAX) throw new HttpError(400, 'bad_sealed', `저장할 값이 없거나 너무 커요(${SEALED_BODY_MAX / 1024}KB까지).`);
+      if (typeof body !== 'string' || !body || body.length > SEALED_BODY_MAX) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_4', undefined, { sealedBodyMax: SEALED_BODY_MAX / 1024 });
       const head = body.split('.', 3);
-      if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
-      if (head[1] !== m[1] || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      if (head[0] !== 's1' || body.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_2');
+      if (head[1] !== m[1] || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_3');
       const row = q.sealedGet.get(user.id, key);
       const cur = row?.rev || 0;
-      if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요. 합친 뒤 다시 저장해 주세요.', { key, rev: cur, body: row?.body ?? null, updatedAt: row?.updated_at ?? null });
-      if (!row && q.sealedCount.get(user.id).n >= SEALED_KEYS_MAX) throw new HttpError(409, 'too_many', '저장할 수 있는 수를 넘었어요.');
-      if (q.sealedBytes.get(user.id, key).n + body.length > SEALED_USER_BYTES_MAX) throw new HttpError(409, 'too_large', '저장할 수 있는 크기를 넘었어요. 사용하지 않는 봇 기억을 삭제해 주세요.');
+      if (cur !== baseRev) throw new HttpError(409, 'stale', 'errors.stale', { key, rev: cur, body: row?.body ?? null, updatedAt: row?.updated_at ?? null });
+      if (!row && q.sealedCount.get(user.id).n >= SEALED_KEYS_MAX) throw new HttpError(409, 'too_many', 'errors.too_many');
+      if (q.sealedBytes.get(user.id, key).n + body.length > SEALED_USER_BYTES_MAX) throw new HttpError(409, 'too_large', 'errors.too_large_2');
       const prevMs = row ? Date.parse(row.updated_at) || 0 : 0;
       const updatedAt = new Date(Math.max(Date.now(), prevMs + 1)).toISOString();
       q.sealedPut.run(user.id, key, baseRev + 1, body, updatedAt);
@@ -5931,13 +5948,13 @@ export function createRoomServer({
     R('GET', '/api/me/memos', (req) => ({ memos: q.memoList.all(auth(req).id).map(memoOut) })),
     R('POST', '/api/me/memos', T((req, b) => {
       const user = auth(req);
-      hit(`memo:${user.id}`, 240, '메모를 너무 자주 저장하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      hit(`memo:${user.id}`, 240, 'errors.too_fast_10');
       requireDiskSpace();
       const id = b?.id;
-      if (typeof id !== 'string' || !MEMO_ID_RE.test(id)) throw new HttpError(400, 'bad_memo_id', '메모 번호가 맞지 않아요.');
+      if (typeof id !== 'string' || !MEMO_ID_RE.test(id)) throw new HttpError(400, 'bad_memo_id', 'errors.bad_memo_id');
       memoSealed(b?.sealed, 1);
-      if (q.memoTaken.get(id)) throw new HttpError(409, 'memo_exists', '이미 있는 메모 번호예요.');
-      if (q.memoCount.get(user.id).n >= MEMO_COUNT_MAX) throw new HttpError(409, 'too_many', `메모는 ${MEMO_COUNT_MAX.toLocaleString('ko-KR')}개까지 둘 수 있어요. 쓰지 않는 메모를 지워 주세요.`);
+      if (q.memoTaken.get(id)) throw new HttpError(409, 'memo_exists', 'errors.memo_exists');
+      if (q.memoCount.get(user.id).n >= MEMO_COUNT_MAX) throw new HttpError(409, 'too_many', 'errors.too_many_2', undefined, { max: MEMO_COUNT_MAX });
       const at = new Date().toISOString();
       q.memoAdd.run(id, user.id, b.sealed, b.pinned === true ? 1 : 0, at, at);
       sendTo(user.id, { type: 'memo.changed', id });
@@ -5945,28 +5962,28 @@ export function createRoomServer({
     })),
     R('PATCH', '/api/me/memos/([A-Za-z0-9_-]{22})', T((req, b, [id]) => {
       const user = auth(req);
-      hit(`memo:${user.id}`, 240, '메모를 너무 자주 저장하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      hit(`memo:${user.id}`, 240, 'errors.too_fast_10');
       const row = q.memoGet.get(id, user.id);
-      if (!row) throw new HttpError(404, 'no_memo', '메모를 찾을 수 없어요.');
+      if (!row) throw new HttpError(404, 'no_memo', 'errors.no_memo');
       const prevMs = Date.parse(row.updated_at) || 0;
       const at = new Date(Math.max(Date.now(), prevMs + 1)).toISOString();
       if (b?.sealed !== undefined) {
         const baseRev = b?.baseRev;
-        if (!Number.isSafeInteger(baseRev) || baseRev < 1) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
-        if (row.rev !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 고쳤어요. 새로 읽은 뒤 다시 고쳐 주세요.', memoOut(row));
+        if (!Number.isSafeInteger(baseRev) || baseRev < 1) throw new HttpError(400, 'bad_rev', 'errors.bad_rev');
+        if (row.rev !== baseRev) throw new HttpError(409, 'stale', 'errors.stale_2', memoOut(row));
         requireDiskSpace();
         memoSealed(b.sealed, baseRev + 1);
-        if (!q.memoEdit.run(b.sealed, baseRev + 1, at, id, user.id, baseRev).changes) throw new HttpError(409, 'stale', '다른 기기에서 먼저 고쳤어요. 새로 읽은 뒤 다시 고쳐 주세요.', memoOut(q.memoGet.get(id, user.id)));
+        if (!q.memoEdit.run(b.sealed, baseRev + 1, at, id, user.id, baseRev).changes) throw new HttpError(409, 'stale', 'errors.stale_2', memoOut(q.memoGet.get(id, user.id)));
       } else if (typeof b?.pinned === 'boolean') {
         q.memoPin.run(b.pinned ? 1 : 0, at, id, user.id);
-      } else throw new HttpError(400, 'bad_request', '바꿀 것이 없어요.');
+      } else throw new HttpError(400, 'bad_request', 'errors.bad_request_2');
       sendTo(user.id, { type: 'memo.changed', id });
       return { memo: memoOut(q.memoGet.get(id, user.id)) };
     })),
     R('DELETE', '/api/me/memos/([A-Za-z0-9_-]{22})', T((req, b, [id]) => {
       const user = auth(req);
-      hit(`memo:${user.id}`, 240, '메모를 너무 자주 저장하고 있어요. 잠시 뒤에 다시 시도해 주세요.');
-      if (!q.memoDelete.run(id, user.id).changes) throw new HttpError(404, 'no_memo', '메모를 찾을 수 없어요.');
+      hit(`memo:${user.id}`, 240, 'errors.too_fast_10');
+      if (!q.memoDelete.run(id, user.id).changes) throw new HttpError(404, 'no_memo', 'errors.no_memo');
       sendTo(user.id, { type: 'memo.changed', id });
       return { deleted: true };
     })),
@@ -5989,21 +6006,21 @@ export function createRoomServer({
       const roomId = Number(id);
       visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
-      hit(`workspace:${user.id}`, 240, '작업 공간 상태를 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      hit(`workspace:${user.id}`, 240, 'errors.too_fast_11');
       const baseRev = b?.baseRev;
-      if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
+      if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', 'errors.bad_rev');
       const state = b?.state;
-      if (!WORKSPACE_STATES.includes(state)) throw new HttpError(400, 'bad_state', '작업 공간 상태가 맞지 않아요.');
+      if (!WORKSPACE_STATES.includes(state)) throw new HttpError(400, 'bad_state', 'errors.bad_state');
       const platform = b?.platform ?? '';
-      if (platform !== '' && !aiOk(platform)) throw new HttpError(400, 'bad_platform', '플랫폼 이름이 맞지 않아요.');
+      if (platform !== '' && !aiOk(platform)) throw new HttpError(400, 'bad_platform', 'errors.bad_platform_2');
       const sealed = b?.sealed;
-      if (typeof sealed !== 'string' || !sealed || sealed.length > WORKSPACE_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '저장할 값이 없거나 너무 커요.');
+      if (typeof sealed !== 'string' || !sealed || sealed.length > WORKSPACE_SEALED_MAX) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_5');
       const head = sealed.split('.', 3);
-      if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
-      if (head[1] !== 'ws' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_2');
+      if (head[1] !== 'ws' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_3');
       const row = q.wsGet.get(roomId, user.id);
       const cur = row?.rev || 0;
-      if (cur !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', row ? { exists: true, state: row.state, platform: row.platform, rev: row.rev, sealed: row.sealed, updatedAt: row.updated_at } : { exists: false, rev: 0 });
+      if (cur !== baseRev) throw new HttpError(409, 'stale', 'errors.stale_3', row ? { exists: true, state: row.state, platform: row.platform, rev: row.rev, sealed: row.sealed, updatedAt: row.updated_at } : { exists: false, rev: 0 });
       const prevMs = row ? Date.parse(row.updated_at) || 0 : 0;
       const updatedAt = new Date(Math.max(Date.now(), prevMs + 1)).toISOString();
       q.wsPut.run(roomId, user.id, state, platform, baseRev + 1, sealed, updatedAt);
@@ -6019,7 +6036,7 @@ export function createRoomServer({
       const roomId = Number(id);
       visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
-      hit(`workspace:${user.id}`, 240, '작업 공간 상태를 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      hit(`workspace:${user.id}`, 240, 'errors.too_fast_11');
       const deleted = q.wsDelete.run(roomId, user.id).changes > 0;
       if (deleted) sendTo(user.id, { type: 'workspace.changed', roomId, exists: false });
       return { deleted };
@@ -6031,7 +6048,7 @@ export function createRoomServer({
       visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
       const value = b?.value ?? null;
-      if (value !== null && !BOT_OTHERS.includes(value)) throw new HttpError(400, 'bad_bot_others', '설정 값이 맞지 않아요.');
+      if (value !== null && !BOT_OTHERS.includes(value)) throw new HttpError(400, 'bad_bot_others', 'errors.bad_bot_others');
       q.setBotOthers.run(value, roomId, user.id);
       memberChanged(roomId, user.id);
       return { botOthers: value, botOthersOff: botOthersOffOf(q.member.get(roomId, user.id)) };
@@ -6071,7 +6088,7 @@ export function createRoomServer({
     R('PATCH', '/api/me/push-prefs', (req, b) => {
       const user = auth(req);
       const next = pushPrefsOf(user.id);
-      const bad = () => new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+      const bad = () => new HttpError(400, 'bad_setting', 'errors.bad_setting');
       for (const k of ['enabled', 'deferToMac']) {
         if (b[k] === undefined) continue;
         if (typeof b[k] !== 'boolean') throw bad();
@@ -6084,12 +6101,12 @@ export function createRoomServer({
       if (b.tz !== undefined) {
         let ok = typeof b.tz === 'string' && b.tz.length <= 64;
         try { if (ok) new Intl.DateTimeFormat('en', { timeZone: b.tz }); } catch { ok = false; }
-        if (!ok) throw new HttpError(400, 'bad_tz', '시간대가 맞지 않아요.');
+        if (!ok) throw new HttpError(400, 'bad_tz', 'errors.bad_tz');
         next.tz = b.tz;
       }
       if (b.quiet !== undefined) {
         const v = b.quiet;
-        if (v !== null && !(v && typeof v === 'object' && HHMM_RE.test(v.from) && HHMM_RE.test(v.to) && v.from !== v.to)) throw new HttpError(400, 'bad_quiet', '방해 금지 시간이 맞지 않아요.');
+        if (v !== null && !(v && typeof v === 'object' && HHMM_RE.test(v.from) && HHMM_RE.test(v.to) && v.from !== v.to)) throw new HttpError(400, 'bad_quiet', 'errors.bad_quiet');
         next.quiet = v === null ? null : { from: v.from, to: v.to };
       }
       q.setPushPrefs.run(user.id, JSON.stringify(next));
@@ -6107,18 +6124,18 @@ export function createRoomServer({
       const u = auth(req);
       refuseOldBody(b, 'newPassword', 'currentPassword');
       const name = cleanName(b.name ?? u.name);
-      if (!name) throw new HttpError(400, 'bad_name', '이름을 입력해 주세요.');
+      if (!name) throw new HttpError(400, 'bad_name', 'errors.bad_name');
       const title = cleanTitle(b.title ?? u.title);
       // 프로필: 상태 메시지(60자), 아바타 색(0~5 또는 자동), 사진(줄인 data URL, 빈 값이면 지움)
       // 글자·숫자가 아닌 값(배열·객체·불리언)은 다른 값으로 바꿔 저장하지 않고 거절합니다.
-      if (b.statusText !== undefined && typeof b.statusText !== 'string') throw new HttpError(400, 'bad_status', '상태 메시지는 글자로 입력해 주세요.');
+      if (b.statusText !== undefined && typeof b.statusText !== 'string') throw new HttpError(400, 'bad_status', 'errors.bad_status_2');
       // 상태 메시지는 다른 사람의 화면에 이름 옆에 보이므로, 이름처럼 보이지 않는 글자(제어·서식 문자)를 뺍니다.
       const statusText = b.statusText === undefined ? (u.status_text || '') : cutVisible(stripHidden(b.statusText, ' ').replace(/\s+/g, ' ').trim(), 60);
       const tone = b.tone === undefined ? (Number.isInteger(u.tone) ? u.tone : null) : b.tone;
-      if (tone !== null && !(typeof tone === 'number' && Number.isInteger(tone) && tone >= 0 && tone <= 5)) throw new HttpError(400, 'bad_tone', '선택할 수 없는 색이에요.');
-      if (b.photo !== undefined && typeof b.photo !== 'string') throw new HttpError(400, 'bad_photo', '사용할 수 없는 사진이에요. 작은 PNG·JPEG·WebP로 올려 주세요.');
+      if (tone !== null && !(typeof tone === 'number' && Number.isInteger(tone) && tone >= 0 && tone <= 5)) throw new HttpError(400, 'bad_tone', 'errors.bad_tone');
+      if (b.photo !== undefined && typeof b.photo !== 'string') throw new HttpError(400, 'bad_photo', 'errors.bad_photo');
       const photo = b.photo === undefined ? (u.photo || '') : b.photo;
-      if (photo && (photo.length > PHOTO_MAX || !PHOTO_RE.test(photo))) throw new HttpError(400, 'bad_photo', '사용할 수 없는 사진이에요. 작은 PNG·JPEG·WebP로 올려 주세요.');
+      if (photo && (photo.length > PHOTO_MAX || !PHOTO_RE.test(photo))) throw new HttpError(400, 'bad_photo', 'errors.bad_photo');
       const photoChanged = photo !== (u.photo || '');
       const photoV = (u.photo_v || 0) + (photoChanged ? 1 : 0); // 지울 때도 올립니다(0 으로 되돌리면 다음 사진이 예전 번호를 다시 쓰게 됩니다).
       const profileChanged = statusText !== (u.status_text || '') || tone !== (Number.isInteger(u.tone) ? u.tone : null) || photoChanged;
@@ -6129,13 +6146,13 @@ export function createRoomServer({
       let pair;
       if (changingPassword) {
         const ip = clientIp(req);
-        requireNotLocked(u.email, ip, '시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.');
+        requireNotLocked(u.email, ip, 'errors.locked_3');
         q.addFailure.run(u.email, ip, now());
-        if (!verifyLogin(u, b.currentLoginKey)) throw new HttpError(400, 'bad_password', '지금 비밀번호가 맞지 않아요.');
+        if (!verifyLogin(u, b.currentLoginKey)) throw new HttpError(400, 'bad_password', 'errors.bad_password');
         passwordOk(u.email, ip);
         next = loginValues(b);
         pair = keyPairValues(b);
-        if (pair.publicKey !== u.public_key || pair.signPublicKey !== u.sign_public_key) throw new HttpError(400, 'bad_account_keys', '비밀번호를 바꿀 때는 계정 정보를 새로 만들 수 없어요.');
+        if (pair.publicKey !== u.public_key || pair.signPublicKey !== u.sign_public_key) throw new HttpError(400, 'bad_account_keys', 'errors.bad_account_keys_3');
       }
       tx(() => {
         q.updateUser.run(name, title, statusText, tone, photo, photoV, u.id);
@@ -6164,7 +6181,7 @@ export function createRoomServer({
     R('GET', '/api/me/stage-presets', (req) => ({ presets: q.presets.all(auth(req).id).map(presetOut) })),
     R('POST', '/api/me/stage-presets', T((req, b) => {
       const user = auth(req);
-      if (q.presetCount.get(user.id).n >= PRESET.max) throw new HttpError(400, 'too_many_presets', `내 방식은 ${PRESET.max}개까지예요. 사용하지 않는 방식을 삭제해 주세요.`);
+      if (q.presetCount.get(user.id).n >= PRESET.max) throw new HttpError(400, 'too_many_presets', 'errors.too_many_presets', undefined, { max: PRESET.max });
       const v = presetValues(user.id, b);
       const t = now();
       const id = Number(q.insertPreset.run(user.id, v.name, v.nameKey, v.stages, v.flow, v.guide, v.link, t, t).lastInsertRowid);
@@ -6173,21 +6190,21 @@ export function createRoomServer({
     R('PATCH', '/api/me/stage-presets/(\\d+)', T((req, b, [id]) => {
       const user = auth(req);
       const cur = q.preset.get(Number(id), user.id);
-      if (!cur) throw new HttpError(404, 'no_preset', '진행 방식을 찾을 수 없어요.');
+      if (!cur) throw new HttpError(404, 'no_preset', 'errors.no_preset');
       const v = presetValues(user.id, b, cur);
       q.updatePreset.run(v.name, v.nameKey, v.stages, v.flow, v.guide, v.link, now(), cur.id, user.id);
       return { preset: presetOut(q.preset.get(cur.id, user.id)) };
     })),
     R('DELETE', '/api/me/stage-presets/(\\d+)', (req, b, [id]) => {
       const user = auth(req);
-      if (!q.deletePreset.run(Number(id), user.id).changes) throw new HttpError(404, 'no_preset', '진행 방식을 찾을 수 없어요.');
+      if (!q.deletePreset.run(Number(id), user.id).changes) throw new HttpError(404, 'no_preset', 'errors.no_preset');
       return { ok: true };
     }),
     // 프로필 사진: 내가 볼 수 있는 사람(전체 워크스페이스 구성원 모두, 같은 회사, 팀 공간·방을 함께 쓰는 사람 등. visibleSet)의 것만 받습니다.
     R('GET', '/api/users/(\\d+)/photo', (req, b, [id]) => {
       const user = auth(req);
       const target = Number(id);
-      if (!canSee(user, target)) throw new HttpError(404, 'not_found', '사진을 찾지 못했어요.');
+      if (!canSee(user, target)) throw new HttpError(404, 'not_found', 'errors.not_found_2');
       return { photo: q.userPhoto.get(target)?.photo || '' };
     }),
     // 사람 찾기·초대 목록: spaceId 를 주면 그 워크스페이스 구성원 안에서 찾습니다(전체 워크스페이스면 회사와 상관없이 모든 사용자, 팀 공간이면 그 공간 구성원만).
@@ -6260,12 +6277,12 @@ export function createRoomServer({
     R('POST', '/api/admin/users/(\\d+)/reset-password', (req, b, [id]) => {
       const admin = adminOnly(req);
       const target = q.userById.get(Number(id));
-      if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
-      if (target.id === admin.id) throw new HttpError(400, 'self', '내 비밀번호는 설정 › 계정에서 바꿔 주세요.');
-      if (orgOf(target)) throw new HttpError(403, 'org_owned', '회사 계정은 본인이 비밀번호 재설정을 진행해 주세요.');
+      if (!target || target.status === 'deleted') throw new HttpError(404, 'no_user', 'errors.no_user');
+      if (target.id === admin.id) throw new HttpError(400, 'self', 'errors.self_2');
+      if (orgOf(target)) throw new HttpError(403, 'org_owned', 'errors.org_owned_2');
       // 쓰고 있는 계정만 재설정합니다. 승인 대기 계정을 재설정하면 본인이 정한 비밀번호가 덮여, 승인된 뒤에도 못 들어오게 됩니다.
       if (target.status !== 'active') {
-        throw new HttpError(400, 'not_active', target.status === 'pending' ? '승인 대기 중인 계정이에요. 먼저 승인해 주세요.' : '사용이 중지된 계정이에요. 먼저 다시 쓰게 해 주세요.');
+        throw new HttpError(400, 'not_active', target.status === 'pending' ? 'errors.not_active_2' : 'errors.not_active_3');
       }
       const temp = loginValues(b);
       const at = now();
@@ -6301,11 +6318,11 @@ export function createRoomServer({
     R('PATCH', '/api/org/admins/(\\d+)', (req, b, [id]) => {
       const user = auth(req);
       const org = orgOf(user);
-      if (!org || user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', '서브 관리자는 회사 대표 관리자가 정해요.');
-      if (typeof b?.sub !== 'boolean') throw new HttpError(400, 'bad_request', '요청 내용이 올바르지 않아요.');
+      if (!org || user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', 'errors.not_org_admin_2');
+      if (typeof b?.sub !== 'boolean') throw new HttpError(400, 'bad_request', 'errors.bad_request');
       const target = q.userById.get(Number(id));
-      if (!target || target.status !== 'active' || orgOf(target) !== org) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
-      if (target.org_admin === 1) throw new HttpError(409, 'org_main_admin', '회사 관리자는 서브 관리자로 바꿀 수 없어요.');
+      if (!target || target.status !== 'active' || orgOf(target) !== org) throw new HttpError(404, 'no_user', 'errors.no_user');
+      if (target.org_admin === 1) throw new HttpError(409, 'org_main_admin', 'errors.org_main_admin');
       const next = b.sub ? 2 : 0;
       if (target.org_admin !== next) {
         q.setOrgAdmin.run(next, target.id);
@@ -6318,10 +6335,10 @@ export function createRoomServer({
     // 회사 대표 관리자 인계: 현재 대표만 같은 회사의 활성 구성원에게 대표 자리를 넘깁니다.
     R('PATCH', '/api/org/admins/main/(\\d+)', (req, b, [id]) => {
       const user = orgAdminOnly(req);
-      if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', '회사 대표 관리자만 대표 자리를 넘길 수 있어요.');
+      if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', 'errors.not_org_admin_3');
       const org = orgOf(user);
       const target = q.userById.get(Number(id));
-      if (!target || target.status !== 'active' || orgOf(target) !== org) throw new HttpError(404, 'no_user', '같은 회사의 활성 구성원을 찾을 수 없어요.');
+      if (!target || target.status !== 'active' || orgOf(target) !== org) throw new HttpError(404, 'no_user', 'errors.no_user_2');
       if (target.id === user.id) return { user: selfUser(target) };
       setOrgAdmin(user, target, true);
       return { user: selfUser(q.userById.get(target.id)) };
@@ -6341,9 +6358,9 @@ export function createRoomServer({
     // 가입 때 메일 인증번호를 받지 않는 서버에서는 고를 수 없어요(409). 서브 관리자·앱 관리자는 바꾸지 못해요(403).
     R('PATCH', '/api/org/settings', (req, b) => {
       const user = orgAdminOnly(req);
-      if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', '가입 방식은 회사 대표 관리자가 정해요.');
-      if (typeof b?.autoApprove !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
-      if (b.autoApprove && !signupCode) throw new HttpError(409, 'signup_code_off', '이 서버는 가입 때 이메일 인증을 하지 않아 선택할 수 없어요.');
+      if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', 'errors.not_org_admin_4');
+      if (typeof b?.autoApprove !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      if (b.autoApprove && !signupCode) throw new HttpError(409, 'signup_code_off', 'errors.signup_code_off');
       const org = orgOf(user);
       if (orgAutoApprove(org) !== b.autoApprove) {
         q.setOrgSettings.run(org, b.autoApprove ? 1 : 0, now(), user.id);
@@ -6355,11 +6372,11 @@ export function createRoomServer({
     // 회사 관리자(대표·서브)가 같은 회사 계정을 워크스페이스 구성원 목록·사람 찾기에서 숨기거나 다시 보이게 해요(다른 회사·공개 메일 계정은 없는 사람처럼 404).
     R('PATCH', '/api/org/users/(\\d+)/hidden', (req, b, [id]) => {
       const user = orgAdminOnly(req);
-      if (typeof b?.hidden !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+      if (typeof b?.hidden !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
       const target = q.userById.get(Number(id));
-      if (!target || target.status === 'deleted' || orgOf(target) !== orgOf(user)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (!target || target.status === 'deleted' || orgOf(target) !== orgOf(user)) throw new HttpError(404, 'no_user', 'errors.no_user');
       // 서브 관리자는 대표 회사 관리자와 앱 관리자 계정을 숨기거나 다시 보이게 하지 못해요(대표는 회사 안 누구든).
-      if (!orgCanHide(user, target)) throw new HttpError(403, 'org_hide_denied', '회사 관리자와 앱 관리자 계정은 대표 회사 관리자만 숨길 수 있어요.');
+      if (!orgCanHide(user, target)) throw new HttpError(403, 'org_hide_denied', 'errors.org_hide_denied');
       setDirectoryHidden(user, target, b.hidden, false);
       const after = q.userById.get(target.id);
       return { user: { ...publicUser(after), ...hiddenMark(user, after) } };
@@ -6373,9 +6390,9 @@ export function createRoomServer({
     R('PATCH', '/api/org/users/(\\d+)', (req, b, [id]) => {
       const user = orgAdminOnly(req);
       const target = q.userById.get(Number(id));
-      if (!target || target.approval_by !== 'org' || orgOf(target) !== orgOf(user)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
-      if (!['active', 'rejected'].includes(b.status)) throw new HttpError(400, 'bad_status', '상태 값이 맞지 않아요.');
-      if (target.status !== 'pending') throw new HttpError(409, 'not_pending', '이미 처리한 신청이에요.');
+      if (!target || target.approval_by !== 'org' || orgOf(target) !== orgOf(user)) throw new HttpError(404, 'no_user', 'errors.no_user');
+      if (!['active', 'rejected'].includes(b.status)) throw new HttpError(400, 'bad_status', 'errors.bad_status');
+      if (target.status !== 'pending') throw new HttpError(409, 'not_pending', 'errors.not_pending');
       const spaceKeys = b.status === 'active' ? keyList(b.spaceKeys, 'version') : [];
       changeStatus(user, target, b.status === 'active' ? 'active' : 'disabled', spaceKeys, b.status === 'active' ? 'org.approve' : 'org.reject');
       return { user: selfUser(q.userById.get(target.id)) };
@@ -6384,11 +6401,11 @@ export function createRoomServer({
     R('POST', '/api/dm', T((req, b) => {
       const user = auth(req);
       const target = q.userById.get(Number(b.userId));
-      if (!target || target.status !== 'active') throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
-      if (target.id === user.id) throw new HttpError(400, 'self_dm', '나와는 다이렉트 메시지를 시작할 수 없어요.');
+      if (!target || target.status !== 'active') throw new HttpError(404, 'no_user', 'errors.no_user');
+      if (target.id === user.id) throw new HttpError(400, 'self_dm', 'errors.self_dm');
       // 내가 볼 수 있는 사람(전체 워크스페이스 구성원 모두, 같은 회사, 팀 공간·방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람)과만 열 수 있습니다. 대화는 두 사람 사이에 하나이고,
       // 저장은 전체 공간에 합니다(팀 공간 구성원이 바뀌어도 대화가 사라지지 않게). 화면에서는 두 사람이 함께 있는 공간마다 보입니다.
-      if (!q.sharedSpace.get(user.id, target.id) || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (!q.sharedSpace.get(user.id, target.id) || !canSee(user, target.id)) throw new HttpError(404, 'no_user', 'errors.no_user');
       if (q.pairBlocked.get(user.id, target.id)) throw dmUnavailable();
       const key = `${Math.min(user.id, target.id)}:${Math.max(user.id, target.id)}`;
       let room = q.roomByDm.get(key);
@@ -6413,18 +6430,18 @@ export function createRoomServer({
     // 회사 관리자와 서브 관리자가 워크스페이스를 만들고 첫 공간 관리자가 됩니다.
     R('POST', '/api/spaces', (req, b) => {
       const user = auth(req);
-      if (!(user.org_admin && orgOf(user))) throw new HttpError(403, 'not_admin', '워크스페이스는 회사 관리자만 만들어요.');
+      if (!(user.org_admin && orgOf(user))) throw new HttpError(403, 'not_admin', 'errors.not_admin_2');
       const name = clean(b.name, 30);
-      if (!name) throw new HttpError(400, 'bad_name', '워크스페이스 이름을 입력해 주세요.');
+      if (!name) throw new HttpError(400, 'bad_name', 'errors.bad_name_4');
       const parentId = b.parentId === undefined || b.parentId === null ? null : Number(b.parentId);
-      if (parentId !== null && (!Number.isSafeInteger(parentId) || parentId <= 0)) throw new HttpError(400, 'bad_parent', '상위 워크스페이스가 올바르지 않아요.');
+      if (parentId !== null && (!Number.isSafeInteger(parentId) || parentId <= 0)) throw new HttpError(400, 'bad_parent', 'errors.bad_parent_2');
       const parent = parentId === null ? null : q.space.get(parentId);
-      if (parentId !== null && (!parent || parent.deleted_at || (!parent.is_default && !canManageSpace(parent, user)))) throw new HttpError(403, 'parent_forbidden', '상위 워크스페이스를 관리할 수 없어요.');
+      if (parentId !== null && (!parent || parent.deleted_at || (!parent.is_default && !canManageSpace(parent, user)))) throw new HttpError(403, 'parent_forbidden', 'errors.parent_forbidden');
       const project = b.project === true;
-      if (project && parentId === null) throw new HttpError(400, 'project_parent_required', '여러 회사 프로젝트는 상위 워크스페이스가 필요해요.');
-      if (parent && !parent.is_default && parent.org && parent.org !== orgOf(user) && !project) throw new HttpError(403, 'parent_org_mismatch', '회사 워크스페이스 아래에는 같은 회사 공간만 만들 수 있어요.');
+      if (project && parentId === null) throw new HttpError(400, 'project_parent_required', 'errors.project_parent_required');
+      if (parent && !parent.is_default && parent.org && parent.org !== orgOf(user) && !project) throw new HttpError(403, 'parent_org_mismatch', 'errors.parent_org_mismatch');
       const org = project ? '' : orgOf(user);
-      if (q.liveSiblingByName.get(org, parentId, name)) throw new HttpError(409, 'space_exists', '같은 위치에 같은 이름의 워크스페이스가 이미 있어요.');
+      if (q.liveSiblingByName.get(org, parentId, name)) throw new HttpError(409, 'space_exists', 'errors.space_exists');
       const t = now();
       const id = Number(q.insertSpace.run(name, clean(b.description, 200), user.id, t, org, parentId).lastInsertRowid);
       q.addSpaceMember.run(id, user.id, 1, t);
@@ -6437,12 +6454,12 @@ export function createRoomServer({
       const withStages = b.defaultStages !== undefined;
       const stageOnly = withStages && b.name === undefined && b.description === undefined;
       const s = stageOnly ? q.space.get(Number(id)) : manageSpace(Number(id), user);
-      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
-      if (withStages && !canSetSpaceStages(s, user)) throw new HttpError(403, 'not_space_admin', '워크스페이스 관리자만 할 수 있어요.');
+      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', 'errors.no_space');
+      if (withStages && !canSetSpaceStages(s, user)) throw new HttpError(403, 'not_space_admin', 'errors.not_space_admin');
       const current = spaceOut(s, user);
       const name = b.name === undefined ? s.name : clean(b.name, 30);
       const description = b.description === undefined ? s.description : clean(b.description, 200);
-      if (!name) throw new HttpError(400, 'bad_name', '워크스페이스 이름을 입력해 주세요.');
+      if (!name) throw new HttpError(400, 'bad_name', 'errors.bad_name_4');
       let stages = s.default_stages;
       if (withStages) {
         if (b.defaultStages === null) stages = null;
@@ -6459,15 +6476,15 @@ export function createRoomServer({
       if (b.expected !== undefined) {
         const fields = Object.keys(changed).filter(field => b[field] !== undefined);
         if (!b.expected || typeof b.expected !== 'object' || Array.isArray(b.expected) || !fields.every(field => Object.hasOwn(b.expected, field))) {
-          throw new HttpError(400, 'bad_request', '수정 전의 설정 값이 필요해요.');
+          throw new HttpError(400, 'bad_request', 'errors.bad_request_3');
         }
         if (fields.some(field => changed[field] && !isDeepStrictEqual(b.expected[field], current[field]))) {
-          throw new HttpError(409, 'space_settings_changed', '다른 관리자가 설정을 수정했어요. 두 값을 확인해 주세요.', {space: current});
+          throw new HttpError(409, 'space_settings_changed', 'errors.space_settings_changed', {space: current});
         }
       }
       if (changed.name) {
         const same = q.liveSiblingByName.get(s.org, s.parent_id, name);
-        if (same && same.id !== s.id) throw new HttpError(409, 'space_exists', '같은 위치에 같은 이름의 워크스페이스가 이미 있어요.');
+        if (same && same.id !== s.id) throw new HttpError(409, 'space_exists', 'errors.space_exists');
       }
       if (!Object.values(changed).some(Boolean)) return {space: current};
       q.updateSpace.run(name, description, stages, s.id);
@@ -6479,11 +6496,11 @@ export function createRoomServer({
     R('POST', '/api/spaces/(\\d+)/delete', (req, b, [id]) => {
       const user = auth(req);
       const s = q.space.get(Number(id));
-      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
-      if (s.is_default) throw new HttpError(400, 'default_space', '전체 워크스페이스는 삭제할 수 없어요.');
-      if (!canDeleteSpace(s, user)) throw new HttpError(403, 'not_admin', '워크스페이스는 그 회사의 관리자만 삭제할 수 있어요.');
+      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', 'errors.no_space');
+      if (s.is_default) throw new HttpError(400, 'default_space', 'errors.default_space_2');
+      if (!canDeleteSpace(s, user)) throw new HttpError(403, 'not_admin', 'errors.not_admin_3');
       const rooms = q.spaceRoomCount.get(s.id).n;
-      if (rooms && b.confirm !== true) throw new HttpError(409, 'has_rooms', `채널이 ${rooms}개 남아 있어요.`);
+      if (rooms && b.confirm !== true) throw new HttpError(409, 'has_rooms', 'errors.has_rooms', undefined, { rooms });
       const members = [...spaceIds(s.id)];
       const roomIds = new Set(q.spaceRoomIds.all(s.id).map((r) => r.id));
       q.setSpaceDeleted.run(now(), user.id, s.id);
@@ -6503,9 +6520,9 @@ export function createRoomServer({
     R('POST', '/api/spaces/(\\d+)/restore', (req, b, [id]) => {
       const admin = auth(req);
       const s = q.space.get(Number(id));
-      if (!s || !s.deleted_at) throw new HttpError(404, 'no_space', '삭제한 워크스페이스를 찾을 수 없어요.');
-      if (!canDeleteSpace(s, admin)) throw new HttpError(403, 'not_admin', '워크스페이스는 그 회사의 관리자만 되살릴 수 있어요.');
-      if (q.liveSiblingByName.get(s.org, s.parent_id, s.name)) throw new HttpError(409, 'space_exists', '같은 위치에 같은 이름의 워크스페이스가 있어요. 그 이름을 바꾼 뒤 되살려 주세요.');
+      if (!s || !s.deleted_at) throw new HttpError(404, 'no_space', 'errors.no_space_2');
+      if (!canDeleteSpace(s, admin)) throw new HttpError(403, 'not_admin', 'errors.not_admin_4');
+      if (q.liveSiblingByName.get(s.org, s.parent_id, s.name)) throw new HttpError(409, 'space_exists', 'errors.space_exists_2');
       q.setSpaceDeleted.run(null, null, s.id);
       audit(admin, 'space.restore', { space: s });
       spaceIdCache.delete(s.id);
@@ -6531,7 +6548,7 @@ export function createRoomServer({
     R('GET', '/api/spaces/(\\d+)/members', (req, b, [id]) => {
       const user = auth(req);
       const s = q.space.get(Number(id));
-      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+      if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', 'errors.no_space');
       return { space: spaceOut(s, user), members: spaceMembersFor(s, user) };
     }),
     // 구성원으로 넣을 사람 찾기: 아직 이 공간에 없는 사람. 회사 워크스페이스는 그 회사 사람만, 여러 회사 프로젝트는 모두(공간 관리자만)
@@ -6556,11 +6573,11 @@ export function createRoomServer({
       // 구성원을 넣는 일은 그 공간의 구성원인 공간 관리자만 합니다. 서버 관리자여도 그 공간의 구성원이 아니면 스스로 들어가거나
       // 남을 넣을 수 없습니다(공간의 대화는 구성원만 읽습니다. 서버 관리자가 스스로 구성원이 되어 열쇠를 받는 길을 두지 않습니다).
       // 공간 관리자가 없어진 공간은 서버 관리자가 기존 구성원 가운데 한 사람을 공간 관리자로 지정해 되살립니다(PATCH …/members/:id).
-      if (!q.spaceMember.get(s.id, user.id)?.is_admin) throw new HttpError(403, 'not_space_member_admin', '구성원은 워크스페이스 관리자만 추가할 수 있어요.');
+      if (!q.spaceMember.get(s.id, user.id)?.is_admin) throw new HttpError(403, 'not_space_member_admin', 'errors.not_space_member_admin');
       const target = q.userById.get(Number(b.userId));
-      if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
+      if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', 'errors.no_user');
       // 회사 워크스페이스에는 그 회사 사람만 넣을 수 있습니다(여러 회사 프로젝트는 org 가 없어 누구나).
-      if (s.org && orgOf(target) !== s.org) throw new HttpError(403, 'org_space_member', '회사 워크스페이스에는 같은 회사 사람만 넣을 수 있어요.');
+      if (s.org && orgOf(target) !== s.org) throw new HttpError(403, 'org_space_member', 'errors.org_space_member');
       // 넣는 사람의 앱이 공간 열쇠를 새 구성원의 공개 열쇠로 잠가 함께 올립니다(keys). 없으면 새 구성원의 앱이 열쇠를 요청하고,
       // 열쇠를 가진 구성원이 화면에서 확인한 뒤에 건넵니다.
       const keys = keyList(b.keys, 'version');
@@ -6581,11 +6598,11 @@ export function createRoomServer({
       const user = auth(req);
       const s = manageSpace(Number(id), user);
       const row = q.spaceMemberRow.get(s.id, Number(uid));
-      if (!row) throw new HttpError(404, 'no_user', '이 워크스페이스의 구성원이 아니에요.');
-      if (typeof b.isAdmin !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
+      if (!row) throw new HttpError(404, 'no_user', 'errors.no_user_3');
+      if (typeof b.isAdmin !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
       // 마지막 관리자 검사는 쓸 수 있는 계정에만 합니다(중지된 계정은 관리자 수에 들어 있지 않으므로 해제해도 수가 줄지 않음).
       const targetActive = q.userById.get(row.user_id)?.status === 'active';
-      if (!b.isAdmin && row.is_admin && targetActive && q.spaceAdminCount.get(s.id).n <= 1) throw new HttpError(409, 'last_space_admin', '워크스페이스 관리자가 한 명은 있어야 해요.');
+      if (!b.isAdmin && row.is_admin && targetActive && q.spaceAdminCount.get(s.id).n <= 1) throw new HttpError(409, 'last_space_admin', 'errors.last_space_admin');
       q.setSpaceAdmin.run(b.isAdmin ? 1 : 0, s.id, row.user_id);
       spaceChanged(s.id);
       return { members: spaceMembersFor(s, user) };
@@ -6595,12 +6612,12 @@ export function createRoomServer({
       const user = auth(req);
       const self = Number(uid) === user.id;
       const s = self ? requireSpace(Number(id), user.id) : manageSpace(Number(id), user);
-      if (s.is_default) throw new HttpError(400, 'default_space', '전체 워크스페이스에서는 나갈 수 없어요.');
+      if (s.is_default) throw new HttpError(400, 'default_space', 'errors.default_space_3');
       const row = q.spaceMemberRow.get(s.id, Number(uid));
-      if (!row) throw new HttpError(404, 'no_user', '이 워크스페이스의 구성원이 아니에요.');
+      if (!row) throw new HttpError(404, 'no_user', 'errors.no_user_3');
       const target = q.userById.get(row.user_id);
       if (row.is_admin && target.status === 'active' && q.spaceAdminCount.get(s.id).n <= 1) {
-        throw new HttpError(409, 'last_space_admin', self ? '마지막 관리자라 나갈 수 없어요. 다른 관리자를 먼저 정해 주세요.' : '마지막 관리자는 내보낼 수 없어요. 다른 관리자를 먼저 정해 주세요.');
+        throw new HttpError(409, 'last_space_admin', self ? 'errors.last_space_admin_2' : 'errors.last_space_admin_3');
       }
       dropFromSpace(s, target);
       if (user.is_admin) audit(user, self ? 'space.leave_self' : 'space.member_remove', { target, space: s });
@@ -6633,11 +6650,11 @@ export function createRoomServer({
       const user = auth(req);
       const kind = b.kind === 'space' ? 'space' : b.kind === 'room' ? 'room' : null;
       const targetId = Number(b.targetId);
-      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', '워크스페이스나 채널·다이렉트 메시지를 찾을 수 없어요.');
+      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', 'errors.no_key_target');
       if (b.broken !== undefined) {
         if (!Array.isArray(b.broken) || b.broken.length > MAX_KEY_ROWS || b.broken.some((v) => !Number.isInteger(v) || v <= 0)) throw badKeys();
         // 받은 줄을 지우고 다시 받는 일을 되풀이해 남의 앱을 바쁘게 만들지 못하게 횟수를 둡니다.
-        if (b.broken.length) hit(`broken:${user.id}`, LIM.brokenKeysPerMinute, '다시 받는 요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.');
+        if (b.broken.length) hit(`broken:${user.id}`, LIM.brokenKeysPerMinute, 'errors.too_fast_12');
         const keys = (kind === 'space' ? q.spaceKeysOf : q.roomKeysOf).all(targetId, user.id);
         const protectedVersions = b.historicalGrants === true ? new Set() :
           new Set(keys.filter((grant) => historicalSigner(kind, grant)).map((grant) => grant.version));
@@ -6667,7 +6684,7 @@ export function createRoomServer({
       const kind = b.kind === 'space' ? 'space' : b.kind === 'room' ? 'room' : null;
       const targetId = Number(b.targetId);
       const userId = Number(b.userId);
-      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', '워크스페이스나 채널·다이렉트 메시지를 찾을 수 없어요.');
+      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', 'errors.no_key_target');
       if (Number.isInteger(userId) && q.reviewKeyRequest.run(kind, targetId, userId).changes) keysChanged([userId], kind, targetId);
       return { ok: true };
     }),
@@ -6677,8 +6694,8 @@ export function createRoomServer({
       const kind = b.kind === 'space' ? 'space' : b.kind === 'room' ? 'room' : null;
       const targetId = Number(b.targetId);
       const userId = Number(b.userId);
-      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', '워크스페이스나 채널·다이렉트 메시지를 찾을 수 없어요.');
-      if (!Number.isInteger(userId) || userId === user.id || !keyMember(kind, targetId, userId)) throw new HttpError(400, 'bad_key_target', '구성원이 아닌 사람에게는 메시지를 보여 줄 수 없어요.');
+      if (!kind || !Number.isInteger(targetId) || !keyMember(kind, targetId, user.id)) throw new HttpError(404, 'no_key_target', 'errors.no_key_target');
+      if (!Number.isInteger(userId) || userId === user.id || !keyMember(kind, targetId, userId)) throw new HttpError(400, 'bad_key_target', 'errors.bad_key_target');
       const keys = keyList(b.keys, 'version');
       if (!keys.length) throw badKeys();
       return { added: storeUserKeys(kind, targetId, q.userById.get(userId), keys, user), missing: missingVersions(kind, targetId, userId) };
@@ -6687,9 +6704,9 @@ export function createRoomServer({
     // base 는 앱이 읽었던 순서 번호입니다. 그사이 다른 Mac 이 먼저 고쳤으면 409 와 함께 지금 값을 돌려주고, 앱이 합쳐서 다시 올립니다.
     R('POST', '/api/keys/trust', (req, b) => {
       const user = auth(req);
-      if (typeof b.blob !== 'string' || b.blob.length > TRUST_MAX || !TRUST_RE.test(b.blob) || !Number.isInteger(b.base) || b.base < 0) throw badKeys('앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+      if (typeof b.blob !== 'string' || b.blob.length > TRUST_MAX || !TRUST_RE.test(b.blob) || !Number.isInteger(b.base) || b.base < 0) throw badKeys('errors.bad_keys');
       const cur = q.trust.get(user.id);
-      const conflict = () => new HttpError(409, 'trust_conflict', '다른 기기에서 먼저 바뀌었어요. 잠시 뒤 다시 시도해 주세요.', { trust: q.trust.get(user.id) ? { version: q.trust.get(user.id).version, blob: q.trust.get(user.id).blob } : null });
+      const conflict = () => new HttpError(409, 'trust_conflict', 'errors.trust_conflict', { trust: q.trust.get(user.id) ? { version: q.trust.get(user.id).version, blob: q.trust.get(user.id).blob } : null });
       if (!cur) {
         if (b.base !== 0) throw conflict();
         q.insertTrust.run(user.id, 1, b.blob, now());
@@ -6724,8 +6741,8 @@ export function createRoomServer({
       const cur = s.key_version;
       requireNextVersion(b.version, cur, spaceStale(s));
       const keys = keyList(b.keys, 'userId');
-      if (!keys.some((k) => k.userId === user.id)) throw badKeys('올린 값에 올리는 사람의 몫이 들어 있어야 해요.');
-      if (keys.some((k) => !q.spaceMemberRow.get(s.id, k.userId))) throw new HttpError(400, 'bad_key_target', '구성원이 아닌 사람에게는 메시지를 보여 줄 수 없어요.');
+      if (!keys.some((k) => k.userId === user.id)) throw badKeys('errors.bad_keys_5');
+      if (keys.some((k) => !q.spaceMemberRow.get(s.id, k.userId))) throw new HttpError(400, 'bad_key_target', 'errors.bad_key_target');
       for (const k of keys) requireGrantSigned('space', s.id, cur + 1, k, q.userById.get(k.userId), user);
       const at = now();
       tx(() => {
@@ -6774,10 +6791,10 @@ export function createRoomServer({
       const cur = room.key_version;
       requireNextVersion(b.version, cur, roomStale(room));
       const at = now();
-      if (b.shared || b.history) throw badKeys('채널·다이렉트 메시지의 값은 구성원마다 따로 올려야 해요.');
+      if (b.shared || b.history) throw badKeys('errors.bad_keys_6');
       const keys = keyList(b.keys, 'userId');
-      if (!keys.some((k) => k.userId === user.id)) throw badKeys('올린 값에 올리는 사람의 몫이 들어 있어야 해요.');
-      if (keys.some((k) => !q.member.get(roomId, k.userId))) throw new HttpError(400, 'bad_key_target', '구성원이 아닌 사람에게는 메시지를 보여 줄 수 없어요.');
+      if (!keys.some((k) => k.userId === user.id)) throw badKeys('errors.bad_keys_5');
+      if (keys.some((k) => !q.member.get(roomId, k.userId))) throw new HttpError(400, 'bad_key_target', 'errors.bad_key_target');
       for (const k of keys) requireGrantSigned('room', roomId, cur + 1, k, q.userById.get(k.userId), user);
       // 앞 번호가 있는 방의 새 번호는 앞 번호와 이어져야 합니다: 올리는 사람이 받은(또는 공간 열쇠로 잠겨 있는) 앞 번호를 prev 로 가리키고 그 증거(proof)를 실어야 합니다.
       // 서버는 열쇠를 몰라 증거 자체는 확인하지 못하지만(받는 앱이 확인), 앞 번호의 줄이 하나도 없는 사람이 번호만 올려 방을 막는 것은 여기서 막습니다.
@@ -6786,7 +6803,7 @@ export function createRoomServer({
         const linked = (k) => (k.prev > 0
           ? !!q.roomKeyRow.get(roomId, k.prev, user.id) // 내 몫의 줄이거나 공간 열쇠로 잠긴 줄(받는 사람 0)
           : !roomHeldByOthers(roomId, user.id));
-        if (!keys.every(linked)) throw badKeys('받을 수 없는 값이에요. 다른 구성원의 앱이 새로 올려요.');
+        if (!keys.every(linked)) throw badKeys('errors.bad_keys_7');
       }
       tx(() => {
         for (const k of keys) q.insertRoomKey.run(roomId, cur + 1, k.userId, null, k.wrapped, user.id, k.sig, k.prev, k.proof, at);
@@ -6804,9 +6821,9 @@ export function createRoomServer({
     }),
     R('POST', '/api/rooms', T((req, b) => {
       const user = auth(req);
-      hit(`room:${user.id}`, LIM.roomsPerMinute, `채널을 너무 빨리 만들고 있어요. 1분에 ${LIM.roomsPerMinute}개까지 만들 수 있어요.`);
+      hit(`room:${user.id}`, LIM.roomsPerMinute, 'errors.too_fast_13', undefined, { roomsPerMinute: LIM.roomsPerMinute });
       const title = clean(b.title, LIMITS.title);
-      if (!title) throw new HttpError(400, 'bad_title', '채널 이름을 입력해 주세요.');
+      if (!title) throw new HttpError(400, 'bad_title', 'errors.bad_title');
       const kind = b.kind === 'feature' ? 'feature' : 'discussion';
       // 방은 늘 초대 전용(visibility 'private')으로 만듭니다. 옛 앱이 공개('public')로 보내도 같습니다
       // (앱은 서버가 알려 주는 값에 맞춰 방 열쇠를 잠그므로, 구성원마다 잠근 열쇠로 만들어집니다).
@@ -6818,7 +6835,7 @@ export function createRoomServer({
       else {
         const sid = typeof b.spaceId === 'number' || (typeof b.spaceId === 'string' && /^\d+$/.test(b.spaceId)) ? Number(b.spaceId) : NaN;
         const found = Number.isInteger(sid) && sid > 0 ? q.space.get(sid) : null;
-        if (!found || found.deleted_at || !inSpace(found.id, user.id)) throw new HttpError(400, 'bad_space', '워크스페이스를 찾을 수 없어요. 다시 선택해 주세요.');
+        if (!found || found.deleted_at || !inSpace(found.id, user.id)) throw new HttpError(400, 'bad_space', 'errors.bad_space');
         space = found;
       }
       // 진행 단계: 주지 않으면 이 공간의 기본값. 준 것은 검사하고 id 는 서버가 새로 붙입니다.
@@ -6826,7 +6843,7 @@ export function createRoomServer({
       try { stages = normalizeStages(b.stages === undefined || b.stages === null ? spaceDefaultStages(space) : b.stages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.message); throw e; }
       const t = now();
       // 작업 흐름: 새로 만드는 기능 개발 방은 켠 채로 만듭니다(만들 때 끌 수 있음). 이미 있던 방은 꺼져 있습니다.
-      if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 맞지 않아요.');
+      if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', 'errors.bad_flow_2');
       const res = q.insertRoomIn.run(title, clean(b.description, LIMITS.desc), kind, visibility, kind === 'feature' ? stages[0].id : null, JSON.stringify(stages), user.id, t, t, space.id, kind === 'feature' && b.flow !== false ? 1 : 0, t);
       const roomId = Number(res.lastInsertRowid);
       // 봇끼리 서로 부르기는 채널마다 정하는 값(rooms.bot_chain, 기본 켜짐)이고, 설정 › 봇의 bot.chain 은 새 채널의 처음 값이에요. 이미 있는 채널은 건드리지 않아요.
@@ -6857,7 +6874,7 @@ export function createRoomServer({
       // limit: 한 쪽의 글 수(1~120, 없으면 120). 범위 밖의 값은 400 으로 돌려보냅니다.
       const limitRaw = url.searchParams.get('limit');
       const limit = limitRaw === null ? null : Number(limitRaw);
-      if (limit !== null && !(Number.isInteger(limit) && limit >= 1 && limit <= PAGE)) throw new HttpError(400, 'bad_limit', `limit 은 1~${PAGE} 사이의 정수여야 해요.`);
+      if (limit !== null && !(Number.isInteger(limit) && limit >= 1 && limit <= PAGE)) throw new HttpError(400, 'bad_limit', 'errors.bad_limit', undefined, { page: PAGE });
       // readableBy: 봇 주인의 Mac 이 남이 부른 호출의 맥락을 모을 때, 부른 사람도 읽을 수 있는 글만 받아요.
       // 그 사람도 이 대화의 구성원이어야 하고, 두 사람의 시작점 가운데 늦은 쪽부터 줘요(들어오기 전 글·그 앞 원글의 스레드는 빠짐). 메시지만 돌려줘요.
       const readerRaw = url.searchParams.get('readableBy');
@@ -6878,9 +6895,9 @@ export function createRoomServer({
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
-      requireNotDm(room, '설정을 바꿀');
+      requireNotDm(room, 'errors.dm_room');
       const title = b.title !== undefined ? clean(b.title, LIMITS.title) : room.title;
-      if (!title) throw new HttpError(400, 'bad_title', '채널 이름을 입력해 주세요.');
+      if (!title) throw new HttpError(400, 'bad_title', 'errors.bad_title');
       const kind = ['feature', 'discussion'].includes(b.kind) ? b.kind : room.kind;
       // 진행 단계 목록과 현재 단계: 목록은 검사해서 통째로 바꾸고, 현재 단계는 (바뀐) 목록 안의 id 여야 합니다.
       const oldStages = stagesOf(room);
@@ -6890,7 +6907,7 @@ export function createRoomServer({
       }
       let stage = room.stage;
       if (b.stage !== undefined && b.stage !== null) {
-        if (typeof b.stage !== 'string' || !stages.some((s) => s.id === b.stage)) throw new HttpError(400, 'bad_stage', '없는 진행 단계예요. 다시 선택해 주세요.');
+        if (typeof b.stage !== 'string' || !stages.some((s) => s.id === b.stage)) throw new HttpError(400, 'bad_stage', 'errors.bad_stage');
         stage = b.stage;
       }
       // 현재 단계를 목록에서 지우면 앞 단계(없으면 첫 단계)로 옮깁니다.
@@ -6898,19 +6915,19 @@ export function createRoomServer({
       // 종류를 바꾸면 단계 표시도 맞춥니다(기능 개발은 단계가 있고, 자유 논의는 없음).
       if (kind !== room.kind) stage = kind === 'feature' ? (stage || stages[0].id) : null;
       // 공개 범위는 없어졌습니다(모든 방이 초대 전용). 옛 앱이 공개로 바꾸려 하면 거절합니다.
-      if (b.visibility !== undefined && b.visibility !== 'private') throw new HttpError(400, 'invite_only', '채널은 초대받은 사람만 들어올 수 있어요. 공개로 바꿀 수 없어요.');
+      if (b.visibility !== undefined && b.visibility !== 'private') throw new HttpError(400, 'invite_only', 'errors.invite_only');
       const archived = b.archived !== undefined ? (b.archived ? 1 : 0) : room.archived;
       // 방을 만든 사람이 공간에서 빠졌으면, 그 공간의 관리자도 보관을 바꿀 수 있습니다(canArchive).
       if (archived !== room.archived && !canArchive(room, user)) {
-        throw new HttpError(403, 'not_owner', '보관은 채널을 만든 사람이나 관리자만 바꿀 수 있어요.');
+        throw new HttpError(403, 'not_owner', 'errors.not_owner');
       }
       if (room.archived && archived && (b.title !== undefined || b.description !== undefined || b.stage !== undefined || b.stages !== undefined || b.kind !== undefined || b.aiGuide !== undefined || b.link !== undefined || b.questionContext !== undefined || b.historyVisible !== undefined)) requireWritable(roomId);
       // 질문 조사 때 방의 최근 대화 참고: 방을 만든 사람과 공간·서버 관리자만 켜고 끕니다(AI 지침보다 좁게: 다른 사람의 글이 AI 서비스로 가는 설정이라).
       let questionContext = null;
       if (b.questionContext !== undefined) {
-        if (typeof b.questionContext !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
-        if (!canEditContext(room, user)) throw new HttpError(403, 'not_owner', '이 설정은 채널을 만든 사람이나 관리자만 바꿀 수 있어요.');
-        if (b.questionContext && !questionContextAllowed()) throw new HttpError(403, 'disabled', '서버 관리자가 이 기능을 막아 두었어요.');
+        if (typeof b.questionContext !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+        if (!canEditContext(room, user)) throw new HttpError(403, 'not_owner', 'errors.not_owner_2');
+        if (b.questionContext && !questionContextAllowed()) throw new HttpError(403, 'disabled', 'errors.disabled_2');
         if (b.questionContext !== !!room.question_context) questionContext = b.questionContext;
       }
       // 새 구성원에게 이전 대화 보이기: 최근 대화 참고와 같은 사람(방을 만든 사람과 공간·서버 관리자)이 바꿉니다. 1:1 대화에는 없습니다.
@@ -6918,20 +6935,20 @@ export function createRoomServer({
       // 봇끼리 서로 부르기: 대화 구성원 누구나 켜고 꺼요(봇 지침처럼). 끄면 봇이 쓴 글의 봇 호출을 서버가 빼요.
       let botChain = null;
       if (b.botChain !== undefined) {
-        if (typeof b.botChain !== 'boolean') throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
-        if (!q.member.get(roomId, user.id)) throw new HttpError(403, 'not_member', '이 채널의 구성원만 할 수 있어요.');
+        if (typeof b.botChain !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+        if (!q.member.get(roomId, user.id)) throw new HttpError(403, 'not_member', 'errors.not_member_3');
         if (b.botChain !== !!room.bot_chain) botChain = b.botChain;
       }
       let historyVisible = null;
       if (b.historyVisible !== undefined) {
-        if (typeof b.historyVisible !== 'boolean' || isDm(room)) throw new HttpError(400, 'bad_setting', '설정 값이 맞지 않아요.');
-        if (!canEditContext(room, user)) throw new HttpError(403, 'not_owner', '이 설정은 채널을 만든 사람이나 관리자만 바꿀 수 있어요.');
+        if (typeof b.historyVisible !== 'boolean' || isDm(room)) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+        if (!canEditContext(room, user)) throw new HttpError(403, 'not_owner', 'errors.not_owner_2');
         if (b.historyVisible !== !!room.history_visible) historyVisible = b.historyVisible;
       }
       // 이 방의 AI 지침: 방 구성원과 공간·서버 관리자가 고칩니다. 길면 자르지 않고 돌려보냅니다.
       let guide = null;
       if (b.aiGuide !== undefined) {
-        if (!canEditGuide(room, user)) throw new HttpError(403, 'not_owner', '봇 지침은 이 채널의 구성원만 수정할 수 있어요.');
+        if (!canEditGuide(room, user)) throw new HttpError(403, 'not_owner', 'errors.not_owner_3');
         // 지침은 앱이 방 열쇠로 잠가 올립니다(글자 수는 앱이 확인). 빈 값은 지우기입니다.
         const text = b.aiGuide === null || b.aiGuide === '' ? '' : sealedValue(b.aiGuide, SEALED_GUIDE_MAX);
         if (text) currentKey(roomId, b.aiGuideKey);
@@ -6940,13 +6957,13 @@ export function createRoomServer({
       // 이 방의 참고 링크: AI 지침과 같은 사람이 고치고, 앱이 방 열쇠로 잠가 올립니다(주소 검사는 앱이 함). 빈 값은 지우기입니다.
       let link = null;
       if (b.link !== undefined) {
-        if (!canEditGuide(room, user)) throw new HttpError(403, 'not_owner', '링크는 이 채널의 구성원만 수정할 수 있어요.');
+        if (!canEditGuide(room, user)) throw new HttpError(403, 'not_owner', 'errors.not_owner_4');
         const text = b.link === null || b.link === '' ? '' : sealedValue(b.link, SEALED_SMALL_MAX);
         if (text) currentKey(roomId, b.linkKey);
         if (text !== (room.link || '')) link = text;
       }
       // 작업 흐름 켜고 끄기: 방 구성원이면 누구나. 기능 개발 방에서만 켭니다.
-      if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', '작업 흐름 값이 맞지 않아요.');
+      if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', 'errors.bad_flow_2');
       const flow = b.flow !== undefined ? (b.flow && kind === 'feature' ? 1 : 0) : kind === 'feature' ? room.flow : 0;
       if (flow !== room.flow && room.archived && archived) requireWritable(roomId);
       const description = b.description !== undefined ? clean(b.description, LIMITS.desc) : room.description;
@@ -7021,10 +7038,10 @@ export function createRoomServer({
       // 스스로 들어갈 수 없습니다. 방 구성원이 초대해야 구성원이 되고, 이 요청은 구성원이 자기 역할·AI 를 정할 때만 씁니다.
       // 없는 방 번호·다른 공간의 방에도 같은 거절을 주어, 구성원이 아닌 사람이 방 번호로 방이 있는지 알 수 없게 합니다.
       const existing = room && inSpace(room.space_id, user.id) ? q.member.get(roomId, user.id) : null;
-      if (!existing) throw new HttpError(403, 'invite_only', '초대받은 사람만 들어올 수 있어요.');
-      if (room.archived) throw new HttpError(400, 'archived', '보관된 채널이에요.');
+      if (!existing) throw new HttpError(403, 'invite_only', 'errors.invite_only_2');
+      if (room.archived) throw new HttpError(400, 'archived', 'errors.archived_2');
       b.ai = aiValue(b.ai);
-      if (!aiOk(b.ai)) throw new HttpError(400, 'bad_ai', '플랫폼을 선택해 주세요.');
+      if (!aiOk(b.ai)) throw new HttpError(400, 'bad_ai', 'errors.bad_ai');
       // 시작점(from_id)은 초대받을 때 정해진 그대로입니다(이미 구성원이라 아래 setMember 는 역할·AI 만 바꿉니다).
       const lastId = existing.last_read_id;
       // 방을 처음 열 때의 기본 AI 적용은 다른 창에서 명시 선택이 먼저 끝났을 수 있습니다.
@@ -7054,7 +7071,7 @@ export function createRoomServer({
     R('GET', '/api/spaces/(\\d+)/orphan-rooms', (req, b, [id]) => {
       const user = auth(req);
       const s = q.space.get(Number(id));
-      if (!s || s.deleted_at || (!inSpace(s.id, user.id) && !orgAdminOf(user, s.org))) throw new HttpError(404, 'no_space', '워크스페이스를 찾을 수 없어요.');
+      if (!s || s.deleted_at || (!inSpace(s.id, user.id) && !orgAdminOf(user, s.org))) throw new HttpError(404, 'no_space', 'errors.no_space');
       return {
         rooms: q.orphanRooms.all(s.id).filter((r) => r.created_by === user.id || (s.is_default && user.is_admin) || (!s.is_default && orgAdminOf(user, s.org)))
           .map((r) => ({ id: r.id, title: r.title, createdBy: r.created_by, createdByName: r.creator_name, archived: !!r.archived, updatedAt: r.updated_at })),
@@ -7067,11 +7084,11 @@ export function createRoomServer({
       const roomId = Number(id);
       const room = q.room.get(roomId);
       const mine = room && (room.created_by === user.id || platformRoomAdmin(room, user) || orgRoomAdmin(room, user) || !!q.spaceMember.get(room.space_id, user.id)?.is_admin);
-      if (!room || !inSpace(room.space_id, user.id) || isDm(room) || room.visibility !== 'private' || !mine) throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
+      if (!room || !inSpace(room.space_id, user.id) || isDm(room) || room.visibility !== 'private' || !mine) throw new HttpError(404, 'no_room', 'errors.no_room');
       // 참여자가 있는 방은 이 길로 못 들어갑니다. 그 방의 구성원이 아닌 사람(만든 사람·서버 관리자 포함)에게는 방이 없을 때와 같은 응답을 줍니다.
       if (q.memberCount.get(roomId).n > 0) {
-        if (!q.member.get(roomId, user.id)) throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
-        throw new HttpError(409, 'has_members', '구성원이 있는 채널이에요. 구성원에게 초대해 달라고 해 주세요.');
+        if (!q.member.get(roomId, user.id)) throw new HttpError(404, 'no_room', 'errors.no_room');
+        throw new HttpError(409, 'has_members', 'errors.has_members');
       }
       const t = now();
       memberNote(room, user, '', true);
@@ -7087,10 +7104,10 @@ export function createRoomServer({
       const roomId = Number(id);
       requireMember(roomId, user.id);
       const room = q.room.get(roomId);
-      requireNotDm(room, '나갈');
+      requireNotDm(room, 'errors.dm_room_2');
       // 마지막 구성원은 나갈 수 없습니다(공개·비공개·보관된 방 모두). 볼 사람이 없는 방이 남지 않게 하되, 나가기가 경고 없이 삭제가 되지 않도록
       // 삭제는 DELETE /api/rooms/:id 로만 합니다(앱은 이 거절을 받으면 삭제 확인 창을 띄웁니다).
-      if (q.memberCount.get(roomId).n <= 1) throw new HttpError(409, 'last_member', '마지막 구성원이라 나갈 수 없어요.');
+      if (q.memberCount.get(roomId).n <= 1) throw new HttpError(409, 'last_member', 'errors.last_member');
       leaveRoom(room, user);
       sendTo(user.id, { type: 'rooms.changed' });
       return { ok: true };
@@ -7103,8 +7120,8 @@ export function createRoomServer({
       const { paths } = tx(() => {
         requireMember(roomId, user.id);
         const room = q.room.get(roomId);
-        requireNotDm(room, '삭제할');
-        if (q.memberCount.get(roomId).n !== 1) throw new HttpError(409, 'has_members', '다른 구성원이 있는 채널은 삭제할 수 없어요.');
+        requireNotDm(room, 'errors.dm_room_3');
+        if (q.memberCount.get(roomId).n !== 1) throw new HttpError(409, 'has_members', 'errors.has_members_2');
         return deleteRoom(room, user);
       });
       removeRoomFiles(paths);
@@ -7120,7 +7137,7 @@ export function createRoomServer({
       const { fromId, paths } = tx(() => {
         requireMember(roomId, user.id);
         const room = q.room.get(roomId);
-        if (!isDm(room)) throw new HttpError(400, 'not_dm', '다이렉트 메시지만 이렇게 나갈 수 있어요.');
+        if (!isDm(room)) throw new HttpError(400, 'not_dm', 'errors.not_dm');
         const last = q.maxMessageId.get(roomId).id;
         clearMember(roomId, user.id, last);
         return { fromId: last, paths: dropUnreadable(roomId) };
@@ -7137,10 +7154,10 @@ export function createRoomServer({
       visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
       requireWritable(roomId);
-      requireNotDm(q.room.get(roomId), '다른 사람을 초대할');
+      requireNotDm(q.room.get(roomId), 'errors.dm_room_4');
       const target = q.userById.get(Number(b.userId));
-      if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', '사용자를 찾을 수 없어요.');
-      if (!inSpace(q.room.get(roomId).space_id, target.id)) throw new HttpError(400, 'not_in_space', '이 워크스페이스의 구성원만 초대할 수 있어요.');
+      if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', 'errors.no_user');
+      if (!inSpace(q.room.get(roomId).space_id, target.id)) throw new HttpError(400, 'not_in_space', 'errors.not_in_space');
       // 초대하는 사람의 앱이 방 열쇠(지난 번호까지)를 새 구성원의 공개 열쇠로 잠가 함께 올립니다(keys). 없으면 새 구성원의 앱이 열쇠를 요청합니다.
       // 이전 대화 보이기(rooms.history_visible, 기본 켬)가 켜진 방이면 새 구성원은 처음 글부터 보고, 꺼진 방이면 초대받은 뒤의 글부터 봅니다.
       // 그때의 설정이 그 사람의 시작점(from_id)에 굳습니다. 읽은 자리는 두 경우 모두 지금 마지막 글이라 이전 글이 안 읽은 글로 쏟아지지 않습니다.
@@ -7154,7 +7171,7 @@ export function createRoomServer({
     R('GET', '/api/rooms/(\\d+)/invite-links', (req, b, [id]) => {
       const user = auth(req);
       const room = visibleRoom(Number(id), user.id);
-      requireNotDm(room, '초대 링크를 볼');
+      requireNotDm(room, 'errors.dm_room_5');
       const at = isoAt(clock());
       return { invites: q.inviteLinks.all(room.id, canEditContext(room, user) ? 1 : 0, user.id, at, INVITE_LINK_LIST_LIMIT).map((link) => inviteLinkOut(link, at)) };
     }),
@@ -7162,22 +7179,22 @@ export function createRoomServer({
       const user = auth(req);
       const room = visibleRoom(Number(id), user.id);
       requireWritable(room.id);
-      requireNotDm(room, '초대 링크를 만들');
+      requireNotDm(room, 'errors.dm_room_6');
       const rawEmail = typeof b.email === 'string' ? b.email.trim() : '';
-      if (rawEmail.length > 120) throw new HttpError(400, 'bad_email', '이메일 주소 형식이 맞지 않아요.');
+      if (rawEmail.length > 120) throw new HttpError(400, 'bad_email', 'errors.bad_email');
       const email = signupEmail(rawEmail);
       const space = q.space.get(room.space_id);
       if (!space.is_default && !q.spaceMember.get(space.id, user.id)?.is_admin) {
         const target = q.userByEmail.get(email);
         if (target?.status !== 'active' || !inSpace(space.id, target.id)) {
-          throw new HttpError(403, 'not_space_admin', '워크스페이스에 새 사람을 초대하는 링크는 워크스페이스 관리자만 만들 수 있어요.');
+          throw new HttpError(403, 'not_space_admin', 'errors.not_space_admin_2');
         }
       }
       const token = crypto.randomBytes(32).toString('base64url');
       const time = clock();
       const at = isoAt(time);
       const row = q.addInviteLink.run(room.id, user.id, email, clean(b.role, LIMITS.role), inviteLinkHash(token), at, isoAt(time + INVITE_LINK_TTL_MS), ACTIVE_INVITE_LINK_LIMIT);
-      if (!row.changes) throw new HttpError(429, 'too_many_invite_links', `이 채널에 유효한 초대 링크가 이미 ${ACTIVE_INVITE_LINK_LIMIT}개 있어요. 사용하지 않는 링크를 회수해 주세요.`);
+      if (!row.changes) throw new HttpError(429, 'too_many_invite_links', 'errors.too_many_invite_links', undefined, { activeInviteLinkLimit: ACTIVE_INVITE_LINK_LIMIT });
       return { invite: inviteLinkOut(q.inviteLink.get(room.id, row.lastInsertRowid), at), token };
     }),
     R('DELETE', '/api/rooms/(\\d+)/invite-links/(\\d+)', T((req, b, [roomId, id]) => {
@@ -7211,7 +7228,7 @@ export function createRoomServer({
       const cur = q.pref.get(user.id, roomId) || { favorite: 0, muted: 0, mute_off: 0 };
       const favorite = b.favorite !== undefined ? (b.favorite ? 1 : 0) : cur.favorite;
       // mute('on'·'mention'·'off')가 새 방식. 옛 앱의 muted(참/거짓)도 받아요: 켜면 지금 방식을 이어가고(알림 끔이면 그대로), 끄면 모두 받음.
-      if (b.mute !== undefined && !MUTE_MODES.includes(b.mute)) throw new HttpError(400, 'bad_mute', '알림 방식이 맞지 않아요.');
+      if (b.mute !== undefined && !MUTE_MODES.includes(b.mute)) throw new HttpError(400, 'bad_mute', 'errors.bad_mute');
       let muted = cur.muted; let muteOff = cur.mute_off;
       if (b.mute !== undefined) { muted = b.mute === 'on' ? 0 : 1; muteOff = b.mute === 'off' ? 1 : 0; }
       else if (b.muted !== undefined) { muted = b.muted ? 1 : 0; if (!muted) muteOff = 0; }
@@ -7231,18 +7248,18 @@ export function createRoomServer({
       // readableBy: 부른 사람도 읽을 수 있는 스레드만(그 사람이 들어오기 전의 원글이면 주지 않음)
       const readerFloorOf = query.has('readableBy') ? readerFloor(roomId, query.get('readableBy')) : 0;
       // 들어오기 전의 원글이면 스레드도 주지 않습니다(댓글은 원글보다 뒤의 글이라 원글만 보면 됩니다).
-      if (!root || root.room_id !== roomId || root.thread_id || !(root.id > Math.max(floorOf(roomId, user.id), readerFloorOf))) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
-      if (['latest','before','after','around'].filter(key => query.has(key)).length > 1) throw new HttpError(400, 'bad_page', '스레드 페이지 조건은 하나만 사용할 수 있어요.');
+      if (!root || root.room_id !== roomId || root.thread_id || !(root.id > Math.max(floorOf(roomId, user.id), readerFloorOf))) throw new HttpError(404, 'no_message', 'errors.no_message');
+      if (['latest','before','after','around'].filter(key => query.has(key)).length > 1) throw new HttpError(400, 'bad_page', 'errors.bad_page');
       const rawLimit = query.get('limit');
       const limit = rawLimit === null ? 500 : Number(rawLimit);
-      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new HttpError(400, 'bad_limit', '스레드 페이지 크기는 1에서 500 사이예요.');
-      if (query.has('latest') && query.get('latest') !== '1') throw new HttpError(400, 'bad_page', 'latest 값이 맞지 않아요.');
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new HttpError(400, 'bad_limit', 'errors.bad_limit_2');
+      if (query.has('latest') && query.get('latest') !== '1') throw new HttpError(400, 'bad_page', 'errors.bad_page_2');
       const parseCursor = (key, allowZero = false) => {
         if (!query.has(key)) return null;
         const raw = query.get(key);
-        if (!/^\d+$/.test(raw)) throw new HttpError(400, 'bad_page', '스레드 위치가 맞지 않아요.');
+        if (!/^\d+$/.test(raw)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
         const value = Number(raw);
-        if (!Number.isSafeInteger(value) || value < (allowZero ? 0 : 1)) throw new HttpError(400, 'bad_page', '스레드 위치가 맞지 않아요.');
+        if (!Number.isSafeInteger(value) || value < (allowZero ? 0 : 1)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
         return value;
       };
       const before = parseCursor('before');
@@ -7251,7 +7268,7 @@ export function createRoomServer({
       let rows;
       if (around !== null) {
         const target = q.threadReply.get(root.id, around);
-        if (!target) throw new HttpError(404, 'no_message', '답글을 찾을 수 없어요.');
+        if (!target) throw new HttpError(404, 'no_message', 'errors.no_message_2');
         const older = q.threadRepliesBefore.all(root.id, around, limit - 1);
         const newer = q.threadRepliesAfter.all(root.id, around, limit - 1);
         const back = Math.min(older.length, Math.max(Math.floor((limit - 1) / 2), limit - 1 - newer.length));
@@ -7280,7 +7297,7 @@ export function createRoomServer({
       const roomId = Number(id);
       requireMember(roomId, user.id);
       const root = q.message.get(Number(mid));
-      if (!root || root.room_id !== roomId || root.thread_id) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      if (!root || root.room_id !== roomId || root.thread_id) throw new HttpError(404, 'no_message', 'errors.no_message');
       q.setThreadRead.run(user.id, root.id, Number(b.lastId) || 0);
       sendTo(user.id, { type: 'read', roomId, threadId: root.id, lastId: Number(b.lastId) || 0 });
       return { ok: true };
@@ -7294,7 +7311,7 @@ export function createRoomServer({
       requireWritable(roomId);
       const m = targetMessage(roomId, mid, user.id);
       const emoji = String(b.emoji || '');
-      if (!isEmoji(emoji)) throw new HttpError(400, 'bad_emoji', '이모지 하나만 반응으로 사용할 수 있어요.');
+      if (!isEmoji(emoji)) throw new HttpError(400, 'bad_emoji', 'errors.bad_emoji');
       const has = !!q.reaction.get(m.id, user.id, emoji);
       const on = b.on === undefined ? !has : !!b.on;
       if (on && !has) q.addReaction.run(m.id, user.id, emoji, now());
@@ -7312,14 +7329,14 @@ export function createRoomServer({
       requireWritable(roomId);
       const m = targetMessage(roomId, mid, user.id);
       const poll = JSON.parse(m.meta || '{}').poll;
-      if (!poll) throw new HttpError(400, 'not_poll', '투표가 아닌 메시지예요.');
-      if (pollIsClosed(poll)) throw new HttpError(409, 'poll_closed', '마감된 투표예요.');
+      if (!poll) throw new HttpError(400, 'not_poll', 'errors.not_poll');
+      if (pollIsClosed(poll)) throw new HttpError(409, 'poll_closed', 'errors.poll_closed');
       const choices = Array.isArray(b.choices) ? [...new Set(b.choices)] : null;
       if (!choices || choices.some((c) => !Number.isSafeInteger(c) || c < 0 || c >= poll.options) || (!poll.multi && choices.length > 1)) {
-        throw new HttpError(400, 'bad_choice', poll.multi ? '선택할 수 없는 선택지예요.' : '하나만 선택할 수 있어요.');
+        throw new HttpError(400, 'bad_choice', poll.multi ? 'errors.bad_choice' : 'errors.bad_choice_2');
       }
       tx(() => {
-        if (pollIsClosed(poll)) throw new HttpError(409, 'poll_closed', '마감된 투표예요.');
+        if (pollIsClosed(poll)) throw new HttpError(409, 'poll_closed', 'errors.poll_closed');
         q.clearPollVotes.run(m.id, user.id);
         const at = now();
         for (const c of choices) q.addPollVote.run(m.id, user.id, c, at);
@@ -7337,8 +7354,8 @@ export function createRoomServer({
       requireWritable(roomId);
       const m = targetMessage(roomId, mid, user.id);
       const meta = JSON.parse(m.meta || '{}');
-      if (!meta.poll) throw new HttpError(400, 'not_poll', '투표가 아닌 메시지예요.');
-      if (m.author_id !== user.id) throw new HttpError(403, 'not_author', '투표를 만든 사람만 마감할 수 있어요.');
+      if (!meta.poll) throw new HttpError(400, 'not_poll', 'errors.not_poll');
+      if (m.author_id !== user.id) throw new HttpError(403, 'not_author', 'errors.not_author_2');
       if (!meta.poll.closedAt) {
         meta.poll = { ...meta.poll, closedAt: pollIsClosed(meta.poll) ? meta.poll.closesAt : now() };
         q.setMeta.run(JSON.stringify(meta), m.id);
@@ -7354,10 +7371,10 @@ export function createRoomServer({
       requireMember(roomId, user.id);
       requireWritable(roomId);
       const m = targetMessage(roomId, mid, user.id);
-      if (m.thread_id) throw new HttpError(400, 'bad_message', '스레드 답글은 공지로 올릴 수 없어요.');
+      if (m.thread_id) throw new HttpError(400, 'bad_message', 'errors.bad_message_2');
       const on = b.on === undefined ? !q.pin.get(m.id) : !!b.on;
       if (on && !q.pin.get(m.id)) {
-        if (q.pinCount.get(roomId).n >= MAX_PINS) throw new HttpError(400, 'too_many_pins', `공지는 ${MAX_PINS}개까지예요. 다른 공지를 먼저 내려 주세요.`);
+        if (q.pinCount.get(roomId).n >= MAX_PINS) throw new HttpError(400, 'too_many_pins', 'errors.too_many_pins', undefined, { maxPins: MAX_PINS });
         q.addPin.run(m.id, roomId, user.id, now());
       }
       if (!on) q.removePin.run(m.id);
@@ -7370,7 +7387,7 @@ export function createRoomServer({
       visibleRoom(roomId, user.id);
       const m = q.message.get(Number(mid));
       // 방에 들어오기 전의 글은 없는 글로 답합니다(구성원이 아니면 어떤 글도 받지 못함).
-      if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', 'errors.no_message');
       // 봇 글이면 글쓴이의 봇 별칭도 실어요(폰 잠금 화면 미리보기·답장 원문이 구성원 줄 없이도 봇 이름을 쓰게)
       const out = messageOut(m.id, user.id);
       const botAlias = out?.authorIsAi && out.authorId && !out.meta?.svcBot ? q.personalBot.get(out.authorId)?.alias : '';
@@ -7383,13 +7400,13 @@ export function createRoomServer({
       const raw = url.searchParams.get('ids');
       if (raw === null || raw === '') return { messages: [] };
       const parts = raw.split(',');
-      if (parts.length > 50) throw new HttpError(400, 'too_many_ids', '인용 메시지는 50개까지 확인할 수 있어요.');
+      if (parts.length > 50) throw new HttpError(400, 'too_many_ids', 'errors.too_many_ids');
       const ids = [];
       const seen = new Set();
       for (const part of parts) {
-        if (!/^\d{1,15}$/.test(part)) throw new HttpError(400, 'bad_ids', '인용 메시지 번호가 맞지 않아요.');
+        if (!/^\d{1,15}$/.test(part)) throw new HttpError(400, 'bad_ids', 'errors.bad_ids');
         const messageId = Number(part);
-        if (!Number.isSafeInteger(messageId) || messageId <= 0) throw new HttpError(400, 'bad_ids', '인용 메시지 번호가 맞지 않아요.');
+        if (!Number.isSafeInteger(messageId) || messageId <= 0) throw new HttpError(400, 'bad_ids', 'errors.bad_ids');
         if (!seen.has(messageId)) { seen.add(messageId); ids.push(messageId); }
       }
       const rows = q.quoteOriginals.all(roomId, JSON.stringify(ids));
@@ -7406,12 +7423,12 @@ export function createRoomServer({
       const parts = (url.searchParams.get('ids') || '').split(',');
       const ids = [...new Set(parts.map(Number))];
       if (parts.length > 6 || parts.some(part => !/^[1-9]\d*$/.test(part)) || ids.some(id => !Number.isSafeInteger(id))) {
-        throw new HttpError(400, 'bad_ids', '질문 번호는 1개에서 6개까지 입력해 주세요.');
+        throw new HttpError(400, 'bad_ids', 'errors.bad_ids_2');
       }
       const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
       const limit = Number(url.searchParams.get('limit') ?? 80);
       if (!Number.isSafeInteger(before) || before <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 80) {
-        throw new HttpError(400, 'bad_page', '질문 답 조회 위치가 맞지 않아요.');
+        throw new HttpError(400, 'bad_page', 'errors.bad_page_4');
       }
       const floor = floorOf(roomId, user.id);
       const questions = ids.map(id => q.message.get(id)).filter(m => m?.room_id === roomId && m.kind === 'question' && canRead(m, user.id, floor));
@@ -7436,9 +7453,9 @@ export function createRoomServer({
       const roomId = Number(id);
       requireMember(roomId, user.id);
       const m = q.message.get(Number(mid));
-      if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', '질문을 찾을 수 없어요.');
+      if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', 'errors.no_message_3');
       const meta = JSON.parse(m.meta || '{}');
-      if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', '나에게 온 질문이 아니에요.');
+      if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', 'errors.not_target');
       checkQuestionRevision(m, b.expectedQuestionRev);
       // 여러 명에게 한 질문은 닫은 사람만 적어 둡니다(다른 사람의 AI 는 계속 답할 수 있게).
       if (meta.targets?.length > 1) meta.closedBy = [...new Set([...(meta.closedBy || []), user.id])];
@@ -7451,15 +7468,15 @@ export function createRoomServer({
     R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/claim', (req, b, [id, mid]) => {
       const user = auth(req);
       // 질문은 Mac 이 맡습니다(폰은 AI 를 돌리지 않음, docs/mobile-design.md 1.3). 폰은 직접 답하기·답하지 않기로 처리합니다.
-      if (user.s_client === 'mobile' && !b.release) throw new HttpError(403, 'mobile_claim', '질문 조사는 Mac 앱에서만 할 수 있어요.');
+      if (user.s_client === 'mobile' && !b.release) throw new HttpError(403, 'mobile_claim', 'errors.mobile_claim');
       const roomId = Number(id);
       requireMember(roomId, user.id);
       const m = q.message.get(Number(mid));
-      if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', '질문을 찾을 수 없어요.');
+      if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', 'errors.no_message_3');
       const meta = JSON.parse(m.meta || '{}');
-      if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', '나에게 온 질문이 아니에요.');
+      if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', 'errors.not_target');
       const device = clean(b.device, 60);
-      if (!device) throw new HttpError(400, 'bad_device', '기기 정보가 없어요.');
+      if (!device) throw new HttpError(400, 'bad_device', 'errors.bad_device');
       // 맡기는 받은 사람마다 따로 둡니다(여러 명에게 한 질문을 각자의 기기가 동시에 조사할 수 있게).
       const mine = meta.claims?.[user.id];
       if (b.release) {
@@ -7469,16 +7486,16 @@ export function createRoomServer({
         }
         return { ok: true };
       }
-      if (m.deleted) throw new HttpError(409, 'question_deleted', '질문이 삭제됐어요.');
-      if (meta.closed || (meta.closedBy || []).includes(user.id)) throw new HttpError(409, 'closed', '닫은 질문이에요.');
+      if (m.deleted) throw new HttpError(409, 'question_deleted', 'errors.question_deleted_2');
+      if (meta.closed || (meta.closedBy || []).includes(user.id)) throw new HttpError(409, 'closed', 'errors.closed');
       if (!b.redraft) requireUnanswered(m, user.id, b.onlyIfUnanswered);
       // 다시 조사 요청(after = 그 요청 글 번호) 뒤에 이미 새 답이 올라왔으면, 다른 기기가 또 다시 쓰지 않게 합니다.
       if (b.after) {
         const latest = q.draftBy.get(m.id, user.id);
-        if (latest && latest.id > Number(b.after)) throw new HttpError(409, 'answered', '다시 조사한 답이 이미 올라가 있어요.');
+        if (latest && latest.id > Number(b.after)) throw new HttpError(409, 'answered', 'errors.answered_3');
       }
       const held = mine && mine.device !== device && Date.now() - Date.parse(mine.at) < CLAIM_MS;
-      if (held) throw new HttpError(409, 'claimed', '다른 기기에서 이미 조사하고 있어요.');
+      if (held) throw new HttpError(409, 'claimed', 'errors.claimed');
       q.setMeta.run(JSON.stringify({ ...meta, claims: { ...(meta.claims || {}), [user.id]: { device, at: now() } } }), m.id);
       return { ok: true };
     }),
@@ -7489,19 +7506,19 @@ export function createRoomServer({
     }),
     R('POST', '/api/rooms/(\\d+)/messages/(\\d+)/ai-mention-claim', T((req, b, [id, mid]) => {
       const user = auth(req);
-      if (user.s_client === 'mobile') throw new HttpError(403, 'mobile_claim', '질문 조사는 Mac 앱에서만 할 수 있어요.');
+      if (user.s_client === 'mobile') throw new HttpError(403, 'mobile_claim', 'errors.mobile_claim');
       const roomId = Number(id), messageId = Number(mid);
       const room = visibleRoom(roomId, user.id);
       const member = requireMember(roomId, user.id);
-      if (room.archived) throw new HttpError(409, 'archived', '보관된 채널에서는 봇이 답할 수 없어요.');
-      if (q.userById.get(user.id)?.status !== 'active' || member.ai === 'none') throw new HttpError(409, 'ai_unavailable', '연결된 플랫폼이 없어 답할 수 없어요.');
+      if (room.archived) throw new HttpError(409, 'archived', 'errors.archived_3');
+      if (q.userById.get(user.id)?.status !== 'active' || member.ai === 'none') throw new HttpError(409, 'ai_unavailable', 'errors.ai_unavailable');
       const source = q.message.get(messageId);
       // 봇 글이 부른 호출(봇끼리 부르기)도 맡아요(aiMentions 는 서버가 이어 부르기 규칙으로 정한 값).
-      if (!source || source.room_id !== roomId || source.kind !== 'chat' || source.deleted || source.id <= member.ai_from_id || !canRead(source, user.id)) throw new HttpError(404, 'ai_mention_unavailable', '봇을 부른 메시지를 찾을 수 없어요.');
+      if (!source || source.room_id !== roomId || source.kind !== 'chat' || source.deleted || source.id <= member.ai_from_id || !canRead(source, user.id)) throw new HttpError(404, 'ai_mention_unavailable', 'errors.ai_mention_unavailable_4');
       const meta = JSON.parse(source.meta || '{}');
-      if (!Array.isArray(meta.aiMentions) || !meta.aiMentions.includes(user.id)) throw new HttpError(403, 'not_ai_mention', '이 메시지는 내 봇을 부르지 않았어요.');
+      if (!Array.isArray(meta.aiMentions) || !meta.aiMentions.includes(user.id)) throw new HttpError(403, 'not_ai_mention', 'errors.not_ai_mention');
       const device = clean(b.device, 100);
-      if (!device) throw new HttpError(400, 'bad_device', '기기 정보가 없어요.');
+      if (!device) throw new HttpError(400, 'bad_device', 'errors.bad_device');
       if (q.clientReceipt.get(user.id, roomId, `ai-mention-${messageId}-${user.id}`)) return { answered: true };
       const claims = meta.aiMentionClaims || {};
       const own = claims[user.id];
@@ -7514,7 +7531,7 @@ export function createRoomServer({
       const endState = b.dismiss === true ? 'declined' : b.failed === true ? 'failed' : b.release === true ? 'pending' : null;
       // review: 공유 전 검토, waiting: 주인 확인(봇 승인 카드) 기다림 — 둘 다 맡아 둔 시간을 이어 가요(카드에 기한이 없어 기다리는 동안 Mac 이 10분마다 다시 보냄)
       if (endState || b.review === true || b.waiting === true) {
-        if (!held || own.device !== device) throw new HttpError(409, 'claimed', '이 기기가 맡은 호출이 아니에요.');
+        if (!held || own.device !== device) throw new HttpError(409, 'claimed', 'errors.claimed_2');
         if (endState) delete claims[user.id]; else own.at = now();
         states[user.id] = endState || (b.waiting === true ? 'waiting' : 'review');
         // 답하지 못한 까닭(정해 둔 것만): 부른 사람에게 "답변을 받지 못했어요" 대신 까닭과 해결 방법을 보여요(app/core/botName.mjs botFailureText).
@@ -7526,8 +7543,8 @@ export function createRoomServer({
         if (Object.keys(failures).length) meta.aiMentionFailures = failures; else delete meta.aiMentionFailures;
         if (Object.keys(failedOn).length) meta.aiMentionFailedOn = failedOn; else delete meta.aiMentionFailedOn;
       } else {
-        if (held && own.device !== device) throw new HttpError(409, 'claimed', '다른 기기에서 이 봇 호출을 처리하고 있어요.');
-        if (effectiveAiMentionStatus(user.id, roomId, member.ai, device) === 'offline') throw new HttpError(409, 'ai_mention_unavailable', '이 기기의 봇이 호출을 받을 준비가 되지 않았어요.');
+        if (held && own.device !== device) throw new HttpError(409, 'claimed', 'errors.claimed_3');
+        if (effectiveAiMentionStatus(user.id, roomId, member.ai, device) === 'offline') throw new HttpError(409, 'ai_mention_unavailable', 'errors.ai_mention_unavailable_5');
         claims[user.id] = { device, ai: member.ai, at: now() };
         states[user.id] = 'working';
       }
@@ -7547,7 +7564,7 @@ export function createRoomServer({
       requireMember(roomId, user.id);
       requireWritable(roomId);
       const m = q.message.get(messageId);
-      if (!m || m.room_id !== roomId || m.deleted || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      if (!m || m.room_id !== roomId || m.deleted || !canRead(m, user.id)) throw new HttpError(404, 'no_message', 'errors.no_message');
       const meta = JSON.parse(m.meta || '{}');
       if (!meta.botHeld) return { ok: true, continued: 0 };
       const states = { ...(meta.aiMentionStates || {}) };
@@ -7583,16 +7600,16 @@ export function createRoomServer({
       // token(3b 검토 F2): [넘기기] 한 번의 시도 표. accepted 와 함께만 받고 카드에 적어요. 같은 표로 다시 오면(응답을 잃은 앱) accepted 여도 같은 결과.
       if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'state' && k !== 'token') || !['accepted', 'declined'].includes(b.state)
         || (b.token !== undefined && (b.state !== 'accepted' || typeof b.token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(b.token)))) {
-        throw new HttpError(400, 'bad_bot_handoff', '넘기기 상태가 올바르지 않아요.');
+        throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff_4');
       }
       const m = q.message.get(messageId);
-      if (!m || m.room_id !== roomId || m.deleted || !canRead(m, user.id)) throw new HttpError(404, 'no_message', '메시지를 찾을 수 없어요.');
+      if (!m || m.room_id !== roomId || m.deleted || !canRead(m, user.id)) throw new HttpError(404, 'no_message', 'errors.no_message');
       const meta = JSON.parse(m.meta || '{}');
       const hs = meta.botHandoff;
-      if (!hs || m.kind !== 'chat' || !m.author_is_ai) throw new HttpError(409, 'not_handoff', '넘기기 카드가 아니에요.');
-      if (m.author_id !== user.id) throw new HttpError(403, 'not_bot_owner', '봇 주인만 넘길 수 있어요.');
+      if (!hs || m.kind !== 'chat' || !m.author_is_ai) throw new HttpError(409, 'not_handoff', 'errors.not_handoff');
+      if (m.author_id !== user.id) throw new HttpError(403, 'not_bot_owner', 'errors.not_bot_owner');
       if (hs.state === 'accepted' && b.state === 'accepted' && b.token && hs.token === b.token) return { ok: true, state: 'accepted', repeated: true };
-      if (hs.state !== 'ask') throw new HttpError(409, `handoff_${hs.state}`, hs.state === 'accepted' ? '이미 넘긴 요청이에요.' : hs.state === 'declined' ? '이미 넘기지 않기로 한 요청이에요.' : '이미 결과를 올린 요청이에요.', { state: hs.state });
+      if (hs.state !== 'ask') throw new HttpError(409, `handoff_${hs.state}`, hs.state === 'accepted' ? 'errors.handoff_3' : hs.state === 'declined' ? 'errors.handoff_4' : 'errors.handoff_5', { state: hs.state });
       q.setMeta.run(JSON.stringify({ ...meta, botHandoff: { ...hs, state: b.state, [b.state === 'accepted' ? 'acceptedAt' : 'declinedAt']: now(), ...(b.token ? { token: b.token } : {}) } }), messageId);
       broadcastMessage(roomId, messageOut(messageId), 'message.updated');
       return { ok: true, state: b.state };
@@ -7605,9 +7622,9 @@ export function createRoomServer({
       const roomId = Number(id);
       visibleRoom(roomId, user.id);
       const me = requireMember(roomId, user.id);
-      hit(`chainstop:${user.id}`, 30, '너무 자주 멈추고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      hit(`chainstop:${user.id}`, 30, 'errors.too_fast_14');
       const root = b?.chain;
-      if (!Number.isSafeInteger(root) || root <= 0) throw new HttpError(400, 'bad_chain', '멈출 봇끼리 대화를 확인해 주세요.');
+      if (!Number.isSafeInteger(root) || root <= 0) throw new HttpError(400, 'bad_chain', 'errors.bad_chain');
       // auto: 이 줄기에서 내 봇이 불린 사람(되풀이를 알아본 봇 주인의 Mac)만
       const inChain = b?.auto === true && q.recentBotCalls.all(roomId, 300).some((row) => {
         const meta = JSON.parse(row.meta || '{}');
@@ -7702,8 +7719,8 @@ export function createRoomServer({
     // POST: items 는 [글 번호, 내용의 판 번호(bodyRev)] 목록입니다. 로그인한 본인 몫으로만 적습니다.
     R('POST', '/api/delivery/ack', (req, b) => {
       const user = auth(req);
-      hit(`ack:${user.id}`, LIM.acksPerMinute, '받았다는 확인을 너무 자주 보내고 있어요. 잠시 뒤에 다시 보낼게요.');
-      if (!Array.isArray(b.items) || b.items.length > DELIVERY_ACKS) throw new HttpError(400, 'bad_items', '확인할 메시지 목록이 맞지 않아요.');
+      hit(`ack:${user.id}`, LIM.acksPerMinute, 'errors.too_fast_15');
+      if (!Array.isArray(b.items) || b.items.length > DELIVERY_ACKS) throw new HttpError(400, 'bad_items', 'errors.bad_items_2');
       return { ok: true, confirmed: confirmDelivery(user.id, b.items) };
     }),
     // 글 올리기(판정 요청을 함께 만들고 앞 요청을 닫음)·고치기·지우기·판정은 여러 줄을 쓰므로 트랜잭션으로 묶습니다(T).
@@ -7743,7 +7760,7 @@ export function createRoomServer({
       const status = b.status === 'confirmed' ? 'confirmed' : 'draft';
       if (b.id) {
         const a = q.artifact.get(Number(b.id));
-        if (!a || a.room_id !== roomId) throw new HttpError(404, 'no_artifact', '자료를 찾을 수 없어요.');
+        if (!a || a.room_id !== roomId) throw new HttpError(404, 'no_artifact', 'errors.no_artifact');
         q.updateArtifact.run(body, keyVersion, status, user.id, now(), a.id);
       } else {
         q.insertArtifact.run(roomId, body, keyVersion, status, user.id, now());
@@ -7758,7 +7775,7 @@ export function createRoomServer({
       requireMember(roomId, user.id);
       requireWritable(roomId);
       const a = q.artifact.get(Number(aid));
-      if (!a || a.room_id !== roomId) throw new HttpError(404, 'no_artifact', '자료를 찾을 수 없어요.');
+      if (!a || a.room_id !== roomId) throw new HttpError(404, 'no_artifact', 'errors.no_artifact');
       q.deleteArtifact.run(a.id);
       const artifacts = artifactsOut(roomId);
       broadcastRoom(roomId, 'artifacts.changed', artifacts);
@@ -7768,29 +7785,29 @@ export function createRoomServer({
       const user = auth(req);
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
-      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', '전송 번호가 올바르지 않아요.');
+      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', 'errors.bad_client_id');
       const old = q.planApproveReceipt.get(user.id, roomId, b.clientId);
       if (old) return { receipt:old, repeated:true };
-      requireFlowRoom(room, '제안을 승인할');
+      requireFlowRoom(room, 'errors.dm_room_8');
       requireWritable(roomId);
-      if (b.expectedStageId !== room.stage || b.expectedStageSeq !== room.stage_seq) throw new HttpError(409, 'stage_changed', '진행 단계가 바뀌었어요. 제안을 다시 확인해 주세요.');
-      if (b.expectedPlanRevision !== room.plan_revision) throw new HttpError(409, 'guide_changed', '채널의 자료나 담당이 바뀌었어요. 제안을 다시 확인해 주세요.');
+      if (b.expectedStageId !== room.stage || b.expectedStageSeq !== room.stage_seq) throw new HttpError(409, 'stage_changed', 'errors.stage_changed_2');
+      if (b.expectedPlanRevision !== room.plan_revision) throw new HttpError(409, 'guide_changed', 'errors.guide_changed');
       const currentStage = stagesOf(room).find(stage => stage.id === room.stage);
       if (!currentStage || !canActOnStage(currentStage, flowMembers(roomId), user.id)) {
-        throw new HttpError(403, 'not_assignee', '현재 단계의 담당자만 작업 공간의 제안을 승인할 수 있어요.');
+        throw new HttpError(403, 'not_assignee', 'errors.not_assignee');
       }
       if (!Array.isArray(b.items) || !Array.isArray(b.questions) || b.items.length > TASKS_PER_POST || b.questions.length > 2 || (!b.items.length && !b.questions.length)) {
-        throw new HttpError(400, 'bad_items', '승인할 할 일과 질문 개수를 확인해 주세요.');
+        throw new HttpError(400, 'bad_items', 'errors.bad_items_3');
       }
-      if (b.items.some(item => item?.stageId !== room.stage)) throw new HttpError(409, 'stage_changed', '지금 단계의 할 일만 승인할 수 있어요.');
+      if (b.items.some(item => item?.stageId !== room.stage)) throw new HttpError(409, 'stage_changed', 'errors.stage_changed_3');
       requireCurrentTaskHeads(room, user, b.items, b.expectedOwnerTaskHeads);
       if (b.items.length) addRoomTasks(room, user, {...b, items:b.items.map(item => ({...item, byAi:true}))});
       let reused = 0;
       for (const question of b.questions) {
         const target = question?.targetUserId;
-        if (!Number.isSafeInteger(target) || target === user.id) throw new HttpError(400, 'bad_target', '담당자를 선택해 주세요.');
+        if (!Number.isSafeInteger(target) || target === user.id) throw new HttpError(400, 'bad_target', 'errors.bad_target');
         if (question.existingId !== undefined) {
-          if (!Number.isSafeInteger(question.existingId) || question.existingId <= 0) throw new HttpError(400, 'bad_question', '질문 번호가 올바르지 않아요.');
+          if (!Number.isSafeInteger(question.existingId) || question.existingId <= 0) throw new HttpError(400, 'bad_question', 'errors.bad_question');
           requireOpenQuestion(roomId, question.existingId, target, user.id);
           reused++;
         } else {
@@ -7827,34 +7844,34 @@ export function createRoomServer({
       const user = auth(req);
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
-      requireFlowRoom(room, '할 일을 쓸');
+      requireFlowRoom(room, 'errors.dm_room_7');
       const task = q.task.get(Number(tid));
-      if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', '할 일을 찾을 수 없어요.');
+      if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', 'errors.no_task');
       const mine = task.owner_id === user.id;
       const creator = task.created_by ?? task.owner_id;
       // 맡은 사람 바꾸기(나눠 맡기·맡지 않기·내가 맡기): 아직 시작하지 않은 지금 단계의 할 일을 같은 역할의 구성원끼리만 주고받습니다.
       // 받는 쪽이 풀 때 잠근 사람(createdBy)과 잠긴 내용의 맡을 사람이 맞아야 하므로, 바꾸는 사람이 새로 잠근 body 를 함께 보냅니다.
       let owner = task.owner_id;
       if (b.ownerId !== undefined && b.ownerId !== task.owner_id) {
-        if (!Number.isSafeInteger(b.ownerId)) throw new HttpError(400, 'bad_owner', '분담할 사람이 올바르지 않아요.');
+        if (!Number.isSafeInteger(b.ownerId)) throw new HttpError(400, 'bad_owner', 'errors.bad_owner_3');
         requireMember(roomId, user.id);
         // 올린 사람에게 되돌리기(맡은 사람의 돌려보내기, 올린 사람의 거두기)는 다시 잠그지 않습니다: 올린 사람이 잠근 내용 그대로 그 사람의 할 일이 됩니다.
         // 그 밖(분담 요청·넘겨받기)은 받는 앱이 잠긴 내용으로 맡은 사람을 확인하므로 새로 잠근 내용을 함께 보냅니다.
         const back = b.ownerId === creator;
-        if (back && b.body !== undefined) throw new HttpError(400, 'bad_owner', '올린 사람에게 되돌릴 때는 내용을 바꿀 수 없어요.');
-        if (!back && b.body === undefined) throw new HttpError(400, 'bad_owner', '분담할 사람을 바꿀 때는 내용을 함께 보내야 해요.');
-        if (task.stage_id !== room.stage || (task.stage_seq || 0) !== (room.stage_seq || 0) || task.status !== 'todo' || (b.status !== undefined && b.status !== 'todo')) throw new HttpError(409, 'task_started', '시작하지 않은 할 일만 분담을 바꿀 수 있어요.');
+        if (back && b.body !== undefined) throw new HttpError(400, 'bad_owner', 'errors.bad_owner_4');
+        if (!back && b.body === undefined) throw new HttpError(400, 'bad_owner', 'errors.bad_owner_5');
+        if (task.stage_id !== room.stage || (task.stage_seq || 0) !== (room.stage_seq || 0) || task.status !== 'todo' || (b.status !== undefined && b.status !== 'todo')) throw new HttpError(409, 'task_started', 'errors.task_started');
         const g = sameRoleGroup(room, user.id, b.ownerId);
-        if (!g.ids.includes(task.owner_id)) throw new HttpError(403, 'bad_owner', '지금 단계에서 같은 역할의 구성원에게만 분담을 요청할 수 있어요.');
+        if (!g.ids.includes(task.owner_id)) throw new HttpError(403, 'bad_owner', 'errors.bad_owner_2');
         // 맡은 사람이 넘김: 올린 사람에게 돌려보내기이거나, 담당하는 사람의 분담 요청. 맡지 않은 사람은 자기에게 가져오기(넘겨받기·거두기)만.
-        if (mine ? !back && g.claimer !== user.id : b.ownerId !== user.id) throw new HttpError(403, 'not_task_owner', '담당하는 사람만 분담을 요청할 수 있어요.');
+        if (mine ? !back && g.claimer !== user.id : b.ownerId !== user.id) throw new HttpError(403, 'not_task_owner', 'errors.not_task_owner_2');
         if (mine && !back) requireFlowApp(b.ownerId);
         // 돌려보내기: 올린 사람이 이번 방문에 "할 일 없음"을 남겼으면(담당을 넘김) 돌려보낼 수 없습니다(손을 뗀 사람의 AI가 다시 일하지 않게).
         const passed = mine && back ? q.passes.all(roomId).find((p) => p.stage_id === room.stage && p.user_id === creator && (p.stage_seq || 0) === (room.stage_seq || 0)) : null;
-        if (passed) throw new HttpError(409, 'creator_passed', `${passed.user_name} 님이 담당을 넘겨서 돌려보낼 수 없어요.`);
+        if (passed) throw new HttpError(409, 'creator_passed', 'errors.creator_passed', undefined, { name: passed.user_name });
         // 넘겨받기(올린 사람이 아닌 사람이 가져옴): 지금 맡은 사람이 이번 방문에 이미 일을 시작했거나 끝냈으면 받지 않습니다.
         if (!mine && !back && flowTasks(roomId).some((t) => t.ownerId === task.owner_id && t.stageId === room.stage && (t.stageSeq || 0) === (room.stage_seq || 0) && ['doing', 'waiting', 'done'].includes(t.status))) {
-          throw new HttpError(409, 'task_started', '담당하는 사람이 이미 일을 시작해 넘겨받을 수 없어요.');
+          throw new HttpError(409, 'task_started', 'errors.task_started_2');
         }
         owner = b.ownerId;
       } else if (mine) requireMember(roomId, user.id);
@@ -7863,14 +7880,14 @@ export function createRoomServer({
         const onlyDrop = b.status === 'dropped' && ['title', 'note', 'body', 'questionId', 'order'].every((k) => b[k] === undefined);
         // 분담을 요청한 사람은 아직 승인되지 않은 그 할 일을 "안 함"으로 바꿀 수 있습니다(담당을 넘길 때 함께 거둠).
         const pending = creator === user.id && task.owner_id !== creator && task.status === 'todo';
-        if (!(manager || pending) || !onlyDrop) throw new HttpError(403, 'not_task_owner', '담당한 사람만 수정할 수 있어요.');
+        if (!(manager || pending) || !onlyDrop) throw new HttpError(403, 'not_task_owner', 'errors.not_task_owner_3');
       }
       if (b.expectedRevision !== undefined && (!Number.isSafeInteger(b.expectedRevision) || b.expectedRevision < 0)) {
-        throw new HttpError(400, 'bad_revision', '할 일 버전이 올바르지 않아요.');
+        throw new HttpError(400, 'bad_revision', 'errors.bad_revision_2');
       }
       requireWritable(roomId);
-      hit(`task:${user.id}`, 240, '할 일을 너무 자주 고치고 있어요. 잠시 뒤에 다시 시도해 주세요.');
-      if (b.status !== undefined && !TASK_STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status', '할 일의 상태가 올바르지 않아요.');
+      hit(`task:${user.id}`, 240, 'errors.too_fast_16');
+      if (b.status !== undefined && !TASK_STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status', 'errors.bad_status_3');
       const status = b.status ?? task.status;
       let body = task.body;
       let keyVersion = task.key_version;
@@ -7885,13 +7902,13 @@ export function createRoomServer({
         if (b.questionId !== null) {
           const question = q.message.get(Number(b.questionId));
           // 이 방의 질문이면 기다릴 수 있습니다. 다른 담당자가 같은 것을 이미 물었으면 새로 묻지 않고 그 질문의 답을 함께 기다립니다.
-          if (!question || question.room_id !== roomId || question.kind !== 'question' || question.deleted || !canRead(question, user.id)) throw new HttpError(400, 'bad_question', '기다릴 질문을 찾을 수 없어요.');
+          if (!question || question.room_id !== roomId || question.kind !== 'question' || question.deleted || !canRead(question, user.id)) throw new HttpError(400, 'bad_question', 'errors.bad_question_2');
           questionId = question.id;
         }
       }
       let sort = task.sort;
       if (b.order !== undefined) {
-        if (!Number.isSafeInteger(b.order) || b.order < 0 || b.order > 1e6) throw new HttpError(400, 'bad_order', '순서가 올바르지 않아요.');
+        if (!Number.isSafeInteger(b.order) || b.order < 0 || b.order > 1e6) throw new HttpError(400, 'bad_order', 'errors.bad_order');
         sort = b.order;
       }
       const t = now();
@@ -7902,7 +7919,7 @@ export function createRoomServer({
       const changed = q.updateTask.run(body, keyVersion, status, questionId, sort, t, doneAt, seq, owner,
         b.body !== undefined ? user.id : task.created_by, task.id, b.expectedRevision ?? task.revision);
       if (changed.changes !== 1) {
-        throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+        throw new HttpError(409, 'task_changed', 'errors.task_changed', { revision: task.revision });
       }
       const out = tasksChanged(roomId);
       if (owner !== task.owner_id && owner !== creator) notifyAssigned(room, user, owner, task.id);
@@ -7916,34 +7933,34 @@ export function createRoomServer({
       const roomId = Number(id);
       const taskId = Number(tid);
       const room = visibleRoom(roomId, user.id);
-      requireFlowRoom(room, '할 일을 끝낼');
+      requireFlowRoom(room, 'errors.dm_room_9');
       requireMember(roomId, user.id);
-      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', '전송 번호가 올바르지 않아요.');
+      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', 'errors.bad_client_id');
       const messages = postedMessages(roomId, user.id, b.clientId);
       if (messages.length) {
         const message = messages[0];
         if (messages.length !== 1 || message.kind !== 'ai_note' || message.deleted || message.meta?.completedTaskId !== taskId) {
-          throw new HttpError(409, 'post_unavailable', '이미 처리된 완료 요청을 열 수 없어요.');
+          throw new HttpError(409, 'post_unavailable', 'errors.post_unavailable_3');
         }
         return { messages, repeated: true };
       }
       requireWritable(roomId);
       const task = q.task.get(taskId);
-      if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', '할 일을 찾을 수 없어요.');
-      if (task.owner_id !== user.id) throw new HttpError(403, 'not_task_owner', '담당한 사람만 할 일을 끝낼 수 있어요.');
-      if (!Number.isSafeInteger(b.task?.expectedRevision) || b.task.expectedRevision < 0) throw new HttpError(400, 'bad_revision', '할 일 버전이 올바르지 않아요.');
-      if (task.status !== 'doing' || task.revision !== b.task.expectedRevision) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      if (!task || task.room_id !== roomId) throw new HttpError(404, 'no_task', 'errors.no_task');
+      if (task.owner_id !== user.id) throw new HttpError(403, 'not_task_owner', 'errors.not_task_owner_4');
+      if (!Number.isSafeInteger(b.task?.expectedRevision) || b.task.expectedRevision < 0) throw new HttpError(400, 'bad_revision', 'errors.bad_revision_2');
+      if (task.status !== 'doing' || task.revision !== b.task.expectedRevision) throw new HttpError(409, 'task_changed', 'errors.task_changed', { revision: task.revision });
       if (b.answerGuard !== undefined) {
         const { ids, version } = b.answerGuard || {};
         if (!Array.isArray(ids) || !ids.length || ids.length > 6 || !ids.every(id => Number.isSafeInteger(id) && id > 0) ||
-            typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)) throw new HttpError(400, 'bad_answer_guard', '답변 확인 정보가 올바르지 않아요.');
-        if (version !== answerVersion(roomId, user.id, ids)) throw new HttpError(409, 'answer_changed', '팀 답변이 바뀌었어요. 결과를 다시 확인해 주세요.');
+            typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)) throw new HttpError(400, 'bad_answer_guard', 'errors.bad_answer_guard');
+        if (version !== answerVersion(roomId, user.id, ids)) throw new HttpError(409, 'answer_changed', 'errors.answer_changed_2');
       }
       const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);
       const taskKeyVersion = currentKey(roomId, b.task.keyVersion);
       const t = now();
       const changed = q.updateTask.run(taskBody, taskKeyVersion, 'done', null, task.sort, t, t, task.stage_seq, user.id, user.id, taskId, b.task.expectedRevision);
-      if (changed.changes !== 1) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      if (changed.changes !== 1) throw new HttpError(409, 'task_changed', 'errors.task_changed', { revision: task.revision });
       // 일반 메시지와 같은 용량·빈도·멘션 규칙을 적용하고 두 변경이 커밋된 뒤 알립니다.
       const out = postMessage(roomId, user, {
         kind: 'ai_note', asAi: true, meta: { shared: true }, clientId: b.clientId,
@@ -7959,20 +7976,20 @@ export function createRoomServer({
       const taskId = Number(tid);
       const room = visibleRoom(roomId, user.id);
       const task = waitingTask(roomId, taskId, user.id);
-      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', '전송 번호가 올바르지 않아요.');
+      if (typeof b.clientId !== 'string' || !CLIENT_ID_RE.test(b.clientId)) throw new HttpError(400, 'bad_client_id', 'errors.bad_client_id');
       const messages = postedWait(roomId, taskId, user.id, b.clientId);
       if (messages.length) return { messages, repeated:true };
-      requireFlowRoom(room, '질문을 올릴');
+      requireFlowRoom(room, 'errors.dm_room_10');
       requireWritable(roomId);
       requireDiskSpace();
-      if (!Number.isSafeInteger(b.task?.expectedRevision) || b.task.expectedRevision < 0) throw new HttpError(400, 'bad_revision', '할 일 버전이 올바르지 않아요.');
-      if (task.status !== 'doing' || b.task.expectedRevision !== task.revision) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      if (!Number.isSafeInteger(b.task?.expectedRevision) || b.task.expectedRevision < 0) throw new HttpError(400, 'bad_revision', 'errors.bad_revision_2');
+      if (task.status !== 'doing' || b.task.expectedRevision !== task.revision) throw new HttpError(409, 'task_changed', 'errors.task_changed', { revision: task.revision });
       const question = b.question || {};
       const targetId = question.targetUserId;
-      if (!Number.isSafeInteger(targetId) || targetId === user.id) throw new HttpError(400, 'bad_target', '담당자를 선택해 주세요.');
+      if (!Number.isSafeInteger(targetId) || targetId === user.id) throw new HttpError(400, 'bad_target', 'errors.bad_target');
       let questionId;
       if (question.existingId !== undefined) {
-        if (!Number.isSafeInteger(question.existingId) || question.existingId <= 0) throw new HttpError(400, 'bad_question', '질문 번호가 올바르지 않아요.');
+        if (!Number.isSafeInteger(question.existingId) || question.existingId <= 0) throw new HttpError(400, 'bad_question', 'errors.bad_question');
         requireOpenQuestion(roomId, question.existingId, targetId, user.id);
         questionId = question.existingId;
       } else {
@@ -7983,7 +8000,7 @@ export function createRoomServer({
       const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);
       const keyVersion = currentKey(roomId, b.task.keyVersion);
       const changed = q.updateTask.run(taskBody, keyVersion, 'waiting', questionId, task.sort, now(), null, task.stage_seq, task.owner_id, user.id, task.id, task.revision);
-      if (changed.changes !== 1) throw new HttpError(409, 'task_changed', TASK_CHANGED_TEXT, { revision: task.revision });
+      if (changed.changes !== 1) throw new HttpError(409, 'task_changed', 'errors.task_changed', { revision: task.revision });
       q.insertTaskWaitReceipt.run(user.id, roomId, taskId, b.clientId, questionId);
       tasksChanged(roomId);
       return { messages: [messageOut(questionId, user.id)] };
@@ -8003,14 +8020,14 @@ export function createRoomServer({
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
-      requireFlowRoom(room, '할 일 없음을 표시할');
+      requireFlowRoom(room, 'errors.dm_room_11');
       requireWritable(roomId);
       requireStageVisit(room, b);
-      if (b.expectedPlanRevision !== undefined && b.expectedPlanRevision !== room.plan_revision) throw new HttpError(409, 'guide_changed', '채널의 자료나 담당이 바뀌었어요. 제안을 다시 확인해 주세요.');
-      hit(`task:${user.id}`, 120, '너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+      if (b.expectedPlanRevision !== undefined && b.expectedPlanRevision !== room.plan_revision) throw new HttpError(409, 'guide_changed', 'errors.guide_changed');
+      hit(`task:${user.id}`, 120, 'errors.too_fast_17');
       const stage = stagesOf(room).find((s) => s.id === room.stage);
-      if (typeof b.stageId !== 'string' || !stage || b.stageId !== room.stage) throw new HttpError(409, 'stage_changed', '진행 단계가 이미 바뀌었어요. 다시 확인해 주세요.', { stage: room.stage });
-      if (q.myStageTasks.get(roomId, room.stage, user.id, room.stage_seq || 0).n) throw new HttpError(409, 'has_tasks', '이 단계에 내 할 일이 있어요. 할 일을 끝내거나 ‘안 함’으로 바꿔 주세요.');
+      if (typeof b.stageId !== 'string' || !stage || b.stageId !== room.stage) throw new HttpError(409, 'stage_changed', 'errors.stage_changed_4', { stage: room.stage });
+      if (q.myStageTasks.get(roomId, room.stage, user.id, room.stage_seq || 0).n) throw new HttpError(409, 'has_tasks', 'errors.has_tasks');
       const body = sealedValue(b.body, SEALED_TASK_MAX);
       q.putPass.run(roomId, room.stage, user.id, body, currentKey(roomId, b.keyVersion), b.byAi ? 1 : 0, now(), room.stage_seq || 0);
       return passesChanged(roomId);
@@ -8021,10 +8038,10 @@ export function createRoomServer({
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
-      requireFlowRoom(room, '할 일 없음을 표시할');
+      requireFlowRoom(room, 'errors.dm_room_11');
       requireWritable(roomId);
-      hit(`task:${user.id}`, 240, '너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
-      if (typeof b.stageId !== 'string') throw new HttpError(400, 'bad_stage', '없는 진행 단계예요. 다시 선택해 주세요.');
+      hit(`task:${user.id}`, 240, 'errors.too_fast_17');
+      if (typeof b.stageId !== 'string') throw new HttpError(400, 'bad_stage', 'errors.bad_stage');
       return q.deletePass.run(roomId, b.stageId, user.id).changes ? passesChanged(roomId) : { passes: passesOut(roomId) };
     }),
     // 단계 넘기기: 지금 단계가 from 일 때만 다음 단계로. 그 단계의 담당자(담당 없음이면 구성원 누구나)만 넘깁니다.
@@ -8033,19 +8050,19 @@ export function createRoomServer({
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
       requireMember(roomId, user.id);
-      requireFlowRoom(room, '단계를 넘길');
+      requireFlowRoom(room, 'errors.dm_room_12');
       requireWritable(roomId);
       const stages = stagesOf(room);
       const at = stages.findIndex((s) => s.id === room.stage);
-      if (typeof b.from !== 'string' || at < 0 || b.from !== room.stage) throw new HttpError(409, 'stage_changed', '진행 단계가 이미 바뀌었어요. 다시 확인해 주세요.', { stage: room.stage });
-      if (at === stages.length - 1) throw new HttpError(400, 'last_stage', '마지막 단계예요. 더 넘길 단계가 없어요.');
+      if (typeof b.from !== 'string' || at < 0 || b.from !== room.stage) throw new HttpError(409, 'stage_changed', 'errors.stage_changed_4', { stage: room.stage });
+      if (at === stages.length - 1) throw new HttpError(400, 'last_stage', 'errors.last_stage');
       // 담당자만 넘깁니다. 다만 기다리는 시간이 지나도 응답한 사람이 없으면(담당자가 예전 앱을 쓰거나 자리를 비움) 방 구성원 누구나 넘길 수 있습니다.
       if (!canActOnStage(stages[at], flowMembers(roomId), user.id)
         && !(room.flow && advanceState({ room: flowRoom(room), members: flowMembers(roomId), tasks: flowTasks(roomId), passes: flowPasses(roomId) }).open)) {
-        throw new HttpError(403, 'not_assignee', '이 단계의 담당자만 다음 단계로 넘길 수 있어요.');
+        throw new HttpError(403, 'not_assignee', 'errors.not_assignee_2');
       }
       const open = q.openTasks.get(roomId, room.stage).n;
-      if (open && b.force !== true) throw new HttpError(409, 'open_tasks', `끝나지 않은 할 일이 ${open}개 있어요.`, { open });
+      if (open && b.force !== true) throw new HttpError(409, 'open_tasks', 'errors.open_tasks', { open }, { open });
       const next = stages[at + 1];
       q.setStage.run(next.id, now(), now(), roomId);
       stageMoved(roomId, user, stages[at], next);
@@ -8095,7 +8112,7 @@ export function createRoomServer({
     const ip = ipGroup(clientIp(req)); // IPv6 는 /64 로 묶어 세요(fix-review 12)
     req.hookIp = ip; // 공급자 받기(connectors/github.js)도 같은 묶음으로 공평하게 나눠요
     const n = hookInflight.get(ip) || 0;
-    if (n >= svcHookPerIp) { res.setHeader('Connection', 'close'); return void refuse(429, 'too_many', '잠시 뒤에 다시 보내 주세요.'); }
+    if (n >= svcHookPerIp) { res.setHeader('Connection', 'close'); return void refuse(429, 'too_many', 'errors.too_many_4'); }
     hookInflight.set(ip, n + 1);
     const deadline = setTimeout(() => { if (!req.complete) { res.failure = { name: 'BodyTimeout' }; req.destroy(); } }, svcHookBodyMs);
     deadline.unref?.();
@@ -8120,11 +8137,12 @@ export function createRoomServer({
     const t0 = performance.now();
     res.once('close', () => { try { logRequest(req, res, t0); } catch {} });
     res.setHeader('Cache-Control', 'no-store');
-    const refuse = (status, code, message) => {
+    req.locale = requestLocale(req); // Accept-Language 에서 고른 언어 코드(헤더가 없으면 'ko'). 오류 문구·메일·알림이 이 언어를 따라요.
+    const refuse = (status, code, key) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { code, message } }));
+      res.end(JSON.stringify({ error: { code, message: errorText(req.locale, key) } }));
     };
-    if (!hostAllowed(req)) return void refuse(421, 'bad_host', '이 주소로는 서버를 사용할 수 없어요.');
+    if (!hostAllowed(req)) return void refuse(421, 'bad_host', 'errors.bad_host_2');
     // 폰 앱 출처에만 CORS 머리를 줍니다. 로그인은 쿠키가 아니라 Authorization: Bearer 라 자격 증명(쿠키) 허용은 주지 않습니다.
     res.setHeader('Vary', 'Origin');
     if (appOrigin(req)) {
@@ -8135,7 +8153,7 @@ export function createRoomServer({
         return void res.end();
       }
     }
-    if (browserOrigin(req) && !['GET', 'HEAD'].includes(req.method)) return void refuse(403, 'cross_site', '웹 쪽에서 보낸 요청은 받지 않아요. ohabout 앱에서 사용해 주세요.');
+    if (browserOrigin(req) && !['GET', 'HEAD'].includes(req.method)) return void refuse(403, 'cross_site', 'errors.cross_site');
     // 서비스 봇 웹훅 받기(svcTriggers.js): 로그인 없이 서명으로만 받아요. 본문은 기록하지 않아요(요청 기록의 경로도 /hooks/sb/:id 로 가림).
     // 외부 연결 공급자의 로그인 없는 주소(svcConnect.js pathHandler): GitHub 앱 웹훅 /hooks/github-app·브라우저 왕복 /o/github/…, GitLab·Jira 받기 /hooks/gitlab/:연결·/hooks/jira/:연결,
     // Slack 받기·버튼 /hooks/slack/:연결/:봇(/actions)·설치 /o/slack/callback
@@ -8146,7 +8164,7 @@ export function createRoomServer({
         await hookGuard(req, res, refuse, () => svcPath(req, res));
       } catch (e) {
         res.failure = { name: e?.name || 'Error', ...(e?.code ? { code: e.code } : {}) };
-        if (!res.headersSent) refuse(500, 'server_error', '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+        if (!res.headersSent) refuse(500, 'server_error', 'errors.server_error');
       }
       return;
     }
@@ -8157,7 +8175,7 @@ export function createRoomServer({
       } catch (e) {
         // 오류의 문구에 본문 조각이 섞일 수 있어(JSON 해석 오류 등) 이름·코드만 남겨요.
         res.failure = { name: e?.name || 'Error', ...(e?.code ? { code: e.code } : {}) };
-        if (!res.headersSent) refuse(500, 'server_error', '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+        if (!res.headersSent) refuse(500, 'server_error', 'errors.server_error');
       }
       return;
     }
@@ -8251,10 +8269,10 @@ export function createRoomServer({
         const user = auth(req);
         const fb = q.feedback.get(Number(feedbackRoute[1]));
         // 남의 요청은 있는지도 알려 주지 않습니다(관리자는 받기만 할 수 있음).
-        if (!fb || (fb.user_id !== user.id && !(req.method === 'GET' && user.is_admin))) throw new HttpError(404, 'no_feedback', '개선 요청을 찾을 수 없어요.');
+        if (!fb || (fb.user_id !== user.id && !(req.method === 'GET' && user.is_admin))) throw new HttpError(404, 'no_feedback', 'errors.no_feedback');
         if (req.method === 'GET' && feedbackRoute[2]) {
           const f = q.feedbackFile.get(feedbackRoute[2], fb.id);
-          if (!f || !existsSync(feedbackPath(f))) throw new HttpError(404, 'no_file', '파일을 찾을 수 없어요.');
+          if (!f || !existsSync(feedbackPath(f))) throw new HttpError(404, 'no_file', 'errors.no_file');
           res.writeHead(200, {
             'Content-Type': f.mime, 'Content-Length': f.size, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'",
             'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
@@ -8264,10 +8282,10 @@ export function createRoomServer({
         if (req.method === 'POST' && !feedbackRoute[2]) {
           const { name, ext } = feedbackFileName(req.headers['x-file-name']);
           const type = FEEDBACK_TYPES[ext];
-          if (!name || !type) throw new HttpError(415, 'bad_type', '이미지와 동영상만 올릴 수 있어요.');
-          if (q.feedbackFiles.all(fb.id).length >= FEEDBACK_LIMITS.files) throw new HttpError(409, 'too_many_files', `파일은 ${FEEDBACK_LIMITS.files}개까지 올릴 수 있어요.`);
+          if (!name || !type) throw new HttpError(415, 'bad_type', 'errors.bad_type');
+          if (q.feedbackFiles.all(fb.id).length >= FEEDBACK_LIMITS.files) throw new HttpError(409, 'too_many_files', 'errors.too_many_files_2', undefined, { max: FEEDBACK_LIMITS.files });
           const declared = Number(req.headers['content-length'] || 0);
-          const tooLarge = () => new HttpError(413, 'file_too_large', `파일 하나는 ${Math.floor(LIM.feedbackFileMax / 1024 / 1024)}MB까지 올릴 수 있어요.`);
+          const tooLarge = () => new HttpError(413, 'file_too_large', 'errors.file_too_large', undefined, { floor: Math.floor(LIM.feedbackFileMax / 1024 / 1024) });
           if (declared > LIM.feedbackFileMax) throw tooLarge();
           const slot = beginUpload(user.id, declared, true);
           const id = crypto.randomBytes(16).toString('hex');
@@ -8279,7 +8297,7 @@ export function createRoomServer({
           let checked = false;
           const checkHead = () => {
             checked = true;
-            if (!type.sniff(head)) throw new HttpError(415, 'bad_type', `${name} 파일의 내용이 ${ext} 형식이 아니에요.`);
+            if (!type.sniff(head)) throw new HttpError(415, 'bad_type', 'errors.bad_type_2', undefined, { name, ext });
           };
           try {
             fh = await open(tmp, 'wx', 0o600);
@@ -8295,11 +8313,11 @@ export function createRoomServer({
             }
             await fh.close();
             fh = null;
-            if (!size) throw new HttpError(400, 'empty', '빈 파일은 올릴 수 없어요.');
+            if (!size) throw new HttpError(400, 'empty', 'errors.empty_2');
             if (!checked) checkHead();
             // 동시에 올린 파일이 5개를 넘지 않게 저장 직전에 다시 셉니다.
             requireSession(user.s_key);
-            if (q.feedbackFiles.all(fb.id).length >= FEEDBACK_LIMITS.files) throw new HttpError(409, 'too_many_files', `파일은 ${FEEDBACK_LIMITS.files}개까지 올릴 수 있어요.`);
+            if (q.feedbackFiles.all(fb.id).length >= FEEDBACK_LIMITS.files) throw new HttpError(409, 'too_many_files', 'errors.too_many_files_2', undefined, { max: FEEDBACK_LIMITS.files });
             const row = { id, feedback_id: fb.id };
             mkdirSync(join(feedbackRoot, String(fb.id)), { recursive: true });
             renameSync(tmp, feedbackPath(row));
@@ -8315,7 +8333,7 @@ export function createRoomServer({
             slot.end(saved);
           }
         }
-        throw new HttpError(404, 'not_found', '없는 경로예요.');
+        throw new HttpError(404, 'not_found', 'errors.not_found');
       } catch (e) {
         return fileFail(req, res, e);
       }
@@ -8330,9 +8348,9 @@ export function createRoomServer({
           requireMember(roomId, user.id);
           requireWritable(roomId);
           const uploadId = String(req.headers['x-upload-id'] || '');
-          if (uploadId && !/^[0-9a-f]{64}$/.test(uploadId)) throw new HttpError(400, 'bad_upload_id', '파일 올리기 번호가 맞지 않아요.');
+          if (uploadId && !/^[0-9a-f]{64}$/.test(uploadId)) throw new HttpError(400, 'bad_upload_id', 'errors.bad_upload_id');
           const declared = Number(req.headers['content-length'] || 0);
-          const tooLarge = () => new HttpError(413, 'file_too_large', `파일 하나는 ${Math.floor(LIM.fileMax / 1024 / 1024)}MB까지 올릴 수 있어요.`);
+          const tooLarge = () => new HttpError(413, 'file_too_large', 'errors.file_too_large', undefined, { floor: Math.floor(LIM.fileMax / 1024 / 1024) });
           if (declared > LIM.fileMax) throw tooLarge();
           // 사람별 횟수·총량, 붙이지 않은 파일 수, 서버 전체 저장 공간을 먼저 확인합니다(넘으면 이유를 알려 거절).
           const lookup = () => uploadId && q.fileByUpload.get(roomId, user.id, uploadId);
@@ -8356,9 +8374,9 @@ export function createRoomServer({
             }
             if (fh) await fh.close();
             fh = null;
-            if (!size) throw new HttpError(400, 'empty', '빈 파일은 올릴 수 없어요.');
+            if (!size) throw new HttpError(400, 'empty', 'errors.empty_2');
             // 내용은 앱이 파일마다 새 열쇠로 잠가 올린 것입니다. 이름과 종류는 받지 않고(글 안에 잠겨 있음) 크기만 적어 둡니다.
-            if (uploadId && uploadId !== digest.digest('hex')) throw new HttpError(409, 'upload_mismatch', '파일 올리기 번호가 내용과 맞지 않아요.');
+            if (uploadId && uploadId !== digest.digest('hex')) throw new HttpError(409, 'upload_mismatch', 'errors.upload_mismatch');
             const f = { id, room_id: roomId, size };
             // 본문을 받는 사이에 방이 삭제·보관됐거나 내가 나갔을 수 있어 다시 확인합니다(없는 방의 첨부 폴더에 파일이 남지 않게).
             // 여기부터 줄을 넣을 때까지는 기다리는 곳이 없어 그사이에 방이 바뀌지 않습니다.
@@ -8372,7 +8390,7 @@ export function createRoomServer({
               res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
               return void res.end(JSON.stringify({ file: fileOut(prior) }));
             }
-            if (replay || prior) throw new HttpError(409, 'file_changed', '첨부 상태가 바뀌었어요. 파일을 다시 올려 주세요.');
+            if (replay || prior) throw new HttpError(409, 'file_changed', 'errors.file_changed');
             mkdirSync(join(fileRoot, String(roomId)), { recursive: true });
             renameSync(tmp, filePath(f));
             try {
@@ -8382,7 +8400,7 @@ export function createRoomServer({
               rmSync(filePath(f), { force: true });
               if (!q.room.get(roomId)) {
                 try { rmSync(join(fileRoot, String(roomId)), { recursive: true, force: true }); } catch {}
-                throw new HttpError(404, 'no_room', '채널이나 다이렉트 메시지를 찾을 수 없어요.');
+                throw new HttpError(404, 'no_room', 'errors.no_room');
               }
               throw e;
             }
@@ -8400,7 +8418,7 @@ export function createRoomServer({
         // 아직 글에 붙이지 않은 내 파일을 지웁니다(입력칸에서 붙인 파일을 뺄 때). 글에 붙은 파일은 글을 지울 때 함께 지워집니다.
         if (req.method === 'DELETE' && fileRoute[2]) {
           const f = q.file.get(fileRoute[2]);
-          if (!f || f.room_id !== roomId || f.message_id || f.uploaded_by !== user.id) throw new HttpError(404, 'no_file', '파일을 찾을 수 없어요.');
+          if (!f || f.room_id !== roomId || f.message_id || f.uploaded_by !== user.id) throw new HttpError(404, 'no_file', 'errors.no_file');
           removeFile(f);
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
           return void res.end(JSON.stringify({ ok: true }));
@@ -8414,12 +8432,12 @@ export function createRoomServer({
           const owner = f?.message_id ? q.message.get(f.message_id) : null;
           const mine = pendingMine || (owner && owner.room_id === roomId && canRead(owner, user.id)
             && (isDm(room) || !q.hasBlock.get(user.id, owner.author_id)));
-          if (!f || f.room_id !== roomId || !mine || !existsSync(filePath(f))) throw new HttpError(404, 'no_file', '파일을 찾을 수 없어요.');
+          if (!f || f.room_id !== roomId || !mine || !existsSync(filePath(f))) throw new HttpError(404, 'no_file', 'errors.no_file');
           // 잠긴 바이트를 그대로 내줍니다(이름·종류는 서버가 모릅니다). X-Message-Id: 이 파일이 붙은 글(앱이 그 글을 풀어 파일의 열쇠를 찾는 데 씁니다).
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': f.size, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment', ...(f.message_id ? { 'X-Message-Id': String(f.message_id) } : {}) });
           return void createReadStream(filePath(f)).pipe(res);
         }
-        throw new HttpError(404, 'not_found', '없는 경로예요.');
+        throw new HttpError(404, 'not_found', 'errors.not_found');
       } catch (e) {
         return fileFail(req, res, e);
       }
@@ -8427,12 +8445,12 @@ export function createRoomServer({
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     try {
       let url;
-      try { url = new URL(req.url, 'http://x'); } catch { throw new HttpError(400, 'bad_url', '주소 형식이 맞지 않아요.'); }
+      try { url = new URL(req.url, 'http://x'); } catch { throw new HttpError(400, 'bad_url', 'errors.bad_url'); }
       // 종단간 암호화 전의 앱(통신 판 번호가 3보다 낮은 앱)의 요청은 받지 않고 업데이트를 알립니다.
       // /api/health 만은 답합니다(옛 앱이 새 버전이 올라왔는지 보고 스스로 업데이트할 수 있게).
-      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health' && !(Number(req.headers['x-room-proto']) >= PROTO_E2EE)) throw new HttpError(426, 'update_required', UPDATE_REQUIRED);
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health' && !(Number(req.headers['x-room-proto']) >= PROTO_E2EE)) throw new HttpError(426, 'update_required', 'errors.update_required');
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
-      if (!route) throw new HttpError(404, 'not_found', '없는 경로예요.');
+      if (!route) throw new HttpError(404, 'not_found', 'errors.not_found');
       const params = url.pathname.match(route[1]).slice(1);
       const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readJson(req) : {};
       const out = await route[2](req, body, params, url, res);
@@ -8447,7 +8465,7 @@ export function createRoomServer({
       if (!req.complete) drainBody(req, 8 * 1024 * 1024); // 너무 큰 본문(413)도 사유를 받을 수 있게
       res.writeHead(status);
       // 서버 안에서 난 오류(DB 오류 등)는 오류 이름도 내용도 싣지 않습니다(server_error 와 안내 문구만).
-      res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: e.status ? e.message : '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(e.status && e.detail ? { detail: e.detail } : {}) } }));
+      res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: errorMessage(req, e), ...(e.status && e.detail ? { detail: e.detail } : {}) } }));
     }
   };
   // 인증서와 키(ROOM_TLS_CERT·ROOM_TLS_KEY)가 있으면 HTTPS 로 직접 뜹니다(WebSocket 도 같은 서버라 wss 가 됨). 없으면 HTTP.

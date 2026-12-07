@@ -47,7 +47,6 @@ import { advance, canStartGame, COMMIT_RE, gameModule, GAMES_PER_ROOM, LIVE_STAT
 import { HELD_PAUSES, JUDGE_GAME_MAX, JUDGE_MS } from './games/judge.mjs';
 import { makeRand } from './games/random.mjs';
 import { botOthersOf } from './userSettings.mjs';
-import { roomWord, thisRoom } from './roomTerms.mjs';
 
 export const GAME_TABLES_SQL = `
 -- 대화방 게임(app/core/games). 카드 글 하나가 게임 하나예요(message_id). 씨앗(seed)은 끝나거나 취소될 때만 밖으로 나가요(그 전에는 seed_hash 만).
@@ -334,36 +333,36 @@ export function createGames(d) {
 
   /** meta.game 을 확인하고 넣을 계획을 돌려줘요. 서버는 글자를 모르니 번호·설정만 봐요. */
   function checkCreate(room, user, raw, { members }) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'bad_game', '게임 형식이 올바르지 않아요.');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'bad_game', 'errors.bad_game_2');
     const mod = gameModule(raw.type);
-    if (!mod) throw new HttpError(400, 'bad_game', '아직 열 수 없는 게임이에요.');
-    if (isDm(room) && !mod.dmOk) throw new HttpError(400, 'game_not_in_dm', '다이렉트 메시지에서는 열 수 없는 게임이에요. 채널에서 할 수 있어요.');
+    if (!mod) throw new HttpError(400, 'bad_game', 'errors.bad_game_3');
+    if (isDm(room) && !mod.dmOk) throw new HttpError(400, 'game_not_in_dm', 'errors.game_not_in_dm');
     const problem = mod.configProblem(raw.config);
     if (problem) throw new HttpError(400, 'bad_game', problem);
-    if (g$.liveInRoom.get(room.id).n >= GAMES_PER_ROOM) throw new HttpError(409, 'too_many_games', `진행 중인 게임이 ${GAMES_PER_ROOM}개예요. 하나가 끝나면 열 수 있어요.`);
+    if (g$.liveInRoom.get(room.id).n >= GAMES_PER_ROOM) throw new HttpError(409, 'too_many_games', 'errors.too_many_games', undefined, { gamesPerRoom: GAMES_PER_ROOM });
     const byId = new Map(members.map((m) => [m.user_id, m]));
     let players = null;
     // 참가자를 정해 동의 없이 바로 시작하는 것은 바로 결정 게임만(주사위·제비뽑기·돌림판). 그 밖은 모집 카드로 올려 각자 [참가]해요.
-    if (raw.players !== undefined && !mod.directStart && !mod.autoStart) throw new HttpError(400, 'bad_game', `${mod.name}는 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`);
+    if (raw.players !== undefined && !mod.directStart && !mod.autoStart) throw new HttpError(400, 'bad_game', 'errors.bad_game_4', undefined, { name: mod.name });
     // 바로 시작하는 혼자 게임(돌림판): 참가자를 정하지 않으면 올린 사람이 돌리는 사람이에요. 앱이 보탠 salt 는 아래에서 확인해요.
     if (mod.autoStart && raw.players === undefined) raw = { ...raw, players: [user.id] };
     if (raw.players !== undefined) {
-      if (!Array.isArray(raw.players) || !raw.players.every((id) => Number.isSafeInteger(id) && id > 0)) throw new HttpError(400, 'bad_game', '참가자를 확인해 주세요.');
+      if (!Array.isArray(raw.players) || !raw.players.every((id) => Number.isSafeInteger(id) && id > 0)) throw new HttpError(400, 'bad_game', 'errors.bad_game_5');
       players = [...new Set(raw.players)];
-      if (players.length < mod.minPlayers || players.length > mod.maxPlayers) throw new HttpError(400, 'bad_game', `${mod.name}는 ${mod.minPlayers}~${mod.maxPlayers}명이 할 수 있어요.`);
-      if (players.some((id) => byId.get(id)?.user_status !== 'active')) throw new HttpError(400, 'bad_game', `${thisRoom(room, '의')} 구성원만 참가할 수 있어요.`);
-      if (typeof raw.salt !== 'string' || !SALT_RE.test(raw.salt)) throw new HttpError(400, 'bad_salt', '앱을 업데이트한 뒤 다시 올려 주세요.');
+      if (players.length < mod.minPlayers || players.length > mod.maxPlayers) throw new HttpError(400, 'bad_game', 'errors.bad_game_6', undefined, { name: mod.name, minPlayers: mod.minPlayers, maxPlayers: mod.maxPlayers });
+      if (players.some((id) => byId.get(id)?.user_status !== 'active')) throw new HttpError(400, 'bad_game', 'errors.bad_game_7', undefined, { room });
+      if (typeof raw.salt !== 'string' || !SALT_RE.test(raw.salt)) throw new HttpError(400, 'bad_salt', 'errors.bad_salt');
     }
     // 지정한 상대(오목 config.opponent): 이 채널의 활성 구성원이고 올린 사람이 아니어야 해요. 그 사람만 참가할 수 있어요(join).
     for (const id of mod.invitees?.(mod.cleanConfig(raw.config)) || []) {
-      if (id === user.id) throw new HttpError(400, 'bad_game', '나 말고 다른 사람을 상대로 골라 주세요.');
-      if (byId.get(id)?.user_status !== 'active') throw new HttpError(400, 'bad_game', `${thisRoom(room, '의')} 구성원만 상대로 고를 수 있어요.`);
+      if (id === user.id) throw new HttpError(400, 'bad_game', 'errors.bad_game_8');
+      if (byId.get(id)?.user_status !== 'active') throw new HttpError(400, 'bad_game', 'errors.bad_game_9', undefined, { room });
     }
     let referee = null;
     if (raw.referee !== undefined && raw.referee !== null) {
-      if (mod.referee === 'none') throw new HttpError(400, 'bad_game', `${mod.name}에는 심판이 없어요.`);
+      if (mod.referee === 'none') throw new HttpError(400, 'bad_game', 'errors.bad_game_10', undefined, { name: mod.name });
       referee = refereeOf(raw.referee, user.id, byId, room);
-    } else if (mod.referee === 'required') throw new HttpError(400, 'bad_game', '심판 봇을 선택해 주세요.');
+    } else if (mod.referee === 'required') throw new HttpError(400, 'bad_game', 'errors.bad_game_11');
     // 심판을 고를 수 있는 종류(라이어·마피아): 심판(진행자) AI 가 있는지와 그 주인을 서버가 설정에 적어요(앱이 보낸 값은 쓰지 않아요).
     // 규칙 모듈은 config.ai 일 때만 심판 일을 내고, 라이어는 지목된 사람이 심판 주인이면 AI 판정을 부르지 않아요(config.referee).
     const config = mod.referee === 'optional' ? mod.cleanConfig({ ...(raw.config || {}), ai: !!referee, referee: referee?.userId ?? null }) : mod.cleanConfig(raw.config);
@@ -378,9 +377,9 @@ export function createGames(d) {
    */
   function takePledge(id, userId, roomId) {
     prunePledges();
-    if (typeof id !== 'string') throw new HttpError(409, 'bad_commit', '앱을 새 버전으로 올려 주세요. 이 게임은 새 버전에서 올릴 수 있어요.');
+    if (typeof id !== 'string') throw new HttpError(409, 'bad_commit', 'errors.bad_commit');
     const p = COMMIT_RE.test(id) ? pledges.get(id) : null;
-    if (!p || p.userId !== userId || p.roomId !== roomId) throw new HttpError(409, 'commit_expired', '준비 시간이 지났어요. 잠시 뒤 다시 올려 주세요.');
+    if (!p || p.userId !== userId || p.roomId !== roomId) throw new HttpError(409, 'commit_expired', 'errors.commit_expired');
     pledges.delete(id);
     return p.seed;
   }
@@ -390,10 +389,10 @@ export function createGames(d) {
   }
   // 심판: 이 방의 활성 구성원의 봇(그 방에서 봇이 쉬지 않음). 남의 봇은 그 사람이 이 대화에서 "다른 사람이 내 봇 부르기"를 켰을 때만(기본 켜짐).
   function refereeOf(id, selfId, byId, room) {
-    if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'bad_game', '심판을 확인해 주세요.');
+    if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'bad_game', 'errors.bad_game_12');
     const m = byId.get(id);
-    if (!m || m.user_status !== 'active' || !m.ai || m.ai === 'none') throw new HttpError(409, 'referee_unavailable', '봇이 쉬지 않는 구성원만 심판이 될 수 있어요.');
-    if (id !== selfId && !refereeAllowed(m)) throw new HttpError(409, 'referee_off', `이 사람은 ${thisRoom(room, '에서')} 다른 사람의 봇 호출을 받지 않아요.`);
+    if (!m || m.user_status !== 'active' || !m.ai || m.ai === 'none') throw new HttpError(409, 'referee_unavailable', 'errors.referee_unavailable');
+    if (id !== selfId && !refereeAllowed(m)) throw new HttpError(409, 'referee_off', 'errors.referee_off', undefined, { room });
     return { userId: id, ai: m.ai };
   }
   /**
@@ -413,8 +412,8 @@ export function createGames(d) {
   /** 마감 사건에 남길 까닭(규칙 모듈 pauseFor) */
   const heldData = (b) => (b?.over ? { overLimit: b.over } : b?.denied ? { refereeDenied: true } : b?.gone ? { refereeGone: true } : null);
   // row: 게임 줄(그 방의 종류로 "이 채널"/"이 다이렉트 메시지", 방을 못 찾으면 종류 없는 말)
-  const heldError = (b, row) => (b.over ? new HttpError(409, 'judge_limit', '판정 한도를 넘었어요.')
-    : b.denied ? new HttpError(409, 'referee_off', `심판이 ${thisRoom(q.room.get(row.room_id), '에서')} 다른 사람의 봇 호출을 껐어요.`) : new HttpError(409, 'referee_gone', `심판이 ${thisRoom(q.room.get(row.room_id), '에')} 없어요.`));
+  const heldError = (b, row) => (b.over ? new HttpError(409, 'judge_limit', 'errors.judge_limit')
+    : b.denied ? new HttpError(409, 'referee_off', 'errors.referee_off_2', undefined, { room: q.room.get(row.room_id) }) : new HttpError(409, 'referee_gone', 'errors.referee_gone', undefined, { room: q.room.get(row.room_id) }));
   /** 지금 심판을 그 자리에 정한 사람: 마지막 [심판 바꾸기]를 한 사람, 없으면 판을 연 사람 */
   const appointedBy = (row) => g$.lastReferee.get(row.message_id)?.user_id ?? row.created_by;
   /**
@@ -493,8 +492,8 @@ export function createGames(d) {
     if (write) requireWritable(roomId);
     const row = g$.game.get(Number(gid));
     const msg = row && q.message.get(row.message_id);
-    if (!row || row.room_id !== roomId || !msg || !canRead(msg, user.id)) throw new HttpError(404, 'no_game', '게임을 찾을 수 없어요.');
-    if (write && msg.deleted) throw new HttpError(409, 'deleted', '삭제된 게임이에요.');
+    if (!row || row.room_id !== roomId || !msg || !canRead(msg, user.id)) throw new HttpError(404, 'no_game', 'errors.no_game');
+    if (write && msg.deleted) throw new HttpError(409, 'deleted', 'errors.deleted_3');
     return { user, room, member, row, mod: gameModule(row.type), msg };
   }
   function checkMoveRate(userId) {
@@ -506,7 +505,7 @@ export function createGames(d) {
       for (const [id, list] of moveTimes) if (!list.length || t - list[list.length - 1] >= MOVE_RATE.ms) moveTimes.delete(id);
     }
     const list = (moveTimes.get(userId) || []).filter((x) => t - x < MOVE_RATE.ms);
-    if (list.length >= MOVE_RATE.count) throw new HttpError(429, 'too_fast', '너무 빨리 두고 있어요. 잠시 뒤에 다시 해 주세요.');
+    if (list.length >= MOVE_RATE.count) throw new HttpError(429, 'too_fast', 'errors.too_fast_18');
     list.push(t);
     moveTimes.set(userId, list);
   }
@@ -534,15 +533,15 @@ export function createGames(d) {
     }),
     R('POST', '/api/rooms/(\\d+)/games/(\\d+)/join', (req, b, [id, gid]) => tx(() => {
       const { user, row, mod } = gameFor(req, id, gid);
-      if (row.status !== 'open') throw new HttpError(409, 'game_started', '이미 시작한 게임이에요.');
+      if (row.status !== 'open') throw new HttpError(409, 'game_started', 'errors.game_started');
       const players = playersOf(row.message_id);
       if (!players.includes(user.id)) {
-        if (players.length >= mod.maxPlayers) throw new HttpError(409, 'game_full', `${mod.maxPlayers}명이 다 찼어요.`);
+        if (players.length >= mod.maxPlayers) throw new HttpError(409, 'game_full', 'errors.game_full', undefined, { maxPlayers: mod.maxPlayers });
         const invited = mod.invitees?.(parse(row.config, {})) || [];
-        if (invited.length && !invited.includes(user.id)) throw new HttpError(403, 'not_invited', '지정한 상대만 참가할 수 있어요.');
+        if (invited.length && !invited.includes(user.id)) throw new HttpError(403, 'not_invited', 'errors.not_invited');
         // 정원이 차면 바로 시작하는 종류(오목): 마지막으로 들어온 사람의 앱이 salt 를 보태요(씨앗 해시는 이미 약속됨).
         const full = mod.startWhenFull && players.length + 1 >= mod.maxPlayers;
-        if (full && (typeof b?.salt !== 'string' || !SALT_RE.test(b.salt))) throw new HttpError(400, 'bad_salt', '앱을 업데이트한 뒤 다시 참가해 주세요.');
+        if (full && (typeof b?.salt !== 'string' || !SALT_RE.test(b.salt))) throw new HttpError(400, 'bad_salt', 'errors.bad_salt_2');
         g$.addPlayer.run(row.message_id, user.id, row.message_id, now());
         // 모집 뒤 저절로 시작하는 종류(가위바위보 15초): 마지막으로 들어온 사람의 앱이 보탠 salt 를 시작 때 써요(씨앗 해시는 이미 약속됨).
         if (mod.openAutoStartMs && typeof b?.salt === 'string' && SALT_RE.test(b.salt)) g$.setSalt.run(b.salt, row.message_id);
@@ -557,23 +556,23 @@ export function createGames(d) {
     R('POST', '/api/rooms/(\\d+)/games/(\\d+)/leave', (req, b, [id, gid]) => tx(() => {
       const { user, row } = gameFor(req, id, gid);
       const playing = playersOf(row.message_id).includes(user.id);
-      if (!playing) throw new HttpError(409, 'not_player', '참가하지 않은 게임이에요.');
+      if (!playing) throw new HttpError(409, 'not_player', 'errors.not_player');
       if (row.status === 'open') {
         g$.dropPlayer.run(row.message_id, user.id);
         g$.bump.run(row.message_id);
         announce(row.message_id);
       } else if (row.status === 'running' || row.status === 'paused') commit(row, { kind: 'leave', userId: user.id }, { userId: user.id });
-      else throw new HttpError(409, 'game_over', '끝난 게임이에요.');
+      else throw new HttpError(409, 'game_over', 'errors.game_over');
       return reply(row.message_id, user.id);
     })),
     R('POST', '/api/rooms/(\\d+)/games/(\\d+)/start', (req, b, [id, gid]) => tx(() => {
       const { user, row, mod } = gameFor(req, id, gid);
-      if (row.status !== 'open') throw new HttpError(409, 'game_started', '이미 시작한 게임이에요.');
+      if (row.status !== 'open') throw new HttpError(409, 'game_started', 'errors.game_started');
       // 시작은 모집을 맡은 사람(연 사람, 빠졌으면 남은 첫 참가자)과 심판 주인(화면 [시작]과 같은 규칙, games/index.mjs canStartGame)
-      if (!canStartGame(gameOut(row), user.id)) throw new HttpError(403, 'not_game_owner', '모집을 맡은 사람이나 심판만 시작할 수 있어요.');
-      if (typeof b?.salt !== 'string' || !SALT_RE.test(b.salt)) throw new HttpError(400, 'bad_salt', '앱을 업데이트한 뒤 다시 시작해 주세요.');
+      if (!canStartGame(gameOut(row), user.id)) throw new HttpError(403, 'not_game_owner', 'errors.not_game_owner');
+      if (typeof b?.salt !== 'string' || !SALT_RE.test(b.salt)) throw new HttpError(400, 'bad_salt', 'errors.bad_salt_3');
       const n = playersOf(row.message_id).length;
-      if (n < mod.minPlayers) throw new HttpError(409, 'not_enough_players', `${mod.minPlayers}명 이상 모이면 시작할 수 있어요.`);
+      if (n < mod.minPlayers) throw new HttpError(409, 'not_enough_players', 'errors.not_enough_players', undefined, { minPlayers: mod.minPlayers });
       commit(row, { kind: 'start' }, { salt: b.salt });
       return reply(row.message_id, user.id);
     })),
@@ -583,11 +582,11 @@ export function createGames(d) {
       // 같은 clientId 로 다시 보내면(연결이 끊겨 다시 보냄) 한 번만 둔 것으로 보고 지금 상태를 돌려줘요.
       if (clientId && g$.moveByClient.get(row.message_id, user.id, clientId)) return { ...reply(row.message_id, user.id), repeated: true };
       checkMoveRate(user.id);
-      if (row.status !== 'running') throw new HttpError(409, row.status === 'open' ? 'game_not_started' : 'game_over', row.status === 'open' ? '아직 시작하지 않은 게임이에요.' : '지금은 둘 수 없어요.');
-      if (!Number.isSafeInteger(b?.turnSeq) || b.turnSeq !== row.turn_seq) throw new HttpError(409, 'stale_turn', '이미 다음 차례로 넘어갔어요.', { game: gameOut(row) });
-      if (row.deadline_at && Date.parse(row.deadline_at) <= Date.now()) throw new HttpError(409, 'deadline_passed', '시간이 지났어요.', { game: gameOut(row) });
+      if (row.status !== 'running') throw (row.status === 'open' ? new HttpError(409, 'game_not_started', 'errors.game_not_started') : new HttpError(409, 'game_over', 'errors.game_over_2'));
+      if (!Number.isSafeInteger(b?.turnSeq) || b.turnSeq !== row.turn_seq) throw new HttpError(409, 'stale_turn', 'errors.stale_turn', { game: gameOut(row) });
+      if (row.deadline_at && Date.parse(row.deadline_at) <= Date.now()) throw new HttpError(409, 'deadline_passed', 'errors.deadline_passed', { game: gameOut(row) });
       const move = { kind: typeof b?.kind === 'string' ? b.kind.slice(0, 32) : '', ...(b?.data !== undefined ? { data: b.data } : {}) };
-      if (JSON.stringify(move).length > 2000) throw new HttpError(400, 'bad_move', '행동이 너무 커요.');
+      if (JSON.stringify(move).length > 2000) throw new HttpError(400, 'bad_move', 'errors.bad_move');
       const problem = mod.moveProblem(ctxOf(row), move, user.id);
       if (problem) throw new HttpError(409, 'bad_move', problem);
       commit(row, { kind: 'move', move, userId: user.id }, { userId: user.id, data: move, clientId });
@@ -595,8 +594,8 @@ export function createGames(d) {
     })),
     R('POST', '/api/rooms/(\\d+)/games/(\\d+)/cancel', (req, b, [id, gid]) => tx(() => {
       const { user, room, row } = gameFor(req, id, gid);
-      if (row.created_by !== user.id && room.created_by !== user.id) throw new HttpError(403, 'not_game_owner', `게임을 연 사람이나 ${roomWord(room, '을/를')} ${isDm(room) ? '시작한' : '만든'} 사람만 취소할 수 있어요.`);
-      if (!live(row)) throw new HttpError(409, 'game_over', '이미 끝난 게임이에요.');
+      if (row.created_by !== user.id && room.created_by !== user.id) throw new HttpError(403, 'not_game_owner', 'errors.not_game_owner_2', undefined, { room });
+      if (!live(row)) throw new HttpError(409, 'game_over', 'errors.game_over_3');
       lockedRun(row);
       cancelRow(row);
       return reply(row.message_id, user.id);
@@ -605,8 +604,8 @@ export function createGames(d) {
       const { user, row } = gameFor(req, id, gid);
       // 멈춘 판의 [여기서 끝내기]는 참가자도 할 수 있어요(심판 Mac 이 꺼져 만든 사람만 기다리지 않게).
       const pausedPlayer = row.status === 'paused' && playersOf(row.message_id).includes(user.id);
-      if (!canControl(row, user.id) && !pausedPlayer) throw new HttpError(403, 'not_game_owner', '게임을 연 사람이나 심판만 끝낼 수 있어요.');
-      if (row.status !== 'running' && row.status !== 'paused') throw new HttpError(409, 'game_over', '진행 중인 게임만 끝낼 수 있어요.');
+      if (!canControl(row, user.id) && !pausedPlayer) throw new HttpError(403, 'not_game_owner', 'errors.not_game_owner_3');
+      if (row.status !== 'running' && row.status !== 'paused') throw new HttpError(409, 'game_over', 'errors.game_over_4');
       lockedRun(row);
       commit(row, { kind: 'end' }, { userId: user.id });
       return reply(row.message_id, user.id);
@@ -614,7 +613,7 @@ export function createGames(d) {
     // ── AI 심판(5단계)
     R('GET', '/api/rooms/(\\d+)/games/(\\d+)/job', (req, b, [id, gid]) => {
       const { user, row, mod } = gameFor(req, id, gid, { write: false });
-      if (row.referee_id !== user.id) throw new HttpError(403, 'not_referee', '이 게임의 심판만 볼 수 있어요.');
+      if (row.referee_id !== user.id) throw new HttpError(403, 'not_referee', 'errors.not_referee');
       const ctx = ctxOf(row);
       // 보내지 않을 일(판정 한도·심판 허용 꺼짐·심판이 채널을 나감)은 심판 Mac 에도 주지 않아요(밀린 일 찾기·다시 연결·서버 재시작으로 돌지 않게, DB 기준).
       const job = live(row) && row.status !== 'open' && ctx.state?.job && !HELD_PAUSES.includes(ctx.state.pause?.reason) && !jobBlocked(row, ctx.state.job) ? ctx.state.job : null;
@@ -650,7 +649,7 @@ export function createGames(d) {
       const byId = new Map(q.members.all(room.id).map((m) => [m.user_id, m]));
       const ref = refereeOf(b?.userId, user.id, byId, room);
       // 숨김 출제 게임(퀴즈·초성·스무고개): 정답이 새 심판의 Mac 으로 가므로 참가자의 AI 는 고를 수 없어요(처음부터 주인이 참가하는 판은 그대로).
-      if (mod.hiddenByReferee && playersOf(row.message_id).includes(ref.userId)) throw new HttpError(409, 'referee_is_player', '정답을 심판 봇만 아는 게임이라 참가 중인 사람의 봇은 새 심판으로 선택할 수 없어요.');
+      if (mod.hiddenByReferee && playersOf(row.message_id).includes(ref.userId)) throw new HttpError(409, 'referee_is_player', 'errors.referee_is_player');
       g$.setReferee.run(ref.userId, ref.ai, row.message_id);
       commit(g$.game.get(row.message_id), { kind: 'referee' }, { userId: user.id, data: { userId: ref.userId } });
       return reply(row.message_id, user.id);
@@ -668,7 +667,7 @@ export function createGames(d) {
       const { user, row } = gameFor(req, id, gid);
       refereeJob(row, user, b);
       const device = typeof b?.device === 'string' ? b.device.slice(0, 80) : '';
-      if (!device) throw new HttpError(400, 'bad_claim', '맡는 기기를 알 수 없어요.');
+      if (!device) throw new HttpError(400, 'bad_claim', 'errors.bad_claim');
       const cur = claims.get(row.message_id);
       const mine = cur && cur.jobId === b.job && cur.device === device;
       if (b.release === true) {
@@ -678,7 +677,7 @@ export function createGames(d) {
       // 한도·심판 허용·채널 구성원을 DB 기준으로 다시 봐요(서버를 다시 켜도 같음). 이미 맡은 일은 한도로 막지 않아요.
       const held = jobBlocked(row);
       if (held) throw heldError(held, row);
-      if (cur && cur.jobId === b.job && cur.device !== device && cur.until > Date.now()) throw new HttpError(409, 'job_claimed', '같은 계정의 다른 Mac 이 이 일을 맡았어요.');
+      if (cur && cur.jobId === b.job && cur.device !== device && cur.until > Date.now()) throw new HttpError(409, 'job_claimed', 'errors.job_claimed');
       pruneClaims();
       claims.set(row.message_id, { jobId: b.job, device, until: Date.now() + JUDGE_MS });
       // 맡은 일 = AI 를 돌리는 일: 판정 상한에 여기서 세요(판정을 보내지 않고 놓아도 셈). 같은 일을 다시 맡으면 한 번만.
@@ -694,7 +693,7 @@ export function createGames(d) {
       requireMember(roomId, user.id);
       requireWritable(roomId);
       prunePledges();
-      if ([...pledges.values()].filter((p) => p.userId === user.id).length >= COMMIT_PER_USER) throw new HttpError(429, 'too_fast', '잠시 뒤에 다시 해 주세요.');
+      if ([...pledges.values()].filter((p) => p.userId === user.id).length >= COMMIT_PER_USER) throw new HttpError(429, 'too_fast', 'errors.too_fast_19');
       const seed = crypto.randomBytes(32).toString('hex');
       const commit = crypto.randomBytes(16).toString('hex');
       const until = Date.now() + COMMIT_MS;
@@ -706,20 +705,20 @@ export function createGames(d) {
   ];
   // 심판의 판정·출제: 이 게임의 심판이고, 진행·멈춤 중이고, 지금 기다리는 일 번호와 같아야 해요.
   function refereeJob(row, user, b) {
-    if (row.referee_id !== user.id) throw new HttpError(403, 'not_referee', '이 게임의 심판만 판정할 수 있어요.');
-    if (row.status !== 'running' && row.status !== 'paused') throw new HttpError(409, 'game_over', '진행 중인 게임이 아니에요.');
-    if (!Number.isSafeInteger(b?.job)) throw new HttpError(400, 'bad_verdict', '판정할 일 번호가 없어요.');
-    if (JSON.stringify(b).length > JUDGE_BODY_MAX) throw new HttpError(400, 'bad_verdict', '판정이 너무 커요.');
+    if (row.referee_id !== user.id) throw new HttpError(403, 'not_referee', 'errors.not_referee_2');
+    if (row.status !== 'running' && row.status !== 'paused') throw new HttpError(409, 'game_over', 'errors.game_over_5');
+    if (!Number.isSafeInteger(b?.job)) throw new HttpError(400, 'bad_verdict', 'errors.bad_verdict');
+    if (JSON.stringify(b).length > JUDGE_BODY_MAX) throw new HttpError(400, 'bad_verdict', 'errors.bad_verdict_2');
     const job = parse(row.state, {})?.job;
-    if (!job || job.id !== b.job) throw new HttpError(409, 'stale_job', '이미 끝난 판정이에요.');
+    if (!job || job.id !== b.job) throw new HttpError(409, 'stale_job', 'errors.stale_job');
     // 다른 Mac 이 맡은 일이면 받지 않아요(device 를 붙인 판정·출제만 견줘요. 옛 앱은 device 없이 보내요).
     const claim = claims.get(row.message_id);
-    if (typeof b.device === 'string' && claim && claim.jobId === b.job && claim.device !== b.device.slice(0, 80) && claim.until > Date.now()) throw new HttpError(409, 'job_claimed', '같은 계정의 다른 Mac 이 이 일을 맡았어요.');
+    if (typeof b.device === 'string' && claim && claim.jobId === b.job && claim.device !== b.device.slice(0, 80) && claim.until > Date.now()) throw new HttpError(409, 'job_claimed', 'errors.job_claimed');
   }
   // 멈춘 판의 [심판 바꾸기]·[사람끼리 판정]: 참가자나 만든 사람만
   function pausedControl(row, user) {
-    if (row.status !== 'paused') throw new HttpError(409, 'not_paused', '멈춘 게임에서만 할 수 있어요.');
-    if (row.created_by !== user.id && !playersOf(row.message_id).includes(user.id)) throw new HttpError(403, 'not_player', '참가한 사람만 할 수 있어요.');
+    if (row.status !== 'paused') throw new HttpError(409, 'not_paused', 'errors.not_paused');
+    if (row.created_by !== user.id && !playersOf(row.message_id).includes(user.id)) throw new HttpError(403, 'not_player', 'errors.not_player_2');
   }
   function jobsFor(userId) {
     const out = [];
@@ -735,7 +734,7 @@ export function createGames(d) {
 
   // 시작하면 결과가 이미 정해지는 종류(구슬 경주)는 출발 뒤 취소·여기서 끝내기를 막아요(글을 지우면 카드와 함께 사라져요).
   function lockedRun(row) {
-    if (gameModule(row.type)?.lockedRun && row.status === 'running') throw new HttpError(409, 'game_started', '출발한 경주는 멈출 수 없어요. 결과가 이미 정해졌어요.');
+    if (gameModule(row.type)?.lockedRun && row.status === 'running') throw new HttpError(409, 'game_started', 'errors.game_started_2');
   }
 
   function turnsFor(userId) {

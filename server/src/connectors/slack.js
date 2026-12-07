@@ -202,7 +202,7 @@ export function createSlackProvider({
   /** 워크스페이스 연결의 구성 접근 토큰(끝나기 5분 전이면 갱신). 토큰이 없으면 409 */
   function configToken(conn) {
     const s = connSecret(conn);
-    if (!s.refreshToken) return Promise.reject(new x.HttpError(409, 'slack_token_needed', '이 Slack 워크스페이스의 구성 토큰이 없어요. 설정 › 연결에서 구성 토큰을 다시 붙여 넣어 주세요.'));
+    if (!s.refreshToken) return Promise.reject(new x.HttpError(409, 'slack_token_needed', 'errors.slack_token_needed'));
     if (s.accessToken && s.accessExp - x.clock() > 5 * 60e3) return Promise.resolve(s.accessToken);
     if (rotating.has(conn.id)) return rotating.get(conn.id);
     const p = (async () => {
@@ -217,7 +217,7 @@ export function createSlackProvider({
         // 봇 앱은 봇 토큰으로 계속 돌아요: 연결 상태는 그대로 두고 까닭만 남겨요(설계안 9.2 위험 표)
         const msg = e?.status === 401 ? '구성 토큰이 만료됐거나 취소됐어요. 구성 토큰을 다시 붙여 넣어 주세요.' : 'Slack 에서 구성 토큰을 갱신하지 못했어요. 잠시 뒤 다시 해 주세요.';
         x.connect.setConnectionState(conn.id, conn.state, msg);
-        throw new x.HttpError(e?.status === 401 ? 409 : 502, 'slack_token_failed', msg);
+        throw new x.HttpError(e?.status === 401 ? 409 : 502, 'slack_token_failed', e?.status === 401 ? 'errors.slack_token_failed' : 'errors.slack_token_failed_2');
       } finally { rotating.delete(conn.id); }
     })();
     rotating.set(conn.id, p);
@@ -226,15 +226,15 @@ export function createSlackProvider({
 
   async function saveWorkspace(user, b) {
     const token = String(b.token ?? '').trim();
-    if (!CONFIG_TOKEN_RE.test(token)) throw new x.HttpError(400, 'bad_token', '구성 토큰(Refresh Token, xoxe- 로 시작)을 그대로 붙여 넣어 주세요.');
+    if (!CONFIG_TOKEN_RE.test(token)) throw new x.HttpError(400, 'bad_token', 'errors.bad_token_4');
     let r;
     try { r = await rotate(token); } catch (e) {
-      throw new x.HttpError(400, 'slack_token_check_failed', e?.status === 401 || e?.status === 400 ? 'Slack 이 이 구성 토큰을 받지 않았어요. 새 토큰을 만들어 붙여 넣어 주세요(한 번 쓴 refresh 토큰은 다시 쓸 수 없어요).' : 'Slack 에 닿지 못했어요. 잠시 뒤 다시 해 주세요.');
+      throw new x.HttpError(400, 'slack_token_check_failed', e?.status === 401 || e?.status === 400 ? 'errors.slack_token_check_failed' : 'errors.slack_token_check_failed_2');
     }
     let me;
-    try { me = await slack('auth.test', {}, r.accessToken); } catch { throw new x.HttpError(502, 'slack_token_check_failed', 'Slack 워크스페이스 정보를 받지 못했어요.'); }
+    try { me = await slack('auth.test', {}, r.accessToken); } catch { throw new x.HttpError(502, 'slack_token_check_failed', 'errors.slack_token_check_failed_3'); }
     const teamId = clip(me.team_id || r.teamId, 30);
-    if (!isSlackTeam(teamId)) throw new x.HttpError(502, 'slack_token_check_failed', 'Slack 워크스페이스 정보를 받지 못했어요.');
+    if (!isSlackTeam(teamId)) throw new x.HttpError(502, 'slack_token_check_failed', 'errors.slack_token_check_failed_3');
     const userId = clip(me.user_id || r.userId, 30);
     const teamName = clip(me.team || teamId, 100);
     const teamUrl = /^https:\/\//.test(String(me.url || '')) ? String(me.url).replace(/\/+$/, '') : '';
@@ -254,15 +254,15 @@ export function createSlackProvider({
   /** 봇 앱 만들기: 이벤트 주소 없이 만들고 서명 비밀값을 잠근 뒤, 이벤트·버튼 주소를 켜요 */
   async function createApp(bot, conn) {
     const info = x.connect.serverInfo();
-    if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', `서버 공개 주소를 먼저 고쳐 주세요. ${info.problem || ''}`.trim());
+    if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problem: info.problem });
     const token = await configToken(conn);
     const path = hookPath(conn.id, bot.id);
     let r;
     try { r = await slack('apps.manifest.create', { manifest: slackManifest({ name: bot.name, handle: bot.handle, base: pub(), path, events: false }) }, token); } catch (e) {
-      throw new x.HttpError(502, 'slack_app_failed', `Slack 앱을 만들지 못했어요(${e?.slack || e?.status || '연결'}).${e?.details?.length ? ` ${e.details.join(' ')}` : ''}`);
+      throw new x.HttpError(502, 'slack_app_failed', 'errors.slack_app_failed', undefined, { e: e?.slack || e?.status, e2: e?.details?.length ? ` ${e.details.join(' ')}` : '' });
     }
     const c = r.credentials || {};
-    if (!r.app_id || !c.client_id || !c.client_secret || !c.signing_secret) throw new x.HttpError(502, 'slack_app_failed', 'Slack 이 앱 정보를 다 돌려주지 않았어요.');
+    if (!r.app_id || !c.client_id || !c.client_secret || !c.signing_secret) throw new x.HttpError(502, 'slack_app_failed', 'errors.slack_app_failed_2');
     setApp(bot.id, { appId: clip(r.app_id, 30), clientId: String(c.client_id), clientSecret: String(c.client_secret), signingSecret: String(c.signing_secret), name: bot.name, handle: bot.handle,
       botToken: undefined, botUserId: undefined, botId: undefined, pendingAdmin: undefined, revoked: undefined, eventsOn: false }, { extApp: clip(r.app_id, 30) });
     x.svc.audit(bot, 'connect', { source: 'slack', extId: clip(r.app_id, 30), detail: 'app_created' });
@@ -275,7 +275,7 @@ export function createSlackProvider({
       await slack('apps.manifest.update', { app_id: s.appId, manifest: slackManifest({ name: bot.name, handle: bot.handle, base: pub(), path: hookPath(conn.id, bot.id), events: true }) }, token);
       setApp(bot.id, { eventsOn: true, name: bot.name, handle: bot.handle });
     } catch (e) {
-      throw new x.HttpError(502, 'slack_app_failed', `Slack 앱에 받기 주소를 켜지 못했어요(${e?.slack || e?.status || '연결'}). 서버 공개 주소가 바깥에서 닿는지 확인한 뒤 [앱 다시 만들기]를 눌러 주세요.`);
+      throw new x.HttpError(502, 'slack_app_failed', 'errors.slack_app_failed_3', undefined, { e: e?.slack || e?.status });
     }
   }
   async function deleteApp(conn, appId) {
@@ -284,7 +284,7 @@ export function createSlackProvider({
   }
   function installUrl(user, bot, conn) {
     const s = appSecret(bot.id);
-    if (!s.clientId) throw new x.HttpError(409, 'slack_no_app', '이 봇의 Slack 앱이 아직 없어요.');
+    if (!s.clientId) throw new x.HttpError(409, 'slack_no_app', 'errors.slack_no_app');
     const st = newState();
     const team = connSecret(conn).teamId || conn.ext_account;
     const go = `${authorizeUrl}?client_id=${encodeURIComponent(s.clientId)}&scope=${encodeURIComponent(SLACK_BOT_SCOPES.join(','))}&redirect_uri=${encodeURIComponent(`${pub()}/o/slack/callback`)}&state=${st}${team ? `&team=${encodeURIComponent(team)}` : ''}`;
@@ -305,7 +305,7 @@ export function createSlackProvider({
   }
   function checkScopes({ scopes }) {
     const bad = scopes.find((c) => !isSlackChannel(c));
-    if (bad) throw new x.HttpError(400, 'bad_channel', `Slack 채널 번호가 맞지 않아요: ${clip(bad, 40)}`);
+    if (bad) throw new x.HttpError(400, 'bad_channel', 'errors.bad_channel', undefined, { clip: clip(bad, 40) });
   }
   /** 봇 연결을 저장한 뒤: 이 봇의 앱이 없으면(또는 다른 워크스페이스로 바꿨으면) 만들고 설치 주소를 돌려줘요. 실패는 setup.error 로(봇 연결은 남음) */
   async function afterScopes({ bot, connection, prevConnectionId }) {
@@ -801,14 +801,14 @@ export function createSlackProvider({
   }
   const mineConn = (user, id) => {
     const c = connOf(Number(id));
-    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     return c;
   };
   function botSlack(user, id) {
     const bot = x.svc.ownBot(user, id);
     const k = x.connect.connectorOf(bot.id, 'slack');
     const conn = k ? connOf(k.connection_id) : null;
-    if (!conn) throw new x.HttpError(409, 'slack_not_connected', '이 봇에 Slack 워크스페이스를 먼저 켜 주세요.');
+    if (!conn) throw new x.HttpError(409, 'slack_not_connected', 'errors.slack_not_connected');
     return { bot, k, conn };
   }
   async function channelsOf(bot) {
@@ -834,7 +834,7 @@ export function createSlackProvider({
       R('POST', '/api/svc-connect/slack', async (req, b) => {
         const user = x.writer(req);
         const info = x.connect.serverInfo();
-        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', `서버 공개 주소를 먼저 고쳐 주세요. ${info.problem || ''}`.trim());
+        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problem: info.problem });
         const { id, linked, teamName } = await saveWorkspace(user, b);
         return { connection: connRowOut(connOf(id)), linked: !!linked, message: `${teamName} Slack 워크스페이스로 확인했어요` };
       }),
@@ -850,9 +850,9 @@ export function createSlackProvider({
       R('POST', '/api/svc-connect/slack/link', (req, b) => {
         const user = x.writer(req);
         const team = String(b.teamId || '');
-        if (!isSlackTeam(team)) throw new x.HttpError(400, 'bad_team', 'Slack 워크스페이스를 선택해 주세요.');
+        if (!isSlackTeam(team)) throw new x.HttpError(400, 'bad_team', 'errors.bad_team');
         const k = q.appsOfTeam.all(team).find((r) => { const s = appSecret(r.bot_id); return s.clientId && s.botToken && !s.revoked && q.botNear.get(r.bot_id, user.id); });
-        if (!k) throw new x.HttpError(404, 'slack_no_app', '이 워크스페이스에 설치된 서비스 봇 앱이 없어요.');
+        if (!k) throw new x.HttpError(404, 'slack_no_app', 'errors.slack_no_app_2');
         const s = appSecret(k.bot_id);
         const st = newState();
         const go = `${authorizeUrl}?client_id=${encodeURIComponent(s.clientId)}&user_scope=${encodeURIComponent(SLACK_USER_SCOPES.join(','))}&redirect_uri=${encodeURIComponent(`${pub()}/o/slack/callback`)}&state=${st}&team=${encodeURIComponent(team)}`;
@@ -892,14 +892,14 @@ export function createSlackProvider({
       R('POST', '/api/svc-bots/(\\d+)/slack/admin', (req, b, [id]) => {
         const user = x.writer(req);
         const { bot } = botSlack(user, id);
-        if (!appSecret(bot.id).appId) throw new x.HttpError(409, 'slack_no_app', '이 봇의 Slack 앱이 아직 없어요.');
+        if (!appSecret(bot.id).appId) throw new x.HttpError(409, 'slack_no_app', 'errors.slack_no_app');
         setApp(bot.id, { pendingAdmin: b.pending === false ? undefined : true });
         return { pendingAdmin: b.pending !== false };
       }),
       R('POST', '/api/svc-bots/(\\d+)/slack/dm', (req, b, [id]) => {
         const user = x.writer(req);
         const { bot } = botSlack(user, id);
-        if (typeof b.on !== 'boolean') throw new x.HttpError(400, 'bad_value', '켬·끔 값이 맞지 않아요.');
+        if (typeof b.on !== 'boolean') throw new x.HttpError(400, 'bad_value', 'errors.bad_value');
         setApp(bot.id, { dmOff: b.on ? undefined : true });
         return { dm: b.on };
       }),

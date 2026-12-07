@@ -143,7 +143,7 @@ export function createSvcTriggers(d) {
   }
   function ownTrigger(bot, tid) {
     const t = t$.trigger.get(Number(tid));
-    if (!t || t.bot_id !== bot.id) throw new HttpError(404, 'no_svc_trigger', '트리거를 찾을 수 없어요.');
+    if (!t || t.bot_id !== bot.id) throw new HttpError(404, 'no_svc_trigger', 'errors.no_svc_trigger');
     return t;
   }
   function schedOf(raw) {
@@ -162,7 +162,7 @@ export function createSvcTriggers(d) {
     for (let i = 0; t != null && i < 100; i += 1) {
       const next = nextRun(s, t);
       if (next == null || next - now > 2 * 86400e3) break;
-      if (next - t < AUTO_MIN_GAP_MS) throw new HttpError(400, 'schedule_too_often', '둘러보기·기억 정리는 한 시간에 한 번보다 잦게 돌 수 없어요.');
+      if (next - t < AUTO_MIN_GAP_MS) throw new HttpError(400, 'schedule_too_often', 'errors.schedule_too_often');
       t = next;
     }
     return s;
@@ -170,22 +170,22 @@ export function createSvcTriggers(d) {
   // 결과 올릴 방은 그 봇이 놓인 방만(null 이면 봇 화면에만)
   function targetOf(bot, v) {
     if (v === null || v === undefined) return null;
-    if (!Number.isSafeInteger(v) || !svc.s$.place.get(bot.id, v)) throw new HttpError(400, 'svc_bot_not_placed', '결과를 올릴 곳은 이 봇을 둔 채널이나 다이렉트 메시지만 선택할 수 있어요.');
+    if (!Number.isSafeInteger(v) || !svc.s$.place.get(bot.id, v)) throw new HttpError(400, 'svc_bot_not_placed', 'errors.svc_bot_not_placed_3');
     return v;
   }
   function filterOf(preset, raw) {
     if (raw === undefined || raw === null) return {};
-    if (typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'bad_filter', '거르기 설정이 맞지 않아요.');
+    if (typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'bad_filter', 'errors.bad_filter');
     const out = {};
     const list = (k, ok) => {
       if (raw[k] === undefined) return;
       const v = raw[k];
-      if (!Array.isArray(v) || v.length > FILTER_MAX || v.some((x) => typeof x !== 'string' || !x || x.length > 255 || !ok(x))) throw new HttpError(400, 'bad_filter', '거르기 설정이 맞지 않아요.');
+      if (!Array.isArray(v) || v.length > FILTER_MAX || v.some((x) => typeof x !== 'string' || !x || x.length > 255 || !ok(x))) throw new HttpError(400, 'bad_filter', 'errors.bad_filter');
       if (v.length) out[k] = [...new Set(v)];
     };
     const unknown = Object.keys(raw).find((k) => !['events', 'projects', 'branches', 'share'].includes(k));
-    if (unknown) throw new HttpError(400, 'bad_filter', '거르기 설정이 맞지 않아요.');
-    if (preset === 'generic' && ['events', 'projects', 'branches'].some((k) => raw[k]?.length)) throw new HttpError(400, 'bad_filter', '범용 받기는 이벤트·프로젝트·브랜치로 거르지 않아요.');
+    if (unknown) throw new HttpError(400, 'bad_filter', 'errors.bad_filter');
+    if (preset === 'generic' && ['events', 'projects', 'branches'].some((k) => raw[k]?.length)) throw new HttpError(400, 'bad_filter', 'errors.bad_filter_2');
     list('events', (x) => EVENTS[preset].includes(x));
     list('projects', () => true);
     list('branches', () => true);
@@ -197,34 +197,34 @@ export function createSvcTriggers(d) {
     if (raw === undefined || raw === null) return {};
     const p = connect.providers.get(kind);
     if (p.cleanEvents) {
-      try { return p.cleanEvents(raw); } catch (e) { throw new HttpError(400, 'bad_events', e?.message || '고른 이벤트가 맞지 않아요.'); }
+      try { return p.cleanEvents(raw); } catch (e) { throw new HttpError(400, 'bad_events', e?.message || 'errors.bad_events'); }
     }
-    if (typeof raw !== 'object' || Array.isArray(raw) || JSON.stringify(raw).length > 4096) throw new HttpError(400, 'bad_events', '고른 이벤트가 맞지 않아요.');
+    if (typeof raw !== 'object' || Array.isArray(raw) || JSON.stringify(raw).length > 4096) throw new HttpError(400, 'bad_events', 'errors.bad_events');
     return raw;
   }
   // 그 봇에 켠 연결(없거나 꺼져 있으면 외부 연결 트리거를 켤 수 없음)
   function connectorFor(bot, kind, { on = true } = {}) {
     const k = connect.connectorOf(bot.id, kind);
-    if (!k || !k.connection_id) throw new HttpError(409, 'no_connector', '이 봇에 그 연결을 먼저 켜 주세요(연결 탭).');
-    if (on && k.state !== 'on') throw new HttpError(409, 'connector_off', '이 봇에서 그 연결을 꺼 두었어요. 연결 탭에서 켠 뒤 다시 해 주세요.');
+    if (!k || !k.connection_id) throw new HttpError(409, 'no_connector', 'errors.no_connector_2');
+    if (on && k.state !== 'on') throw new HttpError(409, 'connector_off', 'errors.connector_off');
     return k;
   }
   function secretOf(preset, given) {
     if (given === undefined) return newSecret();
     if (preset !== 'gitlab' || typeof given !== 'string' || !GITLAB_SIGNING_RE.test(given)) {
-      throw new HttpError(400, 'bad_secret', '비밀값은 ohabout 이 만들어요. 깃랩 서명 토큰(whsec_…)만 붙여 넣을 수 있어요.');
+      throw new HttpError(400, 'bad_secret', 'errors.bad_secret');
     }
     return given;
   }
   function sealedPatch(t, b) {
     const baseRev = b.baseRev;
-    if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
+    if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', 'errors.bad_rev');
     const sealed = b.sealed;
-    if (typeof sealed !== 'string' || !sealed || sealed.length > 256 * 1024) throw new HttpError(400, 'bad_sealed', '저장할 값이 없거나 너무 커요.');
+    if (typeof sealed !== 'string' || !sealed || sealed.length > 256 * 1024) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_5');
     const head = sealed.split('.', 3);
-    if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
-    if (head[1] !== 'svctrig' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-    if (t.rev !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', { rev: t.rev, sealed: t.sealed });
+    if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_2');
+    if (head[1] !== 'svctrig' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_3');
+    if (t.rev !== baseRev) throw new HttpError(409, 'stale', 'errors.stale_3', { rev: t.rev, sealed: t.sealed });
     return { sealed, rev: baseRev + 1 };
   }
   const changed = (bot) => {
@@ -423,40 +423,40 @@ export function createSvcTriggers(d) {
         const bot = svc.ownBot(user, id);
         let creationSource = '';
         if (b.creationId !== undefined) {
-          if (typeof b.creationId !== 'string' || !CREATION_ID_RE.test(b.creationId)) throw new HttpError(400, 'bad_creation_id', '트리거 생성 번호가 올바르지 않아요.');
+          if (typeof b.creationId !== 'string' || !CREATION_ID_RE.test(b.creationId)) throw new HttpError(400, 'bad_creation_id', 'errors.bad_creation_id');
           creationSource = `trigger-create:${b.creationId}`;
           const receipt = t$.createdFor.get(bot.id, creationSource);
           if (receipt) return { trigger: triggerOut(ownTrigger(bot, receipt.ext_id), req), replayed: true };
         }
         const ext = extKind(b.kind);
         const auto = AUTO_KINDS.includes(b.kind);
-        if (!KINDS.includes(b.kind) && !ext && !auto) throw new HttpError(400, 'bad_kind', '트리거 종류를 선택해 주세요.');
-        if (t$.count.get(bot.id).n >= TRIGGERS_PER_BOT) throw new HttpError(409, 'too_many', `트리거는 봇마다 ${TRIGGERS_PER_BOT}개까지 만들 수 있어요.`);
+        if (!KINDS.includes(b.kind) && !ext && !auto) throw new HttpError(400, 'bad_kind', 'errors.bad_kind_4');
+        if (t$.count.get(bot.id).n >= TRIGGERS_PER_BOT) throw new HttpError(409, 'too_many', 'errors.too_many_3', undefined, { triggersPerBot: TRIGGERS_PER_BOT });
         if (auto) {
-          if (t$.autoOf.get(bot.id, b.kind)) throw new HttpError(409, 'svc_auto_exists', b.kind === 'lookaround' ? '둘러보기는 봇마다 하나예요.' : '기억 정리는 봇마다 하나예요.');
+          if (t$.autoOf.get(bot.id, b.kind)) throw new HttpError(409, 'svc_auto_exists', b.kind === 'lookaround' ? 'errors.svc_auto_exists' : 'errors.svc_auto_exists_2');
           const extra = ['action', 'missed', 'targetRoom', 'preset', 'filter', 'secret', 'events', 'replySource'].find((k) => b[k] !== undefined && b[k] !== null && !(k === 'action' && b[k] === 'ai') && !(k === 'missed' && b[k] === 'once'));
-          if (extra) throw new HttpError(400, 'bad_auto', '둘러보기·기억 정리는 예약과 켬·멈춤만 정해요.');
+          if (extra) throw new HttpError(400, 'bad_auto', 'errors.bad_auto');
         }
         const action = b.action ?? 'ai';
-        if (!['ai', 'raw'].includes(action)) throw new HttpError(400, 'bad_action', '동작을 선택해 주세요.');
+        if (!['ai', 'raw'].includes(action)) throw new HttpError(400, 'bad_action', 'errors.bad_action_3');
         const origin = b.origin ?? 'self';
-        if (!ORIGINS.includes(origin)) throw new HttpError(400, 'bad_origin', '트리거 출처가 맞지 않아요.');
+        if (!ORIGINS.includes(origin)) throw new HttpError(400, 'bad_origin', 'errors.bad_origin');
         const asked = b.state ?? 'on';
-        if (!['on', 'paused'].includes(asked)) throw new HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+        if (!['on', 'paused'].includes(asked)) throw new HttpError(400, 'bad_state', 'errors.bad_state_2');
         const state = origin === 'self' ? asked : 'paused'; // 템플릿·옮긴·복사한 것은 멈춘 채
         const missed = b.missed ?? 'once';
-        if (!['once', 'skip'].includes(missed)) throw new HttpError(400, 'bad_missed', '놓친 예약 처리를 선택해 주세요.');
+        if (!['once', 'skip'].includes(missed)) throw new HttpError(400, 'bad_missed', 'errors.bad_missed');
         let schedule = '';
         let next = null;
         if (SCHEDULED.includes(b.kind)) {
           const s = auto ? autoSchedOf(b.schedule) : schedOf(b.schedule);
           schedule = JSON.stringify(s);
           next = nextRun(s, clock());
-        } else if (b.schedule !== undefined) throw new HttpError(400, 'bad_schedule', '예약은 예약 트리거에만 정해요.');
+        } else if (b.schedule !== undefined) throw new HttpError(400, 'bad_schedule', 'errors.bad_schedule');
         if (b.kind === 'mention') {
-          if (t$.mentionOf.get(bot.id)) throw new HttpError(409, 'svc_mention_exists', '멘션 트리거는 봇마다 하나예요.');
-          if (b.targetRoom !== undefined && b.targetRoom !== null) throw new HttpError(400, 'bad_target', '멘션의 결과는 부른 곳에 올라가요.');
-          if (action === 'raw') throw new HttpError(400, 'bad_action', '멘션은 그대로 올리기를 쓸 수 없어요.');
+          if (t$.mentionOf.get(bot.id)) throw new HttpError(409, 'svc_mention_exists', 'errors.svc_mention_exists');
+          if (b.targetRoom !== undefined && b.targetRoom !== null) throw new HttpError(400, 'bad_target', 'errors.bad_target_2');
+          if (action === 'raw') throw new HttpError(400, 'bad_action', 'errors.bad_action_4');
         }
         const target = targetOf(bot, b.targetRoom);
         let connectorId = null;
@@ -464,15 +464,15 @@ export function createSvcTriggers(d) {
         if (ext) {
           connectorId = connectorFor(bot, b.kind, { on: state === 'on' }).connection_id;
           events = JSON.stringify(eventsOf(b.kind, b.events));
-        } else if (b.events !== undefined || b.replySource !== undefined) throw new HttpError(400, 'bad_events', '고른 이벤트·원본에도 답 달기는 외부 연결 트리거에만 정해요.');
-        if (b.replySource !== undefined && typeof b.replySource !== 'boolean') throw new HttpError(400, 'bad_reply_source', '원본에도 답 달기 값이 맞지 않아요.');
+        } else if (b.events !== undefined || b.replySource !== undefined) throw new HttpError(400, 'bad_events', 'errors.bad_events_2');
+        if (b.replySource !== undefined && typeof b.replySource !== 'boolean') throw new HttpError(400, 'bad_reply_source', 'errors.bad_reply_source');
         let preset = null;
         let filter = {};
         if (b.kind === 'webhook') {
           preset = b.preset ?? 'generic';
-          if (!PRESETS.includes(preset)) throw new HttpError(400, 'bad_preset', '프리셋을 선택해 주세요.');
+          if (!PRESETS.includes(preset)) throw new HttpError(400, 'bad_preset', 'errors.bad_preset');
           filter = filterOf(preset, b.filter);
-        } else if (b.preset !== undefined || b.filter !== undefined || b.secret !== undefined) throw new HttpError(400, 'bad_preset', '프리셋·거르기·비밀값은 웹훅 트리거에만 정해요.');
+        } else if (b.preset !== undefined || b.filter !== undefined || b.secret !== undefined) throw new HttpError(400, 'bad_preset', 'errors.bad_preset_2');
         const secret = b.kind === 'webhook' ? secretOf(preset, b.secret) : null;
         const t = clock();
         const tid = Number(t$.insert.run(bot.id, bot.owner_id, b.kind, action, state, origin, schedule, missed, state === 'on' ? next : null, target, t, t, connectorId, b.replySource ? 1 : 0, events).lastInsertRowid);
@@ -492,37 +492,37 @@ export function createSvcTriggers(d) {
         const t = ownTrigger(bot, tid);
         if (b.configVersion !== undefined) {
           const hook = t.kind === 'webhook' ? t$.hookOf.get(t.id) : null;
-          if (b.configVersion !== configVersionOf(t, hook)) throw new HttpError(409, 'stale', '다른 기기에서 트리거 설정을 먼저 바꿨어요.');
+          if (b.configVersion !== configVersionOf(t, hook)) throw new HttpError(409, 'stale', 'errors.stale_4');
         }
         const next = { ...t };
         const auto = AUTO_KINDS.includes(t.kind);
-        if (auto && ['action', 'missed', 'targetRoom', 'filter', 'events', 'replySource'].some((k) => b[k] !== undefined)) throw new HttpError(400, 'bad_auto', '둘러보기·기억 정리는 예약과 켬·멈춤만 정해요.');
+        if (auto && ['action', 'missed', 'targetRoom', 'filter', 'events', 'replySource'].some((k) => b[k] !== undefined)) throw new HttpError(400, 'bad_auto', 'errors.bad_auto');
         if (b.action !== undefined) {
-          if (!['ai', 'raw'].includes(b.action) || (t.kind === 'mention' && b.action === 'raw')) throw new HttpError(400, 'bad_action', '동작을 선택해 주세요.');
+          if (!['ai', 'raw'].includes(b.action) || (t.kind === 'mention' && b.action === 'raw')) throw new HttpError(400, 'bad_action', 'errors.bad_action_3');
           next.action = b.action;
         }
         if (b.state !== undefined) {
-          if (!['on', 'paused'].includes(b.state)) throw new HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+          if (!['on', 'paused'].includes(b.state)) throw new HttpError(400, 'bad_state', 'errors.bad_state_2');
           next.state = b.state;
         }
         if (b.missed !== undefined) {
-          if (!['once', 'skip'].includes(b.missed)) throw new HttpError(400, 'bad_missed', '놓친 예약 처리를 선택해 주세요.');
+          if (!['once', 'skip'].includes(b.missed)) throw new HttpError(400, 'bad_missed', 'errors.bad_missed');
           next.missed = b.missed;
         }
         if (b.schedule !== undefined) {
-          if (!SCHEDULED.includes(t.kind)) throw new HttpError(400, 'bad_schedule', '예약은 예약 트리거에만 정해요.');
+          if (!SCHEDULED.includes(t.kind)) throw new HttpError(400, 'bad_schedule', 'errors.bad_schedule');
           next.schedule = JSON.stringify(auto ? autoSchedOf(b.schedule) : schedOf(b.schedule));
         }
         if (b.targetRoom !== undefined) {
-          if (t.kind === 'mention') throw new HttpError(400, 'bad_target', '멘션의 결과는 부른 곳에 올라가요.');
+          if (t.kind === 'mention') throw new HttpError(400, 'bad_target', 'errors.bad_target_2');
           next.target_room = targetOf(bot, b.targetRoom);
         }
         if (b.sealed !== undefined) Object.assign(next, sealedPatch(t, b));
         if (b.events !== undefined || b.replySource !== undefined) {
-          if (!extKind(t.kind)) throw new HttpError(400, 'bad_events', '고른 이벤트·원본에도 답 달기는 외부 연결 트리거에만 정해요.');
+          if (!extKind(t.kind)) throw new HttpError(400, 'bad_events', 'errors.bad_events_2');
           if (b.events !== undefined) next.events = JSON.stringify(eventsOf(t.kind, b.events));
           if (b.replySource !== undefined) {
-            if (typeof b.replySource !== 'boolean') throw new HttpError(400, 'bad_reply_source', '원본에도 답 달기 값이 맞지 않아요.');
+            if (typeof b.replySource !== 'boolean') throw new HttpError(400, 'bad_reply_source', 'errors.bad_reply_source');
             next.reply_source = b.replySource ? 1 : 0;
           }
         }
@@ -532,7 +532,7 @@ export function createSvcTriggers(d) {
           next.next_at = next.state === 'on' ? nextRun(json(next.schedule, null), clock()) : null;
         }
         if (b.filter !== undefined) {
-          if (t.kind !== 'webhook') throw new HttpError(400, 'bad_filter', '거르기는 웹훅 트리거에만 정해요.');
+          if (t.kind !== 'webhook') throw new HttpError(400, 'bad_filter', 'errors.bad_filter_3');
           const h = t$.hookOf.get(t.id);
           t$.setHookFilter.run(JSON.stringify(filterOf(h.preset, b.filter)), h.id);
         }
@@ -557,7 +557,7 @@ export function createSvcTriggers(d) {
         const bot = svc.ownBot(user, id);
         const t = ownTrigger(bot, tid);
         const h = t.kind === 'webhook' ? t$.hookOf.get(t.id) : null;
-        if (!h) throw new HttpError(400, 'not_webhook', '웹훅 트리거만 비밀값이 있어요.');
+        if (!h) throw new HttpError(400, 'not_webhook', 'errors.not_webhook');
         const secret = secretOf(h.preset, b.secret);
         t$.rotate.run(lockSecret(secretKey, h.id, secret), clock(), h.id);
         svc.audit(bot, 'rotate', { actor: user.id, extId: t.id });

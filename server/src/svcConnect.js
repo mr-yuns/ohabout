@@ -191,7 +191,7 @@ export function createSvcConnect(d) {
     runReply: db.prepare('UPDATE svc_bot_runs SET ext_reply = ?, ext_reply_error = ? WHERE id = ?'),
   };
 
-  const off = () => new HttpError(404, 'not_found', '없는 경로예요.');
+  const off = () => new HttpError(404, 'not_found', 'errors.not_found');
   function person(req) {
     if (!enabled) throw off();
     return svc.person(req);
@@ -202,7 +202,7 @@ export function createSvcConnect(d) {
   }
   const providerOf = (id) => {
     const p = providers.get(id);
-    if (!p) throw new HttpError(400, 'no_svc_provider', '이 서버에서 쓸 수 없는 연결이에요.');
+    if (!p) throw new HttpError(400, 'no_svc_provider', 'errors.no_svc_provider');
     return p;
   };
   const pathList = []; // [{ method, re, fn }] 공급자의 로그인 없는 주소
@@ -332,14 +332,14 @@ export function createSvcConnect(d) {
    * 로그인으로 확인한 것은 남이 이어 둔 것(메일·손)도 가져와요. 메일·손 잇기는 남이 이어 둔 번호를 바꾸지 못해요(409).
    */
   function linkIdentity({ provider, extId, userId, how, label = '' }) {
-    if (!EXT_PROVIDERS.includes(provider) && !providers.has(provider)) throw new HttpError(400, 'bad_provider', '이을 수 없는 외부 계정이에요.');
+    if (!EXT_PROVIDERS.includes(provider) && !providers.has(provider)) throw new HttpError(400, 'bad_provider', 'errors.bad_provider');
     const id = clip(extId, EXT_ID_MAX);
-    if (!id) throw new HttpError(400, 'bad_ext_id', '외부 계정 번호가 비어 있어요.');
-    if (!['oauth', 'email', 'manual'].includes(how)) throw new HttpError(400, 'bad_how', '잇는 방법이 맞지 않아요.');
+    if (!id) throw new HttpError(400, 'bad_ext_id', 'errors.bad_ext_id');
+    if (!['oauth', 'email', 'manual'].includes(how)) throw new HttpError(400, 'bad_how', 'errors.bad_how');
     const p = providers.get(provider);
-    if (how === 'manual' && p?.identity !== 'manual') throw new HttpError(400, 'manual_not_allowed', '이 외부 계정은 로그인이나 메일로만 이을 수 있어요.');
+    if (how === 'manual' && p?.identity !== 'manual') throw new HttpError(400, 'manual_not_allowed', 'errors.manual_not_allowed');
     const cur = c$.ident.get(provider, id);
-    if (cur && cur.user_id !== userId && how !== 'oauth') throw new HttpError(409, 'ext_identity_taken', '다른 사람이 이미 이은 외부 계정이에요.');
+    if (cur && cur.user_id !== userId && how !== 'oauth') throw new HttpError(409, 'ext_identity_taken', 'errors.ext_identity_taken');
     if (cur && cur.user_id === userId && cur.how === 'oauth' && how !== 'oauth') return identOut(cur); // 로그인으로 이은 것을 약한 방법으로 덮지 않음
     c$.putIdent.run(provider, id, userId, how, clip(label, LABEL_MAX), clock());
     if (cur && cur.user_id !== userId) {
@@ -380,20 +380,20 @@ export function createSvcConnect(d) {
   const extListOf = (bot) => json(bot.ext_ask_list || '[]', []);
   /** 봇의 외부 허용 목록 모양 맞추기: [{ provider, id?, login?, email?, domain? }] */
   function cleanExtList(raw) {
-    if (!Array.isArray(raw) || raw.length > EXT_ASK_LIST_MAX) throw new HttpError(400, 'bad_ext_list', `외부 허용 목록은 ${EXT_ASK_LIST_MAX}개까지예요.`);
+    if (!Array.isArray(raw) || raw.length > EXT_ASK_LIST_MAX) throw new HttpError(400, 'bad_ext_list', 'errors.bad_ext_list', undefined, { extAskListMax: EXT_ASK_LIST_MAX });
     const out = [];
     const seen = new Set();
     for (const e of raw) {
-      if (!e || typeof e !== 'object' || !(EXT_PROVIDERS.includes(e.provider) || providers.has(e.provider))) throw new HttpError(400, 'bad_ext_list', '외부 허용 목록의 모양이 맞지 않아요.');
+      if (!e || typeof e !== 'object' || !(EXT_PROVIDERS.includes(e.provider) || providers.has(e.provider))) throw new HttpError(400, 'bad_ext_list', 'errors.bad_ext_list_2');
       const item = { provider: e.provider };
       if (e.provider === 'email') {
         if (typeof e.domain === 'string' && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(e.domain)) item.domain = e.domain.toLowerCase();
         else if (typeof e.email === 'string' && /^[^@\s]+@[^@\s]+$/.test(e.email)) item.email = e.email.toLowerCase().slice(0, 200);
-        else throw new HttpError(400, 'bad_ext_list', '이메일 주소나 도메인을 입력해 주세요.');
+        else throw new HttpError(400, 'bad_ext_list', 'errors.bad_ext_list_3');
       } else {
         if (e.id !== undefined) item.id = clip(e.id, EXT_ID_MAX);
         if (e.login !== undefined) item.login = clip(e.login, 100);
-        if (!item.id && !item.login) throw new HttpError(400, 'bad_ext_list', '외부 계정 번호나 로그인을 입력해 주세요.');
+        if (!item.id && !item.login) throw new HttpError(400, 'bad_ext_list', 'errors.bad_ext_list_4');
       }
       const key = JSON.stringify(item).toLowerCase();
       if (!seen.has(key)) { seen.add(key); out.push(item); }
@@ -627,16 +627,16 @@ export function createSvcConnect(d) {
    */
   async function replyRun(user, runId, body, req, leaseToken) {
     const run = svc.s$.run.get(runId);
-    if (!run || run.owner_id !== user.id) throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
+    if (!run || run.owner_id !== user.id) throw new HttpError(404, 'no_svc_run', 'errors.no_svc_run');
     svc.runLease(run, leaseToken, { allowCompleted: true });
-    if (['sending', 'sent'].includes(run.ext_reply)) throw new HttpError(409, 'svc_reply_done', '이 실행은 이미 원본에 답했어요.');
+    if (['sending', 'sent'].includes(run.ext_reply)) throw new HttpError(409, 'svc_reply_done', 'errors.svc_reply_done');
     const ref = json(run.ext_ref || '', null);
-    if (!ref || !run.source) throw new HttpError(409, 'no_ext_source', '외부에서 온 실행이 아니라 원본에 답할 곳이 없어요.');
+    if (!ref || !run.source) throw new HttpError(409, 'no_ext_source', 'errors.no_ext_source');
     const bot = svc.s$.bot.get(run.bot_id);
-    if (!bot) throw new HttpError(404, 'no_svc_bot', '서비스 봇을 찾을 수 없어요.');
+    if (!bot) throw new HttpError(404, 'no_svc_bot', 'errors.no_svc_bot');
     const p = providers.get(run.source);
-    if (!p?.reply) throw new HttpError(409, 'no_ext_reply', '이 연결은 원본에 답하지 않아요.');
-    if (typeof body !== 'string' || !body.trim() || body.length > REPLY_MAX) throw new HttpError(400, 'bad_body', '답 글이 없거나 너무 길어요.');
+    if (!p?.reply) throw new HttpError(409, 'no_ext_reply', 'errors.no_ext_reply');
+    if (typeof body !== 'string' || !body.trim() || body.length > REPLY_MAX) throw new HttpError(400, 'bad_body', 'errors.bad_body');
     const conn = ref.connectionId ? c$.conn.get(ref.connectionId) : null;
     const connector = c$.connector.get(bot.id, run.source);
     const status = connStatus(conn, connector, clock());
@@ -722,16 +722,16 @@ export function createSvcConnect(d) {
     const bot = svc.ownBot(user, id);
     const p = providerOf(provider);
     const state = b.state ?? 'on';
-    if (!['on', 'off'].includes(state)) throw new HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+    if (!['on', 'off'].includes(state)) throw new HttpError(400, 'bad_state', 'errors.bad_state_2');
     const cur = c$.connector.get(bot.id, provider);
     const connId = b.connectionId ?? cur?.connection_id ?? null;
     const conn = Number.isSafeInteger(connId) ? c$.conn.get(connId) : null;
     const usable = conn && conn.provider === (p.connectionProvider || p.id) && (conn.scope === 'server' || conn.owner_id === user.id);
-    if (!usable) throw new HttpError(400, 'no_connection', '이 연결을 쓸 수 없어요. 설정 › 연결에서 먼저 이어 주세요.');
-    if (state === 'on' && ['relogin', 'admin'].includes(connStatus(conn, null, clock()))) throw new HttpError(409, 'connection_not_ready', '연결을 다시 확인한 뒤 켜 주세요.');
+    if (!usable) throw new HttpError(400, 'no_connection', 'errors.no_connection');
+    if (state === 'on' && ['relogin', 'admin'].includes(connStatus(conn, null, clock()))) throw new HttpError(409, 'connection_not_ready', 'errors.connection_not_ready');
     let scopes = cur ? json(cur.scopes, []) : [];
     if (b.scopes !== undefined) {
-      if (!Array.isArray(b.scopes) || b.scopes.length > 100 || b.scopes.some((x) => typeof x !== 'string' || !x || x.length > 200)) throw new HttpError(400, 'bad_scopes', '고른 범위가 맞지 않아요.');
+      if (!Array.isArray(b.scopes) || b.scopes.length > 100 || b.scopes.some((x) => typeof x !== 'string' || !x || x.length > 200)) throw new HttpError(400, 'bad_scopes', 'errors.bad_scopes');
       scopes = [...new Set(b.scopes)];
       if (p.checkScopes && scopes.length) p.checkScopes({ user, bot, scopes, connection: conn });
     }
@@ -776,27 +776,27 @@ export function createSvcConnect(d) {
       }),
       R('POST', '/api/svc-connect/server/check', T(async (req) => {
         const user = writer(req);
-        if (!adminOf(user)) throw new HttpError(403, 'admin_only', '서버 관리자만 확인할 수 있어요.');
+        if (!adminOf(user)) throw new HttpError(403, 'admin_only', 'errors.admin_only');
         return { server: await checkPublicUrl() };
       })),
       R('DELETE', '/api/svc-connect/connections/(\\d+)', T((req, b, [id]) => {
         const user = writer(req);
         const c = c$.conn.get(Number(id));
         const mine = c && (c.scope === 'user' ? c.owner_id === user.id : !!adminOf(user));
-        if (!mine) throw new HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+        if (!mine) throw new HttpError(404, 'no_connection', 'errors.no_connection_2');
         disconnectConnection(c, user.id);
         return { deleted: true };
       })),
       R('POST', '/api/svc-connect/identities', T((req, b) => {
         const user = writer(req);
         const p = providerOf(b.provider);
-        if (p.identity !== 'manual') throw new HttpError(400, 'manual_not_allowed', '이 외부 계정은 로그인이나 메일로만 이을 수 있어요.');
+        if (p.identity !== 'manual') throw new HttpError(400, 'manual_not_allowed', 'errors.manual_not_allowed');
         return { identity: linkIdentity({ provider: p.id, extId: b.extId, userId: user.id, how: 'manual', label: b.label || '' }) };
       })),
       R('DELETE', '/api/svc-connect/identities/([a-z][a-z0-9-]{1,20})/([^/]{1,600})', T((req, b, [provider, extId]) => {
         const user = writer(req);
         const r = c$.dropIdent.run(provider, decodeURIComponent(extId), user.id);
-        if (!r.changes) throw new HttpError(404, 'no_identity', '이은 외부 계정을 찾을 수 없어요.');
+        if (!r.changes) throw new HttpError(404, 'no_identity', 'errors.no_identity');
         connChanged(user.id);
         return { deleted: true };
       })),
@@ -822,7 +822,7 @@ export function createSvcConnect(d) {
         const user = writer(req);
         const bot = svc.ownBot(user, id);
         const k = c$.connector.get(bot.id, provider);
-        if (!k) throw new HttpError(404, 'no_connector', '이 봇에 없는 연결이에요.');
+        if (!k) throw new HttpError(404, 'no_connector', 'errors.no_connector');
         const p = providers.get(provider);
         const secrets = { connection: null, connector: openConnectorSecret(bot.id, provider) };
         c$.dropConnector.run(bot.id, provider);
@@ -840,8 +840,8 @@ export function createSvcConnect(d) {
         const user = writer(req);
         const a = ASK_ID_RE.test(id) ? c$.ask.get(id) : null;
         const bot = a && a.owner_id === user.id ? svc.s$.bot.get(a.bot_id) : null;
-        if (!bot) throw new HttpError(404, 'no_ext_ask', '요청을 찾을 수 없어요.');
-        if (!['once', 'always', 'ignore'].includes(b.action)) throw new HttpError(400, 'bad_action', '[이번만 실행]·[늘 허용]·[무시] 가운데 골라 주세요.');
+        if (!bot) throw new HttpError(404, 'no_ext_ask', 'errors.no_ext_ask');
+        if (!['once', 'always', 'ignore'].includes(b.action)) throw new HttpError(400, 'bad_action', 'errors.bad_action');
         const extUser = json(a.ext_user, {});
         if (b.action === 'ignore') {
           c$.dropAsk.run(a.id);
@@ -851,7 +851,7 @@ export function createSvcConnect(d) {
         }
         let allowed = null;
         if (b.action === 'always') {
-          if (a.reason !== 'unknown') throw new HttpError(400, 'bad_action', '목록 밖 요청만 늘 허용할 수 있어요.');
+          if (a.reason !== 'unknown') throw new HttpError(400, 'bad_action', 'errors.bad_action_2');
           const entry = a.provider === 'email' ? { provider: 'email', email: String(extUser.id || '').toLowerCase() } : { provider: a.provider, id: extUser.id, ...(extUser.login ? { login: extUser.login } : {}) };
           const next = cleanExtList([...extListOf(bot), entry]);
           c$.setExtList.run(JSON.stringify(next), clock(), bot.id);
@@ -877,7 +877,7 @@ export function createSvcConnect(d) {
         const bot = svc.ownBot(user, id);
         const provider = typeof b?.provider === 'string' ? b.provider : '';
         const key = provider === 'email' ? String(b?.email || '').toLowerCase() : String(b?.id ?? '');
-        if (!provider || !key) throw new HttpError(400, 'bad_entry', '뺄 항목이 맞지 않아요.');
+        if (!provider || !key) throw new HttpError(400, 'bad_entry', 'errors.bad_entry');
         const list = extListOf(bot);
         const next = list.filter((e) => !(e.provider === provider && (provider === 'email' ? String(e.email || '').toLowerCase() === key : String(e.id ?? '') === key)));
         if (next.length !== list.length) {
@@ -890,17 +890,17 @@ export function createSvcConnect(d) {
       R('POST', '/api/svc-bots/runs/(\\d+)/reply', T(async (req, b, [id]) => {
         const user = writer(req);
         const out = await replyRun(user, Number(id), b.body, req, b.leaseToken);
-        if (!out.ok) throw new HttpError(502, 'ext_reply_failed', '원본에 답하지 못했어요. 잠시 뒤 [다시 보내기]를 눌러 주세요.', { reason: out.error });
+        if (!out.ok) throw new HttpError(502, 'ext_reply_failed', 'errors.ext_reply_failed', { reason: out.error });
         return out;
       })),
       ...[...providers.values()].flatMap((p) => (p.routes ? p.routes(R, T) : [])),
       R('GET', '/api/svc-runs/(\\d+)/where', (req, b, [id]) => {
         const user = svc.person(req);
         const run = svc.s$.run.get(Number(id));
-        if (!run) throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
+        if (!run) throw new HttpError(404, 'no_svc_run', 'errors.no_svc_run');
         if (run.owner_id === user.id && svc.s$.bot.get(run.bot_id)) return { runId: run.id, botId: run.bot_id, owner: true, roomId: run.room_id, messageId: run.card_message_id };
         if (run.room_id && memberIds(run.room_id).has(user.id)) return { runId: run.id, owner: false, roomId: run.room_id, messageId: run.card_message_id };
-        throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
+        throw new HttpError(404, 'no_svc_run', 'errors.no_svc_run');
       }),
     ];
   }
