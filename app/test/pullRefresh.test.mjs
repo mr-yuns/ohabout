@@ -290,7 +290,7 @@ test('적용: 목록 새로 고침 단추를 없애고 위로 당겨서 새로 �
   assert.match(info, /<div className="sinfo-scroll">\n\s*<PullRefresh pull=\{pull\} \/>/);
   const invite = src('dialogs/InviteLinkForm.jsx');
   assert.doesNotMatch(invite, /초대 링크 목록 새로고침|Icon\.Refresh/);
-  assert.match(invite, /<Field label="링크 상태">\n\s*<PullRefresh pull=\{pull\} \/>/);
+  assert.match(invite, /<Field label=\{t\('chat\.invite\.state'\)\}>\n\s*<PullRefresh pull=\{pull\} \/>/);
   assert.match(invite, /onRetry=\{refresh\}/, '처음 읽기 실패의 [다시 시도]는 그대로');
   const blocks = src('components/UserBlocks.jsx');
   assert.match(blocks, /<PullRefresh pull=\{pull\} \/>/);

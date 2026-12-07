@@ -59,7 +59,7 @@ test('고정 글 줄·파일 선반·책갈피·다시 알림: 서비스 봇 글
   // 다시 알림(내 차례): "CI 지킴이의 메시지"
   const [item] = localTurn({ reminders: [{ roomId: 1, messageId: 30, fired: true, at: 1, body: '원인', roomTitle: '개발', authorName: '나주인', svcName: 'CI 지킴이' }] }).reminders;
   assert.equal(item.svcName, 'CI 지킴이');
-  assert.match(read('src/dialogs/MyTurnDialog.jsx'), /item\.svcName \? `\$\{item\.svcName\}의 메시지`/);
+  assert.match(read('src/dialogs/MyTurnDialog.jsx'), /item\.svcName \? t\('chat\.turn\.svcMsg', \{ name: item\.svcName \}\)/);
   assert.match(read('src/dialogs/BookmarksDialog.jsx'), /\[item\.svcName \|\| item\.authorName, shortWhen/);
   assert.match(read('electron/bookmarks.mjs'), /authorName: message\.authorName, \.\.\.svcNameField\(message\)/);
   assert.match(read('electron/main.mjs'), /\.\.\.\(indexed\?\.svcName \? \{ svcName: indexed\.svcName \} : \{\}\)/);
