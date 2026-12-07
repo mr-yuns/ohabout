@@ -37,7 +37,7 @@ export default {
     reread: 'Read again',
     unsupported: "{name} doesn't provide a list of earlier tasks.",
     empty: 'No tasks to import.',
-    noMatch: 'No tasks match “{query}”.',
+    noMatch: 'No tasks match "{query}".',
     list: 'Earlier tasks from {name}',
     importing: 'Importing',
     done: 'Imported · Open',

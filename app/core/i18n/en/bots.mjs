@@ -447,7 +447,7 @@ export default {
       needs: 'My Slack workspace (Settings › Connections, first time only) → create the bot app → install from Slack → invite to a channel',
       source: 'Slack · {channels}',
       newMessage: 'New channel messages',
-      words: 'New channel messages · messages containing ‘{words}’',
+      words: "New channel messages · messages containing '{words}'",
       replyOn: 'Replies in that message thread',
       filter: 'Excludes my messages (default) · excludes thread replies',
     },

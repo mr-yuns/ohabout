@@ -157,8 +157,8 @@ export default {
     titleOutcome: 'Title: {title} ({outcome})',
     basisH: '## Business basis at the time of the decision',
     bgH: '## Background',
-    histLine: 'ohabout “{room}” · {label}{who}',
-    bgLine: 'A question from ohabout “{room}”{who}.',
+    histLine: 'ohabout "{room}" · {label}{who}',
+    bgLine: 'A question from ohabout "{room}"{who}.',
     qPreview: 'Question preview at the time of the decision',
     qHist: 'Question at the time of the decision',
     q: 'Question',
@@ -179,9 +179,9 @@ export default {
   },
   leave: {
     peer: 'the other person',
-    dm: 'Leave your direct message with “{name}”?\nAll messages on your screen will be deleted.',
-    room: 'Leave “{title}”? You\'ll need to be invited again to join.',
-    roomRequests: 'Leave “{title}”? You\'ll need to be invited again to join. Requests waiting for your decision will be closed.',
+    dm: 'Leave your direct message with "{name}"?\nAll messages on your screen will be deleted.',
+    room: 'Leave "{title}"? You\'ll need to be invited again to join.',
+    roomRequests: 'Leave "{title}"? You\'ll need to be invited again to join. Requests waiting for your decision will be closed.',
   },
   history: {
     visible: 'Earlier messages are visible too.',
@@ -215,7 +215,7 @@ export default {
     edited: 'Original edited',
     saveAsk: 'Save your changes?',
     hasReplies: 'This message has replies.',
-    editedMark: 'Replies will show “{mark}”.',
+    editedMark: 'Replies will show "{mark}".',
     pollOpen: 'A poll made from this message is in progress.',
     pollClose: 'The poll in progress will be closed.',
     botRedo: 'The bot will answer again and create a new poll.',
@@ -226,7 +226,7 @@ export default {
   },
   outbox: {
     files: (p, h) => `${h.number(p.n)} ${h.plural(p.n, { one: 'file', other: 'files' })}`,
-    notReady: (p) => `When you sent it, no device in ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this place'} could be confirmed to receive the bot call. The owner's Mac may be off. Send again once “Can be called” shows in the member list.`,
+    notReady: (p) => `When you sent it, no device in ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this place'} could be confirmed to receive the bot call. The owner's Mac may be off. Send again once "Can be called" shows in the member list.`,
   },
   postSent: {
     stale: 'The earlier question was already handled. Check your edited draft and send it again.',
@@ -323,7 +323,7 @@ export default {
     failed: 'Couldn\'t update.',
   },
   device: {
-    waiting: 'On a signed-in device, open the settings of the same account and approve the “new device sign-in request”.',
+    waiting: 'On a signed-in device, open the settings of the same account and approve the "new device sign-in request".',
     approved: 'Approved on the signed-in device. You can sign in with the new password.',
     rejected: 'The request was declined on the signed-in device. Request again if you need to.',
     expired: 'The new device sign-in request ended. Request again if you need to.',

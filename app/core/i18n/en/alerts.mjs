@@ -55,9 +55,9 @@ export default {
     locked: 'You were signed out. Sign in again with your password.',
   },
   newMessage: {
-    keywordFrom: (p) => `A message from ${p.name} has the keyword “${p.keyword}”.`,
-    keyword: 'A new message has the keyword “{keyword}”.',
-    from: (p) => (p.svc ? `Service bot “${p.name}” sent a new message.` : p.bot ? `${/[’']s bot$/i.test(String(p.name)) ? p.name : `${p.name} (bot)`} sent a new message.` : `${p.name} sent a new message.`),
+    keywordFrom: (p) => `A message from ${p.name} has the keyword "${p.keyword}".`,
+    keyword: 'A new message has the keyword "{keyword}".',
+    from: (p) => (p.svc ? `Service bot "${p.name}" sent a new message.` : p.bot ? `${/[’']s bot$/i.test(String(p.name)) ? p.name : `${p.name} (bot)`} sent a new message.` : `${p.name} sent a new message.`),
     plain: 'You have a new message.',
   },
 };

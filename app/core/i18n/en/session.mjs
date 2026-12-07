@@ -118,7 +118,7 @@ export default {
     latest: 'Latest',
     resume: 'Resume in {label}',
     reopen: 'Open new {label}',
-    roomGone: (p) => `The terminal closed because you can't access ${p.kind === 'dm' ? `your direct message with ${p.title}` : `“${p.title}”`} anymore.`,
+    roomGone: (p) => `The terminal closed because you can't access ${p.kind === 'dm' ? `your direct message with ${p.title}` : `"${p.title}"`} anymore.`,
     noReopen: 'No tab to reopen.',
     restoreFirst: 'Restore it from the archive first, then open it.',
     tabClosed: 'That tab is closed.',

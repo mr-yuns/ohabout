@@ -1,6 +1,6 @@
 // 에이전트 작업 목록 문구(영어).
 // 채널·다이렉트 메시지에 묶인 작업의 자리를 영어로: 제목이 있으면 “제목”, 없으면 종류로(kind: 'dm'|'channel'|'').
-const place = (p) => (p.title ? `“${p.title}”` : p.kind === 'dm' ? 'this direct message' : p.kind ? 'this channel' : 'another place');
+const place = (p) => (p.title ? `"${p.title}"` : p.kind === 'dm' ? 'this direct message' : p.kind ? 'this channel' : 'another place');
 
 export default {
   day: {
@@ -14,7 +14,7 @@ export default {
   homeFolder: 'Home folder',
   unknownFolder: 'Unknown folder',
   tag: {
-    taskLabel: '“{title}” task',
+    taskLabel: '"{title}" task',
     elsewhere: 'Open in another app',
     locked: 'Folder unavailable',
   },
@@ -64,7 +64,7 @@ export default {
     none: '0 tasks',
   },
   ask: {
-    one: (p) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} “${p.name}”?`,
+    one: (p) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} "${p.name}"?`,
     many: (p, h) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} ${h.plural(p.n, { one: '# task', other: '# tasks' })}?`,
     subDelete: "This can't be undone.",
     subClaude: 'Claude tasks are only hidden in the ohabout list.',
@@ -103,7 +103,7 @@ export default {
     form: 'Waiting for input',
   },
   agentSubject: (p) => p.agent || 'The agent',
-  agentAnswered: '{subject} replied to “{title}”.',
+  agentAnswered: '{subject} replied to "{title}".',
   agentAnsweredNoTitle: '{subject} replied.',
   status: {
     busy: 'Working',

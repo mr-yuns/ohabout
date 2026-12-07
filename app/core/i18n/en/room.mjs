@@ -66,7 +66,7 @@ export default {
     ladder: 'Ladder game',
   },
   delete: {
-    ask: (p) => `Delete ${p.title ? `“${p.title}”` : 'this channel'}?\n${p.last ? "You're the last member, so you can't leave.\n" : ''}The channel and its files will be deleted. This can't be undone.`,
+    ask: (p) => `Delete ${p.title ? `"${p.title}"` : 'this channel'}?\n${p.last ? "You're the last member, so you can't leave.\n" : ''}The channel and its files will be deleted. This can't be undone.`,
     hasMembers: "Can't delete: other members are still in the channel.",
   },
   attachedFile: 'Attached file',
