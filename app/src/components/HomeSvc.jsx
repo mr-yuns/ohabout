@@ -10,7 +10,7 @@ import { Icon, Menu, MenuItem } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import { BoardSection } from './HomeBoard.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
-import { SUGGEST_ASKED, actSuggestion } from './ServiceBotAuto.jsx';
+import { suggestAsked, actSuggestion } from './ServiceBotAuto.jsx';
 import { HOME_SVC_KINDS, agoText, homeSvcGroups, homeSvcItems, homeSvcLine, providerIcon } from '../lib/serviceBots.js';
 import { BOARD_SHOWN } from '../lib/homeBoard.js';
 import { extAskTitle } from '../../core/serviceBotText.mjs';
@@ -123,7 +123,7 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
   const suggest = (it, action) => run(it.key, async () => {
     try {
       await actSuggestion(it.botId, it.sug, action, svc);
-      if (action === 'asked') onToast(SUGGEST_ASKED);
+      if (action === 'asked') onToast(suggestAsked());
     } catch (e) { onToast(e.message, null, 'error'); }
   });
   const retry = (it) => run(it.key, async () => {
