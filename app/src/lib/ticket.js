@@ -39,6 +39,7 @@ export function ticketFacts({ roomTitle, request, question, answer, answerRecord
     decidedAt: stamp(d.createdAt),
     question: readable ? clip(historical ? preview : question.body, 1500) : '',
     historical,
+// hangul-ok-start: phase 4 (AI-bound prompt and the Jira ticket draft)
     asker: question ? `${question.authorName}${question.authorIsAi ? '님의 봇' : ''}` : '',
     answer: answerChanged ? clip(approvedAnswerText, 1500) : currentAnswer ? clip(currentAnswer.body, 1500) : '',
     answerHistorical: answerChanged,
@@ -94,6 +95,7 @@ export function ticketDraft(f) {
     '',
     '## 할 일',
     f.note ? `- [ ] ${f.note.replace(/\s+/g, ' ')}` : '- [ ] (할 일을 적어 주세요)',
+// hangul-ok-end
     '',
   ].join('\n');
 }

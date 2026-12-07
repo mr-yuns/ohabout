@@ -1,4 +1,5 @@
 import { uncertainPost } from '../../electron/postReceipt.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 글을 보낸 응답이 왔을 때 지금 화면에 어떻게 반영할지 정합니다.
 // 보내는 사이에 다른 방으로 옮겼다면 그 글은 보낸 방의 것이므로 지금 방 화면에 붙이지 않습니다.
@@ -25,7 +26,7 @@ function checkPostedQuestion(input, messages) {
       || !equal(quoteTexts(meta.quotes), quoteTexts(input.quotes))
       || !!meta.mentionAll !== !!input.meta?.mentionAll || !!meta.needsDecision !== !!input.meta?.needsDecision
       || (meta.needsDecision && (meta.decisionKind !== input.meta?.decisionKind || meta.dueAt !== input.meta?.dueAt))) {
-    throw Object.assign(new Error('이전 질문은 이미 처리됐어요. 수정한 초안을 확인한 뒤 다시 보내 주세요.'),
+    throw Object.assign(new Error(tNow('misc.postSent.stale')),
       { code: 'previous_question', files: meta.files || [] });
   }
   return messages;

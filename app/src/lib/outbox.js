@@ -7,7 +7,8 @@
 // - 끊긴 동안 보낸 글은 'queued'(연결되면 보내요)로 줄을 서고, 다시 연결되면 순서대로 보냅니다.
 // - 보내지 못한 글은 'failed' 로 그 자리에 남아 [다시 보내기]·[지우기]를 받습니다. 앱을 끄면 입력칸 초안으로 돌아갑니다(unsentKey).
 
-import { thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 /** 화면이 만드는 글 식별자(서버의 clientId 모양: 영문·숫자·-·_ 8~64자) */
 export function newCid(rand = Math.random, now = Date.now) {
@@ -19,7 +20,7 @@ export function bodyText(text, files = []) {
   const t = String(text || '').trim();
   if (t) return t;
   if (!files.length) return '';
-  return files.length === 1 ? String(files[0].name || '') : `파일 ${files.length}개`;
+  return files.length === 1 ? String(files[0].name || '') : tNow('misc.outbox.files', { n: files.length });
 }
 
 /**
@@ -95,7 +96,7 @@ export function markSent(items, cid, realId) {
  * 실패 까닭의 코드(code)를 들고 있어, 앱을 다시 켤 때 "이미 보냈을 수 있는지"를 가릅니다.
  */
 // 1.0.28 서버가 기기 미준비에 보내던 문구(그대로 견주기만 하고 화면에는 새 문구를 보여요)
-const OLD_NOT_READY = '상대방의 AI가 꺼져 있어요. 호출 가능 상태가 되면 다시 보내 주세요.';
+const OLD_NOT_READY = '상대방의 AI가 꺼져 있어요. 호출 가능 상태가 되면 다시 보내 주세요.'; // hangul-ok: phase 3 (compares the old server's Korean message)
 // room: 보낸 방(방 목록 줄 또는 room.dm, 모르면 종류 없는 말, core/roomTerms.mjs)
 export function applyFail(items, cid, error, connected, room = null) {
   return (items || []).map((x) => {
@@ -104,7 +105,7 @@ export function applyFail(items, cid, error, connected, room = null) {
     let message = error?.message || '';
     // 1.0.28 서버는 기기 미준비와 접근 제한에 같은 오류 코드를 사용합니다(옛 서버 문구는 OLD_NOT_READY 로 알아봐요).
     if (error?.code === 'ai_mention_not_ready' || (error?.code === 'ai_mention_unavailable' && message === OLD_NOT_READY)) {
-      message = `보낼 때 ${thisRoom(room, '에서')} 봇 호출을 받을 기기를 확인하지 못했어요. 주인의 Mac이 꺼져 있을 수 있어요. 구성원 목록에 ‘호출 가능’이 표시되면 다시 보내 주세요.`;
+      message = tNow('misc.outbox.notReady', { kind: roomKind(room) });
     }
     return { ...x, state, error: state === 'failed' ? message : '', code: error?.code || '', tries: x.tries + 1 };
   });

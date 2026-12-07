@@ -1,14 +1,15 @@
 // 예약 전송: 입력칸이 쓰는 고를 시각·막는 까닭·목록 정리(화면이 씁니다). 저장과 보내기는 메인(electron/scheduled.mjs)이 합니다.
 import { remindChoices } from './reminders.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 /** 고를 수 있는 시각: 다시 알림의 시각 고르기에서 20분 뒤·내일 오전 9시·다음 주 월요일 오전 9시만 씁니다(직접 고르기는 창이 붙임). */
 export const scheduleChoices = (now = new Date()) => remindChoices(now).filter((c) => ['20m', 'tomorrow', 'monday'].includes(c.value));
 
 /** 예약할 수 없는 까닭(예약 단추를 눌렀을 때 입력칸 아래에 보임). 예약할 수 있으면 ''. 스레드 입력칸에는 단추가 없습니다. */
 export function scheduleBlock({ asking = false, files = 0, reply = false } = {}) {
-  if (asking) return '질문은 예약할 수 없어요. 질문을 끄고 예약해 주세요.';
-  if (files > 0) return '첨부가 있는 메시지는 예약할 수 없어요.';
-  if (reply) return '답장은 예약할 수 없어요. 답장을 취소하고 예약해 주세요.';
+  if (asking) return tNow('misc.schedule.asking');
+  if (files > 0) return tNow('misc.schedule.files');
+  if (reply) return tNow('misc.schedule.reply');
   return '';
 }
 
@@ -21,7 +22,7 @@ export function roomScheduled(items, roomId) {
 export function scheduledLine(items) {
   if (!items?.length) return '';
   const failed = items.filter((x) => x.state === 'failed').length;
-  return `예약한 메시지 ${items.length}개${failed ? ` · 보내지 못함 ${failed}개` : ''}`;
+  return failed ? tNow('misc.schedule.lineFailed', { n: items.length, failed }) : tNow('misc.schedule.line', { n: items.length });
 }
 
 /** 늦게 보낸 예약을 알리는 알림 줄의 글(없으면 ''). 앱이 닫혀 있었거나 Mac 이 잠자기였거나 연결이 끊겨 있던 때입니다. */
@@ -29,5 +30,7 @@ export function lateLine(late) {
   const n = late?.length || 0;
   if (!n) return '';
   const rooms = [...new Set(late.map((x) => x.roomTitle).filter(Boolean))];
-  return `예약한 메시지 ${n}개를 정한 시각보다 늦게 보냈어요${rooms.length ? ` (${rooms.slice(0, 2).join(', ')}${rooms.length > 2 ? ' 외' : ''})` : ''}.`;
+  if (!rooms.length) return tNow('misc.schedule.late', { n });
+  const shown = rooms.slice(0, 2).join(', ');
+  return tNow('misc.schedule.lateRooms', { n, rooms: rooms.length > 2 ? tNow('misc.schedule.roomsMore', { rooms: shown }) : shown });
 }

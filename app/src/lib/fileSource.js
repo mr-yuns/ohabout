@@ -3,6 +3,7 @@
 
 import { FEEDBACK_ACCEPT, FEEDBACK_FILE_MAX, FEEDBACK_FILES_MAX, checkFeedbackFile, feedbackFileKind } from './feedback.js';
 import { blockedAttachNotice, THUMB_EDGE, FULL_EDGE } from '../../electron/fileKinds.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 방에 올리는 첨부: 방 서버에 올라가고, 방을 볼 수 있는 사람이 받습니다.
 export function roomFiles(roomId) {
@@ -20,9 +21,9 @@ export function roomFiles(roomId) {
     full: (f) => window.room.fileImage(roomId, f.id, true),
     preview: (f) => window.room.filePreview(roomId, f.id, f.name),
     save: (f) => window.room.saveFile(roomId, f.id, f.name),
-    dropHint: '여기에 놓으면 메시지에 보낼 파일로 첨부돼요.',
-    busyText: '올리는 중',
-    pickTitle: '파일을 첨부해요. 하나에 20MB, 5개까지예요.',
+    get dropHint() { return tNow('misc.file.dropMsg'); },
+    get busyText() { return tNow('misc.file.uploading'); },
+    get pickTitle() { return tNow('misc.file.pickMsg'); },
   };
 }
 
@@ -39,14 +40,14 @@ export function aiFiles(roomId) {
     pick: () => window.room.aiFilePick(roomId),
     discard: (f) => window.room.aiFileDiscard(f.id).catch(() => {}),
     thumb: (f) => window.room.aiFilePreview(roomId, ref(f)).then((p) => {
-      if (p.kind !== 'image') throw new Error('이미지를 불러오지 못했어요.');
+      if (p.kind !== 'image') throw new Error(tNow('misc.file.imageFail'));
       return p.src;
     }),
     preview: (f) => window.room.aiFilePreview(roomId, ref(f)),
     save: (f) => window.room.aiFileSave(roomId, ref(f), f.name),
-    dropHint: '여기에 놓으면 작업 공간에만 보여 줄 파일로 첨부돼요.',
-    busyText: '첨부하는 중',
-    pickTitle: '작업 공간에 보여 줄 파일을 첨부해요. 메시지로는 올리지 않아요.',
+    get dropHint() { return tNow('misc.file.dropWork'); },
+    get busyText() { return tNow('misc.file.attaching'); },
+    get pickTitle() { return tNow('misc.file.pickWork'); },
     maxFiles: AI_FILES_MAX,
   };
 }
@@ -57,7 +58,7 @@ export function folderFiles(roomId) {
     key: `folder:${roomId}`,
     preview: (f) => window.room.folderPreview(roomId, f.id),
     save: (f) => window.room.folderSaveAs(roomId, f.id),
-    saveText: '다른 이름으로 저장',
+    get saveText() { return tNow('misc.file.saveAs'); },
     reveal: (f) => window.room.folderReveal(roomId, f.id),
     openApp: (f) => window.room.folderOpen(roomId, f.id),
     exists: (paths) => window.room.folderExists(roomId, paths),
@@ -73,14 +74,14 @@ export function soloFiles(key) {
     pick: () => window.room.soloFilePick(key),
     discard: (f) => window.room.soloFileDiscard(f.id).catch(() => {}),
     thumb: (f) => window.room.soloFilePreview(key, ref(f)).then((p) => {
-      if (p.kind !== 'image') throw new Error('이미지를 불러오지 못했어요.');
+      if (p.kind !== 'image') throw new Error(tNow('misc.file.imageFail'));
       return p.src;
     }),
     preview: (f) => window.room.soloFilePreview(key, ref(f)),
     save: (f) => window.room.soloFileSave(key, ref(f), f.name),
-    dropHint: '여기에 놓으면 에이전트에게 보여 줄 파일로 첨부돼요.',
-    busyText: '첨부하는 중',
-    pickTitle: '에이전트에게 보여 줄 파일을 첨부해요.',
+    get dropHint() { return tNow('misc.file.dropAgent'); },
+    get busyText() { return tNow('misc.file.attaching'); },
+    get pickTitle() { return tNow('misc.file.pickAgent'); },
     maxFiles: AI_FILES_MAX,
   };
 }
@@ -91,7 +92,7 @@ export function soloFolderFiles(key) {
     key: `solo-folder:${key}`,
     preview: (f) => window.room.soloFolderPreview(key, f.id),
     save: (f) => window.room.soloFolderSaveAs(key, f.id),
-    saveText: '다른 이름으로 저장',
+    get saveText() { return tNow('misc.file.saveAs'); },
     reveal: (f) => window.room.soloFolderReveal(key, f.id),
     openApp: (f) => window.room.soloFolderOpen(key, f.id),
     exists: (paths) => window.room.soloFolderExists(key, paths),
@@ -104,7 +105,7 @@ export const aiImageSource = {
   key: 'ai-image',
   thumb: (f) => window.room.aiImage(f.id),
   save: (f) => window.room.aiImageSave(f.id, f.name),
-  saveText: '다른 이름으로 저장',
+  get saveText() { return tNow('misc.file.saveAs'); },
 };
 
 // 이미지는 세션이 보관한 사본입니다. 문서는 사용자가 파일명을 눌렀을 때 읽습니다.
@@ -186,7 +187,7 @@ export function feedbackFiles(saveOriginal) {
   let seq = 0;
   async function payload(attachment) {
     const original = held.get(attachment.id);
-    if (!original) throw new Error('원본을 다시 첨부해 주세요.');
+    if (!original) throw new Error(tNow('misc.file.reattach'));
     return { name: attachment.name, bytes: await original.arrayBuffer() };
   }
   return {
@@ -206,11 +207,11 @@ export function feedbackFiles(saveOriginal) {
     discard: (f) => { held.delete(f.id); },
     thumb: (f) => feedbackPreview(held.get(f.id), THUMB_EDGE),
     full: (f) => feedbackPreview(held.get(f.id), FULL_EDGE),
-    preview: async () => ({ kind: 'none', note: '동영상은 미리 볼 수 없어요.' }),
+    preview: async () => ({ kind: 'none', note: tNow('misc.file.noVideo') }),
     save: async (f) => saveOriginal(await payload(f)),
-    saveText: '다른 이름으로 저장',
-    dropHint: '여기에 놓으면 개선 요청에 첨부돼요.',
-    busyText: '첨부하는 중',
-    pickTitle: '이미지나 동영상을 첨부해요. 하나에 100MB, 5개까지예요.',
+    get saveText() { return tNow('misc.file.saveAs'); },
+    get dropHint() { return tNow('misc.file.dropFeedback'); },
+    get busyText() { return tNow('misc.file.attaching'); },
+    get pickTitle() { return tNow('misc.file.pickFeedback'); },
   };
 }

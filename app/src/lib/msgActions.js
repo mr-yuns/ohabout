@@ -1,5 +1,5 @@
-import { ASK_BOT } from '../../core/botName.mjs';
-import { roomKind, roomWord } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 // 글에 마우스를 올리면 나오는 동작: 자주 쓰는 네 가지는 아이콘 줄에, 나머지는 ⋯ 더보기 메뉴에 둡니다.
 // 오른쪽 클릭(또는 메뉴 키·Shift+F10)으로는 아이콘 줄의 것까지 모두 담은 메뉴를 엽니다.
 // 화면 부품(Message.jsx)과 시험이 같은 규칙을 쓰도록 순수 함수로 둡니다.
@@ -22,20 +22,20 @@ import { roomKind, roomWord } from '../../core/roomTerms.mjs';
 export function messageActions({ dm = null, canPost = false, inThread = false, pinned = false, bookmarks = false, bookmarked = false, reminders = false, reminded = false, pickable = false, canEdit = false, canDelete = canEdit, askBot = false, canReport = false } = {}) {
   // 아이콘 줄 순서: 반응 › 봇에게 묻기 › 선택 › 답장 › 답글(스레드) › 복사
   const bar = [
-    canPost && { id: 'react', label: '반응 추가' },
-    askBot && { id: 'askBot', label: ASK_BOT, tip: '이 메시지를 인용해 내 봇을 불러요. 입력칸에 질문을 더해 보내요.' },
-    pickable && !inThread && { id: 'pick', label: '선택', tip: '여러 메시지를 선택해 물어봐요. ⌘ 를 누른 채 메시지를 클릭해도 바로 선택돼요.' },
-    canPost && !inThread && { id: 'reply', label: roomKind(dm) ? `${roomWord(dm, '에')} 인용 답장` : '인용 답장' },
-    canPost && !inThread && { id: 'thread', label: '스레드에 답글' },
-    { id: 'copy', label: '복사' },
+    canPost && { id: 'react', label: tNow('chat.msg.addReaction') },
+    askBot && { id: 'askBot', label: tNow('misc.msg.askBot'), tip: tNow('misc.msg.askTip') },
+    pickable && !inThread && { id: 'pick', label: tNow('misc.msg.pick'), tip: tNow('misc.msg.pickTip') },
+    canPost && !inThread && { id: 'reply', label: tNow('misc.msg.quote', { kind: roomKind(dm) }) },
+    canPost && !inThread && { id: 'thread', label: tNow('misc.msg.thread') },
+    { id: 'copy', label: tNow('misc.copy.idle') },
   ].filter(Boolean);
   const more = [
-    canPost && !inThread && { id: 'pin', label: pinned ? '공지 내리기' : '공지로 올리기' },
-    bookmarks && { id: 'bookmark', label: bookmarked ? '북마크 해제' : '북마크' },
-    reminders && { id: 'remind', label: reminded ? '다시 알림 취소' : '다시 알림' },
-    canEdit && { id: 'edit', label: '수정' },
-    canReport && { id: 'report', label: '메시지 신고', danger: true },
-    canDelete && { id: 'delete', label: '삭제', danger: true },
+    canPost && !inThread && { id: 'pin', label: pinned ? tNow('misc.msg.unpin') : tNow('misc.msg.pin') },
+    bookmarks && { id: 'bookmark', label: bookmarked ? tNow('misc.msg.unbookmark') : tNow('misc.msg.bookmark') },
+    reminders && { id: 'remind', label: reminded ? tNow('misc.msg.unremind') : tNow('misc.msg.remind') },
+    canEdit && { id: 'edit', label: tNow('common.edit') },
+    canReport && { id: 'report', label: tNow('misc.msg.report'), danger: true },
+    canDelete && { id: 'delete', label: tNow('misc.msg.delete'), danger: true },
   ].filter(Boolean);
   return { bar, more, all: [...bar, ...more] };
 }

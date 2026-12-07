@@ -34,7 +34,7 @@ export function scratchField(el) {
   if (type === 'search' || el.getAttribute?.('role') === 'searchbox') return true;
   if (el.closest?.('[data-scratch], .menu-search, .search-field, [role="search"]')) return true;
   const name = `${el.getAttribute?.('aria-label') || ''} ${el.getAttribute?.('placeholder') || ''}`;
-  return /검색/.test(name);
+  return /검색|search/i.test(name); // hangul-ok: phase 3 (matches Korean field names)
 }
 
 /** 칸의 지금 값(비교용 글). 지켜보지 않는 칸이면 undefined. */

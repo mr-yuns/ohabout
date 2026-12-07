@@ -8,7 +8,7 @@ import { findQueryMatch, matchesQuery } from '../../electron/choseong.mjs';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { sentenceLines } from '../lib/lines.js';
 import { spaceTag } from '../lib/spaceGroups.js';
-import { HISTORY_FILLING } from '../lib/historyText.js';
+import { historyFilling } from '../lib/historyText.js';
 import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel, filterPayload, hasFilter } from '../lib/searchFilters.js';
 import { UserSearch } from './RoomDialogs.jsx';
 import { authorLabelOf } from '../../core/botName.mjs';
@@ -16,7 +16,7 @@ import { thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { topBarCols, paletteBox } from '../lib/topBar.js';
-import { askState, ASK_EXAMPLES } from '../lib/askAvailable.js';
+import { askState, askExamples } from '../lib/askAvailable.js';
 
 // ↵ 로 일어나는 일(아래 동작 줄): 대화는 열고, 메시지는 그 자리로(스레드 댓글이면 스레드를 엶)
 const ROOM_GROUP_MAX = 8; // ⌘K 방 묶음(채널·다이렉트 메시지)마다 보이는 줄 수
@@ -176,7 +176,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
   const global = !threadScope && !inRoom;
   const askMode = global && onAsk ? askState(askStatus) : 'off';
-  const asks = askMode === 'on' ? (query ? [query] : ASK_EXAMPLES) : [];
+  const asks = askMode === 'on' ? (query ? [query] : askExamples()) : [];
   const acts = global && onAction && !filtered ? ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.toLowerCase().includes(query.toLowerCase()) || a.kw.toLowerCase().includes(query.toLowerCase()))).slice(0, query ? 4 : 3) : [];
   const items = [
     ...asks.map((text) => ({ key: `a${text}`, type: 'ask', text })),
@@ -287,7 +287,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           {rootId && !connected && <div className="palette-more" role="status">{t('nav.search.offline')}</div>}
           {rootId && prepared?.partial && <div className="palette-more" role="status">{t('nav.search.partial')}</div>}
           {rootId && prepared?.error && <div className="palette-more warn" role="alert">{sentenceLines(prepared.error)} <button type="button" className="link-btn" onClick={() => setPrepareAttempt(n => n + 1)}>{t('nav.search.recheck')}</button></div>}
-          {!rootId && status?.filling && <div className="palette-more" role="status">{sentenceLines(HISTORY_FILLING)}</div>}
+          {!rootId && status?.filling && <div className="palette-more" role="status">{sentenceLines(historyFilling())}</div>}
           {acts.length > 0 && <div className="palette-label">{t('nav.search.actions')}</div>}
           {acts.map((a, n) => {
             const i = items.length - acts.length + n; // 메시지를 찾는 중(줄이 있어도 고를 수 없음)에도 고르는 순서가 어긋나지 않게

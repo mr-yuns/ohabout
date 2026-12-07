@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { forgetPromptDraft } from './promptDraft.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 선택·입력·닫기가 모두 같은 요청에 답합니다. 성공하면 메인의 approval:cancel이 카드를 제거합니다.
 export function usePromptAnswer(id) {
@@ -17,7 +18,7 @@ export function usePromptAnswer(id) {
     } catch (err) {
       sending.current = false;
       setBusy(false);
-      setError(err.message || '답을 보내지 못했어요. 다시 시도해 주세요.');
+      setError(err.message || tNow('misc.prompt.sendFail'));
     }
   }
   return { busy, error, respond };

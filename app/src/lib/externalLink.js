@@ -1,6 +1,7 @@
 // 메시지 본문 속 주소(맨 주소)에서 문장부호·조사를 떼고, 외부 링크를 키보드로도 열 수 있게 하는 속성을 만듭니다.
 
-const PARTICLES = /^(은|는|이|가|을|를|의|에|도|로|와|과|만|에서|으로|에게|까지|부터|처럼|보다|이나|이라고|라고|이고|이며|이다|입니다|이에요|예요|인데)$/;
+// hangul-ok: phase 3 (matches Korean particles after a URL)
+const PARTICLES = /^(은|는|이|가|을|를|의|에|도|로|와|과|만|에서|으로|에게|까지|부터|처럼|보다|이나|이라고|라고|이고|이며|이다|입니다|이에요|예요|인데)$/; // hangul-ok: phase 3 (matches Korean particles after a URL)
 
 // 맨 주소 뒤에 붙은 문장부호(. , ; : ! ? ')')와 한글 조사를 주소에서 뗍니다. 괄호가 주소 안에서 짝이 맞으면 ')' 는 남깁니다.
 // 반환: { url, tail } (url + tail 은 원래 글자와 같습니다)
@@ -12,7 +13,7 @@ export function splitUrlTail(raw) {
     while (url.endsWith(')') && count(url, ')') > count(url, '(')) url = url.slice(0, -1);
     // 영문·숫자·기호 바로 뒤에 붙은 한글 조사("…/a를", "…/a에서"): 주소 안의 한글 경로("/wiki/한글")는 조사 목록과 같을 때만 뗍니다.
     // 조사 바로 앞이 '/' 나 '=' 이면 주소의 일부(한 글자짜리 한글 경로·검색어: "/wiki/이", "?q=도")로 보고 떼지 않습니다.
-    const tail = url.match(/([가-힣]+)$/);
+    const tail = url.match(/([가-힣]+)$/); // hangul-ok: phase 3 (strips Korean particles from a URL)
     if (tail && PARTICLES.test(tail[1]) && url.length > tail[1].length && /[\x21-\x2e\x30-\x3c\x3e-\x7e]$/.test(url.slice(0, -tail[1].length))) url = url.slice(0, -tail[1].length);
     if (url === before) break;
   }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 계정별로 마운트된 홈에서 마지막으로 시작한 조회 결과만 표시해요.
 export function useMemoList(room, subscribe) {
@@ -18,7 +19,7 @@ export function useMemoList(room, subscribe) {
       } catch (e) {
         if (mine !== request) return;
         setList((prev) => prev || []);
-        setError(e.message || '메모를 불러오지 못했어요.');
+        setError(e.message || tNow('misc.memo.loadFail'));
       }
     };
     const later = () => { clearTimeout(timer); timer = setTimeout(load, 150); };
