@@ -2,7 +2,8 @@
 // 잠긴 본문(content.mjs 의 msg.<글 종류>)에 text 옆으로 l10n: { key, params } 를 함께 잠가요. 평문 meta 로는 절대 보내지 않아요.
 // - text 는 늘 한국어로 둬요(기기를 떠나는 글: AI 방 맥락·찾기·옛 앱). 옛 앱은 l10n 을 모르니 text 를 그대로 보여요.
 // - 보여 줄 때만 보는 사람의 t 로 그려요(renderL10n). 번역한 글은 저장하지도 보내지도 않아요.
-// - 받는 앱이 모르는 키(새 앱이 보낸 키, 나중에 지운 키)면 text 를 보여요.
+// - 받는 앱이 모르는 키(새 앱이 보낸 키, 나중에 지운 키)면 풀 때 칸을 버리고 text 를 보여요.
+//   ko 사전에 없는 키는 text 와 맞는지 볼 수 없어서예요(나중에 ja 팩만 그 키를 가져도 보낸 쪽 params 를 그리지 않게).
 // - params 는 날것의 값(시각은 타임스탬프, 수는 숫자)만. 받는 기기가 자기 언어로 형식을 맞춰요.
 // 이 파일의 사본이 server/test/support/ 에 있어요(content.mjs·notificationPreview.mjs 가 부름). 고치면 사본도 같게 맞춰요.
 //
@@ -63,11 +64,11 @@ export function cleanL10n(v) {
 }
 
 /**
- * 번역 칸이 잠긴 글(text)과 맞는지: 이 기기의 ko 사전에 그 키가 없으면(새 앱이 보낸 키) 맞는 것으로 두고(어차피 text 를 그림),
- * 있으면 koT(key, params) 가 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을 번역 칸에 실은 것이라 버려요(content.mjs openMessage).
+ * 번역 칸이 잠긴 글(text)과 맞는지: koT(key, params) 가 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을 번역 칸에 실은 것이라 버려요
+ * (content.mjs openMessage). 이 기기의 ko 사전에 그 키가 없으면(새 앱이 보낸 키) 맞는지 볼 수 없으니 역시 버려요(보이는 글은 어차피 text).
  */
 export function l10nMatches(l10n, text) {
-  if (!l10n || !koT.has(l10n.key)) return true;
+  if (!l10n || !koT.has(l10n.key)) return false;
   try {
     return koT(l10n.key, l10n.params) === text;
   } catch {

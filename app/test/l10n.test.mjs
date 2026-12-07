@@ -168,9 +168,11 @@ test('풀기: 번역 칸은 잠긴 text 와 맞을 때만(ko 사전으로 그린
   assert.equal(swapped.l10n, undefined);
   assert.equal(messageText(swapped, en), '안녕하세요');
   assert.equal(messageText(swapped, createI18n('ko').t), '안녕하세요');
-  // 이 기기가 모르는 키(새 앱이 보낸 키)는 남겨 두지만 그릴 때 text 예요
+  // 이 기기의 ko 사전에 없는 키(새 앱이 보낸 키)는 맞는지 볼 수 없어 버려요(보이는 글은 그대로 text)
   const newer = open('새 앱의 글', { key: 'games.fromNewerApp', params: {} });
-  assert.deepEqual(newer.l10n, { key: 'games.fromNewerApp', params: {} });
+  assert.equal(newer.l10n, undefined);
+  assert.equal(l10nMatches({ key: 'games.fromNewerApp', params: {} }, '새 앱의 글'), false);
+  assert.equal(l10nMatches(null, KO_TEXT), false);
   assert.equal(messageText(newer, en), '새 앱의 글');
   assert.equal(l10nMatches({ key: KEY, params: PARAMS }, KO_TEXT), true);
   assert.equal(l10nMatches({ key: KEY, params: PARAMS }, `${KO_TEXT}!`), false);
@@ -237,6 +239,75 @@ test('허용 영역의 사전 함수는 수 값으로 되풀이하거나 크기�
     walk(dict, '');
   }
   assert.ok(checked > 0);
+});
+
+// 풀 때 맞는지 보는 것(koT(key, params) === text)은 ko 글에 드러나는 params 만 묶어요. 그래서 허용 영역의 글 틀은
+// "어느 언어의 글이 바뀌는 params 값이면 ko 글도 바뀐다"를 지켜야 해요(아니면 text 는 같은데 다른 언어 사람에게만 다른 말이 보일 수 있음).
+// 예외는 수 값으로 단수·복수만 고르는 params 뿐이고, 아래에 하나하나 적어요(3.3·4.3 이 영역을 넓혀도 이 시험이 새 글 틀을 봐요).
+const PLURAL_ONLY = new Set(['games.wordUi.unitWords:n', 'games.wordUi.unitPoints:n', 'games.gameUi.setup.winsUnit:n']);
+
+test('허용 영역의 글 틀: 어느 언어든 글이 바뀌는 params 값이면 ko 글도 바뀌어요(수로 단수·복수만 고르는 칸은 적어 둔 예외)', () => {
+  const codes = Object.keys(PACKS);
+  const ts = Object.fromEntries(codes.map((c) => [c, createI18n(c).t]));
+  const keys = new Set();
+  const walk = (node, path) => {
+    for (const [k, v] of Object.entries(node)) {
+      const key = path ? `${path}.${k}` : k;
+      if (v && typeof v === 'object') walk(v, key);
+      else if ((typeof v === 'string' || typeof v === 'function') && L10N_KEY_PREFIXES.some((p) => key.startsWith(p))) keys.add(key);
+    }
+  };
+  for (const { dict } of Object.values(PACKS)) walk(dict, '');
+  // 어느 팩이든 읽는 params 이름: 글 틀의 {이름}, 함수는 읽는 이름을 기록하는 Proxy 로(값 모양을 바꿔 가며 여러 갈래를 지나게)
+  const leafOf = (dict, key) => key.split('.').reduce((n, k) => (n && Object.hasOwn(n, k) ? n[k] : undefined), dict);
+  const namesOf = (key) => {
+    const names = new Set();
+    for (const [code, { dict }] of Object.entries(PACKS)) {
+      const v = leafOf(dict, key);
+      if (typeof v === 'string') for (const [, name] of v.matchAll(/\{(\w+)\}/g)) names.add(name);
+      if (typeof v === 'function') {
+        // 실제 t 를 거쳐 불러요(복수형 도우미 같은 둘째 인자를 t 가 넣어 줌)
+        for (const sample of ['ZQX', 1, 2, 0, true]) {
+          const spy = new Proxy({}, { get: (_, k) => { if (typeof k === 'string') names.add(k); return sample; }, has: () => true, getOwnPropertyDescriptor: () => ({ value: sample, enumerable: true, configurable: true }) });
+          try { ts[code](key, spy); } catch { /* 모양이 안 맞는 값은 건너뜀 */ }
+        }
+      }
+    }
+    return names;
+  };
+  const VALUES = ['ZQX-a', 'ZQX-b', '', 0, 1, 2, 5, true, false];
+  const BASES = ['ZQX-o', 2];
+  const render = (code, key, params) => { try { return String(ts[code](key, params)); } catch (e) { return `throw:${e?.message}`; } };
+  const found = new Set();
+  let pairs = 0;
+  for (const key of keys) {
+    const names = [...namesOf(key)];
+    for (const name of names) {
+      for (const base of BASES) {
+        const others = Object.fromEntries(names.filter((n) => n !== name).map((n) => [n, base]));
+        const outs = VALUES.map((v) => Object.fromEntries(codes.map((c) => [c, render(c, key, { ...others, [name]: v })])));
+        for (let i = 0; i < VALUES.length; i += 1) {
+          for (let j = i + 1; j < VALUES.length; j += 1) {
+            pairs += 1;
+            if (outs[i].ko !== outs[j].ko) continue;
+            const moved = codes.filter((c) => outs[i][c] !== outs[j][c]);
+            if (!moved.length) continue;
+            const tag = `${key}:${name}`;
+            // 단수·복수만 고르는 칸: 바뀐 두 글이 모두 수 값으로 나오는 글(단수형·복수형) 중 하나일 때만 봐줘요
+            const pluralOnly = PLURAL_ONLY.has(tag) && moved.every((c) => {
+              const forms = new Set([0, 1, 2, 5].map((n) => render(c, key, { ...others, [name]: n })));
+              return forms.has(outs[i][c]) && forms.has(outs[j][c]);
+            });
+            assert.ok(pluralOnly, `${tag}: ${JSON.stringify(VALUES[i])} vs ${JSON.stringify(VALUES[j])} 는 ${moved.join(',')} 글만 바꾸고 ko 글은 그대로`);
+            found.add(tag);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(pairs > 1000, String(pairs));
+  // 예외 목록은 실제로 필요한 것만(글 틀이 바뀌어 예외가 필요 없어지면 목록에서 빼요)
+  assert.deepEqual([...found].sort(), [...PLURAL_ONLY].sort());
 });
 
 test('알림 미리보기(messagePreview): 번역 칸은 이 기기의 지금 언어, 모르는 키는 text', () => {
