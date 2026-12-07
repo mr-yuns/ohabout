@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isolationCheckTargets, isolationSummary } from '../core/botName.mjs';
+import { isolationBusy, isolationCheckTargets, isolationSummary } from '../core/botName.mjs';
 
 const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -31,6 +31,25 @@ test('안전 실행 표: [모두 확인]은 대상을 하나씩 차례로 확인
   assert.match(table, /모두 확인/);
   assert.match(table, /isolationCheckTargets\(/);
   assert.match(table, /isolationSummary\(/);
-  assert.match(table, /for \(const \w+ of targets\) \{\s*const \{ ok \} = await check\(/);
+  assert.match(table, /for \(const \w+ of targets\) \{\s*const \{ ok, why \} = await check\(/);
   assert.doesNotMatch(table, /Promise\.all/);
+});
+
+test('실패 까닭: 첫 실패의 까닭을 둘째 줄에 붙여 왜 실패했는지 알려요', () => {
+  assert.equal(isolationSummary([{ name: 'Claude', ok: true }, { name: 'Kiro', ok: false, why: 'Kiro를 설정 › 에이전트 연결에서 먼저 연결해 주세요.' }, { name: 'Gemini', ok: false, why: '다른 까닭' }]),
+    '3개 중 1개를 확인했어요. 실패: Kiro, Gemini\nKiro: Kiro를 설정 › 에이전트 연결에서 먼저 연결해 주세요.');
+  assert.equal(isolationSummary([{ name: 'Kiro', ok: false }]), '1개 중 0개를 확인했어요. 실패: Kiro');
+});
+
+test('다른 확인이 돌고 있으면(줄 단추·다시 연 설정 창) [모두 확인]과 줄 단추를 막아 동시에 돌지 않아요', () => {
+  assert.equal(isolationBusy([{ id: 'A', state: 'ok' }, { id: 'B', state: 'checking' }]), true);
+  assert.equal(isolationBusy([{ id: 'A', state: 'ok' }, { id: 'B', state: 'missing' }]), false);
+  assert.equal(isolationBusy(null), false);
+  const s = src('src/dialogs/Settings.jsx');
+  const table = s.slice(s.indexOf('function IsolationTable'), s.indexOf('// 작업 공간과 봇이 하는 일의 설정'));
+  assert.match(table, /const busy = !!all \|\| isolationBusy\(state\?\.rows\)/);
+  assert.match(table, /const canAll = hasTargets && !busy;/);
+  assert.match(table, /\{\(hasTargets \|\| all\) && /, '다른 확인 중에도 단추는 흐리게 남아요');
+  assert.match(table, /disabled=\{r\.state === 'checking' \|\| state\.supported === false \|\| busy\}/);
+  assert.match(table, /return \{ ok, why \}/, '확인 결과에 까닭을 담아요');
 });
