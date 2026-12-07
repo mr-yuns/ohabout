@@ -534,7 +534,7 @@ test('K4: 작업 공간 세션을 쓰는 메인 길(터미널에서 이어 열�
   assert.match(main, /if \(mode === 'resume'\) \{\n\s+ai = orchestrator\.workspaceAi\(rid, snap\.me\.ai\);/);
   assert.match(main, /const why = orchestrator\.notReadyWhy\(roomId, orchestrator\.workspaceAi\(roomId\)\);\n\s+if \(why\) throw localError\(t\('main\.app\.workAreaCantUsed', why\)\);/);
   assert.equal((main.match(/const ai = orchestrator\.workspaceAi\(roomId, bot\);/g) || []).length, 2, '셸 명령·곁 질문');
-  assert.equal((main.match(/if \(!bot \|\| bot === 'none'\) throw localError\(t\('main\.app\.botRestingHere', \{ where: thisRoom\(snap\?\.room, '에서는'\), kind: roomKind\(snap\?\.room\) \}\)\);/g) || []).length, 2);
+  assert.equal((main.match(/if \(!bot \|\| bot === 'none'\) throw localError\(t\('main\.app\.botRestingHere', \{ where: thisRoom\(snap\?\.room, '에서는', t\), kind: roomKind\(snap\?\.room\) \}\)\);/g) || []).length, 2);
 });
 
 test('K9: 칩·구분 줄·고르기 줄·확인 카드에 보이는 이름은 고르기 줄(봇 플랫폼 고르기)의 이름 하나', async () => {
