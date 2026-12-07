@@ -1,0 +1,31 @@
+// 지운 계정·모르는 상대의 한국어 자리표시 이름을 보는 사람의 언어로 그린다(Mac·폰이 같이 쓰는 도우미).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createI18n } from '../core/i18n/index.mjs';
+import { shownName, shownRoom, shownRooms } from '../core/displayNames.mjs';
+import { authorLabelOf } from '../core/botName.mjs';
+
+const en = createI18n('en').t;
+const ko = createI18n('ko').t;
+
+test('지운 계정과 모르는 상대는 언어대로, 다른 이름은 그대로', () => {
+  assert.equal(shownName('삭제된 계정', en), 'Deleted account');
+  assert.equal(shownName('삭제된 계정', ko), '삭제된 계정');
+  assert.equal(shownName('(알 수 없음)', en), 'Unknown');
+  assert.equal(shownName('(알 수 없음)', ko), '(알 수 없음)');
+  assert.equal(shownName('Mina', en), 'Mina');
+});
+
+test('1:1 방 제목은 상대 이름에서 그리고, 채널은 건드리지 않는다', () => {
+  const dm = { id: 1, kind: 'dm', title: '삭제된 계정', dm: { userId: 3, name: '삭제된 계정' } };
+  assert.equal(shownRoom(dm, en).title, 'Deleted account');
+  assert.equal(shownRoom(dm, en).dm.name, 'Deleted account');
+  assert.equal(shownRoom(dm, ko), dm);
+  const ch = { id: 2, kind: 'channel', title: '삭제된 계정' };
+  assert.equal(shownRooms([ch], en)[0], ch);
+});
+
+test('글쓴이 이름도 같은 규칙', () => {
+  assert.equal(authorLabelOf({ authorName: '삭제된 계정' }, null, en), 'Deleted account');
+  assert.equal(authorLabelOf({ authorName: '삭제된 계정' }, null, ko), '삭제된 계정');
+});

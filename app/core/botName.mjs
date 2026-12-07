@@ -10,6 +10,7 @@
 // 방 종류(채널·다이렉트 메시지)로 갈리는 글은 방 또는 room.dm 을 받는 함수(botOthersHere·botPlatformHere·botMemoryName·botMemoryRestored, core/roomTerms.mjs)로 정해요.
 // 화면에 보이는 글을 만드는 함수는 마지막 자리에 보는 사람의 t 를 받아요(주지 않으면 한국어, messageAlert·senderName 만 지금 언어). 호출 표기(@별칭·@○○님의 봇·옛 @○○님의 AI)는 글에 들어가 다른 앱이 읽으니 늘 한국어예요.
 import { roomKind, roomWord, thisRoom } from './roomTerms.mjs';
+import { shownName } from './displayNames.mjs';
 import { notificationLine } from './notificationPreview.mjs';
 import { withJosa } from './i18n/josa.mjs';
 import { koT } from './i18n/index.mjs';
@@ -67,7 +68,7 @@ export const botAuthorName = (authorName, person = null, t = koT) => botNameOf({
 
 /** 글쓴이 표시 이름: 사람의 봇 글이면 봇 이름, 아니면 사람 이름 */
 // 서비스 봇 글(meta.svcBot, 서버가 확인한 표지)은 봇 이름으로(목록 미리보기·답장 머리·고른 메시지가 "○○님의 봇"으로 보이지 않게, 설계안 2.3 가)
-export const authorLabelOf = (m, person = null, t = koT) => svcNameOf(m) || (m?.authorIsAi ? botAuthorName(m?.authorName || t('settings.bot.unknown'), person, t) : (m?.authorName || t('settings.bot.unknown')));
+export const authorLabelOf = (m, person = null, t = koT) => svcNameOf(m) || (m?.authorIsAi ? botAuthorName(m?.authorName || t('settings.bot.unknown'), person, t) : shownName(m?.authorName || t('settings.bot.unknown'), t));
 
 export const SVC_NAME_MAX = 40; // 줄인 글 사본에 싣는 서비스 봇 이름 길이(서버 봇 이름 한도보다 넉넉히)
 /**

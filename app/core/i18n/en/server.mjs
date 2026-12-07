@@ -1,7 +1,7 @@
 // server (en). Text the server shows to app admins (audit log lines, server status warnings), rendered in the request's language.
 export default {
   names: { deletedAccount: 'Deleted account', unknown: 'Unknown' },
-  dm: { title: 'Direct message', with: 'Direct message with {name}' },
+  dm: { unknownPeer: 'Unknown', title: 'Direct message', with: 'Direct message with {name}' },
   slackConfirmed: 'Confirmed with the {team} Slack workspace',
   conn: {
     page: {

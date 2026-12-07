@@ -1897,7 +1897,7 @@ export function createRoomServer({
     // 별칭 없는 사람의 봇은 보낸 사람 이름을 받는 사람의 언어로 만들어요(botOwner 가 없으면 from 그대로).
     const sender = data.fromBot && !data.fromSvc && 'botOwner' in data ? i18nFor(lang).t(data.botOwner ? 'push.botOf' : 'push.botNameless', { name: data.botOwner }) : data.from;
     const shown = sender === data.from ? data : { ...data, from: sender };
-    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId).name) : room.title) : (data.spaceName || 'ohabout');
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'ohabout');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
@@ -2043,10 +2043,11 @@ export function createRoomServer({
   const isLegacy = (req) => !(Number(req.headers['x-room-proto']) >= PROTO_THREADS);
   // 1:1 대화는 방 이름 대신 상대 이름을 보여 줍니다.
   const isDm = (room) => room?.kind === 'dm';
-  function dmOf(room, userId) {
+  // locale 을 주면(요청 한 사람에게만 가는 응답) 상대를 못 찾을 때의 이름을 그 언어로, 안 주면 옛 앱이 읽는 한국어 그대로.
+  function dmOf(room, userId, locale = null) {
     if (!isDm(room)) return null;
     const peer = q.dmPeer.get(room.id, userId);
-    return peer ? { userId: peer.id, name: peer.name, ...profileOf(peer) } : { userId: null, name: '(알 수 없음)' };
+    return peer ? { userId: peer.id, name: peer.name, ...profileOf(peer) } : { userId: null, name: locale ? i18nFor(locale).t('server.dm.unknownPeer') : '(알 수 없음)' }; // hangul-ok: 옛 앱·다른 사람 기기로 가는 값은 한국어 그대로(새 앱은 displayNames 가 그림)
   }
   function dmContactBlocked(room, userId) {
     if (!isDm(room) || !room.dm_key) return false;
@@ -2054,8 +2055,8 @@ export function createRoomServer({
     return !!q.pairBlocked.get(userId, userId === a ? b : a);
   }
   const dmUnavailable = () => new HttpError(409, 'dm_unavailable', 'errors.dm_unavailable');
-  const titleFor = (room, userId) => (isDm(room) ? dmOf(room, userId).name : room.title);
-  const notifyTitle = (room) => (isDm(room) ? '다이렉트 메시지' : room.title);
+  const titleFor = (room, userId, locale = null) => (isDm(room) ? dmOf(room, userId, locale).name : room.title);
+  const notifyTitle = (room) => (isDm(room) ? '다이렉트 메시지' : room.title); // hangul-ok: 다른 사람 기기로 가는 알림 값(받는 사람의 언어를 모름). 새 앱은 방 종류와 상대 이름으로 그림
   function requireNotDm(room, message) {
     if (isDm(room)) throw new HttpError(400, 'dm_room', message);
   }
@@ -4374,7 +4375,7 @@ export function createRoomServer({
   function myTurn(user, locale = 'ko') {
     const since = new Date(Date.now() - MY_TURN_DAYS * DAY_MS).toISOString();
     const base = (m, meta) => ({
-      roomId: m.room_id, roomTitle: m.room_kind === 'dm' ? errorText(locale, 'server.dm.with', { name: dmOf({ id: m.room_id, kind: 'dm' }, user.id).name }) : m.room_title,
+      roomId: m.room_id, roomTitle: m.room_kind === 'dm' ? errorText(locale, 'server.dm.with', { name: dmOf({ id: m.room_id, kind: 'dm' }, user.id, locale).name }) : m.room_title,
       spaceId: m.space_id, spaceName: m.space_name, messageId: m.id, createdAt: m.created_at, dueAt: meta.dueAt || null,
       // 제목은 앱이 이 잠긴 글을 풀어 채웁니다(판정 요청은 그 제목, 질문은 첫 줄).
       // authorId: 잠긴 글 안에 적힌 글쓴이와 앱이 견줍니다(같은 방의 다른 글과 맞바꾼 것을 알아봄).
@@ -7548,7 +7549,7 @@ export function createRoomServer({
       const requestId = url.searchParams.get('requestId');
       const records = requestId === null ? q.exportDecisions.all(roomId) : q.exportDecision.all(roomId, requestId);
       return {
-        room: { id: room.id, title: titleFor(room, user.id), description: room.description },
+        room: { id: room.id, title: titleFor(room, user.id, req.locale), description: room.description },
         exportedAt: now(),
         decisions: records.filter((d) => recordOk(q.message.get(d.request_id), user.id)).map((d) => {
           const meta = JSON.parse(d.request_meta || '{}');
