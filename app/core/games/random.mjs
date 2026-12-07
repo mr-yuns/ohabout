@@ -89,7 +89,7 @@ export function newSalt() {
  * 2^32 를 n 으로 나눠 떨어지지 않는 끝부분이 나오면 j 를 올려 다시 뽑아요(거부 표본, 치우침 없음).
  */
 export function draw(seed, salt, gameId, label, i, n) {
-  if (!Number.isSafeInteger(n) || n < 1 || n > 0x100000000) throw new Error('뽑을 개수가 올바르지 않아요.');
+  if (!Number.isSafeInteger(n) || n < 1 || n > 0x100000000) throw new Error('뽑을 개수가 올바르지 않아요.'); // hangul-ok: internal error text, never shown to users
   const key = fromHex(seed);
   const limit = 0x100000000 - (0x100000000 % n);
   for (let j = 0; j < 64; j++) {

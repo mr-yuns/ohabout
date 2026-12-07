@@ -33,7 +33,8 @@ test('방 핵심에는 node: 로 시작하는 import 가 없고, Buffer·process
       // 게임 폴더(./games/…)도 방 핵심이라 함께 허용해요(content.mjs·activityRequest.mjs 가 게임 규칙을 불러옴).
       // 3단계: 구슬 경주 규칙(games/marble.mjs)이 결정론 엔진 폴더(./marble/…)를 불러와요.
       // 언어 설정(settings.mjs)이 언어 값 정리(i18n/locale.mjs, 순수 함수)를 불러와요.
-      assert.ok(/^\.\/(?:games\/)?(?:marble\/)?(?:i18n\/)?[\w.-]+\.mjs$/.test(spec) || /^@noble\/(ciphers|hashes|curves)\/[\w./-]+\.js$/.test(spec), `${f}: ${spec} (방 핵심은 같은 폴더의 파일과 noble 만 불러옵니다)`);
+      // 게임 규칙 모듈(games/, games/marble/)은 글자를 사전에서 풀려고 상위 폴더의 i18n/index.mjs 를 불러와요(server/src/i18n 에도 같은 사본).
+      assert.ok(/^\.\/(?:games\/)?(?:marble\/)?(?:i18n\/)?[\w.-]+\.mjs$/.test(spec) || /^(?:\.\.\/){1,2}i18n\/index\.mjs$/.test(spec) || /^@noble\/(ciphers|hashes|curves)\/[\w./-]+\.js$/.test(spec), `${f}: ${spec} (방 핵심은 같은 폴더의 파일과 noble 만 불러옵니다)`);
     }
     assert.ok(!/\bimport\s*\(/.test(text.replace(/import\s*\(\s*['"][^'"]+['"]\s*\)/g, '')), `${f}: 글자가 아닌 동적 import`);
     for (const word of ['Buffer', 'process', 'require', '__dirname', 'global']) assert.ok(!new RegExp(`\\b${word}\\b(?!This)`).test(text), `${f}: ${word}`);

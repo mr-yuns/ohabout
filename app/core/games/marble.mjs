@@ -7,15 +7,20 @@
 // - 준비 카드가 30분 동안 출발하지 않으면 서버가 저절로 취소해요(openTtlMs).
 // - 항목 글자는 잠긴 본문(labels, people)에만 있고, 서버는 개수(config.count)·맵·규칙만 알아요.
 // 이 파일의 사본이 server/src/games/marble.mjs·server/test/support/games/marble.mjs 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../i18n/index.mjs';
 import { LEAD_MS, MAX_BALLS, MIN_BALLS, RULES, SIM_VERSION, simulate } from './marble/engine.mjs';
 import { MAP_IDS, mapInfo } from './marble/maps.mjs';
 
 export const MARBLE_LABEL_MAX = 20;
-export const MARBLE_RULE_NAMES = { first: '1등만', last: '꼴등 뽑기', all: '전체 순서' };
+export const MARBLE_RULE_NAMES = {
+  get first() { return t('games.rules.first'); },
+  get last() { return t('games.rules.last'); },
+  get all() { return t('games.rules.all'); },
+};
 
 export default {
   type: 'marble',
-  name: '핀볼 경주',
+  get name() { return t('games.names.marble'); },
   emoji: '🎱',
   // 참가자 = 올린 사람(출발 누르는 사람) 하나. 다른 사람은 구경해요(구슬은 항목이라 참가와 무관).
   minPlayers: 1,
@@ -27,18 +32,18 @@ export default {
   hideTimer: true,
   revealSeed: 'start',
   lockedRun: true,
-  openLabel: '준비',
+  get openLabel() { return t('games.pill.marbleOpen'); },
   // 준비 카드는 30분 동안 출발하지 않으면 서버가 저절로 취소해요(marble.md 1절, 씨앗 공개).
   openTtlMs: 30 * 60e3,
 
-  configProblem(config) {
-    if (config == null || typeof config !== 'object' || Array.isArray(config)) return '핀볼 경주 설정을 확인해 주세요.';
-    if (!Number.isSafeInteger(config.count) || config.count < MIN_BALLS || config.count > MAX_BALLS) return `구슬은 ${MIN_BALLS}~${MAX_BALLS}개로 정해 주세요.`;
-    if (!MAP_IDS.includes(config.map)) return '맵을 골라 주세요.';
-    if (config.rule !== undefined && !RULES.includes(config.rule)) return '순위 규칙을 확인해 주세요.';
-    if (config.source !== undefined && config.source !== 'room' && config.source !== 'custom') return '항목 종류를 확인해 주세요.';
-    if (config.simVersion !== undefined && config.simVersion !== SIM_VERSION) return '앱을 업데이트하면 이 경주를 열 수 있어요.';
-    if (config.mapVersion !== undefined && config.mapVersion !== mapInfo(config.map).version) return '앱을 업데이트하면 이 경주를 열 수 있어요.';
+  configProblem(config, tr = t) {
+    if (config == null || typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.marble') });
+    if (!Number.isSafeInteger(config.count) || config.count < MIN_BALLS || config.count > MAX_BALLS) return tr('games.problem.marble.balls', { min: MIN_BALLS, max: MAX_BALLS });
+    if (!MAP_IDS.includes(config.map)) return tr('games.problem.marble.map');
+    if (config.rule !== undefined && !RULES.includes(config.rule)) return tr('games.problem.marble.rule');
+    if (config.source !== undefined && config.source !== 'room' && config.source !== 'custom') return tr('games.problem.marble.source');
+    if (config.simVersion !== undefined && config.simVersion !== SIM_VERSION) return tr('games.problem.marble.update');
+    if (config.mapVersion !== undefined && config.mapVersion !== mapInfo(config.map).version) return tr('games.problem.marble.update');
     return null;
   },
   cleanConfig: (config) => ({
@@ -57,7 +62,7 @@ export default {
     };
   },
   waiting: () => [],
-  moveProblem: () => '경주 중에는 할 수 있는 행동이 없어요.',
+  moveProblem: (g, move, userId, tr = t) => tr('games.problem.marble.noMove'),
   apply: (g) => ({ state: g.state, keepDeadline: true }),
   onDeadline: (g) => ({ phase: 'done', state: g.state, result: g.hidden }),
   // 출발 뒤 나가도 경주는 그대로(결과가 이미 정해짐)
@@ -66,23 +71,23 @@ export default {
   privateView: () => null,
 
   // 잠긴 본문: 제목 + 항목 글자 + (방 사람이면) 항목별 사용자 번호(내 구슬 강조)
-  contentProblem(content) {
+  contentProblem(content, tr = t) {
     const title = String(content?.title ?? '').trim();
-    if (title.length > 60) return '제목은 60자까지 쓸 수 있어요.';
+    if (title.length > 60) return tr('games.problem.common.titleMax', { max: 60 });
     const labels = content?.labels;
-    if (!Array.isArray(labels) || labels.length < MIN_BALLS || labels.length > MAX_BALLS) return `구슬은 ${MIN_BALLS}~${MAX_BALLS}개로 정해 주세요.`;
-    if (!labels.every((l) => typeof l === 'string' && l.trim() && l.trim().length <= MARBLE_LABEL_MAX)) return `항목은 1~${MARBLE_LABEL_MAX}자로 입력해 주세요.`;
-    if (content.people !== undefined && (!Array.isArray(content.people) || content.people.length !== labels.length || !content.people.every((id) => id === null || (Number.isSafeInteger(id) && id > 0)))) return '항목의 사람을 확인해 주세요.';
-    if (content.config && content.config.count !== labels.length) return '항목 수가 맞지 않아요.';
+    if (!Array.isArray(labels) || labels.length < MIN_BALLS || labels.length > MAX_BALLS) return tr('games.problem.marble.balls', { min: MIN_BALLS, max: MAX_BALLS });
+    if (!labels.every((l) => typeof l === 'string' && l.trim() && l.trim().length <= MARBLE_LABEL_MAX)) return tr('games.problem.common.itemLen', { max: MARBLE_LABEL_MAX });
+    if (content.people !== undefined && (!Array.isArray(content.people) || content.people.length !== labels.length || !content.people.every((id) => id === null || (Number.isSafeInteger(id) && id > 0)))) return tr('games.problem.marble.people');
+    if (content.config && content.config.count !== labels.length) return tr('games.problem.common.itemMismatch');
     return null;
   },
   cleanContent: (content) => ({
     title: String(content?.title ?? '').trim(), labels: content.labels.map((l) => l.trim()),
     ...(Array.isArray(content.people) ? { people: content.people.slice() } : {}),
   }),
-  plainText: (content) => {
+  plainText: (content, tr = t) => {
     const labels = content.labels || [];
-    const list = labels.length > 6 ? `${labels.slice(0, 6).join(' · ')} 외 ${labels.length - 6}개` : labels.join(' · ');
-    return `🎱 핀볼 경주${content.title ? `: ${content.title}` : ''}${list ? ` / ${list}` : ''}`;
+    const list = labels.length > 6 ? tr('games.plain.more', { list: labels.slice(0, 6).join(' · '), n: labels.length - 6 }) : labels.join(' · ');
+    return `🎱 ${tr('games.names.marble')}${content.title ? `: ${content.title}` : ''}${list ? ` / ${list}` : ''}`;
   },
 };

@@ -60,6 +60,7 @@
 //   state.job.soft = true: 기다리지 않는 일(6단계 마피아 진행 멘트). 판정 중 알약·심판 Mac 꺼짐 3초 멈춤·마감 멈춤이 없고, 답이 없으면 다음 단계에서 새 일로 바뀌어요.
 //   referee 'optional' 종류(라이어·마피아)는 서버가 심판이 있는지를 config.ai 로 적어요(games.js checkCreate). 규칙 모듈은 config.ai 일 때만 심판 일을 내요.
 //   결과(result)와 공정성 확인: 끝나면 서버가 씨앗을 공개하고, 앱은 replayGame 으로 처음부터 다시 돌려 같은 상태·결과인지 봐요.
+import { t } from '../i18n/index.mjs';
 import dice from './dice.mjs';
 import wheel from './wheel.mjs';
 import lots from './lots.mjs';
@@ -72,6 +73,7 @@ import quiz from './quiz.mjs';
 import twenty from './twenty.mjs';
 import liar from './liar.mjs';
 import mafia from './mafia.mjs';
+import { koT } from './judge.mjs';
 import { makeRand, seedHashOf, SEED_RE } from './random.mjs';
 
 export { newSalt, seedHashOf, SALT_RE, SEED_RE } from './random.mjs';
@@ -88,70 +90,74 @@ export const GAME_TITLE_MAX = 60;
 
 // 게임 고르기 창의 네 묶음 13칸(design.md 1.1). ready: 지금 열 수 있는 것. 나머지는 "곧 나와요"로 흐리게 보여요.
 // dmOk: 1:1 대화에서 열 수 있는 것(사용자 확정: 두 사람 게임과 돌림판만). icon 은 화면의 선 아이콘 이름.
-export const GAME_GROUPS = [
-  { id: 'quick', label: '바로 결정' },
-  { id: 'word', label: '봇 심판 말놀이' },
-  { id: 'skill', label: '실력 대결' },
-  { id: 'secret', label: '숨은 역할' },
-];
+// label·name·people·time 은 읽는 순간에 사전에서 풀어요(모듈을 읽을 때 풀면 언어를 바꿔도 안 바뀌어요).
+const groupOf = (id) => ({ id, get label() { return t(`games.groups.${id}`); } });
+export const GAME_GROUPS = ['quick', 'word', 'skill', 'secret'].map(groupOf);
+const entry = (base) => Object.defineProperties(base, {
+  name: { enumerable: true, get: () => t(`games.names.${base.type}`) },
+  people: { enumerable: true, get: () => t(`games.catalog.${base.type}.people`) },
+  time: { enumerable: true, get: () => t(`games.catalog.${base.type}.time`) },
+});
 export const GAME_CATALOG = [
-  { type: 'wheel', group: 'quick', name: '돌림판', icon: 'wheel', people: '누구나', time: '바로', dmOk: true, ready: true },
-  { type: 'dice', group: 'quick', name: '주사위', icon: 'dice', people: '1~10명', time: '30초', dmOk: true, ready: true },
-  { type: 'lots', group: 'quick', name: '제비뽑기', icon: 'ticket', people: '2~20명', time: '1분', ready: true },
-  { type: 'rps', group: 'quick', name: '가위바위보', icon: 'hand', people: '2~10명', time: '1분', dmOk: true, ready: true },
+  entry({ type: 'wheel', group: 'quick', icon: 'wheel', dmOk: true, ready: true }),
+  entry({ type: 'dice', group: 'quick', icon: 'dice', dmOk: true, ready: true }),
+  entry({ type: 'lots', group: 'quick', icon: 'ticket', ready: true }),
+  entry({ type: 'rps', group: 'quick', icon: 'hand', dmOk: true, ready: true }),
   // 사다리는 옛 틀 그대로예요(만들기 창 LadderDialog). 메뉴의 "사다리 게임" 줄을 이 칸으로 옮겼어요.
-  { type: 'ladder', group: 'quick', name: '사다리', icon: 'ladder', people: '2~10명', time: '바로', ready: true, legacy: true },
+  entry({ type: 'ladder', group: 'quick', icon: 'ladder', ready: true, legacy: true }),
   // 핀볼 구슬 경주(marble.md): 예전 '핀볼 점수 대결'을 없애고 '바로 결정' 묶음으로(사용자 확정 2026-11-29). 씨앗은 출발 때 공개해요.
-  { type: 'marble', group: 'quick', name: '핀볼 경주', icon: 'pinball', people: '2~30개', time: '약 20초', ready: true },
+  entry({ type: 'marble', group: 'quick', icon: 'pinball', ready: true }),
   // AI 심판 말놀이(5단계): 심판 AI 를 골라 모집 카드로 올려요. 1:1 대화에서는 열 수 없어요(사용자 확정: 1:1 은 두 사람 게임과 돌림판만).
-  { type: 'wordchain', group: 'word', name: '끝말잇기', icon: 'chain', people: '2~8명', time: '10분', ready: true },
-  { type: 'choseong', group: 'word', name: '초성 퀴즈', icon: 'choseong', people: '2~20명', time: '5분', ready: true },
-  { type: 'quiz', group: 'word', name: '봇 퀴즈', icon: 'quiz', people: '2~20명', time: '5분', ready: true },
-  { type: 'twenty', group: 'word', name: '스무고개', icon: 'twenty', people: '2~10명', time: '10분', ready: true },
-  { type: 'omok', group: 'skill', name: '오목', icon: 'omok', people: '2명', time: '15분', dmOk: true, ready: true },
+  entry({ type: 'wordchain', group: 'word', icon: 'chain', ready: true }),
+  entry({ type: 'choseong', group: 'word', icon: 'choseong', ready: true }),
+  entry({ type: 'quiz', group: 'word', icon: 'quiz', ready: true }),
+  entry({ type: 'twenty', group: 'word', icon: 'twenty', ready: true }),
+  entry({ type: 'omok', group: 'skill', icon: 'omok', dmOk: true, ready: true }),
   // 숨은 역할(6단계): 역할·제시어는 서버가 나눠 각자에게만 보내요. 심판(진행자) AI 는 고를 수 있고 없어도 돼요. 1:1 대화에서는 열 수 없어요.
-  { type: 'liar', group: 'secret', name: '라이어', icon: 'liar', people: '3~8명', time: '7분', ready: true },
-  { type: 'mafia', group: 'secret', name: '마피아', icon: 'mafia', people: '5~10명', time: '20분', ready: true },
+  entry({ type: 'liar', group: 'secret', icon: 'liar', ready: true }),
+  entry({ type: 'mafia', group: 'secret', icon: 'mafia', ready: true }),
 ];
 export const catalogEntry = (type) => GAME_CATALOG.find((g) => g.type === type) || null;
 /** 씨앗을 공개할 때인지: 끝·취소면 늘, 'start' 종류(구슬 경주)는 시작한 뒤부터 */
 export const seedRevealed = (mod, status, startedAt) => status === 'ended' || status === 'cancelled' || (mod?.revealSeed === 'start' && !!startedAt);
-export const gameName = (type) => catalogEntry(type)?.name || gameModule(type)?.name || '게임';
+export const gameName = (type) => catalogEntry(type)?.name || gameModule(type)?.name || t('games.names.unknown');
+/** 종류 이름을 주어진 번역 함수로(서버가 요청의 언어로 말하려고). 사전에 없는 종류는 모듈의 name. */
+const modName = (mod, tr) => (catalogEntry(mod.type) ? tr(`games.names.${mod.type}`) : mod.name);
 
 /**
  * 고르기 창 칸의 상태: 열 수 있는지와 까닭.
  * @returns {{ enabled: boolean, reason: string }}
  */
 export function catalogState(entry, { dm = false, live = 0 } = {}) {
-  if (!entry.ready) return { enabled: false, reason: '곧 나와요' };
-  if (dm && !entry.dmOk) return { enabled: false, reason: '채널에서 할 수 있어요' };
-  if (!entry.legacy && live >= GAMES_PER_ROOM) return { enabled: false, reason: `진행 중인 게임이 ${GAMES_PER_ROOM}개예요. 하나가 끝나면 열 수 있어요` };
+  if (!entry.ready) return { enabled: false, reason: t('games.catalog.reasonSoon') };
+  if (dm && !entry.dmOk) return { enabled: false, reason: t('games.catalog.reasonDm') };
+  if (!entry.legacy && live >= GAMES_PER_ROOM) return { enabled: false, reason: t('games.catalog.reasonFull', { max: GAMES_PER_ROOM }) };
   return { enabled: true, reason: '' };
 }
 
 // ── 게임 메시지(잠그기 계층 content.mjs 와 서버가 같이 씀)
 
-/** 앱이 올리려는 game 요청을 확인해요. 문제가 있으면 안내 문구, 없으면 null. */
-export function gameProblem(game) {
-  if (!game || typeof game !== 'object' || Array.isArray(game)) return '게임 내용을 확인해 주세요.';
+/** 앱이 올리려는 game 요청을 확인해요. 문제가 있으면 안내 문구, 없으면 null. tr: 안내 문구를 만들 번역 함수(기본 = 지금 화면 언어, 서버는 요청의 언어) */
+export function gameProblem(game, tr = t) {
+  if (!game || typeof game !== 'object' || Array.isArray(game)) return tr('games.problem.index.check');
   const mod = gameModule(game.type);
-  if (!mod) return '아직 열 수 없는 게임이에요.';
+  if (!mod) return tr('games.err.unavailable');
   const title = String(game.title ?? '').trim();
-  if (title.length > GAME_TITLE_MAX) return `제목은 ${GAME_TITLE_MAX}자까지 쓸 수 있어요.`;
-  return mod.contentProblem?.(game) || mod.configProblem(game.config) || plainProblem(game, mod);
+  if (title.length > GAME_TITLE_MAX) return tr('games.problem.common.titleMax', { max: GAME_TITLE_MAX });
+  return mod.contentProblem?.(game, tr) || mod.configProblem(game.config, tr) || plainProblem(game, mod, tr);
 }
-function plainProblem(game, mod) {
+function plainProblem(game, mod, tr) {
   if (game.players !== undefined) {
     // 동의 없이 바로 시작하는 것은 바로 결정 게임만(directStart·autoStart). 그 밖은 모집 카드로 올려 각자 [참가]해요.
-    if (!mod.directStart && !mod.autoStart) return `${mod.name}는 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`;
-    if (!Array.isArray(game.players) || !game.players.every((id) => Number.isSafeInteger(id) && id > 0)) return '참가자를 확인해 주세요.';
+    if (!mod.directStart && !mod.autoStart) return tr('games.problem.index.signUpCard', { name: modName(mod, tr) });
+    if (!Array.isArray(game.players) || !game.players.every((id) => Number.isSafeInteger(id) && id > 0)) return tr('games.problem.index.players');
     const n = new Set(game.players).size;
-    if (n < mod.minPlayers || n > mod.maxPlayers) return `${mod.name}는 ${mod.minPlayers}~${mod.maxPlayers}명이 할 수 있어요.`;
+    if (n < mod.minPlayers || n > mod.maxPlayers) return tr('games.problem.index.playerRange', { name: modName(mod, tr), min: mod.minPlayers, max: mod.maxPlayers });
   }
   if (game.referee !== undefined && game.referee !== null) {
-    if (!Number.isSafeInteger(game.referee) || game.referee <= 0) return '심판을 확인해 주세요.';
-    if (mod.referee === 'none') return `${mod.name}에는 심판이 없어요.`;
-  } else if (mod.referee === 'required') return '심판 봇을 선택해 주세요.';
+    if (!Number.isSafeInteger(game.referee) || game.referee <= 0) return tr('games.problem.index.referee');
+    if (mod.referee === 'none') return tr('games.problem.index.noReferee', { name: modName(mod, tr) });
+  } else if (mod.referee === 'required') return tr('games.err.pickReferee');
   return null;
 }
 /** 잠글 글자(본문 game) */
@@ -175,11 +181,11 @@ export const startsAtCreate = (game) => { const mod = gameModule(game?.type); re
 /** 씨앗 약속 번호 모양(서버 /games/commit 이 주는 값) */
 export const COMMIT_RE = /^[0-9a-f]{32}$/;
 /** 새 앱이 카드 대신 글자로 보이는 한 줄(대화 목록 미리보기·알림·찾기): "🎲 주사위: 점심 내기" */
-export const gameLine = (content) => gameModule(content.type)?.plainText(content) || `🎮 ${gameName(content.type)}`;
+export const gameLine = (content, tr = t) => gameModule(content.type)?.plainText(content, tr) || `🎮 ${catalogEntry(content.type) ? tr(`games.names.${content.type}`) : gameName(content.type)}`;
 // 옛 앱은 카드를 그리지 못해 이 안내를 붙인 글을 그대로 보여요. 새 앱은 풀 때 gameLine 으로 바꿔 안내를 떼요(content.mjs).
-export const OLD_APP_NOTE = ' (새 앱에서 할 수 있어요)';
+export const OLD_APP_NOTE = ' (새 앱에서 할 수 있어요)'; // hangul-ok: text for old apps that sits in the message body (phase 3)
 /** 잠긴 본문의 text(옛 앱용): 한 줄 + 안내 */
-export const gameText = (content) => `${gameLine(content)}${OLD_APP_NOTE}`;
+export const gameText = (content) => `${gameLine(content, koT)}${OLD_APP_NOTE}`; // 본문에 들어가 다른 기기로 가는 글이라 늘 한국어
 /** 풀 때 맞춰 보기: 잠긴 본문과 서버 meta.game 의 종류가 같을 때만 카드로 그려요. */
 export function matchGame(serverMeta, content) {
   if (!serverMeta || !content || typeof content !== 'object' || content.type !== serverMeta.type || !gameModule(content.type)) return null;
@@ -205,7 +211,7 @@ export function advance(mod, g, ev, rand) {
   else if (ev.kind === 'hidden') out = mod.onHidden(g, ev.data, rand);
   else if (ev.kind === 'human') out = mod.onHuman(g, rand);
   else if (ev.kind === 'referee') out = mod.onReferee ? mod.onReferee(g, rand) : {};
-  else throw new Error('알 수 없는 사건이에요.');
+  else throw new Error('알 수 없는 사건이에요.'); // hangul-ok: internal error text, never shown to users
   const players = ev.kind === 'leave' ? g.players.filter((id) => id !== ev.userId) : g.players;
   return {
     players, phase: out.phase ?? g.phase ?? null, state: out.state ?? g.state ?? {}, hidden: out.hidden ?? g.hidden ?? null,
@@ -227,7 +233,7 @@ export function canonical(value) {
  */
 export function replayGame(game) {
   const mod = gameModule(game.type);
-  if (!mod) throw new Error('알 수 없는 게임이에요.');
+  if (!mod) throw new Error('알 수 없는 게임이에요.'); // hangul-ok: internal error text, never shown to users
   const draws = [];
   const randAt = (step) => makeRand({ seed: game.seed, salt: game.salt || '', gameId: game.id, step });
   // 서버만 알던 내용(hidden)은 시작 전에 정해져 있던 것을 공개 뒤에 받아 다시 계산해요(다음 단계: 퀴즈 출제).
@@ -261,15 +267,15 @@ export function replayGame(game) {
  *   promised: 아직 진행 중(씨앗 해시만 공개) · verified: 같은 결과 · mismatch: 결과가 달라요 · unavailable: 시작 전에 취소돼 확인할 뽑기가 없음
  */
 export function verifyFairness(game) {
-  if (!game || !SEED_RE.test(game.seed || '')) return { status: 'promised', reason: '끝나면 씨앗을 공개해요.', draws: [] };
-  if (seedHashOf(game.seed) !== game.seedHash) return { status: 'mismatch', reason: '공개된 씨앗이 처음 약속한 해시와 달라요.', draws: [] };
-  if (!game.startedAt) return { status: 'unavailable', reason: '시작하기 전에 끝나 뽑은 것이 없어요.', draws: [] };
+  if (!game || !SEED_RE.test(game.seed || '')) return { status: 'promised', reason: t('games.fairReason.promised'), draws: [] };
+  if (seedHashOf(game.seed) !== game.seedHash) return { status: 'mismatch', reason: t('games.fairReason.seedMismatch'), draws: [] };
+  if (!game.startedAt) return { status: 'unavailable', reason: t('games.fairReason.unavailable'), draws: [] };
   try {
     const re = replayGame(game);
     const same = canonical(re.state) === canonical(game.state) && canonical(re.result) === canonical(game.result);
-    return same ? { status: 'verified', reason: '이 앱에서 다시 계산했어요: 같은 결과', draws: re.draws } : { status: 'mismatch', reason: '이 앱에서 다시 계산한 결과가 서버와 달라요.', draws: re.draws };
+    return same ? { status: 'verified', reason: t('games.fairReason.verified'), draws: re.draws } : { status: 'mismatch', reason: t('games.fairReason.mismatch'), draws: re.draws };
   } catch {
-    return { status: 'mismatch', reason: '수 기록을 다시 계산하지 못했어요.', draws: [] };
+    return { status: 'mismatch', reason: t('games.fairReason.failed'), draws: [] };
   }
 }
 
@@ -280,17 +286,17 @@ export function verifyFairness(game) {
  * @returns {{ key: string, label: string }}
  */
 export function gamePill(game, meId) {
-  if (!game) return { key: 'running', label: '불러오는 중' };
-  if (game.status === 'open') return { key: 'open', label: gameModule(game.type)?.openLabel || `모집 중 ${game.players?.length || 0}/${game.max ?? gameModule(game.type)?.maxPlayers ?? ''}` };
-  if (game.status === 'paused') return { key: 'paused', label: '멈춤' };
-  if (game.status === 'ended') return { key: 'ended', label: '끝' };
-  if (game.status === 'cancelled') return { key: 'cancelled', label: '취소됨' };
+  if (!game) return { key: 'running', label: t('games.pill.loading') };
+  if (game.status === 'open') return { key: 'open', label: gameModule(game.type)?.openLabel || t('games.pill.open', { a: game.players?.length || 0, b: game.max ?? gameModule(game.type)?.maxPlayers ?? '' }) };
+  if (game.status === 'paused') return { key: 'paused', label: t('games.pill.paused') };
+  if (game.status === 'ended') return { key: 'ended', label: t('games.pill.ended') };
+  if (game.status === 'cancelled') return { key: 'cancelled', label: t('games.pill.cancelled') };
   // 심판 AI 를 기다리는 중: 출제면 "문제 준비 중", 판정이면 "판정 중"(알약 없이 스피너 + 글자)
   // soft 일(마피아 진행 멘트)은 기다리지 않아 알약을 바꾸지 않아요.
-  if (game.state?.job && !game.state.job.soft) return { key: 'judging', label: String(game.state.job.task).startsWith('make_') ? '문제 준비 중' : '판정 중' };
-  if (game.phase === 'judging') return { key: 'judging', label: '판정 중' };
-  if (meId != null && (game.waiting || []).includes(meId)) return { key: 'turn', label: '내 차례' };
-  return { key: 'running', label: game.phaseLabel || gameModule(game.type)?.phaseLabel?.(game) || '진행 중' };
+  if (game.state?.job && !game.state.job.soft) return { key: 'judging', label: String(game.state.job.task).startsWith('make_') ? t('games.pill.prepare') : t('games.pill.judging') };
+  if (game.phase === 'judging') return { key: 'judging', label: t('games.pill.judging') };
+  if (meId != null && (game.waiting || []).includes(meId)) return { key: 'turn', label: t('games.pill.turn') };
+  return { key: 'running', label: game.phaseLabel || gameModule(game.type)?.phaseLabel?.(game) || t('games.pill.running') };
 }
 /**
  * 모집 카드를 맡은 사람(서버 start 와 화면 [시작]이 같이 써요): 연 사람이 참가 중이면 연 사람,

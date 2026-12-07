@@ -8,6 +8,7 @@
 // 공개 상태: { round, rounds, cho, hint, scores, solved: [{ n, word, by, points }], job, pause, jobs }
 // 서버만 아는 내용(hidden): { items: [{ word, hint }] }  ← 라운드가 끝날 때 그 낱말만 solved 로 공개, 끝나면 통째로 공개(다시 계산)
 // 이 파일의 사본이 server/src/games/·server/test/support/games/ 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../i18n/index.mjs';
 import { HIDDEN_MAX, JUDGE_MS, choseongOf, newJob, oneLine, pauseFor, sameAnswer, topScorers } from './judge.mjs';
 
 export const CHO_ROUND_MS = 45000;
@@ -29,7 +30,7 @@ function after(g) {
 
 export default {
   type: 'choseong',
-  name: '초성 퀴즈',
+  get name() { return t('games.names.choseong'); },
   emoji: '🔤',
   minPlayers: 2,
   maxPlayers: 20,
@@ -40,16 +41,16 @@ export default {
   simultaneous: true, // 라운드 안에서는 차례 번호가 그대로예요(힌트가 나와도). 라운드가 바뀌면 오름
   turnMs: CHO_ROUND_MS,
   turnMsOf: (game) => (game?.phase === 'prepare' ? JUDGE_MS : String(game?.phase).startsWith('reveal') ? CHO_REVEAL_MS : game?.state?.hint ? CHO_ROUND_MS - CHO_HINT_MS : CHO_HINT_MS),
-  phaseLabel: (game) => (game?.phase === 'prepare' ? '문제 준비 중' : `${game?.state?.round || 1}/${game?.state?.rounds || 10}`),
+  phaseLabel: (game) => (game?.phase === 'prepare' ? t('games.pill.prepare') : t('games.pill.progress', { a: game?.state?.round || 1, b: game?.state?.rounds || 10 })),
 
-  configProblem(config) {
+  configProblem(config, tr = t) {
     if (config == null) return null;
-    if (typeof config !== 'object' || Array.isArray(config)) return '초성 퀴즈 설정을 확인해 주세요.';
-    if (config.rounds !== undefined && !ROUNDS.includes(config.rounds)) return '문제는 5개나 10개예요.';
+    if (typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.choseong') });
+    if (config.rounds !== undefined && !ROUNDS.includes(config.rounds)) return tr('games.problem.common.countFiveTen');
     return null;
   },
   cleanConfig: (config) => ({ rounds: ROUNDS.includes(config?.rounds) ? config.rounds : 10 }),
-  contentProblem: (content) => (typeof content?.topic === 'string' && content.topic.trim().length > TOPIC_MAX ? `주제는 ${TOPIC_MAX}자까지예요.` : null),
+  contentProblem: (content, tr = t) => (typeof content?.topic === 'string' && content.topic.trim().length > TOPIC_MAX ? tr('games.problem.common.topicMax', { max: TOPIC_MAX }) : null),
   cleanContent: (content) => ({ title: String(content?.title ?? '').trim(), topic: oneLine(content?.topic, TOPIC_MAX) }),
 
   initial({ config }) {
@@ -57,11 +58,11 @@ export default {
     return { phase: 'prepare', state: { round: 0, rounds: config.rounds, cho: null, hint: null, scores: {}, solved: [], pause: null, ...job }, deadlineMs: JUDGE_MS };
   },
   waiting: () => [],
-  moveProblem(g, move, userId) {
-    if (!g.players.includes(userId)) return '참가 중인 사람만 할 수 있어요.';
-    if (move?.kind !== 'answer') return '할 수 없는 행동이에요.';
-    if (!String(g.phase).startsWith('round-')) return '지금은 답할 수 없어요.';
-    if (!oneLine(move.data?.text, 30)) return '답을 입력해 주세요.';
+  moveProblem(g, move, userId, tr = t) {
+    if (!g.players.includes(userId)) return tr('games.problem.common.playersOnly');
+    if (move?.kind !== 'answer') return tr('games.problem.common.badAction');
+    if (!String(g.phase).startsWith('round-')) return tr('games.problem.common.notNowAnswer');
+    if (!oneLine(move.data?.text, 30)) return tr('games.problem.common.enterAnswer');
     return null;
   },
   apply(g, move, userId) {
@@ -74,14 +75,14 @@ export default {
     return { phase: `reveal-${st.round}`, state: { ...st, scores, solved }, deadlineMs: CHO_REVEAL_MS };
   },
   /** 출제 결과 확인: 낱말(한글 2~12자, 띄어쓰기 허용)과 뜻풀이(80자까지)가 라운드 수만큼 */
-  hiddenProblem(g, data) {
-    if (g.phase !== 'prepare' || !g.state.job) return '지금은 문제를 받을 때가 아니에요.';
+  hiddenProblem(g, data, tr = t) {
+    if (g.phase !== 'prepare' || !g.state.job) return tr('games.problem.common.notTimeQuestion');
     const items = Array.isArray(data?.items) ? data.items : null;
-    if (!items || items.length < g.state.rounds) return `낱말이 ${g.state.rounds}개 필요해요.`;
-    if (JSON.stringify(items).length > HIDDEN_MAX) return '문제가 너무 커요.';
+    if (!items || items.length < g.state.rounds) return tr('games.problem.choseong.wordsNeeded', { n: g.state.rounds });
+    if (JSON.stringify(items).length > HIDDEN_MAX) return tr('games.problem.common.tooBig');
     const words = items.slice(0, g.state.rounds).map((it) => oneLine(it?.word, 12));
-    if (words.some((w) => !/^[가-힣]{2,}(?: [가-힣]+)*$/u.test(w))) return '낱말은 한글 두 글자 이상이어야 해요.';
-    if (new Set(words).size !== words.length) return '같은 낱말이 있어요.';
+    if (words.some((w) => !/^[가-힣]{2,}(?: [가-힣]+)*$/u.test(w))) return tr('games.problem.choseong.hangulWords'); // hangul-ok: checks Korean words
+    if (new Set(words).size !== words.length) return tr('games.problem.choseong.dup');
     return null;
   },
   onHidden(g, data) {
@@ -93,7 +94,7 @@ export default {
     const st = g.state;
     if (g.phase === 'prepare') return pauseFor(st, data);
     if (String(g.phase).startsWith('round-')) {
-      if (!st.hint) return { state: { ...st, hint: g.hidden.items[st.round - 1].hint || '(뜻풀이 없음)' }, deadlineMs: CHO_ROUND_MS - CHO_HINT_MS };
+      if (!st.hint) return { state: { ...st, hint: g.hidden.items[st.round - 1].hint || '(뜻풀이 없음)' }, deadlineMs: CHO_ROUND_MS - CHO_HINT_MS }; // hangul-ok: game state text, the same for every player
       const solved = [...st.solved, { n: st.round, word: g.hidden.items[st.round - 1].word, by: null, points: 0 }];
       return { phase: `reveal-${st.round}`, state: { ...st, solved }, deadlineMs: CHO_REVEAL_MS };
     }
@@ -101,7 +102,7 @@ export default {
     return {};
   },
   jobInput: (g) => (g.state.job ? { task: 'make_choseong', count: g.state.rounds } : null),
-  humanProblem: () => '문제를 심판 봇만 알아 사람끼리 판정할 수 없어요.',
+  humanProblem: (g, tr = t) => tr('games.problem.common.refereeOnly'),
   onHuman: () => ({}),
   onReferee: (g) => (g.phase === 'prepare' ? { state: { ...g.state, pause: null }, deadlineMs: JUDGE_MS } : {}),
   onLeave(g, userId) {
@@ -111,5 +112,5 @@ export default {
   },
   publicView: (state) => state,
   privateView: () => null,
-  plainText: (content) => `🔤 초성 퀴즈${content.title ? `: ${content.title}` : content.topic ? `: ${content.topic}` : ''}`,
+  plainText: (content, tr = t) => `🔤 ${tr('games.names.choseong')}${content.title ? `: ${content.title}` : content.topic ? `: ${content.topic}` : ''}`,
 };

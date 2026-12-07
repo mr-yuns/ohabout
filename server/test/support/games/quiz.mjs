@@ -9,6 +9,7 @@
 // 공개 상태: { n, count, format, current: { q, choices? } | null, answered: [userId], scores, past: [{ n, q, choices?, answer, explain, results }], job, vote, pause, jobs }
 // 서버만 아는 내용(hidden): { items: [{ q, choices?, answer(보기 번호 | 글자), explain }], answers: { [userId]: { choice? | text?, order } } }
 // 이 파일의 사본이 server/src/games/·server/test/support/games/ 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../i18n/index.mjs';
 import {
   HIDDEN_MAX, JUDGE_MS, VOTE_MS, castVote, newJob, oneLine, openVote, pauseFor, sameAnswer, topScorers, verdictProblem as jobProblem, voteDone, voteProblem,
   voteTally, voteWaiting,
@@ -75,7 +76,7 @@ function byVote(g, vote) {
 
 export default {
   type: 'quiz',
-  name: '봇 퀴즈',
+  get name() { return t('games.names.quiz'); },
   emoji: '❓',
   minPlayers: 2,
   maxPlayers: 20,
@@ -89,17 +90,17 @@ export default {
     const p = String(game?.phase || '');
     return p === 'prepare' || p.startsWith('judging') ? JUDGE_MS : p.startsWith('vote') ? VOTE_MS : p.startsWith('a-') ? QUIZ_REVEAL_MS : QUIZ_Q_MS;
   },
-  phaseLabel: (game) => (game?.phase === 'prepare' ? '문제 준비 중' : String(game?.phase).startsWith('vote') ? '사람끼리 판정' : `${game?.state?.n || 1}/${game?.state?.count || 5}`),
+  phaseLabel: (game) => (game?.phase === 'prepare' ? t('games.pill.prepare') : String(game?.phase).startsWith('vote') ? t('games.pill.peopleJudge') : t('games.pill.progress', { a: game?.state?.n || 1, b: game?.state?.count || 5 })),
 
-  configProblem(config) {
+  configProblem(config, tr = t) {
     if (config == null) return null;
-    if (typeof config !== 'object' || Array.isArray(config)) return '봇 퀴즈 설정을 확인해 주세요.';
-    if (config.count !== undefined && !COUNTS.includes(config.count)) return '문제는 5개나 10개예요.';
-    if (config.format !== undefined && !FORMATS.includes(config.format)) return '형식은 보기 4개나 주관식이에요.';
+    if (typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.quiz') });
+    if (config.count !== undefined && !COUNTS.includes(config.count)) return tr('games.problem.common.countFiveTen');
+    if (config.format !== undefined && !FORMATS.includes(config.format)) return tr('games.problem.quiz.format');
     return null;
   },
   cleanConfig: (config) => ({ count: COUNTS.includes(config?.count) ? config.count : 5, format: FORMATS.includes(config?.format) ? config.format : 'choice' }),
-  contentProblem: (content) => (typeof content?.topic === 'string' && content.topic.trim().length > TOPIC_MAX ? `주제는 ${TOPIC_MAX}자까지예요.` : null),
+  contentProblem: (content, tr = t) => (typeof content?.topic === 'string' && content.topic.trim().length > TOPIC_MAX ? tr('games.problem.common.topicMax', { max: TOPIC_MAX }) : null),
   cleanContent: (content) => ({ title: String(content?.title ?? '').trim(), topic: oneLine(content?.topic, TOPIC_MAX) }),
 
   initial({ config }) {
@@ -111,15 +112,15 @@ export default {
     if (String(g.phase).startsWith('vote-')) return voteWaiting(g.state.vote).filter((id) => g.players.includes(id));
     return [];
   },
-  moveProblem(g, move, userId) {
+  moveProblem(g, move, userId, tr = t) {
     const st = g.state;
-    if (!g.players.includes(userId)) return '참가 중인 사람만 할 수 있어요.';
-    if (move?.kind === 'vote') return String(g.phase).startsWith('vote-') ? voteProblem(st.vote, userId, move.data) : '지금은 판정할 것이 없어요.';
-    if (move?.kind !== 'answer') return '할 수 없는 행동이에요.';
-    if (!String(g.phase).startsWith('q-')) return '지금은 답할 수 없어요.';
-    if (st.answered.includes(userId)) return '이 문제에는 이미 답했어요.';
-    if (st.format === 'choice') return Number.isSafeInteger(move.data?.choice) && move.data.choice >= 0 && move.data.choice < 4 ? null : '보기를 선택해 주세요.';
-    return oneLine(move.data?.text, 40) ? null : '답을 입력해 주세요.';
+    if (!g.players.includes(userId)) return tr('games.problem.common.playersOnly');
+    if (move?.kind === 'vote') return String(g.phase).startsWith('vote-') ? voteProblem(st.vote, userId, move.data, tr) : tr('games.problem.common.noJudgeNow');
+    if (move?.kind !== 'answer') return tr('games.problem.common.badAction');
+    if (!String(g.phase).startsWith('q-')) return tr('games.problem.common.notNowAnswer');
+    if (st.answered.includes(userId)) return tr('games.problem.quiz.answered');
+    if (st.format === 'choice') return Number.isSafeInteger(move.data?.choice) && move.data.choice >= 0 && move.data.choice < 4 ? null : tr('games.problem.quiz.pickChoice');
+    return oneLine(move.data?.text, 40) ? null : tr('games.problem.common.enterAnswer');
   },
   apply(g, move, userId) {
     const st = g.state;
@@ -135,18 +136,18 @@ export default {
     return { state: g2.state, hidden, keepDeadline: true };
   },
   /** 출제 결과 확인: 문제(120자)·보기 4개(40자, 보기형)·정답·해설(120자)이 문제 수만큼 */
-  hiddenProblem(g, data) {
+  hiddenProblem(g, data, tr = t) {
     const st = g.state;
-    if (g.phase !== 'prepare' || !st.job) return '지금은 문제를 받을 때가 아니에요.';
+    if (g.phase !== 'prepare' || !st.job) return tr('games.problem.common.notTimeQuestion');
     const items = Array.isArray(data?.items) ? data.items : null;
-    if (!items || items.length < st.count) return `문제가 ${st.count}개 필요해요.`;
-    if (JSON.stringify(items).length > HIDDEN_MAX) return '문제가 너무 커요.';
+    if (!items || items.length < st.count) return tr('games.problem.quiz.needed', { n: st.count });
+    if (JSON.stringify(items).length > HIDDEN_MAX) return tr('games.problem.common.tooBig');
     for (const it of items.slice(0, st.count)) {
-      if (!oneLine(it?.q, 120)) return '문제 글이 비어 있어요.';
+      if (!oneLine(it?.q, 120)) return tr('games.problem.quiz.qEmpty');
       if (st.format === 'choice') {
-        if (!Array.isArray(it.choices) || it.choices.length !== 4 || it.choices.some((c) => !oneLine(c, 40))) return '보기는 4개여야 해요.';
-        if (!Number.isSafeInteger(it.answer) || it.answer < 0 || it.answer > 3) return '정답은 보기 번호(0~3)예요.';
-      } else if (!oneLine(it.answer, 40)) return '정답이 비어 있어요.';
+        if (!Array.isArray(it.choices) || it.choices.length !== 4 || it.choices.some((c) => !oneLine(c, 40))) return tr('games.problem.quiz.choices4');
+        if (!Number.isSafeInteger(it.answer) || it.answer < 0 || it.answer > 3) return tr('games.problem.quiz.answerIndex');
+      } else if (!oneLine(it.answer, 40)) return tr('games.problem.common.ansEmpty');
     }
     return null;
   },
@@ -173,7 +174,7 @@ export default {
     const g2 = { ...g, hidden: { ...g.hidden, marks } };
     return unsure.length ? { ...toVote(g2, unsure), hidden: g2.hidden } : reveal(g2, marks);
   },
-  verdictProblem: (g, ev) => jobProblem(g.state, ev),
+  verdictProblem: (g, ev, tr = t) => jobProblem(g.state, ev, tr),
   /** 심판 AI 에 넘길 것: 출제(주제는 심판 Mac 이 카드 글에서 보태요) 또는 닫힌 문제의 정답과 견줄 답들(사람 이름 없음) */
   jobInput(g) {
     const st = g.state;
@@ -194,7 +195,7 @@ export default {
     }
     return {};
   },
-  humanProblem: (g) => (String(g.phase).startsWith('judging') && g.state.job ? null : g.phase === 'prepare' ? '문제를 심판 봇만 알아 사람끼리 판정할 수 없어요.' : '사람끼리 판정할 답이 없어요.'),
+  humanProblem: (g, tr = t) => (String(g.phase).startsWith('judging') && g.state.job ? null : g.phase === 'prepare' ? tr('games.problem.common.refereeOnly') : tr('games.problem.quiz.noHuman')),
   onHuman: (g) => toVote(g, g.state.job.keys),
   onReferee: (g) => (g.state.job ? { state: { ...g.state, pause: null }, deadlineMs: JUDGE_MS } : {}),
   onLeave(g, userId) {
@@ -207,5 +208,5 @@ export default {
   },
   publicView: (state) => state,
   privateView: () => null,
-  plainText: (content) => `❓ 봇 퀴즈${content.title ? `: ${content.title}` : content.topic ? `: ${content.topic}` : ''}`,
+  plainText: (content, tr = t) => `❓ ${tr('games.names.quiz')}${content.title ? `: ${content.title}` : content.topic ? `: ${content.topic}` : ''}`,
 };

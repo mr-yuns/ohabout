@@ -1,5 +1,6 @@
 // errors (ko). 서버가 API 오류에 싣는 안내 문구예요. 키는 오류 코드(code)이고, 한 코드에 문구가 여럿이면 _2, _3 을 붙여요.
 import { isDirect, josa, roomWord, thisRoom } from '../../roomTerms.mjs';
+import { withJosa } from '../josa.mjs';
 
 export default {
   not_sealed: '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.',
@@ -442,9 +443,9 @@ export default {
   bad_game_3: '아직 열 수 없는 게임이에요.',
   game_not_in_dm: '다이렉트 메시지에서는 열 수 없는 게임이에요. 채널에서 할 수 있어요.',
   too_many_games: (p) => `진행 중인 게임이 ${p.gamesPerRoom}개예요. 하나가 끝나면 열 수 있어요.`,
-  bad_game_4: (p) => `${p.name}는 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`,
+  bad_game_4: (p) => `${withJosa(p.name, '은는')} 모집 카드로 올려 각자 [참가]한 뒤 시작해요.`,
   bad_game_5: '참가자를 확인해 주세요.',
-  bad_game_6: (p) => `${p.name}는 ${p.minPlayers}~${p.maxPlayers}명이 할 수 있어요.`,
+  bad_game_6: (p) => `${withJosa(p.name, '은는')} ${p.minPlayers}~${p.maxPlayers}명이 할 수 있어요.`,
   bad_game_7: (p) => `${thisRoom(p.room, '의')} 구성원만 참가할 수 있어요.`,
   bad_salt: '앱을 업데이트한 뒤 다시 올려 주세요.',
   bad_game_8: '나 말고 다른 사람을 상대로 골라 주세요.',
@@ -489,6 +490,11 @@ export default {
   game_over_5: '진행 중인 게임이 아니에요.',
   bad_verdict: '판정할 일 번호가 없어요.',
   bad_verdict_2: '판정이 너무 커요.',
+  bad_verdict_3: '판정을 받지 않는 게임이에요.',
+  bad_hidden: '출제를 받지 않는 게임이에요.',
+  no_human: '사람끼리 판정할 수 없는 게임이에요.',
+  game_thread_closed: '마피아 진행 중에는 살아 있는 참가자만 토론에 쓸 수 있어요. 구경만 할 수 있어요.',
+  game_thread_closed_2: '밤이에요. 낮이 되면 토론에 쓸 수 있어요.',
   stale_job: '이미 끝난 판정이에요.',
   not_paused: '멈춘 게임에서만 할 수 있어요.',
   not_player_2: '참가한 사람만 할 수 있어요.',
