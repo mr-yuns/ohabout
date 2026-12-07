@@ -1,5 +1,5 @@
 // 주격 조사 '이'·'가': 한글은 받침으로, 영문 이름은 끝소리로(Cursor·Codex→가, Copilot·Grok·Devin→이), 숫자는 읽는 소리로(2→가, 3→이) 정해요.
-// 원래 app/src/lib/format.js 에 있던 것을 그대로 옮겼어요(Mac 화면·폰·서버가 같은 규칙을 씁니다).
+// 원래 app/src/lib/format.js 에 있던 것을 그대로 옮겼어요(이 규칙은 app/core/i18n 에만 있고, 폰은 @core 별칭으로 가져다 써요).
 export function subjectJosa(word) {
   const last = String(word || '').trim().slice(-2);
   const ch = last.slice(-1);

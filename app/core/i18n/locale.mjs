@@ -11,7 +11,7 @@ export function cleanLanguage(v) {
 export function resolveLocale({ setting = 'auto', languages = [], region = '' } = {}) {
   if (setting === 'ko' || setting === 'en') return setting;
   const langs = Array.isArray(languages) ? languages : [];
-  if (langs.some((l) => /^ko/i.test(String(l || '')))) return 'ko';
+  if (langs.some((l) => /^ko(?:[-_]|$)/i.test(String(l || '')))) return 'ko';
   if (String(region || '').toUpperCase() === 'KR') return 'ko';
   return 'en';
 }

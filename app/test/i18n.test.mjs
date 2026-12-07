@@ -67,15 +67,46 @@ test('plural', () => {
 test('onLocaleChange', () => {
   let n = 0;
   const off = onLocaleChange(() => { n += 1; });
-  setLocale('en');
-  setLocale('en');
-  assert.equal(n, 1);
-  assert.equal(getLocale(), 'en');
-  assert.equal(t('common.ok'), 'OK');
-  off();
-  setLocale('ko');
-  assert.equal(n, 1);
-  assert.equal(getLocale(), 'ko');
+  try {
+    setLocale('en');
+    setLocale('en');
+    assert.equal(n, 1);
+    assert.equal(getLocale(), 'en');
+    assert.equal(t('common.ok'), 'OK');
+    off();
+    setLocale('ko');
+    assert.equal(n, 1);
+    assert.equal(getLocale(), 'ko');
+  } finally { off(); setLocale('ko'); }
+});
+
+test('ko 판정은 언어 경계 기준', () => {
+  assert.equal(resolveLocale({ languages: ['kok-IN'] }), 'en');
+  assert.equal(resolveLocale({ languages: ['ko_KR'] }), 'ko');
+  assert.equal(resolveLocale({ languages: ['ko-KR'] }), 'ko');
+});
+
+test('기본 옵션 포매터는 한 번만 만들어요', () => {
+  const origs = ['NumberFormat', 'DateTimeFormat', 'ListFormat', 'Collator'].map((k) => [k, Intl[k]]);
+  const made = {};
+  for (const [k, C] of origs) Intl[k] = class extends C { constructor(...a) { super(...a); made[k] = (made[k] || 0) + 1; } };
+  try {
+    const i = createI18n('en');
+    const base = { ...made };
+    for (let n = 0; n < 5; n++) { i.number(n); i.date(0); i.time(0); i.list(['a', 'b']); i.compare('a', 'b'); }
+    assert.deepEqual(made, base);
+    i.number(1, { style: 'percent' });
+    assert.equal(made.NumberFormat, base.NumberFormat + 1);
+  } finally { for (const [k, C] of origs) Intl[k] = C; }
+});
+
+test('잘못되거나 없는 날짜는 빈 문자열', () => {
+  const i = createI18n('ko');
+  for (const bad of [undefined, null, '', 'nope', NaN, new Date('x')]) {
+    assert.equal(i.date(bad), '');
+    assert.equal(i.time(bad), '');
+  }
+  assert.notEqual(i.date(0), '');
 });
 
 test('josa 이동: format.js 가 같은 함수를 내보냄', () => {

@@ -26,11 +26,23 @@ const toDate = (v) => (v instanceof Date ? v : new Date(v));
 /** 로케일 하나에 묶인 번역기. dicts 를 주면 내장 사전 대신 그것을 써요(테스트용). */
 export function createI18n(locale, dicts = BUILTIN) {
   const loc = locale === 'en' ? 'en' : 'ko';
-  const number = (n, opts) => new Intl.NumberFormat(loc, opts).format(n);
-  const date = (v, opts = { dateStyle: 'medium' }) => new Intl.DateTimeFormat(loc, opts).format(toDate(v));
-  const time = (v, opts = { timeStyle: 'short' }) => new Intl.DateTimeFormat(loc, opts).format(toDate(v));
-  const list = (items, opts = { style: 'long', type: 'conjunction' }) => new Intl.ListFormat(loc, opts).format(items);
-  const compare = (a, b, opts) => new Intl.Collator(loc, opts).compare(a, b);
+  // 기본 옵션 포매터는 한 번만 만들고, 옵션을 직접 준 호출만 새로 만들어요.
+  const defNumber = new Intl.NumberFormat(loc);
+  const defDate = new Intl.DateTimeFormat(loc, { dateStyle: 'medium' });
+  const defTime = new Intl.DateTimeFormat(loc, { timeStyle: 'short' });
+  const defList = new Intl.ListFormat(loc, { style: 'long', type: 'conjunction' });
+  const defCollator = new Intl.Collator(loc);
+  const number = (n, opts) => (opts ? new Intl.NumberFormat(loc, opts) : defNumber).format(n);
+  // 없거나 잘못된 날짜는 던지지 않고 빈 문자열이에요.
+  const fmtDate = (fmt, v) => {
+    if (v == null || v === '') return '';
+    const d = toDate(v);
+    return Number.isNaN(d.getTime()) ? '' : fmt.format(d);
+  };
+  const date = (v, opts) => fmtDate(opts ? new Intl.DateTimeFormat(loc, opts) : defDate, v);
+  const time = (v, opts) => fmtDate(opts ? new Intl.DateTimeFormat(loc, opts) : defTime, v);
+  const list = (items, opts) => (opts ? new Intl.ListFormat(loc, opts) : defList).format(items);
+  const compare = (a, b, opts) => (opts ? new Intl.Collator(loc, opts) : defCollator).compare(a, b);
   const rules = new Intl.PluralRules(loc);
   const plural = (n, forms) => {
     const form = forms[rules.select(n)] ?? forms.other;
