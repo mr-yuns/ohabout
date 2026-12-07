@@ -27,15 +27,21 @@ export const SETUP_TYPES = ['schedule', 'webhook', 'mention', 'place', 'who', 'p
 export const SETUP_PROVIDERS = ['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar'];
 // GitHub 이벤트 묶음 id·이름과 저장소 이름 모양(hookPresets/github.mjs 의 GH_GROUPS·isGhRepo 와 같아야 해요: 방 핵심은 같은 폴더만 불러와서
 // 여기 따로 둬요. test/svcGithub.test.mjs 가 견줘요)
+// 아래 한글은 봇(AI)에게 보내는 지침 글과 그 안에 풀어 넣는 이벤트 묶음 이름이에요(화면 글이 아님, 기기를 떠나므로 한국어 유지):
+//   SETUP_*_GROUPS 의 이름은 setupRules 지침에만 쓰여요(화면의 묶음 이름은 hookPresets 와 사전 bots.group.*).
+// hangul-ok-start
 export const SETUP_GH_GROUPS = [['new', '새 이슈·PR'], ['state', '상태·담당'], ['push', 'push·태그·릴리스'], ['comment', '답글·리뷰'], ['review_requested', '리뷰 요청'], ['label', '라벨'],
   ['ci_failed', 'CI 실패'], ['ci_passed', 'CI 성공'], ['workflow', '작업 흐름 끝'], ['conflict', '병합 충돌'], ['merged', '병합'], ['deploy', '배포'], ['security', '보안 알림']];
 const GH_GROUP_IDS = SETUP_GH_GROUPS.map(([id]) => id);
 const isGhRepo = (v) => typeof v === 'string' && /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(v) && !v.split('/').some((p) => /^\.+$/.test(p));
 // GitLab 은 GitHub 와 같은 묶음 id(이름만 MR·파이프라인), 프로젝트 경로는 하위 그룹을 받아요(hookPresets/gitlab.mjs GL_GROUPS·isGlProject 와 같게)
 export const SETUP_GL_GROUPS = SETUP_GH_GROUPS.map(([id, label]) => [id, ({ new: '새 이슈·MR', comment: '답글·승인', review_requested: '리뷰어 지정', ci_failed: '파이프라인 실패', ci_passed: '파이프라인 성공', workflow: '파이프라인 끝', security: '보안 작업 실패' })[id] || label]);
+// hangul-ok-end
 const isGlProject = (v) => typeof v === 'string' && v.length <= 255 && /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+){1,20}$/.test(v) && !v.split('/').some((p) => /^\.+$/.test(p));
 // Jira 묶음·프로젝트 키(hookPresets/jira.mjs JIRA_GROUPS·isJiraKey 와 같게)
+// hangul-ok-start
 export const SETUP_JIRA_GROUPS = [['new', '새 이슈'], ['updated', '이슈 바뀜'], ['status', '상태 바뀜(전환)'], ['assigned', '담당 바뀜'], ['comment', '답글'], ['label', '라벨']];
+// hangul-ok-end
 const isJiraKey = (v) => typeof v === 'string' && /^[A-Z][A-Z0-9_]{0,29}$/.test(v);
 // Slack 채널 번호(hookPresets/slack.mjs isSlackChannel 과 같게, DM 은 규칙이 아님)
 const isSlackChannel = (v) => typeof v === 'string' && /^[CG][A-Z0-9]{2,20}$/.test(v);
@@ -178,6 +184,7 @@ export function setupsOf(list, known = {}) {
  * rooms: [{ id, title, dm, placed }] · people: [{ id, name }]
  */
 // google: { connected(이 Mac 의 Google 로그인), email, gmail(이 봇에서 켬), calendar(이 봇에서 켬), thisMac(이 봇의 실행 Mac 에서 도는 대화) } — 서버에 Google 이 꽂혀 있을 때만
+// hangul-ok-start: setupRules 는 봇(AI)에게 붙이는 지침 글이에요. 줄마다 한국어 설명·JSON 예시·방 이름 꼬리표(채널·다이렉트 메시지)가 들어 있고 전부 프롬프트라 번역하지 않아요.
 export function setupRules({ rooms = [], people = [], tz = 'Asia/Seoul', github = null, gitlab = null, jira = null, slack = null, google = null } = {}) {
   const roomLines = rooms.slice(0, 60).map((r) => `  - ${r.id}: ${line(r.title, 60) || '(이름 없음)'}${r.dm ? ' (다이렉트 메시지)' : ' (채널)'}${r.placed ? ' · 봇을 둠' : ''}`);
   const peopleLines = people.slice(0, PEOPLE_MAX).map((p) => `  - ${p.id}: ${line(p.name, 40)}`);
@@ -232,6 +239,8 @@ export function setupRules({ rooms = [], people = [], tz = 'Asia/Seoul', github 
     peopleLines.length ? `  봇을 둔 곳의 사람(번호: 이름):\n${peopleLines.join('\n')}` : '',
   ].filter(Boolean).join('\n');
 }
+
+// hangul-ok-end
 
 const sameSchedule = (a, b) => !!a && !!b && a.tz === b.tz && (a.cron ? a.cron === b.cron : a.rrule === b.rrule && a.start === b.start);
 const sameSet = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));

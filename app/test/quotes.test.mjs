@@ -2,7 +2,7 @@
 // 내 AI·질문 조사 프롬프트의 데이터 블록(prompts.mjs, orchestrator.mjs), 옛 앱(0.5.44)과의 호환을 봅니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -186,6 +186,8 @@ async function oldContentClass() {
   copyFileSync(join(here, 'fixtures/content-0.5.44/content.mjs'), join(dir, 'content.mjs'));
   copyFileSync(join(here, '../electron/e2ee.mjs'), join(dir, 'e2ee.mjs')); // node:crypto 판(옛 앱이 쓰던 계산)
   copyFileSync(join(here, '../core/roomLink.mjs'), join(dir, 'roomLink.mjs'));
+  mkdirSync(join(dir, 'i18n')); // roomLink 이 번역기(./i18n/index.mjs)를 부르므로 앱 코어의 것으로 이어 줘요
+  writeFileSync(join(dir, 'i18n/index.mjs'), `export * from '${pathToFileURL(join(here, '../core/i18n/index.mjs')).href}';\n`);
   return (await import(pathToFileURL(join(dir, 'content.mjs')).href)).Content;
 }
 

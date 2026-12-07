@@ -3,14 +3,13 @@
 // ko 값은 core 의 글과 같아야 해요(test/i18nBots.test.mjs 가 맞춰 봐요).
 import { t } from '../../core/i18n/index.mjs';
 import { CONN_STATUS, EXT_ACT_DONE as CORE_ACT_DONE, FAIL_TEXT, extWho as coreExtWho } from '../../core/serviceBotText.mjs';
-import { AUTO_LABEL as CORE_AUTO_LABEL, lookAroundForm, upkeepForm } from '../../core/serviceBotAuto.mjs';
+import { AUTO_LABEL as CORE_AUTO_LABEL, autoScheduleText as coreAutoScheduleText, hourText as coreHourText, upkeepLine as coreUpkeepLine } from '../../core/serviceBotAuto.mjs';
 import { GH_GROUPS as CORE_GH_GROUPS, GH_PERMISSION_CHIPS } from '../../core/hookPresets/github.mjs';
 import { GL_GROUPS as CORE_GL_GROUPS } from '../../core/hookPresets/gitlab.mjs';
 import { JIRA_GROUPS as CORE_JIRA_GROUPS } from '../../core/hookPresets/jira.mjs';
 import { GOOGLE_SCOPE } from '../../core/hookPresets/google.mjs';
 import { GOOGLE_MODES as CORE_MODES, GOOGLE_STEPS as CORE_STEPS } from '../../core/googleSteps.mjs';
 
-const pad = (n) => String(n).padStart(2, '0');
 
 // ---------- 실패 이유·연결 상태
 
@@ -53,31 +52,13 @@ export const AUTO_LABEL = {};
 for (const id of Object.keys(CORE_AUTO_LABEL)) Object.defineProperty(AUTO_LABEL, id, { enumerable: true, get: () => t(`bots.auto.label.${id}`) });
 
 /** 시각 글: ko "오전 3:00", en "3:00 AM" */
-export function hourText(h, mi = 0) {
-  return t(h < 12 ? 'bots.hour.am' : 'bots.hour.pm', { h: h % 12 === 0 ? 12 : h % 12, mm: pad(mi) });
-}
+export const hourText = (h, mi = 0) => coreHourText(h, mi, t);
 
 /** 화면 한 줄: "평일 8~20시 · 4시간마다" · "매일 오전 3:00" */
-export function autoScheduleText(kind, schedule) {
-  if (kind === 'lookaround') {
-    const f = lookAroundForm(schedule);
-    if (f.custom) return t('bots.auto.custom');
-    return t('bots.auto.look', { days: t(`bots.auto.days.${f.days === 'daily' ? 'daily' : 'weekdays'}`), from: f.from, to: f.to, every: f.every });
-  }
-  const f = upkeepForm(schedule);
-  if (f.custom) return t('bots.auto.custom');
-  const [h, mi] = f.time.split(':').map(Number);
-  return t('bots.auto.upkeep', { time: hourText(h, mi) });
-}
+export const autoScheduleText = (kind, schedule) => coreAutoScheduleText(kind, schedule, t);
 
 /** 기억 정리 결과 한 줄 */
-export function upkeepLine(r) {
-  const u = r?.summary?.upkeep;
-  if (!u) return r?.state === 'failed' ? t('bots.upkeep.failed') : '';
-  if (u.skipped) return u.skipped === 'empty' ? t('bots.upkeep.empty') : t('bots.upkeep.nothing');
-  const counts = [u.added ? `+${u.added}` : '', u.removed ? `−${u.removed}` : ''].filter(Boolean).join(' ');
-  return [String(u.summary || t('bots.upkeep.done')), counts].filter(Boolean).join(' · ');
-}
+export const upkeepLine = (r) => coreUpkeepLine(r, t);
 
 // ---------- GitHub·GitLab·Jira 이벤트 묶음
 

@@ -1,6 +1,7 @@
 import { isChannelReply, replyTargetId } from '../lib/roomItems.js';
 import { useT } from '../lib/i18n.jsx';
 import { stageLabelOf } from '../lib/stages.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -27,7 +28,7 @@ import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
 import { waitingBotIds } from '../lib/botWait.js';
 import { mentionTarget } from '../lib/members.js';
-import { BOT_CONTINUE, botCallStateText, BOT_REMEMBERED, BOT_SKIPPED, botHeldText, authorLabelOf, botFailureText, botMentionNames, requestByLabel, legacyBotAuthor, LEGACY_SERVICE_BOT, SERVICE_BOT } from '../../core/botName.mjs';
+import { botCallStateText, botHeldText, authorLabelOf, botFailureText, botMentionNames, requestByLabel, legacyBotAuthor, botSkippedText } from '../../core/botName.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
 import { roomWord } from '../../core/roomTerms.mjs';
 import { useMentionPicker } from '../lib/useMentionPicker.js';
@@ -113,7 +114,7 @@ function BotWaitRow({ id, message, members }) {
         <div className="msg-head">
           <span className="msg-name">{member ? aiMentionLabel(member) : t('chat.msg.bot')}</span>
           {platform && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(member.ai)}`} aria-hidden="true">{platform[0]}</i>{platform}</span>}
-          <span className="msg-request">{requestByLabel(message.authorName)}</span>
+          <span className="msg-request">{requestByLabel(message.authorName, t)}</span>
           <span className="msg-time">{clock(message.createdAt)}</span>
         </div>
         <div className="msg-context bot-wait-line"><Icon.Clock size={14} /><b>{t('chat.msg.botWaiting')}</b><span>{ownerName ? t('chat.msg.botWaitWhyNamed', { name: ownerName }) : t('chat.msg.botWaitWhy')}</span></div>
@@ -136,9 +137,9 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
     if (!state || state === 'answered' || state === 'held') return null;
     const member = members.find(m => m.userId === id);
     const offline = !member || member.disabled || aiMentionStatus(member) === 'offline';
-    const why = state === 'failed' ? botFailureText(message.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(message.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }) : '';
+    const why = state === 'failed' ? botFailureText(message.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(message.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }, t) : '';
     if (!why && (state === 'pending' || state === 'working') && offline) return null; // 봇 연결 대기 중: 봇 글 한 줄로 따로(BotWaitRow)
-    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }));
+    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }, t));
     if (!label) return null;
     return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')} · {label}</span></div>;
   });
@@ -148,7 +149,7 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
   };
   // 봇 글이 불렀지만 서버가 뺀 봇과 그 까닭(봇끼리 부르기를 모르는 앱·폭 제한 등)
   const skippedRows = skipped.map(({ userId, why }) => {
-    const text = BOT_SKIPPED[why];
+    const text = botSkippedText(why, t);
     if (!text) return null;
     const member = members.find(m => m.userId === userId);
     return <div key={`skip-${userId}`} className="msg-context ai-mention-state warn" role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')} · {text}</span></div>;
@@ -156,8 +157,8 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
   return <>
     {rows}
     {skippedRows}
-    {message.meta?.botHeld && <div className="msg-context ai-mention-state bot-held" role="status"><span className="grow">{botHeldText(message.meta)}</span>
-      {canAct && <BusyButton className="btn sm" busy={busy} busyText={t('chat.msg.continuing')} onClick={cont}>{BOT_CONTINUE}</BusyButton>}</div>}
+    {message.meta?.botHeld && <div className="msg-context ai-mention-state bot-held" role="status"><span className="grow">{botHeldText(message.meta, t)}</span>
+      {canAct && <BusyButton className="btn sm" busy={busy} busyText={t('chat.msg.continuing')} onClick={cont}>{t('bots.core.continue')}</BusyButton>}</div>}
   </>;
 }
 
@@ -167,14 +168,14 @@ function RememberedLines({ lines, onForget }) {
   const [busy, setBusy] = useState('');
   if (!lines?.length) return null;
   return lines.map((l) => (
-    <div key={l.id} className="msg-context bot-remembered"><Icon.Bookmark size={14} /><span className="grow">{BOT_REMEMBERED}: {l.text}</span>
+    <div key={l.id} className="msg-context bot-remembered"><Icon.Bookmark size={14} /><span className="grow">{t('bots.core.remembered')}: {l.text}</span>
       <BusyButton className="btn sm text" busy={busy === l.id} busyText={t('chat.msg.canceling')} onClick={async () => { setBusy(l.id); try { await onForget(l.id); } finally { setBusy(''); } }}>{t('common.cancel')}</BusyButton>
     </div>
   ));
 }
 
 // 글쓴이 이름: 사람의 봇 글이면 봇 이름(별칭, 없으면 "○○님의 봇"). members 가 있으면 그 사람의 별칭을 봐요(core/botName.mjs).
-const authorLabel = (m, members = null) => authorLabelOf(m, members?.find((x) => x.userId === m.authorId) || null);
+const authorLabel = (m, members = null) => authorLabelOf(m, members?.find((x) => x.userId === m.authorId) || null, tNow);
 // 글쓴이의 프로필 창을 엽니다(AI 가 쓴 글·안내 줄은 그 사람의 프로필). 방 구성원이면 그 방에서의 역할·AI 도 함께 보입니다.
 // 한 번 누르면 220ms 뒤에 프로필, 두 번 누르면 그 사람과의 1:1 대화(lib/people.js createClickGate). AI 가 쓴 글·내 글·1:1 대화를 열 수 없는 곳은 바로 프로필.
 const authorClicks = new Map(); // 사람 번호 → 마지막으로 누른 글(한 번 누르기가 끝날 때 그 글의 방 맥락으로 프로필을 엽니다)
@@ -207,7 +208,7 @@ function focusAfterDelete(home, id) {
   (next?.querySelector('.msg-actions button') || home.querySelector('.composer-input'))?.focus({ preventScroll: true });
 }
 // 인용 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로 보입니다(core/activityRequest.mjs).
-const snippet = (text, n = 80) => activityPlainText(String(text || '')).replace(/\*\*|`/g, '').replace(/\s+/g, ' ').slice(0, n);
+const snippet = (text, t, n = 80) => activityPlainText(String(text || ''), t).replace(/\*\*|`/g, '').replace(/\s+/g, ' ').slice(0, n);
 
 export function EventLine({ icon, children, id, flash, onContextMenu }) {
   return (
@@ -230,7 +231,7 @@ function Quote({ target, label, onJump, reply, by, compact = false, members = nu
   return (
     <button className="quote" onClick={() => onJump(target.id)}>
       <span className="quote-who">{label || (reply ? t('chat.msg.replyTo', { name: authorLabel(target, members) }) : authorLabel(target, members))}<SourceEdited source={target} reply={by} /></span>
-      <span className="quote-text">{target.deleted ? t('chat.msg.deleted') : lockedText(target) || snippet(messageText(target, t))}</span>
+      <span className="quote-text">{target.deleted ? t('chat.msg.deleted') : lockedText(target) || snippet(messageText(target, t), t)}</span>
     </button>
   );
 }
@@ -290,7 +291,7 @@ function ReplySource({ id, roomId, ctx, reply = false, by }) {
     return (
       <BusyButton className="quote" onClick={open}>
         <span className="quote-who">{t('chat.msg.replyTo', { name: authorLabel(source, ctx.members) })}<SourceEdited source={source} reply={by} /></span>
-        <span className="quote-text">{lockedText(source) || snippet(messageText(source, t))}</span>
+        <span className="quote-text">{lockedText(source) || snippet(messageText(source, t), t)}</span>
       </BusyButton>
     );
   }
@@ -385,7 +386,7 @@ function AiDecisionDraft({ m, ctx, draft, kind, busy, setBusy, onSent }) {
 
 function DecisionCard({ m, ctx, flash }) {
   const { t } = useT();
-  const leftWhere = roomWord(ctx.dm, '을/를'); // hangul-ok: josa arg of the core helper
+  const leftWhere = roomWord(ctx.dm, '을/를', t); // hangul-ok: josa arg of the core helper
   const { user, members } = ctx;
   const kind = m.meta?.decisionKind || 'tech';
   const d = m.decision;
@@ -433,7 +434,7 @@ function DecisionCard({ m, ctx, flash }) {
   }
 
   const preview = picked ? reviewedAnswer : directAnswer;
-  const displayTitle = (d ? d.title : preview && !preview.deleted && !preview.locked && activityPlainText(preview.body || '').split('\n')[0].slice(0, 60)) || m.meta?.title || m.body;
+  const displayTitle = (d ? d.title : preview && !preview.deleted && !preview.locked && activityPlainText(preview.body || '', t).split('\n')[0].slice(0, 60)) || m.meta?.title || m.body;
 
   async function pickOutcome(outcome) {
     if (m.meta?.direct) {
@@ -851,7 +852,7 @@ function Body({ m, names, me, onMention, includeAll, aside, top }) {
     <div ref={box} className={`msg-clip${long && !open ? ' clipped' : ''}`}>
       {top}
       <Markdown text={text} names={names} me={me} onMention={onMention} includeAll={includeAll} className={`msg-body${m.meta?.error ? ' error' : ''}`} />
-      {unreadable && <p className="msg-status warn"><Icon.Info size={13} /><span>{ACTIVITY_UNREADABLE_NOTE}</span></p>}
+      {unreadable && <p className="msg-status warn"><Icon.Info size={13} /><span>{t('core.activity.unreadableNote')}</span></p>}
     </div>
   );
   return (
@@ -904,7 +905,7 @@ function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx
   if (!state) return null;
   const who = name || m.targetName || t('chat.msg.owner');
   const whoMid = name || m.targetName || t('chat.msg.ownerMid');
-  const leftWhere = roomWord(ctx.dm, '을/를'); // hangul-ok: josa arg of the core helper
+  const leftWhere = roomWord(ctx.dm, '을/를', t); // hangul-ok: josa arg of the core helper
   if (state === 'answered') return <div className="q-state answered"><Icon.Check size={14} /><span>{toMe ? t('chat.msg.qs.answeredMe') : t('chat.msg.qs.answered', { who })}</span></div>;
   if (state === 'decided') {
     const label = outcomeLabel(m.meta?.decisionKind || 'tech', outcome);
@@ -1141,7 +1142,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const bookmarked = !!ctx.bookmarkRefs?.some((ref) => ref.roomId === bookmarkRoomId && ref.messageId === m.id && (ref.threadId || null) === bookmarkThreadId);
   const reminder = reminderOf(ctx.reminderRefs, bookmarkRoomId, m);
 
-  const copy = () => runCopy(activityPreview ? activityPlainText(m.body) : messageText(m, t)); // 보이는 글 그대로(번역 칸·게임 줄은 보는 사람 언어)
+  const copy = () => runCopy(activityPreview ? activityPlainText(m.body, t) : messageText(m, t)); // 보이는 글 그대로(번역 칸·게임 줄은 보는 사람 언어)
   // 동작 단추의 읽히는 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 글쓴이·시각을 붙입니다(보이는 말풍선은 짧은 이름 그대로).
   const who = t('chat.msg.msgOf', { author: svcBot ? t('chat.msg.svcBotName', { name: svcBot.name }) : authorLabel(m, members), time: clock(m.createdAt) });
   const aiTargets = m.meta?.aiMentions?.length ? members.filter(member => m.meta.aiMentions.includes(member.userId)) : [];
@@ -1299,9 +1300,9 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         {!grouped && svcBot && (
           <div className="msg-head">
             <span className="msg-name">{svcBot.name}</span>
-            <span className="me-tag svc">{SERVICE_BOT}</span>
+            <span className="me-tag svc">{t('bots.serviceBot')}</span>
             <span className="msg-role">{t('chat.msg.ownerSuffix', { name: m.authorName })}</span>
-            {Number.isSafeInteger(m.meta?.svcAskedBy) && m.meta.svcAskedBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.svcAskedBy)?.name || '')}</span>}
+            {Number.isSafeInteger(m.meta?.svcAskedBy) && m.meta.svcAskedBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.svcAskedBy)?.name || '', t)}</span>}
             <span className="msg-time">{clock(m.createdAt)}</span>
           </div>
         )}
@@ -1313,13 +1314,13 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             {/* 이 방에 같은 이름이 또 있으면 메일 앞부분으로 누구인지 알려 줍니다. */}
             {ctx.dupNames?.has(m.authorName) && member?.email && <span className="msg-mail" title={member.email}>{mailId(member.email)}</span>}
             {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 서버가 authorBot 으로 알려 줘요(서비스 봇 v2 설계안 8.1) */}
-            {legacyBotAuthor(m) && <span className="me-tag">{LEGACY_SERVICE_BOT}</span>}
+            {legacyBotAuthor(m) && <span className="me-tag">{t('bots.core.legacyServiceBot')}</span>}
             {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 글자 타일 + 이름 칩으로 보여요(시안 chat.room: 이름 · 플랫폼 · 요청자 · 시각). 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}
             {m.authorIsAi
               ? m.meta?.botPlatform && m.meta.botPlatform !== 'none' && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(m.meta.botPlatform)}`} aria-hidden="true">{(aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform)[0]}</i>{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span>
               : m.authorRole && !ctx.inThread && <span className="msg-role">{m.authorRole}</span>}
             {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy) */}
-            {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.botRequestBy)?.name || '')}</span>}
+            {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.botRequestBy)?.name || '', t)}</span>}
             {pending ? <span className="msg-time msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : <span className="msg-time">{clock(m.createdAt)}</span>}
             {m.meta?.fromThread != null && !m.threadId && <button type="button" className="from-thread" title={t('chat.msg.openThread')} onClick={() => quiet(ctx.onThread?.({ id: m.meta.fromThread }))}><Icon.Reply size={11} />{m.meta.fromThreadFiles ? t('chat.msg.threadReplyFiles', { n: m.meta.fromThreadFiles }) : t('chat.msg.threadReply')}</button>}
           </div>

@@ -1141,7 +1141,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
           <div className="ai-need" role="status">
             <Icon.Info size={14} /><span className="grow">{sentenceLines(blocked || t('solo.note.elsewhere'))}</span>
             {info?.channel && <button type="button" className="btn sm" onClick={() => onOpenAi(info.channel.roomId)}>{t('solo.ui.goTo', {
-            where: thatRoom(info.channel.dm, '으로/로'), // hangul-ok: phase 4.4 (josa arg of the core helper)
+            where: thatRoom(info.channel.dm, '으로/로', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
           })}</button>}
           </div>
         ) : null} />

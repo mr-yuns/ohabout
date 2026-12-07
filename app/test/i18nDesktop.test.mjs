@@ -212,14 +212,14 @@ test('새 메시지 알림: 봇 보낸이는 한 문장 키로(○○님의 봇 
     assert.equal(shouldTellMain({ ...botMsg, authorName: ' ' }, room, { id: 9 }).from, "Someone's bot");
     assert.equal(shouldTellMain({ ...botMsg, authorBotAlias: 'Helper' }, room, { id: 9 }).from, 'Helper');
     // 알림 제목: 이름이 이미 bot 으로 끝나면 꼬리를 또 붙이지 않아요
-    const alert = messageAlert({ kind: 'chat', ...tell });
+    const alert = messageAlert({ kind: 'chat', ...tell }, t);
     assert.deepEqual(alert, { title: "Ann's bot", body: 'hello' });
-    assert.equal(senderName('Helper', true), 'Helper (bot)');
-    assert.equal(senderName('CI', true, true), 'Service bot “CI”');
-    assert.equal(messageAlert({ kind: 'mention', from: 'Ann', body: 'x' }).title, 'Ann · Mentioned you');
-    assert.equal(messageAlert({ kind: 'chat', from: 'Ann', keyword: 'deploy', body: 'x' }).title, 'Ann · Keyword “deploy”');
+    assert.equal(senderName('Helper', true, false, t), 'Helper (bot)');
+    assert.equal(senderName('CI', true, true, t), 'Service bot “CI”');
+    assert.equal(messageAlert({ kind: 'mention', from: 'Ann', body: 'x' }, t).title, 'Ann · Mentioned you');
+    assert.equal(messageAlert({ kind: 'chat', from: 'Ann', keyword: 'deploy', body: 'x' }, t).title, 'Ann · Keyword “deploy”');
     assert.equal(NOTIFY_TITLE.chat({ from: 'Helper', fromBot: true }), 'Helper (bot) sent a new message.');
-    for (const k of ['chat', 'mention', 'thread', 'reply', 'question', 'answer']) noHangul(messageAlert({ kind: k, from: 'Ann', fromBot: true, body: 'x' }).title, k);
+    for (const k of ['chat', 'mention', 'thread', 'reply', 'question', 'answer']) noHangul(messageAlert({ kind: k, from: 'Ann', fromBot: true, body: 'x' }, t).title, k);
   });
   withLocale('ko', () => {
     assert.equal(messageAlert({ kind: 'thread', from: '가온', body: 'x' }).title, '가온 · 스레드 답글');
@@ -348,8 +348,8 @@ test('봇 보낸이: 한국어 별칭 "Ann\'s bot" 은 예전처럼 " · 봇" �
     assert.equal(senderName('도우미봇', true), '도우미봇');
   });
   withLocale('en', () => {
-    assert.equal(senderName('Ann\'s bot', true), 'Ann\'s bot');
-    assert.equal(senderName('Helper', true), 'Helper (bot)');
+    assert.equal(senderName('Ann\'s bot', true, false, t), 'Ann\'s bot');
+    assert.equal(senderName('Helper', true, false, t), 'Helper (bot)');
   });
 });
 

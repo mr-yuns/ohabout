@@ -14,7 +14,7 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 //   사람의 봇: "○○님의 봇"(별칭으로 보일 때) · 플랫폼 · 호출 가능 여부 · 게임 심판 가능(남이 부르기를 켠 사람만)
 export function mentionRole(m, dupNames, { meId = null, dm = false } = {}) {
   if (m.all) return m.role;
-  if (m.aiMention) return [mentionLabelOf(m, { bot: true }).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, meId), refereeMentionNote(m, { meId, dm }), dupNames.has(m.name) && (m.email || roleLabel(m.role, tNow) || m.title)].filter(Boolean).join(' · ');
+  if (m.aiMention) return [mentionLabelOf(m, { bot: true }, tNow).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, meId), refereeMentionNote(m, { meId, dm }), dupNames.has(m.name) && (m.email || roleLabel(m.role, tNow) || m.title)].filter(Boolean).join(' · ');
   return [roleLabel(m.role, tNow) || m.title, dupNames.has(m.name) ? m.email : ''].filter(Boolean).join(' · '); // 기본 역할은 보는 사람의 언어로
 }
 

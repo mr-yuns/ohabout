@@ -4,6 +4,7 @@ import App from './App.jsx';
 import ConfirmHost from './ConfirmHost.jsx';
 import ChatFontIndicator from './components/ChatFontIndicator.jsx';
 import { ErrorBoundary, reportError } from './ErrorBoundary.jsx';
+import { t as tNow } from '../core/i18n/index.mjs';
 import './theme/fonts.css'; // 글꼴 Pretendard(폰과 공용)
 import './theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(폰과 공용). 아래 파일보다 먼저 읽어요.
 import './styles.css';
@@ -50,7 +51,10 @@ window.addEventListener('pointerdown', () => { document.documentElement.dataset.
 window.room = Object.fromEntries(Object.entries(window.roomBridge).map(([name, fn]) => [name, name.startsWith('on') ? fn : async (...args) => {
   const r = await fn(...args);
   if (r.ok) return r.data;
-  const e = new Error(r.error.message);
+  // 코어가 열쇠(key·params)를 실어 보낸 오류는 지금 보는 언어로 풀어요(메시지는 한국어 원문이라 열쇠가 없을 때만 그대로 보여요).
+  let shown = r.error.message;
+  try { if (r.error.key && tNow.has(r.error.key)) shown = tNow(r.error.key, r.error.params); } catch { /* 열쇠를 못 그리면 한국어 원문을 그대로 보여요 */ }
+  const e = new Error(shown);
   e.code = r.error.code;
   if (r.error.detail) e.detail = r.error.detail; // 서버가 덧붙인 정보(누가 언제 비밀번호를 재설정했는지 등)
   throw e;

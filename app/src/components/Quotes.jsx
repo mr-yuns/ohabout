@@ -36,9 +36,9 @@ export function QuoteList({ quotes, getMsg, onJump, onRemove }) {
               {check && check.state !== 'unknown' && onJump && <button type="button" className="link-btn" onClick={() => onJump(q.id, orig.threadId || null)}>{t('misc.quote.original')}</button>}
               {onRemove && <IconButton className="quote-x" label={t('misc.quote.removeOne', { who: quoteWho(q) })} title={t('misc.quote.remove')} onClick={() => onRemove(q.id)}><Icon.Close size={12} /></IconButton>}
             </div>
-            <div className="quote-item-text selectable">{activityPlainText(q.text)}</div>
+            <div className="quote-item-text selectable">{activityPlainText(q.text, t)}</div>
             {real && real.text !== q.text && <details className="quote-current"><summary>{t('misc.quote.compare')}</summary>
-              <div className="quote-item-text selectable">{activityPlainText(real.text)}</div>
+              <div className="quote-item-text selectable">{activityPlainText(real.text, t)}</div>
             </details>}
           </li>
         );

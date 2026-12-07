@@ -9,6 +9,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { dateText } from '@app/lib/format.js';
 import { gamePreviewLine, setupFromDraft } from '@app/lib/games.js';
 import { GameSetupSheet } from './Game.jsx';
+import { errorText } from './parts.jsx';
 
 // people·meId: 오목 상대 이름을 방 구성원 번호로 바꿀 때 써요(activityMessage 의 members·me).
 // referee: 말놀이의 심판 = 제안을 쓴 AI 의 주인(Mac 과 같음)
@@ -35,7 +36,7 @@ export default function ActivityPreview({ proposal, post, sourceId, revision = 0
       await post({ kind: 'chat', body: '', ...activity, clientId });
       setStatus('posted');
     } catch (cause) {
-      setError(cause.message);
+      setError(errorText(cause));
       setStatus('');
     } finally {
       sending.current = false;

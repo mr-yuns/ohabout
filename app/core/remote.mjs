@@ -40,9 +40,9 @@ export const isRemoteId = (id) => typeof id === 'string' && ID.test(id);
  */
 export function sealToSelf(json, me, { dir, id = newRemoteId(), at = Date.now() } = {}) {
   const userId = userOf(me);
-  if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.');
-  if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.');
-  if (!Number.isSafeInteger(at) || at <= 0) throw bad('시각이 맞지 않아요.');
+  if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+  if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+  if (!Number.isSafeInteger(at) || at <= 0) throw bad('시각이 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   const key = newKey();
   try {
     const k = sealKey(key, me.publicKey, context(userId, dir, id, at));
@@ -62,14 +62,14 @@ export function sealToSelf(json, me, { dir, id = newRemoteId(), at = Date.now() 
  */
 export function openFromSelf(body, me, { id, dir, now = Date.now(), skewMs = REMOTE_SKEW_MS } = {}) {
   const userId = userOf(me);
-  if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.');
-  if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.');
+  if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+  if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   if (typeof body !== 'string' || body.length > REMOTE_BODY_MAX) throw bad('sealed value has a bad shape');
   const p = body.split('.');
   if (p.length !== 10 || p[0] !== 'r1' || !/^\d{1,16}$/.test(p[2])) throw bad('sealed value has a bad shape');
-  if (p[1] !== dir) throw new E2eeError('wrong_direction', '방향이 다른 메시지예요.');
+  if (p[1] !== dir) throw new E2eeError('wrong_direction', '방향이 다른 메시지예요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   const at = Number(p[2]);
-  if (!Number.isSafeInteger(at) || Math.abs(now - at) > skewMs) throw new E2eeError('stale', '시각이 맞지 않는 메시지예요.');
+  if (!Number.isSafeInteger(at) || Math.abs(now - at) > skewMs) throw new E2eeError('stale', '시각이 맞지 않는 메시지예요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   const key = openKey(p.slice(3, 7).join('.'), me.privateKey, context(userId, dir, id, at));
   try {
     return { value: JSON.parse(decryptText(key, p.slice(7).join('.'), about(userId, dir))), at };
@@ -107,10 +107,10 @@ const signedText = (userId, dir, id, at, from, to, value) =>
 export function sealSigned(json, me, { dir, from = '', to = '', id = newRemoteId(), at = Date.now() } = {}) {
   userOf(me);
   if (!me.signKey) throw new E2eeError('locked', 'no sign key');
-  if (!json || typeof json !== 'object' || Array.isArray(json) || 's' in json) throw bad('보낼 값이 맞지 않아요.');
-  if (!DEVICE.test(from) || !DEVICE.test(to)) throw bad('기기 번호가 맞지 않아요.');
-  if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.');
-  if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.');
+  if (!json || typeof json !== 'object' || Array.isArray(json) || 's' in json) throw bad('보낼 값이 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+  if (!DEVICE.test(from) || !DEVICE.test(to)) throw bad('기기 번호가 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+  if (!DIRS.has(dir)) throw bad('방향이 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
+  if (!isRemoteId(id)) throw bad('메시지 번호가 맞지 않아요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   const plain = JSON.parse(JSON.stringify(json)); // 보내는 모양(JSON)으로 먼저 바꿔, 서명한 값과 받는 쪽이 푼 값이 같게 함(Date·undefined 등)
   const sig = sign(me.signKey, signedText(me.userId, dir, id, at, from, to, plain));
   return sealToSelf({ ...plain, s: { v: 1, from, to, sig } }, me, { dir, id, at });
@@ -127,10 +127,10 @@ export function openSigned(body, me, o = {}) {
   const s = value && typeof value === 'object' && !Array.isArray(value) ? value.s : undefined;
   if (s === undefined) return { value, at, signed: false, from: '', to: '' };
   if (!me.signPublicKey || !s || typeof s !== 'object' || s.v !== 1 || typeof s.sig !== 'string' || typeof s.from !== 'string' || typeof s.to !== 'string' || !DEVICE.test(s.from) || !DEVICE.test(s.to)) {
-    throw new E2eeError('bad_signature', '보낸 곳을 확인하지 못했어요.');
+    throw new E2eeError('bad_signature', '보낸 곳을 확인하지 못했어요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   }
   const { s: _s, ...rest } = value;
-  if (!verify(me.signPublicKey, signedText(me.userId, o.dir, o.id, at, s.from, s.to, rest), s.sig)) throw new E2eeError('bad_signature', '보낸 곳을 확인하지 못했어요.');
+  if (!verify(me.signPublicKey, signedText(me.userId, o.dir, o.id, at, s.from, s.to, rest), s.sig)) throw new E2eeError('bad_signature', '보낸 곳을 확인하지 못했어요.'); // hangul-ok: 요청 처리 중 진단 글(로그·실패 상세). 화면에는 일반 실패 글만 보여요
   return { value: rest, at, signed: true, from: s.from, to: s.to };
 }
 

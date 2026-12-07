@@ -2,21 +2,26 @@
 // 새로 정하는 비밀번호의 최소 길이(passwordMin)는 메인 프로세스가 방 서버의 /api/health 에서 읽어 넘깁니다(서버는 비밀번호를 모름).
 // 비밀번호는 방 서버로 보내지 않습니다. 비밀번호로 로그인용 값과 열쇠 푸는 값을 계산해, 로그인용 값만 보냅니다(docs/e2ee-design.md 2절).
 // api 는 방 서버에 요청을 보내는 함수(method, path, body) 입니다(메인 프로세스에서는 Connection.api).
+import { koT } from './i18n/index.mjs';
 import { E2eeError, KDF_N, checkPassword, derivePasswordKeys, newSalt, passwordBundle, randomBytes, replacementProofText, sign, toBase64url, unlockPrivateKey, unlockSignKey } from './e2ee.mjs';
+
+// 화면에 보일 오류: 메시지는 한국어(옛 호출자·로그)로 두고 key·params 에 사전 열쇠를 실어, 화면이 보는 사람의 언어로 그려요.
+// 코드가 e2ee.mjs 의 PLAIN 표에 있으면 표의 글이 메시지가 되고(그 오류는 아래에서 key 없이 던짐) key 는 안 씁니다.
+const shown = (code, key, params) => Object.assign(new E2eeError(code, koT(key, params)), { key, params });
 
 // 로그인 전에 이 계정의 소금값·세기를 받아 비밀번호로 값을 계산합니다(없는 메일에도 서버가 같은 모양의 값을 줍니다).
 // 서버가 준 세기가 앱의 기본 세기보다 낮으면 계산하지 않습니다. 서버(나 중간에서 응답을 바꾸는 사람)가 세기를 낮춰 주면,
 // 그 약한 세기로 계산한 로그인용 값이 나가 비밀번호를 대입하기 쉬워지기 때문입니다. minN 은 시험에서만 낮춥니다.
 async function passwordKeys(api, email, password, minN = KDF_N) {
   const pre = await api('POST', '/api/prelogin', { email });
-  if (!Number.isInteger(pre?.kdfN) || pre.kdfN < minN) throw new E2eeError('weak_kdf', '서버 설정이 안전하지 않아 로그인하지 않았어요. 관리자에게 알려 주세요.');
+  if (!Number.isInteger(pre?.kdfN) || pre.kdfN < minN) throw shown('weak_kdf', 'core.account.weakKdf');
   return derivePasswordKeys(password, pre.kdfSalt, pre.kdfN);
 }
 
 /** 가입: 열쇠 쌍 두 개(대화 열쇠를 받는 것, 건넨 열쇠에 서명하는 것)를 만들고, 개인 열쇠들을 비밀번호에서 나온 값으로 잠가 올립니다. */
 // code: 가입 메일 인증번호(메일 확인을 켠 서버만). 없으면 싣지 않습니다.
 export async function signup(api, { email, name, title, password, code }, { N = KDF_N, passwordMin } = {}) {
-  checkPassword(password, email, '비밀번호', passwordMin);
+  checkPassword(password, email, 'password', passwordMin);
   const { upload } = await passwordBundle(password, { N });
   return api('POST', '/api/signup', { email, name, title, ...upload, ...(code ? { code } : {}) });
 }
@@ -43,8 +48,8 @@ export async function login(api, { email, password }, { minN = KDF_N } = {}) {
  * 다른 구성원이 화면에서 확인한 뒤에 다시 건네줍니다(자동으로 오지 않음).
  */
 export async function finishReset(api, { email, tempPassword, newPassword }, { N = KDF_N, minN = KDF_N, passwordMin } = {}) {
-  checkPassword(newPassword, email, '새 비밀번호', passwordMin);
-  if (newPassword === tempPassword) throw new E2eeError('same_password', '임시 비밀번호와 다른 비밀번호로 정해 주세요.');
+  checkPassword(newPassword, email, 'newPassword', passwordMin);
+  if (newPassword === tempPassword) throw shown('same_password', 'errors.same_password');
   const temp = await passwordKeys(api, email, tempPassword, minN);
   const made = await passwordBundle(newPassword, { N });
   const out = await api('POST', '/api/password/reset-finish', { email, tempLoginKey: temp.loginKey, ...made.upload });
@@ -53,8 +58,8 @@ export async function finishReset(api, { email, tempPassword, newPassword }, { N
 
 async function recoveryKeys({ email, code, newPassword }, { N = KDF_N, passwordMin } = {}) {
   const normalized = String(code ?? '').trim();
-  if (!/^\d{8}$/.test(normalized)) throw new E2eeError('bad_recovery_code', '메일로 받은 인증번호 8자리를 입력해 주세요.');
-  checkPassword(newPassword, email, '새 비밀번호', passwordMin);
+  if (!/^\d{8}$/.test(normalized)) throw shown('bad_recovery_code', 'core.account.badRecoveryCode');
+  checkPassword(newPassword, email, 'newPassword', passwordMin);
   return { normalized, made: await passwordBundle(newPassword, { N }) };
 }
 
@@ -86,7 +91,7 @@ export async function createDeviceRecovery(api, { email, code, newPassword, devi
       email, code: normalized, device, publicKey, signPublicKey,
     });
     if (typeof ticket?.requestId !== 'string' || !ticket.requestId || !Number.isFinite(Date.parse(ticket.expiresAt))) {
-      throw new E2eeError('recovery_device_expired', '새 기기 로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.');
+      throw shown('recovery_device_expired', 'core.account.deviceExpired');
     }
   } catch (error) {
     discardRecoveryKeys(keys);
@@ -121,12 +126,12 @@ export async function createDeviceRecovery(api, { email, code, newPassword, devi
     async status() { return { state: (await status()).state }; },
     cancel,
     async finish() {
-      if (finishing) throw new E2eeError('recovery_device_busy', '이미 처리하고 있어요.');
+      if (finishing) throw shown('recovery_device_busy', 'core.account.deviceBusy');
       finishing = true;
       try {
         const { state, proof } = await status();
-        if (state === 'waiting') throw new E2eeError('recovery_device_waiting', '로그인된 기기에서 먼저 승인해 주세요.');
-        if (!keys || !proof) throw new E2eeError('recovery_device_expired', '요청이 끝났어요. 다시 요청해 주세요.');
+        if (state === 'waiting') throw shown('recovery_device_waiting', 'core.account.deviceWaiting');
+        if (!keys || !proof) throw shown('recovery_device_expired', 'core.account.requestEnded');
         committing = true;
         const result = await finishRecovery(api, email, normalized, keys, proof);
         keys = null;
@@ -143,7 +148,7 @@ export async function createDeviceRecovery(api, { email, code, newPassword, devi
  */
 export async function keyReplacementProof(api, { serverId, userId, requestId = '', publicKey, signPublicKey, expiresAt, signKey }) {
   if (!serverId || !Number.isSafeInteger(userId) || !publicKey || !signPublicKey || !expiresAt || !signKey) {
-    throw new E2eeError('bad_replacement_proof', '로그인 요청 확인 정보가 없어요.');
+    throw new E2eeError('bad_replacement_proof', '로그인 요청 확인 정보가 없어요.'); // hangul-ok: PLAIN 표의 글이 화면에 보이고 이 글은 로그용(logDetail)
   }
   const signature = sign(signKey, replacementProofText({ serverId, userId, publicKey, signPublicKey, expiresAt, requestId }));
   return api('POST', '/api/me/key-replacement-proof', { ...(requestId ? { requestId } : {}), publicKey, signPublicKey, expiresAt, signature });
@@ -154,8 +159,8 @@ export async function keyReplacementProof(api, { serverId, userId, requestId = '
  * 열쇠 쌍은 그대로라서 공간·방 열쇠와 대화는 그대로입니다.
  */
 export async function passwordChange(api, { email, currentPassword, newPassword, privateKey, signKey }, { N = KDF_N, minN = KDF_N, passwordMin } = {}) {
-  checkPassword(newPassword, email, '새 비밀번호', passwordMin);
-  if (!privateKey || !signKey) throw new E2eeError('locked', '로그인이 풀렸어요. 다시 로그인한 뒤 바꿔 주세요.');
+  checkPassword(newPassword, email, 'newPassword', passwordMin);
+  if (!privateKey || !signKey) throw shown('locked', 'core.account.loggedOutChange');
   const current = await passwordKeys(api, email, currentPassword, minN);
   const made = await passwordBundle(newPassword, { privateKey, signKey, N });
   return { currentLoginKey: current.loginKey, ...made.upload };
@@ -176,13 +181,13 @@ export async function tempPassword({ N = KDF_N } = {}) {
 // 화면에서 온 비밀번호 칸의 길이 확인(Mac 의 ipcGuard.mjs text(값, 1000, '비밀번호') 와 같은 오류).
 function passwordField(value) {
   const s = value === undefined || value === null ? '' : String(value);
-  if (s.length > 1000) throw Object.assign(new Error('비밀번호가 너무 길어요.'), { code: 'bad_input' });
+  if (s.length > 1000) throw Object.assign(new Error(koT('core.account.passwordTooLong')), { code: 'bad_input', key: 'core.account.passwordTooLong' });
   return s;
 }
 
 export async function accountDeletionProof(api, { email, currentPassword }, { minN = KDF_N } = {}) {
   const password = passwordField(currentPassword);
-  if (!password) throw new E2eeError('bad_password', '지금 비밀번호를 입력해 주세요.');
+  if (!password) throw shown('bad_password', 'core.account.currentPassword');
   const { loginKey, unlockKey } = await passwordKeys(api, email, password, minN);
   unlockKey.fill(0);
   return loginKey;
@@ -233,5 +238,5 @@ export async function sendPasswordRequest(api, { method, path, body }, { email, 
     check();
     return { ...result, tempPassword: temp.tempPassword };
   }
-  throw Object.assign(new Error('비밀번호를 다루는 요청이 아니에요.'), { code: 'bad_input' });
+  throw Object.assign(new Error(koT('core.account.notPasswordRequest')), { code: 'bad_input', key: 'core.account.notPasswordRequest' });
 }

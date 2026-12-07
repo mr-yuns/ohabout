@@ -5804,7 +5804,7 @@ export function createRoomServer({
       hit(`settings:${user.id}`, 60, 'errors.too_fast_7');
       if (!SETTING_KEYS.includes(key) && !STATUS_KEYS.includes(key)) throw new HttpError(404, 'unknown_setting', 'errors.unknown_setting');
       const checked = cleanSetting(key, b?.value);
-      if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.message);
+      if (!checked.ok) throw new HttpError(400, 'bad_setting', checked.key);
       // 봇 설정: 기본 플랫폼(platform)은 이 경로로 바꾸지 않고 늘 서버의 지금 값을 지켜요(바꾸기는 PUT /api/me/bot { platform } 하나).
       // 옛 앱·다른 기기가 오래된 사본({ others, platform })을 통째로 올려도 기본 플랫폼이 되돌아가지 않게 해요.
       const botBefore = key === 'bot' ? cleanBot(settingOf(user.id, 'bot')) : null;

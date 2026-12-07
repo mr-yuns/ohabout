@@ -89,10 +89,10 @@ export function AskCard({ a, where = '', showBot = true }) {
   const q = askQuestion(a);
   const answer = (v) => approvals.respond(a, v);
   return (
-    <div className="svc-ask" role="group" aria-label={`${botNameOf(a)} ${askKind(a)}`}>
+    <div className="svc-ask" role="group" aria-label={`${botNameOf(a, t)} ${askKind(a)}`}>
       <button type="button" className="svc-ask-open" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
         <span className="svc-ask-head">
-          {showBot ? <><SvcFace bot={{ id: a.svcBot.botId, name: botNameOf(a) }} size={26} /><b>{botNameOf(a)}</b><span>· {askKind(a)}</span></>
+          {showBot ? <><SvcFace bot={{ id: a.svcBot.botId, name: botNameOf(a, t) }} size={26} /><b>{botNameOf(a, t)}</b><span>· {askKind(a)}</span></>
             : <><span className="svc-ask-icon" aria-hidden="true"><Icon.Shield size={16} /></span><b>{askKind(a)}</b></>}
         </span>
         <span className="svc-ask-q">{q.before}{q.code ? <code>{q.code}</code> : null}{q.text}</span>
@@ -245,7 +245,7 @@ export function HomeSvcSection({ room, rooms = [], space, toast, Group, onMore, 
   const extAct = useExtAct(svc, toast);
   const title = roomTitleOf(rooms);
   const raw = svcApprovals(approvals?.list);
-  const asks = raw.map((a) => ({ ...a, id: a.id, botId: Number(a.svcBot.botId), botName: botNameOf(a), roomId: a.scope?.roomId ?? null, createdAt: a.createdAt }));
+  const asks = raw.map((a) => ({ ...a, id: a.id, botId: Number(a.svcBot.botId), botName: botNameOf(a, t), roomId: a.scope?.roomId ?? null, createdAt: a.createdAt }));
   // 종류 칩(전체·승인·외부 요청·제안·실패, Mac 홈 카드와 같은 종류): 고른 것은 이 폰에 기억
   const full = initialKind !== null;
   const [kind, setKindState] = useState(() => initialKind ?? (room.prefs?.get?.('homeSvcKind') || 'all'));
@@ -880,7 +880,7 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
             <Busy className="btn small" onClick={() => remove(mine)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
           </li>
         ) : myBots.length ? (
-          <li><button type="button" className="svc-row svc-add" onClick={() => { haptic('tap'); setPick(true); }}><span className="svc-run-icon acc" aria-hidden="true"><Icon.Plus size={16} /></span><span className="svc-row-text"><b>{t('mobile.svc.putMine')}</b><small>{t('mobile.svc.putMineSub', { where: thisRoom(place, AT), dm: place === 'dm' })}</small></span></button></li>
+          <li><button type="button" className="svc-row svc-add" onClick={() => { haptic('tap'); setPick(true); }}><span className="svc-run-icon acc" aria-hidden="true"><Icon.Plus size={16} /></span><span className="svc-row-text"><b>{t('mobile.svc.putMine')}</b><small>{t('mobile.svc.putMineSub', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</small></span></button></li>
         ) : null}
         {others.map((b) => (
           <li key={b.id} className="svc-row">
@@ -890,9 +890,9 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           </li>
         ))}
       </ul>
-      {!ctx.bots.length && !myBots.length ? <p className="sheet-note">{t('mobile.svc.noBotsHere', { where: thisRoom(place, AT), dm: place === 'dm' })}</p> : null}
+      {!ctx.bots.length && !myBots.length ? <p className="sheet-note">{t('mobile.svc.noBotsHere', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</p> : null}
       <Sheet open={pick} onClose={() => setPick(false)} title={mine ? t('mobile.svc.replaceTitle') : t('mobile.svc.putTitle')}>
-        <p className="sheet-note">{t('mobile.svc.pickNote', { where: thisRoom(place, AT), dm: place === 'dm' })}</p>
+        <p className="sheet-note">{t('mobile.svc.pickNote', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</p>
         <ul className="svc-place-list">
           {myBots.map((b) => (
             <li key={b.id}>
@@ -905,7 +905,7 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
         </ul>
       </Sheet>
       <Sheet open={!!removing} onClose={() => setRemoving(null)} title={removing ? t('mobile.svc.askRemove', { name: removing.name, object: josa(removing.name, OBJ) }) : t('chat.poll.remove')}>
-        <p className="sheet-note">{t('mobile.svc.removeNote', { owner: removing?.ownerName || t('mobile.svc.ownerFallback'), where: thisRoom(place, AT), dm: place === 'dm' })}</p>
+        <p className="sheet-note">{t('mobile.svc.removeNote', { owner: removing?.ownerName || t('mobile.svc.ownerFallback'), where: thisRoom(place, AT, t), dm: place === 'dm' })}</p>
         <div className="ap-btns">
           <button type="button" className="btn" onClick={() => setRemoving(null)}>{t('common.cancel')}</button>
           <Busy className="btn danger" onClick={async () => { await remove(removing); setRemoving(null); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>

@@ -3,7 +3,7 @@
 // 폰은 심판(AI)을 돌리지 않고 참가자만 해요. 본인 몫의 비밀은 화면 메모리에만 있고 알림·사본에 쓰지 않아요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, Choice, Field, Icon, Sheet, SheetAction, Switch, haptic } from './parts.jsx';
+import { Avatar, Busy, Choice, Field, Icon, Sheet, SheetAction, Switch, errorText, haptic } from './parts.jsx';
 import { GAME_CATALOG, GAME_GROUPS, GAMES_PER_ROOM, GAME_TITLE_MAX, LIVE_STATUSES, catalogState, gameModule } from '@core/games/index.mjs';
 import {
   cancelLine, fairness, fairnessText, gameActions, gamePostError, gameFoot, gameName, gamePill, gamePreviewLine, gameRecordKind, gameRequest, gameResultText, refreshGame, remainingMs, runGameAction, setupDefaults, setupDesc,
@@ -95,7 +95,7 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
       await refreshGame(api, game.roomId, game.id).catch(() => {});
       toast?.(t('games.gameUi.cancelToast'), 'ok');
     } catch (e) {
-      toast?.(e.message, 'bad');
+      toast?.(errorText(e), 'bad');
     }
   }
   const extras = acts.extras || [];
@@ -150,7 +150,7 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
       if (out.stale) { toast?.(out.message, 'info'); return false; }
       return true;
     } catch (e) {
-      toast?.(e.message, 'bad');
+      toast?.(errorText(e), 'bad');
       haptic('warn');
       return false;
     } finally {
@@ -166,7 +166,7 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
       toast?.(t('games.gameUi.rematchToast', { name: nameOf(other) }), 'ok');
       return true;
     } catch (e) {
-      toast?.(e.message, 'bad');
+      toast?.(errorText(e), 'bad');
       return false;
     }
   }
@@ -182,7 +182,7 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
           {hasMenu ? <button type="button" className="game-more" aria-label={t('games.gameUi.menu')} onClick={() => { haptic('tap'); setMenuOpen(true); }}><Icon.More size={18} /></button> : null}
         </div>
         {game?.referee ? (
-          <div className="game-ref"><span>{t(isSecretGame(meta.type) ? 'games.gameUi.host' : 'games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" /><b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: people?.get?.(game.referee.userId)?.botAlias })}</b>
+          <div className="game-ref"><span>{t(isSecretGame(meta.type) ? 'games.gameUi.host' : 'games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" /><b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: people?.get?.(game.referee.userId)?.botAlias }, t)}</b>
             {game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') ? <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span> : null}</div>
         ) : null}
       </div>

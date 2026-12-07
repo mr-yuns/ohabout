@@ -1,5 +1,23 @@
 // 채널·다이렉트 메시지 창과 정보 문구(한국어).
+import { koTerms } from '../../roomTerms.mjs';
 export default {
+  // 방 종류(채널·다이렉트 메시지)로 갈리는 글. 글을 만드는 규칙은 core/roomTerms.mjs 의 koTerms 에 있어요. p: { kind: 'dm' | 'channel' | null, pair(한국어 조사), title }.
+  term: {
+    roomKindName: (p) => koTerms.roomKindName(p.kind),
+    kindLabel: (p) => koTerms.roomKindName(p.kind), // 홀로 쓰는 이름표(영어만 첫 글자를 대문자로)
+    roomWord: (p) => koTerms.roomWord(p.kind, p.pair),
+    thisRoom: (p) => koTerms.thisRoom(p.kind, p.pair),
+    thatRoom: (p) => koTerms.thatRoom(p.kind, p.pair),
+    roomPlace: (p) => koTerms.roomPlace(p.kind, p.title, p.pair),
+    shareLabel: (p) => koTerms.shareLabel(p.kind),
+    sharedChip: (p) => koTerms.sharedChip(p.kind),
+    infoTitle: (p) => koTerms.infoTitle(p.kind),
+    backTo: (p) => koTerms.backTo(p.kind),
+    switchTo: (p) => koTerms.switchTo(p.kind),
+    openLabel: (p) => koTerms.openLabel(p.kind),
+    goneRoom: (p) => koTerms.goneRoom(p.kind),
+    unnamed: (p) => koTerms.unnamed(p.kind),
+  },
   attachment: '첨부',
   unnamedChannel: '이름 없는 채널',
   noMessages: '아직 메시지가 없어요.',

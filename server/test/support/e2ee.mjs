@@ -30,9 +30,9 @@ const LABEL = 'ohabout/e2ee/v1';
 
 // 암호 처리 오류가 화면에 닿아도 사용자는 알 수 없는 말을 보지 않게, 기술 오류는 코드별 일반 문장으로 바꿉니다.
 // 원래 문구는 logDetail 에 남겨 앱 기록(appLog)에만 적습니다.
-const OPEN_FAIL = '메시지를 열지 못했어요. 앱을 업데이트하거나 잠시 뒤 다시 시도해 주세요.';
+const OPEN_FAIL = '메시지를 열지 못했어요. 앱을 업데이트하거나 잠시 뒤 다시 시도해 주세요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
 // 메시지가 아닌 곳(로그인·보관소·확인 기록)에서 나는 오류는 "메시지"라고 말하지 않습니다.
-const OTHER_FAIL = '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+const OTHER_FAIL = '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
 const PLAIN = {
   bad_format: OPEN_FAIL,
   bad_key: OTHER_FAIL,
@@ -42,14 +42,30 @@ const PLAIN = {
   key_unlinked: OTHER_FAIL,
   trust_broken: OTHER_FAIL,
   trust_version: OTHER_FAIL,
-  login_mismatch: '로그인 정보를 확인하지 못했어요. 비밀번호를 다시 입력해 주세요.',
-  bad_replacement_proof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.',
+  login_mismatch: '로그인 정보를 확인하지 못했어요. 비밀번호를 다시 입력해 주세요.', // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+  bad_replacement_proof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.', // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+};
+// 화면이 보는 사람의 언어로 그리도록 사전 열쇠(core.*)를 오류에 싣습니다. message 는 한국어 그대로예요.
+const PLAIN_KEY = {
+  bad_format: 'core.e2ee.openFail',
+  bad_key: 'core.e2ee.otherFail',
+  decrypt_failed: 'core.e2ee.openFail',
+  swapped: 'core.e2ee.openFail',
+  key_mismatch: 'core.e2ee.otherFail',
+  key_unlinked: 'core.e2ee.otherFail',
+  trust_broken: 'core.e2ee.otherFail',
+  trust_version: 'core.e2ee.otherFail',
+  login_mismatch: 'core.e2ee.loginMismatch',
+  bad_replacement_proof: 'core.e2ee.badReplacementProof',
 };
 export class E2eeError extends Error {
-  constructor(code, message) {
+  // key·params: 코드가 PLAIN 표에 없을 때 화면이 그릴 사전 열쇠(표에 있는 코드는 표의 열쇠를 씁니다)
+  constructor(code, message, key, params) {
     super(PLAIN[code] ?? message);
     this.code = code;
     this.logDetail = message;
+    const shown = PLAIN_KEY[code] ?? key;
+    if (shown) { this.key = shown; if (!PLAIN_KEY[code] && params) this.params = params; }
   }
 }
 const cannotOpen = (what) => new E2eeError('decrypt_failed', `cannot open ${what}`);
@@ -86,15 +102,18 @@ const validN = (N) => Number.isInteger(N) && N >= KDF_MIN_N && N <= KDF_MAX_N &&
  * 새로 정하는 비밀번호가 쓸 만한지 봅니다. 서버는 비밀번호를 받지 않으므로 이 확인은 앱에서만 합니다.
  * min: 서버가 /api/health 의 passwordMin 으로 알려 준 최소 길이(passwordRule.mjs 의 passwordMinOf). 기본값보다 낮추지는 않습니다.
  */
-export function checkPassword(password, email = '', label = '비밀번호', min = PASSWORD_MIN) {
-  const weak = (message) => new E2eeError('weak_password', message);
+export function checkPassword(password, email = '', label = 'password', min = PASSWORD_MIN) {
+  // label: 'password' | 'newPassword'(옛 한국어 이름도 받음). 화면에는 문장 전체를 사전 열쇠로 그려요.
+  const isNew = label === 'newPassword' || label === '새 비밀번호';
+  const name = { password: '비밀번호', newPassword: '새 비밀번호' }[label] ?? label; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+  const weak = (message, key, params) => new E2eeError('weak_password', message, key, params);
   const text = String(password ?? '');
   const least = Math.min(PASSWORD_MAX, Math.max(PASSWORD_MIN, Number.isInteger(min) ? min : PASSWORD_MIN));
-  if (text.length < least) throw weak(`${label}는 ${least}자 이상이어야 해요.`);
-  if (text.length > PASSWORD_MAX) throw weak(`${label}는 ${PASSWORD_MAX}자까지 입력할 수 있어요.`);
+  if (text.length < least) throw weak(`${name}는 ${least}자 이상이어야 해요.`, isNew || label === 'password' || label === '비밀번호' ? `core.password.${isNew ? 'newTooShort' : 'tooShort'}` : undefined, { n: least }); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
+  if (text.length > PASSWORD_MAX) throw weak(`${name}는 ${PASSWORD_MAX}자까지 입력할 수 있어요.`, isNew || label === 'password' || label === '비밀번호' ? `core.password.${isNew ? 'newTooLong' : 'tooLong'}` : undefined, { n: PASSWORD_MAX }); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
   const lower = text.toLowerCase();
   const mail = String(email || '').trim().toLowerCase();
-  if (mail && (lower === mail || lower === mail.split('@')[0])) throw weak('이메일 주소와 같은 비밀번호는 사용할 수 없어요.');
+  if (mail && (lower === mail || lower === mail.split('@')[0])) throw weak('이메일 주소와 같은 비밀번호는 사용할 수 없어요.', 'core.password.sameAsEmail'); // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
   return text;
 }
 

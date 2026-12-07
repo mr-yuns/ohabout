@@ -52,7 +52,7 @@ export function groupNameProblem(groups, name, exceptId = null, { list = null, k
   if (n.length > GROUP_NAME_MAX) return t('chat.group.nameMax', { max: GROUP_NAME_MAX });
   const lists = list == null ? null : [].concat(list);
   const together = (g) => !lists || groupLists(g, kindOf).some((k) => lists.includes(k));
-  if (n === ALL_GROUP || groups.some((g) => g.id !== exceptId && g.name === n && together(g))) return t('chat.group.nameDup');
+  if (n === ALL_GROUP || n === t('nav.allGroups') || groups.some((g) => g.id !== exceptId && g.name === n && together(g))) return t('chat.group.nameDup');
   return '';
 }
 
