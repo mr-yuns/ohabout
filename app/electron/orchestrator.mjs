@@ -37,8 +37,8 @@ import { workspaceView, workspacePatch, roomSessions } from './aiSession.mjs';
 import { ASK_MODE, acpWidePredict, askTurnOptions, gateDecision, hasFlowInput, wideTurn } from './flowGate.mjs';
 import { WorkspaceMemory, memoryPromptBlock, hash as memoryHash } from './workspaceMemory.mjs';
 import { linkedAdmin } from './workspaceGit.mjs';
-import { WS_ROOM_TEXT, WS_TEXT } from '../core/workspaceText.mjs';
-import { roomKindName, roomWord, thisRoom } from '../core/roomTerms.mjs';
+import { WS_TEXT } from '../core/workspaceText.mjs';
+import { roomKind, roomKindName, thisRoom } from '../core/roomTerms.mjs';
 import { HANDOFF_STATES, HANDOFF_TEXT, handoffErrorText, shareText } from '../core/botHandoff.mjs';
 import { FLOW_START_TEXT } from '../core/flowStart.mjs';
 import { handoffEntry, handoffLogFields, handoffPrints, handoffPrompt, printsMatch, taskHandoffEntry } from './workspaceHandoff.mjs';
@@ -50,7 +50,7 @@ import { parseAnswer, shortTitle } from './draft.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { acknowledgeContext, appendLog, readLog, updateLog } from './privateLog.mjs';
 import { rewritePrompt, validateRewriteResult } from './rewrite.mjs';
-import { friendlyAiError, limitTime, stoppedBy } from './aiError.mjs';
+import { friendlyAiError, stoppedBy } from './aiError.mjs';
 import { storedAiOptions, scopedAiOptions, runAiOptions, MODE_KEY } from './aiOptions.mjs';
 import { askReadyText } from './askRun.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
@@ -68,13 +68,13 @@ import { finalParts } from './ai/feed.mjs';
 import { folderChanges, mayChangeFolder, snapshotFolder } from './folderChanges.mjs';
 import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, AUTO_ANSWER_NOTICE } from './autoAnswer.mjs';
 import { TERMINAL_BUSY, isSolo, isTerminalScope, normSessionId, parseSolo, soloTitle } from './soloScope.mjs';
-import { SoloRunner } from './soloRunner.mjs';
+import { SoloRunner, aiLimitOf } from './soloRunner.mjs';
 import { ClaudeLive } from './ai/claudeLive.mjs';
 import { screenBotAnswer, secretHeldNotice, secretNotice } from './secretText.mjs';
 import { knownSecrets } from './ai/isolation.mjs';
 import { filesSection, planRead, readPlanned } from './botFiles.mjs';
 import { folderRiskReal, stripBidi } from './ipcGuard.mjs';
-import { koT, t } from '../core/i18n/index.mjs';
+import { has, koT, t } from '../core/i18n/index.mjs';
 import { withL10n } from '../core/l10n.mjs';
 
 // 도구 하나만 취소해도, 그 도구가 속한 차례 전체를 중지해도 대기 중인 요청을 거둡니다.
@@ -83,10 +83,6 @@ function requestSignal(turn, tool) {
   return turn ? AbortSignal.any([turn, tool]) : tool;
 }
 
-const OUTCOME_LABEL = {
-  tech: { approve: '가능', conditional: '조건부 가능', reject: '불가' },
-  review: { approve: '동의', conditional: '조건부 동의', reject: '반대' },
-};
 // ACP 에이전트(Kiro·Gemini 등)도 채널의 내 AI 로 씁니다(실행은 runners.acp, ai/acp.mjs).
 // 대화로 쓰는 플랫폼의 짧은 이름(프로토타입이 없는 표: 'constructor' 같은 id 로 찾아도 함수가 나오지 않게)
 const AI_NAME = Object.assign(Object.create(null), Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, shortAiName(id)])));
@@ -95,7 +91,7 @@ const AI_NAME = Object.assign(Object.create(null), Object.fromEntries(CHAT_PLATF
  * 내가 맡긴 일(task)뿐입니다. 흐름 작업(work)은 남의 답·메시지·첨부가 실려 자동으로도 돌고, noRecord 대화·질문 조사·요약·할 일 제안·기준 문서 조사도 남의 글입니다.
  */
 /** 작업 공간이 없는 방에서 내 대화를 보내려 할 때(3a: 작업 공간은 [작업 공간 열기]로만 생겨요). dm: 방 종류(roomDm, 모르면 null) */
-export const noWorkspaceText = (dm) => `${WS_ROOM_TEXT.noneText(dm)} 작업 공간 패널에서 [작업 공간 열기]를 눌러 주세요.`;
+export const noWorkspaceText = (dm) => t('notes.local.orch.noWorkspace', { room: roomKind(dm) || '' });
 /** 방 목록 줄·방 응답에서 다이렉트 메시지인지(서버는 kind 'dm', 다이렉트 메시지에만 dm 칸) */
 const roomDmOf = (room) => !!room?.dm || room?.kind === 'dm';
 // 차례 답의 마지막 단락(일지 요약)
@@ -112,7 +108,6 @@ export const limitNote = (name, asker) => roomNote('notes.question.limit', { nam
 // 승인 카드를 기다리는 시간은 세지 않아요(카드에 기한이 없음, enqueue 의 clock). 그동안 그 방의 줄은 답하거나 멈출 때까지 기다려요.
 const JOB_TIMEOUT_MS = 20 * 60e3;
 const LONG_JOB_TIMEOUT_MS = 0; // 0: 제한 없음
-const minutesText = (ms) => (ms >= 60 * 60e3 && ms % (60 * 60e3) === 0 ? `${ms / (60 * 60e3)}시간` : `${Math.round(ms / 60e3)}분`);
 // 멈춤·시간 초과 뒤에도 실행부가 이 시간 안에 끝나지 않으면(중단 신호를 듣지 않음) 기다리지 않고 "멈춤"으로 끝냅니다.
 // 그 방의 줄과 동시 실행 자리(Slots)를 돌려주고, 남은 AI 자식 프로세스는 실행부가 정리합니다(Codex: app-server 내림, Claude: 묶음 강제 종료).
 export const STUCK_GRACE_MS = 15e3;
@@ -122,7 +117,6 @@ export const BOT_WAIT_REFRESH_MS = 10 * 60e3;
 // 부른 사람마다 주인의 확인(봇 승인 카드)을 함께 기다릴 수 있는 수. 넘으면 카드를 띄우지 않고 "주인의 확인을 기다리는 요청이 많아요"로 끝내요.
 // 남이 부르기 한도(4.5, 두지 않음)와는 다른 것으로, 주인이 자리에 없을 때 카드가 끝없이 쌓이지 않게 하는 장치예요.
 export const BOT_CARD_WAIT_MAX = 2;
-const CHANGED_QUESTION = '질문이 수정되어 이전 조건으로 조사한 답은 올리지 않았어요. 수정된 질문으로 다시 조사해 주세요.';
 function questionChanged(draft, question) {
   if (Number.isSafeInteger(draft.questionRev) && Number.isSafeInteger(question.bodyRev)) return question.bodyRev !== draft.questionRev;
   // 버전이 없는 기록은 당시 본문을 비교합니다. 옛 초안에 본문도 없으면 수정된 질문에는 다시 조사합니다.
@@ -132,7 +126,6 @@ function questionChanged(draft, question) {
 const REVIEW_LABEL = '작성한 답을 담당자가 확인하고 있어요';
 // 다른 기기가 이미 맡았거나 답한 질문은 조용히 넘어갑니다.
 const TAKEN = new Set(['claimed', 'answered', 'closed', 'question_deleted']);
-const DELETED_REVIEW_REASON = '원 질문이 삭제되어 검토가 끝났어요.';
 const needsReviewSource = entry => entry.type === 'answer' && (entry.status === 'pending' || entry.status === 'stale' ||
   (entry.status === 'question_deleted' && entry.publishPending));
 
@@ -852,7 +845,7 @@ export class Orchestrator extends EventEmitter {
    */
   async flowForeignCard({ roomId, roomTitle, ai, task, signal, kind = 'members', handoff = false }) {
     // handoff: 봇 → 작업 공간 넘기기의 차례(3b). 같은 카드·같은 표이고 이름 줄만 "넘긴 요청"이에요.
-    const answer = await this.askApproval({ ai, kind: 'flowForeign', tool: handoff ? '작업 공간 넘기기' : '흐름 작업', roomId, roomTitle, detail: task.title, flow: { title: task.title, platform: ai, askMode: ASK_MODE[ai] ?? '', foreign: kind === 'external' ? 'external' : 'members', ...(handoff ? { handoff: true } : {}) }, noRemember: true, signal });
+    const answer = await this.askApproval({ ai, kind: 'flowForeign', tool: t(handoff ? 'notes.local.orch.tool.handoff' : 'notes.local.orch.tool.flowTask'), roomId, roomTitle, detail: task.title, flow: { title: task.title, platform: ai, askMode: ASK_MODE[ai] ?? '', foreign: kind === 'external' ? 'external' : 'members', ...(handoff ? { handoff: true } : {}) }, noRemember: true, signal });
     if (answer === 'once' || answer === 'run') return 'run';
     if (answer === 'ask') return 'ask';
     return 'deny';
@@ -952,7 +945,7 @@ export class Orchestrator extends EventEmitter {
     const busy = this.sessionBusyReason(roomId);
     if (busy) throw friendly(busy);
     const snap = await this.conn.api('GET', `/api/rooms/${roomId}`);
-    if (!snap?.me || snap.room?.archived) throw friendly(`${roomWord(snap?.room || this.roomDm(roomId), '에')} 참여한 뒤 작업 공간을 열 수 있어요.`);
+    if (!snap?.me || snap.room?.archived) throw friendly(t('notes.local.orch.joinToOpen', { room: roomKind(snap?.room || this.roomDm(roomId)) || '' }));
     if (typeof pickFolder === 'function' && (!this.store.room(roomId).folder || this.folderState(roomId) !== 'ok')) await pickFolder();
     const local = this.store.room(roomId);
     if (!local.folder) throw Object.assign(friendly(t('notes.local.orch.pickFolder')), { code: 'no_folder' });
@@ -1085,7 +1078,7 @@ export class Orchestrator extends EventEmitter {
     const current = this.roomGuard(roomId);
     const alive = () => {
       if (ac.signal.aborted && /^handoff_/.test(String(ac.signal.reason?.code || ''))) throw ac.signal.reason; // 다른 기기가 카드를 먼저 정함(F11)
-      if (!current() || ac.signal.aborted) throw Object.assign(friendly(`${roomWord(this.roomDm(roomId))} 참여 상태가 바뀌어 넘기지 않았어요.`), { code: 'session_changed' });
+      if (!current() || ac.signal.aborted) throw Object.assign(friendly(t('notes.local.orch.handoffMembership', { room: roomKind(this.roomDm(roomId)) || '' })), { code: 'session_changed' });
     };
     let rowId = logId;
     try {
@@ -1101,7 +1094,7 @@ export class Orchestrator extends EventEmitter {
       if (this.workspaces.get(roomId)?.elsewhere) throw Object.assign(friendly(HANDOFF_TEXT.otherMacHere), { code: 'ws_elsewhere' });
       const snap = await this.conn.api('GET', `/api/rooms/${roomId}`);
       alive();
-      if (!snap?.me || snap.me.ai === 'none') throw friendly(`${thisRoom(snap?.room || this.roomDm(roomId), '에서는')} 봇이 쉬고 있어요. 내 역할과 봇 플랫폼에서 선택해 주세요.`);
+      if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room || this.roomDm(roomId)) || '' }));
       this.roomAi.set(roomId, snap.me.ai);
       const reason = this.notReadyReason(roomId, this.workspaceAi(roomId, snap.me.ai)); // 작업 공간 플랫폼으로(4단계)
       if (reason) throw friendly(`${reason} 작업 공간에서 확인해 주세요.`);
@@ -1519,11 +1512,11 @@ export class Orchestrator extends EventEmitter {
   adoptRefusal(roomId, folder = '') {
     if (!this.workspaces) return '';
     const ws = this.workspaces.get(roomId);
-    if (!ws) return '작업 공간을 연 뒤에 에이전트 작업을 가져올 수 있어요.';
-    if (ws.mode !== 'direct') return '브랜치 작업 공간에서는 다른 폴더의 작업을 이어 갈 수 없어요. 작업 공간을 닫은 뒤 가져와 주세요.';
+    if (!ws) return t('notes.local.orch.adoptNoWs');
+    if (ws.mode !== 'direct') return t('notes.local.orch.adoptBranch');
     let real = folder;
     try { real = folder ? realpathSync.native(folder) : ''; } catch {}
-    if (real && real !== ws.folder) return '이 작업 공간과 다른 폴더의 작업이에요. 작업 공간을 닫은 뒤 가져와 주세요.';
+    if (real && real !== ws.folder) return t('notes.local.orch.adoptOtherFolder');
     return '';
   }
 
@@ -1570,7 +1563,7 @@ export class Orchestrator extends EventEmitter {
       const { id, streamId, undo, ...rest } = e;
       this.logs.appendLog(roomId, { ...rest, history: true, adopted: true, transcript: { ai, sid }, ...(e.history && id ? { terminalSourceId: id } : {}) });
     }
-    const text = `에이전트 화면에서 사용하던 ${name ? `‘${name}’ ` : ''}작업을 ${thisRoom(this.roomDm(roomId), '의')} 작업 공간에서 이어 가요.${entries.length ? ' 위는 그 작업의 이전 내용이에요.' : ''}`;
+    const text = t('notes.local.orch.adopted', { name: name || '', room: roomKind(this.roomDm(roomId)) || '', earlier: entries.length > 0 });
     this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'session', text }));
     this.emit('session', roomId);
     this.emit('soloList');
@@ -1581,7 +1574,7 @@ export class Orchestrator extends EventEmitter {
    * 새 세션으로 시작: 그 AI 의 세션 번호만 지우고(옛 세션은 지우지 않아 각 앱에서 다시 열 수 있음) "계속 승인"을 비우고,
    * 내 AI 기록에 구분 줄을 남깁니다. 다음 Codex 스레드는 sessionStartSource: clear 로 시작합니다.
    */
-  newSession(roomId, ai, text = '새 작업을 시작했어요.') {
+  newSession(roomId, ai, text = t('notes.local.orch.newSession')) {
     const busy = this.sessionBusyReason(roomId);
     if (busy) throw new Error(busy);
     if (this.workspaces && !this.workspaces.has(roomId)) throw friendly(noWorkspaceText(this.roomDm(roomId)));
@@ -1618,7 +1611,7 @@ export class Orchestrator extends EventEmitter {
     this.claudeLive.close(roomId, 'session');
     // quiet: 홈 세션을 이어 쓰며 폴더를 바꿀 때(바로 그 세션을 붙이므로 "새 세션으로 시작" 줄을 남기지 않음)
     // 작업 공간이 있으면 그 폴더·세션은 그대로라(작업 공간은 자기 폴더를 가짐) "새 대화로 시작" 줄을 남기지 않아요.
-    if (!quiet && !this.workspaces?.has(roomId)) this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'session', text: '참고 폴더를 바꿔서 다음 요청부터 새 작업으로 시작해요.' }));
+    if (!quiet && !this.workspaces?.has(roomId)) this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'session', text: t('notes.local.orch.folderNewTask') }));
     this.emit('session', roomId);
     return true;
   }
@@ -1818,7 +1811,7 @@ export class Orchestrator extends EventEmitter {
         if (snap?.me?.ai !== ai) continue;
         r.myAi = ai;
         // 화면은 방 서버의 구성원 변경 알림으로 새로 읽습니다. 내 AI 기록에는 무엇을 했는지 한 줄 남깁니다.
-        const note = this.logs.appendLog(r.id, { type: 'session', text: `작업 흐름이 켜진 채널이라 이 채널의 봇 플랫폼을 기본 플랫폼(${AI_NAME[ai] || ai})으로 맞췄어요. 바꾸려면 작업 공간 창 머리의 봇 플랫폼 이름을 눌러 주세요.` });
+        const note = this.logs.appendLog(r.id, { type: 'session', text: t('notes.local.orch.flowPlatform', { name: AI_NAME[ai] || ai }) });
         if (note) this.emit('log', r.id, note);
       } catch (e) {
         appLog.warn('flow', `채널 ${r.id}의 내 AI를 기본 AI로 맞추지 못했어요`, e);
@@ -1853,7 +1846,7 @@ export class Orchestrator extends EventEmitter {
     };
     const run = ({ ai, prompt, system, signal }) => {
       const kind = ai === 'codex' || ai === 'claude' || isAcpPlatform(ai) ? ai : this.roomAi.get(roomId);
-      if (kind !== 'claude' && kind !== 'codex' && !isAcpPlatform(kind)) throw friendly(`${thisRoom(this.roomDm(roomId), '에서')} 봇이 쉬고 있어 심판을 볼 수 없어요.`);
+      if (kind !== 'claude' && kind !== 'codex' && !isAcpPlatform(kind)) throw friendly(t('notes.local.orch.refereeBotOff', { room: roomKind(this.roomDm(roomId)) || '' }));
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
       // 도구 없는 일회용 실행(요약과 같음): 기록 파일·세션을 남기지 않아요. 진행 조각(onProgress·onPart)도 받지 않아요.
       // ACP 에이전트: 빈 폴더에서 일회용 세션으로, 권한 요청은 모두 거절하고 끝나면 세션을 닫거나 지웁니다(session/close·delete 를 알리는 에이전트).
@@ -2069,8 +2062,8 @@ export class Orchestrator extends EventEmitter {
           // 격리를 확인하지 않은 플랫폼(이 Mac 의 안전 실행 확인 표, isolationStatus.mjs)이면 남의 호출은 방 안의 일도 실행 전에 주인 승인 카드를 거쳐요(3.2).
           // 승인해도 안전 실행으로 돌아요(격리를 준비하지 못하면 돌지 않음). 거절하면 부른 사람에게 그 까닭이 보여요(카드는 기한 없이 기다려요).
           if (mode === 'safe' && !(await this.isolationVerified(provider))) {
-            const okRun = await this.botApproval({ claim, signal: sig, callerId: message.authorId, roomId, roomTitle: snap.room?.title || '', ai: provider, kind: 'botRun', tool: '봇 실행',
-              reason: `${callerName}님이 봇을 불렀어요. ${platformName(provider)}는 이 Mac에서 안전 실행을 확인하지 못했어요. 실행하면 안전 실행으로 돌아요.`,
+            const okRun = await this.botApproval({ claim, signal: sig, callerId: message.authorId, roomId, roomTitle: snap.room?.title || '', ai: provider, kind: 'botRun', tool: t('notes.local.orch.tool.botRun'),
+              reason: t('notes.local.orch.botRunReason', { caller: callerName, platform: platformName(provider) }),
               // 카드에는 실행에 넣는 질문 전체를 보여요(잘라 보이면 뒤에 숨긴 지시를 주인이 보지 못해요). 너무 길면 카드가 잘렸다고 알리고 허용할 수 없어요(main.mjs truncated).
               detail: question, bot: { caller: callerName, platform: provider } });
             if (!active()) return;
@@ -2104,7 +2097,7 @@ export class Orchestrator extends EventEmitter {
               s.addEventListener('abort', stop, { once: true });
               try { return await this.runAi(roomId, prompt, { mode: 'summary', signal: AbortSignal.any([s, sig]), snap, noRecord: true }); } finally { s.removeEventListener('abort', stop); }
             }), { private: true, silent: true, propagate: true, mentionReply: true });
-            if (!ran || !active()) throw Object.assign(new Error('봇 호출을 멈췄어요.'), { code: 'aborted' });
+            if (!ran || !active()) throw Object.assign(new Error(t('notes.local.orch.botCallStopped')), { code: 'aborted' });
             return { text: String(r?.text || '') };
           };
           // 파일 읽기 블록(<ohabout-read-files>): 참고 폴더 안 파일만. 주인이 부른 호출은 바로, 남이 부른 호출은 주인 승인 카드를 거쳐 허용한 파일만 읽어요(botFiles.mjs).
@@ -2116,8 +2109,8 @@ export class Orchestrator extends EventEmitter {
             if (!plan.ok.length) return { text: filesSection([], plan.refused, fence) || '읽을 수 있는 파일이 없어요.' };
             if (mode === 'safe') {
               // 카드에는 요청한 이름이 아니라 실제로 읽을 파일(링크를 푼 경로)을 보여요. 이름과 다르면 요청한 이름도 함께 적어요.
-              const r = await this.botApproval({ claim, signal: sig, callerId: message.authorId, roomId, roomTitle: snap.room?.title || '', ai: provider, kind: 'botRead', tool: '파일 읽기',
-                reason: why ? `${callerName}님의 요청 · ${why}` : `${callerName}님의 요청`, detail: plan.ok.map((f) => (f.real === f.rel ? f.abs : `${f.abs} (요청한 이름: ${f.rel})`)).join('\n'),
+              const r = await this.botApproval({ claim, signal: sig, callerId: message.authorId, roomId, roomTitle: snap.room?.title || '', ai: provider, kind: 'botRead', tool: t('notes.local.orch.tool.botRead'),
+                reason: t('notes.local.orch.botReadReason', { caller: callerName, why: why || '' }), detail: plan.ok.map((f) => (f.real === f.rel ? f.abs : t('notes.local.orch.botReadAs', { path: f.abs, name: f.rel }))).join('\n'),
                 bot: { caller: callerName, files: plan.ok.map((f) => f.real), why, platform: provider } });
               if (!r.ok) {
                 // 봇의 답 끝에 붙는 한 줄: 답 본문은 봇이 쓴 글이라 번역 칸이 없어 한국어(koT)로 붙여요.
@@ -2198,8 +2191,8 @@ export class Orchestrator extends EventEmitter {
             const keep = setInterval(() => claim({ review: true }).catch(() => {}), BOT_WAIT_REFRESH_MS);
             keep.unref?.();
             const decision = await this.askApproval({
-              ai: snap.me.ai, tool: `${roomKindName(snap.room)} 답변 공유`, kind: 'mentionReply', roomId, roomTitle: snap.room.title, dm: roomDmOf(snap.room),
-              reason: oneLineName(message.authorName || '구성원') + '님의 질문 · ' + question.slice(0, 300),
+              ai: snap.me.ai, tool: t('notes.local.orch.tool.shareAnswer', { room: roomKind(snap.room) || '' }), kind: 'mentionReply', roomId, roomTitle: snap.room.title, dm: roomDmOf(snap.room),
+              reason: t('notes.local.orch.mentionReason', { name: oneLineName(message.authorName || ''), question: question.slice(0, 300) }),
               detail: activityPlainText(body), noRemember: true, signal,
             }).finally(() => clearInterval(keep));
             if (!active()) return;
@@ -2285,11 +2278,11 @@ export class Orchestrator extends EventEmitter {
     const out = this.screenOut(text);
     if (out.withheld) {
       appLog.warn('ai', `${what}: 답에 가리지 못한 비밀값 모양이 있어 남기지 않았어요 (대화 ${roomId} · ${out.kinds.join(', ')})`);
-      return `${what}에 비밀값처럼 보이는 것(${out.kinds.slice(0, 2).join(', ')})을 다 가리지 못해 보여 드리지 않아요. 다시 만들어 주세요.`;
+      return t('notes.local.orch.secretWithheld', { what, kinds: out.kinds.slice(0, 2).join(', ') });
     }
     if (out.blocked) {
       appLog.warn('ai', `${what}: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.kinds.join(', ')})`);
-      this.emit('notice', roomId, `${what}에 비밀값처럼 보이는 것(${out.kinds.slice(0, 3).join(', ')})이 있어 가렸어요.`);
+      this.emit('notice', roomId, t('notes.local.orch.secretHidden', { what, kinds: out.kinds.slice(0, 3).join(', ') }));
     }
     return out.text;
   }
@@ -2357,13 +2350,13 @@ export class Orchestrator extends EventEmitter {
     if (platform !== 'claude' && platform !== 'codex') {
       const name = shortAiName(platform) || platformName(platform);
       if (!isAcpPlatform(platform)) return { ready: 'blocked', reason: '' };
-      if (this.isolationSupported?.() === false) return { ready: 'blocked', reason: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.' }; // 안전 실행 자체를 못 해요
+      if (this.isolationSupported?.() === false) return { ready: 'blocked', reason: t('notes.local.orch.askNoIsolation') }; // 안전 실행 자체를 못 해요
       try {
         const st = await this.isolation?.askInfo?.(platform);
         if (st?.state === 'ok') return { ready: 'ok', reason: '' };
         if (st?.state === 'blocked') return { ready: 'blocked', reason: String(st.reason || '') };
         return { ready: 'check', reason: String(st?.reason || '') };
-      } catch { return { ready: 'check', reason: `${name}의 안전 실행 확인이 필요해요.` }; }
+      } catch { return { ready: 'check', reason: t('notes.local.orch.askNeedsCheck', { name }) }; }
     }
     return { ready: 'ok', reason: '' };
   }
@@ -2516,12 +2509,12 @@ export class Orchestrator extends EventEmitter {
     }
     if (m.kind === 'decision' && m.targetUserId === this.me.id && m.authorId !== this.me.id && !this.handled.has(`d${m.id}`)) {
       this.markHandled(`d${m.id}`);
-      const label = OUTCOME_LABEL[m.meta.decisionKind || 'tech'][m.meta.outcome] || '';
+      const decisionKind = m.meta.decisionKind === 'review' ? 'review' : 'tech';
       // 판정 결과는 내 AI 비공개 기록에만 남기고, 다음 비공개 대화에 참고로 넘깁니다.
       const entry = this.logs.appendLog(roomId, {
         type: 'decision',
         ...(Number.isSafeInteger(m.meta.requestId) && m.meta.requestId > 0 ? { requestId: m.meta.requestId } : {}),
-        text: `${m.authorName} 님이 「${m.meta.title}」에 ${label} 판정을 했어요.${m.meta.note ? ` 메모: ${m.meta.note}` : ''}`,
+        text: t('notes.local.orch.decided', { name: m.authorName, title: m.meta.title, kind: decisionKind, outcome: String(m.meta.outcome || ''), note: m.meta.note || '' }),
         pendingContext: true,
       });
       this.emit('log', roomId, entry);
@@ -2692,7 +2685,7 @@ export class Orchestrator extends EventEmitter {
         abort.signal.addEventListener('abort', () => {
           stuckTimer = setTimeout(() => {
             this.emit('stuck', roomId, label);
-            reject(Object.assign(new Error('멈춤 신호를 받고도 끝나지 않아 정리했어요.'), { code: 'stuck' }));
+            reject(Object.assign(new Error(t('notes.local.orch.stuck')), { code: 'stuck' }));
           }, this.stuckGraceMs);
           stuckTimer.unref?.();
         }, { once: true });
@@ -2706,14 +2699,14 @@ export class Orchestrator extends EventEmitter {
           const stopped = stoppedBy(abort.signal);
           // 내 대화·흐름 작업(long)은 작업 공간 플랫폼으로, 그 밖(봇 호출)은 봇 플랫폼으로 오류 글을 지어요(4단계).
           const errAi = !isSolo(roomId) && (queued?.kind === 'chat' || long) ? this.workspaceAi(roomId) : this.aiOf(roomId);
-          const msg = stopped ? '멈췄어요.' : abort.signal.reason === 'timeout' ? `${minutesText(limit)}이 넘게 걸려 멈췄어요.` : friendlyAiError(e, errAi);
+          const msg = stopped ? t('notes.local.orch.stopped') : abort.signal.reason === 'timeout' ? t('notes.local.orch.timedOut', { ms: limit }) : friendlyAiError(e, errAi);
           if (!stopped) appLog.warn('ai', `작업을 끝내지 못했어요 (${errAi || 'ai'}, ${label})`, e);
           // quietGate: 아무것도 보내지 않은 채 확인 카드로 이어 가는 차례(넘기기·흐름 [시작]의 flow_gate, 3a-2 후속). 카드가 곧 뜨므로 오류 알림·오류 줄을 남기지 않아요.
           if (!silent && !e?.quietGate) {
             if (!stopped) this.emit('error', roomId, new Error(msg));
             // 그때까지의 진행(생각·도구·고친 파일)은 오류 줄에 함께 남깁니다(같은 말풍선이 그대로 끝나게).
             const parts = finalParts(this.live.parts(roomId), '', { ended: abort.signal.reason === 'timeout' ? 'timeout' : 'stopped' });
-            this.emit('log', roomId, this.logOf(roomId).appendLog(roomId, { type: 'error', stopped, ...(queued?.kind === 'chat' ? { userEntryId: item.id } : {}), text: quit ? `앱을 끄면서 작업을 멈췄어요.${e?.undo ? ' 그때까지 고친 파일은 아래에서 되돌릴 수 있어요.' : ''}` : stopped ? '작업을 멈췄어요.' : `작업을 끝내지 못했어요. ${msg}`, ...(!stopped && e?.detail ? { detail: String(e.detail).slice(-4000) } : {}), questionId: questionId || undefined, retry: !!questionId, ...(e?.undo ? { undo: e.undo } : {}), ...(e?.changed?.length ? { changed: e.changed } : {}), ...(parts.length ? { parts, streamId: this.live.streamId(roomId) } : {}) }));
+            this.emit('log', roomId, this.logOf(roomId).appendLog(roomId, { type: 'error', stopped, ...(queued?.kind === 'chat' ? { userEntryId: item.id } : {}), text: quit ? t('notes.local.orch.quitStopped', { undo: !!e?.undo }) : stopped ? t('notes.local.orch.taskStopped') : t('notes.local.orch.taskFailed', { msg }), ...(!stopped && e?.detail ? { detail: String(e.detail).slice(-4000) } : {}), questionId: questionId || undefined, retry: !!questionId, ...(e?.undo ? { undo: e.undo } : {}), ...(e?.changed?.length ? { changed: e.changed } : {}), ...(parts.length ? { parts, streamId: this.live.streamId(roomId) } : {}) }));
           }
         }
         if (propagate) throw e;
@@ -2855,15 +2848,19 @@ export class Orchestrator extends EventEmitter {
     return true;
   }
 
-  progress(roomId, label, { force = false, local = false } = {}) {
+  // info: 실행부가 알린 진행의 키·종류({ key, params, kind }, onProgress 의 둘째 값). kind === 'tool' 은 도구를 쓰는 진행이에요.
+  progress(roomId, label, { force = false, local = false, info = null } = {}) {
     const cur = this.running.get(roomId);
     if (!cur) return;
     // 승인을 기다리는 동안은 "승인 기다리는 중"을 지킵니다. 그 사이 엔진이 알린 진행(훅 실행 등)은 승인 뒤에 보입니다.
     if (cur.awaiting > 0 && !force) { cur.resume = label; return; }
     if (cur.progress === label) return;
     cur.progress = label;
-    // 방에는 도구 이름 없이 일반 문구만 알립니다.
-    if (!cur.private && !local) this.conn.send({ type: 'ai_progress', roomId, label: /도구를 쓰고/.test(label) ? '도구로 확인하고 있어요' : label, active: true, ...(cur.questionId ? { questionId: cur.questionId } : {}) });
+    // 방에는 도구 이름 없이 일반 문구만 알립니다. 도구를 쓰는 진행은 실행부가 준 종류(kind)로 알아보고, 종류가 없는 옛 실행부만 한국어 글로 봐요.
+    // 방에 평문으로 알리는 글은 한국어(다른 구성원이 읽는 진행 표시): 키가 있으면 koT 로 그려요.
+    const tool = info?.kind ? info.kind === 'tool' : /도구를 쓰고/.test(label); // hangul-ok: legacy progress label before kinds
+    const shared = tool ? '도구로 확인하고 있어요' : info?.key && has(info.key) ? koT(info.key, info.params || {}) : label;
+    if (!cur.private && !local) this.conn.send({ type: 'ai_progress', roomId, label: shared, active: true, ...(cur.questionId ? { questionId: cur.questionId } : {}) });
     this.emit('activity', roomId);
   }
 
@@ -2938,7 +2935,7 @@ export class Orchestrator extends EventEmitter {
     if (snap?.room?.title) this.titles.set(roomId, snap.room.title);
     if (snap?.room) this.dms?.set(roomId, roomDmOf(snap.room));
     const bot = snap.me;
-    if (!bot || bot.ai === 'none') throw friendly(`${thisRoom(snap?.room, '에서는')} 봇이 쉬고 있어요. 내 역할과 봇 플랫폼에서 선택해 주세요.`);
+    if (!bot || bot.ai === 'none') throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room) || '' }));
     this.roomAi.set(roomId, bot.ai);
     // 내 대화(작업 공간, 3a): 작업 공간이 있는 방만 돌고, 세션·작업 폴더는 작업 공간 레코드에서 읽고 써요(chatLocal·chatSet, aiSession.mjs 세션 칸 위치).
     // 작업 공간은 저절로 만들지 않아요([작업 공간 열기]로만). 작업 공간 기능을 넘기지 않은 실행(this.workspaces 없음)은 예전처럼 방 상태예요.
@@ -2979,7 +2976,7 @@ export class Orchestrator extends EventEmitter {
     // 승인 자체(사람이 실제로 눌렀는지, 로그아웃 때 거절)는 메인 프로세스의 askApproval 이 그대로 정합니다(기한 없음).
     const approval = this.approvalFor(roomId, { streamId, signal, title: snap.room.title, cwd, context: mode === 'chat' ? { kind: 'chat' } : brief ? { kind: 'brief', asker } : { kind: 'question', asker }, noRemember: mode !== 'chat' || work === true }); // 흐름 작업(남의 글이 섞임)은 "계속 승인"을 받지 않음
     // 흐름 작업 차례의 진행 글은 이 Mac 화면에만(방에는 시작할 때의 고정 문구 그대로). 에이전트·도구가 정한 글이 방으로 나가지 않게(3a-2)
-    const onProgress = (t) => this.progress(roomId, t, { local: mode === 'chat' && work === true });
+    const onProgress = (label, info) => this.progress(roomId, label, { local: mode === 'chat' && work === true, info });
     const onPart = streamId ? (part) => this.live.change(roomId, streamId, part) : undefined;
     // 내 비공개 대화에서만: 되묻는 선택지를 받고, 고치기 전의 파일을 보관합니다.
     const askUser = mode === 'chat' ? this.choiceAsker(roomId, snap.room.title, me.ai, signal) : undefined;
@@ -2994,7 +2991,7 @@ export class Orchestrator extends EventEmitter {
     const wsAdmin = wsRec?.mode === 'worktree' ? linkedAdmin(wsRec) : null;
     const scanGit = wsRec?.mode === 'worktree' ? (wsAdmin ? ['--git-dir', wsAdmin, '--work-tree', wsRec.dir] : false) : [];
     const scanBefore = mode === 'chat' ? await snapshotFolder(cwd, { gitArgs: scanGit }).catch(() => null) : null;
-    if (signal?.aborted) throw new Error('멈췄어요.'); // 훑는 사이 멈춤(실행부에 이미 멈춘 신호를 넘기지 않게)
+    if (signal?.aborted) throw Object.assign(new Error(t('notes.local.orch.stopped')), { code: 'stopped' }); // 훑는 사이 멈춤(실행부에 이미 멈춘 신호를 넘기지 않게)
     // 명령·MCP·보조 AI 를 쓴 차례에서만 견줍니다(훅이 쓴 상태 파일이 내 AI 가 만든 파일처럼 보이지 않게, mayChangeFolder).
     const scanned = (parts) => (mayChangeFolder(parts) ? folderChanges(scanBefore, { reported: (parts || []).filter((p) => p.kind === 'diff').map((p) => p.path || p.file) }) : Promise.resolve([])).catch(() => []);
     // rewind: 되감기에 쓸 그 말의 자리(이어 가는 세션과 그 안의 번호). 방의 세션을 쓰는 내 대화에서만.
@@ -3014,7 +3011,7 @@ export class Orchestrator extends EventEmitter {
     // 그 밖의 프롬프트는 맨 앞이 "/" 가 되지 않게 해, 방에서 온 글이 명령으로 실행되지 않게 합니다.
     const cmd = mode === 'chat' && command ? command : null;
     if (cmd && cmd.ai !== me.ai) throw friendly(t('notes.local.orch.platformChanged'));
-    if (op && (mode !== 'chat' || me.ai !== 'codex')) throw friendly(`/${op} 명령은 Codex에서만 사용해요.`);
+    if (op && (mode !== 'chat' || me.ai !== 'codex')) throw friendly(t('notes.local.orch.codexOnly', { op }));
     // ACP 의 남의 글이 실리는 흐름 작업은 일회용 세션으로 돌립니다(이어 쓰는 내 대화 세션의 모드·설정을 safe 로 바꿔 놓지 않게, 완성된 프롬프트로).
     const acpForeignRun = isAcpPlatform(me.ai) && acpForeign({ mode, noRecord, attachLive });
     const slot = mode === 'chat' && !noRecord && !acpForeignRun ? sessionSlot(me.ai) : null;
@@ -3105,7 +3102,7 @@ export class Orchestrator extends EventEmitter {
     const promptKind = mode === 'chat' && work === true ? this.flowForeignKind(roomId, snap, `${fullPrompt}\n${sessionFallbackPrompt}`) : '';
     const flowKind = strongerKind(promptKind, deltaKind);
     if (flowKind && !gatedNow && !askNow && await this.flowWide(roomId, me.ai)) {
-      if (work === true || handoff) throw Object.assign(friendly(handoff ? '다른 사람의 글이 든 차례예요. 확인 카드를 거쳐야 실행해요.' : '다른 사람의 글이 든 차례예요. [시작]을 다시 눌러 확인해 주세요.'), { code: 'flow_gate' });
+      if (work === true || handoff) throw Object.assign(friendly(t(handoff ? 'notes.local.orch.gateCard' : 'notes.local.orch.gateStart')), { code: 'flow_gate' });
       // 내 대화인데 넘길 그사이 한 일에 남의 글이 든 차례가 있음: 흐름 작업과 같은 확인 카드를 이 자리에서 한 번 띄워요(같은 표·같은 세 단추).
       const answer = await this.flowForeignCard({ roomId, roomTitle: snap.room?.title || '', ai: me.ai, task: { title: SWITCH_TEXT.cardTitle }, signal, kind: flowKind });
       const decided = gateDecision(answer);
@@ -3179,7 +3176,7 @@ export class Orchestrator extends EventEmitter {
         // ACP 에이전트(Kiro·Gemini 등): 내 대화·흐름 작업은 방마다 세션 하나(scope room:번호)를 이어 쓰고, 나머지(질문 조사·할 일 제안·요약·맡긴 일)는 일회용입니다.
         // 승인: 내 대화·맡긴 일은 이 채널에서 고른 승인 방식 + 승인 카드, 기준 문서 조사(mine)는 읽기만 허용하고 수정은 거절·나머지는 묻기,
         // 남의 질문 조사·할 일 제안은 읽기만(묻지 않음), 요약·주간 정리처럼 도구 없는 실행은 모두 거절합니다(ai/acpOptions.mjs 의 acpAutoAnswer).
-        if (!this.runners.acp) throw friendly(`이 Mac에서 ${AI_NAME[me.ai]}를 사용할 수 없어요.`);
+        if (!this.runners.acp) throw friendly(t('notes.local.orch.agentUnavailable', { name: AI_NAME[me.ai] }));
         // 남의 글을 다루는 일회용 실행: ACP 에이전트는 자기 도구로 파일을 읽어 도구 거절만으로는 막지 못해요.
         // 도구 없는 실행(요약·주간 정리·봇)과 읽기만 하는 실행(질문 조사·할 일 제안·기준 문서 조사)은 안전 실행(ai/isolation.mjs)으로 돌리고 스위치를 보지 않아요(2b).
         // 읽기만 하는 실행은 참고 폴더(와 첨부 폴더)를 읽기 전용으로 열고, 그 안의 비밀 파일 패턴은 프로파일이 막아요. 격리를 준비하지 못하면 실행하지 않아요.
@@ -3314,7 +3311,8 @@ export class Orchestrator extends EventEmitter {
       if (!signal?.aborted && ['isolation', 'secret_withheld', 'flow_gate'].includes(e?.code)) err.code = e.code;
       if (!signal?.aborted && e?.code === 'flow_gate' && e.notSent) err.notSent = true; // 아무것도 보내지 않고 멈춤(넘기기·흐름 [시작]이 그 자리에서 카드로 이어 감) // flow_gate: 세션 설정으로 확인 카드 없이 보내지 못한 흐름 작업(실패로 세지 않음) // 봇 호출이 답하지 못한 까닭(answerMention 이 부른 사람·주인에게 알림)·내보내기 검사 보류
       // AI 사용 한도에 걸린 것은 따로 표시합니다(흐름은 실패로 세지 않고, 풀리는 때에 다시 해 봄).
-      if (err && typeof err === 'object' && /사용 한도에 걸렸어요/.test(String(err.message))) Object.assign(err, { aiLimit: true, ...limitTime(err.message) });
+      const limit = aiLimitOf(e, err);
+      if (limit && err && typeof err === 'object') Object.assign(err, limit);
       if (undo && err && typeof err === 'object') err.undo = undo;
       if (scanBefore && err && typeof err === 'object') err.changed = await scanned(streamId && this.live.streamId(roomId) === streamId ? this.live.parts(roomId) : []);
       throw err;
@@ -3335,7 +3333,7 @@ export class Orchestrator extends EventEmitter {
     const { message: question } = await this.conn.api('GET', `/api/rooms/${roomId}/messages/${questionId}`);
     if (!question || question.kind !== 'question' || question.deleted) return;
     // 풀지 못한 질문에는 답을 만들지 않습니다(내용 없이 AI 를 돌리지 않게).
-    if (question.locked) throw friendly(question.locked === 'waiting' ? '메시지를 기다리는 중이에요. 다른 구성원이 접속하거나 승인하면 보여요.' : t('notes.local.orch.questionLocked'));
+    if (question.locked) throw friendly(t(question.locked === 'waiting' ? 'notes.local.orch.messageWaiting' : 'notes.local.orch.questionLocked'));
     const asker = `${question.authorName}${question.authorIsAi ? '님의 봇' : ' 님'}${question.authorRole ? ` (${question.authorRole})` : ''}`;
     const needsDecision = !!question.meta?.needsDecision;
     // 질문과 그 스레드에 붙은 첨부를 이 Mac 의 앱 전용 임시 폴더로 내려받습니다. 조사가 끝나면(성공·실패·중지 모두) 지웁니다.
@@ -3407,7 +3405,7 @@ export class Orchestrator extends EventEmitter {
         // 임시 폴더를 준비하지 못해도 질문에 자료가 있었다는 사실은 유지합니다.
       }
     }
-    return { dir:'', saved:[], failed:[...skipped, ...files.map(f => ({name:f.name, reason:'첨부를 준비하지 못했어요.'}))] };
+    return { dir:'', saved:[], failed:[...skipped, ...files.map(f => ({name:f.name, reason:t('notes.local.orch.attachFailed')}))] };
   }
 
   async investigate(roomId, question, { asker, needsDecision, redraftNote, redraft, onlyIfUnanswered, automatic = false, signal, attach, context = null, snap = null }) {
@@ -3462,13 +3460,13 @@ export class Orchestrator extends EventEmitter {
         }
       }
     }
-    const unreadNames = unread.slice(0, 5).map(f => oneLineName(f.name || '첨부 파일', 80)).join(', ');
-    const attachmentReview = unread.length ? `확인하지 못한 첨부 ${unread.length}개가 있어요(${unreadNames}${unread.length > 5 ? ' 외' : ''}). 답을 확인해 주세요.` : '';
+    const unreadNames = unread.slice(0, 5).map(f => oneLineName(f.name || t('notes.local.orch.attachment'), 80)).join(', ');
+    const attachmentReview = unread.length ? t('notes.local.orch.unreadAttach', { n: unread.length, names: unreadNames, more: unread.length > 5 }) : '';
     if (attach) promptParts.push(attachmentNote(attach.dir, attach.saved, unread));
     const prompt = promptParts.filter(Boolean).join('\n\n');
     const streamId = `q${questionId}-${Date.now()}`;
     // 조사 기록은 "조사하고 있어요"로 시작해, 끝나면 결과에 맞게 바꿉니다.
-    const task = this.logs.appendLog(roomId, { type: 'task', status: 'running', questionId, text: `${asker}의 질문 · ${shortTitle(question.body)}`, streamId });
+    const task = this.logs.appendLog(roomId, { type: 'task', status: 'running', questionId, text: t('notes.local.orch.questionTask', { name: question.authorName || '', bot: !!question.authorIsAi, role: question.authorRole || '', title: shortTitle(question.body) }), streamId });
     this.emit('log', roomId, task);
     const finish = (status) => task && this.emit('log', roomId, this.logs.updateLog(roomId, task.id, { status }));
     let raw;
@@ -3488,9 +3486,9 @@ export class Orchestrator extends EventEmitter {
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       const r = await this.runAi(roomId, request.prompt, { streamId, mode: 'question', questionId, signal, readDirs, asker, snap:sourceSnap, noRecord: snap?.room?.questionContext === true, images: (attach?.saved || []).filter((f) => f.image).map((f) => f.path) });
       raw = r.text;
-      if (r.partial) partialReview = '프로젝트 조사가 일부만 끝났어요. 확인한 범위를 검토해 주세요.';
+      if (r.partial) partialReview = t('notes.local.orch.partial');
       // 내보내기 검사(runAi)에서 비밀값 모양을 가렸으면 바로 올리지 않고 내가 확인해요.
-      if (r.secretKinds?.length) secretReview = `답에서 비밀값처럼 보이는 것(${r.secretKinds.slice(0, 3).join(', ')})을 가렸어요. 확인한 뒤 올려 주세요.`;
+      if (r.secretKinds?.length) secretReview = t('notes.local.orch.secretReview', { kinds: r.secretKinds.slice(0, 3).join(', ') });
       parts = r.parts || [];
       refs = r.refs || [];
       blocked = r.blocked;
@@ -3513,13 +3511,13 @@ export class Orchestrator extends EventEmitter {
     };
     // 공유 부분을 확실히 찾지 못했거나, 비밀값처럼 보이거나, 조사 중에 막은 시도(민감한 파일·폴더 밖 읽기, 읽기 아닌 도구)가 있었으면
     // 설정과 상관없이 내가 확인한 뒤에만 올립니다.
-    const touched = blocked.some((b) => b.sensitive) ? '조사 중 비밀값이 든 파일 읽기를 막았어요. 답을 확인해 주세요.'
-      : blocked.length ? '조사 중 승인되지 않은 일을 막았어요. 답을 확인해 주세요.' : '';
+    const touched = blocked.some((b) => b.sensitive) ? t('notes.local.orch.blockedSecret')
+      : blocked.length ? t('notes.local.orch.blockedOther') : '';
 
-    const linkReview = missingLinks.length ? `질문에서 지정한 참고 링크 ${missingLinks.length}개의 본문을 확인하지 못했어요. 답의 근거를 확인해 주세요.` : '';
+    const linkReview = missingLinks.length ? t('notes.local.orch.missingLinks', { n: missingLinks.length }) : '';
     const materialReview = [secretReview, attachmentReview, linkReview, partialReview].filter(Boolean).join(' ');
     if (this.reviewFirst(roomId) || parsed.needsReview || !draft.share || touched || materialReview) {
-      let reason = !parsed.formatOk ? '답 형식이 달라 공유할 부분을 확인해 주세요.' : parsed.sensitive ? `비밀값처럼 보이는 부분이 있어요: ${parsed.sensitiveKind}${parsed.sensitiveHint ? ` — ${parsed.sensitiveHint}` : ''}. 비밀값이 아니면 그대로 올려 주세요.` : touched;
+      let reason = !parsed.formatOk ? t('notes.local.orch.badFormat') : parsed.sensitive ? t('notes.local.orch.sensitive', { kind: parsed.sensitiveKind || '', hint: parsed.sensitiveHint || '' }) : touched;
       reason = [reason, materialReview].filter(Boolean).join(' ');
       try {
         await this.checkAnswerQuestion(roomId, draft);
@@ -3527,7 +3525,7 @@ export class Orchestrator extends EventEmitter {
         if (!currentAccess()) return;
         if (e.code === 'question_changed') return this.markAnswerStale(roomId, draft, e.currentQuestion);
         if (TAKEN.has(e.code)) return;
-        reason = [reason, '게시하기 전에 현재 질문을 다시 확인해요.'].filter(Boolean).join(' ');
+        reason = [reason, t('notes.local.orch.recheckBeforePost')].filter(Boolean).join(' ');
       }
       if (!currentAccess()) return;
       const entry = this.logs.appendLog(roomId, { ...draft, status: 'pending', reason });
@@ -3551,7 +3549,7 @@ export class Orchestrator extends EventEmitter {
         if (e.code === 'answered') throw e; // 맡기를 해제해 다른 기기에서도 다시 조사를 선택할 수 있게 합니다.
         return;
       }
-      const entry = this.logs.appendLog(roomId, { ...draft, status: 'pending', publishPending: true, reason: `${roomWord(this.roomDm(roomId), '에')} 올리지 못했어요(${e.message}). 연결을 확인하고 다시 올려 주세요.` });
+      const entry = this.logs.appendLog(roomId, { ...draft, status: 'pending', publishPending: true, reason: t('notes.local.orch.postFailed', { room: roomKind(this.roomDm(roomId)) || '', error: e.message }) });
       this.emit('log', roomId, entry);
       this.emit('review', roomId, entry);
       this.flow.touch(roomId);
@@ -3601,7 +3599,7 @@ export class Orchestrator extends EventEmitter {
       const inProgress = this.reviewActions.has(`${this.epoch}:${roomId}:${e.id}`);
       if (question.deleted) {
         if (e.status !== 'question_deleted') {
-          this.emit('log', roomId, this.logs.updateLog(roomId, e.id, { status: 'question_deleted', reason: DELETED_REVIEW_REASON }));
+          this.emit('log', roomId, this.logs.updateLog(roomId, e.id, { status: 'question_deleted', reason: t('notes.local.orch.questionDeleted') }));
           this.reportReview(roomId);
         }
         if (e.publishPending && !inProgress) await this.recoverDeletedReview(roomId, e);
@@ -3624,7 +3622,7 @@ export class Orchestrator extends EventEmitter {
         !this.logs.readLog(roomId).some(e => e.id === entry.id && e.status === 'question_deleted' && e.publishPending)) return;
     let patch = { publishPending: false };
     if (sent.messages.length) {
-      try { patch = { ...this.postedDraft(entry, sent), status: 'shared', reason: `질문이 삭제되기 전에 ${roomWord(this.roomDm(roomId), '에')} 올라간 답이에요.` }; }
+      try { patch = { ...this.postedDraft(entry, sent), status: 'shared', reason: t('notes.local.orch.postedBeforeDelete', { room: roomKind(this.roomDm(roomId)) || '' }) }; }
       catch (error) { if (error.code !== 'post_unavailable') throw error; }
     }
     this.emit('log', roomId, this.logs.updateLog(roomId, entry.id, patch));
@@ -3636,13 +3634,13 @@ export class Orchestrator extends EventEmitter {
     if (!current()) throw friendly(t('notes.local.orch.answerAccountChanged'));
     if (!message || message.kind !== 'question' || message.deleted) throw Object.assign(friendly(t('notes.local.orch.questionDeleted')), {code:'question_deleted'});
     if (message.locked) throw friendly(t('notes.local.orch.messageWaiting'));
-    if (questionChanged(draft, message)) throw Object.assign(friendly(CHANGED_QUESTION), {code:'question_changed', currentQuestion:message});
+    if (questionChanged(draft, message)) throw Object.assign(friendly(t('notes.local.orch.changedQuestion')), {code:'question_changed', currentQuestion:message});
     return message;
   }
 
   markAnswerStale(roomId, draft, question) {
     const reason = draft.questionText === undefined && !Number.isSafeInteger(draft.questionRev)
-      ? '질문이 수정됐고 이 초안이 어느 질문을 기준으로 했는지 확인할 수 없어요. 현재 질문으로 다시 조사해 주세요.' : CHANGED_QUESTION;
+      ? t('notes.local.orch.unknownBasis') : t('notes.local.orch.changedQuestion');
     const patch = { status: 'stale', publishPending: false, reason,
       currentQuestionText: question?.body, currentQuestionRev: question?.bodyRev };
     const entry = draft.id ? this.logs.updateLog(roomId, draft.id, patch) : this.logs.appendLog(roomId, { ...draft, ...patch });
@@ -3702,14 +3700,14 @@ export class Orchestrator extends EventEmitter {
       if (this.questionRuns.has(entry.questionId)) throw friendly(t('notes.local.orch.researching'));
       const other = this.logs.readLog(roomId).some(e => e.type === 'answer' && e.questionId === entry.questionId && e.status === 'pending');
       if (other) throw friendly(t('notes.local.orch.answerExists'));
-      this.emit('log', roomId, this.logs.updateLog(roomId, entry.id, { status: 'superseded', reason: '수정된 질문으로 다시 조사를 요청했어요.' }));
+      this.emit('log', roomId, this.logs.updateLog(roomId, entry.id, { status: 'superseded', reason: t('notes.local.orch.reresearchEdited') }));
       this.enqueueAnswer(roomId, entry.questionId, { label: '수정된 질문을 다시 조사하고 있어요', redraft: !!entry.redraft });
       return true;
     }
     if (entry?.type !== 'answer' || entry.status !== 'pending') throw new Error(t('notes.local.orch.answerHandled'));
     const ensure = () => {
       if (!currentAccess() || !this.logs.readLog(roomId).some(x => x.id === entryId)) {
-        throw new Error(`${roomWord(this.roomDm(roomId), '이나/나')} 계정이 바뀌어 답 처리를 멈췄어요.`);
+        throw new Error(t('notes.local.orch.answerChanged', { room: roomKind(this.roomDm(roomId)) || '' }));
       }
     };
     const update = patch => {
@@ -3723,12 +3721,12 @@ export class Orchestrator extends EventEmitter {
         // 응답 유실 뒤 원문이 바뀌어도 먼저 실제 공개 여부를 확인합니다.
         const existing = await this.conn.api('GET', `/api/rooms/${roomId}/messages/sent/${clientId}`)
           .catch(error => {
-            if (error.code === 'not_found') throw new Error(`전송 결과 조회에는 서버 업데이트가 필요해요. ${roomWord(this.roomDm(roomId), '의')} 답을 확인해 주세요.`);
+            if (error.code === 'not_found') throw new Error(t('notes.local.orch.serverForResult', { room: roomKind(this.roomDm(roomId)) || '' }));
             throw error;
           });
         ensure();
         if (existing?.messages?.length) {
-          update({ ...this.postedDraft(entry,existing), status:'shared', reason:`이미 ${roomWord(this.roomDm(roomId), '에')} 올라간 답이에요.` });
+          update({ ...this.postedDraft(entry,existing), status:'shared', reason:t('notes.local.orch.alreadyPosted', { room: roomKind(this.roomDm(roomId)) || '' }) });
           this.reportReview(roomId);
           return;
         }
@@ -3747,7 +3745,7 @@ export class Orchestrator extends EventEmitter {
         const response = await this.postDraft(roomId, draft);
         const posted = this.postedDraft(draft,response);
         const reason = response.repeated && (posted.share !== draft.share || posted.sources !== draft.sources)
-          ? `먼저 ${roomWord(this.roomDm(roomId), '에')} 올라간 내용으로 표시했어요.` : '';
+          ? t('notes.local.orch.shownAsPosted', { room: roomKind(this.roomDm(roomId)) || '' }) : '';
         update({ ...posted, status:'shared', reason });
       }
       this.reportReview(roomId);
@@ -3759,7 +3757,7 @@ export class Orchestrator extends EventEmitter {
         return;
       }
       if (TAKEN.has(e.code) || e.code === 'post_unavailable') {
-        update(e.code === 'question_deleted' ? { status: 'question_deleted', publishPending: false, reason: DELETED_REVIEW_REASON }
+        update(e.code === 'question_deleted' ? { status: 'question_deleted', publishPending: false, reason: t('notes.local.orch.questionDeleted') }
           : { status:'discarded',publishPending:false,reason:e.message });
         this.reportReview(roomId);
       }
@@ -3837,7 +3835,7 @@ export class Orchestrator extends EventEmitter {
       return { kind: proposal.kind, posted: true };
     } catch (error) {
       appLog.warn('ai', '내 AI 창의 투표·사다리를 바로 올리지 못했어요.', error);
-      return { kind: proposal.kind, error: String(error?.message || '채널에 올리지 못했어요.').slice(0, 300) };
+      return { kind: proposal.kind, error: String(error?.message || t('notes.local.orch.postToChannelFailed')).slice(0, 300) };
     }
   }
 
@@ -3874,11 +3872,12 @@ export class Orchestrator extends EventEmitter {
       }
       if (!valid()) return;
       const output = clipShell(r?.output ?? buf, 8000);
+      const noteOutput = clipShell(r?.output ?? buf, 8000, koT); // 모델이 읽는 쪽은 앱 언어와 상관없이 한국어 표시
       const result = { output, exitCode: typeof r?.exitCode === 'number' ? r.exitCode : null, stopped: !!r?.stopped, timedOut: !!r?.timedOut };
       // 다음 요청에 붙일 것: ohabout 이 실행한 것만(Codex 스레드에서 돈 것은 Codex 기록에 이미 있음). 멈춘 명령도 그때까지의 출력을 붙입니다.
       const attach = !viaCodex;
       if (attach) {
-        const pending = [...(this.shellNotes.get(scope) || []), { id: entry.id, command, ...result }];
+        const pending = [...(this.shellNotes.get(scope) || []), { id: entry.id, command, ...result, output: noteOutput }];
         const expired = pending.length > SHELL_NOTES ? pending.shift() : null;
         this.shellNotes.set(scope, pending);
         if (expired) this.setShellAttachment(scope, expired.id, 'omitted');
@@ -3897,7 +3896,7 @@ export class Orchestrator extends EventEmitter {
     const question = String(raw ?? '').trim().slice(0, 20000);
     if (!question) throw friendly(t('notes.local.orch.askNeeded'));
     if (!this.me) throw friendly(t('notes.local.orch.signInFirst'));
-    if (!currentAccess()) throw friendly(`${thisRoom(isSolo(scope) ? null : this.roomDm(scope), '에서')} 곁 질문을 시작할 수 없어요.`);
+    if (!currentAccess()) throw friendly(t('notes.local.orch.sideCantStart', { room: isSolo(scope) ? '' : roomKind(this.roomDm(scope)) || '' }));
     const { ai, cwd, sessionId = '', options = undefined } = await where();
     if (!cwd) throw friendly(t('notes.local.orch.cwdNeeded'));
     if (!this.localAgentAllowed(ai) || this.aiOk[ai] === false) throw friendly(t('notes.local.orch.connectAgent'));
@@ -3905,7 +3904,7 @@ export class Orchestrator extends EventEmitter {
     const models = (this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai)).catch(() => null) : null);
     const preferred = scopedAiOptions(this.prefs(), ai, options);
     const aiOptions = runAiOptions(ai, preferred, models);
-    if (!currentAccess()) throw friendly(isSolo(scope) ? t('notes.local.orch.sideChanged') : `${roomWord(this.roomDm(scope), '이나/나')} 계정이 바뀌어 곁 질문을 멈췄어요.`);
+    if (!currentAccess()) throw friendly(isSolo(scope) ? t('notes.local.orch.sideChanged') : t('notes.local.orch.sideRoomChanged', { room: roomKind(this.roomDm(scope)) || '' }));
     const ac = new AbortController();
     if (!this.sides.has(scope)) this.sides.set(scope, new Set());
     this.sides.get(scope).add(ac);
@@ -4260,7 +4259,7 @@ export class Orchestrator extends EventEmitter {
     }
     const { prompt, used, skipped } = buildSummaryPrompt(messages, { myName: this.me?.name || '' });
     if (!used) throw new Error(t('notes.local.orch.nothingToSummarize'));
-    const ask = `놓친 내용 요약해 줘 (안 읽은 메시지 ${used + skipped}개)`;
+    const ask = t('notes.local.orch.summaryAsk', { n: used + skipped });
     this.enqueue(roomId, '놓친 내용을 요약하고 있어요', async (signal) => {
       this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'me', text: ask }));
       const streamId = `s${Date.now()}`;
@@ -4268,7 +4267,7 @@ export class Orchestrator extends EventEmitter {
       const answer = await this.runAi(roomId, prompt, { streamId, mode: 'summary', signal });
       // 요약에는 투표·사다리 제안이 없습니다. 방의 글을 따라 쓴 블록이 있어도 빼고 남깁니다.
       // 안전 실행 결과라 내보내기 검사를 거쳐요(내 기록에서 [공유]로 방에 올릴 수 있어서). 가리지 못하면 요약을 남기지 않아요.
-      const text = this.screenPrivate(roomId, withoutActivity(answer.text), '요약');
+      const text = this.screenPrivate(roomId, withoutActivity(answer.text), 'summary');
       this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text, ...(answer.partial ? {partial:true} : {}), streamId, summary: true, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}) }));
     }, { private: true, queued: { kind: 'summary', text: ask }, why: 'summary' });
     return { count: used + skipped };
@@ -4392,7 +4391,7 @@ export class Orchestrator extends EventEmitter {
       // 멈춤·시간 초과·실행부가 멈춘 채 끝나지 않음: 실행부의 오류 글 대신 무슨 일인지 알립니다.
       if (epoch !== this.epoch) throw friendly(t('notes.local.orch.polishSignIn'));
       if (e?.friendly) throw e;
-      throw friendly(e?.code === 'stuck' || /멈/.test(String(e?.message)) ? '문장 다듬기를 멈췄어요.' : '문장을 다듬지 못했어요. 잠시 뒤에 다시 시도해 주세요.');
+      throw friendly(t(e?.code === 'stuck' || e?.code === 'stopped' || e?.code === 'aborted' || /멈/.test(String(e?.message)) ? 'notes.local.orch.polishStopped' : 'notes.local.orch.polishFailed')); // hangul-ok: legacy stop text before codes
     }
     if (epoch !== this.epoch) throw friendly(t('notes.local.orch.polishSignIn'));
     if (result === undefined) throw friendly(t('notes.local.orch.polishCancelled')); // 시작 전에 로그아웃 등으로 버려짐
@@ -4428,7 +4427,7 @@ export class Orchestrator extends EventEmitter {
     if (!entry || !['queued', 'running'].includes(entry.status)) return false;
     if (this.running.get(roomId)?.taskEntry === entryId) return this.abortJob(roomId);
     for (const it of this.waiting.get(roomId) || []) if (it.taskEntry === entryId) { it.cancelled = true; this.waitRemove(roomId, it); it.open?.(); }
-    this.emit('log', roomId, this.logs.updateLog(roomId, entryId, { status: entry.result ? 'pending' : 'stopped', reason: '요청한 일을 그만뒀어요.' }));
+    this.emit('log', roomId, this.logs.updateLog(roomId, entryId, { status: entry.result ? 'pending' : 'stopped', reason: t('notes.local.orch.requestDropped') }));
     return true;
   }
 

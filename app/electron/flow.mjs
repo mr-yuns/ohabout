@@ -615,7 +615,7 @@ export function doneNote(title, share, hasHandoff = false) {
 /** 할 일을 끝냈다는 방의 글(한국어 글만). */
 export const doneBody = (title, share, hasHandoff = false) => doneNote(title, share, hasHandoff).text;
 /** 완료 글 끝에 붙는 한 줄: 넘길 내용 전문은 방 정보의 진행 단계에서 봅니다. */
-export const HANDOFF_POINTER = koT('notes.flow.handoffPointer');
+export const handoffPointer = () => koT('notes.flow.handoffPointer');
 
 /** 제안 기록의 한 줄 요약("내 AI" 창에 보이는 글). */
 export function planText(stageLabel, items, questions, held = []) {
